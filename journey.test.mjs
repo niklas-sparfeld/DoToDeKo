@@ -1,16 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  act, fresh, step, START, END, W, x,
+  fresh, step, START, END, W, x,
   depart, snapshotState, restoreState, sectorStart, sectorEnd,
 } from './public/game.js'
 import { rules, waveSize, heroStats } from './public/config.js'
 import { treeAt, lanePath, y } from './public/world.js'
 import { validate } from './catalog.mjs'
+import { act, start } from './tests/helpers.mjs'
 
-function play(g, command, player = 1) {
-  return act(g, command, undefined, player)
-}
+const play = act
 function tile(g, depth, local) {
   return Math.floor(local / W) * g.width + (local % W) + (g.frontier - depth) * W
 }
@@ -29,14 +28,6 @@ function walkTo(g, i, player = 1) {
   }
   assert.equal(h.i, i)
 }
-function start(g) {
-  if (g.phase === 'plan') {
-    g.countdown = 1
-    step(g)
-  }
-  assert.equal(g.phase, 'play')
-}
-
 function siege(g, ready = false) {
   if (!ready) assert.equal(play(g, { kind: 'deploy' }), undefined)
   start(g)
@@ -124,7 +115,7 @@ test('journey clears four waves, opens a siege and advances into the ravine', ()
 
 test('journey opens every new frontier on the side enemies enter from', () => {
   const g = fresh('journey')
-  const play = command => act(g, command, undefined, 1)
+  const play = command => act(g, command, 1)
   assert.equal(play({ kind: 'deploy', type: -1 }), undefined)
   start(g)
   step(g)

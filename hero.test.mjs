@@ -4,26 +4,10 @@ import { fresh, step, START, END, W } from './public/game.js'
 import {
   rules, heroStats, skill, skillRank, xpForLevel, gainXp, xpScale, expectedLevel, areasRevealed, waveSize,
 } from './public/config.js'
+import { act, start, deployAt } from './tests/helpers.mjs'
 
-import { act as action } from './public/game.js'
-
-function act(g, command, player = 1) {
-  return action(g, command, undefined, player)
-}
-function start(g) {
-  if (g.phase === 'plan') {
-    g.countdown = 1
-    step(g)
-  }
-  assert.equal(g.phase, 'play')
-}
 function party(type = 0, offset = 6) {
-  const g = fresh()
-  assert.equal(act(g, { kind: 'deploy', type }), undefined)
-  assert.equal(act(g, { kind: 'move', i: START + offset }), undefined)
-  for (let n = 0; n < 180 && g.party[0].destination; n++) step(g)
-  assert.equal(g.party[0].i, START + offset)
-  return g
+  return deployAt(fresh(), type, offset)
 }
 
 function enemy(i, hp = 20) {

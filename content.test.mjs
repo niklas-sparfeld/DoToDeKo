@@ -5,26 +5,11 @@ import {
   rules, configure, range, waveSize, heroStats, skill, expectedLevel, xpScale,
 } from './public/config.js'
 import { fresh, step, preview, START, W, x, y } from './public/game.js'
-import { act as action } from './public/game.js'
 import { buildableAt, specialAt } from './public/world.js'
+import { act, start, deployAt } from './tests/helpers.mjs'
 
-function act(g, command, player = 1) {
-  return action(g, command, undefined, player)
-}
-function start(g) {
-  if (g.phase === 'plan') {
-    g.countdown = 1
-    step(g)
-  }
-  assert.equal(g.phase, 'play')
-}
 function deployed(type = -1, offset = 6, seed) {
-  const g = fresh('journey', 1, seed)
-  assert.equal(act(g, { kind: 'deploy', type }), undefined)
-  assert.equal(act(g, { kind: 'move', i: START + offset }), undefined)
-  for (let n = 0; n < 180 && g.party[0].destination; n++) step(g)
-  assert.equal(g.party[0].i, START + offset)
-  return g
+  return deployAt(fresh('journey', 1, seed), type, offset)
 }
 function stand(g, i) {
   const h = g.party[0]

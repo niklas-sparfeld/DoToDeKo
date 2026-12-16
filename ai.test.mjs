@@ -1,13 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fresh, act as action, step, W } from './public/game.js'
+import { fresh, step, W } from './public/game.js'
 import { rules, heroStats } from './public/config.js'
 import { cell } from './public/world.js'
 import { championSkill } from './public/ai.js'
+import { act as play } from './tests/helpers.mjs'
 
-function play(g, command, player = 1) {
-  return action(g, command, undefined, player)
-}
 function creep(g, a, b, hp) {
   const i = cell(a, b, g.width)
   return { a, b, i, to: i, type: 'raider', max: hp, hp, ready: 0, sector: 1 }

@@ -5,27 +5,13 @@ import {
   rules, heroStats, heroSpeed, skill, waveSize, rankedSkill,
 } from './public/config.js'
 import {
-  fresh, act as action, step, START, END, W, playerRoute,
+  fresh, step, START, END, W, playerRoute,
 } from './public/game.js'
 import { cell, position, treeAt, specialAt } from './public/world.js'
+import { act, start, deployAt } from './tests/helpers.mjs'
 
-function act(g, command, player = 1) {
-  return action(g, command, undefined, player)
-}
-function start(g) {
-  if (g.phase === 'plan') {
-    g.countdown = 1
-    step(g)
-  }
-  assert.equal(g.phase, 'play')
-}
 function forest(type = 0, offset = 6) {
-  const g = fresh('forest')
-  assert.equal(act(g, { kind: 'deploy', type }), undefined)
-  assert.equal(act(g, { kind: 'move', i: START + offset }), undefined)
-  for (let n = 0; n < 180 && g.party[0].destination; n++) step(g)
-  assert.equal(g.party[0].i, START + offset)
-  return g
+  return deployAt(fresh('forest'), type, offset)
 }
 let serial = 700
 function spawn(g, offset, options = {}) {
