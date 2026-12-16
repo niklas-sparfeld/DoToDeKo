@@ -1,4 +1,5 @@
-import { rules, enemy, heroStats, item, rankedSkill, xpForLevel } from './config.js'
+import { rules, enemy, heroStats, heroSpeed, item, rankedSkill, xpForLevel } from './config.js'
+import { absorb, slowFactor } from './combat.js'
 import { cell } from './world.js'
 
 // Rook lanes with the bruiser kit. Skill numbers come from loadouts.json so
@@ -110,7 +111,7 @@ function hurtTarget(g, u, target, attack, magic) {
     const stats = enemy(target)
     raw = (attack * (100 - (stats.armor ?? 0)) + magic * (100 - (stats.resist ?? 0))) / 100
   }
-  target.hp = Math.max(0, target.hp - Math.max(1, Math.round(raw)))
+  target.hp = Math.max(0, target.hp - absorb(target, Math.max(1, Math.round(raw))))
   if (target.player != null && !target.hp) {
     target.orders = []
     target.respawn = rules.wave.respawn
@@ -241,7 +242,7 @@ function lineCluster(candidates, radius, from, range) {
 // Lead a moving target by the cast windup like a lane opponent aiming a skillshot.
 // Targets that stop or turn during the windup can still sidestep it.
 function predictPoint(g, foe) {
-  const speed = heroStats(foe).speed
+  const speed = heroSpeed(foe)
   let dx = 0, dy = 0, dist = 0
   if (foe.destination) {
     dx = foe.destination[0] - foe.a
@@ -343,6 +344,7 @@ function structureBlocks(g, u, x, y) {
 }
 
 function moveToward(g, u, tx, ty, speed) {
+  speed *= slowFactor(u)
   // Swing around towers and the nexus instead of walking through their tiles.
   for (const v of [...g.units, ...g.allies]) {
     if (!v.structure || !(v.hp > 0)) continue
@@ -392,6 +394,17 @@ function attackTarget(g, u, target, basicAttack) {
 export function controlChampion(g, u, basicAttack) {
   if (!(u.hp > 0)) return
   ensureChampion(g, u)
+  if (u.stun > 0) {
+    u.moving = false
+    u.to = u.i
+    if (u.cast) u.cast = null
+    if (u.state === 'recall') {
+      u.state = 'retreat'
+      u.recallAt = 0
+      u.safeTicks = 0
+    }
+    return
+  }
   if (u.cast) {
     if (g.tick < u.cast.at) {
       u.moving = false

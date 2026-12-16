@@ -13,31 +13,38 @@ export function towerDescription(type) {
   const base = t.levels[0]
   return [towerLabel(type), t.description, stats(base), access(t)].filter(Boolean).join('\n')
 }
+const seconds = ticks => +(ticks / 20).toFixed(2) + 's'
 export function skillLabel(h, slot = 0) {
   const base = skillDef(h, slot),
     rank = skillRank(h, slot),
     max = base.maxRank ?? 4,
     unlock = base.unlockLevel ?? 1,
     key = 'QWER'[slot],
-    shape = { line: 'Pierce', circle: 'Target area', self: 'Around you' }[base.shape]
+    shape = { line: 'Pierce', circle: 'Target area', self: 'Around you', dash: 'Leap' }[base.shape]
   if (levelOf(h) < unlock)
     return base.name + ' · Unlocks at level ' + unlock + '\n' + shape + ' · Shift+' + key + ' smart cast'
   const points = (h.points ?? 0) > 0
   const lines = []
   if (rank < 1) {
     lines.push(base.name + ' · Not learned (0/' + max + ') · ' + shape)
+    if (base.description) lines.push(base.description)
     lines.push('Rank 1: ' + stats(rankedSkill(base, 1)))
     lines.push('Learn with Ctrl+' + key + ' or +' + (points ? '' : ' · No skill points yet'))
   } else {
     const current = rankedSkill(base, rank)
     lines.push(base.name + ' · Rank ' + rank + '/' + max + ' · ' + shape)
+    if (base.description) lines.push(base.description)
     lines.push(stats(current))
     if (rank < max) {
       lines.push('Next: ' + stats(rankedSkill(base, rank + 1)))
       lines.push('Upgrade with Ctrl+' + key + ' or +' + (points ? '' : ' · No skill points yet'))
     } else lines.push('Maximum rank')
   }
-  lines.push('Shift+' + key + ' smart cast at cursor · Alt+' + key + ' self-cast')
+  lines.push(base.shape === 'line'
+    ? 'Shift+' + key + ' smart cast toward cursor'
+    : base.shape === 'self'
+      ? 'Shift+' + key + ' or Alt+' + key + ' cast around you'
+      : 'Shift+' + key + ' smart cast at cursor · Alt+' + key + ' self-cast')
   return lines.join('\n')
 }
 function stats(s) {
@@ -46,9 +53,17 @@ function stats(s) {
     s.magic && s.magic + ' magic',
     s.armor && s.armor + '% armor',
     s.hp && s.hp + ' HP',
+    s.shield && s.shield + ' shield' + (s.shieldTicks ? ' for ' + seconds(s.shieldTicks) : ''),
+    s.heal && 'heals ' + s.heal + ' HP',
+    s.boost && '+' + s.boost + ' attack' + (s.boostTicks ? ' for ' + seconds(s.boostTicks) : ''),
+    s.haste && '+' + s.haste + '% speed' + (s.hasteTicks ? ' for ' + seconds(s.hasteTicks) : ''),
+    s.stun && 'stuns ' + seconds(s.stun),
+    s.slow && s.slow + '% slow' + (s.slowTicks ? ' for ' + seconds(s.slowTicks) : ''),
+    s.vuln && '+' + s.vuln + '% damage taken' + (s.vulnTicks ? ' for ' + seconds(s.vulnTicks) : ''),
+    s.pull && 'pulls ' + s.pull + ' tiles',
     s.range && s.range + ' range',
     s.radius && s.radius + ' radius',
-    s.delay && s.delay / 20 + 's',
+    s.delay && seconds(s.delay),
   ]
     .filter(Boolean)
     .join(' · ')

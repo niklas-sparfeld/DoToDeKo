@@ -156,7 +156,7 @@ test('bog slows the crossing and Ember splash respects resistance', () => {
   assert.equal(g.units[0].p, 0.056 * specialAt(g, bog).speed)
   assert.equal(g.units[2].p, 0.075)
 })
-test('Nova range, Prism, Quake center, armor and planning lock', () => {
+test('Singularity range, Prism, Hook pull, armor and planning lock', () => {
   for (const type of [1, 2]) {
     const g = deployed(type)
     assert.equal(act(g, { kind: 'learn', slot: 0 }), undefined)
@@ -169,9 +169,13 @@ test('Nova range, Prism, Quake center, armor and planning lock', () => {
     assert.equal(act(g, { kind: 'cast', i: START + 11 }), undefined)
     assert.deepEqual(
       g.units.map((u) => u.hp),
-      type === 1 ? [100, 63] : [80, 100],
+      type === 1 ? [100, 65] : [82, 76],
     )
-    if (type === 2) {
+    if (type === 1) {
+      assert.equal(g.units[1].slow, 35)
+      assert.equal(g.units[1].slowTicks, 40)
+    } else {
+      assert.ok(g.units[1].i < START + 11, 'Hook pulls the raider toward Bram')
       step(g)
       assert.equal(g.party[0].hp, 150)
     }
@@ -199,7 +203,7 @@ test('catalog growth and skill ranks drive leveled stats and damage', () => {
   const original = rules,
     c = structuredClone(original)
   c.loadouts.heroes[0].growth.hp = 20
-  c.loadouts.skills.starfall.growth.attack = 10
+  c.loadouts.skills.pin.growth.attack = 10
   c.loadouts.leveling.levelsPerArea = 2
   c.loadouts.leveling.overLevelScale = 0.5
   c.loadouts.leveling.minXpScale = 0.1
@@ -214,7 +218,7 @@ test('catalog growth and skill ranks drive leveled stats and damage', () => {
     assert.equal(expectedLevel(g), 2)
     assert.equal(xpScale(g, h), 0.5)
     for (let n = 0; n < 4; n++) assert.equal(act(g, { kind: 'learn', slot: 0 }), undefined)
-    assert.equal(skill(h, 0).attack, c.loadouts.skills.starfall.attack + 30)
+    assert.equal(skill(h, 0).attack, c.loadouts.skills.pin.attack + 30)
   } finally {
     configure(original)
   }

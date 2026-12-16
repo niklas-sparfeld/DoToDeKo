@@ -157,18 +157,18 @@ test('Bram chases only the selected unit, then stops attacking on a ground order
 })
 
 test('QWER share map targeting with independent cooldowns and precise area centers', () => {
-  const g = party()
+  const g = party(1)
   start(g)
   Object.assign(g.party[0], { level: 6, points: 4 })
   for (const slot of [0, 1, 2, 3]) assert.equal(act(g, { kind: 'learn', slot }), undefined)
   const cast = (slot) => act(g, { kind: 'cast', slot, i: START + 8, a: 8.3, b: 10.2 })
   assert.ok(cast(4))
-  for (const slot of [1, 0, 3, 2]) {
+  for (const slot of [0, 2, 3, 1]) {
     assert.equal(cast(slot), undefined)
     assert.ok(cast(slot))
   }
   assert.deepEqual(g.shots[0].point, [8.3, 10.2])
-  assert.deepEqual(g.party[0].cool, [80, 110, 65, 240])
+  assert.deepEqual(g.party[0].cool, [105, 100, 120, 230])
 })
 
 test('one attack order follows a moving enemy through repeated hits and stops on its death', () => {
@@ -261,10 +261,10 @@ test('skill points learn and rank skills while the ultimate waits for level 6', 
   const g = party()
   start(g)
   const [h] = g.party
-  assert.equal(act(g, { kind: 'cast', slot: 0, i: START + 6 }), 'Learn Starfall first')
+  assert.equal(act(g, { kind: 'cast', slot: 0, i: START + 6 }), 'Learn Pinning Shot first')
   assert.equal(h.cool[0], 0)
-  assert.equal(act(g, { kind: 'learn', slot: 3 }), 'Eclipse unlocks at level 6')
-  assert.equal(act(g, { kind: 'cast', slot: 3, i: START + 7 }), 'Eclipse unlocks at level 6')
+  assert.equal(act(g, { kind: 'learn', slot: 3 }), 'Arrow Storm unlocks at level 6')
+  assert.equal(act(g, { kind: 'cast', slot: 3, i: START + 7 }), 'Arrow Storm unlocks at level 6')
   assert.equal(act(g, { kind: 'learn', slot: 0 }), undefined)
   assert.equal(skillRank(h, 0), 1)
   assert.equal(h.points, 0)
@@ -272,21 +272,23 @@ test('skill points learn and rank skills while the ultimate waits for level 6', 
   Object.assign(h, { level: 6, points: 4, hp: heroStats(h).hp })
   for (const slot of [1, 2, 3]) assert.equal(act(g, { kind: 'learn', slot }), undefined)
   assert.equal(skillRank(h, 3), 1)
-  assert.equal(skill(h, 3).magic, rules.loadouts.skills.eclipse.magic)
+  assert.equal(skill(h, 3).attack, rules.loadouts.skills.arrowstorm.attack)
   assert.equal(act(g, { kind: 'cast', slot: 3, i: START + 7, a: 7, b: 10 }), undefined)
-  assert.equal(h.cool[3], rules.loadouts.skills.eclipse.delay)
+  assert.equal(h.cool[3], rules.loadouts.skills.arrowstorm.delay)
   h.points = 10
   for (let n = 0; n < 3; n++) assert.equal(act(g, { kind: 'learn', slot: 0 }), undefined)
   assert.equal(skillRank(h, 0), 4)
   assert.equal(act(g, { kind: 'learn', slot: 0 }), 'Skill maxed')
   const ranked = skill(h, 0)
-  assert.equal(ranked.attack, 48)
+  assert.equal(ranked.attack, 41)
   assert.equal(ranked.delay, 68)
+  assert.equal(ranked.slow, 52)
   assert.equal(act(g, { kind: 'learn', slot: 3 }), undefined)
   assert.equal(act(g, { kind: 'learn', slot: 3 }), undefined)
   assert.equal(skillRank(h, 3), 3)
   assert.equal(act(g, { kind: 'learn', slot: 3 }), 'Skill maxed')
-  assert.equal(skill(h, 3).magic, 74)
+  assert.equal(skill(h, 3).attack, 66)
+  assert.equal(skill(h, 3).vuln, 30)
 })
 
 test('self-cast centers area skills on the hero and rejects lines', () => {
@@ -299,16 +301,19 @@ test('self-cast centers area skills on the hero and rejects lines', () => {
   const nearB = { ...enemy(h.i - 1, 100), id: 602, type: 'raider' }
   const far = { ...enemy(START + 20, 100), id: 603, type: 'raider' }
   g.units = [nearA, nearB, far]
-  assert.equal(act(g, { kind: 'cast', slot: 3, i: START + 20, a: 20, b: 10 }), 'Out of range')
+  assert.equal(act(g, { kind: 'cast', slot: 3, i: START + 30, a: 30, b: 10 }), 'Out of range')
   assert.equal(act(g, { kind: 'cast', slot: 0, i: h.i, a: h.a, b: h.b, self: true }), 'Cannot self-cast')
-  assert.equal(act(g, { kind: 'cast', slot: 1, i: START + 20, a: 20, b: 10, self: true }), undefined)
+  assert.equal(act(g, { kind: 'cast', slot: 2, i: START + 20, a: 20, b: 10, self: true }), undefined)
   assert.ok(nearA.hp < 100 && nearB.hp < 100)
   assert.equal(far.hp, 100)
   assert.deepEqual(g.shots.at(-1).point, [h.a, h.b])
-  assert.equal(act(g, { kind: 'cast', slot: 2, i: h.i, a: h.a, b: h.b, self: true }), undefined)
-  assert.ok(nearA.hp < 100 - rules.loadouts.skills.nova.magic)
+  const hpAfterBola = nearA.hp
+  assert.equal(act(g, { kind: 'cast', slot: 1, i: h.i, a: h.a, b: h.b, self: true }), undefined)
+  assert.ok(nearA.hp < hpAfterBola)
+  assert.equal(h.boost, 4)
+  assert.equal(h.haste, 50)
   assert.equal(act(g, { kind: 'cast', slot: 0, i: h.i + 1, a: 7, b: 10 }), undefined)
-  assert.equal(h.cool[0], rules.loadouts.skills.starfall.delay)
+  assert.equal(h.cool[0], rules.loadouts.skills.pin.delay)
 })
 
 test('XP gain soft-caps above the area expected level without a hard cap', () => {

@@ -189,12 +189,20 @@ $('role').onclick = () => {
   if (g.hero.active && !g.hero.respawn) return send('redeploy')
   openDraft()
 }
-const skillIcons = [
-  '<path fill="#80ffeb" d="M1 22L14 7l-4-1L23 1l-5 13-1-5z"/><path fill="#fff" d="M3 19L21 3 6 19z"/>',
-  '<circle cx="12" cy="12" r="9" stroke="#ad8cff" stroke-width="2" fill="#573e94"/><path fill="#ffe5ff" d="M12 2l2 8 8 2-8 2-2 8-2-8-8-2 8-2z"/>',
-  '<path fill="#ff9858" d="M1 20l5-12 3 7 4-13 3 12 4-6 3 12z"/><path fill="#fff5aa" d="M7 20l6-9 4 9z"/>',
-  '<circle cx="12" cy="12" r="10" fill="#ffd47a"/><circle cx="15" cy="9" r="8" fill="#543362"/>',
-]
+const skillIcons = {
+  bolt: '<path fill="#80ffeb" d="M1 22L14 7l-4-1L23 1l-5 13-1-5z"/><path fill="#fff" d="M3 19L21 3 6 19z"/>',
+  burst: '<circle cx="12" cy="12" r="9" stroke="#ad8cff" stroke-width="2" fill="#573e94"/><path fill="#ffe5ff" d="M12 2l2 8 8 2-8 2-2 8-2-8-8-2 8-2z"/>',
+  slam: '<path fill="#ff9858" d="M1 20l5-12 3 7 4-13 3 12 4-6 3 12z"/><path fill="#fff5aa" d="M7 20l6-9 4 9z"/>',
+  eclipse: '<circle cx="12" cy="12" r="10" fill="#ffd47a"/><circle cx="15" cy="9" r="8" fill="#543362"/>',
+  dash: '<path fill="#7fe9ff" d="M2 4l8 8-8 8v-5l4-3-4-3z"/><path fill="#fff" d="M12 4l8 8-8 8v-5l4-3-4-3z"/>',
+  well: '<circle cx="12" cy="12" r="10" fill="#2c1d46" stroke="#b58cff" stroke-width="2"/><path fill="none" stroke="#e8d0ff" stroke-width="2.2" d="M12 4a8 8 0 1 0 8 8M12 8a4 4 0 1 0 4 4"/><circle cx="12" cy="12" r="2.2" fill="#fff"/>',
+  hex: '<path fill="#6a3ca6" d="M12 1l10 11-10 11L2 12z"/><path fill="#ffe5ff" d="M12 6l5 6-5 6-5-6z"/><circle cx="12" cy="12" r="2" fill="#4a2178"/>',
+  storm: '<path fill="#ffb86b" d="M5 1l3 5H6l1 7-4-9h2zM12 0l3 5h-2l1 9-4-10h2zM19 1l3 5h-2l1 7-4-9h2z"/><path fill="#fff3b0" d="M4 18h16l-2 5H6z"/>',
+  hook: '<path fill="none" stroke="#a9ffb8" stroke-width="3" stroke-linecap="round" d="M6 3v9a6 6 0 0 0 12 0v-2"/><path fill="#e6ffe8" d="M10 3h8l-4 6z"/>',
+  shield: '<path fill="#9ad7ff" stroke="#fff" stroke-width="1.5" d="M12 1l8 3v7c0 5-4 8-8 11-4-3-8-6-8-11V4z"/><path fill="#2f5f8c" d="M12 5l5 2v4c0 3-2 5-5 7z"/>',
+  star: '<circle cx="12" cy="12" r="9" fill="#1d1533" stroke="#c7a5ff" stroke-width="2"/><path fill="#fff" d="M12 5l1.8 5.2L19 12l-5.2 1.8L12 19l-1.8-5.2L5 12l5.2-1.8z"/>',
+  shatter: '<circle cx="12" cy="12" r="3.4" fill="#fff3b0"/><path fill="#ff9858" d="M12 0l3 7-3-2-3 2zM12 24l3-7-3 2-3-2zM0 12l7-3-2 3 2 3zM24 12l-7-3 2 3-2 3z"/>',
+}
 const actionKeys = 'qwer'
 const heroShortcuts = {
   s: () => focus(sectorStart(g) + 15),
@@ -205,7 +213,7 @@ const heroShortcuts = {
   c: () => (grid = !grid),
   v: deselect,
 }
-for (const [slot, svg] of skillIcons.entries()) {
+for (const [slot, key] of [...actionKeys].entries()) {
   const wrap = document.createElement('div')
   wrap.className = 'skill-slot'
   const button = document.createElement('button')
@@ -213,9 +221,9 @@ for (const [slot, svg] of skillIcons.entries()) {
   button.className = 'cast'
   button.innerHTML =
     '<svg viewBox="0 0 24 24">' +
-    svg +
+    skillIcons.bolt +
     '</svg><kbd>' +
-    actionKeys[slot].toUpperCase() +
+    key.toUpperCase() +
     '</kbd><span class="rank"></span><span class="charge"></span>'
   button.onclick = () => {
     if (button.disabled) return
@@ -437,6 +445,15 @@ function update() {
       ? 'Ahead of this area (level ' + expectedLevel(g) + '): XP gain is ' + Math.round(scale * 100) + '%'
       : 'XP from nearby enemy deaths'
   }
+  const effects = []
+  if (isHero && h.active && !h.respawn) {
+    const secs = ticks => Math.ceil(ticks / 20) + 's'
+    if ((h.shield ?? 0) > 0) effects.push('Shield ' + Math.round(h.shield) + (h.shieldTicks ? ' · ' + secs(h.shieldTicks) : ''))
+    if ((h.boost ?? 0) > 0 && (h.boostTicks ?? 0) > 0) effects.push('+' + h.boost + ' attack · ' + secs(h.boostTicks))
+    if ((h.haste ?? 0) > 0 && (h.hasteTicks ?? 0) > 0) effects.push('+' + h.haste + '% speed · ' + secs(h.hasteTicks))
+  }
+  $('buffs').hidden = !effects.length
+  $('buffs').textContent = effects.join('  ·  ')
   if (hero) for (const [slot, key] of [...'QWER'].entries()) {
     const button = $('cast' + slot)
     const base = skillDef(h, slot)
@@ -445,10 +462,11 @@ function update() {
     const unlock = base.unlockLevel ?? 1
     const locked = level < unlock
     const learned = rank > 0
-    const icon = slot === 3 ? 3 : ['line', 'circle', 'self'].indexOf(skill(h, slot).shape)
-    if (button.dataset.icon !== String(icon)) {
-      button.querySelector('svg').innerHTML = skillIcons[icon]
-      button.dataset.icon = String(icon)
+    const fallback = slot === 3 ? 'eclipse' : { line: 'bolt', circle: 'burst', self: 'slam', dash: 'dash' }[base.shape]
+    const icon = skillIcons[base.icon] ? base.icon : fallback
+    if (button.dataset.icon !== icon) {
+      button.querySelector('svg').innerHTML = skillIcons[icon] ?? skillIcons.burst
+      button.dataset.icon = icon
     }
     button.setAttribute('aria-label', skillLabel(h, slot) + ' (' + key + ')')
     button.disabled = !playing || g.paused || !!h.cool[slot] || !!h.respawn || locked || !learned

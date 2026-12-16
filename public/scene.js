@@ -320,6 +320,15 @@ export function battlefield(canvas) {
     const base = h + Math.abs(swing) * 0.035 * scale
     circle(a, b, 0.31 * scale, shade, disc, floor)
     if (ally || stats.heroFinish) circle(a, b, 0.43 * scale, paint(ally ? '#62ffe1' : stats.color), ring, floor)
+    if (!ally) {
+      if ((u.stun ?? 0) > 0) circle(a, b, 0.56 * scale, paint('#ffe27a'), ring, floor + 0.004)
+      if ((u.slowTicks ?? 0) > 0) circle(a, b, 0.63 * scale, paint('#8fe6ff'), ring, floor + 0.004)
+      if ((u.vulnTicks ?? 0) > 0) circle(a, b, 0.7 * scale, paint('#ff7b9c'), ring, floor + 0.004)
+    } else {
+      if ((u.shield ?? 0) > 0) circle(a, b, 0.54 * scale, paint('#9ad7ff'), ring, floor + 0.004)
+      if ((u.boostTicks ?? 0) > 0 || (u.hasteTicks ?? 0) > 0)
+        circle(a, b, 0.34 * scale, paint('#ffcf6b'), ring, floor + 0.004)
+    }
     put(
       model(id, (p) => body(p, color, style, ally)),
       lit,

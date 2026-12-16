@@ -1,5 +1,6 @@
 import { rules, heroStats, item, enemy, awardXp, awardLaneGold } from './config.js'
 import { W, cell, position } from './world.js'
+import { slowFactor, vulnFactor, absorb } from './combat.js'
 import { spawnChampion, controlChampion, grantChampionXp } from './ai.js'
 
 function fighter(g, a, b, hp, type = 'raider') {
@@ -60,8 +61,8 @@ function strike(g, u, target, attack, friendly) {
   if (u.ready > g.tick) return
   u.ready = g.tick + (u.structure ? 15 : 20)
   if (target.active) {
-    attack = Math.max(1, Math.round(attack * (100 - heroStats(target).armor - item(target).armor) / 100))
-    target.hp = Math.max(0, target.hp - attack)
+    attack = Math.max(1, Math.round(attack * (100 - heroStats(target).armor - item(target).armor) / 100 * vulnFactor(target)))
+    target.hp = Math.max(0, target.hp - absorb(target, attack))
     if (!target.hp) {
       target.orders = []
       target.respawn = rules.wave.respawn
@@ -69,7 +70,7 @@ function strike(g, u, target, attack, friendly) {
       target.moving = false
       if (!friendly && u.type === 'champion') grantChampionXp(g, 80)
     }
-  } else target.hp -= attack
+  } else target.hp -= Math.max(1, Math.round(attack * vulnFactor(target)))
   g.shots.push({ from: position(u, g.width), target: position(target, g.width), height: u.structure ? 1 : 0.3,
     color: friendly ? '#64ffe6' : '#ff526e', siege: true, life: 4 })
 }
@@ -80,6 +81,10 @@ function push(g, side, foes, direction) {
   const right = offset + W - 1
   for (const u of side) {
     if (u.hp <= 0 || u.structure === 'Nexus' || u.type === 'champion') continue
+    if (u.stun > 0) {
+      u.moving = false
+      continue
+    }
     const range = u.structure ? l.towerRange : 1.15
     // Towers draw fire onto escort creeps before targeting heroes.
     let target, best = Infinity
@@ -100,7 +105,7 @@ function push(g, side, foes, direction) {
     if (target && d <= range) {
       strike(g, u, target, u.structure ? l.towerAttack : l.creepAttack, direction < 0)
     } else if (!u.structure) {
-      const speed = 0.065
+      const speed = 0.065 * slowFactor(u)
       u.a = Math.max(offset, Math.min(right, u.a + speed * dx / d))
       u.b += speed * dy / d
       u.i = u.to = cell(u.a, u.b, g.width)

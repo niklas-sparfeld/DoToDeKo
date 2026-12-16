@@ -205,8 +205,12 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor) {
         if (spell.shape !== 'line') {
           const target = spell.shape === 'self' ? point : location
           const [a, b] = pointOf(hro)
-          const valid =
+          let valid =
             spell.shape === 'self' || Math.hypot(location[0] - a, location[1] - b) <= spell.range
+          if (valid && spell.shape === 'dash') {
+            const landing = cell(location[0], location[1], tw)
+            valid = landing != null && playerRoute(g, g.towers, sectorEnd(g))[landing] >= 0
+          }
           ring(target, spell.radius, valid ? '#80ffdb66' : '#ff553366', elev(spell.shape === 'self' ? hro.i : hover))
         }
         if (beam) {

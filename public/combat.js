@@ -1,12 +1,22 @@
 import { enemy } from './config.js'
 import { position, W } from './world.js'
+export const vulnFactor = (u) => (u.vulnTicks > 0 ? 1 + (u.vuln ?? 0) / 100 : 1)
+export const slowFactor = (u) => (u.slowTicks > 0 ? 1 - Math.min(95, u.slow ?? 0) / 100 : 1)
+export function absorb(target, amount) {
+  const shield = target.shield ?? 0
+  if (!(shield > 0) || !(amount > 0)) return amount
+  const used = Math.min(shield, amount)
+  target.shield = shield - used
+  if (!target.shield) target.shieldTicks = 0
+  return amount - used
+}
 // Armor and resistance are percentages. Equipment augments matching damage only.
 export function damage(u, source, bonus, role) {
   if (u.locked) return
   const { armor, resist, heroFinish } = enemy(u)
   const attack = source.attack ? source.attack + (bonus?.attack ?? 0) : 0
   const magic = source.magic ? source.magic + (bonus?.magic ?? 0) : 0
-  const raw = (attack * (100 - armor) + magic * (100 - resist)) / 100
+  const raw = ((attack * (100 - armor) + magic * (100 - resist)) / 100) * vulnFactor(u)
   const floor = heroFinish && role !== 'hero' ? 1 : 0
   if (u.hp > floor) u.hp = Math.max(floor, u.hp - Math.max(1, Math.round(raw)))
 }

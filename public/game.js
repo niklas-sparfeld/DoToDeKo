@@ -4,6 +4,7 @@ import {
   waves,
   waveSize,
   heroStats,
+  heroSpeed,
   skill,
   skillDef,
   skillRank,
@@ -16,7 +17,7 @@ import {
   refund,
   awardXp,
 } from './config.js'
-import { damage, impact, near } from './combat.js'
+import { damage, impact, near, absorb, slowFactor } from './combat.js'
 // Fixed 20 Hz simulation. Raiders use edges, heroes and champions use world coordinates.
 import { setupLane, cleanLane, fightLane } from './lane.js'
 import {
@@ -213,6 +214,7 @@ function onward(g) {
   g.units = []
   g.shots = []
   g.allies = g.allies.filter(u => u.structure)
+  for (const u of g.allies) clearStatus(u)
   g.reviveAt = 0
   for (const h of g.party) {
     h.orders = []
@@ -222,6 +224,7 @@ function onward(g) {
     h.cool.fill(0)
     h.ready = g.tick
     h.hp = heroStats(h).hp
+    clearBuffs(h)
   }
   g.gold += g.relics[2] * 20
   if (g.area === 'ruins') setupLane(g)
@@ -271,6 +274,12 @@ function deploy(g, player, type) {
   if (h.respawn && g.phase === 'plan') h.respawn = 0
   if (!h.respawn) revive(g, h)
 }
+function clearStatus(u) {
+  u.stun = u.slow = u.slowTicks = u.vuln = u.vulnTicks = 0
+}
+function clearBuffs(h) {
+  h.shield = h.shieldTicks = h.boost = h.boostTicks = h.haste = h.hasteTicks = 0
+}
 function revive(g, h) {
   const end = sectorEnd(g)
   const paths = walkRoute(g)
@@ -278,6 +287,7 @@ function revive(g, h) {
   const i = sites.find(i => paths[i] >= 0 && !g.allies.some(u => u.structure && u.i === i) &&
     !g.party.some(p => p !== h && !p.respawn && p.i === i))
   Object.assign(h, station(i ?? end, g.width), { hp: heroStats(h).hp })
+  clearBuffs(h)
 }
 export function preview(g, i, type = 0, builder) {
   if (!Number.isInteger(i) || i < 0 || i >= g.width * H || !buildableAt(g, i))
@@ -499,30 +509,169 @@ function castError(h, slot) {
   if (skillRank(h, slot) < 1) return 'Learn ' + base.name + ' first'
   if (h.cool[slot]) return 'Skill on cooldown'
 }
+function battleSpell(h, spell) {
+  const boost = (h.boostTicks ?? 0) > 0 ? h.boost ?? 0 : 0
+  return boost && spell.attack ? { ...spell, attack: spell.attack + boost } : spell
+}
+function roadRoute(g) {
+  const route = [sectorStart(g)]
+  for (let n = 0; n < g.width * H; n++) {
+    const at = route[route.length - 1]
+    if (at === sectorEnd(g)) break
+    const next = g.next[at]
+    if (!Number.isInteger(next) || next < 0 || next === at || route.includes(next)) break
+    route.push(next)
+  }
+  return route
+}
+// Pull road marchers along their path toward the point, never onto the keep tile.
+function pullRoad(g, u, point, tiles) {
+  const route = roadRoute(g)
+  if (route.length < 3) return
+  const idx = route.indexOf(u.i)
+  if (idx < 0 || idx >= route.length - 1) return
+  const last = route.length - 2
+  let target = 0, best = Infinity
+  for (let k = 0; k <= last; k++) {
+    const d = Math.hypot(x(route[k], g.width) - point[0], y(route[k], g.width) - point[1])
+    if (d < best) {
+      best = d
+      target = k
+    }
+  }
+  const p = Number.isFinite(u.p) ? Math.max(0, Math.min(0.9999, u.p)) : 0
+  const current = Math.min(idx, last) + p
+  const q = Math.max(0, Math.min(last, current + Math.max(-tiles, Math.min(tiles, target - current))))
+  const base = Math.min(last, Math.floor(q + 1e-9))
+  u.i = route[base]
+  u.to = g.next[u.i] ?? route[base + 1]
+  u.p = base >= last ? 0 : Math.max(0, Math.min(0.9999, q - base))
+  u.moving = false
+}
+// Pull lane fighters across the open lane toward the point without entering structures.
+function pullLane(g, u, point, tiles) {
+  if (u.structure) return
+  const dx = point[0] - u.a, dy = point[1] - u.b
+  const d = Math.hypot(dx, dy)
+  if (d < 0.05) return
+  const travel = Math.min(tiles, Math.max(0, d - 0.3))
+  if (!(travel > 0)) return
+  const nx = Math.max(1, Math.min(W - 2, u.a + (dx / d) * travel))
+  const ny = Math.max(8.2, Math.min(11.8, u.b + (dy / d) * travel))
+  const blocked = (a, b) => [...g.units, ...g.allies].some(s =>
+    s !== u && s.structure && s.hp > 0 && Math.hypot(s.a - a, s.b - b) < 1.05)
+  let tx = nx, ty = ny, ok = !blocked(nx, ny)
+  if (!ok) for (let k = 0.5; k >= 0.125; k /= 2) {
+    tx = u.a + (nx - u.a) * k
+    ty = u.b + (ny - u.b) * k
+    if (!blocked(tx, ty)) {
+      ok = true
+      break
+    }
+  }
+  if (!ok) return
+  u.a = tx
+  u.b = ty
+  u.i = u.to = cell(u.a, u.b, g.width) ?? u.i
+  u.moving = false
+}
+function pullTarget(g, u, point, tiles) {
+  if (g.area === 'ruins') pullLane(g, u, point, tiles)
+  else pullRoad(g, u, point, tiles)
+}
+function applyHits(g, h, spell, hits, center) {
+  const bonus = item(h)
+  for (const u of hits) {
+    if (u.locked || !(u.hp > 0)) continue
+    if (spell.attack || spell.magic) damage(u, spell, bonus, 'hero')
+    if (u.locked || !(u.hp > 0)) continue
+    if (!u.structure) {
+      if (spell.stun > 0) u.stun = Math.max(u.stun ?? 0, Math.round(spell.stun))
+      if (spell.slow > 0 && spell.slowTicks > 0) {
+        u.slow = Math.max((u.slowTicks ?? 0) > 0 ? u.slow ?? 0 : 0, spell.slow)
+        u.slowTicks = Math.max(u.slowTicks ?? 0, Math.round(spell.slowTicks))
+      }
+    }
+    if (spell.vuln > 0 && spell.vulnTicks > 0) {
+      u.vuln = Math.max((u.vulnTicks ?? 0) > 0 ? u.vuln ?? 0 : 0, spell.vuln)
+      u.vulnTicks = Math.max(u.vulnTicks ?? 0, Math.round(spell.vulnTicks))
+    }
+  }
+  if (spell.pull > 0)
+    for (const u of hits) if (!u.structure && !u.locked && u.hp > 0) pullTarget(g, u, center, spell.pull)
+}
+function applySelf(g, h, spell, center) {
+  if (!(spell.shield || spell.boost || spell.haste || spell.heal)) return
+  const targets = [h]
+  if (spell.shape === 'self' && spell.radius > 0)
+    for (const p of g.party)
+      if (p !== h && p.active && !p.respawn && p.type !== -1 &&
+          Math.hypot(p.a - center[0], p.b - center[1]) <= spell.radius) targets.push(p)
+  for (const t of targets) {
+    if (spell.shield > 0) {
+      const active = (t.shieldTicks ?? 0) > 0 && (t.shield ?? 0) > 0
+      t.shield = Math.max(active ? t.shield : 0, spell.shield)
+      t.shieldTicks = Math.max(active ? t.shieldTicks ?? 0 : 0, Math.max(1, Math.round(spell.shieldTicks || 80)))
+    }
+    if (spell.boost > 0) {
+      const active = (t.boostTicks ?? 0) > 0
+      t.boost = Math.max(active ? t.boost ?? 0 : 0, spell.boost)
+      t.boostTicks = Math.max(active ? t.boostTicks : 0, Math.max(1, Math.round(spell.boostTicks || 80)))
+    }
+    if (spell.haste > 0) {
+      const active = (t.hasteTicks ?? 0) > 0
+      t.haste = Math.max(active ? t.haste ?? 0 : 0, spell.haste)
+      t.hasteTicks = Math.max(active ? t.hasteTicks : 0, Math.max(1, Math.round(spell.hasteTicks || 80)))
+    }
+    if (spell.heal > 0 && !t.respawn) t.hp = Math.min(heroStats(t).hp, t.hp + spell.heal)
+  }
+}
 function castSkill(g, h, slot, target, selfCast = false) {
   const error = castError(h, slot)
   if (error) return error
-  const spell = skill(h, slot)
+  const base = skill(h, slot)
   const [a, b] = position(h, g.width)
-  if (selfCast && spell.shape === 'line') return 'Cannot self-cast'
+  if (selfCast && base.shape === 'line') return 'Cannot self-cast'
+  const point = base.shape === 'self' || selfCast ? [a, b] : target
+  if (!['self', 'line'].includes(base.shape) && !selfCast &&
+      Math.hypot(point[0] - a, point[1] - b) > base.range) return 'Out of range'
+  const spell = battleSpell(h, base)
+  const hits = []
+  let center = point
   if (spell.shape === 'line') {
     const beam = aim(h, target, slot)
     if (!beam) return 'Aim away from hero'
     g.shots.push({ ...beam, life: 7, pierce: true, color: heroStats(h).color })
     for (const u of g.units) {
+      if (!(u.hp > 0)) continue
       const [px, py] = position(u, g.width)
       const along = (px - a) * beam.dx + (py - b) * beam.dy
       const across = (px - a) * beam.dy - (py - b) * beam.dx
-      if (along >= 0 && along <= spell.range && Math.abs(across) <= spell.radius)
-        damage(u, spell, item(h), 'hero')
+      if (along >= 0 && along <= spell.range && Math.abs(across) <= spell.radius) hits.push(u)
     }
+    center = [a, b]
+  } else if (spell.shape === 'dash') {
+    const paths = walkRoute(g)
+    const landing = cell(point[0], point[1], g.width)
+    if (landing == null || paths[landing] < 0) return 'Cannot leap there'
+    const from = [a, b]
+    halt(h)
+    h.a = point[0]
+    h.b = point[1]
+    h.i = h.to = landing
+    h.moving = false
+    h.facing = Math.atan2(point[0] - a, point[1] - b)
+    center = point
+    for (const u of g.units)
+      if (u.hp > 0 && near(u, center[0], center[1], spell.radius, g.width)) hits.push(u)
+    g.shots.push({ from, target: center, radius: spell.radius, color: heroStats(h).color, life: 8 })
   } else {
-    const point = spell.shape === 'self' || selfCast ? [a, b] : target
-    if (spell.shape !== 'self' && !selfCast && Math.hypot(point[0] - a, point[1] - b) > spell.range)
-      return 'Out of range'
-    for (const u of g.units) if (near(u, ...point, spell.radius, g.width)) damage(u, spell, item(h), 'hero')
-    g.shots.push({ point, radius: spell.radius, color: heroStats(h).color, life: 8 })
+    for (const u of g.units)
+      if (u.hp > 0 && near(u, center[0], center[1], spell.radius, g.width)) hits.push(u)
+    g.shots.push({ point: center, radius: spell.radius, color: heroStats(h).color, life: 8 })
   }
+  applyHits(g, h, spell, hits, center)
+  applySelf(g, h, spell, center)
   h.cool[slot] = spell.delay
   reap(g)
 }
@@ -583,7 +732,7 @@ function runOrder(g, h) {
       }
     }
     if (order.goal != null) {
-      travel(g, h, [x(order.goal, g.width), y(order.goal, g.width)], heroStats(h).speed)
+      travel(g, h, [x(order.goal, g.width), y(order.goal, g.width)], heroSpeed(h))
       return
     }
     error = 'No route to build site'
@@ -702,14 +851,14 @@ function walk(g) {
         h.to = h.i
         continue
       }
-      travel(g, h, position(target, g.width), heroStats(h).speed)
-    } else if (h.destination) travel(g, h, h.destination, heroStats(h).speed)
+      travel(g, h, position(target, g.width), heroSpeed(h))
+    } else if (h.destination) travel(g, h, h.destination, heroSpeed(h))
     else if (h.orders?.length) runOrder(g, h)
   }
 }
 
 function hitHero(h, u) {
-  h.hp = Math.max(0, h.hp - bite(u, h, heroStats(h)))
+  h.hp = Math.max(0, h.hp - absorb(h, bite(u, h, heroStats(h))))
   if (!h.hp) {
     if (h.orders) h.orders = []
     halt(h)
@@ -754,10 +903,26 @@ function fight(g, h, down = h.respawn > 0) {
     if (h.target != null && u.id === h.target && d <= heroStats(h).range) target = u
   }
   if (target && g.tick >= h.ready) {
-    damage(target, heroStats(h), item(h), 'hero')
-    h.ready = g.tick + Math.max(3, heroStats(h).delay - g.relics[1])
+    const stats = heroStats(h)
+    const source = (h.boostTicks ?? 0) > 0 && h.boost ? { ...stats, attack: stats.attack + h.boost } : stats
+    damage(target, source, item(h), 'hero')
+    h.ready = g.tick + Math.max(3, stats.delay - g.relics[1])
     g.shots.push({ from: [a, b], target: position(target, g.width), life: 4 })
   }
+}
+function tickTimers(g) {
+  for (const h of g.party) {
+    if (!h.active || h.respawn) continue
+    if (h.shieldTicks > 0 && --h.shieldTicks <= 0) h.shield = h.shieldTicks = 0
+    if (h.boostTicks > 0 && --h.boostTicks <= 0) h.boost = h.boostTicks = 0
+    if (h.hasteTicks > 0 && --h.hasteTicks <= 0) h.haste = h.hasteTicks = 0
+  }
+  for (const side of [g.units, g.allies])
+    for (const u of side) {
+      if (u.stun > 0) u.stun--
+      if (u.slowTicks > 0 && --u.slowTicks <= 0) u.slowTicks = u.slow = 0
+      if (u.vulnTicks > 0 && --u.vulnTicks <= 0) u.vulnTicks = u.vuln = 0
+    }
 }
 export function step(g) {
   if (g.paused || g.reward || g.phase === 'lost') return
@@ -781,6 +946,7 @@ export function step(g) {
       fireTowers(g)
       for (const h of g.party) fight(g, h)
       fightLane(g)
+      tickTimers(g)
     }
     const sector = g.mode === 'journey' ? g.frontier : 1
     if (g.phase === 'lost' || !g.allies.some(u => u.structure === 'Nexus' && u.sector === sector))
@@ -802,12 +968,16 @@ export function step(g) {
     g.spawned++
   }
   for (const u of g.units) {
+    if (u.stun > 0) {
+      u.moving = false
+      continue
+    }
     if (engage(g, u)) continue
     if (u.pause) {
       u.pause--
       continue
     }
-    u.p += enemy(u).speed * (specialAt(g, u.i)?.speed ?? 1)
+    u.p += enemy(u).speed * (specialAt(g, u.i)?.speed ?? 1) * slowFactor(u)
     if (u.p >= 1) {
       u.p -= 1
       if (u.to - u.i !== g.next[u.to] - u.to) u.pause = rules.wave.turnPause
@@ -830,7 +1000,7 @@ export function step(g) {
   fireTowers(g)
   const down = new Set(g.party.filter((h) => h.respawn))
   for (const u of g.units) {
-    if (u.hp <= 0 || u.bite > g.tick) continue
+    if (u.hp <= 0 || u.bite > g.tick || u.stun > 0) continue
     const target = engage(g, u)
     if (!target) continue
     u.bite = g.tick + 20
@@ -838,6 +1008,7 @@ export function step(g) {
   }
   for (const h of g.party) fight(g, h, down.has(h))
   reap(g)
+  tickTimers(g)
   g.tick++
   if (!g.hp) g.phase = 'lost'
   else if (g.spawned === waveSize(g) && !g.units.length) {
@@ -862,7 +1033,9 @@ function prepareNextWave(g) {
     if (!h.hp) revive(g, h)
     halt(h)
     h.hp = heroStats(h).hp
+    clearBuffs(h)
   }
+  for (const u of g.allies) clearStatus(u)
 }
 
 function fireTowers(g) {

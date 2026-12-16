@@ -62,15 +62,19 @@ Choose a hero on the deployment screen. After deploying, your hero stays locked 
 
 Hold **Shift** or **A** to queue moves, attacks and skill casts. Right-click for moves and attacks. Left-click with a skill selected to queue a cast. The hero attacks until the target is gone, then continues. Skills check range and cooldown when executed. Invalid commands are skipped. A regular right-click replaces the queue. Tap **A** alone to focus the entrance.
 
-Heroes start at level 1 with one skill point and gain XP when enemies die within 12 tiles. Each level grants stat growth (health, attack, magic and armor from the hero's `growth` entry) and another skill point; levels persist across the journey with no hard level cap. Each revealed area expects four more levels (`levelsPerArea`). Once a hero is at or above the current area's expected level, kill XP is multiplied by `overLevelScale` for each extra level, down to `minXpScale`, so farming an area still works but slows sharply. The HUD shows the reduced XP percentage while over-leveled. Skills start unlearned. Learn or rank them up with **Ctrl+Q/W/E/R** or the **+** button above each skill slot when a point is available. Basic skills have 4 ranks, while Eclipse has 3 ranks and unlocks at **level 6**. Higher ranks add damage, range/radius and lower the cooldown.
+Heroes start at level 1 with one skill point and gain XP when enemies die within 12 tiles. Each level grants stat growth (health, attack, magic and armor from the hero's `growth` entry) and another skill point; levels persist across the journey with no hard level cap. Each revealed area expects four more levels (`levelsPerArea`). Once a hero is at or above the current area's expected level, kill XP is multiplied by `overLevelScale` for each extra level, down to `minXpScale`, so farming an area still works but slows sharply. The HUD shows the reduced XP percentage while over-leveled. Skills start unlearned. Learn or rank them up with **Ctrl+Q/W/E/R** or the **+** button above each skill slot when a point is available. Basic skills have 4 ranks, while ultimates have 3 ranks and unlock at **level 6**. Higher ranks add damage, effects, range/radius and lower the cooldown.
 
-During combat, press **Q**, **W**, **E** or **R** or select an icon, then left-click the map. Each skill has its own cooldown. Escape cancels targeting. **Shift+Q/W/E/R** immediately casts that skill at the current pointer position (self-centered skills cast around you). **Alt+Q/W/E/R** self-casts on your hero when applicable: Nova, Quake and Eclipse center on you, while Starfall needs a direction. Starfall pierces a line, Nova blasts the target area, Quake hits around you and Eclipse is a larger area blast.
+During combat, press **Q**, **W**, **E** or **R** or select an icon, then left-click the map. Each skill has its own cooldown. Escape cancels targeting. **Shift+Q/W/E/R** immediately casts that skill at the current pointer position (self-centered skills cast around you). **Alt+Q/W/E/R** self-casts on your hero when applicable: target-area skills center on you, and leaps land in place; line skills need a direction. Stuns stop enemies from moving, biting or casting and interrupt Rook's windups and recalls. Pulls drag affected enemies toward the skill's center (or toward you for line and self skills), stopping at structures and never onto the keep. Slows reduce movement speed, and Hex marks targets so they take extra damage from every source. Leaps cannot land inside trees, towers or disconnected ground. Active shields and attack/speed buffs show under your health bar.
 
 | Hero | Play style | Q | W | E | R |
 |---|---|---|---|---|---|
-| Rowan | Ranged physical | Starfall | Nova | Quake | Eclipse |
-| Vela | Fragile magic dealer | Nova | Quake | Starfall | Eclipse |
-| Bram | Armored close combat | Quake | Starfall | Nova | Eclipse |
+| Rowan | Ranged physical skirmisher | Pinning Shot | Vault | Snare Bola | Arrow Storm |
+| Vela | Fragile magic controller | Singularity | Phase Step | Hex | Black Star |
+| Bram | Armored vanguard | Briar Hook | Bulwark | Thunder Leap | Earthshatter |
+
+- **Rowan** kites with Pinning Shot's piercing slow, Vaults over danger for a kicking self-boost, stuns an area with Snare Bola, and slows and marks crowds with Arrow Storm.
+- **Vela** pulls groups together with Singularity, Blinks away behind a shield, Hexes targets to amplify damage, and collapses space with Black Star's pull and stun.
+- **Bram** hooks enemies toward him, shields and boosts nearby allied heroes with Bulwark, leaps in with a stunning slam, and finishes with Earthshatter's pull-and-stun slam. Rook still uses the classic Quake, Starfall, Nova and Eclipse kit.
 
 ## Cooperation and items
 

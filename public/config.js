@@ -49,20 +49,32 @@ export const skillRank = (h, slot = 0) => {
   const id = skillId(h, slot)
   return id ? (h.learned?.[id] ?? 0) : 0
 }
+export const SKILL_EFFECTS = [
+  'stun', 'slow', 'slowTicks', 'pull', 'vuln', 'vulnTicks',
+  'shield', 'shieldTicks', 'boost', 'boostTicks', 'haste', 'hasteTicks', 'heal',
+]
+const round3 = (value) => Math.round(value * 1000) / 1000
 export function rankedSkill(base, rank) {
   const steps = Math.max(0, rank - 1),
     growth = base.growth ?? {}
-  return {
+  const ranked = {
     ...base,
     rank: Math.max(1, rank),
     maxRank: base.maxRank ?? 4,
     unlockLevel: base.unlockLevel ?? 1,
-    attack: base.attack + (growth.attack ?? 0) * steps,
-    magic: base.magic + (growth.magic ?? 0) * steps,
-    delay: Math.max(10, base.delay - (growth.delay ?? 0) * steps),
-    range: base.range + (growth.range ?? 0) * steps,
-    radius: base.radius + (growth.radius ?? 0) * steps,
+    attack: round3(base.attack + (growth.attack ?? 0) * steps),
+    magic: round3(base.magic + (growth.magic ?? 0) * steps),
+    delay: Math.max(10, Math.round(base.delay - (growth.delay ?? 0) * steps)),
+    range: round3(base.range + (growth.range ?? 0) * steps),
+    radius: round3(base.radius + (growth.radius ?? 0) * steps),
   }
+  for (const key of SKILL_EFFECTS)
+    ranked[key] = round3((base[key] ?? 0) + (growth[key] ?? 0) * steps)
+  return ranked
+}
+export function heroSpeed(h) {
+  const base = heroStats(h).speed
+  return (h.hasteTicks ?? 0) > 0 ? base * (1 + (h.haste ?? 0) / 100) : base
 }
 export const skill = (h, slot = 0) => rankedSkill(skillDef(h, slot), Math.max(1, skillRank(h, slot)))
 export const item = (actor) => rules.loadouts.items[actor.item]

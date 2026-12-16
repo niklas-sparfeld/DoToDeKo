@@ -114,17 +114,42 @@ export function validate(config) {
   })
   check('builder', l.builder, { name, color, size, ...body, ...hit })
   const growth = { hp: int, attack: int, magic: int, armor: int, delay: int, range: number(0, 100), radius: number(0, 100) }
+  const optional = (rule) => (v) => v === undefined || rule(v)
+  const effectGrowth = optional(number(0, 1000))
+  const icons = ['bolt', 'burst', 'slam', 'eclipse', 'dash', 'well', 'hex', 'storm', 'hook', 'shield', 'star', 'shatter']
+  const skillGrowth = {
+    stun: effectGrowth, slow: effectGrowth, slowTicks: effectGrowth, pull: effectGrowth,
+    vuln: effectGrowth, vulnTicks: effectGrowth, shield: effectGrowth, shieldTicks: effectGrowth,
+    boost: effectGrowth, boostTicks: effectGrowth, haste: effectGrowth, hasteTicks: effectGrowth,
+    heal: effectGrowth,
+  }
   for (const [id, s] of Object.entries(l.skills))
     check('skill ' + id, s, {
       name,
       ...hit,
       range: radius,
       radius: number(0.01, 100),
-      shape: (v) => ['line', 'circle', 'self'].includes(v),
+      shape: (v) => ['line', 'circle', 'self', 'dash'].includes(v),
+      description: optional((v) => typeof v === 'string' && v.length <= 180),
+      icon: optional((v) => icons.includes(v)),
+      stun: optional(int),
+      slow: optional(percent),
+      slowTicks: optional(int),
+      pull: optional(number(0, 10)),
+      vuln: optional(number(0, 200)),
+      vulnTicks: optional(int),
+      shield: optional(int),
+      shieldTicks: optional(int),
+      boost: optional(int),
+      boostTicks: optional(int),
+      haste: optional(number(0, 200)),
+      hasteTicks: optional(int),
+      heal: optional(int),
       maxRank: positive,
       unlockLevel: positive,
       growth: (v) => (check('skill ' + id + ' growth', v, {
         attack: growth.attack, magic: growth.magic, delay: growth.delay, range: growth.range, radius: growth.radius,
+        ...skillGrowth,
       }), true),
     })
   l.heroes.forEach((h, i) =>
