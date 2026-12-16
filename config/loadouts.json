@@ -1,0 +1,20 @@
+{
+  "builder":{"name":"Builder","color":"#e6aa36","hp":180,"armor":30,"speed":0.24,"attack":4,"magic":0,"range":2.5,"delay":20,"size":2.2},
+  "heroes":[
+    {"name":"Rowan","color":"#26968a","hp":100,"armor":0,"speed":0.25,"attack":7,"magic":0,"range":3.6,"delay":14,"size":2.5,"skills":["starfall","nova","quake","eclipse"]},
+    {"name":"Vela","color":"#9563b7","hp":75,"armor":0,"speed":0.25,"attack":0,"magic":12,"range":4.2,"delay":22,"size":2.5,"skills":["nova","quake","starfall","eclipse"]},
+    {"name":"Bram","color":"#ca6637","hp":160,"armor":35,"speed":0.2,"attack":14,"magic":0,"range":1.6,"delay":12,"size":2.5,"skills":["quake","starfall","nova","eclipse"]}
+  ],
+  "skills":{
+    "eclipse":{"name":"Eclipse","shape":"circle","range":7,"radius":2.7,"attack":0,"magic":46,"delay":240},
+    "starfall":{"name":"Starfall","shape":"line","range":8,"radius":0.72,"attack":24,"magic":0,"delay":80},
+    "nova":{"name":"Nova","shape":"circle","range":6,"radius":2.2,"attack":0,"magic":32,"delay":110},
+    "quake":{"name":"Quake","shape":"self","range":0,"radius":3,"attack":26,"magic":0,"delay":65}
+  },
+  "items":[
+    {"name":"None","armor":0,"attack":0,"magic":0},
+    {"name":"Fang","armor":0,"attack":2,"magic":0},
+    {"name":"Prism","armor":0,"attack":0,"magic":5},
+    {"name":"Shell","armor":25,"attack":0,"magic":0}
+  ]
+}

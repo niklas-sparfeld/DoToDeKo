@@ -1,0 +1,152 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { validate } from './catalog.mjs'
+import { rules, configure, range, waveSize } from './public/config.js'
+import { fresh, step, START, W } from './public/game.js'
+import { act as action } from './public/game.js'
+
+function act(g, command, player = 1) {
+  return action(g, command, undefined, player)
+}
+function start(g) {
+  if (g.phase === 'plan') {
+    g.countdown = 1
+    step(g)
+  }
+  assert.equal(g.phase, 'play')
+}
+function deployed(type = -1, offset = 6) {
+  const g = fresh()
+  assert.equal(act(g, { kind: 'deploy', type }), undefined)
+  assert.equal(act(g, { kind: 'move', i: START + offset }), undefined)
+  for (let n = 0; n < 180 && g.party[0].destination; n++) step(g)
+  assert.equal(g.party[0].i, START + offset)
+  return g
+}
+
+function unit(offset, type = 'raider') {
+  return { i: START + offset, to: START + offset + 1, p: 0, type, hp: 100, max: 100 }
+}
+test('reject invalid stats, fields, references and overlapping tiles before installation', () => {
+  for (const change of [
+    (c) => c.wave.forest[1].pattern.push('missing'),
+    (c) => (c.wave.forest = []),
+    (c) => (c.wave.forest[1].minionScale = 0),
+    (c) => (c.loadouts.heroes[0].skills[0] = 'missing'),
+    (c) => (c.towers[0].levels[1].delay = 0),
+    (c) => (c.loadouts.heroes[0].damge = 42),
+    (c) => c.terrain[0].tiles.push([4, 10]),
+    (c) => (c.wave.enemies.raider.speed = -1),
+  ]) {
+    const candidate = structuredClone(rules)
+    change(candidate)
+    assert.throws(() => validate(candidate))
+  }
+})
+test('new JSON entries drive the next wave, enemy stats, towers and starting resources', () => {
+  const original = rules,
+    c = structuredClone(original)
+  c.wave.gold = 103
+  c.wave.enemies.ghost = { ...c.wave.enemies.guard, hp: 123 }
+  c.wave.forest[0].pattern = ['ghost']
+  c.towers.push({ ...c.towers[0], name: 'Echo' })
+  validate(c)
+  try {
+    configure(c)
+    const g = deployed()
+    assert.equal(g.gold, 103)
+    assert.equal(waveSize(g), c.wave.forest[0].repeats)
+    assert.equal(act(g, { kind: 'build', i: START + 2, type: 3 }), undefined)
+    start(g)
+    step(g)
+    assert.equal(g.units[0].max, 123)
+  } finally {
+    configure(original)
+  }
+})
+test('upgrade cost, caps and refund apply to the entire tower investment', () => {
+  for (const [type, t] of rules.towers.entries()) {
+    const g = deployed(),
+      i = START + 3 - W
+    assert.ok(act(g, { kind: 'build', i, type: 99 }))
+    assert.equal(act(g, { kind: 'build', i, type }), undefined)
+    for (let n = 1; n < t.levels.length; n++) assert.equal(act(g, { kind: 'upgrade', i }), undefined)
+    const spent = t.levels.reduce((sum, v) => sum + v.cost, 0)
+    assert.equal(g.gold, 80 - spent)
+    assert.equal(range(g.towers[0]), t.levels.at(-1).range + 1.2)
+    const before = structuredClone(g)
+    assert.ok(act(g, { kind: 'upgrade', i }))
+    assert.deepEqual(g, before)
+    act(g, { kind: 'sell', i })
+    assert.equal(g.gold, 80)
+    before.phase = 'play'
+    act(before, { kind: 'sell', i })
+    assert.equal(before.gold, 80 - spent + Math.floor(spent / 2))
+  }
+})
+test('bog slows the crossing and Ember splash respects resistance', () => {
+  const g = deployed()
+  act(g, { kind: 'build', type: 1, i: START + 4 - W })
+  for (let n = 0; n < rules.wave.buildTicks; n++) step(g)
+  g.phase = 'play'
+  g.tick = 1
+  g.units = [unit(4, 'guard'), unit(5, 'runner'), unit(7)]
+  step(g)
+  assert.deepEqual(
+    g.units.map((u) => u.hp),
+    [92, 94, 100],
+  )
+  assert.equal(g.units[0].p, 0.056 * 0.55)
+  assert.equal(g.units[2].p, 0.075)
+})
+test('Nova range, Prism, Quake center, armor and planning lock', () => {
+  for (const type of [1, 2]) {
+    const g = deployed(type)
+    act(g, { kind: 'equip', type: type === 1 ? 2 : 3 })
+    start(g)
+    assert.ok(act(g, { kind: 'deploy', type: 0 }))
+    assert.ok(act(g, { kind: 'equip', type: 0 }))
+    g.units = [unit(6, 'guard'), unit(11)]
+    if (type === 1) assert.ok(act(g, { kind: 'cast', i: START + 15 }))
+    assert.equal(act(g, { kind: 'cast', i: START + 11 }), undefined)
+    assert.deepEqual(
+      g.units.map((u) => u.hp),
+      type === 1 ? [100, 63] : [80, 100],
+    )
+    if (type === 2) {
+      step(g)
+      assert.equal(g.party[0].hp, 150)
+    }
+  }
+})
+test('group upgrades skip maxed towers and group sales refund each investment', () => {
+  const g = deployed()
+  const selection = () => g.towers.map((t) => [t.i, t.type, t.level])
+  act(g, { kind: 'build', i: START + 2 })
+  act(g, { kind: 'build', i: START + 3, type: 1 })
+  act(g, { kind: 'upgrade', i: START + 2 })
+  assert.equal(act(g, { kind: 'upgrade', selection: selection() }), undefined)
+  assert.deepEqual(
+    g.towers.map((t) => t.level),
+    [2, 1],
+  )
+  assert.equal(g.gold, 22)
+  assert.equal(act(g, { kind: 'upgrade', selection: selection() }), undefined)
+  assert.equal(g.gold, 6)
+  assert.equal(act(g, { kind: 'sell', selection: selection() }), undefined)
+  assert.deepEqual(g, deployed())
+})
+
+test('stale, duplicate and unaffordable group actions leave the whole maze unchanged', () => {
+  const g = deployed()
+  act(g, { kind: 'build', i: START + 2 })
+  act(g, { kind: 'build', i: START + 3 })
+  g.gold = 10
+  const before = structuredClone(g)
+  const first = [START + 2, 0, 0]
+  for (const second of [first, [2, 0, 0], [START + 3, 0, 1], [START + 3, 1, 0], null]) {
+    assert.ok(act(g, { kind: 'sell', selection: [first, second] }))
+  }
+  assert.equal(act(g, { kind: 'upgrade', selection: [first, [START + 3, 0, 0]] }), 'Need more gold')
+  assert.deepEqual(g, before)
+})

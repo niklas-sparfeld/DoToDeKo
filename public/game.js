@@ -1,0 +1,749 @@
+import {
+  rules,
+  terrain,
+  currentWave,
+  waves,
+  waveSize,
+  heroStats,
+  skill,
+  enemy,
+  item,
+  towerStats,
+  structure,
+  range,
+  refund,
+} from './config.js'
+import { damage, impact, near } from './combat.js'
+// Fixed 20 Hz simulation. Raiders use edges, heroes and champions use world coordinates.
+import { setupLane, cleanLane, fightLane } from './lane.js'
+import {
+  buildable, trees, isTree, W, H, START, END, x, y, rocks, position, cell,
+  localTile, areaOf, areaAt, sectorStart, sectorEnd, elevationAt, elevation,
+} from './world.js'
+export {
+  W, H, START, END, x, y, rocks, position,
+  localTile, areaOf, areaAt, sectorStart, sectorEnd, elevationAt,
+}
+export const distance = (a, b) => Math.hypot(x(a) - x(b), y(a) - y(b))
+
+function routeFor(g, towers, goal, player = false) {
+  const width = g.width
+  const next = Array(width * H).fill(-1)
+  if (goal < 0 || goal >= width * H) return next
+  next[goal] = goal
+  const queue = [goal]
+  const blocked = new Set(towers.map(t => t.i))
+  if (player) {
+    for (const u of [...(g.units ?? []), ...(g.allies ?? [])])
+      if (u.structure && u.i != null) blocked.add(u.i)
+  }
+  for (let q = 0; q < queue.length; q++) {
+    const i = queue[q], col = x(i, width), row = y(i, width)
+    const neighbors = []
+    if (col > 0) neighbors.push(i - 1)
+    if (col < width - 1) neighbors.push(i + 1)
+    if (row > 0) neighbors.push(i - width)
+    if (row < H - 1) neighbors.push(i + width)
+    for (const n of neighbors) {
+      if (next[n] !== -1 || blocked.has(n)) continue
+      const area = areaOf(g, n)
+      if (!player && area === 'ravine' && y(n, width) !== 10) continue
+      if (isTree(area, localTile(g, n))) continue
+      next[n] = i
+      queue.push(n)
+    }
+  }
+  return next
+}
+
+// Single-board compat helper for older callers.
+export function route(towers, goal = END, area, player = false) {
+  return routeFor({ mode: 'practice', area: area ?? 'forest', width: W }, towers, goal, player)
+}
+// Every tower blocks raiders. Players can cross runes.
+function walkRoute(g, goal = sectorEnd(g), towers = g.towers) {
+  return routeFor(g, towers.filter(t => structure(t) !== 'rune'), goal, true)
+}
+export function playerRoute(g, towers = g.towers, goal = sectorEnd(g)) {
+  return walkRoute(g, goal, towers)
+}
+// Project onto reachable tile interiors. Leave a small margin so rounding
+// never puts the destination inside a wall. Prefer the nearer side on ties.
+function closestGround(paths, h, a, b, g) {
+  const width = g.width
+  let best = Infinity, approach = Infinity, goal = [h.a, h.b]
+  for (let i = 0; i < paths.length; i++) {
+    if (paths[i] < 0) continue
+    const cx = x(i, width), cy = y(i, width)
+    const u = Math.max(cx - 0.49, Math.min(a, cx + 0.49))
+    const v = Math.max(cy - 0.49, Math.min(b, cy + 0.49))
+    const d = Math.hypot(u - a, v - b)
+    const walk = Math.hypot(u - h.a, v - h.b)
+    if (d < best - 1e-9 || (Math.abs(d - best) <= 1e-9 && walk < approach)) {
+      goal = [u, v]
+      best = d
+      approach = walk
+    }
+  }
+  return goal
+}
+
+const modes = ['journey', 'forest', 'ruins', 'ravine']
+export function fresh(mode = 'journey', depth = 1) {
+  if (!modes.includes(mode)) throw new Error('Unknown mode')
+  const area = mode === 'journey' ? 'forest' : mode
+  const g = {
+    mode, area, depth: mode === 'journey' ? 1 : depth, frontier: 1, width: W,
+    party: [], relics: [0, 0, 0], reward: false, allies: [], serial: 0, reviveAt: 0, cleared: false,
+    phase: 'plan',
+    paused: false,
+    countdown: rules.wave.countdown,
+    gold: rules.wave.gold,
+    hp: rules.wave.hearts,
+    tick: 0,
+    wave: 0,
+    epoch: 0,
+    waveStart: 0,
+    spawned: 0,
+    towers: [],
+    units: [],
+    next: Array(W * H).fill(-1),
+    shots: [],
+  }
+  if (area === 'ruins') setupLane(g)
+  g.next = routeFor(g, g.towers, sectorEnd(g), false)
+  return g
+}
+
+function remapTiles(g, oldWidth, newWidth) {
+  const map = i => {
+    if (i == null) return i
+    const col = i % oldWidth, row = Math.floor(i / oldWidth)
+    return row * newWidth + col
+  }
+  for (const t of g.towers) t.i = map(t.i)
+  for (const h of g.party) {
+    h.i = map(h.i)
+    h.to = map(h.to)
+    for (const o of h.orders ?? []) {
+      if (o.i != null) o.i = map(o.i)
+      if (o.goal != null) o.goal = map(o.goal)
+    }
+  }
+  for (const u of [...g.units, ...g.allies]) {
+    if (u.i != null) u.i = map(u.i)
+    if (u.to != null) u.to = map(u.to)
+  }
+  for (const s of g.shots) if (s.i != null) s.i = map(s.i)
+}
+
+function onward(g) {
+  if (g.mode !== 'journey') {
+    Object.assign(g, fresh(g.mode, g.depth + 1))
+    return
+  }
+  const oldWidth = g.width, newWidth = oldWidth + W
+  remapTiles(g, oldWidth, newWidth)
+  g.width = newWidth
+  g.frontier++
+  g.depth = g.frontier
+  g.area = areaAt(g.frontier)
+  g.cleared = false
+  g.reward = true
+  g.phase = 'plan'
+  g.countdown = rules.wave.countdown
+  g.wave = 0
+  g.epoch++
+  g.spawned = 0
+  g.waveStart = 0
+  g.units = []
+  g.shots = []
+  g.allies = g.allies.filter(u => u.structure)
+  g.reviveAt = 0
+  for (const h of g.party) {
+    h.orders = []
+    halt(h)
+    h.used = 0
+    h.respawn = 0
+    h.cool.fill(0)
+    h.ready = g.tick
+    h.hp = heroStats(h).hp
+  }
+  g.gold += g.relics[2] * 20
+  if (g.area === 'ruins') setupLane(g)
+  g.next = routeFor(g, g.towers, sectorEnd(g), false)
+}
+
+// All players share one world. These helpers remain for callers that used
+// the old per-area queries.
+export const location = g => g
+export function depart(g, player) {
+  g.party = g.party.filter(p => p.player !== player)
+}
+
+export const allowance = g => rules.wave.builds * (g.party.length === 1 ? 2 : 1)
+export const buildTime = g => Math.max(5, Math.round(rules.wave.buildTicks / (1 + g.relics[0] * 0.5)))
+
+function deploy(g, player, type) {
+  if (!Number.isInteger(player)) return 'Missing player'
+  if (!Number.isInteger(type) || (type !== -1 && !rules.loadouts.heroes[type])) return 'Unknown character'
+  let h = g.party.find(p => p.player === player)
+  if (h && !h.respawn) return 'Redeploy first'
+  if (type !== -1 && g.party.some(p => p !== h && p.type === type)) return 'Already taken'
+  if (!h) {
+    const used = g.towers.filter(t => t.owner === player && t.epoch === g.epoch).length
+    h = { player, active: true, used, item: 0, respawn: 0, cool: [0, 0, 0, 0], ready: 0 }
+    g.party.push(h)
+  }
+  h.orders = []
+  h.type = type
+  if (!h.respawn) revive(g, h)
+}
+function revive(g, h) {
+  const end = sectorEnd(g)
+  const paths = walkRoute(g)
+  const sites = [end - 2, end - 1, end - 3, end - 2 - g.width, end - 2 + g.width, end]
+  const i = sites.find(i => paths[i] >= 0 && !g.allies.some(u => u.structure && u.i === i) &&
+    !g.party.some(p => p !== h && !p.respawn && p.i === i))
+  Object.assign(h, station(i ?? end, g.width), { hp: heroStats(h).hp })
+}
+export function preview(g, i, type = 0, builder) {
+  if (!Number.isInteger(i) || i < 0 || i >= g.width * H || !buildable(areaOf(g, i), localTile(g, i)))
+    return 'No construction here'
+  if (builder?.type !== -1 || builder.respawn) return 'Builder required'
+  if (builder.used >= allowance(g)) return 'No builds left this wave'
+  if (!Number.isInteger(type) || !rules.towers[type]) return 'Unknown tower'
+  if (g.towers.some((t) => t.i === i))
+    return 'Occupied tile'
+  if (g.gold < rules.towers[type].levels[0].cost) return 'Need more gold'
+  if (g.units.some((u) => u.i === i || u.to === i)) return 'Enemy crossing'
+  for (const h of g.party)
+    if (h.active && !h.respawn && (i === h.i || i === h.to)) return heroStats(h).name + ' crossing'
+  const towers = [...g.towers, { i, type }]
+  const next = routeFor(g, towers, sectorEnd(g), false)
+  const start = sectorStart(g)
+  if (next[start] < 0 || g.units.some((u) => next[u.to] < 0)) return 'Keep a path open'
+  const paths = walkRoute(g, sectorEnd(g), towers)
+  for (const h of g.party) if (h.active && !h.respawn) {
+    if (paths[h.i] < 0 || paths[h.to] < 0 || (h.destination && paths[cell(...h.destination, g.width)] < 0))
+      return 'Keep ' + heroStats(h).name + ' connected'
+  }
+  return next
+}
+export function towerTotals(g, towers) {
+  let cost = 0,
+    sale = 0
+  for (const t of towers) {
+    cost += rules.towers[t.type].levels[t.level + 1]?.cost ?? 0
+    sale += refund(g, t)
+  }
+  return { cost, sale }
+}
+
+function manage(g, kind, i, selection) {
+  // Compare the displayed types and levels before spending shared gold.
+  if (selection === undefined) {
+    const t = g.towers.find((t) => t.i === i)
+    if (!t) return 'Choose a tower'
+    selection = [[i, t.type, t.level]]
+  }
+  if (!Array.isArray(selection) || !selection.length || selection.length > g.towers.length)
+    return 'Choose a tower'
+  const remaining = new Map(g.towers.map((t) => [t.i, t]))
+  const towers = []
+  for (const entry of selection) {
+    if (!Array.isArray(entry) || entry.length !== 3) return 'Invalid selection'
+    const [tile, type, level] = entry
+    const t = remaining.get(tile)
+    if (!t || t.type !== type || t.level !== level) return 'Selection changed'
+    remaining.delete(tile)
+    towers.push(t)
+  }
+  const { cost, sale } = towerTotals(g, towers)
+  if (kind === 'sell') {
+    if (g.phase === 'plan') for (const t of towers) {
+      const owner = g.party.find(p => p.player === t.owner)
+      if (owner && t.epoch === g.epoch) owner.used--
+    }
+    g.gold += sale
+    g.towers = [...remaining.values()]
+    g.next = routeFor(g, g.towers, sectorEnd(g), false)
+    return
+  }
+  if (!cost) return 'Maximum level'
+  if (g.gold < cost) return 'Need more gold'
+  g.gold -= cost
+  for (const t of towers) {
+    const next = rules.towers[t.type].levels[t.level + 1]
+    if (!next) continue
+    t.spent += next.cost
+    t.level++
+  }
+}
+
+export function act(
+  g,
+  { kind, mode, i, selection, type = 0, a, b, id, slot = 0, queue = false, nearest = false, paused },
+  _role,
+  player,
+) {
+  const h = g.party.find(p => p.player === player)
+  if (kind === 'pause') {
+    if (g.phase === 'lost') return 'Round over'
+    g.paused = typeof paused === 'boolean' ? paused : !g.paused
+    return
+  }
+  if (g.paused) return 'Paused'
+  if (kind === 'mode') {
+    if (!modes.includes(mode)) return 'Unknown mode'
+    Object.assign(g, fresh(mode))
+    return
+  }
+  if (g.phase === 'lost') {
+    if (kind !== 'reset') return 'Round over'
+    Object.assign(g, fresh(g.mode))
+    return
+  }
+  if (g.reward) {
+    if (kind !== 'relic' || !Number.isInteger(slot) || slot < 0 || slot > 2) return 'Choose a relic'
+    g.reward = false
+    g.relics[slot]++
+    if (slot === 2) g.gold += 20
+    return
+  }
+  if (kind === 'deploy') return deploy(g, player, type)
+  if (!h || h.respawn) return 'Deploy first'
+  if (kind === 'redeploy' && g.phase === 'play') {
+    h.orders = []
+    halt(h)
+    h.hp = 0
+    h.respawn = rules.wave.respawn
+    return
+  }
+  if (kind === 'repair' && h.type === -1) {
+    const target = g.allies.find(u => u.structure && u.id === id)
+    if (!target || target.hp >= target.max) return 'Choose a damaged allied structure'
+    if (!near(target, h.a, h.b, rules.wave.buildRange, g.width)) return 'Move closer to repair'
+    if (g.gold < 5) return 'Need 5 gold'
+    g.gold -= 5
+    target.hp = Math.min(target.max, target.hp + 35)
+    return
+  }
+  if (kind === 'cast' && h.type === -1) return 'Heroes only'
+  const building = ['upgrade', 'sell', 'build'].includes(kind)
+  if (building && h.type !== -1) return 'Builder required'
+  if (kind === 'equip' && g.phase === 'plan') {
+    if (!Number.isInteger(type) || !rules.loadouts.items[type]) return 'Unknown item'
+    h.item = type
+    return
+  }
+  if (kind === 'attack') {
+    if (g.phase !== 'play') return 'Hero unavailable'
+    const error = attackError(g, id)
+    if (error) return error
+    if (queue && busy(h)) return enqueue(h, { kind, id })
+    h.orders = []
+    halt(h)
+    h.target = id
+    return
+  }
+  if (kind === 'upgrade' || kind === 'sell') return manage(g, kind, i, selection)
+  const approach = kind === 'move' && nearest === true
+  const outside = approach && i === null && Number.isFinite(a) && Number.isFinite(b)
+  if (!outside && (!Number.isInteger(i) || i < 0 || i >= g.width * H)) return 'Invalid action'
+  if (!building) {
+    if (a === undefined && b === undefined) {
+      a = x(i, g.width)
+      b = y(i, g.width)
+    }
+    if (!Number.isFinite(a) || !Number.isFinite(b) || cell(a, b, g.width) !== i) return 'Invalid point'
+    if (kind === 'move') {
+      const paths = walkRoute(g)
+      if (outside || paths[i] < 0) {
+        if (!approach) return 'Choose open ground'
+        ;[a, b] = closestGround(paths, h, a, b, g)
+        i = cell(a, b, g.width)
+      }
+      if (queue && busy(h)) return enqueue(h, { kind, i, a, b, nearest: approach })
+      h.orders = []
+      halt(h)
+      h.destination = [a, b]
+      return
+    }
+    if (
+      kind === 'cast' &&
+      g.phase === 'play' &&
+      Number.isInteger(slot) &&
+      !h.cool[slot] &&
+      slot >= 0 &&
+      slot < 4
+    ) {
+      if (queue && busy(h)) return enqueue(h, { kind, i, a, b, slot })
+      return castSkill(g, h, slot, [a, b])
+    }
+    return 'Action unavailable'
+  }
+  if (kind !== 'build') return 'Action unavailable'
+  const next = preview(g, i, type, h)
+  if (typeof next === 'string') return next
+  if (queue && busy(h)) {
+    if (h.orders.some(o => o.kind === 'build' && o.i === i)) return 'Already queued'
+    return enqueue(h, { kind, i, type })
+  }
+  halt(h)
+  h.orders = []
+  if (!near(h, x(i, g.width), y(i, g.width), rules.wave.buildRange, g.width))
+    return enqueue(h, { kind, i, type })
+  placeTower(g, h, i, type, next)
+}
+function attackError(g, id) {
+  const target = g.units.find(u => u.id === id)
+  if (!Number.isInteger(id) || !target) return 'Target gone'
+  if (target.locked) return 'Destroy the outer tower first'
+}
+function castSkill(g, h, slot, target) {
+  const spell = skill(h, slot)
+  const [a, b] = position(h, g.width)
+  if (spell.shape === 'line') {
+    const beam = aim(h, target, slot)
+    if (!beam) return 'Aim away from hero'
+    g.shots.push({ ...beam, life: 7, pierce: true, color: heroStats(h).color })
+    for (const u of g.units) {
+      const [px, py] = position(u, g.width)
+      const along = (px - a) * beam.dx + (py - b) * beam.dy
+      const across = (px - a) * beam.dy - (py - b) * beam.dx
+      if (along >= 0 && along <= spell.range && Math.abs(across) <= spell.radius)
+        damage(u, spell, item(h), 'hero')
+    }
+  } else {
+    const point = spell.shape === 'self' ? [a, b] : target
+    if (Math.hypot(point[0] - a, point[1] - b) > spell.range) return 'Out of range'
+    for (const u of g.units) if (near(u, ...point, spell.radius, g.width)) damage(u, spell, item(h), 'hero')
+    g.shots.push({ point, radius: spell.radius, color: heroStats(h).color, life: 8 })
+  }
+  h.cool[slot] = spell.delay
+  reap(g)
+}
+function placeTower(g, h, i, type, next) {
+  const spent = rules.towers[type].levels[0].cost
+  const tower = { i, type, hp: 100, level: 0, spent, ready: g.tick, localI: localTile(g, i) }
+  h.used++
+  Object.assign(tower, { owner: h.player, epoch: g.epoch, building: buildTime(g) })
+  g.towers.push(tower)
+  g.gold -= spent
+  g.next = next
+}
+function busy(h) {
+  return h.destination || h.target != null || h.orders.length
+}
+function enqueue(h, order) {
+  if (order.kind !== 'move' && h.orders.some(o => o.depth != null)) return 'Finish the walk first'
+  if (h.orders.length >= 64) return 'Command queue full'
+  h.orders.push(order)
+}
+
+// Walk to reachable ground in range, even if the site itself is across a wall.
+function runOrder(g, h) {
+  const order = h.orders[0]
+  const { i, kind, type } = order
+  let error
+  if (kind === 'attack') {
+    error = attackError(g, order.id)
+    if (!error) h.target = order.id
+  } else if (kind === 'cast') {
+    error = h.cool[order.slot] ? 'Skill on cooldown' : castSkill(g, h, order.slot, [order.a, order.b])
+  } else if (kind === 'move') {
+    const paths = walkRoute(g)
+    if (paths[i] >= 0) h.destination = [order.a, order.b]
+    else if (order.nearest) h.destination = closestGround(paths, h, order.a, order.b, g)
+    else error = 'Route blocked'
+  } else if (near(h, x(i, g.width), y(i, g.width), rules.wave.buildRange, g.width)) {
+    halt(h)
+    const next = preview(g, i, type, h)
+    if (typeof next === 'string') error = next
+    else placeTower(g, h, i, type, next)
+  } else {
+    const paths = walkRoute(g)
+    if (order.goal == null || paths[order.goal] < 0) {
+      let best = Infinity
+      order.goal = null
+      for (let j = 0; j < paths.length; j++) {
+        if (paths[j] < 0 || distance(i, j) > rules.wave.buildRange) continue
+        const d = Math.hypot(h.a - x(j, g.width), h.b - y(j, g.width))
+        if (d < best) {
+          best = d
+          order.goal = j
+        }
+      }
+    }
+    if (order.goal != null) {
+      travel(g, h, [x(order.goal, g.width), y(order.goal, g.width)], heroStats(h).speed)
+      return
+    }
+    error = 'No route to build site'
+  }
+  h.orders.shift()
+  if (error) {
+    halt(h)
+    h.skipped = (h.skipped ?? 0) + 1
+    h.reason = error
+  }
+}
+function reap(g) {
+  if (g.area === 'ruins') return cleanLane(g)
+  g.units = g.units.filter((u) => {
+    if (u.hp > 0) return true
+    for (const h of g.party) if (h.target === u.id) halt(h)
+    g.gold += enemy(u).reward
+    return false
+  })
+}
+function station(i, width = W) {
+  return { i, to: i, a: x(i, width), b: y(i, width), destination: null, target: null, moving: false }
+}
+function halt(u) {
+  u.to = u.i
+  u.destination = u.target = null
+  u.moving = false
+}
+export function aim(h, point, slot) {
+  const from = position(h)
+  const a = point[0] - from[0],
+    b = point[1] - from[1]
+  const length = Math.hypot(a, b)
+  if (!length) return
+  const dx = a / length,
+    dy = b / length,
+    range = skill(h, slot).range
+  return { from, dx, dy, target: [from[0] + range * dx, from[1] + range * dy] }
+}
+
+// Test every grid boundary crossed by a straight segment, including both sides of corners.
+function clearPath(u, [a, b], paths, g) {
+  const width = g.width
+  const dx = a - u.a,
+    dy = b - u.b
+  const sx = Math.sign(dx),
+    sy = Math.sign(dy)
+  let i = u.i
+  const end = cell(a, b, width)
+  while (i !== end) {
+    const cx = x(i, width), cy = y(i, width)
+    const tx = cx === x(end, width) ? Infinity : (cx + sx * 0.5 - u.a) / dx
+    const ty = cy === y(end, width) ? Infinity : (cy + sy * 0.5 - u.b) / dy
+    if (tx <= ty) {
+      if (paths[i + sx] < 0) return false
+      i += sx
+    }
+    if (ty <= tx) {
+      if (paths[i + sy * width] < 0) return false
+      i += sy * width
+    }
+    if (paths[i] < 0) return false
+  }
+  return true
+}
+function travel(g, u, point, speed) {
+  const width = g.width
+  let goal = cell(...point, width)
+  const paths = walkRoute(g)
+  if (paths[u.i] < 0) return halt(u)
+  if (goal == null || paths[goal] < 0) {
+    // Approach the nearest reachable ground, e.g. when targeting a structure.
+    point = closestGround(paths, u, point[0], point[1], g)
+    goal = cell(...point, width)
+  }
+  // Follow the furthest visible waypoint when the direct path is blocked.
+  if (!clearPath(u, point, paths, g)) {
+    const next = walkRoute(g, goal)
+    for (let i = next[u.i]; i >= 0; i = next[i]) {
+      const waypoint = [x(i, width), y(i, width)]
+      if (!clearPath(u, waypoint, paths, g)) break
+      point = waypoint
+      if (i === goal) break
+    }
+  }
+  const dx = point[0] - u.a,
+    dy = point[1] - u.b
+  const d = Math.hypot(dx, dy)
+  u.facing = Math.atan2(dx, dy)
+  u.moving = d > 0
+  u.a = d <= speed ? point[0] : u.a + (speed * dx) / d
+  u.b = d <= speed ? point[1] : u.b + (speed * dy) / d
+  u.i = cell(u.a, u.b, width)
+  const ahead = d <= speed ? 0 : Math.min(speed, d - speed) / d
+  u.to = cell(u.a + dx * ahead, u.b + dy * ahead, width)
+  if (d <= speed && point === u.destination) halt(u)
+}
+function walk(g) {
+  for (const h of g.party) {
+    if (!h.active || h.respawn) continue
+    if (h.target != null) {
+      const target = g.units.find((u) => u.id === h.target)
+      if (!target) {
+        halt(h)
+        continue
+      }
+      if (near(target, h.a, h.b, heroStats(h).range, g.width)) {
+        const [a, b] = position(target, g.width)
+        h.facing = Math.atan2(a - h.a, b - h.b)
+        h.moving = false
+        h.to = h.i
+        continue
+      }
+      travel(g, h, position(target, g.width), heroStats(h).speed)
+    } else if (h.destination) travel(g, h, h.destination, heroStats(h).speed)
+    else if (h.orders?.length) runOrder(g, h)
+  }
+}
+
+function hitHero(h, u) {
+  h.hp = Math.max(0, h.hp - bite(u, h, heroStats(h)))
+  if (!h.hp) {
+    if (h.orders) h.orders = []
+    halt(h)
+    h.respawn = rules.wave.respawn
+  }
+}
+
+function bite(u, actor, base) {
+  return Math.max(1, Math.round(((u.attack ?? enemy(u).attack) * (100 - base.armor - item(actor).armor)) / 100))
+}
+function fight(g, h) {
+  h.cool = h.cool.map((n) => Math.max(0, n - 1))
+  if (h.respawn) {
+    if (!--h.respawn) revive(g, h)
+    return
+  }
+  if (!h.active) return
+  const [a, b] = position(h, g.width)
+  let target
+  for (const u of g.units) {
+    if (u.hp <= 0) continue
+    const [px, py] = position(u, g.width)
+    const d = Math.hypot(px - a, py - b)
+    if (h.target != null && u.id === h.target && d <= heroStats(h).range) target = u
+    if (g.area !== 'ruins' && d <= 1.25 && !(u.bite > g.tick)) {
+      u.bite = g.tick + 20
+      hitHero(h, u)
+      if (h.respawn) return
+    }
+  }
+  if (target && g.tick >= h.ready) {
+    damage(target, heroStats(h), item(h), 'hero')
+    h.ready = g.tick + Math.max(3, heroStats(h).delay - g.relics[1])
+    g.shots.push({ from: [a, b], target: position(target, g.width), life: 4 })
+  }
+}
+export function step(g) {
+  if (g.paused || g.reward || g.phase === 'lost') return
+  if (!g.party.length) return
+  for (const t of g.towers) if (t.building) t.building--
+  walk(g)
+  if (g.phase === 'plan') {
+    if (g.countdown > 0) g.countdown--
+    if (!g.countdown) {
+      g.waveStart = g.tick
+      g.phase = 'play'
+    }
+    return
+  }
+  g.shots = g.shots.filter((s) => --s.life > 0)
+  if (g.area === 'ruins') {
+    if (!g.cleared) {
+      if (g.tick && g.tick % rules.wave.lane.interval === 0)
+        for (const h of g.party) h.used = 0
+      fireTowers(g)
+      for (const h of g.party) fight(g, h)
+      fightLane(g)
+    }
+    const sector = g.mode === 'journey' ? g.frontier : 1
+    if (g.phase === 'lost' || !g.allies.some(u => u.structure === 'Nexus' && u.sector === sector))
+      g.phase = 'lost'
+    else if (g.cleared) onward(g)
+    return
+  }
+  const wave = currentWave(g)
+  const start = sectorStart(g), end = sectorEnd(g)
+  if (g.spawned < waveSize(g) && (g.tick - g.waveStart) % wave.interval === 0) {
+    const type = wave.pattern[g.spawned % wave.pattern.length]
+    const stats = rules.wave.enemies[type]
+    const scale = wave.minionScale
+    const hp = stats.hp + Math.floor(g.spawned / wave.pattern.length) * wave.growth
+    const cycle = ['forest', 'ravine'].includes(g.mode) ? Math.floor(g.wave / waves(g).length) : 0
+    const max = Math.max(1, Math.round(hp * scale * (1 + cycle * 0.6)))
+    const attack = Math.max(1, Math.round(stats.attack * scale))
+    g.units.push({ id: g.tick, type, i: start, to: g.next[start], p: 0, hp: max, max, attack })
+    g.spawned++
+  }
+  for (const u of g.units) {
+    if (u.pause) {
+      u.pause--
+      continue
+    }
+    u.p += enemy(u).speed * (terrain[localTile(g, u.i)]?.speed ?? 1)
+    if (u.p >= 1) {
+      u.p -= 1
+      if (u.to - u.i !== g.next[u.to] - u.to) u.pause = rules.wave.turnPause
+      u.i = u.to
+      u.to = g.next[u.i]
+      if (u.i === end) u.reachedKeep = true
+    }
+  }
+  g.units = g.units.filter((u) => {
+    if (!u.reachedKeep) return true
+    g.hp = Math.max(0, g.hp - 1)
+    for (const h of g.party) if (h.target === u.id) halt(h)
+    return false
+  })
+  fireTowers(g)
+  for (const h of g.party) fight(g, h)
+  reap(g)
+  g.tick++
+  if (!g.hp) g.phase = 'lost'
+  else if (g.spawned === waveSize(g) && !g.units.length) {
+    if (g.mode === 'journey' && g.wave + 1 === waves(g).length) onward(g)
+    else prepareNextWave(g)
+  }
+}
+
+function prepareNextWave(g) {
+  g.phase = 'plan'
+  g.countdown = rules.wave.countdown
+  g.wave++
+  g.epoch++
+  g.spawned = 0
+  g.shots = []
+  for (const tower of g.towers) tower.ready = g.tick
+  for (const h of g.party) {
+    h.orders = []
+    h.used = h.respawn = 0
+    h.ready = g.tick
+    h.cool.fill(0)
+    if (!h.hp) revive(g, h)
+    halt(h)
+    h.hp = heroStats(h).hp
+  }
+}
+
+function fireTowers(g) {
+  for (const t of g.towers) {
+    if (t.building || t.ready > g.tick) continue
+    const tx = x(t.i, g.width), ty = y(t.i, g.width)
+    const u = g.units.find(
+      (u) => !u.locked && !u.structure && u.hp > (enemy(u).heroFinish ? 1 : 0) && near(u, tx, ty, range(t), g.width),
+    )
+    if (!u) continue
+    const stats = towerStats(t)
+    impact(g, u, stats)
+    g.shots.push({
+      i: t.i,
+      color: rules.towers[t.type].color,
+      height: { rune: 0.12, deck: 0.49, solid: 1 }[structure(t)],
+      radius: stats.radius,
+      target: position(u, g.width),
+      life: 4,
+    })
+    t.ready = g.tick + stats.delay
+  }
+}

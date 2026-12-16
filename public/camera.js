@@ -1,0 +1,249 @@
+import { cell, position, modelScale, elevation, elevationAt, areaOf, regionX, W, H, x, y } from './world.js'
+import { enemy, heroStats } from './config.js'
+
+// World pixels, independent of screen zoom. Both views use this projection.
+export const half = 24,
+  width = (W + H) * half,
+  height = width / 2
+export const pixels = half * Math.SQRT2
+// Keep the entire board in front of the camera and the horizon above the viewport.
+function distance(h, z) {
+  return Math.max(40, 1.8 * h / (pixels * z))
+}
+
+// The minimap uses the same axes without perspective. The main view scales
+// offsets from its focus by the ratio of focus distance to camera-space depth.
+function projection(angle, tilt, view) {
+  const depth = Math.sin(tilt), horizontal = Math.cos(tilt)
+  const dx = Math.cos(angle) + Math.sin(angle), dz = Math.cos(angle) - Math.sin(angle)
+  function flat(u, v) {
+    u -= (W - 1) / 2
+    v -= (H - 1) / 2
+    return [width / 2 + half * (dz * u - dx * v), height / 2 + half * (dx * u + dz * v) * depth]
+  }
+  function project(u, v, h = 0) {
+    const [a, b] = flat(u, v)
+    if (!view) return [a, b - pixels * horizontal * h]
+    const d = view.distance
+    const toward = (b - view.b) * horizontal / (pixels * depth) + h * depth
+    const scale = d / (d - toward)
+    return [view.a + (a - view.a) * scale, view.b + (b - view.b - h * pixels * horizontal) * scale]
+  }
+  function ground(a, b, h = 0) {
+    if (view) {
+      // Intersect the cursor ray with the horizontal plane at height h.
+      const d = view.distance
+      const scale = (d * depth - h) / (d * depth + (b - view.b) * horizontal / pixels)
+      a = view.a + (a - view.a) * scale
+      b = view.b + (b - view.b) * scale
+    }
+    a = (a - width / 2) / (2 * half)
+    b = (b + h * pixels * horizontal - height / 2) / (2 * half * depth)
+    return [(W - 1) / 2 + dz * a + dx * b, (H - 1) / 2 - dx * a + dz * b]
+  }
+  const center = (i, stride = W) => project(x(i, stride), y(i, stride))
+  function surfacePoint(a, b, area, offset = 0, stride = W) {
+    if (area && typeof area === 'object') {
+      stride = area.width ?? W
+      for (const h of [0.5, 0.25]) {
+        const point = ground(a, b, h)
+        const i = cell(point[0] - offset, point[1], stride)
+        if (i != null && areaOf(area, i) === 'ravine' &&
+            elevation('ravine', i, stride) === h) return point
+      }
+      return ground(a, b)
+    }
+    if (area === 'ravine') {
+      for (const h of [0.5, 0.25]) {
+        const point = ground(a, b, h)
+        const i = cell(point[0] - offset, point[1], stride)
+        if (i != null && elevation(area, i, stride) === h) return point
+      }
+    }
+    return ground(a, b)
+  }
+  const tile = (a, b, area, offset = 0, stride = W) => {
+    const point = surfacePoint(a, b, area, offset, stride)
+    return cell(point[0], point[1], area && typeof area === 'object' ? area.width ?? W : stride)
+  }
+  function surfaceCenter(i, area, stride = W) {
+    const width = area && typeof area === 'object' ? area.width ?? W : stride
+    const h = area && typeof area === 'object' ? elevationAt(area, i) : elevation(area, i, width)
+    return project(x(i, width), y(i, width), h)
+  }
+  return { angle, tilt, depth, dx, dz, flat, project, ground, center, surfacePoint, surfaceCenter, tile }
+}
+const initial = projection(0, Math.asin(0.5))
+export const { project, ground, center, surfacePoint, surfaceCenter, tile, flat } = initial
+export const regionXExport = regionX
+
+// Adapt local tile IDs for input and tactical overlays without moving the camera.
+export function localView(view, offset) {
+  if (!offset) return view
+  const local = ([u, v]) => [u - offset, v]
+  const project = (u, v, h) => view.project(u + offset, v, h)
+  const surfacePoint = (a, b, area) => local(view.surfacePoint(a, b, area, offset))
+  return {
+    project, surfacePoint,
+    ground: (a, b, h) => local(view.ground(a, b, h)),
+    tile: (a, b, area) => {
+      const point = surfacePoint(a, b, area)
+      return cell(point[0], point[1])
+    },
+    surfaceCenter: (i, area) => project(x(i), y(i), elevation(area, i)),
+  }
+}
+
+function elevationOf(context, u, width) {
+  if (u.z != null) return u.z
+  if (u.i == null) return 0
+  if (context && typeof context === 'object') return elevationAt(context, u.i)
+  return elevation(context, u.i, width)
+}
+function strideOf(context, width) {
+  return context && typeof context === 'object' ? context.width ?? W : width
+}
+
+// Lay out the same fixed-pixel nameplates for drawing and picking, stacking melee opponents.
+export function heroPlates(units, hero, zoom, area, view = initial) {
+  const plates = []
+  const width = strideOf(area, W)
+  function add(u, stats, max, color) {
+    const scale = modelScale(stats)
+    const h = elevationOf(area, u, width)
+    const [a, b] = view.project(...position(u, width), h + 1.22 * scale)
+    const base = view.project(...position(u, width), h)
+    plates.push({ a, b: Math.min(b, base[1] - 14 * scale), u, stats, max, color })
+  }
+  for (const u of units) {
+    const stats = enemy(u)
+    if (stats.heroFinish || u.structure) add(u, stats, u.max, stats.color)
+  }
+  for (const h of Array.isArray(hero) ? hero : [hero])
+    if (h?.active && !h.respawn) add(h, heroStats(h), heroStats(h).hp, '#69ffe0')
+  plates.sort((l, r) => r.b - l.b)
+  for (const [i, plate] of plates.entries()) {
+    for (let j = 0; j < i; j++) {
+      const other = plates[j]
+      if (Math.abs(plate.a - other.a) * zoom < 94 && Math.abs(plate.b - other.b) * zoom < 30)
+        plate.b = other.b - 30 / zoom
+    }
+  }
+  return plates
+}
+
+// Pick against projected bodies, including airborne enemies and their health bars.
+export function pickEnemy(units, [a, b], zoom, hero, area, view = initial) {
+  const width = strideOf(area, W)
+  for (const plate of heroPlates(units, hero, zoom, area, view))
+    if (units.includes(plate.u) && Math.abs(a - plate.a) * zoom <= 45 && b <= plate.b && (plate.b - b) * zoom <= 27)
+      return plate.u
+  let best = Infinity, hit
+  for (const u of units) {
+    const scale = modelScale(enemy(u))
+    const h = elevationOf(area, u, width)
+    const [x0, y0] = view.project(...position(u, width), h)
+    const [x1, y1] = view.project(...position(u, width), h + 1.16 * scale)
+    const radius = Math.max(8 / zoom, 12 * scale)
+    const rx = radius + Math.abs(x1 - x0) / 2
+    const ry = Math.max(radius, Math.abs(y1 - y0) / 2 + 6 * scale + 3 / zoom)
+    const d = Math.hypot(((x0 + x1) / 2 - a) / rx, ((y0 + y1) / 2 - b) / ry)
+    if (d <= 1 && d < best) {
+      best = d
+      hit = u
+    }
+  }
+  return hit
+}
+export function camera(w, h) {
+  const view = {
+    w, h, a: width / 2, b: height / 2, z: 2,
+    get distance() { return distance(this.h, this.z) },
+  }
+  Object.assign(view, projection(0, initial.tilt, view))
+  view.rotate = (angle, tilt = view.tilt) => {
+    const focus = view.ground(view.a, view.b)
+    Object.assign(view, projection(angle, Math.max(Math.PI / 9, Math.min(4 * Math.PI / 9, tilt)), view))
+    ;[view.a, view.b] = view.flat(...focus)
+  }
+  view.move = (a, b) => view.focus(...view.ground(a, b))
+  view.frontier = 1
+  view.setFrontier = frontier => {
+    if (view.frontier === frontier) return
+    view.frontier = frontier
+    view.focus(...view.ground(view.a, view.b))
+  }
+  view.region = u => Math.max(1, Math.min(view.frontier, 1 + Math.floor((u + 0.5) / W)))
+  view.window = () => {
+    const [u] = view.ground(view.a, view.b)
+    const center = view.region(u)
+    let radius = 1
+    for (const px of [0, view.w]) for (const py of [0, view.h]) {
+      const [edge] = view.ground(...view.world(px, py))
+      radius = Math.max(radius, Math.abs(view.region(edge) - center) + 1)
+    }
+    return { center, radius: Math.min(8, radius) }
+  }
+  view.focus = (u, v) => {
+    const right = view.frontier * W - 1
+    ;[view.a, view.b] = view.flat(Math.max(0, Math.min(right, u)), Math.max(0, Math.min(H - 1, v)))
+  }
+  view.world = (px, py) => [view.a + (px - view.w / 2) / view.z, view.b + (py - view.h / 2) / view.z]
+  view.fitScale = () => {
+    // Find the largest zoom that fits all four corners of the revealed world.
+    const cols = view.frontier * W
+    const corners = []
+    for (const u of [-0.5, cols - 0.5]) for (const v of [-0.5, H - 0.5]) {
+      const [a, b] = view.flat(u, v)
+      corners.push([a - width / 2, b - height / 2])
+    }
+    const available = Math.max(100, view.h - 165)
+    let low = 0, high = 5
+    for (let i = 0; i < 20; i++) {
+      const z = (low + high) / 2
+      const d = distance(view.h, z)
+      const fits = corners.every(([a, b]) => {
+        const scale = d / (d - b / (pixels * Math.tan(view.tilt)))
+        return (2 * Math.abs(a) * scale + 40) * z <= view.w &&
+          (2 * Math.abs(b) * scale + 85) * z <= available
+      })
+      if (fits) low = z
+      else high = z
+    }
+    return low
+  }
+  view.anchor = (point, px, py) => {
+    const [u, v] = view.ground(...view.world(px, py))
+    const [a, b] = view.ground(view.a, view.b)
+    view.focus(a + point[0] - u, b + point[1] - v)
+  }
+  view.zoom = (z, px = view.w / 2, py = view.h / 2) => {
+    const point = view.ground(...view.world(px, py))
+    view.z = Math.max(Math.min(1, view.fitScale()), Math.min(5, z))
+    view.anchor(point, px, py)
+  }
+  return view
+}
+
+export function minimapTransform(g, canvasWidth, canvasHeight) {
+  const cols = g.width ?? W
+  const margin = 6
+  const points = [
+    [-0.5, -0.5], [cols - 0.5, -0.5], [-0.5, H - 0.5], [cols - 0.5, H - 0.5],
+  ].map(([u, v]) => flat(u, v))
+  const minX = Math.min(...points.map(p => p[0])), maxX = Math.max(...points.map(p => p[0]))
+  const minY = Math.min(...points.map(p => p[1])), maxY = Math.max(...points.map(p => p[1]))
+  const scale = Math.min(
+    (canvasWidth - margin * 2) / (maxX - minX),
+    (canvasHeight - margin * 2) / (maxY - minY),
+  )
+  const ox = (canvasWidth - (maxX - minX) * scale) / 2 - minX * scale
+  const oy = (canvasHeight - (maxY - minY) * scale) / 2 - minY * scale
+  return {
+    scale, ox, oy,
+    point: (u, v) => {
+      const [a, b] = flat(u, v)
+      return [ox + a * scale, oy + b * scale]
+    },
+  }
+}

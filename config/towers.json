@@ -1,0 +1,17 @@
+[
+  {"name":"Watchtower","description":"Fires rapid physical shots at one enemy.","structure":"deck","color":"#ac4932","levels":[
+    {"cost":10,"attack":3,"magic":0,"range":3.2,"delay":12,"radius":0},
+    {"cost":8,"attack":5,"magic":0,"range":3.7,"delay":11,"radius":0},
+    {"cost":12,"attack":8,"magic":0,"range":4.2,"delay":10,"radius":0}
+  ]},
+  {"name":"Ember","description":"Burns groups with a burst of magic on impact.","structure":"rune","color":"#e89a40","levels":[
+    {"cost":16,"attack":0,"magic":8,"range":2.7,"delay":30,"radius":1.6},
+    {"cost":12,"attack":0,"magic":13,"range":3,"delay":28,"radius":1.9},
+    {"cost":16,"attack":0,"magic":19,"range":3.3,"delay":26,"radius":2.2}
+  ]},
+  {"name":"Spire","description":"Hits one enemy hard from long range. Fires slowly.","structure":"solid","color":"#74b9ce","levels":[
+    {"cost":14,"attack":13,"magic":0,"range":5.3,"delay":38,"radius":0},
+    {"cost":10,"attack":22,"magic":0,"range":5.7,"delay":37,"radius":0},
+    {"cost":14,"attack":31,"magic":0,"range":6.2,"delay":34,"radius":0}
+  ]}
+]

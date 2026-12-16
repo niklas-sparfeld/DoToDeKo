@@ -1,0 +1,789 @@
+import { cell, x, y, sectorStart, sectorEnd } from './world.js'
+import { configure, enemy, rules, waves, currentWave, waveSize, heroStats, skill } from './config.js'
+import { choices, towerDescription, inspect, skillLabel, towerLabel } from './choices.js'
+import { allowance, towerTotals, preview, position, W, H, START, END } from './game.js'
+import { draw, icon, minimap } from './art.js'
+import { camera, width, height, ground, pickEnemy, minimapTransform } from './camera.js'
+const $ = (id) => document.getElementById(id)
+const map = $('map'),
+  mini = $('mini'),
+  strip = $('route'),
+  help = document.querySelector('dialog')
+const view = camera(innerWidth, innerHeight)
+let type = 0
+let g,
+  tool = null,
+  selected = [],
+  timer,
+  online = false,
+  grid = true
+let pointer,
+  drag,
+  reopenDraft = false,
+  previous = performance.now()
+const arrows = new Set()
+function resize() {
+  map.width = view.w = innerWidth
+  map.height = view.h = innerHeight
+}
+resize()
+window.onresize = resize
+// Start 50° above the ground, 15° off a side view of the lane.
+view.rotate(-Math.PI / 6, 50 * Math.PI / 180)
+view.z = Math.min(2.5, Math.max(1.35, innerWidth / 565))
+view.move(...view.center(START + Math.min(7, Math.floor(innerWidth / view.z / 74))))
+icon($('logo'))
+$('help').onclick = () => {
+  if (g?.paused) return
+  keys.clear()
+  help.showModal()
+}
+const modeNames = { journey: 'Journey', ravine: 'Ravine ∞', forest: 'Defense ∞', ruins: 'Ruins ∞' }
+$('mode').onclick = () => {
+  if (g?.paused) return
+  keys.clear()
+  $('modes').showModal()
+}
+for (const button of $('modes').querySelectorAll('[data-mode]')) {
+  button.onclick = () => {
+    $('modes').close()
+    send('mode', null, { mode: button.dataset.mode })
+  }
+}
+function toast(msg) {
+  clearTimeout(timer)
+  $('toast').hidden = false
+  $('toast').textContent = msg
+  timer = setTimeout(() => ($('toast').hidden = true), 1600)
+}
+const ended = () => g.phase === 'lost'
+function focus(i, area = g) {
+  view.focus(x(i, area.width), y(i, area.width))
+  view.zoom(Math.max(1.7, view.z))
+}
+function fit() {
+  view.focus((g.width - 1) / 2, (H - 1) / 2)
+  view.zoom(view.fitScale())
+}
+let token,
+  hero = false
+
+const keys = new Set()
+function resetView() {
+  keys.clear()
+  selected = []
+  $('tooltip').hidden = true
+  $('inspect').hidden = true
+  arrows.clear()
+  pointer = drag = null
+  lastFrame = null
+}
+function recenter() {
+  if (g.hero.respawn) return focus(sectorEnd(g))
+  view.focus(g.hero.a, g.hero.b)
+  view.zoom(Math.max(view.z, 2.4))
+}
+let seat, draftKey
+const draft = $('deploy')
+const areas = { forest: 'Mosswood Pass', ruins: 'The Sunken Road', ravine: 'The Ravine' }
+const objectives = {
+  forest: 'Shape the maze. Keep a route open from the violet portal to the keep.',
+  ruins: 'Escort teal creeps. Break both red towers, then the nexus. Builders have just two gold pads.',
+  ravine: 'Raiders stay on the road. Build on the grassy ridges on either side.',
+}
+const relics = [
+  ['Clockwork', 'Construction speed +50%'],
+  ['Quickdraw', 'Basic attacks take one tick less'],
+  ['Treasury', '+20 gold now and each new frontier'],
+]
+function drafting() {
+  if (!draft.open) return
+  const h = g.hero, wait = Math.ceil(h.respawn / 20)
+  $('chapter').textContent = modeNames[g.mode] + (g.mode === 'journey' ? '  /  Frontier ' + g.frontier : '') + '  /  ' +
+    (g.reward ? 'Team relic' : wait ? 'Returning in ' + wait + 's' : 'Deployment')
+  $('zone').textContent = g.reward ? 'Choose a relic' : areas[g.area]
+  $('objective').textContent = g.reward ? 'The first choice applies to everyone for the rest of the run.'
+    : g.cleared ? 'Frontier secured. Maintain your defenses or prepare for the road ahead.' : objectives[g.area]
+  $('deployHint').textContent = g.reward ? 'Bonuses stack across the whole map.' : wait
+    ? heroStats(h).name + ' reserved · Pick another role or wait to return.'
+    : 'One of each hero · Unlimited builders · Shared gold'
+  $('watch').textContent = h.active || g.reward ? 'Close' : 'Watch'
+  $('watch').hidden = g.reward
+  const key = JSON.stringify([seat, g.reward, g.relics, g.party.map(p => [p.player, p.type]), rules.loadouts.heroes])
+  if (draftKey === key) return
+  draftKey = key
+  const list = $('roster')
+  list.replaceChildren()
+  function card(name, detail, color, label, action) {
+    const button = document.createElement('button')
+    button.disabled = !action || g.paused
+    button.style.setProperty('--accent', color)
+    for (const [tag, value] of [['strong', name], ['span', label], ['small', detail]]) {
+      const el = document.createElement(tag)
+      el.textContent = value
+      button.append(el)
+    }
+    button.onclick = action
+    list.append(button)
+  }
+  if (g.reward) {
+    relics.forEach(([name, desc], slot) => card(name, desc, '#ffce80', '×' + g.relics[slot],
+      () => send('relic', null, { slot })))
+    return
+  }
+  for (const [index, stats] of [rules.loadouts.builder, ...rules.loadouts.heroes].entries()) {
+    const type = index - 1
+    const mine = h.active && type === h.type
+    const taken = type !== -1 && g.party.some(p => p.type === type && p.player !== seat)
+    const detail = stats.hp + ' HP · ' + (type === -1 ? 'Build, upgrade and repair' :
+      stats.range + ' range · ' + stats.skills.slice(0, 2).map(id => rules.loadouts.skills[id].name).join(' / '))
+    card(stats.name, detail, stats.color, taken ? 'Taken' : mine ? 'Yours' : type === -1 ? '∞' : 'Open',
+      taken ? null : () => {
+        if (mine) draft.close()
+        else send('deploy', null, { type })
+      })
+  }
+}
+function openDraft() {
+  if (g?.paused) return
+  if (!draft.open) draft.showModal()
+  drafting()
+}
+$('watch').onclick = () => {
+  if (!g?.reward) draft.close()
+}
+draft.addEventListener('cancel', (e) => {
+  if (g?.reward) e.preventDefault()
+})
+$('runs').onclick = () => $('mode').click()
+$('role').onclick = () => {
+  if (g?.paused) return
+  if (g.hero.active && !g.hero.respawn) {
+    if (g.phase === 'play') return send('redeploy')
+    return
+  }
+  openDraft()
+}
+const skillIcons = [
+  '<path fill="#80ffeb" d="M1 22L14 7l-4-1L23 1l-5 13-1-5z"/><path fill="#fff" d="M3 19L21 3 6 19z"/>',
+  '<circle cx="12" cy="12" r="9" stroke="#ad8cff" stroke-width="2" fill="#573e94"/><path fill="#ffe5ff" d="M12 2l2 8 8 2-8 2-2 8-2-8-8-2 8-2z"/>',
+  '<path fill="#ff9858" d="M1 20l5-12 3 7 4-13 3 12 4-6 3 12z"/><path fill="#fff5aa" d="M7 20l6-9 4 9z"/>',
+  '<circle cx="12" cy="12" r="10" fill="#ffd47a"/><circle cx="15" cy="9" r="8" fill="#543362"/>',
+]
+const actionKeys = 'qwer'
+const heroShortcuts = {
+  s: () => focus(sectorStart(g) + 15),
+  d: () => focus(sectorEnd(g)),
+  f: fit,
+  y: () => view.zoom(view.z / 1.25),
+  x: () => view.zoom(view.z * 1.25),
+  c: () => (grid = !grid),
+  v: deselect,
+}
+for (const [slot, svg] of skillIcons.entries()) {
+  const button = document.createElement('button')
+  button.id = 'cast' + slot
+  button.innerHTML =
+    '<svg viewBox="0 0 24 24">' +
+    svg +
+    '</svg><kbd>' +
+    actionKeys[slot].toUpperCase() +
+    '</kbd><span class="charge"></span>'
+  button.onclick = () => {
+    tool = slot
+    update()
+  }
+  button.onpointerenter = () => {
+    $('tooltip').hidden = false
+    $('tooltip').textContent = skillLabel(g.hero, slot)
+  }
+  button.onpointerleave = () => ($('tooltip').hidden = true)
+  $('tools').append(button)
+}
+const towerIcons = {
+  deck: '<path fill="#815332" d="M3 8h18v14h-4V12H7v10H3z"/><path fill="currentColor" d="M1 7l11-6 11 6v3H1z"/><path stroke="#ffda91" stroke-width="2" d="M8 14h8m-8 4h8m-8 4h8"/>',
+  rune: '<path fill="currentColor" d="M13 1Q15 7 19 10L20 6Q26 23 12 23Q0 22 5 10L8 13Q13 8 13 1"/><path fill="#fff2a1" d="M13 11Q23 22 12 22Q6 21 13 11"/>',
+  solid:
+    '<path fill="currentColor" d="M12 0l8 9-8 12L4 9z"/><path fill="#dcffff" d="M12 0v9H4z"/><path fill="#32516b" d="M20 9h-8v12z"/><path fill="#d2a266" d="M4 20h16v3H4z"/>',
+}
+function towerButtons() {
+  $('towers').replaceChildren()
+  Array.from(actionKeys).forEach((letter, index) => {
+    const tower = rules.towers[index]
+    const button = document.createElement('button')
+    const key = letter.toUpperCase()
+    if (!tower) {
+      button.disabled = true
+      button.className = 'empty'
+      button.innerHTML = '<kbd>' + key + '</kbd>'
+      $('towers').append(button)
+      return
+    }
+    button.setAttribute('aria-label', towerDescription(index) + ' (' + key + ')')
+    button.innerHTML =
+      '<svg viewBox="0 0 24 24">' +
+      towerIcons[tower.structure] +
+      '</svg><kbd>' +
+      key +
+      '</kbd><small>' +
+      tower.levels[0].cost +
+      'g</small>'
+    button.style.color = tower.color
+    button.onclick = () => select(index)
+    button.onpointerenter = () => {
+      $('tooltip').textContent = towerDescription(index)
+      $('tooltip').hidden = false
+    }
+    button.onpointerleave = () => ($('tooltip').hidden = true)
+    $('towers').append(button)
+  })
+}
+function deselect() {
+  selected = []
+  tool = hero ? 'move' : null
+  update()
+}
+for (const kind of ['upgrade', 'sell']) {
+  $(kind).onclick = () => send(kind, null, { selection: selected.map((t) => [t.i, t.type, t.level]) })
+}
+function select(index) {
+  if (!g || ended() || g.paused || hero) return
+  if (rules.towers[index]) {
+    type = index
+    tool = 'build'
+    selected = []
+  }
+  update()
+}
+function equip() {
+  if (!g || !hero || g.paused) return
+  if (g.phase !== 'plan') return toast('Choose item before combat')
+  send('equip', null, { type: (g.hero.item + 1) % rules.loadouts.items.length })
+}
+function updateBattle(g) {
+  const playing = g.phase === 'play'
+  const lane = g.area === 'ruins'
+  $('hearts').textContent = '/' + (lane ? rules.wave.lane.nexusHP : rules.wave.hearts)
+  $('hp').parentElement.title = lane ? 'Allied nexus' : 'Keep health'
+  $('gold').parentElement.title = 'Shared gold'
+  $('players').textContent = online
+    ? g.players + ' player' + (g.players === 1 ? '' : 's')
+    : 'Reconnecting…'
+  const sector = g.mode === 'journey' ? g.frontier : 1
+  const nexus = g.allies.find(u => u.structure === 'Nexus' && u.sector === sector)
+  $('hp').textContent = lane ? nexus?.hp ?? 0 : g.hp
+  const wave = currentWave(g)
+  $('phase').textContent = ended() ? 'Defeat' : lane ? 'Sunken Road' : g.area === 'ravine' && wave === waves(g)[0] ? 'The Ravine' : wave.name
+  const threats = []
+  if (g.paused) threats.push('Paused · Resume to continue')
+  else if (lane && !ended()) {
+    if (!g.party.length && !g.hero.active) threats.push('Paused · H to deploy')
+    else if (!playing) threats.push('Escort teal creeps · Right-click red towers, then the nexus')
+    else if (g.units.some(u => u.type === 'guard')) threats.push('Armored vanguard · Stop the push')
+    else if (g.reviveAt > g.tick) threats.push('Rook returns in ' + Math.ceil((g.reviveAt - g.tick) / 20) + 's')
+  } else if (g.area === 'ravine' && !playing && !ended()) {
+    threats.push('Fixed road · Build on the ridges')
+  } else if (g.area === 'forest' && !playing && !ended()) {
+    threats.push(g.mode === 'journey' ? 'Defend the keep · The portal opens after wave ' + waves(g).length : 'Endless defense · Keep a path open')
+  }
+  $('threats').textContent = [...new Set(threats)].join('    /    ')
+  const left = waveSize(g) - g.spawned + g.units.length
+  const towersLeft = g.units.filter(u => u.structure === 'Tower').length
+  const planning = g.phase === 'plan' && !g.cleared && !ended()
+  const timer = Math.max(0, Math.ceil((g.countdown ?? 0) / 20))
+  const label = 'Wave ' + (g.wave + 1) + (['forest', 'ravine'].includes(g.mode) ? '' : '/' + waves(g).length)
+  if (g.reward) $('count').textContent = 'Choose a relic'
+  else if (lane) {
+    const structures = towersLeft ? towersLeft + (towersLeft === 1 ? ' tower left' : ' towers left') : 'Nexus exposed'
+    $('count').textContent = (planning ? 'Siege starts in ' + timer + 's · ' : '') + structures
+  } else $('count').textContent = planning ? label + ' · starts in ' + timer + 's' : label + ' · ' + left + ' left'
+  $('pause').disabled = !online
+  $('pause').title = ended() ? 'Start a fresh run' : g.paused ? 'Resume the game for everyone' : 'Pause the game for everyone'
+  $('pause').textContent = ended() ? 'Play again' : g.paused ? 'Resume' : 'Pause'
+}
+function update() {
+  if (!g) return
+  choices(g, hero, equip)
+  const playing = g.phase === 'play'
+  const lane = g.area === 'ruins'
+  drafting()
+  if (g.paused) {
+    if (draft.open) {
+      reopenDraft = true
+      draft.close()
+    }
+    if ($('modes').open) $('modes').close()
+    if (help.open) help.close()
+  } else if (reopenDraft) {
+    reopenDraft = false
+    if (!ended() && (!g.hero.active || g.hero.respawn || g.reward)) openDraft()
+  }
+  $('paused').hidden = !g.paused
+  if (g.reward && !g.paused && !draft.open && !help.open && !$('modes').open) openDraft()
+  $('mode').disabled = !online || g.paused
+  $('help').disabled = g.paused
+  $('mode').title = g.relics.map((n, i) => n ? relics[i][0] + ' ×' + n : '').filter(Boolean).join(' · ')
+  $('mode').textContent = modeNames[g.mode] + ' ▾'
+  $('area').textContent = areas[g.area] ?? 'Mosswood Pass'
+  strip.hidden = g.mode !== 'journey'
+  const localStats = $('localStats')
+  if (localStats.hidden !== strip.hidden) {
+    localStats.hidden = strip.hidden
+    if (strip.hidden) $('mode').before($('treasury'))
+    else localStats.prepend($('treasury'))
+  }
+  $('gold').textContent = g.gold
+  $('walkFront').disabled = !online || g.paused || !g.hero.active || g.reward || g.hero.respawn || ended()
+  updateBattle(g)
+  if (ended()) tool = null
+  if (ended()) selected = []
+  const [placed] = selected
+  $('tools').hidden = !hero
+  $('towers').hidden = (!g.hero.active) || hero || !!placed
+  $('actions').hidden = !placed
+  if (placed) {
+    const { cost, sale } = towerTotals(g, selected)
+    $('upgrade').disabled = !cost || !online || g.paused || g.gold < cost
+    $('price').textContent = cost ? cost + 'g' : 'Max'
+    $('sell').disabled = !online || g.paused
+    $('refund').textContent = '+' + sale + 'g'
+    $('upgrade').title = cost ? 'Upgrade eligible towers · ' + cost + ' gold' : 'Maximum level'
+    $('sell').title = 'Sell ' + selected.length + ' for ' + sale + ' gold'
+  }
+  for (const [index, button] of Array.from($('towers').children).entries()) {
+    button.disabled = ended() || g.paused || !rules.towers[index]
+    button.setAttribute('aria-pressed', tool === 'build' && type === index)
+  }
+  const h = g.hero
+  const name = heroStats(h).name
+  const remaining = Math.max(0, allowance(g) - (h.used ?? 0))
+  $('charges').hidden = h.type !== -1 || ended()
+  $('charges').textContent = remaining + ' builds'
+  if (hero) for (const [slot, key] of [...'QWER'].entries()) {
+    const button = $('cast' + slot)
+    const icon = slot === 3 ? 3 : ['line', 'circle', 'self'].indexOf(skill(h, slot).shape)
+    if (button.dataset.icon !== String(icon)) {
+      button.querySelector('svg').innerHTML = skillIcons[icon]
+      button.dataset.icon = String(icon)
+    }
+    button.setAttribute('aria-label', skillLabel(h, slot) + ' (' + key + ')')
+    button.disabled = !playing || g.paused || !!h.cool[slot] || !!h.respawn
+    button.querySelector('.charge').textContent = h.cool[slot] ? Math.ceil(h.cool[slot] / 20) : ''
+    if (tool === slot && button.disabled) tool = 'move'
+    button.setAttribute('aria-pressed', tool === slot)
+  }
+  $('tools').setAttribute('aria-label', name + ' commands')
+  $('role').disabled = !online || ended() || g.paused || (g.phase === 'plan' && h.active && !h.respawn)
+  $('role').textContent = !h.active ? 'H · Deploy' : h.respawn ? 'H · Returning ' + Math.ceil(h.respawn / 20) + 's'
+    : playing ? 'H · Redeploy (' + rules.wave.respawn / 20 + 's)' : 'Deployed · ' + name
+  const target = h.active && h.target != null && g.units.find((u) => u.id === h.target)
+  let attackStatus
+  if (target) {
+    const [a, b] = position(target, g.width)
+    const chasing = Math.hypot(a - h.a, b - h.b) > heroStats(h).range
+    attackStatus = (chasing ? 'Chasing ' : 'Attacking ') + enemy(target).name
+  }
+  $('selection').textContent = ended()
+    ? lane ? 'Nexus lost' : 'Keep lost'
+    : hero
+      ? h.respawn
+        ? name + ' · Returning in ' + Math.ceil(h.respawn / 20) + 's'
+        : name +
+          ' · ' +
+          h.hp +
+          ' HP · ' +
+          (Number.isInteger(tool) ? skill(h, tool).name : attackStatus ?? 'Q W E R')
+      : ''
+  $('tip').textContent = ended()
+    ? 'Click Play again'
+    : hero
+      ? h.respawn
+        ? lane ? 'Respawning at the nexus' : 'Respawning at the keep'
+        : Number.isInteger(tool)
+          ? skillLabel(h, tool) + ' · Click to cast'
+          : target
+            ? target.hp + '/' + target.max + ' HP · ' +
+              (h.ready > g.tick ? 'Next attack in ' + (Math.ceil((h.ready - g.tick) / 2) / 10) + 's' : 'Attack ready')
+            : 'Right-click to move or attack · Shift or A to queue'
+      : ''
+  if (!ended() && !hero) {
+    $('selection').textContent = !h.active ? 'Watching · H to deploy'
+      : 'Builder · ' + h.hp + ' HP · ' + remaining + ' builds left'
+    $('tip').textContent = !h.active ? (g.cleared ? 'Visit the frontier to continue' : objectives[g.area]) : placed ? 'Q upgrade · R sell · Esc clear'
+      : tool === 'build' ? towerLabel(type) + ' · Auto-walk to build · Shift or A to queue'
+      : lane ? 'Click damaged teal structures to repair · 5g' : 'Right-click to move · Q W E build · Shift or A to queue'
+  }
+}
+const events = new EventSource('/events')
+let centerOnJoin = false
+events.addEventListener('warning', (e) => toast(e.data))
+events.addEventListener('catalog', (e) => {
+  configure(JSON.parse(e.data))
+  type = 0
+  cached = null
+  towerButtons()
+  $('hearts').textContent = '/' + rules.wave.hearts
+  $('guide').replaceChildren()
+  for (const entry of rules.loadouts.items) {
+    const p = document.createElement('p')
+    p.textContent = [
+      entry.name,
+      entry.attack && '+' + entry.attack + ' physical damage',
+      entry.magic && '+' + entry.magic + ' magic damage',
+      entry.armor && '+' + entry.armor + '% armor',
+    ]
+      .filter(Boolean)
+      .join(' · ')
+    if (entry.attack || entry.magic || entry.armor) $('guide').append(p)
+  }
+  for (const u of Object.values(rules.wave.enemies)) {
+    const p = document.createElement('p')
+    p.textContent =
+      u.name +
+      ' · ' +
+      u.hp +
+      ' base HP · ' +
+      u.attack +
+      ' attack · ' +
+      u.armor +
+      '% armor · ' +
+      u.resist +
+      '% resist · ' +
+      u.reward +
+      'g'
+    $('guide').append(p)
+  }
+})
+events.addEventListener('seat', e => { seat = Number(e.data) })
+events.addEventListener('session', (e) => {
+  token = e.data
+  resetView()
+  hero = centerOnJoin = false
+  tool = null
+})
+events.onmessage = (e) => {
+  online = true
+  const snapshot = JSON.parse(e.data)
+  const journey = snapshot.mode === 'journey'
+  const continuing = journey && g?.mode === 'journey' && !ended()
+  view.setFrontier(journey ? snapshot.frontier : 1)
+  const mine = snapshot.party.find(p => p.player === seat)
+  if (mine?.skipped && mine.skipped !== g?.hero.skipped) toast('Order skipped · ' + mine.reason)
+  snapshot.hero = mine ?? { active: false, respawn: 0, type: 0 }
+  const previous = g
+  const changed = !previous || previous.mode !== snapshot.mode || previous.frontier !== snapshot.frontier ||
+    previous.hero.player !== mine?.player || previous.hero.type !== snapshot.hero.type ||
+    previous.reward !== snapshot.reward || (ended() && snapshot.phase === 'plan')
+  hero = !!mine && mine.type !== -1
+  if (changed || (!previous?.hero.respawn && mine?.respawn)) {
+    selected = []
+    tool = hero ? 'move' : null
+    centerOnJoin = !!mine && (!previous || previous.hero.player !== mine.player || previous.hero.type !== mine.type)
+    if (mine && !mine.respawn && !snapshot.reward) draft.close()
+    else if (snapshot.phase !== 'lost' && !snapshot.paused && !draft.open) draft.showModal()
+  }
+  if (previous?.hero.respawn && mine && !mine.respawn && !snapshot.reward) {
+    draft.close()
+    centerOnJoin = !!mine
+  }
+  if (snapshot.phase === 'lost') draft.close()
+  if (selected.length) {
+    const byTile = new Map(snapshot.towers.map((t) => [t.i, t]))
+    selected = selected
+      .map((t) => {
+        const current = byTile.get(t.i)
+        return current?.type === t.type ? current : null
+      })
+      .filter(Boolean)
+  }
+  if (!previous) focus(sectorStart(snapshot) + 20, snapshot)
+  if (previous && journey && snapshot.frontier > previous.frontier) {
+    toast('New land revealed · Choose a relic')
+  } else if (previous && previous.phase === 'play' && snapshot.phase === 'plan' && !snapshot.reward) {
+    if (hero) tool = 'move'
+    toast('Wave cleared · Next wave starts when the countdown ends')
+  } else if (previous && previous.phase === 'plan' && snapshot.phase === 'play' && !snapshot.reward) {
+    toast(snapshot.area === 'ruins' ? 'Siege started' : 'Wave started')
+  }
+  g = snapshot
+  if (centerOnJoin) {
+    if (g.hero.active) recenter()
+    centerOnJoin = false
+  }
+  update()
+}
+events.onerror = () => {
+  online = false
+  keys.clear()
+  update()
+}
+async function send(kind, i, data = {}) {
+  if (!online) return
+  if (g?.paused && kind !== 'pause') return toast('Game paused')
+  try {
+    const r = await fetch('/action', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind, i, token, ...data }),
+    })
+    if (!r.ok) toast(await r.text())
+  } catch {
+    toast('Connection interrupted')
+  }
+}
+$('walkFront').onclick = () => send('move', sectorEnd(g) - 2, { nearest: true })
+$('pause').onclick = () => send(ended() ? 'reset' : 'pause', null, ended() ? {} : { paused: !g.paused })
+let focusOnRelease = false
+document.onkeydown = (e) => {
+  if (!g || help.open || draft.open || $('modes').open || e.altKey || e.ctrlKey || e.metaKey) return
+  if (g.paused) return
+  const k = e.key.toLowerCase()
+  if (hero && k === 'i') {
+    if (!e.repeat) equip()
+    return
+  }
+  if (k === 'h') {
+    if (!e.repeat) $('role').click()
+    return
+  }
+  if ((hero || g.hero.player) && k === 'a') {
+    if (!e.repeat) focusOnRelease = hero
+    keys.add(k)
+    return
+  }
+  if ((hero || g?.hero.player) && k === ' ') {
+    e.preventDefault()
+    keys.add(k)
+    return
+  }
+  if (e.key.startsWith('Arrow')) {
+    arrows.add(e.key)
+    e.preventDefault()
+  }
+  if (e.repeat) return
+  if (k === 'escape') return deselect()
+  const slot = actionKeys.indexOf(k)
+  if (slot >= 0) {
+    const row = hero ? 'tools' : selected.length ? 'actions' : 'towers'
+    $(row).children[slot]?.click()
+  } else if (hero && Object.hasOwn(heroShortcuts, k)) heroShortcuts[k]()
+}
+document.onkeyup = (e) => {
+  if (e.key.toLowerCase() === 'a' && focusOnRelease) {
+    if (hero && keys.has('a')) focus(sectorStart(g))
+    focusOnRelease = false
+  }
+  arrows.delete(e.key)
+  keys.delete(e.key.toLowerCase())
+}
+window.onblur = () => {
+  keys.clear()
+  arrows.clear()
+  pointer = drag = null
+}
+map.onwheel = (e) => {
+  e.preventDefault()
+  view.zoom(view.z * Math.exp(-Math.max(-180, Math.min(180, e.deltaY)) * 0.0018), e.clientX, e.clientY)
+}
+// Firefox can bypass contextmenu handlers on Shift-right-click.
+function queueOrder(e) {
+  if (keys.has('a')) focusOnRelease = false
+  return e.shiftKey || keys.has('a')
+}
+map.onpointerdown = (e) => {
+  if (g?.paused) return
+  if (e.button === 2) e.preventDefault()
+  if (drag) return
+  if ((hero || g?.hero.player) && g && !ended() && e.button === 2) {
+    const world = view.world(e.clientX, e.clientY)
+    const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
+    const point = view.surfacePoint(...world, g)
+    const i = cell(point[0], point[1], g.width)
+    const queue = queueOrder(e)
+    if (hero || !queue) tool = hero ? 'move' : null
+    selected = []
+    if (unit) send('attack', null, { id: unit.id, queue })
+    else send('move', i, { a: point[0], b: point[1], nearest: true, queue })
+    update()
+    return
+  }
+  if (e.button === 1) e.preventDefault()
+  map.setPointerCapture(e.pointerId)
+  drag = { angle: e.button === 1 ? view.angle : null, id: e.pointerId, x: e.clientX, y: e.clientY, point: view.ground(...view.world(e.clientX, e.clientY)), moved: false }
+}
+map.onpointermove = (e) => {
+  pointer = e
+  if (drag?.id !== e.pointerId) return
+  const dx = e.clientX - drag.x,
+    dy = e.clientY - drag.y
+  if (drag.angle != null) {
+    view.rotate(drag.angle - dx * Math.PI / 600, view.tilt + dy * Math.PI / 900)
+    drag.y = e.clientY
+    return
+  }
+  if (Math.hypot(dx, dy) > 5) drag.moved = true
+  if (drag.moved) view.anchor(drag.point, e.clientX, e.clientY)
+}
+map.onpointerup = (e) => {
+  if (drag?.id !== e.pointerId) return
+  const { moved, angle } = drag
+  drag = null
+  if (angle != null || moved || !g || g.paused || ended()) return
+  const world = view.world(e.clientX, e.clientY)
+  const point = view.surfacePoint(...world, g)
+  const i = cell(point[0], point[1], g.width)
+  if (hero) {
+    if (e.button !== 0 || i == null || !Number.isInteger(tool)) return
+    send('cast', i, { a: point[0], b: point[1], slot: tool, queue: queueOrder(e) })
+    tool = 'move'
+    update()
+  } else if (e.button === 0) {
+    const ally = g.allies.find(u => u.structure && u.i === i)
+    if (ally && g.hero.type === -1) return send('repair', null, { id: ally.id })
+    const tower = g.towers.find((t) => t.i === i)
+    if (tower) {
+      if (!e.shiftKey) selected = [tower]
+      else if (selected.includes(tower)) selected = selected.filter((t) => t !== tower)
+      else selected = [...selected, tower]
+      tool = null
+      update()
+    } else if (selected.length) {
+      if (!e.shiftKey) deselect()
+    } else if (i != null && tool === 'build') send('build', i, { type, queue: queueOrder(e) })
+  }
+}
+map.ondblclick = (e) => {
+  if (!g || hero || ended() || g.paused || tool === 'build') return
+  const point = view.surfacePoint(...view.world(e.clientX, e.clientY), g)
+  const i = cell(point[0], point[1], g.width)
+  const tower = g.towers.find((t) => t.i === i)
+  if (!tower) return
+  const others = e.shiftKey ? selected.filter((t) => t.type !== tower.type) : []
+  selected = others.concat(g.towers.filter((t) => t.type === tower.type))
+  update()
+}
+map.onlostpointercapture = () => (drag = null)
+map.onpointerleave = () => (pointer = null)
+mini.onpointerdown = (e) => {
+  mini.setPointerCapture(e.pointerId)
+  navigate(e)
+}
+mini.onpointermove = (e) => {
+  if (mini.hasPointerCapture(e.pointerId)) navigate(e)
+}
+function navigate(e) {
+  if (!g) return
+  const r = mini.getBoundingClientRect()
+  const mx = ((e.clientX - r.left) * mini.width) / r.width
+  const my = ((e.clientY - r.top) * mini.height) / r.height
+  const t = minimapTransform(g, mini.width, mini.height)
+  const [u, v] = ground((mx - t.ox) / t.scale, (my - t.oy) / t.scale)
+  view.focus(u, v)
+}
+function panJourney(e) {
+  if (!g) return
+  const rect = strip.getBoundingClientRect()
+  const fraction = (e.clientX - rect.left) / rect.width
+  view.focus(fraction * (g.width - 1), 10)
+}
+strip.onpointerdown = e => {
+  strip.setPointerCapture(e.pointerId)
+  panJourney(e)
+}
+strip.onpointermove = e => {
+  if (strip.hasPointerCapture(e.pointerId)) panJourney(e)
+}
+function journeyView() {
+  const c = strip.getContext('2d')
+  const span = strip.width / g.width
+  c.fillStyle = '#12232c'
+  c.fillRect(0, 0, strip.width, strip.height)
+  c.fillStyle = '#b58d50'
+  c.fillRect(0, 23, strip.width, 4)
+  for (let d = 0; d < g.frontier; d++) {
+    c.fillStyle = d === g.frontier - 1 ? '#ffda83' : '#a5b88a'
+    c.fillRect(d * W * span + W * span / 2 - 4, 17, 8, 16)
+  }
+  let uMin = Infinity, uMax = -Infinity
+  for (const [px, py] of [[0, 0], [view.w, 0], [view.w, view.h], [0, view.h]]) {
+    const [u] = view.ground(...view.world(px, py))
+    uMin = Math.min(uMin, u)
+    uMax = Math.max(uMax, u)
+  }
+  const px = a => (a + 0.5) * span
+  const left = Math.max(0, px(uMin)), right = Math.min(strip.width, px(uMax))
+  c.strokeStyle = '#fff0cd'
+  c.lineWidth = 3
+  c.strokeRect(left, 5, Math.max(12, right - left), 40)
+  if (g.hero.active) {
+    c.fillStyle = '#49fbd3'
+    c.beginPath()
+    c.arc(px(g.hero.a), 25, 9, 0, 2 * Math.PI)
+    c.fill()
+  }
+}
+function edge(n, max) {
+  return n < 10 ? -1 : n > max - 10 ? 1 : 0
+}
+let cached, lastFrame
+function render(now) {
+  const speed = (Math.min(50, now - previous) * 0.62) / view.z
+  previous = now
+  if ((hero || g?.hero.player) && keys.has(' ') && !help.open && !ended()) {
+    view.focus(g.hero.a, g.hero.b)
+  } else if (!drag && !help.open) {
+    const mouse = pointer?.pointerType === 'mouse'
+    const dx =
+      arrows.has('ArrowRight') - arrows.has('ArrowLeft') || (mouse ? edge(pointer.clientX, view.w) : 0)
+    const dy =
+      arrows.has('ArrowDown') - arrows.has('ArrowUp') || (mouse ? edge(pointer.clientY, view.h) : 0)
+    if (dx || dy) view.move(view.a + dx * speed, view.b + dy * speed)
+  }
+  if (g) {
+    const i =
+      pointer && !drag && !help.open && !ended() && !g.paused
+        ? view.tile(...view.world(pointer.clientX, pointer.clientY), g)
+        : null
+    if (!cached || cached.i !== i || cached.g !== g || cached.tool !== tool || cached.type !== type) {
+      const next = tool === 'build' && i != null ? preview(g, i, type, g.hero) : null
+      const info = typeof next === 'string' ? next : i != null && !hero && g.area !== 'ruins' ? inspect(g, i) : null
+      $('inspect').hidden = !info
+      if (info) $('inspect').textContent = info
+      cached = { g, i, tool, type, next: Array.isArray(next) ? next : g.next }
+    }
+    // Throttle ambient animation while the overhead camera is still.
+    const frame = [
+      cached,
+      hero && pointer,
+      selected,
+      hero && grid,
+      view.a,
+      view.b,
+      view.angle,
+      view.tilt,
+      view.z,
+      view.w,
+      view.h,
+      Math.floor(now / 60),
+    ]
+    if (frame.some((value, j) => value !== lastFrame?.[j])) {
+      draw(
+        map,
+        g,
+        i,
+        tool,
+        cached.next,
+        view,
+        (!hero || grid),
+        type,
+        selected,
+        hero && pointer ? view.world(pointer.clientX, pointer.clientY) : null,
+      )
+      minimap(mini, g, view)
+      if (!strip.hidden) journeyView()
+      lastFrame = frame
+    }
+  }
+  requestAnimationFrame(render)
+}
+requestAnimationFrame(render)

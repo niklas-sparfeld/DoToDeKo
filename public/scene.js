@@ -1,0 +1,424 @@
+import * as T from './vendor/three.module.min.js'
+import { Batch, body, limb, tower } from './voxels.js'
+import { landscape, road } from './land.js'
+import {
+  elevation, elevationAt, cell, regionX, areaAt, sectorOf, localTile,
+  modelScale,
+  eyeHeight,
+  unitHeight,
+  W,
+  START,
+  H,
+  x,
+  y,
+  position,
+} from './world.js'
+import { rules, heroStats, enemy } from './config.js'
+import { pixels } from './camera.js'
+
+const up = new T.Vector3(0, 1, 0)
+const lit = new T.MeshLambertMaterial({ vertexColors: true })
+const ghost = new T.MeshBasicMaterial({
+  vertexColors: true,
+  transparent: true,
+  opacity: 0.53,
+  depthWrite: false,
+})
+const pixel = new T.BoxGeometry()
+const ring = new T.RingGeometry(0.93, 1, 48)
+const disc = new T.CircleGeometry(1, 20)
+const shade = new T.MeshBasicMaterial({
+  color: 0x192036,
+  transparent: true,
+  opacity: 0.32,
+  depthWrite: false,
+})
+export function overhead(top, view) {
+  const { w, h } = view
+  const [a, b] = view.ground(view.a, view.b)
+  top.aspect = w / h
+  top.fov = 360 / Math.PI * Math.atan(h / (2 * pixels * view.z * view.distance))
+  // The overhead camera stays at least 40 tiles away. Reserve depth precision for ground details.
+  top.near = 2
+  top.far = view.distance + 100
+  const radius = view.distance * Math.cos(view.tilt) / Math.SQRT2
+  top.position.set(a + radius * view.dx, view.distance * view.depth, b + radius * view.dz)
+  top.lookAt(a, 0, b)
+  top.updateProjectionMatrix()
+}
+export function battlefield(canvas) {
+  const context = canvas.getContext('webgl2', { antialias: true })
+  if (!context) {
+    document.body.textContent =
+      'Bramblewatch needs WebGL 2. Enable hardware acceleration or try another browser.'
+    throw Error('WebGL 2 unavailable')
+  }
+  const renderer = new T.WebGLRenderer({ canvas, context })
+  const info = context.getExtension('WEBGL_debug_renderer_info')
+  const software =
+    info && /swiftshader|llvmpipe|software/i.test(context.getParameter(info.UNMASKED_RENDERER_WEBGL))
+  renderer.autoClear = false
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = software ? T.BasicShadowMap : T.PCFSoftShadowMap
+  renderer.shadowMap.autoUpdate = false
+  const scene = new T.Scene()
+  const top = new T.PerspectiveCamera()
+  const sun = new T.DirectionalLight('#fff1cf', 2.03)
+  sun.position.set(6, 23, 19)
+  sun.target.position.set(15, 0, 10)
+  sun.castShadow = true
+  Object.assign(sun.shadow.camera, { left: -21, right: 21, top: 21, bottom: -21, near: 1, far: 60 })
+  sun.shadow.mapSize.setScalar(software ? 1024 : 2048)
+  sun.shadow.normalBias = 0.018
+  sun.shadow.bias = -0.00015
+  // Move the shadow window with the camera in whole shadow texels. The
+  // light direction and the sampling grid stay fixed in world coordinates.
+  const light = sun.position.clone().sub(sun.target.position)
+  const right = up.clone().cross(light).normalize()
+  const vertical = light.clone().cross(right).normalize()
+  let lightCenter = 15
+  function followLight(u) {
+    if (Math.abs(u - lightCenter) < 6) return
+    lightCenter = u
+    const texel = 42 / sun.shadow.mapSize.x
+    sun.target.position.set(u, 0, 10)
+    for (const axis of [right, vertical]) {
+      const along = (u - 15) * axis.x
+      sun.target.position.addScaledVector(axis, Math.round(along / texel) * texel - along)
+    }
+    sun.position.copy(sun.target.position).add(light)
+    renderer.shadowMap.needsUpdate = true
+  }
+  const ambient = new T.HemisphereLight('#fffaff', '#c7b8ac', 1.68)
+  scene.add(sun, sun.target, ambient)
+  const models = new Map(),
+    paints = new Map()
+  function model(key, build) {
+    if (!models.has(key)) {
+      const batch = new Batch()
+      build(batch.at(0, 0))
+      models.set(key, batch.geometry())
+    }
+    return models.get(key)
+  }
+  function paint(color) {
+    if (!paints.has(color)) paints.set(color, new T.MeshBasicMaterial({ color }))
+    return paints.get(color)
+  }
+  function fixed(parent, geometry, a = 0, b = 0) {
+    const mesh = new T.Mesh(geometry, lit)
+    mesh.position.set(a, 0, b)
+    mesh.castShadow = mesh.receiveShadow = true
+    parent.add(mesh)
+    return mesh
+  }
+  const fort = (type, level) =>
+    model('tower' + type + '/' + level, (b) => tower(b, rules.towers[type], level))
+  const gridMaterial = new T.LineBasicMaterial({ color: 0x154426, transparent: true, opacity: 0.25 })
+  const terrainGroups = new Map()
+  let catalog, mode
+  const sectorArea = (g, depth) => g.mode === 'journey' ? areaAt(depth) : g.area
+  const towerDepth = (g, t) => g.mode === 'journey' ? sectorOf(g, t.i) : 1
+  const localIndex = (g, i, depth) =>
+    y(i, g.width) * W + (x(i, g.width) - regionX(depth))
+
+  function visibleDepths(g, view) {
+    if (g.mode !== 'journey' || g.frontier <= 1) return [1]
+    let minU = Infinity, maxU = -Infinity
+    for (const px of [0, view.w]) for (const py of [0, view.h]) {
+      const [u] = view.ground(...view.world(px, py))
+      minU = Math.min(minU, u)
+      maxU = Math.max(maxU, u)
+    }
+    const lo = Math.max(1, Math.floor((minU + 0.5) / W))
+    const hi = Math.min(g.frontier, Math.floor((maxU + 0.5) / W) + 1)
+    const depths = []
+    for (let d = lo; d <= hi; d++) depths.push(d)
+    if (!depths.length) depths.push(g.frontier)
+    return depths
+  }
+
+  function routeForSector(g, depth, source) {
+    const area = sectorArea(g, depth)
+    if (area === 'ruins') return null
+    const left = regionX(depth)
+    const local = i => y(i, g.width) * W + (x(i, g.width) - left)
+    const start = 10 * g.width + left
+    const end = start + W - 1
+    const route = [local(start)]
+    const seen = new Set([start])
+    let at = start
+    while (at !== end && route.length < W * H) {
+      const next = source[at]
+      if (next == null || next < 0 || next === at || seen.has(next)) break
+      seen.add(next)
+      const col = x(next, g.width)
+      if (col < left || col >= left + W) break
+      at = next
+      route.push(local(at))
+    }
+    if (route.at(-1) !== local(end)) {
+      route.length = 0
+      for (let col = 0; col < W; col++) route.push(10 * W + col)
+    }
+    return route
+  }
+
+  function sync(g, depths, next, showGrid) {
+    const reset = catalog !== rules || mode !== g.mode
+    if (reset) {
+      for (const geo of models.values()) geo.dispose()
+      for (const mat of paints.values()) mat.dispose()
+      models.clear()
+      paints.clear()
+      mode = g.mode
+      catalog = rules
+    }
+    const visible = new Set(depths)
+    for (const [depth, group] of terrainGroups) {
+      if (!reset && visible.has(depth)) continue
+      group.forts.removeFromParent()
+      for (const mesh of group.children) mesh.geometry.dispose()
+      group.removeFromParent()
+      terrainGroups.delete(depth)
+      renderer.shadowMap.needsUpdate = true
+    }
+    for (const depth of depths) {
+      const area = sectorArea(g, depth)
+      let group = terrainGroups.get(depth)
+      if (!group) {
+        group = new T.Group()
+        scene.add(group)
+        terrainGroups.set(depth, group)
+        group.forts = new T.Group()
+        group.grid = new T.LineSegments(new T.BufferGeometry(), gridMaterial)
+        group.add(group.forts, group.grid)
+        if (g.mode === 'journey') group.position.x = regionX(depth)
+        const { batches, portal, ends } = landscape(area, depth)
+        for (const batch of batches) fixed(group, batch.geometry())
+        group.portal = portal && fixed(group, portal.geometry())
+        group.entrance = ends && fixed(group, ends[0].geometry())
+        group.exit = ends && fixed(group, ends[1].geometry())
+        renderer.shadowMap.needsUpdate = true
+      }
+      group.grid.visible = !!showGrid && area !== 'ruins'
+      const towers = g.towers.filter(t => towerDepth(g, t) === depth)
+      const layout = towers.map(t => `${t.i}/${t.level}/${t.type}/${!!t.building}`).join('/')
+      if (layout !== group.layout) {
+        group.forts.clear()
+        for (const t of towers) {
+          const mesh = fixed(group.forts, fort(t.type, t.level), x(t.i, g.width) - regionX(depth), y(t.i, g.width))
+          mesh.position.y = elevation(area, t.i, g.width)
+          if (t.building) mesh.scale.y = 0.4
+        }
+        group.layout = layout
+        renderer.shadowMap.needsUpdate = true
+      }
+      if (area === 'ruins') continue
+      const source = depth === g.frontier ? next : g.next
+      const route = routeForSector(g, depth, source)
+      const localTowers = towers.map(t => ({ i: localIndex(g, t.i, depth) }))
+      const key = route.join() + '|' + localTowers.map(t => t.i).join()
+      if (group.path?.name !== key) {
+        if (group.path) {
+          group.path.removeFromParent()
+          group.path.geometry.dispose()
+        }
+        const { path, ground, lines } = road(route, localTowers, area)
+        group.ground = ground
+        group.grid.geometry.dispose()
+        group.grid.geometry = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(lines, 3))
+        group.path = fixed(group, path.geometry())
+        group.path.name = key
+        group.path.castShadow = false
+      }
+    }
+    for (const [depth, group] of terrainGroups) {
+      if (group.entrance) group.entrance.visible = depth === 1
+      if (group.exit) group.exit.visible = depth === g.frontier
+      if (group.portal) group.portal.visible = depth === g.frontier
+    }
+  }
+  // Reuse transient meshes. Animation and targeting never allocate GPU buffers per frame.
+  const pool = []
+  let count = 0
+  function put(geo, mat, a, h, b, w = 1, height = 1, d = 1) {
+    if (!pool[count]) {
+      const m = new T.Mesh(geo, mat)
+      scene.add(m)
+      pool.push(m)
+    }
+    const mesh = pool[count++]
+    mesh.visible = true
+    mesh.geometry = geo
+    mesh.material = mat
+    mesh.position.set(a, h, b)
+    mesh.scale.set(w, height, d)
+    // A pooled mesh may have last been a limb with YXZ rotation order.
+    mesh.rotation.set(0, 0, 0, 'XYZ')
+    return mesh
+  }
+  function spark(a, h, b, s, color) {
+    return put(pixel, paint(color), a, h, b, s, s, s)
+  }
+  function circle(a, b, r, mat, geo = ring, height = 0) {
+    put(geo, mat, a, height + 0.023, b, r, r, 1).rotation.x = -Math.PI / 2
+  }
+  function beam(from, to, color, size) {
+    const v = to.clone().sub(from)
+    const mid = from.clone().lerp(to, 0.5)
+    put(pixel, paint(color), mid.x, mid.y, mid.z, size, v.length(), size).quaternion.setFromUnitVectors(
+      up,
+      v.normalize(),
+    )
+  }
+  function depthAtX(g, a) {
+    if (g.mode !== 'journey') return 1
+    return Math.max(1, Math.min(g.frontier, Math.floor((a + 0.5) / W) + 1))
+  }
+  function character(u, ally, time, g, escort = false) {
+    const stats = ally ? heroStats(u) : enemy(u)
+    const color = escort ? '#37dcca' : stats.color
+    const scale = modelScale(stats)
+    const style = ally
+      ? u.type === -1 ? 'plain' : ['swift', 'mage', 'guard'][u.type % 3]
+      : stats.heroFinish
+        ? 'crown'
+        : stats.armor
+          ? 'guard'
+          : stats.resist
+            ? 'swift'
+            : 'plain'
+    const id = style + color + ally
+    const width = g.width
+    const [a, b] = position(u, width)
+    const depth = depthAtX(g, a)
+    const group = terrainGroups.get(depth)
+    const localA = g.mode === 'journey' ? a - regionX(depth) : a
+    const turf = group?.ground?.(localA, b) ?? 0
+    const floor = (u.i != null ? elevationAt(g, u.i) : 0) + turf
+    const h = Math.max(u.z ?? floor, turf)
+    const shot = ally && g.shots?.find((s) => s.from && Math.hypot(s.from[0] - a, s.from[1] - b) < 0.5 && !s.siege && s.target)
+    const angle = shot
+      ? Math.atan2(shot.target[0] - a, shot.target[1] - b)
+      : u.facing ?? (u.i === u.to
+        ? Math.PI * 0.25
+        : Math.atan2(x(u.to, width) - x(u.i, width), y(u.to, width) - y(u.i, width)))
+    const swing = (u.moving ?? (u.i !== u.to)) ? Math.sin(time * 12 + a + b) : 0
+    const base = h + Math.abs(swing) * 0.035 * scale
+    circle(a, b, 0.31 * scale, shade, disc, floor)
+    if (ally || stats.heroFinish) circle(a, b, 0.43 * scale, paint(ally ? '#62ffe1' : stats.color), ring, floor)
+    put(
+      model(id, (p) => body(p, color, style, ally)),
+      lit,
+      a,
+      base,
+      b,
+      scale,
+      scale,
+      scale,
+    ).rotation.y = angle
+    for (const side of [-1, 1])
+      for (const arm of [true, false]) {
+        const offset = side * scale * (arm ? 7 / 32 : 0.09)
+        const part = put(
+          model(id + side + arm, (p) => limb(p, color, style, side, arm)),
+          lit,
+          a + Math.cos(angle) * offset,
+          base + scale * (arm ? 0.52 : 0.28),
+          b - Math.sin(angle) * offset,
+          scale,
+          scale,
+          scale,
+        )
+        const strike = arm && (shot || u.bite > g.tick + 15)
+        part.rotation.set(strike ? -1.35 : side * swing * (arm ? 0.48 : -0.54), angle, 0, 'YXZ')
+      }
+  }
+  function landmark(u, friendly, time) {
+    const color = friendly ? '#3efae5' : '#ff485f'
+    const nexus = u.structure === 'Nexus'
+    const base = model(u.structure + color, b => {
+      b(0, 0, 0, 36, 5, 36, '#45475a')
+      b(0, 5, 0, 32, 5, 32, '#b7b49c')
+      if (!nexus) {
+        b(0, 10, 0, 21, 27, 21, '#737485')
+        b(0, 29, 0, 22, 6, 22, color)
+        b(0, 37, 0, 29, 6, 29, '#c7bfa5')
+      }
+      for (const a of [-1, 1]) for (const d of [-1, 1])
+        b(a * 12, nexus ? 10 : 43, d * 12, 6, 9, 6, '#ded5bb')
+    })
+    put(base, lit, u.a, 0, u.b)
+    const size = nexus ? 0.59 : 0.24
+    const gem = put(pixel, paint(color), u.a, (nexus ? 1 : 1.65) + Math.sin(time * 3) * 0.05, u.b, size, size, size)
+    gem.rotation.set(0.7, time, 0.7)
+  }
+  function drawWorld(g, time, view) {
+    for (const u of [...g.units, ...g.allies]) {
+      const friendly = g.allies.includes(u)
+      if (u.structure) {
+        landmark(u, friendly, time)
+        continue
+      }
+      character(u, false, time, g, friendly)
+    }
+    for (const actor of g.party) {
+      if (!actor.active || actor.respawn) continue
+      character(actor, true, time, g)
+    }
+    for (const s of g.shots ?? []) {
+      const color = s.color ?? '#8ffff3'
+      const [a, b] = s.target ?? s.point
+      if (s.target) {
+        const [u, v] = s.from ?? [x(s.i, g.width), y(s.i, g.width)]
+        const ti = cell(u, v, g.width)
+        beam(
+          new T.Vector3(u, (s.height ?? eyeHeight) + (ti != null ? elevationAt(g, ti) : 0), v),
+          new T.Vector3(a, s.targetHeight ?? unitHeight / 2, b),
+          color,
+          s.pierce ? 0.14 : 0.046,
+        )
+      }
+      const radius = s.radius
+      if (radius) circle(a, b, radius, paint(color))
+      for (let j = 0; j < 9; j++) {
+        const d = radius || 0.23
+        spark(a + d * Math.sin(7 * j), 0.18 + j * 0.075, b + d * Math.cos(7 * j), s.life * 0.016, color)
+      }
+    }
+    const front = terrainGroups.get(g.frontier)
+    if (front?.portal?.visible) {
+      const offset = regionX(g.frontier)
+      for (let i = 0; i < 14; i++)
+        spark(
+          offset + x(START) + 0.02 + 0.26 * Math.cos(i),
+          (time + i * 0.37) % 1.9,
+          y(START) + 0.53 * Math.sin(i * 17),
+          0.053,
+          '#efc7a6',
+        )
+    }
+  }
+  return function render(g, next, view, time, preview, showGrid) {
+    const depths = visibleDepths(g, view)
+    sync(g, depths, next, !!showGrid)
+    followLight(g.mode === 'journey' ? view.ground(view.a, view.b)[0] : 15)
+    count = 0
+    const { w, h } = view
+    const scale = Math.min(1, Math.sqrt((software ? 380000 : 2400000) / (w * h)))
+    const rw = Math.round(w * scale),
+      rh = Math.round(h * scale)
+    if (canvas.width !== rw || canvas.height !== rh) renderer.setSize(rw, rh, false)
+    scene.background = paint('#213f34').color
+    overhead(top, view)
+    if (preview) {
+      const { i, type, valid } = preview
+      if (valid) put(fort(type, 0), ghost, x(i, g.width), elevationAt(g, i), y(i, g.width))
+    }
+    drawWorld(g, time, view)
+    for (let i = count; i < pool.length; i++) pool[i].visible = false
+    renderer.clear()
+    renderer.render(scene, top)
+  }
+}

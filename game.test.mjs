@@ -1,0 +1,165 @@
+import { rules, waveSize } from './public/config.js'
+const PRICE = rules.towers[0].levels[0].cost
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { fresh, step, START, END, W } from './public/game.js'
+import { act as action } from './public/game.js'
+
+function act(g, command, player = 1) {
+  return action(g, command, undefined, player)
+}
+function deployed(type = -1, offset = 6) {
+  const g = fresh()
+  assert.equal(act(g, { kind: 'deploy', type }), undefined)
+  assert.equal(act(g, { kind: 'move', i: START + offset }), undefined)
+  for (let n = 0; n < 180 && g.party[0].destination; n++) step(g)
+  assert.equal(g.party[0].i, START + offset)
+  return g
+}
+
+test('new runs default to Journey and reject the retired mode without resetting play', () => {
+  const g = fresh()
+  assert.equal(g.mode, 'journey')
+  const before = structuredClone(g)
+  assert.equal(act(g, { kind: 'mode', mode: 'classic' }), 'Unknown mode')
+  assert.deepEqual(g, before)
+  assert.throws(() => fresh('classic'), /Unknown mode/)
+})
+
+function start(g) {
+  if (g.phase === 'plan') {
+    g.countdown = 1
+    step(g)
+  }
+  assert.equal(g.phase, 'play')
+}
+function run(g) {
+  start(g)
+  for (let n = 0; n < 2000 && g.phase === 'play'; n++) {
+    step(g)
+  }
+}
+test('empty map loses and can restart', () => {
+  const g = deployed()
+  run(g)
+  assert.equal(g.phase, 'lost')
+  act(g, { kind: 'reset' })
+  assert.deepEqual(g, fresh())
+})
+test('eight staggered towers clear the opener and preserve the keep', () => {
+  const g = deployed(-1, 8)
+  for (const i of [0, W, 2 * W, 3 * W, 3, 3 - W, 3 - 2 * W, 3 - 3 * W].map(
+    (offset) => START + 6 + offset,
+  ))
+    assert.equal(act(g, { kind: 'build', i }), undefined)
+  assert.equal(g.gold, 0)
+  run(g)
+  assert.equal(g.phase, 'plan')
+  assert.equal(g.wave, 1)
+  assert.equal(g.hp, 5)
+  assert.equal(g.towers.length, 8)
+  assert.equal(g.gold, 40)
+  const before = structuredClone(g)
+  step(g)
+  assert.equal(g.phase, 'plan')
+  assert.equal(g.wave, before.wave)
+  assert.equal(g.units.length, 0)
+  assert.equal(g.countdown, before.countdown - 1)
+})
+test('closing the entrance is rejected atomically', () => {
+  const g = deployed()
+  for (const i of [START - W, START + W]) act(g, { kind: 'build', i })
+  const before = structuredClone(g)
+  assert.equal(act(g, { kind: 'build', i: START + 1 }), 'Keep a path open')
+  assert.deepEqual(g, before)
+})
+test('occupied tiles and duplicate commands never charge twice', () => {
+  const g = deployed()
+  const initial = g.gold
+  for (const i of [START, END, START + 2, START + 2, -1, 1.5, 999]) act(g, { kind: 'build', i })
+  assert.equal(g.gold, initial - PRICE)
+  act(g, { kind: 'sell', i: START + 2 })
+  assert.equal(g.gold, initial)
+  start(g)
+  step(g)
+  assert.equal(act(g, { kind: 'build', i: START + 1 }), 'Enemy crossing')
+  const after = structuredClone(g)
+  assert.equal(act(g, { kind: 'strike', i: START }), 'Action unavailable')
+  assert.deepEqual(g, after)
+})
+test('a live raider cannot be sealed off even when the entrance stays connected', () => {
+  const g = deployed(-1, 9)
+  g.phase = 'play'
+  const i = START + 4
+  g.units.push({ i, to: i + 1, p: 0.5, hp: 3, max: 3 })
+  for (const tile of [i - 1, i - W, i + W, i + 1 - W, i + 1 + W]) assert.equal(act(g, { kind: 'build', i: tile }), undefined)
+  assert.equal(act(g, { kind: 'build', i: i + 2 }), 'Keep a path open')
+})
+
+test('intermission restores heroes and the next wave follows a fresh countdown', () => {
+  const g = deployed(0)
+  start(g)
+  g.tick = 11
+  g.spawned = waveSize(g)
+  g.hp = 3
+  g.party[0].cool[3] = 100
+  g.party[0].hp = 12
+  step(g)
+  assert.equal(g.phase, 'plan')
+  assert.equal(g.countdown, rules.wave.countdown)
+  assert.equal(g.hp, 3)
+  assert.equal(g.party[0].hp, rules.loadouts.heroes[0].hp)
+  assert.equal(g.party[0].cool[3], 0)
+  start(g)
+  step(g)
+  assert.equal(g.units[0].type, rules.wave.forest[1].pattern[0])
+})
+
+test('waves start automatically when the countdown ends and manual start is retired', () => {
+  const g = fresh()
+  assert.equal(g.countdown, rules.wave.countdown)
+  assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
+  const before = structuredClone(g)
+  assert.ok(act(g, { kind: 'start' }))
+  assert.deepEqual(g, before)
+  for (let n = 0; n < rules.wave.countdown; n++) {
+    assert.equal(g.phase, 'plan')
+    step(g)
+  }
+  assert.equal(g.phase, 'play')
+  assert.equal(g.countdown, 0)
+  assert.equal(g.waveStart, 0)
+  step(g)
+  assert.ok(g.units.length > 0)
+})
+
+test('unattended countdown never advances', () => {
+  const g = fresh()
+  const before = structuredClone(g)
+  for (let n = 0; n < rules.wave.countdown + 10; n++) step(g)
+  assert.deepEqual(g, before)
+})
+
+test('pause freezes everything and blocks actions from every player until resumed', () => {
+  const g = fresh()
+  assert.equal(act(g, { kind: 'deploy', type: -1 }, 1), undefined)
+  for (let n = 0; n < 10; n++) step(g)
+  assert.equal(act(g, { kind: 'deploy', type: 0 }, 2), undefined)
+  assert.equal(act(g, { kind: 'pause' }, 2), undefined)
+  assert.equal(g.paused, true)
+  const frozen = structuredClone(g)
+  for (let n = 0; n < rules.wave.countdown + 5; n++) step(g)
+  assert.deepEqual(g, frozen)
+  assert.equal(act(g, { kind: 'move', i: START + 8 }, 1), 'Paused')
+  assert.equal(act(g, { kind: 'build', i: START + 24 }, 1), 'Paused')
+  assert.equal(act(g, { kind: 'cast', slot: 0, i: START + 8 }, 2), 'Paused')
+  assert.equal(act(g, { kind: 'equip', type: 1 }, 2), 'Paused')
+  assert.equal(act(g, { kind: 'mode', mode: 'forest' }, 1), 'Paused')
+  assert.equal(act(g, { kind: 'deploy', type: 1 }, 3), 'Paused')
+  assert.equal(act(g, { kind: 'start' }, 1), 'Paused')
+  assert.deepEqual(g, frozen)
+  assert.equal(act(g, { kind: 'pause', paused: false }, 1), undefined)
+  assert.equal(g.paused, false)
+  step(g)
+  assert.equal(g.countdown, frozen.countdown - 1)
+})

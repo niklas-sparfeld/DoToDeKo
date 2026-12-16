@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Bramblewatch</title>
+  <script>
+    // Capture across the whole game, including overlays, before the client loads.
+    window.addEventListener('contextmenu', event => event.preventDefault(), true)
+  </script>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="/style.css" />
+  <canvas id="world" aria-hidden="true"></canvas>
+  <canvas id="map" aria-label="Mosswood Pass battlefield"></canvas>
+  <header>
+    <div class="panel brand">
+      <canvas id="logo" width="26" height="28"></canvas>
+      <div>Bramblewatch<small id="players">Connecting…</small></div>
+    </div>
+    <div class="panel wave">
+      <div><strong id="phase">Planning</strong><small id="count">Waiting for wave</small></div>
+      <button id="pause" disabled>Pause</button>
+    </div>
+    <div class="panel stats">
+      <span id="charges" hidden></span><span title="Keep health"><b>♥</b> <em id="hp">5</em><i id="hearts">/5</i></span
+      ><span id="treasury" title="Shared gold"><b class="coin"></b> <em id="gold">80</em></span
+      ><button id="mode" disabled>Journey ▾</button><button id="help" aria-label="How to play">?</button>
+    </div>
+  </header>
+  <div id="threats"></div>
+  <nav id="choices" aria-label="Loadout"></nav>
+  <div id="inspect" hidden></div>
+  <section class="panel commands">
+    <button id="role" disabled>H · Play Rowan</button>
+    <div id="tooltip" hidden></div>
+    <div id="tools" hidden></div>
+    <div id="towers" aria-label="Choose a tower"></div>
+    <div id="actions" aria-label="Selected towers" hidden>
+      <button id="upgrade" aria-label="Upgrade (Q)">
+        <kbd>Q</kbd
+        ><svg viewBox="0 0 24 24" fill="#b9dd83">
+          <path d="M2 10L12 1L22 10V16L12 7L2 16ZM2 18L12 9L22 18V24L12 15L2 24Z" /></svg
+        ><small id="price"></small>
+      </button>
+      <button class="empty" disabled><kbd>W</kbd></button>
+      <button class="empty" disabled><kbd>E</kbd></button>
+      <button id="sell" aria-label="Sell (R)">
+        <kbd>R</kbd
+        ><svg viewBox="0 0 24 24" fill="#f3bd55" stroke="#96582f" stroke-width="1.5">
+          <rect x="3" y="7" width="17" height="13" rx="4" />
+          <path d="M3 11Q12 17 20 11M3 15Q12 21 20 15" fill="none" />
+          <ellipse cx="11.5" cy="7" rx="8.5" ry="4" fill="#ffe49a" /></svg
+        ><small id="refund"></small>
+      </button>
+    </div>
+  </section>
+  <section class="panel overview">
+    <div id="area">Mosswood Pass</div>
+    <canvas id="route" width="480" height="50" hidden aria-label="Drag to pan across the journey" title="Drag to pan across the journey"></canvas>
+    <div id="localStats" hidden>
+      <button id="walkFront">Walk to front</button>
+    </div>
+    <canvas id="mini" width="480" height="240" aria-label="Drag to navigate"></canvas>
+  </section>
+  <div class="panel status"><strong id="selection"></strong><small id="tip"></small></div>
+  <div class="panel" id="toast" hidden></div>
+  <div id="paused" hidden><strong>Paused</strong><small>All players are blocked · Press Resume to continue</small></div>
+  <dialog>
+    <h2>How to play</h2>
+    <p>
+      Drag the field or minimap, move to a screen edge or use arrow keys to pan. Hold the middle mouse button and drag sideways to rotate or up and down to tilt. Scroll to zoom. Press
+      Escape to cancel targeting.
+    </p>
+    <p>
+      Deploy as a builder or claim a unique hero at the round start. Once deployed, your role is locked in.
+      Right-click to move or attack. Hold Space to follow. During combat, redeploying costs a life and a five-second wait.
+      Choose your next role on the deployment screen during the countdown or keep your current one. Waves and sieges start automatically when the countdown ends.
+      Defend Mosswood Pass for four waves to open the forest.
+      In the ruins, escort teal creeps past the red towers. Break the towers in order, then destroy
+      the red nexus to advance. Builders can use two gold pads and click damaged friendly structures to repair them for 5 gold.
+      In the Ravine build on the green ridges along the fixed road. After four waves another forest opens.
+      Pan across the connected road and right-click anywhere to walk there. Drag the strip above
+      the minimap to look across the journey. The teal dot marks your position. Space follows you.
+      The whole journey is one growing map with shared gold, health and defenses; new land is revealed at each frontier.
+    </p>
+    <p>
+      Choose an endless mode to practice one area. Builders get five placements per wave, ten solo.
+      Builders automatically walk into range. Hold Shift or A to queue walks, attacks, builds and skill casts. Use A if Shift-right-click opens a browser menu. Towers take two seconds to activate.
+      Planning sales return this wave’s charges. Upgrading and repairs use only gold.
+      Build quickly during the countdown. Raiders pause at turns. Build staggered walls and leave a path open.
+      Aqua bogs slow enemies. Gold highlands extend tower range.
+    </p>
+    <p>
+      Hover a tower choice for details. Choose with Q, W or E and click grass to build. Click a tower to
+      select it. Shift-click adds or removes one. Double-click selects all towers of its type. Q upgrades
+      the selection by one level, skipping maxed towers. R sells the whole selection. Sales refund the
+      full cost during planning and less in combat. Click empty ground to deselect.
+    </p>
+    <p>
+      Every defense blocks raiders. Players can cross Ember runes. Watchtowers and Spires block everyone.
+    </p>
+    <p>
+      Press H during combat to redeploy and choose a new role while respawning. Right-click ground to move or
+      an enemy once to chase and keep attacking it. Moving cancels the attack. Hold Space to follow your hero. Press Q, W, E or R or choose a skill
+      icon, then click the map to cast. Escape cancels targeting.
+    </p>
+    <p>
+      Cycle items with I before combat. Hover the top
+      buttons for stats. Armor reduces attack damage and resistance reduces magic.
+    </p>
+    <div id="guide"></div>
+    <p>Friends share gold. Pause stops the countdown and blocks every player until resumed.</p>
+    <form method="dialog"><button>Got it</button></form>
+  </dialog>
+  <dialog id="deploy" aria-labelledby="zone">
+    <div id="chapter"></div>
+    <h2 id="zone"></h2>
+    <p id="objective"></p>
+    <div id="roster"></div>
+    <p id="deployHint"></p>
+    <footer><button id="runs">Choose a run</button><button id="watch">Watch</button></footer>
+  </dialog>
+  <dialog id="modes">
+    <h2>Choose a run</h2>
+    <p>Starting a run replaces the current game for everyone.</p>
+    <button data-mode="journey">Journey<small>Defend Mosswood, siege the ruins and hold the Ravine. Earn a relic at each crossing.</small></button>
+    <button data-mode="forest">Endless defense<small>Build together against increasingly tough waves.</small></button>
+    <button data-mode="ruins">Endless ruins<small>Escort your creeps and break the enemy nexus.</small></button>
+    <button data-mode="ravine">Endless ravine<small>Hold a fixed road from the ridges on both sides.</small></button>
+    <form method="dialog"><button>Cancel</button></form>
+  </dialog>
+  <script type="module" src="/client.js"></script>
+</html>

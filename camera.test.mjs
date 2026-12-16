@@ -1,0 +1,158 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { W, H, START, END } from './public/game.js'
+import { regionX } from './public/world.js'
+import { localView, center, surfaceCenter, tile, camera, width, height, project, ground, pickEnemy, heroPlates } from './public/camera.js'
+
+test('all tile centers and inner diamond edges pick the right tile', () => {
+  for (let i = 0; i < W * H; i++) {
+    const [a, b] = center(i)
+    for (const [dx, dy] of [
+      [0, 0],
+      [23, 0],
+      [-23, 0],
+      [0, 11],
+      [0, -11],
+    ])
+      assert.equal(tile(a + dx, b + dy), i)
+  }
+  assert.equal(tile(0, 0), null)
+  assert.equal(tile(width, height), null)
+})
+test('scrolling preserves the tile under the cursor and cameras are independent', () => {
+  const a = camera(1280, 800),
+    b = camera(1280, 800)
+  a.move(...a.center(START + 7))
+  const point = a.ground(...a.world(500, 350))
+  a.zoom(3, 500, 350)
+  const after = a.ground(...a.world(500, 350))
+  assert.ok(Math.hypot(after[0] - point[0], after[1] - point[1]) < 1e-10)
+  a.move(...a.center(END))
+  assert.equal(a.tile(...a.world(640, 400)), END)
+  assert.deepEqual(b.world(640, 400), [width / 2, height / 2])
+})
+test('fit shows every projected corner on desktop and narrow screens', () => {
+  for (const [w, h] of [
+    [1280, 800],
+    [390, 844],
+    [844, 390],
+  ]) {
+    const view = camera(w, h)
+    for (const angle of [0, -Math.PI / 4, 1.33]) {
+      view.rotate(angle)
+      view.zoom(view.fitScale())
+      for (const u of [-0.5, W - 0.5]) for (const v of [-0.5, H - 0.5]) {
+        const [a, b] = view.project(u, v)
+        assert.ok(Math.abs(a - view.a) * view.z <= w / 2)
+        assert.ok(Math.abs(b - view.b) * view.z <= h / 2)
+      }
+    }
+  }
+})
+
+test('fractional cursor projection and enemy picking follow ground and airborne models', () => {
+  const enemy = { a: 6.25, b: 10.125, type: 'raider', z: 1 }
+  const [a, b] = project(enemy.a, enemy.b)
+  assert.deepEqual(ground(a, b), [enemy.a, enemy.b])
+  assert.equal(pickEnemy([enemy], [a, b - 38], 2), enemy)
+  assert.equal(pickEnemy([enemy], [a, b], 2), undefined)
+})
+
+test('stacked hero plates stay separate and the enemy bar is targetable at any zoom', () => {
+  const hero = { active: true, type: 0, a: 6, b: 10 }
+  const rook = { a: 6.1, b: 10, type: 'champion' }
+  for (const z of [0.5, 2, 5]) {
+    const [first, second] = heroPlates([rook], hero, z)
+    assert.ok((first.b - second.b) * z >= 27)
+    assert.equal(pickEnemy([rook], [first.a + 40 / z, first.b - 4 / z], z, hero), rook)
+  }
+})
+
+test('raised ravine banks and the road pick their visible tile centers', () => {
+  for (let col = 0; col < W; col++) for (let row = 6; row <= 14; row++) {
+    const i = row * W + col
+    assert.equal(tile(...surfaceCenter(i, 'ravine'), 'ravine'), i)
+  }
+})
+
+test('rotation preserves the camera focus and zoom while moving enemy hit targets', () => {
+  const view = camera(1280, 800)
+  view.move(...view.project(7.25, 9.5))
+  const unit = { a: 10, b: 12, type: 'raider', z: 1 }
+  for (const angle of [0.7, -Math.PI / 2, 2 * Math.PI]) {
+    view.rotate(angle)
+    const [u, v] = view.ground(...view.world(640, 400))
+    assert.ok(Math.hypot(u - 7.25, v - 9.5) < 1e-10)
+    assert.equal(view.z, 2)
+    const [a, b] = view.project(unit.a, unit.b)
+    assert.equal(pickEnemy([unit], [a, b - 38], view.z, null, 'forest', view), unit)
+  }
+})
+
+test('vertical tilt clamps at both limits and preserves focus and zoom', () => {
+  const view = camera(1280, 800)
+  view.move(...view.project(7.25, 9.5))
+  for (const [degrees, expected] of [[-90, 20], [60, 60], [100, 80]]) {
+    view.rotate(0.7, degrees * Math.PI / 180)
+    assert.ok(Math.abs(view.tilt * 180 / Math.PI - expected) < 1e-10)
+    const [u, v] = view.ground(...view.world(640, 400))
+    assert.ok(Math.hypot(u - 7.25, v - 9.5) < 1e-10)
+    assert.equal(view.z, 2)
+  }
+})
+
+test('parallel tile edges converge toward the far end of the board', () => {
+  const view = camera(1280, 800)
+  view.rotate(-Math.PI / 4)
+  const span = (row) => view.project(16, row)[0] - view.project(15, row)[0]
+  assert.ok(span(2) < span(10) && span(10) < span(18))
+  const point = view.ground(...view.world(500, 320))
+  view.anchor(point, 640, 450)
+  const [a, b] = view.project(...point)
+  assert.ok(Math.hypot(a - view.a, b - view.b - 50 / view.z) < 1e-9)
+})
+
+test('journey panning, drag and rotation keep the same world point across a growing map', () => {
+  const view = camera(1280, 800)
+  view.setFrontier(35)
+  view.focus(-10000, 10)
+  assert.equal(view.window().center, 1)
+  view.focus(10000, 10)
+  assert.equal(view.window().center, 35)
+  view.focus(regionX(11) + 2.4, 9.2)
+  view.rotate(-0.74, 0.9)
+  view.zoom(1.7, 720, 340)
+  const point = view.ground(...view.world(720, 340))
+  assert.equal(view.region(point[0]), 11)
+  const before = [view.a, view.b]
+  for (const depth of [3, 4, 11, 12]) {
+    const local = localView(view, regionX(depth))
+    const [u, v] = local.ground(...view.world(720, 340))
+    assert.ok(Math.hypot(u + regionX(depth) - point[0], v - point[1]) < 1e-8)
+  }
+  assert.deepEqual([view.a, view.b], before)
+  const [a, b] = view.ground(...view.world(720, 340))
+  assert.ok(Math.hypot(a - point[0], b - point[1]) < 1e-8)
+  view.anchor([a, b], 380, 410)
+  const [u, v] = view.ground(...view.world(380, 410))
+  assert.ok(Math.hypot(a - u, b - v) < 1e-8)
+  assert.equal(view.region(u), 11)
+  view.setFrontier(1)
+  assert.equal(view.window().center, 1)
+})
+
+test('both sides of a Journey seam project to one line at every camera angle', () => {
+  const view = camera(1280, 800)
+  view.setFrontier(30)
+  const east = localView(view, regionX(20))
+  const west = localView(view, regionX(21))
+  view.focus(regionX(21) - 0.5, 10)
+  for (const angle of [-1.4, -0.5, 0, 1.8]) {
+    view.rotate(angle, 0.9)
+    assert.deepEqual(east.project(W - 0.5, 10), west.project(-0.5, 10))
+    assert.equal(east.tile(...east.project(W - 1, 10)), END)
+    assert.equal(west.tile(...west.project(0, 10)), START)
+    const bank = END - 2 * W
+    assert.equal(west.tile(...west.surfaceCenter(bank, 'ravine'), 'ravine'), bank)
+  }
+})

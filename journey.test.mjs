@@ -1,0 +1,527 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { act, fresh, step, START, END, W, depart } from './public/game.js'
+import { rules, waveSize, heroStats } from './public/config.js'
+import { validate } from './catalog.mjs'
+
+function play(g, command, player = 1) {
+  return act(g, command, undefined, player)
+}
+function tile(g, depth, local) {
+  return Math.floor(local / W) * g.width + (local % W) + (depth - 1) * W
+}
+function move(g, i) {
+  assert.equal(play(g, { kind: 'move', i }), undefined)
+  for (let n = 0; n < 180 && g.party[0].destination; n++) step(g)
+  assert.equal(g.party[0].i, i)
+}
+function walkTo(g, i, player = 1) {
+  const h = g.party.find(p => p.player === player)
+  assert.equal(play(g, { kind: 'move', i }, player), undefined)
+  for (let n = 0; n < 10000 && (h.destination || h.orders.length); n++) {
+    const a = h.a, b = h.b
+    step(g)
+    assert.ok(Math.hypot(h.a - a, h.b - b) <= heroStats(h).speed + 1e-9)
+  }
+  assert.equal(h.i, i)
+}
+function start(g) {
+  if (g.phase === 'plan') {
+    g.countdown = 1
+    step(g)
+  }
+  assert.equal(g.phase, 'play')
+}
+
+function siege(g, ready = false) {
+  if (!ready) assert.equal(play(g, { kind: 'deploy' }), undefined)
+  start(g)
+  const h = g.party[0]
+  for (let n = 0; n < 3000 && g.phase === 'play'; n++) {
+    if (!h.respawn) {
+      const u = g.units.filter(u => !u.locked).sort((a, b) => b.a - a.a)[0]
+      if (u && h.target !== u.id) play(g, { kind: 'attack', id: u.id })
+      if (u && h.a - u.a < 6)
+        for (const slot of [0, 1, 3]) play(g, { kind: 'cast', slot, i: u.i })
+    }
+    step(g)
+  }
+}
+
+test('journey clears four waves, opens a siege and advances into the ravine', () => {
+  const g = fresh('journey')
+  assert.equal(g.width, W)
+  assert.equal(g.frontier, 1)
+  assert.equal(g.regions, undefined)
+  assert.equal(g.visits, undefined)
+  assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
+  move(g, START + 8)
+  play(g, { kind: 'move', i: START + 8, a: 7.5, b: 10 })
+  for (let n = 0; n < 3; n++) step(g)
+  assert.ok(play(g, { kind: 'fps' }))
+  assert.ok(play(g, { kind: 'build', i: 0 }))
+  for (const offset of [0, W, 2 * W, 3 * W, 3, 3 - W, 3 - 2 * W, 3 - 3 * W])
+    assert.equal(play(g, { kind: 'build', i: START + 6 + offset }), undefined)
+  for (let wave = 0; wave < 4; wave++) {
+    assert.equal(g.wave, wave)
+    for (const t of g.towers) play(g, { kind: 'upgrade', i: t.i })
+    start(g)
+    for (let i = 0; i < 2500 && g.phase === 'play'; i++) step(g)
+    assert.equal(g.phase, 'plan')
+  }
+  assert.ok(g.reward)
+  assert.equal(g.frontier, 2)
+  assert.equal(g.depth, 2)
+  assert.equal(g.width, 2 * W)
+  assert.equal(g.area, 'ruins')
+  assert.equal(g.party.length, 1)
+  assert.equal(g.towers.length, 8)
+  assert.ok(g.towers.some(t => t.i === 10 * g.width + 6))
+  const revealedGold = g.gold
+  play(g, { kind: 'relic', slot: 2 })
+  assert.equal(g.gold, revealedGold + 20)
+  depart(g, 1)
+  assert.equal(play(g, { kind: 'deploy', type: 0 }), undefined)
+  walkTo(g, tile(g, 2, START + 28))
+  siege(g, true)
+  assert.equal(g.area, 'ravine')
+  assert.equal(g.frontier, 3)
+  assert.equal(g.width, 3 * W)
+  assert.equal(g.depth, 3)
+  assert.ok(g.reward)
+  assert.equal(g.gold, revealedGold + 40)
+  play(g, { kind: 'relic', slot: 0 })
+  depart(g, 1)
+  assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
+  move(g, tile(g, 3, START + 14))
+  for (const dx of [0, 1, -1, 2, -2]) for (const dy of [-2, 2])
+    assert.equal(play(g, { kind: 'build', i: tile(g, 3, START + 14 + dx + dy * W) }), undefined)
+  assert.ok(g.towers.at(-1).building < rules.wave.buildTicks)
+  for (let wave = 0; wave < 4; wave++) {
+    for (const t of g.towers) play(g, { kind: 'upgrade', i: t.i })
+    start(g)
+    for (let i = 0; i < 2500 && g.phase === 'play'; i++) step(g)
+  }
+  assert.equal(g.frontier, 4)
+  assert.equal(g.depth, 4)
+  assert.equal(g.area, 'forest')
+  assert.equal(g.width, 4 * W)
+  assert.deepEqual(g.relics, [1, 0, 1])
+  assert.equal(g.party.length, 1)
+})
+
+test('practice modes stay in the selected area and defense scales past the last wave', () => {
+  const g = fresh('forest')
+  play(g, { kind: 'deploy' })
+  g.wave = rules.wave.forest.length - 1
+  start(g)
+  g.spawned = waveSize(g)
+  step(g)
+  start(g)
+  step(g)
+  assert.equal(g.area, 'forest')
+  assert.ok(g.units[0].hp > rules.wave.enemies.raider.hp)
+  assert.ok(play(g, { kind: 'mode', mode: 'missing' }))
+  assert.equal(play(g, { kind: 'mode', mode: 'ruins' }), undefined)
+  siege(g)
+  assert.deepEqual(g, fresh('ruins', 2))
+})
+
+test('lane rejects building on the road and locked objectives, pauses when empty, and respawns both heroes', () => {
+  const g = fresh('ruins')
+  assert.ok(play(g, { kind: 'build', i: START + 3 }))
+  assert.ok(play(g, { kind: 'fps' }))
+  assert.ok(play(g, { kind: 'start' }))
+  play(g, { kind: 'deploy' })
+  assert.ok(play(g, { kind: 'move', i: START - 3 * W }))
+  start(g)
+  step(g)
+  const nexus = g.units.find(u => u.structure === 'Nexus')
+  assert.ok(play(g, { kind: 'attack', id: nexus.id }))
+  const rook = g.units.find(u => u.type === 'champion')
+  rook.hp = 0
+  step(g)
+  assert.ok(!g.units.includes(rook))
+  g.party = []
+  const paused = structuredClone(g)
+  step(g)
+  assert.deepEqual(g, paused)
+  play(g, { kind: 'deploy' })
+  g.party[0].hp = 1
+  play(g, { kind: 'move', i: START + 9 })
+  for (let n = 0; n < 100 && !g.party[0].respawn; n++) step(g)
+  assert.ok(g.party[0].respawn)
+  for (let n = 0; n < 170; n++) step(g)
+  assert.ok(g.party[0].hp > 0)
+  assert.ok(g.units.some(u => u.type === 'champion' && u.id !== rook.id))
+})
+
+test('an unattended lane loses its nexus and replay keeps the practice mode', () => {
+  const g = fresh('ruins')
+  play(g, { kind: 'deploy' })
+  start(g)
+  for (let n = 0; n < 5000 && g.phase === 'play'; n++) step(g)
+  assert.equal(g.phase, 'lost')
+  assert.ok(!g.allies.some(u => u.structure === 'Nexus'))
+  assert.equal(g.hp, rules.wave.hearts)
+  play(g, { kind: 'reset' })
+  assert.deepEqual(g, fresh('ruins'))
+})
+
+test('defense waves cannot require hero damage', () => {
+  const config = structuredClone(rules)
+  config.wave.forest[0].pattern.push('champion')
+  assert.throws(() => validate(config), /Role enemy/)
+})
+
+test('deployment reserves heroes during cooldown and leaves other players in control', () => {
+  const g = fresh('forest')
+  const pick = (player, type) => play(g, { kind: 'deploy', type }, player)
+  assert.ok(play(g, { kind: 'start' }))
+  assert.equal(pick(1, 0), undefined)
+  assert.ok(pick(2, 0))
+  assert.equal(pick(2, 1), undefined)
+  assert.ok(play(g, { kind: 'build', i: START + 26 }))
+  assert.equal(g.phase, 'plan')
+  assert.ok(g.countdown > 0)
+  start(g)
+  assert.equal(g.phase, 'play')
+  const [a, b] = g.party
+  assert.ok(pick(1, 2))
+  assert.equal(play(g, { kind: 'redeploy' }), undefined)
+  assert.ok(pick(3, 0))
+  assert.ok(pick(1, 1))
+  assert.equal(pick(1, -1), undefined)
+  assert.equal(pick(3, 0), undefined)
+  assert.ok(play(g, { kind: 'move', i: START + 20 }))
+  assert.equal(play(g, { kind: 'move', i: START + 20 }, 2), undefined)
+  step(g)
+  assert.equal(a.respawn, rules.wave.respawn - 1)
+  assert.ok(b.a < 29)
+  for (let i = 1; i < rules.wave.respawn; i++) step(g)
+  assert.equal(a.hp, rules.loadouts.builder.hp)
+  assert.equal(a.type, -1)
+  assert.ok(play(g, { kind: 'cast', i: a.i }))
+})
+
+test('construction charges follow the player through sales, death, role changes and wave boundaries', () => {
+  const g = fresh('ravine')
+  for (const player of [1, 2]) play(g, { kind: 'deploy', type: -1 }, player)
+  const build = (i, player = 1) => play(g, { kind: 'build', i }, player)
+  const i = START + 28 - 2 * W
+  assert.ok(build(START + 26))
+  assert.equal(build(i - 10), undefined)
+  assert.equal(g.towers.length, 0) // The next non-queued placement cancels this trip.
+  for (let j = -2; j <= 2; j++) assert.equal(build(i + j), undefined)
+  assert.ok(build(i + 4 * W))
+  assert.equal(build(i + 4 * W, 2), undefined)
+  assert.equal(g.gold, rules.wave.gold - 60)
+  assert.equal(g.towers[0].building, 40)
+  for (let j = 0; j < 40; j++) step(g)
+  assert.equal(g.towers[0].building, 0)
+  assert.equal(play(g, { kind: 'sell', i }, 2), undefined)
+  assert.equal(g.party[0].used, 4)
+  assert.equal(build(i), undefined)
+  for (let j = START; j < START + 30; j++) assert.equal(g.next[j], j + 1)
+  start(g)
+  play(g, { kind: 'sell', i })
+  assert.ok(build(i))
+  play(g, { kind: 'redeploy' })
+  play(g, { kind: 'deploy', type: 0 })
+  play(g, { kind: 'deploy', type: -1 })
+  for (let j = 0; j < rules.wave.respawn; j++) step(g)
+  assert.ok(build(i))
+  g.units = []
+  g.spawned = waveSize(g)
+  step(g)
+  assert.equal(g.wave, 1)
+  assert.deepEqual(g.party.map(p => p.used), [0, 0])
+  assert.equal(build(i), undefined)
+})
+
+test('ruins allow only marked pads and nearby repairs', () => {
+  const g = fresh('ruins')
+  play(g, { kind: 'deploy', type: -1 })
+  const tower = g.allies[0]
+  tower.hp -= 50
+  assert.ok(play(g, { kind: 'repair', id: tower.id }))
+  move(g, START + 22)
+  assert.ok(play(g, { kind: 'build', i: START + 22 + W }))
+  assert.equal(play(g, { kind: 'build', i: START + 22 + 2 * W }), undefined)
+  assert.equal(play(g, { kind: 'repair', id: tower.id }), undefined)
+  assert.equal(tower.hp, tower.max - 15)
+  assert.equal(g.gold, rules.wave.gold - 15)
+  assert.equal(g.party[0].used, 1)
+})
+
+test('builders stop within seven tiles, then follow mixed orders without waiting for construction', () => {
+  const g = fresh('forest')
+  play(g, { kind: 'deploy', type: -1 })
+  const [h] = g.party
+  const site = START + 10
+  assert.equal(play(g, { kind: 'build', i: site }), undefined)
+  assert.equal(play(g, { kind: 'move', i: START + 16, queue: true }), undefined)
+  assert.equal(play(g, { kind: 'build', i: site + W, type: 1, queue: true }), undefined)
+  assert.equal(play(g, { kind: 'move', i: START + 21, queue: true }), undefined)
+  assert.equal(g.gold, rules.wave.gold)
+  assert.equal(h.used, 0)
+  for (let n = 0; n < 100 && !g.towers.length; n++) step(g)
+  assert.equal(g.towers[0].i, site)
+  assert.ok(h.a <= 17 && h.a > 16.7)
+  for (let n = 0; n < 20 && g.towers.length < 2; n++) step(g)
+  assert.equal(h.a, 16)
+  assert.equal(g.towers[1].type, 1)
+  assert.ok(g.towers[0].building)
+  assert.equal(h.used, 2)
+  for (let n = 0; n < 30; n++) step(g)
+  assert.equal(h.i, START + 21)
+  assert.equal(h.orders.length, 0)
+})
+
+test('two builders racing for one site pay once and the other continues walking', () => {
+  const g = fresh('forest')
+  for (const player of [1, 2]) {
+    play(g, { kind: 'deploy', type: -1 }, player)
+    play(g, { kind: 'build', i: START + 12 }, player)
+    play(g, { kind: 'move', i: START + 22, queue: true }, player)
+  }
+  for (let n = 0; n < 100; n++) step(g)
+  assert.equal(g.towers.length, 1)
+  assert.equal(g.gold, rules.wave.gold - g.towers[0].spent)
+  assert.equal(g.party.find(h => !h.used).reason, 'Occupied tile')
+  assert.ok(g.party.every(h => h.i === START + 22))
+})
+
+test('builder can survive a group briefly but prolonged contact kills and cancels work', () => {
+  const g = fresh('forest')
+  play(g, { kind: 'deploy', type: -1 })
+  start(g)
+  const [h] = g.party
+  for (let n = 0; n < 4; n++)
+    g.units.push({ id: -1 - n, type: 'guard', i: h.i, to: h.i, p: 0, hp: 42, pause: 100 })
+  for (let n = 0; n < 40; n++) step(g)
+  assert.ok(h.hp > 0 && h.hp < rules.loadouts.builder.hp)
+  play(g, { kind: 'build', i: START + 5 })
+  step(g)
+  assert.ok(h.respawn)
+  assert.equal(h.orders.length, 0)
+})
+
+test('right-click approaches forest and map edges while preserving precise open coordinates', () => {
+  const g = fresh('forest')
+  play(g, { kind: 'deploy', type: 0 })
+  const [h] = g.party
+  function approach(i, a, b) {
+    assert.equal(play(g, { kind: 'move', nearest: true, i, a, b }), undefined)
+    for (let n = 0; n < 180 && h.destination; n++) step(g)
+    assert.equal(h.destination, null)
+  }
+  approach(null, 33, 10.1)
+  assert.ok(h.a > 30 && h.a < 30.5)
+  assert.equal(h.b, 10.1)
+  approach(START + 28 - 3 * W, 28, 7)
+  assert.ok(![START + 28 - 3 * W, START + 28 - 2 * W].includes(h.i))
+  assert.ok(Math.hypot(h.a - 28, h.b - 7) < 0.75)
+  approach(START + 27, 27.1, 10.25)
+  assert.deepEqual([h.a, h.b], [27.1, 10.25])
+  assert.ok(play(g, { kind: 'move', nearest: true, i: null, a: null, b: 10 }))
+})
+
+test('queued right-click approaches a new tower instead of skipping the walk', () => {
+  const g = fresh('forest')
+  for (const seat of [1, 2]) play(g, { kind: 'deploy', type: -1 }, seat)
+  const i = START + 24
+  play(g, { kind: 'move', i: START + 26 })
+  assert.equal(play(g, { kind: 'move', i, nearest: true, queue: true }), undefined)
+  assert.equal(play(g, { kind: 'build', i }, 2), undefined)
+  for (let n = 0; n < 50; n++) step(g)
+  const [h] = g.party
+  assert.equal(h.i, i + 1)
+  assert.ok(h.a < 24.6)
+  assert.equal(h.skipped, undefined)
+})
+
+test('hero queues a cast from a future position, attacks until the kill and resumes walking', () => {
+  const g = fresh('forest')
+  play(g, { kind: 'deploy', type: 0 })
+  start(g)
+  const [h] = g.party
+  const queue = command => assert.equal(play(g, { ...command, queue: true }), undefined)
+  const i = START + 17
+  g.units.push({ id: -1, type: 'raider', hp: 10, max: 10, i, to: i, p: 0, pause: 200 })
+  queue({ kind: 'move', i: START + 20 })
+  queue({ kind: 'cast', i: START + 14, slot: 1 })
+  queue({ kind: 'attack', id: -1 })
+  queue({ kind: 'move', i: START + 22 })
+  assert.equal(h.cool[1], 0)
+  for (let n = 0; n < 35; n++) step(g)
+  assert.ok(h.cool[1] > 0)
+  assert.equal(h.target, -1)
+  assert.equal(h.a, 20)
+  for (let n = 0; n < 30; n++) step(g)
+  assert.equal(h.target, null)
+  assert.equal(h.a, 22)
+  assert.equal(h.orders.length, 0)
+})
+
+test('queued hero skips a vanished target and invalid cast without losing later orders', () => {
+  const g = fresh('forest')
+  play(g, { kind: 'deploy', type: 0 })
+  start(g)
+  step(g)
+  play(g, { kind: 'move', i: START + 26 })
+  play(g, { kind: 'attack', id: g.units[0].id, queue: true })
+  play(g, { kind: 'cast', slot: 1, i: START, queue: true })
+  play(g, { kind: 'move', i: START + 24, queue: true })
+  g.units = []
+  for (let n = 0; n < 30; n++) step(g)
+  assert.equal(g.party[0].skipped, 2)
+  assert.equal(g.party[0].a, 24)
+  assert.equal(g.party[0].cool[1], 0)
+})
+
+test('journey is one continuous map with shared gold, health, defenses and relics', () => {
+  const g = fresh('journey')
+  play(g, { kind: 'deploy', type: -1 })
+  const oldSite = START + 25
+  assert.equal(play(g, { kind: 'build', i: oldSite }), undefined)
+  for (let n = 0; n < rules.wave.buildTicks; n++) step(g)
+  assert.equal(play(g, { kind: 'upgrade', i: oldSite }), undefined)
+  g.hp--
+  const hp = g.hp
+  const gold = g.gold
+  g.wave = rules.wave.forest.length - 1
+  start(g)
+  g.spawned = waveSize(g)
+  step(g)
+  assert.ok(g.reward)
+  assert.equal(g.frontier, 2)
+  assert.equal(g.width, 2 * W)
+  assert.equal(g.hp, hp)
+  assert.equal(g.gold, gold)
+  assert.equal(g.towers.length, 1)
+  assert.equal(g.towers[0].i, tile(g, 1, oldSite))
+  assert.equal(g.towers[0].level, 1)
+  assert.equal(play(g, { kind: 'relic', slot: 1 }), undefined)
+  assert.deepEqual(g.relics, [0, 1, 0])
+
+  for (let depth = 2; depth < 35; depth++) {
+    start(g)
+    if (g.area === 'ruins') {
+      const nexus = g.allies.find(u => u.structure === 'Nexus' && u.sector === g.frontier)
+      assert.ok(nexus)
+      nexus.hp -= 10
+      g.cleared = true
+      step(g)
+    } else {
+      g.wave = rules.wave.forest.length - 1
+      g.spawned = waveSize(g)
+      g.units = []
+      step(g)
+    }
+    assert.equal(g.frontier, depth + 1)
+    assert.equal(g.width, (depth + 1) * W)
+    assert.equal(g.hp, hp)
+    assert.equal(g.gold, gold)
+    assert.equal(play(g, { kind: 'relic', slot: 1 }, 2), undefined)
+  }
+  assert.equal(g.relics[1], 34)
+  assert.equal(g.depth, 35)
+  assert.equal(g.party.length, 1)
+  assert.equal(g.gold, gold)
+  const oldTower = g.towers.find(t => t.i === tile(g, 1, oldSite))
+  assert.ok(oldTower)
+  assert.equal(oldTower.level, 1)
+  assert.equal(g.allies.filter(u => u.structure === 'Nexus').length > 1, true)
+  assert.equal(g.next.length, g.width * 21)
+  assert.equal(play(g, { kind: 'sell', i: oldTower.i }), undefined)
+  assert.ok(g.gold > gold)
+  // A lost run replays as a fresh single-sector journey.
+  start(g)
+  const nexus = g.allies.find(u => u.structure === 'Nexus' && u.sector === g.frontier)
+  nexus.hp = 0
+  step(g)
+  assert.equal(g.phase, 'lost')
+  assert.equal(play(g, { kind: 'reset' }, 2), undefined)
+  assert.deepEqual(g, fresh('journey'))
+})
+
+test('walking keeps planning charges and replay clears the world', () => {
+  const g = fresh('journey')
+  play(g, { kind: 'deploy', type: -1 })
+  g.wave = rules.wave.forest.length - 1
+  start(g)
+  g.spawned = waveSize(g)
+  step(g)
+  assert.ok(g.reward)
+  play(g, { kind: 'relic', slot: 1 })
+  const pad = tile(g, 2, START + 22 + 2 * W)
+  walkTo(g, tile(g, 2, START + 28))
+  assert.equal(play(g, { kind: 'build', i: pad }), undefined)
+  walkTo(g, tile(g, 1, START + 28))
+  walkTo(g, tile(g, 2, START + 28))
+  assert.equal(g.party[0].used, 1)
+  start(g)
+  walkTo(g, tile(g, 2, START + 24))
+  assert.equal(g.party.length, 1)
+  assert.equal(g.party[0].used, 1)
+  walkTo(g, tile(g, 2, START + 28))
+  const sector = g.frontier
+  const nexus = g.allies.find(u => u.structure === 'Nexus' && u.sector === sector)
+  nexus.hp = 0
+  step(g)
+  assert.equal(g.phase, 'lost')
+  assert.equal(play(g, { kind: 'reset' }, 2), undefined)
+  assert.deepEqual(g, fresh('journey'))
+})
+
+test('queued global walks retain precise targets and can be interrupted', () => {
+  const g = fresh('journey')
+  play(g, { kind: 'deploy', type: 0 })
+  const [h] = g.party
+  g.wave = rules.wave.forest.length - 1
+  start(g)
+  g.spawned = waveSize(g)
+  step(g)
+  play(g, { kind: 'relic', slot: 1 })
+  const targetA = 11.2 + W
+  const there = { kind: 'move', i: tile(g, 2, START + 11), a: targetA, b: 10.1 }
+  assert.equal(play(g, there), undefined)
+  for (let n = 0; n < 8; n++) step(g)
+  assert.equal(play(g, { kind: 'move', i: tile(g, 1, START + 25) }), undefined)
+  for (let n = 0; n < 60; n++) step(g)
+  assert.equal(h.i, tile(g, 1, START + 25))
+  assert.equal(play(g, there), undefined)
+  assert.equal(play(g, { kind: 'move', i: tile(g, 1, START + 4), queue: true }), undefined)
+  let visited = false
+  for (let n = 0; n < 600; n++) {
+    step(g)
+    if (h.a === targetA && h.b === 10.1) visited = true
+  }
+  assert.ok(visited)
+  assert.equal(h.i, tile(g, 1, START + 4))
+  assert.equal(h.orders.length, 0)
+})
+
+test('walking across a sector seam maintains speed on every tick', () => {
+  const g = fresh('journey')
+  play(g, { kind: 'deploy', type: -1 })
+  const [h] = g.party
+  g.wave = rules.wave.forest.length - 1
+  start(g)
+  g.spawned = waveSize(g)
+  step(g)
+  play(g, { kind: 'relic', slot: 1 })
+  walkTo(g, tile(g, 1, START + 2))
+  for (const [depth, local] of [[2, START + 27], [1, START + 2]]) {
+    const target = tile(g, depth, local)
+    assert.equal(play(g, { kind: 'move', i: target }), undefined)
+    for (let n = 0; n < 400 && (h.destination || h.orders.length); n++) {
+      const a = h.a, b = h.b
+      step(g)
+      if (h.destination || h.orders.length)
+        assert.ok(Math.abs(Math.hypot(h.a - a, h.b - b) - heroStats(h).speed) < 1e-8)
+    }
+    assert.equal(h.i, target)
+  }
+})

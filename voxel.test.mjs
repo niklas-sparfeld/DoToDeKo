@@ -1,0 +1,99 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { PerspectiveCamera, Vector3 } from './public/vendor/three.module.min.js'
+import { camera } from './public/camera.js'
+import { overhead } from './public/scene.js'
+import { modelScale, W, H, x, y, START, elevation } from './public/world.js'
+import { landscape, road } from './public/land.js'
+import { Batch, body, tower, unit } from './public/voxels.js'
+import { rules, deckHeight } from './public/config.js'
+
+test('3D ground and tactical cursor agree across the map after rotation, tilt, pan and zoom', () => {
+  const top = new PerspectiveCamera()
+  for (const [w, h] of [
+    [1280, 800],
+    [390, 844],
+  ]) {
+    const view = camera(w, h)
+    for (const [angle, tilt] of [[0, 30], [0.63, 20], [Math.PI / 2, 80], [-2.7, 51]]) {
+      view.rotate(angle, tilt * Math.PI / 180)
+      for (const z of [view.fitScale(), 2.4, 5]) {
+        view.move(...view.center(START + 7))
+        view.zoom(z, 200, 300)
+        overhead(top, view)
+        top.updateMatrixWorld()
+        for (let i = 0; i < W * H; i++) {
+          const point = new Vector3(x(i), elevation('ravine', i), y(i)).project(top)
+          const world = view.world(((point.x + 1) * w) / 2, ((1 - point.y) * h) / 2)
+          assert.equal(view.tile(...world, 'ravine'), i)
+          assert.ok(Math.hypot(...view.surfaceCenter(i, 'ravine').map((v, j) => v - world[j])) < 1e-8)
+        }
+      }
+    }
+  }
+})
+test('tower bases fit one tile and the deck height stays fixed at every level', () => {
+  assert.equal(unit, 32)
+  for (const [type, def] of rules.towers.entries()) {
+    let last = 0
+    for (const level of def.levels.keys()) {
+      const batch = new Batch()
+      tower(batch.at(0, 0), def, level)
+      const geo = batch.geometry()
+      geo.computeBoundingBox()
+      const { min, max } = geo.boundingBox
+      assert.deepEqual(min.toArray(), [-0.5, 0, -0.5])
+      assert.equal(max.x, 0.5)
+      assert.equal(max.z, 0.5)
+      if (def.structure === 'deck') assert.ok(Math.abs(max.y - deckHeight) < 0.01)
+      else assert.ok(max.y > last)
+      last = max.y
+      geo.dispose()
+    }
+  }
+})
+
+test('ordinary shoulders span one third of a tower base and allow larger bosses', () => {
+  const batch = new Batch()
+  body(batch.at(0, 0), '#ffffff', 'plain', false)
+  const geo = batch.geometry()
+  geo.computeBoundingBox()
+  const width = geo.boundingBox.max.x - geo.boundingBox.min.x
+  assert.equal(width * modelScale({}), 1 / 3)
+  assert.equal(width * modelScale({ size: 2 }), 2 / 3)
+  geo.dispose()
+})
+
+test('open meadow has whole voxel steps and clears each new path and tower footprint', () => {
+  const { ground, path } = road([], [], 'forest')
+  const levels = new Set()
+  for (let a = 0; a < W; a += 0.25)
+    for (let b = 8; b < 12; b += 0.25)
+      levels.add(ground(a, b) * unit)
+  assert.deepEqual([...levels].sort(), [0, 1, 2, 3, 4])
+  // Check that the rendered turf reaches the heights used for actor placement.
+  const tops = new Set()
+  for (let k = 0; k < path.vertices.length; k += 12) {
+    const h = path.vertices[k + 1] * unit
+    if (path.normals[k + 1] === 1 && path.vertices[k + 8] - path.vertices[k + 2] === 0.25)
+      tops.add(h)
+  }
+  assert.deepEqual([...tops].sort(), [1, 2, 3, 4])
+  assert.ok(ground(6, 9) > 0 && ground(6, 10) > 0)
+  const cleared = road([START + 6, START + 7], [{ i: START + 6 - W }], 'forest')
+  for (let a = 5.5; a < 6.5; a += 0.25)
+    for (let b = 8.5; b < 10.5; b += 0.25)
+      assert.equal(cleared.ground(a, b), 0)
+  assert.equal(cleared.ground(11, 8), ground(11, 8))
+})
+
+test('ruins paving sits above a single level base with the lane stripe above it', () => {
+  const levels = new Set()
+  for (const batch of landscape('ruins').batches) {
+    const { vertices: v, normals } = batch
+    for (let k = 0; k < v.length; k += 3)
+      if (Math.abs(v[k] - 15) <= 0.5 && Math.abs(v[k + 2] - 10) <= 0.5 && normals[k + 1] === 1 && v[k + 1] >= 0)
+        levels.add(v[k + 1] * unit)
+  }
+  assert.deepEqual([...levels].sort((a, b) => a - b), [0, 0.25, 0.4])
+})
