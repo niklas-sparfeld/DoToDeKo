@@ -19,7 +19,7 @@ Run `node --test` for deterministic rules and balance checks.
 
 ## Runs
 
-The mode button at the top starts a new shared run. Changing modes clears the current run for all players.
+The **Menu** button at the top opens the main menu. From there you can restart the current shared run, start a new mode or read the rules. Restarting or changing modes clears the current run for all players.
 
 - **Journey** starts in Mosswood Pass. Survive four waves to reveal the Sunken Road. Destroy the enemy nexus to reveal the Ravine. Defend its fixed road for four waves to reveal the next forest. The map continues indefinitely, growing to the right as new land is revealed. The whole world shares one treasury, one health pool, one relic list, one party and one set of defenses; your character stays where you finished the battle. The first team relic picked at each crossing applies to everyone for the rest of the run. Clockwork speeds construction, Quickdraw shortens basic attack cooldowns and Treasury grants 20 gold now and 20 more whenever the frontier expands.
   - Pan freely across the entire revealed map or drag the strip above the minimap. The teal dot marks your character. Right-click ground anywhere on the revealed map to walk there. Hold **Space** to follow.

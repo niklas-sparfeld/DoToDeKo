@@ -15,7 +15,7 @@
     <div class="panel resources" aria-label="Resources">
       <div class="purse">
         <span id="treasury" title="Shared gold"><b class="coin"></b><em id="gold">80</em><small>gold</small></span>
-        <span id="builds" title="Personal builds left this wave" hidden><em id="charges">5</em><small>builds</small></span>
+        <span id="builds" title="Personal buildings left this wave" hidden><em id="charges">10/10</em><small>buildings</small></span>
       </div>
       <small id="players">Connecting…</small>
     </div>
@@ -25,7 +25,7 @@
     </div>
     <div class="panel stats">
       <span title="Keep health"><b>♥</b> <em id="hp">5</em><i id="hearts">/5</i></span
-      ><button id="mode" disabled>Journey ▾</button><button id="help" aria-label="How to play">?</button>
+      ><button id="menuButton" disabled>Menu ▾</button><button id="help" aria-label="How to play">?</button>
     </div>
   </header>
   <div id="threats"></div>
@@ -124,6 +124,16 @@
     <div id="roster"></div>
     <p id="deployHint"></p>
     <footer><button id="runs">Choose a run</button><button id="watch">Watch</button></footer>
+  </dialog>
+  <dialog id="menu" aria-labelledby="menuTitle">
+    <h2 id="menuTitle">Main menu</h2>
+    <p id="runInfo"></p>
+    <div class="menu-list">
+      <button id="restart">Restart run<small>Start this run over for everyone.</small></button>
+      <button id="newRun">Choose a run<small>Start Journey or an endless mode.</small></button>
+      <button id="howTo">How to play<small>Controls, towers, heroes and items.</small></button>
+    </div>
+    <form method="dialog"><button>Resume</button></form>
   </dialog>
   <dialog id="modes">
     <h2>Choose a run</h2>

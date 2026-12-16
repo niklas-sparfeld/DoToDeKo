@@ -547,13 +547,14 @@ dialog::backdrop {
   bottom: 0;
   right: 3px;
 }
-#mode {
+#menuButton {
   padding: 8px;
   color: #ffda84;
   font: bold 14px system-ui;
   white-space: nowrap;
 }
-#modes [data-mode] {
+#modes [data-mode],
+.menu-list button {
   display: block;
   width: 100%;
   margin-bottom: 10px;
@@ -562,7 +563,22 @@ dialog::backdrop {
   color: var(--gold);
   font-weight: bold;
 }
-#modes h2 { margin: 0 }
+.menu-list button small {
+  color: #c9dcd4;
+  font-weight: 500;
+  margin-top: 3px;
+}
+#modes h2,
+#menu h2 { margin: 0 }
+#menu {
+  width: min(380px, 92vw);
+}
+#runInfo {
+  margin: 8px 0 16px;
+  color: #d3ded7;
+  font-size: 14px;
+}
+#menu form { display: flex; justify-content: flex-end }
 @media (max-width: 650px) {
   header {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -580,9 +596,33 @@ dialog::backdrop {
   .wave { min-height: 38px; padding: 4px 8px; gap: 6px; }
   .wave small { display: inline; margin-left: 6px; font-size: 11px; }
   #help { height: 28px; width: 28px; }
-  #mode, #pause { padding: 5px; font-size: 12px; }
+  #menuButton, #pause { padding: 5px; font-size: 12px; }
   #choices { top: 92px; }
   #threats:not(:empty) { top: 132px; font-size: 11px; }
+}
+@media (max-width: 400px) {
+  .resources { padding: 4px 6px; }
+  .purse { gap: 6px; }
+  .purse > span { gap: 4px; }
+  .purse > span + span { padding-left: 6px; }
+  .purse em { font-size: 16px; }
+  .purse small { font-size: 8px; letter-spacing: 0.02em; }
+  .coin { width: 15px; height: 15px; border-width: 2px; }
+  #players { font-size: 9px; }
+  .stats { padding: 4px 6px; gap: 4px; font-size: 13px; }
+  #help { width: 25px; height: 25px; }
+  #menuButton, #pause { padding: 4px; font-size: 11px; }
+}
+@media (max-width: 340px) {
+  .resources { padding: 4px; }
+  .purse { gap: 4px; }
+  .purse > span { gap: 2px; }
+  .purse > span + span { padding-left: 4px; }
+  .purse em { font-size: 15px; }
+  .purse small { font-size: 7px; }
+  .stats { padding: 3px 4px; gap: 3px; }
+  #menuButton { padding: 3px; font-size: 10px; }
+  #help { width: 21px; height: 21px; }
 }
 .commands:has(#tools[hidden]):has(#towers[hidden]):has(#actions[hidden]) {
   display: none;

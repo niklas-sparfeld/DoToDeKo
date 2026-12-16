@@ -38,11 +38,33 @@ $('help').onclick = () => {
   help.showModal()
 }
 const modeNames = { journey: 'Journey', ravine: 'Ravine ∞', forest: 'Defense ∞', ruins: 'Ruins ∞' }
-$('mode').onclick = () => {
+function openRuns() {
   if (g?.paused) return
   keys.clear()
   $('modes').showModal()
 }
+$('menuButton').onclick = () => {
+  if (!g || g.paused) return
+  keys.clear()
+  $('menu').showModal()
+}
+$('restart').onclick = () => {
+  if (!g) return
+  $('menu').close()
+  if (ended()) send('reset')
+  else send('mode', null, { mode: g.mode })
+}
+$('newRun').onclick = () => {
+  $('menu').close()
+  openRuns()
+}
+$('howTo').onclick = () => {
+  $('menu').close()
+  $('help').click()
+}
+$('menu').addEventListener('close', () => {
+  if (g && !g.paused && g.reward && !draft.open && !help.open && !$('modes').open) openDraft()
+})
 for (const button of $('modes').querySelectorAll('[data-mode]')) {
   button.onclick = () => {
     $('modes').close()
@@ -157,7 +179,7 @@ $('watch').onclick = () => {
 draft.addEventListener('cancel', (e) => {
   if (g?.reward) e.preventDefault()
 })
-$('runs').onclick = () => $('mode').click()
+$('runs').onclick = openRuns
 $('role').onclick = () => {
   if (g?.paused) return
   if (g.hero.active && !g.hero.respawn) {
@@ -314,17 +336,21 @@ function update() {
       draft.close()
     }
     if ($('modes').open) $('modes').close()
+    if ($('menu').open) $('menu').close()
     if (help.open) help.close()
   } else if (reopenDraft) {
     reopenDraft = false
     if (!ended() && (!g.hero.active || g.hero.respawn || g.reward)) openDraft()
   }
   $('paused').hidden = !g.paused
-  if (g.reward && !g.paused && !draft.open && !help.open && !$('modes').open) openDraft()
-  $('mode').disabled = !online || g.paused
+  if (g.reward && !g.paused && !draft.open && !help.open && !$('modes').open && !$('menu').open) openDraft()
+  $('menuButton').disabled = !online || g.paused
   $('help').disabled = g.paused
-  $('mode').title = g.relics.map((n, i) => n ? relics[i][0] + ' ×' + n : '').filter(Boolean).join(' · ')
-  $('mode').textContent = modeNames[g.mode] + ' ▾'
+  $('menuButton').title = g.relics.map((n, i) => n ? relics[i][0] + ' ×' + n : '').filter(Boolean).join(' · ')
+  $('runInfo').textContent = modeNames[g.mode] + (g.mode === 'journey' ? ' · Frontier ' + g.frontier : '') + ' · ' +
+    (areas[g.area] ?? 'Mosswood Pass')
+  $('restart').disabled = !online || g.paused
+  $('newRun').disabled = !online || g.paused
   $('area').textContent = areas[g.area] ?? 'Mosswood Pass'
   strip.hidden = g.mode !== 'journey'
   $('gold').textContent = g.gold
@@ -350,9 +376,10 @@ function update() {
   }
   const h = g.hero
   const name = heroStats(h).name
-  const remaining = Math.max(0, allowance(g) - (h.used ?? 0))
+  const totalBuilds = allowance(g)
+  const remaining = Math.max(0, totalBuilds - (h.used ?? 0))
   $('builds').hidden = h.type !== -1 || ended()
-  $('charges').textContent = remaining
+  $('charges').textContent = remaining + '/' + totalBuilds
   const maxHp = heroStats(h).hp
   const hp = h.active ? Math.max(0, Math.min(maxHp, h.hp ?? 0)) : 0
   const hpPercent = maxHp ? Math.round((hp / maxHp) * 100) : 0
@@ -500,7 +527,7 @@ async function send(kind, i, data = {}) {
 $('pause').onclick = () => send(ended() ? 'reset' : 'pause', null, ended() ? {} : { paused: !g.paused })
 let focusOnRelease = false
 document.onkeydown = (e) => {
-  if (!g || help.open || draft.open || $('modes').open || e.altKey || e.ctrlKey || e.metaKey) return
+  if (!g || help.open || draft.open || $('modes').open || $('menu').open || e.altKey || e.ctrlKey || e.metaKey) return
   if (g.paused) return
   const k = e.key.toLowerCase()
   if (hero && k === 'i') {
