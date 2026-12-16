@@ -1,6 +1,5 @@
-import { Batch, random, gate, unit, paint } from './voxels.js'
-import { terrain } from './config.js'
-import { W, H, x, y, trees, pads, START, END, elevation } from './world.js'
+import { Batch, gate, unit, paint } from './voxels.js'
+import { W, H, x, y, pads, START, END, sectorMap, seededRandom, hashSeed } from './world.js'
 
 function grove(b, r) {
   const x = r(7) - 3,
@@ -42,114 +41,130 @@ function grove(b, r) {
     }
   }
 }
+
 // Seeded gradient (Perlin-style) basis noise and octaves, like Factorio's basis noise.
-const perm = new Uint8Array(512)
-{
-  const order = Array.from({ length: 256 }, (_, i) => i)
-  let seed = 1337
-  for (let i = 255; i > 0; i--) {
-    seed = (seed * 16807) % 2147483647
-    const j = seed % (i + 1)
-    ;[order[i], order[j]] = [order[j], order[i]]
-  }
-  for (let i = 0; i < 512; i++) perm[i] = order[i & 255]
-}
-const gx = [1, 0.7071, 0, -0.7071, -1, -0.7071, 0, 0.7071]
-const gy = [0, 0.7071, 1, 0.7071, 0, -0.7071, -1, -0.7071]
-const fade = t => t * t * t * (t * (t * 6 - 15) + 10)
-const lerp = (a, b, t) => a + (b - a) * t
-const gradient = (h, x, y) => gx[h & 7] * x + gy[h & 7] * y
-function noise(x, y) {
-  const xi = Math.floor(x), yi = Math.floor(y)
-  const xf = x - xi, yf = y - yi
-  const X = xi & 255, Y = yi & 255
-  const u = fade(xf), v = fade(yf)
-  const aa = perm[perm[X] + Y], ba = perm[perm[X + 1] + Y]
-  const ab = perm[perm[X] + Y + 1], bb = perm[perm[X + 1] + Y + 1]
-  return lerp(
-    lerp(gradient(aa, xf, yf), gradient(ba, xf - 1, yf), u),
-    lerp(gradient(ab, xf, yf - 1), gradient(bb, xf - 1, yf - 1), u),
-    v,
-  ) * 1.6
-}
-const octaveAngle = 0.63, oc = Math.cos(octaveAngle), os = Math.sin(octaveAngle)
-function fbm(x, y, octaves = 3) {
-  let sum = 0, amp = 1, norm = 0
-  for (let i = 0; i < octaves; i++) {
-    sum += amp * noise(x + i * 17.3, y + i * 9.1)
-    norm += amp
-    amp *= 0.5
-    const nx = (x * oc + y * os) * 2.03, ny = (-x * os + y * oc) * 2.03
-    x = nx
-    y = ny
-  }
-  return sum / norm
-}
-const ridge = (x, y) => 1 - Math.abs(noise(x, y))
-// Domain-warped fractal hills, a ridge layer for stronger crests, and fine breakup.
-function field(x, z) {
-  const wx = fbm(x / 8 + 3.1, z / 8 + 7.4, 2)
-  const wz = fbm(x / 8 + 11.7, z / 8 + 2.2, 2)
-  const px = x + wx * 1.5, pz = z + wz * 1.5
-  const base = fbm(px / 4 + 2.4, pz / 4 + 8.7, 2)
-  const detail = fbm(px / 1.65 + 19, pz / 1.65 + 7, 2)
-  const crest = ridge(px / 5.5 + 4.2, pz / 5.5 + 1.7)
-  return base * 0.64 + detail * 0.28 + (crest - 0.55) * 0.3
-}
-// Calibrate the field so the five terrace bands keep the original land mix.
-const cuts = (() => {
-  const values = []
-  for (let z = 0; z < H; z += 0.5) for (let x = 0; x < W; x += 0.5) values.push(field(x, z))
-  values.sort((a, b) => a - b)
-  return [0.32, 0.56, 0.78, 0.93].map(q => values[Math.floor(q * (values.length - 1))])
-})()
-// Sample the same meadow light at shared corners, independent of tile boundaries.
-const meadowRate = 4, meadowCols = W * meadowRate + 1, meadowRows = H * meadowRate + 1
-const meadowTable = new Float32Array(meadowCols * meadowRows)
-for (let j = 0; j < meadowRows; j++)
-  for (let i = 0; i < meadowCols; i++) {
-    const x = i / meadowRate - 0.5, z = j / meadowRate - 0.5
-    meadowTable[i + j * meadowCols] =
-      1 + 0.3 * fbm(x / 8 + 51.3, z / 8 + 18.7, 2) + 0.1 * noise(x / 3 + 9.1, z / 3 + 4.6)
-  }
-function meadow(x, z) {
-  const fx = Math.max(0, Math.min(meadowCols - 1.0001, (x + 0.5) * meadowRate))
-  const fz = Math.max(0, Math.min(meadowRows - 1.0001, (z + 0.5) * meadowRate))
-  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j
-  const p = i + j * meadowCols
-  return lerp(
-    lerp(meadowTable[p], meadowTable[p + 1], u),
-    lerp(meadowTable[p + meadowCols], meadowTable[p + meadowCols + 1], u),
-    v,
-  )
-}
-// Voxel-sized samples let the hills form fine stepped silhouettes.
-const samples = 32
-function rise(x, z) {
-  const v = field(x, z)
-  return v < cuts[0] ? 0 : v < cuts[1] ? 1 : v < cuts[2] ? 2 : v < cuts[3] ? 3 : 4
-}
-const tileCache = []
-function tileGrid(id) {
-  let grid = tileCache[id]
-  if (!grid) {
-    const size = unit / samples, tx = x(id), ty = y(id)
-    grid = new Uint8Array(samples * samples)
-    for (let j = 0; j < samples; j++) {
-      const d = (j + 0.5) * size - unit / 2
-      for (let i = 0; i < samples; i++) {
-        const a = (i + 0.5) * size - unit / 2
-        grid[j * samples + i] = rise(tx + a / unit, ty + d / unit)
-      }
+function createLand(seed) {
+  const perm = new Uint8Array(512)
+  {
+    const order = Array.from({ length: 256 }, (_, i) => i)
+    const r = seededRandom(hashSeed(seed, 1337))
+    for (let i = 255; i > 0; i--) {
+      const j = r(i + 1)
+      ;[order[i], order[j]] = [order[j], order[i]]
     }
-    tileCache[id] = grid
+    for (let i = 0; i < 512; i++) perm[i] = order[i & 255]
   }
-  return grid
+  const gx = [1, 0.7071, 0, -0.7071, -1, -0.7071, 0, 0.7071]
+  const gy = [0, 0.7071, 1, 0.7071, 0, -0.7071, -1, -0.7071]
+  const fade = t => t * t * t * (t * (t * 6 - 15) + 10)
+  const lerp = (a, b, t) => a + (b - a) * t
+  const gradient = (h, x, y) => gx[h & 7] * x + gy[h & 7] * y
+  function noise(x, y) {
+    const xi = Math.floor(x), yi = Math.floor(y)
+    const xf = x - xi, yf = y - yi
+    const X = xi & 255, Y = yi & 255
+    const u = fade(xf), v = fade(yf)
+    const aa = perm[perm[X] + Y], ba = perm[perm[X + 1] + Y]
+    const ab = perm[perm[X] + Y + 1], bb = perm[perm[X + 1] + Y + 1]
+    return lerp(
+      lerp(gradient(aa, xf, yf), gradient(ba, xf - 1, yf), u),
+      lerp(gradient(ab, xf, yf - 1), gradient(bb, xf - 1, yf - 1), u),
+      v,
+    ) * 1.6
+  }
+  const octaveAngle = 0.63, oc = Math.cos(octaveAngle), os = Math.sin(octaveAngle)
+  function fbm(x, y, octaves = 3) {
+    let sum = 0, amp = 1, norm = 0
+    for (let i = 0; i < octaves; i++) {
+      sum += amp * noise(x + i * 17.3, y + i * 9.1)
+      norm += amp
+      amp *= 0.5
+      const nx = (x * oc + y * os) * 2.03, ny = (-x * os + y * oc) * 2.03
+      x = nx
+      y = ny
+    }
+    return sum / norm
+  }
+  const ridge = (x, y) => 1 - Math.abs(noise(x, y))
+  // Domain-warped fractal hills, a ridge layer for stronger crests, and fine breakup.
+  function field(x, z) {
+    const wx = fbm(x / 8 + 3.1, z / 8 + 7.4, 2)
+    const wz = fbm(x / 8 + 11.7, z / 8 + 2.2, 2)
+    const px = x + wx * 1.5, pz = z + wz * 1.5
+    const base = fbm(px / 4 + 2.4, pz / 4 + 8.7, 2)
+    const detail = fbm(px / 1.65 + 19, pz / 1.65 + 7, 2)
+    const crest = ridge(px / 5.5 + 4.2, pz / 5.5 + 1.7)
+    return base * 0.64 + detail * 0.28 + (crest - 0.55) * 0.3
+  }
+  // Calibrate the field so the five terrace bands keep the original land mix.
+  const cuts = (() => {
+    const values = []
+    for (let z = 0; z < H; z += 0.5) for (let x = 0; x < W; x += 0.5) values.push(field(x, z))
+    values.sort((a, b) => a - b)
+    return [0.32, 0.56, 0.78, 0.93].map(q => values[Math.floor(q * (values.length - 1))])
+  })()
+  // Sample the same meadow light at shared corners, independent of tile boundaries.
+  const meadowRate = 4, meadowCols = W * meadowRate + 1, meadowRows = H * meadowRate + 1
+  const meadowTable = new Float32Array(meadowCols * meadowRows)
+  for (let j = 0; j < meadowRows; j++)
+    for (let i = 0; i < meadowCols; i++) {
+      const x = i / meadowRate - 0.5, z = j / meadowRate - 0.5
+      meadowTable[i + j * meadowCols] =
+        1 + 0.3 * fbm(x / 8 + 51.3, z / 8 + 18.7, 2) + 0.1 * noise(x / 3 + 9.1, z / 3 + 4.6)
+    }
+  function meadow(x, z) {
+    const fx = Math.max(0, Math.min(meadowCols - 1.0001, (x + 0.5) * meadowRate))
+    const fz = Math.max(0, Math.min(meadowRows - 1.0001, (z + 0.5) * meadowRate))
+    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j
+    const p = i + j * meadowCols
+    return lerp(
+      lerp(meadowTable[p], meadowTable[p + 1], u),
+      lerp(meadowTable[p + meadowCols], meadowTable[p + meadowCols + 1], u),
+      v,
+    )
+  }
+  // Voxel-sized samples let the hills form fine stepped silhouettes.
+  const samples = 32
+  function rise(x, z) {
+    const v = field(x, z)
+    return v < cuts[0] ? 0 : v < cuts[1] ? 1 : v < cuts[2] ? 2 : v < cuts[3] ? 3 : 4
+  }
+  const tileCache = []
+  function tileGrid(id) {
+    let grid = tileCache[id]
+    if (!grid) {
+      const size = unit / samples, tx = x(id), ty = y(id)
+      grid = new Uint8Array(samples * samples)
+      for (let j = 0; j < samples; j++) {
+        const d = (j + 0.5) * size - unit / 2
+        for (let i = 0; i < samples; i++) {
+          const a = (i + 0.5) * size - unit / 2
+          grid[j * samples + i] = rise(tx + a / unit, ty + d / unit)
+        }
+      }
+      tileCache[id] = grid
+    }
+    return grid
+  }
+  return { noise, fbm, field, meadow, rise, tileGrid, samples }
 }
 
-export function landscape(area, depth = 1) {
+const landMaps = new WeakMap()
+function getLand(seed, area, depth) {
+  const map = sectorMap(seed, area, depth)
+  let land = landMaps.get(map)
+  if (!land) {
+    land = createLand(map.seed)
+    landMaps.set(map, land)
+  }
+  return { map, land }
+}
+
+export function landscape(area, depth = 1, seed = 0) {
+  const { map, land } = getLand(seed, area, depth)
+  const { meadow, rise, tileGrid } = land
   const batches = []
-  const groveTiles = new Set(trees(area))
+  const groveTiles = map.tree
   // Cull ground in small groups when looking down the lane.
   for (let a = 0; a < W; a += 6)
     for (let z = 0; z < H; z += 6) {
@@ -157,13 +172,13 @@ export function landscape(area, depth = 1) {
       for (let i = a; i < Math.min(W, a + 6); i++)
         for (let j = z; j < Math.min(H, z + 6); j++) {
           const id = j * W + i,
-            r = random(47 + id * 251 + (depth - 1) * 317),
+            r = seededRandom(hashSeed(map.seed, 47, id * 251)),
             b = chunk.at(i, j)
           const lane = area === 'ruins'
-          const tile = !lane && terrain[id]
+          const tile = !lane && map.terrain[id]
           const grass = tile?.color ?? '#779e46'
           b(0, -26, 0, 32, 22, 32, '#90654b', 0.86 + r(5) * 0.05)
-          const wooded = groveTiles.has(id)
+          const wooded = !!groveTiles[id]
           const paved = lane && !wooded
           const pillar = lane && Math.abs(j - 10) === 3 && i % 3 !== 0
           const base = wooded && !pillar && area !== 'ravine' ? rise(i, j) : 0
@@ -181,7 +196,7 @@ export function landscape(area, depth = 1) {
           }
           if (wooded) continue
           if (area === 'ravine' && j !== 10) {
-            const h = elevation(area, id) * 32
+            const h = map.elevation[id] * 8
             b(0, 0, 0, 32, h - 2, 32, '#66605b')
             for (const dx of [-8, 8])
               b(dx, 0, -Math.sign(j - 10) * 14, 15, h, 5, '#817769', 0.8 + r(5) / 10)
@@ -233,7 +248,7 @@ export function landscape(area, depth = 1) {
   // Separate end caps so adjacent stretches can meet as the camera scrolls.
   const ends = [-1, 1].map(sign => {
     const woods = new Batch()
-    const r = random(341 + depth)
+    const r = seededRandom(hashSeed(map.seed, 341, sign < 0 ? 0 : 1))
     for (let i = 0; i < 13; i++) {
       const a = sign < 0 ? -1 - i : W + i
       for (let j = -8; j < H + 8; j++) {
@@ -254,8 +269,10 @@ export function landscape(area, depth = 1) {
   })
   return { batches, portal, ends }
 }
+
 // Rebuild the turf with the route so hills carry through grass, special tiles and walkways.
-function grassland(batch, route, towers, area) {
+function grassland(batch, route, towers, area, map, land) {
+  const { meadow, rise, tileGrid, samples } = land
   const size = unit / samples
   const columns = W * samples, rows = H * samples
   const heights = new Uint8Array(columns * rows)
@@ -284,7 +301,7 @@ function grassland(batch, route, towers, area) {
   const woodDark = surfaceId('#987347', woodLift)
   const woodSeam = surfaceId('#ab865a', woodLift)
   const woodTop = ['#c69e69', '#cda572', '#cba473'].map(c => surfaceId(c, woodLift))
-  const treeSet = new Set(trees(area)), towerSet = new Set(towers.map(t => t.i)), routeSet = new Set(route)
+  const treeSet = map.tree, towerSet = new Set(towers.map(t => t.i)), routeSet = new Set(route)
   const tint = h => (u, v) => meadow(u, v) * (1 + h * 0.065)
   const flat = () => 1
   // Highest surface under a small flat decoration, clamped to its own tile.
@@ -299,8 +316,8 @@ function grassland(batch, route, towers, area) {
   }
   if (area !== 'ravine') {
     for (let id = 0; id < W * H; id++) {
-      if (treeSet.has(id) || towerSet.has(id) || id === START || id === END) continue
-      const special = terrain[id]
+      if (treeSet[id] || towerSet.has(id) || id === START || id === END) continue
+      const special = map.terrain[id]
       const sid = special ? surfaceId(special.color) : grassId
       const grid = tileGrid(id), tx = x(id), ty = y(id)
       for (let j = 0; j < samples; j++) {
@@ -317,7 +334,7 @@ function grassland(batch, route, towers, area) {
       if (Math.abs(dx) + Math.abs(dz) !== 1) continue
       const first = n === 0, last = n === route.length - 2
       for (const id of [from, to]) {
-        if (terrain[id] || treeSet.has(id) || towerSet.has(id)) continue
+        if (map.terrain[id] || treeSet[id] || towerSet.has(id)) continue
         const tx = x(id), ty = y(id)
         for (let j = 0; j < samples; j++) {
           const d = (j + 0.5) * size - unit / 2
@@ -421,12 +438,12 @@ function grassland(batch, route, towers, area) {
       }
   }
   for (let id = 0; id < W * H; id++) {
-    if (treeSet.has(id)) continue
+    if (treeSet[id]) continue
     const b = batch.at(x(id), y(id))
     const tx = x(id), ty = y(id)
-    const special = area !== 'ravine' ? terrain[id] : null
+    const special = area !== 'ravine' ? map.terrain[id] : null
     if (special) {
-      const r = random(503 + id * 263)
+      const r = seededRandom(hashSeed(map.seed, 503, id * 263))
       for (let k = 0; k < 36; k++) {
         const a = r(30) - 15, d = r(30) - 15
         const w = 1 + r(3), dep = 1 + r(2)
@@ -443,9 +460,9 @@ function grassland(batch, route, towers, area) {
         }
       continue
     }
-    if (area !== 'ravine' && !terrain[id] && !towerSet.has(id)) {
+    if (area !== 'ravine' && !map.terrain[id] && !towerSet.has(id)) {
       // Keep grass flecks at the old per-tile density instead of one per voxel.
-      const fleck = random(437 + id * 731)
+      const fleck = seededRandom(hashSeed(map.seed, 437, id * 731))
       const decor = 4, coarse = unit / decor
       for (let j = 0; j < decor; j++) {
         const d = (j + 0.5) * coarse - unit / 2
@@ -465,19 +482,16 @@ function grassland(batch, route, towers, area) {
         }
       }
     }
-    if (terrain[id] || towerSet.has(id) || routeSet.has(id)) continue
-    const r = random(7419 + id * 73487)
-    if (r(2)) continue
-    const a = r(21) - 10,
-      d = r(21) - 10
-    const flowers = r(3) === 0,
-      petal = ['#f3d9aa', '#e3ad42', '#ae573d'][r(3)]
+    if (map.terrain[id] || towerSet.has(id) || routeSet.has(id)) continue
+    const flower = map.flora[id]
+    if (!flower) continue
+    const { a, d, bloom, petal, heights } = flower
     for (let k = -1; k <= 1; k++) {
-      const height = 2 + r(3)
+      const height = heights[k + 1]
       const base = ground(tx + (a + k * 3) / unit, ty + (d + k) / unit) * unit
       b(a + k * 3, base - 1, d + k, 1, height + 1, 1, '#586b32')
       b(a + k * 3 + 1, base + 1, d + k, 2, 1, 1, '#a4ab52')
-      if (flowers) b(a + k * 3, base + height, d + k, 2, 1, 2, petal)
+      if (bloom) b(a + k * 3, base + height, d + k, 2, 1, 2, petal)
     }
   }
   return ground
@@ -485,11 +499,11 @@ function grassland(batch, route, towers, area) {
 
 function gridLines(ground) {
   const lines = []
-  const step = 1 / samples
+  const step = 1 / 32
   for (let i = 0; i <= W; i++) {
     const a = i - 0.5
     let start = -0.5, last = 0
-    for (let j = 0; j < H * samples; j++) {
+    for (let j = 0; j < H * 32; j++) {
       const b = j * step - 0.5
       const h = Math.max(ground(a - step, b), ground(a, b)) + 0.02
       if (j && h !== last) {
@@ -503,7 +517,7 @@ function gridLines(ground) {
   for (let j = 0; j <= H; j++) {
     const b = j - 0.5
     let start = -0.5, last = 0
-    for (let i = 0; i < W * samples; i++) {
+    for (let i = 0; i < W * 32; i++) {
       const a = i * step - 0.5
       const h = Math.max(ground(a, b - step), ground(a, b)) + 0.02
       if (i && h !== last) {
@@ -517,7 +531,8 @@ function gridLines(ground) {
   return lines
 }
 
-export function road(route, towers, area) {
+export function road(route, towers, area, seed = 0, depth = 1) {
+  const { map, land } = getLand(seed, area, depth)
   const path = new Batch()
   if (area === 'ravine')
     for (const [i, sign] of [[START, -1], [END, 1]]) {
@@ -525,16 +540,16 @@ export function road(route, towers, area) {
       b(sign * 8, 0.1, 0, 16, 0, 14, '#987347')
       b(sign * 8, 0.2, 0, 16, 0, 11, '#c69e69')
     }
-  const ground = grassland(path, route, towers, area)
+  const ground = grassland(path, route, towers, area, map, land)
   if (area === 'ravine') {
     // The ravine lane keeps its flat wooden bridge between the stepped banks.
     for (let n = 0; n < route.length - 1; n++) {
       const i = route[n], j = route[n + 1], dx = x(j) - x(i), dz = y(j) - y(i)
-      const b = path.at(x(i), y(i)), r = random(i + 172)
+      const b = path.at(x(i), y(i)), r = seededRandom(hashSeed(map.seed, 172, i))
       const plank = (u, v, h, w, d, c) =>
         b(u * dx - v * dz, h, u * dz + v * dx, dx ? w : d, 0, dx ? d : w, c)
       for (let k = 0; k < 4; k++) {
-        const c = terrain[k < 2 ? i : j]?.color
+        const c = map.terrain[k < 2 ? i : j]?.color
         plank(k * 8 + 4, 0, 0.1 + k * 0.01, 8, 13 + r(4), c ?? '#987347')
         plank(k * 8 + 4, 0, 0.19 + k * 0.01, 8, 11, c ?? ['#c69e69', '#cda572', '#cba473'][r(3)])
         if (!c)

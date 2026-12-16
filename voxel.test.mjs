@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { PerspectiveCamera, Vector3 } from './public/vendor/three.module.min.js'
 import { camera } from './public/camera.js'
 import { overhead } from './public/scene.js'
-import { modelScale, W, H, x, y, START, elevation } from './public/world.js'
+import { modelScale, W, H, x, y, START, elevation, sectorMap } from './public/world.js'
 import { landscape, road } from './public/land.js'
 import { Batch, body, tower, unit } from './public/voxels.js'
 import { rules, deckHeight } from './public/config.js'
@@ -92,12 +92,18 @@ test('open meadow has fine voxel steps, elevated special tiles and walkways, and
     if (path.normals[k + 1] === 1 && y > 0.5 && area > 0.01) tops.add(y)
   }
   assert.deepEqual([...tops].sort((a, b) => a - b), [1, 2, 3, 4])
-  assert.ok(ground(6, 9) > 0 && ground(6, 10) > 0)
   // Special tiles rise with the meadow instead of cutting flat holes in it.
-  const bog = new Set()
-  for (let a = 9.5; a < 10.5; a += 1 / 32)
-    for (let b = 7.5; b < 8.5; b += 1 / 32) bog.add(ground(a, b))
-  assert.ok(bog.size > 1)
+  const map = sectorMap(0, 'forest', 1)
+  let varied = false
+  for (let id = 0; id < W * H && !varied; id++) {
+    if (!map.terrain[id]) continue
+    const special = new Set()
+    const tx = x(id), ty = y(id)
+    for (let a = tx - 0.5; a < tx + 0.5; a += 1 / 32)
+      for (let b = ty - 0.5; b < ty + 0.5; b += 1 / 32) special.add(ground(a, b))
+    if (special.size > 1) varied = true
+  }
+  assert.ok(varied)
   const cleared = road([START + 6, START + 7], [{ i: START + 6 - W }], 'forest')
   for (let a = 5.5; a < 6.5; a += 0.25)
     for (let b = 8.5; b < 9.5; b += 0.25)

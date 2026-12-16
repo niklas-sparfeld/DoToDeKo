@@ -2,26 +2,176 @@ export const W = 31,
   H = 21,
   START = 10 * W,
   END = START + W - 1
-// Each grove is a group of permanently blocked tiles. Keep the main lane clear.
-const groves = [
-  [2, 5, 2],
-  [8, 3, 2],
-  [5, 7, 1],
-  [12, 6, 1],
-  [17, 3, 3],
-  [24, 5, 2],
-  [28, 7, 1],
-  [2, 15, 2],
-  [8, 17, 3],
-  [12, 14, 1],
-  [17, 17, 2],
-  [22, 14, 2],
-  [28, 16, 2],
-  [29, 2, 1],
-]
-export const rocks = Array.from({ length: W * H }, (_, i) => i).filter((i) =>
-  groves.some(([a, b, r]) => Math.abs((i % W) - a) + Math.abs(Math.floor(i / W) - b) <= r),
-)
+
+// Special tile definitions are registered from the catalog before any map is queried.
+let terrainDefs = []
+const sectorMaps = new Map()
+const MAX_CACHED_SECTORS = 512
+const areaCodes = { forest: 1, ruins: 2, ravine: 3 }
+
+export function configureWorld(defs = []) {
+  terrainDefs = Array.isArray(defs) ? defs : []
+  sectorMaps.clear()
+}
+
+// Small deterministic 32-bit mix used for seeds and independent visual choices.
+export function hashSeed(...values) {
+  let h = 0x811c9dc5
+  for (const value of values) {
+    h ^= value >>> 0
+    h = Math.imul(h, 0x01000193)
+    h ^= h >>> 13
+    h = Math.imul(h, 0x5bd1e995)
+    h ^= h >>> 15
+  }
+  h ^= h >>> 16
+  h = Math.imul(h, 0x7feb352d)
+  h ^= h >>> 15
+  h = Math.imul(h, 0x846ca68b)
+  h ^= h >>> 16
+  return h >>> 0
+}
+
+// Return an integer generator r(n) in [0, n) plus the underlying float generator.
+export function seededRandom(seed) {
+  let state = seed >>> 0
+  const next = () => {
+    state = (state + 0x6d2b79f5) >>> 0
+    let t = state
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+  const r = (n) => Math.floor(next() * n)
+  r.next = next
+  return r
+}
+
+export function randomSeed() {
+  const crypto = globalThis.crypto
+  if (crypto?.getRandomValues) {
+    const value = new Uint32Array(1)
+    crypto.getRandomValues(value)
+    return value[0]
+  }
+  return (Math.random() * 0x100000000) >>> 0
+}
+
+export function sectorSeed(seed, area, depth = 1) {
+  return hashSeed(seed >>> 0, areaCodes[area] ?? 0, Math.max(1, depth | 0))
+}
+
+function growGroves(tree, r, minY, maxY, count, minRadius, maxRadius) {
+  const span = W - 4
+  for (let g = 0; g < count; g++) {
+    const slot = (g + 0.1 + r(80) / 100) / count
+    const cx = 2 + Math.min(span - 1, Math.floor(slot * span))
+    const cy = minY + r(maxY - minY + 1)
+    const radius = minRadius + r(maxRadius - minRadius + 1)
+    for (let dy = -radius; dy <= radius; dy++)
+      for (let dx = -radius; dx <= radius; dx++) {
+        if (Math.abs(dx) + Math.abs(dy) > radius) continue
+        if ((dx || dy) && r(8) === 0) continue
+        const xx = cx + dx,
+          yy = cy + dy
+        if (xx < 0 || xx >= W || yy < minY || yy > maxY) continue
+        tree[yy * W + xx] = 1
+      }
+  }
+}
+
+function generateTrees(map, r) {
+  if (map.area === 'forest') {
+    // Keep the central build field clear while groves fill both outer bands.
+    growGroves(map.tree, r, 0, 6, 5 + r(2), 1, 3)
+    growGroves(map.tree, r, 14, 20, 5 + r(2), 1, 3)
+  } else if (map.area === 'ruins') {
+    growGroves(map.tree, r, 0, 7, 7 + r(3), 2, 4)
+    growGroves(map.tree, r, 13, 20, 7 + r(3), 2, 4)
+  } else if (map.area === 'ravine') {
+    growGroves(map.tree, r, 0, 5, 4 + r(2), 1, 3)
+    growGroves(map.tree, r, 15, 20, 4 + r(2), 1, 3)
+  }
+}
+
+function generateTerrain(map, r) {
+  if (map.area === 'ruins') return
+  const free = []
+  for (let i = 0; i < W * H; i++)
+    if (!map.tree[i] && i !== START && i !== END) free.push(i)
+  let cursor = 0
+  for (const def of terrainDefs) {
+    const count = Number.isInteger(def?.count) ? def.count : 0
+    for (let n = 0; n < count && cursor < free.length; n++) {
+      const pick = cursor + r(free.length - cursor)
+      ;[free[cursor], free[pick]] = [free[pick], free[cursor]]
+      map.terrain[free[cursor]] = def
+      cursor++
+    }
+  }
+}
+
+function generateElevation(map) {
+  if (map.area !== 'ravine') return
+  // Keep the terraces monotonic from the lane outwards so every projected tile
+  // stays visible to hit testing; the sector seed picks the bank height.
+  const outer = ((map.seedSource + Math.floor(map.depth / 3)) & 1) ? 1 : 2
+  for (let row = 0; row < H; row++)
+    for (let col = 0; col < W; col++) {
+      const distance = Math.abs(row - 10)
+      map.elevation[row * W + col] = distance === 0 ? 0 : distance === 1 ? 1 : outer
+    }
+}
+
+function generateFlora(map) {
+  const flora = new Array(W * H).fill(null)
+  for (let id = 0; id < W * H; id++) {
+    const r = seededRandom(hashSeed(map.seed, 0x666c6f72, id))
+    if (r(2)) continue
+    const a = r(21) - 10,
+      d = r(21) - 10
+    const bloom = r(3) === 0
+    const petal = ['#f3d9aa', '#e3ad42', '#ae573d'][r(3)]
+    const heights = [2 + r(3), 2 + r(3), 2 + r(3)]
+    flora[id] = { a, d, bloom, petal, heights }
+  }
+  map.flora = flora
+}
+
+// Build (or reuse) every generated property for one revealed sector.
+export function sectorMap(seed, area, depth = 1) {
+  const cleanSeed = Number.isFinite(seed) ? Math.trunc(seed) >>> 0 : 0
+  const cleanDepth = Number.isFinite(depth) ? Math.max(1, Math.trunc(depth)) : 1
+  const key = cleanSeed + '|' + area + '|' + cleanDepth
+  let map = sectorMaps.get(key)
+  if (map) return map
+  if (sectorMaps.size >= MAX_CACHED_SECTORS) sectorMaps.delete(sectorMaps.keys().next().value)
+  const mapSeed = sectorSeed(cleanSeed, area, cleanDepth)
+  map = {
+    seed: mapSeed,
+    seedSource: cleanSeed,
+    area,
+    depth: cleanDepth,
+    tree: new Uint8Array(W * H),
+    terrain: new Array(W * H).fill(null),
+    elevation: new Uint8Array(W * H),
+    flora: null,
+  }
+  generateTrees(map, seededRandom(hashSeed(mapSeed, 0x74726565)))
+  generateTerrain(map, seededRandom(hashSeed(mapSeed, 0x74657272)))
+  generateElevation(map)
+  generateFlora(map)
+  sectorMaps.set(key, map)
+  return map
+}
+
+export const rocks = (() => {
+  const map = sectorMap(0, 'forest', 1)
+  const result = []
+  for (let i = 0; i < W * H; i++) if (map.tree[i]) result.push(i)
+  return result
+})()
+
 export const x = (i, width = W) => i % width,
   y = (i, width = W) => Math.floor(i / width)
 export function cell(a, b, width = W) {
@@ -57,6 +207,9 @@ export function localTile(g, i) {
 export function areaOf(g, i) {
   return g.mode === 'journey' ? areaAt(sectorOf(g, i)) : g.area
 }
+export function depthAt(g, i) {
+  return g.mode === 'journey' ? sectorOf(g, i) : g.depth ?? 1
+}
 export function globalTile(g, local, depth = 1) {
   const width = g.width ?? W
   const frontier = g.mode === 'journey' ? g.frontier : 1
@@ -66,31 +219,56 @@ export const sectorStart = (g, depth = g.frontier) =>
   10 * (g.width ?? W) + regionX(depth, g.mode === 'journey' ? g.frontier : 1)
 export const sectorEnd = (g, depth = g.frontier) => sectorStart(g, depth) + W - 1
 
-const tiles = Array.from({ length: W * H }, (_, i) => i)
-const forest = tiles.filter(i => rocks.includes(i) || Math.abs(y(i) - 10) > 5 + Math.round(Math.sin(x(i))))
-const ruins = tiles.filter(i => Math.abs(y(i) - 10) > 2)
-const ravine = tiles.filter(i => Math.abs(y(i) - 10) > 4)
-const treeSets = {
-  forest: new Set(forest),
-  ruins: new Set(ruins),
-  ravine: new Set(ravine),
+export function sectorTerrain(seed, area, depth, local) {
+  return sectorMap(seed, area, depth).terrain[local] ?? null
 }
-export const trees = area => area === 'ravine' ? ravine : area === 'ruins' ? ruins : area === 'forest' ? forest : rocks
-export const isTree = (area, local) => (treeSets[area] ?? new Set(rocks)).has(local)
+export function trees(area, seed = 0, depth = 1) {
+  const map = sectorMap(seed, area, depth)
+  const result = []
+  for (let i = 0; i < W * H; i++) if (map.tree[i]) result.push(i)
+  return result
+}
+export function isTree(area, local, seed = 0, depth = 1) {
+  return !!sectorMap(seed, area, depth).tree[local]
+}
+export function mapAt(g, i) {
+  return sectorMap(g.seed ?? 0, areaOf(g, i), depthAt(g, i))
+}
+export function treeAt(g, i) {
+  if (!Number.isInteger(i) || i < 0 || i >= g.width * H) return false
+  return !!mapAt(g, i).tree[localTile(g, i)]
+}
+export function specialAt(g, i) {
+  if (!Number.isInteger(i) || i < 0 || i >= g.width * H) return null
+  return mapAt(g, i).terrain[localTile(g, i)] ?? null
+}
 
 export const pads = [START + 13 - 2 * W, START + 22 + 2 * W]
-export function buildable(area, i) {
-  if (i === START || i === END || isTree(area, i)) return false
+export function buildable(area, i, seed = 0, depth = 1) {
+  if (i === START || i === END || isTree(area, i, seed, depth)) return false
   if (area === 'ruins') return pads.includes(i)
   if (area === 'ravine') return Math.abs(y(i) - 10) >= 2
   return true
 }
-export function elevation(area, i, width = W) {
-  if (area !== 'ravine') return 0
-  return Math.min(2, Math.abs(y(i, width) - 10)) * 0.25
+export function buildableAt(g, i) {
+  if (!Number.isInteger(i) || i < 0 || i >= g.width * H || treeAt(g, i)) return false
+  const local = localTile(g, i)
+  if (local === START || local === END) return false
+  const area = areaOf(g, i)
+  if (area === 'ruins') return pads.includes(local)
+  if (area === 'ravine') return Math.abs(y(local) - 10) >= 2
+  return true
+}
+export function elevation(area, i, width = W, seed = 0, depth = 1) {
+  if (area !== 'ravine' || !Number.isFinite(i) || i < 0) return 0
+  const row = y(i, width)
+  if (row < 0 || row >= H) return 0
+  const local = row * W + (x(i, width) % W)
+  return sectorMap(seed, 'ravine', depth).elevation[local] * 0.25
 }
 export function elevationAt(g, i) {
-  return g.mode === 'journey'
-    ? elevation(areaOf(g, i), localTile(g, i))
-    : elevation(g.area, localTile(g, i))
+  if (i == null || i < 0) return 0
+  const area = areaOf(g, i)
+  if (area !== 'ravine') return 0
+  return mapAt(g, i).elevation[localTile(g, i)] * 0.25
 }

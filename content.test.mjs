@@ -4,8 +4,9 @@ import { validate } from './catalog.mjs'
 import {
   rules, configure, range, waveSize, heroStats, skill, expectedLevel, xpScale,
 } from './public/config.js'
-import { fresh, step, START, W } from './public/game.js'
+import { fresh, step, START, W, x, y } from './public/game.js'
 import { act as action } from './public/game.js'
+import { buildableAt, specialAt } from './public/world.js'
 
 function act(g, command, player = 1) {
   return action(g, command, undefined, player)
@@ -17,13 +18,36 @@ function start(g) {
   }
   assert.equal(g.phase, 'play')
 }
-function deployed(type = -1, offset = 6) {
-  const g = fresh()
+function deployed(type = -1, offset = 6, seed) {
+  const g = fresh('journey', 1, seed)
   assert.equal(act(g, { kind: 'deploy', type }), undefined)
   assert.equal(act(g, { kind: 'move', i: START + offset }), undefined)
   for (let n = 0; n < 180 && g.party[0].destination; n++) step(g)
   assert.equal(g.party[0].i, START + offset)
   return g
+}
+function stand(g, i) {
+  const h = g.party[0]
+  Object.assign(h, {
+    i, to: i, a: x(i, g.width), b: y(i, g.width), destination: null, target: null, moving: false, orders: [],
+  })
+  return i
+}
+function standNear(g, i) {
+  let best, distance = Infinity
+  const width = g.width
+  for (let row = 7; row <= 13; row++)
+    for (let col = 0; col < width; col++) {
+      const tile = row * width + col
+      if (tile === i || !buildableAt(g, tile)) continue
+      const d = Math.hypot(col - x(i, width), row - y(i, width))
+      if (d <= rules.wave.buildRange && d < distance) {
+        best = tile
+        distance = d
+      }
+    }
+  assert.ok(best != null, 'build site reachable from the open field')
+  return stand(g, best)
 }
 
 function unit(offset, type = 'raider') {
@@ -37,7 +61,7 @@ test('reject invalid stats, fields, references and overlapping tiles before inst
     (c) => (c.loadouts.heroes[0].skills[0] = 'missing'),
     (c) => (c.towers[0].levels[1].delay = 0),
     (c) => (c.loadouts.heroes[0].damge = 42),
-    (c) => c.terrain[0].tiles.push([4, 10]),
+    (c) => (c.terrain[0].count = 0),
     (c) => (c.wave.enemies.raider.speed = -1),
     (c) => (c.wave.lane.guardMax = 0),
     (c) => (c.wave.enemies.raider.xp = -1),
@@ -75,14 +99,16 @@ test('new JSON entries drive the next wave, enemy stats, towers and starting res
 })
 test('upgrade cost, caps and refund apply to the entire tower investment', () => {
   for (const [type, t] of rules.towers.entries()) {
-    const g = deployed(),
-      i = START + 3 - W
+    const g = deployed()
+    const i = [...Array(W * 21).keys()].find((tile) => (specialAt(g, tile)?.range ?? 0) > 0)
+    assert.ok(i != null, 'generated highland tile exists')
+    standNear(g, i)
     assert.ok(act(g, { kind: 'build', i, type: 99 }))
     assert.equal(act(g, { kind: 'build', i, type }), undefined)
     for (let n = 1; n < t.levels.length; n++) assert.equal(act(g, { kind: 'upgrade', i }), undefined)
     const spent = t.levels.reduce((sum, v) => sum + v.cost, 0)
     assert.equal(g.gold, 80 - spent)
-    assert.equal(range(g.towers[0]), t.levels.at(-1).range + 1.2)
+    assert.equal(range(g.towers[0]), t.levels.at(-1).range + specialAt(g, i).range)
     const before = structuredClone(g)
     assert.ok(act(g, { kind: 'upgrade', i }))
     assert.deepEqual(g, before)
@@ -95,17 +121,29 @@ test('upgrade cost, caps and refund apply to the entire tower investment', () =>
 })
 test('bog slows the crossing and Ember splash respects resistance', () => {
   const g = deployed()
-  act(g, { kind: 'build', type: 1, i: START + 4 - W })
+  const bog = [...Array(W * 21).keys()].find((tile) => (specialAt(g, tile)?.speed ?? 1) < 1)
+  assert.ok(bog != null, 'generated bog tile exists')
+  standNear(g, bog)
+  assert.equal(act(g, { kind: 'build', type: 1, i: bog }), undefined)
   for (let n = 0; n < rules.wave.buildTicks; n++) step(g)
+  g.party[0].active = false
   g.phase = 'play'
   g.tick = 1
-  g.units = [unit(4, 'guard'), unit(5, 'runner'), unit(8)]
+  const at = (i, type, dx = 0) => ({
+    i, to: i, p: 0, type, hp: 100, max: 100,
+    a: x(i, g.width) + dx, b: y(i, g.width),
+  })
+  const far = [...Array(W * 21).keys()].find(
+    (tile) => !(specialAt(g, tile)?.speed < 1) &&
+      Math.hypot(x(tile) - x(bog), y(tile) - y(bog)) > 4,
+  )
+  g.units = [at(bog, 'guard'), at(bog, 'runner', 0.5), at(far, 'raider')]
   step(g)
   assert.deepEqual(
     g.units.map((u) => u.hp),
     [92, 94, 100],
   )
-  assert.equal(g.units[0].p, 0.056 * 0.55)
+  assert.equal(g.units[0].p, 0.056 * specialAt(g, bog).speed)
   assert.equal(g.units[2].p, 0.075)
 })
 test('Nova range, Prism, Quake center, armor and planning lock', () => {
@@ -144,7 +182,7 @@ test('group upgrades skip maxed towers and group sales refund each investment', 
   assert.equal(act(g, { kind: 'upgrade', selection: selection() }), undefined)
   assert.equal(g.gold, 6)
   assert.equal(act(g, { kind: 'sell', selection: selection() }), undefined)
-  assert.deepEqual(g, deployed())
+  assert.deepEqual(g, deployed(undefined, 6, g.seed))
 })
 
 test('catalog growth and skill ranks drive leveled stats and damage', () => {

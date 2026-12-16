@@ -1,6 +1,5 @@
 import {
   rules,
-  terrain,
   currentWave,
   waves,
   waveSize,
@@ -21,7 +20,7 @@ import { damage, impact, near } from './combat.js'
 // Fixed 20 Hz simulation. Raiders use edges, heroes and champions use world coordinates.
 import { setupLane, cleanLane, fightLane } from './lane.js'
 import {
-  buildable, trees, isTree, W, H, START, END, x, y, rocks, position, cell,
+  buildableAt, treeAt, specialAt, randomSeed, W, H, START, END, x, y, rocks, position, cell,
   localTile, areaOf, areaAt, sectorStart, sectorEnd, elevationAt, elevation,
 } from './world.js'
 export {
@@ -52,7 +51,7 @@ function routeFor(g, towers, goal, player = false) {
       if (next[n] !== -1 || blocked.has(n)) continue
       const area = areaOf(g, n)
       if (!player && area === 'ravine' && y(n, width) !== 10) continue
-      if (isTree(area, localTile(g, n))) continue
+      if (treeAt(g, n)) continue
       next[n] = i
       queue.push(n)
     }
@@ -62,7 +61,7 @@ function routeFor(g, towers, goal, player = false) {
 
 // Single-board compat helper for older callers.
 export function route(towers, goal = END, area, player = false) {
-  return routeFor({ mode: 'practice', area: area ?? 'forest', width: W }, towers, goal, player)
+  return routeFor({ mode: 'practice', area: area ?? 'forest', width: W, depth: 1, seed: 0 }, towers, goal, player)
 }
 // Every tower blocks raiders. Players can cross runes.
 function walkRoute(g, goal = sectorEnd(g), towers = g.towers) {
@@ -105,6 +104,7 @@ function saveCheckpoint(g) {
 }
 function storedGame(state) {
   return state && typeof state === 'object' && modes.includes(state.mode) &&
+    Number.isInteger(state.seed) && state.seed >= 0 && state.seed <= 0xffffffff &&
     Number.isInteger(state.width) && state.width >= W &&
     Number.isInteger(state.frontier) && Number.isInteger(state.depth) && Number.isInteger(state.tick) &&
     Number.isInteger(state.wave) && Number.isFinite(state.gold) && Number.isFinite(state.hp) &&
@@ -126,11 +126,13 @@ export function restoreState(g, snapshot) {
   else checkpoints.delete(g)
   return true
 }
-export function fresh(mode = 'journey', depth = 1) {
+export function fresh(mode = 'journey', depth = 1, seed = randomSeed()) {
   if (!modes.includes(mode)) throw new Error('Unknown mode')
+  if (!Number.isInteger(seed)) throw new Error('Invalid seed')
   const area = mode === 'journey' ? 'forest' : mode
   const g = {
     mode, area, depth: mode === 'journey' ? 1 : depth, frontier: 1, width: W,
+    seed: seed >>> 0,
     party: [], relics: [0, 0, 0], reward: false, allies: [], serial: 0, reviveAt: 0, cleared: false,
     phase: 'plan',
     paused: false,
@@ -277,7 +279,7 @@ function revive(g, h) {
   Object.assign(h, station(i ?? end, g.width), { hp: heroStats(h).hp })
 }
 export function preview(g, i, type = 0, builder) {
-  if (!Number.isInteger(i) || i < 0 || i >= g.width * H || !buildable(areaOf(g, i), localTile(g, i)))
+  if (!Number.isInteger(i) || i < 0 || i >= g.width * H || !buildableAt(g, i))
     return 'No construction here'
   if (builder?.type !== -1 || builder.respawn) return 'Builder required'
   if (builder.used >= allowance(g)) return 'No builds left this wave'
@@ -525,7 +527,11 @@ function castSkill(g, h, slot, target, selfCast = false) {
 }
 function placeTower(g, h, i, type, next) {
   const spent = rules.towers[type].levels[0].cost
-  const tower = { i, type, hp: 100, level: 0, spent, ready: g.tick, localI: localTile(g, i) }
+  const special = specialAt(g, i)
+  const tower = {
+    i, type, hp: 100, level: 0, spent, ready: g.tick, localI: localTile(g, i),
+    rangeBonus: special?.range ?? 0,
+  }
   h.used++
   Object.assign(tower, { owner: h.player, epoch: g.epoch, building: buildTime(g) })
   g.towers.push(tower)
@@ -799,7 +805,7 @@ export function step(g) {
       u.pause--
       continue
     }
-    u.p += enemy(u).speed * (terrain[localTile(g, u.i)]?.speed ?? 1)
+    u.p += enemy(u).speed * (specialAt(g, u.i)?.speed ?? 1)
     if (u.p >= 1) {
       u.p -= 1
       if (u.to - u.i !== g.next[u.to] - u.to) u.pause = rules.wave.turnPause
@@ -862,7 +868,7 @@ function fireTowers(g) {
     if (t.building || t.ready > g.tick) continue
     const tx = x(t.i, g.width), ty = y(t.i, g.width)
     const u = g.units.find(
-      (u) => !u.locked && !u.structure && u.hp > (enemy(u).heroFinish ? 1 : 0) && near(u, tx, ty, range(t), g.width),
+      (u) => !u.locked && !u.structure && u.hp > (enemy(u).heroFinish ? 1 : 0) && near(u, tx, ty, range(t, g), g.width),
     )
     if (!u) continue
     const stats = towerStats(t)

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import http from 'node:http'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -117,6 +117,7 @@ test('server persists the world and tab seats across restarts', async () => {
     tab1 = await connect(server.port)
     assert.equal(tab1.seat, 1)
     assert.equal(tab1.snapshot.mode, 'journey')
+    assert.ok(Number.isInteger(tab1.snapshot.seed))
     assert.equal(await action(server.port, tab1.token, { kind: 'mode', mode: 'forest' }), 204)
     assert.equal(await action(server.port, tab1.token, { kind: 'deploy', type: -1 }), 204)
     const site = START + 25
@@ -124,10 +125,13 @@ test('server persists the world and tab seats across restarts', async () => {
 
     await stopServer(server)
     tab1.close()
+    const seed = JSON.parse(readFileSync(stateFile, 'utf8')).game.seed
+    assert.ok(Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff)
     server = await startServer(stateFile)
     tab1 = await connect(server.port, 1)
     assert.equal(tab1.seat, 1)
     assert.equal(tab1.snapshot.mode, 'forest')
+    assert.equal(tab1.snapshot.seed, seed)
     assert.equal(tab1.snapshot.gold, 70)
     assert.equal(tab1.snapshot.towers.length, 1)
     assert.equal(tab1.snapshot.towers[0].i, site)

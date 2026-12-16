@@ -2,7 +2,7 @@ import * as T from './vendor/three.module.min.js'
 import { Batch, body, limb, tower } from './voxels.js'
 import { landscape, road } from './land.js'
 import {
-  elevation, elevationAt, cell, regionX, areaAt, sectorOf, localTile,
+  elevationAt, cell, regionX, areaAt, sectorOf, localTile,
   modelScale,
   eyeHeight,
   unitHeight,
@@ -116,7 +116,7 @@ export function battlefield(canvas) {
     model('tower' + type + '/' + level, (b) => tower(b, rules.towers[type], level))
   const gridMaterial = new T.LineBasicMaterial({ color: 0x154426, transparent: true, opacity: 0.25 })
   const terrainGroups = new Map()
-  let catalog, mode
+  let catalog, mode, seed
   const sectorArea = (g, depth) => g.mode === 'journey' ? areaAt(depth) : g.area
   const towerDepth = (g, t) => g.mode === 'journey' ? sectorOf(g, t.i) : 1
   const localIndex = (g, i, depth) =>
@@ -174,13 +174,14 @@ export function battlefield(canvas) {
   }
 
   function sync(g, depths, next, showGrid) {
-    const reset = catalog !== rules || mode !== g.mode
+    const reset = catalog !== rules || mode !== g.mode || seed !== g.seed
     if (reset) {
       for (const geo of models.values()) geo.dispose()
       for (const mat of paints.values()) mat.dispose()
       models.clear()
       paints.clear()
       mode = g.mode
+      seed = g.seed
       catalog = rules
     }
     const visible = new Set(depths)
@@ -202,7 +203,7 @@ export function battlefield(canvas) {
         group.forts = new T.Group()
         group.grid = new T.LineSegments(new T.BufferGeometry(), gridMaterial)
         group.add(group.forts, group.grid)
-        const { batches, portal, ends } = landscape(area, depth)
+        const { batches, portal, ends } = landscape(area, depth, g.seed)
         for (const batch of batches) fixed(group, batch.geometry())
         group.portal = portal && fixed(group, portal.geometry())
         group.entrance = ends && fixed(group, ends[0].geometry())
@@ -217,7 +218,7 @@ export function battlefield(canvas) {
         group.forts.clear()
         for (const t of towers) {
           const mesh = fixed(group.forts, fort(t.type, t.level), x(t.i, g.width) - regionX(depth, g.frontier), y(t.i, g.width))
-          mesh.position.y = elevation(area, t.i, g.width)
+          mesh.position.y = elevationAt(g, t.i)
           if (t.building) mesh.scale.y = 0.4
         }
         group.layout = layout
@@ -233,7 +234,7 @@ export function battlefield(canvas) {
           group.path.removeFromParent()
           group.path.geometry.dispose()
         }
-        const { path, ground, lines } = road(route, localTowers, area)
+        const { path, ground, lines } = road(route, localTowers, area, g.seed, depth)
         group.ground = ground
         group.grid.geometry.dispose()
         group.grid.geometry = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(lines, 3))

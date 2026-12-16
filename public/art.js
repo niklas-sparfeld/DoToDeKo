@@ -1,5 +1,5 @@
 import {
-  cell, modelScale, trees, pads, elevation, elevationAt, areaOf, localTile, areaAt,
+  cell, modelScale, treeAt, pads, elevationAt, areaOf, localTile, areaAt,
   regionX, globalTile, sectorStart, sectorEnd,
 } from './world.js'
 import { rules, enemy, skill, range } from './config.js'
@@ -246,7 +246,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor) {
   if (towerHere || (hover != null && tool === 'build')) {
     const valid = towerHere || next !== g.next
     if (valid) {
-      ring([tx(tile), ty(tile)], range(towerHere || { type, level: 0, i: tile, localI: localTile(g, tile) }), '#ffec982e', elev(tile))
+      ring([tx(tile), ty(tile)], range(towerHere || { type, level: 0, i: tile, localI: localTile(g, tile) }, g), '#ffec982e', elev(tile))
       c.strokeStyle = cream
       c.lineWidth = 1
       c.stroke()
@@ -294,7 +294,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor) {
 }
 export function minimap(canvas, g) {
   const t = minimapTransform(g, canvas.width, canvas.height)
-  const key = [g.width, g.mode, g.area, g.frontier].join('|')
+  const key = [g.width, g.mode, g.area, g.frontier, g.seed].join('|')
   if (land.width !== canvas.width || land.height !== canvas.height || landKey !== key) {
     land.width = canvas.width
     land.height = canvas.height
@@ -305,8 +305,7 @@ export function minimap(canvas, g) {
     for (let i = 0; i < g.width * H; i++) {
       const [a, b] = t.point(x(i, g.width), y(i, g.width))
       const area = areaOf(g, i)
-      const local = localTile(g, i)
-      const wooded = trees(area).includes(local)
+      const wooded = treeAt(g, i)
       lc.beginPath()
       lc.moveTo(a - r, b)
       lc.lineTo(a, b - r / 2)

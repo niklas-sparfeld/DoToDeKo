@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs'
-import { W, H, START, END, rocks } from './public/world.js'
 
 // Only read at startup and round boundaries. A failed read never installs partial data.
 export function readCatalog() {
@@ -141,17 +140,8 @@ export function validate(config) {
     }),
   )
   l.items.forEach((s, i) => check('item ' + i, s, { name, attack: int, magic: int, armor: percent }))
-  const used = new Set([...rocks, START, END])
   for (const t of terrain) {
-    check('terrain', t, { name, color, speed: number(0.01, 1), range: radius, tiles: list })
-    for (const point of t.tiles) {
-      if (!Array.isArray(point) || point.length !== 2) throw Error('Expected [x,y] in ' + t.name)
-      const [x, y] = point,
-        i = x + y * W
-      if (!int(x) || !int(y) || x >= W || y >= H || used.has(i))
-        throw Error('Invalid or occupied ' + t.name + ' tile ' + point)
-      used.add(i)
-    }
+    check('terrain', t, { name, color, speed: number(0.01, 1), range: radius, count: positive })
   }
 }
 if (import.meta.main) {

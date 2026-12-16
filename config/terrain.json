@@ -1,4 +1,4 @@
 [
-  {"name":"Bog","color":"#72a598","speed":0.55,"range":0,"tiles":[[4,10],[5,10],[10,9],[10,8],[15,10],[16,10],[22,11],[23,11]]},
-  {"name":"Highland","color":"#d7b872","speed":1,"range":1.2,"tiles":[[3,9],[7,11],[11,7],[14,9],[18,11],[21,9],[25,10]]}
+  {"name":"Bog","color":"#72a598","speed":0.55,"range":0,"count":8},
+  {"name":"Highland","color":"#d7b872","speed":1,"range":1.2,"count":7}
 ]

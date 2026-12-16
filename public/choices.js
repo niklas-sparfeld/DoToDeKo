@@ -1,7 +1,7 @@
 import {
-  rules, skillDef, skillRank, rankedSkill, levelOf, item, terrain, range, towerStats, refund,
+  rules, skillDef, skillRank, rankedSkill, levelOf, item, range, towerStats, refund,
 } from './config.js'
-import { localTile } from './world.js'
+import { specialAt } from './world.js'
 
 const access = t => t.structure === 'rune' ? 'Players can cross' : 'Blocks everyone'
 export const towerLabel = (type) => {
@@ -61,12 +61,12 @@ export function inspect(g, i) {
     return [
       tower.name + ' Lv ' + (t.level + 1),
       access(tower),
-      stats({ ...towerStats(t), range: range(t) }),
+      stats({ ...towerStats(t), range: range(t, g) }),
       next ? 'Upgrade ' + next.cost + 'g' : 'Max',
       'Sell ' + refund(g, t) + 'g',
     ].join(' · ')
   }
-  const tile = terrain[localTile(g, i)]
+  const tile = specialAt(g, i)
   return (
     tile &&
     [

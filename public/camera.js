@@ -49,7 +49,7 @@ function projection(angle, tilt, view) {
         const point = ground(a, b, h)
         const i = cell(point[0] - offset, point[1], stride)
         if (i != null && areaOf(area, i) === 'ravine' &&
-            elevation('ravine', i, stride) === h) return point
+            elevationAt(area, i) === h) return point
       }
       return ground(a, b)
     }
@@ -90,7 +90,8 @@ export function localView(view, offset) {
       const point = surfacePoint(a, b, area)
       return cell(point[0], point[1])
     },
-    surfaceCenter: (i, area) => project(x(i), y(i), elevation(area, i)),
+    surfaceCenter: (i, area) =>
+      project(x(i), y(i), area && typeof area === 'object' ? elevationAt(area, i) : elevation(area, i)),
   }
 }
 

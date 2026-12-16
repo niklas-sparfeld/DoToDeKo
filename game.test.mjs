@@ -43,8 +43,9 @@ test('empty map loses and can restart', () => {
   const g = deployed()
   run(g)
   assert.equal(g.phase, 'lost')
+  const seed = g.seed
   act(g, { kind: 'reset' })
-  assert.deepEqual(g, fresh())
+  assert.deepEqual(g, fresh('journey', 1, seed))
 })
 test('eight staggered towers clear the opener and preserve the keep', () => {
   const g = deployed(-1, 8)

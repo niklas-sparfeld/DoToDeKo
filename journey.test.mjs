@@ -5,6 +5,7 @@ import {
   depart, snapshotState, restoreState, sectorStart, sectorEnd,
 } from './public/game.js'
 import { rules, waveSize, heroStats } from './public/config.js'
+import { treeAt } from './public/world.js'
 import { validate } from './catalog.mjs'
 
 function play(g, command, player = 1) {
@@ -64,7 +65,9 @@ test('journey clears four waves, opens a siege and advances into the ravine', ()
   play(g, { kind: 'move', i: START + 8, a: 7.5, b: 10 })
   for (let n = 0; n < 3; n++) step(g)
   assert.ok(play(g, { kind: 'fps' }))
-  assert.ok(play(g, { kind: 'build', i: 0 }))
+  const tree = [...Array(W * 21).keys()].find((i) => treeAt(g, i))
+  assert.ok(tree != null, 'forest has generated trees')
+  assert.ok(play(g, { kind: 'build', i: tree }))
   for (const offset of [0, W, 2 * W, 3 * W, 3, 3 - W, 3 - 2 * W, 3 - 3 * W])
     assert.equal(play(g, { kind: 'build', i: START + 6 + offset }), undefined)
   for (let wave = 0; wave < 4; wave++) {
@@ -205,8 +208,11 @@ test('practice modes stay in the selected area and defense scales past the last 
   assert.ok(g.units[0].hp > rules.wave.enemies.raider.hp)
   assert.ok(play(g, { kind: 'mode', mode: 'missing' }))
   assert.equal(play(g, { kind: 'mode', mode: 'ruins' }), undefined)
+  const seed = g.seed
   siege(g)
-  assert.deepEqual(g, fresh('ruins', 2))
+  assert.equal(g.mode, 'ruins')
+  assert.equal(g.depth, 2)
+  assert.notEqual(g.seed, seed)
 })
 
 test('lane rejects building on the road and locked objectives, pauses when empty, and respawns both heroes', () => {
@@ -215,7 +221,9 @@ test('lane rejects building on the road and locked objectives, pauses when empty
   assert.ok(play(g, { kind: 'fps' }))
   assert.ok(play(g, { kind: 'start' }))
   play(g, { kind: 'deploy' })
-  assert.ok(play(g, { kind: 'move', i: START - 3 * W }))
+  const tree = [...Array(W * 21).keys()].find((i) => treeAt(g, i))
+  assert.ok(tree != null, 'ruins have generated trees')
+  assert.ok(play(g, { kind: 'move', i: tree }))
   start(g)
   step(g)
   const nexus = g.units.find(u => u.structure === 'Nexus')
@@ -246,8 +254,10 @@ test('an unattended lane loses its nexus and replay keeps the practice mode', ()
   assert.equal(g.phase, 'lost')
   assert.ok(!g.allies.some(u => u.structure === 'Nexus'))
   assert.equal(g.hp, rules.wave.hearts)
+  const seed = g.seed
   play(g, { kind: 'reset' })
-  assert.deepEqual(g, fresh('ruins'))
+  assert.equal(g.mode, 'ruins')
+  assert.notEqual(g.seed, seed)
 })
 
 test('defense waves cannot require hero damage', () => {
@@ -401,9 +411,10 @@ test('right-click approaches forest and map edges while preserving precise open 
   approach(null, 33, 10.1)
   assert.ok(h.a > 30 && h.a < 30.5)
   assert.equal(h.b, 10.1)
-  approach(START + 28 - 3 * W, 28, 7)
-  assert.ok(![START + 28 - 3 * W, START + 28 - 2 * W].includes(h.i))
-  assert.ok(Math.hypot(h.a - 28, h.b - 7) < 0.75)
+  const blocked = [...Array(W * 21).keys()].find((i) => treeAt(g, i))
+  assert.ok(blocked != null, 'forest has generated trees')
+  approach(blocked, blocked % W, Math.floor(blocked / W))
+  assert.ok(!treeAt(g, h.i))
   approach(START + 27, 27.1, 10.25)
   assert.deepEqual([h.a, h.b], [27.1, 10.25])
   assert.ok(play(g, { kind: 'move', nearest: true, i: null, a: null, b: 10 }))
@@ -621,8 +632,9 @@ test('a lost journey before the first reveal restores the opening checkpoint', (
   g.hp = 0
   step(g)
   assert.equal(g.phase, 'lost')
+  const seed = g.seed
   assert.equal(play(g, { kind: 'reset' }, 2), undefined)
-  assert.deepEqual(g, fresh('journey'))
+  assert.deepEqual(g, fresh('journey', 1, seed))
 })
 
 test('a third reveal replaces the checkpoint and keeps detached players out', () => {
