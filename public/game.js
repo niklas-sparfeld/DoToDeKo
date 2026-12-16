@@ -18,11 +18,11 @@ import { damage, impact, near } from './combat.js'
 import { setupLane, cleanLane, fightLane } from './lane.js'
 import {
   buildable, trees, isTree, W, H, START, END, x, y, rocks, position, cell,
-  localTile, areaOf, areaAt, sectorStart, sectorEnd, elevationAt, elevation,
+  localTile, areaOf, areaAt, sectorStart, sectorEnd, entryTile, keepTile, elevationAt, elevation,
 } from './world.js'
 export {
   W, H, START, END, x, y, rocks, position,
-  localTile, areaOf, areaAt, sectorStart, sectorEnd, elevationAt,
+  localTile, areaOf, areaAt, sectorStart, sectorEnd, entryTile, keepTile, elevationAt,
 }
 export const distance = (a, b) => Math.hypot(x(a) - x(b), y(a) - y(b))
 
@@ -61,10 +61,10 @@ export function route(towers, goal = END, area, player = false) {
   return routeFor({ mode: 'practice', area: area ?? 'forest', width: W }, towers, goal, player)
 }
 // Every tower blocks raiders. Players can cross runes.
-function walkRoute(g, goal = sectorEnd(g), towers = g.towers) {
+function walkRoute(g, goal = keepTile(g), towers = g.towers) {
   return routeFor(g, towers.filter(t => structure(t) !== 'rune'), goal, true)
 }
-export function playerRoute(g, towers = g.towers, goal = sectorEnd(g)) {
+export function playerRoute(g, towers = g.towers, goal = keepTile(g)) {
   return walkRoute(g, goal, towers)
 }
 // Project onto reachable tile interiors. Leave a small margin so rounding
@@ -144,7 +144,7 @@ export function fresh(mode = 'journey', depth = 1) {
     shots: [],
   }
   if (area === 'ruins') setupLane(g)
-  g.next = routeFor(g, g.towers, sectorEnd(g), false)
+  g.next = routeFor(g, g.towers, keepTile(g), false)
   if (mode === 'journey') saveCheckpoint(g)
   return g
 }
@@ -205,7 +205,7 @@ function onward(g) {
   }
   g.gold += g.relics[2] * 20
   if (g.area === 'ruins') setupLane(g)
-  g.next = routeFor(g, g.towers, sectorEnd(g), false)
+  g.next = routeFor(g, g.towers, keepTile(g), false)
   saveCheckpoint(g)
 }
 
@@ -248,10 +248,10 @@ function deploy(g, player, type) {
   if (!h.respawn) revive(g, h)
 }
 function revive(g, h) {
-  const forward = g.mode === 'journey' && g.area === 'ruins'
-  const base = forward ? sectorStart(g) : sectorEnd(g)
+  const journey = g.mode === 'journey'
+  const base = keepTile(g)
   const paths = walkRoute(g)
-  const sites = forward
+  const sites = journey
     ? [base + 2, base + 1, base + 3, base + 2 - g.width, base + 2 + g.width, base]
     : [base - 2, base - 1, base - 3, base - 2 - g.width, base - 2 + g.width, base]
   const i = sites.find(i => paths[i] >= 0 && !g.allies.some(u => u.structure && u.i === i) &&
@@ -271,10 +271,10 @@ export function preview(g, i, type = 0, builder) {
   for (const h of g.party)
     if (h.active && !h.respawn && (i === h.i || i === h.to)) return heroStats(h).name + ' crossing'
   const towers = [...g.towers, { i, type }]
-  const next = routeFor(g, towers, sectorEnd(g), false)
-  const start = sectorStart(g)
+  const goal = keepTile(g), start = entryTile(g)
+  const next = routeFor(g, towers, goal, false)
   if (next[start] < 0 || g.units.some((u) => next[u.to] < 0)) return 'Keep a path open'
-  const paths = walkRoute(g, sectorEnd(g), towers)
+  const paths = walkRoute(g, goal, towers)
   for (const h of g.party) if (h.active && !h.respawn) {
     if (paths[h.i] < 0 || paths[h.to] < 0 || (h.destination && paths[cell(...h.destination, g.width)] < 0))
       return 'Keep ' + heroStats(h).name + ' connected'
@@ -318,7 +318,7 @@ function manage(g, kind, i, selection) {
     }
     g.gold += sale
     g.towers = [...remaining.values()]
-    g.next = routeFor(g, g.towers, sectorEnd(g), false)
+    g.next = routeFor(g, g.towers, keepTile(g), false)
     return
   }
   if (!cost) return 'Maximum level'
@@ -718,7 +718,7 @@ export function step(g) {
     return
   }
   const wave = currentWave(g)
-  const start = sectorStart(g), end = sectorEnd(g)
+  const start = entryTile(g), end = keepTile(g)
   if (g.spawned < waveSize(g) && (g.tick - g.waveStart) % wave.interval === 0) {
     const type = wave.pattern[g.spawned % wave.pattern.length]
     const stats = rules.wave.enemies[type]

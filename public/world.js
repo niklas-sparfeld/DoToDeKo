@@ -62,6 +62,12 @@ export function globalTile(g, local, depth = 1) {
 }
 export const sectorStart = (g, depth = g.frontier) => 10 * (g.width ?? W) + regionX(depth)
 export const sectorEnd = (g, depth = g.frontier) => 10 * (g.width ?? W) + regionX(depth) + W - 1
+// New Journey land opens on the side enemies come from (the right/frontier side).
+// The first keep and every later frontier keep sit on the left; practice modes keep the original right-hand keep.
+export const entryTile = (g, depth = g.frontier) =>
+  g.mode === 'journey' ? sectorEnd(g, depth) : sectorStart(g, depth)
+export const keepTile = (g, depth = g.frontier) =>
+  g.mode === 'journey' ? sectorStart(g, depth) : sectorEnd(g, depth)
 
 const tiles = Array.from({ length: W * H }, (_, i) => i)
 const forest = tiles.filter(i => rocks.includes(i) || Math.abs(y(i) - 10) > 5 + Math.round(Math.sin(x(i))))

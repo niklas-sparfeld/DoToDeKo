@@ -82,7 +82,7 @@ test('occupied tiles and duplicate commands never charge twice', () => {
   assert.equal(g.gold, initial)
   start(g)
   step(g)
-  assert.equal(act(g, { kind: 'build', i: START + 1 }), 'Enemy crossing')
+  assert.equal(act(g, { kind: 'build', i: END - 1 }), 'Enemy crossing')
   const after = structuredClone(g)
   assert.equal(act(g, { kind: 'strike', i: START }), 'Action unavailable')
   assert.deepEqual(g, after)

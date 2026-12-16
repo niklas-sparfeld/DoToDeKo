@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { act, fresh, step, START, END, W, depart, snapshotState, restoreState } from './public/game.js'
+import {
+  act, fresh, step, START, END, W, x,
+  depart, snapshotState, restoreState, entryTile, keepTile, sectorStart, sectorEnd,
+} from './public/game.js'
 import { rules, waveSize, heroStats } from './public/config.js'
 import { validate } from './catalog.mjs'
 
@@ -108,6 +111,56 @@ test('journey clears four waves, opens a siege and advances into the ravine', ()
   assert.equal(g.width, 4 * W)
   assert.deepEqual(g.relics, [1, 0, 1])
   assert.equal(g.party.length, 1)
+})
+
+test('journey opens every new frontier on the side enemies enter from', () => {
+  const g = fresh('journey')
+  const play = command => act(g, command, undefined, 1)
+  assert.equal(entryTile(g), sectorEnd(g))
+  assert.equal(keepTile(g), sectorStart(g))
+  assert.equal(play({ kind: 'deploy', type: -1 }), undefined)
+  start(g)
+  step(g)
+  const first = g.units[0]
+  assert.equal(first.i, sectorEnd(g))
+  assert.ok(x(g.next[first.i], g.width) < x(first.i, g.width))
+
+  g.wave = rules.wave.forest.length - 1
+  g.spawned = waveSize(g)
+  g.units = []
+  step(g)
+  assert.equal(g.frontier, 2)
+  assert.equal(g.area, 'ruins')
+  assert.equal(entryTile(g), sectorEnd(g))
+  assert.equal(keepTile(g), sectorStart(g))
+  assert.equal(x(sectorStart(g, 2), g.width), x(entryTile(g, 1), g.width) + 1)
+
+  play({ kind: 'relic', slot: 1 })
+  start(g)
+  g.cleared = true
+  step(g)
+  assert.equal(g.frontier, 3)
+  assert.equal(g.area, 'ravine')
+  assert.equal(entryTile(g), sectorEnd(g))
+  assert.equal(keepTile(g), sectorStart(g))
+  play({ kind: 'relic', slot: 1 })
+  start(g)
+  step(g)
+  const ravineRaider = g.units[0]
+  assert.equal(ravineRaider.i, sectorEnd(g))
+  assert.ok(x(g.next[ravineRaider.i], g.width) < x(ravineRaider.i, g.width))
+
+  g.wave = rules.wave.forest.length - 1
+  g.spawned = waveSize(g)
+  g.units = []
+  step(g)
+  assert.equal(g.frontier, 4)
+  assert.equal(g.area, 'forest')
+  assert.equal(x(sectorStart(g, 4), g.width), x(entryTile(g, 3), g.width) + 1)
+
+  const practice = fresh('forest')
+  assert.equal(entryTile(practice), sectorStart(practice))
+  assert.equal(keepTile(practice), sectorEnd(practice))
 })
 
 test('journey Sunken Road pushes rightward into the new frontier', () => {
@@ -420,6 +473,7 @@ test('journey is one continuous map with shared gold, health, defenses and relic
   const g = fresh('journey')
   play(g, { kind: 'deploy', type: -1 })
   const oldSite = START + 25
+  walkTo(g, oldSite + 1)
   assert.equal(play(g, { kind: 'build', i: oldSite }), undefined)
   for (let n = 0; n < rules.wave.buildTicks; n++) step(g)
   assert.equal(play(g, { kind: 'upgrade', i: oldSite }), undefined)
@@ -502,6 +556,7 @@ test('walking keeps planning charges and replay restores the last reveal', () =>
   assert.ok(g.reward)
   const goldAtReveal = g.gold
   play(g, { kind: 'relic', slot: 1 })
+  g.countdown = 2000
   const pad = tile(g, 2, START + 22 + 2 * W)
   walkTo(g, tile(g, 2, START + 28))
   assert.equal(play(g, { kind: 'build', i: pad }), undefined)
@@ -537,6 +592,7 @@ test('a lost journey restores the exact area-reveal checkpoint, rolling back lat
   const g = fresh('journey')
   play(g, { kind: 'deploy', type: -1 })
   const site = START + 25
+  walkTo(g, site + 1)
   assert.equal(play(g, { kind: 'build', i: site }), undefined)
   for (let n = 0; n < rules.wave.buildTicks; n++) step(g)
   assert.equal(play(g, { kind: 'upgrade', i: site }), undefined)
@@ -646,7 +702,7 @@ test('queued global walks retain precise targets and can be interrupted', () => 
   assert.equal(play(g, there), undefined)
   for (let n = 0; n < 8; n++) step(g)
   assert.equal(play(g, { kind: 'move', i: tile(g, 1, START + 25) }), undefined)
-  for (let n = 0; n < 60; n++) step(g)
+  for (let n = 0; n < 120; n++) step(g)
   assert.equal(h.i, tile(g, 1, START + 25))
   assert.equal(play(g, there), undefined)
   assert.equal(play(g, { kind: 'move', i: tile(g, 1, START + 4), queue: true }), undefined)

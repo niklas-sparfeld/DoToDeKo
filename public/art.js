@@ -1,6 +1,6 @@
 import {
   cell, modelScale, trees, pads, elevation, elevationAt, areaOf, localTile, areaAt,
-  regionX, globalTile, sectorStart, sectorEnd,
+  regionX, globalTile, sectorStart, sectorEnd, entryTile, keepTile,
 } from './world.js'
 import { rules, enemy, skill, range } from './config.js'
 import { W, H, x, y, START, END, position, playerRoute, aim, buildTime } from './game.js'
@@ -94,7 +94,7 @@ function ray(project, from, target, color, size) {
 }
 function path(next, g) {
   const line = new Path2D()
-  const start = sectorStart(g), end = sectorEnd(g)
+  const start = entryTile(g), end = keepTile(g)
   const tx = i => x(i, g.width), ty = i => y(i, g.width)
   line.moveTo(...center(start, g.width))
   let at = start
@@ -217,7 +217,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor) {
         ring(
           ground(...cursor),
           5 / pixels,
-          g.next[hover] < 0 && playerRoute(g, g.towers, sectorEnd(g))[hover] < 0 ? '#ff604c77' : '#a3ffdd77',
+          g.next[hover] < 0 && playerRoute(g, g.towers, keepTile(g))[hover] < 0 ? '#ff604c77' : '#a3ffdd77',
         )
     }
   }
@@ -317,7 +317,7 @@ export function minimap(canvas, g) {
   c.strokeStyle = cream
   c.lineWidth = Math.max(2, 7 * t.scale)
   c.beginPath()
-  const start = sectorStart(g), end = sectorEnd(g)
+  const start = entryTile(g), end = keepTile(g)
   let at = start
   c.moveTo(...mapPoint([x(at, g.width), y(at, g.width)]))
   for (let n = 0; n < g.width * H && at !== end; n++) {
@@ -341,11 +341,12 @@ export function minimap(canvas, g) {
     const [a, b] = mapPoint(pointOf(u))
     box(a - boxSize * 0.75, b - boxSize * 0.75, boxSize * 1.5, boxSize * 1.5, enemy(u).color)
   }
-  for (const i of [sectorStart(g), sectorEnd(g)]) {
+  const entry = entryTile(g), keep = keepTile(g)
+  for (const i of [entry, keep]) {
     const [a, b] = mapPoint([x(i, g.width), y(i, g.width)])
     c.beginPath()
     c.arc(a, b, Math.max(3, 25 * t.scale), 0, Math.PI * 2)
-    c.fillStyle = i === sectorStart(g) ? '#bd53ff' : '#46bbff'
+    c.fillStyle = i === entry ? '#bd53ff' : '#46bbff'
     c.fill()
     c.strokeStyle = 'white'
     c.stroke()

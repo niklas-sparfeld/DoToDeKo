@@ -1,4 +1,4 @@
-import { cell, x, y, sectorStart, sectorEnd } from './world.js'
+import { cell, x, y, sectorStart, sectorEnd, entryTile } from './world.js'
 import { configure, rules, waves, currentWave, waveSize, heroStats, skill } from './config.js'
 import { choices, towerDescription, inspect, skillLabel } from './choices.js'
 import { allowance, towerTotals, preview, W, H, START, END } from './game.js'
@@ -100,7 +100,7 @@ function resetView() {
   lastFrame = null
 }
 function homeTile(g) {
-  return g.mode === 'journey' && g.area === 'ruins' ? sectorStart(g) + 2 : sectorEnd(g) - 2
+  return g.mode === 'journey' ? sectorStart(g) + 2 : sectorEnd(g) - 2
 }
 function recenter() {
   if (g.hero.respawn) return focus(homeTile(g))
@@ -599,7 +599,7 @@ document.onkeydown = (e) => {
 }
 document.onkeyup = (e) => {
   if (e.key.toLowerCase() === 'a' && focusOnRelease) {
-    if (hero && keys.has('a')) focus(sectorStart(g))
+    if (hero && keys.has('a')) focus(entryTile(g))
     focusOnRelease = false
   }
   arrows.delete(e.key)

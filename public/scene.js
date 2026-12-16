@@ -3,11 +3,13 @@ import { Batch, body, limb, tower } from './voxels.js'
 import { landscape, road } from './land.js'
 import {
   elevation, elevationAt, cell, regionX, areaAt, sectorOf, localTile,
+  entryTile, keepTile,
   modelScale,
   eyeHeight,
   unitHeight,
   W,
   START,
+  END,
   H,
   x,
   y,
@@ -143,23 +145,34 @@ export function battlefield(canvas) {
     if (area === 'ruins') return null
     const left = regionX(depth)
     const local = i => y(i, g.width) * W + (x(i, g.width) - left)
-    const start = 10 * g.width + left
-    const end = start + W - 1
-    const route = [local(start)]
-    const seen = new Set([start])
-    let at = start
-    while (at !== end && route.length < W * H) {
-      const next = source[at]
-      if (next == null || next < 0 || next === at || seen.has(next)) break
-      seen.add(next)
-      const col = x(next, g.width)
-      if (col < left || col >= left + W) break
-      at = next
-      route.push(local(at))
+    const start = entryTile(g, depth)
+    const end = keepTile(g, depth)
+    const trace = (from, to) => {
+      const route = [local(from)]
+      const seen = new Set([from])
+      let at = from
+      while (at !== to && route.length < W * H) {
+        const next = source[at]
+        if (next == null || next < 0 || next === at || seen.has(next)) break
+        seen.add(next)
+        const col = x(next, g.width)
+        if (col < left || col >= left + W) break
+        at = next
+        route.push(local(at))
+      }
+      return route
+    }
+    let route = trace(start, end)
+    // Older sectors route toward the newest frontier, so their stored path points back at the entry.
+    if (route.at(-1) !== local(end)) {
+      const reverse = trace(end, start)
+      route = reverse.at(-1) === local(start) ? reverse.reverse() : []
     }
     if (route.at(-1) !== local(end)) {
       route.length = 0
-      for (let col = 0; col < W; col++) route.push(10 * W + col)
+      const cols = Array.from({ length: W }, (_, col) => col)
+      if (x(start, g.width) === left + W - 1) cols.reverse()
+      for (const col of cols) route.push(10 * W + col)
     }
     return route
   }
@@ -194,7 +207,7 @@ export function battlefield(canvas) {
         group.grid = new T.LineSegments(new T.BufferGeometry(), gridMaterial)
         group.add(group.forts, group.grid)
         if (g.mode === 'journey') group.position.x = regionX(depth)
-        const { batches, portal, ends } = landscape(area, depth)
+        const { batches, portal, ends } = landscape(area, depth, g.mode === 'journey')
         for (const batch of batches) fixed(group, batch.geometry())
         group.portal = portal && fixed(group, portal.geometry())
         group.entrance = ends && fixed(group, ends[0].geometry())
@@ -390,9 +403,11 @@ export function battlefield(canvas) {
     const front = terrainGroups.get(g.frontier)
     if (front?.portal?.visible) {
       const offset = regionX(g.frontier)
+      const right = g.mode === 'journey'
+      const side = right ? -1 : 1
       for (let i = 0; i < 14; i++)
         spark(
-          offset + x(START) + 0.02 + 0.26 * Math.cos(i),
+          offset + x(right ? END : START) + side * (0.02 + 0.26 * Math.cos(i)),
           (time + i * 0.37) % 1.9,
           y(START) + 0.53 * Math.sin(i * 17),
           0.053,
