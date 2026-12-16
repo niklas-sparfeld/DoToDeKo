@@ -311,14 +311,6 @@ svg,
   color: var(--gold);
   font-size: 16px;
 }
-#localStats:not([hidden]) {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 5px;
-  font: bold 12px system-ui;
-}
-#walkFront { padding: 4px 6px }
 #route[hidden] { display: none }
 #route {
   cursor: move;

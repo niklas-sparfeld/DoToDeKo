@@ -327,9 +327,7 @@ function update() {
   $('mode').textContent = modeNames[g.mode] + ' ▾'
   $('area').textContent = areas[g.area] ?? 'Mosswood Pass'
   strip.hidden = g.mode !== 'journey'
-  $('localStats').hidden = strip.hidden
   $('gold').textContent = g.gold
-  $('walkFront').disabled = !online || g.paused || !g.hero.active || g.reward || g.hero.respawn || ended()
   updateBattle(g)
   if (ended()) tool = null
   if (ended()) selected = []
@@ -499,7 +497,6 @@ async function send(kind, i, data = {}) {
     toast('Connection interrupted')
   }
 }
-$('walkFront').onclick = () => send('move', homeTile(g), { nearest: true })
 $('pause').onclick = () => send(ended() ? 'reset' : 'pause', null, ended() ? {} : { paused: !g.paused })
 let focusOnRelease = false
 document.onkeydown = (e) => {
@@ -747,7 +744,7 @@ function render(now) {
         selected,
         hero && pointer ? view.world(pointer.clientX, pointer.clientY) : null,
       )
-      minimap(mini, g, view)
+      minimap(mini, g)
       if (!strip.hidden) journeyView()
       lastFrame = frame
     }

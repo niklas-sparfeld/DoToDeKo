@@ -285,7 +285,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor) {
     c.restore()
   }
 }
-export function minimap(canvas, g, view) {
+export function minimap(canvas, g) {
   const t = minimapTransform(g, canvas.width, canvas.height)
   const key = [g.width, g.mode, g.area, g.frontier].join('|')
   if (land.width !== canvas.width || land.height !== canvas.height || landKey !== key) {
@@ -371,14 +371,4 @@ export function minimap(canvas, g, view) {
   function pointOf(u) {
     return position(u, g.width)
   }
-  c.beginPath()
-  for (const [px, py] of [[0, 0], [view.w, 0], [view.w, view.h], [0, view.h]]) {
-    const [u, v] = view.ground(...view.world(px, py))
-    const [mx, my] = t.point(u, v)
-    c.lineTo(mx, my)
-  }
-  c.closePath()
-  c.lineWidth = Math.max(1.5, 3 * t.scale)
-  c.strokeStyle = '#fff9db'
-  c.stroke()
 }
