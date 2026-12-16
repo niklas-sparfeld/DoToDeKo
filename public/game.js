@@ -200,12 +200,15 @@ function deploy(g, player, type) {
   if (!h.respawn) revive(g, h)
 }
 function revive(g, h) {
-  const end = sectorEnd(g)
+  const forward = g.mode === 'journey' && g.area === 'ruins'
+  const base = forward ? sectorStart(g) : sectorEnd(g)
   const paths = walkRoute(g)
-  const sites = [end - 2, end - 1, end - 3, end - 2 - g.width, end - 2 + g.width, end]
+  const sites = forward
+    ? [base + 2, base + 1, base + 3, base + 2 - g.width, base + 2 + g.width, base]
+    : [base - 2, base - 1, base - 3, base - 2 - g.width, base - 2 + g.width, base]
   const i = sites.find(i => paths[i] >= 0 && !g.allies.some(u => u.structure && u.i === i) &&
     !g.party.some(p => p !== h && !p.respawn && p.i === i))
-  Object.assign(h, station(i ?? end, g.width), { hp: heroStats(h).hp })
+  Object.assign(h, station(i ?? base, g.width), { hp: heroStats(h).hp })
 }
 export function preview(g, i, type = 0, builder) {
   if (!Number.isInteger(i) || i < 0 || i >= g.width * H || !buildable(areaOf(g, i), localTile(g, i)))

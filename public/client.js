@@ -78,8 +78,11 @@ function resetView() {
   pointer = drag = null
   lastFrame = null
 }
+function homeTile(g) {
+  return g.mode === 'journey' && g.area === 'ruins' ? sectorStart(g) + 2 : sectorEnd(g) - 2
+}
 function recenter() {
-  if (g.hero.respawn) return focus(sectorEnd(g))
+  if (g.hero.respawn) return focus(homeTile(g))
   view.focus(g.hero.a, g.hero.b)
   view.zoom(Math.max(view.z, 2.4))
 }
@@ -531,7 +534,7 @@ async function send(kind, i, data = {}) {
     toast('Connection interrupted')
   }
 }
-$('walkFront').onclick = () => send('move', sectorEnd(g) - 2, { nearest: true })
+$('walkFront').onclick = () => send('move', homeTile(g), { nearest: true })
 $('pause').onclick = () => send(ended() ? 'reset' : 'pause', null, ended() ? {} : { paused: !g.paused })
 let focusOnRelease = false
 document.onkeydown = (e) => {
