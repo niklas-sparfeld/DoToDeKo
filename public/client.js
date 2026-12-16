@@ -377,9 +377,9 @@ function update() {
   const h = g.hero
   const name = heroStats(h).name
   const totalBuilds = allowance(g)
-  const remaining = Math.max(0, totalBuilds - (h.used ?? 0))
+  const built = Math.max(0, h.used ?? 0)
   $('builds').hidden = h.type !== -1 || ended()
-  $('charges').textContent = remaining + '/' + totalBuilds
+  $('charges').textContent = built + '/' + totalBuilds
   const maxHp = heroStats(h).hp
   const hp = h.active ? Math.max(0, Math.min(maxHp, h.hp ?? 0)) : 0
   const hpPercent = maxHp ? Math.round((hp / maxHp) * 100) : 0
