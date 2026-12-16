@@ -111,15 +111,75 @@ function generateTerrain(map, r) {
   }
 }
 
+function generateLane(map) {
+  if (map.area !== 'ravine') return
+  const r = seededRandom(hashSeed(map.seed, 0x6c616e65))
+  // A smooth seeded meander across the flat ravine floor: two low-frequency
+  // waves tapered to the entry and keep rows, one tile either side at most.
+  const amplitude = 2.4 + r.next() * 0.9
+  const frequency = 0.8 + r.next() * 0.8
+  const phase = r.next() * Math.PI * 2
+  const secondary = (r(2) ? 1 : -1) * (0.5 + r.next() * 0.5)
+  const phase2 = r.next() * Math.PI * 2
+  const rows = new Uint8Array(W)
+  let previous = 10
+  for (let col = 0; col < W; col++) {
+    const t = col / (W - 1)
+    const edge = Math.sin(Math.PI * t)
+    const wave =
+      Math.sin(2 * Math.PI * frequency * t + phase) * 0.72 +
+      Math.sin(4 * Math.PI * frequency * t + phase2) * 0.3 * secondary
+    let offset = Math.round(edge ** 1.3 * wave * amplitude)
+    offset = Math.max(-1, Math.min(1, offset))
+    if (col < 5 || col > W - 6) offset = 0
+    const target = 10 + offset
+    const row = Math.abs(target - previous) > 1 ? previous + Math.sign(target - previous) : target
+    rows[col] = row
+    previous = row
+  }
+  rows[W - 1] = 10
+  // Drop single-column spikes so the lane tiles form one simple path without shortcuts.
+  for (let pass = 0; pass < W; pass++) {
+    let changed = false
+    for (let col = 1; col < W - 1; col++)
+      if (rows[col - 1] === rows[col + 1] && rows[col] !== rows[col - 1]) {
+        rows[col] = rows[col - 1]
+        changed = true
+      }
+    if (!changed) break
+  }
+  const lane = new Uint8Array(W * H)
+  const path = []
+  const add = (col, row) => {
+    const id = row * W + col
+    if (!lane[id]) {
+      lane[id] = 1
+      path.push(id)
+    }
+  }
+  let row = rows[0]
+  add(0, row)
+  for (let col = 0; col < W; col++) {
+    const target = col < W - 1 ? rows[col + 1] : row
+    while (row !== target) {
+      row += Math.sign(target - row)
+      add(col, row)
+    }
+    if (col < W - 1) add(col + 1, rows[col + 1])
+  }
+  map.lane = lane
+  map.lanePath = path
+}
+
 function generateElevation(map) {
   if (map.area !== 'ravine') return
-  // Keep the terraces monotonic from the lane outwards so every projected tile
-  // stays visible to hit testing; the sector seed picks the bank height.
+  // Keep the terraces in horizontal bands outside the flat ravine floor so
+  // every projected tile stays visible to hit testing; the seed picks the bank height.
   const outer = ((map.seedSource + Math.floor(map.depth / 3)) & 1) ? 1 : 2
   for (let row = 0; row < H; row++)
     for (let col = 0; col < W; col++) {
       const distance = Math.abs(row - 10)
-      map.elevation[row * W + col] = distance === 0 ? 0 : distance === 1 ? 1 : outer
+      map.elevation[row * W + col] = distance <= 1 ? 0 : distance === 2 ? 1 : outer
     }
 }
 
@@ -155,9 +215,12 @@ export function sectorMap(seed, area, depth = 1) {
     tree: new Uint8Array(W * H),
     terrain: new Array(W * H).fill(null),
     elevation: new Uint8Array(W * H),
+    lane: null,
+    lanePath: null,
     flora: null,
   }
   generateTrees(map, seededRandom(hashSeed(mapSeed, 0x74726565)))
+  generateLane(map)
   generateTerrain(map, seededRandom(hashSeed(mapSeed, 0x74657272)))
   generateElevation(map)
   generateFlora(map)
@@ -241,6 +304,14 @@ export function treeAt(g, i) {
 export function specialAt(g, i) {
   if (!Number.isInteger(i) || i < 0 || i >= g.width * H) return null
   return mapAt(g, i).terrain[localTile(g, i)] ?? null
+}
+export function lanePath(seed, area, depth = 1) {
+  const map = sectorMap(seed, area, depth)
+  return map.lanePath ? [...map.lanePath] : []
+}
+export function laneAt(g, i) {
+  if (!Number.isInteger(i) || i < 0 || i >= g.width * H) return false
+  return !!mapAt(g, i).lane?.[localTile(g, i)]
 }
 
 export const pads = [START + 13 - 2 * W, START + 22 + 2 * W]

@@ -195,11 +195,28 @@ export function landscape(area, depth = 1, seed = 0) {
             b(5, h * 6 + 3, 3, 9, 2, 14, '#566d45')
           }
           if (wooded) continue
-          if (area === 'ravine' && j !== 10) {
-            const h = map.elevation[id] * 8
+          if (area === 'ravine' && map.elevation[id] > 0) {
+            const level = map.elevation[id], h = level * 8
             b(0, 0, 0, 32, h - 2, 32, '#66605b')
-            for (const dx of [-8, 8])
-              b(dx, 0, -Math.sign(j - 10) * 14, 15, h, 5, '#817769', 0.8 + r(5) / 10)
+            const lower = (dc, dr) => {
+              const c = i + dc, rw = j + dr
+              return c >= 0 && c < W && rw >= 0 && rw < H && map.elevation[rw * W + c] < level
+            }
+            // Stop buttresses below the top slab so their upper faces never
+            // sit in the slab plane and z-fight on the raised banks.
+            const buttress = h - 3
+            if (lower(0, 1))
+              for (const dx of [-8, 8])
+                b(dx, 0, 14, 15, buttress, 5, '#817769', 0.8 + r(5) / 10)
+            if (lower(0, -1))
+              for (const dx of [-8, 8])
+                b(dx, 0, -14, 15, buttress, 5, '#817769', 0.8 + r(5) / 10)
+            if (lower(1, 0))
+              for (const dz of [-8, 8])
+                b(14, 0, dz, 5, buttress, 15, '#817769', 0.8 + r(5) / 10)
+            if (lower(-1, 0))
+              for (const dz of [-8, 8])
+                b(-14, 0, dz, 5, buttress, 15, '#817769', 0.8 + r(5) / 10)
             b(0, h - 2, 0, 32, 2, 32, h === 8 ? '#b29975' : grass)
             b(0, h, 0, 30, 0.1, 30, h === 8 ? '#cfb588' : grass, 0.95 + r(3) / 20)
             continue

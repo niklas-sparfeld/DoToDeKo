@@ -5,7 +5,7 @@ import {
   depart, snapshotState, restoreState, sectorStart, sectorEnd,
 } from './public/game.js'
 import { rules, waveSize, heroStats } from './public/config.js'
-import { treeAt } from './public/world.js'
+import { treeAt, lanePath, y } from './public/world.js'
 import { validate } from './catalog.mjs'
 
 function play(g, command, player = 1) {
@@ -315,7 +315,9 @@ test('construction charges follow the player through sales, death, role changes 
   assert.equal(play(g, { kind: 'sell', i }, 2), undefined)
   assert.equal(g.party[0].used, 4)
   assert.equal(build(i), undefined)
-  for (let j = START; j < START + 30; j++) assert.equal(g.next[j], j + 1)
+  const lane = lanePath(g.seed, g.area, g.depth)
+  assert.ok(lane.some(id => y(id) !== 10))
+  for (let n = 0; n < lane.length - 1; n++) assert.equal(g.next[lane[n]], lane[n + 1])
   start(g)
   play(g, { kind: 'sell', i })
   assert.ok(build(i))

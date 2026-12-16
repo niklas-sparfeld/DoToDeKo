@@ -2,7 +2,7 @@ import * as T from './vendor/three.module.min.js'
 import { Batch, body, limb, tower } from './voxels.js'
 import { landscape, road } from './land.js'
 import {
-  elevationAt, cell, regionX, areaAt, sectorOf, localTile,
+  elevationAt, cell, regionX, areaAt, sectorOf, localTile, lanePath,
   modelScale,
   eyeHeight,
   unitHeight,
@@ -168,7 +168,8 @@ export function battlefield(canvas) {
     }
     if (route.at(-1) !== local(end)) {
       route.length = 0
-      for (let col = 0; col < W; col++) route.push(10 * W + col)
+      if (area === 'ravine') route.push(...lanePath(g.seed, area, depth))
+      else for (let col = 0; col < W; col++) route.push(10 * W + col)
     }
     return route
   }

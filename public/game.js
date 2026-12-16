@@ -20,7 +20,7 @@ import { damage, impact, near } from './combat.js'
 // Fixed 20 Hz simulation. Raiders use edges, heroes and champions use world coordinates.
 import { setupLane, cleanLane, fightLane } from './lane.js'
 import {
-  buildableAt, treeAt, specialAt, randomSeed, W, H, START, END, x, y, rocks, position, cell,
+  buildableAt, treeAt, specialAt, laneAt, randomSeed, W, H, START, END, x, y, rocks, position, cell,
   localTile, areaOf, areaAt, sectorStart, sectorEnd, elevationAt, elevation,
 } from './world.js'
 export {
@@ -50,7 +50,7 @@ function routeFor(g, towers, goal, player = false) {
     for (const n of neighbors) {
       if (next[n] !== -1 || blocked.has(n)) continue
       const area = areaOf(g, n)
-      if (!player && area === 'ravine' && y(n, width) !== 10) continue
+      if (!player && area === 'ravine' && !laneAt(g, n)) continue
       if (treeAt(g, n)) continue
       next[n] = i
       queue.push(n)
