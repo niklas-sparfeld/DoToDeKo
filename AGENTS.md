@@ -1,22 +1,33 @@
 # Fast path
 
-Node 24. No package install. Run `node --test` from the root. Serve with `node server.mjs` on loopback port 8080. Restart after server or simulation changes and refresh clients. Check README for LAN play.
+Node 24. No package install. Run `mise x node@24.20.0 -- node --test` from the root. Serve with `node server.mjs` on loopback port 8080. Restart after server or simulation changes and refresh clients. Check README for LAN play.
 
-For content and balance, start with config/README.md and edit only the relevant JSON. Run node catalog.mjs, then node --test. Replay reloads the catalog for all clients. No server restart for JSON edits. Tests include current balance expectations. Review intended differences before changing assertions.
+For content and balance, start with config/README.md and edit only the relevant JSON. Run `node catalog.mjs`, then `node --test`. Replay reloads the catalog for all clients. No server restart for JSON edits. Tests include current balance expectations. Review intended differences before changing assertions.
 
 Read only the files relevant to the change.
 
-- Simulation in public/game.js. public/config.js indexes the current catalog. public/combat.js handles damage. catalog.mjs validates on disk. content.test.mjs covers new content. Plain serializable state, integer tile IDs (row * W + column), fixed 20 Hz. act mutates on success or returns an error string. step advances one tick. Keep both deterministic and free of browser or networking imports. game.test.mjs includes a winning layout.
-- server.mjs owns one in-memory game. SSE /events issues a private per-tab session token for POST /action, then full snapshots. Only the owner gets control events. Pass the session role ('join' for hero, 'fps' for Wisp, undefined for builder) as the third argument to act. hero.test.mjs covers movement, combat and handoff. Add new browser files to the static allowlist. Clients preview, server validates. Keep the entry and every moving unit's destination connected to the keep.
-- public/client.js handles input and HUD. public/choices.js builds loadout controls from config. public/camera.js owns isometric projection, hit testing and viewport math. public/art.js draws the tactical overlay and minimap. public/scene.js renders the shared Three.js world. public/voxels.js batches models at 32 units per tile, public/land.js builds terrain and roads. Skip public/vendor (Three.js 0.174.0). Builder mode is always a free camera with no unit or placement radius. public/index.html and style.css define layout.
+## Simulation
 
-For multiplayer changes, open two tabs, build from both, verify shared gold, select the same tower, upgrade and sell, start, H and P handoffs, disconnect and replay. For layout, check desktop and narrow widths.
+Deterministic and free of browser or networking imports. Plain serializable state, integer tile IDs (row * W + column), fixed 20 Hz. `act` mutates on success or returns an error string. `step` advances one tick.
 
-Keep scope small. Add a second concrete example before generalizing a system. Hero, Wisp and builders share the world. public/world.js holds map constants and coordinate helpers. public/wisp.js handles continuous movement, placement and ray hits. Keep the perspective camera in sync with server aim. Run voxel.test.mjs after changing projection or models. See wisp.test.mjs.
+- public/game.js is the public facade (`fresh`, `act`, `step`, snapshots and re-exported world helpers). Keep its exports stable for callers and tests.
+- public/pathing.js owns routes (`routeFor`, `walkRoute`, `playerRoute`, closest ground, line of sight). public/state.js owns run creation, modes, Journey reveal/remap, checkpoints, snapshot/restore and allowances. public/actions.js owns validated `act` commands, previews, tower build/sell/upgrade, skills and command queueing. public/sim.js owns one tick: movement and queued orders, combat, waves, lane tick and tower fire.
+- public/units.js has shared unit helpers; public/rewards.js death payouts; public/combat.js damage; public/lane.js the Sunken Road; public/ai.js Rook; public/world.js map constants, seeds and terrain queries; public/config.js indexes the loaded catalog. Keep the entry and every moving unit's destination connected to the keep. Keep `g.next` for raiders.
+- Tests: game.test.mjs (winning layout), hero.test.mjs (movement, combat, XP), kits.test.mjs (hero kits), traversal.test.mjs (tower structure rules), content.test.mjs (new JSON content), worldgen.test.mjs (seeds and generated sectors), ai.test.mjs (Rook), journey.test.mjs (modes, reveal, checkpoints), camera.test.mjs and voxel.test.mjs (projection/models). catalog.mjs validates JSON on disk. config/README.md documents content fields.
 
-Tower structure in config/towers.json controls playerRoute in game.js, floorAt and trace in wisp.js, and models in voxels.js. See traversal.test.mjs. Keep g.next for raiders.
+## Server
 
-Role-specific enemies and vertical combat are tested in duel.test.mjs. See public/wisp.js for gravity and projectiles. The winning layout in game.test.mjs now uses Rowan.
+server.mjs owns one in-memory game and persists it to `.bramblewatch-state.json`. SSE `/events` issues a private per-tab seat and session token for `POST /action`, sends the catalog, then full snapshots. Only the seat's commands are applied by `act(game, command, undefined, seat)`. Clients preview, server validates. Static files are discovered from `public/` at startup (`.js`, `.css`, `.html`; dotfiles skipped), so new browser modules need no allowlist edit. Served URLs carry an asset hash and stale clients reload. server.test.mjs covers persistence, asset versions/reload and invalid saves.
+
+## Browser client
+
+- public/client.js holds shared UI state (`app`), menus, snapshot handling, the Journey strip and the render loop. public/net.js owns SSE, seat storage, session token and `send`. public/draft.js owns the deploy/role/relic dialog. public/hud.js updates the HUD and builds tower/skill buttons. public/input.js handles keyboard, pointer, minimap and strip input.
+- public/choices.js builds loadout/item controls. public/camera.js owns isometric projection, hit testing and viewport math. public/art.js draws the tactical overlay and minimap. public/scene.js renders the shared Three.js world. public/voxels.js batches models at 32 units per tile; public/land.js builds terrain and roads. Skip public/vendor (Three.js 0.174.0). Builder mode is always a free camera with no unit or placement radius. public/index.html and style.css define layout.
+- Prefer importing from the owning module (`world.js`, `state.js`, `actions.js`, ...) instead of the game.js facade for new code.
+
+For multiplayer changes, open two tabs, build from both, verify shared gold, select the same tower, upgrade and sell, start, H and P handoffs, disconnect and replay. For layout, check desktop and narrow widths. Run voxel.test.mjs after changing projection or models.
+
+Keep scope small. Add a second concrete example before generalizing a system. Follow the existing module boundaries; new browser files under public/ need no server edit.
 
 # Git
 
