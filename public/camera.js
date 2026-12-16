@@ -173,7 +173,10 @@ export function camera(w, h) {
     view.frontier = frontier
     view.focus(...view.ground(view.a, view.b))
   }
-  view.region = u => Math.max(1, Math.min(view.frontier, 1 + Math.floor((u + 0.5) / W)))
+  view.region = u => {
+    const block = Math.max(0, Math.min(view.frontier - 1, Math.floor((u + 0.5) / W)))
+    return view.frontier - block
+  }
   view.window = () => {
     const [u] = view.ground(view.a, view.b)
     const center = view.region(u)

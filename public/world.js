@@ -39,15 +39,16 @@ export const unitHeight = unitWidth * 1.5
 export const eyeHeight = unitHeight * 0.64
 export const modelScale = (stats) => ((unitWidth * 32) / 19) * (stats.size ?? 1)
 
-// Journey is one continuous map growing rightward from the first keep.
-// Every revealed tile keeps its world position while new land is appended.
-export const regionX = depth => (depth - 1) * W
+// Journey is one continuous map growing leftward from the first keep.
+// Each new frontier opens on the enemy side (the left), shifting earlier sectors right.
+export const regionX = (depth, frontier = 1) => (frontier - depth) * W
 export const origin = () => 0
 export const areas = ['forest', 'ruins', 'ravine']
 export const areaAt = depth => areas[(depth - 1) % areas.length]
 export function sectorOf(g, i) {
   const width = g.width ?? W
-  return Math.floor((i % width) / W) + 1
+  const frontier = g.mode === 'journey' ? g.frontier : 1
+  return frontier - Math.floor((i % width) / W)
 }
 export function localTile(g, i) {
   const width = g.width ?? W
@@ -58,16 +59,12 @@ export function areaOf(g, i) {
 }
 export function globalTile(g, local, depth = 1) {
   const width = g.width ?? W
-  return Math.floor(local / W) * width + (local % W) + regionX(depth)
+  const frontier = g.mode === 'journey' ? g.frontier : 1
+  return Math.floor(local / W) * width + (local % W) + regionX(depth, frontier)
 }
-export const sectorStart = (g, depth = g.frontier) => 10 * (g.width ?? W) + regionX(depth)
-export const sectorEnd = (g, depth = g.frontier) => 10 * (g.width ?? W) + regionX(depth) + W - 1
-// New Journey land opens on the side enemies come from (the right/frontier side).
-// The first keep and every later frontier keep sit on the left; practice modes keep the original right-hand keep.
-export const entryTile = (g, depth = g.frontier) =>
-  g.mode === 'journey' ? sectorEnd(g, depth) : sectorStart(g, depth)
-export const keepTile = (g, depth = g.frontier) =>
-  g.mode === 'journey' ? sectorStart(g, depth) : sectorEnd(g, depth)
+export const sectorStart = (g, depth = g.frontier) =>
+  10 * (g.width ?? W) + regionX(depth, g.mode === 'journey' ? g.frontier : 1)
+export const sectorEnd = (g, depth = g.frontier) => sectorStart(g, depth) + W - 1
 
 const tiles = Array.from({ length: W * H }, (_, i) => i)
 const forest = tiles.filter(i => rocks.includes(i) || Math.abs(y(i) - 10) > 5 + Math.round(Math.sin(x(i))))

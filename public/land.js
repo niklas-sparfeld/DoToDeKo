@@ -147,13 +147,9 @@ function tileGrid(id) {
   return grid
 }
 
-export function landscape(area, depth = 1, journey = false) {
+export function landscape(area, depth = 1) {
   const batches = []
   const groveTiles = new Set(trees(area))
-  // Journey sectors face the newly revealed right-hand frontier: enemies enter on the right
-  // and the keep stays on the left. Practice boards keep their original left-to-right layout.
-  const reverse = journey && area !== 'ruins'
-  const mirror = b => (a, ...rest) => b(-a, ...rest)
   // Cull ground in small groups when looking down the lane.
   for (let a = 0; a < W; a += 6)
     for (let z = 0; z < H; z += 6) {
@@ -228,14 +224,12 @@ export function landscape(area, depth = 1, journey = false) {
                   tile.range ? '#996339' : '#366665',
                 )
           }
-          if (reverse ? id === START : id === END)
-            gate(reverse ? mirror(chunk.at(i - 0.54, j)) : chunk.at(i + 0.54, j), true)
+          if (id === END) gate(chunk.at(i + 0.54, j), true)
         }
       batches.push(chunk)
     }
   const portal = area === 'ruins' ? null : new Batch()
-  if (portal)
-    gate(reverse ? mirror(portal.at(x(END) + 0.23, y(START))) : portal.at(-0.23, y(START)), false)
+  if (portal) gate(portal.at(-0.23, y(START)), false)
   // Separate end caps so adjacent stretches can meet as the camera scrolls.
   const ends = [-1, 1].map(sign => {
     const woods = new Batch()

@@ -1,4 +1,4 @@
-import { cell, x, y, sectorStart, sectorEnd, entryTile } from './world.js'
+import { cell, x, y, sectorStart, sectorEnd, regionX } from './world.js'
 import { configure, rules, waves, currentWave, waveSize, heroStats, skill } from './config.js'
 import { choices, towerDescription, inspect, skillLabel } from './choices.js'
 import { allowance, towerTotals, preview, W, H, START, END } from './game.js'
@@ -100,7 +100,7 @@ function resetView() {
   lastFrame = null
 }
 function homeTile(g) {
-  return g.mode === 'journey' ? sectorStart(g) + 2 : sectorEnd(g) - 2
+  return sectorEnd(g) - 2
 }
 function recenter() {
   if (g.hero.respawn) return focus(homeTile(g))
@@ -517,6 +517,8 @@ function bind(source) {
     }
     if (!previous) focus(sectorStart(snapshot) + 20, snapshot)
     if (previous && journey && snapshot.frontier > previous.frontier) {
+      const [u, v] = view.ground(view.a, view.b)
+      view.focus(u + W, v)
       toast('New land revealed · Choose a relic')
     } else if (previous && previous.phase === 'lost' && journey) {
       toast('Returned to ' + areas[snapshot.area] + ' · Frontier ' + snapshot.frontier)
@@ -599,7 +601,7 @@ document.onkeydown = (e) => {
 }
 document.onkeyup = (e) => {
   if (e.key.toLowerCase() === 'a' && focusOnRelease) {
-    if (hero && keys.has('a')) focus(entryTile(g))
+    if (hero && keys.has('a')) focus(sectorStart(g))
     focusOnRelease = false
   }
   arrows.delete(e.key)
@@ -729,9 +731,9 @@ function journeyView() {
   c.fillRect(0, 0, strip.width, strip.height)
   c.fillStyle = '#b58d50'
   c.fillRect(0, 23, strip.width, 4)
-  for (let d = 0; d < g.frontier; d++) {
-    c.fillStyle = d === g.frontier - 1 ? '#ffda83' : '#a5b88a'
-    c.fillRect(d * W * span + W * span / 2 - 4, 17, 8, 16)
+  for (let d = 1; d <= g.frontier; d++) {
+    c.fillStyle = d === g.frontier ? '#ffda83' : '#a5b88a'
+    c.fillRect(regionX(d, g.frontier) * span + W * span / 2 - 4, 17, 8, 16)
   }
   let uMin = Infinity, uMax = -Infinity
   for (const [px, py] of [[0, 0], [view.w, 0], [view.w, view.h], [0, view.h]]) {

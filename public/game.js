@@ -18,11 +18,11 @@ import { damage, impact, near } from './combat.js'
 import { setupLane, cleanLane, fightLane } from './lane.js'
 import {
   buildable, trees, isTree, W, H, START, END, x, y, rocks, position, cell,
-  localTile, areaOf, areaAt, sectorStart, sectorEnd, entryTile, keepTile, elevationAt, elevation,
+  localTile, areaOf, areaAt, sectorStart, sectorEnd, elevationAt, elevation,
 } from './world.js'
 export {
   W, H, START, END, x, y, rocks, position,
-  localTile, areaOf, areaAt, sectorStart, sectorEnd, entryTile, keepTile, elevationAt,
+  localTile, areaOf, areaAt, sectorStart, sectorEnd, elevationAt,
 }
 export const distance = (a, b) => Math.hypot(x(a) - x(b), y(a) - y(b))
 
@@ -61,10 +61,10 @@ export function route(towers, goal = END, area, player = false) {
   return routeFor({ mode: 'practice', area: area ?? 'forest', width: W }, towers, goal, player)
 }
 // Every tower blocks raiders. Players can cross runes.
-function walkRoute(g, goal = keepTile(g), towers = g.towers) {
+function walkRoute(g, goal = sectorEnd(g), towers = g.towers) {
   return routeFor(g, towers.filter(t => structure(t) !== 'rune'), goal, true)
 }
-export function playerRoute(g, towers = g.towers, goal = keepTile(g)) {
+export function playerRoute(g, towers = g.towers, goal = sectorEnd(g)) {
   return walkRoute(g, goal, towers)
 }
 // Project onto reachable tile interiors. Leave a small margin so rounding
@@ -144,31 +144,45 @@ export function fresh(mode = 'journey', depth = 1) {
     shots: [],
   }
   if (area === 'ruins') setupLane(g)
-  g.next = routeFor(g, g.towers, keepTile(g), false)
+  g.next = routeFor(g, g.towers, sectorEnd(g), false)
   if (mode === 'journey') saveCheckpoint(g)
   return g
 }
 
 function remapTiles(g, oldWidth, newWidth) {
+  // New land is prepended on the left, so every existing column moves right by W.
   const map = i => {
     if (i == null) return i
     const col = i % oldWidth, row = Math.floor(i / oldWidth)
-    return row * newWidth + col
+    return row * newWidth + col + W
+  }
+  const shift = point => {
+    if (point) point[0] += W
+    return point
   }
   for (const t of g.towers) t.i = map(t.i)
   for (const h of g.party) {
     h.i = map(h.i)
     h.to = map(h.to)
+    if (Number.isFinite(h.a)) h.a += W
+    shift(h.destination)
     for (const o of h.orders ?? []) {
       if (o.i != null) o.i = map(o.i)
       if (o.goal != null) o.goal = map(o.goal)
+      if (Number.isFinite(o.a)) o.a += W
     }
   }
   for (const u of [...g.units, ...g.allies]) {
     if (u.i != null) u.i = map(u.i)
     if (u.to != null) u.to = map(u.to)
+    if (Number.isFinite(u.a)) u.a += W
   }
-  for (const s of g.shots) if (s.i != null) s.i = map(s.i)
+  for (const s of g.shots) {
+    if (s.i != null) s.i = map(s.i)
+    shift(s.from)
+    shift(s.target)
+    shift(s.point)
+  }
 }
 
 function onward(g) {
@@ -205,7 +219,7 @@ function onward(g) {
   }
   g.gold += g.relics[2] * 20
   if (g.area === 'ruins') setupLane(g)
-  g.next = routeFor(g, g.towers, keepTile(g), false)
+  g.next = routeFor(g, g.towers, sectorEnd(g), false)
   saveCheckpoint(g)
 }
 
@@ -248,15 +262,12 @@ function deploy(g, player, type) {
   if (!h.respawn) revive(g, h)
 }
 function revive(g, h) {
-  const journey = g.mode === 'journey'
-  const base = keepTile(g)
+  const end = sectorEnd(g)
   const paths = walkRoute(g)
-  const sites = journey
-    ? [base + 2, base + 1, base + 3, base + 2 - g.width, base + 2 + g.width, base]
-    : [base - 2, base - 1, base - 3, base - 2 - g.width, base - 2 + g.width, base]
+  const sites = [end - 2, end - 1, end - 3, end - 2 - g.width, end - 2 + g.width, end]
   const i = sites.find(i => paths[i] >= 0 && !g.allies.some(u => u.structure && u.i === i) &&
     !g.party.some(p => p !== h && !p.respawn && p.i === i))
-  Object.assign(h, station(i ?? base, g.width), { hp: heroStats(h).hp })
+  Object.assign(h, station(i ?? end, g.width), { hp: heroStats(h).hp })
 }
 export function preview(g, i, type = 0, builder) {
   if (!Number.isInteger(i) || i < 0 || i >= g.width * H || !buildable(areaOf(g, i), localTile(g, i)))
@@ -271,10 +282,10 @@ export function preview(g, i, type = 0, builder) {
   for (const h of g.party)
     if (h.active && !h.respawn && (i === h.i || i === h.to)) return heroStats(h).name + ' crossing'
   const towers = [...g.towers, { i, type }]
-  const goal = keepTile(g), start = entryTile(g)
-  const next = routeFor(g, towers, goal, false)
+  const next = routeFor(g, towers, sectorEnd(g), false)
+  const start = sectorStart(g)
   if (next[start] < 0 || g.units.some((u) => next[u.to] < 0)) return 'Keep a path open'
-  const paths = walkRoute(g, goal, towers)
+  const paths = walkRoute(g, sectorEnd(g), towers)
   for (const h of g.party) if (h.active && !h.respawn) {
     if (paths[h.i] < 0 || paths[h.to] < 0 || (h.destination && paths[cell(...h.destination, g.width)] < 0))
       return 'Keep ' + heroStats(h).name + ' connected'
@@ -318,7 +329,7 @@ function manage(g, kind, i, selection) {
     }
     g.gold += sale
     g.towers = [...remaining.values()]
-    g.next = routeFor(g, g.towers, keepTile(g), false)
+    g.next = routeFor(g, g.towers, sectorEnd(g), false)
     return
   }
   if (!cost) return 'Maximum level'
@@ -718,7 +729,7 @@ export function step(g) {
     return
   }
   const wave = currentWave(g)
-  const start = entryTile(g), end = keepTile(g)
+  const start = sectorStart(g), end = sectorEnd(g)
   if (g.spawned < waveSize(g) && (g.tick - g.waveStart) % wave.interval === 0) {
     const type = wave.pattern[g.spawned % wave.pattern.length]
     const stats = rules.wave.enemies[type]

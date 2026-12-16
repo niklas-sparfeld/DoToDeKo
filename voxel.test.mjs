@@ -107,32 +107,6 @@ test('open meadow has fine voxel steps, elevated special tiles and walkways, and
   assert.equal(cleared.ground(11, 8), ground(11, 8))
 })
 
-test('journey puts the portal and keep on the enemy side of each frontier', () => {
-  const span = batch => {
-    let min = Infinity, max = -Infinity
-    for (let i = 0; i < batch.vertices.length; i += 3) {
-      min = Math.min(min, batch.vertices[i])
-      max = Math.max(max, batch.vertices[i])
-    }
-    return [min, max]
-  }
-  const practice = landscape('forest')
-  const journey = landscape('forest', 1, true)
-  assert.ok(span(practice.portal)[1] < 0)
-  assert.ok(span(journey.portal)[0] > W - 1)
-  const terrain = batches => {
-    let min = Infinity, max = -Infinity
-    for (const batch of batches) {
-      const [a, b] = span(batch)
-      min = Math.min(min, a)
-      max = Math.max(max, b)
-    }
-    return [min, max]
-  }
-  assert.ok(terrain(practice.batches)[1] > W)
-  assert.ok(terrain(journey.batches)[0] < -1)
-})
-
 test('ruins paving sits above a single level base with the lane stripe above it', () => {
   const levels = new Set()
   for (const batch of landscape('ruins').batches) {

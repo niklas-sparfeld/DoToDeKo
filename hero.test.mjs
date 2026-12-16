@@ -80,7 +80,7 @@ test('no idle fire, contact damage, five second respawn at keep', () => {
   assert.ok(act(g, { kind: 'move', i: START }))
   for (let n = 0; n < 100; n++) step(g)
   assert.equal(g.party[0].hp, 100)
-  assert.equal(g.party[0].i, START + 2)
+  assert.equal(g.party[0].i, END - 2)
 })
 
 test('free movement accepts sub-tile goals, turns immediately and validates coordinates', () => {
@@ -144,7 +144,7 @@ test('one attack order follows a moving enemy through repeated hits and stops on
     const target = g.units[0]
     assert.equal(act(g, { kind: 'attack', id: target.id }), undefined)
     let hits = 0
-    for (let n = 0; n < 300 && target.hp > 0; n++) {
+    for (let n = 0; n < 100 && target.hp > 0; n++) {
       assert.equal(g.party[0].target, target.id)
       const hp = target.hp
       step(g)

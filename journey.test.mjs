@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   act, fresh, step, START, END, W, x,
-  depart, snapshotState, restoreState, entryTile, keepTile, sectorStart, sectorEnd,
+  depart, snapshotState, restoreState, sectorStart, sectorEnd,
 } from './public/game.js'
 import { rules, waveSize, heroStats } from './public/config.js'
 import { validate } from './catalog.mjs'
@@ -11,7 +11,7 @@ function play(g, command, player = 1) {
   return act(g, command, undefined, player)
 }
 function tile(g, depth, local) {
-  return Math.floor(local / W) * g.width + (local % W) + (depth - 1) * W
+  return Math.floor(local / W) * g.width + (local % W) + (g.frontier - depth) * W
 }
 function move(g, i) {
   assert.equal(play(g, { kind: 'move', i }), undefined)
@@ -79,7 +79,7 @@ test('journey clears four waves, opens a siege and advances into the ravine', ()
   assert.equal(g.area, 'ruins')
   assert.equal(g.party.length, 1)
   assert.equal(g.towers.length, 8)
-  assert.ok(g.towers.some(t => t.i === 10 * g.width + 6))
+  assert.ok(g.towers.some(t => t.i === tile(g, 1, START + 6)))
   const revealedGold = g.gold
   play(g, { kind: 'relic', slot: 2 })
   assert.equal(g.gold, revealedGold + 20)
@@ -116,14 +116,12 @@ test('journey clears four waves, opens a siege and advances into the ravine', ()
 test('journey opens every new frontier on the side enemies enter from', () => {
   const g = fresh('journey')
   const play = command => act(g, command, undefined, 1)
-  assert.equal(entryTile(g), sectorEnd(g))
-  assert.equal(keepTile(g), sectorStart(g))
   assert.equal(play({ kind: 'deploy', type: -1 }), undefined)
   start(g)
   step(g)
   const first = g.units[0]
-  assert.equal(first.i, sectorEnd(g))
-  assert.ok(x(g.next[first.i], g.width) < x(first.i, g.width))
+  assert.equal(first.i, sectorStart(g))
+  assert.ok(x(g.next[first.i], g.width) > x(first.i, g.width))
 
   g.wave = rules.wave.forest.length - 1
   g.spawned = waveSize(g)
@@ -131,9 +129,7 @@ test('journey opens every new frontier on the side enemies enter from', () => {
   step(g)
   assert.equal(g.frontier, 2)
   assert.equal(g.area, 'ruins')
-  assert.equal(entryTile(g), sectorEnd(g))
-  assert.equal(keepTile(g), sectorStart(g))
-  assert.equal(x(sectorStart(g, 2), g.width), x(entryTile(g, 1), g.width) + 1)
+  assert.equal(x(sectorEnd(g, 2), g.width) + 1, x(sectorStart(g, 1), g.width))
 
   play({ kind: 'relic', slot: 1 })
   start(g)
@@ -141,14 +137,13 @@ test('journey opens every new frontier on the side enemies enter from', () => {
   step(g)
   assert.equal(g.frontier, 3)
   assert.equal(g.area, 'ravine')
-  assert.equal(entryTile(g), sectorEnd(g))
-  assert.equal(keepTile(g), sectorStart(g))
+  assert.equal(x(sectorEnd(g, 3), g.width) + 1, x(sectorStart(g, 2), g.width))
   play({ kind: 'relic', slot: 1 })
   start(g)
   step(g)
   const ravineRaider = g.units[0]
-  assert.equal(ravineRaider.i, sectorEnd(g))
-  assert.ok(x(g.next[ravineRaider.i], g.width) < x(ravineRaider.i, g.width))
+  assert.equal(ravineRaider.i, sectorStart(g))
+  assert.ok(x(g.next[ravineRaider.i], g.width) > x(ravineRaider.i, g.width))
 
   g.wave = rules.wave.forest.length - 1
   g.spawned = waveSize(g)
@@ -156,14 +151,10 @@ test('journey opens every new frontier on the side enemies enter from', () => {
   step(g)
   assert.equal(g.frontier, 4)
   assert.equal(g.area, 'forest')
-  assert.equal(x(sectorStart(g, 4), g.width), x(entryTile(g, 3), g.width) + 1)
-
-  const practice = fresh('forest')
-  assert.equal(entryTile(practice), sectorStart(practice))
-  assert.equal(keepTile(practice), sectorEnd(practice))
+  assert.equal(x(sectorEnd(g, 4), g.width) + 1, x(sectorStart(g, 3), g.width))
 })
 
-test('journey Sunken Road pushes rightward into the new frontier', () => {
+test('journey Sunken Road pushes leftward into the new frontier', () => {
   const g = fresh('journey')
   play(g, { kind: 'deploy', type: -1 })
   g.wave = rules.wave.forest.length - 1
@@ -176,12 +167,12 @@ test('journey Sunken Road pushes rightward into the new frontier', () => {
   assert.equal(g.frontier, 2)
   const allyNexus = g.allies.find(u => u.structure === 'Nexus' && u.sector === 2)
   const enemyNexus = g.units.find(u => u.structure === 'Nexus' && u.sector === 2)
-  assert.equal(allyNexus.i, tile(g, 2, START + 1))
-  assert.equal(enemyNexus.i, tile(g, 2, START + W - 2))
-  assert.ok(allyNexus.a < enemyNexus.a)
+  assert.equal(allyNexus.i, tile(g, 2, START + W - 2))
+  assert.equal(enemyNexus.i, tile(g, 2, START + 1))
+  assert.ok(allyNexus.a > enemyNexus.a)
   depart(g, 1)
   assert.equal(play(g, { kind: 'deploy', type: 0 }), undefined)
-  assert.equal(g.party[0].i, tile(g, 2, START + 2))
+  assert.equal(g.party[0].i, tile(g, 2, START + 28))
   start(g)
   g.tick = 0
   step(g)
@@ -189,11 +180,11 @@ test('journey Sunken Road pushes rightward into the new frontier', () => {
   const enemyCreep = g.units.find(u => !u.structure && u.type !== 'champion')
   assert.ok(allyCreep && enemyCreep)
   const allyBefore = allyCreep.a, enemyBefore = enemyCreep.a
-  assert.ok(allyBefore > allyNexus.a && allyBefore < allyNexus.a + 1)
-  assert.ok(enemyBefore < enemyNexus.a && enemyBefore > enemyNexus.a - 1)
+  assert.ok(allyBefore < allyNexus.a && allyBefore > allyNexus.a - 1)
+  assert.ok(enemyBefore > enemyNexus.a && enemyBefore < enemyNexus.a + 1)
   step(g)
-  assert.ok(allyCreep.a > allyBefore)
-  assert.ok(enemyCreep.a < enemyBefore)
+  assert.ok(allyCreep.a < allyBefore)
+  assert.ok(enemyCreep.a > enemyBefore)
   const practice = fresh('ruins')
   assert.equal(practice.units.find(u => u.structure === 'Nexus').a, 1)
   assert.equal(practice.allies.find(u => u.structure === 'Nexus').a, W - 2)
@@ -473,7 +464,6 @@ test('journey is one continuous map with shared gold, health, defenses and relic
   const g = fresh('journey')
   play(g, { kind: 'deploy', type: -1 })
   const oldSite = START + 25
-  walkTo(g, oldSite + 1)
   assert.equal(play(g, { kind: 'build', i: oldSite }), undefined)
   for (let n = 0; n < rules.wave.buildTicks; n++) step(g)
   assert.equal(play(g, { kind: 'upgrade', i: oldSite }), undefined)
@@ -556,7 +546,6 @@ test('walking keeps planning charges and replay restores the last reveal', () =>
   assert.ok(g.reward)
   const goldAtReveal = g.gold
   play(g, { kind: 'relic', slot: 1 })
-  g.countdown = 2000
   const pad = tile(g, 2, START + 22 + 2 * W)
   walkTo(g, tile(g, 2, START + 28))
   assert.equal(play(g, { kind: 'build', i: pad }), undefined)
@@ -592,7 +581,6 @@ test('a lost journey restores the exact area-reveal checkpoint, rolling back lat
   const g = fresh('journey')
   play(g, { kind: 'deploy', type: -1 })
   const site = START + 25
-  walkTo(g, site + 1)
   assert.equal(play(g, { kind: 'build', i: site }), undefined)
   for (let n = 0; n < rules.wave.buildTicks; n++) step(g)
   assert.equal(play(g, { kind: 'upgrade', i: site }), undefined)
@@ -697,12 +685,12 @@ test('queued global walks retain precise targets and can be interrupted', () => 
   g.spawned = waveSize(g)
   step(g)
   play(g, { kind: 'relic', slot: 1 })
-  const targetA = 11.2 + W
+  const targetA = 11.2
   const there = { kind: 'move', i: tile(g, 2, START + 11), a: targetA, b: 10.1 }
   assert.equal(play(g, there), undefined)
   for (let n = 0; n < 8; n++) step(g)
   assert.equal(play(g, { kind: 'move', i: tile(g, 1, START + 25) }), undefined)
-  for (let n = 0; n < 120; n++) step(g)
+  for (let n = 0; n < 60; n++) step(g)
   assert.equal(h.i, tile(g, 1, START + 25))
   assert.equal(play(g, there), undefined)
   assert.equal(play(g, { kind: 'move', i: tile(g, 1, START + 4), queue: true }), undefined)

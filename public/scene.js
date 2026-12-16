@@ -3,13 +3,11 @@ import { Batch, body, limb, tower } from './voxels.js'
 import { landscape, road } from './land.js'
 import {
   elevation, elevationAt, cell, regionX, areaAt, sectorOf, localTile,
-  entryTile, keepTile,
   modelScale,
   eyeHeight,
   unitHeight,
   W,
   START,
-  END,
   H,
   x,
   y,
@@ -122,7 +120,7 @@ export function battlefield(canvas) {
   const sectorArea = (g, depth) => g.mode === 'journey' ? areaAt(depth) : g.area
   const towerDepth = (g, t) => g.mode === 'journey' ? sectorOf(g, t.i) : 1
   const localIndex = (g, i, depth) =>
-    y(i, g.width) * W + (x(i, g.width) - regionX(depth))
+    y(i, g.width) * W + (x(i, g.width) - regionX(depth, g.frontier))
 
   function visibleDepths(g, view) {
     if (g.mode !== 'journey' || g.frontier <= 1) return [1]
@@ -132,10 +130,10 @@ export function battlefield(canvas) {
       minU = Math.min(minU, u)
       maxU = Math.max(maxU, u)
     }
-    const lo = Math.max(1, Math.floor((minU + 0.5) / W))
-    const hi = Math.min(g.frontier, Math.floor((maxU + 0.5) / W) + 1)
+    const lo = Math.max(0, Math.floor((minU + 0.5) / W))
+    const hi = Math.min(g.frontier - 1, Math.floor((maxU + 0.5) / W) + 1)
     const depths = []
-    for (let d = lo; d <= hi; d++) depths.push(d)
+    for (let block = lo; block <= hi; block++) depths.push(g.frontier - block)
     if (!depths.length) depths.push(g.frontier)
     return depths
   }
@@ -143,10 +141,10 @@ export function battlefield(canvas) {
   function routeForSector(g, depth, source) {
     const area = sectorArea(g, depth)
     if (area === 'ruins') return null
-    const left = regionX(depth)
+    const left = regionX(depth, g.frontier)
     const local = i => y(i, g.width) * W + (x(i, g.width) - left)
-    const start = entryTile(g, depth)
-    const end = keepTile(g, depth)
+    const start = 10 * g.width + left
+    const end = start + W - 1
     const trace = (from, to) => {
       const route = [local(from)]
       const seen = new Set([from])
@@ -163,16 +161,14 @@ export function battlefield(canvas) {
       return route
     }
     let route = trace(start, end)
-    // Older sectors route toward the newest frontier, so their stored path points back at the entry.
+    // Older sectors route toward the newest frontier on the left, so their path points back to the entry.
     if (route.at(-1) !== local(end)) {
       const reverse = trace(end, start)
       route = reverse.at(-1) === local(start) ? reverse.reverse() : []
     }
     if (route.at(-1) !== local(end)) {
       route.length = 0
-      const cols = Array.from({ length: W }, (_, col) => col)
-      if (x(start, g.width) === left + W - 1) cols.reverse()
-      for (const col of cols) route.push(10 * W + col)
+      for (let col = 0; col < W; col++) route.push(10 * W + col)
     }
     return route
   }
@@ -206,21 +202,21 @@ export function battlefield(canvas) {
         group.forts = new T.Group()
         group.grid = new T.LineSegments(new T.BufferGeometry(), gridMaterial)
         group.add(group.forts, group.grid)
-        if (g.mode === 'journey') group.position.x = regionX(depth)
-        const { batches, portal, ends } = landscape(area, depth, g.mode === 'journey')
+        const { batches, portal, ends } = landscape(area, depth)
         for (const batch of batches) fixed(group, batch.geometry())
         group.portal = portal && fixed(group, portal.geometry())
         group.entrance = ends && fixed(group, ends[0].geometry())
         group.exit = ends && fixed(group, ends[1].geometry())
         renderer.shadowMap.needsUpdate = true
       }
+      if (g.mode === 'journey') group.position.x = regionX(depth, g.frontier)
       group.grid.visible = !!showGrid && area !== 'ruins'
       const towers = g.towers.filter(t => towerDepth(g, t) === depth)
       const layout = towers.map(t => `${t.i}/${t.level}/${t.type}/${!!t.building}`).join('/')
       if (layout !== group.layout) {
         group.forts.clear()
         for (const t of towers) {
-          const mesh = fixed(group.forts, fort(t.type, t.level), x(t.i, g.width) - regionX(depth), y(t.i, g.width))
+          const mesh = fixed(group.forts, fort(t.type, t.level), x(t.i, g.width) - regionX(depth, g.frontier), y(t.i, g.width))
           mesh.position.y = elevation(area, t.i, g.width)
           if (t.building) mesh.scale.y = 0.4
         }
@@ -247,8 +243,8 @@ export function battlefield(canvas) {
       }
     }
     for (const [depth, group] of terrainGroups) {
-      if (group.entrance) group.entrance.visible = depth === 1
-      if (group.exit) group.exit.visible = depth === g.frontier
+      if (group.entrance) group.entrance.visible = depth === g.frontier
+      if (group.exit) group.exit.visible = depth === 1
       if (group.portal) group.portal.visible = depth === g.frontier
     }
   }
@@ -287,7 +283,8 @@ export function battlefield(canvas) {
   }
   function depthAtX(g, a) {
     if (g.mode !== 'journey') return 1
-    return Math.max(1, Math.min(g.frontier, Math.floor((a + 0.5) / W) + 1))
+    const block = Math.max(0, Math.min(g.frontier - 1, Math.floor((a + 0.5) / W)))
+    return g.frontier - block
   }
   function character(u, ally, time, g, escort = false) {
     const stats = ally ? heroStats(u) : enemy(u)
@@ -307,7 +304,7 @@ export function battlefield(canvas) {
     const [a, b] = position(u, width)
     const depth = depthAtX(g, a)
     const group = terrainGroups.get(depth)
-    const localA = g.mode === 'journey' ? a - regionX(depth) : a
+    const localA = g.mode === 'journey' ? a - regionX(depth, g.frontier) : a
     const turf = group?.ground?.(localA, b) ?? 0
     const floor = (u.i != null ? elevationAt(g, u.i) : 0) + turf
     const h = Math.max(u.z ?? floor, turf)
@@ -402,12 +399,10 @@ export function battlefield(canvas) {
     }
     const front = terrainGroups.get(g.frontier)
     if (front?.portal?.visible) {
-      const offset = regionX(g.frontier)
-      const right = g.mode === 'journey'
-      const side = right ? -1 : 1
+      const offset = regionX(g.frontier, g.frontier)
       for (let i = 0; i < 14; i++)
         spark(
-          offset + x(right ? END : START) + side * (0.02 + 0.26 * Math.cos(i)),
+          offset + x(START) + 0.02 + 0.26 * Math.cos(i),
           (time + i * 0.37) % 1.9,
           y(START) + 0.53 * Math.sin(i * 17),
           0.053,

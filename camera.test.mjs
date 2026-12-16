@@ -116,19 +116,19 @@ test('journey panning, drag and rotation keep the same world point across a grow
   const view = camera(1280, 800)
   view.setFrontier(35)
   view.focus(-10000, 10)
-  assert.equal(view.window().center, 1)
-  view.focus(10000, 10)
   assert.equal(view.window().center, 35)
-  view.focus(regionX(11) + 2.4, 9.2)
+  view.focus(10000, 10)
+  assert.equal(view.window().center, 1)
+  view.focus(regionX(11, 35) + 2.4, 9.2)
   view.rotate(-0.74, 0.9)
   view.zoom(1.7, 720, 340)
   const point = view.ground(...view.world(720, 340))
   assert.equal(view.region(point[0]), 11)
   const before = [view.a, view.b]
   for (const depth of [3, 4, 11, 12]) {
-    const local = localView(view, regionX(depth))
+    const local = localView(view, regionX(depth, 35))
     const [u, v] = local.ground(...view.world(720, 340))
-    assert.ok(Math.hypot(u + regionX(depth) - point[0], v - point[1]) < 1e-8)
+    assert.ok(Math.hypot(u + regionX(depth, 35) - point[0], v - point[1]) < 1e-8)
   }
   assert.deepEqual([view.a, view.b], before)
   const [a, b] = view.ground(...view.world(720, 340))
@@ -144,15 +144,15 @@ test('journey panning, drag and rotation keep the same world point across a grow
 test('both sides of a Journey seam project to one line at every camera angle', () => {
   const view = camera(1280, 800)
   view.setFrontier(30)
-  const east = localView(view, regionX(20))
-  const west = localView(view, regionX(21))
-  view.focus(regionX(21) - 0.5, 10)
+  const left = localView(view, regionX(21, 30))
+  const right = localView(view, regionX(20, 30))
+  view.focus(regionX(20, 30) - 0.5, 10)
   for (const angle of [-1.4, -0.5, 0, 1.8]) {
     view.rotate(angle, 0.9)
-    assert.deepEqual(east.project(W - 0.5, 10), west.project(-0.5, 10))
-    assert.equal(east.tile(...east.project(W - 1, 10)), END)
-    assert.equal(west.tile(...west.project(0, 10)), START)
+    assert.deepEqual(left.project(W - 0.5, 10), right.project(-0.5, 10))
+    assert.equal(left.tile(...left.project(W - 1, 10)), END)
+    assert.equal(right.tile(...right.project(0, 10)), START)
     const bank = END - 2 * W
-    assert.equal(west.tile(...west.surfaceCenter(bank, 'ravine'), 'ravine'), bank)
+    assert.equal(left.tile(...left.surfaceCenter(bank, 'ravine'), 'ravine'), bank)
   }
 })
