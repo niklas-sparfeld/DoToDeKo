@@ -1,5 +1,6 @@
 import { rules, heroStats, item, enemy, awardXp } from './config.js'
 import { W, cell, position } from './world.js'
+import { spawnChampion, controlChampion, grantChampionXp } from './ai.js'
 
 function fighter(g, a, b, hp, type = 'raider') {
   const i = cell(a, b, g.width)
@@ -10,6 +11,8 @@ function fighter(g, a, b, hp, type = 'raider') {
 export function setupLane(g) {
   const l = rules.wave.lane
   const offset = 0
+  if (!Number.isInteger(g.aiLevel)) g.aiLevel = 1
+  if (!Number.isFinite(g.aiXp)) g.aiXp = 0
   for (const side of [g.units, g.allies]) {
     for (const apart of [10, 5, 1]) {
       const local = side === g.units ? apart : W - 1 - apart
@@ -31,6 +34,13 @@ export function cleanLane(g) {
       if (side === g.units && !u.structure) {
         const [a, b] = position(u, g.width)
         awardXp(g, enemy(u).xp ?? 0, a, b)
+      }
+      if (side === g.allies && !u.structure) {
+        const [a, b] = position(u, g.width)
+        const champion = g.units.find(v => v.type === 'champion' && v.hp > 0)
+        const reach = rules.loadouts.leveling.xpRange ?? 12
+        if (champion && Math.hypot(champion.a - a, champion.b - b) <= reach)
+          grantChampionXp(g, enemy(u).xp ?? 0)
       }
       if (u.structure === 'Nexus') {
         if (side === g.units) g.cleared = true
@@ -54,6 +64,7 @@ function strike(g, u, target, attack, friendly) {
       target.respawn = rules.wave.respawn
       target.target = target.destination = null
       target.moving = false
+      if (!friendly && u.type === 'champion') grantChampionXp(g, 80)
     }
   } else target.hp -= attack
   g.shots.push({ from: position(u, g.width), target: position(target, g.width), height: u.structure ? 1 : 0.3,
@@ -65,9 +76,8 @@ function push(g, side, foes, direction) {
   const offset = 0
   const right = offset + W - 1
   for (const u of side) {
-    if (u.hp <= 0 || u.structure === 'Nexus') continue
-    const rook = u.type === 'champion'
-    const range = u.structure ? l.towerRange : rook ? 2 : 1.15
+    if (u.hp <= 0 || u.structure === 'Nexus' || u.type === 'champion') continue
+    const range = u.structure ? l.towerRange : 1.15
     // Towers draw fire onto escort creeps before targeting heroes.
     let target, best = Infinity
     for (const v of foes) {
@@ -85,9 +95,9 @@ function push(g, side, foes, direction) {
     u.facing = Math.atan2(dx, dy)
     u.moving = false
     if (target && d <= range) {
-      strike(g, u, target, u.structure ? l.towerAttack : rook ? l.championAttack : l.creepAttack, direction < 0)
+      strike(g, u, target, u.structure ? l.towerAttack : l.creepAttack, direction < 0)
     } else if (!u.structure) {
-      const speed = rook ? 0.1 : 0.065
+      const speed = 0.065
       u.a = Math.max(offset, Math.min(right, u.a + speed * dx / d))
       u.b += speed * dy / d
       u.i = u.to = cell(u.a, u.b, g.width)
@@ -99,8 +109,7 @@ function push(g, side, foes, direction) {
 export function fightLane(g) {
   const l = rules.wave.lane
   const offset = 0
-  if (g.tick === g.reviveAt)
-    g.units.push({ ...fighter(g, offset + 1, 10, l.championHP, 'champion'), id: ++g.serial })
+  if (g.tick === g.reviveAt) spawnChampion(g)
   if (g.tick % l.interval === 0) {
     // A growing vanguard breaks the stalemate if the hero stays home.
     const wave = g.tick / l.interval
@@ -115,6 +124,9 @@ export function fightLane(g) {
   }
   push(g, g.allies, g.units, -1)
   push(g, g.units, [...g.allies, ...g.party.filter(h => !h.respawn)], 1)
+  for (const u of g.units)
+    if (u.type === 'champion' && u.hp > 0)
+      controlChampion(g, u, target => strike(g, u, target, u.attack, false))
   cleanLane(g)
   g.tick++
 }

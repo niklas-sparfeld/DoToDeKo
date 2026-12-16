@@ -33,7 +33,7 @@ The **Menu** button at the top opens the main menu. From there you can restart t
 
 The two gold crosses are the only building sites. As a builder, click a damaged allied tower or nexus nearby to restore up to 35 HP for 5 gold.
 
-Follow teal creeps leftward toward the red nexus. Right-click a target or its nameplate to chase and attack. Stay behind creeps inside red tower rings. Destroy the outer tower, inner tower and nexus in order. Both heroes respawn. Rook returns after eight seconds and purple armored vanguards arrive from the ninth creep wave, growing modestly to a HP cap instead of snowballing every wave. Losing your own nexus ends the run. Nearby enemy deaths grant hero XP here as well as in defense waves.
+Follow teal creeps leftward toward the red nexus. Right-click a target or its nameplate to chase and attack. Stay behind creeps inside red tower rings. Destroy the outer tower, inner tower and nexus in order. Both heroes respawn. Rook lanes back like an opposing champion: he last-hits and pushes with his wave, trades with red skill windups you can sidestep, backs off to recall when low, respects tower fire without creeps, and levels with your party and nearby kills. Purple armored vanguards arrive from the ninth creep wave, growing modestly to a HP cap instead of snowballing every wave. Losing your own nexus ends the run. Nearby enemy deaths grant hero XP here as well as in defense waves.
 
 ## Builder controls
 

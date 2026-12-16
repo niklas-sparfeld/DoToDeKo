@@ -112,6 +112,7 @@ const files = {
   '/vendor/three.module.min.js': 'vendor/three.module.min.js',
   '/vendor/three.core.min.js': 'vendor/three.core.min.js',
   '/lane.js': 'lane.js',
+  '/ai.js': 'ai.js',
   '/game.js': 'game.js',
   '/camera.js': 'camera.js',
   '/art.js': 'art.js',

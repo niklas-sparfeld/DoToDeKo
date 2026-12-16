@@ -271,24 +271,25 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor) {
     bar(pointOf(u), u.z ?? elev(u.i), u.structure ? 1.9 : 0.68, u.hp / u.max, '#57ffdf')
   for (const plate of heroPlates(g.units, g.party, z, g, view)) {
     const { a, b, u, stats, max, color } = plate
+    const status = u.type === 'champion'
+      ? u.state === 'recall' ? ' · Recalling' : u.state === 'retreat' ? ' · Low HP' : ''
+      : ''
+    const label = u.locked ? stats.name + ' · Locked'
+      : u.player ? stats.name + ' · Lv ' + (u.level ?? 1) + (u === hro ? ' · You' : ' · ' + u.player)
+        : stats.name + (u.level ? ' · Lv ' + u.level : '') + status
     c.save()
     c.translate(a, b)
     c.scale(1 / z, 1 / z)
-    box(-45, -27, 90, 27, '#101925ed')
-    box(-43, -9, 86, 7, '#4b303a')
-    box(-43, -9, Math.ceil(86 * u.hp / max), 7, color)
-    for (let n = 1; n < 5; n++) box(-43 + n * 17.2, -9, 1, 7, '#12182299')
-    c.fillStyle = '#ffffff'
     c.font = 'bold 12px system-ui'
     c.textAlign = 'center'
-    c.fillText(
-      u.locked ? stats.name + ' · Locked'
-        : u.player ? stats.name + ' · Lv ' + (u.level ?? 1) + (u === hro ? ' · You' : ' · ' + u.player)
-          : stats.name,
-      0,
-      -13,
-      82,
-    )
+    const width = Math.max(90, Math.ceil(c.measureText(label).width) + 18)
+    box(-width / 2, -27, width, 27, '#101925ed')
+    const fill = width - 4
+    box(-width / 2 + 2, -9, fill, 7, '#4b303a')
+    box(-width / 2 + 2, -9, Math.ceil(fill * u.hp / max), 7, color)
+    for (let n = 1; n < 5; n++) box(-width / 2 + 2 + n * fill / 5, -9, 1, 7, '#12182299')
+    c.fillStyle = '#ffffff'
+    c.fillText(label, 0, -13, width - 8)
     c.restore()
   }
 }

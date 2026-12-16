@@ -1,0 +1,172 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { fresh, act as action, step, W } from './public/game.js'
+import { rules, heroStats } from './public/config.js'
+import { cell } from './public/world.js'
+import { championSkill } from './public/ai.js'
+
+function play(g, command, player = 1) {
+  return action(g, command, undefined, player)
+}
+function creep(g, a, b, hp) {
+  const i = cell(a, b, g.width)
+  return { a, b, i, to: i, type: 'raider', max: hp, hp, ready: 0, sector: 1 }
+}
+function place(g, u, a, b) {
+  Object.assign(u, {
+    a, b, i: cell(a, b, g.width), to: cell(a, b, g.width),
+    destination: null, target: null, orders: [], moving: false,
+  })
+}
+function arena(type = 0) {
+  const g = fresh('ruins')
+  assert.equal(play(g, { kind: 'deploy', type }), undefined)
+  g.countdown = 1
+  step(g)
+  step(g)
+  g.units = g.units.filter(u => u.structure || u.type === 'champion')
+  g.allies = g.allies.filter(u => u.structure)
+  for (const s of [...g.units, ...g.allies]) if (s.structure) s.ready = 1e9
+  const h = g.party[0]
+  const rook = g.units.find(u => u.type === 'champion')
+  assert.ok(rook)
+  return { g, h, rook }
+}
+
+test('Rook telegraphs Quake and a moving hero can dodge it', () => {
+  for (const dodge of [false, true]) {
+    const { g, h, rook } = arena(0)
+    place(g, h, 14.8, 10)
+    place(g, rook, 12.5, 10)
+    rook.ready = 1e9
+    let pending = null, hpBefore = h.hp
+    for (let n = 0; n < 100; n++) {
+      step(g)
+      if (rook.cast && !pending) {
+        pending = { ...rook.cast }
+        hpBefore = h.hp
+        if (dodge) assert.equal(play(g, { kind: 'move', i: cell(17, 10, g.width) }), undefined)
+        assert.ok(g.shots.some(s => s.cast && s.radius === rules.loadouts.skills.quake.radius))
+      } else if (pending && !rook.cast) break
+    }
+    assert.ok(pending, 'Rook casts a skill')
+    assert.equal(pending.slot, 0)
+    if (dodge) {
+      assert.equal(h.hp, hpBefore)
+      assert.ok(h.a > 16)
+    } else {
+      const expected = rules.loadouts.skills.quake.attack
+      assert.equal(h.hp, hpBefore - expected)
+    }
+  }
+})
+
+test('Rook unlocks area skills and leads a moving hero with the cast', () => {
+  const g = fresh('ruins')
+  assert.equal(play(g, { kind: 'deploy', type: 0 }), undefined)
+  const h = g.party[0]
+  Object.assign(h, { level: 3, points: 0, hp: heroStats(h).hp })
+  g.countdown = 1
+  step(g)
+  step(g)
+  g.units = g.units.filter(u => u.structure || u.type === 'champion')
+  g.allies = g.allies.filter(u => u.structure)
+  for (const s of [...g.units, ...g.allies]) if (s.structure) s.ready = 1e9
+  place(g, h, 15.2, 10)
+  h.destination = [18, 10]
+  const rook = g.units.find(u => u.type === 'champion')
+  place(g, rook, 12, 10)
+  rook.ready = 1e9
+  let cast = null
+  for (let n = 0; n < 30 && !cast; n++) {
+    step(g)
+    if (rook.cast) cast = { ...rook.cast, heroX: h.a }
+  }
+  assert.ok(cast)
+  assert.equal(cast.slot, 2)
+  assert.equal(cast.shape, 'circle')
+  assert.ok(cast.point[0] > cast.heroX + 1, 'aims ahead of the moving hero')
+  const from = cast.from[0]
+  const distance = cast.point[0] - from
+  assert.ok(distance > 3 && distance <= rules.loadouts.skills.nova.range)
+})
+
+test('Rook last-hits a low creep before pushing and earns nearby lane XP', () => {
+  const { g, h, rook } = arena(0)
+  place(g, h, 28, 10)
+  place(g, rook, 12.5, 10)
+  rook.ready = g.tick
+  rook.skillReady = [1e9, 1e9, 1e9, 1e9]
+  const low = creep(g, 13.4, 10, 1)
+  const full = creep(g, 13.8, 9.5, rules.wave.lane.creepHP)
+  g.allies.push(low, full)
+  step(g)
+  assert.ok(!g.allies.includes(low))
+  assert.equal(full.hp, full.max)
+  assert.ok(rook.ready > g.tick)
+  assert.equal(g.aiXp, rules.wave.enemies.raider.xp)
+})
+
+test('Rook refuses to stand in tower fire without his own creeps', () => {
+  const { g, h, rook } = arena(0)
+  place(g, h, 28, 10)
+  place(g, rook, 16, 10)
+  rook.ready = 1e9
+  rook.skillReady = [1e9, 1e9, 1e9, 1e9]
+  const tower = g.allies.find(u => u.structure === 'Tower' && u.a === 20)
+  const hp = tower.hp
+  tower.ready = 0
+  for (let n = 0; n < 30; n++) step(g)
+  assert.ok(Math.hypot(rook.a - tower.a, rook.b - tower.b) > rules.wave.lane.towerRange)
+  assert.ok(rook.a < 15)
+  assert.equal(tower.hp, hp)
+})
+
+test('Rook retreats at low health, recalls behind his towers and returns healed', () => {
+  const { g, h, rook } = arena(0)
+  place(g, h, 22, 10)
+  place(g, rook, 14.5, 10)
+  rook.hp = 20
+  rook.ready = 1e9
+  rook.skillReady = [1e9, 1e9, 1e9, 1e9]
+  let sawRetreat = false, sawRecall = false, returned = false
+  for (let n = 0; n < 500; n++) {
+    step(g)
+    if (rook.state === 'retreat') sawRetreat = true
+    if (rook.state === 'recall') sawRecall = true
+    if (sawRecall && rook.state === 'lane' && rook.hp === rook.max) {
+      returned = true
+      break
+    }
+  }
+  assert.ok(sawRetreat)
+  assert.ok(sawRecall)
+  assert.ok(returned)
+  assert.equal(rook.hp, rook.max)
+  assert.ok(rook.a < 4)
+})
+
+test('Rook levels with the party and unlocks his skill ranks', () => {
+  const g = fresh('ruins')
+  assert.equal(play(g, { kind: 'deploy', type: 0 }), undefined)
+  const h = g.party[0]
+  Object.assign(h, { level: 5, points: 0, hp: heroStats(h).hp })
+  g.countdown = 1
+  step(g)
+  step(g)
+  g.units = g.units.filter(u => u.structure || u.type === 'champion')
+  g.allies = g.allies.filter(u => u.structure)
+  const rook = g.units.find(u => u.type === 'champion')
+  assert.equal(rook.level, 5)
+  assert.equal(rook.max, rules.wave.lane.championHP + 4 * 14)
+  assert.equal(rook.attack, rules.wave.lane.championAttack + 4 * 2)
+  assert.equal(championSkill(rook, 0).rank, 2)
+  assert.equal(championSkill(rook, 3), null)
+  g.aiLevel = 6
+  assert.equal(championSkill({ level: 6 }, 3).rank, 1)
+  place(g, h, 28, 10)
+  place(g, rook, 12, 10)
+  g.allies.push(creep(g, 12.5, 10, 0))
+  step(g)
+  assert.equal(g.aiXp, rules.wave.enemies.raider.xp)
+})

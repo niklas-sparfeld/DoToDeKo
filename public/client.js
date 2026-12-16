@@ -316,10 +316,13 @@ function updateBattle(g) {
   const wave = currentWave(g)
   $('phase').textContent = ended() ? 'Defeat' : lane ? 'Sunken Road' : g.area === 'ravine' && wave === waves(g)[0] ? 'The Ravine' : wave.name
   const threats = []
+  const rook = g.units.find(u => u.type === 'champion' && u.hp > 0)
   if (g.paused) threats.push('Paused · Resume to continue')
   else if (lane && !ended()) {
     if (!g.party.length && !g.hero.active) threats.push('Paused · H to deploy')
     else if (!playing) threats.push('Escort teal creeps · Right-click red towers, then the nexus')
+    else if (rook?.state === 'recall') threats.push('Rook is recalling · Push the lane')
+    else if (rook?.state === 'retreat') threats.push('Rook is retreating · Siege the tower')
     else if (g.units.some(u => u.type === 'guard')) threats.push('Armored vanguard · Stop the push')
     else if (g.reviveAt > g.tick) threats.push('Rook returns in ' + Math.ceil((g.reviveAt - g.tick) / 20) + 's')
   } else if (g.area === 'ravine' && !playing && !ended()) {
