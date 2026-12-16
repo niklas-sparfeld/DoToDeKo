@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, step, START, END, W } from './public/game.js'
-import { rules, heroStats, skill, skillRank, xpForLevel, gainXp } from './public/config.js'
+import {
+  rules, heroStats, skill, skillRank, xpForLevel, gainXp, xpScale, expectedLevel, areasRevealed,
+} from './public/config.js'
 
 import { act as action } from './public/game.js'
 
@@ -282,17 +284,38 @@ test('self-cast centers area skills on the hero and rejects lines', () => {
   assert.equal(h.cool[0], rules.loadouts.skills.starfall.delay)
 })
 
-test('max level caps XP and stops granting skill points', () => {
+test('XP gain soft-caps above the area expected level without a hard cap', () => {
   const g = party()
   const [h] = g.party
-  const max = rules.loadouts.leveling.maxLevel
-  Object.assign(h, { level: max - 1, xp: 0, points: 0 })
-  gainXp(g, h, xpForLevel(max - 1) * 10)
-  assert.equal(h.level, max)
+  const { levelsPerArea, overLevelScale, minXpScale } = rules.loadouts.leveling
+  assert.equal(areasRevealed(g), 1)
+  assert.equal(expectedLevel(g), levelsPerArea)
+  assert.equal(xpScale(g, h), 1)
+  const expected = expectedLevel(g)
+  Object.assign(h, { level: expected - 1, xp: 0, points: 0 })
+  gainXp(g, h, xpForLevel(expected - 1))
+  assert.equal(h.level, expected)
   assert.equal(h.points, 1)
-  assert.equal(h.xp, 0)
-  gainXp(g, h, 500)
-  assert.equal(h.level, max)
-  assert.equal(h.points, 1)
-  assert.equal(h.xp, 0)
+  assert.equal(xpScale(g, h), overLevelScale)
+  Object.assign(h, { level: expected, xp: 0 })
+  gainXp(g, h, 10)
+  assert.ok(Math.abs(h.xp - 10 * overLevelScale) < 1e-9)
+  Object.assign(h, { level: expected + 1, xp: 0 })
+  assert.ok(Math.abs(xpScale(g, h) - Math.max(minXpScale, overLevelScale ** 2)) < 1e-9)
+  Object.assign(h, { level: expected + 50, xp: 0 })
+  assert.equal(xpScale(g, h), minXpScale)
+  Object.assign(h, { level: expected, xp: 0, points: 0 })
+  gainXp(g, h, 1e6)
+  assert.ok(h.level > 12)
+  assert.equal(h.points, h.level - expected)
+  g.frontier = 2
+  assert.equal(areasRevealed(g), 2)
+  assert.equal(expectedLevel(g), 2 * levelsPerArea)
+  Object.assign(h, { level: 2 * levelsPerArea - 1, xp: 0 })
+  assert.equal(xpScale(g, h), 1)
+  Object.assign(h, { level: 2 * levelsPerArea, xp: 0 })
+  assert.equal(xpScale(g, h), overLevelScale)
+  g.mode = 'ruins'
+  g.depth = 3
+  assert.equal(areasRevealed(g), 3)
 })

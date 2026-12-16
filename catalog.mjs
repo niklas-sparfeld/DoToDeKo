@@ -109,7 +109,8 @@ export function validate(config) {
     skills: record,
   })
   check('leveling', l.leveling, {
-    maxLevel: positive, xpBase: positive, xpStep: positive, xpRange: number(1, 100),
+    levelsPerArea: positive, xpBase: positive, xpStep: positive, xpRange: number(1, 100),
+    overLevelScale: number(0.05, 0.95), minXpScale: number(0.01, 1),
   })
   check('builder', l.builder, { name, color, size, ...body, ...hit })
   const growth = { hp: int, attack: int, magic: int, armor: int, delay: int, range: number(0, 100), radius: number(0, 100) }
@@ -126,7 +127,7 @@ export function validate(config) {
         attack: growth.attack, magic: growth.magic, delay: growth.delay, range: growth.range, radius: growth.radius,
       }), true),
     })
-  l.heroes.forEach((h, i) => {
+  l.heroes.forEach((h, i) =>
     check('hero ' + i, h, {
       name,
       color,
@@ -137,10 +138,8 @@ export function validate(config) {
         hp: growth.hp, attack: growth.attack, magic: growth.magic, armor: growth.armor,
       }), true),
       skills: (v) => Array.isArray(v) && v.length === 4 && v.every((id) => name(id) && Object.hasOwn(l.skills, id)),
-    })
-    for (const id of h.skills)
-      if (l.skills[id].unlockLevel > l.leveling.maxLevel) throw Error('Unreachable skill ' + id)
-  })
+    }),
+  )
   l.items.forEach((s, i) => check('item ' + i, s, { name, attack: int, magic: int, armor: percent }))
   const used = new Set([...rocks, START, END])
   for (const t of terrain) {

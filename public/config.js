@@ -18,6 +18,16 @@ export const xpForLevel = (level) => {
   const l = leveling()
   return l.xpBase + (level - 1) * l.xpStep
 }
+export const areasRevealed = (g) =>
+  Math.max(1, g.mode === 'journey' ? g.frontier ?? 1 : g.depth ?? 1)
+export const expectedLevel = (g) => areasRevealed(g) * (leveling().levelsPerArea ?? 4)
+export function xpScale(g, h) {
+  if (h.type === -1) return 1
+  const excess = levelOf(h) - expectedLevel(g)
+  if (excess < 0) return 1
+  const l = leveling()
+  return Math.max(l.minXpScale ?? 0.05, Math.pow(l.overLevelScale ?? 0.4, excess + 1))
+}
 export function heroStats(h) {
   if (h.type === -1) return rules.loadouts.builder
   const base = rules.loadouts.heroes[h.type]
@@ -67,21 +77,19 @@ export const refund = (g, t) => Math.floor(t.spent * (g.phase === 'plan' ? 1 : r
 
 export function gainXp(g, h, amount) {
   if (h.type === -1 || !(amount > 0)) return
-  const l = leveling()
   h.level ??= 1
   h.xp ??= 0
   h.points ??= 0
   h.learned ??= {}
   const before = heroStats(h).hp
-  h.xp += amount
+  h.xp += amount * xpScale(g, h)
   let gained = false
-  while (h.level < l.maxLevel && h.xp >= xpForLevel(h.level)) {
+  while (h.xp >= xpForLevel(h.level)) {
     h.xp -= xpForLevel(h.level)
     h.level++
     h.points++
     gained = true
   }
-  if (h.level >= l.maxLevel) h.xp = 0
   if (gained && !h.respawn && h.hp > 0) {
     const after = heroStats(h).hp
     h.hp = Math.min(after, h.hp + (after - before))

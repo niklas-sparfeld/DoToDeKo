@@ -1,7 +1,7 @@
 import { cell, x, y, sectorStart, sectorEnd, regionX } from './world.js'
 import {
   configure, rules, waves, currentWave, waveSize, heroStats, skill, skillDef, skillRank, levelOf,
-  leveling, xpForLevel,
+  xpForLevel, xpScale, expectedLevel,
 } from './config.js'
 import { choices, towerDescription, inspect, skillLabel } from './choices.js'
 import { allowance, towerTotals, preview, W, H, START, END } from './game.js'
@@ -420,14 +420,18 @@ function update() {
   $('xpTrack').hidden = !isHero
   $('xpLabel').hidden = !isHero
   if (isHero) {
-    const maxed = level >= leveling().maxLevel
     const need = xpForLevel(level)
     const xp = h.xp ?? 0
-    const percent = maxed ? 100 : Math.min(100, Math.round((xp / need) * 100))
+    const percent = Math.min(100, Math.round((xp / need) * 100))
+    const scale = xpScale(g, h)
+    const scaleText = scale < 1 ? ' · ' + Math.round(scale * 100) + '% gain' : ''
     $('xpFill').style.width = percent + '%'
-    $('xpText').textContent = maxed ? 'Max level' : xp + ' / ' + need + ' XP'
+    $('xpText').textContent = Math.floor(xp) + ' / ' + need + ' XP' + scaleText
     $('xpTrack').setAttribute('aria-valuenow', percent)
-    $('xpTrack').setAttribute('aria-valuetext', maxed ? 'Max level' : xp + ' of ' + need + ' XP')
+    $('xpTrack').setAttribute('aria-valuetext', Math.floor(xp) + ' of ' + need + ' XP')
+    $('xpTrack').title = scale < 1
+      ? 'Ahead of this area (level ' + expectedLevel(g) + '): XP gain is ' + Math.round(scale * 100) + '%'
+      : 'XP from nearby enemy deaths'
   }
   if (hero) for (const [slot, key] of [...'QWER'].entries()) {
     const button = $('cast' + slot)

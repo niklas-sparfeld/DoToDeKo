@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { validate } from './catalog.mjs'
-import { rules, configure, range, waveSize, heroStats, skill } from './public/config.js'
+import {
+  rules, configure, range, waveSize, heroStats, skill, expectedLevel, xpScale,
+} from './public/config.js'
 import { fresh, step, START, W } from './public/game.js'
 import { act as action } from './public/game.js'
 
@@ -40,7 +42,10 @@ test('reject invalid stats, fields, references and overlapping tiles before inst
     (c) => (c.wave.lane.guardMax = 0),
     (c) => (c.wave.enemies.raider.xp = -1),
     (c) => (c.loadouts.heroes[0].growth.hp = -1),
-    (c) => (c.loadouts.skills.eclipse.unlockLevel = 99),
+    (c) => (c.loadouts.skills.eclipse.unlockLevel = 0),
+    (c) => (c.loadouts.leveling.levelsPerArea = 0),
+    (c) => (c.loadouts.leveling.overLevelScale = 1),
+    (c) => (c.loadouts.leveling.minXpScale = 0),
   ]) {
     const candidate = structuredClone(rules)
     change(candidate)
@@ -147,6 +152,9 @@ test('catalog growth and skill ranks drive leveled stats and damage', () => {
     c = structuredClone(original)
   c.loadouts.heroes[0].growth.hp = 20
   c.loadouts.skills.starfall.growth.attack = 10
+  c.loadouts.leveling.levelsPerArea = 2
+  c.loadouts.leveling.overLevelScale = 0.5
+  c.loadouts.leveling.minXpScale = 0.1
   validate(c)
   try {
     configure(c)
@@ -155,6 +163,8 @@ test('catalog growth and skill ranks drive leveled stats and damage', () => {
     const h = g.party[0]
     Object.assign(h, { level: 2, points: 4, hp: heroStats(h).hp })
     assert.equal(heroStats(h).hp, c.loadouts.heroes[0].hp + 20)
+    assert.equal(expectedLevel(g), 2)
+    assert.equal(xpScale(g, h), 0.5)
     for (let n = 0; n < 4; n++) assert.equal(act(g, { kind: 'learn', slot: 0 }), undefined)
     assert.equal(skill(h, 0).attack, c.loadouts.skills.starfall.attack + 30)
   } finally {
