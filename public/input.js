@@ -1,0 +1,243 @@
+import { cell, sectorStart, sectorEnd } from './world.js'
+import { skill } from './config.js'
+import { ground, pickEnemy, minimapTransform } from './camera.js'
+import { actionKeys } from './hud.js'
+
+// Keyboard, pointer and minimap controls. Every action goes through the same
+// server-validated `send` path as the HUD buttons.
+export function createInput(app, api) {
+  const { view, send, update, deselect, equip, toast, focus, fit } = api
+  const $ = (id) => document.getElementById(id)
+  const map = $('map'),
+    mini = $('mini'),
+    strip = $('route'),
+    help = document.querySelector('dialog'),
+    draft = $('deploy')
+  const ended = () => app.g.phase === 'lost'
+
+  const heroShortcuts = {
+    s: () => focus(sectorStart(app.g) + 15),
+    d: () => focus(sectorEnd(app.g)),
+    f: fit,
+    y: () => view.zoom(view.z / 1.25),
+    x: () => view.zoom(view.z * 1.25),
+    c: () => (app.grid = !app.grid),
+    v: deselect,
+  }
+
+  function heroPoint() {
+    const i = cell(app.g.hero.a, app.g.hero.b, app.g.width)
+    return { i, a: app.g.hero.a, b: app.g.hero.b }
+  }
+  function smartCast(slot) {
+    const g = app.g
+    if (!g || !app.hero || g.paused || ended() || !app.online) return
+    if (skill(g.hero, slot).shape === 'self') {
+      const point = heroPoint()
+      if (point.i != null) send('cast', point.i, { a: point.a, b: point.b, slot })
+      return
+    }
+    if (!app.pointer) return toast('Point at the map to cast')
+    const point = view.surfacePoint(...view.world(app.pointer.clientX, app.pointer.clientY), g)
+    const i = cell(point[0], point[1], g.width)
+    if (i == null) return toast('Point at the map to cast')
+    send('cast', i, { a: point[0], b: point[1], slot })
+  }
+  function selfCast(slot) {
+    const g = app.g
+    if (!g || !app.hero || g.paused || ended() || !app.online) return
+    const point = heroPoint()
+    if (point.i == null) return
+    send('cast', point.i, { a: point.a, b: point.b, slot, self: true })
+  }
+
+  let focusOnRelease = false
+  document.onkeydown = (e) => {
+    const g = app.g, hero = app.hero
+    if (!g || help.open || draft.open || $('modes').open || $('menu').open) return
+    const raw = e.key.toLowerCase()
+    const code = /^Key([A-Z])$/.exec(e.code)?.[1]?.toLowerCase()
+    const k = actionKeys.includes(raw) ? raw : actionKeys.includes(code) ? code : raw
+    const slot = actionKeys.indexOf(k)
+    if (hero && slot >= 0 && e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault()
+      if (g.paused) return
+      if (!e.repeat) send('learn', null, { slot })
+      return
+    }
+    if (hero && slot >= 0 && e.altKey && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault()
+      if (g.paused) return
+      if (!e.repeat) selfCast(slot)
+      return
+    }
+    if (hero && slot >= 0 && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault()
+      if (g.paused) return
+      if (!e.repeat) smartCast(slot)
+      return
+    }
+    if (e.altKey || e.ctrlKey || e.metaKey) return
+    if (g.paused) return
+    if (hero && k === 'i') {
+      if (!e.repeat) equip()
+      return
+    }
+    if (k === 'h') {
+      if (!e.repeat) $('role').click()
+      return
+    }
+    if ((hero || g.hero.player) && k === 'a') {
+      if (!e.repeat) focusOnRelease = hero
+      app.keys.add(k)
+      return
+    }
+    if ((hero || g?.hero.player) && k === ' ') {
+      e.preventDefault()
+      app.keys.add(k)
+      return
+    }
+    if (e.key.startsWith('Arrow')) {
+      app.arrows.add(e.key)
+      e.preventDefault()
+    }
+    if (e.repeat) return
+    if (k === 'escape') return deselect()
+    if (slot >= 0) {
+      if (hero) $('cast' + slot).click()
+      else {
+        const row = app.selected.length ? 'actions' : 'towers'
+        $(row).children[slot]?.click()
+      }
+    } else if (hero && Object.hasOwn(heroShortcuts, k)) heroShortcuts[k]()
+  }
+  document.onkeyup = (e) => {
+    if (e.key.toLowerCase() === 'a' && focusOnRelease) {
+      if (app.hero && app.keys.has('a')) focus(sectorStart(app.g))
+      focusOnRelease = false
+    }
+    app.arrows.delete(e.key)
+    app.keys.delete(e.key.toLowerCase())
+  }
+  window.onblur = () => {
+    app.keys.clear()
+    app.arrows.clear()
+    app.pointer = app.drag = null
+  }
+  map.onwheel = (e) => {
+    e.preventDefault()
+    view.zoom(view.z * Math.exp(-Math.max(-180, Math.min(180, e.deltaY)) * 0.0018), e.clientX, e.clientY)
+  }
+  // Firefox can bypass contextmenu handlers on Shift-right-click.
+  function queueOrder(e) {
+    if (app.keys.has('a')) focusOnRelease = false
+    return e.shiftKey || app.keys.has('a')
+  }
+  map.onpointerdown = (e) => {
+    const g = app.g, hero = app.hero
+    if (g?.paused) return
+    if (e.button === 2) e.preventDefault()
+    if (app.drag) return
+    if ((hero || g?.hero.player) && g && !ended() && e.button === 2) {
+      const world = view.world(e.clientX, e.clientY)
+      const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
+      const point = view.surfacePoint(...world, g)
+      const i = cell(point[0], point[1], g.width)
+      const queue = queueOrder(e)
+      if (hero || !queue) app.tool = hero ? 'move' : null
+      app.selected = []
+      if (unit) send('attack', null, { id: unit.id, queue })
+      else send('move', i, { a: point[0], b: point[1], nearest: true, queue })
+      update()
+      return
+    }
+    if (e.button === 1) e.preventDefault()
+    map.setPointerCapture(e.pointerId)
+    app.drag = { angle: e.button === 1 ? view.angle : null, id: e.pointerId, x: e.clientX, y: e.clientY, point: view.ground(...view.world(e.clientX, e.clientY)), moved: false }
+  }
+  map.onpointermove = (e) => {
+    app.pointer = e
+    const drag = app.drag
+    if (drag?.id !== e.pointerId) return
+    const dx = e.clientX - drag.x,
+      dy = e.clientY - drag.y
+    if (drag.angle != null) {
+      view.rotate(drag.angle - dx * Math.PI / 600, view.tilt + dy * Math.PI / 900)
+      drag.y = e.clientY
+      return
+    }
+    if (Math.hypot(dx, dy) > 5) drag.moved = true
+    if (drag.moved) view.anchor(drag.point, e.clientX, e.clientY)
+  }
+  map.onpointerup = (e) => {
+    if (app.drag?.id !== e.pointerId) return
+    const { moved, angle } = app.drag
+    app.drag = null
+    const g = app.g, hero = app.hero
+    if (angle != null || moved || !g || g.paused || ended()) return
+    const world = view.world(e.clientX, e.clientY)
+    const point = view.surfacePoint(...world, g)
+    const i = cell(point[0], point[1], g.width)
+    if (hero) {
+      if (e.button !== 0 || i == null || !Number.isInteger(app.tool)) return
+      send('cast', i, { a: point[0], b: point[1], slot: app.tool, queue: queueOrder(e) })
+      app.tool = 'move'
+      update()
+    } else if (e.button === 0) {
+      const ally = g.allies.find(u => u.structure && u.i === i)
+      if (ally && g.hero.type === -1) return send('repair', null, { id: ally.id })
+      const tower = g.towers.find((t) => t.i === i)
+      if (tower) {
+        if (!e.shiftKey) app.selected = [tower]
+        else if (app.selected.includes(tower)) app.selected = app.selected.filter((t) => t !== tower)
+        else app.selected = [...app.selected, tower]
+        app.tool = null
+        update()
+      } else if (app.selected.length) {
+        if (!e.shiftKey) deselect()
+      } else if (i != null && app.tool === 'build') send('build', i, { type: app.type, queue: queueOrder(e) })
+    }
+  }
+  map.ondblclick = (e) => {
+    const g = app.g
+    if (!g || app.hero || ended() || g.paused || app.tool === 'build') return
+    const point = view.surfacePoint(...view.world(e.clientX, e.clientY), g)
+    const i = cell(point[0], point[1], g.width)
+    const tower = g.towers.find((t) => t.i === i)
+    if (!tower) return
+    const others = e.shiftKey ? app.selected.filter((t) => t.type !== tower.type) : []
+    app.selected = others.concat(g.towers.filter((t) => t.type === tower.type))
+    update()
+  }
+  map.onlostpointercapture = () => (app.drag = null)
+  map.onpointerleave = () => (app.pointer = null)
+  mini.onpointerdown = (e) => {
+    mini.setPointerCapture(e.pointerId)
+    navigate(e)
+  }
+  mini.onpointermove = (e) => {
+    if (mini.hasPointerCapture(e.pointerId)) navigate(e)
+  }
+  function navigate(e) {
+    if (!app.g) return
+    const r = mini.getBoundingClientRect()
+    const mx = ((e.clientX - r.left) * mini.width) / r.width
+    const my = ((e.clientY - r.top) * mini.height) / r.height
+    const t = minimapTransform(app.g, mini.width, mini.height)
+    const [u, v] = ground((mx - t.ox) / t.scale, (my - t.oy) / t.scale)
+    view.focus(u, v)
+  }
+  function panJourney(e) {
+    if (!app.g) return
+    const rect = strip.getBoundingClientRect()
+    const fraction = (e.clientX - rect.left) / rect.width
+    view.focus(fraction * (app.g.width - 1), 10)
+  }
+  strip.onpointerdown = e => {
+    strip.setPointerCapture(e.pointerId)
+    panJourney(e)
+  }
+  strip.onpointermove = e => {
+    if (strip.hasPointerCapture(e.pointerId)) panJourney(e)
+  }
+}

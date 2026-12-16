@@ -1,0 +1,87 @@
+import { rules, heroStats } from './config.js'
+
+const $ = (id) => document.getElementById(id)
+
+export const modeNames = { journey: 'Journey', ravine: 'Ravine ∞', forest: 'Defense ∞', ruins: 'Ruins ∞' }
+export const areas = { forest: 'Mosswood Pass', ruins: 'The Sunken Road', ravine: 'The Ravine' }
+export const objectives = {
+  forest: 'Shape the maze. Keep a route open from the violet portal to the keep.',
+  ruins: 'Escort teal creeps. Break both red towers, then the nexus. Builders have just two gold pads.',
+  ravine: 'Raiders stay on the road. Build on the grassy ridges on either side.',
+}
+export const relics = [
+  ['Clockwork', 'Construction speed +50%'],
+  ['Quickdraw', 'Basic attacks take one tick less'],
+  ['Treasury', '+20 gold now and each new frontier'],
+]
+
+// Deployment, role and relic choice dialog. Pausing freezes all its controls.
+export function createDraft(app, { send }) {
+  const draft = $('deploy')
+  let draftKey
+  function drafting() {
+    if (!draft.open) return
+    const g = app.g, h = g.hero, wait = Math.ceil(h.respawn / 20)
+    $('chapter').textContent = modeNames[g.mode] + (g.mode === 'journey' ? '  /  Frontier ' + g.frontier : '') + '  /  ' +
+      (g.reward ? 'Team relic' : wait ? 'Returning in ' + wait + 's' : 'Deployment')
+    $('zone').textContent = g.reward ? 'Choose a relic' : areas[g.area]
+    $('objective').textContent = g.reward ? 'The first choice applies to everyone for the rest of the run.'
+      : g.cleared ? 'Frontier secured. Maintain your defenses or prepare for the road ahead.' : objectives[g.area]
+    $('deployHint').textContent = g.reward ? 'Bonuses stack across the whole map.' : wait
+      ? heroStats(h).name + ' reserved · Pick another role or wait to return.'
+      : 'One of each hero · Unlimited builders · Shared gold'
+    $('watch').textContent = h.active || g.reward ? 'Close' : 'Watch'
+    $('watch').hidden = g.reward
+    const key = JSON.stringify([app.seat, g.reward, g.relics, g.party.map(p => [p.player, p.type]), rules.loadouts.heroes])
+    if (draftKey === key) return
+    draftKey = key
+    const list = $('roster')
+    list.replaceChildren()
+    function card(name, detail, color, label, action) {
+      const button = document.createElement('button')
+      button.disabled = !action || g.paused
+      button.style.setProperty('--accent', color)
+      for (const [tag, value] of [['strong', name], ['span', label], ['small', detail]]) {
+        const el = document.createElement(tag)
+        el.textContent = value
+        button.append(el)
+      }
+      button.onclick = action
+      list.append(button)
+    }
+    if (g.reward) {
+      relics.forEach(([name, desc], slot) => card(name, desc, '#ffce80', '×' + g.relics[slot],
+        () => send('relic', null, { slot })))
+      return
+    }
+    for (const [index, stats] of [rules.loadouts.builder, ...rules.loadouts.heroes].entries()) {
+      const type = index - 1
+      const mine = h.active && type === h.type
+      const taken = type !== -1 && g.party.some(p => p.type === type && p.player !== app.seat)
+      const detail = stats.hp + ' HP · ' + (type === -1 ? 'Build, upgrade and repair' :
+        stats.range + ' range · ' + stats.skills.slice(0, 2).map(id => rules.loadouts.skills[id].name).join(' / '))
+      card(stats.name, detail, stats.color, taken ? 'Taken' : mine ? 'Yours' : type === -1 ? '∞' : 'Open',
+        taken ? null : () => {
+          if (mine) draft.close()
+          else send('deploy', null, { type })
+        })
+    }
+  }
+  function openDraft() {
+    if (app.g?.paused) return
+    if (!draft.open) draft.showModal()
+    drafting()
+  }
+  $('watch').onclick = () => {
+    if (!app.g?.reward) draft.close()
+  }
+  draft.addEventListener('cancel', (e) => {
+    if (app.g?.reward) e.preventDefault()
+  })
+  $('role').onclick = () => {
+    if (app.g?.paused || app.g?.reward) return
+    if (app.g.hero.active && !app.g.hero.respawn) return send('redeploy')
+    openDraft()
+  }
+  return { draft, drafting, openDraft }
+}
