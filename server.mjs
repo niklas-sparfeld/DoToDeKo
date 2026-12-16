@@ -2,8 +2,9 @@ import { configure, rules } from './public/config.js'
 import { readCatalog } from './catalog.mjs'
 import { createHash, randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
-import { readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
+import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fresh, act, step, depart, snapshotState, restoreState } from './public/game.js'
 const STATE_VERSION = 3
@@ -100,31 +101,27 @@ async function chooseSeat(requested) {
   return ++serial
 }
 
-const files = {
-  '/': 'index.html',
-  '/config.js': 'config.js',
-  '/combat.js': 'combat.js',
-  '/choices.js': 'choices.js',
-  '/world.js': 'world.js',
-  '/scene.js': 'scene.js',
-  '/voxels.js': 'voxels.js',
-  '/land.js': 'land.js',
-  '/vendor/three.module.min.js': 'vendor/three.module.min.js',
-  '/vendor/three.core.min.js': 'vendor/three.core.min.js',
-  '/lane.js': 'lane.js',
-  '/ai.js': 'ai.js',
-  '/game.js': 'game.js',
-  '/camera.js': 'camera.js',
-  '/art.js': 'art.js',
-  '/client.js': 'client.js',
-  '/style.css': 'style.css',
+// Serve the public directory directly. New browser modules only need to live under
+// public/ with one of these extensions; no server edit or allowlist is required.
+const publicRoot = fileURLToPath(new URL('./public', import.meta.url))
+const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html' }
+function collectFiles(dir, prefix = '/') {
+  const files = {}
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name.startsWith('.')) continue
+    const path = prefix + entry.name
+    if (entry.isDirectory()) Object.assign(files, collectFiles(join(dir, entry.name), path + '/'))
+    else if (Object.hasOwn(types, extname(entry.name))) files[path] = join(dir, entry.name)
+  }
+  return files
 }
+const files = { ...collectFiles(publicRoot), '/': join(publicRoot, 'index.html') }
 // Hash every browser asset so restarts and reloads never mix old client modules with new server state.
 const assets = (() => {
   const hash = createHash('sha256')
   for (const path of Object.keys(files).sort()) {
     hash.update(path)
-    hash.update(readFileSync(new URL('./public/' + files[path], import.meta.url)))
+    hash.update(readFileSync(files[path]))
   }
   return hash.digest('hex').slice(0, 12)
 })()
@@ -201,13 +198,10 @@ const server = createServer(async (req, res) => {
   }
   if (!Object.hasOwn(files, url.pathname)) return reply(404, 'Missing')
   const file = files[url.pathname]
-  res.setHeader(
-    'Content-Type',
-    file.endsWith('js') ? 'text/javascript' : file.endsWith('css') ? 'text/css' : 'text/html',
-  )
+  res.setHeader('Content-Type', types[extname(file)])
   res.setHeader('Cache-Control', 'no-store')
-  if (file === 'index.html') {
-    const html = (await readFile(new URL('./public/' + file, import.meta.url), 'utf8'))
+  if (file === files['/']) {
+    const html = (await readFile(file, 'utf8'))
       .replace('href="/style.css"', 'href="/style.css?v=' + assets + '"')
       .replace(
         '<script type="module" src="/client.js"></script>',
@@ -216,7 +210,7 @@ const server = createServer(async (req, res) => {
     res.end(html)
     return
   }
-  res.end(await readFile(new URL('./public/' + file, import.meta.url)))
+  res.end(await readFile(file))
 })
 const port = process.env.PORT !== undefined ? Number(process.env.PORT) : 8080
 server.listen(port, process.argv.includes('--lan') ? '0.0.0.0' : '127.0.0.1', () =>
