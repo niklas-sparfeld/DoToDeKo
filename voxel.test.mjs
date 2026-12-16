@@ -64,7 +64,7 @@ test('ordinary shoulders span one third of a tower base and allow larger bosses'
   geo.dispose()
 })
 
-test('open meadow has fine voxel steps and clears each new path and tower footprint', () => {
+test('open meadow has fine voxel steps, elevated special tiles and walkways, and level tower beds', () => {
   const { ground, path } = road([], [], 'forest')
   const levels = new Set()
   for (let a = 0; a < W; a += 0.25)
@@ -93,10 +93,17 @@ test('open meadow has fine voxel steps and clears each new path and tower footpr
   }
   assert.deepEqual([...tops].sort((a, b) => a - b), [1, 2, 3, 4])
   assert.ok(ground(6, 9) > 0 && ground(6, 10) > 0)
+  // Special tiles rise with the meadow instead of cutting flat holes in it.
+  const bog = new Set()
+  for (let a = 9.5; a < 10.5; a += 1 / 32)
+    for (let b = 7.5; b < 8.5; b += 1 / 32) bog.add(ground(a, b))
+  assert.ok(bog.size > 1)
   const cleared = road([START + 6, START + 7], [{ i: START + 6 - W }], 'forest')
   for (let a = 5.5; a < 6.5; a += 0.25)
-    for (let b = 8.5; b < 10.5; b += 0.25)
+    for (let b = 8.5; b < 9.5; b += 0.25)
       assert.equal(cleared.ground(a, b), 0)
+  // The walkway follows the meadow height instead of flattening its tile.
+  assert.equal(cleared.ground(6, 10), ground(6, 10))
   assert.equal(cleared.ground(11, 8), ground(11, 8))
 })
 
