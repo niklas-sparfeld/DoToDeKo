@@ -41,7 +41,7 @@ The battlefield fills the browser window. Each player has an independent overhea
 
 Hold **Shift** or **A** to queue moves and builds in order. Right-click while holding either key to queue a walk and keep your building tool selected. Use **A** if your browser reserves Shift-right-click for its context menu. A normal move, attack or build replaces pending commands. Gold and charges are spent when construction starts. If an order becomes invalid, the builder skips it and continues. Death, redeployment and the end of a defense wave clear pending commands.
 
-Gold is shared. Each player gets five placements per wave, doubled with only one deployed character. Upgrades and repairs cost no placements. A planning sale returns a placement to the original builder for a tower built this wave. Combat sales, death and changing roles never refill the allowance. In the ruins, charges refresh when creep groups arrive.
+Gold is shared. Each player gets five placements per wave, doubled with only one deployed character. Upgrades and repairs cost no placements. A planning sale returns a placement to the original builder for a tower built this wave. Combat sales, death and changing roles never refill the allowance, and charges stay with your seat across reloads, disconnects and server restarts. In the ruins, charges refresh when creep groups arrive.
 Drag the field or minimap, use arrow keys or move the mouse near the screen edge to pan. Hold the middle mouse button and drag sideways to rotate or up and down to tilt. Scroll to zoom around the cursor.
 
 Hover a tower choice for its description and stats. Select **Q** Watchtower (fast), **W** Ember (magic splash) or **E** Spire (long range). Click open tiles to build repeatedly. Escape cancels placement.

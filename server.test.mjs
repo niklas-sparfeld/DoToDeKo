@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { START } from './public/game.js'
+import { START, W } from './public/game.js'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 
@@ -141,6 +141,58 @@ test('server persists the world and tab seats across restarts', async () => {
   } finally {
     tab1?.close()
     tab2?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('server persists construction charges across combat sales, disconnects and restarts', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, tab
+  const waitFor = async check => {
+    for (let n = 0; n < 100; n++) {
+      if (check()) return
+      await new Promise(resolve => setTimeout(resolve, 10))
+    }
+    throw new Error('Timed out waiting for saved state')
+  }
+  try {
+    server = await startServer(stateFile)
+    tab = await connect(server.port)
+    assert.equal(await action(server.port, tab.token, { kind: 'mode', mode: 'ruins' }), 204)
+    assert.equal(await action(server.port, tab.token, { kind: 'deploy', type: -1 }), 204)
+    const pad = START + 22 + 2 * W
+    assert.equal(await action(server.port, tab.token, { kind: 'build', i: pad }), 204)
+
+    await stopServer(server)
+    tab.close()
+    const saved = JSON.parse(readFileSync(stateFile, 'utf8'))
+    saved.game.phase = 'play'
+    saved.game.countdown = 0
+    writeFileSync(stateFile, JSON.stringify(saved))
+    server = await startServer(stateFile)
+    tab = await connect(server.port, 1)
+    assert.equal(tab.seat, 1)
+    assert.equal(await action(server.port, tab.token, { kind: 'sell', i: pad }), 204)
+    const afterSale = JSON.parse(readFileSync(stateFile, 'utf8')).game
+    assert.equal(afterSale.towers.length, 0)
+    assert.equal(afterSale.party.find(p => p.player === 1).used, 1)
+
+    tab.close()
+    await waitFor(() => JSON.parse(readFileSync(stateFile, 'utf8')).game.party.length === 0)
+    await stopServer(server)
+    server = await startServer(stateFile)
+    tab = await connect(server.port, 1)
+    assert.equal(tab.seat, 1)
+    assert.equal(tab.snapshot.party.length, 0)
+    assert.equal(await action(server.port, tab.token, { kind: 'deploy', type: -1 }), 204)
+    const afterRestart = JSON.parse(readFileSync(stateFile, 'utf8')).game
+    assert.equal(afterRestart.towers.length, 0)
+    assert.equal(afterRestart.party.find(p => p.player === 1).used, 1)
+    assert.equal(afterRestart.placements[1], 1)
+  } finally {
+    tab?.close()
     if (server) await stopServer(server)
     rmSync(dir, { recursive: true, force: true })
   }

@@ -63,7 +63,11 @@ function loadState() {
     return
   }
   serial = Number.isInteger(saved.serial) && saved.serial >= 0 ? saved.serial : 0
-  for (const id of [...game.party.map(p => p.player), ...game.towers.map(t => t.owner)])
+  for (const id of [
+    ...game.party.map(p => p.player),
+    ...game.towers.map(t => t.owner),
+    ...Object.keys(game.placements ?? {}).map(Number),
+  ])
     if (Number.isInteger(id) && id > serial) serial = id
   console.log('Restored world from ' + stateFile)
 }

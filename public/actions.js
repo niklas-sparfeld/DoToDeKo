@@ -10,6 +10,7 @@ import { halt, revive } from './units.js'
 import { reap } from './rewards.js'
 import {
   modes, checkpoints, install, saveCheckpoint, restoreCheckpoint, fresh, allowance, buildTime,
+  usedBuilds, spendBuild, refundBuild,
 } from './state.js'
 
 function deploy(g, player, type) {
@@ -19,13 +20,13 @@ function deploy(g, player, type) {
   if (h && !h.respawn) return 'Redeploy first'
   if (type !== -1 && g.party.some(p => p !== h && p.type === type)) return 'Already taken'
   if (!h) {
-    const used = g.towers.filter(t => t.owner === player && t.epoch === g.epoch).length
     h = {
-      player, active: true, used, item: 0, respawn: 0, cool: [0, 0, 0, 0], ready: 0,
+      player, active: true, used: usedBuilds(g, player), item: 0, respawn: 0, cool: [0, 0, 0, 0], ready: 0,
       level: 1, xp: 0, points: 1, learned: {},
     }
     g.party.push(h)
   }
+  h.used = usedBuilds(g, player)
   h.orders = []
   h.type = type
   if (h.respawn && g.phase === 'plan') h.respawn = 0
@@ -36,7 +37,7 @@ export function preview(g, i, type = 0, builder) {
   if (!Number.isInteger(i) || i < 0 || i >= g.width * H || !buildableAt(g, i))
     return 'No construction here'
   if (builder?.type !== -1 || builder.respawn) return 'Builder required'
-  if (builder.used >= allowance(g)) return 'No builds left this wave'
+  if (usedBuilds(g, builder.player) >= allowance(g)) return 'No builds left this wave'
   if (!Number.isInteger(type) || !rules.towers[type]) return 'Unknown tower'
   if (g.towers.some((t) => t.i === i))
     return 'Occupied tile'
@@ -87,10 +88,8 @@ function manage(g, kind, i, selection) {
   }
   const { cost, sale } = towerTotals(g, towers)
   if (kind === 'sell') {
-    if (g.phase === 'plan') for (const t of towers) {
-      const owner = g.party.find(p => p.player === t.owner)
-      if (owner && t.epoch === g.epoch) owner.used--
-    }
+    if (g.phase === 'plan') for (const t of towers)
+      if (t.epoch === g.epoch) refundBuild(g, t.owner)
     g.gold += sale
     g.towers = [...remaining.values()]
     g.next = routeFor(g, g.towers, sectorEnd(g), false)
@@ -445,7 +444,7 @@ export function placeTower(g, h, i, type, next) {
     i, type, hp: 100, level: 0, spent, ready: g.tick, localI: localTile(g, i),
     rangeBonus: special?.range ?? 0,
   }
-  h.used++
+  spendBuild(g, h.player)
   Object.assign(tower, { owner: h.player, epoch: g.epoch, building: buildTime(g) })
   g.towers.push(tower)
   g.gold -= spent

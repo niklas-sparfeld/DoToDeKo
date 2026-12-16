@@ -8,7 +8,7 @@ import { walkRoute, closestGround, clearPath } from './pathing.js'
 import { preview, placeTower, castSkill, castOutOfRange, attackError } from './actions.js'
 import { halt, revive, distance, clearBuffs, clearStatus } from './units.js'
 import { reap } from './rewards.js'
-import { onward } from './state.js'
+import { onward, resetBuilds } from './state.js'
 
 // Walk to reachable ground in range, even if the site itself is across a wall.
 function runOrder(g, h) {
@@ -218,8 +218,7 @@ export function step(g) {
   g.shots = g.shots.filter((s) => --s.life > 0)
   if (g.area === 'ruins') {
     if (!g.cleared) {
-      if (g.tick && g.tick % rules.wave.lane.interval === 0)
-        for (const h of g.party) h.used = 0
+      if (g.tick && g.tick % rules.wave.lane.interval === 0) resetBuilds(g)
       fireTowers(g)
       for (const h of g.party) fight(g, h)
       fightLane(g)
@@ -302,9 +301,10 @@ function prepareNextWave(g) {
   g.spawned = 0
   g.shots = []
   for (const tower of g.towers) tower.ready = g.tick
+  resetBuilds(g)
   for (const h of g.party) {
     h.orders = []
-    h.used = h.respawn = 0
+    h.respawn = 0
     h.ready = g.tick
     h.cool.fill(0)
     if (!h.hp) revive(g, h)

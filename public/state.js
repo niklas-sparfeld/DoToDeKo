@@ -29,6 +29,69 @@ function storedGame(state) {
     Array.isArray(state.next) && state.next.length === state.width * H
 }
 
+function normalizeBuilds(g) {
+  const raw = g.placements
+  const placements = {}
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    for (const [key, value] of Object.entries(raw)) {
+      const player = Number(key)
+      if (Number.isInteger(player) && player > 0 && Number.isInteger(value) && value > 0)
+        placements[player] = value
+    }
+  } else {
+    // Migrate saves from before placements lived at the top level.
+    const towerCounts = new Map()
+    for (const t of g.towers) {
+      if (!Number.isInteger(t.owner) || t.epoch !== g.epoch) continue
+      towerCounts.set(t.owner, (towerCounts.get(t.owner) ?? 0) + 1)
+    }
+    for (const h of g.party) {
+      if (!Number.isInteger(h.player) || h.player <= 0) continue
+      const used = Number.isInteger(h.used) && h.used > 0 ? h.used : towerCounts.get(h.player) ?? 0
+      if (used > 0) placements[h.player] = used
+    }
+    for (const [player, used] of towerCounts)
+      if (!(player in placements) && used > 0) placements[player] = used
+  }
+  g.placements = placements
+  for (const h of g.party) h.used = usedBuilds(g, h.player)
+}
+
+export function usedBuilds(g, player) {
+  if (!g.placements || typeof g.placements !== 'object') {
+    const h = g.party?.find(p => p.player === player)
+    return Number.isInteger(h?.used) && h.used > 0 ? h.used : 0
+  }
+  const used = g.placements[player]
+  return Number.isInteger(used) && used > 0 ? used : 0
+}
+
+function syncBuilds(g, player) {
+  const used = usedBuilds(g, player)
+  for (const h of g.party) if (h.player === player) h.used = used
+  return used
+}
+
+export function spendBuild(g, player) {
+  if (!g.placements || typeof g.placements !== 'object') g.placements = {}
+  g.placements[player] = usedBuilds(g, player) + 1
+  return syncBuilds(g, player)
+}
+
+export function refundBuild(g, player) {
+  if (!Number.isInteger(player)) return 0
+  const used = usedBuilds(g, player)
+  if (!g.placements || typeof g.placements !== 'object') g.placements = {}
+  if (used > 1) g.placements[player] = used - 1
+  else delete g.placements[player]
+  return syncBuilds(g, player)
+}
+
+export function resetBuilds(g) {
+  g.placements = {}
+  for (const h of g.party) h.used = 0
+}
+
 export function snapshotState(g) {
   return {
     game: structuredClone(g),
@@ -39,9 +102,14 @@ export function snapshotState(g) {
 export function restoreState(g, snapshot) {
   if (!storedGame(snapshot?.game) || (snapshot.checkpoint != null && !storedGame(snapshot.checkpoint)))
     return false
-  install(g, structuredClone(snapshot.game))
-  if (snapshot.checkpoint) checkpoints.set(g, structuredClone(snapshot.checkpoint))
-  else checkpoints.delete(g)
+  const game = structuredClone(snapshot.game)
+  normalizeBuilds(game)
+  install(g, game)
+  if (snapshot.checkpoint) {
+    const checkpoint = structuredClone(snapshot.checkpoint)
+    normalizeBuilds(checkpoint)
+    checkpoints.set(g, checkpoint)
+  } else checkpoints.delete(g)
   return true
 }
 
@@ -64,6 +132,7 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed()) {
     waveStart: 0,
     spawned: 0,
     towers: [],
+    placements: {},
     units: [],
     next: Array(W * H).fill(-1),
     shots: [],
@@ -134,10 +203,10 @@ export function onward(g) {
   g.allies = g.allies.filter(u => u.structure)
   for (const u of g.allies) clearStatus(u)
   g.reviveAt = 0
+  resetBuilds(g)
   for (const h of g.party) {
     h.orders = []
     halt(h)
-    h.used = 0
     h.respawn = 0
     h.cool.fill(0)
     h.ready = g.tick
@@ -160,6 +229,7 @@ export function restoreCheckpoint(g) {
   const present = new Set(g.party.map(p => p.player))
   const restored = structuredClone(saved)
   restored.party = restored.party.filter(p => present.has(p.player))
+  normalizeBuilds(restored)
   install(g, restored)
 }
 

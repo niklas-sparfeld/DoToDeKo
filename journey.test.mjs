@@ -328,6 +328,61 @@ test('construction charges follow the player through sales, death, role changes 
   assert.equal(build(i), undefined)
 })
 
+test('construction charges survive departures, combat sales and snapshot restores', () => {
+  const g = fresh('ruins')
+  play(g, { kind: 'deploy', type: -1 })
+  const pad = START + 22 + 2 * W
+  assert.equal(play(g, { kind: 'build', i: pad }), undefined)
+  assert.equal(g.party[0].used, 1)
+  depart(g, 1)
+  const saved = JSON.parse(JSON.stringify(snapshotState(g)))
+  const restored = fresh('forest')
+  assert.equal(restoreState(restored, saved), true)
+  assert.equal(play(restored, { kind: 'deploy', type: -1 }), undefined)
+  assert.equal(restored.party[0].used, 1)
+  assert.equal(restored.placements[1], 1)
+  assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
+  assert.equal(g.party[0].used, 1)
+
+  start(g)
+  assert.equal(play(g, { kind: 'sell', i: pad }), undefined)
+  assert.equal(g.towers.length, 0)
+  assert.equal(g.party[0].used, 1)
+  depart(g, 1)
+  assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
+  assert.equal(g.party[0].used, 1)
+  assert.equal(play(g, { kind: 'build', i: pad }), undefined)
+  assert.equal(g.party[0].used, 2)
+})
+
+test('planning sales refund the original seat even after it disconnects', () => {
+  const g = fresh('ruins')
+  for (const player of [1, 2]) assert.equal(play(g, { kind: 'deploy', type: -1 }, player), undefined)
+  const pad = START + 22 + 2 * W
+  assert.equal(play(g, { kind: 'build', i: pad }, 1), undefined)
+  assert.equal(play(g, { kind: 'deploy', type: -1 }, 1), 'Redeploy first')
+  depart(g, 1)
+  assert.equal(play(g, { kind: 'sell', i: pad }, 2), undefined)
+  assert.equal(g.placements[1], undefined)
+  assert.equal(play(g, { kind: 'deploy', type: -1 }, 1), undefined)
+  assert.equal(g.party.find(p => p.player === 1).used, 0)
+})
+
+test('ruins refreshes clear detached seats construction charges', () => {
+  const g = fresh('ruins')
+  assert.equal(play(g, { kind: 'deploy', type: -1 }, 1), undefined)
+  const pad = START + 22 + 2 * W
+  assert.equal(play(g, { kind: 'build', i: pad }, 1), undefined)
+  assert.equal(play(g, { kind: 'deploy', type: -1 }, 2), undefined)
+  start(g)
+  depart(g, 1)
+  g.tick = rules.wave.lane.interval
+  step(g)
+  assert.equal(g.placements[1], undefined)
+  assert.equal(play(g, { kind: 'deploy', type: -1 }, 1), undefined)
+  assert.equal(g.party.find(p => p.player === 1).used, 0)
+})
+
 test('ruins allow only marked pads and nearby repairs', () => {
   const g = fresh('ruins')
   play(g, { kind: 'deploy', type: -1 })
