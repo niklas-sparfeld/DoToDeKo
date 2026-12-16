@@ -99,6 +99,29 @@ function install(g, state) {
 function saveCheckpoint(g) {
   checkpoints.set(g, structuredClone(g))
 }
+function storedGame(state) {
+  return state && typeof state === 'object' && modes.includes(state.mode) &&
+    Number.isInteger(state.width) && state.width >= W &&
+    Number.isInteger(state.frontier) && Number.isInteger(state.depth) && Number.isInteger(state.tick) &&
+    Number.isInteger(state.wave) && Number.isFinite(state.gold) && Number.isFinite(state.hp) &&
+    Array.isArray(state.relics) && Array.isArray(state.party) && Array.isArray(state.towers) && Array.isArray(state.units) &&
+    Array.isArray(state.allies) && Array.isArray(state.shots) &&
+    Array.isArray(state.next) && state.next.length === state.width * H
+}
+export function snapshotState(g) {
+  return {
+    game: structuredClone(g),
+    checkpoint: checkpoints.has(g) ? structuredClone(checkpoints.get(g)) : null,
+  }
+}
+export function restoreState(g, snapshot) {
+  if (!storedGame(snapshot?.game) || (snapshot.checkpoint != null && !storedGame(snapshot.checkpoint)))
+    return false
+  install(g, structuredClone(snapshot.game))
+  if (snapshot.checkpoint) checkpoints.set(g, structuredClone(snapshot.checkpoint))
+  else checkpoints.delete(g)
+  return true
+}
 export function fresh(mode = 'journey', depth = 1) {
   if (!modes.includes(mode)) throw new Error('Unknown mode')
   const area = mode === 'journey' ? 'forest' : mode

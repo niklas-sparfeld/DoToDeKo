@@ -414,111 +414,139 @@ function update() {
   $('role').textContent = !h.active ? 'H · Deploy' : h.respawn ? 'H · Returning ' + Math.ceil(h.respawn / 20) + 's'
     : playing ? 'H · Redeploy (' + rules.wave.respawn / 20 + 's)' : 'Deployed · ' + name
 }
-const events = new EventSource('/events')
+let events
 let centerOnJoin = false
-events.addEventListener('warning', (e) => toast(e.data))
-events.addEventListener('catalog', (e) => {
-  configure(JSON.parse(e.data))
-  type = 0
-  cached = null
-  towerButtons()
-  $('hearts').textContent = '/' + rules.wave.hearts
-  $('guide').replaceChildren()
-  for (const entry of rules.loadouts.items) {
-    const p = document.createElement('p')
-    p.textContent = [
-      entry.name,
-      entry.attack && '+' + entry.attack + ' physical damage',
-      entry.magic && '+' + entry.magic + ' magic damage',
-      entry.armor && '+' + entry.armor + '% armor',
-    ]
-      .filter(Boolean)
-      .join(' · ')
-    if (entry.attack || entry.magic || entry.armor) $('guide').append(p)
+const seatKey = 'bramblewatch.seat'
+function savedSeat() {
+  try {
+    const n = Number(sessionStorage.getItem(seatKey))
+    return Number.isInteger(n) && n > 0 ? n : null
+  } catch {
+    return null
   }
-  for (const u of Object.values(rules.wave.enemies)) {
-    const p = document.createElement('p')
-    p.textContent =
-      u.name +
-      ' · ' +
-      u.hp +
-      ' base HP · ' +
-      u.attack +
-      ' attack · ' +
-      u.armor +
-      '% armor · ' +
-      u.resist +
-      '% resist · ' +
-      u.reward +
-      'g'
-    $('guide').append(p)
-  }
-})
-events.addEventListener('seat', e => { seat = Number(e.data) })
-events.addEventListener('session', (e) => {
-  token = e.data
-  resetView()
-  hero = centerOnJoin = false
-  tool = null
-})
-events.onmessage = (e) => {
-  online = true
-  const snapshot = JSON.parse(e.data)
-  const journey = snapshot.mode === 'journey'
-  const continuing = journey && g?.mode === 'journey' && !ended()
-  view.setFrontier(journey ? snapshot.frontier : 1)
-  const mine = snapshot.party.find(p => p.player === seat)
-  if (mine?.skipped && mine.skipped !== g?.hero.skipped) toast('Order skipped · ' + mine.reason)
-  snapshot.hero = mine ?? { active: false, respawn: 0, type: 0 }
-  const previous = g
-  const changed = !previous || previous.mode !== snapshot.mode || previous.frontier !== snapshot.frontier ||
-    previous.hero.player !== mine?.player || previous.hero.type !== snapshot.hero.type ||
-    previous.reward !== snapshot.reward || (ended() && snapshot.phase === 'plan')
-  hero = !!mine && mine.type !== -1
-  if (changed || (!previous?.hero.respawn && mine?.respawn)) {
-    selected = []
-    tool = hero ? 'move' : null
-    centerOnJoin = !!mine && (!previous || previous.hero.player !== mine.player || previous.hero.type !== mine.type)
-    if (mine && !mine.respawn && !snapshot.reward) draft.close()
-    else if (snapshot.phase !== 'lost' && !snapshot.paused && !draft.open) draft.showModal()
-  }
-  if (previous?.hero.respawn && mine && !mine.respawn && !snapshot.reward) {
-    draft.close()
-    centerOnJoin = !!mine
-  }
-  if (snapshot.phase === 'lost') draft.close()
-  if (selected.length) {
-    const byTile = new Map(snapshot.towers.map((t) => [t.i, t]))
-    selected = selected
-      .map((t) => {
-        const current = byTile.get(t.i)
-        return current?.type === t.type ? current : null
-      })
-      .filter(Boolean)
-  }
-  if (!previous) focus(sectorStart(snapshot) + 20, snapshot)
-  if (previous && journey && snapshot.frontier > previous.frontier) {
-    toast('New land revealed · Choose a relic')
-  } else if (previous && previous.phase === 'lost' && journey) {
-    toast('Returned to ' + areas[snapshot.area] + ' · Frontier ' + snapshot.frontier)
-  } else if (previous && previous.phase === 'play' && snapshot.phase === 'plan' && !snapshot.reward) {
-    if (hero) tool = 'move'
-    toast('Wave cleared · Next wave starts when the countdown ends')
-  } else if (previous && previous.phase === 'plan' && snapshot.phase === 'play' && !snapshot.reward) {
-    toast(snapshot.area === 'ruins' ? 'Siege started' : 'Wave started')
-  }
-  g = snapshot
-  if (centerOnJoin) {
-    if (g.hero.active) recenter()
-    centerOnJoin = false
-  }
-  update()
 }
-events.onerror = () => {
-  online = false
-  keys.clear()
-  update()
+function rememberSeat(n) {
+  try {
+    sessionStorage.setItem(seatKey, String(n))
+  } catch {}
 }
+function bind(source) {
+  source.addEventListener('warning', (e) => toast(e.data))
+  source.addEventListener('catalog', (e) => {
+    configure(JSON.parse(e.data))
+    type = 0
+    cached = null
+    towerButtons()
+    $('hearts').textContent = '/' + rules.wave.hearts
+    $('guide').replaceChildren()
+    for (const entry of rules.loadouts.items) {
+      const p = document.createElement('p')
+      p.textContent = [
+        entry.name,
+        entry.attack && '+' + entry.attack + ' physical damage',
+        entry.magic && '+' + entry.magic + ' magic damage',
+        entry.armor && '+' + entry.armor + '% armor',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+      if (entry.attack || entry.magic || entry.armor) $('guide').append(p)
+    }
+    for (const u of Object.values(rules.wave.enemies)) {
+      const p = document.createElement('p')
+      p.textContent =
+        u.name +
+        ' · ' +
+        u.hp +
+        ' base HP · ' +
+        u.attack +
+        ' attack · ' +
+        u.armor +
+        '% armor · ' +
+        u.resist +
+        '% resist · ' +
+        u.reward +
+        'g'
+      $('guide').append(p)
+    }
+  })
+  source.addEventListener('seat', (e) => {
+    seat = Number(e.data)
+    rememberSeat(seat)
+    if (new URL(source.url).searchParams.get('seat') !== String(seat)) connect()
+  })
+  source.addEventListener('session', (e) => {
+    token = e.data
+    resetView()
+    hero = centerOnJoin = false
+    tool = null
+  })
+  source.onmessage = (e) => {
+    online = true
+    const snapshot = JSON.parse(e.data)
+    const journey = snapshot.mode === 'journey'
+    const continuing = journey && g?.mode === 'journey' && !ended()
+    view.setFrontier(journey ? snapshot.frontier : 1)
+    const mine = snapshot.party.find(p => p.player === seat)
+    if (mine?.skipped && mine.skipped !== g?.hero.skipped) toast('Order skipped · ' + mine.reason)
+    snapshot.hero = mine ?? { active: false, respawn: 0, type: 0 }
+    const previous = g
+    const changed = !previous || previous.mode !== snapshot.mode || previous.frontier !== snapshot.frontier ||
+      previous.hero.player !== mine?.player || previous.hero.type !== snapshot.hero.type ||
+      previous.reward !== snapshot.reward || (ended() && snapshot.phase === 'plan')
+    hero = !!mine && mine.type !== -1
+    if (changed || (!previous?.hero.respawn && mine?.respawn)) {
+      selected = []
+      tool = hero ? 'move' : null
+      centerOnJoin = !!mine && (!previous || previous.hero.player !== mine.player || previous.hero.type !== mine.type)
+      if (mine && !mine.respawn && !snapshot.reward) draft.close()
+      else if (snapshot.phase !== 'lost' && !snapshot.paused && !draft.open) draft.showModal()
+    }
+    if (previous?.hero.respawn && mine && !mine.respawn && !snapshot.reward) {
+      draft.close()
+      centerOnJoin = !!mine
+    }
+    if (snapshot.phase === 'lost') draft.close()
+    if (selected.length) {
+      const byTile = new Map(snapshot.towers.map((t) => [t.i, t]))
+      selected = selected
+        .map((t) => {
+          const current = byTile.get(t.i)
+          return current?.type === t.type ? current : null
+        })
+        .filter(Boolean)
+    }
+    if (!previous) focus(sectorStart(snapshot) + 20, snapshot)
+    if (previous && journey && snapshot.frontier > previous.frontier) {
+      toast('New land revealed · Choose a relic')
+    } else if (previous && previous.phase === 'lost' && journey) {
+      toast('Returned to ' + areas[snapshot.area] + ' · Frontier ' + snapshot.frontier)
+    } else if (previous && previous.phase === 'play' && snapshot.phase === 'plan' && !snapshot.reward) {
+      if (hero) tool = 'move'
+      toast('Wave cleared · Next wave starts when the countdown ends')
+    } else if (previous && previous.phase === 'plan' && snapshot.phase === 'play' && !snapshot.reward) {
+      toast(snapshot.area === 'ruins' ? 'Siege started' : 'Wave started')
+    }
+    g = snapshot
+    if (centerOnJoin) {
+      if (g.hero.active) recenter()
+      centerOnJoin = false
+    }
+    update()
+  }
+  source.onerror = () => {
+    online = false
+    keys.clear()
+    update()
+  }
+}
+function connect() {
+  events?.close()
+  const id = savedSeat()
+  const source = new EventSource('/events' + (id ? '?seat=' + id : ''))
+  events = source
+  bind(source)
+}
+connect()
 async function send(kind, i, data = {}) {
   if (!online) return
   if (g?.paused && kind !== 'pause') return toast('Game paused')

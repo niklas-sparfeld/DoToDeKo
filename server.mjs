@@ -1,9 +1,15 @@
 import { configure, rules } from './public/config.js'
 import { readCatalog } from './catalog.mjs'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
+import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { fresh, act, step, depart } from './public/game.js'
+import { fileURLToPath } from 'node:url'
+import { fresh, act, step, depart, snapshotState, restoreState } from './public/game.js'
+const STATE_VERSION = 1
+const stateFile = process.env.BRAMBLEWATCH_STATE ||
+  fileURLToPath(new URL('.bramblewatch-state.json', import.meta.url))
+const catalogKey = () => createHash('sha256').update(JSON.stringify(rules)).digest('hex')
 function sendCatalog(client) {
   client.write('event: catalog\ndata: ' + JSON.stringify(rules) + '\n\n')
 }
@@ -11,6 +17,56 @@ const clients = new Map(),
   game = fresh('journey')
 const seats = new Map()
 let serial = 0
+function writeState() {
+  try {
+    const { game: saved, checkpoint } = snapshotState(game)
+    const temporary = stateFile + '.tmp'
+    writeFileSync(temporary, JSON.stringify({
+      version: STATE_VERSION, catalog: catalogKey(), serial, game: saved, checkpoint,
+    }))
+    renameSync(temporary, stateFile)
+  } catch (error) {
+    console.warn('Could not save world state: ' + error.message)
+  }
+}
+let saveTimer = null
+function saveSoon() {
+  if (saveTimer) return
+  saveTimer = setTimeout(() => {
+    saveTimer = null
+    writeState()
+  }, 200)
+  saveTimer.unref?.()
+}
+function saveNow() {
+  if (saveTimer) {
+    clearTimeout(saveTimer)
+    saveTimer = null
+  }
+  writeState()
+}
+function loadState() {
+  let saved
+  try {
+    saved = JSON.parse(readFileSync(stateFile, 'utf8'))
+  } catch (error) {
+    if (error.code !== 'ENOENT') console.warn('Could not read saved world: ' + error.message)
+    return
+  }
+  if (!saved || saved.version !== STATE_VERSION || saved.catalog !== catalogKey()) {
+    console.warn('Saved world does not match this catalog; starting fresh')
+    return
+  }
+  if (!restoreState(game, { game: saved.game, checkpoint: saved.checkpoint })) {
+    console.warn('Saved world is invalid; starting fresh')
+    return
+  }
+  serial = Number.isInteger(saved.serial) && saved.serial >= 0 ? saved.serial : 0
+  for (const id of [...game.party.map(p => p.player), ...game.towers.map(t => t.owner)])
+    if (Number.isInteger(id) && id > serial) serial = id
+  console.log('Restored world from ' + stateFile)
+}
+loadState()
 function broadcast() {
   if (!clients.size) return
   const message = 'data: ' + JSON.stringify({ ...game, players: clients.size }) + '\n\n'
@@ -22,7 +78,27 @@ setInterval(() => {
   if (!clients.size || game.reward || game.paused || game.phase === 'lost' || !game.party.length) return
   step(game)
   broadcast()
+  saveSoon()
 }, 50)
+for (const signal of ['SIGINT', 'SIGTERM'])
+  process.on(signal, () => {
+    saveNow()
+    process.exit(0)
+  })
+
+async function chooseSeat(requested) {
+  const taken = seat => [...seats.values()].includes(seat)
+  const usable = Number.isInteger(requested) && requested > 0 && requested <= serial
+  if (usable && !taken(requested)) return requested
+  if (usable) {
+    // Give a reloading tab a moment to drop its previous connection.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 50))
+      if (!taken(requested)) return requested
+    }
+  }
+  return ++serial
+}
 
 const files = {
   '/': 'index.html',
@@ -42,16 +118,18 @@ const files = {
   '/client.js': 'client.js',
   '/style.css': 'style.css',
 }
-createServer(async (req, res) => {
+const server = createServer(async (req, res) => {
   const reply = (status, msg) => {
     res.writeHead(status)
     res.end(msg)
   }
-  if (req.method === 'GET' && req.url === '/events') {
+  const url = new URL(req.url, 'http://' + (req.headers.host ?? '127.0.0.1'))
+  if (req.method === 'GET' && url.pathname === '/events') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' })
     const token = randomUUID()
+    const seat = await chooseSeat(Number(url.searchParams.get('seat')))
+    if (res.destroyed) return
     clients.set(token, res)
-    const seat = ++serial
     seats.set(token, seat)
     res.write('event: seat\ndata: ' + seat + '\n\n')
     res.write('event: session\ndata: ' + token + '\n\n')
@@ -61,10 +139,13 @@ createServer(async (req, res) => {
       seats.delete(token)
       depart(game, seat)
       broadcast()
+      saveNow()
     })
-    return broadcast()
+    broadcast()
+    saveNow()
+    return
   }
-  if (req.method === 'POST' && req.url === '/action') {
+  if (req.method === 'POST' && url.pathname === '/action') {
     if (
       req.headers.origin !== 'http://' + req.headers.host ||
       req.headers['content-type'] !== 'application/json'
@@ -92,19 +173,22 @@ createServer(async (req, res) => {
       }
       const error = act(game, command, undefined, seats.get(token))
       if (error) return reply(409, error)
+      saveNow()
       broadcast()
       return reply(204, '')
     } catch {
       return reply(400, 'Bad request')
     }
   }
-  if (!Object.hasOwn(files, req.url)) return reply(404, 'Missing')
-  const file = files[req.url]
+  if (!Object.hasOwn(files, url.pathname)) return reply(404, 'Missing')
+  const file = files[url.pathname]
   res.setHeader(
     'Content-Type',
     file.endsWith('js') ? 'text/javascript' : file.endsWith('css') ? 'text/css' : 'text/html',
   )
   res.end(await readFile(new URL('./public/' + file, import.meta.url)))
-}).listen(8080, process.argv.includes('--lan') ? '0.0.0.0' : '127.0.0.1', () =>
-  console.log('Bramblewatch at http://127.0.0.1:8080'),
+})
+const port = process.env.PORT !== undefined ? Number(process.env.PORT) : 8080
+server.listen(port, process.argv.includes('--lan') ? '0.0.0.0' : '127.0.0.1', () =>
+  console.log('Bramblewatch at http://127.0.0.1:' + server.address().port),
 )

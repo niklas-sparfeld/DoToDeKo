@@ -12,7 +12,7 @@ For two devices, stop the local server with Ctrl+C and run `node server.mjs --la
 - Right-click to walk or attack. A right-click on blocked ground or beyond the map sends you to the nearest reachable point. Hold **Space** to follow. Left-clicking empty ground with no tool selected leaves movement orders unchanged.
 - Each wave and siege starts automatically when the planning countdown ends, so build and position quickly. **Pause** freezes the countdown and all combat, and blocks every player's actions globally until someone resumes. Your character is locked in once deployed.
 - During combat **H** gives up your current life. As with ordinary death, your character stays reserved during a five-second countdown. Choose another available character on the deployment screen to release yours or wait to respawn automatically.
-- If nobody is deployed, the run pauses. Disconnecting releases your character. Each new connection gets a fresh seat.
+- If nobody is deployed, the run pauses. Disconnecting releases your character. A tab keeps its seat across reloads and server restarts; extra connections get a fresh seat.
 - **Pause** in the top bar freezes the whole run, including countdowns, for every player. While paused, no player can deploy, build, move, fight, change modes or make other game actions until someone resumes.
 
 Run `node --test` for deterministic rules and balance checks.
@@ -24,7 +24,7 @@ The **Menu** button at the top opens the main menu. From there you can restart t
 - **Journey** starts in Mosswood Pass. Survive four waves to reveal the Sunken Road. Destroy the enemy nexus to reveal the Ravine. Defend its fixed road for four waves to reveal the next forest. The map continues indefinitely, growing to the right as new land is revealed. The whole world shares one treasury, one health pool, one relic list, one party and one set of defenses; your character stays where you finished the battle. The first team relic picked at each crossing applies to everyone for the rest of the run. Clockwork speeds construction, Quickdraw shortens basic attack cooldowns and Treasury grants 20 gold now and 20 more whenever the frontier expands.
   - Pan freely across the entire revealed map or drag the strip above the minimap. The teal dot marks your character. Right-click ground anywhere on the revealed map to walk there. Hold **Space** to follow.
   - Players move independently. Battles pause when nobody is deployed. If someone already controls your hero, choose another role on the deployment screen.
-  - The frontier starts each new battle. Every revealed sector stays open for building and repairs, with its towers, upgrades and remaining health. Relics apply across the whole journey. The world lives in server memory until replay, a new run or a server restart.
+  - The frontier starts each new battle. Every revealed sector stays open for building and repairs, with its towers, upgrades and remaining health. Relics apply across the whole journey. The world is saved to `.bramblewatch-state.json` and survives server restarts until replay or a new run.
 - **Endless defense** cycles the forest waves on the same board. Towers, hearts and gold carry over. Each cycle adds 60% of the original enemy health.
 - **Endless ruins** advances to another siege after each victory.
 - **Endless ravine** uses the same escalating defense waves on a fixed road. Build on the grassy banks. Players can cross the stepped slopes, while raiders stay in the middle.

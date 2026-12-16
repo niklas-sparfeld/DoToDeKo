@@ -1,0 +1,161 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import http from 'node:http'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { START } from './public/game.js'
+
+const root = fileURLToPath(new URL('.', import.meta.url))
+
+function startServer(stateFile) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ['server.mjs'], {
+      cwd: root,
+      env: { ...process.env, PORT: '0', BRAMBLEWATCH_STATE: stateFile },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    let output = ''
+    let settled = false
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL')
+      reject(new Error('Server start timed out: ' + output))
+    }, 5000)
+    child.stdout.setEncoding('utf8')
+    child.stderr.setEncoding('utf8')
+    child.stdout.on('data', chunk => {
+      output += chunk
+      const match = output.match(/Bramblewatch at http:\/\/127\.0\.0\.1:(\d+)/)
+      if (match && !settled) {
+        settled = true
+        clearTimeout(timer)
+        resolve({ child, port: Number(match[1]) })
+      }
+    })
+    child.stderr.on('data', chunk => { output += chunk })
+    child.once('exit', code => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      reject(new Error('Server exited with ' + code + ': ' + output))
+    })
+  })
+}
+
+function stopServer(server) {
+  return new Promise(resolve => {
+    if (server.child.exitCode != null) return resolve()
+    server.child.once('exit', resolve)
+    server.child.kill('SIGTERM')
+  })
+}
+
+function connect(port, seat) {
+  return new Promise((resolve, reject) => {
+    const state = { seat: null, token: null, catalog: null, snapshot: null }
+    let ready = false, buffer = ''
+    const req = http.get({
+      host: '127.0.0.1',
+      port,
+      path: '/events' + (seat == null ? '' : '?seat=' + seat),
+    }, res => {
+      if (res.statusCode !== 200) return reject(new Error('SSE status ' + res.statusCode))
+      res.setEncoding('utf8')
+      res.on('data', chunk => {
+        buffer += chunk
+        let end
+        while ((end = buffer.indexOf('\n\n')) >= 0) {
+          const block = buffer.slice(0, end)
+          buffer = buffer.slice(end + 2)
+          let event = 'message', data = ''
+          for (const line of block.split('\n')) {
+            if (line.startsWith('event: ')) event = line.slice(7)
+            else if (line.startsWith('data: ')) data += line.slice(6)
+          }
+          if (!data) continue
+          if (event === 'seat') state.seat = Number(data)
+          else if (event === 'session') state.token = data
+          else if (event === 'catalog') state.catalog = JSON.parse(data)
+          else if (event === 'message') state.snapshot = JSON.parse(data)
+          if (!ready && state.seat != null && state.token && state.catalog && state.snapshot) {
+            ready = true
+            resolve({
+              get seat() { return state.seat },
+              get token() { return state.token },
+              get snapshot() { return state.snapshot },
+              close() {
+                req.destroy()
+                res.destroy()
+              },
+            })
+          }
+        }
+      })
+    })
+    req.on('error', error => { if (!ready) reject(error) })
+  })
+}
+
+async function action(port, token, body) {
+  const res = await fetch('http://127.0.0.1:' + port + '/action', {
+    method: 'POST',
+    headers: { Origin: 'http://127.0.0.1:' + port, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token, ...body }),
+  })
+  await res.text()
+  return res.status
+}
+
+test('server persists the world and tab seats across restarts', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, tab1, tab2
+  try {
+    server = await startServer(stateFile)
+    tab1 = await connect(server.port)
+    assert.equal(tab1.seat, 1)
+    assert.equal(tab1.snapshot.mode, 'journey')
+    assert.equal(await action(server.port, tab1.token, { kind: 'mode', mode: 'forest' }), 204)
+    assert.equal(await action(server.port, tab1.token, { kind: 'deploy', type: -1 }), 204)
+    const site = START + 25
+    assert.equal(await action(server.port, tab1.token, { kind: 'build', i: site }), 204)
+
+    await stopServer(server)
+    tab1.close()
+    server = await startServer(stateFile)
+    tab1 = await connect(server.port, 1)
+    assert.equal(tab1.seat, 1)
+    assert.equal(tab1.snapshot.mode, 'forest')
+    assert.equal(tab1.snapshot.gold, 70)
+    assert.equal(tab1.snapshot.towers.length, 1)
+    assert.equal(tab1.snapshot.towers[0].i, site)
+    assert.ok(tab1.snapshot.party.some(p => p.player === 1 && p.type === -1))
+    tab2 = await connect(server.port)
+    assert.equal(tab2.seat, 2)
+  } finally {
+    tab1?.close()
+    tab2?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('server ignores invalid saved worlds', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, tab
+  try {
+    writeFileSync(stateFile, '{broken')
+    server = await startServer(stateFile)
+    tab = await connect(server.port)
+    assert.equal(tab.snapshot.mode, 'journey')
+    assert.equal(tab.snapshot.frontier, 1)
+    assert.equal(tab.snapshot.gold, 80)
+  } finally {
+    tab?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

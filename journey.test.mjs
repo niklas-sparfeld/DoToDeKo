@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { act, fresh, step, START, END, W, depart } from './public/game.js'
+import { act, fresh, step, START, END, W, depart, snapshotState, restoreState } from './public/game.js'
 import { rules, waveSize, heroStats } from './public/config.js'
 import { validate } from './catalog.mjs'
 
@@ -601,6 +601,35 @@ test('a third reveal replaces the checkpoint and keeps detached players out', ()
   assert.equal(g.phase, 'lost')
   assert.equal(play(g, { kind: 'reset' }, 2), undefined)
   assert.deepEqual(g, { ...checkpoint, party: [] })
+})
+
+test('restored snapshots keep the journey checkpoint for a later loss', () => {
+  const g = fresh('journey')
+  play(g, { kind: 'deploy', type: -1 })
+  g.wave = rules.wave.forest.length - 1
+  start(g)
+  g.spawned = waveSize(g)
+  step(g)
+  assert.ok(g.reward)
+  const saved = JSON.parse(JSON.stringify(snapshotState(g)))
+  const h = fresh('forest')
+  assert.equal(restoreState(h, saved), true)
+  assert.equal(h.mode, 'journey')
+  assert.equal(h.frontier, 2)
+  assert.ok(h.reward)
+  assert.equal(h.party[0].type, -1)
+  assert.equal(play(h, { kind: 'relic', slot: 1 }), undefined)
+  start(h)
+  const nexus = h.allies.find(u => u.structure === 'Nexus' && u.sector === h.frontier)
+  nexus.hp = 0
+  step(h)
+  assert.equal(h.phase, 'lost')
+  assert.equal(play(h, { kind: 'reset' }), undefined)
+  assert.equal(h.frontier, 2)
+  assert.ok(h.reward)
+  assert.deepEqual(h.relics, [0, 0, 0])
+  assert.equal(h.party[0].type, -1)
+  assert.equal(restoreState(h, { game: null }), false)
 })
 
 test('queued global walks retain precise targets and can be interrupted', () => {
