@@ -1,9 +1,12 @@
 import {
   cell, modelScale, treeAt, pads, elevationAt, areaOf, localTile, areaAt,
   regionX, globalTile, sectorStart, sectorEnd,
+  W, H, x, y, START, END, position,
 } from './world.js'
 import { rules, enemy, skill, range } from './config.js'
-import { W, H, x, y, START, END, position, playerRoute, aim, buildTime } from './game.js'
+import { playerRoute } from './pathing.js'
+import { aim } from './actions.js'
+import { buildTime } from './state.js'
 import { half, pixels, width, height, center, project, pickEnemy, heroPlates, minimapTransform } from './camera.js'
 import { battlefield } from './scene.js'
 const render = battlefield(document.querySelector('#world'))

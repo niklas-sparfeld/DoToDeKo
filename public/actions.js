@@ -1,0 +1,467 @@
+import {
+  rules, heroStats, skill, skillDef, skillRank, skillId, item, refund,
+} from './config.js'
+import { damage, near } from './combat.js'
+import {
+  W, H, x, y, cell, position, sectorStart, sectorEnd, specialAt, localTile, buildableAt,
+} from './world.js'
+import { routeFor, walkRoute, closestGround } from './pathing.js'
+import { halt, revive } from './units.js'
+import { reap } from './rewards.js'
+import {
+  modes, checkpoints, install, saveCheckpoint, restoreCheckpoint, fresh, allowance, buildTime,
+} from './state.js'
+
+function deploy(g, player, type) {
+  if (!Number.isInteger(player)) return 'Missing player'
+  if (!Number.isInteger(type) || (type !== -1 && !rules.loadouts.heroes[type])) return 'Unknown character'
+  let h = g.party.find(p => p.player === player)
+  if (h && !h.respawn) return 'Redeploy first'
+  if (type !== -1 && g.party.some(p => p !== h && p.type === type)) return 'Already taken'
+  if (!h) {
+    const used = g.towers.filter(t => t.owner === player && t.epoch === g.epoch).length
+    h = {
+      player, active: true, used, item: 0, respawn: 0, cool: [0, 0, 0, 0], ready: 0,
+      level: 1, xp: 0, points: 1, learned: {},
+    }
+    g.party.push(h)
+  }
+  h.orders = []
+  h.type = type
+  if (h.respawn && g.phase === 'plan') h.respawn = 0
+  if (!h.respawn) revive(g, h)
+}
+
+export function preview(g, i, type = 0, builder) {
+  if (!Number.isInteger(i) || i < 0 || i >= g.width * H || !buildableAt(g, i))
+    return 'No construction here'
+  if (builder?.type !== -1 || builder.respawn) return 'Builder required'
+  if (builder.used >= allowance(g)) return 'No builds left this wave'
+  if (!Number.isInteger(type) || !rules.towers[type]) return 'Unknown tower'
+  if (g.towers.some((t) => t.i === i))
+    return 'Occupied tile'
+  if (g.gold < rules.towers[type].levels[0].cost) return 'Need more gold'
+  if (g.units.some((u) => u.i === i || u.to === i)) return 'Enemy crossing'
+  for (const h of g.party)
+    if (h.active && !h.respawn && (i === h.i || i === h.to)) return heroStats(h).name + ' crossing'
+  const towers = [...g.towers, { i, type }]
+  const next = routeFor(g, towers, sectorEnd(g), false)
+  const start = sectorStart(g)
+  if (next[start] < 0 || g.units.some((u) => next[u.to] < 0)) return 'Keep a path open'
+  const paths = walkRoute(g, sectorEnd(g), towers)
+  for (const h of g.party) if (h.active && !h.respawn) {
+    if (paths[h.i] < 0 || paths[h.to] < 0 || (h.destination && paths[cell(...h.destination, g.width)] < 0))
+      return 'Keep ' + heroStats(h).name + ' connected'
+  }
+  return next
+}
+
+export function towerTotals(g, towers) {
+  let cost = 0,
+    sale = 0
+  for (const t of towers) {
+    cost += rules.towers[t.type].levels[t.level + 1]?.cost ?? 0
+    sale += refund(g, t)
+  }
+  return { cost, sale }
+}
+
+function manage(g, kind, i, selection) {
+  // Compare the displayed types and levels before spending shared gold.
+  if (selection === undefined) {
+    const t = g.towers.find((t) => t.i === i)
+    if (!t) return 'Choose a tower'
+    selection = [[i, t.type, t.level]]
+  }
+  if (!Array.isArray(selection) || !selection.length || selection.length > g.towers.length)
+    return 'Choose a tower'
+  const remaining = new Map(g.towers.map((t) => [t.i, t]))
+  const towers = []
+  for (const entry of selection) {
+    if (!Array.isArray(entry) || entry.length !== 3) return 'Invalid selection'
+    const [tile, type, level] = entry
+    const t = remaining.get(tile)
+    if (!t || t.type !== type || t.level !== level) return 'Selection changed'
+    remaining.delete(tile)
+    towers.push(t)
+  }
+  const { cost, sale } = towerTotals(g, towers)
+  if (kind === 'sell') {
+    if (g.phase === 'plan') for (const t of towers) {
+      const owner = g.party.find(p => p.player === t.owner)
+      if (owner && t.epoch === g.epoch) owner.used--
+    }
+    g.gold += sale
+    g.towers = [...remaining.values()]
+    g.next = routeFor(g, g.towers, sectorEnd(g), false)
+    return
+  }
+  if (!cost) return 'Maximum level'
+  if (g.gold < cost) return 'Need more gold'
+  g.gold -= cost
+  for (const t of towers) {
+    const next = rules.towers[t.type].levels[t.level + 1]
+    if (!next) continue
+    t.spent += next.cost
+    t.level++
+  }
+}
+
+export function act(
+  g,
+  { kind, mode, i, selection, type = 0, a, b, id, slot = 0, queue = false, nearest = false, paused, self: selfCast = false },
+  _role,
+  player,
+) {
+  const h = g.party.find(p => p.player === player)
+  if (kind === 'pause') {
+    if (g.phase === 'lost') return 'Round over'
+    g.paused = typeof paused === 'boolean' ? paused : !g.paused
+    return
+  }
+  if (g.paused) return 'Paused'
+  if (kind === 'mode') {
+    if (!modes.includes(mode)) return 'Unknown mode'
+    install(g, fresh(mode))
+    checkpoints.delete(g)
+    if (g.mode === 'journey') saveCheckpoint(g)
+    return
+  }
+  if (g.phase === 'lost') {
+    if (kind !== 'reset') return 'Round over'
+    if (g.mode === 'journey') restoreCheckpoint(g)
+    else install(g, fresh(g.mode))
+    return
+  }
+  if (g.reward) {
+    if (kind !== 'relic' || !Number.isInteger(slot) || slot < 0 || slot > 2) return 'Choose a relic'
+    g.reward = false
+    g.relics[slot]++
+    if (slot === 2) g.gold += 20
+    return
+  }
+  if (kind === 'deploy') return deploy(g, player, type)
+  if (!h) return 'Deploy first'
+  if (kind === 'learn') {
+    if (h.type === -1) return 'Heroes only'
+    if (!Number.isInteger(slot) || slot < 0 || slot > 3) return 'Invalid action'
+    const base = skillDef(h, slot),
+      rank = skillRank(h, slot)
+    const unlock = base.unlockLevel ?? 1
+    if ((h.level ?? 1) < unlock) return base.name + ' unlocks at level ' + unlock
+    if (rank >= (base.maxRank ?? 4)) return 'Skill maxed'
+    if (!((h.points ?? 0) > 0)) return 'No skill points'
+    h.learned ??= {}
+    h.points--
+    h.learned[skillId(h, slot)] = rank + 1
+    return
+  }
+  if (h.respawn) return 'Deploy first'
+  if (kind === 'redeploy' && (g.phase === 'play' || g.phase === 'plan')) {
+    h.orders = []
+    halt(h)
+    h.hp = 0
+    h.respawn = rules.wave.respawn
+    return
+  }
+  if (kind === 'repair' && h.type === -1) {
+    const target = g.allies.find(u => u.structure && u.id === id)
+    if (!target || target.hp >= target.max) return 'Choose a damaged allied structure'
+    if (!near(target, h.a, h.b, rules.wave.buildRange, g.width)) return 'Move closer to repair'
+    if (g.gold < 5) return 'Need 5 gold'
+    g.gold -= 5
+    target.hp = Math.min(target.max, target.hp + 35)
+    return
+  }
+  if (kind === 'cast' && h.type === -1) return 'Heroes only'
+  const building = ['upgrade', 'sell', 'build'].includes(kind)
+  if (building && h.type !== -1) return 'Builder required'
+  if (kind === 'equip' && g.phase === 'plan') {
+    if (!Number.isInteger(type) || !rules.loadouts.items[type]) return 'Unknown item'
+    h.item = type
+    return
+  }
+  if (kind === 'attack') {
+    if (g.phase !== 'play') return 'Hero unavailable'
+    const error = attackError(g, id)
+    if (error) return error
+    if (queue && busy(h)) return enqueue(h, { kind, id })
+    h.orders = []
+    halt(h)
+    h.target = id
+    return
+  }
+  if (kind === 'upgrade' || kind === 'sell') return manage(g, kind, i, selection)
+  const approach = kind === 'move' && nearest === true
+  const outside = approach && i === null && Number.isFinite(a) && Number.isFinite(b)
+  if (!outside && (!Number.isInteger(i) || i < 0 || i >= g.width * H)) return 'Invalid action'
+  if (!building) {
+    if (a === undefined && b === undefined) {
+      a = x(i, g.width)
+      b = y(i, g.width)
+    }
+    if (!Number.isFinite(a) || !Number.isFinite(b) || cell(a, b, g.width) !== i) return 'Invalid point'
+    if (kind === 'move') {
+      const paths = walkRoute(g)
+      if (outside || paths[i] < 0) {
+        if (!approach) return 'Choose open ground'
+        ;[a, b] = closestGround(paths, h, a, b, g)
+        i = cell(a, b, g.width)
+      }
+      if (queue && busy(h)) return enqueue(h, { kind, i, a, b, nearest: approach })
+      h.orders = []
+      halt(h)
+      h.destination = [a, b]
+      return
+    }
+    if (
+      kind === 'cast' &&
+      g.phase === 'play' &&
+      Number.isInteger(slot) &&
+      slot >= 0 &&
+      slot < 4
+    ) {
+      const error = castError(h, slot)
+      if (error) return error
+      if (queue && busy(h)) return enqueue(h, { kind, i, a, b, slot, self: selfCast })
+      return castSkill(g, h, slot, [a, b], selfCast)
+    }
+    return 'Action unavailable'
+  }
+  if (kind !== 'build') return 'Action unavailable'
+  const next = preview(g, i, type, h)
+  if (typeof next === 'string') return next
+  if (queue && busy(h)) {
+    if (h.orders.some(o => o.kind === 'build' && o.i === i)) return 'Already queued'
+    return enqueue(h, { kind, i, type })
+  }
+  halt(h)
+  h.orders = []
+  if (!near(h, x(i, g.width), y(i, g.width), rules.wave.buildRange, g.width))
+    return enqueue(h, { kind, i, type })
+  placeTower(g, h, i, type, next)
+}
+
+export function attackError(g, id) {
+  const target = g.units.find(u => u.id === id)
+  if (!Number.isInteger(id) || !target) return 'Target gone'
+  if (target.locked) return 'Destroy the outer tower first'
+}
+
+function castError(h, slot) {
+  const base = skillDef(h, slot),
+    unlock = base.unlockLevel ?? 1
+  if ((h.level ?? 1) < unlock) return base.name + ' unlocks at level ' + unlock
+  if (skillRank(h, slot) < 1) return 'Learn ' + base.name + ' first'
+  if (h.cool[slot]) return 'Skill on cooldown'
+}
+
+function battleSpell(h, spell) {
+  const boost = (h.boostTicks ?? 0) > 0 ? h.boost ?? 0 : 0
+  return boost && spell.attack ? { ...spell, attack: spell.attack + boost } : spell
+}
+
+function roadRoute(g) {
+  const route = [sectorStart(g)]
+  for (let n = 0; n < g.width * H; n++) {
+    const at = route[route.length - 1]
+    if (at === sectorEnd(g)) break
+    const next = g.next[at]
+    if (!Number.isInteger(next) || next < 0 || next === at || route.includes(next)) break
+    route.push(next)
+  }
+  return route
+}
+
+// Pull road marchers along their path toward the point, never onto the keep tile.
+function pullRoad(g, u, point, tiles) {
+  const route = roadRoute(g)
+  if (route.length < 3) return
+  const idx = route.indexOf(u.i)
+  if (idx < 0 || idx >= route.length - 1) return
+  const last = route.length - 2
+  let target = 0, best = Infinity
+  for (let k = 0; k <= last; k++) {
+    const d = Math.hypot(x(route[k], g.width) - point[0], y(route[k], g.width) - point[1])
+    if (d < best) {
+      best = d
+      target = k
+    }
+  }
+  const p = Number.isFinite(u.p) ? Math.max(0, Math.min(0.9999, u.p)) : 0
+  const current = Math.min(idx, last) + p
+  const q = Math.max(0, Math.min(last, current + Math.max(-tiles, Math.min(tiles, target - current))))
+  const base = Math.min(last, Math.floor(q + 1e-9))
+  u.i = route[base]
+  u.to = g.next[u.i] ?? route[base + 1]
+  u.p = base >= last ? 0 : Math.max(0, Math.min(0.9999, q - base))
+  u.moving = false
+}
+
+// Pull lane fighters across the open lane toward the point without entering structures.
+function pullLane(g, u, point, tiles) {
+  if (u.structure) return
+  const dx = point[0] - u.a, dy = point[1] - u.b
+  const d = Math.hypot(dx, dy)
+  if (d < 0.05) return
+  const travel = Math.min(tiles, Math.max(0, d - 0.3))
+  if (!(travel > 0)) return
+  const nx = Math.max(1, Math.min(W - 2, u.a + (dx / d) * travel))
+  const ny = Math.max(8.2, Math.min(11.8, u.b + (dy / d) * travel))
+  const blocked = (a, b) => [...g.units, ...g.allies].some(s =>
+    s !== u && s.structure && s.hp > 0 && Math.hypot(s.a - a, s.b - b) < 1.05)
+  let tx = nx, ty = ny, ok = !blocked(nx, ny)
+  if (!ok) for (let k = 0.5; k >= 0.125; k /= 2) {
+    tx = u.a + (nx - u.a) * k
+    ty = u.b + (ny - u.b) * k
+    if (!blocked(tx, ty)) {
+      ok = true
+      break
+    }
+  }
+  if (!ok) return
+  u.a = tx
+  u.b = ty
+  u.i = u.to = cell(u.a, u.b, g.width) ?? u.i
+  u.moving = false
+}
+
+function pullTarget(g, u, point, tiles) {
+  if (g.area === 'ruins') pullLane(g, u, point, tiles)
+  else pullRoad(g, u, point, tiles)
+}
+
+function applyHits(g, h, spell, hits, center) {
+  const bonus = item(h)
+  for (const u of hits) {
+    if (u.locked || !(u.hp > 0)) continue
+    if (spell.attack || spell.magic) damage(u, spell, bonus, 'hero')
+    if (u.locked || !(u.hp > 0)) continue
+    if (!u.structure) {
+      if (spell.stun > 0) u.stun = Math.max(u.stun ?? 0, Math.round(spell.stun))
+      if (spell.slow > 0 && spell.slowTicks > 0) {
+        u.slow = Math.max((u.slowTicks ?? 0) > 0 ? u.slow ?? 0 : 0, spell.slow)
+        u.slowTicks = Math.max(u.slowTicks ?? 0, Math.round(spell.slowTicks))
+      }
+    }
+    if (spell.vuln > 0 && spell.vulnTicks > 0) {
+      u.vuln = Math.max((u.vulnTicks ?? 0) > 0 ? u.vuln ?? 0 : 0, spell.vuln)
+      u.vulnTicks = Math.max(u.vulnTicks ?? 0, Math.round(spell.vulnTicks))
+    }
+  }
+  if (spell.pull > 0)
+    for (const u of hits) if (!u.structure && !u.locked && u.hp > 0) pullTarget(g, u, center, spell.pull)
+}
+
+function applySelf(g, h, spell, center) {
+  if (!(spell.shield || spell.boost || spell.haste || spell.heal)) return
+  const targets = [h]
+  if (spell.shape === 'self' && spell.radius > 0)
+    for (const p of g.party)
+      if (p !== h && p.active && !p.respawn && p.type !== -1 &&
+          Math.hypot(p.a - center[0], p.b - center[1]) <= spell.radius) targets.push(p)
+  for (const t of targets) {
+    if (spell.shield > 0) {
+      const active = (t.shieldTicks ?? 0) > 0 && (t.shield ?? 0) > 0
+      t.shield = Math.max(active ? t.shield : 0, spell.shield)
+      t.shieldTicks = Math.max(active ? t.shieldTicks ?? 0 : 0, Math.max(1, Math.round(spell.shieldTicks || 80)))
+    }
+    if (spell.boost > 0) {
+      const active = (t.boostTicks ?? 0) > 0
+      t.boost = Math.max(active ? t.boost ?? 0 : 0, spell.boost)
+      t.boostTicks = Math.max(active ? t.boostTicks : 0, Math.max(1, Math.round(spell.boostTicks || 80)))
+    }
+    if (spell.haste > 0) {
+      const active = (t.hasteTicks ?? 0) > 0
+      t.haste = Math.max(active ? t.haste ?? 0 : 0, spell.haste)
+      t.hasteTicks = Math.max(active ? t.hasteTicks : 0, Math.max(1, Math.round(spell.hasteTicks || 80)))
+    }
+    if (spell.heal > 0 && !t.respawn) t.hp = Math.min(heroStats(t).hp, t.hp + spell.heal)
+  }
+}
+
+export function castSkill(g, h, slot, target, selfCast = false) {
+  const error = castError(h, slot)
+  if (error) return error
+  const base = skill(h, slot)
+  const [a, b] = position(h, g.width)
+  if (selfCast && base.shape === 'line') return 'Cannot self-cast'
+  const point = base.shape === 'self' || selfCast ? [a, b] : target
+  if (!['self', 'line'].includes(base.shape) && !selfCast &&
+      Math.hypot(point[0] - a, point[1] - b) > base.range) return 'Out of range'
+  const spell = battleSpell(h, base)
+  const hits = []
+  let center = point
+  if (spell.shape === 'line') {
+    const beam = aim(h, target, slot)
+    if (!beam) return 'Aim away from hero'
+    g.shots.push({ ...beam, life: 7, pierce: true, color: heroStats(h).color })
+    for (const u of g.units) {
+      if (!(u.hp > 0)) continue
+      const [px, py] = position(u, g.width)
+      const along = (px - a) * beam.dx + (py - b) * beam.dy
+      const across = (px - a) * beam.dy - (py - b) * beam.dx
+      if (along >= 0 && along <= spell.range && Math.abs(across) <= spell.radius) hits.push(u)
+    }
+    center = [a, b]
+  } else if (spell.shape === 'dash') {
+    const paths = walkRoute(g)
+    const landing = cell(point[0], point[1], g.width)
+    if (landing == null || paths[landing] < 0) return 'Cannot leap there'
+    const from = [a, b]
+    halt(h)
+    h.a = point[0]
+    h.b = point[1]
+    h.i = h.to = landing
+    h.moving = false
+    h.facing = Math.atan2(point[0] - a, point[1] - b)
+    center = point
+    for (const u of g.units)
+      if (u.hp > 0 && near(u, center[0], center[1], spell.radius, g.width)) hits.push(u)
+    g.shots.push({ from, target: center, radius: spell.radius, color: heroStats(h).color, life: 8 })
+  } else {
+    for (const u of g.units)
+      if (u.hp > 0 && near(u, center[0], center[1], spell.radius, g.width)) hits.push(u)
+    g.shots.push({ point: center, radius: spell.radius, color: heroStats(h).color, life: 8 })
+  }
+  applyHits(g, h, spell, hits, center)
+  applySelf(g, h, spell, center)
+  h.cool[slot] = spell.delay
+  reap(g)
+}
+
+export function placeTower(g, h, i, type, next) {
+  const spent = rules.towers[type].levels[0].cost
+  const special = specialAt(g, i)
+  const tower = {
+    i, type, hp: 100, level: 0, spent, ready: g.tick, localI: localTile(g, i),
+    rangeBonus: special?.range ?? 0,
+  }
+  h.used++
+  Object.assign(tower, { owner: h.player, epoch: g.epoch, building: buildTime(g) })
+  g.towers.push(tower)
+  g.gold -= spent
+  g.next = next
+}
+
+function busy(h) {
+  return h.destination || h.target != null || h.orders.length
+}
+
+function enqueue(h, order) {
+  if (order.kind !== 'move' && h.orders.some(o => o.depth != null)) return 'Finish the walk first'
+  if (h.orders.length >= 64) return 'Command queue full'
+  h.orders.push(order)
+}
+
+export function aim(h, point, slot) {
+  const from = position(h)
+  const a = point[0] - from[0],
+    b = point[1] - from[1]
+  const length = Math.hypot(a, b)
+  if (!length) return
+  const dx = a / length,
+    dy = b / length,
+    range = skill(h, slot).range
+  return { from, dx, dy, target: [from[0] + range * dx, from[1] + range * dy] }
+}

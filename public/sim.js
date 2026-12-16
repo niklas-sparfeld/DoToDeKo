@@ -1,0 +1,321 @@
+import {
+  rules, currentWave, waves, waveSize, heroStats, heroSpeed, enemy, item, towerStats, structure, range,
+} from './config.js'
+import { damage, impact, near, absorb, slowFactor } from './combat.js'
+import { x, y, cell, position, sectorStart, sectorEnd, specialAt } from './world.js'
+import { fightLane } from './lane.js'
+import { walkRoute, closestGround, clearPath } from './pathing.js'
+import { preview, placeTower, castSkill, attackError } from './actions.js'
+import { halt, revive, distance, clearBuffs, clearStatus } from './units.js'
+import { reap } from './rewards.js'
+import { onward } from './state.js'
+
+// Walk to reachable ground in range, even if the site itself is across a wall.
+function runOrder(g, h) {
+  const order = h.orders[0]
+  const { i, kind, type } = order
+  let error
+  if (kind === 'attack') {
+    error = attackError(g, order.id)
+    if (!error) h.target = order.id
+  } else if (kind === 'cast') {
+    error = castSkill(g, h, order.slot, [order.a, order.b], order.self)
+  } else if (kind === 'move') {
+    const paths = walkRoute(g)
+    if (paths[i] >= 0) h.destination = [order.a, order.b]
+    else if (order.nearest) h.destination = closestGround(paths, h, order.a, order.b, g)
+    else error = 'Route blocked'
+  } else if (near(h, x(i, g.width), y(i, g.width), rules.wave.buildRange, g.width)) {
+    halt(h)
+    const next = preview(g, i, type, h)
+    if (typeof next === 'string') error = next
+    else placeTower(g, h, i, type, next)
+  } else {
+    const paths = walkRoute(g)
+    if (order.goal == null || paths[order.goal] < 0) {
+      let best = Infinity
+      order.goal = null
+      for (let j = 0; j < paths.length; j++) {
+        if (paths[j] < 0 || distance(i, j) > rules.wave.buildRange) continue
+        const d = Math.hypot(h.a - x(j, g.width), h.b - y(j, g.width))
+        if (d < best) {
+          best = d
+          order.goal = j
+        }
+      }
+    }
+    if (order.goal != null) {
+      travel(g, h, [x(order.goal, g.width), y(order.goal, g.width)], heroSpeed(h))
+      return
+    }
+    error = 'No route to build site'
+  }
+  h.orders.shift()
+  if (error) {
+    halt(h)
+    h.skipped = (h.skipped ?? 0) + 1
+    h.reason = error
+  }
+}
+
+function travel(g, u, point, speed) {
+  const width = g.width
+  let goal = cell(...point, width)
+  const paths = walkRoute(g)
+  if (paths[u.i] < 0) return halt(u)
+  if (goal == null || paths[goal] < 0) {
+    // Approach the nearest reachable ground, e.g. when targeting a structure.
+    point = closestGround(paths, u, point[0], point[1], g)
+    goal = cell(...point, width)
+  }
+  // Follow the furthest visible waypoint when the direct path is blocked.
+  if (!clearPath(u, point, paths, g)) {
+    const next = walkRoute(g, goal)
+    for (let i = next[u.i]; i >= 0; i = next[i]) {
+      const waypoint = [x(i, width), y(i, width)]
+      if (!clearPath(u, waypoint, paths, g)) break
+      point = waypoint
+      if (i === goal) break
+    }
+  }
+  const dx = point[0] - u.a,
+    dy = point[1] - u.b
+  const d = Math.hypot(dx, dy)
+  u.facing = Math.atan2(dx, dy)
+  u.moving = d > 0
+  u.a = d <= speed ? point[0] : u.a + (speed * dx) / d
+  u.b = d <= speed ? point[1] : u.b + (speed * dy) / d
+  u.i = cell(u.a, u.b, width)
+  const ahead = d <= speed ? 0 : Math.min(speed, d - speed) / d
+  u.to = cell(u.a + dx * ahead, u.b + dy * ahead, width)
+  if (d <= speed && point === u.destination) halt(u)
+}
+
+function walk(g) {
+  for (const h of g.party) {
+    if (!h.active || h.respawn) continue
+    if (h.target != null) {
+      const target = g.units.find((u) => u.id === h.target)
+      if (!target) {
+        halt(h)
+        continue
+      }
+      if (near(target, h.a, h.b, heroStats(h).range, g.width)) {
+        const [a, b] = position(target, g.width)
+        h.facing = Math.atan2(a - h.a, b - h.b)
+        h.moving = false
+        h.to = h.i
+        continue
+      }
+      travel(g, h, position(target, g.width), heroSpeed(h))
+    } else if (h.destination) travel(g, h, h.destination, heroSpeed(h))
+    else if (h.orders?.length) runOrder(g, h)
+  }
+}
+
+function hitHero(h, u) {
+  h.hp = Math.max(0, h.hp - absorb(h, bite(u, h, heroStats(h))))
+  if (!h.hp) {
+    if (h.orders) h.orders = []
+    halt(h)
+    h.respawn = rules.wave.respawn
+  }
+}
+
+function bite(u, actor, base) {
+  return Math.max(1, Math.round(((u.attack ?? enemy(u).attack) * (100 - base.armor - item(actor).armor)) / 100))
+}
+
+// A marcher stops for the nearest living character in reach and faces it.
+function engage(g, u) {
+  const [a, b] = position(u, g.width)
+  let target = null, best = Infinity
+  for (const h of g.party) {
+    if (!h.active || h.respawn || h.hp <= 0) continue
+    const d = Math.hypot(h.a - a, h.b - b)
+    if (d <= 1.25 && d < best) {
+      target = h
+      best = d
+    }
+  }
+  if (target) {
+    u.facing = Math.atan2(target.a - a, target.b - b)
+    u.moving = false
+  }
+  return target
+}
+
+function fight(g, h, down = h.respawn > 0) {
+  h.cool = h.cool.map((n) => Math.max(0, n - 1))
+  if (down) {
+    if (!--h.respawn) revive(g, h)
+    return
+  }
+  if (h.respawn || !h.active) return
+  const [a, b] = position(h, g.width)
+  let target
+  for (const u of g.units) {
+    if (u.hp <= 0) continue
+    const [px, py] = position(u, g.width)
+    const d = Math.hypot(px - a, py - b)
+    if (h.target != null && u.id === h.target && d <= heroStats(h).range) target = u
+  }
+  if (target && g.tick >= h.ready) {
+    const stats = heroStats(h)
+    const source = (h.boostTicks ?? 0) > 0 && h.boost ? { ...stats, attack: stats.attack + h.boost } : stats
+    damage(target, source, item(h), 'hero')
+    h.ready = g.tick + Math.max(3, stats.delay - g.relics[1])
+    g.shots.push({ from: [a, b], target: position(target, g.width), life: 4 })
+  }
+}
+
+function tickTimers(g) {
+  for (const h of g.party) {
+    if (!h.active || h.respawn) continue
+    if (h.shieldTicks > 0 && --h.shieldTicks <= 0) h.shield = h.shieldTicks = 0
+    if (h.boostTicks > 0 && --h.boostTicks <= 0) h.boost = h.boostTicks = 0
+    if (h.hasteTicks > 0 && --h.hasteTicks <= 0) h.haste = h.hasteTicks = 0
+  }
+  for (const side of [g.units, g.allies])
+    for (const u of side) {
+      if (u.stun > 0) u.stun--
+      if (u.slowTicks > 0 && --u.slowTicks <= 0) u.slowTicks = u.slow = 0
+      if (u.vulnTicks > 0 && --u.vulnTicks <= 0) u.vulnTicks = u.vuln = 0
+    }
+}
+
+export function step(g) {
+  if (g.paused || g.reward || g.phase === 'lost') return
+  if (!g.party.length) return
+  for (const t of g.towers) if (t.building) t.building--
+  walk(g)
+  if (g.phase === 'plan') {
+    for (const h of g.party) if (h.respawn && !--h.respawn) revive(g, h)
+    if (g.countdown > 0) g.countdown--
+    if (!g.countdown) {
+      g.waveStart = g.tick
+      g.phase = 'play'
+    }
+    return
+  }
+  g.shots = g.shots.filter((s) => --s.life > 0)
+  if (g.area === 'ruins') {
+    if (!g.cleared) {
+      if (g.tick && g.tick % rules.wave.lane.interval === 0)
+        for (const h of g.party) h.used = 0
+      fireTowers(g)
+      for (const h of g.party) fight(g, h)
+      fightLane(g)
+      tickTimers(g)
+    }
+    const sector = g.mode === 'journey' ? g.frontier : 1
+    if (g.phase === 'lost' || !g.allies.some(u => u.structure === 'Nexus' && u.sector === sector))
+      g.phase = 'lost'
+    else if (g.cleared) onward(g)
+    return
+  }
+  const wave = currentWave(g)
+  const start = sectorStart(g), end = sectorEnd(g)
+  if (g.spawned < waveSize(g) && (g.tick - g.waveStart) % wave.interval === 0) {
+    const type = wave.pattern[g.spawned % wave.pattern.length]
+    const stats = rules.wave.enemies[type]
+    const scale = wave.minionScale
+    const hp = stats.hp + Math.floor(g.spawned / wave.pattern.length) * wave.growth
+    const cycle = ['forest', 'ravine'].includes(g.mode) ? Math.floor(g.wave / waves(g).length) : 0
+    const max = Math.max(1, Math.round(hp * scale * (1 + cycle * 0.6)))
+    const attack = Math.max(1, Math.round(stats.attack * scale))
+    g.units.push({ id: g.tick, type, i: start, to: g.next[start], p: 0, hp: max, max, attack })
+    g.spawned++
+  }
+  for (const u of g.units) {
+    if (u.stun > 0) {
+      u.moving = false
+      continue
+    }
+    if (engage(g, u)) continue
+    if (u.pause) {
+      u.pause--
+      continue
+    }
+    u.p += enemy(u).speed * (specialAt(g, u.i)?.speed ?? 1) * slowFactor(u)
+    if (u.p >= 1) {
+      u.p -= 1
+      if (u.to - u.i !== g.next[u.to] - u.to) u.pause = rules.wave.turnPause
+      u.i = u.to
+      u.to = g.next[u.i]
+    }
+    if (engage(g, u)) continue
+    if (u.i === end) u.reachedKeep = true
+    else {
+      u.facing = Math.atan2(x(u.to, g.width) - x(u.i, g.width), y(u.to, g.width) - y(u.i, g.width))
+      u.moving = true
+    }
+  }
+  g.units = g.units.filter((u) => {
+    if (!u.reachedKeep) return true
+    g.hp = Math.max(0, g.hp - 1)
+    for (const h of g.party) if (h.target === u.id) halt(h)
+    return false
+  })
+  fireTowers(g)
+  const down = new Set(g.party.filter((h) => h.respawn))
+  for (const u of g.units) {
+    if (u.hp <= 0 || u.bite > g.tick || u.stun > 0) continue
+    const target = engage(g, u)
+    if (!target) continue
+    u.bite = g.tick + 20
+    hitHero(target, u)
+  }
+  for (const h of g.party) fight(g, h, down.has(h))
+  reap(g)
+  tickTimers(g)
+  g.tick++
+  if (!g.hp) g.phase = 'lost'
+  else if (g.spawned === waveSize(g) && !g.units.length) {
+    if (g.mode === 'journey' && g.wave + 1 === waves(g).length) onward(g)
+    else prepareNextWave(g)
+  }
+}
+
+function prepareNextWave(g) {
+  g.phase = 'plan'
+  g.countdown = rules.wave.countdown
+  g.wave++
+  g.epoch++
+  g.spawned = 0
+  g.shots = []
+  for (const tower of g.towers) tower.ready = g.tick
+  for (const h of g.party) {
+    h.orders = []
+    h.used = h.respawn = 0
+    h.ready = g.tick
+    h.cool.fill(0)
+    if (!h.hp) revive(g, h)
+    halt(h)
+    h.hp = heroStats(h).hp
+    clearBuffs(h)
+  }
+  for (const u of g.allies) clearStatus(u)
+}
+
+function fireTowers(g) {
+  for (const t of g.towers) {
+    if (t.building || t.ready > g.tick) continue
+    const tx = x(t.i, g.width), ty = y(t.i, g.width)
+    const u = g.units.find(
+      (u) => !u.locked && !u.structure && u.hp > (enemy(u).heroFinish ? 1 : 0) && near(u, tx, ty, range(t, g), g.width),
+    )
+    if (!u) continue
+    const stats = towerStats(t)
+    impact(g, u, stats)
+    g.shots.push({
+      i: t.i,
+      color: rules.towers[t.type].color,
+      height: { rune: 0.12, deck: 0.49, solid: 1 }[structure(t)],
+      radius: stats.radius,
+      target: position(u, g.width),
+      life: 4,
+    })
+    t.ready = g.tick + stats.delay
+  }
+}

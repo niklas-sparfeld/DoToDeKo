@@ -1,0 +1,20 @@
+import { enemy, awardXp } from './config.js'
+import { cleanLane } from './lane.js'
+import { position } from './world.js'
+import { halt } from './units.js'
+
+// Remove dead units and pay out their gold and hero XP.
+export function reap(g) {
+  if (g.area === 'ruins') return cleanLane(g)
+  g.units = g.units.filter((u) => {
+    if (u.hp > 0) return true
+    for (const h of g.party) if (h.target === u.id) halt(h)
+    const stats = enemy(u)
+    g.gold += stats.reward
+    if (!u.structure && stats.xp) {
+      const [a, b] = position(u, g.width)
+      awardXp(g, stats.xp, a, b)
+    }
+    return false
+  })
+}
