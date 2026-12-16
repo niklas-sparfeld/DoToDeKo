@@ -1,4 +1,4 @@
-import { Batch, random, gate, unit } from './voxels.js'
+import { Batch, random, gate, unit, paint } from './voxels.js'
 import { terrain } from './config.js'
 import { W, H, x, y, trees, pads, START, END, elevation } from './world.js'
 
@@ -46,8 +46,8 @@ function grove(b, r) {
 function meadow(x, z) {
   return 1 + 0.21 * Math.sin(x * 1.3 + z * 0.55) + 0.13 * Math.cos(z * 1.65 - x * 0.47)
 }
-// Four samples per tile give the hills a stepped silhouette at builder zoom.
-const samples = 4
+// Voxel-sized samples let the hills form fine stepped silhouettes.
+const samples = 32
 function rise(x, z) {
   return Math.min(4, Math.max(0, Math.round(1.25 + 1.65 * Math.sin(x * 1.28 + z * 0.73)
     + 1.1 * Math.cos(z * 1.8 - x * 0.63) + 0.45 * Math.sin(x * 3.2 - z * 2.4))))
@@ -161,38 +161,110 @@ export function landscape(area, depth = 1) {
 // Rebuild the turf with the route so a new road or foundation always has a level bed.
 function grassland(batch, occupied, area) {
   const size = unit / samples
-  const heights = new Uint8Array(W * H * samples * samples)
-  const index = (i, j) => i + j * W * samples
+  const columns = W * samples, rows = H * samples
+  const heights = new Uint8Array(columns * rows)
+  const index = (i, j) => i + j * columns
+  const heightAt = (i, j) => (i < 0 || j < 0 || i >= columns || j >= rows ? 0 : heights[index(i, j)])
   function ground(a, b) {
     const i = Math.floor((a + 0.5) * samples), j = Math.floor((b + 0.5) * samples)
-    if (i < 0 || j < 0 || i >= W * samples || j >= H * samples) return 0
-    return heights[index(i, j)] / unit
+    return heightAt(i, j) / unit
+  }
+  const tint = h => (u, v) => meadow(u, v) * (1 + h * 0.065)
+  if (area !== 'ravine') {
+    for (let id = 0; id < W * H; id++) {
+      if (terrain[id] || occupied.has(id)) continue
+      const tx = x(id), ty = y(id)
+      for (let j = 0; j < samples; j++) {
+        const d = (j + 0.5) * size - unit / 2
+        for (let i = 0; i < samples; i++) {
+          const a = (i + 0.5) * size - unit / 2
+          heights[index(tx * samples + i, ty * samples + j)] = rise(tx + a / unit, ty + d / unit)
+        }
+      }
+    }
+    const grass = paint('#779e46')
+    const face = (points, normal, lights) => {
+      const offset = batch.vertices.length / 3
+      for (let k = 0; k < 4; k++) {
+        const [u, h, v] = points[k]
+        batch.vertices.push(u, h, v)
+        batch.normals.push(...normal)
+        const light = lights[k]
+        batch.colors.push(grass.r * light, grass.g * light, grass.b * light)
+      }
+      batch.indices.push(offset, offset + 1, offset + 2, offset, offset + 2, offset + 3)
+    }
+    // Greedy top rectangles capped at eight voxels keep meadow lighting smooth
+    // while culling the hidden faces an individual voxel box would waste.
+    const cap = 8
+    const used = new Uint8Array(columns * rows)
+    for (let j = 0; j < rows; j++)
+      for (let i = 0; i < columns; i++) {
+        const h = heights[index(i, j)]
+        if (!h || used[index(i, j)]) continue
+        let w = 1
+        while (w < cap && i + w < columns && heights[index(i + w, j)] === h && !used[index(i + w, j)]) w++
+        let d = 1
+        outer: while (d < cap && j + d < rows) {
+          for (let k = 0; k < w; k++)
+            if (heights[index(i + k, j + d)] !== h || used[index(i + k, j + d)]) break outer
+          d++
+        }
+        for (let v = 0; v < d; v++) for (let u = 0; u < w; u++) used[index(i + u, j + v)] = 1
+        const u0 = i / samples - 0.5, u1 = (i + w) / samples - 0.5
+        const v0 = j / samples - 0.5, v1 = (j + d) / samples - 0.5
+        const y = h / unit, shade = tint(h)
+        face(
+          [[u0, y, v0], [u0, y, v1], [u1, y, v1], [u1, y, v0]],
+          [0, 1, 0],
+          [shade(u0, v0), shade(u0, v1), shade(u1, v1), shade(u1, v0)],
+        )
+      }
+    // Only emit sides where the neighbouring height drops away.
+    const wall = (ua, va, ub, vb, low, high, normal, shade) => {
+      const bottom = low / high
+      const l0 = shade(ua, va), l1 = shade(ub, vb)
+      face(
+        [[ua, low / unit, va], [ua, high / unit, va], [ub, high / unit, vb], [ub, low / unit, vb]],
+        normal,
+        [l0 * (0.69 + 0.31 * bottom), l0, l1, l1 * (0.69 + 0.31 * bottom)],
+      )
+    }
+    for (let j = 0; j < rows; j++)
+      for (let i = 0; i < columns; i++) {
+        const h = heights[index(i, j)]
+        if (!h) continue
+        const u0 = i / samples - 0.5, u1 = (i + 1) / samples - 0.5
+        const v0 = j / samples - 0.5, v1 = (j + 1) / samples - 0.5
+        const shade = tint(h)
+        const east = heightAt(i + 1, j), west = heightAt(i - 1, j)
+        const south = heightAt(i, j + 1), north = heightAt(i, j - 1)
+        if (east < h) wall(u1, v0, u1, v1, east, h, [1, 0, 0], shade)
+        if (west < h) wall(u0, v1, u0, v0, west, h, [-1, 0, 0], shade)
+        if (south < h) wall(u1, v1, u0, v1, south, h, [0, 0, 1], shade)
+        if (north < h) wall(u0, v0, u1, v0, north, h, [0, 0, -1], shade)
+      }
   }
   for (let id = 0; id < W * H; id++) {
     if (terrain[id] || occupied.has(id)) continue
     const b = batch.at(x(id), y(id))
     if (area !== 'ravine') {
-      const tint = h => (u, v) => meadow(u, v) * (1 + h * 0.065)
+      // Keep grass flecks at the old per-tile density instead of one per voxel.
       const fleck = random(437 + id * 731)
-      for (let j = 0; j < samples; j++) {
-        const d = (j + 0.5) * size - unit / 2
-        // Merge adjacent steps of equal height. The last sample closes the row.
-        let run = 0, start = 0
-        for (let i = 0; i <= samples; i++) {
-          const a = (i + 0.5) * size - unit / 2
-          const h = i === samples ? 0 : rise(x(id) + a / unit, y(id) + d / unit)
-          if (run && run !== h) {
-            const width = (i - start) * size
-            b(a - (width + size) / 2, 0, d, width, run, size, '#779e46', tint(run))
+      const decor = 4, coarse = unit / decor
+      for (let j = 0; j < decor; j++) {
+        const d = (j + 0.5) * coarse - unit / 2
+        for (let i = 0; i < decor; i++) {
+          const a = (i + 0.5) * coarse - unit / 2
+          if (!rise(x(id) + a / unit, y(id) + d / unit)) continue
+          for (let k = 0; k < 2; k++) {
+            const fa = a + fleck(5) - 2, fd = d + fleck(5) - 2
+            const fw = 1 + fleck(3), fd2 = 1 + fleck(2)
+            const h = ground(x(id) + fa / unit, y(id) + fd / unit) * unit
+            if (!h) continue
+            b(fa, h + 0.06 + k * 0.02, fd, fw, 0, fd2, '#779e46',
+              tint(h)(x(id) + fa / unit, y(id) + fd / unit) * (k ? 1.3 : 0.72))
           }
-          if (run !== h) start = i
-          run = h
-          if (!h) continue
-          heights[index(x(id) * samples + i, y(id) * samples + j)] = h
-          const light = tint(h)(x(id) + a / unit, y(id) + d / unit)
-          for (let k = 0; k < 2; k++)
-            b(a + fleck(5) - 2, h + 0.06 + k * 0.02, d + fleck(5) - 2,
-              1 + fleck(3), 0, 1 + fleck(2), '#779e46', light * (k ? 1.3 : 0.72))
         }
       }
     }
@@ -216,18 +288,34 @@ function grassland(batch, occupied, area) {
 function gridLines(ground) {
   const lines = []
   const step = 1 / samples
-  for (let i = 0; i <= W; i++)
+  for (let i = 0; i <= W; i++) {
+    const a = i - 0.5
+    let start = -0.5, last = 0
     for (let j = 0; j < H * samples; j++) {
-      const a = i - 0.5, b = j * step - 0.5
+      const b = j * step - 0.5
       const h = Math.max(ground(a - step, b), ground(a, b)) + 0.02
-      lines.push(a, h, b, a, h, b + step)
+      if (j && h !== last) {
+        lines.push(a, last, start, a, last, b)
+        start = b
+      }
+      last = h
     }
-  for (let j = 0; j <= H; j++)
+    lines.push(a, last, start, a, last, H - 0.5)
+  }
+  for (let j = 0; j <= H; j++) {
+    const b = j - 0.5
+    let start = -0.5, last = 0
     for (let i = 0; i < W * samples; i++) {
-      const a = i * step - 0.5, b = j - 0.5
+      const a = i * step - 0.5
       const h = Math.max(ground(a, b - step), ground(a, b)) + 0.02
-      lines.push(a, h, b, a + step, h, b)
+      if (i && h !== last) {
+        lines.push(start, last, b, a, last, b)
+        start = a
+      }
+      last = h
     }
+    lines.push(start, last, b, W - 0.5, last, b)
+  }
   return lines
 }
 

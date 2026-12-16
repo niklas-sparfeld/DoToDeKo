@@ -5,7 +5,7 @@ import * as T from './vendor/three.module.min.js'
 export const unit = 32
 const cube = new T.BoxGeometry()
 const colors = new Map()
-function paint(hex) {
+export function paint(hex) {
   if (!colors.has(hex)) colors.set(hex, new T.Color(hex))
   return colors.get(hex)
 }

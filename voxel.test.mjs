@@ -64,21 +64,34 @@ test('ordinary shoulders span one third of a tower base and allow larger bosses'
   geo.dispose()
 })
 
-test('open meadow has whole voxel steps and clears each new path and tower footprint', () => {
+test('open meadow has fine voxel steps and clears each new path and tower footprint', () => {
   const { ground, path } = road([], [], 'forest')
   const levels = new Set()
   for (let a = 0; a < W; a += 0.25)
     for (let b = 8; b < 12; b += 0.25)
       levels.add(ground(a, b) * unit)
   assert.deepEqual([...levels].sort(), [0, 1, 2, 3, 4])
+  // Height changes inside a quarter-tile cell show the 1-voxel terrain grid.
+  let crisp = false
+  for (let i = 0; i < W * 4 && !crisp; i++)
+    for (let j = 32; j < 48 && !crisp; j++) {
+      const heights = new Set()
+      for (let x = 0; x < 8; x++)
+        for (let y = 0; y < 8; y++)
+          heights.add(ground(-0.5 + i * 0.25 + (x + 0.5) / 32, -0.5 + j * 0.25 + (y + 0.5) / 32))
+      if (heights.size > 1) crisp = true
+    }
+  assert.ok(crisp)
   // Check that the rendered turf reaches the heights used for actor placement.
   const tops = new Set()
   for (let k = 0; k < path.vertices.length; k += 12) {
-    const h = path.vertices[k + 1] * unit
-    if (path.normals[k + 1] === 1 && path.vertices[k + 8] - path.vertices[k + 2] === 0.25)
-      tops.add(h)
+    const y = path.vertices[k + 1] * unit
+    const area = Math.abs(
+      (path.vertices[k + 6] - path.vertices[k]) * (path.vertices[k + 8] - path.vertices[k + 2]),
+    )
+    if (path.normals[k + 1] === 1 && y > 0.5 && area > 0.01) tops.add(y)
   }
-  assert.deepEqual([...tops].sort(), [1, 2, 3, 4])
+  assert.deepEqual([...tops].sort((a, b) => a - b), [1, 2, 3, 4])
   assert.ok(ground(6, 9) > 0 && ground(6, 10) > 0)
   const cleared = road([START + 6, START + 7], [{ i: START + 6 - W }], 'forest')
   for (let a = 5.5; a < 6.5; a += 0.25)
