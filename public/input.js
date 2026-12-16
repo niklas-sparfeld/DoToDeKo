@@ -32,7 +32,8 @@ export function createInput(app, api) {
   function smartCast(slot) {
     const g = app.g
     if (!g || !app.hero || g.paused || ended() || !app.online) return
-    if (skill(g.hero, slot).shape === 'self') {
+    const spell = skill(g.hero, slot)
+    if (spell.shape === 'self') {
       const point = heroPoint()
       if (point.i != null) send('cast', point.i, { a: point.a, b: point.b, slot })
       return
@@ -41,7 +42,9 @@ export function createInput(app, api) {
     const point = view.surfacePoint(...view.world(app.pointer.clientX, app.pointer.clientY), g)
     const i = cell(point[0], point[1], g.width)
     if (i == null) return toast('Point at the map to cast')
-    send('cast', i, { a: point[0], b: point[1], slot })
+    const far = spell.shape !== 'line' &&
+      Math.hypot(point[0] - g.hero.a, point[1] - g.hero.b) > spell.range
+    send('cast', i, { a: point[0], b: point[1], slot, queue: far })
   }
   function selfCast(slot) {
     const g = app.g

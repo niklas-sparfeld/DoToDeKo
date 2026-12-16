@@ -462,9 +462,10 @@ test('queued hero skips a vanished target and invalid cast without losing later 
   start(g)
   step(g)
   assert.equal(play(g, { kind: 'learn', slot: 1 }), undefined)
+  const tree = [...Array(W * 21).keys()].find(i => treeAt(g, i))
   play(g, { kind: 'move', i: START + 26 })
   play(g, { kind: 'attack', id: g.units[0].id, queue: true })
-  play(g, { kind: 'cast', slot: 1, i: START, queue: true })
+  play(g, { kind: 'cast', slot: 1, i: tree, queue: true })
   play(g, { kind: 'move', i: START + 24, queue: true })
   g.units = []
   for (let n = 0; n < 30; n++) step(g)

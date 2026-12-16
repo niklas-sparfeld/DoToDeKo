@@ -1,11 +1,11 @@
 import {
-  rules, currentWave, waves, waveSize, heroStats, heroSpeed, enemy, item, towerStats, structure, range,
+  rules, currentWave, waves, waveSize, heroStats, heroSpeed, skill, enemy, item, towerStats, structure, range,
 } from './config.js'
 import { damage, impact, near, absorb, slowFactor } from './combat.js'
 import { x, y, cell, position, sectorStart, sectorEnd, specialAt } from './world.js'
 import { fightLane } from './lane.js'
 import { walkRoute, closestGround, clearPath } from './pathing.js'
-import { preview, placeTower, castSkill, attackError } from './actions.js'
+import { preview, placeTower, castSkill, castOutOfRange, attackError } from './actions.js'
 import { halt, revive, distance, clearBuffs, clearStatus } from './units.js'
 import { reap } from './rewards.js'
 import { onward } from './state.js'
@@ -19,7 +19,24 @@ function runOrder(g, h) {
     error = attackError(g, order.id)
     if (!error) h.target = order.id
   } else if (kind === 'cast') {
-    error = castSkill(g, h, order.slot, [order.a, order.b], order.self)
+    const point = [order.a, order.b]
+    if (castOutOfRange(h, order.slot, point, order.self, g.width)) {
+      const spell = skill(h, order.slot)
+      const paths = walkRoute(g)
+      if (spell.shape === 'dash') {
+        const landing = cell(order.a, order.b, g.width)
+        if (landing == null || paths[landing] < 0) error = 'Cannot leap there'
+      }
+      if (!error) {
+        const ground = closestGround(paths, h, order.a, order.b, g)
+        if (Math.hypot(ground[0] - order.a, ground[1] - order.b) > spell.range)
+          error = 'Out of range'
+        else {
+          travel(g, h, ground, heroSpeed(h))
+          return
+        }
+      }
+    } else error = castSkill(g, h, order.slot, point, order.self)
   } else if (kind === 'move') {
     const paths = walkRoute(g)
     if (paths[i] >= 0) h.destination = [order.a, order.b]

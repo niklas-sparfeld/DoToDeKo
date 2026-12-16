@@ -223,8 +223,10 @@ export function act(
     ) {
       const error = castError(h, slot)
       if (error) return error
-      if (queue && busy(h)) return enqueue(h, { kind, i, a, b, slot, self: selfCast })
-      return castSkill(g, h, slot, [a, b], selfCast)
+      const target = [a, b]
+      if (queue && (busy(h) || castOutOfRange(h, slot, target, selfCast, g.width)))
+        return enqueue(h, { kind, i, a, b, slot, self: selfCast })
+      return castSkill(g, h, slot, target, selfCast)
     }
     return 'Action unavailable'
   }
@@ -380,6 +382,13 @@ function applySelf(g, h, spell, center) {
   }
 }
 
+export function castOutOfRange(h, slot, target, selfCast = false, width = W) {
+  const base = skill(h, slot)
+  if (selfCast || ['self', 'line'].includes(base.shape)) return false
+  const [a, b] = position(h, width)
+  return Math.hypot(target[0] - a, target[1] - b) > base.range
+}
+
 export function castSkill(g, h, slot, target, selfCast = false) {
   const error = castError(h, slot)
   if (error) return error
@@ -387,8 +396,7 @@ export function castSkill(g, h, slot, target, selfCast = false) {
   const [a, b] = position(h, g.width)
   if (selfCast && base.shape === 'line') return 'Cannot self-cast'
   const point = base.shape === 'self' || selfCast ? [a, b] : target
-  if (!['self', 'line'].includes(base.shape) && !selfCast &&
-      Math.hypot(point[0] - a, point[1] - b) > base.range) return 'Out of range'
+  if (castOutOfRange(h, slot, point, selfCast, g.width)) return 'Out of range'
   const spell = battleSpell(h, base)
   const hits = []
   let center = point
