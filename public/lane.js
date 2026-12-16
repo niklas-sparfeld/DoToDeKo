@@ -1,4 +1,4 @@
-import { rules, heroStats, item, enemy, awardXp } from './config.js'
+import { rules, heroStats, item, enemy, awardXp, awardLaneGold } from './config.js'
 import { W, cell, position } from './world.js'
 import { spawnChampion, controlChampion, grantChampionXp } from './ai.js'
 
@@ -13,6 +13,7 @@ export function setupLane(g) {
   const offset = 0
   if (!Number.isInteger(g.aiLevel)) g.aiLevel = 1
   if (!Number.isFinite(g.aiXp)) g.aiXp = 0
+  g.laneGold = 0
   for (const side of [g.units, g.allies]) {
     for (const apart of [10, 5, 1]) {
       const local = side === g.units ? apart : W - 1 - apart
@@ -32,8 +33,10 @@ export function cleanLane(g) {
       if (u.hp > 0) continue
       if (u.type === 'champion') g.reviveAt = g.tick + rules.wave.lane.respawn
       if (side === g.units && !u.structure) {
+        const stats = enemy(u)
         const [a, b] = position(u, g.width)
-        awardXp(g, enemy(u).xp ?? 0, a, b)
+        awardXp(g, stats.xp ?? 0, a, b)
+        awardLaneGold(g, stats.reward ?? 0)
       }
       if (side === g.allies && !u.structure) {
         const [a, b] = position(u, g.width)

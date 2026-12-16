@@ -268,6 +268,7 @@ function deploy(g, player, type) {
   }
   h.orders = []
   h.type = type
+  if (h.respawn && g.phase === 'plan') h.respawn = 0
   if (!h.respawn) revive(g, h)
 }
 function revive(g, h) {
@@ -402,7 +403,7 @@ export function act(
     return
   }
   if (h.respawn) return 'Deploy first'
-  if (kind === 'redeploy' && g.phase === 'play') {
+  if (kind === 'redeploy' && (g.phase === 'play' || g.phase === 'plan')) {
     h.orders = []
     halt(h)
     h.hp = 0
@@ -764,6 +765,7 @@ export function step(g) {
   for (const t of g.towers) if (t.building) t.building--
   walk(g)
   if (g.phase === 'plan') {
+    for (const h of g.party) if (h.respawn && !--h.respawn) revive(g, h)
     if (g.countdown > 0) g.countdown--
     if (!g.countdown) {
       g.waveStart = g.tick

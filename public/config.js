@@ -104,6 +104,17 @@ export function awardXp(g, amount, a, b) {
     if (Math.hypot((h.a ?? a) - a, (h.b ?? b) - b) <= reach) gainXp(g, h, amount)
   }
 }
+export function laneGoldScale(g) {
+  const l = rules.wave.lane
+  const budget = l.goldBudget ?? 100
+  const excess = Math.floor((g.laneGold ?? 0) / budget)
+  return Math.max(l.minGoldScale ?? 0.05, Math.pow(l.overGoldScale ?? 0.4, excess))
+}
+export function awardLaneGold(g, amount) {
+  if (!(amount > 0)) return
+  g.gold += Math.max(1, Math.round(amount * laneGoldScale(g)))
+  g.laneGold = (g.laneGold ?? 0) + amount
+}
 
 if (typeof window === 'undefined') {
   const { readCatalog } = await import('../catalog.mjs')

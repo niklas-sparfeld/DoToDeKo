@@ -97,7 +97,8 @@ test('journey clears four waves, opens a siege and advances into the ravine', ()
   assert.equal(g.width, 3 * W)
   assert.equal(g.depth, 3)
   assert.ok(g.reward)
-  assert.equal(g.gold, revealedGold + 40)
+  assert.ok(g.laneGold > 0)
+  assert.equal(g.gold, revealedGold + 40 + g.laneGold)
   play(g, { kind: 'relic', slot: 0 })
   depart(g, 1)
   assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
@@ -745,6 +746,83 @@ test('Sunken Road vanguard HP grows gently to a cap and lane kills grant XP', ()
   h.xp = 0
   assert.equal(play(g, { kind: 'cast', slot: 0, i: h.i + 1, a: h.a + 1, b: h.b }), undefined)
   assert.equal(h.xp, rules.wave.enemies.guard.xp)
+})
+
+test('ruins kills fund the ravine and lane bounty soft-caps after its budget', () => {
+  const g = fresh('journey')
+  play(g, { kind: 'deploy', type: 0 })
+  assert.equal(play(g, { kind: 'learn', slot: 0 }), undefined)
+  g.wave = rules.wave.forest.length - 1
+  start(g)
+  g.spawned = waveSize(g)
+  step(g)
+  assert.equal(g.area, 'ruins')
+  assert.equal(g.frontier, 2)
+  play(g, { kind: 'relic', slot: 1 })
+  g.gold = 0
+  start(g)
+  const h = g.party[0]
+  const kill = (type) => {
+    g.units = [{ id: ++g.serial, type, i: h.i + 1, to: h.i + 1, p: 0, a: h.a + 1, b: h.b, hp: 1, max: 42, ready: 0 }]
+    h.cool[0] = 0
+    assert.equal(play(g, { kind: 'cast', slot: 0, i: h.i + 1, a: h.a + 1, b: h.b }), undefined)
+  }
+  const guard = rules.wave.enemies.guard.reward
+  for (let n = 0; n < 3; n++) kill('guard')
+  assert.equal(g.gold, guard * 3)
+  assert.equal(g.laneGold, guard * 3)
+  const lane = rules.wave.lane
+  g.laneGold = lane.goldBudget
+  const before = g.gold
+  kill('champion')
+  assert.equal(g.gold - before, Math.round(rules.wave.enemies.champion.reward * lane.overGoldScale))
+  g.laneGold = lane.goldBudget * 100
+  const floored = g.gold
+  kill('champion')
+  assert.equal(g.gold - floored, Math.max(1, Math.round(rules.wave.enemies.champion.reward * lane.minGoldScale)))
+
+  g.gold = guard * 3
+  g.cleared = true
+  step(g)
+  assert.equal(g.area, 'ravine')
+  assert.equal(g.frontier, 3)
+  assert.ok(g.reward)
+  play(g, { kind: 'relic', slot: 1 })
+  assert.equal(g.phase, 'plan')
+  assert.equal(g.gold, guard * 3)
+  assert.equal(play(g, { kind: 'redeploy' }), undefined)
+  assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
+  assert.equal(g.party[0].type, -1)
+  assert.equal(g.party[0].respawn, 0)
+  walkTo(g, tile(g, 3, START + 14))
+  assert.equal(play(g, { kind: 'build', i: tile(g, 3, START + 14 + 2 * W) }), undefined)
+  assert.equal(g.gold, guard * 3 - rules.towers[0].levels[0].cost)
+})
+
+test('planning redeploy switches roles immediately and respawn ticks during planning', () => {
+  const g = fresh('journey')
+  assert.equal(play(g, { kind: 'deploy', type: 0 }), undefined)
+  assert.equal(play(g, { kind: 'deploy', type: -1 }), 'Redeploy first')
+  assert.equal(play(g, { kind: 'redeploy' }), undefined)
+  assert.equal(g.party[0].respawn, rules.wave.respawn)
+  assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
+  assert.equal(g.party[0].type, -1)
+  assert.equal(g.party[0].respawn, 0)
+  assert.equal(g.party[0].hp, rules.loadouts.builder.hp)
+  assert.equal(play(g, { kind: 'build', i: START + 26 }), undefined)
+  assert.equal(g.towers.length, 1)
+
+  const f = fresh('forest')
+  play(f, { kind: 'deploy', type: 0 }, 1)
+  const a = f.party[0]
+  assert.equal(play(f, { kind: 'redeploy' }), undefined)
+  assert.equal(a.respawn, rules.wave.respawn)
+  for (let n = 0; n < rules.wave.respawn - 1; n++) step(f)
+  assert.ok(a.respawn > 0)
+  step(f)
+  assert.equal(a.respawn, 0)
+  assert.equal(a.type, 0)
+  assert.equal(a.hp, rules.loadouts.heroes[0].hp)
 })
 
 test('walking across a sector seam maintains speed on every tick', () => {

@@ -1,7 +1,7 @@
 import { cell, x, y, sectorStart, sectorEnd, regionX } from './world.js'
 import {
   configure, rules, waves, currentWave, waveSize, heroStats, skill, skillDef, skillRank, levelOf,
-  xpForLevel, xpScale, expectedLevel,
+  xpForLevel, xpScale, expectedLevel, laneGoldScale,
 } from './config.js'
 import { choices, towerDescription, inspect, skillLabel } from './choices.js'
 import { allowance, towerTotals, preview, W, H, START, END } from './game.js'
@@ -185,11 +185,8 @@ draft.addEventListener('cancel', (e) => {
 })
 $('runs').onclick = openRuns
 $('role').onclick = () => {
-  if (g?.paused) return
-  if (g.hero.active && !g.hero.respawn) {
-    if (g.phase === 'play') return send('redeploy')
-    return
-  }
+  if (g?.paused || g?.reward) return
+  if (g.hero.active && !g.hero.respawn) return send('redeploy')
   openDraft()
 }
 const skillIcons = [
@@ -306,7 +303,10 @@ function updateBattle(g) {
   const lane = g.area === 'ruins'
   $('hearts').textContent = '/' + (lane ? rules.wave.lane.nexusHP : rules.wave.hearts)
   $('hp').parentElement.title = lane ? 'Allied nexus' : 'Keep health'
-  $('gold').parentElement.title = 'Shared gold'
+  const bounty = g.area === 'ruins' ? laneGoldScale(g) : 1
+  $('gold').parentElement.title = bounty < 1
+    ? 'Shared gold · Ruins kill bounty is at ' + Math.round(bounty * 100) + '%'
+    : 'Shared gold'
   $('players').textContent = online
     ? g.players + ' player' + (g.players === 1 ? '' : 's')
     : 'Reconnecting…'
@@ -467,9 +467,9 @@ function update() {
     learn.setAttribute('aria-label', (rank ? 'Upgrade ' : 'Learn ') + base.name + ' (' + key + ')')
   }
   $('tools').setAttribute('aria-label', name + ' commands')
-  $('role').disabled = !online || ended() || g.paused || (g.phase === 'plan' && h.active && !h.respawn)
+  $('role').disabled = !online || ended() || g.paused || g.reward
   $('role').textContent = !h.active ? 'H · Deploy' : h.respawn ? 'H · Returning ' + Math.ceil(h.respawn / 20) + 's'
-    : playing ? 'H · Redeploy (' + rules.wave.respawn / 20 + 's)' : 'Deployed · ' + name
+    : playing ? 'H · Redeploy (' + rules.wave.respawn / 20 + 's)' : 'H · Redeploy'
 }
 let events
 let centerOnJoin = false

@@ -10,8 +10,8 @@ For two devices, stop the local server with Ctrl+C and run `node server.mjs --la
 
 - Deploy as a builder or one of the named heroes. Each hero can be claimed once per area. Watchers can join later with **H**.
 - Right-click to walk or attack. A right-click on blocked ground or beyond the map sends you to the nearest reachable point. Hold **Space** to follow. Left-clicking empty ground with no tool selected leaves movement orders unchanged.
-- Each wave and siege starts automatically when the planning countdown ends, so build and position quickly. **Pause** freezes the countdown and all combat, and blocks every player's actions globally until someone resumes. Your character is locked in once deployed.
-- During combat **H** gives up your current life. As with ordinary death, your character stays reserved during a five-second countdown. Choose another available character on the deployment screen to release yours or wait to respawn automatically.
+- Each wave and siege starts automatically when the planning countdown ends, so build and position quickly. **Pause** freezes the countdown and all combat, and blocks every player's actions globally until someone resumes. Your character is locked in until you redeploy.
+- **H** opens the deployment screen to change your role. During planning the switch takes effect immediately. During combat it gives up your current life: as with ordinary death, your character stays reserved during a five-second countdown. Choose another available character on the deployment screen to release yours or wait to respawn automatically.
 - If nobody is deployed, the run pauses. Disconnecting releases your character. A tab keeps its seat across reloads and server restarts; extra connections get a fresh seat.
 - **Pause** in the top bar freezes the whole run, including countdowns, for every player. While paused, no player can deploy, build, move, fight, change modes or make other game actions until someone resumes.
 
@@ -33,7 +33,7 @@ The **Menu** button at the top opens the main menu. From there you can restart t
 
 The two gold crosses are the only building sites. As a builder, click a damaged allied tower or nexus nearby to restore up to 35 HP for 5 gold.
 
-Follow teal creeps leftward toward the red nexus. Right-click a target or its nameplate to chase and attack. Stay behind creeps inside red tower rings. Destroy the outer tower, inner tower and nexus in order. Both heroes respawn. Rook lanes back like an opposing champion: he last-hits and pushes with his wave, trades with red skill windups you can sidestep, backs off to recall when low, respects tower fire without creeps, and levels with your party and nearby kills. Purple armored vanguards arrive from the ninth creep wave, growing modestly to a HP cap instead of snowballing every wave. Losing your own nexus ends the run. Nearby enemy deaths grant hero XP here as well as in defense waves.
+Follow teal creeps leftward toward the red nexus. Right-click a target or its nameplate to chase and attack. Stay behind creeps inside red tower rings. Destroy the outer tower, inner tower and nexus in order. Both heroes respawn. Rook lanes back like an opposing champion: he last-hits and pushes with his wave, trades with red skill windups you can sidestep, backs off to recall when low, respects tower fire without creeps, and levels with your party and nearby kills. Purple armored vanguards arrive from the ninth creep wave, growing modestly to a HP cap instead of snowballing every wave. Losing your own nexus ends the run. Nearby enemy deaths grant hero XP here as well as in defense waves, and enemy deaths grant shared gold. Each siege pays full gold for its first `goldBudget` of raw enemy rewards, then further bounties are multiplied by `overGoldScale` for each extra multiple of the budget, down to `minGoldScale`, so stalling the lane cannot farm unlimited gold.
 
 ## Builder controls
 

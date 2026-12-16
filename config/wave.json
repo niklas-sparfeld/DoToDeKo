@@ -14,7 +14,8 @@
   ],
   "lane":{"creepHP":36,"creepAttack":6,"interval":175,"towerHP":145,"towerAttack":19,
     "towerRange":5,"nexusHP":210,"championHP":85,"championAttack":12,"respawn":160,
-    "guardStart":8,"guardHP":42,"guardGrowth":10,"guardMax":140},
+    "guardStart":8,"guardHP":42,"guardGrowth":10,"guardMax":140,
+    "goldBudget":100,"overGoldScale":0.4,"minGoldScale":0.05},
   "enemies":{
     "raider":{"name":"Raider","color":"#ba3941","hp":30,"speed":0.075,"attack":16,"armor":0,"resist":0,"reward":2,"xp":10},
     "runner":{"name":"Runner","color":"#df882f","hp":19,"speed":0.115,"attack":10,"armor":0,"resist":30,"reward":2,"xp":8},

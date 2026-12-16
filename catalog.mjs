@@ -87,6 +87,7 @@ export function validate(config) {
     towerAttack: positive, towerRange: number(1, 10), nexusHP: positive,
     championHP: positive, championAttack: positive, respawn: positive,
     guardStart: positive, guardHP: positive, guardGrowth: int, guardMax: positive,
+    goldBudget: positive, overGoldScale: number(0.05, 0.95), minGoldScale: number(0.01, 1),
   })
   if (!wave.enemies.champion?.heroFinish || !wave.enemies.raider || !wave.enemies.guard) throw Error('Missing lane enemies')
   for (const [i, round] of wave.forest.entries()) {
