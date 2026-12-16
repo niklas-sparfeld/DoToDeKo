@@ -142,6 +142,48 @@ test('server persists the world and tab seats across restarts', async () => {
   }
 })
 
+test('server versions static assets and reloads stale clients', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server
+  try {
+    server = await startServer(stateFile)
+    const page = await fetch('http://127.0.0.1:' + server.port + '/')
+    assert.equal(page.headers.get('cache-control'), 'no-store')
+    const html = await page.text()
+    const match = html.match(/src="\/client\.js\?v=([a-z0-9]+)"/)
+    assert.ok(match)
+    assert.ok(html.includes('"/world.js":"/world.js?v=' + match[1] + '"'))
+    assert.ok(html.includes('href="/style.css?v=' + match[1] + '"'))
+    const asset = await fetch('http://127.0.0.1:' + server.port + '/world.js?v=' + match[1])
+    assert.equal(asset.status, 200)
+    assert.equal(asset.headers.get('cache-control'), 'no-store')
+    await asset.text()
+
+    const event = await new Promise((resolve, reject) => {
+      const req = http.get({
+        host: '127.0.0.1',
+        port: server.port,
+        path: '/events?v=stale',
+      }, res => {
+        res.setEncoding('utf8')
+        res.once('data', chunk => {
+          req.destroy()
+          res.destroy()
+          resolve(chunk)
+        })
+      })
+      req.on('error', error => {
+        if (error.code !== 'ECONNRESET') reject(error)
+      })
+    })
+    assert.match(event, /event: reload/)
+  } finally {
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('server ignores invalid saved worlds', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')

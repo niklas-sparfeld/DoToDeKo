@@ -118,6 +118,20 @@ const files = {
   '/client.js': 'client.js',
   '/style.css': 'style.css',
 }
+// Hash every browser asset so restarts and reloads never mix old client modules with new server state.
+const assets = (() => {
+  const hash = createHash('sha256')
+  for (const path of Object.keys(files).sort()) {
+    hash.update(path)
+    hash.update(readFileSync(new URL('./public/' + files[path], import.meta.url)))
+  }
+  return hash.digest('hex').slice(0, 12)
+})()
+const importMap = '<script type="importmap">' + JSON.stringify({
+  imports: Object.fromEntries(
+    Object.keys(files).filter(path => path.endsWith('.js')).map(path => [path, path + '?v=' + assets]),
+  ),
+}) + '</script>'
 const server = createServer(async (req, res) => {
   const reply = (status, msg) => {
     res.writeHead(status)
@@ -126,6 +140,10 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://' + (req.headers.host ?? '127.0.0.1'))
   if (req.method === 'GET' && url.pathname === '/events') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' })
+    if (url.searchParams.get('v') !== assets) {
+      res.write('event: reload\ndata: ' + assets + '\n\n')
+      res.write('event: warning\ndata: Game updated · Refresh the page\n\n')
+    }
     const token = randomUUID()
     const seat = await chooseSeat(Number(url.searchParams.get('seat')))
     if (res.destroyed) return
@@ -186,6 +204,17 @@ const server = createServer(async (req, res) => {
     'Content-Type',
     file.endsWith('js') ? 'text/javascript' : file.endsWith('css') ? 'text/css' : 'text/html',
   )
+  res.setHeader('Cache-Control', 'no-store')
+  if (file === 'index.html') {
+    const html = (await readFile(new URL('./public/' + file, import.meta.url), 'utf8'))
+      .replace('href="/style.css"', 'href="/style.css?v=' + assets + '"')
+      .replace(
+        '<script type="module" src="/client.js"></script>',
+        importMap + '\n  <script type="module" src="/client.js?v=' + assets + '"></script>',
+      )
+    res.end(html)
+    return
+  }
   res.end(await readFile(new URL('./public/' + file, import.meta.url)))
 })
 const port = process.env.PORT !== undefined ? Number(process.env.PORT) : 8080

@@ -7,6 +7,7 @@ import { choices, towerDescription, inspect, skillLabel } from './choices.js'
 import { allowance, towerTotals, preview, W, H, START, END } from './game.js'
 import { draw, minimap } from './art.js'
 import { camera, width, height, ground, pickEnemy, minimapTransform } from './camera.js'
+const assets = new URL(import.meta.url).searchParams.get('v')
 const $ = (id) => document.getElementById(id)
 const map = $('map'),
   mini = $('mini'),
@@ -484,6 +485,7 @@ function rememberSeat(n) {
   } catch {}
 }
 function bind(source) {
+  source.addEventListener('reload', () => location.reload())
   source.addEventListener('warning', (e) => toast(e.data))
   source.addEventListener('catalog', (e) => {
     configure(JSON.parse(e.data))
@@ -601,7 +603,11 @@ function bind(source) {
 function connect() {
   events?.close()
   const id = savedSeat()
-  const source = new EventSource('/events' + (id ? '?seat=' + id : ''))
+  const query = new URLSearchParams()
+  if (id) query.set('seat', id)
+  if (assets) query.set('v', assets)
+  const suffix = query.toString()
+  const source = new EventSource('/events' + (suffix ? '?' + suffix : ''))
   events = source
   bind(source)
 }
