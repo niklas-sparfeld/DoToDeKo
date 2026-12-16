@@ -17,3 +17,15 @@ Keep scope small. Add a second concrete example before generalizing a system. He
 Tower structure in config/towers.json controls playerRoute in game.js, floorAt and trace in wisp.js, and models in voxels.js. See traversal.test.mjs. Keep g.next for raiders.
 
 Role-specific enemies and vertical combat are tested in duel.test.mjs. See public/wisp.js for gravity and projectiles. The winning layout in game.test.mjs now uses Rowan.
+
+# Git
+
+Use a git worktree for your work. Never edit the main checkout directly. Other agents work in parallel.
+
+When done, integrate into main directly (rebase onto main, run `node --test`, then fast-forward main). Rebase carefully: check `git log` and `git status` first, stage only your files, and resolve conflicts by reading the other side's intent rather than discarding it.
+
+Long-running worktrees: merge or rebase main into your branch from time to time to avoid a large drift at the end. Keep commits small and scoped to one change.
+
+# Server process
+
+This opencode instance owns the single shared dev server for the main checkout. Keep exactly one `node server.mjs` process listening on 127.0.0.1:8080, started from the main checkout root and serving the latest main state. Do not start extra servers from worktrees. After integrating into main, restart the server if server or simulation files changed and refresh clients. Verify the invariant with `lsof -nP -iTCP:8080 -sTCP:LISTEN` and `pgrep -fl "node.*server\\.mjs"`; the listener and only match should be the PID recorded below. On this host plain `node` hits the mise shim, so launch through `mise x node@24.20.0 -- node server.mjs` (or the Node 24 binary directly). Current server PID: 55772. Update this PID whenever you restart it. Log: `/private/var/folders/gv/yr_91p3x2_vctbq99586hjm80000gn/T/opencode/bramblewatch.log`.
