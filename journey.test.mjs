@@ -55,7 +55,7 @@ function siege(g, ready = false) {
 }
 
 test('journey clears four waves, opens a siege and advances into the ravine', () => {
-  const g = fresh('journey')
+  const g = fresh('journey', 1, 6)
   assert.equal(g.width, W)
   assert.equal(g.frontier, 1)
   assert.equal(g.regions, undefined)
@@ -354,9 +354,10 @@ test('builders stop within seven tiles, then follow mixed orders without waiting
   play(g, { kind: 'deploy', type: -1 })
   const [h] = g.party
   const site = START + 10
+  const second = site + 1
   assert.equal(play(g, { kind: 'build', i: site }), undefined)
   assert.equal(play(g, { kind: 'move', i: START + 16, queue: true }), undefined)
-  assert.equal(play(g, { kind: 'build', i: site + W, type: 1, queue: true }), undefined)
+  assert.equal(play(g, { kind: 'build', i: second, type: 1, queue: true }), undefined)
   assert.equal(play(g, { kind: 'move', i: START + 21, queue: true }), undefined)
   assert.equal(g.gold, rules.wave.gold)
   assert.equal(h.used, 0)

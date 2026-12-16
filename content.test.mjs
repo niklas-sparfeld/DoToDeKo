@@ -4,7 +4,7 @@ import { validate } from './catalog.mjs'
 import {
   rules, configure, range, waveSize, heroStats, skill, expectedLevel, xpScale,
 } from './public/config.js'
-import { fresh, step, START, W, x, y } from './public/game.js'
+import { fresh, step, preview, START, W, x, y } from './public/game.js'
 import { act as action } from './public/game.js'
 import { buildableAt, specialAt } from './public/world.js'
 
@@ -33,21 +33,22 @@ function stand(g, i) {
   })
   return i
 }
-function standNear(g, i) {
-  let best, distance = Infinity
+function buildOn(g, i, type) {
   const width = g.width
-  for (let row = 7; row <= 13; row++)
-    for (let col = 0; col < width; col++) {
-      const tile = row * width + col
-      if (tile === i || !buildableAt(g, tile)) continue
-      const d = Math.hypot(col - x(i, width), row - y(i, width))
-      if (d <= rules.wave.buildRange && d < distance) {
-        best = tile
-        distance = d
-      }
-    }
-  assert.ok(best != null, 'build site reachable from the open field')
-  return stand(g, best)
+  const stands = [...Array(width * 21).keys()]
+    .filter((tile) => tile !== i && buildableAt(g, tile))
+    .sort((a, b) =>
+      Math.hypot(x(a, width) - x(i, width), y(a, width) - y(i, width)) -
+      Math.hypot(x(b, width) - x(i, width), y(b, width) - y(i, width)))
+  for (const standTile of stands) {
+    if (Math.hypot(x(standTile, width) - x(i, width), y(standTile, width) - y(i, width)) > rules.wave.buildRange)
+      break
+    stand(g, standTile)
+    if (typeof preview(g, i, type, g.party[0]) === 'string') continue
+    assert.equal(act(g, { kind: 'build', i, type }), undefined)
+    return true
+  }
+  return false
 }
 
 function unit(offset, type = 'raider') {
@@ -103,11 +104,14 @@ test('new JSON entries drive the next wave, enemy stats, towers and starting res
 test('upgrade cost, caps and refund apply to the entire tower investment', () => {
   for (const [type, t] of rules.towers.entries()) {
     const g = deployed()
-    const i = [...Array(W * 21).keys()].find((tile) => (specialAt(g, tile)?.range ?? 0) > 0)
-    assert.ok(i != null, 'generated highland tile exists')
-    standNear(g, i)
+    let i
+    for (const tile of [...Array(W * 21).keys()])
+      if ((specialAt(g, tile)?.range ?? 0) > 0 && buildOn(g, tile, type)) {
+        i = tile
+        break
+      }
+    assert.ok(i != null, 'generated highland tile is usable')
     assert.ok(act(g, { kind: 'build', i, type: 99 }))
-    assert.equal(act(g, { kind: 'build', i, type }), undefined)
     for (let n = 1; n < t.levels.length; n++) assert.equal(act(g, { kind: 'upgrade', i }), undefined)
     const spent = t.levels.reduce((sum, v) => sum + v.cost, 0)
     assert.equal(g.gold, 80 - spent)
@@ -124,10 +128,13 @@ test('upgrade cost, caps and refund apply to the entire tower investment', () =>
 })
 test('bog slows the crossing and Ember splash respects resistance', () => {
   const g = deployed()
-  const bog = [...Array(W * 21).keys()].find((tile) => (specialAt(g, tile)?.speed ?? 1) < 1)
-  assert.ok(bog != null, 'generated bog tile exists')
-  standNear(g, bog)
-  assert.equal(act(g, { kind: 'build', type: 1, i: bog }), undefined)
+  let bog
+  for (const tile of [...Array(W * 21).keys()])
+    if ((specialAt(g, tile)?.speed ?? 1) < 1 && buildOn(g, tile, 1)) {
+      bog = tile
+      break
+    }
+  assert.ok(bog != null, 'generated bog tile is usable')
   for (let n = 0; n < rules.wave.buildTicks; n++) step(g)
   g.party[0].active = false
   g.phase = 'play'

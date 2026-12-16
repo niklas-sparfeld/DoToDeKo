@@ -8,8 +8,8 @@ import { act as action } from './public/game.js'
 function act(g, command, player = 1) {
   return action(g, command, undefined, player)
 }
-function deployed(type = -1, offset = 6) {
-  const g = fresh()
+function deployed(type = -1, offset = 6, seed) {
+  const g = fresh('journey', 1, seed)
   assert.equal(act(g, { kind: 'deploy', type }), undefined)
   assert.equal(act(g, { kind: 'move', i: START + offset }), undefined)
   for (let n = 0; n < 180 && g.party[0].destination; n++) step(g)
@@ -48,7 +48,7 @@ test('empty map loses and can restart', () => {
   assert.deepEqual(g, fresh('journey', 1, seed))
 })
 test('eight staggered towers clear the opener and preserve the keep', () => {
-  const g = deployed(-1, 8)
+  const g = deployed(-1, 8, 6)
   for (const i of [0, W, 2 * W, 3 * W, 3, 3 - W, 3 - 2 * W, 3 - 3 * W].map(
     (offset) => START + 6 + offset,
   ))
@@ -89,7 +89,7 @@ test('occupied tiles and duplicate commands never charge twice', () => {
   assert.deepEqual(g, after)
 })
 test('a live raider cannot be sealed off even when the entrance stays connected', () => {
-  const g = deployed(-1, 9)
+  const g = deployed(-1, 9, 6)
   g.phase = 'play'
   const i = START + 4
   g.units.push({ i, to: i + 1, p: 0.5, hp: 3, max: 3 })

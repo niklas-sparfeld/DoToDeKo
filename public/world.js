@@ -80,15 +80,135 @@ function growGroves(tree, r, minY, maxY, count, minRadius, maxRadius) {
   }
 }
 
+const lattice = (seed, x, y) => hashSeed(seed, x, y) / 4294967296
+function valueNoise(seed, x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y)
+  const xf = x - xi, yf = y - yi
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf)
+  const a = lattice(seed, xi, yi), b = lattice(seed, xi + 1, yi)
+  const c = lattice(seed, xi, yi + 1), d = lattice(seed, xi + 1, yi + 1)
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v
+}
+function forestNoise(seed, x, y) {
+  let sum = 0, amp = 0.55, norm = 0, frequency = 1
+  for (let octave = 0; octave < 3; octave++) {
+    sum += valueNoise(seed + octave * 97, x * frequency, y * frequency) * amp
+    norm += amp
+    amp *= 0.5
+    frequency *= 2.1
+  }
+  return sum / norm
+}
+function openConnected(tree, openCount) {
+  const seen = new Uint8Array(W * H)
+  const queue = [START]
+  seen[START] = 1
+  let count = 0
+  for (let head = 0; head < queue.length; head++) {
+    const i = queue[head], col = i % W, row = Math.floor(i / W)
+    count++
+    if (col > 0 && !seen[i - 1] && !tree[i - 1]) {
+      seen[i - 1] = 1
+      queue.push(i - 1)
+    }
+    if (col < W - 1 && !seen[i + 1] && !tree[i + 1]) {
+      seen[i + 1] = 1
+      queue.push(i + 1)
+    }
+    if (row > 0 && !seen[i - W] && !tree[i - W]) {
+      seen[i - W] = 1
+      queue.push(i - W)
+    }
+    if (row < H - 1 && !seen[i + W] && !tree[i + W]) {
+      seen[i + W] = 1
+      queue.push(i + W)
+    }
+  }
+  return count === openCount
+}
+
+function carveForestBypass(forced, seed, top, bottom, edge, side) {
+  const span = bottom - top
+  let previous = edge
+  for (let col = 1; col < W - 1; col++) {
+    let row = edge
+    if (col > 1 && col < W - 2) {
+      const envelope = Math.sin((Math.PI * (col - 1)) / (W - 3))
+      const wave = forestNoise(seed + side * 211 + 777, col / 4.5, 0.5)
+      const depth = Math.max(0, Math.min(1, (wave - 0.22) * 1.7)) * envelope
+      row = edge + side * Math.floor(span * depth)
+      row = Math.max(top, Math.min(bottom, row))
+    }
+    for (let r = Math.min(previous, row); r <= Math.max(previous, row); r++)
+      forced[r * W + col] = 1
+    previous = row
+  }
+}
+
+function forceTreeEdges(tree) {
+  for (let col = 0; col < W; col++) {
+    tree[col] = 1
+    tree[(H - 1) * W + col] = 1
+  }
+  for (let row = 1; row < H - 1; row++) {
+    tree[row * W] = 1
+    tree[row * W + W - 1] = 1
+  }
+  tree[START] = 0
+  tree[END] = 0
+}
+
+const FOREST_TREE_TARGET = 340
+function growForest(tree, r, seed) {
+  // The story's forest walls every edge except the portal and keep gates.
+  forceTreeEdges(tree)
+  // Keep a straight lane plus two winding bypasses open through the woods so
+  // players can always reroute raiders around a tower placed on the lane.
+  const forced = new Uint8Array(W * H)
+  forced[START] = forced[END] = 1
+  const laneRow = Math.floor(START / W)
+  for (let col = 1; col < W - 1; col++) forced[laneRow * W + col] = 1
+  carveForestBypass(forced, seed, 4, 9, 9, -1)
+  carveForestBypass(forced, seed, 11, 16, 11, 1)
+  let count = 0
+  for (let i = 0; i < W * H; i++) count += tree[i]
+  let open = W * H - count
+  const cells = []
+  for (let row = 1; row < H - 1; row++) {
+    if (row === laneRow) continue
+    for (let col = 1; col < W - 1; col++) {
+      const i = row * W + col
+      if (forced[i]) continue
+      const score = forestNoise(seed, col / 5, row / 5) + r.next() * 0.12
+      cells.push({ i, score })
+    }
+  }
+  cells.sort((a, b) => b.score - a.score)
+  for (const { i } of cells) {
+    if (count >= FOREST_TREE_TARGET) break
+    tree[i] = 1
+    if (openConnected(tree, open - 1)) {
+      count++
+      open--
+    } else tree[i] = 0
+  }
+}
+
 function generateTrees(map, r) {
   if (map.area === 'forest') {
-    // Keep the central build field clear while groves fill both outer bands.
-    growGroves(map.tree, r, 0, 6, 5 + r(2), 1, 3)
-    growGroves(map.tree, r, 14, 20, 5 + r(2), 1, 3)
+    growForest(map.tree, r, map.seed)
   } else if (map.area === 'ruins') {
+    for (let col = 0; col < W; col++) {
+      map.tree[col] = 1
+      map.tree[(H - 1) * W + col] = 1
+    }
     growGroves(map.tree, r, 0, 7, 7 + r(3), 2, 4)
     growGroves(map.tree, r, 13, 20, 7 + r(3), 2, 4)
   } else if (map.area === 'ravine') {
+    for (let col = 0; col < W; col++) {
+      map.tree[col] = 1
+      map.tree[(H - 1) * W + col] = 1
+    }
     growGroves(map.tree, r, 0, 5, 4 + r(2), 1, 3)
     growGroves(map.tree, r, 15, 20, 4 + r(2), 1, 3)
   }

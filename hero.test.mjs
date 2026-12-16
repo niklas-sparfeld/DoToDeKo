@@ -51,10 +51,12 @@ test('walk around a new tower while planning, protect current edge', () => {
   step(g)
   assert.equal(act(g, { kind: 'build', i: i + 1 }, 2), 'Rowan crossing')
   assert.equal(act(g, { kind: 'build', i: i + 2 }, 2), undefined)
-  for (let n = 0; n < 20; n++) {
+  g.countdown = 100000
+  for (let n = 0; n < 2000 && g.party[0].destination; n++) {
     step(g)
     assert.notEqual(g.party[0].to, i + 2)
   }
+  assert.equal(g.party[0].destination, null)
   assert.equal(g.party[0].i, i + 3)
   assert.equal(g.tick, 0)
 })
@@ -96,7 +98,7 @@ test('marchers stop to hit a character in reach and resume when it falls', () =>
   g.spawned = waveSize(g)
   const u = { id: 900, type: 'raider', i: START + 7, to: START + 8, p: 0.5, hp: 100, max: 100 }
   g.units = [u]
-  for (let n = 0; n < 4; n++) step(g)
+  for (let n = 0; n < 20 && u.moving !== false; n++) step(g)
   const held = u.p
   assert.ok(held > 0.5)
   assert.equal(u.moving, false)

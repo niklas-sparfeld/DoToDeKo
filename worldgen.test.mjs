@@ -66,6 +66,53 @@ test('ravine lanes meander deterministically between portal and keep', () => {
   assert.ok(shapes.size > 1)
 })
 
+test('forest biomes stay dense, wall every edge, and leave lane detours for mazing', () => {
+  const reachable = (tree, blocked) => {
+    const seen = new Uint8Array(W * 21)
+    const queue = [START]
+    seen[START] = 1
+    for (let head = 0; head < queue.length; head++) {
+      const i = queue[head], col = i % W, row = Math.floor(i / W)
+      if (i === END) return true
+      for (const [next, ok] of [
+        [i - 1, col > 0], [i + 1, col < W - 1],
+        [i - W, row > 0], [i + W, row < 21],
+      ])
+        if (ok && !tree[next] && next !== blocked && !seen[next]) {
+          seen[next] = 1
+          queue.push(next)
+        }
+    }
+    return !!seen[END]
+  }
+  for (const seed of [0, 1, 2, 42, 101, 202, 987654321]) {
+    const map = sectorMap(seed, 'forest', 1)
+    const treeCount = map.tree.reduce((sum, value) => sum + value, 0)
+    assert.ok(treeCount >= 320, 'forest has enough trees to maze: ' + treeCount)
+    for (let col = 0; col < W; col++) {
+      for (let row = 0; row < 21; row++) {
+        const i = row * W + col
+        const edge = row === 0 || row === 20 || col === 0 || col === W - 1
+        if (!edge) continue
+        if (i === START || i === END) assert.equal(map.tree[i], 0)
+        else assert.equal(map.tree[i], 1, 'forest edge is closed at ' + col + ',' + row)
+      }
+    }
+    for (let col = 1; col < W - 1; col++) assert.equal(map.tree[10 * W + col], 0)
+    for (let col = 2; col < W - 2; col++)
+      assert.ok(reachable(map.tree, 10 * W + col), 'lane detour exists at column ' + col)
+  }
+  for (const seed of [1, 2, 42]) {
+    for (const area of ['ruins', 'ravine']) {
+      const map = sectorMap(seed, area, area === 'ravine' ? 3 : 2)
+      for (let col = 0; col < W; col++) {
+        assert.equal(map.tree[col], 1)
+        assert.equal(map.tree[20 * W + col], 1)
+      }
+    }
+  }
+})
+
 test('generated forest sectors keep a route from portal to keep', () => {
   for (const seed of [1, 2, 3, 17, 99, 101, 202, 123456789]) {
     const g = fresh('journey', 1, seed)
@@ -135,7 +182,8 @@ test('special tile queries stay sector-aware across a reveal', () => {
   g.units = []
   step(g)
   assert.equal(g.frontier, 2)
-  assert.equal(g.towers[0].i, special + W)
+  const row = Math.floor(special / W), col = special % W
+  assert.equal(g.towers[0].i, row * 2 * W + col + W)
   assert.equal(specialAt(g, g.towers[0].i), map.terrain[special])
   const newSector = sectorMap(99, 'ruins', 2)
   assert.equal(specialAt(g, W * 2 * 21 - 1), newSector.terrain[W * 21 - 1])
