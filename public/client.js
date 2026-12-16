@@ -322,7 +322,9 @@ function updateBattle(g) {
     $('count').textContent = (planning ? 'Siege starts in ' + timer + 's · ' : '') + structures
   } else $('count').textContent = planning ? label + ' · starts in ' + timer + 's' : label + ' · ' + left + ' left'
   $('pause').disabled = !online
-  $('pause').title = ended() ? 'Start a fresh run' : g.paused ? 'Resume the game for everyone' : 'Pause the game for everyone'
+  $('pause').title = ended()
+    ? g.mode === 'journey' ? 'Retry from the last revealed area' : 'Start a fresh run'
+    : g.paused ? 'Resume the game for everyone' : 'Pause the game for everyone'
   $('pause').textContent = ended() ? 'Play again' : g.paused ? 'Resume' : 'Pause'
 }
 function update() {
@@ -350,6 +352,11 @@ function update() {
   $('runInfo').textContent = modeNames[g.mode] + (g.mode === 'journey' ? ' · Frontier ' + g.frontier : '') + ' · ' +
     (areas[g.area] ?? 'Mosswood Pass')
   $('restart').disabled = !online || g.paused
+  const retry = ended() && g.mode === 'journey'
+  $('restart').firstChild.textContent = retry ? 'Retry from last reveal' : 'Restart run'
+  $('restart').querySelector('small').textContent = retry
+    ? 'Return to ' + (areas[g.area] ?? 'Mosswood Pass') + ' with its saved progress.'
+    : 'Start this run over for everyone.'
   $('newRun').disabled = !online || g.paused
   $('area').textContent = areas[g.area] ?? 'Mosswood Pass'
   strip.hidden = g.mode !== 'journey'
@@ -492,6 +499,8 @@ events.onmessage = (e) => {
   if (!previous) focus(sectorStart(snapshot) + 20, snapshot)
   if (previous && journey && snapshot.frontier > previous.frontier) {
     toast('New land revealed · Choose a relic')
+  } else if (previous && previous.phase === 'lost' && journey) {
+    toast('Returned to ' + areas[snapshot.area] + ' · Frontier ' + snapshot.frontier)
   } else if (previous && previous.phase === 'play' && snapshot.phase === 'plan' && !snapshot.reward) {
     if (hero) tool = 'move'
     toast('Wave cleared · Next wave starts when the countdown ends')

@@ -472,17 +472,27 @@ test('journey is one continuous map with shared gold, health, defenses and relic
   assert.equal(g.next.length, g.width * 21)
   assert.equal(play(g, { kind: 'sell', i: oldTower.i }), undefined)
   assert.ok(g.gold > gold)
-  // A lost run replays as a fresh single-sector journey.
+  // A lost run restores the last area reveal, including its waiting relic pick.
+  const goldAtReveal = gold
   start(g)
   const nexus = g.allies.find(u => u.structure === 'Nexus' && u.sector === g.frontier)
   nexus.hp = 0
   step(g)
   assert.equal(g.phase, 'lost')
   assert.equal(play(g, { kind: 'reset' }, 2), undefined)
-  assert.deepEqual(g, fresh('journey'))
+  assert.equal(g.phase, 'plan')
+  assert.equal(g.frontier, 35)
+  assert.equal(g.depth, 35)
+  assert.equal(g.area, 'ruins')
+  assert.equal(g.width, 35 * W)
+  assert.ok(g.reward)
+  assert.deepEqual(g.relics, [0, 33, 0])
+  assert.equal(g.gold, goldAtReveal)
+  assert.equal(g.hp, hp)
+  assert.ok(g.towers.some(t => t.i === tile(g, 1, oldSite) && t.level === 1))
 })
 
-test('walking keeps planning charges and replay clears the world', () => {
+test('walking keeps planning charges and replay restores the last reveal', () => {
   const g = fresh('journey')
   play(g, { kind: 'deploy', type: -1 })
   g.wave = rules.wave.forest.length - 1
@@ -490,6 +500,7 @@ test('walking keeps planning charges and replay clears the world', () => {
   g.spawned = waveSize(g)
   step(g)
   assert.ok(g.reward)
+  const goldAtReveal = g.gold
   play(g, { kind: 'relic', slot: 1 })
   const pad = tile(g, 2, START + 22 + 2 * W)
   walkTo(g, tile(g, 2, START + 28))
@@ -508,7 +519,88 @@ test('walking keeps planning charges and replay clears the world', () => {
   step(g)
   assert.equal(g.phase, 'lost')
   assert.equal(play(g, { kind: 'reset' }, 2), undefined)
+  assert.equal(g.phase, 'plan')
+  assert.equal(g.frontier, 2)
+  assert.equal(g.area, 'ruins')
+  assert.equal(g.width, 2 * W)
+  assert.ok(g.reward)
+  assert.deepEqual(g.relics, [0, 0, 0])
+  assert.equal(g.gold, goldAtReveal)
+  assert.equal(g.towers.length, 0)
+  assert.equal(g.party.length, 1)
+  assert.equal(g.party[0].type, -1)
+  assert.equal(play(g, { kind: 'relic', slot: 1 }), undefined)
+  assert.deepEqual(g.relics, [0, 1, 0])
+})
+
+test('a lost journey restores the exact area-reveal checkpoint, rolling back later progress', () => {
+  const g = fresh('journey')
+  play(g, { kind: 'deploy', type: -1 })
+  const site = START + 25
+  assert.equal(play(g, { kind: 'build', i: site }), undefined)
+  for (let n = 0; n < rules.wave.buildTicks; n++) step(g)
+  assert.equal(play(g, { kind: 'upgrade', i: site }), undefined)
+  g.hp = 4
+  g.wave = rules.wave.forest.length - 1
+  start(g)
+  g.spawned = waveSize(g)
+  step(g)
+  assert.equal(g.frontier, 2)
+  assert.ok(g.reward)
+  const checkpoint = structuredClone(g)
+  const pad = tile(g, 2, START + 22 + 2 * W)
+  play(g, { kind: 'relic', slot: 2 })
+  walkTo(g, tile(g, 2, START + 28))
+  assert.equal(play(g, { kind: 'build', i: pad }), undefined)
+  for (let n = 0; n < rules.wave.buildTicks; n++) step(g)
+  assert.equal(play(g, { kind: 'upgrade', i: g.towers[0].i }), undefined)
+  g.gold = 0
+  g.hp = 1
+  start(g)
+  const nexus = g.allies.find(u => u.structure === 'Nexus' && u.sector === g.frontier)
+  nexus.hp = 0
+  step(g)
+  assert.equal(g.phase, 'lost')
+  assert.equal(play(g, { kind: 'reset' }, 2), undefined)
+  assert.deepEqual(g, checkpoint)
+})
+
+test('a lost journey before the first reveal restores the opening checkpoint', () => {
+  const g = fresh('journey')
+  play(g, { kind: 'deploy', type: 0 })
+  start(g)
+  g.gold = 0
+  g.hp = 0
+  step(g)
+  assert.equal(g.phase, 'lost')
+  assert.equal(play(g, { kind: 'reset' }, 2), undefined)
   assert.deepEqual(g, fresh('journey'))
+})
+
+test('a third reveal replaces the checkpoint and keeps detached players out', () => {
+  const g = fresh('journey')
+  play(g, { kind: 'deploy', type: -1 })
+  g.wave = rules.wave.forest.length - 1
+  start(g)
+  g.spawned = waveSize(g)
+  step(g)
+  play(g, { kind: 'relic', slot: 1 })
+  start(g)
+  g.cleared = true
+  step(g)
+  assert.equal(g.area, 'ravine')
+  assert.equal(g.frontier, 3)
+  assert.ok(g.reward)
+  const checkpoint = structuredClone(g)
+  play(g, { kind: 'relic', slot: 0 })
+  depart(g, 1)
+  assert.equal(play(g, { kind: 'deploy', type: 0 }, 2), undefined)
+  start(g)
+  g.hp = 0
+  step(g)
+  assert.equal(g.phase, 'lost')
+  assert.equal(play(g, { kind: 'reset' }, 2), undefined)
+  assert.deepEqual(g, { ...checkpoint, party: [] })
 })
 
 test('queued global walks retain precise targets and can be interrupted', () => {

@@ -89,6 +89,16 @@ function closestGround(paths, h, a, b, g) {
 }
 
 const modes = ['journey', 'forest', 'ruins', 'ravine']
+// Journey checkpoints live outside the serialized state. Each area reveal saves
+// one, and a lost run restores it for the players still connected.
+const checkpoints = new WeakMap()
+function install(g, state) {
+  for (const key of Object.keys(g)) delete g[key]
+  Object.assign(g, state)
+}
+function saveCheckpoint(g) {
+  checkpoints.set(g, structuredClone(g))
+}
 export function fresh(mode = 'journey', depth = 1) {
   if (!modes.includes(mode)) throw new Error('Unknown mode')
   const area = mode === 'journey' ? 'forest' : mode
@@ -112,6 +122,7 @@ export function fresh(mode = 'journey', depth = 1) {
   }
   if (area === 'ruins') setupLane(g)
   g.next = routeFor(g, g.towers, sectorEnd(g), false)
+  if (mode === 'journey') saveCheckpoint(g)
   return g
 }
 
@@ -172,6 +183,20 @@ function onward(g) {
   g.gold += g.relics[2] * 20
   if (g.area === 'ruins') setupLane(g)
   g.next = routeFor(g, g.towers, sectorEnd(g), false)
+  saveCheckpoint(g)
+}
+
+function restoreCheckpoint(g) {
+  const saved = checkpoints.get(g)
+  if (!saved) {
+    install(g, fresh('journey'))
+    saveCheckpoint(g)
+    return
+  }
+  const present = new Set(g.party.map(p => p.player))
+  const restored = structuredClone(saved)
+  restored.party = restored.party.filter(p => present.has(p.player))
+  install(g, restored)
 }
 
 // All players share one world. These helpers remain for callers that used
@@ -299,12 +324,15 @@ export function act(
   if (g.paused) return 'Paused'
   if (kind === 'mode') {
     if (!modes.includes(mode)) return 'Unknown mode'
-    Object.assign(g, fresh(mode))
+    install(g, fresh(mode))
+    checkpoints.delete(g)
+    if (g.mode === 'journey') saveCheckpoint(g)
     return
   }
   if (g.phase === 'lost') {
     if (kind !== 'reset') return 'Round over'
-    Object.assign(g, fresh(g.mode))
+    if (g.mode === 'journey') restoreCheckpoint(g)
+    else install(g, fresh(g.mode))
     return
   }
   if (g.reward) {
