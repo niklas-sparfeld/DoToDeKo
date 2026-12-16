@@ -1,8 +1,8 @@
 import { cell, x, y, sectorStart, sectorEnd } from './world.js'
-import { configure, enemy, rules, waves, currentWave, waveSize, heroStats, skill } from './config.js'
-import { choices, towerDescription, inspect, skillLabel, towerLabel } from './choices.js'
-import { allowance, towerTotals, preview, position, W, H, START, END } from './game.js'
-import { draw, icon, minimap } from './art.js'
+import { configure, rules, waves, currentWave, waveSize, heroStats, skill } from './config.js'
+import { choices, towerDescription, inspect, skillLabel } from './choices.js'
+import { allowance, towerTotals, preview, W, H, START, END } from './game.js'
+import { draw, minimap } from './art.js'
 import { camera, width, height, ground, pickEnemy, minimapTransform } from './camera.js'
 const $ = (id) => document.getElementById(id)
 const map = $('map'),
@@ -32,7 +32,6 @@ window.onresize = resize
 view.rotate(-Math.PI / 6, 50 * Math.PI / 180)
 view.z = Math.min(2.5, Math.max(1.35, innerWidth / 565))
 view.move(...view.center(START + Math.min(7, Math.floor(innerWidth / view.z / 74))))
-icon($('logo'))
 $('help').onclick = () => {
   if (g?.paused) return
   keys.clear()
@@ -308,7 +307,6 @@ function update() {
   if (!g) return
   choices(g, hero, equip)
   const playing = g.phase === 'play'
-  const lane = g.area === 'ruins'
   drafting()
   if (g.paused) {
     if (draft.open) {
@@ -329,12 +327,7 @@ function update() {
   $('mode').textContent = modeNames[g.mode] + ' ▾'
   $('area').textContent = areas[g.area] ?? 'Mosswood Pass'
   strip.hidden = g.mode !== 'journey'
-  const localStats = $('localStats')
-  if (localStats.hidden !== strip.hidden) {
-    localStats.hidden = strip.hidden
-    if (strip.hidden) $('mode').before($('treasury'))
-    else localStats.prepend($('treasury'))
-  }
+  $('localStats').hidden = strip.hidden
   $('gold').textContent = g.gold
   $('walkFront').disabled = !online || g.paused || !g.hero.active || g.reward || g.hero.respawn || ended()
   updateBattle(g)
@@ -360,8 +353,17 @@ function update() {
   const h = g.hero
   const name = heroStats(h).name
   const remaining = Math.max(0, allowance(g) - (h.used ?? 0))
-  $('charges').hidden = h.type !== -1 || ended()
-  $('charges').textContent = remaining + ' builds'
+  $('builds').hidden = h.type !== -1 || ended()
+  $('charges').textContent = remaining
+  const maxHp = heroStats(h).hp
+  const hp = h.active ? Math.max(0, Math.min(maxHp, h.hp ?? 0)) : 0
+  const hpPercent = maxHp ? Math.round((hp / maxHp) * 100) : 0
+  $('vitals').hidden = !h.active
+  $('hpText').textContent = hp + ' / ' + maxHp + ' HP'
+  $('hpFill').style.width = hpPercent + '%'
+  $('hpFill').classList.toggle('low', hpPercent <= 30)
+  $('healthBar').setAttribute('aria-valuenow', hpPercent)
+  $('healthBar').setAttribute('aria-valuetext', hp + ' of ' + maxHp + ' HP')
   if (hero) for (const [slot, key] of [...'QWER'].entries()) {
     const button = $('cast' + slot)
     const icon = slot === 3 ? 3 : ['line', 'circle', 'self'].indexOf(skill(h, slot).shape)
@@ -379,43 +381,6 @@ function update() {
   $('role').disabled = !online || ended() || g.paused || (g.phase === 'plan' && h.active && !h.respawn)
   $('role').textContent = !h.active ? 'H · Deploy' : h.respawn ? 'H · Returning ' + Math.ceil(h.respawn / 20) + 's'
     : playing ? 'H · Redeploy (' + rules.wave.respawn / 20 + 's)' : 'Deployed · ' + name
-  const target = h.active && h.target != null && g.units.find((u) => u.id === h.target)
-  let attackStatus
-  if (target) {
-    const [a, b] = position(target, g.width)
-    const chasing = Math.hypot(a - h.a, b - h.b) > heroStats(h).range
-    attackStatus = (chasing ? 'Chasing ' : 'Attacking ') + enemy(target).name
-  }
-  $('selection').textContent = ended()
-    ? lane ? 'Nexus lost' : 'Keep lost'
-    : hero
-      ? h.respawn
-        ? name + ' · Returning in ' + Math.ceil(h.respawn / 20) + 's'
-        : name +
-          ' · ' +
-          h.hp +
-          ' HP · ' +
-          (Number.isInteger(tool) ? skill(h, tool).name : attackStatus ?? 'Q W E R')
-      : ''
-  $('tip').textContent = ended()
-    ? 'Click Play again'
-    : hero
-      ? h.respawn
-        ? lane ? 'Respawning at the nexus' : 'Respawning at the keep'
-        : Number.isInteger(tool)
-          ? skillLabel(h, tool) + ' · Click to cast'
-          : target
-            ? target.hp + '/' + target.max + ' HP · ' +
-              (h.ready > g.tick ? 'Next attack in ' + (Math.ceil((h.ready - g.tick) / 2) / 10) + 's' : 'Attack ready')
-            : 'Right-click to move or attack · Shift or A to queue'
-      : ''
-  if (!ended() && !hero) {
-    $('selection').textContent = !h.active ? 'Watching · H to deploy'
-      : 'Builder · ' + h.hp + ' HP · ' + remaining + ' builds left'
-    $('tip').textContent = !h.active ? (g.cleared ? 'Visit the frontier to continue' : objectives[g.area]) : placed ? 'Q upgrade · R sell · Esc clear'
-      : tool === 'build' ? towerLabel(type) + ' · Auto-walk to build · Shift or A to queue'
-      : lane ? 'Click damaged teal structures to repair · 5g' : 'Right-click to move · Q W E build · Shift or A to queue'
-  }
 }
 const events = new EventSource('/events')
 let centerOnJoin = false

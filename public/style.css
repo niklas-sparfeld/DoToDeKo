@@ -27,10 +27,6 @@ canvas {
   inset: 0;
   cursor: crosshair;
 }
-#logo {
-  width: 37px;
-  image-rendering: pixelated;
-}
 .panel,
 dialog {
   background: linear-gradient(115deg, #344142, #1a262c 37%, #101920 80%, #29353b);
@@ -45,28 +41,65 @@ dialog {
   padding: 13px;
   text-shadow: 0 2px 2px black;
 }
-header,
-.brand,
-.wave,
-.stats {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
 header {
   position: fixed;
   inset: var(--edge) var(--edge) auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
   pointer-events: none;
 }
 header > * {
   pointer-events: auto;
-  gap: 12px;
   min-height: 70px;
 }
-.brand {
-  padding: 10px 21px 10px 12px;
+.resources,
+.wave,
+.stats {
+  display: flex;
+  align-items: center;
+}
+.resources {
+  justify-self: start;
+  display: grid;
+  justify-items: start;
+  align-content: center;
+  gap: 2px;
+  padding: 8px 16px;
   font-size: 22px;
-  gap: 6px;
+}
+.purse {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.purse > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.purse > span + span {
+  border-left: 1px solid #746244;
+  padding-left: 16px;
+}
+.purse em {
+  font-size: 28px;
+  line-height: 1;
+  color: var(--gold);
+  font-style: normal;
+}
+.purse small {
+  margin: 0;
+  font: bold 11px/1 system-ui;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: #d4d7cb;
+}
+#builds[hidden],
+.vitals[hidden],
+#tooltip[hidden] {
+  display: none !important;
 }
 small {
   font: 500 13px/1.35 system-ui;
@@ -77,9 +110,8 @@ small {
 #players {
   color: #a7e8ba;
   font-size: 12px;
+  margin: 0;
 }
-.wave,
-.status,
 #toast,
 #paused {
   position: fixed;
@@ -100,6 +132,7 @@ small {
   font-size: 26px;
 }
 .wave {
+  justify-self: center;
   padding: 10px 13px 10px 19px;
   gap: 22px;
 }
@@ -107,6 +140,7 @@ strong {
   color: var(--gold);
 }
 .stats {
+  justify-self: end;
   padding: 9px 14px 9px 18px;
   gap: 17px;
   font-size: 22px;
@@ -122,14 +156,10 @@ i {
   font-size: 15px;
   color: #c5b9a2;
 }
-.stats span + span {
-  border-left: 1px solid #746244;
-  padding-left: 17px;
-}
 .coin {
   display: inline-block;
-  width: 17px;
-  height: 17px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   background: #df9133;
   border: 3px solid #ffe072;
@@ -174,15 +204,61 @@ button:disabled {
   filter: grayscale(0.7);
   opacity: 0.65;
 }
-.commands,
-.overview,
-.status {
+.overview {
   position: fixed;
+  right: var(--edge);
   bottom: var(--edge);
 }
-.commands {
+.hud-left {
+  position: fixed;
   left: var(--edge);
+  bottom: var(--edge);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  min-width: 170px;
+}
+.commands {
   padding: 11px;
+}
+.vitals {
+  display: grid;
+  gap: 6px;
+  padding: 9px 12px 10px;
+}
+.vitals-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font: bold 11px/1 system-ui;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: #d4d7cb;
+}
+#hpText {
+  color: #fff0cd;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.health-track {
+  height: 12px;
+  overflow: hidden;
+  border: 1px solid #746244;
+  border-radius: 3px;
+  background: #10191d;
+  box-shadow: inset 0 2px 4px #0008;
+}
+#hpFill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(#8cf2a8, #35a865);
+  transition: width 0.12s linear;
+}
+#hpFill.low {
+  background: linear-gradient(#ff9b73, #cf463f);
 }
 :is(#tools, #towers, #actions) {
   display: grid;
@@ -230,7 +306,6 @@ svg,
   color: white;
 }
 .overview {
-  right: var(--edge);
   text-align: center;
   padding: 11px;
   color: var(--gold);
@@ -243,7 +318,6 @@ svg,
   gap: 5px;
   font: bold 12px system-ui;
 }
-#localStats .coin { width: 11px; height: 11px }
 #walkFront { padding: 4px 6px }
 #route[hidden] { display: none }
 #route {
@@ -256,11 +330,6 @@ svg,
   width: calc(var(--slot) * 4 + 12px);
   margin-top: 7px;
   outline: 1px solid #8a7348;
-}
-.status {
-  text-align: center;
-  padding: 13px 28px;
-  pointer-events: none;
 }
 #toast,
 #tooltip {
@@ -296,12 +365,10 @@ dialog::backdrop {
     --edge: 8px;
     --slot: 41px;
   }
-  .brand {
-    display: none;
+  header {
+    gap: 8px;
   }
   .wave {
-    position: static;
-    transform: none;
     padding: 10px;
     gap: 8px;
   }
@@ -309,26 +376,28 @@ dialog::backdrop {
     min-height: 58px;
     font-size: 16px;
   }
-  .status {
-    padding: 12px;
-    width: calc(100vw - 445px);
-    font-size: 15px;
+  .resources {
+    gap: 1px;
+    padding: 7px 12px;
+  }
+  .purse {
+    gap: 10px;
+  }
+  .purse > span + span {
+    padding-left: 10px;
+  }
+  .purse em {
+    font-size: 22px;
   }
   .stats {
     gap: 7px;
     padding: 10px;
-  }
-  .stats span + span {
-    padding-left: 7px;
   }
 }
 @media (max-width: 650px), (max-height: 490px) {
   :root {
     --edge: 5px;
     --slot: 36px;
-  }
-  .status {
-    display: none;
   }
   .overview {
     font-size: 13px;
@@ -365,9 +434,6 @@ dialog::backdrop {
 }
 
 #role {
-  position: absolute;
-  bottom: calc(100% + 7px);
-  left: 0;
   width: 100%;
   height: 35px;
   font: bold 14px system-ui;
@@ -382,7 +448,7 @@ dialog::backdrop {
   text-shadow: 0 1px 4px black;
 }
 #tooltip {
-  bottom: calc(100% + 90px);
+  bottom: calc(100% + 7px);
 }
 #choices,
 #inspect {
@@ -505,26 +571,29 @@ dialog::backdrop {
   font-weight: bold;
 }
 #modes h2 { margin: 0 }
-@media (max-width: 1080px) {
-  .brand { display: none }
-  .wave { position: static; transform: none }
-}
-@media (max-width: 600px) {
-  header { flex-wrap: wrap; gap: 4px }
-  .wave, .stats { min-height: 38px; padding: 4px 8px; gap: 6px }
-  .wave { width: 100% }
-  .stats { margin-left: auto }
-  .wave small { display: inline; margin-left: 6px; font-size: 11px }
-  #help { height: 28px; width: 28px }
-  #mode, #pause { padding: 5px; font-size: 12px }
-  #choices { top: 92px }
-  #threats:not(:empty) { top: 132px; font-size: 11px }
+@media (max-width: 650px) {
+  header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'resources stats' 'wave wave';
+    gap: 4px;
+  }
+  .resources { grid-area: resources; min-height: 38px; padding: 4px 8px; }
+  .purse { gap: 8px; }
+  .purse > span + span { padding-left: 8px; }
+  .purse em { font-size: 19px; }
+  .purse small { font-size: 9px; }
+  #players { font-size: 10px; }
+  .wave { grid-area: wave; justify-self: stretch; width: 100%; }
+  .stats { grid-area: stats; min-height: 38px; padding: 4px 8px; gap: 6px; }
+  .wave { min-height: 38px; padding: 4px 8px; gap: 6px; }
+  .wave small { display: inline; margin-left: 6px; font-size: 11px; }
+  #help { height: 28px; width: 28px; }
+  #mode, #pause { padding: 5px; font-size: 12px; }
+  #choices { top: 92px; }
+  #threats:not(:empty) { top: 132px; font-size: 11px; }
 }
 .commands:has(#tools[hidden]):has(#towers[hidden]):has(#actions[hidden]) {
-  width: 170px;
-  padding: 0;
-  border: none;
-  box-shadow: none;
+  display: none;
 }
 #deploy {
   width: min(460px, 94vw);
@@ -560,8 +629,4 @@ dialog::backdrop {
   #deploy { padding: 17px }
   #roster button { padding: 8px }
   #roster small { font-size: 12px }
-}
-#charges { display: none }
-@media (max-width: 650px), (max-height: 490px) {
-  #charges:not([hidden]) { display: inline; color: var(--gold); font: bold 12px system-ui }
 }

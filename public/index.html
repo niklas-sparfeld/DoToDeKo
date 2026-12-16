@@ -12,47 +12,57 @@
   <canvas id="world" aria-hidden="true"></canvas>
   <canvas id="map" aria-label="Mosswood Pass battlefield"></canvas>
   <header>
-    <div class="panel brand">
-      <canvas id="logo" width="26" height="28"></canvas>
-      <div>Bramblewatch<small id="players">Connecting…</small></div>
+    <div class="panel resources" aria-label="Resources">
+      <div class="purse">
+        <span id="treasury" title="Shared gold"><b class="coin"></b><em id="gold">80</em><small>gold</small></span>
+        <span id="builds" title="Personal builds left this wave" hidden><em id="charges">5</em><small>builds</small></span>
+      </div>
+      <small id="players">Connecting…</small>
     </div>
     <div class="panel wave">
       <div><strong id="phase">Planning</strong><small id="count">Waiting for wave</small></div>
       <button id="pause" disabled>Pause</button>
     </div>
     <div class="panel stats">
-      <span id="charges" hidden></span><span title="Keep health"><b>♥</b> <em id="hp">5</em><i id="hearts">/5</i></span
-      ><span id="treasury" title="Shared gold"><b class="coin"></b> <em id="gold">80</em></span
+      <span title="Keep health"><b>♥</b> <em id="hp">5</em><i id="hearts">/5</i></span
       ><button id="mode" disabled>Journey ▾</button><button id="help" aria-label="How to play">?</button>
     </div>
   </header>
   <div id="threats"></div>
   <nav id="choices" aria-label="Loadout"></nav>
   <div id="inspect" hidden></div>
-  <section class="panel commands">
-    <button id="role" disabled>H · Play Rowan</button>
-    <div id="tooltip" hidden></div>
-    <div id="tools" hidden></div>
-    <div id="towers" aria-label="Choose a tower"></div>
-    <div id="actions" aria-label="Selected towers" hidden>
-      <button id="upgrade" aria-label="Upgrade (Q)">
-        <kbd>Q</kbd
-        ><svg viewBox="0 0 24 24" fill="#b9dd83">
-          <path d="M2 10L12 1L22 10V16L12 7L2 16ZM2 18L12 9L22 18V24L12 15L2 24Z" /></svg
-        ><small id="price"></small>
-      </button>
-      <button class="empty" disabled><kbd>W</kbd></button>
-      <button class="empty" disabled><kbd>E</kbd></button>
-      <button id="sell" aria-label="Sell (R)">
-        <kbd>R</kbd
-        ><svg viewBox="0 0 24 24" fill="#f3bd55" stroke="#96582f" stroke-width="1.5">
-          <rect x="3" y="7" width="17" height="13" rx="4" />
-          <path d="M3 11Q12 17 20 11M3 15Q12 21 20 15" fill="none" />
-          <ellipse cx="11.5" cy="7" rx="8.5" ry="4" fill="#ffe49a" /></svg
-        ><small id="refund"></small>
-      </button>
+  <div class="hud-left">
+    <div class="panel vitals" id="vitals" hidden>
+      <div class="vitals-label"><span>Health</span><span id="hpText">0 / 0 HP</span></div>
+      <div class="health-track" id="healthBar" role="progressbar" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+        <i id="hpFill"></i>
+      </div>
     </div>
-  </section>
+    <button id="role" disabled>H · Play Rowan</button>
+    <section class="panel commands">
+      <div id="tools" hidden></div>
+      <div id="towers" aria-label="Choose a tower"></div>
+      <div id="actions" aria-label="Selected towers" hidden>
+        <button id="upgrade" aria-label="Upgrade (Q)">
+          <kbd>Q</kbd
+          ><svg viewBox="0 0 24 24" fill="#b9dd83">
+            <path d="M2 10L12 1L22 10V16L12 7L2 16ZM2 18L12 9L22 18V24L12 15L2 24Z" /></svg
+          ><small id="price"></small>
+        </button>
+        <button class="empty" disabled><kbd>W</kbd></button>
+        <button class="empty" disabled><kbd>E</kbd></button>
+        <button id="sell" aria-label="Sell (R)">
+          <kbd>R</kbd
+          ><svg viewBox="0 0 24 24" fill="#f3bd55" stroke="#96582f" stroke-width="1.5">
+            <rect x="3" y="7" width="17" height="13" rx="4" />
+            <path d="M3 11Q12 17 20 11M3 15Q12 21 20 15" fill="none" />
+            <ellipse cx="11.5" cy="7" rx="8.5" ry="4" fill="#ffe49a" /></svg
+          ><small id="refund"></small>
+        </button>
+      </div>
+    </section>
+    <div id="tooltip" hidden></div>
+  </div>
   <section class="panel overview">
     <div id="area">Mosswood Pass</div>
     <canvas id="route" width="480" height="50" hidden aria-label="Drag to pan across the journey" title="Drag to pan across the journey"></canvas>
@@ -61,7 +71,6 @@
     </div>
     <canvas id="mini" width="480" height="240" aria-label="Drag to navigate"></canvas>
   </section>
-  <div class="panel status"><strong id="selection"></strong><small id="tip"></small></div>
   <div class="panel" id="toast" hidden></div>
   <div id="paused" hidden><strong>Paused</strong><small>All players are blocked · Press Resume to continue</small></div>
   <dialog>
