@@ -713,13 +713,31 @@ function hitHero(h, u) {
 function bite(u, actor, base) {
   return Math.max(1, Math.round(((u.attack ?? enemy(u).attack) * (100 - base.armor - item(actor).armor)) / 100))
 }
-function fight(g, h) {
+// A marcher stops for the nearest living character in reach and faces it.
+function engage(g, u) {
+  const [a, b] = position(u, g.width)
+  let target = null, best = Infinity
+  for (const h of g.party) {
+    if (!h.active || h.respawn || h.hp <= 0) continue
+    const d = Math.hypot(h.a - a, h.b - b)
+    if (d <= 1.25 && d < best) {
+      target = h
+      best = d
+    }
+  }
+  if (target) {
+    u.facing = Math.atan2(target.a - a, target.b - b)
+    u.moving = false
+  }
+  return target
+}
+function fight(g, h, down = h.respawn > 0) {
   h.cool = h.cool.map((n) => Math.max(0, n - 1))
-  if (h.respawn) {
+  if (down) {
     if (!--h.respawn) revive(g, h)
     return
   }
-  if (!h.active) return
+  if (h.respawn || !h.active) return
   const [a, b] = position(h, g.width)
   let target
   for (const u of g.units) {
@@ -727,11 +745,6 @@ function fight(g, h) {
     const [px, py] = position(u, g.width)
     const d = Math.hypot(px - a, py - b)
     if (h.target != null && u.id === h.target && d <= heroStats(h).range) target = u
-    if (g.area !== 'ruins' && d <= 1.25 && !(u.bite > g.tick)) {
-      u.bite = g.tick + 20
-      hitHero(h, u)
-      if (h.respawn) return
-    }
   }
   if (target && g.tick >= h.ready) {
     damage(target, heroStats(h), item(h), 'hero')
@@ -781,6 +794,7 @@ export function step(g) {
     g.spawned++
   }
   for (const u of g.units) {
+    if (engage(g, u)) continue
     if (u.pause) {
       u.pause--
       continue
@@ -791,7 +805,12 @@ export function step(g) {
       if (u.to - u.i !== g.next[u.to] - u.to) u.pause = rules.wave.turnPause
       u.i = u.to
       u.to = g.next[u.i]
-      if (u.i === end) u.reachedKeep = true
+    }
+    if (engage(g, u)) continue
+    if (u.i === end) u.reachedKeep = true
+    else {
+      u.facing = Math.atan2(x(u.to, g.width) - x(u.i, g.width), y(u.to, g.width) - y(u.i, g.width))
+      u.moving = true
     }
   }
   g.units = g.units.filter((u) => {
@@ -801,7 +820,15 @@ export function step(g) {
     return false
   })
   fireTowers(g)
-  for (const h of g.party) fight(g, h)
+  const down = new Set(g.party.filter((h) => h.respawn))
+  for (const u of g.units) {
+    if (u.hp <= 0 || u.bite > g.tick) continue
+    const target = engage(g, u)
+    if (!target) continue
+    u.bite = g.tick + 20
+    hitHero(target, u)
+  }
+  for (const h of g.party) fight(g, h, down.has(h))
   reap(g)
   g.tick++
   if (!g.hp) g.phase = 'lost'

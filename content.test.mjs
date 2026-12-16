@@ -99,7 +99,7 @@ test('bog slows the crossing and Ember splash respects resistance', () => {
   for (let n = 0; n < rules.wave.buildTicks; n++) step(g)
   g.phase = 'play'
   g.tick = 1
-  g.units = [unit(4, 'guard'), unit(5, 'runner'), unit(7)]
+  g.units = [unit(4, 'guard'), unit(5, 'runner'), unit(8)]
   step(g)
   assert.deepEqual(
     g.units.map((u) => u.hp),

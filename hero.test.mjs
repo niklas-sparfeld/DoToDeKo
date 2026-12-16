@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, step, START, END, W } from './public/game.js'
 import {
-  rules, heroStats, skill, skillRank, xpForLevel, gainXp, xpScale, expectedLevel, areasRevealed,
+  rules, heroStats, skill, skillRank, xpForLevel, gainXp, xpScale, expectedLevel, areasRevealed, waveSize,
 } from './public/config.js'
 
 import { act as action } from './public/game.js'
@@ -87,6 +87,31 @@ test('no idle fire, contact damage, five second respawn at keep', () => {
   for (let n = 0; n < 100; n++) step(g)
   assert.equal(g.party[0].hp, 100)
   assert.equal(g.party[0].i, END - 2)
+})
+
+test('marchers stop to hit a character in reach and resume when it falls', () => {
+  const g = party(0, 9)
+  start(g)
+  const h = g.party[0]
+  g.spawned = waveSize(g)
+  const u = { id: 900, type: 'raider', i: START + 7, to: START + 8, p: 0.5, hp: 100, max: 100 }
+  g.units = [u]
+  for (let n = 0; n < 4; n++) step(g)
+  const held = u.p
+  assert.ok(held > 0.5)
+  assert.equal(u.moving, false)
+  assert.ok(Math.abs(u.facing - Math.PI / 2) < 1e-9)
+  assert.equal(h.hp, 100 - rules.wave.enemies.raider.attack)
+  for (let n = 0; n < 5; n++) step(g)
+  assert.equal(u.p, held)
+  for (let n = 0; n < 15; n++) step(g)
+  assert.equal(h.hp, 100 - 2 * rules.wave.enemies.raider.attack)
+  h.hp = 1
+  for (let n = 0; n < 20; n++) step(g)
+  assert.equal(h.respawn, rules.wave.respawn)
+  step(g)
+  assert.ok(u.p > held)
+  assert.equal(u.moving, true)
 })
 
 test('free movement accepts sub-tile goals, turns immediately and validates coordinates', () => {
