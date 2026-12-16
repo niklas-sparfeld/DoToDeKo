@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, step, START, END, W } from './public/game.js'
+import { rules, heroStats, skill, skillRank, xpForLevel, gainXp } from './public/config.js'
 
 import { act as action } from './public/game.js'
 
@@ -32,6 +33,8 @@ test('only the deployed player can act and skills respect cooldowns', () => {
   assert.ok(act(g, { kind: 'move', i: END }, 2))
   assert.ok(act(g, { kind: 'build', i: 0 }))
   start(g)
+  assert.ok(act(g, { kind: 'cast', i: START }))
+  assert.equal(act(g, { kind: 'learn', slot: 0 }), undefined)
   assert.equal(act(g, { kind: 'cast', i: START }), undefined)
   assert.ok(act(g, { kind: 'cast', i: START }))
   assert.equal(g.party[0].cool[0], 80)
@@ -56,6 +59,7 @@ test('walk around a new tower while planning, protect current edge', () => {
 test('piercing shot rewards kills in a finite forward line only', () => {
   const g = party()
   start(g)
+  assert.equal(act(g, { kind: 'learn', slot: 0 }), undefined)
   const i = g.party[0].i
   g.units = [i + 1, i + 5, i + 9, i - 1, i + W].map((j) => enemy(j))
   assert.ok(act(g, { kind: 'cast', i }))
@@ -126,6 +130,8 @@ test('Bram chases only the selected unit, then stops attacking on a ground order
 test('QWER share map targeting with independent cooldowns and precise area centers', () => {
   const g = party()
   start(g)
+  Object.assign(g.party[0], { level: 6, points: 4 })
+  for (const slot of [0, 1, 2, 3]) assert.equal(act(g, { kind: 'learn', slot }), undefined)
   const cast = (slot) => act(g, { kind: 'cast', slot, i: START + 8, a: 8.3, b: 10.2 })
   assert.ok(cast(4))
   for (const slot of [1, 0, 3, 2]) {
@@ -193,4 +199,100 @@ test('hero follows queued waypoints in planning and drops pending orders on rede
   assert.equal(g.party[0].orders.length, 0)
   assert.equal(g.party[0].destination, null)
   assert.equal(act(g, { kind: 'deploy', type: 1 }), undefined)
+})
+
+test('nearby kills grant XP, levels, stat growth and a skill point', () => {
+  const g = party()
+  start(g)
+  const [h] = g.party
+  const target = { ...enemy(h.i + 1, 1), id: 501, type: 'raider' }
+  g.units = [target]
+  h.xp = xpForLevel(1) - rules.wave.enemies.raider.xp
+  assert.equal(act(g, { kind: 'learn', slot: 0 }), undefined)
+  assert.equal(h.points, 0)
+  assert.equal(act(g, { kind: 'cast', slot: 0, i: h.i + 1, a: 7, b: 10 }), undefined)
+  assert.equal(g.units.length, 0)
+  assert.equal(g.gold, rules.wave.gold + rules.wave.enemies.raider.reward)
+  assert.equal(h.level, 2)
+  assert.equal(h.xp, 0)
+  assert.equal(h.points, 1)
+  assert.equal(skillRank(h, 0), 1)
+  assert.deepEqual(
+    { hp: heroStats(h).hp, attack: heroStats(h).attack, armor: heroStats(h).armor },
+    {
+      hp: rules.loadouts.heroes[0].hp + rules.loadouts.heroes[0].growth.hp,
+      attack: rules.loadouts.heroes[0].attack + rules.loadouts.heroes[0].growth.attack,
+      armor: rules.loadouts.heroes[0].armor + rules.loadouts.heroes[0].growth.armor,
+    },
+  )
+  assert.equal(h.hp, heroStats(h).hp)
+})
+
+test('skill points learn and rank skills while the ultimate waits for level 6', () => {
+  const g = party()
+  start(g)
+  const [h] = g.party
+  assert.equal(act(g, { kind: 'cast', slot: 0, i: START + 6 }), 'Learn Starfall first')
+  assert.equal(h.cool[0], 0)
+  assert.equal(act(g, { kind: 'learn', slot: 3 }), 'Eclipse unlocks at level 6')
+  assert.equal(act(g, { kind: 'cast', slot: 3, i: START + 7 }), 'Eclipse unlocks at level 6')
+  assert.equal(act(g, { kind: 'learn', slot: 0 }), undefined)
+  assert.equal(skillRank(h, 0), 1)
+  assert.equal(h.points, 0)
+  assert.equal(act(g, { kind: 'learn', slot: 0 }), 'No skill points')
+  Object.assign(h, { level: 6, points: 4, hp: heroStats(h).hp })
+  for (const slot of [1, 2, 3]) assert.equal(act(g, { kind: 'learn', slot }), undefined)
+  assert.equal(skillRank(h, 3), 1)
+  assert.equal(skill(h, 3).magic, rules.loadouts.skills.eclipse.magic)
+  assert.equal(act(g, { kind: 'cast', slot: 3, i: START + 7, a: 7, b: 10 }), undefined)
+  assert.equal(h.cool[3], rules.loadouts.skills.eclipse.delay)
+  h.points = 10
+  for (let n = 0; n < 3; n++) assert.equal(act(g, { kind: 'learn', slot: 0 }), undefined)
+  assert.equal(skillRank(h, 0), 4)
+  assert.equal(act(g, { kind: 'learn', slot: 0 }), 'Skill maxed')
+  const ranked = skill(h, 0)
+  assert.equal(ranked.attack, 48)
+  assert.equal(ranked.delay, 68)
+  assert.equal(act(g, { kind: 'learn', slot: 3 }), undefined)
+  assert.equal(act(g, { kind: 'learn', slot: 3 }), undefined)
+  assert.equal(skillRank(h, 3), 3)
+  assert.equal(act(g, { kind: 'learn', slot: 3 }), 'Skill maxed')
+  assert.equal(skill(h, 3).magic, 74)
+})
+
+test('self-cast centers area skills on the hero and rejects lines', () => {
+  const g = party()
+  start(g)
+  const [h] = g.party
+  Object.assign(h, { level: 6, points: 4, hp: heroStats(h).hp })
+  for (const slot of [0, 1, 2, 3]) assert.equal(act(g, { kind: 'learn', slot }), undefined)
+  const nearA = { ...enemy(h.i + 1, 100), id: 601, type: 'raider' }
+  const nearB = { ...enemy(h.i - 1, 100), id: 602, type: 'raider' }
+  const far = { ...enemy(START + 20, 100), id: 603, type: 'raider' }
+  g.units = [nearA, nearB, far]
+  assert.equal(act(g, { kind: 'cast', slot: 3, i: START + 20, a: 20, b: 10 }), 'Out of range')
+  assert.equal(act(g, { kind: 'cast', slot: 0, i: h.i, a: h.a, b: h.b, self: true }), 'Cannot self-cast')
+  assert.equal(act(g, { kind: 'cast', slot: 1, i: START + 20, a: 20, b: 10, self: true }), undefined)
+  assert.ok(nearA.hp < 100 && nearB.hp < 100)
+  assert.equal(far.hp, 100)
+  assert.deepEqual(g.shots.at(-1).point, [h.a, h.b])
+  assert.equal(act(g, { kind: 'cast', slot: 2, i: h.i, a: h.a, b: h.b, self: true }), undefined)
+  assert.ok(nearA.hp < 100 - rules.loadouts.skills.nova.magic)
+  assert.equal(act(g, { kind: 'cast', slot: 0, i: h.i + 1, a: 7, b: 10 }), undefined)
+  assert.equal(h.cool[0], rules.loadouts.skills.starfall.delay)
+})
+
+test('max level caps XP and stops granting skill points', () => {
+  const g = party()
+  const [h] = g.party
+  const max = rules.loadouts.leveling.maxLevel
+  Object.assign(h, { level: max - 1, xp: 0, points: 0 })
+  gainXp(g, h, xpForLevel(max - 1) * 10)
+  assert.equal(h.level, max)
+  assert.equal(h.points, 1)
+  assert.equal(h.xp, 0)
+  gainXp(g, h, 500)
+  assert.equal(h.level, max)
+  assert.equal(h.points, 1)
+  assert.equal(h.xp, 0)
 })

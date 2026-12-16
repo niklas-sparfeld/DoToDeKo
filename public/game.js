@@ -6,12 +6,16 @@ import {
   waveSize,
   heroStats,
   skill,
+  skillDef,
+  skillRank,
+  skillId,
   enemy,
   item,
   towerStats,
   structure,
   range,
   refund,
+  awardXp,
 } from './config.js'
 import { damage, impact, near } from './combat.js'
 // Fixed 20 Hz simulation. Raiders use edges, heroes and champions use world coordinates.
@@ -254,7 +258,10 @@ function deploy(g, player, type) {
   if (type !== -1 && g.party.some(p => p !== h && p.type === type)) return 'Already taken'
   if (!h) {
     const used = g.towers.filter(t => t.owner === player && t.epoch === g.epoch).length
-    h = { player, active: true, used, item: 0, respawn: 0, cool: [0, 0, 0, 0], ready: 0 }
+    h = {
+      player, active: true, used, item: 0, respawn: 0, cool: [0, 0, 0, 0], ready: 0,
+      level: 1, xp: 0, points: 1, learned: {},
+    }
     g.party.push(h)
   }
   h.orders = []
@@ -345,7 +352,7 @@ function manage(g, kind, i, selection) {
 
 export function act(
   g,
-  { kind, mode, i, selection, type = 0, a, b, id, slot = 0, queue = false, nearest = false, paused },
+  { kind, mode, i, selection, type = 0, a, b, id, slot = 0, queue = false, nearest = false, paused, self: selfCast = false },
   _role,
   player,
 ) {
@@ -377,7 +384,22 @@ export function act(
     return
   }
   if (kind === 'deploy') return deploy(g, player, type)
-  if (!h || h.respawn) return 'Deploy first'
+  if (!h) return 'Deploy first'
+  if (kind === 'learn') {
+    if (h.type === -1) return 'Heroes only'
+    if (!Number.isInteger(slot) || slot < 0 || slot > 3) return 'Invalid action'
+    const base = skillDef(h, slot),
+      rank = skillRank(h, slot)
+    const unlock = base.unlockLevel ?? 1
+    if ((h.level ?? 1) < unlock) return base.name + ' unlocks at level ' + unlock
+    if (rank >= (base.maxRank ?? 4)) return 'Skill maxed'
+    if (!((h.points ?? 0) > 0)) return 'No skill points'
+    h.learned ??= {}
+    h.points--
+    h.learned[skillId(h, slot)] = rank + 1
+    return
+  }
+  if (h.respawn) return 'Deploy first'
   if (kind === 'redeploy' && g.phase === 'play') {
     h.orders = []
     halt(h)
@@ -439,12 +461,13 @@ export function act(
       kind === 'cast' &&
       g.phase === 'play' &&
       Number.isInteger(slot) &&
-      !h.cool[slot] &&
       slot >= 0 &&
       slot < 4
     ) {
-      if (queue && busy(h)) return enqueue(h, { kind, i, a, b, slot })
-      return castSkill(g, h, slot, [a, b])
+      const error = castError(h, slot)
+      if (error) return error
+      if (queue && busy(h)) return enqueue(h, { kind, i, a, b, slot, self: selfCast })
+      return castSkill(g, h, slot, [a, b], selfCast)
     }
     return 'Action unavailable'
   }
@@ -466,9 +489,19 @@ function attackError(g, id) {
   if (!Number.isInteger(id) || !target) return 'Target gone'
   if (target.locked) return 'Destroy the outer tower first'
 }
-function castSkill(g, h, slot, target) {
+function castError(h, slot) {
+  const base = skillDef(h, slot),
+    unlock = base.unlockLevel ?? 1
+  if ((h.level ?? 1) < unlock) return base.name + ' unlocks at level ' + unlock
+  if (skillRank(h, slot) < 1) return 'Learn ' + base.name + ' first'
+  if (h.cool[slot]) return 'Skill on cooldown'
+}
+function castSkill(g, h, slot, target, selfCast = false) {
+  const error = castError(h, slot)
+  if (error) return error
   const spell = skill(h, slot)
   const [a, b] = position(h, g.width)
+  if (selfCast && spell.shape === 'line') return 'Cannot self-cast'
   if (spell.shape === 'line') {
     const beam = aim(h, target, slot)
     if (!beam) return 'Aim away from hero'
@@ -481,8 +514,9 @@ function castSkill(g, h, slot, target) {
         damage(u, spell, item(h), 'hero')
     }
   } else {
-    const point = spell.shape === 'self' ? [a, b] : target
-    if (Math.hypot(point[0] - a, point[1] - b) > spell.range) return 'Out of range'
+    const point = spell.shape === 'self' || selfCast ? [a, b] : target
+    if (spell.shape !== 'self' && !selfCast && Math.hypot(point[0] - a, point[1] - b) > spell.range)
+      return 'Out of range'
     for (const u of g.units) if (near(u, ...point, spell.radius, g.width)) damage(u, spell, item(h), 'hero')
     g.shots.push({ point, radius: spell.radius, color: heroStats(h).color, life: 8 })
   }
@@ -516,7 +550,7 @@ function runOrder(g, h) {
     error = attackError(g, order.id)
     if (!error) h.target = order.id
   } else if (kind === 'cast') {
-    error = h.cool[order.slot] ? 'Skill on cooldown' : castSkill(g, h, order.slot, [order.a, order.b])
+    error = castSkill(g, h, order.slot, [order.a, order.b], order.self)
   } else if (kind === 'move') {
     const paths = walkRoute(g)
     if (paths[i] >= 0) h.destination = [order.a, order.b]
@@ -559,7 +593,12 @@ function reap(g) {
   g.units = g.units.filter((u) => {
     if (u.hp > 0) return true
     for (const h of g.party) if (h.target === u.id) halt(h)
-    g.gold += enemy(u).reward
+    const stats = enemy(u)
+    g.gold += stats.reward
+    if (!u.structure && stats.xp) {
+      const [a, b] = position(u, g.width)
+      awardXp(g, stats.xp, a, b)
+    }
     return false
   })
 }

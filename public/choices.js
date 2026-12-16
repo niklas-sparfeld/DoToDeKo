@@ -1,4 +1,6 @@
-import { rules, skill, item, terrain, range, towerStats, refund } from './config.js'
+import {
+  rules, skillDef, skillRank, rankedSkill, levelOf, item, terrain, range, towerStats, refund,
+} from './config.js'
 import { localTile } from './world.js'
 
 const access = t => t.structure === 'rune' ? 'Players can cross' : 'Blocks everyone'
@@ -12,15 +14,31 @@ export function towerDescription(type) {
   return [towerLabel(type), t.description, stats(base), access(t)].filter(Boolean).join('\n')
 }
 export function skillLabel(h, slot = 0) {
-  const s = skill(h, slot)
-  return (
-    s.name +
-    ' · ' +
-    { line: 'Pierce', circle: 'Target area', self: 'Around you' }[s.shape] +
-    ' · ' +
-    s.delay / 20 +
-    's'
-  )
+  const base = skillDef(h, slot),
+    rank = skillRank(h, slot),
+    max = base.maxRank ?? 4,
+    unlock = base.unlockLevel ?? 1,
+    key = 'QWER'[slot],
+    shape = { line: 'Pierce', circle: 'Target area', self: 'Around you' }[base.shape]
+  if (levelOf(h) < unlock)
+    return base.name + ' · Unlocks at level ' + unlock + '\n' + shape + ' · Shift+' + key + ' smart cast'
+  const points = (h.points ?? 0) > 0
+  const lines = []
+  if (rank < 1) {
+    lines.push(base.name + ' · Not learned (0/' + max + ') · ' + shape)
+    lines.push('Rank 1: ' + stats(rankedSkill(base, 1)))
+    lines.push('Learn with Ctrl+' + key + ' or +' + (points ? '' : ' · No skill points yet'))
+  } else {
+    const current = rankedSkill(base, rank)
+    lines.push(base.name + ' · Rank ' + rank + '/' + max + ' · ' + shape)
+    lines.push(stats(current))
+    if (rank < max) {
+      lines.push('Next: ' + stats(rankedSkill(base, rank + 1)))
+      lines.push('Upgrade with Ctrl+' + key + ' or +' + (points ? '' : ' · No skill points yet'))
+    } else lines.push('Maximum rank')
+  }
+  lines.push('Shift+' + key + ' smart cast at cursor · Alt+' + key + ' self-cast')
+  return lines.join('\n')
 }
 function stats(s) {
   return [

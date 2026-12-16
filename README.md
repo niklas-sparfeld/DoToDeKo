@@ -33,7 +33,7 @@ The **Menu** button at the top opens the main menu. From there you can restart t
 
 The two gold crosses are the only building sites. As a builder, click a damaged allied tower or nexus nearby to restore up to 35 HP for 5 gold.
 
-Follow teal creeps leftward toward the red nexus. Right-click a target or its nameplate to chase and attack. Stay behind creeps inside red tower rings. Destroy the outer tower, inner tower and nexus in order. Both heroes respawn. Rook returns after eight seconds and armored reinforcements arrive from the ninth creep wave. Losing your own nexus ends the run.
+Follow teal creeps leftward toward the red nexus. Right-click a target or its nameplate to chase and attack. Stay behind creeps inside red tower rings. Destroy the outer tower, inner tower and nexus in order. Both heroes respawn. Rook returns after eight seconds and purple armored vanguards arrive from the ninth creep wave, growing modestly to a HP cap instead of snowballing every wave. Losing your own nexus ends the run. Nearby enemy deaths grant hero XP here as well as in defense waves.
 
 ## Builder controls
 
@@ -62,7 +62,9 @@ Choose a hero on the deployment screen. After deploying, your hero stays locked 
 
 Hold **Shift** or **A** to queue moves, attacks and skill casts. Right-click for moves and attacks. Left-click with a skill selected to queue a cast. The hero attacks until the target is gone, then continues. Skills check range and cooldown when executed. Invalid commands are skipped. A regular right-click replaces the queue. Tap **A** alone to focus the entrance.
 
-During combat, press **Q**, **W**, **E** or **R** or select an icon, then left-click the map. Each skill has its own cooldown. Escape cancels targeting. Starfall pierces a line, Nova blasts the target area, Quake hits around you and Eclipse is a larger area blast.
+Heroes start at level 1 with one skill point and gain XP when enemies die within 12 tiles. Each level grants stat growth (health, attack, magic and armor from the hero's `growth` entry) and another skill point; levels persist across the journey up to level 12. Skills start unlearned. Learn or rank them up with **Ctrl+Q/W/E/R** or the **+** button above each skill slot when a point is available. Basic skills have 4 ranks, while Eclipse has 3 ranks and unlocks at **level 6**. Higher ranks add damage, range/radius and lower the cooldown.
+
+During combat, press **Q**, **W**, **E** or **R** or select an icon, then left-click the map. Each skill has its own cooldown. Escape cancels targeting. **Shift+Q/W/E/R** immediately casts that skill at the current pointer position (self-centered skills cast around you). **Alt+Q/W/E/R** self-casts on your hero when applicable: Nova, Quake and Eclipse center on you, while Starfall needs a direction. Starfall pierces a line, Nova blasts the target area, Quake hits around you and Eclipse is a larger area blast.
 
 | Hero | Play style | Q | W | E | R |
 |---|---|---|---|---|---|

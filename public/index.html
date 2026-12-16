@@ -33,10 +33,17 @@
   <div id="inspect" hidden></div>
   <div class="hud-left">
     <div class="panel vitals" id="vitals" hidden>
-      <div class="vitals-label"><span>Health</span><span id="hpText">0 / 0 HP</span></div>
+      <div class="vitals-label">
+        <span><b id="level">Lv 1</b> <em id="points"></em></span>
+        <span id="hpText">0 / 0 HP</span>
+      </div>
       <div class="health-track" id="healthBar" role="progressbar" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
         <i id="hpFill"></i>
       </div>
+      <div class="health-track xp-track" id="xpTrack" role="progressbar" aria-label="Experience" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <i id="xpFill"></i>
+      </div>
+      <div class="vitals-label xp-label" id="xpLabel"><span>XP</span><span id="xpText">0 / 100 XP</span></div>
     </div>
     <button id="role" disabled>H · Play Rowan</button>
     <section class="panel commands">
@@ -108,7 +115,11 @@
     <p>
       Press H during combat to redeploy and choose a new role while respawning. Right-click ground to move or
       an enemy once to chase and keep attacking it. Moving cancels the attack. Hold Space to follow your hero. Press Q, W, E or R or choose a skill
-      icon, then click the map to cast. Escape cancels targeting.
+      icon, then click the map to cast. Escape cancels targeting. Shift+Q/W/E/R smart casts at the cursor; Alt+Q/W/E/R self-casts when possible.
+    </p>
+    <p>
+      Heroes earn XP from nearby enemy deaths, gain stats on each level and receive a skill point. Learn or upgrade skills with Ctrl+Q/W/E/R
+      or the + button on each skill. The ultimate unlocks at level 6.
     </p>
     <p>
       Cycle items with I before combat. Hover the top

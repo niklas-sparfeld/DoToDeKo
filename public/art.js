@@ -281,7 +281,14 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor) {
     c.fillStyle = '#ffffff'
     c.font = 'bold 12px system-ui'
     c.textAlign = 'center'
-    c.fillText(u.locked ? stats.name + ' · Locked' : stats.name + (u.player ? u === hro ? ' · You' : ' · ' + u.player : ''), 0, -13, 82)
+    c.fillText(
+      u.locked ? stats.name + ' · Locked'
+        : u.player ? stats.name + ' · Lv ' + (u.level ?? 1) + (u === hro ? ' · You' : ' · ' + u.player)
+          : stats.name,
+      0,
+      -13,
+      82,
+    )
     c.restore()
   }
 }

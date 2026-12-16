@@ -1,5 +1,8 @@
 import { cell, x, y, sectorStart, sectorEnd, regionX } from './world.js'
-import { configure, rules, waves, currentWave, waveSize, heroStats, skill } from './config.js'
+import {
+  configure, rules, waves, currentWave, waveSize, heroStats, skill, skillDef, skillRank, levelOf,
+  leveling, xpForLevel,
+} from './config.js'
 import { choices, towerDescription, inspect, skillLabel } from './choices.js'
 import { allowance, towerTotals, preview, W, H, START, END } from './game.js'
 import { draw, minimap } from './art.js'
@@ -205,24 +208,37 @@ const heroShortcuts = {
   v: deselect,
 }
 for (const [slot, svg] of skillIcons.entries()) {
+  const wrap = document.createElement('div')
+  wrap.className = 'skill-slot'
   const button = document.createElement('button')
   button.id = 'cast' + slot
+  button.className = 'cast'
   button.innerHTML =
     '<svg viewBox="0 0 24 24">' +
     svg +
     '</svg><kbd>' +
     actionKeys[slot].toUpperCase() +
-    '</kbd><span class="charge"></span>'
+    '</kbd><span class="rank"></span><span class="charge"></span>'
   button.onclick = () => {
+    if (button.disabled) return
     tool = slot
     update()
   }
-  button.onpointerenter = () => {
+  const showTip = () => {
+    if (!g?.hero) return
     $('tooltip').hidden = false
     $('tooltip').textContent = skillLabel(g.hero, slot)
   }
-  button.onpointerleave = () => ($('tooltip').hidden = true)
-  $('tools').append(button)
+  wrap.onpointerenter = showTip
+  wrap.onpointerleave = () => ($('tooltip').hidden = true)
+  const learn = document.createElement('button')
+  learn.id = 'learn' + slot
+  learn.className = 'learn'
+  learn.hidden = true
+  learn.textContent = '+'
+  learn.onclick = () => send('learn', null, { slot })
+  wrap.append(button, learn)
+  $('tools').append(wrap)
 }
 const towerIcons = {
   deck: '<path fill="#815332" d="M3 8h18v14h-4V12H7v10H3z"/><path fill="currentColor" d="M1 7l11-6 11 6v3H1z"/><path stroke="#ffda91" stroke-width="2" d="M8 14h8m-8 4h8m-8 4h8"/>',
@@ -396,18 +412,51 @@ function update() {
   $('hpFill').classList.toggle('low', hpPercent <= 30)
   $('healthBar').setAttribute('aria-valuenow', hpPercent)
   $('healthBar').setAttribute('aria-valuetext', hp + ' of ' + maxHp + ' HP')
+  const isHero = h.type !== -1
+  const level = levelOf(h)
+  $('level').textContent = isHero ? 'Lv ' + level : 'Builder'
+  $('points').textContent = isHero && (h.points ?? 0) > 0
+    ? h.points + ' skill point' + (h.points === 1 ? '' : 's') : ''
+  $('xpTrack').hidden = !isHero
+  $('xpLabel').hidden = !isHero
+  if (isHero) {
+    const maxed = level >= leveling().maxLevel
+    const need = xpForLevel(level)
+    const xp = h.xp ?? 0
+    const percent = maxed ? 100 : Math.min(100, Math.round((xp / need) * 100))
+    $('xpFill').style.width = percent + '%'
+    $('xpText').textContent = maxed ? 'Max level' : xp + ' / ' + need + ' XP'
+    $('xpTrack').setAttribute('aria-valuenow', percent)
+    $('xpTrack').setAttribute('aria-valuetext', maxed ? 'Max level' : xp + ' of ' + need + ' XP')
+  }
   if (hero) for (const [slot, key] of [...'QWER'].entries()) {
     const button = $('cast' + slot)
+    const base = skillDef(h, slot)
+    const rank = skillRank(h, slot)
+    const maxRank = base.maxRank ?? 4
+    const unlock = base.unlockLevel ?? 1
+    const locked = level < unlock
+    const learned = rank > 0
     const icon = slot === 3 ? 3 : ['line', 'circle', 'self'].indexOf(skill(h, slot).shape)
     if (button.dataset.icon !== String(icon)) {
       button.querySelector('svg').innerHTML = skillIcons[icon]
       button.dataset.icon = String(icon)
     }
     button.setAttribute('aria-label', skillLabel(h, slot) + ' (' + key + ')')
-    button.disabled = !playing || g.paused || !!h.cool[slot] || !!h.respawn
+    button.disabled = !playing || g.paused || !!h.cool[slot] || !!h.respawn || locked || !learned
+    button.querySelector('.rank').textContent = locked ? 'Lv' + unlock : rank + '/' + maxRank
     button.querySelector('.charge').textContent = h.cool[slot] ? Math.ceil(h.cool[slot] / 20) : ''
+    button.classList.toggle('locked', locked)
+    button.classList.toggle('unlearned', !locked && !learned)
     if (tool === slot && button.disabled) tool = 'move'
     button.setAttribute('aria-pressed', tool === slot)
+    const learn = $('learn' + slot)
+    const canLearn = online && !g.paused && !ended() && !g.reward &&
+      (h.points ?? 0) > 0 && !locked && rank < maxRank
+    learn.hidden = !canLearn
+    learn.disabled = !canLearn
+    learn.title = (rank ? 'Upgrade ' : 'Learn ') + base.name + ' · Ctrl+' + key
+    learn.setAttribute('aria-label', (rank ? 'Upgrade ' : 'Learn ') + base.name + ' (' + key + ')')
   }
   $('tools').setAttribute('aria-label', name + ' commands')
   $('role').disabled = !online || ended() || g.paused || (g.phase === 'plan' && h.active && !h.respawn)
@@ -465,7 +514,9 @@ function bind(source) {
         u.resist +
         '% resist · ' +
         u.reward +
-        'g'
+        'g · ' +
+        u.xp +
+        ' XP'
       $('guide').append(p)
     }
   })
@@ -528,6 +579,8 @@ function bind(source) {
     } else if (previous && previous.phase === 'plan' && snapshot.phase === 'play' && !snapshot.reward) {
       toast(snapshot.area === 'ruins' ? 'Siege started' : 'Wave started')
     }
+    if (mine && previous?.hero.player === mine.player && (mine.level ?? 1) > (previous.hero.level ?? 1))
+      toast('Level ' + mine.level + '! Skill point available')
     g = snapshot
     if (centerOnJoin) {
       if (g.hero.active) recenter()
@@ -564,11 +617,56 @@ async function send(kind, i, data = {}) {
   }
 }
 $('pause').onclick = () => send(ended() ? 'reset' : 'pause', null, ended() ? {} : { paused: !g.paused })
+function heroPoint() {
+  const i = cell(g.hero.a, g.hero.b, g.width)
+  return { i, a: g.hero.a, b: g.hero.b }
+}
+function smartCast(slot) {
+  if (!g || !hero || g.paused || ended() || !online) return
+  if (skill(g.hero, slot).shape === 'self') {
+    const point = heroPoint()
+    if (point.i != null) send('cast', point.i, { a: point.a, b: point.b, slot })
+    return
+  }
+  if (!pointer) return toast('Point at the map to cast')
+  const point = view.surfacePoint(...view.world(pointer.clientX, pointer.clientY), g)
+  const i = cell(point[0], point[1], g.width)
+  if (i == null) return toast('Point at the map to cast')
+  send('cast', i, { a: point[0], b: point[1], slot })
+}
+function selfCast(slot) {
+  if (!g || !hero || g.paused || ended() || !online) return
+  const point = heroPoint()
+  if (point.i == null) return
+  send('cast', point.i, { a: point.a, b: point.b, slot, self: true })
+}
 let focusOnRelease = false
 document.onkeydown = (e) => {
-  if (!g || help.open || draft.open || $('modes').open || $('menu').open || e.altKey || e.ctrlKey || e.metaKey) return
+  if (!g || help.open || draft.open || $('modes').open || $('menu').open) return
+  const raw = e.key.toLowerCase()
+  const code = /^Key([A-Z])$/.exec(e.code)?.[1]?.toLowerCase()
+  const k = actionKeys.includes(raw) ? raw : actionKeys.includes(code) ? code : raw
+  const slot = actionKeys.indexOf(k)
+  if (hero && slot >= 0 && e.ctrlKey && !e.altKey && !e.metaKey) {
+    e.preventDefault()
+    if (g.paused) return
+    if (!e.repeat) send('learn', null, { slot })
+    return
+  }
+  if (hero && slot >= 0 && e.altKey && !e.ctrlKey && !e.metaKey) {
+    e.preventDefault()
+    if (g.paused) return
+    if (!e.repeat) selfCast(slot)
+    return
+  }
+  if (hero && slot >= 0 && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+    e.preventDefault()
+    if (g.paused) return
+    if (!e.repeat) smartCast(slot)
+    return
+  }
+  if (e.altKey || e.ctrlKey || e.metaKey) return
   if (g.paused) return
-  const k = e.key.toLowerCase()
   if (hero && k === 'i') {
     if (!e.repeat) equip()
     return
@@ -593,10 +691,12 @@ document.onkeydown = (e) => {
   }
   if (e.repeat) return
   if (k === 'escape') return deselect()
-  const slot = actionKeys.indexOf(k)
   if (slot >= 0) {
-    const row = hero ? 'tools' : selected.length ? 'actions' : 'towers'
-    $(row).children[slot]?.click()
+    if (hero) $('cast' + slot).click()
+    else {
+      const row = selected.length ? 'actions' : 'towers'
+      $(row).children[slot]?.click()
+    }
   } else if (hero && Object.hasOwn(heroShortcuts, k)) heroShortcuts[k]()
 }
 document.onkeyup = (e) => {

@@ -78,6 +78,7 @@ export function validate(config) {
       attack: positive,
       resist: percent,
       reward: int,
+      xp: int,
       size,
       heroFinish: (v) => v === undefined || typeof v === 'boolean',
     })
@@ -86,6 +87,7 @@ export function validate(config) {
     creepHP: positive, creepAttack: positive, interval: positive, towerHP: positive,
     towerAttack: positive, towerRange: number(1, 10), nexusHP: positive,
     championHP: positive, championAttack: positive, respawn: positive,
+    guardStart: positive, guardHP: positive, guardGrowth: int, guardMax: positive,
   })
   if (!wave.enemies.champion?.heroFinish || !wave.enemies.raider || !wave.enemies.guard) throw Error('Missing lane enemies')
   for (const [i, round] of wave.forest.entries()) {
@@ -101,11 +103,16 @@ export function validate(config) {
   const choices = (v) => list(v, 9)
   check('loadouts', l, {
     builder: record,
+    leveling: record,
     heroes: choices,
     items: choices,
     skills: record,
   })
+  check('leveling', l.leveling, {
+    maxLevel: positive, xpBase: positive, xpStep: positive, xpRange: number(1, 100),
+  })
   check('builder', l.builder, { name, color, size, ...body, ...hit })
+  const growth = { hp: int, attack: int, magic: int, armor: int, delay: int, range: number(0, 100), radius: number(0, 100) }
   for (const [id, s] of Object.entries(l.skills))
     check('skill ' + id, s, {
       name,
@@ -113,17 +120,27 @@ export function validate(config) {
       range: radius,
       radius: number(0.01, 100),
       shape: (v) => ['line', 'circle', 'self'].includes(v),
+      maxRank: positive,
+      unlockLevel: positive,
+      growth: (v) => (check('skill ' + id + ' growth', v, {
+        attack: growth.attack, magic: growth.magic, delay: growth.delay, range: growth.range, radius: growth.radius,
+      }), true),
     })
-  l.heroes.forEach((h, i) =>
+  l.heroes.forEach((h, i) => {
     check('hero ' + i, h, {
       name,
       color,
       ...body,
       ...hit,
       size,
+      growth: (v) => (check('hero ' + i + ' growth', v, {
+        hp: growth.hp, attack: growth.attack, magic: growth.magic, armor: growth.armor,
+      }), true),
       skills: (v) => Array.isArray(v) && v.length === 4 && v.every((id) => name(id) && Object.hasOwn(l.skills, id)),
-    }),
-  )
+    })
+    for (const id of h.skills)
+      if (l.skills[id].unlockLevel > l.leveling.maxLevel) throw Error('Unreachable skill ' + id)
+  })
   l.items.forEach((s, i) => check('item ' + i, s, { name, attack: int, magic: int, armor: percent }))
   const used = new Set([...rocks, START, END])
   for (const t of terrain) {

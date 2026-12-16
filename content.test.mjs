@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { validate } from './catalog.mjs'
-import { rules, configure, range, waveSize } from './public/config.js'
+import { rules, configure, range, waveSize, heroStats, skill } from './public/config.js'
 import { fresh, step, START, W } from './public/game.js'
 import { act as action } from './public/game.js'
 
@@ -37,6 +37,10 @@ test('reject invalid stats, fields, references and overlapping tiles before inst
     (c) => (c.loadouts.heroes[0].damge = 42),
     (c) => c.terrain[0].tiles.push([4, 10]),
     (c) => (c.wave.enemies.raider.speed = -1),
+    (c) => (c.wave.lane.guardMax = 0),
+    (c) => (c.wave.enemies.raider.xp = -1),
+    (c) => (c.loadouts.heroes[0].growth.hp = -1),
+    (c) => (c.loadouts.skills.eclipse.unlockLevel = 99),
   ]) {
     const candidate = structuredClone(rules)
     change(candidate)
@@ -102,6 +106,7 @@ test('bog slows the crossing and Ember splash respects resistance', () => {
 test('Nova range, Prism, Quake center, armor and planning lock', () => {
   for (const type of [1, 2]) {
     const g = deployed(type)
+    assert.equal(act(g, { kind: 'learn', slot: 0 }), undefined)
     act(g, { kind: 'equip', type: type === 1 ? 2 : 3 })
     start(g)
     assert.ok(act(g, { kind: 'deploy', type: 0 }))
@@ -135,6 +140,26 @@ test('group upgrades skip maxed towers and group sales refund each investment', 
   assert.equal(g.gold, 6)
   assert.equal(act(g, { kind: 'sell', selection: selection() }), undefined)
   assert.deepEqual(g, deployed())
+})
+
+test('catalog growth and skill ranks drive leveled stats and damage', () => {
+  const original = rules,
+    c = structuredClone(original)
+  c.loadouts.heroes[0].growth.hp = 20
+  c.loadouts.skills.starfall.growth.attack = 10
+  validate(c)
+  try {
+    configure(c)
+    const g = fresh()
+    assert.equal(act(g, { kind: 'deploy', type: 0 }), undefined)
+    const h = g.party[0]
+    Object.assign(h, { level: 2, points: 4, hp: heroStats(h).hp })
+    assert.equal(heroStats(h).hp, c.loadouts.heroes[0].hp + 20)
+    for (let n = 0; n < 4; n++) assert.equal(act(g, { kind: 'learn', slot: 0 }), undefined)
+    assert.equal(skill(h, 0).attack, c.loadouts.skills.starfall.attack + 30)
+  } finally {
+    configure(original)
+  }
 })
 
 test('stale, duplicate and unaffordable group actions leave the whole maze unchanged', () => {

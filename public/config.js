@@ -12,17 +12,89 @@ export function waveSize(g) {
   const { pattern, repeats } = currentWave(g)
   return pattern.length * repeats
 }
-export const heroStats = (h) => h.type === -1 ? rules.loadouts.builder : rules.loadouts.heroes[h.type]
-export const skill = (h, slot = 0) => rules.loadouts.skills[heroStats(h).skills[slot]]
+export const leveling = () => rules.loadouts.leveling
+export const levelOf = (h) => h.level ?? 1
+export const xpForLevel = (level) => {
+  const l = leveling()
+  return l.xpBase + (level - 1) * l.xpStep
+}
+export function heroStats(h) {
+  if (h.type === -1) return rules.loadouts.builder
+  const base = rules.loadouts.heroes[h.type]
+  const level = levelOf(h)
+  if (level <= 1 || !base.growth) return base
+  const growth = base.growth,
+    steps = level - 1
+  return {
+    ...base,
+    hp: base.hp + growth.hp * steps,
+    attack: base.attack + growth.attack * steps,
+    magic: base.magic + growth.magic * steps,
+    armor: Math.min(95, base.armor + growth.armor * steps),
+  }
+}
+export const skillId = (h, slot = 0) => heroStats(h).skills[slot]
+export const skillDef = (h, slot = 0) => rules.loadouts.skills[skillId(h, slot)]
+export const skillRank = (h, slot = 0) => {
+  const id = skillId(h, slot)
+  return id ? (h.learned?.[id] ?? 0) : 0
+}
+export function rankedSkill(base, rank) {
+  const steps = Math.max(0, rank - 1),
+    growth = base.growth ?? {}
+  return {
+    ...base,
+    rank: Math.max(1, rank),
+    maxRank: base.maxRank ?? 4,
+    unlockLevel: base.unlockLevel ?? 1,
+    attack: base.attack + (growth.attack ?? 0) * steps,
+    magic: base.magic + (growth.magic ?? 0) * steps,
+    delay: Math.max(10, base.delay - (growth.delay ?? 0) * steps),
+    range: base.range + (growth.range ?? 0) * steps,
+    radius: base.radius + (growth.radius ?? 0) * steps,
+  }
+}
+export const skill = (h, slot = 0) => rankedSkill(skillDef(h, slot), Math.max(1, skillRank(h, slot)))
 export const item = (actor) => rules.loadouts.items[actor.item]
 export const enemy = (u) => u.structure
-  ? { name: u.structure, color: '#ff596c', size: 2.8, armor: 0, resist: 0, reward: 0 }
+  ? { name: u.structure, color: '#ff596c', size: 2.8, armor: 0, resist: 0, reward: 0, xp: 0 }
   : rules.wave.enemies[u.type ?? rules.wave.forest[0].pattern[0]]
 export const structure = (t) => rules.towers[t.type].structure
 export const deckHeight = 15 / 32
 export const towerStats = (t) => rules.towers[t.type].levels[t.level]
 export const range = (t) => towerStats(t).range + (terrain[t.localI ?? t.i]?.range ?? 0)
 export const refund = (g, t) => Math.floor(t.spent * (g.phase === 'plan' ? 1 : rules.wave.refund))
+
+export function gainXp(g, h, amount) {
+  if (h.type === -1 || !(amount > 0)) return
+  const l = leveling()
+  h.level ??= 1
+  h.xp ??= 0
+  h.points ??= 0
+  h.learned ??= {}
+  const before = heroStats(h).hp
+  h.xp += amount
+  let gained = false
+  while (h.level < l.maxLevel && h.xp >= xpForLevel(h.level)) {
+    h.xp -= xpForLevel(h.level)
+    h.level++
+    h.points++
+    gained = true
+  }
+  if (h.level >= l.maxLevel) h.xp = 0
+  if (gained && !h.respawn && h.hp > 0) {
+    const after = heroStats(h).hp
+    h.hp = Math.min(after, h.hp + (after - before))
+  }
+}
+export function awardXp(g, amount, a, b) {
+  if (!(amount > 0) || !g.party?.length) return
+  const reach = leveling().xpRange ?? 12
+  for (const h of g.party) {
+    if (h.type === -1 || h.active === false || h.respawn || h.hp <= 0) continue
+    if (Math.hypot((h.a ?? a) - a, (h.b ?? b) - b) <= reach) gainXp(g, h, amount)
+  }
+}
 
 if (typeof window === 'undefined') {
   const { readCatalog } = await import('../catalog.mjs')

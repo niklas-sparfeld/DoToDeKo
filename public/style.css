@@ -260,6 +260,38 @@ button:disabled {
 #hpFill.low {
   background: linear-gradient(#ff9b73, #cf463f);
 }
+#level {
+  color: var(--gold);
+  font: bold 13px system-ui;
+  letter-spacing: 0;
+}
+#points {
+  color: #ffd46b;
+  font: bold 10px system-ui;
+  letter-spacing: 0.02em;
+  margin-left: 5px;
+}
+#points:empty {
+  display: none;
+}
+.xp-track {
+  height: 6px;
+}
+#xpFill {
+  display: block;
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(#8fe1ff, #3a8ec9);
+  transition: width 0.12s linear;
+}
+.xp-label {
+  color: #a7c8d8;
+  font-size: 10px;
+  margin-top: -2px;
+}
+.vitals [hidden] {
+  display: none !important;
+}
 :is(#tools, #towers, #actions) {
   display: grid;
   grid-template-columns: repeat(4, var(--slot));
@@ -304,6 +336,58 @@ svg,
   display: grid;
   place-items: center;
   color: white;
+}
+.skill-slot {
+  position: relative;
+  width: var(--slot);
+  height: var(--slot);
+}
+#tools .skill-slot > button.cast {
+  width: 100%;
+  height: 100%;
+}
+#tools .skill-slot > button.learn {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  z-index: 1;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid #ffdb82;
+  border-radius: 50%;
+  background: linear-gradient(#ffe49b, #e5ac4e);
+  color: #35200d;
+  font: bold 17px/1 system-ui;
+  text-shadow: none;
+  box-shadow:
+    0 0 0 2px #101920,
+    0 2px 5px #000a;
+}
+#tools .skill-slot > button.learn[hidden] {
+  display: none;
+}
+#tools .skill-slot > button.learn:hover:enabled {
+  filter: brightness(1.15);
+}
+.skill-slot .cast.unlearned svg,
+.skill-slot .cast.locked svg {
+  opacity: 0.35;
+  filter: grayscale(1);
+}
+.skill-slot .rank {
+  position: absolute;
+  bottom: 1px;
+  left: 3px;
+  font: bold 10px system-ui;
+  color: #ffdf92;
+  text-shadow: 0 1px 2px black;
+  pointer-events: none;
+}
+.skill-slot .cast.locked .rank {
+  color: #ffb47a;
 }
 .overview {
   text-align: center;

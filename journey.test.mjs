@@ -42,10 +42,12 @@ function siege(g, ready = false) {
   const h = g.party[0]
   for (let n = 0; n < 3000 && g.phase === 'play'; n++) {
     if (!h.respawn) {
+      if ((h.points ?? 0) > 0)
+        for (const slot of [0, 1, 2, 3]) if (!play(g, { kind: 'learn', slot })) break
       const u = g.units.filter(u => !u.locked).sort((a, b) => b.a - a.a)[0]
       if (u && h.target !== u.id) play(g, { kind: 'attack', id: u.id })
       if (u && h.a - u.a < 6)
-        for (const slot of [0, 1, 3]) play(g, { kind: 'cast', slot, i: u.i })
+        for (const slot of [0, 1, 2, 3]) play(g, { kind: 'cast', slot, i: u.i, a: u.a, b: u.b })
     }
     step(g)
   }
@@ -426,6 +428,7 @@ test('hero queues a cast from a future position, attacks until the kill and resu
   play(g, { kind: 'deploy', type: 0 })
   start(g)
   const [h] = g.party
+  assert.equal(play(g, { kind: 'learn', slot: 1 }), undefined)
   const queue = command => assert.equal(play(g, { ...command, queue: true }), undefined)
   const i = START + 17
   g.units.push({ id: -1, type: 'raider', hp: 10, max: 10, i, to: i, p: 0, pause: 200 })
@@ -449,6 +452,7 @@ test('queued hero skips a vanished target and invalid cast without losing later 
   play(g, { kind: 'deploy', type: 0 })
   start(g)
   step(g)
+  assert.equal(play(g, { kind: 'learn', slot: 1 }), undefined)
   play(g, { kind: 'move', i: START + 26 })
   play(g, { kind: 'attack', id: g.units[0].id, queue: true })
   play(g, { kind: 'cast', slot: 1, i: START, queue: true })
@@ -702,6 +706,33 @@ test('queued global walks retain precise targets and can be interrupted', () => 
   assert.ok(visited)
   assert.equal(h.i, tile(g, 1, START + 4))
   assert.equal(h.orders.length, 0)
+})
+
+test('Sunken Road vanguard HP grows gently to a cap and lane kills grant XP', () => {
+  const g = fresh('ruins')
+  play(g, { kind: 'deploy', type: 0 })
+  assert.equal(play(g, { kind: 'learn', slot: 0 }), undefined)
+  start(g)
+  const lane = rules.wave.lane
+  const h = g.party[0]
+  const spawnGuard = (offset) => {
+    g.units = g.units.filter(u => u.structure)
+    g.tick = lane.interval * offset
+    step(g)
+    return g.units.filter(u => u.type === 'guard').at(-1)
+  }
+  const first = spawnGuard(lane.guardStart)
+  assert.ok(first)
+  assert.equal(first.max, lane.guardHP)
+  const second = spawnGuard(lane.guardStart + 1)
+  assert.equal(second.max, lane.guardHP + lane.guardGrowth)
+  const capped = spawnGuard(lane.guardStart + 100)
+  assert.equal(capped.max, lane.guardMax)
+  assert.ok(capped.max > second.max)
+  g.units = [{ id: 9999, type: 'guard', i: h.i + 1, to: h.i + 1, p: 0, a: h.a + 1, b: h.b, hp: 1, max: 42, ready: 0 }]
+  h.xp = 0
+  assert.equal(play(g, { kind: 'cast', slot: 0, i: h.i + 1, a: h.a + 1, b: h.b }), undefined)
+  assert.equal(h.xp, rules.wave.enemies.guard.xp)
 })
 
 test('walking across a sector seam maintains speed on every tick', () => {

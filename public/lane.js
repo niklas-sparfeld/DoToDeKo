@@ -1,4 +1,4 @@
-import { rules, heroStats, item } from './config.js'
+import { rules, heroStats, item, enemy, awardXp } from './config.js'
 import { W, cell, position } from './world.js'
 
 function fighter(g, a, b, hp, type = 'raider') {
@@ -28,6 +28,10 @@ export function cleanLane(g) {
       const u = side[i]
       if (u.hp > 0) continue
       if (u.type === 'champion') g.reviveAt = g.tick + rules.wave.lane.respawn
+      if (side === g.units && !u.structure) {
+        const [a, b] = position(u, g.width)
+        awardXp(g, enemy(u).xp ?? 0, a, b)
+      }
       if (u.structure === 'Nexus') {
         if (side === g.units) g.cleared = true
         else g.phase = 'lost'
@@ -100,8 +104,8 @@ export function fightLane(g) {
   if (g.tick % l.interval === 0) {
     // A growing vanguard breaks the stalemate if the hero stays home.
     const wave = g.tick / l.interval
-    if (wave >= 8) {
-      const hp = l.creepHP * Math.min(12, wave - 5)
+    if (wave >= l.guardStart) {
+      const hp = Math.min(l.guardMax, l.guardHP + (wave - l.guardStart) * l.guardGrowth)
       g.units.push({ ...fighter(g, offset + 1, 10, hp, 'guard'), id: ++g.serial })
     }
     for (const b of [9.4, 10, 10.6]) {
