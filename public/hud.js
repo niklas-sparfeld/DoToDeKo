@@ -198,7 +198,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft }
     } else if (g.area === 'forest' && !playing && !ended()) {
       threats.push(g.mode === 'journey' ? 'Defend the keep · The portal opens after wave ' + waves(g).length : 'Endless defense · Keep a path open')
     }
-    $('threats').textContent = g.camp ? 'H · Deploy as Ranger to fight for the flags' : [...new Set(threats)].join('    /    ')
+    $('threats').textContent = g.camp ? 'H · Deploy as Rifleman to fight for the flags' : [...new Set(threats)].join('    /    ')
     const left = waveSize(g) - g.spawned + g.units.length
     const towersLeft = g.units.filter(u => u.structure === 'Tower').length
     const planning = g.phase === 'plan' && !g.cleared && !ended()

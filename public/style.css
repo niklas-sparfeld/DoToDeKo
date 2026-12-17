@@ -799,7 +799,47 @@ body:has(#camp:not([hidden])) > :not(#world, #camp, dialog, #toast) { visibility
 #campCard p { font: 500 15px/1.5 system-ui; margin: 10px 0 18px }
 #campFoot { bottom: 14px; width: min(95vw, 560px); gap: 7px }
 #soldier { flex: 1 }
-#reticle { top: 50%; transform: translate(-50%, -50%); font: bold 28px monospace; text-shadow: 0 1px 3px #000; pointer-events: none }
+#campMap {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  width: min(32vw, 310px);
+  padding: 7px;
+  pointer-events: none;
+}
+#campMinimap { display: block; width: 100%; height: auto; border-radius: 3px; box-shadow: 0 0 0 1px #ffffff1c }
+#campMap small { display: block; margin-top: 5px; font-size: 10px; font-weight: 500; color: #c8d8ce; white-space: nowrap }
+#campMap small i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin: 0 2px 0 5px }
+#campMap small i:first-child { margin-left: 0 }
+#campMap i.you { background: #3ff2d4 }
+#campMap i.foe { background: #ff6f60 }
+#campMap .lost { color: #ffc56b }
+#campMap .dead { color: #ff8475 }
+#reticle { top: 50%; transform: translate(-50%, -50%); font: bold 28px monospace; text-shadow: 0 1px 3px #000; pointer-events: none; transition: color .1s, transform .1s }
+#reticle.slow { color: #bfe8ff }
+#reticle.crouched { color: #ffe3a3; transform: translate(-50%, -50%) scale(.86) }
+#hitmark { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; transform: translate(-50%, -50%); pointer-events: none; opacity: 0 }
+#hitmark i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2.6px;
+  height: 11px;
+  margin: -5.5px 0 0 -1.3px;
+  border-radius: 2px;
+  background: #fff3c9;
+  box-shadow: 0 0 5px #ff8a4c, 0 0 1px #000;
+}
+#hitmark i:nth-child(1) { transform: rotate(45deg) translateY(-13px) }
+#hitmark i:nth-child(2) { transform: rotate(135deg) translateY(-13px) }
+#hitmark i:nth-child(3) { transform: rotate(225deg) translateY(-13px) }
+#hitmark i:nth-child(4) { transform: rotate(315deg) translateY(-13px) }
+#hitmark.pop { animation: hitmark .3s ease-out }
+@keyframes hitmark {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(1.35) }
+  55% { opacity: 1; transform: translate(-50%, -50%) scale(.95) }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.1) }
+}
 #touchPad, #jump, #trigger { display: none; touch-action: none }
 body:has(#camp:not([hidden])) #toast { z-index: 6 }
 @media (pointer: coarse) {
@@ -818,8 +858,13 @@ body:has(#camp:not([hidden])) #toast { z-index: 6 }
   #camp.playing #jump { bottom: 182px }
   #camp.playing #touchPad { left: 6%; font-size: 34px; width: 100px; height: 100px }
 }
+@media (max-width: 760px) {
+  #campMap { top: 112px; left: 50%; transform: translateX(-50%); width: min(86vw, 290px) }
+}
 @media (max-height: 520px) {
-  #score { top: 3px; padding: 7px }
+  #score { top: 3px; width: min(60vw, 390px); padding: 7px }
+  #campMap { top: 3px; left: 6px; width: min(19vw, 150px); transform: none; padding: 5px }
+  #campMap small { display: none }
   #campCard { top: 50%; max-height: 56vh; padding: 10px }
   #campCard h2 { font-size: 21px; margin: 3px }
   #campCard p { margin: 4px; font-size: 13px }

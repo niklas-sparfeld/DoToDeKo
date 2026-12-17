@@ -163,6 +163,10 @@ function restoreWorld(saved) {
     world.camp = newCamp(world)
     world.next = routeFor(world, world.towers, sectorEnd(world))
   }
+  if (world.camp) {
+    world.camp.intel ??= []
+    world.camp.deaths ??= []
+  }
   normalizeBuilds(world)
   normalizeHeroProgress(world)
   return world

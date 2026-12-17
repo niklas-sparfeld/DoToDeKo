@@ -1,5 +1,5 @@
 import { W, H } from './world.js'
-import { surface, flagOwner, radius, rangerEye } from './camp-map.js'
+import { surface, flagOwner, radius, visible } from './camp-map.js'
 
 const width = 2 * W
 const distance = (a, b) => Math.hypot(a.a - b.a, a.b - b.b)
@@ -25,15 +25,6 @@ function navigation(g) {
   })
   maps.set(g.camp, graph)
   return graph
-}
-
-function visible(g, from, to) {
-  const d = distance(from, to), h = (from.z ?? 0) + rangerEye
-  const rise = (to.z ?? 0) + 0.4 - h
-  for (let t = 0.16 / d; t < 1; t += 0.16 / d) {
-    if (surface(g, from.a + (to.a - from.a) * t, from.b + (to.b - from.b) * t) >= h + rise * t) return false
-  }
-  return true
 }
 
 function assignment(c, f, allies) {

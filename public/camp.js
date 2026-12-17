@@ -1,7 +1,8 @@
 import { botMove } from './camp-ai.js'
 import { cell } from './world.js'
 import {
-  flags, flagOwner, contested, radius, target, capture, respawnTicks, surface, rangerEye, rangerHeight,
+  flags, flagOwner, contested, radius, target, capture, respawnTicks, surface,
+  eyeOf, heightOf, visible, sight, contactMemory, deathMemory,
 } from './camp-map.js'
 export { capture, target, respawnTicks } from './camp-map.js'
 
@@ -12,6 +13,7 @@ function spawn(g, f) {
   Object.assign(f, {
     type: 'ranger', used: 0, active: true, a, b, i, to: i, z: 0, vz: 0, grounded: true,
     hp: 100, respawn: 0, hurt: null, plan: null, yaw: -sign * Math.PI / 2, pitch: 0, cooldown: 0, input: null,
+    crouch: false, slow: false, moving: false,
   })
 }
 
@@ -22,7 +24,7 @@ export function newCamp(g) {
     return f
   })
   return {
-    bots, time: 0, score: [0, 0], winner: null, shots: [],
+    bots, time: 0, score: [0, 0], winner: null, shots: [], intel: [], deaths: [],
     flags: flags.map(flag => ({ ...flag, progress: 0, inside: [0, 0] })),
   }
 }
@@ -48,7 +50,7 @@ export function campAction(g, player, kind, type, input) {
   if (c.winner !== null) return 'Battle over'
   const f = g.party.find(u => u.player === player)
   if (kind === 'deploy') {
-    if (!Number.isInteger(player) || player <= 0 || type !== 'ranger') return 'Choose Ranger'
+    if (!Number.isInteger(player) || player <= 0 || type !== 'ranger') return 'Choose Rifleman'
     if (f) return 'Redeploy first'
     const teal = g.party.filter(u => !u.team).length
     const team = g.mode === 'journey' || teal * 2 <= g.party.length ? 0 : 1
@@ -63,24 +65,27 @@ export function campAction(g, player, kind, type, input) {
   }
   if (!f) return 'Deploy first'
   if (kind === 'redeploy') return releaseRanger(g, player)
-  if (kind !== 'campInput') return 'Ranger controls only'
-  const { forward, right, yaw, pitch, fire, jump = false } = input ?? {}
+  if (kind !== 'campInput') return 'Rifleman controls only'
+  const { forward, right, yaw, pitch, fire, jump = false, crouch = false, slow = false } = input ?? {}
   if (![forward, right, yaw, pitch].every(Number.isFinite) || Math.abs(pitch) > 1.4 ||
       Math.abs(yaw) > 2 * Math.PI || Math.abs(forward) > 1 || Math.abs(right) > 1 ||
-      typeof fire !== 'boolean' || typeof jump !== 'boolean') return 'Invalid controls'
-  f.input = { forward, right, fire, jump: jump || !!f.input?.jump, until: c.time + 5 }
+      typeof fire !== 'boolean' || typeof jump !== 'boolean' ||
+      typeof crouch !== 'boolean' || typeof slow !== 'boolean') return 'Invalid controls'
+  f.input = { forward, right, fire, jump: jump || !!f.input?.jump, crouch, slow, until: c.time + 5 }
   f.yaw = yaw
   f.pitch = pitch
 }
 
 function move(g, f, c, fighters) {
   if (!f.player) return botMove(g, fighters, f)
-  if (!f.input || f.input.until < c.time) return { da: 0, db: 0, fire: false }
-  const { forward, right, fire, jump } = f.input
+  if (!f.input || f.input.until < c.time)
+    return { da: 0, db: 0, fire: false, crouch: false, slow: false }
+  const { forward, right, fire, jump, crouch, slow } = f.input
   f.input.jump = false
-  const speed = 0.15 / Math.max(1, Math.hypot(forward, right))
+  const stride = (crouch ? 0.58 : 1) * (slow ? 0.52 : 1)
+  const speed = 0.15 * stride / Math.max(1, Math.hypot(forward, right))
   const s = Math.sin(f.yaw), k = Math.cos(f.yaw)
-  return { da: (s * forward + k * right) * speed, db: (s * right - k * forward) * speed, fire, jump }
+  return { da: (s * forward + k * right) * speed, db: (s * right - k * forward) * speed, fire, jump, crouch, slow }
 }
 
 function travel(g, f, { da, db, jump }) {
@@ -106,16 +111,26 @@ function shoot(g, fighters, f) {
   const c = g.camp, bot = !f.player
   const roll = Math.abs(Math.sin(c.time * 42.37 + f.slot * 83 + f.team * 9))
   f.cooldown = bot ? 19 + Math.floor(roll * 12) : 9
-  const yaw = f.yaw + (bot ? (roll - 0.6) * 0.18 : 0)
-  const da = Math.sin(yaw), db = -Math.cos(yaw), slope = Math.tan(f.pitch)
-  const start = f.z + rangerEye
+  let yaw = f.yaw, pitch = f.pitch
+  if (bot) yaw += (roll - 0.6) * 0.18
+  else {
+    // Standing grounded shots are true. Moving, walking and airborne shots sway the
+    // muzzle; crouching steadies it most and slow walking next.
+    const spread = !f.grounded ? 0.07 : f.moving ? (f.crouch ? 0.004 : f.slow ? 0.018 : 0.05) : 0
+    if (spread) {
+      yaw += (roll - 0.5) * 2 * spread
+      pitch += Math.sin(c.time * 57.13 + f.slot * 31 + f.team * 5) * spread * 0.5
+    }
+  }
+  const da = Math.sin(yaw), db = -Math.cos(yaw), slope = Math.tan(pitch)
+  const start = f.z + eyeOf(f)
   let hit, range = 24
   for (const u of fighters) {
     if (!u.hp || f.team === u.team) continue
     const a = u.a - f.a, b = u.b - f.b
     const along = da * a + db * b, height = start + along * slope - u.z
     if (along <= 0 || along >= range || Math.abs(a * db - b * da) > 0.19 ||
-        height < 0 || height > rangerHeight) continue
+        height < 0 || height > heightOf(u)) continue
     hit = u
     range = along
   }
@@ -130,7 +145,43 @@ function shoot(g, fighters, f) {
   if (!hit) return
   hit.hp = Math.max(0, hit.hp - (bot ? 17 : 40))
   hit.hurt = c.time
-  if (!hit.hp) hit.respawn = respawnTicks
+  if (!hit.hp) {
+    hit.respawn = respawnTicks
+    c.deaths.push({ a: hit.a, b: hit.b, team: hit.team, slot: hit.slot, time: c.time })
+  }
+}
+
+// Keep shared team intel: spotted enemies are refreshed every tick, last-known
+// positions linger as lost contact, and the dead drop off both lists.
+function updateIntel(g, c, fighters) {
+  const spotted = new Map()
+  for (const viewer of fighters) {
+    if (!viewer.hp) continue
+    for (const enemy of fighters) {
+      if (!enemy.hp || enemy.team === viewer.team) continue
+      const key = viewer.team + ':' + enemy.slot
+      if (!spotted.has(key) && visible(g, viewer, enemy, sight)) spotted.set(key, enemy)
+    }
+  }
+  c.intel = c.intel.filter(e => {
+    const target = fighters.find(u => u.team === 1 - e.team && u.slot === e.slot)
+    return target?.hp && c.time - e.time <= contactMemory
+  })
+  for (const e of c.intel) {
+    const enemy = spotted.get(e.team + ':' + e.slot)
+    if (!enemy) continue
+    e.a = enemy.a
+    e.b = enemy.b
+    e.z = enemy.z
+    e.time = c.time
+  }
+  for (const [key, enemy] of spotted) {
+    if (c.intel.some(e => e.team + ':' + e.slot === key)) continue
+    c.intel.push({
+      team: Number(key.split(':')[0]), slot: enemy.slot,
+      a: enemy.a, b: enemy.b, z: enemy.z, time: c.time,
+    })
+  }
 }
 
 export function stepCamp(g) {
@@ -139,7 +190,10 @@ export function stepCamp(g) {
   const fighters = [...g.party, ...c.bots]
   c.time++
   g.tick++
+  c.intel ??= []
+  c.deaths ??= []
   c.shots = c.shots.filter(s => c.time - s.time < 3)
+  c.deaths = c.deaths.filter(d => c.time - d.time < deathMemory)
   const shooting = []
   for (const f of fighters) {
     if (f.respawn) {
@@ -149,11 +203,16 @@ export function stepCamp(g) {
     // Break contact to recover. Humans and bots follow the same rule.
     if (f.hp < 100 && c.time - f.hurt >= 60) f.hp++
     const order = move(g, f, c, fighters)
+    f.crouch = !!order.crouch
+    f.slow = !!order.slow
+    const a0 = f.a, b0 = f.b
     travel(g, f, order)
+    f.moving = Math.abs(f.a - a0) + Math.abs(f.b - b0) > 1e-4
     if (f.cooldown) f.cooldown--
     if (order.fire && !f.cooldown) shooting.push(f)
   }
   for (const f of shooting) shoot(g, fighters, f)
+  updateIntel(g, c, fighters)
   for (const flag of c.flags) {
     flag.inside = [0, 0]
     for (const f of fighters)

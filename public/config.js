@@ -87,7 +87,7 @@ export function xpScale(g, h) {
   const l = leveling()
   return Math.max(l.minXpScale ?? 0.05, Math.pow(l.overLevelScale ?? 0.4, excess + 1))
 }
-export const ranger = { name: 'Ranger', color: '#22e7ce', hp: 100 }
+export const ranger = { name: 'Rifleman', color: '#22e7ce', hp: 100 }
 export function heroStats(h) {
   if (h.type === 'ranger') return ranger
   if (h.type === -1) return rules.loadouts.builder

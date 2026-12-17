@@ -1,4 +1,5 @@
 import { capture, radius, target, flags, flagOwner, contested } from './camp-map.js'
+import { drawCampMinimap } from './camp-minimap.js'
 
 const $ = id => document.getElementById(id)
 const names = ['Teal', 'Red']
@@ -6,6 +7,7 @@ const clamp = n => Math.max(-1, Math.min(1, n))
 
 export function createCamp(app, send, openRuns) {
   const panel = $('camp'), canvas = $('woods'), keys = new Set()
+  const minimap = $('campMinimap'), hitmark = $('hitmark')
   const markers = flags.map(flag => {
     const marker = document.createElement('div')
     const label = document.createElement('strong')
@@ -18,7 +20,18 @@ export function createCamp(app, send, openRuns) {
   let lastInput, from, received
   let jump = false, me, yaw = 0, pitch = 0, last = 0, sent = 0, fire = false, tap = false
   let forward = 0, right = 0, aiming = null, hurtUntil = 0
+  let lastHit = null, lastClock = 0
   const playing = () => me?.hp && app.online && !app.g.paused && app.g.camp.winner === null && !$('modes').open
+  const crouching = () => keys.has('ControlLeft') || keys.has('ControlRight')
+  const walking = () => keys.has('ShiftLeft') || keys.has('ShiftRight')
+  // Crouching steadies aim slightly and lowers the eye line; slow walking gives fine aim.
+  const aimScale = () => (walking() ? 0.45 : 1) * (crouching() ? 0.82 : 1)
+  function flashHit() {
+    if (!hitmark) return
+    hitmark.classList.remove('pop')
+    void hitmark.offsetWidth
+    hitmark.classList.add('pop')
+  }
   function clear() {
     keys.clear()
     jump = fire = tap = false
@@ -33,8 +46,9 @@ export function createCamp(app, send, openRuns) {
     if (matchMedia('(pointer: fine)').matches) canvas.requestPointerLock?.()?.catch(() => {})
   }
   function look(dx, dy) {
-    yaw = (yaw + dx * 0.003) % (2 * Math.PI)
-    pitch = clamp(pitch - dy * 0.003)
+    const scale = aimScale() * 0.003
+    yaw = (yaw + dx * scale) % (2 * Math.PI)
+    pitch = clamp(pitch - dy * scale)
   }
   $('leave').onclick = () => {
     release()
@@ -50,7 +64,7 @@ export function createCamp(app, send, openRuns) {
   window.addEventListener('blur', clear)
   document.addEventListener('pointerlockchange', clear)
   document.addEventListener('keydown', e => {
-    if (!me || $('journal').open || $('modes').open || e.ctrlKey || e.metaKey) return
+    if (!me || $('journal').open || $('modes').open || e.metaKey) return
     if (e.code === 'KeyP' && !e.repeat) return $('freeze').click()
     if (e.code === 'KeyH' && !e.repeat) return $('redeployRanger').click()
     if (!playing()) return
@@ -135,13 +149,23 @@ export function createCamp(app, send, openRuns) {
     $('control').textContent = 'First to ' + target / 20 + ' points'
     $('soldier').textContent = !app.online ? 'Reconnecting…' : paused ? 'Paused' : !me ? 'Forest camp' :
       me.respawn ? 'Respawn in ' + Math.ceil(me.respawn / 20) + 's' :
-      names[me.team] + ' · ' + me.hp + ' HP'
+      names[me.team] + ' · ' + me.hp + ' HP' + (me.crouch ? ' · Crouched' : me.slow ? ' · Slow' : '')
     $('freeze').textContent = paused ? 'Resume' : 'Pause'
     $('freeze').disabled = over
     $('leave').disabled = paused
     $('campCard').hidden = !over
     $('reticle').hidden = !playing()
-    $('reticle').textContent = c.shots.some(s => s.player === app.seat && s.hit) ? '×' : '+'
+    $('reticle').textContent = '+'
+    drawCampMinimap(minimap, app.g, c, me?.team ?? 0, me)
+    // Flash a dedicated hit marker whenever a new shot from this seat connects.
+    let newestHit = -1
+    for (const s of c.shots) if (s.player === app.seat && s.hit && s.time > newestHit) newestHit = s.time
+    if (lastHit === null || c.time < lastClock) lastHit = newestHit
+    else if (newestHit > lastHit) {
+      lastHit = newestHit
+      flashHit()
+    }
+    lastClock = c.time
     if (over) {
       $('campTitle').textContent = names[c.winner] + ' captured camp'
       $('orders').textContent = c.score.map(n => (n / 20).toFixed(1) + ' pts').join('   /   ')
@@ -153,7 +177,11 @@ export function createCamp(app, send, openRuns) {
     const dt = Math.min(50, now - last)
     last = now
     panel.classList.toggle('hurt', now < hurtUntil)
-    if (playing()) {
+    const active = playing()
+    const crouch = active && crouching(), slow = active && walking()
+    $('reticle').classList.toggle('crouched', crouch)
+    $('reticle').classList.toggle('slow', slow)
+    if (active) {
       const axis = (a, b) => Number(keys.has(a)) - Number(keys.has(b))
       look(axis('ArrowRight', 'ArrowLeft') * dt * 0.75, axis('ArrowDown', 'ArrowUp') * dt * 0.5)
       for (const [i, flag] of flags.entries()) {
@@ -167,9 +195,11 @@ export function createCamp(app, send, openRuns) {
         const input = {
           yaw, pitch, jump, fire: fire || tap || keys.has('KeyF'),
           forward: clamp(forward + axis('KeyW', 'KeyS')), right: clamp(right + axis('KeyD', 'KeyA')),
+          crouch, slow,
         }
-        if (jump || input.fire || input.forward || input.right || !lastInput || lastInput.fire ||
-            lastInput.forward || lastInput.right || lastInput.yaw !== yaw || lastInput.pitch !== pitch)
+        if (!lastInput || jump || input.fire || input.forward || input.right || input.crouch || input.slow ||
+            lastInput.fire || lastInput.forward || lastInput.right || lastInput.crouch || lastInput.slow ||
+            lastInput.yaw !== yaw || lastInput.pitch !== pitch)
           send('campInput', null, { input })
         lastInput = input
         jump = tap = false
@@ -178,7 +208,7 @@ export function createCamp(app, send, openRuns) {
     // Interpolate server positions between 20 Hz snapshots. Mouse look stays immediate.
     const blend = Math.max(0, Math.min(1, (now - received) / 50))
     const pos = axis => from[axis] + (me[axis] - from[axis]) * blend
-    return { actor: me, yaw, pitch, a: pos('a'), b: pos('b'), z: pos('z') }
+    return { actor: me, yaw, pitch, a: pos('a'), b: pos('b'), z: pos('z'), crouch, slow }
   }
   return { update, controls }
 }

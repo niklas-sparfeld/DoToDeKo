@@ -3,6 +3,11 @@ import { deckHeight, structure } from './config.js'
 
 export const radius = 2.4, target = 1200, capture = 60, respawnTicks = 40
 export const rangerEye = 0.53, rangerHeight = 0.66
+export const crouchEye = 0.35, crouchHeight = 0.5
+// Tactical minimap: each team remembers spotted enemies briefly after losing sight.
+export const sight = 18, contactMemory = 100, deathMemory = 120
+export const eyeOf = f => (f.crouch ? crouchEye : rangerEye)
+export const heightOf = f => (f.crouch ? crouchHeight : rangerHeight)
 export const flags = [
   { id: 'A', a: 16, b: 7 },
   { id: 'B', a: 30.5, b: 10 },
@@ -51,3 +56,16 @@ export function surface(g, a, b) {
 
 export const flagOwner = flag => Math.abs(flag.progress) === capture ? Number(flag.progress < 0) : null
 export const contested = flag => flag.inside[0] > 0 && flag.inside[0] === flag.inside[1]
+
+// Line of sight between two fighters, blocked by terrain, cover and buildings.
+export function visible(g, from, to, range = Infinity) {
+  const d = Math.hypot(to.a - from.a, to.b - from.b)
+  if (d > range) return false
+  if (d < 1e-6) return true
+  const h = (from.z ?? 0) + eyeOf(from)
+  const rise = (to.z ?? 0) + (to.crouch ? 0.24 : 0.4) - h
+  for (let t = 0.16 / d; t < 1; t += 0.16 / d) {
+    if (surface(g, from.a + (to.a - from.a) * t, from.b + (to.b - from.b) * t) >= h + rise * t) return false
+  }
+  return true
+}

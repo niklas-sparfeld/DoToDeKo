@@ -1,7 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, depart, step, snapshotState, restoreState } from './public/game.js'
-import { capture, target, respawnTicks, flags, flagOwner, contested, surface } from './public/camp-map.js'
+import {
+  capture, target, respawnTicks, flags, flagOwner, contested, surface,
+  crouchEye, contactMemory, deathMemory,
+} from './public/camp-map.js'
 import { onward, retreat } from './public/state.js'
 import { areaOf, W, sectorEnd, sectorStart, sectorWidth } from './public/world.js'
 import { act } from './tests/helpers.mjs'
@@ -223,6 +226,116 @@ test('a Ranger must jump onto a crate, can fire down and falls back to the groun
   ticks(g, 20)
   assert.equal(f.z, 0)
   assert.equal(f.vz, 0)
+})
+
+test('crouch and slow shorten the stride, steady moving aim and lower the eye line', () => {
+  const walkInput = { yaw: -Math.PI / 2, pitch: 0, forward: 1, right: 0, fire: false }
+  const stride = stance => {
+    const g = battle(10), f = g.party[0], start = [f.a, f.b]
+    for (let i = 0; i < 4; i++) {
+      assert.equal(act(g, { kind: 'campInput', input: { ...walkInput, ...stance } }), undefined)
+      step(g)
+    }
+    return [Math.hypot(f.a - start[0], f.b - start[1]), f.crouch, f.slow]
+  }
+  const [walk] = stride({})
+  const [slow, , slowFlag] = stride({ slow: true })
+  const [crouch, crouchFlag] = stride({ crouch: true })
+  const [both] = stride({ crouch: true, slow: true })
+  assert.ok(slow < walk && crouch < walk && both < slow && both < crouch)
+  assert.deepEqual([crouchFlag, slowFlag], [true, true])
+  const bad = battle(10)
+  assert.equal(act(bad, { kind: 'campInput', input: { ...walkInput, crouch: 1 } }), 'Invalid controls')
+  assert.equal(act(bad, { kind: 'campInput', input: { ...walkInput, slow: 'yes' } }), 'Invalid controls')
+  // Moving sway shrinks when walking slowly and almost vanishes while crouched.
+  const drift = stance => {
+    const h = battle(10), [a, b] = h.party
+    Object.assign(a, { a: 34, b: 10 })
+    Object.assign(b, { a: 34, b: 2 })
+    act(h, { kind: 'campInput', input: { ...walkInput, yaw: 0, fire: true, ...stance } })
+    step(h)
+    const shot = h.camp.shots.at(-1)
+    return Math.abs(shot.to[0] - shot.from[0]) / Math.abs(shot.to[2] - shot.from[2])
+  }
+  const normalDrift = drift({}), slowDrift = drift({ slow: true }), crouchDrift = drift({ crouch: true })
+  assert.ok(normalDrift > slowDrift && slowDrift > crouchDrift && crouchDrift > 0)
+  // Crouching lowers the muzzle, but a standing level shot passes over a crouched target.
+  const low = battle(10), [shooter, target] = low.party
+  Object.assign(shooter, { a: 20, b: 10 })
+  Object.assign(target, { a: 16, b: 10 })
+  act(low, { kind: 'campInput', input: { yaw: -Math.PI / 2, pitch: 0, forward: 0, right: 0, fire: true, crouch: true } }, 1)
+  step(low)
+  assert.ok(Math.abs(low.camp.shots.at(-1).from[1] - (crouchEye - 0.06)) < 1e-9)
+  assert.equal(target.hp, 60)
+  const pass = battle(10), [top, hidden] = pass.party
+  Object.assign(top, { a: 20, b: 10 })
+  Object.assign(hidden, { a: 16, b: 10 })
+  act(pass, { kind: 'campInput', input: { yaw: -Math.PI / 2, pitch: 0, forward: 0, right: 0, fire: false, crouch: true } }, 2)
+  step(pass)
+  assert.equal(hidden.crouch, true)
+  act(pass, { kind: 'campInput', input: { yaw: -Math.PI / 2, pitch: 0, forward: 0, right: 0, fire: true } }, 1)
+  step(pass)
+  assert.equal(hidden.hp, 100)
+  // Letting the input expire drops the stance.
+  const idle = battle(10), f = idle.party[0]
+  act(idle, { kind: 'campInput', input: { ...walkInput, forward: 0, crouch: true } })
+  step(idle)
+  assert.equal(f.crouch, true)
+  ticks(idle, 5)
+  assert.equal(f.crouch, false)
+})
+
+test('minimap intel is shared by teammates, fades to lost contact and marks deaths', () => {
+  const g = battle(10), c = g.camp
+  const [me, enemy, mate] = g.party
+  Object.assign(me, { a: 56, b: 10 })
+  Object.assign(mate, { a: 30, b: 10 })
+  Object.assign(enemy, { a: 33, b: 10 })
+  // A teammate spots the enemy even though the player cannot see that far.
+  step(g)
+  let entry = c.intel.find(e => e.team === 0 && e.slot === enemy.slot)
+  assert.ok(entry)
+  assert.equal(entry.time, c.time)
+  assert.ok(Math.abs(entry.a - enemy.a) < 0.01 && Math.abs(entry.b - enemy.b) < 0.01)
+  // The spotter leaves. The contact becomes a remembered last-known position.
+  Object.assign(mate, { a: 56, b: 13 })
+  step(g)
+  entry = c.intel.find(e => e.team === 0 && e.slot === enemy.slot)
+  assert.ok(entry)
+  assert.ok(entry.time < c.time)
+  assert.ok(Math.abs(entry.a - 33) < 0.01 && Math.abs(entry.b - 10) < 0.01)
+  ticks(g, contactMemory)
+  assert.equal(c.intel.some(e => e.team === 0 && e.slot === enemy.slot), false)
+  // Kill the enemy: intel drops and a cross is recorded at the death spot.
+  Object.assign(me, { a: 20, b: 10 })
+  Object.assign(enemy, { a: 16, b: 10 })
+  Object.assign(mate, { a: 56, b: 13 })
+  const send = input => act(g, { kind: 'campInput', input: { ...input, yaw: -Math.PI / 2, pitch: 0, right: 0 } })
+  for (let i = 0; i < 200 && enemy.hp > 0; i++) {
+    if (i % 9 === 0) send({ fire: true, forward: 0 })
+    step(g)
+  }
+  assert.equal(enemy.hp, 0)
+  assert.equal(c.intel.some(e => e.team === 0 && e.slot === enemy.slot), false)
+  const death = c.deaths.find(d => d.team === 1 && d.time === c.time)
+  assert.ok(death)
+  assert.ok(Math.abs(death.a - 16) < 0.01 && Math.abs(death.b - 10) < 0.01)
+  ticks(g, deathMemory)
+  assert.equal(c.deaths.length, 0)
+})
+
+test('old three-flag camp saves gain empty intel and death lists', () => {
+  const before = battle(1)
+  const raw = JSON.parse(JSON.stringify(snapshotState(before).game))
+  delete raw.camp.intel
+  delete raw.camp.deaths
+  delete raw.camp.bots[0].crouch
+  const restored = fresh()
+  assert.equal(restoreState(restored, { game: raw, checkpoint: null }), true)
+  assert.deepEqual(restored.camp.intel, [])
+  assert.deepEqual(restored.camp.deaths, [])
+  step(restored)
+  assert.ok(Array.isArray(restored.camp.intel))
 })
 
 test('the Ranger can cross into the siege sector and Timberwatch remains after victory', () => {

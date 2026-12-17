@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js'
 import { Batch, random } from './voxels.js'
-import { cover, roof, flags, fires, radius, flagOwner, rangerEye } from './camp-map.js'
+import { cover, roof, flags, fires, radius, flagOwner, rangerEye, crouchEye } from './camp-map.js'
 
 const colors = [0x22e7ce, 0xff5142]
 const timber = 0x825032, iron = 0x344055, brass = 0xffbc53
@@ -64,57 +64,128 @@ export function clearing(width) {
   })
 }
 
-function ranger(box, color) {
+// Stocky dwarf rifleman in team colours: broad hat with a team crown, long
+// braided beard, heavy coat and a long rifle held across the body.
+function rifleman(box, color) {
+  const steel = 0x566377, darkSteel = 0x2b3442, leather = 0x6d452a, darkLeather = 0x452b20,
+    cloth = 0x3a4658, skin = 0xe2a273, beard = 0xb85e2b, beardLight = 0xd67c3a, wood = 0x7a4a2b
   for (const side of [-1, 1]) {
-    box(side * 0.17, 0, 0, 0.26, 0.75, 0.33, iron)
-    box(side * 0.17, 0, -0.06, 0.29, 0.24, 0.48, 0x412b27)
-    box(side * 0.4, 1, -0.24, 0.22, 0.25, 0.75, timber)
-    box(side * 0.39, 1.13, 0, 0.26, 0.28, 0.45, color)
+    box(side * 0.18, 0, -0.05, 0.32, 0.22, 0.5, darkLeather)
+    box(side * 0.18, 0.18, -0.245, 0.3, 0.07, 0.05, color)
+    box(side * 0.18, 0.2, 0, 0.29, 0.34, 0.38, cloth)
+    box(side * 0.5, 0.94, 0, 0.24, 0.22, 0.46, leather)
+    box(side * 0.5, 1.06, 0, 0.27, 0.08, 0.5, color)
+    box(side * 0.49, 0.72, -0.02, 0.24, 0.28, 0.3, color)
+    box(side * 0.25, 1.22, -0.02, 0.09, 0.28, 0.34, beard)
+    box(side * 0.12, 1.24, -0.3, 0.22, 0.1, 0.12, beardLight)
+    box(side * 0.14, 0.58, -0.33, 0.13, 0.26, 0.11, beardLight)
+    box(side * 0.14, 0.67, -0.335, 0.16, 0.07, 0.13, brass)
+    box(side * 0.13, 1.42, -0.235, 0.07, 0.06, 0.04, 0x2a2630)
+    box(side * 0.14, 1.48, -0.245, 0.17, 0.06, 0.05, beard)
   }
-  box(0, 0.63, 0, 0.61, 0.8, 0.4, color)
-  box(0, 0.81, 0, 0.64, 0.15, 0.42, timber)
-  box(0, 1.41, 0, 0.5, 0.46, 0.48, 0xe4a370)
-  box(0, 1.54, -0.23, 0.51, 0.1, 0.05, iron)
-  box(0, 1.66, 0, 0.61, 0.22, 0.58, iron)
-  box(0, 1.68, 0, 0.64, 0.09, 0.6, color)
-  box(0, 1.15, -0.7, 0.18, 0.17, 0.8, timber)
-  box(0, 1.18, -0.89, 0.87, 0.1, 0.12, iron)
+  box(0, 0.44, 0, 0.86, 0.14, 0.55, color)
+  box(0, 0.5, 0, 0.82, 0.66, 0.5, color)
+  box(0, 0.68, 0, 0.86, 0.13, 0.54, leather)
+  box(0, 0.69, -0.285, 0.22, 0.14, 0.05, brass)
+  box(0.33, 0.52, -0.18, 0.16, 0.2, 0.14, darkLeather)
+  box(0, 0.74, 0.3, 0.5, 0.34, 0.14, darkLeather)
+  box(0, 0.98, 0, 0.92, 0.18, 0.52, color)
+  box(0, 1.14, 0, 0.28, 0.1, 0.3, skin)
+  box(0, 1.2, 0, 0.5, 0.38, 0.46, skin)
+  box(0, 1.31, -0.27, 0.15, 0.14, 0.12, 0xd58f62)
+  box(0, 0.82, -0.28, 0.52, 0.46, 0.14, beard)
+  box(0, 0.94, -0.33, 0.42, 0.3, 0.09, beardLight)
+  box(0, 0.62, -0.3, 0.24, 0.24, 0.11, beard)
+  box(0, 0.72, -0.31, 0.16, 0.07, 0.12, brass)
+  box(0, 1.55, 0, 0.82, 0.09, 0.78, leather)
+  box(0, 1.6, 0, 0.56, 0.06, 0.54, darkLeather)
+  box(0, 1.66, 0, 0.5, 0.2, 0.48, color)
+  box(0, 1.84, 0, 0.34, 0.04, 0.32, darkLeather)
+  box(0, 1.61, -0.28, 0.16, 0.1, 0.04, brass)
+  box(0.35, 0.72, -0.02, 0.24, 0.2, 0.24, color)
+  box(-0.12, 0.74, -0.4, 0.56, 0.2, 0.24, color)
+  box(0.25, 0.76, 0.03, 0.15, 0.16, 0.16, skin)
+  box(0.2, 0.76, -0.48, 0.15, 0.16, 0.16, skin)
+  box(0.2, 0.78, 0.16, 0.13, 0.18, 0.5, wood)
+  box(0.2, 0.76, 0.42, 0.15, 0.22, 0.12, darkLeather)
+  box(0.2, 0.82, -0.55, 0.12, 0.11, 0.88, wood)
+  box(0.2, 0.88, -0.58, 0.075, 0.075, 0.86, steel)
+  box(0.2, 0.88, -1.03, 0.1, 0.1, 0.1, brass)
+  box(0.2, 0.9, -0.07, 0.1, 0.16, 0.18, darkSteel)
+  box(0.26, 0.98, -0.05, 0.05, 0.1, 0.07, brass)
+  box(0.2, 0.78, -0.32, 0.15, 0.13, 0.06, brass)
+  box(0.2, 0.78, -0.78, 0.15, 0.13, 0.06, brass)
 }
 
-function crossbow(box) {
-  box(0, 0, 0, 0.095, 0.095, 0.62, timber)
-  box(0, 0.095, 0, 0.055, 0.01, 0.61, iron)
-  for (const z of [-0.24, 0.13]) box(0, -0.01, z, 0.105, 0.12, 0.05, brass)
-  for (const s of [-1, 1]) {
-    for (let i = 0; i < 6; i++) {
-      box(s * (0.05 + i * 0.046), 0.06, -0.25 + i * i * 0.004, 0.06, 0.045, 0.06, i === 5 ? brass : iron)
-      box(s * (0.025 + i * 0.05), 0.112, 0.09 - i * 0.045, 0.053, 0.007, 0.05, 0xffe6bc)
-    }
-  }
-  box(0, 0.111, -0.14, 0.018, 0.018, 0.49, 0xf3da99)
-  box(0, 0.108, -0.39, 0.04, 0.027, 0.07, iron)
+// First-person rifle, carried low on the right.
+function rifle(box) {
+  const wood = 0x7b4a2a, darkWood = 0x5c3520, steel = 0x566377, darkSteel = 0x2b3442
+  box(0, -0.05, 0.6, 0.2, 0.3, 0.14, darkWood)
+  box(0, -0.02, 0.36, 0.17, 0.19, 0.5, wood)
+  box(0, -0.085, 0.17, 0.13, 0.15, 0.2, wood)
+  box(0, -0.01, 0.14, 0.11, 0.14, 0.3, darkSteel)
+  box(0.06, 0.09, 0.16, 0.045, 0.11, 0.07, brass)
+  box(0, -0.11, 0.13, 0.05, 0.045, 0.17, brass)
+  box(0, -0.02, -0.23, 0.15, 0.12, 0.58, wood)
+  box(0, 0.035, -0.53, 0.08, 0.08, 0.82, steel)
+  box(0, 0.035, -0.97, 0.11, 0.11, 0.1, darkSteel)
+  box(0, 0.1, -0.88, 0.035, 0.07, 0.06, brass)
+  box(0, -0.005, -0.08, 0.165, 0.14, 0.06, brass)
+  box(0, -0.015, -0.44, 0.165, 0.135, 0.06, brass)
+  box(0, -0.075, -0.4, 0.04, 0.04, 0.72, darkSteel)
 }
 
 export function rangerView(scene, lit, effects) {
-  const { put, paint, circle, beam, pixel } = effects
+  const { put, paint, circle, pixel } = effects
   const camera = new T.PerspectiveCamera(73, 1, 0.012, 65)
   const fog = new T.FogExp2(0xe4cdab, 0.041)
-  const men = colors.map(color => geometry(box => ranger(box, color)))
-  const weapon = new T.Mesh(geometry(crossbow), lit)
+  const men = colors.map(color => geometry(box => rifleman(box, color)))
+  const weapon = new T.Mesh(geometry(rifle), lit)
   weapon.scale.setScalar(0.35)
-  weapon.rotation.y = 0.19
+  weapon.rotation.y = 0.12
   camera.add(weapon)
   scene.add(camera)
+  const up = new T.Vector3(0, 1, 0)
+  const glowMat = [0.4, 0.26, 0.14].map(opacity =>
+    new T.MeshBasicMaterial({ color: 0xffab45, transparent: true, opacity, depthWrite: false, blending: T.AdditiveBlending, fog: false }))
+  const coreMat = [0.95, 0.72, 0.4].map(opacity =>
+    new T.MeshBasicMaterial({ color: 0xfff2c4, transparent: true, opacity, depthWrite: false, blending: T.AdditiveBlending, fog: false }))
+  const hotMat = [1, 0.72, 0.34].map((opacity, i) =>
+    new T.MeshBasicMaterial({ color: i < 2 ? 0xffb347 : 0xff8b4a, transparent: true, opacity, depthWrite: false, blending: T.AdditiveBlending, fog: false }))
+  const dustMat = [0.6, 0.4, 0.2].map(opacity =>
+    new T.MeshBasicMaterial({ color: 0xd7b98f, transparent: true, opacity, depthWrite: false, fog: false }))
+  const flashMat = new T.MeshBasicMaterial({ color: 0xffedb0, transparent: true, opacity: 0.95, depthWrite: false, blending: T.AdditiveBlending, fog: false })
+  function streak(from, to, mat, size) {
+    const v = to.clone().sub(from)
+    if (v.lengthSq() < 1e-8) return
+    const mid = from.clone().lerp(to, 0.5)
+    put(pixel, mat, mid.x, mid.y, mid.z, size, v.length(), size).quaternion.setFromUnitVectors(up, v.normalize())
+  }
+  function cube(mat, x, y, z, size) {
+    put(pixel, mat, x, y, z, size, size, size)
+  }
   function perspective(pov, view, time) {
     scene.fog = pov ? fog : null
     weapon.visible = !!pov?.actor.hp
     if (!pov) return
-    const { actor, yaw, pitch } = pov
+    const { actor, yaw, pitch, crouch, slow } = pov
     camera.aspect = view.w / view.h
+    camera.fov = crouch ? 69 : 73
     camera.updateProjectionMatrix()
-    camera.position.set(pov.a, pov.z + (actor.hp ? rangerEye : 0.23), pov.b)
+    camera.position.set(pov.a, pov.z + (actor.hp ? (crouch ? crouchEye : rangerEye) : 0.23), pov.b)
     camera.rotation.set(pitch, -yaw, 0, 'YXZ')
-    weapon.position.set(0.049, -0.109 + Math.sin(3 * time) * 0.0015, -0.172 + Math.max(0, actor.cooldown - 5) * 0.005)
+    const settle = (slow ? 0.35 : 1) * (crouch ? 0.45 : 1)
+    const recoil = Math.max(0, actor.cooldown - 5) * 0.005
+    weapon.position.set(
+      0.074 + Math.sin(time * 1.7) * 0.0016 * settle,
+      -0.102 - (crouch ? 0.012 : 0) + Math.sin(3.2 * time) * 0.0018 * settle,
+      -0.32 + recoil * 1.6,
+    )
+    weapon.rotation.set(
+      -0.02 + recoil * 2.2,
+      0.12 - (crouch ? 0.015 : 0) + Math.sin(time * 1.7) * 0.006 * settle,
+      (crouch ? -0.06 : 0.025) + Math.sin(3.2 * time) * 0.004 * settle,
+    )
     return camera
   }
   function drawCamp(g, offset, width, active, pov, time) {
@@ -143,10 +214,55 @@ export function rangerView(scene, lit, effects) {
     if (!c) return
     for (const f of [...g.party, ...c.bots]) {
       if (!f.hp || f === pov?.actor || f.type !== 'ranger') continue
-      put(men[f.team], lit, f.a, f.z, f.b, 0.35, 0.35, 0.35).rotation.y = -f.yaw
+      const scale = 0.35
+      put(men[f.team], lit, f.a, f.z, f.b, scale, scale * (f.crouch ? 0.8 : 1), scale).rotation.y = -f.yaw
       if (!pov) circle(f.a, f.b, 0.32, paint(colors[f.team]), undefined, f.z)
     }
-    for (const s of c.shots) beam(new T.Vector3(...s.from), new T.Vector3(...s.to), colors[s.team], 0.014)
+    // Rifle tracers: bright core with a warm halo, flying from muzzle to impact.
+    for (const s of c.shots) {
+      const age = Math.max(0, Math.min(2, c.time - s.time))
+      const rawFrom = new T.Vector3(...s.from), rawTo = new T.Vector3(...s.to)
+      const span = rawTo.clone().sub(rawFrom)
+      const dist = span.length()
+      if (dist < 1e-4) continue
+      const dir = span.clone().divideScalar(dist)
+      // Start at the rifle muzzle instead of the shooter's eye.
+      const from = rawFrom.clone().addScaledVector(dir, Math.min(0.55, dist * 0.45))
+      from.y -= 0.075
+      const line = rawTo.clone().sub(from)
+      const len = line.length()
+      if (len > 0.02) {
+        const headFrac = Math.min(1, (age + 1) / 3)
+        const trail = Math.min(len, 2.6)
+        const head = from.clone().addScaledVector(line, headFrac)
+        const tail = from.clone().addScaledVector(line, Math.max(0, headFrac - trail / len))
+        const fade = 1 - age * 0.18
+        streak(tail, head, glowMat[age], 0.06 * fade)
+        streak(tail, head, coreMat[age], 0.02 * fade)
+        cube(coreMat[age], head.x, head.y, head.z, 0.05 * fade)
+      }
+      if (age === 0) {
+        const m = from.clone().addScaledVector(dir, 0.1)
+        cube(flashMat, m.x, m.y, m.z, 0.16)
+        streak(from, from.clone().addScaledVector(dir, 0.5), glowMat[0], 0.11)
+        for (let k = 0; k < 3; k++) {
+          const ang = k * 2.094 + s.time * 1.3
+          cube(flashMat, m.x + Math.cos(ang) * 0.1, m.y + Math.sin(ang) * 0.08, m.z + Math.sin(ang * 2) * 0.06, 0.055)
+        }
+      }
+      if (age <= 1 || s.hit) {
+        const mats = s.hit ? hotMat : dustMat
+        const spread = (s.hit ? 0.13 : 0.08) * (0.6 + age * 0.55)
+        const count = s.hit ? 6 : 4
+        for (let k = 0; k < count; k++) {
+          const ang = k * 2.399 + s.time * 1.7
+          const r = spread * (0.55 + 0.45 * Math.sin(k * 2.1 + s.time) ** 2)
+          const lift = Math.sin(k * 1.31 + rawTo.x) * 0.7
+          cube(mats[age], rawTo.x + Math.cos(ang) * r, rawTo.y + lift * r + (s.hit ? 0.02 : 0.05) + age * 0.025,
+            rawTo.z + Math.sin(ang) * r, (s.hit ? 0.065 : 0.055) * (1 - age * 0.22))
+        }
+      }
+    }
   }
   return { perspective, drawCamp }
 }
