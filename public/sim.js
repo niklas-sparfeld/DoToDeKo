@@ -4,7 +4,7 @@ import {
 import { damage, impact, near, absorb, slowFactor } from './combat.js'
 import { x, y, cell, position, sectorStart, sectorEnd, specialAt } from './world.js'
 import { fightLane } from './lane.js'
-import { walkRoute, closestGround, clearPath } from './pathing.js'
+import { walkRoute, closestGround, clearPath, stepLength } from './pathing.js'
 import { preview, placeTower, castSkill, castOutOfRange, attackError } from './actions.js'
 import { halt, revive, distance, clearBuffs, clearStatus } from './units.js'
 import { reap } from './rewards.js'
@@ -255,12 +255,20 @@ export function step(g) {
       u.pause--
       continue
     }
-    u.p += enemy(u).speed * (specialAt(g, u.i)?.speed ?? 1) * slowFactor(u)
+    const length = stepLength(u.i, u.to, g.width)
+    const travel = enemy(u).speed * (specialAt(g, u.i)?.speed ?? 1) * slowFactor(u)
+    u.p += travel / length
     if (u.p >= 1) {
-      u.p -= 1
-      if (u.to - u.i !== g.next[u.to] - u.to) u.pause = rules.wave.turnPause
+      const remaining = (u.p - 1) * length
+      // Glide through shallow bends. Keep the maze delay for sharp turns.
+      const next = g.next[u.to]
+      const dx = x(u.to, g.width) - x(u.i, g.width)
+      const dy = y(u.to, g.width) - y(u.i, g.width)
+      if (dx * (x(next, g.width) - x(u.to, g.width)) + dy * (y(next, g.width) - y(u.to, g.width)) <= 0)
+        u.pause = rules.wave.turnPause
       u.i = u.to
-      u.to = g.next[u.i]
+      u.to = next
+      u.p = remaining / stepLength(u.i, u.to, g.width)
     }
     if (engage(g, u)) continue
     if (u.i === end) u.reachedKeep = true

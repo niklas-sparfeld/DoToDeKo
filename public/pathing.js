@@ -16,24 +16,51 @@ export function routeFor(g, towers, goal, player = false) {
     for (const u of [...(g.units ?? []), ...(g.allies ?? [])])
       if (u.structure && u.i != null) blocked.add(u.i)
   }
+  // Relax distances backwards from the keep. Revisit a tile if a shorter
+  // approach turns up. Integer costs keep equal-length ties deterministic.
+  const cost = new Float64Array(next.length).fill(Infinity)
+  cost[goal] = 0
+  const accessible = new Int8Array(next.length)
+  function open(i) {
+    if (!accessible[i]) {
+      const area = areaOf(g, i)
+      const clear = !blocked.has(i) && !treeAt(g, i) &&
+        !(area === 'camp' && campHeight(x(i, width) % W, y(i, width))) &&
+        (player || area !== 'ravine' || laneAt(g, i))
+      accessible[i] = clear ? 1 : -1
+    }
+    return accessible[i] > 0
+  }
+  function visit(i, n, length) {
+    const d = cost[i] + length
+    if (d >= cost[n]) return
+    cost[n] = d
+    next[n] = i
+    queue.push(n)
+  }
   for (let q = 0; q < queue.length; q++) {
     const i = queue[q], col = x(i, width), row = y(i, width)
-    const neighbors = []
-    if (col > 0) neighbors.push(i - 1)
-    if (col < width - 1) neighbors.push(i + 1)
-    if (row > 0) neighbors.push(i - width)
-    if (row < H - 1) neighbors.push(i + width)
-    for (const n of neighbors) {
-      if (next[n] !== -1 || blocked.has(n)) continue
-      const area = areaOf(g, n)
-      if (area === 'camp' && campHeight(x(n, width) % W, y(n, width))) continue
-      if (!player && area === 'ravine' && !laneAt(g, n)) continue
-      if (treeAt(g, n)) continue
-      next[n] = i
-      queue.push(n)
-    }
+    const left = col > 0 && open(i - 1)
+    const right = col < width - 1 && open(i + 1)
+    const up = row > 0 && open(i - width)
+    const down = row < H - 1 && open(i + width)
+    if (left) visit(i, i - 1, 1000)
+    if (right) visit(i, i + 1, 1000)
+    if (up) visit(i, i - width, 1000)
+    if (down) visit(i, i + width, 1000)
+    // Both sides of the corner must be clear for a raider to fit.
+    if (player) continue
+    if (up && left && open(i - width - 1)) visit(i, i - width - 1, 1414)
+    if (up && right && open(i - width + 1)) visit(i, i - width + 1, 1414)
+    if (down && left && open(i + width - 1)) visit(i, i + width - 1, 1414)
+    if (down && right && open(i + width + 1)) visit(i, i + width + 1, 1414)
   }
   return next
+}
+
+export function stepLength(from, to, width) {
+  const delta = Math.abs(to - from)
+  return delta === width + 1 || delta === width - 1 ? Math.SQRT2 : 1
 }
 
 // Single-board compat helper for older callers.

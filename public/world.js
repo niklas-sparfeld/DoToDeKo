@@ -284,14 +284,22 @@ function generateLane(map) {
 
 function generateElevation(map) {
   if (map.area !== 'ravine') return
+  // Widen each cross-section of the seeded cut, including its bends.
+  for (const id of map.lanePath) {
+    for (const i of [id - W, id + W]) {
+      if (i < W || i >= (H - 1) * W) continue
+      map.tree[i] = 0
+      map.lane[i] = 1
+    }
+  }
   // A low grassy lip follows both sides of the cut, including inside corners.
   const outer = ((map.seedSource + Math.floor(map.depth / 3)) & 1) ? 1 : 2
   map.elevation.fill(outer)
-  for (const id of map.lanePath)
+  for (let id = 0; id < map.lane.length; id++) if (map.lane[id])
     for (let row = y(id) - 1; row <= y(id) + 1; row++)
       for (let col = Math.max(0, x(id) - 1); col <= Math.min(W - 1, x(id) + 1); col++)
         map.elevation[row * W + col] = 1
-  for (const id of map.lanePath) map.elevation[id] = 0
+  for (let id = 0; id < map.lane.length; id++) if (map.lane[id]) map.elevation[id] = 0
 }
 
 function generateFlora(map) {

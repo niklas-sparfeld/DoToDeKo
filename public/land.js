@@ -176,7 +176,7 @@ export function landscape(area, depth = 1, seed = 0, savedLane) {
             b = chunk.at(i, j)
           const lane = area === 'ruins'
           const tile = !lane && map.terrain[id]
-          const grass = tile?.color ?? (map.lane?.[id] ? '#82694f' : '#779e46')
+          const grass = tile?.color ?? '#779e46'
           b(0, -26, 0, 32, 22, 32, '#90654b', 0.86 + r(5) * 0.05)
           const wooded = !!groveTiles[id]
           const paved = lane && !wooded
@@ -261,10 +261,8 @@ export function landscape(area, depth = 1, seed = 0, savedLane) {
   return { batches, portal, ends }
 }
 
-// Rebuild the turf with the route so hills carry through grass, special tiles and walkways.
-function grassland(batch, route, towers, area, map, land) {
+function grassland(batch, towers, map, land) {
   const { meadow, rise, tileGrid, samples } = land
-  const size = unit / samples
   const columns = W * samples, rows = H * samples
   const heights = new Uint8Array(columns * rows)
   const surfaces = new Uint8Array(columns * rows)
@@ -275,24 +273,18 @@ function grassland(batch, route, towers, area, map, land) {
     const i = Math.floor((a + 0.5) * samples), j = Math.floor((b + 0.5) * samples)
     return heightAt(i, j) / unit
   }
-  const palette = [null], lifts = [0], surfaceIds = new Map()
-  const surfaceId = (hex, lift = 0) => {
-    const key = hex + '|' + lift
-    let id = surfaceIds.get(key)
+  const palette = [null], surfaceIds = new Map()
+  const surfaceId = hex => {
+    let id = surfaceIds.get(hex)
     if (id === undefined) {
       id = palette.length
       palette.push(paint(hex))
-      lifts.push(lift)
-      surfaceIds.set(key, id)
+      surfaceIds.set(hex, id)
     }
     return id
   }
   const grassId = surfaceId('#779e46')
-  const woodLift = 0.19
-  const woodDark = surfaceId('#987347', woodLift)
-  const woodSeam = surfaceId('#ab865a', woodLift)
-  const woodTop = ['#c69e69', '#cda572', '#cba473'].map(c => surfaceId(c, woodLift))
-  const treeSet = map.tree, towerSet = new Set(towers.map(t => t.i)), routeSet = new Set(route)
+  const treeSet = map.tree, towerSet = new Set(towers.map(t => t.i))
   // Each eight-voxel bank step carries another zero to four voxels of meadow.
   const relief = h => h % 8
   const tint = h => (u, v) => meadow(u, v) * (1 + relief(h) * 0.065)
@@ -317,7 +309,7 @@ function grassland(batch, route, towers, area, map, land) {
           heights.fill(bank, row, row + samples)
         }
       }
-      if (treeSet[id] || towerSet.has(id) || map.lane?.[id] || id === START || id === END) continue
+      if (treeSet[id] || towerSet.has(id) || id === START || id === END) continue
       const special = map.terrain[id]
       const sid = special ? surfaceId(special.color) : grassId
       const grid = tileGrid(id), tx = x(id), ty = y(id)
@@ -326,39 +318,6 @@ function grassland(batch, route, towers, area, map, land) {
         heights.set(grid.subarray(j * samples, (j + 1) * samples), row)
         if (bank) for (let k = row; k < row + samples; k++) heights[k] += bank
         surfaces.fill(sid, row, row + samples)
-      }
-    }
-    // Paint the walkway plank pattern into the surface, including flat entry tiles.
-    for (let n = 0; !map.lane && n < route.length - 1; n++) {
-      const from = route[n], to = route[n + 1]
-      const xi = x(from), yi = y(from)
-      const dx = x(to) - xi, dz = y(to) - yi
-      if (Math.abs(dx) + Math.abs(dz) !== 1) continue
-      const first = n === 0, last = n === route.length - 2
-      for (const id of [from, to]) {
-        if (map.terrain[id] || treeSet[id] || towerSet.has(id)) continue
-        const tx = x(id), ty = y(id)
-        for (let j = 0; j < samples; j++) {
-          const d = (j + 0.5) * size - unit / 2
-          for (let i = 0; i < samples; i++) {
-            const a = (i + 0.5) * size - unit / 2
-            const u = tx + a / unit, v = ty + d / unit
-            const s = ((u - xi) * dx + (v - yi) * dz) * unit
-            if (first ? s < -16 : s < 0) continue
-            if (last ? s > 48 : s > 32) continue
-            const across = (-(u - xi) * dz + (v - yi) * dx) * unit
-            if (Math.abs(across) >= 8) continue
-            let sid
-            if (Math.abs(across) >= 5.5)
-              sid = ((Math.floor(s) * 5 + Math.floor(across) * 7 + n * 3) & 15) === 0 ? woodSeam : woodDark
-            else if (((Math.floor(s) % 8) + 8) % 8 === 0) sid = woodSeam
-            else {
-              const band = Math.floor(s / 8) + n
-              sid = woodTop[((band % woodTop.length) + woodTop.length) % woodTop.length]
-            }
-            surfaces[index(tx * samples + i, ty * samples + j)] = sid
-          }
-        }
       }
     }
     const face = (points, normal, lights, color) => {
@@ -380,8 +339,8 @@ function grassland(batch, route, towers, area, map, land) {
       for (let i = 0; i < columns; i++) {
         const p = index(i, j), sid = surfaces[p]
         if (!sid || used[p]) continue
-        const h = heights[p], top = h + lifts[sid]
-        if (top <= 0 || (map.lane && !relief(h))) continue
+        const h = heights[p]
+        if (h <= 0 || (map.lane && !relief(h))) continue
         let w = 1
         while (w < cap && i + w < columns) {
           const q = index(i + w, j)
@@ -399,7 +358,7 @@ function grassland(batch, route, towers, area, map, land) {
         for (let v = 0; v < d; v++) for (let u = 0; u < w; u++) used[index(i + u, j + v)] = 1
         const u0 = i / samples - 0.5, u1 = (i + w) / samples - 0.5
         const v0 = j / samples - 0.5, v1 = (j + d) / samples - 0.5
-        const y = top / unit, shade = sid === grassId ? tint(h) : flat
+        const y = h / unit, shade = sid === grassId ? tint(h) : flat
         face(
           [[u0, y, v0], [u0, y, v1], [u1, y, v1], [u1, y, v0]],
           [0, 1, 0],
@@ -420,25 +379,21 @@ function grassland(batch, route, towers, area, map, land) {
         color,
       )
     }
-    const topAt = (i, j) => {
-      const sid = surfaceAt(i, j)
-      return heightAt(i, j) + lifts[sid]
-    }
     for (let j = 0; j < rows; j++)
       for (let i = 0; i < columns; i++) {
         const p = index(i, j), sid = surfaces[p]
         if (!sid) continue
-        const h = heights[p], top = h + lifts[sid]
-        if (top <= 0 || (map.lane && !relief(h))) continue
+        const h = heights[p]
+        if (h <= 0 || (map.lane && !relief(h))) continue
         const u0 = i / samples - 0.5, u1 = (i + 1) / samples - 0.5
         const v0 = j / samples - 0.5, v1 = (j + 1) / samples - 0.5
         const shade = sid === grassId ? tint(h) : flat, color = palette[sid]
-        const east = topAt(i + 1, j), west = topAt(i - 1, j)
-        const south = topAt(i, j + 1), north = topAt(i, j - 1)
-        if (east < top - 1e-6) wall(u1, v0, u1, v1, east, top, [1, 0, 0], shade, color)
-        if (west < top - 1e-6) wall(u0, v1, u0, v0, west, top, [-1, 0, 0], shade, color)
-        if (south < top - 1e-6) wall(u1, v1, u0, v1, south, top, [0, 0, 1], shade, color)
-        if (north < top - 1e-6) wall(u0, v0, u1, v0, north, top, [0, 0, -1], shade, color)
+        const east = heightAt(i + 1, j), west = heightAt(i - 1, j)
+        const south = heightAt(i, j + 1), north = heightAt(i, j - 1)
+        if (east < h) wall(u1, v0, u1, v1, east, h, [1, 0, 0], shade, color)
+        if (west < h) wall(u0, v1, u0, v0, west, h, [-1, 0, 0], shade, color)
+        if (south < h) wall(u1, v1, u0, v1, south, h, [0, 0, 1], shade, color)
+        if (north < h) wall(u0, v0, u1, v0, north, h, [0, 0, -1], shade, color)
       }
   }
   for (let id = 0; id < W * H; id++) {
@@ -464,7 +419,7 @@ function grassland(batch, route, towers, area, map, land) {
         }
       continue
     }
-    if (!map.lane?.[id] && !towerSet.has(id)) {
+    if (!towerSet.has(id)) {
       // Keep grass flecks at the old per-tile density instead of one per voxel.
       const fleck = seededRandom(hashSeed(map.seed, 437, id * 731))
       const decor = 4, coarse = unit / decor
@@ -486,7 +441,7 @@ function grassland(batch, route, towers, area, map, land) {
         }
       }
     }
-    if (map.terrain[id] || towerSet.has(id) || routeSet.has(id)) continue
+    if (map.terrain[id] || towerSet.has(id)) continue
     const flower = map.flora[id]
     if (!flower) continue
     const { a, d, bloom, petal, heights } = flower
@@ -535,51 +490,9 @@ function gridLines(ground) {
   return lines
 }
 
-export function road(route, towers, area, seed = 0, depth = 1, savedLane) {
+export function turf(towers, area, seed = 0, depth = 1, savedLane) {
   const { map, land } = getLand(seed, area, depth, savedLane)
-  const path = new Batch()
-  if (area === 'ravine')
-    for (const [i, sign] of [[START, -1], [END, 1]]) {
-      const b = path.at(x(i), y(i))
-      b(sign * 8, 0.1, 0, 16, 0, 14, '#987347')
-      b(sign * 8, 0.2, 0, 16, 0, 11, '#c69e69')
-    }
-  const ground = grassland(path, route, towers, area, map, land)
-  if (area === 'ravine') {
-    // The ravine lane keeps its flat wooden bridge between the stepped banks.
-    for (let n = 0; n < route.length - 1; n++) {
-      const i = route[n], j = route[n + 1], dx = x(j) - x(i), dz = y(j) - y(i)
-      const b = path.at(x(i), y(i)), r = seededRandom(hashSeed(map.seed, 172, i))
-      const plank = (u, v, h, w, d, c) =>
-        b(u * dx - v * dz, h, u * dz + v * dx, dx ? w : d, 0, dx ? d : w, c)
-      for (let k = 0; k < 4; k++) {
-        const c = map.terrain[k < 2 ? i : j]?.color
-        plank(k * 8 + 4, 0, 0.1 + k * 0.01, 8, 13 + r(4), c ?? '#987347')
-        plank(k * 8 + 4, 0, 0.19 + k * 0.01, 8, 11, c ?? ['#c69e69', '#cda572', '#cba473'][r(3)])
-        if (!c)
-          for (const s of [-1, 1]) {
-            plank(k * 8 + 3, (5 + r(4)) * s, 0.24, 2 + r(4), 2, '#ab865a')
-            plank(k * 8 + 4, (2 + r(3)) * s, 0.25, 4 + r(3), 2, '#bf9665')
-            plank(k * 8 + 2, (1 + r(5)) * s, 0.26, 2, 1, '#dfba86')
-          }
-      }
-      for (let k = -3; k <= 3; k++) plank(18 - Math.abs(k), k, 0.48, 3, 1, '#e7cd9b')
-    }
-    return { path, ground, lines: gridLines(ground) }
-  }
-  // Small light chevrons mark each tile along the raised walkway.
-  for (let n = 0; n < route.length - 1; n++) {
-    const i = route[n], j = route[n + 1]
-    const dx = x(j) - x(i), dz = y(j) - y(i)
-    if (Math.abs(dx) + Math.abs(dz) !== 1) continue
-    const b = path.at(x(i), y(i))
-    for (let k = -3; k <= 3; k++)
-      for (let du = -1; du <= 1; du++) {
-        const u = 18 - Math.abs(k) + du, v = k
-        const a = u * dx - v * dz, d = u * dz + v * dx
-        const h = ground(x(i) + a / unit, y(i) + d / unit) * unit + 0.48
-        b(a, h, d, 1, 0, 1, '#e7cd9b')
-      }
-  }
-  return { path, ground, lines: gridLines(ground) }
+  const mesh = new Batch()
+  const ground = grassland(mesh, towers, map, land)
+  return { mesh, ground, lines: gridLines(ground) }
 }

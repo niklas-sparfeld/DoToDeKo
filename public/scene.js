@@ -1,15 +1,14 @@
 import * as T from './vendor/three.module.min.js'
 import { Batch, body, limb, tower } from './voxels.js'
 import { clearing, rangerView } from './camp-scene.js'
-import { landscape, road } from './land.js'
+import { landscape, turf } from './land.js'
 import {
-  elevationAt, cell, regionX, areaAt, sectorOf, localTile, lanePath,
+  elevationAt, cell, regionX, areaAt, sectorOf, localTile,
   modelScale,
   eyeHeight,
   unitHeight,
   W,
   START,
-  H,
   x,
   y,
   position,
@@ -139,43 +138,7 @@ export function battlefield(canvas) {
     return depths
   }
 
-  function routeForSector(g, depth, source) {
-    const area = sectorArea(g, depth)
-    if (area === 'ruins') return null
-    const left = regionX(depth, g.frontier)
-    const local = i => y(i, g.width) * W + (x(i, g.width) - left)
-    const start = 10 * g.width + left
-    const end = start + W - 1
-    const trace = (from, to) => {
-      const route = [local(from)]
-      const seen = new Set([from])
-      let at = from
-      while (at !== to && route.length < W * H) {
-        const next = source[at]
-        if (next == null || next < 0 || next === at || seen.has(next)) break
-        seen.add(next)
-        const col = x(next, g.width)
-        if (col < left || col >= left + W) break
-        at = next
-        route.push(local(at))
-      }
-      return route
-    }
-    let route = trace(start, end)
-    // Older sectors route toward the newest frontier on the left, so their path points back to the entry.
-    if (route.at(-1) !== local(end)) {
-      const reverse = trace(end, start)
-      route = reverse.at(-1) === local(start) ? reverse.reverse() : []
-    }
-    if (route.at(-1) !== local(end)) {
-      route.length = 0
-      if (area === 'ravine') route.push(...(g.savedLanes?.[depth] ?? lanePath(g.seed, area, depth)))
-      else for (let col = 0; col < W; col++) route.push(10 * W + col)
-    }
-    return route
-  }
-
-  function sync(g, depths, next, showGrid) {
+  function sync(g, depths, showGrid) {
     const reset = catalog !== rules || mode !== g.mode || seed !== g.seed
     if (reset) {
       for (const geo of models.values()) geo.dispose()
@@ -228,22 +191,20 @@ export function battlefield(canvas) {
         renderer.shadowMap.needsUpdate = true
       }
       if (area === 'ruins' || area === 'camp') continue
-      const source = depth === g.frontier ? next : g.next
-      const route = routeForSector(g, depth, source)
       const localTowers = towers.map(t => ({ i: localIndex(g, t.i, depth) }))
-      const key = route.join() + '|' + localTowers.map(t => t.i).join()
-      if (group.path?.name !== key) {
-        if (group.path) {
-          group.path.removeFromParent()
-          group.path.geometry.dispose()
+      const key = localTowers.map(t => t.i).join()
+      if (group.turf?.name !== key) {
+        if (group.turf) {
+          group.turf.removeFromParent()
+          group.turf.geometry.dispose()
         }
-        const { path, ground, lines } = road(route, localTowers, area, g.seed, depth, g.savedLanes?.[depth])
+        const { mesh, ground, lines } = turf(localTowers, area, g.seed, depth, g.savedLanes?.[depth])
         group.ground = ground
         group.grid.geometry.dispose()
         group.grid.geometry = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(lines, 3))
-        group.path = fixed(group, path.geometry())
-        group.path.name = key
-        group.path.castShadow = false
+        group.turf = fixed(group, mesh.geometry())
+        group.turf.name = key
+        group.turf.castShadow = false
       }
     }
     for (const [depth, group] of terrainGroups) {
@@ -423,10 +384,10 @@ export function battlefield(canvas) {
     }
   }
   const { perspective, drawCamp } = rangerView(scene, lit, { put, paint, circle, beam, pixel })
-  return function render(g, next, view, time, preview, showGrid, pov) {
+  return function render(g, view, time, preview, showGrid, pov) {
     const center = pov ? depthAtX(g, pov.actor.a) : 0
     const depths = pov ? [center - 1, center, center + 1].filter(d => d > 0 && d <= g.frontier) : visibleDepths(g, view)
-    sync(g, depths, next, !!showGrid)
+    sync(g, depths, !!showGrid)
     followLight(pov ? pov.actor.a : g.mode === 'journey' ? view.ground(view.a, view.b)[0] : 15)
     count = 0
     const { w, h } = view

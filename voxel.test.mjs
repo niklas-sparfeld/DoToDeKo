@@ -4,7 +4,7 @@ import { PerspectiveCamera, Vector3 } from './public/vendor/three.module.min.js'
 import { camera } from './public/camera.js'
 import { overhead } from './public/scene.js'
 import { modelScale, W, H, x, y, START, elevation, sectorMap } from './public/world.js'
-import { landscape, road } from './public/land.js'
+import { landscape, turf } from './public/land.js'
 import { Batch, body, tower, unit } from './public/voxels.js'
 import { rules, deckHeight } from './public/config.js'
 
@@ -46,11 +46,11 @@ test('ravine turf follows the banks and flattens under towers inside bends', () 
   const map = sectorMap(0, 'ravine')
   const bank = START + 14
   assert.ok(map.elevation[bank])
-  const { ground } = road(map.lanePath, [{ i: bank }], 'ravine')
+  const { ground } = turf([{ i: bank }], 'ravine')
   const levels = new Set()
   for (let id = 0; id < W * H; id++) {
     const relief = (ground(x(id), y(id)) - elevation('ravine', id)) * unit
-    if (map.lane[id] || id === bank) assert.equal(relief, 0)
+    if (id === bank) assert.equal(relief, 0)
     else levels.add(relief)
   }
   assert.deepEqual(levels, new Set([0, 1, 2, 3, 4]))
@@ -88,8 +88,8 @@ test('ordinary shoulders span one third of a tower base and allow larger bosses'
   geo.dispose()
 })
 
-test('open meadow has fine voxel steps, elevated special tiles and walkways, and level tower beds', () => {
-  const { ground, path } = road([], [], 'forest')
+test('open meadow has fine voxel steps, elevated special tiles, and level tower beds', () => {
+  const { ground, mesh } = turf([], 'forest')
   const levels = new Set()
   for (let a = 0; a < W; a += 0.25)
     for (let b = 8; b < 12; b += 0.25)
@@ -108,12 +108,12 @@ test('open meadow has fine voxel steps, elevated special tiles and walkways, and
   assert.ok(crisp)
   // Check that the rendered turf reaches the heights used for actor placement.
   const tops = new Set()
-  for (let k = 0; k < path.vertices.length; k += 12) {
-    const y = path.vertices[k + 1] * unit
+  for (let k = 0; k < mesh.vertices.length; k += 12) {
+    const y = mesh.vertices[k + 1] * unit
     const area = Math.abs(
-      (path.vertices[k + 6] - path.vertices[k]) * (path.vertices[k + 8] - path.vertices[k + 2]),
+      (mesh.vertices[k + 6] - mesh.vertices[k]) * (mesh.vertices[k + 8] - mesh.vertices[k + 2]),
     )
-    if (path.normals[k + 1] === 1 && y > 0.5 && area > 0.01) tops.add(y)
+    if (mesh.normals[k + 1] === 1 && y > 0.5 && area > 0.01) tops.add(y)
   }
   assert.deepEqual([...tops].sort((a, b) => a - b), [1, 2, 3, 4])
   // Special tiles rise with the meadow instead of cutting flat holes in it.
@@ -128,11 +128,11 @@ test('open meadow has fine voxel steps, elevated special tiles and walkways, and
     if (special.size > 1) varied = true
   }
   assert.ok(varied)
-  const cleared = road([START + 6, START + 7], [{ i: START + 6 - W }], 'forest')
+  const cleared = turf([{ i: START + 6 - W }], 'forest')
   for (let a = 5.5; a < 6.5; a += 0.25)
     for (let b = 8.5; b < 9.5; b += 0.25)
       assert.equal(cleared.ground(a, b), 0)
-  // The walkway follows the meadow height instead of flattening its tile.
+  // Adjacent meadow heights stay unchanged.
   assert.equal(cleared.ground(6, 10), ground(6, 10))
   assert.equal(cleared.ground(11, 8), ground(11, 8))
 })

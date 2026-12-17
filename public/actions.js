@@ -7,7 +7,7 @@ import { damage, near } from './combat.js'
 import {
   W, H, x, y, cell, position, sectorStart, sectorEnd, specialAt, localTile, buildableAt,
 } from './world.js'
-import { routeFor, walkRoute, closestGround } from './pathing.js'
+import { routeFor, walkRoute, closestGround, stepLength } from './pathing.js'
 import { halt, revive } from './units.js'
 import { reap } from './rewards.js'
 import {
@@ -45,7 +45,13 @@ export function preview(g, i, type = 0, builder) {
   if (g.towers.some((t) => t.i === i))
     return 'Occupied tile'
   if (g.gold < rules.towers[type].levels[0].cost) return 'Need more gold'
-  if (g.units.some((u) => u.i === i || u.to === i)) return 'Enemy crossing'
+  for (const u of g.units) {
+    if (u.i === i || u.to === i) return 'Enemy crossing'
+    if (stepLength(u.i, u.to, g.width) > 1) {
+      const side = Math.sign(u.to - u.i) * g.width
+      if (i === u.i + side || i === u.to - side) return 'Enemy crossing'
+    }
+  }
   for (const h of g.party)
     if (h.active && !h.respawn && (i === h.i || i === h.to)) return heroStats(h).name + ' crossing'
   const towers = [...g.towers, { i, type }]
@@ -309,12 +315,15 @@ function pullRoad(g, u, point, tiles) {
     }
   }
   const p = Number.isFinite(u.p) ? Math.max(0, Math.min(0.9999, u.p)) : 0
-  const current = Math.min(idx, last) + p
-  const q = Math.max(0, Math.min(last, current + Math.max(-tiles, Math.min(tiles, target - current))))
-  const base = Math.min(last, Math.floor(q + 1e-9))
+  const distance = [0]
+  for (let k = 1; k < route.length; k++)
+    distance.push(distance[k - 1] + stepLength(route[k - 1], route[k], g.width))
+  const current = distance[idx] + p * (distance[idx + 1] - distance[idx])
+  const q = Math.max(0, Math.min(distance[last], current + Math.max(-tiles, Math.min(tiles, distance[target] - current))))
+  const base = distance.findLastIndex(d => d <= q + 1e-9)
   u.i = route[base]
   u.to = g.next[u.i] ?? route[base + 1]
-  u.p = base >= last ? 0 : Math.max(0, Math.min(0.9999, q - base))
+  u.p = base >= last ? 0 : Math.max(0, Math.min(0.9999, (q - distance[base]) / (distance[base + 1] - distance[base])))
   u.moving = false
 }
 

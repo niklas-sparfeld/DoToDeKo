@@ -139,13 +139,18 @@ function restoreWorld(saved) {
     world.firstCamp = world.frontier + ['camp', 'ruins', 'forest', 'ravine'].indexOf(world.area)
     delete world.forestStart
   }
+  // Only legacy saves encode the shape of the cut in their routing table.
+  if (!world.diagonalRoutes) {
+    restoreRavines(world)
+    if (world.mode !== 'camp') world.next = routeFor(world, world.towers, sectorEnd(world))
+    world.diagonalRoutes = true
+  }
   // Old detached battles had no position on the map. Resume at the camp reveal.
   if (world.camp?.fighters) {
     delete world.camp
     if (world.mode === 'journey') onward(world)
     else return fresh('camp', 1, world.seed)
   }
-  restoreRavines(world)
   normalizeBuilds(world)
   normalizeHeroProgress(world)
   return world
@@ -182,6 +187,7 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed()) {
     towers: [],
     placements: {},
     units: [],
+    diagonalRoutes: true,
     next: Array(W * H).fill(-1),
     shots: [],
   }

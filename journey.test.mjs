@@ -115,7 +115,7 @@ test('a restored forest journey clears four waves, opens a siege and advances in
   assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
   move(g, tile(g, 4, START + 14))
 
-  for (const dx of [0, 1, -1, 2, -2]) for (const dy of [1, 2])
+  for (const dx of [0, 1, -1, -2, -3]) for (const dy of [1, 2])
     assert.equal(play(g, { kind: 'build', i: tile(g, 4, START + 14 + dx + dy * W) }), undefined)
   assert.ok(g.towers.at(-1).building < rules.wave.buildTicks)
   for (let wave = 0; wave < 4; wave++) {
@@ -331,7 +331,7 @@ test('construction charges follow the player through sales, death, role changes 
   assert.equal(build(i), undefined)
   const lane = lanePath(g.seed, g.area, g.depth)
   assert.ok(lane.some(id => y(id) !== 10))
-  for (let n = 0; n < lane.length - 1; n++) assert.equal(g.next[lane[n]], lane[n + 1])
+  assert.ok(lane.every(id => g.next[id] >= 0))
   start(g)
   play(g, { kind: 'sell', i })
   assert.ok(build(i))
@@ -871,8 +871,8 @@ test('ruins kills fund the ravine and lane bounty soft-caps after its budget', (
   assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
   assert.equal(g.party[0].type, -1)
   assert.equal(g.party[0].respawn, 0)
-  walkTo(g, tile(g, 4, START + 14))
-  assert.equal(play(g, { kind: 'build', i: tile(g, 4, START + 15) }), undefined)
+  walkTo(g, tile(g, 4, START + 28))
+  assert.equal(play(g, { kind: 'build', i: tile(g, 4, START + 28 - 2 * W) }), undefined)
   assert.equal(g.gold, guard * 3 - rules.towers[0].levels[0].cost)
 })
 
@@ -932,9 +932,9 @@ test('fresh Journeys defend the Ravine, maze in Mosswood and siege the Sunken Ro
     assert.equal(g.area, area)
     assert.equal(g.next.length, g.width * 21)
     const sites = area === 'ravine'
-      ? [0, 1, -1, -2].flatMap(dx => [1, 4].map(dy => START + 14 + dx + dy * W))
-      : [0, W, 2 * W, 3 * W, 3, 3 - W, 3 - 2 * W, 3 - 3 * W].map(offset => START + 6 + offset)
-    walkTo(g, tile(g, g.frontier, START + (area === 'ravine' ? 14 : 8)))
+      ? [0, 1, -1, -2].flatMap(dx => [-1, 0].map(dy => START + 14 + dx + dy * W))
+      : [0, W, 2 * W, 3 * W, -W, 3 + 3 * W, 3 + 4 * W, 3 + 5 * W].map(offset => START + 6 + offset)
+    walkTo(g, tile(g, g.frontier, START + (area === 'ravine' ? 14 + W : 8)))
     for (const i of sites) assert.equal(play(g, { kind: 'build', i: tile(g, g.frontier, i) }), undefined)
     for (let wave = 0; wave < rules.wave.forest.length; wave++) {
       assert.equal(g.wave, wave)

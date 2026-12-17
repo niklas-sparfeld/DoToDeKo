@@ -193,7 +193,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft }
       else if (g.units.some(u => u.type === 'guard')) threats.push('Armored vanguard · Stop the push')
       else if (g.reviveAt > g.tick) threats.push('Rook returns in ' + Math.ceil((g.reviveAt - g.tick) / 20) + 's')
     } else if (g.area === 'ravine' && !playing && !ended()) {
-      threats.push('Fixed road · Build on the ridges')
+      threats.push('Defend the ravine · Build on the ridges')
     } else if (g.area === 'forest' && !playing && !ended()) {
       threats.push(g.mode === 'journey' ? 'Defend the keep · The portal opens after wave ' + waves(g).length : 'Endless defense · Keep a path open')
     }

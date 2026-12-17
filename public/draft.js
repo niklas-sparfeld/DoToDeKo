@@ -8,7 +8,7 @@ export const objectives = {
   camp: 'Outnumber rivals inside the flag circle. Control it for 30 seconds in total to secure the camp.',
   forest: 'Shape the maze. Keep a route open from the violet portal to the keep.',
   ruins: 'Escort teal creeps. Break both red towers, then the nexus. Builders have just two gold pads.',
-  ravine: 'Raiders stay on the road. Build on the grassy ridges on either side.',
+  ravine: 'Raiders cut across the ravine floor. Build on the ridges above them.',
 }
 export const relics = [
   ['Clockwork', 'Construction speed +50%'],

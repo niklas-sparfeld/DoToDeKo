@@ -158,7 +158,7 @@ function render(now) {
   const g = app.g, hero = app.hero, pointer = app.pointer, drag = app.drag
   if (g?.hero.type === 'ranger') {
     const pov = camp.controls(now)
-    renderWorld(g, g.next, view, now / 1000, null, false, pov)
+    renderWorld(g, view, now / 1000, null, false, pov)
     requestAnimationFrame(render)
     return
   }

@@ -7,7 +7,7 @@ import { rules, enemy, skill, range } from './config.js'
 import { playerRoute } from './pathing.js'
 import { aim } from './actions.js'
 import { buildTime } from './state.js'
-import { half, pixels, width, height, center, project, pickEnemy, heroPlates, minimapTransform } from './camera.js'
+import { half, pixels, width, height, project, pickEnemy, heroPlates, minimapTransform } from './camera.js'
 import { battlefield } from './scene.js'
 export const render = battlefield(document.querySelector('#world'))
 let c
@@ -95,21 +95,6 @@ function ray(project, from, target, color, size) {
   c.lineWidth = size
   c.stroke()
 }
-function path(next, g) {
-  const line = new Path2D()
-  const start = sectorStart(g), end = sectorEnd(g)
-  const tx = i => x(i, g.width), ty = i => y(i, g.width)
-  line.moveTo(...center(start, g.width))
-  let at = start
-  for (let n = 0; n < g.width * H && at !== end; n++) {
-    const step = next[at]
-    if (step == null || step < 0 || step === at) break
-    at = step
-    line.lineTo(...center(at, g.width))
-  }
-  return line
-}
-
 const land = document.createElement('canvas')
 let landKey
 function clear(canvas) {
@@ -120,7 +105,6 @@ function clear(canvas) {
 export function draw(canvas, g, hover, tool, next, view, showGrid, type, selected, cursor) {
   render(
     g,
-    next,
     view,
     performance.now() / 1000,
     next !== g.next ? { i: hover, type, valid: true } : null,
@@ -320,7 +304,7 @@ export function minimap(canvas, g) {
       lc.lineTo(a + r, b)
       lc.lineTo(a, b + r / 2)
       lc.closePath()
-      lc.fillStyle = wooded ? '#31533c' : area === 'ruins' ? '#697674' : area === 'ravine' && !elevationAt(g, i) ? '#82694f' : '#889451'
+      lc.fillStyle = wooded ? '#31533c' : area === 'ruins' ? '#697674' : area === 'ravine' && !elevationAt(g, i) ? '#a4b95d' : '#889451'
       lc.fill()
     }
   }
@@ -328,19 +312,6 @@ export function minimap(canvas, g) {
   box(0, 0, canvas.width, canvas.height, '#143542')
   c.drawImage(land, 0, 0)
   const mapPoint = ([u, v]) => t.point(u, v)
-  c.strokeStyle = cream
-  c.lineWidth = Math.max(2, 7 * t.scale)
-  c.beginPath()
-  const start = sectorStart(g), end = sectorEnd(g)
-  let at = start
-  c.moveTo(...mapPoint([x(at, g.width), y(at, g.width)]))
-  for (let n = 0; n < g.width * H && at !== end; n++) {
-    const step = g.next[at]
-    if (step == null || step < 0 || step === at) break
-    at = step
-    c.lineTo(...mapPoint([x(at, g.width), y(at, g.width)]))
-  }
-  c.stroke()
   const boxSize = Math.max(4, 20 * t.scale)
   for (const tower of g.towers) {
     const [a, b] = mapPoint([x(tower.i, g.width), y(tower.i, g.width)])

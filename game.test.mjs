@@ -52,6 +52,21 @@ test('eight staggered towers clear the opener and preserve the keep', () => {
   assert.equal(g.units.length, 0)
   assert.equal(g.countdown, before.countdown - 1)
 })
+test('raiders cross grass diagonally at normal speed and reserve both sides of the corner', () => {
+  const g = deployed(-1, 8, 6)
+  assert.equal(act(g, { kind: 'build', i: START + 6 }), undefined)
+  start(g)
+  step(g)
+  const u = g.units[0]
+  for (let n = 0; n < 100 && Math.abs(u.to - u.i) === 1; n++) step(g)
+  assert.equal(Math.abs(u.to - u.i), W - 1)
+  const before = u.p
+  step(g)
+  assert.ok(Math.abs((u.p - before) * Math.SQRT2 - rules.wave.enemies[u.type].speed) < 1e-9)
+  for (const i of [u.i - W, u.i + 1])
+    assert.equal(act(g, { kind: 'build', i }), 'Enemy crossing')
+})
+
 test('closing the entrance is rejected atomically', () => {
   const g = deployed()
   for (const i of [START - W, START + W]) act(g, { kind: 'build', i })

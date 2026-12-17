@@ -6,7 +6,7 @@ import {
 import {
   buildable, buildableAt, sectorMap, specialAt, treeAt, elevation, trees, isTree, lanePath, x, y,
 } from './public/world.js'
-import { road } from './public/land.js'
+import { turf } from './public/land.js'
 import { rules, waveSize } from './public/config.js'
 
 test('seed fixes generated trees, special tiles, flowers and elevation per sector', () => {
@@ -22,9 +22,9 @@ test('seed fixes generated trees, special tiles, flowers and elevation per secto
   assert.notDeepEqual(map.flora, other.flora)
   assert.ok(map.flora.some((flower) => flower?.bloom))
 
-  const sameA = road([], [], 'forest', 101, 1).ground
-  const sameB = road([], [], 'forest', 101, 1).ground
-  const different = road([], [], 'forest', 202, 1).ground
+  const sameA = turf([], 'forest', 101, 1).ground
+  const sameB = turf([], 'forest', 101, 1).ground
+  const different = turf([], 'forest', 202, 1).ground
   let differences = 0
   for (let a = 0; a < W; a += 0.25)
     for (let b = 0; b < H; b += 0.25) {
@@ -55,8 +55,27 @@ test('ravine lanes meander deterministically between portal and keep', () => {
     assert.ok(path.some(id => y(id) <= 7) && path.some(id => y(id) >= 13))
     shapes.add(path.map((id) => y(id)).join())
     const g = fresh('ravine', 1, seed)
-    for (let n = 0; n < path.length - 1; n++) assert.equal(g.next[path[n]], path[n + 1])
+    let diagonal = false, at = START
+    for (let n = 0; n < W * H && at !== END; n++) {
+      const next = g.next[at]
+      assert.ok(next >= 0)
+      if (x(next) !== x(at) && y(next) !== y(at)) {
+        diagonal = true
+        assert.ok(g.next[y(at) * W + x(next)] >= 0)
+        assert.ok(g.next[y(next) * W + x(at)] >= 0)
+      }
+      at = next
+    }
+    assert.equal(at, END)
+    assert.ok(diagonal)
     const map = sectorMap(seed, 'ravine', 1)
+    for (const id of path) {
+      assert.ok(map.lane[id - W] && map.lane[id] && map.lane[id + W])
+    }
+    const restored = fresh()
+    assert.ok(restoreState(restored, snapshotState(g)))
+    assert.equal(restored.savedLanes, undefined)
+    assert.deepEqual(restored.next, g.next)
     for (let id = 0; id < W * H; id++) {
       const bank = !map.lane[id] && !map.tree[id]
       assert.equal(buildableAt(g, id), bank)
@@ -74,6 +93,7 @@ test('restoring an older Ravine keeps the saved road clear of existing towers', 
   const road = Array.from({ length: W }, (_, col) => START + col)
   const bank = lanePath(g.seed, g.area).find(id => y(id) <= 7)
   g.towers.push({ i: bank, type: 0 })
+  delete g.diagonalRoutes
   g.next.fill(-1)
   for (const id of road) g.next[id] = Math.min(id + 1, END)
   const restored = fresh()
