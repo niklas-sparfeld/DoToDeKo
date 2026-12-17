@@ -1,0 +1,302 @@
+// Run lobby: list running and saved runs, create, rename, delete and join them.
+const $ = (id) => document.getElementById(id)
+const modeLabels = {
+  journey: 'Journey',
+  ravine: 'Endless ravine',
+  forest: 'Endless defense',
+  ruins: 'Endless ruins',
+  camp: 'Timberwatch',
+}
+const modeHints = {
+  journey: 'Recover plans, meet the Wardens and fight for Timberwatch.',
+  ravine: 'Defend the ravine floor from the ridges on both sides.',
+  forest: 'Build together against increasingly tough waves.',
+  ruins: 'Escort your creeps and break the enemy nexus.',
+  camp: 'Riflemen · 5 vs 5 · Fight over three flags.',
+}
+
+function formatDate(ms) {
+  try {
+    return new Date(ms).toLocaleString([], {
+      year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+    })
+  } catch {
+    return '—'
+  }
+}
+
+function formatDuration(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000))
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  const seconds = total % 60
+  if (hours) return hours + 'h ' + minutes + 'm'
+  if (minutes) return minutes + 'm ' + seconds + 's'
+  return seconds + 's'
+}
+
+export function createLobby({ profile, onJoin }) {
+  const dialog = $('lobby')
+  const runningList = $('runningRuns')
+  const savedList = $('savedRuns')
+  const status = $('lobbyStatus')
+  const modeSelect = $('newRunMode')
+  const modeHint = $('newRunHint')
+  const nameInput = $('newRunName')
+  const createForm = $('createRunForm')
+  const createButton = $('createRunButton')
+  const profileButton = $('profileButton')
+  const logoutButton = $('logoutButton')
+  let runs = []
+  let poll = null
+  let joining = null
+  let creating = false
+
+  for (const [mode, hint] of Object.entries(modeHints)) {
+    const option = document.createElement('option')
+    option.value = mode
+    option.textContent = modeLabels[mode]
+    modeSelect.append(option)
+  }
+  modeSelect.onchange = () => {
+    modeHint.textContent = modeHints[modeSelect.value] ?? ''
+  }
+  modeHint.textContent = modeHints[modeSelect.value] ?? ''
+
+  function setStatus(message = '') {
+    status.textContent = message
+    status.hidden = !message
+  }
+  function updateProfile() {
+    profileButton.textContent = 'Player: ' + (profile.nickname() || 'Unnamed') + ' · Change'
+  }
+  function startPolling() {
+    if (poll) return
+    poll = setInterval(() => {
+      if (!dialog.open || joining || creating) return
+      refresh(true).catch(() => {})
+    }, 3000)
+  }
+  function stopPolling() {
+    if (!poll) return
+    clearInterval(poll)
+    poll = null
+  }
+  function stopJoin() {
+    joining = null
+    setStatus('')
+    render()
+  }
+  async function api(path, options = {}) {
+    const headers = { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(options.headers ?? {}) }
+    const response = await fetch(path, { ...options, headers })
+    if (response.status === 401) {
+      location.reload()
+      throw new Error('Login required')
+    }
+    return response
+  }
+  async function refresh(quiet = false) {
+    if (!quiet) setStatus('Loading runs…')
+    try {
+      const response = await api('/runs')
+      if (!response.ok) throw new Error('Could not load runs')
+      const data = await response.json()
+      runs = Array.isArray(data.runs) ? data.runs : []
+      if (!quiet && !joining) setStatus('')
+      render()
+    } catch (error) {
+      if (!quiet) setStatus(error.message || 'Could not load runs')
+      throw error
+    }
+  }
+  function runCard(run, running) {
+    const card = document.createElement('article')
+    card.className = 'run-card' + (running ? ' running' : '')
+
+    const main = document.createElement('div')
+    main.className = 'run-main'
+    const top = document.createElement('div')
+    top.className = 'run-top'
+    const name = document.createElement('strong')
+    name.textContent = run.name
+    const badge = document.createElement('span')
+    badge.className = 'run-badge ' + (running ? 'live' : 'idle')
+    badge.textContent = running
+      ? 'Running · ' + run.players + (run.players === 1 ? ' player' : ' players')
+      : 'Stopped'
+    top.append(name, badge)
+
+    const mode = document.createElement('div')
+    mode.className = 'run-mode'
+    mode.textContent = (modeLabels[run.mode] ?? run.mode) +
+      (run.mode === 'journey' && run.frontier ? ' · Frontier ' + run.frontier : '')
+
+    const meta = document.createElement('div')
+    meta.className = 'run-meta'
+    const fields = [
+      ['Started', formatDate(run.createdAt)],
+      ['Last played', formatDate(run.lastPlayedAt)],
+      ['Run time', formatDuration(run.playedMs)],
+    ]
+    for (const [label, value] of fields) {
+      const item = document.createElement('span')
+      const key = document.createElement('b')
+      key.textContent = label
+      item.append(key, document.createTextNode(value))
+      meta.append(item)
+    }
+    main.append(top, mode, meta)
+
+    const actions = document.createElement('div')
+    actions.className = 'run-actions'
+    const join = document.createElement('button')
+    join.className = 'primary'
+    join.textContent = running ? 'Join' : 'Continue'
+    join.disabled = !!joining
+    join.onclick = () => joinRun(run.id)
+    const rename = document.createElement('button')
+    rename.textContent = 'Rename'
+    rename.disabled = !!joining
+    rename.onclick = () => renameRun(run)
+    const remove = document.createElement('button')
+    remove.className = 'danger'
+    remove.textContent = 'Delete'
+    remove.disabled = !!joining
+    remove.onclick = () => deleteRun(run)
+    actions.append(join, rename, remove)
+    card.append(main, actions)
+    return card
+  }
+  function render() {
+    updateProfile()
+    createButton.disabled = !!joining || creating
+    modeSelect.disabled = !!joining || creating
+    nameInput.disabled = !!joining || creating
+    const running = runs.filter(run => run.players > 0)
+    const saved = runs.filter(run => run.players === 0)
+    runningList.replaceChildren()
+    savedList.replaceChildren()
+    if (running.length) {
+      for (const run of running) runningList.append(runCard(run, true))
+    } else {
+      const empty = document.createElement('p')
+      empty.className = 'run-empty'
+      empty.textContent = 'Nobody is playing right now.'
+      runningList.append(empty)
+    }
+    if (saved.length) {
+      for (const run of saved) savedList.append(runCard(run, false))
+    } else {
+      const empty = document.createElement('p')
+      empty.className = 'run-empty'
+      empty.textContent = 'No stopped runs yet. Create one above.'
+      savedList.append(empty)
+    }
+  }
+  function joinRun(runId) {
+    if (joining || creating) return
+    joining = runId
+    setStatus('Joining run…')
+    render()
+    onJoin(runId)
+  }
+  async function renameRun(run) {
+    const input = window.prompt('Rename run', run.name)
+    if (input == null) return
+    const name = input.trim()
+    if (!name) return setStatus('Run name cannot be empty')
+    try {
+      const response = await api('/runs/' + encodeURIComponent(run.id), {
+        method: 'PATCH',
+        body: JSON.stringify({ name }),
+      })
+      if (!response.ok) throw new Error(await response.text() || 'Could not rename run')
+      setStatus('')
+      await refresh(true)
+    } catch (error) {
+      setStatus(error.message || 'Could not rename run')
+    }
+  }
+  async function deleteRun(run) {
+    if (!window.confirm('Delete "' + run.name + '"? This cannot be undone.')) return
+    try {
+      const response = await api('/runs/' + encodeURIComponent(run.id), { method: 'DELETE' })
+      if (!response.ok) throw new Error(await response.text() || 'Could not delete run')
+      setStatus('')
+      await refresh(true)
+    } catch (error) {
+      setStatus(error.message || 'Could not delete run')
+    }
+  }
+  createForm.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    if (creating || joining) return
+    creating = true
+    setStatus('Creating run…')
+    render()
+    try {
+      const response = await api('/runs', {
+        method: 'POST',
+        body: JSON.stringify({ mode: modeSelect.value, name: nameInput.value.trim() }),
+      })
+      if (!response.ok) throw new Error(await response.text() || 'Could not create run')
+      const run = await response.json()
+      nameInput.value = ''
+      creating = false
+      joinRun(run.id)
+    } catch (error) {
+      creating = false
+      setStatus(error.message || 'Could not create run')
+      render()
+    }
+  })
+  profileButton.onclick = () => profile.open({ optional: true, onDone: updateProfile })
+  logoutButton.onclick = async () => {
+    try {
+      await fetch('/logout', { method: 'POST' })
+    } finally {
+      location.href = '/'
+    }
+  }
+  dialog.addEventListener('cancel', (event) => event.preventDefault())
+
+  async function hasRun(runId) {
+    const response = await api('/runs')
+    if (!response.ok) return false
+    const data = await response.json()
+    return Array.isArray(data.runs) && data.runs.some(run => run.id === runId)
+  }
+  function open({ message = '' } = {}) {
+    joining = null
+    creating = false
+    setStatus(message)
+    updateProfile()
+    render()
+    if (!dialog.open) dialog.showModal()
+    startPolling()
+    refresh(true).catch(() => {
+      if (!joining) setStatus('Could not load runs. Check the server connection.')
+    })
+  }
+  function close() {
+    stopPolling()
+    joining = null
+    creating = false
+    setStatus('')
+    if (dialog.open) dialog.close()
+  }
+  return {
+    open,
+    close,
+    hasRun,
+    fail(message) {
+      if (!dialog.open) return
+      stopJoin()
+      setStatus(message)
+      refresh(true).catch(() => {})
+    },
+    isJoining: () => !!joining,
+    isOpen: () => dialog.open,
+  }
+}

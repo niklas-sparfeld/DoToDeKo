@@ -1,41 +1,187 @@
 import { configure, rules } from './public/config.js'
 import { readCatalog } from './catalog.mjs'
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { createServer as createHttpServer } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
-import { prepareTls } from './cert.mjs'
+import { loadEnvFile, prepareTls } from './cert.mjs'
 import { readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fresh, act, step, depart, snapshotState, restoreState } from './public/game.js'
-import { retreat, install, saveCheckpoint } from './public/state.js'
+import { retreat, modes } from './public/state.js'
 const envDelay = (name, fallback) => {
   const value = Number(process.env[name])
   return Number.isFinite(value) && value >= 0 ? value : fallback
 }
+// Fill optional settings from a local .env without overriding real environment variables.
+try {
+  loadEnvFile(process.env.BRAMBLEWATCH_ENV_FILE || fileURLToPath(new URL('.env', import.meta.url)))
+} catch (error) {
+  console.warn('Could not read .env: ' + error.message)
+}
+const PASSWORD = process.env.BRAMBLEWATCH_PASSWORD || ''
+if (!PASSWORD) {
+  console.error('Set BRAMBLEWATCH_PASSWORD in the environment or .env before starting Bramblewatch.')
+  process.exit(1)
+}
+if (PASSWORD.length < 8) console.warn('BRAMBLEWATCH_PASSWORD is shorter than 8 characters')
 const RETREAT_DELAY_MS = envDelay('BRAMBLEWATCH_RETREAT_MS', 5000)
 const RELEASE_DELAY_MS = envDelay('BRAMBLEWATCH_RELEASE_MS', 10000)
-const STATE_VERSION = 3
+const STATE_VERSION = 4
 const stateFile = process.env.BRAMBLEWATCH_STATE ||
   fileURLToPath(new URL('.bramblewatch-state.json', import.meta.url))
 // Before the journal, saves were signed with the four gameplay files alone.
 const catalogKey = (data = rules) => createHash('sha256').update(JSON.stringify(data)).digest('hex')
-function sendCatalog(client) {
-  client.write('event: catalog\ndata: ' + JSON.stringify(rules) + '\n\n')
+function compatibleCatalog(key, savedGame) {
+  const { journal, ...legacy } = rules
+  // The three-flag update only changed the final journal hint, not the saved rules.
+  const previousJournal = journal.map((entry, i) => i === 4 ? { ...entry,
+    hint: 'Join teal. Outnumber the enemy in the ring and hold the flag for 30 seconds.' } : entry)
+  return (savedGame?.discovered == null && key === catalogKey(legacy)) ||
+    key === catalogKey({ ...rules, journal: previousJournal }) ||
+    key === catalogKey()
 }
-const clients = new Map(),
-  game = fresh('journey')
-const seats = new Map()
-const idleSeats = new Map()
-let serial = 0
+
+// Password login uses a signed, expiring cookie so sessions survive server restarts.
+const AUTH_COOKIE = 'bramblewatch_auth'
+const AUTH_TTL_MS = 30 * 24 * 60 * 60 * 1000
+const authSecret = createHash('sha256').update('bramblewatch-auth:' + PASSWORD).digest()
+const loginFailures = new Map()
+function parseCookies(header = '') {
+  const cookies = {}
+  for (const part of header.split(';')) {
+    const at = part.indexOf('=')
+    if (at < 0) continue
+    const key = part.slice(0, at).trim()
+    if (!key) continue
+    try {
+      cookies[key] = decodeURIComponent(part.slice(at + 1).trim())
+    } catch {
+      cookies[key] = part.slice(at + 1).trim()
+    }
+  }
+  return cookies
+}
+function signedAuthValue(expires) {
+  return expires + '.' + createHmac('sha256', authSecret).update(String(expires)).digest('hex')
+}
+function authenticated(req) {
+  const token = parseCookies(req.headers.cookie)[AUTH_COOKIE]
+  if (!token) return false
+  const at = token.indexOf('.')
+  if (at < 1) return false
+  const expires = Number(token.slice(0, at))
+  if (!Number.isFinite(expires) || expires < Date.now()) return false
+  const expected = createHmac('sha256', authSecret).update(String(token.slice(0, at))).digest()
+  let provided
+  try {
+    provided = Buffer.from(token.slice(at + 1), 'hex')
+  } catch {
+    return false
+  }
+  return provided.length === expected.length && timingSafeEqual(provided, expected)
+}
+function passwordMatches(input) {
+  const provided = createHash('sha256').update(String(input)).digest()
+  const expected = createHash('sha256').update(PASSWORD).digest()
+  return timingSafeEqual(provided, expected)
+}
+function loginPage(error = '') {
+  return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<title>Bramblewatch</title><style>' +
+    '*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(circle at 50% 20%,#254a55,#101920 70%);color:#fff0cd;font:16px/1.5 system-ui}' +
+    'main{width:min(390px,92vw);padding:28px;border:2px solid #443425;border-radius:6px;background:linear-gradient(115deg,#344142,#1a262c 37%,#101920 80%,#29353b);box-shadow:0 0 0 1px #151719,0 10px 30px #0008,inset 0 0 0 2px #b58d50,inset 0 0 0 4px #15191b}' +
+    'small{display:block;color:#ffda83;font:bold 11px system-ui;letter-spacing:2px;text-transform:uppercase}h1{margin:4px 0 6px;font:bold 32px Georgia,serif;color:#ffda83}p{margin:0 0 18px;color:#d3ded7}' +
+    'label{display:block;margin-bottom:6px;font:bold 13px system-ui;color:#ffda83}input{width:100%;padding:11px 12px;border:1px solid #916d3b;border-radius:4px;background:#0d171c;color:#fff0cd;font:inherit;user-select:text}' +
+    'button{width:100%;margin-top:12px;padding:10px 17px;border:1px solid #ffdb82;border-radius:4px;cursor:pointer;background:linear-gradient(#ffe49b,#e5ac4e);color:#35200d;font:bold 17px system-ui}' +
+    '.error{color:#ff9b8d;margin:0 0 14px;font:bold 14px system-ui}</style>' +
+    '<main><small>Bramblewatch</small><h1>Enter the watch</h1>' +
+    '<p>This server is protected by a shared password. Ask the host for it.</p>' +
+    (error ? '<p class="error" role="alert">' + error + '</p>' : '') +
+    '<form method="post" action="/login"><label for="password">Password</label>' +
+    '<input id="password" name="password" type="password" autocomplete="current-password" autofocus required>' +
+    '<button type="submit">Enter</button></form></main></html>'
+}
+function sendLoginPage(res, status, error = '') {
+  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+  res.end(loginPage(error))
+}
+function requestOrigin(req) {
+  return (req.socket.encrypted ? 'https' : 'http') + '://' + req.headers.host
+}
+function sameOrigin(req) {
+  const origin = req.headers.origin
+  return !origin || origin === requestOrigin(req)
+}
+function authCookie(req, value, maxAge) {
+  return AUTH_COOKIE + '=' + value + '; HttpOnly; SameSite=Strict; Path=/; Max-Age=' + maxAge +
+    (req.socket.encrypted ? '; Secure' : '')
+}
+async function readBody(req, limit) {
+  let body = ''
+  for await (const chunk of req) {
+    body += chunk
+    if (body.length > limit) throw new Error('too large')
+  }
+  return body
+}
+function sendCatalog(res) {
+  res.write('event: catalog\ndata: ' + JSON.stringify(rules) + '\n\n')
+}
+
+const runs = new Map()
+const connections = new Map() // game token -> { token, run, seat, res }
+const modeLabels = {
+  journey: 'Journey', ravine: 'Endless ravine', forest: 'Endless defense',
+  ruins: 'Endless ruins', camp: 'Timberwatch',
+}
+function cleanName(value) {
+  if (typeof value !== 'string') return ''
+  return value.trim().replace(/\s+/g, ' ').slice(0, 48)
+}
+function defaultName(mode) {
+  const base = modeLabels[mode] ?? 'Run'
+  const names = new Set([...runs.values()].map(run => run.name))
+  if (!names.has(base)) return base
+  for (let n = 2; ; n++) {
+    const candidate = base + ' ' + n
+    if (!names.has(candidate)) return candidate
+  }
+}
+function runInfo(run) {
+  return {
+    id: run.id,
+    name: run.name,
+    mode: run.game.mode,
+    area: run.game.area,
+    frontier: run.game.frontier,
+    phase: run.game.phase,
+    players: run.sessions.size,
+    createdAt: run.createdAt,
+    lastPlayedAt: run.lastPlayedAt,
+    playedMs: Math.round(run.playedMs),
+  }
+}
 function writeState() {
   try {
-    const { game: saved, checkpoint } = snapshotState(game)
+    const saved = []
+    for (const run of runs.values()) {
+      const { game, checkpoint } = snapshotState(run.game)
+      saved.push({
+        id: run.id,
+        name: run.name,
+        createdAt: run.createdAt,
+        lastPlayedAt: run.lastPlayedAt,
+        playedMs: run.playedMs,
+        catalog: catalogKey(),
+        serial: run.serial,
+        game,
+        checkpoint,
+      })
+    }
     const temporary = stateFile + '.tmp'
-    writeFileSync(temporary, JSON.stringify({
-      version: STATE_VERSION, catalog: catalogKey(), serial, game: saved, checkpoint,
-    }))
+    writeFileSync(temporary, JSON.stringify({ version: STATE_VERSION, runs: saved }))
     renameSync(temporary, stateFile)
   } catch (error) {
     console.warn('Could not save world state: ' + error.message)
@@ -57,6 +203,54 @@ function saveNow() {
   }
   writeState()
 }
+function serialFor(game, savedSerial) {
+  let serial = Number.isInteger(savedSerial) && savedSerial >= 0 ? savedSerial : 0
+  for (const id of [
+    ...game.party.map(p => p.player),
+    ...game.towers.map(t => t.owner),
+    ...Object.keys(game.placements ?? {}).map(Number),
+  ])
+    if (Number.isInteger(id) && id > serial) serial = id
+  return serial
+}
+function restoreRun(saved) {
+  const savedMode = saved?.game?.mode
+  const mode = modes.includes(savedMode) ? savedMode : 'journey'
+  const now = Date.now()
+  let game
+  let restored = false
+  if (saved?.game) {
+    if (!compatibleCatalog(saved.catalog, saved.game)) {
+      console.warn('Saved run does not match this catalog; starting fresh')
+    } else {
+      try {
+        game = fresh(mode)
+        restored = restoreState(game, { game: saved.game, checkpoint: saved.checkpoint })
+        if (!restored) console.warn('Saved run is invalid; starting fresh')
+      } catch (error) {
+        console.warn('Saved run could not be restored; starting fresh: ' + error.message)
+      }
+    }
+  }
+  if (!restored) game = fresh(mode)
+  let id = typeof saved?.id === 'string' && saved.id ? saved.id : randomUUID()
+  if (runs.has(id)) id = randomUUID()
+  const name = cleanName(saved?.name) || defaultName(mode)
+  const createdAt = Number.isFinite(saved?.createdAt) ? saved.createdAt : now
+  const lastPlayedAt = Number.isFinite(saved?.lastPlayedAt) ? saved.lastPlayedAt : createdAt
+  const playedMs = Number.isFinite(saved?.playedMs) && saved.playedMs >= 0
+    ? saved.playedMs
+    : Math.max(0, (game.tick ?? 0) * 50)
+  const run = {
+    id, name, createdAt, lastPlayedAt, playedMs, game,
+    serial: restored ? serialFor(game, saved.serial) : 0,
+    sessions: new Set(),
+    idle: new Map(),
+  }
+  runs.set(id, run)
+  return run
+}
+let migrated = false
 function loadState() {
   let saved
   try {
@@ -65,53 +259,54 @@ function loadState() {
     if (error.code !== 'ENOENT') console.warn('Could not read saved world: ' + error.message)
     return
   }
-  const { journal, ...legacy } = rules
-  // The three-flag update only changed the final journal hint, not the saved rules.
-  const previousJournal = journal.map((entry, i) => i === 4 ? { ...entry,
-    hint: 'Join teal. Outnumber the enemy in the ring and hold the flag for 30 seconds.' } : entry)
-  const compatible = (saved?.game?.discovered == null && saved?.catalog === catalogKey(legacy)) ||
-    saved?.catalog === catalogKey({ ...rules, journal: previousJournal })
-  if (!saved || saved.version !== STATE_VERSION || (!compatible && saved.catalog !== catalogKey())) {
-    console.warn('Saved world does not match this catalog; starting fresh')
+  if (saved?.version === STATE_VERSION && Array.isArray(saved.runs)) {
+    for (const entry of saved.runs) if (entry && typeof entry === 'object') restoreRun(entry)
+  } else if (saved?.version === 3 && saved.game) {
+    migrated = true
+    const mode = modes.includes(saved.game.mode) ? saved.game.mode : 'journey'
+    restoreRun({
+      name: defaultName(mode),
+      createdAt: Date.now(),
+      lastPlayedAt: Date.now(),
+      playedMs: Math.max(0, (saved.game.tick ?? 0) * 50),
+      catalog: saved.catalog,
+      serial: saved.serial,
+      game: saved.game,
+      checkpoint: saved.checkpoint,
+    })
+  } else {
+    console.warn('Saved world does not match this version; starting fresh')
     return
   }
-  try {
-    if (!restoreState(game, { game: saved.game, checkpoint: saved.checkpoint })) {
-      console.warn('Saved world is invalid; starting fresh')
-      return
-    }
-    serial = Number.isInteger(saved.serial) && saved.serial >= 0 ? saved.serial : 0
-    for (const id of [
-      ...game.party.map(p => p.player),
-      ...game.towers.map(t => t.owner),
-      ...Object.keys(game.placements ?? {}).map(Number),
-    ])
-      if (Number.isInteger(id) && id > serial) serial = id
-    // Restored characters wait for their seats to reconnect, then follow the
-    // same idle retreat and release grace periods as a dropped connection.
-    for (const player of new Set(game.party.map(p => p.player))) scheduleIdle(player)
-    console.log('Restored world from ' + stateFile)
-  } catch (error) {
-    console.warn('Saved world could not be restored; starting fresh: ' + error.message)
-    install(game, fresh('journey'))
-    saveCheckpoint(game)
-    serial = 0
+  // Restored characters wait for their seats to reconnect, then follow the
+  // same idle retreat and release grace periods as a dropped connection.
+  for (const run of runs.values())
+    for (const player of new Set(run.game.party.map(p => p.player))) scheduleIdle(run, player)
+  if (runs.size) console.log('Restored ' + runs.size + ' run' + (runs.size === 1 ? '' : 's') + ' from ' + stateFile)
+  if (migrated) saveNow()
+}
+function broadcast(run) {
+  if (!run.sessions.size) return
+  const message = 'data: ' + JSON.stringify({
+    ...run.game, run: runInfo(run), players: run.sessions.size,
+  }) + '\n\n'
+  for (const session of run.sessions) {
+    if (!session.res.writableNeedDrain) session.res.write(message)
   }
 }
 loadState()
-function broadcast() {
-  if (!clients.size) return
-  const message = 'data: ' + JSON.stringify({ ...game, players: clients.size }) + '\n\n'
-  for (const client of clients.values()) {
-    if (!client.writableNeedDrain) client.write(message)
-  }
-}
 setInterval(() => {
-  if (!clients.size || game.reward || game.paused || game.phase === 'lost' ||
-      !game.party.length || (game.camp && game.camp.winner !== null)) return
-  step(game)
-  broadcast()
-  saveSoon()
+  const now = Date.now()
+  for (const run of runs.values()) {
+    const game = run.game
+    if (!run.sessions.size || game.reward || game.paused || game.phase === 'lost' ||
+        !game.party.length || (game.camp && game.camp.winner !== null)) continue
+    step(game)
+    run.playedMs += 50
+    run.lastPlayedAt = now
+    broadcast(run)
+    saveSoon()
+  }
 }, 50)
 for (const signal of ['SIGINT', 'SIGTERM'])
   process.on(signal, () => {
@@ -119,46 +314,66 @@ for (const signal of ['SIGINT', 'SIGTERM'])
     process.exit(0)
   })
 
-const seatTaken = seat => [...seats.values()].includes(seat)
-function cancelIdle(seat) {
-  const timers = idleSeats.get(seat)
+const seatTaken = (run, seat) => [...run.sessions].some(session => session.seat === seat)
+function cancelIdle(run, seat) {
+  const timers = run.idle.get(seat)
   if (!timers) return
   clearTimeout(timers.retreat)
   clearTimeout(timers.release)
-  idleSeats.delete(seat)
+  run.idle.delete(seat)
 }
 // A disconnected seat stays reserved. After 5s its character retreats to the
 // nearest spawn; 10s later it is released so another player can choose it.
-function scheduleIdle(seat) {
-  cancelIdle(seat)
+function scheduleIdle(run, seat) {
+  cancelIdle(run, seat)
   const timers = {}
   timers.retreat = setTimeout(() => {
-    if (idleSeats.get(seat) !== timers || seatTaken(seat)) return
-    if (!retreat(game, seat)) return
-    broadcast()
+    if (run.idle.get(seat) !== timers || seatTaken(run, seat) || runs.get(run.id) !== run) return
+    if (!retreat(run.game, seat)) return
+    run.lastPlayedAt = Date.now()
+    broadcast(run)
     saveNow()
   }, RETREAT_DELAY_MS)
   timers.release = setTimeout(() => {
-    if (idleSeats.get(seat) !== timers) return
-    idleSeats.delete(seat)
-    if (seatTaken(seat)) return
-    depart(game, seat)
-    broadcast()
+    if (run.idle.get(seat) !== timers || runs.get(run.id) !== run) return
+    run.idle.delete(seat)
+    if (seatTaken(run, seat)) return
+    depart(run.game, seat)
+    run.lastPlayedAt = Date.now()
+    broadcast(run)
     saveNow()
   }, RETREAT_DELAY_MS + RELEASE_DELAY_MS)
-  idleSeats.set(seat, timers)
+  run.idle.set(seat, timers)
 }
-async function chooseSeat(requested) {
-  const usable = Number.isInteger(requested) && requested > 0 && requested <= serial
-  if (usable && !seatTaken(requested)) return requested
+async function chooseSeat(run, requested) {
+  const usable = Number.isInteger(requested) && requested > 0 && requested <= run.serial
+  if (usable && !seatTaken(run, requested)) return requested
   if (usable) {
     // Give a reloading tab a moment to drop its previous connection.
     for (let attempt = 0; attempt < 10; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 50))
-      if (!seatTaken(requested)) return requested
+      if (!seatTaken(run, requested)) return requested
     }
   }
-  return ++serial
+  return ++run.serial
+}
+function removeRun(run) {
+  for (const session of [...run.sessions]) {
+    try {
+      session.res.write('event: deleted\ndata: ' + run.id + '\n\n')
+    } catch {}
+    connections.delete(session.token)
+    run.sessions.delete(session)
+    try {
+      session.res.end()
+    } catch {}
+  }
+  for (const timers of run.idle.values()) {
+    clearTimeout(timers.retreat)
+    clearTimeout(timers.release)
+  }
+  run.idle.clear()
+  runs.delete(run.id)
 }
 
 // Serve the public directory directly. New browser modules only need to live under
@@ -196,48 +411,185 @@ const handler = async (req, res) => {
     res.end(msg)
   }
   const url = new URL(req.url, 'http://' + (req.headers.host ?? '127.0.0.1'))
+  if (req.method === 'POST' && url.pathname === '/login') {
+    const ip = req.socket.remoteAddress ?? ''
+    const now = Date.now()
+    const failure = loginFailures.get(ip)
+    if (failure?.blockedUntil > now) return sendLoginPage(res, 429, 'Too many attempts. Try again shortly.')
+    let password = ''
+    try {
+      const body = await readBody(req, 2048)
+      const type = req.headers['content-type'] ?? ''
+      password = type.includes('application/json')
+        ? String(JSON.parse(body).password ?? '')
+        : new URLSearchParams(body).get('password') ?? ''
+    } catch {
+      return sendLoginPage(res, 400, 'Bad request')
+    }
+    if (!passwordMatches(password)) {
+      const recent = failure && now - failure.at < 60000 ? failure.count : 0
+      const count = recent + 1
+      loginFailures.set(ip, { count, at: now, blockedUntil: count >= 8 ? now + 60000 : 0 })
+      return sendLoginPage(res, 401, 'Wrong password')
+    }
+    loginFailures.delete(ip)
+    const expires = Date.now() + AUTH_TTL_MS
+    res.writeHead(303, {
+      Location: '/',
+      'Cache-Control': 'no-store',
+      'Set-Cookie': authCookie(req, signedAuthValue(expires), Math.floor(AUTH_TTL_MS / 1000)),
+    })
+    res.end()
+    return
+  }
+  if (req.method === 'POST' && url.pathname === '/logout') {
+    if (!sameOrigin(req)) return reply(403, 'Forbidden')
+    res.writeHead(303, {
+      Location: '/',
+      'Cache-Control': 'no-store',
+      'Set-Cookie': authCookie(req, '', 0),
+    })
+    res.end()
+    return
+  }
+  if (!authenticated(req)) {
+    if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html'))
+      return sendLoginPage(res, 200)
+    if (req.method === 'GET' && url.pathname === '/login') {
+      res.writeHead(303, { Location: '/' })
+      res.end()
+      return
+    }
+    return reply(401, 'Login required')
+  }
+  if (req.method === 'GET' && url.pathname === '/login') {
+    res.writeHead(303, { Location: '/' })
+    res.end()
+    return
+  }
+  if (req.method === 'GET' && url.pathname === '/runs') {
+    const list = [...runs.values()].map(runInfo)
+      .sort((a, b) => b.lastPlayedAt - a.lastPlayedAt || b.createdAt - a.createdAt)
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+    res.end(JSON.stringify({ runs: list }))
+    return
+  }
+  if (req.method === 'POST' && url.pathname === '/runs') {
+    if (!sameOrigin(req) || !(req.headers['content-type'] ?? '').startsWith('application/json'))
+      return reply(403, 'Forbidden')
+    try {
+      const body = JSON.parse(await readBody(req, 8192))
+      const mode = body.mode ?? 'journey'
+      if (!modes.includes(mode)) return reply(400, 'Unknown mode')
+      const now = Date.now()
+      const run = {
+        id: randomUUID(),
+        name: cleanName(body.name) || defaultName(mode),
+        createdAt: now,
+        lastPlayedAt: now,
+        playedMs: 0,
+        game: fresh(mode),
+        serial: 0,
+        sessions: new Set(),
+        idle: new Map(),
+      }
+      runs.set(run.id, run)
+      saveNow()
+      res.writeHead(201, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      res.end(JSON.stringify(runInfo(run)))
+      return
+    } catch {
+      return reply(400, 'Bad request')
+    }
+  }
+  const runMatch = /^\/runs\/([^/]+)$/.exec(url.pathname)
+  if (runMatch && (req.method === 'PATCH' || req.method === 'DELETE')) {
+    if (!sameOrigin(req)) return reply(403, 'Forbidden')
+    let id
+    try {
+      id = decodeURIComponent(runMatch[1])
+    } catch {
+      return reply(400, 'Bad request')
+    }
+    const run = runs.get(id)
+    if (!run) return reply(404, 'Missing run')
+    if (req.method === 'DELETE') {
+      removeRun(run)
+      saveNow()
+      return reply(204, '')
+    }
+    if (!(req.headers['content-type'] ?? '').startsWith('application/json'))
+      return reply(403, 'Forbidden')
+    try {
+      const body = JSON.parse(await readBody(req, 4096))
+      const name = cleanName(body.name)
+      if (!name) return reply(400, 'Name required')
+      run.name = name
+      broadcast(run)
+      saveNow()
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      res.end(JSON.stringify(runInfo(run)))
+      return
+    } catch {
+      return reply(400, 'Bad request')
+    }
+  }
   if (req.method === 'GET' && url.pathname === '/events') {
+    const runId = url.searchParams.get('run')
+    if (!runId) {
+      // Old clients that predate multiple runs reload into the new lobby.
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' })
+      res.write('event: reload\ndata: ' + assets + '\n\n')
+      res.write('event: warning\ndata: Game updated · Refresh the page\n\n')
+      res.end()
+      return
+    }
+    const run = runs.get(runId)
+    if (!run) return reply(404, 'Missing run')
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' })
     if (url.searchParams.get('v') !== assets) {
       res.write('event: reload\ndata: ' + assets + '\n\n')
       res.write('event: warning\ndata: Game updated · Refresh the page\n\n')
     }
     const token = randomUUID()
-    const seat = await chooseSeat(Number(url.searchParams.get('seat')))
+    const seat = await chooseSeat(run, Number(url.searchParams.get('seat')))
     if (res.destroyed) return
-    clients.set(token, res)
-    seats.set(token, seat)
-    cancelIdle(seat)
+    const session = { token, run, seat, res }
+    connections.set(token, session)
+    run.sessions.add(session)
+    cancelIdle(run, seat)
     res.write('event: seat\ndata: ' + seat + '\n\n')
     res.write('event: session\ndata: ' + token + '\n\n')
     sendCatalog(res)
+    run.lastPlayedAt = Date.now()
     res.on('close', () => {
-      clients.delete(token)
-      seats.delete(token)
-      scheduleIdle(seat)
-      broadcast()
+      if (connections.get(token) !== session) return
+      connections.delete(token)
+      run.sessions.delete(session)
+      if (runs.get(run.id) !== run) return
+      scheduleIdle(run, seat)
+      broadcast(run)
       saveNow()
     })
-    broadcast()
+    broadcast(run)
     saveNow()
     return
   }
   if (req.method === 'POST' && url.pathname === '/action') {
-    const origin = (req.socket.encrypted ? 'https' : 'http') + '://' + req.headers.host
     if (
-      req.headers.origin !== origin ||
+      req.headers.origin !== requestOrigin(req) ||
       req.headers['content-type'] !== 'application/json'
     )
       return reply(403, 'Forbidden')
     let body = ''
     try {
-      for await (const chunk of req) {
-        body += chunk
-        if (body.length > 8192) return reply(413, 'Too large')
-      }
+      body = await readBody(req, 8192)
       const command = JSON.parse(body)
       const { token, kind } = command
-      if (!clients.has(token)) return reply(403, 'Reconnect to play')
+      const session = connections.get(token)
+      if (!session || runs.get(session.run.id) !== session.run) return reply(403, 'Reconnect to play')
+      const run = session.run
+      const game = run.game
       if (kind === 'camera') return reply(204, '')
       const reloading = kind === 'reset' && game.phase === 'lost'
       const previousRules = rules
@@ -246,19 +598,20 @@ const handler = async (req, res) => {
           configure(readCatalog())
         } catch (error) {
           console.warn(error.message)
-          for (const client of clients.values())
-            client.write('event: warning\ndata: Config rejected · Keeping previous rules\n\n')
+          for (const client of run.sessions)
+            client.res.write('event: warning\ndata: Config rejected · Keeping previous rules\n\n')
         }
       }
-      const error = act(game, command, undefined, seats.get(token))
+      const error = act(game, command, undefined, session.seat)
       if (error) {
         if (reloading && rules !== previousRules) configure(previousRules)
         return reply(409, error)
       }
-      if (reloading) for (const client of clients.values()) sendCatalog(client)
+      if (reloading) for (const client of run.sessions) sendCatalog(client.res)
       if (kind === 'campInput') return reply(204, '')
+      run.lastPlayedAt = Date.now()
       saveNow()
-      broadcast()
+      broadcast(run)
       return reply(204, '')
     } catch {
       return reply(400, 'Bad request')

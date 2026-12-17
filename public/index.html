@@ -155,7 +155,7 @@
     <p id="objective"></p>
     <div id="roster"></div>
     <p id="deployHint"></p>
-    <footer><button id="runs">Choose a run</button><button id="watch">Watch</button></footer>
+    <footer><button id="runs">Leave / switch run</button><button id="watch">Watch</button></footer>
   </dialog>
   <dialog id="menu" aria-labelledby="menuTitle">
     <h2 id="menuTitle">Main menu</h2>
@@ -163,20 +163,50 @@
     <div class="menu-list">
       <button id="openBook" hidden>Expedition journal · J<small>Read entries and review recovered building plans.</small></button>
       <button id="restart">Restart run<small>Start this run over for everyone.</small></button>
-      <button id="newRun">Choose a run<small>Start Journey, an endless mode or a flag battle.</small></button>
+      <button id="newRun">Leave / switch run<small>Join a running run, continue another or create a new one.</small></button>
       <button id="howTo">How to play<small>Controls, towers, heroes and items.</small></button>
     </div>
     <form method="dialog"><button>Resume</button></form>
   </dialog>
-  <dialog id="modes">
-    <h2>Choose a run</h2>
-    <p>Starting a run replaces the current game for everyone.</p>
-    <button data-mode="journey">Journey<small>Recover plans in the Ravine, Mosswood and Old Foundry. Meet the Wardens and fight for Timberwatch.</small></button>
-    <button data-mode="ravine">Endless ravine<small>Defend the ravine floor from the ridges on both sides.</small></button>
-    <button data-mode="forest">Endless defense<small>Build together against increasingly tough waves.</small></button>
-    <button data-mode="ruins">Endless ruins<small>Escort your creeps and break the enemy nexus.</small></button>
-    <button data-mode="camp">Timberwatch · Capture the flag<small>Riflemen · 5 vs 5 · Fight over three flags.</small></button>
-    <form method="dialog"><button>Cancel</button></form>
+  <dialog id="lobby" aria-labelledby="lobbyTitle">
+    <div class="lobby-head">
+      <div><small>Bramblewatch</small><h2 id="lobbyTitle">Choose a run</h2></div>
+      <button id="profileButton" type="button" class="plain">Player · Change</button>
+    </div>
+    <p id="lobbyStatus" class="lobby-status" hidden></p>
+    <section class="lobby-section">
+      <h3>Create a new run</h3>
+      <form id="createRunForm" class="create-run">
+        <div class="create-fields">
+          <label>Mode<select id="newRunMode"></select></label>
+          <label>Name (optional)<input id="newRunName" maxlength="48" autocomplete="off" placeholder="Sensible default if left blank"></label>
+        </div>
+        <small id="newRunHint" class="run-hint"></small>
+        <button id="createRunButton" type="submit">Create &amp; join</button>
+      </form>
+    </section>
+    <section class="lobby-section">
+      <h3>Running now <small>Join a game in progress</small></h3>
+      <div id="runningRuns" class="run-list"></div>
+    </section>
+    <section class="lobby-section">
+      <h3>Saved runs <small>Continue a stopped run · runs only simulate while someone is in them</small></h3>
+      <div id="savedRuns" class="run-list"></div>
+    </section>
+    <footer class="lobby-foot">
+      <button id="logoutButton" type="button" class="plain">Log out</button>
+    </footer>
+  </dialog>
+  <dialog id="profile" aria-labelledby="profileTitle">
+    <h2 id="profileTitle">Choose your profile</h2>
+    <p class="dialog-note">Stored only in this browser for now.</p>
+    <form id="profileForm">
+      <label>Nickname<input id="nickname" maxlength="24" autocomplete="nickname" required></label>
+      <div class="profile-actions">
+        <button id="profileCancel" type="button" class="plain" hidden>Cancel</button>
+        <button type="submit">Save</button>
+      </div>
+    </form>
   </dialog>
   <section id="camp" hidden>
     <div id="woods" aria-label="Timberwatch battlefield"></div>

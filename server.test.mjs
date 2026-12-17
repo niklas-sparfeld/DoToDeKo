@@ -10,12 +10,13 @@ import { START, W } from './public/game.js'
 import { heroStats } from './public/config.js'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
+const PASSWORD = 'test-password-123'
 
 function startServer(stateFile, env = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ['server.mjs'], {
       cwd: root,
-      env: { ...process.env, PORT: '0', BRAMBLEWATCH_STATE: stateFile, ...env },
+      env: { ...process.env, PORT: '0', BRAMBLEWATCH_STATE: stateFile, BRAMBLEWATCH_PASSWORD: PASSWORD, ...env },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     let output = ''
@@ -53,14 +54,60 @@ function stopServer(server) {
   })
 }
 
-function connect(port, seat) {
+async function login(port, password = PASSWORD) {
+  const res = await fetch('http://127.0.0.1:' + port + '/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ password }),
+    redirect: 'manual',
+  })
+  await res.text()
+  return {
+    status: res.status,
+    location: res.headers.get('location'),
+    cookie: (res.headers.get('set-cookie') ?? '').split(';')[0],
+  }
+}
+
+async function api(port, cookie, path, { method = 'GET', body } = {}) {
+  const headers = { Cookie: cookie }
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const res = await fetch('http://127.0.0.1:' + port + path, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  const text = await res.text()
+  let data
+  try {
+    data = JSON.parse(text)
+  } catch {}
+  return { status: res.status, data, text, headers: res.headers }
+}
+
+async function createRun(port, cookie, mode = 'journey', name) {
+  const result = await api(port, cookie, '/runs', { method: 'POST', body: { mode, ...(name ? { name } : {}) } })
+  assert.equal(result.status, 201, result.text)
+  return result.data
+}
+
+async function listRuns(port, cookie) {
+  const result = await api(port, cookie, '/runs')
+  assert.equal(result.status, 200, result.text)
+  return result.data.runs
+}
+
+function connect(port, { cookie, run, seat }) {
   return new Promise((resolve, reject) => {
     const state = { seat: null, token: null, catalog: null, snapshot: null }
     let ready = false, buffer = ''
+    const query = new URLSearchParams({ run })
+    if (seat != null) query.set('seat', String(seat))
     const req = http.get({
       host: '127.0.0.1',
       port,
-      path: '/events' + (seat == null ? '' : '?seat=' + seat),
+      path: '/events?' + query.toString(),
+      headers: { Cookie: cookie },
     }, res => {
       if (res.statusCode !== 200) return reject(new Error('SSE status ' + res.statusCode))
       res.setEncoding('utf8')
@@ -83,6 +130,8 @@ function connect(port, seat) {
           if (!ready && state.seat != null && state.token && state.catalog && state.snapshot) {
             ready = true
             resolve({
+              cookie,
+              run,
               get seat() { return state.seat },
               get token() { return state.token },
               get snapshot() { return state.snapshot },
@@ -99,37 +148,111 @@ function connect(port, seat) {
   })
 }
 
-async function action(port, token, body) {
+async function action(port, tab, body) {
   const res = await fetch('http://127.0.0.1:' + port + '/action', {
     method: 'POST',
-    headers: { Origin: 'http://127.0.0.1:' + port, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token, ...body }),
+    headers: {
+      Origin: 'http://127.0.0.1:' + port,
+      'Content-Type': 'application/json',
+      Cookie: tab.cookie,
+    },
+    body: JSON.stringify({ token: tab.token, ...body }),
   })
   await res.text()
   return res.status
 }
 
-test('server persists the world and tab seats across restarts', async () => {
+function readState(stateFile) {
+  return JSON.parse(readFileSync(stateFile, 'utf8'))
+}
+function savedRun(stateFile, runId) {
+  return readState(stateFile).runs.find(run => run.id === runId)
+}
+async function waitFor(check, message = 'Timed out waiting for condition') {
+  for (let n = 0; n < 500; n++) {
+    if (check()) return
+    await new Promise(resolve => setTimeout(resolve, 10))
+  }
+  throw new Error(message)
+}
+
+test('server requires the shared password and gates API and static files', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server
+  try {
+    server = await startServer(stateFile)
+    const base = 'http://127.0.0.1:' + server.port
+    const page = await fetch(base + '/')
+    assert.equal(page.status, 200)
+    const loginHtml = await page.text()
+    assert.match(loginHtml, /name="password"/)
+    assert.ok(!loginHtml.includes('client.js'))
+
+    assert.equal((await fetch(base + '/runs')).status, 401)
+    assert.equal((await fetch(base + '/client.js')).status, 401)
+    assert.equal((await fetch(base + '/events?run=nope')).status, 401)
+
+    const wrong = await login(server.port, 'wrong-password')
+    assert.equal(wrong.status, 401)
+    assert.equal(wrong.cookie, '')
+    const right = await login(server.port)
+    assert.equal(right.status, 303)
+    assert.equal(right.location, '/')
+    assert.match(right.cookie, /^bramblewatch_auth=/)
+
+    const app = await fetch(base + '/', { headers: { Cookie: right.cookie } })
+    assert.equal(app.status, 200)
+    const appHtml = await app.text()
+    assert.ok(appHtml.includes('/client.js?v='))
+    const asset = await fetch(base + '/client.js', { headers: { Cookie: right.cookie } })
+    assert.equal(asset.status, 200)
+    await asset.text()
+    assert.deepEqual(await listRuns(server.port, right.cookie), [])
+
+    const logout = await fetch(base + '/logout', {
+      method: 'POST', headers: { Cookie: right.cookie }, redirect: 'manual',
+    })
+    assert.equal(logout.status, 303)
+    assert.match(logout.headers.get('set-cookie') ?? '', /Max-Age=0/)
+  } finally {
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('server persists a run and its tab seats across restarts', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server, tab1, tab2
   try {
     server = await startServer(stateFile)
-    tab1 = await connect(server.port)
+    const { cookie } = await login(server.port)
+    const run = await createRun(server.port, cookie)
+    assert.equal(run.name, 'Journey')
+    assert.ok(Number.isFinite(run.createdAt) && Number.isFinite(run.lastPlayedAt))
+    tab1 = await connect(server.port, { cookie, run: run.id })
     assert.equal(tab1.seat, 1)
     assert.equal(tab1.snapshot.mode, 'journey')
+    assert.equal(tab1.snapshot.run.name, 'Journey')
     assert.ok(Number.isInteger(tab1.snapshot.seed))
-    assert.equal(await action(server.port, tab1.token, { kind: 'mode', mode: 'forest' }), 204)
-    assert.equal(await action(server.port, tab1.token, { kind: 'deploy', type: -1 }), 204)
+    assert.equal(await action(server.port, tab1, { kind: 'mode', mode: 'forest' }), 204)
+    assert.equal(await action(server.port, tab1, { kind: 'deploy', type: -1 }), 204)
     const site = START + 25
-    assert.equal(await action(server.port, tab1.token, { kind: 'build', i: site }), 204)
+    assert.equal(await action(server.port, tab1, { kind: 'build', i: site }), 204)
 
     await stopServer(server)
     tab1.close()
-    const seed = JSON.parse(readFileSync(stateFile, 'utf8')).game.seed
+    const state = readState(stateFile)
+    assert.equal(state.version, 4)
+    assert.equal(state.runs.length, 1)
+    const saved = savedRun(stateFile, run.id)
+    const seed = saved.game.seed
     assert.ok(Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff)
+    assert.equal(saved.id, run.id)
+    assert.ok(saved.createdAt > 0 && saved.lastPlayedAt > 0 && saved.playedMs >= 0)
     server = await startServer(stateFile)
-    tab1 = await connect(server.port, 1)
+    tab1 = await connect(server.port, { cookie, run: run.id, seat: 1 })
     assert.equal(tab1.seat, 1)
     assert.equal(tab1.snapshot.mode, 'forest')
     assert.equal(tab1.snapshot.seed, seed)
@@ -137,11 +260,175 @@ test('server persists the world and tab seats across restarts', async () => {
     assert.equal(tab1.snapshot.towers.length, 1)
     assert.equal(tab1.snapshot.towers[0].i, site)
     assert.ok(tab1.snapshot.party.some(p => p.player === 1 && p.type === -1))
-    tab2 = await connect(server.port)
+    tab2 = await connect(server.port, { cookie, run: run.id })
     assert.equal(tab2.seat, 2)
   } finally {
     tab1?.close()
     tab2?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('server keeps runs independent and supports listing, renaming and deleting', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, tabA, tabB
+  try {
+    server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
+    const run1 = await createRun(server.port, cookie, 'journey')
+    const run2 = await createRun(server.port, cookie, 'forest')
+    const run3 = await createRun(server.port, cookie, 'journey')
+    assert.equal(run1.name, 'Journey')
+    assert.equal(run3.name, 'Journey 2')
+    assert.equal(run2.name, 'Endless defense')
+    const listed = await listRuns(server.port, cookie)
+    assert.equal(listed.length, 3)
+    for (const run of listed) {
+      assert.ok(run.id && run.name && run.mode)
+      assert.ok(Number.isFinite(run.createdAt) && Number.isFinite(run.lastPlayedAt))
+      assert.ok(Number.isFinite(run.playedMs))
+      assert.equal(run.players, 0)
+    }
+
+    tabA = await connect(server.port, { cookie, run: run1.id })
+    tabB = await connect(server.port, { cookie, run: run2.id })
+    assert.equal(tabA.seat, 1)
+    assert.equal(tabB.seat, 1)
+    assert.equal(tabA.snapshot.mode, 'journey')
+    assert.equal(tabB.snapshot.mode, 'forest')
+    assert.equal(await action(server.port, tabA, { kind: 'deploy', type: -1 }), 204)
+    assert.equal(await action(server.port, tabB, { kind: 'deploy', type: -1 }), 204)
+    const running = await listRuns(server.port, cookie)
+    assert.equal(running.find(run => run.id === run1.id).players, 1)
+    assert.equal(running.find(run => run.id === run2.id).players, 1)
+    assert.equal(running.find(run => run.id === run3.id).players, 0)
+    assert.equal(savedRun(stateFile, run2.id).game.party.some(p => p.player === 1), true)
+    assert.equal(savedRun(stateFile, run1.id).game.towers.length, 0)
+
+    const renamed = await api(server.port, cookie, '/runs/' + run2.id, {
+      method: 'PATCH', body: { name: 'Night shift' },
+    })
+    assert.equal(renamed.status, 200)
+    assert.equal(renamed.data.name, 'Night shift')
+    assert.equal(savedRun(stateFile, run2.id).name, 'Night shift')
+    assert.equal((await api(server.port, cookie, '/runs/' + run2.id, {
+      method: 'PATCH', body: { name: '   ' },
+    })).status, 400)
+
+    const deleted = await api(server.port, cookie, '/runs/' + run1.id, { method: 'DELETE' })
+    assert.equal(deleted.status, 204)
+    const gone = await new Promise(resolve => {
+      const req = http.get({
+        host: '127.0.0.1', port: server.port, path: '/events?run=' + run1.id,
+        headers: { Cookie: cookie },
+      }, res => {
+        res.resume()
+        resolve(res.statusCode)
+      })
+      req.on('error', () => resolve('error'))
+    })
+    assert.equal(gone, 404)
+    assert.deepEqual((await listRuns(server.port, cookie)).map(run => run.id).sort(), [run2.id, run3.id].sort())
+    assert.equal((await api(server.port, cookie, '/runs/' + run1.id, { method: 'DELETE' })).status, 404)
+  } finally {
+    tabA?.close()
+    tabB?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('server persists multiple runs independently across restarts and migrates old saves', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, tabA, tabB
+  try {
+    server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
+    const alpha = await createRun(server.port, cookie, 'journey', 'Alpha')
+    const beta = await createRun(server.port, cookie, 'forest', 'Beta')
+    tabA = await connect(server.port, { cookie, run: alpha.id })
+    assert.equal(await action(server.port, tabA, { kind: 'mode', mode: 'forest' }), 204)
+    assert.equal(await action(server.port, tabA, { kind: 'deploy', type: -1 }), 204)
+    tabB = await connect(server.port, { cookie, run: beta.id })
+    assert.equal(await action(server.port, tabB, { kind: 'deploy', type: -1 }), 204)
+    const site = START + 25
+    assert.equal(await action(server.port, tabB, { kind: 'build', i: site }), 204)
+    await stopServer(server)
+    tabA.close()
+    tabB.close()
+
+    server = await startServer(stateFile)
+    const persisted = await listRuns(server.port, cookie)
+    assert.deepEqual(persisted.map(run => run.name).sort(), ['Alpha', 'Beta'])
+    tabA = await connect(server.port, { cookie, run: alpha.id })
+    assert.equal(tabA.snapshot.mode, 'forest')
+    assert.ok(tabA.snapshot.party.some(p => p.player === 1))
+    assert.equal(tabA.snapshot.towers.length, 0)
+    tabB = await connect(server.port, { cookie, run: beta.id })
+    assert.equal(tabB.snapshot.mode, 'forest')
+    assert.equal(tabB.snapshot.towers.length, 1)
+    assert.equal(tabB.snapshot.towers[0].i, site)
+    tabA.close()
+    tabB.close()
+    await stopServer(server)
+
+    // Convert the file to the old single-run format and verify migration.
+    const saved = savedRun(stateFile, alpha.id)
+    writeFileSync(stateFile, JSON.stringify({
+      version: 3, catalog: saved.catalog, serial: saved.serial,
+      game: saved.game, checkpoint: saved.checkpoint,
+    }))
+    server = await startServer(stateFile)
+    const migrated = await listRuns(server.port, cookie)
+    assert.equal(migrated.length, 1)
+    assert.equal(migrated[0].mode, 'forest')
+    assert.equal(migrated[0].name, 'Endless defense')
+    tabA = await connect(server.port, { cookie, run: migrated[0].id })
+    assert.equal(tabA.snapshot.mode, 'forest')
+    assert.ok(tabA.snapshot.party.some(p => p.player === 1))
+  } finally {
+    tabA?.close()
+    tabB?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('server simulates a run only while at least one player is connected', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  const env = { BRAMBLEWATCH_RETREAT_MS: '60000', BRAMBLEWATCH_RELEASE_MS: '60000' }
+  let server, tab
+  try {
+    server = await startServer(stateFile, env)
+    const { cookie } = await login(server.port)
+    const active = await createRun(server.port, cookie, 'forest', 'Active')
+    const idle = await createRun(server.port, cookie, 'forest', 'Idle')
+    tab = await connect(server.port, { cookie, run: active.id })
+    const initialCountdown = tab.snapshot.countdown
+    assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
+    await waitFor(() => savedRun(stateFile, active.id).game.countdown < initialCountdown)
+    assert.ok(savedRun(stateFile, active.id).playedMs > 0)
+    assert.equal(savedRun(stateFile, idle.id).game.countdown, initialCountdown)
+    assert.equal(savedRun(stateFile, idle.id).playedMs, 0)
+    const activeInfo = (await listRuns(server.port, cookie)).find(run => run.id === active.id)
+    assert.equal(activeInfo.players, 1)
+    assert.ok(activeInfo.playedMs > 0)
+
+    tab.close()
+    await new Promise(resolve => setTimeout(resolve, 120))
+    const stoppedCountdown = savedRun(stateFile, active.id).game.countdown
+    const stoppedPlayed = savedRun(stateFile, active.id).playedMs
+    await new Promise(resolve => setTimeout(resolve, 220))
+    assert.equal(savedRun(stateFile, active.id).game.countdown, stoppedCountdown)
+    assert.equal(savedRun(stateFile, active.id).playedMs, stoppedPlayed)
+    tab = await connect(server.port, { cookie, run: active.id, seat: 1 })
+    await waitFor(() => savedRun(stateFile, active.id).game.countdown < stoppedCountdown)
+  } finally {
+    tab?.close()
     if (server) await stopServer(server)
     rmSync(dir, { recursive: true, force: true })
   }
@@ -153,16 +440,18 @@ test('server keeps a seat and character across a page reload', async () => {
   let server, tab
   try {
     server = await startServer(stateFile)
-    tab = await connect(server.port)
+    const { cookie } = await login(server.port)
+    const run = await createRun(server.port, cookie)
+    tab = await connect(server.port, { cookie, run: run.id })
     assert.equal(tab.seat, 1)
-    assert.equal(await action(server.port, tab.token, { kind: 'deploy', type: -1 }), 204)
-    assert.ok(JSON.parse(readFileSync(stateFile, 'utf8')).game.party.some(p => p.player === 1 && p.type === -1))
+    assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
+    assert.ok(savedRun(stateFile, run.id).game.party.some(p => p.player === 1 && p.type === -1))
 
     tab.close()
-    tab = await connect(server.port, 1)
+    tab = await connect(server.port, { cookie, run: run.id, seat: 1 })
     assert.equal(tab.seat, 1)
     assert.ok(tab.snapshot.party.some(p => p.player === 1 && p.type === -1))
-    assert.equal(await action(server.port, tab.token, { kind: 'move', i: START + 21 }), 204)
+    assert.equal(await action(server.port, tab, { kind: 'move', i: START + 21 }), 204)
   } finally {
     tab?.close()
     if (server) await stopServer(server)
@@ -174,33 +463,28 @@ test('server retreats an idle character before freeing it after the grace period
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server, tab
-  const waitFor = async check => {
-    for (let n = 0; n < 400; n++) {
-      if (check()) return
-      await new Promise(resolve => setTimeout(resolve, 10))
-    }
-    throw new Error('Timed out waiting for saved state')
-  }
-  const savedHero = () => JSON.parse(readFileSync(stateFile, 'utf8')).game.party.find(p => p.player === 1)
+  const savedHero = (runId) => savedRun(stateFile, runId).game.party.find(p => p.player === 1)
   try {
     server = await startServer(stateFile, { BRAMBLEWATCH_RETREAT_MS: '100', BRAMBLEWATCH_RELEASE_MS: '1000' })
-    tab = await connect(server.port)
-    assert.equal(await action(server.port, tab.token, { kind: 'deploy', type: -1 }), 204)
-    assert.equal(await action(server.port, tab.token, { kind: 'move', i: START + 6 }), 204)
-    assert.ok(savedHero().destination)
+    const { cookie } = await login(server.port)
+    const run = await createRun(server.port, cookie)
+    tab = await connect(server.port, { cookie, run: run.id })
+    assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
+    assert.equal(await action(server.port, tab, { kind: 'move', i: START + 6 }), 204)
+    assert.ok(savedHero(run.id).destination)
 
     tab.close()
-    await waitFor(() => savedHero() && !savedHero().destination)
-    const retreated = savedHero()
+    await waitFor(() => savedHero(run.id) && !savedHero(run.id).destination)
+    const retreated = savedHero(run.id)
     assert.equal(retreated.hp, heroStats(retreated).hp)
     assert.deepEqual(retreated.orders, [])
-    tab = await connect(server.port, 1)
+    tab = await connect(server.port, { cookie, run: run.id, seat: 1 })
     assert.equal(tab.seat, 1)
     assert.ok(tab.snapshot.party.some(p => p.player === 1))
 
     tab.close()
-    await waitFor(() => !savedHero())
-    tab = await connect(server.port, 1)
+    await waitFor(() => !savedHero(run.id))
+    tab = await connect(server.port, { cookie, run: run.id, seat: 1 })
     assert.equal(tab.seat, 1)
     assert.ok(!tab.snapshot.party.some(p => p.player === 1))
   } finally {
@@ -214,45 +498,40 @@ test('server persists construction charges across combat sales, disconnects and 
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server, tab
-  const waitFor = async check => {
-    for (let n = 0; n < 250; n++) {
-      if (check()) return
-      await new Promise(resolve => setTimeout(resolve, 10))
-    }
-    throw new Error('Timed out waiting for saved state')
-  }
   const idleEnv = { BRAMBLEWATCH_RETREAT_MS: '50', BRAMBLEWATCH_RELEASE_MS: '100' }
   try {
     server = await startServer(stateFile, idleEnv)
-    tab = await connect(server.port)
-    assert.equal(await action(server.port, tab.token, { kind: 'mode', mode: 'ruins' }), 204)
-    assert.equal(await action(server.port, tab.token, { kind: 'deploy', type: -1 }), 204)
+    const { cookie } = await login(server.port)
+    const run = await createRun(server.port, cookie)
+    tab = await connect(server.port, { cookie, run: run.id })
+    assert.equal(await action(server.port, tab, { kind: 'mode', mode: 'ruins' }), 204)
+    assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
     const pad = START + 22 + 2 * W
-    assert.equal(await action(server.port, tab.token, { kind: 'build', i: pad }), 204)
+    assert.equal(await action(server.port, tab, { kind: 'build', i: pad }), 204)
 
     await stopServer(server)
     tab.close()
-    const saved = JSON.parse(readFileSync(stateFile, 'utf8'))
-    saved.game.phase = 'play'
-    saved.game.countdown = 0
-    writeFileSync(stateFile, JSON.stringify(saved))
+    const state = readState(stateFile)
+    state.runs.find(item => item.id === run.id).game.phase = 'play'
+    state.runs.find(item => item.id === run.id).game.countdown = 0
+    writeFileSync(stateFile, JSON.stringify(state))
     server = await startServer(stateFile, idleEnv)
-    tab = await connect(server.port, 1)
+    tab = await connect(server.port, { cookie, run: run.id, seat: 1 })
     assert.equal(tab.seat, 1)
-    assert.equal(await action(server.port, tab.token, { kind: 'sell', i: pad }), 204)
-    const afterSale = JSON.parse(readFileSync(stateFile, 'utf8')).game
+    assert.equal(await action(server.port, tab, { kind: 'sell', i: pad }), 204)
+    const afterSale = savedRun(stateFile, run.id).game
     assert.equal(afterSale.towers.length, 0)
     assert.equal(afterSale.party.find(p => p.player === 1).used, 1)
 
     tab.close()
-    await waitFor(() => JSON.parse(readFileSync(stateFile, 'utf8')).game.party.length === 0)
+    await waitFor(() => savedRun(stateFile, run.id).game.party.length === 0)
     await stopServer(server)
     server = await startServer(stateFile, idleEnv)
-    tab = await connect(server.port, 1)
+    tab = await connect(server.port, { cookie, run: run.id, seat: 1 })
     assert.equal(tab.seat, 1)
     assert.equal(tab.snapshot.party.length, 0)
-    assert.equal(await action(server.port, tab.token, { kind: 'deploy', type: -1 }), 204)
-    const afterRestart = JSON.parse(readFileSync(stateFile, 'utf8')).game
+    assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
+    const afterRestart = savedRun(stateFile, run.id).game
     assert.equal(afterRestart.towers.length, 0)
     assert.equal(afterRestart.party.find(p => p.player === 1).used, 1)
     assert.equal(afterRestart.placements[1], 1)
@@ -270,17 +549,19 @@ test('server keeps Timberwatch riflemen across restarts', async () => {
   let server, tab
   try {
     server = await startServer(stateFile, env)
-    tab = await connect(server.port)
-    assert.equal(await action(server.port, tab.token, { kind: 'mode', mode: 'camp' }), 204)
-    assert.equal(await action(server.port, tab.token, { kind: 'deploy', type: 'ranger' }), 204)
-    assert.equal(await action(server.port, tab.token, {
+    const { cookie } = await login(server.port)
+    const run = await createRun(server.port, cookie)
+    tab = await connect(server.port, { cookie, run: run.id })
+    assert.equal(await action(server.port, tab, { kind: 'mode', mode: 'camp' }), 204)
+    assert.equal(await action(server.port, tab, { kind: 'deploy', type: 'ranger' }), 204)
+    assert.equal(await action(server.port, tab, {
       kind: 'campInput',
       input: { yaw: -Math.PI / 2, pitch: 0, forward: 0, right: 0, fire: false },
     }), 204)
     await stopServer(server)
     tab.close()
     server = await startServer(stateFile, env)
-    tab = await connect(server.port, 1)
+    tab = await connect(server.port, { cookie, run: run.id, seat: 1 })
     assert.equal(tab.seat, 1)
     assert.equal(tab.snapshot.mode, 'camp')
     assert.ok(tab.snapshot.party.some(p => p.player === 1 && p.type === 'ranger'))
@@ -296,25 +577,20 @@ test('server applies idle retreat and release to characters restored after a res
   const stateFile = join(dir, 'world.json')
   const env = { BRAMBLEWATCH_RETREAT_MS: '100', BRAMBLEWATCH_RELEASE_MS: '300' }
   let server, tab
-  const savedParty = () => JSON.parse(readFileSync(stateFile, 'utf8')).game.party.find(p => p.player === 1)
-  const waitFor = async check => {
-    for (let n = 0; n < 400; n++) {
-      if (check()) return
-      await new Promise(resolve => setTimeout(resolve, 10))
-    }
-    throw new Error('Timed out waiting for saved state')
-  }
   try {
     server = await startServer(stateFile, env)
-    tab = await connect(server.port)
-    assert.equal(await action(server.port, tab.token, { kind: 'mode', mode: 'forest' }), 204)
-    assert.equal(await action(server.port, tab.token, { kind: 'deploy', type: -1 }), 204)
-    assert.equal(await action(server.port, tab.token, { kind: 'move', i: START + 6 }), 204)
+    const { cookie } = await login(server.port)
+    const run = await createRun(server.port, cookie)
+    const savedParty = () => savedRun(stateFile, run.id).game.party.find(p => p.player === 1)
+    tab = await connect(server.port, { cookie, run: run.id })
+    assert.equal(await action(server.port, tab, { kind: 'mode', mode: 'forest' }), 204)
+    assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
+    assert.equal(await action(server.port, tab, { kind: 'move', i: START + 6 }), 204)
     assert.ok(savedParty()?.destination)
     await stopServer(server)
     tab.close()
     server = await startServer(stateFile, env)
-    tab = await connect(server.port)
+    tab = await connect(server.port, { cookie, run: run.id })
     assert.equal(tab.seat, 2)
     await waitFor(() => {
       const party = savedParty()
@@ -322,7 +598,7 @@ test('server applies idle retreat and release to characters restored after a res
     })
     await waitFor(() => !savedParty())
     tab.close()
-    tab = await connect(server.port, 1)
+    tab = await connect(server.port, { cookie, run: run.id, seat: 1 })
     assert.ok(!tab.snapshot.party.some(p => p.player === 1))
   } finally {
     tab?.close()
@@ -331,22 +607,25 @@ test('server applies idle retreat and release to characters restored after a res
   }
 })
 
-test('server rejects structurally invalid saved worlds without crashing', async () => {
+test('server rejects structurally invalid saved runs without crashing', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server, tab
   try {
     server = await startServer(stateFile)
-    tab = await connect(server.port)
-    await action(server.port, tab.token, { kind: 'deploy', type: -1 })
+    const { cookie } = await login(server.port)
+    const run = await createRun(server.port, cookie)
+    tab = await connect(server.port, { cookie, run: run.id })
+    await action(server.port, tab, { kind: 'deploy', type: -1 })
     await stopServer(server)
     tab.close()
-    const saved = JSON.parse(readFileSync(stateFile, 'utf8'))
+    const state = readState(stateFile)
+    const saved = state.runs.find(item => item.id === run.id)
     saved.game.party = [null]
     saved.game.towers = [null]
-    writeFileSync(stateFile, JSON.stringify(saved))
+    writeFileSync(stateFile, JSON.stringify(state))
     server = await startServer(stateFile)
-    tab = await connect(server.port)
+    tab = await connect(server.port, { cookie, run: run.id })
     assert.equal(tab.seat, 1)
     assert.equal(tab.snapshot.mode, 'journey')
     assert.equal(tab.snapshot.frontier, 1)
@@ -365,14 +644,18 @@ test('server versions static assets and reloads stale clients', async () => {
   let server
   try {
     server = await startServer(stateFile)
-    const page = await fetch('http://127.0.0.1:' + server.port + '/')
+    const { cookie } = await login(server.port)
+    const run = await createRun(server.port, cookie)
+    const page = await fetch('http://127.0.0.1:' + server.port + '/', { headers: { Cookie: cookie } })
     assert.equal(page.headers.get('cache-control'), 'no-store')
     const html = await page.text()
     const match = html.match(/src="\/client\.js\?v=([a-z0-9]+)"/)
     assert.ok(match)
     assert.ok(html.includes('"/world.js":"/world.js?v=' + match[1] + '"'))
     assert.ok(html.includes('href="/style.css?v=' + match[1] + '"'))
-    const asset = await fetch('http://127.0.0.1:' + server.port + '/world.js?v=' + match[1])
+    const asset = await fetch('http://127.0.0.1:' + server.port + '/world.js?v=' + match[1], {
+      headers: { Cookie: cookie },
+    })
     assert.equal(asset.status, 200)
     assert.equal(asset.headers.get('cache-control'), 'no-store')
     await asset.text()
@@ -381,7 +664,8 @@ test('server versions static assets and reloads stale clients', async () => {
       const req = http.get({
         host: '127.0.0.1',
         port: server.port,
-        path: '/events?v=stale',
+        path: '/events?v=stale&run=' + run.id,
+        headers: { Cookie: cookie },
       }, res => {
         res.setEncoding('utf8')
         res.once('data', chunk => {
@@ -401,14 +685,17 @@ test('server versions static assets and reloads stale clients', async () => {
   }
 })
 
-test('server ignores invalid saved worlds', async () => {
+test('server ignores invalid saved files and can start a fresh run', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server, tab
   try {
     writeFileSync(stateFile, '{broken')
     server = await startServer(stateFile)
-    tab = await connect(server.port)
+    const { cookie } = await login(server.port)
+    assert.deepEqual(await listRuns(server.port, cookie), [])
+    const run = await createRun(server.port, cookie)
+    tab = await connect(server.port, { cookie, run: run.id })
     assert.equal(tab.snapshot.mode, 'journey')
     assert.equal(tab.snapshot.frontier, 1)
     assert.equal(tab.snapshot.gold, 80)

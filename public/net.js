@@ -1,18 +1,26 @@
-// Browser connection to the server: SSE snapshots, per-tab seat/token and actions.
+// Browser connection to the server: per-run SSE snapshots, seat/token and actions.
+const RUN_KEY = 'bramblewatch.run'
+const seatKey = (runId) => 'bramblewatch.seat.' + runId
+
 export function createNet(app, handlers, version) {
-  const seatKey = 'bramblewatch.seat'
-  let events, token
-  function savedSeat() {
+  let events, token, currentRun = null, checking = false
+  function savedSeat(runId) {
     try {
-      const n = Number(sessionStorage.getItem(seatKey))
+      const n = Number(sessionStorage.getItem(seatKey(runId)))
       return Number.isInteger(n) && n > 0 ? n : null
     } catch {
       return null
     }
   }
-  function rememberSeat(n) {
+  function rememberSeat(runId, n) {
     try {
-      sessionStorage.setItem(seatKey, String(n))
+      sessionStorage.setItem(seatKey(runId), String(n))
+    } catch {}
+  }
+  function rememberRun(runId) {
+    try {
+      if (runId) sessionStorage.setItem(RUN_KEY, runId)
+      else sessionStorage.removeItem(RUN_KEY)
     } catch {}
   }
   function bind(source) {
@@ -20,47 +28,102 @@ export function createNet(app, handlers, version) {
     source.addEventListener('warning', (e) => handlers.onWarning(e.data))
     source.addEventListener('catalog', (e) => handlers.onCatalog(JSON.parse(e.data)))
     source.addEventListener('seat', (e) => {
+      if (source !== events || !currentRun) return
       app.seat = Number(e.data)
-      rememberSeat(app.seat)
-      if (new URL(source.url).searchParams.get('seat') !== String(app.seat)) connect()
+      rememberSeat(currentRun, app.seat)
+      const asked = new URL(source.url).searchParams.get('seat')
+      if (asked !== String(app.seat)) {
+        const runId = currentRun
+        connect(runId)
+      }
     })
     source.addEventListener('session', (e) => {
+      if (source !== events) return
       token = e.data
       handlers.onSession()
     })
+    source.addEventListener('deleted', () => {
+      if (source !== events) return
+      disconnect()
+      handlers.onDeleted?.('That run was deleted.')
+    })
     source.onmessage = (e) => {
+      if (source !== events) return
       app.online = true
       handlers.onSnapshot(JSON.parse(e.data))
     }
     source.onerror = () => {
+      if (source !== events) return
       app.online = false
       handlers.onError()
+      if (!app.g && currentRun && !checking) checkRun(source)
     }
   }
-  function connect() {
+  // If a join URL is stale or the run vanished, return to the lobby instead of retrying forever.
+  function checkRun(source) {
+    checking = true
+    const runId = currentRun
+    fetch('/runs')
+      .then(async (response) => {
+        if (response.status === 401) {
+          location.reload()
+          return
+        }
+        if (!response.ok) return
+        const data = await response.json()
+        if (source !== events) return
+        if (!data.runs.some((run) => run.id === runId)) {
+          disconnect()
+          handlers.onDeleted?.('That run no longer exists.')
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        checking = false
+      })
+  }
+  function connect(runId) {
     events?.close()
-    const id = savedSeat()
+    events = null
+    token = null
+    currentRun = runId
+    rememberRun(runId)
+    app.online = false
     const query = new URLSearchParams()
+    query.set('run', runId)
+    const id = savedSeat(runId)
     if (id) query.set('seat', id)
     if (version) query.set('v', version)
-    const suffix = query.toString()
-    const source = new EventSource('/events' + (suffix ? '?' + suffix : ''))
+    const source = new EventSource('/events?' + query.toString())
     events = source
     bind(source)
   }
+  function disconnect({ forget = true } = {}) {
+    events?.close()
+    events = null
+    token = null
+    currentRun = null
+    app.online = false
+    if (forget) rememberRun(null)
+  }
   async function send(kind, i, data = {}) {
-    if (!app.online) return
+    if (!app.online || !token) return
     if (app.g?.paused && kind !== 'pause') return handlers.toast('Game paused')
     try {
-      const r = await fetch('/action', {
+      const response = await fetch('/action', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ kind, i, token, ...data }),
       })
-      if (!r.ok) handlers.toast(await r.text())
+      if (!response.ok) handlers.toast(await response.text())
     } catch {
       handlers.toast('Connection interrupted')
     }
   }
-  return { connect, send }
+  return {
+    connect,
+    disconnect,
+    send,
+    currentRun: () => currentRun,
+  }
 }

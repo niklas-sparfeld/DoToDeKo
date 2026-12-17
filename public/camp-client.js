@@ -28,7 +28,7 @@ export function createCamp(app, send, openRuns) {
   let jump = false, me, yaw = 0, pitch = 0, last = 0, sent = 0, fire = false, tap = false
   let forward = 0, right = 0, aiming = null, hurtUntil = 0
   let lastHit = null, lastClock = 0
-  const playing = () => me?.hp && app.online && !app.g.paused && app.g.camp.winner === null && !$('modes').open
+  const playing = () => me?.hp && app.online && !app.g.paused && app.g.camp.winner === null && !$('lobby').open
   const crouching = () => keys.has('KeyC') || keys.has('ControlLeft') || keys.has('ControlRight')
   const walking = () => keys.has('ShiftLeft') || keys.has('ShiftRight')
   // Crouching steadies aim slightly and lowers the eye line; slow walking gives fine aim.
@@ -113,7 +113,7 @@ export function createCamp(app, send, openRuns) {
     }
   })
   document.addEventListener('keydown', e => {
-    if (!me || $('journal').open || $('modes').open || e.metaKey) return
+    if (!me || $('journal').open || $('lobby').open || $('profile').open || e.metaKey) return
     // Ctrl is an optional crouch key; keep browser-style Ctrl+P/H out of the battle hotkeys.
     if (e.code === 'KeyP' && !e.repeat && !e.ctrlKey) return $('freeze').click()
     if (e.code === 'KeyH' && !e.repeat && !e.ctrlKey) return $('redeployRanger').click()

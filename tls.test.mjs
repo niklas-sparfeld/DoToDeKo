@@ -605,17 +605,19 @@ function httpsRequest(port, { method = 'GET', path = '/', host, headers = {}, bo
   })
 }
 
-function connectHttps(port, host, seat) {
+function connectHttps(port, host, { cookie, run, seat }) {
   return new Promise((resolve, reject) => {
     const state = { seat: null, token: null }
     let ready = false, buffer = ''
+    const query = new URLSearchParams({ run })
+    if (seat != null) query.set('seat', String(seat))
     const req = https.request({
       host: '127.0.0.1',
       port,
-      path: '/events' + (seat == null ? '' : '?seat=' + seat),
+      path: '/events?' + query.toString(),
       servername: host,
       rejectUnauthorized: false,
-      headers: { Host: `${host}:${port}` },
+      headers: { Host: `${host}:${port}`, Cookie: cookie },
     }, res => {
       if (res.statusCode !== 200) return reject(new Error('SSE status ' + res.statusCode))
       res.setEncoding('utf8')
@@ -695,6 +697,7 @@ test('server --https serves TLS, accepts only https origins and creates the A re
           BRAMBLEWATCH_PUBLIC_IP: '203.0.113.55',
           BRAMBLEWATCH_IP_SYNC_MS: '0',
           BRAMBLEWATCH_CERT_CHECK_MS: '0',
+          BRAMBLEWATCH_PASSWORD: 'https-test-password',
           INTERNET_BS_API_KEY: 'test-key',
           INTERNET_BS_API_PASSWORD: 'test-pass',
           INTERNET_BS_API_BASE: `http://127.0.0.1:${apiPort}`,
@@ -720,6 +723,22 @@ test('server --https serves TLS, accepts only https origins and creates the A re
     const page = await httpsRequest(port, { path: '/', host })
     assert.equal(page.status, 200)
     assert.match(page.text, /<html/i)
+    assert.match(page.text, /name="password"/)
+    const login = await httpsRequest(port, {
+      method: 'POST',
+      path: '/login',
+      host,
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ password: 'https-test-password' }).toString(),
+    })
+    assert.equal(login.status, 303)
+    const setCookie = Array.isArray(login.headers['set-cookie'])
+      ? login.headers['set-cookie'][0] : login.headers['set-cookie']
+    const cookie = setCookie.split(';')[0]
+    assert.match(setCookie, /; Secure/)
+    const app = await httpsRequest(port, { path: '/', host, headers: { Cookie: cookie } })
+    assert.equal(app.status, 200)
+    assert.ok(app.text.includes('/client.js?v='))
     assert.match(output.text, /A record game\.example\.test -> 203\.0\.113\.55 \(added\)/)
     assert.match(output.text, /Using stored certificate for game\.example\.test/)
     const addRequest = apiRequests.find(r => r.path === '/Domain/DnsRecord/Add')
@@ -727,15 +746,28 @@ test('server --https serves TLS, accepts only https origins and creates the A re
     assert.equal(addRequest.fields.fullrecordname, host)
     assert.equal(addRequest.fields.value, '203.0.113.55')
     assert.equal(addRequest.fields.type, 'A')
+    const created = await httpsRequest(port, {
+      method: 'POST',
+      path: '/runs',
+      host,
+      headers: {
+        Cookie: cookie,
+        Origin: `https://${host}:${port}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ mode: 'journey' }),
+    })
+    assert.equal(created.status, 201)
+    const run = JSON.parse(created.text)
 
-    tab = await connectHttps(port, host)
+    tab = await connectHttps(port, host, { cookie, run: run.id })
     assert.ok(tab.seat >= 1 && tab.token)
     const payload = JSON.stringify({ token: tab.token, kind: 'deploy', type: -1 })
     const accepted = await httpsRequest(port, {
       method: 'POST',
       path: '/action',
       host,
-      headers: { Origin: `https://${host}:${port}`, 'Content-Type': 'application/json' },
+      headers: { Cookie: cookie, Origin: `https://${host}:${port}`, 'Content-Type': 'application/json' },
       body: payload,
     })
     assert.equal(accepted.status, 204)
@@ -743,14 +775,14 @@ test('server --https serves TLS, accepts only https origins and creates the A re
       method: 'POST',
       path: '/action',
       host,
-      headers: { Origin: `http://${host}:${port}`, 'Content-Type': 'application/json' },
+      headers: { Cookie: cookie, Origin: `http://${host}:${port}`, 'Content-Type': 'application/json' },
       body: payload,
     })
     assert.equal(rejected.status, 403)
     const event = await new Promise((resolve, reject) => {
       const req = https.request({
-        host: '127.0.0.1', port, path: '/events?v=stale', servername: host, rejectUnauthorized: false,
-        headers: { Host: `${host}:${port}` },
+        host: '127.0.0.1', port, path: '/events?v=stale&run=' + run.id, servername: host, rejectUnauthorized: false,
+        headers: { Host: `${host}:${port}`, Cookie: cookie },
       }, res => {
         res.setEncoding('utf8')
         res.once('data', chunk => { req.destroy(); res.destroy(); resolve(chunk) })

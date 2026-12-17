@@ -4,9 +4,9 @@ A cooperative maze defense prototype for DoToDeKo. Defend a ravine, build a maze
 
 ## Play
 
-With Node 24, run `node server.mjs` and open http://127.0.0.1:8080 in a browser. Open another tab to share control. Each connected tab counts as a player.
+With Node 24, set a shared password in `BRAMBLEWATCH_PASSWORD` (the server also reads `.env`) and run `node server.mjs`, then open http://127.0.0.1:8080 and enter the password. Open another tab to join from a second seat. Each connected tab counts as a player.
 
-For two devices, stop the local server with Ctrl+C and run `node server.mjs --lan`. Open http://HOST-IP:8080 on the second device using the host's local network IP. This binds all interfaces. Only use on a trusted network. Anyone who can reach the server can control the game. There are no accounts or private rooms.
+For two devices, stop the local server with Ctrl+C and run `node server.mjs --lan`. Open http://HOST-IP:8080 on the second device using the host's local network IP. This binds all interfaces. Only use on a trusted network. Anyone with the password is authenticated and may do everything in every run; there are no separate accounts, private rooms or run admins. On first visit, choose a nickname (stored locally in that browser), then create a run, join a running run or continue a saved one.
 
 - Deploy as a builder or one of the named heroes. Each hero can be claimed once per area. Watchers can join later with **H**.
 - Right-click to walk or attack. A right-click on blocked ground or beyond the map sends you to the nearest reachable point. Hold **Space** to follow. Left-clicking empty ground with no tool selected leaves movement orders unchanged.
@@ -24,6 +24,7 @@ For friends on other networks, serve the game over HTTPS on a domain whose A rec
 Put the domain and internet.bs API credentials in the git-ignored `.env` at the repo root, or pass the host and zone on the command line:
 
 ```
+BRAMBLEWATCH_PASSWORD=...
 INTERNET_BS_API_KEY=...
 INTERNET_BS_API_PASSWORD=...
 BRAMBLEWATCH_HOST=bramblewatch.example.com
@@ -43,7 +44,9 @@ Add `--staging` to use Let's Encrypt's staging directory for a dry run (staging 
 
 ## Runs
 
-The **Menu** button at the top opens the main menu. From there you can restart the current shared run, start a new mode or read the rules. Restarting or changing modes clears the current run for all players. In Journey, a lost run instead retries from the last area reveal with the gold, health, towers, upgrades and relics saved at that moment; the relic choice opens again and progress made since the reveal is rolled back.
+Runs are persistent and independent. The server keeps every run's world, seats, gold, health, towers, upgrades, journal and checkpoints separately in `.bramblewatch-state.json`. On joining, the lobby lets you create a new run, join a run that is running, or continue a stopped one. Runs get sensible default names, and anyone authenticated can rename or delete them. Each run lists its start date, last-played date and simulated run time. A run is simulated only while at least one player is in it and stops otherwise. Refreshing a tab returns to its remembered run and seat. Use the lobby's **Player** button to change your local nickname.
+
+The **Menu** button at the top opens the main menu. From there you can restart the current run, leave or switch to another run, or read the rules. Restarting the current run clears it for all players, while other runs are untouched. In Journey, a lost run instead retries from the last area reveal with the gold, health, towers, upgrades and relics saved at that moment; the relic choice opens again and progress made since the reveal is rolled back.
 
 - **Journey** starts in the Ravine. Deploy a builder and click the gold marker on the abandoned outpost. **Copy plans** gives everyone Watchtower and Ember and starts the planning countdown. Defend four waves per sector. Recover the Spire and level II upgrades at Mosswood Pass, then level III upgrades in the Old Foundry. Meet the Wardens on the Sunken Road and press **H** to switch to a hero. Press **J** or use Menu → Expedition journal in the overhead view to reread entries and inspect plans. Discoveries survive retries and reconnects. Older saves keep their original sequence and full roster. Escort your heroes and creeps down the Sunken Road and destroy the enemy nexus. Win the Timberwatch flag battle to reveal the next Ravine. Existing saves keep their original bends with a wider valley floor. The map continues indefinitely, growing to the left as new land is revealed on the side enemies enter from. Raiders enter each sector from its left-hand portal and march right to the keep, and each new sector opens just beyond that portal. The whole world shares one treasury, one health pool, one relic list, one party and one set of defenses. Choose a new role on entering and leaving Timberwatch. The first team relic picked at each other crossing applies to everyone for the rest of the run. Clockwork speeds construction, Quickdraw shortens basic attack cooldowns and Treasury grants 20 gold now and 20 more whenever the frontier expands.
   - Pan freely across the entire revealed map or drag the strip above the minimap. The teal dot marks your character. Right-click ground anywhere on the revealed map to walk there. Hold **Space** to follow.

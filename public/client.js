@@ -11,6 +11,8 @@ import { createHud } from './hud.js'
 import { createInput } from './input.js'
 import { createCamp } from './camp-client.js'
 import { createNet } from './net.js'
+import { createProfile } from './profile.js'
+import { createLobby } from './lobby.js'
 
 const assets = new URL(import.meta.url).searchParams.get('v')
 const $ = (id) => document.getElementById(id)
@@ -34,6 +36,7 @@ const app = {
   keys: new Set(),
   arrows: new Set(),
 }
+let lobby = null
 let timer
 function toast(msg) {
   clearTimeout(timer)
@@ -78,10 +81,37 @@ window.onresize = resize
 view.rotate(-Math.PI / 6, 50 * Math.PI / 180)
 view.z = Math.min(2.5, Math.max(1.35, innerWidth / 565))
 view.move(...view.center(START + Math.min(7, Math.floor(innerWidth / view.z / 74))))
+function clearRunState() {
+  resetView()
+  app.g = undefined
+  app.hero = false
+  app.seat = undefined
+  app.online = false
+  app.type = 0
+  app.tool = null
+  $('paused').hidden = true
+  $('camp').hidden = true
+  $('camp').classList.remove('playing')
+  for (const id of ['deploy', 'journal', 'menu']) {
+    const dialog = $(id)
+    if (dialog.open) dialog.close()
+  }
+  if (help.open) help.close()
+  try {
+    if (document.pointerLockElement) document.exitPointerLock()
+    if (document.fullscreenElement) document.exitFullscreen?.()?.catch?.(() => {})
+    navigator.keyboard?.unlock?.()
+  } catch {}
+}
+function leaveToLobby(message = '') {
+  net.disconnect({ forget: true })
+  clearRunState()
+  lobby?.open({ message })
+}
 function openRuns() {
   if (app.g?.paused) return
   app.keys.clear()
-  $('modes').showModal()
+  leaveToLobby()
 }
 $('help').onclick = () => {
   if (app.g?.paused) return
@@ -108,14 +138,8 @@ $('howTo').onclick = () => {
   $('help').click()
 }
 $('menu').addEventListener('close', () => {
-  if (app.g && !app.g.paused && app.g.reward && !draft.open && !help.open && !$('modes').open) openDraft()
+  if (app.g && !app.g.paused && app.g.reward && !draft.open && !help.open && !lobby?.isOpen()) openDraft()
 })
-for (const button of $('modes').querySelectorAll('[data-mode]')) {
-  button.onclick = () => {
-    $('modes').close()
-    net.send('mode', null, { mode: button.dataset.mode })
-  }
-}
 $('runs').onclick = openRuns
 $('pause').onclick = () => net.send(ended() ? 'reset' : 'pause', null, ended() ? {} : { paused: !app.g.paused })
 
@@ -242,6 +266,7 @@ function handleSession() {
   app.tool = null
 }
 function handleSnapshot(snapshot) {
+  if (lobby?.isOpen()) lobby.close()
   if (pendingCatalog) {
     const data = pendingCatalog
     pendingCatalog = null
@@ -320,15 +345,22 @@ function handleSnapshot(snapshot) {
 function handleError() {
   app.online = false
   app.keys.clear()
-  if (app.g?.hero.type === 'ranger') camp.update()
+  if (!app.g) return
+  if (app.g.hero.type === 'ranger') camp.update()
   else hud.update()
 }
+function handleDeleted(message) {
+  clearRunState()
+  lobby?.open({ message: message || 'That run was deleted.' })
+}
 
+const profile = createProfile()
 const net = createNet(app, {
   onWarning: (msg) => toast(msg),
   onCatalog: handleCatalog,
   onSession: handleSession,
   onSnapshot: handleSnapshot,
+  onDeleted: handleDeleted,
   onError: handleError,
   toast,
 }, assets)
@@ -347,5 +379,40 @@ createInput(app, {
   focus,
   fit,
 })
-net.connect()
+lobby = createLobby({
+  profile,
+  onJoin: (runId) => {
+    clearRunState()
+    net.connect(runId)
+  },
+})
+async function resumeRun() {
+  let runId = null
+  try {
+    runId = sessionStorage.getItem('bramblewatch.run')
+  } catch {}
+  if (!runId) return false
+  let exists = false
+  try {
+    exists = await lobby.hasRun(runId)
+  } catch {}
+  if (!exists) {
+    try {
+      sessionStorage.removeItem('bramblewatch.run')
+    } catch {}
+    return false
+  }
+  clearRunState()
+  net.connect(runId)
+  return true
+}
+async function boot() {
+  const start = async () => {
+    if (await resumeRun()) return
+    lobby.open()
+  }
+  if (!profile.current()) profile.open({ optional: false, onDone: () => { start() } })
+  else await start()
+}
 requestAnimationFrame(render)
+boot()

@@ -643,7 +643,6 @@ dialog::backdrop {
   font: bold 14px system-ui;
   white-space: nowrap;
 }
-#modes [data-mode],
 .menu-list button {
   display: block;
   width: 100%;
@@ -658,7 +657,6 @@ dialog::backdrop {
   font-weight: 500;
   margin-top: 3px;
 }
-#modes h2,
 #menu h2 { margin: 0 }
 #menu {
   width: min(380px, 92vw);
@@ -938,4 +936,122 @@ body:has(#camp:not([hidden])) #toast { z-index: 6 }
   #entryDate { margin-top: 12px }
   #entryTitle { font-size: 24px }
   #etching { max-height: 9vh }
+}
+
+/* Lobby, run list and local profile */
+#lobby {
+  width: min(720px, 95vw);
+  max-width: min(720px, 95vw);
+  max-height: 92dvh;
+  overflow: auto;
+  padding: 22px;
+}
+.lobby-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.lobby-head h2, #profile h2 { margin: 2px 0 0; font: bold 28px Georgia, serif; }
+.lobby-head small { color: var(--gold); font: bold 11px system-ui; letter-spacing: 1.8px; text-transform: uppercase; }
+button.plain {
+  padding: 7px 10px;
+  color: #d3ded7;
+  font: bold 12px system-ui;
+  background: #17262e;
+  border-color: #5d513c;
+}
+.lobby-status {
+  margin: 6px 0 12px;
+  padding: 8px 11px;
+  border: 1px solid #8a6b3d;
+  border-radius: 4px;
+  background: #131f26;
+  color: #ffda83;
+  font: bold 13px system-ui;
+}
+.lobby-section { margin-top: 16px; }
+.lobby-section h3 {
+  margin: 0 0 8px;
+  color: var(--gold);
+  font: bold 16px Georgia, serif;
+}
+.lobby-section h3 small { display: inline; margin-left: 7px; color: #c9dcd4; font: 500 12px system-ui; }
+.run-list { display: grid; gap: 8px; }
+.run-empty {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px dashed #5c5b4f;
+  border-radius: 4px;
+  color: #b9c7c3;
+  font: 13px system-ui;
+}
+.run-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 12px;
+  border: 1px solid #5a503f;
+  border-left: 4px solid #635a48;
+  border-radius: 4px;
+  background: #101c23cc;
+}
+.run-card.running { border-left-color: #4ee0b9; background: #11262acc; }
+.run-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.run-top strong { color: #fff0cd; font: bold 18px Georgia, serif; overflow-wrap: anywhere; }
+.run-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font: bold 10px/1.4 system-ui;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.run-badge.live { color: #08221c; background: #63ecbf; text-shadow: none; }
+.run-badge.idle { color: #d4d7cb; background: #2b3a41; }
+.run-mode { margin-top: 3px; color: #ffda83; font: bold 12px system-ui; }
+.run-meta { display: flex; flex-wrap: wrap; gap: 3px 14px; margin-top: 5px; color: #c9dcd4; font: 12px system-ui; }
+.run-meta b { margin-right: 5px; color: #a99b7e; font-weight: 600; }
+.run-actions { display: flex; flex-direction: column; gap: 5px; min-width: 88px; }
+.run-actions button { padding: 7px 10px; font: bold 12px system-ui; }
+.run-actions button.primary {
+  color: #35200d;
+  text-shadow: 0 1px #fff3;
+  background: linear-gradient(#ffe49b, #e5ac4e);
+  border-color: #ffdb82;
+}
+.run-actions button.danger { color: #ffb1a4; border-color: #7d4d46; background: #2d1d1e; }
+.create-run { margin: 0; }
+.create-fields { display: grid; grid-template-columns: minmax(140px, 0.65fr) minmax(0, 1.35fr); gap: 10px; }
+.create-run label, #profileForm label {
+  display: grid;
+  gap: 4px;
+  color: #ffda83;
+  font: bold 12px system-ui;
+}
+.create-run input, .create-run select, #profileForm input {
+  width: 100%;
+  padding: 9px 10px;
+  color: #fff0cd;
+  background: #0d171c;
+  border: 1px solid #916d3b;
+  border-radius: 4px;
+  font: 15px system-ui;
+  user-select: text;
+}
+.create-run select { cursor: pointer; }
+.run-hint { display: block; margin: 7px 0 10px; color: #c9dcd4; font: 12px system-ui; }
+.create-run button { padding: 8px 14px !important; font-size: 14px !important; }
+.lobby-foot { display: flex; justify-content: flex-end; margin-top: 16px; }
+#profile { width: min(380px, 93vw); }
+.dialog-note { margin: 6px 0 14px; color: #d3ded7; font-size: 14px; }
+#profileForm { display: grid; gap: 12px; }
+.profile-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.profile-actions button { padding: 9px 14px; font-size: 15px; }
+@media (max-width: 560px) {
+  .run-card { grid-template-columns: 1fr; }
+  .run-actions { flex-direction: row; flex-wrap: wrap; }
+  .run-actions button { flex: 1; }
+  .create-fields { grid-template-columns: 1fr; }
 }

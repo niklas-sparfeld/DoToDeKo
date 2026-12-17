@@ -229,7 +229,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft }
         app.reopenDraft = true
         draft.close()
       }
-      if ($('modes').open) $('modes').close()
+      if ($('lobby').open) $('lobby').close()
       if ($('menu').open) $('menu').close()
       if (help.open) help.close()
     } else if (app.reopenDraft) {
@@ -237,11 +237,12 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft }
       if (!ended() && (!g.hero.active || g.hero.respawn || g.reward)) openDraft()
     }
     $('paused').hidden = !g.paused
-    if (g.reward && !g.paused && !draft.open && !help.open && !$('modes').open && !$('menu').open) openDraft()
+    if (g.reward && !g.paused && !draft.open && !help.open && !$('lobby').open && !$('menu').open) openDraft()
     $('menuButton').disabled = !online || g.paused
     $('help').disabled = g.paused
     $('menuButton').title = g.relics.map((n, i) => n ? relics[i][0] + ' ×' + n : '').filter(Boolean).join(' · ')
-    $('runInfo').textContent = modeNames[g.mode] + (g.mode === 'journey' ? ' · Frontier ' + g.frontier : '') + ' · ' +
+    $('runInfo').textContent = (g.run?.name ? g.run.name + ' · ' : '') +
+      modeNames[g.mode] + (g.mode === 'journey' ? ' · Frontier ' + g.frontier : '') + ' · ' +
       (areaName(g) ?? areas[g.area] ?? 'Mosswood Pass')
     $('restart').disabled = !online || g.paused
     const retry = ended() && g.mode === 'journey'
