@@ -44,11 +44,15 @@ const stateFile = process.env.BRAMBLEWATCH_STATE ||
 const catalogKey = (data = rules) => createHash('sha256').update(JSON.stringify(data)).digest('hex')
 function compatibleCatalog(key, savedGame) {
   const { journal, ...legacy } = rules
+  const { maxBuildings, ...previousWave } = rules.wave
+  const previousRules = { ...rules, wave: previousWave }
   // The three-flag update only changed the final journal hint, not the saved rules.
   const previousJournal = journal.map((entry, i) => i === 4 ? { ...entry,
     hint: 'Join teal. Outnumber the enemy in the ring and hold the flag for 30 seconds.' } : entry)
-  return (savedGame?.discovered == null && key === catalogKey(legacy)) ||
-    key === catalogKey({ ...rules, journal: previousJournal }) ||
+  // The building cap added a catalog field without invalidating existing towers.
+  return (savedGame?.discovered == null && key === catalogKey({ ...legacy, wave: previousWave })) ||
+    key === catalogKey({ ...previousRules, journal: previousJournal }) ||
+    key === catalogKey(previousRules) ||
     key === catalogKey()
 }
 

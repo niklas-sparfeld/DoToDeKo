@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import http from 'node:http'
 import net from 'node:net'
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -9,6 +10,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { START, W } from './public/game.js'
 import { heroStats } from './public/config.js'
+import { readCatalog } from './catalog.mjs'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const PASSWORD = 'test-password-123'
@@ -618,6 +620,38 @@ test('server persists multiple runs independently across restarts and migrates o
   } finally {
     tabA?.close()
     tabB?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('server restores runs saved before the building cap catalog field', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, tab
+  try {
+    server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
+    const run = await createRun(server.port, cookie, 'forest')
+    tab = await connect(server.port, { cookie, run: run.id })
+    assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
+    assert.equal(await action(server.port, tab, { kind: 'build', i: START + 25 }), 204)
+    await stopServer(server)
+    tab.close()
+    const state = readState(stateFile)
+    const legacy = readCatalog()
+    delete legacy.wave.maxBuildings
+    state.runs.find(item => item.id === run.id).catalog =
+      createHash('sha256').update(JSON.stringify(legacy)).digest('hex')
+    writeFileSync(stateFile, JSON.stringify(state))
+
+    server = await startServer(stateFile)
+    assert.equal((await listRuns(server.port, cookie)).length, 1)
+    tab = await connect(server.port, { cookie, run: run.id, seat: 1 })
+    assert.equal(tab.snapshot.towers.length, 1)
+    assert.equal(tab.snapshot.towers[0].i, START + 25)
+  } finally {
+    tab?.close()
     if (server) await stopServer(server)
     rmSync(dir, { recursive: true, force: true })
   }
