@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import http from 'node:http'
 import net from 'node:net'
@@ -353,6 +354,31 @@ test('server rejects invalid and unknown Host headers without crashing', async (
   }
 })
 
+test('server batches player commands even when simulation ticks are paused', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, a, b
+  try {
+    server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
+    const run = await createRun(server.port, cookie)
+    a = await connect(server.port, { cookie, run: run.id })
+    b = await connect(server.port, { cookie, run: run.id })
+    const savedGame = () => savedRun(stateFile, run.id).game
+    assert.equal(await action(server.port, a, { kind: 'pause', paused: true }), 204)
+    assert.equal(savedGame().paused, true)
+    const deploy = tab => action(server.port, tab, { kind: 'deploy', type: -1 })
+    assert.deepEqual(await Promise.all([deploy(a), deploy(b)]), [204, 204])
+    assert.equal(savedGame().party.length, 0)
+    await waitFor(() => savedGame().party.length === 2)
+  } finally {
+    a?.close()
+    b?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('server persists a run and its tab seats across restarts', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
@@ -558,7 +584,7 @@ test('server keeps runs independent and supports listing, renaming and deleting'
     assert.equal(running.find(run => run.id === run1.id).players, 1)
     assert.equal(running.find(run => run.id === run2.id).players, 1)
     assert.equal(running.find(run => run.id === run3.id).players, 0)
-    assert.equal(savedRun(stateFile, run2.id).game.party.some(p => p.player === 1), true)
+    await waitFor(() => savedRun(stateFile, run2.id).game.party.some(p => p.player === 1))
     assert.equal(savedRun(stateFile, run1.id).game.towers.length, 0)
 
     const renamed = await api(server.port, cookie, '/runs/' + run2.id, {
@@ -730,7 +756,7 @@ test('server keeps a seat and character across a page reload', async () => {
     tab = await connect(server.port, { cookie, run: run.id })
     assert.equal(tab.seat, 1)
     assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
-    assert.ok(savedRun(stateFile, run.id).game.party.some(p => p.player === 1 && p.type === -1))
+    await waitFor(() => savedRun(stateFile, run.id).game.party.some(p => p.player === 1 && p.type === -1))
 
     tab.close()
     tab = await connect(server.port, { cookie, run: run.id, seat: 1 })
@@ -756,9 +782,8 @@ test('server retreats an idle character before freeing it after the grace period
     tab = await connect(server.port, { cookie, run: run.id })
     assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
     assert.equal(await action(server.port, tab, { kind: 'move', i: START + 6 }), 204)
-    assert.ok(savedHero(run.id).destination)
-
     tab.close()
+    await waitFor(() => savedHero(run.id)?.destination)
     await waitFor(() => savedHero(run.id) && !savedHero(run.id).destination)
     const retreated = savedHero(run.id)
     assert.equal(retreated.hp, heroStats(retreated).hp)
@@ -804,8 +829,7 @@ test('server frees building slots after combat sales across disconnects and rest
     tab = await connect(server.port, { cookie, run: run.id, seat: 1 })
     assert.equal(tab.seat, 1)
     assert.equal(await action(server.port, tab, { kind: 'sell', i: pad }), 204)
-    const afterSale = savedRun(stateFile, run.id).game
-    assert.equal(afterSale.towers.length, 0)
+    await waitFor(() => savedRun(stateFile, run.id).game.towers.length === 0)
 
     tab.close()
     await waitFor(() => savedRun(stateFile, run.id).game.party.length === 0)
@@ -816,6 +840,7 @@ test('server frees building slots after combat sales across disconnects and rest
     assert.equal(tab.snapshot.party.length, 0)
     assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
     assert.equal(await action(server.port, tab, { kind: 'build', i: pad }), 204)
+    await waitFor(() => savedRun(stateFile, run.id).game.towers.length === 1)
     const afterRestart = savedRun(stateFile, run.id).game
     assert.equal(afterRestart.towers.length, 1)
     assert.equal(afterRestart.towers[0].owner, 1)
@@ -872,8 +897,8 @@ test('server applies idle retreat and release to characters restored after a res
     assert.equal(await action(server.port, tab, { kind: 'mode', mode: 'forest' }), 204)
     assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
     assert.equal(await action(server.port, tab, { kind: 'move', i: START + 6 }), 204)
-    assert.ok(savedParty()?.destination)
     await stopServer(server)
+    assert.ok(savedParty()?.destination)
     tab.close()
     server = await startServer(stateFile, env)
     tab = await connect(server.port, { cookie, run: run.id })
@@ -952,6 +977,9 @@ test('server reloads an edited catalog on replay and sends it with the restored 
     assert.equal(await action(server.port, tab, { kind: 'reset' }), 204)
     freshTab = await connect(server.port, { cookie, run: run.id })
     assert.equal(freshTab.catalog.wave.gold, 123)
+    const hash = createHash('sha256').update(JSON.stringify(freshTab.catalog)).digest('hex')
+    assert.notEqual(hash, saved.catalog)
+    assert.equal(savedRun(stateFile, run.id).catalog, hash)
     assert.equal(freshTab.snapshot.phase, 'plan')
     assert.equal(freshTab.snapshot.frontier, 1)
     assert.equal(freshTab.snapshot.seed, seed)

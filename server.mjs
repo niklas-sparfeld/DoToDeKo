@@ -42,7 +42,15 @@ const STATE_VERSION = 4
 const stateFile = process.env.BRAMBLEWATCH_STATE ||
   fileURLToPath(new URL('.bramblewatch-state.json', import.meta.url))
 // Catalog edits reconcile through restoreState instead of invalidating saved worlds.
-const catalogKey = (data = rules) => createHash('sha256').update(JSON.stringify(data)).digest('hex')
+// configure() replaces the rules object on reload and restores it on rollback.
+let hashedRules, catalogHash
+function catalogKey() {
+  if (hashedRules !== rules) {
+    catalogHash = createHash('sha256').update(JSON.stringify(rules)).digest('hex')
+    hashedRules = rules
+  }
+  return catalogHash
+}
 
 // Password login uses a signed, expiring cookie so sessions survive server restarts.
 const AUTH_COOKIE = 'bramblewatch_auth'
@@ -258,6 +266,7 @@ function runInfo(run) {
 }
 function writeState() {
   try {
+    const catalog = catalogKey()
     const saved = []
     for (const run of runs.values()) {
       const { game, checkpoint } = snapshotState(run.game)
@@ -269,7 +278,7 @@ function writeState() {
         playedMs: run.playedMs,
         createdBy: run.createdBy,
         lastPlayedBy: run.lastPlayedBy,
-        catalog: catalogKey(),
+        catalog,
         serial: run.serial,
         names: Object.fromEntries(run.names),
         game,
@@ -767,7 +776,8 @@ const route = async (req, res) => {
       const player = run.names.get(session.seat)
       if (player) run.lastPlayedBy = player
       run.lastPlayedAt = Date.now()
-      saveNow()
+      if (kind === 'reset' || kind === 'mode' || kind === 'pause') saveNow()
+      else saveSoon()
       broadcast(run)
       return reply(204, '')
     } catch {
