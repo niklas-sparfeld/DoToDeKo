@@ -6,7 +6,7 @@ import {
 } from './public/game.js'
 import { plannedBuilds, ghostBlocked } from './public/actions.js'
 import { buildingCap, onward, retreat } from './public/state.js'
-import { rules, waveSize, heroStats } from './public/config.js'
+import { rules, waveSize, heroStats, configure } from './public/config.js'
 import { treeAt, lanePath, y, regionX, cell } from './public/world.js'
 import { routeFor } from './public/pathing.js'
 import { validate } from './catalog.mjs'
@@ -483,6 +483,36 @@ test('built counter totals personal buildings across waves and sales', () => {
   assert.equal(builtBuilds(g, 1), 1)
   assert.equal(play(g, { kind: 'build', i: first }), undefined)
   assert.equal(builtBuilds(g, 1), 2)
+})
+
+test('revealing a Journey frontier adds building slots without selling old towers', () => {
+  const original = rules,
+    c = structuredClone(original)
+  c.wave.maxBuildings = 1
+  validate(c)
+  try {
+    configure(c)
+    const g = fresh('journey', 1, 1)
+    assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
+    discover(g)
+    walkTo(g, tile(g, 1, START + 14 + W))
+    assert.equal(buildingCap(g), 2)
+    assert.equal(play(g, { kind: 'build', i: tile(g, 1, START + 14) }), undefined)
+    assert.equal(play(g, { kind: 'build', i: tile(g, 1, START + 14 - W) }), undefined)
+    assert.equal(play(g, { kind: 'build', i: tile(g, 1, START + 13) }), 'Building limit reached')
+
+    onward(g)
+    assert.equal(play(g, { kind: 'relic', slot: 1 }), undefined)
+    discover(g)
+    assert.equal(g.frontier, 2)
+    assert.equal(buildingCap(g), 4)
+    walkTo(g, tile(g, 2, START + 8))
+    assert.equal(play(g, { kind: 'build', i: tile(g, 2, START + 6) }), undefined)
+    assert.equal(play(g, { kind: 'build', i: tile(g, 2, START + 6 + W) }), undefined)
+    assert.equal(play(g, { kind: 'build', i: tile(g, 2, START + 6 + 2 * W) }), 'Building limit reached')
+  } finally {
+    configure(original)
+  }
 })
 
 test('construction charges survive departures, combat sales and snapshot restores', () => {
@@ -1238,8 +1268,6 @@ test('fresh Journeys defend the Ravine, maze in Mosswood, defend the Foundry and
       ? [0, 1, -1, -2].flatMap(dx => [-1, 0].map(dy => START + 14 + dx + dy * W))
       : [0, W, 2 * W, 3 * W, -W, 3 + 3 * W, 3 + 4 * W, 3 + 5 * W].map(offset => START + 6 + offset)
     walkTo(g, tile(g, g.frontier, START + (g.frontier === 3 ? 14 + 2 * W : area === 'ravine' ? 14 + W : 8)))
-    while (g.towers.length + sites.length > buildingCap(g))
-      assert.equal(play(g, { kind: 'sell', i: g.towers.at(-1).i }), undefined)
     for (const i of sites) assert.equal(play(g, { kind: 'build', i: tile(g, g.frontier, i) }), undefined)
     for (let wave = 0; wave < rules.wave.forest.length; wave++) {
       assert.equal(g.wave, wave)
