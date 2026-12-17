@@ -450,7 +450,7 @@ button:disabled {
 }
 .vitals-stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 4px;
   margin-top: 1px;
   padding-top: 6px;
@@ -1194,8 +1194,33 @@ dialog::backdrop {
 }
 #roster button:enabled:hover { border-color: var(--accent); background: #35504f }
 #roster strong { font: bold 18px Georgia, serif }
-#roster span { float: right; color: var(--gold); font: bold 13px system-ui }
-#roster small { font: 13px system-ui; color: #c9dcd4 }
+#roster button > span { float: right; color: var(--gold); font: bold 13px system-ui }
+#roster button > small { font: 13px system-ui; color: #c9dcd4 }
+#roster .card-stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid #74624466;
+}
+#roster .card-stats span {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+}
+#roster .card-stats b {
+  font: bold 12px/1 system-ui;
+  color: #fff0cd;
+  font-variant-numeric: tabular-nums;
+}
+#roster .card-stats small {
+  margin: 0;
+  font: bold 8px/1 system-ui;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #9fb0aa;
+}
 #deploy footer { display: flex; justify-content: space-between }
 #deployHint { margin-top: 16px; font-size: 13px; color: #ffda83 }
 @media (max-width: 500px) {

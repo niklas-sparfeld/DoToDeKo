@@ -1,5 +1,5 @@
 import {
-  rules, waves, currentWave, waveSize, waveSummary, heroStats, heroAttackDamage, heroAttackSpeed,
+  rules, waves, currentWave, waveSize, waveSummary, heroStats, heroAttackDamage, heroAttackSpeed, heroArmor,
   skillDef, skillRank, skillRankLevel, levelOf, xpForLevel, xpScale, expectedLevel, laneGoldScale,
 } from './config.js'
 import { lightHud } from './light-ui.js'
@@ -353,6 +353,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       $('attackDamage').textContent = heroAttackDamage(h)
       $('attackSpeed').textContent = heroAttackSpeed(h, g).toFixed(2) + '/s'
       $('attackRange').textContent = stats.range
+      $('attackArmor').textContent = heroArmor(h) + '%'
     }
     if (isHero) {
       const need = xpForLevel(level)

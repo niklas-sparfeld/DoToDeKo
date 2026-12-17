@@ -396,6 +396,10 @@ export function heroAttackSpeed(h, g) {
   const delay = Math.max(3, heroStats(h).delay - buffTotal(g, 'strike'))
   return 20 / delay
 }
+export function heroArmor(h) {
+  const gear = rules.loadouts.items[h.item] ?? {}
+  return Math.min(95, (heroStats(h).armor ?? 0) + (gear.armor ?? 0))
+}
 export const skill = (h, slot = 0) => rankedSkill(skillDef(h, slot), Math.max(1, skillRank(h, slot)))
 export function buffTotal(g, key) {
   const found = g?.exploration?.found

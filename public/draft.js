@@ -37,15 +37,43 @@ export function createDraft(app, { send }) {
     draftKey = key
     const list = $('roster')
     list.replaceChildren()
-    function card(name, detail, color, label, action) {
+    function combatStats(stats) {
+      const damage = (stats.attack ?? 0) + (stats.magic ?? 0)
+      return [
+        ['HP', stats.hp, 'Health'],
+        ['Armor', (stats.armor ?? 0) + '%', 'Physical damage reduction'],
+        ['Damage', damage, 'Basic attack damage per hit'],
+        ['Speed', (20 / stats.delay).toFixed(2) + '/s', 'Basic attacks per second'],
+        ['Range', stats.range, 'Attack range in tiles'],
+      ]
+    }
+    function card(name, detail, color, label, action, statList = []) {
       const button = document.createElement('button')
       button.disabled = !action
       button.style.setProperty('--accent', color)
-      for (const [tag, value] of [['strong', name], ['span', label], ['small', detail]]) {
+      for (const [tag, value] of [['strong', name], ['span', label]]) {
         const el = document.createElement(tag)
         el.textContent = value
         button.append(el)
       }
+      if (statList.length) {
+        const row = document.createElement('div')
+        row.className = 'card-stats'
+        for (const [name, value, title] of statList) {
+          const cell = document.createElement('span')
+          cell.title = title
+          const b = document.createElement('b')
+          b.textContent = value
+          const caption = document.createElement('small')
+          caption.textContent = name
+          cell.append(b, caption)
+          row.append(cell)
+        }
+        button.append(row)
+      }
+      const small = document.createElement('small')
+      small.textContent = detail
+      button.append(small)
       button.onclick = action
       list.append(button)
     }
@@ -75,7 +103,7 @@ export function createDraft(app, { send }) {
         } : taken ? null : () => {
           if (mine) draft.close()
           else send('deploy', null, { type })
-        })
+        }, combatStats(stats))
     }
   }
   function openDraft() {
