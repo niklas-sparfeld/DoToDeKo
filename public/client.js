@@ -6,7 +6,7 @@ import { inspect } from './choices.js'
 import { preview, planPreview } from './actions.js'
 import { draw, render as renderWorld } from './art.js'
 import { minimap } from './mapart.js'
-import { camera, minimapFocus } from './camera.js'
+import { camera, minimapFocus, resetMinimapView } from './camera.js'
 import { areas, createDraft } from './draft.js'
 import { createDefeat } from './defeat.js'
 import { createHud } from './hud.js'
@@ -38,6 +38,7 @@ const app = {
   drag: null,
   keys: new Set(),
   arrows: new Set(),
+  miniView: resetMinimapView(),
 }
 let lobby = null
 let overview = null
@@ -89,6 +90,7 @@ view.z = Math.min(2.5, Math.max(1.35, innerWidth / 565))
 view.move(...view.center(START + Math.min(7, Math.floor(innerWidth / view.z / 74))))
 function clearRunState() {
   resetView()
+  resetMinimapView(app.miniView)
   defeat?.reset()
   worldMap?.close()
   app.g = undefined
@@ -249,6 +251,11 @@ function render(now) {
       view.z,
       view.w,
       view.h,
+      app.miniView.angle,
+      app.miniView.tilt,
+      app.miniView.zoom,
+      app.miniView.panX,
+      app.miniView.panY,
       Math.floor(now / 60),
     ]
     if (frame.some((value, j) => value !== lastFrame?.[j])) {
@@ -265,7 +272,7 @@ function render(now) {
         hero && pointer ? view.world(pointer.clientX, pointer.clientY) : null,
       )
       journal.position()
-      minimap(mini, g, minimapFocus(g, view))
+      minimap(mini, g, minimapFocus(g, view), app.miniView)
       if (worldMap?.isOpen()) worldMap.update()
       if (!strip.hidden) journeyView()
       lastFrame = frame
@@ -331,7 +338,10 @@ function handleSnapshot(snapshot) {
     draft.close()
     centerOnJoin = !!mine
   }
-  if (snapshot.phase === 'lost') draft.close()
+  if (snapshot.phase === 'lost') {
+    draft.close()
+    worldMap?.close()
+  }
   if (app.selected.length) {
     const byTile = new Map(snapshot.towers.map((t) => [t.i, t]))
     app.selected = app.selected

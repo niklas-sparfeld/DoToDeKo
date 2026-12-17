@@ -4,7 +4,7 @@ import { W, H, START, END } from './public/game.js'
 import { regionX } from './public/world.js'
 import {
   localView, center, surfaceCenter, tile, camera, width, height, project, ground, pickEnemy, heroPlates,
-  minimapTransform, localMinimapTransform, minimapFocus, worldRegion, overviewMargin,
+  minimapTransform, localMinimapTransform, minimapFocus, worldRegion, overviewMargin, minimapTilt,
 } from './public/camera.js'
 
 test('all tile centers and inner diamond edges pick the right tile', () => {
@@ -189,6 +189,35 @@ test('world overview fits the whole revealed map and minimap focus follows the h
   assert.deepEqual(minimapFocus({ width: 3 * W, hero: { a: 5.5, b: 7.25 } }, view), [5.5, 7.25])
   assert.deepEqual(minimapFocus({ width: 3 * W, hero: {} }, view), [17, 8])
   assert.deepEqual(minimapFocus({ width: W, hero: null }), [15, 10])
+})
+test('minimap zoom, pan and rotation reuse the camera projection and overview margins support HUD insets', () => {
+  const g = { width: W, mode: 'forest', area: 'forest', depth: 1 }
+  const flatView = { angle: 0, tilt: minimapTilt, zoom: 1, panX: 0, panY: 0 }
+  const base = localMinimapTransform(g, 480, 240, [15, 10], 8, flatView)
+  const rotated = localMinimapTransform(g, 480, 240, [15, 10], 8, { ...flatView, angle: -0.6, tilt: 0.95, zoom: 1 })
+  assert.notDeepEqual([rotated.scale, rotated.ox, rotated.oy], [base.scale, base.ox, base.oy])
+  for (const [u, v] of [[-0.5, -0.5], [W - 0.5, -0.5], [-0.5, H - 0.5], [W - 0.5, H - 0.5]]) {
+    const [a, b] = rotated.point(u, v)
+    assert.ok(a >= 8 - 1e-6 && a <= 472 + 1e-6)
+    assert.ok(b >= 8 - 1e-6 && b <= 232 + 1e-6)
+    const [wu, wv] = rotated.toWorld(a, b)
+    assert.ok(Math.hypot(wu - u, wv - v) < 1e-9)
+  }
+  const zoomed = localMinimapTransform(g, 480, 240, [15, 10], 8, { angle: 0, tilt: minimapTilt, zoom: 2, panX: 15, panY: -10 })
+  assert.ok(Math.abs(zoomed.scale - base.scale * 2) < 1e-9)
+  const [px, py] = zoomed.point(15, 10)
+  const [bx, by] = base.point(15, 10)
+  assert.ok(Math.hypot(px - (240 + 15), py - (120 - 10)) < 1e-9)
+  assert.ok(Math.hypot(bx - 240, by - 120) < 1e-9)
+  const [wu, wv] = zoomed.toWorld(px, py)
+  assert.ok(Math.hypot(wu - 15, wv - 10) < 1e-9)
+  const insets = { top: 100, right: 300, bottom: 50, left: 20 }
+  const full = minimapTransform(g, 1200, 600, insets)
+  for (const [u, v] of [[-0.5, -0.5], [W - 0.5, -0.5], [-0.5, H - 0.5], [W - 0.5, H - 0.5]]) {
+    const [a, b] = full.point(u, v)
+    assert.ok(a >= 20 - 1e-6 && a <= 900 + 1e-6)
+    assert.ok(b >= 100 - 1e-6 && b <= 550 + 1e-6)
+  }
 })
 
 test('both sides of a Journey seam project to one line at every camera angle', () => {

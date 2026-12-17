@@ -4,9 +4,8 @@ import {
 } from './world.js'
 import { rules, enemy } from './config.js'
 import { plannedBuilds, ghostBlocked } from './actions.js'
-import { half, minimapTransform, localMinimapTransform, overviewMargin } from './camera.js'
+import { half, minimapTransform, localMinimapTransform, worldRegion, overviewMargin } from './camera.js'
 import { flagOwner, cover as campCover, fires as campFires } from './camp-map.js'
-import { areas as areaLabels } from './draft.js'
 import { ruinSite } from './expedition.js'
 import { pingColor, PING_TICKS } from './ping.js'
 
@@ -220,44 +219,51 @@ function drawMinimapMarkers(g, t) {
   }
 }
 
-// Local minimap fitted to the whole revealed world the player is in.
-let miniLand, miniLandKey, miniLandRules
-
-export function minimap(canvas, g, focus = null) {
-  const t = localMinimapTransform(g, canvas.width, canvas.height, focus)
-  const region = t.region
-  if (miniLandRules !== rules) {
-    miniLandRules = rules
-    miniLandKey = null
-  }
-  const key = [
-    canvas.width, canvas.height, region.x, region.width, region.depth,
-    g.width, g.mode, g.area, g.frontier, g.seed, g.depth ?? 1,
-    g.discovered ?? '', g.firstCamp ?? '', JSON.stringify(g.blocks ?? null),
-    JSON.stringify(g.savedLanes ?? null),
-  ].join('|')
-  if (!miniLand) miniLand = document.createElement('canvas')
-  if (miniLand.width !== canvas.width || miniLand.height !== canvas.height || miniLandKey !== key) {
-    miniLand.width = canvas.width
-    miniLand.height = canvas.height
-    miniLandKey = key
-    const lc = miniLand.getContext('2d')
-    lc.clearRect(0, 0, canvas.width, canvas.height)
-    c = lc
-    const r = half * t.scale + 0.6
-    for (let v = 0; v < H; v++) for (let u = region.x; u < region.x + region.width; u++) {
-      const i = v * g.width + u
-      const [a, b] = t.point(u, v)
-      diamond(a, b, terrainColor(g, i), r)
+// Local minimap fitted to the whole revealed world the player is in. It keeps
+// the game's projection controls: wheel zoom, pan and middle-drag rotate/tilt.
+export function minimap(canvas, g, focus = null, view = null) {
+  if (view) {
+    const focusRegion = worldRegion(g, focus)
+    const regionKey = [
+      g.mode, g.width, g.seed, g.frontier, g.depth ?? 1,
+      focusRegion.depth, focusRegion.x, focusRegion.width,
+    ].join('|')
+    if (view.regionKey !== regionKey) {
+      view.regionKey = regionKey
+      view.panX = 0
+      view.panY = 0
     }
   }
+  const t = localMinimapTransform(g, canvas.width, canvas.height, focus, 8, view)
+  const region = t.region
   c = canvas.getContext('2d')
   const bg = c.createLinearGradient(0, 0, 0, canvas.height)
   bg.addColorStop(0, '#173b48')
   bg.addColorStop(1, '#102b36')
   c.fillStyle = bg
   c.fillRect(0, 0, canvas.width, canvas.height)
-  c.drawImage(miniLand, 0, 0)
+
+  // Project tile diamonds through the current minimap orientation and zoom.
+  const [ax, ay] = t.point(0, 0)
+  const [uxPoint, uyPoint] = t.point(1, 0)
+  const [vxPoint, vyPoint] = t.point(0, 1)
+  const expand = 1.025
+  const hux = (uxPoint - ax) * 0.5 * expand,
+    huy = (uyPoint - ay) * 0.5 * expand
+  const hvx = (vxPoint - ax) * 0.5 * expand,
+    hvy = (vyPoint - ay) * 0.5 * expand
+  for (let v = 0; v < H; v++) for (let u = region.x; u < region.x + region.width; u++) {
+    const i = v * g.width + u
+    const [a, b] = t.point(u, v)
+    c.beginPath()
+    c.moveTo(a - hux - hvx, b - huy - hvy)
+    c.lineTo(a + hux - hvx, b + huy - hvy)
+    c.lineTo(a + hux + hvx, b + huy + hvy)
+    c.lineTo(a - hux + hvx, b - huy + hvy)
+    c.closePath()
+    c.fillStyle = terrainColor(g, i)
+    c.fill()
+  }
   drawMinimapMarkers(g, t)
 }
 
@@ -585,7 +591,6 @@ function campRoadRow(localCol) {
 
 const PLANK_COLORS = ['#a87744', '#9b6b3c', '#b5834d', '#8e6137']
 const TRACK_COLORS = ['#9f7c54', '#916f49', '#a98556']
-const SHORT_AREA = { ravine: 'Ravine', forest: 'Mosswood', ruins: 'Sunken Road', camp: 'Timberwatch' }
 
 function renderVoxelMap(g, t, plans, cacheCtx) {
   const S = voxelS,
@@ -759,8 +764,8 @@ function sectorOfTile(g, i) {
   return g.blocks?.[block] ?? frontier - block
 }
 
-export function worldMap(canvas, g) {
-  const t = minimapTransform(g, canvas.width, canvas.height, overviewMargin)
+export function worldMap(canvas, g, insets = overviewMargin) {
+  const t = minimapTransform(g, canvas.width, canvas.height, insets)
   voxelS = half * t.scale
   voxelVh = voxelS * 1.12
   if (overviewCacheRules !== rules) {
@@ -771,7 +776,8 @@ export function worldMap(canvas, g) {
   const towerKey = g.towers.map(tower => `${tower.i}/${tower.type}/${tower.level ?? 0}/${tower.building ? 1 : 0}`).join(';')
   const planKey = plans.map(o => `${o.i}/${o.type}/${ghostBlocked(g, o.order) ? 1 : 0}`).join(';')
   const key = [
-    canvas.width, canvas.height, g.width, g.mode, g.area, g.frontier, g.seed, g.depth ?? 1,
+    canvas.width, canvas.height, JSON.stringify(insets),
+    g.width, g.mode, g.area, g.frontier, g.seed, g.depth ?? 1,
     g.discovered ?? '', g.firstCamp ?? '', JSON.stringify(g.blocks ?? null),
     JSON.stringify(g.savedLanes ?? null), towerKey, planKey,
   ].join('|')
@@ -786,12 +792,7 @@ export function worldMap(canvas, g) {
   }
 
   c = canvas.getContext('2d')
-  const glow = c.createRadialGradient(canvas.width / 2, canvas.height / 2, 30, canvas.width / 2, canvas.height / 2, Math.max(canvas.width, canvas.height) * 0.7)
-  glow.addColorStop(0, '#1c4351')
-  glow.addColorStop(0.55, '#143642')
-  glow.addColorStop(1, '#0b1f28')
-  c.fillStyle = glow
-  c.fillRect(0, 0, canvas.width, canvas.height)
+  c.clearRect(0, 0, canvas.width, canvas.height)
 
   // Soft drop shadow under the whole map slab.
   const corners = [
@@ -808,7 +809,6 @@ export function worldMap(canvas, g) {
   drawRegionBorders(g, t)
   drawDynamic(g, t)
   drawOverviewPings(g, t)
-  drawRegionLabels(g, t, canvas)
   drawHeroLabel(g, t, canvas)
 }
 
@@ -832,51 +832,6 @@ function drawRegionBorders(g, t) {
       c.stroke()
     }
   }
-}
-
-function drawRegionLabels(g, t, canvas) {
-  if (g.mode !== 'journey' || g.frontier <= 1) return
-  const regions = mapRegions(g)
-  c.save()
-  for (const region of regions) {
-    const blockWidth = (region.width + H) * half * t.scale
-    if (blockWidth < 74) continue
-    const [a, b] = t.point(region.x + (region.width - 1) / 2, (H - 1) / 2)
-    const name = areaLabels[region.area] ?? region.area
-    let size = 13
-    c.font = `bold ${size}px Georgia, serif`
-    let text = `Frontier ${region.depth} · ${name}`
-    const maxWidth = blockWidth * 0.86
-    if (c.measureText(text).width + 16 > maxWidth) {
-      size = 11
-      c.font = `bold ${size}px Georgia, serif`
-      text = `${region.depth} · ${name}`
-      if (c.measureText(text).width + 14 > maxWidth) {
-        text = `${region.depth} · ${SHORT_AREA[region.area] ?? name}`
-        if (c.measureText(text).width + 14 > maxWidth) {
-          size = 10
-          c.font = `bold ${size}px Georgia, serif`
-          text = `${region.depth}`
-          if (c.measureText(text).width + 14 > maxWidth) continue
-        }
-      }
-    }
-    const w = Math.min(canvas.width - 8, Math.ceil(c.measureText(text).width) + 16),
-      h = size + 9
-    const lx = clamp(a, w / 2 + 4, canvas.width - w / 2 - 4)
-    const ly = clamp(b, h / 2 + 4, canvas.height - h / 2 - 4)
-    roundedBox(lx - w / 2, ly - h / 2, w, h, 6)
-    c.fillStyle = region.current ? '#162e34eb' : '#0f2029d9'
-    c.fill()
-    c.strokeStyle = region.current ? '#ffda83aa' : '#c9a56655'
-    c.lineWidth = 1.2
-    c.stroke()
-    c.fillStyle = region.current ? '#ffe6a6' : '#ddd4ba'
-    c.textAlign = 'center'
-    c.textBaseline = 'middle'
-    c.fillText(text, lx, ly + 0.5)
-  }
-  c.restore()
 }
 
 function drawDynamic(g, t) {

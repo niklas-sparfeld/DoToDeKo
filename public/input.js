@@ -1,6 +1,6 @@
 import { cell, sectorStart, sectorEnd, H } from './world.js'
 import { skill } from './config.js'
-import { pickEnemy, localMinimapTransform, minimapFocus } from './camera.js'
+import { pickEnemy, localMinimapTransform, minimapFocus, resetMinimapView } from './camera.js'
 import { actionKeys } from './hud.js'
 
 // Keyboard, pointer and minimap controls. Every action goes through the same
@@ -71,7 +71,13 @@ export function createInput(app, api) {
       if (!e.repeat) toggleMap?.()
       return
     }
-    if (mapOpen?.()) return
+    if (mapOpen?.()) {
+      if ((raw === 'escape' || e.key === 'Escape') && !e.repeat) {
+        e.preventDefault()
+        toggleMap?.()
+      }
+      return
+    }
     if (raw === 'j' && !e.repeat && !e.metaKey && !e.ctrlKey && !$('openBook').hidden) return $('openBook').click()
     const k = actionKeys.includes(raw) ? raw : actionKeys.includes(code) ? code : raw
     const slot = actionKeys.indexOf(k)
@@ -238,12 +244,32 @@ export function createInput(app, api) {
   }
   map.onlostpointercapture = () => (app.drag = null)
   map.onpointerleave = () => (app.pointer = null)
+  let miniRotate = null
+  function miniPoint(e) {
+    const r = mini.getBoundingClientRect()
+    return [
+      ((e.clientX - r.left) * mini.width) / r.width,
+      ((e.clientY - r.top) * mini.height) / r.height,
+    ]
+  }
   mini.onpointerdown = (e) => {
-    if (e.button === 0 && app.g && app.tool === 'ping') {
-      const r = mini.getBoundingClientRect()
-      const mx = ((e.clientX - r.left) * mini.width) / r.width
-      const my = ((e.clientY - r.top) * mini.height) / r.height
-      const t = localMinimapTransform(app.g, mini.width, mini.height, minimapFocus(app.g, view))
+    if (!app.g) return
+    if (e.button === 1) {
+      e.preventDefault()
+      mini.setPointerCapture(e.pointerId)
+      miniRotate = {
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        angle: app.miniView.angle,
+        tilt: app.miniView.tilt,
+      }
+      return
+    }
+    if (e.button !== 0) return
+    if (app.tool === 'ping') {
+      const [mx, my] = miniPoint(e)
+      const t = localMinimapTransform(app.g, mini.width, mini.height, minimapFocus(app.g, view), 8, app.miniView)
       const [u, v] = t.toWorld(mx, my)
       send('ping', null, {
         a: Math.max(0, Math.min(app.g.width - 1, u)),
@@ -257,14 +283,53 @@ export function createInput(app, api) {
     navigate(e)
   }
   mini.onpointermove = (e) => {
+    if (miniRotate?.id === e.pointerId) {
+      app.miniView.angle = miniRotate.angle - ((e.clientX - miniRotate.x) * Math.PI) / 600
+      app.miniView.tilt = Math.max(
+        Math.PI / 9,
+        Math.min((4 * Math.PI) / 9, miniRotate.tilt + ((e.clientY - miniRotate.y) * Math.PI) / 900),
+      )
+      return
+    }
     if (mini.hasPointerCapture(e.pointerId)) navigate(e)
+  }
+  mini.onpointerup = (e) => {
+    if (miniRotate?.id === e.pointerId) miniRotate = null
+  }
+  mini.onpointercancel = (e) => {
+    if (miniRotate?.id === e.pointerId) miniRotate = null
+  }
+  mini.ondblclick = () => resetMinimapView(app.miniView)
+  mini.onwheel = (e) => {
+    if (!app.g) return
+    e.preventDefault()
+    const state = app.miniView
+    const focus = minimapFocus(app.g, view)
+    const [mx, my] = miniPoint(e)
+    const before = localMinimapTransform(app.g, mini.width, mini.height, focus, 8, state)
+    const [u, v] = before.toWorld(mx, my)
+    const zoom = Math.max(
+      1,
+      Math.min(4, (state.zoom ?? 1) * Math.exp(-Math.max(-180, Math.min(180, e.deltaY)) * 0.0018)),
+    )
+    state.zoom = zoom
+    if (zoom <= 1.0001) {
+      state.zoom = 1
+      state.panX = 0
+      state.panY = 0
+      return
+    }
+    state.panX = 0
+    state.panY = 0
+    const after = localMinimapTransform(app.g, mini.width, mini.height, focus, 8, state)
+    const [a, b] = after.point(u, v)
+    state.panX = mx - a
+    state.panY = my - b
   }
   function navigate(e) {
     if (!app.g) return
-    const r = mini.getBoundingClientRect()
-    const mx = ((e.clientX - r.left) * mini.width) / r.width
-    const my = ((e.clientY - r.top) * mini.height) / r.height
-    const t = localMinimapTransform(app.g, mini.width, mini.height, minimapFocus(app.g, view))
+    const [mx, my] = miniPoint(e)
+    const t = localMinimapTransform(app.g, mini.width, mini.height, minimapFocus(app.g, view), 8, app.miniView)
     const [u, v] = t.toWorld(mx, my)
     view.focus(u, v)
   }

@@ -31,7 +31,11 @@ export function createCamp(app, send, openRuns, { toast = () => {}, onMap = null
   let jump = false, me, yaw = 0, pitch = 0, last = 0, sent = 0, fire = false, tap = false
   let forward = 0, right = 0, aiming = null, hurtUntil = 0, pingArmed = false
   let lastHit = null, lastClock = 0
-  const modalOpen = () => !!document.querySelector('dialog[open]')
+  const mapOpen = () => {
+    const overlay = $('worldMap')
+    return !!overlay && !overlay.hidden
+  }
+  const modalOpen = () => !!document.querySelector('dialog[open]') || mapOpen()
   const playing = () => me?.hp && app.online && !app.g.paused && app.g.camp.winner === null && !modalOpen()
   const crouching = () => keys.has('KeyC') || keys.has('ControlLeft') || keys.has('ControlRight')
   const walking = () => keys.has('ShiftLeft') || keys.has('ShiftRight')
@@ -135,11 +139,15 @@ export function createCamp(app, send, openRuns, { toast = () => {}, onMap = null
   })
   document.addEventListener('keydown', e => {
     if (!me || e.metaKey) return
-    const mapDialog = $('worldMap')
     if (e.code === 'KeyM' && !e.altKey && !e.ctrlKey && !e.repeat &&
-        (!modalOpen() || mapDialog?.open)) {
+        (!modalOpen() || mapOpen())) {
       e.preventDefault()
       clear()
+      onMap?.()
+      return
+    }
+    if (e.code === 'Escape' && !e.repeat && mapOpen()) {
+      e.preventDefault()
       onMap?.()
       return
     }

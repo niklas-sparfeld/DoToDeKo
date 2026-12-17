@@ -231,31 +231,49 @@ export function camera(w, h) {
   return view
 }
 
-function flatMinimap(scale, ox, oy) {
+function insetMargin(margin) {
+  if (typeof margin === 'number') return { top: margin, right: margin, bottom: margin, left: margin }
   return {
-    scale, ox, oy,
-    point: (u, v) => {
-      const [a, b] = flat(u, v)
-      return [ox + a * scale, oy + b * scale]
-    },
-    toWorld: (mx, my) => ground((mx - ox) / scale, (my - oy) / scale),
+    top: margin?.top ?? 0,
+    right: margin?.right ?? 0,
+    bottom: margin?.bottom ?? 0,
+    left: margin?.left ?? 0,
   }
 }
 
-function fitWorldColumns(x, width, canvasWidth, canvasHeight, margin) {
+function flatMinimap(scale, ox, oy, projectionView = initial) {
+  return {
+    scale, ox, oy,
+    point: (u, v) => {
+      const [a, b] = projectionView.project(u, v)
+      return [ox + a * scale, oy + b * scale]
+    },
+    toWorld: (mx, my) => projectionView.ground((mx - ox) / scale, (my - oy) / scale),
+  }
+}
+
+function fitWorldColumns(x, width, canvasWidth, canvasHeight, margin, projectionView = initial, view = null) {
   const points = [
     [x - 0.5, -0.5], [x + width - 0.5, -0.5],
     [x - 0.5, H - 0.5], [x + width - 0.5, H - 0.5],
-  ].map(([u, v]) => flat(u, v))
+  ].map(([u, v]) => projectionView.project(u, v))
   const minX = Math.min(...points.map(p => p[0])), maxX = Math.max(...points.map(p => p[0]))
   const minY = Math.min(...points.map(p => p[1])), maxY = Math.max(...points.map(p => p[1]))
-  const scale = Math.min(
-    (canvasWidth - margin * 2) / (maxX - minX),
-    (canvasHeight - margin * 2) / (maxY - minY),
-  )
-  const ox = (canvasWidth - (maxX - minX) * scale) / 2 - minX * scale
-  const oy = (canvasHeight - (maxY - minY) * scale) / 2 - minY * scale
-  return flatMinimap(scale, ox, oy)
+  const m = insetMargin(margin)
+  const availableWidth = Math.max(1, canvasWidth - m.left - m.right)
+  const availableHeight = Math.max(1, canvasHeight - m.top - m.bottom)
+  const fitScale = Math.min(availableWidth / (maxX - minX), availableHeight / (maxY - minY))
+  const zoom = Math.max(1, Math.min(4, view?.zoom ?? 1))
+  const scale = fitScale * zoom
+  const centerX = (minX + maxX) / 2,
+    centerY = (minY + maxY) / 2
+  const panX = Number.isFinite(view?.panX) ? view.panX : 0,
+    panY = Number.isFinite(view?.panY) ? view.panY : 0
+  const ox = m.left + availableWidth / 2 - centerX * scale + panX
+  const oy = m.top + availableHeight / 2 - centerY * scale + panY
+  const transform = flatMinimap(scale, ox, oy, projectionView)
+  transform.fitScale = fitScale
+  return transform
 }
 
 export function minimapTransform(g, canvasWidth, canvasHeight, margin = 6) {
@@ -263,6 +281,16 @@ export function minimapTransform(g, canvasWidth, canvasHeight, margin = 6) {
 }
 
 export const overviewMargin = 28
+export const minimapTilt = Math.asin(0.5)
+
+export function resetMinimapView(view = {}) {
+  view.angle = 0
+  view.tilt = minimapTilt
+  view.zoom = 1
+  view.panX = 0
+  view.panY = 0
+  return view
+}
 
 // The revealed world block that contains the player; Journey worlds are the
 // current frontier or any earlier sector the player walked back into.
@@ -283,10 +311,18 @@ export function worldRegion(g, focus = null) {
   }
 }
 
-// Minimap fitted to the whole revealed world the player is in.
-export function localMinimapTransform(g, canvasWidth, canvasHeight, focus = null, margin = 8) {
+// Minimap fitted to the whole revealed world the player is in, with optional
+// zoom, pan and the same rotation/tilt controls as the main camera.
+export function localMinimapTransform(g, canvasWidth, canvasHeight, focus = null, margin = 8, view = null) {
   const region = worldRegion(g, focus)
-  const t = fitWorldColumns(region.x, region.width, canvasWidth, canvasHeight, margin)
+  const angle = Number.isFinite(view?.angle) ? view.angle : 0
+  const tilt = Number.isFinite(view?.tilt)
+    ? Math.max(Math.PI / 9, Math.min(4 * Math.PI / 9, view.tilt))
+    : minimapTilt
+  const projectionView = angle === 0 && Math.abs(tilt - minimapTilt) < 1e-9
+    ? initial
+    : projection(angle, tilt)
+  const t = fitWorldColumns(region.x, region.width, canvasWidth, canvasHeight, margin, projectionView, view)
   t.region = region
   return t
 }

@@ -11,7 +11,7 @@ export function createOverview(app) {
   let lastKey
   let held = false
 
-  const modalOpen = () => !!document.querySelector('dialog[open]')
+  const modalOpen = () => !!document.querySelector('dialog[open]') || document.body.classList.contains('map-open')
   const typing = (el) =>
     !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)
 
