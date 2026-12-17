@@ -51,11 +51,11 @@ function runOrder(g, h) {
     else placeTower(g, h, i, type, next)
   } else {
     const paths = walkRoute(g)
-    if (order.goal == null || paths[order.goal] < 0) {
+    if (order.goal == null || paths[order.goal] < 0 || distance(i, order.goal, g.width) > rules.wave.buildRange) {
       let best = Infinity
       order.goal = null
       for (let j = 0; j < paths.length; j++) {
-        if (paths[j] < 0 || distance(i, j) > rules.wave.buildRange) continue
+        if (paths[j] < 0 || distance(i, j, g.width) > rules.wave.buildRange) continue
         const d = Math.hypot(h.a - x(j, g.width), h.b - y(j, g.width))
         if (d < best) {
           best = d

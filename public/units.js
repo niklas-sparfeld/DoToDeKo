@@ -2,7 +2,7 @@ import { heroStats } from './config.js'
 import { W, x, y, sectorEnd } from './world.js'
 import { walkRoute } from './pathing.js'
 
-export const distance = (a, b) => Math.hypot(x(a) - x(b), y(a) - y(b))
+export const distance = (a, b, width = W) => Math.hypot(x(a, width) - x(b, width), y(a, width) - y(b, width))
 
 export function station(i, width = W) {
   return { i, to: i, a: x(i, width), b: y(i, width), destination: null, target: null, moving: false }

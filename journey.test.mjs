@@ -1015,3 +1015,20 @@ test('ruin plans are shared, gated by the current site and retained across retri
   play(loaded, { kind: 'mode', mode: 'journey' })
   assert.equal(loaded.discovered, 0)
 })
+
+test('builders walk from the first keep to a distant Spire site in Mosswood', () => {
+  const g = fresh('journey', 1, 1)
+  play(g, { kind: 'deploy', type: -1 })
+  discover(g)
+  g.wave = rules.wave.forest.length - 1
+  start(g)
+  g.spawned = waveSize(g)
+  step(g)
+  play(g, { kind: 'relic', slot: 1 })
+  discover(g)
+  const i = tile(g, 2, START + 17)
+  assert.equal(play(g, { kind: 'build', type: 2, i }), undefined)
+  for (let n = 0; n < rules.wave.countdown && !g.towers.length; n++) step(g)
+  assert.equal(g.towers[0]?.i, i)
+  assert.equal(g.towers[0].type, 2)
+})
