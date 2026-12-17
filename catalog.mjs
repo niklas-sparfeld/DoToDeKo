@@ -242,15 +242,19 @@ export function validate(config) {
         if (!/^[a-z0-9][a-z0-9-]*$/i.test(id) || id.length > 24 || !record(treasure)) return false
         if (typeof treasure.name !== 'string' || !treasure.name.trim() || treasure.name.length > 24) return false
         if (typeof treasure.text !== 'string' || !treasure.text.trim() || treasure.text.length > 180) return false
+        if (treasure.weight !== undefined && !number(0.1, 10)(treasure.weight)) return false
         if (treasure.kind === 'item') {
           if (!Number.isInteger(treasure.item) || !l.items[treasure.item] || !l.items[treasure.item].secret) return false
-          if (Object.keys(treasure).some(key => !['name', 'kind', 'text', 'item'].includes(key))) return false
+          if (Object.keys(treasure).some(key => !['name', 'kind', 'text', 'item', 'weight'].includes(key))) return false
         } else if (treasure.kind === 'buff') {
           if (!record(treasure.buffs) || !Object.keys(treasure.buffs).length) return false
-          if (Object.keys(treasure).some(key => !['name', 'kind', 'text', 'buffs'].includes(key))) return false
+          if (Object.keys(treasure).some(key => !['name', 'kind', 'text', 'buffs', 'weight'].includes(key))) return false
           if (Object.entries(treasure.buffs).some(([key, value]) =>
             !['build', 'strike', 'coin', 'vision', 'range'].includes(key) ||
             !Number.isFinite(value) || value <= 0)) return false
+        } else if (treasure.kind === 'gold') {
+          if (!Number.isInteger(treasure.gold) || treasure.gold <= 0) return false
+          if (Object.keys(treasure).some(key => !['name', 'kind', 'text', 'gold', 'weight'].includes(key))) return false
         } else return false
       }
       return true

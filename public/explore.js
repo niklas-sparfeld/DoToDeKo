@@ -125,7 +125,15 @@ function chooseTreasure(g, depth, side) {
     .filter(([, treasure]) => !(treasure.kind === 'item' && hasTreasureItem(g, treasure.item)))
   if (!pool.length) return null
   const rng = seededRandom(hashSeed(g.seed >>> 0, depth, 0x6578706c, side === 'S' ? 2 : 1))
-  return pool[rng(pool.length)]
+  const weights = pool.map(([, treasure]) =>
+    Number.isFinite(treasure.weight) && treasure.weight > 0 ? treasure.weight : 1)
+  const total = weights.reduce((sum, weight) => sum + weight, 0)
+  let roll = rng.next() * total
+  for (let i = 0; i < pool.length; i++) {
+    roll -= weights[i]
+    if (roll < 0) return pool[i]
+  }
+  return pool[pool.length - 1]
 }
 
 function collect(g, depth, site) {
@@ -135,8 +143,8 @@ function collect(g, depth, site) {
   if (!picked) return null
   const [id, treasure] = picked
   g.exploration.found.push({ site: key, treasure: id })
-  const coin = treasure.buffs?.coin ?? 0
-  if (coin > 0 && Number.isFinite(g.gold)) g.gold += coin * 20
+  const gold = treasure.kind === 'gold' ? treasure.gold : (treasure.buffs?.coin ?? 0) * 20
+  if (gold > 0 && Number.isFinite(g.gold)) g.gold += gold
   return { id, ...treasure }
 }
 

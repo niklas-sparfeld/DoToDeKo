@@ -26,10 +26,12 @@ the lane and keep that the choice feels like an investment.
   voxel overview and battlefield hide unrevealed tiles.
 - Walking into a glade opens one surprise cache. There is no reward modal and
   no frontier announcement; a small toast reports what was found.
-- Caches contain either a permanent team buff or an equipable item from
-  `config/exploration.json`. Buffs use the existing run stat hooks
-  (`build`, `strike`, `coin`, `vision`, `range`). Items marked `secret` in
-  `loadouts.json` join the **I** cycle once found.
+- Caches contain a permanent team buff, an equipable item, or a common lesser
+  find such as a handful of gold from `config/exploration.json`. Buffs use the
+  existing run stat hooks (`build`, `strike`, `coin`, `vision`, `range`).
+  Items marked `secret` in `loadouts.json` join the **I** cycle once found.
+  Optional treasure `weight` makes lesser finds more frequent than rare
+  buffs and items.
 - Found caches and explored fog are saved in `g.exploration` and included in
   journey checkpoints. Old saves that still have `relics` migrate their counts
   into equivalent exploration buffs and lose the old modal reward.

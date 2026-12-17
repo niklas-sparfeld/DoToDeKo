@@ -130,6 +130,40 @@ test('farsight widens exploration vision', () => {
   }
 })
 
+test('lesser treasures grant gold and the catalog validates their amounts and weights', () => {
+  assert.equal(rules.exploration.treasures['loose-coins'].kind, 'gold')
+  assert.ok(rules.exploration.treasures['loose-coins'].gold > 0)
+  assert.ok(rules.exploration.treasures['loose-coins'].weight > 1)
+  for (const change of [
+    c => { c.exploration.treasures['loose-coins'].gold = 0 },
+    c => { c.exploration.treasures['loose-coins'].weight = 0 },
+    c => { c.exploration.treasures['loose-coins'].buff = { build: 1 } },
+  ]) {
+    const candidate = structuredClone(rules)
+    change(candidate)
+    assert.throws(() => validate(candidate))
+  }
+
+  const original = rules
+  configure(onlyTreasure('loose-coins', 'wardens-purse'))
+  try {
+    const g = fresh('forest', 1, 6)
+    g.countdown = 100000
+    assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
+    const before = g.gold
+    const map = sectorMap(6, 'forest', 1)
+    walkToSite(g, map.explore.sites[0])
+    assert.equal(g.exploration.found.length, 1)
+    const treasure = rules.exploration.treasures[g.exploration.found[0].treasure]
+    assert.equal(treasure.kind, 'gold')
+    assert.equal(g.gold, before + treasure.gold)
+    for (let n = 0; n < 80; n++) step(g)
+    assert.equal(g.gold, before + treasure.gold)
+  } finally {
+    configure(original)
+  }
+})
+
 test('legacy relic saves migrate into exploration buffs', () => {
   const saved = JSON.parse(JSON.stringify(snapshotState(fresh('forest', 1, 6))))
   saved.game.relics = [1, 2, 3]

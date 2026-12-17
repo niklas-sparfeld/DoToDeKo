@@ -12,7 +12,7 @@ The expedition enters the forest to defend the keep and find out what happened t
 
 The old knowledge belongs to the whole expedition. A carpenter can copy a joint in charcoal, a smith can take an impression from a mould, and every builder can use what they learn. A discovery made in one place can change how the party defends an earlier one.
 
-The Wardens also kept narrow trails out into the deep forest above and below the road. Fog and canopy hide their turns; the party only learns a trail by walking it, and a glade may hold an old fitting or a piece of watchcraft worth carrying for the rest of the journey.
+The Wardens also kept narrow trails out into the deep forest above and below the road. Fog and canopy hide their turns; the party only learns a trail by walking it, and a glade may hold a few forgotten coins, an old fitting or a piece of watchcraft worth carrying for the rest of the journey.
 
 ## The expedition journal
 

@@ -42,6 +42,20 @@
       "kind": "item",
       "text": "Equipable · +35% armor, +1 physical.",
       "item": 5
+    },
+    "loose-coins": {
+      "name": "Loose Coins",
+      "kind": "gold",
+      "text": "+15 gold.",
+      "gold": 15,
+      "weight": 4
+    },
+    "wardens-purse": {
+      "name": "Warden's Purse",
+      "kind": "gold",
+      "text": "+30 gold.",
+      "gold": 30,
+      "weight": 2
     }
   }
 }
