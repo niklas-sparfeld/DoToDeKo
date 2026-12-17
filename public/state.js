@@ -153,8 +153,7 @@ function clearLegacyBuilds(g) {
   for (const h of g.party) delete h.used
 }
 
-export const builtBuilds = (g, player, sector) =>
-  g.towers.filter(t => t.owner === player && (sector == null || sectorOf(g, t.i) === sector)).length
+export const builtBuilds = (g, player) => g.towers.filter(t => t.owner === player).length
 
 // Retained for callers that still use the old charge names.
 export const usedBuilds = builtBuilds
@@ -422,7 +421,6 @@ function buildingWorlds(g) {
   return 1
 }
 export const buildingCap = g => rules.wave.maxBuildings * buildingWorlds(g)
-export const sectorCap = g => g.mode === 'journey' ? rules.wave.maxBuildings : buildingCap(g)
 // Older callers asked for the per-wave placement allowance; slots replaced it.
 export const allowance = buildingCap
 export const buildTime = g => Math.max(5, Math.round(rules.wave.buildTicks / (1 + g.relics[0] * 0.5)))

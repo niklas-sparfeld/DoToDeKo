@@ -56,8 +56,8 @@ upgrading them.
   is mandatory if the keep stays in world 1.
 - Forest income is ~222 gold per four-wave world (wave rewards 40 + 48 + 64 + 70)
   plus 80 starting gold; each player starts with `maxBuildings` 10 personal slots
-  per revealed frontier. Tower levels cap at 3. Relics are Clockwork, Quickdraw,
-  Treasury (+20 gold now and per frontier).
+  and gains ten more per revealed frontier. Tower levels cap at 3. Relics are
+  Clockwork, Quickdraw, Treasury (+20 gold now and per frontier).
 
 ## Why it is promising
 
@@ -88,8 +88,9 @@ upgrading them.
    Target: old worlds contribute a meaningful cushion (e.g. a third to half of
    the work), while the frontier still carries most of the fight.
 3. **Retrofit constraint.** Building slots grow by ten per revealed frontier and
-   are personal. A player who reaches world 3 with weak earlier defenses must be
-   able to retrofit via upgrades or new slots, or the checkpoint trap returns.
+   carry over in one personal pool. A player who reaches world 3 with weak earlier
+   defenses must be able to retrofit via upgrades or saved slots, or the checkpoint
+   trap returns.
 4. **Old ruins sectors are undefined.** Old allied nexus/towers persist. Decide
    whether they participate in the fallback defense or are stripped. Lane combat
    logic only operates in the current frontier.

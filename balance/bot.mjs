@@ -5,7 +5,7 @@ import {
   rules, skill, skillDef, skillRank, towerStats, currentWave, waveScale,
 } from '../public/config.js'
 import { act, preview, towerTotals } from '../public/actions.js'
-import { buildingCap, builtBuilds, sectorCap } from '../public/state.js'
+import { buildingCap, builtBuilds } from '../public/state.js'
 import { heroesAvailable, pending, ruinTile, towerLimit } from '../public/expedition.js'
 import {
   W, H, x, y, cell, buildableAt, specialAt, sectorStart, sectorEnd, sectorOf, position, globalTile,
@@ -188,18 +188,12 @@ function excludedTiles(g, h) {
 }
 
 function bestBuild(g, h, policy, profile, failed) {
-  const perSector = new Map()
-  for (const t of g.towers) {
-    if (t.owner !== h.player) continue
-    const sector = sectorOf(g, t.i)
-    perSector.set(sector, (perSector.get(sector) ?? 0) + 1)
-  }
-  const cap = sectorCap(g)
+  const canBuild = builtBuilds(g, h.player) < buildingCap(g)
   const limit = towerLimit(g)
   const types = rules.towers
     .map((_, index) => index)
     .filter((index) => index < limit && (policy.towerWeights[index] ?? 0) > 0)
-  if (!types.length) return null
+  if (!canBuild || !types.length) return null
   const path = pathTiles(g)
   const blocked = excludedTiles(g, h)
   const sector = g.mode === 'journey' ? g.frontier : 1
@@ -224,7 +218,6 @@ function bestBuild(g, h, policy, profile, failed) {
     if (!base || g.gold < base.cost) continue
     const weight = (policy.towerWeights[type] ?? 1) / (1 + (policy.diversity ?? 0) * counts[type])
     for (const tile of nearPath) {
-      if ((perSector.get(sectorOf(g, tile)) ?? 0) >= cap) continue
       if (blocked.has(tile) || !buildableAt(g, tile)) continue
       if (failed?.has(tile + ':' + type)) continue
       if (g.allies.some((u) => u.structure && u.i === tile)) continue

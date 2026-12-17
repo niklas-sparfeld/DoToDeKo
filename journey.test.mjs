@@ -475,10 +475,10 @@ test('built counter totals personal buildings across waves and sales', () => {
   assert.equal(builtBuilds(g, 1), 2)
 })
 
-test('revealing a Journey frontier adds building slots without selling old towers', () => {
+test('unused Journey building slots carry over to the next frontier', () => {
   const original = rules,
     c = structuredClone(original)
-  c.wave.maxBuildings = 1
+  c.wave.maxBuildings = 2
   validate(c)
   try {
     configure(c)
@@ -486,21 +486,21 @@ test('revealing a Journey frontier adds building slots without selling old tower
     assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
     discover(g)
     walkTo(g, tile(g, 1, START + 14 + W))
-    assert.equal(buildingCap(g), 1)
+    assert.equal(buildingCap(g), 2)
     assert.equal(play(g, { kind: 'build', i: tile(g, 1, START + 14) }), undefined)
-    assert.equal(play(g, { kind: 'build', i: tile(g, 1, START + 14 - W) }),
-      'No building slots left in this frontier')
+    assert.equal(builtBuilds(g, 1), 1)
 
     onward(g)
     assert.equal(play(g, { kind: 'relic', slot: 1 }), undefined)
     discover(g)
     assert.equal(g.frontier, 2)
-    assert.equal(buildingCap(g), 2)
+    assert.equal(buildingCap(g), 4)
     walkTo(g, tile(g, 2, START + 8))
     assert.equal(play(g, { kind: 'build', i: tile(g, 2, START + 6) }), undefined)
-    assert.equal(builtBuilds(g, 1), 2)
-    assert.equal(play(g, { kind: 'build', i: tile(g, 2, START + 6 + W) }),
-      'No building slots left in this frontier')
+    assert.equal(play(g, { kind: 'build', i: tile(g, 2, START + 6 + W) }), undefined)
+    assert.equal(play(g, { kind: 'build', i: tile(g, 2, START + 6 + 2 * W) }), undefined)
+    assert.equal(builtBuilds(g, 1), 4)
+    assert.equal(play(g, { kind: 'build', i: tile(g, 2, START + 6 + 3 * W) }), 'Building limit reached')
   } finally {
     configure(original)
   }
