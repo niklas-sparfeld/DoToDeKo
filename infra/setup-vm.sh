@@ -60,8 +60,9 @@ EOF
 
 # Import the host OpenCode provider credentials into the VM (stdin only).
 if command -v opencode >/dev/null 2>&1; then
-  opencode auth export deepseek | vm sudo -u bramble -H env HOME=/home/bramble bash -c '
+  opencode --standalone auth export deepseek | vm sudo -u bramble -H env HOME=/home/bramble bash -c '
     set -euo pipefail
+    cd /home/bramble
     umask 077
     opencode auth import --standalone >/dev/null
   '
