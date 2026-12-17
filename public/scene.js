@@ -161,7 +161,8 @@ export function battlefield(canvas) {
     for (const [depth, group] of terrainGroups) {
       if (!reset && visible.has(depth)) continue
       group.forts.removeFromParent()
-      for (const mesh of group.children) mesh.geometry.dispose()
+      group.ghosts.removeFromParent()
+      for (const mesh of group.children) mesh.geometry?.dispose()
       group.removeFromParent()
       terrainGroups.delete(depth)
       renderer.shadowMap.needsUpdate = true
