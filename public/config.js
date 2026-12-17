@@ -14,6 +14,65 @@ export function waveSize(g) {
 }
 export const leveling = () => rules.loadouts.leveling
 export const levelOf = (h) => h.level ?? 1
+export function defaultHeroProgress() {
+  return { level: 1, xp: 0, points: 1, learned: {}, item: 0 }
+}
+function progressStore(g) {
+  if (!g.heroProgress || typeof g.heroProgress !== 'object' || Array.isArray(g.heroProgress))
+    g.heroProgress = {}
+  return g.heroProgress
+}
+// Named hero progress lives on the shared run, not on a player's temporary
+// deployment entry. The active party member keeps a synced copy for the sim.
+export function loadHeroProgress(g, h) {
+  const store = progressStore(g)
+  const saved = store[h.type] ?? (store[h.type] = defaultHeroProgress())
+  h.level = Number.isInteger(saved.level) && saved.level >= 1 ? saved.level : 1
+  h.xp = Number.isFinite(saved.xp) && saved.xp >= 0 ? saved.xp : 0
+  h.points = Number.isInteger(saved.points) && saved.points >= 0 ? saved.points : 0
+  h.learned = { ...(saved.learned && typeof saved.learned === 'object' ? saved.learned : {}) }
+  h.item = Number.isInteger(saved.item) && saved.item >= 0 ? saved.item : 0
+}
+export function saveHeroProgress(g, h) {
+  if (!Number.isInteger(h?.type)) return
+  const store = progressStore(g)
+  const saved = store[h.type] && typeof store[h.type] === 'object' && !Array.isArray(store[h.type])
+    ? store[h.type]
+    : defaultHeroProgress()
+  const previous = { ...defaultHeroProgress(), ...saved }
+  if (Number.isInteger(h.level) && h.level >= 1) previous.level = h.level
+  if (Number.isFinite(h.xp) && h.xp >= 0) previous.xp = h.xp
+  if (Number.isInteger(h.points) && h.points >= 0) previous.points = h.points
+  if (h.learned && typeof h.learned === 'object' && !Array.isArray(h.learned))
+    previous.learned = { ...h.learned }
+  if (Number.isInteger(h.item) && h.item >= 0) previous.item = h.item
+  store[h.type] = previous
+}
+export function normalizeHeroProgress(g) {
+  const raw = g.heroProgress
+  const store = {}
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    for (const [key, value] of Object.entries(raw)) {
+      const type = Number(key)
+      if (!Number.isInteger(type) || (type !== -1 && !rules.loadouts.heroes[type])) continue
+      if (!value || typeof value !== 'object' || Array.isArray(value)) continue
+      const entry = defaultHeroProgress()
+      if (Number.isInteger(value.level) && value.level >= 1) entry.level = value.level
+      if (Number.isFinite(value.xp) && value.xp >= 0) entry.xp = value.xp
+      if (Number.isInteger(value.points) && value.points >= 0) entry.points = value.points
+      if (value.learned && typeof value.learned === 'object' && !Array.isArray(value.learned)) {
+        entry.learned = {}
+        for (const [id, rank] of Object.entries(value.learned))
+          if (Number.isInteger(rank) && rank > 0) entry.learned[id] = rank
+      }
+      if (Number.isInteger(value.item) && rules.loadouts.items[value.item]) entry.item = value.item
+      store[type] = entry
+    }
+  }
+  g.heroProgress = store
+  // Active deployments, including saves from before heroProgress existed, are authoritative.
+  for (const h of g.party) if (Number.isInteger(h.type)) saveHeroProgress(g, h)
+}
 export const xpForLevel = (level) => {
   const l = leveling()
   return l.xpBase + (level - 1) * l.xpStep
@@ -107,6 +166,7 @@ export function gainXp(g, h, amount) {
     const after = heroStats(h).hp
     h.hp = Math.min(after, h.hp + (after - before))
   }
+  saveHeroProgress(g, h)
 }
 export function awardXp(g, amount, a, b) {
   if (!(amount > 0) || !g.party?.length) return

@@ -1,5 +1,6 @@
 import {
   rules, heroStats, skill, skillDef, skillRank, skillId, item, refund,
+  loadHeroProgress, saveHeroProgress,
 } from './config.js'
 import { damage, near } from './combat.js'
 import {
@@ -25,10 +26,11 @@ function deploy(g, player, type) {
       level: 1, xp: 0, points: 1, learned: {},
     }
     g.party.push(h)
-  }
+  } else saveHeroProgress(g, h)
   h.used = usedBuilds(g, player)
   h.orders = []
   h.type = type
+  loadHeroProgress(g, h)
   if (h.respawn && g.phase === 'plan') h.respawn = 0
   if (!h.respawn) revive(g, h)
 }
@@ -153,6 +155,7 @@ export function act(
     h.learned ??= {}
     h.points--
     h.learned[skillId(h, slot)] = rank + 1
+    saveHeroProgress(g, h)
     return
   }
   if (h.respawn) return 'Deploy first'
@@ -177,7 +180,10 @@ export function act(
   if (building && h.type !== -1) return 'Builder required'
   if (kind === 'equip' && g.phase === 'plan') {
     if (!Number.isInteger(type) || !rules.loadouts.items[type]) return 'Unknown item'
-    h.item = type
+    for (const p of g.party) if (p.type === h.type) {
+      p.item = type
+      saveHeroProgress(g, p)
+    }
     return
   }
   if (kind === 'attack') {

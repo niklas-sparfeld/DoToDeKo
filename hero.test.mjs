@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fresh, step, START, END, W } from './public/game.js'
+import {
+  fresh, step, START, END, W, depart, snapshotState, restoreState,
+} from './public/game.js'
 import {
   rules, heroStats, skill, skillRank, xpForLevel, gainXp, xpScale, expectedLevel, areasRevealed, waveSize,
 } from './public/config.js'
@@ -358,6 +360,74 @@ test('self-cast centers area skills on the hero and rejects lines', () => {
   assert.equal(h.haste, 50)
   assert.equal(act(g, { kind: 'cast', slot: 0, i: h.i + 1, a: 7, b: 10 }), undefined)
   assert.equal(h.cool[0], rules.loadouts.skills.pin.delay)
+})
+
+test('hero progress is shared per character across seats, roles and departures', () => {
+  const g = fresh('forest')
+  assert.equal(act(g, { kind: 'deploy', type: 0 }, 1), undefined)
+  const rowan = g.party.find(p => p.player === 1)
+  Object.assign(rowan, { level: 5, xp: 37, points: 2, learned: { pin: 3, vault: 1 }, item: 2 })
+  assert.equal(act(g, { kind: 'redeploy' }, 1), undefined)
+  assert.equal(act(g, { kind: 'deploy', type: 1 }, 1), undefined)
+  const vela = g.party.find(p => p.player === 1)
+  assert.equal(vela.type, 1)
+  assert.deepEqual(
+    { level: vela.level, xp: vela.xp, points: vela.points, learned: vela.learned, item: vela.item },
+    { level: 1, xp: 0, points: 1, learned: {}, item: 0 },
+  )
+  assert.equal(act(g, { kind: 'equip', type: 3 }, 1), undefined)
+  assert.equal(act(g, { kind: 'redeploy' }, 1), undefined)
+  assert.equal(act(g, { kind: 'deploy', type: -1 }, 1), undefined)
+  depart(g, 1)
+
+  assert.equal(act(g, { kind: 'deploy', type: 0 }, 2), undefined)
+  const shared = g.party.find(p => p.player === 2)
+  assert.equal(shared.type, 0)
+  assert.deepEqual(
+    { level: shared.level, xp: shared.xp, points: shared.points, learned: shared.learned, item: shared.item },
+    { level: 5, xp: 37, points: 2, learned: { pin: 3, vault: 1 }, item: 2 },
+  )
+  assert.equal(act(g, { kind: 'deploy', type: 1 }, 3), undefined)
+  const otherVela = g.party.find(p => p.player === 3)
+  assert.equal(otherVela.level, 1)
+  assert.equal(otherVela.item, 3)
+})
+
+test('shared hero progress follows XP, learning, equipment, snapshots and old saves', () => {
+  const g = fresh('forest')
+  assert.equal(act(g, { kind: 'deploy', type: 0 }, 1), undefined)
+  const h = g.party[0]
+  gainXp(g, h, xpForLevel(1))
+  assert.equal(h.level, 2)
+  assert.equal(h.points, 2)
+  assert.equal(act(g, { kind: 'learn', slot: 0 }, 1), undefined)
+  assert.equal(act(g, { kind: 'equip', type: 1 }, 1), undefined)
+  depart(g, 1)
+  const saved = JSON.parse(JSON.stringify(snapshotState(g)))
+  const restored = fresh('forest')
+  assert.equal(restoreState(restored, saved), true)
+  assert.equal(act(restored, { kind: 'deploy', type: 0 }, 2), undefined)
+  const carried = restored.party.find(p => p.player === 2)
+  assert.deepEqual(
+    { level: carried.level, xp: carried.xp, points: carried.points, learned: carried.learned, item: carried.item },
+    { level: 2, xp: 0, points: 1, learned: { pin: 1 }, item: 1 },
+  )
+
+  const legacy = fresh('forest')
+  assert.equal(act(legacy, { kind: 'deploy', type: 0 }, 1), undefined)
+  Object.assign(legacy.party[0], { level: 4, xp: 12, points: 1, learned: { pin: 2 }, item: 2 })
+  delete legacy.heroProgress
+  const migrated = fresh('forest')
+  assert.equal(restoreState(migrated, { game: legacy, checkpoint: null }), true)
+  assert.equal(act(migrated, { kind: 'redeploy' }, 1), undefined)
+  assert.equal(act(migrated, { kind: 'deploy', type: 1 }, 1), undefined)
+  depart(migrated, 1)
+  assert.equal(act(migrated, { kind: 'deploy', type: 0 }, 2), undefined)
+  const oldRowan = migrated.party.find(p => p.player === 2)
+  assert.deepEqual(
+    { level: oldRowan.level, xp: oldRowan.xp, points: oldRowan.points, learned: oldRowan.learned, item: oldRowan.item },
+    { level: 4, xp: 12, points: 1, learned: { pin: 2 }, item: 2 },
+  )
 })
 
 test('XP gain soft-caps above the area expected level without a hard cap', () => {

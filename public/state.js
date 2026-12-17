@@ -1,4 +1,4 @@
-import { rules, heroStats } from './config.js'
+import { rules, heroStats, saveHeroProgress, normalizeHeroProgress } from './config.js'
 import { setupLane } from './lane.js'
 import { W, H, randomSeed, areaAt, sectorEnd } from './world.js'
 import { routeFor } from './pathing.js'
@@ -15,6 +15,7 @@ export function install(g, state) {
 }
 
 export function saveCheckpoint(g) {
+  for (const h of g.party) saveHeroProgress(g, h)
   checkpoints.set(g, structuredClone(g))
 }
 
@@ -93,6 +94,7 @@ export function resetBuilds(g) {
 }
 
 export function snapshotState(g) {
+  for (const h of g.party) saveHeroProgress(g, h)
   return {
     game: structuredClone(g),
     checkpoint: checkpoints.has(g) ? structuredClone(checkpoints.get(g)) : null,
@@ -104,10 +106,12 @@ export function restoreState(g, snapshot) {
     return false
   const game = structuredClone(snapshot.game)
   normalizeBuilds(game)
+  normalizeHeroProgress(game)
   install(g, game)
   if (snapshot.checkpoint) {
     const checkpoint = structuredClone(snapshot.checkpoint)
     normalizeBuilds(checkpoint)
+    normalizeHeroProgress(checkpoint)
     checkpoints.set(g, checkpoint)
   } else checkpoints.delete(g)
   return true
@@ -120,7 +124,7 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed()) {
   const g = {
     mode, area, depth: mode === 'journey' ? 1 : depth, frontier: 1, width: W,
     seed: seed >>> 0,
-    party: [], relics: [0, 0, 0], reward: false, allies: [], serial: 0, reviveAt: 0, cleared: false,
+    party: [], heroProgress: {}, relics: [0, 0, 0], reward: false, allies: [], serial: 0, reviveAt: 0, cleared: false,
     phase: 'plan',
     paused: false,
     countdown: rules.wave.countdown,
@@ -230,6 +234,7 @@ export function restoreCheckpoint(g) {
   const restored = structuredClone(saved)
   restored.party = restored.party.filter(p => present.has(p.player))
   normalizeBuilds(restored)
+  normalizeHeroProgress(restored)
   install(g, restored)
 }
 
@@ -237,6 +242,7 @@ export function restoreCheckpoint(g) {
 // the old per-area queries.
 export const location = g => g
 export function depart(g, player) {
+  for (const h of g.party) if (h.player === player) saveHeroProgress(g, h)
   g.party = g.party.filter(p => p.player !== player)
 }
 
