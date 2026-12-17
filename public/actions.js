@@ -1,8 +1,8 @@
 import {
   rules, heroStats, skill, skillDef, skillRank, skillRankLevel, skillId, item, refund,
-  loadHeroProgress, saveHeroProgress, itemAvailable,
+  loadHeroProgress, saveHeroProgress, meetHeroes, itemAvailable,
 } from './config.js'
-import { availableCharacters, isHeroChoice, towerLimit, levelLimit, pending, ruinTile } from './expedition.js'
+import { availableCharacters, isHeroChoice, heroesAvailable, towerLimit, levelLimit, pending, ruinTile } from './expedition.js'
 import { blockedSite, lightReady } from './light.js'
 import { campAction, newCamp } from './camp.js'
 import { damage, near } from './combat.js'
@@ -37,6 +37,7 @@ function deploy(g, player, type) {
   h.orders = []
   h.type = type
   loadHeroProgress(g, h)
+  if (isHeroChoice(type)) meetHeroes(g)
   if (h.respawn && g.phase === 'plan') h.respawn = 0
   if (!h.respawn) revive(g, h)
 }
@@ -271,6 +272,7 @@ export function act(
     g.discovered = slot
     const checkpoint = checkpoints.get(g)
     if (checkpoint) checkpoint.discovered = slot
+    if (heroesAvailable(g)) meetHeroes(g)
     return
   }
   if (kind === 'learn') {

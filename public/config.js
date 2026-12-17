@@ -214,6 +214,14 @@ export const levelOf = (h) => h.level ?? 1
 export function defaultHeroProgress() {
   return { level: 1, xp: 0, points: 1, learned: {}, item: 0 }
 }
+// Once the Wardens join, every hero on the expedition has a progress entry so
+// those left on the bench can keep training through bench XP.
+export function meetHeroes(g) {
+  const store = progressStore(g)
+  for (let type = 0; type < rules.loadouts.heroes.length; type++)
+    if (!store[type] || typeof store[type] !== 'object' || Array.isArray(store[type]))
+      store[type] = defaultHeroProgress()
+}
 export const skillRankLevel = (base, rank) => {
   const unlock = base.unlockLevel ?? 1
   return unlock + Math.max(0, rank - 1) * (base.rankLevelStep ?? 0)
@@ -430,9 +438,21 @@ export function gainXp(g, h, amount) {
 export function awardXp(g, amount, a, b) {
   if (!(amount > 0) || !g.party?.length) return
   const reach = leveling().xpRange ?? 12
+  const deployed = new Set()
   for (const h of g.party) {
+    if (Number.isInteger(h.type) && h.type >= 0) deployed.add(h.type)
     if (h.type === -1 || h.active === false || h.respawn || h.hp <= 0) continue
     if (Math.hypot((h.a ?? a) - a, (h.b ?? b) - b) <= reach) gainXp(g, h, amount)
+  }
+  const share = leveling().benchXpShare ?? 0
+  const store = g.heroProgress
+  if (!(share > 0) || !store || typeof store !== 'object' || Array.isArray(store)) return
+  for (let type = 0; type < rules.loadouts.heroes.length; type++) {
+    if (deployed.has(type)) continue
+    const saved = store[type]
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) continue
+    const hero = { ...saved, type, learned: { ...(saved.learned ?? {}) } }
+    gainXp(g, hero, amount * share)
   }
 }
 export function laneGoldScale(g) {

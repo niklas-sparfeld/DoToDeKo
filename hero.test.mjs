@@ -5,8 +5,10 @@ import {
 } from './public/game.js'
 import { treeAt, x, y } from './public/world.js'
 import {
-  rules, heroStats, skill, skillRank, xpForLevel, gainXp, xpScale, expectedLevel, areasRevealed, waveSize,
+  rules, heroStats, skill, skillRank, xpForLevel, gainXp, awardXp, xpScale, expectedLevel, areasRevealed, waveSize,
 } from './public/config.js'
+import { ruinTile } from './public/expedition.js'
+import { onward } from './public/state.js'
 import { act, start, deployAt, heroWorld } from './tests/helpers.mjs'
 
 function party(type = 0, offset = 6) {
@@ -467,6 +469,51 @@ test('a destination redirected to closest ground still clears on arrival', () =>
   for (let n = 0; n < 30 && h.destination; n++) step(g)
   assert.equal(h.destination, null)
   assert.equal(h.moving, false)
+})
+
+test('unused heroes keep pace through passive bench XP', () => {
+  const share = rules.loadouts.leveling.benchXpShare
+  assert.ok(share > 0.7 && share < 1)
+  const g = heroWorld('forest')
+  assert.equal(act(g, { kind: 'deploy', type: 0 }, 1), undefined)
+  const h = g.party[0]
+  assert.deepEqual(Object.keys(g.heroProgress).map(Number).sort(), [0, 1, 2])
+  awardXp(g, 10, h.a, h.b)
+  assert.equal(h.xp, 10)
+  assert.equal(g.heroProgress[0].xp, 10)
+  assert.ok(Math.abs(g.heroProgress[1].xp - 10 * share) < 1e-9)
+  assert.ok(Math.abs(g.heroProgress[2].xp - 10 * share) < 1e-9)
+
+  awardXp(g, xpForLevel(1) * 4, h.a, h.b)
+  const played = h.level
+  assert.ok(g.heroProgress[1].level >= played - 1)
+  assert.equal(act(g, { kind: 'redeploy' }, 1), undefined)
+  assert.equal(act(g, { kind: 'deploy', type: 1 }, 1), undefined)
+  assert.equal(g.party[0].level, g.heroProgress[1].level)
+  depart(g, 1)
+})
+
+test('bench XP trains every unused hero even when the party plays builders', () => {
+  const share = rules.loadouts.leveling.benchXpShare
+  const g = fresh('ruins', 1, 1)
+  assert.equal(act(g, { kind: 'deploy', type: -1 }, 1), undefined)
+  const h = g.party[0]
+  awardXp(g, 10, h.a, h.b)
+  for (let type = 0; type < rules.loadouts.heroes.length; type++)
+    assert.ok(Math.abs(g.heroProgress[type].xp - 10 * share) < 1e-9)
+})
+
+test('new Journeys meet all Wardens together at the Sunken Road discovery', () => {
+  const g = fresh('journey', 1, 1)
+  assert.equal(act(g, { kind: 'deploy', type: -1 }, 1), undefined)
+  for (const frontier of [1, 2, 3]) {
+    assert.equal(act(g, { kind: 'discover', slot: frontier, i: ruinTile(g, frontier) }, 1), undefined)
+    assert.deepEqual(Object.keys(g.heroProgress).filter(key => Number(key) >= 0), [])
+    onward(g)
+  }
+  assert.equal(act(g, { kind: 'discover', slot: 4, i: null }, 1), undefined)
+  for (let type = 0; type < rules.loadouts.heroes.length; type++)
+    assert.equal(g.heroProgress[type]?.level, 1)
 })
 
 test('XP gain soft-caps above the area expected level without a hard cap', () => {

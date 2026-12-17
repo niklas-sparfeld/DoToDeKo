@@ -1,6 +1,6 @@
 {
   "builder":{"name":"Builder","color":"#e6aa36","hp":180,"armor":30,"speed":0.24,"attack":4,"magic":0,"range":2.5,"delay":20,"size":2.2},
-  "leveling":{"levelsPerArea":4,"xpBase":100,"xpStep":40,"xpRange":12,"overLevelScale":0.4,"minXpScale":0.05},
+  "leveling":{"levelsPerArea":4,"xpBase":100,"xpStep":40,"xpRange":12,"overLevelScale":0.4,"minXpScale":0.05,"benchXpShare":0.8},
   "heroes":[
     {"name":"Rowan","color":"#26968a","hp":105,"armor":0,"speed":0.25,"attack":8,"magic":0,"range":3.6,"delay":13,"size":2.5,
       "growth":{"hp":14,"attack":2,"magic":0,"armor":1},"skills":["pin","vault","bola","arrowstorm"]},

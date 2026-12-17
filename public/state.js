@@ -1,4 +1,4 @@
-import { rules, heroStats, saveHeroProgress, normalizeHeroProgress, lockWorldScaling, buffTotal, itemAvailable } from './config.js'
+import { rules, heroStats, saveHeroProgress, normalizeHeroProgress, meetHeroes, lockWorldScaling, buffTotal, itemAvailable } from './config.js'
 import { emptyExploration, ensureExploration, validExploration, normalizeExploration, revealFrontier } from './explore.js'
 import { newCamp, releaseRanger, retreatRanger } from './camp.js'
 import { setupLight, startLight } from './light.js'
@@ -8,7 +8,7 @@ import { routeFor } from './pathing.js'
 import { halt, clearStatus, clearBuffs, retreatHero } from './units.js'
 import { worldNumber, normalizePlayerStats } from './stats.js'
 import { validPing } from './ping.js'
-import { characterAvailable } from './expedition.js'
+import { characterAvailable, heroesAvailable } from './expedition.js'
 
 export const modes = ['journey', 'ravine', 'forest', 'ruins', 'camp']
 // Journey checkpoints live outside the serialized state. Each area reveal saves
@@ -297,6 +297,7 @@ function restoreWorld(saved) {
   sanitizeCatalogState(world)
   normalizeExploration(world)
   normalizeHeroProgress(world)
+  if (heroesAvailable(world)) meetHeroes(world)
   world.playerStats = normalizePlayerStats(world.playerStats)
   return world
 }
@@ -354,6 +355,7 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
   }
   if (area === 'ruins') setupLane(g)
   g.next = routeFor(g, g.towers, sectorEnd(g), false)
+  if (heroesAvailable(g)) meetHeroes(g)
   if (mode === 'journey') saveCheckpoint(g)
   return g
 }
@@ -446,6 +448,7 @@ export function onward(g) {
   if (g.area === 'ruins') setupLane(g)
   g.next = routeFor(g, g.towers, sectorEnd(g), false)
   revealFrontier(g)
+  if (heroesAvailable(g)) meetHeroes(g)
   saveCheckpoint(g)
 }
 
@@ -477,6 +480,7 @@ export function restoreCheckpoint(g) {
   sanitizeCatalogState(restored)
   normalizeExploration(restored)
   normalizeHeroProgress(restored)
+  if (heroesAvailable(restored)) meetHeroes(restored)
   install(g, restored)
 }
 

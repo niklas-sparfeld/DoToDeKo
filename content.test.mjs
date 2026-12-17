@@ -69,6 +69,7 @@ test('reject invalid stats, fields, references and overlapping tiles before inst
     (c) => (c.loadouts.leveling.levelsPerArea = 0),
     (c) => (c.loadouts.leveling.overLevelScale = 1),
     (c) => (c.loadouts.leveling.minXpScale = 0),
+    (c) => (c.loadouts.leveling.benchXpShare = 1.5),
     (c) => (c.wave.difficulties.easy.health = 0),
     (c) => delete c.wave.difficulties.normal,
     (c) => (c.wave.difficulties.nightmare = { health: 1.2, attack: 1.2 }),

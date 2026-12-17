@@ -175,6 +175,7 @@ export function validate(config) {
   check('leveling', l.leveling, {
     levelsPerArea: positive, xpBase: positive, xpStep: positive, xpRange: number(1, 100),
     overLevelScale: number(0.05, 0.95), minXpScale: number(0.01, 1),
+    benchXpShare: number(0, 1),
   })
   check('builder', l.builder, { name, color, size, ...body, ...hit })
   const growth = { hp: int, attack: int, magic: int, armor: int, delay: int, range: number(0, 100), radius: number(0, 100) }
