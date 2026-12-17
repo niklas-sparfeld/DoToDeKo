@@ -856,7 +856,7 @@ dialog::backdrop {
   color: #d3ded7;
   font-size: 14px;
 }
-#menu form { display: flex; justify-content: flex-end }
+#menu > form { display: flex; justify-content: flex-end }
 @media (max-width: 650px) {
   header {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1317,7 +1317,7 @@ body:has(#camp:not([hidden])) #toast { z-index: 6 }
   text-align: center;
 }
 #journal .binding { display: flex; align-items: center; gap: 8px }
-#journal button {
+#journal .binding button {
   color: #52311d;
   background: transparent;
   border: 1px solid #85582880;
@@ -1325,9 +1325,9 @@ body:has(#camp:not([hidden])) #toast { z-index: 6 }
   padding: 8px 12px;
   box-shadow: none;
 }
-#journal button:enabled:hover { background: #a5773426 }
-#journal button:disabled { opacity: .35 }
-#journal button[aria-pressed=true] { border-color: #744625; background: #bb8a4c33 }
+#journal .binding button:enabled:hover { background: #a5773426 }
+#journal .binding button:disabled { opacity: .35 }
+#journal .binding button[aria-pressed=true] { border-color: #744625; background: #bb8a4c33 }
 #journal #shutBook { margin-left: auto; font-size: 21px; padding: 4px 11px }
 #journal #copyPlan { flex: 1; background: #2e5144; color: #ffebba; border: 2px solid #8a6935; padding: 11px }
 #journal #copyPlan:hover { background: #416556 }
@@ -1352,14 +1352,15 @@ body:has(#camp:not([hidden])) #toast { z-index: 6 }
   font: 500 14px/1.45 system-ui;
   color: #fff7df;
   text-shadow: 0 1px 3px #000;
+  text-align: left;
   min-width: 0;
+  width: min(390px, 94vw);
+  pointer-events: none;
+  z-index: 4;
 }
 .hud-left > #chat {
   position: absolute;
   bottom: calc(100% + 9px);
-  width: min(390px, 94vw);
-  pointer-events: none;
-  z-index: 4;
 }
 .hud-left:has(#chatForm:not([hidden])),
 body:has(#camp:not([hidden])) .hud-left { z-index: 6 }
@@ -1371,7 +1372,21 @@ body:has(#camp:not([hidden])) .hud-left > #chat {
   left: var(--edge);
   bottom: 94px;
 }
-dialog > #chat { margin: 10px 0 }
+#chat[popover] {
+  position: fixed;
+  inset: auto auto var(--edge) var(--edge);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+@media (max-width: 1000px), (max-height: 620px) {
+  dialog:has(> #chat) {
+    bottom: 46px;
+    max-height: calc(100dvh - 60px);
+  }
+}
 #chatOpen {
   pointer-events: auto;
   padding: 4px 9px;
@@ -1390,7 +1405,6 @@ dialog > #chat { margin: 10px 0 }
   margin-bottom: 4px;
 }
 #chatLog:empty, #chat:has(#chatForm[hidden]):not(.recent) #chatLog { display: none }
-#lobby #chatLog:not(:empty) { display: block }
 #chatLog time { color: #b4c6c8; font-size: 11px; font-variant-numeric: tabular-nums }
 #chatLog b { color: #8bdffc }
 #chatLog .info, #chatLog .info b { color: #87efd3 }
@@ -1602,5 +1616,5 @@ button.plain {
   padding: 22px;
 }
 #roads p { font: 14px/1.45 system-ui; margin: 8px 0 22px; }
-#roads button { width: 100%; padding: 9px; color: #ffdf97; }
+#roads > button { width: 100%; padding: 9px; color: #ffdf97; }
 #roads::backdrop { background: #0c1525aa; }

@@ -4,7 +4,7 @@ export function createChat(app, profile) {
   const panel = $('chat'), log = $('chatLog'), form = $('chatForm')
   const input = $('chatInput'), button = $('chatOpen'), status = $('chatStatus')
   const hud = panel.parentElement
-  const clock = new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit', hour12: false })
+  const clock = new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
   const bottom = () => { log.scrollTop = log.scrollHeight }
   let fade
   function preview() {
@@ -47,18 +47,26 @@ export function createChat(app, profile) {
     input.blur()
     bottom()
   }
-  // Native modal dialogs make everything outside them inert.
-  function place() {
-    const dialog = document.querySelector('#lobby[open], #menu[open]') || document.querySelector('#deploy[open], #defeat[open]')
-    const host = dialog || hud
+  // A native modal makes siblings inert. Give the chat popover its focus
+  // scope, but keep the panel in the browser's top layer, outside layout.
+  const modals = new Set()
+  const observer = new MutationObserver(changes => {
+    for (const { target } of changes) {
+      modals.delete(target)
+      if (target.open) modals.add(target)
+    }
+    const modal = [...modals].at(-1)
+    const host = modal || hud
     if (panel.parentElement === host) return
-    close()
-    if (host.id === 'lobby') host.querySelector('.lobby-head').after(panel)
-    else host.append(panel)
+    if (panel.matches(':popover-open')) panel.hidePopover()
+    if (modal) panel.popover = 'manual'
+    else panel.removeAttribute('popover')
+    host.append(panel)
+    if (modal) panel.showPopover()
+    if (!form.hidden) input.focus({ preventScroll: true })
     bottom()
-  }
-  const observer = new MutationObserver(place)
-  for (const dialog of document.querySelectorAll('dialog'))
+  })
+  for (const dialog of document.querySelectorAll('dialog:not(#profile)'))
     observer.observe(dialog, { attributes: true, attributeFilter: ['open'] })
 
   button.onclick = () => {
@@ -108,7 +116,7 @@ export function createChat(app, profile) {
       return
     }
     if (event.key !== 'Enter' || event.isComposing || event.target.matches('input,textarea,select,[contenteditable]') ||
-        document.querySelector('#profile[open], #journal[open], #roads[open], dialog:not([id])[open]')) return
+        $('profile').open) return
     event.preventDefault()
     event.stopPropagation()
     if (!event.repeat) button.click()
