@@ -3,7 +3,7 @@ import {
 } from './config.js'
 import { ravineHint } from './actions.js'
 import { specialAt, laneAt } from './world.js'
-import { levelLimit } from './expedition.js'
+import { upgradeLabel } from './towerInfo.js'
 
 const access = t => t.structure === 'rune' ? 'Players can cross' : 'Blocks everyone'
 export const towerLabel = (type) => {
@@ -76,13 +76,12 @@ function stats(s) {
 export function inspect(g, i) {
   const t = g.towers.find((t) => t.i === i)
   if (t) {
-    const tower = rules.towers[t.type],
-      next = t.level + 1 < levelLimit(g) ? tower.levels[t.level + 1] : null
+    const tower = rules.towers[t.type]
     return [
       tower.name + ' Lv ' + (t.level + 1),
       access(tower),
       stats({ ...towerStats(t), range: range(t, g) }),
-      next ? 'Upgrade ' + next.cost + 'g' : 'Max',
+      upgradeLabel(g, t),
       'Sell ' + refund(g, t) + 'g',
     ].join(' · ')
   }

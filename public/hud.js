@@ -4,6 +4,7 @@ import {
 } from './config.js'
 import { areaName, pending, towerLimit } from './expedition.js'
 import { choices, towerDescription, skillLabel } from './choices.js'
+import { towerInfo } from './towerInfo.js'
 import { towerTotals } from './actions.js'
 import { buildingCap, builtBuilds } from './state.js'
 import { near } from './combat.js'
@@ -273,6 +274,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const [placed] = app.selected
     $('tools').hidden = !hero
     $('towers').hidden = (!g.hero.active) || hero || !!placed
+    $('selection').hidden = !placed
     $('actions').hidden = !placed
     const ping = $('ping')
     ping.disabled = !online || ended()
@@ -280,15 +282,23 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     ping.style.setProperty('--ping-color', pingColor(app.seat))
     if (placed) {
       const { cost, sale } = towerTotals(g, app.selected)
-      const inRange = app.selected.every(([tile]) =>
+      const inRange = app.selected.every(({ i: tile }) =>
         near(g.hero, x(tile, g.width), y(tile, g.width), rules.wave.buildRange, g.width))
       $('upgrade').disabled = !cost || !online || g.gold < cost || !inRange
-      $('price').textContent = cost ? cost + 'g' : 'Max'
+      const capped = app.selected.every(t => !rules.towers[t.type].levels[t.level + 1])
+      const price = cost ? cost + 'g' : capped ? 'Max' : 'Locked'
+      $('price').textContent = price
+      $('upgrade').setAttribute('aria-label', 'Upgrade (Q) · ' + price)
       $('sell').disabled = !online || !inRange
       $('refund').textContent = '+' + sale + 'g'
-      $('upgrade').title = !cost ? 'Maximum level'
-        : !inRange ? 'Move a builder within ' + rules.wave.buildRange + ' tiles to upgrade'
-        : 'Upgrade eligible towers · ' + cost + ' gold'
+      const count = app.selected.length
+      $('selectionTitle').textContent = count === 1 ? 'Tower info' : count + ' towers · ' + price
+      const hint = !cost ? '' : !inRange ? 'Move closer to upgrade'
+        : g.gold < cost ? 'Need ' + (cost - g.gold) + ' more gold' : ''
+      for (const id of ['towerInfo', 'upgradeInfo']) {
+        const info = towerInfo(g, app.selected, id === 'upgradeInfo') + (hint ? '\n' + hint : '')
+        if ($(id).textContent !== info) $(id).textContent = info
+      }
       $('sell').title = inRange
         ? 'Sell ' + app.selected.length + ' for ' + sale + ' gold'
         : 'Move a builder within ' + rules.wave.buildRange + ' tiles to sell'

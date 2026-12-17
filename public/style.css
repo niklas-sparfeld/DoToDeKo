@@ -1465,3 +1465,25 @@ button.plain {
   .run-actions button { flex: 1; }
   .create-fields { grid-template-columns: 1fr; }
 }
+
+#selection {
+  contain: inline-size;
+  max-height: min(28vh, 230px);
+  overflow-y: auto;
+  margin-bottom: 8px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--brass);
+  font: 600 12px/1.45 system-ui;
+}
+#towerInfo, #upgradeInfo { white-space: pre-line }
+#selectionTitle {
+  display: block;
+  color: var(--gold);
+  font-size: 14px;
+}
+#upgradeInfo {
+  display: none;
+  color: #c7efa2;
+}
+.commands:has(#upgrade:is(:hover, :focus-visible)) #towerInfo { display: none }
+.commands:has(#upgrade:is(:hover, :focus-visible)) #upgradeInfo { display: block }
