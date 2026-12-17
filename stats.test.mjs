@@ -5,7 +5,7 @@ import { rules } from './public/config.js'
 import { cell } from './public/world.js'
 import { onward } from './public/state.js'
 import { creditKill, killStatsFor, worldNumber, normalizePlayerStats } from './public/stats.js'
-import { act, start } from './tests/helpers.mjs'
+import { act, start, heroWorld } from './tests/helpers.mjs'
 
 const empty = { minionKills: 0, heroKills: 0, towerMinionKills: 0, towerHeroKills: 0 }
 
@@ -58,10 +58,11 @@ test('tower kills credit the tower owner separately from character kills', () =>
 })
 
 test('kills are stored per world and survive snapshots while old saves migrate', () => {
-  const g = fresh('forest', 1, 6)
+  const g = heroWorld('forest', 6)
   assert.equal(worldNumber(g), 1)
   assert.equal(act(g, { kind: 'deploy', type: 0 }, 1), undefined)
   assert.equal(act(g, { kind: 'learn', slot: 0 }, 1), undefined)
+  g.mode = 'forest'
   start(g)
   const h = g.party[0]
   Object.assign(h, { a: 10, b: 10, i: cell(10, 10, g.width), to: cell(10, 10, g.width), destination: null, target: null, orders: [] })

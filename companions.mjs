@@ -1,7 +1,7 @@
 import { createBot } from './balance/bot.mjs'
 import { act } from './public/actions.js'
 import { rules } from './public/config.js'
-import { heroesAvailable } from './public/expedition.js'
+import { availableCharacters, isHeroChoice } from './public/expedition.js'
 import { depart } from './public/state.js'
 
 const character = (run, seat) => run.game.party.find(h => h.player === seat)
@@ -73,16 +73,18 @@ export function partyAction(run, seat, command) {
 }
 
 // Keep existing assignments wherever possible. Fill a missing builder first,
-// then give spare builders unique Wardens as the expedition unlocks them.
+// then give spare builders unique Wardens where the current world allows them.
 export function assignRoles(run) {
   const g = run.game
   if (!run.bots.size || g.camp || g.reward || g.phase === 'lost') return
   const humans = g.party.filter(h => !run.bots.has(h.player))
   if (!humans.length) return
-  const free = new Set(heroesAvailable(g) ? rules.loadouts.heroes.map((_, i) => i) : [])
-  for (const h of humans) free.delete(h.type)
+  const choices = availableCharacters(g)
+  const builderAllowed = choices.includes(-1)
+  const free = new Set(choices.filter(type => isHeroChoice(type) && rules.loadouts.heroes[type]))
+  for (const h of humans) if (choices.includes(h.type)) free.delete(h.type)
   const roles = new Map()
-  if (!humans.some(h => h.type === -1)) {
+  if (builderAllowed && !humans.some(h => h.type === -1)) {
     const seats = [...run.bots.keys()]
     const seat = seats.find(s => character(run, s)?.type === -1) ??
       seats.find(s => !character(run, s)) ?? seats.at(-1)
@@ -90,12 +92,14 @@ export function assignRoles(run) {
   }
   for (const seat of run.bots.keys()) {
     const type = character(run, seat)?.type
-    if (!roles.has(seat) && free.delete(type)) roles.set(seat, type)
+    if (!roles.has(seat) && isHeroChoice(type) && choices.includes(type) && free.delete(type))
+      roles.set(seat, type)
   }
   for (const seat of run.bots.keys()) {
     if (roles.has(seat)) continue
-    const type = free.values().next().value ?? -1
-    free.delete(type)
+    const type = free.values().next().value ?? (builderAllowed ? -1 : undefined)
+    if (type === undefined) continue
+    if (isHeroChoice(type)) free.delete(type)
     roles.set(seat, type)
   }
   for (const [seat, type] of roles) {

@@ -2,7 +2,7 @@ import {
   rules, heroStats, skill, skillDef, skillRank, skillRankLevel, skillId, item, refund,
   loadHeroProgress, saveHeroProgress,
 } from './config.js'
-import { heroesAvailable, towerLimit, levelLimit, pending, ruinTile } from './expedition.js'
+import { availableCharacters, isHeroChoice, towerLimit, levelLimit, pending, ruinTile } from './expedition.js'
 import { blockedSite, lightReady } from './light.js'
 import { campAction, newCamp } from './camp.js'
 import { damage, near } from './combat.js'
@@ -21,7 +21,9 @@ import {
 function deploy(g, player, type) {
   if (!Number.isInteger(player)) return 'Missing player'
   if (!Number.isInteger(type) || (type !== -1 && !rules.loadouts.heroes[type])) return 'Unknown character'
-  if (type !== -1 && !heroesAvailable(g)) return 'Meet the Wardens first'
+  const choices = availableCharacters(g)
+  if (!choices.includes(type))
+    return isHeroChoice(type) && !choices.some(isHeroChoice) ? 'Meet the Wardens first' : 'Choose an available character'
   let h = g.party.find(p => p.player === player)
   if (h && !h.respawn) return 'Redeploy first'
   if (type !== -1 && g.party.some(p => p !== h && p.type === type)) return 'Already taken'

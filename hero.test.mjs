@@ -7,10 +7,10 @@ import { treeAt, x, y } from './public/world.js'
 import {
   rules, heroStats, skill, skillRank, xpForLevel, gainXp, xpScale, expectedLevel, areasRevealed, waveSize,
 } from './public/config.js'
-import { act, start, deployAt } from './tests/helpers.mjs'
+import { act, start, deployAt, heroWorld } from './tests/helpers.mjs'
 
 function party(type = 0, offset = 6) {
-  return deployAt(fresh('ravine'), type, offset)
+  return deployAt(heroWorld('ravine'), type, offset)
 }
 
 function enemy(i, hp = 20) {
@@ -29,7 +29,7 @@ test('only the deployed player can act and skills respect cooldowns', () => {
   assert.equal(g.party[0].cool[0], 80)
 })
 test('walk around a new tower while planning, protect current edge', () => {
-  const g = deployAt(fresh('forest'), 0)
+  const g = deployAt(heroWorld('forest'), 0)
   assert.equal(act(g, { kind: 'deploy', type: -1 }, 2), undefined)
   act(g, { kind: 'move', i: START + 11 }, 2)
   for (let n = 0; n < 100; n++) step(g)
@@ -166,7 +166,8 @@ test('one attack order follows a moving enemy through repeated hits and stops on
     start(g)
     step(g)
     const target = g.units[0]
-    target.hp = target.max = Math.min(target.max, 60)
+    target.hp = target.max = 60
+    g.units.push({ ...enemy(START + 28), id: 99999, pause: 1e9 })
     assert.equal(act(g, { kind: 'attack', id: target.id }), undefined)
     let hits = 0
     for (let n = 0; n < 400 && target.hp > 0; n++) {
@@ -185,7 +186,7 @@ test('one attack order follows a moving enemy through repeated hits and stops on
 })
 
 test('deployed hero stays locked until redeployment', () => {
-  const g = fresh('ravine')
+  const g = heroWorld('ravine')
   assert.equal(act(g, { kind: 'deploy', type: 0 }), undefined)
   assert.equal(act(g, { kind: 'deploy', type: 1 }), 'Redeploy first')
   assert.equal(act(g, { kind: 'deploy', type: -1 }), 'Redeploy first')
@@ -373,7 +374,7 @@ test('self-cast centers area skills on the hero and rejects lines', () => {
 })
 
 test('hero progress is shared per character across seats, roles and departures', () => {
-  const g = fresh('forest')
+  const g = heroWorld('forest')
   assert.equal(act(g, { kind: 'deploy', type: 0 }, 1), undefined)
   const rowan = g.party.find(p => p.player === 1)
   Object.assign(rowan, { level: 5, xp: 37, points: 2, learned: { pin: 3, vault: 1 }, item: 2 })
@@ -404,7 +405,7 @@ test('hero progress is shared per character across seats, roles and departures',
 })
 
 test('shared hero progress follows XP, learning, equipment, snapshots and old saves', () => {
-  const g = fresh('forest')
+  const g = heroWorld('forest')
   assert.equal(act(g, { kind: 'deploy', type: 0 }, 1), undefined)
   const h = g.party[0]
   gainXp(g, h, xpForLevel(1))
@@ -414,7 +415,7 @@ test('shared hero progress follows XP, learning, equipment, snapshots and old sa
   assert.equal(act(g, { kind: 'equip', type: 1 }, 1), undefined)
   depart(g, 1)
   const saved = JSON.parse(JSON.stringify(snapshotState(g)))
-  const restored = fresh('forest')
+  const restored = heroWorld('forest')
   assert.equal(restoreState(restored, saved), true)
   assert.equal(act(restored, { kind: 'deploy', type: 0 }, 2), undefined)
   const carried = restored.party.find(p => p.player === 2)
@@ -423,11 +424,11 @@ test('shared hero progress follows XP, learning, equipment, snapshots and old sa
     { level: 2, xp: 0, points: 1, learned: { pin: 1 }, item: 1 },
   )
 
-  const legacy = fresh('forest')
+  const legacy = heroWorld('forest')
   assert.equal(act(legacy, { kind: 'deploy', type: 0 }, 1), undefined)
   Object.assign(legacy.party[0], { level: 4, xp: 12, points: 1, learned: { pin: 2 }, item: 2 })
   delete legacy.heroProgress
-  const migrated = fresh('forest')
+  const migrated = heroWorld('forest')
   assert.equal(restoreState(migrated, { game: legacy, checkpoint: null }), true)
   assert.equal(act(migrated, { kind: 'redeploy' }, 1), undefined)
   assert.equal(act(migrated, { kind: 'deploy', type: 1 }, 1), undefined)
@@ -441,7 +442,7 @@ test('shared hero progress follows XP, learning, equipment, snapshots and old sa
 })
 
 test('a destination redirected to closest ground still clears on arrival', () => {
-  const g = fresh('forest', 1, 6)
+  const g = heroWorld('forest', 6)
   assert.equal(act(g, { kind: 'deploy', type: 0 }), undefined)
   const paths = playerRoute(g)
   let tree, stand

@@ -6,10 +6,10 @@ import assert from 'node:assert/strict'
 import { fresh, step, START, END, W, buildingCap, builtBuilds, buildTime, restoreState } from './public/game.js'
 import { cell, x, y } from './public/world.js'
 import { onward } from './public/state.js'
-import { act, start, deployAt } from './tests/helpers.mjs'
+import { act, start, deployAt, heroWorld } from './tests/helpers.mjs'
 
 function deployed(type = -1, offset = 6, seed) {
-  return deployAt(fresh('forest', 1, seed), type, offset)
+  return deployAt(type === -1 ? fresh('forest', 1, seed) : heroWorld('forest', seed), type, offset)
 }
 
 test('new runs default to Journey and reject the retired mode without resetting play', () => {
@@ -213,7 +213,7 @@ test('builders can fill several slots in one wave without a per-wave placement l
 })
 
 test('relics stack construction speed, basic attack cooldown and treasury grants', () => {
-  const g = fresh('forest', 1, 6)
+  const g = heroWorld('forest', 6)
   assert.equal(act(g, { kind: 'deploy', type: 0 }), undefined)
   g.relics = [2, 2, 2]
   assert.equal(buildTime(g), Math.max(5, Math.round(rules.wave.buildTicks / (1 + 2 * 0.5))))
@@ -258,7 +258,7 @@ test('legacy journeys without newer fields restore and migrate', () => {
 })
 
 test('pause freezes simulation while management controls keep working', () => {
-  const g = deployAt(fresh('forest', 1, 6), -1, 8)
+  const g = deployAt(heroWorld('forest', 6), -1, 8)
   assert.equal(act(g, { kind: 'deploy', type: 0 }, 2), undefined)
   assert.equal(act(g, { kind: 'pause' }, 2), undefined)
   assert.equal(g.paused, true)

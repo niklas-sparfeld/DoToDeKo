@@ -8,10 +8,10 @@ import {
   fresh, step, preview, snapshotState, restoreState, START, W, x, y,
 } from './public/game.js'
 import { buildableAt, specialAt } from './public/world.js'
-import { act, start, deployAt } from './tests/helpers.mjs'
+import { act, start, deployAt, heroWorld } from './tests/helpers.mjs'
 
 function deployed(type = -1, offset = 6, seed) {
-  return deployAt(fresh('forest', 1, seed), type, offset)
+  return deployAt(type === -1 ? fresh('forest', 1, seed) : heroWorld('forest', seed), type, offset)
 }
 function stand(g, i) {
   const h = g.party[0]
@@ -228,7 +228,7 @@ test('catalog growth and skill ranks drive leveled stats and damage', () => {
   validate(c)
   try {
     configure(c)
-    const g = fresh('ravine')
+    const g = heroWorld('ravine')
     assert.equal(act(g, { kind: 'deploy', type: 0 }), undefined)
     const h = g.party[0]
     Object.assign(h, { level: 2, points: 4, hp: heroStats(h).hp })
@@ -298,7 +298,7 @@ test('only heroes can equip items and only during planning', () => {
   const builder = fresh('forest', 1, 6)
   assert.equal(act(builder, { kind: 'deploy', type: -1 }), undefined)
   assert.equal(act(builder, { kind: 'equip', type: 1 }), 'Heroes only')
-  const hero = fresh('forest', 1, 6)
+  const hero = heroWorld('forest', 6)
   assert.equal(act(hero, { kind: 'deploy', type: 0 }), undefined)
   assert.equal(act(hero, { kind: 'equip', type: 1 }), undefined)
   start(hero)

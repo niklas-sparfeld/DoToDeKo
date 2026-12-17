@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { act as rawAct, step, START } from '../public/game.js'
+import { act as rawAct, step, fresh, START } from '../public/game.js'
 
 export function act(g, command, player = 1) {
   return rawAct(g, command, undefined, player)
@@ -19,5 +19,17 @@ export function deployAt(g, type = -1, offset = 6) {
   assert.equal(act(g, { kind: 'move', i: START + offset }), undefined)
   for (let n = 0; n < 180 && g.party[0].destination; n++) step(g)
   assert.equal(g.party[0].i, START + offset)
+  return g
+}
+
+// Legacy Journeys keep the original full roster. Tests reuse this frontier-1
+// arena for the early maps while exercising hero mechanics that are unlocked
+// in later worlds.
+export function heroWorld(area = 'forest', seed) {
+  if (area !== 'forest' && area !== 'ravine') throw new Error('Unknown hero arena')
+  const g = fresh(area, 1, seed)
+  g.mode = 'journey'
+  delete g.discovered
+  g.firstCamp = area === 'forest' ? 3 : 4
   return g
 }

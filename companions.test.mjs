@@ -4,10 +4,10 @@ import { initParty, assignRoles, playCompanions, partyAction, requestFor } from 
 import { fresh, step, START } from './public/game.js'
 import { onward } from './public/state.js'
 import { ruinTile } from './public/expedition.js'
-import { act } from './tests/helpers.mjs'
+import { act, heroWorld } from './tests/helpers.mjs'
 
 function party(mode, count) {
-  const run = { game: fresh(mode, 1, 1), serial: 1, sessions: new Set([{ seat: 1 }]) }
+  const run = { game: mode === 'forest' ? heroWorld('forest', 1) : fresh(mode, 1, 1), serial: 1, sessions: new Set([{ seat: 1 }]) }
   initParty(run)
   for (let i = 0; i < count; i++) partyAction(run, 1, { kind: 'addBot' })
   return run

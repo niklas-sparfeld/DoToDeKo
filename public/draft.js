@@ -1,4 +1,4 @@
-import { heroesAvailable, areaName } from './expedition.js'
+import { availableCharacters, isHeroChoice, areaName } from './expedition.js'
 import { rules, heroStats, ranger } from './config.js'
 
 const $ = (id) => document.getElementById(id)
@@ -28,6 +28,8 @@ export function createDraft(app, { send }) {
       draftKey = undefined
     }
     const g = app.g, h = g.hero, wait = Math.ceil(h.respawn / 20)
+    const choices = availableCharacters(g)
+    const builderOnly = choices.includes(-1) && !choices.some(isHeroChoice)
     $('chapter').textContent = modeNames[g.mode] + (g.mode === 'journey' ? '  /  Frontier ' + g.frontier : '') + '  /  ' +
       (g.reward ? 'Team relic' : wait ? 'Returning in ' + wait + 's' : 'Deployment')
     $('zone').textContent = g.reward ? 'Choose a relic' : areaName(g) ?? areas[g.area]
@@ -35,10 +37,10 @@ export function createDraft(app, { send }) {
       : g.light ? rules.journal[g.gates ? 10 : g.depth - 1].hint : g.cleared ? 'Frontier secured. Maintain your defenses or prepare for the road ahead.' : objectives[g.area]
     $('deployHint').textContent = g.camp ? '5 vs 5 · Two-second respawn · Watch to explore the map' : g.reward ? 'Bonuses stack across the whole map.' : wait
       ? heroStats(h).name + ' reserved · Pick another role or wait to return.'
-      : !heroesAvailable(g) ? 'Shared gold · Heroes join on the Sunken Road' : ''
+      : builderOnly ? 'Shared gold · Heroes join on the Sunken Road' : ''
     $('watch').textContent = h.active || g.reward ? 'Close' : 'Watch'
     $('watch').hidden = g.reward
-    const key = JSON.stringify([app.seat, g.discovered, g.area, g.reward, g.relics, g.party.map(p => [p.player, p.type]), g.run?.roster.map(p => [p.seat, p.online, p.bot]), rules.loadouts.heroes])
+    const key = JSON.stringify([app.seat, g.discovered, g.frontier, g.area, g.camp, g.reward, g.relics, g.party.map(p => [p.player, p.type]), g.run?.roster.map(p => [p.seat, p.online, p.bot]), rules.loadouts.heroes, choices])
     if (draftKey === key) return
     draftKey = key
     const list = $('roster')
@@ -56,6 +58,7 @@ export function createDraft(app, { send }) {
       list.append(button)
     }
     if (g.camp) {
+      if (!choices.includes('ranger')) return
       const room = g.camp.bots.some(f => g.mode !== 'journey' || !f.team)
       const controls = matchMedia('(pointer: coarse)').matches
         ? 'Move with the pad, drag to aim, jump onto roofs and fire your rifle.'
@@ -69,9 +72,9 @@ export function createDraft(app, { send }) {
         () => send('relic', null, { slot })))
       return
     }
-    for (const [index, stats] of [rules.loadouts.builder, ...rules.loadouts.heroes].entries()) {
-      const type = index - 1
-      if (type !== -1 && !heroesAvailable(g)) break
+    const roster = [[-1, rules.loadouts.builder], ...rules.loadouts.heroes.map((stats, index) => [index, stats])]
+    for (const [type, stats] of roster) {
+      if (!choices.includes(type)) continue
       const mine = h.active && type === h.type
       const taken = type !== -1 && g.party.find(p => p.type === type && p.player !== app.seat)
       const owner = taken && g.run?.roster.find(p => p.seat === taken.player)

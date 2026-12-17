@@ -6,7 +6,7 @@ import {
 } from '../public/config.js'
 import { act, preview, towerTotals } from '../public/actions.js'
 import { buildingCap, builtBuilds } from '../public/state.js'
-import { heroesAvailable, pending, ruinTile, towerLimit } from '../public/expedition.js'
+import { availableCharacters, pending, ruinTile, towerLimit } from '../public/expedition.js'
 import {
   W, H, x, y, cell, buildableAt, specialAt, sectorStart, sectorEnd, sectorOf, position, globalTile,
 } from '../public/world.js'
@@ -419,15 +419,24 @@ function desiredRole(g, policy, forced) {
   return -1 // builder
 }
 
+function roleForWorld(g, policy, forced) {
+  const choices = availableCharacters(g)
+  const wanted = desiredRole(g, policy, forced)
+  if (choices.includes(wanted)) return wanted
+  if (choices.includes(-1)) return -1
+  return choices[0]
+}
+
 function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
-  const role = desiredRole(g, policy, forcedRole)
+  const role = roleForWorld(g, policy, forcedRole)
+  const choices = availableCharacters(g)
   let h = g.party.find((p) => p.player === seat)
   if (!policy.companions && g.phase === 'plan') {
     if (!h && role !== 'ranger') {
       // A character must exist to discover a site. Deploy the builder when a
       // hero is not unlocked yet (opening Journey, or the ruins reveal).
-      const initial = pending(g) && role !== -1 ? -1 : role
-      if (initial === -1 || heroesAvailable(g)) act(g, { kind: 'deploy', type: initial }, undefined, seat)
+      const initial = pending(g) && role !== -1 && choices.includes(-1) ? -1 : role
+      if (choices.includes(initial)) act(g, { kind: 'deploy', type: initial }, undefined, seat)
       h = g.party.find((p) => p.player === seat)
     }
     if (pending(g) && h) {
@@ -437,7 +446,7 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
       return
     }
     if (h && h.type !== role) {
-      if (!heroesAvailable(g) && role !== -1) return
+      if (!choices.includes(role)) return
       if (!h.respawn) act(g, { kind: 'redeploy' }, undefined, seat)
       act(g, { kind: 'deploy', type: role }, undefined, seat)
       h = g.party.find((p) => p.player === seat)
@@ -570,8 +579,11 @@ export function createBot(policyOverrides = {}, options = {}) {
         // A present but inactive player still deploys (and can draw bites),
         // but issues no movement, shopping, skill or attack commands.
         if (!g.party.some((p) => p.player === seat) && !g.camp) {
-          const role = desiredRole(g, policy, forcedRole)
-          if (role !== 'ranger') act(g, { kind: 'deploy', type: role }, undefined, seat)
+          const choices = availableCharacters(g)
+          const wanted = desiredRole(g, policy, forcedRole)
+          const role = choices.includes(wanted) ? wanted : choices.includes(-1) ? -1 : choices[0]
+          if (role !== undefined && role !== 'ranger')
+            act(g, { kind: 'deploy', type: role }, undefined, seat)
         }
         return
       }

@@ -42,9 +42,12 @@ export function validate(config) {
   })
   const { towers, terrain, wave, loadouts: l } = config
   const prose = v => typeof v === 'string' && v.trim() && v.length <= 600
+  const character = (v) => ['builder', 'ranger', 'heroes'].includes(v)
+  const characters = v => Array.isArray(v) && v.length > 0 && new Set(v).size === v.length && v.every(character)
   config.journal.forEach((entry, i) => {
     check('journal ' + i, entry, {
       title: name, site: name, day: positive, text: prose, hint: prose, reward: prose,
+      characters,
       ...(i < 3 ? { towers: number(1, 4, true), levels: number(1, 9, true), scale: number(0.01, 1) } : {}),
     })
   })

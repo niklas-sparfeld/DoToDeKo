@@ -7,6 +7,7 @@ import { routeFor } from './pathing.js'
 import { halt, clearStatus, clearBuffs, retreatHero } from './units.js'
 import { worldNumber, normalizePlayerStats } from './stats.js'
 import { validPing } from './ping.js'
+import { characterAvailable } from './expedition.js'
 
 export const modes = ['journey', 'ravine', 'forest', 'ruins', 'camp']
 // Journey checkpoints live outside the serialized state. Each area reveal saves
@@ -151,8 +152,9 @@ function sanitizeCatalogState(g) {
     g.party = g.party.filter(p => {
       if (!isRecord(p)) return false
       if (p.type === 'ranger') return !!g.camp
-      if (p.type === -1) return true
-      return Number.isInteger(p.type) && p.type >= 0 && !!rules.loadouts.heroes[p.type]
+      if (p.type === -1) return characterAvailable(g, -1)
+      return Number.isInteger(p.type) && p.type >= 0 && !!rules.loadouts.heroes[p.type] &&
+        characterAvailable(g, p.type)
     })
     for (const p of g.party) {
       if (p.type === 'ranger') continue

@@ -10,7 +10,7 @@ import { rules, waveSize, heroStats, configure } from './public/config.js'
 import { treeAt, lanePath, y, regionX, cell } from './public/world.js'
 import { routeFor } from './public/pathing.js'
 import { validate } from './catalog.mjs'
-import { act, start } from './tests/helpers.mjs'
+import { act, start, heroWorld } from './tests/helpers.mjs'
 
 import { ruinTile } from './public/expedition.js'
 const play = act
@@ -390,7 +390,7 @@ test('defense waves cannot require hero damage', () => {
 })
 
 test('deployment reserves heroes during cooldown and leaves other players in control', () => {
-  const g = fresh('forest')
+  const g = heroWorld('forest')
   const pick = (player, type) => play(g, { kind: 'deploy', type }, player)
   assert.equal(pick(1, 0), undefined)
   assert.ok(pick(2, 0))
@@ -423,7 +423,7 @@ test('slots count standing towers through sales, role changes and wave boundarie
   assert.equal(play(ravine, { kind: 'deploy', type: -1 }), undefined)
   assert.match(play(ravine, { kind: 'build', i: START + 26 }), /Ravine floor.*raised banks/)
 
-  const g = fresh('forest', 1, 6)
+  const g = heroWorld('forest', 6)
   g.gold = 100
   assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
   move(g, START + 8)
@@ -533,7 +533,7 @@ test('slot ownership survives departures, sales and snapshot restores', () => {
 })
 
 test('idle characters retreat to the nearest spawn point and clear orders', () => {
-  const g = fresh('forest')
+  const g = heroWorld('forest')
   assert.equal(play(g, { kind: 'deploy', type: 0 }), undefined)
   const h = g.party[0]
   const at = START + 5
@@ -771,7 +771,7 @@ test('builder can survive a group briefly but prolonged contact kills and cancel
 })
 
 test('right-click approaches forest and map edges while preserving precise open coordinates', () => {
-  const g = fresh('forest')
+  const g = heroWorld('forest')
   play(g, { kind: 'deploy', type: 0 })
   const [h] = g.party
   function approach(i, a, b) {
@@ -806,7 +806,7 @@ test('queued right-click approaches a new tower instead of skipping the walk', (
 })
 
 test('hero queues a cast from a future position, attacks until the kill and resumes walking', () => {
-  const g = fresh('forest')
+  const g = heroWorld('forest')
   play(g, { kind: 'deploy', type: 1 })
   start(g)
   const [h] = g.party
@@ -830,7 +830,7 @@ test('hero queues a cast from a future position, attacks until the kill and resu
 })
 
 test('queued hero skips a vanished target and invalid cast without losing later orders', () => {
-  const g = fresh('forest')
+  const g = heroWorld('forest')
   play(g, { kind: 'deploy', type: 0 })
   start(g)
   step(g)
@@ -1184,7 +1184,7 @@ test('ruins kills fund the ravine and lane bounty soft-caps after its budget', (
 })
 
 test('planning redeploy switches roles immediately and respawn ticks during planning', () => {
-  const g = fresh('ravine')
+  const g = fresh('ruins')
   assert.equal(play(g, { kind: 'deploy', type: 0 }), undefined)
   assert.equal(play(g, { kind: 'deploy', type: -1 }), 'Redeploy first')
   assert.equal(play(g, { kind: 'redeploy' }), undefined)
@@ -1193,10 +1193,10 @@ test('planning redeploy switches roles immediately and respawn ticks during plan
   assert.equal(g.party[0].type, -1)
   assert.equal(g.party[0].respawn, 0)
   assert.equal(g.party[0].hp, rules.loadouts.builder.hp)
-  assert.equal(play(g, { kind: 'build', i: START + 26 - 2 * W }), undefined)
+  assert.equal(play(g, { kind: 'build', i: START + 22 + 2 * W }), undefined)
   assert.equal(g.towers.length, 1)
 
-  const f = fresh('forest')
+  const f = heroWorld('forest')
   play(f, { kind: 'deploy', type: 0 }, 1)
   const a = f.party[0]
   assert.equal(play(f, { kind: 'redeploy' }), undefined)

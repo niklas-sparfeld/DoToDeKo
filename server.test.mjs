@@ -485,7 +485,7 @@ test('server lists players with names, roles and presence in run rosters', async
   try {
     server = await startServer(stateFile)
     const { cookie } = await login(server.port)
-    const run = await createRun(server.port, cookie, 'forest', 'Roster')
+    const run = await createRun(server.port, cookie, 'ruins', 'Roster')
     assert.equal(run.world, 1)
     assert.deepEqual(run.roster, [])
     tabA = await connect(server.port, { cookie, run: run.id, name: '  Alice   Smith  ' })
@@ -550,7 +550,7 @@ test('server records who created a run and who last played it', async () => {
     tabAlice = await connect(server.port, { cookie, run: run.id, name: 'Alice Smith' })
     assert.equal(await action(server.port, tabAlice, { kind: 'deploy', type: -1 }), 204)
     tabBob = await connect(server.port, { cookie, run: run.id, name: 'Bob' })
-    assert.equal(await action(server.port, tabBob, { kind: 'deploy', type: 0 }), 204)
+    assert.equal(await action(server.port, tabBob, { kind: 'deploy', type: -1 }), 204)
     let info = (await listRuns(server.port, cookie)).find(r => r.id === run.id)
     assert.equal(info.createdBy, 'Alice Smith')
     assert.equal(info.lastPlayedBy, 'Bob')
@@ -1145,7 +1145,7 @@ test('global history streams chat, run notices and validated skill info across r
     assert.equal((await api(server.port, '', '/messages')).status, 401)
     const lobby = await subscribe(cookie)
     assert.deepEqual(await lobby(), [])
-    const run = await createRun(server.port, cookie, 'forest', 'Pines')
+    const run = await createRun(server.port, cookie, 'ruins', 'Pines')
     const notice = await lobby()
     assert.equal(notice.kind, 'system')
     assert.match(notice.text, /Pines/)
@@ -1172,7 +1172,7 @@ test('global history streams chat, run notices and validated skill info across r
     assert.equal(info.player, 'Bob')
     assert.match(info.text, /^Q .* ready .*Pines/)
     assert.equal(await action(server.port, tab, { kind: 'start' }), 204)
-    assert.equal(await action(server.port, tab, { kind: 'cast', i: START + 2, slot: 0 }), 204)
+    assert.equal(await action(server.port, tab, { kind: 'cast', i: START + 26, slot: 0 }), 204)
     assert.equal(await action(server.port, tab, ping), 204)
     const cooldown = await lobby()
     assert.match(cooldown.text, /ready in [1-4]s/)
@@ -1196,7 +1196,7 @@ test('companions fill gaps, swap by consent, persist and cannot be claimed by re
   try {
     server = await startServer(file)
     const { cookie } = await login(server.port)
-    const run = (await createRun(server.port, cookie, 'forest')).id
+    const run = (await createRun(server.port, cookie, 'ruins')).id
     a = await connect(server.port, { cookie, run })
     b = await connect(server.port, { cookie, run })
     const send = async (tab, kind, data = {}, status = 204) =>
@@ -1210,13 +1210,16 @@ test('companions fill gaps, swap by consent, persist and cannot be claimed by re
     await send(a, 'addBot')
     await waitFor(() => role(3) === 0 && role(4) === 1)
     const gold = a.snapshot.gold
-    const i = START + 25
+    const i = START + 22 + 2 * W
     await send(a, 'build', { i })
-    await send(b, 'build', { i: START + 26 })
-    await waitFor(() => b.snapshot.towers.length === 2 && b.snapshot.gold === a.snapshot.gold)
+    await waitFor(() => b.snapshot.towers.length === 1 && b.snapshot.gold === a.snapshot.gold)
     assert.ok(b.snapshot.gold < gold)
     await send(b, 'upgrade', { i })
+    await waitFor(() => b.snapshot.towers[0]?.level === 1)
     await send(a, 'sell', { i })
+    await waitFor(() => b.snapshot.towers.length === 0)
+    await send(b, 'build', { i })
+    await waitFor(() => a.snapshot.towers.length === 1 && b.snapshot.gold === a.snapshot.gold)
     await send(a, 'swapRole', { target: 3, type: 0 })
     await waitFor(() => role(1) === 0)
     await send(b, 'swapRole', { target: 1, type: 0 })

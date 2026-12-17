@@ -14,6 +14,10 @@ test('all defenses block raiders, but players can walk across runes', () => {
     assert.equal(act(g, { kind: 'build', i, type }, undefined, 1), undefined)
     assert.equal(g.next[i], -1)
     depart(g, 1)
+    // Legacy Journeys keep the original full roster.
+    g.mode = 'journey'
+    delete g.discovered
+    g.firstCamp = 3
     assert.equal(act(g, { kind: 'deploy', type: 0 }, undefined, 2), undefined)
     const error = act(g, { kind: 'move', i }, undefined, 2)
     if (tower.structure === 'rune') {

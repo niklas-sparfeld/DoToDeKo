@@ -8,10 +8,10 @@ import {
   fresh, step, START, END, W, playerRoute,
 } from './public/game.js'
 import { cell, position, treeAt, specialAt } from './public/world.js'
-import { act, start, deployAt } from './tests/helpers.mjs'
+import { act, start, deployAt, heroWorld } from './tests/helpers.mjs'
 
 function forest(type = 0, offset = 6) {
-  return deployAt(fresh('forest'), type, offset)
+  return deployAt(heroWorld('forest'), type, offset)
 }
 let serial = 700
 function spawn(g, offset, options = {}) {
@@ -292,7 +292,7 @@ test('Phase Step shields against bites and Rook spells, and the shield expires',
 
 test('Bulwark shields and boosts nearby allied heroes but not distant ones', () => {
   {
-    const g = fresh('forest')
+    const g = heroWorld('forest')
     assert.equal(act(g, { kind: 'deploy', type: 2 }, 1), undefined)
     assert.equal(act(g, { kind: 'deploy', type: 0 }, 2), undefined)
     quiet(g)
@@ -307,7 +307,7 @@ test('Bulwark shields and boosts nearby allied heroes but not distant ones', () 
     }
   }
   {
-    const g = fresh('forest')
+    const g = heroWorld('forest')
     assert.equal(act(g, { kind: 'deploy', type: 2 }, 1), undefined)
     assert.equal(act(g, { kind: 'deploy', type: 0 }, 2), undefined)
     assert.equal(act(g, { kind: 'move', i: START + 10 }, 2), undefined)
@@ -513,7 +513,7 @@ test('self skills heal the caster up to max health using catalog heal values', (
   validate(c)
   try {
     configure(c)
-    const g = fresh('forest', 1, 31)
+    const g = heroWorld('forest', 31)
     assert.equal(act(g, { kind: 'deploy', type: 2 }), undefined)
     const h = g.party[0]
     assert.equal(act(g, { kind: 'learn', slot: 1 }), undefined)
