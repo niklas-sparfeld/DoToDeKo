@@ -56,7 +56,7 @@ export function createDraft(app, { send }) {
       const room = g.camp.bots.some(f => g.mode !== 'journey' || !f.team)
       const controls = matchMedia('(pointer: coarse)').matches
         ? 'Move with the pad, drag to aim, jump onto roofs and fire your rifle.'
-        : 'WASD move · Ctrl crouch · Shift slow/steady aim · Space jump · Mouse aim · Click fire · H redeploy'
+        : 'WASD move · C or Ctrl crouch · Shift slow/steady aim · Space jump · Mouse aim · Click fire · H redeploy'
       card(ranger.name, controls, ranger.color, room ? 'First person' : 'Full',
         room ? () => send('deploy', null, { type: 'ranger' }) : null)
       return

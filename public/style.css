@@ -797,7 +797,7 @@ body:has(#camp:not([hidden])) > :not(#world, #camp, dialog, #toast) { visibility
 #campCard h2 { font: bold 32px Georgia; margin: 8px 0 }
 #campCard small, #campCard button { color: var(--gold); letter-spacing: 1px }
 #campCard p { font: 500 15px/1.5 system-ui; margin: 10px 0 18px }
-#campFoot { bottom: 14px; width: min(95vw, 560px); gap: 7px }
+#campFoot { bottom: 14px; width: min(95vw, 650px); gap: 7px }
 #soldier { flex: 1 }
 #campMap {
   position: absolute;
@@ -843,6 +843,7 @@ body:has(#camp:not([hidden])) > :not(#world, #camp, dialog, #toast) { visibility
 #touchPad, #jump, #trigger { display: none; touch-action: none }
 body:has(#camp:not([hidden])) #toast { z-index: 6 }
 @media (pointer: coarse) {
+  #fullscreen { display: none }
   #camp.playing :is(#touchPad, #jump, #trigger) {
     display: grid;
     place-items: center;

@@ -5,9 +5,16 @@ const $ = id => document.getElementById(id)
 const names = ['Teal', 'Red']
 const clamp = n => Math.max(-1, Math.min(1, n))
 
+// Game keys captured by the Keyboard Lock API while in JS fullscreen (Chromium).
+// Escape is deliberately left unlocked so users can always leave pointer lock/fullscreen.
+const lockedKeys = [
+  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyC', 'KeyF', 'KeyP', 'KeyH', 'Space',
+  'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
+]
+
 export function createCamp(app, send, openRuns) {
   const panel = $('camp'), canvas = $('woods'), keys = new Set()
-  const minimap = $('campMinimap'), hitmark = $('hitmark')
+  const minimap = $('campMinimap'), hitmark = $('hitmark'), fullButton = $('fullscreen')
   const markers = flags.map(flag => {
     const marker = document.createElement('div')
     const label = document.createElement('strong')
@@ -22,7 +29,7 @@ export function createCamp(app, send, openRuns) {
   let forward = 0, right = 0, aiming = null, hurtUntil = 0
   let lastHit = null, lastClock = 0
   const playing = () => me?.hp && app.online && !app.g.paused && app.g.camp.winner === null && !$('modes').open
-  const crouching = () => keys.has('ControlLeft') || keys.has('ControlRight')
+  const crouching = () => keys.has('KeyC') || keys.has('ControlLeft') || keys.has('ControlRight')
   const walking = () => keys.has('ShiftLeft') || keys.has('ShiftRight')
   // Crouching steadies aim slightly and lowers the eye line; slow walking gives fine aim.
   const aimScale = () => (walking() ? 0.45 : 1) * (crouching() ? 0.82 : 1)
@@ -38,12 +45,43 @@ export function createCamp(app, send, openRuns) {
     forward = right = 0
     aiming = null
   }
+  function unlockKeyboard() {
+    try {
+      navigator.keyboard?.unlock?.()
+    } catch {}
+  }
+  function lockKeyboard() {
+    if (!document.fullscreenElement || !navigator.keyboard?.lock) return
+    try {
+      Promise.resolve(navigator.keyboard.lock(lockedKeys)).catch(() => {})
+    } catch {}
+  }
+  function updateFullscreenButton() {
+    if (fullButton) fullButton.textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen'
+  }
+  async function enterFullscreen() {
+    if (!document.fullscreenElement) {
+      try {
+        await document.documentElement.requestFullscreen?.()
+      } catch {}
+    }
+    lockKeyboard()
+    updateFullscreenButton()
+  }
+  function toggleFullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen?.()?.catch?.(() => {})
+    else enterFullscreen()
+  }
   function release() {
     clear()
     if (document.pointerLockElement === canvas) document.exitPointerLock()
   }
   function lock() {
-    if (matchMedia('(pointer: fine)').matches) canvas.requestPointerLock?.()?.catch(() => {})
+    if (!matchMedia('(pointer: fine)').matches) return
+    // Browser game mode: JS fullscreen + pointer lock, plus keyboard lock where supported.
+    if (!document.fullscreenElement) enterFullscreen()
+    else lockKeyboard()
+    canvas.requestPointerLock?.()?.catch(() => {})
   }
   function look(dx, dy) {
     const scale = aimScale() * 0.003
@@ -61,11 +99,19 @@ export function createCamp(app, send, openRuns) {
     release()
     send('redeploy')
   }
+  if (fullButton) fullButton.onclick = toggleFullscreen
   window.addEventListener('blur', clear)
-  document.addEventListener('pointerlockchange', clear)
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement) unlockKeyboard()
+    updateFullscreenButton()
+  })
+  document.addEventListener('pointerlockchange', () => {
+    clear()
+    if (document.pointerLockElement !== canvas) unlockKeyboard()
+  })
   document.addEventListener('keydown', e => {
     if (!me || $('journal').open || $('modes').open || e.metaKey) return
-    // Ctrl is the crouch key, so keep browser-style Ctrl+P/H out of the battle hotkeys.
+    // Ctrl is an optional crouch key; keep browser-style Ctrl+P/H out of the battle hotkeys.
     if (e.code === 'KeyP' && !e.repeat && !e.ctrlKey) return $('freeze').click()
     if (e.code === 'KeyH' && !e.repeat && !e.ctrlKey) return $('redeployRanger').click()
     if (!playing()) return
@@ -116,6 +162,7 @@ export function createCamp(app, send, openRuns) {
     panel.hidden = !actor && (!c || c.winner === null)
     if (panel.hidden) {
       release()
+      if (document.fullscreenElement) document.exitFullscreen?.()?.catch?.(() => {})
       me = null
       return
     }
