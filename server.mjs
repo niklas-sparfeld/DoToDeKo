@@ -40,21 +40,8 @@ const RELEASE_DELAY_MS = envDelay('BRAMBLEWATCH_RELEASE_MS', 10000)
 const STATE_VERSION = 4
 const stateFile = process.env.BRAMBLEWATCH_STATE ||
   fileURLToPath(new URL('.bramblewatch-state.json', import.meta.url))
-// Before the journal, saves were signed with the four gameplay files alone.
+// Catalog edits reconcile through restoreState instead of invalidating saved worlds.
 const catalogKey = (data = rules) => createHash('sha256').update(JSON.stringify(data)).digest('hex')
-function compatibleCatalog(key, savedGame) {
-  const { journal, ...legacy } = rules
-  const { maxBuildings, ...previousWave } = rules.wave
-  const previousRules = { ...rules, wave: previousWave }
-  // The three-flag update only changed the final journal hint, not the saved rules.
-  const previousJournal = journal.map((entry, i) => i === 4 ? { ...entry,
-    hint: 'Join teal. Outnumber the enemy in the ring and hold the flag for 30 seconds.' } : entry)
-  // The building cap added a catalog field without invalidating existing towers.
-  return (savedGame?.discovered == null && key === catalogKey({ ...legacy, wave: previousWave })) ||
-    key === catalogKey({ ...previousRules, journal: previousJournal }) ||
-    key === catalogKey(previousRules) ||
-    key === catalogKey()
-}
 
 // Password login uses a signed, expiring cookie so sessions survive server restarts.
 const AUTH_COOKIE = 'bramblewatch_auth'
@@ -308,16 +295,12 @@ function restoreRun(saved) {
   let game
   let restored = false
   if (saved?.game) {
-    if (!compatibleCatalog(saved.catalog, saved.game)) {
-      console.warn('Saved run does not match this catalog; starting fresh')
-    } else {
-      try {
-        game = fresh(mode)
-        restored = restoreState(game, { game: saved.game, checkpoint: saved.checkpoint })
-        if (!restored) console.warn('Saved run is invalid; starting fresh')
-      } catch (error) {
-        console.warn('Saved run could not be restored; starting fresh: ' + error.message)
-      }
+    try {
+      game = fresh(mode)
+      restored = restoreState(game, { game: saved.game, checkpoint: saved.checkpoint })
+      if (!restored) console.warn('Saved run is invalid; starting fresh')
+    } catch (error) {
+      console.warn('Saved run could not be restored; starting fresh: ' + error.message)
     }
   }
   if (!restored) game = fresh(mode)
