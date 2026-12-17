@@ -187,6 +187,21 @@ function excludedTiles(g, h) {
   return blocked
 }
 
+// Prefer extending a human line in either direction, then adjacent tiles.
+// Keep the original route and damage scoring within those preferences.
+function wallBias(g, bots) {
+  const human = g.towers.filter(t => t.owner && !bots.has(t.owner))
+  const anchors = new Set((human.length ? human : g.towers).map(t => t.i))
+  const weights = new Map()
+  for (const i of anchors) for (const d of [-1, 1, -g.width, g.width]) {
+    const tile = i + d
+    if (Math.abs(x(tile, g.width) - x(i, g.width)) > 1) continue
+    const weight = anchors.has(i - d) ? 5 : 2
+    weights.set(tile, Math.max(weights.get(tile) ?? 1, weight))
+  }
+  return weights
+}
+
 function bestBuild(g, h, policy, profile, failed) {
   const canBuild = builtBuilds(g, h.player) < buildingCap(g)
   const limit = towerLimit(g)
@@ -196,6 +211,7 @@ function bestBuild(g, h, policy, profile, failed) {
   if (!canBuild || !types.length) return null
   const path = pathTiles(g)
   const blocked = excludedTiles(g, h)
+  const bias = policy.companions && wallBias(g, policy.companions)
   const sector = g.mode === 'journey' ? g.frontier : 1
   let maxRange = 0
   for (const type of types) maxRange = Math.max(maxRange, rules.towers[type].levels[0].range)
@@ -225,7 +241,7 @@ function bestBuild(g, h, policy, profile, failed) {
       if (!route) continue
       const value = towerValue(g, tile, base, route.path, profile)
       if (!(value > 0)) continue
-      const efficiency = (value * weight) / base.cost
+      const efficiency = (value * weight) / base.cost * (bias?.get(tile) ?? 1)
       if (!best || efficiency > best.efficiency + 1e-12) {
         best = { kind: 'build', i: tile, type, cost: base.cost, efficiency, route }
       }
@@ -238,6 +254,7 @@ function bestUpgrade(g, h, policy, profile, failed) {
   const path = pathTiles(g)
   let best = null
   for (const t of g.towers) {
+    if (policy.companions && !policy.companions.has(t.owner)) continue
     if (failed?.has('up:' + t.i)) continue
     if (distance(h.a, h.b, x(t.i, g.width), y(t.i, g.width)) > rules.wave.buildRange) continue
     const totals = towerTotals(g, [t])
@@ -292,9 +309,22 @@ function chooseRelic(g, policy) {
   return 1
 }
 
-function heroTarget(g, h) {
-  const alive = g.units.filter((u) => u.hp > 0 && !u.locked)
+function heroTarget(g, h, policy) {
+  let alive = g.units.filter((u) => u.hp > 0 && !u.locked)
   if (!alive.length) return null
+  if (policy.companions) {
+    const ping = g.pings?.at(-1)
+    if (ping) {
+      const nearby = alive.find(u => {
+        const [a, b] = position(u, g.width)
+        return distance(a, b, ping.a, ping.b) <= 4
+      })
+      if (nearby) return nearby
+    }
+    const covered = new Set(g.party.filter(p => p !== h && !p.respawn).map(p => p.target))
+    const free = alive.filter(u => !covered.has(u.id))
+    if (free.length) alive = free
+  }
   if (g.area === 'ruins') {
     // Rightmost unlocked enemy is closest to the allied base and pushes the lane.
     return alive.sort((a, b) => (b.a ?? 0) - (a.a ?? 0) || (b.id ?? 0) - (a.id ?? 0))[0]
@@ -357,7 +387,7 @@ function tryCast(g, seat, h, target, policy) {
 function heroAct(g, seat, h, policy) {
   if (!h || h.type < 0 || h.respawn || !h.active || !(h.hp > 0)) return
   if (g.phase !== 'play') return
-  const target = heroTarget(g, h)
+  const target = heroTarget(g, h, policy)
   if (!target) return
   if (h.target !== target.id) act(g, { kind: 'attack', id: target.id }, undefined, seat)
   tryCast(g, seat, h, target, policy)
@@ -389,7 +419,7 @@ function desiredRole(g, policy, forced) {
 function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
   const role = desiredRole(g, policy, forcedRole)
   let h = g.party.find((p) => p.player === seat)
-  if (g.phase === 'plan') {
+  if (!policy.companions && g.phase === 'plan') {
     if (!h && role !== 'ranger') {
       // A character must exist to discover a site. Deploy the builder when a
       // hero is not unlocked yet (opening Journey, or the ruins reveal).
@@ -413,9 +443,9 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
       h = g.party.find((p) => p.player === seat)
     }
   } else if (!h) return
-  if (g.phase === 'plan') liquidateObsolete(g, seat, policy)
+  if (!policy.companions && g.phase === 'plan') liquidateObsolete(g, seat, policy)
   if (h && h.type >= 0) {
-    equipItem(g, seat, h, policy)
+    if (!policy.companions) equipItem(g, seat, h, policy)
     learnSkills(g, seat, h, policy)
     heroAct(g, seat, h, policy)
   }
@@ -425,8 +455,15 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
     const canAct = g.phase === 'plan' || (policy.buildDuringCombat && g.phase === 'play')
     if (!canAct) return
     if ((h.orders?.length ?? 0) > 0 || h.destination) return
+    let reserve = 0
+    if (policy.companions && g.party.some(p => p.type === -1 && !policy.companions.has(p.player))) {
+      // Wait for a human layout and keep enough gold for their next tower.
+      if (!g.towers.some(t => t.owner && !policy.companions.has(t.owner) &&
+          sectorOf(g, t.i) === (g.mode === 'journey' ? g.frontier : 1))) return
+      reserve = rules.towers[0].levels[0].cost
+    }
     // Repair damaged lane structures when standing in reach (Sunken Road).
-    if (g.area === 'ruins' && g.gold >= 5) {
+    if (g.area === 'ruins' && g.gold >= 5 + reserve) {
       const damaged = g.allies
         .filter((u) => u.structure && u.hp > 0 && u.hp < u.max &&
           distance(h.a, h.b, u.a, u.b) <= rules.wave.buildRange)
@@ -456,8 +493,9 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
       bot.macroKey = stateKey
       return
     }
-    const build = bestBuild(g, h, policy, profile, bot.failed)
-    const upgrade = bestUpgrade(g, h, policy, profile, bot.failed)
+    const budget = reserve ? { ...g, gold: g.gold - reserve } : g
+    const build = bestBuild(budget, h, policy, profile, bot.failed)
+    const upgrade = bestUpgrade(budget, h, policy, profile, bot.failed)
     let choice = null
     if (build && upgrade) choice = upgrade.efficiency > build.efficiency + 1e-12 ? upgrade : build
     else choice = build ?? upgrade
@@ -524,6 +562,10 @@ export function createBot(policyOverrides = {}, options = {}) {
         bot.failedScope = scope
       }
       if (g.paused || g.phase === 'lost') return
+      if (policy.companions) {
+        if (!g.reward && !g.camp) handleDefenseOrRuins(g, seat, policy, bot, forcedRole)
+        return
+      }
       if (g.reward) {
         act(g, { kind: 'relic', slot: chooseRelic(g, policy) }, undefined, seat)
         return

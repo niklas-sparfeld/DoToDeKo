@@ -190,8 +190,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     $('gold').parentElement.title = bounty < 1
       ? 'Shared gold · Ruins kill bounty is at ' + Math.round(bounty * 100) + '%'
       : 'Shared gold'
+    const bots = g.run?.roster.filter(p => p.bot).length ?? 0
     $('players').textContent = app.online
-      ? g.players + ' player' + (g.players === 1 ? '' : 's')
+      ? g.players + ' player' + (g.players === 1 ? '' : 's') + (bots ? ' + ' + bots + ' AI' : '')
       : 'Reconnecting…'
     const sector = g.mode === 'journey' ? g.frontier : 1
     const nexus = g.allies.find(u => u.structure === 'Nexus' && u.sector === sector)

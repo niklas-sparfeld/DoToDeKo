@@ -1,3 +1,4 @@
+import { initParty, cancelSwaps, requestFor, partyAction, assignRoles, playCompanions } from './companions.mjs'
 import { configure, rules, ranger, skillRank, skillDef } from './public/config.js'
 import { readCatalog } from './catalog.mjs'
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
@@ -232,12 +233,15 @@ function rosterFor(run) {
     if (Number.isInteger(h.player) && h.player > 0) party.set(h.player, h)
   const seats = new Map()
   for (const session of run.sessions) seats.set(session.seat, true)
+  for (const seat of run.bots.keys()) seats.set(seat, true)
   for (const seat of party.keys()) if (!seats.has(seat)) seats.set(seat, false)
   return [...seats.entries()].sort((a, b) => a[0] - b[0]).map(([seat, online]) => {
     const h = party.get(seat)
     return {
       seat,
-      name: run.names.get(seat) ?? '',
+      name: run.bots.has(seat) ? 'AI ' + seat : run.names.get(seat) ?? '',
+      bot: run.bots.has(seat),
+      swapFrom: requestFor(run, seat),
       online,
       ...seatInfo(h),
       respawn: h && h.respawn > 0 ? Math.ceil(h.respawn / 20) : 0,
@@ -280,6 +284,7 @@ function writeState() {
         lastPlayedBy: run.lastPlayedBy,
         catalog,
         serial: run.serial,
+        bots: [...run.bots.keys()],
         names: Object.fromEntries(run.names),
         game,
         checkpoint,
@@ -358,6 +363,7 @@ function restoreRun(saved) {
     sessions: new Set(),
     idle: new Map(),
   }
+  initParty(run, restored && saved.bots)
   runs.set(id, run)
   return run
 }
@@ -418,6 +424,7 @@ setInterval(() => {
     const game = run.game
     if (!run.sessions.size || game.paused || game.phase === 'lost' ||
         (game.camp && game.camp.winner !== null)) continue
+    playCompanions(run)
     step(game)
     run.playedMs += 50
     run.lastPlayedAt = now
@@ -442,6 +449,7 @@ function cancelIdle(run, seat) {
 // A disconnected seat stays reserved. After 5s its character retreats to the
 // nearest spawn; 10s later it is released so another player can choose it.
 function scheduleIdle(run, seat) {
+  if (run.bots.has(seat)) return
   cancelIdle(run, seat)
   const timers = {}
   timers.retreat = setTimeout(() => {
@@ -463,7 +471,7 @@ function scheduleIdle(run, seat) {
   run.idle.set(seat, timers)
 }
 async function chooseSeat(run, requested) {
-  const usable = Number.isInteger(requested) && requested > 0 && requested <= run.serial
+  const usable = Number.isInteger(requested) && requested > 0 && requested <= run.serial && !run.bots.has(requested)
   if (usable && !seatTaken(run, requested)) return requested
   if (usable) {
     // Give a reloading tab a moment to drop its previous connection.
@@ -640,6 +648,7 @@ const route = async (req, res) => {
         sessions: new Set(),
         idle: new Map(),
       }
+      initParty(run)
       runs.set(run.id, run)
       publish('system', (run.createdBy || 'A player') + ' created “' + run.name + '”.')
       saveNow()
@@ -719,6 +728,7 @@ const route = async (req, res) => {
       if (connections.get(token) !== session) return
       connections.delete(token)
       run.sessions.delete(session)
+      cancelSwaps(run, seat)
       if (runs.get(run.id) !== run) return
       scheduleIdle(run, seat)
       broadcast(run)
@@ -766,11 +776,15 @@ const route = async (req, res) => {
             client.res.write('event: warning\ndata: Config rejected · Keeping previous rules\n\n')
         }
       }
-      const error = act(game, command, undefined, session.seat)
+      const management = ['addBot', 'removeBot', 'swapRole', 'answerSwap'].includes(kind)
+      const error = management ? partyAction(run, session.seat, command)
+        : act(game, command, undefined, session.seat)
       if (error) {
         if (reloading && rules !== previousRules) configure(previousRules)
         return reply(409, error)
       }
+      if (['deploy', 'redeploy', 'reset', 'mode'].includes(kind)) cancelSwaps(run, session.seat)
+      if (management || ['deploy', 'discover', 'reset', 'relic'].includes(kind)) assignRoles(run)
       if (reloading) for (const client of run.sessions) sendCatalog(client.res)
       if (kind === 'campInput') return reply(204, '')
       const player = run.names.get(session.seat)

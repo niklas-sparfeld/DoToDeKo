@@ -1620,3 +1620,11 @@ button.plain {
 #roads p { font: 14px/1.45 system-ui; margin: 8px 0 22px; }
 #roads > button { width: 100%; padding: 9px; color: #ffdf97; }
 #roads::backdrop { background: #0c1525aa; }
+
+#players { cursor: pointer; pointer-events: auto; }
+#rosterPanel { pointer-events: auto; }
+#rosterPanel button { padding: 5px 9px; font: bold 11px system-ui; }
+#rosterPanel #closeParty { font-size: 16px; padding: 2px 8px; }
+.party-actions { display: flex; margin-left: auto; gap: 5px; }
+.player-list .party-vacancy { justify-content: space-between; color: #a9c1bb; border-left-style: dashed; }
+.party-request { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; color: var(--gold); font: bold 12px system-ui; }

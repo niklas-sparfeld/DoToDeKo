@@ -39,7 +39,7 @@ export function createDraft(app, { send }) {
       : 'One of each hero · Unlimited builders · Shared gold'
     $('watch').textContent = h.active || g.reward ? 'Close' : 'Watch'
     $('watch').hidden = g.reward
-    const key = JSON.stringify([app.seat, g.discovered, g.area, g.reward, g.relics, g.party.map(p => [p.player, p.type]), rules.loadouts.heroes])
+    const key = JSON.stringify([app.seat, g.discovered, g.area, g.reward, g.relics, g.party.map(p => [p.player, p.type]), g.run?.roster.map(p => [p.seat, p.online, p.bot]), rules.loadouts.heroes])
     if (draftKey === key) return
     draftKey = key
     const list = $('roster')
@@ -74,11 +74,16 @@ export function createDraft(app, { send }) {
       const type = index - 1
       if (type !== -1 && !heroesAvailable(g)) break
       const mine = h.active && type === h.type
-      const taken = type !== -1 && g.party.some(p => p.type === type && p.player !== app.seat)
+      const taken = type !== -1 && g.party.find(p => p.type === type && p.player !== app.seat)
+      const owner = taken && g.run?.roster.find(p => p.seat === taken.player)
+      const swap = owner?.online && (owner.bot || h.player)
       const detail = stats.hp + ' HP · ' + (type === -1 ? (g.discovered === 0 ? 'Investigate the outpost to recover plans' : 'Build, upgrade and repair') :
         stats.range + ' range · ' + stats.skills.slice(0, 2).map(id => rules.loadouts.skills[id].name).join(' / '))
-      card(stats.name, detail, stats.color, taken ? 'Taken' : mine ? 'Yours' : type === -1 ? '∞' : 'Open',
-        taken ? null : () => {
+      card(stats.name, detail, stats.color, swap ? (owner.bot ? 'Take over' : 'Request swap') : taken ? 'Taken' : mine ? 'Yours' : type === -1 ? '∞' : 'Open',
+        swap ? () => {
+          send('swapRole', null, { target: taken.player, type })
+          draft.close()
+        } : taken ? null : () => {
           if (mine) draft.close()
           else send('deploy', null, { type })
         })

@@ -1,0 +1,106 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { initParty, assignRoles, playCompanions, partyAction, requestFor } from './companions.mjs'
+import { fresh, step, START } from './public/game.js'
+import { onward } from './public/state.js'
+import { ruinTile } from './public/expedition.js'
+import { act } from './tests/helpers.mjs'
+
+function party(mode, count) {
+  const run = { game: fresh(mode, 1, 1), serial: 1, sessions: new Set([{ seat: 1 }]) }
+  initParty(run)
+  for (let i = 0; i < count; i++) partyAction(run, 1, { kind: 'addBot' })
+  return run
+}
+
+test('live builders let humans lead, wait for queued orders and extend their wall', () => {
+  const run = party('forest', 4), g = run.game
+  act(g, { kind: 'deploy', type: -1 })
+  playCompanions(run)
+  assert.equal(g.towers.length, 0)
+  assert.equal(act(g, { kind: 'build', i: START + 25 }), undefined)
+  assert.equal(act(g, { kind: 'build', i: START + 24, queue: true }), undefined)
+  const gold = g.gold
+  for (let i = 0; i < 20; i++) playCompanions(run)
+  assert.equal(g.gold, gold)
+  step(g)
+  assert.equal(g.towers.length, 2)
+  for (let i = 0; i < 20; i++) playCompanions(run)
+  const extension = g.towers[2]
+  assert.equal(extension.owner, 5)
+  assert.ok([START + 23, START + 26].includes(extension.i))
+  assert.ok(g.gold > 0)
+})
+
+test('Journey companions respect human discoveries, rewards, unlocks and checkpoint replay', () => {
+  const run = party('journey', 2), g = run.game
+  act(g, { kind: 'deploy', type: -1 })
+  for (let slot = 1; slot <= 4; slot++) {
+    if (slot > 1) {
+      onward(g)
+      playCompanions(run)
+      assert.ok(g.reward)
+      act(g, { kind: 'relic', slot: 1 })
+    }
+    assignRoles(run)
+    assert.ok(g.party.every(h => h.type === -1))
+    assert.equal(g.discovered, slot - 1)
+    assert.equal(act(g, { kind: 'discover', slot, i: slot < 4 ? ruinTile(g, slot) : null }), undefined)
+  }
+  assignRoles(run)
+  assert.deepEqual(g.party.map(h => h.type), [-1, 0, 1])
+  g.phase = 'lost'
+  assert.equal(act(g, { kind: 'reset' }), undefined)
+  act(g, { kind: 'relic', slot: 1 })
+  assignRoles(run)
+  assert.deepEqual(g.party.map(h => h.type), [-1, 0, 1])
+})
+
+test('AI handoff preserves characters and gives the former builder an active companion', () => {
+  const run = party('forest', 1), g = run.game
+  act(g, { kind: 'deploy', type: -1 })
+  playCompanions(run)
+  const [builder, hero] = g.party
+  const before = structuredClone(hero)
+  assert.equal(partyAction(run, 1, { kind: 'swapRole', target: 2, type: 0 }), undefined)
+  assignRoles(run)
+  assert.deepEqual(hero, { ...before, player: 1 })
+  assert.equal(builder.player, 2)
+  for (let i = 0; i < 150; i++) {
+    playCompanions(run)
+    step(g)
+  }
+  assert.ok(g.towers.some(t => t.owner === 2))
+})
+
+test('an expired or stale request never transfers control', () => {
+  const run = party('forest', 0)
+  run.sessions.add({ seat: 2 })
+  act(run.game, { kind: 'deploy', type: -1 })
+  act(run.game, { kind: 'deploy', type: 0 }, 2)
+  const request = () => partyAction(run, 1, { kind: 'swapRole', target: 2, type: 0 })
+  assert.equal(request(), undefined)
+  run.swaps.get(2).expires = 0
+  assert.equal(requestFor(run, 2), undefined)
+  assert.equal(request(), undefined)
+  act(run.game, { kind: 'redeploy' }, 2)
+  act(run.game, { kind: 'deploy', type: 1 }, 2)
+  assert.equal(partyAction(run, 2, { kind: 'answerSwap', target: 1, accept: true }), 'Request expired')
+  assert.equal(run.game.party[0].player, 1)
+})
+
+test('hero companions split targets and converge on a ping', () => {
+  const run = party('forest', 2), g = run.game
+  act(g, { kind: 'deploy', type: -1 })
+  assignRoles(run)
+  act(g, { kind: 'start' })
+  g.units = [2, 11].map(id => ({
+    id, i: START + id, to: START + id + 1, p: 0, hp: 100, max: 100, type: 'runner',
+  }))
+  playCompanions(run)
+  const targets = () => g.party.slice(1).map(h => h.target)
+  assert.deepEqual(targets(), [11, 2])
+  act(g, { kind: 'ping', a: 2, b: 10 })
+  for (let i = 0; i < 5; i++) playCompanions(run)
+  assert.deepEqual(targets(), [2, 2])
+})

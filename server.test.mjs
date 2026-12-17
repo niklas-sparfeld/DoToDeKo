@@ -15,7 +15,7 @@ const root = fileURLToPath(new URL('.', import.meta.url))
 const PASSWORD = 'test-password-123'
 
 function copyProject(dir) {
-  for (const file of ['server.mjs', 'catalog.mjs', 'cert.mjs', 'internetbs.mjs'])
+  for (const file of ['server.mjs', 'companions.mjs', 'balance/bot.mjs', 'catalog.mjs', 'cert.mjs', 'internetbs.mjs'])
     cpSync(join(root, file), join(dir, file))
   cpSync(join(root, 'public'), join(dir, 'public'), { recursive: true })
   cpSync(join(root, 'config'), join(dir, 'config'), { recursive: true })
@@ -1159,6 +1159,72 @@ test('global history streams chat, run notices and validated skill info across r
   } finally {
     tab?.close()
     for (const reader of streams) reader.cancel().catch(() => {})
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('companions fill gaps, swap by consent, persist and cannot be claimed by reconnecting tabs', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const file = join(dir, 'world.json')
+  let server, a, b
+  try {
+    server = await startServer(file)
+    const { cookie } = await login(server.port)
+    const run = (await createRun(server.port, cookie, 'forest')).id
+    a = await connect(server.port, { cookie, run })
+    b = await connect(server.port, { cookie, run })
+    const send = async (tab, kind, data = {}, status = 204) =>
+      assert.equal(await action(server.port, tab, { kind, ...data }), status, kind)
+    const role = seat => a.snapshot.party.find(p => p.player === seat)?.type
+    await send(a, 'pause', { paused: true })
+    await send(a, 'addBot')
+    assert.equal(a.snapshot.party.length, 0)
+    await send(a, 'deploy', { type: -1 })
+    await send(b, 'deploy', { type: -1 })
+    await send(a, 'addBot')
+    await waitFor(() => role(3) === 0 && role(4) === 1)
+    const gold = a.snapshot.gold
+    const i = START + 25
+    await send(a, 'build', { i })
+    await send(b, 'build', { i: START + 26 })
+    await waitFor(() => b.snapshot.towers.length === 2 && b.snapshot.gold === a.snapshot.gold)
+    assert.ok(b.snapshot.gold < gold)
+    await send(b, 'upgrade', { i })
+    await send(a, 'sell', { i })
+    await send(a, 'swapRole', { target: 3, type: 0 })
+    await waitFor(() => role(1) === 0)
+    await send(b, 'swapRole', { target: 1, type: 0 })
+    await waitFor(() => a.snapshot.run.roster[0].swapFrom === 2)
+    assert.equal(role(2), -1)
+    await send(b, 'answerSwap', { target: 1, accept: true }, 409)
+    await send(a, 'answerSwap', { target: 2, accept: false })
+    await send(a, 'answerSwap', { target: 2, accept: true }, 409)
+    await send(b, 'swapRole', { target: 1, type: 0 })
+    await send(a, 'answerSwap', { target: 2, accept: true })
+    await waitFor(() => role(1) === -1 && role(2) === 0)
+    assert.equal(a.snapshot.towers[0].owner, 1)
+    await send(a, 'removeBot', { target: 2 }, 409)
+    await send(a, 'removeBot', { target: 4 })
+    await send(a, 'redeploy')
+    await send(a, 'deploy', { type: 1 })
+    await waitFor(() => role(3) === -1 && role(4) === undefined)
+    await send(a, 'start')
+    await send(b, 'pause', { paused: false })
+    await waitFor(() => a.snapshot.tick > 0)
+    await stopServer(server)
+    a.close()
+    b.close()
+    server = await startServer(file)
+    a = await connect(server.port, { cookie, run, seat: 1 })
+    b = await connect(server.port, { cookie, run, seat: 3 })
+    assert.notEqual(b.seat, 3)
+    assert.equal(a.snapshot.run.roster.find(p => p.seat === 3)?.bot, true)
+    await send(b, 'removeBot', { target: 3 })
+    await waitFor(() => role(3) === undefined)
+  } finally {
+    a?.close()
+    b?.close()
     if (server) await stopServer(server)
     rmSync(dir, { recursive: true, force: true })
   }
