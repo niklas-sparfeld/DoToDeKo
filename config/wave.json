@@ -15,6 +15,7 @@
   "partyAreaHealth":{
     "builder":{"ravine":1.12}
   },
+  "partyWeights":{"human":1,"bot":0.5},
   "forest":[
     {"name":"Mosswood Pass","interval":33,"repeats":2,"growth":34,"minionScale":1,
       "pattern":["raider","runner","raider","guard","raider","runner","raider","guard"]},

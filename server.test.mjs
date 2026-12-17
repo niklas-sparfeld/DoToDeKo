@@ -1189,6 +1189,33 @@ test('global history streams chat, run notices and validated skill info across r
   }
 })
 
+test('server mirrors connected humans and AI companions into world scaling', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const file = join(dir, 'world.json')
+  const tabs = []
+  let server
+  try {
+    server = await startServer(file)
+    const { cookie } = await login(server.port)
+    const run = (await createRun(server.port, cookie, 'forest')).id
+    for (let seat = 0; seat < 3; seat++) tabs.push(await connect(server.port, { cookie, run }))
+    const [a, b, c] = tabs
+    await action(server.port, a, { kind: 'deploy', type: -1 })
+    await action(server.port, b, { kind: 'deploy', type: -1 })
+    await action(server.port, c, { kind: 'deploy', type: -1 })
+    await action(server.port, a, { kind: 'addBot' })
+    await waitFor(() => a.snapshot.seats?.humans?.length === 3 &&
+      a.snapshot.seats?.bots?.length === 1 && a.snapshot.party.length === 4)
+    await action(server.port, a, { kind: 'start' })
+    await waitFor(() => a.snapshot.worldScaling?.world === 1)
+    assert.deepEqual(a.snapshot.worldScaling, { world: 1, kind: 'builder', humans: 3, bots: 1 })
+  } finally {
+    for (const tab of tabs) tab?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('companions fill gaps, swap by consent, persist and cannot be claimed by reconnecting tabs', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const file = join(dir, 'world.json')

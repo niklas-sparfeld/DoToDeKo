@@ -1,4 +1,4 @@
-import { initParty, cancelSwaps, requestFor, partyAction, assignRoles, playCompanions } from './companions.mjs'
+import { initParty, cancelSwaps, requestFor, partyAction, assignRoles, playCompanions, syncSeats } from './companions.mjs'
 import { configure, rules, ranger, skillRank, skillDef } from './public/config.js'
 import { readCatalog } from './catalog.mjs'
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
@@ -274,6 +274,7 @@ function writeState() {
     const catalog = catalogKey()
     const saved = []
     for (const run of runs.values()) {
+      syncSeats(run)
       const { game, checkpoint } = snapshotState(run.game)
       saved.push({
         id: run.id,
@@ -365,6 +366,7 @@ function restoreRun(saved) {
     idle: new Map(),
   }
   initParty(run, restored && saved.bots)
+  syncSeats(run)
   runs.set(id, run)
   return run
 }
@@ -410,6 +412,7 @@ function loadState() {
   if (migrated) saveNow()
 }
 function broadcast(run) {
+  syncSeats(run)
   if (!run.sessions.size) return
   const message = 'data: ' + JSON.stringify({
     ...run.game, run: runInfo(run), players: run.sessions.size,
@@ -425,6 +428,7 @@ setInterval(() => {
     const game = run.game
     if (!run.sessions.size || game.paused || game.phase === 'lost' ||
         (game.camp && game.camp.winner !== null)) continue
+    syncSeats(run)
     playCompanions(run)
     step(game)
     run.playedMs += 50
@@ -756,6 +760,7 @@ const route = async (req, res) => {
       if (!session || runs.get(session.run.id) !== session.run) return reply(403, 'Reconnect to play')
       const run = session.run
       const game = run.game
+      syncSeats(run)
       if (kind === 'skillInfo') {
         const { slot } = command
         const hero = game.party.find(h => h.player === session.seat)

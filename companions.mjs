@@ -15,6 +15,21 @@ export function initParty(run, saved) {
     if (Number.isSafeInteger(seat) && seat > 0 && seat <= run.serial) run.bots.set(seat, null)
 }
 
+const sameSeats = (a, b) =>
+  Array.isArray(a) && a.length === b.length && a.every((seat, index) => seat === b[index])
+
+// Mirror the server's connected humans and AI companion seats into the world
+// so the simulation can choose the next world's scaling from the live roster.
+export function syncSeats(run) {
+  const game = run.game
+  const humans = [...new Set([...run.sessions].map(session => session.seat))]
+    .filter(seat => Number.isInteger(seat) && seat > 0).sort((a, b) => a - b)
+  const bots = [...run.bots.keys()]
+    .filter(seat => Number.isInteger(seat) && seat > 0).sort((a, b) => a - b)
+  if (sameSeats(game.seats?.humans, humans) && sameSeats(game.seats?.bots, bots)) return
+  game.seats = { humans, bots }
+}
+
 export function cancelSwaps(run, seat) {
   for (const [to, request] of run.swaps)
     if (to === seat || request.from === seat) run.swaps.delete(to)

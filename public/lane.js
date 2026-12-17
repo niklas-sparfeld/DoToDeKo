@@ -31,9 +31,22 @@ export function setupLane(g) {
       const hp = side === g.units ? enemyHealth(g, raw) : raw
       side.push({
         ...fighter(g, offset + local, 10, hp),
+        ...(side === g.units ? { baseMax: raw } : {}),
         id: ++g.serial, structure: tower ? 'Tower' : 'Nexus', locked: apart !== 10,
       })
     }
+  }
+}
+
+// World scaling is locked when the first wave starts, after lane structures
+// from onward() already exist; rescale their unscaled base health in place.
+export function syncLaneScaling(g) {
+  for (const u of g.units) {
+    if (!u.structure || !Number.isFinite(u.baseMax)) continue
+    const max = enemyHealth(g, u.baseMax)
+    const ratio = u.max > 0 ? Math.max(0, Math.min(1, u.hp / u.max)) : 1
+    u.max = max
+    u.hp = Math.max(0, Math.min(max, Math.round(max * ratio)))
   }
 }
 

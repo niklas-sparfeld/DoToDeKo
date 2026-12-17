@@ -1,18 +1,12 @@
-import { rules, enemy } from './config.js'
+import { rules, enemy, worldNumber } from './config.js'
 
 // Per-player, per-world combat tallies. Journey frontiers and endless wave
 // cycles are separate worlds; other practice runs play in world 1.
 export const killStatKeys = ['minionKills', 'heroKills', 'towerMinionKills', 'towerHeroKills']
+export { worldNumber }
 
 export function emptyKillStats() {
   return { minionKills: 0, heroKills: 0, towerMinionKills: 0, towerHeroKills: 0 }
-}
-
-export function worldNumber(g) {
-  if (g.mode === 'journey') return Math.max(1, g.frontier ?? 1)
-  if (g.mode === 'forest' || g.mode === 'ravine')
-    return 1 + Math.floor((g.wave ?? 0) / (rules.wave.forest.length || 1))
-  return 1
 }
 
 export function killStatsFor(g, player, world = worldNumber(g)) {

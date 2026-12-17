@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { initParty, assignRoles, playCompanions, partyAction, requestFor } from './companions.mjs'
+import { initParty, assignRoles, playCompanions, partyAction, requestFor, syncSeats } from './companions.mjs'
 import { fresh, step, START } from './public/game.js'
 import { onward } from './public/state.js'
 import { ruinTile } from './public/expedition.js'
@@ -12,6 +12,17 @@ function party(mode, count) {
   for (let i = 0; i < count; i++) partyAction(run, 1, { kind: 'addBot' })
   return run
 }
+
+test('syncSeats mirrors connected humans and AI companions into the world', () => {
+  const run = party('forest', 2)
+  run.sessions.add({ seat: 4 })
+  syncSeats(run)
+  assert.deepEqual(run.game.seats, { humans: [1, 4], bots: [2, 3] })
+  run.sessions.delete([...run.sessions][0])
+  run.bots.delete(2)
+  syncSeats(run)
+  assert.deepEqual(run.game.seats, { humans: [4], bots: [3] })
+})
 
 test('live builders let humans lead, wait for queued orders and extend their wall', () => {
   const run = party('forest', 4), g = run.game

@@ -115,6 +115,11 @@ export function validate(config) {
       }
       return true
     },
+    partyWeights: (v) => {
+      if (!record(v) || !Object.hasOwn(v, 'human') || !Object.hasOwn(v, 'bot')) return false
+      if (Object.keys(v).some((field) => field !== 'human' && field !== 'bot')) return false
+      return number(0.05, 2)(v.human) && number(0, 2)(v.bot)
+    },
     forest: list,
     lane: record,
     enemies: record,

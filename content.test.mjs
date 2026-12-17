@@ -75,6 +75,10 @@ test('reject invalid stats, fields, references and overlapping tiles before inst
     (c) => (c.wave.partyAreaHealth.builder.ravine = 0),
     (c) => (c.wave.partyAreaHealth.builder.lava = 1),
     (c) => (c.wave.partyAreaHealth.wizards = { forest: 1 }),
+    (c) => (c.wave.partyWeights.human = 0),
+    (c) => (c.wave.partyWeights.bot = 3),
+    (c) => (c.wave.partyWeights.wizard = 1),
+    (c) => delete c.wave.partyWeights.bot,
   ]) {
     const candidate = structuredClone(rules)
     change(candidate)
@@ -324,6 +328,35 @@ test('party health scales builder-only and hero parties by size and area', () =>
   assert.equal(partyHealthScale(heroes), rules.wave.partyHealth.heroes['4'])
   assert.equal(act(heroes, { kind: 'deploy', type: -1 }, 5), undefined)
   assert.equal(partyHealthScale(heroes), rules.wave.partyHealth.heroes['5'])
+})
+
+test('dynamic scaling weights human and AI seats and locks once per world', () => {
+  const g = fresh('forest', 1, 6)
+  for (let seat = 1; seat <= 4; seat++)
+    assert.equal(act(g, { kind: 'deploy', type: -1 }, seat), undefined)
+  g.seats = { humans: [1, 2, 3], bots: [4] }
+  const builder = rules.wave.partyHealth.builder
+  const weights = rules.wave.partyWeights
+  assert.ok(Math.abs(partyHealthScale(g) -
+    (builder['3'] + (builder['4'] - builder['3']) * (3 * weights.human + weights.bot - 3))) < 1e-9)
+  g.seats = { humans: [1, 2], bots: [3, 4] }
+  assert.equal(partyHealthScale(g), builder['3'])
+  g.seats = { humans: [1, 2], bots: [] }
+  assert.equal(partyHealthScale(g), 1, 'offline or unrostered seats do not count')
+  g.seats = { humans: [1, 2, 3, 4], bots: [] }
+  const before = partyHealthScale(g)
+  assert.equal(before, builder['4'])
+  act(g, { kind: 'start' })
+  assert.equal(partyHealthScale(g), before, 'the world keeps its locked scaling')
+  g.seats = { humans: [1], bots: [] }
+  assert.equal(partyHealthScale(g), before)
+  g.wave = 4
+  assert.equal(partyHealthScale(g), 1, 'the next endless world reads the current roster')
+  const snapshot = JSON.parse(JSON.stringify(snapshotState(g)))
+  const restored = fresh('forest', 1, 6)
+  assert.equal(restoreState(restored, snapshot), true)
+  assert.equal(restored.worldScaling.world, 1)
+  assert.equal(restored.seats.humans.length, 1)
 })
 
 test('only heroes can equip items and only during planning', () => {

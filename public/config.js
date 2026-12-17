@@ -32,31 +32,87 @@ export const difficultyKey = (g) => {
 }
 export const difficultyStats = (g) =>
   rules.wave.difficulties?.[difficultyKey(g)] ?? { health: 1 }
-// Early worlds are builder-only, while later worlds add unique Wardens. Scale
-// the same catalog curve by the current party shape and size so a three-,
-// four- or five-player run stays near the same pressure even though extra
-// builders add much less raw damage than extra heroes.
-export function partyHealthScale(g) {
+// Journey frontiers and endless wave cycles are separate worlds; practice
+// modes play in world 1.
+export function worldNumber(g) {
+  if (g.mode === 'journey') return Math.max(1, g.frontier ?? 1)
+  if (g.mode === 'forest' || g.mode === 'ravine')
+    return 1 + Math.floor((g.wave ?? 0) / (rules.wave.forest.length || 1))
+  return 1
+}
+// Active seats come from the server roster when present; headless simulations
+// have no roster and treat every deployed character as a human-scale player.
+function activeParty(g) {
   const party = Array.isArray(g?.party) ? g.party : []
-  if (!party.length) return 1
-  const kind = party.some((h) => Number.isInteger(h?.type) && h.type >= 0)
-    ? 'heroes'
-    : party.every((h) => h?.type === -1) ? 'builder' : null
-  if (!kind) return 1
+  const seats = g?.seats
+  if (!seats || !Array.isArray(seats.humans) || !Array.isArray(seats.bots))
+    return { members: party, humans: party.length, bots: 0 }
+  const humanSeats = new Set(seats.humans)
+  const botSeats = new Set(seats.bots)
+  const members = party.filter((h) =>
+    Number.isInteger(h?.player) && (humanSeats.has(h.player) || botSeats.has(h.player)))
+  let humans = 0, bots = 0
+  for (const h of members) {
+    if (botSeats.has(h.player)) bots++
+    else humans++
+  }
+  return { members, humans, bots }
+}
+function partyKind(members) {
+  if (!members.length) return null
+  if (members.some((h) => Number.isInteger(h?.type) && h.type >= 0)) return 'heroes'
+  return members.every((h) => h?.type === -1) ? 'builder' : null
+}
+function partyTableScale(g, kind, humans, bots) {
   const table = rules.wave.partyHealth?.[kind]
   if (!table || typeof table !== 'object') return 1
-  const count = party.length
-  let matched = 0
-  let scale = 1
-  for (const [key, value] of Object.entries(table)) {
-    const n = Number(key)
-    if (Number.isInteger(n) && n > matched && n <= count && Number.isFinite(value)) {
-      matched = n
-      scale = value
+  const count = humans + bots
+  if (!count) return 1
+  const entries = Object.entries(table)
+    .map(([key, value]) => [Number(key), value])
+    .filter(([key, value]) => Number.isInteger(key) && key >= 1 && Number.isFinite(value))
+    .sort((a, b) => a[0] - b[0])
+  if (!entries.length) return 1
+  const min = entries[0][0]
+  if (count < min) return 1
+  const weights = rules.wave.partyWeights ?? {}
+  const humanWeight = Number.isFinite(weights.human) ? weights.human : 1
+  const botWeight = Number.isFinite(weights.bot) ? weights.bot : 0.5
+  const effective = Math.max(min, Math.min(entries.at(-1)[0], humans * humanWeight + bots * botWeight))
+  let base = entries[0][1]
+  if (effective >= entries.at(-1)[0]) base = entries.at(-1)[1]
+  else {
+    for (let i = 0; i < entries.length - 1; i++) {
+      const [a, av] = entries[i], [b, bv] = entries[i + 1]
+      if (effective <= b) {
+        const t = b === a ? 0 : (effective - a) / (b - a)
+        base = av + (bv - av) * t
+        break
+      }
     }
   }
   const area = rules.wave.partyAreaHealth?.[kind]?.[g.area]
-  return scale * (Number.isFinite(area) ? area : 1)
+  return base * (Number.isFinite(area) ? area : 1)
+}
+function livePartyHealthScale(g) {
+  const { members, humans, bots } = activeParty(g)
+  const kind = partyKind(members)
+  return kind ? partyTableScale(g, kind, humans, bots) : 1
+}
+// Freeze the active roster for the whole world when its first wave begins.
+export function lockWorldScaling(g) {
+  const { members, humans, bots } = activeParty(g)
+  g.worldScaling = { world: worldNumber(g), kind: partyKind(members), humans, bots }
+}
+export function partyHealthScale(g) {
+  const locked = g?.worldScaling
+  if (locked && typeof locked === 'object' && locked.world === worldNumber(g) &&
+      (locked.kind === null || locked.kind === 'builder' || locked.kind === 'heroes') &&
+      Number.isInteger(locked.humans) && locked.humans >= 0 &&
+      Number.isInteger(locked.bots) && locked.bots >= 0) {
+    return locked.kind ? partyTableScale(g, locked.kind, locked.humans, locked.bots) : 1
+  }
+  return livePartyHealthScale(g)
 }
 // Enemy scaling for the active wave. Shared by the simulation and balance
 // bots so catalog/journal/cycle/difficulty/party changes cannot drift between them.

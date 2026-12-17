@@ -140,20 +140,26 @@ Difficulty is a simple enemy-health multiplier in `config/wave.json`:
 difficulty, so Easy is more forgiving and Hard forces tighter builds and hero
 play. `areaHealth` in `wave.json` applies a small per-area correction so the
 seeded forest and ravine layouts share one accessible curve. `partyHealth`
-maps each party shape (`builder` when every deployed character is a builder,
-`heroes` when any Warden is present) and player count to an enemy-health
+maps each party shape (`builder` when every active character is a builder,
+`heroes` when any Warden is active) and player count to an enemy-health
 multiplier; optional `partyAreaHealth` adds a per-area correction for that
-shape. This lookup lives in the shared `partyHealthScale` helper used by waves,
-the Sunken Road, Rook and Last Light. Difficulty is stored on the run and
+shape, and `partyWeights` weights human and AI seats (`human = 1`, `bot = 0.5`).
+Counts between configured keys interpolate. This lookup lives in the shared
+`partyHealthScale` helper used by waves, the Sunken Road, Rook and Last Light.
+
+The server mirrors connected human seats and AI companions into the world; the
+active deployed roster is locked when each world's first wave begins and stays
+fixed for that world (including all four endless waves and a Journey frontier).
+Changes to who is active take effect in the next world. Headless simulations
+have no server roster, so every deployed bot counts as a human-scale player and
+the committed baselines stay comparable. Difficulty is stored on the run and
 visible in the lobby; the game scales wave, lane, Rook and Last Light enemy
 health by it.
 
 The normal baselines finish four waves with 100% wins and mean hearts 3.0–4.75
 across all party sizes and maps; Easy finishes with 4.25–5 mean hearts and
 Hard drops to 50–75% wins. `balance.test.mjs` enforces the party-size, solo,
-spender, helper and difficulty invariants. A future dynamic pass can choose the
-party key from the world's current human/AI seats in `partyHealthScale` without
-changing the wave, lane, Rook or Last Light call sites.
+spender, helper, roster-weighting and per-world lock invariants.
 
 Seeds are deterministic and fixed (`1..N` by default) so two runs against the
 same catalog are bit-for-bit identical, including all metrics. Parallel worker

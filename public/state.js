@@ -1,7 +1,7 @@
-import { rules, heroStats, saveHeroProgress, normalizeHeroProgress } from './config.js'
+import { rules, heroStats, saveHeroProgress, normalizeHeroProgress, lockWorldScaling } from './config.js'
 import { newCamp, releaseRanger, retreatRanger } from './camp.js'
 import { setupLight, startLight } from './light.js'
-import { setupLane } from './lane.js'
+import { setupLane, syncLaneScaling } from './lane.js'
 import { W, H, randomSeed, areaAt, sectorStart, sectorEnd, localTile, sectorOf, lanePath } from './world.js'
 import { routeFor } from './pathing.js'
 import { halt, clearStatus, clearBuffs, retreatHero } from './units.js'
@@ -48,6 +48,22 @@ function validParty(h, game) {
 function validShot(shot) {
   return isRecord(shot) &&
     [shot.from, shot.target, shot.point].every(v => v == null || Array.isArray(v))
+}
+
+function validSeats(seats) {
+  if (!isRecord(seats)) return false
+  const list = value => Array.isArray(value) &&
+    value.every(seat => Number.isInteger(seat) && seat > 0) &&
+    new Set(value).size === value.length
+  return list(seats.humans) && list(seats.bots)
+}
+
+function validWorldScaling(scaling) {
+  return isRecord(scaling) &&
+    Number.isInteger(scaling.world) && scaling.world >= 1 &&
+    (scaling.kind === null || scaling.kind === 'builder' || scaling.kind === 'heroes') &&
+    Number.isInteger(scaling.humans) && scaling.humans >= 0 &&
+    Number.isInteger(scaling.bots) && scaling.bots >= 0
 }
 
 function validCamp(c) {
@@ -119,6 +135,8 @@ function storedGame(state) {
       if (!Array.isArray(lane) || !lane.every(id => isTile(id, W * H))) return false
   }
   if (state.playerStats !== undefined && !isRecord(state.playerStats)) return false
+  if (state.seats !== undefined && !validSeats(state.seats)) return false
+  if (state.worldScaling !== undefined && !validWorldScaling(state.worldScaling)) return false
   return true
 }
 
@@ -358,9 +376,11 @@ function remapTiles(g, oldWidth, newWidth) {
 export function onward(g) {
   if (g.mode !== 'journey') {
     Object.assign(g, fresh(g.mode, g.depth + 1))
+    delete g.worldScaling
     return
   }
   const depth = g.frontier + 1
+  delete g.worldScaling
   const wide = areaAt(depth, g) === 'camp'
   if (wide) g.blocks ??= Array.from({ length: g.frontier }, (_, i) => g.frontier - i)
   if (g.blocks) g.blocks.unshift(depth)
@@ -406,6 +426,8 @@ export function onward(g) {
 }
 
 export function beginWave(g) {
+  lockWorldScaling(g)
+  if (g.area === 'ruins') syncLaneScaling(g)
   g.countdown = 0
   if (g.light) {
     startLight(g)
