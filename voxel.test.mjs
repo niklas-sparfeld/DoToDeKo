@@ -9,6 +9,7 @@ import { modelScale, W, H, x, y, START, elevation, sectorMap } from './public/wo
 import { landscape, nightMist, sunkenEarth, turf } from './public/land.js'
 import { Batch, body, paint, tower, unit } from './public/voxels.js'
 import { rules, deckHeight } from './public/config.js'
+import { surroundingWoods } from './public/mapart.js'
 
 test('3D ground and tactical cursor agree across the map after rotation, tilt, pan and zoom', () => {
   const top = new PerspectiveCamera()
@@ -168,6 +169,19 @@ test('non-Journey render depth matches the sector depth simulated by the run', (
   assert.equal(sectorMapDepth(journey, 5), 5)
 })
 
+test('overview forest wraps the board organically with clearings, roads and a fading treeline', () => {
+  const forest = surroundingWoods(fresh('forest', 1, 42))
+  assert.ok(forest.some(cell => cell.u < 0))
+  assert.ok(forest.some(cell => cell.u >= W))
+  assert.ok(forest.some(cell => cell.v < 0))
+  assert.ok(forest.some(cell => cell.v >= H))
+  assert.ok(forest.every(cell => cell.vis > 0 && cell.vis <= 1))
+  assert.ok(forest.some(cell => cell.vis > 0.8 && cell.tree))
+  assert.ok(forest.some(cell => cell.vis < 0.2))
+  assert.ok(forest.some(cell => cell.grassClump))
+  const road = surroundingWoods(fresh('ruins', 1, 42))
+  assert.ok(road.some(cell => cell.road && cell.v === 10 && !cell.tree))
+})
 test('outer woods fade to the background on all four sides, with removable end caps', () => {
   const { sides, ends } = landscape('ravine', 1, 42)
   const mist = paint(nightMist)

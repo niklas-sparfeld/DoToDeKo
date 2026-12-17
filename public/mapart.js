@@ -1,6 +1,6 @@
 import {
   H, W, x, y, cell, position, hashSeed, treeAt, laneAt, specialAt, pads, elevationAt, areaOf, areaAt,
-  regionX, sectorWidth, globalTile, sectorStart, sectorEnd,
+  regionX, sectorWidth, globalTile, sectorStart, sectorEnd, sectorMap, START,
 } from './world.js'
 import { rules, enemy } from './config.js'
 import { plannedBuilds, ghostBlocked } from './actions.js'
@@ -370,9 +370,13 @@ const TREE = {
   flowers: ['#f3d9aa', '#e3ad42', '#ae573d'],
 }
 
-function drawTree(cx, cy, z, h, area, detail) {
+function drawTree(cx, cy, z, h, area, detail, sizeMul = 1, jitterU = 0, jitterV = 0) {
+  if (jitterU || jitterV) {
+    cx += duX * jitterU + dvX * jitterV
+    cy += duY * jitterU + dvY * jitterV
+  }
   const pine = (h >>> 5) % (area === 'camp' || area === 'ruins' ? 3 : 4) === 0
-  const scale = 0.84 + ((h >>> 8) & 31) / 100
+  const scale = (0.84 + ((h >>> 8) & 31) / 100) * sizeMul
   if (detail === 0) {
     drawBox(cx, cy, 0.31 * scale, 0.31 * scale, z, z + 0.34 * scale, pine ? '#235442' : '#486748', 0, 0, 1.1)
     return
@@ -617,12 +621,81 @@ function orderedTiles(g, t) {
   return order
 }
 
-function renderVoxelMap(g, t, plans, cacheCtx) {
+let woodsKey = '', woodsCells = null
+// Organic outer forest matching the 3D woodland: seeded clearings, gate roads,
+// pines around the Sunken Road and camp, and a wavy treeline fading into fog.
+export function surroundingWoods(g) {
+  const key = [
+    g.width, g.mode, g.area, g.frontier, g.seed, g.depth ?? 1,
+    g.discovered ?? '', g.firstCamp ?? '', JSON.stringify(g.blocks ?? null),
+    JSON.stringify(g.savedLanes ?? null),
+  ].join('|')
+  if (woodsKey === key && woodsCells) return woodsCells
+  const regions = mapRegions(g)
+  const cells = []
+  const addCell = (u, v, d, localU, localRow, sign, region, map) => {
+    const sideX = sign === 0 ? 0 : Math.max(0, -0.5 - localU, localU - W + 0.5)
+    const sideZ = Math.max(0, -0.5 - localRow, localRow - H + 0.5)
+    const phase = ((localU + 0.5) * 2 * Math.PI) / W
+    const reach = 5 + Math.sin(phase * 2 + localRow * 0.67) + 0.65 * Math.cos(phase * 5 - localRow * 1.3)
+    const t = Math.min(1, Math.hypot(sideX, sideZ) / reach)
+    const visibility = (1 - t * t * (3 - 2 * t)) ** 2
+    if (visibility < 0.018) return
+    const colLocal = Math.max(0, Math.min(W - 1, localU))
+    const rowLocal = Math.max(0, Math.min(H - 1, localRow))
+    const tile = rowLocal * W + colLocal
+    const road = sign !== 0 && localRow === Math.floor(START / W)
+    const clearing = !road && !map.tree[tile] && d < 1 + hashSeed(map.seed, tile) % 3
+    const choice = hashSeed(map.seed, 0x636c656172, localU, localRow, sign)
+    const grassClump = clearing && choice % 5 < (d ? 2 : 4)
+    const treeChance = d === 0 ? 80 : d === 1 ? 68 : 52
+    const hasTree = !road && !grassClump && (choice >>> 8) % 100 < treeChance
+    const grass = region.area === 'ruins' ? '#6d8b45' : '#779e46'
+    const floor = road ? '#526143' : clearing ? grass : '#506139'
+    cells.push({
+      u, v, vis: visibility, area: region.area, road, grassClump,
+      ground: shade(floor, d ? 0.72 : 1),
+      tree: hasTree,
+      treeHash: hashSeed(map.seed, 0x74726565, localU, localRow, sign),
+      choice,
+      size: 1.05 + (((choice >>> 13) & 15) / 15) * 0.32,
+      ju: ((((choice >>> 17) & 15) / 15) - 0.5) * 0.5,
+      jv: ((((choice >>> 21) & 15) / 15) - 0.5) * 0.5,
+    })
+  }
+  for (const region of regions) {
+    const depth = region.depth
+    const map = sectorMap(g.seed ?? 0, region.area, depth, g.savedLanes?.[depth])
+    const blocks = Math.max(1, Math.round(region.width / W))
+    for (let block = 0; block < blocks; block++) {
+      const baseU = region.x + block * W
+      for (let d = 0; d < 8; d++) for (let col = 0; col < W; col++) {
+        addCell(baseU + col, -1 - d, d, col, -1 - d, 0, region, map)
+        addCell(baseU + col, H + d, d, col, H + d, 0, region, map)
+      }
+    }
+    if (region.x === 0) {
+      for (let d = 0; d < 8; d++) for (let row = -8; row < H + 8; row++)
+        addCell(region.x - 1 - d, row, d, -1 - d, row, -1, region, map)
+    }
+    if (region.x + region.width === g.width) {
+      for (let d = 0; d < 8; d++) for (let row = -8; row < H + 8; row++)
+        addCell(region.x + region.width + d, row, d, W + d, row, 1, region, map)
+    }
+  }
+  woodsKey = key
+  woodsCells = cells
+  return cells
+}
+
+function renderVoxelMap(g, t, plans, cacheCtx, width, height) {
   const S = t.tile
   const cols = g.width
   const regions = mapRegions(g)
   const gap = Math.min(0.06, 0.7 / Math.max(1, S))
   const detail = S >= 4.5 ? 2 : S >= 2.1 ? 1 : 0
+  const cull = S * 8 + 60
+  const offscreen = (a, b) => a < -cull || a > width + cull || b < -cull || b > height + cull
 
   const towersAt = new Map()
   for (const tower of g.towers) {
@@ -652,9 +725,25 @@ function renderVoxelMap(g, t, plans, cacheCtx) {
 
   c = cacheCtx
 
-  // Ground top faces and cliffs/slab edges, drawn back-to-front.
-  for (const i of orderedTiles(g, t)) {
-    const u = i % cols, v = Math.floor(i / cols)
+  function drawOuter(cell) {
+    const [cx, cy] = setBasis(t, cell.u, cell.v)
+    if (offscreen(cx, cy)) return
+    c.globalAlpha = cell.vis
+    drawTop(cx, cy, 0.5, 0.5, 0, cell.ground)
+    if (cell.road) drawTop(cx, cy, 0.52, 0.18, 0.012, '#857452')
+    if (cell.grassClump) {
+      for (let k = 0; k < 2; k++) {
+        const ou = (((cell.choice >>> (2 + k * 4)) & 15) / 15 - 0.5) * 0.5
+        const ov = (((cell.choice >>> (10 + k * 4)) & 15) / 15 - 0.5) * 0.5
+        drawBox(cx, cy, 0.11, 0.09, 0, 0.05 + 0.035 * k, k ? '#4d7a3a' : '#5d823c', ou, ov, 1.08)
+      }
+    } else if (cell.tree) {
+      drawTree(cx, cy, 0, cell.treeHash, cell.area, detail, cell.size, cell.ju, cell.jv)
+    }
+    c.globalAlpha = 1
+  }
+
+  function drawGroundTile(i, u, v) {
     const area = areaOf(g, i)
     const e = elevationAt(g, i)
     const tree = treeAt(g, i)
@@ -695,6 +784,7 @@ function renderVoxelMap(g, t, plans, cacheCtx) {
       color = shade('#779e46', tone)
     }
     const [cx, cy] = setBasis(t, u, v)
+    if (offscreen(cx, cy)) return
     drawTop(cx, cy, 0.5 + gap, 0.5 + gap, e, color)
     // Ground sides (cliffs, banks and the diorama edge), only on camera-facing sides.
     const sideColor = area === 'ravine' ? '#7b6652' : '#705843'
@@ -746,6 +836,20 @@ function renderVoxelMap(g, t, plans, cacheCtx) {
     if (tree && !ruinSiteHere) drawTree(cx, cy, e, h, area, detail)
   }
 
+  // Ground top faces, cliffs/slab edges and the surrounding forest, back-to-front.
+  const woodOrder = surroundingWoods(g).slice().sort((a, b) =>
+    t.depth(a.u, a.v) - t.depth(b.u, b.v) || a.u - b.u || a.v - b.v)
+  let woodIndex = 0
+  for (const i of orderedTiles(g, t)) {
+    const u = i % cols, v = Math.floor(i / cols)
+    const depth = t.depth(u, v)
+    while (woodIndex < woodOrder.length &&
+           t.depth(woodOrder[woodIndex].u, woodOrder[woodIndex].v) <= depth)
+      drawOuter(woodOrder[woodIndex++])
+    drawGroundTile(i, u, v)
+  }
+  while (woodIndex < woodOrder.length) drawOuter(woodOrder[woodIndex++])
+
   // Static landmarks, towers, plans and camp structures.
   const objects = []
   const add = (u, v, e, kind, data) => objects.push({ u, v, e, kind, ...data })
@@ -775,6 +879,7 @@ function renderVoxelMap(g, t, plans, cacheCtx) {
   objects.sort((a, b) => t.depth(a.u, a.v) - t.depth(b.u, b.v) || a.kind.localeCompare(b.kind))
   for (const object of objects) {
     const [cx, cy] = setBasis(t, object.u, object.v)
+    if (offscreen(cx, cy)) continue
     const z = object.e
     if (object.kind === 'keep') drawKeep(cx, cy, z)
     else if (object.kind === 'portal') drawPortal(cx, cy, z)
@@ -801,7 +906,7 @@ function sectorOfTile(g, i) {
   return g.blocks?.[block] ?? frontier - block
 }
 
-export function worldMap(canvas, g, view, { alpha = 1 } = {}) {
+export function worldMap(canvas, g, view) {
   const t = overviewTransform(view)
   faceU = t.dx >= 0
   faceV = t.dz >= 0
@@ -825,14 +930,13 @@ export function worldMap(canvas, g, view, { alpha = 1 } = {}) {
     overviewCacheKey = key
     const cacheCtx = overviewCache.getContext('2d')
     cacheCtx.clearRect(0, 0, canvas.width, canvas.height)
-    renderVoxelMap(g, t, plans, cacheCtx)
+    renderVoxelMap(g, t, plans, cacheCtx, canvas.width, canvas.height)
   }
 
   c = canvas.getContext('2d')
+  c.resetTransform()
   c.clearRect(0, 0, canvas.width, canvas.height)
-  const opacity = Math.max(0, Math.min(1, alpha))
-  if (opacity <= 0) return
-  c.globalAlpha = opacity
+  c.globalAlpha = 1
 
   const background = c.createRadialGradient(
     canvas.width / 2, canvas.height / 2, 0,
@@ -856,10 +960,25 @@ export function worldMap(canvas, g, view, { alpha = 1 } = {}) {
   }
   c.drawImage(overviewCache, 0, 0)
   drawRegionBorders(g, t)
+}
+
+// Low-resolution unit, hero, camp and ping markers. They render on the
+// tactical overlay canvas above both the 3D scene and the map base so their
+// visibility can fade in independently as the camera zooms out.
+export function worldOverlay(canvas, g, view, { alpha = 1 } = {}) {
+  const opacity = Math.max(0, Math.min(1, alpha))
+  if (opacity <= 0) return
+  const t = overviewTransform(view)
+  faceU = t.dx >= 0
+  faceV = t.dz >= 0
+  c = canvas.getContext('2d')
+  c.save()
+  c.resetTransform()
+  c.globalAlpha = opacity
   drawDynamic(g, t)
   drawOverviewPings(g, t)
   drawHeroLabel(g, t, canvas)
-  c.globalAlpha = 1
+  c.restore()
 }
 
 function drawRegionBorders(g, t) {

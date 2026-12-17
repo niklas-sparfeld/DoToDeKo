@@ -23,6 +23,7 @@ const map = $('map'),
   mini = $('mini'),
   strip = $('route'),
   strategicCanvas = $('overview'),
+  worldCanvas = $('world'),
   mapHover = $('mapHover'),
   help = document.querySelector('dialog')
 const view = camera(innerWidth, innerHeight)
@@ -69,6 +70,7 @@ function resetView() {
   app.arrows.clear()
   app.pointer = app.drag = null
   strategicCanvas.hidden = true
+  worldCanvas.style.opacity = ''
   mapHover.hidden = true
   lastFrame = null
 }
@@ -209,6 +211,7 @@ function render(now) {
   if (g?.hero.type === 'ranger') {
     const pov = camp.controls(now)
     strategicCanvas.hidden = true
+    worldCanvas.style.opacity = ''
     mapHover.hidden = true
     renderWorld(g, view, now / 1000, null, false, pov)
     requestAnimationFrame(render)
@@ -344,6 +347,7 @@ function handleSnapshot(snapshot) {
       draft.close()
       if (mine?.type === 'ranger') {
         strategicCanvas.hidden = true
+        worldCanvas.style.opacity = ''
         mapHover.hidden = true
       }
       app.hero = false

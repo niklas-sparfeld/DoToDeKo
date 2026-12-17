@@ -235,17 +235,22 @@ test('fit frames every revealed journey sector after rotation', () => {
     }
   }
 })
-test('zooming out fades into the overview and rotating keeps the overview fit', () => {
+test('zooming out gradually fades the map, markers and labels and keeps the overview fit', () => {
   const view = camera(1280, 800)
   view.focus((W - 1) / 2, (H - 1) / 2)
   const fit = view.tacticalFit()
   assert.ok(fit > 0 && fit < 1)
-  view.zoom(fit * 1.2)
+  view.zoom(fit * 3)
   assert.equal(view.overviewMix(), 0)
-  view.zoom(fit * 1.05)
-  assert.ok(view.overviewMix() > 0 && view.overviewMix() < 1)
-  view.zoom(fit * 0.85)
+  assert.equal(view.mapMarkerAlpha(), 0)
+  assert.equal(view.tacticalLabelAlpha(), 1)
+  view.zoom(fit * 1.9)
+  for (const alpha of [view.overviewMix(), view.mapMarkerAlpha(), view.tacticalLabelAlpha()])
+    assert.ok(alpha > 0 && alpha < 1)
+  view.zoom(fit * 0.98)
   assert.equal(view.overviewMix(), 1)
+  assert.equal(view.mapMarkerAlpha(), 1)
+  assert.equal(view.tacticalLabelAlpha(), 0)
   view.zoom(0.001)
   assert.ok(Math.abs(view.z - fit * overviewZoomMin) < 1e-9)
   const ratio = view.z / view.tacticalFit()

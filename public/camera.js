@@ -9,10 +9,16 @@ export const half = 24,
   width = (W + H) * half,
   height = width / 2
 export const pixels = half * Math.SQRT2
-// Zooming out below the full-map fit enters the voxel overview. The zoom floor
-// leaves a little extra strategic range past the overview fit.
+// Zooming out below the full-map fit enters the voxel overview. The map and
+// the tactical details fade gradually over a wide zoom range around the fit.
 export const overviewZoomMin = 0.66
-const overviewFade = 1.12
+const overviewFade = 2.2
+const markerFade = [2.0, 1.25]
+const labelFade = [1.7, 2.8]
+const smooth = (t) => {
+  const v = Math.max(0, Math.min(1, t))
+  return v * v * (3 - 2 * v)
+}
 // Keep the entire board in front of the camera and the horizon above the viewport.
 function distance(h, z) {
   return Math.max(40, 1.8 * h / (pixels * z))
@@ -171,7 +177,7 @@ export function camera(w, h) {
   view.rotate = (angle, tilt = view.tilt) => {
     const focus = view.ground(view.a, view.b)
     const fit = view.tacticalFit()
-    const ratio = view.z <= fit * overviewFade ? view.z / fit : null
+    const ratio = view.z <= fit ? view.z / fit : null
     Object.assign(view, projection(angle, Math.max(Math.PI / 9, Math.min(4 * Math.PI / 9, tilt)), view))
     ;[view.a, view.b] = view.flat(...focus)
     if (ratio != null) view.z = Math.max(view.tacticalFit() * overviewZoomMin, view.tacticalFit() * ratio)
@@ -181,7 +187,7 @@ export function camera(w, h) {
   view.setFrontier = frontier => {
     if (view.frontier === frontier) return
     const fit = view.tacticalFit()
-    const ratio = view.z <= fit * overviewFade ? view.z / fit : null
+    const ratio = view.z <= fit ? view.z / fit : null
     view.frontier = frontier
     view.focus(...view.ground(view.a, view.b))
     if (ratio != null)
@@ -207,11 +213,14 @@ export function camera(w, h) {
   }
   view.world = (px, py) => [view.a + (px - view.w / 2) / view.z, view.b + (py - view.h / 2) / view.z]
   view.fitScale = () => {
-    // Find the largest zoom that fits all four corners of the revealed world.
+    // Find the largest zoom that fits the revealed world and its surrounding
+    // forest fringe into the viewport.
     const cols = view.frontier * W
+    const surround = 4.5
     const projected = []
-    for (const u of [-0.5, cols - 0.5]) for (const v of [-0.5, H - 0.5])
-      projected.push(view.flat(u, v))
+    for (const u of [-0.5 - surround, cols - 0.5 + surround])
+      for (const v of [-0.5 - surround, H - 0.5 + surround])
+        projected.push(view.flat(u, v))
     const minX = Math.min(...projected.map(p => p[0])), maxX = Math.max(...projected.map(p => p[0]))
     const minY = Math.min(...projected.map(p => p[1])), maxY = Math.max(...projected.map(p => p[1]))
     const centerX = (minX + maxX) / 2, centerY = (minY + maxY) / 2
@@ -235,11 +244,15 @@ export function camera(w, h) {
     return low
   }
   view.tacticalFit = () => Math.min(1, view.fitScale())
-  view.overviewMix = () => {
+  view.zoomRatio = () => {
     const fit = view.tacticalFit()
-    if (!(fit > 0)) return 0
-    return Math.max(0, Math.min(1, (fit * overviewFade - view.z) / (fit * (overviewFade - 1))))
+    return fit > 0 ? view.z / fit : Infinity
   }
+  view.overviewMix = () => smooth((overviewFade - view.zoomRatio()) / (overviewFade - 1))
+  view.mapMarkerAlpha = () =>
+    smooth((markerFade[0] - view.zoomRatio()) / (markerFade[0] - markerFade[1]))
+  view.tacticalLabelAlpha = () =>
+    smooth((view.zoomRatio() - labelFade[0]) / (labelFade[1] - labelFade[0]))
   view.anchor = (point, px, py) => {
     const [u, v] = view.ground(...view.world(px, py))
     const [a, b] = view.ground(view.a, view.b)

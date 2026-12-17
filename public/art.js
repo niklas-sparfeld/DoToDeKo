@@ -7,8 +7,9 @@ import { aim, ghostBlocked } from './actions.js'
 import { buildTime } from './state.js'
 import { half, pixels, project, pickEnemy, heroPlates } from './camera.js'
 import { battlefield } from './scene.js'
-import { worldMap } from './mapart.js'
-export const render = battlefield(document.querySelector('#world'))
+import { worldMap, worldOverlay } from './mapart.js'
+const worldCanvas = document.querySelector('#world')
+export const render = battlefield(worldCanvas)
 const overviewCanvas = document.querySelector('#overview')
 let c
 function box(a, b, w, h, color) {
@@ -34,8 +35,8 @@ function clear(canvas) {
 }
 export function draw(canvas, g, hover, tool, next, view, showGrid, type, selected, cursor) {
   const mix = view.overviewMix()
-  const overview = mix > 0
-  if (!overview || mix < 1) {
+  const worldOpacity = 1 - mix
+  if (worldOpacity > 0) {
     render(
       g,
       view,
@@ -44,30 +45,23 @@ export function draw(canvas, g, hover, tool, next, view, showGrid, type, selecte
       showGrid,
     )
   }
-  clear(canvas)
-  if (overview) {
+  worldCanvas.style.opacity = worldOpacity >= 1 ? '' : String(worldOpacity)
+  if (mix > 0) {
     overviewCanvas.hidden = false
-    worldMap(overviewCanvas, g, view, { alpha: mix })
+    worldMap(overviewCanvas, g, view)
   } else if (!overviewCanvas.hidden) {
     overviewCanvas.hidden = true
   }
+  clear(canvas)
+  const markerAlpha = view.mapMarkerAlpha()
+  if (markerAlpha > 0) worldOverlay(canvas, g, view, { alpha: markerAlpha })
   const { w, h, z } = view
   c.imageSmoothingEnabled = false
   c.setTransform(z, 0, 0, z, w / 2 - view.a * z, h / 2 - view.b * z)
-  if (overview) {
-    if (mix < 1) {
-      c.globalAlpha = 1 - mix
-      overlay(g, view, z, g.hero, hover, tool, next, type, selected, cursor, false)
-      c.globalAlpha = 1
-    } else {
-      overlay(g, view, z, g.hero, hover, tool, next, type, selected, cursor, true)
-    }
-  } else {
-    overlay(g, view, z, g.hero, hover, tool, next, type, selected, cursor, false)
-  }
+  overlay(g, view, z, g.hero, hover, tool, next, type, selected, cursor, view.tacticalLabelAlpha())
 }
 
-function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, strategic = false) {
+function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, labelAlpha = 1) {
   const { surfaceCenter, project, ground, surfacePoint } = view
   const tw = g.width
   const tx = i => x(i, tw), ty = i => y(i, tw)
@@ -96,6 +90,13 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, str
     c.closePath()
     c.fillStyle = color
     c.fill()
+  }
+  function withAlpha(alpha, draw) {
+    if (alpha <= 0.001) return
+    const previous = c.globalAlpha
+    c.globalAlpha = previous * Math.min(1, alpha)
+    draw()
+    c.globalAlpha = previous
   }
   const playingHero = Number.isInteger(tool) || tool === 'move'
   if (hro.active && !hro.respawn && (hro.type === -1 || (playingHero && hro.orders.length))) {
@@ -173,7 +174,6 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, str
       c.stroke()
     }
   }
-  if (!strategic) for (const t of g.towers) if (t.building) bar([tx(t.i), ty(t.i)], elev(t.i), 0.82, 1 - t.building / buildTime(g), gold)
   if (selected.length > 1) {
     for (const t of selected) {
       highlight(t.i, '#ffffcc55')
@@ -198,41 +198,45 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, str
     c.stroke()
   }
   for (const u of g.units) {
-    const stats = enemy(u)
-    if (u.structure === 'Tower') {
-      ring(pointOf(u), rules.wave.lane.towerRange, '#ed435014')
-      c.strokeStyle = '#ff756b99'
-      c.lineWidth = 1
-      c.stroke()
-    }
-    if (!strategic && !stats.heroFinish && !u.structure)
-      bar(pointOf(u), u.z ?? elev(u.i), 1.16 * modelScale(stats), u.hp / u.max, stats.color)
+    if (u.structure !== 'Tower') continue
+    ring(pointOf(u), rules.wave.lane.towerRange, '#ed435014')
+    c.strokeStyle = '#ff756b99'
+    c.lineWidth = 1
+    c.stroke()
   }
-  if (!strategic)
+  withAlpha(labelAlpha, () => {
+    for (const t of g.towers)
+      if (t.building) bar([tx(t.i), ty(t.i)], elev(t.i), 0.82, 1 - t.building / buildTime(g), gold)
+    for (const u of g.units) {
+      const stats = enemy(u)
+      if (!stats.heroFinish && !u.structure)
+        bar(pointOf(u), u.z ?? elev(u.i), 1.16 * modelScale(stats), u.hp / u.max, stats.color)
+    }
     for (const u of g.allies)
       bar(pointOf(u), u.z ?? elev(u.i), u.structure ? 1.9 : 0.68, u.hp / u.max, '#57ffdf')
-  for (const plate of strategic ? [] : heroPlates(g.units, g.party, z, g, view)) {
-    const { a, b, u, stats, max, color } = plate
-    const status = u.type === 'champion'
-      ? u.state === 'recall' ? ' · Recalling' : u.state === 'retreat' ? ' · Low HP' : ''
-      : ''
-    const label = u.locked ? stats.name + ' · Locked'
-      : u.type === 'ranger' ? stats.name + ' · ' + (u.team ? 'Red' : 'Teal') + ' ' + u.player
-      : u.player ? stats.name + ' · Lv ' + (u.level ?? 1) + (u === hro ? ' · You' : ' · ' + u.player)
-        : stats.name + (u.level ? ' · Lv ' + u.level : '') + status
-    c.save()
-    c.translate(a, b)
-    c.scale(1 / z, 1 / z)
-    c.font = 'bold 12px system-ui'
-    c.textAlign = 'center'
-    const width = Math.max(90, Math.ceil(c.measureText(label).width) + 18)
-    box(-width / 2, -27, width, 27, '#101925ed')
-    const fill = width - 4
-    box(-width / 2 + 2, -9, fill, 7, '#4b303a')
-    box(-width / 2 + 2, -9, Math.ceil(fill * u.hp / max), 7, color)
-    for (let n = 1; n < 5; n++) box(-width / 2 + 2 + n * fill / 5, -9, 1, 7, '#12182299')
-    c.fillStyle = '#ffffff'
-    c.fillText(label, 0, -13, width - 8)
-    c.restore()
-  }
+    for (const plate of heroPlates(g.units, g.party, z, g, view)) {
+      const { a, b, u, stats, max, color } = plate
+      const status = u.type === 'champion'
+        ? u.state === 'recall' ? ' · Recalling' : u.state === 'retreat' ? ' · Low HP' : ''
+        : ''
+      const label = u.locked ? stats.name + ' · Locked'
+        : u.type === 'ranger' ? stats.name + ' · ' + (u.team ? 'Red' : 'Teal') + ' ' + u.player
+        : u.player ? stats.name + ' · Lv ' + (u.level ?? 1) + (u === hro ? ' · You' : ' · ' + u.player)
+          : stats.name + (u.level ? ' · Lv ' + u.level : '') + status
+      c.save()
+      c.translate(a, b)
+      c.scale(1 / z, 1 / z)
+      c.font = 'bold 12px system-ui'
+      c.textAlign = 'center'
+      const width = Math.max(90, Math.ceil(c.measureText(label).width) + 18)
+      box(-width / 2, -27, width, 27, '#101925ed')
+      const fill = width - 4
+      box(-width / 2 + 2, -9, fill, 7, '#4b303a')
+      box(-width / 2 + 2, -9, Math.ceil(fill * u.hp / max), 7, color)
+      for (let n = 1; n < 5; n++) box(-width / 2 + 2 + n * fill / 5, -9, 1, 7, '#12182299')
+      c.fillStyle = '#ffffff'
+      c.fillText(label, 0, -13, width - 8)
+      c.restore()
+    }
+  })
 }
