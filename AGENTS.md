@@ -6,6 +6,8 @@ For content and balance, start with config/README.md and edit only the relevant 
 
 For headless balance simulation, AI players, suites, baselines, history and the `balance/` modules, follow [docs/balance-simulation.md](docs/balance-simulation.md) and run `node balance/cli.mjs`.
 
+When introducing features, check that they fit the existing [Bramblewatch lore](docs/lore.md). When adding or changing story elements, update the lore in the same change and keep the [expedition journal](config/journal.json) consistent.
+
 Read only the files relevant to the change.
 
 ## Simulation
