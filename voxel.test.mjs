@@ -6,7 +6,8 @@ import { overhead, sectorMapDepth } from './public/scene.js'
 import { fresh, step } from './public/game.js'
 import { onward } from './public/state.js'
 import { modelScale, W, H, x, y, START, elevation, sectorMap } from './public/world.js'
-import { landscape, nightMist, sunkenEarth, turf } from './public/land.js'
+import { weaponEffects } from './public/effects.js'
+import { landscape, ruin, nightMist, sunkenEarth, turf } from './public/land.js'
 import { Batch, body, paint, tower, unit } from './public/voxels.js'
 import { rules, deckHeight } from './public/config.js'
 import { surroundingWoods } from './public/mapart.js'
@@ -90,8 +91,16 @@ test('tower bases fit one tile and the deck height stays fixed at every level', 
       assert.deepEqual(min.toArray(), [-0.5, 0, -0.5])
       assert.equal(max.x, 0.5)
       assert.equal(max.z, 0.5)
-      if (def.structure === 'deck') assert.ok(Math.abs(max.y - deckHeight) < 0.01)
-      else assert.ok(max.y > last)
+      if (def.structure === 'deck') {
+        // Only the corner fittings can rise above the playable platform.
+        let floor = 0
+        for (let i = 0; i < batch.vertices.length; i += 3) {
+          const [x, y, z] = batch.vertices.slice(i, i + 3)
+          if (Math.abs(x) < 0.15 || Math.abs(z) < 0.15) floor = Math.max(floor, y)
+        }
+        assert.ok(Math.abs(floor - deckHeight) < 0.01)
+      }
+      assert.ok(max.y > last)
       last = max.y
       geo.dispose()
     }
@@ -230,4 +239,48 @@ test('Sunken Road is a timber track through forest floor, not stone paving', () 
   assert.ok(road > 0, 'packed-earth road shoulders')
   assert.ok(planks > 0, 'timber boardwalk planks on the road')
   assert.ok(floor > 0, 'grassy forest floor beside the track')
+})
+
+test('each discovery has a distinct, repeatable silhouette inside its wooded tile', () => {
+  const silhouettes = new Set()
+  for (const depth of [1, 2, 3]) {
+    const model = new Batch(), repeat = new Batch()
+    ruin(model.at(0, 0), depth)
+    ruin(repeat.at(0, 0), depth)
+    assert.deepEqual(model.vertices, repeat.vertices)
+    const geo = model.geometry()
+    geo.computeBoundingBox()
+    const { min, max } = geo.boundingBox
+    assert.ok(min.x >= -0.5 && min.z >= -0.5 && max.x <= 0.5 && max.z <= 0.5)
+    silhouettes.add(max.y)
+    geo.dispose()
+  }
+  assert.equal(silhouettes.size, 3)
+})
+
+test('projectile travel precedes terrain-following impact and windups stay visible', () => {
+  const waves = [], beams = []
+  const mesh = () => ({ rotation: { set() {} }, scale: {} })
+  const draw = weaponEffects({
+    put(geo) { waves.push(geo); return mesh() },
+    beam(start, end) { beams.push(end) },
+    spark: mesh, glow: color => color,
+  })
+  const ground = a => a < 4 ? 0 : 0.5
+  const shot = { from: [1, 2], target: [4, 2], effect: 'ember', life: 4, radius: 2 }
+  const g = { shots: [shot], tick: 0 }
+  draw(g, 0, ground)
+  assert.ok(beams[0].x > 1 && beams[0].x < 4)
+  assert.equal(waves.length, 0)
+  shot.life = 2
+  g.tick = 2
+  draw(g, 0.1, ground)
+  assert.equal(waves.length, 2)
+  const pos = waves[0].attributes.position
+  for (let i = 0; i < pos.count; i++)
+    assert.ok(Math.abs(pos.getZ(i) - ground(4 + 2 * pos.getX(i)) - 0.055) < 1e-6)
+  g.shots = [{ point: [4, 2], radius: 2, cast: true, life: 12 }]
+  draw(g, 0.12, ground)
+  assert.equal(waves.length, 3)
+  assert.equal(waves[0], waves[2])
 })

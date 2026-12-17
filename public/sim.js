@@ -214,7 +214,7 @@ function fight(g, h, down = h.respawn > 0) {
       g.light.pins[g.wave] = --target.hp
     } else damage(target, source, item(h), 'hero', { player: h.player, source: 'self' })
     h.ready = g.tick + Math.max(3, stats.delay - buffTotal(g, 'strike'))
-    g.shots.push({ from: [a, b], target: position(target, g.width), life: 4 })
+    g.shots.push({ from: [a, b], target: position(target, g.width), color: stats.color, life: 4 })
   }
 }
 
@@ -390,7 +390,8 @@ function fireTowers(g) {
     g.shots.push({
       i: t.i,
       color: rules.towers[t.type].color,
-      height: { rune: 0.12, deck: 0.49, solid: 1 }[structure(t)],
+      effect: stats.slow ? 'frost' : stats.radius ? 'ember' : structure(t) === 'solid' ? 'spire' : 'bolt',
+      height: { rune: 0.2, deck: 0.55, solid: 1.2 + t.level * 0.29 }[structure(t)],
       radius: stats.radius,
       target: position(u, g.width),
       life: 4,

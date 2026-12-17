@@ -549,19 +549,25 @@ export function castSkill(g, h, slot, target, selfCast = false) {
   const point = base.shape === 'self' || selfCast ? [a, b] : target
   if (castOutOfRange(h, slot, point, selfCast, g.width)) return 'Out of range'
   const spell = battleSpell(h, base)
+  const duration = spell.shape === 'line' ? 7 : 8
+  const visual = { effect: skillId(h, slot), color: heroStats(h).color, life: duration, duration }
   const hits = []
   let center = point
   if (spell.shape === 'line') {
     const beam = aim(h, target, slot)
     if (!beam) return 'Aim away from hero'
-    g.shots.push({ ...beam, life: 7, pierce: true, color: heroStats(h).color })
+    const contacts = []
     for (const u of g.units) {
       if (!(u.hp > 0)) continue
       const [px, py] = position(u, g.width)
       const along = (px - a) * beam.dx + (py - b) * beam.dy
       const across = (px - a) * beam.dy - (py - b) * beam.dx
-      if (along >= 0 && along <= spell.range && Math.abs(across) <= spell.radius) hits.push(u)
+      if (along >= 0 && along <= spell.range && Math.abs(across) <= spell.radius) {
+        hits.push(u)
+        contacts.push(along / spell.range)
+      }
     }
+    g.shots.push({ ...beam, ...visual, pierce: true, contacts })
     center = [a, b]
   } else if (spell.shape === 'dash') {
     const paths = walkRoute(g)
@@ -577,11 +583,11 @@ export function castSkill(g, h, slot, target, selfCast = false) {
     center = point
     for (const u of g.units)
       if (u.hp > 0 && near(u, center[0], center[1], spell.radius, g.width)) hits.push(u)
-    g.shots.push({ from, target: center, radius: spell.radius, color: heroStats(h).color, life: 8 })
+    g.shots.push({ from, target: center, radius: spell.radius, ...visual })
   } else {
     for (const u of g.units)
       if (u.hp > 0 && near(u, center[0], center[1], spell.radius, g.width)) hits.push(u)
-    g.shots.push({ point: center, radius: spell.radius, color: heroStats(h).color, life: 8 })
+    g.shots.push({ point: center, radius: spell.radius, ...visual })
   }
   applyHits(g, h, spell, hits, center)
   applySelf(g, h, spell, center)

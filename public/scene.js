@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js'
 import { Batch, body, limb, tower } from './voxels.js'
+import { weaponEffects } from './effects.js'
 import { hearths } from './light.js'
 import { ruinSite } from './expedition.js'
 import { clearing, rangerView } from './camp-scene.js'
@@ -7,8 +8,6 @@ import { landscape, nightMist, turf } from './land.js'
 import {
   elevationAt, cell, regionX, sectorWidth, areaAt, sectorOf, localTile,
   modelScale,
-  eyeHeight,
-  unitHeight,
   W,
   START,
   x,
@@ -384,11 +383,23 @@ export function battlefield(canvas) {
       b(0, 5, 0, 32, 5, 32, '#b7b49c')
       if (!nexus) {
         b(0, 10, 0, 21, 27, 21, '#737485')
+        for (const side of [-1, 1]) {
+          for (const i of [-5, 5]) {
+            b(i, 17, side * 10, 2, 8, 2, '#302b30')
+            b(side * 10, 17, i, 2, 8, 2, '#302b30')
+          }
+        }
+        b(0, 27, 0, 23, 2, 23, '#55362a')
         b(0, 29, 0, 22, 6, 22, color)
+        b(0, 35, 0, 25, 2, 25, '#e3b45e')
         b(0, 37, 0, 29, 6, 29, '#c7bfa5')
       }
-      for (const a of [-1, 1]) for (const d of [-1, 1])
-        b(a * 12, nexus ? 10 : 43, d * 12, 6, 9, 6, '#ded5bb')
+      for (const a of [-1, 1]) for (const d of [-1, 1]) {
+        const h = nexus ? 10 : 43
+        b(a * 12, h, d * 12, 6, 9, 6, '#ded5bb')
+        b(a * 12, h + 8, d * 12, 7, 2, 7, '#55362a')
+        b(a * 12, h + 10, d * 12, 4, 2, 4, '#e3b45e')
+      }
     })
     put(base, lit, u.a, 0, u.b)
     const size = nexus ? 0.59 : 0.24
@@ -450,6 +461,10 @@ export function battlefield(canvas) {
     }
     if (!terrainGroups.has(g.frontier)) return
     if (g.depth === 6) {
+      // Split brass collar above the frozen steps at Rime Cut.
+      for (let i = 0; i < 4; i++) block('#a1e5ef', 12, 0.12 + i*0.12, 9.5 - i*0.38, 2, 0.14, 0.4)
+      block(iron, 12, 0.73, 7.6, 1.8, 0.34, 0.38)
+      for (const side of [-1, 1]) block(brass, 12 + side*0.15, 0.73, 7.6, 0.22, 0.48, 0.5)
       block('#75cdec', 12, 0.55, 8, 2.4, 0.15, 1.5)
       for (let i = 0; i < 6; i++) spark(12+Math.sin(i)*0.4,0.65+(time+i*0.3)%0.4,8+Math.cos(i)*0.3,0.12,'#dcfcff')
     }
@@ -488,6 +503,14 @@ export function battlefield(canvas) {
     for (let i=0; i<22; i++)
       block(i%2 ? brass : iron, a+i*0.58, g.gates ? 0.24 : 1.35, 6, 0.55, 0.21, 0.28)
   }
+  function glow(color) {
+    const key = 'glow/' + color
+    if (!paints.has(key)) paints.set(key, new T.MeshBasicMaterial({
+      color, transparent: true, opacity: 0.7, depthWrite: false, side: T.DoubleSide,
+    }))
+    return paints.get(key)
+  }
+  const drawEffects = weaponEffects({ beam, spark, put, glow })
   function drawWorld(g, time, view, pov) {
     lightWorks(g, time)
     for (const u of [...g.units, ...g.allies]) {
@@ -513,26 +536,11 @@ export function battlefield(canvas) {
       if (!actor.active || actor.respawn || actor.type === 'ranger') continue
       character(actor, true, time, g)
     }
-    for (const s of g.shots ?? []) {
-      const color = s.color ?? '#8ffff3'
-      const [a, b] = s.target ?? s.point
-      if (s.target) {
-        const [u, v] = s.from ?? [x(s.i, g.width), y(s.i, g.width)]
-        const ti = cell(u, v, g.width)
-        beam(
-          new T.Vector3(u, (s.height ?? eyeHeight) + (ti != null ? elevationAt(g, ti) : 0), v),
-          new T.Vector3(a, s.targetHeight ?? unitHeight / 2, b),
-          color,
-          s.pierce ? 0.14 : 0.046,
-        )
-      }
-      const radius = s.radius
-      if (radius) circle(a, b, radius, paint(color))
-      for (let j = 0; j < 9; j++) {
-        const d = radius || 0.23
-        spark(a + d * Math.sin(7 * j), 0.18 + j * 0.075, b + d * Math.cos(7 * j), s.life * 0.016, color)
-      }
-    }
+    drawEffects(g, time, (a, b) => {
+      const depth = depthAtX(g, a)
+      const local = g.mode === 'journey' ? a - regionX(depth, g.frontier, g) : a
+      return terrainGroups.get(depth)?.ground?.(local, b) ?? elevationAt(g, cell(a, b, g.width))
+    })
     const front = terrainGroups.get(g.frontier)
     if (front?.portal?.visible) {
       const offset = regionX(g.frontier, g.frontier, g)

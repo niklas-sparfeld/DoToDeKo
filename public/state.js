@@ -48,6 +48,7 @@ function validParty(h, game) {
 
 function validShot(shot) {
   return isRecord(shot) &&
+    (shot.contacts == null || (Array.isArray(shot.contacts) && shot.contacts.every(Number.isFinite))) &&
     [shot.from, shot.target, shot.point].every(v => v == null || Array.isArray(v))
 }
 

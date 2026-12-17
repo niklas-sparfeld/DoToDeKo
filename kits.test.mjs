@@ -45,6 +45,8 @@ test('Pinning Shot pierces a line, slows movement and expires', () => {
   assert.equal(act(g, { kind: 'cast', slot: 0, i: target }), undefined)
   assert.deepEqual([onA.hp, onB.hp, off.hp], [80, 80, 100])
   assert.equal(g.shots.at(-1).pierce, true)
+  assert.equal(g.shots.at(-1).effect, 'pin')
+  assert.deepEqual(g.shots.at(-1).contacts, [3 / 8, 5 / 8])
   assert.deepEqual([onA.slow, onA.slowTicks], [40, 45])
   assert.deepEqual([onB.slow, onB.slowTicks], [40, 45])
   assert.equal(off.slow, undefined)
