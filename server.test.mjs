@@ -453,6 +453,49 @@ test('server lists players with names, roles and presence in run rosters', async
   }
 })
 
+test('server records who created a run and who last played it', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, tabAlice, tabBob
+  try {
+    server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
+    const created = await api(server.port, cookie, '/runs', {
+      method: 'POST',
+      body: { mode: 'forest', name: 'History', player: '  Alice   Smith  ' },
+    })
+    assert.equal(created.status, 201, created.text)
+    assert.equal(created.data.createdBy, 'Alice Smith')
+    assert.equal(created.data.lastPlayedBy, '')
+    const run = created.data
+    tabAlice = await connect(server.port, { cookie, run: run.id, name: 'Alice Smith' })
+    assert.equal(await action(server.port, tabAlice, { kind: 'deploy', type: -1 }), 204)
+    tabBob = await connect(server.port, { cookie, run: run.id, name: 'Bob' })
+    assert.equal(await action(server.port, tabBob, { kind: 'deploy', type: 0 }), 204)
+    let info = (await listRuns(server.port, cookie)).find(r => r.id === run.id)
+    assert.equal(info.createdBy, 'Alice Smith')
+    assert.equal(info.lastPlayedBy, 'Bob')
+    assert.equal(await action(server.port, tabAlice, { kind: 'build', i: START + 25 }), 204)
+    info = (await listRuns(server.port, cookie)).find(r => r.id === run.id)
+    assert.equal(info.lastPlayedBy, 'Alice Smith')
+    assert.equal(await action(server.port, tabBob, { kind: 'camera', x: 1, y: 1 }), 204)
+    info = (await listRuns(server.port, cookie)).find(r => r.id === run.id)
+    assert.equal(info.lastPlayedBy, 'Alice Smith')
+    await stopServer(server)
+    tabAlice.close()
+    tabBob.close()
+    server = await startServer(stateFile)
+    info = (await listRuns(server.port, cookie)).find(r => r.id === run.id)
+    assert.equal(info.createdBy, 'Alice Smith')
+    assert.equal(info.lastPlayedBy, 'Alice Smith')
+  } finally {
+    tabAlice?.close()
+    tabBob?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('server keeps runs independent and supports listing, renaming and deleting', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')

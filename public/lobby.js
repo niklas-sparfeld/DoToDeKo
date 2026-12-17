@@ -140,7 +140,9 @@ export function createLobby({ profile, onJoin }) {
     meta.className = 'run-meta'
     const fields = [
       ['Started', formatDate(run.createdAt)],
+      ...(running ? [] : [['Created by', run.createdBy || 'Unknown']]),
       ['Last played', formatDate(run.lastPlayedAt)],
+      ...(running ? [] : [['Last played by', run.lastPlayedBy || 'Unknown']]),
       ['Run time', formatDuration(run.playedMs)],
     ]
     for (const [label, value] of fields) {
@@ -250,7 +252,7 @@ export function createLobby({ profile, onJoin }) {
     try {
       const response = await api('/runs', {
         method: 'POST',
-        body: JSON.stringify({ mode: modeSelect.value, name: nameInput.value.trim() }),
+        body: JSON.stringify({ mode: modeSelect.value, name: nameInput.value.trim(), player: profile.nickname() }),
       })
       if (!response.ok) throw new Error(await response.text() || 'Could not create run')
       const run = await response.json()

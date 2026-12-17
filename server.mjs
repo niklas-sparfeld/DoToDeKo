@@ -240,6 +240,8 @@ function runInfo(run) {
     createdAt: run.createdAt,
     lastPlayedAt: run.lastPlayedAt,
     playedMs: Math.round(run.playedMs),
+    createdBy: run.createdBy,
+    lastPlayedBy: run.lastPlayedBy,
   }
 }
 function writeState() {
@@ -253,6 +255,8 @@ function writeState() {
         createdAt: run.createdAt,
         lastPlayedAt: run.lastPlayedAt,
         playedMs: run.playedMs,
+        createdBy: run.createdBy,
+        lastPlayedBy: run.lastPlayedBy,
         catalog: catalogKey(),
         serial: run.serial,
         names: Object.fromEntries(run.names),
@@ -329,8 +333,10 @@ function restoreRun(saved) {
       if (Number.isInteger(seat) && seat > 0 && nickname) names.set(seat, nickname)
     }
   }
+  const createdBy = cleanNickname(saved?.createdBy)
+  const lastPlayedBy = cleanNickname(saved?.lastPlayedBy)
   const run = {
-    id, name, createdAt, lastPlayedAt, playedMs, game,
+    id, name, createdAt, lastPlayedAt, playedMs, createdBy, lastPlayedBy, game,
     serial: restored ? serialFor(game, saved.serial) : 0,
     names,
     sessions: new Set(),
@@ -583,6 +589,8 @@ const route = async (req, res) => {
         createdAt: now,
         lastPlayedAt: now,
         playedMs: 0,
+        createdBy: cleanNickname(body.player),
+        lastPlayedBy: '',
         game: fresh(mode),
         serial: 0,
         names: new Map(),
@@ -651,8 +659,10 @@ const route = async (req, res) => {
     const seat = await chooseSeat(run, Number(url.searchParams.get('seat')))
     if (res.destroyed) return
     const nickname = cleanNickname(url.searchParams.get('name'))
-    if (nickname) run.names.set(seat, nickname)
-    else run.names.delete(seat)
+    if (nickname) {
+      run.names.set(seat, nickname)
+      run.lastPlayedBy = nickname
+    } else run.names.delete(seat)
     const session = { token, run, seat, res }
     connections.set(token, session)
     run.sessions.add(session)
@@ -708,6 +718,8 @@ const route = async (req, res) => {
       }
       if (reloading) for (const client of run.sessions) sendCatalog(client.res)
       if (kind === 'campInput') return reply(204, '')
+      const player = run.names.get(session.seat)
+      if (player) run.lastPlayedBy = player
       run.lastPlayedAt = Date.now()
       saveNow()
       broadcast(run)
