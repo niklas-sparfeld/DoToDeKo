@@ -6,6 +6,30 @@ const NUMERIC_FIELDS = [
 ]
 const HEART_KINDS = new Set(['defense', 'coop-defense', 'journey'])
 const LANE_KINDS = new Set(['lane', 'lane-coop'])
+const EASY_KINDS = new Set(['defense', 'coop-defense', 'journey'])
+export const EASY_GOLD_THRESHOLD = 150
+
+// Positive-only checks cannot tell an appropriately difficult game from an
+// easy one. Collect the signals that a scenario currently has no pressure so
+// callers can review them separately from regressions/improvements.
+export function easySignals(summary) {
+  const rows = []
+  for (const [scenario, entry] of Object.entries(summary ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
+    if (!EASY_KINDS.has(entry.kind) || !(entry.runs > 0)) continue
+    const reasons = []
+    if (entry.winRate === 1) reasons.push('no losses')
+    if (HEART_KINDS.has(entry.kind) && entry.meanHeartsLost === 0) reasons.push('no hearts lost')
+    if ((entry.meanGold ?? 0) >= EASY_GOLD_THRESHOLD) reasons.push(`banked gold ${Math.round(entry.meanGold)}`)
+    if (reasons.length) rows.push({ scenario, kind: entry.kind, reasons, meanGold: entry.meanGold })
+  }
+  return {
+    rows,
+    unbeaten: rows.filter((row) => row.reasons.includes('no losses')).map((row) => row.scenario),
+    fullHearts: rows.filter((row) => row.reasons.includes('no hearts lost')).map((row) => row.scenario),
+    hoarding: rows.filter((row) => row.reasons.some((reason) => reason.startsWith('banked gold')))
+      .map((row) => ({ scenario: row.scenario, meanGold: row.meanGold })),
+  }
+}
 
 function delta(current, baseline, field) {
   const a = current?.[field]

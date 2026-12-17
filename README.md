@@ -111,7 +111,7 @@ During planning, cycle one free item per hero with **I**. Fang boosts physical a
 
 ## Balance simulation
 
-Run `node balance/cli.mjs` for a deterministic headless pass with AI players covering forest and ravine defense builds, co-op hero defense, Sunken Road heroes and lane teams, Timberwatch bots and full Journey campaigns. It prints per-scenario win rates, hearts, timings, towers and gold, compares against the committed `balance/baseline.json`, and appends local history for trends. Use `--suite quick`, `--suite full`, `--waves`/`--frontiers` for long-horizon runs, `--details`, `--check`, `--update-baseline` and `--trend`. See [docs/balance-simulation.md](docs/balance-simulation.md) for the design, metrics and workflow.
+Run `node balance/cli.mjs` for a deterministic headless pass with AI players covering forest and ravine defense builds, spend-all profiles, co-op hero defense, Sunken Road heroes and lane teams, Timberwatch bots and full Journey campaigns with rotated relic, item and skill policies. It prints per-scenario win rates, hearts, timings, towers and gold, compares against the suite's committed baseline, prints easy-mode warnings for unpressured scenarios, and appends local history for trends. Use `--suite quick`, `--suite full`, `--suite long`, `--waves`/`--frontiers` for long-horizon runs, `--details`, `--check`, `--update-baseline` and `--trend`. See [docs/balance-simulation.md](docs/balance-simulation.md) for the design, metrics and workflow.
 
 ## Changing the game
 

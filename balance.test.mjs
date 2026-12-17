@@ -6,8 +6,10 @@ import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { runMatch, aggregate } from './balance/runner.mjs'
-import { compareSummary, baselineDocument } from './balance/compare.mjs'
-import { buildJobs } from './balance/scenarios.mjs'
+import { compareSummary, baselineDocument, easySignals } from './balance/compare.mjs'
+import { buildJobs, POLICY_PROFILES } from './balance/scenarios.mjs'
+import { rules, waveScale } from './public/config.js'
+import { fresh } from './public/state.js'
 
 const cli = fileURLToPath(new URL('./balance/cli.mjs', import.meta.url))
 const root = fileURLToPath(new URL('./', import.meta.url))
@@ -89,6 +91,80 @@ test('aggregation and baseline comparison flag meaningful regressions', () => {
   const doc = baselineDocument({ suite: 'standard', catalogHash: 'abc', seeds: [1], waves: 4, frontiers: 5, summary })
   assert.equal(doc.summary['forest:balanced'].kind, 'defense')
   assert.equal(doc.runs, undefined)
+})
+
+test('wave scaling helper matches catalog cycles and Journey journal chapters', () => {
+  const forest = fresh('forest', 1, 6)
+  forest.wave = 4
+  assert.deepEqual(waveScale(forest), { areaScale: 1, cycle: 1, healthScale: 1.6 })
+  const journey = fresh('journey', 1, 6)
+  assert.deepEqual(waveScale(journey), {
+    areaScale: rules.journal[0].scale, cycle: 0, healthScale: rules.journal[0].scale,
+  })
+  journey.frontier = 3
+  journey.wave = 2
+  const wave = { ...rules.wave.forest[2], minionScale: 0.5 }
+  assert.deepEqual(waveScale(journey, wave), {
+    areaScale: 0.5 * rules.journal[2].scale,
+    cycle: 0,
+    healthScale: 0.5 * rules.journal[2].scale,
+  })
+})
+
+test('scenario matrix rotates policies, includes spend-all profiles and the long suite', () => {
+  const jobs = buildJobs('standard', { seeds: [1, 2, 3, 4], waves: 4, frontiers: 5 })
+  const journeys = jobs.filter((job) => job.scenario === 'journey:rowan')
+  assert.deepEqual(journeys.map((job) => job.policyProfile), POLICY_PROFILES.map((profile) => profile.id))
+  assert.deepEqual(journeys[1].policy.relicOrder, [0, 2, 1])
+  assert.deepEqual(journeys[1].policy.items, [3, 2, 3])
+  assert.deepEqual(journeys[2].policy.relicOrder, [2, 1, 0])
+  assert.deepEqual(journeys[3].policy.castOrder, [0, 1, 2, 3])
+  const spenders = jobs.filter((job) => job.scenario.endsWith(':spender'))
+  assert.equal(spenders.length, 8)
+  assert.ok(spenders.every((job) => job.policy.bankCap === 0))
+  const longJobs = buildJobs('long', { seeds: [1] })
+  assert.ok(longJobs.some((job) => job.mode === 'journey' && job.frontiers === 15))
+  assert.ok(longJobs.some((job) => job.mode === 'forest' && job.waves === 16))
+  assert.ok(longJobs.some((job) => job.scenario === 'forest:spender'))
+  const evenCamp = longJobs.find((job) => job.scenario === 'camp:even')
+  assert.equal(evenCamp.players.length, 2)
+  const even = runMatch(evenCamp)
+  assert.equal(even.outcome, 'win')
+  assert.equal(even.party.length, 2)
+  assert.ok(even.camp.score[1] > 0)
+})
+
+test('rotated Journey policy uses its configured relic and records the profile', () => {
+  const jobs = buildJobs('standard', { seeds: [1, 2], waves: 4, frontiers: 5 })
+  const job = jobs.find((entry) => entry.scenario === 'journey:rowan' && entry.seed === 2)
+  const run = runMatch(job)
+  assert.equal(run.outcome, 'win')
+  assert.equal(run.policyProfile, 'clockwork-shell')
+  assert.ok(run.relics[0] > 0)
+  assert.equal(run.relics[1], 0)
+})
+
+test('easy-mode signals flag unpressured scenarios separately from regressions', () => {
+  const summary = {
+    'forest:balanced': { kind: 'defense', runs: 4, winRate: 1, meanHeartsLost: 0, meanGold: 200 },
+    'ravine:ember': { kind: 'defense', runs: 4, winRate: 1, meanHeartsLost: 0.25, meanGold: 50 },
+    'ruins:bram': { kind: 'lane', runs: 4, winRate: 1, meanHeartsLost: 0, meanGold: 500 },
+  }
+  const easy = easySignals(summary)
+  assert.deepEqual(easy.unbeaten, ['forest:balanced', 'ravine:ember'])
+  assert.deepEqual(easy.fullHearts, ['forest:balanced'])
+  assert.deepEqual(easy.hoarding, [{ scenario: 'forest:balanced', meanGold: 200 }])
+  assert.equal(easy.rows.some((row) => row.scenario === 'ruins:bram'), false)
+})
+
+test('CLI skips baseline comparison when suite, seeds, waves or frontiers differ', () => {
+  const result = spawnSync(process.execPath, [
+    cli, '--suite', 'quick', '--seeds', '1', '--only', 'forest:balanced',
+    '--workers', '1', '--no-history', '--baseline', join(root, 'balance', 'baseline.json'),
+    '--check',
+  ], { cwd: root, encoding: 'utf8' })
+  assert.equal(result.status, 0, result.stderr || result.stdout)
+  assert.match(result.stdout, /Skipping baseline comparison/)
 })
 
 test('CLI writes a machine-readable report for a filtered suite', () => {

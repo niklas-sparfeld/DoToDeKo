@@ -12,6 +12,14 @@ export function waveSize(g) {
   const { pattern, repeats } = currentWave(g)
   return pattern.length * repeats
 }
+// Enemy scaling for the active wave. Shared by the simulation and balance
+// bots so catalog/journal/cycle changes cannot drift between them.
+export function waveScale(g, wave = currentWave(g)) {
+  const areaScale = wave.minionScale *
+    (g.discovered != null && g.frontier <= 3 ? rules.journal[g.frontier - 1].scale : 1)
+  const cycle = ['forest', 'ravine'].includes(g.mode) ? Math.floor(g.wave / waves(g).length) : 0
+  return { areaScale, cycle, healthScale: areaScale * (1 + cycle * 0.6) }
+}
 export const leveling = () => rules.loadouts.leveling
 export const levelOf = (h) => h.level ?? 1
 export function defaultHeroProgress() {

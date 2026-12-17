@@ -238,6 +238,7 @@ export function runMatch(job) {
     mode,
     seed,
     strategy: job.strategy ?? null,
+    policyProfile: job.policyProfile ?? null,
     hero: Number.isInteger(job.hero) ? job.hero : null,
     heroName: job.heroName ?? null,
     players: Array.isArray(job.players) ? job.players.length : 1,

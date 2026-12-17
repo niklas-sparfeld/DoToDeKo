@@ -1,5 +1,5 @@
 import {
-  rules, currentWave, waves, waveSize, heroStats, heroSpeed, skill, enemy, item, towerStats, structure, range,
+  rules, currentWave, waves, waveSize, waveScale, heroStats, heroSpeed, skill, enemy, item, towerStats, structure, range,
 } from './config.js'
 import { damage, impact, near, absorb, slowFactor } from './combat.js'
 import { x, y, cell, position, sectorStart, sectorEnd, specialAt } from './world.js'
@@ -263,11 +263,10 @@ export function step(g) {
   if (g.spawned < waveSize(g) && (g.tick - g.waveStart) % wave.interval === 0) {
     const type = wave.pattern[g.spawned % wave.pattern.length]
     const stats = rules.wave.enemies[type]
-    const scale = wave.minionScale * (g.discovered != null && g.frontier <= 3 ? rules.journal[g.frontier - 1].scale : 1)
+    const scaling = waveScale(g, wave)
     const hp = stats.hp + Math.floor(g.spawned / wave.pattern.length) * wave.growth
-    const cycle = ['forest', 'ravine'].includes(g.mode) ? Math.floor(g.wave / waves(g).length) : 0
-    const max = Math.max(1, Math.round(hp * scale * (1 + cycle * 0.6)))
-    const attack = Math.max(1, Math.round(stats.attack * scale))
+    const max = Math.max(1, Math.round(hp * scaling.healthScale))
+    const attack = Math.max(1, Math.round(stats.attack * scaling.areaScale))
     g.units.push({ id: g.tick, type, i: start, to: g.next[start], p: 0, hp: max, max, attack })
     g.spawned++
   }

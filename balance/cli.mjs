@@ -11,17 +11,22 @@ import { fileURLToPath } from 'node:url'
 import { readCatalog } from '../catalog.mjs'
 import { buildJobs, SUITES, DEFAULT_SEEDS } from './scenarios.mjs'
 import { runMatch, aggregate } from './runner.mjs'
-import { compareSummary, baselineDocument } from './compare.mjs'
+import { compareSummary, baselineDocument, easySignals, EASY_GOLD_THRESHOLD } from './compare.mjs'
 
 const here = (name) => fileURLToPath(new URL('./' + name, import.meta.url))
 const rootPath = (name) => fileURLToPath(new URL('../' + name, import.meta.url))
 const DEFAULT_BASELINE = here('baseline.json')
+const SUITE_BASELINES = {
+  standard: DEFAULT_BASELINE,
+  full: here('baseline-full.json'),
+  long: here('baseline-long.json'),
+}
 const DEFAULT_HISTORY = rootPath('.bramblewatch-balance-history.jsonl')
 
 function parseArgs(argv) {
   const args = {
     suite: 'standard', seeds: null, waves: null, frontiers: null,
-    only: [], workers: null, json: null, baseline: DEFAULT_BASELINE,
+    only: [], workers: null, json: null, baseline: undefined,
     updateBaseline: false, history: DEFAULT_HISTORY, noHistory: false,
     trend: null, check: false, details: false, help: false,
   }
@@ -60,16 +65,16 @@ function help() {
 Runs deterministic headless AI matches and compares aggregate balance metrics.
 
 Options:
-  --suite <quick|standard|full>  Scenario matrix (default: standard)
+  --suite <quick|standard|full|long>  Scenario matrix (default: standard)
   --seeds <N>                    Use the first N deterministic seeds
   --waves <N>                    Defense waves for forest/ravine scenarios
   --frontiers <N>                Journey frontiers to complete
   --only <a,b>                   Only run scenarios whose key contains a filter
   --workers <N>                  Parallel worker threads (default: auto)
   --json <path>                  Write the full report including per-run data
-  --baseline <path>              Baseline report to compare against (default: balance/baseline.json)
+  --baseline <path>              Baseline report to compare against (default: suite baseline)
   --no-baseline                  Skip baseline comparison
-  --update-baseline [path]       Replace the baseline with this run's summary
+  --update-baseline [path]       Replace the baseline with this run's summary (suite default path when omitted)
   --history <path>               History JSONL path (default: .bramblewatch-balance-history.jsonl)
   --no-history                   Do not append to history
   --trend [N]                    Print the last N history summaries and exit
@@ -168,6 +173,33 @@ function printSummary(summary) {
       '  ' + notes.join(' · '),
     )
   }
+}
+
+function printWrapped(label, items) {
+  const indent = ' '.repeat(4)
+  let line = '  ' + label + ': '
+  for (const item of items) {
+    const separator = line.endsWith(': ') ? '' : ', '
+    if (line.length + separator.length + item.length > 100 && !line.endsWith(': ')) {
+      console.log(line + ',')
+      line = indent + item
+    } else {
+      line += separator + item
+    }
+  }
+  console.log(line)
+}
+
+function printEasySignals(summary) {
+  const signals = easySignals(summary)
+  if (!signals.rows.length) return
+  console.log('')
+  console.log('Easy-mode signals (not failures; review with long-horizon runs)')
+  if (signals.unbeaten.length) printWrapped('No losses', signals.unbeaten)
+  if (signals.fullHearts.length) printWrapped('No hearts lost', signals.fullHearts)
+  if (signals.hoarding.length)
+    printWrapped(`Banked gold >= ${EASY_GOLD_THRESHOLD}`,
+      signals.hoarding.map((row) => `${row.scenario} (${Math.round(row.meanGold)})`))
 }
 
 function printComparison(comparison, baseline, baselinePath) {
@@ -350,26 +382,39 @@ async function main() {
   const elapsed = (performance.now() - started) / 1000
   console.log(`Completed ${runs.length} matches in ${elapsed.toFixed(1)}s simulated ${runs.reduce((s, r) => s + r.ticks, 0).toLocaleString()} ticks.`)
   printSummary(summary)
+  printEasySignals(summary)
 
-  if (args.baseline) {
-    if (existsSync(args.baseline)) {
+  const baselinePath = args.baseline === undefined
+    ? (SUITE_BASELINES[args.suite] ?? null)
+    : args.baseline
+  if (baselinePath) {
+    if (existsSync(baselinePath)) {
       let baseline = null
       try {
-        baseline = JSON.parse(readFileSync(args.baseline, 'utf8'))
+        baseline = JSON.parse(readFileSync(baselinePath, 'utf8'))
       } catch (error) {
-        console.log(`Could not read baseline ${args.baseline}: ${error.message}`)
+        console.log(`Could not read baseline ${baselinePath}: ${error.message}`)
       }
       if (baseline?.summary) {
+        const mismatches = []
         if (baseline.suite && baseline.suite !== args.suite)
-          console.log(`\nNote: baseline suite is ${baseline.suite}, current suite is ${args.suite}.`)
+          mismatches.push(`baseline suite ${baseline.suite} != ${args.suite}`)
         if (baseline.seeds && baseline.seeds.join(',') !== seeds.join(','))
-          console.log(`Note: baseline seeds [${baseline.seeds.join(', ')}] differ from current seeds [${seeds.join(', ')}]; deltas include map variance.`)
-        const comparison = compareSummary(summary, baseline.summary)
-        printComparison(comparison, baseline, args.baseline)
-        if (args.check && comparison.regressions.length) process.exitCode = 1
+          mismatches.push(`baseline seeds [${baseline.seeds.join(', ')}] != [${seeds.join(', ')}]`)
+        if (baseline.waves != null && baseline.waves !== report.waves)
+          mismatches.push(`baseline waves ${baseline.waves} != ${report.waves}`)
+        if (baseline.frontiers != null && baseline.frontiers !== report.frontiers)
+          mismatches.push(`baseline frontiers ${baseline.frontiers} != ${report.frontiers}`)
+        if (mismatches.length) {
+          console.log(`\nSkipping baseline comparison: ${mismatches.join('; ')}.`)
+        } else {
+          const comparison = compareSummary(summary, baseline.summary)
+          printComparison(comparison, baseline, baselinePath)
+          if (args.check && comparison.regressions.length) process.exitCode = 1
+        }
       }
     } else if (!args.updateBaseline) {
-      console.log(`\nNo baseline file at ${args.baseline} (use --update-baseline to create one).`)
+      console.log(`\nNo baseline file at ${baselinePath} (use --update-baseline to create one).`)
     }
   }
 
@@ -380,7 +425,7 @@ async function main() {
     console.log(`\nWrote full report: ${args.json}`)
   }
   if (args.updateBaseline) {
-    const target = args.baseline ?? DEFAULT_BASELINE
+    const target = args.baseline ?? SUITE_BASELINES[args.suite] ?? DEFAULT_BASELINE
     writeFileSync(target, JSON.stringify(baselineDocument(report), null, 2) + '\n')
     console.log(`Updated baseline: ${target}`)
   }

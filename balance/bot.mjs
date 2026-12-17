@@ -2,7 +2,7 @@
 // ordinary validated `act` commands (never mutate `g` directly), so they play
 // through the same rules as browser clients and the server.
 import {
-  rules, skill, skillDef, skillRank, towerStats, currentWave,
+  rules, skill, skillDef, skillRank, towerStats, currentWave, waveScale,
 } from '../public/config.js'
 import { act, preview, towerTotals } from '../public/actions.js'
 import { allowance, usedBuilds } from '../public/state.js'
@@ -30,6 +30,8 @@ export function defaultPolicy(overrides = {}) {
     buildDuringCombat: true,
     castOrder: [3, 2, 1, 0],
     defenseMargin: 2.2,
+    bankCap: Infinity,
+    liquidateOld: true,
     diversity: 0,
     ...overrides,
   }
@@ -104,16 +106,14 @@ function waveThreat(g) {
   if (g.area === 'ruins') return 0
   const wave = currentWave(g)
   const count = wave.pattern.length * wave.repeats
-  const cycle = ['forest', 'ravine'].includes(g.mode) ? Math.floor(g.wave / rules.wave.forest.length) : 0
-  const scale = wave.minionScale *
-    (g.discovered != null && g.frontier <= 3 ? rules.journal[g.frontier - 1].scale : 1)
+  const scaling = waveScale(g, wave)
   let total = 0
   for (let n = 0; n < count; n++) {
     const id = wave.pattern[n % wave.pattern.length]
     const stats = rules.wave.enemies[id]
     if (!stats) continue
     const hp = stats.hp + Math.floor(n / wave.pattern.length) * wave.growth
-    total += Math.max(1, Math.round(hp * scale * (1 + cycle * 0.6)))
+    total += Math.max(1, Math.round(hp * scaling.healthScale))
   }
   return total
 }
@@ -142,7 +142,9 @@ function towerValue(g, tile, stats, path, profile) {
   let splash = 1
   if (stats.radius > 0) {
     const spacing = Math.max(0.5, profile.interval * profile.speed)
-    splash = Math.min(5, 1 + (2 * stats.radius * 0.65) / spacing)
+    // Overkill and spread-out formations make splash much less reliable than
+    // the full radius suggests; keep the estimate conservative.
+    splash = Math.min(4, 1 + (2 * stats.radius * 0.45) / spacing)
   }
   // Total time at least one wave enemy is inside the tower's range. This
   // captures both long coverage and dense spawns without double-counting.
@@ -363,6 +365,20 @@ function heroAct(g, seat, h, policy) {
   tryCast(g, seat, h, target, policy)
 }
 
+// Planning sales refund the full investment. Towers left in earlier Journey
+// sectors cannot fire on the current frontier, so reclaim them for the new
+// sector's defenses like a competent player would.
+function liquidateObsolete(g, seat, policy) {
+  if (policy.liquidateOld === false || g.mode !== 'journey' || g.phase !== 'plan' || g.camp) return
+  const h = g.party.find((p) => p.player === seat)
+  if (!h || h.respawn) return
+  const current = g.frontier
+  for (const t of [...g.towers]) {
+    if (sectorOf(g, t.i) === current) continue
+    act(g, { kind: 'sell', i: t.i }, undefined, seat)
+  }
+}
+
 function desiredRole(g, policy, forced) {
   if (forced !== undefined) return forced
   const area = g.area
@@ -398,6 +414,7 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
       h = g.party.find((p) => p.player === seat)
     }
   } else if (!h) return
+  if (g.phase === 'plan') liquidateObsolete(g, seat, policy)
   if (h && h.type >= 0) {
     equipItem(g, seat, h, policy)
     learnSkills(g, seat, h, policy)
@@ -432,7 +449,11 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
     const path = pathTiles(g)
     const potential = defensePotential(g, profile, path)
     const threat = waveThreat(g)
-    if (threat > 0 && potential >= threat * (policy.defenseMargin ?? 2.2)) {
+    const comfortable = threat > 0 && potential >= threat * (policy.defenseMargin ?? 2.2)
+    const bankCap = policy.bankCap ?? Infinity
+    // bankCap lets a spend-all profile keep investing surplus gold after the
+    // safety margin is met; the default (Infinity) preserves disciplined saving.
+    if (comfortable && !(g.gold > bankCap)) {
       bot.macroKey = stateKey
       return
     }

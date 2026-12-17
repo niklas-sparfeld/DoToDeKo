@@ -23,21 +23,27 @@ node balance/cli.mjs
 # Fast smoke run (fewer seeds and profiles)
 node balance/cli.mjs --suite quick
 
-# Larger long-horizon run: more seeds, 8 defense waves, 10 Journey frontiers
+# Larger run: more seeds, 8 defense waves, 10 Journey frontiers
 node balance/cli.mjs --suite full --workers 8
+
+# Long-horizon check: 16 defense waves and 15 Journey frontiers
+node balance/cli.mjs --suite long --workers 8
 
 # Arbitrary long-horizon checks
 node balance/cli.mjs --only forest,ravine --waves 16 --seeds 8
 node balance/cli.mjs --only journey:rowan --frontiers 20 --seeds 4
 
-# Compare/detect regressions against the committed baseline
+# Compare/detect regressions against the suite's committed baseline
 node balance/cli.mjs --suite standard --check
+node balance/cli.mjs --suite long --check
 
 # Save full per-run data (trajectories, wave records, area records)
 node balance/cli.mjs --json balance-report.json --details
 
-# After an intentional balance change, refresh the committed baseline
+# After an intentional balance change, refresh the suite's committed baseline
 node balance/cli.mjs --suite standard --update-baseline
+node balance/cli.mjs --suite full --update-baseline
+node balance/cli.mjs --suite long --update-baseline
 
 # Review long-term local history
 node balance/cli.mjs --trend 10
@@ -49,8 +55,13 @@ Useful options: `--seeds N`, `--waves N`, `--frontiers N`,
 `--update-baseline [PATH]`, `--check`, `--details`, `--trend [N]`, `--help`.
 
 By default each run appends a compact summary to the git-ignored
-`.bramblewatch-balance-history.jsonl`. `balance/baseline.json` is the committed
-reference snapshot for the `standard` suite.
+`.bramblewatch-balance-history.jsonl`. Committed reference snapshots are
+`balance/baseline.json` (`standard`), `balance/baseline-full.json` (`full`) and
+`balance/baseline-long.json` (`long`). `quick` has no default baseline. A
+baseline is only compared when its suite, seeds, waves and frontiers match the
+current run; mismatches are skipped with a note instead of producing noisy
+deltas across different matrices. `--update-baseline` without a path writes the
+suite's default baseline file.
 
 ## What is simulated
 
@@ -58,21 +69,30 @@ reference snapshot for the `standard` suite.
 |---|---|---|---|
 | `forest:<strategy>` | Endless defense | Solo builder | Tower placement, mazing, economy, wave scaling |
 | `ravine:<strategy>` | Endless ravine | Solo builder | Meandering lane, banks, bogs and highlands |
+| `forest:spender` / `ravine:spender` | Endless defense | Solo builder | Balanced builds that keep investing surplus gold instead of banking it |
 | `forest:hero:<hero>` / `ravine:hero:<hero>` | Defense | Builder + hero | Co-op allowance, tower + hero kit interaction |
 | `ruins:<hero>` | Sunken Road | Solo hero | Lane pushing, Rook, vanguards, hero kits |
-| `ruins:team:<hero>` (full suite) | Sunken Road | Builder + hero | Ruin pads, lane towers, repairs, team play |
+| `ruins:team:<hero>` (full/long) | Sunken Road | Builder + hero | Ruin pads, lane towers, repairs, team play |
 | `camp:bot` | Timberwatch practice | Bot ranger | Bot-vs-bot rifle battle duration and score |
-| `journey:<hero>` | Journey | Solo role-switching player | Discoveries, relics, 3 defense areas, Sunken Road, Timberwatch and onward cycles |
+| `camp:even` | Timberwatch practice | Bot ranger per team | Equalized player-controlled rangers on both sides; checks side/team balance |
+| `journey:<hero>` | Journey | Solo role-switching player | Discoveries, relics, defense areas, Sunken Road, Timberwatch and onward cycles |
 
 Tower strategies are `balanced` (mixed with a diversity preference),
-`watchtower`, `ember` and `spire`. Suites:
+`watchtower`, `ember` and `spire`. Relic, item and skill policies rotate by
+seed across the hero scenarios so every seed set exercises all three relics,
+Shell on physical heroes and alternative skill-learning/casting orders (see
+`POLICY_PROFILES` in `balance/scenarios.mjs`). Suites:
 
 - **quick**: 2 seeds, 4 waves, 5 frontiers, balanced defense + all heroes +
-  camp + Journey.
+  camp + Journey (smoke run, no default baseline).
 - **standard** (default): 4 seeds, 4 waves, 5 frontiers, all four tower
-  strategies, co-op hero defense, all heroes in Sunken Road and Journey, camp.
+  strategies, spend-all defense profiles, co-op hero defense, all heroes in
+  Sunken Road and Journey, camp.
 - **full**: 6 seeds, 8 waves, 10 frontiers, plus `ruins:team:*` (and co-op hero
-  defense). Good for long-horizon scaling and trends.
+  defense).
+- **long**: 4 seeds, 16 waves, 15 frontiers, all strategies, co-op defense,
+  Sunken Road teams, spend-all profiles, camp and Journey. Use it to see
+  scaling pressure and late-game economy trends.
 
 Seeds are deterministic and fixed (`1..N` by default) so two runs against the
 same catalog are bit-for-bit identical, including all metrics. Parallel worker
@@ -89,15 +109,21 @@ threads only change wall-clock run time.
   allowances, builder travel/construction range, bogs/highlands and hero
   connectivity through `preview`/`act`.
 - **Economy discipline**: an estimator compares total tower output for the
-  upcoming wave against scaled enemy HP (`defenseMargin`). The bot stops
-  spending once its defense is comfortable, which models saving gold across
-  Journey sectors instead of wasting it in obsolete sectors. `balanced` also
-  uses a `diversity` penalty so it mixes tower types; the mono strategies show
-  each tower's ceiling.
+  upcoming wave against scaled enemy HP (`defenseMargin`, using the shared
+  `waveScale` helper from `public/config.js`). The bot stops spending once its
+  defense is comfortable. `bankCap` lifts that stop when unspent gold exceeds
+  the cap, so the spend-all scenarios model a player who keeps upgrading and
+  building with surplus gold instead of banking it. In Journey planning the
+  bot sells towers left in cleared sectors (`liquidateOld`) because planning
+  sales refund their full investment and old sectors cannot fire on the new
+  frontier. `balanced` also uses a `diversity` penalty so it mixes tower types;
+  the mono strategies show each tower's ceiling. Splash in the threat estimate
+  is deliberately conservative so Ember is not overvalued in spread-out waves.
 - **Lifecycle**: discovers ruin sites, picks relics, deploys/switches roles
-  when planning allows, equips matching items (Fang physical, Prism magic),
-  learns skills (ultimate first when unlocked), and redeploys through the
-  normal validation rules.
+  when planning allows, equips items (matching Fang/Prism by default, or a
+  policy's item list such as Shell for physical heroes), learns and casts
+  skills in the policy's order, and redeploys through the normal validation
+  rules.
 - **Hero micro**: focuses raiders closest to the keep in defense waves, pushes
   with the lane in the Sunken Road, and casts ready skills at valid targets
   with range/shape checks. A builder in the Sunken Road repairs damaged nearby
@@ -107,9 +133,11 @@ threads only change wall-clock run time.
   movement, aim and fire rules.
 
 Policies are plain objects (`towerWeights`, `diversity`, `upgradeBias`,
-`defenseMargin`, `relicOrder`, `skillOrder`, `castOrder`, `items`,
-`buildDuringCombat`) so new build styles or balance hypotheses are easy to add
-in `balance/scenarios.mjs` or via a custom `runMatch({ policy })` call.
+`defenseMargin`, `bankCap`, `liquidateOld`, `relicOrder`, `skillOrder`,
+`castOrder`, `items`, `buildDuringCombat`) so new build styles or balance
+hypotheses are easy to add in `balance/scenarios.mjs` or via a custom
+`runMatch({ policy })` call. Each rotated run records its `policyProfile` in
+the JSON report.
 
 ## Metrics and reports
 
@@ -126,27 +154,30 @@ in `balance/scenarios.mjs` or via a custom `runMatch({ policy })` call.
 - Per-run `waves` (ticks, hearts lost, gold, towers, cleared) and Journey
   `areas` (ticks, hearts/gold, towers, relics, camp result).
 
-The CLI prints a readable table, compares against
-`balance/baseline.json` with deltas, and can flag regressions
-(`--check`): win-rate drops, defense/Journey heart losses, fewer Journey
-frontiers cleared, or a visibly slower Sunken Road clear.
+The CLI prints a readable table, compares against the suite's baseline with
+deltas, and can flag regressions (`--check`): win-rate drops, defense/Journey
+heart losses, fewer Journey frontiers cleared, or a visibly slower Sunken Road
+clear. It also prints **easy-mode signals** separately from regressions: no
+losses, no hearts lost, or large banked gold (150+ mean) for defense/Journey
+scenarios. These are warnings that the current content may lack pressure, not
+failures; use the `long` suite and `--details` to judge whether scaling is
+actually rising.
 
 ## Regular balancing workflow
 
 1. Make a content or code change.
 2. Run `node catalog.mjs` (for JSON) and `node balance/cli.mjs --suite standard`.
-   Read the baseline delta table and, with `--details`, wave leak and Journey
-   area timings.
-3. If the change was an intentional rebalance, run
-   `node balance/cli.mjs --suite standard --update-baseline` and commit the
-   updated `balance/baseline.json` with the change.
+   Read the baseline delta table, easy-mode signals and, with `--details`, wave
+   leak and Journey area timings.
+3. If the change was an intentional balance or simulation change, run
+   `--update-baseline` for each affected suite (`standard`, `full`, `long`) and
+   commit the updated `balance/baseline*.json` files with the change.
 4. For long-term tracking, keep the local history file (or point
    `--history` at a shared file). `--trend 10` prints compact historical runs
    with catalog hashes, win rates, defense hearts, Journey frontiers, lane
    times and camp times.
-5. Periodically run a long-horizon pass, e.g.
-   `node balance/cli.mjs --suite full --workers 8` and/or
-   `node balance/cli.mjs --only forest,ravine --waves 16 --seeds 8`.
+5. Periodically run the long-horizon suite:
+   `node balance/cli.mjs --suite long --workers 8`.
 
 Because the catalog hash is derived from all five JSON files, history entries
 immediately show which config revision produced which balance point.
@@ -154,20 +185,24 @@ immediately show which config revision produced which balance point.
 ## Design notes and limits
 
 - Bots are intentionally bounded approximations of competent players, not
-  optimal solvers. They use the public `act`/`preview` contracts and the
-  catalog's own scaling formulas for their threat estimator; if a new mechanic
-  changes scaling or adds a resource the bot does not understand, extend the
-  policy rather than hardcoding outcomes.
+  optimal solvers. They use the public `act`/`preview` contracts and the shared
+  `waveScale` helper in `public/config.js` for their threat estimator; if a
+  new mechanic or world changes scaling, update that helper and extend the
+  policy rather than duplicating or hardcoding formulas.
 - Practice Sunken Road matches end at the first victory (`depth > 1`); the
   game intentionally generates a fresh random map on `onward`, so the
   simulator stops before that random step. Use Journey for long multi-area
   runs.
 - `camp:bot` plays one bot-controlled ranger with AI teammates against AI
   opponents; it measures the practice battle under the shared rifleman bot AI
-  rather than modeling human Capture-the-Flag skill.
+  rather than modeling human Capture-the-Flag skill. `camp:even` puts a
+  bot-controlled ranger on both teams, equalizing the player damage/cooldown
+  advantage to expose side or team bias. Both camp scenarios are deterministic
+  and seed-independent because the camp map is fixed.
 - Combat runs in deterministic 20 Hz ticks; seeds control generated terrain
-  and lane shapes. Keep the committed baseline generated with the standard
-  suite/seeds so deltas are comparable.
+  and lane shapes. Keep each committed baseline generated with its own suite
+  and seeds so deltas are comparable; the CLI refuses to diff mismatched
+  suites, seeds, waves or frontiers.
 - Tests for the simulator itself are in `balance.test.mjs` and run with the
   normal `node --test` suite.
 
@@ -177,12 +212,15 @@ immediately show which config revision produced which balance point.
   game state from `balance/` code.
 - After content or simulation changes, run `node catalog.mjs`,
   `node --test`, and `node balance/cli.mjs --suite standard`. Use `--details`
-  and `--json` when investigating specific leaks or timings.
-- Only refresh `balance/baseline.json` with
-  `node balance/cli.mjs --suite standard --update-baseline` for intentional
-  rebalances, and commit it with the change.
+  and `--json` when investigating specific leaks or timings, and run
+  `--suite long` for scaling/economy checks.
+- Refresh affected baselines with
+  `node balance/cli.mjs --suite <standard|full|long> --update-baseline` only
+  for intentional balance or simulation changes, and commit them with the
+  change.
 - Add new build/hero policies or scenarios in `balance/scenarios.mjs`; keep
   `balance/runner.mjs` metrics stable so baseline diffs remain comparable.
-- Remember practice Sunken Road stops at first victory, Timberwatch uses the
-  shared rifleman bot AI, and long runs can use `--waves`, `--frontiers`,
-  `--seeds` or `--suite full`.
+- Keep scaling formulas in the shared `waveScale` helper so bots and the
+  simulation stay in sync.
+- Remember practice Sunken Road stops at first victory and Timberwatch uses
+  the shared rifleman bot AI.

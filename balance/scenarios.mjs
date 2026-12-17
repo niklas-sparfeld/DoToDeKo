@@ -8,6 +8,46 @@ export const TOWER_STRATEGIES = {
   spire: { label: 'Spire', policy: { towerWeights: [0, 0, 1] } },
 }
 
+// Rotate relic, item and skill policies across deterministic seeds so the
+// standard matrix exercises every relic, Shell for physical heroes and
+// alternative skill learning/casting orders without multiplying run counts.
+export const POLICY_PROFILES = [
+  {
+    id: 'quickdraw-standard',
+    label: 'Quickdraw · matched items · ultimate-first',
+    policy: { relicOrder: [1, 2, 0], skillOrder: [3, 0, 1, 2], castOrder: [3, 2, 1, 0] },
+  },
+  {
+    id: 'clockwork-shell',
+    label: 'Clockwork · Shell for physical heroes · ultimate-first',
+    policy: {
+      relicOrder: [0, 2, 1], items: [3, 2, 3],
+      skillOrder: [3, 0, 1, 2], castOrder: [3, 2, 1, 0],
+    },
+  },
+  {
+    id: 'treasury-basic-learning',
+    label: 'Treasury · matched items · basics-first learning',
+    policy: {
+      relicOrder: [2, 1, 0],
+      skillOrder: [0, 1, 2, 3], castOrder: [3, 2, 1, 0],
+    },
+  },
+  {
+    id: 'quickdraw-shell-basic',
+    label: 'Quickdraw · Shell for physical heroes · basics-first learning and casting',
+    policy: {
+      relicOrder: [1, 2, 0], items: [3, 2, 3],
+      skillOrder: [0, 1, 2, 3], castOrder: [0, 1, 2, 3],
+    },
+  },
+]
+
+export function profileForSeed(seed) {
+  const index = (Math.max(1, Number(seed) || 1) - 1) % POLICY_PROFILES.length
+  return POLICY_PROFILES[index]
+}
+
 export const HERO_OPTIONS = [
   { id: 'rowan', index: 0, name: 'Rowan' },
   { id: 'vela', index: 1, name: 'Vela' },
@@ -18,17 +58,22 @@ export const SUITES = {
   quick: {
     seeds: 2, waves: 4, frontiers: 5,
     strategies: ['balanced'], heroDefense: false, heroTeamDefense: false,
-    ruinsTeam: false, camp: true,
+    ruinsTeam: false, camp: true, spender: false,
   },
   standard: {
     seeds: 4, waves: 4, frontiers: 5,
     strategies: ['balanced', 'watchtower', 'ember', 'spire'], heroDefense: true, heroTeamDefense: false,
-    ruinsTeam: false, camp: true,
+    ruinsTeam: false, camp: true, spender: true,
   },
   full: {
     seeds: 6, waves: 8, frontiers: 10,
     strategies: ['balanced', 'watchtower', 'ember', 'spire'], heroDefense: true, heroTeamDefense: true,
-    ruinsTeam: true, camp: true,
+    ruinsTeam: true, camp: true, spender: true,
+  },
+  long: {
+    seeds: 4, waves: 16, frontiers: 15,
+    strategies: ['balanced', 'watchtower', 'ember', 'spire'], heroDefense: true, heroTeamDefense: true,
+    ruinsTeam: true, camp: true, spender: true,
   },
 }
 
@@ -57,16 +102,29 @@ export function buildJobs(suiteName = 'standard', overrides = {}) {
         })
       }
     }
+    if (suite.spender) {
+      for (const seed of seeds) {
+        jobs.push({
+          scenario: `${mode}:spender`,
+          kind: 'defense',
+          mode, seed, waves, strategy: 'balanced',
+          policy: { ...balanced, bankCap: 0 },
+          maxTicks: 10000 * waves + 5000,
+        })
+      }
+    }
     if (suite.heroDefense || suite.heroTeamDefense) {
       for (const hero of HERO_OPTIONS) {
         for (const seed of seeds) {
+          const profile = profileForSeed(seed)
           jobs.push({
             scenario: `${mode}:hero:${hero.id}`,
             kind: 'coop-defense',
             mode, seed, waves, strategy: 'balanced',
             hero: hero.index, heroName: hero.name,
             players: [{ seat: 1, role: -1 }, { seat: 2, role: 'hero', hero: hero.index }],
-            policy: { ...balanced, hero: hero.index },
+            policy: { ...balanced, hero: hero.index, ...profile.policy },
+            policyProfile: profile.id,
             maxTicks: 10000 * waves + 5000,
           })
         }
@@ -76,12 +134,14 @@ export function buildJobs(suiteName = 'standard', overrides = {}) {
 
   for (const hero of HERO_OPTIONS) {
     for (const seed of seeds) {
+      const profile = profileForSeed(seed)
       jobs.push({
         scenario: `ruins:${hero.id}`,
         kind: 'lane',
         mode: 'ruins', seed, strategy: 'solo',
         hero: hero.index, heroName: hero.name,
-        policy: { hero: hero.index },
+        policy: { hero: hero.index, ...profile.policy },
+        policyProfile: profile.id,
         maxTicks: 25000,
       })
     }
@@ -89,13 +149,15 @@ export function buildJobs(suiteName = 'standard', overrides = {}) {
   if (suite.ruinsTeam) {
     for (const hero of HERO_OPTIONS) {
       for (const seed of seeds) {
+        const profile = profileForSeed(seed)
         jobs.push({
           scenario: `ruins:team:${hero.id}`,
           kind: 'lane-coop',
           mode: 'ruins', seed, strategy: 'builder+hero',
           hero: hero.index, heroName: hero.name,
           players: [{ seat: 1, role: -1 }, { seat: 2, role: 'hero', hero: hero.index }],
-          policy: { ...balanced, hero: hero.index },
+          policy: { ...balanced, hero: hero.index, ...profile.policy },
+          policyProfile: profile.id,
           maxTicks: 25000,
         })
       }
@@ -111,17 +173,29 @@ export function buildJobs(suiteName = 'standard', overrides = {}) {
         policy: {},
         maxTicks: 5000,
       })
+      // One bot-controlled ranger on each side equalizes the player damage and
+      // cooldown advantage so the camp scenario also measures team/side balance.
+      jobs.push({
+        scenario: 'camp:even',
+        kind: 'camp',
+        mode: 'camp', seed, strategy: 'camp-ai-even',
+        players: [{ seat: 1 }, { seat: 2 }],
+        policy: {},
+        maxTicks: 5000,
+      })
     }
   }
 
   for (const hero of HERO_OPTIONS) {
     for (const seed of seeds) {
+      const profile = profileForSeed(seed)
       jobs.push({
         scenario: `journey:${hero.id}`,
         kind: 'journey',
         mode: 'journey', seed, frontiers, strategy: 'balanced',
         hero: hero.index, heroName: hero.name,
-        policy: { ...balanced, hero: hero.index },
+        policy: { ...balanced, hero: hero.index, ...profile.policy },
+        policyProfile: profile.id,
         maxTicks: 12000 * frontiers + 10000,
       })
     }
