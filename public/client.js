@@ -33,7 +33,6 @@ const app = {
   grid: true,
   pointer: null,
   drag: null,
-  reopenDraft: false,
   keys: new Set(),
   arrows: new Set(),
 }
@@ -112,20 +111,23 @@ function leaveToLobby(message = '') {
   lobby?.open({ message })
 }
 function openRuns() {
-  if (app.g?.paused) return
   app.keys.clear()
   leaveToLobby()
 }
 $('help').onclick = () => {
-  if (app.g?.paused) return
   app.keys.clear()
   help.showModal()
 }
-$('menuButton').onclick = () => {
-  if (!app.g || app.g.paused) return
+function openMenu() {
+  if (!app.g) return
   app.keys.clear()
-  $('menu').showModal()
+  try {
+    if (document.pointerLockElement) document.exitPointerLock()
+  } catch {}
+  if (!$('menu').open) $('menu').showModal()
 }
+$('menuButton').onclick = openMenu
+$('campMenu').onclick = openMenu
 $('restart').onclick = () => {
   if (!app.g) return
   $('menu').close()
@@ -141,10 +143,18 @@ $('howTo').onclick = () => {
   $('help').click()
 }
 $('menu').addEventListener('close', () => {
-  if (app.g && !app.g.paused && app.g.reward && !draft.open && !help.open && !lobby?.isOpen()) openDraft()
+  if (app.g && app.g.reward && !draft.open && !help.open && !lobby?.isOpen()) openDraft()
 })
 $('runs').onclick = openRuns
-$('pause').onclick = () => net.send(ended() ? 'reset' : 'pause', null, ended() ? {} : { paused: !app.g.paused })
+$('pauseGame').onclick = () => {
+  if (!app.g || !app.online || ended()) return
+  net.send('pause', null, { paused: !app.g.paused })
+  if ($('menu').open) $('menu').close()
+}
+$('startWave').onclick = () => {
+  if (!app.g || !app.online) return
+  net.send(ended() ? 'reset' : 'start')
+}
 
 let centerOnJoin = false
 let previous = performance.now()
@@ -203,7 +213,7 @@ function render(now) {
   }
   if (g) {
     const i =
-      pointer && !drag && !help.open && !ended() && !g.paused
+      pointer && !drag && !help.open && !ended()
         ? view.tile(...view.world(pointer.clientX, pointer.clientY), g)
         : null
     const queueHover = app.keys.has('a') || app.keys.has('shift') || !!pointer?.shiftKey
@@ -290,6 +300,7 @@ function handleSnapshot(snapshot) {
       draft.close()
       app.hero = false
       app.tool = null
+      hud.refreshMenu()
       return
     }
   }
@@ -302,7 +313,7 @@ function handleSnapshot(snapshot) {
     app.tool = app.hero ? 'move' : null
     centerOnJoin = !!mine && (!previous || previous.hero.player !== mine.player || previous.hero.type !== mine.type)
     if (mine && !mine.respawn && !snapshot.reward) draft.close()
-    else if (snapshot.phase !== 'lost' && !snapshot.paused && !draft.open) draft.showModal()
+    else if (snapshot.phase !== 'lost' && !draft.open) draft.showModal()
   }
   if (previous?.hero.respawn && mine && !mine.respawn && !snapshot.reward) {
     draft.close()
@@ -352,8 +363,10 @@ function handleError() {
   app.keys.clear()
   if (!app.g) return
   overview?.update()
-  if (app.g.hero.type === 'ranger') camp.update()
-  else hud.update()
+  if (app.g.hero.type === 'ranger') {
+    camp.update()
+    hud.refreshMenu()
+  } else hud.update()
 }
 function handleDeleted(message) {
   clearRunState()

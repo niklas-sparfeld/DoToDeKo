@@ -31,7 +31,7 @@ export function createInput(app, api) {
   }
   function smartCast(slot) {
     const g = app.g
-    if (!g || !app.hero || g.paused || ended() || !app.online) return
+    if (!g || !app.hero || ended() || !app.online) return
     const spell = skill(g.hero, slot)
     if (spell.shape === 'self') {
       const point = heroPoint()
@@ -48,7 +48,7 @@ export function createInput(app, api) {
   }
   function selfCast(slot) {
     const g = app.g
-    if (!g || !app.hero || g.paused || ended() || !app.online) return
+    if (!g || !app.hero || ended() || !app.online) return
     const point = heroPoint()
     if (point.i == null) return
     send('cast', point.i, { a: point.a, b: point.b, slot, self: true })
@@ -66,24 +66,20 @@ export function createInput(app, api) {
     const slot = actionKeys.indexOf(k)
     if (hero && slot >= 0 && e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault()
-      if (g.paused) return
       if (!e.repeat) send('learn', null, { slot })
       return
     }
     if (hero && slot >= 0 && e.altKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault()
-      if (g.paused) return
       if (!e.repeat) selfCast(slot)
       return
     }
     if (hero && slot >= 0 && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault()
-      if (g.paused) return
       if (!e.repeat) smartCast(slot)
       return
     }
     if (e.altKey || e.ctrlKey || e.metaKey) return
-    if (g.paused) return
     if (hero && k === 'i') {
       if (!e.repeat) equip()
       return
@@ -140,7 +136,6 @@ export function createInput(app, api) {
   }
   map.onpointerdown = (e) => {
     const g = app.g, hero = app.hero
-    if (g?.paused) return
     if (e.button === 2) e.preventDefault()
     if (app.drag) return
     if ((hero || g?.hero.player) && g && !ended() && e.button === 2) {
@@ -179,7 +174,7 @@ export function createInput(app, api) {
     const { moved, angle } = app.drag
     app.drag = null
     const g = app.g, hero = app.hero
-    if (angle != null || moved || !g || g.paused || ended()) return
+    if (angle != null || moved || !g || ended()) return
     const world = view.world(e.clientX, e.clientY)
     const point = view.surfacePoint(...world, g)
     const i = cell(point[0], point[1], g.width)
@@ -206,7 +201,7 @@ export function createInput(app, api) {
   }
   map.ondblclick = (e) => {
     const g = app.g
-    if (!g || app.hero || ended() || g.paused || app.tool === 'build') return
+    if (!g || app.hero || ended() || app.tool === 'build') return
     const point = view.surfacePoint(...view.world(e.clientX, e.clientY), g)
     const i = cell(point[0], point[1], g.width)
     const tower = g.towers.find((t) => t.i === i)

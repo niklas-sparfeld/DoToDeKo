@@ -154,7 +154,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft }
     $(kind).onclick = () => send(kind, null, { selection: app.selected.map((t) => [t.i, t.type, t.level]) })
   }
   function select(index) {
-    if (!app.g || ended() || app.g.paused || app.hero) return
+    if (!app.g || ended() || app.hero) return
     if (index < towerLimit(app.g) && rules.towers[index]) {
       app.type = index
       app.tool = 'build'
@@ -163,7 +163,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft }
     update()
   }
   function equip() {
-    if (!app.g || !app.hero || app.g.paused) return
+    if (!app.g || !app.hero) return
     if (app.g.phase !== 'plan') return toast('Choose item before combat')
     send('equip', null, { type: (app.g.hero.item + 1) % rules.loadouts.items.length })
   }
@@ -188,9 +188,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft }
     if (g.camp) $('phase').textContent = 'Timberwatch'
     const threats = []
     const rook = g.units.find(u => u.type === 'champion' && u.hp > 0)
-    if (g.paused) threats.push('Paused · Resume to continue')
+    if (g.paused) threats.push('Paused · Open Menu to resume')
     else if (lane && !ended()) {
-      if (!g.party.length && !g.hero.active) threats.push('Paused · H to deploy')
+      if (!g.party.length && !g.hero.active) threats.push('Waiting · H to deploy')
       else if (!playing) threats.push('Escort teal creeps · Right-click red towers, then the nexus')
       else if (rook?.state === 'recall') threats.push('Rook is recalling · Push the lane')
       else if (rook?.state === 'retreat') threats.push('Rook is retreating · Siege the tower')
@@ -214,11 +214,43 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft }
       $('count').textContent = (planning ? 'Siege starts in ' + timer + 's · ' : '') + structures
     } else $('count').textContent = planning ? label + ' · starts in ' + timer + 's' : label + ' · ' + left + ' left'
     if (g.camp) $('count').textContent = 'Teal ' + Math.floor(g.camp.score[0] / 20) + ' · Red ' + Math.floor(g.camp.score[1] / 20)
-    $('pause').disabled = !app.online
-    $('pause').title = ended()
+    const start = $('startWave')
+    const canStart = app.online && g.phase === 'plan' && !g.camp && !g.reward && !pending(g) && g.party.length > 0
+    start.disabled = !app.online || (!ended() && !canStart)
+    start.title = ended()
       ? g.mode === 'journey' ? 'Retry from the last revealed area' : 'Start a fresh run'
-      : g.paused ? 'Resume the game for everyone' : 'Pause the game for everyone'
-    $('pause').textContent = ended() ? 'Play again' : g.paused ? 'Resume' : 'Pause'
+      : g.camp ? 'Rifleman battle'
+      : g.reward ? 'Choose a relic first'
+      : pending(g) ? 'Copy the plans first'
+      : g.phase === 'play' ? 'A wave is already in progress'
+      : !g.party.length ? 'Deploy first'
+      : 'Skip the countdown and start the next wave now'
+    start.textContent = ended() ? 'Play again' : 'Start next wave now'
+  }
+
+  function refreshMenu() {
+    if (!app.g) return
+    const g = app.g, online = app.online
+    $('paused').hidden = !g.paused
+    $('menuButton').disabled = !online
+    $('campMenu').disabled = !online
+    $('menuButton').title = g.relics.map((n, i) => n ? relics[i][0] + ' ×' + n : '').filter(Boolean).join(' · ')
+    $('runInfo').textContent = (g.run?.name ? g.run.name + ' · ' : '') +
+      modeNames[g.mode] + (g.mode === 'journey' ? ' · Frontier ' + g.frontier : '') + ' · ' +
+      (areaName(g) ?? areas[g.area] ?? 'Mosswood Pass')
+    $('restart').disabled = !online
+    const retry = ended() && g.mode === 'journey'
+    $('restart').firstChild.textContent = retry ? 'Retry from last reveal' : 'Restart run'
+    $('restart').querySelector('small').textContent = retry
+      ? 'Return to ' + (areaName(g) ?? areas[g.area] ?? 'Mosswood Pass') + ' with its saved progress.'
+      : 'Start this run over for everyone.'
+    $('newRun').disabled = !online
+    const pause = $('pauseGame')
+    pause.disabled = !online || ended()
+    pause.firstChild.textContent = g.paused ? 'Resume' : 'Pause'
+    pause.querySelector('small').textContent = g.paused
+      ? 'Unfreeze the countdown and combat for everyone.'
+      : 'Freeze the countdown and combat for everyone.'
   }
 
   function update() {
@@ -227,33 +259,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft }
     choices(g, hero, equip)
     const playing = g.phase === 'play'
     drafting()
-    if (g.paused) {
-      if (draft.open) {
-        app.reopenDraft = true
-        draft.close()
-      }
-      if ($('lobby').open) $('lobby').close()
-      if ($('menu').open) $('menu').close()
-      if (help.open) help.close()
-    } else if (app.reopenDraft) {
-      app.reopenDraft = false
-      if (!ended() && (!g.hero.active || g.hero.respawn || g.reward)) openDraft()
-    }
-    $('paused').hidden = !g.paused
-    if (g.reward && !g.paused && !draft.open && !help.open && !$('lobby').open && !$('menu').open) openDraft()
-    $('menuButton').disabled = !online || g.paused
-    $('help').disabled = g.paused
-    $('menuButton').title = g.relics.map((n, i) => n ? relics[i][0] + ' ×' + n : '').filter(Boolean).join(' · ')
-    $('runInfo').textContent = (g.run?.name ? g.run.name + ' · ' : '') +
-      modeNames[g.mode] + (g.mode === 'journey' ? ' · Frontier ' + g.frontier : '') + ' · ' +
-      (areaName(g) ?? areas[g.area] ?? 'Mosswood Pass')
-    $('restart').disabled = !online || g.paused
-    const retry = ended() && g.mode === 'journey'
-    $('restart').firstChild.textContent = retry ? 'Retry from last reveal' : 'Restart run'
-    $('restart').querySelector('small').textContent = retry
-      ? 'Return to ' + (areaName(g) ?? areas[g.area] ?? 'Mosswood Pass') + ' with its saved progress.'
-      : 'Start this run over for everyone.'
-    $('newRun').disabled = !online || g.paused
+    refreshMenu()
+    if (g.reward && !draft.open && !help.open && !$('lobby').open && !$('menu').open) openDraft()
     $('area').textContent = areaName(g) ?? areas[g.area] ?? 'Mosswood Pass'
     $('route').hidden = g.mode !== 'journey'
     $('gold').textContent = g.gold
@@ -266,16 +273,16 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft }
     $('actions').hidden = !placed
     if (placed) {
       const { cost, sale } = towerTotals(g, app.selected)
-      $('upgrade').disabled = !cost || !online || g.paused || g.gold < cost
+      $('upgrade').disabled = !cost || !online || g.gold < cost
       $('price').textContent = cost ? cost + 'g' : 'Max'
-      $('sell').disabled = !online || g.paused
+      $('sell').disabled = !online
       $('refund').textContent = '+' + sale + 'g'
       $('upgrade').title = cost ? 'Upgrade eligible towers · ' + cost + ' gold' : 'Maximum level'
       $('sell').title = 'Sell ' + app.selected.length + ' for ' + sale + ' gold'
     }
     for (const [index, button] of Array.from($('towers').children).entries()) {
       button.hidden = index >= towerLimit(g)
-      button.disabled = button.hidden || ended() || g.paused || !rules.towers[index]
+      button.disabled = button.hidden || ended() || !rules.towers[index]
       button.setAttribute('aria-pressed', app.tool === 'build' && app.type === index)
     }
     const h = g.hero
@@ -342,7 +349,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft }
         button.dataset.icon = icon
       }
       button.setAttribute('aria-label', skillLabel(h, slot) + ' (' + key + ')')
-      button.disabled = !playing || g.paused || !!h.cool[slot] || !!h.respawn || locked || !learned
+      button.disabled = !playing || !!h.cool[slot] || !!h.respawn || locked || !learned
       button.querySelector('.rank').textContent = locked ? 'Lv' + unlock : rank + '/' + maxRank
       button.querySelector('.charge').textContent = h.cool[slot] ? Math.ceil(h.cool[slot] / 20) : ''
       button.classList.toggle('locked', locked)
@@ -350,7 +357,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft }
       if (app.tool === slot && button.disabled) app.tool = 'move'
       button.setAttribute('aria-pressed', app.tool === slot)
       const learn = $('learn' + slot)
-      const canLearn = online && !g.paused && !ended() && !g.reward &&
+      const canLearn = online && !ended() && !g.reward &&
         (h.points ?? 0) > 0 && !locked && rank < maxRank
       learn.hidden = !canLearn
       learn.disabled = !canLearn
@@ -358,10 +365,10 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft }
       learn.setAttribute('aria-label', (rank ? 'Upgrade ' : 'Learn ') + base.name + ' (' + key + ')')
     }
     $('tools').setAttribute('aria-label', name + ' commands')
-    $('role').disabled = !online || ended() || g.paused || g.reward
+    $('role').disabled = !online || ended() || g.reward
     $('role').textContent = !h.active ? 'H · Deploy' : h.respawn ? 'H · Returning ' + Math.ceil(h.respawn / 20) + 's'
       : playing ? 'H · Redeploy (' + rules.wave.respawn / 20 + 's)' : 'H · Redeploy'
   }
 
-  return { setupSkillSlots, refreshCatalog, select, deselect, equip, update }
+  return { setupSkillSlots, refreshCatalog, refreshMenu, select, deselect, equip, update }
 }

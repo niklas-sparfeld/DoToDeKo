@@ -86,15 +86,15 @@ export function createJournal(app, view, focus, send, toast) {
   function update(previous) {
     const g = app.g
     $('openBook').hidden = !chapter(g)
-    const seeking = pending(g) && g.hero.active && !g.reward && !g.paused && g.phase === 'plan'
+    const seeking = pending(g) && g.hero.active && !g.reward && g.phase === 'plan'
     marker.hidden = !seeking
     app.site = seeking && g.frontier <= 3 ? ruinTile(g, g.frontier) : null
     if (previous?.seed !== g.seed || previous?.frontier !== g.frontier) requested = null
-    if (!chapter(g) || g.reward || g.paused || g.phase === 'lost' || previous?.seed !== g.seed) book.close()
-    if (!chapter(g) || g.reward || g.paused || g.phase === 'lost') return
+    if (!chapter(g) || g.reward || g.phase === 'lost' || previous?.seed !== g.seed) book.close()
+    if (!chapter(g) || g.reward || g.phase === 'lost') return
     if (seeking) {
       marker.textContent = '✦  ' + rules.journal[g.frontier - 1].site
-      if (!previous?.hero.active || previous.reward || previous.frontier !== g.frontier || previous.paused) {
+      if (!previous?.hero.active || previous.reward || previous.frontier !== g.frontier) {
         if (app.site != null) focus(app.site)
         else open()
       }

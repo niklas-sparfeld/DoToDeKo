@@ -105,7 +105,7 @@ let last
 // Rebuild only on selection changes, so snapshot traffic never interrupts a click.
 export function choices(g, hero, equip) {
   const actor = g.hero
-  const key = [rules, actor.type, actor.item, g.phase, hero, g.paused]
+  const key = [rules, actor.type, actor.item, g.phase, hero]
   if (key.every((v, i) => v === last?.[i])) return
   last = key
   bar.replaceChildren()
@@ -115,7 +115,6 @@ export function choices(g, hero, equip) {
   b.textContent = 'I  ' + item(actor).name
   b.title = stats(item(actor)) || 'Cycle item before combat'
   b.setAttribute('aria-pressed', false)
-  b.disabled = g.paused
   b.onclick = equip
   bar.append(b)
 }

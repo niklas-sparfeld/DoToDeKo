@@ -110,7 +110,6 @@ export function createNet(app, handlers, version, nickname = () => '') {
   }
   async function send(kind, i, data = {}) {
     if (!app.online || !token) return
-    if (app.g?.paused && kind !== 'pause') return handlers.toast('Game paused')
     try {
       const response = await fetch('/action', {
         method: 'POST',

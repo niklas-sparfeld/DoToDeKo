@@ -4,6 +4,7 @@ const PRICE = rules.towers[0].levels[0].cost
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, step, START, END, W, allowance, buildingCap, buildTime, restoreState } from './public/game.js'
+import { cell } from './public/world.js'
 import { onward } from './public/state.js'
 import { act, start, deployAt } from './tests/helpers.mjs'
 
@@ -119,22 +120,46 @@ test('intermission restores heroes and the next wave follows a fresh countdown',
   assert.equal(g.units[0].type, rules.wave.forest[1].pattern[0])
 })
 
-test('waves start automatically when the countdown ends and manual start is retired', () => {
-  const g = fresh('ravine')
-  assert.equal(g.countdown, rules.wave.countdown)
-  assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
-  const before = structuredClone(g)
-  assert.ok(act(g, { kind: 'start' }))
-  assert.deepEqual(g, before)
+test('waves start automatically when the countdown ends and can be started early', () => {
+  const auto = fresh('ravine')
+  assert.equal(auto.countdown, rules.wave.countdown)
+  assert.equal(act(auto, { kind: 'deploy', type: -1 }), undefined)
   for (let n = 0; n < rules.wave.countdown; n++) {
-    assert.equal(g.phase, 'plan')
-    step(g)
+    assert.equal(auto.phase, 'plan')
+    step(auto)
   }
+  assert.equal(auto.phase, 'play')
+  assert.equal(auto.countdown, 0)
+  assert.equal(auto.waveStart, 0)
+  step(auto)
+  assert.ok(auto.units.length > 0)
+
+  const g = fresh('ravine')
+  const before = structuredClone(g)
+  assert.equal(act(g, { kind: 'start' }), 'Deploy first')
+  assert.deepEqual(g, before)
+  assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
+  assert.ok(g.countdown > 1)
+  assert.equal(act(g, { kind: 'start' }), undefined)
   assert.equal(g.phase, 'play')
   assert.equal(g.countdown, 0)
-  assert.equal(g.waveStart, 0)
+  assert.equal(g.waveStart, g.tick)
   step(g)
   assert.ok(g.units.length > 0)
+  const started = structuredClone(g)
+  assert.equal(act(g, { kind: 'start' }), 'Wave already started')
+  assert.deepEqual(g, started)
+
+  const journey = fresh()
+  assert.equal(act(journey, { kind: 'deploy', type: -1 }), undefined)
+  const beforeDiscovery = structuredClone(journey)
+  assert.equal(act(journey, { kind: 'start' }), 'Copy the plans first')
+  assert.deepEqual(journey, beforeDiscovery)
+
+  const reward = fresh('ravine')
+  assert.equal(act(reward, { kind: 'deploy', type: -1 }), undefined)
+  reward.reward = true
+  assert.equal(act(reward, { kind: 'start' }), 'Choose a relic')
 })
 
 test('unattended countdown never advances', () => {
@@ -199,26 +224,50 @@ test('legacy journeys without newer fields restore and migrate', () => {
   assert.equal(restoredRuins.laneStart, 40)
 })
 
-test('pause freezes everything and blocks actions from every player until resumed', () => {
-  const g = fresh('ravine')
-  assert.equal(act(g, { kind: 'deploy', type: -1 }, 1), undefined)
-  for (let n = 0; n < 10; n++) step(g)
+test('pause freezes simulation while management controls keep working', () => {
+  const g = deployAt(fresh('forest', 1, 6), -1, 8)
   assert.equal(act(g, { kind: 'deploy', type: 0 }, 2), undefined)
   assert.equal(act(g, { kind: 'pause' }, 2), undefined)
   assert.equal(g.paused, true)
   const frozen = structuredClone(g)
   for (let n = 0; n < rules.wave.countdown + 5; n++) step(g)
   assert.deepEqual(g, frozen)
-  assert.equal(act(g, { kind: 'move', i: START + 8 }, 1), 'Paused')
-  assert.equal(act(g, { kind: 'build', i: START + 24 }, 1), 'Paused')
-  assert.equal(act(g, { kind: 'cast', slot: 0, i: START + 8 }, 2), 'Paused')
-  assert.equal(act(g, { kind: 'equip', type: 1 }, 2), 'Paused')
-  assert.equal(act(g, { kind: 'mode', mode: 'forest' }, 1), 'Paused')
-  assert.equal(act(g, { kind: 'deploy', type: 1 }, 3), 'Paused')
-  assert.equal(act(g, { kind: 'start' }, 1), 'Paused')
-  assert.deepEqual(g, frozen)
-  assert.equal(act(g, { kind: 'pause', paused: false }, 1), undefined)
-  assert.equal(g.paused, false)
+
+  const builder = g.party.find(p => p.player === 1)
+  const hero = g.party.find(p => p.player === 2)
+  assert.equal(act(g, { kind: 'move', i: START + 10 }, 1), undefined)
+  assert.ok(builder.destination)
+  assert.equal(act(g, { kind: 'build', i: START + 6 }, 1), undefined)
+  const tower = g.towers[0]
+  assert.ok(tower)
+  assert.equal(act(g, { kind: 'upgrade', selection: [[tower.i, tower.type, tower.level]] }, 1), undefined)
+  assert.equal(tower.level, 1)
+  assert.equal(act(g, { kind: 'sell', selection: [[tower.i, tower.type, tower.level]] }, 1), undefined)
+  assert.equal(g.towers.length, 0)
+  assert.equal(act(g, { kind: 'learn', slot: 0 }, 2), undefined)
+  assert.equal(act(g, { kind: 'equip', type: 1 }, 2), undefined)
+  assert.equal(hero.item, 1)
+
+  assert.equal(act(g, { kind: 'start' }, 1), undefined)
+  assert.equal(g.phase, 'play')
+  assert.equal(g.paused, true)
+  const point = [hero.a - 4, hero.b]
+  assert.equal(act(g, { kind: 'cast', slot: 0, i: cell(...point, g.width), a: point[0], b: point[1] }, 2), undefined)
+  assert.equal(g.shots.length, 0)
+  assert.equal(hero.cool[0], 0)
+  assert.equal(hero.orders.length, 1)
+  const after = structuredClone(g)
   step(g)
-  assert.equal(g.countdown, frozen.countdown - 1)
+  assert.deepEqual(g, after)
+  assert.equal(act(g, { kind: 'mode', mode: 'forest' }, 1), undefined)
+  assert.equal(g.paused, false)
+  assert.equal(g.phase, 'plan')
+
+  const resumed = fresh('ravine')
+  assert.equal(act(resumed, { kind: 'deploy', type: -1 }, 1), undefined)
+  const countdown = resumed.countdown
+  assert.equal(act(resumed, { kind: 'pause' }, 2), undefined)
+  assert.equal(act(resumed, { kind: 'pause', paused: false }, 1), undefined)
+  step(resumed)
+  assert.equal(resumed.countdown, countdown - 1)
 })

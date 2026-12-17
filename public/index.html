@@ -22,7 +22,7 @@
     </div>
     <div class="panel wave">
       <div><strong id="phase">Planning</strong><small id="count">Waiting for wave</small></div>
-      <button id="pause" disabled>Pause</button>
+      <button id="startWave" disabled>Start next wave now</button>
     </div>
     <div class="panel stats">
       <span title="Keep health"><b>♥</b> <em id="hp">5</em><i id="hearts">/5</i></span
@@ -82,7 +82,7 @@
     <canvas id="mini" width="480" height="240" aria-label="Drag to navigate"></canvas>
   </section>
   <div class="panel" id="toast" hidden></div>
-  <div id="paused" hidden><strong>Paused</strong><small>All players are blocked · Press Resume to continue</small></div>
+  <div id="paused" hidden><strong>Paused</strong><small>Game frozen for everyone · Open Menu to resume</small></div>
   <dialog>
     <h2>How to play</h2>
     <p>
@@ -92,7 +92,7 @@
     <p>
       In a new Journey deploy as a builder and click the gold ruin marker to copy plans. Press J to review your journal. Heroes join on the Sunken Road. Press H to redeploy and choose another role.
       During planning the switch is immediate; during combat it costs a life and a five-second respawn wait.
-      Right-click to move or attack. Hold Space to follow. Waves and sieges start automatically when the countdown ends.
+      Right-click to move or attack. Hold Space to follow. Waves and sieges start automatically when the countdown ends; press Start next wave now to begin early.
       Defend the Ravine from the ridges for four waves, then build a maze in Mosswood Pass and defend the Old Foundry. Copy plans in each to unlock upgrades.
       On the Sunken Road, escort teal creeps past the red towers. Break the towers in order, then destroy
       the red nexus to advance. Enemy deaths there grant shared gold; each siege pays full bounty up to a budget, then extra bounty is scaled down.
@@ -107,7 +107,7 @@
       Choose an endless mode to practice one area. Builders get five placements per wave, ten solo, and may have at most ten buildings standing per revealed frontier, twenty solo. Each new frontier adds building slots; selling frees one.
       Builders automatically walk into range. Hold Shift or A to queue walks, attacks, builds and skill casts. Shift-queued buildings stay as shared ghost plans; red ghosts wait for gold or for their tile to clear, and a new command clears your queue. Use A if Shift-right-click opens a browser menu. Towers take two seconds to activate.
       Planning sales return this wave’s charges. Upgrading and repairs use only gold.
-      Build quickly during the countdown. Raiders pause at turns. Build staggered walls and leave a path open.
+      Build quickly during the countdown or start the next wave when ready. Raiders pause at turns. Build staggered walls and leave a path open.
       Aqua bogs slow enemies. Gold highlands extend tower range.
     </p>
     <p>
@@ -138,7 +138,7 @@
       buttons for stats. Armor reduces attack damage and resistance reduces magic.
     </p>
     <div id="guide"></div>
-    <p>Friends share gold. Pause stops the countdown and blocks every player until resumed.</p>
+    <p>Friends share gold. Pause in the Menu freezes the countdown and combat for everyone; building and planning controls stay available while paused.</p>
     <form method="dialog"><button>Got it</button></form>
   </dialog>
   <dialog id="journal" aria-labelledby="entryTitle">
@@ -166,11 +166,12 @@
     <p id="runInfo"></p>
     <div class="menu-list">
       <button id="openBook" hidden>Expedition journal · J<small>Read entries and review recovered building plans.</small></button>
+      <button id="pauseGame">Pause<small>Freeze the countdown and combat for everyone.</small></button>
       <button id="restart">Restart run<small>Start this run over for everyone.</small></button>
       <button id="newRun">Leave / switch run<small>Join a running run, continue another or create a new one.</small></button>
       <button id="howTo">How to play<small>Controls, towers, heroes and items.</small></button>
     </div>
-    <form method="dialog"><button>Resume</button></form>
+    <form method="dialog"><button>Close</button></form>
   </dialog>
   <dialog id="lobby" aria-labelledby="lobbyTitle">
     <div class="lobby-head">
@@ -235,7 +236,7 @@
       <span class="panel" id="soldier"></span>
       <button id="fullscreen">Fullscreen</button>
       <button id="redeployRanger">H · Role</button>
-      <button id="freeze">Pause</button>
+      <button id="campMenu">Menu</button>
       <button id="leave">Runs</button>
     </div>
     <div id="touchPad">✥</div>

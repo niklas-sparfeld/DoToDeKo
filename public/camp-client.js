@@ -8,7 +8,7 @@ const clamp = n => Math.max(-1, Math.min(1, n))
 // Game keys captured by the Keyboard Lock API while in JS fullscreen (Chromium).
 // Escape is deliberately left unlocked so users can always leave pointer lock/fullscreen.
 const lockedKeys = [
-  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyC', 'KeyF', 'KeyP', 'KeyH', 'Space',
+  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyC', 'KeyF', 'KeyH', 'Space',
   'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
 ]
 
@@ -28,7 +28,8 @@ export function createCamp(app, send, openRuns) {
   let jump = false, me, yaw = 0, pitch = 0, last = 0, sent = 0, fire = false, tap = false
   let forward = 0, right = 0, aiming = null, hurtUntil = 0
   let lastHit = null, lastClock = 0
-  const playing = () => me?.hp && app.online && !app.g.paused && app.g.camp.winner === null && !$('lobby').open
+  const modalOpen = () => !!document.querySelector('dialog[open]')
+  const playing = () => me?.hp && app.online && !app.g.paused && app.g.camp.winner === null && !modalOpen()
   const crouching = () => keys.has('KeyC') || keys.has('ControlLeft') || keys.has('ControlRight')
   const walking = () => keys.has('ShiftLeft') || keys.has('ShiftRight')
   // Crouching steadies aim slightly and lowers the eye line; slow walking gives fine aim.
@@ -92,7 +93,6 @@ export function createCamp(app, send, openRuns) {
     release()
     openRuns()
   }
-  $('freeze').onclick = () => send('pause', null, { paused: !app.g.paused })
   $('enlist').onclick = () => send('finishCamp')
   $('jump').onpointerdown = () => { jump = true }
   $('redeployRanger').onclick = () => {
@@ -113,9 +113,8 @@ export function createCamp(app, send, openRuns) {
     }
   })
   document.addEventListener('keydown', e => {
-    if (!me || $('journal').open || $('lobby').open || $('profile').open || e.metaKey) return
-    // Ctrl is an optional crouch key; keep browser-style Ctrl+P/H out of the battle hotkeys.
-    if (e.code === 'KeyP' && !e.repeat && !e.ctrlKey) return $('freeze').click()
+    if (!me || e.metaKey || modalOpen()) return
+    // Ctrl is an optional crouch key; keep browser-style Ctrl+H out of the battle hotkeys.
     if (e.code === 'KeyH' && !e.repeat && !e.ctrlKey) return $('redeployRanger').click()
     if (!playing()) return
     if (e.code === 'Space' && !e.repeat) jump = true
@@ -184,7 +183,7 @@ export function createCamp(app, send, openRuns) {
     const over = c.winner !== null, journey = mode === 'journey'
     if (paused || over || !app.online) release()
     if (!me?.hp) clear()
-    $('redeployRanger').disabled = paused || over
+    $('redeployRanger').disabled = over
     panel.classList.toggle('playing', !!playing())
     $('teal').textContent = 'Teal ' + Math.floor(c.score[0] / 20)
     $('red').textContent = Math.floor(c.score[1] / 20) + ' Red'
@@ -201,9 +200,6 @@ export function createCamp(app, send, openRuns) {
     $('soldier').textContent = !app.online ? 'Reconnecting…' : paused ? 'Paused' : !me ? 'Forest camp' :
       me.respawn ? 'Respawn in ' + Math.ceil(me.respawn / 20) + 's' :
       names[me.team] + ' · ' + me.hp + ' HP' + (me.crouch ? ' · Crouched' : me.slow ? ' · Slow' : '')
-    $('freeze').textContent = paused ? 'Resume' : 'Pause'
-    $('freeze').disabled = over
-    $('leave').disabled = paused
     $('campCard').hidden = !over
     $('reticle').hidden = !playing()
     $('reticle').textContent = '+'
@@ -224,7 +220,7 @@ export function createCamp(app, send, openRuns) {
     if (over) {
       $('campTitle').textContent = names[c.winner] + ' captured camp'
       $('orders').textContent = c.score.map(n => (n / 20).toFixed(1) + ' pts').join('   /   ')
-      $('enlist').disabled = paused || !app.online
+      $('enlist').disabled = !app.online
       $('enlist').textContent = journey ? c.winner ? 'Retry battle' : 'Continue to the Ravine' : 'Play again'
     }
   }

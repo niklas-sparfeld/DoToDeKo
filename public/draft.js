@@ -17,7 +17,7 @@ export const relics = [
   ['Treasury', '+20 gold now and each new frontier'],
 ]
 
-// Deployment, role and relic choice dialog. Pausing freezes all its controls.
+// Deployment, role and relic choice dialog. Controls stay usable while paused.
 export function createDraft(app, { send }) {
   const draft = $('deploy')
   let draftKey, draftRules
@@ -46,7 +46,7 @@ export function createDraft(app, { send }) {
     list.replaceChildren()
     function card(name, detail, color, label, action) {
       const button = document.createElement('button')
-      button.disabled = !action || g.paused
+      button.disabled = !action
       button.style.setProperty('--accent', color)
       for (const [tag, value] of [['strong', name], ['span', label], ['small', detail]]) {
         const el = document.createElement(tag)
@@ -85,7 +85,6 @@ export function createDraft(app, { send }) {
     }
   }
   function openDraft() {
-    if (app.g?.paused) return
     if (!draft.open) draft.showModal()
     drafting()
   }
@@ -96,7 +95,7 @@ export function createDraft(app, { send }) {
     if (app.g?.reward) e.preventDefault()
   })
   $('role').onclick = () => {
-    if (app.g?.paused || app.g?.reward) return
+    if (app.g?.reward) return
     if (app.g.hero.active && !app.g.hero.respawn) return send('redeploy')
     openDraft()
   }

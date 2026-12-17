@@ -13,7 +13,7 @@ import { halt, revive } from './units.js'
 import { reap } from './rewards.js'
 import {
   onward, modes, checkpoints, install, saveCheckpoint, restoreCheckpoint, fresh, allowance, buildingCap, buildTime,
-  builtBuilds, usedBuilds, spendBuild, refundBuild,
+  builtBuilds, usedBuilds, spendBuild, refundBuild, beginWave,
 } from './state.js'
 
 function deploy(g, player, type) {
@@ -189,7 +189,16 @@ export function act(
     g.paused = typeof paused === 'boolean' ? paused : !g.paused
     return
   }
-  if (g.paused) return 'Paused'
+  if (kind === 'start') {
+    if (g.phase === 'lost') return 'Round over'
+    if (g.camp) return 'No wave to start'
+    if (g.reward) return 'Choose a relic'
+    if (g.phase !== 'plan') return 'Wave already started'
+    if (!g.party.length) return 'Deploy first'
+    if (pending(g)) return 'Copy the plans first'
+    beginWave(g)
+    return
+  }
   if (kind === 'mode') {
     if (!modes.includes(mode)) return 'Unknown mode'
     install(g, fresh(mode))
@@ -319,7 +328,9 @@ export function act(
     ) {
       const error = castError(h, slot)
       if (error) return error
+      if (selfCast && skill(h, slot).shape === 'line') return 'Cannot self-cast'
       const target = [a, b]
+      if (g.paused) return enqueue(h, { kind, i, a, b, slot, self: selfCast })
       if (queue && (busy(h) || castOutOfRange(h, slot, target, selfCast, g.width)))
         return enqueue(h, { kind, i, a, b, slot, self: selfCast })
       return castSkill(g, h, slot, target, selfCast)

@@ -10,7 +10,7 @@ import { halt, revive, distance, clearBuffs, clearStatus } from './units.js'
 import { reap } from './rewards.js'
 import { pending } from './expedition.js'
 import { stepCamp } from './camp.js'
-import { onward, resetBuilds } from './state.js'
+import { beginWave, onward, resetBuilds } from './state.js'
 
 // Walk to reachable ground in range, even if the site itself is across a wall.
 function runOrder(g, h) {
@@ -236,10 +236,7 @@ export function step(g) {
     for (const h of g.party) if (h.respawn && !--h.respawn) revive(g, h)
     if (pending(g)) return
     if (g.countdown > 0) g.countdown--
-    if (!g.countdown) {
-      g.waveStart = g.tick
-      g.phase = 'play'
-    }
+    if (!g.countdown) beginWave(g)
     return
   }
   g.shots = g.shots.filter((s) => --s.life > 0)

@@ -433,6 +433,12 @@ export function onward(g) {
   saveCheckpoint(g)
 }
 
+export function beginWave(g) {
+  g.countdown = 0
+  g.waveStart = g.tick
+  g.phase = 'play'
+}
+
 export function restoreCheckpoint(g) {
   const saved = checkpoints.get(g)
   if (!saved) {
