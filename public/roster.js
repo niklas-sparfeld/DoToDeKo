@@ -15,8 +15,11 @@ function playerDetail(member) {
   return detail
 }
 function playerState(member) {
+  if (member.waiting) return ['Waiting', 'away']
   if (member.online === false) return ['Away', 'away']
   if (member.respawn > 0) return ['Respawning ' + member.respawn + 's', 'down']
+  if (member.ready === true) return ['Ready', 'ready']
+  if (member.ready === false) return ['Not ready', 'away']
   return null
 }
 export function rosterKey(roster, seat, online, world) {

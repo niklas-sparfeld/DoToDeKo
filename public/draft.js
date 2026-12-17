@@ -28,7 +28,9 @@ export function createDraft(app, { send }) {
       (wait ? 'Returning in ' + wait + 's' : 'Deployment')
     $('zone').textContent = areaName(g) ?? areas[g.area]
     $('objective').textContent = g.light ? rules.journal[g.gates ? 10 : g.depth - 1].hint : g.cleared ? 'Frontier secured. Maintain your defenses or prepare for the road ahead.' : objectives[g.area]
-    $('deployHint').textContent = g.camp ? '5 vs 5 · Two-second respawn · Watch to explore the map' : wait
+    $('deployHint').textContent = g.camp
+      ? '5 vs 5 · Two-second respawn · ' + (g.phase === 'plan' ? 'The battle starts when you deploy' : 'Battle in progress')
+      : wait
       ? heroStats(h).name + ' reserved · Pick another role or wait to return.'
       : builderOnly ? 'Shared gold · Heroes join on the Sunken Road' : ''
     $('watch').textContent = h.active ? 'Close' : 'Watch'

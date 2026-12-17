@@ -126,7 +126,7 @@
       On the Sunken Road, escort teal creeps past the red towers. Break the towers in order, then destroy
       the red nexus to advance. Enemy deaths there grant shared gold; each siege pays full bounty up to a budget, then extra bounty is scaled down.
       Builders can use two gold pads and click damaged friendly structures to repair them for 5 gold.
-      After the siege, deploy as a Rifleman at Timberwatch. Move with WASD, hold C (or Ctrl) to crouch and Shift to walk slowly (both steady your aim), jump onto buildings with Space, aim with the mouse or arrows and fire with left click or F. Escape releases the mouse. Clicking the battlefield or Fullscreen enters browser game mode (fullscreen, mouse capture and keyboard lock where supported). Press H to return to deployment. Hold flags A, B and C for one point per second each. First to 60 wins. Respawn in two seconds. The minimap shows teammates, enemies spotted by your team, recent deaths (×) and lost contact (?) at an enemy's last known position.
+      After the siege, deploy as a Rifleman at Timberwatch; the flag battle starts when the first Rifleman deploys. Move with WASD, hold C (or Ctrl) to crouch and Shift to walk slowly (both steady your aim), jump onto buildings with Space, aim with the mouse or arrows and fire with left click or F. Escape releases the mouse. Clicking the battlefield or Fullscreen enters browser game mode (fullscreen, mouse capture and keyboard lock where supported). Press H to return to deployment. Hold flags A, B and C for one point per second each. First to 60 wins. Respawn in two seconds. The minimap shows teammates, enemies spotted by your team, recent deaths (×) and lost contact (?) at an enemy's last known position.
       Pan across the world and right-click anywhere to walk there. The minimap shows your whole current world; click or drag it to look around, scroll to zoom, middle-drag to rotate and tilt, or double-click to reset. Scroll out past the whole world to zoom into the voxel overview of the journey and scroll back in to return. Drag the strip above
       the minimap to look across the journey. The teal dot marks your position. Space follows you.
       Press Alt+F or the Ping button, then click the map or minimap to pulse a flag for your team for a few seconds; each player has their own ping colour. Pings stay visible when zoomed into the overview map, and in Timberwatch press Alt+F then click while aiming to ping on the ground in first person.
@@ -225,6 +225,24 @@
     </button>
     <button id="defeatMenu" class="defeat-menu" type="button">Main menu</button>
   </dialog>
+  <dialog id="room" aria-labelledby="roomTitle">
+    <div class="room-head">
+      <div>
+        <small>Waiting room</small>
+        <h2 id="roomTitle"></h2>
+        <p id="roomMeta"></p>
+      </div>
+      <span id="roomBadge" class="run-badge idle"></span>
+    </div>
+    <p class="dialog-note">Players can join before the run starts. Add AI to open seats, or let AI fill in for someone who has not arrived.</p>
+    <ul id="roomSlots" class="player-list room-slots" aria-label="Room slots"></ul>
+    <p id="roomHint" class="room-hint"></p>
+    <footer class="room-foot">
+      <button id="roomLeave" type="button" class="plain">Back to runs</button>
+      <button id="roomReady" type="button">I am ready</button>
+      <button id="roomStart" type="button" class="primary">Start run</button>
+    </footer>
+  </dialog>
   <dialog id="lobby" aria-labelledby="lobbyTitle">
     <div class="lobby-head">
       <div><small>Bramblewatch</small><h2 id="lobbyTitle">Choose a run</h2></div>
@@ -240,11 +258,11 @@
           <label>Name (optional)<input id="newRunName" maxlength="48" autocomplete="off" placeholder="Sensible default if left blank"></label>
         </div>
         <small id="newRunHint" class="run-hint"></small>
-        <button id="createRunButton" type="submit">Create &amp; join</button>
+        <button id="createRunButton" type="submit">Create &amp; open room</button>
       </form>
     </section>
     <section class="lobby-section">
-      <h3>Running now <small>Join a game in progress</small></h3>
+      <h3>Open now <small>Join a game in progress or its waiting room</small></h3>
       <div id="runningRuns" class="run-list"></div>
     </section>
     <section class="lobby-section">

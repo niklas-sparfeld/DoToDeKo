@@ -235,12 +235,21 @@ function rosterFor(run) {
   for (const session of run.sessions) seats.set(session.seat, true)
   for (const seat of run.bots.keys()) seats.set(seat, true)
   for (const seat of party.keys()) if (!seats.has(seat)) seats.set(seat, false)
+  // A stopped run keeps its named human seats as waiting slots for the room.
+  if (!run.active) {
+    for (const [seat, name] of run.names) {
+      if (name && !run.bots.has(seat) && !seats.has(seat)) seats.set(seat, false)
+    }
+  }
   return [...seats.entries()].sort((a, b) => a[0] - b[0]).map(([seat, online]) => {
     const h = party.get(seat)
+    const bot = run.bots.has(seat)
     return {
       seat,
-      name: run.bots.has(seat) ? 'AI ' + seat : run.names.get(seat) ?? '',
-      bot: run.bots.has(seat),
+      name: bot ? 'AI ' + seat : run.names.get(seat) ?? '',
+      bot,
+      waiting: !online && !bot,
+      ready: !run.active && !bot && online ? run.ready.has(seat) : undefined,
       swapFrom: requestFor(run, seat),
       online,
       ...seatInfo(h),
@@ -260,6 +269,7 @@ function runInfo(run) {
     frontier: run.game.frontier,
     world: worldNumber(run.game),
     phase: run.game.phase,
+    active: run.active,
     players: run.sessions.size,
     roster: rosterFor(run),
     createdAt: run.createdAt,
@@ -286,6 +296,7 @@ function writeState() {
         lastPlayedBy: run.lastPlayedBy,
         catalog,
         serial: run.serial,
+        active: run.active,
         bots: [...run.bots.keys()],
         names: Object.fromEntries(run.names),
         game,
@@ -361,6 +372,9 @@ function restoreRun(saved) {
   const run = {
     id, name, createdAt, lastPlayedAt, playedMs, createdBy, lastPlayedBy, game,
     serial: restored ? serialFor(game, saved.serial) : 0,
+    // Restored runs reopen in the room, with their human seats waiting.
+    active: false,
+    ready: new Set(),
     names,
     sessions: new Set(),
     idle: new Map(),
@@ -404,10 +418,8 @@ function loadState() {
     console.warn('Saved world does not match this version; starting fresh')
     return
   }
-  // Restored characters wait for their seats to reconnect, then follow the
-  // same idle retreat and release grace periods as a dropped connection.
-  for (const run of runs.values())
-    for (const player of new Set(run.game.party.map(p => p.player))) scheduleIdle(run, player)
+  // Restored runs reopen in their room; characters stay parked on their reserved
+  // seats until someone starts the run or hands the seat to AI.
   if (runs.size) console.log('Restored ' + runs.size + ' run' + (runs.size === 1 ? '' : 's') + ' from ' + stateFile)
   if (migrated) saveNow()
 }
@@ -426,7 +438,7 @@ setInterval(() => {
   const now = Date.now()
   for (const run of runs.values()) {
     const game = run.game
-    if (!run.sessions.size || game.paused || game.phase === 'lost' ||
+    if (!run.sessions.size || !run.active || game.paused || game.phase === 'lost' ||
         (game.camp && game.camp.winner !== null)) continue
     syncSeats(run)
     playCompanions(run)
@@ -453,12 +465,14 @@ function cancelIdle(run, seat) {
 }
 // A disconnected seat stays reserved. After 5s its character retreats to the
 // nearest spawn; 10s later it is released so another player can choose it.
+// Waiting rooms park characters instead, so a stopped run can show its old
+// players and roles until the next session starts.
 function scheduleIdle(run, seat) {
-  if (run.bots.has(seat)) return
+  if (run.bots.has(seat) || !run.active) return
   cancelIdle(run, seat)
   const timers = {}
   timers.retreat = setTimeout(() => {
-    if (run.idle.get(seat) !== timers || seatTaken(run, seat) || runs.get(run.id) !== run) return
+    if (run.idle.get(seat) !== timers || !run.active || seatTaken(run, seat) || runs.get(run.id) !== run) return
     if (!retreat(run.game, seat)) return
     run.lastPlayedAt = Date.now()
     broadcast(run)
@@ -467,13 +481,36 @@ function scheduleIdle(run, seat) {
   timers.release = setTimeout(() => {
     if (run.idle.get(seat) !== timers || runs.get(run.id) !== run) return
     run.idle.delete(seat)
-    if (seatTaken(run, seat)) return
+    if (!run.active || seatTaken(run, seat)) return
     depart(run.game, seat)
     run.lastPlayedAt = Date.now()
     broadcast(run)
     saveNow()
   }, RETREAT_DELAY_MS + RELEASE_DELAY_MS)
   run.idle.set(seat, timers)
+}
+function cancelAllIdle(run) {
+  for (const seat of [...run.idle.keys()]) cancelIdle(run, seat)
+}
+// Leave the waiting room and let the simulation tick. Waiting humans who did
+// not arrive give up their parked character now; their named seat remains
+// claimable by a returning browser, or can be filled by AI in the room.
+function startRoom(run, seat) {
+  if (run.active) return 'Run already started'
+  const humans = [...new Set([...run.sessions].map(session => session.seat))]
+    .filter(id => Number.isInteger(id) && id > 0)
+  if (!humans.includes(seat)) return 'Reconnect to start'
+  if (humans.some(id => !run.ready.has(id))) return 'Everyone must be ready first'
+  const present = new Set(humans)
+  for (const h of [...run.game.party]) {
+    if (present.has(h.player) || run.bots.has(h.player)) continue
+    cancelIdle(run, h.player)
+    depart(run.game, h.player)
+  }
+  run.active = true
+  run.ready.clear()
+  assignRoles(run)
+  return
 }
 async function chooseSeat(run, requested) {
   const usable = Number.isInteger(requested) && requested > 0 && requested <= run.serial && !run.bots.has(requested)
@@ -651,6 +688,8 @@ const route = async (req, res) => {
         lastPlayedBy: '',
         game: fresh(mode, 1, undefined, difficulty),
         serial: 0,
+        active: false,
+        ready: new Set(),
         names: new Map(),
         sessions: new Set(),
         idle: new Map(),
@@ -715,6 +754,13 @@ const route = async (req, res) => {
       res.write('event: reload\ndata: ' + assets + '\n\n')
       res.write('event: warning\ndata: Game updated · Refresh the page\n\n')
     }
+    // A run with nobody connected reopens in its room, even if the last save
+    // happened while it was active.
+    if (!run.sessions.size && run.active) {
+      run.active = false
+      run.ready.clear()
+      cancelAllIdle(run)
+    }
     const token = randomUUID()
     const seat = await chooseSeat(run, Number(url.searchParams.get('seat')))
     if (res.destroyed) return
@@ -727,6 +773,7 @@ const route = async (req, res) => {
     connections.set(token, session)
     run.sessions.add(session)
     cancelIdle(run, seat)
+    if (!run.active) run.ready.add(seat)
     res.write('event: seat\ndata: ' + seat + '\n\n')
     res.write('event: session\ndata: ' + token + '\n\n')
     sendCatalog(res)
@@ -737,7 +784,12 @@ const route = async (req, res) => {
       run.sessions.delete(session)
       cancelSwaps(run, seat)
       if (runs.get(run.id) !== run) return
-      scheduleIdle(run, seat)
+      if (!run.sessions.size) {
+        run.active = false
+        run.ready.clear()
+        cancelAllIdle(run)
+      } else if (run.active) scheduleIdle(run, seat)
+      else run.ready.delete(seat)
       broadcast(run)
       saveNow()
     })
@@ -773,6 +825,21 @@ const route = async (req, res) => {
         return reply(204, '')
       }
       if (kind === 'camera') return reply(204, '')
+      if (kind === 'ready') {
+        if (run.active) return reply(409, 'Run already started')
+        if (command.ready === false) run.ready.delete(session.seat)
+        else run.ready.add(session.seat)
+        broadcast(run)
+        saveSoon()
+        return reply(204, '')
+      }
+      if (kind === 'startRun') {
+        const error = startRoom(run, session.seat)
+        if (error) return reply(409, error)
+        broadcast(run)
+        saveNow()
+        return reply(204, '')
+      }
       const reloading = kind === 'reset' && game.phase === 'lost'
       const previousRules = rules
       if (reloading) {

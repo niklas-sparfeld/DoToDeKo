@@ -55,9 +55,11 @@ export function campAction(g, player, kind, type, input) {
     if (f) return 'Redeploy first'
     const teal = g.party.filter(u => !u.team).length
     const team = g.mode === 'journey' || teal * 2 <= g.party.length ? 0 : 1
-    const index = c.bots.findIndex(u => u.team === team)
+    let index = c.bots.findIndex(u => u.team === team && u.hp > 0)
+    if (index < 0) index = c.bots.findIndex(u => u.team === team)
     if (index < 0) return 'Squad full'
     const [actor] = c.bots.splice(index, 1)
+    if (!actor.hp || actor.respawn) spawn(g, actor)
     actor.plan = null
     actor.player = player
     g.party.push(actor)
@@ -188,7 +190,9 @@ function updateIntel(g, c, fighters) {
 
 export function stepCamp(g) {
   const c = g.camp
-  if (c.winner !== null) return
+  // The battle begins when the first Rifleman deploys, not while the deployment
+  // dialog is still open and the match could end before anyone joins.
+  if (c.winner !== null || g.phase !== 'play') return
   const fighters = [...g.party, ...c.bots]
   c.time++
   g.tick++

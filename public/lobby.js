@@ -144,9 +144,10 @@ export function createLobby({ profile, onJoin }) {
     const name = document.createElement('strong')
     name.textContent = run.name
     const badge = document.createElement('span')
-    badge.className = 'run-badge ' + (running ? 'live' : 'idle')
+    const waiting = running && run.active === false
+    badge.className = 'run-badge ' + (running && !waiting ? 'live' : waiting ? 'waiting' : 'idle')
     badge.textContent = running
-      ? 'Running · ' + run.players + (run.players === 1 ? ' player' : ' players')
+      ? (waiting ? 'Waiting room · ' : 'Running · ') + run.players + (run.players === 1 ? ' player' : ' players')
       : 'Stopped'
     top.append(name, badge)
 

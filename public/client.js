@@ -18,6 +18,7 @@ import { createProfile } from './profile.js'
 import { createChat } from './chat.js'
 import { createLobby } from './lobby.js'
 import { createOverview } from './overview.js'
+import { createRoom } from './room.js'
 
 const assets = new URL(import.meta.url).searchParams.get('v')
 const $ = (id) => document.getElementById(id)
@@ -45,6 +46,7 @@ const app = {
   miniView: resetMinimapView(),
 }
 let lobby = null
+let room = null
 let overview = null
 let defeat = null
 let timer
@@ -106,6 +108,7 @@ function clearRunState() {
   app.tool = null
   $('paused').hidden = true
   overview?.hide()
+  room?.close()
   $('rosterPanel').hidden = true
   $('camp').hidden = true
   $('camp').classList.remove('playing')
@@ -339,6 +342,12 @@ function handleSession() {
   app.tool = null
 }
 function handleSnapshot(snapshot) {
+  if (snapshot.run?.active === false) {
+    if (lobby?.isOpen()) lobby.close()
+    room.update(snapshot)
+    return
+  }
+  room?.close()
   if (lobby?.isOpen()) lobby.close()
   if (pendingCatalog) {
     const data = pendingCatalog
@@ -448,6 +457,7 @@ function handleSnapshot(snapshot) {
 function handleError() {
   app.online = false
   app.keys.clear()
+  room?.offline()
   if (!app.g) return
   overview?.update()
   if (app.g.hero.type === 'ranger') {
@@ -480,6 +490,7 @@ const net = createNet(app, {
   toast,
 }, assets, () => profile.nickname())
 overview = createOverview(app, net.send, toast)
+room = createRoom(app, { send: net.send, onLeave: openRuns })
 const journal = createJournal(app, view, focus, net.send, toast)
 const camp = createCamp(app, net.send, openRuns, { toast })
 const { draft, drafting, openDraft } = createDraft(app, { send: net.send })

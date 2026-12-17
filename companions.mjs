@@ -63,11 +63,21 @@ export function partyAction(run, seat, command) {
   const { kind, target } = command
   const g = run.game
   if (kind === 'addBot') {
-    run.bots.set(++run.serial, null)
+    if (target === undefined) {
+      run.bots.set(++run.serial, null)
+      return
+    }
+    if (!Number.isInteger(target) || target < 1 || target > run.serial) return 'Choose a seat'
+    if (run.bots.has(target)) return 'Seat already has AI'
+    if (connected(run, target)) return 'Seat is occupied by a player'
+    // Keep any waiting character and hand it to the AI; the reservation is released.
+    run.bots.set(target, null)
+    run.names?.delete(target)
     return
   }
   if (kind === 'removeBot') {
     if (!run.bots.delete(target)) return 'Choose an AI companion'
+    run.names?.delete(target)
     depart(g, target)
     return
   }

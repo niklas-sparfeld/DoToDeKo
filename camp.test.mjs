@@ -21,6 +21,19 @@ function ticks(g, n) {
   for (let i = 0; i < n; i++) step(g)
 }
 
+test('Timberwatch waits for the first rifleman before the battle starts', () => {
+  const g = fresh('camp')
+  step(g)
+  step(g)
+  assert.equal(g.phase, 'plan')
+  assert.equal(g.camp.time, 0)
+  assert.deepEqual(g.camp.score, [0, 0])
+  assert.equal(act(g, { kind: 'deploy', type: 'ranger' }, 1), undefined)
+  assert.equal(g.phase, 'play')
+  step(g)
+  assert.equal(g.camp.time, 1)
+})
+
 test('teams stay even as seats join and disconnect, with bots holding open slots', () => {
   const g = battle(10)
   const c = g.camp

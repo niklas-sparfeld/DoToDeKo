@@ -202,6 +202,7 @@ small {
 }
 .player-state.away { color: #aebbb7; background: #1c2a30; }
 .player-state.down { color: #ffb1a4; background: #322023; }
+.player-state.ready { color: #08221c; background: #63ecbf; }
 .player-list li.offline { opacity: 0.72; }
 .player-list li.offline .player-role { color: #a9b9b5; }
 .player-stats {
@@ -1521,6 +1522,48 @@ body:has(#camp:not([hidden])) .hud-left > #chat {
 #chatForm button { padding: 6px 10px; font: bold 14px system-ui }
 #chatStatus:not(:empty) { background: #251819; color: #ffb1a4; padding: 4px }
 
+#room {
+  width: min(640px, 95vw);
+  max-width: min(640px, 95vw);
+  max-height: 92dvh;
+  overflow: auto;
+  padding: 22px;
+}
+.room-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.room-head small { color: var(--gold); font: bold 11px system-ui; letter-spacing: 1.8px; text-transform: uppercase; }
+.room-head h2 { margin: 2px 0 0; font: bold 28px Georgia, serif; overflow-wrap: anywhere; }
+#roomMeta { margin: 4px 0 0; color: #ffda83; font: bold 13px system-ui; }
+.room-slots { gap: 6px; margin: 12px 0; }
+.room-slots li { padding: 8px 9px; font-size: 13px; }
+.room-slots .player-name { font-size: 14px; }
+.room-slots .player-state { font-size: 10px; }
+.room-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-left: 8px; }
+.room-actions button,
+.room-foot button { padding: 6px 10px; font: bold 12px system-ui; }
+.room-vacancy { color: #a9c1bb; border-left-style: dashed; }
+.room-vacancy > span { flex: 1; }
+.room-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.room-foot button.plain { color: #d3ded7; background: #17262e; border-color: #5d513c; }
+.room-foot #roomStart {
+  color: #35200d;
+  text-shadow: 0 1px #fff3;
+  background: linear-gradient(#ffe49b, #e5ac4e);
+  border-color: #ffdb82;
+}
+.room-foot #roomStart:disabled { color: #b8b3a2; background: #111b20f5; border-color: var(--brass); text-shadow: none; }
+.room-hint { margin: 10px 0 0; color: #d3ded7; font: 13px system-ui; }
+.room-hint.ready { color: #8ff3c4; }
+@media (max-width: 560px) {
+  .room-foot { justify-content: stretch; }
+  .room-foot button { flex: 1 1 auto; }
+}
+
 #lobby {
   width: min(720px, 95vw);
   max-width: min(720px, 95vw);
@@ -1591,6 +1634,7 @@ button.plain {
   text-transform: uppercase;
 }
 .run-badge.live { color: #08221c; background: #63ecbf; text-shadow: none; }
+.run-badge.waiting { color: #2b1c06; background: #ffda83; text-shadow: none; }
 .run-badge.idle { color: #d4d7cb; background: #2b3a41; }
 .run-mode { margin-top: 3px; color: #ffda83; font: bold 12px system-ui; }
 .run-meta { display: flex; flex-wrap: wrap; gap: 3px 14px; margin-top: 5px; color: #c9dcd4; font: 12px system-ui; }

@@ -182,6 +182,11 @@ async function action(port, tab, body) {
   return res.status
 }
 
+async function beginRun(port, tab) {
+  assert.equal(await action(port, tab, { kind: 'startRun' }), 204)
+  await waitFor(() => tab.snapshot.run?.active === true)
+}
+
 function readState(stateFile) {
   return JSON.parse(readFileSync(stateFile, 'utf8'))
 }
@@ -745,6 +750,7 @@ test('server simulates a run only while at least one player is connected', async
     tab = await connect(server.port, { cookie, run: active.id })
     const initialCountdown = tab.snapshot.countdown
     assert.equal(tab.snapshot.party.length, 0)
+    assert.equal(await action(server.port, tab, { kind: 'startRun' }), 204)
     await waitFor(() => savedRun(stateFile, active.id).game.countdown < initialCountdown)
     assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
     assert.ok(savedRun(stateFile, active.id).playedMs > 0)
@@ -762,9 +768,97 @@ test('server simulates a run only while at least one player is connected', async
     assert.equal(savedRun(stateFile, active.id).game.countdown, stoppedCountdown)
     assert.equal(savedRun(stateFile, active.id).playedMs, stoppedPlayed)
     tab = await connect(server.port, { cookie, run: active.id, seat: 1 })
+    assert.equal(tab.snapshot.run.active, false)
+    await waitFor(() => savedRun(stateFile, active.id).game.countdown === stoppedCountdown)
+    await beginRun(server.port, tab)
     await waitFor(() => savedRun(stateFile, active.id).game.countdown < stoppedCountdown)
   } finally {
     tab?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('waiting room gates starting on ready and exposes open AI slots', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, a, b
+  try {
+    server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
+    const run = await createRun(server.port, cookie, 'forest', 'Ready room')
+    assert.equal(run.active, false)
+    assert.equal(run.players, 0)
+    a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
+    b = await connect(server.port, { cookie, run: run.id, name: 'Bob' })
+    assert.equal(a.snapshot.run.active, false)
+    await waitFor(() => a.snapshot.run.roster.length === 2)
+    assert.deepEqual(a.snapshot.run.roster.map(p => [p.seat, p.name, p.online, p.bot, p.ready, p.waiting]), [
+      [1, 'Alice', true, false, true, false],
+      [2, 'Bob', true, false, true, false],
+    ])
+    assert.equal(await action(server.port, a, { kind: 'ready', ready: false }), 204)
+    await waitFor(() => a.snapshot.run.roster[0].ready === false)
+    assert.equal(await action(server.port, b, { kind: 'startRun' }), 409)
+    assert.equal(await action(server.port, a, { kind: 'addBot', target: 1 }), 409)
+    assert.equal(await action(server.port, a, { kind: 'addBot' }), 204)
+    await waitFor(() => a.snapshot.run.roster.some(p => p.seat === 3 && p.bot))
+    assert.equal(await action(server.port, a, { kind: 'startRun' }), 409)
+    assert.equal(await action(server.port, a, { kind: 'ready', ready: true }), 204)
+    await waitFor(() => a.snapshot.run.roster[0].ready === true)
+    await beginRun(server.port, a)
+    assert.equal(b.snapshot.run.active, true)
+  } finally {
+    a?.close()
+    b?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('continue opens a room with waiting humans and lets AI fill their seats', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, a, b
+  try {
+    server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
+    const run = await createRun(server.port, cookie, 'forest', 'Continue room')
+    a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
+    b = await connect(server.port, { cookie, run: run.id, name: 'Timon' })
+    assert.equal(await action(server.port, a, { kind: 'deploy', type: -1 }), 204)
+    assert.equal(await action(server.port, b, { kind: 'deploy', type: -1 }), 204)
+    await beginRun(server.port, a)
+    a.close()
+    b.close()
+    await waitFor(() => savedRun(stateFile, run.id)?.active === false)
+    const stopped = (await listRuns(server.port, cookie)).find(item => item.id === run.id)
+    assert.equal(stopped.players, 0)
+    assert.equal(stopped.active, false)
+
+    a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
+    assert.equal(a.snapshot.run.active, false)
+    const waiting = a.snapshot.run.roster.find(p => p.seat === 2)
+    assert.equal(waiting.name, 'Timon')
+    assert.equal(waiting.online, false)
+    assert.equal(waiting.waiting, true)
+    assert.equal(waiting.role, 'Builder')
+    assert.equal(await action(server.port, a, { kind: 'addBot', target: 2 }), 204)
+    await waitFor(() => {
+      const ai = a.snapshot.run.roster.find(p => p.seat === 2)
+      return ai?.bot && ai.role === 'Builder' && ai.name === 'AI 2'
+    })
+    assert.ok(!a.snapshot.run.roster.some(p => p.waiting))
+
+    b = await connect(server.port, { cookie, run: run.id, seat: 2, name: 'Timon' })
+    assert.notEqual(b.seat, 2)
+    await waitFor(() => a.snapshot.run.roster.some(p => p.seat === b.seat && p.name === 'Timon' && p.online))
+    await beginRun(server.port, a)
+    assert.equal(a.snapshot.run.active, true)
+    assert.equal(a.snapshot.run.roster.find(p => p.seat === 2)?.bot, true)
+  } finally {
+    a?.close()
+    b?.close()
     if (server) await stopServer(server)
     rmSync(dir, { recursive: true, force: true })
   }
@@ -798,13 +892,15 @@ test('server keeps a seat and character across a page reload', async () => {
 test('server retreats an idle character before freeing it after the grace periods', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
-  let server, tab
+  let server, tab, keeper
   const savedHero = (runId) => savedRun(stateFile, runId).game.party.find(p => p.player === 1)
   try {
     server = await startServer(stateFile, { BRAMBLEWATCH_RETREAT_MS: '100', BRAMBLEWATCH_RELEASE_MS: '1000' })
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie)
     tab = await connect(server.port, { cookie, run: run.id })
+    keeper = await connect(server.port, { cookie, run: run.id })
+    await beginRun(server.port, tab)
     assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
     assert.equal(await action(server.port, tab, { kind: 'move', i: START + 6 }), 204)
     tab.close()
@@ -824,6 +920,7 @@ test('server retreats an idle character before freeing it after the grace period
     assert.ok(!tab.snapshot.party.some(p => p.player === 1))
   } finally {
     tab?.close()
+    keeper?.close()
     if (server) await stopServer(server)
     rmSync(dir, { recursive: true, force: true })
   }
@@ -832,7 +929,7 @@ test('server retreats an idle character before freeing it after the grace period
 test('server frees building slots after combat sales across disconnects and restarts', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
-  let server, tab
+  let server, tab, keeper
   const idleEnv = { BRAMBLEWATCH_RETREAT_MS: '50', BRAMBLEWATCH_RELEASE_MS: '100' }
   try {
     server = await startServer(stateFile, idleEnv)
@@ -852,6 +949,8 @@ test('server frees building slots after combat sales across disconnects and rest
     writeFileSync(stateFile, JSON.stringify(state))
     server = await startServer(stateFile, idleEnv)
     tab = await connect(server.port, { cookie, run: run.id, seat: 1 })
+    keeper = await connect(server.port, { cookie, run: run.id })
+    await beginRun(server.port, tab)
     assert.equal(tab.seat, 1)
     assert.equal(await action(server.port, tab, { kind: 'sell', i: pad }), 204)
     await waitFor(() => savedRun(stateFile, run.id).game.towers.length === 0)
@@ -859,6 +958,7 @@ test('server frees building slots after combat sales across disconnects and rest
     tab.close()
     await waitFor(() => savedRun(stateFile, run.id).game.party.length === 0)
     await stopServer(server)
+    keeper.close()
     server = await startServer(stateFile, idleEnv)
     tab = await connect(server.port, { cookie, run: run.id, seat: 1 })
     assert.equal(tab.seat, 1)
@@ -873,6 +973,7 @@ test('server frees building slots after combat sales across disconnects and rest
     assert.equal(afterRestart.party.find(p => p.player === 1).used, undefined)
   } finally {
     tab?.close()
+    keeper?.close()
     if (server) await stopServer(server)
     rmSync(dir, { recursive: true, force: true })
   }
@@ -908,7 +1009,7 @@ test('server keeps Timberwatch riflemen across restarts', async () => {
   }
 })
 
-test('server applies idle retreat and release to characters restored after a restart', async () => {
+test('server restores parked characters into the waiting room until someone starts', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   const env = { BRAMBLEWATCH_RETREAT_MS: '100', BRAMBLEWATCH_RELEASE_MS: '300' }
@@ -918,7 +1019,7 @@ test('server applies idle retreat and release to characters restored after a res
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie)
     const savedParty = () => savedRun(stateFile, run.id).game.party.find(p => p.player === 1)
-    tab = await connect(server.port, { cookie, run: run.id })
+    tab = await connect(server.port, { cookie, run: run.id, name: 'Timon' })
     assert.equal(await action(server.port, tab, { kind: 'mode', mode: 'forest' }), 204)
     assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
     assert.equal(await action(server.port, tab, { kind: 'move', i: START + 6 }), 204)
@@ -928,13 +1029,20 @@ test('server applies idle retreat and release to characters restored after a res
     server = await startServer(stateFile, env)
     tab = await connect(server.port, { cookie, run: run.id })
     assert.equal(tab.seat, 2)
-    await waitFor(() => {
-      const party = savedParty()
-      return party && !party.destination
-    })
+    assert.equal(tab.snapshot.run.active, false)
+    const waiting = tab.snapshot.run.roster.find(p => p.seat === 1)
+    assert.equal(waiting.name, 'Timon')
+    assert.equal(waiting.online, false)
+    assert.equal(waiting.waiting, true)
+    assert.equal(waiting.role, 'Builder')
+    assert.equal(waiting.deployed, true)
+    await new Promise(resolve => setTimeout(resolve, 450))
+    assert.ok(savedParty(), 'characters stay parked while the run waits in its room')
+    assert.equal(await action(server.port, tab, { kind: 'startRun' }), 204)
     await waitFor(() => !savedParty())
     tab.close()
     tab = await connect(server.port, { cookie, run: run.id, seat: 1 })
+    assert.equal(tab.snapshot.run.active, false)
     assert.ok(!tab.snapshot.party.some(p => p.player === 1))
   } finally {
     tab?.close()
@@ -1266,6 +1374,7 @@ test('companions fill gaps, swap by consent, persist and cannot be claimed by re
     await waitFor(() => role(3) === -1 && role(4) === undefined)
     await send(a, 'start')
     await send(b, 'pause', { paused: false })
+    await send(a, 'startRun')
     await waitFor(() => a.snapshot.tick > 0)
     await stopServer(server)
     a.close()
