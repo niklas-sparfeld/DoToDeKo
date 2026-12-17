@@ -115,7 +115,7 @@ test('forest biomes stay dense, wall every edge, and leave lane detours for mazi
 
 test('generated forest sectors keep a route from portal to keep', () => {
   for (const seed of [1, 2, 3, 17, 99, 101, 202, 123456789]) {
-    const g = fresh('journey', 1, seed)
+    const g = fresh('forest', 1, seed)
     let at = START
     for (let steps = 0; at !== END && steps < W * 21; steps++) {
       at = g.next[at]
@@ -130,7 +130,7 @@ test('generated forest sectors keep a route from portal to keep', () => {
 test('seed survives snapshot restore, reveal checkpoints and new-run generation', () => {
   const g = fresh('journey', 1, 4242)
   assert.equal(g.seed, 4242)
-  const sectorOne = [...sectorMap(4242, 'forest', 1).tree]
+  const sectorOne = [...sectorMap(4242, 'ravine', 1).tree]
   assert.equal(act(g, { kind: 'deploy', type: -1 }, undefined, 1), undefined)
   g.wave = rules.wave.forest.length - 1
   g.phase = 'play'
@@ -141,8 +141,8 @@ test('seed survives snapshot restore, reveal checkpoints and new-run generation'
   assert.equal(g.frontier, 2)
   assert.equal(g.seed, 4242)
   assert.ok(g.reward)
-  assert.deepEqual([...sectorMap(4242, 'forest', 1).tree], sectorOne)
-  assert.ok(sectorMap(4242, 'ruins', 2).tree.some(Boolean))
+  assert.deepEqual([...sectorMap(4242, 'ravine', 1).tree], sectorOne)
+  assert.ok(sectorMap(4242, 'forest', 2).tree.some(Boolean))
   assert.equal(specialAt(g, g.towers[0]?.i ?? 0) ?? null, null)
 
   const saved = JSON.parse(JSON.stringify(snapshotState(g)))
@@ -165,8 +165,8 @@ test('seed survives snapshot restore, reveal checkpoints and new-run generation'
 
 test('special tile queries stay sector-aware across a reveal', () => {
   const g = fresh('journey', 1, 99)
-  assert.equal(isTree('forest', 0, 99, 1), treeAt(g, 0))
-  const map = sectorMap(99, 'forest', 1)
+  assert.equal(isTree('ravine', 0, 99, 1), treeAt(g, 0))
+  const map = sectorMap(99, 'ravine', 1)
   const special = map.terrain.findIndex(Boolean)
   assert.ok(special >= 0)
   assert.equal(specialAt(g, special), map.terrain[special])
@@ -185,6 +185,6 @@ test('special tile queries stay sector-aware across a reveal', () => {
   const row = Math.floor(special / W), col = special % W
   assert.equal(g.towers[0].i, row * 2 * W + col + W)
   assert.equal(specialAt(g, g.towers[0].i), map.terrain[special])
-  const newSector = sectorMap(99, 'ruins', 2)
+  const newSector = sectorMap(99, 'forest', 2)
   assert.equal(specialAt(g, W * 2 * 21 - 1), newSector.terrain[W * 21 - 1])
 })

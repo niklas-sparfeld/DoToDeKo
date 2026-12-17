@@ -376,8 +376,8 @@ export const modelScale = (stats) => ((unitWidth * 32) / 19) * (stats.size ?? 1)
 // Each new frontier opens on the enemy side (the left), shifting earlier sectors right.
 export const regionX = (depth, frontier = 1) => (frontier - depth) * W
 export const origin = () => 0
-export const areas = ['forest', 'ruins', 'ravine']
-export const areaAt = depth => areas[(depth - 1) % areas.length]
+export const areas = ['ravine', 'forest', 'ruins']
+export const areaAt = (depth, g) => areas[(depth - 1 + (g?.forestStart ? 1 : 0)) % areas.length]
 export function sectorOf(g, i) {
   const width = g.width ?? W
   const frontier = g.mode === 'journey' ? g.frontier : 1
@@ -388,7 +388,7 @@ export function localTile(g, i) {
   return Math.floor(i / width) * W + (i % width) % W
 }
 export function areaOf(g, i) {
-  return g.mode === 'journey' ? areaAt(sectorOf(g, i)) : g.area
+  return g.mode === 'journey' ? areaAt(sectorOf(g, i), g) : g.area
 }
 export function depthAt(g, i) {
   return g.mode === 'journey' ? sectorOf(g, i) : g.depth ?? 1

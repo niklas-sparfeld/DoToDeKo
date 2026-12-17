@@ -4,7 +4,7 @@ import { W, H, randomSeed, areaAt, sectorEnd } from './world.js'
 import { routeFor } from './pathing.js'
 import { halt, clearStatus, clearBuffs } from './units.js'
 
-export const modes = ['journey', 'forest', 'ruins', 'ravine']
+export const modes = ['journey', 'ravine', 'forest', 'ruins']
 // Journey checkpoints live outside the serialized state. Each area reveal saves
 // one, and a lost run restores it for the players still connected.
 export const checkpoints = new WeakMap()
@@ -101,18 +101,21 @@ export function snapshotState(g) {
   }
 }
 
+function restoreWorld(saved) {
+  const world = structuredClone(saved)
+  // Older saves started one sector later in the same cycle. Keep their terrain under existing towers.
+  if (world.mode === 'journey' && world.area === areaAt(world.frontier + 1)) world.forestStart = true
+  normalizeBuilds(world)
+  normalizeHeroProgress(world)
+  return world
+}
+
 export function restoreState(g, snapshot) {
   if (!storedGame(snapshot?.game) || (snapshot.checkpoint != null && !storedGame(snapshot.checkpoint)))
     return false
-  const game = structuredClone(snapshot.game)
-  normalizeBuilds(game)
-  normalizeHeroProgress(game)
-  install(g, game)
+  install(g, restoreWorld(snapshot.game))
   if (snapshot.checkpoint) {
-    const checkpoint = structuredClone(snapshot.checkpoint)
-    normalizeBuilds(checkpoint)
-    normalizeHeroProgress(checkpoint)
-    checkpoints.set(g, checkpoint)
+    checkpoints.set(g, restoreWorld(snapshot.checkpoint))
   } else checkpoints.delete(g)
   return true
 }
@@ -120,7 +123,7 @@ export function restoreState(g, snapshot) {
 export function fresh(mode = 'journey', depth = 1, seed = randomSeed()) {
   if (!modes.includes(mode)) throw new Error('Unknown mode')
   if (!Number.isInteger(seed)) throw new Error('Invalid seed')
-  const area = mode === 'journey' ? 'forest' : mode
+  const area = mode === 'journey' ? areaAt(1) : mode
   const g = {
     mode, area, depth: mode === 'journey' ? 1 : depth, frontier: 1, width: W,
     seed: seed >>> 0,
@@ -193,7 +196,7 @@ export function onward(g) {
   g.width = newWidth
   g.frontier++
   g.depth = g.frontier
-  g.area = areaAt(g.frontier)
+  g.area = areaAt(g.frontier, g)
   g.cleared = false
   g.reward = true
   g.phase = 'plan'

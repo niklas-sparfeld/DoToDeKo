@@ -117,7 +117,7 @@ export function battlefield(canvas) {
   const gridMaterial = new T.LineBasicMaterial({ color: 0x154426, transparent: true, opacity: 0.25 })
   const terrainGroups = new Map()
   let catalog, mode, seed
-  const sectorArea = (g, depth) => g.mode === 'journey' ? areaAt(depth) : g.area
+  const sectorArea = (g, depth) => g.mode === 'journey' ? areaAt(depth, g) : g.area
   const towerDepth = (g, t) => g.mode === 'journey' ? sectorOf(g, t.i) : 1
   const localIndex = (g, i, depth) =>
     y(i, g.width) * W + (x(i, g.width) - regionX(depth, g.frontier))

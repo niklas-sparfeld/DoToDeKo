@@ -45,8 +45,18 @@ function siege(g, ready = false) {
   }
 }
 
-test('journey clears four waves, opens a siege and advances into the ravine', () => {
-  const g = fresh('journey', 1, 6)
+// Pre-Ravine saves have a forest at depth one, including in their checkpoint.
+function forestSave(seed) {
+  const opening = fresh('forest', 1, seed)
+  opening.mode = 'journey'
+  const g = fresh()
+  assert.ok(restoreState(g, { game: opening, checkpoint: opening }))
+  assert.ok(g.forestStart)
+  return g
+}
+
+test('a restored forest journey clears four waves, opens a siege and advances into the ravine', () => {
+  const g = forestSave(6)
   assert.equal(g.width, W)
   assert.equal(g.frontier, 1)
   assert.equal(g.regions, undefined)
@@ -114,7 +124,7 @@ test('journey clears four waves, opens a siege and advances into the ravine', ()
 })
 
 test('journey opens every new frontier on the side enemies enter from', () => {
-  const g = fresh('journey')
+  const g = forestSave()
   const play = command => act(g, command, 1)
   assert.equal(play({ kind: 'deploy', type: -1 }), undefined)
   start(g)
@@ -155,7 +165,7 @@ test('journey opens every new frontier on the side enemies enter from', () => {
 })
 
 test('journey Sunken Road pushes leftward into the new frontier', () => {
-  const g = fresh('journey')
+  const g = forestSave()
   play(g, { kind: 'deploy', type: -1 })
   g.wave = rules.wave.forest.length - 1
   start(g)
@@ -530,7 +540,7 @@ test('queued hero skips a vanished target and invalid cast without losing later 
 })
 
 test('journey is one continuous map with shared gold, health, defenses and relics', () => {
-  const g = fresh('journey')
+  const g = forestSave()
   play(g, { kind: 'deploy', type: -1 })
   const oldSite = START + 25
   assert.equal(play(g, { kind: 'build', i: oldSite }), undefined)
@@ -606,7 +616,7 @@ test('journey is one continuous map with shared gold, health, defenses and relic
 })
 
 test('walking keeps planning charges and replay restores the last reveal', () => {
-  const g = fresh('journey')
+  const g = forestSave()
   play(g, { kind: 'deploy', type: -1 })
   g.wave = rules.wave.forest.length - 1
   start(g)
@@ -647,7 +657,7 @@ test('walking keeps planning charges and replay restores the last reveal', () =>
 })
 
 test('a lost journey restores the exact area-reveal checkpoint, rolling back later progress', () => {
-  const g = fresh('journey')
+  const g = forestSave()
   play(g, { kind: 'deploy', type: -1 })
   const site = START + 25
   assert.equal(play(g, { kind: 'build', i: site }), undefined)
@@ -692,7 +702,7 @@ test('a lost journey before the first reveal restores the opening checkpoint', (
 })
 
 test('a third reveal replaces the checkpoint and keeps detached players out', () => {
-  const g = fresh('journey')
+  const g = forestSave()
   play(g, { kind: 'deploy', type: -1 })
   g.wave = rules.wave.forest.length - 1
   start(g)
@@ -718,7 +728,7 @@ test('a third reveal replaces the checkpoint and keeps detached players out', ()
 })
 
 test('restored snapshots keep the journey checkpoint for a later loss', () => {
-  const g = fresh('journey')
+  const g = forestSave()
   play(g, { kind: 'deploy', type: -1 })
   g.wave = rules.wave.forest.length - 1
   start(g)
@@ -802,7 +812,7 @@ test('Sunken Road vanguard HP grows gently to a cap and lane kills grant XP', ()
 })
 
 test('ruins kills fund the ravine and lane bounty soft-caps after its budget', () => {
-  const g = fresh('journey')
+  const g = forestSave()
   play(g, { kind: 'deploy', type: 0 })
   assert.equal(play(g, { kind: 'learn', slot: 0 }), undefined)
   g.wave = rules.wave.forest.length - 1
@@ -862,7 +872,7 @@ test('planning redeploy switches roles immediately and respawn ticks during plan
   assert.equal(g.party[0].type, -1)
   assert.equal(g.party[0].respawn, 0)
   assert.equal(g.party[0].hp, rules.loadouts.builder.hp)
-  assert.equal(play(g, { kind: 'build', i: START + 26 }), undefined)
+  assert.equal(play(g, { kind: 'build', i: START + 26 - 2 * W }), undefined)
   assert.equal(g.towers.length, 1)
 
   const f = fresh('forest')
@@ -899,4 +909,24 @@ test('walking across a sector seam maintains speed on every tick', () => {
     }
     assert.equal(h.i, target)
   }
+})
+
+test('fresh Journeys defend the Ravine, maze in Mosswood and siege the Sunken Road', () => {
+  const g = fresh()
+  play(g, { kind: 'deploy', type: -1 })
+  for (const area of ['ravine', 'forest']) {
+    assert.equal(g.area, area)
+    assert.equal(g.next.length, g.width * 21)
+    for (let wave = 0; wave < rules.wave.forest.length; wave++) {
+      assert.equal(g.wave, wave)
+      start(g)
+      g.spawned = waveSize(g)
+      step(g)
+    }
+    assert.ok(g.reward)
+    play(g, { kind: 'relic', slot: 1 })
+  }
+  assert.equal(g.area, 'ruins')
+  assert.equal(g.frontier, 3)
+  assert.ok(g.units.some(u => u.structure === 'Nexus' && u.sector === 3))
 })

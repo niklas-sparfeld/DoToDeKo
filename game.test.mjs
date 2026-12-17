@@ -6,7 +6,7 @@ import { fresh, step, START, END, W } from './public/game.js'
 import { act, start, deployAt } from './tests/helpers.mjs'
 
 function deployed(type = -1, offset = 6, seed) {
-  return deployAt(fresh('journey', 1, seed), type, offset)
+  return deployAt(fresh('forest', 1, seed), type, offset)
 }
 
 test('new runs default to Journey and reject the retired mode without resetting play', () => {
@@ -25,7 +25,7 @@ function run(g) {
   }
 }
 test('empty map loses and can restart', () => {
-  const g = deployed()
+  const g = deployAt(fresh())
   run(g)
   assert.equal(g.phase, 'lost')
   const seed = g.seed

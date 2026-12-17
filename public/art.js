@@ -365,7 +365,7 @@ export function minimap(canvas, g) {
     c.stroke()
   }
   for (let depth = 1; depth <= (g.mode === 'journey' ? g.frontier : 1); depth++) {
-    if ((g.mode === 'journey' ? areaAt(depth) : g.area) !== 'ruins') continue
+    if ((g.mode === 'journey' ? areaAt(depth, g) : g.area) !== 'ruins') continue
     for (const local of pads) {
       const i = g.mode === 'journey' ? globalTile(g, local, depth) : local
       const [a, b] = mapPoint([x(i, g.width), y(i, g.width)])

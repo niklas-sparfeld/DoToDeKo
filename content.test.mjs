@@ -9,7 +9,7 @@ import { buildableAt, specialAt } from './public/world.js'
 import { act, start, deployAt } from './tests/helpers.mjs'
 
 function deployed(type = -1, offset = 6, seed) {
-  return deployAt(fresh('journey', 1, seed), type, offset)
+  return deployAt(fresh('forest', 1, seed), type, offset)
 }
 function stand(g, i) {
   const h = g.party[0]

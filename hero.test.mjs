@@ -28,7 +28,7 @@ test('only the deployed player can act and skills respect cooldowns', () => {
   assert.equal(g.party[0].cool[0], 80)
 })
 test('walk around a new tower while planning, protect current edge', () => {
-  const g = party()
+  const g = deployAt(fresh('forest'), 0)
   assert.equal(act(g, { kind: 'deploy', type: -1 }, 2), undefined)
   act(g, { kind: 'move', i: START + 11 }, 2)
   for (let n = 0; n < 100; n++) step(g)
