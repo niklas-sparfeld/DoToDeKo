@@ -285,7 +285,13 @@ export function landscape(area, depth = 1, seed = 0, savedLane, site) {
             const tree = (area === 'camp' || ruins) && r(3) ? pine : grove
             const raised = (a, h, d, ...args) => b(a, base + h, d, ...args)
             if (id === site) ruin(raised, depth)
-            else tree(raised, r)
+            else if (!i || !j || i === W - 1 || j === H - 1) {
+              const dx = r(17) - 8, dz = r(17) - 8, size = 0.8 + r(55) / 100
+              // Break up long stretches of impassable trees with low thickets.
+              const height = tree === grove && !r(3) ? 0.45 : size
+              tree((x, y, z, w, h, d, ...args) =>
+                raised(dx + x * size, y * height, dz + z * size, w * size, h * height, d * size, ...args), r)
+            } else tree(raised, r)
             continue
           }
           if (ruins) {
@@ -364,31 +370,46 @@ export function landscape(area, depth = 1, seed = 0, savedLane, site) {
   if (portal) gate(portal.at(-0.23, y(START)), false)
   // Only the two exposed ends need corners. Journey hides these caps as
   // neighbours appear, while the long banks continue across every block.
-  const sides = woodland(map.seed, 0)
-  const ends = [-1, 1].map(sign => woodland(map.seed, sign))
+  const sides = woodland(map, 0)
+  const ends = [-1, 1].map(sign => woodland(map, sign))
   return { batches, portal, sides, ends }
 }
 
 export const nightMist = '#0b151d'
 
-function woodland(seed, sign) {
+function woodland(map, sign) {
   const woods = new Batch()
-  const r = seededRandom(hashSeed(seed, 341, sign))
+  const r = seededRandom(hashSeed(map.seed, 341, sign))
   const depth = 8
   const mist = paint(nightMist)
   function plant(col, row, distance) {
-    const b = woods.at(col, row)
+    const tile = Math.max(0, Math.min(H - 1, row)) * W + Math.max(0, Math.min(W - 1, col))
+    const ground = woods.at(col, row)
+    const bank = Math.max(0, map.elevation[tile] * 8 - distance * 5)
+    const b = (x, y, z, ...args) => ground(x, y + bank, z, ...args)
     const road = sign && row === y(START)
-    b(0, -1, 0, unit, 1, unit, road ? '#526143' : '#354932')
+    const clearing = !map.tree[tile] && distance < 1 + hashSeed(map.seed, tile) % 3 && !road
+    const grass = map.area === 'ruins' ? sunkenFloor : '#779e46'
+    ground(0, -1, 0, unit, bank + 1, unit, road ? '#526143' : clearing ? grass : '#506139', distance ? 0.7 : 1)
     if (road) {
       b(0, 0.1, 0, unit, 0, 13, '#857452')
       return
     }
     const a = r(21) - 10, d = r(21) - 10
+    const nearGate = sign && Math.abs(row - y(START)) === 1
+    if (clearing && r(distance ? 2 : 5)) {
+      for (let k = 0; k < 9; k++)
+        b(r(28) - 14, 0, r(28) - 14, 3 + r(4), 1 + r(4), 4, grass, 0.65 + r(10) / 10)
+      return
+    }
+    if ((map.area === 'ruins' || map.area === 'camp') && !nearGate && (sign ? r(3) === 0 : r(3))) {
+      pine(woods.at(col + a / unit, row + d / unit), r)
+      return
+    }
     if (!distance) {
       // Scatter the same trees as the playable woods along the verge.
       const scale = 0.7 + r(9) / 10
-      const height = sign && Math.abs(row - y(START)) === 1 ? 0.55 : scale
+      const height = nearGate ? 0.55 : scale
       grove((x, y, z, w, h, depth, ...args) =>
         b(a + x * scale, y * height, d + z * scale, w * scale, h * height, depth * scale, ...args), r)
       return
@@ -645,38 +666,42 @@ function grassland(batch, towers, map, land) {
   return ground
 }
 
-function gridLines(ground, ravine) {
+function gridLines(ground, lane) {
   const lines = []
-  // The lowest bank is eight voxels high. Keep its outline and omit floor lines.
-  const visible = h => !ravine || h >= 8 / unit
-  const step = 1 / 32
+  // Low meadows at the ends are buildable too. Hide only the road interior.
+  const bank = (i, j) => i >= 0 && i < W && j >= 0 && j < H && !lane[j * W + i]
+  const step = 1 / unit
   for (let i = 0; i <= W; i++) {
     const a = i - 0.5
     let start = -0.5, last = 0
-    for (let j = 0; j < H * 32; j++) {
+    for (let j = 0; j < H * unit; j++) {
       const b = j * step - 0.5
-      const h = Math.max(ground(a - step, b), ground(a, b)) + 0.02
+      const row = Math.floor(j / unit)
+      const h = lane && !bank(i - 1, row) && !bank(i, row)
+        ? 0 : Math.max(ground(a - step, b), ground(a, b)) + 0.02
       if (j && h !== last) {
-        if (visible(last)) lines.push(a, last, start, a, last, b)
+        if (last) lines.push(a, last, start, a, last, b)
         start = b
       }
       last = h
     }
-    if (visible(last)) lines.push(a, last, start, a, last, H - 0.5)
+    if (last) lines.push(a, last, start, a, last, H - 0.5)
   }
   for (let j = 0; j <= H; j++) {
     const b = j - 0.5
     let start = -0.5, last = 0
-    for (let i = 0; i < W * 32; i++) {
+    for (let i = 0; i < W * unit; i++) {
       const a = i * step - 0.5
-      const h = Math.max(ground(a, b - step), ground(a, b)) + 0.02
+      const col = Math.floor(i / unit)
+      const h = lane && !bank(col, j - 1) && !bank(col, j)
+        ? 0 : Math.max(ground(a, b - step), ground(a, b)) + 0.02
       if (i && h !== last) {
-        if (visible(last)) lines.push(start, last, b, a, last, b)
+        if (last) lines.push(start, last, b, a, last, b)
         start = a
       }
       last = h
     }
-    if (visible(last)) lines.push(start, last, b, W - 0.5, last, b)
+    if (last) lines.push(start, last, b, W - 0.5, last, b)
   }
   return lines
 }
@@ -685,5 +710,5 @@ export function turf(towers, area, seed = 0, depth = 1, savedLane) {
   const { map, land } = getLand(seed, area, depth, savedLane)
   const mesh = new Batch()
   const ground = grassland(mesh, towers, map, land)
-  return { mesh, ground, lines: gridLines(ground, area === 'ravine') }
+  return { mesh, ground, lines: gridLines(ground, map.lane) }
 }

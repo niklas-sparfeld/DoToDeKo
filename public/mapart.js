@@ -1,5 +1,5 @@
 import {
-  H, W, x, y, cell, position, hashSeed, treeAt, specialAt, pads, elevationAt, areaOf, areaAt,
+  H, W, x, y, cell, position, hashSeed, treeAt, laneAt, specialAt, pads, elevationAt, areaOf, areaAt,
   regionX, sectorWidth, globalTile, sectorStart, sectorEnd,
 } from './world.js'
 import { rules, enemy } from './config.js'
@@ -52,7 +52,7 @@ function terrainColor(g, i) {
   if (treeAt(g, i)) return wooded
   const area = areaOf(g, i)
   if (area === 'ruins') return ruinsEarth
-  if (area === 'ravine' && !elevationAt(g, i)) return ravineClay
+  if (area === 'ravine' && laneAt(g, i)) return ravineClay
   return meadow
 }
 
@@ -668,7 +668,7 @@ function renderVoxelMap(g, t, plans, cacheCtx) {
       } else if (special) {
         color = shade(special.color, tone)
         style = 'special'
-      } else if (area === 'ravine' && e === 0) {
+      } else if (area === 'ravine' && laneAt(g, i)) {
         color = shade('#bb7551', tone)
         style = 'ravine'
       } else {

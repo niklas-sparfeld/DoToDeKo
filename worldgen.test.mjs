@@ -80,7 +80,9 @@ test('ravine lanes meander deterministically between portal and keep', () => {
       const bank = !map.lane[id] && !map.tree[id]
       assert.equal(buildableAt(g, id), bank)
       assert.equal(buildable('ravine', id, seed), bank)
-      assert.equal(map.elevation[id] === 0, !!map.lane[id])
+      const side = Math.min(x(id), W - 1 - x(id))
+      if (side === 0) assert.equal(map.elevation[id], 0)
+      if (side >= 3) assert.equal(map.elevation[id] === 0, !!map.lane[id])
       if (map.lane[id]) assert.equal(elevation('ravine', id, W, seed, 1), 0)
       else assert.equal(g.next[id], -1)
     }
@@ -104,7 +106,7 @@ test('restoring an older Ravine keeps the saved road clear of existing towers', 
   assert.equal(buildableAt(fresh('ravine', 1, 6), bank), false)
 })
 
-test('forest biomes stay dense, wall every edge, and leave lane detours for mazing', () => {
+test('forest biomes stay dense, open into the verge, and leave lane detours for mazing', () => {
   const reachable = (tree, blocked) => {
     const seen = new Uint8Array(W * 21)
     const queue = [START]
@@ -127,25 +129,21 @@ test('forest biomes stay dense, wall every edge, and leave lane detours for mazi
     const map = sectorMap(seed, 'forest', 1)
     const treeCount = map.tree.reduce((sum, value) => sum + value, 0)
     assert.ok(treeCount >= 320, 'forest has enough trees to maze: ' + treeCount)
-    for (let col = 0; col < W; col++) {
-      for (let row = 0; row < 21; row++) {
-        const i = row * W + col
-        const edge = row === 0 || row === 20 || col === 0 || col === W - 1
-        if (!edge) continue
-        if (i === START || i === END) assert.equal(map.tree[i], 0)
-        else assert.equal(map.tree[i], 1, 'forest edge is closed at ' + col + ',' + row)
-      }
+    const g = fresh('forest', 1, seed)
+    for (let i = 0; i < W * H; i++) {
+      if (!map.tree[i]) assert.ok(g.next[i] >= 0, 'every clearing connects to the keep')
     }
+    assert.ok(map.tree.some((tree, i) => !tree && (x(i) === 0 || x(i) === W - 1) && y(i) !== 10))
     for (let col = 1; col < W - 1; col++) assert.equal(map.tree[10 * W + col], 0)
     for (let col = 2; col < W - 2; col++)
       assert.ok(reachable(map.tree, 10 * W + col), 'lane detour exists at column ' + col)
   }
   for (const seed of [1, 2, 42]) {
-    for (const area of ['ruins', 'ravine']) {
+    for (const area of ['forest', 'ruins', 'ravine', 'camp']) {
       const map = sectorMap(seed, area, area === 'ravine' ? 3 : 2)
-      for (let col = 0; col < W; col++) {
-        assert.equal(map.tree[col], 1)
-        assert.equal(map.tree[20 * W + col], 1)
+      for (const row of [map.tree.slice(0, W), map.tree.slice(-W)]) {
+        assert.ok(row.includes(0), area + ' has clearings at the edge')
+        assert.ok(row.includes(1), area + ' keeps groves at the edge')
       }
     }
   }

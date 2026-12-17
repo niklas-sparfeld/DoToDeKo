@@ -160,7 +160,7 @@ function forceTreeEdges(tree) {
 
 const FOREST_TREE_TARGET = 340
 function growForest(tree, r, seed) {
-  // The story's forest walls every edge except the portal and keep gates.
+  // Reserve the rim during maze generation. Open clearings after placing specials.
   forceTreeEdges(tree)
   // Keep a straight lane plus two winding bypasses open through the woods so
   // players can always reroute raiders around a tower placed on the lane.
@@ -218,6 +218,40 @@ function generateTrees(map, r) {
     growGroves(map.tree, r, 0, 5, 4 + r(2), 1, 3)
     growGroves(map.tree, r, 15, 20, 4 + r(2), 1, 3)
   }
+}
+
+// Extend existing clearings into the rim without moving seeded terrain or
+// closing paths in saved runs. Each opening touches open ground inland.
+function openVerge(map) {
+  const r = seededRandom(hashSeed(map.seed, 0x72696d))
+  const { tree } = map
+  const forest = map.area === 'forest'
+  function clear(first, step, inward, length, size) {
+    const candidates = []
+    for (let j = 0; j < length; j++) {
+      const id = first + j * step
+      if (tree[id] && !tree[id + inward]) candidates.push(j)
+    }
+    if (!candidates.length) return
+    const center = candidates[r(candidates.length)]
+    const left = Math.max(0, Math.min(length - size, center - r(size)))
+    for (let j = left; j < left + size; j++) tree[first + j * step] = 0
+  }
+  for (const top of [true, false]) {
+    const edge = top ? 0 : (H - 1) * W
+    const inward = top ? W : -W
+    const span = forest ? 10 : 7
+    for (let col = 1; col < W - 1; col += span) {
+      const length = Math.min(span, W - 1 - col)
+      if (length < 2) break
+      // Camp has a second row of dense cover.
+      if (map.area === 'camp') clear(edge + inward + col, 1, inward, length, 5)
+      clear(edge + col, 1, inward, length, forest ? 2 : 3 + r(4))
+    }
+  }
+  // Keep the approach to each forest gate narrow.
+  if (forest) for (const col of [0, W - 1])
+    for (const row of [1, 13]) clear(row * W + col, W, col ? -1 : 1, 7, 2)
 }
 
 function generateTerrain(map, r, savedLane) {
@@ -291,14 +325,25 @@ function generateElevation(map) {
       map.lane[i] = 1
     }
   }
-  // A low grassy lip follows both sides of the cut, including inside corners.
   const outer = ((map.seedSource + Math.floor(map.depth / 3)) & 1) ? 1 : 2
   map.elevation.fill(outer)
-  for (let id = 0; id < map.lane.length; id++) if (map.lane[id])
-    for (let row = y(id) - 1; row <= y(id) + 1; row++)
-      for (let col = Math.max(0, x(id) - 1); col <= Math.min(W - 1, x(id) + 1); col++)
-        map.elevation[row * W + col] = 1
+  // Step down to neighbouring meadows along a winding contour at each end.
+  for (let row = 0; row < H; row++) {
+    for (const side of [0, 1]) {
+      const foot = 1 + Math.floor(3 * valueNoise(map.seed, side, row / 1.8))
+      for (let j = 0; j < foot; j++)
+        map.elevation[row * W + (side ? W - 1 - j : j)] = 0
+    }
+  }
   for (let id = 0; id < map.lane.length; id++) if (map.lane[id]) map.elevation[id] = 0
+  // Keep a low grassy lip around every low tile, including diagonal corners,
+  // so a double-height step cannot hide the next tile from the camera.
+  for (let id = 0; id < map.elevation.length; id++) if (!map.elevation[id])
+    for (let row = Math.max(0, y(id) - 1); row <= Math.min(H - 1, y(id) + 1); row++)
+      for (let col = Math.max(0, x(id) - 1); col <= Math.min(W - 1, x(id) + 1); col++) {
+        const i = row * W + col
+        if (map.elevation[i]) map.elevation[i] = 1
+      }
 }
 
 function generateFlora(map) {
@@ -344,6 +389,7 @@ export function sectorMap(seed, area, depth = 1, savedLane) {
     for (const id of savedLane) map.lane[id] = 1
   } else generateLane(map)
   generateTerrain(map, seededRandom(hashSeed(mapSeed, 0x74657272)), savedLane)
+  openVerge(map)
   generateElevation(map)
   generateFlora(map)
   sectorMaps.set(key, map)
@@ -448,7 +494,7 @@ export function buildable(area, i, seed = 0, depth = 1) {
   if (i === START || i === END || isTree(area, i, seed, depth)) return false
   if (area === 'camp') return false
   if (area === 'ruins') return pads.includes(i)
-  if (area === 'ravine') return sectorMap(seed, area, depth).elevation[i] > 0
+  if (area === 'ravine') return sectorMap(seed, area, depth).lane[i] === 0
   return true
 }
 export function buildableAt(g, i) {
@@ -458,7 +504,7 @@ export function buildableAt(g, i) {
   const area = areaOf(g, i)
   if (area === 'camp') return false
   if (area === 'ruins') return pads.includes(local)
-  if (area === 'ravine') return mapAt(g, i).elevation[local] > 0
+  if (area === 'ravine') return !laneAt(g, i)
   return true
 }
 export function elevation(area, i, width = W, seed = 0, depth = 1) {

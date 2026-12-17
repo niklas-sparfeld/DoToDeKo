@@ -50,7 +50,15 @@ test('ravine turf follows the banks and flattens under towers inside bends', () 
   assert.ok(map.elevation[bank])
   const { ground, lines, mesh } = turf([{ i: bank }], 'ravine')
   assert.ok(lines.length)
-  for (let k = 1; k < lines.length; k += 3) assert.ok(lines[k] >= 8 / unit, 'grid stays on raised banks')
+  let lowGrid = false
+  for (let k = 0; k < lines.length; k += 6) {
+    const u = (lines[k] + lines[k + 3]) / 2, v = (lines[k + 2] + lines[k + 5]) / 2
+    const bank = (i, j) => i >= 0 && i < W && j >= 0 && j < H && !map.lane[j * W + i]
+    assert.ok(bank(Math.round(u - 0.001), Math.round(v - 0.001)) ||
+      bank(Math.round(u + 0.001), Math.round(v + 0.001)), 'grid stays off road interior')
+    if (lines[k + 1] < 8 / unit) lowGrid = true
+  }
+  assert.ok(lowGrid, 'grid continues onto low meadows')
   const clay = new Set()
   for (let k = 0; k < mesh.vertices.length; k += 12) {
     if (mesh.normals[k + 1] !== 1 || mesh.colors[k] <= mesh.colors[k + 1]) continue
@@ -181,6 +189,12 @@ test('outer woods fade to the background on all four sides, with removable end c
   }
   assert.equal(visible.size, 4)
   assert.equal(faded.size, 4)
+})
+
+test('Sunken Road pines continue beyond the playable ground into the mist', () => {
+  const { sides, ends } = landscape('ruins', 1, 42)
+  for (const batch of [sides, ...ends])
+    assert.ok(batch.vertices.some((v, i) => i % 3 === 1 && v > 3))
 })
 
 test('Sunken Road is a timber track through forest floor, not stone paving', () => {

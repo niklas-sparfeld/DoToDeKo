@@ -38,7 +38,7 @@ function deploy(g, player, type) {
   if (!h.respawn) revive(g, h)
 }
 
-export const ravineHint = 'Ravine floor · Build only on the raised banks'
+export const ravineHint = 'Ravine floor · Build on the raised banks or grassy approaches'
 
 // Shift-queued building orders reserve a ghost tile until they are built or cleared.
 export function plannedBuilds(g, ignore) {
