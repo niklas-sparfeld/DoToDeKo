@@ -125,9 +125,9 @@ stay situational rather than one solved loadout.
   keep-in-world-1 fantasy. Local caps keep every world as a shaped permanent
   defense and make "which tower makes way for this one?" recurring.
 - **Deletion vs reconfiguration.** Forced deletion with punitive refunds feels bad.
-  Selling frees a slot; planning already refunds 100% gold and combat sales refund
-  50%. Keep combat sales expensive. Make it rebuilding, not loss. Clarify
-  shared/co-op slot ownership.
+  Selling frees a slot but requires a builder within build range; planning already
+  refunds 100% gold and combat sales refund 50%. Keep combat sales expensive. Make
+  it rebuilding, not loss. Clarify shared/co-op slot ownership.
 - **Audit systems that assume gold scarcity.**
   - Treasury relic (+20 now / +20 per frontier) becomes a dead pick; replace with
     something structural (slot, range, repair, build time).

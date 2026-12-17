@@ -374,6 +374,7 @@ function liquidateObsolete(g, seat, policy) {
   const current = g.frontier
   for (const t of [...g.towers]) {
     if (sectorOf(g, t.i) === current) continue
+    if (distance(h.a, h.b, x(t.i, g.width), y(t.i, g.width)) > rules.wave.buildRange) continue
     act(g, { kind: 'sell', i: t.i }, undefined, seat)
   }
 }

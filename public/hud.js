@@ -6,6 +6,8 @@ import { areaName, pending, towerLimit } from './expedition.js'
 import { choices, towerDescription, skillLabel } from './choices.js'
 import { towerTotals } from './actions.js'
 import { buildingCap, builtBuilds } from './state.js'
+import { near } from './combat.js'
+import { x, y } from './world.js'
 import { modeNames, areas, relics } from './draft.js'
 
 const $ = (id) => document.getElementById(id)
@@ -272,12 +274,16 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft }
     $('actions').hidden = !placed
     if (placed) {
       const { cost, sale } = towerTotals(g, app.selected)
+      const inRange = app.selected.every(([tile]) =>
+        near(g.hero, x(tile, g.width), y(tile, g.width), rules.wave.buildRange, g.width))
       $('upgrade').disabled = !cost || !online || g.gold < cost
       $('price').textContent = cost ? cost + 'g' : 'Max'
-      $('sell').disabled = !online
+      $('sell').disabled = !online || !inRange
       $('refund').textContent = '+' + sale + 'g'
       $('upgrade').title = cost ? 'Upgrade eligible towers · ' + cost + ' gold' : 'Maximum level'
-      $('sell').title = 'Sell ' + app.selected.length + ' for ' + sale + ' gold'
+      $('sell').title = inRange
+        ? 'Sell ' + app.selected.length + ' for ' + sale + ' gold'
+        : 'Move a builder within ' + rules.wave.buildRange + ' tiles to sell'
     }
     for (const [index, button] of Array.from($('towers').children).entries()) {
       button.hidden = index >= towerLimit(g)

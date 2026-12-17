@@ -4,7 +4,7 @@ const PRICE = rules.towers[0].levels[0].cost
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, step, START, END, W, buildingCap, builtBuilds, buildTime, restoreState } from './public/game.js'
-import { cell } from './public/world.js'
+import { cell, x, y } from './public/world.js'
 import { onward } from './public/state.js'
 import { act, start, deployAt } from './tests/helpers.mjs'
 
@@ -189,6 +189,22 @@ test('building slots are personal and grow with Journey frontiers and endless cy
   assert.equal(buildingCap(journey), rules.wave.maxBuildings)
   journey.frontier = 3
   assert.equal(buildingCap(journey), rules.wave.maxBuildings * 3)
+})
+
+test('selling requires a builder within range and leaves the maze unchanged otherwise', () => {
+  const g = deployed(-1, 8, 6)
+  g.gold = 100
+  assert.equal(act(g, { kind: 'build', i: START + 6 }), undefined)
+  const tower = g.towers[0]
+  const h = g.party[0]
+  const far = START + 24
+  Object.assign(h, { i: far, to: far, a: x(far, g.width), b: y(far, g.width), destination: null, moving: false })
+  const before = structuredClone(g)
+  assert.equal(act(g, { kind: 'sell', i: tower.i }), 'Move closer to sell')
+  assert.deepEqual(g, before)
+  Object.assign(h, { i: START + 8, to: START + 8, a: x(START + 8, g.width), b: y(START + 8, g.width) })
+  assert.equal(act(g, { kind: 'sell', i: tower.i }), undefined)
+  assert.equal(g.towers.length, 0)
 })
 
 test('builders can fill several slots in one wave without a per-wave placement limit', () => {
