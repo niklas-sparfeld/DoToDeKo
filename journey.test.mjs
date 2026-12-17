@@ -5,6 +5,7 @@ import {
   depart, snapshotState, restoreState, sectorStart, sectorEnd, builtBuilds, usedBuilds,
 } from './public/game.js'
 import { plannedBuilds, ghostBlocked } from './public/actions.js'
+import { onward, retreat } from './public/state.js'
 import { rules, waveSize, heroStats } from './public/config.js'
 import { treeAt, lanePath, y } from './public/world.js'
 import { validate } from './catalog.mjs'
@@ -407,6 +408,43 @@ test('construction charges survive departures, combat sales and snapshot restore
   assert.equal(g.party[0].used, 1)
   assert.equal(play(g, { kind: 'build', i: pad }), undefined)
   assert.equal(g.party[0].used, 2)
+})
+
+test('idle characters retreat to the nearest spawn point and clear orders', () => {
+  const g = fresh('forest')
+  assert.equal(play(g, { kind: 'deploy', type: 0 }), undefined)
+  const h = g.party[0]
+  const at = START + 5
+  Object.assign(h, {
+    i: at, to: at, a: x(at, g.width), b: y(at, g.width), hp: 10, respawn: 50,
+    destination: [x(START + 8, g.width), y(START + 8, g.width)], target: 7,
+    orders: [{ kind: 'move', i: START + 8 }], stun: 4, slow: 30, slowTicks: 20,
+    vuln: 10, vulnTicks: 20, shield: 20, shieldTicks: 30,
+  })
+  assert.equal(retreat(g, 1), true)
+  assert.ok(Math.hypot(x(h.i, g.width) - x(END, g.width), y(h.i, g.width) - y(END, g.width)) <= 3)
+  assert.equal(h.hp, heroStats(h).hp)
+  assert.equal(h.respawn, 0)
+  assert.equal(h.destination, null)
+  assert.equal(h.target, null)
+  assert.deepEqual(h.orders, [])
+  assert.equal(h.stun, 0)
+  assert.equal(h.slowTicks, 0)
+  assert.equal(h.vulnTicks, 0)
+  assert.equal(h.shieldTicks, 0)
+})
+
+test('an idle character in an older Journey sector retreats to that sector keep', () => {
+  const g = forestSave(6)
+  onward(g)
+  g.reward = false
+  assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
+  const h = g.party[0]
+  const at = tile(g, 1, START + 28)
+  Object.assign(h, { i: at, to: at, a: x(at, g.width), b: y(at, g.width), destination: null })
+  assert.equal(retreat(g, 1), true)
+  assert.equal(h.i, sectorEnd(g, 1) - 2)
+  assert.notEqual(h.i, sectorEnd(g) - 2)
 })
 
 test('planning sales refund the original seat even after it disconnects', () => {

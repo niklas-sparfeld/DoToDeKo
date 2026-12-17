@@ -7,6 +7,13 @@ import { readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fresh, act, step, depart, snapshotState, restoreState } from './public/game.js'
+import { retreat } from './public/state.js'
+const envDelay = (name, fallback) => {
+  const value = Number(process.env[name])
+  return Number.isFinite(value) && value >= 0 ? value : fallback
+}
+const RETREAT_DELAY_MS = envDelay('BRAMBLEWATCH_RETREAT_MS', 5000)
+const RELEASE_DELAY_MS = envDelay('BRAMBLEWATCH_RELEASE_MS', 10000)
 const STATE_VERSION = 3
 const stateFile = process.env.BRAMBLEWATCH_STATE ||
   fileURLToPath(new URL('.bramblewatch-state.json', import.meta.url))
@@ -18,8 +25,7 @@ function sendCatalog(client) {
 const clients = new Map(),
   game = fresh('journey')
 const seats = new Map()
-const departures = new Map()
-const RECONNECT_GRACE_MS = 1000
+const idleSeats = new Map()
 let serial = 0
 function writeState() {
   try {
@@ -99,23 +105,33 @@ for (const signal of ['SIGINT', 'SIGTERM'])
   })
 
 const seatTaken = seat => [...seats.values()].includes(seat)
-function cancelDeparture(seat) {
-  const timer = departures.get(seat)
-  if (!timer) return
-  clearTimeout(timer)
-  departures.delete(seat)
+function cancelIdle(seat) {
+  const timers = idleSeats.get(seat)
+  if (!timers) return
+  clearTimeout(timers.retreat)
+  clearTimeout(timers.release)
+  idleSeats.delete(seat)
 }
-// A refresh closes the old SSE stream before the new page reconnects. Keep the
-// character briefly so a reload reclaims its seat without redeploying.
-function scheduleDeparture(seat) {
-  cancelDeparture(seat)
-  departures.set(seat, setTimeout(() => {
-    departures.delete(seat)
+// A disconnected seat stays reserved. After 5s its character retreats to the
+// nearest spawn; 10s later it is released so another player can choose it.
+function scheduleIdle(seat) {
+  cancelIdle(seat)
+  const timers = {}
+  timers.retreat = setTimeout(() => {
+    if (idleSeats.get(seat) !== timers || seatTaken(seat)) return
+    if (!retreat(game, seat)) return
+    broadcast()
+    saveNow()
+  }, RETREAT_DELAY_MS)
+  timers.release = setTimeout(() => {
+    if (idleSeats.get(seat) !== timers) return
+    idleSeats.delete(seat)
     if (seatTaken(seat)) return
     depart(game, seat)
     broadcast()
     saveNow()
-  }, RECONNECT_GRACE_MS))
+  }, RETREAT_DELAY_MS + RELEASE_DELAY_MS)
+  idleSeats.set(seat, timers)
 }
 async function chooseSeat(requested) {
   const usable = Number.isInteger(requested) && requested > 0 && requested <= serial
@@ -176,14 +192,14 @@ const server = createServer(async (req, res) => {
     if (res.destroyed) return
     clients.set(token, res)
     seats.set(token, seat)
-    cancelDeparture(seat)
+    cancelIdle(seat)
     res.write('event: seat\ndata: ' + seat + '\n\n')
     res.write('event: session\ndata: ' + token + '\n\n')
     sendCatalog(res)
     res.on('close', () => {
       clients.delete(token)
       seats.delete(token)
-      scheduleDeparture(seat)
+      scheduleIdle(seat)
       broadcast()
       saveNow()
     })

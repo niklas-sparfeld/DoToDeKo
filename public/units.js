@@ -22,12 +22,41 @@ export function clearBuffs(h) {
   h.shield = h.shieldTicks = h.boost = h.boostTicks = h.haste = h.hasteTicks = 0
 }
 
+function spawnSites(end, width) {
+  return [end - 2, end - 1, end - 3, end - 2 - width, end - 2 + width, end]
+}
+
+function spawnOpen(g, h, i, paths) {
+  return paths[i] >= 0 && !g.allies.some(u => u.structure && u.i === i) &&
+    !g.party.some(p => p !== h && !p.respawn && p.i === i)
+}
+
 export function revive(g, h) {
   const end = sectorEnd(g)
   const paths = walkRoute(g)
-  const sites = [end - 2, end - 1, end - 3, end - 2 - g.width, end - 2 + g.width, end]
-  const i = sites.find(i => paths[i] >= 0 && !g.allies.some(u => u.structure && u.i === i) &&
-    !g.party.some(p => p !== h && !p.respawn && p.i === i))
+  const i = spawnSites(end, g.width).find(i => spawnOpen(g, h, i, paths))
   Object.assign(h, station(i ?? end, g.width), { hp: heroStats(h).hp })
+  clearBuffs(h)
+}
+
+export function retreatHero(g, h) {
+  const [a, b] = Number.isFinite(h.a) ? [h.a, h.b] : [x(h.i, g.width), y(h.i, g.width)]
+  const depths = g.mode === 'journey' ? Array.from({ length: g.frontier }, (_, n) => n + 1) : [g.frontier]
+  let site, nearest = Infinity
+  for (const depth of depths) {
+    const end = sectorEnd(g, depth), paths = walkRoute(g, end)
+    for (const i of spawnSites(end, g.width)) {
+      if (!spawnOpen(g, h, i, paths)) continue
+      const d = Math.hypot(x(i, g.width) - a, y(i, g.width) - b)
+      if (d < nearest) {
+        nearest = d
+        site = i
+      }
+    }
+  }
+  h.orders = []
+  h.respawn = 0
+  clearStatus(h)
+  Object.assign(h, station(site ?? sectorEnd(g), g.width), { hp: heroStats(h).hp })
   clearBuffs(h)
 }

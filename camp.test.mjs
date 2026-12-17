@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, depart, step, snapshotState, restoreState } from './public/game.js'
 import { capture, target } from './public/camp.js'
-import { onward } from './public/state.js'
+import { onward, retreat } from './public/state.js'
 import { areaOf, W, sectorEnd, sectorStart } from './public/world.js'
 import { act } from './tests/helpers.mjs'
 
@@ -29,6 +29,25 @@ test('teams stay even as seats join and disconnect, with bots holding open slots
   for (const f of [...g.party]) depart(g, f.player)
   step(g)
   assert.equal(c.time, 0)
+})
+
+test('idle rangers retreat to their team spawn point', () => {
+  const g = battle(2)
+  const [a, b] = g.party
+  const spawnA = [a.a, a.b], spawnB = [b.a, b.b]
+  Object.assign(a, { a: 15, b: 10, z: 0.68, grounded: false, vz: -0.2, hp: 5, respawn: 12, cooldown: 8 })
+  Object.assign(b, { a: 15, b: 10, hp: 5 })
+  assert.equal(retreat(g, 1), true)
+  assert.equal(retreat(g, 2), true)
+  assert.deepEqual([a.a, a.b], spawnA)
+  assert.deepEqual([b.a, b.b], spawnB)
+  assert.equal(a.player, 1)
+  assert.equal(b.player, 2)
+  assert.equal(a.hp, 100)
+  assert.equal(a.respawn, 0)
+  assert.equal(a.z, 0)
+  assert.equal(a.grounded, true)
+  assert.equal(a.cooldown, 0)
 })
 
 test('camp commands are seat-bound, expire and respect pause, cover and respawns', () => {

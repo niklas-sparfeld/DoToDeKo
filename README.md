@@ -12,7 +12,7 @@ For two devices, stop the local server with Ctrl+C and run `node server.mjs --la
 - Right-click to walk or attack. A right-click on blocked ground or beyond the map sends you to the nearest reachable point. Hold **Space** to follow. Left-clicking empty ground with no tool selected leaves movement orders unchanged.
 - Each wave and siege starts automatically when the planning countdown ends, so build and position quickly. **Pause** freezes the countdown and all combat, and blocks every player's actions globally until someone resumes. Your character is locked in until you redeploy.
 - **H** opens the deployment screen to change your role. During planning the switch takes effect immediately. During combat it gives up your current life: as with ordinary death, your character stays reserved during a five-second countdown. Choose another available character on the deployment screen to release yours or wait to respawn automatically.
-- If nobody is deployed, the run pauses. Disconnecting releases your character after a one-second reconnect window. Refreshing a tab keeps its seat and character; extra connections get a fresh seat.
+- If nobody is deployed, the run pauses. If you disconnect, your character stays reserved: after 5 seconds idle it retreats to the nearest spawn point, and 10 seconds later it is released for another player to choose. Refreshing a tab keeps its seat and character; extra connections get a fresh seat.
 - **Pause** in the top bar freezes the whole run, including countdowns, for every player. While paused, no player can deploy, build, move, fight, change modes or make other game actions until someone resumes.
 
 Run `node --test` for deterministic rules and balance checks.

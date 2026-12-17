@@ -67,6 +67,13 @@ export function releaseRanger(g, player) {
   g.camp.bots.push(f)
 }
 
+export function retreatRanger(g, player) {
+  const f = g.party.find(u => u.player === player && u.type === 'ranger')
+  if (!f) return false
+  spawn(g, f)
+  return true
+}
+
 export function campAction(g, player, kind, type, input) {
   const c = g.camp
   if (c.winner !== null) return 'Battle over'

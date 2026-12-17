@@ -7,14 +7,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { START, W } from './public/game.js'
+import { heroStats } from './public/config.js'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 
-function startServer(stateFile) {
+function startServer(stateFile, env = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ['server.mjs'], {
       cwd: root,
-      env: { ...process.env, PORT: '0', BRAMBLEWATCH_STATE: stateFile },
+      env: { ...process.env, PORT: '0', BRAMBLEWATCH_STATE: stateFile, ...env },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     let output = ''
@@ -169,6 +170,46 @@ test('server keeps a seat and character across a page reload', async () => {
   }
 })
 
+test('server retreats an idle character before freeing it after the grace periods', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, tab
+  const waitFor = async check => {
+    for (let n = 0; n < 400; n++) {
+      if (check()) return
+      await new Promise(resolve => setTimeout(resolve, 10))
+    }
+    throw new Error('Timed out waiting for saved state')
+  }
+  const savedHero = () => JSON.parse(readFileSync(stateFile, 'utf8')).game.party.find(p => p.player === 1)
+  try {
+    server = await startServer(stateFile, { BRAMBLEWATCH_RETREAT_MS: '100', BRAMBLEWATCH_RELEASE_MS: '1000' })
+    tab = await connect(server.port)
+    assert.equal(await action(server.port, tab.token, { kind: 'deploy', type: -1 }), 204)
+    assert.equal(await action(server.port, tab.token, { kind: 'move', i: START + 6 }), 204)
+    assert.ok(savedHero().destination)
+
+    tab.close()
+    await waitFor(() => savedHero() && !savedHero().destination)
+    const retreated = savedHero()
+    assert.equal(retreated.hp, heroStats(retreated).hp)
+    assert.deepEqual(retreated.orders, [])
+    tab = await connect(server.port, 1)
+    assert.equal(tab.seat, 1)
+    assert.ok(tab.snapshot.party.some(p => p.player === 1))
+
+    tab.close()
+    await waitFor(() => !savedHero())
+    tab = await connect(server.port, 1)
+    assert.equal(tab.seat, 1)
+    assert.ok(!tab.snapshot.party.some(p => p.player === 1))
+  } finally {
+    tab?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('server persists construction charges across combat sales, disconnects and restarts', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
@@ -180,8 +221,9 @@ test('server persists construction charges across combat sales, disconnects and 
     }
     throw new Error('Timed out waiting for saved state')
   }
+  const idleEnv = { BRAMBLEWATCH_RETREAT_MS: '50', BRAMBLEWATCH_RELEASE_MS: '100' }
   try {
-    server = await startServer(stateFile)
+    server = await startServer(stateFile, idleEnv)
     tab = await connect(server.port)
     assert.equal(await action(server.port, tab.token, { kind: 'mode', mode: 'ruins' }), 204)
     assert.equal(await action(server.port, tab.token, { kind: 'deploy', type: -1 }), 204)
@@ -194,7 +236,7 @@ test('server persists construction charges across combat sales, disconnects and 
     saved.game.phase = 'play'
     saved.game.countdown = 0
     writeFileSync(stateFile, JSON.stringify(saved))
-    server = await startServer(stateFile)
+    server = await startServer(stateFile, idleEnv)
     tab = await connect(server.port, 1)
     assert.equal(tab.seat, 1)
     assert.equal(await action(server.port, tab.token, { kind: 'sell', i: pad }), 204)
@@ -205,7 +247,7 @@ test('server persists construction charges across combat sales, disconnects and 
     tab.close()
     await waitFor(() => JSON.parse(readFileSync(stateFile, 'utf8')).game.party.length === 0)
     await stopServer(server)
-    server = await startServer(stateFile)
+    server = await startServer(stateFile, idleEnv)
     tab = await connect(server.port, 1)
     assert.equal(tab.seat, 1)
     assert.equal(tab.snapshot.party.length, 0)

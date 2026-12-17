@@ -1,9 +1,9 @@
 import { rules, heroStats, saveHeroProgress, normalizeHeroProgress } from './config.js'
-import { newCamp, releaseRanger } from './camp.js'
+import { newCamp, releaseRanger, retreatRanger } from './camp.js'
 import { setupLane } from './lane.js'
 import { W, H, randomSeed, areaAt, sectorStart, sectorEnd, localTile, sectorOf, lanePath } from './world.js'
 import { routeFor } from './pathing.js'
-import { halt, clearStatus, clearBuffs } from './units.js'
+import { halt, clearStatus, clearBuffs, retreatHero } from './units.js'
 
 export const modes = ['journey', 'ravine', 'forest', 'ruins', 'camp']
 // Journey checkpoints live outside the serialized state. Each area reveal saves
@@ -301,6 +301,13 @@ export function restoreCheckpoint(g) {
 // All players share one world. These helpers remain for callers that used
 // the old per-area queries.
 export const location = g => g
+export function retreat(g, player) {
+  if (g.camp) return retreatRanger(g, player)
+  const h = g.party.find(p => p.player === player)
+  if (!h) return false
+  retreatHero(g, h)
+  return true
+}
 export function depart(g, player) {
   if (g.camp) releaseRanger(g, player)
   for (const h of g.party) if (h.player === player) saveHeroProgress(g, h)
