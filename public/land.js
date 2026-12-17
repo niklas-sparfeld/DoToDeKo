@@ -1,4 +1,4 @@
-import { Batch, gate, unit, paint } from './voxels.js'
+import { Batch, gate, unit, paint, random, casting, vane } from './voxels.js'
 import { W, H, x, y, pads, START, END, sectorMap, seededRandom, hashSeed } from './world.js'
 
 export const ravineClay = '#bb7551'
@@ -178,20 +178,75 @@ function getLand(seed, area, depth, savedLane, routeVersion) {
   return { map, land }
 }
 
-function ruin(b, depth) {
-  b(0, 0, 0, 31, 4, 30, '#736556')
-  for (const x of [-10, 10]) for (const z of [-10, 10]) {
-    const courses = z > 0 ? 2 : x < 0 ? 5 : depth === 2 ? 10 : 6
-    for (let k = 0; k < courses; k++)
-      b(x, 4 + k * 5, z, k % 2 ? 9 : 11, 5, 10, k % 2 ? '#a9997a' : '#c9bd97')
-    b(x, 4 + courses * 5, z, 12, 3, 11, '#758245')
+export function ruin(b, depth) {
+  const brass = '#e3b45e', ash = '#37313a', timber = '#70422c', moss = '#74943f'
+  const r = random(130 + depth)
+  b(0, 0, 0, 31, 3, 31, '#66594e')
+  for (let x = -12; x <= 12; x += 8)
+    for (let z = -12; z <= 12; z += 8)
+      b(x, 3, z, 7.7, 1, 7.7, '#aa9173', 0.7 + r(5) / 10)
+
+  function pier(x, z, courses) {
+    for (let i = 0; i < courses; i++)
+      b(x, 4 + i*4, z, 8 + r(3), 4, 8 + r(3), '#b2a288', 0.7 + r(6) / 10)
+    const top = 4 + courses*4
+    b(x, top, z, 10, 2, 10, moss)
+    for (let i = 0; i < 3; i++)
+      b(x - 3 + i*3, top - 2, z + 3.5, 2, 3 + r(3), 3, '#4d7639')
   }
-  b(0, 24, -10, 28, 4, 8, '#65452e')
-  b(-10, 27, -10, 2, 28, 2, '#452e21')
-  b(-3, 44, -10, 13, 10, 2, '#b5492a')
-  b(-4, 46, -9, 3, 6, 2, '#ffdc87')
-  b(0, 4, 1, 12, 6, 13, '#49352a')
-  b(0, 10, 1, 11, 2, 10, depth === 3 ? '#ff8736' : '#ffe3a2')
+  pier(-11, -11, depth === 2 ? 3 : 6)
+  pier(11, -11, depth === 3 ? 5 : 2)
+  pier(-11, 11, 1)
+  for (let i = 0; i < 10; i++)
+    b(r(25) - 12, 4, 10 + r(5), 2 + r(4), 1 + r(3), 3, r(3) ? '#998875' : moss)
+
+  if (depth === 1) {
+    // Splintered watch platform, hanging ladder and loose hearthstone.
+    b(10, 10, -10, 4, 18, 4, timber)
+    b(0, 27, -10, 30, 3, 5, timber)
+    for (let i = -3; i <= 3; i++) b(i*4, 30, -10, 3.8, 2, 8 + r(5), '#b67e50')
+    for (const x of [-10, -4]) b(x, 8, -4, 1, 25, 1, timber)
+    for (let i = 0; i < 6; i++) b(-7, 10 + 4*i, -4, 7, 1, 2, '#d6a467')
+    b(-12, 32, -11, 2, 16, 2, timber)
+    b(-6, 38, -11, 11, 8, 1, '#ac4932')
+    b(-7, 39, -11, 2, 6, 1.4, brass)
+    b(2, 4, 3, 15, 3, 12, ash)
+    b(2, 7, 3, 12, 1, 9, '#e34c20')
+    for (let i = 0; i < 3; i++) b(i*3 - 1, 8, 3, 2, 2 + r(4), 4, '#ffbe49')
+    b(11, 4, 3, 6, 6, 12, '#c5b194')
+  } else if (depth === 2) {
+    // The broken roof lies on its side, its copper ribs still framing the lens.
+    for (let i = 0; i < 5; i++)
+      b(2, 4 + i*2, -10 + i*4, 20 - i*3, 5, 4, '#38768a')
+    for (const x of [-7, 11]) {
+      b(x, 4, 0, 3, 4, 28, timber)
+      for (let i = 0; i < 5; i++) b(x, 7 + 3*i, 9 - i*3, 3, 4, 4, brass)
+    }
+    b(2, 8, 7, 8, 8, 8, '#74b9ce')
+    b(2, 16, 7, 5, 2, 5, '#d4ffff')
+    b(0, 4, -6, 4, 17, 4, timber)
+    vane(b, 0, 21, -6)
+  } else {
+    // Soot-black flue, iron-bound doors and the smith's casting bench.
+    for (let i = 0; i < 8; i++)
+      b(7, 23 + i*4, -10, 10, 4, 10, i % 2 ? '#813f30' : '#9d5136')
+    b(7, 55, -10, 13, 3, 12, ash)
+    b(7, 58, -10, 8, 0.1, 7, '#171725')
+    b(0, 4, -9, 18, 19, 9, ash)
+    b(0, 5, -4, 10, 12, 2, '#b93c1c')
+    b(0, 5, -3, 6, 7, 1, '#ffbb48')
+    b(0, 21, -7, 27, 4, 12, '#a95837')
+    for (const x of [-8, 8]) {
+      b(x, 4, -2, 5, 16, 4, ash)
+      for (const h of [6, 16]) b(x, h, -2, 6, 2, 5, '#747079')
+    }
+    for (let i = 0; i < 9; i++)
+      b(-11 + Math.sin(i)*2, 26 - i*2, -3, 4, 3, 4, i % 2 ? moss : '#385f34')
+    b(3, 4, 9, 21, 6, 8, timber)
+    casting(b, 8, 10, 9)
+    b(-2, 10, 9, 8, 1, 6, '#ba7950')
+    b(-2, 11, 9, 5, 0.1, 4, ash)
+  }
 }
 
 function sunkenVerge(b, r, count, zMin = -14, zMax = 14) {
@@ -660,7 +715,14 @@ function grassland(batch, towers, map, land) {
       const base = ground(tx + (a + k * 3) / unit, ty + (d + k) / unit) * unit
       b(a + k * 3, base - 1, d + k, 1, height + 1, 1, '#586b32')
       b(a + k * 3 + 1, base + 1, d + k, 2, 1, 1, '#a4ab52')
-      if (bloom) b(a + k * 3, base + height, d + k, 2, 1, 2, petal)
+      if (bloom) {
+        b(a + k * 3, base + height, d + k, 3, 1, 1, petal)
+        b(a + k * 3, base + height, d + k, 1, 1, 3, petal)
+        b(a + k * 3, base + height + 1, d + k, 1, 0.5, 1, '#ffce67')
+      } else if (id % 5 === 0) {
+        b(a + k * 3, base + height, d + k, 3, 2, 3, '#b64328')
+        b(a + k * 3, base + height + 2, d + k, 1, 0.3, 1, '#f2dfaf')
+      }
     }
   }
   return ground

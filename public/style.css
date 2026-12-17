@@ -1341,6 +1341,15 @@ body:has(#camp:not([hidden])) #toast { z-index: 6 }
 #entryText::first-letter { font-size: 1.6em; color: #953f20; line-height: 1 }
 #finding, #planList p { padding: 12px 6px; border-block: 1px solid #ad8b54; margin: 0 0 15px; font: 14px/1.45 system-ui }
 #planList { margin-top: 16px }
+#planList svg {
+  float: right;
+  width: min(20%, 76px);
+  margin-left: 8px;
+  fill: none;
+  stroke: #684023;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
 #journal strong { color: #784020; font: bold 19px/1.5 Georgia, serif }
 @media (max-width: 460px), (max-height: 700px) {
   #journal { font-size: 15px; padding: 18px }

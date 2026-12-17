@@ -1,19 +1,19 @@
 [
   {
     "title": "The Ravine", "day": 1, "site": "Abandoned outpost",
-    "text": "My grandmother used to count the watchfires from her window. One night, she said, every light went out at once.\n\nTonight we sleep beneath the first of those towers. Under a loose hearthstone I found a carpenter’s drawings and a rubbing of the strange marks on the embers. We have just enough daylight to try them.",
+    "text": "My grandmother used to count the watchfires from her window. One night, she said, every light went out at once.\n\nTonight we sleep beneath the first of those towers. The ladder still reaches a few boards of the old deck. Under a loose hearthstone I found a carpenter’s drawings and a rubbing of the strange marks on the embers. We have just enough daylight to try them.",
     "reward": "Watchtower & Ember", "hint": "Build along the bends. Watchtowers pick off runners. Ember burns groups.",
     "towers": 2, "levels": 1, "scale": 0.1, "characters": ["builder"]
   },
   {
     "title": "Mosswood Pass", "day": 7, "site": "Fallen observatory",
-    "text": "I took the long line of stones under the oak for a wall. Then our carpenter found the weather vane at the far end. Imagine how tall it stood!\n\nShe traced the joints in charcoal. With those braces we could raise a Spire above the canopy, or add another storey to the towers we already have.\n\nOn the way back we noticed two thin trails slipping north and south under the trees, too narrow for wagons. Whatever the Wardens hid out there, the canopy keeps it hidden until you walk close.",
+    "text": "I took the long line of stones under the oak for a wall. Then our carpenter found the weather vane at the far end. Imagine how tall it stood!\n\nShe traced the braces around the blue lens in charcoal. With those braces we could raise a Spire above the canopy, or add another storey to the towers we already have.\n\nOn the way back we noticed two thin trails slipping north and south under the trees, too narrow for wagons. Whatever the Wardens hid out there, the canopy keeps it hidden until you walk close.",
     "reward": "Spire & level II upgrades", "hint": "Try a Spire on high ground. Select a tower and press Q to upgrade. When you can spare a defender, walk the hidden side trails.",
     "towers": 3, "levels": 2, "scale": 0.18, "characters": ["builder"]
   },
   {
     "title": "The Old Foundry", "day": 12, "site": "Ivy-covered forge",
-    "text": "The iron doors took six of us to shift. Inside, a row of moulds lay ready for the pour. Our smith pressed clay into one and held the casting against a tower joint. A perfect fit.\n\nOn the workbench, in a hand still legible beneath the soot, someone had written three names. Rowan. Vela. Bram.",
+    "text": "The iron doors took six of us to shift. Inside, a row of moulds lay ready for the pour. Our smith pressed clay into one and held the casting against a tower joint. A perfect fit. Two brass bands held the iron shoe in place.\n\nOn the workbench, in a hand still legible beneath the soot, someone had written three names. Rowan. Vela. Bram.",
     "reward": "Level III upgrades", "hint": "Reinforce your strongest positions before the last wave.",
     "towers": 3, "levels": 3, "scale": 0.24, "characters": ["builder"]
   },
