@@ -109,6 +109,10 @@ During combat, press **Q**, **W**, **E** or **R** or select an icon, then left-c
 
 During planning, cycle one free item per hero with **I**. Fang boosts physical attacks and skills, Prism boosts magic, Shell adds armor. Pick a matching item before the countdown ends. The top bar shows the current selection.
 
+## Balance simulation
+
+Run `node balance/cli.mjs` for a deterministic headless pass with AI players covering forest and ravine defense builds, co-op hero defense, Sunken Road heroes and lane teams, Timberwatch bots and full Journey campaigns. It prints per-scenario win rates, hearts, timings, towers and gold, compares against the committed `balance/baseline.json`, and appends local history for trends. Use `--suite quick`, `--suite full`, `--waves`/`--frontiers` for long-horizon runs, `--details`, `--check`, `--update-baseline` and `--trend`. See [docs/balance-simulation.md](docs/balance-simulation.md) for the design, metrics and workflow.
+
 ## Changing the game
 
 Edit [the JSON files](config/README.md) while playing. Run `node catalog.mjs` to validate. **Play again** applies valid edits to everyone. The current round keeps its rules. A failed reload keeps the last valid set and logs the error on the server. Startup requires valid files.

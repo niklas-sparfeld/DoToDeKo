@@ -3,3 +3,4 @@
 .bramblewatch-server.pid
 .env
 .certs/
+.bramblewatch-balance-history.jsonl

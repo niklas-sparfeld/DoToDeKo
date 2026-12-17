@@ -1,0 +1,330 @@
+// Deterministic headless match runner and aggregation for balancing.
+import { fresh } from '../public/state.js'
+import { step } from '../public/sim.js'
+import { rules } from '../public/config.js'
+import { defaultPolicy, createBot } from './bot.mjs'
+
+const round = (value, digits = 3) => {
+  const factor = 10 ** digits
+  return Math.round(value * factor) / factor
+}
+const mean = (values) => values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : 0
+const median = (values) => {
+  if (!values.length) return 0
+  const sorted = [...values].sort((a, b) => a - b)
+  const mid = Math.floor(sorted.length / 2)
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+}
+
+function towerSummary(towers) {
+  const byType = {}, byLevel = {}
+  let investment = 0
+  for (const t of towers) {
+    byType[t.type] = (byType[t.type] ?? 0) + 1
+    byLevel[t.level] = (byLevel[t.level] ?? 0) + 1
+    investment += t.spent ?? 0
+  }
+  return { count: towers.length, byType, byLevel, investment }
+}
+
+function partySummary(party) {
+  return party.map((p) => ({
+    player: p.player,
+    type: p.type,
+    level: p.level ?? 1,
+    hp: Math.round(p.hp ?? 0),
+  }))
+}
+
+function capturePre(g) {
+  return {
+    phase: g.phase, wave: g.wave, frontier: g.frontier, area: g.area, depth: g.depth,
+    hp: g.hp, gold: g.gold, discovered: g.discovered, reward: g.reward,
+    relics: [...g.relics],
+    towers: g.towers.map((t) => ({ i: t.i, type: t.type, level: t.level, spent: t.spent ?? 0 })),
+    party: partySummary(g.party),
+    camp: g.camp ? { winner: g.camp.winner, score: [...g.camp.score], time: g.camp.time } : null,
+  }
+}
+
+function makeBots(job, policy) {
+  if (Array.isArray(job.players) && job.players.length) {
+    return job.players.map((entry, index) => {
+      const seat = entry.seat ?? index + 1
+      const hero = entry.hero ?? job.hero ?? 0
+      const role = entry.role === 'hero' ? hero : entry.role
+      return createBot({ ...policy, hero }, { seat, role })
+    })
+  }
+  return [createBot(policy, { seat: 1 })]
+}
+
+function defaultTicks(job) {
+  if (job.maxTicks) return job.maxTicks
+  switch (job.mode) {
+    case 'ruins': return 25000
+    case 'camp': return 5000
+    case 'journey': return 12000 * (job.frontiers ?? 5) + 10000
+    default: return 6000 * (job.waves ?? 4) + 2000
+  }
+}
+
+// Run one complete headless match. Every bot decision goes through `act`;
+// the runner only observes state transitions and records metrics.
+export function runMatch(job) {
+  const mode = job.mode
+  const seed = job.seed ?? 1
+  const wavesTarget = job.waves ?? 4
+  const frontiersTarget = job.frontiers ?? 5
+  const policy = defaultPolicy({ ...(job.policy ?? {}), hero: job.hero ?? job.policy?.hero ?? 0 })
+  const g = fresh(mode, 1, seed)
+  const bots = makeBots(job, policy)
+  const maxTicks = defaultTicks(job)
+  const startDepth = g.depth
+  const waves = []
+  const areas = []
+  let outcome = null
+  let failure = null
+  let campResult = null
+  let endPre = null
+  let ticks = 0
+  let maxHeroLevel = 0
+
+  let areaStartTick = 0
+  let areaStartHp = g.hp
+  let areaStartGold = g.gold
+  let waveStartTick = 0
+  let waveStartHp = g.hp
+
+  const updateHeroLevel = () => {
+    for (const p of g.party) {
+      if (Number.isInteger(p.type) && p.type >= 0)
+        maxHeroLevel = Math.max(maxHeroLevel, p.level ?? 1)
+    }
+  }
+
+  for (; ticks < maxTicks;) {
+    const pre = capturePre(g)
+    updateHeroLevel()
+    for (const bot of bots) bot.act(g)
+    step(g)
+    ticks++
+    const tick = ticks
+    const frontierChanged = g.frontier !== pre.frontier
+
+    // Record completed defense waves, including partial waves that end in a loss.
+    if (pre.phase === 'play' && pre.area !== 'ruins' && pre.area !== 'camp' &&
+        (g.phase === 'plan' || frontierChanged || g.phase === 'lost')) {
+      waves.push({
+        frontier: pre.frontier, area: pre.area, wave: pre.wave,
+        ticks: Math.max(1, tick - waveStartTick),
+        hpLost: Math.max(0, waveStartHp - g.hp),
+        hpAfter: g.hp,
+        goldAfter: g.gold,
+        towers: g.towers.length,
+        cleared: g.phase !== 'lost',
+      })
+    }
+    if (pre.phase === 'plan' && g.phase === 'play' && g.area !== 'ruins' && g.area !== 'camp') {
+      waveStartTick = tick
+      waveStartHp = g.hp
+    }
+
+    // Record area completions as Journey advances (including Timberwatch).
+    if (mode === 'journey' && frontierChanged) {
+      areas.push({
+        frontier: pre.frontier,
+        area: pre.area,
+        ticks: tick - areaStartTick,
+        hpStart: areaStartHp,
+        hpEnd: g.hp,
+        hpLost: Math.max(0, areaStartHp - g.hp),
+        goldStart: areaStartGold,
+        goldEnd: g.gold,
+        towers: towerSummary(pre.towers),
+        party: pre.party.map((p) => ({ player: p.player, type: p.type, level: p.level })),
+        relics: [...g.relics],
+        camp: pre.area === 'camp'
+          ? (pre.camp ? { ...pre.camp, score: [...pre.camp.score] } : null)
+          : null,
+      })
+      areaStartTick = tick
+      areaStartHp = g.hp
+      areaStartGold = g.gold
+    }
+
+    // Victory/loss detection.
+    if (mode === 'ruins') {
+      if (g.depth > startDepth) {
+        outcome = 'win'
+        endPre = pre
+        for (const p of pre.party)
+          if (Number.isInteger(p.type) && p.type >= 0)
+            maxHeroLevel = Math.max(maxHeroLevel, p.level ?? 1)
+        break
+      }
+      if (g.phase === 'lost') {
+        outcome = 'loss'
+        failure = { area: 'ruins', cause: 'nexus' }
+        endPre = pre
+        break
+      }
+    } else if (mode === 'camp') {
+      if (g.camp?.winner != null) {
+        campResult = { winner: g.camp.winner, score: [...g.camp.score], time: g.camp.time }
+        outcome = g.camp.winner === 0 ? 'win' : 'loss'
+        break
+      }
+    } else if (mode === 'journey') {
+      if (g.phase === 'lost') {
+        outcome = 'loss'
+        failure = { frontier: g.frontier, area: g.area, wave: g.wave, cause: 'hearts' }
+        endPre = pre
+        break
+      }
+      if (g.camp && g.camp.winner === 1) {
+        outcome = 'loss'
+        failure = { frontier: g.frontier, area: 'camp', wave: 0, cause: 'camp' }
+        endPre = pre
+        break
+      }
+      if (g.frontier > frontiersTarget) {
+        outcome = 'win'
+        break
+      }
+    } else {
+      if (g.phase === 'lost') {
+        outcome = 'loss'
+        failure = { frontier: 1, area: g.area, wave: g.wave, cause: 'hearts' }
+        endPre = pre
+        break
+      }
+      if (g.phase === 'plan' && g.wave >= wavesTarget) {
+        outcome = 'win'
+        break
+      }
+    }
+  }
+  updateHeroLevel()
+  if (!outcome) {
+    outcome = 'timeout'
+    failure = { frontier: g.frontier, area: g.area, wave: g.wave, cause: 'timeout' }
+  } else if (outcome === 'loss' && mode === 'camp' && g.camp) {
+    failure = { area: 'camp', cause: 'camp', winner: g.camp.winner }
+  }
+
+  const final = endPre ?? capturePre(g)
+  const finalTowers = final.towers
+  const finalParty = final.party
+  const finalCamp = campResult ?? (g.camp ? { winner: g.camp.winner, score: [...g.camp.score], time: g.camp.time } : null)
+  const reached = {
+    frontier: final.frontier,
+    area: final.area,
+    wave: final.wave,
+    depth: final.depth,
+    frontiersCleared: areas.length,
+  }
+  if (mode === 'camp' || final.area === 'camp') {
+    if (finalCamp) {
+      reached.campWinner = finalCamp.winner
+      reached.campScore = [...finalCamp.score]
+      reached.campTime = finalCamp.time
+    }
+  }
+  const result = {
+    id: job.scenario ?? job.id ?? mode,
+    scenario: job.scenario ?? job.id ?? mode,
+    kind: job.kind ?? mode,
+    mode,
+    seed,
+    strategy: job.strategy ?? null,
+    hero: Number.isInteger(job.hero) ? job.hero : null,
+    heroName: job.heroName ?? null,
+    players: Array.isArray(job.players) ? job.players.length : 1,
+    outcome,
+    ticks,
+    seconds: round(ticks / 20, 2),
+    reached,
+    failures: failure,
+    hpEnd: final.hp,
+    hpStart: rules.wave.hearts,
+    heartsLost: Math.max(0, rules.wave.hearts - final.hp),
+    goldEnd: final.gold,
+    goldStart: rules.wave.gold,
+    towers: towerSummary(finalTowers),
+    party: finalParty,
+    heroLevel: maxHeroLevel,
+    relics: final.relics,
+    waves,
+    areas,
+    camp: finalCamp ? { ...finalCamp, score: [...finalCamp.score] } : null,
+    bots: bots.length,
+  }
+  return result
+}
+
+function failureLabel(result) {
+  if (result.outcome === 'win') return null
+  const f = result.failures ?? {}
+  if (result.mode === 'journey' || result.mode === 'camp' || result.mode === 'ruins') {
+    if (result.outcome === 'timeout') return `timeout@${f.area ?? '?'}${f.frontier ? ':' + f.frontier : ''}`
+    if (f.area === 'camp') return `camp@${f.frontier ?? '?'}`
+    if (f.area === 'ruins') return `ruins:${f.cause ?? 'loss'}`
+    return `${f.area ?? '?'}:${f.cause ?? 'loss'}@f${f.frontier ?? '?'}:w${(f.wave ?? 0) + 1}`
+  }
+  if (result.outcome === 'timeout') return 'timeout'
+  if (result.mode === 'camp') return f.cause ?? 'camp'
+  return `wave${(f.wave ?? 0) + 1}`
+}
+
+// Aggregate runs by scenario key. Summary fields are kept stable for baseline
+// diffs and history trends.
+export function aggregate(runs) {
+  const groups = new Map()
+  for (const run of runs) {
+    if (!groups.has(run.scenario)) groups.set(run.scenario, [])
+    groups.get(run.scenario).push(run)
+  }
+  const summary = {}
+  for (const [key, group] of [...groups.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    const n = group.length
+    const wins = group.filter((r) => r.outcome === 'win').length
+    const failures = {}
+    for (const r of group) {
+      const label = failureLabel(r)
+      if (label) failures[label] = (failures[label] ?? 0) + 1
+    }
+    const entry = {
+      kind: group[0].kind,
+      runs: n,
+      wins,
+      losses: group.filter((r) => r.outcome === 'loss').length,
+      timeouts: group.filter((r) => r.outcome === 'timeout').length,
+      winRate: round(wins / n, 4),
+      meanHearts: round(mean(group.map((r) => r.hpEnd)), 3),
+      minHearts: Math.min(...group.map((r) => r.hpEnd)),
+      meanHeartsLost: round(mean(group.map((r) => r.heartsLost)), 3),
+      meanTicks: round(mean(group.map((r) => r.ticks)), 1),
+      medianTicks: round(median(group.map((r) => r.ticks)), 1),
+      meanSeconds: round(mean(group.map((r) => r.ticks)) / 20, 2),
+      meanGold: round(mean(group.map((r) => r.goldEnd)), 2),
+      meanTowers: round(mean(group.map((r) => r.towers.count)), 2),
+      meanTowerInvestment: round(mean(group.map((r) => r.towers.investment)), 2),
+      meanHeroLevel: round(mean(group.map((r) => r.heroLevel)), 3),
+      meanFrontier: round(mean(group.map((r) => r.reached.frontier)), 2),
+      meanFrontiersCleared: round(mean(group.map((r) => r.reached.frontiersCleared)), 2),
+      meanWave: round(mean(group.map((r) => r.reached.wave)), 2),
+      failureCounts: failures,
+      seeds: [...new Set(group.map((r) => r.seed))].sort((a, b) => a - b),
+    }
+    if (group[0].kind === 'camp' || group.some((r) => r.kind === 'camp')) {
+      const team0Wins = group.filter((r) => (r.camp?.winner ?? r.reached.campWinner) === 0).length
+      entry.campTeam0Wins = team0Wins
+      entry.meanCampTime = round(mean(group.filter((r) => r.camp).map((r) => r.camp.time)), 1)
+      const diff = group.filter((r) => r.camp).map((r) => r.camp.score[0] - r.camp.score[1])
+      entry.meanCampScoreDiff = round(mean(diff), 1)
+    }
+    summary[key] = entry
+  }
+  return summary
+}

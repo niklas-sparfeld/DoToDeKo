@@ -1,6 +1,6 @@
 # Content edits
 
-Use plain JSON and run `node catalog.mjs` from the project root. Then run `node --test` for regressions and balance checks. Some tests assert the shipped prices, stats and winning layout. An intentional rebalance may change those outcomes.
+Use plain JSON and run `node catalog.mjs` from the project root. Then run `node --test` for regressions and balance checks. Some tests assert the shipped prices, stats and winning layout. An intentional rebalance may change those outcomes. For a headless AI pass across defense, Sunken Road, Timberwatch and Journey, run `node balance/cli.mjs --suite quick` (see `docs/balance-simulation.md`).
 
 The server reads all five files together on startup and replay. It sends validated rules to new connections and to every player on replay. A rejected edit leaves the previous catalog active. There is no client write API or in-game agent.
 

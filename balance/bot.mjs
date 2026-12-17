@@ -1,0 +1,519 @@
+// Headless AI players for balance runs. Bots only observe game state and issue
+// ordinary validated `act` commands (never mutate `g` directly), so they play
+// through the same rules as browser clients and the server.
+import {
+  rules, skill, skillDef, skillRank, towerStats, currentWave,
+} from '../public/config.js'
+import { act, preview, towerTotals } from '../public/actions.js'
+import { allowance, usedBuilds } from '../public/state.js'
+import { heroesAvailable, pending, ruinTile, towerLimit } from '../public/expedition.js'
+import {
+  W, H, x, y, cell, buildableAt, specialAt, sectorStart, sectorEnd, sectorOf, position, globalTile,
+} from '../public/world.js'
+import { botMove } from '../public/camp-ai.js'
+
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
+const distance = (a, b, c, d) => Math.hypot(a - c, b - d)
+
+const DEFAULT_SKILL_ORDER = [3, 0, 1, 2]
+const DEFAULT_RELIC_ORDER = [1, 2, 0]
+
+export function defaultPolicy(overrides = {}) {
+  return {
+    name: 'balanced',
+    towerWeights: [1, 1, 1],
+    upgradeBias: 1,
+    relicOrder: DEFAULT_RELIC_ORDER,
+    hero: 0,
+    skillOrder: DEFAULT_SKILL_ORDER,
+    items: null,
+    buildDuringCombat: true,
+    castOrder: [3, 2, 1, 0],
+    defenseMargin: 2.2,
+    diversity: 0,
+    ...overrides,
+  }
+}
+
+// Pick an item matching the hero's main damage channel. Fang boosts physical,
+// Prism boosts magic.
+export function itemForHero(type, policy) {
+  if (policy.items && policy.items[type] != null) return policy.items[type]
+  const base = rules.loadouts.heroes[type]
+  if (!base || !rules.loadouts.items.length) return 0
+  if ((base.magic ?? 0) > (base.attack ?? 0))
+    return rules.loadouts.items.findIndex((it) => it.magic > 0)
+  return rules.loadouts.items.findIndex((it) => it.attack > 0)
+}
+
+function pathTiles(g, next = g.next) {
+  const area = g.area
+  if (area === 'ruins') {
+    const depth = g.mode === 'journey' ? g.frontier : 1
+    const path = []
+    for (let col = 1; col < W - 1; col++) path.push(globalTile(g, 10 * W + col, depth))
+    return path
+  }
+  const start = sectorStart(g), end = sectorEnd(g)
+  const path = []
+  const seen = new Set()
+  let at = start
+  while (at >= 0 && at < next.length && !seen.has(at)) {
+    seen.add(at)
+    if (at === end) break // reaching the keep removes raiders before towers fire
+    path.push(at)
+    at = next[at]
+  }
+  return path
+}
+
+function waveProfile(g) {
+  if (g.area === 'ruins') {
+    const e = rules.wave.enemies
+    const parts = [e.raider, e.guard].filter(Boolean)
+    const count = parts.length || 1
+    const armor = parts.reduce((sum, v) => sum + (v.armor ?? 0), 0) / count
+    const resist = parts.reduce((sum, v) => sum + (v.resist ?? 0), 0) / count
+    const speed = parts.reduce((sum, v) => sum + v.speed, 0) / count
+    return {
+      armor, resist, speed: speed || 0.07,
+      interval: rules.wave.lane.interval, count: 12,
+    }
+  }
+  const wave = currentWave(g)
+  let count = 0, armor = 0, resist = 0, speed = 0
+  for (const id of wave.pattern) {
+    const stats = rules.wave.enemies[id]
+    if (!stats) continue
+    count++
+    armor += stats.armor ?? 0
+    resist += stats.resist ?? 0
+    speed += stats.speed
+  }
+  count ||= 1
+  return {
+    armor: armor / count, resist: resist / count,
+    speed: (speed / count) || 0.075, interval: wave.interval,
+    count: wave.pattern.length * wave.repeats,
+  }
+}
+
+// Total raw HP the next/current wave sends at the keep, using the same scaling
+// formula as the simulation so economy decisions track catalog changes.
+function waveThreat(g) {
+  if (g.area === 'ruins') return 0
+  const wave = currentWave(g)
+  const count = wave.pattern.length * wave.repeats
+  const cycle = ['forest', 'ravine'].includes(g.mode) ? Math.floor(g.wave / rules.wave.forest.length) : 0
+  const scale = wave.minionScale *
+    (g.discovered != null && g.frontier <= 3 ? rules.journal[g.frontier - 1].scale : 1)
+  let total = 0
+  for (let n = 0; n < count; n++) {
+    const id = wave.pattern[n % wave.pattern.length]
+    const stats = rules.wave.enemies[id]
+    if (!stats) continue
+    const hp = stats.hp + Math.floor(n / wave.pattern.length) * wave.growth
+    total += Math.max(1, Math.round(hp * scale * (1 + cycle * 0.6)))
+  }
+  return total
+}
+
+function defensePotential(g, profile, path) {
+  let total = 0
+  for (const t of g.towers) total += towerValue(g, t.i, towerStats(t), path, profile)
+  return total
+}
+
+// Expected damage a tower deals to enemies crossing the given route. Greedy
+// build/upgrade choices compare this output per gold spent.
+function towerValue(g, tile, stats, path, profile) {
+  const tileRange = stats.range + (specialAt(g, tile)?.range ?? 0)
+  const tx = x(tile, g.width), ty = y(tile, g.width)
+  let exposure = 0
+  for (const pt of path) {
+    const px = x(pt, g.width), py = y(pt, g.width)
+    if (distance(px, py, tx, ty) > tileRange) continue
+    const terrain = specialAt(g, pt)
+    exposure += 1 / (profile.speed * (terrain?.speed ?? 1))
+  }
+  if (!(exposure > 0)) return 0
+  const damage = ((stats.attack ?? 0) * (100 - profile.armor) + (stats.magic ?? 0) * (100 - profile.resist)) / 100
+  if (!(damage > 0)) return 0
+  let splash = 1
+  if (stats.radius > 0) {
+    const spacing = Math.max(0.5, profile.interval * profile.speed)
+    splash = Math.min(5, 1 + (2 * stats.radius * 0.65) / spacing)
+  }
+  // Total time at least one wave enemy is inside the tower's range. This
+  // captures both long coverage and dense spawns without double-counting.
+  const occupied = Math.min(
+    profile.count * exposure,
+    exposure + Math.max(0, profile.count - 1) * profile.interval,
+  )
+  return damage * splash * (occupied / stats.delay)
+}
+
+// Candidate mazing tile: changing the route can lengthen the path and expose
+// raiders to the new tower (and later towers) longer.
+function candidateRoute(g, h, tile, type) {
+  const current = pathTiles(g)
+  if (!current.includes(tile)) return { path: current, changed: false, next: null }
+  const next = preview(g, tile, type, h)
+  if (typeof next === 'string') return null
+  return { path: pathTiles(g, next), changed: true, next }
+}
+
+function excludedTiles(g, h) {
+  const blocked = new Set()
+  for (const t of g.towers) blocked.add(t.i)
+  for (const h2 of g.party) {
+    if (!h2.active || h2.respawn) continue
+    if (h2.i != null) blocked.add(h2.i)
+    if (h2.to != null) blocked.add(h2.to)
+  }
+  for (const u of g.units) {
+    if (!(u.hp > 0)) continue
+    if (u.i != null) blocked.add(u.i)
+    if (u.to != null) blocked.add(u.to)
+  }
+  for (const u of g.allies) {
+    if (!u.structure || !(u.hp > 0)) continue
+    if (u.i != null) blocked.add(u.i)
+  }
+  if (h?.i != null) blocked.add(h.i)
+  if (h?.to != null) blocked.add(h.to)
+  return blocked
+}
+
+function bestBuild(g, h, policy, profile, failed) {
+  const used = usedBuilds(g, h.player)
+  const canBuild = used < allowance(g)
+  const limit = towerLimit(g)
+  const types = rules.towers
+    .map((_, index) => index)
+    .filter((index) => index < limit && (policy.towerWeights[index] ?? 0) > 0)
+  if (!canBuild || !types.length) return null
+  const path = pathTiles(g)
+  const blocked = excludedTiles(g, h)
+  const sector = g.mode === 'journey' ? g.frontier : 1
+  let maxRange = 0
+  for (const type of types) maxRange = Math.max(maxRange, rules.towers[type].levels[0].range)
+  const nearPath = new Set()
+  for (const pt of path) {
+    const px = x(pt, g.width), py = y(pt, g.width)
+    for (let row = 0; row < H; row++) {
+      for (let col = 0; col < g.width; col++) {
+        const tile = row * g.width + col
+        if (sectorOf(g, tile) !== sector) continue
+        if (distance(col, row, px, py) <= maxRange + 1.5) nearPath.add(tile)
+      }
+    }
+  }
+  const counts = rules.towers.map(() => 0)
+  for (const t of g.towers) counts[t.type] = (counts[t.type] ?? 0) + 1
+  let best = null
+  for (const type of types) {
+    const base = rules.towers[type].levels[0]
+    if (!base || g.gold < base.cost) continue
+    const weight = (policy.towerWeights[type] ?? 1) / (1 + (policy.diversity ?? 0) * counts[type])
+    for (const tile of nearPath) {
+      if (blocked.has(tile) || !buildableAt(g, tile)) continue
+      if (failed?.has(tile + ':' + type)) continue
+      if (g.allies.some((u) => u.structure && u.i === tile)) continue
+      const route = candidateRoute(g, h, tile, type)
+      if (!route) continue
+      const value = towerValue(g, tile, base, route.path, profile)
+      if (!(value > 0)) continue
+      const efficiency = (value * weight) / base.cost
+      if (!best || efficiency > best.efficiency + 1e-12) {
+        best = { kind: 'build', i: tile, type, cost: base.cost, efficiency, route }
+      }
+    }
+  }
+  return best
+}
+
+function bestUpgrade(g, policy, profile, failed) {
+  const path = pathTiles(g)
+  let best = null
+  for (const t of g.towers) {
+    if (failed?.has('up:' + t.i)) continue
+    const totals = towerTotals(g, [t])
+    const cost = totals.cost
+    if (!(cost > 0) || g.gold < cost) continue
+    const def = rules.towers[t.type]
+    const current = towerStats(t)
+    const next = def.levels[t.level + 1]
+    if (!next) continue
+    const now = towerValue(g, t.i, current, path, profile)
+    const after = towerValue(g, t.i, next, path, profile)
+    const gain = after - now
+    if (!(gain > 0)) continue
+    const weight = policy.towerWeights[t.type] ?? 1
+    const efficiency = (gain * weight * policy.upgradeBias) / cost
+    if (!best || efficiency > best.efficiency + 1e-12) {
+      best = { kind: 'upgrade', i: t.i, type: t.type, level: t.level, cost, efficiency }
+    }
+  }
+  return best
+}
+
+function learnSkills(g, seat, h, policy) {
+  if (!h || h.type === -1 || h.respawn) return
+  let points = h.points ?? 0
+  while (points > 0) {
+    let learned = false
+    for (const slot of policy.skillOrder ?? DEFAULT_SKILL_ORDER) {
+      const base = skillDef(h, slot)
+      const unlock = base.unlockLevel ?? 1
+      if ((h.level ?? 1) < unlock) continue
+      if (skillRank(h, slot) >= (base.maxRank ?? 4)) continue
+      if (act(g, { kind: 'learn', slot }, undefined, seat) === undefined) {
+        learned = true
+        points--
+        break
+      }
+    }
+    if (!learned) break
+  }
+}
+
+function equipItem(g, seat, h, policy) {
+  if (!h || h.type < 0 || g.phase !== 'plan') return
+  const desired = itemForHero(h.type, policy)
+  if (desired != null && h.item !== desired) act(g, { kind: 'equip', type: desired }, undefined, seat)
+}
+
+function chooseRelic(g, policy) {
+  const order = policy.relicOrder ?? DEFAULT_RELIC_ORDER
+  for (const slot of order) {
+    if (Number.isInteger(slot) && slot >= 0 && slot <= 2) return slot
+  }
+  return 1
+}
+
+function heroTarget(g, h) {
+  const alive = g.units.filter((u) => u.hp > 0 && !u.locked)
+  if (!alive.length) return null
+  if (g.area === 'ruins') {
+    // Rightmost unlocked enemy is closest to the allied base and pushes the lane.
+    return alive.sort((a, b) => (b.a ?? 0) - (a.a ?? 0) || (b.id ?? 0) - (a.id ?? 0))[0]
+  }
+  // In defense waves, stop the raider closest to the keep.
+  const end = sectorEnd(g)
+  const ex = x(end, g.width), ey = y(end, g.width)
+  let best = null, bestD = Infinity
+  for (const u of alive) {
+    const [a, b] = position(u, g.width)
+    const d = distance(a, b, ex, ey)
+    if (d < bestD - 1e-9 || (Math.abs(d - bestD) <= 1e-9 && (u.id ?? 0) < (best?.id ?? Infinity))) {
+      best = u
+      bestD = d
+    }
+  }
+  return best
+}
+
+function tryCast(g, seat, h, target, policy) {
+  if (!target || !(target.hp > 0) || g.phase !== 'play') return false
+  const [ha, hb] = [h.a, h.b]
+  const [ta, tb] = position(target, g.width)
+  const d = distance(ha, hb, ta, tb)
+  for (const slot of policy.castOrder ?? [3, 2, 1, 0]) {
+    const base = skillDef(h, slot)
+    if (!base) continue
+    const unlock = base.unlockLevel ?? 1
+    if ((h.level ?? 1) < unlock) continue
+    if (skillRank(h, slot) < 1) continue
+    if ((h.cool?.[slot] ?? 0) > 0) continue
+    const spell = skill(h, slot)
+    if (spell.shape === 'self') {
+      const damaged = (spell.attack ?? 0) + (spell.magic ?? 0) > 0
+      const nearby = g.units.some((u) => {
+        if (!(u.hp > 0) || u.locked) return false
+        const [ua, ub] = position(u, g.width)
+        return distance(ha, hb, ua, ub) <= (damaged ? spell.radius - 0.15 : spell.radius + 1.5)
+      })
+      if (!nearby) continue
+      if (act(g, { kind: 'cast', slot, i: h.i, a: ha, b: hb, self: true }, undefined, seat) === undefined) return true
+      continue
+    }
+    if (spell.shape === 'dash') {
+      if (d > spell.range || d < 0.2) continue
+      const landing = cell(ta, tb, g.width)
+      if (landing == null) continue
+      if (act(g, { kind: 'cast', slot, i: landing, a: ta, b: tb }, undefined, seat) === undefined) return true
+      continue
+    }
+    if (d > spell.range) continue
+    const ti = cell(ta, tb, g.width)
+    if (ti == null) continue
+    if (spell.shape === 'line' && d < 0.05) continue
+    if (act(g, { kind: 'cast', slot, i: ti, a: ta, b: tb }, undefined, seat) === undefined) return true
+  }
+  return false
+}
+
+function heroAct(g, seat, h, policy) {
+  if (!h || h.type < 0 || h.respawn || !h.active || !(h.hp > 0)) return
+  if (g.phase !== 'play') return
+  const target = heroTarget(g, h)
+  if (!target) return
+  if (h.target !== target.id) act(g, { kind: 'attack', id: target.id }, undefined, seat)
+  tryCast(g, seat, h, target, policy)
+}
+
+function desiredRole(g, policy, forced) {
+  if (forced !== undefined) return forced
+  const area = g.area
+  if (g.mode === 'ruins' || area === 'ruins') return policy.hero ?? 0
+  if (area === 'camp') return 'ranger'
+  return -1 // builder
+}
+
+function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
+  const role = desiredRole(g, policy, forcedRole)
+  let h = g.party.find((p) => p.player === seat)
+  if (g.phase === 'plan') {
+    if (!h && role !== 'ranger') {
+      // A character must exist to discover a site. Deploy the builder when a
+      // hero is not unlocked yet (opening Journey, or the ruins reveal).
+      const initial = pending(g) && role !== -1 ? -1 : role
+      if (initial === -1 || heroesAvailable(g)) act(g, { kind: 'deploy', type: initial }, undefined, seat)
+      h = g.party.find((p) => p.player === seat)
+    }
+    if (pending(g) && h) {
+      const command = { kind: 'discover', slot: g.frontier }
+      if (g.frontier <= 3) command.i = ruinTile(g, g.frontier)
+      act(g, command, undefined, seat)
+      return
+    }
+    if (h && h.type !== role) {
+      if (!heroesAvailable(g) && role !== -1) return
+      if (!h.respawn) act(g, { kind: 'redeploy' }, undefined, seat)
+      act(g, { kind: 'deploy', type: role }, undefined, seat)
+      h = g.party.find((p) => p.player === seat)
+    } else if (h && h.respawn) {
+      act(g, { kind: 'deploy', type: role }, undefined, seat)
+      h = g.party.find((p) => p.player === seat)
+    }
+  } else if (!h) return
+  if (h && h.type >= 0) {
+    equipItem(g, seat, h, policy)
+    learnSkills(g, seat, h, policy)
+    heroAct(g, seat, h, policy)
+  }
+  if (h && h.type === -1 && !h.respawn) {
+    // Builders act during planning and let in-flight orders resolve; combat
+    // spending is optional because some waves bank gold for the next plan.
+    const canAct = g.phase === 'plan' || (policy.buildDuringCombat && g.phase === 'play')
+    if (!canAct) return
+    if ((h.orders?.length ?? 0) > 0 || h.destination) return
+    // Repair damaged lane structures when standing in reach (Sunken Road).
+    if (g.area === 'ruins' && g.gold >= 5) {
+      const damaged = g.allies
+        .filter((u) => u.structure && u.hp > 0 && u.hp < u.max &&
+          distance(h.a, h.b, u.a, u.b) <= rules.wave.buildRange)
+        .sort((a, b) => a.hp / a.max - b.hp / b.max || b.id - a.id)[0]
+      if (damaged) {
+        const error = act(g, { kind: 'repair', id: damaged.id }, undefined, seat)
+        if (!error) return
+      }
+    }
+    const stateKey = [
+      g.phase, g.wave, g.epoch, g.frontier, g.discovered, g.area, g.gold,
+      h.player, usedBuilds(g, h.player), allowance(g), sectorEnd(g),
+      g.towers.map((t) => t.i + ':' + t.type + ':' + t.level).join(','),
+      g.units.length, g.party.length,
+    ].join('|')
+    if (bot.macroKey === stateKey) return
+    bot.failed ??= new Set()
+    const profile = waveProfile(g)
+    const path = pathTiles(g)
+    const potential = defensePotential(g, profile, path)
+    const threat = waveThreat(g)
+    if (threat > 0 && potential >= threat * (policy.defenseMargin ?? 2.2)) {
+      bot.macroKey = stateKey
+      return
+    }
+    const build = bestBuild(g, h, policy, profile, bot.failed)
+    const upgrade = bestUpgrade(g, policy, profile, bot.failed)
+    let choice = null
+    if (build && upgrade) choice = upgrade.efficiency > build.efficiency + 1e-12 ? upgrade : build
+    else choice = build ?? upgrade
+    if (!choice) {
+      bot.macroKey = stateKey
+      return
+    }
+    if (choice.kind === 'build') {
+      const next = choice.route?.changed ? choice.route.next : preview(g, choice.i, choice.type, h)
+      if (typeof next === 'string') {
+        bot.failed.add(choice.i + ':' + choice.type)
+        bot.macroKey = null
+        return
+      }
+      const error = act(g, { kind: 'build', i: choice.i, type: choice.type }, undefined, seat)
+      if (error) bot.failed.add(choice.i + ':' + choice.type)
+      bot.macroKey = null
+    } else {
+      const error = act(g, { kind: 'upgrade', i: choice.i }, undefined, seat)
+      if (error) bot.failed.add('up:' + choice.i)
+      bot.macroKey = null
+    }
+  }
+}
+
+function handleCamp(g, seat, policy) {
+  if (g.camp.winner !== null) {
+    if (g.mode === 'journey' && g.camp.winner === 0) act(g, { kind: 'finishCamp' }, undefined, seat)
+    return
+  }
+  let f = g.party.find((p) => p.player === seat)
+  if (!f) {
+    act(g, { kind: 'deploy', type: 'ranger' }, undefined, seat)
+    f = g.party.find((p) => p.player === seat)
+    if (!f) return
+  }
+  const fighters = [...g.party, ...g.camp.bots]
+  const order = botMove(g, fighters, f)
+  const yaw = clamp(f.yaw, -Math.PI, Math.PI)
+  const pitch = clamp(f.pitch, -1.4, 1.4)
+  const speed = 0.15
+  const forward = (order.da * Math.sin(yaw) - order.db * Math.cos(yaw)) / speed
+  const right = (order.da * Math.cos(yaw) + order.db * Math.sin(yaw)) / speed
+  act(g, {
+    kind: 'campInput',
+    input: {
+      yaw, pitch, forward: clamp(forward, -1, 1), right: clamp(right, -1, 1),
+      fire: !!order.fire, jump: false, crouch: false, slow: false,
+    },
+  }, undefined, seat)
+}
+
+export function createBot(policyOverrides = {}, options = {}) {
+  const policy = defaultPolicy(policyOverrides)
+  const seat = options.seat ?? 1
+  const forcedRole = options.role
+  const bot = {
+    policy, seat,
+    failed: new Set(), macroKey: null,
+    act(g) {
+      const scope = g.frontier + ':' + g.epoch + ':' + g.discovered
+      if (bot.failedScope !== scope) {
+        bot.failed.clear()
+        bot.failedScope = scope
+      }
+      if (g.paused || g.phase === 'lost') return
+      if (g.reward) {
+        act(g, { kind: 'relic', slot: chooseRelic(g, policy) }, undefined, seat)
+        return
+      }
+      if (g.camp) {
+        handleCamp(g, seat, policy)
+        return
+      }
+      handleDefenseOrRuins(g, seat, policy, bot, forcedRole)
+    },
+  }
+  return bot
+}
