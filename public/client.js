@@ -4,8 +4,9 @@ import { areaName } from './expedition.js'
 import { configure } from './config.js'
 import { inspect } from './choices.js'
 import { preview, planPreview } from './actions.js'
-import { draw, minimap, render as renderWorld } from './art.js'
-import { camera } from './camera.js'
+import { draw, render as renderWorld } from './art.js'
+import { minimap } from './mapart.js'
+import { camera, minimapFocus } from './camera.js'
 import { areas, createDraft } from './draft.js'
 import { createHud } from './hud.js'
 import { createInput } from './input.js'
@@ -14,6 +15,7 @@ import { createNet } from './net.js'
 import { createProfile } from './profile.js'
 import { createLobby } from './lobby.js'
 import { createOverview } from './overview.js'
+import { createWorldMap } from './worldmap.js'
 
 const assets = new URL(import.meta.url).searchParams.get('v')
 const $ = (id) => document.getElementById(id)
@@ -38,6 +40,7 @@ const app = {
 }
 let lobby = null
 let overview = null
+let worldMap = null
 let timer
 function toast(msg) {
   clearTimeout(timer)
@@ -84,6 +87,7 @@ view.z = Math.min(2.5, Math.max(1.35, innerWidth / 565))
 view.move(...view.center(START + Math.min(7, Math.floor(innerWidth / view.z / 74))))
 function clearRunState() {
   resetView()
+  worldMap?.close()
   app.g = undefined
   app.hero = false
   app.seat = undefined
@@ -202,9 +206,10 @@ function render(now) {
     requestAnimationFrame(render)
     return
   }
-  if ((hero || g?.hero.player) && app.keys.has(' ') && !help.open && !ended()) {
+  const modalOpen = help.open || worldMap?.isOpen()
+  if ((hero || g?.hero.player) && app.keys.has(' ') && !modalOpen && !ended()) {
     view.focus(g.hero.a, g.hero.b)
-  } else if (!drag && !help.open) {
+  } else if (!drag && !modalOpen) {
     const mouse = pointer?.pointerType === 'mouse'
     const dx =
       app.arrows.has('ArrowRight') - app.arrows.has('ArrowLeft') || (mouse ? edge(pointer.clientX, view.w) : 0)
@@ -214,7 +219,7 @@ function render(now) {
   }
   if (g) {
     const i =
-      pointer && !drag && !help.open && !ended()
+      pointer && !drag && !modalOpen && !ended()
         ? view.tile(...view.world(pointer.clientX, pointer.clientY), g)
         : null
     const queueHover = app.keys.has('a') || app.keys.has('shift') || !!pointer?.shiftKey
@@ -256,7 +261,8 @@ function render(now) {
         hero && pointer ? view.world(pointer.clientX, pointer.clientY) : null,
       )
       journal.position()
-      minimap(mini, g)
+      minimap(mini, g, minimapFocus(g, view))
+      if (worldMap?.isOpen()) worldMap.update()
       if (!strip.hidden) journeyView()
       lastFrame = frame
     }
@@ -299,6 +305,7 @@ function handleSnapshot(snapshot) {
     overview?.update()
     if (mine?.type === 'ranger' || (snapshot.camp && snapshot.camp.winner !== null)) {
       draft.close()
+      if (mine?.type === 'ranger') worldMap?.close()
       app.hero = false
       app.tool = null
       hud.refreshMenu()
@@ -390,6 +397,7 @@ const camp = createCamp(app, net.send, openRuns)
 const { draft, drafting, openDraft } = createDraft(app, { send: net.send })
 const hud = createHud(app, { send: net.send, toast, help, draft, drafting, openDraft })
 hud.setupSkillSlots()
+worldMap = createWorldMap(app, view)
 createInput(app, {
   view,
   send: net.send,
@@ -399,6 +407,8 @@ createInput(app, {
   toast,
   focus,
   fit,
+  toggleMap: () => worldMap.toggle(),
+  mapOpen: () => worldMap.isOpen(),
 })
 lobby = createLobby({
   profile,

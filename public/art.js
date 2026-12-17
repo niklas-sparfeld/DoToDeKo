@@ -1,15 +1,11 @@
 import {
-  cell, modelScale, treeAt, pads, elevationAt, areaOf, areaAt,
-  regionX, globalTile, sectorStart, sectorEnd,
-  W, H, x, y, START, END, position,
+  cell, modelScale, elevationAt, sectorEnd, x, y, position,
 } from './world.js'
 import { rules, enemy, skill, range } from './config.js'
 import { playerRoute } from './pathing.js'
-import { aim, plannedBuilds, ghostBlocked } from './actions.js'
+import { aim, ghostBlocked } from './actions.js'
 import { buildTime } from './state.js'
-import { half, pixels, width, height, project, pickEnemy, heroPlates, minimapTransform } from './camera.js'
-import { ravineClay, sunkenEarth } from './land.js'
-import { flagOwner } from './camp-map.js'
+import { half, pixels, project, pickEnemy, heroPlates } from './camera.js'
 import { battlefield } from './scene.js'
 export const render = battlefield(document.querySelector('#world'))
 let c
@@ -20,16 +16,6 @@ function box(a, b, w, h, color) {
 const ink = '#1c2934',
   gold = '#ffd46b',
   cream = '#fff0bb'
-function diamond(a, b, color, r = half) {
-  c.beginPath()
-  c.moveTo(a - r, b)
-  c.lineTo(a, b - r / 2)
-  c.lineTo(a + r, b)
-  c.lineTo(a, b + r / 2)
-  c.closePath()
-  c.fillStyle = color
-  c.fill()
-}
 const mint = '#69ffe0'
 function ray(project, from, target, color, size) {
   c.beginPath()
@@ -39,8 +25,6 @@ function ray(project, from, target, color, size) {
   c.lineWidth = size
   c.stroke()
 }
-const land = document.createElement('canvas')
-let landKey, landRules
 function clear(canvas) {
   c = canvas.getContext('2d')
   c.resetTransform()
@@ -227,96 +211,5 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor) {
     c.fillStyle = '#ffffff'
     c.fillText(label, 0, -13, width - 8)
     c.restore()
-  }
-}
-export function minimap(canvas, g) {
-  const t = minimapTransform(g, canvas.width, canvas.height)
-  if (landRules !== rules) {
-    landRules = rules
-    landKey = null
-  }
-  const key = [g.width, g.mode, g.area, g.frontier, g.seed, g.depth ?? 1, JSON.stringify(g.savedLanes ?? null)].join('|')
-  if (land.width !== canvas.width || land.height !== canvas.height || landKey !== key) {
-    land.width = canvas.width
-    land.height = canvas.height
-    landKey = key
-    const lc = land.getContext('2d')
-    lc.clearRect(0, 0, land.width, land.height)
-    const r = Math.max(1, half * t.scale)
-    for (let i = 0; i < g.width * H; i++) {
-      const [a, b] = t.point(x(i, g.width), y(i, g.width))
-      const area = areaOf(g, i)
-      const wooded = treeAt(g, i)
-      lc.beginPath()
-      lc.moveTo(a - r, b)
-      lc.lineTo(a, b - r / 2)
-      lc.lineTo(a + r, b)
-      lc.lineTo(a, b + r / 2)
-      lc.closePath()
-      lc.fillStyle = wooded ? '#31533c' : area === 'ruins' ? sunkenEarth : area === 'ravine' && !elevationAt(g, i) ? ravineClay : '#889451'
-      lc.fill()
-    }
-  }
-  c = canvas.getContext('2d')
-  box(0, 0, canvas.width, canvas.height, '#143542')
-  c.drawImage(land, 0, 0)
-  const mapPoint = ([u, v]) => t.point(u, v)
-  const boxSize = Math.max(4, 20 * t.scale)
-  for (const tower of g.towers) {
-    const [a, b] = mapPoint([x(tower.i, g.width), y(tower.i, g.width)])
-    box(a - boxSize / 2, b - boxSize / 2, boxSize, boxSize, rules.towers[tower.type].color)
-  }
-  for (const o of plannedBuilds(g)) {
-    const [a, b] = mapPoint([x(o.i, g.width), y(o.i, g.width)])
-    const size = Math.max(3, boxSize * 0.8)
-    box(a - size / 2 - 1, b - size / 2 - 1, size + 2, size + 2, ink)
-    box(a - size / 2, b - size / 2, size, size, ghostBlocked(g, o.order) ? '#ff6b5c' : rules.towers[o.type].color)
-  }
-  for (const u of g.allies) {
-    const [a, b] = mapPoint(pointOf(u))
-    box(a - boxSize * 0.75, b - boxSize * 0.75, boxSize * 1.5, boxSize * 1.5, '#57ffdf')
-  }
-  for (const u of g.units) {
-    if (u.structure) continue
-    const [a, b] = mapPoint(pointOf(u))
-    box(a - boxSize * 0.75, b - boxSize * 0.75, boxSize * 1.5, boxSize * 1.5, enemy(u).color)
-  }
-  for (const i of [sectorStart(g), sectorEnd(g)]) {
-    const [a, b] = mapPoint([x(i, g.width), y(i, g.width)])
-    c.beginPath()
-    c.arc(a, b, Math.max(3, 25 * t.scale), 0, Math.PI * 2)
-    c.fillStyle = i === sectorStart(g) ? '#bd53ff' : '#46bbff'
-    c.fill()
-    c.strokeStyle = 'white'
-    c.stroke()
-  }
-  for (let depth = 1; depth <= (g.mode === 'journey' ? g.frontier : 1); depth++) {
-    if ((g.mode === 'journey' ? areaAt(depth, g) : g.area) !== 'ruins') continue
-    for (const local of pads) {
-      const i = g.mode === 'journey' ? globalTile(g, local, depth) : local
-      const [a, b] = mapPoint([x(i, g.width), y(i, g.width)])
-      diamond(a, b, gold, Math.max(2, half * t.scale))
-    }
-  }
-  if (g.camp) {
-    for (const f of g.camp.bots) if (f.hp) {
-      const [u, v] = mapPoint(pointOf(f))
-      diamond(u, v, f.team ? '#ff5142' : mint, boxSize)
-    }
-    for (const flag of g.camp.flags)
-      diamond(...mapPoint([flag.a, flag.b]), [mint, '#ff5142'][flagOwner(flag)] ?? cream, boxSize * 1.5)
-  }
-  for (const actor of g.party) if (actor.active && !actor.respawn) {
-    const [u, v] = mapPoint(pointOf(actor))
-    box(u - boxSize * 1.05, v - boxSize * 1.05, boxSize * 2.1, boxSize * 2.1, ink)
-    box(u - boxSize * 0.8, v - boxSize * 0.8, boxSize * 1.6, boxSize * 1.6, actor === g.hero ? mint : gold)
-  }
-  for (const u of g.units) if (enemy(u).heroFinish) {
-    const [a, b] = mapPoint(pointOf(u))
-    diamond(a, b, ink, Math.max(4, 43 * t.scale))
-    diamond(a, b, enemy(u).color, Math.max(3, 34 * t.scale))
-  }
-  function pointOf(u) {
-    return position(u, g.width)
   }
 }

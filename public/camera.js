@@ -228,9 +228,19 @@ export function camera(w, h) {
   return view
 }
 
-export function minimapTransform(g, canvasWidth, canvasHeight) {
+function flatMinimap(scale, ox, oy) {
+  return {
+    scale, ox, oy,
+    point: (u, v) => {
+      const [a, b] = flat(u, v)
+      return [ox + a * scale, oy + b * scale]
+    },
+    toWorld: (mx, my) => ground((mx - ox) / scale, (my - oy) / scale),
+  }
+}
+
+export function minimapTransform(g, canvasWidth, canvasHeight, margin = 6) {
   const cols = g.width ?? W
-  const margin = 6
   const points = [
     [-0.5, -0.5], [cols - 0.5, -0.5], [-0.5, H - 0.5], [cols - 0.5, H - 0.5],
   ].map(([u, v]) => flat(u, v))
@@ -242,11 +252,41 @@ export function minimapTransform(g, canvasWidth, canvasHeight) {
   )
   const ox = (canvasWidth - (maxX - minX) * scale) / 2 - minX * scale
   const oy = (canvasHeight - (maxY - minY) * scale) / 2 - minY * scale
-  return {
-    scale, ox, oy,
-    point: (u, v) => {
-      const [a, b] = flat(u, v)
-      return [ox + a * scale, oy + b * scale]
-    },
+  return flatMinimap(scale, ox, oy)
+}
+
+export const localMinimapZoom = 1.25
+export const overviewMargin = 28
+
+// Zoomed local minimap centered on the player, clamped to keep the revealed
+// world on screen and the player marker clear of the canvas edge.
+export function localMinimapTransform(g, canvasWidth, canvasHeight, focus = null, zoom = localMinimapZoom) {
+  const cols = g.width ?? W
+  const points = [
+    [-0.5, -0.5], [cols - 0.5, -0.5], [-0.5, H - 0.5], [cols - 0.5, H - 0.5],
+  ].map(([u, v]) => flat(u, v))
+  const minX = Math.min(...points.map(p => p[0])), maxX = Math.max(...points.map(p => p[0]))
+  const minY = Math.min(...points.map(p => p[1])), maxY = Math.max(...points.map(p => p[1]))
+  const [u, v] = Number.isFinite(focus?.[0]) && Number.isFinite(focus?.[1])
+    ? focus
+    : [(cols - 1) / 2, (H - 1) / 2]
+  const [fu, fv] = flat(u, v)
+  const pad = 10
+  const reachX = Math.max(0, canvasWidth / 2 - pad) / zoom
+  const reachY = Math.max(0, canvasHeight / 2 - pad) / zoom
+  const clampAxis = (value, lo, hi, reach) => {
+    const low = lo + reach, high = hi - reach
+    return low > high ? (lo + hi) / 2 : Math.max(low, Math.min(high, value))
   }
+  const ox = canvasWidth / 2 - clampAxis(fu, minX, maxX, reachX) * zoom
+  const oy = canvasHeight / 2 - clampAxis(fv, minY, maxY, reachY) * zoom
+  return flatMinimap(zoom, ox, oy)
+}
+
+// Follow the deployed player; watchers follow the camera focus instead.
+export function minimapFocus(g, view) {
+  const hero = g?.hero
+  if (Number.isFinite(hero?.a) && Number.isFinite(hero?.b)) return [hero.a, hero.b]
+  if (view) return view.ground(view.a, view.b)
+  return [((g?.width ?? W) - 1) / 2, (H - 1) / 2]
 }

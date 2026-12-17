@@ -529,13 +529,14 @@ svg,
 #route {
   cursor: move;
   margin-top: 6px;
-  width: calc(var(--slot) * 4 + 12px);
+  width: calc(var(--slot) * 5 + 12px);
 }
 #mini {
   cursor: move;
-  width: calc(var(--slot) * 4 + 12px);
+  width: calc(var(--slot) * 5 + 12px);
   margin-top: 7px;
   outline: 1px solid #8a7348;
+  box-shadow: 0 0 0 1px #0b1519, 0 3px 10px #0007;
 }
 #toast,
 #tooltip {
@@ -616,7 +617,7 @@ dialog::backdrop {
     font-size: 13px;
   }
   #route, #mini {
-    width: min(36vw, 155px);
+    width: min(40vw, 180px);
   }
   :is(#tools, #towers, #actions) {
     gap: 2px;
@@ -1085,6 +1086,96 @@ body:has(#camp:not([hidden])) #toast { z-index: 6 }
   max-height: 92dvh;
   overflow: auto;
   padding: 22px;
+}
+#worldMap {
+  width: min(1180px, 94vw, calc(200dvh - 300px));
+  max-width: none;
+  max-height: 96dvh;
+  overflow: auto;
+  padding: 16px 17px 14px;
+  text-align: left;
+}
+#worldMap::backdrop {
+  background: #050b11d9;
+  backdrop-filter: blur(2px);
+}
+.world-map-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.world-map-head h2 {
+  margin: 1px 0 0;
+  font: bold 26px Georgia, serif;
+  color: var(--gold);
+}
+.world-map-head small {
+  margin: 0;
+  color: #a7e8ba;
+  font: bold 11px system-ui;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+#closeWorldMap { flex: none; }
+#worldMapCanvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 1;
+  cursor: pointer;
+  border: 1px solid #8a7348;
+  border-radius: 4px;
+  background: #102a35;
+  box-shadow: 0 0 0 1px #0b1519, 0 4px 16px #0008;
+}
+.world-map-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 13px;
+  margin-top: 10px;
+  font: 500 12px/1.2 system-ui;
+  color: #d4d7cb;
+}
+.world-map-foot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.world-map-foot .hint {
+  margin-left: auto;
+  color: #aebfba;
+}
+.world-map-foot .wm {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px #0b171d;
+}
+.wm.you { background: #69ffe0; }
+.wm.party { background: #ffd46b; }
+.wm.ally { background: #57ffdf; }
+.wm.foe { background: #d95a4d; }
+.wm.towers { width: 14px; background: linear-gradient(90deg, #ac4932 0 33%, #e89a40 33% 66%, #74b9ce 66%); }
+.wm.plan { background: #2a3a42; box-shadow: 0 0 0 1px #0b171d, inset 0 0 0 2px #e89a40; }
+.wm.ruin { background: #ffd46b; border-radius: 1px; transform: rotate(45deg) scale(0.8); }
+.wm.portal { background: #bd53ff; border-radius: 50%; }
+.wm.keep { background: #46bbff; border-radius: 50%; }
+@media (max-width: 650px), (max-height: 490px) {
+  #worldMap {
+    width: min(96vw, calc(200dvh - 240px));
+    padding: 11px;
+  }
+  .world-map-head { margin-bottom: 7px; }
+  .world-map-head h2 { font-size: 20px; }
+  .world-map-head small { font-size: 9px; }
+  .world-map-foot { gap: 4px 9px; margin-top: 7px; font-size: 10px; }
+  .world-map-foot .hint { margin-left: 0; }
 }
 .lobby-head {
   display: flex;

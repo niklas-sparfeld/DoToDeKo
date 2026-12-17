@@ -1,12 +1,12 @@
 import { cell, sectorStart, sectorEnd } from './world.js'
 import { skill } from './config.js'
-import { ground, pickEnemy, minimapTransform } from './camera.js'
+import { pickEnemy, localMinimapTransform, minimapFocus } from './camera.js'
 import { actionKeys } from './hud.js'
 
 // Keyboard, pointer and minimap controls. Every action goes through the same
 // server-validated `send` path as the HUD buttons.
 export function createInput(app, api) {
-  const { view, send, update, deselect, equip, toast, focus, fit } = api
+  const { view, send, update, deselect, equip, toast, focus, fit, toggleMap, mapOpen } = api
   const $ = (id) => document.getElementById(id)
   const map = $('map'),
     mini = $('mini'),
@@ -60,8 +60,14 @@ export function createInput(app, api) {
     const g = app.g, hero = app.hero
     if (!g || g.hero.type === 'ranger' || $('journal').open || help.open || draft.open || $('lobby').open || $('menu').open || $('profile').open) return
     const raw = e.key.toLowerCase()
-    if (raw === 'j' && !e.repeat && !e.metaKey && !e.ctrlKey && !$('openBook').hidden) return $('openBook').click()
     const code = /^Key([A-Z])$/.exec(e.code)?.[1]?.toLowerCase()
+    if ((raw === 'm' || code === 'm') && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault()
+      if (!e.repeat) toggleMap?.()
+      return
+    }
+    if (mapOpen?.()) return
+    if (raw === 'j' && !e.repeat && !e.metaKey && !e.ctrlKey && !$('openBook').hidden) return $('openBook').click()
     const k = actionKeys.includes(raw) ? raw : actionKeys.includes(code) ? code : raw
     const slot = actionKeys.indexOf(k)
     if (hero && slot >= 0 && e.ctrlKey && !e.altKey && !e.metaKey) {
@@ -224,8 +230,8 @@ export function createInput(app, api) {
     const r = mini.getBoundingClientRect()
     const mx = ((e.clientX - r.left) * mini.width) / r.width
     const my = ((e.clientY - r.top) * mini.height) / r.height
-    const t = minimapTransform(app.g, mini.width, mini.height)
-    const [u, v] = ground((mx - t.ox) / t.scale, (my - t.oy) / t.scale)
+    const t = localMinimapTransform(app.g, mini.width, mini.height, minimapFocus(app.g, view))
+    const [u, v] = t.toWorld(mx, my)
     view.focus(u, v)
   }
   function panJourney(e) {

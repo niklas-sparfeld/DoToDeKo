@@ -2,7 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { W, H, START, END } from './public/game.js'
 import { regionX } from './public/world.js'
-import { localView, center, surfaceCenter, tile, camera, width, height, project, ground, pickEnemy, heroPlates } from './public/camera.js'
+import {
+  localView, center, surfaceCenter, tile, camera, width, height, project, ground, pickEnemy, heroPlates,
+  minimapTransform, localMinimapTransform, minimapFocus, overviewMargin,
+} from './public/camera.js'
 
 test('all tile centers and inner diamond edges pick the right tile', () => {
   for (let i = 0; i < W * H; i++) {
@@ -139,6 +142,45 @@ test('journey panning, drag and rotation keep the same world point across a grow
   assert.equal(view.region(u), 11)
   view.setFrontier(1)
   assert.equal(view.window().center, 1)
+})
+
+test('local minimap follows the player, clamps at the revealed edges and maps back to world ground', () => {
+  const g = { width: 3 * W }
+  const middle = localMinimapTransform(g, 480, 240, [W + 12.5, 10])
+  const [cx, cy] = middle.point(W + 12.5, 10)
+  assert.ok(Math.hypot(cx - 240, cy - 120) < 1e-9)
+  const [ax, ay] = middle.point(W + 16, 10)
+  assert.ok(Math.hypot(ax - 240, ay - 120) > 1)
+  const moved = localMinimapTransform(g, 480, 240, [W + 16, 10])
+  const [mx, my] = moved.point(W + 16, 10)
+  assert.ok(Math.hypot(mx - 240, my - 120) < 1e-9)
+  const [oldX, oldY] = moved.point(W + 12.5, 10)
+  assert.ok(Math.hypot(oldX - (240 - 84 * 1.25), oldY - (120 - 42 * 1.25)) < 1e-9)
+  for (const [u, v] of [[0, 0], [W - 1, 0], [0, H - 1], [W - 1, H - 1]]) {
+    const [wx, wy] = middle.toWorld(...middle.point(u, v))
+    assert.ok(Math.hypot(wx - u, wy - v) < 1e-9)
+  }
+  for (const corner of [[0, 0], [3 * W - 1, 0], [0, H - 1], [3 * W - 1, H - 1]]) {
+    const edge = localMinimapTransform(g, 480, 240, corner)
+    const [px, py] = edge.point(...corner)
+    assert.ok(px > 0 && px < 480 && py > 0 && py < 240, `corner ${corner} stays on canvas`)
+  }
+})
+test('world overview fits the whole revealed map and minimap focus follows the hero or watcher camera', () => {
+  const g = { width: 40 * W }
+  const t = minimapTransform(g, 1200, 600, overviewMargin)
+  for (const [u, v] of [[-0.5, -0.5], [g.width - 0.5, -0.5], [-0.5, H - 0.5], [g.width - 0.5, H - 0.5]]) {
+    const [a, b] = t.point(u, v)
+    assert.ok(a >= overviewMargin - 1e-6 && a <= 1200 - overviewMargin + 1e-6)
+    assert.ok(b >= overviewMargin - 1e-6 && b <= 600 - overviewMargin + 1e-6)
+    const [wu, wv] = t.toWorld(a, b)
+    assert.ok(Math.hypot(wu - u, wv - v) < 1e-9)
+  }
+  const view = camera(1000, 700)
+  view.focus(17, 8)
+  assert.deepEqual(minimapFocus({ width: 3 * W, hero: { a: 5.5, b: 7.25 } }, view), [5.5, 7.25])
+  assert.deepEqual(minimapFocus({ width: 3 * W, hero: {} }, view), [17, 8])
+  assert.deepEqual(minimapFocus({ width: W, hero: null }), [15, 10])
 })
 
 test('both sides of a Journey seam project to one line at every camera angle', () => {
