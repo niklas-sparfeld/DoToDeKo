@@ -4,7 +4,7 @@ import { W, H, START, END } from './public/game.js'
 import { regionX } from './public/world.js'
 import {
   localView, center, surfaceCenter, tile, camera, width, height, project, ground, pickEnemy, heroPlates,
-  minimapTransform, localMinimapTransform, minimapFocus, overviewMargin,
+  minimapTransform, localMinimapTransform, minimapFocus, worldRegion, overviewMargin,
 } from './public/camera.js'
 
 test('all tile centers and inner diamond edges pick the right tile', () => {
@@ -144,26 +144,34 @@ test('journey panning, drag and rotation keep the same world point across a grow
   assert.equal(view.window().center, 1)
 })
 
-test('local minimap follows the player, clamps at the revealed edges and maps back to world ground', () => {
-  const g = { width: 3 * W }
-  const middle = localMinimapTransform(g, 480, 240, [W + 12.5, 10])
-  const [cx, cy] = middle.point(W + 12.5, 10)
-  assert.ok(Math.hypot(cx - 240, cy - 120) < 1e-9)
-  const [ax, ay] = middle.point(W + 16, 10)
-  assert.ok(Math.hypot(ax - 240, ay - 120) > 1)
-  const moved = localMinimapTransform(g, 480, 240, [W + 16, 10])
-  const [mx, my] = moved.point(W + 16, 10)
-  assert.ok(Math.hypot(mx - 240, my - 120) < 1e-9)
-  const [oldX, oldY] = moved.point(W + 12.5, 10)
-  assert.ok(Math.hypot(oldX - (240 - 84 * 1.25), oldY - (120 - 42 * 1.25)) < 1e-9)
-  for (const [u, v] of [[0, 0], [W - 1, 0], [0, H - 1], [W - 1, H - 1]]) {
-    const [wx, wy] = middle.toWorld(...middle.point(u, v))
-    assert.ok(Math.hypot(wx - u, wy - v) < 1e-9)
+test('minimap shows the whole current world and follows the player between revealed worlds', () => {
+  const forest = { width: W, mode: 'forest', area: 'forest', depth: 1 }
+  const full = localMinimapTransform(forest, 480, 240, [2, 2])
+  for (const [u, v] of [[-0.5, -0.5], [W - 0.5, -0.5], [-0.5, H - 0.5], [W - 0.5, H - 0.5]]) {
+    const [a, b] = full.point(u, v)
+    assert.ok(a >= 8 - 1e-6 && a <= 472 + 1e-6)
+    assert.ok(b >= 8 - 1e-6 && b <= 232 + 1e-6)
+    const [wu, wv] = full.toWorld(a, b)
+    assert.ok(Math.hypot(wu - u, wv - v) < 1e-9)
   }
-  for (const corner of [[0, 0], [3 * W - 1, 0], [0, H - 1], [3 * W - 1, H - 1]]) {
-    const edge = localMinimapTransform(g, 480, 240, corner)
-    const [px, py] = edge.point(...corner)
-    assert.ok(px > 0 && px < 480 && py > 0 && py < 240, `corner ${corner} stays on canvas`)
+  const otherFocus = localMinimapTransform(forest, 480, 240, [28, 18])
+  assert.deepEqual([otherFocus.scale, otherFocus.ox, otherFocus.oy], [full.scale, full.ox, full.oy])
+  const journey = { width: 3 * W, mode: 'journey', frontier: 3, area: 'ravine', seed: 7, discovered: 0, firstCamp: 5 }
+  assert.deepEqual(worldRegion(journey, [5, 10]), { x: 0, width: W, depth: 3, area: 'ravine', current: true })
+  const middle = localMinimapTransform(journey, 480, 240, [W + 5, 10])
+  assert.deepEqual(middle.region, { x: W, width: W, depth: 2, area: 'forest', current: false })
+  for (const [u, v] of [[W - 0.5, -0.5], [2 * W - 0.5, -0.5], [W - 0.5, H - 0.5], [2 * W - 0.5, H - 0.5]]) {
+    const [a, b] = middle.point(u, v)
+    assert.ok(a >= 8 - 1e-6 && a <= 472 + 1e-6)
+    assert.ok(b >= 8 - 1e-6 && b <= 232 + 1e-6)
+  }
+  const camp = { width: 2 * W, mode: 'camp', area: 'camp', depth: 1, blocks: [1, 1] }
+  const wide = localMinimapTransform(camp, 480, 240, [40, 10])
+  assert.deepEqual(wide.region, { x: 0, width: 2 * W, depth: 1, area: 'camp', current: true })
+  for (const [u, v] of [[-0.5, -0.5], [2 * W - 0.5, -0.5], [-0.5, H - 0.5], [2 * W - 0.5, H - 0.5]]) {
+    const [a, b] = wide.point(u, v)
+    assert.ok(a >= 8 - 1e-6 && a <= 472 + 1e-6)
+    assert.ok(b >= 8 - 1e-6 && b <= 232 + 1e-6)
   }
 })
 test('world overview fits the whole revealed map and minimap focus follows the hero or watcher camera', () => {

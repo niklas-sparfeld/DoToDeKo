@@ -1,4 +1,7 @@
-import { cell, position, modelScale, elevation, elevationAt, areaOf, W, H, x, y } from './world.js'
+import {
+  cell, position, modelScale, elevation, elevationAt, areaOf, areaAt,
+  regionX, sectorOf, sectorWidth, W, H, x, y,
+} from './world.js'
 import { enemy, heroStats } from './config.js'
 
 // World pixels, independent of screen zoom. Both views use this projection.
@@ -239,10 +242,10 @@ function flatMinimap(scale, ox, oy) {
   }
 }
 
-export function minimapTransform(g, canvasWidth, canvasHeight, margin = 6) {
-  const cols = g.width ?? W
+function fitWorldColumns(x, width, canvasWidth, canvasHeight, margin) {
   const points = [
-    [-0.5, -0.5], [cols - 0.5, -0.5], [-0.5, H - 0.5], [cols - 0.5, H - 0.5],
+    [x - 0.5, -0.5], [x + width - 0.5, -0.5],
+    [x - 0.5, H - 0.5], [x + width - 0.5, H - 0.5],
   ].map(([u, v]) => flat(u, v))
   const minX = Math.min(...points.map(p => p[0])), maxX = Math.max(...points.map(p => p[0]))
   const minY = Math.min(...points.map(p => p[1])), maxY = Math.max(...points.map(p => p[1]))
@@ -255,32 +258,37 @@ export function minimapTransform(g, canvasWidth, canvasHeight, margin = 6) {
   return flatMinimap(scale, ox, oy)
 }
 
-export const localMinimapZoom = 1.25
+export function minimapTransform(g, canvasWidth, canvasHeight, margin = 6) {
+  return fitWorldColumns(0, g.width ?? W, canvasWidth, canvasHeight, margin)
+}
+
 export const overviewMargin = 28
 
-// Zoomed local minimap centered on the player, clamped to keep the revealed
-// world on screen and the player marker clear of the canvas edge.
-export function localMinimapTransform(g, canvasWidth, canvasHeight, focus = null, zoom = localMinimapZoom) {
+// The revealed world block that contains the player; Journey worlds are the
+// current frontier or any earlier sector the player walked back into.
+export function worldRegion(g, focus = null) {
   const cols = g.width ?? W
-  const points = [
-    [-0.5, -0.5], [cols - 0.5, -0.5], [-0.5, H - 0.5], [cols - 0.5, H - 0.5],
-  ].map(([u, v]) => flat(u, v))
-  const minX = Math.min(...points.map(p => p[0])), maxX = Math.max(...points.map(p => p[0]))
-  const minY = Math.min(...points.map(p => p[1])), maxY = Math.max(...points.map(p => p[1]))
-  const [u, v] = Number.isFinite(focus?.[0]) && Number.isFinite(focus?.[1])
-    ? focus
-    : [(cols - 1) / 2, (H - 1) / 2]
-  const [fu, fv] = flat(u, v)
-  const pad = 10
-  const reachX = Math.max(0, canvasWidth / 2 - pad) / zoom
-  const reachY = Math.max(0, canvasHeight / 2 - pad) / zoom
-  const clampAxis = (value, lo, hi, reach) => {
-    const low = lo + reach, high = hi - reach
-    return low > high ? (lo + hi) / 2 : Math.max(low, Math.min(high, value))
+  if (g.mode !== 'journey') {
+    return { x: 0, width: cols, depth: g.depth ?? 1, area: g.area, current: true }
   }
-  const ox = canvasWidth / 2 - clampAxis(fu, minX, maxX, reachX) * zoom
-  const oy = canvasHeight / 2 - clampAxis(fv, minY, maxY, reachY) * zoom
-  return flatMinimap(zoom, ox, oy)
+  const u = Number.isFinite(focus?.[0]) ? focus[0] : (cols - 1) / 2
+  const block = Math.max(0, Math.min(cols / W - 1, Math.floor((u + 0.5) / W)))
+  const depth = sectorOf(g, block * W)
+  return {
+    x: regionX(depth, g.frontier, g),
+    width: sectorWidth(g, depth),
+    depth,
+    area: areaAt(depth, g),
+    current: depth === g.frontier,
+  }
+}
+
+// Minimap fitted to the whole revealed world the player is in.
+export function localMinimapTransform(g, canvasWidth, canvasHeight, focus = null, margin = 8) {
+  const region = worldRegion(g, focus)
+  const t = fitWorldColumns(region.x, region.width, canvasWidth, canvasHeight, margin)
+  t.region = region
+  return t
 }
 
 // Follow the deployed player; watchers follow the camera focus instead.
