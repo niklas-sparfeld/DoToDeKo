@@ -61,8 +61,8 @@
         <i id="xpFill"></i>
       </div>
       <div class="vitals-label xp-label" id="xpLabel"><span>XP</span><span id="xpText">0 / 100 XP</span></div>
-      <div class="vitals-stats" id="combatStats" hidden aria-label="Hero attack stats">
-        <span title="Attack damage per hit"><small>Damage</small><b id="attackDamage">0</b></span>
+      <div class="vitals-stats" id="combatStats" hidden aria-label="Hero combat stats">
+        <span id="damageStat" title="Physical damage per hit — reduced by armor"><small id="damageLabel">Physical</small><b id="attackDamage">0</b></span>
         <span title="Attacks per second"><small>Speed</small><b id="attackSpeed">0/s</b></span>
         <span title="Attack range in tiles"><small>Range</small><b id="attackRange">0</b></span>
         <span title="Physical damage reduction"><small>Armor</small><b id="attackArmor">0%</b></span>
@@ -140,7 +140,7 @@
       Build quickly during the countdown or start the next wave when ready. Raiders pause at turns. Build staggered walls and leave a path open.
       Only the next wave is shown. Each world keeps the same wave sequence when you retry it from a checkpoint, so build against the warning.
       Swarm waves bring many fragile enemies for Ember and Frost; heavy waves bring a few tough ones for Spires and focused fire.
-      Armor reduces physical damage while resistance reduces magic. Aqua bogs slow enemies. Gold highlands extend tower range.
+      Hero and tower attacks deal either physical damage (reduced by armor) or magic damage (reduced by resistance). Rowan and Bram deal physical damage; Vela deals magic damage. Aqua bogs slow enemies. Gold highlands extend tower range.
     </p>
     <p>
       Hover a tower choice for details. Choose with Q, W or E and click grass to build. Click a tower to
@@ -166,7 +166,7 @@
       starting with level 4 on the first Sunken Road; once you out-level the current area, kill XP drops sharply per extra level but never becomes zero. Rook uses the same XP scaling. Active shields and buffs appear under your health bar.
     </p>
     <p>
-      Each hero can equip only one item at a time. During planning, click the item picker at the top of the screen or press I to cycle through available items; its bonus is shown underneath the item name. Items are locked once combat starts. Armor reduces attack damage and resistance reduces magic.
+      Each hero can equip only one item at a time. During planning, click the item picker at the top of the screen or press I to cycle through available items; its bonus is shown underneath the item name. Items are locked once combat starts. Armor reduces physical damage and resistance reduces magic damage.
     </p>
     <div id="guide"></div>
     <p>Friends share gold. Pause in the Menu freezes the countdown and combat for everyone; building and planning controls stay available while paused.</p>

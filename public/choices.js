@@ -103,7 +103,7 @@ export function inspect(g, i) {
 
 function itemBonus(entry) {
   const parts = [
-    entry.attack && '+' + entry.attack + ' Attack Damage',
+    entry.attack && '+' + entry.attack + ' Physical Damage',
     entry.magic && '+' + entry.magic + ' Magic Damage',
     entry.armor && '+' + entry.armor + '% Armor',
   ].filter(Boolean)

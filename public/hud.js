@@ -350,6 +350,11 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     $('combatStats').hidden = !showCombat
     if (showCombat) {
       const stats = heroStats(h)
+      const magic = (stats.magic ?? 0) > (stats.attack ?? 0)
+      $('damageLabel').textContent = magic ? 'Magic' : 'Physical'
+      $('damageStat').title = magic
+        ? 'Magic damage per hit — reduced by resistance'
+        : 'Physical damage per hit — reduced by armor'
       $('attackDamage').textContent = heroAttackDamage(h)
       $('attackSpeed').textContent = heroAttackSpeed(h, g).toFixed(2) + '/s'
       $('attackRange').textContent = stats.range

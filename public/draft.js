@@ -38,11 +38,16 @@ export function createDraft(app, { send }) {
     const list = $('roster')
     list.replaceChildren()
     function combatStats(stats) {
+      const magic = (stats.magic ?? 0) > (stats.attack ?? 0)
       const damage = (stats.attack ?? 0) + (stats.magic ?? 0)
       return [
         ['HP', stats.hp, 'Health'],
         ['Armor', (stats.armor ?? 0) + '%', 'Physical damage reduction'],
-        ['Damage', damage, 'Basic attack damage per hit'],
+        [
+          magic ? 'Magic' : 'Physical',
+          damage,
+          magic ? 'Magic damage per hit — reduced by resistance' : 'Physical damage per hit — reduced by armor',
+        ],
         ['Speed', (20 / stats.delay).toFixed(2) + '/s', 'Basic attacks per second'],
         ['Range', stats.range, 'Attack range in tiles'],
       ]
