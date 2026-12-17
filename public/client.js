@@ -3,7 +3,7 @@ import { createJournal } from './journal.js'
 import { areaName } from './expedition.js'
 import { configure } from './config.js'
 import { inspect } from './choices.js'
-import { preview } from './actions.js'
+import { preview, planPreview } from './actions.js'
 import { draw, minimap, render as renderWorld } from './art.js'
 import { camera } from './camera.js'
 import { areas, createDraft } from './draft.js'
@@ -179,12 +179,15 @@ function render(now) {
       pointer && !drag && !help.open && !ended() && !g.paused
         ? view.tile(...view.world(pointer.clientX, pointer.clientY), g)
         : null
-    if (!cached || cached.i !== i || cached.g !== g || cached.tool !== app.tool || cached.type !== app.type) {
-      const next = app.tool === 'build' && i != null ? preview(g, i, app.type, g.hero) : null
+    const queueHover = app.keys.has('a') || app.keys.has('shift') || !!pointer?.shiftKey
+    if (!cached || cached.i !== i || cached.g !== g || cached.tool !== app.tool || cached.type !== app.type || cached.queueHover !== queueHover) {
+      const next = app.tool === 'build' && i != null
+        ? (queueHover ? planPreview(g, i, app.type, g.hero) : preview(g, i, app.type, g.hero))
+        : null
       const info = typeof next === 'string' ? next : i != null && !hero && g.area !== 'ruins' ? inspect(g, i) : null
       $('inspect').hidden = !info
       if (info) $('inspect').textContent = info
-      cached = { g, i, tool: app.tool, type: app.type, next: Array.isArray(next) ? next : g.next }
+      cached = { g, i, tool: app.tool, type: app.type, queueHover, next: Array.isArray(next) ? next : g.next }
     }
     // Throttle ambient animation while the overhead camera is still.
     const frame = [

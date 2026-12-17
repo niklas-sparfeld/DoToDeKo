@@ -4,6 +4,7 @@ import {
   fresh, step, START, END, W, x,
   depart, snapshotState, restoreState, sectorStart, sectorEnd,
 } from './public/game.js'
+import { plannedBuilds, ghostBlocked } from './public/actions.js'
 import { rules, waveSize, heroStats } from './public/config.js'
 import { treeAt, lanePath, y } from './public/world.js'
 import { validate } from './catalog.mjs'
@@ -446,6 +447,123 @@ test('builders stop within seven tiles, then follow mixed orders without waiting
   for (let n = 0; n < 30; n++) step(g)
   assert.equal(h.i, START + 21)
   assert.equal(h.orders.length, 0)
+})
+
+test('shift-queued buildings wait as shared ghosts until gold is available', () => {
+  const g = fresh('forest')
+  assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
+  move(g, START + 8)
+  g.gold = 10
+  const first = START + 10, second = START + 12
+  assert.equal(play(g, { kind: 'build', i: first, queue: true }), undefined)
+  assert.equal(play(g, { kind: 'build', i: second, type: 1, queue: true }), undefined)
+  assert.equal(g.towers.length, 0)
+  assert.equal(g.gold, 10)
+  let plans = plannedBuilds(g)
+  assert.equal(plans.length, 2)
+  assert.equal(ghostBlocked(g, plans.find(o => o.i === first).order), false)
+  assert.equal(ghostBlocked(g, plans.find(o => o.i === second).order), true)
+  step(g)
+  assert.equal(g.towers.length, 1)
+  assert.equal(g.towers[0].i, first)
+  assert.equal(g.gold, 0)
+  plans = plannedBuilds(g)
+  assert.equal(plans.length, 1)
+  assert.equal(plans[0].i, second)
+  assert.ok(ghostBlocked(g, plans[0].order))
+  for (let n = 0; n < 5; n++) step(g)
+  assert.equal(g.towers.length, 1)
+  g.gold = rules.towers[1].levels[0].cost
+  assert.equal(ghostBlocked(g, plans[0].order), false)
+  step(g)
+  assert.equal(g.towers.length, 2)
+  assert.equal(g.towers[1].i, second)
+  assert.equal(g.towers[1].type, 1)
+  assert.equal(g.gold, 0)
+  assert.equal(plannedBuilds(g).length, 0)
+})
+
+test('red planned buildings wait for enemies and characters to clear the site', () => {
+  const g = fresh('forest', 1, 6)
+  assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
+  move(g, START + 8)
+  const site = START + 10
+  const enemy = { id: -901, type: 'raider', i: site, to: site, p: 0, hp: 100, max: 100, pause: 1000 }
+  g.units.push(enemy)
+  assert.equal(play(g, { kind: 'build', i: site, queue: true }), undefined)
+  assert.ok(ghostBlocked(g, plannedBuilds(g)[0].order))
+  for (let n = 0; n < 4; n++) step(g)
+  assert.equal(g.towers.length, 0)
+  assert.equal(g.gold, rules.wave.gold)
+  enemy.i = enemy.to = site + 1
+  assert.equal(ghostBlocked(g, plannedBuilds(g)[0].order), false)
+  step(g)
+  assert.equal(g.towers.length, 1)
+  assert.equal(g.towers[0].i, site)
+
+  const h = fresh('forest', 1, 6)
+  for (const player of [1, 2]) assert.equal(play(h, { kind: 'deploy', type: -1 }, player), undefined)
+  move(h, START + 8)
+  const [first, other] = h.party
+  Object.assign(other, {
+    i: site, to: site, a: x(site, h.width), b: y(site, h.width),
+    destination: null, target: null, moving: false, orders: [],
+  })
+  assert.equal(play(h, { kind: 'build', i: site, queue: true }, 1), undefined)
+  assert.ok(ghostBlocked(h, plannedBuilds(h)[0].order))
+  for (let n = 0; n < 4; n++) step(h)
+  assert.equal(h.towers.length, 0)
+  Object.assign(other, {
+    i: site + 1, to: site + 1, a: x(site + 1, h.width), b: y(site + 1, h.width),
+  })
+  step(h)
+  assert.equal(h.towers.length, 1)
+  assert.equal(h.towers[0].i, site)
+  assert.equal(h.party.find(p => p.player === 1), first)
+})
+
+test('planned ghost tiles block every players building plans and new commands clear the queue', () => {
+  const g = fresh('forest')
+  for (const player of [1, 2]) assert.equal(play(g, { kind: 'deploy', type: -1 }, player), undefined)
+  move(g, START + 8)
+  g.gold = 0
+  const first = START + 10, second = START + 12, third = START + 14
+  assert.equal(play(g, { kind: 'build', i: first, queue: true }, 1), undefined)
+  assert.equal(play(g, { kind: 'build', i: first, queue: true }, 2), 'Occupied tile')
+  assert.equal(play(g, { kind: 'build', i: first }, 2), 'Occupied tile')
+  assert.equal(play(g, { kind: 'build', i: second, queue: true }, 2), undefined)
+  let plans = plannedBuilds(g)
+  assert.equal(plans.length, 2)
+  assert.deepEqual(new Set(plans.map(o => o.player)), new Set([1, 2]))
+  assert.ok(plans.every(o => ghostBlocked(g, o.order)))
+  assert.equal(play(g, { kind: 'move', i: START + 20 }, 2), undefined)
+  plans = plannedBuilds(g)
+  assert.equal(plans.length, 1)
+  assert.equal(plans[0].player, 1)
+  g.gold = 100
+  assert.equal(play(g, { kind: 'build', i: third, queue: true }, 1), undefined)
+  plans = plannedBuilds(g)
+  assert.equal(plans.length, 2)
+  assert.ok(plans.some(o => o.i === third && !ghostBlocked(g, o.order)))
+  assert.equal(play(g, { kind: 'move', i: START + 24 }, 1), undefined)
+  assert.equal(plannedBuilds(g).length, 0)
+  for (let n = 0; n < 10; n++) step(g)
+  assert.equal(g.towers.length, 0)
+})
+
+test('a ghost on the builders own tile makes the builder step aside before building', () => {
+  const g = fresh('forest')
+  assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
+  move(g, START + 10)
+  const site = START + 10
+  assert.equal(play(g, { kind: 'build', i: site, queue: true }), undefined)
+  assert.equal(g.towers.length, 0)
+  assert.ok(ghostBlocked(g, plannedBuilds(g)[0].order))
+  for (let n = 0; n < 80 && !g.towers.length; n++) step(g)
+  assert.equal(g.towers.length, 1)
+  assert.equal(g.towers[0].i, site)
+  assert.notEqual(g.party[0].i, site)
+  assert.equal(plannedBuilds(g).length, 0)
 })
 
 test('two builders racing for one site pay once and the other continues walking', () => {

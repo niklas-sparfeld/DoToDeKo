@@ -16,6 +16,7 @@ import {
 } from './world.js'
 import { rules, heroStats, enemy } from './config.js'
 import { pixels } from './camera.js'
+import { plannedBuilds, ghostBlocked } from './actions.js'
 
 const up = new T.Vector3(0, 1, 0)
 const lit = new T.MeshLambertMaterial({ vertexColors: true })
@@ -23,6 +24,12 @@ const ghost = new T.MeshBasicMaterial({
   vertexColors: true,
   transparent: true,
   opacity: 0.53,
+  depthWrite: false,
+})
+const ghostRed = new T.MeshBasicMaterial({
+  color: '#ff5548',
+  transparent: true,
+  opacity: 0.58,
   depthWrite: false,
 })
 const pixel = new T.BoxGeometry()
@@ -167,8 +174,9 @@ export function battlefield(canvas) {
         scene.add(group)
         terrainGroups.set(depth, group)
         group.forts = new T.Group()
+        group.ghosts = new T.Group()
         group.grid = new T.LineSegments(new T.BufferGeometry(), gridMaterial)
-        group.add(group.forts, group.grid)
+        group.add(group.forts, group.ghosts, group.grid)
         const { batches, portal, ends } = landscape(area, depth, g.seed, g.savedLanes?.[depth], ruinSite(g, depth))
         for (const batch of batches) fixed(group, batch.geometry())
         if (area === 'camp') fixed(group, clearing())
@@ -190,6 +198,21 @@ export function battlefield(canvas) {
         }
         group.layout = layout
         renderer.shadowMap.needsUpdate = true
+      }
+      const ghosts = plannedBuilds(g).filter(o => towerDepth(g, o) === depth)
+      const ghostLayout = ghosts.map(o => `${o.i}/${o.type}/${ghostBlocked(g, o.order) ? 1 : 0}`).join('/')
+      if (ghostLayout !== group.ghostLayout) {
+        group.ghosts.clear()
+        for (const o of ghosts) {
+          const mesh = new T.Mesh(fort(o.type, 0), ghostBlocked(g, o.order) ? ghostRed : ghost)
+          mesh.position.set(
+            x(o.i, g.width) - regionX(depth, g.frontier),
+            elevationAt(g, o.i),
+            y(o.i, g.width),
+          )
+          group.ghosts.add(mesh)
+        }
+        group.ghostLayout = ghostLayout
       }
       if (area === 'ruins' || area === 'camp') continue
       const localTowers = towers.map(t => ({ i: localIndex(g, t.i, depth) }))

@@ -40,16 +40,17 @@ function deploy(g, player, type) {
 
 export const ravineHint = 'Ravine floor · Build only on the raised banks'
 
-export function preview(g, i, type = 0, builder) {
-  if (!Number.isInteger(i) || i < 0 || i >= g.width * H || !buildableAt(g, i))
-    return laneAt(g, i) ? ravineHint : 'No construction here'
-  if (builder?.type !== -1 || builder.respawn) return 'Builder required'
-  if (usedBuilds(g, builder.player) >= allowance(g)) return 'No builds left this wave'
-  if (!Number.isInteger(type) || !rules.towers[type]) return 'Unknown tower'
-  if (type >= towerLimit(g)) return 'Copy the building plans first'
-  if (g.towers.some((t) => t.i === i))
-    return 'Occupied tile'
-  if (g.gold < rules.towers[type].levels[0].cost) return 'Need more gold'
+// Shift-queued building orders reserve a ghost tile until they are built or cleared.
+export function plannedBuilds(g, ignore) {
+  const list = []
+  for (const h of g.party)
+    for (const order of h.orders ?? [])
+      if (order.kind === 'build' && order.planned && order !== ignore)
+        list.push({ order, player: h.player, i: order.i, type: order.type })
+  return list
+}
+
+export function crossingError(g, i) {
   for (const u of g.units) {
     if (u.i === i || u.to === i) return 'Enemy crossing'
     if (stepLength(u.i, u.to, g.width) > 1) {
@@ -59,6 +60,33 @@ export function preview(g, i, type = 0, builder) {
   }
   for (const h of g.party)
     if (h.active && !h.respawn && (i === h.i || i === h.to)) return heroStats(h).name + ' crossing'
+  return
+}
+
+// A ghost turns red while its cost exceeds the treasury or a unit still stands on it.
+export function ghostBlocked(g, order) {
+  const tower = rules.towers[order?.type]
+  if (!tower) return true
+  return g.gold < tower.levels[0].cost || !!crossingError(g, order.i)
+}
+
+export function waitingError(error) {
+  return error === 'Need more gold' || (typeof error === 'string' && error.endsWith(' crossing'))
+}
+
+export function preview(g, i, type = 0, builder, ignoreOrder) {
+  if (!Number.isInteger(i) || i < 0 || i >= g.width * H || !buildableAt(g, i))
+    return laneAt(g, i) ? ravineHint : 'No construction here'
+  if (builder?.type !== -1 || builder.respawn) return 'Builder required'
+  if (usedBuilds(g, builder.player) >= allowance(g)) return 'No builds left this wave'
+  if (!Number.isInteger(type) || !rules.towers[type]) return 'Unknown tower'
+  if (type >= towerLimit(g)) return 'Copy the building plans first'
+  const plans = plannedBuilds(g, ignoreOrder)
+  if (g.towers.some((t) => t.i === i) || plans.some((o) => o.i === i))
+    return 'Occupied tile'
+  if (g.gold < rules.towers[type].levels[0].cost) return 'Need more gold'
+  const crossing = crossingError(g, i)
+  if (crossing) return crossing
   const towers = [...g.towers, { i, type }]
   const next = routeFor(g, towers, sectorEnd(g), false)
   const start = sectorStart(g)
@@ -66,6 +94,32 @@ export function preview(g, i, type = 0, builder) {
   const paths = walkRoute(g, sectorEnd(g), towers)
   for (const h of g.party) if (h.active && !h.respawn) {
     if (paths[h.i] < 0 || paths[h.to] < 0 || (h.destination && paths[cell(...h.destination, g.width)] < 0))
+      return 'Keep ' + heroStats(h).name + ' connected'
+  }
+  return next
+}
+
+// Shift-queued plans skip gold and crossing checks: the ghost waits instead.
+export function planPreview(g, i, type = 0, builder) {
+  if (!Number.isInteger(i) || i < 0 || i >= g.width * H || !buildableAt(g, i))
+    return laneAt(g, i) ? ravineHint : 'No construction here'
+  if (builder?.type !== -1 || builder.respawn) return 'Builder required'
+  const plans = plannedBuilds(g)
+  if (usedBuilds(g, builder.player) + plans.filter((o) => o.player === builder.player).length >= allowance(g))
+    return 'No builds left this wave'
+  if (!Number.isInteger(type) || !rules.towers[type]) return 'Unknown tower'
+  if (type >= towerLimit(g)) return 'Copy the building plans first'
+  if (g.towers.some((t) => t.i === i) || plans.some((o) => o.i === i))
+    return 'Occupied tile'
+  const reserved = new Set([...plans.map((o) => o.i), i])
+  const towers = [...g.towers, ...plans.map((o) => ({ i: o.i, type: o.type })), { i, type }]
+  const next = routeFor(g, towers, sectorEnd(g), false)
+  if (next[sectorStart(g)] < 0) return 'Keep a path open'
+  const paths = walkRoute(g, sectorEnd(g), towers)
+  for (const h of g.party) if (h.active && !h.respawn) {
+    if (reserved.has(h.i) || reserved.has(h.to)) continue
+    const goal = h.destination && cell(...h.destination, g.width)
+    if (paths[h.i] < 0 || paths[h.to] < 0 || (h.destination && !reserved.has(goal) && paths[goal] < 0))
       return 'Keep ' + heroStats(h).name + ' connected'
   }
   return next
@@ -268,12 +322,13 @@ export function act(
     return 'Action unavailable'
   }
   if (kind !== 'build') return 'Action unavailable'
+  if (queue) {
+    const planned = planPreview(g, i, type, h)
+    if (typeof planned === 'string') return planned
+    return enqueue(h, { kind, i, type, planned: true })
+  }
   const next = preview(g, i, type, h)
   if (typeof next === 'string') return next
-  if (queue && busy(h)) {
-    if (h.orders.some(o => o.kind === 'build' && o.i === i)) return 'Already queued'
-    return enqueue(h, { kind, i, type })
-  }
   halt(h)
   h.orders = []
   if (!near(h, x(i, g.width), y(i, g.width), rules.wave.buildRange, g.width))

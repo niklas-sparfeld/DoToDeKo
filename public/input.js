@@ -56,6 +56,7 @@ export function createInput(app, api) {
 
   let focusOnRelease = false
   document.onkeydown = (e) => {
+    if (e.key === 'Shift') app.keys.add('shift')
     const g = app.g, hero = app.hero
     if (!g || g.hero.type === 'ranger' || $('journal').open || help.open || draft.open || $('modes').open || $('menu').open) return
     const raw = e.key.toLowerCase()

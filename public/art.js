@@ -5,7 +5,7 @@ import {
 } from './world.js'
 import { rules, enemy, skill, range } from './config.js'
 import { playerRoute } from './pathing.js'
-import { aim } from './actions.js'
+import { aim, plannedBuilds, ghostBlocked } from './actions.js'
 import { buildTime } from './state.js'
 import { half, pixels, width, height, project, pickEnemy, heroPlates, minimapTransform } from './camera.js'
 import { ravineClay } from './land.js'
@@ -161,15 +161,16 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor) {
     c.font = 'bold 9px system-ui'
     orders.forEach((order, index) => {
       const build = order.kind === 'build'
+      const blocked = build && order.planned && ghostBlocked(g, order)
       const foe = order.kind === 'attack' && g.units.find(u => u.id === order.id)
       if (order.kind === 'attack' && !foe) return
       const point = foe ? pointOf(foe) : [order.a, order.b]
       const [px, py] = build ? surfaceCenter(order.i, g)
         : project(...point, elev(foe ? foe.i : order.i))
-      if (build) highlight(order.i, '#ffd46b66')
+      if (build) highlight(order.i, blocked ? '#ff554855' : '#ffd46b66')
       c.beginPath()
       c.arc(px, py, 7, 0, Math.PI * 2)
-      c.fillStyle = build ? gold : foe ? '#ff857d' : order.kind === 'cast' ? '#d9acff' : mint
+      c.fillStyle = build ? (blocked ? '#ff6b5c' : gold) : foe ? '#ff857d' : order.kind === 'cast' ? '#d9acff' : mint
       c.fill()
       c.fillStyle = ink
       c.fillText(index + 1, px, py)
@@ -318,6 +319,12 @@ export function minimap(canvas, g) {
   for (const tower of g.towers) {
     const [a, b] = mapPoint([x(tower.i, g.width), y(tower.i, g.width)])
     box(a - boxSize / 2, b - boxSize / 2, boxSize, boxSize, rules.towers[tower.type].color)
+  }
+  for (const o of plannedBuilds(g)) {
+    const [a, b] = mapPoint([x(o.i, g.width), y(o.i, g.width)])
+    const size = Math.max(3, boxSize * 0.8)
+    box(a - size / 2 - 1, b - size / 2 - 1, size + 2, size + 2, ink)
+    box(a - size / 2, b - size / 2, size, size, ghostBlocked(g, o.order) ? '#ff6b5c' : rules.towers[o.type].color)
   }
   for (const u of g.allies) {
     const [a, b] = mapPoint(pointOf(u))

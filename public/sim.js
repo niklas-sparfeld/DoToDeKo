@@ -5,7 +5,7 @@ import { damage, impact, near, absorb, slowFactor } from './combat.js'
 import { x, y, cell, position, sectorStart, sectorEnd, specialAt } from './world.js'
 import { fightLane } from './lane.js'
 import { walkRoute, closestGround, clearPath, stepLength } from './pathing.js'
-import { preview, placeTower, castSkill, castOutOfRange, attackError } from './actions.js'
+import { preview, placeTower, castSkill, castOutOfRange, attackError, waitingError } from './actions.js'
 import { halt, revive, distance, clearBuffs, clearStatus } from './units.js'
 import { reap } from './rewards.js'
 import { pending } from './expedition.js'
@@ -44,11 +44,33 @@ function runOrder(g, h) {
     if (paths[i] >= 0) h.destination = [order.a, order.b]
     else if (order.nearest) h.destination = closestGround(paths, h, order.a, order.b, g)
     else error = 'Route blocked'
+  } else if (order.planned && (i === h.i || i === h.to)) {
+    // The builder cannot wait on their own planned site. Step off it, then build.
+    const paths = walkRoute(g)
+    let best = null, nearest = Infinity
+    for (let j = 0; j < paths.length; j++) {
+      if (j === i || paths[j] < 0 || distance(i, j, g.width) > rules.wave.buildRange) continue
+      const d = Math.hypot(h.a - x(j, g.width), h.b - y(j, g.width))
+      if (d < nearest) {
+        nearest = d
+        best = j
+      }
+    }
+    if (best != null) {
+      const goal = [x(best, g.width), y(best, g.width)]
+      h.destination = goal
+      travel(g, h, goal, heroSpeed(h))
+      return
+    }
+    halt(h)
+    error = 'No route to build site'
   } else if (near(h, x(i, g.width), y(i, g.width), rules.wave.buildRange, g.width)) {
     halt(h)
-    const next = preview(g, i, type, h)
-    if (typeof next === 'string') error = next
-    else placeTower(g, h, i, type, next)
+    const next = preview(g, i, type, h, order.planned ? order : undefined)
+    if (typeof next === 'string') {
+      if (order.planned && waitingError(next)) return
+      error = next
+    } else placeTower(g, h, i, type, next)
   } else {
     const paths = walkRoute(g)
     if (order.goal == null || paths[order.goal] < 0 || distance(i, order.goal, g.width) > rules.wave.buildRange) {
