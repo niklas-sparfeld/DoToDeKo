@@ -232,9 +232,12 @@ small {
   padding: 15px 24px;
   text-align: center;
   pointer-events: none;
-  background: #767c826e;
-  -webkit-backdrop-filter: grayscale(1) brightness(0.76);
-  backdrop-filter: grayscale(1) brightness(0.76);
+}
+body:has(#paused:not([hidden])) #map,
+body:has(#paused:not([hidden])) #world,
+body:has(#paused:not([hidden])) #overview,
+body:has(#paused:not([hidden])) #woods {
+  filter: grayscale(1) brightness(0.76);
 }
 #paused[hidden] {
   display: none;
