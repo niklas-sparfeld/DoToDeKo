@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   fresh, step, START, END, W, x,
-  depart, snapshotState, restoreState, sectorStart, sectorEnd,
+  depart, snapshotState, restoreState, sectorStart, sectorEnd, builtBuilds, usedBuilds,
 } from './public/game.js'
 import { plannedBuilds, ghostBlocked } from './public/actions.js'
 import { rules, waveSize, heroStats } from './public/config.js'
@@ -352,6 +352,34 @@ test('construction charges follow the player through sales, death, role changes 
   assert.equal(g.wave, 1)
   assert.deepEqual(g.party.map(p => p.used), [0, 0])
   assert.equal(build(i), undefined)
+})
+
+test('built counter totals personal buildings across waves and sales', () => {
+  const g = fresh('forest', 1, 6)
+  g.gold = 100
+  assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
+  move(g, START + 8)
+  const first = START + 10, second = START + 12
+  assert.equal(play(g, { kind: 'build', i: first }), undefined)
+  assert.equal(play(g, { kind: 'build', i: second, queue: true }), undefined)
+  for (let n = 0; n < 5 && g.towers.length < 2; n++) step(g)
+  assert.equal(g.towers.length, 2)
+  assert.equal(builtBuilds(g, 1), 2)
+  assert.equal(usedBuilds(g, 1), 2)
+
+  assert.equal(play(g, { kind: 'sell', i: first }), undefined)
+  assert.equal(usedBuilds(g, 1), 1)
+  assert.equal(builtBuilds(g, 1), 1)
+
+  start(g)
+  g.units = []
+  g.spawned = waveSize(g)
+  step(g)
+  assert.equal(g.wave, 1)
+  assert.equal(usedBuilds(g, 1), 0)
+  assert.equal(builtBuilds(g, 1), 1)
+  assert.equal(play(g, { kind: 'build', i: first }), undefined)
+  assert.equal(builtBuilds(g, 1), 2)
 })
 
 test('construction charges survive departures, combat sales and snapshot restores', () => {

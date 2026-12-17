@@ -59,6 +59,8 @@ function normalizeBuilds(g) {
   for (const h of g.party) h.used = usedBuilds(g, h.player)
 }
 
+export const builtBuilds = (g, player) => g.towers.filter(t => t.owner === player).length
+
 export function usedBuilds(g, player) {
   if (!g.placements || typeof g.placements !== 'object') {
     const h = g.party?.find(p => p.player === player)
