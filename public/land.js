@@ -2,6 +2,10 @@ import { Batch, gate, unit, paint } from './voxels.js'
 import { W, H, x, y, pads, START, END, sectorMap, seededRandom, hashSeed } from './world.js'
 
 export const ravineClay = '#bb7551'
+export const sunkenEarth = '#8f6e4a'
+const sunkenFloor = '#6d8b45'
+const sunkenPlanks = ['#a87744', '#9b6b3c', '#b5834d', '#8e6137']
+const sunkenGrain = ['#c99c63', '#be9059', '#d2a66e']
 
 function pine(b, r) {
   const height = 88 + r(88)
@@ -190,11 +194,62 @@ function ruin(b, depth) {
   b(0, 10, 1, 11, 2, 10, depth === 3 ? '#ff8736' : '#ffe3a2')
 }
 
+function sunkenVerge(b, r, count, zMin = -14, zMax = 14) {
+  const span = Math.max(0, zMax - zMin)
+  for (let k = 0; k < count; k++) {
+    const a = r(27) - 13
+    const d = zMin + r(span + 1)
+    if (!r(4)) {
+      const h = 2 + r(3), color = r(2) ? '#567740' : '#688c48'
+      b(a, 0.05, d, 1.5, h, 1.5, color, 0.95)
+      b(a + (r(2) ? 2 : -2), 0.05, d + 1, 1.3, Math.max(1, h - 1), 1.3, '#5d8244', 0.88)
+      if (!r(4)) b(a + 0.5, 0.05 + h, d, 1.8, 1, 1.8, ['#edd482', '#f3e4bd', '#d58659'][r(3)], 1)
+    } else {
+      const color = r(5) ? (r(2) ? '#7d9a4d' : '#5c7c40') : '#7d6b40'
+      b(a, 0.05 + k * 0.001, d, 1 + r(3), 0, 1 + r(2), color, r(2) ? 1.15 : 0.84)
+    }
+  }
+}
+
+function sunkenBoardwalk(b, seed) {
+  const r = seededRandom(seed)
+  for (let p = 0; p < 3; p++) {
+    const slot = -16 + (p + 0.5) * (32 / 3)
+    const x = slot + (r(3) - 1) * 0.5
+    const w = 6 + r(3), tone = sunkenPlanks[r(4)], grain = sunkenGrain[r(3)]
+    const skip = r(9) === 0, th = 0.55 + r(3) * 0.07
+    const len = 88 + r(9), z = (r(3) - 1) * 0.5
+    if (skip) continue
+    b(x, 0.2, z, w, th, len, tone, 1)
+    b(x - w * 0.2, 0.2 + th, z, 1, 0.1, len - 8 - r(7), grain, 1)
+    b(x + w * 0.2, 0.2 + th, z, 0.8, 0.1, len - 14 - r(9), grain, 0.94)
+    b(x - w / 2 + 1.1, 0.2 + th, z - len / 2 + 4, 1.4, 0.14, 1.4, '#e5c07c', 1)
+    b(x + w / 2 - 2.5, 0.2 + th, z + len / 2 - 5.4, 1.4, 0.14, 1.4, '#e5c07c', 1)
+  }
+}
+
+function sunkenTrack(b, r, zStart, zDepth, count) {
+  for (let k = 0; k < count; k++) {
+    const w = 2 + r(7), depth = 1 + r(3)
+    const a = -15 + w / 2 + r(31 - w)
+    const d = zStart + depth / 2 + 0.5 + r(Math.max(1, zDepth - depth - 1))
+    const color = ['#9b7850', '#836341', '#a47f57', '#7a5c3e', '#7f6d3f'][r(5)]
+    b(a, 0.16 + k * 0.001, d, w, 0.055, depth, color, 0.94 + r(3) * 0.03)
+  }
+}
+
 export function landscape(area, depth = 1, seed = 0, savedLane, site) {
   const { map, land } = getLand(seed, area, depth, savedLane)
   const { meadow, rise, tileGrid } = land
   const batches = []
   const groveTiles = map.tree
+  const fenceAt = (col, row) => {
+    if (col < 0 || col >= W || Math.abs(row - 10) !== 3) return false
+    const id = row * W + col
+    if (groveTiles[id]) return false
+    if ((col + (row > 10 ? 3 : 0)) % 7 === 2) return true
+    return hashSeed(map.seed, 0x66656e63, id) % 11 < 8
+  }
   // Cull ground in small groups when looking down the lane.
   for (let a = 0; a < W; a += 6)
     for (let z = 0; z < H; z += 6) {
@@ -204,15 +259,13 @@ export function landscape(area, depth = 1, seed = 0, savedLane, site) {
           const id = j * W + i,
             r = seededRandom(hashSeed(map.seed, 47, id * 251)),
             b = chunk.at(i, j)
-          const lane = area === 'ruins'
-          const tile = !lane && map.terrain[id]
-          const soil = map.lane?.[id] ? ravineClay : tile?.color ?? '#779e46'
+          const ruins = area === 'ruins'
+          const tile = !ruins && map.terrain[id]
+          const soil = map.lane?.[id] ? ravineClay : tile?.color ?? (ruins ? sunkenFloor : '#779e46')
           b(0, -26, 0, 32, 22, 32, '#90654b', 0.86 + r(5) * 0.05)
           const wooded = !!groveTiles[id]
-          const paved = lane && !wooded
-          const pillar = lane && Math.abs(j - 10) === 3 && i % 3 !== 0
           const bank = map.elevation[id] * 8
-          const base = bank + (wooded && !pillar ? rise(i, j) : 0)
+          const base = bank + (wooded ? rise(i, j) : 0)
           if (bank) {
             // Exposed rock breaks up the cut below the continuous turf.
             b(0, -5, 0, 32, bank + 3, 32, '#68594c')
@@ -226,34 +279,74 @@ export function landscape(area, depth = 1, seed = 0, savedLane, site) {
             }
           }
           const bottom = bank ? bank - 2 : -5
-          b(0, bottom, 0, 32, base - bottom, 32, paved ? '#434f50' : soil, paved || (tile && !map.lane?.[id]) ? 1 : meadow)
-          if (wooded && !pillar) {
+          b(0, bottom, 0, 32, base - bottom, 32, soil, tile && !map.lane?.[id] ? 1 : meadow)
+          if (wooded) {
             b(0, base + 0.1, 0, 26, 0, 26, '#546139')
-            const tree = area === 'camp' && r(3) ? pine : grove
+            const tree = (area === 'camp' || ruins) && r(3) ? pine : grove
             const raised = (a, h, d, ...args) => b(a, base + h, d, ...args)
             if (id === site) ruin(raised, depth)
             else tree(raised, r)
+            continue
           }
-          if (pillar) {
-            const h = 2 + r(6)
-            for (let k = 0; k < h; k++)
-              b(0, k * 6, 0, k === 0 ? 25 : 17, 6, 17, '#70807c', 0.8 + r(4) / 10)
-            b(0, h * 6, 0, 21, 3, 21, '#91a576')
-            b(5, h * 6 + 3, 3, 9, 2, 14, '#566d45')
-          }
-          if (wooded) continue
-          if (lane) {
-            for (const a of [-8, 8]) for (const d of [-8, 8])
-              b(a, 0, d, 15, 0.25, 15, '#82918b', 0.77 + r(5) / 10)
-            if (pads.includes(id)) {
-              b(0, 0.5, 0, 30, 1, 30, '#ffc65e')
-              b(0, 1.5, 0, 26, 1, 26, '#605142')
-              b(0, 2.5, 0, 16, 1, 5, '#ffdc7f')
-              b(0, 2.5, 0, 5, 1, 16, '#ffdc7f')
+          if (ruins) {
+            const onRoad = j >= 8 && j <= 12
+            if (onRoad) {
+              let start = -16, depth = 32, edge = 0
+              if (j === 8) {
+                edge = 5 + r(4)
+                start = -16 + edge
+                depth = 32 - edge
+              } else if (j === 12) {
+                edge = 5 + r(4)
+                depth = 32 - edge
+              }
+              b(0, 0, start + depth / 2, 32, 0.16, depth, sunkenEarth, 1)
+              sunkenTrack(b, r, start, depth, j === 8 || j === 12 ? 12 : 5)
+              if (j === 10) sunkenBoardwalk(b, hashSeed(map.seed, 0x706c616e, i))
+              if (j === 8) sunkenVerge(b, r, 3, -14, start - 2)
+              else if (j === 12) sunkenVerge(b, r, 3, 18 - edge, 14)
+              if (pads.includes(id)) {
+                b(0, 0.5, 0, 30, 1, 30, '#ffc65e')
+                b(0, 1.5, 0, 26, 0.9, 26, '#5d3c26')
+                for (let k = -2; k <= 2; k++)
+                  b(0, 2.4, k * 5.2, 25, 0.3, 4.4, k % 2 ? '#8a5b37' : '#7c5031')
+                b(0, 2.7, 0, 16, 0.65, 4.6, '#ffdc7f')
+                b(0, 2.7, 0, 4.6, 0.65, 16, '#ffdc7f')
+              }
+            } else {
+              sunkenVerge(b, r, 12)
+              const fence = fenceAt(i, j)
+              if (fence) {
+                const before = fenceAt(i - 1, j), after = fenceAt(i + 1, j)
+                b(0, 5, 0, 32, 2.4, 2.4, '#8a5e3b', 1)
+                b(0, 10, 0, 32, 2.2, 2.2, '#795235', 1)
+                if (!r(5)) b(r(10) - 5, 12.2, 0, 9 + r(5), 1.1, 2.8, '#5f7d44', 1)
+                const post = (px) => {
+                  const h = 13 + r(3)
+                  b(px, 0, 0, 5.4, h, 5.4, r(2) ? '#6c462c' : '#785030', 1)
+                  b(px, h, 0, 6.6, 1.5, 6.6, '#9a6a3f', 1)
+                }
+                const waypost = (i + (j > 10 ? 3 : 0)) % 7 === 2
+                if (waypost) {
+                  const dir = j < 10 ? 1 : -1
+                  b(0, 0, 0, 6.5, 26, 6.5, '#5b3b26', 1)
+                  b(0, 26, 0, 8.5, 2, 8.5, '#7b5133', 1)
+                  b(0, 21.5, dir * 5, 3.4, 3.4, 12, '#4b3020', 1)
+                  b(0, 19.7, dir * 10, 8, 2.2, 8, '#593c28', 1)
+                  b(0, 11.8, dir * 10, 6.4, 7.9, 6.4, '#ffd370', 1)
+                  b(0, 10.4, dir * 10, 7.4, 1.5, 7.4, '#4b3020', 1)
+                } else if (i % 3 === 0) post(0)
+                if (!before) post(-14)
+                if (!after) post(14)
+              } else if (r(5) === 0) {
+                const w = 8 + r(4), h = 4 + r(3), sx = r(9) - 4, sz = r(9) - 4
+                b(sx, 0, sz, w, h, w, '#68462c', 1)
+                b(sx, h, sz, w - 1.6, 1.2, w - 1.6, '#a17a50', 1)
+                b(sx, h + 1.2, sz, 2.4, 0.8, 2.4, '#7c5837', 1)
+                if (!r(2)) b(sx, h + 1.2, sz, w - 3, 1, 2.2, '#5f7d44', 1)
+              }
             }
-            if (j === 10) b(0, 0.4, 0, 21, 0, 2, '#c7b77e')
-            if (Math.abs(j - 10) === 2)
-              b(0, 0.25, Math.sign(j - 10) * 12, 31, 1, 5, '#cab785')
+            if (id === END) gate(chunk.at(i + 0.54, j), true)
             continue
           }
           if (!tile || map.lane?.[id])

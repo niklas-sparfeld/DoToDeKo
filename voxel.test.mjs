@@ -6,8 +6,8 @@ import { overhead, sectorMapDepth } from './public/scene.js'
 import { fresh, step } from './public/game.js'
 import { onward } from './public/state.js'
 import { modelScale, W, H, x, y, START, elevation, sectorMap } from './public/world.js'
-import { landscape, turf } from './public/land.js'
-import { Batch, body, tower, unit } from './public/voxels.js'
+import { landscape, sunkenEarth, turf } from './public/land.js'
+import { Batch, body, paint, tower, unit } from './public/voxels.js'
 import { rules, deckHeight } from './public/config.js'
 
 test('3D ground and tactical cursor agree across the map after rotation, tilt, pan and zoom', () => {
@@ -160,13 +160,23 @@ test('non-Journey render depth matches the sector depth simulated by the run', (
   assert.equal(sectorMapDepth(journey, 5), 5)
 })
 
-test('ruins paving sits above a single level base with the lane stripe above it', () => {
-  const levels = new Set()
+test('Sunken Road is a timber track through forest floor, not stone paving', () => {
+  const earth = paint(sunkenEarth), slate = paint('#434f50')
+  let road = 0, planks = 0, floor = 0
   for (const batch of landscape('ruins').batches) {
-    const { vertices: v, normals } = batch
-    for (let k = 0; k < v.length; k += 3)
-      if (Math.abs(v[k] - 15) <= 0.5 && Math.abs(v[k + 2] - 10) <= 0.5 && normals[k + 1] === 1 && v[k + 1] >= 0)
-        levels.add(v[k + 1] * unit)
+    const { vertices: v, normals, colors } = batch
+    for (let k = 0; k < v.length; k += 3) {
+      if (normals[k + 1] !== 1) continue
+      const y = v[k + 1] * unit, r = colors[k], g = colors[k + 1], b = colors[k + 2]
+      assert.ok(Math.abs(r - slate.r) > 1e-5 || Math.abs(g - slate.g) > 1e-5 || Math.abs(b - slate.b) > 1e-5,
+        'old slate paving is gone')
+      if (Math.abs(y - 0.16) < 0.01 && Math.abs(r - earth.r) < 1e-5 && Math.abs(g - earth.g) < 1e-5 && Math.abs(b - earth.b) < 1e-5)
+        road++
+      if (y > 0.7 && y < 1 && r > g && g > b) planks++
+      if (Math.abs(y) < 0.01 && g > r && g > b) floor++
+    }
   }
-  assert.deepEqual([...levels].sort((a, b) => a - b), [0, 0.25, 0.4])
+  assert.ok(road > 0, 'packed-earth road shoulders')
+  assert.ok(planks > 0, 'timber boardwalk planks on the road')
+  assert.ok(floor > 0, 'grassy forest floor beside the track')
 })

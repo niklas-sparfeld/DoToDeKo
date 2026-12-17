@@ -169,7 +169,7 @@ const runs = new Map()
 const connections = new Map() // game token -> { token, run, seat, res }
 const modeLabels = {
   journey: 'Journey', ravine: 'Endless ravine', forest: 'Endless defense',
-  ruins: 'Endless ruins', camp: 'Timberwatch',
+  ruins: 'Endless Sunken Road', camp: 'Timberwatch',
 }
 function cleanText(value, max) {
   if (typeof value !== 'string') return ''

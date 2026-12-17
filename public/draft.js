@@ -3,7 +3,7 @@ import { rules, heroStats, ranger } from './config.js'
 
 const $ = (id) => document.getElementById(id)
 
-export const modeNames = { journey: 'Journey', camp: 'Flag practice', ravine: 'Ravine ∞', forest: 'Defense ∞', ruins: 'Ruins ∞' }
+export const modeNames = { journey: 'Journey', camp: 'Flag practice', ravine: 'Ravine ∞', forest: 'Defense ∞', ruins: 'Sunken Road ∞' }
 export const areas = { camp: 'Timberwatch', forest: 'Mosswood Pass', ruins: 'The Sunken Road', ravine: 'The Ravine' }
 export const objectives = {
   camp: 'Outnumber rivals at A, B or C to capture it. Each flag earns one point per second. First to 60 wins.',

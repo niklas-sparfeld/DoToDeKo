@@ -6,7 +6,7 @@ const modeLabels = {
   journey: 'Journey',
   ravine: 'Endless ravine',
   forest: 'Endless defense',
-  ruins: 'Endless ruins',
+  ruins: 'Endless Sunken Road',
   camp: 'Timberwatch',
 }
 const modeHints = {
