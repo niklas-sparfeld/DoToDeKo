@@ -39,6 +39,16 @@
   <div id="inspect" hidden></div>
   <div id="mapHover" class="map-hover" hidden></div>
   <div class="hud-left">
+    <section id="chat" aria-label="Global chat">
+      <div id="chatLog" role="log" aria-label="Global messages"></div>
+      <button id="chatOpen" type="button" aria-keyshortcuts="Enter">Global chat <kbd>Enter</kbd></button>
+      <form id="chatForm" hidden>
+        <label for="chatInput">All</label>
+        <input id="chatInput" autocomplete="off" maxlength="280" placeholder="Lobby and all runs" />
+        <button type="submit">Send</button>
+      </form>
+      <div id="chatStatus" role="status"></div>
+    </section>
     <div class="panel vitals" id="vitals" hidden>
       <div class="vitals-label">
         <span><b id="level">Lv 1</b> <em id="points"></em></span>
@@ -152,6 +162,7 @@
     </p>
     <div id="guide"></div>
     <p>Friends share gold. Pause in the Menu freezes the countdown and combat for everyone; building and planning controls stay available while paused.</p>
+    <p>Press Enter to chat with the lobby and every run. Enter sends, Esc cancels. Alt-click a learned skill to share its cooldown globally.</p>
     <form method="dialog"><button>Got it</button></form>
   </dialog>
   <dialog id="roads" aria-label="Refuge roads"></dialog>

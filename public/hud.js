@@ -55,15 +55,21 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         '</svg><kbd>' +
         key.toUpperCase() +
         '</kbd><span class="rank"></span><span class="charge"></span>'
-      button.onclick = () => {
-        if (button.disabled) return
+      // Disabled cooldown buttons still support pointer events on the slot.
+      wrap.onpointerdown = e => {
+        if (!e.altKey || e.button !== 0 || e.target.closest('.learn')) return
+        e.preventDefault()
+        send('skillInfo', null, { slot })
+      }
+      button.onclick = e => {
+        if (e.altKey || button.disabled) return
         app.tool = slot
         update()
       }
       const showTip = () => {
         if (!app.g?.hero) return
         $('tooltip').hidden = false
-        $('tooltip').textContent = skillLabel(app.g.hero, slot)
+        $('tooltip').textContent = skillLabel(app.g.hero, slot) + ' · Alt-click to share cooldown globally'
       }
       wrap.onpointerenter = showTip
       wrap.onpointerleave = () => ($('tooltip').hidden = true)

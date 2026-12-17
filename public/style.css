@@ -1347,6 +1347,76 @@ body:has(#camp:not([hidden])) #toast { z-index: 6 }
 }
 
 /* Lobby, run list and local profile */
+/* Global chat keeps recent lines click-through over the battlefield. */
+#chat {
+  font: 500 14px/1.45 system-ui;
+  color: #fff7df;
+  text-shadow: 0 1px 3px #000;
+  min-width: 0;
+}
+.hud-left > #chat {
+  position: absolute;
+  bottom: calc(100% + 9px);
+  width: min(390px, 94vw);
+  pointer-events: none;
+  z-index: 4;
+}
+.hud-left:has(#chatForm:not([hidden])),
+body:has(#camp:not([hidden])) .hud-left { z-index: 6 }
+.hud-left:has(#tooltip:not([hidden])) #chat:has(#chatForm[hidden]) { display: none }
+body:has(#camp:not([hidden])) .hud-left > #chat {
+  visibility: visible;
+  position: fixed;
+  left: var(--edge);
+  bottom: 94px;
+}
+dialog > #chat { margin: 10px 0 }
+#chatOpen {
+  pointer-events: auto;
+  padding: 4px 9px;
+  color: var(--gold);
+  font: 600 12px system-ui;
+  background: #102129dd;
+}
+#chatOpen kbd { position: static; color: #d3ded7; margin-left: 6px }
+#chatLog {
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  max-height: 6.8em;
+  background: #08151ec9;
+  border-left: 2px solid #b58d50;
+  padding: 5px 9px;
+  margin-bottom: 4px;
+}
+#chatLog:empty, #chat:has(#chatForm[hidden]):not(.recent) #chatLog { display: none }
+#lobby #chatLog:not(:empty) { display: block }
+#chatLog time { color: #b4c6c8; font-size: 11px; font-variant-numeric: tabular-nums }
+#chatLog b { color: #8bdffc }
+#chatLog .info, #chatLog .info b { color: #87efd3 }
+#chatLog .system, #chatLog .system b { color: var(--gold) }
+#chat:has(#chatForm:not([hidden])) {
+  pointer-events: auto;
+  padding: 7px;
+  background: #0c1922f5;
+  border: 1px solid var(--brass);
+  border-radius: 5px;
+}
+.hud-left > #chat:has(#chatForm:not([hidden])) {
+  position: fixed;
+  left: var(--edge);
+  bottom: var(--edge);
+}
+#chat:has(#chatForm:not([hidden])) #chatLog {
+  max-height: min(34dvh, 300px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  user-select: text;
+}
+#chatForm:not([hidden]) { display: flex; align-items: center; gap: 7px; color: var(--gold) }
+#chatInput { flex: 1; min-width: 0; background: #122831; color: white; font: 16px system-ui; padding: 6px; border: 1px solid #587071 }
+#chatForm button { padding: 6px 10px; font: bold 14px system-ui }
+#chatStatus:not(:empty) { background: #251819; color: #ffb1a4; padding: 4px }
+
 #lobby {
   width: min(720px, 95vw);
   max-width: min(720px, 95vw);

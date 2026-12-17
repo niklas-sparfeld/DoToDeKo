@@ -1,4 +1,4 @@
-import { configure, rules, ranger } from './public/config.js'
+import { configure, rules, ranger, skillRank, skillDef } from './public/config.js'
 import { readCatalog } from './catalog.mjs'
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { createServer as createHttpServer } from 'node:http'
@@ -157,6 +157,22 @@ function sendCatalog(res) {
   res.write('event: catalog\ndata: ' + JSON.stringify(rules) + '\n\n')
 }
 
+// One feed across the lobby and every run. Readers never occupy a game seat.
+const messages = []
+const readers = new Set()
+const historyLimit = 200
+function publish(kind, text, player = '') {
+  const entry = { kind, text, player, at: Date.now() }
+  messages.push(entry)
+  if (messages.length > historyLimit) messages.shift()
+  const data = 'data: ' + JSON.stringify(entry) + '\n\n'
+  for (const res of readers) {
+    if (res.writableNeedDrain) res.destroy() // EventSource will reconnect with fresh history.
+    else res.write(data)
+  }
+  saveSoon()
+}
+
 const runs = new Map()
 const connections = new Map() // game token -> { token, run, seat, res }
 const modeLabels = {
@@ -261,7 +277,7 @@ function writeState() {
       })
     }
     const temporary = stateFile + '.tmp'
-    writeFileSync(temporary, JSON.stringify({ version: STATE_VERSION, runs: saved }))
+    writeFileSync(temporary, JSON.stringify({ version: STATE_VERSION, runs: saved, messages }))
     renameSync(temporary, stateFile)
   } catch (error) {
     console.warn('Could not save world state: ' + error.message)
@@ -346,6 +362,12 @@ function loadState() {
     return
   }
   if (saved?.version === STATE_VERSION && Array.isArray(saved.runs)) {
+    if (Array.isArray(saved.messages)) {
+      for (const m of saved.messages.slice(-historyLimit)) {
+        if (['chat', 'system', 'info'].includes(m?.kind) && Number.isFinite(m.at) &&
+            typeof m.text === 'string' && typeof m.player === 'string') messages.push(m)
+      }
+    }
     for (const entry of saved.runs) if (entry && typeof entry === 'object') restoreRun(entry)
   } else if (saved?.version === 3 && saved.game) {
     migrated = true
@@ -559,6 +581,27 @@ const route = async (req, res) => {
     res.end()
     return
   }
+  if (req.method === 'GET' && url.pathname === '/messages') {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' })
+    res.write('event: history\ndata: ' + JSON.stringify(messages) + '\n\n')
+    readers.add(res)
+    res.on('close', () => readers.delete(res))
+    return
+  }
+  if (req.method === 'POST' && url.pathname === '/messages') {
+    if (!sameOrigin(req) || req.headers['content-type'] !== 'application/json')
+      return reply(403, 'Forbidden')
+    try {
+      const body = JSON.parse(await readBody(req, 4096))
+      const player = cleanNickname(body.player)
+      const text = cleanText(body.text, 281)
+      if (!player || !text || text.length > 280) return reply(400, 'Invalid chat message')
+      publish('chat', text, player)
+      return reply(204, '')
+    } catch {
+      return reply(400, 'Bad request')
+    }
+  }
   if (req.method === 'GET' && url.pathname === '/runs') {
     const list = [...runs.values()].map(runInfo)
       .sort((a, b) => b.lastPlayedAt - a.lastPlayedAt || b.createdAt - a.createdAt)
@@ -589,6 +632,7 @@ const route = async (req, res) => {
         idle: new Map(),
       }
       runs.set(run.id, run)
+      publish('system', (run.createdBy || 'A player') + ' created “' + run.name + '”.')
       saveNow()
       res.writeHead(201, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
       res.end(JSON.stringify(runInfo(run)))
@@ -690,6 +734,17 @@ const route = async (req, res) => {
       if (!session || runs.get(session.run.id) !== session.run) return reply(403, 'Reconnect to play')
       const run = session.run
       const game = run.game
+      if (kind === 'skillInfo') {
+        const { slot } = command
+        const hero = game.party.find(h => h.player === session.seat)
+        if (!Number.isInteger(slot) || slot < 0 || slot > 3 ||
+            !(hero?.type >= 0) || !skillRank(hero, slot)) return reply(409, 'Learn this skill first')
+        const seconds = Math.ceil(hero.cool[slot] / 20)
+        const ability = 'QWER'[slot] + ' · ' + skillDef(hero, slot).name
+        publish('info', ability + (seconds ? ' ready in ' + seconds + 's' : ' ready') +
+          ' · ' + run.name, run.names.get(session.seat) || 'Player ' + session.seat)
+        return reply(204, '')
+      }
       if (kind === 'camera') return reply(204, '')
       const reloading = kind === 'reset' && game.phase === 'lost'
       const previousRules = rules

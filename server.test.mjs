@@ -1063,3 +1063,75 @@ test('server ignores invalid saved files and can start a fresh run', async () =>
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('global history streams chat, run notices and validated skill info across restarts', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, tab
+  const streams = []
+  async function subscribe(cookie) {
+    const response = await fetch('http://127.0.0.1:' + server.port + '/messages', { headers: { Cookie: cookie } })
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+    streams.push(reader)
+    let buffer = ''
+    return async () => {
+      while (!buffer.includes('\n\n')) {
+        const { value, done } = await reader.read()
+        assert.ok(!done)
+        buffer += value
+      }
+      const end = buffer.indexOf('\n\n')
+      const data = buffer.slice(0, end).split('data: ')[1]
+      buffer = buffer.slice(end + 2)
+      return JSON.parse(data)
+    }
+  }
+  try {
+    server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
+    assert.equal((await api(server.port, '', '/messages')).status, 401)
+    const lobby = await subscribe(cookie)
+    assert.deepEqual(await lobby(), [])
+    const run = await createRun(server.port, cookie, 'forest', 'Pines')
+    const notice = await lobby()
+    assert.equal(notice.kind, 'system')
+    assert.match(notice.text, /Pines/)
+    tab = await connect(server.port, { cookie, run: run.id, name: 'Bob' })
+    const playing = await subscribe(cookie)
+    assert.deepEqual(await playing(), [notice])
+    const post = text => api(server.port, cookie, '/messages', {
+      method: 'POST', body: { kind: 'system', player: ' Alice ', text },
+    })
+    for (const text of ['  ', 'a'.repeat(281), null]) assert.equal((await post(text)).status, 400)
+    assert.equal((await post(' Hi\n  Bob! ')).status, 204)
+    const message = await lobby()
+    assert.equal(message.kind, 'chat')
+    assert.equal(message.player, 'Alice')
+    assert.equal(message.text, 'Hi Bob!')
+    assert.deepEqual(await playing(), message)
+    const ping = { kind: 'skillInfo', slot: 0 }
+    assert.equal(await action(server.port, tab, ping), 409)
+    assert.equal(await action(server.port, tab, { kind: 'deploy', type: 0 }), 204)
+    assert.equal(await action(server.port, tab, { kind: 'learn', slot: 0 }), 204)
+    assert.equal(await action(server.port, tab, ping), 204)
+    const info = await lobby()
+    assert.equal(info.kind, 'info')
+    assert.equal(info.player, 'Bob')
+    assert.match(info.text, /^Q .* ready .*Pines/)
+    assert.equal(await action(server.port, tab, { kind: 'start' }), 204)
+    assert.equal(await action(server.port, tab, { kind: 'cast', i: START + 2, slot: 0 }), 204)
+    assert.equal(await action(server.port, tab, ping), 204)
+    const cooldown = await lobby()
+    assert.match(cooldown.text, /ready in [1-4]s/)
+    tab.close()
+    await stopServer(server)
+    server = await startServer(stateFile)
+    const restored = await subscribe((await login(server.port)).cookie)
+    assert.deepEqual(await restored(), [notice, message, info, cooldown])
+  } finally {
+    tab?.close()
+    for (const reader of streams) reader.cancel().catch(() => {})
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

@@ -117,6 +117,8 @@ During combat, press **Q**, **W**, **E** or **R** or select an icon, then left-c
 
 ## Cooperation and items
 
+Press **Enter** to open global chat in the lobby or during a run. Press **Enter** again to send or **Esc** to cancel. **Alt-click** a learned skill to share its readiness or remaining cooldown. Everyone sees the same feed, including new run notices. The server saves the last 200 entries with the runs.
+
 During planning, cycle one free item per hero with **I**. Fang boosts physical attacks and skills, Prism boosts magic, Shell adds armor. Pick a matching item before the countdown ends. The top bar shows the current selection.
 
 ## Balance simulation

@@ -15,6 +15,7 @@ import { createInput } from './input.js'
 import { createCamp } from './camp-client.js'
 import { createNet } from './net.js'
 import { createProfile } from './profile.js'
+import { createChat } from './chat.js'
 import { createLobby } from './lobby.js'
 import { createOverview } from './overview.js'
 
@@ -463,6 +464,7 @@ function togglePing() {
   hud.update()
 }
 const profile = createProfile()
+createChat(app, profile)
 const net = createNet(app, {
   onWarning: (msg) => toast(msg),
   onCatalog: handleCatalog,
