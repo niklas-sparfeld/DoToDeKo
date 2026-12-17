@@ -5,7 +5,7 @@ import {
 import { areaName, pending, towerLimit } from './expedition.js'
 import { choices, towerDescription, skillLabel } from './choices.js'
 import { towerTotals } from './actions.js'
-import { allowance, buildingCap, builtBuilds, usedBuilds } from './state.js'
+import { buildingCap, builtBuilds, sectorCap } from './state.js'
 import { modeNames, areas, relics } from './draft.js'
 
 const $ = (id) => document.getElementById(id)
@@ -287,14 +287,15 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft }
     }
     const h = g.hero
     const name = heroStats(h).name
-    const totalBuilds = allowance(g)
     const maxBuildings = buildingCap(g)
     const built = builtBuilds(g, h.player)
-    const spent = usedBuilds(g, h.player)
+    const sector = g.mode === 'journey' ? g.frontier : 1
+    const here = builtBuilds(g, h.player, sector)
+    const hereCap = sectorCap(g)
     $('builds').hidden = h.type !== -1 || ended()
-    $('charges').textContent = built + '/' + maxBuildings
-    $('builds').title = 'Personal buildings standing · ' + built + '/' + maxBuildings + ' max · ' +
-      spent + '/' + totalBuilds + ' placements used this wave'
+    $('charges').textContent = here + '/' + hereCap
+    $('builds').title = 'Personal building slots · ' + here + '/' + hereCap + ' in this frontier · ' +
+      built + '/' + maxBuildings + ' total · selling frees a slot'
     const maxHp = heroStats(h).hp
     const hp = h.active ? Math.max(0, Math.min(maxHp, h.hp ?? 0)) : 0
     const hpPercent = maxHp ? Math.round((hp / maxHp) * 100) : 0

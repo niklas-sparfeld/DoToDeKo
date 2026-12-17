@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   fresh, step, START, END, W, x,
-  depart, snapshotState, restoreState, sectorStart, sectorEnd, builtBuilds, usedBuilds,
+  depart, snapshotState, restoreState, sectorStart, sectorEnd, builtBuilds,
 } from './public/game.js'
 import { plannedBuilds, ghostBlocked } from './public/actions.js'
 import { buildingCap, onward, retreat } from './public/state.js'
@@ -420,41 +420,36 @@ test('deployment reserves heroes during cooldown and leaves other players in con
   assert.ok(play(g, { kind: 'cast', i: a.i }))
 })
 
-test('construction charges follow the player through sales, death, role changes and wave boundaries', () => {
-  const g = fresh('ravine')
-  for (const player of [1, 2]) play(g, { kind: 'deploy', type: -1 }, player)
-  const build = (i, player = 1) => play(g, { kind: 'build', i }, player)
-  const i = START + 28 - 2 * W
-  assert.match(build(START + 26), /Ravine floor.*raised banks/)
-  assert.equal(build(START + 14), undefined)
-  assert.equal(g.towers.length, 0) // The next non-queued placement cancels this trip.
-  for (let j = -2; j <= 2; j++) assert.equal(build(i + j), undefined)
-  assert.ok(build(i + 4 * W))
-  assert.equal(build(i + 4 * W, 2), undefined)
-  assert.equal(g.gold, rules.wave.gold - 60)
-  assert.equal(g.towers[0].building, 40)
-  for (let j = 0; j < 40; j++) step(g)
-  assert.equal(g.towers[0].building, 0)
-  assert.equal(play(g, { kind: 'sell', i }, 2), undefined)
-  assert.equal(g.party[0].used, 4)
-  assert.equal(build(i), undefined)
-  const lane = lanePath(g.seed, g.area, g.depth)
-  assert.ok(lane.some(id => y(id) !== 10))
-  assert.ok(lane.every(id => g.next[id] >= 0))
+test('slots count standing towers through sales, role changes and wave boundaries', () => {
+  const ravine = fresh('ravine')
+  assert.equal(play(ravine, { kind: 'deploy', type: -1 }), undefined)
+  assert.match(play(ravine, { kind: 'build', i: START + 26 }), /Ravine floor.*raised banks/)
+
+  const g = fresh('forest', 1, 6)
+  g.gold = 100
+  assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
+  move(g, START + 8)
+  const site = START + 10
+  assert.equal(play(g, { kind: 'build', i: site }), undefined)
+  assert.equal(builtBuilds(g, 1), 1)
+  assert.equal(play(g, { kind: 'sell', i: site }), undefined)
+  assert.equal(builtBuilds(g, 1), 0)
+  assert.equal(play(g, { kind: 'build', i: site }), undefined)
+  assert.equal(builtBuilds(g, 1), 1)
   start(g)
-  play(g, { kind: 'sell', i })
-  assert.ok(build(i))
+  assert.equal(play(g, { kind: 'sell', i: site }), undefined)
+  assert.equal(builtBuilds(g, 1), 0)
+  assert.equal(play(g, { kind: 'build', i: site }), undefined)
+  assert.equal(builtBuilds(g, 1), 1)
   play(g, { kind: 'redeploy' })
   play(g, { kind: 'deploy', type: 0 })
   play(g, { kind: 'deploy', type: -1 })
   for (let j = 0; j < rules.wave.respawn; j++) step(g)
-  assert.ok(build(i))
   g.units = []
   g.spawned = waveSize(g)
   step(g)
   assert.equal(g.wave, 1)
-  assert.deepEqual(g.party.map(p => p.used), [0, 0])
-  assert.equal(build(i), undefined)
+  assert.equal(builtBuilds(g, 1), 1)
 })
 
 test('built counter totals personal buildings across waves and sales', () => {
@@ -468,10 +463,8 @@ test('built counter totals personal buildings across waves and sales', () => {
   for (let n = 0; n < 5 && g.towers.length < 2; n++) step(g)
   assert.equal(g.towers.length, 2)
   assert.equal(builtBuilds(g, 1), 2)
-  assert.equal(usedBuilds(g, 1), 2)
 
   assert.equal(play(g, { kind: 'sell', i: first }), undefined)
-  assert.equal(usedBuilds(g, 1), 1)
   assert.equal(builtBuilds(g, 1), 1)
 
   start(g)
@@ -479,7 +472,6 @@ test('built counter totals personal buildings across waves and sales', () => {
   g.spawned = waveSize(g)
   step(g)
   assert.equal(g.wave, 1)
-  assert.equal(usedBuilds(g, 1), 0)
   assert.equal(builtBuilds(g, 1), 1)
   assert.equal(play(g, { kind: 'build', i: first }), undefined)
   assert.equal(builtBuilds(g, 1), 2)
@@ -496,50 +488,50 @@ test('revealing a Journey frontier adds building slots without selling old tower
     assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
     discover(g)
     walkTo(g, tile(g, 1, START + 14 + W))
-    assert.equal(buildingCap(g), 2)
+    assert.equal(buildingCap(g), 1)
     assert.equal(play(g, { kind: 'build', i: tile(g, 1, START + 14) }), undefined)
-    assert.equal(play(g, { kind: 'build', i: tile(g, 1, START + 14 - W) }), undefined)
-    assert.equal(play(g, { kind: 'build', i: tile(g, 1, START + 13) }), 'Building limit reached')
+    assert.equal(play(g, { kind: 'build', i: tile(g, 1, START + 14 - W) }),
+      'No building slots left in this frontier')
 
     onward(g)
     assert.equal(play(g, { kind: 'relic', slot: 1 }), undefined)
     discover(g)
     assert.equal(g.frontier, 2)
-    assert.equal(buildingCap(g), 4)
+    assert.equal(buildingCap(g), 2)
     walkTo(g, tile(g, 2, START + 8))
     assert.equal(play(g, { kind: 'build', i: tile(g, 2, START + 6) }), undefined)
-    assert.equal(play(g, { kind: 'build', i: tile(g, 2, START + 6 + W) }), undefined)
-    assert.equal(play(g, { kind: 'build', i: tile(g, 2, START + 6 + 2 * W) }), 'Building limit reached')
+    assert.equal(builtBuilds(g, 1), 2)
+    assert.equal(play(g, { kind: 'build', i: tile(g, 2, START + 6 + W) }),
+      'No building slots left in this frontier')
   } finally {
     configure(original)
   }
 })
 
-test('construction charges survive departures, combat sales and snapshot restores', () => {
+test('slot ownership survives departures, sales and snapshot restores', () => {
   const g = fresh('ruins')
   play(g, { kind: 'deploy', type: -1 })
   const pad = START + 22 + 2 * W
   assert.equal(play(g, { kind: 'build', i: pad }), undefined)
-  assert.equal(g.party[0].used, 1)
+  assert.equal(builtBuilds(g, 1), 1)
   depart(g, 1)
   const saved = JSON.parse(JSON.stringify(snapshotState(g)))
+  saved.game.placements = { 1: 4 }
   const restored = fresh('forest')
   assert.equal(restoreState(restored, saved), true)
+  assert.equal(restored.placements, undefined)
   assert.equal(play(restored, { kind: 'deploy', type: -1 }), undefined)
-  assert.equal(restored.party[0].used, 1)
-  assert.equal(restored.placements[1], 1)
+  assert.equal(builtBuilds(restored, 1), 1)
   assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
-  assert.equal(g.party[0].used, 1)
 
   start(g)
   assert.equal(play(g, { kind: 'sell', i: pad }), undefined)
   assert.equal(g.towers.length, 0)
-  assert.equal(g.party[0].used, 1)
+  assert.equal(builtBuilds(g, 1), 0)
   depart(g, 1)
   assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
-  assert.equal(g.party[0].used, 1)
   assert.equal(play(g, { kind: 'build', i: pad }), undefined)
-  assert.equal(g.party[0].used, 2)
+  assert.equal(builtBuilds(g, 1), 1)
 })
 
 test('idle characters retreat to the nearest spawn point and clear orders', () => {
@@ -579,32 +571,19 @@ test('an idle character in an older Journey sector retreats to that sector keep'
   assert.notEqual(h.i, sectorEnd(g) - 2)
 })
 
-test('planning sales refund the original seat even after it disconnects', () => {
+test('planning sales refund gold and free the owner slot after disconnect', () => {
   const g = fresh('ruins')
   for (const player of [1, 2]) assert.equal(play(g, { kind: 'deploy', type: -1 }, player), undefined)
   const pad = START + 22 + 2 * W
   assert.equal(play(g, { kind: 'build', i: pad }, 1), undefined)
   assert.equal(play(g, { kind: 'deploy', type: -1 }, 1), 'Redeploy first')
+  const gold = g.gold
   depart(g, 1)
   assert.equal(play(g, { kind: 'sell', i: pad }, 2), undefined)
-  assert.equal(g.placements[1], undefined)
+  assert.equal(g.gold, gold + rules.towers[0].levels[0].cost)
+  assert.equal(builtBuilds(g, 1), 0)
   assert.equal(play(g, { kind: 'deploy', type: -1 }, 1), undefined)
-  assert.equal(g.party.find(p => p.player === 1).used, 0)
-})
-
-test('ruins refreshes clear detached seats construction charges', () => {
-  const g = fresh('ruins')
-  assert.equal(play(g, { kind: 'deploy', type: -1 }, 1), undefined)
-  const pad = START + 22 + 2 * W
-  assert.equal(play(g, { kind: 'build', i: pad }, 1), undefined)
-  assert.equal(play(g, { kind: 'deploy', type: -1 }, 2), undefined)
-  start(g)
-  depart(g, 1)
-  g.tick = rules.wave.lane.interval
-  step(g)
-  assert.equal(g.placements[1], undefined)
-  assert.equal(play(g, { kind: 'deploy', type: -1 }, 1), undefined)
-  assert.equal(g.party.find(p => p.player === 1).used, 0)
+  assert.equal(builtBuilds(g, 1), 0)
 })
 
 test('ruins allow only marked pads and nearby repairs', () => {
@@ -619,7 +598,7 @@ test('ruins allow only marked pads and nearby repairs', () => {
   assert.equal(play(g, { kind: 'repair', id: tower.id }), undefined)
   assert.equal(tower.hp, tower.max - 15)
   assert.equal(g.gold, rules.wave.gold - 15)
-  assert.equal(g.party[0].used, 1)
+  assert.equal(builtBuilds(g, 1), 1)
 })
 
 test('builders stop within seven tiles, then follow mixed orders without waiting for construction', () => {
@@ -633,7 +612,7 @@ test('builders stop within seven tiles, then follow mixed orders without waiting
   assert.equal(play(g, { kind: 'build', i: second, type: 1, queue: true }), undefined)
   assert.equal(play(g, { kind: 'move', i: START + 21, queue: true }), undefined)
   assert.equal(g.gold, rules.wave.gold)
-  assert.equal(h.used, 0)
+  assert.equal(builtBuilds(g, 1), 0)
   for (let n = 0; n < 100 && !g.towers.length; n++) step(g)
   assert.equal(g.towers[0].i, site)
   assert.ok(h.a <= 17 && h.a > 16.7)
@@ -641,7 +620,7 @@ test('builders stop within seven tiles, then follow mixed orders without waiting
   assert.equal(h.a, 16)
   assert.equal(g.towers[1].type, 1)
   assert.ok(g.towers[0].building)
-  assert.equal(h.used, 2)
+  assert.equal(builtBuilds(g, 1), 2)
   for (let n = 0; n < 30; n++) step(g)
   assert.equal(h.i, START + 21)
   assert.equal(h.orders.length, 0)
@@ -774,7 +753,7 @@ test('two builders racing for one site pay once and the other continues walking'
   for (let n = 0; n < 100; n++) step(g)
   assert.equal(g.towers.length, 1)
   assert.equal(g.gold, rules.wave.gold - g.towers[0].spent)
-  assert.equal(g.party.find(h => !h.used).reason, 'Occupied tile')
+  assert.equal(g.party.find(h => builtBuilds(g, h.player) === 0).reason, 'Occupied tile')
   assert.ok(g.party.every(h => h.i === START + 22))
 })
 
@@ -949,7 +928,7 @@ test('journey is one continuous map with shared gold, health, defenses and relic
   assert.ok(g.towers.some(t => t.i === tile(g, 1, oldSite) && t.level === 1))
 })
 
-test('walking keeps planning charges and replay restores the last reveal', () => {
+test('walking keeps building slots and replay restores the last reveal', () => {
   const g = forestSave()
   play(g, { kind: 'deploy', type: -1 })
   g.wave = rules.wave.forest.length - 1
@@ -964,11 +943,11 @@ test('walking keeps planning charges and replay restores the last reveal', () =>
   assert.equal(play(g, { kind: 'build', i: pad }), undefined)
   walkTo(g, tile(g, 1, START + 28))
   walkTo(g, tile(g, 2, START + 28))
-  assert.equal(g.party[0].used, 1)
+  assert.equal(builtBuilds(g, 1), 1)
   start(g)
   walkTo(g, tile(g, 2, START + 24))
   assert.equal(g.party.length, 1)
-  assert.equal(g.party[0].used, 1)
+  assert.equal(builtBuilds(g, 1), 1)
   walkTo(g, tile(g, 2, START + 28))
   const sector = g.frontier
   const nexus = g.allies.find(u => u.structure === 'Nexus' && u.sector === sector)

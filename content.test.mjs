@@ -98,11 +98,11 @@ test('maxBuildings caps standing personal buildings and sales free a slot', () =
     g.gold = 100
     const first = START + 6, second = START + 6 + W, third = START + 6 + 2 * W
     assert.equal(act(g, { kind: 'build', i: first }), undefined)
+    assert.equal(act(g, { kind: 'build', i: second }), 'Building limit reached')
+    assert.equal(act(g, { kind: 'build', i: second, queue: true }), 'Building limit reached')
+    assert.equal(act(g, { kind: 'sell', i: first }), undefined)
     assert.equal(act(g, { kind: 'build', i: second }), undefined)
     assert.equal(act(g, { kind: 'build', i: third }), 'Building limit reached')
-    assert.equal(act(g, { kind: 'build', i: third, queue: true }), 'Building limit reached')
-    assert.equal(act(g, { kind: 'sell', i: first }), undefined)
-    assert.equal(act(g, { kind: 'build', i: third }), undefined)
   } finally {
     configure(original)
   }

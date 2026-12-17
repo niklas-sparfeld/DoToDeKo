@@ -3,7 +3,7 @@ import { rules, waveSize } from './public/config.js'
 const PRICE = rules.towers[0].levels[0].cost
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fresh, step, START, END, W, allowance, buildingCap, buildTime, restoreState } from './public/game.js'
+import { fresh, step, START, END, W, buildingCap, builtBuilds, buildTime, restoreState } from './public/game.js'
 import { cell } from './public/world.js'
 import { onward } from './public/state.js'
 import { act, start, deployAt } from './tests/helpers.mjs'
@@ -169,14 +169,29 @@ test('unattended countdown never advances', () => {
   assert.deepEqual(g, before)
 })
 
-test('solo deployment doubles the per-wave building allowance and standing cap', () => {
+test('building slots are personal and grow with Journey frontiers and endless cycles', () => {
   const g = fresh('forest', 1, 6)
   assert.equal(act(g, { kind: 'deploy', type: -1 }, 1), undefined)
-  assert.equal(allowance(g), rules.wave.builds * 2)
-  assert.equal(buildingCap(g), rules.wave.maxBuildings * 2)
-  assert.equal(act(g, { kind: 'deploy', type: -1 }, 2), undefined)
-  assert.equal(allowance(g), rules.wave.builds)
   assert.equal(buildingCap(g), rules.wave.maxBuildings)
+  assert.equal(act(g, { kind: 'deploy', type: -1 }, 2), undefined)
+  assert.equal(buildingCap(g), rules.wave.maxBuildings)
+  g.wave = rules.wave.forest.length
+  assert.equal(buildingCap(g), rules.wave.maxBuildings * 2)
+  const journey = fresh('journey', 1, 6)
+  assert.equal(act(journey, { kind: 'deploy', type: -1 }, 1), undefined)
+  assert.equal(buildingCap(journey), rules.wave.maxBuildings)
+  journey.frontier = 3
+  assert.equal(buildingCap(journey), rules.wave.maxBuildings * 3)
+})
+
+test('builders can fill several slots in one wave without a per-wave placement limit', () => {
+  const g = deployed(-1, 8, 6)
+  g.gold = 1000
+  assert.equal(act(g, { kind: 'deploy', type: -1 }, 2), undefined)
+  for (const offset of [0, W, 2 * W, 3 * W, 3, 3 - W])
+    assert.equal(act(g, { kind: 'build', i: START + 6 + offset }), undefined)
+  assert.equal(g.towers.length, 6)
+  assert.equal(builtBuilds(g, 1), 6)
 })
 
 test('relics stack construction speed, basic attack cooldown and treasury grants', () => {
@@ -208,13 +223,13 @@ test('legacy journeys without newer fields restore and migrate', () => {
   delete legacy.firstCamp
   delete legacy.diagonalRoutes
   delete legacy.heroProgress
-  delete legacy.placements
+  legacy.placements = { 1: 2 }
   delete legacy.reviveAt
   const restored = fresh()
   assert.equal(restoreState(restored, { game: legacy, checkpoint: legacy }), true)
   assert.equal(restored.firstCamp, 3)
   assert.equal(restored.area, 'forest')
-  assert.ok(restored.placements)
+  assert.equal(restored.placements, undefined)
   const ruins = fresh('ruins', 1, 6)
   delete ruins.laneStart
   delete ruins.reviveAt

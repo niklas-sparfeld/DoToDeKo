@@ -8,7 +8,7 @@ rebalance, and periodically to track long-run trends.
 Everything goes through the real simulation modules (`public/state.js`,
 `public/actions.js`, `public/sim.js`). Bots only observe game state and issue
 validated `act` commands, so their results are constrained by the same rules,
-pathfinding, cooldowns, allowances and economy as browser players. The runner
+pathfinding, cooldowns, building slots and economy as browser players. The runner
 never mutates a match directly.
 
 ## Quick start
@@ -70,7 +70,7 @@ suite's default baseline file.
 | `forest:<strategy>` | Endless defense | Solo builder | Tower placement, mazing, economy, wave scaling |
 | `ravine:<strategy>` | Endless ravine | Solo builder | Meandering lane, banks, bogs and highlands |
 | `forest:spender` / `ravine:spender` | Endless defense | Solo builder | Balanced builds that keep investing surplus gold instead of banking it |
-| `forest:hero:<hero>` / `ravine:hero:<hero>` | Defense | Builder + hero | Co-op allowance, tower + hero kit interaction |
+| `forest:hero:<hero>` / `ravine:hero:<hero>` | Defense | Builder + hero | Co-op building slots, tower + hero kit interaction |
 | `ruins:<hero>` | Sunken Road | Solo hero | Lane pushing, Rook, vanguards, hero kits |
 | `ruins:team:<hero>` (full/long) | Sunken Road | Builder + hero | Ruin pads, lane towers, repairs, team play |
 | `camp:bot` | Timberwatch practice | Bot ranger | Bot-vs-bot rifle battle duration and score |
@@ -105,9 +105,9 @@ threads only change wall-clock run time.
 - **Builder macro**: computes the current raider route, scores candidate tower
   positions by expected wave damage per gold (coverage, terrain speed/range,
   enemy armor/resist and splash, including route changes from mazing), and
-  compares them with upgrades. It respects tower/level limits, placement
-  allowances, standing building caps, builder travel/construction range,
-  bogs/highlands and hero connectivity through `preview`/`act`.
+  compares them with upgrades. It respects tower/level limits, building
+  slots, builder travel/construction range, bogs/highlands and hero
+  connectivity through `preview`/`act`.
 - **Economy discipline**: an estimator compares total tower output for the
   upcoming wave against scaled enemy HP (`defenseMargin`, using the shared
   `waveScale` helper from `public/config.js`). The bot stops spending once its

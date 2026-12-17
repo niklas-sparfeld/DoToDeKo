@@ -3,14 +3,14 @@ import {
 } from './config.js'
 import { damage, impact, near, absorb, slowFactor } from './combat.js'
 import { x, y, cell, position, sectorStart, sectorEnd, specialAt } from './world.js'
-import { fightLane, laneElapsed } from './lane.js'
+import { fightLane } from './lane.js'
 import { walkRoute, closestGround, clearPath, stepLength } from './pathing.js'
 import { preview, placeTower, castSkill, castOutOfRange, attackError, waitingError } from './actions.js'
 import { halt, revive, distance, clearBuffs, clearStatus } from './units.js'
 import { reap } from './rewards.js'
 import { pending } from './expedition.js'
 import { stepCamp } from './camp.js'
-import { beginWave, onward, resetBuilds } from './state.js'
+import { beginWave, onward } from './state.js'
 
 // Walk to reachable ground in range, even if the site itself is across a wall.
 function runOrder(g, h) {
@@ -242,8 +242,6 @@ export function step(g) {
   g.shots = g.shots.filter((s) => --s.life > 0)
   if (g.area === 'ruins') {
     if (!g.cleared) {
-      const elapsed = laneElapsed(g)
-      if (elapsed > 0 && elapsed % rules.wave.lane.interval === 0) resetBuilds(g)
       fireTowers(g)
       for (const h of g.party) fight(g, h)
       fightLane(g)
@@ -333,7 +331,6 @@ function prepareNextWave(g) {
   g.spawned = 0
   g.shots = []
   for (const tower of g.towers) tower.ready = g.tick
-  resetBuilds(g)
   for (const h of g.party) {
     h.orders = []
     h.respawn = 0

@@ -148,70 +148,16 @@ function sanitizeCatalogState(g) {
   }
 }
 
-function normalizeBuilds(g) {
-  const raw = g.placements
-  const placements = {}
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    for (const [key, value] of Object.entries(raw)) {
-      const player = Number(key)
-      if (Number.isInteger(player) && player > 0 && Number.isInteger(value) && value > 0)
-        placements[player] = value
-    }
-  } else {
-    // Migrate saves from before placements lived at the top level.
-    const towerCounts = new Map()
-    for (const t of g.towers) {
-      if (!Number.isInteger(t.owner) || t.epoch !== g.epoch) continue
-      towerCounts.set(t.owner, (towerCounts.get(t.owner) ?? 0) + 1)
-    }
-    for (const h of g.party) {
-      if (!Number.isInteger(h.player) || h.player <= 0) continue
-      const used = Number.isInteger(h.used) && h.used > 0 ? h.used : towerCounts.get(h.player) ?? 0
-      if (used > 0) placements[h.player] = used
-    }
-    for (const [player, used] of towerCounts)
-      if (!(player in placements) && used > 0) placements[player] = used
-  }
-  g.placements = placements
-  for (const h of g.party) h.used = usedBuilds(g, h.player)
+function clearLegacyBuilds(g) {
+  delete g.placements
+  for (const h of g.party) delete h.used
 }
 
-export const builtBuilds = (g, player) => g.towers.filter(t => t.owner === player).length
+export const builtBuilds = (g, player, sector) =>
+  g.towers.filter(t => t.owner === player && (sector == null || sectorOf(g, t.i) === sector)).length
 
-export function usedBuilds(g, player) {
-  if (!g.placements || typeof g.placements !== 'object') {
-    const h = g.party?.find(p => p.player === player)
-    return Number.isInteger(h?.used) && h.used > 0 ? h.used : 0
-  }
-  const used = g.placements[player]
-  return Number.isInteger(used) && used > 0 ? used : 0
-}
-
-function syncBuilds(g, player) {
-  const used = usedBuilds(g, player)
-  for (const h of g.party) if (h.player === player) h.used = used
-  return used
-}
-
-export function spendBuild(g, player) {
-  if (!g.placements || typeof g.placements !== 'object') g.placements = {}
-  g.placements[player] = usedBuilds(g, player) + 1
-  return syncBuilds(g, player)
-}
-
-export function refundBuild(g, player) {
-  if (!Number.isInteger(player)) return 0
-  const used = usedBuilds(g, player)
-  if (!g.placements || typeof g.placements !== 'object') g.placements = {}
-  if (used > 1) g.placements[player] = used - 1
-  else delete g.placements[player]
-  return syncBuilds(g, player)
-}
-
-export function resetBuilds(g) {
-  g.placements = {}
-  for (const h of g.party) h.used = 0
-}
+// Retained for callers that still use the old charge names.
+export const usedBuilds = builtBuilds
 
 export function snapshotState(g) {
   for (const h of g.party) saveHeroProgress(g, h)
@@ -286,7 +232,7 @@ function restoreWorld(saved) {
   }
   if (world.area === 'ruins' && !Number.isInteger(world.laneStart)) world.laneStart = world.tick
   if (!Number.isFinite(world.reviveAt)) world.reviveAt = 0
-  normalizeBuilds(world)
+  clearLegacyBuilds(world)
   sanitizeCatalogState(world)
   normalizeHeroProgress(world)
   return world
@@ -329,7 +275,6 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed()) {
     waveStart: 0,
     spawned: 0,
     towers: [],
-    placements: {},
     units: [],
     diagonalRoutes: true,
     next: Array(W * H).fill(-1),
@@ -412,7 +357,6 @@ export function onward(g) {
   g.allies = g.allies.filter(u => u.structure)
   for (const u of g.allies) clearStatus(u)
   g.reviveAt = 0
-  resetBuilds(g)
   for (const h of g.party) {
     h.orders = []
     halt(h)
@@ -449,7 +393,7 @@ export function restoreCheckpoint(g) {
   const present = new Set(g.party.map(p => p.player))
   const restored = structuredClone(saved)
   restored.party = restored.party.filter(p => present.has(p.player))
-  normalizeBuilds(restored)
+  clearLegacyBuilds(restored)
   sanitizeCatalogState(restored)
   normalizeHeroProgress(restored)
   install(g, restored)
@@ -471,7 +415,14 @@ export function depart(g, player) {
   g.party = g.party.filter(p => p.player !== player)
 }
 
-export const allowance = g => rules.wave.builds * (g.party.length === 1 ? 2 : 1)
-export const buildingCap = g => rules.wave.maxBuildings * (g.party.length === 1 ? 2 : 1) *
-  (g.mode === 'journey' ? Math.max(1, g.frontier ?? 1) : 1)
+function buildingWorlds(g) {
+  if (g.mode === 'journey') return Math.max(1, g.frontier ?? 1)
+  if (g.mode === 'forest' || g.mode === 'ravine')
+    return 1 + Math.floor((g.wave ?? 0) / rules.wave.forest.length)
+  return 1
+}
+export const buildingCap = g => rules.wave.maxBuildings * buildingWorlds(g)
+export const sectorCap = g => g.mode === 'journey' ? rules.wave.maxBuildings : buildingCap(g)
+// Older callers asked for the per-wave placement allowance; slots replaced it.
+export const allowance = buildingCap
 export const buildTime = g => Math.max(5, Math.round(rules.wave.buildTicks / (1 + g.relics[0] * 0.5)))

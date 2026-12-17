@@ -55,9 +55,9 @@ upgrading them.
   old towers covering the route would delete unscaled waves instantly, so scaling
   is mandatory if the keep stays in world 1.
 - Forest income is ~222 gold per four-wave world (wave rewards 40 + 48 + 64 + 70)
-  plus 80 starting gold; placements are `builds` 5 per wave per player, doubled
-  solo. Tower levels cap at 3. Relics are Clockwork, Quickdraw, Treasury (+20 gold
-  now and per frontier).
+  plus 80 starting gold; each player starts with `maxBuildings` 10 personal slots
+  per revealed frontier. Tower levels cap at 3. Relics are Clockwork, Quickdraw,
+  Treasury (+20 gold now and per frontier).
 
 ## Why it is promising
 
@@ -65,7 +65,7 @@ upgrading them.
   each new frontier; makes old-sector towers relevant again.
 - Turns old sectors into permanent defense-in-depth and makes spending later gold
   on earlier upgrades natural.
-- Upgrades already cost no placement allowance, so "invest later gold into older
+- Upgrades already cost no building slots, so "invest later gold into older
   towers" fits the existing economy.
 - Great attention tension: a hero can only stand in one sector, so a leak in the
   frontier forces a choice between holding the front and falling back to help the
@@ -87,10 +87,9 @@ upgrading them.
    checkpoint can soft-lock retries (lost runs restore the reveal checkpoint).
    Target: old worlds contribute a meaningful cushion (e.g. a third to half of
    the work), while the frontier still carries most of the fight.
-3. **Retrofit constraint.** Placement allowance is global per wave (5, doubled
-   solo) and shared across all sectors. A player who reaches world 3 with weak
-   earlier defenses must be able to retrofit via upgrades/limited placements, or
-   the checkpoint trap returns.
+3. **Retrofit constraint.** Building slots grow by ten per revealed frontier and
+   are personal. A player who reaches world 3 with weak earlier defenses must be
+   able to retrofit via upgrades or new slots, or the checkpoint trap returns.
 4. **Old ruins sectors are undefined.** Old allied nexus/towers persist. Decide
    whether they participate in the fallback defense or are stripped. Lane combat
    logic only operates in the current frontier.
@@ -125,10 +124,9 @@ stay situational rather than one solved loadout.
   keep-in-world-1 fantasy. Local caps keep every world as a shaped permanent
   defense and make "which tower makes way for this one?" recurring.
 - **Deletion vs reconfiguration.** Forced deletion with punitive refunds feels bad.
-  Planning already refunds 100% gold; placement refunds only for towers built this
-  wave (`t.epoch === g.epoch`), combat sales refund 50%. With slots/caps, return
-  the slot and full gold in planning; keep combat sales expensive. Make it
-  rebuilding, not loss. Clarify shared/co-op slot ownership.
+  Selling frees a slot; planning already refunds 100% gold and combat sales refund
+  50%. Keep combat sales expensive. Make it rebuilding, not loss. Clarify
+  shared/co-op slot ownership.
 - **Audit systems that assume gold scarcity.**
   - Treasury relic (+20 now / +20 per frontier) becomes a dead pick; replace with
     something structural (slot, range, repair, build time).
@@ -168,8 +166,8 @@ on the keep staying at the frontier.
 ## Code touchpoints
 
 - `public/game.js`: `onward()`, `routeFor()`, `step()` (spawn, goal, hearts,
-  cycle scaling), `revive()`, `preview()`, `manage()` (sell/upgrade/placement
-  charges), `fresh()`, checkpoints.
+  cycle scaling), `revive()`, `preview()`, `manage()` (sell/upgrade), `fresh()`,
+  checkpoints.
 - `public/world.js`: `sectorStart`, `sectorEnd`, `areaOf`, `route` restrictions.
 - `public/config.js`: `expectedLevel`, `xpScale`, wave sizing.
 - `public/scene.js`: per-sector paths, exit/entrance/portal visibility.

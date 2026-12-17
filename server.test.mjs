@@ -750,7 +750,7 @@ test('server retreats an idle character before freeing it after the grace period
   }
 })
 
-test('server persists construction charges across combat sales, disconnects and restarts', async () => {
+test('server frees building slots after combat sales across disconnects and restarts', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server, tab
@@ -777,7 +777,6 @@ test('server persists construction charges across combat sales, disconnects and 
     assert.equal(await action(server.port, tab, { kind: 'sell', i: pad }), 204)
     const afterSale = savedRun(stateFile, run.id).game
     assert.equal(afterSale.towers.length, 0)
-    assert.equal(afterSale.party.find(p => p.player === 1).used, 1)
 
     tab.close()
     await waitFor(() => savedRun(stateFile, run.id).game.party.length === 0)
@@ -787,10 +786,12 @@ test('server persists construction charges across combat sales, disconnects and 
     assert.equal(tab.seat, 1)
     assert.equal(tab.snapshot.party.length, 0)
     assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
+    assert.equal(await action(server.port, tab, { kind: 'build', i: pad }), 204)
     const afterRestart = savedRun(stateFile, run.id).game
-    assert.equal(afterRestart.towers.length, 0)
-    assert.equal(afterRestart.party.find(p => p.player === 1).used, 1)
-    assert.equal(afterRestart.placements[1], 1)
+    assert.equal(afterRestart.towers.length, 1)
+    assert.equal(afterRestart.towers[0].owner, 1)
+    assert.equal(afterRestart.placements, undefined)
+    assert.equal(afterRestart.party.find(p => p.player === 1).used, undefined)
   } finally {
     tab?.close()
     if (server) await stopServer(server)

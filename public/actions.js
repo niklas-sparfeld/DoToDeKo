@@ -6,15 +6,17 @@ import { heroesAvailable, towerLimit, levelLimit, pending, ruinTile } from './ex
 import { campAction, newCamp } from './camp.js'
 import { damage, near } from './combat.js'
 import {
-  W, H, x, y, cell, position, sectorStart, sectorEnd, specialAt, buildableAt, laneAt,
+  W, H, x, y, cell, position, sectorStart, sectorEnd, sectorOf, specialAt, buildableAt, laneAt,
 } from './world.js'
 import { routeFor, walkRoute, closestGround, stepLength } from './pathing.js'
 import { halt, revive } from './units.js'
 import { reap } from './rewards.js'
 import {
-  onward, modes, checkpoints, install, saveCheckpoint, restoreCheckpoint, fresh, allowance, buildingCap, buildTime,
-  builtBuilds, usedBuilds, spendBuild, refundBuild, beginWave,
+  onward, modes, checkpoints, install, saveCheckpoint, restoreCheckpoint, fresh, sectorCap, buildTime,
+  builtBuilds, beginWave,
 } from './state.js'
+
+const limitError = g => g.mode === 'journey' ? 'No building slots left in this frontier' : 'Building limit reached'
 
 function deploy(g, player, type) {
   if (!Number.isInteger(player)) return 'Missing player'
@@ -25,12 +27,11 @@ function deploy(g, player, type) {
   if (type !== -1 && g.party.some(p => p !== h && p.type === type)) return 'Already taken'
   if (!h) {
     h = {
-      player, active: true, used: usedBuilds(g, player), item: 0, respawn: 0, cool: [0, 0, 0, 0], ready: 0,
+      player, active: true, item: 0, respawn: 0, cool: [0, 0, 0, 0], ready: 0,
       level: 1, xp: 0, points: 1, learned: {},
     }
     g.party.push(h)
   } else saveHeroProgress(g, h)
-  h.used = usedBuilds(g, player)
   h.orders = []
   h.type = type
   loadHeroProgress(g, h)
@@ -78,8 +79,7 @@ export function preview(g, i, type = 0, builder, ignoreOrder) {
   if (!Number.isInteger(i) || i < 0 || i >= g.width * H || !buildableAt(g, i))
     return laneAt(g, i) ? ravineHint : 'No construction here'
   if (builder?.type !== -1 || builder.respawn) return 'Builder required'
-  if (builtBuilds(g, builder.player) >= buildingCap(g)) return 'Building limit reached'
-  if (usedBuilds(g, builder.player) >= allowance(g)) return 'No builds left this wave'
+  if (builtBuilds(g, builder.player, sectorOf(g, i)) >= sectorCap(g)) return limitError(g)
   if (!Number.isInteger(type) || !rules.towers[type]) return 'Unknown tower'
   if (type >= towerLimit(g)) return 'Copy the building plans first'
   const plans = plannedBuilds(g, ignoreOrder)
@@ -106,10 +106,9 @@ export function planPreview(g, i, type = 0, builder) {
     return laneAt(g, i) ? ravineHint : 'No construction here'
   if (builder?.type !== -1 || builder.respawn) return 'Builder required'
   const plans = plannedBuilds(g)
-  const planned = plans.filter((o) => o.player === builder.player).length
-  if (builtBuilds(g, builder.player) + planned >= buildingCap(g)) return 'Building limit reached'
-  if (usedBuilds(g, builder.player) + planned >= allowance(g))
-    return 'No builds left this wave'
+  const sector = sectorOf(g, i)
+  const planned = plans.filter((o) => o.player === builder.player && sectorOf(g, o.i) === sector).length
+  if (builtBuilds(g, builder.player, sector) + planned >= sectorCap(g)) return limitError(g)
   if (!Number.isInteger(type) || !rules.towers[type]) return 'Unknown tower'
   if (type >= towerLimit(g)) return 'Copy the building plans first'
   if (g.towers.some((t) => t.i === i) || plans.some((o) => o.i === i))
@@ -159,8 +158,6 @@ function manage(g, kind, i, selection) {
   }
   const { cost, sale } = towerTotals(g, towers)
   if (kind === 'sell') {
-    if (g.phase === 'plan') for (const t of towers)
-      if (t.epoch === g.epoch) refundBuild(g, t.owner)
     g.gold += sale
     g.towers = [...remaining.values()]
     g.next = routeFor(g, g.towers, sectorEnd(g), false)
@@ -556,7 +553,6 @@ export function placeTower(g, h, i, type, next) {
     i, type, hp: 100, level: 0, spent, ready: g.tick,
     rangeBonus: special?.range ?? 0,
   }
-  spendBuild(g, h.player)
   Object.assign(tower, { owner: h.player, epoch: g.epoch, building: buildTime(g) })
   g.towers.push(tower)
   g.gold -= spent

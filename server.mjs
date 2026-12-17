@@ -283,7 +283,6 @@ function serialFor(game, savedSerial) {
   for (const id of [
     ...game.party.map(p => p.player),
     ...game.towers.map(t => t.owner),
-    ...Object.keys(game.placements ?? {}).map(Number),
   ])
     if (Number.isInteger(id) && id > serial) serial = id
   return serial
