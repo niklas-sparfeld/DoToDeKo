@@ -86,7 +86,7 @@ export function createJournal(app, view, focus, send, toast) {
   function update(previous) {
     const g = app.g
     $('openBook').hidden = !chapter(g)
-    const seeking = pending(g) && g.hero.active && !g.reward && g.phase === 'plan'
+    const seeking = pending(g) && g.hero.active && !g.reward
     marker.hidden = !seeking
     app.site = seeking && g.frontier <= 3 ? ruinTile(g, g.frontier) : null
     if (previous?.seed !== g.seed || previous?.frontier !== g.frontier) requested = null

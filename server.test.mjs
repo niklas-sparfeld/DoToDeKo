@@ -665,8 +665,9 @@ test('server simulates a run only while at least one player is connected', async
     const idle = await createRun(server.port, cookie, 'forest', 'Idle')
     tab = await connect(server.port, { cookie, run: active.id })
     const initialCountdown = tab.snapshot.countdown
-    assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
+    assert.equal(tab.snapshot.party.length, 0)
     await waitFor(() => savedRun(stateFile, active.id).game.countdown < initialCountdown)
+    assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
     assert.ok(savedRun(stateFile, active.id).playedMs > 0)
     assert.equal(savedRun(stateFile, idle.id).game.countdown, initialCountdown)
     assert.equal(savedRun(stateFile, idle.id).playedMs, 0)

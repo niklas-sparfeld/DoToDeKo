@@ -380,8 +380,8 @@ setInterval(() => {
   const now = Date.now()
   for (const run of runs.values()) {
     const game = run.game
-    if (!run.sessions.size || game.reward || game.paused || game.phase === 'lost' ||
-        !game.party.length || (game.camp && game.camp.winner !== null)) continue
+    if (!run.sessions.size || game.paused || game.phase === 'lost' ||
+        (game.camp && game.camp.winner !== null)) continue
     step(game)
     run.playedMs += 50
     run.lastPlayedAt = now

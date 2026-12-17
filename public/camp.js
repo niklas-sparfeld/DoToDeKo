@@ -186,7 +186,7 @@ function updateIntel(g, c, fighters) {
 
 export function stepCamp(g) {
   const c = g.camp
-  if (c.winner !== null || !g.party.length) return
+  if (c.winner !== null) return
   const fighters = [...g.party, ...c.bots]
   c.time++
   g.tick++

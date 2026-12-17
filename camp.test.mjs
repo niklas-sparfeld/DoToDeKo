@@ -32,7 +32,7 @@ test('teams stay even as seats join and disconnect, with bots holding open slots
   assert.equal(g.party.at(-1).player, 11)
   for (const f of [...g.party]) depart(g, f.player)
   step(g)
-  assert.equal(c.time, 0)
+  assert.equal(c.time, 1)
 })
 
 test('idle rangers retreat to their team spawn point', () => {

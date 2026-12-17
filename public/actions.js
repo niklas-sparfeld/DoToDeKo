@@ -189,10 +189,7 @@ export function act(
   if (kind === 'start') {
     if (g.phase === 'lost') return 'Round over'
     if (g.camp) return 'No wave to start'
-    if (g.reward) return 'Choose a relic'
     if (g.phase !== 'plan') return 'Wave already started'
-    if (!g.party.length) return 'Deploy first'
-    if (pending(g)) return 'Copy the plans first'
     beginWave(g)
     return
   }
@@ -231,7 +228,7 @@ export function act(
   if (kind === 'deploy') return deploy(g, player, type)
   if (!h) return 'Deploy first'
   if (kind === 'discover') {
-    if (!pending(g) || g.phase !== 'plan' || slot !== g.frontier ||
+    if (!pending(g) || slot !== g.frontier ||
         (slot <= 3 && i !== ruinTile(g, slot))) return 'No discovery here'
     g.discovered = slot
     const checkpoint = checkpoints.get(g)

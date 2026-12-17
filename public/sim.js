@@ -8,7 +8,6 @@ import { walkRoute, closestGround, clearPath, stepLength } from './pathing.js'
 import { preview, placeTower, castSkill, castOutOfRange, attackError, waitingError } from './actions.js'
 import { halt, revive, distance, clearBuffs, clearStatus } from './units.js'
 import { reap } from './rewards.js'
-import { pending } from './expedition.js'
 import { stepCamp } from './camp.js'
 import { beginWave, onward } from './state.js'
 
@@ -227,14 +226,12 @@ function tickTimers(g) {
 }
 
 export function step(g) {
-  if (g.paused || g.reward || g.phase === 'lost') return
+  if (g.paused || g.phase === 'lost') return
   if (g.camp) return stepCamp(g)
-  if (!g.party.length) return
   for (const t of g.towers) if (t.building) t.building--
   walk(g)
   if (g.phase === 'plan') {
     for (const h of g.party) if (h.respawn && !--h.respawn) revive(g, h)
-    if (pending(g)) return
     if (g.countdown > 0) g.countdown--
     if (!g.countdown) beginWave(g)
     return

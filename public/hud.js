@@ -207,23 +207,22 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft }
     const planning = g.phase === 'plan' && !g.cleared && !ended()
     const timer = Math.max(0, Math.ceil((g.countdown ?? 0) / 20))
     const label = 'Wave ' + (g.wave + 1) + (['forest', 'ravine'].includes(g.mode) ? '' : '/' + waves(g).length)
-    if (g.reward) $('count').textContent = 'Choose a relic'
-    else if (pending(g)) $('count').textContent = g.hero.active ? 'Open journal · J' : 'H to deploy'
+    const cue = g.reward ? 'Choose a relic' : pending(g) ? (g.hero.active ? 'Open journal · J' : 'H to deploy') : ''
+    if (g.camp) $('count').textContent = 'Teal ' + Math.floor(g.camp.score[0] / 20) + ' · Red ' + Math.floor(g.camp.score[1] / 20)
     else if (lane) {
       const structures = towersLeft ? towersLeft + (towersLeft === 1 ? ' tower left' : ' towers left') : 'Nexus exposed'
-      $('count').textContent = (planning ? 'Siege starts in ' + timer + 's · ' : '') + structures
-    } else $('count').textContent = planning ? label + ' · starts in ' + timer + 's' : label + ' · ' + left + ' left'
-    if (g.camp) $('count').textContent = 'Teal ' + Math.floor(g.camp.score[0] / 20) + ' · Red ' + Math.floor(g.camp.score[1] / 20)
+      $('count').textContent =
+        (planning ? 'Siege starts in ' + timer + 's' + (cue ? ' · ' + cue : '') + ' · ' : '') + structures
+    } else if (planning) {
+      $('count').textContent = (cue ? cue + ' · ' : '') + label + ' · starts in ' + timer + 's'
+    } else $('count').textContent = label + ' · ' + left + ' left'
     const start = $('startWave')
-    const canStart = app.online && g.phase === 'plan' && !g.camp && !g.reward && !pending(g) && g.party.length > 0
+    const canStart = app.online && g.phase === 'plan' && !g.camp
     start.disabled = !app.online || (!ended() && !canStart)
     start.title = ended()
       ? g.mode === 'journey' ? 'Retry from the last revealed area' : 'Start a fresh run'
       : g.camp ? 'Rifleman battle'
-      : g.reward ? 'Choose a relic first'
-      : pending(g) ? 'Copy the plans first'
       : g.phase === 'play' ? 'A wave is already in progress'
-      : !g.party.length ? 'Deploy first'
       : 'Skip the countdown and start the next wave now'
     start.textContent = ended() ? 'Play again' : 'Start next wave now'
   }

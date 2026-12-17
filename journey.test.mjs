@@ -339,11 +339,10 @@ test('practice modes stay in the selected area and defense scales past the last 
   assert.notEqual(g.seed, seed)
 })
 
-test('lane rejects building on the road and locked objectives, pauses when empty, and respawns both heroes', () => {
+test('lane rejects building on the road and locked objectives, keeps running when empty, and respawns both heroes', () => {
   const g = fresh('ruins')
   assert.ok(play(g, { kind: 'build', i: START + 3 }))
   assert.ok(play(g, { kind: 'fps' }))
-  assert.ok(play(g, { kind: 'start' }))
   play(g, { kind: 'deploy' })
   const tree = [...Array(W * 21).keys()].find((i) => treeAt(g, i))
   assert.ok(tree != null, 'ruins have generated trees')
@@ -357,9 +356,9 @@ test('lane rejects building on the road and locked objectives, pauses when empty
   step(g)
   assert.ok(!g.units.includes(rook))
   g.party = []
-  const paused = structuredClone(g)
+  const tick = g.tick
   step(g)
-  assert.deepEqual(g, paused)
+  assert.equal(g.tick, tick + 1)
   play(g, { kind: 'deploy' })
   g.party[0].hp = 1
   play(g, { kind: 'move', i: START + 9 })
@@ -393,7 +392,6 @@ test('defense waves cannot require hero damage', () => {
 test('deployment reserves heroes during cooldown and leaves other players in control', () => {
   const g = fresh('forest')
   const pick = (player, type) => play(g, { kind: 'deploy', type }, player)
-  assert.ok(play(g, { kind: 'start' }))
   assert.equal(pick(1, 0), undefined)
   assert.ok(pick(2, 0))
   assert.equal(pick(2, 1), undefined)
@@ -1308,7 +1306,7 @@ test('ruin plans are shared, gated by the current site and retained across retri
   const site = ruinTile(g, 1)
   assert.ok(treeAt(g, site))
   step(g)
-  assert.equal(g.countdown, rules.wave.countdown)
+  assert.equal(g.countdown, rules.wave.countdown - 1)
   assert.ok(play(g, { kind: 'deploy', type: 0 }, 3))
   assert.ok(play(g, { kind: 'discover', slot: 1, i: site + 1 }))
   assert.ok(play(g, { kind: 'discover', slot: 2, i: site }))

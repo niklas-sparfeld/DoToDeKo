@@ -135,10 +135,7 @@ test('waves start automatically when the countdown ends and can be started early
   assert.ok(auto.units.length > 0)
 
   const g = fresh('ravine')
-  const before = structuredClone(g)
-  assert.equal(act(g, { kind: 'start' }), 'Deploy first')
-  assert.deepEqual(g, before)
-  assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
+  assert.equal(g.party.length, 0)
   assert.ok(g.countdown > 1)
   assert.equal(act(g, { kind: 'start' }), undefined)
   assert.equal(g.phase, 'play')
@@ -151,22 +148,32 @@ test('waves start automatically when the countdown ends and can be started early
   assert.deepEqual(g, started)
 
   const journey = fresh()
-  assert.equal(act(journey, { kind: 'deploy', type: -1 }), undefined)
-  const beforeDiscovery = structuredClone(journey)
-  assert.equal(act(journey, { kind: 'start' }), 'Copy the plans first')
-  assert.deepEqual(journey, beforeDiscovery)
+  assert.equal(act(journey, { kind: 'start' }), undefined)
+  assert.equal(journey.phase, 'play')
 
   const reward = fresh('ravine')
-  assert.equal(act(reward, { kind: 'deploy', type: -1 }), undefined)
   reward.reward = true
-  assert.equal(act(reward, { kind: 'start' }), 'Choose a relic')
+  assert.equal(act(reward, { kind: 'start' }), undefined)
+  assert.equal(reward.phase, 'play')
 })
 
-test('unattended countdown never advances', () => {
+test('countdowns always advance without deployed players, discovery or relic choice', () => {
   const g = fresh()
-  const before = structuredClone(g)
-  for (let n = 0; n < rules.wave.countdown + 10; n++) step(g)
-  assert.deepEqual(g, before)
+  assert.equal(g.party.length, 0)
+  assert.equal(g.discovered, 0)
+  for (let n = 0; n < 10; n++) step(g)
+  assert.equal(g.countdown, rules.wave.countdown - 10)
+  for (let n = 10; n < rules.wave.countdown; n++) step(g)
+  assert.equal(g.countdown, 0)
+  assert.equal(g.phase, 'play')
+  step(g)
+  assert.ok(g.units.length > 0)
+
+  const reward = fresh('forest', 1, 6)
+  reward.reward = true
+  const countdown = reward.countdown
+  step(reward)
+  assert.equal(reward.countdown, countdown - 1)
 })
 
 test('building slots are personal and grow with Journey frontiers and endless cycles', () => {
