@@ -925,16 +925,22 @@ test('walking across a sector seam maintains speed on every tick', () => {
 })
 
 test('fresh Journeys defend the Ravine, maze in Mosswood and siege the Sunken Road', () => {
-  const g = fresh()
+  const g = fresh('journey', 1, 1)
   play(g, { kind: 'deploy', type: -1 })
   for (const area of ['ravine', 'forest']) {
     assert.equal(g.area, area)
     assert.equal(g.next.length, g.width * 21)
+    const sites = area === 'ravine'
+      ? [0, 1, -1, -2].flatMap(dx => [1, 4].map(dy => START + 14 + dx + dy * W))
+      : [0, W, 2 * W, 3 * W, 3, 3 - W, 3 - 2 * W, 3 - 3 * W].map(offset => START + 6 + offset)
+    walkTo(g, tile(g, g.frontier, START + (area === 'ravine' ? 14 : 8)))
+    for (const i of sites) assert.equal(play(g, { kind: 'build', i: tile(g, g.frontier, i) }), undefined)
     for (let wave = 0; wave < rules.wave.forest.length; wave++) {
       assert.equal(g.wave, wave)
+      for (const t of g.towers.slice(-8)) play(g, { kind: 'upgrade', i: t.i })
       start(g)
-      g.spawned = waveSize(g)
-      step(g)
+      for (let n = 0; n < 3000 && g.phase === 'play'; n++) step(g)
+      assert.equal(g.phase, 'plan')
     }
     assert.ok(g.reward)
     play(g, { kind: 'relic', slot: 1 })
@@ -942,10 +948,17 @@ test('fresh Journeys defend the Ravine, maze in Mosswood and siege the Sunken Ro
   assert.equal(g.area, 'ruins')
   assert.equal(g.frontier, 3)
   assert.ok(g.units.some(u => u.structure === 'Nexus' && u.sector === 3))
-  start(g)
-  g.cleared = true
-  step(g)
-  winCamp(g)
+  depart(g, 1)
+  siege(g)
+  assert.ok(g.camp)
+  assert.equal(play(g, { kind: 'joinCamp' }), undefined)
+  const f = g.camp.fighters[0]
+  for (let n = 0; n < 2500 && g.camp.winner === null; n++) {
+    play(g, { kind: 'campInput', input: { yaw: 0, pitch: 0, forward: f.z > 2 ? 1 : 0, right: 0, fire: true } })
+    step(g)
+  }
+  assert.equal(g.camp.winner, 0)
+  assert.equal(play(g, { kind: 'finishCamp' }), undefined)
   assert.equal(g.frontier, 4)
   assert.equal(g.area, 'ravine')
   assert.ok(g.reward)
