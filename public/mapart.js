@@ -472,34 +472,38 @@ function drawTower(cx, cy, z, type, level, building) {
   const stats = rules.towers[type]
   const color = stats.color
   const scale = building ? 0.45 : 1
+  const k = building ? 1 : 1.08
   const zAt = fraction => z + fraction * scale
-  drawShadow(cx, cy, 0.36, 0.36, z, building ? 0.14 : 0.22, 0.08, 0.08)
+  const b = (hu, hv, z0, z1, color, ou = 0, ov = 0, topFactor = 1.08) =>
+    drawBox(cx, cy, hu * k, hv * k, z + (z0 - z) * k, z + (z1 - z) * k, color, ou * k, ov * k, topFactor)
+  const s = (hu, hv, a, ou, ov) => drawShadow(cx, cy, hu * k, hv * k, z, a, ou * k, ov * k)
+  s(0.36, 0.36, building ? 0.14 : 0.22, 0.08, 0.08)
   if (stats.structure === 'rune') {
-    drawBox(cx, cy, 0.40, 0.40, z, z + 0.11 * scale, '#b69778')
-    drawBox(cx, cy, 0.31, 0.31, zAt(0.11), zAt(0.16), '#66616a')
-    drawBox(cx, cy, 0.17, 0.17, zAt(0.16), zAt(0.34), color)
-    drawBox(cx, cy, 0.09, 0.09, zAt(0.34), zAt(0.48), '#ffe8a2', 0, 0, 1.2)
-    if (level > 0) drawBox(cx, cy, 0.125, 0.125, zAt(0.34), zAt(0.43), color, 0, 0, 1.15)
-    if (level > 1) drawBox(cx, cy, 0.05, 0.05, zAt(0.48), zAt(0.58), color, 0, 0, 1.15)
+    b(0.40, 0.40, z, z + 0.11 * scale, '#b69778')
+    b(0.31, 0.31, zAt(0.11), zAt(0.16), '#66616a')
+    b(0.17, 0.17, zAt(0.16), zAt(0.34), color)
+    b(0.09, 0.09, zAt(0.34), zAt(0.48), '#ffe8a2', 0, 0, 1.2)
+    if (level > 0) b(0.125, 0.125, zAt(0.34), zAt(0.43), color, 0, 0, 1.15)
+    if (level > 1) b(0.05, 0.05, zAt(0.48), zAt(0.58), color, 0, 0, 1.15)
     return
   }
   if (stats.structure === 'solid') {
-    drawBox(cx, cy, 0.38, 0.38, z, z + 0.12 * scale, '#66616a')
-    drawBox(cx, cy, 0.29, 0.29, zAt(0.12), zAt(0.52), '#dfceb0')
-    drawBox(cx, cy, 0.31, 0.31, zAt(0.12), zAt(0.20), color)
-    drawBox(cx, cy, 0.35, 0.35, zAt(0.52), zAt(0.63), '#a44b32')
-    drawBox(cx, cy, 0.21, 0.21, zAt(0.63), zAt(0.76), '#b8583a')
-    drawBox(cx, cy, 0.10, 0.10, zAt(0.76), zAt(0.99), color, 0, 0, 1.14)
-    if (level > 0) drawBox(cx, cy, 0.05, 0.05, zAt(0.99), zAt(1.10), '#ffda83', 0, 0, 1.18)
+    b(0.38, 0.38, z, z + 0.12 * scale, '#66616a')
+    b(0.29, 0.29, zAt(0.12), zAt(0.52), '#dfceb0')
+    b(0.31, 0.31, zAt(0.12), zAt(0.20), color)
+    b(0.35, 0.35, zAt(0.52), zAt(0.63), '#a44b32')
+    b(0.21, 0.21, zAt(0.63), zAt(0.76), '#b8583a')
+    b(0.10, 0.10, zAt(0.76), zAt(0.99), color, 0, 0, 1.14)
+    if (level > 0) b(0.05, 0.05, zAt(0.99), zAt(1.10), '#ffda83', 0, 0, 1.18)
     return
   }
-  drawBox(cx, cy, 0.35, 0.35, z, z + 0.20 * scale, '#d6c6a8')
-  drawBox(cx, cy, 0.27, 0.27, zAt(0.20), zAt(0.48), '#dfceb0')
-  drawBox(cx, cy, 0.29, 0.29, zAt(0.23), zAt(0.32), color)
-  drawBox(cx, cy, 0.34, 0.34, zAt(0.48), zAt(0.58), '#55362a')
-  drawBox(cx, cy, 0.27, 0.27, zAt(0.58), zAt(0.70), color)
-  drawBox(cx, cy, 0.12, 0.12, zAt(0.70), zAt(0.80), level > 0 ? '#ffda83' : '#e6d4af', 0, 0, 1.14)
-  if (level > 1) drawBox(cx, cy, 0.06, 0.06, zAt(0.80), zAt(0.88), color, 0, 0, 1.16)
+  b(0.35, 0.35, z, z + 0.20 * scale, '#d6c6a8')
+  b(0.27, 0.27, zAt(0.20), zAt(0.48), '#dfceb0')
+  b(0.29, 0.29, zAt(0.23), zAt(0.32), color)
+  b(0.34, 0.34, zAt(0.48), zAt(0.58), '#55362a')
+  b(0.27, 0.27, zAt(0.58), zAt(0.70), color)
+  b(0.12, 0.12, zAt(0.70), zAt(0.80), level > 0 ? '#ffda83' : '#e6d4af', 0, 0, 1.14)
+  if (level > 1) b(0.06, 0.06, zAt(0.80), zAt(0.88), color, 0, 0, 1.16)
 }
 
 function drawGhost(cx, cy, z, type, blocked) {
@@ -513,19 +517,22 @@ function drawGhost(cx, cy, z, type, blocked) {
 
 function drawStructure(cx, cy, z, structure, color) {
   const nexus = structure === 'Nexus'
-  drawShadow(cx, cy, nexus ? 0.42 : 0.35, nexus ? 0.42 : 0.35, z, 0.22, 0.08, 0.08)
-  drawBox(cx, cy, 0.40, 0.40, z, z + 0.12, '#45475a')
-  drawBox(cx, cy, 0.32, 0.32, z + 0.12, z + 0.25, '#b7b49c')
+  const k = 1.16
+  const b = (hu, hv, z0, z1, color, ou = 0, ov = 0, topFactor = 1.08) =>
+    drawBox(cx, cy, hu * k, hv * k, z + (z0 - z) * k, z + (z1 - z) * k, color, ou * k, ov * k, topFactor)
+  drawShadow(cx, cy, (nexus ? 0.42 : 0.35) * k, (nexus ? 0.42 : 0.35) * k, z, 0.22, 0.08 * k, 0.08 * k)
+  b(0.40, 0.40, z, z + 0.12, '#45475a')
+  b(0.32, 0.32, z + 0.12, z + 0.25, '#b7b49c')
   if (nexus) {
-    drawBox(cx, cy, 0.22, 0.22, z + 0.25, z + 0.49, color)
-    drawBox(cx, cy, 0.13, 0.13, z + 0.49, z + 0.68, '#ffda83', 0, 0, 1.18)
+    b(0.22, 0.22, z + 0.25, z + 0.49, color)
+    b(0.13, 0.13, z + 0.49, z + 0.68, '#ffda83', 0, 0, 1.18)
     for (const [ou, ov] of [[-0.26, -0.26], [0.26, -0.26], [-0.26, 0.26], [0.26, 0.26]])
-      drawBox(cx, cy, 0.08, 0.08, z + 0.25, z + 0.50, color, ou, ov)
+      b(0.08, 0.08, z + 0.25, z + 0.50, color, ou, ov)
   } else {
-    drawBox(cx, cy, 0.21, 0.21, z + 0.25, z + 0.59, '#737485')
-    drawBox(cx, cy, 0.24, 0.24, z + 0.59, z + 0.70, color)
-    drawBox(cx, cy, 0.30, 0.30, z + 0.70, z + 0.80, '#c7bfa5')
-    drawBox(cx, cy, 0.08, 0.08, z + 0.80, z + 0.90, color, 0, 0, 1.15)
+    b(0.21, 0.21, z + 0.25, z + 0.59, '#737485')
+    b(0.24, 0.24, z + 0.59, z + 0.70, color)
+    b(0.30, 0.30, z + 0.70, z + 0.80, '#c7bfa5')
+    b(0.08, 0.08, z + 0.80, z + 0.90, color, 0, 0, 1.15)
   }
 }
 
@@ -576,12 +583,16 @@ function drawUnit(cx, cy, z, color, size, height, crown = false) {
 
 function drawHero(cx, cy, z, self) {
   const color = self ? mint : gold
-  drawTop(cx, cy, 0.44, 0.44, z + 0.012, self ? 'rgba(105,255,224,0.34)' : 'rgba(255,212,107,0.22)')
-  drawShadow(cx, cy, 0.24, 0.24, z, 0.22, 0.05, 0.05)
-  drawBox(cx, cy, 0.23, 0.22, z, z + 0.22, color)
-  drawBox(cx, cy, 0.16, 0.15, z + 0.22, z + 0.40, shade(color, 1.14))
-  if (self) drawBox(cx, cy, 0.085, 0.08, z + 0.40, z + 0.49, '#ffffff', 0, 0, 1.0)
-  else drawBox(cx, cy, 0.065, 0.06, z + 0.40, z + 0.48, '#fff0cd', 0, 0, 1.08)
+  const k = 1.24
+  const b = (hu, hv, z0, z1, color, ou = 0, ov = 0, topFactor = 1.08) =>
+    drawBox(cx, cy, hu * k, hv * k, z + z0 * k, z + z1 * k, color, ou * k, ov * k, topFactor)
+  drawTop(cx, cy, 0.44 * k, 0.44 * k, z + 0.012 * k,
+    self ? 'rgba(105,255,224,0.34)' : 'rgba(255,212,107,0.22)')
+  drawShadow(cx, cy, 0.24 * k, 0.24 * k, z, 0.22, 0.05 * k, 0.05 * k)
+  b(0.23, 0.22, 0, 0.22, color)
+  b(0.16, 0.15, 0.22, 0.40, shade(color, 1.14))
+  if (self) b(0.085, 0.08, 0.40, 0.49, '#ffffff', 0, 0, 1.0)
+  else b(0.065, 0.06, 0.40, 0.48, '#fff0cd', 0, 0, 1.08)
 }
 
 function mapRegions(g) {
@@ -959,7 +970,6 @@ export function worldMap(canvas, g, view) {
     c.fill()
   }
   c.drawImage(overviewCache, 0, 0)
-  drawRegionBorders(g, t)
 }
 
 // Low-resolution unit, hero, camp and ping markers. They render on the
@@ -979,28 +989,6 @@ export function worldOverlay(canvas, g, view, { alpha = 1 } = {}) {
   drawOverviewPings(g, t)
   drawHeroLabel(g, t, canvas)
   c.restore()
-}
-
-function drawRegionBorders(g, t) {
-  const regions = mapRegions(g)
-  c.lineJoin = 'round'
-  for (const region of regions) {
-    const corners = [
-      [region.x - 0.5, -0.5], [region.x + region.width - 0.5, -0.5],
-      [region.x + region.width - 0.5, H - 0.5], [region.x - 0.5, H - 0.5],
-    ].map(([u, v]) => t.point(u, v))
-    c.beginPath()
-    corners.forEach(([a, b], index) => (index ? c.lineTo(a, b) : c.moveTo(a, b)))
-    c.closePath()
-    c.strokeStyle = 'rgba(8,20,25,0.42)'
-    c.lineWidth = region.current ? 3 : 1.5
-    c.stroke()
-    if (region.current) {
-      c.strokeStyle = 'rgba(255,218,131,0.72)'
-      c.lineWidth = 1.3
-      c.stroke()
-    }
-  }
 }
 
 function drawDynamic(g, t) {
@@ -1024,8 +1012,8 @@ function drawDynamic(g, t) {
       const finish = !!enemy(u).heroFinish
       pushPosition(u, 'unit', {
         color: enemy(u).color,
-        size: finish ? 0.27 : 0.18,
-        height: finish ? 0.42 : 0.28,
+        size: finish ? 0.34 : 0.18,
+        height: finish ? 0.52 : 0.28,
         crown: finish,
       })
     }
