@@ -37,6 +37,8 @@ Use a git worktree for your work. Never edit the main checkout directly. Other a
 
 When done, integrate into main directly (rebase onto main, run `node --test`, then fast-forward main). Rebase carefully: check `git log` and `git status` first, stage only your files, and resolve conflicts by reading the other side's intent rather than discarding it.
 
+Treat finished, verified work as ready to publish: as part of being done, always push `main` to `origin` immediately without waiting for a separate request. Only push finished work that passed tests. If the local checkout and remote use different object formats, push `main` through a temporary converted repo rather than rewriting the local checkout.
+
 Long-running worktrees: merge or rebase main into your branch from time to time to avoid a large drift at the end. Keep commits small and scoped to one change.
 
 # Server process
