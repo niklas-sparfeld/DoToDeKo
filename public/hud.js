@@ -217,11 +217,11 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft }
       $('count').textContent = (cue ? cue + ' · ' : '') + label + ' · starts in ' + timer + 's'
     } else $('count').textContent = label + ' · ' + left + ' left'
     const start = $('startWave')
-    const canStart = app.online && g.phase === 'plan' && !g.camp
+    start.hidden = lane || !!g.camp
+    const canStart = app.online && g.phase === 'plan'
     start.disabled = !app.online || (!ended() && !canStart)
     start.title = ended()
       ? g.mode === 'journey' ? 'Retry from the last revealed area' : 'Start a fresh run'
-      : g.camp ? 'Rifleman battle'
       : g.phase === 'play' ? 'A wave is already in progress'
       : 'Skip the countdown and start the next wave now'
     start.textContent = ended() ? 'Play again' : 'Start next wave now'
