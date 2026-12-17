@@ -1,3 +1,4 @@
+import { sectorStart, x } from './world.js'
 import { rules } from './config.js'
 import { chapter, pending, towerLimit, levelLimit, ruinTile } from './expedition.js'
 
@@ -100,6 +101,11 @@ export function createJournal(app, view, focus, send, toast) {
     }
     if (g.camp && !previous?.camp && g.frontier === 5) open()
     if (previous?.seed === g.seed && g.discovered > previous.discovered) {
+      if (g.hero.active && g.frontier <= 3) {
+        let road = sectorStart(g)
+        while (x(road, g.width) < 18 && g.next[road] >= 0) road = g.next[road]
+        focus(road)
+      }
       if (requested === g.discovered) book.close()
       else if (book.open) render()
       else if (g.hero.active && !$('deploy').open) open()

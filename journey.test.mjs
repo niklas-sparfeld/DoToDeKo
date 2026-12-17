@@ -938,6 +938,12 @@ test('fresh Journeys defend the Ravine, maze in Mosswood, defend the Foundry and
   play(g, { kind: 'deploy', type: -1 })
   for (const area of ['ravine', 'forest', 'ravine']) {
     discover(g)
+    if (g.frontier > 1) {
+      const i = g.towers[0].i
+      assert.equal(play(g, { kind: 'upgrade', i }), undefined)
+      assert.equal(g.towers[0].level, g.frontier - 1)
+      assert.ok(play(g, { kind: 'upgrade', i }))
+    }
     assert.equal(g.area, area)
     assert.equal(g.next.length, g.width * 21)
     const sites = g.frontier === 3
