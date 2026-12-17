@@ -5,7 +5,7 @@ import {
   rules, skill, skillDef, skillRank, towerStats, currentWave, waveScale,
 } from '../public/config.js'
 import { act, preview, towerTotals } from '../public/actions.js'
-import { allowance, usedBuilds } from '../public/state.js'
+import { allowance, buildingCap, builtBuilds, usedBuilds } from '../public/state.js'
 import { heroesAvailable, pending, ruinTile, towerLimit } from '../public/expedition.js'
 import {
   W, H, x, y, cell, buildableAt, specialAt, sectorStart, sectorEnd, sectorOf, position, globalTile,
@@ -189,7 +189,7 @@ function excludedTiles(g, h) {
 
 function bestBuild(g, h, policy, profile, failed) {
   const used = usedBuilds(g, h.player)
-  const canBuild = used < allowance(g)
+  const canBuild = used < allowance(g) && builtBuilds(g, h.player) < buildingCap(g)
   const limit = towerLimit(g)
   const types = rules.towers
     .map((_, index) => index)
@@ -439,7 +439,7 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
     }
     const stateKey = [
       g.phase, g.wave, g.epoch, g.frontier, g.discovered, g.area, g.gold,
-      h.player, usedBuilds(g, h.player), allowance(g), sectorEnd(g),
+      h.player, usedBuilds(g, h.player), allowance(g), builtBuilds(g, h.player), buildingCap(g), sectorEnd(g),
       g.towers.map((t) => t.i + ':' + t.type + ':' + t.level).join(','),
       g.units.length, g.party.length,
     ].join('|')

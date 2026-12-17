@@ -65,6 +65,7 @@ export function validate(config) {
   })
   check('wave', wave, {
     builds: positive,
+    maxBuildings: positive,
     buildTicks: positive,
     countdown: positive,
     buildRange: number(1, 100),

@@ -5,7 +5,7 @@ import {
   depart, snapshotState, restoreState, sectorStart, sectorEnd, builtBuilds, usedBuilds,
 } from './public/game.js'
 import { plannedBuilds, ghostBlocked } from './public/actions.js'
-import { onward, retreat } from './public/state.js'
+import { buildingCap, onward, retreat } from './public/state.js'
 import { rules, waveSize, heroStats } from './public/config.js'
 import { treeAt, lanePath, y, regionX, cell } from './public/world.js'
 import { routeFor } from './public/pathing.js'
@@ -1238,6 +1238,8 @@ test('fresh Journeys defend the Ravine, maze in Mosswood, defend the Foundry and
       ? [0, 1, -1, -2].flatMap(dx => [-1, 0].map(dy => START + 14 + dx + dy * W))
       : [0, W, 2 * W, 3 * W, -W, 3 + 3 * W, 3 + 4 * W, 3 + 5 * W].map(offset => START + 6 + offset)
     walkTo(g, tile(g, g.frontier, START + (g.frontier === 3 ? 14 + 2 * W : area === 'ravine' ? 14 + W : 8)))
+    while (g.towers.length + sites.length > buildingCap(g))
+      assert.equal(play(g, { kind: 'sell', i: g.towers.at(-1).i }), undefined)
     for (const i of sites) assert.equal(play(g, { kind: 'build', i: tile(g, g.frontier, i) }), undefined)
     for (let wave = 0; wave < rules.wave.forest.length; wave++) {
       assert.equal(g.wave, wave)

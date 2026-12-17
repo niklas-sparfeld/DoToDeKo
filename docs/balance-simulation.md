@@ -106,8 +106,8 @@ threads only change wall-clock run time.
   positions by expected wave damage per gold (coverage, terrain speed/range,
   enemy armor/resist and splash, including route changes from mazing), and
   compares them with upgrades. It respects tower/level limits, placement
-  allowances, builder travel/construction range, bogs/highlands and hero
-  connectivity through `preview`/`act`.
+  allowances, standing building caps, builder travel/construction range,
+  bogs/highlands and hero connectivity through `preview`/`act`.
 - **Economy discipline**: an estimator compares total tower output for the
   upcoming wave against scaled enemy HP (`defenseMargin`, using the shared
   `waveScale` helper from `public/config.js`). The bot stops spending once its

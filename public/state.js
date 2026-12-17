@@ -466,4 +466,5 @@ export function depart(g, player) {
 }
 
 export const allowance = g => rules.wave.builds * (g.party.length === 1 ? 2 : 1)
+export const buildingCap = g => rules.wave.maxBuildings * (g.party.length === 1 ? 2 : 1)
 export const buildTime = g => Math.max(5, Math.round(rules.wave.buildTicks / (1 + g.relics[0] * 0.5)))

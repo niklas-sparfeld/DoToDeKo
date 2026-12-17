@@ -52,6 +52,7 @@ test('reject invalid stats, fields, references and overlapping tiles before inst
     (c) => (c.wave.lane.guardMax = 0),
     (c) => (c.wave.enemies.raider.xp = -1),
     (c) => (c.wave.lane.goldBudget = 0),
+    (c) => (c.wave.maxBuildings = 0),
     (c) => (c.wave.lane.overGoldScale = 1),
     (c) => (c.wave.lane.minGoldScale = 0),
     (c) => (c.loadouts.heroes[0].growth.hp = -1),
@@ -82,6 +83,26 @@ test('new JSON entries drive the next wave, enemy stats, towers and starting res
     start(g)
     step(g)
     assert.equal(g.units[0].max, 123)
+  } finally {
+    configure(original)
+  }
+})
+test('maxBuildings caps standing personal buildings and sales free a slot', () => {
+  const original = rules,
+    c = structuredClone(original)
+  c.wave.maxBuildings = 1
+  validate(c)
+  try {
+    configure(c)
+    const g = deployed(-1, 8, 6)
+    g.gold = 100
+    const first = START + 6, second = START + 6 + W, third = START + 6 + 2 * W
+    assert.equal(act(g, { kind: 'build', i: first }), undefined)
+    assert.equal(act(g, { kind: 'build', i: second }), undefined)
+    assert.equal(act(g, { kind: 'build', i: third }), 'Building limit reached')
+    assert.equal(act(g, { kind: 'build', i: third, queue: true }), 'Building limit reached')
+    assert.equal(act(g, { kind: 'sell', i: first }), undefined)
+    assert.equal(act(g, { kind: 'build', i: third }), undefined)
   } finally {
     configure(original)
   }

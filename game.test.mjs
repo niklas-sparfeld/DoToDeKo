@@ -3,7 +3,7 @@ import { rules, waveSize } from './public/config.js'
 const PRICE = rules.towers[0].levels[0].cost
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fresh, step, START, END, W, allowance, buildTime, restoreState } from './public/game.js'
+import { fresh, step, START, END, W, allowance, buildingCap, buildTime, restoreState } from './public/game.js'
 import { onward } from './public/state.js'
 import { act, start, deployAt } from './tests/helpers.mjs'
 
@@ -144,12 +144,14 @@ test('unattended countdown never advances', () => {
   assert.deepEqual(g, before)
 })
 
-test('solo deployment doubles the per-wave building allowance', () => {
+test('solo deployment doubles the per-wave building allowance and standing cap', () => {
   const g = fresh('forest', 1, 6)
   assert.equal(act(g, { kind: 'deploy', type: -1 }, 1), undefined)
   assert.equal(allowance(g), rules.wave.builds * 2)
+  assert.equal(buildingCap(g), rules.wave.maxBuildings * 2)
   assert.equal(act(g, { kind: 'deploy', type: -1 }, 2), undefined)
   assert.equal(allowance(g), rules.wave.builds)
+  assert.equal(buildingCap(g), rules.wave.maxBuildings)
 })
 
 test('relics stack construction speed, basic attack cooldown and treasury grants', () => {

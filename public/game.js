@@ -10,7 +10,7 @@ export {
 export { distance } from './units.js'
 export { route, playerRoute } from './pathing.js'
 export {
-  snapshotState, restoreState, fresh, location, depart, allowance, buildTime,
+  snapshotState, restoreState, fresh, location, depart, allowance, buildingCap, buildTime,
   builtBuilds, usedBuilds,
 } from './state.js'
 export { preview, towerTotals, act, aim } from './actions.js'

@@ -12,8 +12,8 @@ import { routeFor, walkRoute, closestGround, stepLength } from './pathing.js'
 import { halt, revive } from './units.js'
 import { reap } from './rewards.js'
 import {
-  onward, modes, checkpoints, install, saveCheckpoint, restoreCheckpoint, fresh, allowance, buildTime,
-  usedBuilds, spendBuild, refundBuild,
+  onward, modes, checkpoints, install, saveCheckpoint, restoreCheckpoint, fresh, allowance, buildingCap, buildTime,
+  builtBuilds, usedBuilds, spendBuild, refundBuild,
 } from './state.js'
 
 function deploy(g, player, type) {
@@ -78,6 +78,7 @@ export function preview(g, i, type = 0, builder, ignoreOrder) {
   if (!Number.isInteger(i) || i < 0 || i >= g.width * H || !buildableAt(g, i))
     return laneAt(g, i) ? ravineHint : 'No construction here'
   if (builder?.type !== -1 || builder.respawn) return 'Builder required'
+  if (builtBuilds(g, builder.player) >= buildingCap(g)) return 'Building limit reached'
   if (usedBuilds(g, builder.player) >= allowance(g)) return 'No builds left this wave'
   if (!Number.isInteger(type) || !rules.towers[type]) return 'Unknown tower'
   if (type >= towerLimit(g)) return 'Copy the building plans first'
@@ -105,7 +106,9 @@ export function planPreview(g, i, type = 0, builder) {
     return laneAt(g, i) ? ravineHint : 'No construction here'
   if (builder?.type !== -1 || builder.respawn) return 'Builder required'
   const plans = plannedBuilds(g)
-  if (usedBuilds(g, builder.player) + plans.filter((o) => o.player === builder.player).length >= allowance(g))
+  const planned = plans.filter((o) => o.player === builder.player).length
+  if (builtBuilds(g, builder.player) + planned >= buildingCap(g)) return 'Building limit reached'
+  if (usedBuilds(g, builder.player) + planned >= allowance(g))
     return 'No builds left this wave'
   if (!Number.isInteger(type) || !rules.towers[type]) return 'Unknown tower'
   if (type >= towerLimit(g)) return 'Copy the building plans first'
