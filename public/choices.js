@@ -101,6 +101,14 @@ export function inspect(g, i) {
   )
 }
 
+function itemBonus(entry) {
+  const parts = [
+    entry.attack && '+' + entry.attack + ' Attack Damage',
+    entry.magic && '+' + entry.magic + ' Magic Damage',
+    entry.armor && '+' + entry.armor + '% Armor',
+  ].filter(Boolean)
+  return parts.length ? parts.join(' · ') + '.' : 'No bonus.'
+}
 const bar = document.getElementById('choices')
 let last
 // Rebuild only on selection changes, so snapshot traffic never interrupts a click.
@@ -111,11 +119,21 @@ export function choices(g, hero, equip) {
   last = key
   bar.replaceChildren()
   if (!hero || g.phase !== 'plan') return
+  const entry = item(actor)
+  const bonus = itemBonus(entry)
+  const prompt = document.createElement('span')
+  prompt.className = 'item-prompt'
+  prompt.textContent = 'Select Item (Shortcut: I):'
   const b = document.createElement('button')
   b.style.setProperty('--accent', '#ffe5ac')
-  b.textContent = 'I  ' + item(actor).name
-  b.title = stats(item(actor)) || 'Cycle item before combat'
+  const name = document.createElement('strong')
+  name.textContent = entry.name
+  const detail = document.createElement('small')
+  detail.textContent = bonus
+  b.append(name, detail)
+  b.title = entry.name + ' · ' + bonus + ' Only one item can be equipped per hero · Click or press I to cycle before combat'
   b.setAttribute('aria-pressed', false)
+  b.setAttribute('aria-label', 'Select item: ' + entry.name + ', ' + bonus + ' Press I to cycle')
   b.onclick = equip
-  bar.append(b)
+  bar.append(prompt, b)
 }

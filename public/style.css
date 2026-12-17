@@ -734,16 +734,42 @@ dialog::backdrop {
 #choices {
   top: calc(var(--edge) + 77px);
   display: flex;
-  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
   max-width: 96vw;
   flex-wrap: wrap;
-  justify-content: center;
   width: max-content;
+  padding: 5px 8px 5px 12px;
+  background: #0c1922e8;
+  border: 1px solid var(--brass);
+  border-radius: 5px;
+  box-shadow: 0 2px 8px #0007;
+}
+#choices:empty {
+  display: none;
+}
+.item-prompt {
+  font: bold 12px system-ui;
+  color: #ffe6a3;
+  white-space: nowrap;
 }
 #choices button {
-  padding: 7px 11px;
+  display: grid;
+  gap: 2px;
+  padding: 5px 10px;
+  text-align: left;
   border-bottom: 3px solid var(--accent);
   background: #11232af2;
+}
+#choices button strong {
+  font: bold 13px/1.1 system-ui;
+  color: #fff0cd;
+}
+#choices button small {
+  margin: 0;
+  font: 600 11px/1.2 system-ui;
+  color: #cfe3dc;
 }
 #choices button[aria-pressed='true'] {
   background: linear-gradient(#475451, #293a39);
