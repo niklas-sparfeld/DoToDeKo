@@ -172,6 +172,9 @@ function excludedTiles(g, h) {
     if (!h2.active || h2.respawn) continue
     if (h2.i != null) blocked.add(h2.i)
     if (h2.to != null) blocked.add(h2.to)
+    // Queueing builders share one treasury; do not race a teammate to the same site.
+    for (const order of h2.orders ?? [])
+      if (order.kind === 'build' && order.i != null && h2 !== h) blocked.add(order.i)
   }
   for (const u of g.units) {
     if (!(u.hp > 0)) continue
@@ -552,6 +555,7 @@ export function createBot(policyOverrides = {}, options = {}) {
   const policy = defaultPolicy(policyOverrides)
   const seat = options.seat ?? 1
   const forcedRole = options.role
+  const idle = !!options.idle
   const bot = {
     policy, seat,
     failed: new Set(), macroKey: null,
@@ -562,6 +566,15 @@ export function createBot(policyOverrides = {}, options = {}) {
         bot.failedScope = scope
       }
       if (g.paused || g.phase === 'lost') return
+      if (idle) {
+        // A present but inactive player still deploys (and can draw bites),
+        // but issues no movement, shopping, skill or attack commands.
+        if (!g.party.some((p) => p.player === seat) && !g.camp) {
+          const role = desiredRole(g, policy, forcedRole)
+          if (role !== 'ranger') act(g, { kind: 'deploy', type: role }, undefined, seat)
+        }
+        return
+      }
       if (policy.companions) {
         if (!g.reward && !g.camp) handleDefenseOrRuins(g, seat, policy, bot, forcedRole)
         return

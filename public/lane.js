@@ -1,4 +1,4 @@
-import { rules, heroStats, item, enemy, awardXp, awardLaneGold } from './config.js'
+import { rules, heroStats, item, enemy, awardXp, awardLaneGold, difficultyStats } from './config.js'
 import { W, cell, position } from './world.js'
 import { slowFactor, vulnFactor, absorb } from './combat.js'
 import { halt } from './units.js'
@@ -11,6 +11,9 @@ function fighter(g, a, b, hp, type = 'raider') {
 }
 
 export const laneElapsed = g => g.tick - (g.laneStart ?? 0)
+function enemyHealth(g, hp) {
+  return Math.max(1, Math.round(hp * (difficultyStats(g).health ?? 1)))
+}
 
 // The current frontier is always the leftmost sector block.
 export function setupLane(g) {
@@ -24,8 +27,10 @@ export function setupLane(g) {
     for (const apart of [10, 5, 1]) {
       const local = side === g.units ? apart : W - 1 - apart
       const tower = apart !== 1
+      const raw = tower ? l.towerHP : l.nexusHP
+      const hp = side === g.units ? enemyHealth(g, raw) : raw
       side.push({
-        ...fighter(g, offset + local, 10, tower ? l.towerHP : l.nexusHP),
+        ...fighter(g, offset + local, 10, hp),
         id: ++g.serial, structure: tower ? 'Tower' : 'Nexus', locked: apart !== 10,
       })
     }
@@ -159,11 +164,11 @@ export function fightLane(g) {
     const wave = elapsed / l.interval
     if (g.light && wave % 2) g.allies.push({ ...fighter(g, 29, 10, l.creepHP), id: ++g.serial, crew: 'approach' })
     if (wave >= l.guardStart) {
-      const hp = Math.min(l.guardMax, l.guardHP + (wave - l.guardStart) * l.guardGrowth)
+      const hp = enemyHealth(g, Math.min(l.guardMax, l.guardHP + (wave - l.guardStart) * l.guardGrowth))
       g.units.push({ ...fighter(g, offset + 1, 10, hp, 'guard'), id: ++g.serial })
     }
     for (const b of [9.4, 10, 10.6]) {
-      g.units.push({ ...fighter(g, offset + 1, b, l.creepHP), id: ++g.serial })
+      g.units.push({ ...fighter(g, offset + 1, b, enemyHealth(g, l.creepHP)), id: ++g.serial })
       g.allies.push({ ...fighter(g, offset + W - 2, b, l.creepHP), id: ++g.serial })
     }
   }

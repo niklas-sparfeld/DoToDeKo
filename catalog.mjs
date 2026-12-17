@@ -74,6 +74,23 @@ export function validate(config) {
     refund: number(0, 1),
     respawn: positive,
     turnPause: int,
+    difficulties: (v) => {
+      if (!record(v) || !Object.keys(v).length || !Object.hasOwn(v, 'normal')) return false
+      for (const [key, d] of Object.entries(v)) {
+        if (!/^[a-z0-9][a-z0-9-]*$/i.test(key) || !record(d)) return false
+        if (!Object.hasOwn(d, 'health') || !number(0.05, 5)(d.health)) return false
+        if (Object.keys(d).some((field) => field !== 'health')) return false
+      }
+      return true
+    },
+    areaHealth: (v) => {
+      if (!record(v)) return false
+      for (const [key, value] of Object.entries(v)) {
+        if (!['forest', 'ravine', 'ruins', 'camp'].includes(key)) return false
+        if (!number(0.05, 4)(value)) return false
+      }
+      return true
+    },
     forest: list,
     lane: record,
     enemies: record,

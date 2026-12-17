@@ -54,6 +54,13 @@ export const HERO_OPTIONS = [
   { id: 'bram', index: 2, name: 'Bram' },
 ]
 
+// Canonical three-player party: one builder and two different Wardens.
+export const HERO_PAIRS = [
+  { id: 'rowan-vela', heroes: [0, 1] },
+  { id: 'rowan-bram', heroes: [0, 2] },
+  { id: 'vela-bram', heroes: [1, 2] },
+]
+
 export const SUITES = {
   quick: {
     seeds: 2, waves: 4, frontiers: 5,
@@ -75,6 +82,11 @@ export const SUITES = {
     strategies: ['balanced', 'watchtower', 'ember', 'spire'], heroDefense: true, heroTeamDefense: true,
     ruinsTeam: true, camp: true, spender: true,
   },
+  // Three-player mission baseline. Run with --difficulty easy|normal|hard.
+  '3p': {
+    seeds: 4, waves: 4, frontiers: 5,
+    threePlayer: true, difficulty: 'normal',
+  },
 }
 
 export function buildJobs(suiteName = 'standard', overrides = {}) {
@@ -87,6 +99,51 @@ export function buildJobs(suiteName = 'standard', overrides = {}) {
   const frontiers = suite.frontiers
   const jobs = []
   const balanced = TOWER_STRATEGIES.balanced.policy
+  const difficulty = overrides.difficulty ?? suite.difficulty ?? 'normal'
+
+  if (suite.threePlayer) {
+    for (const mode of ['forest', 'ravine']) {
+      for (const pair of HERO_PAIRS) {
+        for (const seed of seeds) {
+          const profile = profileForSeed(seed)
+          jobs.push({
+            scenario: `${mode}:3p:${pair.id}`,
+            kind: 'coop-defense',
+            mode, seed, waves, strategy: 'balanced', difficulty,
+            hero: pair.heroes[0],
+            policy: { ...balanced, hero: pair.heroes[0], ...profile.policy },
+            policyProfile: profile.id,
+            players: [
+              { seat: 1, role: -1 },
+              { seat: 2, role: 'hero', hero: pair.heroes[0] },
+              { seat: 3, role: 'hero', hero: pair.heroes[1] },
+            ],
+            maxTicks: 10000 * waves + 5000,
+          })
+        }
+      }
+      // A builder who spends every coin immediately must not make the two
+      // Wardens redundant; the same scenario with an idle Warden is a test.
+      for (const seed of seeds) {
+        const profile = profileForSeed(seed)
+        jobs.push({
+          scenario: `${mode}:3p:spender`,
+          kind: 'coop-defense',
+          mode, seed, waves, strategy: 'balanced', difficulty,
+          hero: HERO_PAIRS[0].heroes[0],
+          policy: { ...balanced, ...profile.policy, bankCap: 0 },
+          policyProfile: profile.id,
+          players: [
+            { seat: 1, role: -1 },
+            { seat: 2, role: 'hero', hero: HERO_PAIRS[0].heroes[0] },
+            { seat: 3, role: 'hero', hero: HERO_PAIRS[0].heroes[1] },
+          ],
+          maxTicks: 10000 * waves + 5000,
+        })
+      }
+    }
+    return jobs
+  }
 
   for (const mode of ['forest', 'ravine']) {
     for (const strategy of suite.strategies) {

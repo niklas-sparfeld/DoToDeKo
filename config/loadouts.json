@@ -2,12 +2,12 @@
   "builder":{"name":"Builder","color":"#e6aa36","hp":180,"armor":30,"speed":0.24,"attack":4,"magic":0,"range":2.5,"delay":20,"size":2.2},
   "leveling":{"levelsPerArea":4,"xpBase":100,"xpStep":40,"xpRange":12,"overLevelScale":0.4,"minXpScale":0.05},
   "heroes":[
-    {"name":"Rowan","color":"#26968a","hp":100,"armor":0,"speed":0.25,"attack":7,"magic":0,"range":3.6,"delay":14,"size":2.5,
+    {"name":"Rowan","color":"#26968a","hp":105,"armor":0,"speed":0.25,"attack":8,"magic":0,"range":3.6,"delay":13,"size":2.5,
       "growth":{"hp":14,"attack":2,"magic":0,"armor":1},"skills":["pin","vault","bola","arrowstorm"]},
-    {"name":"Vela","color":"#9563b7","hp":75,"armor":0,"speed":0.25,"attack":0,"magic":12,"range":4.2,"delay":22,"size":2.5,
+    {"name":"Vela","color":"#9563b7","hp":85,"armor":0,"speed":0.25,"attack":0,"magic":13,"range":4.2,"delay":20,"size":2.5,
       "growth":{"hp":9,"attack":0,"magic":2,"armor":1},"skills":["singularity","blink","hex","blackstar"]},
-    {"name":"Bram","color":"#ca6637","hp":160,"armor":35,"speed":0.2,"attack":14,"magic":0,"range":1.6,"delay":12,"size":2.5,
-      "growth":{"hp":18,"attack":2,"magic":0,"armor":2},"skills":["hook","bulwark","leap","earthshatter"]}
+    {"name":"Bram","color":"#ca6637","hp":150,"armor":25,"speed":0.2,"attack":10,"magic":0,"range":1.6,"delay":12,"size":2.5,
+      "growth":{"hp":15,"attack":1,"magic":0,"armor":1},"skills":["hook","bulwark","leap","earthshatter"]}
   ],
   "skills":{
     "quake":{"name":"Quake","shape":"self","range":0,"radius":3,"attack":26,"magic":0,"delay":65,

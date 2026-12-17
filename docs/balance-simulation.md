@@ -33,8 +33,14 @@ node balance/cli.mjs --suite long --workers 8
 node balance/cli.mjs --only forest,ravine --waves 16 --seeds 8
 node balance/cli.mjs --only journey:rowan --frontiers 20 --seeds 4
 
+# Three-player mission baseline and difficulty curve
+node balance/cli.mjs --suite 3p --difficulty normal
+node balance/cli.mjs --suite 3p --difficulty easy
+node balance/cli.mjs --suite 3p --difficulty hard
+
 # Compare/detect regressions against the suite's committed baseline
 node balance/cli.mjs --suite standard --check
+node balance/cli.mjs --suite 3p --difficulty normal --check
 node balance/cli.mjs --suite long --check
 
 # Save full per-run data (trajectories, wave records, area records)
@@ -42,6 +48,9 @@ node balance/cli.mjs --json balance-report.json --details
 
 # After an intentional balance change, refresh the suite's committed baseline
 node balance/cli.mjs --suite standard --update-baseline
+node balance/cli.mjs --suite 3p --difficulty normal --update-baseline
+node balance/cli.mjs --suite 3p --difficulty easy --update-baseline
+node balance/cli.mjs --suite 3p --difficulty hard --update-baseline
 node balance/cli.mjs --suite full --update-baseline
 node balance/cli.mjs --suite long --update-baseline
 
@@ -50,18 +59,21 @@ node balance/cli.mjs --trend 10
 ```
 
 Useful options: `--seeds N`, `--waves N`, `--frontiers N`,
-`--only a,b` (substring match on scenario keys), `--workers N`, `--json PATH`,
-`--baseline PATH`, `--no-baseline`, `--history PATH`, `--no-history`,
-`--update-baseline [PATH]`, `--check`, `--details`, `--trend [N]`, `--help`.
+`--difficulty easy|normal|hard`, `--only a,b` (substring match on scenario
+keys), `--workers N`, `--json PATH`, `--baseline PATH`, `--no-baseline`,
+`--history PATH`, `--no-history`, `--update-baseline [PATH]`, `--check`,
+`--details`, `--trend [N]`, `--help`.
 
 By default each run appends a compact summary to the git-ignored
 `.bramblewatch-balance-history.jsonl`. Committed reference snapshots are
-`balance/baseline.json` (`standard`), `balance/baseline-full.json` (`full`) and
-`balance/baseline-long.json` (`long`). `quick` has no default baseline. A
-baseline is only compared when its suite, seeds, waves and frontiers match the
-current run; mismatches are skipped with a note instead of producing noisy
-deltas across different matrices. `--update-baseline` without a path writes the
-suite's default baseline file.
+`balance/baseline.json` (`standard`), `balance/baseline-full.json` (`full`),
+`balance/baseline-long.json` (`long`), and `balance/baseline-3p.json`,
+`balance/baseline-3p-easy.json`, `balance/baseline-3p-hard.json` (`3p`).
+`quick` has no default baseline. A baseline is only compared when its suite,
+difficulty, seeds, waves and frontiers match the current run; mismatches are
+skipped with a note instead of producing noisy deltas across different
+matrices. `--update-baseline` without a path writes the suite's default
+baseline file.
 
 ## What is simulated
 
@@ -70,7 +82,9 @@ suite's default baseline file.
 | `forest:<strategy>` | Endless defense | Solo builder | Tower placement, mazing, economy, wave scaling |
 | `ravine:<strategy>` | Endless ravine | Solo builder | Meandering lane, banks, bogs and highlands |
 | `forest:spender` / `ravine:spender` | Endless defense | Solo builder | Balanced builds that keep investing surplus gold instead of banking it |
-| `forest:hero:<hero>` / `ravine:hero:<hero>` | Defense | Builder + hero | Co-op building slots, tower + hero kit interaction |
+| `forest:hero:<hero>` / `ravine:hero:<hero>` | Defense | Builder + hero | Two-player check (expected to fail at normal three-player balance) |
+| `forest:3p:<pair>` / `ravine:3p:<pair>` | Defense | Builder + two heroes | Three-player baseline across all hero pairs and rotated policies |
+| `forest:3p:spender` / `ravine:3p:spender` | Defense | Builder + two heroes | Builder spends every available coin immediately; Wardens must still matter |
 | `ruins:<hero>` | Sunken Road | Solo hero | Lane pushing, Rook, vanguards, hero kits |
 | `ruins:team:<hero>` (full/long) | Sunken Road | Builder + hero | Ruin pads, lane towers, repairs, team play |
 | `camp:bot` | Timberwatch practice | Bot ranger | Bot-vs-bot rifle battle duration and score |
@@ -93,6 +107,36 @@ Shell on physical heroes and alternative skill-learning/casting orders (see
 - **long**: 4 seeds, 16 waves, 15 frontiers, all strategies, co-op defense,
   Sunken Road teams, spend-all profiles, camp and Journey. Use it to see
   scaling pressure and late-game economy trends.
+- **3p**: 4 seeds, 4 waves, 3 hero pairs, both defense maps and the spend-all
+  builder profile. Run it with `--difficulty easy|normal|hard` to check the
+  committed difficulty curve.
+
+### Three-player baseline and difficulty scaling
+
+The normal three-player mission is one builder and two different Wardens
+(Rowan + Vela, Rowan + Bram, or Vela + Bram), defending four waves with the
+rotated item/skill/relic policies. The baseline is calibrated so that:
+
+- all three active players win, usually losing at least one heart on the way
+  (normal forest and ravine averages sit between 3.0 and 4.75);
+- idling any one seat (builder, first hero, or second hero) loses the mission;
+- a builder who spends every coin immediately still needs both Wardens, and no
+  single hero or builder can clear even wave 1 alone;
+- the builder always has enough shared gold to stay active (ten towers and
+  upgrades, ending near zero banked gold) while each Warden still gets kills.
+
+Difficulty is a simple enemy-health multiplier in `config/wave.json`:
+`easy = 0.8`, `normal = 1`, `hard = 1.25`. Gold rewards do not scale with
+difficulty, so Easy is more forgiving and Hard forces tighter builds and hero
+play. `areaHealth` in `wave.json` applies a small per-area correction so the
+seeded forest and ravine layouts share one accessible curve. Difficulty is
+stored on the run and visible in the lobby; the game scales wave, lane, Rook
+and Last Light enemy health by it.
+
+The normal baseline currently finishes four waves with 100% wins and mean
+hearts 3.0–4.75 across hero pairs; Easy finishes at full hearts and Hard wins
+0–50% of runs. `balance.test.mjs` enforces the role, solo, spender and
+difficulty invariants.
 
 Seeds are deterministic and fixed (`1..N` by default) so two runs against the
 same catalog are bit-for-bit identical, including all metrics. Parallel worker
@@ -149,6 +193,8 @@ the JSON report.
   for lane/camp, where hearts are not the fail condition).
 - `meanSeconds`, `meanTicks`, `medianTicks` (20 Hz ticks and simulated seconds).
 - `meanGold`, `meanTowers`, `meanTowerInvestment`, `meanHeroLevel`.
+- Per-run `contributions` per seat: role, tower count/investment and
+  hero/tower kill totals, including helper `idle: true` seats for role tests.
 - `meanFrontiersCleared` for Journey; `meanCampTime` and
   `meanCampScoreDiff` for Timberwatch.
 - Per-run `waves` (ticks, hearts lost, gold, towers, cleared) and Journey
@@ -166,12 +212,14 @@ actually rising.
 ## Regular balancing workflow
 
 1. Make a content or code change.
-2. Run `node catalog.mjs` (for JSON) and `node balance/cli.mjs --suite standard`.
+2. Run `node catalog.mjs` (for JSON), `node balance/cli.mjs --suite standard`
+   and the three-player baseline (`--suite 3p --difficulty easy|normal|hard`).
    Read the baseline delta table, easy-mode signals and, with `--details`, wave
    leak and Journey area timings.
 3. If the change was an intentional balance or simulation change, run
-   `--update-baseline` for each affected suite (`standard`, `full`, `long`) and
-   commit the updated `balance/baseline*.json` files with the change.
+   `--update-baseline` for each affected suite (`standard`, `3p`, `full`,
+   `long`) and commit the updated `balance/baseline*.json` files with the
+   change.
 4. For long-term tracking, keep the local history file (or point
    `--history` at a shared file). `--trend 10` prints compact historical runs
    with catalog hashes, win rates, defense hearts, Journey frontiers, lane
@@ -211,13 +259,14 @@ immediately show which config revision produced which balance point.
 - Bots must keep playing only through validated `act` commands; do not mutate
   game state from `balance/` code.
 - After content or simulation changes, run `node catalog.mjs`,
-  `node --test`, and `node balance/cli.mjs --suite standard`. Use `--details`
-  and `--json` when investigating specific leaks or timings, and run
-  `--suite long` for scaling/economy checks.
+  `node --test`, and `node balance/cli.mjs --suite standard` plus
+  `--suite 3p --difficulty normal`. Use `--details` and `--json` when
+  investigating specific leaks or timings, and run `--suite long` for
+  scaling/economy checks.
 - Refresh affected baselines with
-  `node balance/cli.mjs --suite <standard|full|long> --update-baseline` only
-  for intentional balance or simulation changes, and commit them with the
-  change.
+  `node balance/cli.mjs --suite <standard|3p|full|long> --update-baseline`
+  (add `--difficulty easy|normal|hard` for `3p`) only for intentional balance
+  or simulation changes, and commit them with the change.
 - Add new build/hero policies or scenarios in `balance/scenarios.mjs`; keep
   `balance/runner.mjs` metrics stable so baseline diffs remain comparable.
 - Keep scaling formulas in the shared `waveScale` helper so bots and the

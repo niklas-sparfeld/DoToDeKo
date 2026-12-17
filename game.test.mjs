@@ -36,7 +36,7 @@ test('empty map loses and can restart', () => {
   act(g, { kind: 'reset' })
   assert.deepEqual(g, { ...fresh('journey', 1, seed), discovered: 1 })
 })
-test('eight staggered towers clear the opener and preserve the keep', () => {
+test('a lone builder cannot clear the opener with the eight-tower starting budget', () => {
   const g = deployed(-1, 8, 6)
   for (const i of [0, W, 2 * W, 3 * W, 3, 3 - W, 3 - 2 * W, 3 - 3 * W].map(
     (offset) => START + 6 + offset,
@@ -44,17 +44,9 @@ test('eight staggered towers clear the opener and preserve the keep', () => {
     assert.equal(act(g, { kind: 'build', i }), undefined)
   assert.equal(g.gold, 0)
   run(g)
-  assert.equal(g.phase, 'plan')
-  assert.equal(g.wave, 1)
-  assert.equal(g.hp, 5)
+  assert.equal(g.phase, 'lost')
+  assert.equal(g.hp, 0)
   assert.equal(g.towers.length, 8)
-  assert.equal(g.gold, 40)
-  const before = structuredClone(g)
-  step(g)
-  assert.equal(g.phase, 'plan')
-  assert.equal(g.wave, before.wave)
-  assert.equal(g.units.length, 0)
-  assert.equal(g.countdown, before.countdown - 1)
 })
 test('raiders cross grass diagonally at normal speed and reserve both sides of the corner', () => {
   const g = deployed(-1, 8, 6)

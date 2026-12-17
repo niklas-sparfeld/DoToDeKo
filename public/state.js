@@ -80,6 +80,7 @@ function storedGame(state) {
   if (![state.frontier, state.depth, state.tick, state.wave].every(Number.isInteger)) return false
   if (state.frontier < 1 || state.depth < 1 || state.tick < 0 || state.wave < 0) return false
   if (!Number.isFinite(state.gold) || !Number.isFinite(state.hp)) return false
+  if (state.difficulty !== undefined && !rules.wave.difficulties?.[state.difficulty]) return false
   if (!Number.isFinite(state.countdown)) return false
   if (!Array.isArray(state.relics) || state.relics.length !== 3 ||
       !state.relics.every(v => Number.isInteger(v) && v >= 0)) return false
@@ -248,6 +249,7 @@ function restoreWorld(saved) {
   world.pings = Array.isArray(world.pings)
     ? world.pings.filter(p => validPing(p, world.width))
     : []
+  if (!rules.wave.difficulties?.[world.difficulty]) world.difficulty = 'normal'
   if (world.area === 'ruins' && !Number.isInteger(world.laneStart)) world.laneStart = world.tick
   if (!Number.isFinite(world.reviveAt)) world.reviveAt = 0
   clearLegacyBuilds(world)
@@ -274,12 +276,14 @@ export function restoreState(g, snapshot) {
   return true
 }
 
-export function fresh(mode = 'journey', depth = 1, seed = randomSeed()) {
+export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficulty = 'normal') {
   if (!modes.includes(mode)) throw new Error('Unknown mode')
   if (!Number.isInteger(seed)) throw new Error('Invalid seed')
+  if (!rules.wave.difficulties?.[difficulty]) throw new Error('Unknown difficulty')
   const area = mode === 'journey' ? areaAt(1) : mode
   const g = {
     mode, area, depth: mode === 'journey' ? 1 : depth, frontier: 1, width: W,
+    difficulty,
     ...(mode === 'journey' ? { discovered: 0, routeVersion: 1 } : {}),
     seed: seed >>> 0,
     party: [], heroProgress: {}, playerStats: {}, relics: [0, 0, 0], reward: false, allies: [], serial: 0, reviveAt: 0, cleared: false,

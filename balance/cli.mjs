@@ -21,11 +21,17 @@ const SUITE_BASELINES = {
   full: here('baseline-full.json'),
   long: here('baseline-long.json'),
 }
+function suiteBaseline(suite, difficulty = 'normal') {
+  if (suite === '3p')
+    return difficulty === 'normal' ? here('baseline-3p.json') : here(`baseline-3p-${difficulty}.json`)
+  return SUITE_BASELINES[suite] ?? null
+}
 const DEFAULT_HISTORY = rootPath('.bramblewatch-balance-history.jsonl')
 
 function parseArgs(argv) {
   const args = {
     suite: 'standard', seeds: null, waves: null, frontiers: null,
+    difficulty: null,
     only: [], workers: null, json: null, baseline: undefined,
     updateBaseline: false, history: DEFAULT_HISTORY, noHistory: false,
     trend: null, check: false, details: false, help: false,
@@ -38,6 +44,7 @@ function parseArgs(argv) {
     else if (arg === '--seeds') args.seeds = Number(next())
     else if (arg === '--waves') args.waves = Number(next())
     else if (arg === '--frontiers') args.frontiers = Number(next())
+    else if (arg === '--difficulty') args.difficulty = next()
     else if (arg === '--only') args.only.push(...next().split(',').map((s) => s.trim()).filter(Boolean))
     else if (arg === '--workers') args.workers = Number(next())
     else if (arg === '--json') args.json = next()
@@ -69,6 +76,7 @@ Options:
   --seeds <N>                    Use the first N deterministic seeds
   --waves <N>                    Defense waves for forest/ravine scenarios
   --frontiers <N>                Journey frontiers to complete
+  --difficulty <name>            Enemy difficulty from wave.json (default: normal)
   --only <a,b>                   Only run scenarios whose key contains a filter
   --workers <N>                  Parallel worker threads (default: auto)
   --json <path>                  Write the full report including per-run data
@@ -344,7 +352,11 @@ async function main() {
   if (args.help) return help()
   if (args.trend != null) return printTrend(args.history, args.trend)
   if (!SUITES[args.suite]) throw new Error('Unknown suite: ' + args.suite)
-  const overrides = {}
+  const catalog = readCatalog()
+  const difficulty = args.difficulty ?? SUITES[args.suite].difficulty ?? 'normal'
+  if (!catalog.wave.difficulties?.[difficulty])
+    throw new Error('Unknown difficulty: ' + difficulty + ' (available: ' + Object.keys(catalog.wave.difficulties ?? {}).join(', ') + ')')
+  const overrides = { difficulty }
   if (args.seeds != null) overrides.seeds = args.seeds
   if (args.waves != null) overrides.waves = args.waves
   if (args.frontiers != null) overrides.frontiers = args.frontiers
@@ -370,6 +382,7 @@ async function main() {
   const report = {
     version: 1,
     suite: args.suite,
+    difficulty,
     catalogHash: hash,
     seeds,
     waves: suite.waves,
@@ -384,9 +397,8 @@ async function main() {
   printSummary(summary)
   printEasySignals(summary)
 
-  const baselinePath = args.baseline === undefined
-    ? (SUITE_BASELINES[args.suite] ?? null)
-    : args.baseline
+  const defaultBaseline = suiteBaseline(args.suite, difficulty)
+  const baselinePath = args.baseline === undefined ? defaultBaseline : args.baseline
   if (baselinePath) {
     if (existsSync(baselinePath)) {
       let baseline = null
@@ -405,6 +417,8 @@ async function main() {
           mismatches.push(`baseline waves ${baseline.waves} != ${report.waves}`)
         if (baseline.frontiers != null && baseline.frontiers !== report.frontiers)
           mismatches.push(`baseline frontiers ${baseline.frontiers} != ${report.frontiers}`)
+        if ((baseline.difficulty ?? 'normal') !== difficulty)
+          mismatches.push(`baseline difficulty ${baseline.difficulty ?? 'normal'} != ${difficulty}`)
         if (mismatches.length) {
           console.log(`\nSkipping baseline comparison: ${mismatches.join('; ')}.`)
         } else {
@@ -425,7 +439,7 @@ async function main() {
     console.log(`\nWrote full report: ${args.json}`)
   }
   if (args.updateBaseline) {
-    const target = args.baseline ?? SUITE_BASELINES[args.suite] ?? DEFAULT_BASELINE
+    const target = args.baseline ?? defaultBaseline ?? DEFAULT_BASELINE
     writeFileSync(target, JSON.stringify(baselineDocument(report), null, 2) + '\n')
     console.log(`Updated baseline: ${target}`)
   }
@@ -433,6 +447,7 @@ async function main() {
     appendFileSync(args.history, JSON.stringify({
       at: report.generatedAt,
       suite: report.suite,
+      difficulty,
       catalogHash: hash,
       seeds,
       waves: report.waves,

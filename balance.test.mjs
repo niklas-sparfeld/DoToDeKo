@@ -15,14 +15,23 @@ const cli = fileURLToPath(new URL('./balance/cli.mjs', import.meta.url))
 const root = fileURLToPath(new URL('./', import.meta.url))
 
 function jobFor(scenario, overrides = {}) {
-  const jobs = buildJobs('full', { seeds: [1], waves: 4, frontiers: 5 })
+  const suite = scenario.includes(':3p') ? '3p' : 'full'
+  const jobs = buildJobs(suite, { seeds: [1], waves: 4, frontiers: 5, ...overrides })
   const job = jobs.find((entry) => entry.scenario === scenario)
   assert.ok(job, 'missing scenario ' + scenario)
   return { ...job, ...overrides }
 }
 
-test('headless builder wins forest defense deterministically through act commands', () => {
-  const job = jobFor('forest:balanced')
+function idleSeat(job, seat) {
+  return {
+    ...job,
+    scenario: job.scenario + ':idle-' + seat,
+    players: job.players.map((p) => p.seat === seat ? { ...p, idle: true } : p),
+  }
+}
+
+test('three-player party wins forest defense deterministically through act commands', () => {
+  const job = jobFor('forest:3p:rowan-vela')
   const first = runMatch(job)
   const second = runMatch(job)
   assert.deepEqual(first, second)
@@ -33,6 +42,12 @@ test('headless builder wins forest defense deterministically through act command
   assert.ok(first.towers.count > 0)
   assert.ok(first.towers.investment > 0)
   assert.ok(first.ticks > 0)
+  assert.equal(first.contributions.length, 3)
+  const [builder, rowan, vela] = first.contributions
+  assert.equal(builder.role, 'builder')
+  assert.ok(builder.towerInvestment > 0 && builder.towerMinionKills > 0)
+  assert.ok(rowan.minionKills > 0, 'Rowan needs to fight')
+  assert.ok(vela.minionKills > 0, 'Vela needs to fight')
 })
 
 test('headless hero and tower policies cover every hero and co-op lane', () => {
@@ -46,9 +61,8 @@ test('headless hero and tower policies cover every hero and co-op lane', () => {
   assert.ok(team.towers.count >= 1, 'builder places towers on the ruin pads')
   assert.ok(team.towers.investment > 0)
   const defense = runMatch(jobFor('forest:hero:rowan'))
-  assert.equal(defense.outcome, 'win')
+  assert.equal(defense.outcome, 'loss', 'two players cannot cover the three-player baseline alone')
   assert.equal(defense.party.length, 2, 'builder and hero both deployed')
-  assert.ok(defense.heroLevel >= 3)
 })
 
 test('camp and full Journey scenarios run headlessly to their win states', () => {
@@ -93,13 +107,17 @@ test('aggregation and baseline comparison flag meaningful regressions', () => {
   assert.equal(doc.runs, undefined)
 })
 
-test('wave scaling helper matches catalog cycles and Journey journal chapters', () => {
+test('wave scaling helper matches catalog cycles, Journey chapters and difficulty', () => {
   const forest = fresh('forest', 1, 6)
   forest.wave = 4
-  assert.deepEqual(waveScale(forest), { areaScale: 1, cycle: 1, healthScale: 1.6 })
+  assert.deepEqual(waveScale(forest), {
+    areaScale: 1, cycle: 1, healthScale: 1.6 * rules.wave.areaHealth.forest,
+  })
   const journey = fresh('journey', 1, 6)
   assert.deepEqual(waveScale(journey), {
-    areaScale: rules.journal[0].scale, cycle: 0, healthScale: rules.journal[0].scale,
+    areaScale: rules.journal[0].scale,
+    cycle: 0,
+    healthScale: rules.journal[0].scale * rules.wave.areaHealth.ravine,
   })
   journey.frontier = 3
   journey.wave = 2
@@ -107,8 +125,73 @@ test('wave scaling helper matches catalog cycles and Journey journal chapters', 
   assert.deepEqual(waveScale(journey, wave), {
     areaScale: 0.5 * rules.journal[2].scale,
     cycle: 0,
-    healthScale: 0.5 * rules.journal[2].scale,
+    healthScale: 0.5 * rules.journal[2].scale * rules.wave.areaHealth.ravine,
   })
+  const easy = fresh('forest', 1, 6, 'easy')
+  easy.wave = 4
+  const hard = fresh('forest', 1, 6, 'hard')
+  hard.wave = 4
+  assert.ok(Math.abs(waveScale(easy).healthScale -
+    1.6 * rules.wave.areaHealth.forest * rules.wave.difficulties.easy.health) < 1e-9)
+  assert.ok(Math.abs(waveScale(hard).healthScale -
+    1.6 * rules.wave.areaHealth.forest * rules.wave.difficulties.hard.health) < 1e-9)
+  assert.throws(() => fresh('forest', 1, 6, 'nightmare'), /Unknown difficulty/)
+})
+
+test('every seat matters in the normal three-player baseline', () => {
+  for (const mode of ['forest', 'ravine']) {
+    for (const pair of ['rowan-vela', 'rowan-bram', 'vela-bram']) {
+      const base = jobFor(`${mode}:3p:${pair}`)
+      assert.equal(runMatch(base).outcome, 'win', `${mode}:${pair} should win with all three players`)
+      for (const seat of [1, 2, 3]) {
+        const result = runMatch(idleSeat(base, seat))
+        assert.equal(result.outcome, 'loss',
+          `${mode}:${pair} must fail when seat ${seat} is idle`)
+      }
+    }
+  }
+})
+
+test('one player alone cannot clear the first wave', () => {
+  for (const mode of ['forest', 'ravine']) {
+    for (const seed of [1, 2]) {
+      for (const role of [-1, 0, 1, 2]) {
+        const hero = Math.max(0, role)
+        const job = {
+          scenario: `solo:${mode}:${role}`, kind: 'coop-defense', mode, seed, waves: 1,
+          difficulty: 'normal', strategy: 'balanced', hero,
+          policy: { towerWeights: [1, 1, 1], diversity: 0.6, hero },
+          players: [{ seat: 1, role }], maxTicks: 15000,
+        }
+        assert.equal(runMatch(job).outcome, 'loss',
+          `${mode} seed ${seed} role ${role} should not clear even wave 1 alone`)
+      }
+    }
+  }
+})
+
+test('a builder who spends every coin immediately still needs both Wardens', () => {
+  const job = jobFor('forest:3p:spender')
+  const result = runMatch(job)
+  assert.equal(result.outcome, 'win')
+  const [builder, rowan, vela] = result.contributions
+  assert.ok(builder.towerInvestment > 0)
+  assert.ok(rowan.minionKills > 0 && vela.minionKills > 0)
+  for (const seat of [1, 2, 3])
+    assert.equal(runMatch(idleSeat(job, seat)).outcome, 'loss')
+})
+
+test('difficulty scales the three-player baseline by enemy health', () => {
+  const easy = runMatch(jobFor('forest:3p:rowan-vela', { difficulty: 'easy' }))
+  const normal = runMatch(jobFor('forest:3p:rowan-vela', { difficulty: 'normal' }))
+  const hard = runMatch(jobFor('forest:3p:rowan-vela', { difficulty: 'hard' }))
+  assert.equal(easy.difficulty, 'easy')
+  assert.equal(normal.difficulty, 'normal')
+  assert.equal(hard.difficulty, 'hard')
+  assert.equal(easy.outcome, 'win')
+  assert.equal(normal.outcome, 'win')
+  assert.ok(easy.hpEnd >= normal.hpEnd)
+  assert.ok(normal.hpEnd >= hard.hpEnd)
 })
 
 test('scenario matrix rotates policies, includes spend-all profiles and the long suite', () => {
@@ -132,6 +215,11 @@ test('scenario matrix rotates policies, includes spend-all profiles and the long
   assert.equal(even.outcome, 'win')
   assert.equal(even.party.length, 2)
   assert.ok(even.camp.score[1] > 0)
+  const threePlayer = buildJobs('3p', { seeds: [1, 2], difficulty: 'easy' })
+  assert.ok(threePlayer.length > 0)
+  assert.ok(threePlayer.every((job) => job.difficulty === 'easy'))
+  assert.ok(threePlayer.some((job) => job.scenario === 'forest:3p:rowan-vela'))
+  assert.ok(threePlayer.some((job) => job.scenario === 'ravine:3p:spender'))
 })
 
 test('rotated Journey policy uses its configured relic and records the profile', () => {

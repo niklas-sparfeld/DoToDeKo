@@ -6,16 +6,19 @@ export function configure(config) {
   terrain = config.terrain
   configureWorld(config.terrain)
 }
-function column(name, repeats, interval = 20, pattern = ['runner']) {
-  return { name, repeats, interval, pattern, growth: 0, minionScale: 1 }
+function column(name, repeats, interval = 20, pattern = ['runner'], minionScale = 1) {
+  return { name, repeats, interval, pattern, growth: 0, minionScale }
 }
 const mixed = ['guard', 'runner', 'runner']
+// Last Light encounters use their own smaller formations; their base enemy
+// stats were raised with the three-player defense baseline.
 const columns = {
-  6: [column('The spring', 12, 10), column('The officer', 0), column('North bank', 18, 10), column('South bank', 18, 10)],
-  7: [column('The watch', 8, 24, ['guard']), column('Red pennant', 16, 10), column('The stack', 5, 15, mixed),
-    column('Twin columns', 6, 12, mixed)],
-  9: ['Near', 'Middle', 'Far'].map(name => column(name + ' shutter', 8)),
-  10: ['A', 'B', 'C'].map(name => column('Pin ' + name, 12)),
+  6: [column('The spring', 12, 10, ['runner'], 0.25), column('The officer', 0),
+    column('North bank', 18, 10, ['runner'], 0.25), column('South bank', 18, 10, ['runner'], 0.25)],
+  7: [column('The watch', 8, 24, ['guard'], 0.24), column('Red pennant', 16, 10, ['runner'], 0.24),
+    column('The stack', 5, 15, mixed, 0.24), column('Twin columns', 6, 12, mixed, 0.24)],
+  9: ['Near', 'Middle', 'Far'].map(name => column(name + ' shutter', 8, 20, ['runner'], 0.24)),
+  10: ['A', 'B', 'C'].map(name => column('Pin ' + name, 12, 20, ['runner'], 0.25)),
 }
 export const waves = g => (g?.light && columns[g.depth]) || rules.wave.forest
 export const currentWave = (g) => waves(g)[g.wave % waves(g).length]
@@ -23,13 +26,26 @@ export function waveSize(g) {
   const { pattern, repeats } = currentWave(g)
   return pattern.length * repeats
 }
+export const difficultyKey = (g) => {
+  const key = g?.difficulty
+  return typeof key === 'string' && rules.wave.difficulties?.[key] ? key : 'normal'
+}
+export const difficultyStats = (g) =>
+  rules.wave.difficulties?.[difficultyKey(g)] ?? { health: 1 }
 // Enemy scaling for the active wave. Shared by the simulation and balance
-// bots so catalog/journal/cycle changes cannot drift between them.
+// bots so catalog/journal/cycle/difficulty changes cannot drift between them.
 export function waveScale(g, wave = currentWave(g)) {
-  const areaScale = wave.minionScale *
-    (g.discovered != null && g.frontier <= 3 ? rules.journal[g.frontier - 1].scale : 1)
+  const legacy = g.mode === 'journey' && g.discovered == null
+  const chapterIndex = g.mode === 'journey'
+    ? Math.min(Math.max(1, g.frontier ?? 1), 3)
+    : 0
+  const chapter = g.mode === 'journey' && (legacy || g.frontier <= 3)
+    ? rules.journal[chapterIndex - 1]
+    : null
+  const areaScale = wave.minionScale * (chapter?.scale ?? 1)
   const cycle = ['forest', 'ravine'].includes(g.mode) ? Math.floor(g.wave / waves(g).length) : 0
-  return { areaScale, cycle, healthScale: areaScale * (1 + cycle * 0.6) }
+  const health = (difficultyStats(g).health ?? 1) * (rules.wave.areaHealth?.[g.area] ?? 1)
+  return { areaScale, cycle, healthScale: areaScale * (1 + cycle * 0.6) * health }
 }
 export const leveling = () => rules.loadouts.leveling
 export const levelOf = (h) => h.level ?? 1

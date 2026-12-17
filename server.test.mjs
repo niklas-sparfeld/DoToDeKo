@@ -326,6 +326,31 @@ test('exposed modes accept a short password', async () => {
   }
 })
 
+test('server creates runs at the selected difficulty and rejects unknown levels', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server
+  try {
+    server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
+    const list = await api(server.port, cookie, '/runs')
+    assert.equal(list.status, 200)
+    assert.deepEqual(Object.keys(list.data.difficulties), ['easy', 'normal', 'hard'])
+    const created = await api(server.port, cookie, '/runs', {
+      method: 'POST', body: { mode: 'forest', difficulty: 'easy' },
+    })
+    assert.equal(created.status, 201, created.text)
+    assert.equal(created.data.difficulty, 'easy')
+    const bad = await api(server.port, cookie, '/runs', {
+      method: 'POST', body: { mode: 'forest', difficulty: 'nightmare' },
+    })
+    assert.equal(bad.status, 400)
+  } finally {
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('server rejects invalid and unknown Host headers without crashing', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')

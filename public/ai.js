@@ -1,4 +1,4 @@
-import { rules, enemy, heroStats, heroSpeed, item, rankedSkill, xpForLevel, xpScaleAtLevel } from './config.js'
+import { rules, enemy, heroStats, heroSpeed, item, rankedSkill, xpForLevel, xpScaleAtLevel, difficultyStats } from './config.js'
 import { absorb, slowFactor } from './combat.js'
 import { cell } from './world.js'
 
@@ -32,8 +32,9 @@ export function championSkill(u, slot) {
   return base && rank > 0 ? rankedSkill(base, rank) : null
 }
 
-function championMaxHp(level) {
-  return rules.wave.lane.championHP + (level - 1) * 14
+function championMaxHp(g, level) {
+  const base = rules.wave.lane.championHP + (level - 1) * 14
+  return Math.max(1, Math.round(base * (difficultyStats(g).health ?? 1)))
 }
 function championAttack(level) {
   return rules.wave.lane.championAttack + (level - 1) * 2
@@ -41,7 +42,7 @@ function championAttack(level) {
 
 function syncChampion(g, u) {
   const level = Math.max(1, u.level ?? 1, g.aiLevel ?? 1)
-  const max = championMaxHp(level)
+  const max = championMaxHp(g, level)
   const previous = u.max ?? max
   u.level = level
   u.max = max
@@ -73,7 +74,7 @@ export function spawnChampion(g) {
   g.aiLevel = Math.max(1, g.aiLevel ?? 1, average)
   g.aiXp ??= 0
   const level = g.aiLevel
-  const max = championMaxHp(level)
+  const max = championMaxHp(g, level)
   const a = 2.4, b = 10, i = cell(a, b, g.width)
   const u = {
     a, b, i, to: i, type: 'champion', id: ++g.serial,
@@ -89,7 +90,7 @@ export function spawnChampion(g) {
 function ensureChampion(g, u) {
   if (!Number.isInteger(u.level)) {
     const level = Math.max(1, g.aiLevel ?? 1)
-    const max = Math.max(u.max ?? 0, championMaxHp(level))
+    const max = Math.max(u.max ?? 0, championMaxHp(g, level))
     u.level = level
     u.max = max
     if (!(u.hp > 0)) u.hp = max

@@ -1521,7 +1521,7 @@ button.plain {
 }
 .run-actions button.danger { color: #ffb1a4; border-color: #7d4d46; background: #2d1d1e; }
 .create-run { margin: 0; }
-.create-fields { display: grid; grid-template-columns: minmax(140px, 0.65fr) minmax(0, 1.35fr); gap: 10px; }
+.create-fields { display: grid; grid-template-columns: minmax(130px, 0.75fr) minmax(130px, 0.75fr) minmax(0, 1.5fr); gap: 10px; }
 .create-run label, #profileForm label {
   display: grid;
   gap: 4px;

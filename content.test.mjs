@@ -4,7 +4,9 @@ import { validate } from './catalog.mjs'
 import {
   rules, configure, range, waveSize, heroStats, skill, expectedLevel, xpScale,
 } from './public/config.js'
-import { fresh, step, preview, START, W, x, y } from './public/game.js'
+import {
+  fresh, step, preview, snapshotState, restoreState, START, W, x, y,
+} from './public/game.js'
 import { buildableAt, specialAt } from './public/world.js'
 import { act, start, deployAt } from './tests/helpers.mjs'
 
@@ -61,6 +63,11 @@ test('reject invalid stats, fields, references and overlapping tiles before inst
     (c) => (c.loadouts.leveling.levelsPerArea = 0),
     (c) => (c.loadouts.leveling.overLevelScale = 1),
     (c) => (c.loadouts.leveling.minXpScale = 0),
+    (c) => (c.wave.difficulties.easy.health = 0),
+    (c) => delete c.wave.difficulties.normal,
+    (c) => (c.wave.difficulties.nightmare = { health: 1.2, attack: 1.2 }),
+    (c) => (c.wave.areaHealth.forest = 0),
+    (c) => (c.wave.areaHealth.lava = 1),
   ]) {
     const candidate = structuredClone(rules)
     change(candidate)
@@ -83,7 +90,7 @@ test('new JSON entries drive the next wave, enemy stats, towers and starting res
     assert.equal(act(g, { kind: 'build', i: START + 2, type: 3 }), undefined)
     start(g)
     step(g)
-    assert.equal(g.units[0].max, 123)
+    assert.equal(g.units[0].max, Math.max(1, Math.round(123 * c.wave.areaHealth.forest)))
   } finally {
     configure(original)
   }
@@ -184,7 +191,11 @@ test('Singularity range, Prism, Hook pull, armor and planning lock', () => {
     } else {
       assert.ok(g.units[1].i < START + 11, 'Hook pulls the raider toward Bram')
       step(g)
-      assert.equal(g.party[0].hp, 150)
+      const bram = g.party[0]
+      const damage = Math.max(1, Math.round(
+        rules.wave.enemies.guard.attack * (100 - heroStats(bram).armor - rules.loadouts.items[3].armor) / 100,
+      ))
+      assert.equal(bram.hp, heroStats(bram).hp - damage)
     }
   }
 })
@@ -266,6 +277,21 @@ test('catalog replay sanitizes checkpoint towers and hero items', () => {
   } finally {
     configure(original)
   }
+})
+
+test('difficulty survives snapshots and old saves default to normal', () => {
+  const easy = fresh('forest', 1, 6, 'easy')
+  assert.equal(easy.difficulty, 'easy')
+  const snapshot = JSON.parse(JSON.stringify(snapshotState(easy)))
+  const restored = fresh('forest', 1, 6)
+  assert.equal(restoreState(restored, snapshot), true)
+  assert.equal(restored.difficulty, 'easy')
+  const legacy = JSON.parse(JSON.stringify(snapshotState(fresh('forest', 1, 6))))
+  delete legacy.game.difficulty
+  const migrated = fresh('forest', 1, 6)
+  assert.equal(restoreState(migrated, legacy), true)
+  assert.equal(migrated.difficulty, 'normal')
+  assert.equal(fresh('forest', 1, 6, 'hard').difficulty, 'hard')
 })
 
 test('only heroes can equip items and only during planning', () => {

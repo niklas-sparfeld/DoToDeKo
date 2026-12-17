@@ -1,0 +1,260 @@
+{
+  "version": 1,
+  "suite": "3p",
+  "difficulty": "hard",
+  "catalogHash": "fbc50604b165",
+  "seeds": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "waves": 4,
+  "frontiers": 5,
+  "summary": {
+    "forest:3p:rowan-bram": {
+      "kind": "coop-defense",
+      "runs": 4,
+      "wins": 2,
+      "losses": 2,
+      "timeouts": 0,
+      "winRate": 0.5,
+      "meanHearts": 1.75,
+      "minHearts": 1,
+      "meanHeartsLost": 3.25,
+      "meanTicks": 5329.3,
+      "medianTicks": 5755,
+      "meanSeconds": 266.46,
+      "meanGold": 35,
+      "meanTowers": 10,
+      "meanTowerInvestment": 232,
+      "meanHeroLevel": 3.75,
+      "meanFrontier": 1,
+      "meanFrontiersCleared": 0,
+      "meanWave": 3.25,
+      "failureCounts": {
+        "wave3": 1,
+        "wave4": 1
+      },
+      "seeds": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    "forest:3p:rowan-vela": {
+      "kind": "coop-defense",
+      "runs": 4,
+      "wins": 1,
+      "losses": 3,
+      "timeouts": 0,
+      "winRate": 0.25,
+      "meanHearts": 2,
+      "minHearts": 1,
+      "meanHeartsLost": 3,
+      "meanTicks": 4994.3,
+      "medianTicks": 5295.5,
+      "meanSeconds": 249.71,
+      "meanGold": 12,
+      "meanTowers": 9.75,
+      "meanTowerInvestment": 254,
+      "meanHeroLevel": 3.75,
+      "meanFrontier": 1,
+      "meanFrontiersCleared": 0,
+      "meanWave": 3,
+      "failureCounts": {
+        "wave3": 1,
+        "wave4": 2
+      },
+      "seeds": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    "forest:3p:spender": {
+      "kind": "coop-defense",
+      "runs": 4,
+      "wins": 1,
+      "losses": 3,
+      "timeouts": 0,
+      "winRate": 0.25,
+      "meanHearts": 2,
+      "minHearts": 1,
+      "meanHeartsLost": 3,
+      "meanTicks": 4994.3,
+      "medianTicks": 5295.5,
+      "meanSeconds": 249.71,
+      "meanGold": 12,
+      "meanTowers": 9.75,
+      "meanTowerInvestment": 254,
+      "meanHeroLevel": 3.75,
+      "meanFrontier": 1,
+      "meanFrontiersCleared": 0,
+      "meanWave": 3,
+      "failureCounts": {
+        "wave3": 1,
+        "wave4": 2
+      },
+      "seeds": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    "forest:3p:vela-bram": {
+      "kind": "coop-defense",
+      "runs": 4,
+      "wins": 1,
+      "losses": 3,
+      "timeouts": 0,
+      "winRate": 0.25,
+      "meanHearts": 1.75,
+      "minHearts": 1,
+      "meanHeartsLost": 3.25,
+      "meanTicks": 5246.3,
+      "medianTicks": 5251.5,
+      "meanSeconds": 262.31,
+      "meanGold": 21,
+      "meanTowers": 10,
+      "meanTowerInvestment": 256,
+      "meanHeroLevel": 4,
+      "meanFrontier": 1,
+      "meanFrontiersCleared": 0,
+      "meanWave": 3.25,
+      "failureCounts": {
+        "wave4": 3
+      },
+      "seeds": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    "ravine:3p:rowan-bram": {
+      "kind": "coop-defense",
+      "runs": 4,
+      "wins": 2,
+      "losses": 2,
+      "timeouts": 0,
+      "winRate": 0.5,
+      "meanHearts": 2.25,
+      "minHearts": 1,
+      "meanHeartsLost": 2.75,
+      "meanTicks": 4943.5,
+      "medianTicks": 5211.5,
+      "meanSeconds": 247.18,
+      "meanGold": 19,
+      "meanTowers": 9.5,
+      "meanTowerInvestment": 243,
+      "meanHeroLevel": 4,
+      "meanFrontier": 1,
+      "meanFrontiersCleared": 0,
+      "meanWave": 3.25,
+      "failureCounts": {
+        "wave3": 1,
+        "wave4": 1
+      },
+      "seeds": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    "ravine:3p:rowan-vela": {
+      "kind": "coop-defense",
+      "runs": 4,
+      "wins": 0,
+      "losses": 4,
+      "timeouts": 0,
+      "winRate": 0,
+      "meanHearts": 1.75,
+      "minHearts": 1,
+      "meanHeartsLost": 3.25,
+      "meanTicks": 4979.8,
+      "medianTicks": 4982,
+      "meanSeconds": 248.99,
+      "meanGold": 10,
+      "meanTowers": 10,
+      "meanTowerInvestment": 266,
+      "meanHeroLevel": 4,
+      "meanFrontier": 1,
+      "meanFrontiersCleared": 0,
+      "meanWave": 3,
+      "failureCounts": {
+        "wave4": 4
+      },
+      "seeds": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    "ravine:3p:spender": {
+      "kind": "coop-defense",
+      "runs": 4,
+      "wins": 0,
+      "losses": 4,
+      "timeouts": 0,
+      "winRate": 0,
+      "meanHearts": 1.75,
+      "minHearts": 1,
+      "meanHeartsLost": 3.25,
+      "meanTicks": 4979.8,
+      "medianTicks": 4982,
+      "meanSeconds": 248.99,
+      "meanGold": 10,
+      "meanTowers": 10,
+      "meanTowerInvestment": 266,
+      "meanHeroLevel": 4,
+      "meanFrontier": 1,
+      "meanFrontiersCleared": 0,
+      "meanWave": 3,
+      "failureCounts": {
+        "wave4": 4
+      },
+      "seeds": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    "ravine:3p:vela-bram": {
+      "kind": "coop-defense",
+      "runs": 4,
+      "wins": 1,
+      "losses": 3,
+      "timeouts": 0,
+      "winRate": 0.25,
+      "meanHearts": 2.25,
+      "minHearts": 1,
+      "meanHeartsLost": 2.75,
+      "meanTicks": 4969.5,
+      "medianTicks": 4964.5,
+      "meanSeconds": 248.48,
+      "meanGold": 8,
+      "meanTowers": 10,
+      "meanTowerInvestment": 266.5,
+      "meanHeroLevel": 4,
+      "meanFrontier": 1,
+      "meanFrontiersCleared": 0,
+      "meanWave": 3.25,
+      "failureCounts": {
+        "wave4": 3
+      },
+      "seeds": [
+        1,
+        2,
+        3,
+        4
+      ]
+    }
+  }
+}

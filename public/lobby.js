@@ -43,6 +43,8 @@ export function createLobby({ profile, onJoin }) {
   const savedList = $('savedRuns')
   const status = $('lobbyStatus')
   const modeSelect = $('newRunMode')
+  const difficultySelect = $('newRunDifficulty')
+  let difficulties = { normal: { health: 1 } }
   const modeHint = $('newRunHint')
   const nameInput = $('newRunName')
   const createForm = $('createRunForm')
@@ -65,6 +67,19 @@ export function createLobby({ profile, onJoin }) {
     modeHint.textContent = modeHints[modeSelect.value] ?? ''
   }
   modeHint.textContent = modeHints[modeSelect.value] ?? ''
+  function renderDifficulties() {
+    const selected = difficultySelect.value || 'normal'
+    difficultySelect.replaceChildren()
+    for (const [key, value] of Object.entries(difficulties)) {
+      const option = document.createElement('option')
+      option.value = key
+      option.textContent = key[0].toUpperCase() + key.slice(1) + ' · ' +
+        Math.round((value.health ?? 1) * 100) + '% enemy HP'
+      difficultySelect.append(option)
+    }
+    difficultySelect.value = Object.hasOwn(difficulties, selected) ? selected : 'normal'
+  }
+  renderDifficulties()
 
   function setStatus(message = '') {
     status.textContent = message
@@ -107,6 +122,10 @@ export function createLobby({ profile, onJoin }) {
       const data = await response.json()
       runs = Array.isArray(data.runs) ? data.runs : []
       authEnabled = !!data.auth
+      if (data.difficulties && typeof data.difficulties === 'object') {
+        difficulties = data.difficulties
+        renderDifficulties()
+      }
       if (!quiet && !joining) setStatus('')
       render()
     } catch (error) {
@@ -133,7 +152,9 @@ export function createLobby({ profile, onJoin }) {
 
     const mode = document.createElement('div')
     mode.className = 'run-mode'
-    mode.textContent = (modeLabels[run.mode] ?? run.mode) +
+    const difficulty = run.difficulty && run.difficulty !== 'normal'
+      ? ' · ' + run.difficulty[0].toUpperCase() + run.difficulty.slice(1) : ''
+    mode.textContent = (modeLabels[run.mode] ?? run.mode) + difficulty +
       (run.mode === 'journey' && run.frontier ? ' · Frontier ' + run.frontier : '')
 
     const meta = document.createElement('div')
@@ -252,7 +273,10 @@ export function createLobby({ profile, onJoin }) {
     try {
       const response = await api('/runs', {
         method: 'POST',
-        body: JSON.stringify({ mode: modeSelect.value, name: nameInput.value.trim(), player: profile.nickname() }),
+        body: JSON.stringify({
+          mode: modeSelect.value, difficulty: difficultySelect.value,
+          name: nameInput.value.trim(), player: profile.nickname(),
+        }),
       })
       if (!response.ok) throw new Error(await response.text() || 'Could not create run')
       const run = await response.json()

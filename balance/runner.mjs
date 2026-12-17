@@ -2,6 +2,7 @@
 import { fresh } from '../public/state.js'
 import { step } from '../public/sim.js'
 import { rules } from '../public/config.js'
+import { killStatKeys, killStatsFor } from '../public/stats.js'
 import { defaultPolicy, createBot } from './bot.mjs'
 
 const round = (value, digits = 3) => {
@@ -53,10 +54,36 @@ function makeBots(job, policy) {
       const seat = entry.seat ?? index + 1
       const hero = entry.hero ?? job.hero ?? 0
       const role = entry.role === 'hero' ? hero : entry.role
-      return createBot({ ...policy, hero }, { seat, role })
+      return createBot({ ...policy, hero }, { seat, role, idle: !!entry.idle })
     })
   }
   return [createBot(policy, { seat: 1 })]
+}
+
+function contributionSummary(g) {
+  const seats = new Set()
+  for (const p of g.party) if (Number.isInteger(p.player) && p.player > 0) seats.add(p.player)
+  for (const t of g.towers) if (Number.isInteger(t.owner) && t.owner > 0) seats.add(t.owner)
+  const worlds = Object.keys(g.playerStats ?? {})
+    .map(Number).filter((world) => Number.isInteger(world) && world > 0)
+  return [...seats].sort((a, b) => a - b).map((seat) => {
+    const h = g.party.find((p) => p.player === seat)
+    const towers = g.towers.filter((t) => t.owner === seat)
+    const stats = {}
+    for (const key of killStatKeys) stats[key] = 0
+    for (const world of worlds) {
+      const entry = killStatsFor(g, seat, world)
+      for (const key of killStatKeys) stats[key] += entry[key] ?? 0
+    }
+    return {
+      seat,
+      role: h?.type === -1 ? 'builder' : h?.type === 'ranger' ? 'ranger' : h ? rules.loadouts.heroes[h.type]?.name ?? 'hero' : null,
+      heroLevel: h && Number.isInteger(h.type) && h.type >= 0 ? h.level ?? 1 : null,
+      towers: towers.length,
+      towerInvestment: towers.reduce((sum, t) => sum + (t.spent ?? 0), 0),
+      ...stats,
+    }
+  })
 }
 
 function defaultTicks(job) {
@@ -77,7 +104,8 @@ export function runMatch(job) {
   const wavesTarget = job.waves ?? 4
   const frontiersTarget = job.frontiers ?? 5
   const policy = defaultPolicy({ ...(job.policy ?? {}), hero: job.hero ?? job.policy?.hero ?? 0 })
-  const g = fresh(mode, 1, seed)
+  const difficulty = job.difficulty ?? 'normal'
+  const g = fresh(mode, 1, seed, difficulty)
   const bots = makeBots(job, policy)
   const maxTicks = defaultTicks(job)
   const startDepth = g.depth
@@ -237,6 +265,7 @@ export function runMatch(job) {
     kind: job.kind ?? mode,
     mode,
     seed,
+    difficulty,
     strategy: job.strategy ?? null,
     policyProfile: job.policyProfile ?? null,
     hero: Number.isInteger(job.hero) ? job.hero : null,
@@ -260,6 +289,7 @@ export function runMatch(job) {
     areas,
     camp: finalCamp ? { ...finalCamp, score: [...finalCamp.score] } : null,
     bots: bots.length,
+    contributions: contributionSummary(g),
   }
   return result
 }

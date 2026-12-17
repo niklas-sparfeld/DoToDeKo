@@ -95,6 +95,7 @@ export function baselineDocument(report) {
   return {
     version: report.version ?? 1,
     suite: report.suite,
+    difficulty: report.difficulty ?? 'normal',
     catalogHash: report.catalogHash,
     seeds: report.seeds,
     waves: report.waves,

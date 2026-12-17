@@ -92,7 +92,7 @@ test('Snare Bola stuns, halts a march, prevents bites, then leaves a slow', () =
     assert.equal(act(g, { kind: 'cast', slot: 2, i: h.i, self: true }), undefined)
     assert.equal(biter.stun, 24)
     step(g)
-    assert.equal(h.hp, 100, 'a stunned enemy does not bite')
+    assert.equal(h.hp, heroStats(h).hp, 'a stunned enemy does not bite')
   }
 })
 
@@ -250,7 +250,7 @@ test('Phase Step shields against bites and Rook spells, and the shield expires',
     assert.deepEqual([h.shield, h.shieldTicks], [22, 80])
     g.units.push(spawn(g, 6))
     step(g)
-    assert.equal(h.hp, 75, 'the bite is fully absorbed')
+    assert.equal(h.hp, heroStats(h).hp, 'the bite is fully absorbed')
     assert.equal(h.shield, 6)
     for (let n = 0; n < 80; n++) step(g)
     assert.equal(h.shield, 0)
@@ -285,7 +285,7 @@ test('Phase Step shields against bites and Rook spells, and the shield expires',
       if (wasCasting && !rook.cast) released = true
     }
     assert.ok(released, 'Rook finishes his Quake windup')
-    assert.equal(h.hp, 71, '22 of the 26 magic damage is absorbed')
+    assert.equal(h.hp, heroStats(h).hp - 4, '22 of the 26 magic damage is absorbed')
     assert.equal(h.shield, 0)
   }
 })
@@ -476,7 +476,7 @@ test('Rook basic attacks are absorbed by Phase Step shield', () => {
   assert.equal(h.shield, 22)
   place(rook, 12, 10)
   step(g)
-  assert.equal(h.hp, 75)
+  assert.equal(h.hp, heroStats(h).hp)
   assert.equal(h.shield, 10)
 })
 
@@ -543,7 +543,8 @@ test('every hero kit can break the Sunken Road practice siege', () => {
         continue
       }
       if ((h.points ?? 0) > 0)
-        for (const slot of [0, 1, 2, 3]) if (act(g, { kind: 'learn', slot })) break
+        for (const slot of [0, 1, 2, 3])
+          if (act(g, { kind: 'learn', slot }) === undefined) break
       const u = g.units.filter(u => !u.locked).sort((a, b) => b.a - a.a)[0]
       if (u && h.target !== u.id) act(g, { kind: 'attack', id: u.id })
       if (u && Math.abs(h.a - u.a) < 6) {

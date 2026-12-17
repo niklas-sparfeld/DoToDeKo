@@ -1,4 +1,4 @@
-import { rules } from './config.js'
+import { rules, waveScale, difficultyStats } from './config.js'
 import { cell, position } from './world.js'
 import { radius, capture } from './camp-map.js'
 import { station, halt } from './units.js'
@@ -103,12 +103,13 @@ export function startLight(g) {
 
 function bonusRunner(g, a, b) {
   const i = cell(a, b, g.width)
-  const max = Math.ceil(rules.wave.enemies.runner.hp / (g.depth === 6 ? 2 : 1))
+  const hp = rules.wave.enemies.runner.hp * waveScale(g).healthScale
+  const max = Math.ceil(hp / (g.depth === 6 ? 2 : 1))
   g.units.push({ id: ++g.serial, i, to: g.next[i], p: 0, type: 'runner', hp: max, max, unpaid: true })
 }
 
 function patrol(g, task, target, a, b) {
-  const max = task === 'officer' ? 65 : 42
+  const max = Math.max(1, Math.round((task === 'officer' ? 65 : 42) * (difficultyStats(g).health ?? 1)))
   g.units.push({ ...station(cell(a, b, g.width), g.width), type: 'guard', id: ++g.serial,
     hp: max, max, task, goal: target.name, unpaid: !!g.light.repeat, lift: 0 })
 }

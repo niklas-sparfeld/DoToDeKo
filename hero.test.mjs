@@ -67,14 +67,14 @@ test('no idle fire, contact damage, five second respawn at keep', () => {
   g.units = [enemy(g.party[0].i)]
   step(g)
   assert.equal(g.units[0].hp, 20)
-  assert.ok(g.party[0].hp < 100)
+  assert.ok(g.party[0].hp < heroStats(g.party[0]).hp)
   g.party[0].hp = 1
   g.units = [enemy(g.party[0].i)]
   step(g)
   assert.equal(g.party[0].respawn, 100)
   assert.ok(act(g, { kind: 'move', i: START }))
   for (let n = 0; n < 100; n++) step(g)
-  assert.equal(g.party[0].hp, 100)
+  assert.equal(g.party[0].hp, heroStats(g.party[0]).hp)
   assert.equal(g.party[0].i, END - 2)
 })
 
@@ -90,11 +90,12 @@ test('marchers stop to hit a character in reach and resume when it falls', () =>
   assert.ok(held > 0.5)
   assert.equal(u.moving, false)
   assert.ok(Math.abs(u.facing - Math.PI / 2) < 1e-9)
-  assert.equal(h.hp, 100 - rules.wave.enemies.raider.attack)
+  const maxHp = heroStats(h).hp
+  assert.equal(h.hp, maxHp - rules.wave.enemies.raider.attack)
   for (let n = 0; n < 5; n++) step(g)
   assert.equal(u.p, held)
   for (let n = 0; n < 15; n++) step(g)
-  assert.equal(h.hp, 100 - 2 * rules.wave.enemies.raider.attack)
+  assert.equal(h.hp, maxHp - 2 * rules.wave.enemies.raider.attack)
   h.hp = 1
   for (let n = 0; n < 20; n++) step(g)
   assert.equal(h.respawn, rules.wave.respawn)
@@ -135,11 +136,12 @@ test('Bram chases only the selected unit, then stops attacking on a ground order
   assert.equal(target.hp, 90)
   assert.ok(g.party[0].a > 6)
   for (let n = 0; n < 16; n++) step(g)
-  assert.equal(target.hp, 76)
+  const hit = 90 - heroStats(g.party[0]).attack
+  assert.equal(target.hp, hit)
   assert.equal(other.hp, 90)
   act(g, { kind: 'move', i: START + 11 })
   for (let n = 0; n < 15; n++) step(g)
-  assert.equal(target.hp, 76)
+  assert.equal(target.hp, hit)
   assert.equal(g.party[0].target, null)
 })
 
@@ -164,9 +166,10 @@ test('one attack order follows a moving enemy through repeated hits and stops on
     start(g)
     step(g)
     const target = g.units[0]
+    target.hp = target.max = Math.min(target.max, 60)
     assert.equal(act(g, { kind: 'attack', id: target.id }), undefined)
     let hits = 0
-    for (let n = 0; n < 100 && target.hp > 0; n++) {
+    for (let n = 0; n < 400 && target.hp > 0; n++) {
       assert.equal(g.party[0].target, target.id)
       const hp = target.hp
       step(g)

@@ -234,7 +234,7 @@ export function act(
   }
   if (kind === 'mode') {
     if (!modes.includes(mode)) return 'Unknown mode'
-    install(g, fresh(mode))
+    install(g, fresh(mode, 1, undefined, g.difficulty))
     checkpoints.delete(g)
     if (g.mode === 'journey') saveCheckpoint(g)
     return
@@ -258,7 +258,7 @@ export function act(
   if (g.phase === 'lost') {
     if (kind !== 'reset') return 'Round over'
     if (g.mode === 'journey') restoreCheckpoint(g)
-    else install(g, fresh(g.mode))
+    else install(g, fresh(g.mode, 1, undefined, g.difficulty))
     return
   }
   if (g.reward) {

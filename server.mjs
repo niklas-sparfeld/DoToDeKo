@@ -255,6 +255,7 @@ function runInfo(run) {
     id: run.id,
     name: run.name,
     mode: run.game.mode,
+    difficulty: run.game.difficulty ?? 'normal',
     area: run.game.area,
     frontier: run.game.frontier,
     world: worldNumber(run.game),
@@ -623,7 +624,7 @@ const route = async (req, res) => {
     const list = [...runs.values()].map(runInfo)
       .sort((a, b) => b.lastPlayedAt - a.lastPlayedAt || b.createdAt - a.createdAt)
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
-    res.end(JSON.stringify({ runs: list, auth: AUTH_ENABLED }))
+    res.end(JSON.stringify({ runs: list, auth: AUTH_ENABLED, difficulties: rules.wave.difficulties }))
     return
   }
   if (req.method === 'POST' && url.pathname === '/runs') {
@@ -632,7 +633,9 @@ const route = async (req, res) => {
     try {
       const body = JSON.parse(await readBody(req, 8192))
       const mode = body.mode ?? 'journey'
+      const difficulty = body.difficulty ?? 'normal'
       if (!modes.includes(mode)) return reply(400, 'Unknown mode')
+      if (!rules.wave.difficulties?.[difficulty]) return reply(400, 'Unknown difficulty')
       const now = Date.now()
       const run = {
         id: randomUUID(),
@@ -642,7 +645,7 @@ const route = async (req, res) => {
         playedMs: 0,
         createdBy: cleanNickname(body.player),
         lastPlayedBy: '',
-        game: fresh(mode),
+        game: fresh(mode, 1, undefined, difficulty),
         serial: 0,
         names: new Map(),
         sessions: new Set(),
