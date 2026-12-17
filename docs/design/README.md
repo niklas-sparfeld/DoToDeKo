@@ -1,0 +1,14 @@
+# Future ideas and design notes
+
+## Research and proposals
+
+- [Tower defense competitor research](tower-defense-research.md) compares 27 games and collects ideas from whole campaigns to individual UI details. Start with the [playtest priorities](tower-defense-research.md#playtest-priorities) for a shortlist.
+- [Keep in world 1 and resource abundance](keep-in-world-1.md) explores carrying leaks back through earlier defenses and balancing the growing economy.
+- [Watch trades](watch-trades.md) explores how builders could cooperate on a maze while keeping ordinary plans available to everyone.
+
+## Playable designs and their history
+
+- [Exploration and hidden forest trails](exploration.md) records the first playable pass on forest paths and caches.
+- [The last light](last-light.md) covers the route beyond Timberwatch and ideas for what comes next.
+
+Add proposals here with a short description and status. Follow the [contributing guide](../contributing.md) when developing an idea. The [lore](../lore.md) and [expedition journal](../../config/journal.json) record what the party has actually discovered.

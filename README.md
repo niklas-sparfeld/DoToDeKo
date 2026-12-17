@@ -133,4 +133,6 @@ Run `node balance/cli.mjs` for a deterministic headless pass with AI players cov
 
 ## Changing the game
 
+Browse [future ideas and design notes](docs/design/README.md) or read the [contributing guide](docs/contributing.md) before adding content.
+
 Edit [the JSON files](config/README.md) while playing. Run `node catalog.mjs` to validate. **Play again** applies valid edits to everyone. The current round keeps its rules. A failed reload keeps the last valid set and logs the error on the server. Startup requires valid files.
