@@ -32,7 +32,7 @@ function siege(g, ready = false) {
   if (!ready) assert.equal(play(g, { kind: 'deploy' }), undefined)
   start(g)
   const h = g.party[0]
-  for (let n = 0; n < 3000 && g.phase === 'play'; n++) {
+  for (let n = 0; n < 3000 && !g.camp && g.phase === 'play'; n++) {
     if (!h.respawn) {
       if ((h.points ?? 0) > 0)
         for (const slot of [0, 1, 2, 3]) if (!play(g, { kind: 'learn', slot })) break
@@ -43,6 +43,12 @@ function siege(g, ready = false) {
     }
     step(g)
   }
+}
+
+function winCamp(g) {
+  assert.ok(g.camp)
+  g.camp.winner = 0
+  assert.equal(play(g, { kind: 'finishCamp' }), undefined)
 }
 
 // Pre-Ravine saves have a forest at depth one, including in their checkpoint.
@@ -93,6 +99,7 @@ test('a restored forest journey clears four waves, opens a siege and advances in
   assert.equal(play(g, { kind: 'deploy', type: 0 }), undefined)
   walkTo(g, tile(g, 2, START + 28))
   siege(g, true)
+  winCamp(g)
   assert.equal(g.area, 'ravine')
   assert.equal(g.frontier, 3)
   assert.equal(g.width, 3 * W)
@@ -145,6 +152,7 @@ test('journey opens every new frontier on the side enemies enter from', () => {
   start(g)
   g.cleared = true
   step(g)
+  winCamp(g)
   assert.equal(g.frontier, 3)
   assert.equal(g.area, 'ravine')
   assert.equal(x(sectorEnd(g, 3), g.width) + 1, x(sectorStart(g, 2), g.width))
@@ -572,6 +580,7 @@ test('journey is one continuous map with shared gold, health, defenses and relic
       nexus.hp -= 10
       g.cleared = true
       step(g)
+      winCamp(g)
     } else {
       g.wave = rules.wave.forest.length - 1
       g.spawned = waveSize(g)
@@ -712,6 +721,7 @@ test('a third reveal replaces the checkpoint and keeps detached players out', ()
   start(g)
   g.cleared = true
   step(g)
+  winCamp(g)
   assert.equal(g.area, 'ravine')
   assert.equal(g.frontier, 3)
   assert.ok(g.reward)
@@ -847,6 +857,7 @@ test('ruins kills fund the ravine and lane bounty soft-caps after its budget', (
   g.gold = guard * 3
   g.cleared = true
   step(g)
+  winCamp(g)
   assert.equal(g.area, 'ravine')
   assert.equal(g.frontier, 3)
   assert.ok(g.reward)
@@ -929,4 +940,11 @@ test('fresh Journeys defend the Ravine, maze in Mosswood and siege the Sunken Ro
   assert.equal(g.area, 'ruins')
   assert.equal(g.frontier, 3)
   assert.ok(g.units.some(u => u.structure === 'Nexus' && u.sector === 3))
+  start(g)
+  g.cleared = true
+  step(g)
+  winCamp(g)
+  assert.equal(g.frontier, 4)
+  assert.equal(g.area, 'ravine')
+  assert.ok(g.reward)
 })

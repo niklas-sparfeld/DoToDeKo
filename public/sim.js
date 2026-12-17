@@ -8,6 +8,7 @@ import { walkRoute, closestGround, clearPath } from './pathing.js'
 import { preview, placeTower, castSkill, castOutOfRange, attackError } from './actions.js'
 import { halt, revive, distance, clearBuffs, clearStatus } from './units.js'
 import { reap } from './rewards.js'
+import { newCamp, stepCamp } from './camp.js'
 import { onward, resetBuilds } from './state.js'
 
 // Walk to reachable ground in range, even if the site itself is across a wall.
@@ -203,6 +204,7 @@ function tickTimers(g) {
 
 export function step(g) {
   if (g.paused || g.reward || g.phase === 'lost') return
+  if (g.camp) return stepCamp(g.camp)
   if (!g.party.length) return
   for (const t of g.towers) if (t.building) t.building--
   walk(g)
@@ -227,6 +229,7 @@ export function step(g) {
     const sector = g.mode === 'journey' ? g.frontier : 1
     if (g.phase === 'lost' || !g.allies.some(u => u.structure === 'Nexus' && u.sector === sector))
       g.phase = 'lost'
+    else if (g.cleared && g.mode === 'journey') g.camp = newCamp()
     else if (g.cleared) onward(g)
     return
   }

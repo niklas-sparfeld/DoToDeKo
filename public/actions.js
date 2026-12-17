@@ -2,6 +2,7 @@ import {
   rules, heroStats, skill, skillDef, skillRank, skillId, item, refund,
   loadHeroProgress, saveHeroProgress,
 } from './config.js'
+import { campAction, newCamp } from './camp.js'
 import { damage, near } from './combat.js'
 import {
   W, H, x, y, cell, position, sectorStart, sectorEnd, specialAt, localTile, buildableAt,
@@ -10,7 +11,7 @@ import { routeFor, walkRoute, closestGround } from './pathing.js'
 import { halt, revive } from './units.js'
 import { reap } from './rewards.js'
 import {
-  modes, checkpoints, install, saveCheckpoint, restoreCheckpoint, fresh, allowance, buildTime,
+  onward, modes, checkpoints, install, saveCheckpoint, restoreCheckpoint, fresh, allowance, buildTime,
   usedBuilds, spendBuild, refundBuild,
 } from './state.js'
 
@@ -110,7 +111,7 @@ function manage(g, kind, i, selection) {
 
 export function act(
   g,
-  { kind, mode, i, selection, type = 0, a, b, id, slot = 0, queue = false, nearest = false, paused, self: selfCast = false },
+  { kind, mode, input, i, selection, type = 0, a, b, id, slot = 0, queue = false, nearest = false, paused, self: selfCast = false },
   _role,
   player,
 ) {
@@ -127,6 +128,16 @@ export function act(
     checkpoints.delete(g)
     if (g.mode === 'journey') saveCheckpoint(g)
     return
+  }
+  if (g.camp) {
+    if (kind === 'finishCamp' && g.camp.winner !== null) {
+      if (g.mode === 'journey' && g.camp.winner === 0) {
+        delete g.camp
+        onward(g)
+      } else g.camp = newCamp()
+      return
+    }
+    return campAction(g, player, kind, input)
   }
   if (g.phase === 'lost') {
     if (kind !== 'reset') return 'Round over'

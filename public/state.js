@@ -1,10 +1,11 @@
 import { rules, heroStats, saveHeroProgress, normalizeHeroProgress } from './config.js'
+import { newCamp } from './camp.js'
 import { setupLane } from './lane.js'
 import { W, H, randomSeed, areaAt, sectorEnd } from './world.js'
 import { routeFor } from './pathing.js'
 import { halt, clearStatus, clearBuffs } from './units.js'
 
-export const modes = ['journey', 'ravine', 'forest', 'ruins']
+export const modes = ['journey', 'ravine', 'forest', 'ruins', 'camp']
 // Journey checkpoints live outside the serialized state. Each area reveal saves
 // one, and a lost run restores it for the players still connected.
 export const checkpoints = new WeakMap()
@@ -144,6 +145,10 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed()) {
     next: Array(W * H).fill(-1),
     shots: [],
   }
+  if (mode === 'camp') {
+    g.camp = newCamp()
+    return g
+  }
   if (area === 'ruins') setupLane(g)
   g.next = routeFor(g, g.towers, sectorEnd(g), false)
   if (mode === 'journey') saveCheckpoint(g)
@@ -245,6 +250,11 @@ export function restoreCheckpoint(g) {
 // the old per-area queries.
 export const location = g => g
 export function depart(g, player) {
+  const fighter = g.camp?.fighters.find(f => f.player === player)
+  if (fighter) {
+    fighter.player = null
+    fighter.input = null
+  }
   for (const h of g.party) if (h.player === player) saveHeroProgress(g, h)
   g.party = g.party.filter(p => p.player !== player)
 }
