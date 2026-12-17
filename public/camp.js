@@ -57,21 +57,26 @@ function open(x, z) {
 }
 
 // Segment against the same solid footprints used for walking.
-function blocked(a, b) {
-  return cover.some(o => {
+function clearFraction(a, b) {
+  let nearest = 1
+  for (const o of cover) {
     let lo = 0, hi = 1
     for (const [axis, size] of [['x', o.w], ['z', o.d]]) {
       const delta = b[axis] - a[axis], offset = o[axis] - a[axis]
       if (!delta) {
-        if (Math.abs(offset) > size / 2) return false
+        if (Math.abs(offset) > size / 2) {
+          lo = Infinity
+          break
+        }
       } else {
         const half = size / (2 * Math.abs(delta))
         lo = Math.max(lo, offset / delta - half)
         hi = Math.min(hi, offset / delta + half)
       }
     }
-    return lo <= hi
-  })
+    if (lo <= hi) nearest = Math.min(nearest, lo)
+  }
+  return nearest
 }
 
 function botMove(c, f) {
@@ -84,7 +89,7 @@ function botMove(c, f) {
   for (const u of c.fighters) {
     if (u.team === f.team || !u.hp) continue
     const d = Math.hypot(f.x - u.x, f.z - u.z)
-    if (d < range && !blocked(f, u)) {
+    if (d < range && clearFraction(f, u) === 1) {
       range = d
       enemy = u
     }
@@ -109,13 +114,13 @@ function shoot(c, f) {
   f.cooldown = bot ? 19 + Math.floor(roll * 12) : 9
   const yaw = f.yaw + (bot ? (roll - 0.6) * 0.25 : 0)
   const dx = Math.sin(yaw), dz = -Math.cos(yaw)
-  let hit, range = 36
+  let hit, range = 36 * clearFraction(f, { x: f.x + 36 * dx, z: f.z + 36 * dz })
   for (const u of c.fighters) {
     if (!u.hp || f.team === u.team) continue
     const x = u.x - f.x, z = u.z - f.z
     const along = dx * x + dz * z, height = 1.55 + along * Math.tan(f.pitch)
     if (along <= 0 || along >= range || Math.abs(x * dz - z * dx) > 0.46 ||
-        height < 0 || height > 1.95 || blocked(f, u)) continue
+        height < 0 || height > 1.95) continue
     hit = u
     range = along
   }

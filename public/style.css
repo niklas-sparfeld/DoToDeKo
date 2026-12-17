@@ -789,6 +789,7 @@ dialog::backdrop {
   overflow: auto;
   padding: 23px;
 }
+#camp button { padding: 9px 13px }
 #campCard h2 { font: bold 32px Georgia; margin: 8px 0 }
 #campCard small, #campCard button { color: var(--gold); letter-spacing: 1px }
 #campCard p { font: 500 15px/1.5 system-ui; margin: 10px 0 18px }

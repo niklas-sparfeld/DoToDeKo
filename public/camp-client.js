@@ -7,6 +7,7 @@ const clamp = n => Math.max(-1, Math.min(1, n))
 
 export function createCamp(app, send, openRuns) {
   const panel = $('camp'), canvas = $('woods'), keys = new Set()
+  let lastInput
   let draw, me, yaw = 0, pitch = 0, last = 0, sent = 0, fire = false, tap = false
   let forward = 0, right = 0, aiming = null, hurtUntil = 0
   const playing = () => me?.hp && app.online && !app.g.paused && app.g.camp.winner === null && !$('modes').open
@@ -94,6 +95,7 @@ export function createCamp(app, send, openRuns) {
     const previous = me
     me = c.fighters.find(f => f.player === app.seat)
     if (me && (!previous || (!previous.hp && me.hp))) {
+      lastInput = null
       yaw = me.yaw
       pitch = me.pitch
     }
@@ -145,10 +147,14 @@ export function createCamp(app, send, openRuns) {
         (dist <= radius ? 'On flag' : direction + ' ⚑ ' + Math.ceil(dist) + 'm')
       if (now - sent >= 47) {
         sent = now
-        send('campInput', null, { input: {
+        const input = {
           yaw, pitch, fire: fire || tap || keys.has('Space'),
           forward: clamp(forward + axis('KeyW', 'KeyS')), right: clamp(right + axis('KeyD', 'KeyA')),
-        } })
+        }
+        if (input.fire || input.forward || input.right || !lastInput || lastInput.fire ||
+            lastInput.forward || lastInput.right || lastInput.yaw !== yaw || lastInput.pitch !== pitch)
+          send('campInput', null, { input })
+        lastInput = input
         tap = false
       }
     }

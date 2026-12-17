@@ -37,7 +37,9 @@ test('camp commands are seat-bound, expire and respect pause, cover and respawns
   assert.ok(act(g, { kind: 'build', i: 18 }))
   a.x = b.x = 6
   send({ forward: 1, fire: true })
-  ticks(g, 12)
+  step(g)
+  assert.ok(g.camp.shots[0].endZ >= 10)
+  ticks(g, 11)
   assert.equal(b.hp, 100)
   assert.ok(a.z < 14)
   const at = a.z
