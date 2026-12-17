@@ -4,9 +4,9 @@ A cooperative maze defense prototype for DoToDeKo. Defend a ravine, build a maze
 
 ## Play
 
-With Node 24, set a shared password in `BRAMBLEWATCH_PASSWORD` (the server also reads `.env`) and run `node server.mjs`, then open http://127.0.0.1:8080 and enter the password. Open another tab to join from a second seat. Each connected tab counts as a player.
+With Node 24, run `node server.mjs` and open http://127.0.0.1:8080. Plain local play binds loopback only and needs no password, accounts or configuration. Open another tab to join from a second seat. Each connected tab counts as a player.
 
-For two devices, stop the local server with Ctrl+C and run `node server.mjs --lan`. Open http://HOST-IP:8080 on the second device using the host's local network IP. This binds all interfaces. Only use on a trusted network. Anyone with the password is authenticated and may do everything in every run; there are no separate accounts, private rooms or run admins. On first visit, choose a nickname (stored locally in that browser), then create a run, join a running run or continue a saved one.
+For two devices, put a shared password in `BRAMBLEWATCH_PASSWORD` (environment or `.env`), stop the local server with Ctrl+C and run `node server.mjs --lan`. Open http://HOST-IP:8080 on the second device using the host's local network IP and enter the password. `--lan` and `--https` require the password; use `node server.mjs --auth` to test the login screen on loopback. This binds all interfaces for `--lan`. Only use on a trusted network. Anyone with the password is authenticated and may do everything in every run; there are no separate accounts, private rooms or run admins. On first visit, choose a nickname (stored locally in that browser), then create a run, join a running run or continue a saved one.
 
 - Deploy as a builder or one of the named heroes. Each hero can be claimed once per area. Watchers can join later with **H**.
 - Right-click to walk or attack. A right-click on blocked ground or beyond the map sends you to the nearest reachable point. Hold **Space** to follow. Left-clicking empty ground with no tool selected leaves movement orders unchanged.
@@ -34,7 +34,7 @@ BRAMBLEWATCH_ZONE=example.com
 
 internet.bs API access needs the dedicated API password (Account → Account Security → Change API password) and the machine's current public IPv4 in the API allowed IP list (My Account → My Profile → Reseller Settings). `BRAMBLEWATCH_ZONE` is the internet.bs domain that contains the hostname.
 
-Run `node server.mjs --https` (or `node server.mjs --https bramblewatch.example.com --zone example.com`). On startup, the server:
+Run `node server.mjs --https` (or `node server.mjs --https bramblewatch.example.com --zone example.com`). Like `--lan`, HTTPS exposure requires `BRAMBLEWATCH_PASSWORD`. On startup, the server:
 
 - detects this network's public IPv4 (override with `BRAMBLEWATCH_PUBLIC_IP`) and creates or updates the host's A record through internet.bs, then rechecks it every 15 minutes;
 - requests a Let's Encrypt certificate for the hostname with a DNS-01 challenge (`_acme-challenge.<host>` TXT record), stores the account key and certificate under the git-ignored `.certs/` directory, and renews it when fewer than 30 days remain (checked every 6 hours). No inbound port is needed for issuance or renewal;

@@ -20,12 +20,17 @@ try {
 } catch (error) {
   console.warn('Could not read .env: ' + error.message)
 }
+const args = process.argv.slice(2)
+const httpsRequested = args.includes('--https')
+const lanRequested = args.includes('--lan')
+// Plain localhost play needs no setup; exposing the server (or testing login) uses the password gate.
+const AUTH_ENABLED = httpsRequested || lanRequested || args.includes('--auth')
 const PASSWORD = process.env.BRAMBLEWATCH_PASSWORD || ''
-if (!PASSWORD) {
-  console.error('Set BRAMBLEWATCH_PASSWORD in the environment or .env before starting Bramblewatch.')
+if (AUTH_ENABLED && !PASSWORD) {
+  console.error('Set BRAMBLEWATCH_PASSWORD in the environment or .env before using --lan, --https or --auth.')
   process.exit(1)
 }
-if (PASSWORD.length < 8) console.warn('BRAMBLEWATCH_PASSWORD is shorter than 8 characters')
+if (AUTH_ENABLED && PASSWORD.length < 8) console.warn('BRAMBLEWATCH_PASSWORD is shorter than 8 characters')
 const RETREAT_DELAY_MS = envDelay('BRAMBLEWATCH_RETREAT_MS', 5000)
 const RELEASE_DELAY_MS = envDelay('BRAMBLEWATCH_RELEASE_MS', 10000)
 const STATE_VERSION = 4
@@ -67,6 +72,7 @@ function signedAuthValue(expires) {
   return expires + '.' + createHmac('sha256', authSecret).update(String(expires)).digest('hex')
 }
 function authenticated(req) {
+  if (!AUTH_ENABLED) return true
   const token = parseCookies(req.headers.cookie)[AUTH_COOKIE]
   if (!token) return false
   const at = token.indexOf('.')
@@ -412,6 +418,11 @@ const handler = async (req, res) => {
   }
   const url = new URL(req.url, 'http://' + (req.headers.host ?? '127.0.0.1'))
   if (req.method === 'POST' && url.pathname === '/login') {
+    if (!AUTH_ENABLED) {
+      res.writeHead(303, { Location: '/' })
+      res.end()
+      return
+    }
     const ip = req.socket.remoteAddress ?? ''
     const now = Date.now()
     const failure = loginFailures.get(ip)
@@ -471,7 +482,7 @@ const handler = async (req, res) => {
     const list = [...runs.values()].map(runInfo)
       .sort((a, b) => b.lastPlayedAt - a.lastPlayedAt || b.createdAt - a.createdAt)
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
-    res.end(JSON.stringify({ runs: list }))
+    res.end(JSON.stringify({ runs: list, auth: AUTH_ENABLED }))
     return
   }
   if (req.method === 'POST' && url.pathname === '/runs') {
@@ -633,8 +644,6 @@ const handler = async (req, res) => {
   }
   res.end(await readFile(file))
 }
-const args = process.argv.slice(2)
-const httpsRequested = args.includes('--https')
 const argValue = flag => {
   const index = args.indexOf(flag)
   const value = index === -1 ? undefined : args[index + 1]
@@ -660,7 +669,7 @@ if (httpsRequested) {
   server = createHttpServer(handler)
 }
 
-server.listen(port, httpsRequested || args.includes('--lan') ? '0.0.0.0' : '127.0.0.1', () => {
+server.listen(port, httpsRequested || lanRequested ? '0.0.0.0' : '127.0.0.1', () => {
   if (httpsRequested) {
     const actual = server.address().port
     console.log('Bramblewatch at https://' + tls.host + (actual === 443 ? '' : ':' + actual))

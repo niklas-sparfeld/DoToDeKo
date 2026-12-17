@@ -48,6 +48,7 @@ export function createLobby({ profile, onJoin }) {
   const profileButton = $('profileButton')
   const logoutButton = $('logoutButton')
   let runs = []
+  let authEnabled = false
   let poll = null
   let joining = null
   let creating = false
@@ -103,6 +104,7 @@ export function createLobby({ profile, onJoin }) {
       if (!response.ok) throw new Error('Could not load runs')
       const data = await response.json()
       runs = Array.isArray(data.runs) ? data.runs : []
+      authEnabled = !!data.auth
       if (!quiet && !joining) setStatus('')
       render()
     } catch (error) {
@@ -170,6 +172,7 @@ export function createLobby({ profile, onJoin }) {
   }
   function render() {
     updateProfile()
+    logoutButton.hidden = !authEnabled
     createButton.disabled = !!joining || creating
     modeSelect.disabled = !!joining || creating
     nameInput.disabled = !!joining || creating

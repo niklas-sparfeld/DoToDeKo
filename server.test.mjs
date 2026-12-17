@@ -19,11 +19,20 @@ function copyProject(dir) {
   cpSync(join(root, 'config'), join(dir, 'config'), { recursive: true })
 }
 
-function startServer(stateFile, env = {}, cwd = root) {
+function startServer(stateFile, env = {}, options = ['--auth'], cwd = root) {
+  const args = Array.isArray(options) ? options : ['--auth']
+  const workdir = typeof options === 'string' ? options : cwd
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ['server.mjs'], {
-      cwd,
-      env: { ...process.env, PORT: '0', BRAMBLEWATCH_STATE: stateFile, BRAMBLEWATCH_PASSWORD: PASSWORD, ...env },
+    const child = spawn(process.execPath, ['server.mjs', ...args], {
+      cwd: workdir,
+      env: {
+        ...process.env,
+        PORT: '0',
+        BRAMBLEWATCH_STATE: stateFile,
+        BRAMBLEWATCH_ENV_FILE: stateFile + '.env',
+        BRAMBLEWATCH_PASSWORD: PASSWORD,
+        ...env,
+      },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     let output = ''
@@ -227,6 +236,76 @@ test('server requires the shared password and gates API and static files', async
     if (server) await stopServer(server)
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('server runs locally without a password or login', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, tab
+  try {
+    server = await startServer(stateFile, { BRAMBLEWATCH_PASSWORD: '' }, [])
+    const base = 'http://127.0.0.1:' + server.port
+    const page = await fetch(base + '/')
+    assert.equal(page.status, 200)
+    const html = await page.text()
+    assert.ok(html.includes('/client.js?v='))
+    assert.ok(!html.includes('name="password"'))
+    const runs = await fetch(base + '/runs')
+    assert.equal(runs.status, 200)
+    const data = await runs.json()
+    assert.deepEqual(data.runs, [])
+    assert.equal(data.auth, false)
+    const created = await fetch(base + '/runs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'forest' }),
+    })
+    assert.equal(created.status, 201)
+    const run = await created.json()
+    tab = await connect(server.port, { cookie: '', run: run.id })
+    assert.equal(tab.seat, 1)
+    assert.equal(tab.snapshot.mode, 'forest')
+    assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
+  } finally {
+    tab?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('exposed modes require BRAMBLEWATCH_PASSWORD', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  for (const flag of ['--lan', '--https', '--auth']) {
+    await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ['server.mjs', flag], {
+        cwd: root,
+        env: {
+          ...process.env,
+          PORT: '0',
+          BRAMBLEWATCH_STATE: stateFile,
+          BRAMBLEWATCH_ENV_FILE: stateFile + '.env',
+          BRAMBLEWATCH_PASSWORD: '',
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      })
+      let error = ''
+      child.stderr.setEncoding('utf8')
+      child.stderr.on('data', chunk => { error += chunk })
+      child.once('exit', code => {
+        try {
+          assert.notEqual(code, 0)
+          assert.match(error, /BRAMBLEWATCH_PASSWORD/)
+          resolve()
+        } catch (failure) {
+          reject(failure)
+        }
+      })
+      child.once('error', reject)
+      setTimeout(() => child.kill('SIGKILL'), 3000).unref()
+    })
+  }
+  rmSync(dir, { recursive: true, force: true })
 })
 
 test('server persists a run and its tab seats across restarts', async () => {
