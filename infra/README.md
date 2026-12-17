@@ -8,16 +8,16 @@ The shared server, the sandboxed OpenCode web UI and the git checkout all live i
   - `BRAMBLEWATCH_ENV_FILE=/srv/bramblewatch/config/.env`
   - `BRAMBLEWATCH_STATE=/srv/bramblewatch/data/state.json`
   - `BRAMBLEWATCH_CERTS=/srv/bramblewatch/certs`
-- `opencode.service`: `opencode serve --hostname 127.0.0.1 --port 4096` in `/srv/bramblewatch/app`, as user `bramble`. The web UI uses HTTP Basic auth (username `opencode`) with the password in `OPENCODE_PASSWORD` at `/srv/bramblewatch/config/opencode.env` (currently the game password).
+- `opencode.service`: `opencode serve --hostname 127.0.0.1 --port 4096` in `/srv/bramblewatch/app`, as user `bramble`. The web UI uses HTTP Basic auth (username `opencode`) with the separate random password in `OPENCODE_PASSWORD` at `/srv/bramblewatch/config/opencode.env`. Fetch it with `limactl shell bramblewatch sudo cat /srv/bramblewatch/config/opencode.env`.
 - `opencode-proxy.service`: Caddy listening on HTTPS 8444 with the existing `bramblewatch.sparfeld.eu` certificate, forwarding to OpenCode on `127.0.0.1:4096`.
 - VM-only GitHub deploy key in `/home/bramble/.ssh/id_ed25519` (write access to `niklas-sparfeld/DoToDeKo`).
 
 Game users reach the game at `https://bramblewatch.sparfeld.eu:8443` and the OpenCode web UI at `https://bramblewatch.sparfeld.eu:8444`. Public access requires the router to forward host ports 8443 and 8444 to this Mac, as 8443 already is.
 
-To sign a browser in for the first time, open the UI with the password once (URL-encode special characters):
+To sign a browser in for the first time, open the UI with the OpenCode password once (URL-encode special characters):
 
 ```text
-https://bramblewatch.sparfeld.eu:8444/?password=<BRAMBLEWATCH_PASSWORD>
+https://bramblewatch.sparfeld.eu:8444/?password=<OPENCODE_PASSWORD>
 ```
 
 The UI stores the token and strips the query; afterwards plain `https://bramblewatch.sparfeld.eu:8444/` works in that browser. HTTP Basic auth also works with username `opencode` and the same password. OpenCode's interactive background service is disabled inside the VM so only `opencode.service` (`127.0.0.1:4096`) runs; `opencode pair` is not used.
@@ -73,7 +73,7 @@ limactl start bramblewatch
 OpenCode web UI logs show the password-protected server URL locally at `http://127.0.0.1:4096`; from the host use `limactl tunnel` or `limactl shell` to check it. For a host-side check of the proxied UI:
 
 ```bash
-pw=$(sed -n 's/^BRAMBLEWATCH_PASSWORD=//p' .env | head -n 1)
+pw=$(limactl shell bramblewatch sudo sed -n 's/^OPENCODE_PASSWORD=//p' /srv/bramblewatch/config/opencode.env)
 curl --resolve bramblewatch.sparfeld.eu:8444:127.0.0.1 -u "opencode:$pw" https://bramblewatch.sparfeld.eu:8444/api/info
 ```
 

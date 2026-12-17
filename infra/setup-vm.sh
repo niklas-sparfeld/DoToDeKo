@@ -21,12 +21,15 @@ if [ -f "$root/.env" ]; then
   vm rm -f /tmp/bramblewatch.env
 fi
 
-# Reuse the game password for the OpenCode web UI.
+# Separate random password for the OpenCode web UI; keep it across reruns.
 vm sudo -u bramble -H bash -c '
   set -euo pipefail
   umask 077
-  password="$(sed -n "s/^BRAMBLEWATCH_PASSWORD=//p" /srv/bramblewatch/config/.env | head -n 1)"
-  printf "OPENCODE_PASSWORD=%s\n" "$password" > /srv/bramblewatch/config/opencode.env
+  if [ ! -s /srv/bramblewatch/config/opencode.env ]; then
+    password="$(openssl rand -base64 24 | tr "+/" "-_" | tr -d "=\n")"
+    printf "OPENCODE_PASSWORD=%s\n" "$password" > /srv/bramblewatch/config/opencode.env
+  fi
+  chmod 600 /srv/bramblewatch/config/opencode.env
 '
 
 if [ -d "$root/.certs" ]; then
