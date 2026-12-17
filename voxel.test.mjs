@@ -46,7 +46,17 @@ test('ravine turf follows the banks and flattens under towers inside bends', () 
   const map = sectorMap(0, 'ravine')
   const bank = START + 14
   assert.ok(map.elevation[bank])
-  const { ground } = turf([{ i: bank }], 'ravine')
+  const { ground, lines, mesh } = turf([{ i: bank }], 'ravine')
+  assert.ok(lines.length)
+  for (let k = 1; k < lines.length; k += 3) assert.ok(lines[k] >= 8 / unit, 'grid stays on raised banks')
+  const clay = new Set()
+  for (let k = 0; k < mesh.vertices.length; k += 12) {
+    if (mesh.normals[k + 1] !== 1 || mesh.colors[k] <= mesh.colors[k + 1]) continue
+    const a = (mesh.vertices[k] + mesh.vertices[k + 6]) / 2
+    const b = (mesh.vertices[k + 2] + mesh.vertices[k + 8]) / 2
+    clay.add(Math.round(b) * W + Math.round(a))
+  }
+  for (const id of map.lanePath) assert.ok(clay.has(id), 'warm floor visible through every bend')
   const levels = new Set()
   for (let id = 0; id < W * H; id++) {
     const relief = (ground(x(id), y(id)) - elevation('ravine', id)) * unit

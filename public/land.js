@@ -1,6 +1,8 @@
 import { Batch, gate, unit, paint } from './voxels.js'
 import { W, H, x, y, pads, START, END, sectorMap, seededRandom, hashSeed } from './world.js'
 
+export const ravineClay = '#bb7551'
+
 function pine(b, r) {
   const height = 88 + r(88)
   b(0, 0, 0, 8, height, 8, '#5e4030')
@@ -188,7 +190,7 @@ export function landscape(area, depth = 1, seed = 0, savedLane) {
             b = chunk.at(i, j)
           const lane = area === 'ruins'
           const tile = !lane && map.terrain[id]
-          const grass = tile?.color ?? '#779e46'
+          const soil = map.lane?.[id] ? ravineClay : tile?.color ?? '#779e46'
           b(0, -26, 0, 32, 22, 32, '#90654b', 0.86 + r(5) * 0.05)
           const wooded = !!groveTiles[id]
           const paved = lane && !wooded
@@ -208,7 +210,7 @@ export function landscape(area, depth = 1, seed = 0, savedLane) {
             }
           }
           const bottom = bank ? bank - 2 : -5
-          b(0, bottom, 0, 32, base - bottom, 32, paved ? '#434f50' : grass, paved || tile ? 1 : meadow)
+          b(0, bottom, 0, 32, base - bottom, 32, paved ? '#434f50' : soil, paved || (tile && !map.lane?.[id]) ? 1 : meadow)
           if (wooded && !pillar) {
             b(0, base + 0.1, 0, 26, 0, 26, '#546139')
             const tree = area === 'camp' && r(3) ? pine : grove
@@ -236,12 +238,12 @@ export function landscape(area, depth = 1, seed = 0, savedLane) {
               b(0, 0.25, Math.sign(j - 10) * 12, 31, 1, 5, '#cab785')
             continue
           }
-          if (!tile)
+          if (!tile || map.lane?.[id])
             for (let k = 0; k < 36; k++) {
               const a = r(30) - 15,
                 d = r(30) - 15
               const light = meadow(i + a / unit, j + d / unit)
-              b(a, bank + 0.055 + k * 0.001, d, 1 + r(3), 0, 1 + r(2), grass, light * (r(2) ? 1.35 : 0.72))
+              b(a, bank + 0.055 + k * 0.001, d, 1 + r(3), 0, 1 + r(2), soil, light * (r(2) ? 1.35 : 0.72))
             }
           if (id === END && area !== 'camp') gate(chunk.at(i + 0.54, j), true)
         }
@@ -296,7 +298,7 @@ function grassland(batch, towers, map, land) {
     }
     return id
   }
-  const grassId = surfaceId('#779e46')
+  const grassId = surfaceId('#779e46'), clayId = surfaceId(ravineClay)
   const treeSet = map.tree, towerSet = new Set(towers.map(t => t.i))
   // Each eight-voxel bank step carries another zero to four voxels of meadow.
   const relief = h => h % 8
@@ -324,7 +326,7 @@ function grassland(batch, towers, map, land) {
       }
       if (treeSet[id] || towerSet.has(id) || id === START || id === END) continue
       const special = map.terrain[id]
-      const sid = special ? surfaceId(special.color) : grassId
+      const sid = map.lane?.[id] ? clayId : special ? surfaceId(special.color) : grassId
       const grid = tileGrid(id), tx = x(id), ty = y(id)
       for (let j = 0; j < samples; j++) {
         const row = index(tx * samples, ty * samples + j)
@@ -371,7 +373,7 @@ function grassland(batch, towers, map, land) {
         for (let v = 0; v < d; v++) for (let u = 0; u < w; u++) used[index(i + u, j + v)] = 1
         const u0 = i / samples - 0.5, u1 = (i + w) / samples - 0.5
         const v0 = j / samples - 0.5, v1 = (j + d) / samples - 0.5
-        const y = h / unit, shade = sid === grassId ? tint(h) : flat
+        const y = h / unit, shade = sid === grassId || sid === clayId ? tint(h) : flat
         face(
           [[u0, y, v0], [u0, y, v1], [u1, y, v1], [u1, y, v0]],
           [0, 1, 0],
@@ -400,7 +402,7 @@ function grassland(batch, towers, map, land) {
         if (h <= 0 || (map.lane && !relief(h))) continue
         const u0 = i / samples - 0.5, u1 = (i + 1) / samples - 0.5
         const v0 = j / samples - 0.5, v1 = (j + 1) / samples - 0.5
-        const shade = sid === grassId ? tint(h) : flat, color = palette[sid]
+        const shade = sid === grassId || sid === clayId ? tint(h) : flat, color = palette[sid]
         const east = heightAt(i + 1, j), west = heightAt(i - 1, j)
         const south = heightAt(i, j + 1), north = heightAt(i, j - 1)
         if (east < h) wall(u1, v0, u1, v1, east, h, [1, 0, 0], shade, color)
@@ -414,6 +416,19 @@ function grassland(batch, towers, map, land) {
     const b = batch.at(x(id), y(id))
     const tx = x(id), ty = y(id)
     const special = map.terrain[id]
+    if (map.lane?.[id]) {
+      // Gravel covers the entire cut, independent of the current raider route.
+      if (towerSet.has(id)) continue
+      const r = seededRandom(hashSeed(map.seed, 813, id))
+      for (let k = 0; k < 9; k++) {
+        const a = r(27) - 13, d = r(27) - 13
+        const w = 2 + r(4), depth = 1 + r(3)
+        const h = place(tx, ty, tx + a / unit, ty + d / unit, w, depth)
+        b(a, h - 1, d, w, 1.25 + r(2) * 0.5, depth, r(3) ? '#996149' : '#dfa97d')
+      }
+      // Bog slows still apply here. Tower range bonuses require a build site.
+      if (!(special?.speed < 1)) continue
+    }
     if (special) {
       const r = seededRandom(hashSeed(map.seed, 503, id * 263))
       for (let k = 0; k < 36; k++) {
@@ -469,8 +484,10 @@ function grassland(batch, towers, map, land) {
   return ground
 }
 
-function gridLines(ground) {
+function gridLines(ground, ravine) {
   const lines = []
+  // The lowest bank is eight voxels high. Keep its outline and omit floor lines.
+  const visible = h => !ravine || h >= 8 / unit
   const step = 1 / 32
   for (let i = 0; i <= W; i++) {
     const a = i - 0.5
@@ -479,12 +496,12 @@ function gridLines(ground) {
       const b = j * step - 0.5
       const h = Math.max(ground(a - step, b), ground(a, b)) + 0.02
       if (j && h !== last) {
-        lines.push(a, last, start, a, last, b)
+        if (visible(last)) lines.push(a, last, start, a, last, b)
         start = b
       }
       last = h
     }
-    lines.push(a, last, start, a, last, H - 0.5)
+    if (visible(last)) lines.push(a, last, start, a, last, H - 0.5)
   }
   for (let j = 0; j <= H; j++) {
     const b = j - 0.5
@@ -493,12 +510,12 @@ function gridLines(ground) {
       const a = i * step - 0.5
       const h = Math.max(ground(a, b - step), ground(a, b)) + 0.02
       if (i && h !== last) {
-        lines.push(start, last, b, a, last, b)
+        if (visible(last)) lines.push(start, last, b, a, last, b)
         start = a
       }
       last = h
     }
-    lines.push(start, last, b, W - 0.5, last, b)
+    if (visible(last)) lines.push(start, last, b, W - 0.5, last, b)
   }
   return lines
 }
@@ -507,5 +524,5 @@ export function turf(towers, area, seed = 0, depth = 1, savedLane) {
   const { map, land } = getLand(seed, area, depth, savedLane)
   const mesh = new Batch()
   const ground = grassland(mesh, towers, map, land)
-  return { mesh, ground, lines: gridLines(ground) }
+  return { mesh, ground, lines: gridLines(ground, area === 'ravine') }
 }

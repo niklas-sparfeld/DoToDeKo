@@ -316,7 +316,7 @@ test('construction charges follow the player through sales, death, role changes 
   for (const player of [1, 2]) play(g, { kind: 'deploy', type: -1 }, player)
   const build = (i, player = 1) => play(g, { kind: 'build', i }, player)
   const i = START + 28 - 2 * W
-  assert.ok(build(START + 26))
+  assert.match(build(START + 26), /Ravine floor.*raised banks/)
   assert.equal(build(START + 14), undefined)
   assert.equal(g.towers.length, 0) // The next non-queued placement cancels this trip.
   for (let j = -2; j <= 2; j++) assert.equal(build(i + j), undefined)

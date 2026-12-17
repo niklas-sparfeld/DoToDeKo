@@ -8,6 +8,7 @@ import { playerRoute } from './pathing.js'
 import { aim } from './actions.js'
 import { buildTime } from './state.js'
 import { half, pixels, width, height, project, pickEnemy, heroPlates, minimapTransform } from './camera.js'
+import { ravineClay } from './land.js'
 import { battlefield } from './scene.js'
 export const render = battlefield(document.querySelector('#world'))
 let c
@@ -305,7 +306,7 @@ export function minimap(canvas, g) {
       lc.lineTo(a + r, b)
       lc.lineTo(a, b + r / 2)
       lc.closePath()
-      lc.fillStyle = wooded ? '#31533c' : area === 'ruins' ? '#697674' : area === 'ravine' && !elevationAt(g, i) ? '#a4b95d' : '#889451'
+      lc.fillStyle = wooded ? '#31533c' : area === 'ruins' ? '#697674' : area === 'ravine' && !elevationAt(g, i) ? ravineClay : '#889451'
       lc.fill()
     }
   }

@@ -5,7 +5,7 @@ import {
 import { campAction, newCamp } from './camp.js'
 import { damage, near } from './combat.js'
 import {
-  W, H, x, y, cell, position, sectorStart, sectorEnd, specialAt, localTile, buildableAt,
+  W, H, x, y, cell, position, sectorStart, sectorEnd, specialAt, localTile, buildableAt, laneAt,
 } from './world.js'
 import { routeFor, walkRoute, closestGround, stepLength } from './pathing.js'
 import { halt, revive } from './units.js'
@@ -36,9 +36,11 @@ function deploy(g, player, type) {
   if (!h.respawn) revive(g, h)
 }
 
+export const ravineHint = 'Ravine floor · Build only on the raised banks'
+
 export function preview(g, i, type = 0, builder) {
   if (!Number.isInteger(i) || i < 0 || i >= g.width * H || !buildableAt(g, i))
-    return 'No construction here'
+    return laneAt(g, i) ? ravineHint : 'No construction here'
   if (builder?.type !== -1 || builder.respawn) return 'Builder required'
   if (usedBuilds(g, builder.player) >= allowance(g)) return 'No builds left this wave'
   if (!Number.isInteger(type) || !rules.towers[type]) return 'Unknown tower'

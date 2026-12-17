@@ -1,7 +1,8 @@
 import {
   rules, skillDef, skillRank, rankedSkill, levelOf, item, range, towerStats, refund,
 } from './config.js'
-import { specialAt } from './world.js'
+import { ravineHint } from './actions.js'
+import { specialAt, laneAt } from './world.js'
 
 const access = t => t.structure === 'rune' ? 'Players can cross' : 'Blocks everyone'
 export const towerLabel = (type) => {
@@ -82,6 +83,10 @@ export function inspect(g, i) {
     ].join(' · ')
   }
   const tile = specialAt(g, i)
+  if (laneAt(g, i)) {
+    if (tile?.speed < 1) return ravineHint + ' · ' + tile.name + ' · ' + Math.round(tile.speed * 100) + '% enemy speed'
+    return ravineHint
+  }
   return (
     tile &&
     [
