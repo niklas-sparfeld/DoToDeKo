@@ -11,20 +11,22 @@ export function absorb(target, amount) {
   return amount - used
 }
 // Armor and resistance are percentages. Equipment augments matching damage only.
-export function damage(u, source, bonus, role) {
+export function damage(u, source, bonus, role, killer) {
   if (u.locked) return
   const { armor, resist, heroFinish } = enemy(u)
   const attack = source.attack ? source.attack + (bonus?.attack ?? 0) : 0
   const magic = source.magic ? source.magic + (bonus?.magic ?? 0) : 0
   const raw = ((attack * (100 - armor) + magic * (100 - resist)) / 100) * vulnFactor(u)
   const floor = heroFinish && role !== 'hero' ? 1 : 0
+  const before = u.hp
   if (u.hp > floor) u.hp = Math.max(floor, u.hp - Math.max(1, Math.round(raw)))
+  if (before > 0 && u.hp <= 0 && killer) u.killedBy = killer
 }
-export function impact(g, target, source, width = g.width) {
+export function impact(g, target, source, width = g.width, killer) {
   const [a, b] = position(target, width)
   for (const u of g.units) {
     if (u === target || (source.radius && near(u, a, b, source.radius, width)))
-      damage(u, source)
+      damage(u, source, undefined, undefined, killer)
   }
 }
 

@@ -410,6 +410,7 @@ test('server lists players with names, roles and presence in run rosters', async
     server = await startServer(stateFile)
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie, 'forest', 'Roster')
+    assert.equal(run.world, 1)
     assert.deepEqual(run.roster, [])
     tabA = await connect(server.port, { cookie, run: run.id, name: '  Alice   Smith  ' })
     tabB = await connect(server.port, { cookie, run: run.id, name: 'Bob' })
@@ -426,6 +427,8 @@ test('server lists players with names, roles and presence in run rosters', async
       [2, 'Bob', true, 'Rowan', 1, true],
     ])
     assert.equal(roster[1].color, heroStats({ type: 0 }).color)
+    assert.equal(roster[0].world, 1)
+    assert.deepEqual(roster[0].stats, { minionKills: 0, heroKills: 0, towerMinionKills: 0, towerHeroKills: 0 })
     tabB.close()
     let away
     for (let n = 0; n < 100; n++) {

@@ -2,6 +2,7 @@ import { rules, heroStats, item, enemy, awardXp, awardLaneGold } from './config.
 import { W, cell, position } from './world.js'
 import { slowFactor, vulnFactor, absorb } from './combat.js'
 import { halt } from './units.js'
+import { creditKill } from './stats.js'
 import { spawnChampion, controlChampion, grantChampionXp } from './ai.js'
 
 function fighter(g, a, b, hp, type = 'raider') {
@@ -38,6 +39,7 @@ export function cleanLane(g) {
       if (u.hp > 0) continue
       if (u.type === 'champion') g.reviveAt = g.tick + rules.wave.lane.respawn
       if (side === g.units && !u.structure) {
+        creditKill(g, u, u.killedBy)
         const stats = enemy(u)
         const [a, b] = position(u, g.width)
         awardXp(g, stats.xp ?? 0, a, b)

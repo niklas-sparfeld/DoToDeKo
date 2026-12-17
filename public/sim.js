@@ -204,7 +204,7 @@ function fight(g, h, down = h.respawn > 0) {
   if (target && g.tick >= h.ready) {
     const stats = heroStats(h)
     const source = (h.boostTicks ?? 0) > 0 && h.boost ? { ...stats, attack: stats.attack + h.boost } : stats
-    damage(target, source, item(h), 'hero')
+    damage(target, source, item(h), 'hero', { player: h.player, source: 'self' })
     h.ready = g.tick + Math.max(3, stats.delay - g.relics[1])
     g.shots.push({ from: [a, b], target: position(target, g.width), life: 4 })
   }
@@ -350,7 +350,7 @@ function fireTowers(g) {
     )
     if (!u) continue
     const stats = towerStats(t)
-    impact(g, u, stats)
+    impact(g, u, stats, g.width, { player: t.owner, source: 'tower' })
     g.shots.push({
       i: t.i,
       color: rules.towers[t.type].color,

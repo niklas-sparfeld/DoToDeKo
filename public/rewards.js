@@ -2,12 +2,14 @@ import { enemy, awardXp } from './config.js'
 import { cleanLane } from './lane.js'
 import { position } from './world.js'
 import { halt } from './units.js'
+import { creditKill } from './stats.js'
 
 // Remove dead units and pay out their gold and hero XP.
 export function reap(g) {
   if (g.area === 'ruins') return cleanLane(g)
   g.units = g.units.filter((u) => {
     if (u.hp > 0) return true
+    creditKill(g, u, u.killedBy)
     for (const h of g.party) if (h.target === u.id) halt(h)
     const stats = enemy(u)
     g.gold += stats.reward

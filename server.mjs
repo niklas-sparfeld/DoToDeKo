@@ -11,6 +11,7 @@ import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fresh, act, step, depart, snapshotState, restoreState } from './public/game.js'
 import { retreat, modes } from './public/state.js'
+import { worldNumber, killStatsFor } from './public/stats.js'
 const envDelay = (name, fallback) => {
   const value = Number(process.env[name])
   return Number.isFinite(value) && value >= 0 ? value : fallback
@@ -201,6 +202,7 @@ function seatInfo(h) {
 // Connected tabs plus deployed seats still inside their disconnect grace period.
 function rosterFor(run) {
   const game = run.game
+  const world = worldNumber(game)
   const party = new Map()
   for (const h of game.party ?? [])
     if (Number.isInteger(h.player) && h.player > 0) party.set(h.player, h)
@@ -215,6 +217,8 @@ function rosterFor(run) {
       online,
       ...seatInfo(h),
       respawn: h && h.respawn > 0 ? Math.ceil(h.respawn / 20) : 0,
+      world,
+      stats: killStatsFor(game, seat, world),
     }
   })
 }
@@ -225,6 +229,7 @@ function runInfo(run) {
     mode: run.game.mode,
     area: run.game.area,
     frontier: run.game.frontier,
+    world: worldNumber(run.game),
     phase: run.game.phase,
     players: run.sessions.size,
     roster: rosterFor(run),

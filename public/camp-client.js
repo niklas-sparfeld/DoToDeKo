@@ -8,7 +8,7 @@ const clamp = n => Math.max(-1, Math.min(1, n))
 // Game keys captured by the Keyboard Lock API while in JS fullscreen (Chromium).
 // Escape is deliberately left unlocked so users can always leave pointer lock/fullscreen.
 const lockedKeys = [
-  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyC', 'KeyF', 'KeyH', 'Space',
+  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyC', 'KeyF', 'KeyH', 'Space', 'Tab',
   'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
 ]
 

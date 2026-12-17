@@ -1,5 +1,6 @@
 import { botMove } from './camp-ai.js'
 import { cell } from './world.js'
+import { creditKill } from './stats.js'
 import {
   flags, flagOwner, contested, radius, target, capture, respawnTicks, surface,
   eyeOf, heightOf, visible, sight, contactMemory, deathMemory,
@@ -148,6 +149,7 @@ function shoot(g, fighters, f) {
   if (!hit.hp) {
     hit.respawn = respawnTicks
     c.deaths.push({ a: hit.a, b: hit.b, team: hit.team, slot: hit.slot, time: c.time })
+    if (f.player) creditKill(g, hit, { player: f.player, source: 'self', heroVictim: true })
   }
 }
 

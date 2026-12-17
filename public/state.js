@@ -4,6 +4,7 @@ import { setupLane } from './lane.js'
 import { W, H, randomSeed, areaAt, sectorStart, sectorEnd, localTile, sectorOf, lanePath } from './world.js'
 import { routeFor } from './pathing.js'
 import { halt, clearStatus, clearBuffs, retreatHero } from './units.js'
+import { worldNumber, normalizePlayerStats } from './stats.js'
 
 export const modes = ['journey', 'ravine', 'forest', 'ruins', 'camp']
 // Journey checkpoints live outside the serialized state. Each area reveal saves
@@ -101,6 +102,7 @@ function storedGame(state) {
     for (const lane of Object.values(state.savedLanes))
       if (!Array.isArray(lane) || !lane.every(id => isTile(id, W * H))) return false
   }
+  if (state.playerStats !== undefined && !isRecord(state.playerStats)) return false
   return true
 }
 
@@ -234,6 +236,7 @@ function restoreWorld(saved) {
   clearLegacyBuilds(world)
   sanitizeCatalogState(world)
   normalizeHeroProgress(world)
+  world.playerStats = normalizePlayerStats(world.playerStats)
   return world
 }
 
@@ -262,7 +265,7 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed()) {
     mode, area, depth: mode === 'journey' ? 1 : depth, frontier: 1, width: W,
     ...(mode === 'journey' ? { discovered: 0 } : {}),
     seed: seed >>> 0,
-    party: [], heroProgress: {}, relics: [0, 0, 0], reward: false, allies: [], serial: 0, reviveAt: 0, cleared: false,
+    party: [], heroProgress: {}, playerStats: {}, relics: [0, 0, 0], reward: false, allies: [], serial: 0, reviveAt: 0, cleared: false,
     phase: 'plan',
     paused: false,
     countdown: rules.wave.countdown,
@@ -414,13 +417,7 @@ export function depart(g, player) {
   g.party = g.party.filter(p => p.player !== player)
 }
 
-function buildingWorlds(g) {
-  if (g.mode === 'journey') return Math.max(1, g.frontier ?? 1)
-  if (g.mode === 'forest' || g.mode === 'ravine')
-    return 1 + Math.floor((g.wave ?? 0) / rules.wave.forest.length)
-  return 1
-}
-export const buildingCap = g => rules.wave.maxBuildings * buildingWorlds(g)
+export const buildingCap = g => rules.wave.maxBuildings * worldNumber(g)
 // Older callers asked for the per-wave placement allowance; slots replaced it.
 export const allowance = buildingCap
 export const buildTime = g => Math.max(5, Math.round(rules.wave.buildTicks / (1 + g.relics[0] * 0.5)))

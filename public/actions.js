@@ -439,7 +439,7 @@ function applyHits(g, h, spell, hits, center) {
   const bonus = item(h)
   for (const u of hits) {
     if (u.locked || !(u.hp > 0)) continue
-    if (spell.attack || spell.magic) damage(u, spell, bonus, 'hero')
+    if (spell.attack || spell.magic) damage(u, spell, bonus, 'hero', { player: h.player, source: 'self' })
     if (u.locked || !(u.hp > 0)) continue
     if (!u.structure) {
       if (spell.stun > 0) u.stun = Math.max(u.stun ?? 0, Math.round(spell.stun))

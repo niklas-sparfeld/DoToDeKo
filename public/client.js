@@ -91,6 +91,7 @@ function clearRunState() {
   app.type = 0
   app.tool = null
   $('paused').hidden = true
+  overview?.hide()
   $('rosterPanel').hidden = true
   $('camp').hidden = true
   $('camp').classList.remove('playing')

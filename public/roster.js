@@ -19,10 +19,32 @@ function playerState(member) {
   if (member.respawn > 0) return ['Respawning ' + member.respawn + 's', 'down']
   return null
 }
-export function rosterKey(roster, seat, online) {
-  return JSON.stringify([roster, seat, online])
+export function rosterKey(roster, seat, online, world) {
+  return JSON.stringify([roster, seat, online, world])
 }
-export function renderPlayerList(list, roster, { seat } = {}) {
+function killLabel(count, unit) {
+  return (Number.isInteger(count) && count > 0 ? count : 0) + ' ' + unit + (count === 1 ? '' : 's')
+}
+function statsLine(member) {
+  const stats = member.stats
+  if (!stats) return null
+  const line = document.createElement('span')
+  line.className = 'player-stats'
+  for (const [label, minions, heroes] of [
+    ['Kills', stats.minionKills, stats.heroKills],
+    ['Towers', stats.towerMinionKills, stats.towerHeroKills],
+  ]) {
+    const group = document.createElement('span')
+    const name = document.createElement('b')
+    name.textContent = label
+    group.append(name, document.createTextNode(
+      ' ' + killLabel(minions, 'minion') + ' · ' + killLabel(heroes, 'hero'),
+    ))
+    line.append(group)
+  }
+  return line
+}
+export function renderPlayerList(list, roster, { seat, stats = false } = {}) {
   list.replaceChildren()
   for (const member of roster) {
     const item = document.createElement('li')
@@ -51,6 +73,10 @@ export function renderPlayerList(list, roster, { seat } = {}) {
       state.className = 'player-state ' + status[1]
       state.textContent = status[0]
       item.append(state)
+    }
+    if (stats) {
+      const line = statsLine(member)
+      if (line) item.append(line)
     }
     list.append(item)
   }
