@@ -113,12 +113,13 @@ async function listRuns(port, cookie) {
   return result.data.runs
 }
 
-function connect(port, { cookie, run, seat }) {
+function connect(port, { cookie, run, seat, name }) {
   return new Promise((resolve, reject) => {
     const state = { seat: null, token: null, catalog: null, snapshot: null }
     let ready = false, buffer = ''
     const query = new URLSearchParams({ run })
     if (seat != null) query.set('seat', String(seat))
+    if (name != null) query.set('name', name)
     const req = http.get({
       host: '127.0.0.1',
       port,
@@ -352,6 +353,57 @@ test('server persists a run and its tab seats across restarts', async () => {
   } finally {
     tab1?.close()
     tab2?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('server lists players with names, roles and presence in run rosters', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, tabA, tabB
+  try {
+    server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
+    const run = await createRun(server.port, cookie, 'forest', 'Roster')
+    assert.deepEqual(run.roster, [])
+    tabA = await connect(server.port, { cookie, run: run.id, name: '  Alice   Smith  ' })
+    tabB = await connect(server.port, { cookie, run: run.id, name: 'Bob' })
+    let roster = (await listRuns(server.port, cookie)).find(r => r.id === run.id).roster
+    assert.deepEqual(roster.map(p => [p.seat, p.name, p.online, p.role, p.deployed]), [
+      [1, 'Alice Smith', true, 'Watching', false],
+      [2, 'Bob', true, 'Watching', false],
+    ])
+    assert.equal(await action(server.port, tabA, { kind: 'deploy', type: -1 }), 204)
+    assert.equal(await action(server.port, tabB, { kind: 'deploy', type: 0 }), 204)
+    roster = (await listRuns(server.port, cookie)).find(r => r.id === run.id).roster
+    assert.deepEqual(roster.map(p => [p.seat, p.name, p.online, p.role, p.level, p.deployed]), [
+      [1, 'Alice Smith', true, 'Builder', null, true],
+      [2, 'Bob', true, 'Rowan', 1, true],
+    ])
+    assert.equal(roster[1].color, heroStats({ type: 0 }).color)
+    tabB.close()
+    let away
+    for (let n = 0; n < 100; n++) {
+      roster = (await listRuns(server.port, cookie)).find(r => r.id === run.id).roster
+      away = roster.find(p => p.seat === 2)
+      if (away && !away.online) break
+      await new Promise(resolve => setTimeout(resolve, 10))
+    }
+    assert.equal(away.name, 'Bob')
+    assert.equal(away.online, false)
+    assert.equal(away.role, 'Rowan')
+    await stopServer(server)
+    tabA.close()
+    server = await startServer(stateFile)
+    const restored = (await listRuns(server.port, cookie)).find(r => r.id === run.id)
+    const alice = restored.roster.find(p => p.seat === 1)
+    assert.equal(alice.name, 'Alice Smith')
+    assert.equal(alice.online, false)
+    assert.equal(alice.role, 'Builder')
+  } finally {
+    tabA?.close()
+    tabB?.close()
     if (server) await stopServer(server)
     rmSync(dir, { recursive: true, force: true })
   }

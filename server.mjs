@@ -1,4 +1,4 @@
-import { configure, rules } from './public/config.js'
+import { configure, rules, ranger } from './public/config.js'
 import { readCatalog } from './catalog.mjs'
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { createServer as createHttpServer } from 'node:http'
@@ -142,9 +142,15 @@ const modeLabels = {
   journey: 'Journey', ravine: 'Endless ravine', forest: 'Endless defense',
   ruins: 'Endless ruins', camp: 'Timberwatch',
 }
-function cleanName(value) {
+function cleanText(value, max) {
   if (typeof value !== 'string') return ''
-  return value.trim().replace(/\s+/g, ' ').slice(0, 48)
+  return value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().replace(/\s+/g, ' ').slice(0, max)
+}
+function cleanName(value) {
+  return cleanText(value, 48)
+}
+function cleanNickname(value) {
+  return cleanText(value, 24)
 }
 function defaultName(mode) {
   const base = modeLabels[mode] ?? 'Run'
@@ -155,6 +161,43 @@ function defaultName(mode) {
     if (!names.has(candidate)) return candidate
   }
 }
+function seatInfo(h) {
+  if (!h) return { role: 'Watching', color: '#a9c1bb', level: null, team: null, deployed: false }
+  if (h.type === 'ranger')
+    return { role: ranger.name, color: ranger.color, level: null, team: h.team ? 1 : 0, deployed: true }
+  if (h.type === -1) {
+    const builder = rules.loadouts.builder
+    return { role: builder?.name ?? 'Builder', color: builder?.color ?? '#e6aa36', level: null, team: null, deployed: true }
+  }
+  const hero = rules.loadouts.heroes[h.type]
+  return {
+    role: hero?.name ?? 'Hero',
+    color: hero?.color ?? '#ffda83',
+    level: Number.isInteger(h.level) ? h.level : 1,
+    team: null,
+    deployed: true,
+  }
+}
+// Connected tabs plus deployed seats still inside their disconnect grace period.
+function rosterFor(run) {
+  const game = run.game
+  const party = new Map()
+  for (const h of game.party ?? [])
+    if (Number.isInteger(h.player) && h.player > 0) party.set(h.player, h)
+  const seats = new Map()
+  for (const session of run.sessions) seats.set(session.seat, true)
+  for (const seat of party.keys()) if (!seats.has(seat)) seats.set(seat, false)
+  return [...seats.entries()].sort((a, b) => a[0] - b[0]).map(([seat, online]) => {
+    const h = party.get(seat)
+    return {
+      seat,
+      name: run.names.get(seat) ?? '',
+      online,
+      ...seatInfo(h),
+      respawn: h && h.respawn > 0 ? Math.ceil(h.respawn / 20) : 0,
+    }
+  })
+}
 function runInfo(run) {
   return {
     id: run.id,
@@ -164,6 +207,7 @@ function runInfo(run) {
     frontier: run.game.frontier,
     phase: run.game.phase,
     players: run.sessions.size,
+    roster: rosterFor(run),
     createdAt: run.createdAt,
     lastPlayedAt: run.lastPlayedAt,
     playedMs: Math.round(run.playedMs),
@@ -182,6 +226,7 @@ function writeState() {
         playedMs: run.playedMs,
         catalog: catalogKey(),
         serial: run.serial,
+        names: Object.fromEntries(run.names),
         game,
         checkpoint,
       })
@@ -247,9 +292,18 @@ function restoreRun(saved) {
   const playedMs = Number.isFinite(saved?.playedMs) && saved.playedMs >= 0
     ? saved.playedMs
     : Math.max(0, (game.tick ?? 0) * 50)
+  const names = new Map()
+  if (saved?.names && typeof saved.names === 'object' && !Array.isArray(saved.names)) {
+    for (const [key, value] of Object.entries(saved.names)) {
+      const seat = Number(key)
+      const nickname = cleanNickname(value)
+      if (Number.isInteger(seat) && seat > 0 && nickname) names.set(seat, nickname)
+    }
+  }
   const run = {
     id, name, createdAt, lastPlayedAt, playedMs, game,
     serial: restored ? serialFor(game, saved.serial) : 0,
+    names,
     sessions: new Set(),
     idle: new Map(),
   }
@@ -501,6 +555,7 @@ const handler = async (req, res) => {
         playedMs: 0,
         game: fresh(mode),
         serial: 0,
+        names: new Map(),
         sessions: new Set(),
         idle: new Map(),
       }
@@ -565,6 +620,9 @@ const handler = async (req, res) => {
     const token = randomUUID()
     const seat = await chooseSeat(run, Number(url.searchParams.get('seat')))
     if (res.destroyed) return
+    const nickname = cleanNickname(url.searchParams.get('name'))
+    if (nickname) run.names.set(seat, nickname)
+    else run.names.delete(seat)
     const session = { token, run, seat, res }
     connections.set(token, session)
     run.sessions.add(session)

@@ -13,6 +13,7 @@ import { createCamp } from './camp-client.js'
 import { createNet } from './net.js'
 import { createProfile } from './profile.js'
 import { createLobby } from './lobby.js'
+import { createOverview } from './overview.js'
 
 const assets = new URL(import.meta.url).searchParams.get('v')
 const $ = (id) => document.getElementById(id)
@@ -37,6 +38,7 @@ const app = {
   arrows: new Set(),
 }
 let lobby = null
+let overview = null
 let timer
 function toast(msg) {
   clearTimeout(timer)
@@ -90,6 +92,7 @@ function clearRunState() {
   app.type = 0
   app.tool = null
   $('paused').hidden = true
+  $('rosterPanel').hidden = true
   $('camp').hidden = true
   $('camp').classList.remove('playing')
   for (const id of ['deploy', 'journal', 'menu']) {
@@ -282,6 +285,7 @@ function handleSnapshot(snapshot) {
     if (!previous?.camp || !snapshot.camp) resetView()
     app.g = snapshot
     camp.update()
+    overview?.update()
     if (mine?.type === 'ranger' || (snapshot.camp && snapshot.camp.winner !== null)) {
       draft.close()
       app.hero = false
@@ -340,12 +344,14 @@ function handleSnapshot(snapshot) {
     centerOnJoin = false
   }
   hud.update()
+  overview?.update()
   journal.update(previous)
 }
 function handleError() {
   app.online = false
   app.keys.clear()
   if (!app.g) return
+  overview?.update()
   if (app.g.hero.type === 'ranger') camp.update()
   else hud.update()
 }
@@ -363,7 +369,8 @@ const net = createNet(app, {
   onDeleted: handleDeleted,
   onError: handleError,
   toast,
-}, assets)
+}, assets, () => profile.nickname())
+overview = createOverview(app)
 const journal = createJournal(app, view, focus, net.send, toast)
 const camp = createCamp(app, net.send, openRuns)
 const { draft, drafting, openDraft } = createDraft(app, { send: net.send })

@@ -112,6 +112,97 @@ small {
   font-size: 12px;
   margin: 0;
 }
+#rosterPanel {
+  position: fixed;
+  top: calc(var(--edge) + 78px);
+  left: var(--edge);
+  z-index: 1;
+  width: min(218px, 42vw);
+  max-height: min(42vh, 300px);
+  overflow-y: auto;
+  padding: 9px 10px;
+  text-align: left;
+}
+.players-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.players-head strong {
+  color: var(--gold);
+  font: bold 13px Georgia, serif;
+}
+#rosterCount {
+  color: #a7e8ba;
+  font: bold 10px system-ui;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+#rosterPanel.offline #rosterCount { color: #ffb47a; }
+#rosterPanel.offline .player-list { opacity: 0.65; }
+.player-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.player-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 7px;
+  padding: 4px 7px 4px 6px;
+  border-left: 3px solid var(--accent, #a9c1bb);
+  border-radius: 3px;
+  background: #0c181ecc;
+  font: 12px/1.3 system-ui;
+  color: #d3ded7;
+}
+.player-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent, #a9c1bb);
+  box-shadow: 0 0 0 1px #0008;
+}
+.player-name {
+  color: #fff0cd;
+  font: bold 12px system-ui;
+  overflow-wrap: anywhere;
+}
+.player-you {
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: #63ecbf;
+  color: #08221c;
+  font: bold 9px/1.3 system-ui;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-shadow: none;
+}
+.player-role {
+  color: var(--accent, #ffda83);
+  font: bold 11px system-ui;
+}
+.player-state {
+  margin-left: auto;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: #22323a;
+  color: #ffcf86;
+  font: bold 9px/1.4 system-ui;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.player-state.away { color: #aebbb7; background: #1c2a30; }
+.player-state.down { color: #ffb1a4; background: #322023; }
+.player-list li.offline { opacity: 0.72; }
+.player-list li.offline .player-role { color: #a9b9b5; }
+.run-roster { margin-top: 7px; }
 #toast,
 #paused {
   position: fixed;
@@ -475,6 +566,10 @@ dialog::backdrop {
     gap: 7px;
     padding: 10px;
   }
+  #rosterPanel {
+    top: calc(var(--edge) + 64px);
+    width: min(200px, 38vw);
+  }
 }
 @media (max-width: 650px), (max-height: 490px) {
   :root {
@@ -687,6 +782,15 @@ dialog::backdrop {
   #menuButton, #pause { padding: 5px; font-size: 12px; }
   #choices { top: 92px; }
   #threats:not(:empty) { top: 132px; font-size: 11px; }
+  #rosterPanel {
+    top: calc(var(--edge) + 88px);
+    width: min(170px, 36vw);
+    max-height: 34vh;
+    padding: 7px 8px;
+  }
+  .players-head strong { font-size: 12px; }
+  .player-list li { padding: 3px 5px; font-size: 11px; }
+  .player-name, .player-role { font-size: 11px; }
 }
 @media (max-width: 400px) {
   .resources { padding: 4px 6px; }
@@ -759,7 +863,16 @@ dialog::backdrop {
   font: bold 15px system-ui;
   touch-action: none;
 }
-body:has(#camp:not([hidden])) > :not(#world, #camp, dialog, #toast) { visibility: hidden }
+body:has(#camp:not([hidden])) > :not(#world, #camp, dialog, #toast, #rosterPanel) { visibility: hidden }
+body:has(#camp:not([hidden])) #rosterPanel {
+  visibility: visible;
+  z-index: 6;
+  top: 14px;
+  right: 14px;
+  left: auto;
+  width: min(25vw, 230px);
+  max-height: calc(100dvh - 110px);
+}
 #woods { width: 100%; height: 100%; cursor: crosshair }
 #camp.hurt { box-shadow: inset 0 0 90px #c82525 }
 
@@ -859,6 +972,10 @@ body:has(#camp:not([hidden])) #toast { z-index: 6 }
 }
 @media (max-width: 760px) {
   #campMap { top: 112px; left: 50%; transform: translateX(-50%); width: min(86vw, 290px) }
+  body:has(#camp:not([hidden])) #rosterPanel { top: 104px; right: 10px; width: min(34vw, 170px); }
+}
+@media (max-width: 520px) {
+  body:has(#camp:not([hidden])) #rosterPanel { top: 248px; right: 8px; width: min(42vw, 170px); max-height: calc(100dvh - 320px); }
 }
 @media (max-height: 520px) {
   #score { top: 3px; width: min(60vw, 390px); padding: 7px }
@@ -868,6 +985,13 @@ body:has(#camp:not([hidden])) #toast { z-index: 6 }
   #campCard h2 { font-size: 21px; margin: 3px }
   #campCard p { margin: 4px; font-size: 13px }
   #campFoot { bottom: 3px }
+  body:has(#camp:not([hidden])) #rosterPanel {
+    top: 3px;
+    right: 6px;
+    width: min(18vw, 130px);
+    max-height: calc(100dvh - 60px);
+    padding: 6px;
+  }
 }
 
 @media (max-width: 520px) {

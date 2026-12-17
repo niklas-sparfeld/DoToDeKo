@@ -1,4 +1,6 @@
 // Run lobby: list running and saved runs, create, rename, delete and join them.
+import { renderPlayerList } from './roster.js'
+
 const $ = (id) => document.getElementById(id)
 const modeLabels = {
   journey: 'Journey',
@@ -149,6 +151,13 @@ export function createLobby({ profile, onJoin }) {
       meta.append(item)
     }
     main.append(top, mode, meta)
+    if (running && run.roster?.length) {
+      const roster = document.createElement('ul')
+      roster.className = 'player-list run-roster'
+      roster.setAttribute('aria-label', 'Players in this run')
+      renderPlayerList(roster, run.roster)
+      main.append(roster)
+    }
 
     const actions = document.createElement('div')
     actions.className = 'run-actions'
