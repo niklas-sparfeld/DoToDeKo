@@ -1,12 +1,12 @@
 {
-  "builder":{"name":"Builder","color":"#e6aa36","hp":180,"armor":30,"speed":0.24,"attack":4,"magic":0,"range":2.5,"delay":20,"size":2.2},
+  "builder":{"name":"Builder","description":"A steady craftsperson who turns recovered plans into towers.","color":"#e6aa36","hp":180,"armor":30,"speed":0.24,"attack":4,"magic":0,"range":2.5,"delay":20,"size":2.2},
   "leveling":{"levelsPerArea":4,"xpBase":100,"xpStep":40,"xpRange":12,"overLevelScale":0.4,"minXpScale":0.05,"benchXpShare":0.8},
   "heroes":[
-    {"name":"Rowan","color":"#26968a","hp":105,"armor":0,"speed":0.25,"attack":8,"magic":0,"range":3.6,"delay":13,"size":2.5,
+    {"name":"Rowan","description":"A keen-eyed archer who slows and snares pursuers.","color":"#26968a","hp":105,"armor":0,"speed":0.25,"attack":8,"magic":0,"range":3.6,"delay":13,"size":2.5,
       "growth":{"hp":14,"attack":2,"magic":0,"armor":1},"skills":["pin","vault","bola","arrowstorm"]},
-    {"name":"Vela","color":"#9563b7","hp":85,"armor":0,"speed":0.25,"attack":0,"magic":13,"range":4.2,"delay":20,"size":2.5,
+    {"name":"Vela","description":"A mage who draws enemies together and holds them there.","color":"#9563b7","hp":85,"armor":0,"speed":0.25,"attack":0,"magic":13,"range":4.2,"delay":20,"size":2.5,
       "growth":{"hp":9,"attack":0,"magic":2,"armor":1},"skills":["singularity","blink","hex","blackstar"]},
-    {"name":"Bram","color":"#ca6637","hp":150,"armor":25,"speed":0.2,"attack":10,"magic":0,"range":1.6,"delay":12,"size":2.5,
+    {"name":"Bram","description":"A heavy-armoured Warden who shields his companions.","color":"#ca6637","hp":150,"armor":25,"speed":0.2,"attack":10,"magic":0,"range":1.6,"delay":12,"size":2.5,
       "growth":{"hp":15,"attack":1,"magic":0,"armor":1},"skills":["hook","bulwark","leap","earthshatter"]}
   ],
   "skills":{

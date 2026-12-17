@@ -101,8 +101,9 @@ export function createDraft(app, { send }) {
       const taken = type !== -1 && g.party.find(p => p.type === type && p.player !== app.seat)
       const owner = taken && g.run?.roster.find(p => p.seat === taken.player)
       const swap = owner?.online && (owner.bot || h.player)
-      const detail = stats.hp + ' HP · ' + (type === -1 ? (g.discovered === 0 ? 'Investigate the outpost to recover plans' : 'Build, upgrade and repair') :
-        stats.range + ' range · ' + stats.skills.slice(0, 2).map(id => rules.loadouts.skills[id].name).join(' / '))
+      const detail = stats.description || (type === -1
+        ? (g.discovered === 0 ? 'Investigate the outpost to recover plans' : 'Build, upgrade and repair')
+        : stats.skills.slice(0, 2).map(id => rules.loadouts.skills[id].name).join(' / '))
       card(stats.name, detail, stats.color, swap ? (owner.bot ? 'Take over' : 'Request swap') : taken ? 'Taken' : mine ? 'Yours' : type === -1 ? '∞' : 'Open',
         swap ? () => {
           send('swapRole', null, { target: taken.player, type })

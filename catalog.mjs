@@ -177,9 +177,10 @@ export function validate(config) {
     overLevelScale: number(0.05, 0.95), minXpScale: number(0.01, 1),
     benchXpShare: number(0, 1),
   })
-  check('builder', l.builder, { name, color, size, ...body, ...hit })
-  const growth = { hp: int, attack: int, magic: int, armor: int, delay: int, range: number(0, 100), radius: number(0, 100) }
   const optional = (rule) => (v) => v === undefined || rule(v)
+  const characterDescription = optional((v) => typeof v === 'string' && v.length <= 160)
+  check('builder', l.builder, { name, description: characterDescription, color, size, ...body, ...hit })
+  const growth = { hp: int, attack: int, magic: int, armor: int, delay: int, range: number(0, 100), radius: number(0, 100) }
   const effectGrowth = optional(number(0, 1000))
   const icons = ['bolt', 'burst', 'slam', 'eclipse', 'dash', 'well', 'hex', 'storm', 'hook', 'shield', 'star', 'shatter']
   const skillGrowth = {
@@ -221,6 +222,7 @@ export function validate(config) {
   l.heroes.forEach((h, i) =>
     check('hero ' + i, h, {
       name,
+      description: characterDescription,
       color,
       ...body,
       ...hit,
