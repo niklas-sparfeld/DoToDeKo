@@ -3,6 +3,7 @@ import { readCatalog } from './catalog.mjs'
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { createServer as createHttpServer } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
+import { isIP } from 'node:net'
 import { loadEnvFile, prepareTls } from './cert.mjs'
 import { readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
@@ -30,7 +31,13 @@ if (AUTH_ENABLED && !PASSWORD) {
   console.error('Set BRAMBLEWATCH_PASSWORD in the environment or .env before using --lan, --https or --auth.')
   process.exit(1)
 }
-if (AUTH_ENABLED && PASSWORD.length < 8) console.warn('BRAMBLEWATCH_PASSWORD is shorter than 8 characters')
+if (AUTH_ENABLED && PASSWORD.length < 8) {
+  console.error('BRAMBLEWATCH_PASSWORD must be at least 8 characters.')
+  process.exit(1)
+}
+const allowedHosts = new Set()
+const configuredHost = (process.env.BRAMBLEWATCH_HOST ?? '').trim().toLowerCase().replace(/\.$/, '')
+if (configuredHost) allowedHosts.add(configuredHost)
 const RETREAT_DELAY_MS = envDelay('BRAMBLEWATCH_RETREAT_MS', 5000)
 const RELEASE_DELAY_MS = envDelay('BRAMBLEWATCH_RELEASE_MS', 10000)
 const STATE_VERSION = 4
@@ -113,8 +120,33 @@ function sendLoginPage(res, status, error = '') {
   res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
   res.end(loginPage(error))
 }
+function hostName(value) {
+  if (typeof value !== 'string') return null
+  const host = value.trim().toLowerCase()
+  if (!host || host.length > 255) return null
+  if (host.startsWith('[')) {
+    const close = host.indexOf(']')
+    if (close < 0) return null
+    const address = host.slice(1, close)
+    if (isIP(address) !== 6) return null
+    const rest = host.slice(close + 1)
+    if (rest && !/^:\d{1,5}$/.test(rest)) return null
+    return address
+  }
+  const colon = host.indexOf(':')
+  const name = colon < 0 ? host : host.slice(0, colon)
+  const port = colon < 0 ? '' : host.slice(colon + 1)
+  if (port && !/^\d{1,5}$/.test(port)) return null
+  if (!/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(name)) return null
+  return name
+}
+function allowedRequestHost(req) {
+  const name = hostName(req.headers.host)
+  if (!name) return false
+  return name === 'localhost' || isIP(name) !== 0 || allowedHosts.has(name)
+}
 function requestOrigin(req) {
-  return (req.socket.encrypted ? 'https' : 'http') + '://' + req.headers.host
+  return (req.socket.encrypted ? 'https' : 'http') + '://' + String(req.headers.host ?? '').trim().toLowerCase()
 }
 function sameOrigin(req) {
   const origin = req.headers.origin
@@ -465,12 +497,13 @@ const importMap = '<script type="importmap">' + JSON.stringify({
     Object.keys(files).filter(path => path.endsWith('.js')).map(path => [path, path + '?v=' + assets]),
   ),
 }) + '</script>'
-const handler = async (req, res) => {
+const route = async (req, res) => {
   const reply = (status, msg) => {
     res.writeHead(status)
     res.end(msg)
   }
-  const url = new URL(req.url, 'http://' + (req.headers.host ?? '127.0.0.1'))
+  const url = new URL(req.url, 'http://localhost')
+  if (!allowedRequestHost(req)) return reply(400, 'Bad host')
   if (req.method === 'POST' && url.pathname === '/login') {
     if (!AUTH_ENABLED) {
       res.writeHead(303, { Location: '/' })
@@ -702,6 +735,16 @@ const handler = async (req, res) => {
   }
   res.end(await readFile(file))
 }
+const handler = (req, res) => {
+  route(req, res).catch(error => {
+    try {
+      if (!res.headersSent) {
+        res.writeHead(400)
+        res.end('Bad request')
+      } else if (!res.writableEnded) res.end()
+    } catch {}
+  })
+}
 const argValue = flag => {
   const index = args.indexOf(flag)
   const value = index === -1 ? undefined : args[index + 1]
@@ -722,6 +765,7 @@ if (httpsRequested) {
     console.error('Could not start HTTPS: ' + error.message)
     process.exit(1)
   }
+  allowedHosts.add(tls.host)
   server = createHttpsServer({ key: tls.key, cert: tls.cert }, handler)
 } else {
   server = createHttpServer(handler)

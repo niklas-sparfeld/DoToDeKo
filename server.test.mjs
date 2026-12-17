@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import http from 'node:http'
+import net from 'node:net'
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -307,6 +308,67 @@ test('exposed modes require BRAMBLEWATCH_PASSWORD', async () => {
     })
   }
   rmSync(dir, { recursive: true, force: true })
+})
+
+test('exposed modes reject a short password', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  await new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ['server.mjs', '--auth'], {
+      cwd: root,
+      env: {
+        ...process.env,
+        PORT: '0',
+        BRAMBLEWATCH_STATE: stateFile,
+        BRAMBLEWATCH_ENV_FILE: stateFile + '.env',
+        BRAMBLEWATCH_PASSWORD: '1234',
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    let error = ''
+    child.stderr.setEncoding('utf8')
+    child.stderr.on('data', chunk => { error += chunk })
+    child.once('exit', code => {
+      try {
+        assert.notEqual(code, 0)
+        assert.match(error, /at least 8 characters/)
+        resolve()
+      } catch (failure) {
+        reject(failure)
+      }
+    })
+    child.once('error', reject)
+    setTimeout(() => child.kill('SIGKILL'), 3000).unref()
+  })
+  rmSync(dir, { recursive: true, force: true })
+})
+
+test('server rejects invalid and unknown Host headers without crashing', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server
+  try {
+    server = await startServer(stateFile)
+    const raw = request => new Promise((resolve, reject) => {
+      const socket = net.connect(server.port, '127.0.0.1', () => socket.write(request))
+      let data = ''
+      socket.setEncoding('utf8')
+      socket.on('data', chunk => { data += chunk })
+      socket.on('end', () => resolve(data))
+      socket.on('error', reject)
+    })
+    const malformed = await raw('GET /runs HTTP/1.1\r\nHost: [\r\nConnection: close\r\n\r\n')
+    assert.match(malformed, /^HTTP\/1\.1 400/)
+    const unknown = await raw('GET /runs HTTP/1.1\r\nHost: evil.example\r\nConnection: close\r\n\r\n')
+    assert.match(unknown, /^HTTP\/1\.1 400/)
+    assert.equal(server.child.exitCode, null)
+    const page = await fetch('http://127.0.0.1:' + server.port + '/')
+    assert.equal(page.status, 200)
+    await page.text()
+  } finally {
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('server persists a run and its tab seats across restarts', async () => {
