@@ -752,3 +752,70 @@ dialog::backdrop {
   #roster button { padding: 8px }
   #roster small { font-size: 12px }
 }
+
+#camp {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  background: #192e27;
+  font: bold 15px system-ui;
+  touch-action: none;
+}
+#woods { width: 100%; height: 100%; cursor: crosshair }
+#camp.hurt { box-shadow: inset 0 0 90px #c82525 }
+#camp.hurt canvas { opacity: .75 }
+#score, #campCard, #reticle, #campFoot {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+}
+#score {
+  top: 14px;
+  width: min(94vw, 390px);
+  pointer-events: none;
+  letter-spacing: 1px;
+}
+#score > div:first-child, #campFoot { display: flex; align-items: center; justify-content: space-between }
+#teal { color: #51f8d6 }
+#red { color: #ff8475 }
+.flagTrack { height: 5px; background: #0c171c; margin: 8px 0 5px }
+#flagFill { display: block; height: 100% }
+#campCard {
+  top: 55%;
+  transform: translate(-50%, -50%);
+  width: min(430px, 94vw);
+  max-height: 60vh;
+  overflow: auto;
+  padding: 23px;
+}
+#campCard h2 { font: bold 32px Georgia; margin: 8px 0 }
+#campCard small, #campCard button { color: var(--gold); letter-spacing: 1px }
+#campCard p { font: 500 15px/1.5 system-ui; margin: 10px 0 18px }
+#campFoot { bottom: 14px; width: min(95vw, 560px); gap: 7px }
+#soldier { flex: 1 }
+#reticle { top: 50%; transform: translate(-50%, -50%); font: bold 28px monospace; text-shadow: 0 1px 3px #000; pointer-events: none }
+#touchPad, #trigger { display: none; touch-action: none }
+body:has(#camp:not([hidden])) #toast { z-index: 6 }
+@media (pointer: coarse) {
+  #camp.playing :is(#touchPad, #trigger) {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    bottom: 90px;
+    background: #14273199;
+    border: 2px solid #fff9;
+    border-radius: 50%;
+    width: 78px;
+    height: 78px;
+    right: 6%;
+  }
+  #camp.playing #touchPad { left: 6%; font-size: 34px; width: 100px; height: 100px }
+}
+@media (max-height: 520px) {
+  #score { top: 3px; padding: 7px }
+  #campCard { top: 50%; max-height: 56vh; padding: 10px }
+  #campCard h2 { font-size: 21px; margin: 3px }
+  #campCard p { margin: 4px; font-size: 13px }
+  #campFoot { bottom: 3px }
+}

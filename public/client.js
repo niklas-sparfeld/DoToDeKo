@@ -7,6 +7,7 @@ import { camera } from './camera.js'
 import { areas, createDraft } from './draft.js'
 import { createHud } from './hud.js'
 import { createInput } from './input.js'
+import { createCamp } from './camp-client.js'
 import { createNet } from './net.js'
 
 const assets = new URL(import.meta.url).searchParams.get('v')
@@ -155,6 +156,11 @@ function render(now) {
   const speed = (Math.min(50, now - previous) * 0.62) / view.z
   previous = now
   const g = app.g, hero = app.hero, pointer = app.pointer, drag = app.drag
+  if (g?.camp) {
+    camp.render(now)
+    requestAnimationFrame(render)
+    return
+  }
   if ((hero || g?.hero.player) && app.keys.has(' ') && !help.open && !ended()) {
     view.focus(g.hero.a, g.hero.b)
   } else if (!drag && !help.open) {
@@ -231,7 +237,16 @@ function handleSnapshot(snapshot) {
   if (mine?.skipped && mine.skipped !== app.g?.hero.skipped) toast('Order skipped · ' + mine.reason)
   snapshot.hero = mine ?? { active: false, respawn: 0, type: 0 }
   const previous = app.g
-  const changed = !previous || previous.mode !== snapshot.mode || previous.frontier !== snapshot.frontier ||
+  if (snapshot.camp || previous?.camp) {
+    if (!previous?.camp || !snapshot.camp) resetView()
+    app.g = snapshot
+    camp.update()
+    if (snapshot.camp) {
+      draft.close()
+      return
+    }
+  }
+  const changed = !!previous?.camp || !previous || previous.mode !== snapshot.mode || previous.frontier !== snapshot.frontier ||
     previous.hero.player !== mine?.player || previous.hero.type !== snapshot.hero.type ||
     previous.reward !== snapshot.reward || (ended() && snapshot.phase === 'plan')
   app.hero = !!mine && mine.type !== -1
@@ -281,7 +296,8 @@ function handleSnapshot(snapshot) {
 function handleError() {
   app.online = false
   app.keys.clear()
-  hud.update()
+  if (app.g?.camp) camp.update()
+  else hud.update()
 }
 
 const net = createNet(app, {
@@ -292,6 +308,7 @@ const net = createNet(app, {
   onError: handleError,
   toast,
 }, assets)
+const camp = createCamp(app, net.send, openRuns)
 const { draft, drafting, openDraft } = createDraft(app, { send: net.send })
 const hud = createHud(app, { send: net.send, toast, help, draft, drafting, openDraft })
 hud.setupSkillSlots()

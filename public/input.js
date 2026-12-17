@@ -57,7 +57,7 @@ export function createInput(app, api) {
   let focusOnRelease = false
   document.onkeydown = (e) => {
     const g = app.g, hero = app.hero
-    if (!g || help.open || draft.open || $('modes').open || $('menu').open) return
+    if (!g || g.camp || help.open || draft.open || $('modes').open || $('menu').open) return
     const raw = e.key.toLowerCase()
     const code = /^Key([A-Z])$/.exec(e.code)?.[1]?.toLowerCase()
     const k = actionKeys.includes(raw) ? raw : actionKeys.includes(code) ? code : raw

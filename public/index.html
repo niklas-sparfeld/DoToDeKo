@@ -10,7 +10,7 @@
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="/style.css" />
   <canvas id="world" aria-hidden="true"></canvas>
-  <canvas id="map" aria-label="Mosswood Pass battlefield"></canvas>
+  <canvas id="map" aria-label="Journey battlefield"></canvas>
   <header>
     <div class="panel resources" aria-label="Resources">
       <div class="purse">
@@ -88,11 +88,11 @@
       Deploy as a builder or claim a unique hero at the round start. Press H to redeploy and choose another role.
       During planning the switch is immediate; during combat it costs a life and a five-second respawn wait.
       Right-click to move or attack. Hold Space to follow. Waves and sieges start automatically when the countdown ends.
-      Defend Mosswood Pass for four waves to open the forest.
+      Defend the Ravine from the ridges for four waves, then build a maze in Mosswood Pass for four more.
       In the ruins, escort teal creeps past the red towers. Break the towers in order, then destroy
       the red nexus to advance. Enemy deaths there grant shared gold; each siege pays full bounty up to a budget, then extra bounty is scaled down.
       Builders can use two gold pads and click damaged friendly structures to repair them for 5 gold.
-      In the Ravine build on the green ridges along the fixed road. After four waves another forest opens.
+      After the siege, capture the flag at Timberwatch. Hold it for 30 seconds in total to reach the next Ravine.
       Pan across the connected road and right-click anywhere to walk there. Drag the strip above
       the minimap to look across the journey. The teal dot marks your position. Space follows you.
       The whole journey is one growing map with shared gold, health and defenses; new land is revealed at each frontier.
@@ -149,7 +149,7 @@
     <p id="runInfo"></p>
     <div class="menu-list">
       <button id="restart">Restart run<small>Start this run over for everyone.</small></button>
-      <button id="newRun">Choose a run<small>Start Journey or an endless mode.</small></button>
+      <button id="newRun">Choose a run<small>Start Journey, an endless mode or a flag battle.</small></button>
       <button id="howTo">How to play<small>Controls, towers, heroes and items.</small></button>
     </div>
     <form method="dialog"><button>Resume</button></form>
@@ -157,12 +157,35 @@
   <dialog id="modes">
     <h2>Choose a run</h2>
     <p>Starting a run replaces the current game for everyone.</p>
-    <button data-mode="journey">Journey<small>Defend Mosswood, siege the ruins and hold the Ravine. Earn a relic at each crossing.</small></button>
+    <button data-mode="journey">Journey<small>Ravine → Mosswood maze → Sunken Road siege → Timberwatch flag battle.</small></button>
+    <button data-mode="ravine">Endless ravine<small>Hold a winding road from the ridges on both sides.</small></button>
     <button data-mode="forest">Endless defense<small>Build together against increasingly tough waves.</small></button>
     <button data-mode="ruins">Endless ruins<small>Escort your creeps and break the enemy nexus.</small></button>
-    <button data-mode="ravine">Endless ravine<small>Hold a winding road from the ridges on both sides.</small></button>
+    <button data-mode="camp">Timberwatch · Capture the flag<small>First person · 5 vs 5 · Take control of the forest camp.</small></button>
     <form method="dialog"><button>Cancel</button></form>
   </dialog>
+  <section id="camp" hidden>
+    <canvas id="woods" aria-label="Timberwatch battlefield"></canvas>
+    <div id="score" class="panel">
+      <div><b id="teal"></b> ⚑ TIMBERWATCH <b id="red"></b></div>
+      <div class="flagTrack"><i id="flagFill"></i></div>
+      <small id="control"></small>
+    </div>
+    <div id="reticle">+</div>
+    <div id="campCard" class="panel">
+      <small>5 VS 5　 /　 CAPTURE THE FLAG</small>
+      <h2 id="campTitle"></h2>
+      <p id="orders"></p>
+      <button id="enlist"></button>
+    </div>
+    <div id="campFoot">
+      <span class="panel" id="soldier"></span>
+      <button id="freeze">Pause</button>
+      <button id="leave">Runs</button>
+    </div>
+    <div id="touchPad">✥</div>
+    <button id="trigger">Fire</button>
+  </section>
   <!-- The server injects a versioned import map here. -->
   <script type="module" src="/client.js"></script>
 </html>
