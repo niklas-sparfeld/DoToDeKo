@@ -1,6 +1,6 @@
 import {
-  rules, waves, currentWave, waveSize, waveSummary, heroStats, skillDef, skillRank, skillRankLevel, levelOf,
-  xpForLevel, xpScale, expectedLevel, laneGoldScale,
+  rules, waves, currentWave, waveSize, waveSummary, heroStats, heroAttackDamage, heroAttackSpeed,
+  skillDef, skillRank, skillRankLevel, levelOf, xpForLevel, xpScale, expectedLevel, laneGoldScale,
 } from './config.js'
 import { lightHud } from './light-ui.js'
 import { areaName, pending, towerLimit } from './expedition.js'
@@ -346,6 +346,14 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       ? h.points + ' skill point' + (h.points === 1 ? '' : 's') : ''
     $('xpTrack').hidden = !isHero
     $('xpLabel').hidden = !isHero
+    const showCombat = isHero && !!rules.loadouts.heroes[h.type]
+    $('combatStats').hidden = !showCombat
+    if (showCombat) {
+      const stats = heroStats(h)
+      $('attackDamage').textContent = heroAttackDamage(h)
+      $('attackSpeed').textContent = heroAttackSpeed(h, g).toFixed(2) + '/s'
+      $('attackRange').textContent = stats.range
+    }
     if (isHero) {
       const need = xpForLevel(level)
       const xp = h.xp ?? 0

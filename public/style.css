@@ -448,6 +448,30 @@ button:disabled {
   font-size: 10px;
   margin-top: -2px;
 }
+.vitals-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin-top: 1px;
+  padding-top: 6px;
+  border-top: 1px solid #74624466;
+}
+.vitals-stats span {
+  display: grid;
+  gap: 3px;
+  justify-items: center;
+}
+.vitals-stats small {
+  font: 700 8px/1 system-ui;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #9fb0aa;
+}
+.vitals-stats b {
+  font: 700 12px/1 system-ui;
+  color: #fff0cd;
+  font-variant-numeric: tabular-nums;
+}
 .buffs {
   margin-top: 2px;
   font: 700 10px/1.3 system-ui;

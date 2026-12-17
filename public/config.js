@@ -384,6 +384,18 @@ export function heroSpeed(h) {
   const base = heroStats(h).speed
   return (h.hasteTicks ?? 0) > 0 ? base * (1 + (h.haste ?? 0) / 100) : base
 }
+export function heroAttackDamage(h) {
+  const stats = heroStats(h)
+  const boost = (h.boostTicks ?? 0) > 0 ? h.boost ?? 0 : 0
+  const gear = rules.loadouts.items[h.item] ?? {}
+  const attack = stats.attack || boost ? Math.max(0, stats.attack + boost) + (gear.attack ?? 0) : 0
+  const magic = stats.magic ? stats.magic + (gear.magic ?? 0) : 0
+  return attack + magic
+}
+export function heroAttackSpeed(h, g) {
+  const delay = Math.max(3, heroStats(h).delay - buffTotal(g, 'strike'))
+  return 20 / delay
+}
 export const skill = (h, slot = 0) => rankedSkill(skillDef(h, slot), Math.max(1, skillRank(h, slot)))
 export function buffTotal(g, key) {
   const found = g?.exploration?.found
