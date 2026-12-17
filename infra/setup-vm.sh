@@ -40,7 +40,8 @@ if [ -d "$root/.certs" ]; then
   '
 fi
 
-if [ -f "$root/.bramblewatch-state.json" ]; then
+# Copy game state only on first setup; never overwrite the live VM's state on a rerun.
+if [ -f "$root/.bramblewatch-state.json" ] && ! vm sudo test -f /srv/bramblewatch/data/state.json; then
   limactl copy "$root/.bramblewatch-state.json" "$instance:/tmp/bramblewatch-state.json"
   vm sudo install -o bramble -g bramble -m 600 /tmp/bramblewatch-state.json /srv/bramblewatch/data/state.json
   vm rm -f /tmp/bramblewatch-state.json
@@ -68,9 +69,17 @@ if command -v opencode >/dev/null 2>&1; then
   '
 fi
 
+# Only the systemd opencode.service (127.0.0.1:4096) should run; keep the
+# interactive background service disabled so pairing/CLI calls use it.
+vm sudo -u bramble -H env HOME=/home/bramble bash -c '
+  cd /home/bramble
+  opencode service set disabled true >/dev/null 2>&1 || true
+  opencode service stop >/dev/null 2>&1 || true
+'
+
 vm sudo systemctl daemon-reload
 vm sudo systemctl restart opencode.service opencode-proxy.service
-vm sudo systemctl enable --now bramblewatch.service
+vm sudo systemctl enable --now bramblewatch.service opencode-proxy-reload.path
 echo
 echo "Deploy key (add to GitHub repo Settings -> Deploy keys, allow write access):"
 vm sudo cat /home/bramble/.ssh/id_ed25519.pub

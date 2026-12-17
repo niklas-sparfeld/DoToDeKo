@@ -14,6 +14,14 @@ The shared server, the sandboxed OpenCode web UI and the git checkout all live i
 
 Game users reach the game at `https://bramblewatch.sparfeld.eu:8443` and the OpenCode web UI at `https://bramblewatch.sparfeld.eu:8444`. Public access requires the router to forward host ports 8443 and 8444 to this Mac, as 8443 already is.
 
+To sign a browser in for the first time, open the UI with the password once (URL-encode special characters):
+
+```text
+https://bramblewatch.sparfeld.eu:8444/?password=<BRAMBLEWATCH_PASSWORD>
+```
+
+The UI stores the token and strips the query; afterwards plain `https://bramblewatch.sparfeld.eu:8444/` works in that browser. HTTP Basic auth also works with username `opencode` and the same password. OpenCode's interactive background service is disabled inside the VM so only `opencode.service` (`127.0.0.1:4096`) runs; `opencode pair` is not used.
+
 ## Deploying changes
 
 From the host checkout (after integrating into `main` and pushing):
@@ -65,12 +73,15 @@ limactl start bramblewatch
 OpenCode web UI logs show the password-protected server URL locally at `http://127.0.0.1:4096`; from the host use `limactl tunnel` or `limactl shell` to check it. For a host-side check of the proxied UI:
 
 ```bash
-curl -k -u "opencode:$BRAMBLEWATCH_PASSWORD" https://bramblewatch.sparfeld.eu:8444/api/info
+pw=$(sed -n 's/^BRAMBLEWATCH_PASSWORD=//p' .env | head -n 1)
+curl --resolve bramblewatch.sparfeld.eu:8444:127.0.0.1 -u "opencode:$pw" https://bramblewatch.sparfeld.eu:8444/api/info
 ```
 
-(Or temporarily use `--resolve bramblewatch.sparfeld.eu:8444:127.0.0.1` if NAT hairpinning is unavailable.)
+(`--resolve` avoids relying on NAT hairpinning; from outside the LAN the normal hostname works once port 8444 is forwarded.)
 
-To back up the authoritative state:
+The `opencode-proxy-reload.path` systemd unit restarts Caddy when `cert.mjs` atomically replaces the certificate, so renewals are picked up automatically.
+
+To back up the authoritative state (the host `.bramblewatch-state.json` is now only a stale pre-migration copy; `setup-vm.sh` copies state only when the VM has none):
 
 ```bash
 limactl copy bramblewatch:/srv/bramblewatch/data/state.json .bramblewatch-state.json

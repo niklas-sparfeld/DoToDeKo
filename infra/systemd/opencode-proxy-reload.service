@@ -1,0 +1,6 @@
+[Unit]
+Description=Reload the OpenCode HTTPS proxy
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl restart opencode-proxy.service

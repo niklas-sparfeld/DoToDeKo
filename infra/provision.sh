@@ -41,6 +41,8 @@ chmod 600 /home/bramble/.ssh/id_ed25519 /home/bramble/.ssh/known_hosts
 install -m 644 /srv/bramblewatch/app/infra/systemd/bramblewatch.service /etc/systemd/system/bramblewatch.service
 install -m 644 /srv/bramblewatch/app/infra/systemd/opencode.service /etc/systemd/system/opencode.service
 install -m 644 /srv/bramblewatch/app/infra/systemd/opencode-proxy.service /etc/systemd/system/opencode-proxy.service
+install -m 644 /srv/bramblewatch/app/infra/systemd/opencode-proxy-reload.path /etc/systemd/system/opencode-proxy-reload.path
+install -m 644 /srv/bramblewatch/app/infra/systemd/opencode-proxy-reload.service /etc/systemd/system/opencode-proxy-reload.service
 install -m 755 /srv/bramblewatch/app/infra/bramble-deploy /usr/local/bin/bramble-deploy
 install -o bramble -g bramble -m 644 /srv/bramblewatch/app/infra/Caddyfile /srv/bramblewatch/config/Caddyfile
 
@@ -52,4 +54,4 @@ chmod 440 /etc/sudoers.d/bramble-deploy
 # The stock caddy unit listens on port 80; only our 8444 proxy is used.
 systemctl disable --now caddy.service 2>/dev/null || true
 systemctl daemon-reload
-systemctl enable bramblewatch.service opencode.service opencode-proxy.service
+systemctl enable bramblewatch.service opencode.service opencode-proxy.service opencode-proxy-reload.path

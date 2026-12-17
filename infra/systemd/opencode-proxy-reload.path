@@ -1,0 +1,9 @@
+[Unit]
+Description=Reload the OpenCode HTTPS proxy when the certificate changes
+
+[Path]
+PathChanged=/srv/bramblewatch/certs/bramblewatch.sparfeld.eu/fullchain.pem
+Unit=opencode-proxy-reload.service
+
+[Install]
+WantedBy=multi-user.target
