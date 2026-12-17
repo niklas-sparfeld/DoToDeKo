@@ -251,7 +251,8 @@ function openVerge(map) {
   }
   // Keep the approach to each forest gate narrow.
   if (forest) for (const col of [0, W - 1])
-    for (const row of [1, 13]) clear(row * W + col, W, col ? -1 : 1, 7, 2)
+    for (const row of [1, 5, 12, 16])
+      clear(row * W + col, W, col ? -1 : 1, 4, 1)
 }
 
 function generateTerrain(map, r, savedLane) {
@@ -331,8 +332,9 @@ function generateElevation(map) {
   for (let row = 0; row < H; row++) {
     for (const side of [0, 1]) {
       const foot = 1 + Math.floor(3 * valueNoise(map.seed, side, row / 1.8))
-      for (let j = 0; j < foot; j++)
-        map.elevation[row * W + (side ? W - 1 - j : j)] = 0
+      const shelf = foot + Math.floor(3 * valueNoise(map.seed + 1, side, row / 2.5))
+      for (let j = 0; j < shelf; j++)
+        map.elevation[row * W + (side ? W - 1 - j : j)] = j < foot ? 0 : 1
     }
   }
   for (let id = 0; id < map.lane.length; id++) if (map.lane[id]) map.elevation[id] = 0
