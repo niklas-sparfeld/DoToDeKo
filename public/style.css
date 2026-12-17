@@ -724,7 +724,18 @@ dialog::backdrop {
 #tooltip {
   bottom: calc(100% + 7px);
 }
-#choices,
+.top-center {
+  position: fixed;
+  top: calc(var(--edge) + 77px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: 96vw;
+  pointer-events: none;
+}
 #inspect {
   position: fixed;
   left: 50%;
@@ -733,12 +744,11 @@ dialog::backdrop {
   text-shadow: 0 1px 2px black;
 }
 #choices {
-  top: calc(var(--edge) + 77px);
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 9px;
-  max-width: 96vw;
+  max-width: 100%;
   flex-wrap: wrap;
   width: max-content;
   padding: 5px 8px 5px 12px;
@@ -746,6 +756,9 @@ dialog::backdrop {
   border: 1px solid var(--brass);
   border-radius: 5px;
   box-shadow: 0 2px 8px #0007;
+  font: bold 13px system-ui;
+  text-shadow: 0 1px 2px black;
+  pointer-events: auto;
 }
 #choices:empty {
   display: none;
@@ -795,8 +808,10 @@ dialog::backdrop {
   top: 25%;
 }
 @media (max-width: 900px), (max-height: 490px) {
-  #choices {
+  .top-center {
     top: 72px;
+  }
+  #choices {
     font-size: 11px;
   }
   #choices button {
@@ -808,10 +823,6 @@ dialog::backdrop {
   }
 }
 #threats:not(:empty) {
-  position: fixed;
-  top: calc(var(--edge) + 120px);
-  left: 50%;
-  transform: translateX(-50%);
   pointer-events: none;
   padding: 5px 12px;
   color: #ffe599;
@@ -929,8 +940,8 @@ dialog::backdrop {
   .wave small { display: inline; margin-left: 6px; font-size: 11px; }
   #help { height: 28px; width: 28px; }
   #menuButton, #startWave { padding: 5px; font-size: 12px; }
-  #choices { top: 92px; }
-  #threats:not(:empty) { top: 132px; font-size: 11px; }
+  .top-center { top: 92px; }
+  #threats:not(:empty) { font-size: 11px; }
   #rosterPanel {
     width: min(400px, 94vw);
     max-height: min(74dvh, 520px);

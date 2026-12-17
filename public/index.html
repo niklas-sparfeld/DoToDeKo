@@ -30,12 +30,14 @@
       ><button id="menuButton" disabled>Menu ▾</button><button id="help" aria-label="How to play">?</button>
     </div>
   </header>
-  <div id="threats"></div>
+  <div class="top-center">
+    <nav id="choices" aria-label="Loadout"></nav>
+    <div id="threats"></div>
+  </div>
   <aside id="rosterPanel" class="panel" aria-label="Players" hidden>
     <div class="players-head"><strong>Players</strong><span id="rosterCount"></span><button id="closeParty" aria-label="Close players">×</button></div>
     <ul id="rosterList" class="player-list"></ul>
   </aside>
-  <nav id="choices" aria-label="Loadout"></nav>
   <div id="inspect" hidden></div>
   <div id="mapHover" class="map-hover" hidden></div>
   <div class="hud-left">
