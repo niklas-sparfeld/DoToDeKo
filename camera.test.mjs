@@ -5,6 +5,7 @@ import { regionX } from './public/world.js'
 import {
   localView, center, surfaceCenter, tile, camera, width, height, project, ground, pickEnemy, heroPlates,
   minimapTransform, localMinimapTransform, minimapFocus, worldRegion, overviewMargin, minimapTilt,
+  overviewTransform, overviewZoomMin,
 } from './public/camera.js'
 
 test('all tile centers and inner diamond edges pick the right tile', () => {
@@ -217,6 +218,62 @@ test('minimap zoom, pan and rotation reuse the camera projection and overview ma
     const [a, b] = full.point(u, v)
     assert.ok(a >= 20 - 1e-6 && a <= 900 + 1e-6)
     assert.ok(b >= 100 - 1e-6 && b <= 550 + 1e-6)
+  }
+})
+
+test('fit frames every revealed journey sector after rotation', () => {
+  for (const [w, h] of [[1280, 800], [390, 844]]) {
+    const view = camera(w, h)
+    view.setFrontier(4)
+    view.focus((4 * W - 1) / 2, (H - 1) / 2)
+    view.rotate(0.4, 0.9)
+    view.zoom(view.fitScale())
+    for (const u of [-0.5, 4 * W - 0.5]) for (const v of [-0.5, H - 0.5]) {
+      const [a, b] = view.project(u, v)
+      assert.ok(Math.abs(a - view.a) * view.z <= w / 2)
+      assert.ok(Math.abs(b - view.b) * view.z <= h / 2)
+    }
+  }
+})
+test('zooming out fades into the overview and rotating keeps the overview fit', () => {
+  const view = camera(1280, 800)
+  view.focus((W - 1) / 2, (H - 1) / 2)
+  const fit = view.tacticalFit()
+  assert.ok(fit > 0 && fit < 1)
+  view.zoom(fit * 1.2)
+  assert.equal(view.overviewMix(), 0)
+  view.zoom(fit * 1.05)
+  assert.ok(view.overviewMix() > 0 && view.overviewMix() < 1)
+  view.zoom(fit * 0.85)
+  assert.equal(view.overviewMix(), 1)
+  view.zoom(0.001)
+  assert.ok(Math.abs(view.z - fit * overviewZoomMin) < 1e-9)
+  const ratio = view.z / view.tacticalFit()
+  view.rotate(0.6, 0.9)
+  assert.ok(Math.abs(view.z / view.tacticalFit() - ratio) < 1e-9)
+  assert.equal(view.overviewMix(), 1)
+})
+test('overview transform matches the main camera and keeps a local tile tangent', () => {
+  const view = camera(1280, 800)
+  view.setFrontier(4)
+  view.focus(45, 10)
+  view.rotate(-0.5, 0.85)
+  view.zoom(view.tacticalFit() * 0.75)
+  const t = overviewTransform(view)
+  for (const [u, v] of [[0, 0], [10.3, 4.7], [4 * W - 1, H - 1]]) {
+    const [a, b] = view.project(u, v)
+    const expected = [view.w / 2 + (a - view.a) * view.z, view.h / 2 + (b - view.b) * view.z]
+    assert.ok(Math.hypot(t.point(u, v)[0] - expected[0], t.point(u, v)[1] - expected[1]) < 1e-8)
+    t.at(u, v)
+    const basis = t.basis()
+    const eps = 1e-4
+    const plusU = t.point(u + eps, v), minusU = t.point(u - eps, v)
+    const plusV = t.point(u, v + eps), minusV = t.point(u, v - eps)
+    assert.ok(Math.abs(basis.duX - (plusU[0] - minusU[0]) / (2 * eps)) < 1e-4)
+    assert.ok(Math.abs(basis.duY - (plusU[1] - minusU[1]) / (2 * eps)) < 1e-4)
+    assert.ok(Math.abs(basis.dvX - (plusV[0] - minusV[0]) / (2 * eps)) < 1e-4)
+    assert.ok(Math.abs(basis.dvY - (plusV[1] - minusV[1]) / (2 * eps)) < 1e-4)
+    assert.ok(basis.dhY < 0)
   }
 })
 

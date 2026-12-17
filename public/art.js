@@ -7,7 +7,9 @@ import { aim, ghostBlocked } from './actions.js'
 import { buildTime } from './state.js'
 import { half, pixels, project, pickEnemy, heroPlates } from './camera.js'
 import { battlefield } from './scene.js'
+import { worldMap } from './mapart.js'
 export const render = battlefield(document.querySelector('#world'))
+const overviewCanvas = document.querySelector('#overview')
 let c
 function box(a, b, w, h, color) {
   c.fillStyle = color
@@ -31,21 +33,41 @@ function clear(canvas) {
   c.clearRect(0, 0, canvas.width, canvas.height)
 }
 export function draw(canvas, g, hover, tool, next, view, showGrid, type, selected, cursor) {
-  render(
-    g,
-    view,
-    performance.now() / 1000,
-    next !== g.next ? { i: hover, type, valid: true } : null,
-    showGrid,
-  )
+  const mix = view.overviewMix()
+  const overview = mix > 0
+  if (!overview || mix < 1) {
+    render(
+      g,
+      view,
+      performance.now() / 1000,
+      next !== g.next ? { i: hover, type, valid: true } : null,
+      showGrid,
+    )
+  }
   clear(canvas)
+  if (overview) {
+    overviewCanvas.hidden = false
+    worldMap(overviewCanvas, g, view, { alpha: mix })
+  } else if (!overviewCanvas.hidden) {
+    overviewCanvas.hidden = true
+  }
   const { w, h, z } = view
   c.imageSmoothingEnabled = false
   c.setTransform(z, 0, 0, z, w / 2 - view.a * z, h / 2 - view.b * z)
-  overlay(g, view, z, g.hero, hover, tool, next, type, selected, cursor)
+  if (overview) {
+    if (mix < 1) {
+      c.globalAlpha = 1 - mix
+      overlay(g, view, z, g.hero, hover, tool, next, type, selected, cursor, false)
+      c.globalAlpha = 1
+    } else {
+      overlay(g, view, z, g.hero, hover, tool, next, type, selected, cursor, true)
+    }
+  } else {
+    overlay(g, view, z, g.hero, hover, tool, next, type, selected, cursor, false)
+  }
 }
 
-function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor) {
+function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, strategic = false) {
   const { surfaceCenter, project, ground, surfacePoint } = view
   const tw = g.width
   const tx = i => x(i, tw), ty = i => y(i, tw)
@@ -151,7 +173,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor) {
       c.stroke()
     }
   }
-  for (const t of g.towers) if (t.building) bar([tx(t.i), ty(t.i)], elev(t.i), 0.82, 1 - t.building / buildTime(g), gold)
+  if (!strategic) for (const t of g.towers) if (t.building) bar([tx(t.i), ty(t.i)], elev(t.i), 0.82, 1 - t.building / buildTime(g), gold)
   if (selected.length > 1) {
     for (const t of selected) {
       highlight(t.i, '#ffffcc55')
@@ -183,12 +205,13 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor) {
       c.lineWidth = 1
       c.stroke()
     }
-    if (!stats.heroFinish && !u.structure)
+    if (!strategic && !stats.heroFinish && !u.structure)
       bar(pointOf(u), u.z ?? elev(u.i), 1.16 * modelScale(stats), u.hp / u.max, stats.color)
   }
-  for (const u of g.allies)
-    bar(pointOf(u), u.z ?? elev(u.i), u.structure ? 1.9 : 0.68, u.hp / u.max, '#57ffdf')
-  for (const plate of heroPlates(g.units, g.party, z, g, view)) {
+  if (!strategic)
+    for (const u of g.allies)
+      bar(pointOf(u), u.z ?? elev(u.i), u.structure ? 1.9 : 0.68, u.hp / u.max, '#57ffdf')
+  for (const plate of strategic ? [] : heroPlates(g.units, g.party, z, g, view)) {
     const { a, b, u, stats, max, color } = plate
     const status = u.type === 'champion'
       ? u.state === 'recall' ? ' · Recalling' : u.state === 'retreat' ? ' · Low HP' : ''

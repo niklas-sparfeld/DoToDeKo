@@ -9,6 +9,10 @@ export const half = 24,
   width = (W + H) * half,
   height = width / 2
 export const pixels = half * Math.SQRT2
+// Zooming out below the full-map fit enters the voxel overview. The zoom floor
+// leaves a little extra strategic range past the overview fit.
+export const overviewZoomMin = 0.66
+const overviewFade = 1.12
 // Keep the entire board in front of the camera and the horizon above the viewport.
 function distance(h, z) {
   return Math.max(40, 1.8 * h / (pixels * z))
@@ -166,15 +170,22 @@ export function camera(w, h) {
   Object.assign(view, projection(0, initial.tilt, view))
   view.rotate = (angle, tilt = view.tilt) => {
     const focus = view.ground(view.a, view.b)
+    const fit = view.tacticalFit()
+    const ratio = view.z <= fit * overviewFade ? view.z / fit : null
     Object.assign(view, projection(angle, Math.max(Math.PI / 9, Math.min(4 * Math.PI / 9, tilt)), view))
     ;[view.a, view.b] = view.flat(...focus)
+    if (ratio != null) view.z = Math.max(view.tacticalFit() * overviewZoomMin, view.tacticalFit() * ratio)
   }
   view.move = (a, b) => view.focus(...view.ground(a, b))
   view.frontier = 1
   view.setFrontier = frontier => {
     if (view.frontier === frontier) return
+    const fit = view.tacticalFit()
+    const ratio = view.z <= fit * overviewFade ? view.z / fit : null
     view.frontier = frontier
     view.focus(...view.ground(view.a, view.b))
+    if (ratio != null)
+      view.z = Math.max(view.tacticalFit() * overviewZoomMin, Math.min(5, view.tacticalFit() * ratio))
   }
   view.region = u => {
     const block = Math.max(0, Math.min(view.frontier - 1, Math.floor((u + 0.5) / W)))
@@ -198,18 +209,23 @@ export function camera(w, h) {
   view.fitScale = () => {
     // Find the largest zoom that fits all four corners of the revealed world.
     const cols = view.frontier * W
-    const corners = []
-    for (const u of [-0.5, cols - 0.5]) for (const v of [-0.5, H - 0.5]) {
-      const [a, b] = view.flat(u, v)
-      corners.push([a - width / 2, b - height / 2])
-    }
+    const projected = []
+    for (const u of [-0.5, cols - 0.5]) for (const v of [-0.5, H - 0.5])
+      projected.push(view.flat(u, v))
+    const minX = Math.min(...projected.map(p => p[0])), maxX = Math.max(...projected.map(p => p[0]))
+    const minY = Math.min(...projected.map(p => p[1])), maxY = Math.max(...projected.map(p => p[1]))
+    const centerX = (minX + maxX) / 2, centerY = (minY + maxY) / 2
+    const corners = projected.map(([a, b]) => [a - centerX, b - centerY])
     const available = Math.max(100, view.h - 165)
+    const slope = 1 / (pixels * Math.tan(view.tilt))
     let low = 0, high = 5
     for (let i = 0; i < 20; i++) {
       const z = (low + high) / 2
       const d = distance(view.h, z)
       const fits = corners.every(([a, b]) => {
-        const scale = d / (d - b / (pixels * Math.tan(view.tilt)))
+        const toward = b * slope
+        if (!(d > toward)) return false
+        const scale = d / (d - toward)
         return (2 * Math.abs(a) * scale + 40) * z <= view.w &&
           (2 * Math.abs(b) * scale + 85) * z <= available
       })
@@ -218,6 +234,12 @@ export function camera(w, h) {
     }
     return low
   }
+  view.tacticalFit = () => Math.min(1, view.fitScale())
+  view.overviewMix = () => {
+    const fit = view.tacticalFit()
+    if (!(fit > 0)) return 0
+    return Math.max(0, Math.min(1, (fit * overviewFade - view.z) / (fit * (overviewFade - 1))))
+  }
   view.anchor = (point, px, py) => {
     const [u, v] = view.ground(...view.world(px, py))
     const [a, b] = view.ground(view.a, view.b)
@@ -225,7 +247,8 @@ export function camera(w, h) {
   }
   view.zoom = (z, px = view.w / 2, py = view.h / 2) => {
     const point = view.ground(...view.world(px, py))
-    view.z = Math.max(Math.min(1, view.fitScale()), Math.min(5, z))
+    const fit = view.tacticalFit()
+    view.z = Math.max(fit * overviewZoomMin, Math.min(5, z))
     view.anchor(point, px, py)
   }
   return view
@@ -278,6 +301,56 @@ function fitWorldColumns(x, width, canvasWidth, canvasHeight, margin, projection
 
 export function minimapTransform(g, canvasWidth, canvasHeight, margin = 6) {
   return fitWorldColumns(0, g.width ?? W, canvasWidth, canvasHeight, margin)
+}
+
+// Screen-space transform for the voxel overview rendered through the main
+// camera. Centers follow the perspective projection exactly; the local tile
+// basis is the analytic tangent at each tile so the cached map geometry lines
+// up with the tactical overlay and input picking.
+export function overviewTransform(view) {
+  const z = view.z,
+    w = view.w,
+    h = view.h,
+    d = view.distance,
+    horizontal = Math.cos(view.tilt),
+    k = horizontal / (pixels * view.depth)
+  const basis = { duX: 0, duY: 0, dvX: 0, dvY: 0, dhX: 0, dhY: 0 }
+  function state(u, v) {
+    const [a, b] = view.flat(u, v)
+    const alpha = a - view.a, beta = b - view.b
+    const denom = Math.max(1e-6, d - beta * k)
+    const scale = d / denom
+    const screenX = w / 2 + alpha * scale * z
+    const screenY = h / 2 + beta * scale * z
+    return { alpha, beta, scale, screenX, screenY }
+  }
+  function point(u, v) {
+    const s = state(u, v)
+    return [s.screenX, s.screenY]
+  }
+  function at(u, v) {
+    const { alpha, beta, scale, screenX, screenY } = state(u, v)
+    const sc = z * scale, sc2 = sc * scale
+    const shear = sc * alpha * k * scale / d
+    const groundX = half * view.dz, groundVX = -half * view.dx
+    const groundY = half * view.depth * view.dx, groundVY = half * view.depth * view.dz
+    basis.duX = sc * groundX + shear * groundY
+    basis.duY = sc2 * groundY
+    basis.dvX = sc * groundVX + shear * groundVY
+    basis.dvY = sc2 * groundVY
+    const dscale = view.depth * scale * scale / d
+    basis.dhX = z * alpha * dscale
+    basis.dhY = z * (-pixels * horizontal * scale + beta * dscale)
+    return [screenX, screenY]
+  }
+  return {
+    point, at, basis: () => basis,
+    dx: view.dx, dz: view.dz,
+    depth: (u, v) => view.dx * u + view.dz * v,
+    tile: half * z,
+    orderKey: view.angle.toFixed(4),
+    key: [view.w, view.h, view.z, view.a, view.b, view.angle, view.tilt].join('|'),
+  }
 }
 
 export const overviewMargin = 28

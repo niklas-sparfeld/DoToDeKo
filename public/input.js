@@ -6,7 +6,7 @@ import { actionKeys } from './hud.js'
 // Keyboard, pointer and minimap controls. Every action goes through the same
 // server-validated `send` path as the HUD buttons.
 export function createInput(app, api) {
-  const { view, send, update, deselect, equip, toast, focus, fit, toggleMap, mapOpen, togglePing } = api
+  const { view, send, update, deselect, equip, toast, focus, fit, togglePing } = api
   const $ = (id) => document.getElementById(id)
   const map = $('map'),
     mini = $('mini'),
@@ -64,18 +64,6 @@ export function createInput(app, api) {
     if (e.altKey && !e.ctrlKey && !e.metaKey && (code === 'f' || raw === 'f' || raw === 'ƒ')) {
       e.preventDefault()
       if (!e.repeat) togglePing?.()
-      return
-    }
-    if ((raw === 'm' || code === 'm') && !e.altKey && !e.ctrlKey && !e.metaKey) {
-      e.preventDefault()
-      if (!e.repeat) toggleMap?.()
-      return
-    }
-    if (mapOpen?.()) {
-      if ((raw === 'escape' || e.key === 'Escape') && !e.repeat) {
-        e.preventDefault()
-        toggleMap?.()
-      }
       return
     }
     if (raw === 'j' && !e.repeat && !e.metaKey && !e.ctrlKey && !$('openBook').hidden) return $('openBook').click()

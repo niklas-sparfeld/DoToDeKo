@@ -14,7 +14,7 @@ const lockedKeys = [
   'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
 ]
 
-export function createCamp(app, send, openRuns, { toast = () => {}, onMap = null } = {}) {
+export function createCamp(app, send, openRuns, { toast = () => {} } = {}) {
   const panel = $('camp'), canvas = $('woods'), keys = new Set()
   const minimap = $('campMinimap'), hitmark = $('hitmark'), fullButton = $('fullscreen')
   const pingButton = $('campPing'), reticle = $('reticle')
@@ -31,11 +31,7 @@ export function createCamp(app, send, openRuns, { toast = () => {}, onMap = null
   let jump = false, me, yaw = 0, pitch = 0, last = 0, sent = 0, fire = false, tap = false
   let forward = 0, right = 0, aiming = null, hurtUntil = 0, pingArmed = false
   let lastHit = null, lastClock = 0
-  const mapOpen = () => {
-    const overlay = $('worldMap')
-    return !!overlay && !overlay.hidden
-  }
-  const modalOpen = () => !!document.querySelector('dialog[open]') || mapOpen()
+  const modalOpen = () => !!document.querySelector('dialog[open]')
   const playing = () => me?.hp && app.online && !app.g.paused && app.g.camp.winner === null && !modalOpen()
   const crouching = () => keys.has('KeyC') || keys.has('ControlLeft') || keys.has('ControlRight')
   const walking = () => keys.has('ShiftLeft') || keys.has('ShiftRight')
@@ -139,18 +135,6 @@ export function createCamp(app, send, openRuns, { toast = () => {}, onMap = null
   })
   document.addEventListener('keydown', e => {
     if (!me || e.metaKey) return
-    if (e.code === 'KeyM' && !e.altKey && !e.ctrlKey && !e.repeat &&
-        (!modalOpen() || mapOpen())) {
-      e.preventDefault()
-      clear()
-      onMap?.()
-      return
-    }
-    if (e.code === 'Escape' && !e.repeat && mapOpen()) {
-      e.preventDefault()
-      onMap?.()
-      return
-    }
     if (modalOpen()) return
     // Ctrl is an optional crouch key; keep browser-style Ctrl+H out of the battle hotkeys.
     if (e.code === 'KeyH' && !e.repeat && !e.ctrlKey) return $('redeployRanger').click()

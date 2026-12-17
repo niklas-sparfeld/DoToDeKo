@@ -10,6 +10,7 @@
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="/style.css" />
   <canvas id="world" aria-hidden="true"></canvas>
+  <canvas id="overview" aria-hidden="true" hidden></canvas>
   <canvas id="map" aria-label="Journey battlefield"></canvas>
   <button id="ruin" hidden></button>
   <header>
@@ -36,6 +37,7 @@
   </aside>
   <nav id="choices" aria-label="Loadout"></nav>
   <div id="inspect" hidden></div>
+  <div id="mapHover" class="map-hover" hidden></div>
   <div class="hud-left">
     <div class="panel vitals" id="vitals" hidden>
       <div class="vitals-label">
@@ -93,8 +95,8 @@
   <dialog>
     <h2>How to play</h2>
     <p>
-      Drag the field or minimap, move to a screen edge or use arrow keys to pan. The minimap shows the whole area you are in and follows your character; scroll over it to zoom, drag the middle mouse button on it to rotate and tilt, or double-click it to reset. Press M for the full-screen voxel world overview overlay; hover a world for its name. Hold the middle mouse button and drag sideways to rotate or up and down to tilt. Scroll to zoom. Press
-      Escape to cancel targeting or close the map.
+      Drag the field or minimap, move to a screen edge or use arrow keys to pan. The minimap shows the whole area you are in and follows your character; scroll over it to zoom, drag the middle mouse button on it to rotate and tilt, or double-click it to reset. Scroll the battlefield all the way out to turn it into the voxel world overview map and back in to return; hover a world on the overview for its name. Hold the middle mouse button and drag sideways to rotate or up and down to tilt. Scroll to zoom. Press
+      Escape to cancel targeting.
     </p>
     <p>
       In a new Journey deploy as a builder and click the gold ruin marker to copy plans. Press J to review your journal. Heroes join on the Sunken Road. Press H to redeploy and choose another role.
@@ -105,9 +107,9 @@
       the red nexus to advance. Enemy deaths there grant shared gold; each siege pays full bounty up to a budget, then extra bounty is scaled down.
       Builders can use two gold pads and click damaged friendly structures to repair them for 5 gold.
       After the siege, deploy as a Rifleman at Timberwatch. Move with WASD, hold C (or Ctrl) to crouch and Shift to walk slowly (both steady your aim), jump onto buildings with Space, aim with the mouse or arrows and fire with left click or F. Escape releases the mouse. Clicking the battlefield or Fullscreen enters browser game mode (fullscreen, mouse capture and keyboard lock where supported). Press H to return to deployment. Hold flags A, B and C for one point per second each. First to 60 wins. Respawn in two seconds. The minimap shows teammates, enemies spotted by your team, recent deaths (×) and lost contact (?) at an enemy's last known position.
-      Pan across the world and right-click anywhere to walk there. The minimap shows your whole current world; click or drag it to look around, scroll to zoom, middle-drag to rotate and tilt, or double-click to reset. Press M for the full-screen voxel overview of the whole journey. Drag the strip above
+      Pan across the world and right-click anywhere to walk there. The minimap shows your whole current world; click or drag it to look around, scroll to zoom, middle-drag to rotate and tilt, or double-click to reset. Scroll out past the whole world to zoom into the voxel overview of the journey and scroll back in to return. Drag the strip above
       the minimap to look across the journey. The teal dot marks your position. Space follows you.
-      Press Alt+F or the Ping button, then click the map or minimap to pulse a flag for your team for a few seconds; each player has their own ping colour. Pings also show on the world overview map, and in Timberwatch press Alt+F then click while aiming to ping on the ground in first person.
+      Press Alt+F or the Ping button, then click the map or minimap to pulse a flag for your team for a few seconds; each player has their own ping colour. Pings stay visible when zoomed into the overview map, and in Timberwatch press Alt+F then click while aiming to ping on the ground in first person.
       The whole journey is one growing map with shared gold, health and defenses; new land is revealed at each frontier.
       If the run is lost, Play again restores the last area reveal with the progress saved then; the relic choice opens again.
     </p>
@@ -199,30 +201,6 @@
     </button>
     <button id="defeatMenu" class="defeat-menu" type="button">Main menu</button>
   </dialog>
-  <section id="worldMap" class="world-map-overlay" hidden aria-labelledby="worldMapTitle">
-    <canvas id="worldMapCanvas" width="1200" height="600" aria-label="Voxel world overview map · click a place to jump there"></canvas>
-    <div class="world-map-head">
-      <div>
-        <small id="worldMapSubtitle"></small>
-        <h2 id="worldMapTitle">World overview</h2>
-      </div>
-      <button id="closeWorldMap" type="button" class="plain">Close · M</button>
-    </div>
-    <div id="worldMapHover" class="world-map-hover" hidden></div>
-    <div id="worldMapFoot" class="world-map-foot" aria-hidden="true">
-      <span><i class="wm you"></i>You</span>
-      <span><i class="wm party"></i>Party</span>
-      <span><i class="wm ally"></i>Allies</span>
-      <span><i class="wm foe"></i>Enemies</span>
-      <span><i class="wm towers"></i>Towers</span>
-      <span><i class="wm plan"></i>Plans</span>
-      <span><i class="wm ruin"></i>Ruin sites</span>
-      <span><i class="wm portal"></i>Portal</span>
-      <span><i class="wm keep"></i>Keep</span>
-      <span><i class="wm ping"></i>Ping</span>
-      <span class="hint">Click to jump · Alt+F then click to ping · Hover a world for its name · M or Esc to close</span>
-    </div>
-  </section>
   <dialog id="lobby" aria-labelledby="lobbyTitle">
     <div class="lobby-head">
       <div><small>Bramblewatch</small><h2 id="lobbyTitle">Choose a run</h2></div>

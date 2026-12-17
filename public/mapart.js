@@ -4,7 +4,7 @@ import {
 } from './world.js'
 import { rules, enemy } from './config.js'
 import { plannedBuilds, ghostBlocked } from './actions.js'
-import { half, minimapTransform, localMinimapTransform, worldRegion, overviewMargin } from './camera.js'
+import { half, localMinimapTransform, worldRegion, overviewTransform } from './camera.js'
 import { flagOwner, cover as campCover, fires as campFires } from './camp-map.js'
 import { ruinSite } from './expedition.js'
 import { pingColor, PING_TICKS } from './ping.js'
@@ -80,16 +80,17 @@ function pingFlag(a, b, color, ping, unit, now) {
   const h = Math.max(13, unit * 1.55) * scale
   const w = h * 0.58
   const pulse = (now * 0.9 + ping.player * 0.17) % 1
+  const baseAlpha = c.globalAlpha
   c.save()
   c.lineCap = 'round'
   c.lineJoin = 'round'
-  c.globalAlpha = 0.65 * (1 - pulse) * life
+  c.globalAlpha = baseAlpha * 0.65 * (1 - pulse) * life
   c.strokeStyle = color
   c.lineWidth = 1.5
   c.beginPath()
   c.ellipse(a, b, Math.max(2, h * 0.24) + pulse * h * 0.45, (Math.max(2, h * 0.24) + pulse * h * 0.45) / 2, 0, 0, Math.PI * 2)
   c.stroke()
-  c.globalAlpha = life
+  c.globalAlpha = baseAlpha * life
   c.strokeStyle = ink
   c.lineWidth = Math.max(2.5, h * 0.18)
   c.beginPath()
@@ -289,61 +290,71 @@ function shade(hex, factor) {
   return value
 }
 
-let voxelS = 1,
-  voxelVh = 1
+let duX = 0, duY = 0, dvX = 0, dvY = 0, dhX = 0, dhY = 0
+let faceU = true, faceV = true
+
+function localPoint(cx, cy, u, v, z) {
+  return [
+    cx + duX * u + dvX * v + dhX * z,
+    cy + duY * u + dvY * v + dhY * z,
+  ]
+}
+
+function setBasis(t, u, v) {
+  const point = t.at(u, v)
+  const b = t.basis()
+  duX = b.duX
+  duY = b.duY
+  dvX = b.dvX
+  dvY = b.dvY
+  dhX = b.dhX
+  dhY = b.dhY
+  return point
+}
 
 function drawTop(cx, cy, hu, hv, z, color, ou = 0, ov = 0) {
-  const s = voxelS,
-    h = s / 2
-  const xNW = cx + s * (ou - hu - ov + hv),
-    yNW = cy + h * (ou - hu + ov - hv) - z * voxelVh
-  const xNE = cx + s * (ou + hu - ov + hv),
-    yNE = cy + h * (ou + hu + ov - hv) - z * voxelVh
-  const xSE = cx + s * (ou + hu - ov - hv),
-    ySE = cy + h * (ou + hu + ov + hv) - z * voxelVh
-  const xSW = cx + s * (ou - hu - ov - hv),
-    ySW = cy + h * (ou - hu + ov + hv) - z * voxelVh
   c.fillStyle = color
   c.beginPath()
-  c.moveTo(xNW, yNW)
-  c.lineTo(xNE, yNE)
-  c.lineTo(xSE, ySE)
-  c.lineTo(xSW, ySW)
+  for (const [su, sv, index] of [[-hu, -hv, 0], [hu, -hv, 1], [hu, hv, 2], [-hu, hv, 3]]) {
+    const [a, b] = localPoint(cx, cy, ou + su, ov + sv, z)
+    if (index) c.lineTo(a, b)
+    else c.moveTo(a, b)
+  }
   c.closePath()
   c.fill()
 }
 
 function drawFace(cx, cy, hu, hv, zTop, zBot, color, axis, factor, ou = 0, ov = 0) {
-  const s = voxelS,
-    h = s / 2
-  let x1, y1, x2, y2
+  let u1, v1, u2, v2
   if (axis === 'u') {
-    // +u face between NE and SE.
-    x1 = cx + s * (ou + hu - ov + hv)
-    y1 = cy + h * (ou + hu + ov - hv)
-    x2 = cx + s * (ou + hu - ov - hv)
-    y2 = cy + h * (ou + hu + ov + hv)
+    u1 = ou + hu; v1 = ov - hv; u2 = ou + hu; v2 = ov + hv
+  } else if (axis === '-u') {
+    u1 = ou - hu; v1 = ov + hv; u2 = ou - hu; v2 = ov - hv
+  } else if (axis === 'v') {
+    u1 = ou - hu; v1 = ov + hv; u2 = ou + hu; v2 = ov + hv
   } else {
-    // +v face between SW and SE.
-    x1 = cx + s * (ou - hu - ov - hv)
-    y1 = cy + h * (ou - hu + ov + hv)
-    x2 = cx + s * (ou + hu - ov - hv)
-    y2 = cy + h * (ou + hu + ov + hv)
+    u1 = ou + hu; v1 = ov - hv; u2 = ou - hu; v2 = ov - hv
   }
+  const [x1, y1] = localPoint(cx, cy, u1, v1, zTop)
+  const [x2, y2] = localPoint(cx, cy, u2, v2, zTop)
+  const [x3, y3] = localPoint(cx, cy, u2, v2, zBot)
+  const [x4, y4] = localPoint(cx, cy, u1, v1, zBot)
   c.fillStyle = shade(color, factor)
   c.beginPath()
-  c.moveTo(x1, y1 - zTop * voxelVh)
-  c.lineTo(x2, y2 - zTop * voxelVh)
-  c.lineTo(x2, y2 - zBot * voxelVh)
-  c.lineTo(x1, y1 - zBot * voxelVh)
+  c.moveTo(x1, y1)
+  c.lineTo(x2, y2)
+  c.lineTo(x3, y3)
+  c.lineTo(x4, y4)
   c.closePath()
   c.fill()
 }
 
 function drawBox(cx, cy, hu, hv, z0, z1, color, ou = 0, ov = 0, topFactor = 1.08) {
   if (z1 > z0) {
-    drawFace(cx, cy, hu, hv, z1, z0, color, 'v', 0.72, ou, ov)
-    drawFace(cx, cy, hu, hv, z1, z0, color, 'u', 0.55, ou, ov)
+    if (faceV) drawFace(cx, cy, hu, hv, z1, z0, color, 'v', 0.72, ou, ov)
+    if (faceU) drawFace(cx, cy, hu, hv, z1, z0, color, 'u', 0.55, ou, ov)
+    if (!faceV) drawFace(cx, cy, hu, hv, z1, z0, color, '-v', 0.72, ou, ov)
+    if (!faceU) drawFace(cx, cy, hu, hv, z1, z0, color, '-u', 0.55, ou, ov)
   }
   drawTop(cx, cy, hu, hv, z1, shade(color, topFactor), ou, ov)
 }
@@ -362,11 +373,11 @@ const TREE = {
 function drawTree(cx, cy, z, h, area, detail) {
   const pine = (h >>> 5) % (area === 'camp' || area === 'ruins' ? 3 : 4) === 0
   const scale = 0.84 + ((h >>> 8) & 31) / 100
-  drawShadow(cx, cy, 0.33 * scale, 0.33 * scale, z, 0.20, 0.12, 0.10)
   if (detail === 0) {
     drawBox(cx, cy, 0.31 * scale, 0.31 * scale, z, z + 0.34 * scale, pine ? '#235442' : '#486748', 0, 0, 1.1)
     return
   }
+  drawShadow(cx, cy, 0.33 * scale, 0.33 * scale, z, 0.20, 0.12, 0.10)
   drawBox(cx, cy, 0.075 * scale, 0.075 * scale, z, z + 0.21 * scale, TREE.trunk, 0, 0, 1.02)
   const base = z + 0.16 * scale
   if (pine) {
@@ -592,9 +603,22 @@ function campRoadRow(localCol) {
 const PLANK_COLORS = ['#a87744', '#9b6b3c', '#b5834d', '#8e6137']
 const TRACK_COLORS = ['#9f7c54', '#916f49', '#a98556']
 
+let tileOrderKey = '', tileOrderValue = null
+function orderedTiles(g, t) {
+  const cols = g.width, count = cols * H
+  const key = cols + '|' + t.orderKey
+  if (tileOrderKey === key && tileOrderValue?.length === count) return tileOrderValue
+  const order = Array.from({ length: count }, (_, i) => i)
+  const depths = new Float64Array(count)
+  for (let v = 0; v < H; v++) for (let u = 0; u < cols; u++) depths[v * cols + u] = t.depth(u, v)
+  order.sort((a, b) => depths[a] - depths[b] || a - b)
+  tileOrderKey = key
+  tileOrderValue = order
+  return order
+}
+
 function renderVoxelMap(g, t, plans, cacheCtx) {
-  const S = voxelS,
-    vh = voxelVh
+  const S = t.tile
   const cols = g.width
   const regions = mapRegions(g)
   const gap = Math.min(0.06, 0.7 / Math.max(1, S))
@@ -629,84 +653,97 @@ function renderVoxelMap(g, t, plans, cacheCtx) {
   c = cacheCtx
 
   // Ground top faces and cliffs/slab edges, drawn back-to-front.
-  for (let sum = 0; sum <= cols + H - 2; sum++) {
-    const u0 = Math.max(0, sum - (H - 1)),
-      u1 = Math.min(cols - 1, sum)
-    for (let u = u0; u <= u1; u++) {
-      const v = sum - u
-      const i = v * cols + u
-      const area = areaOf(g, i)
-      const e = elevationAt(g, i)
-      const tree = treeAt(g, i)
-      const special = tree ? null : specialAt(g, i)
-      const h = hashSeed(g.seed, 0x766f786c, i)
-      const tone = 0.93 + ((h >>> 9) & 15) / 100
-      let color, style = 'meadow'
-      const ruinSiteHere = ruinSites.has(i)
-      if (tree || ruinSiteHere) {
-        color = shade(area === 'ruins' ? '#5c6042' : '#50653b', tone)
-        style = 'wooded'
-      } else if (area === 'ruins') {
-        if (v === 10) {
-          color = shade(PLANK_COLORS[(u + (h & 1)) % PLANK_COLORS.length], tone)
-        } else if (v >= 8 && v <= 12) {
-          color = shade(TRACK_COLORS[(h >>> 4) % TRACK_COLORS.length], tone)
-        } else {
-          color = shade('#8f6e4a', tone)
-        }
-        style = 'ruins'
-      } else if (area === 'camp') {
-        const rx = regionX(sectorOfTile(g, i), g.frontier, g)
-        const localCol = u - rx
-        const roadRow = campRoadRow(localCol)
-        if (Math.abs(v - roadRow) < 1.12 && !tree) {
-          color = shade('#a8794f', tone)
-          style = 'road'
-        } else {
-          color = shade('#7aa148', tone)
-        }
-      } else if (special) {
-        color = shade(special.color, tone)
-        style = 'special'
-      } else if (area === 'ravine' && laneAt(g, i)) {
-        color = shade('#bb7551', tone)
-        style = 'ravine'
+  for (const i of orderedTiles(g, t)) {
+    const u = i % cols, v = Math.floor(i / cols)
+    const area = areaOf(g, i)
+    const e = elevationAt(g, i)
+    const tree = treeAt(g, i)
+    const special = tree ? null : specialAt(g, i)
+    const h = hashSeed(g.seed, 0x766f786c, i)
+    const tone = 0.93 + ((h >>> 9) & 15) / 100
+    let color, style = 'meadow'
+    const ruinSiteHere = ruinSites.has(i)
+    if (tree || ruinSiteHere) {
+      color = shade(area === 'ruins' ? '#5c6042' : '#50653b', tone)
+      style = 'wooded'
+    } else if (area === 'ruins') {
+      if (v === 10) {
+        color = shade(PLANK_COLORS[(u + (h & 1)) % PLANK_COLORS.length], tone)
+      } else if (v >= 8 && v <= 12) {
+        color = shade(TRACK_COLORS[(h >>> 4) % TRACK_COLORS.length], tone)
       } else {
-        color = shade('#779e46', tone)
+        color = shade('#8f6e4a', tone)
       }
-      const [cx, cy] = t.point(u, v)
-      drawTop(cx, cy, 0.5 + gap, 0.5 + gap, e, color)
-      // Ground sides (cliffs, banks and the diorama edge).
-      const sideColor = area === 'ravine' ? '#7b6652' : '#705843'
+      style = 'ruins'
+    } else if (area === 'camp') {
+      const rx = regionX(sectorOfTile(g, i), g.frontier, g)
+      const localCol = u - rx
+      const roadRow = campRoadRow(localCol)
+      if (Math.abs(v - roadRow) < 1.12 && !tree) {
+        color = shade('#a8794f', tone)
+        style = 'road'
+      } else {
+        color = shade('#7aa148', tone)
+      }
+    } else if (special) {
+      color = shade(special.color, tone)
+      style = 'special'
+    } else if (area === 'ravine' && laneAt(g, i)) {
+      color = shade('#bb7551', tone)
+      style = 'ravine'
+    } else {
+      color = shade('#779e46', tone)
+    }
+    const [cx, cy] = setBasis(t, u, v)
+    drawTop(cx, cy, 0.5 + gap, 0.5 + gap, e, color)
+    // Ground sides (cliffs, banks and the diorama edge), only on camera-facing sides.
+    const sideColor = area === 'ravine' ? '#7b6652' : '#705843'
+    if (t.dx >= 0) {
       if (u + 1 >= cols) {
         drawFace(cx, cy, 0.5 + gap, 0.5 + gap, e, e - 0.26, '#56463a', 'u', 1)
       } else {
         const eU = elevationAt(g, i + 1)
         if (eU < e) drawFace(cx, cy, 0.5 + gap, 0.5 + gap, e, eU, sideColor, 'u', 1)
       }
+    } else {
+      if (u === 0) {
+        drawFace(cx, cy, 0.5 + gap, 0.5 + gap, e, e - 0.26, '#56463a', '-u', 1)
+      } else {
+        const eMinusU = elevationAt(g, i - 1)
+        if (eMinusU < e) drawFace(cx, cy, 0.5 + gap, 0.5 + gap, e, eMinusU, sideColor, '-u', 1)
+      }
+    }
+    if (t.dz >= 0) {
       if (v + 1 >= H) {
         drawFace(cx, cy, 0.5 + gap, 0.5 + gap, e, e - 0.26, '#493b32', 'v', 1)
       } else {
         const eV = elevationAt(g, i + cols)
         if (eV < e) drawFace(cx, cy, 0.5 + gap, 0.5 + gap, e, eV, sideColor, 'v', 1)
       }
-
-      if (detail > 1 && !tree && !ruinSiteHere && style !== 'road') {
-        if (style === 'ruins') {
-          if (v < 7 || v > 13) {
-            if (((h >>> 3) & 3) === 0) drawGrassDetail(cx, cy, e, h, 'ruins')
-          } else if ((v === 7 || v === 13) && (u + (v > 10 ? 3 : 0)) % 7 === 2 && ((h >>> 5) % 11) < 8) {
-            drawBox(cx, cy, 0.07, 0.07, e, e + 0.24, '#785030')
-            drawBox(cx, cy, 0.09, 0.09, e + 0.24, e + 0.28, '#9a6a3f', 0, 0, 1.1)
-          }
-        } else if (style === 'ravine') {
-          if (((h >>> 3) & 7) === 0) drawGrassDetail(cx, cy, e, h, 'ravine')
-        } else if (style === 'meadow' || style === 'special' || (area === 'camp' && style === 'meadow')) {
-          if (((h >>> 3) & 7) < 3) drawGrassDetail(cx, cy, e, h, style === 'special' ? 'special' : 'meadow')
-        }
+    } else {
+      if (v === 0) {
+        drawFace(cx, cy, 0.5 + gap, 0.5 + gap, e, e - 0.26, '#493b32', '-v', 1)
+      } else {
+        const eMinusV = elevationAt(g, i - cols)
+        if (eMinusV < e) drawFace(cx, cy, 0.5 + gap, 0.5 + gap, e, eMinusV, sideColor, '-v', 1)
       }
-      if (tree && !ruinSiteHere) drawTree(cx, cy, e, h, area, detail)
     }
+
+    if (detail > 1 && !tree && !ruinSiteHere && style !== 'road') {
+      if (style === 'ruins') {
+        if (v < 7 || v > 13) {
+          if (((h >>> 3) & 3) === 0) drawGrassDetail(cx, cy, e, h, 'ruins')
+        } else if ((v === 7 || v === 13) && (u + (v > 10 ? 3 : 0)) % 7 === 2 && ((h >>> 5) % 11) < 8) {
+          drawBox(cx, cy, 0.07, 0.07, e, e + 0.24, '#785030')
+          drawBox(cx, cy, 0.09, 0.09, e + 0.24, e + 0.28, '#9a6a3f', 0, 0, 1.1)
+        }
+      } else if (style === 'ravine') {
+        if (((h >>> 3) & 7) === 0) drawGrassDetail(cx, cy, e, h, 'ravine')
+      } else if (style === 'meadow' || style === 'special' || (area === 'camp' && style === 'meadow')) {
+        if (((h >>> 3) & 7) < 3) drawGrassDetail(cx, cy, e, h, style === 'special' ? 'special' : 'meadow')
+      }
+    }
+    if (tree && !ruinSiteHere) drawTree(cx, cy, e, h, area, detail)
   }
 
   // Static landmarks, towers, plans and camp structures.
@@ -735,9 +772,9 @@ function renderVoxelMap(g, t, plans, cacheCtx) {
   for (const [i] of ruinSites) add(x(i, cols), y(i, cols), elevationAt(g, i), 'ruin')
   for (const tower of g.towers) add(x(tower.i, cols), y(tower.i, cols), elevationAt(g, tower.i), 'tower', { tower })
   for (const o of plans) add(x(o.i, cols), y(o.i, cols), elevationAt(g, o.i), 'ghost', { o })
-  objects.sort((a, b) => a.u + a.v - (b.u + b.v) || a.kind.localeCompare(b.kind))
+  objects.sort((a, b) => t.depth(a.u, a.v) - t.depth(b.u, b.v) || a.kind.localeCompare(b.kind))
   for (const object of objects) {
-    const [cx, cy] = t.point(object.u, object.v)
+    const [cx, cy] = setBasis(t, object.u, object.v)
     const z = object.e
     if (object.kind === 'keep') drawKeep(cx, cy, z)
     else if (object.kind === 'portal') drawPortal(cx, cy, z)
@@ -764,10 +801,10 @@ function sectorOfTile(g, i) {
   return g.blocks?.[block] ?? frontier - block
 }
 
-export function worldMap(canvas, g, insets = overviewMargin) {
-  const t = minimapTransform(g, canvas.width, canvas.height, insets)
-  voxelS = half * t.scale
-  voxelVh = voxelS * 1.12
+export function worldMap(canvas, g, view, { alpha = 1 } = {}) {
+  const t = overviewTransform(view)
+  faceU = t.dx >= 0
+  faceV = t.dz >= 0
   if (overviewCacheRules !== rules) {
     overviewCacheRules = rules
     overviewCacheKey = null
@@ -776,7 +813,7 @@ export function worldMap(canvas, g, insets = overviewMargin) {
   const towerKey = g.towers.map(tower => `${tower.i}/${tower.type}/${tower.level ?? 0}/${tower.building ? 1 : 0}`).join(';')
   const planKey = plans.map(o => `${o.i}/${o.type}/${ghostBlocked(g, o.order) ? 1 : 0}`).join(';')
   const key = [
-    canvas.width, canvas.height, JSON.stringify(insets),
+    canvas.width, canvas.height, t.key,
     g.width, g.mode, g.area, g.frontier, g.seed, g.depth ?? 1,
     g.discovered ?? '', g.firstCamp ?? '', JSON.stringify(g.blocks ?? null),
     JSON.stringify(g.savedLanes ?? null), towerKey, planKey,
@@ -793,16 +830,28 @@ export function worldMap(canvas, g, insets = overviewMargin) {
 
   c = canvas.getContext('2d')
   c.clearRect(0, 0, canvas.width, canvas.height)
+  const opacity = Math.max(0, Math.min(1, alpha))
+  if (opacity <= 0) return
+  c.globalAlpha = opacity
+
+  const background = c.createRadialGradient(
+    canvas.width / 2, canvas.height / 2, 0,
+    canvas.width / 2, canvas.height / 2, Math.max(canvas.width, canvas.height) * 0.72,
+  )
+  background.addColorStop(0, '#17353f')
+  background.addColorStop(1, '#09131a')
+  c.fillStyle = background
+  c.fillRect(0, 0, canvas.width, canvas.height)
 
   // Soft drop shadow under the whole map slab.
   const corners = [
     [-0.5, -0.5], [g.width - 0.5, -0.5], [g.width - 0.5, H - 0.5], [-0.5, H - 0.5],
   ].map(([u, v]) => t.point(u, v))
-  for (const [dy, alpha] of [[12, 0.16], [6, 0.22]]) {
+  for (const [dy, shadow] of [[12, 0.16], [6, 0.22]]) {
     c.beginPath()
     corners.forEach(([a, b], index) => (index ? c.lineTo(a + 2, b + dy) : c.moveTo(a + 2, b + dy)))
     c.closePath()
-    c.fillStyle = `rgba(2,10,13,${alpha})`
+    c.fillStyle = `rgba(2,10,13,${shadow})`
     c.fill()
   }
   c.drawImage(overviewCache, 0, 0)
@@ -810,6 +859,7 @@ export function worldMap(canvas, g, insets = overviewMargin) {
   drawDynamic(g, t)
   drawOverviewPings(g, t)
   drawHeroLabel(g, t, canvas)
+  c.globalAlpha = 1
 }
 
 function drawRegionBorders(g, t) {
@@ -879,9 +929,9 @@ function drawDynamic(g, t) {
       items.push({ a, b, z: tileElevation(a, b), kind: 'flag', flag })
     }
   }
-  items.sort((p, q) => p.a + p.b - (q.a + q.b) || (p.kind < q.kind ? -1 : p.kind > q.kind ? 1 : 0))
+  items.sort((p, q) => t.depth(p.a, p.b) - t.depth(q.a, q.b) || (p.kind < q.kind ? -1 : p.kind > q.kind ? 1 : 0))
   for (const item of items) {
-    const [cx, cy] = t.point(item.a, item.b)
+    const [cx, cy] = setBasis(t, item.a, item.b)
     if (item.kind === 'unit') drawUnit(cx, cy, item.z, item.color, item.size, item.height, item.crown)
     else if (item.kind === 'structure') drawStructure(cx, cy, item.z, item.structure, item.color)
     else if (item.kind === 'hero') drawHero(cx, cy, item.z, item.self)
@@ -892,7 +942,7 @@ function drawDynamic(g, t) {
 function drawOverviewPings(g, t) {
   const now = performance.now() / 1000
   for (const p of g.pings ?? []) {
-    const [a, b] = t.point(p.a, p.b)
+    const [a, b] = setBasis(t, p.a, p.b)
     pingFlag(a, b, pingColor(p.player), p, 14, now)
   }
 }
@@ -903,14 +953,14 @@ function drawHeroLabel(g, t, canvas) {
   const [a, b] = position(hero, g.width)
   const i = cell(a, b, g.width)
   const z = (i == null ? 0 : elevationAt(g, i)) + 0.40
-  const [cx, cy] = t.point(a, b)
+  const [cx, cy] = setBasis(t, a, b)
   const text = 'You'
   c.save()
   c.font = 'bold 11px system-ui'
   const w = Math.ceil(c.measureText(text).width) + 12,
     h = 17
   const lx = clamp(cx, w / 2 + 3, canvas.width - w / 2 - 3)
-  let ly = cy - z * voxelVh - h / 2 - 5
+  let ly = cy + dhY * z - h / 2 - 5
   if (ly - h / 2 < 2) ly = cy + h / 2 + 8
   roundedBox(lx - w / 2, ly - h / 2, w, h, 5)
   c.fillStyle = '#102129eb'

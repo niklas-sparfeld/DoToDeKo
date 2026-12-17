@@ -6,8 +6,8 @@ import { inspect } from './choices.js'
 import { preview, planPreview } from './actions.js'
 import { draw, render as renderWorld } from './art.js'
 import { minimap } from './mapart.js'
-import { camera, minimapFocus, resetMinimapView } from './camera.js'
-import { areas, createDraft } from './draft.js'
+import { camera, minimapFocus, resetMinimapView, worldRegion } from './camera.js'
+import { areas, createDraft, modeNames } from './draft.js'
 import { createDefeat } from './defeat.js'
 import { createHud } from './hud.js'
 import { createInput } from './input.js'
@@ -16,13 +16,14 @@ import { createNet } from './net.js'
 import { createProfile } from './profile.js'
 import { createLobby } from './lobby.js'
 import { createOverview } from './overview.js'
-import { createWorldMap } from './worldmap.js'
 
 const assets = new URL(import.meta.url).searchParams.get('v')
 const $ = (id) => document.getElementById(id)
 const map = $('map'),
   mini = $('mini'),
   strip = $('route'),
+  strategicCanvas = $('overview'),
+  mapHover = $('mapHover'),
   help = document.querySelector('dialog')
 const view = camera(innerWidth, innerHeight)
 const app = {
@@ -42,7 +43,6 @@ const app = {
 }
 let lobby = null
 let overview = null
-let worldMap = null
 let defeat = null
 let timer
 function toast(msg) {
@@ -68,6 +68,8 @@ function resetView() {
   $('inspect').hidden = true
   app.arrows.clear()
   app.pointer = app.drag = null
+  strategicCanvas.hidden = true
+  mapHover.hidden = true
   lastFrame = null
 }
 function homeTile(g) {
@@ -79,8 +81,8 @@ function recenter() {
   view.zoom(Math.max(view.z, 2.4))
 }
 function resize() {
-  map.width = view.w = innerWidth
-  map.height = view.h = innerHeight
+  map.width = strategicCanvas.width = view.w = innerWidth
+  map.height = strategicCanvas.height = view.h = innerHeight
 }
 resize()
 window.onresize = resize
@@ -92,7 +94,6 @@ function clearRunState() {
   resetView()
   resetMinimapView(app.miniView)
   defeat?.reset()
-  worldMap?.close()
   app.g = undefined
   app.hero = false
   app.seat = undefined
@@ -207,12 +208,13 @@ function render(now) {
   const g = app.g, hero = app.hero, pointer = app.pointer, drag = app.drag
   if (g?.hero.type === 'ranger') {
     const pov = camp.controls(now)
+    strategicCanvas.hidden = true
+    mapHover.hidden = true
     renderWorld(g, view, now / 1000, null, false, pov)
-    if (worldMap?.isOpen()) worldMap.update()
     requestAnimationFrame(render)
     return
   }
-  const modalOpen = help.open || worldMap?.isOpen() || $('defeat').open
+  const modalOpen = help.open || $('defeat').open
   if ((hero || g?.hero.player) && app.keys.has(' ') && !modalOpen && !ended()) {
     view.focus(g.hero.a, g.hero.b)
   } else if (!drag && !modalOpen) {
@@ -273,12 +275,36 @@ function render(now) {
       )
       journal.position()
       minimap(mini, g, minimapFocus(g, view), app.miniView)
-      if (worldMap?.isOpen()) worldMap.update()
       if (!strip.hidden) journeyView()
       lastFrame = frame
     }
   }
+  updateMapHover()
   requestAnimationFrame(render)
+}
+function updateMapHover() {
+  const g = app.g, pointer = app.pointer
+  if (!g || !pointer || g.hero.type === 'ranger' || help.open || $('deploy').open || $('journal').open ||
+      $('menu').open || $('lobby').open || $('profile').open || $('defeat').open || view.overviewMix() < 1) {
+    mapHover.hidden = true
+    return
+  }
+  const point = view.surfacePoint(...view.world(pointer.clientX, pointer.clientY), g)
+  const [u, v] = point
+  if (u < -0.5 || u > g.width - 0.5 || v < -0.5 || v > H - 0.5) {
+    mapHover.hidden = true
+    return
+  }
+  const region = worldRegion(g, [u, v])
+  const name = areas[region.area] ?? region.area
+  const text = g.mode === 'journey'
+    ? `Frontier ${region.depth} · ${name}`
+    : `${modeNames[g.mode] ?? g.mode} · ${name}`
+  if (mapHover.textContent !== text) mapHover.textContent = text
+  mapHover.hidden = false
+  const w = mapHover.offsetWidth, h = mapHover.offsetHeight
+  mapHover.style.left = Math.max(8, Math.min(innerWidth - w - 8, pointer.clientX + 16)) + 'px'
+  mapHover.style.top = Math.max(8, Math.min(innerHeight - h - 8, pointer.clientY + 16)) + 'px'
 }
 
 let pendingCatalog = null
@@ -316,7 +342,10 @@ function handleSnapshot(snapshot) {
     overview?.update()
     if (mine?.type === 'ranger' || (snapshot.camp && snapshot.camp.winner !== null)) {
       draft.close()
-      if (mine?.type === 'ranger') worldMap?.close()
+      if (mine?.type === 'ranger') {
+        strategicCanvas.hidden = true
+        mapHover.hidden = true
+      }
       app.hero = false
       app.tool = null
       hud.refreshMenu()
@@ -340,7 +369,6 @@ function handleSnapshot(snapshot) {
   }
   if (snapshot.phase === 'lost') {
     draft.close()
-    worldMap?.close()
   }
   if (app.selected.length) {
     const byTile = new Map(snapshot.towers.map((t) => [t.i, t]))
@@ -404,13 +432,6 @@ function togglePing() {
   if (app.tool === 'ping') toast('Ping armed · Click the map or minimap')
   hud.update()
 }
-function pingAt(a, b) {
-  if (!app.g || !app.online) return
-  net.send('ping', null, { a, b })
-  app.tool = app.hero ? 'move' : null
-  hud.update()
-}
-
 const profile = createProfile()
 const net = createNet(app, {
   onWarning: (msg) => toast(msg),
@@ -423,19 +444,11 @@ const net = createNet(app, {
 }, assets, () => profile.nickname())
 overview = createOverview(app)
 const journal = createJournal(app, view, focus, net.send, toast)
-const camp = createCamp(app, net.send, openRuns, {
-  toast,
-  onMap: () => {
-    if (!worldMap) return
-    if (!worldMap.isOpen() && document.pointerLockElement) document.exitPointerLock()
-    worldMap.toggle()
-  },
-})
+const camp = createCamp(app, net.send, openRuns, { toast })
 const { draft, drafting, openDraft } = createDraft(app, { send: net.send })
 const hud = createHud(app, { send: net.send, toast, help, draft, drafting, openDraft, togglePing })
 hud.setupSkillSlots()
 defeat = createDefeat(app, { send: net.send, openMenu })
-worldMap = createWorldMap(app, view, { ping: pingAt })
 createInput(app, {
   view,
   send: net.send,
@@ -446,8 +459,6 @@ createInput(app, {
   focus,
   fit,
   togglePing,
-  toggleMap: () => worldMap.toggle(),
-  mapOpen: () => worldMap.isOpen(),
 })
 lobby = createLobby({
   profile,
