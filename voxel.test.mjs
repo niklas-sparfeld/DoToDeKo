@@ -6,7 +6,7 @@ import { overhead, sectorMapDepth } from './public/scene.js'
 import { fresh, step } from './public/game.js'
 import { onward } from './public/state.js'
 import { modelScale, W, H, x, y, START, elevation, sectorMap } from './public/world.js'
-import { landscape, sunkenEarth, turf } from './public/land.js'
+import { landscape, nightMist, sunkenEarth, turf } from './public/land.js'
 import { Batch, body, paint, tower, unit } from './public/voxels.js'
 import { rules, deckHeight } from './public/config.js'
 
@@ -158,6 +158,29 @@ test('non-Journey render depth matches the sector depth simulated by the run', (
   assert.equal(sectorMapDepth(g, 1), 2)
   const journey = fresh('journey', 1, 42)
   assert.equal(sectorMapDepth(journey, 5), 5)
+})
+
+test('outer woods fade to the background on all four sides, with removable end caps', () => {
+  const { sides, ends } = landscape('ravine', 1, 42)
+  const mist = paint(nightMist)
+  const faded = new Set(), visible = new Set()
+  for (const batch of [sides, ...ends]) {
+    const { vertices, colors } = batch
+    for (let i = 0; i < vertices.length; i += 3) {
+      const u = vertices[i], v = vertices[i + 2]
+      const distances = [-u - 0.5, u - W + 0.5, -v - 0.5, v - H + 0.5]
+      const edge = batch === sides ? (v < 0 ? 2 : 3) : ends.indexOf(batch)
+      const distance = distances[edge]
+      const hidden = colors[i] === mist.r && colors[i + 1] === mist.g && colors[i + 2] === mist.b
+      if (distance >= 7) {
+        assert.ok(hidden)
+        faded.add(edge)
+      }
+      if (distance > 0 && distance < 1 && !hidden) visible.add(edge)
+    }
+  }
+  assert.equal(visible.size, 4)
+  assert.equal(faded.size, 4)
 })
 
 test('Sunken Road is a timber track through forest floor, not stone paving', () => {

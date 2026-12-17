@@ -2,7 +2,7 @@ import * as T from './vendor/three.module.min.js'
 import { Batch, body, limb, tower } from './voxels.js'
 import { ruinSite } from './expedition.js'
 import { clearing, rangerView } from './camp-scene.js'
-import { landscape, turf } from './land.js'
+import { landscape, nightMist, turf } from './land.js'
 import {
   elevationAt, cell, regionX, sectorWidth, areaAt, sectorOf, localTile,
   modelScale,
@@ -21,6 +21,7 @@ import { pingColor, PING_TICKS } from './ping.js'
 
 const up = new T.Vector3(0, 1, 0)
 const lit = new T.MeshLambertMaterial({ vertexColors: true })
+const woodland = new T.MeshBasicMaterial({ vertexColors: true })
 const ghost = new T.MeshBasicMaterial({
   vertexColors: true,
   transparent: true,
@@ -125,10 +126,10 @@ export function battlefield(canvas) {
     }))
     return overlayPaints.get(color)
   }
-  function fixed(parent, geometry, a = 0, b = 0) {
-    const mesh = new T.Mesh(geometry, lit)
+  function fixed(parent, geometry, a = 0, b = 0, material = lit) {
+    const mesh = new T.Mesh(geometry, material)
     mesh.position.set(a, 0, b)
-    mesh.castShadow = mesh.receiveShadow = true
+    mesh.castShadow = mesh.receiveShadow = material === lit
     parent.add(mesh)
     return mesh
   }
@@ -200,7 +201,7 @@ export function battlefield(canvas) {
         group.ghosts = new T.Group()
         group.grid = new T.LineSegments(new T.BufferGeometry(), gridMaterial)
         group.add(group.forts, group.ghosts, group.grid)
-        const { batches, portal, ends } = landscape(area, mapDepth, g.seed, g.savedLanes?.[mapDepth], ruinSite(g, mapDepth))
+        const { batches, portal, sides, ends } = landscape(area, mapDepth, g.seed, g.savedLanes?.[mapDepth], ruinSite(g, mapDepth))
         const width = sectorWidth(g, depth)
         for (const batch of batches) {
           const geometry = batch.geometry()
@@ -209,8 +210,11 @@ export function battlefield(canvas) {
         }
         if (area === 'camp') fixed(group, clearing(width))
         group.portal = portal && fixed(group, portal.geometry())
-        group.entrance = ends && fixed(group, ends[0].geometry())
-        group.exit = ends && fixed(group, ends[1].geometry(), width - W)
+        const banks = sides.geometry()
+        fixed(group, banks, 0, 0, woodland)
+        if (width > W) fixed(group, banks, W, 0, woodland)
+        group.entrance = fixed(group, ends[0].geometry(), 0, 0, woodland)
+        group.exit = fixed(group, ends[1].geometry(), width - W, 0, woodland)
         renderer.shadowMap.needsUpdate = true
       }
       if (g.mode === 'journey') group.position.x = regionX(depth, g.frontier, g)
@@ -487,7 +491,7 @@ export function battlefield(canvas) {
     const rw = Math.round(w * scale),
       rh = Math.round(h * scale)
     if (canvas.width !== rw || canvas.height !== rh) renderer.setSize(rw, rh, false)
-    scene.background = paint(pov ? '#ffdfae' : '#213f34').color
+    scene.background = paint(pov ? '#ffdfae' : nightMist).color
     const camera = perspective(pov, view, time) ?? top
     if (!pov) overhead(top, view)
     for (const depth of depths) if (sectorArea(g, depth) === 'camp')

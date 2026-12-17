@@ -362,29 +362,79 @@ export function landscape(area, depth = 1, seed = 0, savedLane, site) {
     }
   const portal = area === 'ruins' || area === 'camp' ? null : new Batch()
   if (portal) gate(portal.at(-0.23, y(START)), false)
-  // Separate end caps so adjacent stretches can meet as the camera scrolls.
-  const ends = [-1, 1].map(sign => {
-    const woods = new Batch()
-    const r = seededRandom(hashSeed(map.seed, 341, sign < 0 ? 0 : 1))
-    for (let i = 0; i < 13; i++) {
-      const a = sign < 0 ? -1 - i : W + i
-      for (let j = -8; j < H + 8; j++) {
-        const b = woods.at(a, j)
-        if (j === 10) {
-          b(0, -3, 0, 32, 3, 32, '#526143')
-          b(0, 0.1, 0, 32, 0, 13, '#857452')
-        } else {
-          const h = 14 + r(23)
-          const color = r(2) ? '#365740' : '#49673d'
-          b(0, -4, 0, 32, h, 32, color, 0.8)
-          b(0, h - 4, 0, 24, 6, 24, color)
-          b(0, h + 2, 0, 14, 5, 14, color, 1.2)
-        }
+  // Only the two exposed ends need corners. Journey hides these caps as
+  // neighbours appear, while the long banks continue across every block.
+  const sides = woodland(map.seed, 0)
+  const ends = [-1, 1].map(sign => woodland(map.seed, sign))
+  return { batches, portal, sides, ends }
+}
+
+export const nightMist = '#0b151d'
+
+function woodland(seed, sign) {
+  const woods = new Batch()
+  const r = seededRandom(hashSeed(seed, 341, sign))
+  const depth = 8
+  const mist = paint(nightMist)
+  function plant(col, row, distance) {
+    const b = woods.at(col, row)
+    const road = sign && row === y(START)
+    b(0, -1, 0, unit, 1, unit, road ? '#526143' : '#354932')
+    if (road) {
+      b(0, 0.1, 0, unit, 0, 13, '#857452')
+      return
+    }
+    const a = r(21) - 10, d = r(21) - 10
+    if (!distance) {
+      // Scatter the same trees as the playable woods along the verge.
+      const scale = 0.7 + r(9) / 10
+      const height = sign && Math.abs(row - y(START)) === 1 ? 0.55 : scale
+      grove((x, y, z, w, h, depth, ...args) =>
+        b(a + x * scale, y * height, d + z * scale, w * scale, h * height, depth * scale, ...args), r)
+      return
+    }
+    const h = 8 + r(13) + Math.min(3, distance) * r(9)
+    const span = 28 + r(19)
+    const conifer = !r(3)
+    const leaf = conifer ? '#35634c' : ['#526f42', '#617b40', '#406641'][r(3)]
+    b(a, 0, d, 6, h, 6, '#51402d')
+    for (let k = 0; k < 4; k++) {
+      const w = span * (1 - k * (conifer ? 0.23 : 0.16))
+      const step = conifer ? 8 : 5
+      b(a + r(5) - 2, h + k * step, d + r(5) - 2, w, step + 1, w * 0.78, leaf, 0.5 + k * 0.22)
+      b(a, h + k * step + 2, d, w * 0.7, step, w, leaf, 0.55 + k * 0.24)
+    }
+  }
+  for (let i = 0; i < depth; i++) {
+    if (sign) {
+      for (let j = -depth; j < H + depth; j++)
+        plant(sign < 0 ? -1 - i : W + i, j, i)
+    } else {
+      for (let j = 0; j < W; j++) {
+        plant(j, -1 - i, i)
+        plant(j, H + i, i)
       }
     }
-    return woods
-  })
-  return { batches, portal, ends }
+  }
+
+  // Bake the falloff into unlit vertex colours so even the last sunlit
+  // treetops disappear into exactly the scene background. The waves are
+  // periodic across blocks and continuous where the banks meet the caps.
+  const { vertices, colors, normals } = woods
+  for (let i = 0; i < vertices.length; i += 3) {
+    const u = vertices[i], v = vertices[i + 2]
+    const dx = sign ? Math.max(0, -0.5 - u, u - W + 0.5) : 0
+    const dz = Math.max(0, -0.5 - v, v - H + 0.5)
+    const phase = (u + 0.5) * 2 * Math.PI / W
+    const reach = 5 + Math.sin(phase * 2 + v * 0.67) + 0.65 * Math.cos(phase * 5 - v * 1.3)
+    const t = Math.min(1, Math.hypot(dx, dz) / reach)
+    const visibility = (1 - t * t * (3 - 2 * t)) ** 2
+    const light = 0.72 + normals[i + 1] * 0.38 + normals[i + 2] * 0.16
+    colors[i] = mist.r + (colors[i] * light - mist.r) * visibility
+    colors[i + 1] = mist.g + (colors[i + 1] * light - mist.g) * visibility
+    colors[i + 2] = mist.b + (colors[i + 2] * light - mist.b) * visibility
+  }
+  return woods
 }
 
 function grassland(batch, towers, map, land) {
