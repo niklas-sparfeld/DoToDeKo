@@ -1,3 +1,4 @@
+import { campHeight } from './camp.js'
 import { structure } from './config.js'
 import {
   W, H, END, x, y, cell, areaOf, treeAt, laneAt, sectorEnd,
@@ -25,6 +26,7 @@ export function routeFor(g, towers, goal, player = false) {
     for (const n of neighbors) {
       if (next[n] !== -1 || blocked.has(n)) continue
       const area = areaOf(g, n)
+      if (area === 'camp' && campHeight(x(n, width) % W, y(n, width))) continue
       if (!player && area === 'ravine' && !laneAt(g, n)) continue
       if (treeAt(g, n)) continue
       next[n] = i

@@ -57,7 +57,7 @@ function forestSave(seed) {
   opening.mode = 'journey'
   const g = fresh()
   assert.ok(restoreState(g, { game: opening, checkpoint: opening }))
-  assert.ok(g.forestStart)
+  assert.equal(g.firstCamp, 3)
   return g
 }
 
@@ -101,33 +101,32 @@ test('a restored forest journey clears four waves, opens a siege and advances in
   siege(g, true)
   winCamp(g)
   assert.equal(g.area, 'ravine')
-  assert.equal(g.frontier, 3)
-  assert.equal(g.width, 3 * W)
-  assert.equal(g.depth, 3)
+  assert.equal(g.frontier, 4)
+  assert.equal(g.width, 4 * W)
+  assert.equal(g.depth, 4)
   assert.ok(g.reward)
   assert.ok(g.laneGold > 0)
-  const lanePaid = g.gold - revealedGold - 40
+  const lanePaid = g.gold - revealedGold - 60
   assert.ok(lanePaid > 0 && lanePaid <= g.laneGold)
   if (g.laneGold <= rules.wave.lane.goldBudget) assert.equal(lanePaid, g.laneGold)
   else assert.ok(lanePaid < g.laneGold, 'lane bounty soft cap applies past its budget')
   play(g, { kind: 'relic', slot: 0 })
   depart(g, 1)
   assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
-  move(g, tile(g, 3, START + 14))
-  // The northern bend cuts through row 8. Build on the grassy tongue inside it.
-  assert.equal(play(g, { kind: 'build', i: tile(g, 3, START + 13 - 2 * W) }), 'No construction here')
+  move(g, tile(g, 4, START + 14))
+
   for (const dx of [0, 1, -1, 2, -2]) for (const dy of [1, 2])
-    assert.equal(play(g, { kind: 'build', i: tile(g, 3, START + 14 + dx + dy * W) }), undefined)
+    assert.equal(play(g, { kind: 'build', i: tile(g, 4, START + 14 + dx + dy * W) }), undefined)
   assert.ok(g.towers.at(-1).building < rules.wave.buildTicks)
   for (let wave = 0; wave < 4; wave++) {
     for (const t of g.towers) play(g, { kind: 'upgrade', i: t.i })
     start(g)
     for (let i = 0; i < 2500 && g.phase === 'play'; i++) step(g)
   }
-  assert.equal(g.frontier, 4)
-  assert.equal(g.depth, 4)
+  assert.equal(g.frontier, 5)
+  assert.equal(g.depth, 5)
   assert.equal(g.area, 'forest')
-  assert.equal(g.width, 4 * W)
+  assert.equal(g.width, 5 * W)
   assert.deepEqual(g.relics, [1, 0, 1])
   assert.equal(g.party.length, 1)
 })
@@ -155,10 +154,11 @@ test('journey opens every new frontier on the side enemies enter from', () => {
   g.cleared = true
   step(g)
   winCamp(g)
-  assert.equal(g.frontier, 3)
+  assert.equal(g.frontier, 4)
   assert.equal(g.area, 'ravine')
-  assert.equal(x(sectorEnd(g, 3), g.width) + 1, x(sectorStart(g, 2), g.width))
+  assert.equal(x(sectorEnd(g, 4), g.width) + 1, x(sectorStart(g, 3), g.width))
   play({ kind: 'relic', slot: 1 })
+  play({ kind: 'deploy', type: -1 })
   start(g)
   step(g)
   const ravineRaider = g.units[0]
@@ -169,9 +169,9 @@ test('journey opens every new frontier on the side enemies enter from', () => {
   g.spawned = waveSize(g)
   g.units = []
   step(g)
-  assert.equal(g.frontier, 4)
+  assert.equal(g.frontier, 5)
   assert.equal(g.area, 'forest')
-  assert.equal(x(sectorEnd(g, 4), g.width) + 1, x(sectorStart(g, 3), g.width))
+  assert.equal(x(sectorEnd(g, 5), g.width) + 1, x(sectorStart(g, 4), g.width))
 })
 
 test('journey Sunken Road pushes leftward into the new frontier', () => {
@@ -574,15 +574,15 @@ test('journey is one continuous map with shared gold, health, defenses and relic
   assert.equal(play(g, { kind: 'relic', slot: 1 }), undefined)
   assert.deepEqual(g.relics, [0, 1, 0])
 
-  for (let depth = 2; depth < 35; depth++) {
-    start(g)
-    if (g.area === 'ruins') {
+  for (let depth = 2; depth < 34; depth++) {
+    if (!g.camp) start(g)
+    if (g.camp) winCamp(g)
+    else if (g.area === 'ruins') {
       const nexus = g.allies.find(u => u.structure === 'Nexus' && u.sector === g.frontier)
       assert.ok(nexus)
       nexus.hp -= 10
       g.cleared = true
       step(g)
-      winCamp(g)
     } else {
       g.wave = rules.wave.forest.length - 1
       g.spawned = waveSize(g)
@@ -593,10 +593,12 @@ test('journey is one continuous map with shared gold, health, defenses and relic
     assert.equal(g.width, (depth + 1) * W)
     assert.equal(g.hp, hp)
     assert.equal(g.gold, gold)
+    if (g.camp) continue
     assert.equal(play(g, { kind: 'relic', slot: 1 }, 2), undefined)
+    if (!g.party.length) play(g, { kind: 'deploy', type: -1 })
   }
-  assert.equal(g.relics[1], 34)
-  assert.equal(g.depth, 35)
+  assert.equal(g.relics[1], 25)
+  assert.equal(g.depth, 34)
   assert.equal(g.party.length, 1)
   assert.equal(g.gold, gold)
   const oldTower = g.towers.find(t => t.i === tile(g, 1, oldSite))
@@ -615,12 +617,12 @@ test('journey is one continuous map with shared gold, health, defenses and relic
   assert.equal(g.phase, 'lost')
   assert.equal(play(g, { kind: 'reset' }, 2), undefined)
   assert.equal(g.phase, 'plan')
-  assert.equal(g.frontier, 35)
-  assert.equal(g.depth, 35)
+  assert.equal(g.frontier, 34)
+  assert.equal(g.depth, 34)
   assert.equal(g.area, 'ruins')
-  assert.equal(g.width, 35 * W)
+  assert.equal(g.width, 34 * W)
   assert.ok(g.reward)
-  assert.deepEqual(g.relics, [0, 33, 0])
+  assert.deepEqual(g.relics, [0, 24, 0])
   assert.equal(g.gold, goldAtReveal)
   assert.equal(g.hp, hp)
   assert.ok(g.towers.some(t => t.i === tile(g, 1, oldSite) && t.level === 1))
@@ -712,7 +714,7 @@ test('a lost journey before the first reveal restores the opening checkpoint', (
   assert.deepEqual(g, fresh('journey', 1, seed))
 })
 
-test('a third reveal replaces the checkpoint and keeps detached players out', () => {
+test('a camp victory replaces the checkpoint and keeps detached players out', () => {
   const g = forestSave()
   play(g, { kind: 'deploy', type: -1 })
   g.wave = rules.wave.forest.length - 1
@@ -725,7 +727,7 @@ test('a third reveal replaces the checkpoint and keeps detached players out', ()
   step(g)
   winCamp(g)
   assert.equal(g.area, 'ravine')
-  assert.equal(g.frontier, 3)
+  assert.equal(g.frontier, 4)
   assert.ok(g.reward)
   const checkpoint = structuredClone(g)
   play(g, { kind: 'relic', slot: 0 })
@@ -861,17 +863,16 @@ test('ruins kills fund the ravine and lane bounty soft-caps after its budget', (
   step(g)
   winCamp(g)
   assert.equal(g.area, 'ravine')
-  assert.equal(g.frontier, 3)
+  assert.equal(g.frontier, 4)
   assert.ok(g.reward)
   play(g, { kind: 'relic', slot: 1 })
   assert.equal(g.phase, 'plan')
   assert.equal(g.gold, guard * 3)
-  assert.equal(play(g, { kind: 'redeploy' }), undefined)
   assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
   assert.equal(g.party[0].type, -1)
   assert.equal(g.party[0].respawn, 0)
-  walkTo(g, tile(g, 3, START + 14))
-  assert.equal(play(g, { kind: 'build', i: tile(g, 3, START + 15) }), undefined)
+  walkTo(g, tile(g, 4, START + 14))
+  assert.equal(play(g, { kind: 'build', i: tile(g, 4, START + 15) }), undefined)
   assert.equal(g.gold, guard * 3 - rules.towers[0].levels[0].cost)
 })
 
@@ -951,15 +952,20 @@ test('fresh Journeys defend the Ravine, maze in Mosswood and siege the Sunken Ro
   depart(g, 1)
   siege(g)
   assert.ok(g.camp)
-  assert.equal(play(g, { kind: 'joinCamp' }), undefined)
-  const f = g.camp.fighters[0]
+  assert.equal(g.frontier, 4)
+  assert.equal(g.width, 4 * W)
+  assert.equal(g.area, 'camp')
+  assert.ok(play(g, { kind: 'deploy', type: -1 }))
+  assert.ok(play(g, { kind: 'deploy', type: 0 }))
+  assert.equal(play(g, { kind: 'deploy', type: 'ranger' }), undefined)
+  const f = g.party[0]
   for (let n = 0; n < 2500 && g.camp.winner === null; n++) {
-    play(g, { kind: 'campInput', input: { yaw: 0, pitch: 0, forward: f.z > 2 ? 1 : 0, right: 0, fire: true } })
+    play(g, { kind: 'campInput', input: { yaw: -Math.PI / 2, pitch: 0, forward: f.a > 16 ? 1 : 0, right: 0, fire: true } })
     step(g)
   }
   assert.equal(g.camp.winner, 0)
   assert.equal(play(g, { kind: 'finishCamp' }), undefined)
-  assert.equal(g.frontier, 4)
+  assert.equal(g.frontier, 5)
   assert.equal(g.area, 'ravine')
   assert.ok(g.reward)
 })

@@ -131,13 +131,15 @@ export function act(
   }
   if (g.camp) {
     if (kind === 'finishCamp' && g.camp.winner !== null) {
+      g.party = []
+      g.phase = 'plan'
       if (g.mode === 'journey' && g.camp.winner === 0) {
         delete g.camp
         onward(g)
-      } else g.camp = newCamp()
+      } else g.camp = newCamp(g)
       return
     }
-    return campAction(g, player, kind, input)
+    return campAction(g, player, kind, type, input)
   }
   if (g.phase === 'lost') {
     if (kind !== 'reset') return 'Round over'

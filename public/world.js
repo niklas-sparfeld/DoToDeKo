@@ -7,7 +7,7 @@ export const W = 31,
 let terrainDefs = []
 const sectorMaps = new Map()
 const MAX_CACHED_SECTORS = 512
-const areaCodes = { forest: 1, ruins: 2, ravine: 3 }
+const areaCodes = { forest: 1, ruins: 2, ravine: 3, camp: 4 }
 
 export function configureWorld(defs = []) {
   terrainDefs = Array.isArray(defs) ? defs : []
@@ -195,7 +195,14 @@ function growForest(tree, r, seed) {
 }
 
 function generateTrees(map, r) {
-  if (map.area === 'forest') {
+  if (map.area === 'camp') {
+    for (let i = 0; i < W * H; i++) {
+      const col = i % W, row = Math.floor(i / W)
+      if (row === 10) continue
+      if (col === 0 || col === W - 1 || row < 2 || row >= H - 2 ||
+          (Math.abs(row - 10) >= 7 || col < 4 || col > W - 5) && r(3)) map.tree[i] = 1
+    }
+  } else if (map.area === 'forest') {
     growForest(map.tree, r, map.seed)
   } else if (map.area === 'ruins') {
     for (let col = 0; col < W; col++) {
@@ -215,7 +222,7 @@ function generateTrees(map, r) {
 }
 
 function generateTerrain(map, r, savedLane) {
-  if (map.area === 'ruins') return
+  if (map.area === 'ruins' || map.area === 'camp') return
   const free = []
   for (let i = 0; i < W * H; i++)
     if (!map.tree[i] && (savedLane || !map.lane?.[i]) && i !== START && i !== END) free.push(i)
@@ -364,8 +371,12 @@ export const modelScale = (stats) => ((unitWidth * 32) / 19) * (stats.size ?? 1)
 // Each new frontier opens on the enemy side (the left), shifting earlier sectors right.
 export const regionX = (depth, frontier = 1) => (frontier - depth) * W
 export const origin = () => 0
-export const areas = ['ravine', 'forest', 'ruins']
-export const areaAt = (depth, g) => areas[(depth - 1 + (g?.forestStart ? 1 : 0)) % areas.length]
+export const areas = ['ravine', 'forest', 'ruins', 'camp']
+export function areaAt(depth, g) {
+  const first = g?.firstCamp ?? 4
+  // Older saves can have several three-sector cycles before their first camp.
+  return depth < first ? areas[((depth - first) % 3 + 3) % 3] : areas[(depth - first + 3) % 4]
+}
 export function sectorOf(g, i) {
   const width = g.width ?? W
   const frontier = g.mode === 'journey' ? g.frontier : 1
@@ -426,6 +437,7 @@ export function laneAt(g, i) {
 export const pads = [START + 13 - 2 * W, START + 22 + 2 * W]
 export function buildable(area, i, seed = 0, depth = 1) {
   if (i === START || i === END || isTree(area, i, seed, depth)) return false
+  if (area === 'camp') return false
   if (area === 'ruins') return pads.includes(i)
   if (area === 'ravine') return sectorMap(seed, area, depth).elevation[i] > 0
   return true
@@ -435,6 +447,7 @@ export function buildableAt(g, i) {
   const local = localTile(g, i)
   if (local === START || local === END) return false
   const area = areaOf(g, i)
+  if (area === 'camp') return false
   if (area === 'ruins') return pads.includes(local)
   if (area === 'ravine') return mapAt(g, i).elevation[local] > 0
   return true

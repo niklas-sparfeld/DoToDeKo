@@ -1,5 +1,5 @@
 import { rules, heroStats, saveHeroProgress, normalizeHeroProgress } from './config.js'
-import { newCamp } from './camp.js'
+import { newCamp, releaseRanger } from './camp.js'
 import { setupLane } from './lane.js'
 import { W, H, randomSeed, areaAt, sectorStart, sectorEnd, localTile, sectorOf, lanePath } from './world.js'
 import { routeFor } from './pathing.js'
@@ -135,8 +135,16 @@ function restoreRavines(world) {
 
 function restoreWorld(saved) {
   const world = structuredClone(saved)
-  // Older saves started one sector later in the same cycle. Keep their terrain under existing towers.
-  if (world.mode === 'journey' && world.area === areaAt(world.frontier + 1)) world.forestStart = true
+  if (world.mode === 'journey' && !world.firstCamp) {
+    world.firstCamp = world.frontier + ['camp', 'ruins', 'forest', 'ravine'].indexOf(world.area)
+    delete world.forestStart
+  }
+  // Old detached battles had no position on the map. Resume at the camp reveal.
+  if (world.camp?.fighters) {
+    delete world.camp
+    if (world.mode === 'journey') onward(world)
+    else return fresh('camp', 1, world.seed)
+  }
   restoreRavines(world)
   normalizeBuilds(world)
   normalizeHeroProgress(world)
@@ -177,10 +185,8 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed()) {
     next: Array(W * H).fill(-1),
     shots: [],
   }
-  if (mode === 'camp') {
-    g.camp = newCamp()
-    return g
-  }
+  if (mode === 'journey') g.firstCamp = 4
+  if (area === 'camp') g.camp = newCamp(g)
   if (area === 'ruins') setupLane(g)
   g.next = routeFor(g, g.towers, sectorEnd(g), false)
   if (mode === 'journey') saveCheckpoint(g)
@@ -235,7 +241,7 @@ export function onward(g) {
   g.depth = g.frontier
   g.area = areaAt(g.frontier, g)
   g.cleared = false
-  g.reward = true
+  g.reward = g.area !== 'camp'
   g.phase = 'plan'
   g.countdown = rules.wave.countdown
   g.wave = 0
@@ -256,6 +262,11 @@ export function onward(g) {
     h.ready = g.tick
     h.hp = heroStats(h).hp
     clearBuffs(h)
+  }
+  if (g.area === 'camp') {
+    for (const h of g.party) saveHeroProgress(g, h)
+    g.party = []
+    g.camp = newCamp(g)
   }
   g.gold += g.relics[2] * 20
   if (g.area === 'ruins') setupLane(g)
@@ -282,11 +293,7 @@ export function restoreCheckpoint(g) {
 // the old per-area queries.
 export const location = g => g
 export function depart(g, player) {
-  const fighter = g.camp?.fighters.find(f => f.player === player)
-  if (fighter) {
-    fighter.player = null
-    fighter.input = null
-  }
+  if (g.camp) releaseRanger(g, player)
   for (const h of g.party) if (h.player === player) saveHeroProgress(g, h)
   g.party = g.party.filter(p => p.player !== player)
 }

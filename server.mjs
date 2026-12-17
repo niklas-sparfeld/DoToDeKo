@@ -62,7 +62,7 @@ function loadState() {
     console.warn('Saved world is invalid; starting fresh')
     return
   }
-  if (game.camp) for (const f of game.camp.fighters) f.player = null
+  if (game.camp) for (const f of [...game.party]) depart(game, f.player)
   serial = Number.isInteger(saved.serial) && saved.serial >= 0 ? saved.serial : 0
   for (const id of [
     ...game.party.map(p => p.player),
@@ -82,7 +82,7 @@ function broadcast() {
 }
 setInterval(() => {
   if (!clients.size || game.reward || game.paused || game.phase === 'lost' ||
-      (game.camp ? game.camp.winner !== null || !game.camp.fighters.some(f => f.player) : !game.party.length)) return
+      !game.party.length || (game.camp && game.camp.winner !== null)) return
   step(game)
   broadcast()
   saveSoon()
