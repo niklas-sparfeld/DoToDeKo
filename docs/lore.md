@@ -42,14 +42,41 @@ The party escorts its troops down the road to break the enemy defences. **Rook**
 
 Three quick bell strokes, a pause, then three more. Bram recognises the signal before the expedition sees the smoke. He drops his pack and runs. Beyond the broken gate, an old man is still pulling the bell rope. Bram calls out to his father.
 
-The expedition takes up the courtyard defence as Rangers. This is the last written entry. The road continues beyond Timberwatch, but the journal has yet to tell us what father and son say to each other.
+The expedition takes up the courtyard defence as Rangers. Bram and his father hold the rope together. Between strokes the old man lets Bram feel an answering pull through the wall. The signal travels into the hill.
+
+## Beyond Timberwatch · The last light
+
+The [encounter designs and journal drafts](design/last-light.md) continue the story below. These events are planned for the next stretch of Journey. The playable journal currently stops at the bell rope.
+
+### Day 26 · Rime Cut
+
+Bram’s father takes the party to a spring where the Wardens cooled the brass collars of the watchfires. A cracked collar has frozen a whole flight of steps. Our smith copies the crack on purpose. The first **Frost** tower buys the party time to separate a company of runners from the officer driving them.
+
+### Day 29 · The Halyards
+
+The bunting above the old timber yard is still bright on one side. Each flag spent most of its life rolled up inside a signal box. Raising one puts tension on a buried line and lifts a bolt thrower out of its shelter. Bram finds the three names again, this time on the handles. His father cut them into the workbench to get the spacing right when the children were small enough to stand shoulder to shoulder there.
+
+### Day 32 · The Ferry Bell
+
+The watchtower across the water has its firing slits on the bank facing home. The Wardens could hold the crossing even if an enemy took the road behind them. A second rope beside the ferry chain leads to the same hill as the one at Timberwatch. A brass tag on it reads **DOUSE ALL**.
+
+### Day 35 · The Lamp House
+
+The party finds a row of little brass cups under a single iron bar. Bram’s father pulls the lever. Every cup tips at once. In the years of the Watch, a line of fires showed families the way to shelter. On the last night raiders followed those lights to the refuge doors. He pulled this lever in the dark. He has never known how many people were still on the road.
+
+### Day 36 · The Blind End
+
+The last tower stands against bare rock. Inside, a travelling iron hood called **the Snuffer** still makes its rounds. It once covered each hearth while the keepers trimmed the wick. The raiders have hitched it to the great bar and set it walking, hauling the shutters shut again each time anyone tries to lift them.
+
+When the party breaks the hitch, the bar rises. Two slack chains drop through the floor. Far down the road the bells at Timberwatch answer, first one, then the other. The same bar that shut the lights also barred the two refuge roads. The expedition returns to Camp to find both doors open. Grandmother’s window looked out on the western one.
 
 ## Questions still open
 
-- What were the Wardens guarding against? Which way did their towers face?
-- Why did every watchfire go dark on the same night?
-- Who wrote the three names on the workbench, and who fired the warning arrow?
-- What does Bram’s father know about the abandoned forge and the fall of the watch?
+After the proposed return to Timberwatch, the party still has to learn the following.
+
+- Who fired the warning arrow, and what was due to happen at sunset?
+- Who taught the raiders to work the bar? What was Rook guarding on the Sunken Road?
+- Which families made it inside before the gates fell? Where was Grandmother that night?
 
 ## Writing the next discovery
 
