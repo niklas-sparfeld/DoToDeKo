@@ -13,7 +13,7 @@ Bramblewatch is meant to grow from many hands, but additions must fit beside wha
 ## Story: one trunk, many branches
 
 - Camp and Timberwatch are the branching point. New arcs leave from a door or road at Camp, with their own save version and progress. Existing routes (Sunken Road → Timberwatch → The last light) stay playable unchanged.
-- Add a branch instead of rewriting someone else's. Share the keep, heroes, tower plans, relics, gold rules and journal voice; do not overwrite another branch's lands, rewards or ending.
+- Add a branch instead of rewriting someone else's. Share the keep, heroes, tower plans, exploration finds, gold rules and journal voice; do not overwrite another branch's lands, rewards or ending.
 - Branches are independent: no branch requires another branch's reward. Crossovers happen later by agreement once both sides exist. A gate may hint at the other road but must not depend on it.
 - Between outings, return to Camp. Remember progress separately per road; a failed outing leaves the other doors open.
 - Write new branches as design notes in `docs/design/` first. They become playable only when they enter the journal and the route.

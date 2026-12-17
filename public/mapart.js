@@ -8,6 +8,7 @@ import { half, localMinimapTransform, worldRegion, overviewTransform } from './c
 import { flagOwner, cover as campCover, fires as campFires } from './camp-map.js'
 import { ruinSite } from './expedition.js'
 import { pingColor, PING_TICKS } from './ping.js'
+import { isHidden } from './explore.js'
 
 const ink = '#1c2934',
   gold = '#ffd46b',
@@ -160,12 +161,12 @@ function drawMinimapMarkers(g, t) {
   }
 
   for (const tower of g.towers) {
-    if (!tileIn(tower.i)) continue
+    if (!tileIn(tower.i) || isHidden(g, tower.i)) continue
     const [a, b] = tileCenter(tower.i)
     markerBox(a, b, unit, rules.towers[tower.type].color)
   }
   for (const o of plannedBuilds(g)) {
-    if (!tileIn(o.i)) continue
+    if (!tileIn(o.i) || isHidden(g, o.i)) continue
     const [a, b] = tileCenter(o.i)
     const size = Math.max(3, unit * 0.8)
     box(a - size / 2 - 2, b - size / 2 - 2, size + 4, size + 4, ink)
@@ -173,11 +174,15 @@ function drawMinimapMarkers(g, t) {
   }
   for (const u of g.allies) {
     if (!posIn(u)) continue
+    const i = cell(u.a, u.b, g.width)
+    if (isHidden(g, i)) continue
     const [a, b] = pointOf(u)
     markerBox(a, b, unit * 1.5, '#57ffdf')
   }
   for (const u of g.units) {
     if (u.structure || !posIn(u)) continue
+    const i = cell(u.a, u.b, g.width)
+    if (isHidden(g, i)) continue
     const [a, b] = pointOf(u)
     markerBox(a, b, unit * 1.5, enemy(u).color)
   }
@@ -208,6 +213,8 @@ function drawMinimapMarkers(g, t) {
     }
   }
   for (const u of g.units) if (enemy(u).heroFinish && posIn(u)) {
+    const i = cell(u.a, u.b, g.width)
+    if (isHidden(g, i)) continue
     const [a, b] = pointOf(u)
     diamond(a, b, ink, Math.max(4, unit * 1.9))
     diamond(a, b, enemy(u).color, Math.max(3, unit * 1.45))
@@ -262,7 +269,7 @@ export function minimap(canvas, g, focus = null, view = null) {
     c.lineTo(a + hux + hvx, b + huy + hvy)
     c.lineTo(a - hux + hvx, b - huy + hvy)
     c.closePath()
-    c.fillStyle = terrainColor(g, i)
+    c.fillStyle = isHidden(g, i) ? '#0d2028' : terrainColor(g, i)
     c.fill()
   }
   drawMinimapMarkers(g, t)
@@ -757,6 +764,13 @@ function renderVoxelMap(g, t, plans, cacheCtx, width, height) {
   function drawGroundTile(i, u, v) {
     const area = areaOf(g, i)
     const e = elevationAt(g, i)
+    const hidden = isHidden(g, i)
+    if (hidden) {
+      const [cx, cy] = setBasis(t, u, v)
+      if (offscreen(cx, cy)) return
+      drawBox(cx, cy, 0.52 + gap, 0.52 + gap, e - 0.02, e + 0.62, '#10252f')
+      return
+    }
     const tree = treeAt(g, i)
     const special = tree ? null : specialAt(g, i)
     const h = hashSeed(g.seed, 0x766f786c, i)
@@ -889,6 +903,7 @@ function renderVoxelMap(g, t, plans, cacheCtx, width, height) {
   for (const o of plans) add(x(o.i, cols), y(o.i, cols), elevationAt(g, o.i), 'ghost', { o })
   objects.sort((a, b) => t.depth(a.u, a.v) - t.depth(b.u, b.v) || a.kind.localeCompare(b.kind))
   for (const object of objects) {
+    if (isHidden(g, cell(object.u, object.v, cols))) continue
     const [cx, cy] = setBasis(t, object.u, object.v)
     if (offscreen(cx, cy)) continue
     const z = object.e
@@ -932,7 +947,7 @@ export function worldMap(canvas, g, view) {
     canvas.width, canvas.height, t.key,
     g.width, g.mode, g.area, g.frontier, g.seed, g.depth ?? 1,
     g.discovered ?? '', g.firstCamp ?? '', JSON.stringify(g.blocks ?? null),
-    JSON.stringify(g.savedLanes ?? null), towerKey, planKey,
+    JSON.stringify(g.savedLanes ?? null), JSON.stringify(g.exploration?.explored ?? {}), towerKey, planKey,
   ].join('|')
   if (!overviewCache) overviewCache = document.createElement('canvas')
   if (overviewCache.width !== canvas.width || overviewCache.height !== canvas.height || overviewCacheKey !== key) {
@@ -1000,6 +1015,8 @@ function drawDynamic(g, t) {
   }
   const pushPosition = (u, kind, data) => {
     const [a, b] = position(u, cols)
+    const tile = cell(a, b, cols)
+    if (tile != null && isHidden(g, tile) && u !== g.hero && !g.party?.includes(u)) return
     items.push({ a, b, z: tileElevation(a, b), kind, ...data, u })
   }
   for (const u of g.allies ?? []) {

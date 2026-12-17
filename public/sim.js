@@ -1,5 +1,6 @@
 import {
   rules, currentWave, waves, waveSize, waveScale, heroStats, heroSpeed, skill, enemy, item, towerStats, structure, range,
+  buffTotal,
 } from './config.js'
 import { damage, impact, near, absorb, slowFactor } from './combat.js'
 import { x, y, cell, position, sectorStart, sectorEnd, specialAt } from './world.js'
@@ -10,6 +11,7 @@ import { halt, revive, distance, clearBuffs, clearStatus } from './units.js'
 import { reap } from './rewards.js'
 import { stepCamp } from './camp.js'
 import { captureLight, movePatrols, resolveLight } from './light.js'
+import { updateExploration } from './explore.js'
 import { beginWave, onward, saveCheckpoint } from './state.js'
 import { tickPings } from './ping.js'
 
@@ -211,7 +213,7 @@ function fight(g, h, down = h.respawn > 0) {
       if (h.type === -1) return
       g.light.pins[g.wave] = --target.hp
     } else damage(target, source, item(h), 'hero', { player: h.player, source: 'self' })
-    h.ready = g.tick + Math.max(3, stats.delay - g.relics[1])
+    h.ready = g.tick + Math.max(3, stats.delay - buffTotal(g, 'strike'))
     g.shots.push({ from: [a, b], target: position(target, g.width), life: 4 })
   }
 }
@@ -237,6 +239,7 @@ export function step(g) {
   if (g.camp) return stepCamp(g)
   for (const t of g.towers) if (t.building) t.building--
   walk(g)
+  updateExploration(g)
   if (g.phase === 'plan') {
     for (const h of g.party) if (h.respawn && !--h.respawn) revive(g, h)
     if (g.light) return captureLight(g)

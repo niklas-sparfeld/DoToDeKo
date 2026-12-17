@@ -10,7 +10,8 @@ import { towerTotals } from './actions.js'
 import { buildingCap, builtBuilds } from './state.js'
 import { near } from './combat.js'
 import { x, y } from './world.js'
-import { modeNames, areas, relics } from './draft.js'
+import { modeNames, areas } from './draft.js'
+import { foundTreasures, nextAvailableItem } from './explore.js'
 import { pingColor } from './ping.js'
 
 const $ = (id) => document.getElementById(id)
@@ -123,6 +124,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     $('hearts').textContent = '/' + rules.wave.hearts
     $('guide').replaceChildren()
     for (const entry of rules.loadouts.items) {
+      if (entry.secret) continue
       const p = document.createElement('p')
       p.textContent = [
         entry.name,
@@ -183,7 +185,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   function equip() {
     if (!app.g || !app.hero) return
     if (app.g.phase !== 'plan') return toast('Choose item before combat')
-    send('equip', null, { type: (app.g.hero.item + 1) % rules.loadouts.items.length })
+    send('equip', null, { type: nextAvailableItem(app.g, app.g.hero.item) })
   }
 
   function updateBattle(g) {
@@ -227,7 +229,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const planning = g.phase === 'plan' && !g.cleared && !ended()
     const timer = Math.max(0, Math.ceil((g.countdown ?? 0) / 20))
     const label = 'Wave ' + (g.wave + 1) + (['forest', 'ravine'].includes(g.mode) ? '' : '/' + waves(g).length)
-    const cue = g.reward ? 'Choose a relic' : pending(g) ? (g.hero.active ? 'Open journal · J' : 'H to deploy') : ''
+    const cue = pending(g) ? (g.hero.active ? 'Open journal · J' : 'H to deploy') : ''
     if (g.camp) $('count').textContent = 'Teal ' + Math.floor(g.camp.score[0] / 20) + ' · Red ' + Math.floor(g.camp.score[1] / 20)
     else if (lane) {
       const structures = towersLeft ? towersLeft + (towersLeft === 1 ? ' tower left' : ' towers left') : 'Nexus exposed'
@@ -254,7 +256,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     $('paused').hidden = !g.paused
     $('menuButton').disabled = !online
     $('campMenu').disabled = !online
-    $('menuButton').title = g.relics.map((n, i) => n ? relics[i][0] + ' ×' + n : '').filter(Boolean).join(' · ')
+    $('menuButton').title = foundTreasures(g).map(t => t.name).join(' · ')
     $('runInfo').textContent = (g.run?.name ? g.run.name + ' · ' : '') +
       modeNames[g.mode] + (g.mode === 'journey' ? ' · Frontier ' + g.frontier : '') + ' · ' +
       (areaName(g) ?? areas[g.area] ?? 'Mosswood Pass')
@@ -280,7 +282,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const playing = g.phase === 'play'
     drafting()
     refreshMenu()
-    if (g.reward && !draft.open && !help.open && !$('lobby').open && !$('menu').open) openDraft()
     $('area').textContent = areaName(g) ?? areas[g.area] ?? 'Mosswood Pass'
     $('route').hidden = g.mode !== 'journey'
     $('gold').textContent = g.gold
@@ -391,7 +392,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       if (app.tool === slot && button.disabled) app.tool = 'move'
       button.setAttribute('aria-pressed', app.tool === slot)
       const learn = $('learn' + slot)
-      const canLearn = online && !ended() && !g.reward &&
+      const canLearn = online && !ended() &&
         (h.points ?? 0) > 0 && !locked && rank < maxRank &&
         level >= skillRankLevel(base, rank + 1)
       learn.hidden = !canLearn
@@ -400,7 +401,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       learn.setAttribute('aria-label', (rank ? 'Upgrade ' : 'Learn ') + base.name + ' (' + key + ')')
     }
     $('tools').setAttribute('aria-label', name + ' commands')
-    $('role').disabled = !online || ended() || g.reward
+    $('role').disabled = !online || ended()
     $('role').textContent = !h.active ? 'H · Deploy' : h.respawn ? 'H · Returning ' + Math.ceil(h.respawn / 20) + 's'
       : playing ? 'H · Redeploy (' + rules.wave.respawn / 20 + 's)' : 'H · Redeploy'
   }

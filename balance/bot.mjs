@@ -16,14 +16,12 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
 const distance = (a, b, c, d) => Math.hypot(a - c, b - d)
 
 const DEFAULT_SKILL_ORDER = [3, 0, 1, 2]
-const DEFAULT_RELIC_ORDER = [1, 2, 0]
 
 export function defaultPolicy(overrides = {}) {
   return {
     name: 'balanced',
     towerWeights: [1, 1, 1],
     upgradeBias: 1,
-    relicOrder: DEFAULT_RELIC_ORDER,
     hero: 0,
     skillOrder: DEFAULT_SKILL_ORDER,
     items: null,
@@ -304,14 +302,6 @@ function equipItem(g, seat, h, policy) {
   if (desired != null && h.item !== desired) act(g, { kind: 'equip', type: desired }, undefined, seat)
 }
 
-function chooseRelic(g, policy) {
-  const order = policy.relicOrder ?? DEFAULT_RELIC_ORDER
-  for (const slot of order) {
-    if (Number.isInteger(slot) && slot >= 0 && slot <= 2) return slot
-  }
-  return 1
-}
-
 function heroTarget(g, h, policy) {
   let alive = g.units.filter((u) => u.hp > 0 && !u.locked)
   if (!alive.length) return null
@@ -588,11 +578,7 @@ export function createBot(policyOverrides = {}, options = {}) {
         return
       }
       if (policy.companions) {
-        if (!g.reward && !g.camp) handleDefenseOrRuins(g, seat, policy, bot, forcedRole)
-        return
-      }
-      if (g.reward) {
-        act(g, { kind: 'relic', slot: chooseRelic(g, policy) }, undefined, seat)
+        if (!g.camp) handleDefenseOrRuins(g, seat, policy, bot, forcedRole)
         return
       }
       if (g.camp) {

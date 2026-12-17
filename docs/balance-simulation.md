@@ -96,13 +96,14 @@ baseline file.
 | `ruins:team:<hero>` (full/long) | Sunken Road | Builder + hero | Ruin pads, lane towers, repairs, team play |
 | `camp:bot` | Timberwatch practice | Bot ranger | Bot-vs-bot rifle battle duration and score |
 | `camp:even` | Timberwatch practice | Bot ranger per team | Equalized player-controlled rangers on both sides; checks side/team balance |
-| `journey:<hero>` | Journey | Solo role-switching player | Discoveries, relics, defense areas, Sunken Road, Timberwatch and onward cycles |
+| `journey:<hero>` | Journey | Solo role-switching player | Discoveries, exploration finds, defense areas, Sunken Road, Timberwatch and onward cycles |
 
 Tower strategies are `balanced` (mixed with a diversity preference),
-`watchtower`, `ember` and `spire`. Relic, item and skill policies rotate by
-seed across the hero scenarios so every seed set exercises all three relics,
-Shell on physical heroes and alternative skill-learning/casting orders (see
-`POLICY_PROFILES` in `balance/scenarios.mjs`). Suites:
+`watchtower`, `ember` and `spire`. Item and skill policies rotate by seed
+across the hero scenarios so every seed set exercises matched items, Shell on
+physical heroes and alternative skill-learning/casting orders (see
+`POLICY_PROFILES` in `balance/scenarios.mjs`). Bots do not detour into the
+hidden forest trails, so the baselines measure play without exploration finds. Suites:
 
 - **quick**: 2 seeds, 4 waves, 5 frontiers, balanced defense + all heroes +
   camp + Journey (smoke run, no default baseline).
@@ -122,7 +123,7 @@ Shell on physical heroes and alternative skill-learning/casting orders (see
 
 Forest and Ravine (including their practice modes) are early builder-only
 worlds, so the `3p`, `4p` and `5p` suites are all-builder parties of those
-sizes defending four waves with rotated relic profiles. The normal baselines
+sizes defending four waves with rotated skill/item profiles. The normal baselines
 are calibrated so that:
 
 - all three, four or five builders win, with pressure along the way (normal
@@ -186,7 +187,7 @@ threads only change wall-clock run time.
   frontier. `balanced` also uses a `diversity` penalty so it mixes tower types;
   the mono strategies show each tower's ceiling. Splash in the threat estimate
   is deliberately conservative so Ember is not overvalued in spread-out waves.
-- **Lifecycle**: discovers ruin sites, picks relics, deploys/switches roles
+- **Lifecycle**: discovers ruin sites, deploys/switches roles
   when planning allows, equips items (matching Fang/Prism by default, or a
   policy's item list such as Shell for physical heroes), learns and casts
   skills in the policy's order, and redeploys through the normal validation
@@ -200,7 +201,7 @@ threads only change wall-clock run time.
   movement, aim and fire rules.
 
 Policies are plain objects (`towerWeights`, `diversity`, `upgradeBias`,
-`defenseMargin`, `bankCap`, `liquidateOld`, `relicOrder`, `skillOrder`,
+`defenseMargin`, `bankCap`, `liquidateOld`, `skillOrder`,
 `castOrder`, `items`, `buildDuringCombat`) so new build styles or balance
 hypotheses are easy to add in `balance/scenarios.mjs` or via a custom
 `runMatch({ policy })` call. Each rotated run records its `policyProfile` in
@@ -221,7 +222,7 @@ the JSON report.
 - `meanFrontiersCleared` for Journey; `meanCampTime` and
   `meanCampScoreDiff` for Timberwatch.
 - Per-run `waves` (ticks, hearts lost, gold, towers, cleared) and Journey
-  `areas` (ticks, hearts/gold, towers, relics, camp result).
+  `areas` (ticks, hearts/gold, towers, exploration finds, camp result).
 
 The CLI prints a readable table, compares against the suite's baseline with
 deltas, and can flag regressions (`--check`): win-rate drops, defense/Journey

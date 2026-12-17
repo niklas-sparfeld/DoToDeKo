@@ -288,7 +288,7 @@ export function normalizeHeroProgress(g) {
       const learned = sanitizeLearned(entry.level, value.learned)
       entry.learned = learned.learned
       entry.points += learned.refund
-      if (Number.isInteger(value.item) && rules.loadouts.items[value.item]) entry.item = value.item
+      if (Number.isInteger(value.item) && itemAvailable(g, value.item)) entry.item = value.item
       store[type] = entry
     }
   }
@@ -377,6 +377,23 @@ export function heroSpeed(h) {
   return (h.hasteTicks ?? 0) > 0 ? base * (1 + (h.haste ?? 0) / 100) : base
 }
 export const skill = (h, slot = 0) => rankedSkill(skillDef(h, slot), Math.max(1, skillRank(h, slot)))
+export function buffTotal(g, key) {
+  const found = g?.exploration?.found
+  if (!Array.isArray(found) || !found.length) return 0
+  let total = 0
+  for (const entry of found) {
+    const value = rules.exploration?.treasures?.[entry?.treasure]?.buffs?.[key]
+    if (Number.isFinite(value)) total += value
+  }
+  return total
+}
+export function itemAvailable(g, index) {
+  const entry = rules.loadouts.items[index]
+  if (!entry) return false
+  if (!entry.secret) return true
+  return !!g?.exploration?.found?.some(found =>
+    rules.exploration?.treasures?.[found?.treasure]?.item === index)
+}
 export const item = (actor) => rules.loadouts.items[actor.item]
 export const enemy = (u) => u.structure
   ? { name: u.structure, color: '#ff596c', size: 2.8, armor: 0, resist: 0, reward: 0, xp: 0 }
@@ -385,7 +402,8 @@ export const structure = (t) => rules.towers[t.type].structure
 export const deckHeight = 15 / 32
 export const towerStats = (t) => rules.towers[t.type].levels[t.level]
 export const range = (t, g) =>
-  towerStats(t).range + (t.rangeBonus ?? (g ? specialAt(g, t.i)?.range : 0) ?? 0)
+  towerStats(t).range + (t.rangeBonus ?? (g ? specialAt(g, t.i)?.range : 0) ?? 0) +
+  (g ? buffTotal(g, 'range') : 0)
 export const refund = (g, t) => Math.floor(t.spent * (g.phase === 'plan' ? 1 : rules.wave.refund))
 
 export function gainXp(g, h, amount) {

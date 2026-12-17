@@ -11,13 +11,7 @@ export const objectives = {
   ruins: 'Escort teal creeps. Break both red towers, then the nexus. Builders have just two gold pads.',
   ravine: 'Raiders cut across the ravine floor. Build on the ridges above them.',
 }
-export const relics = [
-  ['Clockwork', 'Construction speed +50%'],
-  ['Quickdraw', 'Basic attacks take one tick less'],
-  ['Treasury', '+20 gold now and each new frontier'],
-]
-
-// Deployment, role and relic choice dialog. Controls stay usable while paused.
+// Deployment and role dialog. Controls stay usable while paused.
 export function createDraft(app, { send }) {
   const draft = $('deploy')
   let draftKey, draftRules
@@ -31,16 +25,14 @@ export function createDraft(app, { send }) {
     const choices = availableCharacters(g)
     const builderOnly = choices.includes(-1) && !choices.some(isHeroChoice)
     $('chapter').textContent = modeNames[g.mode] + (g.mode === 'journey' ? '  /  Frontier ' + g.frontier : '') + '  /  ' +
-      (g.reward ? 'Team relic' : wait ? 'Returning in ' + wait + 's' : 'Deployment')
-    $('zone').textContent = g.reward ? 'Choose a relic' : areaName(g) ?? areas[g.area]
-    $('objective').textContent = g.reward ? 'The first choice applies to everyone for the rest of the run.'
-      : g.light ? rules.journal[g.gates ? 10 : g.depth - 1].hint : g.cleared ? 'Frontier secured. Maintain your defenses or prepare for the road ahead.' : objectives[g.area]
-    $('deployHint').textContent = g.camp ? '5 vs 5 · Two-second respawn · Watch to explore the map' : g.reward ? 'Bonuses stack across the whole map.' : wait
+      (wait ? 'Returning in ' + wait + 's' : 'Deployment')
+    $('zone').textContent = areaName(g) ?? areas[g.area]
+    $('objective').textContent = g.light ? rules.journal[g.gates ? 10 : g.depth - 1].hint : g.cleared ? 'Frontier secured. Maintain your defenses or prepare for the road ahead.' : objectives[g.area]
+    $('deployHint').textContent = g.camp ? '5 vs 5 · Two-second respawn · Watch to explore the map' : wait
       ? heroStats(h).name + ' reserved · Pick another role or wait to return.'
       : builderOnly ? 'Shared gold · Heroes join on the Sunken Road' : ''
-    $('watch').textContent = h.active || g.reward ? 'Close' : 'Watch'
-    $('watch').hidden = g.reward
-    const key = JSON.stringify([app.seat, g.discovered, g.frontier, g.area, g.camp, g.reward, g.relics, g.party.map(p => [p.player, p.type]), g.run?.roster.map(p => [p.seat, p.online, p.bot]), rules.loadouts.heroes, choices])
+    $('watch').textContent = h.active ? 'Close' : 'Watch'
+    const key = JSON.stringify([app.seat, g.discovered, g.frontier, g.area, g.camp, g.party.map(p => [p.player, p.type]), g.run?.roster.map(p => [p.seat, p.online, p.bot]), rules.loadouts.heroes, choices])
     if (draftKey === key) return
     draftKey = key
     const list = $('roster')
@@ -67,11 +59,6 @@ export function createDraft(app, { send }) {
         room ? () => send('deploy', null, { type: 'ranger' }) : null)
       return
     }
-    if (g.reward) {
-      relics.forEach(([name, desc], slot) => card(name, desc, '#ffce80', '×' + g.relics[slot],
-        () => send('relic', null, { slot })))
-      return
-    }
     const roster = [[-1, rules.loadouts.builder], ...rules.loadouts.heroes.map((stats, index) => [index, stats])]
     for (const [type, stats] of roster) {
       if (!choices.includes(type)) continue
@@ -96,13 +83,9 @@ export function createDraft(app, { send }) {
     drafting()
   }
   $('watch').onclick = () => {
-    if (!app.g?.reward) draft.close()
+    if (app.g?.hero?.active) draft.close()
   }
-  draft.addEventListener('cancel', (e) => {
-    if (app.g?.reward) e.preventDefault()
-  })
   $('role').onclick = () => {
-    if (app.g?.reward) return
     if (app.g.hero.active && !app.g.hero.respawn) return send('redeploy')
     openDraft()
   }

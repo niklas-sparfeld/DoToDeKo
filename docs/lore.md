@@ -12,6 +12,8 @@ The expedition enters the forest to defend the keep and find out what happened t
 
 The old knowledge belongs to the whole expedition. A carpenter can copy a joint in charcoal, a smith can take an impression from a mould, and every builder can use what they learn. A discovery made in one place can change how the party defends an earlier one.
 
+The Wardens also kept narrow trails out into the deep forest above and below the road. Fog and canopy hide their turns; the party only learns a trail by walking it, and a glade may hold an old fitting or a piece of watchcraft worth carrying for the rest of the journey.
+
 ## The expedition journal
 
 The [in-game journal](../config/journal.json) gives the expedition leader’s account. These are the events the party has witnessed, in the order players learn about them.
@@ -23,6 +25,8 @@ Beneath a loose hearthstone at an abandoned outpost, the expedition leader finds
 ### Day 7 · Mosswood Pass
 
 A line of stones beneath an oak looks like a wall until the carpenter finds a weather vane at the far end. The stones are the length of a fallen observatory. She sketches its braces in charcoal. With those joints the builders can raise a **Spire** above the trees and add a second storey to existing towers.
+
+On the way back we noticed two thin trails slipping north and south under the trees, too narrow for wagons. Whatever the Wardens hid out there, the canopy keeps it hidden until you walk close.
 
 ### Day 12 · The Old Foundry
 
@@ -81,6 +85,7 @@ After the return to Timberwatch, the party still has to learn the following.
 - Who fired the warning arrow, and what was due to happen at sunset?
 - Who taught the raiders to work the bar? What was Rook guarding on the Sunken Road?
 - Which families made it inside before the gates fell? Where was Grandmother that night?
+- What else still walks the hidden side trails the Wardens kept in the deep forest?
 
 ## Writing the next discovery
 

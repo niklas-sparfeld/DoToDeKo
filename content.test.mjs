@@ -307,8 +307,6 @@ test('catalog replay sanitizes checkpoint towers and hero items', () => {
   g.units = []
   step(g)
   assert.equal(g.frontier, 2)
-  assert.ok(g.reward)
-  assert.equal(act(g, { kind: 'relic', slot: 0 }), undefined)
   g.phase = 'play'
   g.hp = 0
   step(g)
@@ -316,6 +314,8 @@ test('catalog replay sanitizes checkpoint towers and hero items', () => {
   const c = structuredClone(rules)
   c.towers = [c.towers[0]]
   c.loadouts.items = [c.loadouts.items[0]]
+  for (const [id, treasure] of Object.entries(c.exploration.treasures))
+    if (treasure.kind === 'item' && !c.loadouts.items[treasure.item]) delete c.exploration.treasures[id]
   validate(c)
   try {
     configure(c)

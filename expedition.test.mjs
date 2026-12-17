@@ -39,7 +39,6 @@ test('new Journeys unlock Wardens at the Sunken Road discovery and switch to Rif
     assert.equal(act(g, { kind: 'discover', slot: frontier, i: ruinTile(g, frontier) }), undefined)
     assert.deepEqual(availableCharacters(g), [-1])
     onward(g)
-    assert.equal(act(g, { kind: 'relic', slot: 1 }), undefined)
   }
   assert.equal(g.frontier, 4)
   assert.deepEqual(availableCharacters(g), [-1])

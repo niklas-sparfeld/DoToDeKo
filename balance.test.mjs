@@ -194,10 +194,10 @@ test('scenario matrix rotates policies, includes spend-all profiles and the long
   const jobs = buildJobs('standard', { seeds: [1, 2, 3, 4], waves: 4, frontiers: 5 })
   const journeys = jobs.filter((job) => job.scenario === 'journey:rowan')
   assert.deepEqual(journeys.map((job) => job.policyProfile), POLICY_PROFILES.map((profile) => profile.id))
-  assert.deepEqual(journeys[1].policy.relicOrder, [0, 2, 1])
   assert.deepEqual(journeys[1].policy.items, [3, 2, 3])
-  assert.deepEqual(journeys[2].policy.relicOrder, [2, 1, 0])
+  assert.deepEqual(journeys[2].policy.skillOrder, [0, 1, 2, 3])
   assert.deepEqual(journeys[3].policy.castOrder, [0, 1, 2, 3])
+  assert.ok(journeys.every((job) => job.policy.relicOrder === undefined))
   const spenders = jobs.filter((job) => job.scenario.endsWith(':spender'))
   assert.equal(spenders.length, 8)
   assert.ok(spenders.every((job) => job.policy.bankCap === 0))
@@ -223,14 +223,14 @@ test('scenario matrix rotates policies, includes spend-all profiles and the long
   }
 })
 
-test('rotated Journey policy uses its configured relic and records the profile', () => {
+test('rotated Journey policy uses its configured items and records the profile', () => {
   const jobs = buildJobs('standard', { seeds: [1, 2], waves: 4, frontiers: 5 })
   const job = jobs.find((entry) => entry.scenario === 'journey:rowan' && entry.seed === 2)
   const run = runMatch(job)
   assert.equal(run.outcome, 'win')
-  assert.equal(run.policyProfile, 'clockwork-shell')
-  assert.ok(run.relics[0] > 0)
-  assert.equal(run.relics[1], 0)
+  assert.equal(run.policyProfile, 'shell-physical')
+  assert.ok(Array.isArray(run.found))
+  assert.equal(run.relics, undefined)
 })
 
 test('easy-mode signals flag unpressured scenarios separately from regressions', () => {

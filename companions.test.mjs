@@ -43,15 +43,13 @@ test('live builders let humans lead, wait for queued orders and extend their wal
   assert.ok(g.gold > 0)
 })
 
-test('Journey companions respect human discoveries, rewards, unlocks and checkpoint replay', () => {
+test('Journey companions respect human discoveries, unlocks and checkpoint replay', () => {
   const run = party('journey', 2), g = run.game
   act(g, { kind: 'deploy', type: -1 })
   for (let slot = 1; slot <= 4; slot++) {
     if (slot > 1) {
       onward(g)
       playCompanions(run)
-      assert.ok(g.reward)
-      act(g, { kind: 'relic', slot: 1 })
     }
     assignRoles(run)
     assert.ok(g.party.every(h => h.type === -1))
@@ -62,7 +60,6 @@ test('Journey companions respect human discoveries, rewards, unlocks and checkpo
   assert.deepEqual(g.party.map(h => h.type), [-1, 0, 1])
   g.phase = 'lost'
   assert.equal(act(g, { kind: 'reset' }), undefined)
-  act(g, { kind: 'relic', slot: 1 })
   assignRoles(run)
   assert.deepEqual(g.party.map(h => h.type), [-1, 0, 1])
 })

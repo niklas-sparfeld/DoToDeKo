@@ -142,14 +142,9 @@ test('waves start automatically when the countdown ends and can be started early
   const journey = fresh()
   assert.equal(act(journey, { kind: 'start' }), undefined)
   assert.equal(journey.phase, 'play')
-
-  const reward = fresh('ravine')
-  reward.reward = true
-  assert.equal(act(reward, { kind: 'start' }), undefined)
-  assert.equal(reward.phase, 'play')
 })
 
-test('countdowns always advance without deployed players, discovery or relic choice', () => {
+test('countdowns always advance without deployed players or discovery', () => {
   const g = fresh()
   assert.equal(g.party.length, 0)
   assert.equal(g.discovered, 0)
@@ -160,12 +155,6 @@ test('countdowns always advance without deployed players, discovery or relic cho
   assert.equal(g.phase, 'play')
   step(g)
   assert.ok(g.units.length > 0)
-
-  const reward = fresh('forest', 1, 6)
-  reward.reward = true
-  const countdown = reward.countdown
-  step(reward)
-  assert.equal(reward.countdown, countdown - 1)
 })
 
 test('building slots are personal and grow with Journey frontiers and endless cycles', () => {
@@ -212,10 +201,17 @@ test('builders can fill several slots in one wave without a per-wave placement l
   assert.equal(builtBuilds(g, 1), 6)
 })
 
-test('relics stack construction speed, basic attack cooldown and treasury grants', () => {
+test('exploration buffs stack construction speed, basic attack cooldown and prospecting grants', () => {
   const g = heroWorld('forest', 6)
   assert.equal(act(g, { kind: 'deploy', type: 0 }), undefined)
-  g.relics = [2, 2, 2]
+  g.exploration.found = [
+    { site: 'test:1', treasure: 'clockwork' },
+    { site: 'test:2', treasure: 'clockwork' },
+    { site: 'test:3', treasure: 'quickdraw' },
+    { site: 'test:4', treasure: 'quickdraw' },
+    { site: 'test:5', treasure: 'prospector' },
+    { site: 'test:6', treasure: 'prospector' },
+  ]
   assert.equal(buildTime(g), Math.max(5, Math.round(rules.wave.buildTicks / (1 + 2 * 0.5))))
   start(g)
   const h = g.party[0]
@@ -228,7 +224,10 @@ test('relics stack construction speed, basic attack cooldown and treasury grants
 
   const journey = fresh('journey', 1, 7)
   assert.equal(act(journey, { kind: 'deploy', type: -1 }), undefined)
-  journey.relics = [0, 0, 2]
+  journey.exploration.found = [
+    { site: 'test:5', treasure: 'prospector' },
+    { site: 'test:6', treasure: 'prospector' },
+  ]
   const gold = journey.gold
   onward(journey)
   assert.equal(journey.gold, gold + 40)

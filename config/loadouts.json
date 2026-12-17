@@ -74,6 +74,8 @@
     {"name":"None","armor":0,"attack":0,"magic":0},
     {"name":"Fang","armor":0,"attack":2,"magic":0},
     {"name":"Prism","armor":0,"attack":0,"magic":5},
-    {"name":"Shell","armor":25,"attack":0,"magic":0}
+    {"name":"Shell","armor":25,"attack":0,"magic":0},
+    {"name":"Moonfang","armor":0,"attack":2,"magic":4,"secret":true},
+    {"name":"Wardplate","armor":35,"attack":1,"magic":0,"secret":true}
   ]
 }

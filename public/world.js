@@ -158,8 +158,86 @@ function forceTreeEdges(tree) {
   tree[END] = 0
 }
 
+// Deep forest trails live in the wooded bands above and below the lane. The
+// wild mask keeps these cells under fog until a unit walks close enough.
+function forestWildMask() {
+  const wild = new Uint8Array(W * H)
+  for (let row = 0; row < H; row++) {
+    if (row > 4 && row < H - 5) continue
+    for (let col = 0; col < W; col++) wild[row * W + col] = 1
+  }
+  return wild
+}
+
+function openTrailCell(tree, trailMask, row, col) {
+  if (row < 1 || row >= H - 1 || col < 1 || col >= W - 1) return
+  const i = row * W + col
+  tree[i] = 0
+  trailMask[i] = 1
+}
+
+function carveExplorationTrail(tree, r, seed, side, trailMask) {
+  const south = side === 'S'
+  const edgeRow = south ? 16 : 4
+  const farRow = south ? 18 : 2
+  // Start from an existing clearing on the forest bypass so the trailhead is
+  // reachable without cutting the main lane.
+  let startCol = 20, startRow = edgeRow, found = false
+  const rows = south ? [16, 15, 14, 13, 12, 11] : [4, 5, 6, 7, 8, 9]
+  for (const row of rows) {
+    for (let col = 24; col >= 8; col--) {
+      if (tree[row * W + col]) continue
+      startCol = col
+      startRow = row
+      found = true
+      break
+    }
+    if (found) break
+  }
+  if (!found) {
+    // Fall back to the lane-adjacent clearing guaranteed by the bypass carve.
+    for (let col = 24; col >= 8; col--)
+      if (!tree[(south ? 16 : 4) * W + col]) { startCol = col; startRow = edgeRow; found = true; break }
+  }
+  const span = Math.max(2, Math.min(6, startCol - 4))
+  const targetCol = 2 + r(span)
+  // The glade stays one row clear of the map edge so the rim remains wooded.
+  for (let row = startRow; !south ? row >= edgeRow : row <= edgeRow; row += south ? 1 : -1)
+    openTrailCell(tree, trailMask, row, startCol)
+  let prevRow = edgeRow
+  const phase = south ? 2.1 : 0.7
+  const minRow = south ? 16 : 1
+  const maxRow = south ? 19 : 4
+  const total = Math.max(1, startCol - targetCol)
+  for (let col = startCol - 1; col >= targetCol; col--) {
+    const t = (startCol - col) / total
+    const raw = edgeRow + (farRow - edgeRow) * t + Math.sin(t * Math.PI * 2.5 + phase) * 0.85
+    const row = Math.max(minRow, Math.min(maxRow, Math.round(raw)))
+    openTrailCell(tree, trailMask, prevRow, col)
+    const step = row >= prevRow ? 1 : -1
+    for (let at = prevRow; ; at += step) {
+      openTrailCell(tree, trailMask, at, col)
+      if (at === row) break
+    }
+    prevRow = row
+  }
+  const step = farRow >= prevRow ? 1 : -1
+  for (let row = prevRow; ; row += step) {
+    openTrailCell(tree, trailMask, row, targetCol)
+    if (row === farRow) break
+  }
+  // A small hidden glade at the end of each trail.
+  for (let dr = -1; dr <= 1; dr++)
+    for (let dc = -1; dc <= 1; dc++) {
+      if (dr && dc) continue
+      openTrailCell(tree, trailMask, farRow + dr, targetCol + dc)
+    }
+  return { id: side, side, a: targetCol, b: farRow, local: farRow * W + targetCol }
+}
+
 const FOREST_TREE_TARGET = 340
-function growForest(tree, r, seed) {
+function growForest(map, r, seed, explore) {
+  const tree = map.tree
   // Reserve the rim during maze generation. Open clearings after placing specials.
   forceTreeEdges(tree)
   // Keep a straight lane plus two winding bypasses open through the woods so
@@ -192,9 +270,37 @@ function growForest(tree, r, seed) {
       open--
     } else tree[i] = 0
   }
+  if (!explore) return
+  const trailMask = new Uint8Array(W * H)
+  const sites = ['N', 'S'].map(side => carveExplorationTrail(tree, r, seed, side, trailMask))
+  count = 0
+  for (let i = 0; i < W * H; i++) count += tree[i]
+  open = W * H - count
+  // Restore forest density after cutting the narrow paths, keeping every
+  // clearing connected to the keep.
+  const refill = []
+  for (let row = 1; row < H - 1; row++) {
+    if (row === laneRow) continue
+    for (let col = 1; col < W - 1; col++) {
+      const i = row * W + col
+      if (tree[i] || forced[i] || trailMask[i]) continue
+      const score = forestNoise(seed, col / 5, row / 5) + r.next() * 0.12
+      refill.push({ i, score })
+    }
+  }
+  refill.sort((a, b) => b.score - a.score)
+  for (const { i } of refill) {
+    if (count >= FOREST_TREE_TARGET) break
+    tree[i] = 1
+    if (openConnected(tree, open - 1)) {
+      count++
+      open--
+    } else tree[i] = 0
+  }
+  map.explore = { wild: forestWildMask(), sites }
 }
 
-function generateTrees(map, r) {
+function generateTrees(map, r, routeVersion) {
   if (map.area === 'camp') {
     for (let i = 0; i < W * H; i++) {
       const row = Math.floor(i / W)
@@ -202,7 +308,8 @@ function generateTrees(map, r) {
       if (row < 2 || row >= H - 2 || Math.abs(row - 10) >= 8 && r(3)) map.tree[i] = 1
     }
   } else if (map.area === 'forest') {
-    growForest(map.tree, r, map.seed)
+    // The fixed Last Light sectors keep their scripted geometry.
+    growForest(map, r, map.seed, !(routeVersion && map.depth >= 6))
   } else if (map.area === 'ruins') {
     for (let col = 0; col < W; col++) {
       map.tree[col] = 1
@@ -383,8 +490,9 @@ export function sectorMap(seed, area, depth = 1, savedLane, routeVersion) {
     lane: null,
     lanePath: null,
     flora: null,
+    explore: null,
   }
-  generateTrees(map, seededRandom(hashSeed(mapSeed, 0x74726565)))
+  generateTrees(map, seededRandom(hashSeed(mapSeed, 0x74726565)), routeVersion)
   if (savedLane) {
     map.lanePath = savedLane.slice()
     map.lane = new Uint8Array(W * H)

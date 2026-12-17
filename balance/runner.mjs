@@ -40,8 +40,8 @@ function partySummary(party) {
 function capturePre(g) {
   return {
     phase: g.phase, wave: g.wave, frontier: g.frontier, area: g.area, depth: g.depth,
-    hp: g.hp, gold: g.gold, discovered: g.discovered, reward: g.reward,
-    relics: [...g.relics],
+    hp: g.hp, gold: g.gold, discovered: g.discovered,
+    found: (g.exploration?.found ?? []).map(entry => entry.treasure),
     towers: g.towers.map((t) => ({ i: t.i, type: t.type, level: t.level, spent: t.spent ?? 0 })),
     party: partySummary(g.party),
     camp: g.camp ? { winner: g.camp.winner, score: [...g.camp.score], time: g.camp.time } : null,
@@ -171,7 +171,7 @@ export function runMatch(job) {
         goldEnd: g.gold,
         towers: towerSummary(pre.towers),
         party: pre.party.map((p) => ({ player: p.player, type: p.type, level: p.level })),
-        relics: [...g.relics],
+        found: (g.exploration?.found ?? []).map(entry => entry.treasure),
         camp: pre.area === 'camp'
           ? (pre.camp ? { ...pre.camp, score: [...pre.camp.score] } : null)
           : null,
@@ -284,7 +284,7 @@ export function runMatch(job) {
     towers: towerSummary(finalTowers),
     party: finalParty,
     heroLevel: maxHeroLevel,
-    relics: final.relics,
+    found: final.found,
     waves,
     areas,
     camp: finalCamp ? { ...finalCamp, score: [...finalCamp.score] } : null,

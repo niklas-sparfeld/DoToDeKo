@@ -157,9 +157,7 @@ $('howTo').onclick = () => {
   $('menu').close()
   $('help').click()
 }
-$('menu').addEventListener('close', () => {
-  if (app.g && app.g.reward && !draft.open && !help.open && !lobby?.isOpen()) openDraft()
-})
+$('menu').addEventListener('close', () => {})
 $('runs').onclick = openRuns
 $('pauseGame').onclick = () => {
   if (!app.g || !app.online || ended()) return
@@ -372,17 +370,16 @@ function handleSnapshot(snapshot) {
     }
   }
   const changed = !!previous?.camp !== !!snapshot.camp || previous?.camp?.winner != null || !previous || previous.seed !== snapshot.seed || previous.mode !== snapshot.mode || previous.frontier !== snapshot.frontier ||
-    previous.hero.player !== mine?.player || previous.hero.type !== snapshot.hero.type ||
-    previous.reward !== snapshot.reward || (ended() && snapshot.phase === 'plan')
+    previous.hero.player !== mine?.player || previous.hero.type !== snapshot.hero.type || (ended() && snapshot.phase === 'plan')
   app.hero = !!mine && mine.type !== -1
   if (changed || (!previous?.hero.respawn && mine?.respawn)) {
     app.selected = []
     app.tool = app.hero ? 'move' : null
     centerOnJoin = !!mine && (!previous || previous.hero.player !== mine.player || previous.hero.type !== mine.type)
-    if (mine && !mine.respawn && !snapshot.reward) draft.close()
+    if (mine && !mine.respawn) draft.close()
     else if (snapshot.phase !== 'lost' && !draft.open) draft.showModal()
   }
-  if (previous?.hero.respawn && mine && !mine.respawn && !snapshot.reward) {
+  if (previous?.hero.respawn && mine && !mine.respawn) {
     draft.close()
     centerOnJoin = !!mine
   }
@@ -419,17 +416,25 @@ function handleSnapshot(snapshot) {
   } else if (previous && journey && snapshot.frontier > previous.frontier) {
     const [u, v] = view.ground(view.a, view.b)
     view.focus(u + snapshot.width - previous.width, v)
-    toast('New land revealed · Choose a relic')
+    toast('New land revealed')
   } else if (previous && previous.phase === 'lost' && journey) {
     toast('Returned to ' + (areaName(snapshot) ?? areas[snapshot.area]) + ' · Frontier ' + snapshot.frontier)
-  } else if (previous && previous.phase === 'play' && snapshot.phase === 'plan' && !snapshot.reward) {
+  } else if (previous && previous.phase === 'play' && snapshot.phase === 'plan') {
     if (app.hero) app.tool = 'move'
     toast(snapshot.light ? snapshot.gates ? 'Both roads are open' : 'Take your time · Ready when prepared' : 'Wave cleared · Next wave starts when the countdown ends')
-  } else if (previous && previous.phase === 'plan' && snapshot.phase === 'play' && !snapshot.reward) {
+  } else if (previous && previous.phase === 'plan' && snapshot.phase === 'play') {
     toast(snapshot.area === 'ruins' ? 'Siege started' : 'Wave started')
   }
   if (mine && previous?.hero.player === mine.player && (mine.level ?? 1) > (previous.hero.level ?? 1))
     toast('Level ' + mine.level + '! Skill point available')
+  const found = snapshot.exploration?.found ?? []
+  const oldFound = previous?.exploration?.found ?? []
+  if (found.length > oldFound.length && previous?.seed === snapshot.seed) {
+    for (const entry of found.slice(oldFound.length)) {
+      const treasure = rules.exploration?.treasures?.[entry.treasure]
+      if (treasure) toast('Found ' + treasure.name + ' · ' + treasure.text)
+    }
+  }
   app.g = snapshot
   if (centerOnJoin) {
     if (app.g.hero.active) recenter()

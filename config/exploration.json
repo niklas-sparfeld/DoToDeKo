@@ -1,0 +1,47 @@
+{
+  "sight": 3.2,
+  "treasures": {
+    "clockwork": {
+      "name": "Clockwork",
+      "kind": "buff",
+      "text": "Construction is 50% faster.",
+      "buffs": { "build": 1 }
+    },
+    "quickdraw": {
+      "name": "Quickdraw",
+      "kind": "buff",
+      "text": "Basic attacks recover one tick faster.",
+      "buffs": { "strike": 1 }
+    },
+    "prospector": {
+      "name": "Prospector's Purse",
+      "kind": "buff",
+      "text": "+20 gold now and at each new frontier.",
+      "buffs": { "coin": 1 }
+    },
+    "farsight": {
+      "name": "Farsight",
+      "kind": "buff",
+      "text": "Explorers see one tile farther.",
+      "buffs": { "vision": 1 }
+    },
+    "stronghold": {
+      "name": "Stronghold",
+      "kind": "buff",
+      "text": "Towers gain +0.35 range.",
+      "buffs": { "range": 0.35 }
+    },
+    "moonfang": {
+      "name": "Moonfang",
+      "kind": "item",
+      "text": "Equipable · +2 physical, +4 magic.",
+      "item": 4
+    },
+    "wardplate": {
+      "name": "Wardplate",
+      "kind": "item",
+      "text": "Equipable · +35% armor, +1 physical.",
+      "item": 5
+    }
+  }
+}

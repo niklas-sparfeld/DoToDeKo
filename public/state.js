@@ -1,4 +1,5 @@
-import { rules, heroStats, saveHeroProgress, normalizeHeroProgress, lockWorldScaling } from './config.js'
+import { rules, heroStats, saveHeroProgress, normalizeHeroProgress, lockWorldScaling, buffTotal, itemAvailable } from './config.js'
+import { emptyExploration, ensureExploration, validExploration, normalizeExploration, revealFrontier } from './explore.js'
 import { newCamp, releaseRanger, retreatRanger } from './camp.js'
 import { setupLight, startLight } from './light.js'
 import { setupLane, syncLaneScaling } from './lane.js'
@@ -99,8 +100,10 @@ function storedGame(state) {
   if (!Number.isFinite(state.gold) || !Number.isFinite(state.hp)) return false
   if (state.difficulty !== undefined && !rules.wave.difficulties?.[state.difficulty]) return false
   if (!Number.isFinite(state.countdown)) return false
-  if (!Array.isArray(state.relics) || state.relics.length !== 3 ||
-      !state.relics.every(v => Number.isInteger(v) && v >= 0)) return false
+  if (state.relics !== undefined &&
+      (!Array.isArray(state.relics) || state.relics.length !== 3 ||
+       !state.relics.every(v => Number.isInteger(v) && v >= 0))) return false
+  if (state.exploration !== undefined && !validExploration(state.exploration)) return false
   if (!Array.isArray(state.party) || !state.party.every(h => validParty(h, state))) return false
   if (!Array.isArray(state.towers) || !state.towers.every(t => validTower(t, tiles))) return false
   if (!Array.isArray(state.units) || !state.units.every(isRecord)) return false
@@ -176,7 +179,7 @@ function sanitizeCatalogState(g) {
     })
     for (const p of g.party) {
       if (p.type === 'ranger') continue
-      if (!Number.isInteger(p.item) || !rules.loadouts.items[p.item]) p.item = 0
+      if (!Number.isInteger(p.item) || !itemAvailable(g, p.item)) p.item = 0
       if (!Array.isArray(p.cool) || p.cool.length !== 4 || !p.cool.every(Number.isFinite))
         p.cool = [0, 0, 0, 0]
       if (!Array.isArray(p.orders)) p.orders = []
@@ -188,6 +191,23 @@ function sanitizeCatalogState(g) {
 function clearLegacyBuilds(g) {
   delete g.placements
   for (const h of g.party) delete h.used
+}
+
+// Old runs picked one of three relics after each frontier. Preserve those
+// bonuses as legacy exploration finds when loading an older snapshot.
+function migrateLegacyRelics(g) {
+  if (Array.isArray(g.relics)) {
+    ensureExploration(g)
+    const ids = ['clockwork', 'quickdraw', 'prospector']
+    g.relics.forEach((count, slot) => {
+      if (!Number.isInteger(count) || count <= 0) return
+      for (let n = 0; n < count; n++)
+        g.exploration.found.push({ site: 'legacy-' + slot + '-' + n, treasure: ids[slot] })
+    })
+    delete g.relics
+  }
+  delete g.reward
+  ensureExploration(g)
 }
 
 export const builtBuilds = (g, player) => g.towers.filter(t => t.owner === player).length
@@ -273,7 +293,9 @@ function restoreWorld(saved) {
   if (world.area === 'ruins' && !Number.isInteger(world.laneStart)) world.laneStart = world.tick
   if (!Number.isFinite(world.reviveAt)) world.reviveAt = 0
   clearLegacyBuilds(world)
+  migrateLegacyRelics(world)
   sanitizeCatalogState(world)
+  normalizeExploration(world)
   normalizeHeroProgress(world)
   world.playerStats = normalizePlayerStats(world.playerStats)
   return world
@@ -306,7 +328,7 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
     difficulty,
     ...(mode === 'journey' ? { discovered: 0, routeVersion: 1 } : {}),
     seed: seed >>> 0,
-    party: [], heroProgress: {}, playerStats: {}, relics: [0, 0, 0], reward: false, allies: [], serial: 0, reviveAt: 0, cleared: false,
+    party: [], heroProgress: {}, playerStats: {}, exploration: emptyExploration(), allies: [], serial: 0, reviveAt: 0, cleared: false,
     phase: 'plan',
     paused: false,
     countdown: rules.wave.countdown,
@@ -392,7 +414,7 @@ export function onward(g) {
   g.depth = g.frontier
   g.area = areaAt(g.frontier, g)
   g.cleared = false
-  g.reward = g.area !== 'camp'
+  ensureExploration(g)
   g.phase = 'plan'
   g.countdown = rules.wave.countdown
   g.wave = 0
@@ -418,10 +440,12 @@ export function onward(g) {
     g.party = []
     g.camp = newCamp(g)
   }
-  g.gold += g.relics[2] * 20
+  const prospecting = buffTotal(g, 'coin')
+  if (prospecting > 0) g.gold += prospecting * 20
   if (g.routeVersion && g.frontier >= 6) setupLight(g)
   if (g.area === 'ruins') setupLane(g)
   g.next = routeFor(g, g.towers, sectorEnd(g), false)
+  revealFrontier(g)
   saveCheckpoint(g)
 }
 
@@ -449,7 +473,9 @@ export function restoreCheckpoint(g) {
   restored.party = restored.party.filter(p => present.has(p.player))
   restored.pings = []
   clearLegacyBuilds(restored)
+  migrateLegacyRelics(restored)
   sanitizeCatalogState(restored)
+  normalizeExploration(restored)
   normalizeHeroProgress(restored)
   install(g, restored)
 }
@@ -473,4 +499,4 @@ export function depart(g, player) {
 export const buildingCap = g => rules.wave.maxBuildings * worldNumber(g)
 // Older callers asked for the per-wave placement allowance; slots replaced it.
 export const allowance = buildingCap
-export const buildTime = g => Math.max(5, Math.round(rules.wave.buildTicks / (1 + g.relics[0] * 0.5)))
+export const buildTime = g => Math.max(5, Math.round(rules.wave.buildTicks / (1 + buffTotal(g, 'build') * 0.5)))

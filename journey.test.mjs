@@ -97,7 +97,6 @@ test('a restored forest journey clears four waves, opens a siege and advances in
     for (let i = 0; i < 2500 && g.phase === 'play'; i++) step(g)
     assert.equal(g.phase, 'plan')
   }
-  assert.ok(g.reward)
   assert.equal(g.frontier, 2)
   assert.equal(g.depth, 2)
   assert.equal(g.width, 2 * W)
@@ -106,8 +105,6 @@ test('a restored forest journey clears four waves, opens a siege and advances in
   assert.equal(g.towers.length, 8)
   assert.ok(g.towers.some(t => t.i === tile(g, 1, START + 6)))
   const revealedGold = g.gold
-  play(g, { kind: 'relic', slot: 2 })
-  assert.equal(g.gold, revealedGold + 20)
   depart(g, 1)
   assert.equal(play(g, { kind: 'deploy', type: 0 }), undefined)
   walkTo(g, tile(g, 2, START + 28))
@@ -117,20 +114,18 @@ test('a restored forest journey clears four waves, opens a siege and advances in
   assert.equal(g.frontier, 4)
   assert.equal(g.width, mapWidth(4, g.firstCamp))
   assert.equal(g.depth, 4)
-  assert.ok(g.reward)
   assert.ok(g.laneGold > 0)
-  const lanePaid = g.gold - revealedGold - 60
+  const lanePaid = g.gold - revealedGold
   assert.ok(lanePaid > 0 && lanePaid <= g.laneGold)
   if (g.laneGold <= rules.wave.lane.goldBudget) assert.equal(lanePaid, g.laneGold)
   else assert.ok(lanePaid < g.laneGold, 'lane bounty soft cap applies past its budget')
-  play(g, { kind: 'relic', slot: 0 })
   depart(g, 1)
   assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
   move(g, tile(g, 4, START + 14))
 
   for (const dx of [0, 1, -1, -2, -3]) for (const dy of [1, 2])
     assert.equal(play(g, { kind: 'build', i: tile(g, 4, START + 14 + dx + dy * W) }), undefined)
-  assert.ok(g.towers.at(-1).building < rules.wave.buildTicks)
+  assert.ok(g.towers.at(-1).building > 0 && g.towers.at(-1).building <= rules.wave.buildTicks)
   for (let wave = 0; wave < 4; wave++) {
     for (const t of g.towers) play(g, { kind: 'upgrade', i: t.i })
     start(g)
@@ -140,7 +135,6 @@ test('a restored forest journey clears four waves, opens a siege and advances in
   assert.equal(g.depth, 5)
   assert.equal(g.area, 'forest')
   assert.equal(g.width, mapWidth(5, g.firstCamp))
-  assert.deepEqual(g.relics, [1, 0, 1])
   assert.equal(g.party.length, 1)
 })
 
@@ -162,7 +156,6 @@ test('journey opens every new frontier on the side enemies enter from', () => {
   assert.equal(g.area, 'ruins')
   assert.equal(x(sectorEnd(g, 2), g.width) + 1, x(sectorStart(g, 1), g.width))
 
-  play({ kind: 'relic', slot: 1 })
   start(g)
   g.cleared = true
   step(g)
@@ -170,7 +163,6 @@ test('journey opens every new frontier on the side enemies enter from', () => {
   assert.equal(g.frontier, 4)
   assert.equal(g.area, 'ravine')
   assert.equal(x(sectorEnd(g, 4), g.width) + 1, x(sectorStart(g, 3), g.width))
-  play({ kind: 'relic', slot: 1 })
   play({ kind: 'deploy', type: -1 })
   start(g)
   step(g)
@@ -194,8 +186,6 @@ test('journey Sunken Road pushes leftward into the new frontier', () => {
   start(g)
   g.spawned = waveSize(g)
   step(g)
-  assert.ok(g.reward)
-  play(g, { kind: 'relic', slot: 1 })
   assert.equal(g.area, 'ruins')
   assert.equal(g.frontier, 2)
   const allyNexus = g.allies.find(u => u.structure === 'Nexus' && u.sector === 2)
@@ -234,7 +224,6 @@ test('journey Sunken Road starts its own lane clock with Rook and no early vangu
   const baseline = g.tick
   assert.equal(g.laneStart, baseline)
   assert.ok(baseline > 0)
-  play(g, { kind: 'relic', slot: 1 })
   start(g)
   step(g)
   assert.ok(g.units.some(u => u.type === 'champion'), 'Rook spawns without resetting the world tick')
@@ -491,7 +480,6 @@ test('unused Journey building slots carry over to the next frontier', () => {
     assert.equal(builtBuilds(g, 1), 1)
 
     onward(g)
-    assert.equal(play(g, { kind: 'relic', slot: 1 }), undefined)
     discover(g)
     assert.equal(g.frontier, 2)
     assert.equal(buildingCap(g), 4)
@@ -559,7 +547,6 @@ test('idle characters retreat to the nearest spawn point and clear orders', () =
 test('an idle character in an older Journey sector retreats to that sector keep', () => {
   const g = forestSave(6)
   onward(g)
-  g.reward = false
   assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
   const h = g.party[0]
   const at = tile(g, 1, START + 28)
@@ -847,7 +834,7 @@ test('queued hero skips a vanished target and invalid cast without losing later 
   assert.equal(g.party[0].cool[1], 0)
 })
 
-test('journey is one continuous map with shared gold, health, defenses and relics', () => {
+test('journey is one continuous map with shared gold, health and defenses', () => {
   const g = forestSave()
   play(g, { kind: 'deploy', type: -1 })
   const oldSite = START + 25
@@ -861,7 +848,6 @@ test('journey is one continuous map with shared gold, health, defenses and relic
   start(g)
   g.spawned = waveSize(g)
   step(g)
-  assert.ok(g.reward)
   assert.equal(g.frontier, 2)
   assert.equal(g.width, 2 * W)
   assert.equal(g.hp, hp)
@@ -869,8 +855,6 @@ test('journey is one continuous map with shared gold, health, defenses and relic
   assert.equal(g.towers.length, 1)
   assert.equal(g.towers[0].i, tile(g, 1, oldSite))
   assert.equal(g.towers[0].level, 1)
-  assert.equal(play(g, { kind: 'relic', slot: 1 }), undefined)
-  assert.deepEqual(g.relics, [0, 1, 0])
 
   for (let depth = 2; depth < 34; depth++) {
     if (!g.camp) start(g)
@@ -892,10 +876,8 @@ test('journey is one continuous map with shared gold, health, defenses and relic
     assert.equal(g.hp, hp)
     assert.equal(g.gold, gold)
     if (g.camp) continue
-    assert.equal(play(g, { kind: 'relic', slot: 1 }, 2), undefined)
     if (!g.party.length) play(g, { kind: 'deploy', type: -1 })
   }
-  assert.equal(g.relics[1], 25)
   assert.equal(g.depth, 34)
   assert.equal(g.party.length, 1)
   assert.equal(g.gold, gold)
@@ -913,7 +895,7 @@ test('journey is one continuous map with shared gold, health, defenses and relic
   })
   assert.equal(play(g, { kind: 'sell', i: oldTower.i }), undefined)
   assert.ok(g.gold > gold)
-  // A lost run restores the last area reveal, including its waiting relic pick.
+  // A lost run restores the last area reveal exactly.
   const goldAtReveal = gold
   start(g)
   const nexus = g.allies.find(u => u.structure === 'Nexus' && u.sector === g.frontier)
@@ -926,8 +908,6 @@ test('journey is one continuous map with shared gold, health, defenses and relic
   assert.equal(g.depth, 34)
   assert.equal(g.area, 'ruins')
   assert.equal(g.width, mapWidth(34, g.firstCamp))
-  assert.ok(g.reward)
-  assert.deepEqual(g.relics, [0, 24, 0])
   assert.equal(g.gold, goldAtReveal)
   assert.equal(g.hp, hp)
   assert.ok(g.towers.some(t => t.i === tile(g, 1, oldSite) && t.level === 1))
@@ -940,9 +920,7 @@ test('walking keeps building slots and replay restores the last reveal', () => {
   start(g)
   g.spawned = waveSize(g)
   step(g)
-  assert.ok(g.reward)
   const goldAtReveal = g.gold
-  play(g, { kind: 'relic', slot: 1 })
   const pad = tile(g, 2, START + 22 + 2 * W)
   walkTo(g, tile(g, 2, START + 28))
   assert.equal(play(g, { kind: 'build', i: pad }), undefined)
@@ -964,14 +942,10 @@ test('walking keeps building slots and replay restores the last reveal', () => {
   assert.equal(g.frontier, 2)
   assert.equal(g.area, 'ruins')
   assert.equal(g.width, 2 * W)
-  assert.ok(g.reward)
-  assert.deepEqual(g.relics, [0, 0, 0])
   assert.equal(g.gold, goldAtReveal)
   assert.equal(g.towers.length, 0)
   assert.equal(g.party.length, 1)
   assert.equal(g.party[0].type, -1)
-  assert.equal(play(g, { kind: 'relic', slot: 1 }), undefined)
-  assert.deepEqual(g.relics, [0, 1, 0])
 })
 
 test('a lost journey restores the exact area-reveal checkpoint, rolling back later progress', () => {
@@ -987,10 +961,8 @@ test('a lost journey restores the exact area-reveal checkpoint, rolling back lat
   g.spawned = waveSize(g)
   step(g)
   assert.equal(g.frontier, 2)
-  assert.ok(g.reward)
   const checkpoint = structuredClone(g)
   const pad = tile(g, 2, START + 22 + 2 * W)
-  play(g, { kind: 'relic', slot: 2 })
   walkTo(g, tile(g, 2, START + 28))
   assert.equal(play(g, { kind: 'build', i: pad }), undefined)
   for (let n = 0; n < rules.wave.buildTicks; n++) step(g)
@@ -1027,16 +999,13 @@ test('a camp victory replaces the checkpoint and keeps detached players out', ()
   start(g)
   g.spawned = waveSize(g)
   step(g)
-  play(g, { kind: 'relic', slot: 1 })
   start(g)
   g.cleared = true
   step(g)
   winCamp(g)
   assert.equal(g.area, 'ravine')
   assert.equal(g.frontier, 4)
-  assert.ok(g.reward)
   const checkpoint = structuredClone(g)
-  play(g, { kind: 'relic', slot: 0 })
   depart(g, 1)
   assert.equal(play(g, { kind: 'deploy', type: 0 }, 2), undefined)
   start(g)
@@ -1054,15 +1023,12 @@ test('restored snapshots keep the journey checkpoint for a later loss', () => {
   start(g)
   g.spawned = waveSize(g)
   step(g)
-  assert.ok(g.reward)
   const saved = JSON.parse(JSON.stringify(snapshotState(g)))
   const h = fresh('forest')
   assert.equal(restoreState(h, saved), true)
   assert.equal(h.mode, 'journey')
   assert.equal(h.frontier, 2)
-  assert.ok(h.reward)
   assert.equal(h.party[0].type, -1)
-  assert.equal(play(h, { kind: 'relic', slot: 1 }), undefined)
   start(h)
   const nexus = h.allies.find(u => u.structure === 'Nexus' && u.sector === h.frontier)
   nexus.hp = 0
@@ -1070,8 +1036,6 @@ test('restored snapshots keep the journey checkpoint for a later loss', () => {
   assert.equal(h.phase, 'lost')
   assert.equal(play(h, { kind: 'reset' }), undefined)
   assert.equal(h.frontier, 2)
-  assert.ok(h.reward)
-  assert.deepEqual(h.relics, [0, 0, 0])
   assert.equal(h.party[0].type, -1)
   assert.equal(restoreState(h, { game: null }), false)
 })
@@ -1085,7 +1049,6 @@ test('queued global walks retain precise targets and can be interrupted', () => 
   start(g)
   g.spawned = waveSize(g)
   step(g)
-  play(g, { kind: 'relic', slot: 1 })
   const targetA = 11.2
   const there = { kind: 'move', i: tile(g, 2, START + 11), a: targetA, b: 10.1 }
   assert.equal(play(g, there), undefined)
@@ -1142,7 +1105,6 @@ test('ruins kills fund the ravine and lane bounty soft-caps after its budget', (
   step(g)
   assert.equal(g.area, 'ruins')
   assert.equal(g.frontier, 2)
-  play(g, { kind: 'relic', slot: 1 })
   g.gold = 0
   start(g)
   const h = g.party[0]
@@ -1171,8 +1133,6 @@ test('ruins kills fund the ravine and lane bounty soft-caps after its budget', (
   winCamp(g)
   assert.equal(g.area, 'ravine')
   assert.equal(g.frontier, 4)
-  assert.ok(g.reward)
-  play(g, { kind: 'relic', slot: 1 })
   assert.equal(g.phase, 'plan')
   assert.equal(g.gold, guard * 3)
   assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
@@ -1218,7 +1178,6 @@ test('walking across a sector seam maintains speed on every tick', () => {
   start(g)
   g.spawned = waveSize(g)
   step(g)
-  play(g, { kind: 'relic', slot: 1 })
   walkTo(g, tile(g, 1, START + 2))
   for (const [depth, local] of [[2, START + 27], [1, START + 2]]) {
     const target = tile(g, depth, local)
@@ -1260,8 +1219,6 @@ test('fresh Journeys defend the Ravine, maze in Mosswood, defend the Foundry and
       for (let n = 0; n < 3000 && g.phase === 'play'; n++) step(g)
       assert.equal(g.phase, 'plan')
     }
-    assert.ok(g.reward)
-    play(g, { kind: 'relic', slot: 1 })
   }
   assert.equal(g.area, 'ruins')
   discover(g)
@@ -1304,7 +1261,6 @@ test('fresh Journeys defend the Ravine, maze in Mosswood, defend the Foundry and
   assert.equal(play(g, { kind: 'finishCamp' }), undefined)
   assert.equal(g.frontier, 6)
   assert.equal(g.area, 'ravine')
-  assert.ok(g.reward)
 })
 
 test('ruin plans are shared, gated by the current site and retained across retries and restores', () => {
@@ -1343,7 +1299,6 @@ test('builders walk from the first keep to a distant Spire site in Mosswood', ()
   start(g)
   g.spawned = waveSize(g)
   step(g)
-  play(g, { kind: 'relic', slot: 1 })
   discover(g)
   const i = tile(g, 2, START + 17)
   assert.equal(play(g, { kind: 'build', type: 2, i }), undefined)

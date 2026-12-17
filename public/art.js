@@ -1,7 +1,8 @@
 import {
-  cell, modelScale, elevationAt, sectorEnd, x, y, position,
+  cell, modelScale, elevationAt, sectorEnd, x, y, position, H,
 } from './world.js'
 import { rules, enemy, skill, range } from './config.js'
+import { isHidden } from './explore.js'
 import { playerRoute } from './pathing.js'
 import { aim, ghostBlocked } from './actions.js'
 import { buildTime } from './state.js'
@@ -62,6 +63,54 @@ export function draw(canvas, g, hover, tool, next, view, showGrid, type, selecte
   overlay(g, view, z, g.hero, hover, tool, next, type, selected, cursor, view.tacticalLabelAlpha())
 }
 
+let fogKey, fogTiles
+function hiddenTiles(g) {
+  const key = [
+    g.mode, g.seed, g.width, g.frontier, g.depth ?? 1, g.routeVersion ?? '',
+    g.firstCamp ?? '', JSON.stringify(g.blocks ?? null),
+    JSON.stringify(g.exploration?.explored ?? {}),
+  ].join('|')
+  if (key === fogKey) return fogTiles
+  const tiles = []
+  for (let i = 0; i < g.width * H; i++) if (isHidden(g, i)) tiles.push(i)
+  fogTiles = tiles
+  fogKey = key
+  return tiles
+}
+
+function drawFog(g, view, project, elev) {
+  const hidden = hiddenTiles(g)
+  if (!hidden.length) return
+  const height = 5.2
+  const corners = [[-0.56, -0.56], [0.56, -0.56], [0.56, 0.56], [-0.56, 0.56]]
+  const ordered = hidden.map(i => {
+    const tx = x(i, g.width), ty = y(i, g.width), h = elev(i)
+    return { i, tx, ty, h, base: project(tx, ty, h)[1] }
+  }).sort((a, b) => a.base - b.base)
+  const side = '#0d1f27', top = '#143039'
+  for (const tile of ordered) {
+    const ground = corners.map(([du, dv]) => project(tile.tx + du, tile.ty + dv, tile.h))
+    const roof = corners.map(([du, dv]) => project(tile.tx + du, tile.ty + dv, tile.h + height))
+    c.fillStyle = side
+    for (let k = 0; k < 4; k++) {
+      const next = (k + 1) % 4
+      c.beginPath()
+      c.moveTo(...ground[k])
+      c.lineTo(...ground[next])
+      c.lineTo(...roof[next])
+      c.lineTo(...roof[k])
+      c.closePath()
+      c.fill()
+    }
+    c.fillStyle = top
+    c.beginPath()
+    c.moveTo(...roof[0])
+    for (let k = 1; k < 4; k++) c.lineTo(...roof[k])
+    c.closePath()
+    c.fill()
+  }
+}
+
 function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, labelAlpha = 1) {
   const { surfaceCenter, project, ground, surfacePoint } = view
   const tw = g.width
@@ -100,6 +149,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, lab
     c.globalAlpha = previous
   }
   drawLight(c, g, view, ring, z)
+  drawFog(g, view, project, elev)
   const playingHero = Number.isInteger(tool) || tool === 'move'
   if (hro.active && !hro.respawn && (hro.type === -1 || (playingHero && hro.orders.length))) {
     const orders = [...hro.orders]

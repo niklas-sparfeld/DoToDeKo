@@ -85,7 +85,6 @@ export function captureLight(g) {
 
 export function lightReady(g) {
   if (g.gates) return 'The chains have fallen'
-  if (g.reward) return 'Choose a relic'
   if (g.depth === 9 && g.light.lighter > hearths[g.wave]) return 'Wait for the lamplighter'
   if (g.depth === 10 && !g.light.sites[g.wave].powered) return 'Light the marked hearth first'
 }

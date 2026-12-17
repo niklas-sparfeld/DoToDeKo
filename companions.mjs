@@ -71,7 +71,7 @@ export function partyAction(run, seat, command) {
     depart(g, target)
     return
   }
-  if (g.camp || g.reward || g.phase === 'lost') return 'Cannot swap right now'
+  if (g.camp || g.phase === 'lost') return 'Cannot swap right now'
   if (kind === 'answerSwap') {
     if (!Number.isInteger(target) || requestFor(run, seat) !== target) return 'Request expired'
     run.swaps.delete(seat)
@@ -91,7 +91,7 @@ export function partyAction(run, seat, command) {
 // then give spare builders unique Wardens where the current world allows them.
 export function assignRoles(run) {
   const g = run.game
-  if (!run.bots.size || g.camp || g.reward || g.phase === 'lost') return
+  if (!run.bots.size || g.camp || g.phase === 'lost') return
   const humans = g.party.filter(h => !run.bots.has(h.player))
   if (!humans.length) return
   const choices = availableCharacters(g)
@@ -128,7 +128,7 @@ export function assignRoles(run) {
 export function playCompanions(run) {
   const g = run.game
   // Timberwatch already fills every vacant rifleman position with native AI.
-  if (!run.bots.size || g.camp || g.reward || g.paused || g.phase === 'lost') return
+  if (!run.bots.size || g.camp || g.paused || g.phase === 'lost') return
   const tick = run.botTick++
   if (tick % 5) return
   assignRoles(run)

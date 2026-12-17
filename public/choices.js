@@ -106,7 +106,7 @@ let last
 // Rebuild only on selection changes, so snapshot traffic never interrupts a click.
 export function choices(g, hero, equip) {
   const actor = g.hero
-  const key = [rules, actor.type, actor.item, g.phase, hero]
+  const key = [rules, actor.type, actor.item, g.phase, hero, g.exploration?.found?.length ?? 0]
   if (key.every((v, i) => v === last?.[i])) return
   last = key
   bar.replaceChildren()

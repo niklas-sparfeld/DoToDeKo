@@ -8,36 +8,35 @@ export const TOWER_STRATEGIES = {
   spire: { label: 'Spire', policy: { towerWeights: [0, 0, 1] } },
 }
 
-// Rotate relic, item and skill policies across deterministic seeds so the
-// standard matrix exercises every relic, Shell for physical heroes and
-// alternative skill learning/casting orders without multiplying run counts.
+// Rotate item and skill policies across deterministic seeds so the standard
+// matrix exercises matched items, Shell for physical heroes and alternative
+// skill learning/casting orders without multiplying run counts.
 export const POLICY_PROFILES = [
   {
-    id: 'quickdraw-standard',
-    label: 'Quickdraw · matched items · ultimate-first',
-    policy: { relicOrder: [1, 2, 0], skillOrder: [3, 0, 1, 2], castOrder: [3, 2, 1, 0] },
+    id: 'matched-standard',
+    label: 'Matched items · ultimate-first',
+    policy: { skillOrder: [3, 0, 1, 2], castOrder: [3, 2, 1, 0] },
   },
   {
-    id: 'clockwork-shell',
-    label: 'Clockwork · Shell for physical heroes · ultimate-first',
+    id: 'shell-physical',
+    label: 'Shell for physical heroes · ultimate-first',
     policy: {
-      relicOrder: [0, 2, 1], items: [3, 2, 3],
+      items: [3, 2, 3],
       skillOrder: [3, 0, 1, 2], castOrder: [3, 2, 1, 0],
     },
   },
   {
-    id: 'treasury-basic-learning',
-    label: 'Treasury · matched items · basics-first learning',
+    id: 'matched-basic-learning',
+    label: 'Matched items · basics-first learning',
     policy: {
-      relicOrder: [2, 1, 0],
       skillOrder: [0, 1, 2, 3], castOrder: [3, 2, 1, 0],
     },
   },
   {
-    id: 'quickdraw-shell-basic',
-    label: 'Quickdraw · Shell for physical heroes · basics-first learning and casting',
+    id: 'shell-basics',
+    label: 'Shell for physical heroes · basics-first learning and casting',
     policy: {
-      relicOrder: [1, 2, 0], items: [3, 2, 3],
+      items: [3, 2, 3],
       skillOrder: [0, 1, 2, 3], castOrder: [0, 1, 2, 3],
     },
   },

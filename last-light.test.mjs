@@ -19,7 +19,6 @@ function reach(depth, seed = 7) {
     delete g.camp
     g.gold = 1
     onward(g)
-    if (g.reward) command(g, 'relic', { slot: 1 })
   }
   return g
 }

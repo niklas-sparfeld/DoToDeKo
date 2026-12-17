@@ -1,6 +1,6 @@
 import {
   rules, heroStats, skill, skillDef, skillRank, skillRankLevel, skillId, item, refund,
-  loadHeroProgress, saveHeroProgress,
+  loadHeroProgress, saveHeroProgress, itemAvailable,
 } from './config.js'
 import { availableCharacters, isHeroChoice, towerLimit, levelLimit, pending, ruinTile } from './expedition.js'
 import { blockedSite, lightReady } from './light.js'
@@ -263,13 +263,6 @@ export function act(
     else install(g, fresh(g.mode, 1, undefined, g.difficulty))
     return
   }
-  if (g.reward) {
-    if (kind !== 'relic' || !Number.isInteger(slot) || slot < 0 || slot > 2) return 'Choose a relic'
-    g.reward = false
-    g.relics[slot]++
-    if (slot === 2) g.gold += 20
-    return
-  }
   if (kind === 'deploy') return deploy(g, player, type)
   if (!h) return 'Deploy first'
   if (kind === 'discover') {
@@ -323,6 +316,7 @@ export function act(
     if (h.type === -1) return 'Heroes only'
     if (g.phase !== 'plan') return 'Choose item before combat'
     if (!Number.isInteger(type) || !rules.loadouts.items[type]) return 'Unknown item'
+    if (!itemAvailable(g, type)) return 'Item not found yet'
     for (const p of g.party) if (p.type === h.type) {
       p.item = type
       saveHeroProgress(g, p)

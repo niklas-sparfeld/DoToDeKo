@@ -176,7 +176,6 @@ test('seed survives snapshot restore, reveal checkpoints and new-run generation'
   step(g)
   assert.equal(g.frontier, 2)
   assert.equal(g.seed, 4242)
-  assert.ok(g.reward)
   assert.deepEqual([...sectorMap(4242, 'ravine', 1).tree], sectorOne)
   assert.ok(sectorMap(4242, 'forest', 2).tree.some(Boolean))
   assert.equal(specialAt(g, g.towers[0]?.i ?? 0) ?? null, null)
@@ -209,6 +208,8 @@ test('restoreState rejects malformed nested saves and leaves the target untouche
     s => { s.game.shots = [null] },
     s => { s.game.shots = [{ from: 'bad' }] },
     s => { s.game.relics = [0, 0] },
+    s => { s.game.exploration = { explored: { 1: 'not-hex' }, found: [] } },
+    s => { s.game.exploration = { explored: {}, found: [{ site: '1:N', treasure: 4 }] } },
     s => { s.game.next = [...s.game.next.slice(0, -1), 'x'] },
     s => { s.game.blocks = [1, 2] },
     s => { s.game.width = W + 1 },

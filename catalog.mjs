@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 // Only read at startup and round boundaries. A failed read never installs partial data.
 export function readCatalog() {
   const config = {}
-  for (const key of ['towers', 'terrain', 'wave', 'loadouts', 'journal']) {
+  for (const key of ['towers', 'terrain', 'wave', 'loadouts', 'journal', 'exploration']) {
     try {
       config[key] = JSON.parse(
         readFileSync(new URL('./config/' + key + '.json', import.meta.url), 'utf8'),
@@ -39,8 +39,9 @@ export function validate(config) {
     terrain: Array.isArray,
     wave: record,
     loadouts: record,
+    exploration: record,
   })
-  const { towers, terrain, wave, loadouts: l } = config
+  const { towers, terrain, wave, loadouts: l, exploration } = config
   const prose = v => typeof v === 'string' && v.trim() && v.length <= 600
   const character = (v) => ['builder', 'ranger', 'heroes'].includes(v)
   const characters = v => Array.isArray(v) && v.length > 0 && new Set(v).size === v.length && v.every(character)
@@ -229,7 +230,32 @@ export function validate(config) {
       skills: (v) => Array.isArray(v) && v.length === 4 && v.every((id) => name(id) && Object.hasOwn(l.skills, id)),
     }),
   )
-  l.items.forEach((s, i) => check('item ' + i, s, { name, attack: int, magic: int, armor: percent }))
+  l.items.forEach((s, i) => check('item ' + i, s, {
+    name, attack: int, magic: int, armor: percent,
+    secret: (v) => v === undefined || typeof v === 'boolean',
+  }))
+  check('exploration', exploration, {
+    sight: number(0.5, 10),
+    treasures: (v) => {
+      if (!record(v) || !Object.keys(v).length || Object.keys(v).length > 32) return false
+      for (const [id, treasure] of Object.entries(v)) {
+        if (!/^[a-z0-9][a-z0-9-]*$/i.test(id) || id.length > 24 || !record(treasure)) return false
+        if (typeof treasure.name !== 'string' || !treasure.name.trim() || treasure.name.length > 24) return false
+        if (typeof treasure.text !== 'string' || !treasure.text.trim() || treasure.text.length > 180) return false
+        if (treasure.kind === 'item') {
+          if (!Number.isInteger(treasure.item) || !l.items[treasure.item] || !l.items[treasure.item].secret) return false
+          if (Object.keys(treasure).some(key => !['name', 'kind', 'text', 'item'].includes(key))) return false
+        } else if (treasure.kind === 'buff') {
+          if (!record(treasure.buffs) || !Object.keys(treasure.buffs).length) return false
+          if (Object.keys(treasure).some(key => !['name', 'kind', 'text', 'buffs'].includes(key))) return false
+          if (Object.entries(treasure.buffs).some(([key, value]) =>
+            !['build', 'strike', 'coin', 'vision', 'range'].includes(key) ||
+            !Number.isFinite(value) || value <= 0)) return false
+        } else return false
+      }
+      return true
+    },
+  })
   for (const t of terrain) {
     check('terrain', t, { name, color, speed: number(0.01, 1), range: radius, count: positive })
   }
