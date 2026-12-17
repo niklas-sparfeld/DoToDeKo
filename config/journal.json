@@ -1,0 +1,30 @@
+[
+  {
+    "title": "The Ravine", "day": 1, "site": "Abandoned outpost",
+    "text": "My grandmother used to count the watchfires from her window. One night, she said, every light went out at once.\n\nTonight we sleep beneath the first of those towers. Under a loose hearthstone I found a carpenter’s drawings and a rubbing of the strange marks on the embers. We have just enough daylight to try them.",
+    "reward": "Watchtower & Ember", "hint": "Build along the bends. Watchtowers pick off runners. Ember burns groups.",
+    "towers": 2, "levels": 1, "scale": 0.42
+  },
+  {
+    "title": "Mosswood Pass", "day": 7, "site": "Fallen observatory",
+    "text": "I took the long line of stones under the oak for a wall. Then our carpenter found the weather vane at the far end. Imagine how tall it stood!\n\nShe traced the joints in charcoal. With those braces we could raise a Spire above the canopy, or add another storey to the towers we already have.",
+    "reward": "Spire & level II upgrades", "hint": "Try a Spire on high ground. Select a tower and press Q to upgrade.",
+    "towers": 3, "levels": 2, "scale": 0.75
+  },
+  {
+    "title": "The Old Foundry", "day": 12, "site": "Ivy-covered forge",
+    "text": "The iron doors took six of us to shift. Inside, a row of moulds lay ready for the pour. Our smith pressed clay into one and held the casting against a tower joint. A perfect fit.\n\nOn the workbench, in a hand still legible beneath the soot, someone had written three names. Rowan. Vela. Bram.",
+    "reward": "Level III upgrades", "hint": "Reinforce your strongest positions before the last wave.",
+    "towers": 4, "levels": 3, "scale": 1
+  },
+  {
+    "title": "The Sunken Road", "day": 18, "site": "The last Wardens",
+    "text": "An arrow pinned a scrap of paper to the tree beside my ear. “Leave the road before sunset.”\n\nThree strangers came to our fire that evening. I knew their names before they gave them. Bram turned the casting over in his hands. “My father made this,” he said. “Did you find him?”",
+    "reward": "Rowan, Vela & Bram", "hint": "Press H to switch to a hero. Escort the teal troops and destroy the red nexus."
+  },
+  {
+    "title": "Timberwatch", "day": 23, "site": "Smoke on the ridge",
+    "text": "Bram recognised the bells before we saw the smoke. Three quick strokes, a pause, then three more. He dropped his pack and ran.\n\nWe caught up with him at the broken gate. Across the courtyard an old man was still pulling on the bell rope. Bram shouted a single word above the din. “Father!”",
+    "reward": "Hold the courtyard", "hint": "Join teal. Outnumber the enemy in the ring and hold the flag for 30 seconds."
+  }
+]

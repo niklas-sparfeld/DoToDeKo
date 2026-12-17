@@ -381,6 +381,7 @@ export const regionX = (depth, frontier = 1) => (frontier - depth) * W
 export const origin = () => 0
 export const areas = ['ravine', 'forest', 'ruins', 'camp']
 export function areaAt(depth, g) {
+  if (g?.discovered != null && depth <= 3) return depth === 2 ? 'forest' : 'ravine'
   const first = g?.firstCamp ?? 4
   // Older saves can have several three-sector cycles before their first camp.
   return depth < first ? areas[((depth - first) % 3 + 3) % 3] : areas[(depth - first + 3) % 4]

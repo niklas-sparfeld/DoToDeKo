@@ -195,7 +195,7 @@ test('catalog growth and skill ranks drive leveled stats and damage', () => {
   validate(c)
   try {
     configure(c)
-    const g = fresh()
+    const g = fresh('ravine')
     assert.equal(act(g, { kind: 'deploy', type: 0 }), undefined)
     const h = g.party[0]
     Object.assign(h, { level: 2, points: 4, hp: heroStats(h).hp })

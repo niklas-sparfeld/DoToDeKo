@@ -9,7 +9,7 @@ import {
 import { act, start, deployAt } from './tests/helpers.mjs'
 
 function party(type = 0, offset = 6) {
-  return deployAt(fresh(), type, offset)
+  return deployAt(fresh('ravine'), type, offset)
 }
 
 function enemy(i, hp = 20) {
@@ -181,7 +181,7 @@ test('one attack order follows a moving enemy through repeated hits and stops on
 })
 
 test('deployed hero stays locked until redeployment', () => {
-  const g = fresh()
+  const g = fresh('ravine')
   assert.equal(act(g, { kind: 'deploy', type: 0 }), undefined)
   assert.equal(act(g, { kind: 'deploy', type: 1 }), 'Redeploy first')
   assert.equal(act(g, { kind: 'deploy', type: -1 }), 'Redeploy first')
@@ -454,6 +454,7 @@ test('XP gain soft-caps above the area expected level without a hard cap', () =>
   gainXp(g, h, 1e6)
   assert.ok(h.level > 12)
   assert.equal(h.points, h.level - expected)
+  g.mode = 'journey'
   g.frontier = 2
   assert.equal(areasRevealed(g), 2)
   assert.equal(expectedLevel(g), 2 * levelsPerArea)

@@ -8,6 +8,7 @@ import { walkRoute, closestGround, clearPath, stepLength } from './pathing.js'
 import { preview, placeTower, castSkill, castOutOfRange, attackError } from './actions.js'
 import { halt, revive, distance, clearBuffs, clearStatus } from './units.js'
 import { reap } from './rewards.js'
+import { pending } from './expedition.js'
 import { stepCamp } from './camp.js'
 import { onward, resetBuilds } from './state.js'
 
@@ -210,6 +211,7 @@ export function step(g) {
   walk(g)
   if (g.phase === 'plan') {
     for (const h of g.party) if (h.respawn && !--h.respawn) revive(g, h)
+    if (pending(g)) return
     if (g.countdown > 0) g.countdown--
     if (!g.countdown) {
       g.waveStart = g.tick
@@ -237,7 +239,7 @@ export function step(g) {
   if (g.spawned < waveSize(g) && (g.tick - g.waveStart) % wave.interval === 0) {
     const type = wave.pattern[g.spawned % wave.pattern.length]
     const stats = rules.wave.enemies[type]
-    const scale = wave.minionScale
+    const scale = wave.minionScale * (g.discovered != null && g.frontier <= 3 ? rules.journal[g.frontier - 1].scale : 1)
     const hp = stats.hp + Math.floor(g.spawned / wave.pattern.length) * wave.growth
     const cycle = ['forest', 'ravine'].includes(g.mode) ? Math.floor(g.wave / waves(g).length) : 0
     const max = Math.max(1, Math.round(hp * scale * (1 + cycle * 0.6)))

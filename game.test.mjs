@@ -1,3 +1,4 @@
+import { ruinTile } from './public/expedition.js'
 import { rules, waveSize } from './public/config.js'
 const PRICE = rules.towers[0].levels[0].cost
 import test from 'node:test'
@@ -26,11 +27,12 @@ function run(g) {
 }
 test('empty map loses and can restart', () => {
   const g = deployAt(fresh())
+  assert.equal(act(g, { kind: 'discover', slot: 1, i: ruinTile(g, 1) }), undefined)
   run(g)
   assert.equal(g.phase, 'lost')
   const seed = g.seed
   act(g, { kind: 'reset' })
-  assert.deepEqual(g, fresh('journey', 1, seed))
+  assert.deepEqual(g, { ...fresh('journey', 1, seed), discovered: 1 })
 })
 test('eight staggered towers clear the opener and preserve the keep', () => {
   const g = deployed(-1, 8, 6)
@@ -117,7 +119,7 @@ test('intermission restores heroes and the next wave follows a fresh countdown',
 })
 
 test('waves start automatically when the countdown ends and manual start is retired', () => {
-  const g = fresh()
+  const g = fresh('ravine')
   assert.equal(g.countdown, rules.wave.countdown)
   assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
   const before = structuredClone(g)
@@ -142,7 +144,7 @@ test('unattended countdown never advances', () => {
 })
 
 test('pause freezes everything and blocks actions from every player until resumed', () => {
-  const g = fresh()
+  const g = fresh('ravine')
   assert.equal(act(g, { kind: 'deploy', type: -1 }, 1), undefined)
   for (let n = 0; n < 10; n++) step(g)
   assert.equal(act(g, { kind: 'deploy', type: 0 }, 2), undefined)

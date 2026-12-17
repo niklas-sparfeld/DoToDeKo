@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 // Only read at startup and round boundaries. A failed read never installs partial data.
 export function readCatalog() {
   const config = {}
-  for (const key of ['towers', 'terrain', 'wave', 'loadouts']) {
+  for (const key of ['towers', 'terrain', 'wave', 'loadouts', 'journal']) {
     try {
       config[key] = JSON.parse(
         readFileSync(new URL('./config/' + key + '.json', import.meta.url), 'utf8'),
@@ -35,11 +35,19 @@ function check(path, obj, schema) {
 export function validate(config) {
   check('config', config, {
     towers: (v) => list(v, 4),
+    journal: v => list(v, 5) && v.length === 5,
     terrain: Array.isArray,
     wave: record,
     loadouts: record,
   })
   const { towers, terrain, wave, loadouts: l } = config
+  const prose = v => typeof v === 'string' && v.trim() && v.length <= 600
+  config.journal.forEach((entry, i) => {
+    check('journal ' + i, entry, {
+      title: name, site: name, day: positive, text: prose, hint: prose, reward: prose,
+      ...(i < 3 ? { towers: number(1, 4, true), levels: number(1, 9, true), scale: number(0.01, 1) } : {}),
+    })
+  })
   const body = { hp: positive, armor: percent, speed: number(0.001, 0.5) }
   const hit = { attack: int, magic: int, delay: positive, range: number(0.1, 100) }
   const radius = number(0, 100)

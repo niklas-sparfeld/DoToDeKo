@@ -10,7 +10,8 @@ import { fresh, act, step, depart, snapshotState, restoreState } from './public/
 const STATE_VERSION = 3
 const stateFile = process.env.BRAMBLEWATCH_STATE ||
   fileURLToPath(new URL('.bramblewatch-state.json', import.meta.url))
-const catalogKey = () => createHash('sha256').update(JSON.stringify(rules)).digest('hex')
+// Before the journal, saves were signed with the four gameplay files alone.
+const catalogKey = (data = rules) => createHash('sha256').update(JSON.stringify(data)).digest('hex')
 function sendCatalog(client) {
   client.write('event: catalog\ndata: ' + JSON.stringify(rules) + '\n\n')
 }
@@ -54,7 +55,9 @@ function loadState() {
     if (error.code !== 'ENOENT') console.warn('Could not read saved world: ' + error.message)
     return
   }
-  if (!saved || saved.version !== STATE_VERSION || saved.catalog !== catalogKey()) {
+  const { journal, ...legacy } = rules
+  const compatible = saved?.game?.discovered == null && saved?.catalog === catalogKey(legacy)
+  if (!saved || saved.version !== STATE_VERSION || (!compatible && saved.catalog !== catalogKey())) {
     console.warn('Saved world does not match this catalog; starting fresh')
     return
   }

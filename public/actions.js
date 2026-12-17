@@ -2,6 +2,7 @@ import {
   rules, heroStats, skill, skillDef, skillRank, skillId, item, refund,
   loadHeroProgress, saveHeroProgress,
 } from './config.js'
+import { heroesAvailable, towerLimit, levelLimit, pending, ruinTile } from './expedition.js'
 import { campAction, newCamp } from './camp.js'
 import { damage, near } from './combat.js'
 import {
@@ -18,6 +19,7 @@ import {
 function deploy(g, player, type) {
   if (!Number.isInteger(player)) return 'Missing player'
   if (!Number.isInteger(type) || (type !== -1 && !rules.loadouts.heroes[type])) return 'Unknown character'
+  if (type !== -1 && !heroesAvailable(g)) return 'Meet the Wardens first'
   let h = g.party.find(p => p.player === player)
   if (h && !h.respawn) return 'Redeploy first'
   if (type !== -1 && g.party.some(p => p !== h && p.type === type)) return 'Already taken'
@@ -44,6 +46,7 @@ export function preview(g, i, type = 0, builder) {
   if (builder?.type !== -1 || builder.respawn) return 'Builder required'
   if (usedBuilds(g, builder.player) >= allowance(g)) return 'No builds left this wave'
   if (!Number.isInteger(type) || !rules.towers[type]) return 'Unknown tower'
+  if (type >= towerLimit(g)) return 'Copy the building plans first'
   if (g.towers.some((t) => t.i === i))
     return 'Occupied tile'
   if (g.gold < rules.towers[type].levels[0].cost) return 'Need more gold'
@@ -72,7 +75,7 @@ export function towerTotals(g, towers) {
   let cost = 0,
     sale = 0
   for (const t of towers) {
-    cost += rules.towers[t.type].levels[t.level + 1]?.cost ?? 0
+    if (t.level + 1 < levelLimit(g)) cost += rules.towers[t.type].levels[t.level + 1]?.cost ?? 0
     sale += refund(g, t)
   }
   return { cost, sale }
@@ -111,7 +114,7 @@ function manage(g, kind, i, selection) {
   g.gold -= cost
   for (const t of towers) {
     const next = rules.towers[t.type].levels[t.level + 1]
-    if (!next) continue
+    if (!next || t.level + 1 >= levelLimit(g)) continue
     t.spent += next.cost
     t.level++
   }
@@ -164,6 +167,14 @@ export function act(
   }
   if (kind === 'deploy') return deploy(g, player, type)
   if (!h) return 'Deploy first'
+  if (kind === 'discover') {
+    if (!pending(g) || g.phase !== 'plan' || slot !== g.frontier ||
+        (slot <= 3 && i !== ruinTile(g, slot))) return 'No discovery here'
+    g.discovered = slot
+    const checkpoint = checkpoints.get(g)
+    if (checkpoint) checkpoint.discovered = slot
+    return
+  }
   if (kind === 'learn') {
     if (h.type === -1) return 'Heroes only'
     if (!Number.isInteger(slot) || slot < 0 || slot > 3) return 'Invalid action'

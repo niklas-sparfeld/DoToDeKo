@@ -172,6 +172,7 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed()) {
   const area = mode === 'journey' ? areaAt(1) : mode
   const g = {
     mode, area, depth: mode === 'journey' ? 1 : depth, frontier: 1, width: W,
+    ...(mode === 'journey' ? { discovered: 0 } : {}),
     seed: seed >>> 0,
     party: [], heroProgress: {}, relics: [0, 0, 0], reward: false, allies: [], serial: 0, reviveAt: 0, cleared: false,
     phase: 'plan',
@@ -191,7 +192,7 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed()) {
     next: Array(W * H).fill(-1),
     shots: [],
   }
-  if (mode === 'journey') g.firstCamp = 4
+  if (mode === 'journey') g.firstCamp = 5
   if (area === 'camp') g.camp = newCamp(g)
   if (area === 'ruins') setupLane(g)
   g.next = routeFor(g, g.towers, sectorEnd(g), false)

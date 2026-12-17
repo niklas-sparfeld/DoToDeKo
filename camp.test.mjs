@@ -118,9 +118,9 @@ test('a Ranger must jump onto a crate, can fire down and falls back to the groun
 
 test('the Ranger can cross into the siege sector and Timberwatch remains after victory', () => {
   const g = fresh('journey', 1, 42)
-  for (let i = 0; i < 3; i++) onward(g)
+  for (let i = 0; i < 4; i++) onward(g)
   assert.equal(g.area, 'camp')
-  assert.equal(g.width, W * 4)
+  assert.equal(g.width, W * 5)
   assert.equal(g.next[sectorStart(g)] >= 0, true)
   assert.equal(act(g, { kind: 'deploy', type: 'ranger' }), undefined)
   const f = g.party[0]
@@ -132,7 +132,7 @@ test('the Ranger can cross into the siege sector and Timberwatch remains after v
   assert.equal(f.i, sectorEnd(g) + 1)
   g.camp.winner = 0
   act(g, { kind: 'finishCamp' })
-  assert.equal(g.width, W * 5)
-  assert.equal(areaOf(g, sectorStart(g, 4)), 'camp')
-  assert.equal(areaOf(g, sectorStart(g, 3)), 'ruins')
+  assert.equal(g.width, W * 6)
+  assert.equal(areaOf(g, sectorStart(g, 5)), 'camp')
+  assert.equal(areaOf(g, sectorStart(g, 4)), 'ruins')
 })

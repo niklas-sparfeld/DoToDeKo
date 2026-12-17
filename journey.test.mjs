@@ -9,7 +9,12 @@ import { treeAt, lanePath, y } from './public/world.js'
 import { validate } from './catalog.mjs'
 import { act, start } from './tests/helpers.mjs'
 
+import { ruinTile } from './public/expedition.js'
 const play = act
+function discover(g) {
+  const i = g.frontier <= 3 ? ruinTile(g, g.frontier) : null
+  assert.equal(play(g, { kind: 'discover', slot: g.frontier, i }), undefined)
+}
 function tile(g, depth, local) {
   return Math.floor(local / W) * g.width + (local % W) + (g.frontier - depth) * W
 }
@@ -703,7 +708,8 @@ test('a lost journey restores the exact area-reveal checkpoint, rolling back lat
 
 test('a lost journey before the first reveal restores the opening checkpoint', () => {
   const g = fresh('journey')
-  play(g, { kind: 'deploy', type: 0 })
+  play(g, { kind: 'deploy', type: -1 })
+  discover(g)
   start(g)
   g.gold = 0
   g.hp = 0
@@ -711,7 +717,7 @@ test('a lost journey before the first reveal restores the opening checkpoint', (
   assert.equal(g.phase, 'lost')
   const seed = g.seed
   assert.equal(play(g, { kind: 'reset' }, 2), undefined)
-  assert.deepEqual(g, fresh('journey', 1, seed))
+  assert.deepEqual(g, { ...fresh('journey', 1, seed), discovered: 1 })
 })
 
 test('a camp victory replaces the checkpoint and keeps detached players out', () => {
@@ -772,7 +778,8 @@ test('restored snapshots keep the journey checkpoint for a later loss', () => {
 
 test('queued global walks retain precise targets and can be interrupted', () => {
   const g = fresh('journey')
-  play(g, { kind: 'deploy', type: 0 })
+  play(g, { kind: 'deploy', type: -1 })
+  discover(g)
   const [h] = g.party
   g.wave = rules.wave.forest.length - 1
   start(g)
@@ -877,7 +884,7 @@ test('ruins kills fund the ravine and lane bounty soft-caps after its budget', (
 })
 
 test('planning redeploy switches roles immediately and respawn ticks during planning', () => {
-  const g = fresh('journey')
+  const g = fresh('ravine')
   assert.equal(play(g, { kind: 'deploy', type: 0 }), undefined)
   assert.equal(play(g, { kind: 'deploy', type: -1 }), 'Redeploy first')
   assert.equal(play(g, { kind: 'redeploy' }), undefined)
@@ -905,6 +912,7 @@ test('planning redeploy switches roles immediately and respawn ticks during plan
 test('walking across a sector seam maintains speed on every tick', () => {
   const g = fresh('journey')
   play(g, { kind: 'deploy', type: -1 })
+  discover(g)
   const [h] = g.party
   g.wave = rules.wave.forest.length - 1
   start(g)
@@ -925,16 +933,19 @@ test('walking across a sector seam maintains speed on every tick', () => {
   }
 })
 
-test('fresh Journeys defend the Ravine, maze in Mosswood and siege the Sunken Road', () => {
+test('fresh Journeys defend the Ravine, maze in Mosswood, defend the Foundry and siege the Sunken Road', () => {
   const g = fresh('journey', 1, 1)
   play(g, { kind: 'deploy', type: -1 })
-  for (const area of ['ravine', 'forest']) {
+  for (const area of ['ravine', 'forest', 'ravine']) {
+    discover(g)
     assert.equal(g.area, area)
     assert.equal(g.next.length, g.width * 21)
-    const sites = area === 'ravine'
+    const sites = g.frontier === 3
+      ? [0, 1, -1, 2].flatMap(dx => [0, 1].map(dy => START + 14 + dx + dy * W))
+      : area === 'ravine'
       ? [0, 1, -1, -2].flatMap(dx => [-1, 0].map(dy => START + 14 + dx + dy * W))
       : [0, W, 2 * W, 3 * W, -W, 3 + 3 * W, 3 + 4 * W, 3 + 5 * W].map(offset => START + 6 + offset)
-    walkTo(g, tile(g, g.frontier, START + (area === 'ravine' ? 14 + W : 8)))
+    walkTo(g, tile(g, g.frontier, START + (g.frontier === 3 ? 14 + 2 * W : area === 'ravine' ? 14 + W : 8)))
     for (const i of sites) assert.equal(play(g, { kind: 'build', i: tile(g, g.frontier, i) }), undefined)
     for (let wave = 0; wave < rules.wave.forest.length; wave++) {
       assert.equal(g.wave, wave)
@@ -947,13 +958,14 @@ test('fresh Journeys defend the Ravine, maze in Mosswood and siege the Sunken Ro
     play(g, { kind: 'relic', slot: 1 })
   }
   assert.equal(g.area, 'ruins')
-  assert.equal(g.frontier, 3)
-  assert.ok(g.units.some(u => u.structure === 'Nexus' && u.sector === 3))
+  discover(g)
+  assert.equal(g.frontier, 4)
+  assert.ok(g.units.some(u => u.structure === 'Nexus' && u.sector === 4))
   depart(g, 1)
   siege(g)
   assert.ok(g.camp)
-  assert.equal(g.frontier, 4)
-  assert.equal(g.width, 4 * W)
+  assert.equal(g.frontier, 5)
+  assert.equal(g.width, 5 * W)
   assert.equal(g.area, 'camp')
   assert.ok(play(g, { kind: 'deploy', type: -1 }))
   assert.ok(play(g, { kind: 'deploy', type: 0 }))
@@ -965,7 +977,35 @@ test('fresh Journeys defend the Ravine, maze in Mosswood and siege the Sunken Ro
   }
   assert.equal(g.camp.winner, 0)
   assert.equal(play(g, { kind: 'finishCamp' }), undefined)
-  assert.equal(g.frontier, 5)
+  assert.equal(g.frontier, 6)
   assert.equal(g.area, 'ravine')
   assert.ok(g.reward)
+})
+
+test('ruin plans are shared, gated by the current site and retained across retries and restores', () => {
+  const g = fresh('journey', 1, 1)
+  for (const seat of [1, 2]) assert.equal(play(g, { kind: 'deploy', type: -1 }, seat), undefined)
+  const site = ruinTile(g, 1)
+  assert.ok(treeAt(g, site))
+  step(g)
+  assert.equal(g.countdown, rules.wave.countdown)
+  assert.ok(play(g, { kind: 'deploy', type: 0 }, 3))
+  assert.ok(play(g, { kind: 'discover', slot: 1, i: site + 1 }))
+  assert.ok(play(g, { kind: 'discover', slot: 2, i: site }))
+  assert.ok(play(g, { kind: 'build', i: START + 14 }, 2))
+  discover(g)
+  assert.ok(play(g, { kind: 'discover', slot: 1, i: site }, 2))
+  assert.ok(play(g, { kind: 'build', type: 2, i: START + 14 }, 2))
+  walkTo(g, START + 14 + W, 2)
+  assert.equal(play(g, { kind: 'build', i: START + 14 }, 2), undefined)
+  assert.ok(play(g, { kind: 'upgrade', i: START + 14 }))
+  const loaded = fresh()
+  assert.ok(restoreState(loaded, JSON.parse(JSON.stringify(snapshotState(g)))))
+  assert.equal(loaded.discovered, 1)
+  loaded.phase = 'lost'
+  play(loaded, { kind: 'reset' })
+  assert.equal(loaded.discovered, 1)
+  assert.equal(loaded.towers.length, 0)
+  play(loaded, { kind: 'mode', mode: 'journey' })
+  assert.equal(loaded.discovered, 0)
 })
