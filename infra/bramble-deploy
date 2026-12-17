@@ -2,35 +2,60 @@
 set -euo pipefail
 
 cd /srv/bramblewatch/app
+lock=/srv/bramblewatch/data/deploy.lock
 message="${1:-Update from Bramblewatch Forge}"
 
-if [ -z "$(git status --porcelain)" ]; then
-  echo "Nothing to deploy: working tree is clean."
-  exit 0
-fi
+exec 9>"$lock"
+flock 9
 
-echo "==> node catalog.mjs"
-/usr/bin/node catalog.mjs
-
-echo "==> node --test"
-/usr/bin/node --test
-
-git add -A
-git commit -m "$message"
-
-echo "==> rebasing onto origin/main"
-git fetch origin main
-if ! git rebase origin/main; then
-  echo "Rebase conflict. Resolve it and run bramble-deploy again." >&2
+git_dir="$(git rev-parse --git-dir)"
+if [ -d "$git_dir/rebase-merge" ] || [ -d "$git_dir/rebase-apply" ]; then
+  echo "A rebase is already in progress. Finish it with 'git rebase --continue' (after resolving and staging conflicts) or 'git rebase --abort', then run bramble-deploy again." >&2
   exit 1
 fi
 
-echo "==> retesting after rebase"
-/usr/bin/node catalog.mjs
-/usr/bin/node --test
+if [ -n "$(git status --porcelain)" ]; then
+  echo "==> node catalog.mjs"
+  /usr/bin/node catalog.mjs
 
-echo "==> pushing origin/main"
-git push origin main
+  echo "==> node --test"
+  /usr/bin/node --test
+
+  git add -A
+  git commit -m "$message"
+fi
+
+echo "==> fetching origin/main"
+git fetch origin main
+ahead=$(git rev-list --count origin/main..HEAD)
+behind=$(git rev-list --count HEAD..origin/main)
+
+if [ "$ahead" -eq 0 ] && [ "$behind" -eq 0 ]; then
+  echo "Nothing to deploy: main matches origin/main."
+  exit 0
+fi
+
+if [ "$behind" -gt 0 ]; then
+  if [ "$ahead" -gt 0 ]; then
+    echo "==> rebasing onto origin/main"
+    if ! git rebase origin/main; then
+      echo "Rebase conflict. Resolve it with git status/add and 'git rebase --continue' (or 'git rebase --abort'), then run bramble-deploy again." >&2
+      exit 1
+    fi
+  else
+    echo "==> fast-forwarding to origin/main"
+    git merge --ff-only --quiet origin/main
+  fi
+fi
+
+if [ "$ahead" -gt 0 ]; then
+  echo "==> validating before push"
+  /usr/bin/node catalog.mjs
+  /usr/bin/node --test
+
+  echo "==> pushing origin/main"
+  git push origin main
+fi
 
 echo "==> restarting bramblewatch"
 sudo -n /usr/bin/systemctl restart bramblewatch.service

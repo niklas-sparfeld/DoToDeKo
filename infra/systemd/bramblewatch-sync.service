@@ -1,0 +1,11 @@
+[Unit]
+Description=Pull origin/main for Bramblewatch when the checkout is clean
+
+[Service]
+Type=oneshot
+User=bramble
+Group=bramble
+Environment=HOME=/home/bramble
+Environment=GIT_TERMINAL_PROMPT=0
+WorkingDirectory=/srv/bramblewatch/app
+ExecStart=/usr/local/bin/bramblewatch-sync

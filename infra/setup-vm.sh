@@ -13,6 +13,7 @@ fi
 limactl start --tty=false "$instance"
 
 vm sudo install -d -o bramble -g bramble -m 700 /srv/bramblewatch/config /srv/bramblewatch/data /srv/bramblewatch/certs /srv/bramblewatch/logs
+vm sudo install -o bramble -g bramble -m 600 /dev/null /srv/bramblewatch/data/deploy.lock
 
 # Runtime config and certificate material (never committed; copied once).
 if [ -f "$root/.env" ]; then
@@ -82,7 +83,7 @@ vm sudo -u bramble -H env HOME=/home/bramble bash -c '
 
 vm sudo systemctl daemon-reload
 vm sudo systemctl restart opencode.service opencode-proxy.service
-vm sudo systemctl enable --now bramblewatch.service opencode-proxy-reload.path
+vm sudo systemctl enable --now bramblewatch.service opencode-proxy-reload.path bramblewatch-sync.timer
 echo
 echo "Deploy key (add to GitHub repo Settings -> Deploy keys, allow write access):"
 vm sudo cat /home/bramble/.ssh/id_ed25519.pub

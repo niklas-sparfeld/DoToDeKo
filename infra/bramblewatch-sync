@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Fast-forward /srv/bramblewatch/app to origin/main when it is safe.
+# Run periodically by bramblewatch-sync.timer.
+set -euo pipefail
+
+repo=/srv/bramblewatch/app
+lock=/srv/bramblewatch/data/deploy.lock
+
+exec 9>"$lock"
+if ! flock -n 9; then
+  echo "Deploy already in progress; skipping auto-sync."
+  exit 0
+fi
+
+cd "$repo"
+
+if [ "$(git symbolic-ref --quiet --short HEAD || true)" != "main" ]; then
+  echo "Checkout is not on main; skipping auto-sync."
+  exit 0
+fi
+
+if [ -n "$(git status --porcelain)" ]; then
+  echo "Working tree has local changes; skipping auto-sync."
+  exit 0
+fi
+
+if ! git fetch --quiet origin main; then
+  echo "Could not fetch origin/main; will retry." >&2
+  exit 0
+fi
+
+ahead=$(git rev-list --count origin/main..HEAD)
+behind=$(git rev-list --count HEAD..origin/main)
+if [ "$behind" -eq 0 ]; then
+  exit 0
+fi
+if [ "$ahead" -gt 0 ]; then
+  echo "Local commits are ahead of origin/main; run bramble-deploy to publish them."
+  exit 0
+fi
+
+before=$(git rev-parse HEAD)
+git merge --ff-only --quiet origin/main
+echo "Fast-forwarded to $(git rev-parse --short HEAD)."
+if [ "$before" != "$(git rev-parse HEAD)" ]; then
+  sudo -n /usr/bin/systemctl restart bramblewatch.service
+  echo "Restarted bramblewatch."
+fi

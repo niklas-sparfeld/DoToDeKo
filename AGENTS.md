@@ -1,6 +1,12 @@
 # Fast path
 
-Node 24. No package install. Run `mise x node@24.20.0 -- node --test` from the root. The shared server runs inside the Lima VM `bramblewatch`, not on the host: game at HTTPS port 8443 (`https://bramblewatch.sparfeld.eu:8443`), OpenCode web UI at HTTPS port 8444 (`https://bramblewatch.sparfeld.eu:8444`). Host code changes deploy by pushing `main`, then `bash infra/vm-deploy.sh`. Plain `node server.mjs` (loopback HTTP 8080) is only for isolated local debugging. Check README for LAN and HTTPS play and `infra/README.md` for the VM.
+Node 24. No package install. Outside the VM, run `mise x node@24.20.0 -- node --test` from the root; inside the VM, run `node --test` directly. The shared server runs inside the Lima VM `bramblewatch`, not on the host: game at HTTPS port 8443 (`https://bramblewatch.sparfeld.eu:8443`), OpenCode web UI at HTTPS port 8444 (`https://bramblewatch.sparfeld.eu:8444`). Changes pushed to `main` are pulled into the VM automatically within about a minute by `bramblewatch-sync.timer`; for an immediate deploy from the host run `bash infra/vm-deploy.sh`. Plain `node server.mjs` (loopback HTTP 8080) is only for isolated local debugging. Check README for LAN and HTTPS play and `infra/README.md` for the VM.
+
+## Where you are working
+
+- **Inside the VM** (in `/srv/bramblewatch/app`, e.g. the OpenCode web UI terminal): Node 24 is on `PATH`. Edit `/srv/bramblewatch/app` in place; it is the single deployed checkout shared by all VM sessions and the game server, so avoid overlapping edits with other sessions. Finish with `bramble-deploy "message"` to run catalog/tests, commit, rebase onto `origin/main`, retest, push, and restart the game. `bramblewatch-sync.timer` fast-forwards `origin/main` and restarts the game only when this checkout is clean `main` with no unpushed commits; uncommitted files pause auto-sync. Do not run manual `git pull`/`reset` there, and do not run host-only commands such as `mise` or `infra/vm-deploy.sh`.
+- **Outside the VM** (the macOS host or another machine): this is the development checkout. Use a git worktree/branch as described under Git, test with `mise x node@24.20.0 -- node --test`, then integrate into `main` and push `origin/main`. The VM pulls and restarts automatically within about a minute; `bash infra/vm-deploy.sh` forces an immediate sync. Never start the HTTPS game server, and do not copy `.env`, `.certs/`, or state from the host (the host copies are stale; runtime data lives in the VM).
+- **From the host shell into the VM:** the default Lima login is the unprivileged `lima` user, not `bramble`. Prefix VM commands with `sudo -u bramble -H bash -lc '...'`, for example `limactl shell bramblewatch sudo -u bramble -H bash -lc 'cd /srv/bramblewatch/app && bramble-deploy "message"'`. Game logs: `limactl shell bramblewatch sudo journalctl -u bramblewatch -f`; sync logs: `limactl shell bramblewatch sudo journalctl -u bramblewatch-sync -f`.
 
 For content and balance, start with config/README.md and edit only the relevant JSON. Run `node catalog.mjs`, then `node --test`. Replay reloads the catalog for all clients. No server restart for JSON edits. Tests include current balance expectations. Review intended differences before changing assertions.
 
@@ -35,9 +41,9 @@ Keep scope small. Add a second concrete example before generalizing a system. Fo
 
 # Git
 
-Use a git worktree for your work. Never edit the main checkout directly. Other agents work in parallel.
+Outside the VM, use a git worktree for your work. Never edit the main checkout directly. Other agents work in parallel. Inside the VM, `/srv/bramblewatch/app` is the shared deployment checkout: edit it in place and publish through `bramble-deploy` (which also pushes existing local commits on clean `main`). Do not leave local commits stranded there; auto-sync skips a dirty or ahead checkout.
 
-When done, integrate into main directly (rebase onto main, run `node --test`, then fast-forward main). Rebase carefully: check `git log` and `git status` first, stage only your files, and resolve conflicts by reading the other side's intent rather than discarding it.
+When done outside the VM, integrate into main directly (rebase onto main, run `node --test`, then fast-forward main). Rebase carefully: check `git log` and `git status` first, stage only your files, and resolve conflicts by reading the other side's intent rather than discarding it.
 
 Treat finished, verified work as ready to publish: as part of being done, always push `main` to `origin` immediately without waiting for a separate request. Only push finished work that passed tests.
 
@@ -49,6 +55,7 @@ The single shared server runs inside the Lima VM `bramblewatch` (Ubuntu, no host
 
 - Game: systemd `bramblewatch.service` runs `node server.mjs --https` from `/srv/bramblewatch/app` with `BRAMBLEWATCH_ENV_FILE=/srv/bramblewatch/config/.env`, `BRAMBLEWATCH_STATE=/srv/bramblewatch/data/state.json`, `BRAMBLEWATCH_CERTS=/srv/bramblewatch/certs`. Logs: `limactl shell bramblewatch sudo journalctl -u bramblewatch -f`.
 - OpenCode web UI: `opencode.service` on `127.0.0.1:4096` behind `opencode-proxy.service` (Caddy, HTTPS 8444) runs as `bramble` in `/srv/bramblewatch/app`. Provider credentials, `.env`, certificates and game state live in the VM, not on the host.
-- From the host: after pushing `main`, run `bash infra/vm-deploy.sh` to pull `origin/main` in the VM and restart the game server.
-- From the VM (OpenCode web UI or `limactl shell bramblewatch`): run `bramble-deploy "message"` after edits to run catalog/tests, commit, push `main`, and restart the game server.
+- Auto-sync: `bramblewatch-sync.timer` runs `bramblewatch-sync.service` as `bramble` every 60 seconds. It fetches `origin/main` and only fast-forwards and restarts the game when `/srv/bramblewatch/app` is on clean `main` with no local commits ahead; a dirty tree, local commits, or the shared deploy lock (`/srv/bramblewatch/data/deploy.lock`) makes it skip. It never pushes.
+- From the host: after pushing `main`, the VM syncs automatically within about a minute; run `bash infra/vm-deploy.sh` for an immediate fast-forward and restart (it uses the same deploy lock and skips the restart if already at `origin/main`).
+- From the VM (OpenCode web UI terminal, or `limactl shell bramblewatch sudo -u bramble -H bash -lc 'cd /srv/bramblewatch/app && bramble-deploy "message"'`): run `bramble-deploy "message"` after edits to run catalog/tests, commit, rebase, retest, push `main`, and restart the game server. If a rebase conflicts, resolve it, stage the files, run `git rebase --continue`, then run `bramble-deploy` again.
 - Never mount host directories into the VM. Verify the host listeners with `lsof -nP -iTCP:8443 -sTCP:LISTEN` and `lsof -nP -iTCP:8444 -sTCP:LISTEN`; they are Lima's port forwarders, not host `node` processes. Do not commit `.env`, `.certs/`, or state files.

@@ -10,6 +10,7 @@ The shared server, the sandboxed OpenCode web UI and the git checkout all live i
   - `BRAMBLEWATCH_CERTS=/srv/bramblewatch/certs`
 - `opencode.service`: `opencode serve --hostname 127.0.0.1 --port 4096` in `/srv/bramblewatch/app`, as user `bramble`. The web UI uses HTTP Basic auth (username `opencode`) with the separate random password in `OPENCODE_PASSWORD` at `/srv/bramblewatch/config/opencode.env`. Fetch it with `limactl shell bramblewatch sudo cat /srv/bramblewatch/config/opencode.env`.
 - `opencode-proxy.service`: Caddy listening on HTTPS 8444 with the existing `bramblewatch.sparfeld.eu` certificate, forwarding to OpenCode on `127.0.0.1:4096`.
+- `bramblewatch-sync.timer` / `bramblewatch-sync.service`: every 60 seconds, fetch `origin/main` as `bramble`; when `/srv/bramblewatch/app` is clean `main` with no local commits ahead, fast-forward it and restart `bramblewatch.service` if the commit changed. It skips a dirty tree, local commits, or a held deploy lock, and never pushes.
 - VM-only GitHub deploy key in `/home/bramble/.ssh/id_ed25519` (write access to `niklas-sparfeld/DoToDeKo`).
 
 Game users reach the game at `https://bramblewatch.sparfeld.eu:8443` and the OpenCode web UI at `https://bramblewatch.sparfeld.eu:8444`. Public access requires the router to forward host ports 8443 and 8444 to this Mac, as 8443 already is.
@@ -24,21 +25,29 @@ The UI stores the token and strips the query; afterwards plain `https://bramblew
 
 ## Deploying changes
 
-From the host checkout (after integrating into `main` and pushing):
+Changes pushed to `origin/main` reach the game automatically: `bramblewatch-sync.timer` checks every ~60 seconds and fast-forwards the VM checkout when it is clean `main` with no local commits ahead, then restarts `bramblewatch.service` if `HEAD` changed. Uncommitted edits in `/srv/bramblewatch/app` pause auto-sync, so run `bramble-deploy` when finished.
+
+From the host checkout, for an immediate sync after integrating into `main` and pushing (optional; auto-sync would pick it up):
 
 ```bash
 bash infra/vm-deploy.sh
 ```
 
-This pulls `origin/main` inside the VM and restarts the game server.
+This fast-forwards `origin/main` inside the VM and restarts the game server only if `HEAD` changed.
 
-From inside the VM (OpenCode web UI terminal, or `limactl shell bramblewatch` as `bramble`):
+From inside the VM (OpenCode web UI terminal as `bramble`, or from the host shell):
 
 ```bash
 bramble-deploy "Describe the change"
 ```
 
-This runs `node catalog.mjs` and `node --test`, commits, rebases onto `origin/main`, retests, pushes `main`, then restarts `bramblewatch.service`. Concurrent changes can conflict; resolve or reset and retry.
+```bash
+limactl shell bramblewatch sudo -u bramble -H bash -lc 'cd /srv/bramblewatch/app && bramble-deploy "Describe the change"'
+```
+
+`bramble-deploy` runs `node catalog.mjs` and `node --test`, commits any changes, rebases onto `origin/main`, retests, pushes `main`, and restarts `bramblewatch.service`. On clean `main` it also pushes existing local commits ahead of `origin/main`. If a rebase conflicts, resolve and stage the files, run `git rebase --continue`, then run `bramble-deploy` again.
+
+`bramblewatch-sync`, `bramble-deploy`, and `vm-deploy.sh` coordinate through the shared deploy lock `/srv/bramblewatch/data/deploy.lock`. Auto-sync never pushes; only `bramble-deploy` or a host push updates `origin/main`. Concurrent host pushes can still race with a VM push — rerun `bramble-deploy` to rebase again, or `git pull --ff-only`/`vm-deploy.sh` after a host push.
 
 ## One-time setup / migration
 
@@ -63,8 +72,10 @@ limactl autostart enable bramblewatch
 ```bash
 limactl list
 limactl shell bramblewatch
-limactl shell bramblewatch sudo systemctl status bramblewatch opencode opencode-proxy
+limactl shell bramblewatch sudo systemctl status bramblewatch opencode opencode-proxy bramblewatch-sync.timer
+limactl shell bramblewatch sudo systemctl list-timers bramblewatch-sync.timer
 limactl shell bramblewatch sudo journalctl -u bramblewatch -f
+limactl shell bramblewatch sudo journalctl -u bramblewatch-sync -f
 limactl shell bramblewatch sudo journalctl -u opencode -f
 limactl stop bramblewatch
 limactl start bramblewatch
