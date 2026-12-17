@@ -237,7 +237,7 @@ test('special tile queries stay sector-aware across a reveal', () => {
   assert.ok(special >= 0)
   assert.equal(specialAt(g, special), map.terrain[special])
   const oldTower = {
-    i: special, type: 0, level: 0, hp: 100, spent: 10, ready: 0, localI: special, rangeBonus: map.terrain[special].range,
+    i: special, type: 0, level: 0, hp: 100, spent: 10, ready: 0, rangeBonus: map.terrain[special].range,
   }
   g.towers.push(oldTower)
   assert.equal(act(g, { kind: 'deploy', type: -1 }, undefined, 1), undefined)

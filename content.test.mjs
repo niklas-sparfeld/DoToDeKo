@@ -213,7 +213,7 @@ test('catalog replay sanitizes checkpoint towers and hero items', () => {
   const original = rules
   const g = fresh('journey', 1, 33)
   assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
-  assert.equal(act(g, { kind: 'equip', type: 1 }), undefined)
+  g.party[0].item = 1
   g.towers.push({
     i: START + 14 - W, type: 1, level: 0, spent: 16, owner: 1, epoch: 0, ready: 0,
     hp: 100, building: 0, rangeBonus: 0,
@@ -244,6 +244,17 @@ test('catalog replay sanitizes checkpoint towers and hero items', () => {
   } finally {
     configure(original)
   }
+})
+
+test('only heroes can equip items and only during planning', () => {
+  const builder = fresh('forest', 1, 6)
+  assert.equal(act(builder, { kind: 'deploy', type: -1 }), undefined)
+  assert.equal(act(builder, { kind: 'equip', type: 1 }), 'Heroes only')
+  const hero = fresh('forest', 1, 6)
+  assert.equal(act(hero, { kind: 'deploy', type: 0 }), undefined)
+  assert.equal(act(hero, { kind: 'equip', type: 1 }), undefined)
+  start(hero)
+  assert.equal(act(hero, { kind: 'equip', type: 2 }), 'Choose item before combat')
 })
 
 test('stale, duplicate and unaffordable group actions leave the whole maze unchanged', () => {

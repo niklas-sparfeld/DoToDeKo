@@ -3,7 +3,8 @@ import { rules, waveSize } from './public/config.js'
 const PRICE = rules.towers[0].levels[0].cost
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fresh, step, START, END, W } from './public/game.js'
+import { fresh, step, START, END, W, allowance, buildTime, restoreState } from './public/game.js'
+import { onward } from './public/state.js'
 import { act, start, deployAt } from './tests/helpers.mjs'
 
 function deployed(type = -1, offset = 6, seed) {
@@ -141,6 +142,59 @@ test('unattended countdown never advances', () => {
   const before = structuredClone(g)
   for (let n = 0; n < rules.wave.countdown + 10; n++) step(g)
   assert.deepEqual(g, before)
+})
+
+test('solo deployment doubles the per-wave building allowance', () => {
+  const g = fresh('forest', 1, 6)
+  assert.equal(act(g, { kind: 'deploy', type: -1 }, 1), undefined)
+  assert.equal(allowance(g), rules.wave.builds * 2)
+  assert.equal(act(g, { kind: 'deploy', type: -1 }, 2), undefined)
+  assert.equal(allowance(g), rules.wave.builds)
+})
+
+test('relics stack construction speed, basic attack cooldown and treasury grants', () => {
+  const g = fresh('forest', 1, 6)
+  assert.equal(act(g, { kind: 'deploy', type: 0 }), undefined)
+  g.relics = [2, 2, 2]
+  assert.equal(buildTime(g), Math.max(5, Math.round(rules.wave.buildTicks / (1 + 2 * 0.5))))
+  start(g)
+  const h = g.party[0]
+  g.units = [{ id: 900, type: 'raider', i: h.i, to: h.i, a: h.a, b: h.b, hp: 1000, max: 1000, p: 0, pause: 1e9 }]
+  h.target = 900
+  h.ready = 0
+  const tick = g.tick
+  step(g)
+  assert.equal(h.ready, tick + Math.max(3, rules.loadouts.heroes[0].delay - 2))
+
+  const journey = fresh('journey', 1, 7)
+  assert.equal(act(journey, { kind: 'deploy', type: -1 }), undefined)
+  journey.relics = [0, 0, 2]
+  const gold = journey.gold
+  onward(journey)
+  assert.equal(journey.gold, gold + 40)
+})
+
+test('legacy journeys without newer fields restore and migrate', () => {
+  const legacy = fresh('forest', 1, 6)
+  legacy.mode = 'journey'
+  delete legacy.discovered
+  delete legacy.firstCamp
+  delete legacy.diagonalRoutes
+  delete legacy.heroProgress
+  delete legacy.placements
+  delete legacy.reviveAt
+  const restored = fresh()
+  assert.equal(restoreState(restored, { game: legacy, checkpoint: legacy }), true)
+  assert.equal(restored.firstCamp, 3)
+  assert.equal(restored.area, 'forest')
+  assert.ok(restored.placements)
+  const ruins = fresh('ruins', 1, 6)
+  delete ruins.laneStart
+  delete ruins.reviveAt
+  ruins.tick = 40
+  const restoredRuins = fresh()
+  assert.equal(restoreState(restoredRuins, { game: ruins, checkpoint: null }), true)
+  assert.equal(restoredRuins.laneStart, 40)
 })
 
 test('pause freezes everything and blocks actions from every player until resumed', () => {

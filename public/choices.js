@@ -3,6 +3,7 @@ import {
 } from './config.js'
 import { ravineHint } from './actions.js'
 import { specialAt, laneAt } from './world.js'
+import { levelLimit } from './expedition.js'
 
 const access = t => t.structure === 'rune' ? 'Players can cross' : 'Blocks everyone'
 export const towerLabel = (type) => {
@@ -73,7 +74,7 @@ export function inspect(g, i) {
   const t = g.towers.find((t) => t.i === i)
   if (t) {
     const tower = rules.towers[t.type],
-      next = tower.levels[t.level + 1]
+      next = t.level + 1 < levelLimit(g) ? tower.levels[t.level + 1] : null
     return [
       tower.name + ' Lv ' + (t.level + 1),
       access(tower),
@@ -104,7 +105,7 @@ let last
 // Rebuild only on selection changes, so snapshot traffic never interrupts a click.
 export function choices(g, hero, equip) {
   const actor = g.hero
-  const key = [actor.type, actor.item, g.phase, hero, g.paused]
+  const key = [rules, actor.type, actor.item, g.phase, hero, g.paused]
   if (key.every((v, i) => v === last?.[i])) return
   last = key
   bar.replaceChildren()

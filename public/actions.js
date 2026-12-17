@@ -6,7 +6,7 @@ import { heroesAvailable, towerLimit, levelLimit, pending, ruinTile } from './ex
 import { campAction, newCamp } from './camp.js'
 import { damage, near } from './combat.js'
 import {
-  W, H, x, y, cell, position, sectorStart, sectorEnd, specialAt, localTile, buildableAt, laneAt,
+  W, H, x, y, cell, position, sectorStart, sectorEnd, specialAt, buildableAt, laneAt,
 } from './world.js'
 import { routeFor, walkRoute, closestGround, stepLength } from './pathing.js'
 import { halt, revive } from './units.js'
@@ -264,7 +264,9 @@ export function act(
   if (kind === 'cast' && h.type === -1) return 'Heroes only'
   const building = ['upgrade', 'sell', 'build'].includes(kind)
   if (building && h.type !== -1) return 'Builder required'
-  if (kind === 'equip' && g.phase === 'plan') {
+  if (kind === 'equip') {
+    if (h.type === -1) return 'Heroes only'
+    if (g.phase !== 'plan') return 'Choose item before combat'
     if (!Number.isInteger(type) || !rules.loadouts.items[type]) return 'Unknown item'
     for (const p of g.party) if (p.type === h.type) {
       p.item = type
@@ -537,7 +539,7 @@ export function placeTower(g, h, i, type, next) {
   const spent = rules.towers[type].levels[0].cost
   const special = specialAt(g, i)
   const tower = {
-    i, type, hp: 100, level: 0, spent, ready: g.tick, localI: localTile(g, i),
+    i, type, hp: 100, level: 0, spent, ready: g.tick,
     rangeBonus: special?.range ?? 0,
   }
   spendBuild(g, h.player)
@@ -552,7 +554,6 @@ function busy(h) {
 }
 
 function enqueue(h, order) {
-  if (order.kind !== 'move' && h.orders.some(o => o.depth != null)) return 'Finish the walk first'
   if (h.orders.length >= 64) return 'Command queue full'
   h.orders.push(order)
 }

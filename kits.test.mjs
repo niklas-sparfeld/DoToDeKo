@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { validate } from './catalog.mjs'
 import {
-  rules, heroStats, heroSpeed, skill, waveSize, rankedSkill,
+  rules, heroStats, heroSpeed, skill, waveSize, rankedSkill, configure,
 } from './public/config.js'
 import {
   fresh, step, START, END, W, playerRoute,
@@ -504,6 +504,30 @@ test('catalog accepts effect fields and rejects malformed kits', () => {
   assert.equal(ranked.slow, 70)
   assert.equal(ranked.slowTicks, 55)
   assert.equal(skill({ type: 0, learned: { pin: 3 } }, 0).slow, 48)
+})
+
+test('self skills heal the caster up to max health using catalog heal values', () => {
+  const original = rules
+  const c = structuredClone(original)
+  c.loadouts.skills.bulwark.heal = 15
+  validate(c)
+  try {
+    configure(c)
+    const g = fresh('forest', 1, 31)
+    assert.equal(act(g, { kind: 'deploy', type: 2 }), undefined)
+    const h = g.party[0]
+    assert.equal(act(g, { kind: 'learn', slot: 1 }), undefined)
+    start(g)
+    h.hp = 100
+    assert.equal(act(g, { kind: 'cast', slot: 1, i: h.i, a: h.a, b: h.b, self: true }), undefined)
+    assert.equal(h.hp, 115)
+    h.hp = 150
+    h.cool[1] = 0
+    assert.equal(act(g, { kind: 'cast', slot: 1, i: h.i, a: h.a, b: h.b, self: true }), undefined)
+    assert.equal(h.hp, heroStats(h).hp)
+  } finally {
+    configure(original)
+  }
 })
 
 test('every hero kit can break the Sunken Road practice siege', () => {

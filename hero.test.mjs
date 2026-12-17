@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  fresh, step, START, END, W, depart, snapshotState, restoreState,
+  fresh, step, START, END, W, depart, snapshotState, restoreState, playerRoute,
 } from './public/game.js'
+import { treeAt, x, y } from './public/world.js'
 import {
   rules, heroStats, skill, skillRank, xpForLevel, gainXp, xpScale, expectedLevel, areasRevealed, waveSize,
 } from './public/config.js'
@@ -428,6 +429,34 @@ test('shared hero progress follows XP, learning, equipment, snapshots and old sa
     { level: oldRowan.level, xp: oldRowan.xp, points: oldRowan.points, learned: oldRowan.learned, item: oldRowan.item },
     { level: 4, xp: 12, points: 1, learned: { pin: 2 }, item: 2 },
   )
+})
+
+test('a destination redirected to closest ground still clears on arrival', () => {
+  const g = fresh('forest', 1, 6)
+  assert.equal(act(g, { kind: 'deploy', type: 0 }), undefined)
+  const paths = playerRoute(g)
+  let tree, stand
+  for (let i = 0; i < W * 21 && stand == null; i++) {
+    if (!treeAt(g, i)) continue
+    for (const n of [i + 1, i - 1, i + W, i - W]) {
+      const adjacent = Math.abs((n % W) - (i % W)) +
+        Math.abs(Math.floor(n / W) - Math.floor(i / W)) === 1
+      if (adjacent && paths[n] >= 0) {
+        tree = i
+        stand = n
+        break
+      }
+    }
+  }
+  assert.ok(tree != null && stand != null)
+  const h = g.party[0]
+  Object.assign(h, {
+    i: stand, to: stand, a: x(stand, g.width), b: y(stand, g.width),
+    destination: [x(tree, g.width), y(tree, g.width)], target: null, orders: [], moving: false,
+  })
+  for (let n = 0; n < 30 && h.destination; n++) step(g)
+  assert.equal(h.destination, null)
+  assert.equal(h.moving, false)
 })
 
 test('XP gain soft-caps above the area expected level without a hard cap', () => {

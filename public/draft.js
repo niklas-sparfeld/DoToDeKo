@@ -20,9 +20,13 @@ export const relics = [
 // Deployment, role and relic choice dialog. Pausing freezes all its controls.
 export function createDraft(app, { send }) {
   const draft = $('deploy')
-  let draftKey
+  let draftKey, draftRules
   function drafting() {
     if (!draft.open) return
+    if (draftRules !== rules) {
+      draftRules = rules
+      draftKey = undefined
+    }
     const g = app.g, h = g.hero, wait = Math.ceil(h.respawn / 20)
     $('chapter').textContent = modeNames[g.mode] + (g.mode === 'journey' ? '  /  Frontier ' + g.frontier : '') + '  /  ' +
       (g.reward ? 'Team relic' : wait ? 'Returning in ' + wait + 's' : 'Deployment')

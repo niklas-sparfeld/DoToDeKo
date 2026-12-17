@@ -68,8 +68,31 @@ export function route(towers, goal = END, area, player = false) {
   return routeFor({ mode: 'practice', area: area ?? 'forest', width: W, depth: 1, seed: 0 }, towers, goal, player)
 }
 
+const routeCache = new WeakMap()
+function routeSignature(g, goal, towers) {
+  const blocked = []
+  for (const t of towers) if (structure(t) !== 'rune' && t.i != null) blocked.push(t.i)
+  for (const u of [...(g.units ?? []), ...(g.allies ?? [])])
+    if (u.structure && u.i != null) blocked.push(u.i)
+  blocked.sort((a, b) => a - b)
+  return [
+    goal, g.width ?? W, g.mode ?? '', g.seed ?? 0, g.frontier ?? 1, g.depth ?? 1,
+    g.area ?? '', g.discovered ?? '', g.firstCamp ?? '',
+    g.blocks ? g.blocks.join(',') : '',
+    g.savedLanes ? JSON.stringify(g.savedLanes) : '',
+    blocked.join(','),
+  ].join('|')
+}
+
 export function walkRoute(g, goal = sectorEnd(g), towers = g.towers) {
-  return routeFor(g, towers.filter(t => structure(t) !== 'rune'), goal, true)
+  let cache = routeCache.get(g)
+  if (!cache) routeCache.set(g, cache = new Map())
+  const key = routeSignature(g, goal, towers)
+  if (cache.has(key)) return cache.get(key)
+  const next = routeFor(g, towers.filter(t => structure(t) !== 'rune'), goal, true)
+  if (cache.size >= 64) cache.delete(cache.keys().next().value)
+  cache.set(key, next)
+  return next
 }
 
 export function playerRoute(g, towers = g.towers, goal = sectorEnd(g)) {
@@ -110,14 +133,10 @@ export function clearPath(u, [a, b], paths, g) {
     const cx = x(i, width), cy = y(i, width)
     const tx = cx === x(end, width) ? Infinity : (cx + sx * 0.5 - u.a) / dx
     const ty = cy === y(end, width) ? Infinity : (cy + sy * 0.5 - u.b) / dy
-    if (tx <= ty) {
-      if (paths[i + sx] < 0) return false
-      i += sx
-    }
-    if (ty <= tx) {
-      if (paths[i + sy * width] < 0) return false
-      i += sy * width
-    }
+    if (tx <= ty && paths[i + sx] < 0) return false
+    if (ty <= tx && paths[i + sy * width] < 0) return false
+    if (tx <= ty) i += sx
+    if (ty <= tx) i += sy * width
     if (paths[i] < 0) return false
   }
   return true

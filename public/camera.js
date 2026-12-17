@@ -1,4 +1,4 @@
-import { cell, position, modelScale, elevation, elevationAt, areaOf, regionX, W, H, x, y } from './world.js'
+import { cell, position, modelScale, elevation, elevationAt, areaOf, W, H, x, y } from './world.js'
 import { enemy, heroStats } from './config.js'
 
 // World pixels, independent of screen zoom. Both views use this projection.
@@ -75,7 +75,6 @@ function projection(angle, tilt, view) {
 }
 const initial = projection(0, Math.asin(0.5))
 export const { project, ground, center, surfacePoint, surfaceCenter, tile, flat } = initial
-export const regionXExport = regionX
 
 // Adapt local tile IDs for input and tactical overlays without moving the camera.
 export function localView(view, offset) {

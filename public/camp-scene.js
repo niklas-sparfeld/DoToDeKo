@@ -192,7 +192,7 @@ export function rangerView(scene, lit, effects) {
     const c = active && g.camp
     for (const [i, flag] of flags.entries()) {
       if (flag.a >= width - 1) continue
-      const owner = c ? flagOwner(c.flags[i]) : 0
+      const owner = c ? flagOwner(c.flags[i]) : null
       const color = colors[owner] ?? 0x453850
       const a = offset + flag.a
       const wave = 0.12 * Math.sin(time * 3)

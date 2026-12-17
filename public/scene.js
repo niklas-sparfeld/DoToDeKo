@@ -425,7 +425,7 @@ export function battlefield(canvas) {
         )
     }
   }
-  const { perspective, drawCamp } = rangerView(scene, lit, { put, paint, circle, beam, pixel })
+  const { perspective, drawCamp } = rangerView(scene, lit, { put, paint, circle, pixel })
   return function render(g, view, time, preview, showGrid, pov) {
     const center = pov ? depthAtX(g, pov.actor.a) : 0
     const depths = pov ? [center - 1, center, center + 1].filter(d => d > 0 && d <= g.frontier) : visibleDepths(g, view)

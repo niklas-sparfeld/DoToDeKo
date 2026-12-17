@@ -13,9 +13,9 @@
     "quake":{"name":"Quake","shape":"self","range":0,"radius":3,"attack":26,"magic":0,"delay":65,
       "maxRank":4,"unlockLevel":1,"growth":{"attack":8,"magic":0,"delay":3,"range":0,"radius":0.1}},
     "starfall":{"name":"Starfall","shape":"line","range":8,"radius":0.72,"attack":24,"magic":0,"delay":80,
-      "maxRank":4,"unlockLevel":1,"growth":{"attack":8,"magic":0,"delay":4,"range":0.3,"radius":0.04}},
+      "maxRank":4,"unlockLevel":2,"growth":{"attack":8,"magic":0,"delay":4,"range":0.3,"radius":0.04}},
     "nova":{"name":"Nova","shape":"circle","range":6,"radius":2.2,"attack":0,"magic":32,"delay":110,
-      "maxRank":4,"unlockLevel":1,"growth":{"attack":0,"magic":8,"delay":4,"range":0.25,"radius":0.08}},
+      "maxRank":4,"unlockLevel":3,"growth":{"attack":0,"magic":8,"delay":4,"range":0.25,"radius":0.08}},
     "eclipse":{"name":"Eclipse","shape":"circle","range":7,"radius":2.7,"attack":0,"magic":46,"delay":240,
       "maxRank":3,"unlockLevel":6,"growth":{"attack":0,"magic":14,"delay":10,"range":0.3,"radius":0.12}},
 

@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { act, fresh, START, step, depart, playerRoute } from './public/game.js'
 import { rules } from './public/config.js'
-import { cell } from './public/world.js'
+import { W, cell } from './public/world.js'
+import { clearPath } from './public/pathing.js'
 import { validate } from './catalog.mjs'
 
 test('all defenses block raiders, but players can walk across runes', () => {
@@ -51,6 +52,28 @@ test('Sunken Road lane structures block heroes who must walk around them', () =>
     assert.ok(!blocked.includes(cell(h.party[0].a, h.party[0].b, h.width)))
   }
   assert.ok(tower.hp < tower.max)
+})
+
+test('player route cache invalidates for structures and path smoothing checks both corner sides', () => {
+  const g = fresh('forest', 1, 6)
+  const i = START + 6
+  const open = playerRoute(g)
+  assert.ok(open[i] >= 0)
+  g.towers.push({ i, type: 2 })
+  const blocked = playerRoute(g)
+  assert.equal(blocked[i], -1)
+  assert.notEqual(open, blocked)
+  g.towers.pop()
+  assert.ok(playerRoute(g)[i] >= 0)
+
+  const paths = new Array(W * 21).fill(0)
+  const u = { i: 5 * W + 5, a: 5, b: 5 }
+  paths[6 * W + 5] = -1
+  assert.equal(clearPath(u, [6, 6], paths, { width: W }), false)
+  paths[6 * W + 5] = 0
+  assert.equal(clearPath(u, [6, 6], paths, { width: W }), true)
+  paths[5 * W + 6] = -1
+  assert.equal(clearPath(u, [6, 6], paths, { width: W }), false)
 })
 
 test('unknown tower structures are rejected', () => {

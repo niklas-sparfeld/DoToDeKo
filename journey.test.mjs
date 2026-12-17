@@ -245,6 +245,32 @@ test('journey Sunken Road starts its own lane clock with Rook and no early vangu
   assert.ok(g.units.some(u => u.type === 'guard'), 'vanguards arrive at the configured lane wave')
 })
 
+test('Sunken Road creeps stay inside the lane while chasing an off-lane hero', () => {
+  const g = fresh('ruins')
+  assert.equal(play(g, { kind: 'deploy', type: 0 }), undefined)
+  g.phase = 'play'
+  g.tick = 10
+  g.reviveAt = 1e9
+  for (const s of [...g.units, ...g.allies]) if (s.structure) s.ready = 1e9
+  const h = g.party[0]
+  Object.assign(h, {
+    a: 15, b: 13.5, i: cell(15, 13.5, g.width), to: cell(15, 13.5, g.width),
+    destination: null, target: null, orders: [], moving: false,
+  })
+  const creep = {
+    id: ++g.serial, type: 'raider', a: 15, b: 10,
+    i: cell(15, 10, g.width), to: cell(15, 10, g.width),
+    hp: 100, max: 100, ready: 0, sector: 1,
+  }
+  g.units.push(creep)
+  for (let n = 0; n < 80; n++) {
+    step(g)
+    assert.ok(creep.b >= 8.2 - 1e-9 && creep.b <= 11.8 + 1e-9)
+    assert.notEqual(creep.i, null)
+  }
+  assert.equal(creep.b, 11.8)
+})
+
 test('Sunken Road lane strikes respect armor and drop stale hero targets', () => {
   const g = fresh('ruins')
   assert.equal(play(g, { kind: 'deploy', type: 0 }), undefined)

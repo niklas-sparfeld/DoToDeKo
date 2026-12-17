@@ -381,7 +381,6 @@ export const regionX = (depth, frontier = 1, g) =>
   (g?.blocks ? g.blocks.indexOf(depth) : frontier - depth) * W
 export const sectorWidth = (g, depth = g.frontier) =>
   g.blocks && g.blocks.indexOf(depth) !== g.blocks.lastIndexOf(depth) ? 2 * W : W
-export const origin = () => 0
 export const areas = ['ravine', 'forest', 'ruins', 'camp']
 export function areaAt(depth, g) {
   if (g?.discovered != null && depth <= 3) return depth === 2 ? 'forest' : 'ravine'
@@ -414,9 +413,6 @@ export const sectorStart = (g, depth = g.frontier) =>
   10 * (g.width ?? W) + regionX(depth, g.mode === 'journey' ? g.frontier : 1, g)
 export const sectorEnd = (g, depth = g.frontier) => sectorStart(g, depth) + sectorWidth(g, depth) - 1
 
-export function sectorTerrain(seed, area, depth, local) {
-  return sectorMap(seed, area, depth).terrain[local] ?? null
-}
 export function trees(area, seed = 0, depth = 1) {
   const map = sectorMap(seed, area, depth)
   const result = []

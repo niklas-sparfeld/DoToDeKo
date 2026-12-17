@@ -116,7 +116,7 @@ function push(g, side, foes, direction) {
     } else if (!u.structure) {
       const speed = 0.065 * slowFactor(u)
       u.a = Math.max(offset, Math.min(right, u.a + speed * dx / d))
-      u.b += speed * dy / d
+      u.b = Math.max(8.2, Math.min(11.8, u.b + speed * dy / d))
       u.i = u.to = cell(u.a, u.b, g.width)
       u.moving = true
     }

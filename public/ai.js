@@ -8,7 +8,6 @@ const KIT = ['quake', 'starfall', 'nova', 'eclipse']
 const CAST_WINDUP = 14
 const RECALL_TICKS = 50
 const BASIC_RANGE = 2.2
-const LANE_SPEED = 0.1
 const LANE_TOP = 8.15
 const LANE_BOTTOM = 11.85
 const CAST_COLOR = '#ff526e'
@@ -16,16 +15,20 @@ const BURST_COLOR = '#ffd27a'
 
 const distance = (a, b, c, d) => Math.hypot(a - c, b - d)
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v))
+const laneSpeed = () => rules.wave.enemies.champion.speed ?? 0.1
 
-function rankFor(level, slot) {
-  if (slot === 3) return level >= 6 ? Math.min(3, 1 + Math.floor((level - 6) / 4)) : 0
-  const unlock = slot + 1
-  return level >= unlock ? Math.min(4, 1 + Math.floor((level - unlock) / 3)) : 0
+function rankFor(level, base, slot) {
+  if (!base) return 0
+  const unlock = base.unlockLevel ?? 1
+  if (level < unlock) return 0
+  const maxRank = base.maxRank ?? (slot === 3 ? 3 : 4)
+  const step = slot === 3 ? 4 : 3
+  return Math.min(maxRank, 1 + Math.floor((level - unlock) / step))
 }
 
 export function championSkill(u, slot) {
   const base = rules.loadouts.skills[KIT[slot]]
-  const rank = rankFor(u.level ?? 1, slot)
+  const rank = rankFor(u.level ?? 1, base, slot)
   return base && rank > 0 ? rankedSkill(base, rank) : null
 }
 
@@ -105,8 +108,10 @@ function ensureChampion(g, u) {
 function hurtTarget(g, u, target, attack, magic) {
   let raw
   if (target.player != null) {
-    const armor = Math.min(95, (heroStats(target).armor ?? 0) + (item(target).armor ?? 0))
-    raw = (attack + magic) * (100 - armor) / 100
+    const stats = heroStats(target), bonus = item(target)
+    const armor = Math.min(95, (stats.armor ?? 0) + (bonus.armor ?? 0))
+    const resist = Math.min(95, (stats.resist ?? 0) + (bonus.resist ?? 0))
+    raw = attack * (100 - armor) / 100 + magic * (100 - resist) / 100
   } else {
     const stats = enemy(target)
     raw = (attack * (100 - (stats.armor ?? 0)) + magic * (100 - (stats.resist ?? 0))) / 100
@@ -199,8 +204,11 @@ function basicDamage(u, target) {
 
 function spellDamage(spell, target) {
   if (target.player != null) {
-    const armor = Math.min(95, (heroStats(target).armor ?? 0) + (item(target).armor ?? 0))
-    return Math.max(1, Math.round((spell.attack + spell.magic) * (100 - armor) / 100))
+    const stats = heroStats(target), bonus = item(target)
+    const armor = Math.min(95, (stats.armor ?? 0) + (bonus.armor ?? 0))
+    const resist = Math.min(95, (stats.resist ?? 0) + (bonus.resist ?? 0))
+    const raw = spell.attack * (100 - armor) / 100 + spell.magic * (100 - resist) / 100
+    return Math.max(1, Math.round(raw))
   }
   const stats = enemy(target)
   return Math.max(1, Math.round(
@@ -480,7 +488,7 @@ export function controlChampion(g, u, basicAttack) {
     if (closeFoe) attackTarget(g, u, foe, basicAttack)
     if (u.a > 3.6) {
       u.safeTicks = 0
-      moveToward(g, u, 2.9, 10, LANE_SPEED)
+      moveToward(g, u, 2.9, 10, laneSpeed())
       return
     }
     if (foes.some(f => Math.hypot(f.a - u.a, f.b - u.b) <= 5.5)) {
@@ -583,5 +591,5 @@ export function controlChampion(g, u, basicAttack) {
       tx = Math.min(tx, tower.a - l.towerRange - 0.45)
   tx = clamp(tx, 2.2, 28.4)
   ty = clamp(ty, LANE_TOP, LANE_BOTTOM)
-  moveToward(g, u, tx, ty, LANE_SPEED)
+  moveToward(g, u, tx, ty, laneSpeed())
 }

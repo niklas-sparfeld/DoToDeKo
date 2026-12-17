@@ -123,12 +123,15 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft }
     }
     for (const u of Object.values(rules.wave.enemies)) {
       const p = document.createElement('p')
+      const shown = u === rules.wave.enemies.champion
+        ? { ...u, hp: rules.wave.lane.championHP, attack: rules.wave.lane.championAttack }
+        : u
       p.textContent =
-        u.name +
+        shown.name +
         ' · ' +
-        u.hp +
+        shown.hp +
         ' base HP · ' +
-        u.attack +
+        shown.attack +
         ' attack · ' +
         u.armor +
         '% armor · ' +

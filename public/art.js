@@ -1,5 +1,5 @@
 import {
-  cell, modelScale, treeAt, pads, elevationAt, areaOf, localTile, areaAt,
+  cell, modelScale, treeAt, pads, elevationAt, areaOf, areaAt,
   regionX, globalTile, sectorStart, sectorEnd,
   W, H, x, y, START, END, position,
 } from './world.js'
@@ -17,63 +17,9 @@ function box(a, b, w, h, color) {
   c.fillStyle = color
   c.fillRect(Math.round(a), Math.round(b), w, h)
 }
-function sprite(a, b, rows, p) {
-  rows.forEach((row, j) =>
-    [...row].forEach((v, i) => {
-      if (p[v]) box(a + i, b + j, 1, 1, p[v])
-    }),
-  )
-}
 const ink = '#1c2934',
   gold = '#ffd46b',
   cream = '#fff0bb'
-export function tower(a, b, red = false, level = 0) {
-  sprite(
-    a - 10,
-    b - 19,
-    [
-      '..........d..........',
-      '..........drrrrrrr...',
-      '..........dhrrrrr....',
-      '..........drrrrrrr...',
-      '.........dgd.........',
-      '........dhrrd........',
-      '.......dhhrrsd.......',
-      '......dhhrrrssd......',
-      '.....dhhrrrrsssd.....',
-      '....dhhrrrrrssssd....',
-      '...dgggggggggggggd...',
-      '...ddddddddddddddd...',
-      '....dlmmdddddmsmd....',
-      '....dlmmddgddmssd....',
-      '....dlmmdddddmsmd....',
-      '...dlllllllllmmsmd...',
-      '...dmmsmmmsmmmsssd...',
-      '....ddmmmmmmsssdd....',
-      '.....dlmmmmmsssd.....',
-      '.....dmmlmmmsssd.....',
-      '.....dllmmmmmssd.....',
-      '....dllmmdddmsssd....',
-      '....dlmmddgddmssd....',
-      '...dllmmddgddmsssd...',
-      '...ddddddddddddddd...',
-    ],
-    {
-      d: ink,
-      l: '#fff0c1',
-      m: '#cbb798',
-      s: '#847477',
-      r: red || '#3185a7',
-      h: red ? '#fff1cb' : '#79e5dc',
-      g: gold,
-    },
-  )
-  if (red)
-    for (let j = 0; j <= level; j++) {
-      box(a - level * 2 + j * 4 - 2, b - 5, 5, 5, ink)
-      box(a - level * 2 + j * 4 - 1, b - 4, 3, 3, gold)
-    }
-}
 function diamond(a, b, color, r = half) {
   c.beginPath()
   c.moveTo(a - r, b)
@@ -83,10 +29,6 @@ function diamond(a, b, color, r = half) {
   c.closePath()
   c.fillStyle = color
   c.fill()
-}
-export function icon(canvas, color = '#ac4932') {
-  c = canvas.getContext('2d')
-  tower(13, 20, color)
 }
 const mint = '#69ffe0'
 function ray(project, from, target, color, size) {
@@ -226,7 +168,6 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor) {
     }
   }
   for (const t of g.towers) if (t.building) bar([tx(t.i), ty(t.i)], elev(t.i), 0.82, 1 - t.building / buildTime(g), gold)
-  for (const t of g.towers) if (t.hp < 100) bar([tx(t.i), ty(t.i)], elev(t.i), 1.3, t.hp / 100, gold)
   if (selected.length > 1) {
     for (const t of selected) {
       highlight(t.i, '#ffffcc55')
@@ -240,7 +181,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor) {
   if (towerHere || (hover != null && tool === 'build')) {
     const valid = towerHere || next !== g.next
     if (valid) {
-      ring([tx(tile), ty(tile)], range(towerHere || { type, level: 0, i: tile, localI: localTile(g, tile) }, g), '#ffec982e', elev(tile))
+      ring([tx(tile), ty(tile)], range(towerHere || { type, level: 0, i: tile }, g), '#ffec982e', elev(tile))
       c.strokeStyle = cream
       c.lineWidth = 1
       c.stroke()

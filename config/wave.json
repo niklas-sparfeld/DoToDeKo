@@ -19,7 +19,7 @@
   "enemies":{
     "raider":{"name":"Raider","color":"#ba3941","hp":30,"speed":0.075,"attack":16,"armor":0,"resist":0,"reward":2,"xp":10},
     "runner":{"name":"Runner","color":"#df882f","hp":19,"speed":0.115,"attack":10,"armor":0,"resist":30,"reward":2,"xp":8},
-    "champion":{"name":"Rook","size":2.5,"color":"#ef4051","hp":96,"speed":0.14,"attack":22,"armor":15,"resist":10,"reward":6,"xp":120,"heroFinish":true},
+    "champion":{"name":"Rook","size":2.5,"color":"#ef4051","hp":85,"speed":0.1,"attack":12,"armor":15,"resist":10,"reward":6,"xp":120,"heroFinish":true},
     "guard":{"name":"Guard","color":"#8067ad","hp":42,"speed":0.056,"attack":24,"armor":25,"resist":0,"reward":4,"xp":20}
   }
 }

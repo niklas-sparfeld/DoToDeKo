@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import http from 'node:http'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -12,10 +12,17 @@ import { heroStats } from './public/config.js'
 const root = fileURLToPath(new URL('.', import.meta.url))
 const PASSWORD = 'test-password-123'
 
-function startServer(stateFile, env = {}) {
+function copyProject(dir) {
+  for (const file of ['server.mjs', 'catalog.mjs', 'cert.mjs', 'internetbs.mjs'])
+    cpSync(join(root, file), join(dir, file))
+  cpSync(join(root, 'public'), join(dir, 'public'), { recursive: true })
+  cpSync(join(root, 'config'), join(dir, 'config'), { recursive: true })
+}
+
+function startServer(stateFile, env = {}, cwd = root) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ['server.mjs'], {
-      cwd: root,
+      cwd,
       env: { ...process.env, PORT: '0', BRAMBLEWATCH_STATE: stateFile, BRAMBLEWATCH_PASSWORD: PASSWORD, ...env },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
@@ -134,6 +141,7 @@ function connect(port, { cookie, run, seat }) {
               run,
               get seat() { return state.seat },
               get token() { return state.token },
+              get catalog() { return state.catalog },
               get snapshot() { return state.snapshot },
               close() {
                 req.destroy()
@@ -633,6 +641,78 @@ test('server rejects structurally invalid saved runs without crashing', async ()
     assert.equal(tab.snapshot.party.length, 0)
   } finally {
     tab?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('server reloads an edited catalog on replay and sends it with the restored checkpoint', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  copyProject(dir)
+  const stateFile = join(dir, 'world.json')
+  let server, tab, freshTab
+  try {
+    server = await startServer(stateFile, {}, dir)
+    const { cookie } = await login(server.port)
+    const run = await createRun(server.port, cookie, 'journey')
+    tab = await connect(server.port, { cookie, run: run.id })
+    assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
+    await stopServer(server)
+    tab.close()
+    const state = readState(stateFile)
+    const saved = state.runs.find(item => item.id === run.id)
+    const seed = saved.game.seed
+    saved.game.phase = 'lost'
+    writeFileSync(stateFile, JSON.stringify(state))
+
+    server = await startServer(stateFile, {}, dir)
+    tab = await connect(server.port, { cookie, run: run.id })
+    const wavePath = join(dir, 'config', 'wave.json')
+    const wave = JSON.parse(readFileSync(wavePath, 'utf8'))
+    wave.gold = 123
+    writeFileSync(wavePath, JSON.stringify(wave))
+    assert.equal(await action(server.port, tab, { kind: 'reset' }), 204)
+    freshTab = await connect(server.port, { cookie, run: run.id })
+    assert.equal(freshTab.catalog.wave.gold, 123)
+    assert.equal(freshTab.snapshot.phase, 'plan')
+    assert.equal(freshTab.snapshot.frontier, 1)
+    assert.equal(freshTab.snapshot.seed, seed)
+  } finally {
+    tab?.close()
+    freshTab?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('server keeps previous rules when replay rejects an edited catalog', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  copyProject(dir)
+  const stateFile = join(dir, 'world.json')
+  let server, tab, freshTab
+  try {
+    server = await startServer(stateFile, {}, dir)
+    const { cookie } = await login(server.port)
+    const run = await createRun(server.port, cookie, 'journey')
+    tab = await connect(server.port, { cookie, run: run.id })
+    assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
+    await stopServer(server)
+    tab.close()
+    const state = readState(stateFile)
+    state.runs.find(item => item.id === run.id).game.phase = 'lost'
+    writeFileSync(stateFile, JSON.stringify(state))
+
+    server = await startServer(stateFile, {}, dir)
+    tab = await connect(server.port, { cookie, run: run.id })
+    writeFileSync(join(dir, 'config', 'wave.json'), '{broken')
+    assert.equal(await action(server.port, tab, { kind: 'reset' }), 204)
+    freshTab = await connect(server.port, { cookie, run: run.id })
+    assert.equal(freshTab.catalog.wave.gold, 80)
+    assert.equal(freshTab.snapshot.phase, 'plan')
+    assert.equal(freshTab.snapshot.frontier, 1)
+  } finally {
+    tab?.close()
+    freshTab?.close()
     if (server) await stopServer(server)
     rmSync(dir, { recursive: true, force: true })
   }

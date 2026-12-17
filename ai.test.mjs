@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, step, W } from './public/game.js'
-import { rules, heroStats } from './public/config.js'
+import { rules, heroStats, configure } from './public/config.js'
 import { cell } from './public/world.js'
-import { championSkill } from './public/ai.js'
+import { championSkill, controlChampion, spawnChampion } from './public/ai.js'
+import { validate } from './catalog.mjs'
 import { act as play } from './tests/helpers.mjs'
 
 function creep(g, a, b, hp) {
@@ -167,4 +168,64 @@ test('Rook levels with the party and unlocks his skill ranks', () => {
   g.allies.push(creep(g, 12.5, 10, 0))
   step(g)
   assert.equal(g.aiXp, rules.wave.enemies.raider.xp)
+})
+
+test('Rook base stats, speed and skill unlock/max ranks follow catalog edits', () => {
+  const original = rules
+  const c = structuredClone(original)
+  c.wave.lane.championHP = 150
+  c.wave.lane.championAttack = 20
+  c.wave.enemies.champion.hp = 150
+  c.wave.enemies.champion.attack = 20
+  c.wave.enemies.champion.speed = 0.2
+  c.loadouts.skills.quake.unlockLevel = 3
+  c.loadouts.skills.quake.maxRank = 2
+  validate(c)
+  try {
+    configure(c)
+    assert.equal(championSkill({ level: 2 }, 0), null)
+    assert.equal(championSkill({ level: 3 }, 0).rank, 1)
+    assert.equal(championSkill({ level: 40 }, 0).rank, 2)
+    const g = fresh('ruins')
+    g.units = []
+    g.allies = []
+    g.tick = 0
+    const rook = spawnChampion(g)
+    assert.equal(rook.max, 150)
+    assert.equal(rook.attack, 20)
+    rook.ready = 1e9
+    rook.skillReady = [1e9, 1e9, 1e9, 1e9]
+    const start = [rook.a, rook.b]
+    controlChampion(g, rook, () => {})
+    assert.ok(Math.abs(Math.hypot(rook.a - start[0], rook.b - start[1]) - 0.2) < 1e-9)
+  } finally {
+    configure(original)
+  }
+})
+
+test('Rook magic skills bypass armor and use resistance against heroes', () => {
+  const original = rules
+  const c = structuredClone(original)
+  c.loadouts.skills.quake.attack = 0
+  c.loadouts.skills.quake.magic = 26
+  validate(c)
+  try {
+    configure(c)
+    const { g, h, rook } = arena(2)
+    place(g, h, 14.8, 10)
+    place(g, rook, 12.5, 10)
+    rook.ready = 1e9
+    rook.skillReady = [0, 1e9, 1e9, 1e9]
+    const before = h.hp
+    let released = false
+    for (let n = 0; n < 100 && !released; n++) {
+      const casting = !!rook.cast
+      step(g)
+      if (casting && !rook.cast) released = true
+    }
+    assert.ok(released)
+    assert.equal(h.hp, before - 26)
+  } finally {
+    configure(original)
+  }
 })

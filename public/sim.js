@@ -102,6 +102,7 @@ function runOrder(g, h) {
 function travel(g, u, point, speed) {
   const width = g.width
   let goal = cell(...point, width)
+  const destination = point === u.destination
   const paths = walkRoute(g)
   if (paths[u.i] < 0) return halt(u)
   if (goal == null || paths[goal] < 0) {
@@ -129,7 +130,7 @@ function travel(g, u, point, speed) {
   u.i = cell(u.a, u.b, width)
   const ahead = d <= speed ? 0 : Math.min(speed, d - speed) / d
   u.to = cell(u.a + dx * ahead, u.b + dy * ahead, width)
-  if (d <= speed && point === u.destination) halt(u)
+  if (d <= speed && destination) halt(u)
 }
 
 function walk(g) {
