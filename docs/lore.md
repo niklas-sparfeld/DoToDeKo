@@ -84,6 +84,8 @@ After the return to Timberwatch, the party still has to learn the following.
 
 ## Writing the next discovery
 
+Follow [Adding to Bramblewatch](contributing.md): keep the early lands simple, introduce one new idea at a time, and grow new arcs as independent branches from Camp rather than rewriting an existing road.
+
 Write in the expedition leader’s first person. Let the reader notice a physical detail before the leader understands it. A weather vane turns a wall into a fallen tower. A familiar joint turns a useful casting into a clue about a missing father.
 
 Give a new feature a reason to exist here. What problem does the party face? What can they find, copy or learn from someone on the road? Put the practical instruction in the journal hint so the entry can stay in the leader’s voice.

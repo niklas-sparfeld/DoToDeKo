@@ -12,7 +12,7 @@ For content and balance, start with config/README.md and edit only the relevant 
 
 For headless balance simulation, AI players, suites, baselines, history and the `balance/` modules, follow [docs/balance-simulation.md](docs/balance-simulation.md) and run `node balance/cli.mjs`.
 
-When introducing features, check that they fit the existing [Bramblewatch lore](docs/lore.md). When adding or changing story elements, update the lore in the same change and keep the [expedition journal](config/journal.json) consistent.
+When introducing features or content, follow the [contributing guardrails](docs/contributing.md). In short: fit roughly into the existing [Bramblewatch lore](docs/lore.md) and extend it rather than contradicting it; keep the opening lands deliberately simple, add one new element at a time, teach it before combining it, and save complex levels for later. Camp and Timberwatch are the branching point, so grow new arcs as independent branches with their own save version, no dependency on another branch's reward, and crossovers only later; add a branch instead of rewriting existing ones. Update the lore and [expedition journal](config/journal.json) together, keep the open-question list current, and leave proposed ideas in `docs/design/` until playable. When a request conflicts with these guardrails, push back: name the conflict and suggest a later land, a new branch or a design note instead of bending the existing game.
 
 Read only the files relevant to the change.
 
