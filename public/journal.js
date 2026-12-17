@@ -9,6 +9,12 @@ const drawings = [
   'M106 71V36L148 16L190 36V71ZM111 34H185M160 21V6H174V28M156 6H178M118 70V57Q118 43 132 43Q146 43 146 57V70M157 70V45H180V70M160 49L177 67M177 49L160 67M125 68L129 55L134 64L137 60L140 68',
   'M149 74Q113 63 113 20L149 8L185 20Q185 63 149 74ZM149 66Q123 56 121 26L149 15L177 26Q175 56 149 66ZM149 24V57M136 39L149 24L162 39M134 49L149 35L164 49',
   'M98 71V25H108V34H118V25H128V71M172 71V25H182V34H192V25H202V71M128 42H172M137 71V61Q150 37 163 61V71M150 42V4L178 9L170 16L180 22L150 19M113 46V56M186 46V56',
+  'M150 6V72M120 22L180 56M120 56L180 22M139 12L150 22L161 12M139 66L150 56L161 66',
+  'M114 72V10L146 17L114 26M186 72V10L154 17L186 26M114 40Q150 65 186 40',
+  'M119 60Q129 53 130 31A20 20 0 0 1 170 31Q171 53 181 60ZM142 60Q150 79 158 60M150 11V3',
+  'M119 70H181L170 55H130ZM130 55V22H170V55M123 22L150 6L177 22ZM150 51Q134 42 152 27Q149 36 156 39Q162 48 150 51',
+  'M103 68H197M112 60H188L177 47V24L150 9L123 24V47ZM128 32H172M137 28V40M150 28V40M163 28V40',
+  'M118 72V15L182 9V72ZM150 12V72M118 43H182M123 37L143 19M132 37L143 27',
 ]
 const pine = 'M0 0V-12M-9 -5L-3 -14H-7L-2 -23H-5L0 -36L5 -23H2L7 -14H3L9 -5Z'
 function sketch(page) {
@@ -52,7 +58,7 @@ export function createJournal(app, view, focus, send, toast) {
         const card = document.createElement('p')
         if (i >= towerLimit(g)) card.textContent = '◇   Undiscovered plan'
         else {
-          const origin = rules.journal.find(e => e.towers > i)
+          const origin = i === 3 ? rules.journal[5] : rules.journal.find(e => e.towers > i)
           const levels = tower.levels.slice(0, levelLimit(g))
           const title = document.createElement('strong')
           title.textContent = tower.name + ' · ' + (origin?.title ?? 'The Wardens')
@@ -99,6 +105,7 @@ export function createJournal(app, view, focus, send, toast) {
         else open()
       }
     }
+    if (g.light && previous && (previous.reward || !previous.gates && g.gates)) open()
     if (g.camp && !previous?.camp && g.frontier === 5) open()
     if (previous?.seed === g.seed && g.discovered > previous.discovered) {
       if (g.hero.active && g.frontier <= 3) {

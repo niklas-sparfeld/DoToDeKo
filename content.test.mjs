@@ -73,7 +73,7 @@ test('new JSON entries drive the next wave, enemy stats, towers and starting res
   c.wave.gold = 103
   c.wave.enemies.ghost = { ...c.wave.enemies.guard, hp: 123 }
   c.wave.forest[0].pattern = ['ghost']
-  c.towers.push({ ...c.towers[0], name: 'Echo' })
+  c.towers[3] = { ...c.towers[0], name: 'Echo' }
   validate(c)
   try {
     configure(c)

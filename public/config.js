@@ -6,7 +6,18 @@ export function configure(config) {
   terrain = config.terrain
   configureWorld(config.terrain)
 }
-export const waves = () => rules.wave.forest
+function column(name, repeats, interval = 20, pattern = ['runner']) {
+  return { name, repeats, interval, pattern, growth: 0, minionScale: 1 }
+}
+const mixed = ['guard', 'runner', 'runner']
+const columns = {
+  6: [column('The spring', 12, 10), column('The officer', 0), column('North bank', 18, 10), column('South bank', 18, 10)],
+  7: [column('The watch', 8, 24, ['guard']), column('Red pennant', 16, 10), column('The stack', 5, 15, mixed),
+    column('Twin columns', 6, 12, mixed)],
+  9: ['Near', 'Middle', 'Far'].map(name => column(name + ' shutter', 8)),
+  10: ['A', 'B', 'C'].map(name => column('Pin ' + name, 12)),
+}
+export const waves = g => (g?.light && columns[g.depth]) || rules.wave.forest
 export const currentWave = (g) => waves(g)[g.wave % waves(g).length]
 export function waveSize(g) {
   const { pattern, repeats } = currentWave(g)

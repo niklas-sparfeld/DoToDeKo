@@ -364,10 +364,10 @@ function generateFlora(map) {
 }
 
 // Build (or reuse) every generated property for one revealed sector.
-export function sectorMap(seed, area, depth = 1, savedLane) {
+export function sectorMap(seed, area, depth = 1, savedLane, routeVersion) {
   const cleanSeed = Number.isFinite(seed) ? Math.trunc(seed) >>> 0 : 0
   const cleanDepth = Number.isFinite(depth) ? Math.max(1, Math.trunc(depth)) : 1
-  const key = cleanSeed + '|' + area + '|' + cleanDepth + '|' + (savedLane ?? '')
+  const key = cleanSeed + '|' + area + '|' + cleanDepth + '|' + (savedLane ?? '') + '|' + (routeVersion ?? '')
   let map = sectorMaps.get(key)
   if (map) return map
   if (sectorMaps.size >= MAX_CACHED_SECTORS) sectorMaps.delete(sectorMaps.keys().next().value)
@@ -392,6 +392,18 @@ export function sectorMap(seed, area, depth = 1, savedLane) {
   } else generateLane(map)
   generateTerrain(map, seededRandom(hashSeed(mapSeed, 0x74657272)), savedLane)
   openVerge(map)
+  if (routeVersion && depth >= 6) {
+    // The surveyors cut permanent walks through these seeded groves.
+    for (let i = 0; i < W * H; i++) {
+      const col = i % W, row = Math.floor(i / W)
+      if (row < 3 || row > 17) continue
+      const edge = (col === 0 || col === W - 1) && Math.abs(row - 10) > (depth === 8 ? 1 : 0)
+      const stack = depth === 7 && col >= 13 && col <= 17 && row >= 9 && row <= 11
+      const hedge = depth === 9 && ((col === 10 && row < 13) || (col === 19 && row > 9)) && row >= 7
+      map.tree[i] = Number(edge || stack || hedge)
+      if (map.tree[i]) map.terrain[i] = null
+    }
+  }
   generateElevation(map)
   generateFlora(map)
   sectorMaps.set(key, map)
@@ -431,6 +443,7 @@ export const sectorWidth = (g, depth = g.frontier) =>
   g.blocks && g.blocks.indexOf(depth) !== g.blocks.lastIndexOf(depth) ? 2 * W : W
 export const areas = ['ravine', 'forest', 'ruins', 'camp']
 export function areaAt(depth, g) {
+  if (g?.routeVersion && depth >= 6) return ['ravine', 'forest', 'ruins', 'forest', 'ravine'][depth - 6]
   if (g?.discovered != null && depth <= 3) return depth === 2 ? 'forest' : 'ravine'
   const first = g?.firstCamp ?? 4
   // Older saves can have several three-sector cycles before their first camp.
@@ -472,7 +485,7 @@ export function isTree(area, local, seed = 0, depth = 1) {
 }
 export function mapAt(g, i) {
   const depth = depthAt(g, i)
-  return sectorMap(g.seed ?? 0, areaOf(g, i), depth, g.savedLanes?.[depth])
+  return sectorMap(g.seed ?? 0, areaOf(g, i), depth, g.savedLanes?.[depth], g.routeVersion)
 }
 export function treeAt(g, i) {
   if (!Number.isInteger(i) || i < 0 || i >= g.width * H) return false
@@ -502,6 +515,14 @@ export function buildable(area, i, seed = 0, depth = 1) {
 export function buildableAt(g, i) {
   if (!Number.isInteger(i) || i < 0 || i >= g.width * H || treeAt(g, i)) return false
   const local = localTile(g, i)
+  if (g.routeVersion) {
+    const d = depthAt(g, i), a = x(local), b = y(local)
+    if (d === 6 && (b === 8 && a >= 1 && a <= 19 || a === 1 && b >= 5 && b <= 15)) return false
+    if (d === 7 && (a === 7 && b === 5 || a === 15 && b === 15 || a === 25 && b === 7)) return false
+    if (d === 9 && b <= 6) return false
+    if (d === 10 && (b === 6 && a >= 6 && a <= 24 || b === 5 && a <= 23 || b === 8 && a >= 17 && a <= 19)) return false
+    if (d === g.frontier && g.light?.sites.some(s => s.a === a && s.b === b)) return false
+  }
   if (local === START || local === END) return false
   const area = areaOf(g, i)
   if (area === 'camp') return false

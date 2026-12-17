@@ -32,6 +32,11 @@ function spawnOpen(g, h, i, paths) {
 }
 
 export function revive(g, h) {
+  if (g.gates && g.depth === 5) {
+    Object.assign(h, station(sectorEnd(g, 5) - 30, g.width), { hp: heroStats(h).hp })
+    clearBuffs(h)
+    return
+  }
   const end = sectorEnd(g)
   const paths = walkRoute(g)
   const i = spawnSites(end, g.width).find(i => spawnOpen(g, h, i, paths))

@@ -9,8 +9,9 @@ export function reap(g) {
   if (g.area === 'ruins') return cleanLane(g)
   g.units = g.units.filter((u) => {
     if (u.hp > 0) return true
-    creditKill(g, u, u.killedBy)
     for (const h of g.party) if (h.target === u.id) halt(h)
+    if (u.unpaid) return false
+    creditKill(g, u, u.killedBy)
     const stats = enemy(u)
     g.gold += stats.reward
     if (!u.structure && stats.xp) {

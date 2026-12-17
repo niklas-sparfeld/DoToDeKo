@@ -25,8 +25,14 @@ export function damage(u, source, bonus, role, killer) {
 export function impact(g, target, source, width = g.width, killer) {
   const [a, b] = position(target, width)
   for (const u of g.units) {
-    if (u === target || (source.radius && near(u, a, b, source.radius, width)))
+    if (u.task === 'officer' || u.task === 'pin') continue
+    if (u === target || (source.radius && near(u, a, b, source.radius, width))) {
       damage(u, source, undefined, undefined, killer)
+      if (source.slow && source.slowTicks) {
+        u.slow = Math.max(u.slow ?? 0, source.slow)
+        u.slowTicks = Math.max(u.slowTicks ?? 0, source.slowTicks)
+      }
+    }
   }
 }
 

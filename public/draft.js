@@ -32,7 +32,7 @@ export function createDraft(app, { send }) {
       (g.reward ? 'Team relic' : wait ? 'Returning in ' + wait + 's' : 'Deployment')
     $('zone').textContent = g.reward ? 'Choose a relic' : areaName(g) ?? areas[g.area]
     $('objective').textContent = g.reward ? 'The first choice applies to everyone for the rest of the run.'
-      : g.cleared ? 'Frontier secured. Maintain your defenses or prepare for the road ahead.' : objectives[g.area]
+      : g.light ? rules.journal[g.gates ? 10 : g.depth - 1].hint : g.cleared ? 'Frontier secured. Maintain your defenses or prepare for the road ahead.' : objectives[g.area]
     $('deployHint').textContent = g.camp ? '5 vs 5 · Two-second respawn · Watch to explore the map' : g.reward ? 'Bonuses stack across the whole map.' : wait
       ? heroStats(h).name + ' reserved · Pick another role or wait to return.'
       : !heroesAvailable(g) ? 'Shared gold · Heroes join on the Sunken Road'

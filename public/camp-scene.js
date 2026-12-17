@@ -191,6 +191,18 @@ export function rangerView(scene, lit, effects) {
   }
   function drawCamp(g, offset, width, active, pov, time) {
     const c = active && g.camp
+    if (g.routeVersion && width === 62) for (const b of [2,18]) {
+      const a = offset + 31
+      for (const side of [-1,1]) {
+        put(pixel,paint(timber),a+side*1.6,1.55,b,0.52,3.1,0.65)
+        put(pixel,paint(brass),a+side*1.25,1.8,b,0.09,2.4,0.09)
+      }
+      put(pixel,paint(iron),a,3,b,4,0.42,0.7)
+      put(pixel,paint(brass),a,2.55,b,0.7,0.65,0.7)
+      if (!g.gates) for (let i=-6; i<=6; i++)
+        put(pixel,paint(i%2 ? brass : iron),a+i*0.25,1+Math.abs(i)*0.12,b,0.23,0.28,0.33)
+      else put(pixel,paint(0x66ffcd),a,0.1,b,2.7,0.13,1.4)
+    }
     for (const [i, flag] of flags.entries()) {
       if (flag.a >= width - 1) continue
       const owner = c ? flagOwner(c.flags[i]) : null

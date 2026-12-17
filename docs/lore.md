@@ -46,7 +46,7 @@ The expedition takes up the courtyard defence as Rangers. Bram and his father ho
 
 ## Beyond Timberwatch · The last light
 
-The [encounter designs and journal drafts](design/last-light.md) continue the story below. These events are planned for the next stretch of Journey. The playable journal currently stops at the bell rope.
+New Journeys follow [The last light](design/last-light.md) from the spring to the cliff. The next six journal entries end back at Timberwatch.
 
 ### Day 26 · Rime Cut
 
@@ -68,11 +68,15 @@ The party finds a row of little brass cups under a single iron bar. Bram’s fat
 
 The last tower stands against bare rock. Inside, a travelling iron hood called **the Snuffer** still makes its rounds. It once covered each hearth while the keepers trimmed the wick. The raiders have hitched it to the great bar and set it walking, hauling the shutters shut again each time anyone tries to lift them.
 
-When the party breaks the hitch, the bar rises. Two slack chains drop through the floor. Far down the road the bells at Timberwatch answer, first one, then the other. The same bar that shut the lights also barred the two refuge roads. The expedition returns to Camp to find both doors open. Grandmother’s window looked out on the western one.
+When the party breaks the hitch, the bar rises. Two slack chains drop through the floor. Far down the road the bells at Timberwatch answer, first one, then the other. The same bar that shut the lights also barred the two refuge roads.
+
+### Day 37 · Beyond the wall
+
+A draught sweeps the papers against the eastern door. Through the western doorway the expedition leader recognises the yellow pane in Grandmother’s window. Glasswright’s Row is still standing. The party can scout that road or follow the old evacuation route east into the Reed Beds.
 
 ## Questions still open
 
-After the proposed return to Timberwatch, the party still has to learn the following.
+After the return to Timberwatch, the party still has to learn the following.
 
 - Who fired the warning arrow, and what was due to happen at sunset?
 - Who taught the raiders to work the bar? What was Rook guarding on the Sunken Road?

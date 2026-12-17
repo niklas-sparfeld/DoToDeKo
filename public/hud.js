@@ -2,6 +2,7 @@ import {
   rules, waves, currentWave, waveSize, heroStats, skillDef, skillRank, skillRankLevel, levelOf,
   xpForLevel, xpScale, expectedLevel, laneGoldScale,
 } from './config.js'
+import { lightHud } from './light-ui.js'
 import { areaName, pending, towerLimit } from './expedition.js'
 import { choices, towerDescription, skillLabel } from './choices.js'
 import { towerInfo, renderTowerInfo } from './towerInfo.js'
@@ -93,7 +94,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       button.setAttribute('aria-label', towerDescription(index) + ' (' + key + ')')
       button.innerHTML =
         '<svg viewBox="0 0 24 24">' +
-        towerIcons[tower.structure] +
+        (tower.levels[0].slow ? '<path stroke="currentColor" stroke-width="2" d="M12 1V23M2 6L22 18M2 18L22 6M8 3L12 7L16 3M8 21L12 17L16 21"/>' : towerIcons[tower.structure]) +
         '</svg><kbd>' +
         key +
         '</kbd><small>' +
@@ -230,6 +231,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       : g.phase === 'play' ? 'A wave is already in progress'
       : 'Skip the countdown and start the next wave now'
     start.textContent = ended() ? 'Play again' : 'Start next wave now'
+    if (g.light && !ended()) lightHud(g, start, $('phase'), $('count'), $('threats'))
   }
 
   function refreshMenu() {
@@ -284,17 +286,18 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       const { cost, sale } = towerTotals(g, app.selected)
       const inRange = app.selected.every(({ i: tile }) =>
         near(g.hero, x(tile, g.width), y(tile, g.width), rules.wave.buildRange, g.width))
-      $('upgrade').disabled = !cost || !online || g.gold < cost || !inRange
+      const fixed = app.selected.some(t => t.fixed)
+      $('upgrade').disabled = fixed || !cost || !online || g.gold < cost || !inRange
       const capped = app.selected.every(t => !rules.towers[t.type].levels[t.level + 1])
       const price = cost ? cost + 'g' : capped ? 'Max' : 'Locked'
       $('price').textContent = price
       $('upgrade').setAttribute('aria-label', 'Upgrade (Q) · ' + price)
-      $('sell').disabled = !online || !inRange
+      $('sell').disabled = fixed || !online || !inRange
       $('refund').textContent = '+' + sale + 'g'
       renderTowerInfo($('towerInfo'), towerInfo(g, app.selected), towerIcons)
       const hint = !cost ? '' : !inRange ? 'Move closer to upgrade'
         : g.gold < cost ? 'Need ' + (cost - g.gold) + ' more gold' : ''
-      $('upgradeHint').textContent = hint
+      $('upgradeHint').textContent = fixed ? 'Fixed device' : hint
       $('sell').title = inRange
         ? 'Sell ' + app.selected.length + ' for ' + sale + ' gold'
         : 'Move a builder within ' + rules.wave.buildRange + ' tiles to sell'

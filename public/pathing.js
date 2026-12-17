@@ -24,7 +24,7 @@ export function routeFor(g, towers, goal, player = false) {
   function open(i) {
     if (!accessible[i]) {
       const area = areaOf(g, i)
-      const clear = !blocked.has(i) && !treeAt(g, i) &&
+      const clear = (player || !g.routeVersion || sectorOf(g, i) !== 9 || y(i, width) >= 7) && !blocked.has(i) && !treeAt(g, i) &&
         !(area === 'camp' && campHeight(x(i, width) - x(sectorStart(g, sectorOf(g, i)), width), y(i, width))) &&
         (player || area !== 'ravine' || laneAt(g, i))
       accessible[i] = clear ? 1 : -1

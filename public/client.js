@@ -1,7 +1,8 @@
 import { x, y, sectorStart, sectorEnd, regionX, sectorWidth, W, H, START } from './world.js'
+import { scoutDialog, bells } from './light-ui.js'
 import { createJournal } from './journal.js'
 import { areaName } from './expedition.js'
-import { configure } from './config.js'
+import { configure, rules } from './config.js'
 import { inspect } from './choices.js'
 import { preview, planPreview } from './actions.js'
 import { draw, render as renderWorld } from './art.js'
@@ -107,7 +108,7 @@ function clearRunState() {
   $('rosterPanel').hidden = true
   $('camp').hidden = true
   $('camp').classList.remove('playing')
-  for (const id of ['deploy', 'journal', 'menu']) {
+  for (const id of ['deploy', 'journal', 'menu', 'roads']) {
     const dialog = $(id)
     if (dialog.open) dialog.close()
   }
@@ -166,6 +167,11 @@ $('pauseGame').onclick = () => {
 }
 $('startWave').onclick = () => {
   if (!app.g || !app.online) return
+  if (app.g.gates) {
+    if (app.g.depth === 5 && !app.g.outing) return scoutDialog(app.g, net.send)
+    return net.send('returnCamp')
+  }
+  if (app.g.light) bells.arm()
   net.send(ended() ? 'reset' : 'start')
 }
 
@@ -174,6 +180,7 @@ let previous = performance.now()
 function edge(n, max) {
   return n < 10 ? -1 : n > max - 10 ? 1 : 0
 }
+let doorsFlashUntil = 0
 function journeyView() {
   const g = app.g
   const c = strip.getContext('2d')
@@ -182,8 +189,15 @@ function journeyView() {
   c.fillRect(0, 0, strip.width, strip.height)
   c.fillStyle = '#b58d50'
   c.fillRect(0, 23, strip.width, 4)
+  if (g.routeVersion && g.frontier >= 5) {
+    const camp = (regionX(5, g.frontier, g) + W) * span
+    const flash = performance.now() < doorsFlashUntil && Math.floor(performance.now() / 250) % 2
+    c.fillStyle = flash ? '#fff1aa' : g.gates ? '#67eed9' : '#887969'
+    c.fillRect(camp - 2, 4, 4, 42)
+    for (const y of [5, 45]) c.fillRect(camp - 6, y - 4, 12, 8)
+  }
   for (let d = 1; d <= g.frontier; d++) {
-    c.fillStyle = d === g.frontier ? '#ffda83' : '#a5b88a'
+    c.fillStyle = d === g.depth ? '#ffda83' : '#a5b88a'
     c.fillRect((regionX(d, g.frontier, g) + sectorWidth(g, d) / 2) * span - 4, 17, 8, 16)
   }
   let uMin = Infinity, uMax = -Infinity
@@ -217,7 +231,7 @@ function render(now) {
     requestAnimationFrame(render)
     return
   }
-  const modalOpen = help.open || $('defeat').open
+  const modalOpen = $('roads').open || help.open || $('defeat').open
   if ((hero || g?.hero.player) && app.keys.has(' ') && !modalOpen && !ended()) {
     view.focus(g.hero.a, g.hero.b)
   } else if (!drag && !modalOpen) {
@@ -299,7 +313,7 @@ function updateMapHover() {
     return
   }
   const region = worldRegion(g, [u, v])
-  const name = areas[region.area] ?? region.area
+  const name = g.routeVersion ? rules.journal[region.depth - 1].title : areas[region.area] ?? region.area
   const text = g.mode === 'journey'
     ? `Frontier ${region.depth} · ${name}`
     : `${modeNames[g.mode] ?? g.mode} · ${name}`
@@ -383,7 +397,19 @@ function handleSnapshot(snapshot) {
       })
       .filter(Boolean)
   }
-  if (!previous) focus(sectorStart(snapshot) + 20, snapshot)
+  if (!previous) focus(sectorStart(snapshot, snapshot.depth) + (snapshot.gates && snapshot.depth === 5 ? 31 : 20), snapshot)
+  if (snapshot.gates && previous && !previous.gates) {
+    bells.answer()
+    doorsFlashUntil = performance.now() + 4000
+  }
+  if (snapshot.light && previous?.phase === 'plan' && snapshot.phase === 'play') bells.stroke()
+  if (snapshot.light?.clamp && !previous?.light?.clamp) bells.stroke()
+  if ($('roads').open) {
+    if (!snapshot.gates || snapshot.outing) $('roads').close()
+    else if (JSON.stringify(previous?.gates) !== JSON.stringify(snapshot.gates)) scoutDialog(snapshot, net.send)
+  }
+  if (snapshot.gates && snapshot.depth === 5 && (snapshot.depth !== previous?.depth || snapshot.outing !== previous?.outing))
+    view.focus(regionX(5, snapshot.frontier, snapshot) + 31, snapshot.outing === 'west' ? 3 : snapshot.outing ? 17 : 10)
   if (snapshot.camp) {
     if (changed) {
       view.focus((sectorWidth(snapshot) - 1) / 2, 10)
@@ -397,7 +423,7 @@ function handleSnapshot(snapshot) {
     toast('Returned to ' + (areaName(snapshot) ?? areas[snapshot.area]) + ' · Frontier ' + snapshot.frontier)
   } else if (previous && previous.phase === 'play' && snapshot.phase === 'plan' && !snapshot.reward) {
     if (app.hero) app.tool = 'move'
-    toast('Wave cleared · Next wave starts when the countdown ends')
+    toast(snapshot.light ? snapshot.gates ? 'Both roads are open' : 'Take your time · Ready when prepared' : 'Wave cleared · Next wave starts when the countdown ends')
   } else if (previous && previous.phase === 'plan' && snapshot.phase === 'play' && !snapshot.reward) {
     toast(snapshot.area === 'ruins' ? 'Siege started' : 'Wave started')
   }

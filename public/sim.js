@@ -9,7 +9,8 @@ import { preview, placeTower, castSkill, castOutOfRange, attackError, waitingErr
 import { halt, revive, distance, clearBuffs, clearStatus } from './units.js'
 import { reap } from './rewards.js'
 import { stepCamp } from './camp.js'
-import { beginWave, onward } from './state.js'
+import { captureLight, movePatrols, resolveLight } from './light.js'
+import { beginWave, onward, saveCheckpoint } from './state.js'
 import { tickPings } from './ping.js'
 
 // Walk to reachable ground in range, even if the site itself is across a wall.
@@ -170,6 +171,7 @@ function bite(u, actor, base) {
 
 // A marcher stops for the nearest living character in reach and faces it.
 function engage(g, u) {
+  if (u.task || g.light && u.type === 'runner') return
   const [a, b] = position(u, g.width)
   let target = null, best = Infinity
   for (const h of g.party) {
@@ -205,7 +207,10 @@ function fight(g, h, down = h.respawn > 0) {
   if (target && g.tick >= h.ready) {
     const stats = heroStats(h)
     const source = (h.boostTicks ?? 0) > 0 && h.boost ? { ...stats, attack: stats.attack + h.boost } : stats
-    damage(target, source, item(h), 'hero', { player: h.player, source: 'self' })
+    if (target.task === 'pin') {
+      if (h.type === -1) return
+      g.light.pins[g.wave] = --target.hp
+    } else damage(target, source, item(h), 'hero', { player: h.player, source: 'self' })
     h.ready = g.tick + Math.max(3, stats.delay - g.relics[1])
     g.shots.push({ from: [a, b], target: position(target, g.width), life: 4 })
   }
@@ -234,15 +239,18 @@ export function step(g) {
   walk(g)
   if (g.phase === 'plan') {
     for (const h of g.party) if (h.respawn && !--h.respawn) revive(g, h)
+    if (g.light) return captureLight(g)
     if (g.countdown > 0) g.countdown--
     if (!g.countdown) beginWave(g)
     return
   }
+  if (g.light) movePatrols(g, travel)
   g.shots = g.shots.filter((s) => --s.life > 0)
   if (g.area === 'ruins') {
     if (!g.cleared) {
       fireTowers(g)
       for (const h of g.party) fight(g, h)
+      if (g.light) captureLight(g)
       fightLane(g)
       tickTimers(g)
     }
@@ -254,17 +262,22 @@ export function step(g) {
   }
   const wave = currentWave(g)
   const start = sectorStart(g), end = sectorEnd(g)
-  if (g.spawned < waveSize(g) && (g.tick - g.waveStart) % wave.interval === 0) {
+  const gap = g.light && g.depth === 7 && g.wave === 3 && g.spawned >= 9 ? 80 : 0
+  const elapsed = g.tick - g.waveStart - gap
+  if (g.spawned < waveSize(g) && (!gap || elapsed >= 9 * wave.interval) && elapsed % wave.interval === 0) {
     const type = wave.pattern[g.spawned % wave.pattern.length]
     const stats = rules.wave.enemies[type]
     const scaling = waveScale(g, wave)
     const hp = stats.hp + Math.floor(g.spawned / wave.pattern.length) * wave.growth
-    const max = Math.max(1, Math.round(hp * scaling.healthScale))
+    const max = Math.max(1, Math.round(hp * scaling.healthScale * (g.light && g.depth === 6 ? 0.5 : 1)))
     const attack = Math.max(1, Math.round(stats.attack * scaling.areaScale))
-    g.units.push({ id: g.tick, type, i: start, to: g.next[start], p: 0, hp: max, max, attack })
+    const unit = { id: g.light ? ++g.serial : g.tick, type, i: start, to: g.next[start], p: 0, hp: max, max, attack }
+    if (g.light?.repeat) unit.unpaid = true
+    g.units.push(unit)
     g.spawned++
   }
   for (const u of g.units) {
+    if (u.task) continue
     if (u.stun > 0) {
       u.moving = false
       continue
@@ -314,18 +327,35 @@ export function step(g) {
   for (const h of g.party) fight(g, h, down.has(h))
   reap(g)
   tickTimers(g)
+  if (g.light) {
+    captureLight(g)
+    resolveLight(g, g.spawned === waveSize(g) && !g.units.length)
+  }
   g.tick++
-  if (!g.hp) g.phase = 'lost'
+  if (g.hp <= 0) g.phase = 'lost'
   else if (g.spawned === waveSize(g) && !g.units.length) {
+    if (g.light && g.depth === 9 && !g.light.open) return
+    if (g.light?.pins) {
+      if (!g.light.resolved) return
+      if (g.light.repeat) return prepareNextWave(g, true)
+      if (g.wave === 2) {
+        g.gates = { west: {}, east: {} }
+        g.cleared = true
+        g.phase = 'plan'
+        g.shots = []
+        saveCheckpoint(g)
+        return
+      }
+    }
     if (g.mode === 'journey' && g.wave + 1 === waves(g).length) onward(g)
     else prepareNextWave(g)
   }
 }
 
-function prepareNextWave(g) {
+function prepareNextWave(g, repeat = false) {
   g.phase = 'plan'
-  g.countdown = rules.wave.countdown
-  g.wave++
+  g.countdown = g.light ? 0 : rules.wave.countdown
+  if (!repeat) g.wave++
   g.epoch++
   g.spawned = 0
   g.shots = []
@@ -346,9 +376,10 @@ function prepareNextWave(g) {
 function fireTowers(g) {
   for (const t of g.towers) {
     if (t.building || t.ready > g.tick) continue
+    if (t.signal && !g.light?.sites.some(s => s.name === t.signal && s.powered)) continue
     const tx = x(t.i, g.width), ty = y(t.i, g.width)
     const u = g.units.find(
-      (u) => !u.locked && !u.structure && u.hp > (enemy(u).heroFinish ? 1 : 0) && near(u, tx, ty, range(t, g), g.width),
+      (u) => u.task !== 'officer' && u.task !== 'pin' && !u.locked && !u.structure && u.hp > (enemy(u).heroFinish ? 1 : 0) && near(u, tx, ty, range(t, g), g.width),
     )
     if (!u) continue
     const stats = towerStats(t)

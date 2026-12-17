@@ -156,7 +156,8 @@ export function pickEnemy(units, [a, b], zoom, hero, area, view = initial) {
     const scale = modelScale(enemy(u))
     const h = elevationOf(area, u, width)
     const [x0, y0] = view.project(...position(u, width), h)
-    const [x1, y1] = view.project(...position(u, width), h + 1.16 * scale)
+    const height = u.task === 'pin' ? 2.6 : 1.16 * scale
+    const [x1, y1] = view.project(...position(u, width), h + height)
     const radius = Math.max(8 / zoom, 12 * scale)
     const rx = radius + Math.abs(x1 - x0) / 2
     const ry = Math.max(radius, Math.abs(y1 - y0) / 2 + 6 * scale + 3 / zoom)
@@ -393,7 +394,7 @@ export function worldRegion(g, focus = null) {
     width: sectorWidth(g, depth),
     depth,
     area: areaAt(depth, g),
-    current: depth === g.frontier,
+    current: depth === (g.gates ? g.depth : g.frontier),
   }
 }
 

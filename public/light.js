@@ -1,0 +1,181 @@
+import { rules } from './config.js'
+import { cell, position } from './world.js'
+import { radius, capture } from './camp-map.js'
+import { station, halt } from './units.js'
+import { slowFactor } from './combat.js'
+
+const site = (name, a, b) => ({ name, a, b })
+const ring = (name, a, b) => ({ ...site(name, a, b), progress: 0, powered: false })
+export const hearths = [23, 15, 7]
+const winch = () => site('Winch', 19, 8)
+const yard = () => [ring('A', 7, 5), ring('B', 15, 15), ring('C', 25, 7)]
+
+function road(points) {
+  const tiles = []
+  let [a, b] = points[0]
+  for (const [x, y] of points) {
+    while (a !== x || b !== y) {
+      tiles.push(cell(a, b))
+      a += Math.sign(x - a)
+      b += Math.sign(y - b)
+    }
+  }
+  return [...tiles, cell(a, b)]
+}
+
+export function setupLight(g) {
+  const d = g.frontier
+  g.gold = Math.max(60, g.gold)
+  g.countdown = 0
+  g.discovered = 4
+  const l = g.light = { sites: [], location: ['rime', 'yard', 'ferry', 'lamp', 'blind'][d - 6] }
+  function device(a, b, type, signal) {
+    if (!rules.towers[type]) return
+    g.towers.push({ i: cell(a, b, g.width), type, level: Math.min(1, rules.towers[type].levels.length - 1), rangeBonus: 0, ready: g.tick, spent: 0, fixed: true, signal })
+  }
+  if (d === 6 || d === 10) {
+    g.savedLanes ??= {}
+    g.savedLanes[d] = road(d === 6
+      ? [[0,10],[4,10],[4,6],[16,6],[16,10],[8,10],[8,14],[22,14],[22,10],[30,10]]
+      : [[0,10],[6,10],[6,14],[19,14],[19,10],[30,10]])
+    l.sites = [winch()]
+  }
+  if (d === 7) {
+    l.sites = yard()
+    device(4, 9, 0, 'A')
+    device(15, 12, 1, 'B')
+    device(26, 11, 3, 'C')
+  }
+  if (d === 8) l.sites = [ring('Ferry', 15, 5)]
+  if (d === 9) {
+    l.sites = hearths.map((a, i) => site('Crank ' + (i + 1), a, 5))
+    l.lighter = 28
+  }
+  if (d === 10) {
+    g.hp = Math.max(3, g.hp)
+    l.pins = [3, 3, 3]
+    l.sites = [...hearths.map((a, i) => ring('ABC'[i], a, 5)), winch()]
+    device(24, 12, 1)
+  }
+}
+
+export function blockedSite(g, paths) {
+  if (!g.light) return
+  for (const s of g.light.sites)
+    if (paths[cell(s.a, s.b, g.width)] < 0) return 'Keep ' + s.name + ' reachable'
+  if (g.depth === 6 && [5,15].some(b => paths[cell(1,b,g.width)] < 0)) return 'Keep the officer shortcut open'
+  if (g.depth === 10 && [[1,5],[17,8]].some(([a,b]) => paths[cell(a,b,g.width)] < 0)) return 'Keep the patrol route open'
+  for (const u of g.units) if (u.task && paths[u.i] < 0) return 'Keep the patrol route open'
+}
+
+export function captureLight(g) {
+  const l = g.light
+  if (g.gates) return
+  if (g.depth === 9) l.lighter = Math.max(hearths[g.wave], l.lighter - 0.1)
+  for (const s of l.sites) {
+    if (s.progress == null || l.pins && s !== l.sites[g.wave]) continue
+    const inside = u => u.hp > 0 && Math.hypot(u.a - s.a, u.b - s.b) <= radius
+    const red = g.units.filter(u => u.task === 'bearer' && inside(u)).length
+    const teal = g.party.filter(h => h.active && !h.respawn && inside(h)).length
+    if (g.depth === 7 && !g.wave && g.phase === 'plan' && !s.powered && l.sites.some(f => f.powered)) continue
+    s.progress = Math.max(-capture, Math.min(capture, s.progress + Math.sign(teal - red)))
+    s.powered = !red && s.progress === capture
+  }
+}
+
+export function lightReady(g) {
+  if (g.gates) return 'The chains have fallen'
+  if (g.reward) return 'Choose a relic'
+  if (g.depth === 9 && g.light.lighter > hearths[g.wave]) return 'Wait for the lamplighter'
+  if (g.depth === 10 && !g.light.sites[g.wave].powered) return 'Light the marked hearth first'
+}
+
+export function startLight(g) {
+  const l = g.light
+  if (g.depth === 7 && g.wave) l.target = l.sites.find(s => s.powered)?.name
+  l.lift = 0
+  l.open = false
+  l.deadline = 0
+  l.resolved = false
+  l.clamp = 0
+  l.notice = ''
+}
+
+function bonusRunner(g, a, b) {
+  const i = cell(a, b, g.width)
+  const max = Math.ceil(rules.wave.enemies.runner.hp / (g.depth === 6 ? 2 : 1))
+  g.units.push({ id: ++g.serial, i, to: g.next[i], p: 0, type: 'runner', hp: max, max, unpaid: true })
+}
+
+function patrol(g, task, target, a, b) {
+  const max = task === 'officer' ? 65 : 42
+  g.units.push({ ...station(cell(a, b, g.width), g.width), type: 'guard', id: ++g.serial,
+    hp: max, max, task, goal: target.name, unpaid: !!g.light.repeat, lift: 0 })
+}
+
+export function movePatrols(g, travel) {
+  const l = g.light, t = g.tick - g.waveStart
+  if (g.depth === 6 && g.wave && !t) patrol(g, 'officer', l.sites[0], 1, g.wave === 3 ? 15 : 5)
+  if (g.depth === 7 && l.target && t === 160) patrol(g, 'bearer', l.sites.find(s => s.name === l.target), 0, 10)
+  if (g.depth === 10 && !t && g.wave) patrol(g, 'bearer', l.sites[g.wave], 1, 5)
+  if (g.depth === 10 && g.wave === 2 && t === 200) patrol(g, 'officer', l.sites[3], 17, 8)
+  if (g.depth === 8) {
+    const interval = rules.wave.lane.interval
+    if (t >= 3 * interval - 100 && (t + 100 - interval) % (2 * interval) === 0)
+      patrol(g, 'bearer', l.sites[0], 2, 5)
+  }
+  for (const u of g.units) {
+    if (!u.task || u.task === 'pin') continue
+    const s = l.sites.find(s => s.name === u.goal)
+    if (u.stun > 0) { u.lift = 0; u.moving = false; continue }
+    if (Math.hypot(s.a - u.a, s.b - u.b) > 0.1) {
+      travel(g, u, [s.a, s.b], 0.085 * slowFactor(u))
+    } else {
+      halt(u)
+      if (u.task === 'bearer') u.leave = s.progress === -capture
+      else if (++u.lift >= 120) {
+        for (let n = 0; n < (l.pins ? 4 : 6); n++) {
+          bonusRunner(g, l.pins ? 19 : 22, 10)
+          g.units.at(-1).pause = n * 6
+        }
+        u.leave = true
+        l.notice = 'Bypass open'
+      }
+    }
+  }
+  g.units = g.units.filter(u => !u.leave)
+}
+
+// Sample only after movement, damage and capture have all settled.
+export function resolveLight(g, finished) {
+  const l = g.light, t = g.tick - g.waveStart
+  if (g.depth === 9 && !l.open) {
+    const s = l.sites[g.wave]
+    const held = g.party.some(h => h.active && !h.respawn && h.type !== -1 && Math.hypot(h.a - s.a, h.b - s.b) <= radius)
+    if (!l.deadline && (finished || g.units.some(u => position(u, g.width)[0] >= s.a - 4))) l.deadline = g.tick + 300
+    if (l.deadline) {
+      l.lift++
+      g.units = g.units.filter(u => {
+        if (position(u, g.width)[0] < s.a) return true
+        if (!held) l.lift = 0
+        l.notice = held ? 'Crank held' : 'Lift reset'
+        return false
+      })
+      if (l.lift >= 160 || g.tick >= l.deadline) {
+        if (l.lift < 160) { g.hp--; l.notice = 'Forced shutter · −1 heart' }
+        l.open = true
+      }
+    }
+  }
+  if (!l.pins || l.resolved || t < 400) return
+  if (t === 400 && l.sites[g.wave].powered) {
+    l.clamp = g.tick + 200
+    g.units.push({ ...station(cell(hearths[g.wave], 6, g.width), g.width), task: 'pin',
+      type: 'guard', id: ++g.serial, max: 3, hp: l.pins[g.wave], unpaid: true })
+  }
+  if (g.tick < l.clamp && l.pins[g.wave]) return
+  l.resolved = true
+  l.repeat = !!l.pins[g.wave]
+  if (l.repeat) { g.hp = Math.max(0, g.hp - 1); l.notice = 'Pin held · −1 heart' }
+  g.units = g.units.filter(u => !u.task)
+}

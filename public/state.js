@@ -1,5 +1,6 @@
 import { rules, heroStats, saveHeroProgress, normalizeHeroProgress } from './config.js'
 import { newCamp, releaseRanger, retreatRanger } from './camp.js'
+import { setupLight, startLight } from './light.js'
 import { setupLane } from './lane.js'
 import { W, H, randomSeed, areaAt, sectorStart, sectorEnd, localTile, sectorOf, lanePath } from './world.js'
 import { routeFor } from './pathing.js'
@@ -92,6 +93,16 @@ function storedGame(state) {
   if (!Array.isArray(state.next) || state.next.length !== tiles ||
       !state.next.every(v => Number.isInteger(v) && v >= -1 && v < tiles)) return false
   if (!validCamp(state.camp)) return false
+  if (state.routeVersion !== undefined && (state.routeVersion !== 1 || state.mode !== 'journey' || state.frontier > 10)) return false
+  if (state.routeVersion && state.frontier >= 6) {
+    const l = state.light
+    if (!isRecord(l) || !Array.isArray(l.sites) ||
+        !l.sites.every(s => isRecord(s) && Number.isInteger(s.a) && Number.isInteger(s.b))) return false
+    if (state.frontier === 10 && (!Array.isArray(l.pins) || l.pins.length !== 3 ||
+        !l.pins.every(n => Number.isInteger(n) && n >= 0 && n <= 3))) return false
+    if (state.gates && (!isRecord(state.gates.east) || !isRecord(state.gates.west) ||
+        state.frontier !== 10 || l.pins.some(Boolean))) return false
+  }
   if (state.discovered !== undefined &&
       (!Number.isInteger(state.discovered) || state.discovered < 0 || state.discovered > 4)) return false
   if (state.firstCamp !== undefined && (!Number.isInteger(state.firstCamp) || state.firstCamp < 1)) return false
@@ -269,7 +280,7 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed()) {
   const area = mode === 'journey' ? areaAt(1) : mode
   const g = {
     mode, area, depth: mode === 'journey' ? 1 : depth, frontier: 1, width: W,
-    ...(mode === 'journey' ? { discovered: 0 } : {}),
+    ...(mode === 'journey' ? { discovered: 0, routeVersion: 1 } : {}),
     seed: seed >>> 0,
     party: [], heroProgress: {}, playerStats: {}, relics: [0, 0, 0], reward: false, allies: [], serial: 0, reviveAt: 0, cleared: false,
     phase: 'plan',
@@ -382,6 +393,7 @@ export function onward(g) {
     g.camp = newCamp(g)
   }
   g.gold += g.relics[2] * 20
+  if (g.routeVersion && g.frontier >= 6) setupLight(g)
   if (g.area === 'ruins') setupLane(g)
   g.next = routeFor(g, g.towers, sectorEnd(g), false)
   saveCheckpoint(g)
@@ -389,6 +401,10 @@ export function onward(g) {
 
 export function beginWave(g) {
   g.countdown = 0
+  if (g.light) {
+    startLight(g)
+    if (g.depth === 8) g.laneStart = g.tick
+  }
   g.waveStart = g.tick
   g.phase = 'play'
 }

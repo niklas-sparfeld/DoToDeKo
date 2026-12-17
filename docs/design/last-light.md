@@ -1,6 +1,12 @@
 # The last light
 
-Proposed Journey arc after [Timberwatch](../lore.md). Four lessons and a fifth encounter for the first boss. All numbers are starting values for playtesting. The journal passages below are drafts for the corresponding reveals.
+Journey route 1 continues after [Timberwatch](../lore.md). Older saves keep the endless cycle. The [journal](../../config/journal.json) contains the playable text. The passages below record the design drafts.
+
+## Playable route
+
+The first five lands teach building, siege and capture. The next five combine them. Take as long as needed between waves, press H to switch roles, then choose Ready. A dashed line marks the road. Only the marked red pennant can contest a ring. Right-click the exposed pin for basic attacks.
+
+The first version uses fixed road geometry with seeded terrain. At the cliff, a failed clamp repeats the same hearth without another payout. A successful return keeps all ten lands on the map. The two short branches on the Journey strip lead to shared gate previews. The rescue, escort and their rewards belong to the next arc.
 
 ```text
                                                            western refuge

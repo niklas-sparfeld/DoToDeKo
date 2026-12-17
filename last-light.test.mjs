@@ -1,0 +1,256 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { fresh, act, step, snapshotState, restoreState, preview } from './public/game.js'
+import { onward } from './public/state.js'
+import { cell, sectorStart, sectorEnd, buildableAt } from './public/world.js'
+import { station } from './public/units.js'
+import { walkRoute } from './public/pathing.js'
+import { towerLimit, chapter } from './public/expedition.js'
+import { rules, waveSize } from './public/config.js'
+import { impact } from './public/combat.js'
+
+function command(g, kind, data = {}, player = 1) {
+  assert.equal(act(g, { kind, ...data }, undefined, player), undefined)
+}
+function reach(depth, seed = 7) {
+  const g = fresh('journey', 1, seed)
+  g.discovered = 4
+  while (g.frontier < depth) {
+    delete g.camp
+    g.gold = 1
+    onward(g)
+    if (g.reward) command(g, 'relic', { slot: 1 })
+  }
+  return g
+}
+function tick(g, n) {
+  for (let i = 0; i < n; i++) step(g)
+}
+function reload(g) {
+  const copy = {}
+  assert.ok(restoreState(copy, JSON.parse(JSON.stringify(snapshotState(g)))))
+  return copy
+}
+function stand(g, a, b, player = 1) {
+  Object.assign(g.party.find(p => p.player === player), station(cell(a,b,g.width),g.width))
+}
+
+test('the route is versioned, preserves old cycles and keeps every site connected', () => {
+  const old = reach(5)
+  delete old.routeVersion
+  delete old.camp
+  for (let n = 0; n < 4; n++) onward(old)
+  assert.ok(old.camp)
+  assert.equal(old.light, undefined)
+  assert.equal(towerLimit(old), 3)
+  for (const seed of [0, 7, 42, 0xffffffff]) {
+    const g = reach(5, seed)
+    delete g.camp
+    for (let d = 6; d <= 10; d++) {
+      onward(g)
+      assert.equal(towerLimit(g), 4)
+      let at = sectorStart(g)
+      for (let n = 0; n < 651 && at !== sectorEnd(g); n++) at = g.next[at]
+      assert.equal(at, sectorEnd(g))
+      const paths = walkRoute(g)
+      for (const s of g.light.sites) {
+        const i = cell(s.a,s.b,g.width)
+        assert.ok(paths[i] >= 0, s.name)
+        assert.equal(buildableAt(g,i), false)
+      }
+      assert.equal(reload(g).depth,d)
+    }
+  }
+})
+
+test('Rime Cut waits for Ready and Frost spares officers even in splash', () => {
+  const g = reach(6)
+  tick(g, 500)
+  assert.equal(g.phase,'plan')
+  assert.equal(g.gold,60)
+  g.wave = 2
+  command(g,'start')
+  step(g)
+  const [officer, runner] = g.units
+  assert.equal(officer.task,'officer')
+  assert.equal(runner.max,10)
+  Object.assign(officer,station(runner.i,g.width))
+  impact(g,runner,rules.towers[3].levels[2])
+  assert.equal(runner.slow,40)
+  assert.equal(officer.hp,officer.max)
+  assert.equal(officer.slow,undefined)
+  Object.assign(officer,station(cell(19,8,g.width),g.width))
+  tick(g,60)
+  officer.stun = 2
+  step(g)
+  assert.equal(officer.lift,0)
+  tick(g,121)
+  assert.equal(g.units.filter(u => u.unpaid).length,6)
+})
+
+test('signal devices cannot be sold and a final blocking build names the ring', () => {
+  const g = reach(7)
+  command(g,'deploy',{type:-1})
+  assert.match(act(g,{kind:'sell',i:g.towers[0].i},undefined,1),/Fixed/)
+  stand(g,7,5)
+  tick(g,60)
+  assert.ok(g.light.sites[0].powered)
+  stand(g,23,10)
+  for (const [a,b] of [[6,5],[8,5],[7,4]]) g.towers.push({i:cell(a,b,g.width),type:0})
+  assert.match(preview(g,cell(7,6,g.width),0,g.party[0]),/Keep A/)
+})
+
+test('ferry commits once and shells the outer structure three times', () => {
+  const g = reach(8)
+  command(g,'start')
+  const target = g.units[0]
+  g.light.sites[0].progress = 60
+  const crew = { ...station(cell(15,10,g.width),g.width), type:'raider', hp:36, max:36, ready:0, crew:'approach' }
+  g.allies.push(crew)
+  step(g)
+  assert.equal(crew.crew,'cross')
+  g.light.sites[0].progress = -60
+  tick(g,120)
+  assert.equal(crew.shots,0)
+  assert.equal(target.hp,target.max * 0.7)
+})
+
+test('an unattended chute forces a shutter for exactly one heart', () => {
+  const g = reach(9)
+  tick(g,60)
+  command(g,'start')
+  for (let n = 0; n < 1200 && !g.wave; n++) step(g)
+  assert.equal(g.wave,1)
+  assert.equal(g.hp,4)
+  assert.equal(g.phase,'plan')
+})
+
+function bell(g) {
+  stand(g,g.light.sites[g.wave].a,5)
+  tick(g,60)
+  command(g,'start')
+  g.spawned = waveSize(g)
+  g.tick = g.waveStart + 399
+  tick(g,2)
+}
+test('a contested bell misses, dents persist and the return survives rejoining', () => {
+  let g = reach(10)
+  command(g,'deploy',{type:0})
+  stand(g,23,5)
+  tick(g,60)
+  command(g,'start')
+  g.spawned = waveSize(g)
+  g.tick = g.waveStart + 400
+  g.units.push({...station(cell(23,5,g.width),g.width), task:'bearer', goal:'A', type:'guard', hp:10})
+  step(g)
+  assert.equal(g.hp,4)
+  assert.equal(g.wave,0)
+  bell(g)
+  command(g,'attack',{id:g.units[0].id})
+  step(g)
+  assert.equal(g.light.pins[0],2)
+  g.party[0].target = null
+  tick(g,200)
+  assert.equal(g.hp,3)
+  for (let n = 0; n < 3; n++) {
+    bell(g)
+    g = reload(g)
+    command(g,'attack',{id:g.units[0].id})
+    tick(g,100)
+    assert.equal(g.light.pins[n],0)
+  }
+  g = reload(g)
+  assert.ok(g.gates)
+  command(g,'returnCamp')
+  assert.equal(g.depth,5)
+  assert.equal(g.frontier,10)
+  assert.equal(chapter(g),11)
+  assert.equal(towerLimit(g),4)
+  for (const type of ['east','west']) command(g,'scout',{type})
+  command(g,'departGate',{type:'east'})
+  assert.ok(act(g,{kind:'departGate',type:'west'},undefined,2))
+  g = reload(g)
+  assert.equal(g.outing,'east')
+  command(g,'returnCamp')
+  command(g,'departGate',{type:'west'})
+  assert.ok(g.gates.east.visited && g.gates.west.visited)
+})
+
+test('the boss entry restores three hearts and the same purse', () => {
+  const g = reach(9)
+  g.hp = g.gold = 1
+  onward(g)
+  g.hp = g.gold = 0
+  g.phase = 'lost'
+  command(g,'reset')
+  assert.equal(g.hp,3)
+  assert.equal(g.gold,60)
+})
+
+test('each hero can clear all three pins with a rear defence and concede the winch', () => {
+  for (const type of [0,1,2]) {
+    const g = reach(10)
+    command(g,'deploy',{type:-1})
+    for (const [a,b,t] of [[22,8,3],[23,8,1],[26,8,0],[27,12,0]]) {
+      command(g,'build',{i:cell(a,b,g.width),type:t})
+    }
+    tick(g,80)
+    command(g,'redeploy')
+    command(g,'deploy',{type})
+    for (let n = 0; n < 3; n++) {
+      const s = g.light.sites[n]
+      command(g,'move',{i:cell(s.a,s.b,g.width)})
+      tick(g,400)
+      command(g,'start')
+      for (let k=0;k<1100 && g.phase === 'play';k++) {
+        const foe = g.units.find(u => u.task === 'pin' || u.task === 'bearer' && Math.abs(u.a-s.a) < 1.8)
+        if (foe && !g.party[0].target) command(g,'attack',{id:foe.id})
+        step(g)
+      }
+      assert.equal(g.light.pins[n],0,JSON.stringify([type,n,g.hp,g.phase,g.light]))
+    }
+    assert.ok(g.gates)
+  }
+})
+
+test('two friendly roles capture at one rate and a red presence suspends the device', () => {
+  const g = reach(7)
+  command(g,'deploy',{type:-1})
+  command(g,'deploy',{type:1},2)
+  for (const seat of [1,2]) stand(g,7,5,seat)
+  tick(g,59)
+  assert.equal(g.light.sites[0].progress,59)
+  step(g)
+  assert.ok(g.light.sites[0].powered)
+  g.units.push({...station(cell(7,5,g.width),g.width),task:'bearer',goal:'A',hp:30,type:'guard'})
+  step(g)
+  assert.equal(g.light.sites[0].powered,false)
+  assert.equal(g.light.sites[0].progress,60)
+  g.units = []
+  step(g)
+  assert.equal(g.light.sites[0].powered,true)
+})
+
+test('repeat runners have no bounty and the landing decision can be declined', () => {
+  const g = reach(10)
+  command(g,'deploy',{type:1})
+  g.light.repeat = true
+  stand(g,23,5)
+  tick(g,60)
+  command(g,'start')
+  step(g)
+  assert.ok(g.units[0].unpaid)
+  const gold = g.gold
+  g.units[0].hp = 0
+  step(g)
+  assert.equal(g.gold,gold)
+  const f = reach(8)
+  command(f,'start')
+  const crew = {...station(cell(15,10,f.width),f.width), type:'raider', hp:36, max:36, ready:0, crew:'approach'}
+  f.allies.push(crew)
+  step(f)
+  assert.equal(crew.crew,null)
+  f.light.sites[0].progress = 60
+  tick(f,10)
+  assert.ok(crew.a < 15)
+})

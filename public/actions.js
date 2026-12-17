@@ -3,13 +3,14 @@ import {
   loadHeroProgress, saveHeroProgress,
 } from './config.js'
 import { heroesAvailable, towerLimit, levelLimit, pending, ruinTile } from './expedition.js'
+import { blockedSite, lightReady } from './light.js'
 import { campAction, newCamp } from './camp.js'
 import { damage, near } from './combat.js'
 import {
   W, H, x, y, cell, position, sectorStart, sectorEnd, specialAt, buildableAt, laneAt,
 } from './world.js'
 import { routeFor, walkRoute, closestGround, stepLength } from './pathing.js'
-import { halt, revive } from './units.js'
+import { halt, revive, station } from './units.js'
 import { reap } from './rewards.js'
 import { addPing } from './ping.js'
 import {
@@ -90,8 +91,10 @@ export function preview(g, i, type = 0, builder, ignoreOrder) {
   const towers = [...g.towers, { i, type }]
   const next = routeFor(g, towers, sectorEnd(g), false)
   const start = sectorStart(g)
-  if (next[start] < 0 || g.units.some((u) => next[u.to] < 0)) return 'Keep a path open'
+  if (next[start] < 0 || g.units.some((u) => !u.task && next[u.to] < 0)) return 'Keep a path open'
   const paths = walkRoute(g, sectorEnd(g), towers)
+  const blocked = blockedSite(g, paths)
+  if (blocked) return blocked
   for (const h of g.party) if (h.active && !h.respawn) {
     if (paths[h.i] < 0 || paths[h.to] < 0 || (h.destination && paths[cell(...h.destination, g.width)] < 0))
       return 'Keep ' + heroStats(h).name + ' connected'
@@ -116,6 +119,8 @@ export function planPreview(g, i, type = 0, builder) {
   const next = routeFor(g, towers, sectorEnd(g), false)
   if (next[sectorStart(g)] < 0) return 'Keep a path open'
   const paths = walkRoute(g, sectorEnd(g), towers)
+  const blocked = blockedSite(g, paths)
+  if (blocked) return blocked
   for (const h of g.party) if (h.active && !h.respawn) {
     if (reserved.has(h.i) || reserved.has(h.to)) continue
     const goal = h.destination && cell(...h.destination, g.width)
@@ -151,6 +156,7 @@ function manage(g, kind, i, selection, builder) {
     const [tile, type, level] = entry
     const t = remaining.get(tile)
     if (!t || t.type !== type || t.level !== level) return 'Selection changed'
+    if (t.fixed) return 'Fixed signal device'
     remaining.delete(tile)
     towers.push(t)
   }
@@ -175,6 +181,14 @@ function manage(g, kind, i, selection, builder) {
   }
 }
 
+function travelToGate(g, offset) {
+  const tile = sectorStart(g, 5) + W + offset * g.width
+  for (const p of g.party) {
+    p.orders = []
+    Object.assign(p, station(tile, g.width))
+  }
+}
+
 export function act(
   g,
   { kind, mode, input, i, selection, type = 0, a, b, id, slot = 0, queue = false, nearest = false, paused, self: selfCast = false },
@@ -187,10 +201,34 @@ export function act(
     g.paused = typeof paused === 'boolean' ? paused : !g.paused
     return
   }
+  if (g.gates && kind === 'returnCamp' && (g.depth !== 5 || g.outing)) {
+    g.area = 'camp'
+    g.depth = 5
+    delete g.outing
+    g.light.location = 'timberwatch'
+    travelToGate(g, 0)
+    saveCheckpoint(g)
+    return
+  }
+  if (g.gates && g.depth === 5 && !g.outing && ['west', 'east'].includes(type)) {
+    const gate = g.gates[type]
+    if (kind === 'scout') {
+      gate.scouted = true
+      return
+    }
+    if (kind === 'departGate' && gate.scouted) {
+      g.outing = g.light.location = type
+      gate.visited = true
+      travelToGate(g, type === 'west' ? -7 : 7)
+      return
+    }
+  }
   if (kind === 'start') {
     if (g.phase === 'lost') return 'Round over'
     if (g.camp) return 'No wave to start'
     if (g.phase !== 'plan') return 'Wave already started'
+    const error = g.light && lightReady(g)
+    if (error) return error
     beginWave(g)
     return
   }
@@ -293,6 +331,7 @@ export function act(
     if (g.phase !== 'play') return 'Hero unavailable'
     const error = attackError(g, id)
     if (error) return error
+    if (h.type === -1 && g.units.find(u => u.id === id)?.task === 'pin') return 'A hero must break the pin'
     if (queue && busy(h)) return enqueue(h, { kind, id })
     h.orders = []
     halt(h)
@@ -450,9 +489,9 @@ function pullTarget(g, u, point, tiles) {
 function applyHits(g, h, spell, hits, center) {
   const bonus = item(h)
   for (const u of hits) {
-    if (u.locked || !(u.hp > 0)) continue
+    if (u.task === 'pin' || u.locked || !(u.hp > 0)) continue
     if (spell.attack || spell.magic) damage(u, spell, bonus, 'hero', { player: h.player, source: 'self' })
-    if (u.locked || !(u.hp > 0)) continue
+    if (!(u.hp > 0)) continue
     if (!u.structure) {
       if (spell.stun > 0) u.stun = Math.max(u.stun ?? 0, Math.round(spell.stun))
       if (spell.slow > 0 && spell.slowTicks > 0) {
@@ -466,7 +505,7 @@ function applyHits(g, h, spell, hits, center) {
     }
   }
   if (spell.pull > 0)
-    for (const u of hits) if (!u.structure && !u.locked && u.hp > 0) pullTarget(g, u, center, spell.pull)
+    for (const u of hits) if (!u.task && !u.structure && !u.locked && u.hp > 0) pullTarget(g, u, center, spell.pull)
 }
 
 function applySelf(g, h, spell, center) {

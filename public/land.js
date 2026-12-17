@@ -168,8 +168,8 @@ function createLand(seed) {
 }
 
 const landMaps = new WeakMap()
-function getLand(seed, area, depth, savedLane) {
-  const map = sectorMap(seed, area, depth, savedLane)
+function getLand(seed, area, depth, savedLane, routeVersion) {
+  const map = sectorMap(seed, area, depth, savedLane, routeVersion)
   let land = landMaps.get(map)
   if (!land) {
     land = createLand(map.seed)
@@ -238,8 +238,8 @@ function sunkenTrack(b, r, zStart, zDepth, count) {
   }
 }
 
-export function landscape(area, depth = 1, seed = 0, savedLane, site) {
-  const { map, land } = getLand(seed, area, depth, savedLane)
+export function landscape(area, depth = 1, seed = 0, savedLane, site, routeVersion) {
+  const { map, land } = getLand(seed, area, depth, savedLane, routeVersion)
   const { meadow, rise, tileGrid } = land
   const batches = []
   const groveTiles = map.tree
@@ -706,8 +706,8 @@ function gridLines(ground, lane) {
   return lines
 }
 
-export function turf(towers, area, seed = 0, depth = 1, savedLane) {
-  const { map, land } = getLand(seed, area, depth, savedLane)
+export function turf(towers, area, seed = 0, depth = 1, savedLane, routeVersion) {
+  const { map, land } = getLand(seed, area, depth, savedLane, routeVersion)
   const mesh = new Batch()
   const ground = grassland(mesh, towers, map, land)
   return { mesh, ground, lines: gridLines(ground, map.lane) }

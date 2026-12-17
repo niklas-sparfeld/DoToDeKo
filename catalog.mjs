@@ -35,7 +35,7 @@ function check(path, obj, schema) {
 export function validate(config) {
   check('config', config, {
     towers: (v) => list(v, 4),
-    journal: v => list(v, 5) && v.length === 5,
+    journal: v => list(v, 11) && v.length === 11,
     terrain: Array.isArray,
     wave: record,
     loadouts: record,
@@ -60,7 +60,8 @@ export function validate(config) {
       levels: (v) => list(v, 9),
     })
     t.levels.forEach((s, j) =>
-      check('tower ' + i + ' level ' + j, s, { ...hit, cost: positive, radius }),
+      check('tower ' + i + ' level ' + j, s, { ...hit, cost: positive, radius,
+        slow: v => v === undefined || percent(v), slowTicks: v => v === undefined || positive(v) }),
     )
   })
   check('wave', wave, {

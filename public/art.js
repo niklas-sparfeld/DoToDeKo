@@ -6,6 +6,7 @@ import { playerRoute } from './pathing.js'
 import { aim, ghostBlocked } from './actions.js'
 import { buildTime } from './state.js'
 import { half, pixels, project, pickEnemy, heroPlates } from './camera.js'
+import { drawLight } from './light-ui.js'
 import { battlefield } from './scene.js'
 import { worldMap, worldOverlay } from './mapart.js'
 const worldCanvas = document.querySelector('#world')
@@ -98,6 +99,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, lab
     draw()
     c.globalAlpha = previous
   }
+  drawLight(c, g, view, ring, z)
   const playingHero = Number.isInteger(tool) || tool === 'move'
   if (hro.active && !hro.respawn && (hro.type === -1 || (playingHero && hro.orders.length))) {
     const orders = [...hro.orders]

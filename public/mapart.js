@@ -676,7 +676,7 @@ export function surroundingWoods(g) {
   }
   for (const region of regions) {
     const depth = region.depth
-    const map = sectorMap(g.seed ?? 0, region.area, depth, g.savedLanes?.[depth])
+    const map = sectorMap(g.seed ?? 0, region.area, depth, g.savedLanes?.[depth], g.routeVersion)
     const blocks = Math.max(1, Math.round(region.width / W))
     for (let block = 0; block < blocks; block++) {
       const baseU = region.x + block * W

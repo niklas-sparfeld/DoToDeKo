@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js'
 import { Batch, body, limb, tower } from './voxels.js'
+import { hearths } from './light.js'
 import { ruinSite } from './expedition.js'
 import { clearing, rangerView } from './camp-scene.js'
 import { landscape, nightMist, turf } from './land.js'
@@ -201,7 +202,7 @@ export function battlefield(canvas) {
         group.ghosts = new T.Group()
         group.grid = new T.LineSegments(new T.BufferGeometry(), gridMaterial)
         group.add(group.forts, group.ghosts, group.grid)
-        const { batches, portal, sides, ends } = landscape(area, mapDepth, g.seed, g.savedLanes?.[mapDepth], ruinSite(g, mapDepth))
+        const { batches, portal, sides, ends } = landscape(area, mapDepth, g.seed, g.savedLanes?.[mapDepth], ruinSite(g, mapDepth), g.routeVersion)
         const width = sectorWidth(g, depth)
         for (const batch of batches) {
           const geometry = batch.geometry()
@@ -254,7 +255,7 @@ export function battlefield(canvas) {
           group.turf.removeFromParent()
           group.turf.geometry.dispose()
         }
-        const { mesh, ground, lines } = turf(localTowers, area, g.seed, mapDepth, g.savedLanes?.[mapDepth])
+        const { mesh, ground, lines } = turf(localTowers, area, g.seed, mapDepth, g.savedLanes?.[mapDepth], g.routeVersion)
         group.ground = ground
         group.grid.geometry.dispose()
         group.grid.geometry = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(lines, 3))
@@ -266,7 +267,7 @@ export function battlefield(canvas) {
     for (const [depth, group] of terrainGroups) {
       if (group.entrance) group.entrance.visible = depth === g.frontier
       if (group.exit) group.exit.visible = depth === 1
-      if (group.portal) group.portal.visible = depth === g.frontier
+      if (group.portal) group.portal.visible = depth === g.frontier && !g.light?.pins
     }
   }
   // Reuse transient meshes. Animation and targeting never allocate GPU buffers per frame.
@@ -432,14 +433,81 @@ export function battlefield(canvas) {
       flag.rotation.y = 0.16 * Math.sin(time * 3.2 + p.player * 0.9)
     }
   }
+  function lightWorks(g, time) {
+    const l = g.light
+    if (!l) return
+    const iron = '#394559', brass = '#db994a', flame = '#ffdb72'
+    const block = (color, ...args) => put(pixel, paint(color), ...args)
+    if (g.frontier >= 9 && terrainGroups.has(9)) {
+      const offset = regionX(9, g.frontier, g)
+      block('#90633f', offset + 16, 0.06, 5, 25, 0.11, 1.4)
+      for (const [i,a] of hearths.entries()) {
+        block(brass, offset+a, 0.32, 5, 0.8, 0.55, 0.8)
+        if (g.frontier > 9 || i < g.wave || i === g.wave && l.open)
+          block(flame, offset+a, 0.83, 5, 0.46, 0.45+Math.sin(time*8)*0.1, 0.46)
+      }
+      if (g.depth === 9) character({ a: l.lighter, b: 5, type: 'raider', moving: l.lighter > hearths[g.wave] }, false, time, g, true)
+    }
+    if (!terrainGroups.has(g.frontier)) return
+    if (g.depth === 6) {
+      block('#75cdec', 12, 0.55, 8, 2.4, 0.15, 1.5)
+      for (let i = 0; i < 6; i++) spark(12+Math.sin(i)*0.4,0.65+(time+i*0.3)%0.4,8+Math.cos(i)*0.3,0.12,'#dcfcff')
+    }
+    if (g.depth === 8) {
+      block('#347d91', 15, 0.03, 7, 24, 0.04, 2)
+      block('#946649', 15, 0.11, 5, 3.2, 0.2, 2.4)
+      block('#bc9256', 16, 0.12, 7, 0.7, 0.16, 3.6)
+      const crew = g.allies.find(u => u.crew === 'cross')
+      block('#704836', 15, 0.13, crew?.b ?? 8.3, 1.1, 0.22, 1.6)
+      block(iron, 15, 0.65, 5, 1.6, 0.42, 0.42)
+    }
+    for (const s of l.sites) {
+      const base = elevationAt(g,cell(s.a,s.b,g.width))
+      if (s.progress != null) put(pingModel(s.powered ? '#5ff1cd' : s.progress < 0 ? '#ff5346' : brass),lit,s.a,base,s.b)
+      if (s.name === 'Winch') {
+        for (const side of [-1,1]) block(iron,s.a+side*0.52,base+0.4,s.b,0.2,0.85,0.5)
+        block(brass,s.a,base+0.62,s.b,1.3,0.46,0.46)
+      }
+    }
+    if (!l.pins) return
+    for (let k = 0; k < 15; k++)
+      block(k%2 ? '#645e58' : '#736b64', -0.75, 0.4, 3+k, 1.4, 3+Math.sin(k*17), 1.15)
+    for (const b of [5.5,6.5]) block(iron,15,0.62,b,20,0.18,0.16)
+    const phase = g.phase === 'play' ? Math.min(1,(g.tick-g.waveStart)/400) : 0
+    const a = hearths[g.wave] + (g.gates ? 0 : (1-phase)*Math.sin(phase*Math.PI*4)*3)
+    const hood = model('snuffer', b => {
+      for (let i=0; i<5; i++) b(0, i*9, 0, 62-i*8, 9, 50-i*6, i === 1 ? brass : iron)
+      for (const side of [-1,1]) b(0, 12, side*24, 40, 6, 5, '#ff762b')
+      b(0,45,0,9,10,9,brass)
+    })
+    put(hood,lit,a,0.7,6).rotation.z = g.gates ? 0.32 : 0
+    for (const [i,n] of l.pins.entries()) if (n) {
+      const pin = block(l.clamp && i === g.wave ? '#fff7ab' : brass, hearths[i], 1.55, 6, 0.32, 2.1, 0.32)
+      pin.rotation.z = (3-n)*0.38
+    }
+    for (let i=0; i<22; i++)
+      block(i%2 ? brass : iron, a+i*0.58, g.gates ? 0.24 : 1.35, 6, 0.55, 0.21, 0.28)
+  }
   function drawWorld(g, time, view, pov) {
+    lightWorks(g, time)
     for (const u of [...g.units, ...g.allies]) {
       const friendly = g.allies.includes(u)
       if (u.structure) {
         landmark(u, friendly, time)
         continue
       }
+      if (u.task === 'pin') continue
       character(u, false, time, g, friendly)
+      const [a,b] = position(u,g.width)
+      const base = elevationAt(g,u.i)
+      if (u.task === 'bearer') put(pingModel('#ff4343'),lit,a,base,b)
+      if (u.task === 'officer') for (let i=-2; i<=2; i++)
+        put(pixel,paint(i%2 ? '#ffdd91' : '#a93135'),a+i*0.19,base+0.67-Math.abs(i)*0.04,b,0.2,0.14,0.8)
+      if (u.slowTicks > 0) for (let i=0; i<4; i++) {
+        const d = 0.18+i*0.17, side = i%2 ? 0.1 : -0.1, angle = u.facing ?? 0
+        put(pixel,paint('#ffffff'),a-d*Math.sin(angle)+side*Math.cos(angle),base+0.08,
+          b-d*Math.cos(angle)-side*Math.sin(angle),0.11,0.04,0.18).rotation.y = angle
+      }
     }
     for (const actor of g.party) {
       if (!actor.active || actor.respawn || actor.type === 'ranger') continue

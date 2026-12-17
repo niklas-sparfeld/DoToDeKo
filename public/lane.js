@@ -45,7 +45,7 @@ export function cleanLane(g) {
         awardXp(g, stats.xp ?? 0, a, b)
         awardLaneGold(g, stats.reward ?? 0)
       }
-      if (side === g.allies && !u.structure) {
+      if (side === g.allies && !u.structure && !u.crew) {
         const [a, b] = position(u, g.width)
         const champion = g.units.find(v => v.type === 'champion' && v.hp > 0)
         const reach = rules.loadouts.leveling.xpRange ?? 12
@@ -86,12 +86,35 @@ function strike(g, u, target, attack, friendly) {
     color: friendly ? '#64ffe6' : '#ff526e', siege: true, life: 4 })
 }
 
+// The crew commits once at the landing, even if the flag changes mid-crossing.
+function ferry(g, u) {
+  if (u.crew === 'approach' && u.a <= 15) {
+    u.crew = g.light.sites[0].powered ? 'cross' : null
+    u.shots = 3
+  }
+  if (!u.crew) return false
+  if (u.crew === 'approach') u.a = Math.max(15, u.a - 0.065)
+  else if (u.b > 5) u.b = Math.max(5, u.b - 0.065)
+  else if (g.tick >= u.ready) {
+    const target = g.units.find(v => v.structure && !v.locked && v.hp > 0)
+    if (target) {
+      target.hp = Math.max(0, target.hp - target.max / 10)
+      g.shots.push({ from: [u.a, u.b], target: [target.a, target.b], color: '#ffc34d', life: 8 })
+      u.ready = g.tick + 20
+      if (!--u.shots) u.hp = 0
+    }
+  }
+  u.i = u.to = cell(u.a, u.b, g.width)
+  return true
+}
+
 function push(g, side, foes, direction) {
   const l = rules.wave.lane
   const offset = 0
   const right = offset + W - 1
   for (const u of side) {
-    if (u.hp <= 0 || u.structure === 'Nexus' || u.type === 'champion') continue
+    if (u.task || u.hp <= 0 || u.structure === 'Nexus' || u.type === 'champion') continue
+    if (u.crew && ferry(g, u)) continue
     if (u.stun > 0) {
       u.moving = false
       continue
@@ -134,6 +157,7 @@ export function fightLane(g) {
   if (elapsed >= 0 && elapsed % l.interval === 0) {
     // A growing vanguard breaks the stalemate if the hero stays home.
     const wave = elapsed / l.interval
+    if (g.light && wave % 2) g.allies.push({ ...fighter(g, 29, 10, l.creepHP), id: ++g.serial, crew: 'approach' })
     if (wave >= l.guardStart) {
       const hp = Math.min(l.guardMax, l.guardHP + (wave - l.guardStart) * l.guardGrowth)
       g.units.push({ ...fighter(g, offset + 1, 10, hp, 'guard'), id: ++g.serial })

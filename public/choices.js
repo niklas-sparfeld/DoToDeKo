@@ -81,8 +81,7 @@ export function inspect(g, i) {
       tower.name + ' Lv ' + (t.level + 1),
       access(tower),
       stats({ ...towerStats(t), range: range(t, g) }),
-      upgradeLabel(g, t),
-      'Sell ' + refund(g, t) + 'g',
+      t.fixed ? 'Fixed device' : upgradeLabel(g, t) + ' · Sell ' + refund(g, t) + 'g',
     ].join(' · ')
   }
   const tile = specialAt(g, i)

@@ -15,7 +15,7 @@
     "title": "The Old Foundry", "day": 12, "site": "Ivy-covered forge",
     "text": "The iron doors took six of us to shift. Inside, a row of moulds lay ready for the pour. Our smith pressed clay into one and held the casting against a tower joint. A perfect fit.\n\nOn the workbench, in a hand still legible beneath the soot, someone had written three names. Rowan. Vela. Bram.",
     "reward": "Level III upgrades", "hint": "Reinforce your strongest positions before the last wave.",
-    "towers": 4, "levels": 3, "scale": 1
+    "towers": 3, "levels": 3, "scale": 1
   },
   {
     "title": "The Sunken Road", "day": 18, "site": "The last Wardens",
@@ -26,5 +26,53 @@
     "title": "Timberwatch", "day": 23, "site": "Smoke on the ridge",
     "text": "Bram recognised the bells before we saw the smoke. Three quick strokes, a pause, then three more. He dropped his pack and ran.\n\nWe caught up with him at the broken gate. Across the courtyard an old man was still pulling on the bell rope. Bram shouted a single word above the din. “Father!”\n\nFor a long while neither of them let go of the rope. Then the old man put Bram’s hand against the wall. “Feel that?” Between strokes, something in the hill was pulling back.",
     "reward": "Hold the courtyard", "hint": "Join teal. Capture flags A, B and C. Each earns one point per second. First to 60 wins."
+  },
+  {
+    "title": "Rime Cut",
+    "day": 26,
+    "site": "The spring",
+    "text": "I went down the steps on my back. By the time Bram hauled me up, our smith was on her knees beside the spring with her cheek against the pipe.\n\n“Here,” she said. A little fan of ice grew from a split in the brass. She took a good collar out of her bag and asked for a chisel.",
+    "reward": "Frost tower",
+    "hint": "Pair Frost with Ember at the bend. Send a hero after the striped shield at the winch."
+  },
+  {
+    "title": "The Halyards",
+    "day": 29,
+    "site": "The timber yard",
+    "text": "I pulled the blue cord and nearly lost my teeth to a crossbow coming up through the floor.\n\nUnder the handles I found those three names again. Bram’s father measured the gaps with his fingers. “I marked them out on the bench first. Look how little room they took up.”",
+    "reward": "Three signal towers",
+    "hint": "Follow each rope to its tower. Wind the road through its range twice. Intercept the red pennant before it reaches your flag."
+  },
+  {
+    "title": "The Ferry Bell",
+    "day": 32,
+    "site": "Far bank",
+    "text": "I could see our cook through the firing slit. He was a small brown speck beside the kettle. I walked round the tower twice looking for a slit facing the other way.\n\nBeside the ferry chain a thinner line ran uphill. I wiped the green off its tag with my sleeve. DOUSE ALL.",
+    "reward": "Ferry gun crews",
+    "hint": "Raise the flag before the crew reaches the landing. Leave a tower at home while you cross."
+  },
+  {
+    "title": "The Lamp House",
+    "day": 35,
+    "site": "The lever room",
+    "text": "The cups tipped together. A line of oil ran over the lip of the table onto my boots.\n\n“They were following the fires,” the old man said. “Right up to the doors where we’d put the children.”\n\nI asked how many people were still outside when he pulled the lever. He got a rag and started on my boots.",
+    "reward": "Three lit hearths",
+    "hint": "Move your towers ahead of the lamplighter. Stand by the crank to save progress when a runner slips through."
+  },
+  {
+    "title": "The Blind End",
+    "day": 36,
+    "site": "The cliff",
+    "text": "The tracks turn back on themselves at the rock. I found a little iron hood on the windowsill, just big enough to drop over a candle. Then its shadow went across the whole room.\n\nSomething below us drew breath. All three flames lay flat.",
+    "reward": "The last watchfire",
+    "hint": "Hold the lit ring at the bell. While the hood is caught, hit the bright pin three times with your hero."
+  },
+  {
+    "title": "Timberwatch",
+    "day": 37,
+    "site": "Beyond the wall",
+    "text": "We came home to a draught blowing straight through the courtyard. All the old man’s papers were up against the eastern door. Through the western one I could see a house with a crooked upper window.\n\nI knew the patch of yellow glass in the corner. As a little girl I used to stand on a chair and look through it to make the whole forest gold.",
+    "reward": "Both refuge roads",
+    "hint": "Return to Timberwatch. Scout either gate. The other stays open."
   }
 ]
