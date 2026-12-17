@@ -4,7 +4,7 @@ import {
 } from './config.js'
 import { areaName, pending, towerLimit } from './expedition.js'
 import { choices, towerDescription, skillLabel } from './choices.js'
-import { towerInfo } from './towerInfo.js'
+import { towerInfo, renderTowerInfo } from './towerInfo.js'
 import { towerTotals } from './actions.js'
 import { buildingCap, builtBuilds } from './state.js'
 import { near } from './combat.js'
@@ -291,14 +291,10 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       $('upgrade').setAttribute('aria-label', 'Upgrade (Q) · ' + price)
       $('sell').disabled = !online || !inRange
       $('refund').textContent = '+' + sale + 'g'
-      const count = app.selected.length
-      $('selectionTitle').textContent = count === 1 ? 'Tower info' : count + ' towers · ' + price
+      renderTowerInfo($('towerInfo'), towerInfo(g, app.selected), towerIcons)
       const hint = !cost ? '' : !inRange ? 'Move closer to upgrade'
         : g.gold < cost ? 'Need ' + (cost - g.gold) + ' more gold' : ''
-      for (const id of ['towerInfo', 'upgradeInfo']) {
-        const info = towerInfo(g, app.selected, id === 'upgradeInfo') + (hint ? '\n' + hint : '')
-        if ($(id).textContent !== info) $(id).textContent = info
-      }
+      $('upgradeHint').textContent = hint
       $('sell').title = inRange
         ? 'Sell ' + app.selected.length + ' for ' + sale + ' gold'
         : 'Move a builder within ' + rules.wave.buildRange + ' tiles to sell'

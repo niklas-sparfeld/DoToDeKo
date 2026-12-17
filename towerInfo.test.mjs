@@ -8,21 +8,25 @@ configure(readCatalog())
 const watch = { type: 0, level: 0, rangeBonus: 0.6 }
 
 test('selection and upgrade preview use effective range and seconds', () => {
-  const info = towerInfo({}, [watch])
-  assert.match(info, /Watchtower · Lv 1 · Upgrade 8g/)
-  assert.match(info, /Attack 3 · Range 3.8 · Interval 0.6s/)
-  const preview = towerInfo({}, [watch], true)
-  assert.match(preview, /Attack 3 → 5 · Range 3.8 → 4.3 · Interval 0.6 → 0.55s/)
+  const [info] = towerInfo({}, [watch])
+  assert.equal(info.name, 'Watchtower')
+  assert.equal(info.level, 1)
+  assert.equal(info.cost, 8)
+  assert.deepEqual(info.stats, [
+    { label: 'Attack', value: 3, after: 5, unit: '' },
+    { label: 'Range', value: 3.8, after: 4.3, unit: '' },
+    { label: 'Attack interval', value: 0.6, after: 0.55, unit: 's' },
+  ])
 })
 
 test('mixed groups show changes only for eligible towers', () => {
   const ember = { ...watch, type: 1 }
-  const max = { ...watch, level: 2 }
-  const preview = towerInfo({}, [ember, ember, max], true)
-  assert.match(preview, /2× Ember · Lv 1 → 2/)
-  assert.match(preview, /Magic 8 → 13 .*Radius 1.6 → 1.9/)
-  assert.match(preview, /Watchtower · Lv 3 · Max level/)
-  const locked = towerInfo({ discovered: 1 }, [watch], true)
-  assert.match(locked, /Next level locked/)
-  assert.doesNotMatch(locked, /→/)
+  const [pair, max] = towerInfo({}, [ember, ember, { ...watch, level: 2 }])
+  assert.equal(pair.count, 2)
+  assert.deepEqual(pair.stats[0], { label: 'Magic', value: 8, after: 13, unit: '' })
+  assert.deepEqual(pair.stats[2], { label: 'Splash radius', value: 1.6, after: 1.9, unit: '' })
+  assert.equal(max.status, 'Max level')
+  const [locked] = towerInfo({ discovered: 1 }, [watch])
+  assert.equal(locked.status, 'Next level locked')
+  for (const group of [locked, max]) assert.ok(group.stats.every(s => s.after === null))
 })

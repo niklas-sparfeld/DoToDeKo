@@ -1475,15 +1475,51 @@ button.plain {
   border-bottom: 1px solid var(--brass);
   font: 600 12px/1.45 system-ui;
 }
-#towerInfo, #upgradeInfo { white-space: pre-line }
-#selectionTitle {
-  display: block;
+#towerInfo section + section { margin-top: 8px }
+#towerInfo strong {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+#towerInfo strong span + span { color: #fff0cd }
+#towerInfo strong b { color: #b7d8e5 }
+#towerInfo small { margin: 0 0 0 auto; font-size: inherit; color: var(--gold) }
+#towerInfo svg { display: block; margin: 0; width: 19px; height: 19px }
+#towerInfo section > div {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 3px;
+}
+#towerInfo div > span {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 4px 0;
+  background: #0b151abf;
+  border: 1px solid #485452;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+}
+#towerInfo section { position: relative }
+#towerInfo div > span:focus-visible::after {
+  content: attr(title);
+  position: absolute;
+  inset: 0 0 auto;
+  background: #12212b;
+  text-align: center;
   color: var(--gold);
-  font-size: 14px;
 }
-#upgradeInfo {
-  display: none;
-  color: #c7efa2;
+#towerInfo em { display: none; color: #b4ed8c; font-style: normal }
+.commands:has(#upgrade:is(:hover, :focus-visible)) #towerInfo em { display: inline }
+.commands:has(#upgrade:is(:hover, :focus-visible)) #towerInfo div em { display: block }
+#towerInfo div b { text-align: center }
+#upgradeHint { color: #ffc195 }
+@media (max-width: 900px), (max-height: 490px) {
+  #towerInfo { font-size: 11px }
+  #towerInfo strong { gap: 3px }
+  #towerInfo svg { width: 16px; height: 16px }
+  #towerInfo div em { font-size: 10px }
 }
-.commands:has(#upgrade:is(:hover, :focus-visible)) #towerInfo { display: none }
-.commands:has(#upgrade:is(:hover, :focus-visible)) #upgradeInfo { display: block }
