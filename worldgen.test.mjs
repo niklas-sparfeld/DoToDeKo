@@ -69,6 +69,21 @@ test('ravine lanes meander deterministically between portal and keep', () => {
   assert.ok(shapes.size > 1)
 })
 
+test('restoring an older Ravine keeps the saved road clear of existing towers', () => {
+  const g = fresh('ravine', 1, 6)
+  const road = Array.from({ length: W }, (_, col) => START + col)
+  const bank = lanePath(g.seed, g.area).find(id => y(id) <= 7)
+  g.towers.push({ i: bank, type: 0 })
+  g.next.fill(-1)
+  for (const id of road) g.next[id] = Math.min(id + 1, END)
+  const restored = fresh()
+  assert.ok(restoreState(restored, snapshotState(g)))
+  assert.deepEqual(restored.savedLanes[1], road)
+  assert.ok(buildableAt(restored, bank))
+  assert.ok(road.every(id => !buildableAt(restored, id)))
+  assert.equal(buildableAt(fresh('ravine', 1, 6), bank), false)
+})
+
 test('forest biomes stay dense, wall every edge, and leave lane detours for mazing', () => {
   const reachable = (tree, blocked) => {
     const seen = new Uint8Array(W * 21)

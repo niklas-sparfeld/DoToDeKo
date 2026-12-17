@@ -317,7 +317,7 @@ test('construction charges follow the player through sales, death, role changes 
   const build = (i, player = 1) => play(g, { kind: 'build', i }, player)
   const i = START + 28 - 2 * W
   assert.ok(build(START + 26))
-  assert.equal(build(i - 10), undefined)
+  assert.equal(build(START + 14), undefined)
   assert.equal(g.towers.length, 0) // The next non-queued placement cancels this trip.
   for (let j = -2; j <= 2; j++) assert.equal(build(i + j), undefined)
   assert.ok(build(i + 4 * W))
@@ -871,7 +871,7 @@ test('ruins kills fund the ravine and lane bounty soft-caps after its budget', (
   assert.equal(g.party[0].type, -1)
   assert.equal(g.party[0].respawn, 0)
   walkTo(g, tile(g, 3, START + 14))
-  assert.equal(play(g, { kind: 'build', i: tile(g, 3, START + 14 + 2 * W) }), undefined)
+  assert.equal(play(g, { kind: 'build', i: tile(g, 3, START + 15) }), undefined)
   assert.equal(g.gold, guard * 3 - rules.towers[0].levels[0].cost)
 })
 

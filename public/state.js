@@ -1,7 +1,7 @@
 import { rules, heroStats, saveHeroProgress, normalizeHeroProgress } from './config.js'
 import { newCamp } from './camp.js'
 import { setupLane } from './lane.js'
-import { W, H, randomSeed, areaAt, sectorEnd } from './world.js'
+import { W, H, randomSeed, areaAt, sectorStart, sectorEnd, localTile, sectorOf, lanePath } from './world.js'
 import { routeFor } from './pathing.js'
 import { halt, clearStatus, clearBuffs } from './units.js'
 
@@ -102,10 +102,42 @@ export function snapshotState(g) {
   }
 }
 
+// A saved road may predate the wider bends. Preserve it under existing
+// defenses and moving raiders, including in sectors behind the frontier.
+function restoreRavines(world) {
+  if (world.mode !== 'journey' && world.mode !== 'ravine') return
+  const journey = world.mode === 'journey'
+  const last = journey ? Math.floor(world.width / W) : world.depth
+  for (let depth = journey ? 1 : last; depth <= last; depth++) {
+    if (world.savedLanes?.[depth]) continue
+    if (journey && areaAt(depth, world) !== 'ravine') continue
+    const reverse = journey && depth < world.frontier
+    const start = sectorStart(world, depth), end = sectorEnd(world, depth)
+    const goal = reverse ? start : end
+    const path = []
+    let at = reverse ? end : start
+    while (at >= 0 && at < world.next.length && path.length < W * H) {
+      if (journey && sectorOf(world, at) !== depth) break
+      path.push(localTile(world, at))
+      if (at === goal) {
+        if (reverse) path.reverse()
+        const current = lanePath(world.seed, 'ravine', depth)
+        if (path.length !== current.length || path.some((id, i) => id !== current[i])) {
+          world.savedLanes ??= {}
+          world.savedLanes[depth] = path
+        }
+        break
+      }
+      at = world.next[at]
+    }
+  }
+}
+
 function restoreWorld(saved) {
   const world = structuredClone(saved)
   // Older saves started one sector later in the same cycle. Keep their terrain under existing towers.
   if (world.mode === 'journey' && world.area === areaAt(world.frontier + 1)) world.forestStart = true
+  restoreRavines(world)
   normalizeBuilds(world)
   normalizeHeroProgress(world)
   return world

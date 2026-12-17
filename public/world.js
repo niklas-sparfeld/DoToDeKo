@@ -214,11 +214,11 @@ function generateTrees(map, r) {
   }
 }
 
-function generateTerrain(map, r) {
+function generateTerrain(map, r, savedLane) {
   if (map.area === 'ruins') return
   const free = []
   for (let i = 0; i < W * H; i++)
-    if (!map.tree[i] && !map.lane?.[i] && i !== START && i !== END) free.push(i)
+    if (!map.tree[i] && (savedLane || !map.lane?.[i]) && i !== START && i !== END) free.push(i)
   let cursor = 0
   for (const def of terrainDefs) {
     const count = Number.isInteger(def?.count) ? def.count : 0
@@ -303,10 +303,10 @@ function generateFlora(map) {
 }
 
 // Build (or reuse) every generated property for one revealed sector.
-export function sectorMap(seed, area, depth = 1) {
+export function sectorMap(seed, area, depth = 1, savedLane) {
   const cleanSeed = Number.isFinite(seed) ? Math.trunc(seed) >>> 0 : 0
   const cleanDepth = Number.isFinite(depth) ? Math.max(1, Math.trunc(depth)) : 1
-  const key = cleanSeed + '|' + area + '|' + cleanDepth
+  const key = cleanSeed + '|' + area + '|' + cleanDepth + '|' + (savedLane ?? '')
   let map = sectorMaps.get(key)
   if (map) return map
   if (sectorMaps.size >= MAX_CACHED_SECTORS) sectorMaps.delete(sectorMaps.keys().next().value)
@@ -324,8 +324,12 @@ export function sectorMap(seed, area, depth = 1) {
     flora: null,
   }
   generateTrees(map, seededRandom(hashSeed(mapSeed, 0x74726565)))
-  generateLane(map)
-  generateTerrain(map, seededRandom(hashSeed(mapSeed, 0x74657272)))
+  if (savedLane) {
+    map.lanePath = savedLane.slice()
+    map.lane = new Uint8Array(W * H)
+    for (const id of savedLane) map.lane[id] = 1
+  } else generateLane(map)
+  generateTerrain(map, seededRandom(hashSeed(mapSeed, 0x74657272)), savedLane)
   generateElevation(map)
   generateFlora(map)
   sectorMaps.set(key, map)
@@ -399,7 +403,8 @@ export function isTree(area, local, seed = 0, depth = 1) {
   return !!sectorMap(seed, area, depth).tree[local]
 }
 export function mapAt(g, i) {
-  return sectorMap(g.seed ?? 0, areaOf(g, i), depthAt(g, i))
+  const depth = depthAt(g, i)
+  return sectorMap(g.seed ?? 0, areaOf(g, i), depth, g.savedLanes?.[depth])
 }
 export function treeAt(g, i) {
   if (!Number.isInteger(i) || i < 0 || i >= g.width * H) return false

@@ -168,7 +168,7 @@ export function battlefield(canvas) {
     }
     if (route.at(-1) !== local(end)) {
       route.length = 0
-      if (area === 'ravine') route.push(...lanePath(g.seed, area, depth))
+      if (area === 'ravine') route.push(...(g.savedLanes?.[depth] ?? lanePath(g.seed, area, depth)))
       else for (let col = 0; col < W; col++) route.push(10 * W + col)
     }
     return route
@@ -204,7 +204,7 @@ export function battlefield(canvas) {
         group.forts = new T.Group()
         group.grid = new T.LineSegments(new T.BufferGeometry(), gridMaterial)
         group.add(group.forts, group.grid)
-        const { batches, portal, ends } = landscape(area, depth, g.seed)
+        const { batches, portal, ends } = landscape(area, depth, g.seed, g.savedLanes?.[depth])
         for (const batch of batches) fixed(group, batch.geometry())
         group.portal = portal && fixed(group, portal.geometry())
         group.entrance = ends && fixed(group, ends[0].geometry())
@@ -235,7 +235,7 @@ export function battlefield(canvas) {
           group.path.removeFromParent()
           group.path.geometry.dispose()
         }
-        const { path, ground, lines } = road(route, localTowers, area, g.seed, depth)
+        const { path, ground, lines } = road(route, localTowers, area, g.seed, depth, g.savedLanes?.[depth])
         group.ground = ground
         group.grid.geometry.dispose()
         group.grid.geometry = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(lines, 3))

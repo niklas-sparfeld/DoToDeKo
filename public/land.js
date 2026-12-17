@@ -150,8 +150,8 @@ function createLand(seed) {
 }
 
 const landMaps = new WeakMap()
-function getLand(seed, area, depth) {
-  const map = sectorMap(seed, area, depth)
+function getLand(seed, area, depth, savedLane) {
+  const map = sectorMap(seed, area, depth, savedLane)
   let land = landMaps.get(map)
   if (!land) {
     land = createLand(map.seed)
@@ -160,8 +160,8 @@ function getLand(seed, area, depth) {
   return { map, land }
 }
 
-export function landscape(area, depth = 1, seed = 0) {
-  const { map, land } = getLand(seed, area, depth)
+export function landscape(area, depth = 1, seed = 0, savedLane) {
+  const { map, land } = getLand(seed, area, depth, savedLane)
   const { meadow, rise, tileGrid } = land
   const batches = []
   const groveTiles = map.tree
@@ -535,8 +535,8 @@ function gridLines(ground) {
   return lines
 }
 
-export function road(route, towers, area, seed = 0, depth = 1) {
-  const { map, land } = getLand(seed, area, depth)
+export function road(route, towers, area, seed = 0, depth = 1, savedLane) {
+  const { map, land } = getLand(seed, area, depth, savedLane)
   const path = new Batch()
   if (area === 'ravine')
     for (const [i, sign] of [[START, -1], [END, 1]]) {
