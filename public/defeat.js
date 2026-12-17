@@ -1,0 +1,69 @@
+import { areaName } from './expedition.js'
+import { modeNames, areas } from './draft.js'
+import { waves } from './config.js'
+
+const $ = (id) => document.getElementById(id)
+
+// End-of-run Defeat dialog. Shown once when the keep or nexus falls; Retry
+// sends the same reset command as the top-bar Play again button.
+export function createDefeat(app, { send, openMenu }) {
+  const dialog = $('defeat')
+  const retry = $('retry')
+  const menu = $('defeatMenu')
+  let active = false
+  let hint = ''
+
+  function render(g) {
+    const journey = g.mode === 'journey'
+    const lane = g.area === 'ruins'
+    const place = areaName(g) ?? areas[g.area] ?? 'Mosswood Pass'
+    $('defeatWhere').textContent = modeNames[g.mode] + (journey ? ' · Frontier ' + g.frontier : '')
+    $('defeatReason').textContent = lane
+      ? 'The allied nexus has fallen on the Sunken Road.'
+      : 'The keep has fallen. The watch goes dark.'
+    $('defeatPlace').textContent = place
+    $('defeatReached').textContent = lane
+      ? 'Sunken Road siege'
+      : 'Wave ' + (g.wave + 1) + (journey ? ' of ' + waves(g).length : '')
+    hint = journey
+      ? 'Return to ' + place + ' with the progress saved at its reveal.'
+      : 'Start a fresh run in ' + modeNames[g.mode] + '.'
+    syncOnline()
+  }
+
+  function syncOnline() {
+    const online = !!app.online
+    retry.disabled = !online
+    $('retryHint').textContent = online ? hint : 'Reconnecting to the run…'
+  }
+
+  function update() {
+    const g = app.g
+    const lost = !!g && g.phase === 'lost'
+    if (!lost) {
+      active = false
+      if (dialog.open) dialog.close()
+      return
+    }
+    if (!active) {
+      active = true
+      render(g)
+      if (!dialog.open) dialog.showModal()
+      return
+    }
+    if (dialog.open) syncOnline()
+  }
+
+  function reset() {
+    active = false
+    if (dialog.open) dialog.close()
+  }
+
+  retry.onclick = () => {
+    if (!app.g || !app.online) return
+    send('reset')
+  }
+  menu.onclick = () => openMenu()
+
+  return { update, reset }
+}

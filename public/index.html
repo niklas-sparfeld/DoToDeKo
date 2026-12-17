@@ -172,6 +172,25 @@
     </div>
     <form method="dialog"><button>Close</button></form>
   </dialog>
+  <dialog id="defeat" aria-labelledby="defeatTitle" aria-describedby="defeatReason">
+    <svg class="defeat-crest" viewBox="0 0 64 64" aria-hidden="true">
+      <path d="M32 3l23 8v17c0 14-9 24-23 31C18 52 9 42 9 28V11z" fill="#321c22" stroke="#ffc98b" stroke-width="2.5" stroke-linejoin="round" />
+      <path d="M32 4v54" stroke="#7c4638" stroke-width="1.5" />
+      <path d="M32 15l-7 10 10 6-8 13" fill="none" stroke="#ffe3a3" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+    <small id="defeatWhere" class="defeat-where"></small>
+    <h2 id="defeatTitle">Defeat</h2>
+    <p id="defeatReason" class="defeat-reason"></p>
+    <div class="defeat-stats">
+      <div><small>Location</small><b id="defeatPlace"></b></div>
+      <div><small>Reached</small><b id="defeatReached"></b></div>
+    </div>
+    <button id="retry" class="defeat-retry" type="button">
+      <span>Retry</span>
+      <small id="retryHint"></small>
+    </button>
+    <button id="defeatMenu" class="defeat-menu" type="button">Main menu</button>
+  </dialog>
   <dialog id="worldMap" class="world-map" aria-labelledby="worldMapTitle">
     <div class="world-map-head">
       <div>

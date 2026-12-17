@@ -8,6 +8,7 @@ import { draw, render as renderWorld } from './art.js'
 import { minimap } from './mapart.js'
 import { camera, minimapFocus } from './camera.js'
 import { areas, createDraft } from './draft.js'
+import { createDefeat } from './defeat.js'
 import { createHud } from './hud.js'
 import { createInput } from './input.js'
 import { createCamp } from './camp-client.js'
@@ -41,6 +42,7 @@ const app = {
 let lobby = null
 let overview = null
 let worldMap = null
+let defeat = null
 let timer
 function toast(msg) {
   clearTimeout(timer)
@@ -87,6 +89,7 @@ view.z = Math.min(2.5, Math.max(1.35, innerWidth / 565))
 view.move(...view.center(START + Math.min(7, Math.floor(innerWidth / view.z / 74))))
 function clearRunState() {
   resetView()
+  defeat?.reset()
   worldMap?.close()
   app.g = undefined
   app.hero = false
@@ -206,7 +209,7 @@ function render(now) {
     requestAnimationFrame(render)
     return
   }
-  const modalOpen = help.open || worldMap?.isOpen()
+  const modalOpen = help.open || worldMap?.isOpen() || $('defeat').open
   if ((hero || g?.hero.player) && app.keys.has(' ') && !modalOpen && !ended()) {
     view.focus(g.hero.a, g.hero.b)
   } else if (!drag && !modalOpen) {
@@ -363,6 +366,7 @@ function handleSnapshot(snapshot) {
     centerOnJoin = false
   }
   hud.update()
+  defeat?.update()
   overview?.update()
   journal.update(previous)
 }
@@ -375,6 +379,7 @@ function handleError() {
     camp.update()
     hud.refreshMenu()
   } else hud.update()
+  defeat?.update()
 }
 function handleDeleted(message) {
   clearRunState()
@@ -397,6 +402,7 @@ const camp = createCamp(app, net.send, openRuns)
 const { draft, drafting, openDraft } = createDraft(app, { send: net.send })
 const hud = createHud(app, { send: net.send, toast, help, draft, drafting, openDraft })
 hud.setupSkillSlots()
+defeat = createDefeat(app, { send: net.send, openMenu })
 worldMap = createWorldMap(app, view)
 createInput(app, {
   view,

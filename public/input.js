@@ -58,7 +58,7 @@ export function createInput(app, api) {
   document.onkeydown = (e) => {
     if (e.key === 'Shift') app.keys.add('shift')
     const g = app.g, hero = app.hero
-    if (!g || g.hero.type === 'ranger' || $('journal').open || help.open || draft.open || $('lobby').open || $('menu').open || $('profile').open) return
+    if (!g || g.hero.type === 'ranger' || $('journal').open || help.open || draft.open || $('lobby').open || $('menu').open || $('profile').open || $('defeat').open) return
     const raw = e.key.toLowerCase()
     const code = /^Key([A-Z])$/.exec(e.code)?.[1]?.toLowerCase()
     if ((raw === 'm' || code === 'm') && !e.altKey && !e.ctrlKey && !e.metaKey) {

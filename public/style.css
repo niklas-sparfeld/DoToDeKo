@@ -855,6 +855,208 @@ dialog::backdrop {
 .commands:has(#tools[hidden]):has(#towers[hidden]):has(#actions[hidden]) {
   display: none;
 }
+#defeat {
+  width: min(460px, 92vw);
+  max-width: 92vw;
+  max-height: 94dvh;
+  overflow: auto;
+  padding: 26px 30px 22px;
+  text-align: center;
+  background:
+    radial-gradient(circle at 50% 0%, #5a2626 0%, #2a1c22 38%, #121b21 78%),
+    linear-gradient(115deg, #344142, #1a262c 37%, #101920 80%, #29353b);
+  border-color: #5c2f2c;
+  box-shadow:
+    0 0 0 1px #151719,
+    0 18px 50px #000c,
+    inset 0 0 0 2px var(--brass),
+    inset 0 0 0 4px #15191b,
+    inset 0 0 0 5px #62543b,
+    0 0 70px #a3262655;
+}
+#defeat::backdrop {
+  background: radial-gradient(circle at 50% 45%, #1a080899, #05090ccc 70%);
+  -webkit-backdrop-filter: grayscale(0.65) brightness(0.62);
+  backdrop-filter: grayscale(0.65) brightness(0.62);
+}
+#defeat[open] {
+  animation: defeat-in 0.35s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+@keyframes defeat-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.defeat-crest {
+  display: block;
+  width: 54px;
+  height: 54px;
+  margin: 0 auto 4px;
+  filter: drop-shadow(0 3px 6px #000b);
+}
+.defeat-where {
+  color: var(--gold);
+  font: bold 11px system-ui;
+  letter-spacing: 1.8px;
+  text-transform: uppercase;
+  margin: 0;
+}
+#defeat h2 {
+  margin: 2px 0 6px;
+  font: bold clamp(40px, 9vw, 60px) / 1 Georgia, serif;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #ffe2c2;
+  text-shadow:
+    0 3px 0 #4a1e1e,
+    0 8px 24px #000d;
+}
+.defeat-reason {
+  margin: 0 0 16px;
+  color: #e6cfc4;
+  font: 500 15px/1.45 system-ui;
+}
+.defeat-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 16px;
+}
+.defeat-stats div {
+  padding: 8px 10px;
+  border: 1px solid #5e4536;
+  border-radius: 5px;
+  background: #0d171cc9;
+}
+.defeat-stats small {
+  margin: 0 0 3px;
+  font: bold 10px system-ui;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #b9a48c;
+}
+.defeat-stats b {
+  display: block;
+  font: bold 16px/1.25 Georgia, serif;
+  color: #fff0cd;
+  overflow-wrap: anywhere;
+}
+#retry {
+  display: grid;
+  gap: 3px;
+  justify-items: center;
+  width: 100%;
+  padding: 13px 18px 12px;
+  color: #35200d;
+  text-shadow: 0 1px #fff3;
+  background: linear-gradient(#ffe9a8, #e5ac4e 55%, #d38f32);
+  border: 1px solid #ffdb82;
+  box-shadow:
+    inset 0 -4px #915830,
+    inset 0 2px #fff8,
+    0 3px 10px #0009,
+    0 0 24px #ffc14d55;
+  animation: retry-glow 2.4s ease-in-out infinite;
+}
+#retry span {
+  font: bold 26px/1 Georgia, serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+#retry small {
+  margin: 0;
+  color: #4e2f11;
+  font: 600 12px/1.35 system-ui;
+  text-shadow: none;
+}
+@keyframes retry-glow {
+  0%,
+  100% {
+    box-shadow:
+      inset 0 -4px #915830,
+      inset 0 2px #fff8,
+      0 3px 10px #0009,
+      0 0 20px #ffc14d44;
+  }
+  50% {
+    box-shadow:
+      inset 0 -4px #915830,
+      inset 0 2px #fff8,
+      0 3px 10px #0009,
+      0 0 34px #ffd46b99;
+  }
+}
+#retry:disabled {
+  animation: none;
+}
+.defeat-menu {
+  margin-top: 10px;
+  padding: 7px 12px;
+  color: #d3ded7;
+  font: bold 12px system-ui;
+  background: #17262e;
+  border-color: #5d513c;
+}
+@media (max-width: 500px) {
+  #defeat {
+    padding: 20px 18px 17px;
+  }
+  #defeat h2 {
+    font-size: 38px;
+  }
+  .defeat-reason {
+    font-size: 14px;
+  }
+  #retry {
+    padding: 11px 12px 10px;
+  }
+  #retry span {
+    font-size: 23px;
+  }
+}
+@media (max-height: 520px) {
+  #defeat {
+    padding: 14px 20px 12px;
+  }
+  .defeat-crest {
+    width: 36px;
+    height: 36px;
+    margin-bottom: 0;
+  }
+  #defeat h2 {
+    font-size: 32px;
+    margin-bottom: 2px;
+  }
+  .defeat-reason {
+    margin-bottom: 8px;
+  }
+  .defeat-stats {
+    margin-bottom: 8px;
+  }
+  .defeat-stats div {
+    padding: 5px 8px;
+  }
+  #retry {
+    padding: 8px 12px 7px;
+  }
+  #retry span {
+    font-size: 21px;
+  }
+  .defeat-menu {
+    margin-top: 6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #defeat[open],
+  #retry {
+    animation: none;
+  }
+}
 #deploy {
   width: min(460px, 94vw);
   max-width: 94vw;
