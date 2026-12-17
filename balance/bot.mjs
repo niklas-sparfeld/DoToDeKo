@@ -2,7 +2,7 @@
 // ordinary validated `act` commands (never mutate `g` directly), so they play
 // through the same rules as browser clients and the server.
 import {
-  rules, skill, skillDef, skillRank, towerStats, currentWave, waveScale,
+  rules, skill, skillDef, skillRank, skillRankLimit, towerStats, currentWave, waveScale,
 } from '../public/config.js'
 import { act, preview, towerTotals } from '../public/actions.js'
 import { buildingCap, builtBuilds } from '../public/state.js'
@@ -267,9 +267,7 @@ function learnSkills(g, seat, h, policy) {
     let learned = false
     for (const slot of policy.skillOrder ?? DEFAULT_SKILL_ORDER) {
       const base = skillDef(h, slot)
-      const unlock = base.unlockLevel ?? 1
-      if ((h.level ?? 1) < unlock) continue
-      if (skillRank(h, slot) >= (base.maxRank ?? 4)) continue
+      if (skillRank(h, slot) >= skillRankLimit(base, h.level ?? 1)) continue
       if (act(g, { kind: 'learn', slot }, undefined, seat) === undefined) {
         learned = true
         points--

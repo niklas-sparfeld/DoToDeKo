@@ -1,4 +1,4 @@
-import { rules, enemy, heroStats, heroSpeed, item, rankedSkill, xpForLevel } from './config.js'
+import { rules, enemy, heroStats, heroSpeed, item, rankedSkill, xpForLevel, xpScaleAtLevel } from './config.js'
 import { absorb, slowFactor } from './combat.js'
 import { cell } from './world.js'
 
@@ -22,7 +22,7 @@ function rankFor(level, base, slot) {
   const unlock = base.unlockLevel ?? 1
   if (level < unlock) return 0
   const maxRank = base.maxRank ?? (slot === 3 ? 3 : 4)
-  const step = slot === 3 ? 4 : 3
+  const step = base.rankLevelStep ?? (slot === 3 ? 6 : 3)
   return Math.min(maxRank, 1 + Math.floor((level - unlock) / step))
 }
 
@@ -54,7 +54,7 @@ export function grantChampionXp(g, amount) {
   if (!(amount > 0)) return
   g.aiLevel ??= 1
   g.aiXp ??= 0
-  g.aiXp += amount
+  g.aiXp += amount * xpScaleAtLevel(g, g.aiLevel)
   let gained = false
   while (g.aiXp >= xpForLevel(g.aiLevel)) {
     g.aiXp -= xpForLevel(g.aiLevel)

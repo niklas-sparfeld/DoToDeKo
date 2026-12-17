@@ -17,7 +17,7 @@
     "nova":{"name":"Nova","shape":"circle","range":6,"radius":2.2,"attack":0,"magic":32,"delay":110,
       "maxRank":4,"unlockLevel":3,"growth":{"attack":0,"magic":8,"delay":4,"range":0.25,"radius":0.08}},
     "eclipse":{"name":"Eclipse","shape":"circle","range":7,"radius":2.7,"attack":0,"magic":46,"delay":240,
-      "maxRank":3,"unlockLevel":6,"growth":{"attack":0,"magic":14,"delay":10,"range":0.3,"radius":0.12}},
+      "maxRank":3,"unlockLevel":6,"rankLevelStep":6,"growth":{"attack":0,"magic":14,"delay":10,"range":0.3,"radius":0.12}},
 
     "pin":{"name":"Pinning Shot","icon":"bolt","shape":"line","range":8,"radius":0.7,"attack":20,"magic":0,"delay":80,
       "slow":40,"slowTicks":45,
@@ -34,7 +34,7 @@
     "arrowstorm":{"name":"Arrow Storm","icon":"storm","shape":"circle","range":8.5,"radius":3,"attack":38,"magic":0,"delay":240,
       "slow":50,"slowTicks":70,"vuln":20,"vulnTicks":70,
       "description":"A volley that slows and marks enemies so they take extra damage.",
-      "maxRank":3,"unlockLevel":6,"growth":{"attack":14,"magic":0,"delay":15,"range":0.3,"radius":0.12,"vuln":5}},
+      "maxRank":3,"unlockLevel":6,"rankLevelStep":6,"growth":{"attack":14,"magic":0,"delay":15,"range":0.3,"radius":0.12,"vuln":5}},
 
     "singularity":{"name":"Singularity","icon":"well","shape":"circle","range":6.5,"radius":2.2,"attack":0,"magic":30,"delay":105,
       "pull":2,"slow":35,"slowTicks":40,
@@ -51,7 +51,7 @@
     "blackstar":{"name":"Black Star","icon":"star","shape":"circle","range":8,"radius":3,"attack":0,"magic":46,"delay":230,
       "pull":1.5,"stun":24,
       "description":"Implodes: damages, pulls enemies in and stuns them.",
-      "maxRank":3,"unlockLevel":6,"growth":{"attack":0,"magic":14,"delay":15,"range":0.3,"radius":0.12,"pull":0.25,"stun":4}},
+      "maxRank":3,"unlockLevel":6,"rankLevelStep":6,"growth":{"attack":0,"magic":14,"delay":15,"range":0.3,"radius":0.12,"pull":0.25,"stun":4}},
 
     "hook":{"name":"Briar Hook","icon":"hook","shape":"line","range":6,"radius":0.65,"attack":24,"magic":0,"delay":110,
       "pull":2.5,
@@ -68,7 +68,7 @@
     "earthshatter":{"name":"Earthshatter","icon":"shatter","shape":"self","range":0,"radius":3.2,"attack":40,"magic":0,"delay":220,
       "pull":2,"stun":32,
       "description":"Yanks nearby enemies to you, damaging and stunning them.",
-      "maxRank":3,"unlockLevel":6,"growth":{"attack":14,"magic":0,"delay":15,"range":0,"radius":0.15,"pull":0.3,"stun":5}}
+      "maxRank":3,"unlockLevel":6,"rankLevelStep":6,"growth":{"attack":14,"magic":0,"delay":15,"range":0,"radius":0.15,"pull":0.3,"stun":5}}
   },
   "items":[
     {"name":"None","armor":0,"attack":0,"magic":0},

@@ -1,5 +1,5 @@
 import {
-  rules, skillDef, skillRank, rankedSkill, levelOf, item, range, towerStats, refund,
+  rules, skillDef, skillRank, skillRankLevel, rankedSkill, levelOf, item, range, towerStats, refund,
 } from './config.js'
 import { ravineHint } from './actions.js'
 import { specialAt, laneAt } from './world.js'
@@ -38,8 +38,11 @@ export function skillLabel(h, slot = 0) {
     if (base.description) lines.push(base.description)
     lines.push(stats(current))
     if (rank < max) {
-      lines.push('Next: ' + stats(rankedSkill(base, rank + 1)))
-      lines.push('Upgrade with Ctrl+' + key + ' or +' + (points ? '' : ' · No skill points yet'))
+      const next = rank + 1,
+        nextLevel = skillRankLevel(base, next)
+      lines.push('Next: ' + stats(rankedSkill(base, next)))
+      if (levelOf(h) < nextLevel) lines.push('Rank ' + next + ' unlocks at level ' + nextLevel)
+      else lines.push('Upgrade with Ctrl+' + key + ' or +' + (points ? '' : ' · No skill points yet'))
     } else lines.push('Maximum rank')
   }
   lines.push(base.shape === 'line'

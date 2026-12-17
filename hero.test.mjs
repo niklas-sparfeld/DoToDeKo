@@ -304,7 +304,7 @@ test('nearby kills grant XP, levels, stat growth and a skill point', () => {
   assert.equal(h.hp, heroStats(h).hp)
 })
 
-test('skill points learn and rank skills while the ultimate waits for level 6', () => {
+test('skill points learn and rank skills while ultimate ranks unlock every six levels', () => {
   const g = party()
   start(g)
   const [h] = g.party
@@ -330,7 +330,13 @@ test('skill points learn and rank skills while the ultimate waits for level 6', 
   assert.equal(ranked.attack, 41)
   assert.equal(ranked.delay, 68)
   assert.equal(ranked.slow, 52)
+  assert.equal(act(g, { kind: 'learn', slot: 3 }), 'Arrow Storm rank 2 unlocks at level 12')
+  assert.equal(skillRank(h, 3), 1)
+  Object.assign(h, { level: 12 })
   assert.equal(act(g, { kind: 'learn', slot: 3 }), undefined)
+  assert.equal(skillRank(h, 3), 2)
+  assert.equal(act(g, { kind: 'learn', slot: 3 }), 'Arrow Storm rank 3 unlocks at level 18')
+  Object.assign(h, { level: 18 })
   assert.equal(act(g, { kind: 'learn', slot: 3 }), undefined)
   assert.equal(skillRank(h, 3), 3)
   assert.equal(act(g, { kind: 'learn', slot: 3 }), 'Skill maxed')
@@ -494,4 +500,43 @@ test('XP gain soft-caps above the area expected level without a hard cap', () =>
   g.mode = 'ruins'
   g.depth = 3
   assert.equal(areasRevealed(g), 3)
+})
+
+test('new Journeys expect level 4 at the first hero-siege on the Sunken Road', () => {
+  const { levelsPerArea } = rules.loadouts.leveling
+  const g = fresh('journey', 1, 1)
+  assert.equal(g.discovered, 0)
+  for (const frontier of [1, 2, 3, 4]) {
+    g.frontier = frontier
+    assert.equal(areasRevealed(g), 1)
+    assert.equal(expectedLevel(g), levelsPerArea)
+  }
+  g.frontier = 5
+  assert.equal(areasRevealed(g), 2)
+  assert.equal(expectedLevel(g), 2 * levelsPerArea)
+  // Older Journeys without discovery progress count from their first frontier.
+  delete g.discovered
+  g.frontier = 4
+  assert.equal(expectedLevel(g), 4 * levelsPerArea)
+})
+
+test('restoring a save repairs ultimate ranks above the level requirement and refunds points', () => {
+  const g = fresh('journey', 1, 1)
+  g.discovered = 4
+  g.frontier = 4
+  assert.equal(act(g, { kind: 'deploy', type: 0 }), undefined)
+  const h = g.party[0]
+  Object.assign(h, {
+    level: 7, xp: 0, points: 0, learned: { pin: 4, bola: 1, arrowstorm: 2 },
+    hp: heroStats(h).hp,
+  })
+  depart(g, 1)
+  const saved = JSON.parse(JSON.stringify(snapshotState(g)))
+  const restored = fresh('journey', 1, 1)
+  restored.discovered = 4
+  assert.equal(restoreState(restored, saved), true)
+  assert.equal(act(restored, { kind: 'deploy', type: 0 }), undefined)
+  const repaired = restored.party[0]
+  assert.equal(repaired.learned.arrowstorm, 1)
+  assert.equal(repaired.points, 1)
 })

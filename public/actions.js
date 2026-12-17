@@ -1,5 +1,5 @@
 import {
-  rules, heroStats, skill, skillDef, skillRank, skillId, item, refund,
+  rules, heroStats, skill, skillDef, skillRank, skillRankLevel, skillId, item, refund,
   loadHeroProgress, saveHeroProgress,
 } from './config.js'
 import { heroesAvailable, towerLimit, levelLimit, pending, ruinTile } from './expedition.js'
@@ -245,13 +245,17 @@ export function act(
     if (!Number.isInteger(slot) || slot < 0 || slot > 3) return 'Invalid action'
     const base = skillDef(h, slot),
       rank = skillRank(h, slot)
-    const unlock = base.unlockLevel ?? 1
-    if ((h.level ?? 1) < unlock) return base.name + ' unlocks at level ' + unlock
     if (rank >= (base.maxRank ?? 4)) return 'Skill maxed'
+    const next = rank + 1,
+      needed = skillRankLevel(base, next)
+    if ((h.level ?? 1) < needed)
+      return rank === 0
+        ? base.name + ' unlocks at level ' + needed
+        : base.name + ' rank ' + next + ' unlocks at level ' + needed
     if (!((h.points ?? 0) > 0)) return 'No skill points'
     h.learned ??= {}
     h.points--
-    h.learned[skillId(h, slot)] = rank + 1
+    h.learned[skillId(h, slot)] = next
     saveHeroProgress(g, h)
     return
   }

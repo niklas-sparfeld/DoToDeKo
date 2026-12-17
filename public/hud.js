@@ -1,5 +1,5 @@
 import {
-  rules, waves, currentWave, waveSize, heroStats, skillDef, skillRank, levelOf,
+  rules, waves, currentWave, waveSize, heroStats, skillDef, skillRank, skillRankLevel, levelOf,
   xpForLevel, xpScale, expectedLevel, laneGoldScale,
 } from './config.js'
 import { areaName, pending, towerLimit } from './expedition.js'
@@ -369,7 +369,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       button.setAttribute('aria-pressed', app.tool === slot)
       const learn = $('learn' + slot)
       const canLearn = online && !ended() && !g.reward &&
-        (h.points ?? 0) > 0 && !locked && rank < maxRank
+        (h.points ?? 0) > 0 && !locked && rank < maxRank &&
+        level >= skillRankLevel(base, rank + 1)
       learn.hidden = !canLearn
       learn.disabled = !canLearn
       learn.title = (rank ? 'Upgrade ' : 'Learn ') + base.name + ' · Ctrl+' + key

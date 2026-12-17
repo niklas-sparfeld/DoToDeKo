@@ -25,6 +25,34 @@ export const levelOf = (h) => h.level ?? 1
 export function defaultHeroProgress() {
   return { level: 1, xp: 0, points: 1, learned: {}, item: 0 }
 }
+export const skillRankLevel = (base, rank) => {
+  const unlock = base.unlockLevel ?? 1
+  return unlock + Math.max(0, rank - 1) * (base.rankLevelStep ?? 0)
+}
+export function skillRankLimit(base, level) {
+  const unlock = base.unlockLevel ?? 1
+  if (level < unlock) return 0
+  const max = base.maxRank ?? 4
+  const step = base.rankLevelStep ?? 0
+  return step > 0 ? Math.min(max, 1 + Math.floor((level - unlock) / step)) : max
+}
+function sanitizeLearned(level, learned) {
+  const result = {}
+  let refund = 0
+  if (!learned || typeof learned !== 'object' || Array.isArray(learned)) return { learned: result, refund }
+  for (const [id, rank] of Object.entries(learned)) {
+    if (!Number.isInteger(rank) || rank <= 0) continue
+    const base = rules.loadouts.skills[id]
+    if (!base) {
+      result[id] = rank
+      continue
+    }
+    const allowed = Math.min(rank, skillRankLimit(base, level))
+    if (allowed > 0) result[id] = allowed
+    refund += rank - allowed
+  }
+  return { learned: result, refund }
+}
 function progressStore(g) {
   if (!g.heroProgress || typeof g.heroProgress !== 'object' || Array.isArray(g.heroProgress))
     g.heroProgress = {}
@@ -68,32 +96,46 @@ export function normalizeHeroProgress(g) {
       if (Number.isInteger(value.level) && value.level >= 1) entry.level = value.level
       if (Number.isFinite(value.xp) && value.xp >= 0) entry.xp = value.xp
       if (Number.isInteger(value.points) && value.points >= 0) entry.points = value.points
-      if (value.learned && typeof value.learned === 'object' && !Array.isArray(value.learned)) {
-        entry.learned = {}
-        for (const [id, rank] of Object.entries(value.learned))
-          if (Number.isInteger(rank) && rank > 0) entry.learned[id] = rank
-      }
+      const learned = sanitizeLearned(entry.level, value.learned)
+      entry.learned = learned.learned
+      entry.points += learned.refund
       if (Number.isInteger(value.item) && rules.loadouts.items[value.item]) entry.item = value.item
       store[type] = entry
     }
   }
   g.heroProgress = store
   // Active deployments, including saves from before heroProgress existed, are authoritative.
-  for (const h of g.party) if (Number.isInteger(h.type)) saveHeroProgress(g, h)
+  for (const h of g.party) {
+    if (!Number.isInteger(h.type)) continue
+    if (h.type >= 0) {
+      const learned = sanitizeLearned(h.level ?? 1, h.learned)
+      h.learned = learned.learned
+      if (learned.refund && Number.isInteger(h.points)) h.points += learned.refund
+    }
+    saveHeroProgress(g, h)
+  }
 }
 export const xpForLevel = (level) => {
   const l = leveling()
   return l.xpBase + (level - 1) * l.xpStep
 }
-export const areasRevealed = (g) =>
-  Math.max(1, g.mode === 'journey' ? g.frontier ?? 1 : g.depth ?? 1)
+// New Journeys begin with three builder-only frontiers before heroes join at
+// the Sunken Road, so the first hero-siege expects level 4, not level 16.
+export const areasRevealed = (g) => {
+  const reached = g.mode === 'journey' ? g.frontier ?? 1 : g.depth ?? 1
+  const heroAreas = g.mode === 'journey' && g.discovered != null ? reached - 3 : reached
+  return Math.max(1, heroAreas)
+}
 export const expectedLevel = (g) => areasRevealed(g) * (leveling().levelsPerArea ?? 4)
-export function xpScale(g, h) {
-  if (h.type === -1) return 1
-  const excess = levelOf(h) - expectedLevel(g)
+export function xpScaleAtLevel(g, level) {
+  const excess = level - expectedLevel(g)
   if (excess < 0) return 1
   const l = leveling()
   return Math.max(l.minXpScale ?? 0.05, Math.pow(l.overLevelScale ?? 0.4, excess + 1))
+}
+export function xpScale(g, h) {
+  if (h.type === -1) return 1
+  return xpScaleAtLevel(g, levelOf(h))
 }
 export const ranger = { name: 'Rifleman', color: '#22e7ce', hp: 100 }
 export function heroStats(h) {

@@ -57,6 +57,7 @@ test('reject invalid stats, fields, references and overlapping tiles before inst
     (c) => (c.wave.lane.minGoldScale = 0),
     (c) => (c.loadouts.heroes[0].growth.hp = -1),
     (c) => (c.loadouts.skills.eclipse.unlockLevel = 0),
+    (c) => (c.loadouts.skills.eclipse.rankLevelStep = 0),
     (c) => (c.loadouts.leveling.levelsPerArea = 0),
     (c) => (c.loadouts.leveling.overLevelScale = 1),
     (c) => (c.loadouts.leveling.minXpScale = 0),

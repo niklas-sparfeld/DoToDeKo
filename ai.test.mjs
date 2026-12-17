@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, step, W } from './public/game.js'
-import { rules, heroStats, configure } from './public/config.js'
+import { rules, heroStats, configure, xpForLevel, xpScaleAtLevel } from './public/config.js'
 import { cell } from './public/world.js'
-import { championSkill, controlChampion, spawnChampion } from './public/ai.js'
+import { championSkill, controlChampion, grantChampionXp, spawnChampion } from './public/ai.js'
 import { validate } from './catalog.mjs'
 import { act as play } from './tests/helpers.mjs'
 
@@ -163,11 +163,26 @@ test('Rook levels with the party and unlocks his skill ranks', () => {
   assert.equal(championSkill(rook, 3), null)
   g.aiLevel = 6
   assert.equal(championSkill({ level: 6 }, 3).rank, 1)
+  assert.equal(championSkill({ level: 11 }, 3).rank, 1)
+  assert.equal(championSkill({ level: 12 }, 3).rank, 2)
+  assert.equal(championSkill({ level: 18 }, 3).rank, 3)
   place(g, h, 28, 10)
   place(g, rook, 12, 10)
   g.allies.push(creep(g, 12.5, 10, 0))
   step(g)
-  assert.equal(g.aiXp, rules.wave.enemies.raider.xp)
+  assert.ok(Math.abs(g.aiXp - rules.wave.enemies.raider.xp * xpScaleAtLevel(g, g.aiLevel)) < 1e-9)
+})
+
+test('Rook kill XP scales down above the expected level', () => {
+  const g = fresh('journey', 1, 1)
+  g.discovered = 4
+  g.frontier = 4
+  g.aiLevel = 4
+  g.aiXp = 0
+  grantChampionXp(g, xpForLevel(4))
+  assert.equal(g.aiLevel, 4)
+  assert.ok(Math.abs(g.aiXp - xpForLevel(4) * xpScaleAtLevel(g, 4)) < 1e-9)
+  assert.equal(xpScaleAtLevel(g, 4), rules.loadouts.leveling.overLevelScale)
 })
 
 test('Rook base stats, speed and skill unlock/max ranks follow catalog edits', () => {

@@ -155,6 +155,7 @@ export function validate(config) {
       heal: optional(int),
       maxRank: positive,
       unlockLevel: positive,
+      rankLevelStep: optional(positive),
       growth: (v) => (check('skill ' + id + ' growth', v, {
         attack: growth.attack, magic: growth.magic, delay: growth.delay, range: growth.range, radius: growth.radius,
         ...skillGrowth,
