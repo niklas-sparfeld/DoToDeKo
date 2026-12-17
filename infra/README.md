@@ -8,7 +8,7 @@ The shared server, the sandboxed OpenCode web UI and the git checkout all live i
   - `BRAMBLEWATCH_ENV_FILE=/srv/bramblewatch/config/.env`
   - `BRAMBLEWATCH_STATE=/srv/bramblewatch/data/state.json`
   - `BRAMBLEWATCH_CERTS=/srv/bramblewatch/certs`
-- `opencode.service`: `opencode serve --hostname 127.0.0.1 --port 4096` in `/srv/bramblewatch/app`, as user `bramble`. The web UI password is `OPENCODE_PASSWORD` in `/srv/bramblewatch/config/opencode.env` (currently the game password).
+- `opencode.service`: `opencode serve --hostname 127.0.0.1 --port 4096` in `/srv/bramblewatch/app`, as user `bramble`. The web UI uses HTTP Basic auth (username `opencode`) with the password in `OPENCODE_PASSWORD` at `/srv/bramblewatch/config/opencode.env` (currently the game password).
 - `opencode-proxy.service`: Caddy listening on HTTPS 8444 with the existing `bramblewatch.sparfeld.eu` certificate, forwarding to OpenCode on `127.0.0.1:4096`.
 - VM-only GitHub deploy key in `/home/bramble/.ssh/id_ed25519` (write access to `niklas-sparfeld/DoToDeKo`).
 
