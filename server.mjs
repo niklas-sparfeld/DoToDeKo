@@ -31,10 +31,7 @@ if (AUTH_ENABLED && !PASSWORD) {
   console.error('Set BRAMBLEWATCH_PASSWORD in the environment or .env before using --lan, --https or --auth.')
   process.exit(1)
 }
-if (AUTH_ENABLED && PASSWORD.length < 8) {
-  console.error('BRAMBLEWATCH_PASSWORD must be at least 8 characters.')
-  process.exit(1)
-}
+if (AUTH_ENABLED && PASSWORD.length < 8) console.warn('BRAMBLEWATCH_PASSWORD is shorter than 8 characters')
 const allowedHosts = new Set()
 const configuredHost = (process.env.BRAMBLEWATCH_HOST ?? '').trim().toLowerCase().replace(/\.$/, '')
 if (configuredHost) allowedHosts.add(configuredHost)

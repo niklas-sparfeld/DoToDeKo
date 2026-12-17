@@ -310,37 +310,19 @@ test('exposed modes require BRAMBLEWATCH_PASSWORD', async () => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-test('exposed modes reject a short password', async () => {
+test('exposed modes accept a short password', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
-  await new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ['server.mjs', '--auth'], {
-      cwd: root,
-      env: {
-        ...process.env,
-        PORT: '0',
-        BRAMBLEWATCH_STATE: stateFile,
-        BRAMBLEWATCH_ENV_FILE: stateFile + '.env',
-        BRAMBLEWATCH_PASSWORD: '1234',
-      },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })
-    let error = ''
-    child.stderr.setEncoding('utf8')
-    child.stderr.on('data', chunk => { error += chunk })
-    child.once('exit', code => {
-      try {
-        assert.notEqual(code, 0)
-        assert.match(error, /at least 8 characters/)
-        resolve()
-      } catch (failure) {
-        reject(failure)
-      }
-    })
-    child.once('error', reject)
-    setTimeout(() => child.kill('SIGKILL'), 3000).unref()
-  })
-  rmSync(dir, { recursive: true, force: true })
+  let server
+  try {
+    server = await startServer(stateFile, { BRAMBLEWATCH_PASSWORD: '1234' })
+    const right = await login(server.port, '1234')
+    assert.equal(right.status, 303)
+    assert.match(right.cookie, /^bramblewatch_auth=/)
+  } finally {
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('server rejects invalid and unknown Host headers without crashing', async () => {
