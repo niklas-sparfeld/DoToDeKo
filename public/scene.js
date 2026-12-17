@@ -4,7 +4,7 @@ import { ruinSite } from './expedition.js'
 import { clearing, rangerView } from './camp-scene.js'
 import { landscape, turf } from './land.js'
 import {
-  elevationAt, cell, regionX, areaAt, sectorOf, localTile,
+  elevationAt, cell, regionX, sectorWidth, areaAt, sectorOf, localTile,
   modelScale,
   eyeHeight,
   unitHeight,
@@ -128,7 +128,7 @@ export function battlefield(canvas) {
   const sectorArea = (g, depth) => g.mode === 'journey' ? areaAt(depth, g) : g.area
   const towerDepth = (g, t) => g.mode === 'journey' ? sectorOf(g, t.i) : 1
   const localIndex = (g, i, depth) =>
-    y(i, g.width) * W + (x(i, g.width) - regionX(depth, g.frontier))
+    y(i, g.width) * W + (x(i, g.width) - regionX(depth, g.frontier, g))
 
   function visibleDepths(g, view) {
     if (g.mode !== 'journey' || g.frontier <= 1) return [1]
@@ -139,9 +139,12 @@ export function battlefield(canvas) {
       maxU = Math.max(maxU, u)
     }
     const lo = Math.max(0, Math.floor((minU + 0.5) / W))
-    const hi = Math.min(g.frontier - 1, Math.floor((maxU + 0.5) / W) + 1)
+    const hi = Math.min(g.width / W - 1, Math.floor((maxU + 0.5) / W) + 1)
     const depths = []
-    for (let block = lo; block <= hi; block++) depths.push(g.frontier - block)
+    for (let block = lo; block <= hi; block++) {
+      const depth = g.blocks?.[block] ?? g.frontier - block
+      if (depths.at(-1) !== depth) depths.push(depth)
+    }
     if (!depths.length) depths.push(g.frontier)
     return depths
   }
@@ -162,7 +165,9 @@ export function battlefield(canvas) {
       if (!reset && visible.has(depth)) continue
       group.forts.removeFromParent()
       group.ghosts.removeFromParent()
-      for (const mesh of group.children) mesh.geometry?.dispose()
+      // Wide sectors reuse geometry across both blocks, so dispose each once.
+      for (const geometry of new Set(group.children.map(mesh => mesh.geometry).filter(Boolean)))
+        geometry.dispose()
       group.removeFromParent()
       terrainGroups.delete(depth)
       renderer.shadowMap.needsUpdate = true
@@ -179,21 +184,26 @@ export function battlefield(canvas) {
         group.grid = new T.LineSegments(new T.BufferGeometry(), gridMaterial)
         group.add(group.forts, group.ghosts, group.grid)
         const { batches, portal, ends } = landscape(area, depth, g.seed, g.savedLanes?.[depth], ruinSite(g, depth))
-        for (const batch of batches) fixed(group, batch.geometry())
-        if (area === 'camp') fixed(group, clearing())
+        const width = sectorWidth(g, depth)
+        for (const batch of batches) {
+          const geometry = batch.geometry()
+          fixed(group, geometry)
+          if (width > W) fixed(group, geometry, W)
+        }
+        if (area === 'camp') fixed(group, clearing(width))
         group.portal = portal && fixed(group, portal.geometry())
         group.entrance = ends && fixed(group, ends[0].geometry())
-        group.exit = ends && fixed(group, ends[1].geometry())
+        group.exit = ends && fixed(group, ends[1].geometry(), width - W)
         renderer.shadowMap.needsUpdate = true
       }
-      if (g.mode === 'journey') group.position.x = regionX(depth, g.frontier)
+      if (g.mode === 'journey') group.position.x = regionX(depth, g.frontier, g)
       group.grid.visible = !!showGrid && area !== 'ruins' && area !== 'camp'
       const towers = g.towers.filter(t => towerDepth(g, t) === depth)
       const layout = towers.map(t => `${t.i}/${t.level}/${t.type}/${!!t.building}`).join('/')
       if (layout !== group.layout) {
         group.forts.clear()
         for (const t of towers) {
-          const mesh = fixed(group.forts, fort(t.type, t.level), x(t.i, g.width) - regionX(depth, g.frontier), y(t.i, g.width))
+          const mesh = fixed(group.forts, fort(t.type, t.level), x(t.i, g.width) - regionX(depth, g.frontier, g), y(t.i, g.width))
           mesh.position.y = elevationAt(g, t.i)
           if (t.building) mesh.scale.y = 0.4
         }
@@ -207,7 +217,7 @@ export function battlefield(canvas) {
         for (const o of ghosts) {
           const mesh = new T.Mesh(fort(o.type, 0), ghostBlocked(g, o.order) ? ghostRed : ghost)
           mesh.position.set(
-            x(o.i, g.width) - regionX(depth, g.frontier),
+            x(o.i, g.width) - regionX(depth, g.frontier, g),
             elevationAt(g, o.i),
             y(o.i, g.width),
           )
@@ -273,8 +283,8 @@ export function battlefield(canvas) {
   }
   function depthAtX(g, a) {
     if (g.mode !== 'journey') return 1
-    const block = Math.max(0, Math.min(g.frontier - 1, Math.floor((a + 0.5) / W)))
-    return g.frontier - block
+    const block = Math.max(0, Math.min(g.width / W - 1, Math.floor((a + 0.5) / W)))
+    return g.blocks?.[block] ?? g.frontier - block
   }
   function character(u, ally, time, g, escort = false) {
     const stats = ally ? heroStats(u) : enemy(u)
@@ -294,7 +304,7 @@ export function battlefield(canvas) {
     const [a, b] = position(u, width)
     const depth = depthAtX(g, a)
     const group = terrainGroups.get(depth)
-    const localA = g.mode === 'journey' ? a - regionX(depth, g.frontier) : a
+    const localA = g.mode === 'journey' ? a - regionX(depth, g.frontier, g) : a
     const floor = group?.ground?.(localA, b) ?? 0
     const h = Math.max(u.z ?? floor, floor)
     const shot = ally && g.shots?.find((s) => s.from && Math.hypot(s.from[0] - a, s.from[1] - b) < 0.5 && !s.siege && s.target)
@@ -397,7 +407,7 @@ export function battlefield(canvas) {
     }
     const front = terrainGroups.get(g.frontier)
     if (front?.portal?.visible) {
-      const offset = regionX(g.frontier, g.frontier)
+      const offset = regionX(g.frontier, g.frontier, g)
       for (let i = 0; i < 14; i++)
         spark(
           offset + x(START) + 0.02 + 0.26 * Math.cos(i),
@@ -413,7 +423,7 @@ export function battlefield(canvas) {
     const center = pov ? depthAtX(g, pov.actor.a) : 0
     const depths = pov ? [center - 1, center, center + 1].filter(d => d > 0 && d <= g.frontier) : visibleDepths(g, view)
     sync(g, depths, !!showGrid)
-    followLight(pov ? pov.actor.a : g.mode === 'journey' ? view.ground(view.a, view.b)[0] : 15)
+    followLight(pov ? pov.actor.a : g.mode === 'journey' || g.camp ? view.ground(view.a, view.b)[0] : 15)
     count = 0
     const { w, h } = view
     const scale = Math.min(1, Math.sqrt((software ? 380000 : 2400000) / (w * h)))
@@ -424,7 +434,7 @@ export function battlefield(canvas) {
     const camera = perspective(pov, view, time) ?? top
     if (!pov) overhead(top, view)
     for (const depth of depths) if (sectorArea(g, depth) === 'camp')
-      drawCamp(g, regionX(depth, g.frontier), depth === g.frontier, pov, time)
+      drawCamp(g, regionX(depth, g.frontier, g), sectorWidth(g, depth), depth === g.frontier, pov, time)
     if (preview) {
       const { i, type, valid } = preview
       if (valid) put(fort(type, 0), ghost, x(i, g.width), elevationAt(g, i), y(i, g.width))

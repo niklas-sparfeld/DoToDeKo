@@ -197,10 +197,9 @@ function growForest(tree, r, seed) {
 function generateTrees(map, r) {
   if (map.area === 'camp') {
     for (let i = 0; i < W * H; i++) {
-      const col = i % W, row = Math.floor(i / W)
+      const row = Math.floor(i / W)
       if (row === 10) continue
-      if (col === 0 || col === W - 1 || row < 2 || row >= H - 2 ||
-          (Math.abs(row - 10) >= 7 || col < 4 || col > W - 5) && r(3)) map.tree[i] = 1
+      if (row < 2 || row >= H - 2 || Math.abs(row - 10) >= 8 && r(3)) map.tree[i] = 1
     }
   } else if (map.area === 'forest') {
     growForest(map.tree, r, map.seed)
@@ -377,7 +376,11 @@ export const modelScale = (stats) => ((unitWidth * 32) / 19) * (stats.size ?? 1)
 
 // Journey is one continuous map growing leftward from the first keep.
 // Each new frontier opens on the enemy side (the left), shifting earlier sectors right.
-export const regionX = (depth, frontier = 1) => (frontier - depth) * W
+// Blocks are ordered left to right. A wide camp occupies two blocks at one depth.
+export const regionX = (depth, frontier = 1, g) =>
+  (g?.blocks ? g.blocks.indexOf(depth) : frontier - depth) * W
+export const sectorWidth = (g, depth = g.frontier) =>
+  g.blocks && g.blocks.indexOf(depth) !== g.blocks.lastIndexOf(depth) ? 2 * W : W
 export const origin = () => 0
 export const areas = ['ravine', 'forest', 'ruins', 'camp']
 export function areaAt(depth, g) {
@@ -389,7 +392,8 @@ export function areaAt(depth, g) {
 export function sectorOf(g, i) {
   const width = g.width ?? W
   const frontier = g.mode === 'journey' ? g.frontier : 1
-  return frontier - Math.floor((i % width) / W)
+  const block = Math.floor((i % width) / W)
+  return g.blocks?.[block] ?? frontier - block
 }
 export function localTile(g, i) {
   const width = g.width ?? W
@@ -404,11 +408,11 @@ export function depthAt(g, i) {
 export function globalTile(g, local, depth = 1) {
   const width = g.width ?? W
   const frontier = g.mode === 'journey' ? g.frontier : 1
-  return Math.floor(local / W) * width + (local % W) + regionX(depth, frontier)
+  return Math.floor(local / W) * width + (local % W) + regionX(depth, frontier, g)
 }
 export const sectorStart = (g, depth = g.frontier) =>
-  10 * (g.width ?? W) + regionX(depth, g.mode === 'journey' ? g.frontier : 1)
-export const sectorEnd = (g, depth = g.frontier) => sectorStart(g, depth) + W - 1
+  10 * (g.width ?? W) + regionX(depth, g.mode === 'journey' ? g.frontier : 1, g)
+export const sectorEnd = (g, depth = g.frontier) => sectorStart(g, depth) + sectorWidth(g, depth) - 1
 
 export function sectorTerrain(seed, area, depth, local) {
   return sectorMap(seed, area, depth).terrain[local] ?? null

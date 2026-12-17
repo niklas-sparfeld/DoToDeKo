@@ -1,4 +1,4 @@
-import { x, y, sectorStart, sectorEnd, regionX, W, H, START } from './world.js'
+import { x, y, sectorStart, sectorEnd, regionX, sectorWidth, W, H, START } from './world.js'
 import { createJournal } from './journal.js'
 import { areaName } from './expedition.js'
 import { configure } from './config.js'
@@ -134,7 +134,7 @@ function journeyView() {
   c.fillRect(0, 23, strip.width, 4)
   for (let d = 1; d <= g.frontier; d++) {
     c.fillStyle = d === g.frontier ? '#ffda83' : '#a5b88a'
-    c.fillRect(regionX(d, g.frontier) * span + W * span / 2 - 4, 17, 8, 16)
+    c.fillRect((regionX(d, g.frontier, g) + sectorWidth(g, d) / 2) * span - 4, 17, 8, 16)
   }
   let uMin = Infinity, uMax = -Infinity
   for (const [px, py] of [[0, 0], [view.w, 0], [view.w, view.h], [0, view.h]]) {
@@ -239,7 +239,7 @@ function handleSession() {
 }
 function handleSnapshot(snapshot) {
   const journey = snapshot.mode === 'journey'
-  view.setFrontier(journey ? snapshot.frontier : 1)
+  view.setFrontier(snapshot.width / W)
   const mine = snapshot.party.find(p => p.player === app.seat)
   if (mine?.skipped && mine.skipped !== app.g?.hero.skipped) toast('Order skipped · ' + mine.reason)
   snapshot.hero = mine ?? { active: false, respawn: 0, type: 0 }
@@ -283,12 +283,12 @@ function handleSnapshot(snapshot) {
   if (!previous) focus(sectorStart(snapshot) + 20, snapshot)
   if (snapshot.camp) {
     if (changed) {
-      view.focus(15, 10)
-      view.zoom(Math.min(1.7, Math.max(0.75, view.w / 800)))
+      view.focus((sectorWidth(snapshot) - 1) / 2, 10)
+      view.zoom(Math.min(1.7, Math.max(0.75, view.w / 1250)))
     }
   } else if (previous && journey && snapshot.frontier > previous.frontier) {
     const [u, v] = view.ground(view.a, view.b)
-    view.focus(u + W, v)
+    view.focus(u + snapshot.width - previous.width, v)
     toast('New land revealed · Choose a relic')
   } else if (previous && previous.phase === 'lost' && journey) {
     toast('Returned to ' + (areaName(snapshot) ?? areas[snapshot.area]) + ' · Frontier ' + snapshot.frontier)

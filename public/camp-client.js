@@ -1,4 +1,4 @@
-import { capture, radius, target, flagA, flagB } from './camp.js'
+import { capture, radius, target, flags, flagOwner, contested } from './camp-map.js'
 
 const $ = id => document.getElementById(id)
 const names = ['Teal', 'Red']
@@ -6,6 +6,15 @@ const clamp = n => Math.max(-1, Math.min(1, n))
 
 export function createCamp(app, send, openRuns) {
   const panel = $('camp'), canvas = $('woods'), keys = new Set()
+  const markers = flags.map(flag => {
+    const marker = document.createElement('div')
+    const label = document.createElement('strong')
+    const status = document.createElement('span')
+    const bar = document.createElement('i')
+    marker.append(label, status, bar)
+    $('objectives').append(marker)
+    return { label, status, bar }
+  })
   let lastInput, from, received
   let jump = false, me, yaw = 0, pitch = 0, last = 0, sent = 0, fire = false, tap = false
   let forward = 0, right = 0, aiming = null, hurtUntil = 0
@@ -114,14 +123,16 @@ export function createCamp(app, send, openRuns) {
     panel.classList.toggle('playing', !!playing())
     $('teal').textContent = 'Teal ' + Math.floor(c.score[0] / 20)
     $('red').textContent = Math.floor(c.score[1] / 20) + ' Red'
-    const bar = $('flagFill').style
-    bar.width = Math.abs(c.flag) / capture * 50 + '%'
-    bar.marginLeft = (c.flag > 0 ? 50 - c.flag / capture * 50 : 50) + '%'
-    bar.background = c.flag > 0 ? '#51f8d6' : '#ff8475'
-    const contested = c.inside[0] && c.inside[0] === c.inside[1]
-    $('control').textContent = (contested ? 'Contested' : Math.abs(c.flag) === capture ?
-      names[Number(c.flag < 0)] + ' controls camp' : c.flag ? 'Capturing' : 'Neutral') +
-      ' · ' + c.inside.join(' vs ') + ' · First to ' + target / 20 + 's'
+    for (const [i, flag] of c.flags.entries()) {
+      const { status, bar, label } = markers[i]
+      const owner = flagOwner(flag)
+      status.textContent = contested(flag) ? 'Contested' : names[owner] ?? (flag.progress ? 'Capturing' : 'Neutral')
+      if (!playing()) label.textContent = flag.id
+      label.style.color = ['#51f8d6', '#ff8475'][owner] ?? '#ffedb5'
+      bar.style.background = flag.progress > 0 ? '#51f8d6' : '#ff8475'
+      bar.style.width = Math.abs(flag.progress) / capture * 100 + '%'
+    }
+    $('control').textContent = 'First to ' + target / 20 + ' points'
     $('soldier').textContent = !app.online ? 'Reconnecting…' : paused ? 'Paused' : !me ? 'Forest camp' :
       me.respawn ? 'Respawn in ' + Math.ceil(me.respawn / 20) + 's' :
       names[me.team] + ' · ' + me.hp + ' HP'
@@ -133,7 +144,7 @@ export function createCamp(app, send, openRuns) {
     $('reticle').textContent = c.shots.some(s => s.player === app.seat && s.hit) ? '×' : '+'
     if (over) {
       $('campTitle').textContent = names[c.winner] + ' captured camp'
-      $('orders').textContent = c.score.map(n => (n / 20).toFixed(1) + 's').join('   /   ')
+      $('orders').textContent = c.score.map(n => (n / 20).toFixed(1) + ' pts').join('   /   ')
       $('enlist').disabled = paused || !app.online
       $('enlist').textContent = journey ? c.winner ? 'Retry battle' : 'Continue to the Ravine' : 'Play again'
     }
@@ -145,11 +156,12 @@ export function createCamp(app, send, openRuns) {
     if (playing()) {
       const axis = (a, b) => Number(keys.has(a)) - Number(keys.has(b))
       look(axis('ArrowRight', 'ArrowLeft') * dt * 0.75, axis('ArrowDown', 'ArrowUp') * dt * 0.5)
-      const dist = Math.hypot(me.a - flagA, me.b - flagB)
-      const angle = Math.atan2(flagA - me.a, me.b - flagB) - yaw
-      const direction = Math.abs(Math.sin(angle)) < 0.12 ? Math.cos(angle) > 0 ? '↑' : '↓' : Math.sin(angle) > 0 ? '→' : '←'
-      $('soldier').textContent = names[me.team] + ' · ' + me.hp + ' HP · ' +
-        (dist <= radius ? 'On flag' : direction + ' ⚑ ' + Math.ceil(dist))
+      for (const [i, flag] of flags.entries()) {
+        const dist = Math.hypot(me.a - flag.a, me.b - flag.b)
+        const angle = Math.atan2(flag.a - me.a, me.b - flag.b) - yaw
+        const arrow = '↑↗→↘↓↙←↖'[(Math.round(angle * 4 / Math.PI) + 32) % 8]
+        markers[i].label.textContent = flag.id + (dist <= radius ? ' · Here' : ' ' + arrow + ' ' + Math.ceil(dist))
+      }
       if (now - sent >= 47) {
         sent = now
         const input = {

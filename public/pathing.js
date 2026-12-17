@@ -1,7 +1,7 @@
-import { campHeight } from './camp.js'
+import { campHeight } from './camp-map.js'
 import { structure } from './config.js'
 import {
-  W, H, END, x, y, cell, areaOf, treeAt, laneAt, sectorEnd,
+  sectorStart, sectorOf, W, H, END, x, y, cell, areaOf, treeAt, laneAt, sectorEnd,
 } from './world.js'
 
 // Every tower blocks raiders. Players can cross runes.
@@ -25,7 +25,7 @@ export function routeFor(g, towers, goal, player = false) {
     if (!accessible[i]) {
       const area = areaOf(g, i)
       const clear = !blocked.has(i) && !treeAt(g, i) &&
-        !(area === 'camp' && campHeight(x(i, width) % W, y(i, width))) &&
+        !(area === 'camp' && campHeight(x(i, width) - x(sectorStart(g, sectorOf(g, i)), width), y(i, width))) &&
         (player || area !== 'ravine' || laneAt(g, i))
       accessible[i] = clear ? 1 : -1
     }

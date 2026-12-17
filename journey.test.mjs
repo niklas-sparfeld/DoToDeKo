@@ -7,7 +7,8 @@ import {
 import { plannedBuilds, ghostBlocked } from './public/actions.js'
 import { onward, retreat } from './public/state.js'
 import { rules, waveSize, heroStats } from './public/config.js'
-import { treeAt, lanePath, y } from './public/world.js'
+import { treeAt, lanePath, y, regionX, cell } from './public/world.js'
+import { routeFor } from './public/pathing.js'
 import { validate } from './catalog.mjs'
 import { act, start } from './tests/helpers.mjs'
 
@@ -18,7 +19,12 @@ function discover(g) {
   assert.equal(play(g, { kind: 'discover', slot: g.frontier, i }), undefined)
 }
 function tile(g, depth, local) {
-  return Math.floor(local / W) * g.width + (local % W) + (g.frontier - depth) * W
+  return Math.floor(local / W) * g.width + (local % W) + regionX(depth, g.frontier, g)
+}
+function mapWidth(frontier, firstCamp) {
+  let camps = 0
+  for (let depth = firstCamp; depth <= frontier; depth += 4) camps++
+  return (frontier + camps) * W
 }
 function move(g, i) {
   assert.equal(play(g, { kind: 'move', i }), undefined)
@@ -109,7 +115,7 @@ test('a restored forest journey clears four waves, opens a siege and advances in
   winCamp(g)
   assert.equal(g.area, 'ravine')
   assert.equal(g.frontier, 4)
-  assert.equal(g.width, 4 * W)
+  assert.equal(g.width, mapWidth(4, g.firstCamp))
   assert.equal(g.depth, 4)
   assert.ok(g.reward)
   assert.ok(g.laneGold > 0)
@@ -133,7 +139,7 @@ test('a restored forest journey clears four waves, opens a siege and advances in
   assert.equal(g.frontier, 5)
   assert.equal(g.depth, 5)
   assert.equal(g.area, 'forest')
-  assert.equal(g.width, 5 * W)
+  assert.equal(g.width, mapWidth(5, g.firstCamp))
   assert.deepEqual(g.relics, [1, 0, 1])
   assert.equal(g.party.length, 1)
 })
@@ -779,7 +785,7 @@ test('journey is one continuous map with shared gold, health, defenses and relic
       step(g)
     }
     assert.equal(g.frontier, depth + 1)
-    assert.equal(g.width, (depth + 1) * W)
+    assert.equal(g.width, mapWidth(depth + 1, g.firstCamp))
     assert.equal(g.hp, hp)
     assert.equal(g.gold, gold)
     if (g.camp) continue
@@ -809,7 +815,7 @@ test('journey is one continuous map with shared gold, health, defenses and relic
   assert.equal(g.frontier, 34)
   assert.equal(g.depth, 34)
   assert.equal(g.area, 'ruins')
-  assert.equal(g.width, 34 * W)
+  assert.equal(g.width, mapWidth(34, g.firstCamp))
   assert.ok(g.reward)
   assert.deepEqual(g.relics, [0, 24, 0])
   assert.equal(g.gold, goldAtReveal)
@@ -1155,17 +1161,36 @@ test('fresh Journeys defend the Ravine, maze in Mosswood, defend the Foundry and
   siege(g)
   assert.ok(g.camp)
   assert.equal(g.frontier, 5)
-  assert.equal(g.width, 5 * W)
+  assert.equal(g.width, mapWidth(5, g.firstCamp))
   assert.equal(g.area, 'camp')
   assert.ok(play(g, { kind: 'deploy', type: -1 }))
   assert.ok(play(g, { kind: 'deploy', type: 0 }))
   assert.equal(play(g, { kind: 'deploy', type: 'ranger' }), undefined)
-  const f = g.party[0]
-  for (let n = 0; n < 2500 && g.camp.winner === null; n++) {
-    play(g, { kind: 'campInput', input: { yaw: -Math.PI / 2, pitch: 0, forward: f.a > 16 ? 1 : 0, right: 0, fire: true } })
+  const f = g.party[0], c = g.camp
+  for (let n = 0; n < 2500 && c.winner === null; n++) {
+    const enemy = c.bots
+      .filter(u => u.hp && u.team !== f.team)
+      .map(u => ({ u, d: Math.hypot(u.a - f.a, u.b - f.b) }))
+      .sort((a, b) => a.d - b.d)[0]
+    let command
+    if (enemy && enemy.d < 14) {
+      command = {
+        yaw: Math.atan2(enemy.u.a - f.a, f.b - enemy.u.b),
+        pitch: Math.atan2(enemy.u.z - f.z - 0.13, enemy.d),
+        forward: 0, fire: true,
+      }
+    } else {
+      const flag = c.flags[1]
+      const goal = Math.floor(flag.b) * g.width + Math.floor(flag.a)
+      const at = cell(f.a, f.b, g.width)
+      const next = routeFor(g, g.towers, goal, true)[at]
+      const dx = x(next, g.width) - f.a, dy = y(next, g.width) - f.b
+      command = { yaw: Math.atan2(dx, -dy), pitch: 0, forward: Math.hypot(dx, dy) > 0.12 ? 1 : 0, fire: false }
+    }
+    play(g, { kind: 'campInput', input: { ...command, right: 0 } })
     step(g)
   }
-  assert.equal(g.camp.winner, 0)
+  assert.equal(c.winner, 0)
   assert.equal(play(g, { kind: 'finishCamp' }), undefined)
   assert.equal(g.frontier, 6)
   assert.equal(g.area, 'ravine')

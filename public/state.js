@@ -109,7 +109,7 @@ export function snapshotState(g) {
 function restoreRavines(world) {
   if (world.mode !== 'journey' && world.mode !== 'ravine') return
   const journey = world.mode === 'journey'
-  const last = journey ? Math.floor(world.width / W) : world.depth
+  const last = journey ? world.frontier : world.depth
   for (let depth = journey ? 1 : last; depth <= last; depth++) {
     if (world.savedLanes?.[depth]) continue
     if (journey && areaAt(depth, world) !== 'ravine') continue
@@ -153,6 +153,16 @@ function restoreWorld(saved) {
     if (world.mode === 'journey') onward(world)
     else return fresh('camp', 1, world.seed)
   }
+  if (world.camp && !world.camp.flags) {
+    // Pre-expansion battles restart at the new spawn points. Keep the treasury and previous lands.
+    world.blocks = [world.frontier, ...Array.from({ length: world.frontier }, (_, i) => world.frontier - i)]
+    world.party = []
+    remapTiles(world, world.width, world.width + W)
+    world.width += W
+    world.phase = 'plan'
+    world.camp = newCamp(world)
+    world.next = routeFor(world, world.towers, sectorEnd(world))
+  }
   normalizeBuilds(world)
   normalizeHeroProgress(world)
   return world
@@ -195,7 +205,11 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed()) {
     shots: [],
   }
   if (mode === 'journey') g.firstCamp = 5
-  if (area === 'camp') g.camp = newCamp(g)
+  if (area === 'camp') {
+    g.blocks = [1, 1]
+    g.width = 2 * W
+    g.camp = newCamp(g)
+  }
   if (area === 'ruins') setupLane(g)
   g.next = routeFor(g, g.towers, sectorEnd(g), false)
   if (mode === 'journey') saveCheckpoint(g)
@@ -203,32 +217,32 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed()) {
 }
 
 function remapTiles(g, oldWidth, newWidth) {
-  // New land is prepended on the left, so every existing column moves right by W.
+  const shiftX = newWidth - oldWidth
   const map = i => {
     if (i == null) return i
     const col = i % oldWidth, row = Math.floor(i / oldWidth)
-    return row * newWidth + col + W
+    return row * newWidth + col + shiftX
   }
   const shift = point => {
-    if (point) point[0] += W
+    if (point) point[0] += shiftX
     return point
   }
   for (const t of g.towers) t.i = map(t.i)
   for (const h of g.party) {
     h.i = map(h.i)
     h.to = map(h.to)
-    if (Number.isFinite(h.a)) h.a += W
+    if (Number.isFinite(h.a)) h.a += shiftX
     shift(h.destination)
     for (const o of h.orders ?? []) {
       if (o.i != null) o.i = map(o.i)
       if (o.goal != null) o.goal = map(o.goal)
-      if (Number.isFinite(o.a)) o.a += W
+      if (Number.isFinite(o.a)) o.a += shiftX
     }
   }
   for (const u of [...g.units, ...g.allies]) {
     if (u.i != null) u.i = map(u.i)
     if (u.to != null) u.to = map(u.to)
-    if (Number.isFinite(u.a)) u.a += W
+    if (Number.isFinite(u.a)) u.a += shiftX
   }
   for (const s of g.shots) {
     if (s.i != null) s.i = map(s.i)
@@ -243,7 +257,12 @@ export function onward(g) {
     Object.assign(g, fresh(g.mode, g.depth + 1))
     return
   }
-  const oldWidth = g.width, newWidth = oldWidth + W
+  const depth = g.frontier + 1
+  const wide = areaAt(depth, g) === 'camp'
+  if (wide) g.blocks ??= Array.from({ length: g.frontier }, (_, i) => g.frontier - i)
+  if (g.blocks) g.blocks.unshift(depth)
+  if (wide) g.blocks.unshift(depth)
+  const oldWidth = g.width, newWidth = oldWidth + (wide ? 2 * W : W)
   remapTiles(g, oldWidth, newWidth)
   g.width = newWidth
   g.frontier++

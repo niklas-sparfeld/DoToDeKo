@@ -9,6 +9,7 @@ import { aim, plannedBuilds, ghostBlocked } from './actions.js'
 import { buildTime } from './state.js'
 import { half, pixels, width, height, project, pickEnemy, heroPlates, minimapTransform } from './camera.js'
 import { ravineClay } from './land.js'
+import { flagOwner } from './camp-map.js'
 import { battlefield } from './scene.js'
 export const render = battlefield(document.querySelector('#world'))
 let c
@@ -357,7 +358,8 @@ export function minimap(canvas, g) {
       const [u, v] = mapPoint(pointOf(f))
       diamond(u, v, f.team ? '#ff5142' : mint, boxSize)
     }
-    diamond(...mapPoint([15, 10]), cream, boxSize * 1.5)
+    for (const flag of g.camp.flags)
+      diamond(...mapPoint([flag.a, flag.b]), [mint, '#ff5142'][flagOwner(flag)] ?? cream, boxSize * 1.5)
   }
   for (const actor of g.party) if (actor.active && !actor.respawn) {
     const [u, v] = mapPoint(pointOf(actor))

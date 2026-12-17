@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id)
 export const modeNames = { journey: 'Journey', camp: 'Flag practice', ravine: 'Ravine ∞', forest: 'Defense ∞', ruins: 'Ruins ∞' }
 export const areas = { camp: 'Timberwatch', forest: 'Mosswood Pass', ruins: 'The Sunken Road', ravine: 'The Ravine' }
 export const objectives = {
-  camp: 'Outnumber rivals inside the flag circle. Control it for 30 seconds in total to secure the camp.',
+  camp: 'Outnumber rivals at A, B or C to capture it. Each flag earns one point per second. First to 60 wins.',
   forest: 'Shape the maze. Keep a route open from the violet portal to the keep.',
   ruins: 'Escort teal creeps. Break both red towers, then the nexus. Builders have just two gold pads.',
   ravine: 'Raiders cut across the ravine floor. Build on the ridges above them.',
@@ -29,7 +29,7 @@ export function createDraft(app, { send }) {
     $('zone').textContent = g.reward ? 'Choose a relic' : areaName(g) ?? areas[g.area]
     $('objective').textContent = g.reward ? 'The first choice applies to everyone for the rest of the run.'
       : g.cleared ? 'Frontier secured. Maintain your defenses or prepare for the road ahead.' : objectives[g.area]
-    $('deployHint').textContent = g.camp ? '5 vs 5 · Bots fill empty places · Watch to explore the map' : g.reward ? 'Bonuses stack across the whole map.' : wait
+    $('deployHint').textContent = g.camp ? '5 vs 5 · Two-second respawn · Watch to explore the map' : g.reward ? 'Bonuses stack across the whole map.' : wait
       ? heroStats(h).name + ' reserved · Pick another role or wait to return.'
       : !heroesAvailable(g) ? 'Shared gold · Heroes join on the Sunken Road'
       : 'One of each hero · Unlimited builders · Shared gold'

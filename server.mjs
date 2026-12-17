@@ -64,7 +64,11 @@ function loadState() {
     return
   }
   const { journal, ...legacy } = rules
-  const compatible = saved?.game?.discovered == null && saved?.catalog === catalogKey(legacy)
+  // The three-flag update only changed the final journal hint, not the saved rules.
+  const previousJournal = journal.map((entry, i) => i === 4 ? { ...entry,
+    hint: 'Join teal. Outnumber the enemy in the ring and hold the flag for 30 seconds.' } : entry)
+  const compatible = (saved?.game?.discovered == null && saved?.catalog === catalogKey(legacy)) ||
+    saved?.catalog === catalogKey({ ...rules, journal: previousJournal })
   if (!saved || saved.version !== STATE_VERSION || (!compatible && saved.catalog !== catalogKey())) {
     console.warn('Saved world does not match this catalog; starting fresh')
     return

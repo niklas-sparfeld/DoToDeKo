@@ -780,8 +780,11 @@ body:has(#camp:not([hidden])) > :not(#world, #camp, dialog, #toast) { visibility
 #score > div:first-child, #campFoot { display: flex; align-items: center; justify-content: space-between }
 #teal { color: #51f8d6 }
 #red { color: #ff8475 }
-.flagTrack { height: 5px; background: #0c171c; margin: 8px 0 5px }
-#flagFill { display: block; height: 100% }
+#objectives { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin: 6px 0 }
+#objectives div { background: #0c171c; padding-top: 3px }
+#objectives span { display: block; font-size: 11px; font-weight: 500; margin: 2px 0 4px }
+#objectives i { display: block; height: 4px }
+#control { font-size: 11px }
 #campCard {
   top: 55%;
   transform: translate(-50%, -50%);

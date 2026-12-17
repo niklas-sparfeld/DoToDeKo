@@ -1,51 +1,17 @@
-import { cell, treeAt, elevationAt, areaOf, W } from './world.js'
-import { deckHeight, structure } from './config.js'
-
-// Positions and heights are in shared map tiles. The active frontier is always on the left.
-export const flagA = 15, flagB = 10, radius = 2.4, target = 600, capture = 60
-export const rangerEye = 0.53, rangerHeight = 0.66
-export const cover = []
-for (const side of [-1, 1]) {
-  for (const flank of [-1, 1]) {
-    cover.push({ kind: 'tent', a: 15 + side * 4, b: 10 + flank * 5, w: 3, d: 3, h: 1.36 })
-    cover.push({ kind: 'wall', a: 15 + side * 7, b: 10 + flank * 4, w: 0.46, d: 4, h: 0.88 })
-    cover.push({ kind: 'crate', a: 15 + side * 2, b: 10 + flank * 3, w: 1, d: 1, h: 0.68 })
-  }
-  cover.push({ kind: 'wall', a: 15, b: 10 + side * 6, w: 3, d: 0.46, h: 0.88 })
-}
-
-// A tent has a stepped roof rising toward its ridge. The renderer uses the same profile.
-export const roof = offset => 1.36 - Math.min(7, Math.floor(Math.abs(offset) * 5)) * 0.15
-export function campHeight(a, b) {
-  for (const o of cover) {
-    if (Math.abs(o.a - a) > o.w / 2 || Math.abs(o.b - b) > o.d / 2) continue
-    return o.kind === 'tent' ? roof(b - o.b) : o.h
-  }
-  return 0
-}
-
-export function surface(g, a, b) {
-  const i = cell(a, b, g.width)
-  if (i == null || treeAt(g, i)) return Infinity
-  if (areaOf(g, i) === 'camp') return campHeight(a - Math.floor((a + 0.5) / W) * W, b)
-  const base = elevationAt(g, i)
-  const t = g.towers.find(t => t.i === i)
-  if (t) {
-    const h = structure(t) === 'deck' ? deckHeight : structure(t) === 'rune' ? 0.24 : 1.4
-    return base + h * (t.building ? 0.4 : 1)
-  }
-  const building = g.allies.find(u => u.structure && u.i === i)
-  if (building) return building.structure === 'Nexus' ? 1.35 : 1.63
-  return base
-}
+import { botMove } from './camp-ai.js'
+import { cell } from './world.js'
+import {
+  flags, flagOwner, contested, radius, target, capture, respawnTicks, surface, rangerEye, rangerHeight,
+} from './camp-map.js'
+export { capture, target, respawnTicks } from './camp-map.js'
 
 function spawn(g, f) {
   const sign = f.team ? -1 : 1
-  const a = flagA + 10 * sign, b = flagB + [0, -1.5, 1.5, -0.75, 0.75][f.slot] * sign
+  const a = 30.5 + 25.5 * sign, b = 10 + [0, -3, 3, -1.5, 1.5][f.slot] * sign
   const i = cell(a, b, g.width)
   Object.assign(f, {
     type: 'ranger', used: 0, active: true, a, b, i, to: i, z: 0, vz: 0, grounded: true,
-    hp: 100, respawn: 0, yaw: -sign * Math.PI / 2, pitch: 0, cooldown: 0, input: null,
+    hp: 100, respawn: 0, hurt: null, plan: null, yaw: -sign * Math.PI / 2, pitch: 0, cooldown: 0, input: null,
   })
 }
 
@@ -55,7 +21,10 @@ export function newCamp(g) {
     spawn(g, f)
     return f
   })
-  return { bots, time: 0, score: [0, 0], flag: 0, winner: null, shots: [], inside: [0, 0] }
+  return {
+    bots, time: 0, score: [0, 0], winner: null, shots: [],
+    flags: flags.map(flag => ({ ...flag, progress: 0, inside: [0, 0] })),
+  }
 }
 
 export function releaseRanger(g, player) {
@@ -63,7 +32,7 @@ export function releaseRanger(g, player) {
   if (!f) return
   g.party.splice(g.party.indexOf(f), 1)
   delete f.player
-  f.input = null
+  f.input = f.plan = null
   g.camp.bots.push(f)
 }
 
@@ -86,6 +55,7 @@ export function campAction(g, player, kind, type, input) {
     const index = c.bots.findIndex(u => u.team === team)
     if (index < 0) return 'Squad full'
     const [actor] = c.bots.splice(index, 1)
+    actor.plan = null
     actor.player = player
     g.party.push(actor)
     g.phase = 'play'
@@ -103,28 +73,8 @@ export function campAction(g, player, kind, type, input) {
   f.pitch = pitch
 }
 
-function botMove(c, fighters, f) {
-  const sign = f.team ? -1 : 1
-  const angle = f.slot * 1.257 + c.time * 0.008
-  const da = flagA + 1.6 * Math.cos(angle) * sign - f.a
-  const db = flagB - 1.6 * Math.sin(angle) * sign - f.b
-  const length = Math.max(0.6, Math.hypot(da, db))
-  let enemy, range = 11
-  for (const u of fighters) {
-    if (u.team === f.team || !u.hp) continue
-    const d = Math.hypot(f.a - u.a, f.b - u.b)
-    if (d < range) {
-      range = d
-      enemy = u
-    }
-  }
-  f.yaw = enemy ? Math.atan2(enemy.a - f.a, f.b - enemy.b) : Math.atan2(da, -db)
-  f.pitch = enemy ? Math.atan2(enemy.z - f.z - 0.08, range) : 0
-  return { da: da / length * 0.1, db: db / length * 0.1, fire: !!enemy }
-}
-
-function move(f, c, fighters) {
-  if (!f.player) return botMove(c, fighters, f)
+function move(g, f, c, fighters) {
+  if (!f.player) return botMove(g, fighters, f)
   if (!f.input || f.input.until < c.time) return { da: 0, db: 0, fire: false }
   const { forward, right, fire, jump } = f.input
   f.input.jump = false
@@ -179,7 +129,8 @@ function shoot(g, fighters, f) {
     team: f.team, time: c.time, player: f.player, hit: !!hit })
   if (!hit) return
   hit.hp = Math.max(0, hit.hp - (bot ? 17 : 40))
-  if (!hit.hp) hit.respawn = 80
+  hit.hurt = c.time
+  if (!hit.hp) hit.respawn = respawnTicks
 }
 
 export function stepCamp(g) {
@@ -195,19 +146,25 @@ export function stepCamp(g) {
       if (!--f.respawn) spawn(g, f)
       continue
     }
-    const order = move(f, c, fighters)
+    // Break contact to recover. Humans and bots follow the same rule.
+    if (f.hp < 100 && c.time - f.hurt >= 60) f.hp++
+    const order = move(g, f, c, fighters)
     travel(g, f, order)
     if (f.cooldown) f.cooldown--
     if (order.fire && !f.cooldown) shooting.push(f)
   }
   for (const f of shooting) shoot(g, fighters, f)
-  c.inside = [0, 0]
-  for (const f of fighters)
-    if (f.hp && Math.hypot(f.a - flagA, f.b - flagB) <= radius) c.inside[f.team]++
-  const lead = c.inside[0] - c.inside[1]
-  c.flag = Math.max(-capture, Math.min(capture, c.flag + Math.sign(lead)))
-  if (Math.abs(c.flag) === capture && (lead || !c.inside[0])) {
-    const team = c.flag > 0 ? 0 : 1
-    if (++c.score[team] >= target) c.winner = team
+  for (const flag of c.flags) {
+    flag.inside = [0, 0]
+    for (const f of fighters)
+      if (f.hp && Math.hypot(f.a - flag.a, f.b - flag.b) <= radius) flag.inside[f.team]++
+    const lead = flag.inside[0] - flag.inside[1]
+    flag.progress = Math.max(-capture, Math.min(capture, flag.progress + Math.sign(lead)))
+    const owner = flagOwner(flag)
+    if (owner !== null && !contested(flag)) c.score[owner]++
   }
+  // Score all three before comparing totals. An exact tie goes to the next lead.
+  if (Math.max(...c.score) >= target && c.score[0] !== c.score[1])
+    c.winner = c.score[0] > c.score[1] ? 0 : 1
 }
+

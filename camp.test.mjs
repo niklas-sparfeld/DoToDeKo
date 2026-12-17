@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, depart, step, snapshotState, restoreState } from './public/game.js'
-import { capture, target } from './public/camp.js'
+import { capture, target, respawnTicks, flags, flagOwner, contested, surface } from './public/camp-map.js'
 import { onward, retreat } from './public/state.js'
-import { areaOf, W, sectorEnd, sectorStart } from './public/world.js'
+import { areaOf, W, sectorEnd, sectorStart, sectorWidth } from './public/world.js'
 import { act } from './tests/helpers.mjs'
 
 const input = { yaw: -Math.PI / 2, pitch: 0, forward: 0, right: 0, fire: false }
@@ -56,22 +56,28 @@ test('camp commands are seat-bound, expire and respect pause, cover and respawns
   assert.ok(send({ right: 3 }))
   assert.ok(send({ yaw: NaN }))
   assert.ok(act(g, { kind: 'build', i: 18 }))
-  a.b = b.b = 6
+  // The crate at 18,7 blocks a level shot between two grounded rangers.
+  Object.assign(a, { a: 19.5, b: 7 })
+  Object.assign(b, { a: 15.5, b: 7 })
   send({ forward: 1, fire: true })
   step(g)
-  assert.ok(g.camp.shots[0].to[0] >= 22)
+  assert.ok(g.camp.shots[0].to[0] > 18.4 && g.camp.shots[0].to[0] < 19.35)
   ticks(g, 11)
   assert.equal(b.hp, 100)
-  assert.ok(a.a < 25)
+  assert.ok(a.a < 19.5 && a.a > 18.5)
   const at = a.a
   ticks(g, 12)
   assert.equal(a.a, at)
-  a.b = b.b = 10
-  for (let i = 0; i < 3; i++) {
-    send({ fire: true })
-    ticks(g, 9)
+  // Open ground, three hits at 40 damage each kill, then a two-second respawn.
+  Object.assign(a, { a: 20, b: 10 })
+  Object.assign(b, { a: 16, b: 10 })
+  for (let i = 0; i < 200 && b.hp > 0; i++) {
+    if (i % 9 === 0) send({ fire: true })
+    step(g)
   }
   assert.equal(b.hp, 0)
+  assert.equal(respawnTicks, 40)
+  assert.equal(b.respawn, respawnTicks)
   const wait = b.respawn
   act(g, { kind: 'pause' })
   step(g)
@@ -79,24 +85,90 @@ test('camp commands are seat-bound, expire and respect pause, cover and respawns
   act(g, { kind: 'pause' })
   ticks(g, wait)
   assert.equal(b.hp, 100)
+  assert.deepEqual([b.a, b.b], [5, 10])
 })
 
-test('flag ownership flips through neutral, ties freeze scoring and replay resets the battle', () => {
-  const g = battle(10), c = g.camp, [a, b] = g.party
-  a.a = 17
+test('the wider camp has three flags that capture, contest, flip and score independently', () => {
+  const g = battle(10), c = g.camp, [a, b, teal2, red2] = g.party
+  assert.equal(g.width, 2 * W)
+  assert.deepEqual(g.blocks, [1, 1])
+  assert.equal(sectorWidth(g), 2 * W)
+  assert.deepEqual(c.flags.map(f => f.id), ['A', 'B', 'C'])
+  assert.ok(c.flags.some(f => f.a < W) && c.flags.some(f => f.a >= W))
+  // Teal captures A. A red ranger arriving freezes scoring while they tie.
+  Object.assign(a, { a: flags[0].a, b: flags[0].b })
   ticks(g, capture)
-  assert.equal(c.score[0], 1)
-  b.a = 13
+  assert.equal(flagOwner(c.flags[0]), 0)
+  assert.ok(c.score[0] >= 1)
+  const scored = c.score[0]
+  Object.assign(b, { a: flags[0].a, b: flags[0].b })
   ticks(g, 30)
-  assert.deepEqual(c.score, [1, 0])
-  a.a = 23
+  assert.ok(contested(c.flags[0]))
+  assert.deepEqual(c.score, [scored, 0])
+  // Red leaves for C: teal resumes scoring on A while red captures C.
+  Object.assign(b, { a: flags[2].a, b: flags[2].b })
+  ticks(g, 5)
+  assert.equal(c.score[0], scored + 5)
   ticks(g, capture)
-  assert.equal(c.flag, 0)
-  ticks(g, capture + target - 1)
-  assert.equal(c.winner, 1)
+  assert.equal(flagOwner(c.flags[2]), 1)
+  assert.ok(c.score[1] > 0)
+  // A teal-held flag decays through neutral before red takes it.
+  Object.assign(teal2, { a: flags[1].a, b: flags[1].b })
+  ticks(g, capture)
+  assert.equal(flagOwner(c.flags[1]), 0)
+  teal2.a = 2
+  Object.assign(red2, { a: flags[1].a, b: flags[1].b })
+  ticks(g, capture)
+  assert.equal(c.flags[1].progress, 0)
+  assert.equal(flagOwner(c.flags[1]), null)
+  ticks(g, capture)
+  assert.equal(flagOwner(c.flags[1]), 1)
+})
+
+test('a tied score waits for the next lead and replay resets all three flags', () => {
+  const g = battle(10), c = g.camp, [a, ...rest] = g.party
+  for (const f of rest) Object.assign(f, { a: 2, b: 10 })
+  for (const flag of c.flags) flag.progress = 0
+  Object.assign(a, { a: flags[0].a, b: flags[0].b })
+  c.flags[0].progress = capture
+  c.flags[2].progress = -capture
+  c.score = [target - 1, target - 1]
+  step(g)
+  assert.deepEqual(c.score, [target, target])
+  assert.equal(c.winner, null)
+  step(g)
+  assert.deepEqual(c.score, [target + 1, target + 1])
+  assert.equal(c.winner, null)
+  // Losing a red flag breaks the tie on the next tick.
+  c.flags[2].progress = 0
+  step(g)
+  assert.ok(c.score[0] > c.score[1])
+  assert.equal(c.winner, 0)
   act(g, { kind: 'finishCamp' })
   assert.equal(g.camp.winner, null)
   assert.deepEqual(g.camp.score, [0, 0])
+  assert.ok(g.camp.flags.every(f => f.progress === 0 && f.inside[0] === 0 && f.inside[1] === 0))
+  assert.equal(g.party.length, 0)
+})
+
+test('older camp saves migrate to the wider three-flag battlefield', () => {
+  const before = battle(1)
+  const raw = JSON.parse(JSON.stringify(snapshotState(before).game))
+  raw.width = W
+  delete raw.blocks
+  raw.next = new Array(W * 21).fill(-1)
+  delete raw.camp.flags
+  raw.camp.flag = 0
+  raw.camp.inside = [0, 0]
+  const restored = fresh()
+  assert.equal(restoreState(restored, { game: raw, checkpoint: null }), true)
+  assert.equal(restored.width, 2 * W)
+  assert.deepEqual(restored.blocks, [1, 1])
+  assert.equal(restored.party.length, 0)
+  assert.deepEqual(restored.camp.flags.map(f => f.id), ['A', 'B', 'C'])
+  assert.equal(restored.next.length, restored.width * 21)
+  assert.ok(restored.next[sectorStart(restored)] >= 0)
+  assert.equal(act(restored, { kind: 'deploy', type: 'ranger' }), undefined)
 })
 
 test('solo battle is deterministic across a saved game and bots can win', () => {
@@ -110,14 +182,32 @@ test('solo battle is deterministic across a saved game and bots can win', () => 
   assert.equal(g.camp.winner, 1)
 })
 
+test('bots split over all three flags and retreat from a losing fight', () => {
+  const g = battle(1)
+  step(g)
+  assert.equal(new Set(g.camp.bots.map(f => f.plan?.index)).size, 3)
+  for (const f of [...g.party, ...g.camp.bots]) assert.equal(surface(g, f.a, f.b), 0)
+  const human = g.party[0]
+  const bot = g.camp.bots.find(f => f.team === 1 && f.slot === 0)
+  g.camp.bots = [bot]
+  Object.assign(human, { a: 29, b: 10 })
+  Object.assign(bot, { a: 33, b: 10, hp: 30, hurt: 0, plan: null })
+  const gap = () => Math.hypot(bot.a - human.a, bot.b - human.b)
+  const before = gap()
+  ticks(g, 12)
+  assert.equal(bot.plan.role, 'withdraw')
+  assert.ok(gap() > before + 0.5)
+  assert.ok(bot.hp > 0)
+})
+
 test('a Ranger must jump onto a crate, can fire down and falls back to the ground', () => {
   const g = battle(10), [f, enemy] = g.party
-  Object.assign(f, { a: 18.4, b: 7 })
-  Object.assign(enemy, { a: 15, b: 7 })
+  Object.assign(f, { a: 19.4, b: 7 })
+  Object.assign(enemy, { a: 16, b: 7 })
   const walk = jump => act(g, { kind: 'campInput', input: { ...input, forward: 1, jump } })
   walk(false)
   ticks(g, 6)
-  assert.ok(f.a > 17.5)
+  assert.ok(f.a > 18.5)
   walk(true)
   ticks(g, 5)
   assert.ok(f.z > 0.68)
@@ -139,7 +229,9 @@ test('the Ranger can cross into the siege sector and Timberwatch remains after v
   const g = fresh('journey', 1, 42)
   for (let i = 0; i < 4; i++) onward(g)
   assert.equal(g.area, 'camp')
-  assert.equal(g.width, W * 5)
+  assert.equal(g.width, W * 6)
+  assert.equal(sectorWidth(g), 2 * W)
+  assert.equal(sectorStart(g, 4), sectorEnd(g, 5) + 1)
   assert.equal(g.next[sectorStart(g)] >= 0, true)
   assert.equal(act(g, { kind: 'deploy', type: 'ranger' }), undefined)
   const f = g.party[0]
@@ -151,7 +243,9 @@ test('the Ranger can cross into the siege sector and Timberwatch remains after v
   assert.equal(f.i, sectorEnd(g) + 1)
   g.camp.winner = 0
   act(g, { kind: 'finishCamp' })
-  assert.equal(g.width, W * 6)
+  assert.equal(g.width, W * 7)
+  assert.equal(sectorWidth(g, 5), 2 * W)
+  assert.equal(sectorStart(g, 5), sectorEnd(g, 6) + 1)
   assert.equal(areaOf(g, sectorStart(g, 5)), 'camp')
   assert.equal(areaOf(g, sectorStart(g, 4)), 'ruins')
 })
