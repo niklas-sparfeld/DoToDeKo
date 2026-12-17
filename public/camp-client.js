@@ -65,8 +65,9 @@ export function createCamp(app, send, openRuns) {
   document.addEventListener('pointerlockchange', clear)
   document.addEventListener('keydown', e => {
     if (!me || $('journal').open || $('modes').open || e.metaKey) return
-    if (e.code === 'KeyP' && !e.repeat) return $('freeze').click()
-    if (e.code === 'KeyH' && !e.repeat) return $('redeployRanger').click()
+    // Ctrl is the crouch key, so keep browser-style Ctrl+P/H out of the battle hotkeys.
+    if (e.code === 'KeyP' && !e.repeat && !e.ctrlKey) return $('freeze').click()
+    if (e.code === 'KeyH' && !e.repeat && !e.ctrlKey) return $('redeployRanger').click()
     if (!playing()) return
     if (e.code === 'Space' && !e.repeat) jump = true
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
