@@ -120,6 +120,14 @@ export function validate(config) {
       if (Object.keys(v).some((field) => field !== 'human' && field !== 'bot')) return false
       return number(0.05, 2)(v.human) && number(0, 2)(v.bot)
     },
+    styles: (v) => list(v, 8) && v.every(style => {
+      if (!record(style)) return false
+      if (!/^[a-z0-9][a-z0-9-]*$/i.test(style.id) || style.id.length > 24) return false
+      if (typeof style.name !== 'string' || !style.name.trim() || style.name.length > 24) return false
+      if (style.hint !== undefined && (typeof style.hint !== 'string' || !style.hint.trim() || style.hint.length > 160)) return false
+      return number(0.05, 5)(style.health) && number(0.05, 5)(style.total) &&
+        number(0.1, 3)(style.duration) && typeof style.pure === 'boolean'
+    }) && new Set(v.map(style => style.id)).size === v.length,
     forest: list,
     lane: record,
     enemies: record,

@@ -16,6 +16,16 @@
     "builder":{"ravine":1.12}
   },
   "partyWeights":{"human":1,"bot":0.5},
+  "styles":[
+    {"id":"line","name":"Column","health":1,"total":1,"duration":1,"pure":true,
+      "hint":"One enemy type in standard numbers."},
+    {"id":"swarm","name":"Swarm","health":0.5,"total":0.85,"duration":1.05,"pure":true,
+      "hint":"Many fragile enemies. Ember and Frost clear groups."},
+    {"id":"heavy","name":"Heavy","health":2,"total":0.9,"duration":0.9,"pure":true,
+      "hint":"Few tough enemies. Spires and focused fire bring them down."},
+    {"id":"mixed","name":"Mixed","health":1,"total":1,"duration":1,"pure":false,
+      "hint":"Several enemy types arrive together."}
+  ],
   "forest":[
     {"name":"Mosswood Pass","interval":33,"repeats":2,"growth":34,"minionScale":1,
       "pattern":["raider","runner","raider","guard","raider","runner","raider","guard"]},

@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { validate } from './catalog.mjs'
 import {
-  rules, configure, range, waveSize, heroStats, skill, expectedLevel, xpScale, partyHealthScale, waveScale,
+  rules, configure, range, waveSize, waves, waveComposition, waveSummary, heroStats, skill,
+  expectedLevel, xpScale, partyHealthScale, waveScale,
 } from './public/config.js'
 import {
   fresh, step, preview, snapshotState, restoreState, START, W, x, y,
@@ -46,6 +47,11 @@ test('reject invalid stats, fields, references and overlapping tiles before inst
     (c) => c.wave.forest[1].pattern.push('missing'),
     (c) => (c.wave.forest = []),
     (c) => (c.wave.forest[1].minionScale = 0),
+    (c) => (c.wave.styles = []),
+    (c) => (c.wave.styles[0].health = 0),
+    (c) => (c.wave.styles[0].duration = 0),
+    (c) => (c.wave.styles[0].pure = 'yes'),
+    (c) => (c.wave.styles[1].id = c.wave.styles[0].id),
     (c) => (c.loadouts.heroes[0].skills[0] = 'missing'),
     (c) => (c.towers[0].levels[1].delay = 0),
     (c) => (c.loadouts.heroes[0].damge = 42),
@@ -105,6 +111,39 @@ test('new JSON entries drive the next wave, enemy stats, towers and starting res
   } finally {
     configure(original)
   }
+})
+test('seeded worlds keep stable wave decks with single-type variants and a next-wave summary', () => {
+  const g = fresh('forest', 1, 42)
+  const deck = waves(g)
+  assert.equal(deck.length, rules.wave.forest.length)
+  assert.deepEqual(waves(fresh('forest', 1, 42)), deck)
+  assert.notDeepEqual(waves(fresh('forest', 1, 43)), deck)
+  assert.deepEqual(new Set(deck.map(w => w.variant)), new Set(['mixed', 'line', 'swarm', 'heavy']))
+  for (const wave of deck) {
+    for (const id of wave.pattern) assert.ok(rules.wave.enemies[id])
+    if (wave.variant === 'mixed') continue
+    assert.equal(new Set(wave.pattern).size, 1)
+    assert.deepEqual(waveComposition(wave), [{
+      type: wave.pattern[0], name: rules.wave.enemies[wave.pattern[0]].name, count: wave.repeats,
+    }])
+  }
+  assert.equal(waveSummary(deck[0]), 'Mixed · 8 Raider & 4 Runner & 4 Guard')
+  assert.match(waveSummary(deck[1]), /^(Swarm|Column|Heavy) · \d+ (Raider|Runner|Guard)s?$/)
+  assert.deepEqual(waveComposition({ pattern: ['raider', 'guard', 'raider'], repeats: 2 }), [
+    { type: 'raider', count: 4, name: 'Raider' },
+    { type: 'guard', count: 2, name: 'Guard' },
+  ])
+  const swarm = deck.find(w => w.variant === 'swarm')
+  const heavy = deck.find(w => w.variant === 'heavy')
+  assert.ok(swarm.minionScale < 1 && heavy.minionScale > 1)
+  assert.ok(swarm.repeats > heavy.repeats, 'swarm sends many fragile units while heavy sends a few tough ones')
+  const saved = JSON.parse(JSON.stringify(snapshotState(g)))
+  const restored = fresh('forest', 1, 99)
+  assert.equal(restoreState(restored, saved), true)
+  assert.deepEqual(waves(restored), deck)
+  const nextWorld = fresh('journey', 1, 42)
+  nextWorld.frontier = 2
+  assert.notDeepEqual(waves(nextWorld), waves(fresh('journey', 1, 42)))
 })
 test('maxBuildings caps standing personal buildings and sales free a slot', () => {
   const original = rules,

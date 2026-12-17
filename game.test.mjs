@@ -1,5 +1,5 @@
 import { ruinTile } from './public/expedition.js'
-import { rules, waveSize } from './public/config.js'
+import { rules, waveSize, currentWave } from './public/config.js'
 const PRICE = rules.towers[0].levels[0].cost
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -109,7 +109,7 @@ test('intermission restores heroes and the next wave follows a fresh countdown',
   assert.equal(g.party[0].cool[3], 0)
   start(g)
   step(g)
-  assert.equal(g.units[0].type, rules.wave.forest[1].pattern[0])
+  assert.equal(g.units[0].type, currentWave(g).pattern[0])
 })
 
 test('waves start automatically when the countdown ends and can be started early', () => {

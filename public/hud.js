@@ -1,5 +1,5 @@
 import {
-  rules, waves, currentWave, waveSize, heroStats, skillDef, skillRank, skillRankLevel, levelOf,
+  rules, waves, currentWave, waveSize, waveSummary, heroStats, skillDef, skillRank, skillRankLevel, levelOf,
   xpForLevel, xpScale, expectedLevel, laneGoldScale,
 } from './config.js'
 import { lightHud } from './light-ui.js'
@@ -156,6 +156,11 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         ' XP'
       $('guide').append(p)
     }
+    for (const style of rules.wave.styles ?? []) {
+      const p = document.createElement('p')
+      p.textContent = style.name + ' waves · ' + (style.hint ?? '')
+      $('guide').append(p)
+    }
   }
 
   function deselect() {
@@ -198,7 +203,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const nexus = g.allies.find(u => u.structure === 'Nexus' && u.sector === sector)
     $('hp').textContent = lane ? nexus?.hp ?? 0 : g.hp
     const wave = currentWave(g)
-    $('phase').textContent = ended() ? 'Defeat' : lane ? 'Sunken Road' : g.area === 'ravine' && wave === waves(g)[0] ? areaName(g) ?? 'The Ravine' : wave.name
+    const incoming = waveSummary(wave)
+    $('phase').textContent = ended() ? 'Defeat' : lane ? 'Sunken Road' : g.area === 'ravine' && g.wave === 0 ? areaName(g) ?? 'The Ravine' : wave.name
     if (g.camp) $('phase').textContent = 'Timberwatch'
     const threats = []
     const rook = g.units.find(u => u.type === 'champion' && u.hp > 0)
@@ -228,8 +234,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       $('count').textContent =
         (planning ? 'Siege starts in ' + timer + 's' + (cue ? ' · ' + cue : '') + ' · ' : '') + structures
     } else if (planning) {
-      $('count').textContent = (cue ? cue + ' · ' : '') + label + ' · starts in ' + timer + 's'
-    } else $('count').textContent = label + ' · ' + left + ' left'
+      $('count').textContent = (cue ? cue + ' · ' : '') + label + ' · Next wave: ' + incoming + ' · starts in ' + timer + 's'
+    } else $('count').textContent = label + ' · ' + left + ' left · ' + incoming
     const start = $('startWave')
     start.hidden = lane || !!g.camp
     const canStart = app.online && g.phase === 'plan'

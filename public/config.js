@@ -1,11 +1,14 @@
 // The server sends a complete, validated catalog before the first snapshot of each round.
-import { configureWorld, specialAt } from './world.js'
+import { configureWorld, hashSeed, seededRandom, specialAt } from './world.js'
 export let rules, terrain
+let waveDecks = new Map()
 export function configure(config) {
   rules = config
   terrain = config.terrain
+  waveDecks = new Map()
   configureWorld(config.terrain)
 }
+const areaCodes = { forest: 1, ravine: 2, ruins: 3, camp: 4 }
 function column(name, repeats, interval = 20, pattern = ['runner'], minionScale = 1) {
   return { name, repeats, interval, pattern, growth: 0, minionScale }
 }
@@ -20,11 +23,85 @@ const columns = {
   9: ['Near', 'Middle', 'Far'].map(name => column(name + ' shutter', 8, 20, ['runner'], 0.24)),
   10: ['A', 'B', 'C'].map(name => column('Pin ' + name, 12, 20, ['runner'], 0.25)),
 }
-export const waves = g => (g?.light && columns[g.depth]) || rules.wave.forest
+// Each world gets its own fixed deck derived from the run seed. Only the
+// current wave is exposed in the HUD, but retries replay the same warnings.
+function generatedWaves(g) {
+  const base = rules.wave.forest
+  const styles = rules.wave.styles ?? []
+  if (!Array.isArray(base) || !base.length || !styles.length) return base
+  const world = worldNumber(g)
+  const key = [
+    g.seed >>> 0, world, areaCodes[g.area] ?? 0, g.mode === 'journey' ? 1 : 0,
+  ].join('|')
+  const cached = waveDecks.get(key)
+  if (cached) return cached
+  const rng = seededRandom(hashSeed(...key.split('|').map(Number), 0x57a9e))
+  const mixed = styles.find(style => !style.pure) ?? null
+  const pure = styles.filter(style => style.pure)
+  const order = []
+  const need = Math.max(0, base.length - (mixed ? 1 : 0))
+  if (pure.length) {
+    while (order.length < need) {
+      const round = [...pure]
+      for (let i = round.length - 1; i > 0; i--) {
+        const j = rng(i + 1)
+        ;[round[i], round[j]] = [round[j], round[i]]
+      }
+      order.push(...round)
+    }
+  }
+  const deck = base.map((source, index) => {
+    let style
+    if (index === 0 && mixed) style = mixed
+    else style = order.length ? order[index - (mixed ? 1 : 0)] : (mixed ?? pure[0] ?? styles[0])
+    style ??= mixed ?? pure[0] ?? styles[0]
+    if (!style || !style.pure) return { ...source, variant: style?.id ?? 'mixed', variantName: style?.name ?? 'Mixed' }
+    const types = [...new Set(source.pattern)]
+    const type = types[rng(types.length)]
+    const stats = rules.wave.enemies[type]
+    const baseCount = source.pattern.length * source.repeats
+    const rawHp = source.pattern.reduce((sum, id) =>
+      sum + (rules.wave.enemies[id]?.hp ?? 1) * source.repeats, 0)
+    const health = style.health ?? 1
+    const count = Math.max(2, Math.round(rawHp * (style.total ?? 1) / Math.max(1, stats.hp * health)))
+    const window = Math.max(1, (baseCount - 1) * source.interval * (style.duration ?? 1))
+    const interval = Math.max(4, Math.round(count > 1 ? window / (count - 1) : source.interval))
+    const totalGrowth = baseCount * source.growth * Math.max(0, source.repeats - 1) / 2
+    const growth = count > 1 && health > 0
+      ? Math.round(2 * totalGrowth * (style.total ?? 1) / (health * count * (count - 1)) * 100) / 100
+      : 0
+    const minionScale = Math.round(source.minionScale * health * 1000) / 1000
+    return {
+      name: style.name + ' ' + stats.name + (count === 1 ? '' : 's'),
+      variant: style.id, variantName: style.name,
+      interval, repeats: count, growth, minionScale, pattern: [type],
+    }
+  })
+  waveDecks.set(key, deck)
+  return deck
+}
+export const waves = g => (g?.light && columns[g.depth]) || (g ? generatedWaves(g) : rules.wave.forest)
 export const currentWave = (g) => waves(g)[g.wave % waves(g).length]
 export function waveSize(g) {
   const { pattern, repeats } = currentWave(g)
   return pattern.length * repeats
+}
+export function waveComposition(wave) {
+  const counts = new Map()
+  if (!wave?.pattern?.length) return []
+  const total = wave.pattern.length * wave.repeats
+  for (let n = 0; n < total; n++) {
+    const type = wave.pattern[n % wave.pattern.length]
+    counts.set(type, (counts.get(type) ?? 0) + 1)
+  }
+  return [...counts].map(([type, count]) => ({
+    type, count, name: rules.wave.enemies[type]?.name ?? type,
+  }))
+}
+export function waveSummary(wave) {
+  if (!wave) return ''
+  const parts = waveComposition(wave).map(entry => entry.count + ' ' + entry.name)
+  return (wave.variantName ? wave.variantName + ' · ' : '') + parts.join(' & ')
 }
 export const difficultyKey = (g) => {
   const key = g?.difficulty
