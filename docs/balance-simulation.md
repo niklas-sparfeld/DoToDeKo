@@ -170,3 +170,19 @@ immediately show which config revision produced which balance point.
   suite/seeds so deltas are comparable.
 - Tests for the simulator itself are in `balance.test.mjs` and run with the
   normal `node --test` suite.
+
+## Agent checklist
+
+- Bots must keep playing only through validated `act` commands; do not mutate
+  game state from `balance/` code.
+- After content or simulation changes, run `node catalog.mjs`,
+  `node --test`, and `node balance/cli.mjs --suite standard`. Use `--details`
+  and `--json` when investigating specific leaks or timings.
+- Only refresh `balance/baseline.json` with
+  `node balance/cli.mjs --suite standard --update-baseline` for intentional
+  rebalances, and commit it with the change.
+- Add new build/hero policies or scenarios in `balance/scenarios.mjs`; keep
+  `balance/runner.mjs` metrics stable so baseline diffs remain comparable.
+- Remember practice Sunken Road stops at first victory, Timberwatch uses the
+  shared rifleman bot AI, and long runs can use `--waves`, `--frontiers`,
+  `--seeds` or `--suite full`.

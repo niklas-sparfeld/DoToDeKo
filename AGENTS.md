@@ -4,6 +4,8 @@ Node 24. No package install. Run `mise x node@24.20.0 -- node --test` from the r
 
 For content and balance, start with config/README.md and edit only the relevant JSON. Run `node catalog.mjs`, then `node --test`. Replay reloads the catalog for all clients. No server restart for JSON edits. Tests include current balance expectations. Review intended differences before changing assertions.
 
+For headless balance simulation, AI players, suites, baselines, history and the `balance/` modules, follow [docs/balance-simulation.md](docs/balance-simulation.md) and run `node balance/cli.mjs`.
+
 Read only the files relevant to the change.
 
 ## Simulation
