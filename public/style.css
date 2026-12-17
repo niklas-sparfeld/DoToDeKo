@@ -331,9 +331,7 @@ button:disabled {
 .overview {
   position: fixed;
   right: var(--edge);
-  top: 50%;
-  bottom: auto;
-  transform: translateY(-50%);
+  bottom: var(--edge);
   z-index: 1;
 }
 .hud-left {
