@@ -757,13 +757,14 @@ dialog::backdrop {
   position: fixed;
   inset: 0;
   z-index: 5;
-  background: #192e27;
+
   font: bold 15px system-ui;
   touch-action: none;
 }
+body:has(#camp:not([hidden])) > :not(#world, #camp, dialog, #toast) { visibility: hidden }
 #woods { width: 100%; height: 100%; cursor: crosshair }
 #camp.hurt { box-shadow: inset 0 0 90px #c82525 }
-#camp.hurt canvas { opacity: .75 }
+
 #score, #campCard, #reticle, #campFoot {
   position: absolute;
   left: 50%;
@@ -796,10 +797,10 @@ dialog::backdrop {
 #campFoot { bottom: 14px; width: min(95vw, 560px); gap: 7px }
 #soldier { flex: 1 }
 #reticle { top: 50%; transform: translate(-50%, -50%); font: bold 28px monospace; text-shadow: 0 1px 3px #000; pointer-events: none }
-#touchPad, #trigger { display: none; touch-action: none }
+#touchPad, #jump, #trigger { display: none; touch-action: none }
 body:has(#camp:not([hidden])) #toast { z-index: 6 }
 @media (pointer: coarse) {
-  #camp.playing :is(#touchPad, #trigger) {
+  #camp.playing :is(#touchPad, #jump, #trigger) {
     display: grid;
     place-items: center;
     position: absolute;
@@ -811,6 +812,7 @@ body:has(#camp:not([hidden])) #toast { z-index: 6 }
     height: 78px;
     right: 6%;
   }
+  #camp.playing #jump { bottom: 182px }
   #camp.playing #touchPad { left: 6%; font-size: 34px; width: 100px; height: 100px }
 }
 @media (max-height: 520px) {
@@ -819,4 +821,10 @@ body:has(#camp:not([hidden])) #toast { z-index: 6 }
   #campCard h2 { font-size: 21px; margin: 3px }
   #campCard p { margin: 4px; font-size: 13px }
   #campFoot { bottom: 3px }
+}
+
+@media (max-width: 520px) {
+  #campFoot { font-size: 12px; gap: 3px }
+  #campFoot button { padding: 9px 7px }
+  #soldier { padding: 10px 6px }
 }

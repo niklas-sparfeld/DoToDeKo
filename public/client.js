@@ -2,7 +2,7 @@ import { x, y, sectorStart, sectorEnd, regionX, W, H, START } from './world.js'
 import { configure } from './config.js'
 import { inspect } from './choices.js'
 import { preview } from './actions.js'
-import { draw, minimap } from './art.js'
+import { draw, minimap, render as renderWorld } from './art.js'
 import { camera } from './camera.js'
 import { areas, createDraft } from './draft.js'
 import { createHud } from './hud.js'
@@ -156,8 +156,9 @@ function render(now) {
   const speed = (Math.min(50, now - previous) * 0.62) / view.z
   previous = now
   const g = app.g, hero = app.hero, pointer = app.pointer, drag = app.drag
-  if (g?.camp) {
-    camp.render(now)
+  if (g?.hero.type === 'ranger') {
+    const pov = camp.controls(now)
+    renderWorld(g, g.next, view, now / 1000, null, false, pov)
     requestAnimationFrame(render)
     return
   }
@@ -241,12 +242,14 @@ function handleSnapshot(snapshot) {
     if (!previous?.camp || !snapshot.camp) resetView()
     app.g = snapshot
     camp.update()
-    if (snapshot.camp) {
+    if (mine?.type === 'ranger' || (snapshot.camp && snapshot.camp.winner !== null)) {
       draft.close()
+      app.hero = false
+      app.tool = null
       return
     }
   }
-  const changed = !!previous?.camp || !previous || previous.mode !== snapshot.mode || previous.frontier !== snapshot.frontier ||
+  const changed = !!previous?.camp !== !!snapshot.camp || previous?.camp?.winner != null || !previous || previous.mode !== snapshot.mode || previous.frontier !== snapshot.frontier ||
     previous.hero.player !== mine?.player || previous.hero.type !== snapshot.hero.type ||
     previous.reward !== snapshot.reward || (ended() && snapshot.phase === 'plan')
   app.hero = !!mine && mine.type !== -1
@@ -272,7 +275,12 @@ function handleSnapshot(snapshot) {
       .filter(Boolean)
   }
   if (!previous) focus(sectorStart(snapshot) + 20, snapshot)
-  if (previous && journey && snapshot.frontier > previous.frontier) {
+  if (snapshot.camp) {
+    if (changed) {
+      view.focus(15, 10)
+      view.zoom(Math.min(1.7, Math.max(0.75, view.w / 800)))
+    }
+  } else if (previous && journey && snapshot.frontier > previous.frontier) {
     const [u, v] = view.ground(view.a, view.b)
     view.focus(u + W, v)
     toast('New land revealed · Choose a relic')
@@ -296,7 +304,7 @@ function handleSnapshot(snapshot) {
 function handleError() {
   app.online = false
   app.keys.clear()
-  if (app.g?.camp) camp.update()
+  if (app.g?.hero.type === 'ranger') camp.update()
   else hud.update()
 }
 

@@ -9,7 +9,7 @@ import { aim } from './actions.js'
 import { buildTime } from './state.js'
 import { half, pixels, width, height, center, project, pickEnemy, heroPlates, minimapTransform } from './camera.js'
 import { battlefield } from './scene.js'
-const render = battlefield(document.querySelector('#world'))
+export const render = battlefield(document.querySelector('#world'))
 let c
 function box(a, b, w, h, color) {
   c.fillStyle = color
@@ -371,6 +371,13 @@ export function minimap(canvas, g) {
       const [a, b] = mapPoint([x(i, g.width), y(i, g.width)])
       diamond(a, b, gold, Math.max(2, half * t.scale))
     }
+  }
+  if (g.camp) {
+    for (const f of g.camp.bots) if (f.hp) {
+      const [u, v] = mapPoint(pointOf(f))
+      diamond(u, v, f.team ? '#ff5142' : mint, boxSize)
+    }
+    diamond(...mapPoint([15, 10]), cream, boxSize * 1.5)
   }
   for (const actor of g.party) if (actor.active && !actor.respawn) {
     const [u, v] = mapPoint(pointOf(actor))

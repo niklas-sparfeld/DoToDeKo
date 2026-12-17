@@ -181,6 +181,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft }
     $('hp').textContent = lane ? nexus?.hp ?? 0 : g.hp
     const wave = currentWave(g)
     $('phase').textContent = ended() ? 'Defeat' : lane ? 'Sunken Road' : g.area === 'ravine' && wave === waves(g)[0] ? 'The Ravine' : wave.name
+    if (g.camp) $('phase').textContent = 'Timberwatch'
     const threats = []
     const rook = g.units.find(u => u.type === 'champion' && u.hp > 0)
     if (g.paused) threats.push('Paused · Resume to continue')
@@ -196,7 +197,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft }
     } else if (g.area === 'forest' && !playing && !ended()) {
       threats.push(g.mode === 'journey' ? 'Defend the keep · The portal opens after wave ' + waves(g).length : 'Endless defense · Keep a path open')
     }
-    $('threats').textContent = [...new Set(threats)].join('    /    ')
+    $('threats').textContent = g.camp ? 'H · Deploy as Ranger to fight for the flag' : [...new Set(threats)].join('    /    ')
     const left = waveSize(g) - g.spawned + g.units.length
     const towersLeft = g.units.filter(u => u.structure === 'Tower').length
     const planning = g.phase === 'plan' && !g.cleared && !ended()
@@ -207,6 +208,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft }
       const structures = towersLeft ? towersLeft + (towersLeft === 1 ? ' tower left' : ' towers left') : 'Nexus exposed'
       $('count').textContent = (planning ? 'Siege starts in ' + timer + 's · ' : '') + structures
     } else $('count').textContent = planning ? label + ' · starts in ' + timer + 's' : label + ' · ' + left + ' left'
+    if (g.camp) $('count').textContent = 'Teal ' + Math.floor(g.camp.score[0] / 20) + ' · Red ' + Math.floor(g.camp.score[1] / 20)
     $('pause').disabled = !app.online
     $('pause').title = ended()
       ? g.mode === 'journey' ? 'Retry from the last revealed area' : 'Start a fresh run'

@@ -1,5 +1,4 @@
-import { campScene } from './camp-scene.js'
-import { capture, radius, target } from './camp.js'
+import { capture, radius, target, flagA, flagB } from './camp.js'
 
 const $ = id => document.getElementById(id)
 const names = ['Teal', 'Red']
@@ -8,12 +7,12 @@ const clamp = n => Math.max(-1, Math.min(1, n))
 export function createCamp(app, send, openRuns) {
   const panel = $('camp'), canvas = $('woods'), keys = new Set()
   let lastInput
-  let draw, me, yaw = 0, pitch = 0, last = 0, sent = 0, fire = false, tap = false
+  let jump = false, me, yaw = 0, pitch = 0, last = 0, sent = 0, fire = false, tap = false
   let forward = 0, right = 0, aiming = null, hurtUntil = 0
   const playing = () => me?.hp && app.online && !app.g.paused && app.g.camp.winner === null && !$('modes').open
   function clear() {
     keys.clear()
-    fire = tap = false
+    jump = fire = tap = false
     forward = right = 0
     aiming = null
   }
@@ -33,17 +32,20 @@ export function createCamp(app, send, openRuns) {
     openRuns()
   }
   $('freeze').onclick = () => send('pause', null, { paused: !app.g.paused })
-  $('enlist').onclick = () => {
-    if (app.g.camp.winner !== null) return send('finishCamp')
-    lock()
-    send('joinCamp')
+  $('enlist').onclick = () => send('finishCamp')
+  $('jump').onpointerdown = () => { jump = true }
+  $('redeployRanger').onclick = () => {
+    release()
+    send('redeploy')
   }
   window.addEventListener('blur', clear)
   document.addEventListener('pointerlockchange', clear)
   document.addEventListener('keydown', e => {
-    if (!app.g?.camp || $('modes').open || e.ctrlKey || e.metaKey) return
+    if (!me || $('modes').open || e.ctrlKey || e.metaKey) return
     if (e.code === 'KeyP' && !e.repeat) return $('freeze').click()
+    if (e.code === 'KeyH' && !e.repeat) return $('redeployRanger').click()
     if (!playing()) return
+    if (e.code === 'Space' && !e.repeat) jump = true
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
     keys.add(e.code)
   })
@@ -86,14 +88,15 @@ export function createCamp(app, send, openRuns) {
 
   function update() {
     const { camp: c, paused, mode } = app.g
-    panel.hidden = !c
-    if (!c) {
+    const actor = app.g.hero.type === 'ranger' ? app.g.hero : null
+    panel.hidden = !actor && (!c || c.winner === null)
+    if (panel.hidden) {
       release()
       me = null
       return
     }
     const previous = me
-    me = c.fighters.find(f => f.player === app.seat)
+    me = actor
     if (me && (!previous || (!previous.hp && me.hp))) {
       lastInput = null
       yaw = me.yaw
@@ -103,6 +106,7 @@ export function createCamp(app, send, openRuns) {
     const over = c.winner !== null, journey = mode === 'journey'
     if (paused || over || !app.online) release()
     if (!me?.hp) clear()
+    $('redeployRanger').disabled = paused || over
     panel.classList.toggle('playing', !!playing())
     $('teal').textContent = 'Teal ' + Math.floor(c.score[0] / 20)
     $('red').textContent = Math.floor(c.score[1] / 20) + ' Red'
@@ -115,50 +119,47 @@ export function createCamp(app, send, openRuns) {
       names[Number(c.flag < 0)] + ' controls camp' : c.flag ? 'Capturing' : 'Neutral') +
       ' · ' + c.inside.join(' vs ') + ' · First to ' + target / 20 + 's'
     $('soldier').textContent = !app.online ? 'Reconnecting…' : paused ? 'Paused' : !me ? 'Forest camp' :
-      me.wait ? 'Respawn in ' + Math.ceil(me.wait / 20) + 's' :
+      me.respawn ? 'Respawn in ' + Math.ceil(me.respawn / 20) + 's' :
       names[me.team] + ' · ' + me.hp + ' HP'
     $('freeze').textContent = paused ? 'Resume' : 'Pause'
     $('freeze').disabled = over
     $('leave').disabled = paused
-    $('campCard').hidden = !!me && !over
+    $('campCard').hidden = !over
     $('reticle').hidden = !playing()
     $('reticle').textContent = c.shots.some(s => s.player === app.seat && s.hit) ? '×' : '+'
-    $('campTitle').textContent = over ? names[c.winner] + ' captured camp' : 'Take Timberwatch'
-    $('orders').textContent = over ? c.score.map(n => (n / 20).toFixed(1) + 's').join('   /   ') :
-      'Outnumber rivals in the flag circle. Hold it for 30 seconds in total. ' +
-      (matchMedia('(pointer: coarse)').matches ? 'Use the pad to move, drag to aim and hold Fire.' :
-        'WASD to move, mouse or arrows to aim, click or Space to fire. Esc releases the mouse.')
-    $('enlist').disabled = paused || !app.online
-    $('enlist').textContent = !over ? journey ? 'Join teal squad' : 'Join battle' :
-      journey ? c.winner ? 'Retry battle' : 'Continue to the Ravine' : 'Play again'
+    if (over) {
+      $('campTitle').textContent = names[c.winner] + ' captured camp'
+      $('orders').textContent = c.score.map(n => (n / 20).toFixed(1) + 's').join('   /   ')
+      $('enlist').disabled = paused || !app.online
+      $('enlist').textContent = journey ? c.winner ? 'Retry battle' : 'Continue to the Ravine' : 'Play again'
+    }
   }
-  function render(now) {
-    draw ??= campScene(canvas)
+  function controls(now) {
     const dt = Math.min(50, now - last)
     last = now
     panel.classList.toggle('hurt', now < hurtUntil)
     if (playing()) {
       const axis = (a, b) => Number(keys.has(a)) - Number(keys.has(b))
       look(axis('ArrowRight', 'ArrowLeft') * dt * 0.75, axis('ArrowDown', 'ArrowUp') * dt * 0.5)
-      const dist = Math.hypot(me.x, me.z)
-      const angle = Math.atan2(-me.x, me.z) - yaw
+      const dist = Math.hypot(me.a - flagA, me.b - flagB)
+      const angle = Math.atan2(flagA - me.a, me.b - flagB) - yaw
       const direction = Math.abs(Math.sin(angle)) < 0.12 ? Math.cos(angle) > 0 ? '↑' : '↓' : Math.sin(angle) > 0 ? '→' : '←'
       $('soldier').textContent = names[me.team] + ' · ' + me.hp + ' HP · ' +
-        (dist <= radius ? 'On flag' : direction + ' ⚑ ' + Math.ceil(dist) + 'm')
+        (dist <= radius ? 'On flag' : direction + ' ⚑ ' + Math.ceil(dist))
       if (now - sent >= 47) {
         sent = now
         const input = {
-          yaw, pitch, fire: fire || tap || keys.has('Space'),
+          yaw, pitch, jump, fire: fire || tap || keys.has('KeyF'),
           forward: clamp(forward + axis('KeyW', 'KeyS')), right: clamp(right + axis('KeyD', 'KeyA')),
         }
-        if (input.fire || input.forward || input.right || !lastInput || lastInput.fire ||
+        if (jump || input.fire || input.forward || input.right || !lastInput || lastInput.fire ||
             lastInput.forward || lastInput.right || lastInput.yaw !== yaw || lastInput.pitch !== pitch)
           send('campInput', null, { input })
         lastInput = input
-        tap = false
+        jump = tap = false
       }
     }
-    draw(app.g.camp, me, yaw, pitch, now)
+    return { actor: me, yaw, pitch }
   }
-  return { update, render }
+  return { update, controls }
 }

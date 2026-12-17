@@ -92,7 +92,7 @@
       In the ruins, escort teal creeps past the red towers. Break the towers in order, then destroy
       the red nexus to advance. Enemy deaths there grant shared gold; each siege pays full bounty up to a budget, then extra bounty is scaled down.
       Builders can use two gold pads and click damaged friendly structures to repair them for 5 gold.
-      After the siege, capture the flag at Timberwatch. Hold it for 30 seconds in total to reach the next Ravine.
+      After the siege, deploy as a Ranger at Timberwatch. Move with WASD, jump onto buildings with Space, aim with the mouse or arrows and fire with left click or F. Escape releases the mouse. Press H to return to deployment. Hold it for 30 seconds in total to reach the next Ravine.
       Pan across the connected road and right-click anywhere to walk there. Drag the strip above
       the minimap to look across the journey. The teal dot marks your position. Space follows you.
       The whole journey is one growing map with shared gold, health and defenses; new land is revealed at each frontier.
@@ -165,7 +165,7 @@
     <form method="dialog"><button>Cancel</button></form>
   </dialog>
   <section id="camp" hidden>
-    <canvas id="woods" aria-label="Timberwatch battlefield"></canvas>
+    <div id="woods" aria-label="Timberwatch battlefield"></div>
     <div id="score" class="panel">
       <div><b id="teal"></b> ⚑ TIMBERWATCH <b id="red"></b></div>
       <div class="flagTrack"><i id="flagFill"></i></div>
@@ -180,10 +180,12 @@
     </div>
     <div id="campFoot">
       <span class="panel" id="soldier"></span>
+      <button id="redeployRanger">H · Role</button>
       <button id="freeze">Pause</button>
       <button id="leave">Runs</button>
     </div>
     <div id="touchPad">✥</div>
+    <button id="jump">Jump</button>
     <button id="trigger">Fire</button>
   </section>
   <!-- The server injects a versioned import map here. -->

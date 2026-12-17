@@ -1,10 +1,11 @@
-import { rules, heroStats } from './config.js'
+import { rules, heroStats, ranger } from './config.js'
 
 const $ = (id) => document.getElementById(id)
 
-export const modeNames = { journey: 'Journey', ravine: 'Ravine ∞', forest: 'Defense ∞', ruins: 'Ruins ∞' }
-export const areas = { forest: 'Mosswood Pass', ruins: 'The Sunken Road', ravine: 'The Ravine' }
+export const modeNames = { journey: 'Journey', camp: 'Flag practice', ravine: 'Ravine ∞', forest: 'Defense ∞', ruins: 'Ruins ∞' }
+export const areas = { camp: 'Timberwatch', forest: 'Mosswood Pass', ruins: 'The Sunken Road', ravine: 'The Ravine' }
 export const objectives = {
+  camp: 'Outnumber rivals inside the flag circle. Control it for 30 seconds in total to secure the camp.',
   forest: 'Shape the maze. Keep a route open from the violet portal to the keep.',
   ruins: 'Escort teal creeps. Break both red towers, then the nexus. Builders have just two gold pads.',
   ravine: 'Raiders stay on the road. Build on the grassy ridges on either side.',
@@ -27,12 +28,12 @@ export function createDraft(app, { send }) {
     $('zone').textContent = g.reward ? 'Choose a relic' : areas[g.area]
     $('objective').textContent = g.reward ? 'The first choice applies to everyone for the rest of the run.'
       : g.cleared ? 'Frontier secured. Maintain your defenses or prepare for the road ahead.' : objectives[g.area]
-    $('deployHint').textContent = g.reward ? 'Bonuses stack across the whole map.' : wait
+    $('deployHint').textContent = g.camp ? '5 vs 5 · Bots fill empty places · Watch to explore the map' : g.reward ? 'Bonuses stack across the whole map.' : wait
       ? heroStats(h).name + ' reserved · Pick another role or wait to return.'
       : 'One of each hero · Unlimited builders · Shared gold'
     $('watch').textContent = h.active || g.reward ? 'Close' : 'Watch'
     $('watch').hidden = g.reward
-    const key = JSON.stringify([app.seat, g.reward, g.relics, g.party.map(p => [p.player, p.type]), rules.loadouts.heroes])
+    const key = JSON.stringify([app.seat, g.area, g.reward, g.relics, g.party.map(p => [p.player, p.type]), rules.loadouts.heroes])
     if (draftKey === key) return
     draftKey = key
     const list = $('roster')
@@ -48,6 +49,15 @@ export function createDraft(app, { send }) {
       }
       button.onclick = action
       list.append(button)
+    }
+    if (g.camp) {
+      const room = g.camp.bots.some(f => g.mode !== 'journey' || !f.team)
+      const controls = matchMedia('(pointer: coarse)').matches
+        ? 'Move with the pad, drag to aim, jump onto roofs and fire your crossbow.'
+        : 'WASD to move · Space to jump onto roofs · Mouse to aim · Click to fire · H to redeploy'
+      card(ranger.name, controls, ranger.color, room ? 'First person' : 'Full',
+        room ? () => send('deploy', null, { type: 'ranger' }) : null)
+      return
     }
     if (g.reward) {
       relics.forEach(([name, desc], slot) => card(name, desc, '#ffce80', '×' + g.relics[slot],

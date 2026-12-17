@@ -230,11 +230,11 @@ export function landscape(area, depth = 1, seed = 0, savedLane) {
               const light = meadow(i + a / unit, j + d / unit)
               b(a, bank + 0.055 + k * 0.001, d, 1 + r(3), 0, 1 + r(2), grass, light * (r(2) ? 1.35 : 0.72))
             }
-          if (id === END) gate(chunk.at(i + 0.54, j), true)
+          if (id === END && area !== 'camp') gate(chunk.at(i + 0.54, j), true)
         }
       batches.push(chunk)
     }
-  const portal = area === 'ruins' ? null : new Batch()
+  const portal = area === 'ruins' || area === 'camp' ? null : new Batch()
   if (portal) gate(portal.at(-0.23, y(START)), false)
   // Separate end caps so adjacent stretches can meet as the camera scrolls.
   const ends = [-1, 1].map(sign => {

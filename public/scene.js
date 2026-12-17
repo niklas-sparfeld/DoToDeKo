@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js'
 import { Batch, body, limb, tower } from './voxels.js'
+import { clearing, rangerView } from './camp-scene.js'
 import { landscape, road } from './land.js'
 import {
   elevationAt, cell, regionX, areaAt, sectorOf, localTile, lanePath,
@@ -206,13 +207,14 @@ export function battlefield(canvas) {
         group.add(group.forts, group.grid)
         const { batches, portal, ends } = landscape(area, depth, g.seed, g.savedLanes?.[depth])
         for (const batch of batches) fixed(group, batch.geometry())
+        if (area === 'camp') fixed(group, clearing())
         group.portal = portal && fixed(group, portal.geometry())
         group.entrance = ends && fixed(group, ends[0].geometry())
         group.exit = ends && fixed(group, ends[1].geometry())
         renderer.shadowMap.needsUpdate = true
       }
       if (g.mode === 'journey') group.position.x = regionX(depth, g.frontier)
-      group.grid.visible = !!showGrid && area !== 'ruins'
+      group.grid.visible = !!showGrid && area !== 'ruins' && area !== 'camp'
       const towers = g.towers.filter(t => towerDepth(g, t) === depth)
       const layout = towers.map(t => `${t.i}/${t.level}/${t.type}/${!!t.building}`).join('/')
       if (layout !== group.layout) {
@@ -225,7 +227,7 @@ export function battlefield(canvas) {
         group.layout = layout
         renderer.shadowMap.needsUpdate = true
       }
-      if (area === 'ruins') continue
+      if (area === 'ruins' || area === 'camp') continue
       const source = depth === g.frontier ? next : g.next
       const route = routeForSector(g, depth, source)
       const localTowers = towers.map(t => ({ i: localIndex(g, t.i, depth) }))
@@ -384,7 +386,7 @@ export function battlefield(canvas) {
       character(u, false, time, g, friendly)
     }
     for (const actor of g.party) {
-      if (!actor.active || actor.respawn) continue
+      if (!actor.active || actor.respawn || actor.type === 'ranger') continue
       character(actor, true, time, g)
     }
     for (const s of g.shots ?? []) {
@@ -420,18 +422,23 @@ export function battlefield(canvas) {
         )
     }
   }
-  return function render(g, next, view, time, preview, showGrid) {
-    const depths = visibleDepths(g, view)
+  const { perspective, drawCamp } = rangerView(scene, lit, { put, paint, circle, beam, pixel })
+  return function render(g, next, view, time, preview, showGrid, pov) {
+    const center = pov ? depthAtX(g, pov.actor.a) : 0
+    const depths = pov ? [center - 1, center, center + 1].filter(d => d > 0 && d <= g.frontier) : visibleDepths(g, view)
     sync(g, depths, next, !!showGrid)
-    followLight(g.mode === 'journey' ? view.ground(view.a, view.b)[0] : 15)
+    followLight(pov ? pov.actor.a : g.mode === 'journey' ? view.ground(view.a, view.b)[0] : 15)
     count = 0
     const { w, h } = view
     const scale = Math.min(1, Math.sqrt((software ? 380000 : 2400000) / (w * h)))
     const rw = Math.round(w * scale),
       rh = Math.round(h * scale)
     if (canvas.width !== rw || canvas.height !== rh) renderer.setSize(rw, rh, false)
-    scene.background = paint('#213f34').color
-    overhead(top, view)
+    scene.background = paint(pov ? '#ffdfae' : '#213f34').color
+    const camera = perspective(pov, view, time) ?? top
+    if (!pov) overhead(top, view)
+    for (const depth of depths) if (sectorArea(g, depth) === 'camp')
+      drawCamp(g, regionX(depth, g.frontier), depth === g.frontier, pov, time)
     if (preview) {
       const { i, type, valid } = preview
       if (valid) put(fort(type, 0), ghost, x(i, g.width), elevationAt(g, i), y(i, g.width))
@@ -439,6 +446,6 @@ export function battlefield(canvas) {
     drawWorld(g, time, view)
     for (let i = count; i < pool.length; i++) pool[i].visible = false
     renderer.clear()
-    renderer.render(scene, top)
+    renderer.render(scene, camera)
   }
 }
