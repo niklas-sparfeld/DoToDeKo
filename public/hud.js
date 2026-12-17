@@ -59,6 +59,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       wrap.onpointerdown = e => {
         if (!e.altKey || e.button !== 0 || e.target.closest('.learn')) return
         e.preventDefault()
+        $('tooltip').hidden = true
         send('skillInfo', null, { slot })
       }
       button.onclick = e => {

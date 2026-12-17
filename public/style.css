@@ -1363,7 +1363,8 @@ body:has(#camp:not([hidden])) #toast { z-index: 6 }
 }
 .hud-left:has(#chatForm:not([hidden])),
 body:has(#camp:not([hidden])) .hud-left { z-index: 6 }
-.hud-left:has(#tooltip:not([hidden])) #chat:has(#chatForm[hidden]) { display: none }
+/* Keep the preview measurable so messages arriving under a tooltip scroll into view. */
+.hud-left:has(#tooltip:not([hidden])) #chat:has(#chatForm[hidden]) { visibility: hidden }
 body:has(#camp:not([hidden])) .hud-left > #chat {
   visibility: visible;
   position: fixed;
