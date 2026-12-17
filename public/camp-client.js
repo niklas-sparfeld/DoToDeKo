@@ -1,5 +1,7 @@
-import { capture, radius, target, flags, flagOwner, contested } from './camp-map.js'
+import { capture, radius, target, flags, flagOwner, contested, surface, eyeOf } from './camp-map.js'
 import { drawCampMinimap, teamColors } from './camp-minimap.js'
+import { pingColor } from './ping.js'
+import { H } from './world.js'
 
 const $ = id => document.getElementById(id)
 const names = ['Teal', 'Red']
@@ -12,9 +14,10 @@ const lockedKeys = [
   'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
 ]
 
-export function createCamp(app, send, openRuns) {
+export function createCamp(app, send, openRuns, { toast = () => {}, onMap = null } = {}) {
   const panel = $('camp'), canvas = $('woods'), keys = new Set()
   const minimap = $('campMinimap'), hitmark = $('hitmark'), fullButton = $('fullscreen')
+  const pingButton = $('campPing'), reticle = $('reticle')
   const markers = flags.map(flag => {
     const marker = document.createElement('div')
     const label = document.createElement('strong')
@@ -26,7 +29,7 @@ export function createCamp(app, send, openRuns) {
   })
   let lastInput, from, received
   let jump = false, me, yaw = 0, pitch = 0, last = 0, sent = 0, fire = false, tap = false
-  let forward = 0, right = 0, aiming = null, hurtUntil = 0
+  let forward = 0, right = 0, aiming = null, hurtUntil = 0, pingArmed = false
   let lastHit = null, lastClock = 0
   const modalOpen = () => !!document.querySelector('dialog[open]')
   const playing = () => me?.hp && app.online && !app.g.paused && app.g.camp.winner === null && !modalOpen()
@@ -40,11 +43,28 @@ export function createCamp(app, send, openRuns) {
     void hitmark.offsetWidth
     hitmark.classList.add('pop')
   }
+  function syncPingUi() {
+    if (pingButton) pingButton.setAttribute('aria-pressed', String(pingArmed))
+    reticle.classList.toggle('ping', pingArmed)
+  }
+  function setPingArmed(value) {
+    pingArmed = !!value && playing()
+    syncPingUi()
+  }
+  function togglePing() {
+    if (!me || !playing()) return
+    setPingArmed(!pingArmed)
+    if (pingArmed) toast('Ping armed · Click to mark a spot')
+  }
   function clear() {
     keys.clear()
     jump = fire = tap = false
     forward = right = 0
     aiming = null
+    if (pingArmed) {
+      pingArmed = false
+      syncPingUi()
+    }
   }
   function unlockKeyboard() {
     try {
@@ -99,6 +119,7 @@ export function createCamp(app, send, openRuns) {
     release()
     send('redeploy')
   }
+  if (pingButton) pingButton.onclick = togglePing
   if (fullButton) fullButton.onclick = toggleFullscreen
   window.addEventListener('blur', clear)
   document.addEventListener('fullscreenchange', () => {
@@ -113,17 +134,57 @@ export function createCamp(app, send, openRuns) {
     }
   })
   document.addEventListener('keydown', e => {
-    if (!me || e.metaKey || modalOpen()) return
+    if (!me || e.metaKey) return
+    const mapDialog = $('worldMap')
+    if (e.code === 'KeyM' && !e.altKey && !e.ctrlKey && !e.repeat &&
+        (!modalOpen() || mapDialog?.open)) {
+      e.preventDefault()
+      clear()
+      onMap?.()
+      return
+    }
+    if (modalOpen()) return
     // Ctrl is an optional crouch key; keep browser-style Ctrl+H out of the battle hotkeys.
     if (e.code === 'KeyH' && !e.repeat && !e.ctrlKey) return $('redeployRanger').click()
     if (!playing()) return
+    if (e.altKey && !e.ctrlKey && e.code === 'KeyF') {
+      e.preventDefault()
+      if (!e.repeat) togglePing()
+      return
+    }
     if (e.code === 'Space' && !e.repeat) jump = true
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
     keys.add(e.code)
   })
   document.addEventListener('keyup', e => keys.delete(e.code))
+  function pingPoint() {
+    const g = app.g
+    const da = Math.sin(yaw), db = -Math.cos(yaw)
+    const slope = Math.tan(pitch)
+    const eye = (me.z ?? 0) + eyeOf({ crouch: crouching() })
+    let last = null
+    for (let d = 0.15; d <= 48; d += 0.07) {
+      const a = me.a + da * d, b = me.b + db * d
+      if (a < 0 || a > g.width - 1 || b < 0 || b > H - 1) break
+      const ground = surface(g, a, b)
+      if (!Number.isFinite(ground)) break
+      last = [a, b]
+      if (eye + d * slope <= ground) return last
+    }
+    return last ?? [me.a, me.b]
+  }
+  function placePing() {
+    const [a, b] = pingPoint()
+    send('ping', null, { a: Math.round(a * 100) / 100, b: Math.round(b * 100) / 100 })
+    setPingArmed(false)
+  }
   canvas.onpointerdown = e => {
     if (!playing() || e.button !== 0) return
+    if (pingArmed) {
+      e.preventDefault()
+      placePing()
+      return
+    }
     if (e.pointerType === 'mouse') {
       if (!document.pointerLockElement) lock()
       fire = tap = true
@@ -183,6 +244,14 @@ export function createCamp(app, send, openRuns) {
     const over = c.winner !== null, journey = mode === 'journey'
     if (paused || over || !app.online) release()
     if (!me?.hp) clear()
+    if (!playing() && pingArmed) {
+      pingArmed = false
+      syncPingUi()
+    }
+    if (pingButton) {
+      pingButton.disabled = !playing()
+      pingButton.style.setProperty('--ping-color', pingColor(app.seat))
+    }
     $('redeployRanger').disabled = over
     panel.classList.toggle('playing', !!playing())
     $('teal').textContent = 'Teal ' + Math.floor(c.score[0] / 20)

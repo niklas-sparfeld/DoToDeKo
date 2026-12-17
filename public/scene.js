@@ -104,7 +104,8 @@ export function battlefield(canvas) {
   const ambient = new T.HemisphereLight('#fffaff', '#c7b8ac', 1.68)
   scene.add(sun, sun.target, ambient)
   const models = new Map(),
-    paints = new Map()
+    paints = new Map(),
+    overlayPaints = new Map()
   function model(key, build) {
     if (!models.has(key)) {
       const batch = new Batch()
@@ -116,6 +117,12 @@ export function battlefield(canvas) {
   function paint(color) {
     if (!paints.has(color)) paints.set(color, new T.MeshBasicMaterial({ color }))
     return paints.get(color)
+  }
+  function overlayPaint(color) {
+    if (!overlayPaints.has(color)) overlayPaints.set(color, new T.MeshBasicMaterial({
+      color, transparent: true, opacity: 0.96, depthTest: false, depthWrite: false, fog: false,
+    }))
+    return overlayPaints.get(color)
   }
   function fixed(parent, geometry, a = 0, b = 0) {
     const mesh = new T.Mesh(geometry, lit)
@@ -159,8 +166,10 @@ export function battlefield(canvas) {
     if (reset) {
       for (const geo of models.values()) geo.dispose()
       for (const mat of paints.values()) mat.dispose()
+      for (const mat of overlayPaints.values()) mat.dispose()
       models.clear()
       paints.clear()
+      overlayPaints.clear()
       mode = g.mode
       seed = g.seed
       mapDepthKey = worldDepth
@@ -272,6 +281,7 @@ export function battlefield(canvas) {
     mesh.scale.set(w, height, d)
     // A pooled mesh may have last been a limb with YXZ rotation order.
     mesh.rotation.set(0, 0, 0, 'XYZ')
+    mesh.renderOrder = 0
     return mesh
   }
   function spark(a, h, b, s, color) {
@@ -425,7 +435,7 @@ export function battlefield(canvas) {
         )
     }
   }
-  const { perspective, drawCamp } = rangerView(scene, lit, { put, paint, circle, pixel })
+  const { perspective, drawCamp } = rangerView(scene, lit, { put, paint, overlayPaint, circle, pixel, ring })
   return function render(g, view, time, preview, showGrid, pov) {
     const center = pov ? depthAtX(g, pov.actor.a) : 0
     const depths = pov ? [center - 1, center, center + 1].filter(d => d > 0 && d <= g.frontier) : visibleDepths(g, view)

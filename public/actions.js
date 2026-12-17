@@ -11,6 +11,7 @@ import {
 import { routeFor, walkRoute, closestGround, stepLength } from './pathing.js'
 import { halt, revive } from './units.js'
 import { reap } from './rewards.js'
+import { addPing } from './ping.js'
 import {
   onward, modes, checkpoints, install, saveCheckpoint, restoreCheckpoint, fresh, buildingCap, buildTime,
   builtBuilds, beginWave,
@@ -199,6 +200,10 @@ export function act(
     checkpoints.delete(g)
     if (g.mode === 'journey') saveCheckpoint(g)
     return
+  }
+  if (kind === 'ping') {
+    if (g.phase === 'lost') return 'Round over'
+    return addPing(g, player, a, b)
   }
   if (g.camp) {
     if (kind === 'finishCamp' && g.camp.winner !== null) {

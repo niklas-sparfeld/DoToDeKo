@@ -7,6 +7,7 @@ import { aim, ghostBlocked } from './actions.js'
 import { buildTime } from './state.js'
 import { half, pixels, project, pickEnemy, heroPlates } from './camera.js'
 import { battlefield } from './scene.js'
+import { pingColor, PING_TICKS } from './ping.js'
 export const render = battlefield(document.querySelector('#world'))
 let c
 function box(a, b, w, h, color) {
@@ -210,6 +211,70 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor) {
     for (let n = 1; n < 5; n++) box(-width / 2 + 2 + n * fill / 5, -9, 1, 7, '#12182299')
     c.fillStyle = '#ffffff'
     c.fillText(label, 0, -13, width - 8)
+    c.restore()
+  }
+  drawPings(g, z, project)
+}
+
+function drawPings(g, z, project) {
+  if (!g.pings?.length) return
+  const now = performance.now() / 1000
+  for (const p of g.pings) {
+    const i = cell(p.a, p.b, g.width)
+    const h = i != null ? elevationAt(g, i) : 0
+    const [a, b] = project(p.a, p.b, h)
+    const color = pingColor(p.player)
+    const life = Math.min(1, p.ttl / 12)
+    const pop = Math.min(1, (PING_TICKS - p.ttl + 2) / 3)
+    const pulse = 1 + 0.08 * Math.sin(now * 6.5 + p.player * 1.3)
+    const scale = life * pop * pulse
+    if (scale <= 0) continue
+    c.save()
+    c.translate(a, b)
+    c.scale(1 / z, 1 / z)
+    c.lineCap = 'round'
+    c.lineJoin = 'round'
+    const phase = (now * 0.9 + p.player * 0.17) % 1
+    const ring = (9 + phase * 14) * scale
+    c.globalAlpha = 0.65 * (1 - phase) * life
+    c.strokeStyle = color
+    c.lineWidth = 2
+    c.beginPath()
+    c.ellipse(0, 0, ring, ring / 2, 0, 0, Math.PI * 2)
+    c.stroke()
+    c.globalAlpha = life
+    const pole = 32 * scale
+    const flag = 17 * scale
+    c.strokeStyle = ink
+    c.lineWidth = 5
+    c.beginPath()
+    c.moveTo(0, 0)
+    c.lineTo(0, -pole)
+    c.stroke()
+    c.strokeStyle = color
+    c.lineWidth = 2.4
+    c.beginPath()
+    c.moveTo(0, 0)
+    c.lineTo(0, -pole)
+    c.stroke()
+    c.beginPath()
+    c.moveTo(0, -pole)
+    c.lineTo(flag, -pole + flag * 0.32)
+    c.lineTo(0, -pole + flag * 0.64)
+    c.closePath()
+    c.fillStyle = color
+    c.fill()
+    c.strokeStyle = ink
+    c.lineWidth = 2
+    c.stroke()
+    c.fillStyle = ink
+    c.beginPath()
+    c.arc(0, 0, 3.2, 0, Math.PI * 2)
+    c.fill()
+    c.fillStyle = color
+    c.beginPath()
+    c.arc(0, 0, 1.8, 0, Math.PI * 2)
+    c.fill()
     c.restore()
   }
 }

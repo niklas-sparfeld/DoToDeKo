@@ -10,6 +10,7 @@ import { halt, revive, distance, clearBuffs, clearStatus } from './units.js'
 import { reap } from './rewards.js'
 import { stepCamp } from './camp.js'
 import { beginWave, onward } from './state.js'
+import { tickPings } from './ping.js'
 
 // Walk to reachable ground in range, even if the site itself is across a wall.
 function runOrder(g, h) {
@@ -227,6 +228,7 @@ function tickTimers(g) {
 
 export function step(g) {
   if (g.paused || g.phase === 'lost') return
+  tickPings(g)
   if (g.camp) return stepCamp(g)
   for (const t of g.towers) if (t.building) t.building--
   walk(g)

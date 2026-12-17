@@ -73,6 +73,13 @@
           ><small id="refund"></small>
         </button>
       </div>
+      <button id="ping" type="button" aria-keyshortcuts="Alt+F" title="Ping a location for your team · Alt+F then click the map">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 3h2v18H5z" fill="#ffe6a3" />
+          <path d="M8 4l11 3-11 4z" fill="currentColor" stroke="#102028" stroke-width="1.5" stroke-linejoin="round" />
+        </svg>
+        <span>Ping</span><kbd>Alt+F</kbd>
+      </button>
     </section>
     <div id="tooltip" hidden></div>
   </div>
@@ -100,6 +107,7 @@
       After the siege, deploy as a Rifleman at Timberwatch. Move with WASD, hold C (or Ctrl) to crouch and Shift to walk slowly (both steady your aim), jump onto buildings with Space, aim with the mouse or arrows and fire with left click or F. Escape releases the mouse. Clicking the battlefield or Fullscreen enters browser game mode (fullscreen, mouse capture and keyboard lock where supported). Press H to return to deployment. Hold flags A, B and C for one point per second each. First to 60 wins. Respawn in two seconds. The minimap shows teammates, enemies spotted by your team, recent deaths (×) and lost contact (?) at an enemy's last known position.
       Pan across the world and right-click anywhere to walk there. The minimap shows your whole current world; click or drag it to look around, or press M for the voxel overview of the whole journey. Drag the strip above
       the minimap to look across the journey. The teal dot marks your position. Space follows you.
+      Press Alt+F or the Ping button, then click the map or minimap to pulse a flag for your team for a few seconds; each player has their own ping colour. Pings also show on the world overview map, and in Timberwatch press Alt+F then click while aiming to ping on the ground in first person.
       The whole journey is one growing map with shared gold, health and defenses; new land is revealed at each frontier.
       If the run is lost, Play again restores the last area reveal with the progress saved then; the relic choice opens again.
     </p>
@@ -210,7 +218,8 @@
       <span><i class="wm ruin"></i>Ruin sites</span>
       <span><i class="wm portal"></i>Portal</span>
       <span><i class="wm keep"></i>Keep</span>
-      <span class="hint">Click the map to jump there · M or Esc to close</span>
+      <span><i class="wm ping"></i>Ping</span>
+      <span class="hint">Click the map to jump there · Alt+F then click to ping · M or Esc to close</span>
     </div>
   </dialog>
   <dialog id="lobby" aria-labelledby="lobbyTitle">
@@ -275,6 +284,7 @@
     <div id="campFoot">
       <span class="panel" id="soldier"></span>
       <button id="fullscreen">Fullscreen</button>
+      <button id="campPing" type="button" aria-keyshortcuts="Alt+F" title="Ping a spot · Alt+F then click">Ping</button>
       <button id="redeployRanger">H · Role</button>
       <button id="campMenu">Menu</button>
       <button id="leave">Runs</button>

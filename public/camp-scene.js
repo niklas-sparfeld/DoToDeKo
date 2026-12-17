@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js'
 import { Batch, random } from './voxels.js'
-import { cover, roof, flags, fires, radius, flagOwner, rangerEye, crouchEye } from './camp-map.js'
+import { cover, roof, flags, fires, radius, flagOwner, rangerEye, crouchEye, surface } from './camp-map.js'
+import { pingColor, PING_TICKS } from './ping.js'
 
 const colors = [0x22e7ce, 0xff5142]
 const timber = 0x825032, iron = 0x344055, brass = 0xffbc53
@@ -136,7 +137,7 @@ function rifle(box) {
 }
 
 export function rangerView(scene, lit, effects) {
-  const { put, paint, circle, pixel } = effects
+  const { put, paint, overlayPaint, circle, pixel, ring } = effects
   const camera = new T.PerspectiveCamera(73, 1, 0.012, 65)
   const fog = new T.FogExp2(0xe4cdab, 0.041)
   const men = colors.map(color => geometry(box => rifleman(box, color)))
@@ -212,6 +213,32 @@ export function rangerView(scene, lit, effects) {
         b + Math.cos(i * 2) * 0.17, 0.14, h, 0.14)
     }
     if (!c) return
+    for (const p of g.pings ?? []) {
+      const color = pingColor(p.player)
+      const colorMat = overlayPaint(color)
+      const inkMat = overlayPaint('#0d1820')
+      const ground = surface(g, p.a, p.b)
+      const base = Number.isFinite(ground) ? ground : 0
+      const life = Math.min(1, p.ttl / 12)
+      const pop = Math.min(1, (PING_TICKS - p.ttl + 2) / 3)
+      const pulse = 1 + 0.06 * Math.sin(time * 6.5 + p.player)
+      const scale = life * pop * pulse
+      if (scale <= 0.01) continue
+      const mark = mesh => {
+        mesh.renderOrder = 60
+        return mesh
+      }
+      for (let k = 0; k < 2; k++) {
+        const phase = (time * 0.85 + k * 0.5 + p.player * 0.13) % 1
+        const r = (0.35 + phase * 0.95) * scale
+        mark(put(ring, colorMat, p.a, base + 0.04, p.b, r, r, 1)).rotation.x = -Math.PI / 2
+      }
+      const pole = 2.3 * scale
+      mark(put(pixel, inkMat, p.a, base + pole / 2 + 0.02, p.b, 0.085 * scale, pole, 0.085 * scale))
+      mark(put(pixel, colorMat, p.a, base + pole / 2 + 0.02, p.b, 0.045 * scale, pole, 0.045 * scale))
+      mark(put(pixel, inkMat, p.a + 0.22 * scale, base + pole - 0.2 * scale, p.b, 0.52 * scale, 0.36 * scale, 0.16 * scale))
+      mark(put(pixel, colorMat, p.a + 0.2 * scale, base + pole - 0.2 * scale, p.b - 0.02 * scale, 0.4 * scale, 0.24 * scale, 0.14 * scale))
+    }
     for (const f of [...g.party, ...c.bots]) {
       if (!f.hp || f === pov?.actor || f.type !== 'ranger') continue
       const scale = 0.35

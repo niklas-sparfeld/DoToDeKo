@@ -206,6 +206,7 @@ function render(now) {
   if (g?.hero.type === 'ranger') {
     const pov = camp.controls(now)
     renderWorld(g, view, now / 1000, null, false, pov)
+    if (worldMap?.isOpen()) worldMap.update()
     requestAnimationFrame(render)
     return
   }
@@ -386,6 +387,20 @@ function handleDeleted(message) {
   lobby?.open({ message: message || 'That run was deleted.' })
 }
 
+function togglePing() {
+  const g = app.g
+  if (!g || g.hero.type === 'ranger' || ended() || !app.online) return
+  app.tool = app.tool === 'ping' ? (app.hero ? 'move' : null) : 'ping'
+  if (app.tool === 'ping') toast('Ping armed · Click the map or minimap')
+  hud.update()
+}
+function pingAt(a, b) {
+  if (!app.g || !app.online) return
+  net.send('ping', null, { a, b })
+  app.tool = app.hero ? 'move' : null
+  hud.update()
+}
+
 const profile = createProfile()
 const net = createNet(app, {
   onWarning: (msg) => toast(msg),
@@ -398,12 +413,19 @@ const net = createNet(app, {
 }, assets, () => profile.nickname())
 overview = createOverview(app)
 const journal = createJournal(app, view, focus, net.send, toast)
-const camp = createCamp(app, net.send, openRuns)
+const camp = createCamp(app, net.send, openRuns, {
+  toast,
+  onMap: () => {
+    if (!worldMap) return
+    if (!worldMap.isOpen() && document.pointerLockElement) document.exitPointerLock()
+    worldMap.toggle()
+  },
+})
 const { draft, drafting, openDraft } = createDraft(app, { send: net.send })
-const hud = createHud(app, { send: net.send, toast, help, draft, drafting, openDraft })
+const hud = createHud(app, { send: net.send, toast, help, draft, drafting, openDraft, togglePing })
 hud.setupSkillSlots()
 defeat = createDefeat(app, { send: net.send, openMenu })
-worldMap = createWorldMap(app, view)
+worldMap = createWorldMap(app, view, { ping: pingAt })
 createInput(app, {
   view,
   send: net.send,
@@ -413,6 +435,7 @@ createInput(app, {
   toast,
   focus,
   fit,
+  togglePing,
   toggleMap: () => worldMap.toggle(),
   mapOpen: () => worldMap.isOpen(),
 })

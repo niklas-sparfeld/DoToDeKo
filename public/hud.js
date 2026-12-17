@@ -9,6 +9,7 @@ import { buildingCap, builtBuilds } from './state.js'
 import { near } from './combat.js'
 import { x, y } from './world.js'
 import { modeNames, areas, relics } from './draft.js'
+import { pingColor } from './ping.js'
 
 const $ = (id) => document.getElementById(id)
 
@@ -35,8 +36,9 @@ const towerIcons = {
 }
 
 // Builds and updates all in-game HUD controls from the latest snapshot.
-export function createHud(app, { send, toast, help, draft, drafting, openDraft }) {
+export function createHud(app, { send, toast, help, draft, drafting, openDraft, togglePing }) {
   const ended = () => app.g.phase === 'lost'
+  $('ping').onclick = () => togglePing?.()
 
   function setupSkillSlots() {
     for (const [slot, key] of [...actionKeys].entries()) {
@@ -272,6 +274,10 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft }
     $('tools').hidden = !hero
     $('towers').hidden = (!g.hero.active) || hero || !!placed
     $('actions').hidden = !placed
+    const ping = $('ping')
+    ping.disabled = !online || ended()
+    ping.setAttribute('aria-pressed', app.tool === 'ping')
+    ping.style.setProperty('--ping-color', pingColor(app.seat))
     if (placed) {
       const { cost, sale } = towerTotals(g, app.selected)
       const inRange = app.selected.every(([tile]) =>

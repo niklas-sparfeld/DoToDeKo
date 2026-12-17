@@ -5,6 +5,7 @@ import { W, H, randomSeed, areaAt, sectorStart, sectorEnd, localTile, sectorOf, 
 import { routeFor } from './pathing.js'
 import { halt, clearStatus, clearBuffs, retreatHero } from './units.js'
 import { worldNumber, normalizePlayerStats } from './stats.js'
+import { validPing } from './ping.js'
 
 export const modes = ['journey', 'ravine', 'forest', 'ruins', 'camp']
 // Journey checkpoints live outside the serialized state. Each area reveal saves
@@ -86,6 +87,8 @@ function storedGame(state) {
   if (!Array.isArray(state.units) || !state.units.every(isRecord)) return false
   if (!Array.isArray(state.allies) || !state.allies.every(isRecord)) return false
   if (!Array.isArray(state.shots) || !state.shots.every(validShot)) return false
+  if (state.pings !== undefined &&
+      (!Array.isArray(state.pings) || !state.pings.every(p => validPing(p, state.width)))) return false
   if (!Array.isArray(state.next) || state.next.length !== tiles ||
       !state.next.every(v => Number.isInteger(v) && v >= -1 && v < tiles)) return false
   if (!validCamp(state.camp)) return false
@@ -231,6 +234,9 @@ function restoreWorld(saved) {
     world.camp.intel ??= []
     world.camp.deaths ??= []
   }
+  world.pings = Array.isArray(world.pings)
+    ? world.pings.filter(p => validPing(p, world.width))
+    : []
   if (world.area === 'ruins' && !Number.isInteger(world.laneStart)) world.laneStart = world.tick
   if (!Number.isFinite(world.reviveAt)) world.reviveAt = 0
   clearLegacyBuilds(world)
@@ -281,6 +287,7 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed()) {
     diagonalRoutes: true,
     next: Array(W * H).fill(-1),
     shots: [],
+    pings: [],
   }
   if (mode === 'journey') g.firstCamp = 5
   if (area === 'camp') {
@@ -328,6 +335,7 @@ function remapTiles(g, oldWidth, newWidth) {
     shift(s.target)
     shift(s.point)
   }
+  for (const p of g.pings ?? []) p.a += shiftX
 }
 
 export function onward(g) {
@@ -395,6 +403,7 @@ export function restoreCheckpoint(g) {
   const present = new Set(g.party.map(p => p.player))
   const restored = structuredClone(saved)
   restored.party = restored.party.filter(p => present.has(p.player))
+  restored.pings = []
   clearLegacyBuilds(restored)
   sanitizeCatalogState(restored)
   normalizeHeroProgress(restored)

@@ -346,6 +346,37 @@ button:disabled {
 .commands {
   padding: 11px;
 }
+#ping {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  margin-top: 6px;
+  padding: 5px 8px;
+  color: #ffe6a3;
+  font: bold 12px system-ui;
+  text-align: left;
+}
+#ping svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  color: var(--ping-color, #ffd166);
+  filter: drop-shadow(0 1px 1px #0009);
+}
+#ping kbd {
+  position: static;
+  margin-left: auto;
+  font-size: 10px;
+  color: #ffdf92;
+  text-shadow: none;
+}
+#ping[aria-pressed='true'] {
+  border: 2px solid var(--ping-color, #ffe88d);
+  background: radial-gradient(#5d4c2c, #2d2518);
+  box-shadow: 0 0 7px var(--ping-color, #ffcd5c);
+}
 .vitals {
   display: grid;
   gap: 6px;
@@ -852,7 +883,7 @@ dialog::backdrop {
   #menuButton, #startWave { padding: 3px 5px; font-size: 10px; }
   #help { width: 21px; height: 21px; }
 }
-.commands:has(#tools[hidden]):has(#towers[hidden]):has(#actions[hidden]) {
+.commands:has(#tools[hidden]):has(#towers[hidden]):has(#actions[hidden]):has(#ping[hidden]) {
   display: none;
 }
 #defeat {
@@ -1159,6 +1190,13 @@ body:has(#camp:not([hidden])) #rosterPanel { visibility: visible; }
 #reticle { top: 50%; transform: translate(-50%, -50%); font: bold 28px monospace; text-shadow: 0 1px 3px #000; pointer-events: none; transition: color .1s, transform .1s }
 #reticle.slow { color: #bfe8ff }
 #reticle.crouched { color: #ffe3a3; transform: translate(-50%, -50%) scale(.86) }
+#reticle.ping { color: var(--ping-color, #ffd166); transform: translate(-50%, -50%) scale(1.15); text-shadow: 0 0 6px var(--ping-color, #ffd166), 0 1px 3px #000 }
+#campPing { border-color: var(--ping-color, #b58d50) }
+#campPing[aria-pressed='true'] {
+  border-color: var(--ping-color, #ffd166);
+  background: linear-gradient(#5d4c2c, #2d2518);
+  box-shadow: 0 0 8px var(--ping-color, #ffcd5c);
+}
 #hitmark { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; transform: translate(-50%, -50%); pointer-events: none; opacity: 0 }
 #hitmark i {
   position: absolute;
@@ -1368,6 +1406,7 @@ body:has(#camp:not([hidden])) #toast { z-index: 6 }
 .wm.ruin { background: #ffd46b; border-radius: 1px; transform: rotate(45deg) scale(0.8); }
 .wm.portal { background: #bd53ff; border-radius: 50%; }
 .wm.keep { background: #46bbff; border-radius: 50%; }
+.wm.ping { background: #ffd166; clip-path: polygon(0 0, 100% 22%, 0 48%, 0 48%, 22% 48%, 22% 100%, 0 100%); }
 @media (max-width: 650px), (max-height: 490px) {
   #worldMap {
     width: min(96vw, calc(200dvh - 240px));

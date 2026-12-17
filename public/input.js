@@ -1,4 +1,4 @@
-import { cell, sectorStart, sectorEnd } from './world.js'
+import { cell, sectorStart, sectorEnd, H } from './world.js'
 import { skill } from './config.js'
 import { pickEnemy, localMinimapTransform, minimapFocus } from './camera.js'
 import { actionKeys } from './hud.js'
@@ -6,7 +6,7 @@ import { actionKeys } from './hud.js'
 // Keyboard, pointer and minimap controls. Every action goes through the same
 // server-validated `send` path as the HUD buttons.
 export function createInput(app, api) {
-  const { view, send, update, deselect, equip, toast, focus, fit, toggleMap, mapOpen } = api
+  const { view, send, update, deselect, equip, toast, focus, fit, toggleMap, mapOpen, togglePing } = api
   const $ = (id) => document.getElementById(id)
   const map = $('map'),
     mini = $('mini'),
@@ -61,6 +61,11 @@ export function createInput(app, api) {
     if (!g || g.hero.type === 'ranger' || $('journal').open || help.open || draft.open || $('lobby').open || $('menu').open || $('profile').open || $('defeat').open) return
     const raw = e.key.toLowerCase()
     const code = /^Key([A-Z])$/.exec(e.code)?.[1]?.toLowerCase()
+    if (e.altKey && !e.ctrlKey && !e.metaKey && (code === 'f' || raw === 'f' || raw === 'ƒ')) {
+      e.preventDefault()
+      if (!e.repeat) togglePing?.()
+      return
+    }
     if ((raw === 'm' || code === 'm') && !e.altKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault()
       if (!e.repeat) toggleMap?.()
@@ -144,6 +149,11 @@ export function createInput(app, api) {
     const g = app.g, hero = app.hero
     if (e.button === 2) e.preventDefault()
     if (app.drag) return
+    if (g && e.button === 2 && app.tool === 'ping') {
+      app.tool = hero ? 'move' : null
+      update()
+      return
+    }
     if ((hero || g?.hero.player) && g && !ended() && e.button === 2) {
       const world = view.world(e.clientX, e.clientY)
       const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
@@ -184,6 +194,16 @@ export function createInput(app, api) {
     const world = view.world(e.clientX, e.clientY)
     const point = view.surfacePoint(...world, g)
     const i = cell(point[0], point[1], g.width)
+    if (e.button === 0 && app.tool === 'ping') {
+      if (i == null) return toast('Ping inside the map')
+      send('ping', null, {
+        a: Math.max(0, Math.min(g.width - 1, point[0])),
+        b: Math.max(0, Math.min(H - 1, point[1])),
+      })
+      app.tool = hero ? 'move' : null
+      update()
+      return
+    }
     if (e.button === 0 && i != null && i === app.site) return $('ruin').click()
     if (hero) {
       if (e.button !== 0 || i == null || !Number.isInteger(app.tool)) return
@@ -219,6 +239,20 @@ export function createInput(app, api) {
   map.onlostpointercapture = () => (app.drag = null)
   map.onpointerleave = () => (app.pointer = null)
   mini.onpointerdown = (e) => {
+    if (e.button === 0 && app.g && app.tool === 'ping') {
+      const r = mini.getBoundingClientRect()
+      const mx = ((e.clientX - r.left) * mini.width) / r.width
+      const my = ((e.clientY - r.top) * mini.height) / r.height
+      const t = localMinimapTransform(app.g, mini.width, mini.height, minimapFocus(app.g, view))
+      const [u, v] = t.toWorld(mx, my)
+      send('ping', null, {
+        a: Math.max(0, Math.min(app.g.width - 1, u)),
+        b: Math.max(0, Math.min(H - 1, v)),
+      })
+      app.tool = app.hero ? 'move' : null
+      update()
+      return
+    }
     mini.setPointerCapture(e.pointerId)
     navigate(e)
   }

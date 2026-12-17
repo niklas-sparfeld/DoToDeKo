@@ -402,6 +402,31 @@ test('server persists a run and its tab seats across restarts', async () => {
   }
 })
 
+test('server broadcasts pings to every player in the run', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, tabA, tabB
+  try {
+    server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
+    const run = await createRun(server.port, cookie, 'forest', 'Pings')
+    tabA = await connect(server.port, { cookie, run: run.id })
+    tabB = await connect(server.port, { cookie, run: run.id })
+    assert.equal(await action(server.port, tabA, { kind: 'ping', a: 12.5, b: 9.5 }), 204)
+    assert.equal(await action(server.port, tabA, { kind: 'ping', a: -1, b: 9 }), 409)
+    await waitFor(() => tabA.snapshot.pings?.length === 1 && tabB.snapshot.pings?.length === 1)
+    const ping = tabB.snapshot.pings[0]
+    assert.equal(ping.player, tabA.seat)
+    assert.ok(ping.a >= 12 && ping.a <= 12.5 && ping.b >= 9 && ping.b <= 9.5)
+    assert.ok(ping.ttl > 0 && ping.ttl <= 100)
+  } finally {
+    tabA?.close()
+    tabB?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('server lists players with names, roles and presence in run rosters', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')

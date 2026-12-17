@@ -8,6 +8,7 @@ import { half, minimapTransform, localMinimapTransform, overviewMargin } from '.
 import { flagOwner, cover as campCover, fires as campFires } from './camp-map.js'
 import { areas as areaLabels } from './draft.js'
 import { ruinSite } from './expedition.js'
+import { pingColor, PING_TICKS } from './ping.js'
 
 const ink = '#1c2934',
   gold = '#ffd46b',
@@ -70,6 +71,49 @@ function markerDiamond(a, b, color, r) {
 function inRegion(region, u, v) {
   if (!region) return true
   return u >= region.x - 0.5 && u <= region.x + region.width - 0.5 && v >= -0.5 && v <= H - 0.5
+}
+
+function pingFlag(a, b, color, ping, unit, now) {
+  const life = Math.min(1, ping.ttl / 12)
+  const pop = Math.min(1, (PING_TICKS - ping.ttl + 2) / 3)
+  const scale = life * pop * (1 + 0.07 * Math.sin(now * 6.5 + ping.player * 1.3))
+  if (scale <= 0) return
+  const h = Math.max(13, unit * 1.55) * scale
+  const w = h * 0.58
+  const pulse = (now * 0.9 + ping.player * 0.17) % 1
+  c.save()
+  c.lineCap = 'round'
+  c.lineJoin = 'round'
+  c.globalAlpha = 0.65 * (1 - pulse) * life
+  c.strokeStyle = color
+  c.lineWidth = 1.5
+  c.beginPath()
+  c.ellipse(a, b, Math.max(2, h * 0.24) + pulse * h * 0.45, (Math.max(2, h * 0.24) + pulse * h * 0.45) / 2, 0, 0, Math.PI * 2)
+  c.stroke()
+  c.globalAlpha = life
+  c.strokeStyle = ink
+  c.lineWidth = Math.max(2.5, h * 0.18)
+  c.beginPath()
+  c.moveTo(a, b)
+  c.lineTo(a, b - h)
+  c.stroke()
+  c.strokeStyle = color
+  c.lineWidth = Math.max(1, h * 0.09)
+  c.beginPath()
+  c.moveTo(a, b)
+  c.lineTo(a, b - h)
+  c.stroke()
+  c.beginPath()
+  c.moveTo(a, b - h)
+  c.lineTo(a + w, b - h + w * 0.34)
+  c.lineTo(a, b - h + w * 0.68)
+  c.closePath()
+  c.fillStyle = color
+  c.fill()
+  c.strokeStyle = ink
+  c.lineWidth = Math.max(1, h * 0.07)
+  c.stroke()
+  c.restore()
 }
 
 function drawMinimapMarkers(g, t) {
@@ -167,6 +211,12 @@ function drawMinimapMarkers(g, t) {
     const [a, b] = pointOf(u)
     diamond(a, b, ink, Math.max(4, unit * 1.9))
     diamond(a, b, enemy(u).color, Math.max(3, unit * 1.45))
+  }
+  const now = performance.now() / 1000
+  for (const p of g.pings ?? []) {
+    if (!inRegion(region, p.a, p.b)) continue
+    const [a, b] = t.point(p.a, p.b)
+    pingFlag(a, b, pingColor(p.player), p, unit, now)
   }
 }
 
@@ -757,6 +807,7 @@ export function worldMap(canvas, g) {
   c.drawImage(overviewCache, 0, 0)
   drawRegionBorders(g, t)
   drawDynamic(g, t)
+  drawOverviewPings(g, t)
   drawRegionLabels(g, t, canvas)
   drawHeroLabel(g, t, canvas)
 }
@@ -880,6 +931,14 @@ function drawDynamic(g, t) {
     else if (item.kind === 'structure') drawStructure(cx, cy, item.z, item.structure, item.color)
     else if (item.kind === 'hero') drawHero(cx, cy, item.z, item.self)
     else if (item.kind === 'flag') drawFlag(cx, cy, item.z, flagOwner(item.flag))
+  }
+}
+
+function drawOverviewPings(g, t) {
+  const now = performance.now() / 1000
+  for (const p of g.pings ?? []) {
+    const [a, b] = t.point(p.a, p.b)
+    pingFlag(a, b, pingColor(p.player), p, 14, now)
   }
 }
 

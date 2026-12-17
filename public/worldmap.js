@@ -1,12 +1,13 @@
 import { minimapTransform, overviewMargin } from './camera.js'
 import { worldMap } from './mapart.js'
 import { modeNames, areas } from './draft.js'
+import { H } from './world.js'
 
 const $ = (id) => document.getElementById(id)
 
 // World overview dialog opened with M. Its canvas shows the full revealed
 // world in the minimap's isometric style and can jump the camera on click.
-export function createWorldMap(app, view) {
+export function createWorldMap(app, view, { ping } = {}) {
   const dialog = $('worldMap'),
     canvas = $('worldMapCanvas'),
     subtitle = $('worldMapSubtitle'),
@@ -23,7 +24,7 @@ export function createWorldMap(app, view) {
     worldMap(canvas, g)
   }
   function open() {
-    if (!app.g || dialog.open || app.g.hero?.type === 'ranger') return
+    if (!app.g || dialog.open) return
     app.keys.clear()
     app.arrows.clear()
     app.pointer = app.drag = null
@@ -50,7 +51,14 @@ export function createWorldMap(app, view) {
     const my = ((e.clientY - r.top) * canvas.height) / r.height
     const t = minimapTransform(app.g, canvas.width, canvas.height, overviewMargin)
     const [u, v] = t.toWorld(mx, my)
-    view.focus(u, v)
+    if (app.tool === 'ping' && ping) {
+      ping(
+        Math.max(0, Math.min(app.g.width - 1, u)),
+        Math.max(0, Math.min(H - 1, v)),
+      )
+      return
+    }
+    if (app.g.hero?.type !== 'ranger') view.focus(u, v)
     close()
   }
   return { open, close, toggle, isOpen: () => dialog.open, update: draw }

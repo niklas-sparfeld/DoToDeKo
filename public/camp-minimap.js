@@ -1,5 +1,6 @@
 import { W, H } from './world.js'
 import { cover, flags, flagOwner, contactMemory, deathMemory } from './camp-map.js'
+import { pingColor, PING_TICKS } from './ping.js'
 
 export const teamColors = ['#3ff2d4', '#ff6f60']
 
@@ -170,6 +171,54 @@ export function drawCampMinimap(canvas, g, c, team = 0, me = null) {
     ctx.lineWidth = 1.8
     ctx.strokeStyle = '#ffffff'
     ctx.stroke()
+  }
+  const now = performance.now() / 1000
+  for (const p of g.pings ?? []) {
+    if (p.a < -0.5 || p.a > span - 0.5) continue
+    const x = X(clampX(p.a)), y = Y(Math.max(0, Math.min(H - 1, p.b)))
+    const color = pingColor(p.player)
+    const life = Math.min(1, p.ttl / 12)
+    const pop = Math.min(1, (PING_TICKS - p.ttl + 2) / 3)
+    const pulse = 1 + 0.07 * Math.sin(now * 6.5 + p.player * 1.3)
+    const scale = life * pop * pulse
+    if (scale <= 0) continue
+    const h = Math.max(13, 1.8 * s) * scale
+    const w = h * 0.58
+    const phase = (now * 0.9 + p.player * 0.17) % 1
+    ctx.save()
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    ctx.globalAlpha = 0.65 * (1 - phase) * life
+    ctx.strokeStyle = color
+    ctx.lineWidth = 1.5
+    const r = Math.max(2, h * 0.23) + phase * h * 0.45
+    ctx.beginPath()
+    ctx.ellipse(x, y, r, r / 2, 0, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.globalAlpha = life
+    ctx.strokeStyle = '#102028'
+    ctx.lineWidth = Math.max(2.6, h * 0.18)
+    ctx.beginPath()
+    ctx.moveTo(x, y)
+    ctx.lineTo(x, y - h)
+    ctx.stroke()
+    ctx.strokeStyle = color
+    ctx.lineWidth = Math.max(1, h * 0.09)
+    ctx.beginPath()
+    ctx.moveTo(x, y)
+    ctx.lineTo(x, y - h)
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.moveTo(x, y - h)
+    ctx.lineTo(x + w, y - h + w * 0.34)
+    ctx.lineTo(x, y - h + w * 0.68)
+    ctx.closePath()
+    ctx.fillStyle = color
+    ctx.fill()
+    ctx.strokeStyle = '#102028'
+    ctx.lineWidth = Math.max(1, h * 0.07)
+    ctx.stroke()
+    ctx.restore()
   }
   ctx.restore()
 }
