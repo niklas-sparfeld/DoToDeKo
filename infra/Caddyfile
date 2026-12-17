@@ -1,0 +1,11 @@
+{
+	admin off
+	auto_https off
+}
+
+:8444 {
+	tls /srv/bramblewatch/certs/bramblewatch.sparfeld.eu/fullchain.pem /srv/bramblewatch/certs/bramblewatch.sparfeld.eu/privkey.pem
+	reverse_proxy 127.0.0.1:4096 {
+		flush_interval -1
+	}
+}

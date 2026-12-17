@@ -1,0 +1,17 @@
+[Unit]
+Description=OpenCode HTTPS reverse proxy
+After=network-online.target opencode.service
+Wants=network-online.target
+
+[Service]
+User=bramble
+Group=bramble
+Environment=HOME=/home/bramble
+ExecStart=/usr/bin/caddy run --config /srv/bramblewatch/config/Caddyfile --adapter caddyfile
+Restart=always
+RestartSec=2
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

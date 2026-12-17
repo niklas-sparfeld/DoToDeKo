@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd /srv/bramblewatch/app
+message="${1:-Update from Bramblewatch Forge}"
+
+if [ -z "$(git status --porcelain)" ]; then
+  echo "Nothing to deploy: working tree is clean."
+  exit 0
+fi
+
+echo "==> node catalog.mjs"
+/usr/bin/node catalog.mjs
+
+echo "==> node --test"
+/usr/bin/node --test
+
+git add -A
+git commit -m "$message"
+
+echo "==> rebasing onto origin/main"
+git fetch origin main
+if ! git rebase origin/main; then
+  echo "Rebase conflict. Resolve it and run bramble-deploy again." >&2
+  exit 1
+fi
+
+echo "==> retesting after rebase"
+/usr/bin/node catalog.mjs
+/usr/bin/node --test
+
+echo "==> pushing origin/main"
+git push origin main
+
+echo "==> restarting bramblewatch"
+sudo -n /usr/bin/systemctl restart bramblewatch.service
+echo "Deployed $(git rev-parse --short HEAD)"

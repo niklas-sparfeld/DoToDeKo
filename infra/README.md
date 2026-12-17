@@ -1,0 +1,86 @@
+# Bramblewatch VM
+
+The shared server, the sandboxed OpenCode web UI and the git checkout all live inside one Lima VM named `bramblewatch`. The macOS host only runs the hypervisor and forwards TCP ports 8443 (game) and 8444 (OpenCode web UI). Nothing from the host filesystem is mounted into the VM.
+
+## What runs inside the VM
+
+- `bramblewatch.service`: `node server.mjs --https` from `/srv/bramblewatch/app` on port 8443, as user `bramble`.
+  - `BRAMBLEWATCH_ENV_FILE=/srv/bramblewatch/config/.env`
+  - `BRAMBLEWATCH_STATE=/srv/bramblewatch/data/state.json`
+  - `BRAMBLEWATCH_CERTS=/srv/bramblewatch/certs`
+- `opencode.service`: `opencode serve --hostname 127.0.0.1 --port 4096` in `/srv/bramblewatch/app`, as user `bramble`. The web UI password is `OPENCODE_PASSWORD` in `/srv/bramblewatch/config/opencode.env` (currently the game password).
+- `opencode-proxy.service`: Caddy listening on HTTPS 8444 with the existing `bramblewatch.sparfeld.eu` certificate, forwarding to OpenCode on `127.0.0.1:4096`.
+- VM-only GitHub deploy key in `/home/bramble/.ssh/id_ed25519` (write access to `niklas-sparfeld/DoToDeKo`).
+
+Game users reach the game at `https://bramblewatch.sparfeld.eu:8443` and the OpenCode web UI at `https://bramblewatch.sparfeld.eu:8444`. Public access requires the router to forward host ports 8443 and 8444 to this Mac, as 8443 already is.
+
+## Deploying changes
+
+From the host checkout (after integrating into `main` and pushing):
+
+```bash
+bash infra/vm-deploy.sh
+```
+
+This pulls `origin/main` inside the VM and restarts the game server.
+
+From inside the VM (OpenCode web UI terminal, or `limactl shell bramblewatch` as `bramble`):
+
+```bash
+bramble-deploy "Describe the change"
+```
+
+This runs `node catalog.mjs` and `node --test`, commits, rebases onto `origin/main`, retests, pushes `main`, then restarts `bramblewatch.service`. Concurrent changes can conflict; resolve or reset and retry.
+
+## One-time setup / migration
+
+Prerequisites on the host: `lima` (`brew install lima`), `.env`, `.certs/`, `.bramblewatch-state.json`, and OpenCode credentials (`opencode auth export deepseek`). The repo must already be pushed to `main` because provisioning clones it.
+
+```bash
+limactl create --name bramblewatch --tty=false infra/lima.yaml
+# stop the old host game server first if it is still listening on 8443
+bash infra/setup-vm.sh
+```
+
+`setup-vm.sh` copies secrets/certs/state into the VM, imports the host OpenCode DeepSeek credential, configures the default model, starts OpenCode and the proxy, starts the game server and prints the VM's public deploy key. Add that key to the GitHub repo under **Settings → Deploy keys** with **Allow write access** enabled.
+
+Optional autostart at login:
+
+```bash
+limactl autostart enable bramblewatch
+```
+
+## Operations
+
+```bash
+limactl list
+limactl shell bramblewatch
+limactl shell bramblewatch sudo systemctl status bramblewatch opencode opencode-proxy
+limactl shell bramblewatch sudo journalctl -u bramblewatch -f
+limactl shell bramblewatch sudo journalctl -u opencode -f
+limactl stop bramblewatch
+limactl start bramblewatch
+```
+
+OpenCode web UI logs show the password-protected server URL locally at `http://127.0.0.1:4096`; from the host use `limactl tunnel` or `limactl shell` to check it. For a host-side check of the proxied UI:
+
+```bash
+curl -k -u "opencode:$BRAMBLEWATCH_PASSWORD" https://bramblewatch.sparfeld.eu:8444/api/info
+```
+
+(Or temporarily use `--resolve bramblewatch.sparfeld.eu:8444:127.0.0.1` if NAT hairpinning is unavailable.)
+
+To back up the authoritative state:
+
+```bash
+limactl copy bramblewatch:/srv/bramblewatch/data/state.json .bramblewatch-state.json
+```
+
+To rebuild, remove the instance (`limactl delete --force bramblewatch`), recreate it, and rerun `infra/setup-vm.sh`.
+
+## Isolation notes
+
+- `infra/lima.yaml` sets `mounts: []`; keep it that way. Never mount the host checkout, home directory, SSH agent or Docker socket into this VM.
+- OpenCode and the game share the VM user `bramble` and can read the VM's `.env`, certs and state by design. None of that is on the host filesystem.
+- The VM's deploy key is generated inside the VM and only grants write access to this repository.
+- Ports 8443 and 8444 are bound on `0.0.0.0` on the host by Lima's port forwarder; OpenCode itself binds only to `127.0.0.1` inside the VM behind Caddy.

@@ -1,6 +1,6 @@
 # Fast path
 
-Node 24. No package install. Run `mise x node@24.20.0 -- node --test` from the root. Serve with `node server.mjs --https` from the main checkout root on HTTPS port 8443 (`https://bramblewatch.sparfeld.eu:8443`). Restart after server or simulation changes and refresh clients. Plain `node server.mjs` (loopback HTTP 8080) is only for isolated local debugging. Check README for LAN and HTTPS play.
+Node 24. No package install. Run `mise x node@24.20.0 -- node --test` from the root. The shared server runs inside the Lima VM `bramblewatch`, not on the host: game at HTTPS port 8443 (`https://bramblewatch.sparfeld.eu:8443`), OpenCode web UI at HTTPS port 8444 (`https://bramblewatch.sparfeld.eu:8444`). Host code changes deploy by pushing `main`, then `bash infra/vm-deploy.sh`. Plain `node server.mjs` (loopback HTTP 8080) is only for isolated local debugging. Check README for LAN and HTTPS play and `infra/README.md` for the VM.
 
 For content and balance, start with config/README.md and edit only the relevant JSON. Run `node catalog.mjs`, then `node --test`. Replay reloads the catalog for all clients. No server restart for JSON edits. Tests include current balance expectations. Review intended differences before changing assertions.
 
@@ -45,4 +45,10 @@ Long-running worktrees: merge or rebase main into your branch from time to time 
 
 # Server process
 
-This opencode instance owns the single shared server for the main checkout. Always run it with `--https`, never the local HTTP mode: keep exactly one `node server.mjs --https` process listening on `*:8443` (HTTPS for `bramblewatch.sparfeld.eu`), started from the main checkout root and serving the latest main state using the git-ignored `.env` and `.certs/`. Do not start extra servers from worktrees. After integrating into main, restart the server if server or simulation files changed and refresh clients. Verify the invariant with `lsof -nP -iTCP:8443 -sTCP:LISTEN` and `pgrep -fl "node.*server\\.mjs"`; the listener and only match should be the PID recorded in the git-ignored `.bramblewatch-server.pid` at the repo root. Do not commit the PID; update that file whenever you restart the server. On this host plain `node` hits the mise shim, so launch through `mise x node@24.20.0 -- node server.mjs --https` (or the Node 24 binary directly). Log: `/private/var/folders/gv/yr_91p3x2_vctbq99586hjm80000gn/T/opencode/bramblewatch.log`.
+The single shared server runs inside the Lima VM `bramblewatch` (Ubuntu, no host mounts; see `infra/README.md`). The host checkout is for development and worktrees only; do not start `node server.mjs --https` on the host. Lima forwards host ports 8443 and 8444 to the VM.
+
+- Game: systemd `bramblewatch.service` runs `node server.mjs --https` from `/srv/bramblewatch/app` with `BRAMBLEWATCH_ENV_FILE=/srv/bramblewatch/config/.env`, `BRAMBLEWATCH_STATE=/srv/bramblewatch/data/state.json`, `BRAMBLEWATCH_CERTS=/srv/bramblewatch/certs`. Logs: `limactl shell bramblewatch sudo journalctl -u bramblewatch -f`.
+- OpenCode web UI: `opencode.service` on `127.0.0.1:4096` behind `opencode-proxy.service` (Caddy, HTTPS 8444) runs as `bramble` in `/srv/bramblewatch/app`. Provider credentials, `.env`, certificates and game state live in the VM, not on the host.
+- From the host: after pushing `main`, run `bash infra/vm-deploy.sh` to pull `origin/main` in the VM and restart the game server.
+- From the VM (OpenCode web UI or `limactl shell bramblewatch`): run `bramble-deploy "message"` after edits to run catalog/tests, commit, push `main`, and restart the game server.
+- Never mount host directories into the VM. Verify the host listeners with `lsof -nP -iTCP:8443 -sTCP:LISTEN` and `lsof -nP -iTCP:8444 -sTCP:LISTEN`; they are Lima's port forwarders, not host `node` processes. Do not commit `.env`, `.certs/`, or state files.

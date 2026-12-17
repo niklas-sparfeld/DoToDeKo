@@ -1,0 +1,22 @@
+[Unit]
+Description=Bramblewatch game server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=bramble
+Group=bramble
+WorkingDirectory=/srv/bramblewatch/app
+Environment=HOME=/home/bramble
+Environment=BRAMBLEWATCH_ENV_FILE=/srv/bramblewatch/config/.env
+Environment=BRAMBLEWATCH_STATE=/srv/bramblewatch/data/state.json
+Environment=BRAMBLEWATCH_CERTS=/srv/bramblewatch/certs
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/node server.mjs --https
+Restart=always
+RestartSec=2
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

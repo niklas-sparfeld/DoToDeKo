@@ -1,0 +1,31 @@
+minimumLimaVersion: 2.0.0
+
+base:
+  - template:_images/ubuntu-24.04
+
+vmType: vz
+arch: aarch64
+cpus: 4
+memory: 6GiB
+disk: 40GiB
+
+# The VM is the sandbox. Never mount host directories into it.
+mounts: []
+
+portForwards:
+  - guestIP: "0.0.0.0"
+    guestIPMustBeZero: false
+    guestPort: 8443
+    hostIP: "0.0.0.0"
+    hostPort: 8443
+    proto: tcp
+  - guestIP: "0.0.0.0"
+    guestIPMustBeZero: false
+    guestPort: 8444
+    hostIP: "0.0.0.0"
+    hostPort: 8444
+    proto: tcp
+
+provision:
+  - mode: system
+    file: ./provision.sh
