@@ -1,3 +1,5 @@
 .bramblewatch-state.json
 .bramblewatch-state.json.tmp
 .bramblewatch-server.pid
+.env
+.certs/

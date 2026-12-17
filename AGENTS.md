@@ -17,7 +17,7 @@ Deterministic and free of browser or networking imports. Plain serializable stat
 
 ## Server
 
-server.mjs owns one in-memory game and persists it to `.bramblewatch-state.json`. SSE `/events` issues a private per-tab seat and session token for `POST /action`, sends the catalog, then full snapshots. Only the seat's commands are applied by `act(game, command, undefined, seat)`. Clients preview, server validates. Static files are discovered from `public/` at startup (`.js`, `.css`, `.html`; dotfiles skipped), so new browser modules need no allowlist edit. Served URLs carry an asset hash and stale clients reload. server.test.mjs covers persistence, asset versions/reload and invalid saves.
+server.mjs owns one in-memory game and persists it to `.bramblewatch-state.json`. SSE `/events` issues a private per-tab seat and session token for `POST /action`, sends the catalog, then full snapshots. Only the seat's commands are applied by `act(game, command, undefined, seat)`. Clients preview, server validates. Static files are discovered from `public/` at startup (`.js`, `.css`, `.html`; dotfiles skipped), so new browser modules need no allowlist edit. Served URLs carry an asset hash and stale clients reload. server.test.mjs covers persistence, asset versions/reload and invalid saves. cert.mjs owns built-in HTTPS provisioning (Let's Encrypt DNS-01, certificate storage/renewal, public IPv4 lookup, `--https` startup) and internetbs.mjs wraps the internet.bs DNS API used for A/TXT records; tls.test.mjs covers both against local mocks. Secrets live in git-ignored `.env`; certificates live in git-ignored `.certs/`.
 
 ## Browser client
 

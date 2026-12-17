@@ -17,6 +17,30 @@ For two devices, stop the local server with Ctrl+C and run `node server.mjs --la
 
 Run `node --test` for deterministic rules and balance checks.
 
+### Internet play over HTTPS
+
+For friends on other networks, serve the game over HTTPS on a domain whose A record points at this network's public IPv4. HTTPS gives browsers a secure context, which the Timberwatch Keyboard Lock mode needs. No proxy or extra service is required; `cert.mjs` talks to internet.bs and Let's Encrypt directly.
+
+Put the domain and internet.bs API credentials in the git-ignored `.env` at the repo root, or pass the host and zone on the command line:
+
+```
+INTERNET_BS_API_KEY=...
+INTERNET_BS_API_PASSWORD=...
+BRAMBLEWATCH_HOST=bramblewatch.example.com
+BRAMBLEWATCH_ZONE=example.com
+# optional: BRAMBLEWATCH_ACME_EMAIL=you@example.com
+```
+
+internet.bs API access needs the dedicated API password (Account → Account Security → Change API password) and the machine's current public IPv4 in the API allowed IP list (My Account → My Profile → Reseller Settings). `BRAMBLEWATCH_ZONE` is the internet.bs domain that contains the hostname.
+
+Run `node server.mjs --https` (or `node server.mjs --https bramblewatch.example.com --zone example.com`). On startup, the server:
+
+- detects this network's public IPv4 (override with `BRAMBLEWATCH_PUBLIC_IP`) and creates or updates the host's A record through internet.bs, then rechecks it every 15 minutes;
+- requests a Let's Encrypt certificate for the hostname with a DNS-01 challenge (`_acme-challenge.<host>` TXT record), stores the account key and certificate under the git-ignored `.certs/` directory, and renews it when fewer than 30 days remain (checked every 6 hours). No inbound port is needed for issuance or renewal;
+- listens on all interfaces at HTTPS port 8443 by default (`PORT=443` or another value to change it) and prints the URL to open. Forward that port from your router; for example, forward TCP 443 to this machine's 8443 to use `https://bramblewatch.example.com` without a port.
+
+Add `--staging` to use Let's Encrypt's staging directory for a dry run (staging certificates are not trusted by browsers). `BRAMBLEWATCH_ACME_DIRECTORY`, `BRAMBLEWATCH_CERTS`, `BRAMBLEWATCH_DNS_TTL`, `BRAMBLEWATCH_IP_SYNC_MS` and `BRAMBLEWATCH_CERT_CHECK_MS` override the other defaults. Existing valid certificates are reused without contacting Let's Encrypt.
+
 ## Runs
 
 The **Menu** button at the top opens the main menu. From there you can restart the current shared run, start a new mode or read the rules. Restarting or changing modes clears the current run for all players. In Journey, a lost run instead retries from the last area reveal with the gold, health, towers, upgrades and relics saved at that moment; the relic choice opens again and progress made since the reveal is rolled back.

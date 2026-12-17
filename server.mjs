@@ -1,7 +1,9 @@
 import { configure, rules } from './public/config.js'
 import { readCatalog } from './catalog.mjs'
 import { createHash, randomUUID } from 'node:crypto'
-import { createServer } from 'node:http'
+import { createServer as createHttpServer } from 'node:http'
+import { createServer as createHttpsServer } from 'node:https'
+import { prepareTls } from './cert.mjs'
 import { readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
@@ -188,7 +190,7 @@ const importMap = '<script type="importmap">' + JSON.stringify({
     Object.keys(files).filter(path => path.endsWith('.js')).map(path => [path, path + '?v=' + assets]),
   ),
 }) + '</script>'
-const server = createServer(async (req, res) => {
+const handler = async (req, res) => {
   const reply = (status, msg) => {
     res.writeHead(status)
     res.end(msg)
@@ -221,8 +223,9 @@ const server = createServer(async (req, res) => {
     return
   }
   if (req.method === 'POST' && url.pathname === '/action') {
+    const origin = (req.socket.encrypted ? 'https' : 'http') + '://' + req.headers.host
     if (
-      req.headers.origin !== 'http://' + req.headers.host ||
+      req.headers.origin !== origin ||
       req.headers['content-type'] !== 'application/json'
     )
       return reply(403, 'Forbidden')
@@ -276,8 +279,75 @@ const server = createServer(async (req, res) => {
     return
   }
   res.end(await readFile(file))
+}
+const args = process.argv.slice(2)
+const httpsRequested = args.includes('--https')
+const argValue = flag => {
+  const index = args.indexOf(flag)
+  const value = index === -1 ? undefined : args[index + 1]
+  return value && !value.startsWith('--') ? value : undefined
+}
+const port = process.env.PORT !== undefined ? Number(process.env.PORT) : httpsRequested ? 8443 : 8080
+
+let server
+let tls = null
+if (httpsRequested) {
+  try {
+    tls = await prepareTls({
+      host: argValue('--https'),
+      zone: argValue('--zone'),
+      staging: args.includes('--staging'),
+    })
+  } catch (error) {
+    console.error('Could not start HTTPS: ' + error.message)
+    process.exit(1)
+  }
+  server = createHttpsServer({ key: tls.key, cert: tls.cert }, handler)
+} else {
+  server = createHttpServer(handler)
+}
+
+server.listen(port, httpsRequested || args.includes('--lan') ? '0.0.0.0' : '127.0.0.1', () => {
+  if (httpsRequested) {
+    const actual = server.address().port
+    console.log('Bramblewatch at https://' + tls.host + (actual === 443 ? '' : ':' + actual))
+  } else {
+    console.log('Bramblewatch at http://127.0.0.1:' + server.address().port)
+  }
 })
-const port = process.env.PORT !== undefined ? Number(process.env.PORT) : 8080
-server.listen(port, process.argv.includes('--lan') ? '0.0.0.0' : '127.0.0.1', () =>
-  console.log('Bramblewatch at http://127.0.0.1:' + server.address().port),
-)
+
+if (httpsRequested) {
+  const syncEvery = envDelay('BRAMBLEWATCH_IP_SYNC_MS', 15 * 60 * 1000)
+  const certEvery = envDelay('BRAMBLEWATCH_CERT_CHECK_MS', 6 * 60 * 60 * 1000)
+  if (syncEvery > 0) {
+    let syncing = false
+    setInterval(async () => {
+      if (syncing) return
+      syncing = true
+      try {
+        const address = await tls.syncAddress()
+        if (address.action !== 'unchanged')
+          console.log(`A record ${tls.host} -> ${address.ip} (${address.action}${address.previous ? ' from ' + address.previous : ''})`)
+      } catch (error) {
+        console.warn('Could not update A record: ' + error.message)
+      } finally {
+        syncing = false
+      }
+    }, syncEvery).unref?.()
+  }
+  if (certEvery > 0) {
+    let renewing = false
+    setInterval(async () => {
+      if (renewing) return
+      renewing = true
+      try {
+        const updated = await tls.renewCertificate()
+        if (updated.renewed) server.setSecureContext({ key: updated.key, cert: updated.cert })
+      } catch (error) {
+        console.warn('Could not renew certificate: ' + error.message)
+      } finally {
+        renewing = false
+      }
+    }, certEvery).unref?.()
+  }
+}
