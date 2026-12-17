@@ -25,13 +25,37 @@ test('3D ground and tactical cursor agree across the map after rotation, tilt, p
         for (let i = 0; i < W * H; i++) {
           const point = new Vector3(x(i), elevation('ravine', i), y(i)).project(top)
           const world = view.world(((point.x + 1) * w) / 2, ((1 - point.y) * h) / 2)
-          assert.equal(view.tile(...world, 'ravine'), i)
+          // At shallow angles a winding bank can hide the road's center.
+          // Verify the closer intersection independently with the Three.js ray.
+          const picked = view.tile(...world, 'ravine')
+          if (picked !== i) {
+            const h = elevation('ravine', picked)
+            assert.ok(h > elevation('ravine', i))
+            const ray = point.clone().unproject(top)
+            ray.lerp(top.position, (h - ray.y) / (top.position.y - ray.y))
+            assert.equal(Math.round(ray.x), x(picked))
+            assert.equal(Math.round(ray.z), y(picked))
+          }
           assert.ok(Math.hypot(...view.surfaceCenter(i, 'ravine').map((v, j) => v - world[j])) < 1e-8)
         }
       }
     }
   }
 })
+test('ravine turf follows the banks and flattens under towers inside bends', () => {
+  const map = sectorMap(0, 'ravine')
+  const bank = START + 14
+  assert.ok(map.elevation[bank])
+  const { ground } = road(map.lanePath, [{ i: bank }], 'ravine')
+  const levels = new Set()
+  for (let id = 0; id < W * H; id++) {
+    const relief = (ground(x(id), y(id)) - elevation('ravine', id)) * unit
+    if (map.lane[id] || id === bank) assert.equal(relief, 0)
+    else levels.add(relief)
+  }
+  assert.deepEqual(levels, new Set([0, 1, 2, 3, 4]))
+})
+
 test('tower bases fit one tile and the deck height stays fixed at every level', () => {
   assert.equal(unit, 32)
   for (const [type, def] of rules.towers.entries()) {

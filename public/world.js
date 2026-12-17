@@ -218,7 +218,7 @@ function generateTerrain(map, r) {
   if (map.area === 'ruins') return
   const free = []
   for (let i = 0; i < W * H; i++)
-    if (!map.tree[i] && i !== START && i !== END) free.push(i)
+    if (!map.tree[i] && !map.lane?.[i] && i !== START && i !== END) free.push(i)
   let cursor = 0
   for (const def of terrainDefs) {
     const count = Number.isInteger(def?.count) ? def.count : 0
@@ -234,39 +234,23 @@ function generateTerrain(map, r) {
 function generateLane(map) {
   if (map.area !== 'ravine') return
   const r = seededRandom(hashSeed(map.seed, 0x6c616e65))
-  // A smooth seeded meander across the flat ravine floor: two low-frequency
-  // waves tapered to the entry and keep rows, one tile either side at most.
-  const amplitude = 2.4 + r.next() * 0.9
-  const frequency = 0.8 + r.next() * 0.8
-  const phase = r.next() * Math.PI * 2
-  const secondary = (r(2) ? 1 : -1) * (0.5 + r.next() * 0.5)
-  const phase2 = r.next() * Math.PI * 2
-  const rows = new Uint8Array(W)
-  let previous = 10
-  for (let col = 0; col < W; col++) {
-    const t = col / (W - 1)
-    const edge = Math.sin(Math.PI * t)
-    const wave =
-      Math.sin(2 * Math.PI * frequency * t + phase) * 0.72 +
-      Math.sin(4 * Math.PI * frequency * t + phase2) * 0.3 * secondary
-    let offset = Math.round(edge ** 1.3 * wave * amplitude)
-    offset = Math.max(-1, Math.min(1, offset))
-    if (col < 5 || col > W - 6) offset = 0
-    const target = 10 + offset
-    const row = Math.abs(target - previous) > 1 ? previous + Math.sign(target - previous) : target
-    rows[col] = row
-    previous = row
-  }
-  rows[W - 1] = 10
-  // Drop single-column spikes so the lane tiles form one simple path without shortcuts.
-  for (let pass = 0; pass < W; pass++) {
-    let changed = false
-    for (let col = 1; col < W - 1; col++)
-      if (rows[col - 1] === rows[col + 1] && rows[col] !== rows[col - 1]) {
-        rows[col] = rows[col - 1]
-        changed = true
-      }
-    if (!changed) break
+  // Alternate broad bends, leaving room at each crest for a bank between
+  // the two legs. Flat approaches keep the portal and keep clear.
+  const side = r(2) ? 1 : -1
+  const bends = [
+    [2, 10],
+    [6 + r(2), 10 + side * (3 + r(2))],
+    [13 + r(3), 10 - side * (3 + r(2))],
+    [21 + r(2), 10 + side * (3 + r(2))],
+    [26, 10],
+  ]
+  const rows = new Uint8Array(W).fill(10)
+  for (let k = 1; k < bends.length; k++) {
+    const [left, from] = bends[k - 1], [right, to] = bends[k]
+    for (let col = left; col <= right; col++) {
+      const t = (col - left) / (right - left)
+      rows[col] = Math.round(from + (to - from) * (1 - Math.cos(Math.PI * t)) / 2)
+    }
   }
   const lane = new Uint8Array(W * H)
   const path = []
@@ -293,14 +277,14 @@ function generateLane(map) {
 
 function generateElevation(map) {
   if (map.area !== 'ravine') return
-  // Keep the terraces in horizontal bands outside the flat ravine floor so
-  // every projected tile stays visible to hit testing; the seed picks the bank height.
+  // A low grassy lip follows both sides of the cut, including inside corners.
   const outer = ((map.seedSource + Math.floor(map.depth / 3)) & 1) ? 1 : 2
-  for (let row = 0; row < H; row++)
-    for (let col = 0; col < W; col++) {
-      const distance = Math.abs(row - 10)
-      map.elevation[row * W + col] = distance <= 1 ? 0 : distance === 2 ? 1 : outer
-    }
+  map.elevation.fill(outer)
+  for (const id of map.lanePath)
+    for (let row = y(id) - 1; row <= y(id) + 1; row++)
+      for (let col = Math.max(0, x(id) - 1); col <= Math.min(W - 1, x(id) + 1); col++)
+        map.elevation[row * W + col] = 1
+  for (const id of map.lanePath) map.elevation[id] = 0
 }
 
 function generateFlora(map) {
@@ -438,7 +422,7 @@ export const pads = [START + 13 - 2 * W, START + 22 + 2 * W]
 export function buildable(area, i, seed = 0, depth = 1) {
   if (i === START || i === END || isTree(area, i, seed, depth)) return false
   if (area === 'ruins') return pads.includes(i)
-  if (area === 'ravine') return Math.abs(y(i) - 10) >= 2
+  if (area === 'ravine') return sectorMap(seed, area, depth).elevation[i] > 0
   return true
 }
 export function buildableAt(g, i) {
@@ -447,7 +431,7 @@ export function buildableAt(g, i) {
   if (local === START || local === END) return false
   const area = areaOf(g, i)
   if (area === 'ruins') return pads.includes(local)
-  if (area === 'ravine') return Math.abs(y(local) - 10) >= 2
+  if (area === 'ravine') return mapAt(g, i).elevation[local] > 0
   return true
 }
 export function elevation(area, i, width = W, seed = 0, depth = 1) {

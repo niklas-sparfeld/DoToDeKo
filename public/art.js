@@ -320,7 +320,7 @@ export function minimap(canvas, g) {
       lc.lineTo(a + r, b)
       lc.lineTo(a, b + r / 2)
       lc.closePath()
-      lc.fillStyle = wooded ? '#31533c' : area === 'ruins' ? '#697674' : area === 'ravine' ? '#7f7c5c' : '#889451'
+      lc.fillStyle = wooded ? '#31533c' : area === 'ruins' ? '#697674' : area === 'ravine' && !elevationAt(g, i) ? '#82694f' : '#889451'
       lc.fill()
     }
   }

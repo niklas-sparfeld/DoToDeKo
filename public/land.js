@@ -176,13 +176,27 @@ export function landscape(area, depth = 1, seed = 0) {
             b = chunk.at(i, j)
           const lane = area === 'ruins'
           const tile = !lane && map.terrain[id]
-          const grass = tile?.color ?? '#779e46'
+          const grass = tile?.color ?? (map.lane?.[id] ? '#82694f' : '#779e46')
           b(0, -26, 0, 32, 22, 32, '#90654b', 0.86 + r(5) * 0.05)
           const wooded = !!groveTiles[id]
           const paved = lane && !wooded
           const pillar = lane && Math.abs(j - 10) === 3 && i % 3 !== 0
-          const base = wooded && !pillar && area !== 'ravine' ? rise(i, j) : 0
-          b(0, -5, 0, 32, 5 + base, 32, paved ? '#434f50' : grass, paved || tile ? 1 : meadow)
+          const bank = map.elevation[id] * 8
+          const base = bank + (wooded && !pillar ? rise(i, j) : 0)
+          if (bank) {
+            // Exposed rock breaks up the cut below the continuous turf.
+            b(0, -5, 0, 32, bank + 3, 32, '#68594c')
+            for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+              if (i + dx < 0 || i + dx >= W || !map.lane[id + dx + dz * W]) continue
+              for (let k = -12; k <= 12; k += 8) {
+                const h = 2 + r(5), w = 5 + r(4), d = 3 + r(5)
+                b(dx * 16 + dz * k, 0, dz * 16 + dx * k, dx ? d : w, h, dx ? w : d,
+                  r(2) ? '#857663' : '#716354', 0.8 + r(5) / 10)
+              }
+            }
+          }
+          const bottom = bank ? bank - 2 : -5
+          b(0, bottom, 0, 32, base - bottom, 32, paved ? '#434f50' : grass, paved || tile ? 1 : meadow)
           if (wooded && !pillar) {
             b(0, base + 0.1, 0, 26, 0, 26, '#546139')
             grove((a, h, d, ...args) => b(a, base + h, d, ...args), r)
@@ -195,32 +209,6 @@ export function landscape(area, depth = 1, seed = 0) {
             b(5, h * 6 + 3, 3, 9, 2, 14, '#566d45')
           }
           if (wooded) continue
-          if (area === 'ravine' && map.elevation[id] > 0) {
-            const level = map.elevation[id], h = level * 8
-            b(0, 0, 0, 32, h - 2, 32, '#66605b')
-            const lower = (dc, dr) => {
-              const c = i + dc, rw = j + dr
-              return c >= 0 && c < W && rw >= 0 && rw < H && map.elevation[rw * W + c] < level
-            }
-            // Stop buttresses below the top slab so their upper faces never
-            // sit in the slab plane and z-fight on the raised banks.
-            const buttress = h - 3
-            if (lower(0, 1))
-              for (const dx of [-8, 8])
-                b(dx, 0, 14, 15, buttress, 5, '#817769', 0.8 + r(5) / 10)
-            if (lower(0, -1))
-              for (const dx of [-8, 8])
-                b(dx, 0, -14, 15, buttress, 5, '#817769', 0.8 + r(5) / 10)
-            if (lower(1, 0))
-              for (const dz of [-8, 8])
-                b(14, 0, dz, 5, buttress, 15, '#817769', 0.8 + r(5) / 10)
-            if (lower(-1, 0))
-              for (const dz of [-8, 8])
-                b(-14, 0, dz, 5, buttress, 15, '#817769', 0.8 + r(5) / 10)
-            b(0, h - 2, 0, 32, 2, 32, h === 8 ? '#b29975' : grass)
-            b(0, h, 0, 30, 0.1, 30, h === 8 ? '#cfb588' : grass, 0.95 + r(3) / 20)
-            continue
-          }
           if (lane) {
             for (const a of [-8, 8]) for (const d of [-8, 8])
               b(a, 0, d, 15, 0.25, 15, '#82918b', 0.77 + r(5) / 10)
@@ -235,27 +223,13 @@ export function landscape(area, depth = 1, seed = 0) {
               b(0, 0.25, Math.sign(j - 10) * 12, 31, 1, 5, '#cab785')
             continue
           }
-          const raised = tile && area !== 'ravine'
-          if (!raised)
+          if (!tile)
             for (let k = 0; k < 36; k++) {
               const a = r(30) - 15,
                 d = r(30) - 15
-              const light = tile ? 1 : meadow(i + a / unit, j + d / unit)
-              b(a, 0.055 + k * 0.001, d, 1 + r(3), 0, 1 + r(2), grass, light * (r(2) ? 1.35 : 0.72))
+              const light = meadow(i + a / unit, j + d / unit)
+              b(a, bank + 0.055 + k * 0.001, d, 1 + r(3), 0, 1 + r(2), grass, light * (r(2) ? 1.35 : 0.72))
             }
-          if (tile && !raised) {
-            for (let s = -1; s <= 1; s += 2)
-              for (let k = 0; k < 5; k++)
-                b(
-                  s * (k * 3 + 1),
-                  0.3,
-                  tile.range ? 3 * k - 6 : Math.round(2 * Math.sin(k * 2)),
-                  4,
-                  0,
-                  3,
-                  tile.range ? '#996339' : '#366665',
-                )
-          }
           if (id === END) gate(chunk.at(i + 0.54, j), true)
         }
       batches.push(chunk)
@@ -319,7 +293,9 @@ function grassland(batch, route, towers, area, map, land) {
   const woodSeam = surfaceId('#ab865a', woodLift)
   const woodTop = ['#c69e69', '#cda572', '#cba473'].map(c => surfaceId(c, woodLift))
   const treeSet = map.tree, towerSet = new Set(towers.map(t => t.i)), routeSet = new Set(route)
-  const tint = h => (u, v) => meadow(u, v) * (1 + h * 0.065)
+  // Each eight-voxel bank step carries another zero to four voxels of meadow.
+  const relief = h => h % 8
+  const tint = h => (u, v) => meadow(u, v) * (1 + relief(h) * 0.065)
   const flat = () => 1
   // Highest surface under a small flat decoration, clamped to its own tile.
   function place(tx, ty, u, v, w, d) {
@@ -331,20 +307,29 @@ function grassland(batch, route, towers, area, map, land) {
     }
     return h * unit
   }
-  if (area !== 'ravine') {
+  // Build the surface mesh before placing decorations.
+  {
     for (let id = 0; id < W * H; id++) {
-      if (treeSet[id] || towerSet.has(id) || id === START || id === END) continue
+      const bank = map.elevation[id] * 8
+      if (bank && (treeSet[id] || towerSet.has(id))) {
+        for (let j = 0; j < samples; j++) {
+          const row = index(x(id) * samples, y(id) * samples + j)
+          heights.fill(bank, row, row + samples)
+        }
+      }
+      if (treeSet[id] || towerSet.has(id) || map.lane?.[id] || id === START || id === END) continue
       const special = map.terrain[id]
       const sid = special ? surfaceId(special.color) : grassId
       const grid = tileGrid(id), tx = x(id), ty = y(id)
       for (let j = 0; j < samples; j++) {
         const row = index(tx * samples, ty * samples + j)
         heights.set(grid.subarray(j * samples, (j + 1) * samples), row)
+        if (bank) for (let k = row; k < row + samples; k++) heights[k] += bank
         surfaces.fill(sid, row, row + samples)
       }
     }
     // Paint the walkway plank pattern into the surface, including flat entry tiles.
-    for (let n = 0; n < route.length - 1; n++) {
+    for (let n = 0; !map.lane && n < route.length - 1; n++) {
       const from = route[n], to = route[n + 1]
       const xi = x(from), yi = y(from)
       const dx = x(to) - xi, dz = y(to) - yi
@@ -396,7 +381,7 @@ function grassland(batch, route, towers, area, map, land) {
         const p = index(i, j), sid = surfaces[p]
         if (!sid || used[p]) continue
         const h = heights[p], top = h + lifts[sid]
-        if (top <= 0) continue
+        if (top <= 0 || (map.lane && !relief(h))) continue
         let w = 1
         while (w < cap && i + w < columns) {
           const q = index(i + w, j)
@@ -424,6 +409,8 @@ function grassland(batch, route, towers, area, map, land) {
       }
     // Only emit sides where the neighbouring height drops away.
     const wall = (ua, va, ub, vb, low, high, normal, shade, color) => {
+      // Rock and turf below the bank top are already in the static landscape.
+      if (map.lane) low = Math.max(low, high - relief(high))
       const bottom = low / high
       const l0 = shade(ua, va), l1 = shade(ub, vb)
       face(
@@ -435,14 +422,14 @@ function grassland(batch, route, towers, area, map, land) {
     }
     const topAt = (i, j) => {
       const sid = surfaceAt(i, j)
-      return sid ? heightAt(i, j) + lifts[sid] : 0
+      return heightAt(i, j) + lifts[sid]
     }
     for (let j = 0; j < rows; j++)
       for (let i = 0; i < columns; i++) {
         const p = index(i, j), sid = surfaces[p]
         if (!sid) continue
         const h = heights[p], top = h + lifts[sid]
-        if (top <= 0) continue
+        if (top <= 0 || (map.lane && !relief(h))) continue
         const u0 = i / samples - 0.5, u1 = (i + 1) / samples - 0.5
         const v0 = j / samples - 0.5, v1 = (j + 1) / samples - 0.5
         const shade = sid === grassId ? tint(h) : flat, color = palette[sid]
@@ -458,7 +445,7 @@ function grassland(batch, route, towers, area, map, land) {
     if (treeSet[id]) continue
     const b = batch.at(x(id), y(id))
     const tx = x(id), ty = y(id)
-    const special = area !== 'ravine' ? map.terrain[id] : null
+    const special = map.terrain[id]
     if (special) {
       const r = seededRandom(hashSeed(map.seed, 503, id * 263))
       for (let k = 0; k < 36; k++) {
@@ -477,7 +464,7 @@ function grassland(batch, route, towers, area, map, land) {
         }
       continue
     }
-    if (area !== 'ravine' && !map.terrain[id] && !towerSet.has(id)) {
+    if (!map.lane?.[id] && !towerSet.has(id)) {
       // Keep grass flecks at the old per-tile density instead of one per voxel.
       const fleck = seededRandom(hashSeed(map.seed, 437, id * 731))
       const decor = 4, coarse = unit / decor

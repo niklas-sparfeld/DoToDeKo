@@ -4,7 +4,7 @@ import {
   fresh, act, step, snapshotState, restoreState, W, H, START, END,
 } from './public/game.js'
 import {
-  sectorMap, specialAt, treeAt, elevation, trees, isTree, lanePath, x, y,
+  buildable, buildableAt, sectorMap, specialAt, treeAt, elevation, trees, isTree, lanePath, x, y,
 } from './public/world.js'
 import { road } from './public/land.js'
 import { rules, waveSize } from './public/config.js'
@@ -52,13 +52,16 @@ test('ravine lanes meander deterministically between portal and keep', () => {
       assert.equal(Math.abs(x(a) - x(b)) + Math.abs(y(a) - y(b)), 1)
       assert.ok(x(b) >= x(a))
     }
-    assert.ok(path.some((id) => y(id) !== 10), 'lane meanders for seed ' + seed)
-    assert.ok(path.every((id) => Math.abs(y(id) - 10) <= 1))
+    assert.ok(path.some(id => y(id) <= 7) && path.some(id => y(id) >= 13))
     shapes.add(path.map((id) => y(id)).join())
     const g = fresh('ravine', 1, seed)
     for (let n = 0; n < path.length - 1; n++) assert.equal(g.next[path[n]], path[n + 1])
     const map = sectorMap(seed, 'ravine', 1)
     for (let id = 0; id < W * H; id++) {
+      const bank = !map.lane[id] && !map.tree[id]
+      assert.equal(buildableAt(g, id), bank)
+      assert.equal(buildable('ravine', id, seed), bank)
+      assert.equal(map.elevation[id] === 0, !!map.lane[id])
       if (map.lane[id]) assert.equal(elevation('ravine', id, W, seed, 1), 0)
       else assert.equal(g.next[id], -1)
     }

@@ -114,7 +114,9 @@ test('a restored forest journey clears four waves, opens a siege and advances in
   depart(g, 1)
   assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
   move(g, tile(g, 3, START + 14))
-  for (const dx of [0, 1, -1, 2, -2]) for (const dy of [-2, 2])
+  // The northern bend cuts through row 8. Build on the grassy tongue inside it.
+  assert.equal(play(g, { kind: 'build', i: tile(g, 3, START + 13 - 2 * W) }), 'No construction here')
+  for (const dx of [0, 1, -1, 2, -2]) for (const dy of [1, 2])
     assert.equal(play(g, { kind: 'build', i: tile(g, 3, START + 14 + dx + dy * W) }), undefined)
   assert.ok(g.towers.at(-1).building < rules.wave.buildTicks)
   for (let wave = 0; wave < 4; wave++) {

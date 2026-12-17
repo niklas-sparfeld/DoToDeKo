@@ -307,9 +307,8 @@ export function battlefield(canvas) {
     const depth = depthAtX(g, a)
     const group = terrainGroups.get(depth)
     const localA = g.mode === 'journey' ? a - regionX(depth, g.frontier) : a
-    const turf = group?.ground?.(localA, b) ?? 0
-    const floor = (u.i != null ? elevationAt(g, u.i) : 0) + turf
-    const h = Math.max(u.z ?? floor, turf)
+    const floor = group?.ground?.(localA, b) ?? 0
+    const h = Math.max(u.z ?? floor, floor)
     const shot = ally && g.shots?.find((s) => s.from && Math.hypot(s.from[0] - a, s.from[1] - b) < 0.5 && !s.siege && s.target)
     const angle = shot
       ? Math.atan2(shot.target[0] - a, shot.target[1] - b)
