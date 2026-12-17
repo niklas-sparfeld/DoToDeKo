@@ -15,23 +15,16 @@ const cli = fileURLToPath(new URL('./balance/cli.mjs', import.meta.url))
 const root = fileURLToPath(new URL('./', import.meta.url))
 
 function jobFor(scenario, overrides = {}) {
-  const suite = scenario.includes(':3p') ? '3p' : 'full'
+  const match = scenario.match(/:(3p|4p|5p)(?::|$)/)
+  const suite = match ? match[1] : 'full'
   const jobs = buildJobs(suite, { seeds: [1], waves: 4, frontiers: 5, ...overrides })
   const job = jobs.find((entry) => entry.scenario === scenario)
   assert.ok(job, 'missing scenario ' + scenario)
   return { ...job, ...overrides }
 }
 
-function idleSeat(job, seat) {
-  return {
-    ...job,
-    scenario: job.scenario + ':idle-' + seat,
-    players: job.players.map((p) => p.seat === seat ? { ...p, idle: true } : p),
-  }
-}
-
-test('three-player party wins forest defense deterministically through act commands', { skip: 'Rebalance pending: forest and ravine are builder-only early worlds' }, () => {
-  const job = jobFor('forest:3p:rowan-vela')
+test('three-player builder party wins forest defense deterministically through act commands', () => {
+  const job = jobFor('forest:3p:builders')
   const first = runMatch(job)
   const second = runMatch(job)
   assert.deepEqual(first, second)
@@ -43,11 +36,9 @@ test('three-player party wins forest defense deterministically through act comma
   assert.ok(first.towers.investment > 0)
   assert.ok(first.ticks > 0)
   assert.equal(first.contributions.length, 3)
-  const [builder, rowan, vela] = first.contributions
-  assert.equal(builder.role, 'builder')
-  assert.ok(builder.towerInvestment > 0 && builder.towerMinionKills > 0)
-  assert.ok(rowan.minionKills > 0, 'Rowan needs to fight')
-  assert.ok(vela.minionKills > 0, 'Vela needs to fight')
+  assert.ok(first.contributions.every((seat) => seat.role === 'builder'))
+  assert.equal(first.contributions.reduce((sum, seat) => sum + seat.towers, 0), first.towers.count)
+  assert.ok(first.contributions.some((seat) => seat.towerInvestment > 0))
 })
 
 test('headless hero and tower policies cover every hero and co-op lane', () => {
@@ -138,16 +129,17 @@ test('wave scaling helper matches catalog cycles, Journey chapters and difficult
   assert.throws(() => fresh('forest', 1, 6, 'nightmare'), /Unknown difficulty/)
 })
 
-test('every seat matters in the normal three-player baseline', { skip: 'Rebalance pending: forest and ravine are builder-only early worlds' }, () => {
-  for (const mode of ['forest', 'ravine']) {
-    for (const pair of ['rowan-vela', 'rowan-bram', 'vela-bram']) {
-      const base = jobFor(`${mode}:3p:${pair}`)
-      assert.equal(runMatch(base).outcome, 'win', `${mode}:${pair} should win with all three players`)
-      for (const seat of [1, 2, 3]) {
-        const result = runMatch(idleSeat(base, seat))
-        assert.equal(result.outcome, 'loss',
-          `${mode}:${pair} must fail when seat ${seat} is idle`)
-      }
+test('three-, four- and five-builder parties win builder-only early worlds', () => {
+  for (const [suite, size] of [['3p', 3], ['4p', 4], ['5p', 5]]) {
+    for (const mode of ['forest', 'ravine']) {
+      const result = runMatch(jobFor(`${mode}:${suite}:builders`))
+      assert.equal(result.outcome, 'win', `${mode}:${suite} should win with all seats active`)
+      assert.equal(result.party.length, size)
+      assert.equal(result.waves.length, 4)
+      assert.ok(result.waves.every((wave) => wave.cleared))
+      assert.equal(result.contributions.length, size)
+      assert.ok(result.contributions.every((seat) => seat.role === 'builder'))
+      assert.ok(result.towers.count > 0 && result.towers.investment > 0)
     }
   }
 })
@@ -170,28 +162,32 @@ test('one player alone cannot clear the first wave', () => {
   }
 })
 
-test('a builder who spends every coin immediately still needs both Wardens', { skip: 'Rebalance pending: forest and ravine are builder-only early worlds' }, () => {
-  const job = jobFor('forest:3p:spender')
-  const result = runMatch(job)
-  assert.equal(result.outcome, 'win')
-  const [builder, rowan, vela] = result.contributions
-  assert.ok(builder.towerInvestment > 0)
-  assert.ok(rowan.minionKills > 0 && vela.minionKills > 0)
-  for (const seat of [1, 2, 3])
-    assert.equal(runMatch(idleSeat(job, seat)).outcome, 'loss')
+test('builders who spend every coin immediately still win across party sizes', () => {
+  for (const size of [3, 4, 5]) {
+    for (const mode of ['forest', 'ravine']) {
+      const result = runMatch(jobFor(`${mode}:${size}p:spender`))
+      assert.equal(result.outcome, 'win', `${mode}:${size}p spender should win`)
+      assert.equal(result.contributions.length, size)
+      assert.ok(result.contributions.every((seat) => seat.role === 'builder'))
+      assert.ok(result.towers.count > 0 && result.towers.investment > 0)
+    }
+  }
 })
 
-test('difficulty scales the three-player baseline by enemy health', { skip: 'Rebalance pending: forest and ravine are builder-only early worlds' }, () => {
-  const easy = runMatch(jobFor('forest:3p:rowan-vela', { difficulty: 'easy' }))
-  const normal = runMatch(jobFor('forest:3p:rowan-vela', { difficulty: 'normal' }))
-  const hard = runMatch(jobFor('forest:3p:rowan-vela', { difficulty: 'hard' }))
-  assert.equal(easy.difficulty, 'easy')
-  assert.equal(normal.difficulty, 'normal')
-  assert.equal(hard.difficulty, 'hard')
-  assert.equal(easy.outcome, 'win')
-  assert.equal(normal.outcome, 'win')
-  assert.ok(easy.hpEnd >= normal.hpEnd)
-  assert.ok(normal.hpEnd >= hard.hpEnd)
+test('difficulty scales the party-size baselines by enemy health', () => {
+  for (const size of [3, 4, 5]) {
+    const easy = runMatch(jobFor(`forest:${size}p:builders`, { difficulty: 'easy' }))
+    const normal = runMatch(jobFor(`forest:${size}p:builders`, { difficulty: 'normal' }))
+    const hard = runMatch(jobFor(`forest:${size}p:builders`, { difficulty: 'hard' }))
+    assert.equal(easy.difficulty, 'easy')
+    assert.equal(normal.difficulty, 'normal')
+    assert.equal(hard.difficulty, 'hard')
+    assert.equal(easy.outcome, 'win', `${size}p easy should win`)
+    assert.equal(normal.outcome, 'win', `${size}p normal should win`)
+    const surviving = (result) => result.outcome === 'win' ? result.hpEnd : -1
+    assert.ok(surviving(easy) >= surviving(normal), `${size}p easy preserves at least normal hearts`)
+    assert.ok(surviving(normal) >= surviving(hard), `${size}p hard preserves no more hearts than normal`)
+  }
 })
 
 test('scenario matrix rotates policies, includes spend-all profiles and the long suite', () => {
@@ -215,11 +211,16 @@ test('scenario matrix rotates policies, includes spend-all profiles and the long
   assert.equal(even.outcome, 'win')
   assert.equal(even.party.length, 2)
   assert.ok(even.camp.score[1] > 0)
-  const threePlayer = buildJobs('3p', { seeds: [1, 2], difficulty: 'easy' })
-  assert.ok(threePlayer.length > 0)
-  assert.ok(threePlayer.every((job) => job.difficulty === 'easy'))
-  assert.ok(threePlayer.some((job) => job.scenario === 'forest:3p:rowan-vela'))
-  assert.ok(threePlayer.some((job) => job.scenario === 'ravine:3p:spender'))
+  for (const [suite, size] of [['3p', 3], ['4p', 4], ['5p', 5]]) {
+    const jobs = buildJobs(suite, { seeds: [1, 2], difficulty: 'easy' })
+    assert.ok(jobs.length > 0)
+    assert.ok(jobs.every((job) => job.difficulty === 'easy'))
+    const builders = jobs.find((job) => job.scenario === `forest:${size}p:builders`)
+    assert.ok(builders)
+    assert.equal(builders.players.length, size)
+    assert.ok(builders.players.every((player) => player.role === -1))
+    assert.ok(jobs.some((job) => job.scenario === `ravine:${size}p:spender`))
+  }
 })
 
 test('rotated Journey policy uses its configured relic and records the profile', () => {

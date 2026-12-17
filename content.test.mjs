@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { validate } from './catalog.mjs'
 import {
-  rules, configure, range, waveSize, heroStats, skill, expectedLevel, xpScale,
+  rules, configure, range, waveSize, heroStats, skill, expectedLevel, xpScale, partyHealthScale, waveScale,
 } from './public/config.js'
 import {
   fresh, step, preview, snapshotState, restoreState, START, W, x, y,
@@ -68,6 +68,13 @@ test('reject invalid stats, fields, references and overlapping tiles before inst
     (c) => (c.wave.difficulties.nightmare = { health: 1.2, attack: 1.2 }),
     (c) => (c.wave.areaHealth.forest = 0),
     (c) => (c.wave.areaHealth.lava = 1),
+    (c) => (c.wave.partyHealth.heroes['4'] = 0),
+    (c) => (c.wave.partyHealth.builder['0'] = 1),
+    (c) => delete c.wave.partyHealth.heroes,
+    (c) => (c.wave.partyHealth.wizards = { 3: 1 }),
+    (c) => (c.wave.partyAreaHealth.builder.ravine = 0),
+    (c) => (c.wave.partyAreaHealth.builder.lava = 1),
+    (c) => (c.wave.partyAreaHealth.wizards = { forest: 1 }),
   ]) {
     const candidate = structuredClone(rules)
     change(candidate)
@@ -292,6 +299,31 @@ test('difficulty survives snapshots and old saves default to normal', () => {
   assert.equal(restoreState(migrated, legacy), true)
   assert.equal(migrated.difficulty, 'normal')
   assert.equal(fresh('forest', 1, 6, 'hard').difficulty, 'hard')
+})
+
+test('party health scales builder-only and hero parties by size and area', () => {
+  const forest = fresh('forest', 1, 6)
+  assert.equal(partyHealthScale(forest), 1)
+  for (let seat = 1; seat <= 3; seat++)
+    assert.equal(act(forest, { kind: 'deploy', type: -1 }, seat), undefined)
+  assert.equal(partyHealthScale(forest), rules.wave.partyHealth.builder['3'])
+  assert.ok(Math.abs(waveScale(forest).healthScale -
+    rules.wave.areaHealth.forest * rules.wave.partyHealth.builder['3']) < 1e-9)
+  assert.equal(act(forest, { kind: 'deploy', type: -1 }, 4), undefined)
+  assert.equal(partyHealthScale(forest), rules.wave.partyHealth.builder['4'])
+  const ravine = fresh('ravine', 1, 6)
+  for (let seat = 1; seat <= 3; seat++)
+    assert.equal(act(ravine, { kind: 'deploy', type: -1 }, seat), undefined)
+  assert.ok(Math.abs(partyHealthScale(ravine) -
+    rules.wave.partyHealth.builder['3'] * rules.wave.partyAreaHealth.builder.ravine) < 1e-9)
+  const heroes = fresh('ruins', 1, 6)
+  assert.equal(act(heroes, { kind: 'deploy', type: -1 }, 1), undefined)
+  assert.equal(act(heroes, { kind: 'deploy', type: 0 }, 2), undefined)
+  assert.equal(act(heroes, { kind: 'deploy', type: 1 }, 3), undefined)
+  assert.equal(act(heroes, { kind: 'deploy', type: 2 }, 4), undefined)
+  assert.equal(partyHealthScale(heroes), rules.wave.partyHealth.heroes['4'])
+  assert.equal(act(heroes, { kind: 'deploy', type: -1 }, 5), undefined)
+  assert.equal(partyHealthScale(heroes), rules.wave.partyHealth.heroes['5'])
 })
 
 test('only heroes can equip items and only during planning', () => {

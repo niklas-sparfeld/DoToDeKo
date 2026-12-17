@@ -8,6 +8,13 @@
     "hard":{"health":1.25}
   },
   "areaHealth":{"forest":1.02,"ravine":0.975,"ruins":0.24},
+  "partyHealth":{
+    "builder":{"3":0.31,"4":0.32,"5":0.34},
+    "heroes":{"3":1,"4":1.55,"5":1.45}
+  },
+  "partyAreaHealth":{
+    "builder":{"ravine":1.12}
+  },
   "forest":[
     {"name":"Mosswood Pass","interval":33,"repeats":2,"growth":34,"minionScale":1,
       "pattern":["raider","runner","raider","guard","raider","runner","raider","guard"]},

@@ -94,6 +94,27 @@ export function validate(config) {
       }
       return true
     },
+    partyHealth: (v) => {
+      if (!record(v) || !Object.hasOwn(v, 'builder') || !Object.hasOwn(v, 'heroes')) return false
+      for (const [kind, table] of Object.entries(v)) {
+        if (!['builder', 'heroes'].includes(kind) || !record(table) || !Object.keys(table).length) return false
+        for (const [count, value] of Object.entries(table)) {
+          if (!/^[1-9][0-9]?$/.test(count) || !number(0.05, 5)(value)) return false
+        }
+      }
+      return true
+    },
+    partyAreaHealth: (v) => {
+      if (!record(v)) return false
+      for (const [kind, areas] of Object.entries(v)) {
+        if (!['builder', 'heroes'].includes(kind) || !record(areas)) return false
+        for (const [area, value] of Object.entries(areas)) {
+          if (!['forest', 'ravine', 'ruins', 'camp'].includes(area)) return false
+          if (!number(0.05, 4)(value)) return false
+        }
+      }
+      return true
+    },
     forest: list,
     lane: record,
     enemies: record,

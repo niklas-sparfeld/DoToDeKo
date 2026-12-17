@@ -1,4 +1,4 @@
-import { rules, waveScale, difficultyStats } from './config.js'
+import { rules, waveScale, difficultyStats, partyHealthScale } from './config.js'
 import { cell, position } from './world.js'
 import { radius, capture } from './camp-map.js'
 import { station, halt } from './units.js'
@@ -109,7 +109,9 @@ function bonusRunner(g, a, b) {
 }
 
 function patrol(g, task, target, a, b) {
-  const max = Math.max(1, Math.round((task === 'officer' ? 65 : 42) * (difficultyStats(g).health ?? 1)))
+  const max = Math.max(1, Math.round(
+    (task === 'officer' ? 65 : 42) * (difficultyStats(g).health ?? 1) * partyHealthScale(g),
+  ))
   g.units.push({ ...station(cell(a, b, g.width), g.width), type: 'guard', id: ++g.serial,
     hp: max, max, task, goal: target.name, unpaid: !!g.light.repeat, lift: 0 })
 }

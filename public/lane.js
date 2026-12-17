@@ -1,4 +1,4 @@
-import { rules, heroStats, item, enemy, awardXp, awardLaneGold, difficultyStats } from './config.js'
+import { rules, heroStats, item, enemy, awardXp, awardLaneGold, difficultyStats, partyHealthScale } from './config.js'
 import { W, cell, position } from './world.js'
 import { slowFactor, vulnFactor, absorb } from './combat.js'
 import { halt } from './units.js'
@@ -12,7 +12,7 @@ function fighter(g, a, b, hp, type = 'raider') {
 
 export const laneElapsed = g => g.tick - (g.laneStart ?? 0)
 function enemyHealth(g, hp) {
-  return Math.max(1, Math.round(hp * (difficultyStats(g).health ?? 1)))
+  return Math.max(1, Math.round(hp * (difficultyStats(g).health ?? 1) * partyHealthScale(g)))
 }
 
 // The current frontier is always the leftmost sector block.

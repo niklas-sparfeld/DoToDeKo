@@ -22,8 +22,8 @@ const SUITE_BASELINES = {
   long: here('baseline-long.json'),
 }
 function suiteBaseline(suite, difficulty = 'normal') {
-  if (suite === '3p')
-    return difficulty === 'normal' ? here('baseline-3p.json') : here(`baseline-3p-${difficulty}.json`)
+  if (['3p', '4p', '5p'].includes(suite))
+    return difficulty === 'normal' ? here(`baseline-${suite}.json`) : here(`baseline-${suite}-${difficulty}.json`)
   return SUITE_BASELINES[suite] ?? null
 }
 const DEFAULT_HISTORY = rootPath('.bramblewatch-balance-history.jsonl')
@@ -72,7 +72,7 @@ function help() {
 Runs deterministic headless AI matches and compares aggregate balance metrics.
 
 Options:
-  --suite <quick|standard|full|long>  Scenario matrix (default: standard)
+  --suite <quick|standard|full|long|3p|4p|5p>  Scenario matrix (default: standard)
   --seeds <N>                    Use the first N deterministic seeds
   --waves <N>                    Defense waves for forest/ravine scenarios
   --frontiers <N>                Journey frontiers to complete

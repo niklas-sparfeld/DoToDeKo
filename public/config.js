@@ -32,8 +32,34 @@ export const difficultyKey = (g) => {
 }
 export const difficultyStats = (g) =>
   rules.wave.difficulties?.[difficultyKey(g)] ?? { health: 1 }
+// Early worlds are builder-only, while later worlds add unique Wardens. Scale
+// the same catalog curve by the current party shape and size so a three-,
+// four- or five-player run stays near the same pressure even though extra
+// builders add much less raw damage than extra heroes.
+export function partyHealthScale(g) {
+  const party = Array.isArray(g?.party) ? g.party : []
+  if (!party.length) return 1
+  const kind = party.some((h) => Number.isInteger(h?.type) && h.type >= 0)
+    ? 'heroes'
+    : party.every((h) => h?.type === -1) ? 'builder' : null
+  if (!kind) return 1
+  const table = rules.wave.partyHealth?.[kind]
+  if (!table || typeof table !== 'object') return 1
+  const count = party.length
+  let matched = 0
+  let scale = 1
+  for (const [key, value] of Object.entries(table)) {
+    const n = Number(key)
+    if (Number.isInteger(n) && n > matched && n <= count && Number.isFinite(value)) {
+      matched = n
+      scale = value
+    }
+  }
+  const area = rules.wave.partyAreaHealth?.[kind]?.[g.area]
+  return scale * (Number.isFinite(area) ? area : 1)
+}
 // Enemy scaling for the active wave. Shared by the simulation and balance
-// bots so catalog/journal/cycle/difficulty changes cannot drift between them.
+// bots so catalog/journal/cycle/difficulty/party changes cannot drift between them.
 export function waveScale(g, wave = currentWave(g)) {
   const legacy = g.mode === 'journey' && g.discovered == null
   const chapterIndex = g.mode === 'journey'
@@ -44,7 +70,10 @@ export function waveScale(g, wave = currentWave(g)) {
     : null
   const areaScale = wave.minionScale * (chapter?.scale ?? 1)
   const cycle = ['forest', 'ravine'].includes(g.mode) ? Math.floor(g.wave / waves(g).length) : 0
-  const health = (difficultyStats(g).health ?? 1) * (rules.wave.areaHealth?.[g.area] ?? 1)
+  // Early Journey chapters already carry their own builder-only pacing curve.
+  const partyScale = chapter ? 1 : partyHealthScale(g)
+  const health = (difficultyStats(g).health ?? 1) *
+    (rules.wave.areaHealth?.[g.area] ?? 1) * partyScale
   return { areaScale, cycle, healthScale: areaScale * (1 + cycle * 0.6) * health }
 }
 export const leveling = () => rules.loadouts.leveling

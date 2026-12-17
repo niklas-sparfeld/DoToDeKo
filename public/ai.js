@@ -1,4 +1,4 @@
-import { rules, enemy, heroStats, heroSpeed, item, rankedSkill, xpForLevel, xpScaleAtLevel, difficultyStats } from './config.js'
+import { rules, enemy, heroStats, heroSpeed, item, rankedSkill, xpForLevel, xpScaleAtLevel, difficultyStats, partyHealthScale } from './config.js'
 import { absorb, slowFactor } from './combat.js'
 import { cell } from './world.js'
 
@@ -34,7 +34,7 @@ export function championSkill(u, slot) {
 
 function championMaxHp(g, level) {
   const base = rules.wave.lane.championHP + (level - 1) * 14
-  return Math.max(1, Math.round(base * (difficultyStats(g).health ?? 1)))
+  return Math.max(1, Math.round(base * (difficultyStats(g).health ?? 1) * partyHealthScale(g)))
 }
 function championAttack(level) {
   return rules.wave.lane.championAttack + (level - 1) * 2
