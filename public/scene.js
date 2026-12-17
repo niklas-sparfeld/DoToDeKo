@@ -17,6 +17,7 @@ import {
 import { rules, heroStats, enemy } from './config.js'
 import { pixels } from './camera.js'
 import { plannedBuilds, ghostBlocked } from './actions.js'
+import { pingColor, PING_TICKS } from './ping.js'
 
 const up = new T.Vector3(0, 1, 0)
 const lit = new T.MeshLambertMaterial({ vertexColors: true })
@@ -389,7 +390,45 @@ export function battlefield(canvas) {
     const gem = put(pixel, paint(color), u.a, (nexus ? 1 : 1.65) + Math.sin(time * 3) * 0.05, u.b, size, size, size)
     gem.rotation.set(0.7, time, 0.7)
   }
-  function drawWorld(g, time, view) {
+  function pingModel(color) {
+    return model('ping/' + color, b => {
+      // Dark ink pole with a player-colour stripe on its front and back.
+      b(0, 0, 0, 2.6, 38, 2.6, '#0d1820')
+      b(0, 1, 0, 1.2, 36, 2.9, color)
+      b(0, 38, 0, 3.6, 2, 3.6, '#0d1820')
+      b(0, 39, 0, 2.2, 2, 2.2, color)
+      // Banner extending from the pole, framed in ink so it reads at any zoom.
+      b(10.5, 25, 0, 19, 11, 2, '#0d1820')
+      b(10.5, 26.8, 0, 15.4, 7.6, 2.5, color)
+    })
+  }
+  function drawPings(g, time) {
+    for (const p of g.pings ?? []) {
+      const color = pingColor(p.player)
+      const life = Math.min(1, p.ttl / 12)
+      const pop = Math.min(1, (PING_TICKS - p.ttl + 2) / 3)
+      const pulse = 1 + 0.06 * Math.sin(time * 6.5 + p.player * 1.3)
+      const scale = life * pop * pulse
+      if (scale <= 0.01) continue
+      const depth = depthAtX(g, p.a)
+      const group = terrainGroups.get(depth)
+      const localA = g.mode === 'journey' ? p.a - regionX(depth, g.frontier, g) : p.a
+      const i = cell(p.a, p.b, g.width)
+      const base = group?.ground?.(localA, p.b) ?? (i != null ? elevationAt(g, i) : 0)
+      for (let k = 0; k < 2; k++) {
+        const phase = (time * 0.85 + k * 0.5 + p.player * 0.13) % 1
+        const r = (0.16 + phase * 0.42) * scale
+        const mesh = put(ring, overlayPaint(color), p.a, base + 0.04, p.b, r, r, 1)
+        mesh.rotation.x = -Math.PI / 2
+        mesh.renderOrder = 60
+      }
+      circle(p.a, p.b, 0.11 * scale, paint('#0d1820'), disc, base + 0.012)
+      circle(p.a, p.b, 0.055 * scale, paint(color), disc, base + 0.016)
+      const flag = put(pingModel(color), lit, p.a, base, p.b, scale, scale, scale)
+      flag.rotation.y = 0.16 * Math.sin(time * 3.2 + p.player * 0.9)
+    }
+  }
+  function drawWorld(g, time, view, pov) {
     for (const u of [...g.units, ...g.allies]) {
       const friendly = g.allies.includes(u)
       if (u.structure) {
@@ -434,6 +473,7 @@ export function battlefield(canvas) {
           '#efc7a6',
         )
     }
+    if (!pov) drawPings(g, time)
   }
   const { perspective, drawCamp } = rangerView(scene, lit, { put, paint, overlayPaint, circle, pixel, ring })
   return function render(g, view, time, preview, showGrid, pov) {
@@ -456,7 +496,7 @@ export function battlefield(canvas) {
       const { i, type, valid } = preview
       if (valid) put(fort(type, 0), ghost, x(i, g.width), elevationAt(g, i), y(i, g.width))
     }
-    drawWorld(g, time, view)
+    drawWorld(g, time, view, pov)
     for (let i = count; i < pool.length; i++) pool[i].visible = false
     renderer.clear()
     renderer.render(scene, camera)

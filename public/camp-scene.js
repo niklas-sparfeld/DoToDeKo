@@ -213,7 +213,9 @@ export function rangerView(scene, lit, effects) {
         b + Math.cos(i * 2) * 0.17, 0.14, h, 0.14)
     }
     if (!c) return
-    for (const p of g.pings ?? []) {
+    // The overhead scene draws 3D pings for every sector; only the
+    // first-person view needs the surface-aware camp markers here.
+    if (pov) for (const p of g.pings ?? []) {
       const color = pingColor(p.player)
       const colorMat = overlayPaint(color)
       const inkMat = overlayPaint('#0d1820')
