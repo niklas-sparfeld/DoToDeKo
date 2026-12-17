@@ -1,3 +1,4 @@
+import { heroesAvailable, areaName } from './expedition.js'
 import { rules, heroStats, ranger } from './config.js'
 
 const $ = (id) => document.getElementById(id)
@@ -25,15 +26,16 @@ export function createDraft(app, { send }) {
     const g = app.g, h = g.hero, wait = Math.ceil(h.respawn / 20)
     $('chapter').textContent = modeNames[g.mode] + (g.mode === 'journey' ? '  /  Frontier ' + g.frontier : '') + '  /  ' +
       (g.reward ? 'Team relic' : wait ? 'Returning in ' + wait + 's' : 'Deployment')
-    $('zone').textContent = g.reward ? 'Choose a relic' : areas[g.area]
+    $('zone').textContent = g.reward ? 'Choose a relic' : areaName(g) ?? areas[g.area]
     $('objective').textContent = g.reward ? 'The first choice applies to everyone for the rest of the run.'
       : g.cleared ? 'Frontier secured. Maintain your defenses or prepare for the road ahead.' : objectives[g.area]
     $('deployHint').textContent = g.camp ? '5 vs 5 · Bots fill empty places · Watch to explore the map' : g.reward ? 'Bonuses stack across the whole map.' : wait
       ? heroStats(h).name + ' reserved · Pick another role or wait to return.'
+      : !heroesAvailable(g) ? 'Shared gold · Heroes join on the Sunken Road'
       : 'One of each hero · Unlimited builders · Shared gold'
     $('watch').textContent = h.active || g.reward ? 'Close' : 'Watch'
     $('watch').hidden = g.reward
-    const key = JSON.stringify([app.seat, g.area, g.reward, g.relics, g.party.map(p => [p.player, p.type]), rules.loadouts.heroes])
+    const key = JSON.stringify([app.seat, g.discovered, g.area, g.reward, g.relics, g.party.map(p => [p.player, p.type]), rules.loadouts.heroes])
     if (draftKey === key) return
     draftKey = key
     const list = $('roster')
@@ -66,9 +68,10 @@ export function createDraft(app, { send }) {
     }
     for (const [index, stats] of [rules.loadouts.builder, ...rules.loadouts.heroes].entries()) {
       const type = index - 1
+      if (type !== -1 && !heroesAvailable(g)) break
       const mine = h.active && type === h.type
       const taken = type !== -1 && g.party.some(p => p.type === type && p.player !== app.seat)
-      const detail = stats.hp + ' HP · ' + (type === -1 ? 'Build, upgrade and repair' :
+      const detail = stats.hp + ' HP · ' + (type === -1 ? (g.discovered === 0 ? 'Investigate the outpost to recover plans' : 'Build, upgrade and repair') :
         stats.range + ' range · ' + stats.skills.slice(0, 2).map(id => rules.loadouts.skills[id].name).join(' / '))
       card(stats.name, detail, stats.color, taken ? 'Taken' : mine ? 'Yours' : type === -1 ? '∞' : 'Open',
         taken ? null : () => {

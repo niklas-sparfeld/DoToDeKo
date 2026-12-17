@@ -2,6 +2,7 @@ import {
   rules, waves, currentWave, waveSize, heroStats, skillDef, skillRank, levelOf,
   xpForLevel, xpScale, expectedLevel, laneGoldScale,
 } from './config.js'
+import { areaName, pending, towerLimit } from './expedition.js'
 import { choices, towerDescription, skillLabel } from './choices.js'
 import { towerTotals } from './actions.js'
 import { allowance } from './state.js'
@@ -151,7 +152,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft }
   }
   function select(index) {
     if (!app.g || ended() || app.g.paused || app.hero) return
-    if (rules.towers[index]) {
+    if (index < towerLimit(app.g) && rules.towers[index]) {
       app.type = index
       app.tool = 'build'
       app.selected = []
@@ -180,7 +181,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft }
     const nexus = g.allies.find(u => u.structure === 'Nexus' && u.sector === sector)
     $('hp').textContent = lane ? nexus?.hp ?? 0 : g.hp
     const wave = currentWave(g)
-    $('phase').textContent = ended() ? 'Defeat' : lane ? 'Sunken Road' : g.area === 'ravine' && wave === waves(g)[0] ? 'The Ravine' : wave.name
+    $('phase').textContent = ended() ? 'Defeat' : lane ? 'Sunken Road' : g.area === 'ravine' && wave === waves(g)[0] ? areaName(g) ?? 'The Ravine' : wave.name
     if (g.camp) $('phase').textContent = 'Timberwatch'
     const threats = []
     const rook = g.units.find(u => u.type === 'champion' && u.hp > 0)
@@ -204,6 +205,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft }
     const timer = Math.max(0, Math.ceil((g.countdown ?? 0) / 20))
     const label = 'Wave ' + (g.wave + 1) + (['forest', 'ravine'].includes(g.mode) ? '' : '/' + waves(g).length)
     if (g.reward) $('count').textContent = 'Choose a relic'
+    else if (pending(g)) $('count').textContent = g.hero.active ? 'Open journal · J' : 'H to deploy'
     else if (lane) {
       const structures = towersLeft ? towersLeft + (towersLeft === 1 ? ' tower left' : ' towers left') : 'Nexus exposed'
       $('count').textContent = (planning ? 'Siege starts in ' + timer + 's · ' : '') + structures
@@ -240,15 +242,15 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft }
     $('help').disabled = g.paused
     $('menuButton').title = g.relics.map((n, i) => n ? relics[i][0] + ' ×' + n : '').filter(Boolean).join(' · ')
     $('runInfo').textContent = modeNames[g.mode] + (g.mode === 'journey' ? ' · Frontier ' + g.frontier : '') + ' · ' +
-      (areas[g.area] ?? 'Mosswood Pass')
+      (areaName(g) ?? areas[g.area] ?? 'Mosswood Pass')
     $('restart').disabled = !online || g.paused
     const retry = ended() && g.mode === 'journey'
     $('restart').firstChild.textContent = retry ? 'Retry from last reveal' : 'Restart run'
     $('restart').querySelector('small').textContent = retry
-      ? 'Return to ' + (areas[g.area] ?? 'Mosswood Pass') + ' with its saved progress.'
+      ? 'Return to ' + (areaName(g) ?? areas[g.area] ?? 'Mosswood Pass') + ' with its saved progress.'
       : 'Start this run over for everyone.'
     $('newRun').disabled = !online || g.paused
-    $('area').textContent = areas[g.area] ?? 'Mosswood Pass'
+    $('area').textContent = areaName(g) ?? areas[g.area] ?? 'Mosswood Pass'
     $('route').hidden = g.mode !== 'journey'
     $('gold').textContent = g.gold
     updateBattle(g)
@@ -268,7 +270,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft }
       $('sell').title = 'Sell ' + app.selected.length + ' for ' + sale + ' gold'
     }
     for (const [index, button] of Array.from($('towers').children).entries()) {
-      button.disabled = ended() || g.paused || !rules.towers[index]
+      button.hidden = index >= towerLimit(g)
+      button.disabled = button.hidden || ended() || g.paused || !rules.towers[index]
       button.setAttribute('aria-pressed', app.tool === 'build' && app.type === index)
     }
     const h = g.hero

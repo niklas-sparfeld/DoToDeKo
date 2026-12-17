@@ -57,8 +57,9 @@ export function createInput(app, api) {
   let focusOnRelease = false
   document.onkeydown = (e) => {
     const g = app.g, hero = app.hero
-    if (!g || g.hero.type === 'ranger' || help.open || draft.open || $('modes').open || $('menu').open) return
+    if (!g || g.hero.type === 'ranger' || $('journal').open || help.open || draft.open || $('modes').open || $('menu').open) return
     const raw = e.key.toLowerCase()
+    if (raw === 'j' && !e.repeat && !e.metaKey && !e.ctrlKey && !$('openBook').hidden) return $('openBook').click()
     const code = /^Key([A-Z])$/.exec(e.code)?.[1]?.toLowerCase()
     const k = actionKeys.includes(raw) ? raw : actionKeys.includes(code) ? code : raw
     const slot = actionKeys.indexOf(k)
@@ -181,6 +182,7 @@ export function createInput(app, api) {
     const world = view.world(e.clientX, e.clientY)
     const point = view.surfacePoint(...world, g)
     const i = cell(point[0], point[1], g.width)
+    if (e.button === 0 && i != null && i === app.site) return $('ruin').click()
     if (hero) {
       if (e.button !== 0 || i == null || !Number.isInteger(app.tool)) return
       send('cast', i, { a: point[0], b: point[1], slot: app.tool, queue: queueOrder(e) })

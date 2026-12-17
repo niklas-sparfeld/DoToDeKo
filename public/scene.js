@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js'
 import { Batch, body, limb, tower } from './voxels.js'
+import { ruinSite } from './expedition.js'
 import { clearing, rangerView } from './camp-scene.js'
 import { landscape, turf } from './land.js'
 import {
@@ -168,7 +169,7 @@ export function battlefield(canvas) {
         group.forts = new T.Group()
         group.grid = new T.LineSegments(new T.BufferGeometry(), gridMaterial)
         group.add(group.forts, group.grid)
-        const { batches, portal, ends } = landscape(area, depth, g.seed, g.savedLanes?.[depth])
+        const { batches, portal, ends } = landscape(area, depth, g.seed, g.savedLanes?.[depth], ruinSite(g, depth))
         for (const batch of batches) fixed(group, batch.geometry())
         if (area === 'camp') fixed(group, clearing())
         group.portal = portal && fixed(group, portal.geometry())

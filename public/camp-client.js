@@ -41,7 +41,7 @@ export function createCamp(app, send, openRuns) {
   window.addEventListener('blur', clear)
   document.addEventListener('pointerlockchange', clear)
   document.addEventListener('keydown', e => {
-    if (!me || $('modes').open || e.ctrlKey || e.metaKey) return
+    if (!me || $('journal').open || $('modes').open || e.ctrlKey || e.metaKey) return
     if (e.code === 'KeyP' && !e.repeat) return $('freeze').click()
     if (e.code === 'KeyH' && !e.repeat) return $('redeployRanger').click()
     if (!playing()) return

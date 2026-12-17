@@ -1,4 +1,6 @@
 import { x, y, sectorStart, sectorEnd, regionX, W, H, START } from './world.js'
+import { createJournal } from './journal.js'
+import { areaName } from './expedition.js'
 import { configure } from './config.js'
 import { inspect } from './choices.js'
 import { preview } from './actions.js'
@@ -212,6 +214,7 @@ function render(now) {
         app.selected,
         hero && pointer ? view.world(pointer.clientX, pointer.clientY) : null,
       )
+      journal.position()
       minimap(mini, g)
       if (!strip.hidden) journeyView()
       lastFrame = frame
@@ -249,7 +252,7 @@ function handleSnapshot(snapshot) {
       return
     }
   }
-  const changed = !!previous?.camp !== !!snapshot.camp || previous?.camp?.winner != null || !previous || previous.mode !== snapshot.mode || previous.frontier !== snapshot.frontier ||
+  const changed = !!previous?.camp !== !!snapshot.camp || previous?.camp?.winner != null || !previous || previous.seed !== snapshot.seed || previous.mode !== snapshot.mode || previous.frontier !== snapshot.frontier ||
     previous.hero.player !== mine?.player || previous.hero.type !== snapshot.hero.type ||
     previous.reward !== snapshot.reward || (ended() && snapshot.phase === 'plan')
   app.hero = !!mine && mine.type !== -1
@@ -285,7 +288,7 @@ function handleSnapshot(snapshot) {
     view.focus(u + W, v)
     toast('New land revealed · Choose a relic')
   } else if (previous && previous.phase === 'lost' && journey) {
-    toast('Returned to ' + areas[snapshot.area] + ' · Frontier ' + snapshot.frontier)
+    toast('Returned to ' + (areaName(snapshot) ?? areas[snapshot.area]) + ' · Frontier ' + snapshot.frontier)
   } else if (previous && previous.phase === 'play' && snapshot.phase === 'plan' && !snapshot.reward) {
     if (app.hero) app.tool = 'move'
     toast('Wave cleared · Next wave starts when the countdown ends')
@@ -300,6 +303,7 @@ function handleSnapshot(snapshot) {
     centerOnJoin = false
   }
   hud.update()
+  journal.update(previous)
 }
 function handleError() {
   app.online = false
@@ -316,6 +320,7 @@ const net = createNet(app, {
   onError: handleError,
   toast,
 }, assets)
+const journal = createJournal(app, view, focus, net.send, toast)
 const camp = createCamp(app, net.send, openRuns)
 const { draft, drafting, openDraft } = createDraft(app, { send: net.send })
 const hud = createHud(app, { send: net.send, toast, help, draft, drafting, openDraft })

@@ -174,7 +174,23 @@ function getLand(seed, area, depth, savedLane) {
   return { map, land }
 }
 
-export function landscape(area, depth = 1, seed = 0, savedLane) {
+function ruin(b, depth) {
+  b(0, 0, 0, 31, 4, 30, '#736556')
+  for (const x of [-10, 10]) for (const z of [-10, 10]) {
+    const courses = z > 0 ? 2 : x < 0 ? 5 : depth === 2 ? 10 : 6
+    for (let k = 0; k < courses; k++)
+      b(x, 4 + k * 5, z, k % 2 ? 9 : 11, 5, 10, k % 2 ? '#a9997a' : '#c9bd97')
+    b(x, 4 + courses * 5, z, 12, 3, 11, '#758245')
+  }
+  b(0, 24, -10, 28, 4, 8, '#65452e')
+  b(-10, 27, -10, 2, 28, 2, '#452e21')
+  b(-3, 44, -10, 13, 10, 2, '#b5492a')
+  b(-4, 46, -9, 3, 6, 2, '#ffdc87')
+  b(0, 4, 1, 12, 6, 13, '#49352a')
+  b(0, 10, 1, 11, 2, 10, depth === 3 ? '#ff8736' : '#ffe3a2')
+}
+
+export function landscape(area, depth = 1, seed = 0, savedLane, site) {
   const { map, land } = getLand(seed, area, depth, savedLane)
   const { meadow, rise, tileGrid } = land
   const batches = []
@@ -214,7 +230,9 @@ export function landscape(area, depth = 1, seed = 0, savedLane) {
           if (wooded && !pillar) {
             b(0, base + 0.1, 0, 26, 0, 26, '#546139')
             const tree = area === 'camp' && r(3) ? pine : grove
-            tree((a, h, d, ...args) => b(a, base + h, d, ...args), r)
+            const raised = (a, h, d, ...args) => b(a, base + h, d, ...args)
+            if (id === site) ruin(raised, depth)
+            else tree(raised, r)
           }
           if (pillar) {
             const h = 2 + r(6)

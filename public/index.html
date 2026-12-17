@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/style.css" />
   <canvas id="world" aria-hidden="true"></canvas>
   <canvas id="map" aria-label="Journey battlefield"></canvas>
+  <button id="ruin" hidden></button>
   <header>
     <div class="panel resources" aria-label="Resources">
       <div class="purse">
@@ -85,10 +86,10 @@
       Escape to cancel targeting.
     </p>
     <p>
-      Deploy as a builder or claim a unique hero at the round start. Press H to redeploy and choose another role.
+      In a new Journey deploy as a builder and click the gold ruin marker to copy plans. Press J to review your journal. Heroes join on the Sunken Road. Press H to redeploy and choose another role.
       During planning the switch is immediate; during combat it costs a life and a five-second respawn wait.
       Right-click to move or attack. Hold Space to follow. Waves and sieges start automatically when the countdown ends.
-      Defend the Ravine from the ridges for four waves, then build a maze in Mosswood Pass for four more.
+      Defend the Ravine from the ridges for four waves, then build a maze in Mosswood Pass and defend the Old Foundry. Copy plans in each to unlock upgrades.
       In the ruins, escort teal creeps past the red towers. Break the towers in order, then destroy
       the red nexus to advance. Enemy deaths there grant shared gold; each siege pays full bounty up to a budget, then extra bounty is scaled down.
       Builders can use two gold pads and click damaged friendly structures to repair them for 5 gold.
@@ -136,6 +137,18 @@
     <p>Friends share gold. Pause stops the countdown and blocks every player until resumed.</p>
     <form method="dialog"><button>Got it</button></form>
   </dialog>
+  <dialog id="journal" aria-labelledby="entryTitle">
+    <div class="binding"><button id="storyTab">Journal</button><button id="plansTab">Plans</button><button id="shutBook" aria-label="Close journal">×</button></div>
+    <div id="entry">
+      <small id="entryDate"></small>
+      <h2 id="entryTitle"></h2>
+      <svg id="etching" viewBox="0 0 300 88" aria-hidden="true"></svg>
+      <p id="entryText"></p>
+      <div id="finding"><strong id="entryReward"></strong><div id="entryHint"></div></div>
+    </div>
+    <div id="planList" hidden></div>
+    <div class="binding"><button id="older" aria-label="Previous page">‹</button><button id="copyPlan"></button><button id="newer" aria-label="Next page">›</button></div>
+  </dialog>
   <dialog id="deploy" aria-labelledby="zone">
     <div id="chapter"></div>
     <h2 id="zone"></h2>
@@ -148,6 +161,7 @@
     <h2 id="menuTitle">Main menu</h2>
     <p id="runInfo"></p>
     <div class="menu-list">
+      <button id="openBook" hidden>Expedition journal · J<small>Read entries and review recovered building plans.</small></button>
       <button id="restart">Restart run<small>Start this run over for everyone.</small></button>
       <button id="newRun">Choose a run<small>Start Journey, an endless mode or a flag battle.</small></button>
       <button id="howTo">How to play<small>Controls, towers, heroes and items.</small></button>
@@ -157,7 +171,7 @@
   <dialog id="modes">
     <h2>Choose a run</h2>
     <p>Starting a run replaces the current game for everyone.</p>
-    <button data-mode="journey">Journey<small>Ravine → Mosswood maze → Sunken Road siege → Timberwatch flag battle.</small></button>
+    <button data-mode="journey">Journey<small>Recover plans in the Ravine, Mosswood and Old Foundry. Meet the Wardens and fight for Timberwatch.</small></button>
     <button data-mode="ravine">Endless ravine<small>Defend the ravine floor from the ridges on both sides.</small></button>
     <button data-mode="forest">Endless defense<small>Build together against increasingly tough waves.</small></button>
     <button data-mode="ruins">Endless ruins<small>Escort your creeps and break the enemy nexus.</small></button>
