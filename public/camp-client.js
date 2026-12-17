@@ -6,7 +6,7 @@ const clamp = n => Math.max(-1, Math.min(1, n))
 
 export function createCamp(app, send, openRuns) {
   const panel = $('camp'), canvas = $('woods'), keys = new Set()
-  let lastInput
+  let lastInput, from, received
   let jump = false, me, yaw = 0, pitch = 0, last = 0, sent = 0, fire = false, tap = false
   let forward = 0, right = 0, aiming = null, hurtUntil = 0
   const playing = () => me?.hp && app.online && !app.g.paused && app.g.camp.winner === null && !$('modes').open
@@ -102,6 +102,10 @@ export function createCamp(app, send, openRuns) {
       yaw = me.yaw
       pitch = me.pitch
     }
+    if (me && me !== previous) {
+      from = previous?.hp && me.hp && !paused ? previous : me
+      received = performance.now()
+    }
     if (me && previous?.hp > me.hp) hurtUntil = performance.now() + 230
     const over = c.winner !== null, journey = mode === 'journey'
     if (paused || over || !app.online) release()
@@ -159,7 +163,10 @@ export function createCamp(app, send, openRuns) {
         jump = tap = false
       }
     }
-    return { actor: me, yaw, pitch }
+    // Interpolate server positions between 20 Hz snapshots. Mouse look stays immediate.
+    const blend = Math.max(0, Math.min(1, (now - received) / 50))
+    const pos = axis => from[axis] + (me[axis] - from[axis]) * blend
+    return { actor: me, yaw, pitch, a: pos('a'), b: pos('b'), z: pos('z') }
   }
   return { update, controls }
 }

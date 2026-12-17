@@ -63,7 +63,7 @@ export function releaseRanger(g, player) {
   if (!f) return
   g.party.splice(g.party.indexOf(f), 1)
   delete f.player
-  spawn(g, f)
+  f.input = null
   g.camp.bots.push(f)
 }
 

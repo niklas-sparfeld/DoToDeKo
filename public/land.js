@@ -1,6 +1,18 @@
 import { Batch, gate, unit, paint } from './voxels.js'
 import { W, H, x, y, pads, START, END, sectorMap, seededRandom, hashSeed } from './world.js'
 
+function pine(b, r) {
+  const height = 88 + r(88)
+  b(0, 0, 0, 8, height, 8, '#5e4030')
+  b(0, 0, 0, 12, 8, 12, '#443428')
+  for (let j = 0; j < 5; j++) {
+    const span = (5 - j) * 7 + r(5), y = height * (0.25 + 0.145 * j)
+    const color = ['#204337', '#235442', '#326243', '#43764a', '#55854a'][j]
+    b(0, y, 0, span, 0.17 * height, span * 0.77, color)
+    b(0, y + 3, 0, span * 0.77, 0.17 * height, span, color)
+  }
+}
+
 function grove(b, r) {
   const x = r(7) - 3,
     z = r(7) - 3,
@@ -199,7 +211,8 @@ export function landscape(area, depth = 1, seed = 0, savedLane) {
           b(0, bottom, 0, 32, base - bottom, 32, paved ? '#434f50' : grass, paved || tile ? 1 : meadow)
           if (wooded && !pillar) {
             b(0, base + 0.1, 0, 26, 0, 26, '#546139')
-            grove((a, h, d, ...args) => b(a, base + h, d, ...args), r)
+            const tree = area === 'camp' && r(3) ? pine : grove
+            tree((a, h, d, ...args) => b(a, base + h, d, ...args), r)
           }
           if (pillar) {
             const h = 2 + r(6)

@@ -93,7 +93,7 @@ function crossbow(box) {
 export function rangerView(scene, lit, effects) {
   const { put, paint, circle, beam, pixel } = effects
   const camera = new T.PerspectiveCamera(73, 1, 0.012, 65)
-  const fog = new T.FogExp2(0xe4cdab, 0.058)
+  const fog = new T.FogExp2(0xe4cdab, 0.041)
   const men = colors.map(color => geometry(box => ranger(box, color)))
   const weapon = new T.Mesh(geometry(crossbow), lit)
   weapon.scale.setScalar(0.35)
@@ -107,7 +107,7 @@ export function rangerView(scene, lit, effects) {
     const { actor, yaw, pitch } = pov
     camera.aspect = view.w / view.h
     camera.updateProjectionMatrix()
-    camera.position.set(actor.a, actor.z + (actor.hp ? rangerEye : 0.23), actor.b)
+    camera.position.set(pov.a, pov.z + (actor.hp ? rangerEye : 0.23), pov.b)
     camera.rotation.set(pitch, -yaw, 0, 'YXZ')
     weapon.position.set(0.049, -0.109 + Math.sin(3 * time) * 0.0015, -0.172 + Math.max(0, actor.cooldown - 5) * 0.005)
     return camera
@@ -116,7 +116,11 @@ export function rangerView(scene, lit, effects) {
     const c = active && g.camp
     const color = !c ? colors[0] : Math.abs(c.flag) < capture ? 0xffedb5 : colors[Number(c.flag < 0)]
     const a = offset + flagA
-    put(pixel, paint(color), a, 2.12, flagB - 0.53, 0.035, 0.66, 1.06).rotation.y = 0.12 * Math.sin(time * 3)
+    const wave = 0.12 * Math.sin(time * 3)
+    const cloth = color === 0xffedb5 ? 0x453850 : color
+    put(pixel, paint(cloth), a, 2.12, flagB - 0.53, 0.035, 0.66, 1.06).rotation.y = wave
+    const emblem = put(pixel, paint(0xffedb5), a, 2.12, flagB - 0.53, 0.05, 0.29, 0.29)
+    emblem.rotation.set(Math.PI / 4, wave, 0, 'YXZ')
     for (const b of [6, 14]) for (let i = 0; i < 7; i++) {
       const h = 0.38 + 0.22 * Math.sin(time * 9 + i * 13)
       put(pixel, paint(i % 2 ? 0xff7822 : 0xffdc51), a + Math.sin(i * 2) * 0.17, 0.16 + h / 2,

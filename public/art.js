@@ -266,6 +266,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor) {
       ? u.state === 'recall' ? ' · Recalling' : u.state === 'retreat' ? ' · Low HP' : ''
       : ''
     const label = u.locked ? stats.name + ' · Locked'
+      : u.type === 'ranger' ? stats.name + ' · ' + (u.team ? 'Red' : 'Teal') + ' ' + u.player
       : u.player ? stats.name + ' · Lv ' + (u.level ?? 1) + (u === hro ? ' · You' : ' · ' + u.player)
         : stats.name + (u.level ? ' · Lv ' + u.level : '') + status
     c.save()
