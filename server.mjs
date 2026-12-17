@@ -18,6 +18,8 @@ function sendCatalog(client) {
 const clients = new Map(),
   game = fresh('journey')
 const seats = new Map()
+const departures = new Map()
+const RECONNECT_GRACE_MS = 1000
 let serial = 0
 function writeState() {
   try {
@@ -96,15 +98,33 @@ for (const signal of ['SIGINT', 'SIGTERM'])
     process.exit(0)
   })
 
+const seatTaken = seat => [...seats.values()].includes(seat)
+function cancelDeparture(seat) {
+  const timer = departures.get(seat)
+  if (!timer) return
+  clearTimeout(timer)
+  departures.delete(seat)
+}
+// A refresh closes the old SSE stream before the new page reconnects. Keep the
+// character briefly so a reload reclaims its seat without redeploying.
+function scheduleDeparture(seat) {
+  cancelDeparture(seat)
+  departures.set(seat, setTimeout(() => {
+    departures.delete(seat)
+    if (seatTaken(seat)) return
+    depart(game, seat)
+    broadcast()
+    saveNow()
+  }, RECONNECT_GRACE_MS))
+}
 async function chooseSeat(requested) {
-  const taken = seat => [...seats.values()].includes(seat)
   const usable = Number.isInteger(requested) && requested > 0 && requested <= serial
-  if (usable && !taken(requested)) return requested
+  if (usable && !seatTaken(requested)) return requested
   if (usable) {
     // Give a reloading tab a moment to drop its previous connection.
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < 10; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 50))
-      if (!taken(requested)) return requested
+      if (!seatTaken(requested)) return requested
     }
   }
   return ++serial
@@ -156,13 +176,14 @@ const server = createServer(async (req, res) => {
     if (res.destroyed) return
     clients.set(token, res)
     seats.set(token, seat)
+    cancelDeparture(seat)
     res.write('event: seat\ndata: ' + seat + '\n\n')
     res.write('event: session\ndata: ' + token + '\n\n')
     sendCatalog(res)
     res.on('close', () => {
       clients.delete(token)
       seats.delete(token)
-      depart(game, seat)
+      scheduleDeparture(seat)
       broadcast()
       saveNow()
     })

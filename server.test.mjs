@@ -146,12 +146,35 @@ test('server persists the world and tab seats across restarts', async () => {
   }
 })
 
+test('server keeps a seat and character across a page reload', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, tab
+  try {
+    server = await startServer(stateFile)
+    tab = await connect(server.port)
+    assert.equal(tab.seat, 1)
+    assert.equal(await action(server.port, tab.token, { kind: 'deploy', type: -1 }), 204)
+    assert.ok(JSON.parse(readFileSync(stateFile, 'utf8')).game.party.some(p => p.player === 1 && p.type === -1))
+
+    tab.close()
+    tab = await connect(server.port, 1)
+    assert.equal(tab.seat, 1)
+    assert.ok(tab.snapshot.party.some(p => p.player === 1 && p.type === -1))
+    assert.equal(await action(server.port, tab.token, { kind: 'move', i: START + 21 }), 204)
+  } finally {
+    tab?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('server persists construction charges across combat sales, disconnects and restarts', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server, tab
   const waitFor = async check => {
-    for (let n = 0; n < 100; n++) {
+    for (let n = 0; n < 250; n++) {
       if (check()) return
       await new Promise(resolve => setTimeout(resolve, 10))
     }
