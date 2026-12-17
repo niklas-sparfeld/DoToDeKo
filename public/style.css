@@ -1371,6 +1371,7 @@ body:has(#camp:not([hidden])) .hud-left > #chat {
   position: fixed;
   left: var(--edge);
   bottom: 94px;
+  max-height: calc(100dvh - 104px);
 }
 #chat[popover] {
   position: fixed;
@@ -1417,9 +1418,10 @@ body:has(#camp:not([hidden])) .hud-left > #chat {
   border-radius: 5px;
 }
 .hud-left > #chat:has(#chatForm:not([hidden])) {
-  position: fixed;
-  left: var(--edge);
-  bottom: var(--edge);
+  display: flex;
+  flex-direction: column;
+  /* Shrink the history on short screens while keeping the input above the HUD. */
+  max-height: calc(100dvh - 100% - var(--edge) - 18px);
 }
 #chat:has(#chatForm:not([hidden])) #chatLog {
   max-height: min(34dvh, 300px);
