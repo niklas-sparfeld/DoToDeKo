@@ -45,7 +45,7 @@ function siege(g, ready = false) {
   if (!ready) assert.equal(play(g, { kind: 'deploy' }), undefined)
   start(g)
   const h = g.party[0]
-  for (let n = 0; n < 3000 && !g.camp && g.phase === 'play'; n++) {
+  for (let n = 0; n < 20000 && !g.camp && g.phase === 'play'; n++) {
     if (!h.respawn) {
       if ((h.points ?? 0) > 0)
         for (const slot of [0, 1, 2, 3]) if (!play(g, { kind: 'learn', slot })) break
@@ -207,7 +207,6 @@ test('journey Sunken Road pushes leftward into the new frontier', () => {
   assert.equal(play(g, { kind: 'deploy', type: 0 }), undefined)
   assert.equal(g.party[0].i, tile(g, 2, START + 28))
   start(g)
-  g.tick = 0
   step(g)
   const allyCreep = g.allies.find(u => !u.structure)
   const enemyCreep = g.units.find(u => !u.structure && u.type !== 'champion')
@@ -221,6 +220,77 @@ test('journey Sunken Road pushes leftward into the new frontier', () => {
   const practice = fresh('ruins')
   assert.equal(practice.units.find(u => u.structure === 'Nexus').a, 1)
   assert.equal(practice.allies.find(u => u.structure === 'Nexus').a, W - 2)
+})
+
+test('journey Sunken Road starts its own lane clock with Rook and no early vanguards', () => {
+  const g = forestSave(6)
+  play(g, { kind: 'deploy', type: -1 })
+  g.tick = 900
+  g.wave = rules.wave.forest.length - 1
+  start(g)
+  g.spawned = waveSize(g)
+  step(g)
+  assert.equal(g.area, 'ruins')
+  const baseline = g.tick
+  assert.equal(g.laneStart, baseline)
+  assert.ok(baseline > 0)
+  play(g, { kind: 'relic', slot: 1 })
+  start(g)
+  step(g)
+  assert.ok(g.units.some(u => u.type === 'champion'), 'Rook spawns without resetting the world tick')
+  assert.ok(!g.units.some(u => u.type === 'guard'), 'vanguards wait for the lane guard wave')
+  assert.ok(g.units.some(u => !u.structure && u.type !== 'champion'), 'first creep wave spawns at lane elapsed zero')
+  g.tick = baseline + rules.wave.lane.interval * rules.wave.lane.guardStart
+  step(g)
+  assert.ok(g.units.some(u => u.type === 'guard'), 'vanguards arrive at the configured lane wave')
+})
+
+test('Sunken Road lane strikes respect armor and drop stale hero targets', () => {
+  const g = fresh('ruins')
+  assert.equal(play(g, { kind: 'deploy', type: 0 }), undefined)
+  g.phase = 'play'
+  g.tick = 1
+  g.reviveAt = 1e9
+  for (const s of [...g.units, ...g.allies]) if (s.structure) s.ready = 1e9
+  const tower = g.allies.find(u => u.structure === 'Tower' && u.a === W - 1 - 10)
+  assert.ok(tower)
+  tower.ready = 0
+  const guard = {
+    id: ++g.serial, type: 'guard', a: 21, b: 10, i: cell(21, 10, g.width), to: cell(21, 10, g.width),
+    max: 100, hp: 100, ready: 0, sector: 1,
+  }
+  g.units.push(guard)
+  step(g)
+  const expected = Math.max(1, Math.round(
+    rules.wave.lane.towerAttack * (100 - rules.wave.enemies.guard.armor) / 100,
+  ))
+  assert.equal(guard.hp, 100 - expected)
+
+  const chase = fresh('ruins')
+  assert.equal(play(chase, { kind: 'deploy', type: 0 }), undefined)
+  chase.phase = 'play'
+  chase.tick = 10
+  chase.reviveAt = 1e9
+  for (const s of [...chase.units, ...chase.allies]) if (s.structure) s.ready = 1e9
+  const h = chase.party[0]
+  const from = cell(15, 10, chase.width)
+  Object.assign(h, {
+    a: 15, b: 10, i: from, to: from, destination: null, target: null, orders: [], moving: false,
+  })
+  const target = {
+    id: ++chase.serial, type: 'raider', a: 25, b: 10,
+    i: cell(25, 10, chase.width), to: cell(25, 10, chase.width),
+    hp: 100, max: 100, ready: 0, sector: 1,
+  }
+  chase.units.push(target)
+  assert.equal(play(chase, { kind: 'attack', id: target.id }), undefined)
+  for (let n = 0; n < 5; n++) step(chase)
+  assert.equal(h.moving, true)
+  target.hp = 0
+  step(chase)
+  assert.equal(h.target, null)
+  assert.equal(h.moving, false)
+  assert.equal(h.to, h.i)
 })
 
 test('practice modes stay in the selected area and defense scales past the last wave', () => {

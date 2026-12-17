@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fresh, act, step, depart, snapshotState, restoreState } from './public/game.js'
-import { retreat } from './public/state.js'
+import { retreat, install, saveCheckpoint } from './public/state.js'
 const envDelay = (name, fallback) => {
   const value = Number(process.env[name])
   return Number.isFinite(value) && value >= 0 ? value : fallback
@@ -73,19 +73,28 @@ function loadState() {
     console.warn('Saved world does not match this catalog; starting fresh')
     return
   }
-  if (!restoreState(game, { game: saved.game, checkpoint: saved.checkpoint })) {
-    console.warn('Saved world is invalid; starting fresh')
-    return
+  try {
+    if (!restoreState(game, { game: saved.game, checkpoint: saved.checkpoint })) {
+      console.warn('Saved world is invalid; starting fresh')
+      return
+    }
+    serial = Number.isInteger(saved.serial) && saved.serial >= 0 ? saved.serial : 0
+    for (const id of [
+      ...game.party.map(p => p.player),
+      ...game.towers.map(t => t.owner),
+      ...Object.keys(game.placements ?? {}).map(Number),
+    ])
+      if (Number.isInteger(id) && id > serial) serial = id
+    // Restored characters wait for their seats to reconnect, then follow the
+    // same idle retreat and release grace periods as a dropped connection.
+    for (const player of new Set(game.party.map(p => p.player))) scheduleIdle(player)
+    console.log('Restored world from ' + stateFile)
+  } catch (error) {
+    console.warn('Saved world could not be restored; starting fresh: ' + error.message)
+    install(game, fresh('journey'))
+    saveCheckpoint(game)
+    serial = 0
   }
-  if (game.camp) for (const f of [...game.party]) depart(game, f.player)
-  serial = Number.isInteger(saved.serial) && saved.serial >= 0 ? saved.serial : 0
-  for (const id of [
-    ...game.party.map(p => p.player),
-    ...game.towers.map(t => t.owner),
-    ...Object.keys(game.placements ?? {}).map(Number),
-  ])
-    if (Number.isInteger(id) && id > serial) serial = id
-  console.log('Restored world from ' + stateFile)
 }
 loadState()
 function broadcast() {
@@ -227,7 +236,9 @@ const server = createServer(async (req, res) => {
       const { token, kind } = command
       if (!clients.has(token)) return reply(403, 'Reconnect to play')
       if (kind === 'camera') return reply(204, '')
-      if (kind === 'reset' && game.phase === 'lost') {
+      const reloading = kind === 'reset' && game.phase === 'lost'
+      const previousRules = rules
+      if (reloading) {
         try {
           configure(readCatalog())
         } catch (error) {
@@ -235,10 +246,13 @@ const server = createServer(async (req, res) => {
           for (const client of clients.values())
             client.write('event: warning\ndata: Config rejected · Keeping previous rules\n\n')
         }
-        for (const client of clients.values()) sendCatalog(client)
       }
       const error = act(game, command, undefined, seats.get(token))
-      if (error) return reply(409, error)
+      if (error) {
+        if (reloading && rules !== previousRules) configure(previousRules)
+        return reply(409, error)
+      }
+      if (reloading) for (const client of clients.values()) sendCatalog(client)
       if (kind === 'campInput') return reply(204, '')
       saveNow()
       broadcast()

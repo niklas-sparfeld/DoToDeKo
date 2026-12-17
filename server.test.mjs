@@ -263,6 +263,102 @@ test('server persists construction charges across combat sales, disconnects and 
   }
 })
 
+test('server keeps Timberwatch riflemen across restarts', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  const env = { BRAMBLEWATCH_RETREAT_MS: '10000', BRAMBLEWATCH_RELEASE_MS: '10000' }
+  let server, tab
+  try {
+    server = await startServer(stateFile, env)
+    tab = await connect(server.port)
+    assert.equal(await action(server.port, tab.token, { kind: 'mode', mode: 'camp' }), 204)
+    assert.equal(await action(server.port, tab.token, { kind: 'deploy', type: 'ranger' }), 204)
+    assert.equal(await action(server.port, tab.token, {
+      kind: 'campInput',
+      input: { yaw: -Math.PI / 2, pitch: 0, forward: 0, right: 0, fire: false },
+    }), 204)
+    await stopServer(server)
+    tab.close()
+    server = await startServer(stateFile, env)
+    tab = await connect(server.port, 1)
+    assert.equal(tab.seat, 1)
+    assert.equal(tab.snapshot.mode, 'camp')
+    assert.ok(tab.snapshot.party.some(p => p.player === 1 && p.type === 'ranger'))
+  } finally {
+    tab?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('server applies idle retreat and release to characters restored after a restart', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  const env = { BRAMBLEWATCH_RETREAT_MS: '100', BRAMBLEWATCH_RELEASE_MS: '300' }
+  let server, tab
+  const savedParty = () => JSON.parse(readFileSync(stateFile, 'utf8')).game.party.find(p => p.player === 1)
+  const waitFor = async check => {
+    for (let n = 0; n < 400; n++) {
+      if (check()) return
+      await new Promise(resolve => setTimeout(resolve, 10))
+    }
+    throw new Error('Timed out waiting for saved state')
+  }
+  try {
+    server = await startServer(stateFile, env)
+    tab = await connect(server.port)
+    assert.equal(await action(server.port, tab.token, { kind: 'mode', mode: 'forest' }), 204)
+    assert.equal(await action(server.port, tab.token, { kind: 'deploy', type: -1 }), 204)
+    assert.equal(await action(server.port, tab.token, { kind: 'move', i: START + 6 }), 204)
+    assert.ok(savedParty()?.destination)
+    await stopServer(server)
+    tab.close()
+    server = await startServer(stateFile, env)
+    tab = await connect(server.port)
+    assert.equal(tab.seat, 2)
+    await waitFor(() => {
+      const party = savedParty()
+      return party && !party.destination
+    })
+    await waitFor(() => !savedParty())
+    tab.close()
+    tab = await connect(server.port, 1)
+    assert.ok(!tab.snapshot.party.some(p => p.player === 1))
+  } finally {
+    tab?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('server rejects structurally invalid saved worlds without crashing', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, tab
+  try {
+    server = await startServer(stateFile)
+    tab = await connect(server.port)
+    await action(server.port, tab.token, { kind: 'deploy', type: -1 })
+    await stopServer(server)
+    tab.close()
+    const saved = JSON.parse(readFileSync(stateFile, 'utf8'))
+    saved.game.party = [null]
+    saved.game.towers = [null]
+    writeFileSync(stateFile, JSON.stringify(saved))
+    server = await startServer(stateFile)
+    tab = await connect(server.port)
+    assert.equal(tab.seat, 1)
+    assert.equal(tab.snapshot.mode, 'journey')
+    assert.equal(tab.snapshot.frontier, 1)
+    assert.equal(tab.snapshot.gold, 80)
+    assert.equal(tab.snapshot.party.length, 0)
+  } finally {
+    tab?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('server versions static assets and reloads stale clients', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')

@@ -2,7 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Vector3 } from './public/vendor/three.module.min.js'
 import { camera } from './public/camera.js'
-import { overhead } from './public/scene.js'
+import { overhead, sectorMapDepth } from './public/scene.js'
+import { fresh, step } from './public/game.js'
+import { onward } from './public/state.js'
 import { modelScale, W, H, x, y, START, elevation, sectorMap } from './public/world.js'
 import { landscape, turf } from './public/land.js'
 import { Batch, body, tower, unit } from './public/voxels.js'
@@ -145,6 +147,17 @@ test('open meadow has fine voxel steps, elevated special tiles, and level tower 
   // Adjacent meadow heights stay unchanged.
   assert.equal(cleared.ground(6, 10), ground(6, 10))
   assert.equal(cleared.ground(11, 8), ground(11, 8))
+})
+
+test('non-Journey render depth matches the sector depth simulated by the run', () => {
+  const g = fresh('ruins', 1, 123)
+  g.countdown = 1
+  step(g)
+  onward(g)
+  assert.equal(g.depth, 2)
+  assert.equal(sectorMapDepth(g, 1), 2)
+  const journey = fresh('journey', 1, 42)
+  assert.equal(sectorMapDepth(journey, 5), 5)
 })
 
 test('ruins paving sits above a single level base with the lane stripe above it', () => {

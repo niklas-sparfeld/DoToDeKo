@@ -7,6 +7,7 @@ import {
 } from './public/camp-map.js'
 import { onward, retreat } from './public/state.js'
 import { areaOf, W, sectorEnd, sectorStart, sectorWidth } from './public/world.js'
+import { drawCampMinimap, teamColors } from './public/camp-minimap.js'
 import { act } from './tests/helpers.mjs'
 
 const input = { yaw: -Math.PI / 2, pitch: 0, forward: 0, right: 0, fire: false }
@@ -336,6 +337,43 @@ test('old three-flag camp saves gain empty intel and death lists', () => {
   assert.deepEqual(restored.camp.deaths, [])
   step(restored)
   assert.ok(Array.isArray(restored.camp.intel))
+})
+
+test('camp minimap draws spectator teammates and uses the viewer team enemy colour', () => {
+  const canvas = () => {
+    const draws = []
+    let fillStyle = '', radius = 0
+    const ctx = {
+      get fillStyle() { return fillStyle },
+      set fillStyle(value) { fillStyle = value },
+      save() {}, restore() {}, clearRect() {}, fillRect() {},
+      createLinearGradient() { return { addColorStop() {} } },
+      beginPath() { radius = 0 }, moveTo() {}, lineTo() {}, stroke() {},
+      arc(x, y, r) { radius = r }, fill() { draws.push({ fill: fillStyle, r: radius }) },
+      fillText() {}, strokeText() {},
+    }
+    return { canvas: { width: 496, height: 168, getContext: () => ctx }, draws }
+  }
+  const s = 496 / (2 * W)
+  const spectated = battle(1)
+  const spectator = canvas()
+  drawCampMinimap(spectator.canvas, spectated, spectated.camp, 0, null)
+  const teammateDots = spectator.draws.filter(d =>
+    d.fill === teamColors[0] && Math.abs(d.r - 0.62 * s) < 1e-6)
+  assert.equal(teammateDots.length, 5, 'spectator sees all five teal fighters')
+
+  const matched = battle(2)
+  const red = matched.party[1]
+  assert.equal(red.team, 1)
+  matched.camp.intel = [{ team: 1, slot: 0, a: 20, b: 10, z: 0, time: matched.camp.time }]
+  const redView = canvas()
+  drawCampMinimap(redView.canvas, matched, matched.camp, 1, red)
+  const liveEnemy = redView.draws.filter(d =>
+    d.fill === teamColors[0] && Math.abs(d.r - 0.68 * s) < 1e-6)
+  assert.equal(liveEnemy.length, 1, 'red viewer sees spotted teal enemies in teal')
+  const own = redView.draws.filter(d =>
+    Math.abs(d.r - 0.72 * s) < 1e-6)
+  assert.equal(own.at(-1).fill, teamColors[1], 'own marker uses the viewer team colour')
 })
 
 test('the Ranger can cross into the siege sector and Timberwatch remains after victory', () => {

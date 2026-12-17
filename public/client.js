@@ -226,11 +226,15 @@ function render(now) {
   requestAnimationFrame(render)
 }
 
-function handleCatalog(data) {
+let pendingCatalog = null
+function applyCatalog(data) {
   configure(data)
   app.type = 0
   cached = null
   hud.refreshCatalog()
+}
+function handleCatalog(data) {
+  pendingCatalog = data
 }
 function handleSession() {
   resetView()
@@ -238,6 +242,11 @@ function handleSession() {
   app.tool = null
 }
 function handleSnapshot(snapshot) {
+  if (pendingCatalog) {
+    const data = pendingCatalog
+    pendingCatalog = null
+    applyCatalog(data)
+  }
   const journey = snapshot.mode === 'journey'
   view.setFrontier(snapshot.width / W)
   const mine = snapshot.party.find(p => p.player === app.seat)

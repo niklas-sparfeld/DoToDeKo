@@ -41,6 +41,10 @@ const shade = new T.MeshBasicMaterial({
   opacity: 0.32,
   depthWrite: false,
 })
+// Non-Journey worlds generate one sector per run at g.depth, while their scene
+// still uses a single render depth key (1).
+export const sectorMapDepth = (g, depth = g.frontier) => g.mode === 'journey' ? depth : g.depth ?? 1
+
 export function overhead(top, view) {
   const { w, h } = view
   const [a, b] = view.ground(view.a, view.b)
@@ -124,7 +128,7 @@ export function battlefield(canvas) {
     model('tower' + type + '/' + level, (b) => tower(b, rules.towers[type], level))
   const gridMaterial = new T.LineBasicMaterial({ color: 0x154426, transparent: true, opacity: 0.25 })
   const terrainGroups = new Map()
-  let catalog, mode, seed
+  let catalog, mode, seed, mapDepthKey
   const sectorArea = (g, depth) => g.mode === 'journey' ? areaAt(depth, g) : g.area
   const towerDepth = (g, t) => g.mode === 'journey' ? sectorOf(g, t.i) : 1
   const localIndex = (g, i, depth) =>
@@ -150,7 +154,8 @@ export function battlefield(canvas) {
   }
 
   function sync(g, depths, showGrid) {
-    const reset = catalog !== rules || mode !== g.mode || seed !== g.seed
+    const worldDepth = sectorMapDepth(g, 1)
+    const reset = catalog !== rules || mode !== g.mode || seed !== g.seed || mapDepthKey !== worldDepth
     if (reset) {
       for (const geo of models.values()) geo.dispose()
       for (const mat of paints.values()) mat.dispose()
@@ -158,6 +163,7 @@ export function battlefield(canvas) {
       paints.clear()
       mode = g.mode
       seed = g.seed
+      mapDepthKey = worldDepth
       catalog = rules
     }
     const visible = new Set(depths)
@@ -174,6 +180,7 @@ export function battlefield(canvas) {
     }
     for (const depth of depths) {
       const area = sectorArea(g, depth)
+      const mapDepth = sectorMapDepth(g, depth)
       let group = terrainGroups.get(depth)
       if (!group) {
         group = new T.Group()
@@ -183,7 +190,7 @@ export function battlefield(canvas) {
         group.ghosts = new T.Group()
         group.grid = new T.LineSegments(new T.BufferGeometry(), gridMaterial)
         group.add(group.forts, group.ghosts, group.grid)
-        const { batches, portal, ends } = landscape(area, depth, g.seed, g.savedLanes?.[depth], ruinSite(g, depth))
+        const { batches, portal, ends } = landscape(area, mapDepth, g.seed, g.savedLanes?.[mapDepth], ruinSite(g, mapDepth))
         const width = sectorWidth(g, depth)
         for (const batch of batches) {
           const geometry = batch.geometry()
@@ -233,7 +240,7 @@ export function battlefield(canvas) {
           group.turf.removeFromParent()
           group.turf.geometry.dispose()
         }
-        const { mesh, ground, lines } = turf(localTowers, area, g.seed, depth, g.savedLanes?.[depth])
+        const { mesh, ground, lines } = turf(localTowers, area, g.seed, mapDepth, g.savedLanes?.[mapDepth])
         group.ground = ground
         group.grid.geometry.dispose()
         group.grid.geometry = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(lines, 3))

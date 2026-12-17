@@ -811,8 +811,8 @@ body:has(#camp:not([hidden])) > :not(#world, #camp, dialog, #toast) { visibility
 #campMap small { display: block; margin-top: 5px; font-size: 10px; font-weight: 500; color: #c8d8ce; white-space: nowrap }
 #campMap small i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin: 0 2px 0 5px }
 #campMap small i:first-child { margin-left: 0 }
-#campMap i.you { background: #3ff2d4 }
-#campMap i.foe { background: #ff6f60 }
+#campMap i.you { background: var(--team-color, #3ff2d4) }
+#campMap i.foe { background: var(--foe-color, #ff6f60) }
 #campMap .lost { color: #ffc56b }
 #campMap .dead { color: #ff8475 }
 #reticle { top: 50%; transform: translate(-50%, -50%); font: bold 28px monospace; text-shadow: 0 1px 3px #000; pointer-events: none; transition: color .1s, transform .1s }

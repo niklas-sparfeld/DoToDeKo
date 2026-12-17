@@ -201,6 +201,34 @@ test('seed survives snapshot restore, reveal checkpoints and new-run generation'
   assert.notEqual(mode.seed, previousSeed)
 })
 
+test('restoreState rejects malformed nested saves and leaves the target untouched', () => {
+  const valid = JSON.parse(JSON.stringify(snapshotState(fresh('journey', 1, 4242))))
+  const cases = [
+    s => { s.game.party = [null] },
+    s => { s.game.towers = [null] },
+    s => { s.game.units = [null] },
+    s => { s.game.allies = [null] },
+    s => { s.game.shots = [null] },
+    s => { s.game.shots = [{ from: 'bad' }] },
+    s => { s.game.relics = [0, 0] },
+    s => { s.game.next = [...s.game.next.slice(0, -1), 'x'] },
+    s => { s.game.blocks = [1, 2] },
+    s => { s.game.width = W + 1 },
+    s => { s.game.camp = { flags: [{}] } },
+    s => { s.game.savedLanes = { 1: [W * H] } },
+    s => { s.game.discovered = 9 },
+    s => { s.checkpoint.party = [null] },
+  ]
+  for (const mutate of cases) {
+    const candidate = structuredClone(valid)
+    mutate(candidate)
+    const target = fresh('forest', 1, 7)
+    const before = structuredClone(target)
+    assert.equal(restoreState(target, candidate), false)
+    assert.deepEqual(target, before)
+  }
+})
+
 test('special tile queries stay sector-aware across a reveal', () => {
   const g = fresh('journey', 1, 99)
   assert.equal(isTree('ravine', 0, 99, 1), treeAt(g, 0))

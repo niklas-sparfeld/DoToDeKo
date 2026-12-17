@@ -20,15 +20,132 @@ export function saveCheckpoint(g) {
   checkpoints.set(g, structuredClone(g))
 }
 
+const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
+const isTile = (value, max) => Number.isInteger(value) && value >= 0 && value < max
+
+function validTower(t, tiles) {
+  if (!isRecord(t) || !isTile(t.i, tiles)) return false
+  if (t.type !== undefined && (!Number.isInteger(t.type) || !rules.towers[t.type])) return false
+  if (t.level !== undefined && (!Number.isInteger(t.level) || t.level < 0)) return false
+  if (t.owner !== undefined && (!Number.isInteger(t.owner) || t.owner <= 0)) return false
+  if (t.spent !== undefined && !Number.isFinite(t.spent)) return false
+  if (t.epoch !== undefined && !Number.isInteger(t.epoch)) return false
+  if (t.ready !== undefined && !Number.isFinite(t.ready)) return false
+  return true
+}
+
+function validParty(h, game) {
+  if (!isRecord(h) || !Number.isInteger(h.player) || h.player <= 0) return false
+  if (h.type === 'ranger') return game.mode === 'camp' || game.camp != null
+  if (h.type === -1) return true
+  return Number.isInteger(h.type) && h.type >= 0 && !!rules.loadouts.heroes[h.type]
+}
+
+function validShot(shot) {
+  return isRecord(shot) &&
+    [shot.from, shot.target, shot.point].every(v => v == null || Array.isArray(v))
+}
+
+function validCamp(c) {
+  if (c == null) return true
+  if (!isRecord(c)) return false
+  if (c.fighters !== undefined) return true
+  if (c.flags !== undefined) {
+    if (!Array.isArray(c.flags) || !c.flags.every(f =>
+      isRecord(f) && Number.isFinite(f.progress) &&
+      Array.isArray(f.inside) && f.inside.length === 2 && f.inside.every(Number.isFinite))) return false
+    if (!Array.isArray(c.bots) || !c.bots.every(isRecord)) return false
+    if (!Array.isArray(c.score) || c.score.length !== 2 || !c.score.every(Number.isFinite)) return false
+    if (!Number.isFinite(c.time)) return false
+  }
+  if (Array.isArray(c.bots) && !c.bots.every(isRecord)) return false
+  if (c.bots !== undefined && !Array.isArray(c.bots)) return false
+  if (Array.isArray(c.shots) && !c.shots.every(isRecord)) return false
+  if (c.shots !== undefined && !Array.isArray(c.shots)) return false
+  if (Array.isArray(c.intel) && !c.intel.every(isRecord)) return false
+  if (c.intel !== undefined && !Array.isArray(c.intel)) return false
+  if (Array.isArray(c.deaths) && !c.deaths.every(isRecord)) return false
+  if (c.deaths !== undefined && !Array.isArray(c.deaths)) return false
+  return true
+}
+
 function storedGame(state) {
-  return state && typeof state === 'object' && modes.includes(state.mode) &&
-    Number.isInteger(state.seed) && state.seed >= 0 && state.seed <= 0xffffffff &&
-    Number.isInteger(state.width) && state.width >= W &&
-    Number.isInteger(state.frontier) && Number.isInteger(state.depth) && Number.isInteger(state.tick) &&
-    Number.isInteger(state.wave) && Number.isFinite(state.gold) && Number.isFinite(state.hp) &&
-    Array.isArray(state.relics) && Array.isArray(state.party) && Array.isArray(state.towers) && Array.isArray(state.units) &&
-    Array.isArray(state.allies) && Array.isArray(state.shots) &&
-    Array.isArray(state.next) && state.next.length === state.width * H
+  if (!isRecord(state) || !modes.includes(state.mode)) return false
+  if (!Number.isInteger(state.seed) || state.seed < 0 || state.seed > 0xffffffff) return false
+  if (!Number.isInteger(state.width) || state.width < W || state.width % W !== 0) return false
+  const tiles = state.width * H
+  if (![state.frontier, state.depth, state.tick, state.wave].every(Number.isInteger)) return false
+  if (state.frontier < 1 || state.depth < 1 || state.tick < 0 || state.wave < 0) return false
+  if (!Number.isFinite(state.gold) || !Number.isFinite(state.hp)) return false
+  if (!Number.isFinite(state.countdown)) return false
+  if (!Array.isArray(state.relics) || state.relics.length !== 3 ||
+      !state.relics.every(v => Number.isInteger(v) && v >= 0)) return false
+  if (!Array.isArray(state.party) || !state.party.every(h => validParty(h, state))) return false
+  if (!Array.isArray(state.towers) || !state.towers.every(t => validTower(t, tiles))) return false
+  if (!Array.isArray(state.units) || !state.units.every(isRecord)) return false
+  if (!Array.isArray(state.allies) || !state.allies.every(isRecord)) return false
+  if (!Array.isArray(state.shots) || !state.shots.every(validShot)) return false
+  if (!Array.isArray(state.next) || state.next.length !== tiles ||
+      !state.next.every(v => Number.isInteger(v) && v >= -1 && v < tiles)) return false
+  if (!validCamp(state.camp)) return false
+  if (state.discovered !== undefined &&
+      (!Number.isInteger(state.discovered) || state.discovered < 0 || state.discovered > 4)) return false
+  if (state.firstCamp !== undefined && (!Number.isInteger(state.firstCamp) || state.firstCamp < 1)) return false
+  if (state.laneStart !== undefined && (!Number.isInteger(state.laneStart) || state.laneStart < 0)) return false
+  if (state.blocks !== undefined) {
+    if (!Array.isArray(state.blocks) || state.blocks.length !== state.width / W ||
+        !state.blocks.every(d => Number.isInteger(d) && d >= 1)) return false
+  }
+  if (state.savedLanes !== undefined) {
+    if (!isRecord(state.savedLanes)) return false
+    for (const lane of Object.values(state.savedLanes))
+      if (!Array.isArray(lane) || !lane.every(id => isTile(id, W * H))) return false
+  }
+  return true
+}
+
+// Reconcile saved structures and deployments with the active catalog. This is
+// needed when a checkpoint is replayed after a catalog edit.
+function sanitizeCatalogState(g) {
+  if (Array.isArray(g.towers)) {
+    const towers = []
+    let dropped = false
+    const tiles = g.width * H
+    for (const t of g.towers) {
+      if (!isRecord(t) || !isTile(t.i, tiles) || !Number.isInteger(t.type) || !rules.towers[t.type]) {
+        dropped = true
+        continue
+      }
+      const levels = rules.towers[t.type].levels
+      const previous = t.level
+      if (!Number.isInteger(t.level) || t.level < 0) t.level = 0
+      if (t.level >= levels.length) t.level = levels.length - 1
+      if (previous !== t.level || !Number.isFinite(t.spent))
+        t.spent = levels.slice(0, t.level + 1).reduce((sum, level) => sum + level.cost, 0)
+      if (!Number.isInteger(t.owner) || t.owner <= 0) delete t.owner
+      if (t.epoch !== undefined && !Number.isInteger(t.epoch)) t.epoch = g.epoch
+      if (!Number.isFinite(t.ready)) t.ready = g.tick
+      towers.push(t)
+    }
+    g.towers = towers
+    if (dropped) g.next = routeFor(g, g.towers, sectorEnd(g), false)
+  }
+  if (Array.isArray(g.party)) {
+    g.party = g.party.filter(p => {
+      if (!isRecord(p)) return false
+      if (p.type === 'ranger') return !!g.camp
+      if (p.type === -1) return true
+      return Number.isInteger(p.type) && p.type >= 0 && !!rules.loadouts.heroes[p.type]
+    })
+    for (const p of g.party) {
+      if (p.type === 'ranger') continue
+      if (!Number.isInteger(p.item) || !rules.loadouts.items[p.item]) p.item = 0
+      if (!Array.isArray(p.cool) || p.cool.length !== 4 || !p.cool.every(Number.isFinite))
+        p.cool = [0, 0, 0, 0]
+      if (!Array.isArray(p.orders)) p.orders = []
+      if (!isRecord(p.learned)) p.learned = {}
+    }
+  }
 }
 
 function normalizeBuilds(g) {
@@ -167,7 +284,10 @@ function restoreWorld(saved) {
     world.camp.intel ??= []
     world.camp.deaths ??= []
   }
+  if (world.area === 'ruins' && !Number.isInteger(world.laneStart)) world.laneStart = world.tick
+  if (!Number.isFinite(world.reviveAt)) world.reviveAt = 0
   normalizeBuilds(world)
+  sanitizeCatalogState(world)
   normalizeHeroProgress(world)
   return world
 }
@@ -175,9 +295,16 @@ function restoreWorld(saved) {
 export function restoreState(g, snapshot) {
   if (!storedGame(snapshot?.game) || (snapshot.checkpoint != null && !storedGame(snapshot.checkpoint)))
     return false
-  install(g, restoreWorld(snapshot.game))
-  if (snapshot.checkpoint) {
-    checkpoints.set(g, restoreWorld(snapshot.checkpoint))
+  let world, checkpoint
+  try {
+    world = restoreWorld(snapshot.game)
+    checkpoint = snapshot.checkpoint ? restoreWorld(snapshot.checkpoint) : null
+  } catch {
+    return false
+  }
+  install(g, world)
+  if (checkpoint) {
+    checkpoints.set(g, checkpoint)
   } else checkpoints.delete(g)
   return true
 }
@@ -317,6 +444,7 @@ export function restoreCheckpoint(g) {
   const restored = structuredClone(saved)
   restored.party = restored.party.filter(p => present.has(p.player))
   normalizeBuilds(restored)
+  sanitizeCatalogState(restored)
   normalizeHeroProgress(restored)
   install(g, restored)
 }

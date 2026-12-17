@@ -1,12 +1,15 @@
 import { rules, heroStats, item, enemy, awardXp, awardLaneGold } from './config.js'
 import { W, cell, position } from './world.js'
 import { slowFactor, vulnFactor, absorb } from './combat.js'
+import { halt } from './units.js'
 import { spawnChampion, controlChampion, grantChampionXp } from './ai.js'
 
 function fighter(g, a, b, hp, type = 'raider') {
   const i = cell(a, b, g.width)
   return { a, b, i, to: i, type, max: hp, hp, ready: 0, sector: g.mode === 'journey' ? g.frontier : 1 }
 }
+
+export const laneElapsed = g => g.tick - (g.laneStart ?? 0)
 
 // The current frontier is always the leftmost sector block.
 export function setupLane(g) {
@@ -15,6 +18,7 @@ export function setupLane(g) {
   if (!Number.isInteger(g.aiLevel)) g.aiLevel = 1
   if (!Number.isFinite(g.aiXp)) g.aiXp = 0
   g.laneGold = 0
+  g.laneStart = g.tick
   for (const side of [g.units, g.allies]) {
     for (const apart of [10, 5, 1]) {
       const local = side === g.units ? apart : W - 1 - apart
@@ -54,7 +58,8 @@ export function cleanLane(g) {
       if (u.structure && side[0]?.structure) side[0].locked = false
     }
   }
-  for (const h of g.party) if (!g.units.some(u => u.id === h.target)) h.target = null
+  for (const h of g.party)
+    if (h.target != null && !g.units.some(u => u.id === h.target)) halt(h)
 }
 
 function strike(g, u, target, attack, friendly) {
@@ -70,7 +75,11 @@ function strike(g, u, target, attack, friendly) {
       target.moving = false
       if (!friendly && u.type === 'champion') grantChampionXp(g, 80)
     }
-  } else target.hp -= Math.max(1, Math.round(attack * vulnFactor(target)))
+  } else {
+    const armor = enemy(target).armor ?? 0
+    const damage = Math.max(1, Math.round(attack * (100 - armor) / 100 * vulnFactor(target)))
+    target.hp = Math.max(0, target.hp - damage)
+  }
   g.shots.push({ from: position(u, g.width), target: position(target, g.width), height: u.structure ? 1 : 0.3,
     color: friendly ? '#64ffe6' : '#ff526e', siege: true, life: 4 })
 }
@@ -117,10 +126,12 @@ function push(g, side, foes, direction) {
 export function fightLane(g) {
   const l = rules.wave.lane
   const offset = 0
-  if (g.tick === g.reviveAt) spawnChampion(g)
-  if (g.tick % l.interval === 0) {
+  const elapsed = laneElapsed(g)
+  const championPresent = g.units.some(u => u.type === 'champion')
+  if (!championPresent && g.tick >= g.reviveAt) spawnChampion(g)
+  if (elapsed >= 0 && elapsed % l.interval === 0) {
     // A growing vanguard breaks the stalemate if the hero stays home.
-    const wave = g.tick / l.interval
+    const wave = elapsed / l.interval
     if (wave >= l.guardStart) {
       const hp = Math.min(l.guardMax, l.guardHP + (wave - l.guardStart) * l.guardGrowth)
       g.units.push({ ...fighter(g, offset + 1, 10, hp, 'guard'), id: ++g.serial })

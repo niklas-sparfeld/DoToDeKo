@@ -3,7 +3,7 @@ import {
 } from './config.js'
 import { damage, impact, near, absorb, slowFactor } from './combat.js'
 import { x, y, cell, position, sectorStart, sectorEnd, specialAt } from './world.js'
-import { fightLane } from './lane.js'
+import { fightLane, laneElapsed } from './lane.js'
 import { walkRoute, closestGround, clearPath, stepLength } from './pathing.js'
 import { preview, placeTower, castSkill, castOutOfRange, attackError, waitingError } from './actions.js'
 import { halt, revive, distance, clearBuffs, clearStatus } from './units.js'
@@ -244,7 +244,8 @@ export function step(g) {
   g.shots = g.shots.filter((s) => --s.life > 0)
   if (g.area === 'ruins') {
     if (!g.cleared) {
-      if (g.tick && g.tick % rules.wave.lane.interval === 0) resetBuilds(g)
+      const elapsed = laneElapsed(g)
+      if (elapsed > 0 && elapsed % rules.wave.lane.interval === 0) resetBuilds(g)
       fireTowers(g)
       for (const h of g.party) fight(g, h)
       fightLane(g)

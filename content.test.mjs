@@ -209,6 +209,43 @@ test('catalog growth and skill ranks drive leveled stats and damage', () => {
   }
 })
 
+test('catalog replay sanitizes checkpoint towers and hero items', () => {
+  const original = rules
+  const g = fresh('journey', 1, 33)
+  assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
+  assert.equal(act(g, { kind: 'equip', type: 1 }), undefined)
+  g.towers.push({
+    i: START + 14 - W, type: 1, level: 0, spent: 16, owner: 1, epoch: 0, ready: 0,
+    hp: 100, building: 0, rangeBonus: 0,
+  })
+  g.wave = rules.wave.forest.length - 1
+  g.phase = 'play'
+  g.spawned = waveSize(g)
+  g.units = []
+  step(g)
+  assert.equal(g.frontier, 2)
+  assert.ok(g.reward)
+  assert.equal(act(g, { kind: 'relic', slot: 0 }), undefined)
+  g.phase = 'play'
+  g.hp = 0
+  step(g)
+  assert.equal(g.phase, 'lost')
+  const c = structuredClone(rules)
+  c.towers = [c.towers[0]]
+  c.loadouts.items = [c.loadouts.items[0]]
+  validate(c)
+  try {
+    configure(c)
+    assert.equal(act(g, { kind: 'reset' }), undefined)
+    assert.equal(g.phase, 'plan')
+    assert.equal(g.towers.length, 0)
+    assert.equal(g.party.length, 1)
+    assert.equal(g.party[0].item, 0)
+  } finally {
+    configure(original)
+  }
+})
+
 test('stale, duplicate and unaffordable group actions leave the whole maze unchanged', () => {
   const g = deployed()
   act(g, { kind: 'build', i: START + 2 })

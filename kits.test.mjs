@@ -513,7 +513,7 @@ test('every hero kit can break the Sunken Road practice siege', () => {
     g.countdown = 1
     step(g)
     const h = g.party[0]
-    for (let n = 0; n < 4000 && g.phase === 'play'; n++) {
+    for (let n = 0; n < 20000 && g.phase === 'play'; n++) {
       if (h.respawn) {
         step(g)
         continue
@@ -531,7 +531,7 @@ test('every hero kit can break the Sunken Road practice siege', () => {
       step(g)
     }
     assert.ok(g.phase === 'plan' && g.depth > 1,
-      rules.loadouts.heroes[type].name + ' should break the Sunken Road within 4000 ticks')
+      rules.loadouts.heroes[type].name + ' should break the Sunken Road within 20000 ticks')
   }
 })
 

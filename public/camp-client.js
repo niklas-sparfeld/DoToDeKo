@@ -1,5 +1,5 @@
 import { capture, radius, target, flags, flagOwner, contested } from './camp-map.js'
-import { drawCampMinimap } from './camp-minimap.js'
+import { drawCampMinimap, teamColors } from './camp-minimap.js'
 
 const $ = id => document.getElementById(id)
 const names = ['Teal', 'Red']
@@ -106,8 +106,11 @@ export function createCamp(app, send, openRuns) {
     updateFullscreenButton()
   })
   document.addEventListener('pointerlockchange', () => {
-    clear()
-    if (document.pointerLockElement !== canvas) unlockKeyboard()
+    // Acquiring the lock must keep the click/stance keys; losing it should stop input.
+    if (document.pointerLockElement !== canvas) {
+      clear()
+      unlockKeyboard()
+    }
   })
   document.addEventListener('keydown', e => {
     if (!me || $('journal').open || $('modes').open || e.metaKey) return
@@ -204,7 +207,11 @@ export function createCamp(app, send, openRuns) {
     $('campCard').hidden = !over
     $('reticle').hidden = !playing()
     $('reticle').textContent = '+'
-    drawCampMinimap(minimap, app.g, c, me?.team ?? 0, me)
+    const team = me?.team ?? 0
+    const legend = $('campMap')
+    legend.style.setProperty('--team-color', teamColors[team])
+    legend.style.setProperty('--foe-color', teamColors[1 - team])
+    drawCampMinimap(minimap, app.g, c, team, me)
     // Flash a dedicated hit marker whenever a new shot from this seat connects.
     let newestHit = -1
     for (const s of c.shots) if (s.player === app.seat && s.hit && s.time > newestHit) newestHit = s.time

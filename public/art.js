@@ -98,7 +98,7 @@ function ray(project, from, target, color, size) {
   c.stroke()
 }
 const land = document.createElement('canvas')
-let landKey
+let landKey, landRules
 function clear(canvas) {
   c = canvas.getContext('2d')
   c.resetTransform()
@@ -290,7 +290,11 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor) {
 }
 export function minimap(canvas, g) {
   const t = minimapTransform(g, canvas.width, canvas.height)
-  const key = [g.width, g.mode, g.area, g.frontier, g.seed].join('|')
+  if (landRules !== rules) {
+    landRules = rules
+    landKey = null
+  }
+  const key = [g.width, g.mode, g.area, g.frontier, g.seed, g.depth ?? 1, JSON.stringify(g.savedLanes ?? null)].join('|')
   if (land.width !== canvas.width || land.height !== canvas.height || landKey !== key) {
     land.width = canvas.width
     land.height = canvas.height

@@ -1,7 +1,7 @@
 import { W, H } from './world.js'
 import { cover, flags, flagOwner, contactMemory, deathMemory } from './camp-map.js'
 
-const teamColors = ['#3ff2d4', '#ff6f60']
+export const teamColors = ['#3ff2d4', '#ff6f60']
 
 // Shared tactical minimap. It only reveals what the player's team knows:
 // teammates, enemies spotted by any living teammate, last-known positions
@@ -107,16 +107,17 @@ export function drawCampMinimap(canvas, g, c, team = 0, me = null) {
   }
 
   // Enemy intel for this team: live dots when currently seen, ? at last-known spots.
+  const enemyColor = teamColors[1 - team]
   for (const e of c.intel ?? []) {
     if (e.team !== team) continue
     const x = X(clampX(e.a)), y = Y(Math.max(0, Math.min(H - 1, e.b)))
     if (e.time === c.time) {
       ctx.save()
-      ctx.shadowColor = teamColors[1]
+      ctx.shadowColor = enemyColor
       ctx.shadowBlur = 7
       ctx.beginPath()
       ctx.arc(x, y, 0.68 * s, 0, 2 * Math.PI)
-      ctx.fillStyle = teamColors[1]
+      ctx.fillStyle = enemyColor
       ctx.fill()
       ctx.shadowBlur = 0
       ctx.lineWidth = 1.4
@@ -143,7 +144,7 @@ export function drawCampMinimap(canvas, g, c, team = 0, me = null) {
   // Teammates are always visible.
   const fighters = [...(g.party ?? []), ...(c.bots ?? [])]
   for (const f of fighters) {
-    if (!f.hp || f.team !== team || f.player === me?.player) continue
+    if (!f.hp || f.team !== team || (me && f.player === me.player)) continue
     const x = X(clampX(f.a)), y = Y(Math.max(0, Math.min(H - 1, f.b)))
     ctx.beginPath()
     ctx.arc(x, y, 0.62 * s, 0, 2 * Math.PI)
@@ -164,7 +165,7 @@ export function drawCampMinimap(canvas, g, c, team = 0, me = null) {
     ctx.stroke()
     ctx.beginPath()
     ctx.arc(x, y, 0.72 * s, 0, 2 * Math.PI)
-    ctx.fillStyle = '#c9fff4'
+    ctx.fillStyle = teamColors[team]
     ctx.fill()
     ctx.lineWidth = 1.8
     ctx.strokeStyle = '#ffffff'
