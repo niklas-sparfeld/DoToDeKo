@@ -35,8 +35,7 @@ export function createDraft(app, { send }) {
       : g.light ? rules.journal[g.gates ? 10 : g.depth - 1].hint : g.cleared ? 'Frontier secured. Maintain your defenses or prepare for the road ahead.' : objectives[g.area]
     $('deployHint').textContent = g.camp ? '5 vs 5 · Two-second respawn · Watch to explore the map' : g.reward ? 'Bonuses stack across the whole map.' : wait
       ? heroStats(h).name + ' reserved · Pick another role or wait to return.'
-      : !heroesAvailable(g) ? 'Shared gold · Heroes join on the Sunken Road'
-      : 'One of each hero · Unlimited builders · Shared gold'
+      : !heroesAvailable(g) ? 'Shared gold · Heroes join on the Sunken Road' : ''
     $('watch').textContent = h.active || g.reward ? 'Close' : 'Watch'
     $('watch').hidden = g.reward
     const key = JSON.stringify([app.seat, g.discovered, g.area, g.reward, g.relics, g.party.map(p => [p.player, p.type]), g.run?.roster.map(p => [p.seat, p.online, p.bot]), rules.loadouts.heroes])
