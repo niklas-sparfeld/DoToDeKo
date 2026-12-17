@@ -994,7 +994,7 @@ test('a lost journey restores the exact area-reveal checkpoint, rolling back lat
   walkTo(g, tile(g, 2, START + 28))
   assert.equal(play(g, { kind: 'build', i: pad }), undefined)
   for (let n = 0; n < rules.wave.buildTicks; n++) step(g)
-  assert.equal(play(g, { kind: 'upgrade', i: g.towers[0].i }), undefined)
+  assert.equal(play(g, { kind: 'upgrade', i: pad }), undefined)
   g.gold = 0
   g.hp = 1
   start(g)
@@ -1238,12 +1238,6 @@ test('fresh Journeys defend the Ravine, maze in Mosswood, defend the Foundry and
   play(g, { kind: 'deploy', type: -1 })
   for (const area of ['ravine', 'forest', 'ravine']) {
     discover(g)
-    if (g.frontier > 1) {
-      const i = g.towers[0].i
-      assert.equal(play(g, { kind: 'upgrade', i }), undefined)
-      assert.equal(g.towers[0].level, g.frontier - 1)
-      assert.ok(play(g, { kind: 'upgrade', i }))
-    }
     assert.equal(g.area, area)
     assert.equal(g.next.length, g.width * 21)
     const sites = g.frontier === 3
@@ -1253,6 +1247,12 @@ test('fresh Journeys defend the Ravine, maze in Mosswood, defend the Foundry and
       : [0, W, 2 * W, 3 * W, -W, 3 + 3 * W, 3 + 4 * W, 3 + 5 * W].map(offset => START + 6 + offset)
     walkTo(g, tile(g, g.frontier, START + (g.frontier === 3 ? 14 + 2 * W : area === 'ravine' ? 14 + W : 8)))
     for (const i of sites) assert.equal(play(g, { kind: 'build', i: tile(g, g.frontier, i) }), undefined)
+    if (g.frontier > 1) {
+      const t = g.towers.at(-1)
+      while (t.level < g.frontier - 1) assert.equal(play(g, { kind: 'upgrade', i: t.i }), undefined)
+      assert.equal(t.level, g.frontier - 1)
+      assert.ok(play(g, { kind: 'upgrade', i: t.i }))
+    }
     for (let wave = 0; wave < rules.wave.forest.length; wave++) {
       assert.equal(g.wave, wave)
       for (const t of g.towers.slice(-8)) play(g, { kind: 'upgrade', i: t.i })

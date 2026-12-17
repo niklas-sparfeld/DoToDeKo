@@ -191,7 +191,7 @@ test('building slots are personal and grow with Journey frontiers and endless cy
   assert.equal(buildingCap(journey), rules.wave.maxBuildings * 3)
 })
 
-test('selling requires a builder within range and leaves the maze unchanged otherwise', () => {
+test('selling and upgrading require a builder within range and leave the maze unchanged otherwise', () => {
   const g = deployed(-1, 8, 6)
   g.gold = 100
   assert.equal(act(g, { kind: 'build', i: START + 6 }), undefined)
@@ -201,8 +201,11 @@ test('selling requires a builder within range and leaves the maze unchanged othe
   Object.assign(h, { i: far, to: far, a: x(far, g.width), b: y(far, g.width), destination: null, moving: false })
   const before = structuredClone(g)
   assert.equal(act(g, { kind: 'sell', i: tower.i }), 'Move closer to sell')
+  assert.equal(act(g, { kind: 'upgrade', i: tower.i }), 'Move closer to upgrade')
   assert.deepEqual(g, before)
   Object.assign(h, { i: START + 8, to: START + 8, a: x(START + 8, g.width), b: y(START + 8, g.width) })
+  assert.equal(act(g, { kind: 'upgrade', i: tower.i }), undefined)
+  assert.equal(tower.level, 1)
   assert.equal(act(g, { kind: 'sell', i: tower.i }), undefined)
   assert.equal(g.towers.length, 0)
 })

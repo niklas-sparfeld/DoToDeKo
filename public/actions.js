@@ -154,10 +154,10 @@ function manage(g, kind, i, selection, builder) {
     towers.push(t)
   }
   const { cost, sale } = towerTotals(g, towers)
+  for (const t of towers)
+    if (!near(builder, x(t.i, g.width), y(t.i, g.width), rules.wave.buildRange, g.width))
+      return kind === 'sell' ? 'Move closer to sell' : 'Move closer to upgrade'
   if (kind === 'sell') {
-    for (const t of towers)
-      if (!near(builder, x(t.i, g.width), y(t.i, g.width), rules.wave.buildRange, g.width))
-        return 'Move closer to sell'
     g.gold += sale
     g.towers = [...remaining.values()]
     g.next = routeFor(g, g.towers, sectorEnd(g), false)

@@ -276,11 +276,13 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft }
       const { cost, sale } = towerTotals(g, app.selected)
       const inRange = app.selected.every(([tile]) =>
         near(g.hero, x(tile, g.width), y(tile, g.width), rules.wave.buildRange, g.width))
-      $('upgrade').disabled = !cost || !online || g.gold < cost
+      $('upgrade').disabled = !cost || !online || g.gold < cost || !inRange
       $('price').textContent = cost ? cost + 'g' : 'Max'
       $('sell').disabled = !online || !inRange
       $('refund').textContent = '+' + sale + 'g'
-      $('upgrade').title = cost ? 'Upgrade eligible towers · ' + cost + ' gold' : 'Maximum level'
+      $('upgrade').title = !cost ? 'Maximum level'
+        : !inRange ? 'Move a builder within ' + rules.wave.buildRange + ' tiles to upgrade'
+        : 'Upgrade eligible towers · ' + cost + ' gold'
       $('sell').title = inRange
         ? 'Sell ' + app.selected.length + ' for ' + sale + ' gold'
         : 'Move a builder within ' + rules.wave.buildRange + ' tiles to sell'

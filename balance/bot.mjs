@@ -234,11 +234,12 @@ function bestBuild(g, h, policy, profile, failed) {
   return best
 }
 
-function bestUpgrade(g, policy, profile, failed) {
+function bestUpgrade(g, h, policy, profile, failed) {
   const path = pathTiles(g)
   let best = null
   for (const t of g.towers) {
     if (failed?.has('up:' + t.i)) continue
+    if (distance(h.a, h.b, x(t.i, g.width), y(t.i, g.width)) > rules.wave.buildRange) continue
     const totals = towerTotals(g, [t])
     const cost = totals.cost
     if (!(cost > 0) || g.gold < cost) continue
@@ -458,7 +459,7 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
       return
     }
     const build = bestBuild(g, h, policy, profile, bot.failed)
-    const upgrade = bestUpgrade(g, policy, profile, bot.failed)
+    const upgrade = bestUpgrade(g, h, policy, profile, bot.failed)
     let choice = null
     if (build && upgrade) choice = upgrade.efficiency > build.efficiency + 1e-12 ? upgrade : build
     else choice = build ?? upgrade
