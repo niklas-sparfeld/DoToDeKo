@@ -112,7 +112,9 @@ export function landscape(area, depth = 1, seed = 0, savedLane, footprint = [], 
           const wooded = !!groveTiles[id]
           const bank = map.elevation[id] * 8
           const base = terrainBase(map, id)
-          const bottom = bank ? bank - 2 : -5
+          // Interior tiles at zero elevation have no exposed sides.
+          const buried = !base && i && j && i < W - 1 && j < H - 1
+          const bottom = buried ? base : bank ? bank - 2 : -5
           b(0, bottom, 0, 32, base - bottom, 32, soil,
             tile && !map.lane?.[id] ? 1 : (u, v) => land.tint(theme, u, v))
           if (wooded) {
@@ -253,8 +255,17 @@ function woodland(map, sign) {
 
 function shadeWoods(vertices, normals, source, colors, visibility) {
   const mist = paint(nightMist)
+  const packed = colors instanceof Uint8Array
   for (let i = 0; i < vertices.length; i += 3) {
     const alpha = visibility(vertices[i], vertices[i + 2])
+    if (packed) {
+      const light = 0.72 + (normals[i + 1] * 0.38 + normals[i + 2] * 0.16) / 127
+      const fog = 255 * (1 - alpha)
+      colors[i] = Math.min(255, Math.round(mist.r * fog + source[i] * light * alpha))
+      colors[i + 1] = Math.min(255, Math.round(mist.g * fog + source[i + 1] * light * alpha))
+      colors[i + 2] = Math.min(255, Math.round(mist.b * fog + source[i + 2] * light * alpha))
+      continue
+    }
     const light = 0.72 + normals[i + 1] * 0.38 + normals[i + 2] * 0.16
     colors[i] = mist.r + (source[i] * light - mist.r) * alpha
     colors[i + 1] = mist.g + (source[i + 1] * light - mist.g) * alpha
@@ -586,6 +597,15 @@ function grassland(batch, towers, map, land, routeVersion) {
       }
     }
   }
+  return { ground: terrainGround(map, heights), heights }
+}
+
+// The worker transfers the grid, leaving the renderer the same floor sampler.
+export function terrainGround(map, heights) {
+  const land = landForMap(map), theme = groundTheme(map.area), area = map.area
+  const samples = land.samples
+  const boardGround = (a, b) => heights[Math.floor((a + 0.5) * samples) +
+    Math.floor((b + 0.5) * samples) * W * samples] / unit
   function ground(a, b) {
     const col = Math.floor(a + 0.5), row = Math.floor(b + 0.5)
     if (row >= 0 && row < H && col >= 0 && col < W) return boardGround(a, b)
@@ -598,17 +618,17 @@ function grassland(batch, towers, map, land, routeVersion) {
   return ground
 }
 
-function gridLines(ground, lane) {
+export function gridLines(ground, lane, resolution = unit) {
   const lines = []
   // Low meadows at the ends are buildable too. Hide only the road interior.
   const bank = (i, j) => i >= 0 && i < W && j >= 0 && j < H && !lane[j * W + i]
-  const step = 1 / unit
+  const step = 1 / resolution
   for (let i = 0; i <= W; i++) {
     const a = i - 0.5
     let start = -0.5, last = 0
-    for (let j = 0; j < H * unit; j++) {
+    for (let j = 0; j < H * resolution; j++) {
       const b = j * step - 0.5
-      const row = Math.floor(j / unit)
+      const row = Math.floor(j / resolution)
       const h = lane && !bank(i - 1, row) && !bank(i, row)
         ? 0 : Math.max(ground(a - step, b), ground(a, b)) + 0.02
       if (j && h !== last) {
@@ -622,9 +642,9 @@ function gridLines(ground, lane) {
   for (let j = 0; j <= H; j++) {
     const b = j - 0.5
     let start = -0.5, last = 0
-    for (let i = 0; i < W * unit; i++) {
+    for (let i = 0; i < W * resolution; i++) {
       const a = i * step - 0.5
-      const col = Math.floor(i / unit)
+      const col = Math.floor(i / resolution)
       const h = lane && !bank(col, j - 1) && !bank(col, j)
         ? 0 : Math.max(ground(a, b - step), ground(a, b)) + 0.02
       if (i && h !== last) {
@@ -641,7 +661,7 @@ function gridLines(ground, lane) {
 export function turf(towers, area, seed = 0, depth = 1, savedLane, routeVersion) {
   const { map, land } = getLand(seed, area, depth, savedLane, routeVersion)
   const mesh = new Batch()
-  const ground = grassland(mesh, towers, map, land, routeVersion)
+  const { ground, heights } = grassland(mesh, towers, map, land, routeVersion)
   const lines = area === 'ruins' || area === 'camp' ? [] : gridLines(ground, map.lane)
-  return { mesh, ground, lines }
+  return { mesh, ground, heights, lines }
 }

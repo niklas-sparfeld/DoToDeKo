@@ -113,6 +113,19 @@ export class Batch {
     this.vCount = vi
     this.iCount = ii
   }
+  // Terrain is immutable after upload except for the trail colour buffer.
+  packed() {
+    const geo = this.geometry()
+    geo.computeBoundingSphere()
+    const { center, radius } = geo.boundingSphere
+    const normal = new Int8Array(this.vCount), color = new Uint8Array(this.vCount)
+    for (let i = 0; i < this.vCount; i++) {
+      normal[i] = Math.round(this.n[i] * 127)
+      color[i] = Math.round(Math.max(0, Math.min(1, this.c[i])) * 255)
+    }
+    const index = this.vertexCount < 65536 ? new Uint16Array(this.indices) : this.indices.slice()
+    return { position: this.vertices.slice(), normal, color, index, sphere: { center: center.toArray(), radius } }
+  }
   geometry() {
     const geo = new T.BufferGeometry()
     geo.setAttribute('position', new T.BufferAttribute(this.v.subarray(0, this.vCount), 3))

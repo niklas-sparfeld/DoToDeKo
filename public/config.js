@@ -566,7 +566,7 @@ export function awardLaneGold(g, amount) {
   g.laneGold = (g.laneGold ?? 0) + amount
 }
 
-if (typeof window === 'undefined') {
+if (typeof process !== 'undefined' && process.versions?.node) {
   const { readCatalog } = await import('../catalog.mjs')
   configure(readCatalog())
 }

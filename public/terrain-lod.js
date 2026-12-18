@@ -1,0 +1,108 @@
+import * as T from './vendor/three.module.min.js'
+import { Batch, gate, unit } from './voxels.js'
+import { W, H, WOODS, START, END, x, y, sectorMap } from './world.js'
+import { landscape, turf, trailTerrain, lightTrails, gridLines, ravineClay, sunkenEarth } from './land.js'
+
+// Distance is measured from the nearest sector edge in tiles.
+export function nearTerrain(distance, pixelsPerTile, previous, pov) {
+  return (pov || pixelsPerTile >= (previous ? 21 : 26)) && distance <= (previous ? 13 : 9)
+}
+
+export function trimDetails(cache, active, budget, dispose) {
+  let bytes = 0
+  for (const group of cache.values()) bytes += group.bytes
+  for (const [depth, group] of cache) {
+    if (bytes <= budget) break
+    if (active.has(depth)) continue
+    cache.delete(depth)
+    bytes -= group.bytes
+    dispose(group)
+  }
+  return bytes
+}
+
+// Count each shared geometry once, including a GPU copy of its attributes.
+export function terrainBytes(group) {
+  let bytes = group.heights?.byteLength ?? 0
+  for (const geo of new Set(group.children.map(m => m.geometry).filter(Boolean))) {
+    for (const attr of [...Object.values(geo.attributes), geo.index])
+      if (attr) bytes += attr.array.buffer.byteLength + attr.array.byteLength
+    bytes += geo.userData.daylight?.byteLength ?? 0
+  }
+  return bytes
+}
+
+// One block per tile, with simple crowns. Keep paths, banks and trail fog
+// aligned with the same seeded map while detailed terrain is in flight.
+export function coarseTerrain({ area, depth, seed, lane, version, footprint }) {
+  const map = sectorMap(seed, area, depth, lane, version)
+  const board = new Batch(), trails = new Batch()
+  const ruins = area === 'ruins'
+  const grass = ruins ? '#6d8b45' : '#779e46'
+  const ground = (a, b) => {
+    const row = Math.round(b), col = Math.round(a)
+    return row >= 0 && row < H && col >= 0 && col < W ? map.elevation[row * W + col] / 4 : 0
+  }
+  function crown(batch, i, base) {
+    batch.box(x(i) * unit, base, y(i) * unit, 27, 28 + i % 17, 27, ['#385932','#4a7038','#325336'][i % 3])
+  }
+  for (let i = 0; i < W * H; i++) {
+    const base = map.elevation[i] * 8
+    const road = ruins && y(i) >= 8 && y(i) <= 12
+    const color = map.lane?.[i] ? ravineClay : road ? sunkenEarth : map.terrain[i]?.color ?? grass
+    const bottom = !base && x(i) && y(i) && x(i) < W - 1 && y(i) < H - 1 ? 0 : -5
+    board.box(x(i) * unit, bottom, y(i) * unit, unit, base - bottom, unit, color, 0.9 + (i * 13 % 11) / 80)
+    if (map.tree[i] && !footprint.includes(i)) crown(board, i, base)
+  }
+  if (!ruins && area !== 'camp') gate(board.at(x(END) + 0.54, y(END)), true)
+  for (let k = 0; k < W * WOODS * 2; k++) {
+    const i = W * H + k
+    const tree = map.explore ? map.explore.tree[k] : true
+    trails.box(x(i) * unit, 0, y(i) * unit, unit, 0, unit, tree ? '#425d32' : grass)
+    if (tree && (map.explore || k % 3 === 0)) crown(trails, i, 0)
+  }
+  const portal = new Batch()
+  if (!ruins && area !== 'camp') gate(portal.at(-0.23, y(START)), false)
+  const lines = ruins || area === 'camp' ? [] : gridLines(ground, map.lane, 1)
+  return { board, trails, portal, ground, lines }
+}
+
+export function unpackMesh({ position, normal, color, index, daylight, sphere }) {
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.BufferAttribute(position, 3))
+  geo.setAttribute('normal', new T.BufferAttribute(normal, 3, true))
+  geo.setAttribute('color', new T.BufferAttribute(color, 3, true))
+  geo.setIndex(new T.BufferAttribute(index, 1))
+  geo.boundingSphere = new T.Sphere(new T.Vector3(...sphere.center), sphere.radius)
+  if (daylight) geo.userData.daylight = daylight
+  return geo
+}
+
+export function buildDetail({ area, depth, seed, lane, version, footprint, towers, explored, turfOnly }) {
+  const transfer = []
+  function pack(batch) {
+    if (!batch?.vertexCount) return null
+    const mesh = batch.packed()
+    transfer.push(mesh.position.buffer, mesh.normal.buffer, mesh.color.buffer, mesh.index.buffer)
+    return mesh
+  }
+  const { mesh, heights, lines } = turf(towers, area, seed, depth, lane, version)
+  const grid = new Float32Array(lines)
+  transfer.push(grid.buffer, heights.buffer)
+  const surface = { turf: pack(mesh), heights, grid }
+  if (turfOnly) return { data: surface, transfer }
+  const land = landscape(area, depth, seed, lane, footprint, version)
+  const batches = land.batches.map(pack).filter(Boolean)
+  const g = { area, depth, seed, savedLanes: { [depth]: lane }, routeVersion: version,
+    exploration: { explored: { [depth]: explored } } }
+  const trails = pack(trailTerrain(g, depth))
+  if (trails) {
+    const geo = unpackMesh(trails)
+    lightTrails(geo, g, depth)
+    trails.daylight = geo.userData.daylight
+    transfer.push(trails.daylight.buffer)
+  }
+  const data = { batches, portal: pack(land.portal), sides: pack(land.sides), ends: land.ends.map(pack),
+    foundation: land.foundation, ...surface, trails, explored }
+  return { data, transfer }
+}

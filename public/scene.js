@@ -10,10 +10,11 @@ import { hearths, flagBattle, shutterGoal, waveStep } from './light.js'
 import { ruinGeometry, ruinMaterial } from './ruins.js'
 import { ruinFootprint } from './expedition.js'
 import { clearing, yardCamp, rangerView } from './camp-scene.js'
-import { landscape, lightTrails, nightMist, trailTerrain, turf } from './land.js'
+import { lightTrails, nightMist, terrainGround } from './land.js'
+import { coarseTerrain, nearTerrain, terrainBytes, trimDetails, unpackMesh } from './terrain-lod.js'
 import {
   elevationAt, fieldCell, cell, regionX, sectorWidth, areaAt, sectorOf, localTile,
-  forestMargin, modelScale, yardFires, yardBarricades, yardBarricadeHeight, yardBarricadeCrossing, yardBarricadeRaised,
+  sectorMap, modelScale, yardFires, yardBarricades, yardBarricadeHeight, yardBarricadeCrossing, yardBarricadeRaised,
   W,
   START,
   x,
@@ -94,7 +95,7 @@ export function overhead(top, view) {
   top.lookAt(a, 0, b)
   top.updateProjectionMatrix()
 }
-export function battlefield(canvas) {
+export function battlefield(canvas, { detailBudget } = {}) {
   const context = canvas.getContext('webgl2', { antialias: true })
   if (!context) {
     document.body.textContent =
@@ -172,9 +173,36 @@ export function battlefield(canvas) {
   const gridMaterial = new T.LineBasicMaterial({ color: 0x154426, transparent: true, opacity: 0.25 })
   const terrainGroups = new Map()
   const terrainCache = new Map()
-  // Keep recent sectors around while inactive. The limit bounds retained GPU
-  // buffers after zooming back in from a wide view.
-  const TERRAIN_CACHE_LIMIT = 5
+  const details = new Map()
+  const constrained = software || navigator.maxTouchPoints > 0
+  const budget = detailBudget ?? (constrained ? 152 : 192) * 1024 ** 2
+  let worker, pending, failed = false
+  function requestDetail(group, request, key) {
+    if (pending || failed) return
+    const job = { group, key }
+    pending = job
+    function fail(error) {
+      console.warn('Using coarse terrain after terrain worker failure', error)
+      worker?.terminate()
+      worker = pending = null
+      failed = true
+    }
+    try {
+      if (!worker) {
+        worker = new Worker(new URL('./terrain-worker.js', import.meta.url), { type: 'module' })
+        worker.onerror = fail
+        worker.onmessageerror = fail
+        request.terrain = rules.terrain
+      }
+      worker.onmessage = event => {
+        worker.onmessage = null
+        job.data = event.data
+      }
+      worker.postMessage(request)
+    } catch (error) {
+      fail(error)
+    }
+  }
   const barricadeLift = new Map()
   let lastFrame = 0
   let catalog, mode, seed, mapDepthKey, routeVersion
@@ -184,6 +212,7 @@ export function battlefield(canvas) {
     y(i, g.width) * W + (x(i, g.width) - regionX(depth, g.frontier, g))
 
   function disposeGroup(group) {
+    if (group.low) disposeGroup(group.low)
     group.forts?.removeFromParent()
     group.ghosts?.removeFromParent()
     // Wide sectors reuse geometry across both blocks, so dispose each once.
@@ -192,14 +221,54 @@ export function battlefield(canvas) {
     group.removeFromParent()
     renderer.shadowMap.needsUpdate = true
   }
-  function trimTerrainCache() {
-    if (terrainCache.size <= TERRAIN_CACHE_LIMIT) return
-    for (const [depth, group] of terrainCache) {
-      if (terrainCache.size <= TERRAIN_CACHE_LIMIT) break
-      if (terrainGroups.get(depth) === group) continue
-      terrainCache.delete(depth)
-      disposeGroup(group)
+  function makeDetail(request, data, width, key, previous) {
+    // A tower edit only changes turf. It can finish after the old detail
+    // has been evicted, in which case a complete job is needed again.
+    if (!data.batches && !previous) return null
+    const group = data.batches ? new T.Group() : previous
+    group.key = key
+    group.heights = data.heights
+    const { seed, area, depth, lane, version } = request
+    group.ground = terrainGround(sectorMap(seed, area, depth, lane, version), data.heights)
+    if (group.grid) {
+      group.grid.geometry.dispose()
+      group.grid.removeFromParent()
+      group.turf?.geometry.dispose()
+      group.turf?.removeFromParent()
+      group.wide?.removeFromParent()
     }
+    group.grid = new T.LineSegments(new T.BufferGeometry().setAttribute('position',
+      new T.BufferAttribute(data.grid, 3)), gridMaterial)
+    group.add(group.grid)
+    if (data.turf) {
+      const geometry = unpackMesh(data.turf)
+      group.turf = fixed(group, geometry)
+      group.turf.castShadow = false
+      if (width > W) {
+        group.wide = fixed(group, geometry, W)
+        group.wide.castShadow = false
+      }
+    }
+    renderer.shadowMap.needsUpdate = true
+    if (!data.batches) {
+      group.bytes = terrainBytes(group)
+      return group
+    }
+    function across(mesh, material, shadow = true) {
+      const geometry = unpackMesh(mesh)
+      fixed(group, geometry, 0, 0, material).castShadow = shadow
+      if (width > W) fixed(group, geometry, W, 0, material).castShadow = shadow
+    }
+    for (const batch of data.batches) across(batch)
+    if (data.sides) across(data.sides, woodland, false)
+    if (data.portal) group.portal = fixed(group, unpackMesh(data.portal))
+    group.entrance = fixed(group, unpackMesh(data.ends[0]), 0, 0, woodland)
+    group.exit = fixed(group, unpackMesh(data.ends[1]), width - W, 0, woodland)
+    if (data.trails) group.trails = fixed(group, unpackMesh(data.trails), 0, 0, woodland)
+    group.explored = data.explored
+    group.foundation = data.foundation
+    group.bytes = terrainBytes(group)
+    return group
   }
 
   function visibleDepths(g, view) {
@@ -210,7 +279,8 @@ export function battlefield(canvas) {
       minU = Math.min(minU, u)
       maxU = Math.max(maxU, u)
     }
-    const lo = Math.max(0, Math.floor((minU + 0.5) / W))
+    // Warm one block beyond either edge, prioritising the focus in sync.
+    const lo = Math.max(0, Math.floor((minU + 0.5) / W) - 1)
     const hi = Math.min(g.width / W - 1, Math.floor((maxU + 0.5) / W) + 1)
     const depths = []
     for (let block = lo; block <= hi; block++) {
@@ -221,7 +291,7 @@ export function battlefield(canvas) {
     return depths
   }
 
-  function sync(g, depths, showGrid) {
+  function sync(g, depths, showGrid, focus, scale, pov) {
     const worldDepth = sectorMapDepth(g, 1)
     const reset = catalog !== rules || mode !== g.mode || seed !== g.seed ||
       mapDepthKey !== worldDepth || routeVersion !== g.routeVersion
@@ -236,6 +306,10 @@ export function battlefield(canvas) {
       lastFrame = 0
       for (const group of terrainCache.values()) disposeGroup(group)
       terrainCache.clear()
+      for (const detail of details.values()) disposeGroup(detail)
+      details.clear()
+      worker?.terminate()
+      worker = pending = null
       terrainGroups.clear()
       mode = g.mode
       seed = g.seed
@@ -247,99 +321,128 @@ export function battlefield(canvas) {
     for (const [depth, group] of terrainGroups) {
       if (visible.has(depth)) continue
       group.removeFromParent()
+      // Inactive roots must not retain an evicted detail or its height sampler.
+      group.detail?.removeFromParent()
+      group.detail = group.portal = group.ground = null
+      group.low.visible = true
+      group.near = false
       terrainGroups.delete(depth)
       renderer.shadowMap.needsUpdate = true
     }
-    let built = 0
+    const distance = depth => {
+      const start = g.mode === 'journey' ? regionX(depth, g.frontier, g) : 0
+      return Math.max(0, start - 0.5 - focus, focus - start - sectorWidth(g, depth) + 0.5)
+    }
+    depths.sort((a, b) => distance(a) - distance(b))
+    const active = new Set()
+    let remaining = budget
+    const ready = pending?.data ? pending : null
+    if (ready) pending = null
+    const deadline = performance.now() + 5
+    let built = false
     for (const depth of depths) {
       const area = sectorArea(g, depth)
       const mapDepth = sectorMapDepth(g, depth)
       const width = sectorWidth(g, depth)
       const savedLane = g.savedLanes?.[mapDepth] ?? null
-      let group = terrainGroups.get(depth)
+      let group = terrainCache.get(depth)
       if (group && !sectorTerrainMatches(group, g, area, mapDepth, width, savedLane)) {
         terrainGroups.delete(depth)
         terrainCache.delete(depth)
+        if (details.has(depth)) disposeGroup(details.get(depth))
+        details.delete(depth)
         disposeGroup(group)
         group = null
       }
       if (!group) {
-        const cached = terrainCache.get(depth)
-        if (cached) {
-          if (sectorTerrainMatches(cached, g, area, mapDepth, width, savedLane)) {
-            group = cached
-            terrainCache.delete(depth)
-            terrainCache.set(depth, group)
-            scene.add(group)
-            terrainGroups.set(depth, group)
-            renderer.shadowMap.needsUpdate = true
-          } else {
-            terrainCache.delete(depth)
-            disposeGroup(cached)
-          }
-        }
-      }
-      if (!group) {
-        // Build at most one new sector per frame so zooming out spreads the
-        // first visit to each sector across frames instead of one long hitch.
-        if (built >= 1) continue
-        built++
+        if (built && performance.now() >= deadline) continue
+        built = true
         group = new T.Group()
-        scene.add(group)
-        terrainGroups.set(depth, group)
         terrainCache.set(depth, group)
-        group.area = area
-        group.mapDepth = mapDepth
-        group.seed = g.seed
-        group.routeVersion = g.routeVersion
-        group.width = width
-        group.discovered = g.discovered ?? null
-        group.savedLane = savedLane ? savedLane.slice() : null
+        const footprint = ruinFootprint(g, mapDepth)
+        Object.assign(group, { area, mapDepth, seed: g.seed, routeVersion: g.routeVersion, width,
+          discovered: g.discovered ?? null, savedLane: savedLane?.slice() ?? null, footprint })
+        group.request = { area, depth: mapDepth, seed: g.seed, lane: group.savedLane ?? undefined,
+          version: g.routeVersion, footprint }
         group.forts = new T.Group()
         group.ghosts = new T.Group()
-        group.grid = new T.LineSegments(new T.BufferGeometry(), gridMaterial)
-        group.add(group.forts, group.ghosts, group.grid)
-        const footprint = ruinFootprint(g, mapDepth)
-        group.footprint = footprint
-        const { batches, portal, sides, ends, foundation } =
-          landscape(area, mapDepth, g.seed, savedLane ?? undefined, footprint, g.routeVersion)
+        const low = group.low = new T.Group()
+        group.add(group.forts, group.ghosts, low)
+        const { board, trails, portal, ground, lines } = coarseTerrain(group.request)
+        low.ground = ground
+        low.grid = new T.LineSegments(new T.BufferGeometry().setAttribute('position',
+          new T.Float32BufferAttribute(lines, 3)), gridMaterial)
+        low.add(low.grid)
+        const base = unpackMesh(board.packed())
+        fixed(low, base)
+        if (width > W) fixed(low, base, W)
+        const banks = unpackMesh(trails.packed())
+        low.trails = fixed(low, banks, 0, 0, woodland)
+        if (width > W) fixed(low, banks, W, 0, woodland)
+        if (portal.vertexCount) low.portal = fixed(low, unpackMesh(portal.packed()))
         if (footprint.length) {
           const offset = footprint.length === 4 ? 0.5 : 0
           const mesh = fixed(group, ruinGeometry(mapDepth), x(footprint[0]) - offset, y(footprint[0]) - offset, ruinMaterial)
           group.ruin = mesh
-          mesh.position.y = foundation
+          low.foundation = Math.max(...footprint.map(i => ground(x(i), y(i))))
           if (!offset) mesh.scale.setScalar(0.5)
           mesh.castShadow = mesh.receiveShadow = true
         }
-        for (const batch of batches) {
-          const geometry = batch.geometry()
-          fixed(group, geometry)
-          if (width > W) fixed(group, geometry, W)
-        }
         if (area === 'camp') fixed(group, clearing(width))
         if (area === 'forest' && g.routeVersion && mapDepth === 7) fixed(group, yardCamp())
-        group.portal = portal && fixed(group, portal.geometry())
-        if (sides) {
-          const banks = sides.geometry()
-          fixed(group, banks, 0, 0, woodland)
-          if (width > W) fixed(group, banks, W, 0, woodland)
-        }
-        group.entrance = fixed(group, ends[0].geometry(), 0, 0, woodland)
-        group.exit = fixed(group, ends[1].geometry(), width - W, 0, woodland)
+        group.bytes = terrainBytes(group) + terrainBytes(low)
+      }
+      if (!group.parent) {
+        scene.add(group)
+        terrainGroups.set(depth, group)
         renderer.shadowMap.needsUpdate = true
       }
       if (g.mode === 'journey') group.position.x = regionX(depth, g.frontier, g)
       const explored = g.exploration?.explored?.[mapDepth] ?? ''
-      if (forestMargin(g, mapDepth) && group.explored !== explored) {
-        if (!group.trails) {
-          const trails = trailTerrain(g, mapDepth)
-          if (trails.vertices.length) group.trails = fixed(group, trails.geometry(), 0, 0, woodland)
-        }
-        if (group.trails) lightTrails(group.trails.geometry, g, mapDepth)
-        group.explored = explored
-      }
-      group.grid.visible = !!showGrid && area !== 'ruins' && area !== 'camp'
       const towers = g.towers.filter(t => towerDepth(g, t) === depth)
+      const local = towers.map(t => ({ i: localIndex(g, t.i, depth) }))
+      const key = local.map(t => t.i).join()
+      let detail = details.get(depth)
+      const near = nearTerrain(distance(depth), scale, group.near, pov)
+      group.near = near
+      if (near && ready?.group === group && ready.key === key) {
+        detail = makeDetail(group.request, ready.data, width, key, detail)
+        if (detail) {
+          details.set(depth, detail)
+          group.cost = detail.bytes
+        }
+      }
+      // Reserve the closest sector first. Remember sizes even after eviction
+      // so an over-budget neighbour cannot trigger a build/evict loop.
+      const fits = near && remaining > 0 && (group.cost ?? 0) <= remaining
+      if (fits && detail?.key !== key) {
+        requestDetail(group, { ...group.request, towers: local, explored, turfOnly: !!detail }, key)
+        if (!detail) remaining = 0
+      }
+      if (fits && detail) {
+        remaining -= detail.bytes
+        active.add(depth)
+        details.delete(depth)
+        details.set(depth, detail)
+        detail.entrance.visible = depth === g.frontier
+        detail.exit.visible = depth === 1
+      } else detail = null
+      if (group.detail !== detail) {
+        group.detail?.removeFromParent()
+        group.detail = detail
+        if (detail) group.add(detail)
+        group.low.visible = !detail
+        renderer.shadowMap.needsUpdate = true
+      }
+      const surface = detail ?? group.low
+      surface.grid.visible = showGrid
+      group.ground = surface.ground
+      group.portal = surface.portal
+      if (group.ruin) group.ruin.position.y = surface.foundation
+      if (surface.trails && surface.explored !== explored) {
+        lightTrails(surface.trails.geometry, g, mapDepth)
+        surface.explored = explored
+      }
       const layout = towers.map(t => `${t.i}/${t.level}/${t.type}/${!!t.building}`).join('/')
       if (layout !== group.layout) {
         group.forts.clear()
@@ -366,32 +469,9 @@ export function battlefield(canvas) {
         }
         group.ghostLayout = ghostLayout
       }
-      const localTowers = towers.map(t => ({ i: localIndex(g, t.i, depth) }))
-      const key = localTowers.map(t => t.i).join() + (width > W ? '/wide' : '')
-      if (group.turf?.name !== key) {
-        if (group.turf) {
-          group.turf.removeFromParent()
-          group.turfWide?.removeFromParent()
-          group.turfWide = undefined
-          group.turf.geometry.dispose()
-        }
-        const { mesh, ground, lines } = turf(localTowers, area, g.seed, mapDepth, savedLane ?? undefined, g.routeVersion)
-        group.ground = ground
-        group.grid.geometry.dispose()
-        group.grid.geometry = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(lines, 3))
-        group.turf = fixed(group, mesh.geometry())
-        if (width > W) group.turfWide = fixed(group, mesh.geometry(), W)
-        group.turf.name = key
-        group.turf.castShadow = false
-        if (group.turfWide) group.turfWide.castShadow = false
-      }
-    }
-    for (const [depth, group] of terrainGroups) {
-      if (group.entrance) group.entrance.visible = depth === g.frontier
-      if (group.exit) group.exit.visible = depth === 1
       if (group.portal) group.portal.visible = depth === g.frontier && !g.light?.pins
     }
-    trimTerrainCache()
+    trimDetails(details, active, budget, disposeGroup)
   }
   // Reuse transient meshes. Animation and targeting never allocate GPU buffers per frame.
   const pool = []
@@ -893,7 +973,8 @@ export function battlefield(canvas) {
   function render(g, view, time, preview, showGrid, pov) {
     const center = pov ? depthAtX(g, pov.actor.a) : 0
     const depths = pov ? [center - 1, center, center + 1].filter(d => d > 0 && d <= g.frontier) : visibleDepths(g, view)
-    sync(g, depths, !!showGrid)
+    const focus = pov ? pov.actor.a : view.ground(view.a, view.b)[0]
+    sync(g, depths, !!showGrid, focus, pixels * view.z, !!pov)
     followLight(pov ? pov.actor.a : g.mode === 'journey' || g.camp ? view.ground(view.a, view.b)[0] : 15)
     count = 0
     const { w, h } = view
