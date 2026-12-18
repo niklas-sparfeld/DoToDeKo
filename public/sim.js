@@ -10,7 +10,7 @@ import { preview, placeTower, castSkill, castOutOfRange, attackError, waitingErr
 import { halt, revive, distance, clearBuffs, clearStatus } from './units.js'
 import { reap } from './rewards.js'
 import { stepCamp, stepRifles } from './camp.js'
-import { flagBattle, captureLight, movePatrols, resolveLight, signalPower } from './light.js'
+import { flagBattle, captureLight, movePatrols, resolveLight } from './light.js'
 import { updateExploration } from './explore.js'
 import { beginWave, onward, saveCheckpoint } from './state.js'
 import { tickPings } from './ping.js'
@@ -388,15 +388,8 @@ function fireTowers(g) {
       (u) => u.task !== 'officer' && u.task !== 'pin' && !u.locked && !u.structure && u.hp > (enemy(u).heroFinish ? 1 : 0) && near(u, tx, ty, range(t, g), g.width),
     )
     if (!u) continue
-    const base = towerStats(t)
-    const power = signalPower(g)
-    const stats = power === 1 ? base : {
-      ...base,
-      attack: (base.attack ?? 0) * power,
-      magic: (base.magic ?? 0) * power,
-    }
+    const stats = towerStats(t)
     impact(g, u, stats, g.width, { player: t.owner, source: 'tower' })
-    // Keep the visual/shot state using the base tower shape; only damage is boosted.
     g.shots.push({
       i: t.i,
       color: rules.towers[t.type].color,

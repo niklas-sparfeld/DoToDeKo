@@ -3,15 +3,14 @@ import assert from 'node:assert/strict'
 import { fresh, act, step, snapshotState, restoreState, preview } from './public/game.js'
 import { onward } from './public/state.js'
 import {
-  W, cell, sectorStart, sectorEnd, buildableAt, treeAt, mapAt, yardHeight, yardFlags,
+  W, cell, sectorStart, sectorEnd, buildableAt, treeAt, mapAt, yardHeight, yardFlags, x, y, yardBarricades,
 } from './public/world.js'
 import { station } from './public/units.js'
-import { walkRoute } from './public/pathing.js'
+import { walkRoute, routeFor } from './public/pathing.js'
 import { towerLimit, chapter } from './public/expedition.js'
 import { rules, structure, waveSize, waveScale } from './public/config.js'
 import { impact, characterDamage } from './public/combat.js'
 import { surface, visible } from './public/camp-map.js'
-import { signalPower, poweredSignals } from './public/light.js'
 
 function command(g, kind, data = {}, player = 1) {
   assert.equal(act(g, { kind, ...data }, undefined, player), undefined)
@@ -418,15 +417,89 @@ test('a Rifleman can take cover and jump onto Halyards camp boxes', () => {
   assert.ok(f.z > 0.6, 'jumping mounts the crate')
 })
 
-test('each raised Halyards flag boosts every tower by 50% damage and stacking signals compound', () => {
-  const damage = flags => {
+function yardPath(g) {
+  const path = []
+  let at = sectorStart(g)
+  for (let n = 0; n < 400 && at >= 0 && at !== sectorEnd(g); n++) {
+    path.push(at)
+    const next = g.next[at]
+    if (!Number.isInteger(next) || next === at || next < 0) break
+    at = next
+  }
+  if (at === sectorEnd(g)) path.push(at)
+  return path
+}
+
+test('Halyards barricades reserve unbuildable strips and block only raiders', () => {
+  const g = reach(7)
+  assert.deepEqual(yardBarricades.map(b => b.flag), ['A', 'B', 'C'])
+  const walls = new Set(yardBarricades.flatMap(b => b.tiles.map(([a, b]) => cell(a, b, g.width))))
+  command(g, 'deploy', { type: -1 })
+  for (const i of walls) {
+    assert.equal(buildableAt(g, i), false)
+    assert.match(preview(g, i, 0, g.party[0]), /No construction here/)
+    assert.ok(walkRoute(g)[i] >= 0, 'defenders can cross a barricade strip')
+  }
+  const before = yardPath(g)
+  for (const s of g.light.sites) {
+    s.progress = 60
+    s.powered = true
+  }
+  step(g)
+  assert.equal(g.light.raisedKey, 'ABC')
+  const after = yardPath(g)
+  assert.equal(after.at(-1), sectorEnd(g))
+  assert.ok(after.length > before.length, 'raised barricades make the raider route longer')
+  assert.ok(after.every(i => !walls.has(i)), 'raiders never walk through raised barricades')
+  assert.ok(after.some(i => Math.hypot(x(i, g.width) - 15, y(i, g.width) - 12) <= 3),
+    'the barricades funnel raiders through Ember')
+})
+
+test('a barricade rises and drops with its flag and reroutes a raider caught on the strip', () => {
+  const g = reach(7)
+  const strip = cell(15, 13, g.width)
+  const u = { id: 900, i: strip, to: cell(15, 14, g.width), p: 0.4, type: 'guard', hp: 10, max: 10, attack: 1 }
+  g.units.push(u)
+  const s = g.light.sites.find(s => s.name === 'B')
+  s.progress = 60
+  s.powered = true
+  step(g)
+  assert.ok(g.light.raisedKey.includes('B'))
+  assert.ok(g.next[u.i] >= 0 && g.next[u.to] >= 0, 'raider is put back on an open route')
+  assert.notEqual(u.i, strip)
+  const avoided = routeFor(g, g.towers, sectorEnd(g), false)
+  assert.ok(avoided[strip] < 0, 'raiders cannot enter the raised barricade')
+  s.progress = 0
+  s.powered = false
+  step(g)
+  assert.ok(!g.light.raisedKey.includes('B'))
+  const reopened = routeFor(g, g.towers, sectorEnd(g), false)
+  assert.ok(reopened[strip] >= 0, 'lowering the barricade reopens the shortcut')
+})
+
+test('raised barricades never close the last road when towers wall off the detour', () => {
+  const g = reach(7)
+  const s = g.light.sites.find(s => s.name === 'A')
+  s.progress = 60
+  s.powered = true
+  step(g)
+  for (let a = 1; a <= 29; a++) {
+    const i = cell(a, 12, g.width)
+    if (!g.towers.some(t => t.i === i))
+      g.towers.push({ i, type: 0, level: 0, rangeBonus: 0, ready: 0, spent: 0 })
+  }
+  const next = routeFor(g, g.towers, sectorEnd(g), false)
+  assert.ok(next[sectorStart(g)] >= 0, 'the north road stays open instead of stranding the wave')
+})
+
+test('Halyards flags no longer boost tower damage', () => {
+  const damage = powered => {
     const g = reach(7)
-    for (let n = 0; n < flags; n++) {
-      g.light.sites[n].progress = 60
-      g.light.sites[n].powered = true
+    if (powered) for (const s of g.light.sites) {
+      s.progress = 60
+      s.powered = true
     }
-    assert.equal(poweredSignals(g), flags)
-    assert.equal(signalPower(g), 1 + flags * 0.5)
+    step(g)
     g.towers.push({ i: cell(10, 7, g.width), type: 0, level: 0, rangeBonus: 0, ready: 0, spent: 0 })
     const dummy = { ...station(cell(10, 8, g.width), g.width), id: ++g.serial, type: 'guard', hp: 100, max: 100, attack: 1 }
     g.units = [dummy]
@@ -437,5 +510,19 @@ test('each raised Halyards flag boosts every tower by 50% damage and stacking si
     step(g)
     return 100 - dummy.hp
   }
-  assert.deepEqual([0, 1, 2, 3].map(damage), [2, 3, 5, 6])
+  assert.equal(damage(true), damage(false))
+})
+
+test('restoring a Halyards save rebuilds the barricade route', () => {
+  const g = reach(7)
+  const s = g.light.sites.find(s => s.name === 'C')
+  s.progress = 60
+  s.powered = true
+  step(g)
+  const restored = reload(g)
+  const raisers = new Set(yardBarricades.filter(b => b.flag === 'C'))
+  const walls = new Set([...raisers].flatMap(b => b.tiles.map(([a, b]) => cell(a, b, restored.width))))
+  const path = yardPath(restored)
+  assert.equal(path.at(-1), sectorEnd(restored))
+  assert.ok(path.every(i => !walls.has(i)))
 })

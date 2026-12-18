@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js'
 import { Batch, random } from './voxels.js'
 import { cover, roof, flags, fires, radius, flagOwner, rangerEye, crouchEye, surface } from './camp-map.js'
-import { yardCover, yardFires } from './world.js'
+import { yardCover, yardFires, yardBarricades } from './world.js'
 import { pingColor, PING_TICKS } from './ping.js'
 
 const colors = [0x22e7ce, 0xff5142]
@@ -79,6 +79,16 @@ export function yardCamp() {
     const rand = random(911)
     for (const o of yardCover) drawCover(box, o, rand)
     for (const [a, b] of yardFires) drawFire(box, a, b)
+    // Reserved barricade strips: low sills and brass-capped sockets stay in
+    // place while the timber wall itself rises with the flag's signal rope.
+    for (const bar of yardBarricades) for (const [a, b] of bar.tiles) {
+      box(a, 0, b, 0.78, 0.07, 0.16, 0x5b3827)
+      box(a, 0, b, 0.16, 0.07, 0.78, 0x5b3827)
+      for (const side of [-1, 1]) {
+        box(a, 0.05, b + side * 0.33, 0.14, 0.14, 0.14, 0x76452c)
+        box(a, 0.19, b + side * 0.33, 0.1, 0.03, 0.1, 0xdb994a)
+      }
+    }
   })
 }
 

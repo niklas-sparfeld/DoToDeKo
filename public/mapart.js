@@ -1,7 +1,7 @@
 import { trailLight, woodlandLight } from './fog.js'
 import {
   H, W, x, y, cell, fieldCell, fieldMargin, forestMargin, fieldTile, WOODS, position, hashSeed, treeAt, laneAt, specialAt, pads, elevationAt, areaOf, areaAt,
-  regionX, sectorWidth, globalTile, sectorStart, sectorEnd, sectorMap, START,
+  regionX, sectorWidth, globalTile, sectorStart, sectorEnd, sectorMap, START, yardBarricades,
 } from './world.js'
 import { rules, enemy } from './config.js'
 import { plannedBuilds, ghostBlocked } from './actions.js'
@@ -168,6 +168,18 @@ function drawMinimapMarkers(g, t) {
     if (!tileIn(tower.i) || isHidden(g, tower.i)) continue
     const [a, b] = tileCenter(tower.i)
     markerBox(a, b, unit, rules.towers[tower.type].color)
+  }
+  if (g.routeVersion && g.mode === 'journey' && g.light?.location === 'yard' &&
+      (!region || region.depth === 7)) {
+    for (const bar of yardBarricades) {
+      const raised = g.light.sites.some(s => s.name === bar.flag && s.powered)
+      for (const [a, b] of bar.tiles) {
+        const i = globalTile(g, b * W + a, 7)
+        if (!tileIn(i) || isHidden(g, i)) continue
+        const [u, v] = tileCenter(i)
+        markerBox(u, v, Math.max(2, unit * 0.55), raised ? mint : '#b98a5a')
+      }
+    }
   }
   for (const o of plannedBuilds(g)) {
     if (!tileIn(o.i) || isHidden(g, o.i)) continue

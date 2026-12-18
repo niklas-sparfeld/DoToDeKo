@@ -8,7 +8,7 @@ import { clearing, yardCamp, rangerView } from './camp-scene.js'
 import { landscape, lightTrails, nightMist, trailTerrain, turf } from './land.js'
 import {
   elevationAt, cell, regionX, sectorWidth, areaAt, sectorOf, localTile,
-  forestMargin, modelScale, yardFires,
+  forestMargin, modelScale, yardFires, yardBarricades,
   W,
   START,
   x,
@@ -138,6 +138,8 @@ export function battlefield(canvas) {
     model('tower' + type + '/' + level, (b) => tower(b, rules.towers[type], level))
   const gridMaterial = new T.LineBasicMaterial({ color: 0x154426, transparent: true, opacity: 0.25 })
   const terrainGroups = new Map()
+  const barricadeLift = new Map()
+  let lastFrame = 0
   let catalog, mode, seed, mapDepthKey
   const sectorArea = (g, depth) => g.mode === 'journey' ? areaAt(depth, g) : g.area
   const towerDepth = (g, t) => g.mode === 'journey' ? sectorOf(g, t.i) : 1
@@ -173,6 +175,8 @@ export function battlefield(canvas) {
       models.clear()
       paints.clear()
       overlayPaints.clear()
+      barricadeLift.clear()
+      lastFrame = 0
       mode = g.mode
       seed = g.seed
       mapDepthKey = worldDepth
@@ -514,6 +518,28 @@ export function battlefield(canvas) {
         const h = 0.22 + 0.16 * Math.sin(time * 8 + i * 11)
         block(i % 2 ? '#ff7822' : '#ffdc51', off + a + Math.sin(i * 2.1) * 0.12, 0.18 + h / 2,
           b + Math.cos(i * 1.7) * 0.12, 0.11, h, 0.11)
+      }
+      const dt = Math.min(0.12, Math.max(0, time - lastFrame))
+      lastFrame = time
+      for (const bar of yardBarricades) {
+        const target = l.sites.some(s => s.name === bar.flag && s.powered) ? 1 : 0
+        let lift = barricadeLift.get(bar.flag) ?? target
+        lift += Math.sign(target - lift) * Math.min(Math.abs(target - lift), dt * 4)
+        barricadeLift.set(bar.flag, lift)
+        if (lift <= 0.02) continue
+        const h = 1.08 * lift
+        for (const [a, b] of bar.tiles) {
+          for (const side of [-1, 1]) {
+            block(side < 0 ? '#6b3f28' : '#7d4b2d', off + a, 0.06 + h * 0.5, b + side * 0.33,
+              0.16, h, 0.16)
+            block(brass, off + a, 0.06 + h + 0.03, b + side * 0.33, 0.1, 0.05, 0.1)
+          }
+          block('#9a5c35', off + a, 0.06 + h * 0.36, b, 0.12, 0.12, 0.94)
+          block('#8a4f2f', off + a, 0.06 + h * 0.76, b, 0.12, 0.12, 0.94)
+          const brace = block('#6b3f28', off + a, 0.06 + h * 0.55, b, 0.1, 0.1, h * 0.95)
+          brace.rotation.x = 0.62
+          if (lift > 0.9) block('#22e7ce', off + a, 0.06 + h + 0.09, b, 0.05, 0.12, 0.36)
+        }
       }
     }
     if (!l.pins) return

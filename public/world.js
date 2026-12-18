@@ -756,6 +756,19 @@ export const yardFlags = [
   { name: 'B', a: 15, b: 15 },
   { name: 'C', a: 25, b: 7 },
 ]
+// Each flag raises one timber barricade across an open-field shortcut. The
+// strips are reserved ground (towers cannot be built there) and only stop
+// raiders; heroes and Riflemen can walk through them.
+export const yardBarricades = [
+  { flag: 'A', name: 'North barricade', tiles: [[16, 3], [16, 4], [16, 5], [16, 6], [16, 7], [16, 8]] },
+  { flag: 'B', name: 'Camp barricade', tiles: [[15, 13], [15, 14]] },
+  { flag: 'C', name: 'East barricade', tiles: [[27, 8], [27, 9], [27, 10], [27, 11], [27, 12]] },
+]
+const yardBarricadeMap = new Map()
+for (const bar of yardBarricades) for (const [a, b] of bar.tiles) yardBarricadeMap.set(a * 64 + b, bar)
+export function yardBarricadeAt(a, b) {
+  return yardBarricadeMap.get(a * 64 + b) ?? null
+}
 export const yardFires = [[7, 3], [15, 17], [23, 8]]
 export const yardCover = [
   { kind: 'tent', a: 5, b: 3, w: 3, d: 3, h: 1.36, front: 6.5 },
@@ -820,6 +833,7 @@ export function buildableAt(g, i) {
     if (d === 6 && (b === 8 && a >= 1 && a <= 19 || a === 1 && b >= 5 && b <= 15)) return false
     if (d === 7 && (a === 7 && b === 5 || a === 15 && b === 15 || a === 25 && b === 7)) return false
     if (d === 7 && yardHeight(a, b) > 0) return false
+    if (d === 7 && yardBarricadeAt(a, b)) return false
     if (d === 9 && b <= 6) return false
     if (d === 10 && (b === 6 && a >= 6 && a <= 24 || b === 5 && a <= 23 || b === 8 && a >= 17 && a <= 19)) return false
     if (d === g.frontier && g.light?.sites.some(s => s.a === a && s.b === b)) return false

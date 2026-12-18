@@ -1,7 +1,7 @@
 import { rules, heroStats, saveHeroProgress, normalizeHeroProgress, meetHeroes, lockWorldScaling, buffTotal, itemAvailable } from './config.js'
 import { emptyExploration, ensureExploration, validExploration, normalizeExploration } from './explore.js'
 import { newCamp, releaseRanger, retreatRanger } from './camp.js'
-import { setupLight, startLight } from './light.js'
+import { setupLight, startLight, syncYardRoute } from './light.js'
 import { setupLane, syncLaneScaling } from './lane.js'
 import { W, H, randomSeed, areaAt, sectorStart, sectorEnd, localTile, sectorOf, lanePath } from './world.js'
 import { routeFor } from './pathing.js'
@@ -300,6 +300,7 @@ function restoreWorld(saved) {
   normalizeHeroProgress(world)
   if (heroesAvailable(world)) meetHeroes(world)
   world.playerStats = normalizePlayerStats(world.playerStats)
+  if (world.light?.location === 'yard') syncYardRoute(world)
   return world
 }
 

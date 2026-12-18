@@ -2,11 +2,22 @@ import { isHidden } from './explore.js'
 import { campHeight } from './camp-map.js'
 import { structure } from './config.js'
 import {
-  sectorStart, sectorOf, W, H, END, x, y, fieldCell, fieldMargin, fieldTile, areaOf, treeAt, laneAt, sectorEnd, yardHeight,
+  sectorStart, sectorOf, W, H, END, x, y, fieldCell, fieldMargin, fieldTile, areaOf, treeAt, laneAt, sectorEnd, yardHeight, yardBarricadeAt,
 } from './world.js'
 
-// Every tower blocks raiders. Players can cross runes.
+// Every tower blocks raiders. Players can cross runes. A raised Halyards
+// barricade blocks lane raiders only, never the defenders' walk route.
 export function routeFor(g, towers, goal, player = false) {
+  const next = buildRoute(g, towers, goal, player, !player)
+  // Never let a change of flag ownership strand a wave or close the last road:
+  // if a raised barricade would disconnect the keep, leave the barricades down.
+  if (!player && g.routeVersion && g.mode === 'journey' && g.frontier === 7 &&
+      goal === sectorEnd(g) && next[sectorStart(g)] < 0)
+    return buildRoute(g, towers, goal, player, false)
+  return next
+}
+
+function buildRoute(g, towers, goal, player, barricades) {
   const width = g.width
   const margin = player ? fieldMargin(g) : 0
   const next = Array(width * (H + 2 * margin)).fill(-1)
@@ -18,6 +29,9 @@ export function routeFor(g, towers, goal, player = false) {
     for (const u of [...(g.units ?? []), ...(g.allies ?? [])])
       if (u.structure && u.i != null) blocked.add(u.i)
   }
+  const raisedFlags = barricades
+    ? new Set((g.light?.sites ?? []).filter(s => s.powered).map(s => s.name))
+    : null
   // Relax distances backwards from the keep. Revisit a tile if a shorter
   // approach turns up. Integer costs keep equal-length ties deterministic.
   const cost = new Float64Array(next.length).fill(Infinity)
@@ -28,12 +42,15 @@ export function routeFor(g, towers, goal, player = false) {
     if (!accessible[i]) {
       const area = areaOf(g, i), sector = sectorOf(g, i)
       const localA = x(i, width) - x(sectorStart(g, sector), width)
+      const row = y(i, width)
+      const yard = g.routeVersion && g.mode === 'journey' && area === 'forest' && sector === 7
       const cover = area === 'camp'
-        ? campHeight(localA, y(i, width))
-        : g.routeVersion && g.mode === 'journey' && area === 'forest' && sector === 7
-          ? yardHeight(localA, y(i, width)) : 0
-      const clear = (player || !g.routeVersion || sector !== 9 || y(i, width) >= 7) && !blocked.has(i) && !treeAt(g, i) &&
-        !cover && (player || area !== 'ravine' || laneAt(g, i))
+        ? campHeight(localA, row)
+        : yard ? yardHeight(localA, row) : 0
+      const barricade = yard && raisedFlags?.size ? yardBarricadeAt(localA, row) : null
+      const closed = !!barricade && raisedFlags.has(barricade.flag)
+      const clear = (player || !g.routeVersion || sector !== 9 || row >= 7) && !blocked.has(i) && !treeAt(g, i) &&
+        !cover && !closed && (player || area !== 'ravine' || laneAt(g, i))
       accessible[i] = clear ? 1 : -1
     }
     return accessible[i] > 0

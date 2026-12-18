@@ -1,16 +1,15 @@
 import { rules, waveScale, difficultyStats, partyHealthScale } from './config.js'
-import { cell, position, yardFlags } from './world.js'
+import { cell, position, x, y, yardFlags, sectorEnd } from './world.js'
 import { radius, capture } from './camp-map.js'
 import { station, halt } from './units.js'
 import { slowFactor } from './combat.js'
+import { routeFor, closestGround } from './pathing.js'
 
 export const flagBattle = g => g.light?.location === 'yard' || g.light?.location === 'ferry'
 export const yardTarget = l => l.sites.find(s => s.powered) ?? l.sites.find(s => s.progress > -capture)
-export const signalBoost = 0.5
 export const poweredSignals = g =>
   g?.light?.location === 'yard' && Array.isArray(g.light.sites)
     ? g.light.sites.filter(s => s.powered).length : 0
-export const signalPower = g => 1 + poweredSignals(g) * signalBoost
 const site = (name, a, b) => ({ name, a, b })
 const ring = (name, a, b) => ({ ...site(name, a, b), progress: 0, powered: false })
 export const hearths = [23, 15, 7]
@@ -49,6 +48,7 @@ export function setupLight(g) {
   }
   if (d === 7) {
     l.sites = yard()
+    l.raisedKey = ''
     device(4, 9, 0, 'A')
     device(15, 12, 1, 'B')
     device(26, 11, 3, 'C')
@@ -89,9 +89,36 @@ export function captureLight(g) {
     s.progress = Math.max(-capture, Math.min(capture, s.progress + Math.sign(teal - red)))
     s.powered = !red && s.progress === capture
   }
+  if (g.depth === 7 && g.routeVersion) {
+    const key = l.sites.filter(s => s.powered).map(s => s.name).join('')
+    if (l.raisedKey !== key) syncYardRoute(g)
+  }
   if (flagBattle(g) && l.sites.every(s => s.progress === -capture)) {
     l.flagsLost = true
     g.phase = 'lost'
+  }
+}
+
+// Rebuild the raider route when a Halyards barricade rises or falls, and put
+// any raider caught on a newly closed tile back onto the open path.
+export function syncYardRoute(g) {
+  if (g.depth !== 7 || !g.routeVersion || g.light?.location !== 'yard') return
+  const next = routeFor(g, g.towers, sectorEnd(g), false)
+  g.next = next
+  g.light.raisedKey = g.light.sites.filter(s => s.powered).map(s => s.name).join('')
+  for (const u of g.units) {
+    if (u.task) continue
+    if (next[u.i] >= 0 && u.to != null && next[u.to] >= 0) continue
+    if (next[u.i] >= 0) {
+      u.to = next[u.i]
+      u.p = 0
+      continue
+    }
+    const a = x(u.i, g.width), b = y(u.i, g.width)
+    const [na, nb] = closestGround(next, { a, b }, a, b, g)
+    u.i = cell(na, nb, g.width)
+    u.to = next[u.i]
+    u.p = 0
   }
 }
 
@@ -103,7 +130,10 @@ export function lightReady(g) {
 
 export function startLight(g) {
   const l = g.light
-  if (g.depth === 7) l.target = yardTarget(l)?.name
+  if (g.depth === 7) {
+    l.target = yardTarget(l)?.name
+    syncYardRoute(g)
+  }
   l.lift = 0
   l.open = false
   l.deadline = 0

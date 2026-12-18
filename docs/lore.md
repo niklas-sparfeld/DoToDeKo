@@ -60,7 +60,7 @@ Bram’s father takes the party to a spring where the Wardens cooled the brass c
 
 ### Day 29 · The Halyards
 
-The bunting above the old timber yard is still bright on one side. Each flag stands in a small wooded camp, among old crates and patched tents, where the yard hands once waited out the rain. Each flag spent most of its life rolled up inside a signal box. Only the Riflemen on either side know how to release the catches. Raising one puts tension on a buried line and lifts a bolt thrower out of its shelter; the same rope ties the other towers into its signal and makes every one of them strike harder. Bram finds the three names again, this time on the handles. His father cut them into the workbench to get the spacing right when the children were small enough to stand shoulder to shoulder there.
+The bunting above the old timber yard is still bright on one side. Each flag stands in a small wooded camp, among old crates and patched tents, where the yard hands once waited out the rain. Each flag spent most of its life rolled up inside a signal box. Only the Riflemen on either side know how to release the catches. Raising one puts tension on a buried line, lifts a bolt thrower out of its shelter and heaves a timber barricade up across the yard’s shortest gap. The barricade turns the raiders aside without stopping anyone on foot, while the same rope ties the other towers into its signal. Bram finds the three names again, this time on the handles. His father cut them into the workbench to get the spacing right when the children were small enough to stand shoulder to shoulder there.
 
 ### Day 32 · The Ferry Bell
 

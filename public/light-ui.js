@@ -1,6 +1,6 @@
 import { rules, currentWave } from './config.js'
-import { lightReady, hearths, yardTarget, poweredSignals, signalBoost } from './light.js'
-import { regionX, x, y, position, elevationAt, cell } from './world.js'
+import { lightReady, hearths, yardTarget, poweredSignals } from './light.js'
+import { regionX, x, y, position, elevationAt, cell, yardBarricades } from './world.js'
 import { radius, capture } from './camp-map.js'
 
 const seconds = ticks => Math.max(0, Math.ceil(ticks / 20)) + 's'
@@ -33,9 +33,9 @@ export function lightHud(g, start, phase, count, threats) {
   } else if (g.depth === 7) {
     if (plan) count.textContent = ['8 guards', '16 runners', 'Mixed column', 'Two columns'][g.wave]
     const target = plan ? yardTarget(l)?.name : l.target
-    const held = poweredSignals(g), boost = Math.round(signalBoost * 100)
-    const signals = held ? 'Signals ' + held + '/3 · +' + held * boost + '% tower damage'
-      : 'Raise a flag in a camp for +' + boost + '% tower damage'
+    const held = poweredSignals(g)
+    const signals = held ? 'Barricades ' + held + '/3 up · Raider shortcuts closed'
+      : 'Raise a flag in a camp to lift its barricade'
     hint = target && t <= 160 ? signals + ' · Red Rifleman → ' + target + ' in ' + seconds(160 - t)
       : signals + ' · Only Riflemen raise flags · Lose all three and the yard falls'
   } else if (g.depth === 8) {
@@ -128,6 +128,37 @@ export function drawLight(c, g, view, ring, z) {
     c.restore()
     return
   }
+  if (g.depth === 7) for (const bar of yardBarricades) {
+    const site = l.sites.find(s => s.name === bar.flag)
+    const raised = !!site?.powered
+    const color = raised ? teal : gold
+    const vertical = bar.tiles[0][0] === bar.tiles.at(-1)[0]
+    let ma = 0, mb = 0
+    for (const [a, b] of bar.tiles) { ma += a; mb += b }
+    ma /= bar.tiles.length
+    mb /= bar.tiles.length
+    if (site) rope(site.a, site.b, ma, mb, color, raised)
+    c.beginPath()
+    for (const [a, b] of bar.tiles) {
+      if (vertical) {
+        c.moveTo(...point(a, b - 0.44, 0.14))
+        c.lineTo(...point(a, b + 0.44, 0.14))
+      } else {
+        c.moveTo(...point(a - 0.44, b, 0.14))
+        c.lineTo(...point(a + 0.44, b, 0.14))
+      }
+    }
+    c.lineCap = 'round'
+    c.strokeStyle = raised ? teal : '#c89a63cc'
+    c.globalAlpha = raised ? 0.95 : 0.6
+    c.lineWidth = (raised ? 5 : 3) / z
+    c.setLineDash(raised ? [] : [4 / z, 4 / z])
+    c.stroke()
+    c.setLineDash([])
+    c.globalAlpha = 1
+    c.lineCap = 'butt'
+    if (g.phase === 'plan') label(ma + (vertical ? 1.25 : 0), mb, bar.name, color)
+  }
   for (const [i,s] of l.sites.entries()) {
     if (l.pins && i < 3 && i !== g.wave || g.depth === 9 && i !== g.wave) continue
     const color = s.powered ? teal : s.progress < 0 ? red : gold
@@ -157,7 +188,7 @@ export function drawLight(c, g, view, ring, z) {
       }
     }
     let suffix = s.progress == null ? '' : ' · ' + Math.round(Math.abs(s.progress)*100/capture) + '%'
-    if (g.depth === 7 && s.powered) suffix += ' · +' + Math.round(signalBoost * 100) + '%'
+    if (g.depth === 7 && s.powered) suffix += ' · barricade up'
     if (g.depth === 8) suffix += ' · ' + crewTime(g.phase === 'plan' ? 0 : g.tick - g.waveStart)
     label(s.a,s.b,s.name + suffix,color)
   }
