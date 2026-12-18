@@ -74,6 +74,7 @@ export function createRoom(app, { send, onLeave }) {
     readyButton.textContent = me?.ready ? 'Not ready' : 'I am ready'
     readyButton.disabled = !app.online
     readyButton.onclick = () => send('ready', null, { ready: !me?.ready })
+    startButton.textContent = run.started ? 'Continue run' : 'Start run'
     startButton.disabled = !app.online || !allReady
     startButton.onclick = () => send('startRun')
     startButton.title = allReady ? '' : 'Everyone present must be ready first'
@@ -96,7 +97,7 @@ export function createRoom(app, { send, onLeave }) {
     }
     if (!dialog.open) dialog.showModal()
     const key = rosterKey(run.roster ?? [], app.seat, app.online, snapshot.world) +
-      JSON.stringify([run.id, run.name, run.mode, run.difficulty, run.frontier, snapshot.world])
+      JSON.stringify([run.id, run.name, run.mode, run.difficulty, run.frontier, run.started, snapshot.world])
     if (key === lastKey) return
     lastKey = key
     render(snapshot)

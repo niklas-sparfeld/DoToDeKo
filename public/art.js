@@ -1,5 +1,5 @@
 import {
-  cell, modelScale, elevationAt, sectorEnd, x, y, position, H,
+  cell, modelScale, elevationAt, sectorEnd, x, y, position, H, hashSeed,
 } from './world.js'
 import { rules, enemy, skill, range } from './config.js'
 import { isHidden } from './explore.js'
@@ -78,36 +78,62 @@ function hiddenTiles(g) {
   return tiles
 }
 
-function drawFog(g, view, project, elev) {
-  const hidden = hiddenTiles(g)
-  if (!hidden.length) return
-  const height = 5.2
-  const corners = [[-0.56, -0.56], [0.56, -0.56], [0.56, 0.56], [-0.56, 0.56]]
-  const ordered = hidden.map(i => {
-    const tx = x(i, g.width), ty = y(i, g.width), h = elev(i)
-    return { i, tx, ty, h, base: project(tx, ty, h)[1] }
-  }).sort((a, b) => a.base - b.base)
-  const side = '#0d1f27', top = '#143039'
-  for (const tile of ordered) {
-    const ground = corners.map(([du, dv]) => project(tile.tx + du, tile.ty + dv, tile.h))
-    const roof = corners.map(([du, dv]) => project(tile.tx + du, tile.ty + dv, tile.h + height))
-    c.fillStyle = side
-    for (let k = 0; k < 4; k++) {
-      const next = (k + 1) % 4
-      c.beginPath()
-      c.moveTo(...ground[k])
-      c.lineTo(...ground[next])
-      c.lineTo(...roof[next])
-      c.lineTo(...roof[k])
-      c.closePath()
-      c.fill()
-    }
-    c.fillStyle = top
+const fogCanopy = [
+  { top: '#1d3b3a', v: '#152e30', u: '#102529', crown: '#264949', crownV: '#1b393b', crownU: '#142c30' },
+  { top: '#203f39', v: '#17322f', u: '#12282a', crown: '#2a4d43', crownV: '#1e3c37', crownU: '#172f2f' },
+  { top: '#193637', v: '#122b2e', u: '#0e2328', crown: '#214143', crownV: '#183337', crownU: '#12282d' },
+  { top: '#23413a', v: '#193431', u: '#132a2b', crown: '#2d5041', crownV: '#204039', crownU: '#183231' },
+]
+
+function drawCanopyBox(tile, hu, hv, ou, ov, z0, z1, top, sideV, sideU, project) {
+  const corners = [[-hu, -hv], [hu, -hv], [hu, hv], [-hu, hv]]
+  const ground = corners.map(([du, dv]) => project(tile.tx + ou + du, tile.ty + ov + dv, z0))
+  const roof = corners.map(([du, dv]) => project(tile.tx + ou + du, tile.ty + ov + dv, z1))
+  for (let k = 0; k < 4; k++) {
+    const next = (k + 1) % 4
+    c.fillStyle = k === 0 || k === 2 ? sideV : sideU
     c.beginPath()
-    c.moveTo(...roof[0])
-    for (let k = 1; k < 4; k++) c.lineTo(...roof[k])
+    c.moveTo(...ground[k])
+    c.lineTo(...ground[next])
+    c.lineTo(...roof[next])
+    c.lineTo(...roof[k])
     c.closePath()
     c.fill()
+  }
+  c.fillStyle = top
+  c.beginPath()
+  c.moveTo(...roof[0])
+  for (let k = 1; k < 4; k++) c.lineTo(...roof[k])
+  c.closePath()
+  c.fill()
+}
+
+function drawFog(g, view, z, project, elev) {
+  const hidden = hiddenTiles(g)
+  if (!hidden.length) return
+  const margin = 120 * Math.max(1, z)
+  const ordered = []
+  for (const i of hidden) {
+    const tx = x(i, g.width), ty = y(i, g.width), h = elev(i)
+    const [a, b] = project(tx, ty, h)
+    const sx = (a - view.a) * z + view.w / 2, sy = (b - view.b) * z + view.h / 2
+    if (sx < -margin || sx > view.w + margin || sy < -margin || sy > view.h + margin) continue
+    ordered.push({ i, tx, ty, h, base: b })
+  }
+  ordered.sort((a, b) => a.base - b.base)
+  for (const tile of ordered) {
+    const hash = hashSeed(g.seed ?? 0, 0x666f67, tile.i)
+    const palette = fogCanopy[hash % fogCanopy.length]
+    const baseH = 0.74 + ((hash >>> 3) & 7) * 0.075
+    const crownH = 0.34 + ((hash >>> 14) & 7) * 0.055
+    const ou = ((((hash >>> 6) & 15) / 15) - 0.5) * 0.16
+    const ov = ((((hash >>> 10) & 15) / 15) - 0.5) * 0.16
+    const hu = 0.34 + ((hash >>> 17) & 7) * 0.012
+    const hv = 0.34 + ((hash >>> 20) & 7) * 0.012
+    drawCanopyBox(tile, 0.56, 0.56, 0, 0, tile.h, tile.h + baseH,
+      palette.top, palette.v, palette.u, project)
+    drawCanopyBox(tile, hu, hv, ou, ov, tile.h + baseH - 0.04, tile.h + baseH + crownH,
+      palette.crown, palette.crownV, palette.crownU, project)
   }
 }
 
@@ -152,7 +178,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, lab
   // The voxel overview already renders hidden tiles as low dark canopies, so
   // fade the tall tactical fog blocks out with the 3D world instead of stacking
   // them on top of the map.
-  if (fogAlpha > 0.001) withAlpha(fogAlpha, () => drawFog(g, view, project, elev))
+  if (fogAlpha > 0.001) withAlpha(fogAlpha, () => drawFog(g, view, z, project, elev))
   const playingHero = Number.isInteger(tool) || tool === 'move'
   if (hro.active && !hro.respawn && (hro.type === -1 || (playingHero && hro.orders.length))) {
     const orders = [...hro.orders]

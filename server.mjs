@@ -270,6 +270,7 @@ function runInfo(run) {
     world: worldNumber(run.game),
     phase: run.game.phase,
     active: run.active,
+    started: !!run.started,
     players: run.sessions.size,
     roster: rosterFor(run),
     createdAt: run.createdAt,
@@ -297,6 +298,7 @@ function writeState() {
         catalog,
         serial: run.serial,
         active: run.active,
+        started: !!run.started,
         bots: [...run.bots.keys()],
         names: Object.fromEntries(run.names),
         game,
@@ -369,11 +371,15 @@ function restoreRun(saved) {
   }
   const createdBy = cleanNickname(saved?.createdBy)
   const lastPlayedBy = cleanNickname(saved?.lastPlayedBy)
+  const started = typeof saved?.started === 'boolean'
+    ? saved.started
+    : saved?.active === true || (saved?.playedMs ?? 0) > 0 || game.tick > 0 || game.wave > 0
   const run = {
     id, name, createdAt, lastPlayedAt, playedMs, createdBy, lastPlayedBy, game,
     serial: restored ? serialFor(game, saved.serial) : 0,
     // Restored runs reopen in the room, with their human seats waiting.
     active: false,
+    started,
     ready: new Set(),
     names,
     sessions: new Set(),
@@ -508,6 +514,7 @@ function startRoom(run, seat) {
     depart(run.game, h.player)
   }
   run.active = true
+  run.started = true
   run.ready.clear()
   assignRoles(run)
   return
@@ -689,6 +696,7 @@ const route = async (req, res) => {
         game: fresh(mode, 1, undefined, difficulty),
         serial: 0,
         active: false,
+        started: false,
         ready: new Set(),
         names: new Map(),
         sessions: new Set(),

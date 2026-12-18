@@ -788,6 +788,7 @@ test('waiting room gates starting on ready and exposes open AI slots', async () 
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie, 'forest', 'Ready room')
     assert.equal(run.active, false)
+    assert.equal(run.started, false)
     assert.equal(run.players, 0)
     a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
     b = await connect(server.port, { cookie, run: run.id, name: 'Bob' })
@@ -808,6 +809,7 @@ test('waiting room gates starting on ready and exposes open AI slots', async () 
     await waitFor(() => a.snapshot.run.roster[0].ready === true)
     await beginRun(server.port, a)
     assert.equal(b.snapshot.run.active, true)
+    assert.equal(b.snapshot.run.started, true)
   } finally {
     a?.close()
     b?.close()
@@ -838,6 +840,7 @@ test('continue opens a room with waiting humans and lets AI fill their seats', a
 
     a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
     assert.equal(a.snapshot.run.active, false)
+    assert.equal(a.snapshot.run.started, true)
     const waiting = a.snapshot.run.roster.find(p => p.seat === 2)
     assert.equal(waiting.name, 'Timon')
     assert.equal(waiting.online, false)
@@ -859,6 +862,36 @@ test('continue opens a room with waiting humans and lets AI fill their seats', a
   } finally {
     a?.close()
     b?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('server remembers whether a run has started before so the room can offer Continue', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, tab
+  try {
+    server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
+    const run = await createRun(server.port, cookie, 'forest', 'Resume room')
+    assert.equal(run.started, false)
+    tab = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
+    assert.equal(tab.snapshot.run.started, false)
+    await beginRun(server.port, tab)
+    assert.equal(tab.snapshot.run.started, true)
+    await stopServer(server)
+    tab.close()
+    assert.equal(savedRun(stateFile, run.id).started, true)
+    server = await startServer(stateFile)
+    tab = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
+    assert.equal(tab.snapshot.run.active, false)
+    assert.equal(tab.snapshot.run.started, true)
+    assert.equal((await listRuns(server.port, cookie)).find(item => item.id === run.id).started, true)
+    await beginRun(server.port, tab)
+    assert.equal(tab.snapshot.run.started, true)
+  } finally {
+    tab?.close()
     if (server) await stopServer(server)
     rmSync(dir, { recursive: true, force: true })
   }
