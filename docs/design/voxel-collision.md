@@ -1,6 +1,6 @@
 # Voxel-authoritative collision and projectiles
 
-**Partially implemented · 2026-12-18.** Iteration 1a is playable. The rest of
+**Partially implemented · 2026-12-18.** Iterations 1a and 1b are playable. The rest of
 this document describes the target design and acceptance criteria.
 
 ## Delivery decisions
@@ -15,12 +15,11 @@ adding sight checks that can change the outcome of every defense.
   Rifleman movement, jumps, sight, hit tests and tracers use those volumes.
   Bot graph nodes and respawns check the footprint. Markers use column tops.
   Last Light red patrols still follow overhead routes.
-- **1b · Next.** Share the terrain grid, trees and lane landmarks. Replace
-  remaining tile elevations, infinite trees, analytical fences and flat allied
-  structures in `voxel-world.js`. Check slopes, spawn clearance, ceilings and
-  sector seams before using the volumes for overhead paths. Extend the benchmark
-  to dense Journey sectors, cold tile compilation and memory use.
-- **2 · Navigation.** Compile remaining fixtures and ruins, then change path
+- **1b · Implemented.** Riflemen use terrain columns, tree volumes, lane
+  landmarks, boardwalks, pads and the raised Halyards fence. Overhanging
+  branches cross tile and sector boundaries. Jumps stop at ceilings and
+  crouched players wait for headroom before standing.
+- **2 · Next, navigation.** Compile remaining fixtures and ruins, then change path
   previews and movement together. Verify saved routes and every moving unit’s
   destination across seeds before touching damage.
 - **3 · Combat.** Introduce owner-aware impacts first. Migrate direct attacks,
@@ -45,16 +44,31 @@ limit. `moveBody` resolves the two horizontal axes at Rifleman tick speeds.
 Longer moves and forced displacement will need sweeps. Impact normals, owner
 filters, version tokens and sparse edits remain future work.
 
-Run `node collision-bench.mjs` for one cold tick and warm tick percentiles.
-Pass a second checkout path to measure its code with the same driver. Compare
-the same seeds and sample counts on an idle machine. Use `node balance/cli.mjs
---suite quick --no-history` to review match outcomes independently.
+`terrain.js` supplies bank heights, woodland foundations, tile flattening
+and sampled relief, including both exploration bands. `land-models.js` shares
+the seeded terrain and tree builders. A tree can contribute to the nine
+tiles around its origin. Each tree layer stores just its occupied bounding
+rectangle. The client and server resolve seam neighbors from the current
+world width and block order. The terrain and collision caches each retain
+up to eight sector maps. Nothing is added to saves. Landmark bases and posts
+are solid on both teams while floating gems remain visual. The yard fence
+switches at flag ownership changes and the renderer animates the transition.
+Sills and sockets stay in place. Road tint and grain remain decorative.
 
-The fixed equal-team match first diverged at tick 193. The row-8 sightline
-passes the end of the palisade at column 28. The old inclusive rectangle
-blocked it. Red now wins 1200–710, where teal previously won 1200–920.
-Both quick-suite seeds use the same camp layout. Solo teal and all three
-Journey profiles still won. No damage, spread or economy tuning was applied.
+Run `node --expose-gc collision-bench.mjs` for camp ticks, first touches on
+a densely wooded Journey sector, retained heap and buffer estimates, and a
+warm footprint and ray workload. Pass another checkout path to use the same
+driver there. On the development host, iteration 1b raised Timberwatch p95
+from 0.428 to 0.801 ms over 1,350 warm ticks. First tick went from 12.7 to
+13.9 ms. The 1,271-tile Journey sample retained about 14 MiB after GC.
+Tile first-touch p95 was 0.40 ms and ten warm footprints plus ten rays
+took 0.081 ms at p95. These are measurements on one machine, not limits.
+
+The fixed equal-team match changed from a 1200–710 red win in 1a to
+1201–1036 for red in 1b. Terrain changes muzzle and target heights and
+bots evaluate cover from the candidate tile's floor. Both seeds in
+`node balance/cli.mjs --suite quick --no-history` still produced solo teal
+wins and wins for all three Journey profiles. No balance parameters changed.
 
 ## Goal
 

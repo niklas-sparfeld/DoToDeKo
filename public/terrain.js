@@ -1,4 +1,5 @@
-import { W, H, WOODS, seededRandom, hashSeed } from './world.js'
+import { campFlatTile } from './cover-models.js'
+import { W, H, WOODS, START, END, x, y, yardClearing, localTree, seededRandom, hashSeed } from './world.js'
 
 // Every sector has a ground theme. The playable lane keeps the original
 // domain-warped meadow hills, ruins get a lower, hummocky forest floor and a
@@ -101,6 +102,11 @@ export function createLand(seed) {
     }
   }
   function tinted(value) {
+    // Collision never needs the colour lookup table.
+    let sample
+    return (x, z) => (sample ??= tintTable(value))(x, z)
+  }
+  function tintTable(value) {
     const margin = WOODS + 2, rate = 4
     const cols = Math.ceil((W + 2 * margin) * rate) + 1
     const rows = Math.ceil((H + 2 * margin) * rate) + 1
@@ -203,12 +209,36 @@ export function createLand(seed) {
   }
 }
 
-const lands = new WeakMap()
+const lands = new Map()
 export function landForMap(map) {
   let land = lands.get(map)
   if (!land) {
     land = createLand(map.seed)
+    if (lands.size >= 8) lands.delete(lands.keys().next().value)
     lands.set(map, land)
   }
   return land
+}
+
+export function flatGround(map, col, row) {
+  if (row < 0 || row >= H) return false
+  if (map.area === 'camp') return campFlatTile(col, row)
+  if (map.area === 'ruins') return row >= 8 && row <= 12
+  return map.area === 'forest' && map.depth === 7 && yardClearing(col, row)
+}
+
+// Wooded tiles have a single level foundation. Open terrain adds the grid
+// to the bank, except on cleared ground, tower beds and gate tiles.
+export function terrainBase(map, id) {
+  const bank = (map.elevation[id] ?? 0) * 8
+  if (!localTree(map, id)) return bank
+  const col = x(id), row = y(id)
+  if (flatGround(map, col, row)) return bank
+  const land = landForMap(map), theme = groundTheme(map.area)
+  return bank + (id >= W * H ? land.heightPoint(theme, col, row) : land.height(theme, col, row))
+}
+
+export function terrainGrid(map, id) {
+  if (id === START || id === END || localTree(map, id) || flatGround(map, x(id), y(id))) return null
+  return landForMap(map).tileGrid(groundTheme(map.area), x(id), y(id))
 }

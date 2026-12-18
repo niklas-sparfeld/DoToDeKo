@@ -1,3 +1,4 @@
+import { raycast } from './public/voxel-world.js'
 import { stepRifles } from './public/camp.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -152,7 +153,7 @@ test('Riflemen walk across Ember and Frost runes without jumping', () => {
     for (let n = 0; n < 30 && ranger.a < a + 0.7; n++) {
       assert.equal(act(g, { kind: 'campInput', input }, undefined, 2), undefined)
       step(g)
-      if (Math.round(ranger.a) === a) {
+      if (Math.abs(ranger.a - a) <= 0.3) {
         onRune = true
         runeZ = Math.max(runeZ, ranger.z)
       }
@@ -470,14 +471,22 @@ test('a raised barricade stops a Rifleman on foot and can be jumped over', () =>
   Object.assign(f, {
     ...station(cell(14, 13, g.width), g.width), z: 0, vz: 0, grounded: true, input: null,
   })
-  assert.equal(surface(g, 15, 13), yardBarricadeHeight)
+  assert.equal(surface(g, 15, 13), 23 / 32, 'upper rail')
+  assert.equal(surface(g, 15, 13.33), 26 / 32, 'post')
+  const shot = (b, z) => raycast(g, { a: 14.5, b, z }, { a: 15.5, b, z })
+  assert.equal(shot(13, 0.65), 14 / 32, 'rail stops the shot')
+  assert.equal(shot(13, 0.47), 14 / 32, 'diagonal brace stops the shot')
+  assert.equal(shot(13.18, 0.47), Infinity, 'gap beside the brace')
+  site.powered = false
+  assert.equal(shot(13, 0.65), Infinity)
+  site.powered = true
   assert.equal(surface(g, 14.5, 13), 0)
   for (let n = 0; n < 8; n++) {
     command(g, 'campInput', { input })
     step(g)
   }
   assert.ok(f.a < 14.85, 'grounded stride stops at the fence')
-  assert.equal(f.z, 0)
+  assert.equal(f.z, 3 / 32, 'standing on the wooden sill')
   let peak = 0
   for (let n = 0; n < 30 && f.a < 15.5; n++) {
     command(g, 'campInput', { input: { ...input, jump: n < 2 } })
@@ -592,8 +601,8 @@ test('rune corners stop grounded Riflemen, sight and rifle fire while the centre
   for (const type of [1, 3]) {
     const g = reach(7)
     command(g, 'deploy', { type: 'ranger' })
-    g.towers.push({ i: cell(12, 12, g.width), type, level: 2 })
-    const f = g.party[0], b = 12.3125
+    g.towers.push({ i: cell(12, 8, g.width), type, level: 2 })
+    const f = g.party[0], b = 8.3125
     const input = { yaw: Math.PI / 2, pitch: 0, forward: 1, right: 0, fire: false }
     Object.assign(f, { a: 11, b, z: 0, vz: 0, grounded: true })
     for (let i = 0; i < 8; i++) {
@@ -601,21 +610,21 @@ test('rune corners stop grounded Riflemen, sight and rifle fire while the centre
       step(g)
     }
     assert.ok(f.a > 11 && f.a < 11.5)
-    assert.equal(f.z, 0)
+    assert.equal(f.z, surface(g, f.a, f.b, 0.16))
     assert.equal(visible(g, f, { a: 13, b }), false)
-    assert.equal(visible(g, { a: 11, b: 12 }, { a: 13, b: 12 }), true)
+    assert.equal(visible(g, { a: 11, b: 8 }, { a: 13, b: 8 }), true)
     g.phase = 'play'
     const enemy = { task: 'bearer', a: 13, b, hp: 100, ready: Infinity }
     g.units = [enemy]
-    for (const row of [b, 12]) {
+    for (const row of [b, 8]) {
       f.b = enemy.b = row
       f.cooldown = 0
       command(g, 'campInput', { input: { ...input, forward: 0, fire: true } })
       stepRifles(g)
       const shot = g.light.shots.at(-1)
-      assert.equal(shot.hit, row === 12)
-      assert.equal(enemy.hp, row === 12 ? 60 : 100)
-      assert.equal(shot.to[0], row === 12 ? 13 - 0.16 : 12 - 14 / 32)
+      assert.equal(shot.hit, row === 8)
+      assert.equal(enemy.hp, row === 8 ? 60 : 100)
+      assert.equal(shot.to[0], row === 8 ? 13 - 0.16 : 12 - (type === 1 ? 15 : 14) / 32)
     }
   }
 })

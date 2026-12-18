@@ -765,17 +765,11 @@ export const yardBarricades = [
   { flag: 'C', name: 'East barricade', tiles: [[27, 8], [27, 9], [27, 10], [27, 11], [27, 12]] },
 ]
 export const yardBarricadeHeight = 0.8
-export const yardBarricadeThickness = 0.16
 const yardBarricadeStep = 0.55
 const yardBarricadeMap = new Map()
 for (const bar of yardBarricades) for (const [a, b] of bar.tiles) yardBarricadeMap.set(a * 64 + b, bar)
 export function yardBarricadeAt(a, b) {
   return yardBarricadeMap.get(a * 64 + b) ?? null
-}
-export function yardBarricadeCover(a, b) {
-  const col = Math.round(a), row = Math.round(b)
-  if (Math.abs(a - col) > yardBarricadeThickness) return null
-  return yardBarricadeAt(col, row)
 }
 // Overhead defenders visibly step over the narrow fence instead of clipping through it.
 export function yardBarricadeCrossing(a, b) {

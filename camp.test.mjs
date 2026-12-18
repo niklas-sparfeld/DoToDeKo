@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { fresh, depart, step, snapshotState, restoreState } from './public/game.js'
 import {
   capture, target, respawnTicks, flags, flagOwner, contested, surface,
-  crouchEye, contactMemory, deathMemory,
+  rifleRadius, crouchEye, contactMemory, deathMemory,
 } from './public/camp-map.js'
 import { onward, retreat } from './public/state.js'
 import { areaOf, W, sectorEnd, sectorStart, sectorWidth } from './public/world.js'
@@ -12,7 +12,7 @@ import { act } from './tests/helpers.mjs'
 
 const input = { yaw: -Math.PI / 2, pitch: 0, forward: 0, right: 0, fire: false }
 function battle(players = 1) {
-  const g = fresh('camp')
+  const g = fresh('camp', 1, 7)
   for (let player = 1; player <= players; player++)
     assert.equal(act(g, { kind: 'deploy', type: 'ranger' }, player), undefined)
   return g
@@ -62,7 +62,7 @@ test('idle rangers retreat to their team spawn point', () => {
   assert.equal(b.player, 2)
   assert.equal(a.hp, 100)
   assert.equal(a.respawn, 0)
-  assert.equal(a.z, 0)
+  assert.equal(a.z, surface(g, a.a, a.b, rifleRadius))
   assert.equal(a.grounded, true)
   assert.equal(a.cooldown, 0)
 })
@@ -204,7 +204,7 @@ test('bots split over all three flags and retreat from a losing fight', () => {
   const g = battle(1)
   step(g)
   assert.equal(new Set(g.camp.bots.map(f => f.plan?.index)).size, 3)
-  for (const f of [...g.party, ...g.camp.bots]) assert.equal(surface(g, f.a, f.b), 0)
+  for (const f of [...g.party, ...g.camp.bots]) assert.equal(f.z, surface(g, f.a, f.b, rifleRadius))
   const human = g.party[0]
   const bot = g.camp.bots.find(f => f.team === 1 && f.slot === 0)
   g.camp.bots = [bot]
@@ -239,7 +239,7 @@ test('a Ranger must jump onto a crate, can fire down and falls back to the groun
   assert.equal(enemy.hp, 60)
   walk(false)
   ticks(g, 20)
-  assert.equal(f.z, 0)
+  assert.equal(f.z, surface(g, f.a, f.b, rifleRadius))
   assert.equal(f.vz, 0)
 })
 
@@ -280,7 +280,7 @@ test('crouch and slow shorten the stride, steady moving aim and lower the eye li
   Object.assign(target, { a: 16, b: 10 })
   act(low, { kind: 'campInput', input: { yaw: -Math.PI / 2, pitch: 0, forward: 0, right: 0, fire: true, crouch: true } }, 1)
   step(low)
-  assert.ok(Math.abs(low.camp.shots.at(-1).from[1] - crouchEye) < 1e-9)
+  assert.ok(Math.abs(low.camp.shots.at(-1).from[1] - shooter.z - crouchEye) < 1e-9)
   assert.equal(target.hp, 60)
   const pass = battle(10), [top, hidden] = pass.party
   Object.assign(top, { a: 20, b: 10 })
@@ -439,7 +439,7 @@ test('a Rifleman can jump onto the stepped tent roof but cannot walk through its
   advance(false)
   ticks(g, 5)
   assert.ok(f.b > 6.5)
-  assert.equal(f.z, 0)
+  assert.equal(f.z, surface(g, f.a, f.b, rifleRadius))
   advance(true)
   ticks(g, 5)
   advance(false)
@@ -447,4 +447,15 @@ test('a Rifleman can jump onto the stepped tent roof but cannot walk through its
   assert.ok(f.b < 6.5 && f.b > 5)
   assert.ok(f.grounded)
   assert.ok(f.z > 0.6 && f.z < 1.5)
+})
+
+test('releasing crouch under a low branch waits for standing clearance', () => {
+  const g = battle(10), f = g.party[0]
+  Object.assign(f, { a: 4.375, b: 1, z: 1 / 32, crouch: true })
+  step(g)
+  assert.equal(f.crouch, true)
+  assert.equal(f.z, 1 / 32)
+  Object.assign(f, { a: 16, b: 7, z: 0 })
+  step(g)
+  assert.equal(f.crouch, false)
 })

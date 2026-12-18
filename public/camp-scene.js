@@ -2,7 +2,7 @@ import * as T from './vendor/three.module.min.js'
 import { Batch } from './voxels.js'
 import { flags, fires, radius, flagOwner, rangerEye, crouchEye, surface } from './camp-map.js'
 import { campModels, yardModels } from './cover-models.js'
-import { yardFires, yardBarricades } from './world.js'
+import { yardFires } from './world.js'
 import { pingColor, PING_TICKS } from './ping.js'
 
 const colors = [0x22e7ce, 0xff5142]
@@ -39,16 +39,9 @@ export function clearing(width) {
 
 export function yardCamp() {
   return geometry(box => {
-    yardModels(box)
-    for (const [a, b] of yardFires) drawFire(box, a, b)
-    // Reserved barricade strips: low wooden sills and sockets stay in place
-    // while the timber fence rises with the flag's signal.
-    for (const bar of yardBarricades) for (const [a, b] of bar.tiles) {
-      box(a, 0, b, 0.78, 0.07, 0.16, 0x5b3827)
-      box(a, 0, b, 0.16, 0.07, 0.78, 0x5b3827)
-      for (const side of [-1, 1])
-        box(a, 0.05, b + side * 0.33, 0.14, 0.12, 0.14, 0x76452c)
-    }
+    yardModels(box, () => {
+      for (const [a, b] of yardFires) drawFire(box, a, b)
+    })
   })
 }
 

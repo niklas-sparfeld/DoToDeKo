@@ -1,4 +1,3 @@
-import { W } from './world.js'
 import { raycast, topAt } from './voxel-world.js'
 import { flags, fires, cover, roof } from './cover-models.js'
 export { flags, fires, cover, roof }
@@ -20,19 +19,7 @@ export function campHeight(a, b) {
   return 0
 }
 
-// Tiles levelled by the camp road, flag rings, fires and cover. The camp
-// terrain is duplicated across both 31-tile blocks, so either copy being
-// cleared levels both copies of that tile column.
-export function campClearing(a, b) {
-  const road = Math.round(10 + 3 * Math.sin((a - 30.5) / 9))
-  if (Math.abs(b - road) <= 0.6) return true
-  if (flags.some(f => Math.hypot(a - f.a, b - f.b) <= 3.35)) return true
-  if (fires.some(([fa, fb]) => Math.hypot(a - fa, b - fb) <= 0.75)) return true
-  return cover.some(o => Math.abs(a - o.a) <= o.w / 2 && Math.abs(b - o.b) <= o.d / 2)
-}
-export function campFlatTile(col, row) {
-  return campClearing(col, row) || campClearing(col + W, row)
-}
+export { campClearing, campFlatTile } from './cover-models.js'
 
 export const flagOwner = flag => Math.abs(flag.progress) === capture ? Number(flag.progress < 0) : null
 export const contested = flag => flag.inside[0] > 0 && flag.inside[0] === flag.inside[1]

@@ -247,3 +247,37 @@ export function gate(b, keep) {
   b(-10, 40, 0, 8, 6, 26, charcoal)
   b(-10, 44, 0, 10, 8, 8, '#b85769')
 }
+
+export function landmarkModel(b, nexus, color) {
+  b(0, 0, 0, 36, 5, 36, '#45475a')
+  b(0, 5, 0, 32, 5, 32, '#b7b49c')
+  if (!nexus) {
+    b(0, 10, 0, 21, 27, 21, '#737485')
+    for (const side of [-1, 1]) {
+      for (const i of [-5, 5]) {
+        b(i, 17, side * 10, 2, 8, 2, '#302b30')
+        b(side * 10, 17, i, 2, 8, 2, '#302b30')
+      }
+    }
+    b(0, 27, 0, 23, 2, 23, '#55362a')
+    b(0, 29, 0, 22, 6, 22, color)
+    b(0, 35, 0, 25, 2, 25, '#e3b45e')
+    b(0, 37, 0, 29, 6, 29, '#c7bfa5')
+  }
+  for (const a of [-1, 1]) for (const d of [-1, 1]) {
+    const h = nexus ? 10 : 43
+    b(a * 12, h, d * 12, 6, 9, 6, '#ded5bb')
+    b(a * 12, h + 8, d * 12, 7, 2, 7, '#55362a')
+    b(a * 12, h + 10, d * 12, 4, 2, 4, '#e3b45e')
+  }
+}
+
+// Centred boxes in tiles, with optional rotation around the x axis.
+export function barricadeModel(block, height, lift = 1) {
+  const h = (height - 0.06) * lift
+  for (const side of [-1, 1])
+    block(side < 0 ? '#6b3f28' : '#7d4b2d', 0.06 + h * 0.5, side * 0.33, 0.16, h, 0.16)
+  block('#9a5c35', 0.06 + h * 0.34, 0, 0.12, 0.105, 0.94)
+  block('#8a4f2f', 0.06 + h * 0.78, 0, 0.12, 0.105, 0.94)
+  block('#6b3f28', 0.06 + h * 0.55, 0, 0.1, 0.1, h * 0.95, 0.62)
+}

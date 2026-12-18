@@ -1,7 +1,8 @@
-import { capture, radius, flags, flagOwner, contested, surface, eyeOf } from './camp-map.js'
+import { capture, radius, flags, flagOwner, contested, eyeOf } from './camp-map.js'
 import { drawCampMinimap, teamColors } from './camp-minimap.js'
 import { pingColor } from './ping.js'
-import { H } from './world.js'
+import { H, WOODS, worldCell } from './world.js'
+import { raycast } from './voxel-world.js'
 
 const $ = id => document.getElementById(id)
 const names = ['Teal', 'Red']
@@ -148,17 +149,15 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     const g = app.g
     const da = Math.sin(yaw), db = -Math.cos(yaw)
     const slope = Math.tan(pitch)
-    const eye = (me.z ?? 0) + eyeOf({ crouch: crouching() })
-    let last = null
-    for (let d = 0.15; d <= 48; d += 0.07) {
-      const a = me.a + da * d, b = me.b + db * d
-      if (a < 0 || a > g.width - 1 || b < 0 || b > H - 1) break
-      const ground = surface(g, a, b)
-      if (!Number.isFinite(ground)) break
-      last = [a, b]
-      if (eye + d * slope <= ground) return last
-    }
-    return last ?? [me.a, me.b]
+    const z = (me.z ?? 0) + eyeOf({ crouch: crouching() || me.crouch })
+    const hit = raycast(g, { a: me.a, b: me.b, z },
+      { a: me.a + da * 48, b: me.b + db * 48, z: z + slope * 48 })
+    // Back off 0.01 tile at the edge of a trail so the
+    // rounded ping stays on the playable side of the boundary.
+    const d = Math.max(0, Math.min(1, hit) * 48 - 0.01)
+    const a = Math.max(0, Math.min(g.width - 1, me.a + da * d))
+    const b = Math.max(-WOODS, Math.min(H - 1 + WOODS, me.b + db * d))
+    return worldCell(g, a, b) == null ? [me.a, me.b] : [a, b]
   }
   function placePing() {
     const [a, b] = pingPoint()
@@ -327,7 +326,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     // Interpolate server positions between 20 Hz snapshots. Mouse look stays immediate.
     const blend = Math.max(0, Math.min(1, (now - received) / 50))
     const pos = axis => from[axis] + (me[axis] - from[axis]) * blend
-    return { actor: me, yaw, pitch, a: pos('a'), b: pos('b'), z: pos('z'), crouch, slow }
+    return { actor: me, yaw, pitch, a: pos('a'), b: pos('b'), z: pos('z'), crouch: crouch || me.crouch, slow }
   }
   return { update, controls, togglePing }
 }

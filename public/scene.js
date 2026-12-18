@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js'
 import { Batch, body, itemModel, limb } from './voxels.js'
-import { tower, towerScale } from './voxel-models.js'
+import { tower, towerScale, landmarkModel, barricadeModel } from './voxel-models.js'
 import { weaponEffects } from './effects.js'
 import { hearths, flagBattle } from './light.js'
 import { ruinGeometry, ruinMaterial } from './ruins.js'
@@ -464,29 +464,7 @@ export function battlefield(canvas) {
   function landmark(u, friendly, time) {
     const color = friendly ? '#3efae5' : '#ff485f'
     const nexus = u.structure === 'Nexus'
-    const base = model(u.structure + color, b => {
-      b(0, 0, 0, 36, 5, 36, '#45475a')
-      b(0, 5, 0, 32, 5, 32, '#b7b49c')
-      if (!nexus) {
-        b(0, 10, 0, 21, 27, 21, '#737485')
-        for (const side of [-1, 1]) {
-          for (const i of [-5, 5]) {
-            b(i, 17, side * 10, 2, 8, 2, '#302b30')
-            b(side * 10, 17, i, 2, 8, 2, '#302b30')
-          }
-        }
-        b(0, 27, 0, 23, 2, 23, '#55362a')
-        b(0, 29, 0, 22, 6, 22, color)
-        b(0, 35, 0, 25, 2, 25, '#e3b45e')
-        b(0, 37, 0, 29, 6, 29, '#c7bfa5')
-      }
-      for (const a of [-1, 1]) for (const d of [-1, 1]) {
-        const h = nexus ? 10 : 43
-        b(a * 12, h, d * 12, 6, 9, 6, '#ded5bb')
-        b(a * 12, h + 8, d * 12, 7, 2, 7, '#55362a')
-        b(a * 12, h + 10, d * 12, 4, 2, 4, '#e3b45e')
-      }
-    })
+    const base = model(u.structure + color, b => landmarkModel(b, nexus, color))
     put(base, lit, u.a, 0, u.b)
     const size = nexus ? 0.59 : 0.24
     const gem = put(pixel, paint(color), u.a, (nexus ? 1 : 1.65) + Math.sin(time * 3) * 0.05, u.b, size, size, size)
@@ -639,15 +617,10 @@ export function battlefield(canvas) {
         lift += Math.sign(target - lift) * Math.min(Math.abs(target - lift), dt * 4)
         barricadeLift.set(bar.flag, lift)
         if (lift <= 0.02) continue
-        const h = (yardBarricadeHeight - 0.06) * lift
         for (const [a, b] of bar.tiles) {
-          for (const side of [-1, 1])
-            block(side < 0 ? '#6b3f28' : '#7d4b2d', off + a, 0.06 + h * 0.5, b + side * 0.33,
-              0.16, h, 0.16)
-          block('#9a5c35', off + a, 0.06 + h * 0.34, b, 0.12, 0.105, 0.94)
-          block('#8a4f2f', off + a, 0.06 + h * 0.78, b, 0.12, 0.105, 0.94)
-          const brace = block('#6b3f28', off + a, 0.06 + h * 0.55, b, 0.1, 0.1, h * 0.95)
-          brace.rotation.x = 0.62
+          barricadeModel((color, y, z, w, height, d, angle = 0) => {
+            block(color, off + a, y, b + z, w, height, d).rotation.x = angle
+          }, yardBarricadeHeight, lift)
         }
       }
     }

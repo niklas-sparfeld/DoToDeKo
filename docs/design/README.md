@@ -8,7 +8,7 @@
 
 ## Playable designs and their history
 
-- [Voxel-authoritative collision and projectiles](voxel-collision.md) covers playable Rifleman collision and sight against towers and camp cover, plus planned terrain, overhead movement and combat work.
+- [Voxel-authoritative collision and projectiles](voxel-collision.md) covers playable Rifleman collision and sight against terrain, trees, towers, cover and lane landmarks, plus planned overhead movement and combat work.
 - [Exploration and hidden forest trails](exploration.md) records the first playable pass on forest paths and caches.
 - [Inventory and ground items](inventory.md) records the 2×2 per-hero inventory, drag-and-drop ground piles/handover, 3D ground-item presentation and active/consumable hooks.
 - [The last light](last-light.md) covers the route beyond Timberwatch and ideas for what comes next.

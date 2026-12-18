@@ -1,10 +1,10 @@
 import { moveBody, raycast, topAt } from './voxel-world.js'
 import { botMove } from './camp-ai.js'
-import { cell } from './world.js'
+import { cell, worldCell } from './world.js'
 import { creditKill } from './stats.js'
 import {
   flags, flagOwner, contested, radius, target, capture, respawnTicks, rifleRadius,
-  eyeOf, heightOf, visible, sight, contactMemory, deathMemory,
+  eyeOf, heightOf, rangerHeight, visible, sight, contactMemory, deathMemory,
 } from './camp-map.js'
 export { capture, target, respawnTicks } from './camp-map.js'
 
@@ -13,7 +13,7 @@ function spawn(g, f) {
   const a = 30.5 + 25.5 * sign, b = 10 + [0, -3, 3, -1.5, 1.5][f.slot] * sign
   const i = cell(a, b, g.width)
   Object.assign(f, {
-    type: 'ranger', used: 0, active: true, a, b, i, to: i, z: 0, vz: 0, grounded: true,
+    type: 'ranger', used: 0, active: true, a, b, i, to: i, z: topAt(g, a, b, rifleRadius), vz: 0, grounded: true,
     hp: 100, respawn: 0, hurt: null, plan: null, yaw: -sign * Math.PI / 2, pitch: 0, cooldown: 0, input: null,
     crouch: false, slow: false, moving: false,
   })
@@ -96,16 +96,18 @@ function move(g, f, c, fighters) {
   return { da: (s * forward + k * right) * speed, db: (s * right - k * forward) * speed, fire, jump, crouch, slow }
 }
 
-function travel(g, f, { da, db, jump }) {
+function travel(g, f, { da, db, jump, crouch: orderCrouch }) {
   if (jump && f.grounded) f.vz = 0.23
   f.vz -= 0.023
-  const z = f.z + f.vz
-  const ground = moveBody(g, f, da, db, z, rifleRadius, heightOf(f))
-  // Follow single-voxel steps down without an airborne tick on the lip.
-  f.grounded = z <= ground || (f.grounded && f.vz <= 0 && f.z - ground <= 1 / 32)
+  if (f.crouch && !orderCrouch && topAt(g, f.a, f.b, rifleRadius, f.z + rangerHeight) <= f.z)
+    f.crouch = false
+  if (orderCrouch) f.crouch = true
+  const { ground, z } = moveBody(g, f, da, db, f.z + f.vz, rifleRadius, heightOf(f))
+  // Follow terrain steps down without an airborne tick on the lip.
+  f.grounded = z <= ground || (f.grounded && f.vz <= 0 && f.z - ground <= 0.16)
   f.z = f.grounded ? ground : z
   if (f.grounded) f.vz = 0
-  f.i = f.to = cell(f.a, f.b, g.width)
+  f.i = f.to = worldCell(g, f.a, f.b)
 }
 
 function shoot(g, fighters, f) {
@@ -182,7 +184,6 @@ export function stepRifles(g) {
   }
   for (const f of teal) {
     const order = move(g, f, l, teal)
-    f.crouch = order.crouch
     f.slow = order.slow
     travel(g, f, order)
     if (f.cooldown) f.cooldown--
@@ -262,7 +263,6 @@ export function stepCamp(g) {
     // Break contact to recover. Humans and bots follow the same rule.
     if (f.hp < 100 && c.time - f.hurt >= 60) f.hp++
     const order = move(g, f, c, fighters)
-    f.crouch = !!order.crouch
     f.slow = !!order.slow
     const a0 = f.a, b0 = f.b
     travel(g, f, order)

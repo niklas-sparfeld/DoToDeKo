@@ -208,10 +208,10 @@ test('scenario matrix rotates policies, includes spend-all profiles and the long
   const evenCamp = longJobs.find((job) => job.scenario === 'camp:even')
   assert.equal(evenCamp.players.length, 2)
   const even = runMatch(evenCamp)
-  // The voxel palisade leaves the row-8 sightline open at its end.
+  // Camp relief changes muzzle heights and which shots clear cover.
   // Red wins the fixed equal-team match. Solo and Journey still require teal wins.
   assert.equal(even.outcome, 'loss')
-  assert.deepEqual(even.camp.score, [710, 1200])
+  assert.deepEqual(even.camp.score, [1036, 1201])
   assert.equal(even.party.length, 2)
   for (const [suite, size] of [['3p', 3], ['4p', 4], ['5p', 5]]) {
     const jobs = buildJobs(suite, { seeds: [1, 2], difficulty: 'easy' })

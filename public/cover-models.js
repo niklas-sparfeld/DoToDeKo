@@ -1,4 +1,4 @@
-import { W, yardCover } from './world.js'
+import { W, yardCover, yardBarricades } from './world.js'
 import { random } from './voxel-models.js'
 
 const timber = 0x825032, iron = 0x344055
@@ -69,7 +69,30 @@ export function campModels(width, solid, detail = () => {}) {
   }
 }
 
-export function yardModels(solid) {
+export function yardModels(solid, fires = () => {}) {
   const rand = random(911)
   for (const o of yardCover) drawCover(solid, o, rand)
+  fires()
+  // Reserved barricade strips: low wooden sills and sockets stay in place
+  // while the timber fence rises with the flag's signal.
+  for (const bar of yardBarricades) for (const [a, b] of bar.tiles) {
+    solid(a, 0, b, 0.78, 0.07, 0.16, 0x5b3827)
+    solid(a, 0, b, 0.16, 0.07, 0.78, 0x5b3827)
+    for (const side of [-1, 1])
+      solid(a, 0.05, b + side * 0.33, 0.14, 0.12, 0.14, 0x76452c)
+  }
+}
+
+// Tiles levelled by the camp road, flag rings, fires and cover. The camp
+// terrain is duplicated across both 31-tile blocks, so either copy being
+// cleared levels both copies of that tile column.
+export function campClearing(a, b) {
+  const road = Math.round(10 + 3 * Math.sin((a - 30.5) / 9))
+  if (Math.abs(b - road) <= 0.6) return true
+  if (flags.some(f => Math.hypot(a - f.a, b - f.b) <= 3.35)) return true
+  if (fires.some(([fa, fb]) => Math.hypot(a - fa, b - fb) <= 0.75)) return true
+  return cover.some(o => Math.abs(a - o.a) <= o.w / 2 && Math.abs(b - o.b) <= o.d / 2)
+}
+export function campFlatTile(col, row) {
+  return campClearing(col, row) || campClearing(col + W, row)
 }

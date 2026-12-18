@@ -1,5 +1,6 @@
 import { W, H } from './world.js'
-import { surface, rifleRadius, flagOwner, radius, visible } from './camp-map.js'
+import { campOpen, topAt } from './voxel-world.js'
+import { rangerHeight, rifleRadius, flagOwner, radius, visible } from './camp-map.js'
 
 const width = 2 * W
 const distance = (a, b) => Math.hypot(a.a - b.a, a.b - b.b)
@@ -12,7 +13,7 @@ function navigation(g) {
   if (maps.has(g.camp)) return maps.get(g.camp)
   const open = Array.from({ length: width * H }, (_, i) => {
     const { a, b } = point(i)
-    return b >= 3 && b <= 17 && !surface(g, a, b, rifleRadius)
+    return b >= 3 && b <= 17 && campOpen(g, a, b, rifleRadius, rangerHeight)
   })
   const graph = open.map((clear, i) => {
     const edges = []
@@ -60,6 +61,7 @@ function route(g, f, allies, flag, threat, retreat, hold) {
     const i = queue[k], p = point(i), walk = distance(f, p), range = distance(flag, p)
     if (retreat && walk > 6) continue
     if (retreat || range <= radius) {
+      if (threat) p.z = topAt(g, p.a, p.b, rifleRadius, rangerHeight + 2 / 32)
       const exposed = threat && visible(g, p, threat)
       const crowded = allies.some(u => distance(p, u) < 1.15)
       const nearCover = graph[i].length < 8
