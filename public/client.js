@@ -94,8 +94,19 @@ function resize() {
   map.width = strategicCanvas.width = view.w = innerWidth
   map.height = strategicCanvas.height = view.h = innerHeight
 }
-resize()
-window.onresize = resize
+function syncViewport() {
+  resize()
+  const vv = window.visualViewport
+  const height = vv?.height ?? innerHeight
+  const top = vv?.offsetTop ?? 0
+  document.documentElement.style.setProperty('--app-height', height + 'px')
+  document.documentElement.style.setProperty('--keyboard-inset', Math.max(0, innerHeight - height - top) + 'px')
+}
+syncViewport()
+window.addEventListener('resize', syncViewport)
+window.addEventListener('orientationchange', syncViewport)
+window.visualViewport?.addEventListener('resize', syncViewport)
+window.visualViewport?.addEventListener('scroll', syncViewport)
 // Start 50° above the ground, 15° off a side view of the lane.
 view.rotate(-Math.PI / 6, 50 * Math.PI / 180)
 view.z = Math.min(2.5, Math.max(1.35, innerWidth / 565))

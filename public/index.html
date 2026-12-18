@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Bramblewatch</title>
   <script>
     // Capture across the whole game, including overlays, before the client loads.
@@ -17,17 +17,17 @@
     <div class="panel resources" aria-label="Resources">
       <div class="purse">
         <span id="treasury" title="Shared gold"><b class="coin"></b><em id="gold">80</em><small>gold</small></span>
-        <span id="builds" title="Personal building slots used" hidden><em id="charges">0/10</em><small>buildings</small></span>
+        <span id="builds" title="Personal building slots used" hidden><svg class="slot-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="2"/></svg><em id="charges">0/10</em><small>buildings</small></span>
       </div>
       <small id="players" title="Tab · Player stats dashboard">Connecting…</small>
     </div>
     <div class="panel wave">
       <div><strong id="phase">Planning</strong><small id="count">Waiting for wave</small></div>
-      <button id="startWave" disabled>Start next wave now</button>
+      <button id="startWave" disabled><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg><span class="btn-label">Start next wave now</span></button>
     </div>
     <div class="panel stats">
       <span title="Keep health"><b>♥</b> <em id="hp">5</em><i id="hearts">/5</i></span
-      ><button id="role" disabled>H · Play Rowan</button><button id="fullscreen" hidden title="Toggle fullscreen · click the battlefield to capture the mouse">Fullscreen</button><button id="menuButton" disabled>Menu ▾</button><button id="help" aria-label="How to play">?</button>
+      ><button id="role" disabled aria-keyshortcuts="H" aria-label="Change role · H"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4" fill="currentColor"/><path d="M4 21c.4-5 3.6-8 8-8s7.6 3 8 8z" fill="currentColor"/></svg><span id="roleLabel">Play Rowan</span><kbd>H</kbd></button><button id="fullscreen" hidden title="Toggle fullscreen · click the battlefield to capture the mouse">Fullscreen</button><button id="menuButton" disabled aria-label="Menu"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span class="btn-label">Menu</span></button><button id="help" aria-label="How to play">?</button>
     </div>
   </header>
   <div class="top-center">
@@ -45,11 +45,12 @@
   <div class="hud-left">
     <section id="chat" aria-label="Global chat">
       <div id="chatLog" role="log" aria-label="Global messages"></div>
-      <button id="chatOpen" type="button" aria-keyshortcuts="Enter">Global chat <kbd>Enter</kbd></button>
+      <button id="chatOpen" type="button" aria-keyshortcuts="Enter" aria-label="Global chat"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Chat</span><kbd>Enter</kbd></button>
       <form id="chatForm" hidden>
         <label for="chatInput">All</label>
-        <input id="chatInput" autocomplete="off" maxlength="280" placeholder="Lobby and all runs" />
+        <input id="chatInput" aria-label="Chat message" autocomplete="off" maxlength="280" placeholder="Lobby and all runs" />
         <button type="submit">Send</button>
+        <button id="chatClose" type="button" aria-label="Close chat">×</button>
       </form>
       <div id="chatStatus" role="status"></div>
     </section>
@@ -119,7 +120,7 @@
     <canvas id="route" width="480" height="50" hidden aria-label="Drag to pan across the journey" title="Drag to pan across the journey"></canvas>
     <canvas id="mini" width="480" height="240" aria-label="Local map around you · drag to pan, scroll to zoom, middle-drag to rotate" title="Drag to look around · Scroll to zoom · Middle-drag to rotate and tilt · Double-click to reset"></canvas>
     <small id="miniLegend" hidden><i class="you"></i>Teammates <i class="foe"></i>Spotted <b class="lost">?</b> Lost <b class="dead">×</b> Fallen</small>
-    <button id="ping" type="button" aria-keyshortcuts="Alt+F" title="Ping a location for your team · Alt+F then click the map">
+    <button id="ping" type="button" aria-keyshortcuts="Alt+F" aria-label="Ping a location for your team" title="Ping a location for your team · Alt+F then click the map">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M5 3h2v18H5z" fill="#ffe6a3" />
         <path d="M8 4l11 3-11 4z" fill="currentColor" stroke="#102028" stroke-width="1.5" stroke-linejoin="round" />
@@ -131,6 +132,9 @@
   <div id="paused" hidden><strong>Paused</strong><small>Game frozen for everyone · Open Menu to resume</small></div>
   <dialog>
     <h2>How to play</h2>
+    <p class="touch-help">
+      Touch controls: drag the battlefield to pan and pinch to zoom. Tap the ground to move or attack, tap an enemy to chase it, or arm a skill and tap the map to cast. Tap an armed tower or skill again to cancel. Tap a tower, skill or item to see its details. On the minimap, drag to pan, pinch to zoom, twist with two fingers to rotate and tilt, and double-tap to reset. In Timberwatch use the movement pad, drag the view to aim, and use the on-screen Fire, Jump, Reload and skill buttons.
+    </p>
     <p>
       Drag the field or minimap, move to a screen edge or use arrow keys to pan. The minimap shows the whole area you are in and follows your character; scroll over it to zoom, drag the middle mouse button on it to rotate and tilt, or double-click it to reset. Scroll the battlefield all the way out to turn it into the voxel world overview map and back in to return; hover a world on the overview for its name. Hold the middle mouse button and drag sideways to rotate or up and down to tilt. Scroll to zoom. Press
       Escape to cancel targeting.
@@ -210,7 +214,7 @@
         <div id="chapter"></div>
         <h2 id="zone"></h2>
       </div>
-      <p id="objective"></p>
+      <section id="objective" class="objective-card" aria-label="Current objective" hidden></section>
     </div>
     <div id="respawn" hidden>
       <div class="respawn-copy"><span id="respawnLabel">Respawning as</span><strong id="respawnName"></strong></div>
@@ -338,7 +342,7 @@
     <button id="jump">Jump</button>
     <button id="trigger">Fire</button>
     <button id="weaponHud" type="button" title="R · Reload AK-47" aria-label="Reload AK-47">
-      <kbd>R</kbd><strong>AK-47</strong><span><b id="ammoCount">30</b><small>/30</small></span><em id="weaponState"></em>
+      <span class="reload-glyph" aria-hidden="true">↻</span><kbd>R</kbd><strong>AK-47</strong><span><b id="ammoCount">30</b><small>/30</small></span><em id="weaponState"></em>
     </button>
     <div id="campSkills" aria-label="Rifleman skills">
       <button id="skillMine" type="button" title="Q · Trip Mine — 20 damage and a 2-tile push" aria-label="Trip Mine (Q)">

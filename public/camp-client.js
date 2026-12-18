@@ -245,15 +245,22 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     if (playing()) reload = true
   }
   const pad = $('touchPad')
+  function movePad(e) {
+    const rect = pad.getBoundingClientRect()
+    const centerX = rect.left + rect.width / 2
+    const centerY = rect.top + rect.height / 2
+    const radius = Math.max(18, rect.width * 0.38)
+    right = clamp((e.clientX - centerX) / radius)
+    forward = clamp((centerY - e.clientY) / radius)
+  }
   pad.onpointerdown = e => {
+    e.preventDefault()
     pad.setPointerCapture(e.pointerId)
-    pad.onpointermove(e)
+    movePad(e)
   }
   pad.onpointermove = e => {
     if (!pad.hasPointerCapture(e.pointerId)) return
-    const rect = pad.getBoundingClientRect()
-    right = clamp((e.clientX - rect.left - 50) / 35)
-    forward = clamp((rect.top + 50 - e.clientY) / 35)
+    movePad(e)
   }
   pad.onlostpointercapture = () => { right = forward = 0 }
   function up(e) {

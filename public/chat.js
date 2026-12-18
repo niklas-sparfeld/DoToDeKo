@@ -2,7 +2,7 @@ const $ = id => document.getElementById(id)
 
 export function createChat(app, profile) {
   const panel = $('chat'), log = $('chatLog'), form = $('chatForm')
-  const input = $('chatInput'), button = $('chatOpen'), status = $('chatStatus')
+  const input = $('chatInput'), button = $('chatOpen'), status = $('chatStatus'), closeButton = $('chatClose')
   const hud = panel.parentElement
   const clock = new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
   const bottom = () => { log.scrollTop = log.scrollHeight }
@@ -86,6 +86,7 @@ export function createChat(app, profile) {
   for (const dialog of document.querySelectorAll('dialog:not(#profile)'))
     observer.observe(dialog, { attributes: true, attributeFilter: ['open'] })
 
+  closeButton.onclick = () => close()
   button.onclick = () => {
     app.keys.clear()
     app.arrows.clear()
@@ -112,7 +113,7 @@ export function createChat(app, profile) {
       status.textContent = ''
     } catch {
       if (!input.value) input.value = text
-      status.textContent = 'Message failed. Press Enter to retry.'
+      status.textContent = 'Message failed. Try again.'
     }
   }
   window.addEventListener('pointerdown', event => {

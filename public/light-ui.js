@@ -10,20 +10,26 @@ const roads = {
   east: ['The Reed Beds', 'A longer ferry escort through the flood. Crews will learn to repair allied structures.'],
 }
 
+function startLabel(start, text) {
+  const label = start.querySelector?.('.btn-label')
+  if (label) label.textContent = text
+  else start.textContent = text
+}
+
 export function lightHud(g, start, phase, count, threats) {
   const l = g.light, plan = g.phase === 'plan', t = plan ? 0 : g.tick - g.waveStart
   const reason = lightReady(g)
   start.hidden = !plan
   start.disabled ||= !!reason && !g.gates
-  start.textContent = 'Ready'
+  startLabel(start, 'Ready')
   start.title = reason || 'Start when the party is ready'
   phase.textContent = rules.journal[g.depth - 1].title
   count.textContent = plan ? 'Plan · H to switch' : currentWave(g).name
   let hint = rules.journal[g.depth - 1].hint
   if (g.gates) {
     const home = g.depth === 5
-    start.textContent = home && !g.outing ? 'Scout roads' : 'Return to Timberwatch'
-    start.title = start.textContent
+    startLabel(start, home && !g.outing ? 'Scout roads' : 'Return to Timberwatch')
+    start.title = start.textContent.trim() || (home && !g.outing ? 'Scout roads' : 'Return to Timberwatch')
     count.textContent = g.outing ? roads[g.outing][0] : 'Both gates open'
     hint = g.outing ? roads[g.outing][1] + ' · Expedition preview' : home ? 'Scout both roads before setting out.' : 'The chains have fallen · J to read the final page'
   } else if (g.depth === 6) {

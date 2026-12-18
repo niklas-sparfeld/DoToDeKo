@@ -25,16 +25,31 @@ export const actionKeys = 'qwer'
 // Builds and updates all in-game HUD controls from the latest snapshot.
 export function createHud(app, { send, toast, help, draft, drafting, openDraft, togglePing, itemDrag }) {
   const ended = () => app.g.phase === 'lost'
+  const touchUi = () => matchMedia('(hover: none), (pointer: coarse)').matches
   $('ping').onclick = () => togglePing?.()
-  let tip = null
+  let tip = null, tipPinned = false
   let selectedItem = null
   let inventoryKey = ''
   let inventoryViews = []
   let inventoryHeroKey = ''
   function hideTip() {
     tip = null
+    tipPinned = false
     $('tooltip').hidden = true
   }
+  function pinTip(next) {
+    if (!next) return hideTip()
+    tip = next
+    tipPinned = true
+    paintTip(true)
+  }
+  // Tapping a control pins its card on touch; tapping the battlefield or another HUD area dismisses it.
+  document.addEventListener('pointerdown', (event) => {
+    if (!tipPinned) return
+    const target = event.target
+    if (target instanceof Element && target.closest('#tools, #towers, #itemSlots, #itemActions, #tooltip')) return
+    hideTip()
+  }, true)
   function paintTip(show = false) {
     if (!tip || !app.g) return
     const hero = app.g.hero
@@ -57,7 +72,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   }
   function showTip(next) {
     tip = next
-    paintTip(true)
+    if (!tipPinned) paintTip(true)
   }
   for (const [id, name] of [['speedIcon', 'delay'], ['rangeIcon', 'range'], ['armorIcon', 'armor']]) {
     $(id).innerHTML = statIconMarkup(name)
@@ -85,13 +100,22 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       }
       button.onclick = e => {
         if (e.altKey || button.disabled) return
+        if (touchUi() && app.tool === slot) {
+          app.tool = 'move'
+          hideTip()
+          update()
+          return
+        }
         app.tool = slot
         update()
+        if (touchUi()) pinTip({ kind: 'skill', slot })
       }
       wrap.onpointerenter = () => {
-        if (app.g?.hero) showTip({ kind: 'skill', slot })
+        if (!touchUi() && app.g?.hero) showTip({ kind: 'skill', slot })
       }
-      wrap.onpointerleave = hideTip
+      wrap.onpointerleave = () => {
+        if (!touchUi() && !tipPinned) hideTip()
+      }
       const learn = document.createElement('button')
       learn.id = 'learn' + slot
       learn.className = 'learn'
@@ -126,9 +150,22 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         tower.levels[0].cost +
         'g</small>'
       button.style.color = tower.color
-      button.onclick = () => select(index)
-      button.onpointerenter = () => showTip({ kind: 'tower', index })
-      button.onpointerleave = hideTip
+      button.onclick = () => {
+        if (touchUi() && app.tool === 'build' && app.type === index) {
+          app.tool = null
+          hideTip()
+          update()
+          return
+        }
+        select(index)
+        if (touchUi() && app.tool === 'build') pinTip({ kind: 'tower', index })
+      }
+      button.onpointerenter = () => {
+        if (!touchUi()) showTip({ kind: 'tower', index })
+      }
+      button.onpointerleave = () => {
+        if (!touchUi() && !tipPinned) hideTip()
+      }
       $('towers').append(button)
     })
   }
@@ -252,10 +289,11 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         button.type = 'button'
         button.className = 'item-slot' + (entry ? '' : ' empty')
         button.dataset.slot = String(slot)
+        button.dataset.key = String(slot + 1)
         button.setAttribute('aria-pressed', String(selectedItem === slot))
         if (entry) {
           button.style.setProperty('--item-color', itemTint(entry))
-          button.setAttribute('aria-label', `Slot ${slot + 1}: ${entry.name}. ${itemKind(entry)}. Click to select, or drag to the ground or a nearby hero.`)
+          button.setAttribute('aria-label', `Slot ${slot + 1}: ${entry.name}. ${itemKind(entry)}. Select, or drag to the ground or a nearby hero.`)
           const icon = document.createElement('span')
           icon.className = 'item-icon'
           icon.innerHTML = svgWrap(itemIcons[itemIconKey(entry)])
@@ -268,9 +306,14 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
           button.onclick = () => {
             if (itemDrag?.consumeClick?.()) return
             selectItem(slot)
+            if (touchUi()) pinTip({ kind: 'item', slot })
           }
-          button.onpointerenter = () => showTip({ kind: 'item', slot })
-          button.onpointerleave = hideTip
+          button.onpointerenter = () => {
+            if (!touchUi()) showTip({ kind: 'item', slot })
+          }
+          button.onpointerleave = () => {
+            if (!touchUi() && !tipPinned) hideTip()
+          }
         } else {
           button.disabled = true
           button.setAttribute('aria-label', `Slot ${slot + 1}: empty.`)
@@ -295,8 +338,12 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         use.append(useKey)
         use.disabled = !online || !alive || (kind === 'active' && (h.itemCool?.[selectedItem] ?? 0) > 0)
         use.onclick = useSelectedItem
-        use.onpointerenter = () => showTip({ kind: 'item', slot: selectedItem })
-        use.onpointerleave = hideTip
+        use.onpointerenter = () => {
+          if (!touchUi()) showTip({ kind: 'item', slot: selectedItem })
+        }
+        use.onpointerleave = () => {
+          if (!touchUi() && !tipPinned) hideTip()
+        }
         actions.append(use)
       }
     }
@@ -377,7 +424,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       ? g.mode === 'journey' ? 'Retry from the last revealed area' : 'Start a fresh run'
       : g.phase === 'play' ? 'A wave is already in progress'
       : 'Skip the countdown and start the next wave now'
-    start.textContent = ended() ? 'Play again' : 'Start next wave now'
+    const startLabel = start.querySelector('.btn-label')
+    if (startLabel) startLabel.textContent = ended() ? 'Play again' : 'Start next wave now'
+    else start.textContent = ended() ? 'Play again' : 'Start next wave now'
     if (g.light && !ended()) lightHud(g, start, $('phase'), $('count'), $('threats'))
   }
 
@@ -613,11 +662,16 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       learn.setAttribute('aria-label', (rank ? 'Upgrade ' : 'Learn ') + base.name + ' (' + key + ')')
     }
     $('tools').setAttribute('aria-label', name + ' commands')
-    $('role').disabled = !online || ended() || (!!g.camp && g.camp.winner != null)
-    $('role').textContent = !h.active ? 'H · Deploy'
-      : h.respawn < 0 ? 'H · Choose character'
-      : h.respawn ? 'H · Returning ' + Math.ceil(h.respawn / 20) + 's'
-      : 'H · Change role'
+    const roleButton = $('role')
+    roleButton.disabled = !online || ended() || (!!g.camp && g.camp.winner != null)
+    const roleText = !h.active ? 'Deploy'
+      : h.respawn < 0 ? 'Choose character'
+      : h.respawn ? 'Returning ' + Math.ceil(h.respawn / 20) + 's'
+      : 'Change role'
+    const roleLabel = $('roleLabel')
+    if (roleLabel) roleLabel.textContent = roleText
+    else roleButton.textContent = roleText
+    roleButton.setAttribute('aria-label', roleText + ' · H')
     if (tip && !$('tooltip').hidden) paintTip()
   }
 

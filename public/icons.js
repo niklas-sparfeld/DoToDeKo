@@ -1,3 +1,14 @@
+// Objective briefing glyphs. Strokes use currentColor so the card tone can
+// recolor the whole mark without swapping assets.
+export const objectiveIcons = {
+  flag: '<path d="M6 21V3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 4.5h10.5l-2.4 4 2.4 4H7z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="6" cy="21" r="1.4" fill="currentColor"/>',
+  path: '<path d="M4.5 20c2.2-4 5.5-3.2 6.5-7s-2.2-5 1-8 5.8-1.2 7.5-1.2" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-dasharray="2.5 2.6"/><circle cx="4.5" cy="20" r="1.7" fill="currentColor"/><path d="M19.5 2.5l1.8 1.8-1.8 1.8-1.8-1.8z" fill="currentColor"/>',
+  tower: '<path d="M4 21h16M8 21V9.5h8V21M6.5 9.5h11L16 5.5H8zM10 5.5V2.5h4v3M11 21v-5h2v5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+  shield: '<path d="M12 2.2l7.6 2.8v6c0 4.6-3.4 7.6-7.6 10.1-4.2-2.5-7.6-5.5-7.6-10.1v-6z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M8.7 11.8l2.3 2.3 4.4-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  flame: '<path d="M12.4 2.2c.7 4 4.8 5.5 4.8 10.4a5.2 5.2 0 0 1-10.4 0c0-2.1 1.1-3.3 2.4-4.3.1 2 1 2.9 2 3.1-.2-4.1 1.2-6.3 1.2-9.2z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M12 14.2c1.1 1.4 1.8 2.2 1.8 3.3a1.8 1.8 0 0 1-3.6 0c0-1.1.8-1.9 1.8-3.3z" fill="currentColor"/>',
+  compass: '<circle cx="12" cy="12" r="8.7" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M15.6 8.4l-2 5.2-5.2 2 2-5.2z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><circle cx="12" cy="12" r="1" fill="#101920"/>',
+  check: '<circle cx="12" cy="12" r="8.8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7.4 12.5l3 3 6.1-7.1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+}
 // Shared inline SVG art for HUD controls, tooltips and stat cells.
 export const skillIcons = {
   bolt: '<path fill="#80ffeb" d="M1 22L14 7l-4-1L23 1l-5 13-1-5z"/><path fill="#fff" d="M3 19L21 3 6 19z"/>',

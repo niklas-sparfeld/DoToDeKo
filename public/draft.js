@@ -3,17 +3,130 @@ import { rules, heroStats, ranger, itemTint, INVENTORY_SIZE } from './config.js'
 import { statGrid } from './statView.js'
 import { playerName, renderPlayerList } from './roster.js'
 import { pingColor } from './ping.js'
-import { itemIcons, itemIconKey, svgWrap, uiIcons } from './icons.js'
+import { itemIcons, itemIconKey, objectiveIcons, svgWrap, uiIcons } from './icons.js'
+import { objectiveFor } from './objectives.js'
 
 const $ = (id) => document.getElementById(id)
 
 export const modeNames = { journey: 'Journey', camp: 'Flag practice', ravine: 'Ravine ∞', forest: 'Defense ∞', ruins: 'Sunken Road ∞' }
 export const areas = { camp: 'Timberwatch', forest: 'Mosswood Pass', ruins: 'The Sunken Road', ravine: 'The Ravine' }
-export const objectives = {
-  camp: 'Outnumber rivals at A, B or C to capture it. First to 60 points wins. Lose all three flags to red and you lose immediately.',
-  forest: 'Shape the maze. Keep a route open from the violet portal to the keep.',
-  ruins: 'Escort teal creeps. Break both red towers, then the nexus. Builders have just two gold pads.',
-  ravine: 'Raiders cut across the ravine floor. Build on the ridges above them.',
+export { objectives } from './objectives.js'
+
+let objectiveKey = ''
+function renderMeter({ label, value, max }, tone = '') {
+  const clamped = Math.max(0, Math.min(max, value))
+  const box = document.createElement('div')
+  box.className = 'objective-meter' + (tone ? ' ' + tone : '')
+  const head = document.createElement('div')
+  head.className = 'objective-meter-head'
+  const name = document.createElement('span')
+  name.textContent = label
+  const count = document.createElement('b')
+  count.textContent = clamped + ' / ' + max
+  head.append(name, count)
+  const track = document.createElement('div')
+  track.className = 'objective-track'
+  track.setAttribute('role', 'progressbar')
+  track.setAttribute('aria-label', label)
+  track.setAttribute('aria-valuemin', '0')
+  track.setAttribute('aria-valuemax', String(max))
+  track.setAttribute('aria-valuenow', String(clamped))
+  const fill = document.createElement('i')
+  fill.style.width = (max > 0 ? (clamped / max) * 100 : 0) + '%'
+  track.append(fill)
+  box.append(head, track)
+  return box
+}
+function renderObjective(g) {
+  const card = $('objective')
+  if (!card) return
+  const view = objectiveFor(g)
+  if (!view) {
+    card.hidden = true
+    objectiveKey = ''
+    return
+  }
+  const key = JSON.stringify(view)
+  if (key === objectiveKey && !card.hidden) return
+  objectiveKey = key
+  card.hidden = false
+  card.dataset.tone = view.tone ?? 'gold'
+  const icon = document.createElement('span')
+  icon.className = 'objective-icon'
+  icon.setAttribute('aria-hidden', 'true')
+  icon.innerHTML = svgWrap(objectiveIcons[view.icon] ?? objectiveIcons.flag)
+  const body = document.createElement('div')
+  body.className = 'objective-body'
+  const top = document.createElement('div')
+  top.className = 'objective-top'
+  const label = document.createElement('span')
+  label.className = 'objective-label'
+  label.textContent = 'Current objective'
+  top.append(label)
+  if (view.status) {
+    const status = document.createElement('span')
+    status.className = 'objective-status'
+    status.textContent = view.status
+    top.append(status)
+  }
+  const title = document.createElement('strong')
+  title.className = 'objective-title'
+  title.id = 'objectiveTitle'
+  title.textContent = view.title
+  const detail = document.createElement('p')
+  detail.className = 'objective-detail'
+  detail.textContent = view.detail
+  body.append(top, title, detail)
+  if (view.meter) body.append(renderMeter(view.meter))
+  if (view.scores?.length) {
+    const scores = document.createElement('div')
+    scores.className = 'objective-scores'
+    for (const score of view.scores) scores.append(renderMeter(score, score.tone))
+    body.append(scores)
+  }
+  if (view.marks?.length) {
+    const marks = document.createElement('div')
+    marks.className = 'objective-marks'
+    for (const mark of view.marks) {
+      const chip = document.createElement('span')
+      chip.className = 'objective-mark'
+      chip.dataset.state = mark.state
+      chip.title = mark.title ?? mark.label
+      const name = document.createElement('b')
+      name.textContent = mark.label
+      const note = document.createElement('small')
+      note.textContent = mark.note
+      chip.append(name, note)
+      marks.append(chip)
+    }
+    body.append(marks)
+  }
+  if (view.steps?.length) {
+    const list = document.createElement('ol')
+    list.className = 'objective-steps'
+    for (const step of view.steps) {
+      const item = document.createElement('li')
+      item.className = 'objective-step'
+      item.dataset.state = step.state
+      const dot = document.createElement('span')
+      dot.className = 'step-dot'
+      dot.setAttribute('aria-hidden', 'true')
+      if (step.state === 'done') dot.innerHTML = svgWrap(uiIcons.check)
+      const text = document.createElement('span')
+      text.className = 'step-label'
+      text.textContent = step.label
+      item.append(dot, text)
+      if (step.note) {
+        const note = document.createElement('small')
+        note.className = 'step-note'
+        note.textContent = step.note
+        item.append(note)
+      }
+      list.append(item)
+    }
+    body.append(list)
+  }
+  card.replaceChildren(icon, body)
 }
 // Deployment and role dialog. Controls stay usable while paused.
 export function createDraft(app, { send }) {
@@ -49,7 +162,7 @@ export function createDraft(app, { send }) {
       $('respawnFill').style.width = left * 100 + '%'
     }
     $('zone').textContent = areaName(g) ?? areas[g.area]
-    $('objective').textContent = g.light ? rules.journal[g.gates ? 10 : g.depth - 1].hint : g.cleared ? 'Frontier secured. Maintain your defenses or prepare for the road ahead.' : objectives[g.area]
+    renderObjective(g)
     $('deployPoolCount').textContent = choices.length + (choices.length === 1 ? ' character' : ' characters')
     $('deployPoolHint').textContent = g.camp
       ? 'Timberwatch is played in first person as a Rifleman. Empty spots are filled by bots.'

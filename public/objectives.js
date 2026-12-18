@@ -1,0 +1,254 @@
+import { rules, waves } from './config.js'
+import { capture, contested, flagOwner, target } from './camp-map.js'
+
+export const objectives = {
+  camp: 'Outnumber rivals at A, B or C to capture it. First to 60 points wins. Lose all three flags to red and you lose immediately.',
+  forest: 'Shape the maze. Keep a route open from the violet portal to the keep.',
+  ruins: 'Escort teal creeps. Break both red towers, then the nexus. Builders have just two gold pads.',
+  ravine: 'Raiders cut across the ravine floor. Build on the ridges above them.',
+}
+
+export const SCORE_TARGET = Math.round(target / 20)
+const flagPoints = ticks => Math.floor(Math.max(0, ticks ?? 0) / 20)
+
+function waveInfo(g, endless = false) {
+  const total = Math.max(1, waves(g).length)
+  const index = Math.max(0, Math.floor(Number(g.wave) || 0))
+  if (endless) {
+    const cycle = Math.floor(index / total) + 1
+    return {
+      status: 'Wave ' + (index + 1) + (cycle > 1 ? ' · Cycle ' + cycle : ''),
+      meter: { label: 'Waves this cycle', value: index % total, max: total },
+    }
+  }
+  return {
+    status: 'Wave ' + Math.min(total, index + 1) + ' of ' + total,
+    meter: { label: 'Waves cleared', value: Math.min(total, index), max: total },
+  }
+}
+
+function defenseObjective(g, { title, detail, icon, tone, endless = false }) {
+  const wave = waveInfo(g, endless)
+  return { tone, icon, title, detail, status: wave.status, meter: wave.meter }
+}
+
+function securedObjective() {
+  return {
+    tone: 'jade',
+    icon: 'check',
+    title: 'Frontier secured',
+    detail: 'Maintain your defenses or prepare for the road ahead.',
+    status: 'Secured',
+  }
+}
+
+function laneObjective(g) {
+  const sector = g.mode === 'journey' ? g.frontier : 1
+  const units = Array.isArray(g.units) ? g.units : []
+  const towers = units.filter(u => u.structure === 'Tower' && u.sector === sector && (u.hp ?? 0) > 0).length
+  const nexus = units.some(u => u.structure === 'Nexus' && u.sector === sector && (u.hp ?? 0) > 0)
+  return {
+    towers,
+    nexus,
+    steps: [
+      {
+        label: 'Break the red towers',
+        state: towers ? 'active' : 'done',
+        note: towers ? towers + ' left' : 'Clear',
+      },
+      {
+        label: 'Destroy the red nexus',
+        state: !nexus ? 'done' : towers ? 'pending' : 'active',
+        note: !nexus ? 'Clear' : '',
+      },
+    ],
+  }
+}
+
+function ruinsObjective(g) {
+  const lane = laneObjective(g)
+  return {
+    tone: 'amber',
+    icon: 'tower',
+    title: 'Break the Sunken Road',
+    detail: objectives.ruins,
+    status: !lane.nexus ? 'Secured' : lane.towers ? lane.towers + ' tower' + (lane.towers === 1 ? '' : 's') + ' left' : 'Nexus exposed',
+    steps: lane.steps,
+  }
+}
+
+function campObjective(g) {
+  const c = g.camp ?? {}
+  const list = Array.isArray(c.flags) ? c.flags : []
+  const score = Array.isArray(c.score) ? c.score : [0, 0]
+  const teal = Math.min(SCORE_TARGET, flagPoints(score[0]))
+  const red = Math.min(SCORE_TARGET, flagPoints(score[1]))
+  const winner = c.winner
+  const marks = list.map((flag, index) => {
+    const label = flag.id ?? flag.name ?? 'ABC'[index] ?? String(index + 1)
+    const owner = flagOwner(flag)
+    const progress = Math.round(Math.abs(flag.progress ?? 0) * 100 / Math.max(1, capture))
+    if (flag.inside && contested(flag))
+      return { label, state: 'active', note: 'Contested', title: label + ' · Contested' }
+    if (owner === 0)
+      return { label, state: 'teal', note: 'Teal', title: label + ' · Teal' }
+    if (owner === 1)
+      return { label, state: 'red', note: 'Red', title: label + ' · Red' }
+    if ((flag.progress ?? 0) > 0)
+      return { label, state: 'teal', note: progress + '%', title: label + ' · Teal capturing ' + progress + '%' }
+    if ((flag.progress ?? 0) < 0)
+      return { label, state: 'red', note: progress + '%', title: label + ' · Red capturing ' + progress + '%' }
+    return { label, state: 'pending', note: 'Neutral', title: label + ' · Neutral' }
+  })
+  return {
+    tone: winner === 1 ? 'rose' : winner === 0 ? 'green' : 'teal',
+    icon: 'flag',
+    title: g.mode === 'journey' ? 'Hold the courtyard' : 'Capture the flags',
+    detail: objectives.camp,
+    status: winner === 0 ? 'Teal victory' : winner === 1 ? 'Red victory'
+      : g.phase === 'play' ? 'Battle live' : 'First to ' + SCORE_TARGET,
+    scores: [
+      { label: 'Teal', value: teal, max: SCORE_TARGET, tone: 'teal' },
+      { label: 'Red', value: red, max: SCORE_TARGET, tone: 'red' },
+    ],
+    marks,
+  }
+}
+
+function lightObjective(g) {
+  const l = g.light
+  const depth = g.depth
+  const detail = rules.journal[g.gates ? 10 : depth - 1]?.hint ?? ''
+  if (g.gates) {
+    const roads = [['west', 'West'], ['east', 'East']].map(([id, label]) => {
+      const gate = g.gates[id] ?? {}
+      const state = g.outing === id ? 'active' : gate.visited ? 'done' : gate.scouted ? 'active' : 'pending'
+      const note = g.outing === id ? 'Exploring' : gate.visited ? 'Visited' : gate.scouted ? 'Scouted' : 'Unscouted'
+      return { label, state, note, title: label + ' road · ' + note }
+    })
+    return {
+      tone: 'jade',
+      icon: 'compass',
+      title: 'Scout the refuge roads',
+      detail,
+      status: g.outing ? 'Exploring' : 'Both gates open',
+      marks: roads,
+    }
+  }
+  if (l.pins) {
+    const pins = Array.isArray(l.pins) ? l.pins : [3, 3, 3]
+    const wave = Math.max(0, Math.min(2, g.wave ?? 0))
+    const allStruck = pins.every(n => n === 0)
+    return {
+      tone: 'gold',
+      icon: 'flame',
+      title: 'Snuff the last light',
+      detail,
+      status: allStruck ? 'Pins struck' : 'Pin ' + 'ABC'[wave],
+      marks: pins.map((left, i) => ({
+        label: 'ABC'[i],
+        state: left === 0 ? 'done' : i === wave ? 'active' : 'pending',
+        note: left === 0 ? 'Struck' : left + ' hit' + (left === 1 ? '' : 's'),
+        title: 'Pin ' + 'ABC'[i] + ' · ' + (left === 0 ? 'Struck' : left + ' remaining'),
+      })),
+    }
+  }
+  if (depth === 7 && l.location === 'yard') {
+    const wave = waveInfo(g)
+    const powered = l.sites.filter(s => s.powered).length
+    const marks = l.sites.map((site, index) => {
+      const label = site.name ?? 'ABC'[index] ?? String(index + 1)
+      const progress = Math.round(Math.abs(site.progress ?? 0) * 100 / Math.max(1, capture))
+      if (site.powered)
+        return { label, state: 'done', note: 'Up', title: label + ' · Barricade raised' }
+      if ((site.progress ?? 0) > 0)
+        return { label, state: 'active', note: progress + '%', title: label + ' · Teal capturing ' + progress + '%' }
+      if ((site.progress ?? 0) < 0)
+        return { label, state: 'danger', note: progress + '%', title: label + ' · Red capturing ' + progress + '%' }
+      return { label, state: 'pending', note: 'Down', title: label + ' · Barricade down' }
+    })
+    return {
+      tone: powered === 3 ? 'jade' : 'gold',
+      icon: 'flag',
+      title: 'Raise the barricades',
+      detail,
+      status: powered + '/3 barricades up',
+      meter: wave.meter,
+      marks,
+    }
+  }
+  if (depth === 8 || l.location === 'ferry') {
+    const site = l.sites?.[0]
+    const progress = site?.progress ?? 0
+    const powered = !!site?.powered
+    const percent = Math.round(Math.abs(progress) * 100 / Math.max(1, capture))
+    const flag = site ? {
+      label: site.name ?? 'Ferry',
+      state: powered ? 'done' : progress < 0 ? 'danger' : 'active',
+      note: powered ? 'Held' : !progress ? 'Neutral' : percent + '%',
+      title: (site.name ?? 'Ferry') + ' · ' + (powered ? 'Held' : progress < 0 ? 'Red capturing ' + percent + '%' : progress > 0 ? 'Teal capturing ' + percent + '%' : 'Neutral'),
+    } : null
+    const lane = laneObjective(g)
+    return {
+      tone: powered ? 'teal' : progress < 0 ? 'rose' : 'gold',
+      icon: 'flag',
+      title: 'Hold the ferry flag',
+      detail,
+      status: powered ? 'Flag held' : progress < 0 ? 'Red gaining' : 'Raise the flag',
+      marks: flag ? [flag] : [],
+      steps: lane.steps,
+    }
+  }
+  if (depth === 9) {
+    const wave = waveInfo(g)
+    return {
+      tone: 'gold',
+      icon: 'flame',
+      title: 'Hold the crank',
+      detail,
+      status: wave.status,
+      meter: wave.meter,
+    }
+  }
+  const wave = waveInfo(g)
+  return {
+    tone: 'gold',
+    icon: depth === 6 ? 'shield' : 'flame',
+    title: depth === 6 ? 'Hold the winch' : rules.journal[depth - 1]?.title ?? 'Hold the line',
+    detail,
+    status: wave.status,
+    meter: wave.meter,
+  }
+}
+
+// Structured objective model for the deployment briefing. Pure so the client
+// can render every mode consistently and tests can cover each state transition.
+export function objectiveFor(g) {
+  if (!g) return null
+  if (g.light) return lightObjective(g)
+  if (g.camp || g.area === 'camp') return campObjective(g)
+  if (g.area === 'ruins') return ruinsObjective(g)
+  if (g.mode === 'journey') {
+    if (g.cleared) return securedObjective()
+    if (g.area === 'forest')
+      return defenseObjective(g, {
+        title: 'Defend the keep', detail: objectives.forest, icon: 'shield', tone: 'jade',
+      })
+    if (g.area === 'ravine')
+      return defenseObjective(g, {
+        title: 'Hold the Ravine', detail: objectives.ravine, icon: 'path', tone: 'gold',
+      })
+  }
+  if (g.mode === 'forest')
+    return defenseObjective(g, {
+      title: 'Shape the maze', detail: objectives.forest, icon: 'path', tone: 'jade', endless: true,
+    })
+  if (g.mode === 'ravine')
+    return defenseObjective(g, {
+      title: 'Hold the Ravine', detail: objectives.ravine, icon: 'path', tone: 'gold', endless: true,
+    })
+  if (g.cleared) return securedObjective()
+  return defenseObjective(g, {
+    title: 'Defend the keep', detail: objectives.forest, icon: 'shield', tone: 'jade',
+  })
+}

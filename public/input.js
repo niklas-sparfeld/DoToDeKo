@@ -3,6 +3,9 @@ import { globalTile, worldCell, sectorStart, sectorEnd, H } from './world.js'
 import { skill } from './config.js'
 import { pickEnemy, localMinimapTransform, minimapFocus, resetMinimapView } from './camera.js'
 import { actionKeys } from './hud.js'
+import {
+  angleDelta, isDoubleTap, isTap, pinchGeometry, pinchZoom, rememberTap, slopFor,
+} from './gestures.js'
 
 // Keyboard, pointer and minimap controls. Every action goes through the same
 // server-validated `send` path as the HUD buttons.
@@ -56,6 +59,10 @@ export function createInput(app, api) {
   }
 
   let focusOnRelease = false
+  const mapPointers = new Map()
+  let mapDrag = null, mapPinch = null, mapTap = null
+  const miniPointers = new Map()
+  let miniDrag = null, miniGesture = null, miniTap = null
   document.onkeydown = (e) => {
     if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]')) return
     if (e.key === 'Shift') app.keys.add('shift')
@@ -146,10 +153,17 @@ export function createInput(app, api) {
     app.arrows.delete(e.key)
     app.keys.delete(e.key.toLowerCase())
   }
+  function clearPointers() {
+    mapPointers.clear()
+    miniPointers.clear()
+    mapDrag = mapPinch = mapTap = null
+    miniDrag = miniGesture = miniTap = null
+    app.pointer = app.drag = null
+  }
   window.onblur = () => {
     app.keys.clear()
     app.arrows.clear()
-    app.pointer = app.drag = null
+    clearPointers()
   }
   map.onwheel = (e) => {
     e.preventDefault()
@@ -158,54 +172,192 @@ export function createInput(app, api) {
   // Firefox can bypass contextmenu handlers on Shift-right-click.
   function queueOrder(e) {
     if (app.keys.has('a')) focusOnRelease = false
-    return e.shiftKey || app.keys.has('a')
+    return !!e.shiftKey || app.keys.has('a')
+  }
+  function promoteMapPointer() {
+    const rem = [...mapPointers.values()][0]
+    if (!rem) {
+      mapDrag = null
+      app.drag = null
+      return
+    }
+    mapDrag = {
+      angle: null,
+      id: rem.id,
+      x: rem.x,
+      y: rem.y,
+      startX: rem.x,
+      startY: rem.y,
+      startTime: performance.now(),
+      point: view.ground(...view.world(rem.x, rem.y)),
+      moved: true,
+      pointerType: rem.pointerType,
+    }
+    app.drag = mapDrag
+  }
+  function removeMapPointer(id) {
+    if (!mapPointers.has(id)) return
+    mapPointers.delete(id)
+    if (mapPinch && (mapPinch.a === id || mapPinch.b === id)) {
+      mapPinch = null
+      promoteMapPointer()
+    } else if (mapDrag?.id === id) promoteMapPointer()
   }
   map.onpointerdown = (e) => {
     const g = app.g, hero = app.hero
-    if (e.button === 2) e.preventDefault()
-    if (app.drag) return
-    if (g && e.button === 2 && app.tool === 'ping') {
+    if (e.pointerType === 'mouse') {
+      if (e.button === 2) e.preventDefault()
+      if (app.drag) return
+      if (g && e.button === 2 && app.tool === 'ping') {
+        app.tool = hero ? 'move' : null
+        update()
+        return
+      }
+      if ((hero || g?.hero.player) && g && !ended() && e.button === 2) {
+        const world = view.world(e.clientX, e.clientY)
+        const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
+        const point = view.surfacePoint(...world, g)
+        const i = worldCell(g, ...point)
+        const queue = queueOrder(e)
+        if (hero || !queue) app.tool = hero ? 'move' : null
+        app.selected = []
+        if (unit) send('attack', null, { id: unit.id, queue })
+        else send('move', i, { a: point[0], b: point[1], nearest: true, queue })
+        update()
+        return
+      }
+      if (e.button === 1) e.preventDefault()
+      map.setPointerCapture(e.pointerId)
+      app.drag = { angle: e.button === 1 ? view.angle : null, id: e.pointerId, x: e.clientX, y: e.clientY, point: view.ground(...view.world(e.clientX, e.clientY)), moved: false }
+      return
+    }
+    // Touch and pen: track up to two pointers for tap, drag and pinch.
+    if (!g || e.button !== 0 || mapPointers.size >= 2) return
+    app.pointer = null
+    map.setPointerCapture(e.pointerId)
+    mapPointers.set(e.pointerId, { id: e.pointerId, x: e.clientX, y: e.clientY, pointerType: e.pointerType })
+    if (mapPointers.size === 1) {
+      mapDrag = {
+        angle: null,
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        startX: e.clientX,
+        startY: e.clientY,
+        startTime: performance.now(),
+        point: view.ground(...view.world(e.clientX, e.clientY)),
+        moved: false,
+        pointerType: e.pointerType,
+      }
+      app.drag = mapDrag
+      return
+    }
+    const [a, b] = [...mapPointers.values()]
+    const geo = pinchGeometry(a, b)
+    if (mapDrag) mapDrag.moved = true
+    mapPinch = {
+      a: a.id,
+      b: b.id,
+      startDistance: geo.distance,
+      startZoom: view.z,
+      point: view.ground(...view.world(geo.x, geo.y)),
+    }
+  }
+  map.onpointermove = (e) => {
+    if (e.pointerType === 'mouse') {
+      app.pointer = e
+      const drag = app.drag
+      if (drag?.id !== e.pointerId) return
+      const dx = e.clientX - drag.x,
+        dy = e.clientY - drag.y
+      if (drag.angle != null) {
+        view.rotate(drag.angle - dx * Math.PI / 600, view.tilt + dy * Math.PI / 900)
+        drag.y = e.clientY
+        return
+      }
+      if (Math.hypot(dx, dy) > slopFor('mouse')) drag.moved = true
+      if (drag.moved) view.anchor(drag.point, e.clientX, e.clientY)
+      return
+    }
+    const tracked = mapPointers.get(e.pointerId)
+    if (!tracked) return
+    tracked.x = e.clientX
+    tracked.y = e.clientY
+    if (mapPinch && (mapPinch.a === e.pointerId || mapPinch.b === e.pointerId)) {
+      const a = mapPointers.get(mapPinch.a), b = mapPointers.get(mapPinch.b)
+      if (!a || !b) return
+      const geo = pinchGeometry(a, b)
+      view.zoom(pinchZoom(mapPinch.startZoom, mapPinch.startDistance, geo.distance), geo.x, geo.y)
+      view.anchor(mapPinch.point, geo.x, geo.y)
+      return
+    }
+    if (mapDrag?.id !== e.pointerId) return
+    const dx = e.clientX - mapDrag.x,
+      dy = e.clientY - mapDrag.y
+    if (!mapDrag.moved && Math.hypot(dx, dy) > slopFor(e.pointerType)) mapDrag.moved = true
+    if (mapDrag.moved) view.anchor(mapDrag.point, e.clientX, e.clientY)
+  }
+  function handleTap(e, drag) {
+    const g = app.g, hero = app.hero
+    if (!g || ended()) return
+    const world = view.world(e.clientX, e.clientY)
+    const point = view.surfacePoint(...world, g)
+    const i = worldCell(g, ...point)
+    if (app.tool === 'ping') {
+      if (i == null) return toast('Ping inside the map')
+      send('ping', null, {
+        a: Math.max(0, Math.min(g.width - 1, point[0])),
+        b: Math.max(-view.margin, Math.min(H - 1 + view.margin, point[1])),
+      })
       app.tool = hero ? 'move' : null
       update()
       return
     }
-    if ((hero || g?.hero.player) && g && !ended() && e.button === 2) {
-      const world = view.world(e.clientX, e.clientY)
-      const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
-      const point = view.surfacePoint(...world, g)
-      const i = worldCell(g, ...point)
-      const queue = queueOrder(e)
-      if (hero || !queue) app.tool = hero ? 'move' : null
-      app.selected = []
-      if (unit) send('attack', null, { id: unit.id, queue })
-      else send('move', i, { a: point[0], b: point[1], nearest: true, queue })
+    if (app.site != null) {
+      const onSite = ruinFootprint(g, g.frontier).some(t => globalTile(g, t, g.frontier) === i)
+      if (onSite || api.hitRuin(g.frontier, view, e.clientX, e.clientY)) return $('ruin').click()
+    }
+    if (hero) {
+      if (app.tool === 'move' || app.tool == null) {
+        const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
+        app.selected = []
+        app.tool = 'move'
+        if (unit) send('attack', null, { id: unit.id, queue: false })
+        else if (i != null) send('move', i, { a: point[0], b: point[1], nearest: true, queue: false })
+        else return
+        update()
+      } else if (Number.isInteger(app.tool)) {
+        if (i == null) return
+        send('cast', i, { a: point[0], b: point[1], slot: app.tool, queue: false })
+        app.tool = 'move'
+        update()
+      }
+      return
+    }
+    const ally = g.allies.find(u => u.structure && u.i === i)
+    if (ally && g.hero.type === -1) return send('repair', null, { id: ally.id })
+    const tower = g.towers.find((t) => t.i === i)
+    const now = performance.now()
+    if (tower) {
+      if (app.tool !== 'build' && isDoubleTap(mapTap, e.clientX, e.clientY, now)) {
+        mapTap = null
+        app.selected = g.towers.filter((t) => t.type === tower.type)
+        app.tool = null
+      } else {
+        mapTap = app.tool === 'build' ? null : rememberTap(e.clientX, e.clientY, now)
+        app.selected = [tower]
+        app.tool = null
+      }
       update()
-      return
+    } else if (app.selected.length) {
+      mapTap = null
+      deselect()
+    } else {
+      mapTap = null
+      if (i != null && app.tool === 'build') send('build', i, { type: app.type, queue: queueOrder(e) })
     }
-    if (e.button === 1) e.preventDefault()
-    map.setPointerCapture(e.pointerId)
-    app.drag = { angle: e.button === 1 ? view.angle : null, id: e.pointerId, x: e.clientX, y: e.clientY, point: view.ground(...view.world(e.clientX, e.clientY)), moved: false }
   }
-  map.onpointermove = (e) => {
-    app.pointer = e
-    const drag = app.drag
-    if (drag?.id !== e.pointerId) return
-    const dx = e.clientX - drag.x,
-      dy = e.clientY - drag.y
-    if (drag.angle != null) {
-      view.rotate(drag.angle - dx * Math.PI / 600, view.tilt + dy * Math.PI / 900)
-      drag.y = e.clientY
-      return
-    }
-    if (Math.hypot(dx, dy) > 5) drag.moved = true
-    if (drag.moved) view.anchor(drag.point, e.clientX, e.clientY)
-  }
-  map.onpointerup = (e) => {
-    if (app.drag?.id !== e.pointerId) return
-    const { moved, angle } = app.drag
-    app.drag = null
-    const g = app.g, hero = app.hero
-    if (angle != null || moved || !g || ended()) return
+  function finishMouseTap(e, g, hero) {
     const world = view.world(e.clientX, e.clientY)
     const point = view.surfacePoint(...world, g)
     const i = worldCell(g, ...point)
@@ -243,6 +395,29 @@ export function createInput(app, api) {
       } else if (i != null && app.tool === 'build') send('build', i, { type: app.type, queue: queueOrder(e) })
     }
   }
+  map.onpointerup = (e) => {
+    if (e.pointerType === 'mouse') {
+      if (app.drag?.id !== e.pointerId) return
+      const { moved, angle } = app.drag
+      app.drag = null
+      const g = app.g, hero = app.hero
+      if (angle != null || moved || !g || ended()) return
+      finishMouseTap(e, g, hero)
+      return
+    }
+    if (!mapPointers.has(e.pointerId)) return
+    const dragForTap = mapDrag?.id === e.pointerId ? mapDrag : null
+    const tap = !mapPinch && dragForTap && isTap(dragForTap, performance.now())
+    removeMapPointer(e.pointerId)
+    if (tap) handleTap(e, dragForTap)
+  }
+  map.onpointercancel = (e) => {
+    if (e.pointerType === 'mouse') {
+      if (app.drag?.id === e.pointerId) app.drag = null
+      return
+    }
+    removeMapPointer(e.pointerId)
+  }
   map.ondblclick = (e) => {
     const g = app.g
     if (!g || app.hero || ended() || app.tool === 'build') return
@@ -254,8 +429,20 @@ export function createInput(app, api) {
     app.selected = others.concat(g.towers.filter((t) => t.type === tower.type))
     update()
   }
-  map.onlostpointercapture = () => (app.drag = null)
-  map.onpointerleave = () => (app.pointer = null)
+  map.onlostpointercapture = (e) => {
+    if (e.pointerType === 'mouse') {
+      if (app.drag?.id === e.pointerId) app.drag = null
+      return
+    }
+    if (mapPointers.has(e.pointerId)) removeMapPointer(e.pointerId)
+  }
+  map.onpointerleave = () => {
+    app.pointer = null
+  }
+  // Keep iOS Safari from interpreting a two-finger pinch on the maps as page zoom.
+  for (const el of [map, mini, $('woods')]) {
+    el?.addEventListener('gesturestart', (event) => event.preventDefault(), { passive: false })
+  }
   let miniRotate = null
   function miniPoint(e) {
     const r = mini.getBoundingClientRect()
@@ -264,52 +451,179 @@ export function createInput(app, api) {
       ((e.clientY - r.top) * mini.height) / r.height,
     ]
   }
+  function miniPing(e) {
+    const [mx, my] = miniPoint(e)
+    const t = localMinimapTransform(app.g, mini.width, mini.height, minimapFocus(app.g, view), 8, app.miniView)
+    const [u, v] = t.toWorld(mx, my)
+    send('ping', null, {
+      a: Math.max(0, Math.min(app.g.width - 1, u)),
+      b: Math.max(-view.margin, Math.min(H - 1 + view.margin, v)),
+    })
+    app.tool = app.hero ? 'move' : null
+    update()
+  }
+  function startMiniGesture() {
+    const [a, b] = [...miniPointers.values()]
+    if (!a || !b) return
+    const g = app.g
+    if (!g) return
+    const geo = pinchGeometry(a, b)
+    const rect = mini.getBoundingClientRect()
+    const mx = ((geo.x - rect.left) * mini.width) / rect.width
+    const my = ((geo.y - rect.top) * mini.height) / rect.height
+    const state = app.miniView
+    const before = localMinimapTransform(g, mini.width, mini.height, minimapFocus(g, view), 8, state)
+    const [u, v] = before.toWorld(mx, my)
+    miniGesture = {
+      ids: [a.id, b.id],
+      startDistance: geo.distance,
+      startAngle: geo.angle,
+      startMidY: geo.y,
+      zoom: state.zoom ?? 1,
+      angle: state.angle,
+      tilt: state.tilt,
+      panX: state.panX ?? 0,
+      panY: state.panY ?? 0,
+      world: [u, v],
+    }
+    if (miniDrag) miniDrag.moved = true
+  }
+  function releaseMiniPointer(id) {
+    if (!miniPointers.has(id)) return
+    miniPointers.delete(id)
+    if (miniGesture && miniGesture.ids.includes(id)) {
+      miniGesture = null
+      const rem = [...miniPointers.values()][0]
+      miniDrag = rem ? {
+        id: rem.id, startX: rem.x, startY: rem.y, startTime: performance.now(), moved: true,
+      } : null
+      return
+    }
+    if (miniDrag?.id === id) {
+      const rem = [...miniPointers.values()][0]
+      miniDrag = rem ? {
+        id: rem.id, startX: rem.x, startY: rem.y, startTime: performance.now(), moved: true,
+      } : null
+    }
+  }
   mini.onpointerdown = (e) => {
     if (!app.g) return
-    if (e.button === 1) {
-      e.preventDefault()
-      mini.setPointerCapture(e.pointerId)
-      miniRotate = {
-        id: e.pointerId,
-        x: e.clientX,
-        y: e.clientY,
-        angle: app.miniView.angle,
-        tilt: app.miniView.tilt,
+    if (e.pointerType === 'mouse') {
+      if (e.button === 1) {
+        e.preventDefault()
+        mini.setPointerCapture(e.pointerId)
+        miniRotate = {
+          id: e.pointerId,
+          x: e.clientX,
+          y: e.clientY,
+          angle: app.miniView.angle,
+          tilt: app.miniView.tilt,
+        }
+        return
       }
+      if (e.button !== 0) return
+      if (app.tool === 'ping') return miniPing(e)
+      mini.setPointerCapture(e.pointerId)
+      navigate(e)
       return
     }
-    if (e.button !== 0) return
-    if (app.tool === 'ping') {
-      const [mx, my] = miniPoint(e)
-      const t = localMinimapTransform(app.g, mini.width, mini.height, minimapFocus(app.g, view), 8, app.miniView)
-      const [u, v] = t.toWorld(mx, my)
-      send('ping', null, {
-        a: Math.max(0, Math.min(app.g.width - 1, u)),
-        b: Math.max(-view.margin, Math.min(H - 1 + view.margin, v)),
-      })
-      app.tool = app.hero ? 'move' : null
-      update()
-      return
-    }
+    if (e.button !== 0 || miniPointers.size >= 2) return
+    if (app.tool === 'ping') return miniPing(e)
     mini.setPointerCapture(e.pointerId)
-    navigate(e)
+    miniPointers.set(e.pointerId, { id: e.pointerId, x: e.clientX, y: e.clientY })
+    if (miniPointers.size === 1) {
+      miniDrag = { id: e.pointerId, startX: e.clientX, startY: e.clientY, startTime: performance.now(), moved: false }
+      navigate(e)
+    } else startMiniGesture()
+  }
+  function moveMiniTouch(e) {
+    const tracked = miniPointers.get(e.pointerId)
+    if (!tracked) return
+    tracked.x = e.clientX
+    tracked.y = e.clientY
+    if (miniGesture) {
+      const a = miniPointers.get(miniGesture.ids[0]), b = miniPointers.get(miniGesture.ids[1])
+      if (!a || !b || !app.g) return
+      const geo = pinchGeometry(a, b)
+      const state = app.miniView
+      state.zoom = Math.max(1, Math.min(4, pinchZoom(miniGesture.zoom, miniGesture.startDistance, geo.distance)))
+      state.angle = miniGesture.angle + angleDelta(miniGesture.startAngle, geo.angle)
+      state.tilt = Math.max(
+        Math.PI / 9,
+        Math.min((4 * Math.PI) / 9, miniGesture.tilt + ((geo.y - miniGesture.startMidY) * Math.PI) / 900),
+      )
+      state.panX = miniGesture.panX
+      state.panY = miniGesture.panY
+      if (state.zoom <= 1.0001) {
+        state.zoom = 1
+        state.panX = 0
+        state.panY = 0
+        return
+      }
+      const rect = mini.getBoundingClientRect()
+      const mx = ((geo.x - rect.left) * mini.width) / rect.width
+      const my = ((geo.y - rect.top) * mini.height) / rect.height
+      const after = localMinimapTransform(app.g, mini.width, mini.height, minimapFocus(app.g, view), 8, state)
+      const [ax, ay] = after.point(...miniGesture.world)
+      state.panX = miniGesture.panX + (mx - ax)
+      state.panY = miniGesture.panY + (my - ay)
+      return
+    }
+    if (miniDrag?.id !== e.pointerId) return
+    if (!miniDrag.moved && Math.hypot(e.clientX - miniDrag.startX, e.clientY - miniDrag.startY) > slopFor(e.pointerType)) {
+      miniDrag.moved = true
+    }
+    if (miniDrag.moved) navigate(e)
   }
   mini.onpointermove = (e) => {
-    if (miniRotate?.id === e.pointerId) {
-      app.miniView.angle = miniRotate.angle - ((e.clientX - miniRotate.x) * Math.PI) / 600
-      app.miniView.tilt = Math.max(
-        Math.PI / 9,
-        Math.min((4 * Math.PI) / 9, miniRotate.tilt + ((e.clientY - miniRotate.y) * Math.PI) / 900),
-      )
+    if (e.pointerType === 'mouse') {
+      if (miniRotate?.id === e.pointerId) {
+        app.miniView.angle = miniRotate.angle - ((e.clientX - miniRotate.x) * Math.PI) / 600
+        app.miniView.tilt = Math.max(
+          Math.PI / 9,
+          Math.min((4 * Math.PI) / 9, miniRotate.tilt + ((e.clientY - miniRotate.y) * Math.PI) / 900),
+        )
+        return
+      }
+      if (mini.hasPointerCapture(e.pointerId)) navigate(e)
       return
     }
-    if (mini.hasPointerCapture(e.pointerId)) navigate(e)
+    moveMiniTouch(e)
   }
   mini.onpointerup = (e) => {
-    if (miniRotate?.id === e.pointerId) miniRotate = null
+    if (e.pointerType === 'mouse') {
+      if (miniRotate?.id === e.pointerId) miniRotate = null
+      return
+    }
+    if (!miniPointers.has(e.pointerId)) return
+    const drag = miniDrag?.id === e.pointerId ? { ...miniDrag } : null
+    const gesture = !!miniGesture
+    const now = performance.now()
+    releaseMiniPointer(e.pointerId)
+    if (gesture) {
+      miniTap = null
+      return
+    }
+    if (drag && !drag.moved) {
+      if (isDoubleTap(miniTap, e.clientX, e.clientY, now)) {
+        miniTap = null
+        resetMinimapView(app.miniView)
+      } else miniTap = rememberTap(e.clientX, e.clientY, now)
+    } else miniTap = null
   }
   mini.onpointercancel = (e) => {
-    if (miniRotate?.id === e.pointerId) miniRotate = null
+    if (e.pointerType === 'mouse') {
+      if (miniRotate?.id === e.pointerId) miniRotate = null
+      return
+    }
+    releaseMiniPointer(e.pointerId)
+  }
+  mini.onlostpointercapture = (e) => {
+    if (e.pointerType === 'mouse') {
+      if (miniRotate?.id === e.pointerId) miniRotate = null
+      return
+    }
+    if (miniPointers.has(e.pointerId)) releaseMiniPointer(e.pointerId)
   }
   mini.ondblclick = () => resetMinimapView(app.miniView)
   mini.onwheel = (e) => {

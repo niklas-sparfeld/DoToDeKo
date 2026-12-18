@@ -1,0 +1,180 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { fresh } from './public/game.js'
+import { onward } from './public/state.js'
+import { objectiveFor, objectives } from './public/objectives.js'
+
+function reach(depth, seed = 7) {
+  const g = fresh('journey', 1, seed)
+  g.discovered = 4
+  while (g.frontier < depth) {
+    delete g.camp
+    g.gold = 1
+    onward(g)
+  }
+  return g
+}
+
+test('early Journey obligations show the area goal and wave progress', () => {
+  const g = fresh('journey', 1, 7)
+  let view = objectiveFor(g)
+  assert.equal(view.title, 'Hold the Ravine')
+  assert.equal(view.detail, objectives.ravine)
+  assert.equal(view.status, 'Wave 1 of 4')
+  assert.deepEqual(view.meter, { label: 'Waves cleared', value: 0, max: 4 })
+
+  g.wave = 2
+  g.phase = 'play'
+  view = objectiveFor(g)
+  assert.equal(view.status, 'Wave 3 of 4')
+  assert.equal(view.meter.value, 2)
+
+  g.area = 'forest'
+  view = objectiveFor(g)
+  assert.equal(view.title, 'Defend the keep')
+  assert.equal(view.detail, objectives.forest)
+  assert.equal(view.icon, 'shield')
+
+  g.cleared = true
+  view = objectiveFor(g)
+  assert.equal(view.title, 'Frontier secured')
+  assert.equal(view.status, 'Secured')
+  assert.equal(view.icon, 'check')
+})
+
+test('endless practice goals track the current wave and cycle', () => {
+  const g = fresh('forest', 1, 7)
+  g.wave = 6
+  let view = objectiveFor(g)
+  assert.equal(view.title, 'Shape the maze')
+  assert.equal(view.status, 'Wave 7 · Cycle 2')
+  assert.deepEqual(view.meter, { label: 'Waves this cycle', value: 2, max: 4 })
+  const ravine = fresh('ravine', 1, 7)
+  ravine.wave = 1
+  view = objectiveFor(ravine)
+  assert.equal(view.title, 'Hold the Ravine')
+  assert.equal(view.status, 'Wave 2')
+  assert.equal(view.meter.value, 1)
+})
+
+test('Timberwatch briefing shows the score race and live flag states', () => {
+  const g = fresh('camp', 1, 7)
+  g.phase = 'play'
+  g.camp.score = [120, 60]
+  Object.assign(g.camp.flags[0], { progress: 60, inside: [0, 0] })
+  Object.assign(g.camp.flags[1], { progress: -30, inside: [0, 0] })
+  Object.assign(g.camp.flags[2], { progress: 0, inside: [1, 1] })
+  const view = objectiveFor(g)
+  assert.equal(view.title, 'Capture the flags')
+  assert.equal(view.detail, objectives.camp)
+  assert.equal(view.status, 'Battle live')
+  assert.deepEqual(view.scores, [
+    { label: 'Teal', value: 6, max: 60, tone: 'teal' },
+    { label: 'Red', value: 3, max: 60, tone: 'red' },
+  ])
+  assert.deepEqual(view.marks.map(m => [m.label, m.state, m.note]), [
+    ['A', 'teal', 'Teal'],
+    ['B', 'red', '50%'],
+    ['C', 'active', 'Contested'],
+  ])
+  g.mode = 'journey'
+  g.camp.winner = 0
+  const journey = objectiveFor(g)
+  assert.equal(journey.title, 'Hold the courtyard')
+  assert.equal(journey.status, 'Teal victory')
+})
+
+test('Sunken Road steps advance from towers to nexus to secured', () => {
+  const g = fresh('ruins', 1, 7)
+  let view = objectiveFor(g)
+  assert.equal(view.title, 'Break the Sunken Road')
+  assert.equal(view.status, '2 towers left')
+  assert.deepEqual(view.steps.map(s => [s.state, s.note]), [['active', '2 left'], ['pending', '']])
+
+  g.units.find(u => u.structure === 'Tower').hp = 0
+  g.units = g.units.filter(u => (u.hp ?? 0) > 0)
+  view = objectiveFor(g)
+  assert.equal(view.status, '1 tower left')
+  assert.deepEqual(view.steps.map(s => [s.state, s.note]), [['active', '1 left'], ['pending', '']])
+
+  g.units = g.units.filter(u => u.structure !== 'Tower')
+  view = objectiveFor(g)
+  assert.equal(view.status, 'Nexus exposed')
+  assert.deepEqual(view.steps.map(s => [s.state, s.note]), [['done', 'Clear'], ['active', '']])
+
+  g.units = g.units.filter(u => u.structure !== 'Nexus')
+  view = objectiveFor(g)
+  assert.equal(view.status, 'Secured')
+  assert.deepEqual(view.steps.map(s => [s.state, s.note]), [['done', 'Clear'], ['done', 'Clear']])
+})
+
+test('Last Light goals follow winches, barricades, the ferry, the crank and the pins', () => {
+  const rime = reach(6)
+  let view = objectiveFor(rime)
+  assert.equal(view.title, 'Hold the winch')
+  assert.equal(view.status, 'Wave 1 of 4')
+  assert.equal(view.meter.max, 4)
+
+  const yard = reach(7)
+  Object.assign(yard.light.sites[0], { powered: true, progress: 60 })
+  Object.assign(yard.light.sites[1], { powered: false, progress: 30 })
+  Object.assign(yard.light.sites[2], { powered: false, progress: -30 })
+  view = objectiveFor(yard)
+  assert.equal(view.title, 'Raise the barricades')
+  assert.equal(view.status, '1/3 barricades up')
+  assert.deepEqual(view.marks.map(m => [m.label, m.state, m.note]), [
+    ['A', 'done', 'Up'],
+    ['B', 'active', '50%'],
+    ['C', 'danger', '50%'],
+  ])
+  for (const site of yard.light.sites) site.powered = true
+  view = objectiveFor(yard)
+  assert.equal(view.status, '3/3 barricades up')
+  assert.equal(view.tone, 'jade')
+
+  const ferry = reach(8)
+  Object.assign(ferry.light.sites[0], { progress: -30, powered: false })
+  view = objectiveFor(ferry)
+  assert.equal(view.title, 'Hold the ferry flag')
+  assert.equal(view.status, 'Red gaining')
+  assert.equal(view.tone, 'rose')
+  assert.deepEqual(view.marks.map(m => [m.label, m.state, m.note]), [['Ferry', 'danger', '50%']])
+  Object.assign(ferry.light.sites[0], { progress: 60, powered: true })
+  view = objectiveFor(ferry)
+  assert.equal(view.status, 'Flag held')
+  assert.equal(view.tone, 'teal')
+
+  const lamp = reach(9)
+  view = objectiveFor(lamp)
+  assert.equal(view.title, 'Hold the crank')
+  assert.equal(view.status, 'Wave 1 of 3')
+
+  const blind = reach(10)
+  blind.wave = 1
+  blind.light.pins = [0, 1, 3]
+  view = objectiveFor(blind)
+  assert.equal(view.title, 'Snuff the last light')
+  assert.equal(view.status, 'Pin B')
+  assert.deepEqual(view.marks.map(m => [m.label, m.state, m.note]), [
+    ['A', 'done', 'Struck'],
+    ['B', 'active', '1 hit'],
+    ['C', 'pending', '3 hits'],
+  ])
+  blind.light.pins = [0, 0, 0]
+  view = objectiveFor(blind)
+  assert.equal(view.status, 'Pins struck')
+
+  blind.gates = { west: { scouted: true, visited: true }, east: {} }
+  view = objectiveFor(blind)
+  assert.equal(view.title, 'Scout the refuge roads')
+  assert.equal(view.status, 'Both gates open')
+  assert.deepEqual(view.marks.map(m => [m.label, m.state, m.note]), [
+    ['West', 'done', 'Visited'],
+    ['East', 'pending', 'Unscouted'],
+  ])
+  blind.outing = 'east'
+  view = objectiveFor(blind)
+  assert.equal(view.status, 'Exploring')
+  assert.equal(view.marks[1].state, 'active')
+  assert.equal(view.marks[1].note, 'Exploring')
+})

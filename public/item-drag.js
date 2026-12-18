@@ -98,11 +98,15 @@ export function createItemDrag({ app, view, send, toast }) {
   }
 
   function paint(entry, mode, text) {
-    ghost.className = 'item-drag-ghost ' + mode
+    ghost.className = 'item-drag-ghost ' + mode + (drag?.touch ? ' touch' : '')
     ghost.hidden = false
     ghost.style.setProperty('--item-color', itemTint(entry))
     ghost.querySelector('.item-drag-icon').innerHTML = svgWrap(itemIcons[itemIconKey(entry)])
     ghost.querySelector('.item-drag-label').textContent = text
+  }
+
+  function previewPoint(e) {
+    return drag?.touch ? [e.clientX, e.clientY - 52] : [e.clientX, e.clientY]
   }
 
   function update(e) {
@@ -115,7 +119,8 @@ export function createItemDrag({ app, view, send, toast }) {
     ensureUi()
     placeGhost(e.clientX, e.clientY)
     const onMap = groundAt(e.clientX, e.clientY)
-    const target = onMap ? targetAt(e.clientX, e.clientY) : null
+    const [px, py] = previewPoint(e)
+    const target = onMap ? targetAt(px, py) : null
     if (target) {
       const name = rules.loadouts.heroes[target.hero.type].name
       const valid = target.inRange && target.free
@@ -128,7 +133,7 @@ export function createItemDrag({ app, view, send, toast }) {
       else paint(entry, 'give', 'Give to ' + name)
       return
     }
-    const drop = onMap ? dropPointAt(e.clientX, e.clientY) : null
+    const drop = onMap ? dropPointAt(px, py) : null
     if (drop) {
       ring.hidden = false
       ring.className = 'item-drop-ring drop' + (drop.inRange ? '' : ' walk')
@@ -144,7 +149,10 @@ export function createItemDrag({ app, view, send, toast }) {
 
   function cleanup() {
     drag?.button?.classList.remove('dragging')
-    if (ghost) ghost.hidden = true
+    if (ghost) {
+      ghost.hidden = true
+      ghost.classList.remove('touch')
+    }
     if (ring) ring.hidden = true
     drag = null
   }
@@ -166,10 +174,11 @@ export function createItemDrag({ app, view, send, toast }) {
     let action = null
     if (g && owner && owner.active && !owner.respawn && owner.inventory?.[slot] === itemId &&
         groundAt(e.clientX, e.clientY)) {
-      const target = targetAt(e.clientX, e.clientY)
+      const [px, py] = drag.touch ? [e.clientX, e.clientY - 52] : [e.clientX, e.clientY]
+      const target = targetAt(px, py)
       if (target) action = () => send('give', null, { slot, to: target.hero.type })
       else {
-        const drop = dropPointAt(e.clientX, e.clientY)
+        const drop = dropPointAt(px, py)
         if (drop) action = () => send('drop', null, { slot, i: drop.i, a: drop.a, b: drop.b })
         else action = () => toast?.('Choose open ground')
       }
@@ -205,9 +214,13 @@ export function createItemDrag({ app, view, send, toast }) {
       startX: event.clientX,
       startY: event.clientY,
       active: false,
+      touch: event.pointerType !== 'mouse',
       button,
       itemId: hero.inventory[slot],
     }
+    try {
+      button.setPointerCapture?.(event.pointerId)
+    } catch {}
     return true
   }
 
