@@ -4,12 +4,13 @@ import { PerspectiveCamera, Vector3 } from './public/vendor/three.module.min.js'
 import { camera } from './public/camera.js'
 import { overhead, sectorMapDepth } from './public/scene.js'
 import { fresh, step } from './public/game.js'
+import { revealAround } from './public/explore.js'
 import { onward } from './public/state.js'
 import { modelScale, W, H, x, y, START, elevation, sectorMap } from './public/world.js'
 import { weaponEffects } from './public/effects.js'
 import { ruinFootprint, ruinSite } from './public/expedition.js'
 import { ruinGeometry } from './public/ruins.js'
-import { landscape, nightMist, sunkenEarth, turf } from './public/land.js'
+import { landscape, nightMist, sunkenEarth, trailCover, turf } from './public/land.js'
 import { Batch, body, paint, tower, unit } from './public/voxels.js'
 import { rules, deckHeight } from './public/config.js'
 import { surroundingWoods } from './public/mapart.js'
@@ -308,4 +309,19 @@ test('projectile travel precedes terrain-following impact and windups stay visib
   draw(g, 0.12, ground)
   assert.equal(waves.length, 3)
   assert.equal(waves[0], waves[2])
+})
+
+test('World 2 temporary trees clear with exploration without changing the forest', () => {
+  const g = fresh('journey', 1, 42)
+  onward(g)
+  const map = sectorMap(g.seed, g.area, 2, g.savedLanes?.[2], g.routeVersion)
+  const trees = map.tree.slice()
+  const before = trailCover(g, 2).vertices.length
+  assert.ok(before > 0)
+  revealAround(g, 2, map.explore.sites[0].local, 2)
+  const partial = trailCover(g, 2).vertices.length
+  assert.ok(partial > 0 && partial < before)
+  revealAround(g, 2, 0, W + H)
+  assert.equal(trailCover(g, 2).vertices.length, 0)
+  assert.deepEqual(map.tree, trees)
 })

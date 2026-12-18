@@ -1,3 +1,4 @@
+import { isExplored } from './explore.js'
 import { Batch, gate, unit, paint } from './voxels.js'
 import { W, H, x, y, pads, START, END, sectorMap, seededRandom, hashSeed } from './world.js'
 
@@ -220,6 +221,20 @@ function sunkenTrack(b, r, zStart, zDepth, count) {
     const color = ['#9b7850', '#836341', '#a47f57', '#7a5c3e', '#7f6d3f'][r(5)]
     b(a, 0.16 + k * 0.001, d, w, 0.055, depth, color, 0.94 + r(3) * 0.03)
   }
+}
+
+// Only trail and glade openings need temporary trees. The surrounding
+// forest stays in the static landscape as exploration advances.
+export function trailCover(g, depth) {
+  const map = sectorMap(g.seed, 'forest', depth, g.savedLanes?.[depth], g.routeVersion)
+  const batch = new Batch()
+  if (map.explore) {
+    for (let i = 0; i < W * H; i++) {
+      if (!map.explore.wild[i] || map.tree[i] || isExplored(g, depth, i)) continue
+      grove(batch.at(x(i), y(i)), seededRandom(hashSeed(map.seed, 47, i * 251)))
+    }
+  }
+  return batch
 }
 
 export function landscape(area, depth = 1, seed = 0, savedLane, footprint = [], routeVersion) {

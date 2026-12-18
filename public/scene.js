@@ -5,7 +5,7 @@ import { hearths } from './light.js'
 import { ruinGeometry, ruinMaterial } from './ruins.js'
 import { ruinFootprint } from './expedition.js'
 import { clearing, rangerView } from './camp-scene.js'
-import { landscape, nightMist, turf } from './land.js'
+import { landscape, nightMist, trailCover, turf } from './land.js'
 import {
   elevationAt, cell, regionX, sectorWidth, areaAt, sectorOf, localTile,
   modelScale,
@@ -228,6 +228,17 @@ export function battlefield(canvas) {
         renderer.shadowMap.needsUpdate = true
       }
       if (g.mode === 'journey') group.position.x = regionX(depth, g.frontier, g)
+      const explored = g.exploration?.explored?.[mapDepth] ?? ''
+      if (area === 'forest' && group.explored !== explored) {
+        if (group.cover) {
+          group.cover.removeFromParent()
+          group.cover.geometry.dispose()
+        }
+        const cover = trailCover(g, mapDepth)
+        group.cover = cover.vertices.length ? fixed(group, cover.geometry()) : null
+        group.explored = explored
+        renderer.shadowMap.needsUpdate = true
+      }
       group.grid.visible = !!showGrid && area !== 'ruins' && area !== 'camp'
       const towers = g.towers.filter(t => towerDepth(g, t) === depth)
       const layout = towers.map(t => `${t.i}/${t.level}/${t.type}/${!!t.building}`).join('/')

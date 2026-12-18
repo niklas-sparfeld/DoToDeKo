@@ -269,7 +269,7 @@ export function minimap(canvas, g, focus = null, view = null) {
     c.lineTo(a + hux + hvx, b + huy + hvy)
     c.lineTo(a - hux + hvx, b - huy + hvy)
     c.closePath()
-    c.fillStyle = isHidden(g, i) ? '#0d2028' : terrainColor(g, i)
+    c.fillStyle = isHidden(g, i) ? wooded : terrainColor(g, i)
     c.fill()
   }
   drawMinimapMarkers(g, t)
@@ -774,14 +774,7 @@ function renderVoxelMap(g, t, plans, cacheCtx, width, height) {
   function drawGroundTile(i, u, v) {
     const area = areaOf(g, i)
     const e = elevationAt(g, i)
-    const hidden = isHidden(g, i)
-    if (hidden) {
-      const [cx, cy] = setBasis(t, u, v)
-      if (offscreen(cx, cy)) return
-      drawBox(cx, cy, 0.52 + gap, 0.52 + gap, e - 0.02, e + 0.62, '#10252f')
-      return
-    }
-    const tree = treeAt(g, i)
+    const tree = treeAt(g, i) || isHidden(g, i)
     const special = tree ? null : specialAt(g, i)
     const h = hashSeed(g.seed, 0x766f786c, i)
     const tone = 0.93 + ((h >>> 9) & 15) / 100
