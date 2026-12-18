@@ -69,12 +69,16 @@ export function campAction(g, player, kind, type, input) {
   if (!f) return 'Deploy first'
   if (kind === 'redeploy') return releaseRanger(g, player)
   if (kind !== 'campInput') return 'Rifleman controls only'
+  return rifleInput(f, input, c.time)
+}
+
+export function rifleInput(f, input, time) {
   const { forward, right, yaw, pitch, fire, jump = false, crouch = false, slow = false } = input ?? {}
   if (![forward, right, yaw, pitch].every(Number.isFinite) || Math.abs(pitch) > 1.4 ||
       Math.abs(yaw) > 2 * Math.PI || Math.abs(forward) > 1 || Math.abs(right) > 1 ||
       typeof fire !== 'boolean' || typeof jump !== 'boolean' ||
       typeof crouch !== 'boolean' || typeof slow !== 'boolean') return 'Invalid controls'
-  f.input = { forward, right, fire, jump: jump || !!f.input?.jump, crouch, slow, until: c.time + 5 }
+  f.input = { forward, right, fire, jump: jump || !!f.input?.jump, crouch, slow, until: time + 5 }
   f.yaw = yaw
   f.pitch = pitch
 }
@@ -125,6 +129,18 @@ function shoot(g, fighters, f) {
       pitch += Math.sin(c.time * 57.13 + f.slot * 31 + f.team * 5) * spread * 0.5
     }
   }
+  const hit = trace(g, fighters, f, yaw, pitch, c)
+  if (!hit) return
+  hit.hp = Math.max(0, hit.hp - (bot ? 17 : 40))
+  hit.hurt = c.time
+  if (!hit.hp) {
+    hit.respawn = respawnTicks
+    c.deaths.push({ a: hit.a, b: hit.b, team: hit.team, slot: hit.slot, time: c.time })
+    if (f.player) creditKill(g, hit, { player: f.player, source: 'self', heroVictim: true })
+  }
+}
+
+function trace(g, fighters, f, yaw, pitch, c) {
   const da = Math.sin(yaw), db = -Math.cos(yaw), slope = Math.tan(pitch)
   const start = f.z + eyeOf(f)
   let hit, range = 24
@@ -145,13 +161,48 @@ function shoot(g, fighters, f) {
   }
   c.shots.push({ from: [f.a, start - 0.06, f.b], to: [f.a + range * da, start + range * slope, f.b + range * db],
     team: f.team, time: c.time, player: f.player, hit: !!hit })
-  if (!hit) return
-  hit.hp = Math.max(0, hit.hp - (bot ? 17 : 40))
-  hit.hurt = c.time
-  if (!hit.hp) {
-    hit.respawn = respawnTicks
-    c.deaths.push({ a: hit.a, b: hit.b, team: hit.team, slot: hit.slot, time: c.time })
-    if (f.player) creditKill(g, hit, { player: f.player, source: 'self', heroVictim: true })
+  return hit
+}
+
+// In mixed battles the road and lane simulations own casualties and rewards.
+// Rifle fire is for duels over flags, leaving the column to towers.
+export function stepRifles(g) {
+  const l = g.light
+  l.time = (l.time ?? 0) + 1
+  l.shots = (l.shots ?? []).filter(s => l.time - s.time < 3)
+  const teal = g.party.filter(h => h.type === 'ranger' && !h.respawn && h.hp > 0)
+  const red = g.units.filter(u => u.task === 'bearer' && u.hp > 0)
+  for (const u of red) {
+    u.team = 1
+    const floor = surface(g, u.a, u.b)
+    u.z = Number.isFinite(floor) ? floor : 0
+    u.yaw = Math.PI - (u.facing ?? 0)
+  }
+  for (const f of teal) {
+    const order = move(g, f, l, teal)
+    f.crouch = order.crouch
+    f.slow = order.slow
+    travel(g, f, order)
+    if (f.cooldown) f.cooldown--
+    if (!order.fire || f.cooldown || g.phase !== 'play') continue
+    f.cooldown = 9
+    const hit = trace(g, red, f, f.yaw, f.pitch, l)
+    if (!hit) continue
+    hit.hp = Math.max(0, hit.hp - 40)
+    if (!hit.hp) hit.killedBy = { player: f.player, source: 'self' }
+  }
+  for (const u of red) {
+    if (!u.hp || u.stun > 0 || g.phase !== 'play') continue
+    const foe = teal.find(h => h.hp && Math.hypot(u.a - h.a, u.b - h.b) < 12)
+    if (!foe) continue
+    u.yaw = Math.atan2(foe.a - u.a, u.b - foe.b)
+    if (u.ready > g.tick) continue
+    u.ready = g.tick + 25
+    const pitch = Math.atan2(foe.z + 0.3 - u.z - eyeOf(u), Math.hypot(u.a - foe.a, u.b - foe.b))
+    const hit = trace(g, teal, u, u.yaw, pitch, l)
+    if (!hit) continue
+    hit.hp = Math.max(0, hit.hp - 17)
+    if (!hit.hp) hit.respawn = respawnTicks
   }
 }
 
@@ -222,14 +273,15 @@ export function stepCamp(g) {
   for (const flag of c.flags) {
     flag.inside = [0, 0]
     for (const f of fighters)
-      if (f.hp && Math.hypot(f.a - flag.a, f.b - flag.b) <= radius) flag.inside[f.team]++
+      if (f.type === 'ranger' && f.hp && Math.hypot(f.a - flag.a, f.b - flag.b) <= radius) flag.inside[f.team]++
     const lead = flag.inside[0] - flag.inside[1]
     flag.progress = Math.max(-capture, Math.min(capture, flag.progress + Math.sign(lead)))
     const owner = flagOwner(flag)
     if (owner !== null && !contested(flag)) c.score[owner]++
   }
-  // Score all three before comparing totals. An exact tie goes to the next lead.
-  if (Math.max(...c.score) >= target && c.score[0] !== c.score[1])
+  // Red can also win by taking the whole field, even on a tied score.
+  if (c.flags.every(flag => flagOwner(flag) === 1)) c.winner = 1
+  else if (Math.max(...c.score) >= target && c.score[0] !== c.score[1])
     c.winner = c.score[0] > c.score[1] ? 0 : 1
 }
 

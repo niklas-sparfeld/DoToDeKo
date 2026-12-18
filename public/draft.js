@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id)
 export const modeNames = { journey: 'Journey', camp: 'Flag practice', ravine: 'Ravine ∞', forest: 'Defense ∞', ruins: 'Sunken Road ∞' }
 export const areas = { camp: 'Timberwatch', forest: 'Mosswood Pass', ruins: 'The Sunken Road', ravine: 'The Ravine' }
 export const objectives = {
-  camp: 'Outnumber rivals at A, B or C to capture it. Each flag earns one point per second. First to 60 wins.',
+  camp: 'Outnumber rivals at A, B or C to capture it. First to 60 points wins. Lose all three flags to red and you lose immediately.',
   forest: 'Shape the maze. Keep a route open from the violet portal to the keep.',
   ruins: 'Escort teal creeps. Break both red towers, then the nexus. Builders have just two gold pads.',
   ravine: 'Raiders cut across the ravine floor. Build on the ridges above them.',
@@ -84,16 +84,15 @@ export function createDraft(app, { send }) {
       button.onclick = action
       list.append(button)
     }
-    if (g.camp) {
-      if (!choices.includes('ranger')) return
-      const room = g.camp.bots.some(f => g.mode !== 'journey' || !f.team)
+    if (choices.includes('ranger')) {
+      const room = !g.camp || g.camp.bots.some(f => g.mode !== 'journey' || !f.team)
       const controls = matchMedia('(pointer: coarse)').matches
         ? 'Move with the pad, drag to aim, jump onto roofs and fire your rifle.'
         : 'WASD move · C or Ctrl crouch · Shift slow/steady aim · Space jump · Mouse aim · Click fire · H redeploy'
       card(ranger.name, controls, ranger.color, room ? 'First person' : 'Full',
         room ? () => send('deploy', null, { type: 'ranger' }) : null)
-      return
     }
+    if (g.camp) return
     const roster = [[-1, rules.loadouts.builder], ...rules.loadouts.heroes.map((stats, index) => [index, stats])]
     for (const [type, stats] of roster) {
       if (!choices.includes(type)) continue

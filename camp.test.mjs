@@ -413,3 +413,20 @@ test('the Ranger can cross into the siege sector and Timberwatch remains after v
   assert.equal(areaOf(g, sectorStart(g, 5)), 'camp')
   assert.equal(areaOf(g, sectorStart(g, 4)), 'ruins')
 })
+
+test('red taking the last flag ends Timberwatch immediately, teal must still earn points', () => {
+  const g = battle(10)
+  const c = g.camp
+  for (const f of c.flags) f.progress = capture
+  step(g)
+  assert.equal(c.winner, null)
+  assert.equal(c.score[0], 3)
+  for (const f of c.flags) f.progress = -capture
+  c.flags[0].progress++
+  step(g)
+  assert.equal(c.winner, null)
+  Object.assign(g.party[1], { a: flags[0].a, b: flags[0].b })
+  step(g)
+  assert.equal(c.winner, 1)
+  assert.ok(c.score[1] < target)
+})

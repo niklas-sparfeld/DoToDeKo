@@ -360,13 +360,17 @@ function handleSnapshot(snapshot) {
   if (mine?.skipped && mine.skipped !== app.g?.hero.skipped) toast('Order skipped · ' + mine.reason)
   snapshot.hero = mine ?? { active: false, respawn: 0, type: 0 }
   const previous = app.g
-  if (snapshot.camp || previous?.camp) {
-    if (!previous?.camp || !snapshot.camp) resetView()
+  if (snapshot.camp || previous?.camp || mine?.type === 'ranger' || previous?.hero.type === 'ranger') {
+    if (!!previous?.camp !== !!snapshot.camp) resetView()
     app.g = snapshot
     camp.update()
     overview?.update()
     if (mine?.type === 'ranger' || (snapshot.camp && snapshot.camp.winner !== null)) {
-      draft.close()
+      if (!snapshot.camp && mine?.respawn && snapshot.phase !== 'lost') {
+        if (!previous?.hero.respawn && !draft.open) draft.showModal()
+        drafting()
+      } else draft.close()
+      defeat?.update()
       if (mine?.type === 'ranger') {
         strategicCanvas.hidden = true
         worldCanvas.style.opacity = ''

@@ -60,11 +60,11 @@ Bram’s father takes the party to a spring where the Wardens cooled the brass c
 
 ### Day 29 · The Halyards
 
-The bunting above the old timber yard is still bright on one side. Each flag spent most of its life rolled up inside a signal box. Raising one puts tension on a buried line and lifts a bolt thrower out of its shelter. Bram finds the three names again, this time on the handles. His father cut them into the workbench to get the spacing right when the children were small enough to stand shoulder to shoulder there.
+The bunting above the old timber yard is still bright on one side. Each flag spent most of its life rolled up inside a signal box. Only the Riflemen on either side know how to release the catches. Raising one puts tension on a buried line and lifts a bolt thrower out of its shelter. Bram finds the three names again, this time on the handles. His father cut them into the workbench to get the spacing right when the children were small enough to stand shoulder to shoulder there.
 
 ### Day 32 · The Ferry Bell
 
-The watchtower across the water has its firing slits on the bank facing home. The Wardens could hold the crossing even if an enemy took the road behind them. A second rope beside the ferry chain leads to the same hill as the one at Timberwatch. A brass tag on it reads **DOUSE ALL**.
+The red Riflemen have followed the signal ropes down to the last flag at the landing. The watchtower across the water has its firing slits on the bank facing home. The Wardens could hold the crossing even if an enemy took the road behind them. A second rope beside the ferry chain leads to the same hill as the one at Timberwatch. A brass tag on it reads **DOUSE ALL**.
 
 ### Day 35 · The Lamp House
 

@@ -253,14 +253,17 @@ export function rangerView(scene, lit, effects) {
       mark(put(pixel, inkMat, p.a + 0.22 * scale, base + pole - 0.2 * scale, p.b, 0.52 * scale, 0.36 * scale, 0.16 * scale))
       mark(put(pixel, colorMat, p.a + 0.2 * scale, base + pole - 0.2 * scale, p.b - 0.02 * scale, 0.4 * scale, 0.24 * scale, 0.14 * scale))
     }
-    for (const f of [...g.party, ...c.bots]) {
-      if (!f.hp || f === pov?.actor || f.type !== 'ranger') continue
+    drawRifles([...g.party, ...c.bots], c, pov)
+  }
+  function drawRifles(fighters, c, pov) {
+    for (const f of fighters) {
+      if (!f.hp || f === pov?.actor || (f.type !== 'ranger' && f.task !== 'bearer') || f.team == null) continue
       const scale = 0.35
       put(men[f.team], lit, f.a, f.z, f.b, scale, scale * (f.crouch ? 0.8 : 1), scale).rotation.y = -f.yaw
       if (!pov) circle(f.a, f.b, 0.32, paint(colors[f.team]), undefined, f.z)
     }
     // Rifle tracers: bright core with a warm halo, flying from muzzle to impact.
-    for (const s of c.shots) {
+    for (const s of c.shots ?? []) {
       const age = Math.max(0, Math.min(2, c.time - s.time))
       const rawFrom = new T.Vector3(...s.from), rawTo = new T.Vector3(...s.to)
       const span = rawTo.clone().sub(rawFrom)
@@ -305,5 +308,5 @@ export function rangerView(scene, lit, effects) {
       }
     }
   }
-  return { perspective, drawCamp }
+  return { perspective, drawCamp, drawRifles }
 }

@@ -41,7 +41,7 @@ function validTower(t, tiles) {
 
 function validParty(h, game) {
   if (!isRecord(h) || !Number.isInteger(h.player) || h.player <= 0) return false
-  if (h.type === 'ranger') return game.mode === 'camp' || game.camp != null
+  if (h.type === 'ranger') return game.mode === 'camp' || game.camp != null || !!game.light && characterAvailable(game, h.type)
   if (h.type === -1) return true
   return Number.isInteger(h.type) && h.type >= 0 && !!rules.loadouts.heroes[h.type]
 }
@@ -173,7 +173,7 @@ function sanitizeCatalogState(g) {
   if (Array.isArray(g.party)) {
     g.party = g.party.filter(p => {
       if (!isRecord(p)) return false
-      if (p.type === 'ranger') return !!g.camp
+      if (p.type === 'ranger') return !!g.camp || !!g.light && characterAvailable(g, p.type)
       if (p.type === -1) return characterAvailable(g, -1)
       return Number.isInteger(p.type) && p.type >= 0 && !!rules.loadouts.heroes[p.type] &&
         characterAvailable(g, p.type)
@@ -406,6 +406,7 @@ export function onward(g) {
   }
   const depth = g.frontier + 1
   delete g.worldScaling
+  g.party = g.party.filter(h => h.type !== 'ranger')
   const wide = areaAt(depth, g) === 'camp'
   if (wide) g.blocks ??= Array.from({ length: g.frontier }, (_, i) => g.frontier - i)
   if (g.blocks) g.blocks.unshift(depth)

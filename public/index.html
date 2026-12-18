@@ -121,14 +121,14 @@
       Escape to cancel targeting.
     </p>
     <p>
-      In a new Journey deploy as a builder and click the gold ruin marker to copy plans. Press J to review your journal. Heroes join on the Sunken Road. Press H to redeploy and choose another role.
+      In a new Journey deploy as a builder and click the gold ruin marker to copy plans. Press J to review your journal. Heroes join on the Sunken Road. Against ordinary defense waves they deal 10% damage. Use stuns, slows and pulls to keep enemies in tower range. Press H to redeploy and choose another role.
       During planning the switch is immediate; during combat it costs a life and a five-second respawn wait.
       Right-click to move or attack. Hold Space to follow. Tap Tab to manage companions, swap roles and view kills. Hold Tab for a quick look. Waves and sieges start automatically when the countdown ends; press Start next wave now to begin early. Countdowns keep running while deployment or journal windows are open; only Pause in the Menu stops the game.
       Defend the Ravine from the ridges for four waves, then build a maze in Mosswood Pass and defend the Old Foundry. Copy plans in each to unlock upgrades.
       On the Sunken Road, escort teal creeps past the red towers. Break the towers in order, then destroy
       the red nexus to advance. Enemy deaths there grant shared gold; each siege pays full bounty up to a budget, then extra bounty is scaled down.
       Builders can use two gold pads and click damaged friendly structures to repair them for 5 gold.
-      After the siege, deploy as a Rifleman at Timberwatch; the flag battle starts when the first Rifleman deploys. Move with WASD, hold C (or Ctrl) to crouch and Shift to walk slowly (both steady your aim), jump onto buildings with Space, aim with the mouse or arrows and fire with left click or F. Escape releases the mouse. Clicking the battlefield or Fullscreen enters browser game mode (fullscreen, mouse capture and keyboard lock where supported). Press H to return to deployment. Hold flags A, B and C for one point per second each. First to 60 wins. Respawn in two seconds. The minimap shows teammates, enemies spotted by your team, recent deaths (×) and lost contact (?) at an enemy's last known position.
+      After the siege, deploy as a Rifleman at Timberwatch; the flag battle starts when the first Rifleman deploys. Move with WASD, hold C (or Ctrl) to crouch and Shift to walk slowly (both steady your aim), jump onto buildings with Space, aim with the mouse or arrows and fire with left click or F. Escape releases the mouse. Clicking the battlefield or Fullscreen enters browser game mode (fullscreen, mouse capture and keyboard lock where supported). Press H to return to deployment. Hold flags A, B and C for one point per second each. First to 60 wins. Red also wins by fully capturing every flag. Only Riflemen capture flags here, at the timber yard and at the ferry. Use R to start a wave or siege in first person. Respawn in two seconds. The minimap shows teammates, enemies spotted by your team, recent deaths (×) and lost contact (?) at an enemy's last known position.
       Pan across the world and right-click anywhere to walk there. The minimap shows your whole current world; click or drag it to look around, scroll to zoom, middle-drag to rotate and tilt, or double-click to reset. Scroll out past the whole world to zoom into the voxel overview of the journey and scroll back in to return. Drag the strip above
       the minimap to look across the journey. The teal dot marks your position. Space follows you.
       Press Alt+F or the Ping button, then click the map or minimap to pulse a flag for your team for a few seconds; each player has their own ping colour. Pings stay visible when zoomed into the overview map, and in Timberwatch press Alt+F then click while aiming to ping on the ground in first person.
@@ -290,7 +290,7 @@
   <section id="camp" hidden>
     <div id="woods" aria-label="Timberwatch battlefield"></div>
     <div id="score" class="panel">
-      <div><b id="teal"></b> ⚑ TIMBERWATCH <b id="red"></b></div>
+      <div><b id="teal"></b> <span id="battleName">⚑ TIMBERWATCH</span> <b id="red"></b></div>
       <div id="objectives"></div>
       <small id="control"></small>
     </div>
@@ -308,6 +308,7 @@
     </div>
     <div id="campFoot">
       <span class="panel" id="soldier"></span>
+      <button id="rifleReady" hidden>Ready</button>
       <button id="fullscreen">Fullscreen</button>
       <button id="campPing" type="button" aria-keyshortcuts="Alt+F" title="Ping a spot · Alt+F then click">Ping</button>
       <button id="redeployRanger">H · Role</button>

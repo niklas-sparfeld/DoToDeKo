@@ -32,7 +32,7 @@ export function createCamp(app, send, openRuns, { toast = () => {} } = {}) {
   let forward = 0, right = 0, aiming = null, hurtUntil = 0, pingArmed = false
   let lastHit = null, lastClock = 0
   const modalOpen = () => !!document.querySelector('dialog[open]')
-  const playing = () => me?.hp && app.online && !app.g.paused && app.g.camp.winner === null && !modalOpen()
+  const playing = () => me?.hp && app.online && !app.g.paused && app.g.camp?.winner == null && app.g.phase !== 'lost' && !modalOpen()
   const crouching = () => keys.has('KeyC') || keys.has('ControlLeft') || keys.has('ControlRight')
   const walking = () => keys.has('ShiftLeft') || keys.has('ShiftRight')
   // Crouching steadies aim slightly and lowers the eye line; slow walking gives fine aim.
@@ -113,6 +113,7 @@ export function createCamp(app, send, openRuns, { toast = () => {} } = {}) {
     release()
     openRuns()
   }
+  $('rifleReady').onclick = () => send('start')
   $('enlist').onclick = () => send('finishCamp')
   $('jump').onpointerdown = () => { jump = true }
   $('redeployRanger').onclick = () => {
@@ -144,6 +145,7 @@ export function createCamp(app, send, openRuns, { toast = () => {} } = {}) {
       if (!e.repeat) togglePing()
       return
     }
+    if (e.code === 'KeyR' && !e.repeat && !$('rifleReady').hidden) send('start')
     if (e.code === 'Space' && !e.repeat) jump = true
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
     keys.add(e.code)
@@ -211,10 +213,12 @@ export function createCamp(app, send, openRuns, { toast = () => {} } = {}) {
   document.addEventListener('pointerup', up)
   document.addEventListener('pointercancel', up)
 
+  const objectives = () => app.g.camp?.flags ?? app.g.light.sites
   function update() {
-    const { camp: c, paused, mode } = app.g
+    const { camp, paused, mode, phase } = app.g
+    const c = camp ?? app.g.light
     const actor = app.g.hero.type === 'ranger' ? app.g.hero : null
-    panel.hidden = !actor && (!c || c.winner === null)
+    panel.hidden = !actor && camp?.winner == null
     if (panel.hidden) {
       release()
       if (document.fullscreenElement) document.exitFullscreen?.()?.catch?.(() => {})
@@ -233,8 +237,8 @@ export function createCamp(app, send, openRuns, { toast = () => {} } = {}) {
       received = performance.now()
     }
     if (me && previous?.hp > me.hp) hurtUntil = performance.now() + 230
-    const over = c.winner !== null, journey = mode === 'journey'
-    if (paused || over || !app.online) release()
+    const over = camp?.winner != null, journey = mode === 'journey'
+    if (paused || over || !app.online || phase === 'lost' || me?.respawn) release()
     if (!me?.hp) clear()
     if (!playing() && pingArmed) {
       pingArmed = false
@@ -246,18 +250,23 @@ export function createCamp(app, send, openRuns, { toast = () => {} } = {}) {
     }
     $('redeployRanger').disabled = over
     panel.classList.toggle('playing', !!playing())
-    $('teal').textContent = 'Teal ' + Math.floor(c.score[0] / 20)
-    $('red').textContent = Math.floor(c.score[1] / 20) + ' Red'
-    for (const [i, flag] of c.flags.entries()) {
+    $('battleName').textContent = camp ? '⚑ TIMBERWATCH' : c.location === 'yard' ? 'THE HALYARDS' : 'THE FERRY BELL'
+    $('rifleReady').hidden = !!camp || phase !== 'plan'
+    $('teal').textContent = camp ? 'Teal ' + Math.floor(c.score[0] / 20) : ''
+    $('red').textContent = camp ? Math.floor(c.score[1] / 20) + ' Red' : ''
+    const sites = objectives()
+    markers.forEach(({ label }, i) => { label.parentElement.hidden = i >= sites.length })
+    for (const [i, flag] of sites.entries()) {
       const { status, bar, label } = markers[i]
       const owner = flagOwner(flag)
-      status.textContent = contested(flag) ? 'Contested' : names[owner] ?? (flag.progress ? 'Capturing' : 'Neutral')
-      if (!playing()) label.textContent = flag.id
+      status.textContent = flag.inside && contested(flag) ? 'Contested' : names[owner] ?? (flag.progress ? 'Capturing' : 'Neutral')
+      if (!playing()) label.textContent = flag.id ?? flag.name
       label.style.color = ['#51f8d6', '#ff8475'][owner] ?? '#ffedb5'
       bar.style.background = flag.progress > 0 ? '#51f8d6' : '#ff8475'
       bar.style.width = Math.abs(flag.progress) / capture * 100 + '%'
     }
-    $('control').textContent = 'First to ' + target / 20 + ' points'
+    $('control').textContent = camp ? 'First to ' + target / 20 + ' · Red holds all three = defeat' :
+      phase === 'plan' ? 'R · Ready  /  H · Switch role' : 'Stop red taking every flag · ' + (c.location === 'yard' ? 'Clear the waves' : 'Destroy the red nexus')
     $('soldier').textContent = !app.online ? 'Reconnecting…' : paused ? 'Paused' : !me ? 'Forest camp' :
       me.respawn ? 'Respawn in ' + Math.ceil(me.respawn / 20) + 's' :
       names[me.team] + ' · ' + me.hp + ' HP' + (me.crouch ? ' · Crouched' : me.slow ? ' · Slow' : '')
@@ -268,10 +277,11 @@ export function createCamp(app, send, openRuns, { toast = () => {} } = {}) {
     const legend = $('campMap')
     legend.style.setProperty('--team-color', teamColors[team])
     legend.style.setProperty('--foe-color', teamColors[1 - team])
-    drawCampMinimap(minimap, app.g, c, team, me)
+    legend.hidden = !camp
+    if (camp) drawCampMinimap(minimap, app.g, c, team, me)
     // Flash a dedicated hit marker whenever a new shot from this seat connects.
     let newestHit = -1
-    for (const s of c.shots) if (s.player === app.seat && s.hit && s.time > newestHit) newestHit = s.time
+    for (const s of c.shots ?? []) if (s.player === app.seat && s.hit && s.time > newestHit) newestHit = s.time
     if (lastHit === null || c.time < lastClock) lastHit = newestHit
     else if (newestHit > lastHit) {
       lastHit = newestHit
@@ -296,11 +306,11 @@ export function createCamp(app, send, openRuns, { toast = () => {} } = {}) {
     if (active) {
       const axis = (a, b) => Number(keys.has(a)) - Number(keys.has(b))
       look(axis('ArrowRight', 'ArrowLeft') * dt * 0.75, axis('ArrowDown', 'ArrowUp') * dt * 0.5)
-      for (const [i, flag] of flags.entries()) {
+      for (const [i, flag] of objectives().entries()) {
         const dist = Math.hypot(me.a - flag.a, me.b - flag.b)
         const angle = Math.atan2(flag.a - me.a, me.b - flag.b) - yaw
         const arrow = '↑↗→↘↓↙←↖'[(Math.round(angle * 4 / Math.PI) + 32) % 8]
-        markers[i].label.textContent = flag.id + (dist <= radius ? ' · Here' : ' ' + arrow + ' ' + Math.ceil(dist))
+        markers[i].label.textContent = (flag.id ?? flag.name) + (dist <= radius ? ' · Here' : ' ' + arrow + ' ' + Math.ceil(dist))
       }
       if (now - sent >= 47) {
         sent = now

@@ -67,7 +67,7 @@ export function grantChampionXp(g, amount) {
 }
 
 export function spawnChampion(g) {
-  const heroes = g.party.filter((h) => h.type !== -1 && h.active !== false)
+  const heroes = g.party.filter((h) => h.type >= 0 && h.active !== false)
   const average = heroes.length
     ? Math.round(heroes.reduce((sum, h) => sum + (h.level ?? 1), 0) / heroes.length)
     : 1

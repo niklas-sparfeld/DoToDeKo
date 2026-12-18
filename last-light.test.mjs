@@ -91,7 +91,8 @@ test('signal devices cannot be sold and a final blocking build names the ring', 
   const g = reach(7)
   command(g,'deploy',{type:-1})
   assert.match(act(g,{kind:'sell',i:g.towers[0].i},undefined,1),/Fixed/)
-  stand(g,7,5)
+  command(g,'deploy',{type:'ranger'},2)
+  stand(g,7,5,2)
   tick(g,60)
   assert.ok(g.light.sites[0].powered)
   stand(g,23,10)
@@ -108,7 +109,7 @@ test('ferry commits once and shells the outer structure three times', () => {
   g.allies.push(crew)
   step(g)
   assert.equal(crew.crew,'cross')
-  g.light.sites[0].progress = -60
+  g.light.sites[0].progress = -59
   tick(g,120)
   assert.equal(crew.shots,0)
   assert.equal(target.hp,target.max * 0.7)
@@ -212,11 +213,15 @@ test('each hero can clear all three pins with a rear defence and concede the win
   }
 })
 
-test('two friendly roles capture at one rate and a red presence suspends the device', () => {
+test('only Riflemen capture flags and a matching red presence suspends the device', () => {
   const g = reach(7)
   command(g,'deploy',{type:-1})
   command(g,'deploy',{type:1},2)
   for (const seat of [1,2]) stand(g,7,5,seat)
+  tick(g,60)
+  assert.equal(g.light.sites[0].progress,0)
+  command(g,'deploy',{type:'ranger'},3)
+  stand(g,7,5,3)
   tick(g,59)
   assert.equal(g.light.sites[0].progress,59)
   step(g)
@@ -252,4 +257,53 @@ test('repeat runners have no bounty and the landing decision can be declined', (
   f.light.sites[0].progress = 60
   tick(f,10)
   assert.ok(crew.a < 15)
+})
+
+test('red Riflemen march to unguarded signals and can take the last flag before the wave ends', () => {
+  for (const depth of [7, 8]) {
+    const g = reach(depth)
+    const sites = g.light.sites
+    for (const s of sites.slice(1)) s.progress = -60
+    command(g, 'start')
+    for (let i = 0; i < 800 && g.phase === 'play'; i++) step(g)
+    assert.equal(g.phase, 'lost')
+    assert.ok(g.light.flagsLost)
+    assert.ok(sites.every(s => s.progress === -60))
+    assert.ok(g.hp > 0)
+    command(g, 'reset')
+    assert.equal(g.phase, 'plan')
+    assert.ok(g.light.sites.every(s => s.progress === 0))
+  }
+})
+
+test('Riflemen can move, save, shoot and redeploy alongside heroes on signal maps', () => {
+  for (const depth of [7, 8]) {
+    let g = reach(depth)
+    command(g, 'deploy', { type: 'ranger' })
+    command(g, 'deploy', { type: 0 }, 2)
+    const input = { yaw: -Math.PI / 2, pitch: 0, forward: 1, right: 0, fire: false }
+    const before = g.party[0].a
+    command(g, 'campInput', { input })
+    step(g)
+    assert.ok(g.party[0].a < before)
+    g = reload(g)
+    assert.equal(g.party[0].type, 'ranger')
+    assert.ok(act(g, {kind: 'learn', slot: 0}, undefined, 1))
+    for (const s of g.light.sites) s.progress = 60
+    command(g, 'start')
+    step(g)
+    assert.equal(g.phase, 'play')
+    assert.equal(g.frontier, depth)
+    const s = g.light.sites[0]
+    stand(g, s.a + 1, s.b)
+    const red = { ...station(cell(s.a,s.b,g.width),g.width), task:'bearer', goal:s.name, hp:42, max:42, type:'guard', id:++g.serial }
+    g.units.push(red)
+    command(g, 'campInput', { input: { ...input, forward:0, fire:true } })
+    step(g)
+    assert.equal(red.hp, 2)
+    assert.equal(g.party[0].hp, 83)
+    command(g, 'redeploy')
+    command(g, 'deploy', { type: -1 })
+    assert.equal(g.party[0].type, -1)
+  }
 })

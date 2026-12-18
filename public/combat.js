@@ -11,7 +11,7 @@ export function absorb(target, amount) {
   return amount - used
 }
 // Armor and resistance are percentages. Equipment augments matching damage only.
-export function damage(u, source, bonus, role, killer) {
+export function damage(u, source, bonus, role, killer, scale = 1) {
   if (u.locked) return
   const { armor, resist, heroFinish } = enemy(u)
   const attack = source.attack ? source.attack + (bonus?.attack ?? 0) : 0
@@ -19,9 +19,16 @@ export function damage(u, source, bonus, role, killer) {
   const raw = ((attack * (100 - armor) + magic * (100 - resist)) / 100) * vulnFactor(u)
   const floor = heroFinish && role !== 'hero' ? 1 : 0
   const before = u.hp
-  if (u.hp > floor) u.hp = Math.max(floor, u.hp - Math.max(1, Math.round(raw)))
+  if (u.hp > floor) u.hp = Math.max(floor, u.hp - Math.max(1, Math.round(raw * scale)))
   if (before > 0 && u.hp <= 0 && killer) u.killedBy = killer
 }
+// Only marching defense waves take reduced Warden damage. Lane troops,
+// structures and objective patrols still need direct hero intervention.
+export function characterDamage(g, h, u, source, bonus) {
+  const support = h.type >= 0 && g.area !== 'ruins' && !u.task && !u.structure && !enemy(u).heroFinish
+  damage(u, source, bonus, 'hero', { player: h.player, source: 'self' }, support ? 0.1 : 1)
+}
+
 export function impact(g, target, source, width = g.width, killer) {
   const [a, b] = position(target, width)
   for (const u of g.units) {

@@ -334,7 +334,7 @@ export function xpScale(g, h) {
   if (h.type === -1) return 1
   return xpScaleAtLevel(g, levelOf(h))
 }
-export const ranger = { name: 'Rifleman', color: '#22e7ce', hp: 100 }
+export const ranger = { name: 'Rifleman', color: '#22e7ce', hp: 100, armor: 0, range: 24, speed: 0.15 }
 export function heroStats(h) {
   if (h.type === 'ranger') return ranger
   if (h.type === -1) return rules.loadouts.builder

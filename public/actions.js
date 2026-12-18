@@ -4,8 +4,8 @@ import {
 } from './config.js'
 import { availableCharacters, isHeroChoice, heroesAvailable, towerLimit, levelLimit, pending, ruinTile } from './expedition.js'
 import { blockedSite, lightReady } from './light.js'
-import { campAction, newCamp } from './camp.js'
-import { damage, near } from './combat.js'
+import { campAction, newCamp, rifleInput } from './camp.js'
+import { characterDamage, near } from './combat.js'
 import {
   W, H, x, y, cell, worldCell, fieldCell, fieldTile, position, sectorStart, sectorEnd, specialAt, buildableAt, laneAt,
 } from './world.js'
@@ -20,13 +20,13 @@ import {
 
 function deploy(g, player, type) {
   if (!Number.isInteger(player)) return 'Missing player'
-  if (!Number.isInteger(type) || (type !== -1 && !rules.loadouts.heroes[type])) return 'Unknown character'
+  if (type !== 'ranger' && (!Number.isInteger(type) || (type !== -1 && !rules.loadouts.heroes[type]))) return 'Unknown character'
   const choices = availableCharacters(g)
   if (!choices.includes(type))
     return isHeroChoice(type) && !choices.some(isHeroChoice) ? 'Meet the Wardens first' : 'Choose an available character'
   let h = g.party.find(p => p.player === player)
   if (h && !h.respawn) return 'Redeploy first'
-  if (type !== -1 && g.party.some(p => p !== h && p.type === type)) return 'Already taken'
+  if (isHeroChoice(type) && g.party.some(p => p !== h && p.type === type)) return 'Already taken'
   if (!h) {
     h = {
       player, active: true, item: 0, respawn: 0, cool: [0, 0, 0, 0], ready: 0,
@@ -36,7 +36,14 @@ function deploy(g, player, type) {
   } else saveHeroProgress(g, h)
   h.orders = []
   h.type = type
-  loadHeroProgress(g, h)
+  if (type === 'ranger') {
+    Object.assign(h, { team: 0, slot: player, item: 0, z: 0, vz: 0, yaw: -Math.PI / 2, pitch: 0, input: null, cooldown: 0 })
+  } else {
+    delete h.z
+    delete h.team
+    delete h.input
+    loadHeroProgress(g, h)
+  }
   if (isHeroChoice(type)) meetHeroes(g)
   if (h.respawn && g.phase === 'plan') h.respawn = 0
   if (!h.respawn) revive(g, h)
@@ -263,6 +270,11 @@ export function act(
   }
   if (kind === 'deploy') return deploy(g, player, type)
   if (!h) return 'Deploy first'
+  if (h.type === 'ranger' && kind !== 'redeploy') {
+    if (kind !== 'campInput') return 'Rifleman controls only'
+    if (h.respawn) return 'Deploy first'
+    return rifleInput(h, input, g.light.time ?? 0)
+  }
   if (kind === 'discover') {
     if (!pending(g) || slot !== g.frontier ||
         (slot <= 3 && i !== ruinTile(g, slot))) return 'No discovery here'
@@ -485,7 +497,7 @@ function applyHits(g, h, spell, hits, center) {
   const bonus = item(h)
   for (const u of hits) {
     if (u.task === 'pin' || u.locked || !(u.hp > 0)) continue
-    if (spell.attack || spell.magic) damage(u, spell, bonus, 'hero', { player: h.player, source: 'self' })
+    if (spell.attack || spell.magic) characterDamage(g, h, u, spell, bonus)
     if (!(u.hp > 0)) continue
     if (!u.structure) {
       if (spell.stun > 0) u.stun = Math.max(u.stun ?? 0, Math.round(spell.stun))

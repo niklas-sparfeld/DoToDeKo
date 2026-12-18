@@ -18,7 +18,7 @@ export function createDefeat(app, { send, openMenu }) {
     const lane = g.area === 'ruins'
     const place = areaName(g) ?? areas[g.area] ?? 'Mosswood Pass'
     $('defeatWhere').textContent = modeNames[g.mode] + (journey ? ' · Frontier ' + g.frontier : '')
-    $('defeatReason').textContent = lane
+    $('defeatReason').textContent = g.light?.flagsLost ? 'Red Riflemen captured every flag.' : lane
       ? 'The allied nexus has fallen on the Sunken Road.'
       : 'The keep has fallen. The watch goes dark.'
     $('defeatPlace').textContent = place

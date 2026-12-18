@@ -43,7 +43,7 @@ test('Pinning Shot pierces a line, slows movement and expires', () => {
   g.units.push(onA, onB, off)
   const target = START + 11
   assert.equal(act(g, { kind: 'cast', slot: 0, i: target }), undefined)
-  assert.deepEqual([onA.hp, onB.hp, off.hp], [80, 80, 100])
+  assert.deepEqual([onA.hp, onB.hp, off.hp], [98, 98, 100])
   assert.equal(g.shots.at(-1).pierce, true)
   assert.equal(g.shots.at(-1).effect, 'pin')
   assert.deepEqual(g.shots.at(-1).contacts, [3 / 8, 5 / 8])
@@ -71,7 +71,7 @@ test('Snare Bola stuns, halts a march, prevents bites, then leaves a slow', () =
     const u = spawn(g, 10)
     g.units.push(u)
     assert.equal(act(g, { kind: 'cast', slot: 2, i: START + 10 }), undefined)
-    assert.equal(u.hp, 86)
+    assert.equal(u.hp, 99)
     assert.deepEqual([u.stun, u.slow, u.slowTicks], [24, 30, 40])
     for (let n = 0; n < 24; n++) {
       step(g)
@@ -109,7 +109,7 @@ test('Singularity and Black Star pull enemies toward the center with a distance 
     const far = spawn(g, 16)
     g.units.push(left, right, far)
     assert.equal(act(g, { kind: 'cast', slot: 0, i: START + 12 }), undefined)
-    assert.deepEqual([left.hp, right.hp], [70, 70])
+    assert.deepEqual([left.hp, right.hp], [97, 97])
     assert.deepEqual([left.i, left.p, left.to], [START + 12, 0, START + 13])
     assert.equal(right.i, START + 12)
     assert.deepEqual([right.p, right.to], [0, START + 13])
@@ -129,7 +129,7 @@ test('Singularity and Black Star pull enemies toward the center with a distance 
     const far = spawn(g, 16)
     g.units.push(left, right, far)
     assert.equal(act(g, { kind: 'cast', slot: 3, i: START + 12 }), undefined)
-    assert.deepEqual([left.hp, right.hp], [54, 54])
+    assert.deepEqual([left.hp, right.hp], [95, 95])
     assert.deepEqual([left.i, left.p], [START + 11, 0.5])
     assert.deepEqual([right.i, right.p], [START + 12, 0.5])
     assert.deepEqual([left.stun, right.stun], [24, 24])
@@ -147,7 +147,7 @@ test('Briar Hook drags a line of enemies toward Bram', () => {
   const outsideTile = outsider.i
   g.units.push(near, far, outsider)
   assert.equal(act(g, { kind: 'cast', slot: 0, i: START + 11 }), undefined)
-  assert.deepEqual([near.hp, far.hp, outsider.hp], [76, 76, 100])
+  assert.deepEqual([near.hp, far.hp, outsider.hp], [98, 98, 100])
   assert.deepEqual([near.i, near.p, near.to], [START + 6, 0.5, START + 7])
   assert.deepEqual([far.i, far.p, far.to], [START + 8, 0.5, START + 9])
   assert.equal(outsider.i, outsideTile)
@@ -163,10 +163,10 @@ test('Hex marks targets for extra damage from skills and expires', () => {
   const u = spawn(g, 11, { pause: 1e9 })
   g.units.push(u)
   assert.equal(act(g, { kind: 'cast', slot: 2, i: START + 11 }), undefined)
-  assert.equal(u.hp, 78)
+  assert.equal(u.hp, 98)
   assert.deepEqual([u.vuln, u.vulnTicks, u.slow, u.slowTicks], [25, 70, 30, 45])
   assert.equal(act(g, { kind: 'cast', slot: 0, i: START + 11 }), undefined)
-  assert.equal(u.hp, 40, '30 magic becomes 38 against a hexed target')
+  assert.equal(u.hp, 94, 'Hex amplifies 3 damage to 4 after rounding')
   const tick = g.tick
   for (let n = 0; n < 70; n++) step(g)
   assert.equal(g.tick, tick + 70, '70 quiet ticks pass without another wave')
@@ -190,17 +190,17 @@ test('Vault leaps, kicks nearby foes, then grants haste and attack that also boo
   assert.equal(act(g, { kind: 'cast', slot: 1, i: START + 9 }), undefined)
   assert.equal(h.i, START + 9)
   assert.equal(h.a, 9)
-  assert.equal(kick.hp, 88)
+  assert.equal(kick.hp, 99)
   assert.equal(kick.stun, undefined)
   assert.deepEqual([h.boost, h.boostTicks, h.haste, h.hasteTicks], [4, 60, 50, 45])
   assert.equal(heroSpeed(h), heroStats(h).speed * 1.5)
   assert.equal(act(g, { kind: 'cast', slot: 0, i: START + 12 }), undefined)
-  assert.equal(target.hp, 76, 'Pinning Shot deals 20 + 4 boosted attack')
+  assert.equal(target.hp, 98, 'boosted Pinning Shot rounds to 2 against raiders')
   g.units = [target]
   h.target = target.id
   h.ready = g.tick
   step(g)
-  assert.equal(target.hp, 76 - (heroStats(h).attack + 4), 'basic attack gains the boosted attack')
+  assert.equal(target.hp, 98 - Math.round((heroStats(h).attack + 4) * 0.1), 'basic attack gains the boosted attack')
   h.target = null
   h.destination = [13, 10]
   const before = h.a
@@ -303,7 +303,7 @@ test('Bulwark shields and boosts nearby allied heroes but not distant ones', () 
     const dummyHp = dummy.hp
     assert.equal(act(g, { kind: 'learn', slot: 1 }), undefined)
     assert.equal(act(g, { kind: 'cast', slot: 1, i: bram.i, self: true }), undefined)
-    assert.equal(dummy.hp, dummyHp - 16, 'the shield bash also hits enemies in range')
+    assert.equal(dummy.hp, dummyHp - 2, 'the shield bash also hits enemies in range')
     for (const h of [bram, rowan]) {
       assert.deepEqual([h.shield, h.shieldTicks, h.boost, h.boostTicks], [40, 100, 6, 100])
     }
@@ -337,14 +337,14 @@ test('Thunder Leap lands and stuns, then Earthshatter yanks nearby enemies in', 
   g.units.push(landed, beside, far)
   assert.equal(act(g, { kind: 'cast', slot: 2, i: START + 9 }), undefined)
   assert.equal(h.i, START + 9)
-  assert.deepEqual([landed.hp, beside.hp, far.hp], [72, 72, 100])
+  assert.deepEqual([landed.hp, beside.hp, far.hp], [97, 97, 100])
   assert.deepEqual([landed.stun, beside.stun], [24, 24])
   assert.equal(far.stun, undefined)
   g.units = g.units.filter(u => u !== far)
   const dragged = spawn(g, 11)
   g.units.push(dragged)
   assert.equal(act(g, { kind: 'cast', slot: 3, i: h.i, self: true }), undefined)
-  assert.deepEqual([landed.hp, beside.hp, dragged.hp], [32, 32, 60])
+  assert.deepEqual([landed.hp, beside.hp, dragged.hp], [93, 93, 96])
   assert.deepEqual([landed.i, beside.i, dragged.i], [START + 9, START + 9, START + 9])
   assert.deepEqual([landed.stun, beside.stun, dragged.stun], [32, 32, 32])
 })

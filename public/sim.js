@@ -2,15 +2,15 @@ import {
   rules, currentWave, waves, waveSize, waveScale, heroStats, heroSpeed, skill, enemy, item, towerStats, structure, range,
   buffTotal,
 } from './config.js'
-import { damage, impact, near, absorb, slowFactor } from './combat.js'
+import { characterDamage, impact, near, absorb, slowFactor } from './combat.js'
 import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt } from './world.js'
 import { fightLane } from './lane.js'
 import { walkRoute, closestGround, clearPath, stepLength } from './pathing.js'
 import { preview, placeTower, castSkill, castOutOfRange, attackError, waitingError } from './actions.js'
 import { halt, revive, distance, clearBuffs, clearStatus } from './units.js'
 import { reap } from './rewards.js'
-import { stepCamp } from './camp.js'
-import { captureLight, movePatrols, resolveLight } from './light.js'
+import { stepCamp, stepRifles } from './camp.js'
+import { flagBattle, captureLight, movePatrols, resolveLight } from './light.js'
 import { updateExploration } from './explore.js'
 import { beginWave, onward, saveCheckpoint } from './state.js'
 import { tickPings } from './ping.js'
@@ -212,7 +212,7 @@ function fight(g, h, down = h.respawn > 0) {
     if (target.task === 'pin') {
       if (h.type === -1) return
       g.light.pins[g.wave] = --target.hp
-    } else damage(target, source, item(h), 'hero', { player: h.player, source: 'self' })
+    } else characterDamage(g, h, target, source, item(h))
     h.ready = g.tick + Math.max(3, stats.delay - buffTotal(g, 'strike'))
     g.shots.push({ from: [a, b], target: position(target, g.width), color: stats.color, life: 4 })
   }
@@ -239,6 +239,8 @@ export function step(g) {
   if (g.camp) return stepCamp(g)
   for (const t of g.towers) if (t.building) t.building--
   walk(g)
+  if (g.light && g.phase === 'play') movePatrols(g, travel)
+  if (flagBattle(g)) stepRifles(g)
   updateExploration(g)
   if (g.phase === 'plan') {
     for (const h of g.party) if (h.respawn && !--h.respawn) revive(g, h)
@@ -247,13 +249,13 @@ export function step(g) {
     if (!g.countdown) beginWave(g)
     return
   }
-  if (g.light) movePatrols(g, travel)
   g.shots = g.shots.filter((s) => --s.life > 0)
   if (g.area === 'ruins') {
     if (!g.cleared) {
       fireTowers(g)
       for (const h of g.party) fight(g, h)
       if (g.light) captureLight(g)
+      if (g.phase === 'lost') return
       fightLane(g)
       tickTimers(g)
     }
@@ -332,6 +334,7 @@ export function step(g) {
   tickTimers(g)
   if (g.light) {
     captureLight(g)
+    if (g.phase === 'lost') return
     resolveLight(g, g.spawned === waveSize(g) && !g.units.length)
   }
   g.tick++

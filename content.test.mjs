@@ -234,7 +234,7 @@ test('Singularity range, Prism, Hook pull, armor and planning lock', () => {
     assert.equal(act(g, { kind: 'cast', i: START + 11 }), undefined)
     assert.deepEqual(
       g.units.map((u) => u.hp),
-      type === 1 ? [100, 65] : [82, 76],
+      type === 1 ? [100, 96] : [98, 98],
     )
     if (type === 1) {
       assert.equal(g.units[1].slow, 35)

@@ -4,6 +4,8 @@ import { radius, capture } from './camp-map.js'
 import { station, halt } from './units.js'
 import { slowFactor } from './combat.js'
 
+export const flagBattle = g => g.light?.location === 'yard' || g.light?.location === 'ferry'
+export const yardTarget = l => l.sites.find(s => s.powered) ?? l.sites.find(s => s.progress > -capture)
 const site = (name, a, b) => ({ name, a, b })
 const ring = (name, a, b) => ({ ...site(name, a, b), progress: 0, powered: false })
 export const hearths = [23, 15, 7]
@@ -76,10 +78,15 @@ export function captureLight(g) {
     if (s.progress == null || l.pins && s !== l.sites[g.wave]) continue
     const inside = u => u.hp > 0 && Math.hypot(u.a - s.a, u.b - s.b) <= radius
     const red = g.units.filter(u => u.task === 'bearer' && inside(u)).length
-    const teal = g.party.filter(h => h.active && !h.respawn && inside(h)).length
+    const teal = g.party.filter(h => h.active && !h.respawn && (!flagBattle(g) || h.type === 'ranger') && inside(h)).length
+    s.inside = [teal, red]
     if (g.depth === 7 && !g.wave && g.phase === 'plan' && !s.powered && l.sites.some(f => f.powered)) continue
     s.progress = Math.max(-capture, Math.min(capture, s.progress + Math.sign(teal - red)))
     s.powered = !red && s.progress === capture
+  }
+  if (flagBattle(g) && l.sites.every(s => s.progress === -capture)) {
+    l.flagsLost = true
+    g.phase = 'lost'
   }
 }
 
@@ -91,7 +98,7 @@ export function lightReady(g) {
 
 export function startLight(g) {
   const l = g.light
-  if (g.depth === 7 && g.wave) l.target = l.sites.find(s => s.powered)?.name
+  if (g.depth === 7) l.target = yardTarget(l)?.name
   l.lift = 0
   l.open = false
   l.deadline = 0
@@ -118,7 +125,10 @@ function patrol(g, task, target, a, b) {
 export function movePatrols(g, travel) {
   const l = g.light, t = g.tick - g.waveStart
   if (g.depth === 6 && g.wave && !t) patrol(g, 'officer', l.sites[0], 1, g.wave === 3 ? 15 : 5)
-  if (g.depth === 7 && l.target && t === 160) patrol(g, 'bearer', l.sites.find(s => s.name === l.target), 0, 10)
+  if (g.depth === 7 && t === 160) {
+    const target = l.sites.find(s => s.name === l.target) ?? yardTarget(l)
+    if (target) patrol(g, 'bearer', target, 0, 10)
+  }
   if (g.depth === 10 && !t && g.wave) patrol(g, 'bearer', l.sites[g.wave], 1, 5)
   if (g.depth === 10 && g.wave === 2 && t === 200) patrol(g, 'officer', l.sites[3], 17, 8)
   if (g.depth === 8) {

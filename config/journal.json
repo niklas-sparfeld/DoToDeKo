@@ -25,7 +25,7 @@
   {
     "title": "Timberwatch", "day": 23, "site": "Smoke on the ridge",
     "text": "Bram recognised the bells before we saw the smoke. Three quick strokes, a pause, then three more. He dropped his pack and ran.\n\nWe caught up with him at the broken gate. Across the courtyard an old man was still pulling on the bell rope. Bram shouted a single word above the din. “Father!”\n\nFor a long while neither of them let go of the rope. Then the old man put Bram’s hand against the wall. “Feel that?” Between strokes, something in the hill was pulling back.",
-    "reward": "Hold the courtyard", "hint": "Join teal. Capture flags A, B and C. Each earns one point per second. First to 60 wins.", "characters": ["ranger"]
+    "reward": "Hold the courtyard", "hint": "Join teal. Each flag earns a point per second. First to 60 wins. Lose all three to red and you lose immediately.", "characters": ["ranger"]
   },
   {
     "title": "Rime Cut",
@@ -41,7 +41,7 @@
     "site": "The timber yard",
     "text": "I pulled the blue cord and nearly lost my teeth to a crossbow coming up through the floor.\n\nUnder the handles I found those three names again. Bram’s father measured the gaps with his fingers. “I marked them out on the bench first. Look how little room they took up.”",
     "reward": "Three signal towers",
-    "hint": "Follow each rope to its tower. Wind the road through its range twice. Intercept the red pennant before it reaches your flag.", "characters": ["builder", "heroes"]
+    "hint": "Only Riflemen raise flags to power towers. Stop red Riflemen taking all three. Clear the waves to win.", "characters": ["builder", "heroes", "ranger"]
   },
   {
     "title": "The Ferry Bell",
@@ -49,7 +49,7 @@
     "site": "Far bank",
     "text": "I could see our cook through the firing slit. He was a small brown speck beside the kettle. I walked round the tower twice looking for a slit facing the other way.\n\nBeside the ferry chain a thinner line ran uphill. I wiped the green off its tag with my sleeve. DOUSE ALL.",
     "reward": "Ferry gun crews",
-    "hint": "Raise the flag before the crew reaches the landing. Leave a tower at home while you cross.", "characters": ["builder", "heroes"]
+    "hint": "Use a Rifleman to raise the ferry flag for the crew. Lose it to red and you lose the battle. Destroy the red nexus to win.", "characters": ["builder", "heroes", "ranger"]
   },
   {
     "title": "The Lamp House",

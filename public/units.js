@@ -1,3 +1,4 @@
+import { surface } from './camp-map.js'
 import { heroStats } from './config.js'
 import { W, x, y, sectorEnd } from './world.js'
 import { walkRoute } from './pathing.js'
@@ -41,6 +42,7 @@ export function revive(g, h) {
   const paths = walkRoute(g)
   const i = spawnSites(end, g.width).find(i => spawnOpen(g, h, i, paths))
   Object.assign(h, station(i ?? end, g.width), { hp: heroStats(h).hp })
+  if (h.type === 'ranger') Object.assign(h, { z: surface(g, h.a, h.b), vz: 0, grounded: true, input: null })
   clearBuffs(h)
 }
 
@@ -63,5 +65,6 @@ export function retreatHero(g, h) {
   h.respawn = 0
   clearStatus(h)
   Object.assign(h, station(site ?? sectorEnd(g), g.width), { hp: heroStats(h).hp })
+  if (h.type === 'ranger') Object.assign(h, { z: surface(g, h.a, h.b), vz: 0, grounded: true, input: null })
   clearBuffs(h)
 }

@@ -800,7 +800,7 @@ test('hero queues a cast from a future position, attacks until the kill and resu
   assert.equal(play(g, { kind: 'learn', slot: 0 }), undefined)
   const queue = command => assert.equal(play(g, { ...command, queue: true }), undefined)
   const i = START + 17
-  g.units.push({ id: -1, type: 'raider', hp: 24, max: 24, i, to: i, p: 0, pause: 200 })
+  g.units.push({ id: -1, type: 'raider', hp: 2, max: 2, i, to: i, p: 0, pause: 200 })
   queue({ kind: 'move', i: START + 20 })
   queue({ kind: 'cast', i: START + 14, slot: 0 })
   queue({ kind: 'attack', id: -1 })

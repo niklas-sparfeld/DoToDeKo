@@ -1,7 +1,7 @@
 import { rules, currentWave } from './config.js'
-import { lightReady, hearths } from './light.js'
+import { lightReady, hearths, yardTarget } from './light.js'
 import { regionX, x, y, position, elevationAt, cell } from './world.js'
-import { radius } from './camp-map.js'
+import { radius, capture } from './camp-map.js'
 
 const seconds = ticks => Math.max(0, Math.ceil(ticks / 20)) + 's'
 const roads = {
@@ -31,11 +31,11 @@ export function lightHud(g, start, phase, count, threats) {
       : plan ? ['12 runners · Frost slows groups for Ember', 'Officer only · Stun to reset the winch', '18 runners + north officer', '18 runners + south officer'][g.wave] : l.notice || hint
   } else if (g.depth === 7) {
     if (plan) count.textContent = ['8 guards', '16 runners', 'Mixed column', 'Two columns'][g.wave]
-    const target = plan && g.wave ? l.sites.find(s => s.powered)?.name : l.target
-    hint = target && t <= 160 ? 'Red pennant → ' + target + ' in ' + seconds(160 - t) : 'Stand in a ring to power its tower · Keep the road defended'
+    const target = plan ? yardTarget(l)?.name : l.target
+    hint = target && t <= 160 ? 'Red Rifleman → ' + target + ' in ' + seconds(160 - t) : 'Only Riflemen raise flags · Lose all three and the yard falls'
   } else if (g.depth === 8) {
     count.textContent = 'Crew at flag in ' + crewTime(t)
-    hint = 'Teal at the landing sends three shots across the river · Destroy the red nexus'
+    hint = 'Stop red taking the ferry flag · Destroy the red nexus'
   } else if (g.depth === 9) {
     count.textContent = 'Shutter ' + (g.wave + 1) + '/3'
     hint = plan ? reason || 'Hold the crank to prevent resets · Move towers for free' : l.open ? 'Shutter open' :
@@ -146,10 +146,10 @@ export function drawLight(c, g, view, ring, z) {
       c.lineWidth = 1.5 / z
       c.stroke()
     }
-    if (g.phase === 'plan' && g.wave && (g.depth === 7 && s === l.sites.find(f => f.powered) || l.pins && s === l.sites[g.wave])) {
+    if (g.phase === 'plan' && (g.depth === 7 && s === yardTarget(l) || l.pins && g.wave && s === l.sites[g.wave])) {
       const [a,b] = l.pins ? [1,5] : [0,10]
       rope(a,b,s.a,s.b,red,false)
-      label(a,b,l.pins ? 'Pennant · Start' : 'Pennant · 8s',red)
+      label(a,b,l.pins ? 'Pennant · Start' : 'Rifleman · 8s',red)
     }
     const device = g.towers.find(t => t.signal === s.name)
     if (device) {
@@ -168,8 +168,8 @@ export function drawLight(c, g, view, ring, z) {
       }
       rope(s.a,s.b,l.pins ? 19 : 22,10,red,false)
     }
-    const suffix = g.depth === 8 ? ' · ' + crewTime(g.phase === 'plan' ? 0 : g.tick - g.waveStart) :
-      s.progress == null ? '' : ' · ' + Math.round(Math.abs(s.progress)*100/60) + '%'
+    let suffix = s.progress == null ? '' : ' · ' + Math.round(Math.abs(s.progress)*100/capture) + '%'
+    if (g.depth === 8) suffix += ' · ' + crewTime(g.phase === 'plan' ? 0 : g.tick - g.waveStart)
     label(s.a,s.b,s.name + suffix,color)
   }
   for (const u of [...g.units,...g.allies]) {

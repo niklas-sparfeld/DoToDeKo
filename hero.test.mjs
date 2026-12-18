@@ -8,6 +8,7 @@ import {
   rules, heroStats, skill, skillRank, xpForLevel, gainXp, awardXp, xpScale, expectedLevel, areasRevealed, waveSize,
 } from './public/config.js'
 import { ruinTile } from './public/expedition.js'
+import { characterDamage, impact } from './public/combat.js'
 import { onward } from './public/state.js'
 import { act, start, deployAt, heroWorld } from './tests/helpers.mjs'
 
@@ -54,7 +55,7 @@ test('piercing shot rewards kills in a finite forward line only', () => {
   start(g)
   assert.equal(act(g, { kind: 'learn', slot: 0 }), undefined)
   const i = g.party[0].i
-  g.units = [i + 1, i + 5, i + 9, i - 1, i + W].map((j) => enemy(j))
+  g.units = [i + 1, i + 5, i + 9, i - 1, i + W].map((j) => enemy(j, 2))
   assert.ok(act(g, { kind: 'cast', i }))
   act(g, { kind: 'cast', i: i + 1 })
   assert.deepEqual(
@@ -138,7 +139,7 @@ test('Bram chases only the selected unit, then stops attacking on a ground order
   assert.equal(target.hp, 90)
   assert.ok(g.party[0].a > 6)
   for (let n = 0; n < 16; n++) step(g)
-  const hit = 90 - heroStats(g.party[0]).attack
+  const hit = 90 - Math.round(heroStats(g.party[0]).attack * 0.1)
   assert.equal(target.hp, hit)
   assert.equal(other.hp, 90)
   act(g, { kind: 'move', i: START + 11 })
@@ -168,7 +169,7 @@ test('one attack order follows a moving enemy through repeated hits and stops on
     start(g)
     step(g)
     const target = g.units[0]
-    target.hp = target.max = 60
+    target.hp = target.max = 6
     g.units.push({ ...enemy(START + 28), id: 99999, pause: 1e9 })
     assert.equal(act(g, { kind: 'attack', id: target.id }), undefined)
     let hits = 0
@@ -607,4 +608,25 @@ test('restoring a save repairs ultimate ranks above the level requirement and re
   const repaired = restored.party[0]
   assert.equal(repaired.learned.arrowstorm, 1)
   assert.equal(repaired.points, 1)
+})
+
+test('only Warden damage against ordinary defense waves is reduced', () => {
+  const g = party()
+  const source = { attack: 30, magic: 10 }
+  const h = g.party[0]
+  const target = { ...enemy(START, 200), type: 'raider' }
+  characterDamage(g, h, target, source)
+  assert.equal(target.hp, 196)
+  g.units = [target]
+  impact(g, target, source)
+  assert.equal(target.hp, 156)
+  characterDamage(g, { type: -1 }, target, source)
+  assert.equal(target.hp, 116)
+  target.task = 'officer'
+  characterDamage(g, h, target, source)
+  assert.equal(target.hp, 76)
+  delete target.task
+  g.area = 'ruins'
+  characterDamage(g, h, target, source)
+  assert.equal(target.hp, 36)
 })

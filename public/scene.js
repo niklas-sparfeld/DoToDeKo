@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js'
 import { Batch, body, limb, tower } from './voxels.js'
 import { weaponEffects } from './effects.js'
-import { hearths } from './light.js'
+import { hearths, flagBattle } from './light.js'
 import { ruinGeometry, ruinMaterial } from './ruins.js'
 import { ruinFootprint } from './expedition.js'
 import { clearing, rangerView } from './camp-scene.js'
@@ -534,6 +534,7 @@ export function battlefield(canvas) {
   const drawEffects = weaponEffects({ beam, spark, put, glow })
   function drawWorld(g, time, view, pov) {
     lightWorks(g, time)
+    if (flagBattle(g)) drawRifles([...g.party, ...g.units], g.light, pov)
     for (const u of [...g.units, ...g.allies]) {
       const friendly = g.allies.includes(u)
       if (u.structure) {
@@ -541,7 +542,7 @@ export function battlefield(canvas) {
         continue
       }
       if (u.task === 'pin') continue
-      character(u, false, time, g, friendly)
+      if (u.task !== 'bearer' || u.team == null) character(u, false, time, g, friendly)
       const [a,b] = position(u,g.width)
       const base = elevationAt(g,u.i)
       if (u.task === 'bearer') put(pingModel('#ff4343'),lit,a,base,b)
@@ -576,7 +577,7 @@ export function battlefield(canvas) {
     }
     if (!pov) drawPings(g, time)
   }
-  const { perspective, drawCamp } = rangerView(scene, lit, { put, paint, overlayPaint, circle, pixel, ring })
+  const { perspective, drawCamp, drawRifles } = rangerView(scene, lit, { put, paint, overlayPaint, circle, pixel, ring })
   // A tall chimney can project several tiles beyond its base. Test the
   // rendered surface on click, leaving ordinary ground picking unchanged.
   render.hitRuin = (depth, view, px, py) => {
