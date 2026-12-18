@@ -455,11 +455,17 @@ export function awardXp(g, amount, a, b) {
   if (!(amount > 0) || !g.party?.length) return
   const reach = leveling().xpRange ?? 12
   const deployed = new Set()
+  let earnedXp = false
   for (const h of g.party) {
-    if (Number.isInteger(h.type) && h.type >= 0) deployed.add(h.type)
-    if (h.type === -1 || h.active === false || h.respawn || h.hp <= 0) continue
-    if (Math.hypot((h.a ?? a) - a, (h.b ?? b) - b) <= reach) gainXp(g, h, amount)
+    if (!Number.isInteger(h.type) || h.type < 0) continue
+    deployed.add(h.type)
+    if (h.active === false || h.respawn || h.hp <= 0) continue
+    if (Math.hypot((h.a ?? a) - a, (h.b ?? b) - b) <= reach) {
+      gainXp(g, h, amount)
+      earnedXp = true
+    }
   }
+  if (!earnedXp) return
   const share = leveling().benchXpShare ?? 0
   const store = g.heroProgress
   if (!(share > 0) || !store || typeof store !== 'object' || Array.isArray(store)) return

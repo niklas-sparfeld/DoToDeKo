@@ -493,14 +493,31 @@ test('unused heroes keep pace through passive bench XP', () => {
   depart(g, 1)
 })
 
-test('bench XP trains every unused hero even when the party plays builders', () => {
-  const share = rules.loadouts.leveling.benchXpShare
+test('builders cannot earn bench XP for the first hero deployment', () => {
   const g = fresh('ruins', 1, 1)
   assert.equal(act(g, { kind: 'deploy', type: -1 }, 1), undefined)
   const h = g.party[0]
+  awardXp(g, xpForLevel(1) * 4, h.a, h.b)
+  for (const hero of Object.values(g.heroProgress)) {
+    assert.equal(hero.level, 1)
+    assert.equal(hero.xp, 0)
+  }
+  assert.equal(act(g, { kind: 'redeploy' }, 1), undefined)
+  assert.equal(act(g, { kind: 'deploy', type: 0 }, 1), undefined)
+  assert.equal(g.party[0].level, 1)
+})
+
+test('bench XP requires a living active hero in range of each kill', () => {
+  const g = party()
+  const h = g.party[0]
+  awardXp(g, 10, h.a + rules.loadouts.leveling.xpRange + 1, h.b)
+  h.respawn = 10
   awardXp(g, 10, h.a, h.b)
-  for (let type = 0; type < rules.loadouts.heroes.length; type++)
-    assert.ok(Math.abs(g.heroProgress[type].xp - 10 * share) < 1e-9)
+  h.respawn = 0
+  h.active = false
+  awardXp(g, 10, h.a, h.b)
+  assert.equal(h.xp, 0)
+  assert.equal(g.heroProgress[1].xp, 0)
 })
 
 test('new Journeys meet all Wardens together at the Sunken Road discovery', () => {
