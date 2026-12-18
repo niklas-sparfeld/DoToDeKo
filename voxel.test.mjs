@@ -13,9 +13,30 @@ import { ruinFootprint, ruinSite } from './public/expedition.js'
 import { ruinGeometry } from './public/ruins.js'
 import { landscape, lightTrails, nightMist, sunkenEarth, trailTerrain, turf } from './public/land.js'
 import { campFlatTile } from './public/camp-map.js'
-import { Batch, body, paint, tower, unit } from './public/voxels.js'
+import { Batch, body, itemModel, paint, tower, unit } from './public/voxels.js'
 import { rules, deckHeight } from './public/config.js'
 import { surroundingWoods } from './public/mapart.js'
+
+test('collectible ground items build distinct chunky voxel models', () => {
+  const signatures = new Set()
+  for (const entry of rules.loadouts.items.slice(1)) {
+    const batch = new Batch()
+    itemModel(batch.at(0, 0), entry, '#ffd46b')
+    const geometry = batch.geometry()
+    const positions = geometry.attributes.position
+    let minY = Infinity, maxY = -Infinity, minX = Infinity, maxX = -Infinity
+    for (let i = 0; i < positions.count; i++) {
+      minY = Math.min(minY, positions.getY(i))
+      maxY = Math.max(maxY, positions.getY(i))
+      minX = Math.min(minX, positions.getX(i))
+      maxX = Math.max(maxX, positions.getX(i))
+    }
+    assert.ok((maxY - minY) * unit >= 0.55, entry.name + ' should stand tall enough to read')
+    assert.ok((maxX - minX) * unit >= 0.25, entry.name + ' should have a readable silhouette')
+    signatures.add(positions.count + ':' + Math.round((maxY - minY) * unit) + ':' + Math.round((maxX - minX) * unit))
+  }
+  assert.ok(signatures.size >= 5, 'items should not all share one generic model')
+})
 
 test('3D ground and tactical cursor agree across the map after rotation, tilt, pan and zoom', () => {
   const top = new PerspectiveCamera()

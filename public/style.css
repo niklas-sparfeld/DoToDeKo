@@ -604,6 +604,16 @@ button:disabled {
   border-color: #ff857d;
   box-shadow: 0 0 14px #ff857d55;
 }
+.item-drop-ring.drop {
+  border-color: #ffda83;
+  box-shadow:
+    0 0 14px #ffda8355,
+    inset 0 0 8px #ffda8322;
+}
+.item-drop-ring.drop.walk {
+  border-style: dashed;
+  border-color: #ffe9b0;
+}
 .item-drop-ring[hidden] {
   display: none !important;
 }

@@ -6,13 +6,13 @@ import { characterDamage, impact, near, absorb, slowFactor } from './combat.js'
 import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt } from './world.js'
 import { fightLane } from './lane.js'
 import { walkRoute, closestGround, clearPath, stepLength } from './pathing.js'
-import { preview, placeTower, castSkill, castOutOfRange, attackError, waitingError } from './actions.js'
+import { preview, placeTower, castSkill, castOutOfRange, attackError, waitingError, dropItemAt } from './actions.js'
 import { halt, revive, distance, clearBuffs, clearStatus } from './units.js'
 import { reap } from './rewards.js'
 import { stepCamp, stepRifles } from './camp.js'
 import { flagBattle, captureLight, movePatrols, resolveLight } from './light.js'
 import { updateExploration } from './explore.js'
-import { updateGroundItems, tickItemCooldowns } from './inventory.js'
+import { updateGroundItems, tickItemCooldowns, DROP_RANGE } from './inventory.js'
 import { beginWave, onward, saveCheckpoint } from './state.js'
 import { tickPings } from './ping.js'
 
@@ -43,6 +43,14 @@ function runOrder(g, h) {
         }
       }
     } else error = castSkill(g, h, order.slot, point, order.self)
+  } else if (kind === 'drop') {
+    const point = [order.a, order.b]
+    if (Math.hypot(h.a - point[0], h.b - point[1]) > DROP_RANGE) {
+      travel(g, h, point, heroSpeed(h))
+      return
+    }
+    halt(h)
+    error = dropItemAt(g, h, order.slot, order.a, order.b)
   } else if (kind === 'move') {
     const paths = walkRoute(g)
     if (paths[i] >= 0) h.destination = [order.a, order.b]

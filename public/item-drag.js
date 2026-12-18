@@ -1,13 +1,14 @@
 import { rules, itemTint } from './config.js'
-import { itemAt, GIVE_RANGE } from './inventory.js'
+import { itemAt, DROP_RANGE, GIVE_RANGE } from './inventory.js'
 import { heroPlates } from './camera.js'
-import { elevationAt, position } from './world.js'
+import { elevationAt, position, worldCell } from './world.js'
+import { walkRoute } from './pathing.js'
 import { itemIcons, itemIconKey, svgWrap } from './icons.js'
 
-// Drag an item out of the 4x4 pack and onto the battlefield. Dropping over a
+// Drag an item out of the 2x2 pack and onto the battlefield. Dropping over a
 // nearby friendly Warden hands it straight over; dropping on open ground puts
-// it at the current hero's feet.
-export function createItemDrag({ app, view, send }) {
+// it at the cursor point (the hero walks into range first when needed).
+export function createItemDrag({ app, view, send, toast }) {
   let drag = null
   let ghost = null
   let ring = null
@@ -31,10 +32,28 @@ export function createItemDrag({ app, view, send }) {
     }
   }
 
+  function toScreen(px, py) {
+    return [view.w / 2 + (px - view.a) * view.z, view.h / 2 + (py - view.b) * view.z]
+  }
+
   function heroScreen(g, hero, lift = 0.45) {
     const ground = hero.i == null ? 0 : elevationAt(g, hero.i)
-    const [px, py] = view.project(...position(hero, g.width), ground + lift)
-    return [view.w / 2 + (px - view.a) * view.z, view.h / 2 + (py - view.b) * view.z]
+    return toScreen(...view.project(...position(hero, g.width), ground + lift))
+  }
+
+  function dropPointAt(px, py) {
+    const g = app.g
+    const owner = g?.hero
+    if (!g || !owner) return null
+    const [u, v] = view.world(px, py)
+    const point = view.surfacePoint(u, v, g)
+    const a = point[0], b = point[1]
+    const i = worldCell(g, a, b)
+    if (i == null || !(walkRoute(g)[i] >= 0)) return null
+    const [sx, sy] = toScreen(...view.project(a, b, elevationAt(g, i)))
+    const inRange = Number.isFinite(owner.a) && Number.isFinite(owner.b) &&
+      Math.hypot(a - owner.a, b - owner.b) <= DROP_RANGE
+    return { i, a, b, x: sx, y: sy, inRange }
   }
 
   function targetAt(px, py) {
@@ -109,8 +128,17 @@ export function createItemDrag({ app, view, send }) {
       else paint(entry, 'give', 'Give to ' + name)
       return
     }
+    const drop = onMap ? dropPointAt(e.clientX, e.clientY) : null
+    if (drop) {
+      ring.hidden = false
+      ring.className = 'item-drop-ring drop' + (drop.inRange ? '' : ' walk')
+      ring.style.left = drop.x + 'px'
+      ring.style.top = drop.y + 'px'
+      paint(entry, 'drop', drop.inRange ? 'Drop ' + entry.name + ' here' : 'Walk to drop ' + entry.name)
+      return
+    }
     ring.hidden = true
-    if (onMap) paint(entry, 'drop', 'Drop ' + entry.name + ' at your feet')
+    if (onMap) paint(entry, 'deny', 'Choose open ground')
     else paint(entry, 'idle', entry.name + ' · drag to ground or ally')
   }
 
@@ -140,7 +168,11 @@ export function createItemDrag({ app, view, send }) {
         groundAt(e.clientX, e.clientY)) {
       const target = targetAt(e.clientX, e.clientY)
       if (target) action = () => send('give', null, { slot, to: target.hero.type })
-      else action = () => send('drop', null, { slot })
+      else {
+        const drop = dropPointAt(e.clientX, e.clientY)
+        if (drop) action = () => send('drop', null, { slot, i: drop.i, a: drop.a, b: drop.b })
+        else action = () => toast?.('Choose open ground')
+      }
     }
     cleanup()
     action?.()

@@ -6,6 +6,7 @@ import { rules, emptyCooldowns, emptyInventory, normalizeInventory, saveHeroProg
 export const PICKUP_RADIUS = 0.75
 export const PICKUP_REACH = 1.5
 export const GIVE_RANGE = 2
+export const DROP_RANGE = 3
 export const DROP_LOCK_RADIUS = 1.25
 
 export const isNamedHero = (h) =>

@@ -12,7 +12,7 @@ import { drawLight } from './light-ui.js'
 import { battlefield } from './scene.js'
 import { worldMap, worldOverlay } from './mapart.js'
 import { SERIF, SANS, SELF_GREEN, healthBar, mix } from './labels.js'
-import { characterLabel, controllerName } from './roster.js'
+import { controllerName } from './roster.js'
 import { pingColor } from './ping.js'
 const worldCanvas = document.querySelector('#world')
 export const render = battlefield(worldCanvas)
@@ -125,13 +125,15 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, lab
       const [px, py] = build ? surfaceCenter(order.i, g)
         : project(...point, elev(foe ? foe.i : order.i))
       if (build) highlight(order.i, blocked ? '#ff554855' : '#ffd46b66')
+      else if (order.kind === 'drop') highlight(order.i, '#ffda8344')
       c.beginPath()
       c.arc(px, py, 7.5, 0, Math.PI * 2)
       c.fillStyle = '#0a1115'
       c.fill()
       c.beginPath()
       c.arc(px, py, 6, 0, Math.PI * 2)
-      c.fillStyle = build ? (blocked ? '#ff6b5c' : gold) : foe ? '#ff857d' : order.kind === 'cast' ? '#d9acff' : mint
+      c.fillStyle = build ? (blocked ? '#ff6b5c' : gold)
+        : foe ? '#ff857d' : order.kind === 'cast' ? '#d9acff' : order.kind === 'drop' ? gold : mint
       c.fill()
       c.strokeStyle = 'rgba(255, 255, 255, 0.28)'
       c.lineWidth = 1
@@ -224,44 +226,18 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, lab
       const i = fieldCell(pile.a, pile.b, tw)
       if (!entry || i == null || isHidden(g, i)) continue
       const color = itemTint(entry)
-      const [px, py] = project(pile.a, pile.b, elev(i))
+      const [px, py] = project(pile.a, pile.b, elev(i) + 1.05)
       c.save()
       c.translate(px, py)
       c.scale(1 / z, 1 / z)
-      c.beginPath()
-      c.ellipse(0, 0, 12, 6, 0, 0, Math.PI * 2)
-      c.fillStyle = color + '36'
-      c.fill()
-      c.strokeStyle = color + 'cc'
-      c.lineWidth = 1.2
-      c.stroke()
-      c.beginPath()
-      c.moveTo(0, -8)
-      c.lineTo(7, 0)
-      c.lineTo(0, 8)
-      c.lineTo(-7, 0)
-      c.closePath()
-      c.fillStyle = color
-      c.fill()
-      c.strokeStyle = '#1c2934'
-      c.lineWidth = 1.5
-      c.stroke()
-      c.beginPath()
-      c.moveTo(0, -4)
-      c.lineTo(3, 0)
-      c.lineTo(0, 4)
-      c.lineTo(-3, 0)
-      c.closePath()
-      c.fillStyle = '#fff8df'
-      c.fill()
-      c.font = 'bold 10px system-ui'
+      c.font = 'bold 11px system-ui'
       c.textAlign = 'center'
       c.textBaseline = 'middle'
-      c.lineWidth = 3
-      c.strokeStyle = 'rgba(10, 17, 21, 0.85)'
-      c.strokeText(entry.name, 0, -15)
-      c.fillStyle = '#fff0cd'
-      c.fillText(entry.name, 0, -15)
+      c.lineWidth = 3.5
+      c.strokeStyle = 'rgba(10, 17, 21, 0.9)'
+      c.strokeText(entry.name, 0, -8)
+      c.fillStyle = color
+      c.fillText(entry.name, 0, -8)
       c.restore()
     }
     for (const t of g.towers)
@@ -282,8 +258,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, lab
       const accent = controlled ? (self ? '#ffda83' : pingColor(u.player)) : mix('#b58d50', color, 0.35)
       const fill = controlled ? mix(accent, '#fff8e8', 0.55) : '#fff5dc'
       if (u.type === 'ranger' && controlled) {
-        const label = characterLabel(u, roster, self)
-        const name = label.title + (label.controller ? ' · ' + label.controller : '')
+        const name = self ? 'You' : controllerName(roster, u.player)
         const font = `bold ${self ? 11 : 10}px ${SANS}`
         const barH = self ? 5 : 4
         const textY = -(barH + 2 + (self ? 6 : 5.5))
@@ -310,16 +285,9 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, lab
         title = stats.name
         if (u.locked) meta = 'Locked'
       } else if (controlled) {
+        title = self ? 'You' : controllerName(roster, u.player)
         const detail = []
-        if (u.type === -1 || rules.loadouts.heroes[u.type]) {
-          const label = characterLabel(u, roster, self)
-          title = label.title
-          if (label.controller) detail.push(label.controller)
-          if (label.level != null) detail.push('Lv ' + label.level)
-        } else {
-          title = self ? 'You' : controllerName(roster, u.player)
-          if (Number.isInteger(u.level)) detail.push('Lv ' + u.level)
-        }
+        if (u.type !== -1 && Number.isInteger(u.level)) detail.push('Lv ' + u.level)
         if (u.type === 'champion' && u.state === 'recall') detail.push('Recalling')
         else if (u.type === 'champion' && u.state === 'retreat') detail.push('Low HP')
         meta = detail.join(' · ')

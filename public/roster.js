@@ -30,20 +30,6 @@ export function characterTitle(type) {
 export function roleGlyphMarkup(kind) {
   return kind === 'crew' || kind === 'warden' ? svgWrap(uiIcons[kind === 'warden' ? 'shared' : 'crew']) : ''
 }
-// Unit nameplates show the character first and who is controlling it second.
-export function characterLabel(actor, roster, self = false) {
-  const kind = characterKind(actor?.type)
-  return {
-    kind,
-    title: characterTitle(actor?.type),
-    controller: self ? 'You' : controllerName(roster, actor?.player),
-    level: kind === 'warden' && Number.isInteger(actor?.level) ? actor.level : null,
-  }
-}
-export function overviewLabel(actor, roster, self = false) {
-  const { title, controller } = characterLabel(actor, roster, self)
-  return [title, controller].filter(Boolean).join(' · ')
-}
 export function memberKind(member) {
   if (!member) return null
   if (member.kind === 'crew' || member.kind === 'warden') return member.kind

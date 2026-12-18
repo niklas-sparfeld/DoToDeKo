@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js'
-import { Batch, body, limb, tower } from './voxels.js'
+import { Batch, body, itemModel, limb, tower } from './voxels.js'
 import { weaponEffects } from './effects.js'
 import { hearths, flagBattle } from './light.js'
 import { ruinGeometry, ruinMaterial } from './ruins.js'
@@ -7,7 +7,7 @@ import { ruinFootprint } from './expedition.js'
 import { clearing, yardCamp, rangerView } from './camp-scene.js'
 import { landscape, lightTrails, nightMist, trailTerrain, turf } from './land.js'
 import {
-  elevationAt, cell, regionX, sectorWidth, areaAt, sectorOf, localTile,
+  elevationAt, fieldCell, cell, regionX, sectorWidth, areaAt, sectorOf, localTile,
   forestMargin, modelScale, yardFires, yardBarricades, yardBarricadeHeight, yardBarricadeCrossing, yardBarricadeRaised,
   W,
   START,
@@ -15,7 +15,8 @@ import {
   y,
   position,
 } from './world.js'
-import { rules, heroStats, enemy } from './config.js'
+import { rules, heroStats, enemy, itemTint } from './config.js'
+import { isHidden } from './explore.js'
 import { pixels } from './camera.js'
 import { plannedBuilds, ghostBlocked } from './actions.js'
 import { pingColor, PING_TICKS } from './ping.js'
@@ -38,6 +39,7 @@ const ghostRed = new T.MeshBasicMaterial({
 const pixel = new T.BoxGeometry()
 const ring = new T.RingGeometry(0.93, 1, 48)
 const disc = new T.CircleGeometry(1, 20)
+const glowBeam = new T.CylinderGeometry(0.16, 0.5, 1.6, 12, 1, true)
 const shade = new T.MeshBasicMaterial({
   color: 0x192036,
   transparent: true,
@@ -450,6 +452,60 @@ export function battlefield(canvas) {
       b(10.5, 26.8, 0, 15.4, 7.6, 2.5, color)
     })
   }
+  function itemLight(color, part) {
+    const key = 'itemLight/' + part + '/' + color
+    if (!paints.has(key)) paints.set(key, new T.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: part === 'halo' ? 0.22 : part === 'ring' ? 0.68 : part === 'beam' ? 0.16 : 0.9,
+      blending: T.AdditiveBlending,
+      depthWrite: false,
+      side: T.DoubleSide,
+      fog: false,
+    }))
+    return paints.get(key)
+  }
+
+  function drawGroundItems(g, time) {
+    for (const pile of g.groundItems ?? []) {
+      const entry = rules.loadouts.items[pile.item]
+      if (!entry) continue
+      const tile = fieldCell(pile.a, pile.b, g.width)
+      if (tile == null || isHidden(g, tile)) continue
+      const depth = depthAtX(g, pile.a)
+      const group = terrainGroups.get(depth)
+      if (!group) continue
+      const localA = g.mode === 'journey' ? pile.a - regionX(depth, g.frontier, g) : pile.a
+      const i = cell(pile.a, pile.b, g.width)
+      const floor = group.ground?.(localA, pile.b) ?? (i != null ? elevationAt(g, i) : 0)
+      const color = itemTint(entry)
+      const phase = time * 2.1 + pile.id * 1.7
+      const pulse = 0.5 + 0.5 * Math.sin(phase * 0.8)
+      const spin = time * 0.55 + pile.id * 0.9
+      const bob = 0.05 + 0.045 * (0.5 + 0.5 * Math.sin(phase))
+      const shadow = put(disc, shade, pile.a, floor + 0.018, pile.b, 0.46, 0.46, 1)
+      shadow.rotation.x = -Math.PI / 2
+      const halo = put(disc, itemLight(color, 'halo'), pile.a, floor + 0.022, pile.b,
+        0.52 + pulse * 0.12, 0.52 + pulse * 0.12, 1)
+      halo.rotation.x = -Math.PI / 2
+      const pulseRing = put(ring, itemLight(color, 'ring'), pile.a, floor + 0.026, pile.b,
+        0.42 + pulse * 0.18, 0.42 + pulse * 0.18, 1)
+      pulseRing.rotation.x = -Math.PI / 2
+      put(glowBeam, itemLight(color, 'beam'), pile.a, floor + 0.82, pile.b, 1, 1, 1).rotation.y = spin
+      const modelMesh = put(model('item' + pile.item, b => itemModel(b, entry, color)), lit,
+        pile.a, floor + bob, pile.b, 1, 1, 1)
+      modelMesh.rotation.y = spin
+      for (let m = 0; m < 3; m++) {
+        const angle = spin * 1.6 + m * Math.PI * 2 / 3
+        const lift = floor + 0.38 + 0.22 * Math.sin(phase + m * 2.1)
+        const mote = put(pixel, itemLight(color, 'mote'),
+          pile.a + Math.cos(angle) * 0.48, lift, pile.b + Math.sin(angle) * 0.48,
+          0.06, 0.06, 0.06)
+        mote.rotation.set(time * 1.3 + m, time * 1.7, time * 1.1)
+      }
+    }
+  }
+
   function drawPings(g, time) {
     for (const p of g.pings ?? []) {
       const color = pingColor(p.player)
@@ -572,6 +628,7 @@ export function battlefield(canvas) {
   const drawEffects = weaponEffects({ beam, spark, put, glow })
   function drawWorld(g, time, view, pov) {
     lightWorks(g, time)
+    drawGroundItems(g, time)
     if (flagBattle(g)) drawRifles([...g.party, ...g.units], g.light, pov)
     for (const u of [...g.units, ...g.allies]) {
       const friendly = g.allies.includes(u)

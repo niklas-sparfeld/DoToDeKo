@@ -48,10 +48,15 @@ The first pass has to prove three things before adding more kinds of loot:
   automatically puts it in the first empty slot. A full inventory leaves the
   pile untouched on the ground. The `pickup` action can also claim a pile
   within 1.5 tiles explicitly.
-- **Dropping.** `drop` puts the item at the hero's feet and frees the slot. The
-  pile ignores that player until they move more than 1.25 tiles away, so it
-  does not immediately snap back into the slot they just emptied. Other heroes
-  can still claim it at once. Explicit `pickup` by the dropper also works.
+- **Dropping.** `drop` takes a slot and an open-ground target point. It frees
+  the slot and puts the pile at the cursor point. Within 3 tiles the drop is
+  immediate; beyond 3 tiles the hero queues a drop order, walks into range via
+  the normal route, and drops at the same cursor point. Blocked or
+  disconnected ground is rejected. Calling `drop` without a target keeps the
+  legacy feet drop. The pile ignores that player until they move more than
+  1.25 tiles away, so it does not immediately snap back into the slot they
+  just emptied. Other heroes can still claim it at once. Explicit `pickup` by
+  the dropper also works.
 - **Handover.** `give` moves an item straight into a living named hero's first
   empty slot when both heroes are within 2 tiles. If the recipient's inventory
   is full or they are too far away, nothing moves. Direct handover is the
@@ -74,13 +79,24 @@ offers **Use (U)** when the selected item is active or consumable. Hovering a sl
 description, kind and cooldown.
 
 Drag an item cell out of the grid: a ghost follows the pointer and a ring
-marks any friendly Warden under it. Dropping on open ground sends `drop`
-(the item lands at the hero's feet). Dropping on another living named Warden
-sends `give` for that hero; the target ring and ghost label turn red when the
-hero is over two tiles away or their pack is full, and the server returns the
-same validation message. Releasing over other HUD panels cancels the drag.
-Ground piles are drawn with a coloured diamond and name label in the tactical
-view, and as diamond markers on the minimap and overview.
+marks any friendly Warden under it. Dropping on open ground sends `drop` with
+the cursor's map point; the ghost says **Drop … here** within three tiles or
+**Walk to drop …** beyond that, and the hero walks into range before dropping
+when needed. Blocked ground shows **Choose open ground** and rejects the drop.
+Dropping on another living named Warden sends `give` for that hero; the target
+ring and ghost label turn red when the hero is over two tiles away or their
+pack is full, and the server returns the same validation message. Releasing
+over other HUD panels cancels the drag.
+
+Ground piles are distinct spinning voxel models built from `itemModel` in
+`voxels.js`: fang, crystal prism, iron shell, moonfang crescent, Warden
+breastplate, salve vial and rally horn, with a generic pouch fallback for new
+item icons. Each stands upright at roughly half a Warden's height and is read
+from the overhead camera. Every pile shares the same light treatment in
+`scene.js` — an additive pulsing ground halo and ring, a soft vertical beam,
+three orbiting motes, a gentle bob and slow spin — so it never disappears into
+the terrain. The tactical overlay only adds the item name above the model;
+the minimap and overview retain small coloured diamond markers.
 
 ## Why this shape
 
@@ -94,6 +110,25 @@ view, and as diamond markers on the minimap and overview.
   inventory follows the hero.
 - Direct handover when close plus physical drops covers both quick swaps and
   long-distance/temporary storage without a shared stash or item mail UI.
+
+## 3D model cost and style
+
+A dedicated voxel model per item is cheap here because `voxels.js` already
+batches plain boxes into one cached vertex-coloured geometry, and the catalog
+currently has seven real items (plus the empty entry). Each model is 10–20
+boxes, so geometry is a few kilobytes and a pile costs one draw call before the
+shared halo/beam/motes. Catalog reloads dispose and rebuild the cached models.
+An authored GLB mesh per item would add asset files, texture/material setup,
+more GPU memory and more draw calls; it only becomes worthwhile when items get
+unique silhouettes, animations or textures that boxes cannot carry.
+
+A single WC3-style generic item model with a coloured glow would be the
+cheapest policy once there are dozens of items. With a small set, individual
+models are still cheap and make loot readable at a glance, so the current pass
+uses individual box models with one shared light language. If the catalog grows
+much larger, fall back to a shared model/icon per family or add a `model` key
+that selects among a small set of reusable shapes rather than creating a new
+model for every item.
 
 ## Later, not now
 
@@ -123,6 +158,8 @@ view, and as diamond markers on the minimap and overview.
 - `public/hud.js`, `public/item-drag.js`, `public/choices.js`, `public/icons.js`,
   `public/input.js`, `public/index.html`, `public/style.css`: compact 2x2 grid
   beside the skills, item tooltips, 1–4/U shortcuts and map drag-and-drop.
+- `public/voxels.js`, `public/scene.js`: individual ground-item voxel models
+  and the shared halo, beam, mote and bob/spin light treatment.
 - `public/art.js`, `public/mapart.js`: ground pile labels and markers.
 - `config/loadouts.json`, `config/exploration.json`: items, hero starting
   items, active/consumable examples and treasure weights.

@@ -8,8 +8,9 @@ import {
   fresh, step, snapshotState, restoreState, START, W, x, y, sectorEnd,
 } from './public/game.js'
 import { onward } from './public/state.js'
-import { spawnGroundItem, nearbyGiveTargets, GIVE_RANGE } from './public/inventory.js'
+import { spawnGroundItem, nearbyGiveTargets, GIVE_RANGE, DROP_RANGE } from './public/inventory.js'
 import { walkRoute } from './public/pathing.js'
+import { treeAt } from './public/world.js'
 import { act, start, heroWorld, slots } from './tests/helpers.mjs'
 
 function packed(...items) {
@@ -204,6 +205,63 @@ test('walking over ground items picks them up; drops stay until someone claims t
     { item: g.groundItems[0].item, a: g.groundItems[0].a },
     { item: 6, a: droppedA },
   )
+})
+
+test('dropping on the ground lands at the cursor and walks into range when needed', () => {
+  const { g, rowan } = party3()
+  const width = g.width
+  const paths = walkRoute(g)
+  const freeCol = (from, to) => {
+    for (let col = from; col <= to; col++) {
+      if (!(paths[START + col] >= 0)) continue
+      if (g.party.some((p) => Math.hypot(p.a - col, p.b - 10) <= 0.9)) continue
+      return col
+    }
+    return null
+  }
+  const nearCol = freeCol(10, 12)
+  assert.ok(nearCol != null)
+  const near = [x(START + nearCol, width) + 0.18, 10.18]
+  rowan.inventory = slots(4)
+  assert.equal(act(g, {
+    kind: 'drop', slot: 0, i: START + nearCol, a: near[0], b: near[1],
+  }, 1), undefined)
+  assert.equal(g.groundItems.length, 1)
+  assert.deepEqual(
+    { item: g.groundItems[0].item, a: g.groundItems[0].a, b: g.groundItems[0].b },
+    { item: 4, a: near[0], b: near[1] },
+  )
+  assert.equal(rowan.inventory[0], null)
+  g.groundItems.length = 0
+
+  const farCol = freeCol(14, 19)
+  assert.ok(farCol != null)
+  const far = [x(START + farCol, width) + 0.22, 10.22]
+  rowan.inventory = slots(7)
+  assert.equal(act(g, {
+    kind: 'drop', slot: 0, i: START + farCol, a: far[0], b: far[1],
+  }, 1), undefined)
+  assert.equal(rowan.orders.length, 1)
+  assert.equal(rowan.orders[0].kind, 'drop')
+  assert.equal(rowan.inventory[0], 7)
+  for (let n = 0; n < 3000 && rowan.orders.length; n++) step(g)
+  assert.equal(rowan.orders.length, 0)
+  assert.equal(rowan.inventory[0], null)
+  assert.equal(g.groundItems.length, 1)
+  assert.deepEqual(
+    { item: g.groundItems[0].item, a: g.groundItems[0].a, b: g.groundItems[0].b },
+    { item: 7, a: far[0], b: far[1] },
+  )
+  assert.ok(Math.hypot(rowan.a - far[0], rowan.b - far[1]) <= DROP_RANGE + 1e-6)
+  g.groundItems.length = 0
+
+  rowan.inventory = slots(1)
+  const tree = [...Array(W * 21).keys()].find((i) => treeAt(g, i))
+  assert.ok(tree != null)
+  assert.equal(act(g, {
+    kind: 'drop', slot: 0, i: tree, a: x(tree, width), b: y(tree, width),
+  }, 1), 'Choose open ground')
+  assert.equal(rowan.inventory[0], 1)
 })
 
 test('pickup reach and explicit drop errors are validated', () => {

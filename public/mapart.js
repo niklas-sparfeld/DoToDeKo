@@ -11,7 +11,7 @@ import { ruinFootprint } from './expedition.js'
 import { pingColor, PING_TICKS } from './ping.js'
 import { isHidden } from './explore.js'
 import { SANS, fade, outlineText, SELF_GREEN } from './labels.js'
-import { overviewLabel } from './roster.js'
+import { controllerName } from './roster.js'
 
 const ink = '#1c2934',
   gold = '#ffd46b',
@@ -1152,7 +1152,7 @@ function drawControllerLabels(g, t, canvas) {
     // Riflemen are labeled for human players; bot riflemen stay unlabelled.
     if (actor.type === 'ranger' && member?.bot) continue
     const self = actor === g.hero
-    const text = overviewLabel(actor, roster, self)
+    const text = self ? 'You' : controllerName(roster, actor.player)
     const ranger = actor.type === 'ranger'
     const font = `bold ${self ? (ranger ? 11 : 12) : (ranger ? 10 : 11)}px ${SANS}`
     const [a, b] = position(actor, g.width)

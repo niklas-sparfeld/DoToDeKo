@@ -4,7 +4,7 @@ import {
 } from './config.js'
 import {
   isNamedHero, itemAt, freeSlot, placeItem, takeItem, spawnGroundItem, removeGroundItem,
-  ensureGroundItems, GIVE_RANGE, PICKUP_REACH,
+  ensureGroundItems, GIVE_RANGE, PICKUP_REACH, DROP_RANGE,
 } from './inventory.js'
 import { availableCharacters, isHeroChoice, heroesAvailable, towerLimit, levelLimit, pending, ruinTile } from './expedition.js'
 import { blockedSite, lightReady } from './light.js'
@@ -345,7 +345,9 @@ export function act(
   if (building && h.type !== -1) return 'Builder required'
   if (['useItem', 'use', 'drop', 'pickup', 'give'].includes(kind)) {
     if (!isNamedHero(h)) return 'Heroes only'
-    return manageInventory(g, h, kind === 'use' ? 'useItem' : kind, { slot, to: to ?? target ?? type, id })
+    return manageInventory(g, h, kind === 'use' ? 'useItem' : kind, {
+      slot, to: to ?? target ?? type, id, i, a, b,
+    })
   }
   if (kind === 'attack') {
     if (g.phase !== 'play') return 'Hero unavailable'
@@ -429,6 +431,14 @@ function castError(h, slot) {
   if (h.cool[slot]) return 'Skill on cooldown'
 }
 
+export function dropItemAt(g, h, slot, a, b) {
+  if (!Number.isInteger(slot) || slot < 0 || slot >= INVENTORY_SIZE) return 'Invalid item slot'
+  if (!itemAt(h, slot)) return 'No item in that slot'
+  const itemId = takeItem(h, slot)
+  spawnGroundItem(g, itemId, a, b, h.player)
+  saveHeroProgress(g, h)
+}
+
 function itemSpell(entry) {
   const spell = { shape: 'self', radius: entry.radius ?? 0 }
   for (const key of ['heal', 'shield', 'shieldTicks', 'boost', 'boostTicks', 'haste', 'hasteTicks'])
@@ -436,7 +446,7 @@ function itemSpell(entry) {
   return spell
 }
 
-function manageInventory(g, h, kind, { slot, to, id }) {
+function manageInventory(g, h, kind, { slot, to, id, i, a, b }) {
   if (kind === 'useItem') {
     if (!Number.isInteger(slot) || slot < 0 || slot >= INVENTORY_SIZE) return 'Invalid item slot'
     const entry = itemAt(h, slot)
@@ -458,9 +468,23 @@ function manageInventory(g, h, kind, { slot, to, id }) {
   if (kind === 'drop') {
     if (!Number.isInteger(slot) || slot < 0 || slot >= INVENTORY_SIZE) return 'Invalid item slot'
     if (!itemAt(h, slot)) return 'No item in that slot'
-    const itemId = takeItem(h, slot)
-    spawnGroundItem(g, itemId, h.a, h.b, h.player)
-    saveHeroProgress(g, h)
+    if (i === undefined && a === undefined && b === undefined)
+      return dropItemAt(g, h, slot, h.a, h.b)
+    const width = g.width
+    let tile = i
+    if (!Number.isFinite(a) || !Number.isFinite(b)) {
+      if (!Number.isInteger(tile)) return 'Invalid point'
+      a = x(tile, width)
+      b = y(tile, width)
+    }
+    if (tile == null) tile = worldCell(g, a, b)
+    if (!Number.isInteger(tile) || !fieldTile(g, tile)) return 'Choose open ground'
+    if (worldCell(g, a, b) !== tile) return 'Invalid point'
+    if (!(walkRoute(g)[tile] >= 0)) return 'Choose open ground'
+    if (Math.hypot(h.a - a, h.b - b) <= DROP_RANGE) return dropItemAt(g, h, slot, a, b)
+    halt(h)
+    h.orders = []
+    enqueue(h, { kind: 'drop', slot, i: tile, a, b })
     return
   }
   if (kind === 'pickup') {

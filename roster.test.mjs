@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  characterKind, characterLabel, characterTitle, controllerName, memberKind, overviewLabel, playerState,
+  characterKind, characterTitle, controllerName, memberKind, playerState,
 } from './public/roster.js'
 
 test('roster status labels dead players with their respawn countdown or pending choice', () => {
@@ -25,12 +25,7 @@ test('controller labels resolve player names, AI seats and fallbacks', () => {
   assert.equal(controllerName(roster, null), '')
 })
 
-test('personal crew and shared Wardens get distinct ownership labels', () => {
-  const roster = [
-    { seat: 1, name: 'Mira', bot: false },
-    { seat: 2, name: '', bot: false },
-    { seat: 3, name: 'AI 3', bot: true },
-  ]
+test('personal crew and shared Wardens get distinct kinds and titles', () => {
   assert.equal(characterKind(-1), 'crew')
   assert.equal(characterKind('ranger'), 'crew')
   assert.equal(characterKind(0), 'warden')
@@ -38,14 +33,6 @@ test('personal crew and shared Wardens get distinct ownership labels', () => {
   assert.equal(characterTitle(-1), 'Builder')
   assert.equal(characterTitle('ranger'), 'Rifleman')
   assert.equal(characterTitle(0), 'Rowan')
-  assert.deepEqual(characterLabel({ type: -1, player: 1 }, roster, true), {
-    kind: 'crew', title: 'Builder', controller: 'You', level: null,
-  })
-  assert.deepEqual(characterLabel({ type: 0, player: 3, level: 4 }, roster, false), {
-    kind: 'warden', title: 'Rowan', controller: 'AI 3', level: 4,
-  })
-  assert.equal(overviewLabel({ type: 'ranger', player: 1 }, roster, true), 'Rifleman · You')
-  assert.equal(overviewLabel({ type: 0, player: 3, level: 4 }, roster, false), 'Rowan · AI 3')
 })
 
 test('roster member kind uses server metadata and falls back to the role name', () => {
