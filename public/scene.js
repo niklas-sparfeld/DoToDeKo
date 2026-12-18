@@ -301,7 +301,10 @@ export function battlefield(canvas) {
   }
   // Reuse transient meshes. Animation and targeting never allocate GPU buffers per frame.
   const pool = []
+  const shadowSlots = []
   let count = 0
+  let shadowPending = true
+  let shadowDrawn = -1
   function put(geo, mat, a, h, b, w = 1, height = 1, d = 1) {
     if (!pool[count]) {
       const m = new T.Mesh(geo, mat)
@@ -312,12 +315,71 @@ export function battlefield(canvas) {
     mesh.visible = true
     mesh.geometry = geo
     mesh.material = mat
+    mesh.castShadow = mesh.receiveShadow = mat === lit
     mesh.position.set(a, h, b)
     mesh.scale.set(w, height, d)
     // A pooled mesh may have last been a limb with YXZ rotation order.
     mesh.rotation.set(0, 0, 0, 'XYZ')
     mesh.renderOrder = 0
     return mesh
+  }
+  function castersChanged() {
+    let changed = false
+    for (let i = 0; i < pool.length; i++) {
+      const mesh = pool[i]
+      const active = i < count && mesh.castShadow
+      let slot = shadowSlots[i]
+      if (!slot) {
+        if (!active) continue
+        slot = shadowSlots[i] = {
+          active: false, geometry: null, material: null, pose: new Float32Array(16),
+        }
+      }
+      if (!active) {
+        if (slot.active) {
+          slot.active = false
+          changed = true
+        }
+        continue
+      }
+      mesh.updateMatrix()
+      const pose = mesh.matrix.elements
+      if (!slot.active) {
+        slot.active = true
+        slot.geometry = mesh.geometry
+        slot.material = mesh.material
+        slot.pose.set(pose)
+        changed = true
+        continue
+      }
+      if (slot.geometry !== mesh.geometry || slot.material !== mesh.material) {
+        slot.geometry = mesh.geometry
+        slot.material = mesh.material
+        changed = true
+      }
+      for (let k = 0; k < 16; k++)
+        if (slot.pose[k] !== pose[k]) {
+          slot.pose.set(pose)
+          changed = true
+          break
+        }
+    }
+    return changed
+  }
+  // Dynamic casters share one cached sun shadow map. Refresh it when their
+  // poses change, at most once per simulation tick, unless static edits
+  // already marked the map dirty in sync() or followLight().
+  function syncShadows(time) {
+    if (castersChanged()) shadowPending = true
+    if (renderer.shadowMap.needsUpdate) {
+      shadowPending = false
+      shadowDrawn = time
+      return
+    }
+    if (!shadowPending || (shadowDrawn >= 0 && time - shadowDrawn < 0.05)) return
+    renderer.shadowMap.needsUpdate = true
+    shadowPending = false
+    shadowDrawn = time
   }
   function spark(a, h, b, s, color) {
     return put(pixel, paint(color), a, h, b, s, s, s)
@@ -695,6 +757,7 @@ export function battlefield(canvas) {
     }
     drawWorld(g, time, view, pov)
     for (let i = count; i < pool.length; i++) pool[i].visible = false
+    syncShadows(time)
     renderer.clear()
     renderer.render(scene, camera)
   }
