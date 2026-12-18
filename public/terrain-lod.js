@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js'
+import { ruinGeometry } from './ruins.js'
 import { Batch, gate, unit } from './voxels.js'
 import { W, H, WOODS, START, END, x, y, sectorMap } from './world.js'
 import { landscape, turf, trailTerrain, lightTrails, gridLines, ravineClay, sunkenEarth } from './land.js'
@@ -67,11 +68,12 @@ export function coarseTerrain({ area, depth, seed, lane, version, footprint }) {
   return { board, trails, portal, ground, lines }
 }
 
-export function unpackMesh({ position, normal, color, index, daylight, sphere }) {
+export function unpackMesh({ position, normal, color, index, daylight, sphere, uv }) {
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.BufferAttribute(position, 3))
   geo.setAttribute('normal', new T.BufferAttribute(normal, 3, true))
   geo.setAttribute('color', new T.BufferAttribute(color, 3, true))
+  if (uv) geo.setAttribute('uv', new T.BufferAttribute(uv, 2))
   geo.setIndex(new T.BufferAttribute(index, 1))
   geo.boundingSphere = new T.Sphere(new T.Vector3(...sphere.center), sphere.radius)
   if (daylight) geo.userData.daylight = daylight
@@ -102,7 +104,17 @@ export function buildDetail({ area, depth, seed, lane, version, footprint, tower
     trails.daylight = geo.userData.daylight
     transfer.push(trails.daylight.buffer)
   }
-  const data = { batches, portal: pack(land.portal), sides: pack(land.sides), ends: land.ends.map(pack),
+  let ruin
+  if (footprint.length) {
+    const geo = ruinGeometry(depth)
+    geo.computeBoundingSphere()
+    const { center, radius } = geo.boundingSphere
+    const { position, normal, color, uv } = geo.attributes
+    ruin = { position: position.array, normal: normal.array, color: color.array, uv: uv.array,
+      index: geo.index.array, sphere: { center: center.toArray(), radius } }
+    transfer.push(position.array.buffer, normal.array.buffer, color.array.buffer, uv.array.buffer, geo.index.array.buffer)
+  }
+  const data = { ruin, batches, portal: pack(land.portal), sides: pack(land.sides), ends: land.ends.map(pack),
     foundation: land.foundation, ...surface, trails, explored }
   return { data, transfer }
 }

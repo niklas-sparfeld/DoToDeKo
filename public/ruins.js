@@ -28,10 +28,12 @@ const drum = new T.CylinderGeometry(0.5, 0.5, 1, 16)
 const up = new T.Vector3(0, 1, 0)
 // One indexed mesh per site, in the same 32 units per tile as the watchtowers.
 // Project grain onto each face in model space so long beams keep fine detail.
-function masonry() {
+function masonry(coarse) {
   const positions = [], colors = [], uv = [], indices = []
   const v = new T.Vector3(), n = new T.Vector3(), q = new T.Quaternion()
   function add(shape, x, y, z, w, h, d, color, rotation, shade = 1) {
+    // Retain the masonry cores and silhouette, omit ivy and small stones.
+    if (coarse && Math.max(w, h, d) < 12) return
     const offset = positions.length / 3, { position, normal } = shape.attributes
     const c = paint(color)
     for (let i = 0; i < position.count; i++) {
@@ -81,8 +83,8 @@ function masonry() {
   return { box, beam, rock, cylinder, geometry }
 }
 
-export function ruinGeometry(depth) {
-  const mesh = masonry()
+export function ruinGeometry(depth, coarse = false) {
+  const mesh = masonry(coarse)
   ruinModel(depth, mesh)
   return mesh.geometry()
 }

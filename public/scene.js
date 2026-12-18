@@ -175,7 +175,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
   const terrainCache = new Map()
   const details = new Map()
   const constrained = software || navigator.maxTouchPoints > 0
-  const budget = detailBudget ?? (constrained ? 152 : 192) * 1024 ** 2
+  const budget = detailBudget ?? (constrained ? 160 : 192) * 1024 ** 2
   let worker, pending, failed = false
   function requestDetail(group, request, key) {
     if (pending || failed) return
@@ -220,6 +220,14 @@ export function battlefield(canvas, { detailBudget } = {}) {
       geometry.dispose()
     group.removeFromParent()
     renderer.shadowMap.needsUpdate = true
+  }
+  function placeRuin(parent, geometry, footprint) {
+    const offset = footprint.length === 4 ? 0.5 : 0
+    const mesh = fixed(parent, geometry, x(footprint[0]) - offset, y(footprint[0]) - offset, ruinMaterial)
+    mesh.position.y = parent.foundation
+    if (!offset) mesh.scale.setScalar(0.5)
+    mesh.castShadow = mesh.receiveShadow = true
+    parent.ruin = mesh
   }
   function makeDetail(request, data, width, key, previous) {
     // A tower edit only changes turf. It can finish after the old detail
@@ -267,6 +275,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
     if (data.trails) group.trails = fixed(group, unpackMesh(data.trails), 0, 0, woodland)
     group.explored = data.explored
     group.foundation = data.foundation
+    if (data.ruin) placeRuin(group, unpackMesh(data.ruin), request.footprint)
     group.bytes = terrainBytes(group)
     return group
   }
@@ -323,7 +332,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
       group.removeFromParent()
       // Inactive roots must not retain an evicted detail or its height sampler.
       group.detail?.removeFromParent()
-      group.detail = group.portal = group.ground = null
+      group.detail = group.portal = group.ground = group.ruin = null
       group.low.visible = true
       group.near = false
       terrainGroups.delete(depth)
@@ -381,12 +390,8 @@ export function battlefield(canvas, { detailBudget } = {}) {
         if (width > W) fixed(low, banks, W, 0, woodland)
         if (portal.vertexCount) low.portal = fixed(low, unpackMesh(portal.packed()))
         if (footprint.length) {
-          const offset = footprint.length === 4 ? 0.5 : 0
-          const mesh = fixed(group, ruinGeometry(mapDepth), x(footprint[0]) - offset, y(footprint[0]) - offset, ruinMaterial)
-          group.ruin = mesh
           low.foundation = Math.max(...footprint.map(i => ground(x(i), y(i))))
-          if (!offset) mesh.scale.setScalar(0.5)
-          mesh.castShadow = mesh.receiveShadow = true
+          placeRuin(low, ruinGeometry(mapDepth, true), footprint)
         }
         if (area === 'camp') fixed(group, clearing(width))
         if (area === 'forest' && g.routeVersion && mapDepth === 7) fixed(group, yardCamp())
@@ -438,7 +443,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
       surface.grid.visible = showGrid
       group.ground = surface.ground
       group.portal = surface.portal
-      if (group.ruin) group.ruin.position.y = surface.foundation
+      group.ruin = surface.ruin
       if (surface.trails && surface.explored !== explored) {
         lightTrails(surface.trails.geometry, g, mapDepth)
         surface.explored = explored

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { buildDetail, coarseTerrain, nearTerrain, terrainBytes, trimDetails, unpackMesh } from './public/terrain-lod.js'
 import { lightTrails, terrainGround } from './public/land.js'
 import { sectorMap, areaAt, W } from './public/world.js'
+import { ruinGeometry } from './public/ruins.js'
 import { fresh } from './public/game.js'
 import { ruinFootprint } from './public/expedition.js'
 
@@ -36,6 +37,11 @@ test('coarse campaign boards and trail buffers fit two MB per sector including s
       version: g.routeVersion, footprint: ruinFootprint(g, depth) })
     const children = [board, trails, portal].filter(b => b.vertexCount).map(b => ({ geometry: unpackMesh(b.packed()) }))
     lightTrails(children[1].geometry, g, depth)
+    if (depth <= 3) {
+      const geometry = ruinGeometry(depth, true)
+      assert.ok(geometry.index.count > 0)
+      children.push({ geometry })
+    }
     const bytes = terrainBytes({ children })
     assert.ok(bytes < 2000000)
     assert.equal(terrainBytes({ children: [...children, ...children] }), bytes)
@@ -44,10 +50,12 @@ test('coarse campaign boards and trail buffers fit two MB per sector including s
 })
 
 test('worker payload transfers packed, relightable trails and supports turf-only tower edits', () => {
-  const request = { seed: 42, depth: 2, area: 'forest', version: 1, footprint: [], towers: [], explored: '' }
+  const request = { seed: 42, depth: 2, area: 'forest', version: 1, footprint: ruinFootprint(fresh('journey', 1, 42), 2), towers: [], explored: '' }
   const { data, transfer } = buildDetail(request)
   const result = structuredClone(data, { transfer })
   assert.ok(transfer.every(buffer => !buffer.byteLength))
+  const ruin = unpackMesh(result.ruin)
+  assert.equal(ruin.attributes.uv.count, ruin.attributes.position.count)
   const geo = unpackMesh(result.trails)
   assert.ok(geo.attributes.color.normalized && geo.attributes.normal.normalized)
   assert.ok(geo.attributes.normal.array instanceof Int8Array)
