@@ -209,4 +209,3 @@ export function inspect(g, i) {
     info.foot?.map(entry => entry.text).filter(Boolean).join(' · '),
   ].filter(Boolean).join(' · ')
 }
-
