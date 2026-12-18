@@ -2,7 +2,7 @@ import { H, WOODS, worldCell } from './world.js'
 
 // Pings last five seconds at the fixed 20 Hz simulation rate.
 export const PING_TICKS = 100
-export const PING_LIMIT = 1
+export const PING_LIMIT = 16
 // Stable identity colours by seat, so every player's ping is recognisable.
 export const PING_COLORS = ['#ffd166', '#7cc7ff', '#ff9be0', '#b6f36b', '#c7a6ff', '#ffa35c']
 
@@ -26,8 +26,9 @@ export function validPing(ping, g) {
 export function addPing(g, player, a, b) {
   if (!Number.isInteger(player) || player <= 0) return 'Missing player'
   if (!validPoint(g, a, b)) return 'Invalid ping'
-  // Only the latest ping stays visible, so pinging again replaces the old flag.
-  g.pings = [{ player, a, b, ttl: PING_TICKS }]
+  g.pings ??= []
+  while (g.pings.length >= PING_LIMIT) g.pings.shift()
+  g.pings.push({ player, a, b, ttl: PING_TICKS })
 }
 
 export function tickPings(g) {
