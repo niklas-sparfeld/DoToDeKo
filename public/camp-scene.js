@@ -281,11 +281,13 @@ export function rangerView(scene, lit, effects) {
     drawRifles([...g.party, ...c.bots], c, pov)
   }
   function drawRifles(fighters, c, pov) {
+    // First-person bodies keep true scale for eye height; overhead riflemen
+    // are enlarged so the stocky figures read clearly beside heroes and towers.
+    const scale = pov ? 0.35 : 0.55
     for (const f of fighters) {
       if (!f.hp || f === pov?.actor || (f.type !== 'ranger' && f.task !== 'bearer') || f.team == null) continue
-      const scale = 0.35
       put(men[f.team], lit, f.a, f.z, f.b, scale, scale * (f.crouch ? 0.8 : 1), scale).rotation.y = -f.yaw
-      if (!pov) circle(f.a, f.b, 0.32, paint(colors[f.team]), undefined, f.z)
+      if (!pov) circle(f.a, f.b, 0.34, paint(colors[f.team]), undefined, f.z)
     }
     // Rifle tracers: bright core with a warm halo, flying from muzzle to impact.
     for (const s of c.shots ?? []) {

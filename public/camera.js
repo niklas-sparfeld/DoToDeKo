@@ -122,10 +122,10 @@ function strideOf(context, width) {
 export function heroPlates(units, hero, zoom, area, view = initial) {
   const plates = []
   const width = strideOf(area, W)
-  function add(u, stats, max, color) {
+  function add(u, stats, max, color, lift) {
     const scale = modelScale(stats)
     const h = elevationOf(area, u, width)
-    const [a, b] = view.project(...position(u, width), h + 1.22 * scale)
+    const [a, b] = view.project(...position(u, width), h + (lift ?? 1.22 * scale))
     const base = view.project(...position(u, width), h)
     plates.push({ a, b: Math.min(b, base[1] - 14 * scale), u, stats, max, color })
   }
@@ -133,8 +133,12 @@ export function heroPlates(units, hero, zoom, area, view = initial) {
     const stats = enemy(u)
     if (stats.heroFinish || u.structure) add(u, stats, u.max, stats.color)
   }
-  for (const h of Array.isArray(hero) ? hero : [hero])
-    if (h?.active && !h.respawn) add(h, heroStats(h), heroStats(h).hp, '#69ffe0')
+  for (const h of Array.isArray(hero) ? hero : [hero]) {
+    if (!h?.active || h.respawn) continue
+    const stats = heroStats(h)
+    if (h.type === 'ranger') add(h, stats, stats.hp, h.team ? '#ff6f60' : '#69ffe0', 1.08)
+    else add(h, stats, stats.hp, '#69ffe0')
+  }
   plates.sort((l, r) => r.b - l.b)
   for (const [i, plate] of plates.entries()) {
     for (let j = 0; j < i; j++) {

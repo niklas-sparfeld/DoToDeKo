@@ -2,6 +2,12 @@
 export function playerName(member) {
   return member.name || 'Player ' + member.seat
 }
+// Name of the player or AI seat controlling a character.
+export function controllerName(roster, seat) {
+  if (!Number.isInteger(seat)) return ''
+  const member = Array.isArray(roster) ? roster.find(p => p.seat === seat) : null
+  return member ? playerName(member) : 'Player ' + seat
+}
 export function playerColor(member) {
   if (member.team === 0) return '#51f8d6'
   if (member.team === 1) return '#ff8475'

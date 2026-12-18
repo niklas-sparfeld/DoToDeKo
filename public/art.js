@@ -10,7 +10,9 @@ import { half, pixels, project, pickEnemy, heroPlates } from './camera.js'
 import { drawLight } from './light-ui.js'
 import { battlefield } from './scene.js'
 import { worldMap, worldOverlay } from './mapart.js'
-import { SERIF, SANS, panel, healthBar, mix } from './labels.js'
+import { SERIF, SANS, panel, healthBar, chip, chipSize, mix } from './labels.js'
+import { controllerName } from './roster.js'
+import { pingColor } from './ping.js'
 const worldCanvas = document.querySelector('#world')
 export const render = battlefield(worldCanvas)
 const overviewCanvas = document.querySelector('#overview')
@@ -225,50 +227,74 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, lab
     }
     for (const u of g.allies)
       bar(pointOf(u), u.z ?? elev(u.i), u.structure ? 1.9 : 0.68, u.hp / u.max, '#57ffdf')
+    const roster = g.run?.roster
     for (const plate of heroPlates(g.units, g.party, z, g, view)) {
       const { a, b, u, stats, max, color } = plate
-      const detail = []
-      if (u.locked) detail.push('Locked')
-      else if (u.type === 'ranger') detail.push((u.team ? 'Red' : 'Teal') + ' ' + u.player)
-      else if (u.player) {
-        detail.push('Lv ' + (u.level ?? 1))
-        detail.push(u === hro ? 'You' : u.player)
-      } else {
-        if (u.level) detail.push('Lv ' + u.level)
+      const self = u === hro
+      const controlled = Number.isInteger(u.player)
+      const accent = controlled ? (self ? '#ffda83' : pingColor(u.player)) : mix('#b58d50', color, 0.35)
+      if (u.type === 'ranger' && controlled) {
+        const name = self ? 'You' : controllerName(roster, u.player)
+        const options = { font: `bold 11px ${SANS}`, height: 18, glow: self ? accent : null }
+        const { w, h } = chipSize(c, name, options)
+        const width = Math.max(38, w)
+        c.save()
+        c.translate(a, b)
+        c.scale(1 / z, 1 / z)
+        chip(c, 0, -h / 2 - 9, name, accent, options)
+        healthBar(c, -width / 2, -6, width, 5, u.hp / max, color, { segments: 5 })
+        c.restore()
+        continue
+      }
+      let title = ''
+      let meta = ''
+      if (u.structure) {
+        title = stats.name
+        if (u.locked) meta = 'Locked'
+      } else if (controlled) {
+        title = self ? 'You' : controllerName(roster, u.player)
+        const detail = []
+        if (u.type !== -1 && Number.isInteger(u.level)) detail.push('Lv ' + u.level)
         if (u.type === 'champion' && u.state === 'recall') detail.push('Recalling')
         else if (u.type === 'champion' && u.state === 'retreat') detail.push('Low HP')
+        meta = detail.join(' · ')
+      } else if (u.type === 'champion') {
+        title = u.state === 'recall' ? 'Recalling' : u.state === 'retreat' ? 'Low HP' : ''
       }
-      const meta = detail.length ? ' · ' + detail.join(' · ') : ''
-      const self = u === hro
       c.save()
       c.translate(a, b)
       c.scale(1 / z, 1 / z)
-      const nameFont = `bold 13px ${SERIF}`
+      if (!title) {
+        const width = 90, height = 14
+        panel(c, -width / 2, -height, width, height, 5, { accent })
+        healthBar(c, -width / 2 + 4, -height + 4, width - 8, 6, u.hp / max, color, { segments: 5 })
+        c.restore()
+        continue
+      }
+      const suffix = meta ? ' · ' + meta : ''
+      const titleFont = `bold 14px ${SERIF}`
       const metaFont = `bold 10px ${SANS}`
-      c.font = nameFont
-      const nameW = c.measureText(stats.name).width
+      c.font = titleFont
+      const titleW = c.measureText(title).width
       c.font = metaFont
-      const metaW = meta ? c.measureText(meta).width : 0
-      const width = Math.max(92, Math.ceil(nameW + metaW) + 22)
+      const metaW = suffix ? c.measureText(suffix).width : 0
+      const width = Math.max(84, Math.ceil(titleW + metaW) + 22)
       const height = 30
-      panel(c, -width / 2, -height, width, height, 6, {
-        accent: self ? '#ffda83' : mix('#b58d50', color, 0.35),
-        glow: self ? '#ffda83' : null,
-      })
+      panel(c, -width / 2, -height, width, height, 6, { accent, glow: self ? accent : null })
       c.save()
       c.textAlign = 'left'
       c.textBaseline = 'middle'
       c.shadowColor = 'rgba(0, 0, 0, 0.75)'
       c.shadowBlur = 2
       c.shadowOffsetY = 1
-      const textX = -Math.ceil(nameW + metaW) / 2
-      c.font = nameFont
+      const textX = -Math.ceil(titleW + metaW) / 2
+      c.font = titleFont
       c.fillStyle = '#fff0cd'
-      c.fillText(stats.name, textX, -19)
-      if (meta) {
+      c.fillText(title, textX, -19)
+      if (suffix) {
         c.font = metaFont
         c.fillStyle = self ? '#ffe49b' : '#e2c17e'
-        c.fillText(meta, textX + nameW, -19)
+        c.fillText(suffix, textX + titleW, -18)
       }
       c.restore()
       healthBar(c, -width / 2 + 6, -10, width - 12, 7, u.hp / max, color, { segments: 5 })

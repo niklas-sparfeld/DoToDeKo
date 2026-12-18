@@ -10,7 +10,8 @@ import { flagOwner, cover as campCover, fires as campFires } from './camp-map.js
 import { ruinFootprint } from './expedition.js'
 import { pingColor, PING_TICKS } from './ping.js'
 import { isHidden } from './explore.js'
-import { chip, chipSize } from './labels.js'
+import { chip, chipSize, fade } from './labels.js'
+import { controllerName } from './roster.js'
 
 const ink = '#1c2934',
   gold = '#ffd46b',
@@ -609,17 +610,22 @@ function drawUnit(cx, cy, z, color, size, height, crown = false) {
   if (crown) drawBox(cx, cy, size * 0.45, size * 0.45, z + height + 0.085, z + height + 0.16, '#ffda83', 0, 0, 1.18)
 }
 
-function drawHero(cx, cy, z, self) {
-  const color = self ? mint : gold
-  const k = 1.24
+function drawHero(cx, cy, z, self, { color: tint = null, ranger = false, scale = 1 } = {}) {
+  const color = tint ?? (self ? mint : gold)
+  const k = 1.24 * scale
   const b = (hu, hv, z0, z1, color, ou = 0, ov = 0, topFactor = 1.08) =>
     drawBox(cx, cy, hu * k, hv * k, z + z0 * k, z + z1 * k, color, ou * k, ov * k, topFactor)
   drawTop(cx, cy, 0.44 * k, 0.44 * k, z + 0.012 * k,
-    self ? 'rgba(105,255,224,0.34)' : 'rgba(255,212,107,0.22)')
+    self ? 'rgba(105,255,224,0.34)' : fade(color, 0.22))
   drawShadow(cx, cy, 0.24 * k, 0.24 * k, z, 0.22, 0.05 * k, 0.05 * k)
   b(0.23, 0.22, 0, 0.22, color)
   b(0.16, 0.15, 0.22, 0.40, shade(color, 1.14))
-  if (self) b(0.085, 0.08, 0.40, 0.49, '#ffffff', 0, 0, 1.0)
+  if (ranger) {
+    // Long rifle slung across the shoulders and a broad hat mark riflemen.
+    b(0.34, 0.035, 0.24, 0.31, shade(color, 1.3), 0, 0.14)
+    b(0.16, 0.15, 0.40, 0.48, '#fff0cd', 0, 0, 1.08)
+    b(0.23, 0.22, 0.48, 0.53, shade(color, 1.22), 0, 0, 1.08)
+  } else if (self) b(0.085, 0.08, 0.40, 0.49, '#ffffff', 0, 0, 1.0)
   else b(0.065, 0.06, 0.40, 0.48, '#fff0cd', 0, 0, 1.08)
 }
 
@@ -1038,7 +1044,7 @@ export function worldOverlay(canvas, g, view, { alpha = 1 } = {}) {
   c.globalAlpha = opacity
   drawDynamic(g, t)
   drawOverviewPings(g, t)
-  drawHeroLabel(g, t, canvas)
+  drawControllerLabels(g, t, canvas)
   c.restore()
 }
 
@@ -1061,6 +1067,10 @@ function drawDynamic(g, t) {
   }
   for (const u of g.units ?? []) {
     if (u.structure) pushPosition(u, 'structure', { structure: u.structure, color: '#ff485f' })
+    else if (u.type === 'ranger' || u.task === 'bearer' && u.team != null)
+      pushPosition(u, 'hero', {
+        self: false, ranger: true, scale: 0.9, color: u.team ? '#ff6f60' : '#3ff2d4',
+      })
     else {
       const finish = !!enemy(u).heroFinish
       pushPosition(u, 'unit', {
@@ -1072,8 +1082,12 @@ function drawDynamic(g, t) {
     }
   }
   for (const actor of g.party ?? []) {
-    if (!actor.active || actor.respawn || actor.type === 'ranger') continue
-    pushPosition(actor, 'hero', { self: actor === g.hero })
+    if (!actor.active || actor.respawn) continue
+    if (actor.type === 'ranger')
+      pushPosition(actor, 'hero', {
+        self: actor === g.hero, ranger: true, color: actor.team ? '#ff6f60' : '#3ff2d4',
+      })
+    else pushPosition(actor, 'hero', { self: actor === g.hero })
   }
   if (g.camp) {
     const regions = mapRegions(g)
@@ -1081,7 +1095,10 @@ function drawDynamic(g, t) {
     const offset = campRegion?.x ?? 0
     for (const f of g.camp.bots) if (f.hp) {
       const [a, b] = position(f, cols)
-      items.push({ a, b, z: tileElevation(a, b), kind: 'unit', color: f.team ? '#ff6f60' : '#3ff2d4', size: 0.18, height: 0.28 })
+      items.push({
+        a, b, z: tileElevation(a, b), kind: 'hero', self: false, ranger: true,
+        scale: 0.78, color: f.team ? '#ff6f60' : '#3ff2d4',
+      })
     }
     for (const flag of g.camp.flags) {
       const a = offset + flag.a,
@@ -1094,7 +1111,7 @@ function drawDynamic(g, t) {
     const [cx, cy] = setBasis(t, item.a, item.b)
     if (item.kind === 'unit') drawUnit(cx, cy, item.z, item.color, item.size, item.height, item.crown)
     else if (item.kind === 'structure') drawStructure(cx, cy, item.z, item.structure, item.color)
-    else if (item.kind === 'hero') drawHero(cx, cy, item.z, item.self)
+    else if (item.kind === 'hero') drawHero(cx, cy, item.z, item.self, item)
     else if (item.kind === 'flag') drawFlag(cx, cy, item.z, flagOwner(item.flag))
   }
 }
@@ -1107,18 +1124,28 @@ function drawOverviewPings(g, t) {
   }
 }
 
-function drawHeroLabel(g, t, canvas) {
-  const hero = g.party?.find(actor => actor === g.hero && actor.active && !actor.respawn && actor.type !== 'ranger')
-  if (!hero) return
-  const [a, b] = position(hero, g.width)
-  const i = cell(a, b, g.width)
-  const z = (i == null ? 0 : elevationAt(g, i)) + 0.40
-  const [cx, cy] = setBasis(t, a, b)
-  const text = 'You'
-  const options = { font: 'bold 11px system-ui, sans-serif', height: 19 }
-  const { w, h } = chipSize(c, text, options)
-  const lx = clamp(cx, w / 2 + 4, canvas.width - w / 2 - 4)
-  let ly = cy + dhY * z - h / 2 - 6
-  if (ly - h / 2 < 3) ly = cy + h / 2 + 10
-  chip(c, lx, ly, text, '#69ffe0', options)
+function drawControllerLabels(g, t, canvas) {
+  const roster = g.run?.roster ?? []
+  for (const actor of g.party ?? []) {
+    if (!actor.active || actor.respawn || !Number.isInteger(actor.player)) continue
+    const member = roster.find(p => p.seat === actor.player)
+    // Riflemen are labeled for human players; bot riflemen stay unlabelled.
+    if (actor.type === 'ranger' && member?.bot) continue
+    const self = actor === g.hero
+    const text = self ? 'You' : controllerName(roster, actor.player)
+    const ranger = actor.type === 'ranger'
+    const options = ranger
+      ? { font: 'bold 10px system-ui, sans-serif', height: 17 }
+      : { font: 'bold 11px system-ui, sans-serif', height: 19 }
+    const [a, b] = position(actor, g.width)
+    const i = cell(a, b, g.width)
+    const z = (i == null ? 0 : elevationAt(g, i)) + (ranger ? 0.34 : 0.40)
+    const [cx, cy] = setBasis(t, a, b)
+    const { w, h } = chipSize(c, text, options)
+    const lx = clamp(cx, w / 2 + 4, canvas.width - w / 2 - 4)
+    let ly = cy + dhY * z - h / 2 - 6
+    if (ly - h / 2 < 3) ly = cy + h / 2 + 10
+    const color = self ? '#69ffe0' : pingColor(actor.player)
+    chip(c, lx, ly, text, color, options)
+  }
 }

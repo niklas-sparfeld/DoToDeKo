@@ -72,6 +72,16 @@ test('stacked hero plates stay separate and the enemy bar is targetable at any z
   }
 })
 
+test('hero plates include active riflemen in their team colour', () => {
+  const ranger = { active: true, type: 'ranger', player: 2, team: 1, a: 8, b: 10, hp: 100 }
+  const fallen = { active: true, type: 'ranger', player: 3, team: 0, a: 12, b: 10, respawn: 20 }
+  const plates = heroPlates([], [ranger, fallen], 2, { width: W })
+  assert.equal(plates.length, 1)
+  assert.equal(plates[0].u, ranger)
+  assert.equal(plates[0].max, 100)
+  assert.equal(plates[0].color, '#ff6f60')
+})
+
 test('raised ravine banks and the road pick their visible tile centers', () => {
   for (let col = 0; col < W; col++) for (let row = 6; row <= 14; row++) {
     const i = row * W + col

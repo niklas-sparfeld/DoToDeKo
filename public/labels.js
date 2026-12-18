@@ -159,7 +159,7 @@ export function chip(c, cx, cy, text, color = '#ffd46b', options = {}) {
   const { w, h } = chipSize(c, text, options)
   const x = Math.round(cx - w / 2)
   const y = Math.round(cy - h / 2)
-  panel(c, x, y, w, h, 5, { accent: mix(BRASS, color, 0.35) })
+  panel(c, x, y, w, h, 5, { accent: mix(BRASS, color, 0.35), glow: options.glow ?? null })
 
   const stripeH = Math.max(4, h - 10)
   c.save()
