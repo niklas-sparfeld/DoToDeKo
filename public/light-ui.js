@@ -2,6 +2,7 @@ import { rules, currentWave } from './config.js'
 import { lightReady, hearths, yardTarget, poweredSignals } from './light.js'
 import { regionX, position, elevationAt, cell, yardBarricades } from './world.js'
 import { radius, capture } from './camp-map.js'
+import { chip } from './labels.js'
 
 const seconds = ticks => Math.max(0, Math.ceil(ticks / 20)) + 's'
 const roads = {
@@ -99,13 +100,7 @@ export function drawLight(c, g, view, ring, z) {
     c.translate(u,v)
     const scale = Math.min(2, 1 / z)
     c.scale(scale,scale)
-    c.font = 'bold 12px system-ui'
-    c.textAlign = 'center'
-    const w = c.measureText(text).width + 12
-    c.fillStyle = '#12202cea'
-    c.fillRect(-w / 2,-14,w,19)
-    c.fillStyle = color
-    c.fillText(text,0,0)
+    chip(c, 0, -4, text, color)
     c.restore()
   }
   function rope(a,b,x,y,color,taut) {

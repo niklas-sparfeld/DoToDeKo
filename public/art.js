@@ -10,14 +10,11 @@ import { half, pixels, project, pickEnemy, heroPlates } from './camera.js'
 import { drawLight } from './light-ui.js'
 import { battlefield } from './scene.js'
 import { worldMap, worldOverlay } from './mapart.js'
+import { SERIF, SANS, panel, healthBar, mix } from './labels.js'
 const worldCanvas = document.querySelector('#world')
 export const render = battlefield(worldCanvas)
 const overviewCanvas = document.querySelector('#overview')
 let c
-function box(a, b, w, h, color) {
-  c.fillStyle = color
-  c.fillRect(Math.round(a), Math.round(b), w, h)
-}
 const ink = '#1c2934',
   gold = '#ffd46b',
   cream = '#fff0bb'
@@ -70,11 +67,14 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, lab
   const tx = i => x(i, tw), ty = i => y(i, tw)
   const elev = i => elevationAt(g, i)
   const pointOf = u => position(u, tw)
-  function bar(point, base, size, ratio, color) {
+  function bar(point, base, size, ratio, color, options) {
     const [a, top] = project(...point, base + size)
     const b = Math.min(top, project(...point, base)[1] - 10)
-    box(a - 7, b - 4, 14, 3, ink)
-    box(a - 6, b - 3, Math.ceil(12 * ratio), 1, color)
+    c.save()
+    c.translate(a, b)
+    c.scale(1 / z, 1 / z)
+    healthBar(c, -14, -8, 28, 6, ratio, color, options)
+    c.restore()
   }
   function highlight(i, color) {
     c.beginPath()
@@ -123,11 +123,18 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, lab
         : project(...point, elev(foe ? foe.i : order.i))
       if (build) highlight(order.i, blocked ? '#ff554855' : '#ffd46b66')
       c.beginPath()
-      c.arc(px, py, 7, 0, Math.PI * 2)
+      c.arc(px, py, 7.5, 0, Math.PI * 2)
+      c.fillStyle = '#0a1115'
+      c.fill()
+      c.beginPath()
+      c.arc(px, py, 6, 0, Math.PI * 2)
       c.fillStyle = build ? (blocked ? '#ff6b5c' : gold) : foe ? '#ff857d' : order.kind === 'cast' ? '#d9acff' : mint
       c.fill()
+      c.strokeStyle = 'rgba(255, 255, 255, 0.28)'
+      c.lineWidth = 1
+      c.stroke()
       c.fillStyle = ink
-      c.fillText(index + 1, px, py)
+      c.fillText(index + 1, px, py + 0.5)
     })
     c.restore()
   }
@@ -210,7 +217,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, lab
   }
   withAlpha(labelAlpha, () => {
     for (const t of g.towers)
-      if (t.building) bar([tx(t.i), ty(t.i)], elev(t.i), 0.82, 1 - t.building / buildTime(g), gold)
+      if (t.building) bar([tx(t.i), ty(t.i)], elev(t.i), 0.82, 1 - t.building / buildTime(g), gold, { low: false })
     for (const u of g.units) {
       const stats = enemy(u)
       if (!stats.heroFinish && !u.structure)
@@ -220,26 +227,51 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, lab
       bar(pointOf(u), u.z ?? elev(u.i), u.structure ? 1.9 : 0.68, u.hp / u.max, '#57ffdf')
     for (const plate of heroPlates(g.units, g.party, z, g, view)) {
       const { a, b, u, stats, max, color } = plate
-      const status = u.type === 'champion'
-        ? u.state === 'recall' ? ' · Recalling' : u.state === 'retreat' ? ' · Low HP' : ''
-        : ''
-      const label = u.locked ? stats.name + ' · Locked'
-        : u.type === 'ranger' ? stats.name + ' · ' + (u.team ? 'Red' : 'Teal') + ' ' + u.player
-        : u.player ? stats.name + ' · Lv ' + (u.level ?? 1) + (u === hro ? ' · You' : ' · ' + u.player)
-          : stats.name + (u.level ? ' · Lv ' + u.level : '') + status
+      const detail = []
+      if (u.locked) detail.push('Locked')
+      else if (u.type === 'ranger') detail.push((u.team ? 'Red' : 'Teal') + ' ' + u.player)
+      else if (u.player) {
+        detail.push('Lv ' + (u.level ?? 1))
+        detail.push(u === hro ? 'You' : u.player)
+      } else {
+        if (u.level) detail.push('Lv ' + u.level)
+        if (u.type === 'champion' && u.state === 'recall') detail.push('Recalling')
+        else if (u.type === 'champion' && u.state === 'retreat') detail.push('Low HP')
+      }
+      const meta = detail.length ? ' · ' + detail.join(' · ') : ''
+      const self = u === hro
       c.save()
       c.translate(a, b)
       c.scale(1 / z, 1 / z)
-      c.font = 'bold 12px system-ui'
-      c.textAlign = 'center'
-      const width = Math.max(90, Math.ceil(c.measureText(label).width) + 18)
-      box(-width / 2, -27, width, 27, '#101925ed')
-      const fill = width - 4
-      box(-width / 2 + 2, -9, fill, 7, '#4b303a')
-      box(-width / 2 + 2, -9, Math.ceil(fill * u.hp / max), 7, color)
-      for (let n = 1; n < 5; n++) box(-width / 2 + 2 + n * fill / 5, -9, 1, 7, '#12182299')
-      c.fillStyle = '#ffffff'
-      c.fillText(label, 0, -13, width - 8)
+      const nameFont = `bold 13px ${SERIF}`
+      const metaFont = `bold 10px ${SANS}`
+      c.font = nameFont
+      const nameW = c.measureText(stats.name).width
+      c.font = metaFont
+      const metaW = meta ? c.measureText(meta).width : 0
+      const width = Math.max(92, Math.ceil(nameW + metaW) + 22)
+      const height = 30
+      panel(c, -width / 2, -height, width, height, 6, {
+        accent: self ? '#ffda83' : mix('#b58d50', color, 0.35),
+        glow: self ? '#ffda83' : null,
+      })
+      c.save()
+      c.textAlign = 'left'
+      c.textBaseline = 'middle'
+      c.shadowColor = 'rgba(0, 0, 0, 0.75)'
+      c.shadowBlur = 2
+      c.shadowOffsetY = 1
+      const textX = -Math.ceil(nameW + metaW) / 2
+      c.font = nameFont
+      c.fillStyle = '#fff0cd'
+      c.fillText(stats.name, textX, -19)
+      if (meta) {
+        c.font = metaFont
+        c.fillStyle = self ? '#ffe49b' : '#e2c17e'
+        c.fillText(meta, textX + nameW, -19)
+      }
+      c.restore()
+      healthBar(c, -width / 2 + 6, -10, width - 12, 7, u.hp / max, color, { segments: 5 })
       c.restore()
     }
   })

@@ -5,6 +5,7 @@
 - [Tower defense competitor research](tower-defense-research.md) compares 27 games and collects ideas from whole campaigns to individual UI details. Start with the [playtest priorities](tower-defense-research.md#playtest-priorities) for a shortlist.
 - [Keep in world 1 and resource abundance](keep-in-world-1.md) explores carrying leaks back through earlier defenses and balancing the growing economy.
 - [Watch trades](watch-trades.md) explores how builders could cooperate on a maze while keeping ordinary plans available to everyone.
+- [Voxel-authoritative collision and projectiles](voxel-collision.md) plans shared voxel geometry for walking, shooting and line of sight across every mode, with hooks for later destruction.
 
 ## Playable designs and their history
 

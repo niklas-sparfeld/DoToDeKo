@@ -10,6 +10,7 @@ import { flagOwner, cover as campCover, fires as campFires } from './camp-map.js
 import { ruinFootprint } from './expedition.js'
 import { pingColor, PING_TICKS } from './ping.js'
 import { isHidden } from './explore.js'
+import { chip, chipSize } from './labels.js'
 
 const ink = '#1c2934',
   gold = '#ffd46b',
@@ -37,17 +38,6 @@ function diamond(a, b, color, r = half) {
   c.closePath()
   c.fillStyle = color
   c.fill()
-}
-
-function roundedBox(a, b, w, h, r) {
-  const rr = Math.min(r, w / 2, h / 2)
-  c.beginPath()
-  c.moveTo(a + rr, b)
-  c.arcTo(a + w, b, a + w, b + h, rr)
-  c.arcTo(a + w, b + h, a, b + h, rr)
-  c.arcTo(a, b + h, a, b, rr)
-  c.arcTo(a, b, a + w, b, rr)
-  c.closePath()
 }
 
 function terrainColor(g, i) {
@@ -1125,22 +1115,10 @@ function drawHeroLabel(g, t, canvas) {
   const z = (i == null ? 0 : elevationAt(g, i)) + 0.40
   const [cx, cy] = setBasis(t, a, b)
   const text = 'You'
-  c.save()
-  c.font = 'bold 11px system-ui'
-  const w = Math.ceil(c.measureText(text).width) + 12,
-    h = 17
-  const lx = clamp(cx, w / 2 + 3, canvas.width - w / 2 - 3)
-  let ly = cy + dhY * z - h / 2 - 5
-  if (ly - h / 2 < 2) ly = cy + h / 2 + 8
-  roundedBox(lx - w / 2, ly - h / 2, w, h, 5)
-  c.fillStyle = '#102129eb'
-  c.fill()
-  c.strokeStyle = '#69ffe0aa'
-  c.lineWidth = 1.2
-  c.stroke()
-  c.fillStyle = '#eafff9'
-  c.textAlign = 'center'
-  c.textBaseline = 'middle'
-  c.fillText(text, lx, ly + 0.5)
-  c.restore()
+  const options = { font: 'bold 11px system-ui, sans-serif', height: 19 }
+  const { w, h } = chipSize(c, text, options)
+  const lx = clamp(cx, w / 2 + 4, canvas.width - w / 2 - 4)
+  let ly = cy + dhY * z - h / 2 - 6
+  if (ly - h / 2 < 3) ly = cy + h / 2 + 10
+  chip(c, lx, ly, text, '#69ffe0', options)
 }
