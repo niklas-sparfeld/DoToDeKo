@@ -1,4 +1,4 @@
-import { raycast } from './voxel-world.js'
+import { traceShot } from './attack-ray.js'
 import { eyeOf, heightOf, rifleRadius } from './camp-map.js'
 
 // CS 1.6-flavoured AK-47: 30-round magazine, 600 RPM, controlled bursts,
@@ -166,15 +166,13 @@ export function traceRifle(g, targets, shooter, yaw, pitch, shots, time, player)
     zone = hitZone(u, start + entry * slope)
     range = entry
   }
-  const obstruction = raycast(g, { a: shooter.a, b: shooter.b, z: start },
+  const ray = traceShot(g, { a: shooter.a, b: shooter.b, z: start },
     { a: shooter.a + range * da, b: shooter.b + range * db, z: start + range * slope })
-  if (obstruction < 1) {
-    range *= obstruction
-    hit = undefined
-  }
+  const blocked = ray.fraction < 1
+  if (blocked) hit = undefined
   const shot = {
     from: [shooter.a, start, shooter.b],
-    to: [shooter.a + range * da, start + range * slope, shooter.b + range * db],
+    to: [ray.end.a, ray.end.z, ray.end.b], blocked,
     team: shooter.team, time, player, hit: !!hit,
   }
   if (hit) shot.zone = zone

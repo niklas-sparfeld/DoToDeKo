@@ -2,7 +2,7 @@ import { isHidden } from './explore.js'
 import { registerLayout, tileOpen, edgeOpen, sweep, reachablePoint, walker } from './navigation.js'
 import { rules, structure } from './config.js'
 import {
-  sectorStart, sectorOf, W, H, END, x, y, fieldCell, fieldMargin, fieldTile, areaOf, treeAt, laneAt, sectorEnd, yardBarricadeAt,
+  position, sectorStart, sectorOf, W, H, END, x, y, fieldCell, fieldMargin, fieldTile, areaOf, treeAt, laneAt, sectorEnd, yardBarricadeAt,
 } from './world.js'
 
 // Every tower blocks raiders. Players can cross runes. A raised Halyards
@@ -193,4 +193,66 @@ export function clearPath(u, [a, b], paths, g) {
     if (!(paths[i] >= 0)) return false
   }
   return sweep(g, paths, u.a, u.b, a, b) === 1
+}
+
+function roadRoute(g) {
+  const route = [sectorStart(g)]
+  for (let n = 0; n < g.width * H; n++) {
+    const at = route[route.length - 1]
+    if (at === sectorEnd(g)) break
+    const next = g.next[at]
+    if (!Number.isInteger(next) || next < 0 || next === at || route.includes(next)) break
+    route.push(next)
+  }
+  return route
+}
+
+// Hero pulls follow the route toward a point. Trip Mines push toward
+// the entrance. Neither can displace a marcher onto the keep tile.
+export function displaceMarcher(g, u, tiles, point) {
+  const route = roadRoute(g)
+  if (route.length < 3) return
+  const idx = route.indexOf(u.i)
+  if (idx < 0 || idx >= route.length - 1) return
+  const last = route.length - 2
+  let target = 0, best = Infinity
+  for (let k = 0; point && k <= last; k++) {
+    const d = Math.hypot(x(route[k], g.width) - point[0], y(route[k], g.width) - point[1])
+    if (d < best) {
+      best = d
+      target = k
+    }
+  }
+  const p = Number.isFinite(u.p) ? Math.max(0, Math.min(0.9999, u.p)) : 0
+  const distance = [0]
+  for (let k = 1; k < route.length; k++)
+    distance.push(distance[k - 1] + stepLength(route[k - 1], route[k], g.width))
+  const current = distance[idx] + p * (distance[idx + 1] - distance[idx])
+  let q = Math.max(0, Math.min(distance[last], current + Math.max(-tiles, Math.min(tiles, distance[target] - current))))
+  // Check each traversed segment in order, including the fractional first
+  // and last ones. A chord between endpoints would cut across maze corners.
+  const direction = Math.sign(q - current)
+  let [a,b] = position(u, g.width)
+  let at = current
+  for (let k = idx; direction && k >= 0 && k < route.length-1; k += direction) {
+    const next = direction > 0 ? Math.min(q, distance[k+1]) : Math.max(q, distance[k])
+    const f = (next-distance[k]) / (distance[k+1]-distance[k])
+    const col = x(route[k], g.width), row = y(route[k], g.width)
+    const endA = col + (x(route[k+1], g.width)-col)*f
+    const endB = row + (y(route[k+1], g.width)-row)*f
+    const hit = sweep(g, g.next, a, b, endA, endB)
+    if (hit < 1) {
+      q = at + (next-at)*Math.max(0, hit-1e-7)
+      break
+    }
+    if (next === q) break
+    at = next
+    a = endA
+    b = endB
+  }
+  const base = distance.findLastIndex(d => d <= q + 1e-9)
+  u.i = route[base]
+  u.to = g.next[u.i] ?? route[base + 1]
+  u.p = base >= last ? 0 : Math.max(0, Math.min(0.9999, (q - distance[base]) / (distance[base + 1] - distance[base])))
+  u.moving = false
 }

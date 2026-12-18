@@ -1,10 +1,11 @@
+import { aimPoint, blastOrigin, hasLineOfSight, traceShot } from './attack-ray.js'
 import { damage } from './combat.js'
 import { creditKill } from './stats.js'
 import { pushNotice } from './notices.js'
-import { H, cell, position, fieldCell, worldCell, elevationAt, sectorStart, sectorEnd } from './world.js'
-import { walkRoute, stepLength, closestGround } from './pathing.js'
+import { cell, position, fieldCell, worldCell, elevationAt } from './world.js'
+import { walkRoute, displaceMarcher, closestGround } from './pathing.js'
 import { slide, pointOpen } from './navigation.js'
-import { moveBody, raycast, topAt } from './voxel-world.js'
+import { moveBody, topAt } from './voxel-world.js'
 import { rifleRadius, heightOf, eyeOf, respawnTicks } from './camp-map.js'
 import { ensureRangerWeapon, resetRangerWeapon } from './rifle.js'
 
@@ -172,10 +173,9 @@ function launchFlare(g, h, store, yaw, pitch) {
   const da = Math.sin(yaw), db = -Math.cos(yaw), slope = Math.tan(pitch)
   const fromZ = (Number.isFinite(h.z) ? h.z : 0) + eyeOf(h)
   const to = { a: h.a + da * FLARE.range, b: h.b + db * FLARE.range, z: fromZ + slope * FLARE.range }
-  const hit = raycast(g, { a: h.a, b: h.b, z: fromZ }, to)
-  if (!(hit < 1)) return 'Aim at the ground'
-  const dist = FLARE.range * hit
-  const a = h.a + da * dist, b = h.b + db * dist, z = fromZ + slope * dist
+  const ray = traceShot(g, { a: h.a, b: h.b, z: fromZ }, to)
+  if (ray.fraction === 1) return 'Aim at the ground'
+  const { a, b, z } = ray.end
   if (worldCell(g, a, b) == null) return 'Aim at the ground'
   h.flareCool = FLARE.cooldown
   store.flares.push({
@@ -234,41 +234,6 @@ function pushFighter(g, f, da, db, tiles) {
   const i = worldCell(g, f.a, f.b)
   if (i != null) f.i = f.to = i
   return Math.hypot(f.a - beforeA, f.b - beforeB)
-}
-
-function roadRoute(g) {
-  const route = [sectorStart(g)]
-  const end = sectorEnd(g)
-  for (let n = 0; n < g.width * H; n++) {
-    const at = route[route.length - 1]
-    if (at === end) break
-    const next = g.next?.[at]
-    if (!Number.isInteger(next) || next < 0 || next === at || route.includes(next)) break
-    route.push(next)
-  }
-  return route
-}
-
-function pushRouteBack(g, u, tiles, width) {
-  const route = roadRoute(g)
-  if (route.length < 3) return 0
-  const idx = route.indexOf(u.i)
-  if (idx < 0 || idx >= route.length - 1) return 0
-  const last = route.length - 2
-  const distance = [0]
-  for (let k = 1; k < route.length; k++)
-    distance.push(distance[k - 1] + stepLength(route[k - 1], route[k], width))
-  const p = Number.isFinite(u.p) ? Math.max(0, Math.min(0.9999, u.p)) : 0
-  const current = distance[idx] + p * (distance[idx + 1] - distance[idx])
-  const q = Math.max(0, Math.min(distance[last], current - tiles))
-  let base = 0
-  for (let k = 0; k <= last; k++) if (distance[k] <= q + 1e-9) base = k
-  u.i = route[base]
-  u.to = g.next[u.i] ?? route[base + 1]
-  u.p = base >= last ? 0 : Math.max(0, Math.min(0.9999,
-    (q - distance[base]) / Math.max(1e-9, distance[base + 1] - distance[base])))
-  u.moving = false
-  return current - Math.min(current, q)
 }
 
 function pushLaneBack(g, u, tiles) {
@@ -334,7 +299,12 @@ function applyMixedMine(g, mine, u) {
   const da = p.a - mine.a, db = p.b - mine.b
   if (u.task === 'bearer') pushOverhead(g, u, da, db, MINE.push)
   else if (g.area === 'ruins') pushLaneBack(g, u, MINE.push)
-  else pushRouteBack(g, u, MINE.push, g.width)
+  else displaceMarcher(g, u, MINE.push)
+}
+
+// A pressure pan requires physical contact on the same side of cover.
+function mineContact(g, mine, u) {
+  return hasLineOfSight(g, { a: mine.a, b: mine.b, z: mine.z + 0.1 }, aimPoint(g, u))
 }
 
 function resolveCampMines(g, store) {
@@ -348,6 +318,7 @@ function resolveCampMines(g, store) {
       const d = Math.hypot(f.a - mine.a, f.b - mine.b)
       if (d > MINE.radius || d >= best) continue
       if (!(f.z <= mine.z + 0.16 && f.z + heightOf(f) > mine.z)) continue
+      if (!mineContact(g, mine, f)) continue
       target = f
       best = d
     }
@@ -370,6 +341,7 @@ function resolveMixedMines(g, store) {
       const d = Math.hypot(p.a - mine.a, p.b - mine.b)
       if (d > MINE.radius || d >= best) continue
       if (Math.abs(p.z - mine.z) > 0.35) continue
+      if (!mineContact(g, mine, u)) continue
       target = u
       best = d
     }
@@ -383,12 +355,14 @@ function resolveMixedMines(g, store) {
 
 function landFlare(g, store, flare) {
   const { a, b, z } = flare.target
+  const origin = blastOrigin({ from: flare.from, end: flare.target })
   store.flareBursts.push({ a, b, z, life: 8, team: flare.team })
   if (g.camp) {
     for (const f of campFighters(g)) {
       if (!(f.hp > 0) || f.respawn || f.team === flare.team) continue
       const fz = f.z + heightOf(f) / 2
       if (Math.hypot(f.a - a, f.b - b, fz - z) > FLARE.radius) continue
+      if (!hasLineOfSight(g, origin, { a: f.a, b: f.b, z: fz })) continue
       f.markTicks = Math.max(f.markTicks ?? 0, FLARE.mark)
       f.markTeam = flare.team
     }
@@ -398,6 +372,7 @@ function landFlare(g, store, flare) {
     if (!flareEligible(g, u, flare.team)) continue
     const p = unitPos(u, g)
     if (Math.hypot(p.a - a, p.b - b, p.z + 0.3 - z) > FLARE.radius) continue
+    if (!hasLineOfSight(g, origin, aimPoint(g, u))) continue
     u.vuln = Math.max((u.vulnTicks ?? 0) > 0 ? u.vuln ?? 0 : 0, FLARE.vuln)
     u.vulnTicks = Math.max(u.vulnTicks ?? 0, FLARE.mark)
   }
@@ -480,14 +455,15 @@ export function botLaunchFlare(g, h, a, b) {
   if (h.flareCool > 0) return
   const store = rifleBattle(g)
   if (!store) return
+  const from = { a: h.a, b: h.b, z: (h.z ?? 0) + eyeOf(h) }
   const z = topAt(g, a, b)
+  if (Math.hypot(a-h.a, b-h.b) > FLARE.range || !Number.isFinite(z)) return
+  const ray = traceShot(g, from, { a, b, z })
   h.flareCool = FLARE.cooldown
   store.flares.push({
     id: store.nextRifleId++, key: rangerKey(h), player: h.player ?? 0, team: h.team ?? 0,
     slot: h.slot ?? 0,
-    from: { a: h.a, b: h.b, z: (Number.isFinite(h.z) ? h.z : 0) + eyeOf(h) },
-    target: { a, b, z },
-    a: h.a, b: h.b, z: (Number.isFinite(h.z) ? h.z : 0) + eyeOf(h), ticks: FLARE.travel,
+    from, target: ray.end, ...from, ticks: FLARE.travel,
   })
 }
 

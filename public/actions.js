@@ -16,7 +16,7 @@ import { characterDamage, near } from './combat.js'
 import {
   W, H, x, y, cell, worldCell, fieldCell, fieldTile, position, sectorStart, sectorEnd, specialAt, buildableAt, laneAt,
 } from './world.js'
-import { routeFor, walkRoute, closestGround, stepLength } from './pathing.js'
+import { routeFor, walkRoute, closestGround, displaceMarcher, stepLength } from './pathing.js'
 import { halt, revive, station } from './units.js'
 import { reap } from './rewards.js'
 import { addPing } from './ping.js'
@@ -534,67 +534,6 @@ function battleSpell(h, spell) {
   return boost && spell.attack ? { ...spell, attack: spell.attack + boost } : spell
 }
 
-function roadRoute(g) {
-  const route = [sectorStart(g)]
-  for (let n = 0; n < g.width * H; n++) {
-    const at = route[route.length - 1]
-    if (at === sectorEnd(g)) break
-    const next = g.next[at]
-    if (!Number.isInteger(next) || next < 0 || next === at || route.includes(next)) break
-    route.push(next)
-  }
-  return route
-}
-
-// Pull road marchers along their path toward the point, never onto the keep tile.
-function pullRoad(g, u, point, tiles) {
-  const route = roadRoute(g)
-  if (route.length < 3) return
-  const idx = route.indexOf(u.i)
-  if (idx < 0 || idx >= route.length - 1) return
-  const last = route.length - 2
-  let target = 0, best = Infinity
-  for (let k = 0; k <= last; k++) {
-    const d = Math.hypot(x(route[k], g.width) - point[0], y(route[k], g.width) - point[1])
-    if (d < best) {
-      best = d
-      target = k
-    }
-  }
-  const p = Number.isFinite(u.p) ? Math.max(0, Math.min(0.9999, u.p)) : 0
-  const distance = [0]
-  for (let k = 1; k < route.length; k++)
-    distance.push(distance[k - 1] + stepLength(route[k - 1], route[k], g.width))
-  const current = distance[idx] + p * (distance[idx + 1] - distance[idx])
-  let q = Math.max(0, Math.min(distance[last], current + Math.max(-tiles, Math.min(tiles, distance[target] - current))))
-  // Check each traversed segment in order, including the fractional first
-  // and last ones. A chord between endpoints would cut across maze corners.
-  const direction = Math.sign(q - current)
-  let [a,b] = position(u, g.width)
-  let at = current
-  for (let k = idx; direction && k >= 0 && k < route.length-1; k += direction) {
-    const next = direction > 0 ? Math.min(q, distance[k+1]) : Math.max(q, distance[k])
-    const f = (next-distance[k]) / (distance[k+1]-distance[k])
-    const col = x(route[k], g.width), row = y(route[k], g.width)
-    const endA = col + (x(route[k+1], g.width)-col)*f
-    const endB = row + (y(route[k+1], g.width)-row)*f
-    const hit = sweep(g, g.next, a, b, endA, endB)
-    if (hit < 1) {
-      q = at + (next-at)*Math.max(0, hit-1e-7)
-      break
-    }
-    if (next === q) break
-    at = next
-    a = endA
-    b = endB
-  }
-  const base = distance.findLastIndex(d => d <= q + 1e-9)
-  u.i = route[base]
-  u.to = g.next[u.i] ?? route[base + 1]
-  u.p = base >= last ? 0 : Math.max(0, Math.min(0.9999, (q - distance[base]) / (distance[base + 1] - distance[base])))
-  u.moving = false
-}
-
 // Pull lane fighters across the open lane toward the point without entering structures.
 function pullLane(g, u, point, tiles) {
   if (u.structure) return
@@ -616,7 +555,7 @@ function pullLane(g, u, point, tiles) {
 
 function pullTarget(g, u, point, tiles) {
   if (g.area === 'ruins') pullLane(g, u, point, tiles)
-  else pullRoad(g, u, point, tiles)
+  else displaceMarcher(g, u, tiles, point)
 }
 
 function applyHits(g, h, spell, hits, center) {

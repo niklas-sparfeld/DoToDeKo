@@ -112,7 +112,7 @@ test('Trip Mine push respects cover and uses the normal mark multiplier', () => 
   assert.ok(enemy.a > 18.4 && enemy.a < 18.95, 'the camp crate stops the push')
 })
 
-test('Watch Flare lands after its flight, marks through cover and boosts rifle damage', () => {
+test('Watch Flare lands after its flight, retains marks behind cover and boosts rifle damage', () => {
   const g = battle(), [actor] = g.party
   const enemy = g.party.find(f => f.team !== actor.team)
   placeFighter(g, actor, 20, 10)
@@ -299,4 +299,17 @@ test('standard bearers and Ferry Bell lane creeps trigger the same Trip Mine', (
     assert.ok(u.a <= 11.1 && u.a >= 10.9, 'the lane creep is moved two tiles back')
     assert.equal(u.hp, 16)
   }
+})
+
+test('Watch Flare bursts on a crate without marking a fighter behind it', () => {
+  const g = battle(), [actor] = g.party
+  const enemy = g.party.find(f => f.team !== actor.team)
+  placeFighter(g, actor, 19.25, 7)
+  placeFighter(g, enemy, 17, 7)
+  assert.equal(skill(g, 1, 1, -Math.PI / 2, 0), undefined)
+  const { target } = g.camp.flares[0]
+  assert.ok(target.a >= 18.4 && target.a < 19)
+  assert.ok(Math.hypot(enemy.a-target.a, enemy.b-target.b) < RIFLE_SKILLS.flare.radius)
+  ticks(g, RIFLE_SKILLS.flare.travel)
+  assert.ok(!enemy.markTicks)
 })
