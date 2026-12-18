@@ -1,6 +1,6 @@
 import {
   H, W, x, y, cell, fieldCell, forestMargin, WOODS, position, treeAt, laneAt,
-  pads, areaOf, areaAt, globalTile, sectorStart, sectorEnd, sectorMap, yardBarricades,
+  pads, sectorOf, areaOf, areaAt, globalTile, sectorStart, sectorEnd, sectorMap, yardBarricades,
 } from './world.js'
 import { rules, enemy, itemTint } from './config.js'
 import { plannedBuilds, ghostBlocked } from './actions.js'
@@ -27,6 +27,7 @@ function terrainColor(g, i) {
     const row = y(i, g.width)
     return row < 0 || row >= H ? meadow : ruinsEarth
   }
+  if (g.routeVersion && sectorOf(g, i) === 6) return laneAt(g, i) ? '#486889' : '#96c8c0'
   if (area === 'ravine' && laneAt(g, i)) return ravineClay
   return meadow
 }
@@ -94,6 +95,10 @@ function drawMinimapMarkers(c, g, t) {
     if (!tileIn(tower.i) || isHidden(g, tower.i)) continue
     const [a, b] = tileCenter(tower.i)
     markerBox(c, a, b, unit, rules.towers[tower.type].color)
+  }
+  if (g.light?.location === 'rime' && g.wave && ringDepth === 6) {
+    const s = g.light.sites[0]
+    markerDiamond(c, ...t.point(s.a, s.b), gold, Math.max(4, unit))
   }
   if (g.routeVersion && g.mode === 'journey' && g.light?.location === 'yard' &&
       (!region || region.depth === 7)) {

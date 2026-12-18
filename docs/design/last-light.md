@@ -33,8 +33,8 @@ A long S bends around a spring. The two middle straights pass within Ember range
 **Frost** occupies the fourth builder slot from here onward. A pale blue rune sprays a small area every 1.5 seconds at range 3. Start with 2 magic damage, radius 1.3 and 30% slow for 2 seconds. Upgrades widen the spray to 1.6 then 1.9 and raise slow to 35% then 40%. Costs are 18, 12 and 16. Strongest slow wins. A second tower extends coverage. Show white footprints while slowed. Leave the fourth plan locked at the Foundry even though level III is available there.
 
 1. Send 12 runners at half normal health, half a second apart. They run past heroes without stopping to bite. Skills can hit them. Frost bunches them up for Ember.
-2. Send an officer alone. His roof of overlapping shields deflects tower shots, hero blows and skills alike, including splash and slow. Towers skip him and heroes cannot mark or stun him while he marches. Give him a distinct striped canopy. He lowers it only at the winch, where he spends six seconds raising a bypass, then sends six runners past the shelf and retreats. A hero there can kill him or interrupt the lift with a stun. After an interruption he starts the lift over. Hero companions keep to the raiders by default; ping the winch to send them after the officer while raiders remain.
-3. Send 18 runners and one officer together, then repeat from the opposite bank. The winch releases its extra runners onto a fixed final stretch with room for a backup tower. The bypass closes behind them. Clear all four waves with a heart left.
+2. Send an officer with two guards and no runners. His roof of overlapping shields deflects tower shots, hero blows and skills alike, including splash and slow. Towers skip him and heroes cannot mark or stun him while he marches. Give him a distinct striped canopy. He lowers it only at the winch, where he spends six seconds raising a bypass, then sends six runners past the shelf and retreats. A hero there can kill him or interrupt the lift with a stun. After an interruption he starts the lift over. The guards lower their shields with him. All three shoot the nearest exposed hero within five tiles. Towers can help against exposed guards. The guards retreat when the officer falls or leaves and pay no bounty. Hero companions keep to the raiders by default; ping the winch to send them after the officer while raiders remain.
+3. Send 18 runners and the same squad together, then repeat from the opposite bank. The winch releases its extra runners onto a fixed final stretch with room for a backup tower. The bypass closes behind them. Clear all four waves with a heart left.
 
 A hero camping the winch can save a weak build. A strong rear defence lets a hero leave the officer to help at the first bend. Make the bonus runners worth no gold or XP.
 
@@ -44,7 +44,7 @@ A hero camping the winch can save a weak build. A strong rear defence lets a her
 > “Here,” she said. A little fan of ice grew from a split in the brass. She took a good collar out of her bag and asked for a chisel.
 
 **Reward** · Frost tower  
-**Hint** · Pair Frost with Ember at the bend. Send a hero after the striped shield at the winch.
+**Hint** · Pair Frost with Ember at the bend. Wait at the winch with a hero. When the shields drop, kill the officer within six seconds or six runners slip through.
 
 ## 7 · The Halyards — Maze and flags
 

@@ -13,7 +13,7 @@ import { halt, revive, distance, clearBuffs, clearStatus } from './units.js'
 import { reap } from './rewards.js'
 import { stepCamp, stepRifles } from './camp.js'
 import { stepRifleSkills } from './rifle-skills.js'
-import { flagBattle, captureLight, movePatrols, resolveLight } from './light.js'
+import { winchCrew, flagBattle, captureLight, movePatrols, resolveLight } from './light.js'
 import { updateExploration } from './explore.js'
 import { updateGroundItems, tickItemCooldowns, DROP_RANGE } from './inventory.js'
 import { beginWave, onward, saveCheckpoint } from './state.js'
@@ -189,13 +189,15 @@ function bite(u, actor, base) {
 
 // A marcher stops for the nearest living character in reach and faces it.
 function engage(g, u) {
-  if (u.task || g.light && u.type === 'runner') return
+  const firing = g.depth === 6 && winchCrew(u) && !u.warded
+  if (u.task && !firing || g.light && u.type === 'runner') return
+  const reach = firing ? 5 : 1.25
   const [a, b] = position(u, g.width)
   let target = null, best = Infinity
   for (const h of g.party) {
     if (!h.active || h.respawn || h.hp <= 0) continue
     const d = Math.hypot(h.a - a, h.b - b)
-    if (d <= 1.25 && d < best && attackRay(g, u, h).clear) {
+    if (d <= reach && d < best && attackRay(g, u, h).clear) {
       target = h
       best = d
     }
@@ -350,6 +352,7 @@ export function step(g) {
     const target = engage(g, u)
     if (!target) continue
     u.bite = g.tick + 20
+    if (winchCrew(u)) g.shots.push({ ...endpoints(attackRay(g, u, target)), color: '#ff6038', life: 5 })
     hitHero(target, u)
   }
   for (const h of g.party) fight(g, h, down.has(h))
@@ -414,7 +417,7 @@ function fireTowers(g) {
     const origin = muzzle(g, t)
     let ray
     const u = g.units.find(
-      (u) => u.task !== 'officer' && u.task !== 'pin' && !u.locked && !u.structure && u.hp > (enemy(u).heroFinish ? 1 : 0) && near(u, tx, ty, range(t, g), g.width) &&
+      (u) => u.task !== 'officer' && !u.warded && u.task !== 'pin' && !u.locked && !u.structure && u.hp > (enemy(u).heroFinish ? 1 : 0) && near(u, tx, ty, range(t, g), g.width) &&
         (ray = attackRay(g, t, u, origin)).clear,
     )
     if (!u) continue

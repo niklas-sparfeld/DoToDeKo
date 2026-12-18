@@ -31,9 +31,9 @@
     "title": "Rime Cut",
     "day": 26,
     "site": "The spring",
-    "text": "I went down the steps on my back. By the time Bram hauled me up, our smith was on her knees beside the spring with her cheek against the pipe.\n\n“Here,” she said. A little fan of ice grew from a split in the brass. She took a good collar out of her bag and asked for a chisel.",
+    "text": "I went down the steps on my back. By the time Bram hauled me up, our smith was on her knees beside the spring with her cheek against the pipe.\n\n“Here,” she said. A little fan of ice grew from a split in the brass. She took a good collar out of her bag and asked for a chisel.\n\nAcross the cut I counted three shields. The striped one tipped back as its bearer took the winch. His two guards lowered theirs and aimed at us.",
     "reward": "Frost tower",
-    "hint": "Pair Frost with Ember at the bend. Send a hero after the striped shield at the winch.", "characters": ["builder", "heroes"]
+    "hint": "Pair Frost with Ember at the bend. Wait at the winch with a hero. When the shields drop, kill the officer within six seconds or six runners slip through.", "characters": ["builder", "heroes"]
   },
   {
     "title": "The Halyards",

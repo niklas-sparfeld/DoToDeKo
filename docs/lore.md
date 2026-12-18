@@ -56,7 +56,7 @@ New Journeys follow [The last light](design/last-light.md) from the spring to th
 
 ### Day 26 · Rime Cut
 
-Bram’s father takes the party to a spring where the Wardens cooled the brass collars of the watchfires. A cracked collar has frozen a whole flight of steps. Our smith copies the crack on purpose. The first **Frost** tower buys the party time to separate a company of runners from the officer driving them.
+Bram’s father takes the party to a spring where the Wardens cooled the brass collars of the watchfires. A cracked collar has frozen a whole flight of steps. Our smith copies the crack on purpose. The first **Frost** tower buys the party time to separate a company of runners from the officer driving them. His two guards lower their shields when he takes the winch. All three fire on the Wardens until the officer falls or the bypass opens.
 
 ### Day 29 · The Halyards
 

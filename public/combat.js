@@ -33,7 +33,7 @@ export function characterDamage(g, h, u, source, bonus) {
 export function impact(g, target, source, width = g.width, killer) {
   const origin = source.radius && aimPoint(g, target)
   for (const u of g.units) {
-    if (u.task === 'officer' || u.task === 'pin') continue
+    if (u.warded || u.task === 'officer' || u.task === 'pin') continue
     if (u === target || (source.radius && exposed(g, origin, u, source.radius))) {
       damage(u, source, undefined, undefined, killer)
       if (source.slow && source.slowTicks) {

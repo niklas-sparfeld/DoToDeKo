@@ -1,4 +1,4 @@
-import { shutterGoal } from './light.js'
+import { shutterGoal, winchTicks } from './light.js'
 import { rules, waves } from './config.js'
 import { capture, contested, flagOwner, target } from './camp-map.js'
 
@@ -117,6 +117,32 @@ function campObjective(g) {
   }
 }
 
+export function rimeBriefing(g) {
+  const officer = g.units.find(u => u.task === 'officer')
+  const plan = g.phase === 'plan'
+  const incoming = plan || officer?.warded || g.tick === g.waveStart && !officer && !g.light.notice
+  const opened = !plan && g.light.notice === 'Bypass open'
+  const runners = g.wave !== 1 || opened
+  const steps = []
+  if (runners) steps.push({
+    label: 'Stop runners with towers', state: 'active',
+    note: opened ? 'Final bend' : g.wave ? '18' : '12',
+  })
+  let detail = 'Build Frost and Ember at the bends to stop 12 runners.'
+  if (g.wave) {
+    const seconds = Math.ceil((winchTicks - (officer?.lift ?? 0)) / 20) + 's'
+    steps.push({
+      label: incoming ? 'Send hero to winch' : opened ? 'Bypass open' : 'Kill the officer',
+      state: incoming ? 'active' : officer || opened ? 'danger' : 'done',
+      note: incoming ? (plan ? 'H' : 'Shielded') : officer ? seconds : opened ? '+6' : 'Stopped',
+    })
+    detail = incoming ? 'Bring a hero to the winch. When all 3 shields drop, focus the officer.'
+      : officer ? 'Kill the officer in ' + seconds + ' or face 6 more runners. Stun resets the timer.'
+      : opened ? 'Six extra runners escaped. Defend the final bend.' : 'Officer down. Stop the remaining runners.'
+  }
+  return { detail, steps }
+}
+
 function lightObjective(g) {
   const l = g.light
   const depth = g.depth
@@ -228,7 +254,7 @@ function lightObjective(g) {
     tone: 'gold',
     icon: depth === 6 ? 'shield' : 'flame',
     title: depth === 6 ? 'Hold the winch' : rules.journal[depth - 1]?.title ?? 'Hold the line',
-    detail,
+    ...(depth === 6 ? rimeBriefing(g) : { detail }),
     status: wave.status,
     meter: wave.meter,
   }

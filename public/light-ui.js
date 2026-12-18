@@ -1,5 +1,6 @@
 import { rules, currentWave } from './config.js'
-import { lightReady, crankHeld, shutterGoal, yardTarget, poweredSignals } from './light.js'
+import { rimeBriefing } from './objectives.js'
+import { winchTicks, lightReady, crankHeld, shutterGoal, yardTarget, poweredSignals } from './light.js'
 import { roadRoute } from './pathing.js'
 import { regionX, x, y, position, elevationAt, cell, yardBarricades } from './world.js'
 import { radius, capture } from './camp-map.js'
@@ -34,10 +35,7 @@ export function lightHud(g, start, phase, count, threats) {
     count.textContent = g.outing ? roads[g.outing][0] : 'Both gates open'
     hint = g.outing ? roads[g.outing][1] + ' · Expedition preview' : home ? 'Scout both roads before setting out.' : 'The chains have fallen · J to read the final page'
   } else if (g.depth === 6) {
-    const officer = g.units.find(u => u.task === 'officer')
-    hint = officer ? 'Striped officer · ' + (officer.warded ? 'Shielded to the winch'
-        : officer.lift ? 'Bypass in ' + seconds(120 - officer.lift) : 'Ping or strike at the winch')
-      : plan ? ['12 runners · Frost slows groups for Ember', 'Officer only · Stun to reset the winch', '18 runners + north officer', '18 runners + south officer'][g.wave] : l.notice || hint
+    hint = rimeBriefing(g).detail
   } else if (g.depth === 7) {
     if (plan) count.textContent = ['8 guards', '16 runners', 'Mixed column', 'Two columns'][g.wave]
     const target = plan ? yardTarget(l)?.name : l.target
@@ -130,6 +128,19 @@ export function drawLight(c, g, view, ring, z) {
     c.restore()
     return
   }
+  if (g.depth === 6 && g.wave) {
+    const officer = g.units.find(u => u.task === 'officer')
+    const s = l.sites[0]
+    if (g.phase === 'plan' || officer?.warded) {
+      const [a,b] = officer ? position(officer,g.width) : [1,g.wave === 3 ? 15 : 5]
+      rope(a,b,s.a,s.b,gold,false)
+      label(s.a,s.b,'Hero → winch',gold,2.1)
+    } else if (officer) {
+      rope(s.a,s.b,22,10,red,true)
+      label(officer.a,officer.b,'Officer · ' + seconds(winchTicks-officer.lift),red,3.1)
+      label(22,10,'+6 runners',red,0.8)
+    }
+  }
   if (g.depth === 7) for (const bar of yardBarricades) {
     const site = l.sites.find(s => s.name === bar.flag)
     if (site?.powered) continue
@@ -199,9 +210,10 @@ export function drawLight(c, g, view, ring, z) {
       if (l.pins && g.wave !== 2 || !l.pins && !g.wave) continue
       if (g.phase === 'plan') {
         const [a,b] = l.pins ? [17,8] : [1,g.wave === 3 ? 15 : 5]
-        label(a,b,l.pins ? 'Officer · 10s' : 'Officer · Start',red)
+        label(a,b,l.pins ? 'Officer · 10s' : 'Officer + 2 guards',red)
       }
     }
+    if (g.depth === 6) continue
     let suffix = s.progress == null ? '' : ' · ' + Math.round(Math.abs(s.progress)*100/capture) + '%'
     if (g.depth === 7 && s.powered) suffix += ' · barricade up'
     if (g.depth === 8) suffix += ' · ' + crewTime(g.phase === 'plan' ? 0 : g.tick - g.waveStart)
@@ -209,7 +221,8 @@ export function drawLight(c, g, view, ring, z) {
   }
   for (const u of [...g.units,...g.allies]) {
     const [a,b] = position(u,g.width)
-    if (u.task === 'officer') label(a,b,u.warded ? 'Shielded officer' : u.lift ? seconds(120-u.lift) : 'Officer',red)
+    if (u.task === 'officer' && g.depth !== 6) label(a,b,u.warded ? 'Shielded officer' : u.lift ? seconds(winchTicks-u.lift) : 'Officer',red)
+    if (g.depth === 6 && u.task === 'officer' && u.warded && a < 15) label(a,b,'Shielded',red)
     if (u.task === 'bearer') label(a,b,'→ '+u.goal,red)
     if (u.task === 'pin') label(a,b,'Right-click · ' + '◆'.repeat(u.hp),gold,2.85)
     if (u.crew) label(a,b,'Gun crew',teal)

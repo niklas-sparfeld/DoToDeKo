@@ -23,6 +23,7 @@ export function magicResistanceLabel(resist = 0) {
   return 'Minor magic resistance'
 }
 function taskBadge(task) {
+  if (task === 'escort') return 'Escort'
   if (task === 'officer') return 'Officer'
   if (task === 'bearer') return 'Standard bearer'
   if (task === 'pin') return 'Pin'

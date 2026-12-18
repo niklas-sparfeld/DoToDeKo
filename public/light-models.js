@@ -67,3 +67,50 @@ export function fixtureAt(g, depth, id, map) {
   // The rock portal frames the reserved entrance.
   if (id !== START) return tiles.get(id)
 }
+
+// Decorative trim around the solid winch and spring. Coordinates in voxels.
+export function rimeFrame(b) {
+  for (let i = -3; i <= 3; i++) b(i*7, 0, 0, 6, 3, 26, i%2 ? '#794133' : '#99563a')
+  for (const side of [-1, 1]) {
+    const x = side*17
+    b(x, 2, 0, 7, 34, 8, '#683332')
+    for (const y of [5, 23, 33]) b(x, y, 0, 9, 4, 10, iron)
+    b(x, 37, 0, 11, 3, 12, '#defaff')
+    b(x, 26, 6, 6, 6, 4, '#ffb22e')
+    b(x, 27, 8, 4, 4, 2, '#fff3a7')
+  }
+  b(0, 31, 0, 32, 4, 6, '#803536')
+  for (let x = -12; x <= 12; x += 6)
+    b(x, 30, 0, 5, 6, 7, x%12 ? '#ffe89c' : '#d72f2d')
+}
+
+export function rimeGear(b) {
+  for (let i = 0; i < 12; i++) {
+    const angle = i*Math.PI/6
+    b(0, Math.round(12*Math.cos(angle))-3, Math.round(12*Math.sin(angle)), 5, 6, 6, i%2 ? brass : '#ffda66')
+  }
+  b(0,-11,0,4,22,3,iron)
+  b(0,-2,0,4,4,22,iron)
+  b(0,-3,0,8,6,6,'#ffe79a')
+  b(4,8,0,10,5,5,'#c43c2e')
+}
+
+export function iceSpring(b) {
+  for (const side of [-1,1]) {
+    for (let i = 0; i < 6; i++) {
+      const h = [12,22,31,17,10,6][i]
+      const x = side*(27 + i%3*3), z = i*9 - 18
+      b(x, 0, z, 9, h, 9, i%2 ? '#389bb9' : '#62cde6')
+      b(x, h, z, 7, 4, 7, '#c6faff')
+      b(x, h+4, z, 4, 4, 4, '#f2ffff')
+    }
+    b(side*18,16,-13,15,12,12,iron)
+    b(side*11,14,-13,5,16,16,brass)
+  }
+  for (let i = 0; i < 4; i++) {
+    const z = i*12+11, h = 16-i*4
+    b(0, h, z, 62, 2, 11, '#489cbf')
+    b(0, h+2, z+4, 62, 1, 3, '#ddfbff')
+    b(0, h+2, z, 14-i*2, 1, 5, '#a3f4fc')
+  }
+}

@@ -4,7 +4,7 @@ import { tower, towerScale, landmarkModel, barricadeModel } from './voxel-models
 import { topAt } from './voxel-world.js'
 import { walker } from './navigation.js'
 import { weaponEffects } from './effects.js'
-import { rimeSteps, lampRoad, landing, ferryGun, winchModel, blindRails } from './light-models.js'
+import { rimeFrame, rimeGear, iceSpring, rimeSteps, lampRoad, landing, ferryGun, winchModel, blindRails } from './light-models.js'
 import { gallery, lampTower, shutter, crank, trestle, snuffer, sleepers, winchWheel, cliffGate } from './watchfire-models.js'
 import { hearths, flagBattle, shutterGoal } from './light.js'
 import { ruinGeometry, ruinMaterial } from './ruins.js'
@@ -407,7 +407,7 @@ export function battlefield(canvas) {
   }
   function character(u, ally, time, g, escort = false) {
     const stats = ally ? heroStats(u) : enemy(u)
-    const color = escort ? '#37dcca' : stats.color
+    const color = escort ? '#37dcca' : u.task === 'escort' ? '#923747' : stats.color
     const scale = modelScale(stats)
     const style = ally
       ? u.type === -1 ? 'plain' : ['swift', 'mage', 'guard'][u.type % 3]
@@ -578,6 +578,7 @@ export function battlefield(canvas) {
     if (!terrainGroups.has(g.frontier)) return
     if (g.depth === 6) {
       rimeSteps(block)
+      put(model('iceSpring',iceSpring),lit,12,0,8)
       for (let i = 0; i < 6; i++) spark(12+Math.sin(i)*0.4,0.65+(time+i*0.3)%0.4,8+Math.cos(i)*0.3,0.12,'#dcfcff')
     }
     if (g.depth === 8) {
@@ -591,7 +592,14 @@ export function battlefield(canvas) {
       if (s.progress != null && !l.pins) put(pingModel(s.powered ? '#5ff1cd' : s.progress < 0 ? '#ff5346' : brass),lit,s.a,base,s.b)
       if (s.name === 'Winch') {
         if (l.pins) put(model('winchWheel',winchWheel),lit,s.a,base,s.b)
-        else winchModel(block, s, base)
+        else {
+          winchModel(block, s, base)
+          put(model('rimeFrame',rimeFrame),lit,s.a,base,s.b)
+          const officer = g.units.find(u => u.task === 'officer')
+          const lift = officer?.lift ?? 0
+          put(model('rimeGear',rimeGear),lit,s.a+0.78,base+0.61,s.b).rotation.x = lift*0.15
+          if (lift) spark(s.a,base+1.35+0.1*Math.sin(time*8),s.b,0.22,'#ff5532')
+        }
       }
     }
     if (g.routeVersion && terrainGroups.has(7)) {
@@ -733,8 +741,14 @@ export function battlefield(canvas) {
       const [a,b] = position(u,g.width)
       const base = elevationAt(g,u.i)
       if (u.task === 'bearer') put(pingModel('#ff4343'),lit,a,base,b)
-      if (u.task === 'officer') for (let i=-2; i<=2; i++)
-        put(pixel,paint(i%2 ? '#ffdd91' : '#a93135'),a+i*0.19,base+0.67-Math.abs(i)*0.04,b,0.2,0.14,0.8)
+      if (u.task === 'officer' && !u.warded && g.depth === 6) {
+        put(pingModel('#ff4931'),lit,a,base+0.84,b,0.72,0.72,0.72)
+        circle(a,b,0.52,paint('#ff4632'),ring,base+0.04)
+      } else if (u.task === 'escort' && u.warded) {
+        put(pixel,paint('#334259'),a,base+0.63,b,0.7,0.12,0.65)
+        put(pixel,paint('#ffca69'),a,base+0.7,b,0.16,0.06,0.68)
+      } else if (u.task === 'officer') for (let i=-2; i<=2; i++)
+        put(pixel,paint(i%2 ? '#ffdd91' : '#a93135'),a+i*0.19,base+1.2*modelScale(enemy(u))-Math.abs(i)*0.04,b,0.2,0.14,0.8)
       if (u.slowTicks > 0) for (let i=0; i<4; i++) {
         const d = 0.18+i*0.17, side = i%2 ? 0.1 : -0.1, angle = u.facing ?? 0
         put(pixel,paint('#ffffff'),a-d*Math.sin(angle)+side*Math.cos(angle),base+0.08,

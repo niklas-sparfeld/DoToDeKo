@@ -1,5 +1,5 @@
 import { hearths } from './light-models.js'
-import { rules, waveSize, waveScale, difficultyStats, partyHealthScale } from './config.js'
+import { levelOf, rules, waveSize, waveScale, difficultyStats, partyHealthScale } from './config.js'
 import { cell, position, x, y, yardFlags, sectorEnd } from './world.js'
 import { radius, capture } from './camp-map.js'
 import { station, halt } from './units.js'
@@ -159,19 +159,33 @@ function bonusRunner(g, a, b) {
   g.units.push({ id: ++g.serial, i, to: g.next[i], p: 0, type: 'runner', hp: max, max, unpaid: true })
 }
 
+export const winchTicks = 120
+export const winchCrew = u => u.task === 'officer' || u.task === 'escort'
+
 function patrol(g, task, target, a, b) {
-  const max = Math.max(1, Math.round(
-    (task === 'officer' ? 65 : 42) * (difficultyStats(g).health ?? 1) * partyHealthScale(g),
-  ))
+  let base, attack
+  if (g.depth === 6) {
+    // Solo arrivals range from level 4 to the frontier target of 12.
+    // The runner multiplier may still be locked to a builder-only roster.
+    const heroes = g.party.filter(h => h.active && h.type >= 0)
+    const party = heroes.length ? heroes : Object.values(g.heroProgress ?? {})
+    const level = Math.min(12, Math.max(4, ...party.map(levelOf)))
+    const escort = task === 'escort'
+    base = escort ? 30 + 4*level : 85 + 15*level + 145*Math.max(0, heroes.length - 1)
+    attack = escort ? 2 + level : 10 + 2*level
+  } else base = (task === 'officer' ? 65 : 42) * partyHealthScale(g)
+  const max = Math.max(1, Math.round(base * (difficultyStats(g).health ?? 1)))
   // The striped canopy turns aside blows until the officer lowers it at the winch.
   g.units.push({ ...station(cell(a, b, g.width), g.width), type: 'guard', id: ++g.serial,
-    hp: max, max, task, goal: target.name, unpaid: !!g.light.repeat, lift: 0,
-    ...(task === 'officer' ? { warded: true } : {}) })
+    hp: max, max, task, goal: target.name, unpaid: !!g.light.repeat || task === 'escort', lift: 0,
+    ...(task === 'officer' || task === 'escort' ? { warded: true } : {}),
+    ...(attack ? { attack } : {}) })
 }
 
 export function movePatrols(g, travel) {
   const l = g.light, t = g.tick - g.waveStart
-  if (g.depth === 6 && g.wave && !t) patrol(g, 'officer', l.sites[0], 1, g.wave === 3 ? 15 : 5)
+  if (g.depth === 6 && g.wave && [0, 16, 32].includes(t))
+    patrol(g, t ? 'escort' : 'officer', l.sites[0], 1, g.wave === 3 ? 15 : 5)
   if (g.depth === 7 && t === 160) {
     const target = l.sites.find(s => s.name === l.target) ?? yardTarget(l)
     if (target) patrol(g, 'bearer', target, 0, 10)
@@ -183,7 +197,18 @@ export function movePatrols(g, travel) {
     if (t >= 3 * interval - 100 && (t + 100 - interval) % (2 * interval) === 0)
       patrol(g, 'bearer', l.sites[0], 2, 5)
   }
+  const officer = g.depth === 6 && g.units.find(u => u.task === 'officer')
+  let guardDelay = 10
   for (const u of g.units) {
+    // The guards follow the same path a few paces apart, then cover the lift.
+    if (u.task === 'escort' && !officer?.warded) {
+      if (u.warded) u.bite = g.tick + guardDelay
+      guardDelay += 6
+      u.warded = false
+      u.leave = !officer || officer.hp <= 0 || officer.leave
+      halt(u)
+      continue
+    }
     if (!u.task || u.task === 'pin') continue
     const s = l.sites.find(s => s.name === u.goal)
     if (u.stun > 0) { u.lift = 0; u.moving = false; continue }
@@ -193,9 +218,13 @@ export function movePatrols(g, travel) {
       travel(g, u, point, 0.085 * slowFactor(u))
     } else {
       halt(u)
-      if (u.task === 'officer') u.warded = false
+      if (u.task === 'escort') continue
+      if (u.task === 'officer') {
+        if (g.depth === 6 && u.warded) u.bite = g.tick + 5
+        u.warded = false
+      }
       if (u.task === 'bearer') u.leave = s.progress === -capture
-      else if (++u.lift >= 120) {
+      else if (++u.lift >= winchTicks) {
         for (let n = 0; n < (l.pins ? 4 : 6); n++) {
           bonusRunner(g, l.pins ? 19 : 22, 10)
           g.units.at(-1).pause = n * 6
@@ -219,6 +248,8 @@ export function crankHeld(g) {
 // deduct hearts directly, with no projectile or cover check.
 export function resolveLight(g) {
   const l = g.light, t = g.tick - g.waveStart
+  if (g.depth === 6 && !g.units.some(u => u.task === 'officer'))
+    g.units = g.units.filter(u => u.task !== 'escort')
   if (g.depth === 9) {
     // Older mid-wave saves used a timed lift. Keep any already-open shutter.
     l.slips ??= 0

@@ -13,7 +13,7 @@ import {
 import { station } from './public/units.js'
 import { walkRoute, routeFor } from './public/pathing.js'
 import { towerLimit, chapter } from './public/expedition.js'
-import { rules, structure, waveSize, waveScale } from './public/config.js'
+import { heroStats, rules, structure, waveSize, waveScale } from './public/config.js'
 import { impact, characterDamage } from './public/combat.js'
 import { surface, visible } from './public/camp-map.js'
 
@@ -110,6 +110,66 @@ test('the striped officer is shielded until the winch, then can be struck or cas
   assert.equal(act(g, { kind: 'attack', id: officer.id }, undefined, 1), undefined)
   characterDamage(g, hero, officer, { attack: 10, magic: 0 })
   assert.ok(officer.hp < before)
+})
+
+test('Rime guards stay shielded on the march, then fire in sequence and withdraw with their officer', () => {
+  let g = reach(6)
+  command(g, 'deploy', { type: 0 })
+  g.wave = 1
+  command(g, 'start')
+  stand(g, 19, 11)
+  tick(g, 190)
+  assert.deepEqual(g.units.map(u => u.task), ['officer', 'escort', 'escort'])
+  for (const u of g.units) {
+    assert.ok(u.warded)
+    assert.equal(act(g, { kind: 'attack', id: u.id }, undefined, 1), 'Shielded until the winch')
+    impact(g, u, rules.towers[3].levels[2])
+    assert.equal(u.slow, undefined)
+  }
+  g = reload(g)
+  const hero = g.party[0]
+  for (let n = 0; n < 100 && g.units[0].warded; n++) step(g)
+  assert.ok(g.units.every(u => !u.warded))
+  assert.equal(hero.hp, heroStats(hero).hp)
+  const [officer, first, second] = g.units
+  for (const u of [officer, first, second]) {
+    const hp = hero.hp
+    tick(g, u.bite - g.tick + 1)
+    assert.equal(hero.hp, hp - u.attack)
+  }
+  const gold = g.gold
+  characterDamage(g, hero, officer, { attack: 1000 })
+  step(g)
+  assert.equal(g.units.length, 0)
+  assert.equal(g.gold, gold + rules.wave.enemies.guard.reward)
+  assert.equal(g.wave, 2)
+})
+
+test('level 12 Wardens can stop the squad with timed skills and focused attacks', () => {
+  for (const type of [0, 1, 2]) {
+    const g = reach(6)
+    command(g, 'deploy', { type })
+    const hero = g.party[0]
+    Object.assign(hero, { level: 12, points: 12 })
+    hero.hp = heroStats(hero).hp
+    for (const slot of [0,1,2,2,0,3,3,0,1,1,2,2]) command(g, 'learn', { slot })
+    g.wave = 1
+    command(g, 'start')
+    stand(g, 19, type === 2 ? 10 : 11)
+    step(g)
+    const officer = g.units[0]
+    for (let n = 0; n < 400 && officer.warded; n++) step(g)
+    assert.equal(officer.max, 265)
+    for (let n = 0; n < 120 && g.phase === 'play'; n++) {
+      const slot = ({ 1: 0, 4: 2, 36: 1, 60: 3 })[n]
+      if (slot != null) command(g, 'cast', { slot, i: cell(19,9,g.width), a: 19, b: 9.3 })
+      if (officer.hp && hero.target !== officer.id) command(g, 'attack', { id: officer.id })
+      step(g)
+      if (n === 20) assert.ok(officer.hp > 0, 'survives the opening burst')
+    }
+    assert.equal(officer.hp, 0, heroStats(hero).name)
+    assert.equal(g.wave, 2)
+  }
 })
 
 test('a final blocking build names the ring', () => {

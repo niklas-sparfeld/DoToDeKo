@@ -97,6 +97,23 @@ test('Sunken Road steps advance from towers to nexus to secured', () => {
   assert.deepEqual(view.steps.map(s => [s.state, s.note]), [['done', 'Clear'], ['done', 'Clear']])
 })
 
+test('Rime checklist splits tower and hero jobs and tracks the live bypass', () => {
+  const g = reach(6)
+  assert.equal(objectiveHudFor(g).items[0].note, '12')
+  g.wave = 2
+  assert.deepEqual(objectiveHudFor(g).items.map(i => i.label), ['Stop runners with towers', 'Send hero to winch'])
+  g.phase = 'play'
+  g.tick = 100
+  g.units = [{ task: 'officer', warded: true, lift: 0 }]
+  assert.equal(objectiveHudFor(g).items[1].note, 'Shielded')
+  Object.assign(g.units[0], { warded: false, lift: 65 })
+  assert.equal(objectiveHudFor(g).items[1].note, '3s')
+  g.units = []
+  assert.equal(objectiveHudFor(g).items[1].state, 'done')
+  g.light.notice = 'Bypass open'
+  assert.equal(objectiveHudFor(g).items[1].note, '+6')
+})
+
 test('Last Light goals follow winches, barricades, the ferry, the crank and the pins', () => {
   const rime = reach(6)
   let view = objectiveFor(rime)
