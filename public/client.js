@@ -405,9 +405,11 @@ function handleSnapshot(snapshot) {
     camp.update()
     overview?.update()
     if (mine?.type === 'ranger' || (snapshot.camp && snapshot.camp.winner !== null)) {
-      if (!snapshot.camp && snapshot.phase !== 'lost' &&
-          (draft.open || (!previous?.hero.respawn && mine?.respawn))) {
-        if (!draft.open) draft.showModal()
+      const wasRanger = previous?.hero.type === 'ranger'
+      const keepDraft = !snapshot.camp && snapshot.phase !== 'lost' &&
+        (mine?.respawn || (draft.open && wasRanger && !previous?.hero.respawn))
+      if (keepDraft) {
+        if (!draft.open && !previous?.hero.respawn) draft.showModal()
         drafting()
       } else draft.close()
       defeat?.update()
