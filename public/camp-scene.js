@@ -4,6 +4,7 @@ import { flags, fires, radius, flagOwner, rangerEye, crouchEye, surface } from '
 import { campModels, yardModels } from './cover-models.js'
 import { yardFires } from './world.js'
 import { pingColor, PING_TICKS } from './ping.js'
+import { RIFLE } from './rifle.js'
 
 const colors = [0x22e7ce, 0xff5142]
 const timber = 0x825032, iron = 0x344055, brass = 0xffbc53
@@ -98,22 +99,33 @@ function rifleman(box, color) {
   box(0.2, 0.78, -0.78, 0.15, 0.13, 0.06, brass)
 }
 
-// First-person rifle, carried low on the right.
+// First-person AK-pattern rifle: wooden stock and handguard, stamped
+// receiver, gas tube, front sight and a stepped curved magazine.
 function rifle(box) {
-  const wood = 0x7b4a2a, darkWood = 0x5c3520, steel = 0x566377, darkSteel = 0x2b3442
-  box(0, -0.05, 0.6, 0.2, 0.3, 0.14, darkWood)
-  box(0, -0.02, 0.36, 0.17, 0.19, 0.5, wood)
-  box(0, -0.085, 0.17, 0.13, 0.15, 0.2, wood)
-  box(0, -0.01, 0.14, 0.11, 0.14, 0.3, darkSteel)
-  box(0.06, 0.09, 0.16, 0.045, 0.11, 0.07, brass)
-  box(0, -0.11, 0.13, 0.05, 0.045, 0.17, brass)
-  box(0, -0.02, -0.23, 0.15, 0.12, 0.58, wood)
-  box(0, 0.035, -0.53, 0.08, 0.08, 0.82, steel)
-  box(0, 0.035, -0.97, 0.11, 0.11, 0.1, darkSteel)
-  box(0, 0.1, -0.88, 0.035, 0.07, 0.06, brass)
-  box(0, -0.005, -0.08, 0.165, 0.14, 0.06, brass)
-  box(0, -0.015, -0.44, 0.165, 0.135, 0.06, brass)
-  box(0, -0.075, -0.4, 0.04, 0.04, 0.72, darkSteel)
+  const wood = 0x7b4a2a, darkWood = 0x5c3520, steel = 0x3d4654, darkSteel = 0x242b36, bake = 0x69351f
+  // Stock and wooden pistol grip behind the receiver.
+  box(0, -0.015, 0.58, 0.15, 0.19, 0.4, wood)
+  box(0, -0.045, 0.79, 0.17, 0.24, 0.1, darkWood)
+  box(0, -0.15, 0.33, 0.11, 0.2, 0.13, darkWood)
+  // Stamped receiver, dust cover and rear sight block.
+  box(0, 0.01, 0.12, 0.14, 0.17, 0.48, darkSteel)
+  box(0, 0.105, 0.06, 0.115, 0.05, 0.27, steel)
+  box(0, 0.14, -0.12, 0.045, 0.05, 0.08, brass)
+  // Trigger guard and charging handle.
+  box(0, -0.09, 0.12, 0.035, 0.04, 0.17, darkSteel)
+  box(0.1, 0.035, 0.03, 0.07, 0.035, 0.055, brass)
+  // Wooden handguard and gas tube above the barrel.
+  box(0, 0.025, -0.43, 0.135, 0.135, 0.34, wood)
+  box(0, 0.105, -0.39, 0.07, 0.065, 0.43, steel)
+  box(0, 0.045, -0.76, 0.05, 0.05, 0.46, steel)
+  // Front sight, muzzle and cleaning rod.
+  box(0, 0.145, -0.93, 0.035, 0.15, 0.04, darkSteel)
+  box(0, 0.045, -1.01, 0.075, 0.075, 0.09, darkSteel)
+  box(0, -0.01, -0.8, 0.025, 0.025, 0.34, darkSteel)
+  // Banana magazine, stepped forward as it curves down.
+  box(0, -0.15, -0.06, 0.095, 0.2, 0.17, bake)
+  box(0, -0.28, -0.1, 0.09, 0.15, 0.15, bake)
+  box(0, -0.39, -0.15, 0.085, 0.11, 0.13, bake)
 }
 
 export function rangerView(scene, lit, effects) {
@@ -154,18 +166,25 @@ export function rangerView(scene, lit, effects) {
     camera.fov = crouch ? 69 : 73
     camera.updateProjectionMatrix()
     camera.position.set(pov.a, pov.z + (actor.hp ? (crouch ? crouchEye : rangerEye) : 0.23), pov.b)
-    camera.rotation.set(pitch, -yaw, 0, 'YXZ')
+    // Server recoil climbs the view so the crosshair stays on the true cone.
+    const viewPitch = Math.max(-1.42, Math.min(1.42, pitch + (actor.recoil ?? 0)))
+    const viewYaw = yaw + (actor.recoilYaw ?? 0)
+    camera.rotation.set(viewPitch, -viewYaw, 0, 'YXZ')
     const settle = (slow ? 0.35 : 1) * (crouch ? 0.45 : 1)
-    const recoil = Math.max(0, actor.cooldown - 5) * 0.005
+    const kick = Math.min(1.2, Math.max(0, actor.cooldown - 1) * 0.35 +
+      Math.min(1, (actor.recoil ?? 0) / 0.06) * 0.65)
+    const reloadLeft = actor.reload ?? 0
+    const reloadDip = reloadLeft > 0
+      ? Math.min(1, (RIFLE.reload - reloadLeft) / 8, reloadLeft / 8) : 0
     weapon.position.set(
-      0.074 + Math.sin(time * 1.7) * 0.0016 * settle,
-      -0.102 - (crouch ? 0.012 : 0) + Math.sin(3.2 * time) * 0.0018 * settle,
-      -0.32 + recoil * 1.6,
+      0.078 + Math.sin(time * 1.7) * 0.0016 * settle,
+      -0.105 - (crouch ? 0.012 : 0) - reloadDip * 0.055 + Math.sin(3.2 * time) * 0.0018 * settle,
+      -0.37 + kick * 0.035 + reloadDip * 0.02,
     )
     weapon.rotation.set(
-      -0.02 + recoil * 2.2,
-      0.12 - (crouch ? 0.015 : 0) + Math.sin(time * 1.7) * 0.006 * settle,
-      (crouch ? -0.06 : 0.025) + Math.sin(3.2 * time) * 0.004 * settle,
+      -0.02 + kick * 0.1 + reloadDip * 0.45,
+      0.12 - (crouch ? 0.015 : 0) + Math.sin(time * 1.7) * 0.006 * settle - reloadDip * 0.15,
+      (crouch ? -0.06 : 0.025) + Math.sin(3.2 * time) * 0.004 * settle + reloadDip * 0.3,
     )
     return camera
   }

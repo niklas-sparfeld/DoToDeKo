@@ -520,7 +520,7 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
   }
 }
 
-function handleCamp(g, seat, policy) {
+function handleCamp(g, seat, policy, bot) {
   if (g.camp.winner !== null) {
     if (g.mode === 'journey' && g.camp.winner === 0) act(g, { kind: 'finishCamp' }, undefined, seat)
     return
@@ -538,11 +538,22 @@ function handleCamp(g, seat, policy) {
   const speed = 0.15
   const forward = (order.da * Math.sin(yaw) - order.db * Math.cos(yaw)) / speed
   const right = (order.da * Math.cos(yaw) + order.db * Math.sin(yaw)) / speed
+  // Fire controlled bursts and crouch while fighting, letting recoil settle.
+  let fire = false
+  if (order.fire) {
+    if (bot.campPause > 0) bot.campPause--
+    else {
+      fire = true
+      if (++bot.campTicks >= 6) { bot.campTicks = 0; bot.campPause = 18 }
+    }
+  } else {
+    bot.campPause = bot.campTicks = 0
+  }
   act(g, {
     kind: 'campInput',
     input: {
       yaw, pitch, forward: clamp(forward, -1, 1), right: clamp(right, -1, 1),
-      fire: !!order.fire, jump: false, crouch: false, slow: false,
+      fire, jump: false, crouch: !!order.fire, slow: false,
     },
   }, undefined, seat)
 }
@@ -554,7 +565,7 @@ export function createBot(policyOverrides = {}, options = {}) {
   const idle = !!options.idle
   const bot = {
     policy, seat,
-    failed: new Set(), macroKey: null,
+    failed: new Set(), macroKey: null, campPause: 0, campTicks: 0,
     act(g) {
       const scope = g.frontier + ':' + g.epoch + ':' + g.discovered
       if (bot.failedScope !== scope) {
@@ -579,7 +590,7 @@ export function createBot(policyOverrides = {}, options = {}) {
         return
       }
       if (g.camp) {
-        handleCamp(g, seat, policy)
+        handleCamp(g, seat, policy, bot)
         return
       }
       handleDefenseOrRuins(g, seat, policy, bot, forcedRole)

@@ -4,6 +4,7 @@ import { pingColor } from './ping.js'
 import { H, WOODS, worldCell } from './world.js'
 import { raycast } from './voxel-world.js'
 import { RIFLE_SKILLS } from './rifle-skills.js'
+import { RIFLE, rifleSpread } from './rifle.js'
 
 const $ = id => document.getElementById(id)
 const names = ['Teal', 'Red']
@@ -12,7 +13,7 @@ const clamp = n => Math.max(-1, Math.min(1, n))
 // Game keys captured by the Keyboard Lock API while in JS fullscreen (Chromium).
 // Escape is deliberately left unlocked so users can always leave pointer lock/fullscreen.
 const lockedKeys = [
-  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyC', 'KeyF', 'KeyH', 'KeyQ', 'KeyE', 'Space', 'Tab',
+  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyC', 'KeyF', 'KeyH', 'KeyQ', 'KeyE', 'KeyR', 'KeyT', 'Space', 'Tab',
   'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
 ]
 
@@ -20,6 +21,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
   const panel = $('camp'), canvas = $('woods'), keys = new Set()
   const minimap = $('mini'), legend = $('miniLegend'), hitmark = $('hitmark')
   const fullButton = $('fullscreen'), pingButton = $('ping'), reticle = $('reticle')
+  const weaponHud = $('weaponHud')
   const skillButtons = [$('skillMine'), $('skillFlare')]
   const objectivePanel = $('objectives')
   const markers = flags.map(flag => {
@@ -32,7 +34,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     return { label, status, bar }
   })
   let lastInput, from, received
-  let jump = false, me, yaw = 0, pitch = 0, last = 0, sent = 0, fire = false, tap = false
+  let jump = false, me, yaw = 0, pitch = 0, last = 0, sent = 0, fire = false, tap = false, reload = false
   let forward = 0, right = 0, aiming = null, hurtUntil = 0, pingArmed = false
   let lastHit = null, lastClock = 0
   const modalOpen = () => !!document.querySelector('dialog[open]')
@@ -41,8 +43,9 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
   const walking = () => keys.has('ShiftLeft') || keys.has('ShiftRight')
   // Crouching steadies aim slightly and lowers the eye line; slow walking gives fine aim.
   const aimScale = () => (walking() ? 0.45 : 1) * (crouching() ? 0.82 : 1)
-  function flashHit() {
+  function flashHit(head = false) {
     if (!hitmark) return
+    hitmark.classList.toggle('head', head)
     hitmark.classList.remove('pop')
     void hitmark.offsetWidth
     hitmark.classList.add('pop')
@@ -62,7 +65,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
   }
   function clear() {
     keys.clear()
-    jump = fire = tap = false
+    jump = fire = tap = reload = false
     forward = right = 0
     aiming = null
     if (pingArmed) {
@@ -183,6 +186,11 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
       return
     }
     if (e.code === 'KeyR' && !e.repeat) {
+      e.preventDefault()
+      reload = true
+      return
+    }
+    if (e.code === 'KeyT' && !e.repeat) {
       const ready = $('startWave')
       if (!ready.hidden && !ready.disabled) ready.click()
     }
@@ -232,6 +240,10 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     if (e.pointerId === aiming) look(e.movementX * 2, e.movementY * 2)
   }
   $('trigger').onpointerdown = () => { fire = tap = true }
+  if (weaponHud) weaponHud.onclick = e => {
+    e.preventDefault()
+    if (playing()) reload = true
+  }
   const pad = $('touchPad')
   pad.onpointerdown = e => {
     pad.setPointerCapture(e.pointerId)
@@ -304,7 +316,19 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     }
     $('campCard').hidden = !over
     $('reticle').hidden = !playing()
-    $('reticle').textContent = '+'
+    const reloading = (me?.reload ?? 0) > 0
+    const ammo = me?.ammo ?? RIFLE.magazine
+    if (weaponHud) {
+      const count = $('ammoCount'), state = $('weaponState')
+      if (count) count.textContent = ammo
+      if (state) state.textContent = reloading ? 'Reloading ' + (me.reload / 20).toFixed(1) + 's'
+        : ammo === 0 ? 'Empty' : ammo <= 6 ? 'Low ammo' : ''
+      weaponHud.disabled = !playing()
+      weaponHud.classList.toggle('reloading', reloading)
+      weaponHud.classList.toggle('low', !reloading && ammo <= 6)
+      weaponHud.title = reloading ? 'Reloading AK-47'
+        : ammo === 0 ? 'Empty · press R or click to reload' : 'R · Reload AK-47 (' + ammo + '/' + RIFLE.magazine + ')'
+    }
     updateSkills()
     const team = me?.team ?? 0
     if (legend) {
@@ -323,12 +347,12 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
       minimap.height = 240
     }
     // Flash a dedicated hit marker whenever a new shot from this seat connects.
-    let newestHit = -1
-    for (const s of c.shots ?? []) if (s.player === app.seat && s.hit && s.time > newestHit) newestHit = s.time
-    if (lastHit === null || c.time < lastClock) lastHit = newestHit
-    else if (newestHit > lastHit) {
-      lastHit = newestHit
-      flashHit()
+    let newestHit = null
+    for (const s of c.shots ?? []) if (s.player === app.seat && s.hit && (!newestHit || s.time > newestHit.time)) newestHit = s
+    if (lastHit === null || c.time < lastClock) lastHit = newestHit?.time ?? -1
+    else if (newestHit && newestHit.time > lastHit) {
+      lastHit = newestHit.time
+      flashHit(newestHit.zone === 'head')
     }
     lastClock = c.time
     if (over) {
@@ -346,6 +370,15 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     const crouch = active && crouching(), slow = active && walking()
     $('reticle').classList.toggle('crouched', crouch)
     $('reticle').classList.toggle('slow', slow)
+    $('reticle').classList.toggle('reloading', (me?.reload ?? 0) > 0)
+    if (me) {
+      const spread = rifleSpread({
+        moving: me.moving, crouch: me.crouch || crouch, slow: me.slow || slow,
+        grounded: me.grounded !== false, recoil: me.recoil ?? 0,
+      })
+      const gap = 4 + Math.min(22, spread * 360)
+      $('reticle').style.setProperty('--gap', gap.toFixed(1) + 'px')
+    }
     if (active) {
       const axis = (a, b) => Number(keys.has(a)) - Number(keys.has(b))
       look(axis('ArrowRight', 'ArrowLeft') * dt * 0.75, axis('ArrowDown', 'ArrowUp') * dt * 0.5)
@@ -358,16 +391,16 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
       if (now - sent >= 47) {
         sent = now
         const input = {
-          yaw, pitch, jump, fire: fire || tap || keys.has('KeyF'),
+          yaw, pitch, jump, reload, fire: fire || tap || keys.has('KeyF'),
           forward: clamp(forward + axis('KeyW', 'KeyS')), right: clamp(right + axis('KeyD', 'KeyA')),
           crouch, slow,
         }
-        if (!lastInput || jump || input.fire || input.forward || input.right || input.crouch || input.slow ||
-            lastInput.fire || lastInput.forward || lastInput.right || lastInput.crouch || lastInput.slow ||
+        if (!lastInput || jump || reload || input.fire || input.forward || input.right || input.crouch || input.slow ||
+            lastInput.fire || lastInput.reload || lastInput.forward || lastInput.right || lastInput.crouch || lastInput.slow ||
             lastInput.yaw !== yaw || lastInput.pitch !== pitch)
           send('campInput', null, { input })
         lastInput = input
-        jump = tap = false
+        jump = tap = reload = false
       }
     }
     // Interpolate server positions between 20 Hz snapshots. Mouse look stays immediate.

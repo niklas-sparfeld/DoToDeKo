@@ -11,7 +11,7 @@ A Rifleman should prepare ground and call the watch on a target whether the thre
 | **Q** | **Trip Mine** (Warden name: watch snare) | Damages and throws an enemy Rifleman away from the pan, off a ring or out of cover. | Damages a marcher and pushes it two tiles back along its route, back into tower fire. | 2 charges, 12s each |
 | **E** | **Watch Flare** | Marks enemies in an area: live position on the team minimap, a beacon over the model and +20% damage taken. | Marks creeps the same way, so towers, heroes and other skills deal +20% damage to them. | 18s |
 
-Both are fixed kit tools with cooldown timers. No skill points, ranks or new resource. **R** stays bound to **Ready**; do not put a skill there.
+Both are fixed kit tools with cooldown timers. No skill points, ranks or new resource. **R** reloads the rifle; **T** starts Ready in first person, so do not put a skill on either key.
 
 ## Q · Trip Mine
 

@@ -209,11 +209,10 @@ test('scenario matrix rotates policies, includes spend-all profiles and the long
   assert.equal(evenCamp.players.length, 2)
   const even = runMatch(evenCamp)
   // Camp relief changes muzzle heights and which shots clear cover. Bots now
-  // carry the Rifleman field kit (mines and flares), which shifts the fixed
-  // equal-team score slightly. Red still wins the match; solo and Journey
-  // still require teal wins.
-  assert.equal(even.outcome, 'loss')
-  assert.deepEqual(even.camp.score, [1041, 1201])
+  // carry the AK-47 and the Rifleman field kit (mines and flares), which
+  // shifts the fixed equal-team score. Solo and Journey still require wins.
+  assert.equal(even.outcome, 'win')
+  assert.deepEqual(even.camp.score, [1200, 1015])
   assert.equal(even.party.length, 2)
   for (const [suite, size] of [['3p', 3], ['4p', 4], ['5p', 5]]) {
     const jobs = buildJobs(suite, { seeds: [1, 2], difficulty: 'easy' })

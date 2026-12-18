@@ -623,7 +623,7 @@ test('rune corners stop grounded Riflemen, sight and rifle fire while the centre
     g.units = [enemy]
     for (const row of [b, 8]) {
       f.b = enemy.b = row
-      f.cooldown = 0
+      f.cooldown = f.recoil = f.recoilYaw = f.spray = 0
       command(g, 'campInput', { input: { ...input, forward: 0, fire: true } })
       stepRifles(g)
       const shot = g.light.shots.at(-1)

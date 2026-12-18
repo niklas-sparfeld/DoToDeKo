@@ -5,6 +5,7 @@ import { walkRoute, stepLength, closestGround } from './pathing.js'
 import { slide, pointOpen } from './navigation.js'
 import { moveBody, raycast, topAt } from './voxel-world.js'
 import { rifleRadius, heightOf, eyeOf, respawnTicks } from './camp-map.js'
+import { ensureRangerWeapon, resetRangerWeapon } from './rifle.js'
 
 // The Rifleman's field kit. Both tools are deliberately target-agnostic: a
 // duelist in Timberwatch and a raider column on the road below obey the same
@@ -28,6 +29,7 @@ export function rangerKey(h) {
 
 export function ensureRangerKit(h) {
   if (!h) return
+  ensureRangerWeapon(h)
   if (!Number.isInteger(h.mineCharges) || h.mineCharges < 0 || h.mineCharges > MINE.charges) h.mineCharges = MINE.charges
   if (!Number.isInteger(h.mineCool) || h.mineCool < 0) h.mineCool = 0
   if (!Number.isInteger(h.flareCool) || h.flareCool < 0) h.flareCool = 0
@@ -36,6 +38,7 @@ export function ensureRangerKit(h) {
 
 export function resetRangerKit(h) {
   if (!h) return
+  resetRangerWeapon(h)
   h.mineCharges = MINE.charges
   h.mineCool = 0
   h.flareCool = 0

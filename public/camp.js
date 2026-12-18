@@ -1,4 +1,4 @@
-import { moveBody, raycast, topAt } from './voxel-world.js'
+import { moveBody, topAt } from './voxel-world.js'
 import { botMove, botSkills } from './camp-ai.js'
 import { cell, worldCell } from './world.js'
 import { creditKill } from './stats.js'
@@ -11,6 +11,10 @@ import {
   ensureRangerKit, resetRangerKit, clearPlayerRangerSkills, clearActorRangerSkills, rangerKey,
   rangerSkill, rangerShotDamage, normalizeRangerSkills, stepRifleSkills,
 } from './rifle-skills.js'
+import {
+  RIFLE, ensureRangerWeapon, resetRangerWeapon, startReload, advanceRifle,
+  takeRifleShot, traceRifle, zoneDamage,
+} from './rifle.js'
 export { capture, target, respawnTicks } from './camp-map.js'
 export { normalizeRangerSkills } from './rifle-skills.js'
 
@@ -23,6 +27,7 @@ function spawn(g, f) {
     hp: 100, respawn: 0, hurt: null, plan: null, yaw: -sign * Math.PI / 2, pitch: 0, cooldown: 0, input: null,
     crouch: false, slow: false, moving: false, markTicks: 0, markTeam: null,
   })
+  resetRangerWeapon(f)
   ensureRangerKit(f)
 }
 
@@ -88,12 +93,12 @@ export function campAction(g, player, kind, type, input, slot = 0, yaw = 0, pitc
 }
 
 export function rifleInput(f, input, time) {
-  const { forward, right, yaw, pitch, fire, jump = false, crouch = false, slow = false } = input ?? {}
+  const { forward, right, yaw, pitch, fire, reload = false, jump = false, crouch = false, slow = false } = input ?? {}
   if (![forward, right, yaw, pitch].every(Number.isFinite) || Math.abs(pitch) > 1.4 ||
       Math.abs(yaw) > 2 * Math.PI || Math.abs(forward) > 1 || Math.abs(right) > 1 ||
-      typeof fire !== 'boolean' || typeof jump !== 'boolean' ||
+      typeof fire !== 'boolean' || typeof reload !== 'boolean' || typeof jump !== 'boolean' ||
       typeof crouch !== 'boolean' || typeof slow !== 'boolean') return 'Invalid controls'
-  f.input = { forward, right, fire, jump: jump || !!f.input?.jump, crouch, slow, until: time + 5 }
+  f.input = { forward, right, fire, reload, jump: jump || !!f.input?.jump, crouch, slow, until: time + 5 }
   f.yaw = yaw
   f.pitch = pitch
 }
@@ -101,13 +106,13 @@ export function rifleInput(f, input, time) {
 function move(g, f, c, fighters) {
   if (!f.player) return botMove(g, fighters, f)
   if (!f.input || f.input.until < c.time)
-    return { da: 0, db: 0, fire: false, crouch: false, slow: false }
-  const { forward, right, fire, jump, crouch, slow } = f.input
+    return { da: 0, db: 0, fire: false, reload: false, crouch: false, slow: false }
+  const { forward, right, fire, reload, jump, crouch, slow } = f.input
   f.input.jump = false
   const stride = (crouch ? 0.58 : 1) * (slow ? 0.52 : 1)
   const speed = 0.15 * stride / Math.max(1, Math.hypot(forward, right))
   const s = Math.sin(f.yaw), k = Math.cos(f.yaw)
-  return { da: (s * forward + k * right) * speed, db: (s * right - k * forward) * speed, fire, jump, crouch, slow }
+  return { da: (s * forward + k * right) * speed, db: (s * right - k * forward) * speed, fire, reload, jump, crouch, slow }
 }
 
 function travel(g, f, { da, db, jump, crouch: orderCrouch }) {
@@ -126,60 +131,18 @@ function travel(g, f, { da, db, jump, crouch: orderCrouch }) {
 
 function shoot(g, fighters, f) {
   const c = g.camp, bot = !f.player
-  const roll = Math.abs(Math.sin(c.time * 42.37 + f.slot * 83 + f.team * 9))
-  f.cooldown = bot ? 19 + Math.floor(roll * 12) : 9
-  let yaw = f.yaw, pitch = f.pitch
-  if (bot) yaw += (roll - 0.6) * 0.18
-  else {
-    // Standing grounded shots are true. Moving, walking and airborne shots sway the
-    // muzzle; crouching steadies it most and slow walking next.
-    const spread = !f.grounded ? 0.07 : f.moving ? (f.crouch ? 0.004 : f.slow ? 0.018 : 0.05) : 0
-    if (spread) {
-      yaw += (roll - 0.5) * 2 * spread
-      pitch += Math.sin(c.time * 57.13 + f.slot * 31 + f.team * 5) * spread * 0.5
-    }
-  }
-  const hit = trace(g, fighters, f, yaw, pitch, c)
+  const aim = takeRifleShot(f, c.time, { bot })
+  if (!aim) return
+  const hit = traceRifle(g, fighters, f, aim.yaw, aim.pitch, c.shots, c.time, f.player)
   if (!hit) return
-  hit.hp = Math.max(0, hit.hp - rangerShotDamage(g, hit, bot ? 17 : 40))
-  hit.hurt = c.time
-  if (!hit.hp) {
-    hit.respawn = respawnTicks
-    c.deaths.push({ a: hit.a, b: hit.b, team: hit.team, slot: hit.slot, time: c.time })
-    if (f.player) creditKill(g, hit, { player: f.player, source: 'self', heroVictim: true })
+  const damage = rangerShotDamage(g, hit.target, zoneDamage(hit.zone, bot ? RIFLE.botBody : RIFLE.body))
+  hit.target.hp = Math.max(0, hit.target.hp - damage)
+  hit.target.hurt = c.time
+  if (!hit.target.hp) {
+    hit.target.respawn = respawnTicks
+    c.deaths.push({ a: hit.target.a, b: hit.target.b, team: hit.target.team, slot: hit.target.slot, time: c.time })
+    if (f.player) creditKill(g, hit.target, { player: f.player, source: 'self', heroVictim: true })
   }
-}
-
-// Compare the first hostile body entry with the first world obstruction.
-function trace(g, fighters, f, yaw, pitch, c) {
-  const da = Math.sin(yaw), db = -Math.cos(yaw), slope = Math.tan(pitch)
-  const start = f.z + eyeOf(f)
-  let hit, range = 24
-  for (const u of fighters) {
-    if (!u.hp || f.team === u.team) continue
-    const a = u.a - f.a, b = u.b - f.b
-    const along = da * a + db * b, side = a * db - b * da
-    if (Math.abs(side) > rifleRadius) continue
-    const half = Math.sqrt(rifleRadius ** 2 - side ** 2)
-    let entry = Math.max(0, along - half), exit = along + half
-    if (slope) {
-      const foot = (u.z - start) / slope, head = (u.z + heightOf(u) - start) / slope
-      entry = Math.max(entry, Math.min(foot, head))
-      exit = Math.min(exit, Math.max(foot, head))
-    } else if (start < u.z || start > u.z + heightOf(u)) continue
-    if (entry > exit || entry >= range) continue
-    hit = u
-    range = entry
-  }
-  const obstruction = raycast(g, { a: f.a, b: f.b, z: start },
-    { a: f.a + range * da, b: f.b + range * db, z: start + range * slope })
-  if (obstruction < 1) {
-    range *= obstruction
-    hit = null
-  }
-  c.shots.push({ from: [f.a, start, f.b], to: [f.a + range * da, start + range * slope, f.b + range * db],
-    team: f.team, time: c.time, player: f.player, hit: !!hit })
-  return hit
 }
 
 // In mixed battles the road and lane simulations own casualties and rewards.
@@ -195,31 +158,45 @@ export function stepRifles(g) {
     const floor = topAt(g, u.a, u.b, rifleRadius)
     u.z = Number.isFinite(floor) ? floor : 0
     u.yaw = Math.PI - (u.facing ?? 0)
+    ensureRangerWeapon(u)
   }
   for (const f of teal) {
     const order = move(g, f, l, teal)
     f.slow = order.slow
+    const a0 = f.a, b0 = f.b
     travel(g, f, order)
-    if (f.cooldown) f.cooldown--
+    f.moving = Math.abs(f.a - a0) + Math.abs(f.b - b0) > 1e-4
+    advanceRifle(f)
+    if (order.reload) startReload(f)
+    if (!order.fire) f.spray = 0
     if (!order.fire || f.cooldown || g.phase !== 'play') continue
-    f.cooldown = 9
-    const hit = trace(g, red, f, f.yaw, f.pitch, l)
+    const aim = takeRifleShot(f, l.time)
+    if (!aim) continue
+    const hit = traceRifle(g, red, f, aim.yaw, aim.pitch, l.shots, l.time, f.player)
     if (!hit) continue
-    hit.hp = Math.max(0, hit.hp - Math.max(1, Math.round(40 * vulnFactor(hit))))
-    if (!hit.hp) hit.killedBy = { player: f.player, source: 'self' }
+    const dealt = Math.max(1, Math.round(zoneDamage(hit.zone, RIFLE.body) * vulnFactor(hit.target)))
+    hit.target.hp = Math.max(0, hit.target.hp - dealt)
+    if (!hit.target.hp) hit.target.killedBy = { player: f.player, source: 'self' }
   }
   for (const u of red) {
     if (!u.hp || u.stun > 0 || g.phase !== 'play') continue
+    advanceRifle(u)
     const foe = teal.find(h => h.hp && Math.hypot(u.a - h.a, u.b - h.b) < 12)
-    if (!foe) continue
+    if (!foe) {
+      u.spray = 0
+      continue
+    }
     u.yaw = Math.atan2(foe.a - u.a, u.b - foe.b)
     if (u.ready > g.tick) continue
-    u.ready = g.tick + 25
-    const pitch = Math.atan2(foe.z + 0.3 - u.z - eyeOf(u), Math.hypot(u.a - foe.a, u.b - foe.b))
-    const hit = trace(g, teal, u, u.yaw, pitch, l)
+    u.pitch = Math.atan2(foe.z + 0.3 - u.z - eyeOf(u), Math.hypot(u.a - foe.a, u.b - foe.b))
+    if (u.cooldown) continue
+    const aim = takeRifleShot(u, l.time, { bot: true })
+    if (!aim) continue
+    const hit = traceRifle(g, teal, u, aim.yaw, aim.pitch, l.shots, l.time, u.player)
     if (!hit) continue
-    hit.hp = Math.max(0, hit.hp - Math.max(1, Math.round(17 * vulnFactor(hit))))
-    if (!hit.hp) hit.respawn = respawnTicks
+    const dealt = Math.max(1, Math.round(zoneDamage(hit.zone, RIFLE.botBody) * vulnFactor(hit.target)))
+    hit.target.hp = Math.max(0, hit.target.hp - dealt)
+    if (!hit.target.hp) hit.target.respawn = respawnTicks
   }
 }
 
@@ -290,8 +267,10 @@ export function stepCamp(g) {
     const a0 = f.a, b0 = f.b
     travel(g, f, order)
     f.moving = Math.abs(f.a - a0) + Math.abs(f.b - b0) > 1e-4
-    if (f.cooldown) f.cooldown--
-    if (order.fire && !f.cooldown) shooting.push(f)
+    advanceRifle(f)
+    if (order.reload) startReload(f)
+    if (!order.fire) f.spray = 0
+    if (order.fire) shooting.push(f)
   }
   stepRifleSkills(g)
   botSkills(g, fighters)

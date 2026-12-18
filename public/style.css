@@ -2361,10 +2361,34 @@ body:has(#camp:not([hidden])) #mini { pointer-events: none; }
 #miniLegend i.foe { background: var(--foe-color, #ff6f60) }
 #miniLegend .lost { color: #ffc56b }
 #miniLegend .dead { color: #ff8475 }
-#reticle { top: 50%; transform: translate(-50%, -50%); font: bold 28px monospace; text-shadow: 0 1px 3px #000; pointer-events: none; transition: color .1s, transform .1s }
+#reticle {
+  --gap: 5px;
+  top: 50%;
+  width: 0;
+  height: 0;
+  color: #fff6dc;
+  pointer-events: none;
+  transition: color .08s;
+}
+#reticle i {
+  position: absolute;
+  display: block;
+  background: currentColor;
+  box-shadow: 0 0 2px #000, 0 1px 3px #000;
+  border-radius: 1px;
+}
+#reticle .top, #reticle .bottom { left: -1px; width: 2px; height: 8px }
+#reticle .left, #reticle .right { top: -1px; width: 8px; height: 2px }
+#reticle .top { bottom: var(--gap) }
+#reticle .bottom { top: var(--gap) }
+#reticle .left { right: var(--gap) }
+#reticle .right { left: var(--gap) }
+#reticle .dot { left: -1px; top: -1px; width: 2px; height: 2px; border-radius: 50% }
 #reticle.slow { color: #bfe8ff }
-#reticle.crouched { color: #ffe3a3; transform: translate(-50%, -50%) scale(.86) }
-#reticle.ping { color: var(--ping-color, #ffd166); transform: translate(-50%, -50%) scale(1.15); text-shadow: 0 0 6px var(--ping-color, #ffd166), 0 1px 3px #000 }
+#reticle.crouched { color: #ffe3a3 }
+#reticle.reloading { color: #ffb463; opacity: .65 }
+#reticle.ping { color: var(--ping-color, #ffd166); text-shadow: 0 0 6px var(--ping-color, #ffd166), 0 1px 3px #000 }
+#hitmark.head i { background: #ffb15e; box-shadow: 0 0 8px #ff4e2e, 0 0 1px #000 }
 #hitmark { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; transform: translate(-50%, -50%); pointer-events: none; opacity: 0 }
 #hitmark i {
   position: absolute;
@@ -2388,6 +2412,40 @@ body:has(#camp:not([hidden])) #mini { pointer-events: none; }
   100% { opacity: 0; transform: translate(-50%, -50%) scale(1.1) }
 }
 #touchPad, #jump, #trigger { display: none; touch-action: none }
+#weaponHud {
+  display: none;
+  position: absolute;
+  right: 24px;
+  bottom: 24px;
+  z-index: 7;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid #b99255;
+  border-radius: 8px;
+  background: linear-gradient(#3a4849, #14252d 55%, #0c171e);
+  color: #ffe9ad;
+  box-shadow: 0 3px 10px #0009, inset 0 1px #ffffff22;
+  pointer-events: auto;
+}
+#camp.playing #weaponHud { display: flex }
+#weaponHud:disabled { cursor: default }
+#weaponHud:not(:disabled):hover { filter: brightness(1.12) }
+#weaponHud kbd {
+  padding: 2px 5px;
+  border: 1px solid #b99255;
+  border-radius: 4px;
+  font: bold 11px system-ui;
+  color: #ffdf92;
+}
+#weaponHud strong { font: bold 13px system-ui; letter-spacing: .5px }
+#weaponHud span { font: bold 13px system-ui; color: #e8dcc0 }
+#weaponHud span b { font: bold 22px/1 ui-monospace, monospace; color: #fff5d6 }
+#weaponHud span small { font: bold 12px system-ui; color: #c8b993 }
+#weaponHud em { font: normal bold 11px system-ui; color: #ffd07a; min-width: 0 }
+#weaponHud.low #ammoCount { color: #ff8c6a }
+#weaponHud.reloading #ammoCount { opacity: .4 }
+#weaponHud.reloading em { color: #ffb463 }
 #campSkills {
   display: none;
   position: absolute;
@@ -2477,6 +2535,8 @@ body:has(#camp:not([hidden])) #toast { z-index: 8 }
   #camp.playing #touchPad { left: 6%; bottom: 130px; font-size: 34px; width: 100px; height: 100px }
   #camp.playing #campSkills { bottom: 120px; gap: 8px }
   #campSkills button { width: 58px; height: 58px }
+  #weaponHud { right: 10px; bottom: 24px; gap: 5px; padding: 6px 8px }
+  #weaponHud strong { display: none }
 }
 @media (max-height: 520px) {
   #miniLegend { display: none }

@@ -9,6 +9,7 @@
 ## Playable designs and their history
 
 - [Voxel-authoritative collision and projectiles](voxel-collision.md) covers playable Rifleman collision and sight against terrain, trees, towers, cover and lane landmarks, overhead navigation and placement, and planned combat work.
+- [Rifleman weapon](rifleman-weapon.md) covers the playable AK-47 pass: automatic fire, magazine reload, recoil and movement/stance accuracy, dynamic crosshair and head/body/leg hit zones.
 - [Rifleman skills](rifleman-skills.md) covers the playable two-tool field kit (Trip Mine and Watch Flare) for first-person flag duels and against tower-defense waves, with balance, bot and gating questions.
 - [Exploration and hidden forest trails](exploration.md) records the first playable pass on forest paths and caches.
 - [Inventory and ground items](inventory.md) records the 2×2 per-hero inventory, drag-and-drop ground piles/handover, 3D ground-item presentation and active/consumable hooks.
