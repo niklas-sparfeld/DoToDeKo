@@ -1136,11 +1136,11 @@ test('server rejects structurally invalid saved runs without crashing', async ()
   }
 })
 
-test('server reloads an edited catalog on replay and sends it with the restored checkpoint', async () => {
+test('replay restores the checkpoint and shares the edited catalog with new connections across runs', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   copyProject(dir)
   const stateFile = join(dir, 'world.json')
-  let server, tab, freshTab
+  let server, tab, freshTab, otherTab
   try {
     server = await startServer(stateFile, {}, dir)
     const { cookie } = await login(server.port)
@@ -1157,13 +1157,17 @@ test('server reloads an edited catalog on replay and sends it with the restored 
 
     server = await startServer(stateFile, {}, dir)
     tab = await connect(server.port, { cookie, run: run.id })
+    const other = await createRun(server.port, cookie, 'forest')
     const wavePath = join(dir, 'config', 'wave.json')
     const wave = JSON.parse(readFileSync(wavePath, 'utf8'))
-    wave.gold = 123
+    wave.gold = tab.catalog.wave.gold + 1
     writeFileSync(wavePath, JSON.stringify(wave))
     assert.equal(await action(server.port, tab, { kind: 'reset' }), 204)
+    await waitFor(() => tab.catalog.wave.gold === wave.gold, 'Replay did not update the connected player')
+    otherTab = await connect(server.port, { cookie, run: other.id })
+    assert.equal(otherTab.catalog.wave.gold, wave.gold)
     freshTab = await connect(server.port, { cookie, run: run.id })
-    assert.equal(freshTab.catalog.wave.gold, 123)
+    assert.equal(freshTab.catalog.wave.gold, wave.gold)
     const hash = createHash('sha256').update(JSON.stringify(freshTab.catalog)).digest('hex')
     assert.notEqual(hash, saved.catalog)
     assert.equal(savedRun(stateFile, run.id).catalog, hash)
@@ -1173,6 +1177,7 @@ test('server reloads an edited catalog on replay and sends it with the restored 
   } finally {
     tab?.close()
     freshTab?.close()
+    otherTab?.close()
     if (server) await stopServer(server)
     rmSync(dir, { recursive: true, force: true })
   }
