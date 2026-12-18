@@ -70,9 +70,13 @@ The red Riflemen have followed the signal ropes down to the last flag at the lan
 
 The party finds a row of little brass cups under a single iron bar. Bram’s father pulls the lever. Every cup tips at once. In the years of the Watch, a line of fires showed families the way to shelter. On the last night raiders followed those lights to the refuge doors. He pulled this lever in the dark. He has never known how many people were still on the road.
 
+This time he carries a taper out along the gallery. The party holds the rope crossings below while he winds up the three shutters, starting at the end nearest home. Each crossing is closer to the raiders’ entrance. A Warden can brace the crank against two tugs on the rope.
+
 ### Day 36 · The Blind End
 
 The last tower stands against bare rock. Inside, a travelling iron hood called **the Snuffer** still makes its rounds. It once covered each hearth while the keepers trimmed the wick. The raiders have hitched it to the great bar and set it walking, hauling the shutters shut again each time anyone tries to lift them.
+
+The party lights each hearth in turn to draw the hood down at the bell. For ten seconds the weight comes off one of the three hitch pins. A Warden can drive it out in three blows.
 
 When the party breaks the hitch, the bar rises. Two slack chains drop through the floor. Far down the road the bells at Timberwatch answer, first one, then the other. The same bar that shut the lights also barred the two refuge roads.
 
@@ -85,7 +89,7 @@ A draught sweeps the papers against the eastern door. Through the western doorwa
 After the return to Timberwatch, the party still has to learn the following.
 
 - Who fired the warning arrow, and what was due to happen at sunset?
-- Who taught the raiders to work the bar? What was Rook guarding on the Sunken Road?
+- Who showed the raiders how to hitch the Snuffer to the bar? What was Rook guarding on the Sunken Road?
 - Which families made it inside before the gates fell? Where was Grandmother that night?
 - What else still walks the hidden side trails the Wardens kept in the deep forest?
 

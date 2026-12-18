@@ -358,7 +358,7 @@ export function step(g) {
   if (g.light) {
     captureLight(g)
     if (g.phase === 'lost') return
-    resolveLight(g, g.spawned === waveSize(g) && !g.units.length)
+    resolveLight(g)
   }
   g.tick++
   if (g.hp <= 0) g.phase = 'lost'
@@ -385,6 +385,10 @@ function prepareNextWave(g, repeat = false) {
   g.phase = 'plan'
   g.countdown = g.light ? 0 : rules.wave.countdown
   if (!repeat) g.wave++
+  if (g.light?.location === 'lamp') {
+    g.light.open = false
+    g.light.lift = g.light.braced = g.light.slips = 0
+  }
   g.epoch++
   g.spawned = 0
   g.shots = []

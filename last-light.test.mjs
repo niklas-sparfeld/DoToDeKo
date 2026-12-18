@@ -184,6 +184,49 @@ test('an unattended chute forces a shutter for exactly one heart', () => {
   assert.equal(g.phase,'plan')
 })
 
+test('a forward defence can relight all three fires with starting funds and earned upgrades', () => {
+  const g = reach(9)
+  command(g,'deploy',{type:-1})
+  for (const [a,b,type] of [[3,11,3],[4,12,1],[5,12,1],[3,13,0]])
+    command(g,'build',{i:cell(a,b,g.width),type,queue:true})
+  for (let wave = 0; wave < 3; wave++) {
+    tick(g,100)
+    if (wave) command(g,'upgrade',{i:cell(wave+3,12,g.width)})
+    command(g,'start')
+    for (let n=0; n<600 && g.phase === 'play'; n++) step(g)
+    assert.equal(g.hp,5)
+    assert.equal(g.phase,'plan')
+    assert.equal(g.wave,(wave+1)%3)
+    assert.ok(!g.light.open)
+  }
+  assert.equal(g.frontier,10)
+})
+
+test('the crank saves two slips per shutter, even across a reload', () => {
+  let g = reach(9)
+  command(g,'deploy',{type:0})
+  stand(g,23,6)
+  tick(g,60)
+  command(g,'start')
+  for (let n=0; n<450 && !g.light.braced; n++) step(g)
+  assert.equal(g.light.braced,1)
+  g = reload(g)
+  for (let n=0; n<120 && !g.light.slips; n++) step(g)
+  assert.equal(g.light.braced,2)
+  assert.equal(g.light.slips,1)
+  assert.equal(g.light.lift,2)
+  // Three remaining kills are enough. No timer runs after the road clears.
+  for (const u of g.units.slice(0,3)) u.hp = 0
+  step(g)
+  assert.equal(g.light.lift,5)
+  assert.ok(g.light.open)
+  tick(g,200)
+  assert.equal(g.hp,5)
+  assert.equal(g.wave,1)
+  assert.equal(g.light.braced,0)
+  assert.equal(g.light.lift,0)
+})
+
 function bell(g) {
   stand(g,g.light.sites[g.wave].a,5)
   tick(g,60)

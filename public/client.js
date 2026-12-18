@@ -501,6 +501,14 @@ function handleSnapshot(snapshot) {
     if (app.g.hero.active) recenter()
     centerOnJoin = false
   }
+  // Show the next machine once, then leave the camera free during play.
+  if (!snapshot.gates && snapshot.phase === 'plan' &&
+      ['lamp', 'blind'].includes(snapshot.light?.location) &&
+      (previous?.depth !== snapshot.depth || previous?.wave !== snapshot.wave)) {
+    const site = snapshot.light.sites[snapshot.wave]
+    view.focus(site.a, site.b + (snapshot.depth === 9 ? 2 : 1))
+    view.zoom(Math.min(view.z, view.w < 600 ? 1.4 : 1.7))
+  }
   hud.update()
   defeat?.update()
   overview?.update()

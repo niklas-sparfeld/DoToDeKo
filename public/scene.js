@@ -5,7 +5,8 @@ import { topAt } from './voxel-world.js'
 import { walker } from './navigation.js'
 import { weaponEffects } from './effects.js'
 import { rimeSteps, lampRoad, landing, ferryGun, winchModel, blindRails } from './light-models.js'
-import { hearths, flagBattle } from './light.js'
+import { gallery, lampTower, shutter, crank, trestle, snuffer, sleepers, winchWheel, cliffGate } from './watchfire-models.js'
+import { hearths, flagBattle, shutterGoal } from './light.js'
 import { ruinGeometry, ruinMaterial } from './ruins.js'
 import { ruinFootprint } from './expedition.js'
 import { clearing, yardCamp, rangerView } from './camp-scene.js'
@@ -571,17 +572,9 @@ export function battlefield(canvas) {
   function lightWorks(g, time) {
     const l = g.light
     if (!l) return
-    const iron = '#394559', brass = '#db994a', flame = '#ffdb72'
+    const brass = '#db994a'
     const block = (color, ...args) => put(pixel, paint(color), ...args)
-    if (g.frontier >= 9 && terrainGroups.has(9)) {
-      const offset = regionX(9, g.frontier, g)
-      lampRoad(block, offset)
-      for (const [i,a] of hearths.entries()) {
-        if (g.frontier > 9 || i < g.wave || i === g.wave && l.open)
-          block(flame, offset+a, 0.83, 5, 0.46, 0.45+Math.sin(time*8)*0.1, 0.46)
-      }
-      if (g.depth === 9) character({ a: l.lighter, b: 5, type: 'raider', moving: l.lighter > hearths[g.wave] }, false, time, g, true)
-    }
+    if (g.frontier >= 9 && terrainGroups.has(9)) lampHouse(g,time,regionX(9,g.frontier,g))
     if (!terrainGroups.has(g.frontier)) return
     if (g.depth === 6) {
       rimeSteps(block)
@@ -595,8 +588,11 @@ export function battlefield(canvas) {
     }
     for (const s of l.sites) {
       const base = elevationAt(g,cell(s.a,s.b,g.width))
-      if (s.progress != null) put(pingModel(s.powered ? '#5ff1cd' : s.progress < 0 ? '#ff5346' : brass),lit,s.a,base,s.b)
-      if (s.name === 'Winch') winchModel(block, s, base)
+      if (s.progress != null && !l.pins) put(pingModel(s.powered ? '#5ff1cd' : s.progress < 0 ? '#ff5346' : brass),lit,s.a,base,s.b)
+      if (s.name === 'Winch') {
+        if (l.pins) put(model('winchWheel',winchWheel),lit,s.a,base,s.b)
+        else winchModel(block, s, base)
+      }
     }
     if (g.routeVersion && terrainGroups.has(7)) {
       const off = regionX(7, g.frontier, g)
@@ -620,22 +616,99 @@ export function battlefield(canvas) {
         }
       }
     }
-    if (!l.pins) return
-    blindRails(block)
-    const phase = g.phase === 'play' ? Math.min(1,(g.tick-g.waveStart)/400) : 0
-    const a = hearths[g.wave] + (g.gates ? 0 : (1-phase)*Math.sin(phase*Math.PI*4)*3)
-    const hood = model('snuffer', b => {
-      for (let i=0; i<5; i++) b(0, i*9, 0, 62-i*8, 9, 50-i*6, i === 1 ? brass : iron)
-      for (const side of [-1,1]) b(0, 12, side*24, 40, 6, 5, '#ff762b')
-      b(0,45,0,9,10,9,brass)
-    })
-    put(hood,lit,a,0.7,6).rotation.z = g.gates ? 0.32 : 0
-    for (const [i,n] of l.pins.entries()) if (n) {
-      const pin = block(l.clamp && i === g.wave ? '#fff7ab' : brass, hearths[i], 1.55, 6, 0.32, 2.1, 0.32)
-      pin.rotation.z = (3-n)*0.38
+    if (l.pins) blindEnd(g,time,block)
+  }
+  function fire(a, h, b, time) {
+    circle(a,b,1.05,itemLight('#ff8c26','halo'),disc,h)
+    put(glowBeam,itemLight('#ff9a2c','beam'),a,h+0.65,b,1,1,1)
+    for (let i=0;i<7;i++) {
+      const t = time*7 + i*13
+      const size = 0.44 + Math.sin(t)*0.13
+      put(pixel,paint(i%2 ? '#ff8b16' : '#ffeb75'),a+0.17*Math.sin(i*2),h+size/2,
+        b+0.17*Math.cos(i*2),0.17,size,0.17)
+      const rise = (time*0.8+i/7)%1
+      spark(a+Math.sin(t/3)*rise*0.34,h+0.4+rise,b+Math.cos(i)*0.23,0.06*(1-rise),'#ffe885')
     }
-    for (let i=0; i<22; i++)
-      block(i%2 ? brass : iron, a+i*0.58, g.gates ? 0.24 : 1.35, 6, 0.55, 0.21, 0.28)
+  }
+
+  function lampHouse(g, time, offset) {
+    const l = g.light
+    lampRoad((color,...args) => put(pixel,paint(color),...args),offset)
+    put(model('gallery',gallery),lit,offset+16,0,5)
+    for (const [i,a] of hearths.entries()) {
+      const u = offset+a
+      const done = g.frontier > 9 || i < g.wave || i === g.wave && g.phase === 'play' && l.open
+      const active = !done && i === g.wave
+      const lift = done ? 1 : active && g.phase === 'play' ? Math.min(1,(l.lift || 0)/shutterGoal(i)) : 0
+      put(model('lampTower',lampTower),lit,u,0,5)
+      put(model('crank',crank),lit,u,0.8,5.46).rotation.z = lift*Math.PI*3
+      for (let side=0;side<4;side++) {
+        const angle = side*Math.PI/2
+        put(model('shutter',shutter),lit,u+Math.sin(angle)*0.45,1.67+lift*0.82,
+          5+Math.cos(angle)*0.45).rotation.y = angle
+      }
+      if (lift) put(pixel,paint(done ? '#fff295' : '#ff8723'),u,1.67+lift*0.4,5,0.77,lift*0.8,0.77)
+      if (done) {
+        circle(u,5,1.55,itemLight('#ffa728','halo'),disc,0.16)
+        for (let j=0;j<6;j++) {
+          const rise = (time*0.6+j/6)%1
+          spark(u+Math.cos(j*2)*0.83,2+rise*1.6,5+Math.sin(j*2)*0.83,0.09*(1-rise),'#ffe885')
+        }
+      }
+      if (active) circle(u,5,0.82,glow('#ffcf50'),ring,0.16)
+    }
+    if (g.depth === 9) {
+      const a = l.lighter+0.72
+      character({ a, b:5, type:'raider', moving:l.lighter>hearths[g.wave] },false,time,g,true)
+      put(pixel,paint('#663823'),a,0.62,5.22,0.05,0.65,0.05)
+      spark(a,1+Math.sin(time*8)*0.035,5.22,0.17,'#ffcb48')
+    }
+  }
+
+  function blindEnd(g,time,block) {
+    const l = g.light
+    const metal = (color,...args) => put(model('metal/'+color,b => b(0,-16,0,32,32,32,color)),lit,...args)
+    blindRails(metal)
+    put(model('cliffGate',cliffGate),lit,0,0,10)
+    put(model('sleepers',sleepers),lit,15,0.54,6)
+    const base = elevationAt(g,cell(15,5,g.width))
+    const phase = g.phase === 'play' ? Math.min(1,(g.tick-g.waveStart)/400) : 0
+    const target = hearths[g.wave]
+    const caught = l.clamp && !l.resolved && l.pins[g.wave]
+    // Travel from the previous bell, then drop onto the hearth at the stroke.
+    const u = target + (g.wave ? 8 : 5)*(1-phase)**2
+    const drop = l.resolved ? 0 : Math.max(0,phase*10-9)
+    metal('#243342',16.5,base+3,4,21,0.18,0.24)
+    metal('#bf8246',16.5,base+3.12,4,21,0.06,0.26)
+    for (const [i,a] of hearths.entries()) {
+      const n = l.pins[i]
+      put(model('trestle',trestle),lit,a,base,4)
+      if (!n || l.sites[i].powered) fire(a,base+0.3,5,time)
+      if (!n) continue
+      const hot = caught && i === g.wave
+      metal('#394559',a,base+0.66,6,0.6,0.36,0.6)
+      const pin = hot ? block : metal
+      pin(hot ? '#fff486' : '#a66b37',a,base+1.12,6,0.25,1.85,0.25)
+      for (let j=0;j<n;j++)
+        pin(hot ? '#ffb121' : '#eebb67',a,base+1.6+j*0.27,6,0.48,0.16,0.48)
+      if (hot) {
+        circle(a,6,0.65+0.1*Math.sin(time*7),glow('#ffed73'),ring,base+0.25)
+        put(glowBeam,itemLight('#ffcc45','beam'),a,base+1.4,6,1.5,1.6,1.5)
+      }
+    }
+    const h = g.gates ? base : base+1.45-1.09*drop
+    const b = g.gates ? 4.8 : 5
+    put(model('snuffer',snuffer),lit,u,h,b).rotation.z = g.gates ? 0.42 : 0
+    if (!g.gates) {
+      block('#4c3b38',u,base+3,4.55,0.28,0.32,1.4)
+      block('#bc8749',u,(base+3+h+1.5)/2,5,0.17,base+3.1-h-1.5,0.17)
+    }
+    // Alternating links run back to the dousing bar at the gallery end.
+    for (let j=0;j<(30-u)*3;j++) {
+      const f = j/((30-u)*3)
+      const y = g.gates ? base+0.15 : (h+0.5)*(1-f)+1.4*f-0.42*Math.sin(f*Math.PI)
+      metal(j%2 ? '#ab763c' : '#334151',u+j/3,y,5,0.4,j%2 ? 0.24 : 0.09,j%2 ? 0.09 : 0.24)
+    }
   }
   function glow(color) {
     const key = 'glow/' + color

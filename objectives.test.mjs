@@ -135,14 +135,15 @@ test('Last Light goals follow winches, barricades, the ferry, the crank and the 
 
   const lamp = reach(9)
   view = objectiveFor(lamp)
-  assert.equal(view.title, 'Hold the crank')
-  assert.equal(view.status, 'Wave 1 of 3')
+  assert.equal(view.title, 'Relight the Lamp House')
+  assert.equal(view.status, 'Shutter 1 of 3')
+  assert.equal(view.meter.max, 5)
 
   const blind = reach(10)
   blind.wave = 1
   blind.light.pins = [0, 1, 3]
   view = objectiveFor(blind)
-  assert.equal(view.title, 'Snuff the last light')
+  assert.equal(view.title, 'Break the Snuffer’s hitch')
   assert.equal(view.status, 'Pin B')
   assert.deepEqual(view.marks.map(m => [m.label, m.state, m.note]), [
     ['A', 'done', 'Struck'],

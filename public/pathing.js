@@ -195,7 +195,7 @@ export function clearPath(u, [a, b], paths, g) {
   return sweep(g, paths, u.a, u.b, a, b) === 1
 }
 
-function roadRoute(g) {
+export function roadRoute(g) {
   const route = [sectorStart(g)]
   for (let n = 0; n < g.width * H; n++) {
     const at = route[route.length - 1]

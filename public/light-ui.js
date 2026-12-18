@@ -1,6 +1,7 @@
 import { rules, currentWave } from './config.js'
-import { lightReady, hearths, yardTarget, poweredSignals } from './light.js'
-import { regionX, position, elevationAt, cell, yardBarricades } from './world.js'
+import { lightReady, crankHeld, shutterGoal, yardTarget, poweredSignals } from './light.js'
+import { roadRoute } from './pathing.js'
+import { regionX, x, y, position, elevationAt, cell, yardBarricades } from './world.js'
 import { radius, capture } from './camp-map.js'
 import { chip } from './labels.js'
 
@@ -49,16 +50,19 @@ export function lightHud(g, start, phase, count, threats) {
     count.textContent = 'Crew at flag in ' + crewTime(t)
     hint = 'Stop red taking the ferry flag · Destroy the red nexus'
   } else if (g.depth === 9) {
+    const goal = shutterGoal(g.wave)
+    const guard = crankHeld(g) ? 'Crank braced · ' + (2 - (l.braced || 0)) + ' saves left' : 'Hero at crank saves two'
     count.textContent = 'Shutter ' + (g.wave + 1) + '/3'
-    hint = plan ? reason || 'Hold the crank to prevent resets · Move towers for free' : l.open ? 'Shutter open' :
-      l.deadline ? 'Lift ' + (l.lift / 20).toFixed(1) + '/8s · Force in ' + seconds(l.deadline - g.tick) : 'Watch the chute'
-    if (l.notice) hint += ' · ' + l.notice
+    hint = plan ? (l.notice ? l.notice + ' · ' : '') + 'Stop ' + goal + ' of 8 before gold · ' + guard
+      : l.open ? 'Fire lit · Finish the wave' : (l.lift || 0) + '/' + goal + ' stopped · ' + guard
   } else {
     count.textContent = l.pins.map(n => '◆'.repeat(n) + '◇'.repeat(3 - n)).join('  ')
-    hint = plan ? (l.repeat ? '−1 heart · Dents saved · ' : '') + 'Light ' + 'ABC'[g.wave] +
-      ['', ' · Pennant at start', ' · Pennant at start · Officer at 10s'][g.wave] :
+    const site = l.sites[g.wave]
+    const danger = ['', ' · Red at start', ' · Red at start · Officer at 10s'][g.wave]
+    hint = plan ? (l.repeat ? '−1 heart · Hits saved · ' : '') +
+      (site.powered ? 'Ready · Guard ' : 'Move hero into ') + site.name + danger :
       l.resolved ? 'Clear the road' : l.clamp ? 'Right-click the pin · ' + seconds(l.clamp - g.tick) :
-      'Hold ' + 'ABC'[g.wave] + ' at the bell · ' + seconds(400 - t)
+      'Keep ' + site.name + ' teal at the bell · ' + seconds(400 - t)
   }
   threats.textContent = g.paused ? 'Paused · Open Menu to resume' : hint
 }
@@ -100,8 +104,8 @@ export function drawLight(c, g, view, ring, z) {
   const gold = '#ffdb83', teal = '#69ffe0', red = '#ff806d'
   const floor = (a,b) => elevationAt(g, cell(a,b,g.width))
   const point = (a,b,h = 0) => view.project(a,b,floor(a,b) + h)
-  function label(a,b,text,color = gold) {
-    const [u,v] = point(a,b,1.35)
+  function label(a,b,text,color = gold,h = 1.35) {
+    const [u,v] = point(a,b,h)
     c.save()
     c.translate(u,v)
     const scale = Math.min(2, 1 / z)
@@ -120,9 +124,6 @@ export function drawLight(c, g, view, ring, z) {
     c.setLineDash([])
   }
   c.save()
-  const lamp = regionX(9,g.frontier,g)
-  if (g.frontier >= 9) for (const [i,a] of hearths.entries())
-    if (g.frontier > 9 || i < g.wave || i === g.wave && l.open) ring([lamp+a,5],0.6,gold)
   if (g.gates) {
     const camp = regionX(5,g.frontier,g) + 31
     for (const [id,b] of [['west',3],['east',17]]) label(camp,b,roads[id][0],teal)
@@ -155,7 +156,8 @@ export function drawLight(c, g, view, ring, z) {
   }
   for (const [i,s] of l.sites.entries()) {
     if (l.pins && i < 3 && i !== g.wave || g.depth === 9 && i !== g.wave) continue
-    const color = s.powered ? teal : s.progress < 0 ? red : gold
+    const held = g.depth === 9 && crankHeld(g)
+    const color = s.powered || held ? teal : s.progress < 0 ? red : gold
     if (s.progress != null || g.depth === 9) {
       ring([s.a,s.b],radius,color + '10',floor(s.a,s.b))
       c.strokeStyle = color + '66'
@@ -166,7 +168,33 @@ export function drawLight(c, g, view, ring, z) {
       const [a,b] = l.pins ? [1,5] : [0,10]
       label(a,b,l.pins ? 'Pennant · Start' : 'Rifleman · 8s',red)
     }
-    if (g.depth === 9 && !l.open) rope(s.a,s.b,s.a,20,gold,true)
+    if (g.depth === 9) {
+      // Follow the live route so the marker moves when builders divert it.
+      const route = roadRoute(g)
+      const end = route.findIndex(tile => x(tile,g.width) === s.a)
+      if (end >= 0) {
+        const tile = route[end]
+        c.beginPath()
+        for (const id of route.slice(0,end+1)) c.lineTo(...point(x(id,g.width),y(id,g.width),0.14))
+        c.lineJoin = 'round'
+        c.lineWidth = 9/z
+        c.strokeStyle = '#53272366'
+        c.stroke()
+        c.setLineDash([6/z,9/z])
+        c.lineDashOffset = -g.tick % 15 / z
+        c.lineWidth = 3/z
+        c.strokeStyle = '#ffcb91'
+        c.stroke()
+        c.setLineDash([])
+        const row = y(tile,g.width)
+        rope(s.a,0,s.a,20,gold,false)
+        rope(s.a,row-1,s.a,row+1,gold,true)
+        label(s.a,row,l.open ? 'Lit' : 'Stop ' + shutterGoal(g.wave) + ' of 8',gold,0.8)
+      }
+      label(s.a,s.b,held ? 'Braced · ' + (2 - (l.braced || 0)) : 'Hero → crank',color,4.15)
+      continue
+    }
+    if (l.pins && i < 3 && l.clamp && !l.resolved) continue
     if (s.name === 'Winch') {
       if (l.pins && g.wave !== 2 || !l.pins && !g.wave) continue
       if (g.phase === 'plan') {
@@ -183,7 +211,7 @@ export function drawLight(c, g, view, ring, z) {
     const [a,b] = position(u,g.width)
     if (u.task === 'officer') label(a,b,u.warded ? 'Shielded officer' : u.lift ? seconds(120-u.lift) : 'Officer',red)
     if (u.task === 'bearer') label(a,b,'→ '+u.goal,red)
-    if (u.task === 'pin') label(a,b,'◆'.repeat(u.hp))
+    if (u.task === 'pin') label(a,b,'Right-click · ' + '◆'.repeat(u.hp),gold,2.85)
     if (u.crew) label(a,b,'Gun crew',teal)
   }
   c.restore()

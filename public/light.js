@@ -1,5 +1,5 @@
 import { hearths } from './light-models.js'
-import { rules, waveScale, difficultyStats, partyHealthScale } from './config.js'
+import { rules, waveSize, waveScale, difficultyStats, partyHealthScale } from './config.js'
 import { cell, position, x, y, yardFlags, sectorEnd } from './world.js'
 import { radius, capture } from './camp-map.js'
 import { station, halt } from './units.js'
@@ -146,7 +146,7 @@ export function startLight(g) {
   }
   l.lift = 0
   l.open = false
-  l.deadline = 0
+  if (g.depth === 9) l.slips = l.braced = 0
   l.resolved = false
   l.clamp = 0
   l.notice = ''
@@ -208,28 +208,37 @@ export function movePatrols(g, travel) {
   g.units = g.units.filter(u => !u.leave)
 }
 
+export const shutterGoal = wave => 5 + wave
+export function crankHeld(g) {
+  const s = g.light.sites[g.wave]
+  return g.party.some(h => h.active && !h.respawn && h.type !== -1 && Math.hypot(h.a - s.a, h.b - s.b) <= radius)
+}
+
 // Sample only after movement, damage and capture have all settled.
 // Forced shutters and failed pin timers are objective penalties. They
 // deduct hearts directly, with no projectile or cover check.
-export function resolveLight(g, finished) {
+export function resolveLight(g) {
   const l = g.light, t = g.tick - g.waveStart
-  if (g.depth === 9 && !l.open) {
-    const s = l.sites[g.wave]
-    const held = g.party.some(h => h.active && !h.respawn && h.type !== -1 && Math.hypot(h.a - s.a, h.b - s.b) <= radius)
-    if (!l.deadline && (finished || g.units.some(u => position(u, g.width)[0] >= s.a - 4))) l.deadline = g.tick + 300
-    if (l.deadline) {
-      l.lift++
-      g.units = g.units.filter(u => {
-        if (position(u, g.width)[0] < s.a) return true
-        if (!held) l.lift = 0
-        l.notice = held ? 'Crank held' : 'Lift reset'
-        return false
-      })
-      if (l.lift >= 160 || g.tick >= l.deadline) {
-        if (l.lift < 160) { g.hp--; l.notice = 'Forced shutter · −1 heart' }
-        l.open = true
-      }
+  if (g.depth === 9) {
+    // Older mid-wave saves used a timed lift. Keep any already-open shutter.
+    l.slips ??= 0
+    l.braced ??= 0
+    const held = crankHeld(g)
+    g.units = g.units.filter(u => {
+      if (position(u, g.width)[0] < hearths[g.wave]) return true
+      if (held && l.braced < 2) l.braced++
+      else l.slips++
+      return false
+    })
+    const goal = shutterGoal(g.wave)
+    l.lift = Math.min(goal, g.spawned - g.units.length - l.slips)
+    if (l.lift === goal) l.open = true
+    if (!l.open && g.spawned === waveSize(g) && !g.units.length) {
+      g.hp = Math.max(0, g.hp - 1)
+      l.open = true
+      l.notice = 'Forced shutter · −1 heart'
     }
+    return
   }
   if (!l.pins || l.resolved || t < 400) return
   if (t === 400 && l.sites[g.wave].powered) {

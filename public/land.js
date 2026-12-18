@@ -358,7 +358,7 @@ function emitSurface(batch, {
   return { ground, surfaceAt }
 }
 
-function grassland(batch, towers, map, land) {
+function grassland(batch, towers, map, land, routeVersion) {
   const area = map.area
   const theme = groundTheme(area)
   const samples = land.samples
@@ -427,6 +427,7 @@ function grassland(batch, towers, map, land) {
     const b = batch.at(x(id), y(id))
     const tx = x(id), ty = y(id)
     const special = map.terrain[id]
+    if (routeVersion && map.depth === 9 && ty === 5 && tx >= 4 && tx <= 28) continue
     const cleared = clearedTile(tx, ty)
     if (cleared) continue
     if (map.lane?.[id]) {
@@ -559,7 +560,7 @@ function gridLines(ground, lane) {
 export function turf(towers, area, seed = 0, depth = 1, savedLane, routeVersion) {
   const { map, land } = getLand(seed, area, depth, savedLane, routeVersion)
   const mesh = new Batch()
-  const ground = grassland(mesh, towers, map, land)
+  const ground = grassland(mesh, towers, map, land, routeVersion)
   const lines = area === 'ruins' || area === 'camp' ? [] : gridLines(ground, map.lane)
   return { mesh, ground, lines }
 }

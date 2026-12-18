@@ -55,17 +55,17 @@
     "title": "The Lamp House",
     "day": 35,
     "site": "The lever room",
-    "text": "The cups tipped together. A line of oil ran over the lip of the table onto my boots.\n\n“They were following the fires,” the old man said. “Right up to the doors where we’d put the children.”\n\nI asked how many people were still outside when he pulled the lever. He got a rag and started on my boots.",
+    "text": "A brass cup tipped and spilled cold oil on my boots. Along the gallery two more tipped with it. I knew the sound of that lever from the ferry. DOUSE ALL.\n\n“We lit the way home for the children,” Bram’s father said. “Then I saw the raiders following the same lights.” I asked how many people were still outside when he pulled it.\n\nHe took a taper from the stove. “Walk with me. I can get the shutters up if you keep them off the ropes.”",
     "reward": "Three lit hearths",
-    "hint": "Move your towers ahead of the lamplighter. Stand by the crank to save progress when a runner slips through.", "characters": ["builder", "heroes"]
+    "hint": "Build between the portal and the gold line. Stop 5, then 6, then 7 of 8 runners. A hero at the crank saves the first two that slip through. Fall short and forcing the shutter costs one heart.", "characters": ["builder", "heroes"]
   },
   {
     "title": "The Blind End",
     "day": 36,
     "site": "The cliff",
-    "text": "The tracks turn back on themselves at the rock. I found a little iron hood on the windowsill, just big enough to drop over a candle. Then its shadow went across the whole room.\n\nSomething below us drew breath. All three flames lay flat.",
+    "text": "I found a little iron hood on the sill, just big enough to drop over a candle. Then its shadow went across the whole room. High on the rails a great black hood was rolling towards our fire.\n\n“The Snuffer,” said Bram. “We used to lower it to trim the wicks.” Someone had chained it to the bar marked DOUSE ALL. Each time it came down, all three shutters shook.\n\nOur smith pointed out three brass pins in the hitch. “Light a fire under it. When it drops, I’ll show you where to hit.”",
     "reward": "The last watchfire",
-    "hint": "Hold the lit ring at the bell. While the hood is caught, hit the bright pin three times with your hero.", "characters": ["builder", "heroes"]
+    "hint": "Build along the ravine to protect the keep. Move a hero into the marked ring until it turns teal, then start. Keep red out at the 20s bell. Right-click the glowing pin for three hits in 10s. A miss costs one heart. Hits carry over.", "characters": ["builder", "heroes"]
   },
   {
     "title": "Timberwatch",

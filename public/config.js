@@ -20,7 +20,7 @@ const columns = {
     column('North bank', 18, 10, ['runner'], 2.5), column('South bank', 18, 10, ['runner'], 2.5)],
   7: [column('The watch', 8, 24, ['guard'], 0.5), column('Red pennant', 16, 10, ['runner'], 1.0),
     column('The stack', 5, 15, mixed, 1.0), column('Twin columns', 6, 12, mixed, 1.0)],
-  9: ['Near', 'Middle', 'Far'].map(name => column(name + ' shutter', 8, 20, ['runner'], 0.24)),
+  9: ['Near', 'Middle', 'Far'].map((name, i) => column(name + ' shutter', 8, 20 - 3 * i, ['runner'], 0.18 + 0.03 * i)),
   10: ['A', 'B', 'C'].map(name => column('Pin ' + name, 12, 20, ['runner'], 0.25)),
 }
 // Each world gets its own fixed deck derived from the run seed. Only the

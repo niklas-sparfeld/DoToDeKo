@@ -1,3 +1,4 @@
+import { shutterGoal } from './light.js'
 import { rules, waves } from './config.js'
 import { capture, contested, flagOwner, target } from './camp-map.js'
 
@@ -143,7 +144,7 @@ function lightObjective(g) {
     return {
       tone: 'gold',
       icon: 'flame',
-      title: 'Snuff the last light',
+      title: 'Break the Snuffer’s hitch',
       detail,
       status: allStruck ? 'Pins struck' : 'Pin ' + 'ABC'[wave],
       marks: pins.map((left, i) => ({
@@ -204,14 +205,14 @@ function lightObjective(g) {
     }
   }
   if (depth === 9) {
-    const wave = waveInfo(g)
+    const max = shutterGoal(g.wave)
     return {
       tone: 'gold',
       icon: 'flame',
-      title: 'Hold the crank',
+      title: 'Relight the Lamp House',
       detail,
-      status: wave.status,
-      meter: wave.meter,
+      status: 'Shutter ' + (g.wave + 1) + ' of 3',
+      meter: { label: 'Runners stopped', value: g.phase === 'plan' ? 0 : Math.min(max, l.lift ?? 0), max },
     }
   }
   const wave = waveInfo(g)
