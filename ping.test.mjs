@@ -18,15 +18,14 @@ test('pings validate their point and work before a character is deployed', () =>
   assert.deepEqual(g, before)
 })
 
-test('each player keeps one ping, pings are capped and colours follow the seat', () => {
+test('pinging again replaces the older ping and colours follow the seat', () => {
   const g = fresh('forest')
   act(g, { kind: 'ping', a: 4, b: 6 }, 1)
   act(g, { kind: 'ping', a: 10, b: 12 }, 2)
+  assert.deepEqual(g.pings.map(p => [p.player, p.a, p.b]), [[2, 10, 12]])
   act(g, { kind: 'ping', a: 7, b: 8 }, 1)
-  assert.deepEqual(g.pings.map(p => [p.player, p.a, p.b]), [[2, 10, 12], [1, 7, 8]])
-  for (let player = 3; player <= PING_LIMIT + 3; player++) act(g, { kind: 'ping', a: 1, b: 1 }, player)
+  assert.deepEqual(g.pings.map(p => [p.player, p.a, p.b]), [[1, 7, 8]])
   assert.equal(g.pings.length, PING_LIMIT)
-  assert.equal(g.pings.at(-1).player, PING_LIMIT + 3)
   assert.notEqual(pingColor(1), pingColor(2))
   assert.equal(pingColor(PING_COLORS.length + 1), pingColor(1))
 })
