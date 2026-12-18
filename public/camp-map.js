@@ -46,7 +46,9 @@ export function surface(g, a, b) {
   const base = elevationAt(g, i)
   const t = g.towers.find(t => t.i === i)
   if (t) {
-    const h = structure(t) === 'deck' ? deckHeight : structure(t) === 'rune' ? 0.24 : 1.4
+    // Runes are low hearth slabs (0.38 voxels, matching voxels.js) that
+    // Riflemen step across without jumping; only their corner braziers rise.
+    const h = structure(t) === 'deck' ? deckHeight : structure(t) === 'rune' ? 0.38 / 32 : 1.4
     return base + h * (t.building ? 0.4 : 1)
   }
   const building = g.allies.find(u => u.structure && u.i === i)

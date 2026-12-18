@@ -6,8 +6,9 @@ import { cell, sectorStart, sectorEnd, buildableAt } from './public/world.js'
 import { station } from './public/units.js'
 import { walkRoute } from './public/pathing.js'
 import { towerLimit, chapter } from './public/expedition.js'
-import { rules, waveSize } from './public/config.js'
+import { rules, structure, waveSize } from './public/config.js'
 import { impact } from './public/combat.js'
+import { surface } from './public/camp-map.js'
 
 function command(g, kind, data = {}, player = 1) {
   assert.equal(act(g, { kind, ...data }, undefined, player), undefined)
@@ -98,6 +99,38 @@ test('signal devices cannot be sold and a final blocking build names the ring', 
   stand(g,23,10)
   for (const [a,b] of [[6,5],[8,5],[7,4]]) g.towers.push({i:cell(a,b,g.width),type:0})
   assert.match(preview(g,cell(7,6,g.width),0,g.party[0]),/Keep A/)
+})
+
+test('Riflemen walk across Ember and Frost runes without jumping', () => {
+  const g = reach(7)
+  command(g, 'deploy', { type: 'ranger' }, 2)
+  const ranger = g.party.find(p => p.type === 'ranger')
+  const input = { yaw: Math.PI / 2, pitch: 0, forward: 1, right: 0, fire: false, jump: false }
+  for (const [a, b, type] of [[15, 12, 1], [26, 11, 3]]) {
+    const tower = g.towers.find(t => t.i === cell(a, b, g.width))
+    assert.equal(tower?.type, type)
+    assert.equal(structure(tower), 'rune')
+    const top = surface(g, a, b)
+    assert.ok(top > 0 && top < 0.02, 'Rune surface is flush with its hearth slab')
+    Object.assign(ranger, {
+      a: a - 0.7, b, i: cell(a - 0.7, b, g.width), to: cell(a - 0.7, b, g.width),
+      z: surface(g, a - 0.7, b), vz: 0, grounded: true, input: null,
+    })
+    let onRune = false
+    let runeZ = 0
+    for (let n = 0; n < 30 && ranger.a < a + 0.7; n++) {
+      assert.equal(act(g, { kind: 'campInput', input }, undefined, 2), undefined)
+      step(g)
+      if (Math.round(ranger.a) === a) {
+        onRune = true
+        runeZ = Math.max(runeZ, ranger.z)
+      }
+      assert.equal(ranger.grounded, true)
+    }
+    assert.ok(ranger.a >= a + 0.7, 'Rifleman reaches the far side of the rune')
+    assert.ok(onRune, 'Rifleman steps onto the rune')
+    assert.equal(runeZ, top, 'Rifleman stands on the hearth slab, not above it')
+  }
 })
 
 test('ferry commits once and shells the outer structure three times', () => {
