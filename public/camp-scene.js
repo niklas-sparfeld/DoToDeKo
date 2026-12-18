@@ -8,6 +8,30 @@ import { RIFLE } from './rifle.js'
 
 const colors = [0x22e7ce, 0xff5142]
 const timber = 0x825032, iron = 0x344055, brass = 0xffbc53
+// A shot Rifleman recoils, topples onto one side, bounces once and fades.
+// Ages are simulation ticks (20 Hz) from the recorded death.
+export const DEATH_TICKS = 30
+const DEATH_FALL = 12, DEATH_BOUNCE = 5, DEATH_FADE = 8, DEATH_SIDE = 0.635
+export function deathPose(age, side = 1) {
+  if (!(age >= 0) || age >= DEATH_TICKS) return null
+  const fall = Math.min(1, age / DEATH_FALL)
+  let angle = 1.5 * fall * fall
+  let hop = 0
+  if (age > DEATH_FALL) {
+    const bounce = Math.min(1, (age - DEATH_FALL) / DEATH_BOUNCE)
+    angle += Math.sin(bounce * Math.PI) * 0.07
+    hop = Math.sin(bounce * Math.PI) * 0.14
+  }
+  const recoil = age < 4 ? 0.18 * (1 - age / 4) : 0
+  const fadeStart = DEATH_TICKS - DEATH_FADE
+  const alpha = age <= fadeStart ? 1 : Math.max(0, 1 - (age - fadeStart) / DEATH_FADE)
+  return {
+    angle: side * angle,
+    lift: DEATH_SIDE * Math.sin(Math.min(1.5, angle)) + hop,
+    recoil,
+    alpha,
+  }
+}
 function geometry(build) {
   const batch = new Batch()
   build((x, y, z, w, h, d, color) => batch.box(x * 32, y * 32, z * 32, w * 32, h * 32, d * 32, color))
@@ -148,6 +172,15 @@ export function rangerView(scene, lit, effects) {
   const dustMat = [0.6, 0.4, 0.2].map(opacity =>
     new T.MeshBasicMaterial({ color: 0xd7b98f, transparent: true, opacity, depthWrite: false, fog: false }))
   const flashMat = new T.MeshBasicMaterial({ color: 0xffedb0, transparent: true, opacity: 0.95, depthWrite: false, blending: T.AdditiveBlending, fog: false })
+  const deathMats = new Map()
+  function deathMat(alpha) {
+    if (alpha >= 0.999) return lit
+    const step = Math.max(0.2, Math.min(0.8, Math.round(alpha * 5) / 5))
+    if (!deathMats.has(step)) deathMats.set(step, new T.MeshLambertMaterial({
+      vertexColors: true, transparent: true, opacity: step,
+    }))
+    return deathMats.get(step)
+  }
   function streak(from, to, mat, size) {
     const v = to.clone().sub(from)
     if (v.lengthSq() < 1e-8) return
@@ -267,7 +300,33 @@ export function rangerView(scene, lit, effects) {
         put(pixel, paint(0xfff4c7), f.a, head + 0.06, f.b, 0.04, 0.04, 0.04)
       }
     }
-    // Field-kit mines and signal flares share the same first-person and
+    // A fallen rifleman's body stays where the shot landed and plays its
+    // topple before fading, sharing the between-snapshot timebase.
+    for (const d of c.deaths ?? []) {
+      if (!Number.isFinite(d.a) || !Number.isFinite(d.b) || !Number.isFinite(d.time)) continue
+      if (pov && d.player && d.player === pov.actor?.player) continue
+      const age = (c.time ?? 0) - d.time
+      const side = (d.slot ?? 0) & 1 ? -1 : 1
+      const pose = deathPose(age, side)
+      if (!pose) continue
+      const floor = Number.isFinite(d.z) ? d.z : 0
+      const body = put(men[d.team === 1 ? 1 : 0], deathMat(pose.alpha), d.a,
+        floor + pose.lift * scale, d.b, scale, scale * (d.crouch ? 0.8 : 1), scale)
+      body.rotation.set(pose.recoil, -(d.yaw ?? 0), pose.angle, 'YXZ')
+      if (age >= 10 && age <= 20) {
+        const k = (age - 10) / 10
+        const dust = dustMat[Math.min(2, Math.floor(k * 3))]
+        const spread = 0.28 + k * 0.5
+        for (let i = 0; i < 6; i++) {
+          const ang = i * Math.PI / 3 + d.a * 1.7
+          const r = spread * (0.65 + 0.35 * (i % 2))
+          cube(dust, d.a + Math.cos(ang) * r,
+            floor + 0.06 + k * (0.18 + (i % 3) * 0.06),
+            d.b + Math.sin(ang) * r, 0.12 * (1 - k) + 0.025)
+        }
+      }
+    }
+    // Field-kit mines and grenades share the same first-person and
     // overhead rendering path.
     for (const m of c.mines ?? []) {
       const z = m.z ?? 0
@@ -280,20 +339,27 @@ export function rangerView(scene, lit, effects) {
         put(ring, paint(0x51e8ce), m.a, z + 0.02, m.b, pulse, pulse, 1).rotation.x = -Math.PI / 2
       }
     }
-    for (const fl of c.flares ?? []) {
-      const z = Number.isFinite(fl.z) ? fl.z : (fl.target?.z ?? 0)
-      put(pixel, paint(0xffb347), fl.a, z, fl.b, 0.24, 0.24, 0.24)
-      put(pixel, paint(0xfff4c7), fl.a, z, fl.b, 0.12, 0.12, 0.12)
+    for (const gr of c.grenades ?? []) {
+      const z = (Number.isFinite(gr.z) ? gr.z : 0) + 0.09
+      const team = colors[gr.team ?? 0]
+      const blink = ((gr.fuse ?? 0) % 5) < 2 ? 0xfff2a6 : 0xff8b4a
+      put(pixel, paint(0x343d4a), gr.a, z, gr.b, 0.17, 0.2, 0.17)
+      put(pixel, paint(team), gr.a, z + 0.01, gr.b, 0.18, 0.055, 0.18)
+      put(pixel, paint(0xffd47a), gr.a, z + 0.13, gr.b, 0.075, 0.055, 0.075)
+      put(pixel, paint(blink), gr.a + 0.03, z + 0.17, gr.b, 0.045, 0.045, 0.045)
     }
-    for (const b of c.flareBursts ?? []) {
+    for (const b of c.grenadeBursts ?? []) {
       const k = Math.max(0, Math.min(1, (b.life ?? 0) / 8))
-      const r = 0.5 + (1 - k) * 2.7
+      const max = b.radius ?? 3.2
+      const r = max * (0.25 + (1 - k) * 0.75)
       const z = (b.z ?? 0) + 0.06
-      put(ring, paint(0xffd166), b.a, z, b.b, r, r, 1).rotation.x = -Math.PI / 2
-      for (let i = 0; i < 5; i++) {
-        const ang = i * 1.2566 + (b.a + b.b)
-        put(pixel, paint(0xfff0b0), b.a + Math.cos(ang) * r * 0.36, z + 0.1 + k * 0.24,
-          b.b + Math.sin(ang) * r * 0.36, 0.06 + k * 0.04, 0.06 + k * 0.04, 0.06 + k * 0.04)
+      put(ring, paint(0xff9d45), b.a, z, b.b, r, r, 1).rotation.x = -Math.PI / 2
+      put(ring, paint(0xffe9a8), b.a, z + 0.02, b.b, r * 0.62, r * 0.62, 1).rotation.x = -Math.PI / 2
+      for (let i = 0; i < 7; i++) {
+        const ang = i * 0.8976 + (b.a + b.b)
+        const lift = 0.12 + k * 0.42 + (i % 2) * 0.12
+        put(pixel, paint(i % 2 ? 0xffc45c : 0xfff0b0), b.a + Math.cos(ang) * r * 0.42, z + lift,
+          b.b + Math.sin(ang) * r * 0.42, 0.07 + k * 0.05, 0.07 + k * 0.05, 0.07 + k * 0.05)
       }
     }
     // Rifle tracers: bright core with a warm halo, flying from muzzle to impact.

@@ -220,7 +220,7 @@ export function buildJobs(suiteName = 'standard', overrides = {}) {
         kind: 'camp',
         mode: 'camp', seed, strategy: 'camp-ai',
         policy: {},
-        maxTicks: 5000,
+        maxTicks: 12000,
       })
       // One bot-controlled ranger on each side equalizes the player damage and
       // cooldown advantage so the camp scenario also measures team/side balance.
@@ -230,7 +230,7 @@ export function buildJobs(suiteName = 'standard', overrides = {}) {
         mode: 'camp', seed, strategy: 'camp-ai-even',
         players: [{ seat: 1 }, { seat: 2 }],
         policy: {},
-        maxTicks: 5000,
+        maxTicks: 12000,
       })
     }
   }

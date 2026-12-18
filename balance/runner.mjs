@@ -44,7 +44,7 @@ function capturePre(g) {
     found: (g.exploration?.found ?? []).map(entry => entry.treasure),
     towers: g.towers.map((t) => ({ i: t.i, type: t.type, level: t.level, spent: t.spent ?? 0 })),
     party: partySummary(g.party),
-    camp: g.camp ? { winner: g.camp.winner, score: [...g.camp.score], time: g.camp.time } : null,
+    camp: g.camp ? { winner: g.camp.winner, tickets: [...g.camp.tickets], time: g.camp.time } : null,
   }
 }
 
@@ -90,7 +90,7 @@ function defaultTicks(job) {
   if (job.maxTicks) return job.maxTicks
   switch (job.mode) {
     case 'ruins': return 25000
-    case 'camp': return 5000
+    case 'camp': return 12000
     case 'journey': return 12000 * (job.frontiers ?? 5) + 10000
     default: return 6000 * (job.waves ?? 4) + 2000
   }
@@ -173,7 +173,7 @@ export function runMatch(job) {
         party: pre.party.map((p) => ({ player: p.player, type: p.type, level: p.level })),
         found: (g.exploration?.found ?? []).map(entry => entry.treasure),
         camp: pre.area === 'camp'
-          ? (pre.camp ? { ...pre.camp, score: [...pre.camp.score] } : null)
+          ? (pre.camp ? { ...pre.camp, tickets: [...pre.camp.tickets] } : null)
           : null,
       })
       areaStartTick = tick
@@ -199,7 +199,7 @@ export function runMatch(job) {
       }
     } else if (mode === 'camp') {
       if (g.camp?.winner != null) {
-        campResult = { winner: g.camp.winner, score: [...g.camp.score], time: g.camp.time }
+        campResult = { winner: g.camp.winner, tickets: [...g.camp.tickets], time: g.camp.time }
         outcome = g.camp.winner === 0 ? 'win' : 'loss'
         break
       }
@@ -244,7 +244,7 @@ export function runMatch(job) {
   const final = endPre ?? capturePre(g)
   const finalTowers = final.towers
   const finalParty = final.party
-  const finalCamp = campResult ?? (g.camp ? { winner: g.camp.winner, score: [...g.camp.score], time: g.camp.time } : null)
+  const finalCamp = campResult ?? (g.camp ? { winner: g.camp.winner, tickets: [...g.camp.tickets], time: g.camp.time } : null)
   const reached = {
     frontier: final.frontier,
     area: final.area,
@@ -255,7 +255,7 @@ export function runMatch(job) {
   if (mode === 'camp' || final.area === 'camp') {
     if (finalCamp) {
       reached.campWinner = finalCamp.winner
-      reached.campScore = [...finalCamp.score]
+      reached.campTickets = [...finalCamp.tickets]
       reached.campTime = finalCamp.time
     }
   }
@@ -287,7 +287,7 @@ export function runMatch(job) {
     found: final.found,
     waves,
     areas,
-    camp: finalCamp ? { ...finalCamp, score: [...finalCamp.score] } : null,
+    camp: finalCamp ? { ...finalCamp, tickets: [...finalCamp.tickets] } : null,
     bots: bots.length,
     contributions: contributionSummary(g),
   }
@@ -352,8 +352,8 @@ export function aggregate(runs) {
       const team0Wins = group.filter((r) => (r.camp?.winner ?? r.reached.campWinner) === 0).length
       entry.campTeam0Wins = team0Wins
       entry.meanCampTime = round(mean(group.filter((r) => r.camp).map((r) => r.camp.time)), 1)
-      const diff = group.filter((r) => r.camp).map((r) => r.camp.score[0] - r.camp.score[1])
-      entry.meanCampScoreDiff = round(mean(diff), 1)
+      const diff = group.filter((r) => r.camp).map((r) => r.camp.tickets[0] - r.camp.tickets[1])
+      entry.meanCampTicketDiff = round(mean(diff), 1)
     }
     summary[key] = entry
   }

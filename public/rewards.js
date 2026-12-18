@@ -3,12 +3,15 @@ import { cleanLane } from './lane.js'
 import { position } from './world.js'
 import { halt } from './units.js'
 import { creditKill } from './stats.js'
+import { recordDeath } from './camp-map.js'
 
 // Remove dead units and pay out their gold and hero XP.
 export function reap(g) {
   if (g.area === 'ruins') return cleanLane(g)
   g.units = g.units.filter((u) => {
     if (u.hp > 0) return true
+    if (g.light && u.task === 'bearer')
+      recordDeath(g.light.deaths ??= [], u, g.light.time ?? g.tick, u.killedBy?.zone)
     for (const h of g.party) if (h.target === u.id) halt(h)
     if (u.unpaid) return false
     creditKill(g, u, u.killedBy)

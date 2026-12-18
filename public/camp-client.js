@@ -1,4 +1,4 @@
-import { capture, radius, flags, flagOwner, contested, eyeOf } from './camp-map.js'
+import { capture, radius, flags, flagOwner, contested, controlledFlags, eyeOf, ticketStart } from './camp-map.js'
 import { drawCampMinimap } from './camp-minimap.js'
 import { pingColor } from './ping.js'
 import { H, WOODS, worldCell } from './world.js'
@@ -24,6 +24,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
   const pointerHint = $('pointerHint')
   const weaponHud = $('weaponHud')
   const objectivePanel = $('objectives')
+  const ticketBoard = $('ticketBoard')
   const markers = flags.map(flag => {
     const marker = document.createElement('div')
     const label = document.createElement('strong')
@@ -82,7 +83,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
   function castSkill(slot) {
     if (!playing() || app.g.phase !== 'play' || !me) return
     if (slot === 0 && !((me.mineCharges ?? 0) > 0)) return
-    if (slot === 1 && (me.flareCool ?? 0) > 0) return
+    if (slot === 1 && (me.grenadeCool ?? 0) > 0) return
     send('rangerSkill', null, { slot, yaw, pitch })
   }
   function unlockKeyboard() {
@@ -300,6 +301,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
       release()
       if (document.fullscreenElement) document.exitFullscreen?.()?.catch?.(() => {})
       if (objectivePanel) objectivePanel.hidden = true
+      if (ticketBoard) ticketBoard.hidden = true
       $('campCard').hidden = true
       me = null
       syncPointerHint()
@@ -332,12 +334,52 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
       pingButton.title = 'Ping a spot · Alt+F then click'
     }
     panel.classList.toggle('playing', !!playing())
+    if (ticketBoard) {
+      ticketBoard.hidden = !camp
+      if (camp) {
+        const raw = Array.isArray(camp.tickets) ? camp.tickets : [ticketStart, ticketStart]
+        const values = raw.map(v => Math.max(0, Math.min(ticketStart, Math.ceil(Number.isFinite(v) ? v : ticketStart))))
+        const held = controlledFlags(camp)
+        const tealLost = over ? 0 : held[1]
+        const redLost = over ? 0 : held[0]
+        const lead = values[0] === values[1] ? 'even' : values[0] > values[1] ? 'teal' : 'red'
+        ticketBoard.dataset.leading = over ? names[camp.winner].toLowerCase() : lead
+        $('tealTickets').textContent = values[0]
+        $('redTickets').textContent = values[1]
+        $('tealDrain').textContent = tealLost ? '−' + tealLost + '/s' : '—'
+        $('redDrain').textContent = redLost ? '−' + redLost + '/s' : '—'
+        const tealDrainEl = $('tealDrain'), redDrainEl = $('redDrain')
+        if (tealDrainEl) tealDrainEl.title = tealLost
+          ? held[1] + ' red-held flag' + (held[1] === 1 ? '' : 's') + ' draining Teal · 1 ticket/s each'
+          : 'No red-held flags draining Teal'
+        if (redDrainEl) redDrainEl.title = redLost
+          ? held[0] + ' teal-held flag' + (held[0] === 1 ? '' : 's') + ' draining Red · 1 ticket/s each'
+          : 'No teal-held flags draining Red'
+        $('ticketLead').textContent = over ? names[camp.winner] + ' wins'
+          : lead === 'even' ? 'Level' : (lead === 'teal' ? 'Teal' : 'Red') + ' +' + Math.abs(values[0] - values[1])
+        $('ticketFlags').textContent = held[0] + '–' + held[1] + ' flags'
+        const tealTrack = $('tealTicketTrack'), redTrack = $('redTicketTrack')
+        const tealFill = $('tealTicketFill'), redFill = $('redTicketFill')
+        if (tealFill) tealFill.style.width = values[0] / ticketStart * 100 + '%'
+        if (redFill) redFill.style.width = values[1] / ticketStart * 100 + '%'
+        for (const [track, value, label] of [[tealTrack, values[0], 'Teal'], [redTrack, values[1], 'Red']]) {
+          if (!track) continue
+          track.setAttribute('aria-valuemax', String(ticketStart))
+          track.setAttribute('aria-valuenow', String(value))
+          track.setAttribute('aria-valuetext', label + ' ' + value + ' tickets left')
+        }
+        ticketBoard.title = 'Tickets count down to 0 · each uncontested held flag drains 1 enemy ticket/s · each death costs 1'
+      }
+    }
     const targets = sites()
     markers.forEach(({ label }, i) => { label.parentElement.hidden = i >= targets.length })
     for (const [i, flag] of targets.entries()) {
       const { status, bar, label } = markers[i]
       const owner = flagOwner(flag)
-      status.textContent = flag.inside && contested(flag) ? 'Contested' : names[owner] ?? (flag.progress ? 'Capturing' : 'Neutral')
+      const drain = camp && !over && owner !== null && !contested(flag)
+      status.textContent = flag.inside && contested(flag) ? 'Contested'
+        : owner !== null ? names[owner] + (drain ? ' −1/s' : '')
+          : (flag.progress ? 'Capturing' : 'Neutral')
       if (!playing()) label.textContent = flag.id ?? flag.name
       label.style.color = ['#51f8d6', '#ff8475'][owner] ?? '#ffedb5'
       bar.style.background = flag.progress > 0 ? '#51f8d6' : '#ff8475'
@@ -380,8 +422,10 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     }
     lastClock = c.time
     if (over) {
-      $('campTitle').textContent = names[c.winner] + ' captured camp'
-      $('orders').textContent = c.score.map(n => (n / 20).toFixed(1) + ' pts').join('   /   ')
+      const tickets = Array.isArray(c.tickets) ? c.tickets : [ticketStart, ticketStart]
+      $('campTitle').textContent = names[c.winner] + ' wins Timberwatch'
+      $('orders').textContent = 'Tickets left · Teal ' + Math.ceil(tickets[0] ?? 0) +
+        ' · Red ' + Math.ceil(tickets[1] ?? 0)
       $('enlist').disabled = !app.online
       $('enlist').textContent = journey ? c.winner ? 'Retry battle' : 'Continue to the Ravine' : 'Play again'
     }

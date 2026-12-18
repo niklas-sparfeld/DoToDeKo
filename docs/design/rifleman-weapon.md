@@ -8,7 +8,7 @@ Playable AK-47 pass for the Rifleman's default first-person weapon. It replaces 
 | --- | --- |
 | Magazine | 30 rounds; reload takes 50 ticks (2.5s), manual **R** or automatic when empty |
 | Fire rate | 1 shot every 2 ticks at 20 Hz (600 RPM) while the trigger is held |
-| Damage | Body 40 (bots/red bearers 17), head ×2.5, legs ×0.7; Watch Flare's +20% still applies afterwards |
+| Damage | Body 40 (bots/red bearers 17), head ×2.5, legs ×0.7 |
 | Hit zones | Vertical hit bands on the same body cylinder: head above 82% of the target's height, legs below 28%, body between |
 | Recoil | Each shot adds a deterministic vertical climb and small horizontal drift, then recovers each tick; crouching reduces the kick |
 | Accuracy | Airborne / running spread 0.07 / 0.05 rad, slow walk 0.018, crouched walk 0.006, steady first shot 0; accumulated recoil blooms every stance and crouching steadies the bloom |

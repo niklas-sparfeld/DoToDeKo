@@ -94,7 +94,7 @@ baseline file.
 | `forest:<N>p:spender` / `ravine:<N>p:spender` (N = 3, 4, 5) | Defense | Three, four or five builders | Every builder spends every available coin immediately |
 | `ruins:<hero>` | Sunken Road | Solo hero | Lane pushing, Rook, vanguards, hero kits |
 | `ruins:team:<hero>` (full/long) | Sunken Road | Builder + hero | Ruin pads, lane towers, repairs, team play |
-| `camp:bot` | Timberwatch practice | Bot ranger | Bot-vs-bot rifle battle duration and score |
+| `camp:bot` | Timberwatch practice | Bot ranger | Bot-vs-bot rifle battle duration and ticket countdown |
 | `camp:even` | Timberwatch practice | Bot ranger per team | Equalized player-controlled rangers on both sides; checks side/team balance |
 | `journey:<hero>` | Journey | Solo role-switching player | Discoveries, exploration finds, defense areas, Sunken Road, Timberwatch and onward cycles |
 
@@ -220,7 +220,7 @@ the JSON report.
 - Per-run `contributions` per seat: role, tower count/investment and
   hero/tower kill totals, including helper `idle: true` seats for role tests.
 - `meanFrontiersCleared` for Journey; `meanCampTime` and
-  `meanCampScoreDiff` for Timberwatch.
+  `meanCampTicketDiff` for Timberwatch.
 - Per-run `waves` (ticks, hearts lost, gold, towers, cleared) and Journey
   `areas` (ticks, hearts/gold, towers, exploration finds, camp result).
 

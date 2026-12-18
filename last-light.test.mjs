@@ -15,7 +15,7 @@ import { walkRoute, routeFor } from './public/pathing.js'
 import { towerLimit, chapter } from './public/expedition.js'
 import { heroStats, rules, structure, waveSize, waveScale } from './public/config.js'
 import { impact, characterDamage } from './public/combat.js'
-import { surface, visible } from './public/camp-map.js'
+import { surface, visible, deathMemory } from './public/camp-map.js'
 
 function command(g, kind, data = {}, player = 1) {
   assert.equal(act(g, { kind, ...data }, undefined, player), undefined)
@@ -795,6 +795,66 @@ test('restoring a Halyards save rebuilds the barricade route', () => {
   const path = yardPath(restored)
   assert.equal(path.at(-1), sectorEnd(restored))
   assert.ok(path.every(i => !walls.has(i)))
+})
+
+test('Halyards and Ferry Bell record fallen Riflemen for the fall animation', () => {
+  for (const depth of [7, 8]) {
+    const g = reach(depth)
+    command(g, 'deploy', { type: 'ranger' })
+    for (const s of g.light.sites) s.progress = 60
+    command(g, 'start')
+    step(g)
+    const s = g.light.sites[0]
+    const [a, b] = siteApproach(g, walkRoute(g), s)
+    stand(g, a + 1, b)
+    g.party[0].z = surface(g, a + 1, b, 0.16)
+    const red = { ...station(cell(a, b, g.width), g.width), task: 'bearer', goal: s.name, hp: 2, max: 42, type: 'guard', id: ++g.serial }
+    g.units.push(red)
+    const input = { yaw: -Math.PI / 2, pitch: 0, forward: 0, right: 0, fire: true }
+    command(g, 'campInput', { input })
+    step(g)
+    assert.equal(g.units.includes(red), false)
+    const death = g.light.deaths.find(d => d.team === 1 && d.time === g.light.time)
+    assert.ok(death, 'depth ' + depth + ' records the red bearer death')
+    assert.ok(Math.hypot(death.a - a, death.b - b) < 0.01)
+    assert.ok(Number.isFinite(death.z) && Number.isFinite(death.yaw))
+    assert.equal(death.zone, 'body')
+    tick(g, deathMemory)
+    assert.equal(g.light.deaths.some(d => d === death), false)
+  }
+})
+
+test('red rifle fire records a fallen teal Rifleman for the fall animation', () => {
+  const g = reach(7)
+  command(g, 'deploy', { type: 'ranger' })
+  for (const s of g.light.sites) s.progress = 60
+  command(g, 'start')
+  step(g)
+  const s = g.light.sites[0]
+  const [a, b] = siteApproach(g, walkRoute(g), s)
+  stand(g, a + 1, b)
+  g.party[0].z = surface(g, a + 1, b, 0.16)
+  g.party[0].hp = 1
+  const red = { ...station(cell(a, b, g.width), g.width), task: 'bearer', goal: s.name, hp: 1000, max: 1000, type: 'guard', id: ++g.serial }
+  g.units.push(red)
+  step(g)
+  assert.equal(g.party[0].hp, 0)
+  const death = g.light.deaths.find(d => d.team === 0 && d.time === g.light.time)
+  assert.ok(death)
+  assert.equal(death.player, g.party[0].player)
+  assert.ok(Math.hypot(death.a - (a + 1), death.b - b) < 0.01)
+})
+
+test('mixed Rifleman saves restore without light death records', () => {
+  const g = reach(7)
+  command(g, 'deploy', { type: 'ranger' })
+  command(g, 'start')
+  step(g)
+  const raw = JSON.parse(JSON.stringify(snapshotState(g).game))
+  delete raw.light.deaths
+  const restored = {}
+  assert.equal(restoreState(restored, { game: raw, checkpoint: null }), true)
+  assert.deepEqual(restored.light.deaths, [])
 })
 
 test('rune corners stop grounded Riflemen, sight and rifle fire while the centre stays clear', () => {

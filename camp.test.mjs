@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, depart, step, snapshotState, restoreState } from './public/game.js'
 import {
-  capture, target, respawnTicks, flags, flagOwner, contested, surface,
+  capture, ticketStart, bleedTicks, deathTicket, respawnTicks, flags, flagOwner, contested, controlledFlags, surface,
   rifleRadius, crouchEye, contactMemory, deathMemory,
 } from './public/camp-map.js'
 import { onward, retreat } from './public/state.js'
@@ -27,7 +27,8 @@ test('Timberwatch waits for the first rifleman before the battle starts', () => 
   step(g)
   assert.equal(g.phase, 'plan')
   assert.equal(g.camp.time, 0)
-  assert.deepEqual(g.camp.score, [0, 0])
+  assert.deepEqual(g.camp.tickets, [ticketStart, ticketStart])
+  assert.deepEqual(g.camp.bleed, [0, 0])
   assert.equal(act(g, { kind: 'deploy', type: 'ranger' }, 1), undefined)
   assert.equal(g.phase, 'play')
   step(g)
@@ -106,30 +107,33 @@ test('camp commands are seat-bound, expire and respect pause, cover and respawns
   assert.deepEqual([b.a, b.b], [5, 10])
 })
 
-test('the wider camp has three flags that capture, contest, flip and score independently', () => {
+test('the wider camp has three flags that capture, contest, flip and drain tickets independently', () => {
   const g = battle(10), c = g.camp, [a, b, teal2, red2] = g.party
   assert.equal(g.width, 2 * W)
   assert.deepEqual(g.blocks, [1, 1])
   assert.equal(sectorWidth(g), 2 * W)
   assert.deepEqual(c.flags.map(f => f.id), ['A', 'B', 'C'])
   assert.ok(c.flags.some(f => f.a < W) && c.flags.some(f => f.a >= W))
-  // Teal captures A. A red ranger arriving freezes scoring while they tie.
+  // Teal captures A: each uncontested second drains one red ticket.
   Object.assign(a, { a: flags[0].a, b: flags[0].b })
   ticks(g, capture)
   assert.equal(flagOwner(c.flags[0]), 0)
-  assert.ok(c.score[0] >= 1)
-  const scored = c.score[0]
+  assert.equal(c.bleed[1], 1)
+  ticks(g, bleedTicks - 1)
+  assert.deepEqual(c.tickets, [ticketStart, ticketStart - 1])
+  assert.equal(c.bleed[1], 0)
+  // A red ranger arriving freezes the drain while the ring is contested.
   Object.assign(b, { a: flags[0].a, b: flags[0].b })
   ticks(g, 30)
   assert.ok(contested(c.flags[0]))
-  assert.deepEqual(c.score, [scored, 0])
-  // Red leaves for C: teal resumes scoring on A while red captures C.
+  assert.deepEqual(c.tickets, [ticketStart, ticketStart - 1])
+  // Red leaves for C: teal resumes draining on A while red captures C.
   Object.assign(b, { a: flags[2].a, b: flags[2].b })
   ticks(g, 5)
-  assert.equal(c.score[0], scored + 5)
+  assert.equal(c.bleed[1], 5)
   ticks(g, capture)
   assert.equal(flagOwner(c.flags[2]), 1)
-  assert.ok(c.score[1] > 0)
+  assert.ok(c.tickets[1] < ticketStart - 1)
   // A teal-held flag decays through neutral before red takes it.
   Object.assign(teal2, { a: flags[1].a, b: flags[1].b })
   ticks(g, capture)
@@ -141,32 +145,43 @@ test('the wider camp has three flags that capture, contest, flip and score indep
   assert.equal(flagOwner(c.flags[1]), null)
   ticks(g, capture)
   assert.equal(flagOwner(c.flags[1]), 1)
+  assert.deepEqual(controlledFlags(c), [1, 2])
 })
 
-test('a tied score waits for the next lead and replay resets all three flags', () => {
+test('a tied ticket race waits for the next flag lead and replay resets the countdown', () => {
   const g = battle(10), c = g.camp, [a, ...rest] = g.party
   for (const f of rest) Object.assign(f, { a: 2, b: 10 })
-  for (const flag of c.flags) flag.progress = 0
+  for (const flag of c.flags) { flag.progress = 0; flag.inside = [0, 0] }
   Object.assign(a, { a: flags[0].a, b: flags[0].b })
   c.flags[0].progress = capture
   c.flags[2].progress = -capture
-  c.score = [target - 1, target - 1]
+  c.tickets = [0, 0]
   step(g)
-  assert.deepEqual(c.score, [target, target])
   assert.equal(c.winner, null)
-  step(g)
-  assert.deepEqual(c.score, [target + 1, target + 1])
-  assert.equal(c.winner, null)
-  // Losing a red flag breaks the tie on the next tick.
+  // Losing a red flag breaks the tied pools on the next tick.
   c.flags[2].progress = 0
   step(g)
-  assert.ok(c.score[0] > c.score[1])
   assert.equal(c.winner, 0)
   act(g, { kind: 'finishCamp' })
   assert.equal(g.camp.winner, null)
-  assert.deepEqual(g.camp.score, [0, 0])
+  assert.deepEqual(g.camp.tickets, [ticketStart, ticketStart])
+  assert.deepEqual(g.camp.bleed, [0, 0])
   assert.ok(g.camp.flags.every(f => f.progress === 0 && f.inside[0] === 0 && f.inside[1] === 0))
   assert.equal(g.party.length, 0)
+})
+
+test('each death costs its team a ticket and drains the pool like Battlefield', () => {
+  const g = battle(10), c = g.camp, [a, b] = g.party
+  Object.assign(a, { a: 20, b: 10 })
+  Object.assign(b, { a: 16, b: 10 })
+  const send = options => act(g, { kind: 'campInput', input: { ...input, ...options } })
+  // A controlled burst of body shots kills the enemy rifleman.
+  for (let i = 0; i < 200 && b.hp > 0; i++) {
+    if (i % 9 === 0) send({ fire: true })
+    step(g)
+  }
+  assert.equal(b.hp, 0)
+  assert.equal(c.tickets[1], ticketStart - deathTicket)
 })
 
 test('older camp saves migrate to the wider three-flag battlefield', () => {
@@ -189,13 +204,26 @@ test('older camp saves migrate to the wider three-flag battlefield', () => {
   assert.equal(act(restored, { kind: 'deploy', type: 'ranger' }), undefined)
 })
 
+test('old score saves convert to Battlefield ticket pools', () => {
+  const before = battle(1)
+  const raw = JSON.parse(JSON.stringify(snapshotState(before).game))
+  raw.camp.score = [600, 300]
+  delete raw.camp.tickets
+  delete raw.camp.bleed
+  const restored = fresh()
+  assert.equal(restoreState(restored, { game: raw, checkpoint: null }), true)
+  assert.equal(restored.camp.score, undefined)
+  assert.deepEqual(restored.camp.tickets, [150, 225])
+  assert.deepEqual(restored.camp.bleed, [0, 0])
+})
+
 test('solo battle is deterministic across a saved game and bots can win', () => {
   const g = battle()
   ticks(g, 150)
   const restored = fresh()
   assert.ok(restoreState(restored, JSON.parse(JSON.stringify(snapshotState(g)))))
-  ticks(g, 1800)
-  ticks(restored, 1800)
+  ticks(g, 6000)
+  ticks(restored, 6000)
   assert.deepEqual(g.camp, restored.camp)
   assert.equal(g.camp.winner, 1)
 })
@@ -415,21 +443,22 @@ test('the Ranger can cross into the siege sector and Timberwatch remains after v
   assert.equal(areaOf(g, sectorStart(g, 4)), 'ruins')
 })
 
-test('red taking the last flag ends Timberwatch immediately, teal must still earn points', () => {
+test('holding all three flags drains faster but does not end Timberwatch instantly', () => {
   const g = battle(10)
   const c = g.camp
-  for (const f of c.flags) f.progress = capture
+  for (const f of g.party) if (f.team === 0) Object.assign(f, { a: 2, b: 10 })
+  for (const f of c.flags) { f.progress = -capture; f.inside = [0, 0] }
   step(g)
   assert.equal(c.winner, null)
-  assert.equal(c.score[0], 3)
-  for (const f of c.flags) f.progress = -capture
-  c.flags[0].progress++
-  step(g)
+  assert.equal(c.bleed[0], 3)
+  ticks(g, 7)
+  assert.equal(c.tickets[0], ticketStart - 1)
+  assert.equal(c.tickets[1], ticketStart)
   assert.equal(c.winner, null)
-  Object.assign(g.party[1], { a: flags[0].a, b: flags[0].b })
-  step(g)
+  c.tickets = [1, ticketStart]
+  c.bleed = [0, 0]
+  ticks(g, 7)
   assert.equal(c.winner, 1)
-  assert.ok(c.score[1] < target)
 })
 
 test('a Rifleman can jump onto the stepped tent roof but cannot walk through its eaves', () => {
@@ -447,6 +476,32 @@ test('a Rifleman can jump onto the stepped tent roof but cannot walk through its
   assert.ok(f.b < 6.5 && f.b > 5)
   assert.ok(f.grounded)
   assert.ok(f.z > 0.6 && f.z < 1.5)
+})
+
+test('Rifleman deaths record their pose and old camp saves gain the fields', () => {
+  const g = battle(10), c = g.camp
+  const [me, enemy] = g.party
+  Object.assign(me, { a: 20, b: 10 })
+  Object.assign(enemy, { a: 16, b: 10 })
+  const send = input => act(g, { kind: 'campInput', input: { ...input, yaw: -Math.PI / 2, pitch: 0, right: 0 } })
+  for (let i = 0; i < 200 && enemy.hp > 0; i++) {
+    if (i % 9 === 0) send({ fire: true, forward: 0 })
+    step(g)
+  }
+  assert.equal(enemy.hp, 0)
+  const death = c.deaths.find(d => d.team === 1 && d.time === c.time)
+  assert.ok(death)
+  assert.equal(death.slot, enemy.slot)
+  assert.equal(death.crouch, enemy.crouch)
+  assert.ok(Math.abs(death.z - enemy.z) < 1e-9)
+  assert.ok(Number.isFinite(death.yaw))
+  assert.ok(Number.isFinite(death.a) && Number.isFinite(death.b))
+  // Old records without the extra pose fields still read safely.
+  const raw = JSON.parse(JSON.stringify(snapshotState(g).game))
+  raw.camp.deaths = [{ a: 3, b: 4, team: 1, slot: 2, time: 1 }]
+  const restored = fresh()
+  assert.equal(restoreState(restored, { game: raw, checkpoint: null }), true)
+  assert.deepEqual(restored.camp.deaths, raw.camp.deaths)
 })
 
 test('releasing crouch under a low branch waits for standing clearance', () => {

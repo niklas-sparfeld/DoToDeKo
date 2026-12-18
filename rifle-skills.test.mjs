@@ -6,10 +6,9 @@ import { act } from './tests/helpers.mjs'
 import { cell, W, sectorStart, sectorEnd, x, y } from './public/world.js'
 import { station } from './public/units.js'
 import { topAt } from './public/voxel-world.js'
-import { eyeOf, rifleRadius, surface } from './public/camp-map.js'
+import { rifleRadius, surface } from './public/camp-map.js'
 import { stepLength } from './public/pathing.js'
 import { waveSize } from './public/config.js'
-import { vulnFactor } from './public/combat.js'
 import { RIFLE_SKILLS } from './public/rifle-skills.js'
 
 const input = { yaw: -Math.PI / 2, pitch: 0, forward: 0, right: 0, fire: false }
@@ -25,13 +24,6 @@ function placeFighter(g, f, a, b, extra = {}) {
 }
 function skill(g, player, slot, yaw = 0, pitch = 0) {
   return act(g, { kind: 'rangerSkill', slot, yaw, pitch }, player)
-}
-function aimAt(g, from, toA, toB, height = 0.05) {
-  const da = toA - from.a, db = toB - from.b, d = Math.hypot(da, db)
-  const yaw = Math.atan2(da / d, -db / d)
-  const eye = from.z + eyeOf({ crouch: false })
-  const pitch = Math.atan((height - eye) / d)
-  return { yaw, pitch }
 }
 function road(g) {
   const out = [sectorStart(g)]
@@ -102,57 +94,113 @@ test('Trip Mine push respects cover and uses the normal mark multiplier', () => 
   assert.ok(enemy.a > 18.4 && enemy.a < 18.95, 'the camp crate stops the push')
 })
 
-test('Watch Flare lands after its flight, retains marks behind cover and boosts rifle damage', () => {
+test('Watch Grenade throws along the crosshair, bounces and explodes on its fuse', () => {
+  const g = battle(), [actor] = g.party
+  placeFighter(g, actor, 19.25, 7)
+  assert.equal(skill(g, 1, 1, -Math.PI / 2, 0), undefined)
+  assert.equal(actor.grenadeCool, RIFLE_SKILLS.grenade.cooldown)
+  assert.equal(g.camp.grenades.length, 1)
+  assert.equal(skill(g, 1, 1, -Math.PI / 2, 0), 'Watch Grenade recharging')
+  const grenade = g.camp.grenades[0]
+  assert.ok(grenade.va < 0, 'thrown toward the crosshair')
+  ticks(g, 2)
+  assert.ok(grenade.va > 0, 'the camp crate bounces it back')
+  assert.ok(grenade.a > 18.5, 'it never crosses the crate')
+  ticks(g, RIFLE_SKILLS.grenade.fuse - 2)
+  assert.equal(g.camp.grenades.length, 0)
+  assert.equal(g.camp.grenadeBursts.length, 1)
+})
+
+test('Watch Grenade accepts a sky aim without a ground raycast', () => {
+  const g = battle(), [actor] = g.party
+  placeFighter(g, actor, 20, 10)
+  assert.equal(skill(g, 1, 1, -Math.PI / 2, 1.3), undefined)
+  assert.equal(actor.grenadeCool, RIFLE_SKILLS.grenade.cooldown)
+  const grenade = g.camp.grenades[0]
+  assert.ok(grenade.vz > 0.4)
+  const startZ = grenade.z
+  ticks(g, 5)
+  assert.ok(grenade.z > startZ)
+  ticks(g, RIFLE_SKILLS.grenade.fuse - 5)
+  assert.equal(g.camp.grenades.length, 0)
+  assert.equal(g.camp.grenadeBursts.length, 1)
+})
+
+test('Watch Grenade damages exposed hostiles, spares allies and is blocked by cover', () => {
+  {
+    const g = battle(), [actor] = g.party
+    const enemy = g.party.find(f => f.team !== actor.team)
+    const ally = g.party.find(f => f !== actor && f.team === actor.team)
+    placeFighter(g, actor, 20, 10)
+    placeFighter(g, enemy, 17.5, 10)
+    placeFighter(g, ally, 17.5, 10.4)
+    assert.equal(skill(g, 1, 1, -Math.PI / 2, -1.3), undefined)
+    ticks(g, RIFLE_SKILLS.grenade.fuse)
+    const burst = g.camp.grenadeBursts[0]
+    assert.ok(Math.hypot(enemy.a - burst.a, enemy.b - burst.b) < RIFLE_SKILLS.grenade.radius)
+    assert.equal(enemy.hp, 100 - RIFLE_SKILLS.grenade.damage)
+    assert.equal(ally.hp, 100)
+    assert.equal(actor.hp, 100)
+  }
+  {
+    const g = battle(), [actor] = g.party
+    const enemy = g.party.find(f => f.team !== actor.team)
+    placeFighter(g, actor, 19.25, 7)
+    placeFighter(g, enemy, 17.5, 7)
+    assert.equal(skill(g, 1, 1, -Math.PI / 2, 0), undefined)
+    ticks(g, RIFLE_SKILLS.grenade.fuse)
+    const burst = g.camp.grenadeBursts[0]
+    assert.ok(Math.hypot(enemy.a - burst.a, enemy.b - burst.b) < RIFLE_SKILLS.grenade.radius)
+    assert.equal(enemy.hp, 100, 'the camp crate shields the fighter behind it')
+  }
+})
+
+test('Watch Grenade kills credit the thrower and post a grenade kill notice', () => {
   const g = battle(), [actor] = g.party
   const enemy = g.party.find(f => f.team !== actor.team)
   placeFighter(g, actor, 20, 10)
-  placeFighter(g, enemy, 16, 10)
-  const { yaw, pitch } = aimAt(g, actor, enemy.a, enemy.b)
-  assert.equal(skill(g, 1, 1, yaw, pitch), undefined)
-  assert.equal(actor.flareCool, RIFLE_SKILLS.flare.cooldown)
-  assert.equal(g.camp.flares.length, 1)
-  assert.equal(skill(g, 1, 1, yaw, pitch), 'Watch Flare recharging')
-  ticks(g, RIFLE_SKILLS.flare.travel)
-  assert.equal(g.camp.flares.length, 0)
-  assert.equal(enemy.markTicks, RIFLE_SKILLS.flare.mark)
-  assert.equal(enemy.markTeam, actor.team)
-  assert.equal(g.camp.flareBursts.length, 1)
-  // 40 damage becomes 48, so a full-health human still needs three shots.
-  const before = enemy.hp
-  act(g, { kind: 'campInput', input: { ...input, yaw: -Math.PI / 2, fire: true } }, 1)
-  step(g)
-  assert.equal(enemy.hp, before - 48)
-  // The marked enemy stays on the minimap intel even far out of sight.
-  placeFighter(g, enemy, 5, 10)
-  step(g)
-  const contact = g.camp.intel.find(e => e.team === actor.team && e.slot === enemy.slot)
-  assert.ok(contact && contact.marked)
-  // Mark expires after six seconds of play.
-  ticks(g, RIFLE_SKILLS.flare.mark)
-  assert.equal(enemy.markTicks, 0)
-  // A shot at the sky is rejected without spending the cooldown.
-  actor.flareCool = 0
-  placeFighter(g, actor, 20, 10)
-  const sky = skill(g, 1, 1, Math.PI / 2, 1.3)
-  assert.equal(sky, 'Aim at the ground')
-  assert.equal(actor.flareCool, 0)
+  placeFighter(g, enemy, 17.5, 10, { hp: 40 })
+  assert.equal(skill(g, 1, 1, -Math.PI / 2, -1.3), undefined)
+  ticks(g, RIFLE_SKILLS.grenade.fuse)
+  assert.equal(enemy.hp, 0)
+  assert.equal(enemy.respawn, 40)
+  const kill = g.notices.find(n => n.kind === 'kill')
+  assert.equal(kill?.source, 'grenade')
+  assert.equal(kill?.actor, 'Watch Grenade')
 })
 
-test('save and restore preserve mines and flares in flight', () => {
+test('save and restore preserve mines and grenades in flight', () => {
   const g = battle(), [actor] = g.party
   placeFighter(g, actor, 20, 10)
   assert.equal(skill(g, 1, 0), undefined)
-  const { yaw, pitch } = aimAt(g, actor, 16, 10)
-  assert.equal(skill(g, 1, 1, yaw, pitch), undefined)
+  assert.equal(skill(g, 1, 1, -Math.PI / 2, 0.2), undefined)
   ticks(g, 3)
   const copy = fresh()
   assert.ok(restoreState(copy, JSON.parse(JSON.stringify(snapshotState(g)))))
   assert.deepEqual(copy.camp.mines, g.camp.mines)
-  assert.deepEqual(copy.camp.flares, g.camp.flares)
+  assert.deepEqual(copy.camp.grenades, g.camp.grenades)
   ticks(g, 80)
   ticks(copy, 80)
   assert.deepEqual(copy.camp.mines, g.camp.mines)
-  assert.deepEqual(copy.camp.flares, g.camp.flares)
+  assert.deepEqual(copy.camp.grenades, g.camp.grenades)
+  assert.deepEqual(copy.camp.grenadeBursts, g.camp.grenadeBursts)
+})
+
+test('old flare fields migrate to the grenade kit on restore', () => {
+  const g = battle(), [actor] = g.party
+  placeFighter(g, actor, 20, 10)
+  delete actor.grenadeCool
+  actor.flareCool = 123
+  g.camp.flares = [{ ticks: 4 }]
+  g.camp.flareBursts = [{ a: 20, b: 10, z: 0, life: 4, team: 0 }]
+  const restored = fresh()
+  assert.ok(restoreState(restored, JSON.parse(JSON.stringify(snapshotState(g)))))
+  const migrated = restored.party[0]
+  assert.equal(migrated.grenadeCool, 123)
+  assert.equal(migrated.flareCool, undefined)
+  assert.equal(restored.camp.grenades.length, 0)
+  assert.equal(restored.camp.grenadeBursts.length, 0)
+  assert.equal(restored.camp.flares, undefined)
 })
 
 test('Halyards Trip Mine pushes a road marcher two tiles back along its route', () => {
@@ -213,7 +261,7 @@ test('road pushback clamps at the spawn and ignores structures', () => {
   assert.equal(g.light.mines.length, 0)
 })
 
-test('Halyards Watch Flare marks a guard and boosts tower/received damage', () => {
+test('Halyards Watch Grenade damages a guard in its blast', () => {
   const g = reach(7)
   assert.equal(act(g, { kind: 'deploy', type: -1 }, 1), undefined)
   assert.equal(act(g, { kind: 'deploy', type: 'ranger' }, 2), undefined)
@@ -222,17 +270,14 @@ test('Halyards Watch Flare marks a guard and boosts tower/received damage', () =
   g.units = []
   g.spawned = waveSize(g)
   placeFighter(g, ranger, 20, 10, { team: 0, hp: 100, respawn: 0, input: null, crouch: false, slow: false })
-  const u = { id: 9004, i: cell(18, 10, g.width), to: cell(18, 10, g.width), p: 0, type: 'guard', hp: 179, max: 179, attack: 24, pause: 9999 }
+  const u = { id: 9004, i: cell(18.5, 10, g.width), to: cell(18.5, 10, g.width), a: 18.5, b: 10, p: 0, type: 'guard', hp: 179, max: 179, attack: 24, pause: 9999 }
   g.units.push(u)
-  const { yaw, pitch } = aimAt(g, ranger, 18, 10)
-  assert.equal(skill(g, 2, 1, yaw, pitch), undefined)
+  assert.equal(skill(g, 2, 1, -Math.PI / 2, -1.3), undefined)
   const hp = u.hp
-  ticks(g, RIFLE_SKILLS.flare.travel)
-  assert.equal(u.hp, hp, 'the flare itself deals no damage')
-  assert.equal(u.vuln, 20)
-  assert.ok(u.vulnTicks > 0)
-  assert.ok(Math.abs(vulnFactor(u) - 1.2) < 1e-9)
-  assert.equal(g.light.flareBursts.length, 1)
+  ticks(g, RIFLE_SKILLS.grenade.fuse)
+  assert.equal(u.hp, hp - 38, 'the guard armour reduces the 50 physical damage')
+  assert.equal(u.vulnTicks, undefined)
+  assert.equal(g.light.grenadeBursts.length, 1)
 })
 
 test('standard bearers and Ferry Bell lane creeps trigger the same Trip Mine', () => {
@@ -289,17 +334,4 @@ test('standard bearers and Ferry Bell lane creeps trigger the same Trip Mine', (
     assert.ok(u.a <= 11.1 && u.a >= 10.9, 'the lane creep is moved two tiles back')
     assert.equal(u.hp, 16)
   }
-})
-
-test('Watch Flare bursts on a crate without marking a fighter behind it', () => {
-  const g = battle(), [actor] = g.party
-  const enemy = g.party.find(f => f.team !== actor.team)
-  placeFighter(g, actor, 19.25, 7)
-  placeFighter(g, enemy, 17, 7)
-  assert.equal(skill(g, 1, 1, -Math.PI / 2, 0), undefined)
-  const { target } = g.camp.flares[0]
-  assert.ok(target.a >= 18.4 && target.a < 19)
-  assert.ok(Math.hypot(enemy.a-target.a, enemy.b-target.b) < RIFLE_SKILLS.flare.radius)
-  ticks(g, RIFLE_SKILLS.flare.travel)
-  assert.ok(!enemy.markTicks)
 })

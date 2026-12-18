@@ -1,16 +1,15 @@
 import { shutterGoal, winchTicks, waveStep } from './light.js'
 import { rules, waves } from './config.js'
-import { capture, contested, flagOwner, target } from './camp-map.js'
+import { capture, contested, flagOwner, controlledFlags, ticketStart, deathTicket } from './camp-map.js'
 
 export const objectives = {
-  camp: 'Outnumber rivals at A, B or C to capture it. First to 60 points wins. Lose all three flags to red and you lose immediately.',
+  camp: 'Outnumber rivals at A, B or C to capture it. Each flag you hold drains 1 enemy ticket per second, and each death costs ' + deathTicket + '. Empty the enemy pool of ' + ticketStart + ' tickets to win.',
   forest: 'Shape the maze. Keep a route open from the violet portal to the keep.',
   ruins: 'Escort teal creeps. Break both red towers, then the nexus. Builders have just two gold pads.',
   ravine: 'Raiders cut across the ravine floor. Build on the ridges above them.',
 }
 
-export const SCORE_TARGET = Math.round(target / 20)
-const flagPoints = ticks => Math.floor(Math.max(0, ticks ?? 0) / 20)
+export const SCORE_TARGET = ticketStart
 
 function waveInfo(g, endless = false) {
   const total = Math.max(1, waves(g).length)
@@ -81,9 +80,12 @@ function ruinsObjective(g) {
 function campObjective(g) {
   const c = g.camp ?? {}
   const list = Array.isArray(c.flags) ? c.flags : []
-  const score = Array.isArray(c.score) ? c.score : [0, 0]
-  const teal = Math.min(SCORE_TARGET, flagPoints(score[0]))
-  const red = Math.min(SCORE_TARGET, flagPoints(score[1]))
+  const raw = Array.isArray(c.tickets) ? c.tickets : [ticketStart, ticketStart]
+  const teal = Math.max(0, Math.min(ticketStart, Math.ceil(Number.isFinite(raw[0]) ? raw[0] : ticketStart)))
+  const red = Math.max(0, Math.min(ticketStart, Math.ceil(Number.isFinite(raw[1]) ? raw[1] : ticketStart)))
+  const held = controlledFlags(c)
+  const diff = teal - red
+  const lead = diff > 0 ? 'Teal +' + diff : diff < 0 ? 'Red +' + -diff : 'Level'
   const winner = c.winner
   const marks = list.map((flag, index) => {
     const label = flag.id ?? flag.name ?? 'ABC'[index] ?? String(index + 1)
@@ -108,10 +110,11 @@ function campObjective(g) {
     title: g.mode === 'journey' ? 'Hold the courtyard' : 'Capture the flags',
     detail: objectives.camp,
     status: winner === 0 ? 'Teal victory' : winner === 1 ? 'Red victory'
-      : g.phase === 'play' ? 'Battle live' : 'First to ' + SCORE_TARGET,
+      : g.phase === 'play' ? lead + ' · ' + held[0] + '–' + held[1] + ' flags'
+      : ticketStart + ' tickets each',
     scores: [
-      { label: 'Teal', value: teal, max: SCORE_TARGET, tone: 'teal' },
-      { label: 'Red', value: red, max: SCORE_TARGET, tone: 'red' },
+      { label: 'Teal', value: teal, max: SCORE_TARGET, tone: 'teal', remaining: true },
+      { label: 'Red', value: red, max: SCORE_TARGET, tone: 'red', remaining: true },
     ],
     marks,
   }

@@ -13,7 +13,7 @@ export const areas = { camp: 'Timberwatch', forest: 'Mosswood Pass', ruins: 'The
 export { objectives } from './objectives.js'
 
 let objectiveKey = ''
-function renderMeter({ label, value, max }, tone = '') {
+function renderMeter({ label, value, max, remaining }, tone = '') {
   const clamped = Math.max(0, Math.min(max, value))
   const box = document.createElement('div')
   box.className = 'objective-meter' + (tone ? ' ' + tone : '')
@@ -22,7 +22,7 @@ function renderMeter({ label, value, max }, tone = '') {
   const name = document.createElement('span')
   name.textContent = label
   const count = document.createElement('b')
-  count.textContent = clamped + ' / ' + max
+  count.textContent = remaining ? clamped + ' left' : clamped + ' / ' + max
   head.append(name, count)
   const track = document.createElement('div')
   track.className = 'objective-track'
@@ -174,7 +174,7 @@ export function createDraft(app, { send, onDeploy }) {
       ? 'Only the Builder is available here. Heroes join on the Sunken Road.'
       : 'Cards marked Deploy are available to you; Taken, Reserved or Full cards are not.'
     $('deployHint').textContent = g.camp
-      ? '5 vs 5 · Two-second respawn · ' + (g.phase === 'plan' ? 'The battle starts when you deploy' : 'Battle in progress')
+      ? '5 vs 5 · Two-second respawn · ' + (g.phase === 'plan' ? 'The battle starts when you deploy' : 'Run the enemy out of tickets')
       : down
       ? 'Down · Pick a character to start the respawn countdown.'
       : wait
@@ -453,8 +453,8 @@ export function createDraft(app, { send, onDeploy }) {
         }
         const controls = isRanger
           ? matchMedia('(pointer: coarse)').matches
-            ? 'Move with the pad, drag to aim, hold Fire for your AK-47 and tap the ammo panel to reload. Use the skill buttons for Trip Mine and Watch Flare.'
-            : 'WASD move · C or Ctrl crouch · Shift slow · Space jump · Hold Click fire · R reload · Q mine · E flare · H redeploy'
+            ? 'Move with the pad, drag to aim, hold Fire for your AK-47 and tap the ammo panel to reload. Use the skill buttons for Trip Mine and Watch Grenade.'
+            : 'WASD move · C or Ctrl crouch · Shift slow · Space jump · Hold Click fire · R reload · Q mine · E grenade · H redeploy'
           : crewStats.description || (g.discovered === 0 ? 'Investigate the outpost to recover plans' : 'Build, upgrade and repair')
         const detail = isRanger ? controls : crewStats.description || controls
         cards.append(card({

@@ -1,7 +1,7 @@
 import { W, H } from './world.js'
 import { campOpen, topAt } from './voxel-world.js'
 import { rangerHeight, rifleRadius, flagOwner, radius, visible } from './camp-map.js'
-import { ensureRangerKit, botPlaceMine, botLaunchFlare } from './rifle-skills.js'
+import { ensureRangerKit, botPlaceMine, botThrowGrenade } from './rifle-skills.js'
 
 const width = 2 * W
 const distance = (a, b) => Math.hypot(a.a - b.a, a.b - b.b)
@@ -112,12 +112,12 @@ export function botSkills(g, fighters) {
       const pressed = !fighters.some(u => u.team !== f.team && u.hp && distance(f, u) < 3.5)
       if (held && pressed) botPlaceMine(g, f)
     }
-    if (f.flareCool <= 0 && (c.time + f.slot * 13) % 25 === 0) {
+    if (f.grenadeCool <= 0 && (c.time + f.slot * 13) % 25 === 0) {
       const targets = fighters.filter(u =>
         u.hp && u.team !== f.team && distance(f, u) <= 12 && visible(g, f, u))
       if (targets.length >= 2) {
         const target = targets.reduce((a, b) => distance(f, a) <= distance(f, b) ? a : b)
-        botLaunchFlare(g, f, target.a, target.b)
+        botThrowGrenade(g, f, target)
       }
     }
   }

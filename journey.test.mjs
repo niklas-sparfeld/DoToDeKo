@@ -327,7 +327,7 @@ test('fresh Journeys defend the Ravine, maze in Mosswood, defend the Foundry and
   assert.ok(play(g, { kind: 'deploy', type: 0 }))
   assert.equal(play(g, { kind: 'deploy', type: 'ranger' }), undefined)
   const f = g.party[0], c = g.camp
-  for (let n = 0; n < 2500 && c.winner === null; n++) {
+  for (let n = 0; n < 6000 && c.winner === null; n++) {
     const enemy = c.bots
       .filter(u => u.hp && u.team !== f.team)
       .map(u => ({ u, d: Math.hypot(u.a - f.a, u.b - f.b) }))
@@ -337,7 +337,7 @@ test('fresh Journeys defend the Ravine, maze in Mosswood, defend the Foundry and
       command = {
         yaw: Math.atan2(enemy.u.a - f.a, f.b - enemy.u.b),
         pitch: Math.atan2(enemy.u.z - f.z - 0.13, enemy.d),
-        forward: 0, fire: true,
+        forward: 0, fire: n % 24 < 6, crouch: true,
       }
     } else {
       const flag = c.flags[1]

@@ -24,7 +24,7 @@ export const skillIcons = {
   star: '<circle cx="12" cy="12" r="9" fill="#1d1533" stroke="#c7a5ff" stroke-width="2"/><path fill="#fff" d="M12 5l1.8 5.2L19 12l-5.2 1.8L12 19l-1.8-5.2L5 12l5.2-1.8z"/>',
   shatter: '<circle cx="12" cy="12" r="3.4" fill="#fff3b0"/><path fill="#ff9858" d="M12 0l3 7-3-2-3 2zM12 24l3-7-3 2-3-2zM0 12l7-3-2 3 2 3zM24 12l-7-3 2 3-2 3z"/>',
   mine: '<circle cx="12" cy="15" r="7.5" fill="#3a2f20" stroke="#ffd47a" stroke-width="2"/><circle cx="12" cy="15" r="3.2" fill="#80ffeb"/><path d="M5 6l3.2 3.2M19 6l-3.2 3.2M12 2v3.5" fill="none" stroke="#ffe5a8" stroke-width="2.2" stroke-linecap="round"/>',
-  flare: '<circle cx="12" cy="12" r="3.4" fill="#fff5b8"/><path d="M12 1.5v5.2M12 17.3v5.2M1.5 12h5.2M17.3 12h5.2M4.6 4.6l3.7 3.7M15.7 15.7l3.7 3.7M19.4 4.6l-3.7 3.7M8.3 15.7l-3.7 3.7" fill="none" stroke="#ffb86b" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="12" r="7" fill="none" stroke="#ffd166" stroke-width="1.4" stroke-dasharray="2.4 3.2"/>',
+  grenade: '<circle cx="11" cy="14" r="7" fill="#465363" stroke="#ffd47a" stroke-width="2"/><path d="M9 6.5h4l1 2.5H8z" fill="#ffd47a"/><path d="M13 4.5c2.1-.7 3.4.4 4 2.2" fill="none" stroke="#ffb86b" stroke-width="2.2" stroke-linecap="round"/><circle cx="17.5" cy="6" r="1.7" fill="#fff5b8"/><path d="M6.5 13.2c1.2-1.9 3-2.8 5-2.8" fill="none" stroke="#9fb2c6" stroke-width="1.5" stroke-linecap="round"/>',
 }
 // Ownership and action glyphs. Strokes/fills use currentColor so the same
 // marks can carry player or crew colours in the HUD and deployment UI.

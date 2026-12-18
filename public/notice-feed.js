@@ -9,6 +9,7 @@ const COLORS = {
   hero: '#ffda83',
   rifle: '#22e7ce',
   mine: '#ffb463',
+  grenade: '#ff9d45',
   tower: '#b7d8e5',
   elite: '#ffe49b',
   down: '#ff8475',
@@ -55,8 +56,8 @@ export function noticeView(notice, { roster, seat } = {}) {
   }
   if (notice.kind === 'kill') {
     const source = notice.source ?? 'hero'
-    const glyph = source === 'rifle' ? '◎' : source === 'mine' ? '◉' : source === 'tower' ? '▣' : '✦'
-    let color = source === 'rifle' ? COLORS.rifle : source === 'mine' ? COLORS.mine
+    const glyph = source === 'rifle' ? '◎' : source === 'mine' || source === 'grenade' ? '◉' : source === 'tower' ? '▣' : '✦'
+    let color = source === 'rifle' ? COLORS.rifle : source === 'mine' ? COLORS.mine : source === 'grenade' ? COLORS.grenade
       : source === 'tower' ? COLORS.tower : COLORS.hero
     if (notice.elite) color = COLORS.elite
     if (!notice.player) color = COLORS.down

@@ -40,7 +40,7 @@ export function setupLight(g) {
   g.gold = Math.max(60, g.gold)
   g.countdown = 0
   if (g.mode === 'journey') g.discovered = 4
-  const l = g.light = { sites: [], location: ['rime', 'yard', 'ferry', 'lamp', 'blind'][d - 6] }
+  const l = g.light = { sites: [], location: ['rime', 'yard', 'ferry', 'lamp', 'blind'][d - 6], deaths: [] }
   function device(a, b, type) {
     if (!rules.towers[type]) return
     g.towers.push({ i: cell(a, b, g.width), type, level: Math.min(1, rules.towers[type].levels.length - 1), rangeBonus: 0, ready: g.tick, spent: 0, fixed: true })

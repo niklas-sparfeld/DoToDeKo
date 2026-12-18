@@ -12,6 +12,7 @@ import { preview, placeTower, castSkill, castOutOfRange, attackError, waitingErr
 import { halt, revive, distance, clearBuffs, clearStatus } from './units.js'
 import { reap } from './rewards.js'
 import { stepCamp, stepRifles } from './camp.js'
+import { recordDeath } from './camp-map.js'
 import { stepRifleSkills } from './rifle-skills.js'
 import { winchCrew, flagBattle, captureLight, movePatrols, resolveLight, waveStep } from './light.js'
 import { updateExploration } from './explore.js'
@@ -175,12 +176,14 @@ function walk(g) {
   }
 }
 
-function hitHero(h, u) {
+function hitHero(g, h, u) {
   h.hp = Math.max(0, h.hp - absorb(h, bite(u, h, heroStats(h))))
   if (!h.hp) {
     if (h.orders) h.orders = []
     halt(h)
     h.respawn = rules.wave.respawn
+    if (h.type === 'ranger' && g.light)
+      recordDeath(g.light.deaths ??= [], h, g.light.time ?? g.tick)
   }
 }
 
@@ -391,7 +394,7 @@ export function step(g) {
     if (target) {
       u.bite = g.tick + 20
       if (winchCrew(u)) g.shots.push({ ...endpoints(attackRay(g, u, target)), color: '#ff6038', life: 5 })
-      hitHero(target, u)
+      hitHero(g, target, u)
       continue
     }
     if (u.to !== u.i) continue

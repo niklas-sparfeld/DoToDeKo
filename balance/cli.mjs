@@ -164,7 +164,7 @@ function printSummary(summary) {
     if (entry.kind === 'journey')
       notes.push(`${entry.meanFrontiersCleared.toFixed(1)} frontier(s)`)
     if (entry.kind === 'camp')
-      notes.push(`score diff ${signed(entry.meanCampScoreDiff, 0)}`)
+      notes.push(`ticket diff ${signed(entry.meanCampTicketDiff, 0)}`)
     if (entry.meanHeroLevel > 0) notes.push(`hero L${entry.meanHeroLevel.toFixed(1)}`)
     const failures = Object.entries(entry.failureCounts ?? {})
     if (failures.length) notes.push('fail ' + failures.map(([k, v]) => `${k}x${v}`).join(', '))

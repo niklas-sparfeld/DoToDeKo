@@ -344,8 +344,9 @@ parameters and baselines remain unchanged.
   starts just outside the incident face to avoid rounding into the wall.
   Damage, debuffs and pulls require exposure, including tower splash and
   self-centred attacks. Rook checks cover again when a windup ends.
-- Watch Flares check exposure at the burst. Existing marks persist behind
-  cover. Trip Mines check contact and share road displacement with pulls.
+- Watch Grenades bounce off the same voxel volumes and check exposure at
+  the burst; cover blocks damage. Trip Mines check contact and share road
+  displacement with pulls.
   Friendly buffs, shields and healing keep their radius rules. Leaps, blinks
   and vaults cross cover and check the landing and its burst. Road pulls
   sweep each route segment. Lane pulls sweep directly. Breaches, shutter

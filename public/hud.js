@@ -17,7 +17,7 @@ import { foundTreasures } from './explore.js'
 import { itemAt } from './inventory.js'
 import { characterKind, characterTitle, roleGlyphMarkup } from './roster.js'
 import { pingColor } from './ping.js'
-import { respawnTicks, target as campTarget } from './camp-map.js'
+import { respawnTicks, ticketStart } from './camp-map.js'
 import { createObjectiveHud } from './objective-hud.js'
 import { RIFLE_SKILLS } from './rifle-skills.js'
 
@@ -155,7 +155,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         button.dataset.icon = icon
       }
     }
-    const mine = $('cast0'), flare = $('cast2')
+    const mine = $('cast0'), grenade = $('cast2')
     if (mine) {
       setIcon(mine, 'mine')
       const charges = h.mineCharges ?? 0, cool = h.mineCool ?? 0
@@ -173,19 +173,19 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         (cooling ? ' · next in ' + Math.ceil(cool / 20) + 's' : '')
       mine.setAttribute('aria-label', RIFLE_SKILLS.mine.name + ' (Q)')
     }
-    if (flare) {
-      setIcon(flare, 'flare')
-      const cool = h.flareCool ?? 0, cooling = cool > 0
-      const sweep = cooling ? (1 - Math.min(1, cool / RIFLE_SKILLS.flare.cooldown)) * 360 : 360
-      flare.disabled = !active || cooling
-      flare.classList.toggle('cooling', cooling)
-      flare.classList.remove('locked', 'unlearned')
-      flare.style.setProperty('--cool-sweep', sweep.toFixed(1) + 'deg')
-      flare.querySelector('.rank').textContent = ''
-      flare.querySelector('.charge').textContent = cooling ? Math.ceil(cool / 20) : ''
-      flare.setAttribute('aria-pressed', 'false')
-      flare.title = RIFLE_SKILLS.flare.name + ' (E)' + (cooling ? ' · ' + Math.ceil(cool / 20) + 's' : '')
-      flare.setAttribute('aria-label', RIFLE_SKILLS.flare.name + ' (E)')
+    if (grenade) {
+      setIcon(grenade, 'grenade')
+      const cool = h.grenadeCool ?? 0, cooling = cool > 0
+      const sweep = cooling ? (1 - Math.min(1, cool / RIFLE_SKILLS.grenade.cooldown)) * 360 : 360
+      grenade.disabled = !active || cooling
+      grenade.classList.toggle('cooling', cooling)
+      grenade.classList.remove('locked', 'unlearned')
+      grenade.style.setProperty('--cool-sweep', sweep.toFixed(1) + 'deg')
+      grenade.querySelector('.rank').textContent = ''
+      grenade.querySelector('.charge').textContent = cooling ? Math.ceil(cool / 20) : ''
+      grenade.setAttribute('aria-pressed', 'false')
+      grenade.title = RIFLE_SKILLS.grenade.name + ' (E)' + (cooling ? ' · ' + Math.ceil(cool / 20) + 's' : '')
+      grenade.setAttribute('aria-label', RIFLE_SKILLS.grenade.name + ' (E)')
     }
   }
 
@@ -465,7 +465,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       else if (g.hero.type === 'ranger') {
         $('threats').textContent = g.hero.respawn
           ? 'Respawning in ' + Math.ceil(g.hero.respawn / 20) + 's'
-          : 'First to ' + Math.round(campTarget / 20) + ' · Red holds all three = defeat'
+          : 'Hold flags to drain enemy tickets · Each death costs 1 ticket'
       } else $('threats').textContent = 'H · Deploy as Rifleman to fight for the flags'
     } else $('threats').textContent = [...new Set(threats)].join('    /    ')
     const left = waveSize(g) - g.spawned + g.units.length
@@ -475,14 +475,20 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const endlessWaves = g.mode === 'endless' && (g.area === 'forest' || g.area === 'ravine')
     const label = 'Wave ' + (g.wave + 1) + (endlessWaves ? '' : '/' + waves(g).length)
     const cue = pending(g) ? (g.hero.active ? 'Open journal · J' : 'H to deploy') : ''
-    if (g.camp) $('count').textContent = 'Teal ' + Math.floor(g.camp.score[0] / 20) + ' · Red ' + Math.floor(g.camp.score[1] / 20)
-    else if (lane) {
-      const structures = towersLeft ? towersLeft + (towersLeft === 1 ? ' tower left' : ' towers left') : 'Nexus exposed'
-      $('count').textContent =
-        (planning ? 'Siege starts in ' + timer + 's' + (cue ? ' · ' + cue : '') + ' · ' : '') + structures
-    } else if (planning) {
-      $('count').textContent = (cue ? cue + ' · ' : '') + label + ' · Next wave: ' + incoming + ' · starts in ' + timer + 's'
-    } else $('count').textContent = label + ' · ' + left + ' left · ' + incoming
+    if (g.camp) {
+      const tickets = Array.isArray(g.camp.tickets) ? g.camp.tickets : [ticketStart, ticketStart]
+      $('count').textContent = 'Teal ' + Math.ceil(tickets[0] ?? 0) + ' · Red ' + Math.ceil(tickets[1] ?? 0)
+      $('count').title = 'Tickets left · hold flags to drain enemy tickets · each death costs 1'
+    } else {
+      $('count').removeAttribute('title')
+      if (lane) {
+        const structures = towersLeft ? towersLeft + (towersLeft === 1 ? ' tower left' : ' towers left') : 'Nexus exposed'
+        $('count').textContent =
+          (planning ? 'Siege starts in ' + timer + 's' + (cue ? ' · ' + cue : '') + ' · ' : '') + structures
+      } else if (planning) {
+        $('count').textContent = (cue ? cue + ' · ' : '') + label + ' · Next wave: ' + incoming + ' · starts in ' + timer + 's'
+      } else $('count').textContent = label + ' · ' + left + ' left · ' + incoming
+    }
     const start = $('startWave')
     start.hidden = lane || !!g.camp
     const canStart = app.online && g.phase === 'plan'

@@ -22,9 +22,9 @@
       "meanHearts": 5,
       "minHearts": 5,
       "meanHeartsLost": 0,
-      "meanTicks": 888,
-      "medianTicks": 888,
-      "meanSeconds": 44.4,
+      "meanTicks": 3031,
+      "medianTicks": 3069,
+      "meanSeconds": 151.55,
       "meanGold": 80,
       "meanTowers": 0,
       "meanTowerInvestment": 0,
@@ -40,22 +40,22 @@
         4
       ],
       "campTeam0Wins": 4,
-      "meanCampTime": 888,
-      "meanCampScoreDiff": 458
+      "meanCampTime": 3031,
+      "meanCampTicketDiff": 135.8
     },
     "camp:even": {
       "kind": "camp",
       "runs": 4,
-      "wins": 4,
-      "losses": 0,
+      "wins": 2,
+      "losses": 2,
       "timeouts": 0,
-      "winRate": 1,
+      "winRate": 0.5,
       "meanHearts": 5,
       "minHearts": 5,
       "meanHeartsLost": 0,
-      "meanTicks": 972,
-      "medianTicks": 972,
-      "meanSeconds": 48.6,
+      "meanTicks": 3533.8,
+      "medianTicks": 3520.5,
+      "meanSeconds": 176.69,
       "meanGold": 80,
       "meanTowers": 0,
       "meanTowerInvestment": 0,
@@ -63,16 +63,18 @@
       "meanFrontier": 1,
       "meanFrontiersCleared": 0,
       "meanWave": 0,
-      "failureCounts": {},
+      "failureCounts": {
+        "camp@?": 2
+      },
       "seeds": [
         1,
         2,
         3,
         4
       ],
-      "campTeam0Wins": 4,
-      "meanCampTime": 972,
-      "meanCampScoreDiff": 280
+      "campTeam0Wins": 2,
+      "meanCampTime": 3533.8,
+      "meanCampTicketDiff": 11.3
     },
     "forest:balanced": {
       "kind": "defense",

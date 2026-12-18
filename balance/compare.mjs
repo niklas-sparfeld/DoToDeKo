@@ -2,7 +2,7 @@
 const NUMERIC_FIELDS = [
   'winRate', 'meanHearts', 'meanHeartsLost', 'meanSeconds', 'medianTicks',
   'meanTowers', 'meanTowerInvestment', 'meanGold', 'meanHeroLevel',
-  'meanFrontier', 'meanFrontiersCleared', 'meanCampTime', 'meanCampScoreDiff',
+  'meanFrontier', 'meanFrontiersCleared', 'meanCampTime', 'meanCampTicketDiff',
 ]
 const HEART_KINDS = new Set(['defense', 'coop-defense', 'journey'])
 const LANE_KINDS = new Set(['lane', 'lane-coop'])

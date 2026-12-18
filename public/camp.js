@@ -5,7 +5,8 @@ import { creditKill } from './stats.js'
 import { pushNotice } from './notices.js'
 import { vulnFactor } from './combat.js'
 import {
-  flags, flagOwner, contested, radius, target, capture, respawnTicks, rifleRadius,
+  flags, flagOwner, contested, radius, capture, respawnTicks, rifleRadius,
+  ticketStart, bleedTicks, deathTicket, recordDeath,
   eyeOf, heightOf, rangerHeight, visible, sight, contactMemory, deathMemory,
 } from './camp-map.js'
 import {
@@ -16,7 +17,7 @@ import {
   RIFLE, ensureRangerWeapon, resetRangerWeapon, startReload, advanceRifle,
   takeRifleShot, traceRifle, zoneDamage,
 } from './rifle.js'
-export { capture, target, respawnTicks } from './camp-map.js'
+export { capture, ticketStart, respawnTicks } from './camp-map.js'
 export { normalizeRangerSkills } from './rifle-skills.js'
 
 function spawn(g, f) {
@@ -40,9 +41,9 @@ export function newCamp(g) {
     return f
   })
   return {
-    bots, time: 0, score: [0, 0], winner: null, shots: [], intel: [], deaths: [],
+    bots, time: 0, tickets: [ticketStart, ticketStart], bleed: [0, 0], winner: null, shots: [], intel: [], deaths: [],
     flags: flags.map(flag => ({ ...flag, progress: 0, inside: [0, 0] })),
-    mines: [], flares: [], flareBursts: [], nextRifleId: 1,
+    mines: [], grenades: [], grenadeBursts: [], nextRifleId: 1,
   }
 }
 
@@ -141,7 +142,7 @@ function shoot(g, fighters, f) {
   hit.target.hurt = c.time
   if (!hit.target.hp) {
     hit.target.respawn = respawnTicks
-    c.deaths.push({ a: hit.target.a, b: hit.target.b, team: hit.target.team, slot: hit.target.slot, time: c.time })
+    recordDeath(c.deaths, hit.target, c.time, hit.zone)
     if (f.player) creditKill(g, hit.target, { player: f.player, source: 'rifle', heroVictim: true, zone: hit.zone })
     else if (hit.target.player) pushNotice(g, {
       kind: 'kill', source: 'rifle', team: f.team ? 1 : 0, player: 0,
@@ -157,6 +158,7 @@ export function stepRifles(g) {
   const l = g.light
   l.time = (l.time ?? 0) + 1
   l.shots = (l.shots ?? []).filter(s => l.time - s.time < 3)
+  l.deaths = (l.deaths ?? []).filter(d => l.time - d.time < deathMemory)
   const teal = g.party.filter(h => h.type === 'ranger' && !h.respawn && h.hp > 0)
   const red = g.units.filter(u => u.task === 'bearer' && u.hp > 0)
   for (const u of red) {
@@ -182,7 +184,10 @@ export function stepRifles(g) {
     if (!hit) continue
     const dealt = Math.max(1, Math.round(zoneDamage(hit.zone, RIFLE.body) * vulnFactor(hit.target)))
     hit.target.hp = Math.max(0, hit.target.hp - dealt)
-    if (!hit.target.hp) hit.target.killedBy = { player: f.player, source: 'rifle', zone: hit.zone }
+    if (!hit.target.hp) {
+      hit.target.killedBy = { player: f.player, source: 'rifle', zone: hit.zone }
+      // Red bearers are removed by reap/cleanLane, which records their death.
+    }
   }
   for (const u of red) {
     if (!u.hp || u.stun > 0 || g.phase !== 'play') continue
@@ -204,6 +209,7 @@ export function stepRifles(g) {
     hit.target.hp = Math.max(0, hit.target.hp - dealt)
     if (!hit.target.hp) {
       hit.target.respawn = respawnTicks
+      recordDeath(l.deaths, hit.target, l.time, hit.zone)
       if (hit.target.player) pushNotice(g, {
         kind: 'kill', source: 'rifle', team: 1, player: 0, actor: 'Red Rifleman',
         victimPlayer: hit.target.player, victim: 'Rifleman', zone: hit.zone,
@@ -224,7 +230,7 @@ function updateIntel(g, c, fighters) {
       if (!spotted.has(key) && visible(g, viewer, enemy, sight)) spotted.set(key, enemy)
     }
   }
-  // A flare keeps its targets on the marking team's map even behind cover.
+  // A mark keeps its targets on the marking team's map even behind cover.
   for (const enemy of fighters) {
     if (!enemy.hp || !((enemy.markTicks ?? 0) > 0)) continue
     const team = enemy.markTeam ?? (1 - enemy.team)
@@ -288,6 +294,7 @@ export function stepCamp(g) {
   botSkills(g, fighters)
   for (const f of shooting) shoot(g, fighters, f)
   updateIntel(g, c, fighters)
+  const controlled = [0, 0]
   for (const flag of c.flags) {
     flag.inside = [0, 0]
     for (const f of fighters)
@@ -297,11 +304,35 @@ export function stepCamp(g) {
     flag.progress = Math.max(-capture, Math.min(capture, flag.progress + Math.sign(lead)))
     const owner = flagOwner(flag)
     if (owner !== null && owner !== before) pushNotice(g, { kind: 'flag', team: owner, flag: flag.id })
-    if (owner !== null && !contested(flag)) c.score[owner]++
+    if (owner !== null && !contested(flag)) {
+      controlled[owner]++
+      c.bleed[1 - owner]++
+    }
   }
-  // Red can also win by taking the whole field, even on a tied score.
-  if (c.flags.every(flag => flagOwner(flag) === 1)) c.winner = 1
-  else if (Math.max(...c.score) >= target && c.score[0] !== c.score[1])
-    c.winner = c.score[0] > c.score[1] ? 0 : 1
+  // Every death costs its team one ticket, whether from rifle fire or a mine.
+  for (const d of c.deaths) {
+    if (d.time !== c.time) continue
+    const team = d.team
+    c.tickets[team] = Math.max(0, c.tickets[team] - deathTicket)
+  }
+  // Each uncontested held flag bleeds one enemy ticket per second.
+  for (const team of [0, 1]) {
+    if (c.tickets[team] <= 0) {
+      c.bleed[team] = 0
+      continue
+    }
+    while (c.bleed[team] >= bleedTicks && c.tickets[team] > 0) {
+      c.tickets[team]--
+      c.bleed[team] -= bleedTicks
+    }
+    if (c.tickets[team] <= 0) c.bleed[team] = 0
+  }
+  const empty = c.tickets.map(n => n <= 0)
+  if (empty[0] || empty[1]) {
+    if (!empty[0] || !empty[1]) c.winner = empty[0] ? 1 : 0
+    // Both pools emptied together: the side holding more flags takes it.
+    // If flags are level too, keep playing until the next flag lead.
+    else if (controlled[0] !== controlled[1]) c.winner = controlled[0] > controlled[1] ? 0 : 1
+  }
 }
 

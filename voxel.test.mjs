@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { PerspectiveCamera, Vector3 } from './public/vendor/three.module.min.js'
+import { PerspectiveCamera, Vector3, Scene, MeshLambertMaterial, BoxGeometry, RingGeometry } from './public/vendor/three.module.min.js'
 import { camera } from './public/camera.js'
 import { overhead, sectorMapDepth } from './public/scene.js'
 import { fresh, step } from './public/game.js'
@@ -16,6 +16,7 @@ import { campFlatTile } from './public/camp-map.js'
 import { Batch, body, itemModel, paint, tower, unit } from './public/voxels.js'
 import { rules, deckHeight } from './public/config.js'
 import { surroundingWoods } from './public/mapart.js'
+import { rangerView, deathPose, DEATH_TICKS } from './public/camp-scene.js'
 
 test('collectible ground items build distinct chunky voxel models', () => {
   const signatures = new Set()
@@ -380,6 +381,50 @@ test('projectile travel precedes terrain-following impact and windups stay visib
   draw(g, 0.12, ground)
   assert.equal(waves.length, 3)
   assert.equal(waves[0], waves[2])
+})
+
+test('Rifleman death poses recoil, topple, bounce and fade before disappearing', () => {
+  assert.equal(deathPose(-1), null)
+  assert.equal(deathPose(DEATH_TICKS), null)
+  const start = deathPose(0), mid = deathPose(6), hit = deathPose(12), bounce = deathPose(14), last = deathPose(DEATH_TICKS - 1)
+  assert.ok(start.recoil > 0, 'the first frame shows the shot flinch')
+  assert.ok(mid.angle > 0 && mid.angle < hit.angle, 'the body accelerates toward the ground')
+  assert.ok(hit.angle > 1.4 && mid.lift < hit.lift, 'the body ends on its side with its shoulder on the ground')
+  assert.ok(bounce.lift > hit.lift, 'impact bounces the body once')
+  assert.ok(last.alpha > 0 && last.alpha < 0.5, 'the body fades after settling')
+  assert.ok(deathPose(7, -1).angle < 0, 'slots fall to alternating sides')
+})
+
+test('dead Riflemen draw a falling body, dust and then vanish from the scene', () => {
+  const meshes = []
+  const effects = {
+    put(geo, mat, a, h, b, w, height, d) {
+      const mesh = {
+        geo, mat, a, h, b, w, height, d,
+        rotation: { set(...args) { this.args = args } },
+      }
+      meshes.push(mesh)
+      return mesh
+    },
+    paint: color => color,
+    overlayPaint: color => color,
+    circle() {},
+    pixel: new BoxGeometry(),
+    ring: new RingGeometry(0.93, 1, 8),
+  }
+  const view = rangerView(new Scene(), new MeshLambertMaterial({ vertexColors: true }), effects)
+  const death = { a: 12, b: 8, z: 0.5, team: 1, slot: 1, time: 5, yaw: 0.2, crouch: false, player: 0 }
+  view.drawRifles([], { time: 5, deaths: [death] }, null)
+  assert.equal(meshes.length, 1)
+  assert.deepEqual([meshes[0].a, meshes[0].b], [12, 8])
+  assert.equal(meshes[0].rotation.args[3], 'YXZ')
+  assert.ok(Math.abs(meshes[0].rotation.args[1] + 0.2) < 1e-9)
+  meshes.length = 0
+  view.drawRifles([], { time: 19, deaths: [death] }, null)
+  assert.equal(meshes.length, 7, 'the impact adds a ring of dust puffs')
+  meshes.length = 0
+  view.drawRifles([], { time: 5 + DEATH_TICKS, deaths: [death] }, null)
+  assert.equal(meshes.length, 0)
 })
 
 test('World 2 fades the real forest into the background and relights it in place', () => {

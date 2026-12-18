@@ -9,6 +9,7 @@ import { halt } from './units.js'
 import { creditKill } from './stats.js'
 import { pushNotice } from './notices.js'
 import { spawnChampion, controlChampion, grantChampionXp } from './ai.js'
+import { recordDeath } from './camp-map.js'
 
 function fighter(g, a, b, hp, type = 'raider') {
   const i = cell(a, b, g.width)
@@ -75,6 +76,8 @@ export function cleanLane(g) {
         if (champion && Math.hypot(champion.a - a, champion.b - b) <= reach)
           grantChampionXp(g, enemy(u).xp ?? 0)
       }
+      if (side === g.units && g.light && u.task === 'bearer')
+        recordDeath(g.light.deaths ??= [], u, g.light.time ?? g.tick, u.killedBy?.zone)
       if (u.structure) pushNotice(g, { kind: 'structure', team: side === g.units ? 1 : 0, structure: u.structure })
       if (u.structure === 'Nexus') {
         if (side === g.units) g.cleared = true
@@ -101,6 +104,8 @@ function strike(g, u, target, attack, friendly, ray) {
       target.respawn = rules.wave.respawn
       target.target = target.destination = null
       target.moving = false
+      if (target.type === 'ranger' && g.light)
+        recordDeath(g.light.deaths ??= [], target, g.light.time ?? g.tick)
       if (!friendly && u.type === 'champion') grantChampionXp(g, 80)
     }
   } else {

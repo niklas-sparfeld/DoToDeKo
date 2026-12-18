@@ -2,6 +2,7 @@ import { rules, heroStats, saveHeroProgress, normalizeHeroProgress, meetHeroes, 
 import { validGroundItems, normalizeGroundItems, remapGroundItems, spawnGroundItem } from './inventory.js'
 import { emptyExploration, ensureExploration, validExploration, normalizeExploration } from './explore.js'
 import { newCamp, releaseRanger, retreatRanger } from './camp.js'
+import { ticketStart, bleedTicks } from './camp-map.js'
 import { normalizeRangerSkills, clearPlayerRangerSkills } from './rifle-skills.js'
 import { setupLight, startLight, syncYardRoute } from './light.js'
 import { setupLane, syncLaneScaling } from './lane.js'
@@ -161,7 +162,17 @@ function validCamp(c) {
       isRecord(f) && Number.isFinite(f.progress) &&
       Array.isArray(f.inside) && f.inside.length === 2 && f.inside.every(Number.isFinite))) return false
     if (!Array.isArray(c.bots) || !c.bots.every(isRecord)) return false
-    if (!Array.isArray(c.score) || c.score.length !== 2 || !c.score.every(Number.isFinite)) return false
+    // Older saves tracked climbing points in score; current saves track the
+    // Battlefield-style ticket countdown in tickets and bleed remainders.
+    if (c.score !== undefined &&
+        (!Array.isArray(c.score) || c.score.length !== 2 || !c.score.every(Number.isFinite))) return false
+    if (c.tickets !== undefined &&
+        (!Array.isArray(c.tickets) || c.tickets.length !== 2 ||
+         !c.tickets.every(v => Number.isFinite(v) && v >= 0))) return false
+    if (c.bleed !== undefined &&
+        (!Array.isArray(c.bleed) || c.bleed.length !== 2 ||
+         !c.bleed.every(v => Number.isFinite(v) && v >= 0))) return false
+    if (c.tickets === undefined && c.score === undefined) return false
     if (!Number.isFinite(c.time)) return false
   }
   if (Array.isArray(c.bots) && !c.bots.every(isRecord)) return false
@@ -221,6 +232,7 @@ function storedGame(state) {
     const l = state.light
     if (!isRecord(l) || !Array.isArray(l.sites) ||
         !l.sites.every(s => isRecord(s) && Number.isInteger(s.a) && Number.isInteger(s.b))) return false
+    if (l.deaths !== undefined && (!Array.isArray(l.deaths) || !l.deaths.every(isRecord))) return false
     if (stage === 10 && (!Array.isArray(l.pins) || l.pins.length !== 3 ||
         !l.pins.every(n => Number.isInteger(n) && n >= 0 && n <= 3))) return false
     if (state.gates && (state.mode !== 'journey' || !isRecord(state.gates.east) || !isRecord(state.gates.west) ||
@@ -422,8 +434,22 @@ function restoreWorld(saved) {
     refreshRaiderRoute(world)
   }
   if (world.camp) {
-    world.camp.intel ??= []
-    world.camp.deaths ??= []
+    const c = world.camp
+    if (!Array.isArray(c.tickets)) {
+      const legacy = Array.isArray(c.score) ? c.score : [0, 0]
+      c.tickets = legacy.map(v => Math.max(1, Math.round(ticketStart *
+        (1 - Math.max(0, Math.min(1, (Number.isFinite(v) ? v : 0) / 1200))))))
+      c.bleed = [0, 0]
+    }
+    delete c.score
+    if (!Array.isArray(c.bleed) || c.bleed.length !== 2 || !c.bleed.every(Number.isFinite))
+      c.bleed = [0, 0]
+    c.bleed = c.bleed.map(v => Math.max(0, Math.min(bleedTicks - 1, Math.floor(v))))
+    c.tickets = c.tickets.map(v => Math.max(0, Math.min(ticketStart, Math.round(v))))
+    if (c.winner === 0) c.tickets[1] = 0
+    else if (c.winner === 1) c.tickets[0] = 0
+    c.intel ??= []
+    c.deaths ??= []
   }
   world.pings = Array.isArray(world.pings)
     ? world.pings.filter(p => validPing(p, world))
@@ -441,6 +467,7 @@ function restoreWorld(saved) {
   if (heroesAvailable(world)) meetHeroes(world)
   world.playerStats = normalizePlayerStats(world.playerStats)
   ensureNotices(world)
+  if (world.light) world.light.deaths ??= []
   if (world.light?.location === 'yard') syncYardRoute(world, true)
   else if (!world.camp) refreshRaiderRoute(world)
   if (!world.camp) restoreWalkers(world)

@@ -46,20 +46,20 @@ test('endless practice goals track the current wave and cycle', () => {
   assert.equal(view.meter.value, 1)
 })
 
-test('Timberwatch briefing shows the score race and live flag states', () => {
+test('Timberwatch briefing shows the ticket countdown and live flag states', () => {
   const g = fresh('camp', 1, 7)
   g.phase = 'play'
-  g.camp.score = [120, 60]
+  g.camp.tickets = [190, 120]
   Object.assign(g.camp.flags[0], { progress: 60, inside: [0, 0] })
   Object.assign(g.camp.flags[1], { progress: -30, inside: [0, 0] })
   Object.assign(g.camp.flags[2], { progress: 0, inside: [1, 1] })
   const view = objectiveFor(g)
   assert.equal(view.title, 'Capture the flags')
   assert.equal(view.detail, objectives.camp)
-  assert.equal(view.status, 'Battle live')
+  assert.equal(view.status, 'Teal +70 · 1–0 flags')
   assert.deepEqual(view.scores, [
-    { label: 'Teal', value: 6, max: 60, tone: 'teal' },
-    { label: 'Red', value: 3, max: 60, tone: 'red' },
+    { label: 'Teal', value: 190, max: 300, tone: 'teal', remaining: true },
+    { label: 'Red', value: 120, max: 300, tone: 'red', remaining: true },
   ])
   assert.deepEqual(view.marks.map(m => [m.label, m.state, m.note]), [
     ['A', 'teal', 'Teal'],
@@ -232,7 +232,7 @@ test('HUD checklist turns defense waves into checked tasks', () => {
 test('HUD checklist uses flag, barricade, pin and lane tasks', () => {
   const camp = fresh('camp', 1, 7)
   camp.phase = 'play'
-  camp.camp.score = [120, 60]
+  camp.camp.tickets = [190, 120]
   Object.assign(camp.camp.flags[0], { progress: 60, inside: [0, 0] })
   Object.assign(camp.camp.flags[1], { progress: -30, inside: [0, 0] })
   Object.assign(camp.camp.flags[2], { progress: 10, inside: [0, 0] })
@@ -243,7 +243,7 @@ test('HUD checklist uses flag, barricade, pin and lane tasks', () => {
     ['Capture flag C', 'active', '17%'],
   ])
   assert.equal(hud.scores.length, 2)
-  assert.equal(hud.scores[0].value, 6)
+  assert.equal(hud.scores[0].value, 190)
 
   const ruins = fresh('ruins', 1, 7)
   hud = objectiveHudFor(ruins)

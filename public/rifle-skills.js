@@ -1,29 +1,32 @@
-import { aimPoint, blastOrigin, hasLineOfSight, traceShot } from './attack-ray.js'
+import { aimPoint, hasLineOfSight } from './attack-ray.js'
 import { damage } from './combat.js'
 import { creditKill } from './stats.js'
 import { pushNotice } from './notices.js'
 import { cell, position, fieldCell, worldCell, elevationAt } from './world.js'
 import { walkRoute, displaceMarcher, closestGround } from './pathing.js'
 import { slide, pointOpen } from './navigation.js'
-import { moveBody, topAt } from './voxel-world.js'
-import { rifleRadius, heightOf, eyeOf, respawnTicks } from './camp-map.js'
+import { moveBody, topAt, raycast } from './voxel-world.js'
+import { rifleRadius, heightOf, eyeOf, respawnTicks, recordDeath } from './camp-map.js'
 import { ensureRangerWeapon, resetRangerWeapon } from './rifle.js'
 
 // The Rifleman's field kit. Both tools are deliberately target-agnostic: a
 // duelist in Timberwatch and a raider column on the road below obey the same
-// placement, arming, cooldown and mark rules.
+// placement, arming, cooldown and blast rules.
 export const RIFLE_SKILLS = Object.freeze({
   mine: Object.freeze({
     slot: 0, name: 'Trip Mine', charges: 2, recharge: 240, arm: 12, life: 900,
     radius: 0.65, damage: 20, push: 2,
   }),
-  flare: Object.freeze({
-    slot: 1, name: 'Watch Flare', cooldown: 360, range: 18, travel: 10,
-    radius: 3.2, mark: 120, vuln: 20,
+  grenade: Object.freeze({
+    slot: 1, name: 'Watch Grenade', cooldown: 360,
+    radius: 3.2, damage: 50, fuse: 40,
+    speed: 0.56, gravity: 0.015,
+    restitution: 0.3, friction: 0.55, bounce: 0.055, roll: 0.68, skin: 0.05,
   }),
 })
 const MINE = RIFLE_SKILLS.mine
-const FLARE = RIFLE_SKILLS.flare
+const GRENADE = RIFLE_SKILLS.grenade
+const MARK_VULN = 20
 
 export function rangerKey(h) {
   return h.player ? 'p' + h.player : 't' + (h.team ?? 0) + 's' + (h.slot ?? 0)
@@ -34,7 +37,9 @@ export function ensureRangerKit(h) {
   ensureRangerWeapon(h)
   if (!Number.isInteger(h.mineCharges) || h.mineCharges < 0 || h.mineCharges > MINE.charges) h.mineCharges = MINE.charges
   if (!Number.isInteger(h.mineCool) || h.mineCool < 0) h.mineCool = 0
-  if (!Number.isInteger(h.flareCool) || h.flareCool < 0) h.flareCool = 0
+  if (!Number.isInteger(h.grenadeCool) || h.grenadeCool < 0)
+    h.grenadeCool = Number.isInteger(h.flareCool) && h.flareCool > 0 ? h.flareCool : 0
+  if (Object.hasOwn(h, 'flareCool')) delete h.flareCool
   if (h.mineCharges < MINE.charges && h.mineCool <= 0) h.mineCool = MINE.recharge
 }
 
@@ -43,15 +48,19 @@ export function resetRangerKit(h) {
   resetRangerWeapon(h)
   h.mineCharges = MINE.charges
   h.mineCool = 0
-  h.flareCool = 0
+  h.grenadeCool = 0
+  if (Object.hasOwn(h, 'flareCool')) delete h.flareCool
 }
 
 export function rifleBattle(g) {
   const store = g.camp ?? g.light
   if (!store || typeof store !== 'object') return null
   if (!Array.isArray(store.mines)) store.mines = []
-  if (!Array.isArray(store.flares)) store.flares = []
-  if (!Array.isArray(store.flareBursts)) store.flareBursts = []
+  if (!Array.isArray(store.grenades)) store.grenades = []
+  if (!Array.isArray(store.grenadeBursts)) store.grenadeBursts = []
+  // Drop transient flare shots from older saves; the cooldown migrates on actors.
+  delete store.flares
+  delete store.flareBursts
   if (!Number.isInteger(store.nextRifleId) || store.nextRifleId < 1) store.nextRifleId = 1
   return store
 }
@@ -72,14 +81,14 @@ export function clearPlayerRangerSkills(g, player) {
   const store = rifleBattle(g)
   if (!store) return
   store.mines = store.mines.filter(m => m.player !== player)
-  store.flares = store.flares.filter(f => f.player !== player)
+  store.grenades = store.grenades.filter(f => f.player !== player)
 }
 
 function clearActorRangerSkills(g, key) {
   const store = rifleBattle(g)
   if (!store || !key) return
   store.mines = store.mines.filter(m => m.key !== key)
-  store.flares = store.flares.filter(f => f.key !== key)
+  store.grenades = store.grenades.filter(f => f.key !== key)
 }
 
 function campFighters(g) {
@@ -116,7 +125,7 @@ function mineEligible(g, u, team) {
   return true
 }
 
-function flareEligible(g, u, team) {
+function blastEligible(g, u, team) {
   if (!u || !(u.hp > 0) || isStructureOrGoal(u)) return false
   if (u.team != null && u.team === team) return false
   if (u.task === 'pin') return false
@@ -124,7 +133,7 @@ function flareEligible(g, u, team) {
 }
 
 export function rifleDamage(base, target) {
-  const boost = (target?.markTicks ?? 0) > 0 ? FLARE.vuln : 0
+  const boost = (target?.markTicks ?? 0) > 0 ? MARK_VULN : 0
   return Math.max(1, Math.round(base * (1 + boost / 100)))
 }
 
@@ -165,24 +174,20 @@ function placeMine(g, h, store) {
   })
 }
 
-function launchFlare(g, h, store, yaw, pitch) {
+function launchGrenade(g, h, store, yaw, pitch) {
   ensureRangerKit(h)
-  if (h.flareCool > 0) return 'Watch Flare recharging'
+  if (h.grenadeCool > 0) return 'Watch Grenade recharging'
   if (!Number.isFinite(yaw) || !Number.isFinite(pitch) || Math.abs(yaw) > 2 * Math.PI || Math.abs(pitch) > 1.4)
     return 'Invalid aim'
-  const da = Math.sin(yaw), db = -Math.cos(yaw), slope = Math.tan(pitch)
+  const da = Math.sin(yaw), db = -Math.cos(yaw), level = Math.cos(pitch)
   const fromZ = (Number.isFinite(h.z) ? h.z : 0) + eyeOf(h)
-  const to = { a: h.a + da * FLARE.range, b: h.b + db * FLARE.range, z: fromZ + slope * FLARE.range }
-  const ray = traceShot(g, { a: h.a, b: h.b, z: fromZ }, to)
-  if (ray.fraction === 1) return 'Aim at the ground'
-  const { a, b, z } = ray.end
-  if (worldCell(g, a, b) == null) return 'Aim at the ground'
-  h.flareCool = FLARE.cooldown
-  store.flares.push({
+  h.grenadeCool = GRENADE.cooldown
+  store.grenades.push({
     id: store.nextRifleId++, key: rangerKey(h), player: h.player ?? 0, team: h.team ?? 0,
     slot: h.slot ?? 0,
-    from: { a: h.a, b: h.b, z: fromZ }, target: { a, b, z },
-    a: h.a, b: h.b, z: fromZ, ticks: FLARE.travel,
+    a: h.a, b: h.b, z: fromZ,
+    va: da * level * GRENADE.speed, vb: db * level * GRENADE.speed, vz: Math.sin(pitch) * GRENADE.speed,
+    fuse: GRENADE.fuse,
   })
 }
 
@@ -195,7 +200,7 @@ export function rangerSkill(g, h, slot, yaw, pitch) {
   if (g.light && g.light.location && !['yard', 'ferry'].includes(g.light.location)) return 'No flag battle'
   const store = rifleBattle(g)
   if (!store) return 'No battle'
-  return slot === 0 ? placeMine(g, h, store) : launchFlare(g, h, store, yaw, pitch)
+  return slot === 0 ? placeMine(g, h, store) : launchGrenade(g, h, store, yaw, pitch)
 }
 
 function pushFighter(g, f, da, db, tiles) {
@@ -274,21 +279,24 @@ function pushOverhead(g, u, da, db, tiles) {
   return Math.hypot(u.a - beforeA, u.b - beforeB)
 }
 
-function applyCampMine(g, mine, target, fighters) {
-  const amount = rifleDamage(MINE.damage, target)
-  target.hp = Math.max(0, target.hp - amount)
+function hurtCampFighter(g, target, base, source) {
+  target.hp = Math.max(0, target.hp - rifleDamage(base, target))
   target.hurt = g.camp.time
-  if (!target.hp) {
-    target.respawn = respawnTicks
-    g.camp.deaths.push({ a: target.a, b: target.b, team: target.team, slot: target.slot, time: g.camp.time })
-    if (mine.player) creditKill(g, target, { player: mine.player, source: 'mine', heroVictim: true })
-    else if (target.player) pushNotice(g, {
-      kind: 'kill', source: 'mine', team: mine.team ? 1 : 0, player: 0,
-      actor: (mine.team ? 'Red' : 'Teal') + ' Trip Mine', victimPlayer: target.player, victim: 'Rifleman',
-    })
-    return
-  }
-  pushFighter(g, target, target.a - mine.a, target.b - mine.b, MINE.push)
+  if (target.hp) return false
+  target.respawn = respawnTicks
+  recordDeath(g.camp.deaths ??= [], target, g.camp.time)
+  if (source.player) creditKill(g, target, { player: source.player, source: source.source, heroVictim: true })
+  else if (target.player) pushNotice(g, {
+    kind: 'kill', source: source.source, team: source.team ? 1 : 0, player: 0,
+    actor: (source.team ? 'Red' : 'Teal') + ' ' + source.actor, victimPlayer: target.player, victim: 'Rifleman',
+  })
+  return true
+}
+
+function applyCampMine(g, mine, target) {
+  if (!hurtCampFighter(g, target, MINE.damage, {
+    player: mine.player, team: mine.team, source: 'mine', actor: 'Trip Mine',
+  })) pushFighter(g, target, target.a - mine.a, target.b - mine.b, MINE.push)
 }
 
 function applyMixedMine(g, mine, u) {
@@ -325,7 +333,7 @@ function resolveCampMines(g, store) {
     if (!target) continue
     fired.add(mine)
     struck.add(target)
-    applyCampMine(g, mine, target, fighters)
+    applyCampMine(g, mine, target)
   }
   if (fired.size) store.mines = store.mines.filter(m => !fired.has(m))
 }
@@ -353,28 +361,128 @@ function resolveMixedMines(g, store) {
   if (fired.size) store.mines = store.mines.filter(m => !fired.has(m))
 }
 
-function landFlare(g, store, flare) {
-  const { a, b, z } = flare.target
-  const origin = blastOrigin({ from: flare.from, end: flare.target })
-  store.flareBursts.push({ a, b, z, life: 8, team: flare.team })
+const AXES = Object.freeze([
+  { a: 1, b: 0, z: 0 }, { a: -1, b: 0, z: 0 },
+  { a: 0, b: 1, z: 0 }, { a: 0, b: -1, z: 0 },
+  { a: 0, b: 0, z: 1 }, { a: 0, b: 0, z: -1 },
+])
+
+// The voxel world is axis-aligned, so probe from just before the impact along
+// each face direction and pick the first blocking face.
+function collisionNormal(g, from, hit, da, db, dz) {
+  const dist = Math.hypot(hit.a - from.a, hit.b - from.b, hit.z - from.z)
+  if (!(dist > 1e-9)) return { a: 0, b: 0, z: 1 }
+  const ua = (hit.a - from.a) / dist, ub = (hit.b - from.b) / dist, uz = (hit.z - from.z) / dist
+  const back = Math.min(dist * 0.5, 0.012)
+  const pre = { a: hit.a - ua * back, b: hit.b - ub * back, z: hit.z - uz * back }
+  const probe = Math.max(0.02, back * 4)
+  let best = null, bestDist = Infinity, bestDot = 0
+  for (const n of AXES) {
+    const dot = n.a * ua + n.b * ub + n.z * uz
+    if (!(dot < -1e-5)) continue
+    const f = raycast(g, pre, { a: pre.a - n.a * probe, b: pre.b - n.b * probe, z: pre.z - n.z * probe })
+    if (!(f < 1)) continue
+    const d = f * probe
+    if (d < bestDist - 1e-9 || (Math.abs(d - bestDist) <= 1e-9 && dot < bestDot)) {
+      best = n
+      bestDist = d
+      bestDot = dot
+    }
+  }
+  if (best) return best
+  // Grazing corner fallback: oppose the dominant component of travel.
+  const aa = Math.abs(ua), bb = Math.abs(ub), zz = Math.abs(uz)
+  if (zz >= aa && zz >= bb) return { a: 0, b: 0, z: uz > 0 ? -1 : 1 }
+  if (aa >= bb) return { a: ua > 0 ? -1 : 1, b: 0, z: 0 }
+  return { a: 0, b: ub > 0 ? -1 : 1, z: 0 }
+}
+
+function moveGrenade(g, grenade) {
+  grenade.vz -= GRENADE.gravity
+  let left = 1
+  for (let pass = 0; pass < 4 && left > 1e-4; pass++) {
+    const da = grenade.va * left, db = grenade.vb * left, dz = grenade.vz * left
+    if (Math.hypot(da, db, dz) < 1e-7) break
+    const from = { a: grenade.a, b: grenade.b, z: grenade.z }
+    const to = { a: from.a + da, b: from.b + db, z: from.z + dz }
+    const fraction = raycast(g, from, to)
+    if (!(fraction < 1)) {
+      grenade.a = to.a
+      grenade.b = to.b
+      grenade.z = to.z
+      break
+    }
+    if (fraction <= 1e-6) {
+      const len = Math.hypot(grenade.va, grenade.vb, grenade.vz)
+      if (len > 1e-9) {
+        grenade.a -= grenade.va / len * GRENADE.skin
+        grenade.b -= grenade.vb / len * GRENADE.skin
+        grenade.z -= grenade.vz / len * GRENADE.skin
+      }
+      grenade.va = grenade.vb = grenade.vz = 0
+      break
+    }
+    const hit = { a: from.a + da * fraction, b: from.b + db * fraction, z: from.z + dz * fraction }
+    const n = collisionNormal(g, from, hit, da, db, dz)
+    grenade.a = hit.a + n.a * GRENADE.skin
+    grenade.b = hit.b + n.b * GRENADE.skin
+    grenade.z = hit.z + n.z * GRENADE.skin
+    const vn = grenade.va * n.a + grenade.vb * n.b + grenade.vz * n.z
+    if (vn < 0) {
+      if (-vn > GRENADE.bounce) {
+        const normalAfter = -GRENADE.restitution * vn
+        const tangent = 1 - GRENADE.friction
+        const ta = (grenade.va - vn * n.a) * tangent
+        const tb = (grenade.vb - vn * n.b) * tangent
+        const tz = (grenade.vz - vn * n.z) * tangent
+        grenade.va = normalAfter * n.a + ta
+        grenade.vb = normalAfter * n.b + tb
+        grenade.vz = normalAfter * n.z + tz
+      } else {
+        grenade.va -= vn * n.a
+        grenade.vb -= vn * n.b
+        grenade.vz -= vn * n.z
+        if (n.z > 0.5) {
+          grenade.va *= GRENADE.roll
+          grenade.vb *= GRENADE.roll
+        } else {
+          grenade.va *= 0.94
+          grenade.vb *= 0.94
+          grenade.vz *= 0.94
+        }
+        if (Math.hypot(grenade.va, grenade.vb, grenade.vz) < 0.015) {
+          grenade.va = grenade.vb = grenade.vz = 0
+        }
+      }
+    }
+    left *= 1 - fraction
+  }
+}
+
+function explodeGrenade(g, store, grenade) {
+  const { a, b, z, team } = grenade
+  if (worldCell(g, a, b) == null) return
+  const origin = { a, b, z: z + 0.08 }
+  store.grenadeBursts.push({ a, b, z: origin.z, life: 8, team, radius: GRENADE.radius })
   if (g.camp) {
     for (const f of campFighters(g)) {
-      if (!(f.hp > 0) || f.respawn || f.team === flare.team) continue
+      if (!(f.hp > 0) || f.respawn || f.team === team) continue
       const fz = f.z + heightOf(f) / 2
-      if (Math.hypot(f.a - a, f.b - b, fz - z) > FLARE.radius) continue
+      if (Math.hypot(f.a - a, f.b - b, fz - origin.z) > GRENADE.radius) continue
       if (!hasLineOfSight(g, origin, { a: f.a, b: f.b, z: fz })) continue
-      f.markTicks = Math.max(f.markTicks ?? 0, FLARE.mark)
-      f.markTeam = flare.team
+      hurtCampFighter(g, f, GRENADE.damage, {
+        player: grenade.player, team, source: 'grenade', actor: 'Watch Grenade',
+      })
     }
     return
   }
-  for (const u of enemyPool(g, flare.team)) {
-    if (!flareEligible(g, u, flare.team)) continue
+  const killer = grenade.player ? { player: grenade.player, source: 'grenade' } : undefined
+  for (const u of enemyPool(g, team)) {
+    if (!blastEligible(g, u, team)) continue
     const p = unitPos(u, g)
-    if (Math.hypot(p.a - a, p.b - b, p.z + 0.3 - z) > FLARE.radius) continue
-    if (!hasLineOfSight(g, origin, aimPoint(g, u))) continue
-    u.vuln = Math.max((u.vulnTicks ?? 0) > 0 ? u.vuln ?? 0 : 0, FLARE.vuln)
-    u.vulnTicks = Math.max(u.vulnTicks ?? 0, FLARE.mark)
+    if (Math.hypot(p.a - a, p.b - b, p.z + 0.3 - origin.z) > GRENADE.radius) continue
+    if (!hasLineOfSight(g, origin, aimPoint(g, u), u)) continue
+    damage(u, { attack: GRENADE.damage }, undefined, undefined, killer)
   }
 }
 
@@ -394,10 +502,10 @@ export function stepRifleSkills(g) {
         } else h.mineCool = 0
       }
     }
-    if (h.flareCool > 0) h.flareCool--
+    if (h.grenadeCool > 0) h.grenadeCool--
   }
-  for (const burst of store.flareBursts) burst.life--
-  store.flareBursts = store.flareBursts.filter(b => b.life > 0)
+  for (const burst of store.grenadeBursts) burst.life--
+  store.grenadeBursts = store.grenadeBursts.filter(b => b.life > 0)
   if (g.camp) {
     for (const f of campFighters(g)) {
       if ((f.markTicks ?? 0) > 0) {
@@ -406,20 +514,15 @@ export function stepRifleSkills(g) {
       }
     }
   }
-  const landing = []
-  for (const flare of store.flares) {
-    if (flare.ticks > 0) {
-      flare.ticks--
-      const k = Math.max(0, Math.min(1, 1 - flare.ticks / FLARE.travel))
-      flare.a = flare.from.a + (flare.target.a - flare.from.a) * k
-      flare.b = flare.from.b + (flare.target.b - flare.from.b) * k
-      flare.z = flare.from.z + (flare.target.z - flare.from.z) * k + Math.sin(k * Math.PI) * 0.75
-    }
-    if (flare.ticks <= 0) landing.push(flare)
+  const exploded = []
+  for (const grenade of store.grenades) {
+    grenade.fuse = (grenade.fuse ?? 0) - 1
+    moveGrenade(g, grenade)
+    if (grenade.fuse <= 0) exploded.push(grenade)
   }
-  if (landing.length) {
-    store.flares = store.flares.filter(f => !landing.includes(f))
-    for (const flare of landing) landFlare(g, store, flare)
+  if (exploded.length) {
+    store.grenades = store.grenades.filter(f => !exploded.includes(f))
+    for (const grenade of exploded) explodeGrenade(g, store, grenade)
   }
   for (const mine of store.mines) {
     if (mine.life > 0) mine.life--
@@ -449,22 +552,25 @@ export function botPlaceMine(g, h) {
   })
 }
 
-export function botLaunchFlare(g, h, a, b) {
-  if (g.phase !== 'play' || g.camp?.winner != null || !h || h.type !== 'ranger') return
+export function botThrowGrenade(g, h, target) {
+  if (g.phase !== 'play' || g.camp?.winner != null || !h || h.type !== 'ranger' || !target) return
   ensureRangerKit(h)
-  if (h.flareCool > 0) return
+  if (h.grenadeCool > 0) return
   const store = rifleBattle(g)
   if (!store) return
-  const from = { a: h.a, b: h.b, z: (h.z ?? 0) + eyeOf(h) }
-  const z = topAt(g, a, b)
-  if (Math.hypot(a-h.a, b-h.b) > FLARE.range || !Number.isFinite(z)) return
-  const ray = traceShot(g, from, { a, b, z })
-  h.flareCool = FLARE.cooldown
-  store.flares.push({
-    id: store.nextRifleId++, key: rangerKey(h), player: h.player ?? 0, team: h.team ?? 0,
-    slot: h.slot ?? 0,
-    from, target: ray.end, ...from, ticks: FLARE.travel,
-  })
+  const da = target.a - h.a, db = target.b - h.b, d = Math.hypot(da, db)
+  if (!(d > 0.2) || d > 16) return
+  const floor = Number.isFinite(target.z) ? target.z : topAt(g, target.a, target.b, rifleRadius)
+  if (!Number.isFinite(floor)) return
+  const fromZ = (Number.isFinite(h.z) ? h.z : 0) + eyeOf(h)
+  const dz = floor + heightOf(target) / 2 - fromZ
+  const arc = GRENADE.gravity * d * d / (2 * GRENADE.speed * GRENADE.speed)
+  const disc = d * d - 4 * arc * (dz + arc)
+  const slope = disc >= 0
+    ? (d - Math.sqrt(disc)) / (2 * arc)
+    : Math.tan(Math.max(-1.2, Math.min(1.2, Math.atan2(dz, d) + 0.4)))
+  const pitch = Math.max(-1.2, Math.min(1.2, Math.atan(slope)))
+  launchGrenade(g, h, store, Math.atan2(da / d, -db / d), pitch)
 }
 
 export { clearActorRangerSkills }

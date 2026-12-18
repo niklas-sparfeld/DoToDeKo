@@ -46,11 +46,11 @@ function renderScores(scores) {
     const name = document.createElement('span')
     name.textContent = score.label
     const value = document.createElement('b')
-    value.textContent = clamped + '/' + score.max
+    value.textContent = score.remaining ? clamped + ' left' : clamped + '/' + score.max
     const track = document.createElement('span')
     track.className = 'checklist-bar'
     track.setAttribute('role', 'progressbar')
-    track.setAttribute('aria-label', score.label + ' score')
+    track.setAttribute('aria-label', score.label + (score.remaining ? ' tickets left' : ' score'))
     track.setAttribute('aria-valuemin', '0')
     track.setAttribute('aria-valuemax', String(score.max))
     track.setAttribute('aria-valuenow', String(clamped))
