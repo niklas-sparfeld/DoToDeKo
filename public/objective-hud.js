@@ -89,7 +89,7 @@ export function createObjectiveHud(app) {
     root.dataset.tone = view.tone
     root.title = view.detail ?? ''
 
-    const head = document.createElement('header')
+    const head = document.createElement('div')
     head.className = 'checklist-head'
     const icon = document.createElement('span')
     icon.className = 'checklist-icon'

@@ -46,6 +46,7 @@
   display: block;
   width: 18px;
   height: 18px;
+  margin: 0;
   filter: drop-shadow(0 1px 2px #0009);
 }
 .checklist-heading {
@@ -140,7 +141,7 @@
   color: #0c171d;
   font: bold 9px/1 system-ui;
 }
-.checklist-box svg { display: block; width: 9px; height: 9px; }
+.checklist-box svg { display: block; width: 9px; height: 9px; margin: 0; }
 .checklist-label { min-width: 0; overflow-wrap: anywhere; }
 .checklist-note {
   flex: none;
