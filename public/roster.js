@@ -28,7 +28,7 @@ export function characterTitle(type) {
   return ''
 }
 export function roleGlyphMarkup(kind) {
-  return kind === 'crew' || kind === 'warden' ? svgWrap(uiIcons[kind === 'warden' ? 'shared' : 'crew']) : ''
+  return kind === 'crew' ? svgWrap(uiIcons.crew) : ''
 }
 export function memberKind(member) {
   if (!member) return null
@@ -96,16 +96,13 @@ function appendIdentity(parent, member, seat) {
     ai.textContent = 'AI'
     parent.append(ai)
   }
-  const kind = memberKind(member)
-  if (kind) {
+  if (memberKind(member) === 'crew') {
     const mark = document.createElement('span')
-    mark.className = 'player-kind ' + kind
+    mark.className = 'player-kind crew'
     mark.setAttribute('role', 'img')
-    mark.title = kind === 'warden'
-      ? 'Shared Warden · level and items stay with the Warden'
-      : 'Your own crew · tools and weapons stay with the player'
+    mark.title = 'Your own crew · tools and weapons stay with the player'
     mark.setAttribute('aria-label', mark.title)
-    mark.innerHTML = roleGlyphMarkup(kind)
+    mark.innerHTML = roleGlyphMarkup('crew')
     parent.append(mark)
   }
   const role = document.createElement('span')

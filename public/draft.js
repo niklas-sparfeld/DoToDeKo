@@ -212,18 +212,21 @@ export function createDraft(app, { send }) {
       box.setAttribute('aria-label', description)
       const head = document.createElement('div')
       head.className = 'group-head'
-      const icon = glyph(glyphName, 'group-glyph ' + kind)
-      icon.setAttribute('aria-hidden', 'true')
+      if (glyphName) {
+        const icon = glyph(glyphName, 'group-glyph ' + kind)
+        icon.setAttribute('aria-hidden', 'true')
+        head.append(icon)
+      }
       const label = document.createElement('strong')
       label.textContent = title
-      head.append(icon, label, mark)
+      head.append(label, mark)
       const cards = document.createElement('div')
       cards.className = 'group-cards'
       box.append(head, cards)
       list.append(box)
       return cards
     }
-    function card({ kind, name, detail, color, action, statList = [], state = '', headRight, titleIcon, owners = [], progress = null, hint = '' }) {
+    function card({ kind, name, detail, color, action, statList = [], state = '', headRight, owners = [], progress = null, hint = '' }) {
       const button = document.createElement('button')
       button.type = 'button'
       button.className = 'deploy-card ' + kind + (state ? ' ' + state : '')
@@ -234,11 +237,6 @@ export function createDraft(app, { send }) {
       head.className = 'card-head'
       const title = document.createElement('span')
       title.className = 'card-title'
-      if (titleIcon) {
-        const mark = glyph(titleIcon, 'card-kind-glyph ' + kind)
-        mark.setAttribute('aria-hidden', 'true')
-        title.append(mark)
-      }
       const strong = document.createElement('strong')
       strong.textContent = name
       title.append(strong)
@@ -347,7 +345,7 @@ export function createDraft(app, { send }) {
     if (g.camp) return
     const heroChoices = rules.loadouts.heroes.map((stats, index) => [index, stats]).filter(([type]) => choices.includes(type))
     if (!heroChoices.length) return
-    const heroCards = section('warden', 'Shared Wardens', 'shared',
+    const heroCards = section('warden', 'Shared Wardens', null,
       oneMark('One of each for the party. Level, skills and items stay with the Warden.'),
       'Shared Wardens — one of each for the party. Level, skills and items stay with the Warden.')
     for (const [type, hero] of heroChoices) {
@@ -410,7 +408,7 @@ export function createDraft(app, { send }) {
       const detail = hero.description || hero.skills.slice(0, 2).map(id => rules.loadouts.skills[id].name).join(' / ')
       heroCards.append(card({
         kind: 'warden', name: hero.name, detail, color: hero.color, action, state,
-        statList: combatStats(hero), headRight: controller, titleIcon: 'shared',
+        statList: combatStats(hero), headRight: controller,
         progress: wardenProgress(hero.name, level, inventory), hint,
       }))
     }

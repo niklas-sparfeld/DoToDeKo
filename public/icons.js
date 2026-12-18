@@ -14,10 +14,9 @@ export const skillIcons = {
   shatter: '<circle cx="12" cy="12" r="3.4" fill="#fff3b0"/><path fill="#ff9858" d="M12 0l3 7-3-2-3 2zM12 24l3-7-3 2-3-2zM0 12l7-3-2 3 2 3zM24 12l-7-3 2 3-2 3z"/>',
 }
 // Ownership and action glyphs. Strokes/fills use currentColor so the same
-// marks can carry player, Warden or crew colours in the HUD and deployment UI.
+// marks can carry player or crew colours in the HUD and deployment UI.
 export const uiIcons = {
   crew: '<circle cx="12" cy="7" r="3.6" fill="currentColor"/><path fill="currentColor" d="M4.3 21.5c.4-5 3.6-8 7.7-8s7.3 3 7.7 8z"/>',
-  shared: '<path d="M12 6.5L6 17m6-10.5L18 17M7.7 17h8.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="5" r="2.8" fill="currentColor"/><circle cx="5.8" cy="18" r="2.8" fill="currentColor"/><circle cx="18.2" cy="18" r="2.8" fill="currentColor"/>',
   swap: '<path d="M4 8h14m0 0-4-4m4 4-4 4M20 16H6m0 0 4-4m-4 4 4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
   check: '<path d="M4.5 12.5l4.8 4.8L19.5 6.8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>',
   enter: '<path d="M5 12h13m0 0-5-5m5 5-5 5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>',

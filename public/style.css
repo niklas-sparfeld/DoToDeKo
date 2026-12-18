@@ -204,7 +204,6 @@ small {
   height: 13px;
   color: #ffd46b;
 }
-.player-kind.warden { color: #9ad7ff; }
 .player-kind svg {
   display: block;
   width: 100%;
@@ -462,14 +461,6 @@ button:disabled {
 .inventory[hidden] {
   display: none !important;
 }
-.inventory > .role-glyph {
-  width: 12px;
-  height: 12px;
-  flex: none;
-}
-.inventory > .role-glyph:empty {
-  display: none;
-}
 .role-glyph {
   display: inline-flex;
   flex: none;
@@ -480,7 +471,6 @@ button:disabled {
 }
 .role-glyph[hidden] { display: none; }
 .role-glyph.crew { color: #ffd46b; }
-.role-glyph.warden { color: #9ad7ff; }
 .role-glyph svg {
   display: block;
   width: 100%;
@@ -1990,7 +1980,6 @@ dialog::backdrop {
   height: 17px;
   color: #ffd46b;
 }
-.deploy-group.warden .group-glyph { color: #9ad7ff; }
 .group-glyph svg {
   display: block;
   width: 100%;
@@ -2057,20 +2046,6 @@ dialog::backdrop {
   min-width: 0;
 }
 #roster .card-head strong { font: bold 18px Georgia, serif }
-#roster .card-kind-glyph {
-  display: inline-flex;
-  flex: none;
-  width: 15px;
-  height: 15px;
-  color: #9ad7ff;
-}
-#roster .card-kind-glyph svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  filter: drop-shadow(1px 1px 1px #0009);
-}
 #roster .warden-controller {
   display: inline-flex;
   align-items: center;

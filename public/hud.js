@@ -229,16 +229,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       return
     }
     const h = g.hero
-    const glyph = $('inventoryGlyph')
-    if (glyph) {
-      if (glyph.dataset.kind !== 'warden') {
-        glyph.dataset.kind = 'warden'
-        glyph.className = 'role-glyph warden'
-        glyph.innerHTML = roleGlyphMarkup('warden')
-      }
-      glyph.title = characterTitle(h.type) + '’s items stay with the Warden'
-      glyph.setAttribute('aria-label', glyph.title)
-    }
     const heroKey = (h.player ?? 0) + ':' + h.type
     if (heroKey !== inventoryHeroKey) {
       inventoryHeroKey = heroKey
@@ -519,19 +509,17 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const kind = h.active ? characterKind(h.type) : null
     const roleGlyph = $('roleGlyph')
     if (roleGlyph) {
-      const glyphKind = kind ?? ''
+      const glyphKind = kind === 'crew' ? 'crew' : ''
       if (roleGlyph.dataset.kind !== glyphKind) {
         roleGlyph.dataset.kind = glyphKind
-        roleGlyph.className = 'role-glyph' + (kind ? ' ' + kind : '')
+        roleGlyph.className = 'role-glyph' + (kind === 'crew' ? ' crew' : '')
         roleGlyph.innerHTML = roleGlyphMarkup(kind)
       }
-      roleGlyph.hidden = !kind
+      roleGlyph.hidden = !glyphKind
       const roleName = characterTitle(h.type) || name
-      const tip = kind === 'warden'
-        ? roleName + ' · shared Warden · level and items stay with the Warden'
-        : roleName + ' · your own · stays with you'
-      roleGlyph.title = kind ? tip : ''
-      roleGlyph.setAttribute('aria-label', kind ? tip : '')
+      const tip = kind === 'crew' ? roleName + ' · your own · stays with you' : ''
+      roleGlyph.title = tip
+      roleGlyph.setAttribute('aria-label', tip)
     }
     $('level').title = kind === 'warden' ? characterTitle(h.type) + ' · shared Warden' : ''
     $('xpTrack').hidden = !isHero
