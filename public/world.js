@@ -826,14 +826,15 @@ export function buildableAt(g, i) {
   const local = localTile(g, i)
   if (g.routeVersion) {
     const d = depthAt(g, i), a = x(local), b = y(local)
-    if (d === g.frontier && fixtureAt(g, d, local, mapAt(g, i))) return false
+    const front = g.mode === 'journey' ? g.frontier : g.depth ?? 1
+    if (d === front && fixtureAt(g, d, local, mapAt(g, i))) return false
     if (d === 6 && (b === 8 && a >= 1 && a <= 19 || a === 1 && b >= 5 && b <= 15)) return false
     if (d === 7 && (a === 7 && b === 5 || a === 15 && b === 15 || a === 25 && b === 7)) return false
     if (d === 7 && yardHeight(a, b) > 0) return false
     if (d === 7 && yardBarricadeAt(a, b)) return false
     if (d === 9 && b <= 6) return false
     if (d === 10 && (b === 6 && a >= 6 && a <= 24 || b === 5 && a <= 23 || b === 8 && a >= 17 && a <= 19)) return false
-    if (d === g.frontier && g.light?.sites.some(s => s.a === a && s.b === b)) return false
+    if (d === front && g.light?.sites.some(s => s.a === a && s.b === b)) return false
   }
   if (local === START || local === END) return false
   const area = areaOf(g, i)

@@ -13,7 +13,7 @@ import { halt, revive, distance, clearBuffs, clearStatus } from './units.js'
 import { reap } from './rewards.js'
 import { stepCamp, stepRifles } from './camp.js'
 import { stepRifleSkills } from './rifle-skills.js'
-import { winchCrew, flagBattle, captureLight, movePatrols, resolveLight } from './light.js'
+import { winchCrew, flagBattle, captureLight, movePatrols, resolveLight, waveStep } from './light.js'
 import { updateExploration } from './explore.js'
 import { updateGroundItems, tickItemCooldowns, DROP_RANGE } from './inventory.js'
 import { beginWave, onward, saveCheckpoint } from './state.js'
@@ -249,7 +249,7 @@ function fight(g, h, down = h.respawn > 0) {
     if (target.task === 'pin' && h.type === -1) return
     const ray = attackRay(g, h, target)
     if (ray.clear) {
-      if (target.task === 'pin') g.light.pins[g.wave] = --target.hp
+      if (target.task === 'pin') g.light.pins[waveStep(g)] = --target.hp
       else characterDamage(g, h, target, source, item(h))
     }
     h.ready = g.tick + Math.max(3, stats.delay - buffTotal(g, 'strike'))
@@ -309,7 +309,7 @@ export function step(g) {
   }
   const wave = currentWave(g)
   const start = sectorStart(g), end = sectorEnd(g)
-  const gap = g.light && g.depth === 7 && g.wave === 3 && g.spawned >= 9 ? 80 : 0
+  const gap = g.light && g.depth === 7 && waveStep(g) === 3 && g.spawned >= 9 ? 80 : 0
   const elapsed = g.tick - g.waveStart - gap
   if (g.spawned < waveSize(g) && (!gap || elapsed >= 9 * wave.interval) && elapsed % wave.interval === 0) {
     const type = wave.pattern[g.spawned % wave.pattern.length]
@@ -424,7 +424,7 @@ export function step(g) {
     if (g.light?.pins) {
       if (!g.light.resolved) return
       if (g.light.repeat) return prepareNextWave(g, true)
-      if (g.wave === 2) {
+      if (g.mode === 'journey' && g.wave === 2) {
         g.gates = { west: {}, east: {} }
         g.cleared = true
         g.phase = 'plan'
@@ -442,6 +442,10 @@ function prepareNextWave(g, repeat = false) {
   g.phase = 'plan'
   g.countdown = g.light ? 0 : rules.wave.countdown
   if (!repeat) g.wave++
+  if (g.light && !repeat && g.wave % Math.max(1, waves(g).length) === 0) {
+    if (g.light.pins) g.light.pins = [3, 3, 3]
+    if (g.light.location === 'lamp') g.light.lighter = 28
+  }
   if (g.light?.location === 'lamp') {
     g.light.open = false
     g.light.lift = g.light.braced = g.light.slips = 0

@@ -11,7 +11,7 @@ export { distance } from './units.js'
 export { route, playerRoute } from './pathing.js'
 export {
   snapshotState, restoreState, fresh, location, depart, allowance, buildingCap, buildTime,
-  builtBuilds, usedBuilds, modes, endlessAreas, resolveMode,
+  builtBuilds, usedBuilds, modes, endlessAreas, endlessWorlds, endlessWorldName, resolveMode, worldDefFor,
 } from './state.js'
 export { preview, towerTotals, act, aim } from './actions.js'
 export { step } from './sim.js'

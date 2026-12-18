@@ -9,8 +9,15 @@ const modeLabels = {
 }
 const worldLabels = {
   ravine: 'The Ravine',
-  forest: 'Mosswood Pass',
-  ruins: 'The Sunken Road',
+  'mosswood-pass': 'Mosswood Pass',
+  'old-foundry': 'The Old Foundry',
+  'sunken-road': 'The Sunken Road',
+  timberwatch: 'Timberwatch',
+  'rime-cut': 'Rime Cut',
+  halyards: 'The Halyards',
+  'ferry-bell': 'The Ferry Bell',
+  'lamp-house': 'The Lamp House',
+  'blind-end': 'The Blind End',
 }
 const modeHints = {
   journey: 'Recover plans, meet the Wardens and fight for Timberwatch.',
@@ -19,8 +26,15 @@ const modeHints = {
 }
 const worldHints = {
   ravine: 'Defend the ravine floor from the ridges on both sides.',
-  forest: 'Build together against increasingly tough waves.',
-  ruins: 'Escort your creeps and break the enemy nexus.',
+  'mosswood-pass': 'Build together against increasingly tough waves.',
+  'old-foundry': 'Hold the wooded ridge and defend the Old Foundry.',
+  'sunken-road': 'Escort your creeps and break the enemy nexus.',
+  timberwatch: 'Riflemen · 5 vs 5 · Fight over three flags.',
+  'rime-cut': 'Pair Frost with Ember and stop the shielded officer at the winch.',
+  halyards: 'Raise barricades, hold the flags and keep a road open.',
+  'ferry-bell': 'Raise the ferry flag and destroy the red nexus.',
+  'lamp-house': 'Stop runners at the three shutters and keep the fire lit.',
+  'blind-end': 'Hold the hearth at the bell and break the Snuffer’s three pins.',
 }
 
 function formatDate(ms) {
@@ -71,12 +85,19 @@ export function createLobby({ profile, onJoin }) {
     option.textContent = modeLabels[mode]
     modeSelect.append(option)
   }
-  for (const area of Object.keys(worldLabels)) {
-    const option = document.createElement('option')
-    option.value = area
-    option.textContent = worldLabels[area]
-    worldSelect.append(option)
+  function renderWorlds(worlds) {
+    const selected = worldSelect.value
+    worldSelect.replaceChildren()
+    for (const world of worlds) {
+      if (!world?.id) continue
+      const option = document.createElement('option')
+      option.value = world.id
+      option.textContent = world.name ?? worldLabels[world.id] ?? world.id
+      worldSelect.append(option)
+    }
+    if ([...worldSelect.options].some(option => option.value === selected)) worldSelect.value = selected
   }
+  renderWorlds(Object.entries(worldLabels).map(([id, name]) => ({ id, name })))
   function syncMode() {
     const endless = modeSelect.value === 'endless'
     worldField.hidden = !endless
@@ -147,6 +168,10 @@ export function createLobby({ profile, onJoin }) {
         difficulties = data.difficulties
         renderDifficulties()
       }
+      if (Array.isArray(data.worlds) && data.worlds.length) {
+        renderWorlds(data.worlds)
+        syncMode()
+      }
       if (!quiet && !joining) setStatus('')
       render()
     } catch (error) {
@@ -176,8 +201,8 @@ export function createLobby({ profile, onJoin }) {
     mode.className = 'run-mode'
     const difficulty = run.difficulty && run.difficulty !== 'normal'
       ? ' · ' + run.difficulty[0].toUpperCase() + run.difficulty.slice(1) : ''
-    const world = run.mode === 'endless' && run.area
-      ? ' · ' + (worldLabels[run.area] ?? run.area) : ''
+    const world = run.mode === 'endless'
+      ? ' · ' + (run.worldName ?? worldLabels[run.worldId] ?? worldLabels[run.area] ?? run.area) : ''
     mode.textContent = (modeLabels[run.mode] ?? run.mode) + world + difficulty +
       (run.mode === 'journey' && run.frontier ? ' · Frontier ' + run.frontier : '')
 
@@ -300,7 +325,7 @@ export function createLobby({ profile, onJoin }) {
         mode: modeSelect.value, difficulty: difficultySelect.value,
         name: nameInput.value.trim(), player: profile.nickname(),
       }
-      if (modeSelect.value === 'endless') body.area = worldSelect.value
+      if (modeSelect.value === 'endless') body.world = worldSelect.value
       const response = await api('/runs', {
         method: 'POST',
         body: JSON.stringify(body),

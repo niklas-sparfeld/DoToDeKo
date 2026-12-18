@@ -357,6 +357,8 @@ test('old standalone mode saves restore as Endless on their chosen world', () =>
     const legacy = JSON.parse(JSON.stringify(snapshotState(fresh('endless', 1, 11, 'normal', area))))
     legacy.game.mode = area
     legacy.game.area = area
+    delete legacy.game.world
+    delete legacy.game.routeVersion
     const restored = fresh('endless', 1, 7, 'normal', 'forest')
     assert.equal(restoreState(restored, legacy), true)
     assert.equal(restored.mode, 'endless')

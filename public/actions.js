@@ -270,10 +270,10 @@ export function act(
     return
   }
   if (kind === 'mode') {
-    const resolved = resolveMode(mode, area ?? world ?? map)
+    const resolved = resolveMode(mode, area, world ?? map)
     if (!resolved) return mode === 'endless' || ['ravine', 'forest', 'ruins'].includes(mode)
       ? 'Unknown world' : 'Unknown mode'
-    install(g, fresh(resolved.mode, 1, undefined, g.difficulty, resolved.area))
+    install(g, fresh(resolved.mode, 1, undefined, g.difficulty, resolved.area, resolved.world))
     checkpoints.delete(g)
     if (g.mode === 'journey') saveCheckpoint(g)
     return
@@ -297,7 +297,7 @@ export function act(
   if (g.phase === 'lost') {
     if (kind !== 'reset') return 'Round over'
     if (g.mode === 'journey') restoreCheckpoint(g)
-    else install(g, fresh(g.mode, 1, undefined, g.difficulty, g.area))
+    else install(g, fresh(g.mode, 1, undefined, g.difficulty, g.area, g.world))
     return
   }
   if (kind === 'deploy') return deploy(g, player, type)

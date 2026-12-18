@@ -28,6 +28,8 @@ function worldEntry(g) {
     const frontier = Number.isInteger(g.frontier) ? g.frontier : 1
     return Math.min(Math.max(1, frontier), rules.journal.length) - 1
   }
+  if (g.mode === 'endless' && g.routeVersion && Number.isInteger(g.depth))
+    return Math.min(Math.max(1, g.depth), rules.journal.length) - 1
   return practiceEntry[g.area] ?? practiceEntry[g.mode] ?? null
 }
 
@@ -57,7 +59,13 @@ export function towerLimit(g) {
   return g.light || g.mode !== 'journey' ? rules.towers.length : Math.min(3, rules.towers.length)
 }
 export const levelLimit = g => learning(g) ? rules.journal[g.discovered - 1]?.levels ?? 0 : Infinity
-export const areaName = g => g.light ? rules.journal[g.depth - 1].title : g.discovered != null && g.frontier <= 4 ? rules.journal[g.frontier - 1].title : null
+export const areaName = g => {
+  if (!g) return null
+  if (g.mode === 'endless' && g.world) return rules.journal[g.depth - 1]?.title ?? null
+  if (g.light) return rules.journal[g.depth - 1]?.title ?? null
+  return g.mode === 'journey' && g.discovered != null && g.frontier <= 4
+    ? rules.journal[g.frontier - 1]?.title ?? null : null
+}
 
 // The front corner is the discovery address. Prefer a full courtyard behind
 // it, entirely on blocked ground and outside the hidden exploration bands.

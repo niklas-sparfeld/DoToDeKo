@@ -117,8 +117,11 @@ export const difficultyStats = (g) =>
 export function worldNumber(g) {
   if (g.mode === 'journey') return Math.max(1, g.frontier ?? 1)
   const area = areaOf(g)
+  const total = g?.light
+    ? (columns[g.depth]?.length ?? rules.wave.forest.length)
+    : rules.wave.forest.length
   if (isEndless(g) && (area === 'forest' || area === 'ravine'))
-    return 1 + Math.floor((g.wave ?? 0) / (rules.wave.forest.length || 1))
+    return 1 + Math.floor((g.wave ?? 0) / Math.max(1, total || 1))
   return 1
 }
 // Active seats come from the server roster when present; headless simulations
@@ -198,11 +201,12 @@ export function partyHealthScale(g) {
 // Enemy scaling for the active wave. Shared by the simulation and balance
 // bots so catalog/journal/cycle/difficulty/party changes cannot drift between them.
 export function waveScale(g, wave = currentWave(g)) {
-  const legacy = g.mode === 'journey' && g.discovered == null
-  const chapterIndex = g.mode === 'journey'
-    ? Math.min(Math.max(1, g.frontier ?? 1), 3)
-    : 0
-  const chapter = g.mode === 'journey' && (legacy || g.frontier <= 3)
+  const journey = g.mode === 'journey'
+  const staged = journey || (g.mode === 'endless' && !!g.routeVersion)
+  const stage = journey ? g.frontier ?? 1 : g.depth ?? 1
+  const legacy = journey && g.discovered == null
+  const chapterIndex = staged ? Math.min(Math.max(1, stage), 3) : 0
+  const chapter = staged && (legacy || stage <= 3)
     ? rules.journal[chapterIndex - 1]
     : null
   const areaScale = wave.minionScale * (chapter?.scale ?? 1)
@@ -380,7 +384,9 @@ export const xpForLevel = (level) => {
 // the Sunken Road, so the first hero-siege expects level 4, not level 16.
 export const areasRevealed = (g) => {
   const reached = g.mode === 'journey' ? g.frontier ?? 1 : g.depth ?? 1
-  const heroAreas = g.mode === 'journey' && g.discovered != null ? reached - 3 : reached
+  const campaign = (g.mode === 'journey' && g.discovered != null) ||
+    (g.mode === 'endless' && !!g.routeVersion)
+  const heroAreas = campaign ? reached - 3 : reached
   return Math.max(1, heroAreas)
 }
 export const expectedLevel = (g) => areasRevealed(g) * (leveling().levelsPerArea ?? 4)

@@ -45,7 +45,8 @@ export function blindRails(block) {
 
 const fixtures = new WeakMap()
 export function fixtureAt(g, depth, id, map) {
-  if (!g.light || !g.routeVersion || (depth !== g.frontier && depth !== 9) || depth === 7) return
+  const front = g.mode === 'journey' ? g.frontier : g.depth ?? 1
+  if (!g.light || !g.routeVersion || (depth !== front && depth !== 9) || depth === 7) return
   let tiles = fixtures.get(map)
   if (!tiles) {
     tiles = compile(box => {
@@ -59,7 +60,7 @@ export function fixtureAt(g, depth, id, map) {
       if (depth === 8) { landing(block); ferryGun(block) }
       if (depth === 9) lampRoad(block)
       if (depth === 10) blindRails(block)
-      for (const s of g.light.sites) if (depth === g.frontier && s.name === 'Winch')
+      for (const s of g.light.sites) if (depth === front && s.name === 'Winch')
         winchModel(block, s, map.elevation[s.b * W + s.a] / 4)
     }, W)
     fixtures.set(map, tiles)

@@ -176,7 +176,7 @@ $('restart').onclick = () => {
   if (ended()) net.send('reset')
   else net.send('mode', null, {
     mode: app.g.mode,
-    ...(app.g.mode === 'endless' ? { area: app.g.area } : {}),
+    ...(app.g.mode === 'endless' ? { world: app.g.world ?? app.g.area } : {}),
   })
 }
 $('newRun').onclick = () => {
@@ -431,7 +431,7 @@ function handleSnapshot(snapshot) {
       return
     }
   }
-  const changed = !!previous?.camp !== !!snapshot.camp || previous?.camp?.winner != null || !previous || previous.seed !== snapshot.seed || previous.mode !== snapshot.mode || previous.area !== snapshot.area || previous.frontier !== snapshot.frontier ||
+  const changed = !!previous?.camp !== !!snapshot.camp || previous?.camp?.winner != null || !previous || previous.seed !== snapshot.seed || previous.mode !== snapshot.mode || previous.area !== snapshot.area || previous.world !== snapshot.world || previous.frontier !== snapshot.frontier ||
     previous.hero.player !== mine?.player || previous.hero.type !== snapshot.hero.type || (ended() && snapshot.phase === 'plan')
   app.hero = !!mine && mine.type !== -1
   if (changed || (!previous?.hero.respawn && mine?.respawn)) {

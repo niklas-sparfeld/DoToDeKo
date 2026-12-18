@@ -70,7 +70,8 @@ function drawMinimapMarkers(c, g, t) {
     }
   }
 
-  const ringDepth = g.mode === 'journey' ? region?.depth ?? g.frontier : g.frontier
+  const stageDepth = g.mode === 'journey' ? region?.depth ?? g.frontier : g.depth ?? 1
+  const ringDepth = g.mode === 'journey' ? stageDepth : g.frontier
   const ringStart = g.mode === 'journey' ? sectorStart(g, ringDepth) : sectorStart(g)
   const ringEnd = g.mode === 'journey' ? sectorEnd(g, ringDepth) : sectorEnd(g)
   const ringRadius = Math.max(3.5, unit * 0.8)
@@ -95,16 +96,16 @@ function drawMinimapMarkers(c, g, t) {
     const [a, b] = tileCenter(tower.i)
     markerBox(c, a, b, unit, rules.towers[tower.type].color)
   }
-  if (g.light?.location === 'rime' && g.wave && ringDepth === 6) {
+  if (g.light?.location === 'rime' && g.wave && stageDepth === 6) {
     const s = g.light.sites[0]
     markerDiamond(c, ...t.point(s.a, s.b), gold, Math.max(4, unit))
   }
-  if (g.routeVersion && g.mode === 'journey' && g.light?.location === 'yard' &&
+  if (g.routeVersion && g.light?.location === 'yard' &&
       (!region || region.depth === 7)) {
     for (const bar of yardBarricades) {
       const raised = g.light.sites.some(s => s.name === bar.flag && s.powered)
       for (const [a, b] of bar.tiles) {
-        const i = globalTile(g, b * W + a, 7)
+        const i = g.mode === 'journey' ? globalTile(g, b * W + a, 7) : b * W + a
         if (!tileIn(i) || isHidden(g, i)) continue
         const [u, v] = tileCenter(i)
         markerBox(c, u, v, Math.max(2, unit * 0.55), raised ? '#e2b273' : '#8b6845')

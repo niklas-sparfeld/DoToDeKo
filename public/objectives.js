@@ -1,4 +1,4 @@
-import { shutterGoal, winchTicks } from './light.js'
+import { shutterGoal, winchTicks, waveStep } from './light.js'
 import { rules, waves } from './config.js'
 import { capture, contested, flagOwner, target } from './camp-map.js'
 
@@ -120,16 +120,17 @@ function campObjective(g) {
 export function rimeBriefing(g) {
   const officer = g.units.find(u => u.task === 'officer')
   const plan = g.phase === 'plan'
+  const w = waveStep(g)
   const incoming = plan || officer?.warded || g.tick === g.waveStart && !officer && !g.light.notice
   const opened = !plan && g.light.notice === 'Bypass open'
-  const runners = g.wave !== 1 || opened
+  const runners = w !== 1 || opened
   const steps = []
   if (runners) steps.push({
     label: 'Stop runners with towers', state: 'active',
-    note: opened ? 'Final bend' : g.wave ? '18' : '12',
+    note: opened ? 'Final bend' : w ? '18' : '12',
   })
   let detail = 'Build Frost and Ember at the bends to stop 12 runners.'
-  if (g.wave) {
+  if (w) {
     const seconds = Math.ceil((winchTicks - (officer?.lift ?? 0)) / 20) + 's'
     steps.push({
       label: incoming ? 'Send hero to winch' : opened ? 'Bypass open' : 'Kill the officer',
@@ -165,7 +166,7 @@ function lightObjective(g) {
   }
   if (l.pins) {
     const pins = Array.isArray(l.pins) ? l.pins : [3, 3, 3]
-    const wave = Math.max(0, Math.min(2, g.wave ?? 0))
+    const wave = Math.min(2, waveStep(g))
     const allStruck = pins.every(n => n === 0)
     return {
       tone: 'gold',
@@ -183,7 +184,7 @@ function lightObjective(g) {
     }
   }
   if (depth === 7 && l.location === 'yard') {
-    const wave = waveInfo(g)
+    const wave = waveInfo(g, g.mode === 'endless')
     const powered = l.sites.filter(s => s.powered).length
     const marks = l.sites.map((site, index) => {
       const label = site.name ?? 'ABC'[index] ?? String(index + 1)
@@ -231,25 +232,26 @@ function lightObjective(g) {
     }
   }
   if (depth === 9) {
-    const max = shutterGoal(g.wave)
+    const w = waveStep(g)
+    const max = shutterGoal(w)
     return {
       tone: 'gold',
       icon: 'flame',
       title: 'Relight the Lamp House',
       detail,
-      status: 'Shutter ' + (g.wave + 1) + ' of 3',
+      status: 'Shutter ' + (w + 1) + ' of 3',
       marks: ['Near', 'Middle', 'Far'].map((name, i) => {
-        const done = i < g.wave || i === g.wave && g.phase === 'play' && l.open
+        const done = i < w || i === w && g.phase === 'play' && l.open
         return {
           label: name + ' shutter',
-          state: done ? 'done' : i === g.wave ? 'active' : 'pending',
+          state: done ? 'done' : i === w ? 'active' : 'pending',
           note: done ? 'Lit' : 'Stop ' + shutterGoal(i) + ' of 8',
         }
       }),
       meter: { label: 'Runners stopped', value: g.phase === 'plan' ? 0 : Math.min(max, l.lift ?? 0), max },
     }
   }
-  const wave = waveInfo(g)
+  const wave = waveInfo(g, g.mode === 'endless')
   return {
     tone: 'gold',
     icon: depth === 6 ? 'shield' : 'flame',

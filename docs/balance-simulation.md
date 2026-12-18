@@ -87,7 +87,7 @@ baseline file.
 | Scenario key | Mode | Players | What it exercises |
 |---|---|---|---|
 | `forest:<strategy>` | Endless · Mosswood Pass | Solo builder | Tower placement, mazing, economy, wave scaling |
-| `ravine:<strategy>` | Endless · Ravine | Solo builder | Meandering lane, banks, bogs and highlands |
+| `ravine:<strategy>` | Endless · The Ravine | Solo builder | Meandering lane, banks, bogs and highlands |
 | `forest:spender` / `ravine:spender` | Endless | Solo builder | Balanced builds that keep investing surplus gold instead of banking it |
 | `forest:hero:<hero>` / `ravine:hero:<hero>` | Defense | Builder plus a hero slot | Two-player check; early worlds are builder-only, so both seats practise as builders |
 | `forest:<N>p:builders` / `ravine:<N>p:builders` (N = 3, 4, 5) | Defense | Three, four or five builders | Builder-only early-world party baselines with rotated policies |

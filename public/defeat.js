@@ -20,11 +20,11 @@ export function createDefeat(app, { send, openMenu }) {
     $('defeatWhere').textContent = modeNames[g.mode] +
       (journey ? ' · Frontier ' + g.frontier : g.mode === 'endless' ? ' · ' + place : '')
     $('defeatReason').textContent = g.light?.flagsLost ? 'Red Riflemen captured every flag.' : lane
-      ? 'The allied nexus has fallen on the Sunken Road.'
+      ? 'The allied nexus has fallen on ' + place + '.'
       : 'The keep has fallen. The watch goes dark.'
     $('defeatPlace').textContent = place
     $('defeatReached').textContent = lane
-      ? 'Sunken Road siege'
+      ? place + ' siege'
       : 'Wave ' + (g.wave + 1) + (journey ? ' of ' + waves(g).length : '')
     hint = journey
       ? 'Return to ' + place + ' with the progress saved at its reveal.'

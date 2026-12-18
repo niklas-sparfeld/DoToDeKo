@@ -1,9 +1,12 @@
-import { ruinTile } from './public/expedition.js'
+import { ruinTile, availableCharacters, areaName } from './public/expedition.js'
+import { objectiveFor } from './public/objectives.js'
 import { rules, waveSize, currentWave } from './public/config.js'
 const PRICE = rules.towers[0].levels[0].cost
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fresh, step, START, END, W, buildingCap, builtBuilds, buildTime, restoreState } from './public/game.js'
+import {
+  fresh, step, START, END, W, buildingCap, builtBuilds, buildTime, restoreState, snapshotState, endlessWorlds,
+} from './public/game.js'
 import { cell, x, y } from './public/world.js'
 import { onward } from './public/state.js'
 import { act, start, deployAt, heroWorld, slots } from './tests/helpers.mjs'
@@ -32,14 +35,47 @@ test('Endless chooses a world and rejects unknown worlds without resetting play'
   assert.equal(g.mode, 'endless')
   assert.equal(g.area, 'forest')
   const before = structuredClone(g)
-  assert.equal(act(g, { kind: 'mode', mode: 'endless', area: 'camp' }), 'Unknown world')
+  assert.equal(act(g, { kind: 'mode', mode: 'endless', area: 'missing' }), 'Unknown world')
   assert.deepEqual(g, before)
   assert.throws(() => fresh('endless'), /Unknown world/)
-  assert.throws(() => fresh('endless', 1, 7, 'normal', 'camp'), /Unknown world/)
+  assert.throws(() => fresh('endless', 1, 7, 'normal', 'missing'), /Unknown world/)
   // Earlier mode names remain usable as aliases for existing clients and saves.
   const legacy = fresh('ruins', 1, 7)
   assert.equal(legacy.mode, 'endless')
   assert.equal(legacy.area, 'ruins')
+})
+
+test('Endless offers every campaign world with its map, roster and rules', () => {
+  const worlds = endlessWorlds()
+  assert.deepEqual(worlds.map(world => world.name), rules.journal.slice(0, 10).map(entry => entry.title))
+  for (const world of worlds) {
+    const g = fresh('endless', 1, 7, 'normal', undefined, world.id)
+    assert.equal(g.mode, 'endless', world.id)
+    assert.equal(g.world, world.id)
+    assert.equal(g.area, world.area)
+    assert.equal(g.depth, world.depth)
+    assert.equal(g.routeVersion, 1)
+    assert.equal(areaName(g), world.name)
+    assert.ok(objectiveFor(g), world.id)
+    if (world.depth <= 3) assert.deepEqual(availableCharacters(g), [-1])
+    if (world.depth === 4) assert.deepEqual(availableCharacters(g), [-1, 0, 1, 2])
+    if (world.depth === 5) assert.deepEqual(availableCharacters(g), ['ranger'])
+    if (world.depth >= 6) assert.ok(availableCharacters(g).includes(0), world.id)
+    if (world.depth >= 6) {
+      assert.equal(g.light?.location, ['rime', 'yard', 'ferry', 'lamp', 'blind'][world.depth - 6])
+      assert.ok(g.light.sites.length > 0)
+    }
+    const restored = {}
+    assert.equal(restoreState(restored, JSON.parse(JSON.stringify(snapshotState(g)))), true, world.id)
+    assert.equal(restored.world, world.id)
+    assert.equal(restored.depth, world.depth)
+    assert.equal(restored.area, world.area)
+  }
+  const switched = fresh('endless', 1, 7, 'normal', undefined, 'ravine')
+  assert.equal(act(switched, { kind: 'mode', mode: 'endless', world: 'old-foundry' }), undefined)
+  assert.equal(switched.world, 'old-foundry')
+  assert.equal(switched.depth, 3)
+  assert.equal(switched.area, 'ravine')
 })
 
 function run(g) {

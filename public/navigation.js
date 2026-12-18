@@ -57,13 +57,14 @@ function centerFree(part, edges, i, base = 0) {
 // of the next tile. Verge trees leave the same clearance by construction.
 export function tileOpen(g, i, area, sector, localA, row, tower, edges) {
   if (tower && !centerFree(towerVolume(tower), edges, i)) return false
-  const yard = g.routeVersion && sector === 7 && area === 'forest'
+  const depth = g.mode === 'journey' ? sector : g.depth ?? sector
+  const yard = g.routeVersion && depth === 7 && area === 'forest'
   if ((area === 'camp' || yard) && !centerFree(coverVolume(sectorWidth(g, sector), yard, localA, row), edges, i))
     return false
   const id = localTile(g, i)
-  if (area === 'ruins' || g.light && sector >= 6) {
+  if (area === 'ruins' || g.light && depth >= 6) {
     const map = mapAt(g, i)
-    if (!centerFree(fixtureAt(g, sector, id, map), edges, i, (map.elevation[id] ?? 0)/4)) return false
+    if (!centerFree(fixtureAt(g, depth, id, map), edges, i, (map.elevation[id] ?? 0)/4)) return false
     const props = roadsideAt(map, id)
     if (props?.some(p => !centerFree(p, edges, i))) return false
   }

@@ -11,7 +11,10 @@ import { readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fresh, act, step, depart, snapshotState, restoreState } from './public/game.js'
-import { retreat, modes, endlessAreas, resolveMode, buildingCap, builtBuilds } from './public/state.js'
+import {
+  retreat, modes, endlessWorlds, endlessWorldName, resolveMode, worldDefFor,
+  buildingCap, builtBuilds,
+} from './public/state.js'
 import { worldNumber, killStatsFor } from './public/stats.js'
 const envDelay = (name, fallback) => {
   const value = Number(process.env[name])
@@ -188,8 +191,13 @@ const connections = new Map() // game token -> { token, run, seat, res }
 const modeLabels = {
   journey: 'Journey', endless: 'Endless', camp: 'Timberwatch',
 }
-const worldLabels = {
+const legacyWorldLabels = {
   ravine: 'The Ravine', forest: 'Mosswood Pass', ruins: 'The Sunken Road',
+}
+function worldLabelFor(game) {
+  if (game.mode !== 'endless') return null
+  const def = worldDefFor(game)
+  return def ? endlessWorldName(def.id) : legacyWorldLabels[game.area] ?? null
 }
 function cleanText(value, max) {
   if (typeof value !== 'string') return ''
@@ -201,9 +209,12 @@ function cleanName(value) {
 function cleanNickname(value) {
   return cleanText(value, 24)
 }
-function defaultName(mode, area) {
+function defaultName(mode, area, world) {
   let base = modeLabels[mode] ?? 'Run'
-  if (mode === 'endless' && worldLabels[area]) base += ' · ' + worldLabels[area]
+  if (mode === 'endless') {
+    const label = world ? endlessWorldName(world) : legacyWorldLabels[area] ?? endlessWorldName(area)
+    if (label) base += ' · ' + label
+  }
   const names = new Set([...runs.values()].map(run => run.name))
   if (!names.has(base)) return base
   for (let n = 2; ; n++) {
@@ -277,6 +288,9 @@ function runInfo(run) {
     mode: run.game.mode,
     difficulty: run.game.difficulty ?? 'normal',
     area: run.game.area,
+    depth: run.game.depth,
+    worldId: worldDefFor(run.game)?.id ?? null,
+    worldName: worldLabelFor(run.game),
     frontier: run.game.frontier,
     world: worldNumber(run.game),
     phase: run.game.phase,
@@ -351,24 +365,25 @@ function serialFor(game, savedSerial) {
 function restoreRun(saved) {
   const savedMode = saved?.game?.mode
   const savedArea = saved?.game?.area
-  const resolved = resolveMode(savedMode, savedArea) ?? { mode: 'journey', area: undefined }
-  const { mode, area } = resolved
+  const savedWorld = saved?.game?.world
+  const resolved = resolveMode(savedMode, savedArea, savedWorld) ?? { mode: 'journey', area: undefined }
+  const { mode, area, world } = resolved
   const now = Date.now()
   let game
   let restored = false
   if (saved?.game) {
     try {
-      game = fresh(mode, 1, undefined, 'normal', area)
+      game = fresh(mode, 1, undefined, 'normal', area, world)
       restored = restoreState(game, { game: saved.game, checkpoint: saved.checkpoint })
       if (!restored) console.warn('Saved run is invalid; starting fresh')
     } catch (error) {
       console.warn('Saved run could not be restored; starting fresh: ' + error.message)
     }
   }
-  if (!restored) game = fresh(mode, 1, undefined, 'normal', area)
+  if (!restored) game = fresh(mode, 1, undefined, 'normal', area, world)
   let id = typeof saved?.id === 'string' && saved.id ? saved.id : randomUUID()
   if (runs.has(id)) id = randomUUID()
-  const name = cleanName(saved?.name) || defaultName(mode, area)
+  const name = cleanName(saved?.name) || defaultName(mode, area, world)
   const createdAt = Number.isFinite(saved?.createdAt) ? saved.createdAt : now
   const lastPlayedAt = Number.isFinite(saved?.lastPlayedAt) ? saved.lastPlayedAt : createdAt
   const playedMs = Number.isFinite(saved?.playedMs) && saved.playedMs >= 0
@@ -422,9 +437,10 @@ function loadState() {
     for (const entry of saved.runs) if (entry && typeof entry === 'object') restoreRun(entry)
   } else if (saved?.version === 3 && saved.game) {
     migrated = true
-    const resolved = resolveMode(saved.game.mode, saved.game.area) ?? { mode: 'journey', area: undefined }
+    const resolved = resolveMode(saved.game.mode, saved.game.area, saved.game.world) ??
+      { mode: 'journey', area: undefined }
     restoreRun({
-      name: defaultName(resolved.mode, resolved.area),
+      name: defaultName(resolved.mode, resolved.area, resolved.world),
       createdAt: Date.now(),
       lastPlayedAt: Date.now(),
       playedMs: Math.max(0, (saved.game.tick ?? 0) * 50),
@@ -699,7 +715,7 @@ const route = async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
     res.end(JSON.stringify({
       runs: list, auth: AUTH_ENABLED, difficulties: rules.wave.difficulties,
-      modes, worlds: endlessAreas.map(id => ({ id, name: worldLabels[id] })),
+      modes, worlds: endlessWorlds(),
     }))
     return
   }
@@ -709,21 +725,21 @@ const route = async (req, res) => {
     try {
       const body = JSON.parse(await readBody(req, 8192))
       const requestedMode = body.mode ?? 'journey'
-      const resolved = resolveMode(requestedMode, body.area ?? body.world ?? body.map)
+      const resolved = resolveMode(requestedMode, body.area, body.world ?? body.map)
       if (!resolved) return reply(400, requestedMode === 'endless' ? 'Unknown world' : 'Unknown mode')
-      const { mode, area } = resolved
+      const { mode, area, world } = resolved
       const difficulty = body.difficulty ?? 'normal'
       if (!rules.wave.difficulties?.[difficulty]) return reply(400, 'Unknown difficulty')
       const now = Date.now()
       const run = {
         id: randomUUID(),
-        name: cleanName(body.name) || defaultName(mode, area),
+        name: cleanName(body.name) || defaultName(mode, area, world),
         createdAt: now,
         lastPlayedAt: now,
         playedMs: 0,
         createdBy: cleanNickname(body.player),
         lastPlayedBy: '',
-        game: fresh(mode, 1, undefined, difficulty, area),
+        game: fresh(mode, 1, undefined, difficulty, area, world),
         serial: 0,
         active: false,
         started: false,

@@ -1,6 +1,6 @@
 import { rules, currentWave } from './config.js'
 import { rimeBriefing } from './objectives.js'
-import { winchTicks, lightReady, crankHeld, shutterGoal, yardTarget, poweredSignals } from './light.js'
+import { winchTicks, lightReady, crankHeld, shutterGoal, yardTarget, poweredSignals, waveStep } from './light.js'
 import { roadRoute } from './pathing.js'
 import { regionX, x, y, position, elevationAt, cell, yardBarricades } from './world.js'
 import { radius, capture } from './camp-map.js'
@@ -19,7 +19,7 @@ function startLabel(start, text) {
 }
 
 export function lightHud(g, start, phase, count, threats) {
-  const l = g.light, plan = g.phase === 'plan', t = plan ? 0 : g.tick - g.waveStart
+  const l = g.light, plan = g.phase === 'plan', t = plan ? 0 : g.tick - g.waveStart, w = waveStep(g)
   const reason = lightReady(g)
   start.hidden = !plan
   start.disabled ||= !!reason && !g.gates
@@ -37,7 +37,7 @@ export function lightHud(g, start, phase, count, threats) {
   } else if (g.depth === 6) {
     hint = rimeBriefing(g).detail
   } else if (g.depth === 7) {
-    if (plan) count.textContent = ['8 guards', '16 runners', 'Mixed column', 'Two columns'][g.wave]
+    if (plan) count.textContent = ['8 guards', '16 runners', 'Mixed column', 'Two columns'][w]
     const target = plan ? yardTarget(l)?.name : l.target
     const held = poweredSignals(g)
     const signals = held ? 'Barricades ' + held + '/3 up · Raider shortcuts closed'
@@ -49,15 +49,15 @@ export function lightHud(g, start, phase, count, threats) {
     count.textContent = 'Crew at flag in ' + crewTime(t)
     hint = 'Stop red taking the ferry flag · Destroy the red nexus'
   } else if (g.depth === 9) {
-    const goal = shutterGoal(g.wave)
+    const goal = shutterGoal(w)
     const guard = crankHeld(g) ? 'Crank braced · ' + (2 - (l.braced || 0)) + ' saves left' : 'Hero at crank saves two'
-    count.textContent = 'Shutter ' + (g.wave + 1) + '/3'
+    count.textContent = 'Shutter ' + (w + 1) + '/3'
     hint = plan ? (l.notice ? l.notice + ' · ' : '') + 'Stop ' + goal + ' of 8 before gold · ' + guard
       : l.open ? 'Fire lit · Finish the wave' : (l.lift || 0) + '/' + goal + ' stopped · ' + guard
   } else {
     count.textContent = l.pins.map(n => '◆'.repeat(n) + '◇'.repeat(3 - n)).join('  ')
-    const site = l.sites[g.wave]
-    const danger = ['', ' · Red at start', ' · Red at start · Officer at 10s'][g.wave]
+    const site = l.sites[w]
+    const danger = ['', ' · Red at start', ' · Red at start · Officer at 10s'][w]
     hint = plan ? (l.repeat ? '−1 heart · Hits saved · ' : '') +
       (site.powered ? 'Ready · Guard ' + site.name : 'Start, then hold ' + site.name) + danger :
       l.resolved ? 'Clear the road' : l.clamp ? 'Right-click the pin · ' + seconds(l.clamp - g.tick) :
@@ -100,6 +100,7 @@ export function scoutDialog(g, send) {
 export function drawLight(c, g, view, ring, z) {
   const l = g.light
   if (!l) return
+  const w = waveStep(g)
   const gold = '#ffdb83', teal = '#69ffe0', red = '#ff806d'
   const floor = (a,b) => elevationAt(g, cell(a,b,g.width))
   const point = (a,b,h = 0) => view.project(a,b,floor(a,b) + h)
@@ -133,7 +134,7 @@ export function drawLight(c, g, view, ring, z) {
     const officer = g.units.find(u => u.task === 'officer')
     const s = l.sites[0]
     if (g.phase === 'plan' || officer?.warded) {
-      const [a,b] = officer ? position(officer,g.width) : [1,g.wave === 3 ? 15 : 5]
+      const [a,b] = officer ? position(officer,g.width) : [1,w === 3 ? 15 : 5]
       rope(a,b,s.a,s.b,gold,false)
       label(s.a,s.b,'Hero → winch',gold,2.1)
     } else if (officer) {
@@ -167,7 +168,7 @@ export function drawLight(c, g, view, ring, z) {
     c.lineCap = 'butt'
   }
   for (const [i,s] of l.sites.entries()) {
-    if (l.pins && i < 3 && i !== g.wave || g.depth === 9 && i !== g.wave) continue
+    if (l.pins && i < 3 && i !== w || g.depth === 9 && i !== w) continue
     const held = g.depth === 9 && crankHeld(g)
     const color = s.powered || held ? teal : s.progress < 0 ? red : gold
     if (s.progress != null || g.depth === 9) {
@@ -176,7 +177,7 @@ export function drawLight(c, g, view, ring, z) {
       c.lineWidth = 1 / z
       c.stroke()
     }
-    if (g.phase === 'plan' && (g.depth === 7 && s === yardTarget(l) || l.pins && g.wave && s === l.sites[g.wave])) {
+    if (g.phase === 'plan' && (g.depth === 7 && s === yardTarget(l) || l.pins && g.wave && s === l.sites[w])) {
       const [a,b] = l.pins ? [1,5] : [0,10]
       label(a,b,l.pins ? 'Pennant · Start' : 'Rifleman · 8s',red)
     }
@@ -201,16 +202,16 @@ export function drawLight(c, g, view, ring, z) {
         const row = y(tile,g.width)
         rope(s.a,0,s.a,20,gold,false)
         rope(s.a,row-1,s.a,row+1,gold,true)
-        label(s.a,row,l.open ? 'Lit' : 'Stop ' + shutterGoal(g.wave) + ' of 8',gold,0.8)
+        label(s.a,row,l.open ? 'Lit' : 'Stop ' + shutterGoal(w) + ' of 8',gold,0.8)
       }
       label(s.a,s.b,held ? 'Braced · ' + (2 - (l.braced || 0)) : 'Hero → crank',color,4.15)
       continue
     }
     if (l.pins && i < 3 && l.clamp && !l.resolved) continue
     if (s.name === 'Winch') {
-      if (l.pins && g.wave !== 2 || !l.pins && !g.wave) continue
+      if (l.pins && w !== 2 || !l.pins && !g.wave) continue
       if (g.phase === 'plan') {
-        const [a,b] = l.pins ? [17,8] : [1,g.wave === 3 ? 15 : 5]
+        const [a,b] = l.pins ? [17,8] : [1,w === 3 ? 15 : 5]
         label(a,b,l.pins ? 'Officer · 10s' : 'Officer + 2 guards',red)
       }
     }

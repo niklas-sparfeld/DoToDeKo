@@ -38,12 +38,13 @@ function buildRoute(g, towers, goal, player, barricades, ignoreTowers = false) {
     if (i >= width * H && (!fieldTile(g, i) || isHidden(g, i))) return false
     if (!accessible[i]) {
       const area = areaOf(g, i), sector = sectorOf(g, i)
+      const depth = g.mode === 'journey' ? sector : g.depth ?? sector
       const localA = x(i, width) - x(sectorStart(g, sector), width)
       const row = y(i, width)
-      const yard = g.routeVersion && g.mode === 'journey' && area === 'forest' && sector === 7
+      const yard = g.routeVersion && area === 'forest' && depth === 7
       const barricade = yard && raisedFlags?.size ? yardBarricadeAt(localA, row) : null
       const closed = !!barricade && raisedFlags.has(barricade.flag)
-      const clear = (player || !g.routeVersion || sector !== 9 || row >= 7) && !blocked.has(i) && !treeAt(g, i) &&
+      const clear = (player || !g.routeVersion || depth !== 9 || row >= 7) && !blocked.has(i) && !treeAt(g, i) &&
         !closed && (player || area !== 'ravine' || laneAt(g, i)) &&
         tileOpen(g, i, area, sector, localA, row, ignoreTowers ? null : overlay.get(i), edges)
       accessible[i] = clear ? 1 : -1
@@ -90,7 +91,8 @@ export const towerAt = (g, i) => Number.isInteger(i) ? g?.towers?.find(t => t.i 
 // checks and give raiders a breach route through the blocking towers instead.
 export function raiderRouteFor(g, towers = g.towers, goal = sectorEnd(g)) {
   const next = routeFor(g, towers, goal, false)
-  const yard = g.routeVersion && g.mode === 'journey' && g.frontier === 7 && goal === sectorEnd(g)
+  const depth = g.mode === 'journey' ? g.frontier : g.depth ?? 1
+  const yard = g.routeVersion && depth === 7 && goal === sectorEnd(g)
   if (!yard || next[sectorStart(g)] >= 0) return { next, breach: false }
   const breach = buildRoute(g, towers, goal, false, true, true)
   return breach[sectorStart(g)] >= 0 ? { next: breach, breach: true } : { next, breach: false }

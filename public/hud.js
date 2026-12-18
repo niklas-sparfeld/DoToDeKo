@@ -386,7 +386,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     $('hp').textContent = lane ? nexus?.hp ?? 0 : g.hp
     const wave = currentWave(g)
     const incoming = waveSummary(wave)
-    $('phase').textContent = ended() ? 'Defeat' : lane ? 'Sunken Road' : g.area === 'ravine' && g.wave === 0 ? areaName(g) ?? 'The Ravine' : wave.name
+    $('phase').textContent = ended() ? 'Defeat'
+      : lane ? (g.light ? areaName(g) ?? 'The Sunken Road' : 'Sunken Road')
+        : g.area === 'ravine' && g.wave === 0 ? areaName(g) ?? 'The Ravine' : wave.name
     if (g.camp) $('phase').textContent = 'Timberwatch'
     const threats = []
     const rook = g.units.find(u => u.type === 'champion' && u.hp > 0)

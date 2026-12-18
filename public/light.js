@@ -1,5 +1,5 @@
 import { hearths } from './light-models.js'
-import { levelOf, rules, waveSize, waveScale, difficultyStats, partyHealthScale } from './config.js'
+import { levelOf, rules, waves, waveSize, waveScale, difficultyStats, partyHealthScale } from './config.js'
 import { cell, position, yardFlags } from './world.js'
 import { radius, capture } from './camp-map.js'
 import { station, halt } from './units.js'
@@ -12,6 +12,10 @@ export const yardTarget = l => l.sites.find(s => s.powered) ?? l.sites.find(s =>
 export const poweredSignals = g =>
   g?.light?.location === 'yard' && Array.isArray(g.light.sites)
     ? g.light.sites.filter(s => s.powered).length : 0
+export const waveStep = g => {
+  const total = Math.max(1, waves(g).length)
+  return Math.max(0, Math.floor(Number(g.wave) || 0)) % total
+}
 const site = (name, a, b) => ({ name, a, b })
 const ring = (name, a, b) => ({ ...site(name, a, b), progress: 0, powered: false })
 export { hearths }
@@ -32,10 +36,10 @@ function road(points) {
 }
 
 export function setupLight(g) {
-  const d = g.frontier
+  const d = g.mode === 'journey' ? g.frontier : g.depth
   g.gold = Math.max(60, g.gold)
   g.countdown = 0
-  g.discovered = 4
+  if (g.mode === 'journey') g.discovered = 4
   const l = g.light = { sites: [], location: ['rime', 'yard', 'ferry', 'lamp', 'blind'][d - 6] }
   function device(a, b, type) {
     if (!rules.towers[type]) return
@@ -89,10 +93,11 @@ export function blockedSite(g, paths) {
 export function captureLight(g) {
   const l = g.light
   if (g.gates) return
-  if (g.depth === 9) l.lighter = Math.max(hearths[g.wave], l.lighter - 0.1)
+  const w = waveStep(g)
+  if (g.depth === 9) l.lighter = Math.max(hearths[w], l.lighter - 0.1)
   if (g.phase === 'play') {
     for (const s of l.sites) {
-      if (s.progress == null || l.pins && s !== l.sites[g.wave]) continue
+      if (s.progress == null || l.pins && s !== l.sites[w]) continue
       const inside = u => u.hp > 0 && Math.hypot(u.a - s.a, u.b - s.b) <= radius
       const red = g.units.filter(u => u.task === 'bearer' && inside(u)).length
       const teal = g.party.filter(h => h.active && !h.respawn && (!flagBattle(g) || h.type === 'ranger') && inside(h)).length
@@ -127,7 +132,7 @@ export function syncYardRoute(g, quiet = false) {
 
 export function lightReady(g) {
   if (g.gates) return 'The chains have fallen'
-  if (g.depth === 9 && g.light.lighter > hearths[g.wave]) return 'Wait for the lamplighter'
+  if (g.depth === 9 && g.light.lighter > hearths[waveStep(g)]) return 'Wait for the lamplighter'
 }
 
 export function startLight(g) {
@@ -175,15 +180,15 @@ function patrol(g, task, target, a, b) {
 }
 
 export function movePatrols(g, travel) {
-  const l = g.light, t = g.tick - g.waveStart
+  const l = g.light, t = g.tick - g.waveStart, w = waveStep(g)
   if (g.depth === 6 && g.wave && [0, 16, 32].includes(t))
-    patrol(g, t ? 'escort' : 'officer', l.sites[0], 1, g.wave === 3 ? 15 : 5)
+    patrol(g, t ? 'escort' : 'officer', l.sites[0], 1, w === 3 ? 15 : 5)
   if (g.depth === 7 && t === 160) {
     const target = l.sites.find(s => s.name === l.target) ?? yardTarget(l)
     if (target) patrol(g, 'bearer', target, 0, 10)
   }
-  if (g.depth === 10 && !t && g.wave) patrol(g, 'bearer', l.sites[g.wave], 1, 5)
-  if (g.depth === 10 && g.wave === 2 && t === 200) patrol(g, 'officer', l.sites[3], 17, 8)
+  if (g.depth === 10 && !t && g.wave) patrol(g, 'bearer', l.sites[w], 1, 5)
+  if (g.depth === 10 && w === 2 && t === 200) patrol(g, 'officer', l.sites[3], 17, 8)
   if (g.depth === 8) {
     const interval = rules.wave.lane.interval
     if (t >= 3 * interval - 100 && (t + 100 - interval) % (2 * interval) === 0)
@@ -231,7 +236,7 @@ export function movePatrols(g, travel) {
 
 export const shutterGoal = wave => 5 + wave
 export function crankHeld(g) {
-  const s = g.light.sites[g.wave]
+  const s = g.light.sites[waveStep(g)]
   return g.party.some(h => h.active && !h.respawn && h.type !== -1 && Math.hypot(h.a - s.a, h.b - s.b) <= radius)
 }
 
@@ -239,7 +244,7 @@ export function crankHeld(g) {
 // Forced shutters and failed pin timers are objective penalties. They
 // deduct hearts directly, with no projectile or cover check.
 export function resolveLight(g) {
-  const l = g.light, t = g.tick - g.waveStart
+  const l = g.light, t = g.tick - g.waveStart, w = waveStep(g)
   if (g.depth === 6 && !g.units.some(u => u.task === 'officer'))
     g.units = g.units.filter(u => u.task !== 'escort')
   if (g.depth === 9) {
@@ -248,12 +253,12 @@ export function resolveLight(g) {
     l.braced ??= 0
     const held = crankHeld(g)
     g.units = g.units.filter(u => {
-      if (position(u, g.width)[0] < hearths[g.wave]) return true
+      if (position(u, g.width)[0] < hearths[w]) return true
       if (held && l.braced < 2) l.braced++
       else l.slips++
       return false
     })
-    const goal = shutterGoal(g.wave)
+    const goal = shutterGoal(w)
     l.lift = Math.min(goal, g.spawned - g.units.length - l.slips)
     if (l.lift === goal) l.open = true
     if (!l.open && g.spawned === waveSize(g) && !g.units.length) {
@@ -264,14 +269,14 @@ export function resolveLight(g) {
     return
   }
   if (!l.pins || l.resolved || t < 400) return
-  if (t === 400 && l.sites[g.wave].powered) {
+  if (t === 400 && l.sites[w].powered) {
     l.clamp = g.tick + 200
-    g.units.push({ ...station(cell(hearths[g.wave], 6, g.width), g.width), task: 'pin',
-      type: 'guard', id: ++g.serial, max: 3, hp: l.pins[g.wave], unpaid: true })
+    g.units.push({ ...station(cell(hearths[w], 6, g.width), g.width), task: 'pin',
+      type: 'guard', id: ++g.serial, max: 3, hp: l.pins[w], unpaid: true })
   }
-  if (g.tick < l.clamp && l.pins[g.wave]) return
+  if (g.tick < l.clamp && l.pins[w]) return
   l.resolved = true
-  l.repeat = !!l.pins[g.wave]
+  l.repeat = !!l.pins[w]
   if (l.repeat) { g.hp = Math.max(0, g.hp - 1); l.notice = 'Pin held · −1 heart' }
   g.units = g.units.filter(u => !u.task)
 }

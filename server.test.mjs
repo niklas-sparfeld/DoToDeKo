@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { START, W } from './public/game.js'
-import { heroStats } from './public/config.js'
+import { heroStats, rules } from './public/config.js'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const PASSWORD = 'test-password-123'
@@ -370,19 +370,34 @@ test('server creates Endless runs on the chosen world and keeps legacy aliases w
     const list = await api(server.port, cookie, '/runs')
     assert.equal(list.status, 200)
     assert.deepEqual(list.data.modes, ['journey', 'endless', 'camp'])
-    assert.deepEqual(list.data.worlds.map(world => world.id), ['ravine', 'forest', 'ruins'])
-    for (const area of ['ravine', 'forest', 'ruins']) {
-      const run = await createRun(server.port, cookie, 'endless', undefined, area)
+    assert.deepEqual(list.data.worlds.map(world => world.id), [
+      'ravine', 'mosswood-pass', 'old-foundry', 'sunken-road', 'timberwatch',
+      'rime-cut', 'halyards', 'ferry-bell', 'lamp-house', 'blind-end',
+    ])
+    assert.deepEqual(
+      list.data.worlds.map(world => world.name),
+      rules.journal.slice(0, 10).map(entry => entry.title),
+    )
+    for (const world of list.data.worlds) {
+      const run = await createRun(server.port, cookie, 'endless', undefined, world.id)
       assert.equal(run.mode, 'endless')
-      assert.equal(run.area, area)
+      assert.equal(run.worldId, world.id)
+      assert.equal(run.area, world.area)
+      assert.equal(run.depth, world.depth)
       assert.match(run.name, /^Endless · /)
     }
     assert.equal((await api(server.port, cookie, '/runs', {
       method: 'POST', body: { mode: 'endless' },
     })).status, 400)
     assert.equal((await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'endless', area: 'camp' },
+      method: 'POST', body: { mode: 'endless', area: 'missing' },
     })).status, 400)
+    const chosenByWorld = await api(server.port, cookie, '/runs', {
+      method: 'POST', body: { mode: 'endless', world: 'old-foundry', name: 'By World' },
+    })
+    assert.equal(chosenByWorld.status, 201, chosenByWorld.text)
+    assert.equal(chosenByWorld.data.worldId, 'old-foundry')
+    assert.equal(chosenByWorld.data.depth, 3)
     const run = await createRun(server.port, cookie, 'endless', 'Chosen', 'ravine')
     const legacy = await createRun(server.port, cookie, 'ruins', 'Legacy')
     assert.equal(legacy.mode, 'endless')
@@ -392,8 +407,12 @@ test('server creates Endless runs on the chosen world and keeps legacy aliases w
     assert.equal(tab.snapshot.area, 'ravine')
     assert.equal(await action(server.port, tab, { kind: 'mode', mode: 'endless', area: 'forest' }), 204)
     await waitFor(() => tab.snapshot.area === 'forest')
-    assert.equal(await action(server.port, tab, { kind: 'mode', mode: 'endless', area: 'camp' }), 409)
-    assert.equal(tab.snapshot.area, 'forest')
+    assert.equal(await action(server.port, tab, { kind: 'mode', mode: 'endless', world: 'rime-cut' }), 204)
+    await waitFor(() => tab.snapshot.world === 'rime-cut')
+    assert.equal(tab.snapshot.depth, 6)
+    assert.equal(tab.snapshot.light?.location, 'rime')
+    assert.equal(await action(server.port, tab, { kind: 'mode', mode: 'endless', area: 'missing' }), 409)
+    assert.equal(tab.snapshot.world, 'rime-cut')
   } finally {
     tab?.close()
     if (server) await stopServer(server)

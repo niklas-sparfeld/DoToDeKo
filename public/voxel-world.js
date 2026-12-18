@@ -127,9 +127,10 @@ export function resolve(g, col, row, out, overlay) {
   const i = worldCell(g, col, row)
   if (i == null) return Infinity
   const map = mapAt(g, i), id = localTile(g, i), depth = sectorOf(g, i)
+  const mapDepth = g.mode === 'journey' ? depth : g.depth ?? depth
   const tile = staticTile(map, sector(g, map), id)
   for (const part of tile.parts) out.push(part)
-  const fixture = fixtureAt(g, depth, id, map)
+  const fixture = fixtureAt(g, mapDepth, id, map)
   if (fixture) out.push(fixture)
   const local = col % W
   if (local === 0 || local === W - 1) {
@@ -140,7 +141,7 @@ export function resolve(g, col, row, out, overlay) {
       treesAt(other, sector(g, other), local - shift * W, row, out)
     }
   }
-  const yard = g.routeVersion && g.mode === 'journey' && map.area === 'forest' && depth === 7
+  const yard = g.routeVersion && map.area === 'forest' && mapDepth === 7
   if (map.area === 'camp' || yard) {
     const a = col - regionX(depth, g.frontier ?? 1, g)
     const cover = coverVolume(sectorWidth(g, depth), yard, a, row)

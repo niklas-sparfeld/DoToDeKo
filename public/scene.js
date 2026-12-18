@@ -6,7 +6,7 @@ import { walker } from './navigation.js'
 import { weaponEffects } from './effects.js'
 import { rimeFrame, rimeGear, woodlandSpring, rimeSteps, lampRoad, landing, ferryGun, winchModel, blindRails } from './light-models.js'
 import { gallery, lampTower, shutter, crank, trestle, snuffer, sleepers, winchWheel, cliffGate } from './watchfire-models.js'
-import { hearths, flagBattle, shutterGoal } from './light.js'
+import { hearths, flagBattle, shutterGoal, waveStep } from './light.js'
 import { ruinGeometry, ruinMaterial } from './ruins.js'
 import { ruinFootprint } from './expedition.js'
 import { clearing, yardCamp, rangerView } from './camp-scene.js'
@@ -574,8 +574,11 @@ export function battlefield(canvas) {
     if (!l) return
     const brass = '#db994a'
     const block = (color, ...args) => put(pixel, paint(color), ...args)
-    if (g.frontier >= 9 && terrainGroups.has(9)) lampHouse(g,time,regionX(9,g.frontier,g))
-    if (!terrainGroups.has(g.frontier)) return
+    const journey = g.mode === 'journey'
+    const stage = journey ? g.frontier : g.depth ?? 1
+    const groupKey = journey ? g.frontier : 1
+    if (stage === 9 && terrainGroups.has(groupKey)) lampHouse(g, time, journey ? regionX(9, g.frontier, g) : 0)
+    if (!terrainGroups.has(groupKey)) return
     if (g.depth === 6) {
       rimeSteps(block)
       put(model('woodlandSpring',woodlandSpring),lit,12,0,8)
@@ -603,8 +606,8 @@ export function battlefield(canvas) {
         }
       }
     }
-    if (g.routeVersion && terrainGroups.has(7)) {
-      const off = regionX(7, g.frontier, g)
+    if (g.routeVersion && g.depth === 7 && terrainGroups.has(groupKey)) {
+      const off = journey ? regionX(7, g.frontier, g) : 0
       for (const [a, b] of yardFires) for (let i = 0; i < 6; i++) {
         const h = 0.22 + 0.16 * Math.sin(time * 8 + i * 11)
         block(i % 2 ? '#ff7822' : '#ffdc51', off + a + Math.sin(i * 2.1) * 0.12, 0.18 + h / 2,
@@ -642,12 +645,14 @@ export function battlefield(canvas) {
 
   function lampHouse(g, time, offset) {
     const l = g.light
+    const stage = g.mode === 'journey' ? g.frontier : g.depth ?? 1
+    const w = waveStep(g)
     lampRoad((color,...args) => put(pixel,paint(color),...args),offset)
     put(model('gallery',gallery),lit,offset+16,0,5)
     for (const [i,a] of hearths.entries()) {
       const u = offset+a
-      const done = g.frontier > 9 || i < g.wave || i === g.wave && g.phase === 'play' && l.open
-      const active = !done && i === g.wave
+      const done = stage > 9 || i < w || i === w && g.phase === 'play' && l.open
+      const active = !done && i === w
       const lift = done ? 1 : active && g.phase === 'play' ? Math.min(1,(l.lift || 0)/shutterGoal(i)) : 0
       put(model('lampTower',lampTower),lit,u,0,5)
       put(model('crank',crank),lit,u,0.8,5.46).rotation.z = lift*Math.PI*3
@@ -668,7 +673,7 @@ export function battlefield(canvas) {
     }
     if (g.depth === 9) {
       const a = l.lighter+0.72
-      character({ a, b:5, type:'raider', moving:l.lighter>hearths[g.wave] },false,time,g,true)
+      character({ a, b:5, type:'raider', moving:l.lighter>hearths[w] },false,time,g,true)
       put(pixel,paint('#663823'),a,0.62,5.22,0.05,0.65,0.05)
       spark(a,1+Math.sin(time*8)*0.035,5.22,0.17,'#ffcb48')
     }
@@ -676,16 +681,17 @@ export function battlefield(canvas) {
 
   function blindEnd(g,time,block) {
     const l = g.light
+    const w = waveStep(g)
     const metal = (color,...args) => put(model('metal/'+color,b => b(0,-16,0,32,32,32,color)),lit,...args)
     blindRails(metal)
     put(model('cliffGate',cliffGate),lit,0,0,10)
     put(model('sleepers',sleepers),lit,15,0.54,6)
     const base = elevationAt(g,cell(15,5,g.width))
     const phase = g.phase === 'play' ? Math.min(1,(g.tick-g.waveStart)/400) : 0
-    const target = hearths[g.wave]
-    const caught = l.clamp && !l.resolved && l.pins[g.wave]
+    const target = hearths[w]
+    const caught = l.clamp && !l.resolved && l.pins[w]
     // Travel from the previous bell, then drop onto the hearth at the stroke.
-    const u = target + (g.wave ? 8 : 5)*(1-phase)**2
+    const u = target + (w ? 8 : 5)*(1-phase)**2
     const drop = l.resolved ? 0 : Math.max(0,phase*10-9)
     metal('#243342',16.5,base+3,4,21,0.18,0.24)
     metal('#bf8246',16.5,base+3.12,4,21,0.06,0.26)
@@ -694,7 +700,7 @@ export function battlefield(canvas) {
       put(model('trestle',trestle),lit,a,base,4)
       if (!n || l.sites[i].powered) fire(a,base+0.3,5,time)
       if (!n) continue
-      const hot = caught && i === g.wave
+      const hot = caught && i === w
       metal('#394559',a,base+0.66,6,0.6,0.36,0.6)
       const pin = hot ? block : metal
       pin(hot ? '#fff486' : '#a66b37',a,base+1.12,6,0.25,1.85,0.25)
