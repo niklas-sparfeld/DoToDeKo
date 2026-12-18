@@ -1,4 +1,5 @@
 import { raycast } from './public/voxel-world.js'
+import { siteApproach } from './public/light.js'
 import { stepRifles } from './public/camp.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -60,7 +61,9 @@ test('the route is versioned, preserves old cycles and keeps every site connecte
       const paths = walkRoute(g)
       for (const s of g.light.sites) {
         const i = cell(s.a,s.b,g.width)
-        assert.ok(paths[i] >= 0, s.name)
+        const approach = siteApproach(g, paths, s)
+        assert.ok(approach && paths[cell(...approach, g.width)] >= 0, s.name)
+        assert.ok(Math.hypot(approach[0]-s.a, approach[1]-s.b) <= 1)
         assert.equal(buildableAt(g,i), false)
       }
       assert.equal(reload(g).depth,d)
@@ -360,8 +363,10 @@ test('Riflemen can move, save, shoot and redeploy alongside heroes on signal map
     assert.equal(g.phase, 'play')
     assert.equal(g.frontier, depth)
     const s = g.light.sites[0]
-    stand(g, s.a + 1, s.b)
-    const red = { ...station(cell(s.a,s.b,g.width),g.width), task:'bearer', goal:s.name, hp:42, max:42, type:'guard', id:++g.serial }
+    const [a,b] = siteApproach(g, walkRoute(g), s)
+    stand(g, a + 1, b)
+    g.party[0].z = surface(g, a + 1, b, 0.16)
+    const red = { ...station(cell(a,b,g.width),g.width), task:'bearer', goal:s.name, hp:42, max:42, type:'guard', id:++g.serial }
     g.units.push(red)
     command(g, 'campInput', { input: { ...input, forward:0, fire:true } })
     step(g)

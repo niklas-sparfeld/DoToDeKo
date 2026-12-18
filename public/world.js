@@ -1,3 +1,7 @@
+import { yardHeight } from './cover-shapes.js'
+export { yardCover, yardHeight } from './cover-shapes.js'
+import { fixtureAt } from './light-models.js'
+
 export const W = 31,
   H = 21,
   WOODS = 10,
@@ -790,34 +794,6 @@ export function yardBarricadeRaised(g, bar) {
     !!g.light.sites?.some(s => s.name === bar.flag && s.powered)
 }
 export const yardFires = [[7, 3], [15, 17], [23, 8]]
-export const yardCover = [
-  { kind: 'tent', a: 5, b: 3, w: 3, d: 3, h: 1.36, front: 6.5 },
-  { kind: 'wall', a: 4, b: 6, w: 0.46, d: 3, h: 0.88 },
-  { kind: 'crate', a: 9, b: 4, w: 1, d: 1, h: 0.68 },
-  { kind: 'crate', a: 9, b: 6, w: 1, d: 1, h: 0.68 },
-  { kind: 'crate', a: 6, b: 7, w: 1, d: 1, h: 0.68 },
-  { kind: 'crate', a: 8, b: 7, w: 1, d: 1, h: 0.68 },
-  { kind: 'tent', a: 12, b: 17, w: 3, d: 3, h: 1.36, front: 13.5 },
-  { kind: 'wall', a: 18, b: 17, w: 3, d: 0.46, h: 0.88 },
-  { kind: 'crate', a: 13, b: 14, w: 1, d: 1, h: 0.68 },
-  { kind: 'crate', a: 17, b: 14, w: 1, d: 1, h: 0.68 },
-  { kind: 'crate', a: 18, b: 16, w: 1, d: 1, h: 0.68 },
-  { kind: 'crate', a: 17, b: 16, w: 1, d: 1, h: 0.68 },
-  { kind: 'tent', a: 27, b: 5, w: 3, d: 3, h: 1.36, front: 25.5 },
-  { kind: 'wall', a: 29, b: 7, w: 0.46, d: 3, h: 0.88 },
-  { kind: 'crate', a: 23, b: 6, w: 1, d: 1, h: 0.68 },
-  { kind: 'crate', a: 24, b: 9, w: 1, d: 1, h: 0.68 },
-  { kind: 'crate', a: 28, b: 8, w: 1, d: 1, h: 0.68 },
-  { kind: 'crate', a: 22, b: 8, w: 1, d: 1, h: 0.68 },
-]
-const yardRoof = offset => 1.36 - Math.min(7, Math.floor(Math.abs(offset) * 5)) * 0.15
-export function yardHeight(a, b) {
-  for (const o of yardCover) {
-    if (Math.abs(o.a - a) > o.w / 2 || Math.abs(o.b - b) > o.d / 2) continue
-    return o.kind === 'tent' ? yardRoof(b - o.b) : o.h
-  }
-  return 0
-}
 const yardGroves = [
   { cx: 5.5, cy: 4.5, rx: 5.3, ry: 3.6, minRow: 2, maxRow: 7 },
   { cx: 25.5, cy: 5.5, rx: 5.0, ry: 3.4, minRow: 2, maxRow: 8 },
@@ -850,6 +826,7 @@ export function buildableAt(g, i) {
   const local = localTile(g, i)
   if (g.routeVersion) {
     const d = depthAt(g, i), a = x(local), b = y(local)
+    if (d === g.frontier && fixtureAt(g, d, local, mapAt(g, i))) return false
     if (d === 6 && (b === 8 && a >= 1 && a <= 19 || a === 1 && b >= 5 && b <= 15)) return false
     if (d === 7 && (a === 7 && b === 5 || a === 15 && b === 15 || a === 25 && b === 7)) return false
     if (d === 7 && yardHeight(a, b) > 0) return false

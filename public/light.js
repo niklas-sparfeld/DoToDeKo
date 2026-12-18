@@ -1,9 +1,10 @@
+import { hearths } from './light-models.js'
 import { rules, waveScale, difficultyStats, partyHealthScale } from './config.js'
 import { cell, position, x, y, yardFlags, sectorEnd } from './world.js'
 import { radius, capture } from './camp-map.js'
 import { station, halt } from './units.js'
 import { slowFactor } from './combat.js'
-import { routeFor, closestGround } from './pathing.js'
+import { routeFor, walkRoute, closestGround } from './pathing.js'
 
 export const flagBattle = g => g.light?.location === 'yard' || g.light?.location === 'ferry'
 export const yardTarget = l => l.sites.find(s => s.powered) ?? l.sites.find(s => s.progress > -capture)
@@ -12,7 +13,7 @@ export const poweredSignals = g =>
     ? g.light.sites.filter(s => s.powered).length : 0
 const site = (name, a, b) => ({ name, a, b })
 const ring = (name, a, b) => ({ ...site(name, a, b), progress: 0, powered: false })
-export const hearths = [23, 15, 7]
+export { hearths }
 const winch = () => site('Winch', 19, 8)
 const yard = () => yardFlags.map(f => ring(f.name, f.a, f.b))
 
@@ -63,13 +64,21 @@ export function setupLight(g) {
   }
 }
 
+// A winch, cannon or crank occupies its centre. Operators stand beside it.
+export function siteApproach(g, paths, s) {
+  for (const [a,b] of [[s.a,s.b], [s.a,s.b+1], [s.a,s.b-1], [s.a-1,s.b], [s.a+1,s.b]]) {
+    if (paths[cell(a,b,g.width)] >= 0) return [a,b]
+    if (s.progress != null && g.light.location !== 'ferry') break
+  }
+}
+
 export function blockedSite(g, paths) {
   if (!g.light) return
   for (const s of g.light.sites)
-    if (paths[cell(s.a, s.b, g.width)] < 0) return 'Keep ' + s.name + ' reachable'
+    if (!siteApproach(g, paths, s)) return 'Keep ' + s.name + ' reachable'
   if (g.depth === 6 && [5,15].some(b => paths[cell(1,b,g.width)] < 0)) return 'Keep the officer shortcut open'
   if (g.depth === 10 && [[1,5],[17,8]].some(([a,b]) => paths[cell(a,b,g.width)] < 0)) return 'Keep the patrol route open'
-  for (const u of g.units) if (u.task && paths[u.i] < 0) return 'Keep the patrol route open'
+  for (const u of g.units) if (u.task && (paths[u.i] < 0 || paths[u.to] < 0)) return 'Keep the patrol route open'
 }
 
 export function captureLight(g) {
@@ -174,8 +183,10 @@ export function movePatrols(g, travel) {
     if (!u.task || u.task === 'pin') continue
     const s = l.sites.find(s => s.name === u.goal)
     if (u.stun > 0) { u.lift = 0; u.moving = false; continue }
-    if (Math.hypot(s.a - u.a, s.b - u.b) > 0.1) {
-      travel(g, u, [s.a, s.b], 0.085 * slowFactor(u))
+    const point = siteApproach(g, walkRoute(g), s)
+    if (!point) continue
+    if (Math.hypot(point[0] - u.a, point[1] - u.b) > 0.1 && Math.hypot(s.a-u.a,s.b-u.b) > 0.1) {
+      travel(g, u, point, 0.085 * slowFactor(u))
     } else {
       halt(u)
       if (u.task === 'officer') u.warded = false

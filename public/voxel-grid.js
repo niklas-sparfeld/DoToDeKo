@@ -5,9 +5,9 @@ export const grid = a => (a + 0.5) * 32
 // alongside the occupancy so a tile can be rebuilt independently.
 export function compile(build, width = 1, compact = false) {
   const tiles = new Map()
-  build((x, y, z, w, h, d, color) => {
+  build((x, y, z, w, h, d, color, shade, source) => {
     if (h <= 0) return
-    const box = { x, y, z, w, h, d, color }
+    const box = source ?? { x, y, z, w, h, d, color }
     const left = Math.floor(16 + x - w / 2), right = Math.ceil(16 + x + w / 2)
     const near = Math.floor(16 + z - d / 2), far = Math.ceil(16 + z + d / 2)
     const bottom = Math.floor(y), top = Math.ceil(y + h)
@@ -16,7 +16,7 @@ export function compile(build, width = 1, compact = false) {
         const key = row * width + col
         if (!tiles.has(key)) tiles.set(key, { boxes: [], layers: [] })
         const tile = tiles.get(key)
-        tile.boxes.push(box)
+        if (tile.boxes.at(-1) !== box) tile.boxes.push(box)
         for (let k = bottom >> 5; k <= (top - 1) >> 5; k++) {
           const layer = tile.layers[k] ??= new Uint32Array(1024)
           const mask = (-1 << Math.max(0, bottom - k * 32)) & (-1 >>> Math.max(0, (k + 1) * 32 - top))
@@ -49,7 +49,7 @@ export function compile(build, width = 1, compact = false) {
   return tiles
 }
 
-function maskAt(layer, x, z) {
+export function maskAt(layer, x, z) {
   if (!layer) return 0
   if (!layer.data) return layer[z * 32 + x]
   if (x < layer.left || x > layer.right) return 0

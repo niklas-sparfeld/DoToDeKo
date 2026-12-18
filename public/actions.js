@@ -1,3 +1,4 @@
+import { pointOpen, sweep, overlapsSite, reachablePoint } from './navigation.js'
 import {
   rules, heroStats, skill, skillDef, skillRank, skillRankLevel, skillId, item, refund,
   loadHeroProgress, saveHeroProgress, meetHeroes, itemKind, emptyCooldowns, INVENTORY_SIZE,
@@ -83,14 +84,16 @@ export function plannedBuilds(g, ignore) {
 
 export function crossingError(g, i) {
   for (const u of g.units) {
-    if (u.i === i || u.to === i) return 'Enemy crossing'
+    if (u.i === i || u.to === i || overlapsSite(u, i, g.width)) return 'Enemy crossing'
     if (stepLength(u.i, u.to, g.width) > 1) {
       const side = Math.sign(u.to - u.i) * g.width
       if (i === u.i + side || i === u.to - side) return 'Enemy crossing'
     }
   }
+  for (const u of g.allies ?? [])
+    if (!u.structure && (u.i === i || u.to === i || overlapsSite(u, i, g.width))) return 'Ally crossing'
   for (const h of g.party)
-    if (h.active && !h.respawn && (i === h.i || i === h.to)) return heroStats(h).name + ' crossing'
+    if (h.active && !h.respawn && (i === h.i || i === h.to || overlapsSite(h, i, g.width))) return heroStats(h).name + ' crossing'
   return
 }
 
@@ -121,12 +124,14 @@ export function preview(g, i, type = 0, builder, ignoreOrder) {
   const towers = [...g.towers, { i, type }]
   const next = routeFor(g, towers, sectorEnd(g), false)
   const start = sectorStart(g)
-  if (next[start] < 0 || g.units.some((u) => !u.task && next[u.to] < 0)) return 'Keep a path open'
+  if (next[start] < 0 || g.units.some((u) => !u.task && !u.structure && next[u.to] < 0)) return 'Keep a path open'
   const paths = walkRoute(g, sectorEnd(g), towers)
   const blocked = blockedSite(g, paths)
   if (blocked) return blocked
   for (const h of g.party) if (h.active && !h.respawn) {
-    if (paths[h.i] < 0 || paths[h.to] < 0 || (h.destination && paths[fieldCell(...h.destination, g.width)] < 0))
+    if (h.type !== 'ranger' && Number.isFinite(h.a) && !pointOpen(g, paths, h.a, h.b))
+      return heroStats(h).name + ' crossing'
+    if (paths[h.i] < 0 || paths[h.to] < 0 || (h.destination && !pointOpen(g, paths, ...h.destination)))
       return 'Keep ' + heroStats(h).name + ' connected'
   }
   return next
@@ -154,7 +159,7 @@ export function planPreview(g, i, type = 0, builder) {
   for (const h of g.party) if (h.active && !h.respawn) {
     if (reserved.has(h.i) || reserved.has(h.to)) continue
     const goal = h.destination && fieldCell(...h.destination, g.width)
-    if (paths[h.i] < 0 || paths[h.to] < 0 || (h.destination && !reserved.has(goal) && paths[goal] < 0))
+    if (paths[h.i] < 0 || paths[h.to] < 0 || (h.destination && !reserved.has(goal) && !pointOpen(g, paths, ...h.destination)))
       return 'Keep ' + heroStats(h).name + ' connected'
   }
   return next
@@ -372,7 +377,7 @@ export function act(
     if (!Number.isFinite(a) || !Number.isFinite(b) || worldCell(g, a, b) !== i) return 'Invalid point'
     if (kind === 'move') {
       const paths = walkRoute(g)
-      if (outside || paths[i] < 0) {
+      if (outside || paths[i] < 0 || !reachablePoint(g, paths, a, b)) {
         if (!approach) return 'Choose open ground'
         ;[a, b] = closestGround(paths, h, a, b, g)
         i = fieldCell(a, b, g.width)
@@ -573,20 +578,11 @@ function pullLane(g, u, point, tiles) {
   if (!(travel > 0)) return
   const nx = Math.max(1, Math.min(W - 2, u.a + (dx / d) * travel))
   const ny = Math.max(8.2, Math.min(11.8, u.b + (dy / d) * travel))
-  const blocked = (a, b) => [...g.units, ...g.allies].some(s =>
-    s !== u && s.structure && s.hp > 0 && Math.hypot(s.a - a, s.b - b) < 1.05)
-  let tx = nx, ty = ny, ok = !blocked(nx, ny)
-  if (!ok) for (let k = 0.5; k >= 0.125; k /= 2) {
-    tx = u.a + (nx - u.a) * k
-    ty = u.b + (ny - u.b) * k
-    if (!blocked(tx, ty)) {
-      ok = true
-      break
-    }
-  }
-  if (!ok) return
-  u.a = tx
-  u.b = ty
+  const paths = walkRoute(g)
+  const hit = sweep(g, paths, u.a, u.b, nx, ny)
+  const fraction = hit === 1 ? 1 : Math.max(0, hit - 1e-7)
+  u.a += (nx - u.a) * fraction
+  u.b += (ny - u.b) * fraction
   u.i = u.to = cell(u.a, u.b, g.width) ?? u.i
   u.moving = false
 }
@@ -684,7 +680,7 @@ export function castSkill(g, h, slot, target, selfCast = false) {
   } else if (spell.shape === 'dash') {
     const paths = walkRoute(g)
     const landing = fieldCell(point[0], point[1], g.width)
-    if (landing == null || !(paths[landing] >= 0)) return 'Cannot leap there'
+    if (landing == null || !(paths[landing] >= 0) || !pointOpen(g, paths, ...point)) return 'Cannot leap there'
     const from = [a, b]
     halt(h)
     h.a = point[0]

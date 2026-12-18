@@ -1,5 +1,5 @@
 import { W, H, x, y, seededRandom, hashSeed } from './world.js'
-import { terrainBase } from './terrain.js'
+import { terrainBase, landForMap, groundTheme } from './terrain.js'
 
 const sunkenPlanks = ['#a87744', '#9b6b3c', '#b5834d', '#8e6137']
 const sunkenGrain = ['#c99c63', '#be9059', '#d2a66e']
@@ -105,8 +105,14 @@ export function treeModel(map, id, footprint, b, r) {
     const dx = r(17) - 8, dz = r(17) - 8, size = 0.8 + r(55) / 100
     // Break up long stretches of impassable trees with low thickets.
     const height = tree === grove && !r(3) ? 0.45 : size
-    tree((x, y, z, w, h, d, ...args) =>
-      raised(dx + x * size, y * height, dz + z * size, w * size, h * height, d * size, ...args), r)
+    // Leave four voxels of torso clearance on neighbouring centre lines.
+    tree((x, y, z, w, h, d, ...args) => {
+      const a = dx + x*size, b = dz + z*size
+      const left = Math.max(-27.99999, a-w*size/2), right = Math.min(27.99999, a+w*size/2)
+      const near = Math.max(-27.99999, b-d*size/2), far = Math.min(27.99999, b+d*size/2)
+      if (right > left && far > near)
+        raised((left+right)/2, y*height, (near+far)/2, right-left, h*height, far-near, ...args)
+    }, r)
   } else tree(raised, r)
 }
 
@@ -134,4 +140,108 @@ export function sunkenPad(b) {
     b(0, 2.4, k * 5.2, 25, 0.3, 4.4, k % 2 ? '#8a5b37' : '#7c5031')
   b(0, 2.7, 0, 16, 0.65, 4.6, '#ffdc7f')
   b(0, 2.7, 0, 4.6, 0.65, 16, '#ffdc7f')
+}
+
+export function sunkenVerge(b, r, count, zMin = -14, zMax = 14, groundAt = () => 0) {
+  const span = Math.max(0, zMax - zMin)
+  for (let k = 0; k < count; k++) {
+    const a = r(27) - 13
+    const d = zMin + r(span + 1)
+    const base = groundAt(a, d)
+    if (!r(4)) {
+      const h = 2 + r(3), color = r(2) ? '#567740' : '#688c48'
+      b(a, base + 0.05, d, 1.5, h, 1.5, color, 0.95)
+      b(a + (r(2) ? 2 : -2), base + 0.05, d + 1, 1.3, Math.max(1, h - 1), 1.3, '#5d8244', 0.88)
+      if (!r(4)) b(a + 0.5, base + 0.05 + h, d, 1.8, 1, 1.8, ['#edd482', '#f3e4bd', '#d58659'][r(3)], 1)
+    } else {
+      const color = r(5) ? (r(2) ? '#7d9a4d' : '#5c7c40') : '#7d6b40'
+      b(a, base + 0.05 + k * 0.001, d, 1 + r(3), 0, 1 + r(2), color, r(2) ? 1.15 : 0.84)
+    }
+  }
+}
+
+export function trailMarker(b) {
+  // Mount the lantern at the corner so both axial crossings stay open.
+  b(-11, 0, -10, 4, 28, 4, '#633e29')
+  b(-11, 28, -10, 10, 2, 10, '#503527')
+  b(-11, 30, -10, 8, 11, 8, '#ffd569', 1.65)
+  b(-11, 41, -10, 12, 3, 12, '#a35129')
+  b(-11, 44, -10, 6, 3, 6, '#7f391c')
+}
+
+// Keep a continuous opening from the lane to each seeded trail entrance.
+// Without this, a newly solid verge fence can seal the only passage.
+const passages = new WeakMap()
+function roadPassage(map, id) {
+  let clear = passages.get(map)
+  if (!clear) {
+    passages.set(map, clear = new Set())
+    for (const { entrance } of map.explore?.sites ?? []) {
+      const queue = [entrance], parent = new Map([[entrance, -1]])
+      for (let i of queue) {
+        if (Math.abs(y(i)-10) <= 2) {
+          for (; i >= 0; i = parent.get(i)) clear.add(i)
+          break
+        }
+        for (const n of [i+W,i-W,i+1,i-1]) {
+          if (map.tree[n] !== 0 || Math.abs(x(i)-x(n)) > 1 || parent.has(n)) continue
+          parent.set(n,i)
+          queue.push(n)
+        }
+      }
+    }
+    if (map.depth === 8 && !map.explore) {
+      // The scripted ferry crosses the northern rail at the landing.
+      for (let b = 5; b <= 7; b++) clear.add(b*W+15)
+      for (let a = 2; a <= 16; a++) clear.add(5*W+a)
+    }
+  }
+  return clear.has(id)
+}
+
+export function roadside(map, id, b, r = foundationModel(map, id, () => {}), detail = b) {
+  const i = x(id), j = y(id), groveTiles = map.tree
+  const land = landForMap(map), theme = groundTheme(map.area)
+  const groundAt = (a, d) => land.height(theme, i + (Math.floor(a) + 0.5) / 32, j + (Math.floor(d) + 0.5) / 32)
+  const fenceAt = (col, row) => {
+    if (col < 0 || col >= W || Math.abs(row - 10) !== 3) return false
+    const id = row * W + col
+    if (groveTiles[id] || roadPassage(map, id)) return false
+    if ((col + (row > 10 ? 3 : 0)) % 7 === 2) return true
+    return hashSeed(map.seed, 0x66656e63, id) % 11 < 8
+  }
+  sunkenVerge(detail, r, 12, -14, 14, detail === b ? groundAt : undefined)
+  if (roadPassage(map, id)) return
+  const bg = groundAt(0, 0)
+  const rb = (a, y, d, ...rest) => b(a, y + bg, d, ...rest)
+  const fence = fenceAt(i, j)
+  if (fence) {
+    const before = fenceAt(i - 1, j), after = fenceAt(i + 1, j)
+    rb(0, 5, 0, 32, 2.4, 2.4, '#8a5e3b', 1)
+    rb(0, 10, 0, 32, 2.2, 2.2, '#795235', 1)
+    if (!r(5)) rb(r(10) - 5, 12.2, 0, 9 + r(5), 1.1, 2.8, '#5f7d44', 1)
+    const post = (px) => {
+      const h = 13 + r(3)
+      rb(px, 0, 0, 5.4, h, 5.4, r(2) ? '#6c462c' : '#785030', 1)
+      rb(px, h, 0, 6.6, 1.5, 6.6, '#9a6a3f', 1)
+    }
+    const waypost = (i + (j > 10 ? 3 : 0)) % 7 === 2
+    if (waypost) {
+      const dir = j < 10 ? 1 : -1
+      rb(0, 0, 0, 6.5, 26, 6.5, '#5b3b26', 1)
+      rb(0, 26, 0, 8.5, 2, 8.5, '#7b5133', 1)
+      rb(0, 21.5, dir * 5, 3.4, 3.4, 12, '#4b3020', 1)
+      rb(0, 19.7, dir * 10, 8, 2.2, 8, '#593c28', 1)
+      rb(0, 11.8, dir * 10, 6.4, 7.9, 6.4, '#ffd370', 1)
+      rb(0, 10.4, dir * 10, 7.4, 1.5, 7.4, '#4b3020', 1)
+    } else if (i % 3 === 0) post(0)
+    if (!before) post(-14)
+    if (!after) post(14)
+  } else if (r(5) === 0) {
+    const w = 8 + r(4), h = 4 + r(3), sx = r(9) - 4, sz = r(9) - 4
+    rb(sx, 0, sz, w, h, w, '#68462c', 1)
+    rb(sx, h, sz, w - 1.6, 1.2, w - 1.6, '#a17a50', 1)
+    rb(sx, h + 1.2, sz, 2.4, 0.8, 2.4, '#7c5837', 1)
+    if (!r(2)) rb(sx, h + 1.2, sz, w - 3, 1, 2.2, '#5f7d44', 1)
+  }
 }

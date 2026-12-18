@@ -84,6 +84,8 @@ Follow teal creeps leftward toward the red nexus. Right-click a target or its na
 
 The battlefield fills the browser window. Each player has an independent overhead camera. Builders automatically walk within seven tiles of a chosen site to build. Construction blocks the tile immediately and takes two seconds before the tower fires.
 
+Heroes and builders can walk through the middle of a rune. Its corner posts block movement even during construction. Orders aimed at blocked ground can bring your character to the nearest clear spot. Stand beside solid equipment such as the winch or ferry gun to operate it.
+
 Hold **Shift** or **A** to queue moves and builds in order. Right-click while holding either key to queue a walk and keep your building tool selected. Use **A** if your browser reserves Shift-right-click for its context menu. Shift-queued builds appear as ghost buildings: a red ghost is waiting for enough shared gold or for enemies and characters to clear its tile, and every player can see the queue. A planned building reserves its tile against other plans even while red. A normal move, attack or build replaces pending commands and removes all of your ghosts. Gold is spent when construction starts. If an order becomes structurally invalid, the builder skips it and continues. Death, redeployment and the end of a defense wave clear pending commands.
 
 Gold is shared. Building slots are a party-wide budget configured per world in `config/wave.json` (`buildingSlots`); revealing a Journey frontier or endless wave cycle adds that world's total. The party budget is split as evenly as possible among the players in the party, with any remaining slots going to lower-numbered seats. Slots carry over between worlds: finishing a frontier with unused slots lets you spend them later. The HUD counter shows buildings standing against your personal share. You can build as many buildings as you can afford during a wave while a slot is free. Any builder can upgrade or sell the team's towers from anywhere. Selling returns each slot to its owner. Planning sales refund the full cost and combat sales refund half. Upgrades and repairs cost gold, not slots. Slots stay with your seat across reloads, disconnects and server restarts.
@@ -104,6 +106,8 @@ Attack deals physical damage reduced by armor. Magic is reduced by resistance. E
 ## Heroes
 
 Choose a hero on the deployment screen. After deploying, your hero stays locked in until you redeploy or respawn. Right-click ground to move freely. Right-click an enemy to chase it and keep attacking within range. Moving cancels the attack. Hold **Space** to follow your hero.
+
+Heroes and builders can walk through the middle of a rune. Its corner posts block movement even during construction. Orders aimed at blocked ground can bring your character to the nearest clear spot. Stand beside solid equipment such as the winch or ferry gun to operate it.
 
 Hold **Shift** or **A** to queue moves, attacks and skill casts. Right-click for moves and attacks. Left-click with a skill selected to queue a cast. The hero attacks until the target is gone, then continues. Shift-cast targeted skills that are out of range walk the hero into range first, then cast; skills check cooldown when executed. Other invalid commands are skipped. A regular right-click replaces the queue. Tap **A** alone to focus the entrance.
 

@@ -1,6 +1,6 @@
 # Voxel-authoritative collision and projectiles
 
-**Partially implemented · 2026-12-18.** Iterations 1a and 1b are playable. The rest of
+**Partially implemented · 2026-12-18.** Iterations 1a, 1b and 2 are playable. The rest of
 this document describes the target design and acceptance criteria.
 
 ## Delivery decisions
@@ -19,10 +19,10 @@ adding sight checks that can change the outcome of every defense.
   landmarks, boardwalks, pads and the raised Halyards fence. Overhanging
   branches cross tile and sector boundaries. Jumps stop at ceilings and
   crouched players wait for headroom before standing.
-- **2 · Next, navigation.** Compile remaining fixtures and ruins, then change path
-  previews and movement together. Verify saved routes and every moving unit’s
-  destination across seeds before touching damage.
-- **3 · Combat.** Introduce owner-aware impacts first. Migrate direct attacks,
+- **2 · Implemented.** Overhead walkers, route previews and placement checks
+  share voxel clearance. Restoring a run rebuilds routes and corrects embedded
+  walkers and blocked destinations.
+- **3 · Next, combat.** Introduce owner-aware impacts first. Migrate direct attacks,
   then splash, skills and pulls, with a balance comparison for each group.
 
 ### Current implementation and checks
@@ -41,7 +41,7 @@ It traverses tiles first and runs 3D DDA only inside attached volumes. Ties
 advance every crossed axis. A ray parallel to a grid plane follows the cell
 on the positive side. `topAt` supports a circular footprint and optional head
 limit. `moveBody` resolves the two horizontal axes at Rifleman tick speeds.
-Longer moves and forced displacement will need sweeps. Impact normals, owner
+Overhead movement and lane pulls use segment sweeps. Impact normals, owner
 filters, version tokens and sparse edits remain future work.
 
 `terrain.js` supplies bank heights, woodland foundations, tile flattening
@@ -289,58 +289,48 @@ for walking, jumping, sight and bullets. Ember/Frost corner spires become solid.
 
 ## Iteration 2 — Overhead worlds, terrain, structures and ruins
 
-**Outcome:** every mode and character uses voxel-authoritative world geometry;
-the old analytical cover/tower/tree height rules are gone from simulation.
+### Implemented rules
 
-1. Compile the remaining world geometry through the shared models:
-   - all playable terrains including ravine banks, paths, boardwalk/pads and
-     exploration bands;
-   - lane/ruins `Tower`/`Nexus` landmarks and all static `light.js` architecture
-     that is classified solid;
-   - rotated/cylinder/rock ruin primitives: evaluate each primitive into the
-     ruin footprint's local voxel volume at compile time, using local bounds to
-     avoid a full-sector scan; cache per depth/seed;
-   - remaining camp-scene/landscape static props and `world.js` cover data so
-     renderer and collider share one definition.
-   Switch `scene.js`, `camp-scene.js`, `land.js` and `ruins.js` render paths to
-   the shared primitive lists while preserving current vertices/colours.
-2. Derive navigation from voxels:
-   - `tileOpen` tests a tile's centre/walkable footprint with the acting body
-     and step-up rule, then applies existing mode rules (raiders blocked by all
-     towers, players crossing runes, tree/forest rules, Halyards barricades,
-     lane-only raider movement, camp/yard clearings).
-   - `routeFor`/`walkRoute`/route caches use voxel world version + layout key;
-     `preview`/`planPreview` include candidate tower volumes as an overlay
-     without rebuilding the sector.
-   - `closestGround`/move validation reject points inside solid voxels and
-     choose nearest open ground; `clearPath` keeps its tile-corner safety check
-     and movement sweeps handle local voxel edges.
-   - `buildableAt`, camp/yard cover checks, `blockedSite` and lane pull checks
-     use voxel queries/owner tags instead of `campHeight`/`yardHeight`
-     geometry copies.
-3. Switch overhead movement:
-   - `sim.js` `travel()` follows tile-graph waypoints but resolves each step
-     with `moveBody` (sliding, step-up); never clips tower models, cover, ruin
-     pieces or structures; waypoints that become blocked fall back to the next
-     clear route node.
-   - Apply to hero/builder orders, `movePatrols` in `light.js`, `units.js`
-     revive/retreat, lane creeps/pulls (`pullLane` sweeps against volumes),
-     `ai.js`/Rook pathing assumptions and ranger on light maps.
-   - Keep raiders moving centre-to-centre along their deterministic tile route;
-     the route graph is still the gameplay navigation abstraction, but its open
-     tiles are derived from voxel clearance/owner rules rather than stale
-     constants.
-4. Tests and acceptance:
-   - Existing traversal, lane, journey, light, AI, worldgen, cartography and
-     save/reload suites pass with updated spatial assumptions.
-   - Add tests across modes: no entity ends inside a solid voxel; clicking a
-     rune corner or tent wall walks to nearest open ground; a structure body
-     blocks heroes as before; ravine banks remain climbable; buildings/cover
-     block placement and movement correctly; rendered ground top equals voxel
-     collision floor at sampled terrain points (forest, ravine, ruins, camp,
-     trails); ruins geometry blocks movement/shots where rendered.
-   - Run quick balance checks and review any baseline drift separately from
-     intentional line-of-sight changes in iteration 3.
+- `navigation.js` projects occupied columns onto the walking plane and merges
+  matching runs into rectangles. Overhead walkers have an eight-voxel square
+  footprint and twenty voxels of height. They follow terrain, including
+  ravine banks, and step over the lowest eight voxels of scenery. A sweep
+  expands each rectangle by four voxels and allows tangential contact.
+  Riflemen keep their separate jump, crouch and ceiling rules.
+- The graph keeps whole-tile reservations for trees, discovery sites, lane
+  structures and solid towers. Players cross runes between their posts.
+  Raiders avoid every tower, respect raised barricades and follow lane rules.
+  Partially open tiles must admit both the centre and the connecting edge.
+  Movement also checks shortcuts, precise clicks, forced pulls and landings.
+- Candidate layouts use the finished tower geometry, including during
+  construction. Walk routes cache the layout, catalog, exploration and world
+  inputs. The cache and collision volumes stay out of saves. Ghost orders wait
+  for bodies to clear the site. A builder standing on its edge steps away.
+- `ruin-model.js` supplies the three discovery meshes. `ruin-volume.js`
+  voxelizes their oriented beams, boxes, stones and faceted cylinders into
+  local templates, then shifts the columns to each site's foundation.
+  The rendered positions, normals, UVs and colours matched the previous
+  meshes exactly. The discovery reservation remains wider than some walls.
+- Static Last Light equipment, roadside fences, stumps and trail lanterns
+  share model definitions. Moving details and flags remain visual. The rock
+  portal leaves the entrance open. Characters operate solid devices from
+  nearby ground. Lane troops spawn clear of the Nexus. Verge crowns are
+  trimmed, lanterns shifted and gaps left in fences to preserve crossings.
+
+### Verification
+
+`navigation.test.mjs` checks rune previews and clicks, lane pulls, save
+repair, ruin impacts and sector shifts. It walks the graph through ten
+reveals on three seeds. A separate audit of seeds 0–31 checked open centres,
+edges, glades, devices and raider routes. The dense Journey benchmark retained
+14.88 MiB with tile first-touch p95 of 0.403 ms. A cold discovery touch took
+42.3 ms, close to the 50 ms tick budget. Warm camp p95 was 0.784 ms.
+
+Against 1b, all 36 full-suite lane matches still won. Team Rowan slowed from
+1m23s to 2m04s and solo Vela from 1m30s to 1m42s. The other four lane profiles
+finished faster. All 18 full Journey runs timed out at frontier six in both
+versions. The quick Journey scenarios cover earlier progression. Balance
+parameters and baselines remain unchanged.
 
 ## Iteration 3 — Projectile and line-of-sight rules
 

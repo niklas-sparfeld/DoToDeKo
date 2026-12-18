@@ -1,9 +1,9 @@
 import { deckHeight } from './config.js'
+import { random } from './cover-shapes.js'
+
 export const unit = 32
 export const towerScale = t => t.building ? 0.4 : 1
-export function random(seed) {
-  return (n) => Math.floor(((seed = (seed * 16807) % 2147483647) / 2147483647) * n)
-}
+export { random }
 export const gold = '#e3b45e',
   charcoal = '#302b30',
   wood = '#764831',

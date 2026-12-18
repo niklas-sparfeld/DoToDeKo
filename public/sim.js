@@ -1,3 +1,4 @@
+import { pointOpen, slide, overlapsSite, reachablePoint } from './navigation.js'
 import {
   rules, currentWave, waves, waveSize, waveScale, heroStats, heroSpeed, skill, enemy, item, towerStats, structure, range,
   buffTotal,
@@ -31,7 +32,7 @@ function runOrder(g, h) {
       const paths = walkRoute(g)
       if (spell.shape === 'dash') {
         const landing = fieldCell(order.a, order.b, g.width)
-        if (landing == null || paths[landing] < 0) error = 'Cannot leap there'
+        if (landing == null || paths[landing] < 0 || !pointOpen(g, paths, ...point)) error = 'Cannot leap there'
       }
       if (!error) {
         const ground = closestGround(paths, h, order.a, order.b, g)
@@ -53,10 +54,10 @@ function runOrder(g, h) {
     error = dropItemAt(g, h, order.slot, order.a, order.b)
   } else if (kind === 'move') {
     const paths = walkRoute(g)
-    if (paths[i] >= 0) h.destination = [order.a, order.b]
+    if (paths[i] >= 0 && reachablePoint(g, paths, order.a, order.b)) h.destination = [order.a, order.b]
     else if (order.nearest) h.destination = closestGround(paths, h, order.a, order.b, g)
     else error = 'Route blocked'
-  } else if (order.planned && (i === h.i || i === h.to)) {
+  } else if (order.planned && (i === h.i || i === h.to || overlapsSite(h, i, g.width))) {
     // The builder cannot wait on their own planned site. Step off it, then build.
     const paths = walkRoute(g)
     let best = null, nearest = Infinity
@@ -117,14 +118,18 @@ function travel(g, u, point, speed) {
   const destination = point === u.destination
   const paths = walkRoute(g)
   if (paths[u.i] < 0) return halt(u)
-  if (goal == null || !(paths[goal] >= 0)) {
+  if (goal == null || !(paths[goal] >= 0) || !reachablePoint(g, paths, ...point)) {
     // Approach the nearest reachable ground, e.g. when targeting a structure.
     point = closestGround(paths, u, point[0], point[1], g)
     goal = fieldCell(...point, width)
+    if (destination) u.destination = point
   }
   // Follow the furthest visible waypoint when the direct path is blocked.
   if (!clearPath(u, point, paths, g)) {
     const next = walkRoute(g, goal)
+    // An off-centre unit may need to return to the tile centre before
+    // turning into a corridor or crossing the gap between rune posts.
+    point = [x(u.i, width), y(u.i, width)]
     for (let i = next[u.i]; i >= 0; i = next[i]) {
       const waypoint = [x(i, width), y(i, width)]
       if (!clearPath(u, waypoint, paths, g)) break
@@ -137,12 +142,12 @@ function travel(g, u, point, speed) {
   const d = Math.hypot(dx, dy)
   u.facing = Math.atan2(dx, dy)
   u.moving = d > 0
-  u.a = d <= speed ? point[0] : u.a + (speed * dx) / d
-  u.b = d <= speed ? point[1] : u.b + (speed * dy) / d
+  slide(g, paths, u, d <= speed ? point[0] : u.a + speed * dx / d,
+    d <= speed ? point[1] : u.b + speed * dy / d)
   u.i = fieldCell(u.a, u.b, width)
   const ahead = d <= speed ? 0 : Math.min(speed, d - speed) / d
   u.to = fieldCell(u.a + dx * ahead, u.b + dy * ahead, width)
-  if (d <= speed && destination) halt(u)
+  if (destination && u.a === u.destination[0] && u.b === u.destination[1]) halt(u)
 }
 
 function walk(g) {

@@ -1,7 +1,9 @@
-import { W, x, y, worldCell, fieldCell, localTree, localTile, mapAt, pads, hashSeed,
+import { W, H, x, y, worldCell, fieldCell, localTree, localTile, mapAt, pads, hashSeed,
   regionX, sectorOf, sectorWidth, yardBarricadeAt, yardBarricadeRaised, yardBarricadeHeight } from './world.js'
 import { terrainBase, terrainGrid } from './terrain.js'
-import { treeModel, sunkenBoardwalk, sunkenPad } from './land-models.js'
+import { treeModel, roadside, trailMarker, sunkenBoardwalk, sunkenPad } from './land-models.js'
+import { ruinVolume } from './ruin-volume.js'
+import { fixtureAt } from './light-models.js'
 import { ruinFootprint } from './expedition.js'
 import { rules } from './config.js'
 import { tower, towerScale, landmarkModel, barricadeModel } from './voxel-models.js'
@@ -9,19 +11,19 @@ import { campModels, yardModels } from './cover-models.js'
 import { compile, columnTop, columnCeiling, tiltedBox, traceGround, grid, enter, crossing, traceTile } from './voxel-grid.js'
 
 const towers = new WeakMap(), clearings = new Map()
-function towerVolume(t) {
+export function towerVolume(t) {
   const model = rules.towers[t.type]
   if (!towers.has(model)) towers.set(model, new Map())
-  const cache = towers.get(model), key = t.level * 2 + Number(!!t.building)
+  const cache = towers.get(model), key = (t.level ?? 0) * 2 + Number(!!t.building)
   if (!cache.has(key)) {
     const scale = towerScale(t)
     cache.set(key, compile(box => tower((x, y, z, w, h, d, color) =>
-      box(x, y * scale, z, w, h * scale, d, color), model, t.level)).get(0))
+      box(x, y * scale, z, w, h * scale, d, color), model, t.level ?? 0)).get(0))
   }
   return cache.get(key)
 }
 
-function coverVolume(width, yard, col, row) {
+export function coverVolume(width, yard, col, row) {
   const key = yard ? 'yard' : width
   if (!clearings.has(key)) {
     clearings.set(key, compile(box => {
@@ -68,10 +70,45 @@ function treesAt(map, cache, col, row, list) {
   }
 }
 
+const roads = new WeakMap()
+const marker = compile(trailMarker, 3)
+export function roadsideAt(map, id) {
+  if (map.area !== 'ruins' || id >= W * H) return
+  const row = y(id)
+  if (row >= 8 && row <= 12) return
+  if (!roads.has(map)) roads.set(map, { tiles: [], models: [] })
+  const { tiles, models } = roads.get(map)
+  if (tiles[id] === undefined) {
+    const parts = []
+    for (let a = Math.max(0, x(id)-1); a <= Math.min(W-1, x(id)+1); a++) {
+      const source = row*W + a
+      if (map.tree[source]) continue
+      const volumes = models[source] ??= compile(box => roadside(map, source, box, undefined, () => {}), 3)
+      const part = volumes.get(x(id)-a)
+      if (part) parts.push(part)
+    }
+    tiles[id] = parts
+  }
+  return tiles[id]
+}
+
 function staticTile(map, cache, id) {
   if (cache.tiles[id]) return cache.tiles[id]
   const col = x(id), row = y(id), parts = []
   treesAt(map, cache, col, row, parts)
+  const site = cache.footprint
+  if (site.length && Math.abs(x(site[0])-col) <= 2 && Math.abs(y(site[0])-row) <= 2) {
+    cache.ruin ??= ruinVolume(map.depth, site.length === 4, Math.max(...site.map(i => terrainBase(map, i))))
+    const ruin = cache.ruin.get(id-site[0])
+    if (ruin) parts.push(ruin)
+  }
+  if (map.explore) for (const { entrance } of map.explore.sites) {
+    if (y(entrance) !== row) continue
+    const part = marker.get(col - x(entrance))
+    if (part) parts.push(part)
+  }
+  const props = roadsideAt(map, id)
+  if (props) parts.push(...props)
   if (map.area === 'ruins') {
     if (row >= 9 && row <= 11) {
       const walk = compile(box => sunkenBoardwalk(box, hashSeed(map.seed, 0x706c616e, col)), 3)
@@ -83,7 +120,7 @@ function staticTile(map, cache, id) {
   return cache.tiles[id] = { parts, base: terrainBase(map, id) / 32 }
 }
 
-function resolve(g, col, row, out) {
+export function resolve(g, col, row, out, overlay) {
   out.length = 0
   out.tower = null
   const i = worldCell(g, col, row)
@@ -91,6 +128,8 @@ function resolve(g, col, row, out) {
   const map = mapAt(g, i), id = localTile(g, i), depth = sectorOf(g, i)
   const tile = staticTile(map, sector(g, map), id)
   for (const part of tile.parts) out.push(part)
+  const fixture = fixtureAt(g, depth, id, map)
+  if (fixture) out.push(fixture)
   const local = col % W
   if (local === 0 || local === W - 1) {
     const shift = local ? 1 : -1
@@ -105,19 +144,19 @@ function resolve(g, col, row, out) {
     const a = col - regionX(depth, g.frontier ?? 1, g)
     const cover = coverVolume(sectorWidth(g, depth), yard, a, row)
     if (cover) out.push(cover)
-    if (yard && yardBarricadeRaised(g, yardBarricadeAt(a, row))) out.push(fence)
+    if (!overlay && yard && yardBarricadeRaised(g, yardBarricadeAt(a, row))) out.push(fence)
   }
   if (map.area === 'ruins') {
-    for (const team of [g.allies, g.units]) for (const u of team) {
+    for (const team of [g.allies, g.units]) for (const u of team ?? []) {
       if (!u.structure || Math.abs(col - u.a) > 1 || Math.abs(row - u.b) > 1) continue
       const part = landmarkVolume(u, col, row)
       if (part) out.push(part)
     }
   }
-  const t = g.towers.find(t => t.i === i)
+  const t = overlay ? overlay.get(i) : g.towers.find(t => t.i === i)
   if (t) out.tower = towerVolume(t)
   else {
-    out.map = map
+    out.sectorMap = map
     out.id = id
     out.tile = tile
   }
@@ -126,7 +165,7 @@ function resolve(g, col, row, out) {
 
 function relief(out) {
   if (out.tower) return null
-  if (out.tile.grid === undefined) out.tile.grid = terrainGrid(out.map, out.id)
+  if (out.tile.grid === undefined) out.tile.grid = terrainGrid(out.sectorMap, out.id)
   return out.tile.grid
 }
 

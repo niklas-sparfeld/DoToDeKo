@@ -1,6 +1,7 @@
 import { surface, rifleRadius } from './camp-map.js'
 import { heroStats } from './config.js'
 import { W, x, y, sectorEnd, elevationAt } from './world.js'
+import { pointOpen } from './navigation.js'
 import { walkRoute } from './pathing.js'
 
 export const distance = (a, b, width = W) => Math.hypot(x(a, width) - x(b, width), y(a, width) - y(b, width))
@@ -28,8 +29,8 @@ function spawnSites(end, width) {
 }
 
 function spawnOpen(g, h, i, paths) {
-  return paths[i] >= 0 &&
-    (h.type !== 'ranger' || surface(g, x(i, g.width), y(i, g.width), rifleRadius) <= elevationAt(g, i) + 0.16) && !g.allies.some(u => u.structure && u.i === i) &&
+  return paths[i] >= 0 && pointOpen(g, paths, x(i,g.width), y(i,g.width)) &&
+    (h.type !== 'ranger' || surface(g, x(i, g.width), y(i, g.width), rifleRadius) <= elevationAt(g, i) + 0.16) &&
     !g.party.some(p => p !== h && !p.respawn && p.i === i)
 }
 

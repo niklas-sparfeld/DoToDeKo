@@ -761,7 +761,7 @@ test('builder can survive a group briefly but prolonged contact kills and cancel
 })
 
 test('right-click approaches forest and map edges while preserving precise open coordinates', () => {
-  const g = heroWorld('forest')
+  const g = heroWorld('forest', 7)
   play(g, { kind: 'deploy', type: 0 })
   const [h] = g.party
   function approach(i, a, b) {
@@ -791,7 +791,7 @@ test('queued right-click approaches a new tower instead of skipping the walk', (
   for (let n = 0; n < 50; n++) step(g)
   const [h] = g.party
   assert.equal(h.i, i + 1)
-  assert.ok(h.a < 24.6)
+  assert.equal(h.a, 24.625, 'torso stops flush with the blocked tile')
   assert.equal(h.skipped, undefined)
 })
 

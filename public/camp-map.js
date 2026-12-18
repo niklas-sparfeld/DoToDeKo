@@ -11,14 +11,6 @@ export const crouchEye = 0.35, crouchHeight = 0.5
 export const sight = 18, contactMemory = 100, deathMemory = 120
 export const eyeOf = f => (f.crouch ? crouchEye : rangerEye)
 export const heightOf = f => (f.crouch ? crouchHeight : rangerHeight)
-export function campHeight(a, b) {
-  for (const o of cover) {
-    if (Math.abs(o.a - a) > o.w / 2 || Math.abs(o.b - b) > o.d / 2) continue
-    return o.kind === 'tent' ? roof(b - o.b) : o.h
-  }
-  return 0
-}
-
 export { campClearing, campFlatTile } from './cover-models.js'
 
 export const flagOwner = flag => Math.abs(flag.progress) === capture ? Number(flag.progress < 0) : null

@@ -1,3 +1,5 @@
+import { walkRoute } from './pathing.js'
+import { slide } from './navigation.js'
 import { rules, enemy, heroStats, heroSpeed, item, rankedSkill, xpForLevel, xpScaleAtLevel, difficultyStats, partyHealthScale } from './config.js'
 import { absorb, slowFactor } from './combat.js'
 import { cell } from './world.js'
@@ -343,15 +345,6 @@ function pickFoe(foes, u) {
   return best
 }
 
-function structureBlocks(g, u, x, y) {
-  for (const v of [...g.units, ...g.allies]) {
-    if (!v.structure || !(v.hp > 0)) continue
-    if (v.sector != null && u.sector != null && v.sector !== u.sector) continue
-    if (Math.hypot(v.a - x, v.b - y) < 0.86) return true
-  }
-  return false
-}
-
 function moveToward(g, u, tx, ty, speed) {
   speed *= slowFactor(u)
   // Swing around towers and the nexus instead of walking through their tiles.
@@ -371,24 +364,10 @@ function moveToward(g, u, tx, ty, speed) {
   }
   dx /= length
   dy /= length
-  let nx = u.a + dx * speed
-  let ny = clamp(u.b + dy * speed, LANE_TOP, LANE_BOTTOM)
-  if (structureBlocks(g, u, nx, ny)) {
-    const side = u.side
-    ny = clamp(u.b + side * speed, LANE_TOP, LANE_BOTTOM)
-    if (structureBlocks(g, u, nx, ny)) {
-      nx = u.a
-      if (structureBlocks(g, u, nx, ny)) {
-        u.moving = false
-        u.to = u.i
-        return
-      }
-    }
-  }
-  u.facing = Math.atan2(nx - u.a, ny - u.b)
-  u.a = clamp(nx, 2.1, 28.4)
-  u.b = ny
-  u.moving = true
+  const a = u.a, b = u.b
+  slide(g, walkRoute(g), u, clamp(a + dx*speed, 2.1, 28.4), clamp(b + dy*speed, LANE_TOP, LANE_BOTTOM))
+  u.facing = Math.atan2(u.a - a, u.b - b)
+  u.moving = u.a !== a || u.b !== b
   u.i = cell(u.a, u.b, g.width) ?? u.i
   u.to = u.i
 }

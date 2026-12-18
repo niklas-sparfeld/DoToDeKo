@@ -4,7 +4,7 @@ import { fresh } from './public/game.js'
 import { rules } from './public/config.js'
 import { tower } from './public/voxel-models.js'
 import { compile, columnTop, traceTile } from './public/voxel-grid.js'
-import { raycast, topAt, moveBody } from './public/voxel-world.js'
+import { raycast, topAt, moveBody, roadsideAt } from './public/voxel-world.js'
 import { Batch } from './public/voxels.js'
 import { cell, W, H, x, y, treeAt, worldCell, mapAt, pads } from './public/world.js'
 import { onward } from './public/state.js'
@@ -102,7 +102,8 @@ test('terrain steps, banks and trail columns match the rendered turf and downwar
     let trails = 0
     for (let b = -10; b < H + 10; b++) for (let a = 1; a < W - 1; a++) {
       const i = worldCell(g, a, b)
-      if (i == null || treeAt(g, i) || area === 'ruins' && b >= 8 && b <= 12) continue
+      if (i == null || treeAt(g, i) || area === 'ruins' &&
+          (b >= 8 && b <= 12 || roadsideAt(map, i)?.length)) continue
       const u = a + 0.125, v = b - 0.125
       const h = ground(u, v)
       // Exclude the separately rendered camp props and overhanging crowns.

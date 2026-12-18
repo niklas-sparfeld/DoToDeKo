@@ -4,8 +4,9 @@ import { emptyExploration, ensureExploration, validExploration, normalizeExplora
 import { newCamp, releaseRanger, retreatRanger } from './camp.js'
 import { setupLight, startLight, syncYardRoute } from './light.js'
 import { setupLane, syncLaneScaling } from './lane.js'
-import { W, H, x, y, randomSeed, areaAt, sectorStart, sectorEnd, localTile, sectorOf, lanePath } from './world.js'
-import { routeFor } from './pathing.js'
+import { W, H, x, y, randomSeed, areaAt, sectorStart, sectorEnd, localTile, sectorOf, lanePath, fieldCell } from './world.js'
+import { routeFor, walkRoute, closestGround } from './pathing.js'
+import { pointOpen } from './navigation.js'
 import { halt, clearStatus, clearBuffs, retreatHero } from './units.js'
 import { worldNumber, normalizePlayerStats } from './stats.js'
 import { validPing } from './ping.js'
@@ -331,7 +332,28 @@ function restoreWorld(saved) {
   if (heroesAvailable(world)) meetHeroes(world)
   world.playerStats = normalizePlayerStats(world.playerStats)
   if (world.light?.location === 'yard') syncYardRoute(world)
+  else if (!world.camp) world.next = routeFor(world, world.towers, sectorEnd(world))
+  if (!world.camp) restoreWalkers(world)
   return world
+}
+
+// Legacy lanes spawned creeps inside a Nexus. Old orders may also end
+// inside a newly solid post. Only move bodies whose position is invalid.
+function restoreWalkers(g) {
+  let paths
+  for (const u of [...g.party, ...g.units, ...g.allies]) {
+    if (u.structure || u.respawn || u.type === 'ranger' || u.task === 'pin' ||
+        !Number.isFinite(u.a) || !Number.isFinite(u.b)) continue
+    paths ??= walkRoute(g)
+    if (!pointOpen(g, paths, u.a, u.b)) {
+      const [a,b] = closestGround(paths, u, u.a, u.b, g)
+      u.a = a
+      u.b = b
+      u.i = u.to = fieldCell(a,b,g.width)
+    }
+    if (u.destination && !pointOpen(g, paths, ...u.destination))
+      u.destination = closestGround(paths, u, ...u.destination, g)
+  }
 }
 
 export function restoreState(g, snapshot) {

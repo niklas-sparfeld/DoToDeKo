@@ -1,8 +1,8 @@
 import { isHidden } from './explore.js'
-import { campHeight } from './camp-map.js'
-import { structure } from './config.js'
+import { registerLayout, tileOpen, edgeOpen, sweep, reachablePoint, walker } from './navigation.js'
+import { rules, structure } from './config.js'
 import {
-  sectorStart, sectorOf, W, H, END, x, y, fieldCell, fieldMargin, fieldTile, areaOf, treeAt, laneAt, sectorEnd, yardHeight, yardBarricadeAt,
+  sectorStart, sectorOf, W, H, END, x, y, fieldCell, fieldMargin, fieldTile, areaOf, treeAt, laneAt, sectorEnd, yardBarricadeAt,
 } from './world.js'
 
 // Every tower blocks raiders. Players can cross runes. A raised Halyards
@@ -24,11 +24,14 @@ function buildRoute(g, towers, goal, player, barricades) {
   if (goal < 0 || goal >= next.length || (player && (!fieldTile(g, goal) || isHidden(g, goal)))) return next
   next[goal] = goal
   const queue = [goal]
-  const blocked = new Set(towers.map(t => t.i))
-  if (player) {
-    for (const u of [...(g.units ?? []), ...(g.allies ?? [])])
-      if (u.structure && u.i != null) blocked.add(u.i)
-  }
+  // Reserve finished posts during construction so a walker cannot be trapped
+  // when the model grows to full height. Snapshot ranks for cached previews.
+  const overlay = new Map(towers.map(({ i, type, level }) => [i, { i, type, level }]))
+  registerLayout(next, overlay)
+  const blocked = new Set(towers.filter(t => !player || structure(t) !== 'rune').map(t => t.i))
+  const edges = new Map()
+  for (const u of [...(g.units ?? []), ...(g.allies ?? [])])
+    if (u.structure && u.i != null) blocked.add(u.i)
   const raisedFlags = barricades
     ? new Set((g.light?.sites ?? []).filter(s => s.powered).map(s => s.name))
     : null
@@ -44,23 +47,25 @@ function buildRoute(g, towers, goal, player, barricades) {
       const localA = x(i, width) - x(sectorStart(g, sector), width)
       const row = y(i, width)
       const yard = g.routeVersion && g.mode === 'journey' && area === 'forest' && sector === 7
-      const cover = area === 'camp'
-        ? campHeight(localA, row)
-        : yard ? yardHeight(localA, row) : 0
       const barricade = yard && raisedFlags?.size ? yardBarricadeAt(localA, row) : null
       const closed = !!barricade && raisedFlags.has(barricade.flag)
       const clear = (player || !g.routeVersion || sector !== 9 || row >= 7) && !blocked.has(i) && !treeAt(g, i) &&
-        !cover && !closed && (player || area !== 'ravine' || laneAt(g, i))
+        !closed && (player || area !== 'ravine' || laneAt(g, i)) &&
+        tileOpen(g, i, area, sector, localA, row, overlay.get(i), edges)
       accessible[i] = clear ? 1 : -1
     }
     return accessible[i] > 0
   }
   function visit(i, n, length) {
     const d = cost[i] + length
-    if (d >= cost[n]) return
+    if (d >= cost[n] || edges.size && !edgeOpen(edges, i, n, width)) return
     cost[n] = d
     next[n] = i
     queue.push(n)
+  }
+  if (!open(goal)) {
+    next[goal] = -1
+    return next
   }
   for (let q = 0; q < queue.length; q++) {
     const i = queue[q], col = x(i, width), row = y(i, width)
@@ -97,13 +102,13 @@ export function route(towers, goal = END, area, player = false) {
 const routeCache = new WeakMap()
 function routeSignature(g, goal, towers) {
   const blocked = []
-  for (const t of towers) if (structure(t) !== 'rune' && t.i != null) blocked.push(t.i)
+  for (const t of towers) blocked.push([t.i,t.type,t.level ?? 0].join('/'))
   for (const u of [...(g.units ?? []), ...(g.allies ?? [])])
-    if (u.structure && u.i != null) blocked.push(u.i)
-  blocked.sort((a, b) => a - b)
+    if (u.structure && u.i != null) blocked.push([u.i,u.structure,u.a,u.b].join('/'))
+  blocked.sort()
   return [
     goal, g.width ?? W, g.mode ?? '', g.seed ?? 0, g.frontier ?? 1, g.depth ?? 1,
-    g.area ?? '', g.discovered ?? '', g.firstCamp ?? '',
+    g.area ?? '', g.discovered ?? '', g.firstCamp ?? '', g.routeVersion, g.light?.location,
     g.blocks ? g.blocks.join(',') : '',
     g.savedLanes ? JSON.stringify(g.savedLanes) : '',
     JSON.stringify(g.exploration?.explored), blocked.join(','),
@@ -112,10 +117,13 @@ function routeSignature(g, goal, towers) {
 
 export function walkRoute(g, goal = sectorEnd(g), towers = g.towers) {
   let cache = routeCache.get(g)
-  if (!cache) routeCache.set(g, cache = new Map())
+  if (!cache || cache.rules !== rules) {
+    routeCache.set(g, cache = new Map())
+    cache.rules = rules
+  }
   const key = routeSignature(g, goal, towers)
   if (cache.has(key)) return cache.get(key)
-  const next = routeFor(g, towers.filter(t => structure(t) !== 'rune'), goal, true)
+  const next = routeFor(g, towers, goal, true)
   if (cache.size >= 64) cache.delete(cache.keys().next().value)
   cache.set(key, next)
   return next
@@ -130,18 +138,37 @@ export function playerRoute(g, towers = g.towers, goal = sectorEnd(g)) {
 export function closestGround(paths, h, a, b, g) {
   const width = g.width
   let best = Infinity, approach = Infinity, goal = [h.a, h.b]
+  const candidates = []
   for (let i = 0; i < paths.length; i++) {
     if (paths[i] < 0) continue
     const cx = x(i, width), cy = y(i, width)
     const u = Math.max(cx - 0.49, Math.min(a, cx + 0.49))
     const v = Math.max(cy - 0.49, Math.min(b, cy + 0.49))
-    const d = Math.hypot(u - a, v - b)
-    const walk = Math.hypot(u - h.a, v - h.b)
-    if (d < best - 1e-9 || (Math.abs(d - best) <= 1e-9 && walk < approach)) {
-      goal = [u, v]
-      best = d
-      approach = walk
+    candidates.push({ cx, cy, u, v, d: Math.hypot(u-a,v-b) })
+  }
+  candidates.sort((p,q) => p.d-q.d)
+  function consider(u,v) {
+    const d = Math.hypot(u-a,v-b), walk = Math.hypot(u-h.a,v-h.b)
+    if (d > best + 1e-9 || (d >= best - 1e-9 && walk >= approach)) return
+    if (!reachablePoint(g, paths, u, v)) return
+    goal = [u,v]
+    best = d
+    approach = walk
+  }
+  for (const {cx,cy,u,v,d} of candidates) {
+    if (d > best + 1e-9) break
+    consider(u,v)
+    if (best <= d) continue
+    const edge = 0.5-walker.radius
+    const px = Math.max(cx-edge, Math.min(u,cx+edge)), py = Math.max(cy-edge, Math.min(v,cy+edge))
+    consider(px,py)
+    if (best <= Math.hypot(px-a,py-b)) continue
+    // A solid corner inside an open tile may leave either axis clear.
+    for (let k = -12; k <= 12; k++) {
+      consider(cx+k/32,py)
+      consider(px,cy+k/32)
     }
+    consider(cx,cy)
   }
   return goal
 }
@@ -165,5 +192,5 @@ export function clearPath(u, [a, b], paths, g) {
     i = fieldCell(cx + (tx <= ty ? sx : 0), cy + (ty <= tx ? sy : 0), width)
     if (!(paths[i] >= 0)) return false
   }
-  return true
+  return sweep(g, paths, u.a, u.b, a, b) === 1
 }

@@ -1,3 +1,5 @@
+import { walkRoute } from './pathing.js'
+import { slide, sweep } from './navigation.js'
 import { rules, heroStats, item, enemy, awardXp, awardLaneGold, difficultyStats, partyHealthScale } from './config.js'
 import { W, cell, position } from './world.js'
 import { slowFactor, vulnFactor, absorb } from './combat.js'
@@ -105,14 +107,14 @@ function strike(g, u, target, attack, friendly) {
 }
 
 // The crew commits once at the landing, even if the flag changes mid-crossing.
-function ferry(g, u) {
+function ferry(g, u, paths) {
   if (u.crew === 'approach' && u.a <= 15) {
     u.crew = g.light.sites[0].powered ? 'cross' : null
     u.shots = 3
   }
   if (!u.crew) return false
-  if (u.crew === 'approach') u.a = Math.max(15, u.a - 0.065)
-  else if (u.b > 5) u.b = Math.max(5, u.b - 0.065)
+  if (u.crew === 'approach') advance(g, paths, u, -0.065, 0)
+  else if (u.b > 6) slide(g, paths, u, 15, Math.max(6, u.b - 0.065))
   else if (g.tick >= u.ready) {
     const target = g.units.find(v => v.structure && !v.locked && v.hp > 0)
     if (target) {
@@ -126,13 +128,25 @@ function ferry(g, u) {
   return true
 }
 
-function push(g, side, foes, direction) {
+// March out of the Nexus on its forward side. Sidestep a friendly
+// structure instead of stopping in front of it or walking through it.
+function advance(g, paths, u, dx, dy) {
+  const a = Math.max(0, Math.min(W-1, u.a + dx))
+  const b = Math.max(8.2, Math.min(11.8, u.b + dy))
+  if (sweep(g, paths, u.a, u.b, a, b) === 1) {
+    u.a = a
+    u.b = b
+  } else {
+    const sign = u.b > 10 || u.b === 10 && u.id % 2 ? 1 : -1
+    slide(g, paths, u, a, Math.max(8.2, Math.min(11.8, u.b + sign * Math.hypot(dx,dy))))
+  }
+}
+
+function push(g, side, foes, direction, paths) {
   const l = rules.wave.lane
-  const offset = 0
-  const right = offset + W - 1
   for (const u of side) {
     if (u.task || u.hp <= 0 || u.structure === 'Nexus' || u.type === 'champion') continue
-    if (u.crew && ferry(g, u)) continue
+    if (u.crew && ferry(g, u, paths)) continue
     if (u.stun > 0) {
       u.moving = false
       continue
@@ -158,8 +172,7 @@ function push(g, side, foes, direction) {
       strike(g, u, target, u.structure ? l.towerAttack : l.creepAttack, direction < 0)
     } else if (!u.structure) {
       const speed = 0.065 * slowFactor(u)
-      u.a = Math.max(offset, Math.min(right, u.a + speed * dx / d))
-      u.b = Math.max(8.2, Math.min(11.8, u.b + speed * dy / d))
+      advance(g, paths, u, speed * dx / d, speed * dy / d)
       u.i = u.to = cell(u.a, u.b, g.width)
       u.moving = true
     }
@@ -175,18 +188,19 @@ export function fightLane(g) {
   if (elapsed >= 0 && elapsed % l.interval === 0) {
     // A growing vanguard breaks the stalemate if the hero stays home.
     const wave = elapsed / l.interval
-    if (g.light && wave % 2) g.allies.push({ ...fighter(g, 29, 10, l.creepHP), id: ++g.serial, crew: 'approach' })
+    if (g.light && wave % 2) g.allies.push({ ...fighter(g, 28.25, 10, l.creepHP), id: ++g.serial, crew: 'approach' })
     if (wave >= l.guardStart) {
       const hp = enemyHealth(g, Math.min(l.guardMax, l.guardHP + (wave - l.guardStart) * l.guardGrowth))
-      g.units.push({ ...fighter(g, offset + 1, 10, hp, 'guard'), id: ++g.serial })
+      g.units.push({ ...fighter(g, offset + 1.75, 10, hp, 'guard'), id: ++g.serial })
     }
     for (const b of [9.4, 10, 10.6]) {
-      g.units.push({ ...fighter(g, offset + 1, b, enemyHealth(g, l.creepHP)), id: ++g.serial })
-      g.allies.push({ ...fighter(g, offset + W - 2, b, l.creepHP), id: ++g.serial })
+      g.units.push({ ...fighter(g, offset + 1.75, b, enemyHealth(g, l.creepHP)), id: ++g.serial })
+      g.allies.push({ ...fighter(g, offset + W - 2.75, b, l.creepHP), id: ++g.serial })
     }
   }
-  push(g, g.allies, g.units, -1)
-  push(g, g.units, [...g.allies, ...g.party.filter(h => !h.respawn)], 1)
+  const paths = walkRoute(g)
+  push(g, g.allies, g.units, -1, paths)
+  push(g, g.units, [...g.allies, ...g.party.filter(h => !h.respawn)], 1, paths)
   for (const u of g.units)
     if (u.type === 'champion' && u.hp > 0)
       controlChampion(g, u, target => strike(g, u, target, u.attack, false))
