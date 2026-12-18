@@ -152,6 +152,11 @@ function sanitizeCatalogState(g) {
     let dropped = false
     const tiles = g.width * H
     for (const t of g.towers) {
+      // Retire the old flag-reward signal towers; Halyards flags raise barricades only.
+      if (isRecord(t) && t.fixed && t.signal) {
+        dropped = true
+        continue
+      }
       if (!isRecord(t) || !isTile(t.i, tiles) || !Number.isInteger(t.type) || !rules.towers[t.type]) {
         dropped = true
         continue
@@ -502,15 +507,32 @@ export function depart(g, player) {
   g.party = g.party.filter(p => p.player !== player)
 }
 
-// Each world adds its configured slot budget when revealed. Worlds beyond the
+// Each world adds a party-wide slot budget when revealed. Worlds beyond the
 // configured Journey list (later endless cycles) repeat the final entry.
-export const buildingCap = g => {
+export const partyBuildingCap = g => {
   const slots = rules.wave.buildingSlots
   const world = worldNumber(g)
   let cap = 0
   for (let i = 0; i < Math.min(world, slots.length); i++) cap += slots[i]
   if (world > slots.length) cap += (world - slots.length) * slots.at(-1)
   return cap
+}
+function partyPlayers(g) {
+  const players = new Set()
+  for (const h of g.party ?? [])
+    if (Number.isInteger(h?.player) && h.player > 0) players.add(h.player)
+  return [...players].sort((a, b) => a - b)
+}
+// Split the party budget as evenly as possible; extra slots go to lower seats.
+export function buildingCap(g, player) {
+  const total = partyBuildingCap(g)
+  const players = partyPlayers(g)
+  const count = players.length || 1
+  const base = Math.floor(total / count)
+  const extra = total % count
+  const index = Number.isInteger(player) ? players.indexOf(player) : -1
+  if (index < 0) return base + (extra > 0 ? 1 : 0)
+  return base + (index < extra ? 1 : 0)
 }
 // Older callers asked for the per-wave placement allowance; slots replaced it.
 export const allowance = buildingCap

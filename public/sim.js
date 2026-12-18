@@ -382,7 +382,6 @@ function prepareNextWave(g, repeat = false) {
 function fireTowers(g) {
   for (const t of g.towers) {
     if (t.building || t.ready > g.tick) continue
-    if (t.signal && !g.light?.sites.some(s => s.name === t.signal && s.powered)) continue
     const tx = x(t.i, g.width), ty = y(t.i, g.width)
     const u = g.units.find(
       (u) => u.task !== 'officer' && u.task !== 'pin' && !u.locked && !u.structure && u.hp > (enemy(u).heroFinish ? 1 : 0) && near(u, tx, ty, range(t, g), g.width),

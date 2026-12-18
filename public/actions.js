@@ -89,7 +89,7 @@ export function preview(g, i, type = 0, builder, ignoreOrder) {
   if (!Number.isInteger(i) || i < 0 || i >= g.width * H || !buildableAt(g, i))
     return laneAt(g, i) ? ravineHint : 'No construction here'
   if (builder?.type !== -1 || builder.respawn) return 'Builder required'
-  if (builtBuilds(g, builder.player) >= buildingCap(g)) return 'Building limit reached'
+  if (builtBuilds(g, builder.player) >= buildingCap(g, builder.player)) return 'Building limit reached'
   if (!Number.isInteger(type) || !rules.towers[type]) return 'Unknown tower'
   if (type >= towerLimit(g)) return 'Copy the building plans first'
   const plans = plannedBuilds(g, ignoreOrder)
@@ -119,7 +119,7 @@ export function planPreview(g, i, type = 0, builder) {
   if (builder?.type !== -1 || builder.respawn) return 'Builder required'
   const plans = plannedBuilds(g)
   const planned = plans.filter((o) => o.player === builder.player).length
-  if (builtBuilds(g, builder.player) + planned >= buildingCap(g)) return 'Building limit reached'
+  if (builtBuilds(g, builder.player) + planned >= buildingCap(g, builder.player)) return 'Building limit reached'
   if (!Number.isInteger(type) || !rules.towers[type]) return 'Unknown tower'
   if (type >= towerLimit(g)) return 'Copy the building plans first'
   if (g.towers.some((t) => t.i === i) || plans.some((o) => o.i === i))
@@ -166,7 +166,7 @@ function manage(g, kind, i, selection) {
     const [tile, type, level] = entry
     const t = remaining.get(tile)
     if (!t || t.type !== type || t.level !== level) return 'Selection changed'
-    if (t.fixed) return 'Fixed signal device'
+    if (t.fixed) return 'Fixed device'
     remaining.delete(tile)
     towers.push(t)
   }

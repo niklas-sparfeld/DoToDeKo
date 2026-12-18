@@ -115,10 +115,9 @@ test('the striped officer is shielded until the winch, then can be struck or cas
   assert.ok(officer.hp < before)
 })
 
-test('signal devices cannot be sold and a final blocking build names the ring', () => {
+test('a final blocking build names the ring', () => {
   const g = reach(7)
   command(g,'deploy',{type:-1})
-  assert.match(act(g,{kind:'sell',i:g.towers[0].i},undefined,1),/Fixed/)
   command(g,'deploy',{type:'ranger'},2)
   stand(g,7,5,2)
   tick(g,60)
@@ -133,8 +132,11 @@ test('Riflemen walk across Ember and Frost runes without jumping', () => {
   command(g, 'deploy', { type: 'ranger' }, 2)
   const ranger = g.party.find(p => p.type === 'ranger')
   const input = { yaw: Math.PI / 2, pitch: 0, forward: 1, right: 0, fire: false, jump: false }
-  for (const [a, b, type] of [[15, 12, 1], [26, 11, 3]]) {
-    const tower = g.towers.find(t => t.i === cell(a, b, g.width))
+  for (const [a, b, type] of [[12, 12, 1], [26, 11, 3]]) {
+    const i = cell(a, b, g.width)
+    assert.equal(buildableAt(g, i), true)
+    g.towers.push({ i, type, level: 1, rangeBonus: 0, ready: 0, spent: 0 })
+    const tower = g.towers.find(t => t.i === i)
     assert.equal(tower?.type, type)
     assert.equal(structure(tower), 'rune')
     const top = surface(g, a, b)
@@ -273,7 +275,7 @@ test('each hero can clear all three pins with a rear defence and concede the win
   }
 })
 
-test('only Riflemen capture flags and a matching red presence suspends the device', () => {
+test('only Riflemen capture flags and a matching red presence suspends the flag', () => {
   const g = reach(7)
   command(g,'deploy',{type:-1})
   command(g,'deploy',{type:1},2)
@@ -452,7 +454,25 @@ test('Halyards barricades reserve unbuildable strips and block only raiders', ()
   assert.ok(after.length > before.length, 'raised barricades make the raider route longer')
   assert.ok(after.every(i => !walls.has(i)), 'raiders never walk through raised barricades')
   assert.ok(after.some(i => Math.hypot(x(i, g.width) - 15, y(i, g.width) - 12) <= 3),
-    'the barricades funnel raiders through Ember')
+    'the barricades funnel raiders through the middle of the yard')
+})
+
+test('Halyards flags raise barricades without granting fixed towers', () => {
+  const g = reach(7)
+  assert.equal(g.towers.length, 0)
+  for (const s of g.light.sites) {
+    s.progress = 60
+    s.powered = true
+  }
+  step(g)
+  assert.equal(g.towers.length, 0)
+  const saved = snapshotState(g)
+  saved.game.towers.push({
+    i: cell(12, 12, g.width), type: 1, level: 1, rangeBonus: 0, ready: g.tick,
+    spent: 12, fixed: true, signal: 'B',
+  })
+  assert.ok(restoreState(g, saved))
+  assert.equal(g.towers.length, 0, 'old flag-reward towers are retired on restore')
 })
 
 test('a barricade rises and drops with its flag and reroutes a raider caught on the strip', () => {

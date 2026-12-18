@@ -1,6 +1,6 @@
 import { rules, currentWave } from './config.js'
 import { lightReady, hearths, yardTarget, poweredSignals } from './light.js'
-import { regionX, x, y, position, elevationAt, cell, yardBarricades } from './world.js'
+import { regionX, position, elevationAt, cell, yardBarricades } from './world.js'
 import { radius, capture } from './camp-map.js'
 
 const seconds = ticks => Math.max(0, Math.ceil(ticks / 20)) + 's'
@@ -137,7 +137,6 @@ export function drawLight(c, g, view, ring, z) {
     for (const [a, b] of bar.tiles) { ma += a; mb += b }
     ma /= bar.tiles.length
     mb /= bar.tiles.length
-    if (site) rope(site.a, site.b, ma, mb, color, raised)
     c.beginPath()
     for (const [a, b] of bar.tiles) {
       if (vertical) {
@@ -163,21 +162,14 @@ export function drawLight(c, g, view, ring, z) {
     if (l.pins && i < 3 && i !== g.wave || g.depth === 9 && i !== g.wave) continue
     const color = s.powered ? teal : s.progress < 0 ? red : gold
     if (s.progress != null || g.depth === 9) {
-      ring([s.a,s.b],radius,color + '3d',floor(s.a,s.b))
-      c.strokeStyle = color
-      c.lineWidth = 1.5 / z
+      ring([s.a,s.b],radius,color + '10',floor(s.a,s.b))
+      c.strokeStyle = color + '66'
+      c.lineWidth = 1 / z
       c.stroke()
     }
     if (g.phase === 'plan' && (g.depth === 7 && s === yardTarget(l) || l.pins && g.wave && s === l.sites[g.wave])) {
       const [a,b] = l.pins ? [1,5] : [0,10]
       label(a,b,l.pins ? 'Pennant · Start' : 'Rifleman · 8s',red)
-    }
-    const device = g.towers.find(t => t.signal === s.name)
-    if (device) {
-      const a = x(device.i,g.width), b = y(device.i,g.width)
-      rope(s.a,s.b,a,b,color,s.powered)
-      if (g.phase === 'plan') ring([a,b],rules.towers[device.type].levels[device.level].range,color+'26')
-      label(a,b,s.name + ' · ' + rules.towers[device.type].name,color)
     }
     if (g.depth === 9 && !l.open) rope(s.a,s.b,s.a,20,gold,true)
     if (s.name === 'Winch') {

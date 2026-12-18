@@ -157,27 +157,38 @@ test('countdowns always advance without deployed players or discovery', () => {
   assert.ok(g.units.length > 0)
 })
 
-test('building slots are personal and follow configured per-world additions', () => {
+test('building slots split a configured party budget evenly across players', () => {
   const slots = rules.wave.buildingSlots
-  const capAt = (world) => {
+  const totalAt = (world) => {
     let cap = 0
     for (let i = 0; i < world; i++) cap += slots[Math.min(i, slots.length - 1)]
     return cap
   }
+  const share = (total, players, player) => {
+    const ids = [...players].sort((a, b) => a - b)
+    const base = Math.floor(total / ids.length)
+    const extra = total % ids.length
+    return base + (ids.indexOf(player) < extra ? 1 : 0)
+  }
   const g = fresh('forest', 1, 6)
   assert.equal(act(g, { kind: 'deploy', type: -1 }, 1), undefined)
-  assert.equal(buildingCap(g), capAt(1))
+  assert.equal(buildingCap(g, 1), totalAt(1))
   assert.equal(act(g, { kind: 'deploy', type: -1 }, 2), undefined)
-  assert.equal(buildingCap(g), capAt(1))
+  for (const player of [1, 2]) assert.equal(buildingCap(g, player), share(totalAt(1), [1, 2], player))
+  assert.equal(buildingCap(g, 1), buildingCap(g, 2))
+  assert.equal(act(g, { kind: 'deploy', type: -1 }, 3), undefined)
+  const shares = [1, 2, 3].map((player) => buildingCap(g, player))
+  assert.equal(shares.reduce((sum, value) => sum + value, 0), totalAt(1))
+  assert.ok(Math.max(...shares) - Math.min(...shares) <= 1)
   g.wave = rules.wave.forest.length
-  assert.equal(buildingCap(g), capAt(2))
+  assert.equal(buildingCap(g, 1), share(totalAt(2), [1, 2, 3], 1))
   const journey = fresh('journey', 1, 6)
   assert.equal(act(journey, { kind: 'deploy', type: -1 }, 1), undefined)
-  assert.equal(buildingCap(journey), capAt(1))
+  assert.equal(buildingCap(journey, 1), totalAt(1))
   journey.frontier = 3
-  assert.equal(buildingCap(journey), capAt(3))
+  assert.equal(buildingCap(journey, 1), totalAt(3))
   journey.frontier = 7
-  assert.equal(buildingCap(journey), capAt(7))
+  assert.equal(buildingCap(journey, 1), totalAt(7))
 })
 
 test('one builder can upgrade and sell a mixed selection from across the map', () => {

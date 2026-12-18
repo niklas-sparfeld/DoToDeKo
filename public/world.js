@@ -761,7 +761,7 @@ export const yardFlags = [
 // raiders; heroes and Riflemen can walk through them.
 export const yardBarricades = [
   { flag: 'A', name: 'North barricade', tiles: [[16, 3], [16, 4], [16, 5], [16, 6], [16, 7], [16, 8]] },
-  { flag: 'B', name: 'Camp barricade', tiles: [[15, 13], [15, 14]] },
+  { flag: 'B', name: 'Camp barricade', tiles: [[15, 12], [15, 13], [15, 14]] },
   { flag: 'C', name: 'East barricade', tiles: [[27, 8], [27, 9], [27, 10], [27, 11], [27, 12]] },
 ]
 const yardBarricadeMap = new Map()

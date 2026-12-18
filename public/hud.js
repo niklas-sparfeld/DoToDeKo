@@ -316,12 +316,12 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     }
     const h = g.hero
     const name = heroStats(h).name
-    const maxBuildings = buildingCap(g)
+    const maxBuildings = buildingCap(g, h.player)
     const built = builtBuilds(g, h.player)
     $('builds').hidden = h.type !== -1 || ended()
     $('charges').textContent = built + '/' + maxBuildings
-    $('builds').title = 'Personal building slots · ' + built + '/' + maxBuildings +
-      ' used · new slots arrive as worlds are revealed · selling returns the slot to its owner'
+    $('builds').title = 'Personal share of the party building budget · ' + built + '/' + maxBuildings +
+      ' used · party slots are split evenly as worlds are revealed · selling returns the slot to its owner'
     const maxHp = heroStats(h).hp
     const hp = h.active ? Math.max(0, Math.min(maxHp, h.hp ?? 0)) : 0
     const hpPercent = maxHp ? Math.round((hp / maxHp) * 100) : 0

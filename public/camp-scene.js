@@ -80,7 +80,7 @@ export function yardCamp() {
     for (const o of yardCover) drawCover(box, o, rand)
     for (const [a, b] of yardFires) drawFire(box, a, b)
     // Reserved barricade strips: low sills and brass-capped sockets stay in
-    // place while the timber wall itself rises with the flag's signal rope.
+    // place while the timber wall itself rises with the flag's signal.
     for (const bar of yardBarricades) for (const [a, b] of bar.tiles) {
       box(a, 0, b, 0.78, 0.07, 0.16, 0x5b3827)
       box(a, 0, b, 0.16, 0.07, 0.78, 0x5b3827)

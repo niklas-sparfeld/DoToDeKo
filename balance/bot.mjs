@@ -204,7 +204,7 @@ function wallBias(g, bots) {
 }
 
 function bestBuild(g, h, policy, profile, failed) {
-  const canBuild = builtBuilds(g, h.player) < buildingCap(g)
+  const canBuild = builtBuilds(g, h.player) < buildingCap(g, h.player)
   const limit = towerLimit(g)
   const types = rules.towers
     .map((_, index) => index)
@@ -481,7 +481,7 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
     }
     const stateKey = [
       g.phase, g.wave, g.epoch, g.frontier, g.discovered, g.area, g.gold,
-      h.player, builtBuilds(g, h.player), buildingCap(g), sectorEnd(g),
+      h.player, builtBuilds(g, h.player), buildingCap(g, h.player), sectorEnd(g),
       g.towers.map((t) => t.i + ':' + t.type + ':' + t.level).join(','),
       g.units.length, g.party.length,
     ].join('|')

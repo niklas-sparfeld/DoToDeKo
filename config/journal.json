@@ -40,8 +40,8 @@
     "day": 29,
     "site": "The timber yard",
     "text": "I pulled the blue cord and nearly lost my teeth to a crossbow coming up through the floor.\n\nUnder the handles I found those three names again. Bram’s father measured the gaps with his fingers. “I marked them out on the bench first. Look how little room they took up.”",
-    "reward": "Three signal towers & barricades",
-    "hint": "Only Riflemen raise flags in the wooded camps. Each flag powers its signal tower and lifts a barricade that shuts a raider shortcut but lets defenders pass. Stop red Riflemen taking all three. Clear the waves to win.", "characters": ["builder", "heroes", "ranger"]
+    "reward": "Three barricades",
+    "hint": "Only Riflemen raise flags in the wooded camps. Each flag lifts a barricade that shuts a raider shortcut but lets defenders pass. Stop red Riflemen taking all three. Clear the waves to win.", "characters": ["builder", "heroes", "ranger"]
   },
   {
     "title": "The Ferry Bell",

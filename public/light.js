@@ -35,9 +35,9 @@ export function setupLight(g) {
   g.countdown = 0
   g.discovered = 4
   const l = g.light = { sites: [], location: ['rime', 'yard', 'ferry', 'lamp', 'blind'][d - 6] }
-  function device(a, b, type, signal) {
+  function device(a, b, type) {
     if (!rules.towers[type]) return
-    g.towers.push({ i: cell(a, b, g.width), type, level: Math.min(1, rules.towers[type].levels.length - 1), rangeBonus: 0, ready: g.tick, spent: 0, fixed: true, signal })
+    g.towers.push({ i: cell(a, b, g.width), type, level: Math.min(1, rules.towers[type].levels.length - 1), rangeBonus: 0, ready: g.tick, spent: 0, fixed: true })
   }
   if (d === 6 || d === 10) {
     g.savedLanes ??= {}
@@ -49,9 +49,6 @@ export function setupLight(g) {
   if (d === 7) {
     l.sites = yard()
     l.raisedKey = ''
-    device(4, 9, 0, 'A')
-    device(15, 12, 1, 'B')
-    device(26, 11, 3, 'C')
   }
   if (d === 8) l.sites = [ring('Ferry', 15, 5)]
   if (d === 9) {
