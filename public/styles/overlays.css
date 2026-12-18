@@ -295,7 +295,17 @@
   height: 100vh;
   pointer-events: none;
 }
-#overview[hidden] {
+#overviewBase {
+  position: fixed;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+  pointer-events: none;
+}
+#overview[hidden],
+#overview[hidden] + #overviewBase,
+#overviewBase[hidden] {
   display: none;
 }
 .map-hover {

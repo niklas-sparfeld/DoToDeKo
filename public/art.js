@@ -10,7 +10,7 @@ import { buildTime } from './state.js'
 import { half, pixels, project, pickEnemy, heroPlates } from './camera.js'
 import { drawLight } from './light-ui.js'
 import { battlefield } from './scene.js'
-import { worldMap, worldOverlay } from './mapart.js'
+import { worldMap, worldMapDetails, worldOverlay } from './mapart.js'
 import { SERIF, SANS, SELF_GREEN, healthBar, mix } from './labels.js'
 import { controllerName } from './roster.js'
 import { pingColor } from './ping.js'
@@ -55,6 +55,7 @@ export function draw(canvas, g, hover, tool, next, view, showGrid, type, selecte
     overviewCanvas.hidden = true
   }
   clear(canvas)
+  if (mix > 0) worldMapDetails(canvas, g, view, mix)
   drawLanterns(c, g, view)
   const markerAlpha = view.mapMarkerAlpha()
   if (markerAlpha > 0) worldOverlay(canvas, g, view, { alpha: markerAlpha })

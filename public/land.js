@@ -274,82 +274,163 @@ function emitSurface(batch, {
   heights, surfaces, palette, shadeAt, drawTop, drawWalls, wallClamp,
 }) {
   const columns = tileCols * samples, rows = tileRows * samples
-  const index = (i, j) => i + j * columns
-  const heightAt = (i, j) => (i < 0 || j < 0 || i >= columns || j >= rows ? 0 : heights[index(i, j)])
-  const surfaceAt = (i, j) => (i < 0 || j < 0 || i >= columns || j >= rows ? 0 : surfaces[index(i, j)])
-  const face = (points, normal, lights, color) => {
-    const offset = batch.vertices.length / 3
-    for (let k = 0; k < 4; k++) {
-      const [u, h, v] = points[k]
-      batch.vertices.push(u, h, v)
-      batch.normals.push(...normal)
-      const light = lights[k]
-      batch.colors.push(color.r * light, color.g * light, color.b * light)
-    }
-    batch.indices.push(offset, offset + 1, offset + 2, offset, offset + 2, offset + 3)
+  const H = heights, S = surfaces
+  const heightAt = (i, j) => (i < 0 || j < 0 || i >= columns || j >= rows ? 0 : H[i + j * columns])
+  const surfaceAt = (i, j) => (i < 0 || j < 0 || i >= columns || j >= rows ? 0 : S[i + j * columns])
+  const emitQuad = (ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz,
+    nx, ny, nz, l0, l1, l2, l3, color) => {
+    const offset = batch.vertexCount
+    batch.addVertex(ax, ay, az, nx, ny, nz, color.r * l0, color.g * l0, color.b * l0)
+    batch.addVertex(bx, by, bz, nx, ny, nz, color.r * l1, color.g * l1, color.b * l1)
+    batch.addVertex(cx, cy, cz, nx, ny, nz, color.r * l2, color.g * l2, color.b * l2)
+    batch.addVertex(dx, dy, dz, nx, ny, nz, color.r * l3, color.g * l3, color.b * l3)
+    batch.addTriangle(offset, offset + 1, offset + 2)
+    batch.addTriangle(offset, offset + 2, offset + 3)
   }
   // Greedy top rectangles capped at eight voxels keep surface lighting smooth
   // while culling the hidden faces an individual voxel box would waste.
   const cap = 8
   const used = new Uint8Array(columns * rows)
-  for (let j = 0; j < rows; j++)
+  for (let j = 0; j < rows; j++) {
+    const rowBase = j * columns
     for (let i = 0; i < columns; i++) {
-      const p = index(i, j), sid = surfaces[p]
+      const p = rowBase + i, sid = S[p]
       if (!sid || used[p]) continue
-      const h = heights[p]
+      const h = H[p]
       if (!drawTop(sid, h)) continue
       let w = 1
       while (w < cap && i + w < columns) {
-        const q = index(i + w, j)
-        if (surfaces[q] !== sid || heights[q] !== h || used[q]) break
+        const q = p + w
+        if (S[q] !== sid || H[q] !== h || used[q]) break
         w++
       }
       let d = 1
       outer: while (d < cap && j + d < rows) {
+        const qrow = p + d * columns
         for (let k = 0; k < w; k++) {
-          const q = index(i + k, j + d)
-          if (surfaces[q] !== sid || heights[q] !== h || used[q]) break outer
+          const q = qrow + k
+          if (S[q] !== sid || H[q] !== h || used[q]) break outer
         }
         d++
       }
-      for (let v = 0; v < d; v++) for (let u = 0; u < w; u++) used[index(i + u, j + v)] = 1
+      for (let v = 0; v < d; v++) {
+        const start = rowBase + v * columns + i
+        used.fill(1, start, start + w)
+      }
       const u0 = originX + i / samples - 0.5, u1 = originX + (i + w) / samples - 0.5
       const v0 = originZ + j / samples - 0.5, v1 = originZ + (j + d) / samples - 0.5
-      face(
-        [[u0, h / unit, v0], [u0, h / unit, v1], [u1, h / unit, v1], [u1, h / unit, v0]],
-        [0, 1, 0],
-        [shadeAt(sid, u0, v0, h), shadeAt(sid, u0, v1, h),
-          shadeAt(sid, u1, v1, h), shadeAt(sid, u1, v0, h)],
+      const hh = h / unit
+      emitQuad(
+        u0, hh, v0, u0, hh, v1, u1, hh, v1, u1, hh, v0,
+        0, 1, 0,
+        shadeAt(sid, u0, v0, h), shadeAt(sid, u0, v1, h),
+        shadeAt(sid, u1, v1, h), shadeAt(sid, u1, v0, h),
         palette[sid],
       )
     }
+  }
   // Only emit sides where the neighbouring height drops away.
-  const wall = (ua, va, ub, vb, low, high, normal, sid) => {
+  const wall = (ua, va, ub, vb, low, high, nx, ny, nz, sid) => {
     if (wallClamp) low = wallClamp(low, high)
     const bottom = high ? low / high : 0
     const l0 = shadeAt(sid, ua, va, high), l1 = shadeAt(sid, ub, vb, high)
-    face(
-      [[ua, low / unit, va], [ua, high / unit, va], [ub, high / unit, vb], [ub, low / unit, vb]],
-      normal,
-      [l0 * (0.69 + 0.31 * bottom), l0, l1, l1 * (0.69 + 0.31 * bottom)],
+    emitQuad(
+      ua, low / unit, va, ua, high / unit, va, ub, high / unit, vb, ub, low / unit, vb,
+      nx, ny, nz,
+      l0 * (0.69 + 0.31 * bottom), l0, l1, l1 * (0.69 + 0.31 * bottom),
       palette[sid],
     )
   }
-  for (let j = 0; j < rows; j++)
+  // Merge exposed wall runs like the top faces so sampled terrain does not
+  // emit one quad per height step along a straight cliff.
+  const wallCap = 8
+  const westEdge = i => originX + i / samples - 0.5
+  const southEdge = j => originZ + j / samples - 0.5
+  for (let j = 0; j < rows; j++) {
+    const rowBase = j * columns
+    const v0 = originZ + j / samples - 0.5, v1 = originZ + (j + 1) / samples - 0.5
+    const southRow = j + 1 < rows ? rowBase + columns : -1
+    const northRow = j > 0 ? rowBase - columns : -1
+    let sActive = false, sStart = 0, sSid = 0, sH = 0, sLow = 0
+    let nActive = false, nStart = 0, nSid = 0, nH = 0, nLow = 0
     for (let i = 0; i < columns; i++) {
-      const p = index(i, j), sid = surfaces[p]
-      if (!sid) continue
-      const h = heights[p]
-      if (!drawWalls(sid, h)) continue
-      const u0 = originX + i / samples - 0.5, u1 = originX + (i + 1) / samples - 0.5
-      const v0 = originZ + j / samples - 0.5, v1 = originZ + (j + 1) / samples - 0.5
-      const east = heightAt(i + 1, j), west = heightAt(i - 1, j)
-      const south = heightAt(i, j + 1), north = heightAt(i, j - 1)
-      if (east < h) wall(u1, v0, u1, v1, east, h, [1, 0, 0], sid)
-      if (west < h) wall(u0, v1, u0, v0, west, h, [-1, 0, 0], sid)
-      if (south < h) wall(u1, v1, u0, v1, south, h, [0, 0, 1], sid)
-      if (north < h) wall(u0, v0, u1, v0, north, h, [0, 0, -1], sid)
+      const p = rowBase + i, sid = S[p], h = H[p]
+      const ok = sid && drawWalls(sid, h)
+      const southLow = southRow >= 0 ? H[southRow + i] : 0
+      if (ok && southLow < h) {
+        const low = southLow
+        if (!(sActive && sid === sSid && h === sH && low === sLow && i - sStart < wallCap)) {
+          if (sActive) wall(westEdge(i), v1, westEdge(sStart), v1, sLow, sH, 0, 0, 1, sSid)
+          sActive = true
+          sStart = i
+          sSid = sid
+          sH = h
+          sLow = low
+        }
+      } else if (sActive) {
+        wall(westEdge(i), v1, westEdge(sStart), v1, sLow, sH, 0, 0, 1, sSid)
+        sActive = false
+      }
+      const northLow = northRow >= 0 ? H[northRow + i] : 0
+      if (ok && northLow < h) {
+        const low = northLow
+        if (!(nActive && sid === nSid && h === nH && low === nLow && i - nStart < wallCap)) {
+          if (nActive) wall(westEdge(nStart), v0, westEdge(i), v0, nLow, nH, 0, 0, -1, nSid)
+          nActive = true
+          nStart = i
+          nSid = sid
+          nH = h
+          nLow = low
+        }
+      } else if (nActive) {
+        wall(westEdge(nStart), v0, westEdge(i), v0, nLow, nH, 0, 0, -1, nSid)
+        nActive = false
+      }
     }
+    if (sActive) wall(westEdge(columns), v1, westEdge(sStart), v1, sLow, sH, 0, 0, 1, sSid)
+    if (nActive) wall(westEdge(nStart), v0, westEdge(columns), v0, nLow, nH, 0, 0, -1, nSid)
+  }
+  for (let i = 0; i < columns; i++) {
+    const u0 = westEdge(i), u1 = westEdge(i + 1)
+    let eActive = false, eStart = 0, eSid = 0, eH = 0, eLow = 0
+    let wActive = false, wStart = 0, wSid = 0, wH = 0, wLow = 0
+    for (let j = 0, p = i; j < rows; j++, p += columns) {
+      const sid = S[p], h = H[p]
+      const ok = sid && drawWalls(sid, h)
+      const eastLow = i + 1 < columns ? H[p + columns] : 0
+      if (ok && eastLow < h) {
+        const low = eastLow
+        if (!(eActive && sid === eSid && h === eH && low === eLow && j - eStart < wallCap)) {
+          if (eActive) wall(u1, southEdge(eStart), u1, southEdge(j), eLow, eH, 1, 0, 0, eSid)
+          eActive = true
+          eStart = j
+          eSid = sid
+          eH = h
+          eLow = low
+        }
+      } else if (eActive) {
+        wall(u1, southEdge(eStart), u1, southEdge(j), eLow, eH, 1, 0, 0, eSid)
+        eActive = false
+      }
+      const westLow = i > 0 ? H[p - columns] : 0
+      if (ok && westLow < h) {
+        const low = westLow
+        if (!(wActive && sid === wSid && h === wH && low === wLow && j - wStart < wallCap)) {
+          if (wActive) wall(u0, southEdge(j), u0, southEdge(wStart), wLow, wH, -1, 0, 0, wSid)
+          wActive = true
+          wStart = j
+          wSid = sid
+          wH = h
+          wLow = low
+        }
+      } else if (wActive) {
+        wall(u0, southEdge(j), u0, southEdge(wStart), wLow, wH, -1, 0, 0, wSid)
+        wActive = false
+      }
+    }
+    if (eActive) wall(u1, southEdge(eStart), u1, southEdge(rows), eLow, eH, 1, 0, 0, eSid)
+    if (wActive) wall(u0, southEdge(rows), u0, southEdge(wStart), wLow, wH, -1, 0, 0, wSid)
+  }
   function ground(a, b) {
     const i = Math.floor((a - originX + 0.5) * samples)
     const j = Math.floor((b - originZ + 0.5) * samples)

@@ -10,10 +10,69 @@ export function paint(hex) {
   return colors.get(hex)
 }
 export class Batch {
-  vertices = []
-  normals = []
-  colors = []
-  indices = []
+  constructor() {
+    this.v = new Float32Array(0)
+    this.n = new Float32Array(0)
+    this.c = new Float32Array(0)
+    this.i = new Uint32Array(0)
+    this.vCount = 0
+    this.iCount = 0
+  }
+  get vertices() { return this.v.subarray(0, this.vCount) }
+  get normals() { return this.n.subarray(0, this.vCount) }
+  get colors() { return this.c.subarray(0, this.vCount) }
+  get indices() { return this.i.subarray(0, this.iCount) }
+  get vertexCount() { return this.vCount / 3 }
+  reserve(floats, indices = 0) {
+    if (this.vCount + floats > this.v.length) {
+      const size = Math.max(256, Math.ceil((this.vCount + floats) * 1.5))
+      for (const key of ['v', 'n', 'c']) {
+        const next = new Float32Array(size)
+        next.set(this[key])
+        this[key] = next
+      }
+    }
+    if (this.iCount + indices > this.i.length) {
+      const size = Math.max(384, Math.ceil((this.iCount + indices) * 1.5))
+      const next = new Uint32Array(size)
+      next.set(this.i)
+      this.i = next
+    }
+  }
+  addVertex(x, y, z, nx, ny, nz, r, g, b) {
+    if (this.vCount + 3 > this.v.length) {
+      const size = Math.max(256, Math.ceil((this.vCount + 3) * 1.5))
+      for (const key of ['v', 'n', 'c']) {
+        const next = new Float32Array(size)
+        next.set(this[key])
+        this[key] = next
+      }
+    }
+    const i = this.vCount
+    this.v[i] = x
+    this.v[i + 1] = y
+    this.v[i + 2] = z
+    this.n[i] = nx
+    this.n[i + 1] = ny
+    this.n[i + 2] = nz
+    this.c[i] = r
+    this.c[i + 1] = g
+    this.c[i + 2] = b
+    this.vCount = i + 3
+  }
+  addTriangle(a, b, c) {
+    if (this.iCount + 3 > this.i.length) {
+      const size = Math.max(384, Math.ceil((this.iCount + 3) * 1.5))
+      const next = new Uint32Array(size)
+      next.set(this.i)
+      this.i = next
+    }
+    const i = this.iCount
+    this.i[i] = a
+    this.i[i + 1] = b
+    this.i[i + 2] = c
+    this.iCount = i + 3
+  }
   at(x, z) {
     return (a, y, b, w, h, d, color, shade = 1) =>
       this.box(x * unit + a, y, z * unit + b, w, h, d, color, shade)
@@ -21,32 +80,45 @@ export class Batch {
   box(x, y, z, w, h, d, color, shade = 1) {
     const c = paint(color)
     const { position: p, normal: n } = cube.attributes
+    const pa = p.array, na = n.array, ia = cube.index.array
     // A zero-height box is just its upper quad (ground details).
-    const offset = this.vertices.length / 3,
-      start = h ? 0 : 8,
+    const start = h ? 0 : 8,
       end = h ? 24 : 12
+    const count = end - start
+    const offset = this.vCount / 3
+    this.reserve(count * 3, count * 1.5)
+    const v = this.v, normals = this.n, colors = this.c, indices = this.i
+    const fn = typeof shade === 'function' ? shade : null
+    const fixed = fn ? 0 : shade
+    let vi = this.vCount
     for (let i = start; i < end; i++) {
-      const v = p.getY(i) + 0.5
-      this.vertices.push((x + p.getX(i) * w) / unit, (y + v * h) / unit, (z + p.getZ(i) * d) / unit)
-      this.normals.push(n.getX(i), n.getY(i), n.getZ(i))
-      const brightness =
-        typeof shade === 'function'
-          ? shade((x + p.getX(i) * w) / unit, (z + p.getZ(i) * d) / unit)
-          : shade
-      const light = brightness * (0.69 + 0.31 * v)
-      this.colors.push(c.r * light, c.g * light, c.b * light)
+      const j = i * 3
+      const px = pa[j], py = pa[j + 1] + 0.5, pz = pa[j + 2]
+      const ux = (x + px * w) / unit, uy = (y + py * h) / unit, uz = (z + pz * d) / unit
+      v[vi] = ux
+      v[vi + 1] = uy
+      v[vi + 2] = uz
+      normals[vi] = na[j]
+      normals[vi + 1] = na[j + 1]
+      normals[vi + 2] = na[j + 2]
+      const brightness = fn ? fn(ux, uz) : fixed
+      const light = brightness * (0.69 + 0.31 * py)
+      colors[vi] = c.r * light
+      colors[vi + 1] = c.g * light
+      colors[vi + 2] = c.b * light
+      vi += 3
     }
-    for (let i = start * 1.5; i < end * 1.5; i++) this.indices.push(offset + cube.index.array[i] - start)
+    let ii = this.iCount
+    for (let i = start * 1.5; i < end * 1.5; i++) indices[ii++] = offset + ia[i] - start
+    this.vCount = vi
+    this.iCount = ii
   }
   geometry() {
     const geo = new T.BufferGeometry()
-    for (const [name, data] of [
-      ['position', this.vertices],
-      ['normal', this.normals],
-      ['color', this.colors],
-    ])
-      geo.setAttribute(name, new T.Float32BufferAttribute(data, 3))
-    geo.setIndex(this.indices)
+    geo.setAttribute('position', new T.BufferAttribute(this.v.subarray(0, this.vCount), 3))
+    geo.setAttribute('normal', new T.BufferAttribute(this.n.subarray(0, this.vCount), 3))
+    geo.setAttribute('color', new T.BufferAttribute(this.c.subarray(0, this.vCount), 3))
+    geo.setIndex(new T.BufferAttribute(this.i.subarray(0, this.iCount), 1))
     return geo
   }
 }

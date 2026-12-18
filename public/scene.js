@@ -55,6 +55,32 @@ const shade = new T.MeshBasicMaterial({
 // still uses a single render depth key (1).
 export const sectorMapDepth = (g, depth = g.frontier) => g.mode === 'journey' ? depth : g.depth ?? 1
 
+function sameLane(a, b) {
+  if (a === b) return true
+  if (!a || !b || a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
+  return true
+}
+function sameFootprint(a, b) {
+  if (a === b) return true
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
+  return true
+}
+const emptyFootprint = []
+// Terrain geometry only depends on the sector map inputs, never on towers or
+// explored vertex colours, so those updates keep the cached group intact.
+export function sectorTerrainMatches(group, g, area, mapDepth, width, savedLane) {
+  if (group.area !== area || group.mapDepth !== mapDepth || group.seed !== g.seed ||
+      group.routeVersion !== g.routeVersion || group.width !== width ||
+      (group.discovered == null) !== (g.discovered == null) ||
+      !sameLane(group.savedLane, savedLane)) return false
+  const footprint = g.discovered == null || mapDepth > 3
+    ? emptyFootprint
+    : ruinFootprint(g, mapDepth)
+  return sameFootprint(group.footprint, footprint)
+}
+
 export function overhead(top, view) {
   const { w, h } = view
   const [a, b] = view.ground(view.a, view.b)
@@ -145,13 +171,36 @@ export function battlefield(canvas) {
     model('tower' + type + '/' + level, (b) => tower(b, rules.towers[type], level))
   const gridMaterial = new T.LineBasicMaterial({ color: 0x154426, transparent: true, opacity: 0.25 })
   const terrainGroups = new Map()
+  const terrainCache = new Map()
+  // Keep recent sectors around while inactive. The limit bounds retained GPU
+  // buffers after zooming back in from a wide view.
+  const TERRAIN_CACHE_LIMIT = 5
   const barricadeLift = new Map()
   let lastFrame = 0
-  let catalog, mode, seed, mapDepthKey
+  let catalog, mode, seed, mapDepthKey, routeVersion
   const sectorArea = (g, depth) => g.mode === 'journey' ? areaAt(depth, g) : g.area
   const towerDepth = (g, t) => g.mode === 'journey' ? sectorOf(g, t.i) : 1
   const localIndex = (g, i, depth) =>
     y(i, g.width) * W + (x(i, g.width) - regionX(depth, g.frontier, g))
+
+  function disposeGroup(group) {
+    group.forts?.removeFromParent()
+    group.ghosts?.removeFromParent()
+    // Wide sectors reuse geometry across both blocks, so dispose each once.
+    for (const geometry of new Set(group.children.map(mesh => mesh.geometry).filter(Boolean)))
+      geometry.dispose()
+    group.removeFromParent()
+    renderer.shadowMap.needsUpdate = true
+  }
+  function trimTerrainCache() {
+    if (terrainCache.size <= TERRAIN_CACHE_LIMIT) return
+    for (const [depth, group] of terrainCache) {
+      if (terrainCache.size <= TERRAIN_CACHE_LIMIT) break
+      if (terrainGroups.get(depth) === group) continue
+      terrainCache.delete(depth)
+      disposeGroup(group)
+    }
+  }
 
   function visibleDepths(g, view) {
     if (g.mode !== 'journey' || g.frontier <= 1) return [1]
@@ -174,7 +223,8 @@ export function battlefield(canvas) {
 
   function sync(g, depths, showGrid) {
     const worldDepth = sectorMapDepth(g, 1)
-    const reset = catalog !== rules || mode !== g.mode || seed !== g.seed || mapDepthKey !== worldDepth
+    const reset = catalog !== rules || mode !== g.mode || seed !== g.seed ||
+      mapDepthKey !== worldDepth || routeVersion !== g.routeVersion
     if (reset) {
       for (const geo of models.values()) geo.dispose()
       for (const mat of paints.values()) mat.dispose()
@@ -184,38 +234,75 @@ export function battlefield(canvas) {
       overlayPaints.clear()
       barricadeLift.clear()
       lastFrame = 0
+      for (const group of terrainCache.values()) disposeGroup(group)
+      terrainCache.clear()
+      terrainGroups.clear()
       mode = g.mode
       seed = g.seed
       mapDepthKey = worldDepth
+      routeVersion = g.routeVersion
       catalog = rules
     }
     const visible = new Set(depths)
     for (const [depth, group] of terrainGroups) {
-      if (!reset && visible.has(depth)) continue
-      group.forts.removeFromParent()
-      group.ghosts.removeFromParent()
-      // Wide sectors reuse geometry across both blocks, so dispose each once.
-      for (const geometry of new Set(group.children.map(mesh => mesh.geometry).filter(Boolean)))
-        geometry.dispose()
+      if (visible.has(depth)) continue
       group.removeFromParent()
       terrainGroups.delete(depth)
       renderer.shadowMap.needsUpdate = true
     }
+    let built = 0
     for (const depth of depths) {
       const area = sectorArea(g, depth)
       const mapDepth = sectorMapDepth(g, depth)
       const width = sectorWidth(g, depth)
+      const savedLane = g.savedLanes?.[mapDepth] ?? null
       let group = terrainGroups.get(depth)
+      if (group && !sectorTerrainMatches(group, g, area, mapDepth, width, savedLane)) {
+        terrainGroups.delete(depth)
+        terrainCache.delete(depth)
+        disposeGroup(group)
+        group = null
+      }
       if (!group) {
+        const cached = terrainCache.get(depth)
+        if (cached) {
+          if (sectorTerrainMatches(cached, g, area, mapDepth, width, savedLane)) {
+            group = cached
+            terrainCache.delete(depth)
+            terrainCache.set(depth, group)
+            scene.add(group)
+            terrainGroups.set(depth, group)
+            renderer.shadowMap.needsUpdate = true
+          } else {
+            terrainCache.delete(depth)
+            disposeGroup(cached)
+          }
+        }
+      }
+      if (!group) {
+        // Build at most one new sector per frame so zooming out spreads the
+        // first visit to each sector across frames instead of one long hitch.
+        if (built >= 1) continue
+        built++
         group = new T.Group()
         scene.add(group)
         terrainGroups.set(depth, group)
+        terrainCache.set(depth, group)
+        group.area = area
+        group.mapDepth = mapDepth
+        group.seed = g.seed
+        group.routeVersion = g.routeVersion
+        group.width = width
+        group.discovered = g.discovered ?? null
+        group.savedLane = savedLane ? savedLane.slice() : null
         group.forts = new T.Group()
         group.ghosts = new T.Group()
         group.grid = new T.LineSegments(new T.BufferGeometry(), gridMaterial)
         group.add(group.forts, group.ghosts, group.grid)
         const footprint = ruinFootprint(g, mapDepth)
-        const { batches, portal, sides, ends, foundation } = landscape(area, mapDepth, g.seed, g.savedLanes?.[mapDepth], footprint, g.routeVersion)
+        group.footprint = footprint
+        const { batches, portal, sides, ends, foundation } =
+          landscape(area, mapDepth, g.seed, savedLane ?? undefined, footprint, g.routeVersion)
         if (footprint.length) {
           const offset = footprint.length === 4 ? 0.5 : 0
           const mesh = fixed(group, ruinGeometry(mapDepth), x(footprint[0]) - offset, y(footprint[0]) - offset, ruinMaterial)
@@ -285,9 +372,10 @@ export function battlefield(canvas) {
         if (group.turf) {
           group.turf.removeFromParent()
           group.turfWide?.removeFromParent()
+          group.turfWide = undefined
           group.turf.geometry.dispose()
         }
-        const { mesh, ground, lines } = turf(localTowers, area, g.seed, mapDepth, g.savedLanes?.[mapDepth], g.routeVersion)
+        const { mesh, ground, lines } = turf(localTowers, area, g.seed, mapDepth, savedLane ?? undefined, g.routeVersion)
         group.ground = ground
         group.grid.geometry.dispose()
         group.grid.geometry = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(lines, 3))
@@ -303,6 +391,7 @@ export function battlefield(canvas) {
       if (group.exit) group.exit.visible = depth === 1
       if (group.portal) group.portal.visible = depth === g.frontier && !g.light?.pins
     }
+    trimTerrainCache()
   }
   // Reuse transient meshes. Animation and targeting never allocate GPU buffers per frame.
   const pool = []

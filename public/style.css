@@ -326,6 +326,7 @@ small {
 body:has(#paused:not([hidden])) #map,
 body:has(#paused:not([hidden])) #world,
 body:has(#paused:not([hidden])) #overview,
+body:has(#paused:not([hidden])) #overviewBase,
 body:has(#paused:not([hidden])) #woods {
   filter: grayscale(1) brightness(0.76);
 }

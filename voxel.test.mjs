@@ -272,7 +272,8 @@ test('outer woods fade to the background on all four sides, with removable end c
       const distances = [-u - 0.5, u - W + 0.5, -v - 0.5, v - H + 0.5]
       const edge = batch === sides ? (v < 0 ? 2 : 3) : ends.indexOf(batch)
       const distance = distances[edge]
-      const hidden = colors[i] === mist.r && colors[i + 1] === mist.g && colors[i + 2] === mist.b
+      const hidden = colors[i] === Math.fround(mist.r) && colors[i + 1] === Math.fround(mist.g) &&
+        colors[i + 2] === Math.fround(mist.b)
       if (distance >= 7) {
         assert.ok(hidden)
         faded.add(edge)

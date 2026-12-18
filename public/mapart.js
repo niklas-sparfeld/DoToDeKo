@@ -5,7 +5,7 @@ import {
 } from './world.js'
 import { rules, enemy, itemTint } from './config.js'
 import { plannedBuilds, ghostBlocked } from './actions.js'
-import { overviewTransform } from './camera.js'
+import { overviewTransform, pixels, half } from './camera.js'
 import { flagOwner, cover as campCover, fires as campFires } from './camp-map.js'
 import { ruinFootprint } from './expedition.js'
 import { pingColor } from './ping.js'
@@ -25,8 +25,10 @@ const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n))
 
 const shadeCache = new Map()
 function shade(hex, factor) {
-  const key = hex + '|' + Math.round(factor * 100)
-  let value = shadeCache.get(key)
+  const f = Math.round(factor * 100)
+  let byFactor = shadeCache.get(hex)
+  if (!byFactor) shadeCache.set(hex, byFactor = new Map())
+  let value = byFactor.get(f)
   if (value) return value
   let raw = hex[0] === '#' ? hex.slice(1) : hex
   if (raw.length === 3) raw = raw.split('').map(ch => ch + ch).join('')
@@ -35,19 +37,12 @@ function shade(hex, factor) {
   const g = Math.min(255, Math.max(0, Math.round(((value24 >> 8) & 255) * factor)))
   const b = Math.min(255, Math.max(0, Math.round((value24 & 255) * factor)))
   value = `rgb(${r},${g},${b})`
-  shadeCache.set(key, value)
+  byFactor.set(f, value)
   return value
 }
 
 let duX = 0, duY = 0, dvX = 0, dvY = 0, dhX = 0, dhY = 0
 let faceU = true, faceV = true
-
-function localPoint(cx, cy, u, v, z) {
-  return [
-    cx + duX * u + dvX * v + dhX * z,
-    cy + duY * u + dvY * v + dhY * z,
-  ]
-}
 
 function setBasis(t, u, v) {
   const point = t.at(u, v)
@@ -62,13 +57,14 @@ function setBasis(t, u, v) {
 }
 
 function drawTop(cx, cy, hu, hv, z, color, ou = 0, ov = 0) {
+  const ox = cx + dhX * z, oy = cy + dhY * z
+  const u0 = ou - hu, u1 = ou + hu, v0 = ov - hv, v1 = ov + hv
   c.fillStyle = color
   c.beginPath()
-  for (const [su, sv, index] of [[-hu, -hv, 0], [hu, -hv, 1], [hu, hv, 2], [-hu, hv, 3]]) {
-    const [a, b] = localPoint(cx, cy, ou + su, ov + sv, z)
-    if (index) c.lineTo(a, b)
-    else c.moveTo(a, b)
-  }
+  c.moveTo(ox + duX * u0 + dvX * v0, oy + duY * u0 + dvY * v0)
+  c.lineTo(ox + duX * u1 + dvX * v0, oy + duY * u1 + dvY * v0)
+  c.lineTo(ox + duX * u1 + dvX * v1, oy + duY * u1 + dvY * v1)
+  c.lineTo(ox + duX * u0 + dvX * v1, oy + duY * u0 + dvY * v1)
   c.closePath()
   c.fill()
 }
@@ -84,10 +80,12 @@ function drawFace(cx, cy, hu, hv, zTop, zBot, color, axis, factor, ou = 0, ov = 
   } else {
     u1 = ou + hu; v1 = ov - hv; u2 = ou - hu; v2 = ov - hv
   }
-  const [x1, y1] = localPoint(cx, cy, u1, v1, zTop)
-  const [x2, y2] = localPoint(cx, cy, u2, v2, zTop)
-  const [x3, y3] = localPoint(cx, cy, u2, v2, zBot)
-  const [x4, y4] = localPoint(cx, cy, u1, v1, zBot)
+  const tx = cx + dhX * zTop, ty = cy + dhY * zTop
+  const bx = cx + dhX * zBot, by = cy + dhY * zBot
+  const x1 = tx + duX * u1 + dvX * v1, y1 = ty + duY * u1 + dvY * v1
+  const x2 = tx + duX * u2 + dvX * v2, y2 = ty + duY * u2 + dvY * v2
+  const x3 = bx + duX * u2 + dvX * v2, y3 = by + duY * u2 + dvY * v2
+  const x4 = bx + duX * u1 + dvX * v1, y4 = by + duY * u1 + dvY * v1
   c.fillStyle = shade(color, factor)
   c.beginPath()
   c.moveTo(x1, y1)
@@ -264,7 +262,7 @@ function drawTower(cx, cy, z, type, level, building) {
 
 function drawGhost(cx, cy, z, type, blocked) {
   c.save()
-  c.globalAlpha = 0.62
+  c.globalAlpha *= 0.62
   drawBox(cx, cy, 0.31, 0.31, z, z + 0.16, '#23323a')
   drawBox(cx, cy, 0.25, 0.25, z + 0.16, z + 0.42, blocked ? '#ff6b5c' : rules.towers[type].color)
   drawBox(cx, cy, 0.12, 0.12, z + 0.42, z + 0.52, '#fff0cd', 0, 0, 1.12)
@@ -457,45 +455,245 @@ export function surroundingWoods(g) {
   return cells
 }
 
-function renderVoxelMap(g, t, plans, cacheCtx, width, height) {
-  const S = t.tile
+// --------------------------------------------------------------------------
+// Static overview base. The terrain, trees and fixtures are painted once per
+// world revision into an orthographic canvas. CSS maps that canvas through the
+// exact camera homography, so pan/zoom only updates a transform while towers,
+// plans and explored lanterns are drawn as a lightweight overlay.
+// --------------------------------------------------------------------------
+
+function sectorOfTile(g, i) {
+  const frontier = g.mode === 'journey' ? g.frontier : 1
+  const block = Math.floor((i % g.width) / W)
+  return g.blocks?.[block] ?? frontier - block
+}
+
+function flatBasis(angle, tilt) {
+  const dx = Math.cos(angle) + Math.sin(angle)
+  const dz = Math.cos(angle) - Math.sin(angle)
+  const depth = Math.sin(tilt)
+  const mapWidth = (W + H) * half
+  const mapHeight = mapWidth / 2
+  const fxU = half * dz, fxV = -half * dx
+  const fyU = half * depth * dx, fyV = half * depth * dz
+  const centerU = (W - 1) / 2, centerV = (H - 1) / 2
+  return {
+    angle, tilt, dx, dz, depth,
+    fxU, fxV, fyU, fyV,
+    fx0: mapWidth / 2 - fxU * centerU - fxV * centerV,
+    fy0: mapHeight / 2 - fyU * centerU - fyV * centerV,
+  }
+}
+
+function mapFitScale(g, view, flat, tilt) {
+  const cols = g.width
+  const margin = fieldMargin(g)
+  const surround = 4.5
+  const projected = []
+  const limitU = cols - 0.5 + surround + margin, limitV = H - 0.5 + surround + margin
+  for (const u of [-0.5 - surround - margin, limitU])
+    for (const v of [-0.5 - surround - margin, limitV])
+      projected.push([
+        flat.fx0 + flat.fxU * u + flat.fxV * v,
+        flat.fy0 + flat.fyU * u + flat.fyV * v,
+      ])
+  const minX = Math.min(...projected.map(p => p[0])), maxX = Math.max(...projected.map(p => p[0]))
+  const minY = Math.min(...projected.map(p => p[1])), maxY = Math.max(...projected.map(p => p[1]))
+  const centerX = (minX + maxX) / 2, centerY = (minY + maxY) / 2
+  const corners = projected.map(([a, b]) => [a - centerX, b - centerY])
+  const available = Math.max(100, view.h - 165)
+  const slope = 1 / (pixels * Math.tan(tilt))
+  let low = 0, high = 5
+  for (let i = 0; i < 20; i++) {
+    const z = (low + high) / 2
+    const d = Math.max(40, 1.8 * view.h / (pixels * z))
+    const fits = corners.every(([a, b]) => {
+      const toward = b * slope
+      if (!(d > toward)) return false
+      const scale = d / (d - toward)
+      return (2 * Math.abs(a) * scale + 40) * z <= view.w &&
+        (2 * Math.abs(b) * scale + 85) * z <= available
+    })
+    if (fits) low = z
+    else high = z
+  }
+  return low
+}
+
+export function overviewBaseLayout(g, view, angle = view.angle, tilt = view.tilt) {
+  const flat = flatBasis(angle, tilt)
+  const fit = mapFitScale(g, view, flat, tilt)
+  let scale = fit * 1.25
+  const pad = Math.max(fieldMargin(g), 8) + 2
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+  for (const u of [-pad, g.width + pad]) for (const v of [-pad, H + pad]) {
+    const x = flat.fx0 + flat.fxU * u + flat.fxV * v
+    const y = flat.fy0 + flat.fyU * u + flat.fyV * v
+    if (x < minX) minX = x
+    if (x > maxX) maxX = x
+    if (y < minY) minY = y
+    if (y > maxY) maxY = y
+  }
+  const heightPad = pixels * Math.max(0.4, Math.cos(tilt))
+  minY -= heightPad * 3
+  maxY += heightPad * 0.5
+  let width = Math.max(1, Math.ceil((maxX - minX) * scale))
+  let height = Math.max(1, Math.ceil((maxY - minY) * scale))
+  const limit = 2560
+  if (Math.max(width, height) > limit) {
+    scale *= limit / Math.max(width, height)
+    width = Math.max(1, Math.ceil((maxX - minX) * scale))
+    height = Math.max(1, Math.ceil((maxY - minY) * scale))
+  }
+  return {
+    angle, tilt, flat,
+    dx: flat.dx, dz: flat.dz, depth: flat.depth,
+    scale, minX, minY, width, height,
+  }
+}
+
+export function overviewBaseMatrix(base, view) {
+  const old = base.flat
+  const now = flatBasis(view.angle, view.tilt)
+  const det = old.fxU * old.fyV - old.fxV * old.fyU
+  const i00 = old.fyV / det, i01 = -old.fxV / det
+  const i10 = -old.fyU / det, i11 = old.fxU / det
+  const m00 = now.fxU * i00 + now.fxV * i10
+  const m01 = now.fxU * i01 + now.fxV * i11
+  const m10 = now.fyU * i00 + now.fyV * i10
+  const m11 = now.fyU * i01 + now.fyV * i11
+  const originX = now.fx0 - (m00 * old.fx0 + m01 * old.fy0)
+  const originY = now.fy0 - (m10 * old.fx0 + m11 * old.fy0)
+  const fxSx = m00 / base.scale, fxSy = m01 / base.scale
+  const fySx = m10 / base.scale, fySy = m11 / base.scale
+  const fxC = m00 * base.minX + m01 * base.minY + originX
+  const fyC = m10 * base.minX + m11 * base.minY + originY
+  const z = view.z, w = view.w, h = view.h, d = view.distance
+  const k = Math.cos(view.tilt) / (pixels * now.depth)
+  const a = view.a, b = view.b
+  const Dc = d + b * k - k * fyC
+  const Dx = -k * fySx, Dy = -k * fySy
+  const Xx = z * d * fxSx + (w / 2) * Dx
+  const Xy = z * d * fxSy + (w / 2) * Dy
+  const Xc = (w / 2) * Dc + z * d * (fxC - a)
+  const Yx = (h / 2) * Dx + z * d * fySx
+  const Yy = (h / 2) * Dy + z * d * fySy
+  const Yc = (h / 2) * Dc + z * d * (fyC - b)
+  return [
+    Xx, Yx, 0, Dx,
+    Xy, Yy, 0, Dy,
+    0, 0, 1, 0,
+    Xc, Yc, 0, Dc,
+  ]
+}
+
+function orthoTransform(layout) {
+  const { flat, scale, minX, minY, angle, tilt, dx, dz, depth } = layout
+  const b = {
+    duX: half * dz * scale,
+    duY: half * depth * dx * scale,
+    dvX: -half * dx * scale,
+    dvY: half * depth * dz * scale,
+    dhX: 0,
+    dhY: -pixels * Math.cos(tilt) * scale,
+  }
+  const point = [0, 0]
+  function at(u, v) {
+    const fx = flat.fx0 + flat.fxU * u + flat.fxV * v
+    const fy = flat.fy0 + flat.fyU * u + flat.fyV * v
+    point[0] = (fx - minX) * scale
+    point[1] = (fy - minY) * scale
+    return point
+  }
+  return {
+    dx, dz, tile: half * scale,
+    orderKey: angle.toFixed(4),
+    at, point: at,
+    basis: () => b,
+    depth: (u, v) => dx * u + dz * v,
+    key: 'ortho',
+  }
+}
+
+function mapWorldKey(g) {
+  return [
+    g.width, g.mode, g.area, g.frontier, g.seed, g.depth ?? 1,
+    g.discovered ?? '', g.firstCamp ?? '', g.routeVersion ?? '',
+    JSON.stringify(g.blocks ?? null), JSON.stringify(g.savedLanes ?? null),
+  ].join('|')
+}
+
+function buildMapScene(g, t) {
   const cols = g.width
   const regions = mapRegions(g)
-  const gap = Math.min(0.06, 0.7 / Math.max(1, S))
-  const detail = S >= 4.5 ? 2 : S >= 2.1 ? 1 : 0
-  const cull = S * 8 + 60
-  const offscreen = (a, b) => a < -cull || a > width + cull || b < -cull || b > height + cull
-
-  const towersAt = new Map()
-  for (const tower of g.towers) {
-    if (!towersAt.has(tower.i)) towersAt.set(tower.i, [])
-    towersAt.get(tower.i).push(tower)
-  }
-  const plansAt = new Map()
-  for (const o of plans) {
-    if (!plansAt.has(o.i)) plansAt.set(o.i, [])
-    plansAt.get(o.i).push(o)
-  }
-  const ruinsTiles = new Map()
+  const padTiles = [], landmarks = [], ruinSites = new Set()
   for (const region of regions) {
     if (region.area !== 'ruins') continue
     for (const local of pads) {
-      const i = (Math.floor(local / W)) * cols + region.x + (local % W)
-      ruinsTiles.set(i, { kind: 'pad', region })
+      const i = Math.floor(local / W) * cols + region.x + (local % W)
+      padTiles.push(i)
     }
   }
-  const ruinSites = new Set(), landmarks = []
   for (const region of regions) {
     const tiles = ruinFootprint(g, region.depth)
     if (!tiles.length) continue
-    const indices = tiles.map(t => y(t) * cols + region.x + x(t))
+    const indices = tiles.map(tile => y(tile) * cols + region.x + x(tile))
     for (const i of indices) ruinSites.add(i)
     const offset = tiles.length === 4 ? 0.5 : 0
     const i = indices[0]
     landmarks.push({ u: x(i, cols) - offset, v: y(i, cols) - offset, e: elevationAt(g, i), depth: region.depth })
   }
+  const objects = [], lanterns = []
+  const add = (u, v, e, kind, data) => objects.push({ u, v, e, kind, ...data })
+  for (const region of regions) {
+    if (forestMargin(g, region.depth)) {
+      const map = sectorMap(g.seed, region.area, region.depth, g.savedLanes?.[region.depth], g.routeVersion)
+      if (map.explore)
+        for (const { entrance } of map.explore.sites)
+          lanterns.push({ u: region.x + x(entrance), v: y(entrance), e: 0 })
+    }
+    if (region.area !== 'camp') {
+      const keepTile = 10 * cols + region.x + region.width - 1
+      add(region.x + region.width - 1, 10, elevationAt(g, keepTile), 'keep', {})
+    }
+    if (region.current && region.area !== 'ruins' && region.area !== 'camp') {
+      const portalTile = 10 * cols + region.x
+      add(region.x, 10, elevationAt(g, portalTile), 'portal', {})
+    }
+    if (region.area === 'camp') {
+      for (const item of campCover) {
+        const kind = item.kind === 'tent' ? 'tent' : item.kind === 'wall' ? 'wall' : 'crate'
+        add(region.x + item.a, item.b, 0, kind, { item })
+      }
+      for (const [a, b] of campFires) add(region.x + a, b, 0, 'fire', {})
+    }
+  }
+  for (const i of padTiles) add(x(i, cols), y(i, cols), elevationAt(g, i), 'pad', {})
+  for (const site of landmarks) add(site.u, site.v, site.e, 'ruin', { depth: site.depth })
+  objects.sort((a, b) => t.depth(a.u, a.v) - t.depth(b.u, b.v) || a.kind.localeCompare(b.kind))
+  const tiles = [], outerTiles = []
+  for (const i of orderedTiles(g, t)) {
+    if (!fieldTile(g, i)) continue
+    tiles.push(i)
+    const v = y(i, cols)
+    if (v < 0 || v >= H) outerTiles.push(i)
+  }
+  const woodOrder = surroundingWoods(g).slice().sort((a, b) =>
+    t.depth(a.u, a.v) - t.depth(b.u, b.v) || a.u - b.u || a.v - b.v)
+  return { regions, tiles, outerTiles, woodOrder, staticObjects: objects, lanterns, ruinSites }
+}
 
-  c = cacheCtx
+function createMapPainter(g, t, ctx, width, height, scene) {
+  c = ctx
+  faceU = t.dx >= 0
+  faceV = t.dz >= 0
+  const cols = g.width
+  const S = t.tile
+  const gap = Math.min(0.06, 0.7 / Math.max(1, S))
+  const detail = S >= 4.5 ? 2 : S >= 2.1 ? 1 : 0
+  const cull = S * 8 + 60
+  const offscreen = (a, b) => a < -cull || a > width + cull || b < -cull || b > height + cull
+  const { ruinSites } = scene
 
   function drawOuter(cell) {
     const [cx, cy] = setBasis(t, cell.u, cell.v)
@@ -593,7 +791,6 @@ function renderVoxelMap(g, t, plans, cacheCtx, width, height) {
         if (eMinusV < e) drawFace(cx, cy, 0.5 + gap, 0.5 + gap, e, eMinusV, sideColor, '-v', 1)
       }
     }
-
     if (detail > 1 && !tree && !ruinSiteHere && style !== 'road') {
       if (style === 'ruins') {
         if (v < 7 || v > 13) {
@@ -611,136 +808,258 @@ function renderVoxelMap(g, t, plans, cacheCtx, width, height) {
     if (tree && !ruinSiteHere) drawTree(cx, cy, e, h, area, detail)
   }
 
-  // Ground top faces, cliffs/slab edges and the surrounding forest, back-to-front.
-  const woodOrder = surroundingWoods(g).slice().sort((a, b) =>
-    t.depth(a.u, a.v) - t.depth(b.u, b.v) || a.u - b.u || a.v - b.v)
-  const trails = new Map()
-  for (const region of regions)
-    if (forestMargin(g, region.depth)) trails.set(region.x, trailLight(g, region.depth))
+  return { cols, detail, offscreen, drawOuter, drawGroundTile }
+}
+
+function paintMapObject(object, cx, cy, g) {
+  const z = object.e
+  if (object.kind === 'lantern') {
+    drawBox(cx, cy, 0.1, 0.1, 0, 0.85, '#633e29')
+    drawBox(cx, cy, 0.2, 0.2, 0.85, 1.25, '#ffd569')
+  } else if (object.kind === 'keep') drawKeep(cx, cy, z)
+  else if (object.kind === 'portal') drawPortal(cx, cy, z)
+  else if (object.kind === 'pad') drawPad(cx, cy, z)
+  else if (object.kind === 'ruin') drawRuin(cx, cy, z, object.depth)
+  else if (object.kind === 'tower') {
+    const { tower } = object
+    drawTower(cx, cy, z, tower.type, tower.level ?? 0, tower.building)
+  } else if (object.kind === 'ghost') {
+    drawGhost(cx, cy, z, object.o.type, ghostBlocked(g, object.o.order))
+  } else if (object.kind === 'tent') drawTent(cx, cy, z, object.item.w, object.item.d)
+  else if (object.kind === 'wall') drawCampWall(cx, cy, z, object.item.w, object.item.d)
+  else if (object.kind === 'crate') drawCrate(cx, cy, z, object.item.w, object.item.d)
+  else if (object.kind === 'fire') drawCampfire(cx, cy, z)
+}
+
+function renderBaseMap(g, t, ctx, width, height, scene) {
+  const painter = createMapPainter(g, t, ctx, width, height, scene)
+  const cols = g.width
   let woodIndex = 0
-  for (const i of orderedTiles(g, t)) {
-    if (!fieldTile(g, i)) continue
+  for (const i of scene.tiles) {
     const u = i % cols, v = y(i, cols)
     const depth = t.depth(u, v)
-    while (woodIndex < woodOrder.length &&
-           t.depth(woodOrder[woodIndex].u, woodOrder[woodIndex].v) <= depth)
-      drawOuter(woodOrder[woodIndex++])
-    if (v < 0 || v >= H) {
-      const alpha = trails.get(u - u % W)(u % W, v)
-      if (!alpha) continue
-      c.globalAlpha = alpha
-      drawGroundTile(i, u, v)
-      c.globalAlpha = 1
-    } else drawGroundTile(i, u, v)
+    while (woodIndex < scene.woodOrder.length &&
+           t.depth(scene.woodOrder[woodIndex].u, scene.woodOrder[woodIndex].v) <= depth)
+      painter.drawOuter(scene.woodOrder[woodIndex++])
+    if (v < 0 || v >= H) continue
+    painter.drawGroundTile(i, u, v)
   }
-  while (woodIndex < woodOrder.length) drawOuter(woodOrder[woodIndex++])
-
-  // Static landmarks, towers, plans and camp structures.
-  const objects = []
-  const add = (u, v, e, kind, data) => objects.push({ u, v, e, kind, ...data })
-  for (const region of regions) {
-    if (forestMargin(g, region.depth)) {
-      const map = sectorMap(g.seed, region.area, region.depth, g.savedLanes?.[region.depth], g.routeVersion)
-      if (map.explore)
-        for (const { entrance } of map.explore.sites)
-          add(region.x + x(entrance), y(entrance), 0, 'lantern')
-    }
-    if (region.area !== 'camp') {
-      const keepTile = 10 * cols + region.x + region.width - 1
-      add(region.x + region.width - 1, 10, elevationAt(g, keepTile), 'keep')
-    }
-    if (region.current && region.area !== 'ruins' && region.area !== 'camp') {
-      const portalTile = 10 * cols + region.x
-      add(region.x, 10, elevationAt(g, portalTile), 'portal')
-    }
-    if (region.area === 'camp') {
-      for (const item of campCover) {
-        const kind = item.kind === 'tent' ? 'tent' : item.kind === 'wall' ? 'wall' : 'crate'
-        add(region.x + item.a, item.b, 0, kind, { item })
-      }
-      for (const [a, b] of campFires) add(region.x + a, b, 0, 'fire')
-    }
-  }
-  for (const [i, entry] of ruinsTiles) {
-    if (entry.kind === 'pad') add(x(i, cols), y(i, cols), elevationAt(g, i), 'pad')
-  }
-  for (const site of landmarks) add(site.u, site.v, site.e, 'ruin', { depth: site.depth })
-  for (const tower of g.towers) add(x(tower.i, cols), y(tower.i, cols), elevationAt(g, tower.i), 'tower', { tower })
-  for (const o of plans) add(x(o.i, cols), y(o.i, cols), elevationAt(g, o.i), 'ghost', { o })
-  objects.sort((a, b) => t.depth(a.u, a.v) - t.depth(b.u, b.v) || a.kind.localeCompare(b.kind))
-  for (const object of objects) {
-    if (isHidden(g, cell(object.u, object.v, cols))) continue
+  while (woodIndex < scene.woodOrder.length) painter.drawOuter(scene.woodOrder[woodIndex++])
+  for (const object of scene.staticObjects) {
     const [cx, cy] = setBasis(t, object.u, object.v)
-    if (offscreen(cx, cy)) continue
-    const z = object.e
-    if (object.kind === 'lantern') {
-      drawBox(cx, cy, 0.1, 0.1, 0, 0.85, '#633e29')
-      drawBox(cx, cy, 0.2, 0.2, 0.85, 1.25, '#ffd569')
-    } else if (object.kind === 'keep') drawKeep(cx, cy, z)
-    else if (object.kind === 'portal') drawPortal(cx, cy, z)
-    else if (object.kind === 'pad') drawPad(cx, cy, z)
-    else if (object.kind === 'ruin') drawRuin(cx, cy, z, object.depth)
-    else if (object.kind === 'tower') {
-      const { tower } = object
-      drawTower(cx, cy, z, tower.type, tower.level ?? 0, tower.building)
-    } else if (object.kind === 'ghost') {
-      drawGhost(cx, cy, z, object.o.type, ghostBlocked(g, object.o.order))
-    } else if (object.kind === 'tent') drawTent(cx, cy, z, object.item.w, object.item.d)
-    else if (object.kind === 'wall') drawCampWall(cx, cy, z, object.item.w, object.item.d)
-    else if (object.kind === 'crate') drawCrate(cx, cy, z, object.item.w, object.item.d)
-    else if (object.kind === 'fire') drawCampfire(cx, cy, z)
+    if (painter.offscreen(cx, cy)) continue
+    paintMapObject(object, cx, cy, g)
   }
 }
 
-// The main world overview renderer.
-let overviewCache, overviewCacheKey, overviewCacheRules
+function renderTrailMap(g, base, ctx) {
+  const { t, scene, width, height } = base
+  const painter = createMapPainter(g, t, ctx, width, height, scene)
+  const cols = g.width
+  const trails = new Map()
+  for (const region of scene.regions)
+    if (forestMargin(g, region.depth)) trails.set(region.x, trailLight(g, region.depth))
+  for (const i of scene.outerTiles) {
+    const u = i % cols, v = y(i, cols)
+    const light = trails.get(u - u % W)
+    const alpha = light ? light(u % W, v) : 0
+    if (!alpha) continue
+    ctx.globalAlpha = alpha
+    painter.drawGroundTile(i, u, v)
+    ctx.globalAlpha = 1
+  }
+}
 
-function sectorOfTile(g, i) {
-  const frontier = g.mode === 'journey' ? g.frontier : 1
-  const block = Math.floor((i % g.width) / W)
-  return g.blocks?.[block] ?? frontier - block
+let baseRules, base = null, baseForG = null
+let baseCanvas, baseCanvasDocument
+let baseElement, baseElementDocument
+let backgroundGradient, backgroundContext, backgroundWidth = 0, backgroundHeight = 0
+let seenAngle = NaN, seenTilt = NaN, orientationChangedAt = 0
+const dynamicPool = [], dynamicList = []
+let dynamicCount = 0
+
+function overviewBaseElement() {
+  if (typeof document === 'undefined') return null
+  if (baseElementDocument !== document) {
+    baseElementDocument = document
+    baseElement = document.getElementById('overviewBase')
+  }
+  return baseElement
+}
+
+function syncExploredMap(bits, g) {
+  const explored = g.exploration?.explored
+  if (!explored) {
+    if (!bits.size) return false
+    bits.clear()
+    return true
+  }
+  let changed = false, count = 0
+  for (const key in explored) {
+    count++
+    const value = explored[key]
+    if (bits.get(key) !== value) {
+      bits.set(key, value)
+      changed = true
+    }
+  }
+  if (count !== bits.size) {
+    for (const key of bits.keys())
+      if (!(key in explored)) {
+        bits.delete(key)
+        changed = true
+      }
+  }
+  return changed
+}
+
+function refreshBaseLayer(g, base) {
+  const el = overviewBaseElement()
+  let layer = el
+  if (!layer) {
+    if (!base.fallback) base.fallback = document.createElement('canvas')
+    layer = base.fallback
+  }
+  if (layer.width !== base.width || layer.height !== base.height) {
+    layer.width = base.width
+    layer.height = base.height
+  }
+  const ctx = layer.getContext('2d')
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.clearRect(0, 0, base.width, base.height)
+  ctx.globalAlpha = 1
+  renderTrailMap(g, base, ctx)
+  ctx.globalAlpha = 1
+  ctx.drawImage(base.canvas, 0, 0)
+  base.layer = layer
+  base.trailDirty = false
+}
+
+function renderBase(g, view, worldKey) {
+  if (!baseCanvas || baseCanvasDocument !== document) {
+    baseCanvas = document.createElement('canvas')
+    baseCanvasDocument = document
+  }
+  const layout = overviewBaseLayout(g, view)
+  baseCanvas.width = layout.width
+  baseCanvas.height = layout.height
+  const ctx = baseCanvas.getContext('2d')
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.clearRect(0, 0, layout.width, layout.height)
+  ctx.globalAlpha = 1
+  const t = orthoTransform(layout)
+  const scene = buildMapScene(g, t)
+  renderBaseMap(g, t, ctx, layout.width, layout.height, scene)
+  const trailBits = new Map()
+  syncExploredMap(trailBits, g)
+  base = {
+    ...layout, t, scene, canvas: baseCanvas,
+    rules, worldKey, viewW: view.w, viewH: view.h,
+    trailBits, trailDirty: true, layer: null, fallback: null,
+  }
+  baseRules = rules
+}
+
+function ensureBase(g, view) {
+  const now = performance.now()
+  if (view.angle !== seenAngle || view.tilt !== seenTilt) {
+    seenAngle = view.angle
+    seenTilt = view.tilt
+    orientationChangedAt = now
+  }
+  const worldKey = mapWorldKey(g)
+  const current = base && baseRules === rules && base.worldKey === worldKey &&
+    base.viewW === view.w && base.viewH === view.h && baseCanvasDocument === document
+  if (!current) {
+    renderBase(g, view, worldKey)
+    seenAngle = view.angle
+    seenTilt = view.tilt
+    orientationChangedAt = now
+    return base
+  }
+  if ((Math.abs(base.angle - view.angle) > 1e-6 || Math.abs(base.tilt - view.tilt) > 1e-6) &&
+      now - orientationChangedAt > 120) {
+    renderBase(g, view, worldKey)
+  }
+  return base
+}
+
+function fillOverviewBackground(ctx, canvas) {
+  if (backgroundContext !== ctx || backgroundWidth !== canvas.width || backgroundHeight !== canvas.height) {
+    backgroundContext = ctx
+    backgroundWidth = canvas.width
+    backgroundHeight = canvas.height
+    backgroundGradient = ctx.createRadialGradient(
+      canvas.width / 2, canvas.height / 2, 0,
+      canvas.width / 2, canvas.height / 2, Math.max(canvas.width, canvas.height) * 0.72,
+    )
+    backgroundGradient.addColorStop(0, '#17353f')
+    backgroundGradient.addColorStop(1, '#09131a')
+  }
+  ctx.fillStyle = backgroundGradient
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+}
+
+function drawBaseStrips(ctx, base, view) {
+  const layer = base.layer
+  if (!layer) return
+  const sw = layer.width, sh = layer.height
+  const w = view.w, h = view.h, z = view.z, d = view.distance
+  const k = Math.cos(view.tilt) / (pixels * base.depth)
+  const step = h > 1200 ? 4 : 2
+  for (let y = 0; y < h; y += step) {
+    const y0 = y, y1 = Math.min(h, y + step)
+    const denom0 = z * d + (y0 - h / 2) * k
+    const denom1 = z * d + (y1 - h / 2) * k
+    if (denom0 <= 1e-6 || denom1 <= 1e-6) continue
+    const mapY = py => {
+      const Y = py - h / 2
+      return (view.b + Y * d / (z * d + Y * k) - base.minY) * base.scale
+    }
+    let top = mapY(y0), bottom = mapY(y1)
+    if (bottom <= 0 || top >= sh) continue
+    const rawTop = top, rawBottom = bottom
+    let destY0 = y0, destY1 = y1
+    if (top < 0) {
+      destY0 = y0 + (-rawTop / (rawBottom - rawTop)) * (y1 - y0)
+      top = 0
+    }
+    if (bottom > sh) {
+      destY1 = y0 + ((sh - rawTop) / (rawBottom - rawTop)) * (y1 - y0)
+      bottom = sh
+    }
+    if (!(destY1 > destY0)) continue
+    const Y = (y0 + y1) / 2 - h / 2
+    const beta = Y * d / (z * d + Y * k)
+    const scaleX = z * d / (d - beta * k)
+    const fxL = view.a + (-w / 2) / scaleX
+    const fxR = view.a + (w / 2) / scaleX
+    const sxL = (fxL - base.minX) * base.scale
+    const sxR = (fxR - base.minX) * base.scale
+    const left = Math.max(0, sxL), right = Math.min(sw, sxR)
+    if (!(right > left)) continue
+    const span = sxR - sxL
+    const destX0 = (left - sxL) / span * w
+    const destX1 = (right - sxL) / span * w
+    ctx.drawImage(layer, left, top, right - left, bottom - top,
+      destX0, destY0, destX1 - destX0, destY1 - destY0)
+  }
 }
 
 export function worldMap(canvas, g, view) {
+  const base = ensureBase(g, view)
+  baseForG = g
+  if (syncExploredMap(base.trailBits, g)) base.trailDirty = true
+  if (base.trailDirty || !base.layer || base.layer.width !== base.width || base.layer.height !== base.height)
+    refreshBaseLayer(g, base)
   const t = overviewTransform(view)
   faceU = t.dx >= 0
   faceV = t.dz >= 0
-  if (overviewCacheRules !== rules) {
-    overviewCacheRules = rules
-    overviewCacheKey = null
-  }
-  const plans = plannedBuilds(g)
-  const towerKey = g.towers.map(tower => `${tower.i}/${tower.type}/${tower.level ?? 0}/${tower.building ? 1 : 0}`).join(';')
-  const planKey = plans.map(o => `${o.i}/${o.type}/${ghostBlocked(g, o.order) ? 1 : 0}`).join(';')
-  const key = [
-    canvas.width, canvas.height, t.key,
-    g.width, g.mode, g.area, g.frontier, g.seed, g.depth ?? 1,
-    g.discovered ?? '', g.firstCamp ?? '', JSON.stringify(g.blocks ?? null),
-    JSON.stringify(g.savedLanes ?? null), JSON.stringify(g.exploration?.explored ?? {}), towerKey, planKey,
-  ].join('|')
-  if (!overviewCache) overviewCache = document.createElement('canvas')
-  if (overviewCache.width !== canvas.width || overviewCache.height !== canvas.height || overviewCacheKey !== key) {
-    overviewCache.width = canvas.width
-    overviewCache.height = canvas.height
-    overviewCacheKey = key
-    const cacheCtx = overviewCache.getContext('2d')
-    cacheCtx.clearRect(0, 0, canvas.width, canvas.height)
-    renderVoxelMap(g, t, plans, cacheCtx, canvas.width, canvas.height)
-  }
-
   c = canvas.getContext('2d')
   c.resetTransform()
   c.clearRect(0, 0, canvas.width, canvas.height)
   c.globalAlpha = 1
-
-  const background = c.createRadialGradient(
-    canvas.width / 2, canvas.height / 2, 0,
-    canvas.width / 2, canvas.height / 2, Math.max(canvas.width, canvas.height) * 0.72,
-  )
-  background.addColorStop(0, '#17353f')
-  background.addColorStop(1, '#09131a')
-  c.fillStyle = background
-  c.fillRect(0, 0, canvas.width, canvas.height)
+  fillOverviewBackground(c, canvas)
 
   // Soft drop shadow under the whole map slab.
   const corners = [
@@ -753,7 +1072,92 @@ export function worldMap(canvas, g, view) {
     c.fillStyle = `rgba(2,10,13,${shadow})`
     c.fill()
   }
-  c.drawImage(overviewCache, 0, 0)
+
+  const el = overviewBaseElement()
+  const matrix = overviewBaseMatrix(base, view)
+  const minW = Math.min(
+    matrix[15],
+    matrix[3] * base.width + matrix[15],
+    matrix[7] * base.height + matrix[15],
+    matrix[3] * base.width + matrix[7] * base.height + matrix[15],
+  )
+  const sameOrientation = Math.abs(view.angle - base.angle) <= 1e-6 &&
+    Math.abs(view.tilt - base.tilt) <= 1e-6
+  if (minW <= 1 && sameOrientation && base.layer) {
+    // Very shallow, zoomed-in views put far corners of the base behind the
+    // camera plane. Warp horizontal bands instead of handing CSS a singular
+    // projection there.
+    if (el) el.hidden = true
+    drawBaseStrips(c, base, view)
+  } else if (el) {
+    if (el.width !== base.width || el.height !== base.height) {
+      el.width = base.width
+      el.height = base.height
+      refreshBaseLayer(g, base)
+    }
+    el.hidden = false
+    el.style.transform = 'matrix3d(' + matrix.join(',') + ')'
+  } else if (base.layer) {
+    c.drawImage(base.layer, 0, 0)
+  }
+}
+
+export function worldMapDetails(canvas, g, view, alpha = 1) {
+  if (!(alpha > 0)) return
+  const t = overviewTransform(view)
+  faceU = t.dx >= 0
+  faceV = t.dz >= 0
+  c = canvas.getContext('2d')
+  c.save()
+  c.resetTransform()
+  c.globalAlpha = Math.min(1, alpha)
+  const cols = g.width
+  const S = t.tile, cull = S * 8 + 60
+  const offscreen = (a, b) => a < -cull || a > canvas.width + cull || b < -cull || b > canvas.height + cull
+  dynamicCount = 0
+  const next = (kind, u, v, e) => {
+    let o = dynamicPool[dynamicCount]
+    if (!o) o = dynamicPool[dynamicCount] = {}
+    dynamicCount++
+    o.kind = kind
+    o.u = u
+    o.v = v
+    o.e = e
+    o.tower = null
+    o.o = null
+    return o
+  }
+  for (const tower of g.towers) {
+    const o = next('tower', x(tower.i, cols), y(tower.i, cols), elevationAt(g, tower.i))
+    o.tower = tower
+  }
+  for (const plan of plannedBuilds(g)) {
+    const o = next('ghost', x(plan.i, cols), y(plan.i, cols), elevationAt(g, plan.i))
+    o.o = plan
+  }
+  const lanterns = base && g === baseForG ? base.scene.lanterns : null
+  if (lanterns) {
+    for (const lantern of lanterns) next('lantern', lantern.u, lantern.v, lantern.e)
+  } else {
+    for (const region of mapRegions(g)) {
+      if (!forestMargin(g, region.depth)) continue
+      const map = sectorMap(g.seed, region.area, region.depth, g.savedLanes?.[region.depth], g.routeVersion)
+      if (!map.explore) continue
+      for (const { entrance } of map.explore.sites)
+        next('lantern', region.x + x(entrance), y(entrance), 0)
+    }
+  }
+  dynamicList.length = 0
+  for (let i = 0; i < dynamicCount; i++) dynamicList.push(dynamicPool[i])
+  dynamicList.sort((a, b) =>
+    t.depth(a.u, a.v) - t.depth(b.u, b.v) || a.kind.localeCompare(b.kind))
+  for (const object of dynamicList) {
+    if (isHidden(g, cell(object.u, object.v, cols))) continue
+    const [cx, cy] = setBasis(t, object.u, object.v)
+    if (offscreen(cx, cy)) continue
+    paintMapObject(object, cx, cy, g)
+  }
+  c.restore()
 }
 
 // Low-resolution unit, hero, camp and ping markers. They render on the
@@ -847,7 +1251,8 @@ function drawDynamic(g, t) {
     else if (item.kind === 'hero') drawHero(cx, cy, item.z, item.self, item)
     else if (item.kind === 'flag') drawFlag(cx, cy, item.z, flagOwner(item.flag))
     else if (item.kind === 'item') {
-      const [px, py] = localPoint(cx, cy, 0, 0, item.z + 0.18)
+      const h = item.z + 0.18
+      const px = cx + dhX * h, py = cy + dhY * h
       drawShadow(cx, cy, 0.2, 0.2, item.z, 0.2, 0, 0)
       diamond(c, px, py, ink, 6)
       diamond(c, px, py, itemTint(item.entry), 4.2)
