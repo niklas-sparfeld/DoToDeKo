@@ -4,13 +4,14 @@ import { PerspectiveCamera, Vector3 } from './public/vendor/three.module.min.js'
 import { camera } from './public/camera.js'
 import { overhead, sectorMapDepth } from './public/scene.js'
 import { fresh, step } from './public/game.js'
+import { trailLight } from './public/fog.js'
 import { revealAround } from './public/explore.js'
 import { onward } from './public/state.js'
 import { modelScale, W, H, x, y, START, elevation, sectorMap } from './public/world.js'
 import { weaponEffects } from './public/effects.js'
 import { ruinFootprint, ruinSite } from './public/expedition.js'
 import { ruinGeometry } from './public/ruins.js'
-import { landscape, nightMist, sunkenEarth, trailTerrain, turf } from './public/land.js'
+import { landscape, lightTrails, nightMist, sunkenEarth, trailTerrain, turf } from './public/land.js'
 import { Batch, body, paint, tower, unit } from './public/voxels.js'
 import { rules, deckHeight } from './public/config.js'
 import { surroundingWoods } from './public/mapart.js'
@@ -311,16 +312,34 @@ test('projectile travel precedes terrain-following impact and windups stay visib
   assert.equal(waves[0], waves[2])
 })
 
-test('World 2 emits no unexplored terrain or decorative trees over the trails', () => {
+test('World 2 fades the real forest into the background and relights it in place', () => {
   const g = fresh('journey', 1, 42)
   onward(g)
   const map = sectorMap(g.seed, g.area, 2, undefined, g.routeVersion)
-  assert.equal(landscape('forest', 2, 42).sides, null)
-  assert.equal(trailTerrain(g, 2).vertices.length, 0)
+  const { entrance } = map.explore.sites[0]
+  const u = x(entrance)
+  const initial = trailLight(g, 2)
+  assert.equal(initial(u, 0), 1)
+  assert.ok(initial(u, -1) > initial(u, -2))
+  assert.equal(initial(u, -6), 0)
+  assert.equal(initial(u, H + 5), 0)
   assert.ok(!surroundingWoods(g).some(c => c.u >= 0 && c.u < W && (c.v < 0 || c.v >= H)))
-  revealAround(g, 2, map.explore.sites[0].entrance, 3.2)
-  const terrain = trailTerrain(g, 2)
-  assert.ok(terrain.vertices.length > 0)
-  for (let k = 2; k < terrain.vertices.length; k += 3)
-    assert.ok(terrain.vertices[k] < 0 && terrain.vertices[k] > -5)
+
+  const geometry = trailTerrain(g, 2).geometry()
+  const { position, color } = geometry.attributes
+  const background = paint(nightMist)
+  lightTrails(geometry, g, 2)
+  const deep = position.array.findIndex((v, i) => i % 3 === 2 && v < -7) - 2
+  assert.ok(deep >= 0)
+  assert.deepEqual([...color.array.slice(deep, deep + 3)], background.toArray().map(Math.fround))
+  const before = color.array.slice()
+  revealAround(g, 2, entrance, 3.2)
+  lightTrails(geometry, g, 2)
+  assert.equal(trailLight(g, 2)(u, -3), 1)
+  assert.equal(trailLight(g, 2)(u, H), initial(u, H))
+  assert.ok(color.array.some((value, i) => value > before[i]))
+  assert.equal(geometry.attributes.position, position)
+  g.exploration.explored = {}
+  lightTrails(geometry, g, 2)
+  assert.deepEqual(color.array, before)
 })

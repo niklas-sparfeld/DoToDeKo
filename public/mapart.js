@@ -1,3 +1,4 @@
+import { trailLight, woodlandLight } from './fog.js'
 import {
   H, W, x, y, cell, fieldCell, fieldMargin, forestMargin, fieldTile, WOODS, position, hashSeed, treeAt, laneAt, specialAt, pads, elevationAt, areaOf, areaAt,
   regionX, sectorWidth, globalTile, sectorStart, sectorEnd, sectorMap, START,
@@ -668,10 +669,7 @@ export function surroundingWoods(g) {
   const addCell = (u, v, d, localU, localRow, sign, region, map) => {
     const sideX = sign === 0 ? 0 : Math.max(0, -0.5 - localU, localU - W + 0.5)
     const sideZ = Math.max(0, -0.5 - localRow, localRow - H + 0.5)
-    const phase = ((localU + 0.5) * 2 * Math.PI) / W
-    const reach = 5 + Math.sin(phase * 2 + localRow * 0.67) + 0.65 * Math.cos(phase * 5 - localRow * 1.3)
-    const t = Math.min(1, Math.hypot(sideX, sideZ) / reach)
-    const visibility = (1 - t * t * (3 - 2 * t)) ** 2
+    const visibility = woodlandLight(localU, localRow, Math.hypot(sideX, sideZ))
     if (visibility < 0.018) return
     const colLocal = Math.max(0, Math.min(W - 1, localU))
     const rowLocal = Math.max(0, Math.min(H - 1, localRow))
@@ -874,15 +872,24 @@ function renderVoxelMap(g, t, plans, cacheCtx, width, height) {
   // Ground top faces, cliffs/slab edges and the surrounding forest, back-to-front.
   const woodOrder = surroundingWoods(g).slice().sort((a, b) =>
     t.depth(a.u, a.v) - t.depth(b.u, b.v) || a.u - b.u || a.v - b.v)
+  const trails = new Map()
+  for (const region of regions)
+    if (forestMargin(g, region.depth)) trails.set(region.x, trailLight(g, region.depth))
   let woodIndex = 0
   for (const i of orderedTiles(g, t)) {
-    if (!fieldTile(g, i) || isHidden(g, i)) continue
+    if (!fieldTile(g, i)) continue
     const u = i % cols, v = y(i, cols)
     const depth = t.depth(u, v)
     while (woodIndex < woodOrder.length &&
            t.depth(woodOrder[woodIndex].u, woodOrder[woodIndex].v) <= depth)
       drawOuter(woodOrder[woodIndex++])
-    drawGroundTile(i, u, v)
+    if (v < 0 || v >= H) {
+      const alpha = trails.get(u - u % W)(u % W, v)
+      if (!alpha) continue
+      c.globalAlpha = alpha
+      drawGroundTile(i, u, v)
+      c.globalAlpha = 1
+    } else drawGroundTile(i, u, v)
   }
   while (woodIndex < woodOrder.length) drawOuter(woodOrder[woodIndex++])
 

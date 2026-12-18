@@ -1,4 +1,4 @@
-import { drawFog } from './fog.js'
+import { drawLanterns } from './fog.js'
 import {
   fieldCell, modelScale, elevationAt, sectorEnd, x, y, position,
 } from './world.js'
@@ -55,7 +55,7 @@ export function draw(canvas, g, hover, tool, next, view, showGrid, type, selecte
     overviewCanvas.hidden = true
   }
   clear(canvas)
-  drawFog(c, g, view)
+  drawLanterns(c, g, view)
   const markerAlpha = view.mapMarkerAlpha()
   if (markerAlpha > 0) worldOverlay(canvas, g, view, { alpha: markerAlpha })
   const { w, h, z } = view

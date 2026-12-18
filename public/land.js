@@ -1,4 +1,4 @@
-import { isExplored } from './explore.js'
+import { trailLight, woodlandLight } from './fog.js'
 import { Batch, gate, unit, paint } from './voxels.js'
 import { W, H, x, y, pads, START, END, sectorMap, seededRandom, hashSeed } from './world.js'
 
@@ -223,14 +223,13 @@ function sunkenTrack(b, r, zStart, zDepth, count) {
   }
 }
 
-// Hidden terrain is absent from both the colour and shadow passes.
+// Build the real forest once. Exploring changes only the vertex colours.
 export function trailTerrain(g, depth) {
   const map = sectorMap(g.seed, 'forest', depth, g.savedLanes?.[depth], g.routeVersion)
   const batch = new Batch()
   if (!map.explore) return batch
   for (const [k, tree] of map.explore.tree.entries()) {
     const i = W * H + k
-    if (!isExplored(g, depth, i)) continue
     const b = batch.at(x(i), y(i))
     const r = seededRandom(hashSeed(map.seed, 47, i * 251))
     b(0, -4, 0, 32, 4, 32, tree ? '#506139' : '#829b4b', 0.94 + r(12) / 100)
@@ -407,7 +406,6 @@ function woodland(map, sign) {
   const woods = new Batch()
   const r = seededRandom(hashSeed(map.seed, 341, sign))
   const depth = 8
-  const mist = paint(nightMist)
   function plant(col, row, distance) {
     const tile = Math.max(0, Math.min(H - 1, row)) * W + Math.max(0, Math.min(W - 1, col))
     const ground = woods.at(col, row)
@@ -467,21 +465,30 @@ function woodland(map, sign) {
   // Bake the falloff into unlit vertex colours so even the last sunlit
   // treetops disappear into exactly the scene background. The waves are
   // periodic across blocks and continuous where the banks meet the caps.
-  const { vertices, colors, normals } = woods
-  for (let i = 0; i < vertices.length; i += 3) {
-    const u = vertices[i], v = vertices[i + 2]
+  shadeWoods(woods.vertices, woods.normals, woods.colors, woods.colors, (u, v) => {
     const dx = sign ? Math.max(0, -0.5 - u, u - W + 0.5) : 0
     const dz = Math.max(0, -0.5 - v, v - H + 0.5)
-    const phase = (u + 0.5) * 2 * Math.PI / W
-    const reach = 5 + Math.sin(phase * 2 + v * 0.67) + 0.65 * Math.cos(phase * 5 - v * 1.3)
-    const t = Math.min(1, Math.hypot(dx, dz) / reach)
-    const visibility = (1 - t * t * (3 - 2 * t)) ** 2
-    const light = 0.72 + normals[i + 1] * 0.38 + normals[i + 2] * 0.16
-    colors[i] = mist.r + (colors[i] * light - mist.r) * visibility
-    colors[i + 1] = mist.g + (colors[i + 1] * light - mist.g) * visibility
-    colors[i + 2] = mist.b + (colors[i + 2] * light - mist.b) * visibility
-  }
+    return woodlandLight(u, v, Math.hypot(dx, dz))
+  })
   return woods
+}
+
+function shadeWoods(vertices, normals, source, colors, visibility) {
+  const mist = paint(nightMist)
+  for (let i = 0; i < vertices.length; i += 3) {
+    const alpha = visibility(vertices[i], vertices[i + 2])
+    const light = 0.72 + normals[i + 1] * 0.38 + normals[i + 2] * 0.16
+    colors[i] = mist.r + (source[i] * light - mist.r) * alpha
+    colors[i + 1] = mist.g + (source[i + 1] * light - mist.g) * alpha
+    colors[i + 2] = mist.b + (source[i + 2] * light - mist.b) * alpha
+  }
+}
+
+export function lightTrails(geometry, g, depth) {
+  const { position, normal, color } = geometry.attributes
+  const source = geometry.userData.daylight ??= color.array.slice()
+  shadeWoods(position.array, normal.array, source, color.array, trailLight(g, depth))
+  color.needsUpdate = true
 }
 
 function grassland(batch, towers, map, land) {
