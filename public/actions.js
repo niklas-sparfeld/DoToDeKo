@@ -143,7 +143,7 @@ export function towerTotals(g, towers) {
   return { cost, sale }
 }
 
-function manage(g, kind, i, selection, builder) {
+function manage(g, kind, i, selection) {
   // Compare the displayed types and levels before spending shared gold.
   if (selection === undefined) {
     const t = g.towers.find((t) => t.i === i)
@@ -164,9 +164,6 @@ function manage(g, kind, i, selection, builder) {
     towers.push(t)
   }
   const { cost, sale } = towerTotals(g, towers)
-  for (const t of towers)
-    if (!near(builder, x(t.i, g.width), y(t.i, g.width), rules.wave.buildRange, g.width))
-      return kind === 'sell' ? 'Move closer to sell' : 'Move closer to upgrade'
   if (kind === 'sell') {
     g.gold += sale
     g.towers = [...remaining.values()]
@@ -336,7 +333,7 @@ export function act(
     h.target = id
     return
   }
-  if (kind === 'upgrade' || kind === 'sell') return manage(g, kind, i, selection, h)
+  if (kind === 'upgrade' || kind === 'sell') return manage(g, kind, i, selection)
   const approach = kind === 'move' && nearest === true
   const outside = approach && i === null && Number.isFinite(a) && Number.isFinite(b)
   if (!outside && !fieldTile(g, i)) return 'Invalid action'

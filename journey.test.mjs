@@ -886,13 +886,6 @@ test('journey is one continuous map with shared gold, health and defenses', () =
   assert.equal(oldTower.level, 1)
   assert.equal(g.allies.filter(u => u.structure === 'Nexus').length > 1, true)
   assert.equal(g.next.length, g.width * 21)
-  assert.equal(play(g, { kind: 'sell', i: oldTower.i }), 'Move closer to sell')
-  const builder = g.party[0]
-  const nearTile = oldTower.i + 1
-  Object.assign(builder, {
-    i: nearTile, to: nearTile, a: x(nearTile, g.width), b: y(nearTile, g.width),
-    destination: null, target: null, moving: false, orders: [],
-  })
   assert.equal(play(g, { kind: 'sell', i: oldTower.i }), undefined)
   assert.ok(g.gold > gold)
   // A lost run restores the last area reveal exactly.

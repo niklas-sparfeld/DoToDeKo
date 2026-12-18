@@ -8,8 +8,6 @@ import { choices, towerDescription, skillLabel } from './choices.js'
 import { towerInfo, renderTowerInfo } from './towerInfo.js'
 import { towerTotals } from './actions.js'
 import { buildingCap, builtBuilds } from './state.js'
-import { near } from './combat.js'
-import { x, y } from './world.js'
 import { modeNames, areas } from './draft.js'
 import { foundTreasures, nextAvailableItem } from './explore.js'
 import { pingColor } from './ping.js'
@@ -299,23 +297,18 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     ping.style.setProperty('--ping-color', pingColor(app.seat))
     if (placed) {
       const { cost, sale } = towerTotals(g, app.selected)
-      const inRange = app.selected.every(({ i: tile }) =>
-        near(g.hero, x(tile, g.width), y(tile, g.width), rules.wave.buildRange, g.width))
       const fixed = app.selected.some(t => t.fixed)
-      $('upgrade').disabled = fixed || !cost || !online || g.gold < cost || !inRange
+      $('upgrade').disabled = fixed || !cost || !online || g.gold < cost
       const capped = app.selected.every(t => !rules.towers[t.type].levels[t.level + 1])
       const price = cost ? cost + 'g' : capped ? 'Max' : 'Locked'
       $('price').textContent = price
       $('upgrade').setAttribute('aria-label', 'Upgrade (Q) · ' + price)
-      $('sell').disabled = fixed || !online || !inRange
+      $('sell').disabled = fixed || !online
       $('refund').textContent = '+' + sale + 'g'
       renderTowerInfo($('towerInfo'), towerInfo(g, app.selected), towerIcons)
-      const hint = !cost ? '' : !inRange ? 'Move closer to upgrade'
+      $('upgradeHint').textContent = fixed ? 'Fixed device'
         : g.gold < cost ? 'Need ' + (cost - g.gold) + ' more gold' : ''
-      $('upgradeHint').textContent = fixed ? 'Fixed device' : hint
-      $('sell').title = inRange
-        ? 'Sell ' + app.selected.length + ' for ' + sale + ' gold'
-        : 'Move a builder within ' + rules.wave.buildRange + ' tiles to sell'
+      $('sell').title = fixed ? 'Fixed device' : 'Sell ' + app.selected.length + ' for ' + sale + ' gold'
     }
     for (const [index, button] of Array.from($('towers').children).entries()) {
       button.hidden = index >= towerLimit(g)
@@ -329,7 +322,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     $('builds').hidden = h.type !== -1 || ended()
     $('charges').textContent = built + '/' + maxBuildings
     $('builds').title = 'Personal building slots · ' + built + '/' + maxBuildings +
-      ' used · unused slots carry over · selling frees a slot'
+      ' used · unused slots carry over · selling returns the slot to its owner'
     const maxHp = heroStats(h).hp
     const hp = h.active ? Math.max(0, Math.min(maxHp, h.hp ?? 0)) : 0
     const hpPercent = maxHp ? Math.round((hp / maxHp) * 100) : 0

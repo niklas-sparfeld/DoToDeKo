@@ -172,23 +172,27 @@ test('building slots are personal and grow with Journey frontiers and endless cy
   assert.equal(buildingCap(journey), rules.wave.maxBuildings * 3)
 })
 
-test('selling and upgrading require a builder within range and leave the maze unchanged otherwise', () => {
+test('one builder can upgrade and sell a mixed selection from across the map', () => {
   const g = deployed(-1, 8, 6)
-  g.gold = 100
-  assert.equal(act(g, { kind: 'build', i: START + 6 }), undefined)
-  const tower = g.towers[0]
-  const h = g.party[0]
+  g.gold = 1000
+  assert.equal(act(g, { kind: 'deploy', type: -1 }, 2), undefined)
+  assert.equal(act(g, { kind: 'build', i: START + 6 }, 1), undefined)
+  assert.equal(act(g, { kind: 'build', i: START + 6 + W }, 2), undefined)
+  for (let n = 0; n < 180 && g.towers.length < 2; n++) step(g)
+  assert.deepEqual(g.towers.map(t => t.owner), [1, 2])
   const far = START + 24
-  Object.assign(h, { i: far, to: far, a: x(far, g.width), b: y(far, g.width), destination: null, moving: false })
-  const before = structuredClone(g)
-  assert.equal(act(g, { kind: 'sell', i: tower.i }), 'Move closer to sell')
-  assert.equal(act(g, { kind: 'upgrade', i: tower.i }), 'Move closer to upgrade')
-  assert.deepEqual(g, before)
-  Object.assign(h, { i: START + 8, to: START + 8, a: x(START + 8, g.width), b: y(START + 8, g.width) })
-  assert.equal(act(g, { kind: 'upgrade', i: tower.i }), undefined)
-  assert.equal(tower.level, 1)
-  assert.equal(act(g, { kind: 'sell', i: tower.i }), undefined)
-  assert.equal(g.towers.length, 0)
+  Object.assign(g.party[0], { i: far, to: far, a: x(far, g.width), b: y(far, g.width) })
+  const selection = () => g.towers.map(t => [t.i, t.type, t.level])
+  const original = selection()
+  const gold = g.gold
+  assert.equal(act(g, { kind: 'upgrade', selection: original }, 1), undefined)
+  assert.deepEqual(g.towers.map(t => [t.owner, t.level]), [[1, 1], [2, 1]])
+  assert.equal(g.gold, gold - 2 * rules.towers[0].levels[1].cost)
+  assert.equal(act(g, { kind: 'sell', selection: original }, 2), 'Selection changed')
+  assert.equal(act(g, { kind: 'sell', selection: selection() }, 1), undefined)
+  assert.equal(g.gold, 1000)
+  assert.equal(builtBuilds(g, 1), 0)
+  assert.equal(builtBuilds(g, 2), 0)
 })
 
 test('builders can fill several slots in one wave without a per-wave placement limit', () => {
