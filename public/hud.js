@@ -1,6 +1,6 @@
 import {
   rules, waves, currentWave, waveSize, waveSummary, heroStats, heroAttackDamage, heroAttackSpeed, heroArmor,
-  skillDef, skillRank, skillRankLevel, levelOf, xpForLevel, xpScale, expectedLevel, laneGoldScale,
+  skill, skillDef, skillRank, skillRankLevel, levelOf, xpForLevel, xpScale, expectedLevel, laneGoldScale,
   itemKind, itemTint, INVENTORY_SIZE,
 } from './config.js'
 import { lightHud } from './light-ui.js'
@@ -304,6 +304,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       if (!view.cool) continue
       const slot = Number(view.button.dataset.slot)
       const cool = view.entry && itemKind(view.entry) === 'active' ? Math.max(0, h.itemCool?.[slot] ?? 0) : 0
+      const total = view.entry && itemKind(view.entry) === 'active' ? view.entry.delay : 0
+      const sweep = total > 0 ? (1 - Math.min(1, cool / total)) * 360 : 360
+      view.button.style.setProperty('--cool-sweep', sweep.toFixed(1) + 'deg')
       view.cool.textContent = cool > 0 ? Math.ceil(cool / 20) + 's' : ''
       view.button.classList.toggle('cooling', cool > 0)
     }
@@ -587,10 +590,15 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         button.querySelector('svg').innerHTML = skillIcons[icon] ?? skillIcons.burst
         button.dataset.icon = icon
       }
+      const cool = Math.max(0, h.cool[slot] ?? 0)
+      const cooling = cool > 0
+      const sweep = cooling ? (1 - Math.min(1, cool / Math.max(1, skill(h, slot).delay))) * 360 : 360
       button.setAttribute('aria-label', skillLabel(h, slot) + ' (' + key + ')')
-      button.disabled = !playing || !!h.cool[slot] || !!h.respawn || locked || !learned
+      button.disabled = !playing || cooling || !!h.respawn || locked || !learned
+      button.style.setProperty('--cool-sweep', sweep.toFixed(1) + 'deg')
+      button.classList.toggle('cooling', cooling)
       button.querySelector('.rank').textContent = locked ? 'Lv' + unlock : rank + '/' + maxRank
-      button.querySelector('.charge').textContent = h.cool[slot] ? Math.ceil(h.cool[slot] / 20) : ''
+      button.querySelector('.charge').textContent = cooling ? Math.ceil(cool / 20) : ''
       button.classList.toggle('locked', locked)
       button.classList.toggle('unlearned', !locked && !learned)
       if (app.tool === slot && button.disabled) app.tool = 'move'
