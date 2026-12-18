@@ -21,25 +21,42 @@ export function createChat(app, profile) {
     time.title = new Date(entry.at).toLocaleString()
     const author = document.createElement('b')
     author.textContent = entry.kind === 'system' ? 'System' : entry.player
-    row.append(time, ' ', author, entry.kind === 'chat' ? ': ' : ' · ', entry.text)
+    if (entry.kind === 'presence') row.append(time, ' ', author, ' ', entry.text)
+    else row.append(time, ' ', author, entry.kind === 'chat' ? ': ' : ' · ', entry.text)
     log.append(row)
   }
 
-  const stream = new EventSource('/messages')
-  stream.addEventListener('history', event => {
-    log.replaceChildren()
-    for (const entry of JSON.parse(event.data)) append(entry)
-    bottom()
-    status.textContent = ''
-  })
-  stream.onmessage = event => {
-    const follow = log.scrollHeight - log.scrollTop - log.clientHeight < 16
-    append(JSON.parse(event.data))
-    if (log.childElementCount > 200) log.firstChild.remove()
-    if (form.hidden) preview()
-    else if (follow) bottom()
+  let stream, presenceName
+  function connect() {
+    const name = profile.nickname()
+    if (stream && name === presenceName) return
+    const previous = stream
+    presenceName = name
+    previous?.close()
+    const query = name ? '?name=' + encodeURIComponent(name) : ''
+    const source = new EventSource('/messages' + query)
+    stream = source
+    source.addEventListener('history', event => {
+      if (source !== stream) return
+      log.replaceChildren()
+      for (const entry of JSON.parse(event.data)) append(entry)
+      bottom()
+      status.textContent = ''
+    })
+    source.onmessage = event => {
+      if (source !== stream) return
+      const follow = log.scrollHeight - log.scrollTop - log.clientHeight < 16
+      append(JSON.parse(event.data))
+      if (log.childElementCount > 200) log.firstChild.remove()
+      if (form.hidden) preview()
+      else if (follow) bottom()
+    }
+    source.onerror = () => {
+      if (source === stream) status.textContent = 'Chat reconnecting…'
+    }
   }
-  stream.onerror = () => { status.textContent = 'Chat reconnecting…' }
+  profile.subscribe?.(connect)
+  connect()
 
   function close() {
     form.hidden = true

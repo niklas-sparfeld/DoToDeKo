@@ -169,6 +169,7 @@ function sendCatalog(res) {
 // One feed across the lobby and every run. Readers never occupy a game seat.
 const messages = []
 const readers = new Set()
+const present = new Map() // nickname -> open chat streams
 const historyLimit = 200
 function publish(kind, text, player = '') {
   const entry = { kind, text, player, at: Date.now() }
@@ -409,7 +410,7 @@ function loadState() {
   if (saved?.version === STATE_VERSION && Array.isArray(saved.runs)) {
     if (Array.isArray(saved.messages)) {
       for (const m of saved.messages.slice(-historyLimit)) {
-        if (['chat', 'system', 'info'].includes(m?.kind) && Number.isFinite(m.at) &&
+        if (['chat', 'system', 'info', 'presence'].includes(m?.kind) && Number.isFinite(m.at) &&
             typeof m.text === 'string' && typeof m.player === 'string') messages.push(m)
       }
     }
@@ -655,8 +656,22 @@ const route = async (req, res) => {
   if (req.method === 'GET' && url.pathname === '/messages') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' })
     res.write('event: history\ndata: ' + JSON.stringify(messages) + '\n\n')
+    const name = cleanNickname(url.searchParams.get('name'))
     readers.add(res)
-    res.on('close', () => readers.delete(res))
+    if (name) {
+      const count = present.get(name) ?? 0
+      present.set(name, count + 1)
+      if (!count) publish('presence', 'joined', name)
+    }
+    res.on('close', () => {
+      if (!readers.delete(res) || !name) return
+      const count = (present.get(name) ?? 1) - 1
+      if (count > 0) present.set(name, count)
+      else {
+        present.delete(name)
+        publish('presence', 'left', name)
+      }
+    })
     return
   }
   if (req.method === 'POST' && url.pathname === '/messages') {

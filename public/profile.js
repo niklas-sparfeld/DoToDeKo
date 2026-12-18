@@ -17,6 +17,7 @@ export function createProfile() {
   const cancel = $('profileCancel')
   const title = $('profileTitle')
   let done = null
+  const listeners = new Set()
 
   function current() {
     try {
@@ -47,6 +48,7 @@ export function createProfile() {
     try {
       localStorage.setItem(KEY, JSON.stringify({ nickname }))
     } catch {}
+    for (const listener of listeners) listener()
     const callback = done
     done = null
     dialog.close()
@@ -67,6 +69,7 @@ export function createProfile() {
   return {
     current,
     open,
+    subscribe: listener => listeners.add(listener),
     nickname: () => current()?.nickname ?? '',
   }
 }

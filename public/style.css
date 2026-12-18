@@ -2552,6 +2552,7 @@ body:has(#camp:not([hidden])) #toast { z-index: 7 }
 #chatLog b { color: #8bdffc }
 #chatLog .info, #chatLog .info b { color: #87efd3 }
 #chatLog .system, #chatLog .system b { color: var(--gold) }
+#chatLog .presence, #chatLog .presence b { color: #c6e7a4 }
 #chat:has(#chatForm:not([hidden])) {
   pointer-events: auto;
   padding: 7px;

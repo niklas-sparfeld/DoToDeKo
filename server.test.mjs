@@ -1353,6 +1353,82 @@ test('global history streams chat, run notices and validated skill info across r
   }
 })
 
+test('global chat announces named readers joining and leaving once per nickname', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server
+  const streams = []
+  async function subscribe(name) {
+    const query = name ? '?name=' + encodeURIComponent(name) : ''
+    const response = await fetch('http://127.0.0.1:' + server.port + '/messages' + query, {
+      headers: { Cookie: cookie },
+    })
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+    streams.push(reader)
+    let buffer = ''
+    return {
+      async next() {
+        while (!buffer.includes('\n\n')) {
+          const { value, done } = await reader.read()
+          assert.ok(!done)
+          buffer += value
+        }
+        const end = buffer.indexOf('\n\n')
+        const data = buffer.slice(0, end).split('data: ')[1]
+        buffer = buffer.slice(end + 2)
+        return JSON.parse(data)
+      },
+      cancel: () => reader.cancel().catch(() => {}),
+    }
+  }
+  let cookie
+  try {
+    server = await startServer(stateFile)
+    ;({ cookie } = await login(server.port))
+    const observer = await subscribe()
+    assert.deepEqual(await observer.next(), [])
+    const alice1 = await subscribe('  Alice  ')
+    assert.deepEqual(await alice1.next(), [])
+    const joined = await observer.next()
+    assert.equal(joined.kind, 'presence')
+    assert.equal(joined.player, 'Alice')
+    assert.equal(joined.text, 'joined')
+    assert.deepEqual(await alice1.next(), joined)
+    const alice2 = await subscribe('Alice')
+    assert.deepEqual(await alice2.next(), [joined])
+    const bob = await subscribe('Bob')
+    assert.deepEqual(await bob.next(), [joined])
+    const bobJoined = await observer.next()
+    assert.equal(bobJoined.player, 'Bob')
+    assert.equal(bobJoined.text, 'joined')
+    assert.deepEqual(await bob.next(), bobJoined)
+    await alice1.cancel()
+    await alice2.cancel()
+    const aliceLeft = await observer.next()
+    assert.equal(aliceLeft.kind, 'presence')
+    assert.equal(aliceLeft.player, 'Alice')
+    assert.equal(aliceLeft.text, 'left')
+    await bob.cancel()
+    const bobLeft = await observer.next()
+    assert.equal(bobLeft.kind, 'presence')
+    assert.equal(bobLeft.player, 'Bob')
+    assert.equal(bobLeft.text, 'left')
+    observer.cancel()
+    await stopServer(server)
+    server = null
+    assert.deepEqual(readState(stateFile).messages.map(m => [m.kind, m.player, m.text]), [
+      ['presence', 'Alice', 'joined'],
+      ['presence', 'Bob', 'joined'],
+      ['presence', 'Alice', 'left'],
+      ['presence', 'Bob', 'left'],
+    ])
+  } finally {
+    for (const reader of streams) reader.cancel().catch(() => {})
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('server mirrors connected humans and AI companions into world scaling', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const file = join(dir, 'world.json')

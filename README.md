@@ -125,7 +125,7 @@ During combat, press **Q**, **W**, **E** or **R** or select an icon, then left-c
 
 Against ordinary defense waves, hero attacks and damaging skills deal 10% damage, rounded to at least one. Use stuns, slows, pulls and vulnerability to help towers finish the column. Heroes still deal full damage to siege troops, structures and objective patrols.
 
-Press **Enter** to open global chat in the lobby or during a run. Press **Enter** again to send or **Esc** to cancel. **Alt-click** a learned skill to share its readiness or remaining cooldown. Everyone sees the same feed, including new run notices. The server saves the last 200 entries with the runs.
+Press **Enter** to open global chat in the lobby or during a run. Press **Enter** again to send or **Esc** to cancel. **Alt-click** a learned skill to share its readiness or remaining cooldown. Everyone sees the same feed, including new run notices and players joining or leaving. The server saves the last 200 entries with the runs.
 
 Each named hero carries a 2×2 pack of four items beside the skills bar while a hero is deployed. Every named hero starts with a matching item: Rowan carries Fang (+2 physical), Vela carries Prism (+5 magic) and Bram carries Shell (+25% armor). Items belong to the named hero, not the seat: they stay with that hero across redeploys, role switches, disconnects, checkpoints and saves.
 
