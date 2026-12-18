@@ -137,7 +137,7 @@
     <p>
       In a new Journey deploy as a builder and click the gold ruin marker to copy plans. Press J to review your journal. Heroes join on the Sunken Road. Against ordinary defense waves they deal 10% damage. Use stuns, slows and pulls to keep enemies in tower range. Press H to open the deployment screen and choose another role.
       Press H to open the deployment screen and press H again to close it without changing anything. Choosing a different character during planning switches immediately; during combat it kills your current character and starts the five-second respawn countdown once the new character is selected.
-      Right-click to move or attack. Hold Space to follow. Tap Tab or click the player count for the read-only player stats dashboard: who is playing which character, who is alive or respawning, tower slots, carried items and kills. Hold Tab for a quick look. Manage companions, swap roles and answer swap requests on the H deployment screen. Waves and sieges start automatically when the countdown ends; press Start next wave now to begin early. Countdowns keep running while deployment or journal windows are open; only Pause in the Menu stops the game.
+      Right-click to move or attack. Hold Space to follow. Tap Tab or click the player count for the read-only player stats dashboard: who is playing which character, who is alive or respawning, tower slots, carried items and kills. Hold Tab for a quick look. On the H deployment screen, the left column manages party slots, online players, AI companions and swap requests; the right column shows the characters available or unavailable to you. Waves and sieges start automatically when the countdown ends; press Start next wave now to begin early. Countdowns keep running while deployment or journal windows are open; only Pause in the Menu stops the game.
       Defend the Ravine from the ridges for four waves, then build a maze in Mosswood Pass and defend the Old Foundry. Copy plans in each to unlock upgrades.
       On the Sunken Road, escort teal creeps past the red towers. Break the towers in order, then destroy
       the red nexus to advance. Enemy deaths there grant shared gold; each siege pays full bounty up to a budget, then extra bounty is scaled down.
@@ -204,9 +204,13 @@
     <div class="binding"><button id="older" aria-label="Previous page">‹</button><button id="copyPlan"></button><button id="newer" aria-label="Next page">›</button></div>
   </dialog>
   <dialog id="deploy" aria-labelledby="zone">
-    <div id="chapter"></div>
-    <h2 id="zone"></h2>
-    <div id="deploySwap" class="deploy-swap" hidden></div>
+    <div class="deploy-head">
+      <div class="deploy-title">
+        <div id="chapter"></div>
+        <h2 id="zone"></h2>
+      </div>
+      <p id="objective"></p>
+    </div>
     <div id="respawn" hidden>
       <div class="respawn-copy"><span id="respawnLabel">Respawning as</span><strong id="respawnName"></strong></div>
       <strong id="respawnCount" role="timer"></strong>
@@ -214,9 +218,18 @@
         <i id="respawnFill"></i>
       </div>
     </div>
-    <p id="objective"></p>
-    <div id="roster"></div>
-    <div id="deployParty" class="deploy-party"></div>
+    <div class="deploy-columns">
+      <section class="deploy-panel deploy-party-panel" aria-label="Party">
+        <div class="deploy-panel-head"><strong>Party</strong><span id="deployRosterCount"></span></div>
+        <div id="deploySwap" class="deploy-swap" hidden></div>
+        <ul id="deployRosterList" class="player-list room-slots deploy-roster-slots" aria-label="Party slots"></ul>
+      </section>
+      <section class="deploy-panel deploy-pool-panel" aria-label="Character pool">
+        <div class="deploy-panel-head"><strong>Character pool</strong><span id="deployPoolCount"></span></div>
+        <p id="deployPoolHint" class="deploy-pool-hint"></p>
+        <div id="roster"></div>
+      </section>
+    </div>
     <p id="deployHint"></p>
     <footer><button id="runs">Leave / switch run</button><button id="watch">Watch</button></footer>
   </dialog>

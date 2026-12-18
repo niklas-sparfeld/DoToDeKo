@@ -1,7 +1,7 @@
 import { availableCharacters, isHeroChoice, areaName } from './expedition.js'
 import { rules, heroStats, ranger, itemTint, INVENTORY_SIZE } from './config.js'
 import { statGrid } from './statView.js'
-import { playerName } from './roster.js'
+import { playerName, renderPlayerList } from './roster.js'
 import { pingColor } from './ping.js'
 import { itemIcons, itemIconKey, svgWrap, uiIcons } from './icons.js'
 
@@ -50,13 +50,19 @@ export function createDraft(app, { send }) {
     }
     $('zone').textContent = areaName(g) ?? areas[g.area]
     $('objective').textContent = g.light ? rules.journal[g.gates ? 10 : g.depth - 1].hint : g.cleared ? 'Frontier secured. Maintain your defenses or prepare for the road ahead.' : objectives[g.area]
+    $('deployPoolCount').textContent = choices.length + (choices.length === 1 ? ' character' : ' characters')
+    $('deployPoolHint').textContent = g.camp
+      ? 'Timberwatch is played in first person as a Rifleman. Empty spots are filled by bots.'
+      : builderOnly
+      ? 'Only the Builder is available here. Heroes join on the Sunken Road.'
+      : 'Cards marked Deploy are available to you; Taken, Reserved or Full cards are not.'
     $('deployHint').textContent = g.camp
       ? '5 vs 5 · Two-second respawn · ' + (g.phase === 'plan' ? 'The battle starts when you deploy' : 'Battle in progress')
       : down
       ? 'Down · Pick a character to start the respawn countdown.'
       : wait
       ? 'Pick another character to switch roles, or wait to respawn as ' + stats.name + '.'
-      : builderOnly ? 'Shared gold · Heroes join on the Sunken Road' : ''
+      : ''
     $('watch').textContent = h.active ? 'Close' : 'Watch'
     const members = g.run?.roster ?? []
     const heroProgress = rules.loadouts.heroes.map((_, type) => {
@@ -67,7 +73,10 @@ export function createDraft(app, { send }) {
     const key = JSON.stringify([
       app.seat, app.online, g.discovered, g.frontier, g.area, g.camp, h.active, h.type, down, !!wait,
       g.party.map(p => [p.player, p.type]),
-      members.map(p => [p.seat, p.name, p.online, p.bot, p.role, p.level, p.swapFrom]),
+      members.map(p => [
+        p.seat, p.name, p.online, p.bot, p.waiting, p.role, p.level, p.team, p.kind,
+        p.dead, p.respawn, p.swapFrom,
+      ]),
       rules.loadouts.heroes, choices, heroProgress,
     ])
     if (draftKey === key) return
@@ -98,37 +107,39 @@ export function createDraft(app, { send }) {
         box.append(smallButton(accept ? 'Accept' : 'Decline',
           () => send('answerSwap', null, { target: incoming.seat, accept })))
     }
-    function renderParty() {
-      const box = $('deployParty')
-      box.replaceChildren()
-      const label = document.createElement('span')
-      label.className = 'deploy-party-label'
-      label.textContent = 'AI companions'
-      box.append(label)
-      const bots = members.filter(p => p.bot)
-      if (!bots.length) {
-        const none = document.createElement('span')
-        none.className = 'deploy-party-empty'
-        none.textContent = 'None'
-        box.append(none)
+    function renderPartySlots() {
+      const partyList = $('deployRosterList')
+      renderPlayerList(partyList, members, { seat: app.seat })
+      const rows = [...partyList.children]
+      for (const [index, member] of members.entries()) {
+        const actions = document.createElement('div')
+        actions.className = 'room-actions'
+        if (member.bot) {
+          actions.append(smallButton('Remove AI', () => send('removeBot', null, { target: member.seat })))
+        } else if (member.waiting) {
+          actions.append(smallButton('AI fills in', () => send('addBot', null, { target: member.seat })))
+        }
+        if (actions.childElementCount) rows[index].append(actions)
       }
-      for (const bot of bots) {
-        const chip = document.createElement('span')
-        chip.className = 'deploy-bot'
-        const name = document.createElement('span')
-        name.textContent = playerName(bot) +
-          (bot.role && bot.role !== 'Watching' ? ' · ' + bot.role : '')
-        const remove = smallButton('Remove', () => send('removeBot', null, { target: bot.seat }))
-        remove.setAttribute('aria-label', 'Remove ' + playerName(bot))
-        chip.append(name, remove)
-        box.append(chip)
+      // Match the waiting room: keep enough visible chairs that adding AI is one click away.
+      for (let n = members.length; n < Math.max(4, members.length + 1); n++) {
+        const row = document.createElement('li')
+        row.className = 'party-vacancy room-vacancy'
+        const label = document.createElement('span')
+        label.textContent = 'Open slot'
+        row.append(label, smallButton('+ Add AI', () => send('addBot'), 'room-add-ai'))
+        partyList.append(row)
       }
-      const add = smallButton('+ Add AI', () => send('addBot'), 'deploy-party-add')
-      add.title = 'Add an AI companion to an open seat'
-      box.append(add)
+      const online = members.filter(p => p.online && !p.bot).length
+      const bots = members.filter(p => p.bot).length
+      const away = members.filter(p => p.waiting).length
+      const bits = [online + ' online']
+      if (bots) bits.push(bots + ' AI')
+      if (away) bits.push(away + ' away')
+      $('deployRosterCount').textContent = bits.join(' · ')
     }
     renderSwap()
-    renderParty()
+    renderPartySlots()
 
     function combatStats(stats) {
       const magic = (stats.magic ?? 0) > (stats.attack ?? 0)
@@ -170,13 +181,6 @@ export function createDraft(app, { send }) {
         mark.append(text)
       }
       return mark
-    }
-    function emptyController(name) {
-      const slot = glyph('plus', 'open-slot')
-      slot.setAttribute('role', 'img')
-      slot.setAttribute('aria-label', 'Deploy as ' + name)
-      slot.title = 'Deploy as ' + name
-      return slot
     }
     function manyMark(description) {
       const mark = document.createElement('span')
@@ -318,16 +322,16 @@ export function createDraft(app, { send }) {
         } else if (mine) {
           action = () => draft.close()
           state = 'mine'
-          mark = actionMark('check', 'you', 'You are playing ' + crewStats.name)
+          mark = actionMark('check', 'word you', 'You are playing ' + crewStats.name, 'Playing')
           hint = 'Close'
         } else if (!isRanger || rangerRoom) {
           action = () => send('deploy', null, { type })
-          mark = actionMark('enter', 'enter', 'Deploy as ' + crewStats.name)
+          mark = actionMark('enter', 'word enter', 'Deploy as ' + crewStats.name, 'Deploy')
           hint = 'Deploy as ' + crewStats.name
         } else {
           action = null
           state = 'taken'
-          mark = actionMark('lock', 'lock', crewStats.name + ' is full')
+          mark = actionMark('lock', 'word lock', crewStats.name + ' is full', 'Full')
           hint = crewStats.name + ' is full'
         }
         const controls = isRanger
@@ -372,14 +376,15 @@ export function createDraft(app, { send }) {
             send('swapRole', null, { target: taken.player, type })
             draft.close()
           }
-          controller.append(actionMark('swap', 'swap', label))
+          controller.append(actionMark('swap', 'word swap', label, owner.bot ? 'Take over' : 'Swap'))
           hint = label
         } else {
           action = null
-          const label = owner?.online === false || !owner
+          const reserved = owner?.online === false || !owner
+          const label = reserved
             ? ownerName + ' is away — ' + hero.name + ' is reserved'
             : ownerName + ' controls ' + hero.name
-          controller.append(actionMark('lock', 'lock', label))
+          controller.append(actionMark('lock', 'word lock', label, reserved ? 'Reserved' : 'Taken'))
           hint = label
         }
       } else if (mine) {
@@ -397,11 +402,11 @@ export function createDraft(app, { send }) {
         } else {
           action = () => draft.close()
           state = 'mine'
-          controller.append(actionMark('check', 'you', 'You are playing ' + hero.name))
+          controller.append(actionMark('check', 'word you', 'You are playing ' + hero.name, 'Playing'))
           hint = 'Close'
         }
       } else {
-        controller.append(emptyController(hero.name))
+        controller.append(actionMark('enter', 'word enter', 'Deploy as ' + hero.name, 'Deploy'))
         action = () => send('deploy', null, { type })
         hint = 'Deploy as ' + hero.name
       }
