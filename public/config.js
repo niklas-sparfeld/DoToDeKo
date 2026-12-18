@@ -211,8 +211,43 @@ export function waveScale(g, wave = currentWave(g)) {
 }
 export const leveling = () => rules.loadouts.leveling
 export const levelOf = (h) => h.level ?? 1
-export function defaultHeroProgress() {
-  return { level: 1, xp: 0, points: 1, learned: {}, item: 0 }
+export const INVENTORY_SIZE = 4
+export const itemKind = (entry) => ['active', 'consumable'].includes(entry?.kind) ? entry.kind : 'passive'
+export const itemTint = (entry) => ({ passive: '#ffd46b', active: '#7fe9ff', consumable: '#9ef0b0' }[itemKind(entry)])
+export function emptyInventory() {
+  return Array(INVENTORY_SIZE).fill(null)
+}
+export function normalizeInventory(raw) {
+  const list = emptyInventory()
+  if (!Array.isArray(raw)) return list
+  for (let slot = 0; slot < INVENTORY_SIZE; slot++) {
+    const id = raw[slot]
+    if (Number.isInteger(id) && id > 0 && rules.loadouts.items[id]) list[slot] = id
+  }
+  return list
+}
+export function startingInventory(type) {
+  const list = emptyInventory()
+  const items = Number.isInteger(type) ? rules.loadouts.heroes?.[type]?.startingItems : null
+  if (Array.isArray(items)) {
+    let slot = 0
+    for (const id of items)
+      if (slot < INVENTORY_SIZE && Number.isInteger(id) && id > 0 && rules.loadouts.items[id])
+        list[slot++] = id
+  }
+  return list
+}
+function inventoryFromProgress(value, type) {
+  if (Array.isArray(value?.inventory)) return normalizeInventory(value.inventory)
+  if (Number.isInteger(value?.item) && value.item > 0 && rules.loadouts.items[value.item])
+    return [value.item, ...Array(INVENTORY_SIZE - 1).fill(null)]
+  return startingInventory(type)
+}
+export function defaultHeroProgress(type) {
+  return {
+    level: 1, xp: 0, points: 1, learned: {},
+    inventory: Number.isInteger(type) ? startingInventory(type) : emptyInventory(),
+  }
 }
 // Once the Wardens join, every hero on the expedition has a progress entry so
 // those left on the bench can keep training through bench XP.
@@ -220,7 +255,7 @@ export function meetHeroes(g) {
   const store = progressStore(g)
   for (let type = 0; type < rules.loadouts.heroes.length; type++)
     if (!store[type] || typeof store[type] !== 'object' || Array.isArray(store[type]))
-      store[type] = defaultHeroProgress()
+      store[type] = defaultHeroProgress(type)
 }
 export const skillRankLevel = (base, rank) => {
   const unlock = base.unlockLevel ?? 1
@@ -259,26 +294,30 @@ function progressStore(g) {
 // deployment entry. The active party member keeps a synced copy for the sim.
 export function loadHeroProgress(g, h) {
   const store = progressStore(g)
-  const saved = store[h.type] ?? (store[h.type] = defaultHeroProgress())
+  const saved = store[h.type] ?? (store[h.type] = defaultHeroProgress(h.type))
   h.level = Number.isInteger(saved.level) && saved.level >= 1 ? saved.level : 1
   h.xp = Number.isFinite(saved.xp) && saved.xp >= 0 ? saved.xp : 0
   h.points = Number.isInteger(saved.points) && saved.points >= 0 ? saved.points : 0
   h.learned = { ...(saved.learned && typeof saved.learned === 'object' ? saved.learned : {}) }
-  h.item = Number.isInteger(saved.item) && saved.item >= 0 ? saved.item : 0
+  h.inventory = normalizeInventory(saved.inventory)
+  h.itemCool = [0, 0, 0, 0]
 }
 export function saveHeroProgress(g, h) {
   if (!Number.isInteger(h?.type)) return
   const store = progressStore(g)
   const saved = store[h.type] && typeof store[h.type] === 'object' && !Array.isArray(store[h.type])
     ? store[h.type]
-    : defaultHeroProgress()
-  const previous = { ...defaultHeroProgress(), ...saved }
+    : null
+  const previous = { ...defaultHeroProgress(), ...(saved ?? {}) }
+  if (Array.isArray(saved?.inventory)) previous.inventory = normalizeInventory(saved.inventory)
+  else if (saved) previous.inventory = inventoryFromProgress(saved, h.type)
   if (Number.isInteger(h.level) && h.level >= 1) previous.level = h.level
   if (Number.isFinite(h.xp) && h.xp >= 0) previous.xp = h.xp
   if (Number.isInteger(h.points) && h.points >= 0) previous.points = h.points
   if (h.learned && typeof h.learned === 'object' && !Array.isArray(h.learned))
     previous.learned = { ...h.learned }
-  if (Number.isInteger(h.item) && h.item >= 0) previous.item = h.item
+  if (Array.isArray(h.inventory)) previous.inventory = normalizeInventory(h.inventory)
+  delete previous.item
   store[h.type] = previous
 }
 export function normalizeHeroProgress(g) {
@@ -289,14 +328,14 @@ export function normalizeHeroProgress(g) {
       const type = Number(key)
       if (!Number.isInteger(type) || (type !== -1 && !rules.loadouts.heroes[type])) continue
       if (!value || typeof value !== 'object' || Array.isArray(value)) continue
-      const entry = defaultHeroProgress()
+      const entry = defaultHeroProgress(type)
       if (Number.isInteger(value.level) && value.level >= 1) entry.level = value.level
       if (Number.isFinite(value.xp) && value.xp >= 0) entry.xp = value.xp
       if (Number.isInteger(value.points) && value.points >= 0) entry.points = value.points
       const learned = sanitizeLearned(entry.level, value.learned)
       entry.learned = learned.learned
       entry.points += learned.refund
-      if (Number.isInteger(value.item) && itemAvailable(g, value.item)) entry.item = value.item
+      entry.inventory = inventoryFromProgress(value, type)
       store[type] = entry
     }
   }
@@ -304,11 +343,21 @@ export function normalizeHeroProgress(g) {
   // Active deployments, including saves from before heroProgress existed, are authoritative.
   for (const h of g.party) {
     if (!Number.isInteger(h.type)) continue
-    if (h.type >= 0) {
+    const isHero = h.type >= 0
+    if (isHero) {
       const learned = sanitizeLearned(h.level ?? 1, h.learned)
       h.learned = learned.learned
       if (learned.refund && Number.isInteger(h.points)) h.points += learned.refund
-    }
+      if (Array.isArray(h.inventory)) h.inventory = normalizeInventory(h.inventory)
+      else if (Number.isInteger(h.item) && h.item > 0 && rules.loadouts.items[h.item])
+        h.inventory = [h.item, ...Array(INVENTORY_SIZE - 1).fill(null)]
+      else if (store[h.type]) h.inventory = normalizeInventory(store[h.type].inventory)
+      else h.inventory = startingInventory(h.type)
+      h.itemCool = Array.isArray(h.itemCool) && h.itemCool.length === INVENTORY_SIZE
+        ? h.itemCool.map((n) => Number.isFinite(n) && n > 0 ? Math.round(n) : 0)
+        : [0, 0, 0, 0]
+      delete h.item
+    } else delete h.item
     saveHeroProgress(g, h)
   }
 }
@@ -387,7 +436,7 @@ export function heroSpeed(h) {
 export function heroAttackDamage(h) {
   const stats = heroStats(h)
   const boost = (h.boostTicks ?? 0) > 0 ? h.boost ?? 0 : 0
-  const gear = rules.loadouts.items[h.item] ?? {}
+  const gear = item(h)
   const attack = stats.attack || boost ? Math.max(0, stats.attack + boost) + (gear.attack ?? 0) : 0
   const magic = stats.magic ? stats.magic + (gear.magic ?? 0) : 0
   return attack + magic
@@ -397,8 +446,7 @@ export function heroAttackSpeed(h, g) {
   return 20 / delay
 }
 export function heroArmor(h) {
-  const gear = rules.loadouts.items[h.item] ?? {}
-  return Math.min(95, (heroStats(h).armor ?? 0) + (gear.armor ?? 0))
+  return Math.min(95, (heroStats(h).armor ?? 0) + (item(h).armor ?? 0))
 }
 export const skill = (h, slot = 0) => rankedSkill(skillDef(h, slot), Math.max(1, skillRank(h, slot)))
 export function buffTotal(g, key) {
@@ -411,14 +459,24 @@ export function buffTotal(g, key) {
   }
   return total
 }
-export function itemAvailable(g, index) {
-  const entry = rules.loadouts.items[index]
-  if (!entry) return false
-  if (!entry.secret) return true
-  return !!g?.exploration?.found?.some(found =>
-    rules.exploration?.treasures?.[found?.treasure]?.item === index)
+// Sum the passive bonuses of every item the hero carries. Callers that only
+// need one carried slot should read actor.inventory directly.
+export function item(actor) {
+  const bonus = { attack: 0, magic: 0, armor: 0 }
+  const ids = Array.isArray(actor?.inventory)
+    ? actor.inventory
+    : Number.isInteger(actor?.type) && actor.type >= 0 && Number.isInteger(actor?.item) && actor.item > 0
+      ? [actor.item]
+      : []
+  for (const id of ids) {
+    const entry = rules.loadouts.items[id]
+    if (!entry) continue
+    bonus.attack += entry.attack ?? 0
+    bonus.magic += entry.magic ?? 0
+    bonus.armor += entry.armor ?? 0
+  }
+  return bonus
 }
-export const item = (actor) => rules.loadouts.items[actor.item]
 export const enemy = (u) => u.structure
   ? { name: u.structure, color: '#ff596c', size: 2.8, armor: 0, resist: 0, reward: 0, xp: 0 }
   : rules.wave.enemies[u.type ?? rules.wave.forest[0].pattern[0]]

@@ -1,7 +1,11 @@
 import {
   rules, heroStats, skill, skillDef, skillRank, skillRankLevel, skillId, item, refund,
-  loadHeroProgress, saveHeroProgress, meetHeroes, itemAvailable,
+  loadHeroProgress, saveHeroProgress, meetHeroes, itemKind, INVENTORY_SIZE,
 } from './config.js'
+import {
+  isNamedHero, itemAt, freeSlot, placeItem, takeItem, spawnGroundItem, removeGroundItem,
+  ensureGroundItems, GIVE_RANGE, PICKUP_REACH,
+} from './inventory.js'
 import { availableCharacters, isHeroChoice, heroesAvailable, towerLimit, levelLimit, pending, ruinTile } from './expedition.js'
 import { blockedSite, lightReady } from './light.js'
 import { campAction, newCamp, rifleInput } from './camp.js'
@@ -25,30 +29,42 @@ function deploy(g, player, type) {
   if (!choices.includes(type))
     return isHeroChoice(type) && !choices.some(isHeroChoice) ? 'Meet the Wardens first' : 'Choose an available character'
   let h = g.party.find(p => p.player === player)
-  if (h && !h.respawn) return 'Redeploy first'
+  const alive = !!h && !h.respawn
+  if (alive && h.type === type) return 'Redeploy first'
   if (isHeroChoice(type) && g.party.some(p => p !== h && p.type === type)) return 'Already taken'
   if (!h) {
     h = {
-      player, active: true, item: 0, respawn: 0, cool: [0, 0, 0, 0], ready: 0,
+      player, active: true, respawn: 0, cool: [0, 0, 0, 0], ready: 0,
       level: 1, xp: 0, points: 1, learned: {},
     }
     g.party.push(h)
   } else saveHeroProgress(g, h)
-  // Opening the deployment screen kills the character but pauses the respawn
-  // countdown at -1 until a character is selected here.
+  // Giving up a living character (or choosing after an explicit redeploy)
+  // starts the respawn wait when the new character is selected.
   const wasDown = h.respawn < 0
+  const switching = alive
+  if (switching) {
+    halt(h)
+    h.hp = 0
+  }
   h.orders = []
   h.type = type
   if (type === 'ranger') {
-    Object.assign(h, { team: 0, slot: player, item: 0, z: 0, vz: 0, yaw: -Math.PI / 2, pitch: 0, input: null, cooldown: 0 })
+    delete h.inventory
+    delete h.itemCool
+    Object.assign(h, { team: 0, slot: player, z: 0, vz: 0, yaw: -Math.PI / 2, pitch: 0, input: null, cooldown: 0 })
   } else {
     delete h.z
     delete h.team
     delete h.input
     loadHeroProgress(g, h)
+    if (type === -1) {
+      delete h.inventory
+      delete h.itemCool
+    }
   }
   if (isHeroChoice(type)) meetHeroes(g)
-  if (wasDown) h.respawn = g.phase === 'plan' ? 0 : rules.wave.respawn
+  if (wasDown || switching) h.respawn = g.phase === 'plan' ? 0 : rules.wave.respawn
   else if (h.respawn && g.phase === 'plan') h.respawn = 0
   if (!h.respawn) revive(g, h)
 }
@@ -202,7 +218,7 @@ function travelToGate(g, offset) {
 
 export function act(
   g,
-  { kind, mode, input, i, selection, type = 0, a, b, id, slot = 0, queue = false, nearest = false, paused, self: selfCast = false },
+  { kind, mode, input, i, selection, type = 0, a, b, id, slot = 0, to, target, queue = false, nearest = false, paused, self: selfCast = false },
   _role,
   player,
 ) {
@@ -327,16 +343,9 @@ export function act(
   if (kind === 'cast' && h.type === -1) return 'Heroes only'
   const building = ['upgrade', 'sell', 'build'].includes(kind)
   if (building && h.type !== -1) return 'Builder required'
-  if (kind === 'equip') {
-    if (h.type === -1) return 'Heroes only'
-    if (g.phase !== 'plan') return 'Choose item before combat'
-    if (!Number.isInteger(type) || !rules.loadouts.items[type]) return 'Unknown item'
-    if (!itemAvailable(g, type)) return 'Item not found yet'
-    for (const p of g.party) if (p.type === h.type) {
-      p.item = type
-      saveHeroProgress(g, p)
-    }
-    return
+  if (['useItem', 'use', 'drop', 'pickup', 'give'].includes(kind)) {
+    if (!isNamedHero(h)) return 'Heroes only'
+    return manageInventory(g, h, kind === 'use' ? 'useItem' : kind, { slot, to: to ?? target ?? type, id })
   }
   if (kind === 'attack') {
     if (g.phase !== 'play') return 'Hero unavailable'
@@ -418,6 +427,71 @@ function castError(h, slot) {
   if ((h.level ?? 1) < unlock) return base.name + ' unlocks at level ' + unlock
   if (skillRank(h, slot) < 1) return 'Learn ' + base.name + ' first'
   if (h.cool[slot]) return 'Skill on cooldown'
+}
+
+function itemSpell(entry) {
+  const spell = { shape: 'self', radius: entry.radius ?? 0 }
+  for (const key of ['heal', 'shield', 'shieldTicks', 'boost', 'boostTicks', 'haste', 'hasteTicks'])
+    if (entry[key]) spell[key] = entry[key]
+  return spell
+}
+
+function manageInventory(g, h, kind, { slot, to, id }) {
+  if (kind === 'useItem') {
+    if (!Number.isInteger(slot) || slot < 0 || slot >= INVENTORY_SIZE) return 'Invalid item slot'
+    const entry = itemAt(h, slot)
+    if (!entry) return 'No item in that slot'
+    const itemType = itemKind(entry)
+    if (itemType === 'passive') return 'Item is passive'
+    if (itemType === 'active' && (h.itemCool?.[slot] ?? 0) > 0) return 'Item on cooldown'
+    const onlyHealing = (entry.heal ?? 0) > 0 && !(entry.shield || entry.boost || entry.haste)
+    if (itemType === 'consumable' && onlyHealing && h.hp >= heroStats(h).hp) return 'Already at full health'
+    applySelf(g, h, itemSpell(entry), [h.a, h.b])
+    if (itemType === 'consumable') takeItem(h, slot)
+    else {
+      h.itemCool ??= [0, 0, 0, 0]
+      h.itemCool[slot] = entry.delay
+    }
+    saveHeroProgress(g, h)
+    return
+  }
+  if (kind === 'drop') {
+    if (!Number.isInteger(slot) || slot < 0 || slot >= INVENTORY_SIZE) return 'Invalid item slot'
+    if (!itemAt(h, slot)) return 'No item in that slot'
+    const itemId = takeItem(h, slot)
+    spawnGroundItem(g, itemId, h.a, h.b, h.player)
+    saveHeroProgress(g, h)
+    return
+  }
+  if (kind === 'pickup') {
+    const list = ensureGroundItems(g)
+    const entry = list.find((item) => item.id === id)
+    if (!entry) return 'No item there'
+    if (!isNamedHero(h)) return 'Heroes only'
+    if (Math.hypot(h.a - entry.a, h.b - entry.b) > PICKUP_REACH) return 'Move closer to pick it up'
+    if (freeSlot(h) < 0) return 'Inventory full'
+    placeItem(h, entry.item)
+    removeGroundItem(g, entry)
+    saveHeroProgress(g, h)
+    return
+  }
+  if (kind === 'give') {
+    if (!Number.isInteger(slot) || slot < 0 || slot >= INVENTORY_SIZE) return 'Invalid item slot'
+    if (!Number.isInteger(to) || to < 0 || !rules.loadouts.heroes[to]) return 'Invalid recipient'
+    if (to === h.type) return 'Choose another hero'
+    const target = g.party.find((p) => p.type === to)
+    if (!target) return 'Hero not deployed'
+    if (!isNamedHero(target) || !target.active || target.respawn || !(target.hp > 0)) return 'Hero unavailable'
+    if (Math.hypot(h.a - target.a, h.b - target.b) > GIVE_RANGE) return 'Move closer to give'
+    if (!itemAt(h, slot)) return 'No item in that slot'
+    if (freeSlot(target) < 0) return 'Inventory full'
+    const itemId = takeItem(h, slot)
+    placeItem(target, itemId)
+    saveHeroProgress(g, h)
+    saveHeroProgress(g, target)
+    return
+  }
+  return 'Action unavailable'
 }
 
 function battleSpell(h, spell) {

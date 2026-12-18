@@ -71,7 +71,7 @@ test('Snare Bola stuns, halts a march, prevents bites, then leaves a slow', () =
     const u = spawn(g, 10)
     g.units.push(u)
     assert.equal(act(g, { kind: 'cast', slot: 2, i: START + 10 }), undefined)
-    assert.equal(u.hp, 99)
+    assert.equal(u.hp, 98)
     assert.deepEqual([u.stun, u.slow, u.slowTicks], [24, 30, 40])
     for (let n = 0; n < 24; n++) {
       step(g)
@@ -109,7 +109,7 @@ test('Singularity and Black Star pull enemies toward the center with a distance 
     const far = spawn(g, 16)
     g.units.push(left, right, far)
     assert.equal(act(g, { kind: 'cast', slot: 0, i: START + 12 }), undefined)
-    assert.deepEqual([left.hp, right.hp], [97, 97])
+    assert.deepEqual([left.hp, right.hp], [96, 96])
     assert.deepEqual([left.i, left.p, left.to], [START + 12, 0, START + 13])
     assert.equal(right.i, START + 12)
     assert.deepEqual([right.p, right.to], [0, START + 13])
@@ -163,10 +163,10 @@ test('Hex marks targets for extra damage from skills and expires', () => {
   const u = spawn(g, 11, { pause: 1e9 })
   g.units.push(u)
   assert.equal(act(g, { kind: 'cast', slot: 2, i: START + 11 }), undefined)
-  assert.equal(u.hp, 98)
+  assert.equal(u.hp, 97)
   assert.deepEqual([u.vuln, u.vulnTicks, u.slow, u.slowTicks], [25, 70, 30, 45])
   assert.equal(act(g, { kind: 'cast', slot: 0, i: START + 11 }), undefined)
-  assert.equal(u.hp, 94, 'Hex amplifies 3 damage to 4 after rounding')
+  assert.equal(u.hp, 93, 'Hex amplifies Pinning Shot damage after rounding')
   const tick = g.tick
   for (let n = 0; n < 70; n++) step(g)
   assert.equal(g.tick, tick + 70, '70 quiet ticks pass without another wave')
@@ -195,12 +195,12 @@ test('Vault leaps, kicks nearby foes, then grants haste and attack that also boo
   assert.deepEqual([h.boost, h.boostTicks, h.haste, h.hasteTicks], [4, 60, 50, 45])
   assert.equal(heroSpeed(h), heroStats(h).speed * 1.5)
   assert.equal(act(g, { kind: 'cast', slot: 0, i: START + 12 }), undefined)
-  assert.equal(target.hp, 98, 'boosted Pinning Shot rounds to 2 against raiders')
+  assert.equal(target.hp, 97, 'Fang and boost carry Pinning Shot to 3 damage against a raider')
   g.units = [target]
   h.target = target.id
   h.ready = g.tick
   step(g)
-  assert.equal(target.hp, 98 - Math.round((heroStats(h).attack + 4) * 0.1), 'basic attack gains the boosted attack')
+  assert.equal(target.hp, 97 - Math.round((heroStats(h).attack + 4 + 2) * 0.1), 'basic attack gains the boosted attack and Fang')
   h.target = null
   h.destination = [13, 10]
   const before = h.a
@@ -373,21 +373,22 @@ test('Rook is pulled, stunned, interrupted mid-cast and shaken out of recall', (
     assert.equal(act(g, { kind: 'learn', slot: 0 }), undefined)
     assert.equal(act(g, { kind: 'learn', slot: 2 }), undefined)
     assert.equal(act(g, { kind: 'cast', slot: 0, i: cell(14, 10, g.width), a: 14, b: 10 }), undefined)
-    assert.equal(rook.hp, 58)
+    assert.equal(rook.hp, 53)
     assert.ok(Math.abs(rook.a - 14.3) < 1e-9, 'pulled 1.7 tiles toward the center')
     assert.deepEqual([rook.slow, rook.slowTicks], [35, 40])
     const tower = g.units.find(u => u.structure === 'Tower' && !u.locked)
     const hpBefore = tower.hp
+    const prismMagic = rules.loadouts.items[rules.loadouts.heroes[1].startingItems[0]].magic
     assert.equal(act(g, { kind: 'cast', slot: 2, i: tower.i, a: tower.a, b: tower.b }), undefined)
-    assert.equal(tower.hp, hpBefore - 22)
+    assert.equal(tower.hp, hpBefore - rules.loadouts.skills.hex.magic - prismMagic)
     assert.deepEqual([tower.vuln, tower.vulnTicks], [25, 70])
     h.target = tower.id
     h.ready = g.tick
     const tick = g.tick
     step(g)
     assert.ok(g.tick >= tick)
-    const amplified = Math.round(heroStats(h).magic * 1.25)
-    assert.equal(tower.hp, hpBefore - 22 - amplified, 'Vela basic magic is amplified by Hex')
+    const amplified = Math.round((heroStats(h).magic + prismMagic) * 1.25)
+    assert.equal(tower.hp, hpBefore - rules.loadouts.skills.hex.magic - prismMagic - amplified, 'Vela basic magic is amplified by Hex')
   }
   {
     const g = fresh('ruins')

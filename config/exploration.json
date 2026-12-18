@@ -34,14 +34,27 @@
     "moonfang": {
       "name": "Moonfang",
       "kind": "item",
-      "text": "Equipable · +2 physical, +4 magic.",
+      "text": "Found item · +2 physical, +4 magic. It lies on the ground.",
       "item": 4
     },
     "wardplate": {
       "name": "Wardplate",
       "kind": "item",
-      "text": "Equipable · +35% armor, +1 physical.",
+      "text": "Found item · +35% armor, +1 physical. It lies on the ground.",
       "item": 5
+    },
+    "wardens-salve": {
+      "name": "Warden's Salve",
+      "kind": "item",
+      "text": "Found consumable · Single use, restores 45 health.",
+      "item": 6,
+      "weight": 1.5
+    },
+    "rally-horn": {
+      "name": "Rally Horn",
+      "kind": "item",
+      "text": "Found active item · Nearby heroes gain +4 attack and +25% speed for 6s.",
+      "item": 7
     },
     "loose-coins": {
       "name": "Loose Coins",

@@ -296,12 +296,6 @@ function learnSkills(g, seat, h, policy) {
   }
 }
 
-function equipItem(g, seat, h, policy) {
-  if (!h || h.type < 0 || g.phase !== 'plan') return
-  const desired = itemForHero(h.type, policy)
-  if (desired != null && h.item !== desired) act(g, { kind: 'equip', type: desired }, undefined, seat)
-}
-
 function heroTarget(g, h, policy) {
   let alive = g.units.filter((u) => u.hp > 0 && !u.locked && !u.warded)
   if (!alive.length) return null
@@ -451,7 +445,6 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
   } else if (!h) return
   if (!policy.companions && g.phase === 'plan') liquidateObsolete(g, seat, policy)
   if (h && h.type >= 0) {
-    if (!policy.companions) equipItem(g, seat, h, policy)
     learnSkills(g, seat, h, policy)
     heroAct(g, seat, h, policy)
   }

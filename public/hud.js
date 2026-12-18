@@ -1,17 +1,19 @@
 import {
   rules, waves, currentWave, waveSize, waveSummary, heroStats, heroAttackDamage, heroAttackSpeed, heroArmor,
   skillDef, skillRank, skillRankLevel, levelOf, xpForLevel, xpScale, expectedLevel, laneGoldScale,
+  itemKind, itemTint, INVENTORY_SIZE,
 } from './config.js'
 import { lightHud } from './light-ui.js'
 import { areaName, pending, towerLimit } from './expedition.js'
-import { choices, towerDescription, skillLabel, skillInfo, towerCard, itemStats } from './choices.js'
+import { towerDescription, skillLabel, skillInfo, towerCard, itemStats, itemCard } from './choices.js'
 import { towerInfo, renderTowerInfo } from './towerInfo.js'
-import { skillIcons, towerIcons, skillIconKey } from './icons.js'
+import { skillIcons, towerIcons, itemIcons, skillIconKey, itemIconKey, svgWrap } from './icons.js'
 import { renderStats, renderTip, statGrid, statIconMarkup } from './statView.js'
 import { towerTotals } from './actions.js'
 import { buildingCap, builtBuilds } from './state.js'
 import { modeNames, areas } from './draft.js'
-import { foundTreasures, nextAvailableItem } from './explore.js'
+import { foundTreasures } from './explore.js'
+import { itemAt, nearbyGiveTargets } from './inventory.js'
 import { pingColor } from './ping.js'
 
 const $ = (id) => document.getElementById(id)
@@ -23,15 +25,25 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   const ended = () => app.g.phase === 'lost'
   $('ping').onclick = () => togglePing?.()
   let tip = null
+  let selectedItem = null
+  let inventoryKey = ''
+  let inventoryViews = []
+  let inventoryHeroKey = ''
   function hideTip() {
     tip = null
     $('tooltip').hidden = true
   }
   function paintTip(show = false) {
     if (!tip || !app.g) return
+    const hero = app.g.hero
     const model = tip.kind === 'skill'
-      ? (app.g.hero ? skillInfo(app.g.hero, tip.slot) : null)
-      : towerCard(tip.index)
+      ? (hero ? skillInfo(hero, tip.slot) : null)
+      : tip.kind === 'item'
+        ? (() => {
+            const entry = itemAt(hero, tip.slot)
+            return entry ? itemCard(entry, { cooldown: hero.itemCool?.[tip.slot] ?? 0 }) : null
+          })()
+        : towerCard(tip.index)
     if (!model) return hideTip()
     const key = JSON.stringify(model)
     const changed = $('tooltip').dataset.tipKey !== key
@@ -139,10 +151,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       }
       $('guide').append(row)
     }
-    for (const entry of rules.loadouts.items) {
-      if (entry.secret) continue
-      const stats = itemStats(entry)
-      if (stats.length) guideRow(entry.name, stats)
+    for (const [index, entry] of rules.loadouts.items.entries()) {
+      if (index === 0 || entry.secret) continue
+      guideRow(entry.name, itemStats(entry), entry.description ?? '')
     }
     for (const u of Object.values(rules.wave.enemies)) {
       const shown = u === rules.wave.enemies.champion
@@ -179,10 +190,166 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     }
     update()
   }
-  function equip() {
-    if (!app.g || !app.hero) return
-    if (app.g.phase !== 'plan') return toast('Choose item before combat')
-    send('equip', null, { type: nextAvailableItem(app.g, app.g.hero.item) })
+  function inventoryVisible(g) {
+    const h = g.hero
+    return !!h && h.active && Number.isInteger(h.type) && h.type >= 0 && !!rules.loadouts.heroes[h.type]
+  }
+
+  function selectItem(slot) {
+    if (!app.g) return
+    const h = app.g.hero
+    if (!Number.isInteger(slot) || slot < 0 || slot >= INVENTORY_SIZE) return
+    if (!inventoryVisible(app.g) || !itemAt(h, slot)) return
+    selectedItem = slot
+    update()
+  }
+
+  function useSelectedItem() {
+    if (!app.g || !app.online || selectedItem == null) return
+    const h = app.g.hero
+    if (!inventoryVisible(app.g) || h.respawn) return
+    const entry = itemAt(h, selectedItem)
+    if (!entry) return
+    const kind = itemKind(entry)
+    if (kind === 'passive') return toast('This item is passive')
+    if (kind === 'active' && (h.itemCool?.[selectedItem] ?? 0) > 0) return toast('Item on cooldown')
+    send('useItem', null, { slot: selectedItem })
+  }
+
+  function refreshInventory(g, online) {
+    const panel = $('inventory')
+    const show = inventoryVisible(g)
+    panel.hidden = !show
+    if (!show) {
+      selectedItem = null
+      inventoryKey = ''
+      inventoryViews = []
+      return
+    }
+    const h = g.hero
+    const heroKey = (h.player ?? 0) + ':' + h.type
+    if (heroKey !== inventoryHeroKey) {
+      inventoryHeroKey = heroKey
+      selectedItem = null
+    }
+    const inv = Array.isArray(h.inventory) ? h.inventory : []
+    if (selectedItem != null && !(Number.isInteger(inv[selectedItem]) && inv[selectedItem] > 0)) selectedItem = null
+    const alive = h.active && !h.respawn && !ended()
+    const targets = nearbyGiveTargets(g, h)
+    const key = JSON.stringify([
+      rules.loadouts.items, inv, selectedItem, online, alive, h.type,
+      targets.map((p) => [p.type, Array.isArray(p.inventory) && p.inventory.some((id) => !id)]),
+      h.itemCool?.map((n) => n > 0 ? 1 : 0) ?? [],
+    ])
+    if (key !== inventoryKey) {
+      inventoryKey = key
+      const slots = $('itemSlots')
+      slots.replaceChildren()
+      const views = []
+      for (let slot = 0; slot < INVENTORY_SIZE; slot++) {
+        const entry = itemAt(h, slot)
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'item-slot' + (entry ? '' : ' empty')
+        button.dataset.slot = String(slot)
+        button.setAttribute('aria-pressed', String(selectedItem === slot))
+        if (entry) {
+          button.style.setProperty('--item-color', itemTint(entry))
+          button.setAttribute('aria-label', `Slot ${slot + 1}: ${entry.name}. ${itemKind(entry)}.`)
+          const keycap = document.createElement('kbd')
+          keycap.textContent = String(slot + 1)
+          const icon = document.createElement('span')
+          icon.className = 'item-icon'
+          icon.innerHTML = svgWrap(itemIcons[itemIconKey(entry)])
+          const cool = document.createElement('span')
+          cool.className = 'item-cool'
+          button.append(keycap, icon, cool)
+          button.onclick = () => selectItem(slot)
+          button.onpointerenter = () => showTip({ kind: 'item', slot })
+          button.onpointerleave = hideTip
+        } else {
+          button.disabled = true
+          button.setAttribute('aria-label', `Slot ${slot + 1}: empty.`)
+          const keycap = document.createElement('kbd')
+          keycap.textContent = String(slot + 1)
+          button.append(keycap)
+        }
+        slots.append(button)
+        views.push({ button, cool: button.querySelector('.item-cool'), entry })
+      }
+      inventoryViews = views
+      const actions = $('itemActions')
+      actions.replaceChildren()
+      const entry = selectedItem != null ? itemAt(h, selectedItem) : null
+      if (!entry) {
+        const hint = document.createElement('small')
+        hint.className = 'item-hint'
+        hint.textContent = '1–4 select · walk over ground items'
+        actions.append(hint)
+      } else {
+        const kind = itemKind(entry)
+        const head = document.createElement('div')
+        head.className = 'item-selected'
+        const name = document.createElement('strong')
+        name.textContent = entry.name
+        const tag = document.createElement('span')
+        tag.textContent = kind === 'active' ? 'Active' : kind === 'consumable' ? 'Use once' : 'Passive'
+        head.append(name, tag)
+        actions.append(head)
+        const row = document.createElement('div')
+        row.className = 'item-action-row'
+        if (kind !== 'passive') {
+          const use = document.createElement('button')
+          use.type = 'button'
+          use.className = 'item-use'
+          use.append(document.createTextNode('Use '))
+          const useKey = document.createElement('kbd')
+          useKey.textContent = 'U'
+          use.append(useKey)
+          use.disabled = !online || !alive || (kind === 'active' && (h.itemCool?.[selectedItem] ?? 0) > 0)
+          use.onclick = useSelectedItem
+          use.onpointerenter = () => showTip({ kind: 'item', slot: selectedItem })
+          use.onpointerleave = hideTip
+          row.append(use)
+        }
+        const drop = document.createElement('button')
+        drop.type = 'button'
+        drop.textContent = 'Drop'
+        drop.disabled = !online || !alive
+        drop.onclick = () => {
+          if (selectedItem != null) send('drop', null, { slot: selectedItem })
+        }
+        row.append(drop)
+        if (targets.length) {
+          for (const target of targets) {
+            const full = Array.isArray(target.inventory) && target.inventory.every(Boolean)
+            const give = document.createElement('button')
+            give.type = 'button'
+            give.textContent = 'Give ' + heroStats(target).name + (full ? ' (full)' : '')
+            give.disabled = !online || !alive || full
+            give.onclick = () => {
+              if (selectedItem != null) send('give', null, { slot: selectedItem, to: target.type })
+            }
+            row.append(give)
+          }
+        } else {
+          const give = document.createElement('button')
+          give.type = 'button'
+          give.textContent = 'Give'
+          give.disabled = true
+          give.title = 'Move near another hero to hand an item over'
+          row.append(give)
+        }
+        actions.append(row)
+      }
+    }
+    for (const view of inventoryViews) {
+      if (!view.cool) continue
+      const slot = Number(view.button.dataset.slot)
+      const cool = view.entry && itemKind(view.entry) === 'active' ? Math.max(0, h.itemCool?.[slot] ?? 0) : 0
+      view.cool.textContent = cool > 0 ? Math.ceil(cool / 20) + 's' : ''
+      view.button.classList.toggle('cooling', cool > 0)
+    }
   }
 
   function updateBattle(g) {
@@ -292,7 +459,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   function update() {
     if (!app.g) return
     const g = app.g, hero = app.hero, online = app.online
-    choices(g, hero, equip)
+    refreshInventory(g, online)
     const playing = g.phase === 'play'
     drafting()
     refreshMenu()
@@ -452,9 +619,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     $('role').textContent = !h.active ? 'H · Deploy'
       : h.respawn < 0 ? 'H · Choose character'
       : h.respawn ? 'H · Returning ' + Math.ceil(h.respawn / 20) + 's'
-      : playing ? 'H · Redeploy (' + rules.wave.respawn / 20 + 's)' : 'H · Redeploy'
+      : 'H · Change role'
     if (tip && !$('tooltip').hidden) paintTip()
   }
 
-  return { setupSkillSlots, refreshCatalog, refreshMenu, select, deselect, equip, update }
+  return { setupSkillSlots, refreshCatalog, refreshMenu, select, deselect, selectItem, useItem: useSelectedItem, update }
 }

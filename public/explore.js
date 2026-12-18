@@ -1,4 +1,5 @@
 import { rules, buffTotal } from './config.js'
+import { spawnGroundItem } from './inventory.js'
 import {
   W, H, FIELD_H, WOODS, fieldCell, fieldTile, localTree, regionX, x, y, localTile, depthAt, areaAt, sectorMap, mapAt, hashSeed, seededRandom,
 } from './world.js'
@@ -108,21 +109,6 @@ export function hasTreasureItem(g, itemIndex) {
   return found.some(entry => rules.exploration?.treasures?.[entry?.treasure]?.item === itemIndex)
 }
 
-export function availableItems(g) {
-  const list = rules.loadouts.items ?? []
-  const result = []
-  for (let i = 0; i < list.length; i++) {
-    if (!list[i].secret || hasTreasureItem(g, i)) result.push(i)
-  }
-  return result.length ? result : [0]
-}
-
-export function nextAvailableItem(g, current) {
-  const list = availableItems(g)
-  const at = list.indexOf(current)
-  return list[(at + 1) % list.length] ?? 0
-}
-
 export function foundTreasures(g) {
   const found = g?.exploration?.found
   if (!Array.isArray(found)) return []
@@ -168,6 +154,10 @@ function collect(g, depth, site) {
   g.exploration.found.push({ site: key, treasure: id })
   const gold = treasure.kind === 'gold' ? treasure.gold : (treasure.buffs?.coin ?? 0) * 20
   if (gold > 0 && Number.isFinite(g.gold)) g.gold += gold
+  if (treasure.kind === 'item') {
+    const offset = g.mode === 'journey' ? regionX(depth, g.frontier, g) : 0
+    spawnGroundItem(g, treasure.item, offset + x(site.local), y(site.local))
+  }
   return { id, ...treasure }
 }
 

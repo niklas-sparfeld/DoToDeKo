@@ -12,6 +12,7 @@ import { reap } from './rewards.js'
 import { stepCamp, stepRifles } from './camp.js'
 import { flagBattle, captureLight, movePatrols, resolveLight } from './light.js'
 import { updateExploration } from './explore.js'
+import { updateGroundItems, tickItemCooldowns } from './inventory.js'
 import { beginWave, onward, saveCheckpoint } from './state.js'
 import { tickPings } from './ping.js'
 
@@ -225,6 +226,7 @@ function tickTimers(g) {
     if (h.boostTicks > 0 && --h.boostTicks <= 0) h.boost = h.boostTicks = 0
     if (h.hasteTicks > 0 && --h.hasteTicks <= 0) h.haste = h.hasteTicks = 0
   }
+  tickItemCooldowns(g)
   for (const side of [g.units, g.allies])
     for (const u of side) {
       if (u.stun > 0) u.stun--
@@ -242,6 +244,7 @@ export function step(g) {
   if (g.light && g.phase === 'play') movePatrols(g, travel)
   if (flagBattle(g)) stepRifles(g)
   updateExploration(g)
+  updateGroundItems(g)
   if (g.phase === 'plan') {
     for (const h of g.party) if (h.respawn > 0 && !--h.respawn) revive(g, h)
     if (g.light) return captureLight(g)
@@ -371,6 +374,7 @@ function prepareNextWave(g, repeat = false) {
     h.respawn = 0
     h.ready = g.tick
     h.cool.fill(0)
+    if (Array.isArray(h.itemCool)) h.itemCool.fill(0)
     if (!h.hp) revive(g, h)
     halt(h)
     h.hp = heroStats(h).hp

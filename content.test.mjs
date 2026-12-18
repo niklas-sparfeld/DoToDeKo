@@ -225,14 +225,12 @@ test('bog slows the crossing and Ember splash respects resistance', () => {
   assert.equal(g.units[0].p, 0.056 * specialAt(g, bog).speed)
   assert.equal(g.units[2].p, 0.075)
 })
-test('Singularity range, Prism, Hook pull, armor and planning lock', () => {
+test('Singularity range, starting Prism, Hook pull and armor', () => {
   for (const type of [1, 2]) {
     const g = deployed(type)
     assert.equal(act(g, { kind: 'learn', slot: 0 }), undefined)
-    act(g, { kind: 'equip', type: type === 1 ? 2 : 3 })
+    assert.deepEqual(g.party[0].inventory, type === 1 ? [2, null, null, null] : [3, null, null, null])
     start(g)
-    assert.ok(act(g, { kind: 'deploy', type: 0 }))
-    assert.ok(act(g, { kind: 'equip', type: 0 }))
     g.units = [unit(6, 'guard'), unit(11)]
     if (type === 1) assert.ok(act(g, { kind: 'cast', i: START + 15 }))
     assert.equal(act(g, { kind: 'cast', i: START + 11 }), undefined)
@@ -297,11 +295,12 @@ test('catalog growth and skill ranks drive leveled stats and damage', () => {
   }
 })
 
-test('catalog replay sanitizes checkpoint towers and hero items', () => {
+test('catalog replay sanitizes checkpoint towers and inventories', () => {
   const original = rules
   const g = fresh('journey', 1, 33)
   assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
-  g.party[0].item = 1
+  g.party[0].inventory = [1, null, null, null]
+  g.heroProgress = { 0: { level: 1, xp: 0, points: 1, learned: {}, inventory: [1, 5, null, null] } }
   g.towers.push({
     i: START + 14 - W, type: 1, level: 0, spent: 16, owner: 1, epoch: 0, ready: 0,
     hp: 100, building: 0, rangeBonus: 0,
@@ -319,6 +318,7 @@ test('catalog replay sanitizes checkpoint towers and hero items', () => {
   const c = structuredClone(rules)
   c.towers = [c.towers[0]]
   c.loadouts.items = [c.loadouts.items[0]]
+  for (const hero of c.loadouts.heroes) delete hero.startingItems
   for (const [id, treasure] of Object.entries(c.exploration.treasures))
     if (treasure.kind === 'item' && !c.loadouts.items[treasure.item]) delete c.exploration.treasures[id]
   validate(c)
@@ -328,7 +328,8 @@ test('catalog replay sanitizes checkpoint towers and hero items', () => {
     assert.equal(g.phase, 'plan')
     assert.equal(g.towers.length, 0)
     assert.equal(g.party.length, 1)
-    assert.equal(g.party[0].item, 0)
+    assert.deepEqual(g.party[0].inventory, [null, null, null, null])
+    assert.deepEqual(g.heroProgress[0].inventory, [null, null, null, null])
   } finally {
     configure(original)
   }
@@ -403,15 +404,22 @@ test('dynamic scaling weights human and AI seats and locks once per world', () =
   assert.equal(restored.seats.humans.length, 1)
 })
 
-test('only heroes can equip items and only during planning', () => {
+test('only heroes manage inventory and carried items work during combat', () => {
   const builder = fresh('forest', 1, 6)
   assert.equal(act(builder, { kind: 'deploy', type: -1 }), undefined)
-  assert.equal(act(builder, { kind: 'equip', type: 1 }), 'Heroes only')
+  assert.equal(act(builder, { kind: 'drop', slot: 0 }), 'Heroes only')
+  assert.equal(act(builder, { kind: 'useItem', slot: 0 }), 'Heroes only')
   const hero = heroWorld('forest', 6)
   assert.equal(act(hero, { kind: 'deploy', type: 0 }), undefined)
-  assert.equal(act(hero, { kind: 'equip', type: 1 }), undefined)
+  assert.equal(act(hero, { kind: 'useItem', slot: 0 }), 'Item is passive')
   start(hero)
-  assert.equal(act(hero, { kind: 'equip', type: 2 }), 'Choose item before combat')
+  assert.equal(act(hero, { kind: 'drop', slot: 0 }), undefined)
+  assert.deepEqual(hero.party[0].inventory, [null, null, null, null])
+  assert.equal(hero.groundItems.length, 1)
+  assert.deepEqual(
+    { item: hero.groundItems[0].item, source: hero.groundItems[0].source },
+    { item: 1, source: 1 },
+  )
 })
 
 test('stale, duplicate and unaffordable group actions leave the whole maze unchanged', () => {

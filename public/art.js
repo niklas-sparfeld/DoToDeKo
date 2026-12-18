@@ -2,7 +2,8 @@ import { drawLanterns } from './fog.js'
 import {
   fieldCell, modelScale, elevationAt, sectorEnd, x, y, position,
 } from './world.js'
-import { rules, enemy, skill, range } from './config.js'
+import { rules, enemy, skill, range, itemTint } from './config.js'
+import { isHidden } from './explore.js'
 import { playerRoute } from './pathing.js'
 import { aim, ghostBlocked } from './actions.js'
 import { buildTime } from './state.js'
@@ -218,6 +219,51 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, lab
     c.stroke()
   }
   withAlpha(labelAlpha, () => {
+    for (const pile of g.groundItems ?? []) {
+      const entry = rules.loadouts.items[pile.item]
+      const i = fieldCell(pile.a, pile.b, tw)
+      if (!entry || i == null || isHidden(g, i)) continue
+      const color = itemTint(entry)
+      const [px, py] = project(pile.a, pile.b, elev(i))
+      c.save()
+      c.translate(px, py)
+      c.scale(1 / z, 1 / z)
+      c.beginPath()
+      c.ellipse(0, 0, 12, 6, 0, 0, Math.PI * 2)
+      c.fillStyle = color + '36'
+      c.fill()
+      c.strokeStyle = color + 'cc'
+      c.lineWidth = 1.2
+      c.stroke()
+      c.beginPath()
+      c.moveTo(0, -8)
+      c.lineTo(7, 0)
+      c.lineTo(0, 8)
+      c.lineTo(-7, 0)
+      c.closePath()
+      c.fillStyle = color
+      c.fill()
+      c.strokeStyle = '#1c2934'
+      c.lineWidth = 1.5
+      c.stroke()
+      c.beginPath()
+      c.moveTo(0, -4)
+      c.lineTo(3, 0)
+      c.lineTo(0, 4)
+      c.lineTo(-3, 0)
+      c.closePath()
+      c.fillStyle = '#fff8df'
+      c.fill()
+      c.font = 'bold 10px system-ui'
+      c.textAlign = 'center'
+      c.textBaseline = 'middle'
+      c.lineWidth = 3
+      c.strokeStyle = 'rgba(10, 17, 21, 0.85)'
+      c.strokeText(entry.name, 0, -15)
+      c.fillStyle = '#fff0cd'
+      c.fillText(entry.name, 0, -15)
+      c.restore()
+    }
     for (const t of g.towers)
       if (t.building) bar([tx(t.i), ty(t.i)], elev(t.i), 0.82, 1 - t.building / buildTime(g), gold, { low: false })
     for (const u of g.units) {

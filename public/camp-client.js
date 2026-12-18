@@ -14,7 +14,7 @@ const lockedKeys = [
   'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
 ]
 
-export function createCamp(app, send, openRuns, { toast = () => {} } = {}) {
+export function createCamp(app, send, openRuns, { toast = () => {}, openDraft = () => {} } = {}) {
   const panel = $('camp'), canvas = $('woods'), keys = new Set()
   const minimap = $('campMinimap'), hitmark = $('hitmark'), fullButton = $('fullscreen')
   const pingButton = $('campPing'), reticle = $('reticle')
@@ -118,7 +118,8 @@ export function createCamp(app, send, openRuns, { toast = () => {} } = {}) {
   $('jump').onpointerdown = () => { jump = true }
   $('redeployRanger').onclick = () => {
     release()
-    send('redeploy')
+    if (app.g?.camp) send('redeploy')
+    else openDraft()
   }
   if (pingButton) pingButton.onclick = togglePing
   if (fullButton) fullButton.onclick = toggleFullscreen
@@ -138,7 +139,11 @@ export function createCamp(app, send, openRuns, { toast = () => {} } = {}) {
     if (!me || e.metaKey) return
     if (modalOpen()) return
     // Ctrl is an optional crouch key; keep browser-style Ctrl+H out of the battle hotkeys.
-    if (e.code === 'KeyH' && !e.repeat && !e.ctrlKey) return $('redeployRanger').click()
+    if (e.code === 'KeyH' && !e.repeat && !e.ctrlKey) {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      return $('redeployRanger').click()
+    }
     if (!playing()) return
     if (e.altKey && !e.ctrlKey && e.code === 'KeyF') {
       e.preventDefault()

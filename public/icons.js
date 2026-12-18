@@ -13,6 +13,19 @@ export const skillIcons = {
   star: '<circle cx="12" cy="12" r="9" fill="#1d1533" stroke="#c7a5ff" stroke-width="2"/><path fill="#fff" d="M12 5l1.8 5.2L19 12l-5.2 1.8L12 19l-1.8-5.2L5 12l5.2-1.8z"/>',
   shatter: '<circle cx="12" cy="12" r="3.4" fill="#fff3b0"/><path fill="#ff9858" d="M12 0l3 7-3-2-3 2zM12 24l3-7-3 2-3-2zM0 12l7-3-2 3 2 3zM24 12l-7-3 2 3-2 3z"/>',
 }
+export const itemIcons = {
+  fang: '<path fill="#f4ead0" stroke="#4b3523" stroke-width="1.6" d="M7 2c7 1 12 6 11 16-5-2-9-6-11-11z"/><path fill="#8a5a32" stroke="#3a2415" stroke-width="1.2" d="M3 16l5 5-2 2-5-5z"/>',
+  prism: '<path fill="#9fe3ff" stroke="#1e3552" stroke-width="1.5" d="M12 1l8 7-3 12-5 3-5-3L4 8z"/><path fill="#d8b5ff" d="M12 1v22l-5-3L4 8z"/><path fill="none" stroke="#fff" stroke-width="1.2" d="M12 1l5 8-5 4-5-4z"/>',
+  shell: '<path fill="#b9c6cf" stroke="#fff" stroke-width="1.5" d="M12 1l8 3v7c0 5-4 8-8 11-4-3-8-6-8-11V4z"/><path fill="#566a76" d="M12 5l5 2v4c0 3-2 5-5 7z"/><path fill="none" stroke="#d8e5ea" stroke-width="1.2" d="M7 7h10M8 11h8M9 15h6"/>',
+  moonfang: '<path fill="#ffe9a8" d="M15 2a9 9 0 1 0 5 15A8 8 0 0 1 15 2z"/><path fill="#d8f6ff" stroke="#3b4c60" stroke-width="1.5" d="M14 9c4 2 5 7 2 13-3-3-4-8-2-13z"/>',
+  wardplate: '<path fill="#7ea9cc" stroke="#ffe7a8" stroke-width="2" d="M12 1l9 3v7c0 5-4 9-9 12-5-3-9-7-9-12V4z"/><path fill="#3d5c7a" d="M12 5l5 2v4c0 3-2 5-5 7z"/><circle cx="7" cy="7" r="1.2" fill="#fff0cd"/><circle cx="17" cy="7" r="1.2" fill="#fff0cd"/><circle cx="12" cy="17" r="1.2" fill="#fff0cd"/>',
+  salve: '<path fill="#284e3b" stroke="#b9f3c7" stroke-width="1.5" d="M9 2h6v4l3 5v10H6V11l3-5z"/><path fill="#7de39a" d="M8 12h8v7H8z"/><path fill="#fff" d="M11 13h2v5h-2zM9.5 14.5h5v2h-5z"/>',
+  horn: '<path fill="#e8b45a" stroke="#fff0bb" stroke-width="1.5" d="M3 11c5-4 12-5 18-2-4 1-7 4-8 9-2-4-5-5-10-7z"/><path fill="#6b3e1f" d="M3 11l3-2 2 4-3 1z"/><path fill="none" stroke="#9fe8ff" stroke-width="1.8" stroke-linecap="round" d="M5 5c1.5-1.5 3-2.3 5-2.6M3 3c1-1 2-1.7 4-2"/>',
+  fallback: '<path fill="#ffd46b" stroke="#5d3c1c" stroke-width="1.5" d="M12 2l8 6-3 13H7L4 8z"/><path fill="#fff0bb" d="M12 2v19l5-13z"/>',
+}
+export const itemIconKey = (entry) => entry?.icon && itemIcons[entry.icon]
+  ? entry.icon
+  : entry?.kind === 'consumable' ? 'salve' : entry?.kind === 'active' ? 'horn' : 'fallback'
 export const towerIcons = {
   deck: '<path fill="#815332" d="M3 8h18v14h-4V12H7v10H3z"/><path fill="currentColor" d="M1 7l11-6 11 6v3H1z"/><path stroke="#ffda91" stroke-width="2" d="M8 14h8m-8 4h8m-8 4h8"/>',
   rune: '<path fill="currentColor" d="M13 1Q15 7 19 10L20 6Q26 23 12 23Q0 22 5 10L8 13Q13 8 13 1"/><path fill="#fff2a1" d="M13 11Q23 22 12 22Q6 21 13 11"/>',

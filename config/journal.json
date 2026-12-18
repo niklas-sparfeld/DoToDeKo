@@ -20,7 +20,7 @@
   {
     "title": "The Sunken Road", "day": 18, "site": "The last Wardens",
     "text": "An arrow pinned a scrap of paper to the tree beside my ear. “Leave the road before sunset.”\n\nThree strangers came to our fire that evening. I knew their names before they gave them. Bram turned the casting over in his hands. “My father made this,” he said. “Did you find him?”",
-    "reward": "Rowan, Vela & Bram", "hint": "Press H to switch to a hero. Escort the teal troops and destroy the red nexus.", "characters": ["builder", "heroes"]
+    "reward": "Rowan, Vela & Bram", "hint": "Press H to switch to a hero. Escort the teal troops and destroy the red nexus. Items found on the side trails lie on the ground; walk a hero over them. Each Warden carries four and can hand one to a nearby ally.", "characters": ["builder", "heroes"]
   },
   {
     "title": "Timberwatch", "day": 23, "site": "Smoke on the ridge",

@@ -21,7 +21,8 @@ test('the Sunken Road allows builder and Wardens, Timberwatch only the Rifleman'
   assert.deepEqual(availableCharacters(ruins), [-1, 0, 1, 2])
   assert.equal(act(ruins, { kind: 'deploy', type: -1 }, 1), undefined)
   assert.equal(act(ruins, { kind: 'deploy', type: 0 }, 2), undefined)
-  assert.equal(act(ruins, { kind: 'deploy', type: 1 }, 2), 'Redeploy first')
+  assert.equal(act(ruins, { kind: 'deploy', type: 1 }, 2), undefined)
+  assert.equal(ruins.party.find(p => p.player === 2).type, 1)
 
   const camp = fresh('camp', 1, 1)
   assert.deepEqual(availableCharacters(camp), ['ranger'])

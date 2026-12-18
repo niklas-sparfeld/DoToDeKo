@@ -367,8 +367,9 @@ function handleSnapshot(snapshot) {
     camp.update()
     overview?.update()
     if (mine?.type === 'ranger' || (snapshot.camp && snapshot.camp.winner !== null)) {
-      if (!snapshot.camp && mine?.respawn && snapshot.phase !== 'lost') {
-        if (!previous?.hero.respawn && !draft.open) draft.showModal()
+      if (!snapshot.camp && snapshot.phase !== 'lost' &&
+          (draft.open || (!previous?.hero.respawn && mine?.respawn))) {
+        if (!draft.open) draft.showModal()
         drafting()
       } else draft.close()
       defeat?.update()
@@ -446,7 +447,9 @@ function handleSnapshot(snapshot) {
   if (found.length > oldFound.length && previous?.seed === snapshot.seed) {
     for (const entry of found.slice(oldFound.length)) {
       const treasure = rules.exploration?.treasures?.[entry.treasure]
-      if (treasure) toast('Found ' + treasure.name + ' · ' + treasure.text)
+      if (treasure) toast(treasure.kind === 'item'
+        ? 'Found ' + treasure.name + ' · It lies on the ground'
+        : 'Found ' + treasure.name + ' · ' + treasure.text)
     }
   }
   app.g = snapshot
@@ -497,8 +500,8 @@ const net = createNet(app, {
 overview = createOverview(app, net.send, toast)
 room = createRoom(app, { send: net.send, onLeave: openRuns })
 const journal = createJournal(app, view, focus, net.send, toast)
-const camp = createCamp(app, net.send, openRuns, { toast })
 const { draft, drafting, openDraft } = createDraft(app, { send: net.send })
+const camp = createCamp(app, net.send, openRuns, { toast, openDraft })
 const hud = createHud(app, { send: net.send, toast, help, draft, drafting, openDraft, togglePing })
 hud.setupSkillSlots()
 defeat = createDefeat(app, { send: net.send, openMenu })
@@ -508,7 +511,8 @@ createInput(app, {
   send: net.send,
   update: hud.update,
   deselect: hud.deselect,
-  equip: hud.equip,
+  selectItem: hud.selectItem,
+  useItem: hud.useItem,
   toast,
   focus,
   fit,

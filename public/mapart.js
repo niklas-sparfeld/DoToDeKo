@@ -3,7 +3,7 @@ import {
   H, W, x, y, cell, fieldCell, fieldMargin, forestMargin, fieldTile, WOODS, position, hashSeed, treeAt, laneAt, specialAt, pads, elevationAt, areaOf, areaAt,
   regionX, sectorWidth, globalTile, sectorStart, sectorEnd, sectorMap, START, yardBarricades,
 } from './world.js'
-import { rules, enemy } from './config.js'
+import { rules, enemy, itemTint } from './config.js'
 import { plannedBuilds, ghostBlocked } from './actions.js'
 import { half, localMinimapTransform, worldRegion, overviewTransform } from './camera.js'
 import { flagOwner, cover as campCover, fires as campFires } from './camp-map.js'
@@ -192,6 +192,14 @@ function drawMinimapMarkers(g, t) {
     if (isHidden(g, i)) continue
     const [a, b] = pointOf(u)
     markerBox(a, b, unit * 1.5, enemy(u).color)
+  }
+  for (const pile of g.groundItems ?? []) {
+    if (!inRegion(region, pile.a, pile.b)) continue
+    const entry = rules.loadouts.items[pile.item]
+    const i = fieldCell(pile.a, pile.b, g.width)
+    if (!entry || i == null || isHidden(g, i)) continue
+    const [a, b] = t.point(pile.a, pile.b)
+    markerDiamond(a, b, itemTint(entry), Math.max(2.5, unit * 0.55))
   }
   if (g.camp && (!region || region.area === 'camp')) {
     const offset = region?.x ?? 0
@@ -1089,6 +1097,12 @@ function drawDynamic(g, t) {
       })
     else pushPosition(actor, 'hero', { self: actor === g.hero })
   }
+  for (const pile of g.groundItems ?? []) {
+    const entry = rules.loadouts.items[pile.item]
+    const i = fieldCell(pile.a, pile.b, cols)
+    if (!entry || i == null || isHidden(g, i)) continue
+    items.push({ a: pile.a, b: pile.b, z: tileElevation(pile.a, pile.b), kind: 'item', entry })
+  }
   if (g.camp) {
     const regions = mapRegions(g)
     const campRegion = regions.find(r => r.area === 'camp' && r.current) ?? regions.find(r => r.area === 'camp')
@@ -1113,6 +1127,12 @@ function drawDynamic(g, t) {
     else if (item.kind === 'structure') drawStructure(cx, cy, item.z, item.structure, item.color)
     else if (item.kind === 'hero') drawHero(cx, cy, item.z, item.self, item)
     else if (item.kind === 'flag') drawFlag(cx, cy, item.z, flagOwner(item.flag))
+    else if (item.kind === 'item') {
+      const [px, py] = localPoint(cx, cy, 0, 0, item.z + 0.18)
+      drawShadow(cx, cy, 0.2, 0.2, item.z, 0.2, 0, 0)
+      diamond(px, py, ink, 6)
+      diamond(px, py, itemTint(item.entry), 4.2)
+    }
   }
 }
 

@@ -169,7 +169,7 @@ export function validate(config) {
     builder: record,
     leveling: record,
     heroes: choices,
-    items: choices,
+    items: (v) => list(v, 24),
     skills: record,
   })
   check('leveling', l.leveling, {
@@ -231,12 +231,41 @@ export function validate(config) {
         hp: growth.hp, attack: growth.attack, magic: growth.magic, armor: growth.armor,
       }), true),
       skills: (v) => Array.isArray(v) && v.length === 4 && v.every((id) => name(id) && Object.hasOwn(l.skills, id)),
+      startingItems: (v) => v === undefined || (
+        Array.isArray(v) && v.length <= 4 &&
+        v.every((id) => Number.isInteger(id) && id > 0 && !!l.items[id])
+      ),
     }),
   )
-  l.items.forEach((s, i) => check('item ' + i, s, {
-    name, attack: int, magic: int, armor: percent,
-    secret: (v) => v === undefined || typeof v === 'boolean',
-  }))
+  const itemIcons = ['fang', 'prism', 'shell', 'moonfang', 'wardplate', 'salve', 'horn']
+  l.items.forEach((s, i) => {
+    check('item ' + i, s, {
+      name, attack: int, magic: int, armor: percent,
+      secret: (v) => v === undefined || typeof v === 'boolean',
+      kind: (v) => v === undefined || ['passive', 'active', 'consumable'].includes(v),
+      icon: (v) => v === undefined || itemIcons.includes(v),
+      description: (v) => v === undefined || (typeof v === 'string' && v.length <= 180),
+      delay: (v) => v === undefined || positive(v),
+      radius: (v) => v === undefined || number(0, 10)(v),
+      heal: (v) => v === undefined || int(v),
+      shield: (v) => v === undefined || int(v),
+      shieldTicks: (v) => v === undefined || int(v),
+      boost: (v) => v === undefined || int(v),
+      boostTicks: (v) => v === undefined || int(v),
+      haste: (v) => v === undefined || number(0, 200)(v),
+      hasteTicks: (v) => v === undefined || int(v),
+    })
+    const kind = s.kind ?? 'passive'
+    const effect = (s.heal ?? 0) + (s.shield ?? 0) + (s.boost ?? 0) + (s.haste ?? 0)
+    if (i === 0 && (kind !== 'passive' || s.attack || s.magic || s.armor || effect || s.delay !== undefined))
+      throw Error('Invalid item 0')
+    if (kind === 'passive' && (effect || s.delay !== undefined || s.radius !== undefined))
+      throw Error('Passive item ' + i + ' cannot use active fields')
+    if (kind === 'active' && (!(s.delay > 0) || !effect))
+      throw Error('Active item ' + i + ' needs delay and an effect')
+    if (kind === 'consumable' && !effect)
+      throw Error('Consumable item ' + i + ' needs an effect')
+  })
   check('exploration', exploration, {
     sight: number(0.5, 10),
     treasures: (v) => {
@@ -247,7 +276,7 @@ export function validate(config) {
         if (typeof treasure.text !== 'string' || !treasure.text.trim() || treasure.text.length > 180) return false
         if (treasure.weight !== undefined && !number(0.1, 10)(treasure.weight)) return false
         if (treasure.kind === 'item') {
-          if (!Number.isInteger(treasure.item) || !l.items[treasure.item] || !l.items[treasure.item].secret) return false
+          if (!Number.isInteger(treasure.item) || treasure.item <= 0 || !l.items[treasure.item]) return false
           if (Object.keys(treasure).some(key => !['name', 'kind', 'text', 'item', 'weight'].includes(key))) return false
         } else if (treasure.kind === 'buff') {
           if (!record(treasure.buffs) || !Object.keys(treasure.buffs).length) return false

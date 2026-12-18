@@ -1,9 +1,10 @@
-import { rules, heroStats, saveHeroProgress, normalizeHeroProgress, meetHeroes, lockWorldScaling, buffTotal, itemAvailable } from './config.js'
+import { rules, heroStats, saveHeroProgress, normalizeHeroProgress, meetHeroes, lockWorldScaling, buffTotal, normalizeInventory } from './config.js'
+import { validGroundItems, normalizeGroundItems, remapGroundItems, spawnGroundItem } from './inventory.js'
 import { emptyExploration, ensureExploration, validExploration, normalizeExploration } from './explore.js'
 import { newCamp, releaseRanger, retreatRanger } from './camp.js'
 import { setupLight, startLight, syncYardRoute } from './light.js'
 import { setupLane, syncLaneScaling } from './lane.js'
-import { W, H, randomSeed, areaAt, sectorStart, sectorEnd, localTile, sectorOf, lanePath } from './world.js'
+import { W, H, x, y, randomSeed, areaAt, sectorStart, sectorEnd, localTile, sectorOf, lanePath } from './world.js'
 import { routeFor } from './pathing.js'
 import { halt, clearStatus, clearBuffs, retreatHero } from './units.js'
 import { worldNumber, normalizePlayerStats } from './stats.js'
@@ -101,6 +102,8 @@ function storedGame(state) {
   if (!Number.isFinite(state.gold) || !Number.isFinite(state.hp)) return false
   if (state.difficulty !== undefined && !rules.wave.difficulties?.[state.difficulty]) return false
   if (!Number.isFinite(state.countdown)) return false
+  if (state.itemSerial !== undefined && (!Number.isInteger(state.itemSerial) || state.itemSerial < 0)) return false
+  if (!validGroundItems(state.groundItems)) return false
   if (state.relics !== undefined &&
       (!Array.isArray(state.relics) || state.relics.length !== 3 ||
        !state.relics.every(v => Number.isInteger(v) && v >= 0))) return false
@@ -185,7 +188,7 @@ function sanitizeCatalogState(g) {
     })
     for (const p of g.party) {
       if (p.type === 'ranger') continue
-      if (!Number.isInteger(p.item) || !itemAvailable(g, p.item)) p.item = 0
+      if (Array.isArray(p.inventory)) p.inventory = normalizeInventory(p.inventory)
       if (!Array.isArray(p.cool) || p.cool.length !== 4 || !p.cool.every(Number.isFinite))
         p.cool = [0, 0, 0, 0]
       if (!Array.isArray(p.orders)) p.orders = []
@@ -260,8 +263,28 @@ function restoreRavines(world) {
   }
 }
 
+function migrateLegacyLoot(g) {
+  normalizeGroundItems(g)
+  const found = g.exploration?.found
+  if (!Array.isArray(found)) return
+  const held = new Set()
+  for (const entry of Object.values(g.heroProgress ?? {}))
+    for (const id of entry?.inventory ?? []) if (Number.isInteger(id)) held.add(id)
+  for (const entry of g.groundItems) held.add(entry.item)
+  const end = sectorEnd(g)
+  for (const entry of found) {
+    const treasure = rules.exploration?.treasures?.[entry?.treasure]
+    if (treasure?.kind !== 'item') continue
+    const id = treasure.item
+    if (!(Number.isInteger(id) && id > 0 && rules.loadouts.items[id]) || held.has(id)) continue
+    held.add(id)
+    spawnGroundItem(g, id, x(end, g.width), y(end, g.width))
+  }
+}
+
 function restoreWorld(saved) {
   const world = structuredClone(saved)
+  const legacyLoot = world.groundItems === undefined
   if (world.mode === 'journey' && !world.firstCamp) {
     world.firstCamp = world.frontier + ['camp', 'ruins', 'forest', 'ravine'].indexOf(world.area)
     delete world.forestStart
@@ -303,6 +326,8 @@ function restoreWorld(saved) {
   sanitizeCatalogState(world)
   normalizeExploration(world)
   normalizeHeroProgress(world)
+  normalizeGroundItems(world)
+  if (legacyLoot) migrateLegacyLoot(world)
   if (heroesAvailable(world)) meetHeroes(world)
   world.playerStats = normalizePlayerStats(world.playerStats)
   if (world.light?.location === 'yard') syncYardRoute(world)
@@ -353,6 +378,8 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
     next: Array(W * H).fill(-1),
     shots: [],
     pings: [],
+    groundItems: [],
+    itemSerial: 0,
   }
   if (mode === 'journey') g.firstCamp = 5
   if (area === 'camp') {
@@ -402,6 +429,7 @@ function remapTiles(g, oldWidth, newWidth) {
     shift(s.point)
   }
   for (const p of g.pings ?? []) p.a += shiftX
+  remapGroundItems(g, shiftX)
 }
 
 export function onward(g) {
@@ -441,6 +469,7 @@ export function onward(g) {
     halt(h)
     h.respawn = 0
     h.cool.fill(0)
+    if (Array.isArray(h.itemCool)) h.itemCool.fill(0)
     h.ready = g.tick
     h.hp = heroStats(h).hp
     clearBuffs(h)
@@ -480,6 +509,7 @@ export function restoreCheckpoint(g) {
   }
   const present = new Set(g.party.map(p => p.player))
   const restored = structuredClone(saved)
+  const legacyLoot = restored.groundItems === undefined
   restored.party = restored.party.filter(p => present.has(p.player))
   restored.pings = []
   clearLegacyBuilds(restored)
@@ -487,6 +517,8 @@ export function restoreCheckpoint(g) {
   sanitizeCatalogState(restored)
   normalizeExploration(restored)
   normalizeHeroProgress(restored)
+  normalizeGroundItems(restored)
+  if (legacyLoot) migrateLegacyLoot(restored)
   if (heroesAvailable(restored)) meetHeroes(restored)
   install(g, restored)
 }

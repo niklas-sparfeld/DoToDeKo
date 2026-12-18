@@ -192,9 +192,6 @@ export function createDraft(app, { send }) {
   $('watch').onclick = () => {
     if (app.g?.hero?.active) draft.close()
   }
-  $('role').onclick = () => {
-    if (app.g.hero.active && !app.g.hero.respawn) return send('redeploy')
-    openDraft()
-  }
+  $('role').onclick = () => openDraft()
   return { draft, drafting, openDraft }
 }

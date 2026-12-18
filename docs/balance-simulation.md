@@ -188,10 +188,10 @@ threads only change wall-clock run time.
   the mono strategies show each tower's ceiling. Splash in the threat estimate
   is deliberately conservative so Ember is not overvalued in spread-out waves.
 - **Lifecycle**: discovers ruin sites, deploys/switches roles
-  when planning allows, equips items (matching Fang/Prism by default, or a
-  policy's item list such as Shell for physical heroes), learns and casts
-  skills in the policy's order, and redeploys through the normal validation
-  rules.
+  when planning allows, uses each named hero's starting inventory, learns and
+  casts skills in the policy's order, and redeploys through the normal
+  validation rules. Scenario item policy fields remain in reports as legacy
+  profile metadata; bots do not create or swap items.
 - **Hero micro**: focuses raiders closest to the keep in defense waves, pushes
   with the lane in the Sunken Road, and casts ready skills at valid targets
   with range/shape checks. A builder in the Sunken Road repairs damaged nearby

@@ -6,7 +6,8 @@ import { fresh, step, snapshotState, restoreState, START, W } from './public/gam
 import { onward } from './public/state.js'
 import { walkRoute } from './public/pathing.js'
 import { H, FIELD_H, WOODS, fieldCell, globalTile, x, y, sectorMap, buildableAt } from './public/world.js'
-import { isHidden, availableItems, sightRadius, revealAround } from './public/explore.js'
+import { isHidden, sightRadius, revealAround } from './public/explore.js'
+import { item as itemBonus } from './public/config.js'
 import { act, heroWorld } from './tests/helpers.mjs'
 
 function onlyTreasure(...ids) {
@@ -120,41 +121,63 @@ test('walking into a hidden glade uncovers a surprise cache once and survives re
     const g = fresh('forest', 1, 6)
     g.countdown = 100000
     assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
-    assert.equal(act(g, { kind: 'equip', type: 4 }), 'Heroes only')
+    assert.equal(act(g, { kind: 'useItem', slot: 0 }), 'Heroes only')
     const target = walkToSite(g, site)
     assert.equal(g.exploration.found.length, 1)
     assert.deepEqual(g.exploration.found[0], { site: '1:N', treasure: 'moonfang' })
     assert.equal(isHidden(g, target), false, 'the glade clears as it is explored')
     assert.equal(g.gold, rules.wave.gold)
+    assert.equal(g.groundItems.length, 1, 'the found item lies on the ground')
+    assert.deepEqual(
+      { item: g.groundItems[0].item, a: g.groundItems[0].a, b: g.groundItems[0].b },
+      { item: 4, a: site.a, b: site.b },
+    )
     for (let n = 0; n < 80; n++) step(g)
     assert.equal(g.exploration.found.length, 1, 'a cache is not awarded twice')
+    assert.equal(g.groundItems.length, 1, 'a builder cannot carry hero items away')
 
     const saved = JSON.parse(JSON.stringify(snapshotState(g)))
     const restored = fresh('forest', 1, 7)
     assert.equal(restoreState(restored, saved), true)
     assert.deepEqual(restored.exploration.found, g.exploration.found)
+    assert.deepEqual(restored.groundItems, g.groundItems)
     assert.equal(isHidden(restored, target), false)
   } finally {
     configure(original)
   }
 })
 
-test('found items unlock only for equipment and permanent buffs affect the whole run', () => {
+test('found items lie on the ground until a hero walks over them and permanent buffs affect the whole run', () => {
   const original = rules
   configure(onlyTreasure('moonfang'))
   try {
     const g = heroWorld('forest', 6)
     g.countdown = 100000
-    assert.equal(act(g, { kind: 'deploy', type: 0 }), undefined)
-    assert.equal(act(g, { kind: 'equip', type: 4 }), 'Item not found yet')
-    assert.deepEqual(availableItems(g), [0, 1, 2, 3])
+    assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
+    assert.deepEqual(g.party[0].inventory, undefined)
     const map = sectorMap(6, 'forest', 1)
-    walkToSite(g, map.explore.sites[0])
+    const site = map.explore.sites[0]
+    walkToSite(g, site)
     assert.equal(g.exploration.found[0].treasure, 'moonfang')
-    assert.ok(availableItems(g).includes(4))
-    assert.equal(act(g, { kind: 'equip', type: 4 }), undefined)
-    assert.equal(g.party[0].item, 4)
+    assert.equal(g.groundItems.length, 1)
+    assert.equal(g.groundItems[0].item, 4)
     assert.equal(rules.loadouts.items[4].secret, true)
+
+    assert.equal(act(g, { kind: 'redeploy' }), undefined)
+    assert.equal(act(g, { kind: 'deploy', type: 0 }), undefined)
+    const rowan = g.party.find((p) => p.type === 0)
+    assert.deepEqual(rowan.inventory, [1, null, null, null])
+    assert.equal(itemBonus(rowan).attack, 2)
+    const target = globalTile(g, site.local, g.frontier)
+    assert.equal(act(g, { kind: 'move', i: target }), undefined)
+    for (let n = 0; n < 2000 && rowan.destination; n++) step(g)
+    assert.equal(rowan.i, target)
+    assert.deepEqual(rowan.inventory, [1, 4, null, null])
+    assert.equal(g.groundItems.length, 0)
+    assert.deepEqual(
+      { attack: itemBonus(rowan).attack, magic: itemBonus(rowan).magic },
+      { attack: 4, magic: 4 },
+    )
   } finally {
     configure(original)
   }

@@ -7,7 +7,7 @@ import { actionKeys } from './hud.js'
 // Keyboard, pointer and minimap controls. Every action goes through the same
 // server-validated `send` path as the HUD buttons.
 export function createInput(app, api) {
-  const { view, send, update, deselect, equip, toast, focus, fit, togglePing } = api
+  const { view, send, update, deselect, selectItem, useItem, toast, focus, fit, togglePing } = api
   const $ = (id) => document.getElementById(id)
   const map = $('map'),
     mini = $('mini'),
@@ -57,6 +57,7 @@ export function createInput(app, api) {
 
   let focusOnRelease = false
   document.onkeydown = (e) => {
+    if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]')) return
     if (e.key === 'Shift') app.keys.add('shift')
     const hKey = (e.key.toLowerCase() === 'h' || e.code === 'KeyH') && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey
     if (hKey && draft.open) {
@@ -93,8 +94,13 @@ export function createInput(app, api) {
       return
     }
     if (e.altKey || e.ctrlKey || e.metaKey) return
-    if (hero && k === 'i') {
-      if (!e.repeat) equip()
+    const itemDigit = /^(?:Digit|Numpad)([1-4])$/.exec(e.code)?.[1] ?? /^([1-4])$/.exec(raw)?.[1]
+    if (hero && itemDigit) {
+      if (!e.repeat) selectItem(Number(itemDigit) - 1)
+      return
+    }
+    if (hero && k === 'u') {
+      if (!e.repeat) useItem()
       return
     }
     if (k === 'h') {

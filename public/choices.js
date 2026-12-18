@@ -1,11 +1,11 @@
 import {
-  rules, skillDef, skillRank, skillRankLevel, rankedSkill, levelOf, item, range, towerStats, refund,
+  rules, skillDef, skillRank, skillRankLevel, rankedSkill, levelOf, range, towerStats, refund, itemKind, itemTint,
 } from './config.js'
 import { ravineHint } from './actions.js'
 import { specialAt, laneAt } from './world.js'
 import { towerStatChips, upgradeLabel } from './towerInfo.js'
-import { skillIcons, towerIcons, skillIconKey } from './icons.js'
-import { statGrid, statText, withUpgrade } from './statView.js'
+import { skillIcons, towerIcons, itemIcons, skillIconKey, itemIconKey } from './icons.js'
+import { statText, withUpgrade } from './statView.js'
 
 const access = t => t.structure === 'rune' ? 'Players can cross' : 'Blocks everyone'
 const accessTag = t => ({ icon: t.structure === 'rune' ? 'walk' : 'block', text: access(t) })
@@ -126,14 +126,43 @@ export function skillLabel(h, slot = 0) {
 }
 export function itemStats(entry) {
   const stats = []
-  if (entry.attack) stats.push({ icon: 'attack', label: 'Attack', value: '+' + entry.attack })
-  if (entry.magic) stats.push({ icon: 'magic', label: 'Magic', value: '+' + entry.magic })
-  if (entry.armor) stats.push({ icon: 'armor', label: 'Armor', value: '+' + entry.armor, unit: '%' })
+  const add = (key, icon, label, value, unit = '', note = '') => {
+    stats.push({ key, icon, label, value, unit, note })
+  }
+  if (entry.attack) add('attack', 'attack', 'Attack', '+' + entry.attack)
+  if (entry.magic) add('magic', 'magic', 'Magic', '+' + entry.magic)
+  if (entry.armor) add('armor', 'armor', 'Armor', '+' + entry.armor, '%')
+  if (entry.heal) add('heal', 'heal', 'Healing', '+' + entry.heal)
+  if (entry.shield) add('shield', 'shield', 'Shield', entry.shield, '', entry.shieldTicks ? seconds(entry.shieldTicks) : '')
+  if (entry.boost) add('boost', 'boost', 'Attack boost', '+' + entry.boost, '', entry.boostTicks ? seconds(entry.boostTicks) : '')
+  if (entry.haste) add('haste', 'haste', 'Move speed', '+' + entry.haste, '%', entry.hasteTicks ? seconds(entry.hasteTicks) : '')
+  if (entry.radius > 0) add('radius', 'radius', 'Allies radius', entry.radius)
+  if (itemKind(entry) === 'active' && entry.delay) add('delay', 'delay', 'Cooldown', seconds(entry.delay))
   return stats
 }
 export function itemBonus(entry) {
   const stats = itemStats(entry)
   return stats.length ? stats.map(statText).join(' · ') + '.' : 'No bonus.'
+}
+export function itemCard(entry, { cooldown = 0 } = {}) {
+  const kind = itemKind(entry)
+  const badge = kind === 'active' ? 'Active' : kind === 'consumable' ? 'Single use' : 'Passive'
+  const hints = []
+  if (kind === 'active')
+    hints.push({ keys: ['U'], text: cooldown > 0 ? 'ready in ' + Math.ceil(cooldown / 20) + 's' : 'use' })
+  else if (kind === 'consumable') hints.push({ keys: ['U'], text: 'use' })
+  else hints.push({ text: 'Passive item' })
+  hints.push({ text: '1–4 select · drop or give from the item bar' })
+  return {
+    kind: 'item',
+    title: entry.name,
+    badge,
+    iconArt: itemIcons[itemIconKey(entry)],
+    color: itemTint(entry),
+    description: entry.description ?? '',
+    stats: itemStats(entry),
+    hints,
+  }
 }
 export function inspectTip(g, i) {
   const t = g.towers.find((t) => t.i === i)
@@ -180,34 +209,4 @@ export function inspect(g, i) {
     info.foot?.map(entry => entry.text).filter(Boolean).join(' · '),
   ].filter(Boolean).join(' · ')
 }
-const bar = document.getElementById('choices')
-let last
-// Rebuild only on selection changes, so snapshot traffic never interrupts a click.
-export function choices(g, hero, equip) {
-  const actor = g.hero
-  const key = [rules, actor.type, actor.item, g.phase, hero, g.exploration?.found?.length ?? 0]
-  if (key.every((v, i) => v === last?.[i])) return
-  last = key
-  bar.replaceChildren()
-  if (!hero || g.phase !== 'plan') return
-  const entry = item(actor)
-  const bonus = itemBonus(entry)
-  const prompt = document.createElement('span')
-  prompt.className = 'item-prompt'
-  prompt.textContent = 'Select Item (Shortcut: I):'
-  const b = document.createElement('button')
-  b.style.setProperty('--accent', '#ffe5ac')
-  const name = document.createElement('strong')
-  name.textContent = entry.name
-  const stats = itemStats(entry)
-  if (stats.length) b.append(name, statGrid(stats, { inline: true, compact: true, focusable: false, className: 'item-stats' }))
-  else {
-    const detail = document.createElement('small')
-    detail.textContent = 'No bonus'
-    b.append(name, detail)
-  }
-  b.setAttribute('aria-pressed', false)
-  b.setAttribute('aria-label', 'Select item: ' + entry.name + ', ' + bonus + ' Press I to cycle')
-  b.onclick = equip
-  bar.append(prompt, b)
-}
+

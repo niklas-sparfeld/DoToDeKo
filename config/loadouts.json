@@ -3,11 +3,11 @@
   "leveling":{"levelsPerArea":4,"xpBase":100,"xpStep":40,"xpRange":12,"overLevelScale":0.4,"minXpScale":0.05,"benchXpShare":0.8},
   "heroes":[
     {"name":"Rowan","description":"A keen-eyed archer who slows and snares pursuers.","color":"#26968a","hp":105,"armor":0,"speed":0.25,"attack":8,"magic":0,"range":3.6,"delay":13,"size":2.5,
-      "growth":{"hp":14,"attack":2,"magic":0,"armor":1},"skills":["pin","vault","bola","arrowstorm"]},
+      "growth":{"hp":14,"attack":2,"magic":0,"armor":1},"skills":["pin","vault","bola","arrowstorm"],"startingItems":[1]},
     {"name":"Vela","description":"A mage who draws enemies together and holds them there.","color":"#9563b7","hp":85,"armor":0,"speed":0.25,"attack":0,"magic":13,"range":4.2,"delay":20,"size":2.5,
-      "growth":{"hp":9,"attack":0,"magic":2,"armor":1},"skills":["singularity","blink","hex","blackstar"]},
+      "growth":{"hp":9,"attack":0,"magic":2,"armor":1},"skills":["singularity","blink","hex","blackstar"],"startingItems":[2]},
     {"name":"Bram","description":"A heavy-armoured Warden who shields his companions.","color":"#ca6637","hp":150,"armor":25,"speed":0.2,"attack":10,"magic":0,"range":1.6,"delay":12,"size":2.5,
-      "growth":{"hp":15,"attack":1,"magic":0,"armor":1},"skills":["hook","bulwark","leap","earthshatter"]}
+      "growth":{"hp":15,"attack":1,"magic":0,"armor":1},"skills":["hook","bulwark","leap","earthshatter"],"startingItems":[3]}
   ],
   "skills":{
     "quake":{"name":"Quake","shape":"self","range":0,"radius":3,"attack":26,"magic":0,"delay":65,
@@ -72,10 +72,12 @@
   },
   "items":[
     {"name":"None","armor":0,"attack":0,"magic":0},
-    {"name":"Fang","armor":0,"attack":2,"magic":0},
-    {"name":"Prism","armor":0,"attack":0,"magic":5},
-    {"name":"Shell","armor":25,"attack":0,"magic":0},
-    {"name":"Moonfang","armor":0,"attack":2,"magic":4,"secret":true},
-    {"name":"Wardplate","armor":35,"attack":1,"magic":0,"secret":true}
+    {"name":"Fang","icon":"fang","description":"A chipped fang bound to a leather grip. Adds +2 physical attack.","armor":0,"attack":2,"magic":0},
+    {"name":"Prism","icon":"prism","description":"A cut glass focus that sharpens spells. Adds +5 magic.","armor":0,"attack":0,"magic":5},
+    {"name":"Shell","icon":"shell","description":"A layered iron carapace. Adds +25% armor.","armor":25,"attack":0,"magic":0},
+    {"name":"Moonfang","icon":"moonfang","description":"A crescent fang from the deep wood. Adds +2 physical and +4 magic.","armor":0,"attack":2,"magic":4,"secret":true},
+    {"name":"Wardplate","icon":"wardplate","description":"A Warden's riveted chestplate. Adds +35% armor and +1 physical.","armor":35,"attack":1,"magic":0,"secret":true},
+    {"name":"Warden's Salve","icon":"salve","kind":"consumable","description":"Single use. Restores 45 health.","armor":0,"attack":0,"magic":0,"heal":45,"secret":true},
+    {"name":"Rally Horn","icon":"horn","kind":"active","description":"Use: nearby heroes gain +4 attack and +25% move speed for 6s. 30s cooldown.","armor":0,"attack":0,"magic":0,"radius":3,"delay":600,"boost":4,"boostTicks":120,"haste":25,"hasteTicks":120,"secret":true}
   ]
 }

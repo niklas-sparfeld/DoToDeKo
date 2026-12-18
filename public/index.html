@@ -80,6 +80,11 @@
       </div>
       <div class="buffs" id="buffs" hidden></div>
     </div>
+    <section class="panel inventory" id="inventory" hidden aria-label="Hero inventory">
+      <div class="inventory-head"><strong>Items</strong><span>4 slots</span></div>
+      <div id="itemSlots" class="item-slots" role="group" aria-label="Item slots"></div>
+      <div id="itemActions" class="item-actions"></div>
+    </section>
     <section class="panel commands">
       <div id="tools" hidden></div>
       <div id="towers" aria-label="Choose a tower"></div>
@@ -129,8 +134,8 @@
       Escape to cancel targeting.
     </p>
     <p>
-      In a new Journey deploy as a builder and click the gold ruin marker to copy plans. Press J to review your journal. Heroes join on the Sunken Road. Against ordinary defense waves they deal 10% damage. Use stuns, slows and pulls to keep enemies in tower range. Press H to redeploy and choose another role.
-      Opening the deployment screen ends your current life. During planning the switch is immediate; during combat the five-second respawn countdown starts once you choose a character. Press H again to close the screen.
+      In a new Journey deploy as a builder and click the gold ruin marker to copy plans. Press J to review your journal. Heroes join on the Sunken Road. Against ordinary defense waves they deal 10% damage. Use stuns, slows and pulls to keep enemies in tower range. Press H to open the deployment screen and choose another role.
+      Press H to open the deployment screen and press H again to close it without changing anything. Choosing a different character during planning switches immediately; during combat it kills your current character and starts the five-second respawn countdown once the new character is selected.
       Right-click to move or attack. Hold Space to follow. Tap Tab to manage companions, swap roles and view kills. Hold Tab for a quick look. Waves and sieges start automatically when the countdown ends; press Start next wave now to begin early. Countdowns keep running while deployment or journal windows are open; only Pause in the Menu stops the game.
       Defend the Ravine from the ridges for four waves, then build a maze in Mosswood Pass and defend the Old Foundry. Copy plans in each to unlock upgrades.
       On the Sunken Road, escort teal creeps past the red towers. Break the towers in order, then destroy
@@ -141,7 +146,7 @@
       the minimap to look across the journey. The teal dot marks your position. Space follows you.
       Press Alt+F or the Ping button, then click the map or minimap to pulse a flag for your team for a few seconds; each player has their own ping colour. Pings stay visible when zoomed into the overview map, and in Timberwatch press Alt+F then click while aiming to ping on the ground in first person.
       The whole journey is one growing map with shared gold, health and defenses; new land is revealed at each frontier.
-      Hidden woodland trails above and below the lane stay under fog until someone walks close enough. They are not marked; send a builder or hero into the woods in Mosswood Pass, the Old Foundry or the Sunken Road to find equipable items and permanent buffs. Leave the defense at a time you can spare it.
+      Hidden woodland trails above and below the lane stay under fog until someone walks close enough. They are not marked; send a builder or hero into the woods in Mosswood Pass, the Old Foundry or the Sunken Road to find items and permanent buffs. Found items lie on the ground where the glade opens; walk a hero over one to pick it up. Leave the defense at a time you can spare it.
       If the run is lost, Play again restores the last area reveal with the progress saved then.
     </p>
     <p>
@@ -163,7 +168,7 @@
       Every defense blocks raiders. Players can cross Ember runes. Watchtowers and Spires block everyone.
     </p>
     <p>
-      Press H to open the deployment screen and choose a new role; pressing H again closes it. During combat the five-second respawn countdown starts once you select a character. Right-click ground to move or
+      Press H to open the deployment screen and choose a new role; pressing H again closes it without changing anything. During combat, choosing a different character kills your current character and starts the five-second respawn countdown. Right-click ground to move or
       an enemy once to chase and keep attacking it. Moving cancels the attack. Hold Space to follow your hero. Press Q, W, E or R or choose a skill
       icon, then click the map to cast. Escape cancels targeting. Shift+Q/W/E/R smart casts at the cursor and walks into range when out of range; Alt+Q/W/E/R self-casts when possible.
       Each hero has a distinct kit: Rowan slows, vaults, snares and storms arrows; Vela pulls, blinks behind a shield, hexes and collapses stars;
@@ -177,7 +182,7 @@
       starting with level 4 on the first Sunken Road; once you out-level the current area, kill XP drops sharply per extra level but never becomes zero. Rook uses the same XP scaling. Active shields and buffs appear under your health bar.
     </p>
     <p>
-      Each hero can equip only one item at a time. During planning, click the item picker at the top of the screen or press I to cycle through available items; its bonus is shown underneath the item name. Items are locked once combat starts. Armor reduces physical damage and resistance reduces magic damage.
+      Each hero carries four items, kept when the hero switches players, rests on the bench, redeploys or is saved. Every named hero starts with a signature item and can carry passives, active items such as the Rally Horn, and single-use consumables such as Warden’s Salve. Press 1–4 or click an inventory slot to select an item, then Use (U), Drop, or Give to a nearby hero. Pressing Use on a passive item does nothing, active items have a cooldown, and consumables are spent. If the inventory is full, a new item stays on the ground until a slot is freed. Armor reduces physical damage and resistance reduces magic damage.
     </p>
     <div id="guide"></div>
     <p>Friends share gold. Pause in the Menu freezes the countdown and combat for everyone; building and planning controls stay available while paused.</p>
