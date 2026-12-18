@@ -907,7 +907,7 @@ const route = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store')
   if (file === files['/']) {
     const html = (await readFile(file, 'utf8'))
-      .replace('href="/style.css"', 'href="/style.css?v=' + assets + '"')
+      .replace(/href="(\/[^"]+\.css)"/g, 'href="$1?v=' + assets + '"')
       .replace(
         '<script type="module" src="/client.js"></script>',
         importMap + '\n  <script type="module" src="/client.js?v=' + assets + '"></script>',

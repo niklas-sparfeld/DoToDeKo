@@ -1230,7 +1230,16 @@ test('server versions static assets and reloads stale clients', async () => {
     const match = html.match(/src="\/client\.js\?v=([a-z0-9]+)"/)
     assert.ok(match)
     assert.ok(html.includes('"/world.js":"/world.js?v=' + match[1] + '"'))
-    assert.ok(html.includes('href="/style.css?v=' + match[1] + '"'))
+    const styles = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(m => m[1])
+    assert.ok(styles.includes('/style.css?v=' + match[1]))
+    assert.ok(styles.some(path => path.startsWith('/styles/')))
+    for (const path of styles) {
+      assert.ok(path.endsWith('?v=' + match[1]), path)
+      const sheet = await fetch(new URL(path, page.url), { headers: { Cookie: cookie } })
+      assert.equal(sheet.status, 200, path)
+      assert.equal(sheet.headers.get('content-type'), 'text/css')
+      assert.ok((await sheet.text()).trim(), path)
+    }
     const asset = await fetch('http://127.0.0.1:' + server.port + '/world.js?v=' + match[1], {
       headers: { Cookie: cookie },
     })
