@@ -2,6 +2,7 @@ import { rules, heroStats, saveHeroProgress, normalizeHeroProgress, meetHeroes, 
 import { validGroundItems, normalizeGroundItems, remapGroundItems, spawnGroundItem } from './inventory.js'
 import { emptyExploration, ensureExploration, validExploration, normalizeExploration } from './explore.js'
 import { newCamp, releaseRanger, retreatRanger } from './camp.js'
+import { normalizeRangerSkills, clearPlayerRangerSkills } from './rifle-skills.js'
 import { setupLight, startLight, syncYardRoute } from './light.js'
 import { setupLane, syncLaneScaling } from './lane.js'
 import { W, H, x, y, randomSeed, areaAt, sectorStart, sectorEnd, localTile, sectorOf, lanePath, fieldCell } from './world.js'
@@ -334,6 +335,7 @@ function restoreWorld(saved) {
   if (world.light?.location === 'yard') syncYardRoute(world)
   else if (!world.camp) world.next = routeFor(world, world.towers, sectorEnd(world))
   if (!world.camp) restoreWalkers(world)
+  normalizeRangerSkills(world)
   return world
 }
 
@@ -534,6 +536,7 @@ export function restoreCheckpoint(g) {
   const legacyLoot = restored.groundItems === undefined
   restored.party = restored.party.filter(p => present.has(p.player))
   restored.pings = []
+  normalizeRangerSkills(restored)
   clearLegacyBuilds(restored)
   migrateLegacyRelics(restored)
   sanitizeCatalogState(restored)
@@ -557,6 +560,7 @@ export function retreat(g, player) {
 }
 export function depart(g, player) {
   if (g.camp) releaseRanger(g, player)
+  else if (g.party.find(p => p.player === player)?.type === 'ranger') clearPlayerRangerSkills(g, player)
   for (const h of g.party) if (h.player === player) saveHeroProgress(g, h)
   g.party = g.party.filter(p => p.player !== player)
 }

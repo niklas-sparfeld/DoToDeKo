@@ -124,6 +124,13 @@ export function drawCampMinimap(canvas, g, c, team = 0, me = null) {
       ctx.lineWidth = 1.4
       ctx.strokeStyle = '#ffe0d8'
       ctx.stroke()
+      if (e.marked) {
+        ctx.beginPath()
+        ctx.arc(x, y, 1.02 * s, 0, 2 * Math.PI)
+        ctx.lineWidth = 1.8
+        ctx.strokeStyle = '#ffd166'
+        ctx.stroke()
+      }
       ctx.restore()
     } else {
       const age = Math.max(0, c.time - e.time)

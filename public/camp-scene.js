@@ -242,6 +242,40 @@ export function rangerView(scene, lit, effects) {
     for (const f of fighters) {
       if (!f.hp || f === pov?.actor || (f.type !== 'ranger' && f.task !== 'bearer') || f.team == null) continue
       put(men[f.team], lit, f.a, f.z, f.b, scale, scale * (f.crouch ? 0.8 : 1), scale).rotation.y = -f.yaw
+      if ((f.markTicks ?? 0) > 0 || (f.vulnTicks ?? 0) > 0) {
+        const head = f.z + (pov ? 0.78 : 1.06) * (f.crouch ? 0.86 : 1)
+        put(pixel, paint(0xffd166), f.a, head + 0.06, f.b, 0.085, 0.085, 0.085)
+        put(pixel, paint(0xfff4c7), f.a, head + 0.06, f.b, 0.04, 0.04, 0.04)
+      }
+    }
+    // Field-kit mines and signal flares share the same first-person and
+    // overhead rendering path.
+    for (const m of c.mines ?? []) {
+      const z = m.z ?? 0
+      const armed = (m.arm ?? 0) <= 0
+      put(pixel, paint(0x6f5230), m.a, z + 0.025, m.b, 0.26, 0.04, 0.26)
+      put(pixel, paint(0xb99050), m.a, z + 0.055, m.b, 0.16, 0.025, 0.16)
+      put(pixel, paint(armed ? 0x5cf5d8 : 0x3e6a63), m.a, z + 0.085, m.b, 0.075, 0.045, 0.075)
+      if (armed) {
+        const pulse = 0.34 + 0.04 * Math.sin((c.time ?? 0) * 0.45 + (m.id ?? 0))
+        put(ring, paint(0x51e8ce), m.a, z + 0.02, m.b, pulse, pulse, 1).rotation.x = -Math.PI / 2
+      }
+    }
+    for (const fl of c.flares ?? []) {
+      const z = Number.isFinite(fl.z) ? fl.z : (fl.target?.z ?? 0)
+      put(pixel, paint(0xffb347), fl.a, z, fl.b, 0.24, 0.24, 0.24)
+      put(pixel, paint(0xfff4c7), fl.a, z, fl.b, 0.12, 0.12, 0.12)
+    }
+    for (const b of c.flareBursts ?? []) {
+      const k = Math.max(0, Math.min(1, (b.life ?? 0) / 8))
+      const r = 0.5 + (1 - k) * 2.7
+      const z = (b.z ?? 0) + 0.06
+      put(ring, paint(0xffd166), b.a, z, b.b, r, r, 1).rotation.x = -Math.PI / 2
+      for (let i = 0; i < 5; i++) {
+        const ang = i * 1.2566 + (b.a + b.b)
+        put(pixel, paint(0xfff0b0), b.a + Math.cos(ang) * r * 0.36, z + 0.1 + k * 0.24,
+          b.b + Math.sin(ang) * r * 0.36, 0.06 + k * 0.04, 0.06 + k * 0.04, 0.06 + k * 0.04)
+      }
     }
     // Rifle tracers: bright core with a warm halo, flying from muzzle to impact.
     for (const s of c.shots ?? []) {

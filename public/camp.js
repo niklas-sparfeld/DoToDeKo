@@ -1,12 +1,18 @@
 import { moveBody, raycast, topAt } from './voxel-world.js'
-import { botMove } from './camp-ai.js'
+import { botMove, botSkills } from './camp-ai.js'
 import { cell, worldCell } from './world.js'
 import { creditKill } from './stats.js'
+import { vulnFactor } from './combat.js'
 import {
   flags, flagOwner, contested, radius, target, capture, respawnTicks, rifleRadius,
   eyeOf, heightOf, rangerHeight, visible, sight, contactMemory, deathMemory,
 } from './camp-map.js'
+import {
+  ensureRangerKit, resetRangerKit, clearPlayerRangerSkills, clearActorRangerSkills, rangerKey,
+  rangerSkill, rangerShotDamage, normalizeRangerSkills, stepRifleSkills,
+} from './rifle-skills.js'
 export { capture, target, respawnTicks } from './camp-map.js'
+export { normalizeRangerSkills } from './rifle-skills.js'
 
 function spawn(g, f) {
   const sign = f.team ? -1 : 1
@@ -15,28 +21,33 @@ function spawn(g, f) {
   Object.assign(f, {
     type: 'ranger', used: 0, active: true, a, b, i, to: i, z: topAt(g, a, b, rifleRadius), vz: 0, grounded: true,
     hp: 100, respawn: 0, hurt: null, plan: null, yaw: -sign * Math.PI / 2, pitch: 0, cooldown: 0, input: null,
-    crouch: false, slow: false, moving: false,
+    crouch: false, slow: false, moving: false, markTicks: 0, markTeam: null,
   })
+  ensureRangerKit(f)
 }
 
 export function newCamp(g) {
   const bots = Array.from({ length: 10 }, (_, i) => {
     const f = { team: i % 2, slot: Math.floor(i / 2) }
     spawn(g, f)
+    resetRangerKit(f)
     return f
   })
   return {
     bots, time: 0, score: [0, 0], winner: null, shots: [], intel: [], deaths: [],
     flags: flags.map(flag => ({ ...flag, progress: 0, inside: [0, 0] })),
+    mines: [], flares: [], flareBursts: [], nextRifleId: 1,
   }
 }
 
 export function releaseRanger(g, player) {
   const f = g.party.find(u => u.player === player && u.type === 'ranger')
   if (!f) return
+  clearPlayerRangerSkills(g, player)
   g.party.splice(g.party.indexOf(f), 1)
   delete f.player
   f.input = f.plan = null
+  resetRangerKit(f)
   g.camp.bots.push(f)
 }
 
@@ -47,7 +58,7 @@ export function retreatRanger(g, player) {
   return true
 }
 
-export function campAction(g, player, kind, type, input) {
+export function campAction(g, player, kind, type, input, slot = 0, yaw = 0, pitch = 0) {
   const c = g.camp
   if (c.winner !== null) return 'Battle over'
   const f = g.party.find(u => u.player === player)
@@ -61,6 +72,8 @@ export function campAction(g, player, kind, type, input) {
     if (index < 0) return 'Squad full'
     const [actor] = c.bots.splice(index, 1)
     if (!actor.hp || actor.respawn) spawn(g, actor)
+    clearActorRangerSkills(g, rangerKey(actor))
+    resetRangerKit(actor)
     actor.plan = null
     actor.player = player
     g.party.push(actor)
@@ -69,6 +82,7 @@ export function campAction(g, player, kind, type, input) {
   }
   if (!f) return 'Deploy first'
   if (kind === 'redeploy') return releaseRanger(g, player)
+  if (kind === 'rangerSkill') return rangerSkill(g, f, slot, yaw, pitch)
   if (kind !== 'campInput') return 'Rifleman controls only'
   return rifleInput(f, input, c.time)
 }
@@ -127,7 +141,7 @@ function shoot(g, fighters, f) {
   }
   const hit = trace(g, fighters, f, yaw, pitch, c)
   if (!hit) return
-  hit.hp = Math.max(0, hit.hp - (bot ? 17 : 40))
+  hit.hp = Math.max(0, hit.hp - rangerShotDamage(g, hit, bot ? 17 : 40))
   hit.hurt = c.time
   if (!hit.hp) {
     hit.respawn = respawnTicks
@@ -191,7 +205,7 @@ export function stepRifles(g) {
     f.cooldown = 9
     const hit = trace(g, red, f, f.yaw, f.pitch, l)
     if (!hit) continue
-    hit.hp = Math.max(0, hit.hp - 40)
+    hit.hp = Math.max(0, hit.hp - Math.max(1, Math.round(40 * vulnFactor(hit))))
     if (!hit.hp) hit.killedBy = { player: f.player, source: 'self' }
   }
   for (const u of red) {
@@ -204,7 +218,7 @@ export function stepRifles(g) {
     const pitch = Math.atan2(foe.z + 0.3 - u.z - eyeOf(u), Math.hypot(u.a - foe.a, u.b - foe.b))
     const hit = trace(g, teal, u, u.yaw, pitch, l)
     if (!hit) continue
-    hit.hp = Math.max(0, hit.hp - 17)
+    hit.hp = Math.max(0, hit.hp - Math.max(1, Math.round(17 * vulnFactor(hit))))
     if (!hit.hp) hit.respawn = respawnTicks
   }
 }
@@ -221,24 +235,33 @@ function updateIntel(g, c, fighters) {
       if (!spotted.has(key) && visible(g, viewer, enemy, sight)) spotted.set(key, enemy)
     }
   }
+  // A flare keeps its targets on the marking team's map even behind cover.
+  for (const enemy of fighters) {
+    if (!enemy.hp || !((enemy.markTicks ?? 0) > 0)) continue
+    const team = enemy.markTeam ?? (1 - enemy.team)
+    if (team === enemy.team) continue
+    spotted.set(team + ':' + enemy.slot, enemy)
+  }
   c.intel = c.intel.filter(e => {
     const target = fighters.find(u => u.team === 1 - e.team && u.slot === e.slot)
-    return target?.hp && c.time - e.time <= contactMemory
+    return target?.hp && (c.time - e.time <= contactMemory ||
+      (target.markTicks ?? 0) > 0 && target.markTeam === e.team)
   })
-  for (const e of c.intel) {
-    const enemy = spotted.get(e.team + ':' + e.slot)
-    if (!enemy) continue
-    e.a = enemy.a
-    e.b = enemy.b
-    e.z = enemy.z
-    e.time = c.time
-  }
+  for (const e of c.intel) e.marked = false
   for (const [key, enemy] of spotted) {
-    if (c.intel.some(e => e.team + ':' + e.slot === key)) continue
-    c.intel.push({
-      team: Number(key.split(':')[0]), slot: enemy.slot,
+    const [team, slot] = key.split(':')
+    let e = c.intel.find(u => u.team + ':' + u.slot === key)
+    if (!e) c.intel.push(e = {
+      team: Number(team), slot: enemy.slot,
       a: enemy.a, b: enemy.b, z: enemy.z, time: c.time,
     })
+    else {
+      e.a = enemy.a
+      e.b = enemy.b
+      e.z = enemy.z
+      e.time = c.time
+    }
+    e.marked = (enemy.markTicks ?? 0) > 0 && enemy.markTeam === Number(team)
   }
 }
 
@@ -270,6 +293,8 @@ export function stepCamp(g) {
     if (f.cooldown) f.cooldown--
     if (order.fire && !f.cooldown) shooting.push(f)
   }
+  stepRifleSkills(g)
+  botSkills(g, fighters)
   for (const f of shooting) shoot(g, fighters, f)
   updateIntel(g, c, fighters)
   for (const flag of c.flags) {

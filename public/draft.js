@@ -336,8 +336,8 @@ export function createDraft(app, { send }) {
         }
         const controls = isRanger
           ? matchMedia('(pointer: coarse)').matches
-            ? 'Move with the pad, drag to aim, jump onto roofs and fire your rifle.'
-            : 'WASD move · C or Ctrl crouch · Shift slow/steady aim · Space jump · Mouse aim · Click fire · H redeploy'
+            ? 'Move with the pad, drag to aim, jump onto roofs and fire your rifle. Use the skill buttons for Trip Mine and Watch Flare.'
+            : 'WASD move · C or Ctrl crouch · Shift slow · Space jump · Click fire · Q mine · E flare · H redeploy'
           : crewStats.description || (g.discovered === 0 ? 'Investigate the outpost to recover plans' : 'Build, upgrade and repair')
         const detail = isRanger ? controls : crewStats.description || controls
         cards.append(card({

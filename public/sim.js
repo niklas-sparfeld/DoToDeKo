@@ -11,6 +11,7 @@ import { preview, placeTower, castSkill, castOutOfRange, attackError, waitingErr
 import { halt, revive, distance, clearBuffs, clearStatus } from './units.js'
 import { reap } from './rewards.js'
 import { stepCamp, stepRifles } from './camp.js'
+import { stepRifleSkills } from './rifle-skills.js'
 import { flagBattle, captureLight, movePatrols, resolveLight } from './light.js'
 import { updateExploration } from './explore.js'
 import { updateGroundItems, tickItemCooldowns, DROP_RANGE } from './inventory.js'
@@ -273,6 +274,7 @@ export function step(g) {
       if (g.light) captureLight(g)
       if (g.phase === 'lost') return
       fightLane(g)
+      if (flagBattle(g)) stepRifleSkills(g)
       tickTimers(g)
     }
     const sector = g.mode === 'journey' ? g.frontier : 1
@@ -336,6 +338,7 @@ export function step(g) {
     for (const h of g.party) if (h.target === u.id) halt(h)
     return false
   })
+  if (flagBattle(g)) stepRifleSkills(g)
   fireTowers(g)
   const down = new Set(g.party.filter((h) => h.respawn))
   for (const u of g.units) {

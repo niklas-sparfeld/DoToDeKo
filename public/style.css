@@ -2388,7 +2388,76 @@ body:has(#camp:not([hidden])) #mini { pointer-events: none; }
   100% { opacity: 0; transform: translate(-50%, -50%) scale(1.1) }
 }
 #touchPad, #jump, #trigger { display: none; touch-action: none }
-body:has(#camp:not([hidden])) #toast { z-index: 7 }
+#campSkills {
+  display: none;
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  z-index: 7;
+  transform: translateX(-50%);
+  gap: 10px;
+  pointer-events: auto;
+}
+#camp.playing #campSkills { display: flex }
+#campSkills button {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #b99255;
+  border-radius: 8px;
+  background: linear-gradient(#3a4849, #14252d 55%, #0c171e);
+  color: #ffe9ad;
+  box-shadow: 0 3px 10px #0009, inset 0 1px #ffffff22;
+  touch-action: none;
+}
+#campSkills button:disabled { cursor: default; opacity: .7 }
+#campSkills button:not(:disabled):hover { filter: brightness(1.12) }
+#campSkills button.cooling::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent var(--cool-sweep, 0deg),
+    #0a1318cc var(--cool-sweep, 0deg),
+    #0a1318cc 1turn
+  );
+  pointer-events: none;
+}
+#campSkills kbd {
+  position: absolute;
+  top: 3px;
+  left: 5px;
+  z-index: 2;
+  font: bold 10px system-ui;
+  color: #ffdf92;
+  text-shadow: 0 1px 2px #000;
+}
+#campSkills .glyph {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  font: bold 24px/1 system-ui;
+  color: #ffe2a0;
+  text-shadow: 0 1px 3px #000;
+}
+#campSkills .count {
+  position: absolute;
+  right: 4px;
+  bottom: 3px;
+  z-index: 2;
+  font: bold 10px/1 system-ui;
+  color: #fff5d6;
+  text-shadow: 0 1px 2px #000;
+}
+#campSkills button.cooling .glyph { opacity: .45 }
+body:has(#camp:not([hidden])) #toast { z-index: 8 }
 @media (pointer: coarse) {
   #fullscreen { display: none }
   #camp.playing :is(#touchPad, #jump, #trigger) {
@@ -2406,6 +2475,8 @@ body:has(#camp:not([hidden])) #toast { z-index: 7 }
   #camp.playing #trigger { bottom: 200px }
   #camp.playing #jump { right: calc(6% + 86px); bottom: 200px }
   #camp.playing #touchPad { left: 6%; bottom: 130px; font-size: 34px; width: 100px; height: 100px }
+  #camp.playing #campSkills { bottom: 120px; gap: 8px }
+  #campSkills button { width: 58px; height: 58px }
 }
 @media (max-height: 520px) {
   #miniLegend { display: none }
@@ -2419,6 +2490,8 @@ body:has(#camp:not([hidden])) #toast { z-index: 7 }
   #camp.playing #trigger { right: 5%; bottom: 160px }
   #camp.playing #jump { right: calc(5% + 70px); bottom: 160px }
   #camp.playing #touchPad { width: 84px; height: 84px; bottom: 100px }
+  #camp.playing #campSkills { bottom: 92px }
+  #campSkills button { width: 52px; height: 52px }
 }
 
 #openBook[hidden], #journal [hidden] { display: none }

@@ -1,6 +1,6 @@
 # Rifleman skills
 
-Proposal for a small Rifleman field kit. Not playable yet; nothing here changes the journal, saves or the first-time Timberwatch battle.
+Playable first pass of a small Rifleman field kit. It is available in Timberwatch, its practice run, Halyards and Ferry Bell. No catalog entries, skill points or save version were added; older saves receive the kit with default charges when restored. The branch-unlock idea in “Where it enters” remains an option if we decide to gate the kit later.
 
 A Rifleman should prepare ground and call the watch on a target whether the threat is an opposing Rifleman over a flag ring or a raider column on the road below. Two tools carry that idea without turning the rifle into another tower: a pressure-pan trip mine that throws a walker back, and a signal flare that marks a group. Both use the same controls and rules in pure first-person fighting and in tower-defense waves. Only the push and the reveal adapt to how the target moves.
 
@@ -58,17 +58,16 @@ The flare's raycast chooses where it lands like any other shot, but the burst it
 
 - Bind **Q** and **E** in first-person play and add both to the browser Keyboard Lock list. Add matching touch buttons beside the existing fire and jump controls. Presses are one-shot commands to the server, not part of the continuous movement/fire input.
 - Skills only run for a living Ranger while the battle is in play. Cooldowns are tick-based and deterministic, like hero skills.
-- Mirror the existing hero skill buttons: two slots, cooldown sweeps, charge pips for the mine and tooltips. Show a ground placement ring before planting a mine and a landing marker while aiming a flare. Dim the button when no valid surface is under the crosshair.
-- A pan is a small brass pan with a teal collar and a visible armed pulse; it should be findable rather than invisible. The flare has a short warm trail and burst light. Marked targets get a brass-and-teal beacon/outline and a matching minimap marker.
+- The HUD has two buttons matching the hero skill controls: cooldown sweeps, mine charge count and hover tooltips, with keyboard shortcuts Q/E and matching touch buttons. A ground placement/landing preview is left for later polish.
+- A pan is a small brass pan with a teal collar and a visible armed pulse. The flare has a short warm trail and burst light. Marked targets get a brass beacon over the model, a minimap ring and live minimap tracking.
 
 ## Where it enters
 
-Adding skills to the first-time Timberwatch battle would break the existing pacing: that fight currently teaches first-person movement, stances, cover and flag capture with one idea. Adding them directly to Halyards and Ferry Bell would similarly rewrite the shipped Last Light route. Follow the contributing guide instead:
+The first playable pass is available to every Rifleman in Timberwatch, its practice run, Halyards and Ferry Bell. That means first-time Timberwatch players now meet Q/E during the first flag fight, which bends the original one-idea pacing for that battle. If playtesting shows it is too much, gate the kit behind a new branch from Camp as originally proposed:
 
-1. **Prototype outside Journey.** Put the kit behind a practice/test switch in standalone Timberwatch and a short test road with both a flag ring and a marching column. Tune the two tools there without touching saves, the journal or the trunk.
-2. **Teach it in a new branch from Camp.** A Warden watch-post or gatehouse outing can find the kit and teach the mine on a flag approach, then the flare over a short defended road. Teach one tool before combining them.
-3. **Unlock for Riflemen after the find.** Once learned, the kit is available to Riflemen in practice and in modes that allow it, including later flag-and-column sites. The trunk (Sunken Road → Timberwatch → The last light) stays beatable without it, and the new branch requires no other branch's reward.
-4. **Lore hook.** Warden watch posts kept a brass pressure pan to wake a dark bend and a sealed pitch tube to signal the next tower. Both are old watchcraft copied into the pack, not modern explosives. Keep proposed journal and lore text in this note until the branch is playable.
+1. **Teach it in a new branch from Camp.** A Warden watch-post or gatehouse outing finds the kit and teaches the mine on a flag approach, then the flare over a short defended road. Teach one tool before combining them.
+2. **Unlock for Riflemen after the find.** The trunk (Sunken Road → Timberwatch → The last light) stays beatable without it, and the new branch requires no other branch's reward.
+3. **Lore hook.** Warden watch posts kept a brass pressure pan to wake a dark bend and a sealed pitch tube to signal the next tower. Both are old watchcraft copied into the pack, not modern explosives. Keep proposed journal and lore text in this note until a branch or discovery makes it playable in the story.
 
 ## Bots and multiplayer
 
@@ -105,4 +104,4 @@ Red and teal bots should have the same kit humans do, or a human on one team has
 - Does the kit still read as one Rifleman identity rather than two disconnected gadgets? The test is whether players use both tools for the same job: delay a push, then call the watch onto the delayed target.
 - Would a third skill earn its slot? A candidate is **X · Stand the Watch**: for 6s, nearby Riflemen fire faster and nearby teal towers fire faster, on a long cooldown. It works in both arenas, but it adds aura math and tower balance. Do not add it until the two-tool kit is stable and tests show a missing teamfight moment.
 
-**Status:** proposal only. Not in Journey, practice, saves or the journal. All numbers are starting hypotheses.
+**Status:** playable first pass in all current Rifleman scenes; no journal or catalog changes yet. All numbers remain tuning hypotheses.

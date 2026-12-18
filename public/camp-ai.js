@@ -1,6 +1,7 @@
 import { W, H } from './world.js'
 import { campOpen, topAt } from './voxel-world.js'
 import { rangerHeight, rifleRadius, flagOwner, radius, visible } from './camp-map.js'
+import { ensureRangerKit, botPlaceMine, botLaunchFlare } from './rifle-skills.js'
 
 const width = 2 * W
 const distance = (a, b) => Math.hypot(a.a - b.a, a.b - b.b)
@@ -54,36 +55,72 @@ function route(g, f, allies, flag, threat, retreat, hold) {
       if (d < best) { start = i; best = d }
     }
   }
-  const queue = [start], parent = new Int16Array(graph.length).fill(-1)
-  parent[start] = start
-  let goal = start, best = Infinity
-  for (let k = 0; k < queue.length; k++) {
-    const i = queue[k], p = point(i), walk = distance(f, p), range = distance(flag, p)
-    if (retreat && walk > 6) continue
-    if (retreat || range <= radius) {
-      if (threat) p.z = topAt(g, p.a, p.b, rifleRadius, rangerHeight + 2 / 32)
-      const exposed = threat && visible(g, p, threat)
-      const crowded = allies.some(u => distance(p, u) < 1.15)
-      const nearCover = graph[i].length < 8
-      let cost = walk + (crowded ? 4 : 0) - (nearCover ? 1 : 0)
-      if (retreat) {
-        cost += (exposed ? 15 : 0) - distance(p, threat) * 0.75
-      } else {
-        const flank = f.slot % 2 ? -1 : 1
-        cost += Math.abs(p.b - flag.b - flank * 1.4) * 0.65
-        if (exposed && (hold || f.cooldown > 8)) cost += 4
+  // An armed enemy pan is visible to the bot from five tiles with line of
+  // sight. Try a route around its trigger footprint, falling back to the
+  // direct route when no safe one reaches the flag.
+  const pans = (g.camp.mines ?? []).filter(m => m.team !== f.team && (m.arm ?? 0) <= 0 &&
+    distance(f, m) <= 5 && visible(g, f, { a: m.a, b: m.b, z: m.z ?? 0 }))
+  const panNear = p => pans.some(m => Math.hypot(p.a - m.a, p.b - m.b) < 1.05)
+  function solve(avoidPans) {
+    const queue = [start], parent = new Int16Array(graph.length).fill(-1)
+    parent[start] = start
+    let goal = start, best = Infinity, found = false
+    for (let k = 0; k < queue.length; k++) {
+      const i = queue[k], p = point(i), walk = distance(f, p), range = distance(flag, p)
+      if (retreat && walk > 6) continue
+      if (retreat || range <= radius) {
+        if (threat) p.z = topAt(g, p.a, p.b, rifleRadius, rangerHeight + 2 / 32)
+        const exposed = threat && visible(g, p, threat)
+        const crowded = allies.some(u => distance(p, u) < 1.15)
+        const nearCover = graph[i].length < 8
+        let cost = walk + (crowded ? 4 : 0) - (nearCover ? 1 : 0)
+        if (retreat) {
+          cost += (exposed ? 15 : 0) - distance(p, threat) * 0.75
+        } else {
+          const flank = f.slot % 2 ? -1 : 1
+          cost += Math.abs(p.b - flag.b - flank * 1.4) * 0.65
+          if (exposed && (hold || f.cooldown > 8)) cost += 4
+        }
+        if (cost < best) { goal = i; best = cost; found = true }
       }
-      if (cost < best) { goal = i; best = cost }
+      for (const next of graph[i]) {
+        if (parent[next] >= 0) continue
+        if (avoidPans && next !== start && panNear(point(next))) continue
+        parent[next] = i
+        queue.push(next)
+      }
     }
-    for (const next of graph[i]) if (parent[next] < 0) {
-      parent[next] = i
-      queue.push(next)
+    if (!found) return null
+    const path = []
+    for (let i = goal; i !== start; i = parent[i]) path.push(i)
+    if (distance(f, point(start)) > 0.6) path.push(start)
+    return path
+  }
+  return (pans.length && solve(true)) || solve(false) || []
+}
+
+// Bots use the same field kit as people, on simple visible triggers. They
+// never learn about hidden mines or unseen enemies.
+export function botSkills(g, fighters) {
+  const c = g.camp
+  if (!c || g.phase !== 'play') return
+  for (const f of fighters) {
+    if (f.player || f.type !== 'ranger' || !f.hp || f.respawn) continue
+    ensureRangerKit(f)
+    if (f.mineCharges > 0 && (c.time + f.slot * 17) % 90 === 0) {
+      const held = c.flags.find(flag => distance(f, flag) <= radius && flagOwner(flag) === f.team)
+      const pressed = !fighters.some(u => u.team !== f.team && u.hp && distance(f, u) < 3.5)
+      if (held && pressed) botPlaceMine(g, f)
+    }
+    if (f.flareCool <= 0 && (c.time + f.slot * 13) % 25 === 0) {
+      const targets = fighters.filter(u =>
+        u.hp && u.team !== f.team && distance(f, u) <= 12 && visible(g, f, u))
+      if (targets.length >= 2) {
+        const target = targets.reduce((a, b) => distance(f, a) <= distance(f, b) ? a : b)
+        botLaunchFlare(g, f, target.a, target.b)
+      }
     }
   }
-  const path = []
-  for (let i = goal; i !== start; i = parent[i]) path.push(i)
-  if (distance(f, point(start)) > 0.6) path.push(start)
-  return path
 }
 
 export function botMove(g, fighters, f) {

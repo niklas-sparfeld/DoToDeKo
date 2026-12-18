@@ -667,6 +667,10 @@ export function battlefield(canvas) {
         put(pixel,paint('#ffffff'),a-d*Math.sin(angle)+side*Math.cos(angle),base+0.08,
           b-d*Math.cos(angle)-side*Math.sin(angle),0.11,0.04,0.18).rotation.y = angle
       }
+      if (flagBattle(g) && !u.structure && u.task !== 'bearer' && (u.vulnTicks ?? 0) > 0) {
+        put(pixel, paint(0xffd166), a, base + 0.94, b, 0.085, 0.085, 0.085)
+        put(pixel, paint(0xfff4c7), a, base + 0.94, b, 0.04, 0.04, 0.04)
+      }
     }
     for (const actor of g.party) {
       if (!actor.active || actor.respawn || actor.type === 'ranger') continue

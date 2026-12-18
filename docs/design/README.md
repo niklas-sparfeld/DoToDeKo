@@ -5,11 +5,11 @@
 - [Tower defense competitor research](tower-defense-research.md) compares 27 games and collects ideas from whole campaigns to individual UI details. Start with the [playtest priorities](tower-defense-research.md#playtest-priorities) for a shortlist.
 - [Keep in world 1 and resource abundance](keep-in-world-1.md) explores carrying leaks back through earlier defenses and balancing the growing economy.
 - [Watch trades](watch-trades.md) explores how builders could cooperate on a maze while keeping ordinary plans available to everyone.
-- [Rifleman skills](rifleman-skills.md) proposes a two-tool field kit (trip mine and watch flare) that works in both first-person flag duels and against tower-defense waves, with placement, bot, balance and rollout questions.
 
 ## Playable designs and their history
 
 - [Voxel-authoritative collision and projectiles](voxel-collision.md) covers playable Rifleman collision and sight against terrain, trees, towers, cover and lane landmarks, overhead navigation and placement, and planned combat work.
+- [Rifleman skills](rifleman-skills.md) covers the playable two-tool field kit (Trip Mine and Watch Flare) for first-person flag duels and against tower-defense waves, with balance, bot and gating questions.
 - [Exploration and hidden forest trails](exploration.md) records the first playable pass on forest paths and caches.
 - [Inventory and ground items](inventory.md) records the 2×2 per-hero inventory, drag-and-drop ground piles/handover, 3D ground-item presentation and active/consumable hooks.
 - [The last light](last-light.md) covers the route beyond Timberwatch and ideas for what comes next.

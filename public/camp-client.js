@@ -3,6 +3,7 @@ import { drawCampMinimap, teamColors } from './camp-minimap.js'
 import { pingColor } from './ping.js'
 import { H, WOODS, worldCell } from './world.js'
 import { raycast } from './voxel-world.js'
+import { RIFLE_SKILLS } from './rifle-skills.js'
 
 const $ = id => document.getElementById(id)
 const names = ['Teal', 'Red']
@@ -11,7 +12,7 @@ const clamp = n => Math.max(-1, Math.min(1, n))
 // Game keys captured by the Keyboard Lock API while in JS fullscreen (Chromium).
 // Escape is deliberately left unlocked so users can always leave pointer lock/fullscreen.
 const lockedKeys = [
-  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyC', 'KeyF', 'KeyH', 'Space', 'Tab',
+  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyC', 'KeyF', 'KeyH', 'KeyQ', 'KeyE', 'Space', 'Tab',
   'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
 ]
 
@@ -19,6 +20,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
   const panel = $('camp'), canvas = $('woods'), keys = new Set()
   const minimap = $('mini'), legend = $('miniLegend'), hitmark = $('hitmark')
   const fullButton = $('fullscreen'), pingButton = $('ping'), reticle = $('reticle')
+  const skillButtons = [$('skillMine'), $('skillFlare')]
   const objectivePanel = $('objectives')
   const markers = flags.map(flag => {
     const marker = document.createElement('div')
@@ -66,6 +68,45 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     if (pingArmed) {
       pingArmed = false
       syncPingUi()
+    }
+  }
+  function castSkill(slot) {
+    if (!playing() || app.g.phase !== 'play' || !me) return
+    if (slot === 0 && !((me.mineCharges ?? 0) > 0)) return
+    if (slot === 1 && (me.flareCool ?? 0) > 0) return
+    send('rangerSkill', null, { slot, yaw, pitch })
+  }
+  for (const [slot, button] of skillButtons.entries()) {
+    if (button) button.onclick = e => {
+      e.preventDefault()
+      castSkill(slot)
+    }
+  }
+  function updateSkills() {
+    const active = playing() && app.g.phase === 'play'
+    const mine = skillButtons[0], flare = skillButtons[1]
+    if (mine) {
+      const charges = me?.mineCharges ?? 0, cool = me?.mineCool ?? 0
+      const max = RIFLE_SKILLS.mine.charges
+      const cooling = charges < max && cool > 0
+      const sweep = cooling ? (1 - Math.min(1, cool / RIFLE_SKILLS.mine.recharge)) * 360 : 360
+      mine.disabled = !active || charges <= 0
+      mine.classList.toggle('cooling', cooling)
+      mine.style.setProperty('--cool-sweep', sweep.toFixed(1) + 'deg')
+      const count = mine.querySelector('.count')
+      if (count) count.textContent = charges > 0 ? charges + '/' + max : cooling ? Math.ceil(cool / 20) + 's' : '0/' + max
+      mine.title = RIFLE_SKILLS.mine.name + ' (Q) · ' + charges + '/' + max + ' charges' +
+        (cooling ? ' · next in ' + Math.ceil(cool / 20) + 's' : '')
+    }
+    if (flare) {
+      const cool = me?.flareCool ?? 0, cooling = cool > 0
+      const sweep = cooling ? (1 - Math.min(1, cool / RIFLE_SKILLS.flare.cooldown)) * 360 : 360
+      flare.disabled = !active || cooling
+      flare.classList.toggle('cooling', cooling)
+      flare.style.setProperty('--cool-sweep', sweep.toFixed(1) + 'deg')
+      const count = flare.querySelector('.count')
+      if (count) count.textContent = cooling ? Math.ceil(cool / 20) + 's' : ''
+      flare.title = RIFLE_SKILLS.flare.name + ' (E)' + (cooling ? ' · ' + Math.ceil(cool / 20) + 's' : '')
     }
   }
   function unlockKeyboard() {
@@ -134,6 +175,11 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     if (e.altKey && !e.ctrlKey && e.code === 'KeyF') {
       e.preventDefault()
       if (!e.repeat) togglePing()
+      return
+    }
+    if (!e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat && (e.code === 'KeyQ' || e.code === 'KeyE')) {
+      e.preventDefault()
+      castSkill(e.code === 'KeyQ' ? 0 : 1)
       return
     }
     if (e.code === 'KeyR' && !e.repeat) {
@@ -259,6 +305,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     $('campCard').hidden = !over
     $('reticle').hidden = !playing()
     $('reticle').textContent = '+'
+    updateSkills()
     const team = me?.team ?? 0
     if (legend) {
       legend.style.setProperty('--team-color', teamColors[team])

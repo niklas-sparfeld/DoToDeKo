@@ -10,6 +10,7 @@ import {
 import { availableCharacters, isHeroChoice, heroesAvailable, towerLimit, levelLimit, pending, ruinTile } from './expedition.js'
 import { blockedSite, lightReady } from './light.js'
 import { campAction, newCamp, rifleInput } from './camp.js'
+import { rangerSkill, resetRangerKit, clearPlayerRangerSkills } from './rifle-skills.js'
 import { characterDamage, near } from './combat.js'
 import {
   W, H, x, y, cell, worldCell, fieldCell, fieldTile, position, sectorStart, sectorEnd, specialAt, buildableAt, laneAt,
@@ -44,16 +45,19 @@ function deploy(g, player, type) {
   // starts the respawn wait when the new character is selected.
   const wasDown = h.respawn < 0
   const switching = alive
+  const wasRanger = h.type === 'ranger'
   if (switching) {
     halt(h)
     h.hp = 0
   }
+  if (type !== 'ranger' && wasRanger) clearPlayerRangerSkills(g, player)
   h.orders = []
   h.type = type
   if (type === 'ranger') {
     delete h.inventory
     delete h.itemCool
     Object.assign(h, { team: 0, slot: player, z: 0, vz: 0, yaw: -Math.PI / 2, pitch: 0, input: null, cooldown: 0 })
+    if (!wasRanger) resetRangerKit(h)
   } else {
     delete h.z
     delete h.team
@@ -223,7 +227,7 @@ function travelToGate(g, offset) {
 
 export function act(
   g,
-  { kind, mode, input, i, selection, type = 0, a, b, id, slot = 0, to, target, queue = false, nearest = false, paused, self: selfCast = false },
+  { kind, mode, input, i, selection, type = 0, a, b, id, slot = 0, to, target, queue = false, nearest = false, paused, self: selfCast = false, yaw, pitch },
   _role,
   player,
 ) {
@@ -285,7 +289,7 @@ export function act(
       } else g.camp = newCamp(g)
       return
     }
-    return campAction(g, player, kind, type, input)
+    return campAction(g, player, kind, type, input, slot, yaw, pitch)
   }
   if (g.phase === 'lost') {
     if (kind !== 'reset') return 'Round over'
@@ -296,6 +300,7 @@ export function act(
   if (kind === 'deploy') return deploy(g, player, type)
   if (!h) return 'Deploy first'
   if (h.type === 'ranger' && kind !== 'redeploy') {
+    if (kind === 'rangerSkill') return rangerSkill(g, h, slot, yaw, pitch)
     if (kind !== 'campInput') return 'Rifleman controls only'
     if (h.respawn) return 'Deploy first'
     return rifleInput(h, input, g.light.time ?? 0)

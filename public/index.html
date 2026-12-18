@@ -142,7 +142,7 @@
       On the Sunken Road, escort teal creeps past the red towers. Break the towers in order, then destroy
       the red nexus to advance. Enemy deaths there grant shared gold; each siege pays full bounty up to a budget, then extra bounty is scaled down.
       Builders can use two gold pads and click damaged friendly structures to repair them for 5 gold.
-      After the siege, deploy as a Rifleman at Timberwatch; the flag battle starts when the first Rifleman deploys. Move with WASD, hold C (or Ctrl) to crouch and Shift to walk slowly (both steady your aim), jump onto buildings with Space, aim with the mouse or arrows and fire with left click or F. Escape releases the mouse. Clicking the battlefield or Fullscreen enters browser game mode (fullscreen, mouse capture and keyboard lock where supported). Press H to return to deployment. Hold flags A, B and C for one point per second each. First to 60 wins. Red also wins by fully capturing every flag. Only Riflemen capture flags here, at the timber yard and at the ferry. Use R to start a wave or siege in first person. Respawn in two seconds. The minimap shows teammates, enemies spotted by your team, recent deaths (×) and lost contact (?) at an enemy's last known position.
+      After the siege, deploy as a Rifleman at Timberwatch; the flag battle starts when the first Rifleman deploys. Move with WASD, hold C (or Ctrl) to crouch and Shift to walk slowly (both steady your aim), jump onto buildings with Space, aim with the mouse or arrows and fire with left click or F. Press Q to plant a Trip Mine (20 damage and a two-tile push; two charges, 12-second recharge) and E to throw a Watch Flare at the ground under the crosshair (marks enemies for six seconds, +20% damage taken, 18-second cooldown). Both also affect road and lane creeps in The last light. Escape releases the mouse. Clicking the battlefield or Fullscreen enters browser game mode (fullscreen, mouse capture and keyboard lock where supported). Press H to return to deployment. Hold flags A, B and C for one point per second each. First to 60 wins. Red also wins by fully capturing every flag. Only Riflemen capture flags here, at the timber yard and at the ferry. Use R to start a wave or siege in first person. Respawn in two seconds. The minimap shows teammates, enemies spotted by your team, recent deaths (×) and lost contact (?) at an enemy's last known position.
       Pan across the world and right-click anywhere to walk there. The minimap shows your whole current world; click or drag it to look around, scroll to zoom, middle-drag to rotate and tilt, or double-click to reset. Scroll out past the whole world to zoom into the voxel overview of the journey and scroll back in to return. Drag the strip above
       the minimap to look across the journey. The teal dot marks your position. Space follows you.
       Press Alt+F or the Ping button, then click the map or minimap to pulse a flag for your team for a few seconds; each player has their own ping colour. Pings stay visible when zoomed into the overview map, and in Timberwatch press Alt+F then click while aiming to ping on the ground in first person.
@@ -336,6 +336,14 @@
     <div id="touchPad">✥</div>
     <button id="jump">Jump</button>
     <button id="trigger">Fire</button>
+    <div id="campSkills" aria-label="Rifleman skills">
+      <button id="skillMine" type="button" title="Q · Trip Mine — 20 damage and a 2-tile push" aria-label="Trip Mine (Q)">
+        <kbd>Q</kbd><span class="glyph">◉</span><span class="count">2/2</span>
+      </button>
+      <button id="skillFlare" type="button" title="E · Watch Flare — mark enemies for +20% damage" aria-label="Watch Flare (E)">
+        <kbd>E</kbd><span class="glyph">✦</span><span class="count"></span>
+      </button>
+    </div>
   </section>
   <!-- The server injects a versioned import map here. -->
   <script type="module" src="/client.js"></script>
