@@ -108,6 +108,8 @@ function drawCanopyBox(tile, hu, hv, ou, ov, z0, z1, top, sideV, sideU, project)
   c.fill()
 }
 
+// Hidden wild tiles read as an uneven, low treetop canopy. Tall single-height
+// columns merge into giant black slabs over the forest bands.
 function drawFog(g, view, z, project, elev) {
   const hidden = hiddenTiles(g)
   if (!hidden.length) return
