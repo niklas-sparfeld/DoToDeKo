@@ -4,11 +4,11 @@ import { weaponEffects } from './effects.js'
 import { hearths, flagBattle } from './light.js'
 import { ruinGeometry, ruinMaterial } from './ruins.js'
 import { ruinFootprint } from './expedition.js'
-import { clearing, rangerView } from './camp-scene.js'
+import { clearing, yardCamp, rangerView } from './camp-scene.js'
 import { landscape, lightTrails, nightMist, trailTerrain, turf } from './land.js'
 import {
   elevationAt, cell, regionX, sectorWidth, areaAt, sectorOf, localTile,
-  modelScale,
+  forestMargin, modelScale,
   W,
   START,
   x,
@@ -193,6 +193,7 @@ export function battlefield(canvas) {
     for (const depth of depths) {
       const area = sectorArea(g, depth)
       const mapDepth = sectorMapDepth(g, depth)
+      const width = sectorWidth(g, depth)
       let group = terrainGroups.get(depth)
       if (!group) {
         group = new T.Group()
@@ -212,13 +213,13 @@ export function battlefield(canvas) {
           if (!offset) mesh.scale.setScalar(0.5)
           mesh.castShadow = mesh.receiveShadow = true
         }
-        const width = sectorWidth(g, depth)
         for (const batch of batches) {
           const geometry = batch.geometry()
           fixed(group, geometry)
           if (width > W) fixed(group, geometry, W)
         }
         if (area === 'camp') fixed(group, clearing(width))
+        if (area === 'forest' && g.routeVersion && mapDepth === 7) fixed(group, yardCamp())
         group.portal = portal && fixed(group, portal.geometry())
         if (sides) {
           const banks = sides.geometry()
@@ -231,7 +232,7 @@ export function battlefield(canvas) {
       }
       if (g.mode === 'journey') group.position.x = regionX(depth, g.frontier, g)
       const explored = g.exploration?.explored?.[mapDepth] ?? ''
-      if (area === 'forest' && group.explored !== explored) {
+      if (forestMargin(g, mapDepth) && group.explored !== explored) {
         if (!group.trails) {
           const trails = trailTerrain(g, mapDepth)
           if (trails.vertices.length) group.trails = fixed(group, trails.geometry(), 0, 0, woodland)
@@ -267,12 +268,12 @@ export function battlefield(canvas) {
         }
         group.ghostLayout = ghostLayout
       }
-      if (area === 'ruins' || area === 'camp') continue
       const localTowers = towers.map(t => ({ i: localIndex(g, t.i, depth) }))
-      const key = localTowers.map(t => t.i).join()
+      const key = localTowers.map(t => t.i).join() + (width > W ? '/wide' : '')
       if (group.turf?.name !== key) {
         if (group.turf) {
           group.turf.removeFromParent()
+          group.turfWide?.removeFromParent()
           group.turf.geometry.dispose()
         }
         const { mesh, ground, lines } = turf(localTowers, area, g.seed, mapDepth, g.savedLanes?.[mapDepth], g.routeVersion)
@@ -280,8 +281,10 @@ export function battlefield(canvas) {
         group.grid.geometry.dispose()
         group.grid.geometry = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(lines, 3))
         group.turf = fixed(group, mesh.geometry())
+        if (width > W) group.turfWide = fixed(group, mesh.geometry(), W)
         group.turf.name = key
         group.turf.castShadow = false
+        if (group.turfWide) group.turfWide.castShadow = false
       }
     }
     for (const [depth, group] of terrainGroups) {
@@ -503,6 +506,14 @@ export function battlefield(canvas) {
       if (s.name === 'Winch') {
         for (const side of [-1,1]) block(iron,s.a+side*0.52,base+0.4,s.b,0.2,0.85,0.5)
         block(brass,s.a,base+0.62,s.b,1.3,0.46,0.46)
+      }
+    }
+    if (g.routeVersion && terrainGroups.has(7)) {
+      const off = regionX(7, g.frontier, g)
+      for (const [a, b] of yardFires) for (let i = 0; i < 6; i++) {
+        const h = 0.22 + 0.16 * Math.sin(time * 8 + i * 11)
+        block(i % 2 ? '#ff7822' : '#ffdc51', off + a + Math.sin(i * 2.1) * 0.12, 0.18 + h / 2,
+          b + Math.cos(i * 1.7) * 0.12, 0.11, h, 0.11)
       }
     }
     if (!l.pins) return

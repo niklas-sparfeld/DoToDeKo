@@ -1,5 +1,5 @@
 import { rules, currentWave } from './config.js'
-import { lightReady, hearths, yardTarget } from './light.js'
+import { lightReady, hearths, yardTarget, poweredSignals, signalBoost } from './light.js'
 import { regionX, x, y, position, elevationAt, cell } from './world.js'
 import { radius, capture } from './camp-map.js'
 
@@ -27,12 +27,17 @@ export function lightHud(g, start, phase, count, threats) {
     hint = g.outing ? roads[g.outing][1] + ' · Expedition preview' : home ? 'Scout both roads before setting out.' : 'The chains have fallen · J to read the final page'
   } else if (g.depth === 6) {
     const officer = g.units.find(u => u.task === 'officer')
-    hint = officer ? 'Striped officer · ' + (officer.lift ? 'Bypass in ' + seconds(120 - officer.lift) : 'Intercept at the winch')
+    hint = officer ? 'Striped officer · ' + (officer.warded ? 'Shielded to the winch'
+        : officer.lift ? 'Bypass in ' + seconds(120 - officer.lift) : 'Ping or strike at the winch')
       : plan ? ['12 runners · Frost slows groups for Ember', 'Officer only · Stun to reset the winch', '18 runners + north officer', '18 runners + south officer'][g.wave] : l.notice || hint
   } else if (g.depth === 7) {
     if (plan) count.textContent = ['8 guards', '16 runners', 'Mixed column', 'Two columns'][g.wave]
     const target = plan ? yardTarget(l)?.name : l.target
-    hint = target && t <= 160 ? 'Red Rifleman → ' + target + ' in ' + seconds(160 - t) : 'Only Riflemen raise flags · Lose all three and the yard falls'
+    const held = poweredSignals(g), boost = Math.round(signalBoost * 100)
+    const signals = held ? 'Signals ' + held + '/3 · +' + held * boost + '% tower damage'
+      : 'Raise a flag in a camp for +' + boost + '% tower damage'
+    hint = target && t <= 160 ? signals + ' · Red Rifleman → ' + target + ' in ' + seconds(160 - t)
+      : signals + ' · Only Riflemen raise flags · Lose all three and the yard falls'
   } else if (g.depth === 8) {
     count.textContent = 'Crew at flag in ' + crewTime(t)
     hint = 'Stop red taking the ferry flag · Destroy the red nexus'
@@ -169,12 +174,13 @@ export function drawLight(c, g, view, ring, z) {
       rope(s.a,s.b,l.pins ? 19 : 22,10,red,false)
     }
     let suffix = s.progress == null ? '' : ' · ' + Math.round(Math.abs(s.progress)*100/capture) + '%'
+    if (g.depth === 7 && s.powered) suffix += ' · +' + Math.round(signalBoost * 100) + '%'
     if (g.depth === 8) suffix += ' · ' + crewTime(g.phase === 'plan' ? 0 : g.tick - g.waveStart)
     label(s.a,s.b,s.name + suffix,color)
   }
   for (const u of [...g.units,...g.allies]) {
     const [a,b] = position(u,g.width)
-    if (u.task === 'officer') label(a,b,u.lift ? seconds(120-u.lift) : 'Officer',red)
+    if (u.task === 'officer') label(a,b,u.warded ? 'Shielded officer' : u.lift ? seconds(120-u.lift) : 'Officer',red)
     if (u.task === 'bearer') label(a,b,'→ '+u.goal,red)
     if (u.task === 'pin') label(a,b,'◆'.repeat(u.hp))
     if (u.crew) label(a,b,'Gun crew',teal)

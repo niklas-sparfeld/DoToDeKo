@@ -1,4 +1,4 @@
-import { cell, treeAt, elevationAt, areaOf, regionX, sectorOf, W } from './world.js'
+import { cell, treeAt, elevationAt, areaOf, regionX, sectorOf, yardHeight, W } from './world.js'
 import { deckHeight, structure } from './config.js'
 
 export const radius = 2.4, target = 1200, capture = 60, respawnTicks = 40
@@ -39,10 +39,29 @@ export function campHeight(a, b) {
   return 0
 }
 
+// Tiles levelled by the camp road, flag rings, fires and cover. The camp
+// terrain is duplicated across both 31-tile blocks, so either copy being
+// cleared levels both copies of that tile column.
+export function campClearing(a, b) {
+  const road = Math.round(10 + 3 * Math.sin((a - 30.5) / 9))
+  if (Math.abs(b - road) <= 0.6) return true
+  if (flags.some(f => Math.hypot(a - f.a, b - f.b) <= 3.35)) return true
+  if (fires.some(([fa, fb]) => Math.hypot(a - fa, b - fb) <= 0.75)) return true
+  return cover.some(o => Math.abs(a - o.a) <= o.w / 2 && Math.abs(b - o.b) <= o.d / 2)
+}
+export function campFlatTile(col, row) {
+  return campClearing(col, row) || campClearing(col + W, row)
+}
+
 export function surface(g, a, b) {
   const i = cell(a, b, g.width)
   if (i == null || treeAt(g, i)) return Infinity
-  if (areaOf(g, i) === 'camp') return campHeight(a - regionX(sectorOf(g, i), g.frontier, g), b)
+  const localA = a - regionX(sectorOf(g, i), g.frontier ?? 1, g)
+  if (areaOf(g, i) === 'camp') return campHeight(localA, b)
+  if (g.routeVersion && g.mode === 'journey' && areaOf(g, i) === 'forest' && sectorOf(g, i) === 7) {
+    const cover = yardHeight(localA, b)
+    if (cover) return cover
+  }
   const base = elevationAt(g, i)
   const t = g.towers.find(t => t.i === i)
   if (t) {

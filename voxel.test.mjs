@@ -12,6 +12,7 @@ import { weaponEffects } from './public/effects.js'
 import { ruinFootprint, ruinSite } from './public/expedition.js'
 import { ruinGeometry } from './public/ruins.js'
 import { landscape, lightTrails, nightMist, sunkenEarth, trailTerrain, turf } from './public/land.js'
+import { campFlatTile } from './public/camp-map.js'
 import { Batch, body, paint, tower, unit } from './public/voxels.js'
 import { rules, deckHeight } from './public/config.js'
 import { surroundingWoods } from './public/mapart.js'
@@ -171,6 +172,50 @@ test('open meadow has fine voxel steps, elevated special tiles, and level tower 
   assert.equal(cleared.ground(11, 8), ground(11, 8))
 })
 
+test('camp, Sunken Road and outer trails reuse themed organic ground', () => {
+  const camp = turf([], 'camp', 42, 1)
+  let campHigh = 0, campMax = 0
+  for (let a = 0; a < W; a += 0.25)
+    for (let b = 0; b < H; b += 0.25) {
+      const h = camp.ground(a, b) * unit
+      campMax = Math.max(campMax, h)
+      if (h > 0.5) campHigh++
+    }
+  assert.ok(campHigh > 0, 'camp ground is not sterile flat')
+  assert.ok(campMax <= 2, 'camp stays calmer than wild hills')
+  assert.ok(campFlatTile(10, 5))
+  assert.equal(camp.ground(10, 5), 0, 'camp cover tiles stay levelled')
+
+  const ruins = turf([], 'ruins', 42, 1)
+  let ruinHigh = 0, ruinMax = 0
+  for (let a = 0; a < W; a += 0.25)
+    for (let b = 0; b < H; b += 0.25) {
+      const h = ruins.ground(a, b) * unit
+      ruinMax = Math.max(ruinMax, h)
+      if (h > 0.5) ruinHigh++
+    }
+  assert.ok(ruinHigh > 0, 'Sunken Road forest floor has hummocks')
+  assert.ok(ruinMax <= 3)
+  for (let a = 1; a < W; a += 2) assert.equal(ruins.ground(a, 10), 0, 'timber track stays level')
+
+  const g = fresh('forest', 1, 42)
+  const map = sectorMap(42, 'forest', 1)
+  const trails = trailTerrain(g, 1)
+  let trailRelief = false
+  for (let k = 0; k < map.explore.tree.length && !trailRelief; k++) {
+    if (map.explore.tree[k]) continue
+    const i = W * H + k, col = x(i), row = y(i)
+    for (let v = 0; v < trails.vertices.length; v += 3) {
+      if (trails.normals[v + 1] !== 1) continue
+      if (Math.floor(trails.vertices[v] + 0.5) !== col ||
+          Math.floor(trails.vertices[v + 2] + 0.5) !== row) continue
+      const h = trails.vertices[v + 1] * unit
+      if (h > 0.5 && h <= 4) { trailRelief = true; break }
+    }
+  }
+  assert.ok(trailRelief, 'explorable forest bands rise with organic ground')
+})
+
 test('non-Journey render depth matches the sector depth simulated by the run', () => {
   const g = fresh('ruins', 1, 123)
   g.countdown = 1
@@ -220,8 +265,11 @@ test('outer woods fade to the background on all four sides, with removable end c
 
 test('Sunken Road pines continue beyond the playable ground into the mist', () => {
   const { sides, ends } = landscape('ruins', 1, 42)
-  for (const batch of [sides, ...ends])
+  assert.equal(sides, null)
+  for (const batch of ends)
     assert.ok(batch.vertices.some((v, i) => i % 3 === 1 && v > 3))
+  const trails = trailTerrain(fresh('ruins', 1, 42), 1)
+  assert.ok(trails.vertices.some((v, i) => i % 3 === 1 && v > 3))
 })
 
 test('Sunken Road is a timber track through forest floor, not stone paving', () => {
@@ -257,7 +305,7 @@ test('discovery courtyards use adjacent woodland outside hidden trails and keep 
       assert.ok(!map.tree[i+1] || !map.tree[i+W])
       for (const tile of tiles) {
         assert.ok(map.tree[tile])
-        assert.ok((!map.explore || (y(tile) >= 5 && y(tile) < H - 5)) && !map.lane?.[tile])
+        assert.ok((!map.explore || map.area !== 'forest' || (y(tile) >= 5 && y(tile) < H - 5)) && !map.lane?.[tile])
       }
     }
     assert.deepEqual(ruinFootprint(g, 4), [])

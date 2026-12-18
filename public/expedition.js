@@ -67,8 +67,9 @@ export function ruinFootprint(g, depth) {
   const map = sectorMap(g.seed, areaAt(depth, g), depth, g.savedLanes?.[depth], g.routeVersion)
   if (sites.has(map)) return sites.get(map)
   const tree = map.tree
-  // Preserve the original courtyard search area on seeded saves.
-  const reserved = i => map.explore && (y(i) < 5 || y(i) >= H - 5)
+  // Forest trailheads cut into the inner edge groves. Ravine trails only
+  // carve their own outer bands, so their seeded groves stay usable.
+  const reserved = i => map.explore && map.area === 'forest' && (y(i) < 5 || y(i) >= H - 5)
   let best = [], score = Infinity
   for (let row = 1; row < H - 1; row++) for (let col = 1; col < W - 1; col++) {
     const i = row * W + col

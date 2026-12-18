@@ -405,6 +405,7 @@ export function attackError(g, id) {
   const target = g.units.find(u => u.id === id)
   if (!Number.isInteger(id) || !target) return 'Target gone'
   if (target.locked) return 'Destroy the outer tower first'
+  if (target.warded) return 'Shielded until the winch'
 }
 
 function castError(h, slot) {
@@ -496,7 +497,7 @@ function pullTarget(g, u, point, tiles) {
 function applyHits(g, h, spell, hits, center) {
   const bonus = item(h)
   for (const u of hits) {
-    if (u.task === 'pin' || u.locked || !(u.hp > 0)) continue
+    if (u.task === 'pin' || u.locked || u.warded || !(u.hp > 0)) continue
     if (spell.attack || spell.magic) characterDamage(g, h, u, spell, bonus)
     if (!(u.hp > 0)) continue
     if (!u.structure) {

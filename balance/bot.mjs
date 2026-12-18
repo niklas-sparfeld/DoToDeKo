@@ -303,7 +303,7 @@ function equipItem(g, seat, h, policy) {
 }
 
 function heroTarget(g, h, policy) {
-  let alive = g.units.filter((u) => u.hp > 0 && !u.locked)
+  let alive = g.units.filter((u) => u.hp > 0 && !u.locked && !u.warded)
   if (!alive.length) return null
   if (policy.companions) {
     const ping = g.pings?.at(-1)
@@ -314,6 +314,10 @@ function heroTarget(g, h, policy) {
       })
       if (nearby) return nearby
     }
+    // Companions defend the road by default. Objective patrols need a ping,
+    // but a lone patrol with no raiders left is still an enemy to stop.
+    const raiders = alive.filter(u => !u.task)
+    if (raiders.length) alive = raiders
     const covered = new Set(g.party.filter(p => p !== h && !p.respawn).map(p => p.target))
     const free = alive.filter(u => !covered.has(u.id))
     if (free.length) alive = free
@@ -353,7 +357,7 @@ function tryCast(g, seat, h, target, policy) {
     if (spell.shape === 'self') {
       const damaged = (spell.attack ?? 0) + (spell.magic ?? 0) > 0
       const nearby = g.units.some((u) => {
-        if (!(u.hp > 0) || u.locked) return false
+        if (!(u.hp > 0) || u.locked || u.warded) return false
         const [ua, ub] = position(u, g.width)
         return distance(ha, hb, ua, ub) <= (damaged ? spell.radius - 0.15 : spell.radius + 1.5)
       })

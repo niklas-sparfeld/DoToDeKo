@@ -53,7 +53,10 @@ function roundedBox(a, b, w, h, r) {
 function terrainColor(g, i) {
   if (treeAt(g, i)) return wooded
   const area = areaOf(g, i)
-  if (area === 'ruins') return ruinsEarth
+  if (area === 'ruins') {
+    const row = y(i, g.width)
+    return row < 0 || row >= H ? meadow : ruinsEarth
+  }
   if (area === 'ravine' && laneAt(g, i)) return ravineClay
   return meadow
 }
@@ -276,9 +279,10 @@ export function minimap(canvas, g, focus = null, view = null) {
     c.fill()
   }
   if (extra) {
-    const map = sectorMap(g.seed, region.area, region.depth, undefined, g.routeVersion)
-    for (const { entrance } of map.explore.sites)
-      markerDiamond(...t.point(region.x + x(entrance), y(entrance)), gold, 3)
+    const map = sectorMap(g.seed, region.area, region.depth, g.savedLanes?.[region.depth], g.routeVersion)
+    if (map.explore)
+      for (const { entrance } of map.explore.sites)
+        markerDiamond(...t.point(region.x + x(entrance), y(entrance)), gold, 3)
   }
   drawMinimapMarkers(g, t)
 }
@@ -789,14 +793,17 @@ function renderVoxelMap(g, t, plans, cacheCtx, width, height) {
       color = shade(area === 'ruins' ? '#5c6042' : '#50653b', tone)
       style = 'wooded'
     } else if (area === 'ruins') {
-      if (v === 10) {
+      if (v < 0 || v >= H) {
+        color = shade('#6d8b45', tone)
+        style = 'meadow'
+      } else if (v === 10) {
         color = shade(PLANK_COLORS[(u + (h & 1)) % PLANK_COLORS.length], tone)
       } else if (v >= 8 && v <= 12) {
         color = shade(TRACK_COLORS[(h >>> 4) % TRACK_COLORS.length], tone)
       } else {
         color = shade('#8f6e4a', tone)
       }
-      style = 'ruins'
+      style = style === 'meadow' ? style : 'ruins'
     } else if (area === 'camp') {
       const rx = regionX(sectorOfTile(g, i), g.frontier, g)
       const localCol = u - rx
@@ -898,9 +905,10 @@ function renderVoxelMap(g, t, plans, cacheCtx, width, height) {
   const add = (u, v, e, kind, data) => objects.push({ u, v, e, kind, ...data })
   for (const region of regions) {
     if (forestMargin(g, region.depth)) {
-      const map = sectorMap(g.seed, region.area, region.depth, undefined, g.routeVersion)
-      for (const { entrance } of map.explore.sites)
-        add(region.x + x(entrance), y(entrance), 0, 'lantern')
+      const map = sectorMap(g.seed, region.area, region.depth, g.savedLanes?.[region.depth], g.routeVersion)
+      if (map.explore)
+        for (const { entrance } of map.explore.sites)
+          add(region.x + x(entrance), y(entrance), 0, 'lantern')
     }
     if (region.area !== 'camp') {
       const keepTile = 10 * cols + region.x + region.width - 1

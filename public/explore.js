@@ -1,6 +1,6 @@
 import { rules, buffTotal } from './config.js'
 import {
-  W, H, FIELD_H, WOODS, fieldCell, fieldTile, localTree, regionX, x, y, localTile, depthAt, areaOf, areaAt, sectorMap, mapAt, hashSeed, seededRandom,
+  W, H, FIELD_H, WOODS, fieldCell, fieldTile, localTree, regionX, x, y, localTile, depthAt, areaAt, sectorMap, mapAt, hashSeed, seededRandom,
 } from './world.js'
 
 const TILES = W * FIELD_H
@@ -191,8 +191,6 @@ export function updateExploration(g) {
   for (const h of g.party) {
     if (!h.active || h.respawn || h.i == null || h.hp <= 0) continue
     if (!fieldTile(g, h.i)) continue
-    const area = areaOf(g, h.i)
-    if (area !== 'forest') continue
     const depth = depthAt(g, h.i)
     const map = mapAt(g, h.i)
     if (!map.explore) continue

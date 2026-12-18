@@ -18,12 +18,17 @@ the lane and keep that the choice feels like an investment.
 
 ## Playable rules
 
-- Each ordinary forest sector generates two trails deterministically from the
-  run seed, one north and one south. They start near the winding bypasses and
-  end in a hidden glade near the far edge of the sector.
-- The wild bands (top and bottom five rows of a forest sector) are under fog
-  until active party members or nearby towers reveal them. The mini-map,
-  voxel overview and battlefield hide unrevealed tiles.
+- Each ordinary wooded sector grows two trails deterministically from the run
+  seed, one north and one south. This includes Mosswood Pass and later forest
+  sectors, the Old Foundry (later ravine sectors) and the Sunken Road. The
+  opening Ravine, Timberwatch and the scripted Last Light sites stay without
+  side trails so the mechanic still arrives after the early lessons.
+- The trails start at a break in the treeline connected to the keep and end in
+  a hidden glade near the far edge of the sector. Forest trailheads near the
+  winding bypasses are kept clear as before.
+- The wild bands (top and bottom ten rows outside the visible board) are under
+  fog until active party members reveal them. The mini-map, voxel overview and
+  battlefield hide unrevealed tiles.
 - Walking into a glade opens one surprise cache. There is no reward modal and
   no frontier announcement; a small toast reports what was found.
 - Caches contain a permanent team buff, an equipable item, or a common lesser
@@ -46,7 +51,8 @@ about timing and attention, not another mandatory fight.
 
 ## Code touchpoints
 
-- `public/world.js`: deterministic trail/glade carving and the wild fog mask.
+- `public/world.js`: deterministic trail/glade carving, which wooded sectors
+  carry side trails, and the wild fog mask.
 - `public/explore.js`: fog bitsets, vision reveals, cache selection, buffs and
   item unlocking, legacy relic migration.
 - `public/sim.js`: one exploration update per tick after walking.

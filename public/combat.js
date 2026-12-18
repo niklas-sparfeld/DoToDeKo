@@ -12,7 +12,7 @@ export function absorb(target, amount) {
 }
 // Armor and resistance are percentages. Equipment augments matching damage only.
 export function damage(u, source, bonus, role, killer, scale = 1) {
-  if (u.locked) return
+  if (u.locked || u.warded) return
   const { armor, resist, heroFinish } = enemy(u)
   const attack = source.attack ? source.attack + (bonus?.attack ?? 0) : 0
   const magic = source.magic ? source.magic + (bonus?.magic ?? 0) : 0

@@ -1,16 +1,21 @@
 import { rules, waveScale, difficultyStats, partyHealthScale } from './config.js'
-import { cell, position } from './world.js'
+import { cell, position, yardFlags } from './world.js'
 import { radius, capture } from './camp-map.js'
 import { station, halt } from './units.js'
 import { slowFactor } from './combat.js'
 
 export const flagBattle = g => g.light?.location === 'yard' || g.light?.location === 'ferry'
 export const yardTarget = l => l.sites.find(s => s.powered) ?? l.sites.find(s => s.progress > -capture)
+export const signalBoost = 0.3
+export const poweredSignals = g =>
+  g?.light?.location === 'yard' && Array.isArray(g.light.sites)
+    ? g.light.sites.filter(s => s.powered).length : 0
+export const signalPower = g => 1 + poweredSignals(g) * signalBoost
 const site = (name, a, b) => ({ name, a, b })
 const ring = (name, a, b) => ({ ...site(name, a, b), progress: 0, powered: false })
 export const hearths = [23, 15, 7]
 const winch = () => site('Winch', 19, 8)
-const yard = () => [ring('A', 7, 5), ring('B', 15, 15), ring('C', 25, 7)]
+const yard = () => yardFlags.map(f => ring(f.name, f.a, f.b))
 
 function road(points) {
   const tiles = []
@@ -118,8 +123,10 @@ function patrol(g, task, target, a, b) {
   const max = Math.max(1, Math.round(
     (task === 'officer' ? 65 : 42) * (difficultyStats(g).health ?? 1) * partyHealthScale(g),
   ))
+  // The striped canopy turns aside blows until the officer lowers it at the winch.
   g.units.push({ ...station(cell(a, b, g.width), g.width), type: 'guard', id: ++g.serial,
-    hp: max, max, task, goal: target.name, unpaid: !!g.light.repeat, lift: 0 })
+    hp: max, max, task, goal: target.name, unpaid: !!g.light.repeat, lift: 0,
+    ...(task === 'officer' ? { warded: true } : {}) })
 }
 
 export function movePatrols(g, travel) {
@@ -144,6 +151,7 @@ export function movePatrols(g, travel) {
       travel(g, u, [s.a, s.b], 0.085 * slowFactor(u))
     } else {
       halt(u)
+      if (u.task === 'officer') u.warded = false
       if (u.task === 'bearer') u.leave = s.progress === -capture
       else if (++u.lift >= 120) {
         for (let n = 0; n < (l.pins ? 4 : 6); n++) {

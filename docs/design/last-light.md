@@ -33,7 +33,7 @@ A long S bends around a spring. The two middle straights pass within Ember range
 **Frost** occupies the fourth builder slot from here onward. A pale blue rune sprays a small area every 1.5 seconds at range 3. Start with 2 magic damage, radius 1.3 and 30% slow for 2 seconds. Upgrades widen the spray to 1.6 then 1.9 and raise slow to 35% then 40%. Costs are 18, 12 and 16. Strongest slow wins. A second tower extends coverage. Show white footprints while slowed. Leave the fourth plan locked at the Foundry even though level III is available there.
 
 1. Send 12 runners at half normal health, half a second apart. They run past heroes without stopping to bite. Skills can hit them. Frost bunches them up for Ember.
-2. Send an officer alone. His roof of overlapping shields deflects tower shots, including splash and slow. Towers skip him. Give him a distinct striped canopy. At the winch he spends six seconds raising a bypass, then sends six runners past the shelf and retreats. A hero can kill him or interrupt the lift with a stun. After an interruption he starts the lift over.
+2. Send an officer alone. His roof of overlapping shields deflects tower shots, hero blows and skills alike, including splash and slow. Towers skip him and heroes cannot mark or stun him while he marches. Give him a distinct striped canopy. He lowers it only at the winch, where he spends six seconds raising a bypass, then sends six runners past the shelf and retreats. A hero there can kill him or interrupt the lift with a stun. After an interruption he starts the lift over. Hero companions keep to the raiders by default; ping the winch to send them after the officer while raiders remain.
 3. Send 18 runners and one officer together, then repeat from the opposite bank. The winch releases its extra runners onto a fixed final stretch with room for a backup tower. The bypass closes behind them. Clear all four waves with a heart left.
 
 A hero camping the winch can save a weak build. A strong rear defence lets a hero leave the officer to help at the first bend. Make the bonus runners worth no gold or XP.
@@ -48,11 +48,13 @@ A hero camping the winch can save a weak build. A strong rear defence lets a her
 
 ## 7 · The Halyards — Maze and flags
 
-A timber yard has a central stack of logs and two open routes around it. Flag A on the north walk powers a fixed Watchtower at the entrance. B in the south yard powers an Ember beside the middle stack. C beside home powers Frost on the last bend. Each device uses level II stats. Outline all three ranges during planning.
+A timber yard has a central stack of logs and two open routes around it, keeping the tower defense battle on the open middle field. Three small forests flank it: a western grove around flag A, an eastern grove around flag C and a southern grove around flag B. Each flag sits in a little camp clearing with crates, a low palisade and a small tent for cover during first-person fights. Trees and camp props block sight and footing, and Riflemen can jump onto the crates and tent roofs.
+
+Flag A powers a fixed Watchtower at the entrance. B powers an Ember beside the middle stack. C powers Frost on the last bend. Each device uses level II stats. Outline all three ranges during planning. In addition, each raised flag sends a signal surge through every friendly tower, adding 30% damage per powered flag. Losing a flag immediately suspends its tower and its surge, so holding the signals is essential against the stronger yard waves.
 
 Let the player raise one flag before the first wave. Start with guards, then runners, then a mixed column, then two short mixed columns. From wave two, a lone standard bearer heads for the powered flag closest to the entrance. Telegraph its destination eight seconds ahead. It stays until the flag is red or it dies. Killing it leaves the ring where the struggle ended. Recapture it on foot.
 
-A tight loop around B makes one free Ember fire twice at the same column, but draws the defender away from A. A long southern maze gives time to retake C. Losing a flag never sells or disables a purchased tower. Survive four waves. Flag ownership alone cannot win.
+A tight loop around B makes one free Ember fire twice at the same column, but draws the defender away from A. A long southern maze gives time to retake C. Losing a flag never sells or disables a purchased tower, but it weakens every tower until the flag is raised again. Survive four waves. Flag ownership alone cannot win.
 
 > **Day 29 · The timber yard**  
 > I pulled the blue cord and nearly lost my teeth to a crossbow coming up through the floor.  

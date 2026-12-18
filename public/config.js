@@ -16,8 +16,8 @@ const mixed = ['guard', 'runner', 'runner']
 // Last Light encounters use their own smaller formations; their base enemy
 // stats were raised with the three-player defense baseline.
 const columns = {
-  6: [column('The spring', 12, 10, ['runner'], 0.25), column('The officer', 0),
-    column('North bank', 18, 10, ['runner'], 0.25), column('South bank', 18, 10, ['runner'], 0.25)],
+  6: [column('The spring', 12, 10, ['runner'], 2.5), column('The officer', 0),
+    column('North bank', 18, 10, ['runner'], 2.5), column('South bank', 18, 10, ['runner'], 2.5)],
   7: [column('The watch', 8, 24, ['guard'], 0.24), column('Red pennant', 16, 10, ['runner'], 0.24),
     column('The stack', 5, 15, mixed, 0.24), column('Twin columns', 6, 12, mixed, 0.24)],
   9: ['Near', 'Middle', 'Far'].map(name => column(name + ' shutter', 8, 20, ['runner'], 0.24)),

@@ -291,25 +291,50 @@ function growForest(map, r, seed, explore) {
   map.explore = { tree: new Uint8Array(2 * WOODS * W).fill(1), sites: [] }
 }
 
+// Central ground connected to the keep. Used to keep ruin and ravine
+// trailheads off clearings that only open into a sealed grove.
+function connectedToKeep(map) {
+  const seen = new Uint8Array(W * H)
+  const queue = [END]
+  seen[END] = 1
+  for (let head = 0; head < queue.length; head++) {
+    const i = queue[head], col = x(i), row = Math.floor(i / W)
+    for (const [next, ok] of [
+      [i - 1, col > 0], [i + 1, col < W - 1],
+      [i - W, row > 0], [i + W, row < H - 1],
+    ])
+      if (ok && !map.tree[next] && !seen[next]) {
+        seen[next] = 1
+        queue.push(next)
+      }
+  }
+  return seen
+}
+
 // A single entrance per side keeps the expedition paths from bypassing the
 // defenses. Start at an existing reachable break in the original treeline.
 function growTrails(map) {
+  const reachable = map.area === 'forest' ? null : connectedToKeep(map)
   for (const side of ['N', 'S']) {
     const north = side === 'N'
     const r = seededRandom(hashSeed(map.seed, 0x77696c64, north ? 1 : 2))
     const row = d => north ? -d : H - 1 + d
     const entrances = []
-    for (let a = 1; a < W - 1; a++)
-      if (!map.tree[cell(a, row(0))]) entrances.push(a)
+    for (let a = 1; a < W - 1; a++) {
+      const i = cell(a, row(0))
+      if (!map.tree[i] && (!reachable || reachable[i])) entrances.push(a)
+    }
     if (!entrances.length) {
       // A solid rim can occur when even the second row is closed.
       for (let d = 1; d <= 10 && !entrances.length; d++)
-        for (let a = 1; a < W - 1; a++)
-          if (!map.tree[cell(a, row(-d))]) {
+        for (let a = 1; a < W - 1; a++) {
+          const i = cell(a, row(-d))
+          if (!map.tree[i] && (!reachable || reachable[i])) {
             for (let k = 0; k < d; k++) map.tree[cell(a, row(-k))] = 0
             entrances.push(a)
             break
           }
+        }
     }
     const preferred = 17 + r(7)
     const start = entrances.sort((a, b) => Math.abs(a - preferred) - Math.abs(b - preferred))[0]
@@ -344,6 +369,14 @@ function growTrails(map) {
   }
 }
 
+// Wooded sectors keep two hidden side trails. The opening Ravine and
+// Timberwatch are deliberately excluded, as are the scripted Last Light sites.
+export function hasExploration(area, depth, routeVersion) {
+  if (routeVersion && depth >= 6) return false
+  if (area === 'forest' || area === 'ruins') return true
+  return area === 'ravine' && depth > 1
+}
+
 function generateTrees(map, r, routeVersion) {
   if (map.area === 'camp') {
     for (let i = 0; i < W * H; i++) {
@@ -352,8 +385,7 @@ function generateTrees(map, r, routeVersion) {
       if (row < 2 || row >= H - 2 || Math.abs(row - 10) >= 8 && r(3)) map.tree[i] = 1
     }
   } else if (map.area === 'forest') {
-    // The fixed Last Light sectors keep their scripted geometry.
-    growForest(map, r, map.seed, !(routeVersion && map.depth >= 6))
+    growForest(map, r, map.seed, hasExploration('forest', map.depth, routeVersion))
   } else if (map.area === 'ruins') {
     for (let col = 0; col < W; col++) {
       map.tree[col] = 1
@@ -544,6 +576,8 @@ export function sectorMap(seed, area, depth = 1, savedLane, routeVersion) {
   } else generateLane(map)
   generateTerrain(map, seededRandom(hashSeed(mapSeed, 0x74657272)), savedLane)
   openVerge(map)
+  if (hasExploration(map.area, cleanDepth, routeVersion) && !map.explore)
+    map.explore = { tree: new Uint8Array(2 * WOODS * W).fill(1), sites: [] }
   if (map.explore) growTrails(map)
   if (routeVersion && depth >= 6) {
     // The surveyors cut permanent walks through these seeded groves.
@@ -552,9 +586,26 @@ export function sectorMap(seed, area, depth = 1, savedLane, routeVersion) {
       if (row < 3 || row > 17) continue
       const edge = (col === 0 || col === W - 1) && Math.abs(row - 10) > (depth === 8 ? 1 : 0)
       const stack = depth === 7 && col >= 13 && col <= 17 && row >= 9 && row <= 11
+      const grove = depth === 7 && yardGrove(col, row)
       const hedge = depth === 9 && ((col === 10 && row < 13) || (col === 19 && row > 9)) && row >= 7
-      map.tree[i] = Number(edge || stack || hedge)
+      map.tree[i] = Number(edge || stack || grove || hedge)
       if (map.tree[i]) map.terrain[i] = null
+    }
+    if (depth === 7) {
+      // Keep the camp clearings open through the seeded border trees too.
+      for (let row = 0; row < H; row++)
+        for (let col = 0; col < W; col++) {
+          const i = row * W + col
+          if (yardClearing(col, row)) {
+            map.tree[i] = 0
+            map.terrain[i] = null
+            if (map.flora) map.flora[i] = null
+          } else if (row >= 2 && row <= 18 && yardGrove(col, row)) {
+            map.tree[i] = 1
+            map.terrain[i] = null
+            if (map.flora) map.flora[i] = null
+          }
+        }
     }
   }
   generateElevation(map)
@@ -585,9 +636,12 @@ export function fieldCell(a, b, width = W) {
 }
 
 export function forestMargin(g, depth) {
-  const area = g.mode === 'journey' ? areaAt(depth, g) : g.area
-  return area === 'forest' && !(g.routeVersion && depth >= 6) ? WOODS : 0
+  const journey = g.mode === 'journey'
+  const d = journey ? depth : (g.depth ?? depth)
+  const area = journey ? areaAt(d, g) : g.area
+  return hasExploration(area, d, g.routeVersion) ? WOODS : 0
 }
+export const explorationMargin = forestMargin
 
 export function fieldMargin(g) {
   if (g.mode !== 'journey') return forestMargin(g, g.depth)
@@ -694,6 +748,63 @@ export function laneAt(g, i) {
 }
 
 export const pads = [START + 13 - 2 * W, START + 22 + 2 * W]
+
+// The Halyards is one fixed timber-yard sector with small wooded camps around
+// its three flags. The middle stays open for the tower defense battle.
+export const yardFlags = [
+  { name: 'A', a: 7, b: 5 },
+  { name: 'B', a: 15, b: 15 },
+  { name: 'C', a: 25, b: 7 },
+]
+export const yardFires = [[7, 3], [15, 17], [23, 8]]
+export const yardCover = [
+  { kind: 'tent', a: 5, b: 3, w: 3, d: 3, h: 1.36, front: 6.5 },
+  { kind: 'wall', a: 4, b: 6, w: 0.46, d: 3, h: 0.88 },
+  { kind: 'crate', a: 9, b: 4, w: 1, d: 1, h: 0.68 },
+  { kind: 'crate', a: 9, b: 6, w: 1, d: 1, h: 0.68 },
+  { kind: 'crate', a: 6, b: 7, w: 1, d: 1, h: 0.68 },
+  { kind: 'crate', a: 8, b: 7, w: 1, d: 1, h: 0.68 },
+  { kind: 'tent', a: 12, b: 17, w: 3, d: 3, h: 1.36, front: 13.5 },
+  { kind: 'wall', a: 18, b: 17, w: 3, d: 0.46, h: 0.88 },
+  { kind: 'crate', a: 13, b: 14, w: 1, d: 1, h: 0.68 },
+  { kind: 'crate', a: 17, b: 14, w: 1, d: 1, h: 0.68 },
+  { kind: 'crate', a: 18, b: 16, w: 1, d: 1, h: 0.68 },
+  { kind: 'crate', a: 17, b: 16, w: 1, d: 1, h: 0.68 },
+  { kind: 'tent', a: 27, b: 5, w: 3, d: 3, h: 1.36, front: 25.5 },
+  { kind: 'wall', a: 29, b: 7, w: 0.46, d: 3, h: 0.88 },
+  { kind: 'crate', a: 23, b: 6, w: 1, d: 1, h: 0.68 },
+  { kind: 'crate', a: 24, b: 9, w: 1, d: 1, h: 0.68 },
+  { kind: 'crate', a: 28, b: 8, w: 1, d: 1, h: 0.68 },
+  { kind: 'crate', a: 22, b: 8, w: 1, d: 1, h: 0.68 },
+]
+const yardRoof = offset => 1.36 - Math.min(7, Math.floor(Math.abs(offset) * 5)) * 0.15
+export function yardHeight(a, b) {
+  for (const o of yardCover) {
+    if (Math.abs(o.a - a) > o.w / 2 || Math.abs(o.b - b) > o.d / 2) continue
+    return o.kind === 'tent' ? yardRoof(b - o.b) : o.h
+  }
+  return 0
+}
+const yardGroves = [
+  { cx: 5.5, cy: 4.5, rx: 5.3, ry: 3.6, minRow: 2, maxRow: 7 },
+  { cx: 25.5, cy: 5.5, rx: 5.0, ry: 3.4, minRow: 2, maxRow: 8 },
+  { cx: 15.5, cy: 15.5, rx: 8.5, ry: 3.5, minRow: 13, maxRow: 18 },
+]
+function yardGrove(col, row) {
+  if (col < 1 || col >= W - 1) return false
+  for (const g of yardGroves) {
+    if (row < g.minRow || row > g.maxRow) continue
+    const dx = (col - g.cx) / g.rx, dy = (row - g.cy) / g.ry
+    if (dx * dx + dy * dy >= 1) continue
+    if (hashSeed(0x79617264, col, row) % 9 === 0) continue
+    return true
+  }
+  return false
+}
+function yardClearing(col, row) {
+  if (yardHeight(col, row) > 0) return true
+  return yardFlags.some(f => Math.hypot(col - f.a, row - f.b) < 3.4)
+}
 export function buildable(area, i, seed = 0, depth = 1) {
   if (i < 0 || i >= W * H || i === START || i === END || isTree(area, i, seed, depth)) return false
   if (area === 'camp') return false
@@ -708,6 +819,7 @@ export function buildableAt(g, i) {
     const d = depthAt(g, i), a = x(local), b = y(local)
     if (d === 6 && (b === 8 && a >= 1 && a <= 19 || a === 1 && b >= 5 && b <= 15)) return false
     if (d === 7 && (a === 7 && b === 5 || a === 15 && b === 15 || a === 25 && b === 7)) return false
+    if (d === 7 && yardHeight(a, b) > 0) return false
     if (d === 9 && b <= 6) return false
     if (d === 10 && (b === 6 && a >= 6 && a <= 24 || b === 5 && a <= 23 || b === 8 && a >= 17 && a <= 19)) return false
     if (d === g.frontier && g.light?.sites.some(s => s.a === a && s.b === b)) return false
@@ -730,5 +842,7 @@ export function elevationAt(g, i) {
   if (i == null || i < 0) return 0
   const area = areaOf(g, i)
   if (area !== 'ravine') return 0
-  return mapAt(g, i).elevation[localTile(g, i)] * 0.25
+  const local = localTile(g, i)
+  if (local >= W * H) return 0
+  return mapAt(g, i).elevation[local] * 0.25
 }

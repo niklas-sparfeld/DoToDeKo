@@ -112,3 +112,27 @@ test('hero companions split targets and converge on a ping', () => {
   for (let i = 0; i < 5; i++) playCompanions(run)
   assert.deepEqual(targets(), [2, 2])
 })
+
+test('hero companions leave shielded officers to raiders and answer the winch', () => {
+  const run = party('forest', 2), g = run.game
+  act(g, { kind: 'deploy', type: -1 })
+  assignRoles(run)
+  act(g, { kind: 'start' })
+  const raider = { id: 20, i: START + 20, to: START + 21, p: 0, hp: 100, max: 100, type: 'runner' }
+  const officer = {
+    id: 21, i: START + 22, to: START + 22, p: 0, hp: 100, max: 100,
+    type: 'guard', task: 'officer', warded: true,
+  }
+  const targets = () => g.party.slice(1).map(h => h.target)
+  const runBots = () => { for (let i = 0; i < 5; i++) playCompanions(run) }
+  g.units = [officer, raider]
+  runBots()
+  assert.deepEqual(targets(), [20, 20])
+  g.units = [officer]
+  for (const h of g.party.slice(1)) h.target = null
+  runBots()
+  assert.deepEqual(targets(), [null, null])
+  officer.warded = false
+  runBots()
+  assert.deepEqual(targets(), [21, 21])
+})

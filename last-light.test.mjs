@@ -6,8 +6,8 @@ import { cell, sectorStart, sectorEnd, buildableAt } from './public/world.js'
 import { station } from './public/units.js'
 import { walkRoute } from './public/pathing.js'
 import { towerLimit, chapter } from './public/expedition.js'
-import { rules, structure, waveSize } from './public/config.js'
-import { impact } from './public/combat.js'
+import { rules, structure, waveSize, waveScale } from './public/config.js'
+import { impact, characterDamage } from './public/combat.js'
 import { surface } from './public/camp-map.js'
 
 function command(g, kind, data = {}, player = 1) {
@@ -73,7 +73,7 @@ test('Rime Cut waits for Ready and Frost spares officers even in splash', () => 
   step(g)
   const [officer, runner] = g.units
   assert.equal(officer.task,'officer')
-  assert.equal(runner.max,10)
+  assert.equal(runner.max, Math.round(rules.wave.enemies.runner.hp * waveScale(g).healthScale * 0.5))
   Object.assign(officer,station(runner.i,g.width))
   impact(g,runner,rules.towers[3].levels[2])
   assert.equal(runner.slow,40)
@@ -86,6 +86,31 @@ test('Rime Cut waits for Ready and Frost spares officers even in splash', () => 
   assert.equal(officer.lift,0)
   tick(g,121)
   assert.equal(g.units.filter(u => u.unpaid).length,6)
+})
+
+test('the striped officer is shielded until the winch, then can be struck or cast on', () => {
+  const g = reach(6)
+  command(g, 'deploy', { type: 1 })
+  command(g, 'learn', { slot: 0 })
+  g.wave = 1
+  command(g, 'start')
+  step(g)
+  const officer = g.units.find(u => u.task === 'officer')
+  const hero = g.party[0]
+  assert.ok(officer?.warded)
+  assert.equal(act(g, { kind: 'attack', id: officer.id }, undefined, 1), 'Shielded until the winch')
+  stand(g, 1, 7)
+  const before = officer.hp
+  command(g, 'cast', { slot: 0, i: cell(1, 5, g.width), a: 1, b: 5 })
+  assert.equal(officer.hp, before)
+  assert.equal(officer.slow, undefined)
+  assert.equal(officer.vuln, undefined)
+  for (let n = 0; n < 400 && officer.warded; n++) step(g)
+  assert.equal(officer.warded, false)
+  assert.ok(officer.lift > 0)
+  assert.equal(act(g, { kind: 'attack', id: officer.id }, undefined, 1), undefined)
+  characterDamage(g, hero, officer, { attack: 10, magic: 0 })
+  assert.ok(officer.hp < before)
 })
 
 test('signal devices cannot be sold and a final blocking build names the ring', () => {

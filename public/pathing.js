@@ -2,7 +2,7 @@ import { isHidden } from './explore.js'
 import { campHeight } from './camp-map.js'
 import { structure } from './config.js'
 import {
-  sectorStart, sectorOf, W, H, END, x, y, fieldCell, fieldMargin, fieldTile, areaOf, treeAt, laneAt, sectorEnd,
+  sectorStart, sectorOf, W, H, END, x, y, fieldCell, fieldMargin, fieldTile, areaOf, treeAt, laneAt, sectorEnd, yardHeight,
 } from './world.js'
 
 // Every tower blocks raiders. Players can cross runes.
@@ -26,10 +26,14 @@ export function routeFor(g, towers, goal, player = false) {
   function open(i) {
     if (i >= width * H && (!fieldTile(g, i) || isHidden(g, i))) return false
     if (!accessible[i]) {
-      const area = areaOf(g, i)
-      const clear = (player || !g.routeVersion || sectorOf(g, i) !== 9 || y(i, width) >= 7) && !blocked.has(i) && !treeAt(g, i) &&
-        !(area === 'camp' && campHeight(x(i, width) - x(sectorStart(g, sectorOf(g, i)), width), y(i, width))) &&
-        (player || area !== 'ravine' || laneAt(g, i))
+      const area = areaOf(g, i), sector = sectorOf(g, i)
+      const localA = x(i, width) - x(sectorStart(g, sector), width)
+      const cover = area === 'camp'
+        ? campHeight(localA, y(i, width))
+        : g.routeVersion && g.mode === 'journey' && area === 'forest' && sector === 7
+          ? yardHeight(localA, y(i, width)) : 0
+      const clear = (player || !g.routeVersion || sector !== 9 || y(i, width) >= 7) && !blocked.has(i) && !treeAt(g, i) &&
+        !cover && (player || area !== 'ravine' || laneAt(g, i))
       accessible[i] = clear ? 1 : -1
     }
     return accessible[i] > 0

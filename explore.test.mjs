@@ -57,6 +57,60 @@ test('forest sectors hide meandering side trails and glades in fog', () => {
   }
 })
 
+test('Old Foundry and Sunken Road explore wooded side trails while simple and scripted sites stay clear', () => {
+  for (const seed of [1,6,42,101]) {
+    for (const [area, depth, routeVersion] of [
+      ['ruins', 1, undefined], ['ruins', 4, 1], ['ravine', 3, 1],
+    ]) {
+      const map = sectorMap(seed, area, depth, undefined, routeVersion)
+      assert.equal(map.explore?.sites.length, 2, `${area} depth ${depth}`)
+      for (const site of map.explore.sites) {
+        assert.ok(site.b < -5 || site.b >= H + 5)
+        assert.ok(site.a >= 2 && site.a <= W - 3)
+        assert.equal(map.explore.tree[site.local - W * H], 0)
+      }
+    }
+    assert.equal(sectorMap(seed, 'ravine', 1).explore, null)
+    assert.equal(sectorMap(seed, 'camp', 1).explore, null)
+    assert.equal(sectorMap(seed, 'forest', 7, undefined, 1).explore, null)
+    assert.equal(sectorMap(seed, 'ruins', 8, undefined, 1).explore, null)
+  }
+})
+
+test('Sunken Road and Old Foundry glades grant caches and survive restore', () => {
+  const original = rules
+  configure(onlyTreasure('loose-coins'))
+  try {
+    for (const make of [
+      () => fresh('ruins', 1, 6),
+      () => {
+        const g = fresh('journey', 1, 6)
+        onward(g)
+        onward(g)
+        return g
+      },
+    ]) {
+      const g = make()
+      g.countdown = 100000
+      assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
+      const map = sectorMap(g.seed, g.area, g.depth, undefined, g.routeVersion)
+      const site = map.explore.sites[0]
+      const hidden = globalTile(g, site.local, g.frontier)
+      assert.equal(isHidden(g, hidden), true)
+      const target = walkToSite(g, site)
+      assert.equal(g.exploration.found.length, 1)
+      assert.equal(isHidden(g, target), false)
+      const saved = JSON.parse(JSON.stringify(snapshotState(g)))
+      const restored = fresh('ruins', 1, 7)
+      assert.equal(restoreState(restored, saved), true)
+      assert.deepEqual(restored.exploration.found, g.exploration.found)
+      assert.equal(isHidden(restored, target), false)
+    }
+  } finally {
+    configure(original)
+  }
+})
+
 test('walking into a hidden glade uncovers a surprise cache once and survives restore', () => {
   const original = rules
   configure(onlyTreasure('moonfang'))
