@@ -13,7 +13,8 @@ import { towerTotals } from './actions.js'
 import { buildingCap, builtBuilds } from './state.js'
 import { modeNames, areas } from './draft.js'
 import { foundTreasures } from './explore.js'
-import { itemAt, nearbyGiveTargets } from './inventory.js'
+import { itemAt } from './inventory.js'
+import { characterKind, characterTitle, roleGlyphMarkup } from './roster.js'
 import { pingColor } from './ping.js'
 import { respawnTicks, target as campTarget } from './camp-map.js'
 
@@ -22,7 +23,7 @@ const $ = (id) => document.getElementById(id)
 export const actionKeys = 'qwer'
 
 // Builds and updates all in-game HUD controls from the latest snapshot.
-export function createHud(app, { send, toast, help, draft, drafting, openDraft, togglePing }) {
+export function createHud(app, { send, toast, help, draft, drafting, openDraft, togglePing, itemDrag }) {
   const ended = () => app.g.phase === 'lost'
   $('ping').onclick = () => togglePing?.()
   let tip = null
@@ -228,6 +229,16 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       return
     }
     const h = g.hero
+    const glyph = $('inventoryGlyph')
+    if (glyph) {
+      if (glyph.dataset.kind !== 'warden') {
+        glyph.dataset.kind = 'warden'
+        glyph.className = 'role-glyph warden'
+        glyph.innerHTML = roleGlyphMarkup('warden')
+      }
+      glyph.title = characterTitle(h.type) + '’s items stay with the Warden'
+      glyph.setAttribute('aria-label', glyph.title)
+    }
     const heroKey = (h.player ?? 0) + ':' + h.type
     if (heroKey !== inventoryHeroKey) {
       inventoryHeroKey = heroKey
@@ -236,10 +247,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const inv = Array.isArray(h.inventory) ? h.inventory : []
     if (selectedItem != null && !(Number.isInteger(inv[selectedItem]) && inv[selectedItem] > 0)) selectedItem = null
     const alive = h.active && !h.respawn && !ended()
-    const targets = nearbyGiveTargets(g, h)
     const key = JSON.stringify([
       rules.loadouts.items, inv, selectedItem, online, alive, h.type,
-      targets.map((p) => [p.type, Array.isArray(p.inventory) && p.inventory.some((id) => !id)]),
       h.itemCool?.map((n) => n > 0 ? 1 : 0) ?? [],
     ])
     if (key !== inventoryKey) {
@@ -256,24 +265,25 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         button.setAttribute('aria-pressed', String(selectedItem === slot))
         if (entry) {
           button.style.setProperty('--item-color', itemTint(entry))
-          button.setAttribute('aria-label', `Slot ${slot + 1}: ${entry.name}. ${itemKind(entry)}.`)
-          const keycap = document.createElement('kbd')
-          keycap.textContent = String(slot + 1)
+          button.setAttribute('aria-label', `Slot ${slot + 1}: ${entry.name}. ${itemKind(entry)}. Click to select, or drag to the ground or a nearby hero.`)
           const icon = document.createElement('span')
           icon.className = 'item-icon'
           icon.innerHTML = svgWrap(itemIcons[itemIconKey(entry)])
           const cool = document.createElement('span')
           cool.className = 'item-cool'
-          button.append(keycap, icon, cool)
-          button.onclick = () => selectItem(slot)
+          button.append(icon, cool)
+          button.onpointerdown = (event) => {
+            itemDrag?.start(slot, event, button)
+          }
+          button.onclick = () => {
+            if (itemDrag?.consumeClick?.()) return
+            selectItem(slot)
+          }
           button.onpointerenter = () => showTip({ kind: 'item', slot })
           button.onpointerleave = hideTip
         } else {
           button.disabled = true
           button.setAttribute('aria-label', `Slot ${slot + 1}: empty.`)
-          const keycap = document.createElement('kbd')
-          keycap.textContent = String(slot + 1)
-          button.append(keycap)
         }
         slots.append(button)
         views.push({ button, cool: button.querySelector('.item-cool'), entry })
@@ -282,66 +292,22 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       const actions = $('itemActions')
       actions.replaceChildren()
       const entry = selectedItem != null ? itemAt(h, selectedItem) : null
-      if (!entry) {
-        const hint = document.createElement('small')
-        hint.className = 'item-hint'
-        hint.textContent = '1–4 select · walk over ground items'
-        actions.append(hint)
-      } else {
-        const kind = itemKind(entry)
-        const head = document.createElement('div')
-        head.className = 'item-selected'
-        const name = document.createElement('strong')
-        name.textContent = entry.name
-        const tag = document.createElement('span')
-        tag.textContent = kind === 'active' ? 'Active' : kind === 'consumable' ? 'Use once' : 'Passive'
-        head.append(name, tag)
-        actions.append(head)
-        const row = document.createElement('div')
-        row.className = 'item-action-row'
-        if (kind !== 'passive') {
-          const use = document.createElement('button')
-          use.type = 'button'
-          use.className = 'item-use'
-          use.append(document.createTextNode('Use '))
-          const useKey = document.createElement('kbd')
-          useKey.textContent = 'U'
-          use.append(useKey)
-          use.disabled = !online || !alive || (kind === 'active' && (h.itemCool?.[selectedItem] ?? 0) > 0)
-          use.onclick = useSelectedItem
-          use.onpointerenter = () => showTip({ kind: 'item', slot: selectedItem })
-          use.onpointerleave = hideTip
-          row.append(use)
-        }
-        const drop = document.createElement('button')
-        drop.type = 'button'
-        drop.textContent = 'Drop'
-        drop.disabled = !online || !alive
-        drop.onclick = () => {
-          if (selectedItem != null) send('drop', null, { slot: selectedItem })
-        }
-        row.append(drop)
-        if (targets.length) {
-          for (const target of targets) {
-            const full = Array.isArray(target.inventory) && target.inventory.every(Boolean)
-            const give = document.createElement('button')
-            give.type = 'button'
-            give.textContent = 'Give ' + heroStats(target).name + (full ? ' (full)' : '')
-            give.disabled = !online || !alive || full
-            give.onclick = () => {
-              if (selectedItem != null) send('give', null, { slot: selectedItem, to: target.type })
-            }
-            row.append(give)
-          }
-        } else {
-          const give = document.createElement('button')
-          give.type = 'button'
-          give.textContent = 'Give'
-          give.disabled = true
-          give.title = 'Move near another hero to hand an item over'
-          row.append(give)
-        }
-        actions.append(row)
+      const kind = entry ? itemKind(entry) : null
+      const usable = !!entry && kind !== 'passive'
+      actions.hidden = !usable
+      if (usable) {
+        const use = document.createElement('button')
+        use.type = 'button'
+        use.className = 'item-use'
+        use.append(document.createTextNode('Use ' + entry.name + ' '))
+        const useKey = document.createElement('kbd')
+        useKey.textContent = 'U'
+        use.append(useKey)
+        use.disabled = !online || !alive || (kind === 'active' && (h.itemCool?.[selectedItem] ?? 0) > 0)
+        use.onclick = useSelectedItem
+        use.onpointerenter = () => showTip({ kind: 'item', slot: selectedItem })
+        use.onpointerleave = hideTip
+        actions.append(use)
       }
     }
     for (const view of inventoryViews) {
@@ -550,6 +516,24 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     $('points').textContent = ranger ? stance
       : isHero && (h.points ?? 0) > 0
         ? h.points + ' skill point' + (h.points === 1 ? '' : 's') : ''
+    const kind = h.active ? characterKind(h.type) : null
+    const roleGlyph = $('roleGlyph')
+    if (roleGlyph) {
+      const glyphKind = kind ?? ''
+      if (roleGlyph.dataset.kind !== glyphKind) {
+        roleGlyph.dataset.kind = glyphKind
+        roleGlyph.className = 'role-glyph' + (kind ? ' ' + kind : '')
+        roleGlyph.innerHTML = roleGlyphMarkup(kind)
+      }
+      roleGlyph.hidden = !kind
+      const roleName = characterTitle(h.type) || name
+      const tip = kind === 'warden'
+        ? roleName + ' · shared Warden · level and items stay with the Warden'
+        : roleName + ' · your own · stays with you'
+      roleGlyph.title = kind ? tip : ''
+      roleGlyph.setAttribute('aria-label', kind ? tip : '')
+    }
+    $('level').title = kind === 'warden' ? characterTitle(h.type) + ' · shared Warden' : ''
     $('xpTrack').hidden = !isHero
     $('xpLabel').hidden = !isHero
     const showCombat = isHero && !!rules.loadouts.heroes[h.type]

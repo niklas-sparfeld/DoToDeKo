@@ -20,6 +20,7 @@ import { createChat } from './chat.js'
 import { createLobby } from './lobby.js'
 import { createOverview } from './overview.js'
 import { createRoom } from './room.js'
+import { createItemDrag } from './item-drag.js'
 
 const assets = new URL(import.meta.url).searchParams.get('v')
 const $ = (id) => document.getElementById(id)
@@ -518,7 +519,8 @@ room = createRoom(app, { send: net.send, onLeave: openRuns })
 const journal = createJournal(app, view, focus, net.send, toast)
 const { draft, drafting, openDraft } = createDraft(app, { send: net.send })
 const camp = createCamp(app, net.send, { toast })
-const hud = createHud(app, { send: net.send, toast, help, draft, drafting, openDraft, togglePing })
+const itemDrag = createItemDrag({ app, view, send: net.send })
+const hud = createHud(app, { send: net.send, toast, help, draft, drafting, openDraft, togglePing, itemDrag })
 hud.setupSkillSlots()
 defeat = createDefeat(app, { send: net.send, openMenu })
 createInput(app, {

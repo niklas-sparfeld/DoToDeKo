@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { fresh, step, START, END, W, buildingCap, builtBuilds, buildTime, restoreState } from './public/game.js'
 import { cell, x, y } from './public/world.js'
 import { onward } from './public/state.js'
-import { act, start, deployAt, heroWorld } from './tests/helpers.mjs'
+import { act, start, deployAt, heroWorld, slots } from './tests/helpers.mjs'
 
 function deployed(type = -1, offset = 6, seed) {
   return deployAt(type === -1 ? fresh('forest', 1, seed) : heroWorld('forest', seed), type, offset)
@@ -302,7 +302,7 @@ test('pause freezes simulation while management controls keep working', () => {
   assert.equal(act(g, { kind: 'learn', slot: 0 }, 2), undefined)
   assert.equal(hero.inventory[0], 1)
   assert.equal(act(g, { kind: 'drop', slot: 0 }, 2), undefined)
-  assert.deepEqual(hero.inventory, [null, null, null, null])
+  assert.deepEqual(hero.inventory, slots())
   assert.equal(g.groundItems.length, 1)
   assert.equal(act(g, { kind: 'pickup', id: g.groundItems[0].id }, 2), undefined)
   assert.equal(hero.inventory[0], 1)

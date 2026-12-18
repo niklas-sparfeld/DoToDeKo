@@ -12,7 +12,7 @@ import { drawLight } from './light-ui.js'
 import { battlefield } from './scene.js'
 import { worldMap, worldOverlay } from './mapart.js'
 import { SERIF, SANS, SELF_GREEN, healthBar, mix } from './labels.js'
-import { controllerName } from './roster.js'
+import { characterLabel, controllerName } from './roster.js'
 import { pingColor } from './ping.js'
 const worldCanvas = document.querySelector('#world')
 export const render = battlefield(worldCanvas)
@@ -282,7 +282,8 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, lab
       const accent = controlled ? (self ? '#ffda83' : pingColor(u.player)) : mix('#b58d50', color, 0.35)
       const fill = controlled ? mix(accent, '#fff8e8', 0.55) : '#fff5dc'
       if (u.type === 'ranger' && controlled) {
-        const name = self ? 'You' : controllerName(roster, u.player)
+        const label = characterLabel(u, roster, self)
+        const name = label.title + (label.controller ? ' · ' + label.controller : '')
         const font = `bold ${self ? 11 : 10}px ${SANS}`
         const barH = self ? 5 : 4
         const textY = -(barH + 2 + (self ? 6 : 5.5))
@@ -309,9 +310,16 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, lab
         title = stats.name
         if (u.locked) meta = 'Locked'
       } else if (controlled) {
-        title = self ? 'You' : controllerName(roster, u.player)
         const detail = []
-        if (u.type !== -1 && Number.isInteger(u.level)) detail.push('Lv ' + u.level)
+        if (u.type === -1 || rules.loadouts.heroes[u.type]) {
+          const label = characterLabel(u, roster, self)
+          title = label.title
+          if (label.controller) detail.push(label.controller)
+          if (label.level != null) detail.push('Lv ' + label.level)
+        } else {
+          title = self ? 'You' : controllerName(roster, u.player)
+          if (Number.isInteger(u.level)) detail.push('Lv ' + u.level)
+        }
         if (u.type === 'champion' && u.state === 'recall') detail.push('Recalling')
         else if (u.type === 'champion' && u.state === 'retreat') detail.push('Low HP')
         meta = detail.join(' · ')

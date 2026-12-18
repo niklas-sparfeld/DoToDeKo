@@ -10,7 +10,13 @@ import {
 import { onward } from './public/state.js'
 import { spawnGroundItem, nearbyGiveTargets, GIVE_RANGE } from './public/inventory.js'
 import { walkRoute } from './public/pathing.js'
-import { act, start, heroWorld } from './tests/helpers.mjs'
+import { act, start, heroWorld, slots } from './tests/helpers.mjs'
+
+function packed(...items) {
+  const list = slots(...items)
+  for (let slot = 0; slot < list.length; slot++) if (list[slot] === null) list[slot] = 2
+  return list
+}
 
 function place(g, h, preferredCol) {
   const paths = walkRoute(g)
@@ -51,7 +57,7 @@ test('catalog validates item kinds, effects and hero starting items', () => {
     (c) => { c.loadouts.items[1].delay = 100 },
     (c) => { c.loadouts.heroes[0].startingItems = [0] },
     (c) => { c.loadouts.heroes[0].startingItems = [99] },
-    (c) => { c.loadouts.heroes[0].startingItems = [1, 1, 1, 1, 1] },
+    (c) => { c.loadouts.heroes[0].startingItems = Array(17).fill(1) },
     (c) => { c.loadouts.heroes[0].startingItems = 'Fang' },
   ]) {
     const candidate = structuredClone(rules)
@@ -60,15 +66,15 @@ test('catalog validates item kinds, effects and hero starting items', () => {
   }
 })
 
-test('each named hero starts with a matching item and four inventory slots', () => {
+test('each named hero starts with a matching item and a 2x2 inventory pack', () => {
   const g = heroWorld('forest', 6)
   assert.equal(act(g, { kind: 'deploy', type: 0 }, 1), undefined)
   assert.equal(act(g, { kind: 'deploy', type: 1 }, 2), undefined)
   assert.equal(act(g, { kind: 'deploy', type: 2 }, 3), undefined)
   const [rowan, vela, bram] = [0, 1, 2].map((type) => g.party.find((p) => p.type === type))
-  assert.deepEqual(rowan.inventory, [1, null, null, null])
-  assert.deepEqual(vela.inventory, [2, null, null, null])
-  assert.deepEqual(bram.inventory, [3, null, null, null])
+  assert.deepEqual(rowan.inventory, slots(1))
+  assert.deepEqual(vela.inventory, slots(2))
+  assert.deepEqual(bram.inventory, slots(3))
   assert.ok(rowan.inventory.length === 4 && vela.inventory.length === 4 && bram.inventory.length === 4)
   assert.deepEqual(itemBonus(rowan), { attack: 2, magic: 0, armor: 0 })
   assert.deepEqual(itemBonus(vela), { attack: 0, magic: 5, armor: 0 })
@@ -76,6 +82,26 @@ test('each named hero starts with a matching item and four inventory slots', () 
   assert.equal(heroAttackDamage(rowan), heroStats(rowan).attack + 2)
   assert.equal(heroAttackDamage(vela), heroStats(vela).magic + 5)
   assert.equal(heroArmor(bram), heroStats(bram).armor + 25)
+})
+
+test('the 2x2 pack uses all four slots and ignores extra saved cells', () => {
+  const { g, rowan } = party3()
+  rowan.inventory = slots()
+  rowan.inventory[3] = 7
+  assert.equal(act(g, { kind: 'drop', slot: 3 }, 1), undefined)
+  assert.equal(g.groundItems[0].item, 7)
+  assert.equal(act(g, { kind: 'drop', slot: 4 }, 1), 'Invalid item slot')
+  g.groundItems.length = 0
+  const saved = JSON.parse(JSON.stringify(snapshotState(g)))
+  saved.game.party = []
+  saved.game.heroProgress[0].inventory = [1, 4, null, null, 5]
+  const restored = heroWorld('forest', 9)
+  assert.equal(restoreState(restored, saved), true)
+  assert.equal(act(restored, { kind: 'deploy', type: 0 }, 2), undefined)
+  const carried = restored.party.find((p) => p.type === 0)
+  assert.deepEqual(carried.inventory, slots(1, 4))
+  assert.equal(carried.inventory.length, 4)
+  assert.equal(carried.itemCool.length, 4)
 })
 
 test('ground items follow the party through journey remaps, saves and validation', () => {
@@ -119,10 +145,10 @@ test('old saves keep equipped items and place unlocked unequipped finds near the
   const restored = heroWorld('forest', 7)
   assert.equal(restoreState(restored, { game: structuredClone(g), checkpoint: null }), true)
   const carried = restored.party.find((p) => p.type === 0)
-  assert.deepEqual(carried.inventory, [4, null, null, null])
+  assert.deepEqual(carried.inventory, slots(4))
   assert.equal(carried.level, 3)
   assert.equal(act(restored, { kind: 'deploy', type: 1 }, 3), undefined)
-  assert.deepEqual(restored.party.find((p) => p.type === 1).inventory, [2, null, null, null])
+  assert.deepEqual(restored.party.find((p) => p.type === 1).inventory, slots(2))
   assert.deepEqual(restored.groundItems.map((entry) => entry.item).sort((a, b) => a - b), [5, 7])
   const end = sectorEnd(restored)
   for (const entry of restored.groundItems) {
@@ -136,24 +162,24 @@ test('walking over ground items picks them up; drops stay until someone claims t
   const startA = rowan.a, startB = rowan.b
   let pile = spawnGroundItem(g, 4, startA, startB)
   step(g)
-  assert.deepEqual(rowan.inventory, [1, 4, null, null])
+  assert.deepEqual(rowan.inventory, slots(1, 4))
   assert.equal(g.groundItems.length, 0)
 
   assert.equal(act(g, { kind: 'drop', slot: 1 }, 1), undefined)
-  assert.deepEqual(rowan.inventory, [1, null, null, null])
+  assert.deepEqual(rowan.inventory, slots(1))
   pile = g.groundItems[0]
   assert.deepEqual({ item: pile.item, source: pile.source }, { item: 4, source: 1 })
   step(g)
   assert.equal(g.groundItems.length, 1, 'the dropper does not instantly pick it back up')
-  assert.deepEqual(rowan.inventory, [1, null, null, null])
+  assert.deepEqual(rowan.inventory, slots(1))
 
   Object.assign(vela, { a: pile.a, b: pile.b })
   step(g)
-  assert.deepEqual(vela.inventory, [2, 4, null, null])
+  assert.deepEqual(vela.inventory, slots(2, 4))
   assert.equal(g.groundItems.length, 0)
   place(g, vela, 9)
 
-  rowan.inventory = [1, 2, 3, 5]
+  rowan.inventory = packed(1, 2, 3, 5)
   const extra = spawnGroundItem(g, 6, startA, startB)
   step(g)
   assert.equal(g.groundItems.length, 1)
@@ -161,7 +187,7 @@ test('walking over ground items picks them up; drops stay until someone claims t
   assert.equal(act(g, { kind: 'pickup', id: extra.id }, 1), 'Inventory full')
   assert.equal(act(g, { kind: 'drop', slot: 0 }, 1), undefined)
   step(g)
-  assert.deepEqual(rowan.inventory, [6, 2, 3, 5], 'the unclaimed pile fills the freed slot first')
+  assert.deepEqual(rowan.inventory, packed(6, 2, 3, 5), 'the unclaimed pile fills the freed slot first')
   assert.equal(g.groundItems.length, 1)
   assert.equal(g.groundItems[0].item, 1)
 
@@ -186,7 +212,7 @@ test('pickup reach and explicit drop errors are validated', () => {
   assert.equal(act(g, { kind: 'pickup', id: far.id }, 1), 'Move closer to pick it up')
   assert.equal(act(g, { kind: 'pickup', id: 99999 }, 1), 'No item there')
   assert.equal(act(g, { kind: 'drop', slot: 2 }, 1), 'No item in that slot')
-  assert.equal(act(g, { kind: 'drop', slot: 9 }, 1), 'Invalid item slot')
+  assert.equal(act(g, { kind: 'drop', slot: 4 }, 1), 'Invalid item slot')
   g.groundItems.length = 0
 })
 
@@ -196,24 +222,24 @@ test('heroes hand items directly to nearby heroes, with range and full-inventory
   assert.equal(Math.hypot(rowan.a - vela.a, rowan.b - vela.b) <= GIVE_RANGE, true)
 
   assert.equal(act(g, { kind: 'give', slot: 0, to: 1 }, 1), undefined)
-  assert.deepEqual(rowan.inventory, [null, null, null, null])
-  assert.deepEqual(vela.inventory, [2, 1, null, null])
+  assert.deepEqual(rowan.inventory, slots())
+  assert.deepEqual(vela.inventory, slots(2, 1))
   assert.equal(act(g, { kind: 'give', slot: 1, to: 0 }, 2), undefined)
-  assert.deepEqual(rowan.inventory, [1, null, null, null])
-  assert.deepEqual(vela.inventory, [2, null, null, null])
+  assert.deepEqual(rowan.inventory, slots(1))
+  assert.deepEqual(vela.inventory, slots(2))
 
   assert.equal(act(g, { kind: 'give', slot: 0, to: 1 }, 2), 'Choose another hero')
   assert.equal(act(g, { kind: 'give', slot: 0, to: 9 }, 2), 'Invalid recipient')
   assert.equal(act(g, { kind: 'give', slot: 0, to: 2 }, 2), 'Move closer to give')
   assert.equal(act(g, { kind: 'give', slot: 1, to: 1 }, 1), 'No item in that slot')
 
-  rowan.inventory = [1, 4, 5, 6]
+  rowan.inventory = packed(1, 4, 5, 6)
   assert.equal(act(g, { kind: 'give', slot: 0, to: 0 }, 2), 'Inventory full')
-  assert.deepEqual(vela.inventory, [2, null, null, null])
-  assert.deepEqual(rowan.inventory, [1, 4, 5, 6])
+  assert.deepEqual(vela.inventory, slots(2))
+  assert.deepEqual(rowan.inventory, packed(1, 4, 5, 6))
 
   vela.respawn = 10
-  rowan.inventory = [1, null, null, null]
+  rowan.inventory = slots(1)
   assert.equal(act(g, { kind: 'give', slot: 0, to: 1 }, 1), 'Hero unavailable')
   vela.respawn = 0
 
@@ -226,17 +252,17 @@ test('heroes hand items directly to nearby heroes, with range and full-inventory
 
 test('consumables are spent and active items run a cooldown for nearby heroes', () => {
   const { g, rowan, vela, bram } = party3()
-  rowan.inventory = [1, 6, 7, null]
+  rowan.inventory = slots(1, 6, 7)
   assert.equal(act(g, { kind: 'useItem', slot: 1 }, 1), 'Already at full health')
   assert.equal(rowan.inventory[1], 6)
   rowan.hp = 20
   assert.equal(act(g, { kind: 'useItem', slot: 1 }, 1), undefined)
   assert.equal(rowan.hp, 65)
-  assert.deepEqual(rowan.inventory, [1, null, 7, null])
+  assert.deepEqual(rowan.inventory, slots(1, null, 7))
   assert.equal(rowan.itemCool[1], 0)
 
   assert.equal(act(g, { kind: 'useItem', slot: 2 }, 1), undefined)
-  assert.deepEqual(rowan.inventory, [1, null, 7, null], 'active items stay in their slot')
+  assert.deepEqual(rowan.inventory, slots(1, null, 7), 'active items stay in their slot')
   assert.equal(rowan.itemCool[2], 600)
   assert.deepEqual(
     { boost: rowan.boost, boostTicks: rowan.boostTicks, haste: rowan.haste, hasteTicks: rowan.hasteTicks },

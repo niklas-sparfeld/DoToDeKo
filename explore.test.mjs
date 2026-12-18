@@ -8,7 +8,7 @@ import { walkRoute } from './public/pathing.js'
 import { H, FIELD_H, WOODS, fieldCell, globalTile, x, y, sectorMap, buildableAt } from './public/world.js'
 import { isHidden, sightRadius, revealAround } from './public/explore.js'
 import { item as itemBonus } from './public/config.js'
-import { act, heroWorld } from './tests/helpers.mjs'
+import { act, heroWorld, slots } from './tests/helpers.mjs'
 
 function onlyTreasure(...ids) {
   const c = structuredClone(rules)
@@ -166,13 +166,13 @@ test('found items lie on the ground until a hero walks over them and permanent b
     assert.equal(act(g, { kind: 'redeploy' }), undefined)
     assert.equal(act(g, { kind: 'deploy', type: 0 }), undefined)
     const rowan = g.party.find((p) => p.type === 0)
-    assert.deepEqual(rowan.inventory, [1, null, null, null])
+    assert.deepEqual(rowan.inventory, slots(1))
     assert.equal(itemBonus(rowan).attack, 2)
     const target = globalTile(g, site.local, g.frontier)
     assert.equal(act(g, { kind: 'move', i: target }), undefined)
     for (let n = 0; n < 2000 && rowan.destination; n++) step(g)
     assert.equal(rowan.i, target)
-    assert.deepEqual(rowan.inventory, [1, 4, null, null])
+    assert.deepEqual(rowan.inventory, slots(1, 4))
     assert.equal(g.groundItems.length, 0)
     assert.deepEqual(
       { attack: itemBonus(rowan).attack, magic: itemBonus(rowan).magic },

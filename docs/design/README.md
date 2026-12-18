@@ -10,7 +10,7 @@
 ## Playable designs and their history
 
 - [Exploration and hidden forest trails](exploration.md) records the first playable pass on forest paths and caches.
-- [Inventory and ground items](inventory.md) records the four-slot per-hero inventory, ground piles, handover and active/consumable hooks.
+- [Inventory and ground items](inventory.md) records the 2×2 per-hero inventory, drag-and-drop ground piles/handover and active/consumable hooks.
 - [The last light](last-light.md) covers the route beyond Timberwatch and ideas for what comes next.
 
 Add proposals here with a short description and status. Follow the [contributing guide](../contributing.md) when developing an idea. The [lore](../lore.md) and [expedition journal](../../config/journal.json) record what the party has actually discovered.

@@ -4,10 +4,10 @@ Status: implemented lightweight pass. Captured: 2026-12-18.
 
 ## Idea
 
-Every named Warden carries four items. Items belong to the hero, not to the
-player sitting at that seat: Rowan keeps Rowan's four slots when a player
-redeploys, swaps seats, disconnects or returns from a save. Builders and
-Riflemen have no inventory.
+Every named Warden carries a 2x2 pack of four items. Items belong to the
+hero, not to the player sitting at that seat: Rowan keeps Rowan's pack when a
+player redeploys, swaps seats, disconnects or returns from a save. Builders
+and Riflemen have no inventory.
 
 The first pass has to prove three things before adding more kinds of loot:
 
@@ -18,8 +18,8 @@ The first pass has to prove three things before adding more kinds of loot:
 
 ## Rules
 
-- **Four slots, one item per slot.** Slot order is stable and saved. Empty
-  slots serialize as `null`. Every named hero starts with one signature item
+- **2x2 pack, one item per slot.** Four slots have a stable saved order.
+  Empty slots serialize as `null`. Every named hero starts with one signature item
   from `startingItems` in `config/loadouts.json`: Rowan carries Fang, Vela
   carries Prism and Bram carries Shell.
 - **Item kinds.**
@@ -30,7 +30,7 @@ The first pass has to prove three things before adding more kinds of loot:
     heroes within `radius` tiles. The first example is the Rally Horn.
   - `consumable`: same support fields, no cooldown, used up on use. The first
     example is Warden's Salve.
-- **Persistence.** `heroProgress[type]` owns the four-slot inventory. Active
+- **Persistence.** `heroProgress[type]` owns the 2x2 inventory. Active
   party members keep a synced copy for the simulation, just as they already
   do for level, XP and learned skills. Snapshots, checkpoints and departures
   save the inventory. Old saves migrate the legacy single `item` into slot 0;
@@ -66,20 +66,26 @@ The first pass has to prove three things before adding more kinds of loot:
 
 ## Controls
 
-The inventory panel sits in the lower-left HUD whenever a named hero is
-deployed (including while down, read-only). Each slot shows a number key, an
-item icon, its kind tint and any active cooldown. Press **1–4** or click a slot
-to select it. The item bar then offers **Use (U)** when applicable, **Drop**
-and **Give** buttons for each nearby hero. **Give** is disabled with no nearby
-hero, and a full recipient is shown as `(full)`. Hovering a slot shows its
-stats, description, kind and cooldown. Ground piles are drawn with a coloured
-diamond and name label in the tactical view, and as diamond markers on the
-minimap and overview.
+The 2x2 inventory grid lives inside the skills panel, immediately to the
+right of QWER, with slot cells sized so the two rows match the height of the
+skill row. There are no Drop or Give buttons. Each cell shows an item icon, its
+kind tint and any active cooldown. Click a cell or press **1–4** to select it; the floating item bar then
+offers **Use (U)** when the selected item is active or consumable. Hovering a slot shows its stats,
+description, kind and cooldown.
+
+Drag an item cell out of the grid: a ghost follows the pointer and a ring
+marks any friendly Warden under it. Dropping on open ground sends `drop`
+(the item lands at the hero's feet). Dropping on another living named Warden
+sends `give` for that hero; the target ring and ghost label turn red when the
+hero is over two tiles away or their pack is full, and the server returns the
+same validation message. Releasing over other HUD panels cancels the drag.
+Ground piles are drawn with a coloured diamond and name label in the tactical
+view, and as diamond markers on the minimap and overview.
 
 ## Why this shape
 
-- Four slots are enough for a starter item plus three finds, while keeping the
-  HUD compact and leaving room for consumables later.
+- Four slots keep the pack compact while leaving room for a starter item and
+  three finds; matching the skill row height keeps the hero bar tidy.
 - Storing plain item indices in four slots keeps saves small and easy to
   inspect. Cooldowns are runtime-only on the hero; charges or per-instance
   state can be added later as slot objects if a consumable needs stacks.
@@ -114,9 +120,9 @@ minimap and overview.
 - `public/sim.js`: ground pickup step and cooldown ticks.
 - `public/state.js`: save validation, checkpoint/restore, Journey remapping
   and legacy loot migration.
-- `public/hud.js`, `public/choices.js`, `public/icons.js`, `public/input.js`,
-  `public/index.html`, `public/style.css`: inventory panel, item tooltips,
-  1–4/U shortcuts and Give/Drop/Use actions.
+- `public/hud.js`, `public/item-drag.js`, `public/choices.js`, `public/icons.js`,
+  `public/input.js`, `public/index.html`, `public/style.css`: compact 2x2 grid
+  beside the skills, item tooltips, 1–4/U shortcuts and map drag-and-drop.
 - `public/art.js`, `public/mapart.js`: ground pile labels and markers.
 - `config/loadouts.json`, `config/exploration.json`: items, hero starting
   items, active/consumable examples and treasure weights.

@@ -208,17 +208,18 @@ function defaultName(mode) {
   }
 }
 function seatInfo(h) {
-  if (!h) return { role: 'Watching', color: '#a9c1bb', level: null, team: null, deployed: false }
+  if (!h) return { role: 'Watching', color: '#a9c1bb', kind: null, level: null, team: null, deployed: false }
   if (h.type === 'ranger')
-    return { role: ranger.name, color: ranger.color, level: null, team: h.team ? 1 : 0, deployed: true }
+    return { role: ranger.name, color: ranger.color, kind: 'crew', level: null, team: h.team ? 1 : 0, deployed: true }
   if (h.type === -1) {
     const builder = rules.loadouts.builder
-    return { role: builder?.name ?? 'Builder', color: builder?.color ?? '#e6aa36', level: null, team: null, deployed: true }
+    return { role: builder?.name ?? 'Builder', color: builder?.color ?? '#e6aa36', kind: 'crew', level: null, team: null, deployed: true }
   }
   const hero = rules.loadouts.heroes[h.type]
   return {
     role: hero?.name ?? 'Hero',
     color: hero?.color ?? '#ffda83',
+    kind: 'warden',
     level: Number.isInteger(h.level) ? h.level : 1,
     team: null,
     deployed: true,

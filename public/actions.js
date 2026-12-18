@@ -1,6 +1,6 @@
 import {
   rules, heroStats, skill, skillDef, skillRank, skillRankLevel, skillId, item, refund,
-  loadHeroProgress, saveHeroProgress, meetHeroes, itemKind, INVENTORY_SIZE,
+  loadHeroProgress, saveHeroProgress, meetHeroes, itemKind, emptyCooldowns, INVENTORY_SIZE,
 } from './config.js'
 import {
   isNamedHero, itemAt, freeSlot, placeItem, takeItem, spawnGroundItem, removeGroundItem,
@@ -449,7 +449,7 @@ function manageInventory(g, h, kind, { slot, to, id }) {
     applySelf(g, h, itemSpell(entry), [h.a, h.b])
     if (itemType === 'consumable') takeItem(h, slot)
     else {
-      h.itemCool ??= [0, 0, 0, 0]
+      h.itemCool ??= emptyCooldowns()
       h.itemCool[slot] = entry.delay
     }
     saveHeroProgress(g, h)

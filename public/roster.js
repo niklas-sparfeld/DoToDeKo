@@ -1,4 +1,7 @@
 // Shared rendering for player rosters in the lobby and the in-game overview.
+import { rules, ranger } from './config.js'
+import { svgWrap, uiIcons } from './icons.js'
+
 export function playerName(member) {
   return member.name || 'Player ' + member.seat
 }
@@ -12,6 +15,41 @@ export function playerColor(member) {
   if (member.team === 0) return '#51f8d6'
   if (member.team === 1) return '#ff8475'
   return member.color || '#a9c1bb'
+}
+// Builder and Rifleman are personal crew copies; named heroes are shared Wardens.
+export function characterKind(type) {
+  if (type === 'ranger' || type === -1) return 'crew'
+  return Number.isInteger(type) && type >= 0 && !!rules?.loadouts?.heroes?.[type] ? 'warden' : null
+}
+export function characterTitle(type) {
+  if (type === 'ranger') return ranger.name
+  if (type === -1) return rules?.loadouts?.builder?.name ?? 'Builder'
+  if (Number.isInteger(type) && type >= 0) return rules?.loadouts?.heroes?.[type]?.name ?? 'Warden'
+  return ''
+}
+export function roleGlyphMarkup(kind) {
+  return kind === 'crew' || kind === 'warden' ? svgWrap(uiIcons[kind === 'warden' ? 'shared' : 'crew']) : ''
+}
+// Unit nameplates show the character first and who is controlling it second.
+export function characterLabel(actor, roster, self = false) {
+  const kind = characterKind(actor?.type)
+  return {
+    kind,
+    title: characterTitle(actor?.type),
+    controller: self ? 'You' : controllerName(roster, actor?.player),
+    level: kind === 'warden' && Number.isInteger(actor?.level) ? actor.level : null,
+  }
+}
+export function overviewLabel(actor, roster, self = false) {
+  const { title, controller } = characterLabel(actor, roster, self)
+  return [title, controller].filter(Boolean).join(' · ')
+}
+export function memberKind(member) {
+  if (!member) return null
+  if (member.kind === 'crew' || member.kind === 'warden') return member.kind
+  if (member.role === characterTitle(-1) || member.role === ranger.name) return 'crew'
+  if (member.role && member.role !== 'Watching') return 'warden'
+  return null
 }
 function playerDetail(member) {
   let detail = member.role || 'Watching'
@@ -72,6 +110,18 @@ export function renderPlayerList(list, roster, { seat, stats = false } = {}) {
       you.className = 'player-you'
       you.textContent = 'You'
       item.append(you)
+    }
+    const kind = memberKind(member)
+    if (kind) {
+      const mark = document.createElement('span')
+      mark.className = 'player-kind ' + kind
+      mark.setAttribute('role', 'img')
+      mark.title = kind === 'warden'
+        ? 'Shared Warden · level and items stay with the Warden'
+        : 'Your own crew · tools and weapons stay with the player'
+      mark.setAttribute('aria-label', mark.title)
+      mark.innerHTML = roleGlyphMarkup(kind)
+      item.append(mark)
     }
     const role = document.createElement('span')
     role.className = 'player-role'

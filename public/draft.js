@@ -1,8 +1,9 @@
 import { availableCharacters, isHeroChoice, areaName } from './expedition.js'
-import { rules, heroStats, ranger } from './config.js'
+import { rules, heroStats, ranger, itemTint, INVENTORY_SIZE } from './config.js'
 import { statGrid } from './statView.js'
 import { playerName } from './roster.js'
 import { pingColor } from './ping.js'
+import { itemIcons, itemIconKey, svgWrap, uiIcons } from './icons.js'
 
 const $ = (id) => document.getElementById(id)
 
@@ -58,16 +59,22 @@ export function createDraft(app, { send }) {
       : builderOnly ? 'Shared gold · Heroes join on the Sunken Road' : ''
     $('watch').textContent = h.active ? 'Close' : 'Watch'
     const members = g.run?.roster ?? []
+    const heroProgress = rules.loadouts.heroes.map((_, type) => {
+      const active = g.party.find(p => p.type === type)
+      const saved = g.heroProgress?.[type]
+      return [active?.level, active?.inventory, saved?.level, saved?.inventory]
+    })
     const key = JSON.stringify([
       app.seat, g.discovered, g.frontier, g.area, g.camp, h.active, h.type, down, !!wait,
       g.party.map(p => [p.player, p.type]),
-      members.map(p => [p.seat, p.name, p.online, p.bot]),
-      rules.loadouts.heroes, choices,
+      members.map(p => [p.seat, p.name, p.online, p.bot, p.role, p.level]),
+      rules.loadouts.heroes, choices, heroProgress,
     ])
     if (draftKey === key) return
     draftKey = key
     const list = $('roster')
     list.replaceChildren()
+
     function combatStats(stats) {
       const magic = (stats.magic ?? 0) > (stats.attack ?? 0)
       const damage = (stats.attack ?? 0) + (stats.magic ?? 0)
@@ -78,6 +85,12 @@ export function createDraft(app, { send }) {
         { icon: 'delay', label: 'Attack speed', value: (20 / stats.delay).toFixed(2), unit: '/s' },
         { icon: 'range', label: 'Range', value: stats.range },
       ]
+    }
+    function glyph(name, className = '') {
+      const mark = document.createElement('span')
+      mark.className = className
+      mark.innerHTML = svgWrap(uiIcons[name])
+      return mark
     }
     function ownerBadge(seat) {
       const member = members.find(p => p.seat === seat)
@@ -91,98 +104,260 @@ export function createDraft(app, { send }) {
       chip.append(dot, document.createTextNode(name + (member?.online === false && !member.bot ? ' · away' : '')))
       return chip
     }
-    function card(name, detail, color, label, action, statList = [], owners = [], state = '') {
+    function actionMark(name, cls, label, caption = '') {
+      const mark = glyph(name, 'card-go ' + cls)
+      mark.setAttribute('role', 'img')
+      mark.setAttribute('aria-label', label)
+      mark.title = label
+      if (caption) {
+        const text = document.createElement('span')
+        text.textContent = caption
+        mark.append(text)
+      }
+      return mark
+    }
+    function emptyController(name) {
+      const slot = glyph('plus', 'open-slot')
+      slot.setAttribute('role', 'img')
+      slot.setAttribute('aria-label', 'Deploy as ' + name)
+      slot.title = 'Deploy as ' + name
+      return slot
+    }
+    function manyMark(description) {
+      const mark = document.createElement('span')
+      mark.className = 'group-mark many'
+      mark.setAttribute('role', 'img')
+      mark.setAttribute('aria-label', description)
+      mark.title = description
+      for (const color of ['#ffda83', '#63ecbf', '#b7a6ff']) {
+        const dot = document.createElement('i')
+        dot.style.setProperty('--dot', color)
+        dot.setAttribute('aria-hidden', 'true')
+        mark.append(dot)
+      }
+      return mark
+    }
+    function oneMark(description) {
+      const mark = document.createElement('span')
+      mark.className = 'group-mark one'
+      mark.setAttribute('role', 'img')
+      mark.setAttribute('aria-label', description)
+      mark.title = description
+      const dot = document.createElement('i')
+      dot.setAttribute('aria-hidden', 'true')
+      const count = document.createElement('b')
+      count.textContent = '1'
+      count.setAttribute('aria-hidden', 'true')
+      mark.append(dot, count)
+      return mark
+    }
+    function section(kind, title, glyphName, mark, description) {
+      const box = document.createElement('section')
+      box.className = 'deploy-group ' + kind
+      box.setAttribute('aria-label', description)
+      const head = document.createElement('div')
+      head.className = 'group-head'
+      const icon = glyph(glyphName, 'group-glyph ' + kind)
+      icon.setAttribute('aria-hidden', 'true')
+      const label = document.createElement('strong')
+      label.textContent = title
+      head.append(icon, label, mark)
+      const cards = document.createElement('div')
+      cards.className = 'group-cards'
+      box.append(head, cards)
+      list.append(box)
+      return cards
+    }
+    function card({ kind, name, detail, color, action, statList = [], state = '', headRight, titleIcon, owners = [], progress = null, hint = '' }) {
       const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'deploy-card ' + kind + (state ? ' ' + state : '')
       button.disabled = !action
       button.style.setProperty('--accent', color)
-      if (state) for (const cls of state.split(' ')) button.classList.add(cls)
+      if (hint) button.title = hint
       const head = document.createElement('div')
       head.className = 'card-head'
-      const title = document.createElement('strong')
-      title.textContent = name
-      const status = document.createElement('span')
-      status.className = 'card-state'
-      status.textContent = label
-      head.append(title, status)
+      const title = document.createElement('span')
+      title.className = 'card-title'
+      if (titleIcon) {
+        const mark = glyph(titleIcon, 'card-kind-glyph ' + kind)
+        mark.setAttribute('aria-hidden', 'true')
+        title.append(mark)
+      }
+      const strong = document.createElement('strong')
+      strong.textContent = name
+      title.append(strong)
+      head.append(title)
+      if (headRight) head.append(headRight)
       button.append(head)
+      if (progress) button.append(progress)
       if (owners.length) {
         const people = document.createElement('div')
         people.className = 'card-owners'
         for (const seat of new Set(owners)) people.append(ownerBadge(seat))
         button.append(people)
       }
-      if (statList.length) {
-        button.append(statGrid(statList, { compact: true, focusable: false, className: 'card-stats' }))
-      }
+      if (statList.length) button.append(statGrid(statList, { compact: true, focusable: false, className: 'card-stats' }))
       const small = document.createElement('small')
       small.textContent = detail
       button.append(small)
       button.onclick = action
-      list.append(button)
+      return button
     }
-    if (choices.includes('ranger')) {
-      const room = !g.camp || g.camp.bots.some(f => g.mode !== 'journey' || !f.team)
-      const controls = matchMedia('(pointer: coarse)').matches
-        ? 'Move with the pad, drag to aim, jump onto roofs and fire your rifle.'
-        : 'WASD move · C or Ctrl crouch · Shift slow/steady aim · Space jump · Mouse aim · Click fire · H redeploy'
-      const mine = h.active && h.type === 'ranger'
-      const downSelf = mine && down
-      const reservedSelf = mine && wait > 0
-      const owners = g.party.filter(p => p.type === 'ranger').map(p => p.player)
-      card(ranger.name, controls, ranger.color,
-        downSelf ? 'Respawn' : reservedSelf ? 'Reserved' : mine ? 'Yours' : room ? 'First person' : 'Full',
-        downSelf || (!mine && room) ? () => send('deploy', null, { type: 'ranger' })
-          : mine ? () => draft.close() : null,
-        [], owners, downSelf || reservedSelf ? 'reserved' : mine ? 'mine' : '')
+    function wardenProgress(name, level, inventory) {
+      const row = document.createElement('div')
+      row.className = 'warden-progress'
+      const slots = Array.from({ length: INVENTORY_SIZE }, (_, slot) => {
+        const id = inventory[slot]
+        return Number.isInteger(id) && id > 0 ? rules.loadouts.items[id] ?? null : null
+      })
+      const filled = slots.filter(Boolean)
+      row.setAttribute('role', 'group')
+      row.setAttribute('aria-label', name + ' · level ' + level + ' · ' + filled.length +
+        ' carried item' + (filled.length === 1 ? '' : 's') + ' · stays with the Warden')
+      row.title = name + '’s level and items stay with the Warden'
+      const badge = document.createElement('span')
+      badge.className = 'warden-level'
+      badge.textContent = 'Lv ' + level
+      const items = document.createElement('span')
+      items.className = 'warden-items'
+      items.setAttribute('aria-hidden', 'true')
+      for (const item of slots) {
+        const pip = document.createElement('span')
+        pip.className = 'warden-item' + (item ? '' : ' empty')
+        pip.title = item ? item.name : 'Empty'
+        if (item) {
+          pip.style.setProperty('--item-color', itemTint(item))
+          pip.innerHTML = svgWrap(itemIcons[itemIconKey(item)])
+        }
+        items.append(pip)
+      }
+      row.append(badge, items)
+      return row
+    }
+
+    const crewTypes = []
+    if (choices.includes(-1)) crewTypes.push(-1)
+    if (choices.includes('ranger')) crewTypes.push('ranger')
+    if (crewTypes.length) {
+      const cards = section('crew', 'Your crew', 'crew',
+        manyMark('Each player has their own. Tools and weapons stay with you.'),
+        'Your crew — each player has their own. Tools and weapons stay with you.')
+      const rangerRoom = !g.camp || g.camp.bots.some(f => g.mode !== 'journey' || !f.team)
+      for (const type of crewTypes) {
+        const isRanger = type === 'ranger'
+        const crewStats = isRanger ? ranger : rules.loadouts.builder
+        const mine = h.active && type === h.type
+        const downSelf = mine && down
+        const reservedSelf = mine && wait > 0
+        const owners = g.party.filter(p => p.type === type).map(p => p.player)
+        let action, state = '', mark, hint
+        if (downSelf) {
+          action = () => send('deploy', null, { type })
+          state = 'reserved'
+          mark = actionMark('respawn', 'word respawn', 'Respawn as ' + crewStats.name, 'Respawn')
+          hint = 'Respawn as ' + crewStats.name
+        } else if (reservedSelf) {
+          action = () => draft.close()
+          state = 'reserved'
+          mark = actionMark('respawn', 'word', 'Respawning as ' + crewStats.name, 'Reserved')
+          hint = 'Wait to respawn as ' + crewStats.name
+        } else if (mine) {
+          action = () => draft.close()
+          state = 'mine'
+          mark = actionMark('check', 'you', 'You are playing ' + crewStats.name)
+          hint = 'Close'
+        } else if (!isRanger || rangerRoom) {
+          action = () => send('deploy', null, { type })
+          mark = actionMark('enter', 'enter', 'Deploy as ' + crewStats.name)
+          hint = 'Deploy as ' + crewStats.name
+        } else {
+          action = null
+          state = 'taken'
+          mark = actionMark('lock', 'lock', crewStats.name + ' is full')
+          hint = crewStats.name + ' is full'
+        }
+        const controls = isRanger
+          ? matchMedia('(pointer: coarse)').matches
+            ? 'Move with the pad, drag to aim, jump onto roofs and fire your rifle.'
+            : 'WASD move · C or Ctrl crouch · Shift slow/steady aim · Space jump · Mouse aim · Click fire · H redeploy'
+          : crewStats.description || (g.discovered === 0 ? 'Investigate the outpost to recover plans' : 'Build, upgrade and repair')
+        const detail = isRanger ? controls : crewStats.description || controls
+        cards.append(card({
+          kind: 'crew', name: crewStats.name, detail, color: crewStats.color, action, state,
+          statList: isRanger ? [] : combatStats(crewStats), headRight: mark, owners, hint,
+        }))
+      }
     }
     if (g.camp) return
-    const roster = [[-1, rules.loadouts.builder], ...rules.loadouts.heroes.map((stats, index) => [index, stats])]
-    for (const [type, stats] of roster) {
-      if (!choices.includes(type)) continue
+    const heroChoices = rules.loadouts.heroes.map((stats, index) => [index, stats]).filter(([type]) => choices.includes(type))
+    if (!heroChoices.length) return
+    const heroCards = section('warden', 'Shared Wardens', 'shared',
+      oneMark('One of each for the party. Level, skills and items stay with the Warden.'),
+      'Shared Wardens — one of each for the party. Level, skills and items stay with the Warden.')
+    for (const [type, hero] of heroChoices) {
       const mine = h.active && type === h.type
       const downSelf = mine && down
       const reservedSelf = mine && wait > 0
-      const owners = g.party.filter(p => p.type === type).map(p => p.player)
-      const taken = type !== -1 && g.party.find(p => p.type === type && p.player !== app.seat)
+      const active = g.party.find(p => p.type === type)
+      const taken = g.party.find(p => p.type === type && p.player !== app.seat)
       const owner = taken && members.find(p => p.seat === taken.player)
+      const ownerName = owner ? playerName(owner) : taken ? 'Player ' + taken.player : ''
       const swap = owner?.online && (owner.bot || h.player)
-      const detail = stats.description || (type === -1
-        ? (g.discovered === 0 ? 'Investigate the outpost to recover plans' : 'Build, upgrade and repair')
-        : stats.skills.slice(0, 2).map(id => rules.loadouts.skills[id].name).join(' / '))
-      let label, action, state
-      if (swap) {
-        label = 'Taken · ' + (owner.bot ? 'Take over' : 'Request swap')
-        action = () => {
-          send('swapRole', null, { target: taken.player, type })
-          draft.close()
+      const saved = g.heroProgress?.[type]
+      const level = Number.isInteger(active?.level) ? active.level : Number.isInteger(saved?.level) ? saved.level : 1
+      const inventory = Array.isArray(active?.inventory) ? active.inventory : Array.isArray(saved?.inventory) ? saved.inventory : []
+      const controller = document.createElement('span')
+      controller.className = 'warden-controller'
+      let action, state = '', hint
+      if (taken) {
+        controller.append(ownerBadge(taken.player))
+        state = 'taken'
+        if (swap) {
+          const label = owner.bot ? 'Take over ' + hero.name + ' from ' + ownerName : 'Request swap with ' + ownerName + ' to play ' + hero.name
+          action = () => {
+            send('swapRole', null, { target: taken.player, type })
+            draft.close()
+          }
+          controller.append(actionMark('swap', 'swap', label))
+          hint = label
+        } else {
+          action = null
+          const label = owner?.online === false || !owner
+            ? ownerName + ' is away — ' + hero.name + ' is reserved'
+            : ownerName + ' controls ' + hero.name
+          controller.append(actionMark('lock', 'lock', label))
+          hint = label
         }
-        state = 'taken'
-      } else if (taken) {
-        label = 'Taken'
-        action = null
-        state = 'taken'
-      } else if (downSelf) {
-        label = 'Respawn'
-        action = () => send('deploy', null, { type })
-        state = 'reserved'
-      } else if (reservedSelf) {
-        label = 'Reserved'
-        action = () => draft.close()
-        state = 'reserved'
       } else if (mine) {
-        label = 'Yours'
-        action = () => draft.close()
-        state = 'mine'
-      } else if (type === -1) {
-        label = '∞'
-        action = () => send('deploy', null, { type })
-        state = ''
+        controller.append(ownerBadge(app.seat))
+        if (downSelf) {
+          action = () => send('deploy', null, { type })
+          state = 'reserved'
+          controller.append(actionMark('respawn', 'word respawn', 'Respawn as ' + hero.name, 'Respawn'))
+          hint = 'Respawn as ' + hero.name
+        } else if (reservedSelf) {
+          action = () => draft.close()
+          state = 'reserved'
+          controller.append(actionMark('respawn', 'word', 'Respawning as ' + hero.name, 'Reserved'))
+          hint = 'Wait to respawn as ' + hero.name
+        } else {
+          action = () => draft.close()
+          state = 'mine'
+          controller.append(actionMark('check', 'you', 'You are playing ' + hero.name))
+          hint = 'Close'
+        }
       } else {
-        label = 'Open'
+        controller.append(emptyController(hero.name))
         action = () => send('deploy', null, { type })
-        state = ''
+        hint = 'Deploy as ' + hero.name
       }
-      card(stats.name, detail, stats.color, label, action, combatStats(stats), owners, state)
+      const detail = hero.description || hero.skills.slice(0, 2).map(id => rules.loadouts.skills[id].name).join(' / ')
+      heroCards.append(card({
+        kind: 'warden', name: hero.name, detail, color: hero.color, action, state,
+        statList: combatStats(hero), headRight: controller, titleIcon: 'shared',
+        progress: wardenProgress(hero.name, level, inventory), hint,
+      }))
     }
   }
   function openDraft() {

@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict'
 import { act as rawAct, step, fresh, START } from '../public/game.js'
+import { INVENTORY_SIZE } from '../public/config.js'
+
+export function slots(...items) {
+  const list = Array(INVENTORY_SIZE).fill(null)
+  for (let slot = 0; slot < items.length && slot < INVENTORY_SIZE; slot++) {
+    if (items[slot] !== undefined) list[slot] = items[slot]
+  }
+  return list
+}
 
 export function act(g, command, player = 1) {
   return rawAct(g, command, undefined, player)

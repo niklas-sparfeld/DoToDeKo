@@ -9,7 +9,7 @@ import {
   fresh, step, preview, snapshotState, restoreState, START, W, x, y,
 } from './public/game.js'
 import { buildableAt, specialAt } from './public/world.js'
-import { act, start, deployAt, heroWorld } from './tests/helpers.mjs'
+import { act, start, deployAt, heroWorld, slots } from './tests/helpers.mjs'
 
 function deployed(type = -1, offset = 6, seed) {
   return deployAt(type === -1 ? fresh('forest', 1, seed) : heroWorld('forest', seed), type, offset)
@@ -229,7 +229,7 @@ test('Singularity range, starting Prism, Hook pull and armor', () => {
   for (const type of [1, 2]) {
     const g = deployed(type)
     assert.equal(act(g, { kind: 'learn', slot: 0 }), undefined)
-    assert.deepEqual(g.party[0].inventory, type === 1 ? [2, null, null, null] : [3, null, null, null])
+    assert.deepEqual(g.party[0].inventory, type === 1 ? slots(2) : slots(3))
     start(g)
     g.units = [unit(6, 'guard'), unit(11)]
     if (type === 1) assert.ok(act(g, { kind: 'cast', i: START + 15 }))
@@ -299,8 +299,8 @@ test('catalog replay sanitizes checkpoint towers and inventories', () => {
   const original = rules
   const g = fresh('journey', 1, 33)
   assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
-  g.party[0].inventory = [1, null, null, null]
-  g.heroProgress = { 0: { level: 1, xp: 0, points: 1, learned: {}, inventory: [1, 5, null, null] } }
+  g.party[0].inventory = slots(1)
+  g.heroProgress = { 0: { level: 1, xp: 0, points: 1, learned: {}, inventory: slots(1, 5) } }
   g.towers.push({
     i: START + 14 - W, type: 1, level: 0, spent: 16, owner: 1, epoch: 0, ready: 0,
     hp: 100, building: 0, rangeBonus: 0,
@@ -328,8 +328,8 @@ test('catalog replay sanitizes checkpoint towers and inventories', () => {
     assert.equal(g.phase, 'plan')
     assert.equal(g.towers.length, 0)
     assert.equal(g.party.length, 1)
-    assert.deepEqual(g.party[0].inventory, [null, null, null, null])
-    assert.deepEqual(g.heroProgress[0].inventory, [null, null, null, null])
+    assert.deepEqual(g.party[0].inventory, slots())
+    assert.deepEqual(g.heroProgress[0].inventory, slots())
   } finally {
     configure(original)
   }
@@ -414,7 +414,7 @@ test('only heroes manage inventory and carried items work during combat', () => 
   assert.equal(act(hero, { kind: 'useItem', slot: 0 }), 'Item is passive')
   start(hero)
   assert.equal(act(hero, { kind: 'drop', slot: 0 }), undefined)
-  assert.deepEqual(hero.party[0].inventory, [null, null, null, null])
+  assert.deepEqual(hero.party[0].inventory, slots())
   assert.equal(hero.groundItems.length, 1)
   assert.deepEqual(
     { item: hero.groundItems[0].item, source: hero.groundItems[0].source },

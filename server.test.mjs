@@ -496,16 +496,16 @@ test('server lists players with names, roles and presence in run rosters', async
     tabA = await connect(server.port, { cookie, run: run.id, name: '  Alice   Smith  ' })
     tabB = await connect(server.port, { cookie, run: run.id, name: 'Bob' })
     let roster = (await listRuns(server.port, cookie)).find(r => r.id === run.id).roster
-    assert.deepEqual(roster.map(p => [p.seat, p.name, p.online, p.role, p.deployed]), [
-      [1, 'Alice Smith', true, 'Watching', false],
-      [2, 'Bob', true, 'Watching', false],
+    assert.deepEqual(roster.map(p => [p.seat, p.name, p.online, p.role, p.deployed, p.kind]), [
+      [1, 'Alice Smith', true, 'Watching', false, null],
+      [2, 'Bob', true, 'Watching', false, null],
     ])
     assert.equal(await action(server.port, tabA, { kind: 'deploy', type: -1 }), 204)
     assert.equal(await action(server.port, tabB, { kind: 'deploy', type: 0 }), 204)
     roster = (await listRuns(server.port, cookie)).find(r => r.id === run.id).roster
-    assert.deepEqual(roster.map(p => [p.seat, p.name, p.online, p.role, p.level, p.deployed]), [
-      [1, 'Alice Smith', true, 'Builder', null, true],
-      [2, 'Bob', true, 'Rowan', 1, true],
+    assert.deepEqual(roster.map(p => [p.seat, p.name, p.online, p.role, p.level, p.deployed, p.kind]), [
+      [1, 'Alice Smith', true, 'Builder', null, true, 'crew'],
+      [2, 'Bob', true, 'Rowan', 1, true, 'warden'],
     ])
     assert.equal(roster[1].color, heroStats({ type: 0 }).color)
     assert.equal(roster[0].world, 1)

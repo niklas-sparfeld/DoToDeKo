@@ -10,7 +10,7 @@ import {
 import { ruinTile } from './public/expedition.js'
 import { characterDamage, impact } from './public/combat.js'
 import { onward } from './public/state.js'
-import { act, start, deployAt, heroWorld } from './tests/helpers.mjs'
+import { act, start, deployAt, heroWorld, slots } from './tests/helpers.mjs'
 
 function party(type = 0, offset = 6) {
   return deployAt(heroWorld('ravine'), type, offset)
@@ -385,16 +385,16 @@ test('hero progress and inventory are shared per character across seats, roles a
   const g = heroWorld('forest')
   assert.equal(act(g, { kind: 'deploy', type: 0 }, 1), undefined)
   const rowan = g.party.find(p => p.player === 1)
-  Object.assign(rowan, { level: 5, xp: 37, points: 2, learned: { pin: 3, vault: 1 }, inventory: [1, 4, null, null] })
+  Object.assign(rowan, { level: 5, xp: 37, points: 2, learned: { pin: 3, vault: 1 }, inventory: slots(1, 4) })
   assert.equal(act(g, { kind: 'redeploy' }, 1), undefined)
   assert.equal(act(g, { kind: 'deploy', type: 1 }, 1), undefined)
   const vela = g.party.find(p => p.player === 1)
   assert.equal(vela.type, 1)
   assert.deepEqual(
     { level: vela.level, xp: vela.xp, points: vela.points, learned: vela.learned, inventory: vela.inventory },
-    { level: 1, xp: 0, points: 1, learned: {}, inventory: [2, null, null, null] },
+    { level: 1, xp: 0, points: 1, learned: {}, inventory: slots(2) },
   )
-  vela.inventory = [2, 3, null, null]
+  vela.inventory = slots(2, 3)
   assert.equal(act(g, { kind: 'redeploy' }, 1), undefined)
   assert.equal(act(g, { kind: 'deploy', type: -1 }, 1), undefined)
   assert.equal(g.party[0].inventory, undefined)
@@ -405,12 +405,12 @@ test('hero progress and inventory are shared per character across seats, roles a
   assert.equal(shared.type, 0)
   assert.deepEqual(
     { level: shared.level, xp: shared.xp, points: shared.points, learned: shared.learned, inventory: shared.inventory },
-    { level: 5, xp: 37, points: 2, learned: { pin: 3, vault: 1 }, inventory: [1, 4, null, null] },
+    { level: 5, xp: 37, points: 2, learned: { pin: 3, vault: 1 }, inventory: slots(1, 4) },
   )
   assert.equal(act(g, { kind: 'deploy', type: 1 }, 3), undefined)
   const otherVela = g.party.find(p => p.player === 3)
   assert.equal(otherVela.level, 1)
-  assert.deepEqual(otherVela.inventory, [2, 3, null, null])
+  assert.deepEqual(otherVela.inventory, slots(2, 3))
 })
 
 test('shared hero progress follows XP, learning, inventory, snapshots and old saves', () => {
@@ -421,7 +421,7 @@ test('shared hero progress follows XP, learning, inventory, snapshots and old sa
   assert.equal(h.level, 2)
   assert.equal(h.points, 2)
   assert.equal(act(g, { kind: 'learn', slot: 0 }, 1), undefined)
-  h.inventory = [1, 4, null, null]
+  h.inventory = slots(1, 4)
   depart(g, 1)
   const saved = JSON.parse(JSON.stringify(snapshotState(g)))
   const restored = heroWorld('forest')
@@ -430,7 +430,7 @@ test('shared hero progress follows XP, learning, inventory, snapshots and old sa
   const carried = restored.party.find(p => p.player === 2)
   assert.deepEqual(
     { level: carried.level, xp: carried.xp, points: carried.points, learned: carried.learned, inventory: carried.inventory },
-    { level: 2, xp: 0, points: 1, learned: { pin: 1 }, inventory: [1, 4, null, null] },
+    { level: 2, xp: 0, points: 1, learned: { pin: 1 }, inventory: slots(1, 4) },
   )
 
   const legacy = heroWorld('forest')
@@ -447,7 +447,7 @@ test('shared hero progress follows XP, learning, inventory, snapshots and old sa
   const oldRowan = migrated.party.find(p => p.player === 2)
   assert.deepEqual(
     { level: oldRowan.level, xp: oldRowan.xp, points: oldRowan.points, learned: oldRowan.learned, inventory: oldRowan.inventory },
-    { level: 4, xp: 12, points: 1, learned: { pin: 2 }, inventory: [2, null, null, null] },
+    { level: 4, xp: 12, points: 1, learned: { pin: 2 }, inventory: slots(2) },
   )
 })
 

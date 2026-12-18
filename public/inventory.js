@@ -1,6 +1,6 @@
-import { rules, emptyInventory, normalizeInventory, saveHeroProgress, INVENTORY_SIZE } from './config.js'
+import { rules, emptyCooldowns, emptyInventory, normalizeInventory, saveHeroProgress, INVENTORY_SIZE } from './config.js'
 
-// Items live in four slots on each named hero, or on the ground as physical
+// Items live in a 2x2 pack on each named hero, or on the ground as physical
 // piles. A ground item keeps its own id so drop, pickup and handover stay
 // deterministic across snapshots and checkpoints.
 export const PICKUP_RADIUS = 0.75
@@ -14,7 +14,7 @@ export const isNamedHero = (h) =>
 export function ensureInventory(h) {
   h.inventory = Array.isArray(h.inventory) ? normalizeInventory(h.inventory) : emptyInventory()
   if (!Array.isArray(h.itemCool) || h.itemCool.length !== INVENTORY_SIZE)
-    h.itemCool = [0, 0, 0, 0]
+    h.itemCool = emptyCooldowns()
   return h.inventory
 }
 

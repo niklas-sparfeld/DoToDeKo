@@ -152,7 +152,7 @@ export function itemCard(entry, { cooldown = 0 } = {}) {
     hints.push({ keys: ['U'], text: cooldown > 0 ? 'ready in ' + Math.ceil(cooldown / 20) + 's' : 'use' })
   else if (kind === 'consumable') hints.push({ keys: ['U'], text: 'use' })
   else hints.push({ text: 'Passive item' })
-  hints.push({ text: '1–4 select · drop or give from the item bar' })
+  hints.push({ text: 'Click to select · drag onto the ground or a nearby hero' })
   return {
     kind: 'item',
     title: entry.name,

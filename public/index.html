@@ -54,7 +54,7 @@
     </section>
     <div class="panel vitals" id="vitals" hidden>
       <div class="vitals-label">
-        <span><b id="level">Lv 1</b> <em id="points"></em></span>
+        <span class="vitals-role"><b id="level">Lv 1</b><span id="roleGlyph" class="role-glyph" role="img" hidden></span><em id="points"></em></span>
         <span id="hpText">0 / 0 HP</span>
       </div>
       <div class="health-track" id="healthBar" role="progressbar" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
@@ -81,13 +81,13 @@
       </div>
       <div class="buffs" id="buffs" hidden></div>
     </div>
-    <section class="panel inventory" id="inventory" hidden aria-label="Hero inventory">
-      <div class="inventory-head"><strong>Items</strong><span>4 slots</span></div>
-      <div id="itemSlots" class="item-slots" role="group" aria-label="Item slots"></div>
-      <div id="itemActions" class="item-actions"></div>
-    </section>
     <section class="panel commands">
       <div id="tools" hidden></div>
+      <section class="inventory" id="inventory" hidden aria-label="Hero inventory">
+        <span id="inventoryGlyph" class="role-glyph" role="img"></span>
+        <div id="itemSlots" class="item-slots" role="group" aria-label="Item slots"></div>
+        <div id="itemActions" class="item-actions" hidden></div>
+      </section>
       <div id="towers" aria-label="Choose a tower"></div>
       <aside id="selection" aria-label="Tower info" hidden>
         <div id="towerInfo"></div>
@@ -184,7 +184,7 @@
       starting with level 4 on the first Sunken Road; once you out-level the current area, kill XP drops sharply per extra level but never becomes zero. Rook uses the same XP scaling. Active shields and buffs appear under your health bar.
     </p>
     <p>
-      Each hero carries four items, kept when the hero switches players, rests on the bench, redeploys or is saved. Every named hero starts with a signature item and can carry passives, active items such as the Rally Horn, and single-use consumables such as Warden’s Salve. Press 1–4 or click an inventory slot to select an item, then Use (U), Drop, or Give to a nearby hero. Pressing Use on a passive item does nothing, active items have a cooldown, and consumables are spent. If the inventory is full, a new item stays on the ground until a slot is freed. Armor reduces physical damage and resistance reduces magic damage.
+      Each hero carries a 2×2 pack of four items beside their skills, kept when the hero switches players, rests on the bench, redeploys or is saved. Every named hero starts with a signature item and can carry passives, active items such as the Rally Horn, and single-use consumables such as Warden’s Salve. Click a slot or press 1–4 to select an item and press U (or Use) to activate it. Drag an item out of the pack onto the ground to drop it at your hero’s feet, or onto another hero within two tiles to hand it over. Pressing Use on a passive item does nothing, active items have a cooldown, and consumables are spent. If the pack is full, a new item stays on the ground until a slot is freed. Armor reduces physical damage and resistance reduces magic damage.
     </p>
     <div id="guide"></div>
     <p>Friends share gold. Pause in the Menu freezes the countdown and combat for everyone; building and planning controls stay available while paused.</p>

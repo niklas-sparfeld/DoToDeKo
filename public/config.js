@@ -211,11 +211,16 @@ export function waveScale(g, wave = currentWave(g)) {
 }
 export const leveling = () => rules.loadouts.leveling
 export const levelOf = (h) => h.level ?? 1
-export const INVENTORY_SIZE = 4
+export const INVENTORY_ROWS = 2
+export const INVENTORY_COLS = 2
+export const INVENTORY_SIZE = INVENTORY_ROWS * INVENTORY_COLS
 export const itemKind = (entry) => ['active', 'consumable'].includes(entry?.kind) ? entry.kind : 'passive'
 export const itemTint = (entry) => ({ passive: '#ffd46b', active: '#7fe9ff', consumable: '#9ef0b0' }[itemKind(entry)])
 export function emptyInventory() {
   return Array(INVENTORY_SIZE).fill(null)
+}
+export function emptyCooldowns() {
+  return Array(INVENTORY_SIZE).fill(0)
 }
 export function normalizeInventory(raw) {
   const list = emptyInventory()
@@ -300,7 +305,7 @@ export function loadHeroProgress(g, h) {
   h.points = Number.isInteger(saved.points) && saved.points >= 0 ? saved.points : 0
   h.learned = { ...(saved.learned && typeof saved.learned === 'object' ? saved.learned : {}) }
   h.inventory = normalizeInventory(saved.inventory)
-  h.itemCool = [0, 0, 0, 0]
+  h.itemCool = emptyCooldowns()
 }
 export function saveHeroProgress(g, h) {
   if (!Number.isInteger(h?.type)) return
@@ -355,7 +360,7 @@ export function normalizeHeroProgress(g) {
       else h.inventory = startingInventory(h.type)
       h.itemCool = Array.isArray(h.itemCool) && h.itemCool.length === INVENTORY_SIZE
         ? h.itemCool.map((n) => Number.isFinite(n) && n > 0 ? Math.round(n) : 0)
-        : [0, 0, 0, 0]
+        : emptyCooldowns()
       delete h.item
     } else delete h.item
     saveHeroProgress(g, h)

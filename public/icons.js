@@ -13,6 +13,18 @@ export const skillIcons = {
   star: '<circle cx="12" cy="12" r="9" fill="#1d1533" stroke="#c7a5ff" stroke-width="2"/><path fill="#fff" d="M12 5l1.8 5.2L19 12l-5.2 1.8L12 19l-1.8-5.2L5 12l5.2-1.8z"/>',
   shatter: '<circle cx="12" cy="12" r="3.4" fill="#fff3b0"/><path fill="#ff9858" d="M12 0l3 7-3-2-3 2zM12 24l3-7-3 2-3-2zM0 12l7-3-2 3 2 3zM24 12l-7-3 2 3-2 3z"/>',
 }
+// Ownership and action glyphs. Strokes/fills use currentColor so the same
+// marks can carry player, Warden or crew colours in the HUD and deployment UI.
+export const uiIcons = {
+  crew: '<circle cx="12" cy="7" r="3.6" fill="currentColor"/><path fill="currentColor" d="M4.3 21.5c.4-5 3.6-8 7.7-8s7.3 3 7.7 8z"/>',
+  shared: '<path d="M12 6.5L6 17m6-10.5L18 17M7.7 17h8.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="5" r="2.8" fill="currentColor"/><circle cx="5.8" cy="18" r="2.8" fill="currentColor"/><circle cx="18.2" cy="18" r="2.8" fill="currentColor"/>',
+  swap: '<path d="M4 8h14m0 0-4-4m4 4-4 4M20 16H6m0 0 4-4m-4 4 4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+  check: '<path d="M4.5 12.5l4.8 4.8L19.5 6.8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>',
+  enter: '<path d="M5 12h13m0 0-5-5m5 5-5 5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>',
+  respawn: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="10" rx="2" fill="currentColor"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="2.2"/>',
+  plus: '<path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>',
+}
 export const itemIcons = {
   fang: '<path fill="#f4ead0" stroke="#4b3523" stroke-width="1.6" d="M7 2c7 1 12 6 11 16-5-2-9-6-11-11z"/><path fill="#8a5a32" stroke="#3a2415" stroke-width="1.2" d="M3 16l5 5-2 2-5-5z"/>',
   prism: '<path fill="#9fe3ff" stroke="#1e3552" stroke-width="1.5" d="M12 1l8 7-3 12-5 3-5-3L4 8z"/><path fill="#d8b5ff" d="M12 1v22l-5-3L4 8z"/><path fill="none" stroke="#fff" stroke-width="1.2" d="M12 1l5 8-5 4-5-4z"/>',
