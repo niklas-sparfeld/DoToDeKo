@@ -111,3 +111,55 @@ export function skillIconKey(base, slot = 0) {
 export function svgWrap(markup) {
   return '<svg aria-hidden="true" viewBox="0 0 24 24">' + (markup ?? '') + '</svg>'
 }
+// Small bust portraits for inspected enemies. The main silhouette uses
+// currentColor so the card can tint it with the unit's catalog colour.
+export function enemyAvatarMarkup(unit, stats = {}) {
+  const style = stats.heroFinish ? 'crown' : unit?.structure ? (unit.structure === 'Nexus' ? 'nexus' : 'tower')
+    : stats.armor ? 'guard' : stats.resist ? 'swift' : 'plain'
+  const art = {
+    plain:
+      '<path fill="currentColor" d="M3.5 22.5c.4-4.2 3.6-6.8 8.5-6.8s8.1 2.6 8.5 6.8z"/>' +
+      '<path fill="#f4dfb8" d="M7.7 16.2L12 18.4l4.3-2.2v1.5L12 20l-4.3-2.3z"/>' +
+      '<path fill="#493535" d="M7.2 8.2h9.6v6.2a4.8 4.8 0 0 1-9.6 0z"/>' +
+      '<path fill="currentColor" d="M5.8 10.5C5.8 6.2 8.4 3 12 3s6.2 3.2 6.2 7.5l-2.2-1.8L12 12.2 8 8.7z"/>' +
+      '<path fill="#302b30" d="M9.8 15.1h4.4v1H9.8z" opacity=".55"/>' +
+      '<path fill="#fff29d" d="M9.4 11.2h1.6v1.4H9.4zM13 11.2h1.6v1.4H13z"/>',
+    swift:
+      '<path fill="currentColor" d="M3.5 22.5c.4-4.2 3.6-6.8 8.5-6.8s8.1 2.6 8.5 6.8z"/>' +
+      '<path fill="#f4dfb8" d="M7.6 16.3L12 18.5l4.4-2.2v1.4L12 20l-4.4-2.3z"/>' +
+      '<path fill="#493535" d="M7.4 8h9.2v6.4a4.6 4.6 0 0 1-9.2 0z"/>' +
+      '<path fill="currentColor" d="M5.4 10.2C5.4 5.8 8.2 2.6 12 2.6s6.6 3.2 6.6 7.6L12 8z"/>' +
+      '<path fill="#f4dfb8" d="M6.2 9.6h11.6v1.8H6.2z"/>' +
+      '<path fill="#ffe27a" d="M17.2 9.7l3.4-2.3-.6 3.1-2.8 1z"/>' +
+      '<path fill="#fff29d" d="M9.4 12h1.6v1.3H9.4zM13 12h1.6v1.3H13z"/>',
+    guard:
+      '<path fill="#839299" d="M2.8 22.6c.4-4 3-6.2 6-6.8l3.2 2 3.2-2c3 .6 5.6 2.8 6 6.8z"/>' +
+      '<path fill="currentColor" d="M5.6 14.6l3.4-1.2 3 1.8 3-1.8 3.4 1.2-1.1 3-2.3-1.1-1.2 2.8h-3.6l-1.2-2.8-2.3 1.1z"/>' +
+      '<path fill="#abb8ba" d="M7.2 8.3C7.2 4.9 9.3 2.7 12 2.7s4.8 2.2 4.8 5.6v5.2a4.8 4.8 0 0 1-9.6 0z"/>' +
+      '<path fill="currentColor" d="M8.4 3.4c1.1.8 2.3 1.2 3.6 1.2s2.5-.4 3.6-1.2l1 2.2c-1.3.8-2.9 1.2-4.6 1.2s-3.3-.4-4.6-1.2z"/>' +
+      '<path fill="#302b30" d="M8 10.2h8v3.4H8z"/>' +
+      '<path fill="#ffe27a" d="M9.2 11.3h2.2v1.2H9.2zM12.6 11.3h2.2v1.2h-2.2z"/>' +
+      '<path fill="#d6e4ef" d="M8.2 15.2h7.6v1.2H8.2z" opacity=".8"/>',
+    crown:
+      '<path fill="currentColor" d="M2.8 22.6c.4-4.4 3.6-7 8-7.4L12 17l1.2-1.8c4.4.4 7.6 3 8 7.4z"/>' +
+      '<path fill="#943638" d="M6.4 12.8c1.2 2.2 3.2 3.2 5.6 3.2s4.4-1 5.6-3.2v6.4H6.4z"/>' +
+      '<path fill="#493535" d="M7.6 8.4h8.8v6.1a4.4 4.4 0 0 1-8.8 0z"/>' +
+      '<path fill="#2a2024" d="M6.4 10.2C6.4 6.2 8.8 3 12 3s5.6 3.2 5.6 7.2l-2.1-1.3L12 11.5 8.5 8.9z"/>' +
+      '<path fill="#e3b45e" d="M6.6 5.4L8 8.6l1.6-4 2.4 3.4 2.4-3.4 1.6 4 1.4-3.2.6 5.2H6z"/>' +
+      '<circle cx="12" cy="8.4" r="1.1" fill="#ca3942"/>' +
+      '<path fill="#fff29d" d="M9.4 11.4h1.6v1.4H9.4zM13 11.4h1.6v1.4H13z"/>' +
+      '<path fill="#e3b45e" d="M8.6 15.3h6.8v1.3H8.6z" opacity=".8"/>',
+    tower:
+      '<path fill="currentColor" d="M5.5 22.5V8h2.8V4.6h2.2V8h3V4.6h2.2V8h2.8v14.5z"/>' +
+      '<path fill="#101920" d="M10.2 22.5v-4.2h3.6v4.2z"/>' +
+      '<path fill="#e3b45e" d="M7.4 10.2h9.2v1.5H7.4z"/>' +
+      '<path fill="#f4dfb8" d="M9.6 13h4.8v2H9.6z" opacity=".75"/>',
+    nexus:
+      '<path fill="currentColor" d="M3.5 22.5V11L12 4l8.5 7v11.5z"/>' +
+      '<path fill="#101920" d="M9.4 22.5v-4.6h5.2v4.6z"/>' +
+      '<path fill="#ffe27a" d="M12 8.2l2.6 3.5-2.6 4.4-2.6-4.4z"/>' +
+      '<path fill="#fff6c2" d="M12 9.8l1.1 1.9-1.1 2-1.1-2z"/>' +
+      '<path fill="#e3b45e" d="M6.4 18.7h11.2v1.4H6.4z" opacity=".75"/>',
+  }
+  return svgWrap(art[style])
+}

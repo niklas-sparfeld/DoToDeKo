@@ -7,6 +7,7 @@ import { lightHud } from './light-ui.js'
 import { areaName, pending, towerLimit } from './expedition.js'
 import { towerDescription, skillLabel, skillInfo, towerCard, itemStats, itemCard } from './choices.js'
 import { towerInfo, renderTowerInfo } from './towerInfo.js'
+import { enemyInfo, renderEnemyInfo } from './enemyInfo.js'
 import { skillIcons, towerIcons, itemIcons, skillIconKey, itemIconKey, svgWrap } from './icons.js'
 import { renderStats, renderTip, statGrid, statIconMarkup } from './statView.js'
 import { towerTotals } from './actions.js'
@@ -27,6 +28,10 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   const ended = () => app.g.phase === 'lost'
   const touchUi = () => matchMedia('(hover: none), (pointer: coarse)').matches
   $('ping').onclick = () => togglePing?.()
+  $('enemyClose').onclick = () => {
+    app.enemyId = null
+    update()
+  }
   let tip = null, tipPinned = false
   let selectedItem = null
   let inventoryKey = ''
@@ -214,6 +219,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
 
   function deselect() {
     app.selected = []
+    app.enemyId = null
     app.tool = app.hero ? 'move' : null
     update()
   }
@@ -226,6 +232,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       app.type = index
       app.tool = 'build'
       app.selected = []
+      app.enemyId = null
     }
     update()
   }
@@ -473,6 +480,13 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (!app.g) return
     const g = app.g, hero = app.hero, online = app.online
     const ranger = g.hero.type === 'ranger'
+    if (ranger || ended()) app.enemyId = null
+    if (app.enemyId != null && !g.units.some((u) => u.id === app.enemyId && u.hp > 0)) app.enemyId = null
+    const enemyUnit = app.enemyId != null ? g.units.find((u) => u.id === app.enemyId) : null
+    const enemy = enemyUnit ? enemyInfo(g, enemyUnit) : null
+    $('enemyInfo').hidden = !enemy
+    if (enemy) renderEnemyInfo($('enemyInfo'), enemy)
+    else delete $('enemyInfo').dataset.enemyKey
     if (ranger) hideTip()
     refreshInventory(g, online)
     const playing = g.phase === 'play'

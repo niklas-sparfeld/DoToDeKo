@@ -101,7 +101,7 @@ Aqua bogs slow enemies. Gold highlands increase tower range. Try Ember near a bo
 
 Each defense blocks raiders. Players can cross Ember runes. Watchtowers and Spires block everyone. Between waves, heroes and builders recover health and cooldowns. Towers, gold and remaining hearts carry over.
 
-Attack deals physical damage reduced by armor. Magic is reduced by resistance. Each enemy costs one heart if it reaches the keep.
+Attack deals physical damage reduced by armor. Magic is reduced by resistance. Click an enemy to inspect its live health, armor type, resistances, attack and portrait; press Escape or click the close button to dismiss it. Each enemy costs one heart if it reaches the keep.
 
 ## Heroes
 

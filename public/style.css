@@ -848,6 +848,174 @@ button:disabled {
 .vitals [hidden] {
   display: none !important;
 }
+.enemy-info {
+  display: grid;
+  gap: 5px;
+  width: min(270px, calc(100vw - 24px));
+  padding: 8px 10px 9px;
+  pointer-events: auto;
+}
+.enemy-info[hidden] {
+  display: none !important;
+}
+.enemy-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.enemy-avatar {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  color: var(--enemy-color, #ba3941);
+  border: 1px solid #8a7348;
+  border-radius: 5px;
+  background: radial-gradient(ellipse at 50% 65%, #3b4849, #101a20 80%);
+  box-shadow:
+    inset 0 0 6px #000,
+    0 1px 1px #0008;
+}
+.enemy-avatar svg {
+  display: block;
+  width: 86%;
+  height: 86%;
+  margin: 0;
+  filter: drop-shadow(1px 2px 1px #0009);
+}
+.enemy-ident {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.enemy-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.enemy-title strong {
+  overflow: hidden;
+  color: #fff0cd;
+  font: bold 16px/1.1 Georgia, serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.enemy-badge {
+  flex: none;
+  padding: 1px 5px;
+  border: 1px solid #8a5a4a;
+  border-radius: 999px;
+  background: #2b171b;
+  color: #ffc1b7;
+  font: bold 9px/1.35 system-ui;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.enemy-badge[hidden] {
+  display: none;
+}
+.enemy-ident small {
+  overflow: hidden;
+  margin: 0;
+  color: #c9dcd4;
+  font: 600 10px/1.25 system-ui;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.enemy-close {
+  flex: none;
+  align-self: start;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  color: #ffdbad;
+  background: #1a282d;
+  border-color: #705c3e;
+  font: bold 14px/1 system-ui;
+  text-shadow: none;
+  box-shadow: 0 1px 2px #0007;
+}
+.enemy-hp-row {
+  color: #ffd7c9;
+}
+#enemyHpText {
+  color: #fff0cd;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.enemy-health {
+  height: 10px;
+}
+#enemyHpFill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background:
+    linear-gradient(#ffffff55, #00000033),
+    var(--enemy-color, #c94c53);
+  transition: width 0.12s linear;
+}
+#enemyHpFill.low {
+  background: linear-gradient(#ffd0a8, #ff8a4c);
+}
+.enemy-info .stat-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.enemy-info .stat-chip {
+  flex: 1 1 46px;
+  max-width: none;
+  padding: 3px 2px;
+  gap: 1px;
+  background: #0b151a99;
+}
+.enemy-info .stat-icon {
+  width: 17px;
+  height: 17px;
+}
+.enemy-info .stat-chip b {
+  font-size: 11px;
+}
+.enemy-info .stat-chip small {
+  font-size: 8px;
+}
+.enemy-tags {
+  margin-top: 0;
+}
+.enemy-tags[hidden],
+.enemy-foot[hidden] {
+  display: none;
+}
+.enemy-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  padding-top: 5px;
+  border-top: 1px solid #74624466;
+  color: #c9dcd4;
+  font: 600 10px/1.3 system-ui;
+}
+.enemy-foot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.enemy-foot .stat-icon {
+  width: 13px;
+  height: 13px;
+}
+.enemy-foot b {
+  margin-left: 2px;
+  color: #fff0cd;
+  font-size: 11px;
+}
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -2607,7 +2775,7 @@ dialog::backdrop {
 }
 #woods { width: 100%; height: 100%; cursor: crosshair }
 #camp.hurt { box-shadow: inset 0 0 90px #c82525 }
-body:has(#camp:not([hidden])) :is(#ruin, #inspect, #mapHover) { display: none !important; }
+body:has(#camp:not([hidden])) :is(#ruin, #inspect, #mapHover, #enemyInfo) { display: none !important; }
 
 #campCard {
   position: fixed;
@@ -3521,6 +3689,22 @@ dialog { max-height: min(92dvh, calc(var(--app-height, 100dvh) - 12px)); }
   .xp-track { height: 5px; }
   .buffs { margin-top: 0; }
   #tools .skill-slot > button.learn { box-shadow: 0 0 0 2px #101920, 0 2px 5px #000a; }
+  .enemy-info {
+    width: min(240px, calc(100vw - 16px));
+    gap: 4px;
+    padding: 6px 8px 7px;
+  }
+  .enemy-avatar {
+    width: 34px;
+    height: 34px;
+  }
+  .enemy-title strong {
+    font-size: 14px;
+  }
+  .enemy-close {
+    width: 26px;
+    height: 26px;
+  }
 }
 
 @media (max-height: 520px) {

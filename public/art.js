@@ -35,7 +35,7 @@ function clear(canvas) {
   c.resetTransform()
   c.clearRect(0, 0, canvas.width, canvas.height)
 }
-export function draw(canvas, g, hover, tool, next, view, showGrid, type, selected, cursor) {
+export function draw(canvas, g, hover, tool, next, view, showGrid, type, selected, inspectedId, cursor) {
   const mix = view.overviewMix()
   const worldOpacity = 1 - mix
   if (worldOpacity > 0) {
@@ -61,10 +61,10 @@ export function draw(canvas, g, hover, tool, next, view, showGrid, type, selecte
   const { w, h, z } = view
   c.imageSmoothingEnabled = false
   c.setTransform(z, 0, 0, z, w / 2 - view.a * z, h / 2 - view.b * z)
-  overlay(g, view, z, g.hero, hover, tool, next, type, selected, cursor, view.tacticalLabelAlpha())
+  overlay(g, view, z, g.hero, hover, tool, next, type, selected, inspectedId, cursor, view.tacticalLabelAlpha())
 }
 
-function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, labelAlpha = 1) {
+function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId, cursor, labelAlpha = 1) {
   const { surfaceCenter, project, ground, surfacePoint } = view
   const tw = g.width
   const tx = i => x(i, tw), ty = i => y(i, tw)
@@ -180,13 +180,16 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, lab
         )
     }
   }
-  if (playingHero) {
-    const hovered = tool === 'move' && cursor && pickEnemy(g.units, cursor, z, g.party, g, view)
+  const inspected = inspectedId != null ? g.units.find((u) => u.id === inspectedId && u.hp > 0) : null
+  if (playingHero || inspected) {
+    const hovered = playingHero && tool === 'move' && cursor &&
+      pickEnemy(g.units, cursor, z, g.party, g, view)
     for (const u of g.units) {
-      if (u !== hovered && u.id !== hro.target) continue
+      const selected = inspected && u.id === inspected.id
+      if (u !== hovered && !selected && u.id !== hro.target) continue
       ring(pointOf(u), 13 * modelScale(enemy(u)) / pixels, '#ff493b88', elev(u.i))
-      c.strokeStyle = u.id === hro.target ? '#ff5037' : cream
-      c.lineWidth = 1.5
+      c.strokeStyle = u.id === hro.target ? '#ff5037' : selected ? '#ffda83' : cream
+      c.lineWidth = selected ? 2 : 1.5
       c.stroke()
     }
   }

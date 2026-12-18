@@ -221,6 +221,7 @@ export function createInput(app, api) {
         const queue = queueOrder(e)
         if (hero || !queue) app.tool = hero ? 'move' : null
         app.selected = []
+        app.enemyId = unit ? unit.id : null
         if (unit) send('attack', null, { id: unit.id, queue })
         else send('move', i, { a: point[0], b: point[1], nearest: true, queue })
         update()
@@ -322,9 +323,9 @@ export function createInput(app, api) {
         const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
         app.selected = []
         app.tool = 'move'
+        app.enemyId = unit ? unit.id : null
         if (unit) send('attack', null, { id: unit.id, queue: false })
         else if (i != null) send('move', i, { a: point[0], b: point[1], nearest: true, queue: false })
-        else return
         update()
       } else if (Number.isInteger(app.tool)) {
         if (i == null) return
@@ -336,9 +337,19 @@ export function createInput(app, api) {
     }
     const ally = g.allies.find(u => u.structure && u.i === i)
     if (ally && g.hero.type === -1) return send('repair', null, { id: ally.id })
+    const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
+    if (unit) {
+      mapTap = null
+      app.selected = []
+      app.tool = null
+      app.enemyId = unit.id
+      update()
+      return
+    }
     const tower = g.towers.find((t) => t.i === i)
     const now = performance.now()
     if (tower) {
+      app.enemyId = null
       if (app.tool !== 'build' && isDoubleTap(mapTap, e.clientX, e.clientY, now)) {
         mapTap = null
         app.selected = g.towers.filter((t) => t.type === tower.type)
@@ -355,6 +366,10 @@ export function createInput(app, api) {
     } else {
       mapTap = null
       if (i != null && app.tool === 'build') send('build', i, { type: app.type, queue: queueOrder(e) })
+      if (app.enemyId != null) {
+        app.enemyId = null
+        update()
+      }
     }
   }
   function finishMouseTap(e, g, hero) {
@@ -376,13 +391,36 @@ export function createInput(app, api) {
       if (onSite || api.hitRuin(g.frontier, view, e.clientX, e.clientY)) return $('ruin').click()
     }
     if (hero) {
-      if (e.button !== 0 || i == null || !Number.isInteger(app.tool)) return
-      send('cast', i, { a: point[0], b: point[1], slot: app.tool, queue: queueOrder(e) })
-      app.tool = 'move'
-      update()
+      if (e.button !== 0) return
+      if (Number.isInteger(app.tool)) {
+        if (i == null) return
+        send('cast', i, { a: point[0], b: point[1], slot: app.tool, queue: queueOrder(e) })
+        app.tool = 'move'
+        update()
+        return
+      }
+      const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
+      if (unit) {
+        app.enemyId = unit.id
+        app.selected = []
+        update()
+      } else if (app.enemyId != null) {
+        app.enemyId = null
+        update()
+      }
     } else if (e.button === 0) {
       const ally = g.allies.find(u => u.structure && u.i === i)
       if (ally && g.hero.type === -1) return send('repair', null, { id: ally.id })
+      const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
+      if (unit) {
+        app.enemyId = unit.id
+        app.selected = []
+        app.tool = null
+        update()
+        return
+      }
+      const hadEnemy = app.enemyId != null
+      app.enemyId = null
       const tower = g.towers.find((t) => t.i === i)
       if (tower) {
         if (!e.shiftKey) app.selected = [tower]
@@ -392,7 +430,11 @@ export function createInput(app, api) {
         update()
       } else if (app.selected.length) {
         if (!e.shiftKey) deselect()
-      } else if (i != null && app.tool === 'build') send('build', i, { type: app.type, queue: queueOrder(e) })
+        else if (hadEnemy) update()
+      } else if (i != null && app.tool === 'build') {
+        send('build', i, { type: app.type, queue: queueOrder(e) })
+        if (hadEnemy) update()
+      } else if (hadEnemy) update()
     }
   }
   map.onpointerup = (e) => {

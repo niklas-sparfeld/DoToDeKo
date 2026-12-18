@@ -40,6 +40,7 @@ const app = {
   type: 0,
   tool: null,
   selected: [],
+  enemyId: null,
   online: false,
   grid: true,
   pointer: null,
@@ -73,8 +74,11 @@ let cached, lastFrame, campMinimapAt = 0
 function resetView() {
   app.keys.clear()
   app.selected = []
+  app.enemyId = null
   $('tooltip').hidden = true
   $('inspect').hidden = true
+  $('enemyInfo').hidden = true
+  delete $('enemyInfo').dataset.enemyKey
   app.arrows.clear()
   app.pointer = app.drag = null
   strategicCanvas.hidden = true
@@ -292,6 +296,7 @@ function render(now) {
       cached,
       hero && pointer,
       app.selected,
+      app.enemyId,
       hero && app.grid,
       view.a,
       view.b,
@@ -318,6 +323,7 @@ function render(now) {
         (!hero || app.grid),
         app.type,
         app.selected,
+        app.enemyId,
         hero && pointer ? view.world(pointer.clientX, pointer.clientY) : null,
       )
       journal.position()
@@ -422,6 +428,7 @@ function handleSnapshot(snapshot) {
   app.hero = !!mine && mine.type !== -1
   if (changed || (!previous?.hero.respawn && mine?.respawn)) {
     app.selected = []
+    app.enemyId = null
     app.tool = app.hero ? 'move' : null
     centerOnJoin = !!mine && (!previous || previous.hero.player !== mine.player || previous.hero.type !== mine.type)
     if (mine && !mine.respawn) draft.close()
