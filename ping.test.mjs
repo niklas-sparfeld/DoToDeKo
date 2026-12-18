@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, act as rawAct, step, snapshotState, restoreState, W, H } from './public/game.js'
+import { WOODS } from './public/world.js'
 import { onward } from './public/state.js'
 import { PING_TICKS, PING_LIMIT, PING_COLORS, pingColor } from './public/ping.js'
 
@@ -11,7 +12,7 @@ test('pings validate their point and work before a character is deployed', () =>
   assert.equal(act(g, { kind: 'ping', a: 8.25, b: 10.5 }), undefined)
   assert.deepEqual(g.pings, [{ player: 1, a: 8.25, b: 10.5, ttl: PING_TICKS }])
   const before = structuredClone(g)
-  for (const [a, b] of [[-1, 5], [W, 5], [5, -0.1], [5, H], [NaN, 5], [undefined, 5]])
+  for (const [a, b] of [[-1, 5], [W, 5], [5, -WOODS - 0.1], [5, H + WOODS], [NaN, 5], [undefined, 5]])
     assert.equal(act(g, { kind: 'ping', a, b }), 'Invalid ping')
   assert.equal(act(g, { kind: 'ping', a: 1, b: 1 }, 0), 'Missing player')
   assert.deepEqual(g, before)
@@ -68,4 +69,16 @@ test('pings save, restore, accept old saves without them and remap with revealed
   const oldWidth = g.width
   onward(g)
   assert.equal(g.pings[0].a, 12.5 + (g.width - oldWidth))
+})
+
+test('pings can mark the outer trails only beside explorable forests', () => {
+  const g = fresh('journey')
+  onward(g)
+  for (const b of [-4, H + 5]) {
+    assert.equal(act(g, { kind: 'ping', a: W + 3, b }), 'Invalid ping')
+    assert.equal(act(g, { kind: 'ping', a: 3, b }), undefined)
+    const restored = fresh()
+    assert.equal(restoreState(restored, snapshotState(g)), true)
+    assert.equal(restored.pings[0].b, b)
+  }
 })

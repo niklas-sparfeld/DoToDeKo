@@ -1,5 +1,5 @@
 import { ruinFootprint } from './expedition.js'
-import { globalTile, cell, sectorStart, sectorEnd, H } from './world.js'
+import { globalTile, worldCell, sectorStart, sectorEnd, H } from './world.js'
 import { skill } from './config.js'
 import { pickEnemy, localMinimapTransform, minimapFocus, resetMinimapView } from './camera.js'
 import { actionKeys } from './hud.js'
@@ -27,7 +27,7 @@ export function createInput(app, api) {
   }
 
   function heroPoint() {
-    const i = cell(app.g.hero.a, app.g.hero.b, app.g.width)
+    const i = worldCell(app.g, app.g.hero.a, app.g.hero.b)
     return { i, a: app.g.hero.a, b: app.g.hero.b }
   }
   function smartCast(slot) {
@@ -41,7 +41,7 @@ export function createInput(app, api) {
     }
     if (!app.pointer) return toast('Point at the map to cast')
     const point = view.surfacePoint(...view.world(app.pointer.clientX, app.pointer.clientY), g)
-    const i = cell(point[0], point[1], g.width)
+    const i = worldCell(g, ...point)
     if (i == null) return toast('Point at the map to cast')
     const far = spell.shape !== 'line' &&
       Math.hypot(point[0] - g.hero.a, point[1] - g.hero.b) > spell.range
@@ -153,7 +153,7 @@ export function createInput(app, api) {
       const world = view.world(e.clientX, e.clientY)
       const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
       const point = view.surfacePoint(...world, g)
-      const i = cell(point[0], point[1], g.width)
+      const i = worldCell(g, ...point)
       const queue = queueOrder(e)
       if (hero || !queue) app.tool = hero ? 'move' : null
       app.selected = []
@@ -188,12 +188,12 @@ export function createInput(app, api) {
     if (angle != null || moved || !g || ended()) return
     const world = view.world(e.clientX, e.clientY)
     const point = view.surfacePoint(...world, g)
-    const i = cell(point[0], point[1], g.width)
+    const i = worldCell(g, ...point)
     if (e.button === 0 && app.tool === 'ping') {
       if (i == null) return toast('Ping inside the map')
       send('ping', null, {
         a: Math.max(0, Math.min(g.width - 1, point[0])),
-        b: Math.max(0, Math.min(H - 1, point[1])),
+        b: Math.max(-view.margin, Math.min(H - 1 + view.margin, point[1])),
       })
       app.tool = hero ? 'move' : null
       update()
@@ -227,7 +227,7 @@ export function createInput(app, api) {
     const g = app.g
     if (!g || app.hero || ended() || app.tool === 'build') return
     const point = view.surfacePoint(...view.world(e.clientX, e.clientY), g)
-    const i = cell(point[0], point[1], g.width)
+    const i = worldCell(g, ...point)
     const tower = g.towers.find((t) => t.i === i)
     if (!tower) return
     const others = e.shiftKey ? app.selected.filter((t) => t.type !== tower.type) : []
@@ -265,7 +265,7 @@ export function createInput(app, api) {
       const [u, v] = t.toWorld(mx, my)
       send('ping', null, {
         a: Math.max(0, Math.min(app.g.width - 1, u)),
-        b: Math.max(0, Math.min(H - 1, v)),
+        b: Math.max(-view.margin, Math.min(H - 1 + view.margin, v)),
       })
       app.tool = app.hero ? 'move' : null
       update()

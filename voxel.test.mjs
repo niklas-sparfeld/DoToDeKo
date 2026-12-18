@@ -10,7 +10,7 @@ import { modelScale, W, H, x, y, START, elevation, sectorMap } from './public/wo
 import { weaponEffects } from './public/effects.js'
 import { ruinFootprint, ruinSite } from './public/expedition.js'
 import { ruinGeometry } from './public/ruins.js'
-import { landscape, nightMist, sunkenEarth, trailCover, turf } from './public/land.js'
+import { landscape, nightMist, sunkenEarth, trailTerrain, turf } from './public/land.js'
 import { Batch, body, paint, tower, unit } from './public/voxels.js'
 import { rules, deckHeight } from './public/config.js'
 import { surroundingWoods } from './public/mapart.js'
@@ -256,7 +256,7 @@ test('discovery courtyards use adjacent woodland outside hidden trails and keep 
       assert.ok(!map.tree[i+1] || !map.tree[i+W])
       for (const tile of tiles) {
         assert.ok(map.tree[tile])
-        assert.ok(!map.explore?.wild[tile] && !map.lane?.[tile])
+        assert.ok((!map.explore || (y(tile) >= 5 && y(tile) < H - 5)) && !map.lane?.[tile])
       }
     }
     assert.deepEqual(ruinFootprint(g, 4), [])
@@ -311,17 +311,16 @@ test('projectile travel precedes terrain-following impact and windups stay visib
   assert.equal(waves[0], waves[2])
 })
 
-test('World 2 temporary trees clear with exploration without changing the forest', () => {
+test('World 2 emits no unexplored terrain or decorative trees over the trails', () => {
   const g = fresh('journey', 1, 42)
   onward(g)
-  const map = sectorMap(g.seed, g.area, 2, g.savedLanes?.[2], g.routeVersion)
-  const trees = map.tree.slice()
-  const before = trailCover(g, 2).vertices.length
-  assert.ok(before > 0)
-  revealAround(g, 2, map.explore.sites[0].local, 2)
-  const partial = trailCover(g, 2).vertices.length
-  assert.ok(partial > 0 && partial < before)
-  revealAround(g, 2, 0, W + H)
-  assert.equal(trailCover(g, 2).vertices.length, 0)
-  assert.deepEqual(map.tree, trees)
+  const map = sectorMap(g.seed, g.area, 2, undefined, g.routeVersion)
+  assert.equal(landscape('forest', 2, 42).sides, null)
+  assert.equal(trailTerrain(g, 2).vertices.length, 0)
+  assert.ok(!surroundingWoods(g).some(c => c.u >= 0 && c.u < W && (c.v < 0 || c.v >= H)))
+  revealAround(g, 2, map.explore.sites[0].entrance, 3.2)
+  const terrain = trailTerrain(g, 2)
+  assert.ok(terrain.vertices.length > 0)
+  for (let k = 2; k < terrain.vertices.length; k += 3)
+    assert.ok(terrain.vertices[k] < 0 && terrain.vertices[k] > -5)
 })

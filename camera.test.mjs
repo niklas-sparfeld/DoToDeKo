@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { W, H, START, END } from './public/game.js'
-import { regionX } from './public/world.js'
+import { regionX, WOODS, fieldCell } from './public/world.js'
 import {
   localView, center, surfaceCenter, tile, camera, width, height, project, ground, pickEnemy, heroPlates,
   minimapTransform, localMinimapTransform, minimapFocus, worldRegion, overviewMargin, minimapTilt,
@@ -295,5 +295,24 @@ test('both sides of a Journey seam project to one line at every camera angle', (
     assert.equal(right.tile(...right.project(0, 10)), START)
     const bank = END - 2 * W
     assert.equal(left.tile(...left.surfaceCenter(bank, 'ravine'), 'ravine'), bank)
+  }
+})
+
+test('forest camera follows and picks both outer trails on desktop and narrow screens', () => {
+  const g = { width: 2 * W, mode: 'journey', frontier: 2, discovered: 0 }
+  for (const [w, h] of [[1280, 720], [390, 844]]) {
+    const view = camera(w, h)
+    view.setFrontier(2, WOODS)
+    view.rotate(0.58, 0.95)
+    const mini = localMinimapTransform(g, 480, 240, [10, 0])
+    for (const b of [-WOODS, H - 1 + WOODS]) {
+      view.focus(10, b)
+      assert.equal(view.tile(view.a, view.b, g), fieldCell(10, b, g.width))
+      assert.equal(view.tile(...view.project(W + 10, b), g), null)
+      const [a, v] = mini.point(10, b)
+      assert.ok(a >= 8 && a <= 472 && v >= 8 && v <= 232)
+      const [u, row] = mini.toWorld(a, v)
+      assert.ok(Math.hypot(u - 10, row - b) < 1e-8)
+    }
   }
 })

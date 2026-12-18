@@ -223,15 +223,21 @@ function sunkenTrack(b, r, zStart, zDepth, count) {
   }
 }
 
-// Only trail and glade openings need temporary trees. The surrounding
-// forest stays in the static landscape as exploration advances.
-export function trailCover(g, depth) {
+// Hidden terrain is absent from both the colour and shadow passes.
+export function trailTerrain(g, depth) {
   const map = sectorMap(g.seed, 'forest', depth, g.savedLanes?.[depth], g.routeVersion)
   const batch = new Batch()
-  if (map.explore) {
-    for (let i = 0; i < W * H; i++) {
-      if (!map.explore.wild[i] || map.tree[i] || isExplored(g, depth, i)) continue
-      grove(batch.at(x(i), y(i)), seededRandom(hashSeed(map.seed, 47, i * 251)))
+  if (!map.explore) return batch
+  for (const [k, tree] of map.explore.tree.entries()) {
+    const i = W * H + k
+    if (!isExplored(g, depth, i)) continue
+    const b = batch.at(x(i), y(i))
+    const r = seededRandom(hashSeed(map.seed, 47, i * 251))
+    b(0, -4, 0, 32, 4, 32, tree ? '#506139' : '#829b4b', 0.94 + r(12) / 100)
+    if (tree) grove(b, r)
+    else {
+      for (let n = 0; n < 8; n++)
+        b(r(30) - 15, 0, r(30) - 15, 2 + r(4), 1, 2, r(3) ? '#738d41' : '#b4b960')
     }
   }
   return batch
@@ -377,7 +383,20 @@ export function landscape(area, depth = 1, seed = 0, savedLane, footprint = [], 
   if (portal) gate(portal.at(-0.23, y(START)), false)
   // Only the two exposed ends need corners. Journey hides these caps as
   // neighbours appear, while the long banks continue across every block.
-  const sides = woodland(map, 0)
+  // Amber lanterns mark the two trailheads on the surveyed board.
+  if (map.explore) {
+    const markers = new Batch()
+    for (const { entrance } of map.explore.sites) {
+      const b = markers.at(x(entrance), y(entrance))
+      b(-11, 0, 0, 4, 28, 4, '#633e29')
+      b(-11, 28, 0, 10, 2, 10, '#503527')
+      b(-11, 30, 0, 8, 11, 8, '#ffd569', 1.65)
+      b(-11, 41, 0, 12, 3, 12, '#a35129')
+      b(-11, 44, 0, 6, 3, 6, '#7f391c')
+    }
+    batches.push(markers)
+  }
+  const sides = map.explore ? null : woodland(map, 0)
   const ends = [-1, 1].map(sign => woodland(map, sign))
   return { batches, portal, sides, ends, foundation }
 }

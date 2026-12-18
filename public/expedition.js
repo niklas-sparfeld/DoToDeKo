@@ -1,5 +1,5 @@
 import { rules } from './config.js'
-import { areaAt, globalTile, sectorMap, W, H } from './world.js'
+import { areaAt, globalTile, sectorMap, W, H, y } from './world.js'
 
 export const RANGER = 'ranger'
 export const BUILDER = -1
@@ -67,12 +67,14 @@ export function ruinFootprint(g, depth) {
   const map = sectorMap(g.seed, areaAt(depth, g), depth, g.savedLanes?.[depth], g.routeVersion)
   if (sites.has(map)) return sites.get(map)
   const tree = map.tree
+  // Preserve the original courtyard search area on seeded saves.
+  const reserved = i => map.explore && (y(i) < 5 || y(i) >= H - 5)
   let best = [], score = Infinity
   for (let row = 1; row < H - 1; row++) for (let col = 1; col < W - 1; col++) {
     const i = row * W + col
-    if (!tree[i] || map.explore?.wild[i] || (tree[i + 1] && tree[i + W])) continue
+    if (!tree[i] || reserved(i) || (tree[i + 1] && tree[i + W])) continue
     const square = [i, i - 1, i - W, i - W - 1]
-    const full = square.every(t => tree[t] && !map.explore?.wild[t])
+    const full = square.every(t => tree[t] && !reserved(t))
     const distance = Math.abs(col - 21) + Math.abs(row - 8)
     const cost = distance + (full ? 0 : 100) + 3 * (tree[i + 1] + tree[i + W] + tree[i + W + 1])
     if (cost < score) {

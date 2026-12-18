@@ -7,7 +7,7 @@ import { blockedSite, lightReady } from './light.js'
 import { campAction, newCamp } from './camp.js'
 import { damage, near } from './combat.js'
 import {
-  W, H, x, y, cell, position, sectorStart, sectorEnd, specialAt, buildableAt, laneAt,
+  W, H, x, y, cell, worldCell, fieldCell, fieldTile, position, sectorStart, sectorEnd, specialAt, buildableAt, laneAt,
 } from './world.js'
 import { routeFor, walkRoute, closestGround, stepLength } from './pathing.js'
 import { halt, revive, station } from './units.js'
@@ -99,7 +99,7 @@ export function preview(g, i, type = 0, builder, ignoreOrder) {
   const blocked = blockedSite(g, paths)
   if (blocked) return blocked
   for (const h of g.party) if (h.active && !h.respawn) {
-    if (paths[h.i] < 0 || paths[h.to] < 0 || (h.destination && paths[cell(...h.destination, g.width)] < 0))
+    if (paths[h.i] < 0 || paths[h.to] < 0 || (h.destination && paths[fieldCell(...h.destination, g.width)] < 0))
       return 'Keep ' + heroStats(h).name + ' connected'
   }
   return next
@@ -126,7 +126,7 @@ export function planPreview(g, i, type = 0, builder) {
   if (blocked) return blocked
   for (const h of g.party) if (h.active && !h.respawn) {
     if (reserved.has(h.i) || reserved.has(h.to)) continue
-    const goal = h.destination && cell(...h.destination, g.width)
+    const goal = h.destination && fieldCell(...h.destination, g.width)
     if (paths[h.i] < 0 || paths[h.to] < 0 || (h.destination && !reserved.has(goal) && paths[goal] < 0))
       return 'Keep ' + heroStats(h).name + ' connected'
   }
@@ -339,19 +339,19 @@ export function act(
   if (kind === 'upgrade' || kind === 'sell') return manage(g, kind, i, selection, h)
   const approach = kind === 'move' && nearest === true
   const outside = approach && i === null && Number.isFinite(a) && Number.isFinite(b)
-  if (!outside && (!Number.isInteger(i) || i < 0 || i >= g.width * H)) return 'Invalid action'
+  if (!outside && !fieldTile(g, i)) return 'Invalid action'
   if (!building) {
     if (a === undefined && b === undefined) {
       a = x(i, g.width)
       b = y(i, g.width)
     }
-    if (!Number.isFinite(a) || !Number.isFinite(b) || cell(a, b, g.width) !== i) return 'Invalid point'
+    if (!Number.isFinite(a) || !Number.isFinite(b) || worldCell(g, a, b) !== i) return 'Invalid point'
     if (kind === 'move') {
       const paths = walkRoute(g)
       if (outside || paths[i] < 0) {
         if (!approach) return 'Choose open ground'
         ;[a, b] = closestGround(paths, h, a, b, g)
-        i = cell(a, b, g.width)
+        i = fieldCell(a, b, g.width)
       }
       if (queue && busy(h)) return enqueue(h, { kind, i, a, b, nearest: approach })
       h.orders = []
@@ -571,8 +571,8 @@ export function castSkill(g, h, slot, target, selfCast = false) {
     center = [a, b]
   } else if (spell.shape === 'dash') {
     const paths = walkRoute(g)
-    const landing = cell(point[0], point[1], g.width)
-    if (landing == null || paths[landing] < 0) return 'Cannot leap there'
+    const landing = fieldCell(point[0], point[1], g.width)
+    if (landing == null || !(paths[landing] >= 0)) return 'Cannot leap there'
     const from = [a, b]
     halt(h)
     h.a = point[0]

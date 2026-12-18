@@ -7,8 +7,8 @@
   },
   {
     "title": "Mosswood Pass", "day": 7, "site": "Fallen observatory",
-    "text": "I took the long line of stones under the oak for a wall. Then our carpenter found the weather vane at the far end. Imagine how tall it stood!\n\nThe blue lens was still caught in its brass rings. She traced the braces in charcoal. With those braces we could raise a Spire above the canopy, or add another storey to the towers we already have.\n\nOn the way back we noticed two thin trails slipping north and south under the trees, too narrow for wagons. Whatever the Wardens hid out there, the canopy keeps it hidden until you walk close.",
-    "reward": "Spire & level II upgrades", "hint": "Try a Spire on high ground. Select a tower and press Q to upgrade. When you can spare a defender, walk the hidden side trails.",
+    "text": "I took the long line of stones under the oak for a wall. Then our carpenter found the weather vane at the far end. Imagine how tall it stood!\n\nThe blue lens was still caught in its brass rings. She traced the braces in charcoal. With those braces we could raise a Spire above the canopy, or add another storey to the towers we already have.\n\nOn the way back we noticed two thin trails slipping north and south under the trees, too narrow for wagons. An amber lantern hung at the start of each one. Three paces into the mist I could still see the light. Then I rounded an oak and lost it.",
+    "reward": "Spire & level II upgrades", "hint": "Try a Spire on high ground. Select a tower and press Q to upgrade. Follow the amber lanterns beyond the north and south edges. Trees block sight. Walk farther to clear the mist.",
     "towers": 3, "levels": 2, "scale": 0.18, "characters": ["builder"]
   },
   {

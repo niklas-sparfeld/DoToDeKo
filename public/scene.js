@@ -5,7 +5,7 @@ import { hearths } from './light.js'
 import { ruinGeometry, ruinMaterial } from './ruins.js'
 import { ruinFootprint } from './expedition.js'
 import { clearing, rangerView } from './camp-scene.js'
-import { landscape, nightMist, trailCover, turf } from './land.js'
+import { landscape, nightMist, trailTerrain, turf } from './land.js'
 import {
   elevationAt, cell, regionX, sectorWidth, areaAt, sectorOf, localTile,
   modelScale,
@@ -220,9 +220,11 @@ export function battlefield(canvas) {
         }
         if (area === 'camp') fixed(group, clearing(width))
         group.portal = portal && fixed(group, portal.geometry())
-        const banks = sides.geometry()
-        fixed(group, banks, 0, 0, woodland)
-        if (width > W) fixed(group, banks, W, 0, woodland)
+        if (sides) {
+          const banks = sides.geometry()
+          fixed(group, banks, 0, 0, woodland)
+          if (width > W) fixed(group, banks, W, 0, woodland)
+        }
         group.entrance = fixed(group, ends[0].geometry(), 0, 0, woodland)
         group.exit = fixed(group, ends[1].geometry(), width - W, 0, woodland)
         renderer.shadowMap.needsUpdate = true
@@ -230,12 +232,12 @@ export function battlefield(canvas) {
       if (g.mode === 'journey') group.position.x = regionX(depth, g.frontier, g)
       const explored = g.exploration?.explored?.[mapDepth] ?? ''
       if (area === 'forest' && group.explored !== explored) {
-        if (group.cover) {
-          group.cover.removeFromParent()
-          group.cover.geometry.dispose()
+        if (group.trails) {
+          group.trails.removeFromParent()
+          group.trails.geometry.dispose()
         }
-        const cover = trailCover(g, mapDepth)
-        group.cover = cover.vertices.length ? fixed(group, cover.geometry()) : null
+        const trails = trailTerrain(g, mapDepth)
+        group.trails = trails.vertices.length ? fixed(group, trails.geometry()) : null
         group.explored = explored
         renderer.shadowMap.needsUpdate = true
       }

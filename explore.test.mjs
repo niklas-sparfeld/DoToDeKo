@@ -4,8 +4,9 @@ import { validate } from './catalog.mjs'
 import { configure, rules, range, buffTotal } from './public/config.js'
 import { fresh, step, snapshotState, restoreState, START, W } from './public/game.js'
 import { onward } from './public/state.js'
-import { sectorMap, buildableAt } from './public/world.js'
-import { isHidden, availableItems, sightRadius } from './public/explore.js'
+import { walkRoute } from './public/pathing.js'
+import { H, FIELD_H, WOODS, fieldCell, globalTile, x, y, sectorMap, buildableAt } from './public/world.js'
+import { isHidden, availableItems, sightRadius, revealAround } from './public/explore.js'
 import { act, heroWorld } from './tests/helpers.mjs'
 
 function onlyTreasure(...ids) {
@@ -15,12 +16,22 @@ function onlyTreasure(...ids) {
   return c
 }
 
-function walkToSite(g, site, limit = 600) {
-  const local = site.local
-  const width = g.width
-  const target = Math.floor(local / W) * width + (local % W)
-  assert.equal(act(g, { kind: 'move', i: target }), undefined)
-  for (let n = 0; n < limit && !g.exploration.found.length; n++) step(g)
+// Use the full trail only to pick test waypoints. Every actual move is
+// validated against the party's current knowledge.
+function walkToSite(g, site) {
+  const depth = g.depth
+  const target = globalTile(g, site.local, g.frontier)
+  const surveyed = { ...g, exploration: { explored: { [depth]: 'f'.repeat(Math.ceil(W * FIELD_H / 4)) } } }
+  const route = walkRoute(surveyed, target)
+  let i = globalTile(g, site.entrance, g.frontier)
+  for (let n = 0; n < 100 && !g.exploration.found.length; n++) {
+    assert.equal(isHidden(g, i), false)
+    assert.equal(act(g, { kind: 'move', i }), undefined)
+    for (let tick = 0; tick < 1200 && g.party[0].destination; tick++) step(g)
+    assert.equal(g.party[0].i, i)
+    if (i === target) break
+    i = route[i]
+  }
   return target
 }
 
@@ -31,16 +42,17 @@ test('forest sectors hide meandering side trails and glades in fog', () => {
     const g = fresh('forest', 1, seed)
     assert.equal(g.reward, undefined)
     assert.equal(g.relics, undefined)
-    assert.equal(isHidden(g, START + 1), false, 'the lane stays visible')
+    for (let i = 0; i < W * H; i++) assert.equal(isHidden(g, i), false)
     for (const site of map.explore.sites) {
-      assert.ok(site.b <= 3 || site.b >= 17, 'treasure glade sits in the deep forest')
-      assert.ok(site.a >= 2 && site.a <= 8, 'treasure glade stays away from the keep')
+      assert.ok(site.b < -5 || site.b >= H + 5, 'treasure glade sits in the deep forest')
+      assert.ok(site.a >= 2 && site.a <= W - 3, 'treasure glade stays away from the keep')
       assert.ok(Math.hypot(site.a - 30, site.b - 10) > 15, 'somewhat far from the defenses')
       assert.equal(isHidden(g, site.local), true, 'the glade starts under fog')
-      const route = g.next[site.local]
-      assert.ok(route >= 0, 'trail connects the glade to the keep')
-      assert.equal(map.tree[site.local], 0)
-      assert.equal(buildableAt(g, site.local), true)
+      assert.equal(fieldCell(site.a, site.b), site.local)
+      assert.ok(g.next[site.entrance] >= 0)
+      assert.equal(walkRoute(g)[site.local], -1, 'routing cannot scout through fog')
+      assert.equal(map.explore.tree[site.local - W * H], 0)
+      assert.equal(buildableAt(g, site.local), false)
     }
   }
 })
@@ -83,7 +95,7 @@ test('found items unlock only for equipment and permanent buffs affect the whole
     assert.equal(act(g, { kind: 'equip', type: 4 }), 'Item not found yet')
     assert.deepEqual(availableItems(g), [0, 1, 2, 3])
     const map = sectorMap(6, 'forest', 1)
-    walkToSite(g, map.explore.sites[0], 800)
+    walkToSite(g, map.explore.sites[0])
     assert.equal(g.exploration.found[0].treasure, 'moonfang')
     assert.ok(availableItems(g).includes(4))
     assert.equal(act(g, { kind: 'equip', type: 4 }), undefined)
@@ -176,4 +188,54 @@ test('legacy relic saves migrate into exploration buffs', () => {
   assert.equal(buffTotal(restored, 'strike'), 2)
   assert.equal(buffTotal(restored, 'coin'), 3)
   assert.equal(restored.exploration.found.length, 6)
+})
+
+test('vision stops at the first trunk, closed corners and the sight radius', () => {
+  const g = fresh('forest', 1, 42)
+  const map = sectorMap(42, 'forest', 1)
+  for (const { entrance, side } of map.explore.sites) {
+    const sign = side === 'N' ? -1 : 1
+    const at = (dx, d) => fieldCell(x(entrance) + dx, y(entrance) + d * sign)
+    revealAround(g, 1, entrance, 3.2)
+    for (let d = 1; d <= 3; d++) assert.equal(isHidden(g, at(0, d)), false)
+    assert.equal(isHidden(g, at(0, 4)), true)
+    const dx = x(entrance) < W / 2 ? 1 : -1
+    assert.ok(map.explore.tree[at(dx, 1) - W * H])
+    const scout = fresh('forest', 1, 42)
+    revealAround(scout, 1, at(0, 1), 3.2)
+    assert.equal(isHidden(scout, at(dx, 1)), false)
+    assert.equal(isHidden(scout, at(dx * 2, 1)), true)
+    assert.equal(isHidden(scout, at(dx, 2)), true)
+  }
+  for (let b = -WOODS; b < H + WOODS; b++)
+    assert.equal(y(fieldCell(8, b)), b)
+})
+
+test('southern glade stays explored after Journey remapping and save restore', () => {
+  const g = fresh('journey', 1, 42)
+  onward(g)
+  g.countdown = 100000
+  assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
+  const site = sectorMap(g.seed, 'forest', 2, undefined, g.routeVersion).explore.sites[1]
+  walkToSite(g, site)
+  assert.equal(g.exploration.found[0].site, '2:S')
+  onward(g)
+  const restored = fresh()
+  assert.equal(restoreState(restored, snapshotState(g)), true)
+  const i = globalTile(restored, site.local, 2)
+  assert.equal(isHidden(restored, i), false)
+  assert.ok(walkRoute(restored)[i] >= 0)
+})
+
+test('old fog masks retire while collected treasures stay recorded', () => {
+  const saved = snapshotState(fresh('forest', 1, 42))
+  saved.game.exploration = {
+    explored: { 1: 'f'.repeat(Math.ceil(W * H / 4)) },
+    found: [{ site: '1:N', treasure: 'farsight' }],
+  }
+  const g = fresh()
+  assert.equal(restoreState(g, saved), true)
+  assert.deepEqual(g.exploration.explored, {})
+  assert.deepEqual(g.exploration.found, saved.game.exploration.found)
+  assert.ok(isHidden(g, sectorMap(42, 'forest').explore.sites[0].local))
 })

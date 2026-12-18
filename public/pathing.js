@@ -1,14 +1,16 @@
+import { isHidden } from './explore.js'
 import { campHeight } from './camp-map.js'
 import { structure } from './config.js'
 import {
-  sectorStart, sectorOf, W, H, END, x, y, cell, areaOf, treeAt, laneAt, sectorEnd,
+  sectorStart, sectorOf, W, H, END, x, y, fieldCell, fieldMargin, fieldTile, areaOf, treeAt, laneAt, sectorEnd,
 } from './world.js'
 
 // Every tower blocks raiders. Players can cross runes.
 export function routeFor(g, towers, goal, player = false) {
   const width = g.width
-  const next = Array(width * H).fill(-1)
-  if (goal < 0 || goal >= width * H) return next
+  const margin = player ? fieldMargin(g) : 0
+  const next = Array(width * (H + 2 * margin)).fill(-1)
+  if (goal < 0 || goal >= next.length || (player && (!fieldTile(g, goal) || isHidden(g, goal)))) return next
   next[goal] = goal
   const queue = [goal]
   const blocked = new Set(towers.map(t => t.i))
@@ -22,6 +24,7 @@ export function routeFor(g, towers, goal, player = false) {
   cost[goal] = 0
   const accessible = new Int8Array(next.length)
   function open(i) {
+    if (i >= width * H && (!fieldTile(g, i) || isHidden(g, i))) return false
     if (!accessible[i]) {
       const area = areaOf(g, i)
       const clear = (player || !g.routeVersion || sectorOf(g, i) !== 9 || y(i, width) >= 7) && !blocked.has(i) && !treeAt(g, i) &&
@@ -42,12 +45,14 @@ export function routeFor(g, towers, goal, player = false) {
     const i = queue[q], col = x(i, width), row = y(i, width)
     const left = col > 0 && open(i - 1)
     const right = col < width - 1 && open(i + 1)
-    const up = row > 0 && open(i - width)
-    const down = row < H - 1 && open(i + width)
+    const above = row === 0 && margin ? next.length - width + col : i - width
+    const below = row === -1 ? col : i + width
+    const up = row > -margin && open(above)
+    const down = row < H + margin - 1 && open(below)
     if (left) visit(i, i - 1, 1000)
     if (right) visit(i, i + 1, 1000)
-    if (up) visit(i, i - width, 1000)
-    if (down) visit(i, i + width, 1000)
+    if (up) visit(i, above, 1000)
+    if (down) visit(i, below, 1000)
     // Both sides of the corner must be clear for a raider to fit.
     if (player) continue
     if (up && left && open(i - width - 1)) visit(i, i - width - 1, 1414)
@@ -80,7 +85,7 @@ function routeSignature(g, goal, towers) {
     g.area ?? '', g.discovered ?? '', g.firstCamp ?? '',
     g.blocks ? g.blocks.join(',') : '',
     g.savedLanes ? JSON.stringify(g.savedLanes) : '',
-    blocked.join(','),
+    JSON.stringify(g.exploration?.explored), blocked.join(','),
   ].join('|')
 }
 
@@ -128,16 +133,16 @@ export function clearPath(u, [a, b], paths, g) {
   const sx = Math.sign(dx),
     sy = Math.sign(dy)
   let i = u.i
-  const end = cell(a, b, width)
+  const end = fieldCell(a, b, width)
+  if (end == null) return false
   while (i !== end) {
     const cx = x(i, width), cy = y(i, width)
     const tx = cx === x(end, width) ? Infinity : (cx + sx * 0.5 - u.a) / dx
     const ty = cy === y(end, width) ? Infinity : (cy + sy * 0.5 - u.b) / dy
     if (tx <= ty && paths[i + sx] < 0) return false
-    if (ty <= tx && paths[i + sy * width] < 0) return false
-    if (tx <= ty) i += sx
-    if (ty <= tx) i += sy * width
-    if (paths[i] < 0) return false
+    if (ty <= tx && !(paths[fieldCell(cx, cy + sy, width)] >= 0)) return false
+    i = fieldCell(cx + (tx <= ty ? sx : 0), cy + (ty <= tx ? sy : 0), width)
+    if (!(paths[i] >= 0)) return false
   }
   return true
 }

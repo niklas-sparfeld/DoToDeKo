@@ -1,5 +1,5 @@
 import { rules, heroStats, saveHeroProgress, normalizeHeroProgress, meetHeroes, lockWorldScaling, buffTotal, itemAvailable } from './config.js'
-import { emptyExploration, ensureExploration, validExploration, normalizeExploration, revealFrontier } from './explore.js'
+import { emptyExploration, ensureExploration, validExploration, normalizeExploration } from './explore.js'
 import { newCamp, releaseRanger, retreatRanger } from './camp.js'
 import { setupLight, startLight } from './light.js'
 import { setupLane, syncLaneScaling } from './lane.js'
@@ -111,7 +111,7 @@ function storedGame(state) {
   if (!Array.isArray(state.allies) || !state.allies.every(isRecord)) return false
   if (!Array.isArray(state.shots) || !state.shots.every(validShot)) return false
   if (state.pings !== undefined &&
-      (!Array.isArray(state.pings) || !state.pings.every(p => validPing(p, state.width)))) return false
+      (!Array.isArray(state.pings) || !state.pings.every(p => validPing(p, state)))) return false
   if (!Array.isArray(state.next) || state.next.length !== tiles ||
       !state.next.every(v => Number.isInteger(v) && v >= -1 && v < tiles)) return false
   if (!validCamp(state.camp)) return false
@@ -288,7 +288,7 @@ function restoreWorld(saved) {
     world.camp.deaths ??= []
   }
   world.pings = Array.isArray(world.pings)
-    ? world.pings.filter(p => validPing(p, world.width))
+    ? world.pings.filter(p => validPing(p, world))
     : []
   if (!rules.wave.difficulties?.[world.difficulty]) world.difficulty = 'normal'
   if (world.area === 'ruins' && !Number.isInteger(world.laneStart)) world.laneStart = world.tick
@@ -448,7 +448,6 @@ export function onward(g) {
   if (g.routeVersion && g.frontier >= 6) setupLight(g)
   if (g.area === 'ruins') setupLane(g)
   g.next = routeFor(g, g.towers, sectorEnd(g), false)
-  revealFrontier(g)
   if (heroesAvailable(g)) meetHeroes(g)
   saveCheckpoint(g)
 }

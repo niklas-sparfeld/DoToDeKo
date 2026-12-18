@@ -1,4 +1,4 @@
-import { H } from './world.js'
+import { H, WOODS, worldCell } from './world.js'
 
 // Pings last five seconds at the fixed 20 Hz simulation rate.
 export const PING_TICKS = 100
@@ -11,18 +11,21 @@ export function pingColor(player) {
   return PING_COLORS[(seat - 1) % PING_COLORS.length]
 }
 
-export function validPing(ping, width) {
+function validPoint(g, a, b) {
+  return Number.isFinite(a) && a >= 0 && a <= g.width - 1 &&
+    Number.isFinite(b) && b >= -WOODS && b <= H - 1 + WOODS && worldCell(g, a, b) != null
+}
+
+export function validPing(ping, g) {
   return ping !== null && typeof ping === 'object' && !Array.isArray(ping) &&
     Number.isInteger(ping.player) && ping.player > 0 &&
-    Number.isFinite(ping.a) && ping.a >= 0 && ping.a <= width - 1 &&
-    Number.isFinite(ping.b) && ping.b >= 0 && ping.b <= H - 1 &&
+    validPoint(g, ping.a, ping.b) &&
     Number.isInteger(ping.ttl) && ping.ttl > 0
 }
 
 export function addPing(g, player, a, b) {
   if (!Number.isInteger(player) || player <= 0) return 'Missing player'
-  if (!Number.isFinite(a) || !Number.isFinite(b) ||
-      a < 0 || a > g.width - 1 || b < 0 || b > H - 1) return 'Invalid ping'
+  if (!validPoint(g, a, b)) return 'Invalid ping'
   g.pings ??= []
   g.pings = g.pings.filter(p => p.player !== player)
   while (g.pings.length >= PING_LIMIT) g.pings.shift()

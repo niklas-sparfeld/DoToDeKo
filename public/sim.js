@@ -3,7 +3,7 @@ import {
   buffTotal,
 } from './config.js'
 import { damage, impact, near, absorb, slowFactor } from './combat.js'
-import { x, y, cell, position, sectorStart, sectorEnd, specialAt } from './world.js'
+import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt } from './world.js'
 import { fightLane } from './lane.js'
 import { walkRoute, closestGround, clearPath, stepLength } from './pathing.js'
 import { preview, placeTower, castSkill, castOutOfRange, attackError, waitingError } from './actions.js'
@@ -29,7 +29,7 @@ function runOrder(g, h) {
       const spell = skill(h, order.slot)
       const paths = walkRoute(g)
       if (spell.shape === 'dash') {
-        const landing = cell(order.a, order.b, g.width)
+        const landing = fieldCell(order.a, order.b, g.width)
         if (landing == null || paths[landing] < 0) error = 'Cannot leap there'
       }
       if (!error) {
@@ -104,14 +104,14 @@ function runOrder(g, h) {
 
 function travel(g, u, point, speed) {
   const width = g.width
-  let goal = cell(...point, width)
+  let goal = fieldCell(...point, width)
   const destination = point === u.destination
   const paths = walkRoute(g)
   if (paths[u.i] < 0) return halt(u)
-  if (goal == null || paths[goal] < 0) {
+  if (goal == null || !(paths[goal] >= 0)) {
     // Approach the nearest reachable ground, e.g. when targeting a structure.
     point = closestGround(paths, u, point[0], point[1], g)
-    goal = cell(...point, width)
+    goal = fieldCell(...point, width)
   }
   // Follow the furthest visible waypoint when the direct path is blocked.
   if (!clearPath(u, point, paths, g)) {
@@ -130,9 +130,9 @@ function travel(g, u, point, speed) {
   u.moving = d > 0
   u.a = d <= speed ? point[0] : u.a + (speed * dx) / d
   u.b = d <= speed ? point[1] : u.b + (speed * dy) / d
-  u.i = cell(u.a, u.b, width)
+  u.i = fieldCell(u.a, u.b, width)
   const ahead = d <= speed ? 0 : Math.min(speed, d - speed) / d
-  u.to = cell(u.a + dx * ahead, u.b + dy * ahead, width)
+  u.to = fieldCell(u.a + dx * ahead, u.b + dy * ahead, width)
   if (d <= speed && destination) halt(u)
 }
 

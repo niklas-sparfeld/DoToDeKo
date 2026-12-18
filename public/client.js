@@ -1,4 +1,4 @@
-import { x, y, sectorStart, sectorEnd, regionX, sectorWidth, W, H, START } from './world.js'
+import { fieldMargin, worldCell, x, y, sectorStart, sectorEnd, regionX, sectorWidth, W, H, START } from './world.js'
 import { scoutDialog, bells } from './light-ui.js'
 import { createJournal } from './journal.js'
 import { areaName } from './expedition.js'
@@ -310,7 +310,7 @@ function updateMapHover() {
   }
   const point = view.surfacePoint(...view.world(pointer.clientX, pointer.clientY), g)
   const [u, v] = point
-  if (u < -0.5 || u > g.width - 0.5 || v < -0.5 || v > H - 0.5) {
+  if (worldCell(g, u, v) == null) {
     mapHover.hidden = true
     return
   }
@@ -355,7 +355,7 @@ function handleSnapshot(snapshot) {
     applyCatalog(data)
   }
   const journey = snapshot.mode === 'journey'
-  view.setFrontier(snapshot.width / W)
+  view.setFrontier(snapshot.width / W, fieldMargin(snapshot))
   const mine = snapshot.party.find(p => p.player === app.seat)
   if (mine?.skipped && mine.skipped !== app.g?.hero.skipped) toast('Order skipped · ' + mine.reason)
   snapshot.hero = mine ?? { active: false, respawn: 0, type: 0 }

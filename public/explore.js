@@ -1,9 +1,9 @@
 import { rules, buffTotal } from './config.js'
 import {
-  W, H, x, y, localTile, depthAt, areaOf, areaAt, sectorMap, mapAt, hashSeed, seededRandom,
+  W, H, FIELD_H, WOODS, fieldCell, fieldTile, localTree, regionX, x, y, localTile, depthAt, areaOf, areaAt, sectorMap, mapAt, hashSeed, seededRandom,
 } from './world.js'
 
-const TILES = W * H
+const TILES = W * FIELD_H
 const CHARS = Math.ceil(TILES / 4)
 const BLANK = '0'.repeat(CHARS)
 
@@ -20,12 +20,13 @@ export function ensureExploration(g) {
   return g.exploration
 }
 
-function validExploredString(value) {
-  return typeof value === 'string' && value.length === CHARS && /^[0-9a-f]+$/.test(value)
+function validExploredString(value, length = CHARS) {
+  return typeof value === 'string' && value.length === length && /^[0-9a-f]+$/.test(value)
 }
 
 export function isExplored(g, depth, local) {
   if (!Number.isInteger(local) || local < 0 || local >= TILES) return false
+  if (local < W * H) return true
   const bits = g?.exploration?.explored?.[depth]
   if (!bits) return false
   return (parseInt(bits[local >> 2], 16) >> (local & 3) & 1) === 1
@@ -51,25 +52,47 @@ function mapAtDepth(g, depth) {
   return sectorMap(g.seed ?? 0, g.area, d, g.savedLanes?.[d], g.routeVersion)
 }
 
-export function revealAround(g, depth, local, radius) {
-  const map = mapAtDepth(g, depth)
-  if (!map.explore) return
-  const cx = x(local), cy = y(local), r2 = radius * radius
-  const minCol = Math.max(0, Math.floor(cx - radius)), maxCol = Math.min(W - 1, Math.ceil(cx + radius))
-  const minRow = Math.max(0, Math.floor(cy - radius)), maxRow = Math.min(H - 1, Math.ceil(cy + radius))
-  for (let row = minRow; row <= maxRow; row++)
-    for (let col = minCol; col <= maxCol; col++)
-      if ((col - cx) ** 2 + (row - cy) ** 2 <= r2) revealTile(g, depth, row * W + col)
+// Trace between tile centres. A blocking tile is visible itself. At an
+// exact corner either adjacent trunk blocks the ray, just as for movement.
+function visible(cx, cy, a, b, blocked) {
+  const dx = Math.abs(a - cx), dy = Math.abs(b - cy)
+  const sx = Math.sign(a - cx), sy = Math.sign(b - cy)
+  let ix = 0, iy = 0
+  while (ix < dx || iy < dy) {
+    const cross = (2 * ix + 1) * dy - (2 * iy + 1) * dx
+    if (!cross && (blocked(cx + sx, cy) || blocked(cx, cy + sy))) return false
+    if (cross <= 0) { ix++; cx += sx }
+    if (cross >= 0) { iy++; cy += sy }
+    if ((ix < dx || iy < dy) && blocked(cx, cy)) return false
+  }
+  return true
 }
 
-// Wild forest bands are always fogged until a unit reveals their tiles.
+export function revealAround(g, depth, local, radius) {
+  const cx = x(local), cy = y(local)
+  if (cy - radius > -1 && cy + radius < H) return
+  const map = mapAtDepth(g, depth)
+  if (!map.explore) return
+  const offset = g.mode === 'journey' ? regionX(depth, g.frontier, g) : 0
+  const blocked = (a, b) => {
+    if (localTree(map, fieldCell(a, b))) return true
+    if (b < 0 || b >= H) return false
+    const i = b * g.width + offset + a
+    return g.towers.some(t => t.i === i) || g.allies.some(u => u.structure && u.i === i)
+  }
+  const r = Math.floor(radius)
+  for (let b = Math.max(-WOODS, cy - r); b <= Math.min(H + WOODS - 1, cy + r); b++) {
+    if (b >= 0 && b < H) continue
+    for (let a = Math.max(0, cx - r); a <= Math.min(W - 1, cx + r); a++) {
+      const tile = fieldCell(a, b)
+      if ((a - cx) ** 2 + (b - cy) ** 2 > radius ** 2 || isExplored(g, depth, tile)) continue
+      if (visible(cx, cy, a, b, blocked)) revealTile(g, depth, tile)
+    }
+  }
+}
+
 export function isHidden(g, i) {
-  if (!Number.isInteger(i) || i < 0 || i >= g.width * H) return false
-  const map = mapAt(g, i)
-  if (!map.explore) return false
-  const local = localTile(g, i)
-  if (!map.explore.wild[local]) return false
-  return !isExplored(g, depthAt(g, i), local)
+  return i >= g.width * H && fieldTile(g, i) && !isExplored(g, depthAt(g, i), localTile(g, i))
 }
 
 export function revealedTiles(g) {
@@ -148,83 +171,42 @@ function collect(g, depth, site) {
   return { id, ...treasure }
 }
 
-function checkDiscoveries(g, h) {
+function checkDiscoveries(g, h, depth, map) {
   if (h.a == null || h.b == null) return
-  const i = h.i
-  if (!Number.isInteger(i)) return
-  const area = areaOf(g, i)
-  if (area !== 'forest') return
-  const depth = depthAt(g, i)
-  const map = mapAt(g, i)
-  if (!map.explore) return
+  const offset = g.mode === 'journey' ? regionX(depth, g.frontier, g) : 0
   for (const site of map.explore.sites) {
     if (foundAt(g, depth, site)) continue
-    const sx = x(site.local), sy = y(site.local)
-    if (Math.hypot(h.a - sx, h.b - sy) <= 1.45) collect(g, depth, site)
+    const sx = offset + x(site.local), sy = y(site.local)
+    if (isExplored(g, depth, site.local) && Math.hypot(h.a - sx, h.b - sy) <= 1.45) collect(g, depth, site)
   }
 }
 
-// Called once per simulation tick. Party movement and nearby towers push back
+// Called once per simulation tick. Living members of the party push back
 // the fog, and walking into a hidden glade uncovers its cache.
 export function updateExploration(g) {
-  if (g.camp || g.mode === 'camp') return
+  if (g.mode === 'camp') return
   ensureExploration(g)
   if (!rules.exploration) return
   const sight = sightRadius(g)
   for (const h of g.party) {
     if (!h.active || h.respawn || h.i == null || h.hp <= 0) continue
-    if (!Number.isInteger(h.i) || h.i < 0 || h.i >= g.width * H) continue
+    if (!fieldTile(g, h.i)) continue
     const area = areaOf(g, h.i)
     if (area !== 'forest') continue
     const depth = depthAt(g, h.i)
     const map = mapAt(g, h.i)
     if (!map.explore) continue
     revealAround(g, depth, localTile(g, h.i), sight)
-    checkDiscoveries(g, h)
+    checkDiscoveries(g, h, depth, map)
   }
-  for (const t of g.towers) {
-    if (!Number.isInteger(t.i) || t.i < 0 || t.i >= g.width * H) continue
-    if (areaOf(g, t.i) !== 'forest') continue
-    revealAround(g, depthAt(g, t.i), localTile(g, t.i), 1.8)
-  }
-  if (g.frontier && g.width) {
-    const end = g.mode === 'journey' ? sectorStartEnd(g) : sectorEndLocal(g)
-    if (end != null) {
-      const i = end
-      if (Number.isInteger(i) && i >= 0 && i < g.width * H) {
-        const area = areaOf(g, i)
-        if (area === 'forest') revealAround(g, depthAt(g, i), localTile(g, i), 2.4)
-      }
-    }
-  }
-}
-
-function sectorStartEnd(g) {
-  const depth = g.frontier
-  const block = g.blocks ? g.blocks.indexOf(depth) : g.frontier - depth
-  return 10 * g.width + block * W + W - 1
-}
-
-function sectorEndLocal(g) {
-  return 10 * g.width + W - 1
-}
-
-export function revealFrontier(g, depth = g.frontier) {
-  ensureExploration(g)
-  const mode = g.mode
-  const i = mode === 'journey'
-    ? 10 * g.width + (g.blocks ? g.blocks.indexOf(depth) : g.frontier - depth) * W + W - 1
-    : 10 * g.width + W - 1
-  if (!Number.isInteger(i) || i < 0 || i >= g.width * H) return
-  if (areaOf(g, i) !== 'forest') return
-  revealAround(g, depthAt(g, i), localTile(g, i), 2.4)
 }
 
 export function validExploration(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   if (!value.explored || typeof value.explored !== 'object' || Array.isArray(value.explored)) return false
   for (const [key, bits] of Object.entries(value.explored)) {
-    if (!/^[1-9][0-9]*$/.test(key) || !validExploredString(bits)) return false
+    if (!/^[1-9][0-9]*$/.test(key) ||
+        !(validExploredString(bits) || validExploredString(bits, Math.ceil(W * H / 4)))) return false
   }
   if (!Array.isArray(value.found)) return false
   return value.found.every(entry =>
@@ -236,6 +218,7 @@ export function validExploration(value) {
 export function normalizeExploration(g) {
   ensureExploration(g)
   const exp = g.exploration
+  // Old masks only described the now-visible central board. Keep all finds.
   for (const [key, bits] of Object.entries(exp.explored))
     if (!/^[1-9][0-9]*$/.test(key) || !validExploredString(bits)) delete exp.explored[key]
   exp.found = exp.found.filter(entry =>

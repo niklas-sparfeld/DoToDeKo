@@ -12,7 +12,7 @@ The expedition enters the forest to defend the keep and find out what happened t
 
 The old knowledge belongs to the whole expedition. A carpenter can copy a joint in charcoal, a smith can take an impression from a mould, and every builder can use what they learn. A discovery made in one place can change how the party defends an earlier one.
 
-The Wardens also kept narrow trails out into the deep forest above and below the road. Fog and canopy hide their turns; the party only learns a trail by walking it, and a glade may hold a few forgotten coins, an old fitting or a piece of watchcraft worth carrying for the rest of the journey.
+The Wardens also kept narrow trails out into the deep forest above and below the road. Amber lanterns mark the way out of the surveyed pass. Mist hides the ground beyond and trees block the view around bends. The party shares a map of every clearing it has seen. A glade may hold a few forgotten coins, an old fitting or a piece of watchcraft worth carrying for the rest of the journey.
 
 The builders copy what they can see. The Watchtower keeps the outpost’s ladder and open deck. Ember sets its coals in four corner braziers so a Warden can cross the hearth. The observatory’s vane turns above each Spire, and its braces support the raised corner posts. The smith’s dark iron shoes with twin brass bands mark the third level on every design. Frost carries the spring’s split collars and a fan of ice in place of each flame.
 

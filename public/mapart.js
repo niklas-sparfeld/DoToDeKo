@@ -1,5 +1,5 @@
 import {
-  H, W, x, y, cell, position, hashSeed, treeAt, laneAt, specialAt, pads, elevationAt, areaOf, areaAt,
+  H, W, x, y, cell, fieldCell, fieldMargin, forestMargin, fieldTile, WOODS, position, hashSeed, treeAt, laneAt, specialAt, pads, elevationAt, areaOf, areaAt,
   regionX, sectorWidth, globalTile, sectorStart, sectorEnd, sectorMap, START,
 } from './world.js'
 import { rules, enemy } from './config.js'
@@ -70,7 +70,7 @@ function markerDiamond(a, b, color, r) {
 
 function inRegion(region, u, v) {
   if (!region) return true
-  return u >= region.x - 0.5 && u <= region.x + region.width - 0.5 && v >= -0.5 && v <= H - 0.5
+  return u >= region.x - 0.5 && u <= region.x + region.width - 0.5 && v >= -0.5 - WOODS && v <= H - 0.5 + WOODS
 }
 
 function pingFlag(a, b, color, ping, unit, now) {
@@ -260,8 +260,10 @@ export function minimap(canvas, g, focus = null, view = null) {
     huy = (uyPoint - ay) * 0.5 * expand
   const hvx = (vxPoint - ax) * 0.5 * expand,
     hvy = (vyPoint - ay) * 0.5 * expand
-  for (let v = 0; v < H; v++) for (let u = region.x; u < region.x + region.width; u++) {
-    const i = v * g.width + u
+  const extra = forestMargin(g, region.depth)
+  for (let v = -extra; v < H + extra; v++) for (let u = region.x; u < region.x + region.width; u++) {
+    const i = fieldCell(u, v, g.width)
+    if (isHidden(g, i)) continue
     const [a, b] = t.point(u, v)
     c.beginPath()
     c.moveTo(a - hux - hvx, b - huy - hvy)
@@ -269,8 +271,13 @@ export function minimap(canvas, g, focus = null, view = null) {
     c.lineTo(a + hux + hvx, b + huy + hvy)
     c.lineTo(a - hux + hvx, b - huy + hvy)
     c.closePath()
-    c.fillStyle = isHidden(g, i) ? wooded : terrainColor(g, i)
+    c.fillStyle = terrainColor(g, i)
     c.fill()
+  }
+  if (extra) {
+    const map = sectorMap(g.seed, region.area, region.depth, undefined, g.routeVersion)
+    for (const { entrance } of map.explore.sites)
+      markerDiamond(...t.point(region.x + x(entrance), y(entrance)), gold, 3)
   }
   drawMinimapMarkers(g, t)
 }
@@ -634,12 +641,12 @@ const TRACK_COLORS = ['#9f7c54', '#916f49', '#a98556']
 
 let tileOrderKey = '', tileOrderValue = null
 function orderedTiles(g, t) {
-  const cols = g.width, count = cols * H
+  const cols = g.width, count = cols * (H + 2 * fieldMargin(g))
   const key = cols + '|' + t.orderKey
   if (tileOrderKey === key && tileOrderValue?.length === count) return tileOrderValue
   const order = Array.from({ length: count }, (_, i) => i)
   const depths = new Float64Array(count)
-  for (let v = 0; v < H; v++) for (let u = 0; u < cols; u++) depths[v * cols + u] = t.depth(u, v)
+  for (const i of order) depths[i] = t.depth(i % cols, y(i, cols))
   order.sort((a, b) => depths[a] - depths[b] || a - b)
   tileOrderKey = key
   tileOrderValue = order
@@ -692,7 +699,7 @@ export function surroundingWoods(g) {
     const depth = region.depth
     const map = sectorMap(g.seed ?? 0, region.area, depth, g.savedLanes?.[depth], g.routeVersion)
     const blocks = Math.max(1, Math.round(region.width / W))
-    for (let block = 0; block < blocks; block++) {
+    for (let block = 0; !map.explore && block < blocks; block++) {
       const baseU = region.x + block * W
       for (let d = 0; d < 8; d++) for (let col = 0; col < W; col++) {
         addCell(baseU + col, -1 - d, d, col, -1 - d, 0, region, map)
@@ -774,7 +781,7 @@ function renderVoxelMap(g, t, plans, cacheCtx, width, height) {
   function drawGroundTile(i, u, v) {
     const area = areaOf(g, i)
     const e = elevationAt(g, i)
-    const tree = treeAt(g, i) || isHidden(g, i)
+    const tree = treeAt(g, i)
     const special = tree ? null : specialAt(g, i)
     const h = hashSeed(g.seed, 0x766f786c, i)
     const tone = 0.93 + ((h >>> 9) & 15) / 100
@@ -832,17 +839,17 @@ function renderVoxelMap(g, t, plans, cacheCtx, width, height) {
       }
     }
     if (t.dz >= 0) {
-      if (v + 1 >= H) {
+      if (v + 1 === H && !forestMargin(g, sectorOfTile(g, i))) {
         drawFace(cx, cy, 0.5 + gap, 0.5 + gap, e, e - 0.26, '#493b32', 'v', 1)
       } else {
-        const eV = elevationAt(g, i + cols)
+        const eV = area === 'ravine' ? elevationAt(g, i + cols) : 0
         if (eV < e) drawFace(cx, cy, 0.5 + gap, 0.5 + gap, e, eV, sideColor, 'v', 1)
       }
     } else {
-      if (v === 0) {
+      if (v === 0 && !forestMargin(g, sectorOfTile(g, i))) {
         drawFace(cx, cy, 0.5 + gap, 0.5 + gap, e, e - 0.26, '#493b32', '-v', 1)
       } else {
-        const eMinusV = elevationAt(g, i - cols)
+        const eMinusV = area === 'ravine' ? elevationAt(g, i - cols) : 0
         if (eMinusV < e) drawFace(cx, cy, 0.5 + gap, 0.5 + gap, e, eMinusV, sideColor, '-v', 1)
       }
     }
@@ -869,7 +876,8 @@ function renderVoxelMap(g, t, plans, cacheCtx, width, height) {
     t.depth(a.u, a.v) - t.depth(b.u, b.v) || a.u - b.u || a.v - b.v)
   let woodIndex = 0
   for (const i of orderedTiles(g, t)) {
-    const u = i % cols, v = Math.floor(i / cols)
+    if (!fieldTile(g, i) || isHidden(g, i)) continue
+    const u = i % cols, v = y(i, cols)
     const depth = t.depth(u, v)
     while (woodIndex < woodOrder.length &&
            t.depth(woodOrder[woodIndex].u, woodOrder[woodIndex].v) <= depth)
@@ -882,6 +890,11 @@ function renderVoxelMap(g, t, plans, cacheCtx, width, height) {
   const objects = []
   const add = (u, v, e, kind, data) => objects.push({ u, v, e, kind, ...data })
   for (const region of regions) {
+    if (forestMargin(g, region.depth)) {
+      const map = sectorMap(g.seed, region.area, region.depth, undefined, g.routeVersion)
+      for (const { entrance } of map.explore.sites)
+        add(region.x + x(entrance), y(entrance), 0, 'lantern')
+    }
     if (region.area !== 'camp') {
       const keepTile = 10 * cols + region.x + region.width - 1
       add(region.x + region.width - 1, 10, elevationAt(g, keepTile), 'keep')
@@ -910,7 +923,10 @@ function renderVoxelMap(g, t, plans, cacheCtx, width, height) {
     const [cx, cy] = setBasis(t, object.u, object.v)
     if (offscreen(cx, cy)) continue
     const z = object.e
-    if (object.kind === 'keep') drawKeep(cx, cy, z)
+    if (object.kind === 'lantern') {
+      drawBox(cx, cy, 0.1, 0.1, 0, 0.85, '#633e29')
+      drawBox(cx, cy, 0.2, 0.2, 0.85, 1.25, '#ffd569')
+    } else if (object.kind === 'keep') drawKeep(cx, cy, z)
     else if (object.kind === 'portal') drawPortal(cx, cy, z)
     else if (object.kind === 'pad') drawPad(cx, cy, z)
     else if (object.kind === 'ruin') drawRuin(cx, cy, z, object.depth)

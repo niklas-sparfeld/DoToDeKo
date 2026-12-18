@@ -1,5 +1,6 @@
+import { drawFog } from './fog.js'
 import {
-  cell, modelScale, elevationAt, sectorEnd, x, y, position,
+  fieldCell, modelScale, elevationAt, sectorEnd, x, y, position,
 } from './world.js'
 import { rules, enemy, skill, range } from './config.js'
 import { playerRoute } from './pathing.js'
@@ -54,6 +55,7 @@ export function draw(canvas, g, hover, tool, next, view, showGrid, type, selecte
     overviewCanvas.hidden = true
   }
   clear(canvas)
+  drawFog(c, g, view)
   const markerAlpha = view.mapMarkerAlpha()
   if (markerAlpha > 0) worldOverlay(canvas, g, view, { alpha: markerAlpha })
   const { w, h, z } = view
@@ -105,7 +107,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, lab
     const orders = [...hro.orders]
     if (hro.destination) {
       const [a, b] = hro.destination
-      orders.unshift({ kind: 'move', i: cell(a, b, tw), a, b })
+      orders.unshift({ kind: 'move', i: fieldCell(a, b, tw), a, b })
     } else if (hro.target != null) orders.unshift({ kind: 'attack', id: hro.target })
     c.save()
     c.textAlign = 'center'
@@ -149,7 +151,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, lab
           let valid =
             spell.shape === 'self' || Math.hypot(location[0] - a, location[1] - b) <= spell.range
           if (valid && spell.shape === 'dash') {
-            const landing = cell(location[0], location[1], tw)
+            const landing = fieldCell(location[0], location[1], tw)
             valid = landing != null && playerRoute(g, g.towers, sectorEnd(g))[landing] >= 0
           }
           ring(target, spell.radius, valid ? '#80ffdb66' : '#ff553366', elev(spell.shape === 'self' ? hro.i : hover))
@@ -162,7 +164,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, lab
         ring(
           ground(...cursor),
           5 / pixels,
-          g.next[hover] < 0 && playerRoute(g, g.towers, sectorEnd(g))[hover] < 0 ? '#ff604c77' : '#a3ffdd77',
+          !(g.next[hover] >= 0) && playerRoute(g, g.towers, sectorEnd(g))[hover] < 0 ? '#ff604c77' : '#a3ffdd77',
         )
     }
   }

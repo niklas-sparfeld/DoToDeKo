@@ -1,5 +1,7 @@
 export const W = 31,
   H = 21,
+  WOODS = 10,
+  FIELD_H = H + 2 * WOODS,
   START = 10 * W,
   END = START + W - 1
 
@@ -158,17 +160,7 @@ function forceTreeEdges(tree) {
   tree[END] = 0
 }
 
-// Deep forest trails live in the wooded bands above and below the lane. The
-// wild mask keeps these cells under fog until a unit walks close enough.
-function forestWildMask() {
-  const wild = new Uint8Array(W * H)
-  for (let row = 0; row < H; row++) {
-    if (row > 4 && row < H - 5) continue
-    for (let col = 0; col < W; col++) wild[row * W + col] = 1
-  }
-  return wild
-}
-
+// Keep the original seeded clearings and special tiles stable for old saves.
 function openTrailCell(tree, trailMask, row, col) {
   if (row < 1 || row >= H - 1 || col < 1 || col >= W - 1) return
   const i = row * W + col
@@ -176,7 +168,7 @@ function openTrailCell(tree, trailMask, row, col) {
   trailMask[i] = 1
 }
 
-function carveExplorationTrail(tree, r, seed, side, trailMask) {
+function carveForestClearing(tree, r, side, trailMask) {
   const south = side === 'S'
   const edgeRow = south ? 16 : 4
   const farRow = south ? 18 : 2
@@ -232,7 +224,6 @@ function carveExplorationTrail(tree, r, seed, side, trailMask) {
       if (dr && dc) continue
       openTrailCell(tree, trailMask, farRow + dr, targetCol + dc)
     }
-  return { id: side, side, a: targetCol, b: farRow, local: farRow * W + targetCol }
 }
 
 const FOREST_TREE_TARGET = 340
@@ -272,7 +263,7 @@ function growForest(map, r, seed, explore) {
   }
   if (!explore) return
   const trailMask = new Uint8Array(W * H)
-  const sites = ['N', 'S'].map(side => carveExplorationTrail(tree, r, seed, side, trailMask))
+  for (const side of ['N', 'S']) carveForestClearing(tree, r, side, trailMask)
   count = 0
   for (let i = 0; i < W * H; i++) count += tree[i]
   open = W * H - count
@@ -297,7 +288,60 @@ function growForest(map, r, seed, explore) {
       open--
     } else tree[i] = 0
   }
-  map.explore = { wild: forestWildMask(), sites }
+  map.explore = { tree: new Uint8Array(2 * WOODS * W).fill(1), sites: [] }
+}
+
+// A single entrance per side keeps the expedition paths from bypassing the
+// defenses. Start at an existing reachable break in the original treeline.
+function growTrails(map) {
+  for (const side of ['N', 'S']) {
+    const north = side === 'N'
+    const r = seededRandom(hashSeed(map.seed, 0x77696c64, north ? 1 : 2))
+    const row = d => north ? -d : H - 1 + d
+    const entrances = []
+    for (let a = 1; a < W - 1; a++)
+      if (!map.tree[cell(a, row(0))]) entrances.push(a)
+    if (!entrances.length) {
+      // A solid rim can occur when even the second row is closed.
+      for (let d = 1; d <= 10 && !entrances.length; d++)
+        for (let a = 1; a < W - 1; a++)
+          if (!map.tree[cell(a, row(-d))]) {
+            for (let k = 0; k < d; k++) map.tree[cell(a, row(-k))] = 0
+            entrances.push(a)
+            break
+          }
+    }
+    const preferred = 17 + r(7)
+    const start = entrances.sort((a, b) => Math.abs(a - preferred) - Math.abs(b - preferred))[0]
+    const open = (a, d) => {
+      if (d === 1 && a !== start) return
+      if (a > 0 && a < W - 1 && d > 0 && d < WOODS)
+        map.explore.tree[fieldCell(a, row(d)) - W * H] = 0
+    }
+    const target = start > 13 ? 3 + r(6) : W - 4 - r(6)
+    const step = Math.sign(target - start)
+    let d = 1
+    for (let a = start; ; a += step) {
+      open(a, d)
+      const t = (a - start) / (target - start)
+      const bend = Math.round(3 + 5 * t + Math.sin(t * Math.PI * 4) * 1.3)
+      while (d !== bend) {
+        d += Math.sign(bend - d)
+        open(a, d)
+      }
+      if (a === target) break
+      if (r(3) === 0) {
+        const sign = r(2) ? 1 : -1
+        for (let k = 1; k <= 3; k++) open(a, d + k * sign)
+        open(a + step, d + 3 * sign)
+      }
+      if (r(2)) open(a, d + 1)
+    }
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dy = -1; dy <= 1; dy++) open(target + dx, d + dy)
+    map.explore.sites.push({ id: side, side, a: target, b: row(d),
+      local: fieldCell(target, row(d)), entrance: cell(start, row(0)) })
+  }
 }
 
 function generateTrees(map, r, routeVersion) {
@@ -500,6 +544,7 @@ export function sectorMap(seed, area, depth = 1, savedLane, routeVersion) {
   } else generateLane(map)
   generateTerrain(map, seededRandom(hashSeed(mapSeed, 0x74657272)), savedLane)
   openVerge(map)
+  if (map.explore) growTrails(map)
   if (routeVersion && depth >= 6) {
     // The surveyors cut permanent walks through these seeded groves.
     for (let i = 0; i < W * H; i++) {
@@ -526,7 +571,40 @@ export const rocks = (() => {
 })()
 
 export const x = (i, width = W) => i % width,
-  y = (i, width = W) => Math.floor(i / width)
+  y = (i, width = W) => {
+    const row = Math.floor(i / width)
+    return row >= H + WOODS ? row - FIELD_H : row
+  }
+
+// Preserve every existing tile ID, including saved commands and raider routes.
+// Rows 21..30 extend south, then rows 31..40 represent north (-10..-1).
+export function fieldCell(a, b, width = W) {
+  const col = Math.floor(a + 0.5), row = Math.floor(b + 0.5)
+  if (col < 0 || col >= width || row < -WOODS || row >= H + WOODS) return null
+  return (row < 0 ? FIELD_H + row : row) * width + col
+}
+
+export function forestMargin(g, depth) {
+  const area = g.mode === 'journey' ? areaAt(depth, g) : g.area
+  return area === 'forest' && !(g.routeVersion && depth >= 6) ? WOODS : 0
+}
+
+export function fieldMargin(g) {
+  if (g.mode !== 'journey') return forestMargin(g, g.depth)
+  for (let d = 1; d <= g.frontier; d++) if (forestMargin(g, d)) return WOODS
+  return 0
+}
+
+export function fieldTile(g, i) {
+  return Number.isInteger(i) && i >= 0 && i < g.width * FIELD_H &&
+    (i < g.width * H || forestMargin(g, depthAt(g, i)) > 0)
+}
+
+export function worldCell(g, a, b) {
+  const i = fieldCell(a, b, g.width)
+  return fieldTile(g, i) ? i : null
+}
+
 export function cell(a, b, width = W) {
   const col = Math.floor(a + 0.5), row = Math.floor(b + 0.5)
   return col < 0 || col >= width || row < 0 || row >= H ? null : row * width + col
@@ -589,15 +667,18 @@ export function trees(area, seed = 0, depth = 1) {
   return result
 }
 export function isTree(area, local, seed = 0, depth = 1) {
-  return !!sectorMap(seed, area, depth).tree[local]
+  return localTree(sectorMap(seed, area, depth), local)
 }
 export function mapAt(g, i) {
   const depth = depthAt(g, i)
   return sectorMap(g.seed ?? 0, areaOf(g, i), depth, g.savedLanes?.[depth], g.routeVersion)
 }
 export function treeAt(g, i) {
-  if (!Number.isInteger(i) || i < 0 || i >= g.width * H) return false
-  return !!mapAt(g, i).tree[localTile(g, i)]
+  if (!fieldTile(g, i)) return false
+  return localTree(mapAt(g, i), localTile(g, i))
+}
+export function localTree(map, local) {
+  return !!(local < W * H ? map.tree[local] : map.explore?.tree[local - W * H])
 }
 export function specialAt(g, i) {
   if (!Number.isInteger(i) || i < 0 || i >= g.width * H) return null
@@ -614,7 +695,7 @@ export function laneAt(g, i) {
 
 export const pads = [START + 13 - 2 * W, START + 22 + 2 * W]
 export function buildable(area, i, seed = 0, depth = 1) {
-  if (i === START || i === END || isTree(area, i, seed, depth)) return false
+  if (i < 0 || i >= W * H || i === START || i === END || isTree(area, i, seed, depth)) return false
   if (area === 'camp') return false
   if (area === 'ruins') return pads.includes(i)
   if (area === 'ravine') return sectorMap(seed, area, depth).lane[i] === 0
