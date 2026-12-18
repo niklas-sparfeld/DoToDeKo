@@ -646,19 +646,95 @@ test('a barricade rises and drops with its flag and reroutes a raider caught on 
   assert.ok(reopened[strip] >= 0, 'lowering the barricade reopens the shortcut')
 })
 
-test('raised barricades never close the last road when towers wall off the detour', () => {
+function sealedYard() {
   const g = reach(7)
+  const health = rules.wave.towerHealth
+  const i = cell(17, 12, g.width)
+  g.towers.push({ i, type: 0, level: 0, rangeBonus: 0, ready: 0, spent: 0, hp: health, max: health })
   const s = g.light.sites.find(s => s.name === 'A')
   s.progress = 60
   s.powered = true
   step(g)
-  for (let a = 1; a <= 29; a++) {
-    const i = cell(a, 12, g.width)
-    if (!g.towers.some(t => t.i === i))
-      g.towers.push({ i, type: 0, level: 0, rangeBonus: 0, ready: 0, spent: 0 })
+  return g
+}
+
+function breachTarget(g) {
+  const seen = new Set()
+  let at = sectorStart(g)
+  while (at >= 0 && at !== sectorEnd(g) && !seen.has(at)) {
+    seen.add(at)
+    const next = g.next[at]
+    const tower = g.towers.find(t => t.i === next)
+    if (tower) return { tower, from: at, path: [...seen] }
+    at = next
   }
-  const next = routeFor(g, g.towers, sectorEnd(g), false)
-  assert.ok(next[sectorStart(g)] >= 0, 'the north road stays open instead of stranding the wave')
+  return null
+}
+
+test('Halyards placement cannot seal the last road under a raised barricade', () => {
+  const g = reach(7)
+  command(g, 'deploy', { type: -1 })
+  const s = g.light.sites.find(s => s.name === 'A')
+  s.progress = 60
+  s.powered = true
+  step(g)
+  const i = cell(17, 12, g.width)
+  assert.equal(preview(g, i, 0, g.party[0]), 'Keep a path open')
+  assert.equal(act(g, { kind: 'build', i }, undefined, 1), 'Keep a path open')
+  assert.equal(g.towers.length, 0)
+})
+
+test('raised barricades and towers seal every road into a tower breach', () => {
+  const g = reach(7)
+  const health = rules.wave.towerHealth
+  const i = cell(17, 12, g.width)
+  g.towers.push({ i, type: 0, level: 0, rangeBonus: 0, ready: 0, spent: 0, hp: health, max: health })
+  assert.ok(routeFor(g, g.towers, sectorEnd(g), false)[sectorStart(g)] >= 0,
+    'the north shortcut is open before its flag rises')
+  const s = g.light.sites.find(s => s.name === 'A')
+  s.progress = 60
+  s.powered = true
+  step(g)
+  assert.equal(routeFor(g, g.towers, sectorEnd(g), false)[sectorStart(g)], -1,
+    'the raised barricade closes the last road')
+  assert.equal(g.light.breach, true)
+  assert.ok(g.notices.some(n => n.kind === 'breach'), 'sealing the road posts a breach warning')
+  assert.ok(g.next[sectorStart(g)] >= 0, 'raiders still get a breach route')
+  const target = breachTarget(g)
+  assert.ok(target, 'the breach route leads into a blocking tower')
+  const wall = new Set(yardBarricades.find(b => b.flag === 'A').tiles.map(([a, b]) => cell(a, b, g.width)))
+  assert.ok(target.path.every(i => !wall.has(i)), 'the breach route respects the raised barricade')
+  const restored = reload(g)
+  assert.equal(restored.light.breach, true)
+  assert.ok(restored.next[sectorStart(restored)] >= 0, 'restoring a breach save rebuilds the route')
+  assert.ok(restored.towers.some(t => t.i === target.tower.i))
+})
+
+test('raiders smash blocking towers hard and reopen the road', () => {
+  const g = sealedYard()
+  const { tower, from } = breachTarget(g)
+  assert.ok(tower)
+  const u = {
+    id: ++g.serial, type: 'raider', i: from, to: from, p: 0,
+    hp: 100000, max: 100000, attack: rules.wave.enemies.raider.attack,
+  }
+  g.units = [u]
+  g.phase = 'play'
+  g.wave = 0
+  g.waveStart = g.tick
+  g.spawned = waveSize(g)
+  const before = tower.hp
+  step(g)
+  const hit = rules.wave.enemies.raider.attack * rules.wave.breachTowerMultiplier
+  assert.equal(tower.hp, before - hit, 'a breach bite deals the full tower-damage multiplier')
+  assert.ok(hit > rules.wave.enemies.raider.attack, 'breach bites are much stronger than normal bites')
+  assert.equal(u.i, from)
+  assert.equal(u.to, from, 'the raider stops beside the blocking tower instead of entering it')
+  for (let n = 0; n < 60 && g.towers.includes(tower); n++) step(g)
+  assert.equal(g.towers.includes(tower), false, 'the blocking tower is destroyed')
+  assert.ok(g.notices.some(n => n.kind === 'structure' && n.team === 0 && n.structure === rules.towers[tower.type].name))
+  assert.ok(routeFor(g, g.towers, sectorEnd(g), false)[sectorStart(g)] >= 0, 'the road reopens after the breach')
+  assert.equal(g.light.breach, false)
 })
 
 test('Halyards flags no longer boost tower damage', () => {

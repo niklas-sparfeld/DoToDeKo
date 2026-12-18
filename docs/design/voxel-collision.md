@@ -291,7 +291,8 @@ for walking, jumping, sight and bullets. Ember/Frost corner spires become solid.
   Riflemen keep their separate jump, crouch and ceiling rules.
 - The graph keeps whole-tile reservations for trees, discovery sites, lane
   structures and solid towers. Players cross runes between their posts.
-  Raiders avoid every tower, respect raised barricades and follow lane rules.
+  Raiders avoid every tower when a road is open, respect raised barricades,
+  and attack the blocking tower if barricades seal every route.
   Partially open tiles must admit both the centre and the connecting edge.
   Movement also checks shortcuts, precise clicks, forced pulls and landings.
 - Candidate layouts use the finished tower geometry, including during

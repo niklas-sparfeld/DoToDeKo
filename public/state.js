@@ -6,7 +6,7 @@ import { normalizeRangerSkills, clearPlayerRangerSkills } from './rifle-skills.j
 import { setupLight, startLight, syncYardRoute } from './light.js'
 import { setupLane, syncLaneScaling } from './lane.js'
 import { W, H, x, y, randomSeed, areaAt, sectorStart, sectorEnd, localTile, sectorOf, lanePath, fieldCell } from './world.js'
-import { routeFor, walkRoute, closestGround } from './pathing.js'
+import { refreshRaiderRoute, walkRoute, closestGround } from './pathing.js'
 import { pointOpen } from './navigation.js'
 import { halt, clearStatus, clearBuffs, retreatHero } from './units.js'
 import { worldNumber, normalizePlayerStats } from './stats.js'
@@ -40,6 +40,8 @@ function validTower(t, tiles) {
   if (t.spent !== undefined && !Number.isFinite(t.spent)) return false
   if (t.epoch !== undefined && !Number.isInteger(t.epoch)) return false
   if (t.ready !== undefined && !Number.isFinite(t.ready)) return false
+  if (t.hp !== undefined && !(Number.isFinite(t.hp) && t.hp >= 0)) return false
+  if (t.max !== undefined && !(Number.isFinite(t.max) && t.max > 0)) return false
   return true
 }
 
@@ -183,10 +185,13 @@ function sanitizeCatalogState(g) {
       if (!Number.isInteger(t.owner) || t.owner <= 0) delete t.owner
       if (t.epoch !== undefined && !Number.isInteger(t.epoch)) t.epoch = g.epoch
       if (!Number.isFinite(t.ready)) t.ready = g.tick
+      if (!(Number.isFinite(t.max) && t.max > 0)) t.max = rules.wave.towerHealth
+      if (!(Number.isFinite(t.hp) && t.hp >= 0)) t.hp = t.max
+      if (t.hp > t.max) t.hp = t.max
       towers.push(t)
     }
     g.towers = towers
-    if (dropped) g.next = routeFor(g, g.towers, sectorEnd(g), false)
+    if (dropped) refreshRaiderRoute(g)
   }
   if (Array.isArray(g.party)) {
     g.party = g.party.filter(p => {
@@ -302,7 +307,7 @@ function restoreWorld(saved) {
   // Only legacy saves encode the shape of the cut in their routing table.
   if (!world.diagonalRoutes) {
     restoreRavines(world)
-    if (world.mode !== 'camp') world.next = routeFor(world, world.towers, sectorEnd(world))
+    if (world.mode !== 'camp') refreshRaiderRoute(world)
     world.diagonalRoutes = true
   }
   // Old detached battles had no position on the map. Resume at the camp reveal.
@@ -319,7 +324,7 @@ function restoreWorld(saved) {
     world.width += W
     world.phase = 'plan'
     world.camp = newCamp(world)
-    world.next = routeFor(world, world.towers, sectorEnd(world))
+    refreshRaiderRoute(world)
   }
   if (world.camp) {
     world.camp.intel ??= []
@@ -341,8 +346,8 @@ function restoreWorld(saved) {
   if (heroesAvailable(world)) meetHeroes(world)
   world.playerStats = normalizePlayerStats(world.playerStats)
   ensureNotices(world)
-  if (world.light?.location === 'yard') syncYardRoute(world)
-  else if (!world.camp) world.next = routeFor(world, world.towers, sectorEnd(world))
+  if (world.light?.location === 'yard') syncYardRoute(world, true)
+  else if (!world.camp) refreshRaiderRoute(world)
   if (!world.camp) restoreWalkers(world)
   normalizeRangerSkills(world)
   return world
@@ -423,7 +428,7 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
     g.camp = newCamp(g)
   }
   if (area === 'ruins') setupLane(g)
-  g.next = routeFor(g, g.towers, sectorEnd(g), false)
+  refreshRaiderRoute(g)
   if (heroesAvailable(g)) meetHeroes(g)
   if (mode === 'journey') saveCheckpoint(g)
   return g
@@ -518,7 +523,7 @@ export function onward(g) {
   if (prospecting > 0) g.gold += prospecting * 20
   if (g.routeVersion && g.frontier >= 6) setupLight(g)
   if (g.area === 'ruins') setupLane(g)
-  g.next = routeFor(g, g.towers, sectorEnd(g), false)
+  refreshRaiderRoute(g)
   if (heroesAvailable(g)) meetHeroes(g)
   saveCheckpoint(g)
 }

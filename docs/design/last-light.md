@@ -22,7 +22,7 @@ The two doors sit on opposite sides of the **courtyard**. Draw their roads above
 ## Rules carried through the arc
 
 - Keep the overhead camera after leaving Camp. Builders and heroes can both stand in a ring. Use Timberwatch’s three seconds from neutral, one rate regardless of numbers, and majority rule. Equal numbers freeze progress. A red presence suspends a teal benefit. Only marked enemy standard bearers contest, so a passing wave cannot switch a flag off. Show the ring letter on its device; do not draw guide lines from a flag to its barricade, so players learn the pairing by watching them rise and fall.
-- A flag changes what happens on the battlefield. Drop the race to 60 here. Keep barricades off the path, reserve their strips at map generation and check each ring remains reachable on foot from home after every build. Never have a change of ownership strand a unit or close the last road.
+- A flag changes what happens on the battlefield. Drop the race to 60 here. Keep barricades off the path, reserve their strips at map generation and check each ring remains reachable on foot from home after every build. Never have a change of ownership strand a unit. If raised barricades and towers close the last road, raiders attack the blocking tower and smash through it; their siege blows are much stronger than normal bites.
 - Give solo players an untimed first build and a ready button. Let them switch from builder to hero there. Built towers keep firing. Put the next threat and its arrival time on the map before committing. A lone hero can handle all the active work. In co-op, a builder can extend the line while a hero intercepts. Extra players never create a second mandatory simultaneous capture.
 - Carry gold, hearts, progression, exploration finds and old structures forward. For the first attempt at each site, top shared gold up to 60 if lower, before saving the entry checkpoint. That buys Frost, Ember and two Watchtowers. Retry restores the same purse. Fixed devices cannot be sold. Keep the existing local leak rule independent of the [proposal for a distant keep](keep-in-world-1.md).
 
@@ -54,7 +54,7 @@ Flag A lifts the long north barricade from the top woods to the log stack, closi
 
 Let the player raise one flag before the first wave. Start with guards, then runners, then a mixed column, then two short mixed columns. From wave two, a lone standard bearer heads for the powered flag closest to the entrance. Telegraph its destination eight seconds ahead. It stays until the flag is red or it dies. Killing it leaves the ring where the struggle ended. Recapture it on foot.
 
-Holding B forces a tight loop through the southern camp, but draws the defender away from A. A long east detour gives time to retake C. Losing a flag never sells or disables a purchased tower, but it reopens a shortcut and weakens the line until the flag is raised again. A raised barricade must never strand a raider or close the last open road. Survive four waves. Flag ownership alone cannot win.
+Holding B forces a tight loop through the southern camp, but draws the defender away from A. A long east detour gives time to retake C. Losing a flag never sells or disables a purchased tower, but it reopens a shortcut and weakens the line until the flag is raised again. A raised barricade can close the last open road, but never strand a raider: raiders march to the blocking tower and destroy it with heavy siege blows. Leave a road open or lose the maze. Survive four waves. Flag ownership alone cannot win.
 
 > **Day 29 · The timber yard**  
 > I pulled the blue cord and nearly lost my teeth to a crossbow coming up through the floor.  
@@ -62,7 +62,7 @@ Holding B forces a tight loop through the southern camp, but draws the defender 
 > Under the handles I found those three names again. Bram’s father measured the gaps with his fingers. “I marked them out on the bench first. Look how little room they took up.”
 
 **Reward** · Three barricades  
-**Hint** · Raise flags in the wooded camps to shut the raiders’ shortcuts. Intercept the red pennant before it reaches your flag.
+**Hint** · Raise flags in the wooded camps to shut the raiders’ shortcuts, but leave a road open: if barricades and towers seal every route, raiders smash the blocking tower. Intercept the red pennant before it reaches your flag.
 
 ## 8 · The Ferry Bell — Siege and flags
 

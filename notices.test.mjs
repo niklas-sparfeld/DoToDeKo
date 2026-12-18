@@ -154,4 +154,7 @@ test('notice formatting names players and color-codes teams and weapon types', (
   const flag = noticeView({ kind: 'flag', team: 1, flag: 'B' }, { roster, seat: 1 })
   assert.equal(flag.text, 'Red captured B')
   assert.equal(flag.color, '#ff6f60')
+  const breach = noticeView({ kind: 'breach', text: 'Barricades sealed the road' }, { roster, seat: 1 })
+  assert.equal(breach.text, 'Barricades sealed the road')
+  assert.equal(breach.color, '#ff8475')
 })

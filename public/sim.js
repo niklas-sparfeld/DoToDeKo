@@ -7,7 +7,7 @@ import {
 import { characterDamage, impact, near, absorb, slowFactor } from './combat.js'
 import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt } from './world.js'
 import { fightLane } from './lane.js'
-import { walkRoute, closestGround, clearPath, stepLength } from './pathing.js'
+import { walkRoute, closestGround, clearPath, stepLength, refreshRaiderRoute, towerAt } from './pathing.js'
 import { preview, placeTower, castSkill, castOutOfRange, attackError, waitingError, dropItemAt } from './actions.js'
 import { halt, revive, distance, clearBuffs, clearStatus } from './units.js'
 import { reap } from './rewards.js'
@@ -18,6 +18,7 @@ import { updateExploration } from './explore.js'
 import { updateGroundItems, tickItemCooldowns, DROP_RANGE } from './inventory.js'
 import { beginWave, onward, saveCheckpoint } from './state.js'
 import { tickPings } from './ping.js'
+import { pushNotice } from './notices.js'
 
 // Walk to reachable ground in range, even if the site itself is across a wall.
 function runOrder(g, h) {
@@ -183,6 +184,24 @@ function hitHero(h, u) {
   }
 }
 
+function hitTower(g, u, tower) {
+  if (!(Number.isFinite(tower.max) && tower.max > 0)) tower.max = rules.wave.towerHealth
+  if (!Number.isFinite(tower.hp)) tower.hp = tower.max
+  if (!(tower.hp > 0)) return null
+  const attack = u.attack ?? enemy(u).attack
+  const damage = Math.max(1, Math.round(attack * rules.wave.breachTowerMultiplier))
+  tower.hp = Math.max(0, tower.hp - damage)
+  g.shots.push({
+    from: [x(u.i, g.width), y(u.i, g.width)],
+    target: [x(tower.i, g.width), y(tower.i, g.width)],
+    targetHeight: 0.9,
+    color: '#ffb36b',
+    life: 4,
+    siege: true,
+  })
+  return !tower.hp
+}
+
 function bite(u, actor, base) {
   return Math.max(1, Math.round(((u.attack ?? enemy(u).attack) * (100 - base.armor - item(actor).armor)) / 100))
 }
@@ -299,7 +318,8 @@ export function step(g) {
     const hp = stats.hp + Math.floor(g.spawned / wave.pattern.length) * wave.growth
     const max = Math.max(1, Math.round(hp * scaling.healthScale * (g.light && g.depth === 6 ? 0.5 : 1)))
     const attack = Math.max(1, Math.round(stats.attack * scaling.areaScale))
-    const unit = { id: g.light ? ++g.serial : g.tick, type, i: start, to: g.next[start], p: 0, hp: max, max, attack }
+    const step = g.next[start] >= 0 ? g.next[start] : start
+    const unit = { id: g.light ? ++g.serial : g.tick, type, i: start, to: step, p: 0, hp: max, max, attack }
     if (g.light?.repeat) unit.unpaid = true
     g.units.push(unit)
     g.spawned++
@@ -315,6 +335,16 @@ export function step(g) {
       u.pause--
       continue
     }
+    if (towerAt(g, u.to)) {
+      u.to = u.i
+      u.p = 0
+    }
+    if (u.to === u.i && towerAt(g, g.next[u.i])) {
+      const tower = towerAt(g, g.next[u.i])
+      u.moving = false
+      u.facing = Math.atan2(x(tower.i, g.width) - x(u.i, g.width), y(tower.i, g.width) - y(u.i, g.width))
+      continue
+    }
     const length = stepLength(u.i, u.to, g.width)
     const travel = enemy(u).speed * (specialAt(g, u.i)?.speed ?? 1) * slowFactor(u)
     u.p += travel / length
@@ -324,17 +354,24 @@ export function step(g) {
       const next = g.next[u.to]
       const dx = x(u.to, g.width) - x(u.i, g.width)
       const dy = y(u.to, g.width) - y(u.i, g.width)
-      if (dx * (x(next, g.width) - x(u.to, g.width)) + dy * (y(next, g.width) - y(u.to, g.width)) <= 0)
+      const stop = !(next >= 0) || !!towerAt(g, next)
+      if (!stop && dx * (x(next, g.width) - x(u.to, g.width)) + dy * (y(next, g.width) - y(u.to, g.width)) <= 0)
         u.pause = rules.wave.turnPause
       u.i = u.to
-      u.to = next
-      u.p = remaining / stepLength(u.i, u.to, g.width)
+      if (stop) {
+        u.to = u.i
+        u.p = 0
+      } else {
+        u.to = next
+        u.p = remaining / stepLength(u.i, u.to, g.width)
+      }
     }
     if (engage(g, u)) continue
     if (u.i === end) u.reachedKeep = true
     else {
-      u.facing = Math.atan2(x(u.to, g.width) - x(u.i, g.width), y(u.to, g.width) - y(u.i, g.width))
-      u.moving = true
+      const step = u.to !== u.i ? u.to : g.next[u.i] >= 0 ? g.next[u.i] : u.to
+      u.facing = Math.atan2(x(step, g.width) - x(u.i, g.width), y(step, g.width) - y(u.i, g.width))
+      u.moving = !(u.to === u.i && towerAt(g, g.next[u.i]))
     }
   }
   g.units = g.units.filter((u) => {
@@ -347,13 +384,30 @@ export function step(g) {
   if (flagBattle(g)) stepRifleSkills(g)
   fireTowers(g)
   const down = new Set(g.party.filter((h) => h.respawn))
+  const broken = []
   for (const u of g.units) {
     if (u.hp <= 0 || u.bite > g.tick || u.stun > 0) continue
     const target = engage(g, u)
-    if (!target) continue
+    if (target) {
+      u.bite = g.tick + 20
+      if (winchCrew(u)) g.shots.push({ ...endpoints(attackRay(g, u, target)), color: '#ff6038', life: 5 })
+      hitHero(target, u)
+      continue
+    }
+    if (u.to !== u.i) continue
+    const tower = towerAt(g, g.next[u.i])
+    if (!tower) continue
+    const broke = hitTower(g, u, tower)
+    if (broke === null) continue
     u.bite = g.tick + 20
-    if (winchCrew(u)) g.shots.push({ ...endpoints(attackRay(g, u, target)), color: '#ff6038', life: 5 })
-    hitHero(target, u)
+    if (broke) broken.push(tower)
+  }
+  if (broken.length) {
+    const gone = new Set(broken)
+    g.towers = g.towers.filter(t => !gone.has(t))
+    for (const t of broken)
+      pushNotice(g, { kind: 'structure', team: 0, structure: rules.towers[t.type]?.name ?? 'Tower' })
+    refreshRaiderRoute(g)
   }
   for (const h of g.party) fight(g, h, down.has(h))
   reap(g)

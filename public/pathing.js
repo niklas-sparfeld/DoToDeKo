@@ -8,16 +8,10 @@ import {
 // Every tower blocks raiders. Players can cross runes. A raised Halyards
 // barricade blocks lane raiders only, never the defenders' walk route.
 export function routeFor(g, towers, goal, player = false) {
-  const next = buildRoute(g, towers, goal, player, !player)
-  // Never let a change of flag ownership strand a wave or close the last road:
-  // if a raised barricade would disconnect the keep, leave the barricades down.
-  if (!player && g.routeVersion && g.mode === 'journey' && g.frontier === 7 &&
-      goal === sectorEnd(g) && next[sectorStart(g)] < 0)
-    return buildRoute(g, towers, goal, player, false)
-  return next
+  return buildRoute(g, towers, goal, player, !player)
 }
 
-function buildRoute(g, towers, goal, player, barricades) {
+function buildRoute(g, towers, goal, player, barricades, ignoreTowers = false) {
   const width = g.width
   const margin = player ? fieldMargin(g) : 0
   const next = Array(width * (H + 2 * margin)).fill(-1)
@@ -28,7 +22,7 @@ function buildRoute(g, towers, goal, player, barricades) {
   // when the model grows to full height. Snapshot ranks for cached previews.
   const overlay = new Map(towers.map(({ i, type, level }) => [i, { i, type, level }]))
   registerLayout(next, overlay)
-  const blocked = new Set(towers.filter(t => !player || structure(t) !== 'rune').map(t => t.i))
+  const blocked = new Set(ignoreTowers ? [] : towers.filter(t => !player || structure(t) !== 'rune').map(t => t.i))
   const edges = new Map()
   for (const u of [...(g.units ?? []), ...(g.allies ?? [])])
     if (u.structure && u.i != null) blocked.add(u.i)
@@ -51,7 +45,7 @@ function buildRoute(g, towers, goal, player, barricades) {
       const closed = !!barricade && raisedFlags.has(barricade.flag)
       const clear = (player || !g.routeVersion || sector !== 9 || row >= 7) && !blocked.has(i) && !treeAt(g, i) &&
         !closed && (player || area !== 'ravine' || laneAt(g, i)) &&
-        tileOpen(g, i, area, sector, localA, row, overlay.get(i), edges)
+        tileOpen(g, i, area, sector, localA, row, ignoreTowers ? null : overlay.get(i), edges)
       accessible[i] = clear ? 1 : -1
     }
     return accessible[i] > 0
@@ -87,6 +81,49 @@ function buildRoute(g, towers, goal, player, barricades) {
     if (down && right && open(i + width + 1)) visit(i, i + width + 1, 1414)
   }
   return next
+}
+
+export const towerAt = (g, i) => Number.isInteger(i) ? g?.towers?.find(t => t.i === i) : null
+
+// Halyards normally keeps a barricade-aware road open. If raised barricades
+// and new towers do close every road, keep the real route empty for placement
+// checks and give raiders a breach route through the blocking towers instead.
+export function raiderRouteFor(g, towers = g.towers, goal = sectorEnd(g)) {
+  const next = routeFor(g, towers, goal, false)
+  const yard = g.routeVersion && g.mode === 'journey' && g.frontier === 7 && goal === sectorEnd(g)
+  if (!yard || next[sectorStart(g)] >= 0) return { next, breach: false }
+  const breach = buildRoute(g, towers, goal, false, true, true)
+  return breach[sectorStart(g)] >= 0 ? { next: breach, breach: true } : { next, breach: false }
+}
+
+function syncRouteUnits(g, next) {
+  for (const u of g.units) {
+    if (u.task || u.structure || !Number.isInteger(u.i)) continue
+    if (next[u.i] >= 0 && !towerAt(g, u.i) && u.to != null && u.to !== u.i &&
+        next[u.to] >= 0 && !towerAt(g, u.to)) continue
+    if (next[u.i] >= 0 && !towerAt(g, u.i)) {
+      const step = next[u.i]
+      u.to = towerAt(g, step) ? u.i : step
+      u.p = 0
+      continue
+    }
+    const a = x(u.i, g.width), b = y(u.i, g.width)
+    const [na, nb] = closestGround(next, { a, b }, a, b, g)
+    u.i = fieldCell(na, nb, g.width)
+    const step = next[u.i]
+    u.to = step >= 0 && !towerAt(g, step) ? step : u.i
+    u.p = 0
+  }
+}
+
+export function refreshRaiderRoute(g, towers = g.towers, goal = sectorEnd(g)) {
+  const route = raiderRouteFor(g, towers, goal)
+  g.next = route.next
+  if (g.light?.location === 'yard') {
+    g.light.breach = route.breach
+    syncRouteUnits(g, route.next)
+  }
+  return route
 }
 
 export function stepLength(from, to, width) {
@@ -252,7 +289,13 @@ export function displaceMarcher(g, u, tiles, point) {
   }
   const base = distance.findLastIndex(d => d <= q + 1e-9)
   u.i = route[base]
-  u.to = g.next[u.i] ?? route[base + 1]
-  u.p = base >= last ? 0 : Math.max(0, Math.min(0.9999, (q - distance[base]) / (distance[base + 1] - distance[base])))
+  const next = g.next[u.i] ?? route[base + 1]
+  if (towerAt(g, next)) {
+    u.to = u.i
+    u.p = 0
+  } else {
+    u.to = next
+    u.p = base >= last ? 0 : Math.max(0, Math.min(0.9999, (q - distance[base]) / (distance[base + 1] - distance[base])))
+  }
   u.moving = false
 }

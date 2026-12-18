@@ -243,8 +243,11 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
       c.fillText(entry.name, 0, -8)
       c.restore()
     }
-    for (const t of g.towers)
+    for (const t of g.towers) {
       if (t.building) bar([tx(t.i), ty(t.i)], elev(t.i), 0.82, 1 - t.building / buildTime(g), gold, { low: false })
+      else if (Number.isFinite(t.hp) && Number.isFinite(t.max) && t.hp < t.max)
+        bar([tx(t.i), ty(t.i)], elev(t.i), 0.82, t.hp / t.max, '#ffb36b')
+    }
     for (const u of g.units) {
       const stats = enemy(u)
       if (!stats.heroFinish && !u.structure)

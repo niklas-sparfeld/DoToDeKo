@@ -45,6 +45,14 @@ export function noticeView(notice, { roster, seat } = {}) {
       color: lost ? COLORS.down : COLORS.hero,
     }
   }
+  if (notice.kind === 'breach') {
+    return {
+      kind: 'breach',
+      glyph: '⚠',
+      text: notice.text ?? 'The road is sealed',
+      color: COLORS.down,
+    }
+  }
   if (notice.kind === 'kill') {
     const source = notice.source ?? 'hero'
     const glyph = source === 'rifle' ? '◎' : source === 'mine' ? '◉' : source === 'tower' ? '▣' : '✦'

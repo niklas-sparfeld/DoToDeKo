@@ -42,7 +42,8 @@ export function lightHud(g, start, phase, count, threats) {
     const held = poweredSignals(g)
     const signals = held ? 'Barricades ' + held + '/3 up · Raider shortcuts closed'
       : 'Raise a flag in a camp to lift its barricade'
-    hint = target && t <= 160 ? signals + ' · Red Rifleman → ' + target + ' in ' + seconds(160 - t)
+    hint = l.breach ? 'No road open · Raiders are smashing the blocking tower'
+      : target && t <= 160 ? signals + ' · Red Rifleman → ' + target + ' in ' + seconds(160 - t)
       : signals + ' · Only Riflemen raise flags · Lose all three and the yard falls'
   } else if (g.depth === 8) {
     count.textContent = 'Crew at flag in ' + crewTime(t)

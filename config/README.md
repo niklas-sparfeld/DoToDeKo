@@ -100,6 +100,9 @@ In [wave.json](wave.json) for Journey and endless:
   repairs, sales and upgrades by characters.
 - `refund` is the fraction of total investment returned in combat, rounded down.
   Planning refunds everything.
+- `towerHealth` is each defense tower's health. If raised Halyards barricades
+  and towers leave no route to the keep, raiders attack the blocking tower for
+  `breachTowerMultiplier` times their attack per bite until it falls.
 
 ## Sunken Road
 

@@ -2,6 +2,7 @@
   "buildingSlots":[20,20,20,0,0,20,20,0,20,20],"buildTicks":40,"buildRange":7,"countdown":300,
   "gold":80,"hearts":5,"refund":0.5,"respawn":100,
   "turnPause":12,
+  "towerHealth":100,"breachTowerMultiplier":5,
   "difficulties":{
     "easy":{"health":0.8},
     "normal":{"health":1},

@@ -78,6 +78,8 @@ export function validate(config) {
     refund: number(0, 1),
     respawn: positive,
     turnPause: int,
+    towerHealth: positive,
+    breachTowerMultiplier: number(1, 100),
     difficulties: (v) => {
       if (!record(v) || !Object.keys(v).length || !Object.hasOwn(v, 'normal')) return false
       for (const [key, d] of Object.entries(v)) {

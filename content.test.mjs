@@ -60,6 +60,8 @@ test('reject invalid stats, fields, references and overlapping tiles before inst
     (c) => (c.wave.lane.guardMax = 0),
     (c) => (c.wave.enemies.raider.xp = -1),
     (c) => (c.wave.lane.goldBudget = 0),
+    (c) => (c.wave.towerHealth = 0),
+    (c) => (c.wave.breachTowerMultiplier = 0),
     (c) => (c.wave.buildingSlots = []),
     (c) => (c.wave.buildingSlots = c.wave.buildingSlots.slice(0, 9)),
     (c) => (c.wave.buildingSlots[0] = 0),

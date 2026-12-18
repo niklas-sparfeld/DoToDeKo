@@ -16,7 +16,7 @@ import { characterDamage, near } from './combat.js'
 import {
   W, H, x, y, cell, worldCell, fieldCell, fieldTile, position, sectorStart, sectorEnd, specialAt, buildableAt, laneAt,
 } from './world.js'
-import { routeFor, walkRoute, closestGround, displaceMarcher, stepLength } from './pathing.js'
+import { routeFor, refreshRaiderRoute, walkRoute, closestGround, displaceMarcher, stepLength } from './pathing.js'
 import { halt, revive, station } from './units.js'
 import { reap } from './rewards.js'
 import { addPing } from './ping.js'
@@ -204,7 +204,7 @@ function manage(g, kind, i, selection) {
   if (kind === 'sell') {
     g.gold += sale
     g.towers = [...remaining.values()]
-    g.next = routeFor(g, g.towers, sectorEnd(g), false)
+    refreshRaiderRoute(g)
     return
   }
   if (!cost) return 'Maximum level'
@@ -675,8 +675,9 @@ export function castSkill(g, h, slot, target, selfCast = false) {
 export function placeTower(g, h, i, type, next) {
   const spent = rules.towers[type].levels[0].cost
   const special = specialAt(g, i)
+  const health = rules.wave.towerHealth
   const tower = {
-    i, type, hp: 100, level: 0, spent, ready: g.tick,
+    i, type, hp: health, max: health, level: 0, spent, ready: g.tick,
     rangeBonus: special?.range ?? 0,
   }
   Object.assign(tower, { owner: h.player, epoch: g.epoch, building: buildTime(g) })
