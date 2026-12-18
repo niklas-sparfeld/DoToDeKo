@@ -69,6 +69,15 @@ limactl autostart enable bramblewatch
 
 ## Operations
 
+The default Lima login is the unprivileged `lima` user. For checkout commands use
+`limactl shell bramblewatch sudo -u bramble -H bash -lc 'cd /srv/bramblewatch/app && git status -sb'`.
+On the host, verify that Lima forwards both ports. These listeners should be Lima forwarders.
+
+```bash
+lsof -nP -iTCP:8443 -sTCP:LISTEN
+lsof -nP -iTCP:8444 -sTCP:LISTEN
+```
+
 ```bash
 limactl list
 limactl shell bramblewatch

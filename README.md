@@ -2,6 +2,8 @@
 
 A cooperative maze defense prototype for DoToDeKo. Defend a ravine, build a maze, siege the Sunken Road and capture a forest camp. Requires WebGL 2. Three.js 0.174.0 is bundled locally under the [MIT license](public/vendor/LICENSE). No installation, build, CDN or paid services.
 
+[Play](#play) · [Runs](#runs) · [Builder controls](#builder-controls) · [Heroes](#heroes) · [Cooperation](#cooperation-and-items) · [Development](docs/development.md)
+
 ## Play
 
 With Node 24, run `node server.mjs` and open http://127.0.0.1:8080. Plain local play binds loopback only and needs no password, accounts or configuration. Open another tab to join from a second seat. Each connected tab counts as a player.
@@ -146,4 +148,4 @@ Run `node balance/cli.mjs` for a deterministic headless pass with AI players cov
 
 Browse [future ideas and design notes](docs/design/README.md) or read the [contributing guide](docs/contributing.md) before adding content.
 
-Edit [the JSON files](config/README.md) while playing. Run `node catalog.mjs` to validate. **Play again** applies valid edits to everyone. The current round keeps its rules. A failed reload keeps the last valid set and logs the error on the server. Startup requires valid files.
+Edit [the JSON files](config/README.md) while playing. Run `node catalog.mjs` to validate. **Play again** after a loss reloads the shared rules. Players in that run receive the updated catalog immediately. Players in other runs should reconnect to refresh it. A failed reload keeps the last valid set and logs the error on the server. Startup requires valid files.

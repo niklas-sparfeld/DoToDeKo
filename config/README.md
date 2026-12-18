@@ -1,24 +1,192 @@
 # Content edits
 
-Use plain JSON and run `node catalog.mjs` from the project root. Then run `node --test` for regressions and balance checks. Some tests assert the shipped prices, stats and winning layout. An intentional rebalance may change those outcomes. For a headless AI pass across defense, Sunken Road, Timberwatch and Journey, run `node balance/cli.mjs --suite quick` (see `docs/balance-simulation.md`).
+[Journal](#journal) · [Towers](#towers) · [Waves](#waves) · [Scaling](#scaling) ·
+[Construction](#construction) · [Sunken Road](#sunken-road) · [Heroes](#heroes) ·
+[Skills](#skills) · [Items](#items) · [Exploration](#exploration) · [Terrain](#terrain)
 
-The server reads all six files together on startup and replay. It sends validated rules to new connections and to every player on replay. A rejected edit leaves the previous catalog active. There is no client write API or in-game agent.
+## Validation and replay
 
-| File | How to extend |
-|---|---|
-| journal.json | Eleven entries in story order. Edit title, day, site, text, reward and hint. `characters` lists the available character choices in that world: `builder`, `ranger` (the first-person Rifleman), and `heroes` (every hero in loadouts.json); combinations such as `["ranger", "builder"]` are allowed. The first three entries are builder-only, the fourth unlocks heroes once its discovery is copied, the fifth introduces Timberwatch, and entries 6–10 accompany The last light. Standalone practice modes use the matching journal world's choices. The first three entries also set the number of available tower slots, maximum level and enemy HP/attack scale in that chapter. Entry 11 unlocks when the Snuffer falls. |
-| towers.json | Copy a tower and its levels. Order sets builder keys QWER. Set an optional description (160 characters) for the hover text. Set `structure` to `rune` for a walkable tile, `deck` for a raised tower or `solid` for full cover. This selects the model and traversal rules. All three block raiders. Each cost is incremental. Radius zero hits one enemy, positive radius adds splash around the impact. Frost uses slow (percent) and slowTicks at each level. |
-| wave.json | Add a named enemy under enemies (with `reward` for shared gold and `xp` for hero experience) and put its key into a wave pattern. The `forest` array runs in order after each planning countdown (`countdown` ticks at 20 Hz). Each entry has a display name, spawn interval in ticks, pattern, repeats, HP growth per repeat and minionScale (0.01 to 1). This scales ordinary enemy HP and attack after growth. Each world derives a fixed seeded deck from `forest` and `styles`: the opening wave is the mixed `pure: false` style, and the remaining waves shuffle the `pure: true` styles into single-type waves. A style's `health` scales each unit's HP and attack, `total` scales the wave's total health budget (which chooses how many units), and `duration` scales the spawn window (which chooses the interval); `hint` appears in the help guide. The same seed, area and world always produce the same deck, including after a checkpoint retry, while the HUD reveals only the next wave's composition. Also controls economy, keep, turn pause and respawn. `difficulties` maps level names to `{ "health": multiplier }` (easy 0.8, normal 1, hard 1.25 by default); `normal` is required and new runs default to it. `areaHealth` optionally applies a per-area HP correction (forest, ravine, ruins, camp) so the seeded forest and ravine layouts share one accessible curve. `partyHealth` maps party shape (`builder` for an all-builder party, `heroes` when any Warden is active) and player count (`"3"`, `"4"`, `"5"`) to an enemy HP multiplier; counts between keys interpolate, counts below the smallest key are unscaled, and `partyWeights` gives human and AI seats their contribution (`human: 1`, `bot: 0.5`). Optional `partyAreaHealth` adds a per-area correction for a shape. The active deployed roster and its scaling are locked when each world's first wave begins, then recomputed for the next world. Enemy health scaling reaches waves, Sunken Road units/Rook and Last Light patrols; gold rewards do not scale. The `lane` object controls Sunken Road; its `guardStart`, `guardHP`, `guardGrowth` and `guardMax` set when purple vanguards appear and how their HP rises to a cap. `goldBudget` is the raw enemy reward per siege paid at full value; after each extra multiple, payouts scale by `overGoldScale` down to `minGoldScale`. |
-| loadouts.json | Copy a hero and set its skills array to four skill keys in QWER order, plus `growth` per-level gains for hp, attack, magic and armor. The builder and each hero accept an optional `description` (160 characters) shown on the deployment card. Each hero may also set `startingItems`, an optional list of up to four item indices given to that hero when first met. `leveling` sets `xpBase`, `xpStep` (XP to next level is `xpBase + (level - 1) * xpStep`), `xpRange` in tiles, `levelsPerArea` (expected level is revealed hero areas times this value; in a new Journey the first three builder frontiers do not count, so the Sunken Road expects level 4), `overLevelScale`, `minXpScale` and `benchXpShare` (share of enemy XP awarded once to each undeployed expedition hero when at least one active, living hero earns XP in range of that kill. The same over-level scaling applies). There is no hard level cap: at or above the area's expected level, each extra level multiplies kill XP by `overLevelScale` again, floored at `minXpScale`; Rook uses the same scaling. Each skill has `maxRank`, `unlockLevel` (ultimates use 6), optional `rankLevelStep` (ultimates use 6, so rank 1 needs level 6, rank 2 level 12 and rank 3 level 18), optional `description` (180 characters) and `icon` (bolt, burst, slam, eclipse, dash, well, hex, storm, hook, shield, star, shatter), and per-rank `growth` for attack, magic, delay, range and radius. Additional optional skill fields: `stun` (ticks; stops movement, bites and casts, and cancels Rook's windups/recall), `slow` (percent) with `slowTicks`, `pull` (tiles toward the effect center, capped on lane and never onto the keep), `vuln` (percent extra damage taken, also works on structures) with `vulnTicks`, `shield` with `shieldTicks`, `boost` (flat attack, also adds to physical skills) with `boostTicks`, `haste` (percent move speed) with `hasteTicks`, and `heal`. Self-shaped skills share shield/boost/haste/heal with allied heroes in `radius`. Effects can grow per rank through matching optional `growth` keys. Shapes are line, circle, self and dash (leap to a reachable point). Line radius is half-width. `items` holds up to 24 entries; index 0 is reserved for `None`, and hero inventories hold four slots in a 2×2 pack. Items add their `attack`, `magic` and `armor` to every carried slot. Optional `kind` is `passive` (default), `active` or `consumable`; `description` (180 characters) and `icon` (fang, prism, shell, moonfang, wardplate, salve, horn) feed the HUD. Active and consumable items use `radius` (allies around the hero, 0 for self only), `heal`, `shield`/`shieldTicks`, `boost`/`boostTicks` and `haste`/`hasteTicks`; actives also need `delay` in ticks, while consumables are used up. Set `"secret": true` on an item to hide it from the help guide; it is still obtained physically from an exploration treasure, not unlocked globally. Rook's kit stays as `quake`, `starfall`, `nova` and `eclipse` even if no hero uses them. |
-| exploration.json | `sight` is the exploration vision radius in tiles. `treasures` maps IDs to hidden caches. A buff treasure uses `kind: "buff"` and a `buffs` object over `build`, `strike`, `coin`, `vision` and `range`; an item treasure uses `kind: "item"` and points at any item index above 0 in `loadouts.json` (the item appears on the ground at that glade, once per treasure); a lesser treasure uses `kind: "gold"` and a positive `gold` amount. Optional `weight` (0.1 to 10, default 1) makes common finds like gold more likely than rare buffs or items. Ordinary wooded sectors add ten rows of mist beyond each long edge of the visible 31 × 21 board: forests (Mosswood Pass and later forest sectors), later ravine sectors such as the Old Foundry, and the Sunken Road. The opening Ravine, Timberwatch and the scripted Last Light sites do not. Living party members reveal the first tree or structure in sight and remember surveyed tiles. Two seeded paths lead to glades. Caches are chosen when a unit reaches a glade, so only the discovered result is announced. |
-| terrain.json | Define generated special tile types. `count` is how many tiles of that type are scattered through each generated forest or ravine sector. Speed multiplies enemy speed on departure. Range adds tiles to towers. Special tiles never block movement or construction. |
+Edit plain JSON. From the root run `node catalog.mjs`, then `node --test`.
+On the host prefix commands with `mise x node@24.20.0 --`.
+Review intentional price, stat and winning-layout changes before updating tests.
+For balance or pacing run `node balance/cli.mjs --suite quick`.
+See [balance simulation](../docs/balance-simulation.md) and [contributing](../docs/contributing.md).
 
-Lists use file order for defaults and hotkeys. Up to four towers, nine entries per hero or skill list, up to 24 items and nine levels per tower. Names are display text. Colors use six-digit hex. Distances are tiles, speed is tiles per tick and delays are ticks at 20 Hz. Armor and resist are percentages. Damage rounds once with a minimum of one. Refund is the fraction of total investment returned in combat, rounded down. Planning refunds everything.
+The server validates all six files together at startup and when a lost run
+chooses **Play again**. Invalid startup data prevents startup. A rejected
+reload keeps the previous catalog. No restart is needed for valid JSON edits.
+The server shares rules across runs. It sends the refreshed catalog to players
+in the replaying run and to new connections. Already connected players in
+other runs should reconnect to receive it. There is no client write API.
 
-For example, to try a fast fourth tower, replace Frost with a copy of Watchtower, change its name and color, and reduce each level's delay. The menu, hotkey, upgrade path, placement preview and battlefield use the new entry automatically. New mechanics such as damage over time need simulation code. Map geometry and groves live in public/world.js.
+- File order selects defaults and hotkeys. Names are display text. Use six-digit hex colors.
+- Distances are tiles, speeds are tiles per tick and delays are ticks at 20 Hz.
+- Armor and resistance are percentages. Damage rounds once with a minimum of one.
+- Hero and enemy `size` ranges from 0.75 to 3. Default 1 is one third of a tile
+  across the shoulders. Size 2 doubles that width while keeping single-tile paths.
+- See [catalog.mjs](../catalog.mjs) for validation. New mechanics need simulation code and tests.
 
-Hero `size` in loadouts.json and enemy `size` in wave.json default to 1 (one third of a tile across the shoulders). Values from 0.75 to 3 scale the model. A future boss with `"size": 2` would be two thirds of a tile wide and still follow the same single-tile path.
+## Journal
 
-Journey uses the `forest` list in wave.json. Its length determines when the portal opens. Endless defense repeats that list with increasing HP. Defense waves reject enemies with `heroFinish`. Keep that flag on the siege champion. The `lane` object controls the siege. Its interval, champion respawn and vanguard timing are in ticks; `championHP` and `championAttack` are Rook's base stats, growing with his level. Rook gains lane XP with the same expected-level scaling as heroes and casts the `quake`, `starfall`, `nova` and `eclipse` skills from loadouts.json after visible windups, so edits to those skills change his kit too. `guardHP` is the first vanguard's HP, growing by `guardGrowth` each lane wave up to `guardMax`. Player respawn still uses the top-level respawn. The lane uses raider, guard and champion for its models and defenses; hero XP and gold from lane kills come from those enemies' `xp` and `reward` values. Keep these enemy IDs when editing the catalog.
+[journal.json](journal.json) has eleven entries in story order. Keep `title`,
+`day`, `site`, `text`, `reward` and `hint` aligned with [lore](../docs/lore.md).
 
-New Journeys grow to ten lands and return to Timberwatch. Unversioned saves keep their original cycle. The last light uses encounter-specific columns in public/config.js and the existing lane rules for the Ferry Bell. Ravine shares the forest wave list. In Journey and endless modes, wave.json controls party-wide building slots (`buildingSlots`, an array of non-negative integers giving the total slots added when each world is revealed, split evenly across the current party with any remainder going to lower-numbered seats; the first ten entries are the ten Journey frontiers and the last entry repeats for later endless wave cycles, with the shipped curve adding a full party maze budget in tower-defense lands and adding nothing in Sunken Road, Timberwatch or the Ferry Bell), construction delay (`buildTicks`) and construction, repair, sale and upgrade distance (`buildRange`). Slots carry over between worlds and there is no per-wave limit; sales free slots. The builder in loadouts.json has a basic attack and no skills. Public tile permissions and the two ruin pads live in public/world.js; trees, special tiles, elevations, ravine lanes and flowers are generated deterministically from the run seed. Forest sectors fill about half the map with trees, always wall every edge except the portal and keep gates, and keep the main lane plus two winding bypass trails open for mazing.
+- `characters` allows combinations of `builder`, `ranger` (first-person Rifleman)
+  and `heroes` (the loadouts roster). Practice uses the matching world's choices.
+- Entries 1–3 are builder-only. Set available tower types with `towers`, maximum
+  level with `levels` and enemy HP and attack multiplier with `scale`.
+- Entry 4 unlocks heroes after copying the discovery. Entry 5 introduces Timberwatch.
+- Entries 6–10 accompany The last light. Entry 11 unlocks when the Snuffer falls.
+  New Journeys return to Timberwatch after ten lands. Unversioned saves keep their cycle.
+
+## Towers
+
+[towers.json](towers.json) holds up to four towers in QWER order.
+Copy a tower and its `levels` (up to nine). Optional `description` is hover text, up to 160 characters.
+
+- `structure` selects model and traversal. Use `rune` for walkable ground,
+  `deck` for a raised tower or `solid` for full cover. All block raiders.
+- Each level's `cost` is incremental. Zero `radius` hits one enemy, positive values add splash.
+- Frost sets `slow` in percent and `slowTicks` per level.
+
+To try a faster fourth tower, replace Frost with a Watchtower copy, rename and
+recolor it, then reduce each level's `delay`. The menu, hotkey, upgrade path,
+placement preview and battlefield follow the entry.
+
+## Waves
+
+[wave.json](wave.json) also controls [scaling](#scaling), [construction](#construction)
+and [the lane](#sunken-road). Set initial `gold`, keep `hearts`, `turnPause` and player `respawn` here.
+
+- Add a named entry to `enemies` and put its key in a wave pattern.
+  `reward` grants shared gold and `xp` grants hero experience.
+  Defense patterns reject `heroFinish`. Keep it on the siege champion.
+- `forest` runs in order after each planning `countdown`. Forest and ravine
+  share the list. Its length determines portal timing. Endless repeats with rising HP.
+  Last Light uses encounter columns in [config.js](../public/config.js) and lane rules for the Ferry Bell.
+- Each wave sets a display name, spawn interval, pattern, repeats and HP growth
+  per repeat. `minionScale` (0.01–1) scales ordinary HP and attack after growth.
+- `styles` opens with mixed `pure: false` and shuffles `pure: true` single-type waves.
+  The same seed, area and world reproduce the deck on retry. The HUD reveals only the next wave.
+- Style `health` scales individual HP and attack. `total` scales the health
+  budget that determines count. `duration` scales the spawn window that determines interval.
+  `hint` appears in the help guide.
+
+## Scaling
+
+In [wave.json](wave.json), health scaling affects defense waves, Sunken Road
+units including Rook, and Last Light patrols. Gold rewards stay fixed.
+
+- `difficulties` maps names to health multipliers such as `{"health": 0.8}`.
+  Defaults are easy 0.8, normal 1 and hard 1.25. `normal` is required and is the default.
+- Optional `areaHealth` corrects HP by area (forest, ravine, ruins, camp).
+- `partyHealth` maps party shape (`builder` for all builders, `heroes` with any
+  Warden) and counts such as `"3"`, `"4"` and `"5"` to HP multipliers.
+  Intermediate counts interpolate. Counts below the smallest key stay unscaled.
+- `partyWeights` counts a human as 1 and a bot as 0.5 by default.
+  Optional `partyAreaHealth` adjusts a shape by area. Scaling locks to the
+  deployed roster at the first wave and is recomputed next world.
+
+## Construction
+
+In [wave.json](wave.json) for Journey and endless:
+
+- `buildingSlots` has 10–32 non-negative integers, first positive. Each reveal
+  adds that many party slots. The first ten cover Journey frontiers. The last
+  repeats in later endless cycles. Sunken Road, Timberwatch and Ferry Bell add zero by default.
+- Slots split evenly with remainder to lower seats, carry across worlds and
+  have no per-wave limit. Sales free slots.
+- `buildTicks` sets construction delay. `buildRange` sets distance for construction,
+  repairs, sales and upgrades by characters.
+- `refund` is the fraction of total investment returned in combat, rounded down.
+  Planning refunds everything.
+
+## Sunken Road
+
+Edit `lane` in [wave.json](wave.json). Keep `raider`, `guard` and `champion`
+for models, defenses, `xp` and `reward`.
+
+- `interval` and champion `respawn` are ticks. Player respawn stays at the top level.
+- `championHP` and `championAttack` grow with Rook's level. He uses hero XP scaling
+  and casts `quake`, `starfall`, `nova` and `eclipse` after visible windups.
+  Keep these skills in [loadouts.json](loadouts.json) even if no hero uses them.
+- `guardStart` introduces purple vanguards. HP starts at `guardHP` and rises by
+  `guardGrowth` per lane wave up to `guardMax`.
+- `goldBudget` pays raw rewards at full value per siege. Each extra multiple
+  scales payouts by `overGoldScale` down to `minGoldScale`.
+
+## Heroes
+
+[loadouts.json](loadouts.json) supports up to nine heroes. Builder has a basic
+attack and no skills. Builder and hero deployment `description` is optional (160 characters).
+
+- Each hero has four `skills` keys in QWER order and per-level `growth` for
+  `hp`, `attack`, `magic` and `armor`. Optional `startingItems` gives up to four
+  nonzero item indices when first met.
+- Under `leveling`, next-level XP is `xpBase + (level - 1) * xpStep`.
+  `xpRange` is in tiles.
+- Expected level is revealed hero areas times `levelsPerArea`. The first
+  three builder frontiers do not count. Sunken Road expects level 4.
+- There is no hard cap. From the expected level onward, extra levels repeatedly
+  multiply kill XP by `overLevelScale` down to `minXpScale`.
+- `benchXpShare` awards each undeployed expedition hero a share once when
+  at least one living active hero earns nearby kill XP. Over-level scaling applies.
+
+## Skills
+
+Each [loadouts.json](loadouts.json) skill sets `maxRank` and `unlockLevel`.
+Optional `rankLevelStep` spaces ranks. Ultimates use 6 for both level fields,
+unlocking at levels 6, 12 and 18.
+
+- `shape` is `line`, `circle`, `self` or `dash` (leap to a reachable point).
+  Line `radius` is half-width.
+- Optional `description` allows 180 characters. Optional `icon` choices are
+  bolt, burst, slam, eclipse, dash, well, hex, storm, hook, shield, star and shatter.
+- Per-rank `growth` covers attack, magic, delay, range, radius and matching effect keys.
+- `stun` in ticks stops movement, bites and casts and cancels Rook's windups and recall.
+- `slow` is a percentage with `slowTicks`. `pull` moves toward the center in tiles,
+  capped on lane and never onto the keep.
+- `vuln` adds percentage damage taken for `vulnTicks`, including structures.
+- Self skills share `shield`, `boost`, `haste` and `heal` with allies in `radius`.
+  Use `shieldTicks`, `boostTicks` and `hasteTicks` for durations.
+  Boost adds flat attack including physical skills. Haste adds percentage move speed.
+
+## Items
+
+[loadouts.json](loadouts.json) holds up to 24 items including index 0 (`None`).
+Each carried slot in the 2×2 pack adds its `attack`, `magic` and `armor`.
+
+- `kind` defaults to `passive`. An `active` needs an effect and `delay` in ticks.
+  A `consumable` needs an effect and is used up.
+- Effects include `heal`, `shield`/`shieldTicks`, `boost`/`boostTicks` and
+  `haste`/`hasteTicks`. `radius` includes nearby allies, zero means self only.
+- Optional `description` allows 180 characters. Optional `icon` choices are
+  fang, prism, shell, moonfang, wardplate, salve and horn.
+- `"secret": true` hides the item from help. It can still drop from a treasure
+  as a physical item without a global unlock.
+
+## Exploration
+
+[exploration.json](exploration.json) sets `sight` in tiles and maps `treasures`
+by ID. Optional `weight` (0.1–10, default 1) controls relative likelihood.
+
+- `kind: "buff"` uses `buffs` over build, strike, coin, vision and range.
+- `kind: "item"` references a positive item index and drops once per treasure at the glade.
+- `kind: "gold"` requires a positive `gold` amount.
+
+Mosswood and later forests, later ravines such as the Foundry and the Sunken
+Road add ten mist rows beyond each long edge of the visible 31 × 21 board.
+Opening Ravine, Timberwatch and scripted Last Light sites omit them.
+Living party members see the first tree or structure and remember surveyed tiles.
+Two seeded paths lead to glades. The cache is chosen and announced on arrival.
+
+## Terrain
+
+[terrain.json](terrain.json) defines special tiles. `count` sets placements
+per generated forest or ravine sector. Speed multiplies enemy speed on departure.
+Range adds tiles to towers. Special tiles never block movement or construction.
+
+[world.js](../public/world.js) owns tile permissions, ruin pads and seeded
+trees, groves, elevations, ravine lanes, flowers and special tiles.
+Forests cover roughly half the map with trees, wall the edges except at gates
+and reserve the main lane and two winding bypasses for mazing.

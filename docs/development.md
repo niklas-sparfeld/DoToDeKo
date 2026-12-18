@@ -1,0 +1,85 @@
+# Development index
+
+Start with the row for your change. Source names without extensions mean
+`public/<name>.js`. Test names mean `<name>.test.mjs` at the repository root.
+See [AGENTS.md](../AGENTS.md) for workflow and publishing.
+
+| Change | Start here | Related | Focused tests |
+|---|---|---|---|
+| Content and balance | [JSON guide](../config/README.md), `catalog.mjs` | config, [simulation](balance-simulation.md) | content, game, balance |
+| Towers, queues, sales | actions, sim | state, towerInfo | journey-orders, traversal, game |
+| Movement and routes | pathing, navigation | world, voxel-world | navigation, traversal, journey |
+| Terrain and exploration | world, explore | land, terrain | worldgen, explore |
+| Journey and discoveries | state, expedition | journal, objectives | journey, expedition, objectives |
+| Saves and retries | state, `server.mjs` | defeat | journey-checkpoints, journey, server |
+| Last Light | light, light-ui | light-models | last-light, objectives |
+| Sunken Road and Rook | lane, ai | config, pathing | lane, ai |
+| Timberwatch and Rifleman | camp, rifle, rifle-skills | camp-map, camp-client, camp-ai | camp, rifle, rifle-skills |
+| Shots, splash, cover | attack-ray, voxel-world | actions, sim, combat | attack-ray, collision, rifle-skills |
+| Heroes, XP, equipment | config, units, inventory | actions, rewards, choices | hero, kits, inventory |
+| Live companions and swaps | `companions.mjs`, `balance/bot.mjs` | room, overview, roster | companions, roster, server |
+| Runs, sessions and chat | `server.mjs`, net | lobby, profile, chat | server |
+| HTTPS and DNS | `cert.mjs`, `internetbs.mjs` | [VM operations](../infra/README.md) | tls |
+| HUD and inspection | hud, statView | towerInfo, enemyInfo, draft | towerInfo, enemyInfo |
+| Notices, kills, callouts | notices, stats, ping | notice-feed, chat | notices, stats, ping |
+| Input and touch | input, gestures | client, item-drag | gestures, camera |
+| Minimap and world overview | mapart, camera | art, camp-minimap | camera, voxel |
+| Scene and models | scene, voxels, voxel-models | land, camp-scene | voxel, collision |
+
+## Test loop
+
+From the root, run relevant files while editing. On the host prefix each
+`node` command below with `mise x node@24.20.0 --`. Inside the VM use them directly.
+
+```sh
+node --test attack-ray.test.mjs collision.test.mjs rifle-skills.test.mjs
+node --test journey*.test.mjs expedition.test.mjs last-light.test.mjs lane.test.mjs
+node --test companions.test.mjs roster.test.mjs server.test.mjs
+node --test --test-name-pattern='edited catalog' server.test.mjs
+```
+
+Run the full suite before publishing. `node --test --test-reporter=dot` keeps
+successful output short. Rerun a failing file without the reporter for details.
+For content, validate with `node catalog.mjs` first.
+
+Reuse [common fixtures](../tests/helpers.mjs) for seat-aware commands, inventory,
+deployment and legacy hero arenas. [Journey fixtures](../tests/journey.mjs)
+include `forestSave` for pre-Ravine saves and `reach(depth, seed)` for isolated
+late encounters. The latter skips unlocks and camp victories. Exercise real
+progression when testing those mechanics.
+
+## Contracts
+
+- **Tiles** — `W` is a sector width. Use `row * g.width + column` in the
+  continuous world. Convert with `localTile` and `globalTile` in `world.js`.
+  Revealing land shifts old IDs and positions. Check `remapTiles` in `state.js`
+  when adding stored coordinates. Keep earlier sectors accessible.
+- **Commands** — `client.js` owns `app` and receives snapshots via `net.js`.
+  Clients preview. The server validates the session token and calls
+  `act(game, command, undefined, seat)` for simulation commands. Success
+  mutates state, failure returns an error string. `sim.step` advances one tick
+  and processes queued orders. Preserve the public `game.js` facade.
+- **Routes and cover** — `routeFor` computes paths, `walkRoute` handles
+  walkers and `navigation.js` checks clearance. Combat sight uses
+  `attack-ray.js` and `voxel-world.js`. Share geometry at 32 voxels per tile
+  without importing Three.js into simulation.
+- **Runs** — `/runs` manages metadata, `/events?run=ID` streams seat, catalog
+  and snapshots, `/action` accepts commands. Bot seats are separate from
+  connected sessions. Only occupied runs tick. `/messages` is global chat.
+- **Persistence** — `state.js` owns checkpoints, snapshot validation, migration
+  and restore. `server.mjs` persists multiple runs with `saveSoon` and `saveNow`.
+  Check old saves as well as a fresh run when adding fields or route versions.
+- **Catalog** — [Replay behavior](../config/README.md#validation-and-replay)
+  spans runs. Validate disk input in `catalog.mjs` and inspect `config.js`
+  for runtime indexing, scaling, inventory and progression.
+- **Browser assets** — `public/index.html` and `public/style.css` define layout.
+  The server discovers non-hidden JS, CSS and HTML at startup and versions
+  the entry assets. New modules need no allowlist. Check the HTML replacements
+  in `server.mjs` when changing entry tags. Stale clients reload.
+
+## Browser checks
+
+Use an isolated loopback server for debugging. Check desktop and narrow
+layouts, including touch controls for input changes. For multiplayer changes
+open two tabs in one run, build from both, check shared gold, select the same
+tower, upgrade and sell, start, exercise H and P handoffs, disconnect and replay.
