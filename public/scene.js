@@ -2,7 +2,8 @@ import * as T from './vendor/three.module.min.js'
 import { Batch, body, limb, tower } from './voxels.js'
 import { weaponEffects } from './effects.js'
 import { hearths } from './light.js'
-import { ruinSite } from './expedition.js'
+import { ruinGeometry, ruinMaterial } from './ruins.js'
+import { ruinFootprint } from './expedition.js'
 import { clearing, rangerView } from './camp-scene.js'
 import { landscape, nightMist, turf } from './land.js'
 import {
@@ -201,7 +202,16 @@ export function battlefield(canvas) {
         group.ghosts = new T.Group()
         group.grid = new T.LineSegments(new T.BufferGeometry(), gridMaterial)
         group.add(group.forts, group.ghosts, group.grid)
-        const { batches, portal, sides, ends } = landscape(area, mapDepth, g.seed, g.savedLanes?.[mapDepth], ruinSite(g, mapDepth), g.routeVersion)
+        const footprint = ruinFootprint(g, mapDepth)
+        const { batches, portal, sides, ends, foundation } = landscape(area, mapDepth, g.seed, g.savedLanes?.[mapDepth], footprint, g.routeVersion)
+        if (footprint.length) {
+          const offset = footprint.length === 4 ? 0.5 : 0
+          const mesh = fixed(group, ruinGeometry(mapDepth), x(footprint[0]) - offset, y(footprint[0]) - offset, ruinMaterial)
+          group.ruin = mesh
+          mesh.position.y = foundation
+          if (!offset) mesh.scale.setScalar(0.5)
+          mesh.castShadow = mesh.receiveShadow = true
+        }
         const width = sectorWidth(g, depth)
         for (const batch of batches) {
           const geometry = batch.geometry()
@@ -556,7 +566,18 @@ export function battlefield(canvas) {
     if (!pov) drawPings(g, time)
   }
   const { perspective, drawCamp } = rangerView(scene, lit, { put, paint, overlayPaint, circle, pixel, ring })
-  return function render(g, view, time, preview, showGrid, pov) {
+  // A tall chimney can project several tiles beyond its base. Test the
+  // rendered surface on click, leaving ordinary ground picking unchanged.
+  render.hitRuin = (depth, view, px, py) => {
+    const mesh = terrainGroups.get(depth)?.ruin
+    if (!mesh || view.overviewMix() >= 0.5) return false
+    const ray = new T.Raycaster()
+    ray.setFromCamera({ x: 2 * px / view.w - 1, y: 1 - 2 * py / view.h }, top)
+    return ray.intersectObject(mesh, false).length > 0
+  }
+  return render
+
+  function render(g, view, time, preview, showGrid, pov) {
     const center = pov ? depthAtX(g, pov.actor.a) : 0
     const depths = pov ? [center - 1, center, center + 1].filter(d => d > 0 && d <= g.frontier) : visibleDepths(g, view)
     sync(g, depths, !!showGrid)

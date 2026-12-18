@@ -1,4 +1,4 @@
-import { Batch, gate, unit, paint, random, casting, vane } from './voxels.js'
+import { Batch, gate, unit, paint } from './voxels.js'
 import { W, H, x, y, pads, START, END, sectorMap, seededRandom, hashSeed } from './world.js'
 
 export const ravineClay = '#bb7551'
@@ -178,77 +178,6 @@ function getLand(seed, area, depth, savedLane, routeVersion) {
   return { map, land }
 }
 
-export function ruin(b, depth) {
-  const brass = '#e3b45e', ash = '#37313a', timber = '#70422c', moss = '#74943f'
-  const r = random(130 + depth)
-  b(0, 0, 0, 31, 3, 31, '#66594e')
-  for (let x = -12; x <= 12; x += 8)
-    for (let z = -12; z <= 12; z += 8)
-      b(x, 3, z, 7.7, 1, 7.7, '#aa9173', 0.7 + r(5) / 10)
-
-  function pier(x, z, courses) {
-    for (let i = 0; i < courses; i++)
-      b(x, 4 + i*4, z, 8 + r(3), 4, 8 + r(3), '#b2a288', 0.7 + r(6) / 10)
-    const top = 4 + courses*4
-    b(x, top, z, 10, 2, 10, moss)
-    for (let i = 0; i < 3; i++)
-      b(x - 3 + i*3, top - 2, z + 3.5, 2, 3 + r(3), 3, '#4d7639')
-  }
-  pier(-11, -11, depth === 2 ? 3 : 6)
-  pier(11, -11, depth === 3 ? 5 : 2)
-  pier(-11, 11, 1)
-  for (let i = 0; i < 10; i++)
-    b(r(25) - 12, 4, 10 + r(5), 2 + r(4), 1 + r(3), 3, r(3) ? '#998875' : moss)
-
-  if (depth === 1) {
-    // Splintered watch platform, hanging ladder and loose hearthstone.
-    b(10, 10, -10, 4, 18, 4, timber)
-    b(0, 27, -10, 30, 3, 5, timber)
-    for (let i = -3; i <= 3; i++) b(i*4, 30, -10, 3.8, 2, 8 + r(5), '#b67e50')
-    for (const x of [-10, -4]) b(x, 8, -4, 1, 25, 1, timber)
-    for (let i = 0; i < 6; i++) b(-7, 10 + 4*i, -4, 7, 1, 2, '#d6a467')
-    b(-12, 32, -11, 2, 16, 2, timber)
-    b(-6, 38, -11, 11, 8, 1, '#ac4932')
-    b(-7, 39, -11, 2, 6, 1.4, brass)
-    b(2, 4, 3, 15, 3, 12, ash)
-    b(2, 7, 3, 12, 1, 9, '#e34c20')
-    for (let i = 0; i < 3; i++) b(i*3 - 1, 8, 3, 2, 2 + r(4), 4, '#ffbe49')
-    b(11, 4, 3, 6, 6, 12, '#c5b194')
-  } else if (depth === 2) {
-    // The broken roof lies on its side, its copper ribs still framing the lens.
-    for (let i = 0; i < 5; i++)
-      b(2, 4 + i*2, -10 + i*4, 20 - i*3, 5, 4, '#38768a')
-    for (const x of [-7, 11]) {
-      b(x, 4, 0, 3, 4, 28, timber)
-      for (let i = 0; i < 5; i++) b(x, 7 + 3*i, 9 - i*3, 3, 4, 4, brass)
-    }
-    b(2, 8, 7, 8, 8, 8, '#74b9ce')
-    b(2, 16, 7, 5, 2, 5, '#d4ffff')
-    b(0, 4, -6, 4, 17, 4, timber)
-    vane(b, 0, 21, -6)
-  } else {
-    // Soot-black flue, iron-bound doors and the smith's casting bench.
-    for (let i = 0; i < 8; i++)
-      b(7, 23 + i*4, -10, 10, 4, 10, i % 2 ? '#813f30' : '#9d5136')
-    b(7, 55, -10, 13, 3, 12, ash)
-    b(7, 58, -10, 8, 0.1, 7, '#171725')
-    b(0, 4, -9, 18, 19, 9, ash)
-    b(0, 5, -4, 10, 12, 2, '#b93c1c')
-    b(0, 5, -3, 6, 7, 1, '#ffbb48')
-    b(0, 21, -7, 27, 4, 12, '#a95837')
-    for (const x of [-8, 8]) {
-      b(x, 4, -2, 5, 16, 4, ash)
-      for (const h of [6, 16]) b(x, h, -2, 6, 2, 5, '#747079')
-    }
-    for (let i = 0; i < 9; i++)
-      b(-11 + Math.sin(i)*2, 26 - i*2, -3, 4, 3, 4, i % 2 ? moss : '#385f34')
-    b(3, 4, 9, 21, 6, 8, timber)
-    casting(b, 8, 10, 9)
-    b(-2, 10, 9, 8, 1, 6, '#ba7950')
-    b(-2, 11, 9, 5, 0.1, 4, ash)
-  }
-}
-
 function sunkenVerge(b, r, count, zMin = -14, zMax = 14) {
   const span = Math.max(0, zMax - zMin)
   for (let k = 0; k < count; k++) {
@@ -293,11 +222,12 @@ function sunkenTrack(b, r, zStart, zDepth, count) {
   }
 }
 
-export function landscape(area, depth = 1, seed = 0, savedLane, site, routeVersion) {
+export function landscape(area, depth = 1, seed = 0, savedLane, footprint = [], routeVersion) {
   const { map, land } = getLand(seed, area, depth, savedLane, routeVersion)
   const { meadow, rise, tileGrid } = land
   const batches = []
   const groveTiles = map.tree
+  let foundation = 0
   const fenceAt = (col, row) => {
     if (col < 0 || col >= W || Math.abs(row - 10) !== 3) return false
     const id = row * W + col
@@ -336,11 +266,18 @@ export function landscape(area, depth = 1, seed = 0, savedLane, site, routeVersi
           const bottom = bank ? bank - 2 : -5
           b(0, bottom, 0, 32, base - bottom, 32, soil, tile && !map.lane?.[id] ? 1 : meadow)
           if (wooded) {
-            b(0, base + 0.1, 0, 26, 0, 26, '#546139')
             const tree = (area === 'camp' || ruins) && r(3) ? pine : grove
             const raised = (a, h, d, ...args) => b(a, base + h, d, ...args)
-            if (id === site) ruin(raised, depth)
-            else if (!i || !j || i === W - 1 || j === H - 1) {
+            if (footprint.includes(id)) {
+              foundation = Math.max(foundation, base / unit)
+              continue
+            }
+            b(0, base + 0.1, 0, 26, 0, 26, '#546139')
+            if (footprint.some(t => Math.abs(x(t) - i) <= 1 && Math.abs(y(t) - j) <= 1)) {
+              // Coppiced trees frame the site, even when the camera turns.
+              const scale = 0.36 + r(18) / 100
+              grove((a, h, d, w, height, ...rest) => raised(a, h * scale, d, w, height * scale, ...rest), r)
+            } else if (!i || !j || i === W - 1 || j === H - 1) {
               const dx = r(17) - 8, dz = r(17) - 8, size = 0.8 + r(55) / 100
               // Break up long stretches of impassable trees with low thickets.
               const height = tree === grove && !r(3) ? 0.45 : size
@@ -427,7 +364,7 @@ export function landscape(area, depth = 1, seed = 0, savedLane, site, routeVersi
   // neighbours appear, while the long banks continue across every block.
   const sides = woodland(map, 0)
   const ends = [-1, 1].map(sign => woodland(map, sign))
-  return { batches, portal, sides, ends }
+  return { batches, portal, sides, ends, foundation }
 }
 
 export const nightMist = '#0b151d'

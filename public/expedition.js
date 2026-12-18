@@ -1,5 +1,5 @@
 import { rules } from './config.js'
-import { areaAt, globalTile, sectorMap, W } from './world.js'
+import { areaAt, globalTile, sectorMap, W, H } from './world.js'
 
 export const RANGER = 'ranger'
 export const BUILDER = -1
@@ -59,16 +59,29 @@ export function towerLimit(g) {
 export const levelLimit = g => learning(g) ? rules.journal[g.discovered - 1]?.levels ?? 0 : Infinity
 export const areaName = g => g.light ? rules.journal[g.depth - 1].title : g.discovered != null && g.frontier <= 4 ? rules.journal[g.frontier - 1].title : null
 
-// Reuse a wooded tile next to a clearing so ruins never obstruct a path or a building site.
-export function ruinSite(g, depth) {
-  if (g.discovered == null || depth > 3) return
-  const { tree } = sectorMap(g.seed, areaAt(depth, g), depth, g.savedLanes?.[depth])
-  let best, distance = Infinity
-  for (let i = 0; i < tree.length; i++) {
-    if (!tree[i] || (tree[i - 1] && tree[i + 1] && tree[i - W] && tree[i + W])) continue
-    const d = Math.abs(i % W - 21) + Math.abs(Math.floor(i / W) - 8)
-    if (d < distance) { best = i; distance = d }
+// The front corner is the discovery address. Prefer a full courtyard behind
+// it, entirely on blocked ground and outside the hidden exploration bands.
+const sites = new WeakMap()
+export function ruinFootprint(g, depth) {
+  if (g.discovered == null || depth > 3) return []
+  const map = sectorMap(g.seed, areaAt(depth, g), depth, g.savedLanes?.[depth], g.routeVersion)
+  if (sites.has(map)) return sites.get(map)
+  const tree = map.tree
+  let best = [], score = Infinity
+  for (let row = 1; row < H - 1; row++) for (let col = 1; col < W - 1; col++) {
+    const i = row * W + col
+    if (!tree[i] || map.explore?.wild[i] || (tree[i + 1] && tree[i + W])) continue
+    const square = [i, i - 1, i - W, i - W - 1]
+    const full = square.every(t => tree[t] && !map.explore?.wild[t])
+    const distance = Math.abs(col - 21) + Math.abs(row - 8)
+    const cost = distance + (full ? 0 : 100) + 3 * (tree[i + 1] + tree[i + W] + tree[i + W + 1])
+    if (cost < score) {
+      best = full ? square : [i]
+      score = cost
+    }
   }
+  sites.set(map, best)
   return best
 }
+export const ruinSite = (g, depth) => ruinFootprint(g, depth)[0]
 export const ruinTile = (g, depth) => globalTile(g, ruinSite(g, depth), depth)

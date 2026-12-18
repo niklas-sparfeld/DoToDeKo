@@ -1,12 +1,12 @@
-import { sectorStart, x } from './world.js'
+import { sectorStart, x, y, elevationAt } from './world.js'
 import { rules } from './config.js'
-import { chapter, pending, towerLimit, levelLimit, ruinTile } from './expedition.js'
+import { chapter, pending, towerLimit, levelLimit, ruinTile, ruinFootprint } from './expedition.js'
 
 const $ = id => document.getElementById(id)
 const drawings = [
-  'M109 71V39H164V54M114 71V44H159V54M103 39H171V33H103ZM110 33V27M121 33V29M151 33V25M110 27V5L133 9L128 15L133 20L110 17M118 33V71M129 33V71M118 48H129M118 55H129M118 62H129M145 71V63H182V71M149 63L153 54L157 60L164 47L169 59L174 55L177 63M182 64L193 54L199 61L188 71Z',
-  'M100 71L112 56L151 47L180 61L204 68M112 56L134 70L151 47L162 71L180 61M121 71L150 40L189 71M150 40V7M120 18H184L173 11V25L184 18M121 10L139 14V22L121 26L126 18ZM144 40V34H156V40M144 59L150 50L156 59L150 67Z',
-  'M110 71V36H186V71M106 36V30H191V36ZM158 30V9H179V30M154 9V4H183V9ZM158 16H179M158 23H179M130 70V53Q144 34 158 53V70M114 42H126V68H114ZM114 48H126M114 62H126M136 69L141 57L144 64L150 54L154 69M164 70V61H197V70M173 60V47H189V60M170 47H192V43H170ZM170 60H192V56H170ZM178 51H184M181 48V55',
+  'M109 68V40Q132 48 155 40V69M104 39Q132 48 160 39V35Q132 42 104 35ZM112 36V23L130 12L152 23V36M105 25L130 10L160 25ZM118 37L119 24L142 37L145 24M132 13V2L154 6L150 10L155 13L132 9M113 49H137M143 50H155M125 49V56M110 56H135M116 56V64M110 64H137M132 70L138 38M141 71L147 38M137 44H146M136 50H145M135 56H144M134 62H143M157 69V63H190V70M161 63L166 53L170 59L177 46L182 59L185 55L187 63',
+  'M98 70L102 57H115V64H130V70M115 57V51H124V61H130M126 68H176V62H126ZM130 62L134 55H168L172 62M151 15A22 22 0 1 1 150.9 15M151 27L161 37L151 47L141 37ZM132 25C110 47 147 67 172 49C189 33 151 12 132 25ZM128 43C136 19 179 16 173 35C166 55 123 61 128 43ZM183 67V6M167 13H199L193 9V17L199 13M168 9L175 13L168 17ZM178 67H205V56H191V63H178Z',
+  'M112 71V37H181V71M104 38L145 10L190 38ZM118 34L145 16L173 34M145 15V37M158 19V7H173V27M156 7V3H175V7ZM158 12H173M131 70V55Q145 36 159 55V70M117 46L128 51V68L117 71ZM117 52L128 56M117 65L128 63M135 69L141 57L144 64L150 54L154 69M164 70V61H197V70M173 60V47H189V60M170 47H192V43H170ZM170 60H192V56H170ZM178 51H184M181 48V55',
   'M149 74Q113 63 113 20L149 8L185 20Q185 63 149 74ZM149 66Q123 56 121 26L149 15L177 26Q175 56 149 66ZM149 24V57M136 39L149 24L162 39M134 49L149 35L164 49',
   'M98 71V25H108V34H118V25H128V71M172 71V25H182V34H192V25H202V71M128 42H172M137 71V61Q150 37 163 61V71M150 42V4L178 9L170 16L180 22L150 19M113 46V56M186 46V56',
   'M150 6V72M120 22L180 56M120 56L180 22M139 12L150 22L161 12M139 66L150 56L161 66',
@@ -98,8 +98,16 @@ export function createJournal(app, view, focus, send, toast) {
   $('newer').onclick = () => { page++; render() }
   $('plansTab').onclick = () => { plans = true; render() }
   $('storyTab').onclick = () => { plans = false; render() }
+  function focusSite() {
+    const g = app.g
+    const offset = ruinFootprint(g, g.frontier).length === 4 ? 0.5 : 0
+    view.focus(x(app.site, g.width) - offset, y(app.site, g.width) - offset)
+    // Frame the height of the landmark as well as its courtyard.
+    view.zoom(Math.min(Math.max(1.7, view.z), Math.max(1.7, (view.h - 270) / 130)))
+    view.b -= (offset ? 38 : 20) * Math.cos(view.tilt)
+  }
   marker.onclick = () => {
-    if (app.site != null) focus(app.site)
+    if (app.site != null) focusSite()
     open()
   }
   function update(previous) {
@@ -114,7 +122,7 @@ export function createJournal(app, view, focus, send, toast) {
     if (seeking) {
       marker.textContent = '✦  ' + rules.journal[g.frontier - 1].site
       if (!previous?.hero.active || previous.frontier !== g.frontier) {
-        if (app.site != null) focus(app.site)
+        if (app.site != null) focusSite()
         else open()
       }
     }
@@ -134,14 +142,17 @@ export function createJournal(app, view, focus, send, toast) {
   }
   function position() {
     if (marker.hidden) return
-    let x = view.w / 2, y = view.h / 2
+    let left = view.w / 2, top = view.h / 2
     if (app.site != null) {
-      const [a, b] = view.surfaceCenter(app.site, app.g)
-      x += (a - view.a) * view.z
-      y += (b - view.b - 44) * view.z
+      const g = app.g
+      const offset = ruinFootprint(g, g.frontier).length === 4 ? 0.5 : 0
+      const [a, b] = view.project(x(app.site, g.width) - offset, y(app.site, g.width) - offset,
+        elevationAt(g, app.site) + (offset ? 2.85 : 1.5))
+      left += (a - view.a) * view.z
+      top += (b - view.b) * view.z - 10
     }
-    marker.style.left = Math.max(108, Math.min(view.w - 108, x)) + 'px'
-    marker.style.top = Math.max(160, Math.min(view.h - 125, y)) + 'px'
+    marker.style.left = Math.max(108, Math.min(view.w - 108, left)) + 'px'
+    marker.style.top = Math.max(160, Math.min(view.h - 125, top)) + 'px'
   }
   return { update, position }
 }

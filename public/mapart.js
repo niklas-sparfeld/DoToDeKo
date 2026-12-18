@@ -6,7 +6,7 @@ import { rules, enemy } from './config.js'
 import { plannedBuilds, ghostBlocked } from './actions.js'
 import { half, localMinimapTransform, worldRegion, overviewTransform } from './camera.js'
 import { flagOwner, cover as campCover, fires as campFires } from './camp-map.js'
-import { ruinSite } from './expedition.js'
+import { ruinFootprint } from './expedition.js'
 import { pingColor, PING_TICKS } from './ping.js'
 import { isHidden } from './explore.js'
 
@@ -434,16 +434,23 @@ function drawPad(cx, cy, z) {
   drawBox(cx, cy, 0.18, 0.18, z + 0.145, z + 0.175, '#ffdc7f', 0, 0, 1.15)
 }
 
-function drawRuin(cx, cy, z) {
-  drawShadow(cx, cy, 0.38, 0.38, z, 0.20, 0.08, 0.08)
-  drawBox(cx, cy, 0.36, 0.36, z, z + 0.12, '#736556')
-  for (const [ou, ov] of [[-0.22, -0.20], [0.20, -0.18], [-0.20, 0.20], [0.18, 0.20]]) {
-    const tall = (ou < 0) !== (ov < 0)
-    drawBox(cx, cy, 0.11, 0.11, z + 0.12, z + 0.12 + (tall ? 0.34 : 0.25), tall ? '#c9bd97' : '#a9997a', ou, ov)
+function drawRuin(cx, cy, z, depth) {
+  drawShadow(cx, cy, 0.92, 0.92, z, 0.26, 0.08, 0.08)
+  drawBox(cx, cy, 0.82, 0.82, z, z + 0.16, '#736556')
+  if (depth === 1) {
+    drawBox(cx, cy, 0.54, 0.54, z + 0.16, z + 1.1, '#c9bd97')
+    drawBox(cx, cy, 0.66, 0.66, z + 1.1, z + 1.23, '#955634')
+    drawBox(cx, cy, 0.05, 0.05, z + 1.23, z + 2.2, '#452e21', -0.3, -0.3)
+    drawBox(cx, cy, 0.3, 0.05, z + 1.79, z + 2.16, '#be3522', 0, -0.3)
+  } else if (depth === 2) {
+    drawBox(cx, cy, 0.63, 0.63, z + 0.16, z + 0.36, '#35847a')
+    drawBox(cx, cy, 0.39, 0.39, z + 0.36, z + 1.06, '#eab252')
+    drawBox(cx, cy, 0.34, 0.34, z + 0.5, z + 1.18, '#65d4ef', 0.12, 0.12)
+  } else {
+    drawBox(cx, cy, 0.62, 0.56, z + 0.16, z + 0.92, '#c9bd97')
+    drawBox(cx, cy, 0.7, 0.65, z + 0.92, z + 1.24, '#bc4e2c')
+    drawBox(cx, cy, 0.19, 0.19, z + 1.24, z + 2.04, '#893d29', -0.3, -0.3)
   }
-  drawBox(cx, cy, 0.12, 0.10, z + 0.12, z + 0.34, '#49352a', 0, -0.18)
-  drawBox(cx, cy, 0.16, 0.12, z + 0.34, z + 0.48, '#b5492a', 0, -0.18)
-  drawBox(cx, cy, 0.06, 0.06, z + 0.20, z + 0.30, '#ffe3a2', 0, 0.22, 1.2)
 }
 
 function drawPortal(cx, cy, z) {
@@ -733,12 +740,15 @@ function renderVoxelMap(g, t, plans, cacheCtx, width, height) {
       ruinsTiles.set(i, { kind: 'pad', region })
     }
   }
-  const ruinSites = new Map()
+  const ruinSites = new Set(), landmarks = []
   for (const region of regions) {
-    const site = ruinSite(g, region.depth)
-    if (site == null) continue
-    const i = Math.floor(site / W) * cols + region.x + (site % W)
-    if (i >= 0 && i < cols * H) ruinSites.set(i, region)
+    const tiles = ruinFootprint(g, region.depth)
+    if (!tiles.length) continue
+    const indices = tiles.map(t => y(t) * cols + region.x + x(t))
+    for (const i of indices) ruinSites.add(i)
+    const offset = tiles.length === 4 ? 0.5 : 0
+    const i = indices[0]
+    landmarks.push({ u: x(i, cols) - offset, v: y(i, cols) - offset, e: elevationAt(g, i), depth: region.depth })
   }
 
   c = cacheCtx
@@ -898,7 +908,7 @@ function renderVoxelMap(g, t, plans, cacheCtx, width, height) {
   for (const [i, entry] of ruinsTiles) {
     if (entry.kind === 'pad') add(x(i, cols), y(i, cols), elevationAt(g, i), 'pad')
   }
-  for (const [i] of ruinSites) add(x(i, cols), y(i, cols), elevationAt(g, i), 'ruin')
+  for (const site of landmarks) add(site.u, site.v, site.e, 'ruin', { depth: site.depth })
   for (const tower of g.towers) add(x(tower.i, cols), y(tower.i, cols), elevationAt(g, tower.i), 'tower', { tower })
   for (const o of plans) add(x(o.i, cols), y(o.i, cols), elevationAt(g, o.i), 'ghost', { o })
   objects.sort((a, b) => t.depth(a.u, a.v) - t.depth(b.u, b.v) || a.kind.localeCompare(b.kind))
@@ -910,7 +920,7 @@ function renderVoxelMap(g, t, plans, cacheCtx, width, height) {
     if (object.kind === 'keep') drawKeep(cx, cy, z)
     else if (object.kind === 'portal') drawPortal(cx, cy, z)
     else if (object.kind === 'pad') drawPad(cx, cy, z)
-    else if (object.kind === 'ruin') drawRuin(cx, cy, z)
+    else if (object.kind === 'ruin') drawRuin(cx, cy, z, object.depth)
     else if (object.kind === 'tower') {
       const { tower } = object
       drawTower(cx, cy, z, tower.type, tower.level ?? 0, tower.building)

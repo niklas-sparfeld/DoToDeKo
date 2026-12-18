@@ -22,17 +22,17 @@ The [in-game journal](../config/journal.json) gives the expedition leader’s ac
 
 ### Day 1 · The Ravine
 
-Beneath a loose hearthstone at an abandoned outpost, the expedition leader finds a carpenter’s drawings and a rubbing of unfamiliar marks on the embers. The builders recover their first two plans, **Watchtower** and **Ember**. The leader remembers the night the lights went out through their grandmother’s telling.
+Beneath a loose hearthstone at the round outpost above the bend, the expedition leader finds a carpenter’s drawings and a rubbing of unfamiliar marks on the embers. The builders recover their first two plans, **Watchtower** and **Ember**. The leader remembers the night the lights went out through their grandmother’s telling.
 
 ### Day 7 · Mosswood Pass
 
-A line of stones beneath an oak looks like a wall until the carpenter finds a weather vane at the far end. The stones are the length of a fallen observatory. She sketches its braces in charcoal. With those joints the builders can raise a **Spire** above the trees and add a second storey to existing towers.
+A line of stones beneath an oak looks like a wall until the carpenter finds a weather vane at the far end. The stones are the length of a fallen observatory. The blue lens still sits in its brass rings. She sketches the braces in charcoal. With those joints the builders can raise a **Spire** above the trees and add a second storey to existing towers.
 
 On the way back we noticed two thin trails slipping north and south under the trees, too narrow for wagons. Whatever the Wardens hid out there, the canopy keeps it hidden until you walk close.
 
 ### Day 12 · The Old Foundry
 
-Six people heave open the iron doors of an ivy-covered forge. Inside, moulds stand ready for a pour. The smith presses clay into one and fits the casting to a tower joint. It gives the builders what they need for **level III upgrades**.
+Six people heave open the iron doors of an ivy-covered forge with a hole in its tiled roof. Inside, moulds stand ready for a pour. The smith presses clay into one and fits the casting to a tower joint. It gives the builders what they need for **level III upgrades**.
 
 On the workbench, beneath the soot, someone has written three names. **Rowan. Vela. Bram.**
 

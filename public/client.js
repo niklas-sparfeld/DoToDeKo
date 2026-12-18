@@ -499,6 +499,7 @@ hud.setupSkillSlots()
 defeat = createDefeat(app, { send: net.send, openMenu })
 createInput(app, {
   view,
+  hitRuin: renderWorld.hitRuin,
   send: net.send,
   update: hud.update,
   deselect: hud.deselect,

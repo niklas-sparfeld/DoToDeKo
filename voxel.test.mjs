@@ -7,7 +7,9 @@ import { fresh, step } from './public/game.js'
 import { onward } from './public/state.js'
 import { modelScale, W, H, x, y, START, elevation, sectorMap } from './public/world.js'
 import { weaponEffects } from './public/effects.js'
-import { landscape, ruin, nightMist, sunkenEarth, turf } from './public/land.js'
+import { ruinFootprint, ruinSite } from './public/expedition.js'
+import { ruinGeometry } from './public/ruins.js'
+import { landscape, nightMist, sunkenEarth, turf } from './public/land.js'
 import { Batch, body, paint, tower, unit } from './public/voxels.js'
 import { rules, deckHeight } from './public/config.js'
 import { surroundingWoods } from './public/mapart.js'
@@ -241,19 +243,42 @@ test('Sunken Road is a timber track through forest floor, not stone paving', () 
   assert.ok(floor > 0, 'grassy forest floor beside the track')
 })
 
-test('each discovery has a distinct, repeatable silhouette inside its wooded tile', () => {
+test('discovery courtyards use adjacent woodland outside hidden trails and keep one discovery address', () => {
+  for (const seed of [0, 1, 27, 149, 12345]) {
+    const g = fresh('journey', 1, seed)
+    for (const depth of [1, 2, 3]) {
+      if (depth > 1) onward(g)
+      const map = sectorMap(seed, g.area, depth, g.savedLanes?.[depth], g.routeVersion)
+      const i = ruinSite(g, depth)
+      const tiles = ruinFootprint(g, depth)
+      assert.deepEqual(tiles, [i, i-1, i-W, i-W-1])
+      assert.ok(!map.tree[i+1] || !map.tree[i+W])
+      for (const tile of tiles) {
+        assert.ok(map.tree[tile])
+        assert.ok(!map.explore?.wild[tile] && !map.lane?.[tile])
+      }
+    }
+    assert.deepEqual(ruinFootprint(g, 4), [])
+    delete g.discovered
+    assert.deepEqual(ruinFootprint(g, 1), [])
+  }
+})
+
+test('ruin meshes have repeatable textured silhouettes and only slight foliage overhang', () => {
   const silhouettes = new Set()
   for (const depth of [1, 2, 3]) {
-    const model = new Batch(), repeat = new Batch()
-    ruin(model.at(0, 0), depth)
-    ruin(repeat.at(0, 0), depth)
-    assert.deepEqual(model.vertices, repeat.vertices)
-    const geo = model.geometry()
+    const geo = ruinGeometry(depth), repeat = ruinGeometry(depth)
+    const { position, uv, normal } = geo.attributes
+    assert.deepEqual(position.array, repeat.attributes.position.array)
+    assert.equal(position.count, uv.count)
+    for (const attribute of [position, uv, normal]) assert.ok(attribute.array.every(Number.isFinite))
     geo.computeBoundingBox()
     const { min, max } = geo.boundingBox
-    assert.ok(min.x >= -0.5 && min.z >= -0.5 && max.x <= 0.5 && max.z <= 0.5)
+    assert.ok(min.x >= -1.15 && min.z >= -1.15 && max.x <= 1.15 && max.z <= 1.15)
+    assert.ok(max.x - min.x > 1.5 && max.z - min.z > 1.5 && max.y > 1.5)
     silhouettes.add(max.y)
     geo.dispose()
+    repeat.dispose()
   }
   assert.equal(silhouettes.size, 3)
 })

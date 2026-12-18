@@ -1,4 +1,5 @@
-import { cell, sectorStart, sectorEnd, H } from './world.js'
+import { ruinFootprint } from './expedition.js'
+import { globalTile, cell, sectorStart, sectorEnd, H } from './world.js'
 import { skill } from './config.js'
 import { pickEnemy, localMinimapTransform, minimapFocus, resetMinimapView } from './camera.js'
 import { actionKeys } from './hud.js'
@@ -198,7 +199,10 @@ export function createInput(app, api) {
       update()
       return
     }
-    if (e.button === 0 && i != null && i === app.site) return $('ruin').click()
+    if (e.button === 0 && app.site != null) {
+      const onSite = ruinFootprint(g, g.frontier).some(t => globalTile(g, t, g.frontier) === i)
+      if (onSite || api.hitRuin(g.frontier, view, e.clientX, e.clientY)) return $('ruin').click()
+    }
     if (hero) {
       if (e.button !== 0 || i == null || !Number.isInteger(app.tool)) return
       send('cast', i, { a: point[0], b: point[1], slot: app.tool, queue: queueOrder(e) })
