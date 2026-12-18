@@ -552,8 +552,11 @@ overview = createOverview(app, toast)
 notices = createNoticeFeed(app)
 room = createRoom(app, { send: net.send, onLeave: openRuns })
 const journal = createJournal(app, view, focus, net.send, toast)
-const { draft, drafting, openDraft } = createDraft(app, { send: net.send })
 const camp = createCamp(app, net.send, { toast })
+const { draft, drafting, openDraft } = createDraft(app, {
+  send: net.send,
+  onDeploy: type => { if (type === 'ranger') camp.requestCapture() },
+})
 const itemDrag = createItemDrag({ app, view, send: net.send, toast })
 const hud = createHud(app, { send: net.send, toast, help, draft, drafting, openDraft, togglePing, itemDrag })
 hud.setupSkillSlots()

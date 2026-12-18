@@ -9,8 +9,9 @@ import { RIFLE, rifleSpread } from './rifle.js'
 const $ = id => document.getElementById(id)
 const names = ['Teal', 'Red']
 const clamp = n => Math.max(-1, Math.min(1, n))
+const finePointer = matchMedia('(pointer: fine)')
 
-// Game keys captured by the Keyboard Lock API while in JS fullscreen (Chromium).
+// Game keys captured by the Keyboard Lock API while in optional fullscreen (Chromium).
 // Escape is deliberately left unlocked so users can always leave pointer lock/fullscreen.
 const lockedKeys = [
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyC', 'KeyF', 'KeyH', 'KeyQ', 'KeyE', 'KeyR', 'KeyT', 'Space', 'Tab',
@@ -21,6 +22,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
   const panel = $('camp'), canvas = $('woods'), keys = new Set()
   const minimap = $('mini'), legend = $('miniLegend'), hitmark = $('hitmark')
   const fullButton = $('fullscreen'), pingButton = $('ping'), reticle = $('reticle')
+  const pointerHint = $('pointerHint')
   const weaponHud = $('weaponHud')
   const skillButtons = [$('skillMine'), $('skillFlare')]
   const objectivePanel = $('objectives')
@@ -36,9 +38,10 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
   let lastInput, from, received
   let jump = false, me, yaw = 0, pitch = 0, last = 0, sent = 0, fire = false, tap = false, reload = false
   let forward = 0, right = 0, aiming = null, hurtUntil = 0, pingArmed = false
-  let lastHit = null, lastClock = 0
+  let lastHit = null, lastClock = 0, pendingCapture = 0, triggerPointer = null
   const modalOpen = () => !!document.querySelector('dialog[open]')
-  const playing = () => me?.hp && app.online && !app.g.paused && app.g.camp?.winner == null && app.g.phase !== 'lost' && !modalOpen()
+  const playing = () => !!(me?.hp && app.g && app.online && !app.g.paused &&
+    app.g.camp?.winner == null && app.g.phase !== 'lost' && !modalOpen())
   const crouching = () => keys.has('KeyC') || keys.has('ControlLeft') || keys.has('ControlRight')
   const walking = () => keys.has('ShiftLeft') || keys.has('ShiftRight')
   // Crouching steadies aim slightly and lowers the eye line; slow walking gives fine aim.
@@ -67,11 +70,16 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     keys.clear()
     jump = fire = tap = reload = false
     forward = right = 0
-    aiming = null
+    aiming = triggerPointer = null
     if (pingArmed) {
       pingArmed = false
       syncPingUi()
     }
+  }
+  function syncPointerHint() {
+    if (!pointerHint) return
+    pointerHint.hidden = !playing() || !finePointer.matches || pendingCapture ||
+      document.pointerLockElement === canvas
   }
   function castSkill(slot) {
     if (!playing() || app.g.phase !== 'play' || !me) return
@@ -144,11 +152,36 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     if (document.pointerLockElement === canvas) document.exitPointerLock()
   }
   function lock() {
-    if (!matchMedia('(pointer: fine)').matches) return
-    // Browser game mode: JS fullscreen + pointer lock, plus keyboard lock where supported.
-    if (!document.fullscreenElement) enterFullscreen()
-    else lockKeyboard()
-    canvas.requestPointerLock?.()?.catch(() => {})
+    if (!finePointer.matches) return false
+    if (document.pointerLockElement === canvas) return true
+    if (!canvas.requestPointerLock) return false
+    // Pointer lock captures the mouse without switching the browser to fullscreen.
+    // Fullscreen stays optional; when already fullscreen it also enables keyboard lock.
+    if (document.fullscreenElement) lockKeyboard()
+    try {
+      const result = canvas.requestPointerLock()
+      result?.catch?.(() => syncPointerHint())
+      return true
+    } catch {
+      return false
+    }
+  }
+  // Called from the deployment click so the snapshot that closes the dialog can
+  // capture the mouse while the browser still considers it user activation.
+  function requestCapture() {
+    if (!finePointer.matches) return
+    pendingCapture = performance.now()
+  }
+  function tryCapture(now) {
+    if (!pendingCapture) return
+    if (now - pendingCapture > 3000) {
+      pendingCapture = 0
+      syncPointerHint()
+      return
+    }
+    if (!me?.hp || me?.respawn || !playing()) return
+    pendingCapture = 0
+    if (!lock()) syncPointerHint()
   }
   function look(dx, dy) {
     const scale = aimScale() * 0.003
@@ -159,6 +192,9 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
   $('jump').onpointerdown = () => { jump = true }
   if (fullButton) fullButton.onclick = toggleFullscreen
   window.addEventListener('blur', clear)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clear()
+  })
   document.addEventListener('fullscreenchange', () => {
     if (!document.fullscreenElement) unlockKeyboard()
     updateFullscreenButton()
@@ -168,7 +204,15 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     if (document.pointerLockElement !== canvas) {
       clear()
       unlockKeyboard()
+    } else {
+      // The click that captures the mouse must not turn into held fire.
+      fire = tap = false
     }
+    syncPointerHint()
+  })
+  document.addEventListener('pointerlockerror', () => {
+    fire = tap = false
+    syncPointerHint()
   })
   document.addEventListener('keydown', e => {
     if (!me || e.metaKey) return
@@ -226,7 +270,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
       return
     }
     if (e.pointerType === 'mouse') {
-      if (!document.pointerLockElement) lock()
+      if (document.pointerLockElement !== canvas && lock()) return
       fire = tap = true
     } else {
       aiming = e.pointerId
@@ -234,12 +278,16 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     }
   }
   document.addEventListener('mousemove', e => {
+    if (fire && !triggerPointer && e.buttons === 0) fire = false
     if (playing() && (document.pointerLockElement === canvas || fire)) look(e.movementX, e.movementY)
   })
   canvas.onpointermove = e => {
     if (e.pointerId === aiming) look(e.movementX * 2, e.movementY * 2)
   }
-  $('trigger').onpointerdown = () => { fire = tap = true }
+  $('trigger').onpointerdown = e => {
+    triggerPointer = e.pointerId
+    fire = tap = true
+  }
   if (weaponHud) weaponHud.onclick = e => {
     e.preventDefault()
     if (playing()) reload = true
@@ -265,10 +313,17 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
   pad.onlostpointercapture = () => { right = forward = 0 }
   function up(e) {
     if (e.pointerId === aiming) aiming = null
-    if (e.pointerType === 'mouse' || e.target === $('trigger')) fire = false
+    if (e.pointerType === 'mouse') fire = false
+    if (triggerPointer != null && e.pointerId === triggerPointer) {
+      triggerPointer = null
+      fire = false
+    }
   }
   document.addEventListener('pointerup', up)
   document.addEventListener('pointercancel', up)
+  document.addEventListener('mouseup', e => {
+    if (e.button === 0) fire = false
+  })
 
   const sites = () => app.g.camp?.flags ?? app.g.light.sites
   function update() {
@@ -283,6 +338,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
       if (legend) legend.hidden = true
       $('campCard').hidden = true
       me = null
+      syncPointerHint()
       return
     }
     const previous = me
@@ -298,7 +354,9 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     }
     if (me && previous?.hp > me.hp) hurtUntil = performance.now() + 230
     const over = camp?.winner != null, journey = mode === 'journey'
-    if (paused || over || !app.online || phase === 'lost' || me?.respawn || modalOpen()) release()
+    // Keep the mouse captured through Timberwatch's short respawn; modal-based
+    // respawns still release it so the deployment dialog stays usable.
+    if (paused || over || !app.online || phase === 'lost' || (me?.respawn && !camp) || modalOpen()) release()
     if (!me?.hp) clear()
     if (!playing() && pingArmed) {
       pingArmed = false
@@ -353,6 +411,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
       minimap.width = 480
       minimap.height = 240
     }
+    syncPointerHint()
     // Flash a dedicated hit marker whenever a new shot from this seat connects.
     let newestHit = null
     for (const s of c.shots ?? []) if (s.player === app.seat && s.hit && (!newestHit || s.time > newestHit.time)) newestHit = s
@@ -372,6 +431,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
   function controls(now) {
     const dt = Math.min(50, now - last)
     last = now
+    tryCapture(now)
     panel.classList.toggle('hurt', now < hurtUntil)
     const active = playing()
     const crouch = active && crouching(), slow = active && walking()
@@ -415,5 +475,5 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     const pos = axis => from[axis] + (me[axis] - from[axis]) * blend
     return { actor: me, yaw, pitch, a: pos('a'), b: pos('b'), z: pos('z'), crouch: crouch || me.crouch, slow }
   }
-  return { update, controls, togglePing }
+  return { update, controls, togglePing, requestCapture }
 }

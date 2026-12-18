@@ -63,6 +63,22 @@ body:has(#camp:not([hidden])) #mini { pointer-events: none; }
   pointer-events: none;
   transition: color .08s;
 }
+#pointerHint {
+  position: absolute;
+  left: 50%;
+  bottom: 104px;
+  z-index: 7;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border: 1px solid #b99255;
+  border-radius: 6px;
+  background: #0c171de6;
+  color: #ffe9ad;
+  font: bold 12px system-ui;
+  letter-spacing: .5px;
+  pointer-events: none;
+}
+#pointerHint[hidden] { display: none; }
 #reticle i {
   position: absolute;
   display: block;
@@ -210,7 +226,7 @@ body:has(#camp:not([hidden])) #mini { pointer-events: none; }
 #campSkills button.cooling .glyph { opacity: .45 }
 body:has(#camp:not([hidden])) #toast { z-index: 8 }
 @media (pointer: coarse) {
-  #fullscreen { display: none }
+  #fullscreen, #pointerHint { display: none !important }
   #camp.playing :is(#touchPad, #jump, #trigger) {
     display: grid;
     place-items: center;

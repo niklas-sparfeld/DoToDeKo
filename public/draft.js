@@ -129,9 +129,13 @@ function renderObjective(g) {
   card.replaceChildren(icon, body)
 }
 // Deployment and role dialog. Controls stay usable while paused.
-export function createDraft(app, { send }) {
+export function createDraft(app, { send, onDeploy }) {
   const draft = $('deploy')
   let draftKey, draftRules
+  const deployAs = type => {
+    onDeploy?.(type)
+    send('deploy', null, { type })
+  }
   function drafting() {
     if (!draft.open) return
     if (draftRules !== rules) {
@@ -423,7 +427,7 @@ export function createDraft(app, { send }) {
         const owners = g.party.filter(p => p.type === type).map(p => p.player)
         let action, state = '', mark, hint
         if (downSelf) {
-          action = () => send('deploy', null, { type })
+          action = () => deployAs(type)
           state = 'reserved'
           mark = actionMark('respawn', 'word respawn', 'Respawn as ' + crewStats.name, 'Respawn')
           hint = 'Respawn as ' + crewStats.name
@@ -438,7 +442,7 @@ export function createDraft(app, { send }) {
           mark = actionMark('check', 'word you', 'You are playing ' + crewStats.name, 'Playing')
           hint = 'Close'
         } else if (!isRanger || rangerRoom) {
-          action = () => send('deploy', null, { type })
+          action = () => deployAs(type)
           mark = actionMark('enter', 'word enter', 'Deploy as ' + crewStats.name, 'Deploy')
           hint = 'Deploy as ' + crewStats.name
         } else {
@@ -503,7 +507,7 @@ export function createDraft(app, { send }) {
       } else if (mine) {
         controller.append(ownerBadge(app.seat))
         if (downSelf) {
-          action = () => send('deploy', null, { type })
+          action = () => deployAs(type)
           state = 'reserved'
           controller.append(actionMark('respawn', 'word respawn', 'Respawn as ' + hero.name, 'Respawn'))
           hint = 'Respawn as ' + hero.name
@@ -520,7 +524,7 @@ export function createDraft(app, { send }) {
         }
       } else {
         controller.append(actionMark('enter', 'word enter', 'Deploy as ' + hero.name, 'Deploy'))
-        action = () => send('deploy', null, { type })
+        action = () => deployAs(type)
         hint = 'Deploy as ' + hero.name
       }
       const detail = hero.description || hero.skills.slice(0, 2).map(id => rules.loadouts.skills[id].name).join(' / ')
