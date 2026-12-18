@@ -1,6 +1,6 @@
 import {
   H, W, x, y, cell, fieldCell, forestMargin, WOODS, position, treeAt, laneAt,
-  pads, sectorOf, areaOf, areaAt, globalTile, sectorStart, sectorEnd, sectorMap, yardBarricades,
+  pads, areaOf, areaAt, globalTile, sectorStart, sectorEnd, sectorMap, yardBarricades,
 } from './world.js'
 import { rules, enemy, itemTint } from './config.js'
 import { plannedBuilds, ghostBlocked } from './actions.js'
@@ -27,7 +27,6 @@ function terrainColor(g, i) {
     const row = y(i, g.width)
     return row < 0 || row >= H ? meadow : ruinsEarth
   }
-  if (g.routeVersion && sectorOf(g, i) === 6) return laneAt(g, i) ? '#486889' : '#96c8c0'
   if (area === 'ravine' && laneAt(g, i)) return ravineClay
   return meadow
 }

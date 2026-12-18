@@ -39,9 +39,9 @@ A long S bends around a spring. The two middle straights pass within Ember range
 A hero camping the winch can save a weak build. A strong rear defence lets a hero leave the officer to help at the first bend. Make the bonus runners worth no gold or XP.
 
 > **Day 26 · The spring**  
-> I went down the steps on my back. By the time Bram hauled me up, our smith was on her knees beside the spring with her cheek against the pipe.  
+> I slipped on wet leaves and went down the wooden steps on my back. By the time Bram hauled me up, our smith was on her knees beside the spring with her cheek against the pipe.
 >  
-> “Here,” she said. A little fan of ice grew from a split in the brass. She took a good collar out of her bag and asked for a chisel.
+> “Here,” she said. A bead of water froze in a hairline crack in the brass. She took a good collar out of her bag and asked for a chisel.
 
 **Reward** · Frost tower  
 **Hint** · Pair Frost with Ember at the bend. Wait at the winch with a hero. When the shields drop, kill the officer within six seconds or six runners slip through.

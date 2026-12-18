@@ -4,7 +4,7 @@ import { tower, towerScale, landmarkModel, barricadeModel } from './voxel-models
 import { topAt } from './voxel-world.js'
 import { walker } from './navigation.js'
 import { weaponEffects } from './effects.js'
-import { rimeFrame, rimeGear, iceSpring, rimeSteps, lampRoad, landing, ferryGun, winchModel, blindRails } from './light-models.js'
+import { rimeFrame, rimeGear, woodlandSpring, rimeSteps, lampRoad, landing, ferryGun, winchModel, blindRails } from './light-models.js'
 import { gallery, lampTower, shutter, crank, trestle, snuffer, sleepers, winchWheel, cliffGate } from './watchfire-models.js'
 import { hearths, flagBattle, shutterGoal } from './light.js'
 import { ruinGeometry, ruinMaterial } from './ruins.js'
@@ -578,8 +578,9 @@ export function battlefield(canvas) {
     if (!terrainGroups.has(g.frontier)) return
     if (g.depth === 6) {
       rimeSteps(block)
-      put(model('iceSpring',iceSpring),lit,12,0,8)
-      for (let i = 0; i < 6; i++) spark(12+Math.sin(i)*0.4,0.65+(time+i*0.3)%0.4,8+Math.cos(i)*0.3,0.12,'#dcfcff')
+      put(model('woodlandSpring',woodlandSpring),lit,12,0,8)
+      for (let i = 0; i < 3; i++)
+        spark(12+Math.sin(i)*0.16,0.69+(time+i*0.12)%0.16,7.92,0.055,'#a4d5ab')
     }
     if (g.depth === 8) {
       landing(block)

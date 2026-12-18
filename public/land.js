@@ -7,10 +7,6 @@ import { pine, grove, sunkenVerge, roadside, trailMarker, trailBed, foundationMo
 export const ravineClay = '#bb7551'
 export const sunkenEarth = '#8f6e4a'
 const sunkenFloor = '#6d8b45'
-function groundColors(map, routeVersion) {
-  if (routeVersion && map.depth === 6) return { bank: '#96c8c0', lane: '#486889' }
-  return { bank: map.area === 'ruins' ? sunkenFloor : '#779e46', lane: ravineClay }
-}
 function getLand(seed, area, depth, savedLane, routeVersion) {
   const map = sectorMap(seed, area, depth, savedLane, routeVersion)
   return { map, land: landForMap(map) }
@@ -98,7 +94,6 @@ export function trailTerrain(g, depth) {
 export function landscape(area, depth = 1, seed = 0, savedLane, footprint = [], routeVersion) {
   const { map, land } = getLand(seed, area, depth, savedLane, routeVersion)
   const theme = groundTheme(area)
-  const colors = groundColors(map, routeVersion)
   const batches = []
   const groveTiles = map.tree
   let foundation = 0
@@ -112,7 +107,7 @@ export function landscape(area, depth = 1, seed = 0, savedLane, footprint = [], 
             b = chunk.at(i, j)
           const ruins = area === 'ruins'
           const tile = !ruins && map.terrain[id]
-          const soil = map.lane?.[id] ? colors.lane : tile?.color ?? colors.bank
+          const soil = map.lane?.[id] ? ravineClay : tile?.color ?? (ruins ? sunkenFloor : '#779e46')
           const r = foundationModel(map, id, b)
           const wooded = !!groveTiles[id]
           const bank = map.elevation[id] * 8
@@ -381,8 +376,8 @@ function grassland(batch, towers, map, land, routeVersion) {
     }
     return id
   }
-  const { bank: grassHex, lane } = groundColors(map, routeVersion)
-  const grassId = surfaceId(grassHex), clayId = surfaceId(lane)
+  const grassHex = area === 'ruins' ? sunkenFloor : '#779e46'
+  const grassId = surfaceId(grassHex), clayId = surfaceId(ravineClay)
   const treeSet = map.tree, towerSet = new Set(towers.map(t => t.i))
   const relief = h => h % 8
   const clearedTile = (col, row) => flatGround(map, col, row)
@@ -443,7 +438,7 @@ function grassland(batch, towers, map, land, routeVersion) {
         const a = r(27) - 13, d = r(27) - 13
         const w = 2 + r(4), depth = 1 + r(3)
         const h = place(tx, ty, tx + a / unit, ty + d / unit, w, depth)
-        b(a, h - 1, d, w, 1.25 + r(2) * 0.5, depth, lane === ravineClay ? (r(3) ? '#996149' : '#dfa97d') : (r(3) ? '#648eaa' : '#b5e8f4'))
+        b(a, h - 1, d, w, 1.25 + r(2) * 0.5, depth, r(3) ? '#996149' : '#dfa97d')
       }
       // Bog slows still apply here. Tower range bonuses require a build site.
       if (!(special?.speed < 1)) continue

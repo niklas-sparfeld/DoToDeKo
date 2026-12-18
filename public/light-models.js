@@ -6,11 +6,11 @@ const iron = '#394559', brass = '#db994a'
 export const hearths = [23, 15, 7]
 
 export function rimeSteps(block) {
-  // Split brass collar above the frozen steps at Rime Cut.
-  for (let i = 0; i < 4; i++) block('#a1e5ef', 12, 0.12 + i*0.12, 9.5 - i*0.38, 2, 0.14, 0.4)
+  // Split brass collar above the timber steps at Rime Cut.
+  for (let i = 0; i < 4; i++) block('#92603c', 12, 0.12 + i*0.12, 9.5 - i*0.38, 2, 0.14, 0.4)
   block(iron, 12, 0.73, 7.6, 1.8, 0.34, 0.38)
   for (const side of [-1, 1]) block(brass, 12 + side*0.15, 0.73, 7.6, 0.22, 0.48, 0.5)
-  block('#75cdec', 12, 0.55, 8, 2.4, 0.15, 1.5)
+  block('#69503a', 12, 0.55, 8, 2.4, 0.15, 1.5)
 }
 
 export function lampRoad(block, offset = 0) {
@@ -75,7 +75,7 @@ export function rimeFrame(b) {
     const x = side*17
     b(x, 2, 0, 7, 34, 8, '#683332')
     for (const y of [5, 23, 33]) b(x, y, 0, 9, 4, 10, iron)
-    b(x, 37, 0, 11, 3, 12, '#defaff')
+    b(x, 37, 0, 11, 3, 12, '#b67e42')
     b(x, 26, 6, 6, 6, 4, '#ffb22e')
     b(x, 27, 8, 4, 4, 2, '#fff3a7')
   }
@@ -95,22 +95,28 @@ export function rimeGear(b) {
   b(4,8,0,10,5,5,'#c43c2e')
 }
 
-export function iceSpring(b) {
+export function woodlandSpring(b) {
+  // A timber trough fed by the split pipe, with moss on the stone edging.
+  b(0,20,0,52,1,39,'#397e71')
   for (const side of [-1,1]) {
-    for (let i = 0; i < 6; i++) {
-      const h = [12,22,31,17,10,6][i]
-      const x = side*(27 + i%3*3), z = i*9 - 18
-      b(x, 0, z, 9, h, 9, i%2 ? '#389bb9' : '#62cde6')
-      b(x, h, z, 7, 4, 7, '#c6faff')
-      b(x, h+4, z, 4, 4, 4, '#f2ffff')
+    for (let i = 0; i < 5; i++) {
+      const h = [19,23,21,17,13][i]
+      const x = side*(31 + i%2), z = i*10 - 18
+      b(x, 0, z, 12, h, 10, i%2 ? '#76684f' : '#655e50')
+      b(x, h, z, 12, 3, 10, i%2 ? '#648533' : '#86a342')
+      if (i === 1 || i === 3) {
+        b(x, h+3, z, 3, 8, 3, '#4d7634')
+        b(x+side*3, h+4, z, 4, 4, 5, '#a7bc46')
+      }
     }
     b(side*18,16,-13,15,12,12,iron)
     b(side*11,14,-13,5,16,16,brass)
+    b(side*13,21,side*6,10,1,2,'#76af86')
   }
   for (let i = 0; i < 4; i++) {
     const z = i*12+11, h = 16-i*4
-    b(0, h, z, 62, 2, 11, '#489cbf')
-    b(0, h+2, z+4, 62, 1, 3, '#ddfbff')
-    b(0, h+2, z, 14-i*2, 1, 5, '#a3f4fc')
+    b(0, h, z, 62, 2, 11, i%2 ? '#a67448' : '#976239')
+    b(0, h+2, z+4, 62, 1, 2, '#c69259')
+    for (const side of [-1,1]) b(side*26, h+2, z, 2, 1, 2, iron)
   }
 }

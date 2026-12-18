@@ -523,7 +523,6 @@ function renderVoxelMap(g, t, plans, cacheCtx, width, height) {
     const h = hashSeed(g.seed, 0x766f786c, i)
     const tone = 0.93 + ((h >>> 9) & 15) / 100
     let color, style = 'meadow'
-    const rime = g.routeVersion && sectorOfTile(g, i) === 6
     const ruinSiteHere = ruinSites.has(i)
     if (tree || ruinSiteHere) {
       color = shade(area === 'ruins' ? '#5c6042' : '#50653b', tone)
@@ -554,10 +553,10 @@ function renderVoxelMap(g, t, plans, cacheCtx, width, height) {
       color = shade(special.color, tone)
       style = 'special'
     } else if (area === 'ravine' && laneAt(g, i)) {
-      color = shade(rime ? '#486889' : '#bb7551', tone)
+      color = shade('#bb7551', tone)
       style = 'ravine'
     } else {
-      color = shade(rime ? '#96c8c0' : '#779e46', tone)
+      color = shade('#779e46', tone)
     }
     const [cx, cy] = setBasis(t, u, v)
     if (offscreen(cx, cy)) return
