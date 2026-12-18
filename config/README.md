@@ -171,7 +171,7 @@ Each carried slot in the 2×2 pack adds its `attack`, `magic` and `armor`.
 by ID. Optional `weight` (0.1–10, default 1) controls relative likelihood.
 
 - `kind: "buff"` uses `buffs` over build, strike, coin, vision and range.
-- `kind: "item"` references a positive item index and drops once per treasure at the glade.
+- `kind: "item"` references a positive item index and drops once per treasure at the glade while heroes are available. Worlds before heroes roll buffs or gold instead.
 - `kind: "gold"` requires a positive `gold` amount.
 
 Mosswood and later forests, later ravines such as the Foundry and the Sunken

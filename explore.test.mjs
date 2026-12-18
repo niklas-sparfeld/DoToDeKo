@@ -112,36 +112,38 @@ test('Sunken Road and Old Foundry glades grant caches and survive restore', () =
   }
 })
 
-test('walking into a hidden glade uncovers a surprise cache once and survives restore', () => {
+test('glades in worlds before heroes roll buffs or gold and never drop ground items', () => {
   const original = rules
-  configure(onlyTreasure('moonfang'))
+  configure(onlyTreasure('moonfang', 'loose-coins'))
   try {
-    const map = sectorMap(6, 'forest', 1)
-    const site = map.explore.sites[0]
-    const g = fresh('forest', 1, 6)
-    g.countdown = 100000
-    assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
-    assert.equal(act(g, { kind: 'useItem', slot: 0 }), 'Heroes only')
-    const target = walkToSite(g, site)
-    assert.equal(g.exploration.found.length, 1)
-    assert.deepEqual(g.exploration.found[0], { site: '1:N', treasure: 'moonfang' })
-    assert.equal(isHidden(g, target), false, 'the glade clears as it is explored')
-    assert.equal(g.gold, rules.wave.gold)
-    assert.equal(g.groundItems.length, 1, 'the found item lies on the ground')
-    assert.deepEqual(
-      { item: g.groundItems[0].item, a: g.groundItems[0].a, b: g.groundItems[0].b },
-      { item: 4, a: site.a, b: site.b },
-    )
-    for (let n = 0; n < 80; n++) step(g)
-    assert.equal(g.exploration.found.length, 1, 'a cache is not awarded twice')
-    assert.equal(g.groundItems.length, 1, 'a builder cannot carry hero items away')
+    for (const make of [
+      () => fresh('forest', 1, 6),
+      () => {
+        const g = fresh('journey', 1, 6)
+        onward(g)
+        return g
+      },
+    ]) {
+      const g = make()
+      g.countdown = 100000
+      assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
+      const map = sectorMap(g.seed, g.area, g.depth, undefined, g.routeVersion)
+      const site = map.explore.sites[0]
+      const beforeGold = g.gold
+      const target = walkToSite(g, site)
+      assert.equal(g.exploration.found.length, 1)
+      assert.deepEqual(g.exploration.found[0], { site: `${g.depth}:N`, treasure: 'loose-coins' })
+      assert.equal(isHidden(g, target), false, 'the glade clears as it is explored')
+      assert.equal(g.gold, beforeGold + rules.exploration.treasures['loose-coins'].gold)
+      assert.equal(g.groundItems.length, 0)
 
-    const saved = JSON.parse(JSON.stringify(snapshotState(g)))
-    const restored = fresh('forest', 1, 7)
-    assert.equal(restoreState(restored, saved), true)
-    assert.deepEqual(restored.exploration.found, g.exploration.found)
-    assert.deepEqual(restored.groundItems, g.groundItems)
-    assert.equal(isHidden(restored, target), false)
+      const saved = JSON.parse(JSON.stringify(snapshotState(g)))
+      const restored = fresh('forest', 1, 7)
+      assert.equal(restoreState(restored, saved), true)
+      assert.deepEqual(restored.exploration.found, g.exploration.found)
+      assert.deepEqual(restored.groundItems, [])
+      assert.equal(isHidden(restored, target), false)
+    }
   } finally {
     configure(original)
   }

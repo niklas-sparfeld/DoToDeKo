@@ -1,4 +1,5 @@
 import { rules, buffTotal } from './config.js'
+import { heroesAvailable } from './expedition.js'
 import { spawnGroundItem } from './inventory.js'
 import {
   W, H, FIELD_H, WOODS, fieldCell, fieldTile, localTree, regionX, x, y, localTile, depthAt, areaAt, sectorMap, mapAt, hashSeed, seededRandom,
@@ -130,8 +131,11 @@ export function foundAt(g, depth, site) {
 }
 
 function chooseTreasure(g, depth, side) {
+  const heroes = heroesAvailable(g)
+  // Builder-only worlds have nobody to pick up physical items, so roll buffs or gold instead.
   const pool = Object.entries(rules.exploration?.treasures ?? {})
-    .filter(([, treasure]) => !(treasure.kind === 'item' && hasTreasureItem(g, treasure.item)))
+    .filter(([, treasure]) =>
+      !(treasure.kind === 'item' && (!heroes || hasTreasureItem(g, treasure.item))))
   if (!pool.length) return null
   const rng = seededRandom(hashSeed(g.seed >>> 0, depth, 0x6578706c, side === 'S' ? 2 : 1))
   const weights = pool.map(([, treasure]) =>
