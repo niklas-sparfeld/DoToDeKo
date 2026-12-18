@@ -21,6 +21,27 @@ test('new runs default to Journey and reject the retired mode without resetting 
   assert.throws(() => fresh('classic'), /Unknown mode/)
 })
 
+test('Endless chooses a world and rejects unknown worlds without resetting play', () => {
+  for (const area of ['ravine', 'forest', 'ruins']) {
+    const g = fresh('endless', 1, 7, 'normal', area)
+    assert.equal(g.mode, 'endless')
+    assert.equal(g.area, area)
+  }
+  const g = fresh('endless', 1, 7, 'normal', 'ravine')
+  assert.equal(act(g, { kind: 'mode', mode: 'endless', area: 'forest' }), undefined)
+  assert.equal(g.mode, 'endless')
+  assert.equal(g.area, 'forest')
+  const before = structuredClone(g)
+  assert.equal(act(g, { kind: 'mode', mode: 'endless', area: 'camp' }), 'Unknown world')
+  assert.deepEqual(g, before)
+  assert.throws(() => fresh('endless'), /Unknown world/)
+  assert.throws(() => fresh('endless', 1, 7, 'normal', 'camp'), /Unknown world/)
+  // Earlier mode names remain usable as aliases for existing clients and saves.
+  const legacy = fresh('ruins', 1, 7)
+  assert.equal(legacy.mode, 'endless')
+  assert.equal(legacy.area, 'ruins')
+})
+
 function run(g) {
   start(g)
   for (let n = 0; n < 2000 && g.phase === 'play'; n++) {

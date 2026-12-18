@@ -176,7 +176,8 @@ test('an unattended lane loses its nexus and replay keeps the practice mode', ()
   assert.equal(g.hp, rules.wave.hearts)
   const seed = g.seed
   play(g, { kind: 'reset' })
-  assert.equal(g.mode, 'ruins')
+  assert.equal(g.mode, 'endless')
+  assert.equal(g.area, 'ruins')
   assert.notEqual(g.seed, seed)
 })
 

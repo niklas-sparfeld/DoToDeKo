@@ -190,10 +190,11 @@ test('seed survives snapshot restore, reveal checkpoints and new-run generation'
   delete broken.game.seed
   assert.equal(restoreState(restored, broken), false)
 
-  const mode = fresh('forest', 1, 5)
+  const mode = fresh('endless', 1, 5, 'normal', 'forest')
   const previousSeed = mode.seed
-  assert.equal(act(mode, { kind: 'mode', mode: 'ravine' }, undefined, 1), undefined)
-  assert.equal(mode.mode, 'ravine')
+  assert.equal(act(mode, { kind: 'mode', mode: 'endless', area: 'ravine' }, undefined, 1), undefined)
+  assert.equal(mode.mode, 'endless')
+  assert.equal(mode.area, 'ravine')
   assert.ok(Number.isInteger(mode.seed) && mode.seed >= 0 && mode.seed <= 0xffffffff)
   assert.notEqual(mode.seed, previousSeed)
 })

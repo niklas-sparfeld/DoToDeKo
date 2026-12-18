@@ -86,9 +86,9 @@ baseline file.
 
 | Scenario key | Mode | Players | What it exercises |
 |---|---|---|---|
-| `forest:<strategy>` | Endless defense | Solo builder | Tower placement, mazing, economy, wave scaling |
-| `ravine:<strategy>` | Endless ravine | Solo builder | Meandering lane, banks, bogs and highlands |
-| `forest:spender` / `ravine:spender` | Endless defense | Solo builder | Balanced builds that keep investing surplus gold instead of banking it |
+| `forest:<strategy>` | Endless · Mosswood Pass | Solo builder | Tower placement, mazing, economy, wave scaling |
+| `ravine:<strategy>` | Endless · Ravine | Solo builder | Meandering lane, banks, bogs and highlands |
+| `forest:spender` / `ravine:spender` | Endless | Solo builder | Balanced builds that keep investing surplus gold instead of banking it |
 | `forest:hero:<hero>` / `ravine:hero:<hero>` | Defense | Builder plus a hero slot | Two-player check; early worlds are builder-only, so both seats practise as builders |
 | `forest:<N>p:builders` / `ravine:<N>p:builders` (N = 3, 4, 5) | Defense | Three, four or five builders | Builder-only early-world party baselines with rotated policies |
 | `forest:<N>p:spender` / `ravine:<N>p:spender` (N = 3, 4, 5) | Defense | Three, four or five builders | Every builder spends every available coin immediately |
@@ -121,7 +121,7 @@ hidden forest trails, so the baselines measure play without exploration finds. S
 
 ### Party-size baselines and difficulty scaling
 
-Forest and Ravine (including their practice modes) are early builder-only
+Mosswood Pass and Ravine (including Endless on those worlds) are early builder-only
 worlds, so the `3p`, `4p` and `5p` suites are all-builder parties of those
 sizes defending four waves with rotated skill/item profiles. The normal baselines
 are calibrated so that:

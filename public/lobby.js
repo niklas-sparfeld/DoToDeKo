@@ -4,17 +4,23 @@ import { renderPlayerList } from './roster.js'
 const $ = (id) => document.getElementById(id)
 const modeLabels = {
   journey: 'Journey',
-  ravine: 'Endless ravine',
-  forest: 'Endless defense',
-  ruins: 'Endless Sunken Road',
+  endless: 'Endless',
   camp: 'Timberwatch',
+}
+const worldLabels = {
+  ravine: 'The Ravine',
+  forest: 'Mosswood Pass',
+  ruins: 'The Sunken Road',
 }
 const modeHints = {
   journey: 'Recover plans, meet the Wardens and fight for Timberwatch.',
+  endless: 'Choose a world and keep playing through escalating waves.',
+  camp: 'Riflemen · 5 vs 5 · Fight over three flags.',
+}
+const worldHints = {
   ravine: 'Defend the ravine floor from the ridges on both sides.',
   forest: 'Build together against increasingly tough waves.',
   ruins: 'Escort your creeps and break the enemy nexus.',
-  camp: 'Riflemen · 5 vs 5 · Fight over three flags.',
 }
 
 function formatDate(ms) {
@@ -43,6 +49,8 @@ export function createLobby({ profile, onJoin }) {
   const savedList = $('savedRuns')
   const status = $('lobbyStatus')
   const modeSelect = $('newRunMode')
+  const worldField = $('newRunWorldField')
+  const worldSelect = $('newRunWorld')
   const difficultySelect = $('newRunDifficulty')
   let difficulties = { normal: { health: 1 } }
   const modeHint = $('newRunHint')
@@ -57,16 +65,29 @@ export function createLobby({ profile, onJoin }) {
   let joining = null
   let creating = false
 
-  for (const [mode, hint] of Object.entries(modeHints)) {
+  for (const mode of Object.keys(modeLabels)) {
     const option = document.createElement('option')
     option.value = mode
     option.textContent = modeLabels[mode]
     modeSelect.append(option)
   }
-  modeSelect.onchange = () => {
-    modeHint.textContent = modeHints[modeSelect.value] ?? ''
+  for (const area of Object.keys(worldLabels)) {
+    const option = document.createElement('option')
+    option.value = area
+    option.textContent = worldLabels[area]
+    worldSelect.append(option)
   }
-  modeHint.textContent = modeHints[modeSelect.value] ?? ''
+  function syncMode() {
+    const endless = modeSelect.value === 'endless'
+    worldField.hidden = !endless
+    worldSelect.disabled = !endless || !!joining || creating
+    modeHint.textContent = endless
+      ? worldHints[worldSelect.value] ?? modeHints.endless
+      : modeHints[modeSelect.value] ?? ''
+  }
+  modeSelect.onchange = syncMode
+  worldSelect.onchange = syncMode
+  syncMode()
   function renderDifficulties() {
     const selected = difficultySelect.value || 'normal'
     difficultySelect.replaceChildren()
@@ -155,7 +176,9 @@ export function createLobby({ profile, onJoin }) {
     mode.className = 'run-mode'
     const difficulty = run.difficulty && run.difficulty !== 'normal'
       ? ' · ' + run.difficulty[0].toUpperCase() + run.difficulty.slice(1) : ''
-    mode.textContent = (modeLabels[run.mode] ?? run.mode) + difficulty +
+    const world = run.mode === 'endless' && run.area
+      ? ' · ' + (worldLabels[run.area] ?? run.area) : ''
+    mode.textContent = (modeLabels[run.mode] ?? run.mode) + world + difficulty +
       (run.mode === 'journey' && run.frontier ? ' · Frontier ' + run.frontier : '')
 
     const meta = document.createElement('div')
@@ -208,6 +231,7 @@ export function createLobby({ profile, onJoin }) {
     logoutButton.hidden = !authEnabled
     createButton.disabled = !!joining || creating
     modeSelect.disabled = !!joining || creating
+    syncMode()
     nameInput.disabled = !!joining || creating
     const running = runs.filter(run => run.players > 0)
     const saved = runs.filter(run => run.players === 0)
@@ -272,12 +296,14 @@ export function createLobby({ profile, onJoin }) {
     setStatus('Creating run…')
     render()
     try {
+      const body = {
+        mode: modeSelect.value, difficulty: difficultySelect.value,
+        name: nameInput.value.trim(), player: profile.nickname(),
+      }
+      if (modeSelect.value === 'endless') body.area = worldSelect.value
       const response = await api('/runs', {
         method: 'POST',
-        body: JSON.stringify({
-          mode: modeSelect.value, difficulty: difficultySelect.value,
-          name: nameInput.value.trim(), player: profile.nickname(),
-        }),
+        body: JSON.stringify(body),
       })
       if (!response.ok) throw new Error(await response.text() || 'Could not create run')
       const run = await response.json()

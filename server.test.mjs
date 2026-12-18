@@ -103,8 +103,11 @@ async function api(port, cookie, path, { method = 'GET', body } = {}) {
   return { status: res.status, data, text, headers: res.headers }
 }
 
-async function createRun(port, cookie, mode = 'journey', name) {
-  const result = await api(port, cookie, '/runs', { method: 'POST', body: { mode, ...(name ? { name } : {}) } })
+async function createRun(port, cookie, mode = 'journey', name, area) {
+  const result = await api(port, cookie, '/runs', {
+    method: 'POST',
+    body: { mode, ...(area ? { area } : {}), ...(name ? { name } : {}) },
+  })
   assert.equal(result.status, 201, result.text)
   return result.data
 }
@@ -266,13 +269,14 @@ test('server runs locally without a password or login', async () => {
     const created = await fetch(base + '/runs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode: 'forest' }),
+      body: JSON.stringify({ mode: 'endless', area: 'forest' }),
     })
     assert.equal(created.status, 201)
     const run = await created.json()
     tab = await connect(server.port, { cookie: '', run: run.id })
     assert.equal(tab.seat, 1)
-    assert.equal(tab.snapshot.mode, 'forest')
+    assert.equal(tab.snapshot.mode, 'endless')
+    assert.equal(tab.snapshot.area, 'forest')
     assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
   } finally {
     tab?.close()
@@ -342,15 +346,56 @@ test('server creates runs at the selected difficulty and rejects unknown levels'
     assert.equal(list.status, 200)
     assert.deepEqual(Object.keys(list.data.difficulties), ['easy', 'normal', 'hard'])
     const created = await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'forest', difficulty: 'easy' },
+      method: 'POST', body: { mode: 'endless', area: 'forest', difficulty: 'easy' },
     })
     assert.equal(created.status, 201, created.text)
     assert.equal(created.data.difficulty, 'easy')
     const bad = await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'forest', difficulty: 'nightmare' },
+      method: 'POST', body: { mode: 'endless', area: 'forest', difficulty: 'nightmare' },
     })
     assert.equal(bad.status, 400)
   } finally {
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('server creates Endless runs on the chosen world and keeps legacy aliases working', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, tab
+  try {
+    server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
+    const list = await api(server.port, cookie, '/runs')
+    assert.equal(list.status, 200)
+    assert.deepEqual(list.data.modes, ['journey', 'endless', 'camp'])
+    assert.deepEqual(list.data.worlds.map(world => world.id), ['ravine', 'forest', 'ruins'])
+    for (const area of ['ravine', 'forest', 'ruins']) {
+      const run = await createRun(server.port, cookie, 'endless', undefined, area)
+      assert.equal(run.mode, 'endless')
+      assert.equal(run.area, area)
+      assert.match(run.name, /^Endless · /)
+    }
+    assert.equal((await api(server.port, cookie, '/runs', {
+      method: 'POST', body: { mode: 'endless' },
+    })).status, 400)
+    assert.equal((await api(server.port, cookie, '/runs', {
+      method: 'POST', body: { mode: 'endless', area: 'camp' },
+    })).status, 400)
+    const run = await createRun(server.port, cookie, 'endless', 'Chosen', 'ravine')
+    const legacy = await createRun(server.port, cookie, 'ruins', 'Legacy')
+    assert.equal(legacy.mode, 'endless')
+    assert.equal(legacy.area, 'ruins')
+    tab = await connect(server.port, { cookie, run: run.id })
+    assert.equal(tab.snapshot.mode, 'endless')
+    assert.equal(tab.snapshot.area, 'ravine')
+    assert.equal(await action(server.port, tab, { kind: 'mode', mode: 'endless', area: 'forest' }), 204)
+    await waitFor(() => tab.snapshot.area === 'forest')
+    assert.equal(await action(server.port, tab, { kind: 'mode', mode: 'endless', area: 'camp' }), 409)
+    assert.equal(tab.snapshot.area, 'forest')
+  } finally {
+    tab?.close()
     if (server) await stopServer(server)
     rmSync(dir, { recursive: true, force: true })
   }
@@ -424,7 +469,7 @@ test('server persists a run and its tab seats across restarts', async () => {
     assert.equal(tab1.snapshot.mode, 'journey')
     assert.equal(tab1.snapshot.run.name, 'Journey')
     assert.ok(Number.isInteger(tab1.snapshot.seed))
-    assert.equal(await action(server.port, tab1, { kind: 'mode', mode: 'forest' }), 204)
+    assert.equal(await action(server.port, tab1, { kind: 'mode', mode: 'endless', area: 'forest' }), 204)
     assert.equal(await action(server.port, tab1, { kind: 'deploy', type: -1 }), 204)
     const site = START + 25
     assert.equal(await action(server.port, tab1, { kind: 'build', i: site }), 204)
@@ -442,7 +487,8 @@ test('server persists a run and its tab seats across restarts', async () => {
     server = await startServer(stateFile)
     tab1 = await connect(server.port, { cookie, run: run.id, seat: 1 })
     assert.equal(tab1.seat, 1)
-    assert.equal(tab1.snapshot.mode, 'forest')
+    assert.equal(tab1.snapshot.mode, 'endless')
+    assert.equal(tab1.snapshot.area, 'forest')
     assert.equal(tab1.snapshot.seed, seed)
     assert.equal(tab1.snapshot.gold, 70)
     assert.equal(tab1.snapshot.towers.length, 1)
@@ -465,7 +511,7 @@ test('server broadcasts pings to every player in the run', async () => {
   try {
     server = await startServer(stateFile)
     const { cookie } = await login(server.port)
-    const run = await createRun(server.port, cookie, 'forest', 'Pings')
+    const run = await createRun(server.port, cookie, 'endless', 'Pings', 'forest')
     tabA = await connect(server.port, { cookie, run: run.id })
     tabB = await connect(server.port, { cookie, run: run.id })
     assert.equal(await action(server.port, tabA, { kind: 'ping', a: 12.5, b: 9.5 }), 204)
@@ -490,7 +536,7 @@ test('server lists players with names, roles and presence in run rosters', async
   try {
     server = await startServer(stateFile)
     const { cookie } = await login(server.port)
-    const run = await createRun(server.port, cookie, 'ruins', 'Roster')
+    const run = await createRun(server.port, cookie, 'endless', 'Roster', 'ruins')
     assert.equal(run.world, 1)
     assert.deepEqual(run.roster, [])
     tabA = await connect(server.port, { cookie, run: run.id, name: '  Alice   Smith  ' })
@@ -559,7 +605,7 @@ test('server records who created a run and who last played it', async () => {
     const { cookie } = await login(server.port)
     const created = await api(server.port, cookie, '/runs', {
       method: 'POST',
-      body: { mode: 'forest', name: 'History', player: '  Alice   Smith  ' },
+      body: { mode: 'endless', area: 'forest', name: 'History', player: '  Alice   Smith  ' },
     })
     assert.equal(created.status, 201, created.text)
     assert.equal(created.data.createdBy, 'Alice Smith')
@@ -601,11 +647,11 @@ test('server keeps runs independent and supports listing, renaming and deleting'
     server = await startServer(stateFile)
     const { cookie } = await login(server.port)
     const run1 = await createRun(server.port, cookie, 'journey')
-    const run2 = await createRun(server.port, cookie, 'forest')
+    const run2 = await createRun(server.port, cookie, 'endless', undefined, 'forest')
     const run3 = await createRun(server.port, cookie, 'journey')
     assert.equal(run1.name, 'Journey')
     assert.equal(run3.name, 'Journey 2')
-    assert.equal(run2.name, 'Endless defense')
+    assert.equal(run2.name, 'Endless · Mosswood Pass')
     const listed = await listRuns(server.port, cookie)
     assert.equal(listed.length, 3)
     for (const run of listed) {
@@ -620,7 +666,8 @@ test('server keeps runs independent and supports listing, renaming and deleting'
     assert.equal(tabA.seat, 1)
     assert.equal(tabB.seat, 1)
     assert.equal(tabA.snapshot.mode, 'journey')
-    assert.equal(tabB.snapshot.mode, 'forest')
+    assert.equal(tabB.snapshot.mode, 'endless')
+    assert.equal(tabB.snapshot.area, 'forest')
     assert.equal(await action(server.port, tabA, { kind: 'deploy', type: -1 }), 204)
     assert.equal(await action(server.port, tabB, { kind: 'deploy', type: -1 }), 204)
     const running = await listRuns(server.port, cookie)
@@ -671,9 +718,9 @@ test('server persists multiple runs independently across restarts and migrates o
     server = await startServer(stateFile)
     const { cookie } = await login(server.port)
     const alpha = await createRun(server.port, cookie, 'journey', 'Alpha')
-    const beta = await createRun(server.port, cookie, 'forest', 'Beta')
+    const beta = await createRun(server.port, cookie, 'endless', 'Beta', 'forest')
     tabA = await connect(server.port, { cookie, run: alpha.id })
-    assert.equal(await action(server.port, tabA, { kind: 'mode', mode: 'forest' }), 204)
+    assert.equal(await action(server.port, tabA, { kind: 'mode', mode: 'endless', area: 'forest' }), 204)
     assert.equal(await action(server.port, tabA, { kind: 'deploy', type: -1 }), 204)
     tabB = await connect(server.port, { cookie, run: beta.id })
     assert.equal(await action(server.port, tabB, { kind: 'deploy', type: -1 }), 204)
@@ -687,11 +734,13 @@ test('server persists multiple runs independently across restarts and migrates o
     const persisted = await listRuns(server.port, cookie)
     assert.deepEqual(persisted.map(run => run.name).sort(), ['Alpha', 'Beta'])
     tabA = await connect(server.port, { cookie, run: alpha.id })
-    assert.equal(tabA.snapshot.mode, 'forest')
+    assert.equal(tabA.snapshot.mode, 'endless')
+    assert.equal(tabA.snapshot.area, 'forest')
     assert.ok(tabA.snapshot.party.some(p => p.player === 1))
     assert.equal(tabA.snapshot.towers.length, 0)
     tabB = await connect(server.port, { cookie, run: beta.id })
-    assert.equal(tabB.snapshot.mode, 'forest')
+    assert.equal(tabB.snapshot.mode, 'endless')
+    assert.equal(tabB.snapshot.area, 'forest')
     assert.equal(tabB.snapshot.towers.length, 1)
     assert.equal(tabB.snapshot.towers[0].i, site)
     tabA.close()
@@ -707,10 +756,12 @@ test('server persists multiple runs independently across restarts and migrates o
     server = await startServer(stateFile)
     const migrated = await listRuns(server.port, cookie)
     assert.equal(migrated.length, 1)
-    assert.equal(migrated[0].mode, 'forest')
-    assert.equal(migrated[0].name, 'Endless defense')
+    assert.equal(migrated[0].mode, 'endless')
+    assert.equal(migrated[0].area, 'forest')
+    assert.equal(migrated[0].name, 'Endless · Mosswood Pass')
     tabA = await connect(server.port, { cookie, run: migrated[0].id })
-    assert.equal(tabA.snapshot.mode, 'forest')
+    assert.equal(tabA.snapshot.mode, 'endless')
+    assert.equal(tabA.snapshot.area, 'forest')
     assert.ok(tabA.snapshot.party.some(p => p.player === 1))
   } finally {
     tabA?.close()
@@ -727,7 +778,7 @@ test('server restores runs saved under any earlier catalog', async () => {
   try {
     server = await startServer(stateFile)
     const { cookie } = await login(server.port)
-    const run = await createRun(server.port, cookie, 'forest')
+    const run = await createRun(server.port, cookie, 'endless', undefined, 'forest')
     tab = await connect(server.port, { cookie, run: run.id })
     assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
     assert.equal(await action(server.port, tab, { kind: 'build', i: START + 25 }), 204)
@@ -758,8 +809,8 @@ test('server simulates a run only while at least one player is connected', async
   try {
     server = await startServer(stateFile, env)
     const { cookie } = await login(server.port)
-    const active = await createRun(server.port, cookie, 'forest', 'Active')
-    const idle = await createRun(server.port, cookie, 'forest', 'Idle')
+    const active = await createRun(server.port, cookie, 'endless', 'Active', 'forest')
+    const idle = await createRun(server.port, cookie, 'endless', 'Idle', 'forest')
     tab = await connect(server.port, { cookie, run: active.id })
     const initialCountdown = tab.snapshot.countdown
     assert.equal(tab.snapshot.party.length, 0)
@@ -799,7 +850,7 @@ test('waiting room gates starting on ready and exposes open AI slots', async () 
   try {
     server = await startServer(stateFile)
     const { cookie } = await login(server.port)
-    const run = await createRun(server.port, cookie, 'forest', 'Ready room')
+    const run = await createRun(server.port, cookie, 'endless', 'Ready room', 'forest')
     assert.equal(run.active, false)
     assert.equal(run.started, false)
     assert.equal(run.players, 0)
@@ -838,7 +889,7 @@ test('continue opens a room with waiting humans and lets AI fill their seats', a
   try {
     server = await startServer(stateFile)
     const { cookie } = await login(server.port)
-    const run = await createRun(server.port, cookie, 'forest', 'Continue room')
+    const run = await createRun(server.port, cookie, 'endless', 'Continue room', 'forest')
     a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
     b = await connect(server.port, { cookie, run: run.id, name: 'Timon' })
     assert.equal(await action(server.port, a, { kind: 'deploy', type: -1 }), 204)
@@ -887,7 +938,7 @@ test('a live run survives deployment and resumes ticking when its tab reconnects
   try {
     server = await startServer(stateFile)
     const { cookie } = await login(server.port)
-    const run = await createRun(server.port, cookie, 'forest', 'Resume room')
+    const run = await createRun(server.port, cookie, 'endless', 'Resume room', 'forest')
     assert.equal(run.started, false)
     tab = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
     assert.equal(tab.snapshot.run.started, false)
@@ -990,7 +1041,7 @@ test('server frees building slots after combat sales across disconnects and rest
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie)
     tab = await connect(server.port, { cookie, run: run.id })
-    assert.equal(await action(server.port, tab, { kind: 'mode', mode: 'ruins' }), 204)
+    assert.equal(await action(server.port, tab, { kind: 'mode', mode: 'endless', area: 'ruins' }), 204)
     assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
     const pad = START + 22 + 2 * W
     assert.equal(await action(server.port, tab, { kind: 'build', i: pad }), 204)
@@ -1074,7 +1125,7 @@ test('server restores parked characters into the waiting room until someone star
     const run = await createRun(server.port, cookie)
     const savedParty = () => savedRun(stateFile, run.id).game.party.find(p => p.player === 1)
     tab = await connect(server.port, { cookie, run: run.id, name: 'Timon' })
-    assert.equal(await action(server.port, tab, { kind: 'mode', mode: 'forest' }), 204)
+    assert.equal(await action(server.port, tab, { kind: 'mode', mode: 'endless', area: 'forest' }), 204)
     assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
     assert.equal(await action(server.port, tab, { kind: 'move', i: START + 6 }), 204)
     await stopServer(server)
@@ -1157,7 +1208,7 @@ test('replay restores the checkpoint and shares the edited catalog with new conn
 
     server = await startServer(stateFile, {}, dir)
     tab = await connect(server.port, { cookie, run: run.id })
-    const other = await createRun(server.port, cookie, 'forest')
+    const other = await createRun(server.port, cookie, 'endless', undefined, 'forest')
     const wavePath = join(dir, 'config', 'wave.json')
     const wave = JSON.parse(readFileSync(wavePath, 'utf8'))
     wave.gold = tab.catalog.wave.gold + 1
@@ -1323,7 +1374,7 @@ test('global history streams chat, run notices and validated skill info across r
     assert.equal((await api(server.port, '', '/messages')).status, 401)
     const lobby = await subscribe(cookie)
     assert.deepEqual(await lobby(), [])
-    const run = await createRun(server.port, cookie, 'ruins', 'Pines')
+    const run = await createRun(server.port, cookie, 'endless', 'Pines', 'ruins')
     const notice = await lobby()
     assert.equal(notice.kind, 'system')
     assert.match(notice.text, /Pines/)
@@ -1451,7 +1502,7 @@ test('server mirrors connected humans and AI companions into world scaling', asy
   try {
     server = await startServer(file)
     const { cookie } = await login(server.port)
-    const run = (await createRun(server.port, cookie, 'forest')).id
+    const run = (await createRun(server.port, cookie, 'endless', undefined, 'forest')).id
     for (let seat = 0; seat < 3; seat++) tabs.push(await connect(server.port, { cookie, run }))
     const [a, b, c] = tabs
     await action(server.port, a, { kind: 'deploy', type: -1 })
@@ -1477,7 +1528,7 @@ test('companions fill gaps, swap by consent, persist and cannot be claimed by re
   try {
     server = await startServer(file)
     const { cookie } = await login(server.port)
-    const run = (await createRun(server.port, cookie, 'ruins')).id
+    const run = (await createRun(server.port, cookie, 'endless', undefined, 'ruins')).id
     a = await connect(server.port, { cookie, run })
     b = await connect(server.port, { cookie, run })
     const send = async (tab, kind, data = {}, status = 204) =>

@@ -174,7 +174,10 @@ $('restart').onclick = () => {
   if (!app.g) return
   $('menu').close()
   if (ended()) net.send('reset')
-  else net.send('mode', null, { mode: app.g.mode })
+  else net.send('mode', null, {
+    mode: app.g.mode,
+    ...(app.g.mode === 'endless' ? { area: app.g.area } : {}),
+  })
 }
 $('newRun').onclick = () => {
   $('menu').close()
@@ -357,7 +360,9 @@ function updateMapHover() {
   const name = g.routeVersion ? rules.journal[region.depth - 1].title : areas[region.area] ?? region.area
   const text = g.mode === 'journey'
     ? `Frontier ${region.depth} · ${name}`
-    : `${modeNames[g.mode] ?? g.mode} · ${name}`
+    : g.mode === 'endless' && g.area
+      ? `Endless · ${name}`
+      : `${modeNames[g.mode] ?? g.mode} · ${name}`
   if (mapHover.textContent !== text) mapHover.textContent = text
   mapHover.hidden = false
   const w = mapHover.offsetWidth, h = mapHover.offsetHeight
@@ -426,7 +431,7 @@ function handleSnapshot(snapshot) {
       return
     }
   }
-  const changed = !!previous?.camp !== !!snapshot.camp || previous?.camp?.winner != null || !previous || previous.seed !== snapshot.seed || previous.mode !== snapshot.mode || previous.frontier !== snapshot.frontier ||
+  const changed = !!previous?.camp !== !!snapshot.camp || previous?.camp?.winner != null || !previous || previous.seed !== snapshot.seed || previous.mode !== snapshot.mode || previous.area !== snapshot.area || previous.frontier !== snapshot.frontier ||
     previous.hero.player !== mine?.player || previous.hero.type !== snapshot.hero.type || (ended() && snapshot.phase === 'plan')
   app.hero = !!mine && mine.type !== -1
   if (changed || (!previous?.hero.respawn && mine?.respawn)) {

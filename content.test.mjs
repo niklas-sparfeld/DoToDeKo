@@ -352,6 +352,24 @@ test('difficulty survives snapshots and old saves default to normal', () => {
   assert.equal(fresh('forest', 1, 6, 'hard').difficulty, 'hard')
 })
 
+test('old standalone mode saves restore as Endless on their chosen world', () => {
+  for (const area of ['ravine', 'forest', 'ruins']) {
+    const legacy = JSON.parse(JSON.stringify(snapshotState(fresh('endless', 1, 11, 'normal', area))))
+    legacy.game.mode = area
+    legacy.game.area = area
+    const restored = fresh('endless', 1, 7, 'normal', 'forest')
+    assert.equal(restoreState(restored, legacy), true)
+    assert.equal(restored.mode, 'endless')
+    assert.equal(restored.area, area)
+  }
+  const broken = JSON.parse(JSON.stringify(snapshotState(fresh('endless', 1, 11, 'normal', 'forest'))))
+  broken.game.area = 'camp'
+  const target = fresh('endless', 1, 7, 'normal', 'forest')
+  const before = structuredClone(target)
+  assert.equal(restoreState(target, broken), false)
+  assert.deepEqual(target, before)
+})
+
 test('party health scales builder-only and hero parties by size and area', () => {
   const forest = fresh('forest', 1, 6)
   assert.equal(partyHealthScale(forest), 1)

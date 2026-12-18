@@ -8,7 +8,7 @@ import { objectiveFor } from './objectives.js'
 
 const $ = (id) => document.getElementById(id)
 
-export const modeNames = { journey: 'Journey', camp: 'Flag practice', ravine: 'Ravine ∞', forest: 'Defense ∞', ruins: 'Sunken Road ∞' }
+export const modeNames = { journey: 'Journey', endless: 'Endless', camp: 'Flag practice' }
 export const areas = { camp: 'Timberwatch', forest: 'Mosswood Pass', ruins: 'The Sunken Road', ravine: 'The Ravine' }
 export { objectives } from './objectives.js'
 

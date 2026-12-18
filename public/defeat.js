@@ -17,7 +17,8 @@ export function createDefeat(app, { send, openMenu }) {
     const journey = g.mode === 'journey'
     const lane = g.area === 'ruins'
     const place = areaName(g) ?? areas[g.area] ?? 'Mosswood Pass'
-    $('defeatWhere').textContent = modeNames[g.mode] + (journey ? ' · Frontier ' + g.frontier : '')
+    $('defeatWhere').textContent = modeNames[g.mode] +
+      (journey ? ' · Frontier ' + g.frontier : g.mode === 'endless' ? ' · ' + place : '')
     $('defeatReason').textContent = g.light?.flagsLost ? 'Red Riflemen captured every flag.' : lane
       ? 'The allied nexus has fallen on the Sunken Road.'
       : 'The keep has fallen. The watch goes dark.'
@@ -27,7 +28,7 @@ export function createDefeat(app, { send, openMenu }) {
       : 'Wave ' + (g.wave + 1) + (journey ? ' of ' + waves(g).length : '')
     hint = journey
       ? 'Return to ' + place + ' with the progress saved at its reveal.'
-      : 'Start a fresh run in ' + modeNames[g.mode] + '.'
+      : 'Start a fresh run in ' + modeNames[g.mode] + (g.mode === 'endless' ? ' · ' + place : '') + '.'
     syncOnline()
   }
 

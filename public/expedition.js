@@ -20,7 +20,7 @@ function expandCharacters(tokens) {
   return choices
 }
 
-// Standalone modes practise the matching journal world.
+// Endless worlds and camp practise the matching journal world.
 const practiceEntry = { ravine: 0, forest: 1, ruins: 3, camp: 4 }
 function worldEntry(g) {
   if (g.mode === 'journey') {
@@ -28,7 +28,7 @@ function worldEntry(g) {
     const frontier = Number.isInteger(g.frontier) ? g.frontier : 1
     return Math.min(Math.max(1, frontier), rules.journal.length) - 1
   }
-  return practiceEntry[g.mode] ?? null
+  return practiceEntry[g.area] ?? practiceEntry[g.mode] ?? null
 }
 
 // Character choices are resolved per world from the journal's `characters`

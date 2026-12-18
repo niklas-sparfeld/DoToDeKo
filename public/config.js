@@ -9,6 +9,9 @@ export function configure(config) {
   configureWorld(config.terrain)
 }
 const areaCodes = { forest: 1, ravine: 2, ruins: 3, camp: 4 }
+const legacyAreas = new Set(['ravine', 'forest', 'ruins'])
+const areaOf = (g) => legacyAreas.has(g?.mode) ? g.mode : g?.area
+const isEndless = (g) => g?.mode === 'endless' || legacyAreas.has(g?.mode)
 function column(name, repeats, interval = 20, pattern = ['runner'], minionScale = 1) {
   return { name, repeats, interval, pattern, growth: 0, minionScale }
 }
@@ -31,7 +34,7 @@ function generatedWaves(g) {
   if (!Array.isArray(base) || !base.length || !styles.length) return base
   const world = worldNumber(g)
   const key = [
-    g.seed >>> 0, world, areaCodes[g.area] ?? 0, g.mode === 'journey' ? 1 : 0,
+    g.seed >>> 0, world, areaCodes[areaOf(g)] ?? 0, g.mode === 'journey' ? 1 : 0,
   ].join('|')
   const cached = waveDecks.get(key)
   if (cached) return cached
@@ -113,7 +116,8 @@ export const difficultyStats = (g) =>
 // modes play in world 1.
 export function worldNumber(g) {
   if (g.mode === 'journey') return Math.max(1, g.frontier ?? 1)
-  if (g.mode === 'forest' || g.mode === 'ravine')
+  const area = areaOf(g)
+  if (isEndless(g) && (area === 'forest' || area === 'ravine'))
     return 1 + Math.floor((g.wave ?? 0) / (rules.wave.forest.length || 1))
   return 1
 }
@@ -202,11 +206,13 @@ export function waveScale(g, wave = currentWave(g)) {
     ? rules.journal[chapterIndex - 1]
     : null
   const areaScale = wave.minionScale * (chapter?.scale ?? 1)
-  const cycle = ['forest', 'ravine'].includes(g.mode) ? Math.floor(g.wave / waves(g).length) : 0
+  const area = areaOf(g)
+  const cycle = isEndless(g) && (area === 'forest' || area === 'ravine')
+    ? Math.floor(g.wave / waves(g).length) : 0
   // Early Journey chapters already carry their own builder-only pacing curve.
   const partyScale = chapter ? 1 : partyHealthScale(g)
   const health = (difficultyStats(g).health ?? 1) *
-    (rules.wave.areaHealth?.[g.area] ?? 1) * partyScale
+    (rules.wave.areaHealth?.[area] ?? 1) * partyScale
   return { areaScale, cycle, healthScale: areaScale * (1 + cycle * 0.6) * health }
 }
 export const leveling = () => rules.loadouts.leveling

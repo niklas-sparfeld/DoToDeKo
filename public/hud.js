@@ -401,7 +401,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     } else if (g.area === 'ravine' && !playing && !ended()) {
       threats.push('Defend the ravine · Build on the ridges')
     } else if (g.area === 'forest' && !playing && !ended()) {
-      threats.push(g.mode === 'journey' ? 'Defend the keep · The portal opens after wave ' + waves(g).length : 'Endless defense · Keep a path open')
+      threats.push(g.mode === 'journey' ? 'Defend the keep · The portal opens after wave ' + waves(g).length : 'Endless · Keep a path open')
     }
     if (g.camp) {
       if (g.camp.winner != null) $('threats').textContent = ''
@@ -415,7 +415,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const towersLeft = g.units.filter(u => u.structure === 'Tower').length
     const planning = g.phase === 'plan' && !g.cleared && !ended()
     const timer = Math.max(0, Math.ceil((g.countdown ?? 0) / 20))
-    const label = 'Wave ' + (g.wave + 1) + (['forest', 'ravine'].includes(g.mode) ? '' : '/' + waves(g).length)
+    const endlessWaves = g.mode === 'endless' && (g.area === 'forest' || g.area === 'ravine')
+    const label = 'Wave ' + (g.wave + 1) + (endlessWaves ? '' : '/' + waves(g).length)
     const cue = pending(g) ? (g.hero.active ? 'Open journal · J' : 'H to deploy') : ''
     if (g.camp) $('count').textContent = 'Teal ' + Math.floor(g.camp.score[0] / 20) + ' · Red ' + Math.floor(g.camp.score[1] / 20)
     else if (lane) {

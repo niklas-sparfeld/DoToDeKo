@@ -21,7 +21,7 @@ import { halt, revive, station } from './units.js'
 import { reap } from './rewards.js'
 import { addPing } from './ping.js'
 import {
-  onward, modes, checkpoints, install, saveCheckpoint, restoreCheckpoint, fresh, buildingCap, buildTime,
+  onward, resolveMode, checkpoints, install, saveCheckpoint, restoreCheckpoint, fresh, buildingCap, buildTime,
   builtBuilds, beginWave,
 } from './state.js'
 
@@ -228,7 +228,7 @@ function travelToGate(g, offset) {
 
 export function act(
   g,
-  { kind, mode, input, i, selection, type = 0, a, b, id, slot = 0, to, target, queue = false, nearest = false, paused, self: selfCast = false, yaw, pitch },
+  { kind, mode, area, world, map, input, i, selection, type = 0, a, b, id, slot = 0, to, target, queue = false, nearest = false, paused, self: selfCast = false, yaw, pitch },
   _role,
   player,
 ) {
@@ -270,8 +270,10 @@ export function act(
     return
   }
   if (kind === 'mode') {
-    if (!modes.includes(mode)) return 'Unknown mode'
-    install(g, fresh(mode, 1, undefined, g.difficulty))
+    const resolved = resolveMode(mode, area ?? world ?? map)
+    if (!resolved) return mode === 'endless' || ['ravine', 'forest', 'ruins'].includes(mode)
+      ? 'Unknown world' : 'Unknown mode'
+    install(g, fresh(resolved.mode, 1, undefined, g.difficulty, resolved.area))
     checkpoints.delete(g)
     if (g.mode === 'journey') saveCheckpoint(g)
     return
@@ -295,7 +297,7 @@ export function act(
   if (g.phase === 'lost') {
     if (kind !== 'reset') return 'Round over'
     if (g.mode === 'journey') restoreCheckpoint(g)
-    else install(g, fresh(g.mode, 1, undefined, g.difficulty))
+    else install(g, fresh(g.mode, 1, undefined, g.difficulty, g.area))
     return
   }
   if (kind === 'deploy') return deploy(g, player, type)

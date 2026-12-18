@@ -265,24 +265,26 @@ function lightObjective(g) {
 export function objectiveFor(g) {
   if (!g) return null
   if (g.light) return lightObjective(g)
-  if (g.camp || g.area === 'camp') return campObjective(g)
-  if (g.area === 'ruins') return ruinsObjective(g)
+  const area = ['ravine', 'forest', 'ruins', 'camp'].includes(g.mode) ? g.mode : g.area
+  const endless = g.mode === 'endless' || ['ravine', 'forest', 'ruins'].includes(g.mode)
+  if (g.camp || area === 'camp') return campObjective(g)
+  if (area === 'ruins') return ruinsObjective(g)
   if (g.mode === 'journey') {
     if (g.cleared) return securedObjective()
-    if (g.area === 'forest')
+    if (area === 'forest')
       return defenseObjective(g, {
         title: 'Defend the keep', detail: objectives.forest, icon: 'shield', tone: 'jade',
       })
-    if (g.area === 'ravine')
+    if (area === 'ravine')
       return defenseObjective(g, {
         title: 'Hold the Ravine', detail: objectives.ravine, icon: 'path', tone: 'gold',
       })
   }
-  if (g.mode === 'forest')
+  if (endless && area === 'forest')
     return defenseObjective(g, {
       title: 'Shape the maze', detail: objectives.forest, icon: 'path', tone: 'jade', endless: true,
     })
-  if (g.mode === 'ravine')
+  if (endless && area === 'ravine')
     return defenseObjective(g, {
       title: 'Hold the Ravine', detail: objectives.ravine, icon: 'path', tone: 'gold', endless: true,
     })

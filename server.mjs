@@ -11,7 +11,7 @@ import { readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fresh, act, step, depart, snapshotState, restoreState } from './public/game.js'
-import { retreat, modes, buildingCap, builtBuilds } from './public/state.js'
+import { retreat, modes, endlessAreas, resolveMode, buildingCap, builtBuilds } from './public/state.js'
 import { worldNumber, killStatsFor } from './public/stats.js'
 const envDelay = (name, fallback) => {
   const value = Number(process.env[name])
@@ -186,8 +186,10 @@ function publish(kind, text, player = '') {
 const runs = new Map()
 const connections = new Map() // game token -> { token, run, seat, res }
 const modeLabels = {
-  journey: 'Journey', ravine: 'Endless ravine', forest: 'Endless defense',
-  ruins: 'Endless Sunken Road', camp: 'Timberwatch',
+  journey: 'Journey', endless: 'Endless', camp: 'Timberwatch',
+}
+const worldLabels = {
+  ravine: 'The Ravine', forest: 'Mosswood Pass', ruins: 'The Sunken Road',
 }
 function cleanText(value, max) {
   if (typeof value !== 'string') return ''
@@ -199,8 +201,9 @@ function cleanName(value) {
 function cleanNickname(value) {
   return cleanText(value, 24)
 }
-function defaultName(mode) {
-  const base = modeLabels[mode] ?? 'Run'
+function defaultName(mode, area) {
+  let base = modeLabels[mode] ?? 'Run'
+  if (mode === 'endless' && worldLabels[area]) base += ' · ' + worldLabels[area]
   const names = new Set([...runs.values()].map(run => run.name))
   if (!names.has(base)) return base
   for (let n = 2; ; n++) {
@@ -347,23 +350,25 @@ function serialFor(game, savedSerial) {
 }
 function restoreRun(saved) {
   const savedMode = saved?.game?.mode
-  const mode = modes.includes(savedMode) ? savedMode : 'journey'
+  const savedArea = saved?.game?.area
+  const resolved = resolveMode(savedMode, savedArea) ?? { mode: 'journey', area: undefined }
+  const { mode, area } = resolved
   const now = Date.now()
   let game
   let restored = false
   if (saved?.game) {
     try {
-      game = fresh(mode)
+      game = fresh(mode, 1, undefined, 'normal', area)
       restored = restoreState(game, { game: saved.game, checkpoint: saved.checkpoint })
       if (!restored) console.warn('Saved run is invalid; starting fresh')
     } catch (error) {
       console.warn('Saved run could not be restored; starting fresh: ' + error.message)
     }
   }
-  if (!restored) game = fresh(mode)
+  if (!restored) game = fresh(mode, 1, undefined, 'normal', area)
   let id = typeof saved?.id === 'string' && saved.id ? saved.id : randomUUID()
   if (runs.has(id)) id = randomUUID()
-  const name = cleanName(saved?.name) || defaultName(mode)
+  const name = cleanName(saved?.name) || defaultName(mode, area)
   const createdAt = Number.isFinite(saved?.createdAt) ? saved.createdAt : now
   const lastPlayedAt = Number.isFinite(saved?.lastPlayedAt) ? saved.lastPlayedAt : createdAt
   const playedMs = Number.isFinite(saved?.playedMs) && saved.playedMs >= 0
@@ -417,9 +422,9 @@ function loadState() {
     for (const entry of saved.runs) if (entry && typeof entry === 'object') restoreRun(entry)
   } else if (saved?.version === 3 && saved.game) {
     migrated = true
-    const mode = modes.includes(saved.game.mode) ? saved.game.mode : 'journey'
+    const resolved = resolveMode(saved.game.mode, saved.game.area) ?? { mode: 'journey', area: undefined }
     restoreRun({
-      name: defaultName(mode),
+      name: defaultName(resolved.mode, resolved.area),
       createdAt: Date.now(),
       lastPlayedAt: Date.now(),
       playedMs: Math.max(0, (saved.game.tick ?? 0) * 50),
@@ -692,7 +697,10 @@ const route = async (req, res) => {
     const list = [...runs.values()].map(runInfo)
       .sort((a, b) => b.lastPlayedAt - a.lastPlayedAt || b.createdAt - a.createdAt)
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
-    res.end(JSON.stringify({ runs: list, auth: AUTH_ENABLED, difficulties: rules.wave.difficulties }))
+    res.end(JSON.stringify({
+      runs: list, auth: AUTH_ENABLED, difficulties: rules.wave.difficulties,
+      modes, worlds: endlessAreas.map(id => ({ id, name: worldLabels[id] })),
+    }))
     return
   }
   if (req.method === 'POST' && url.pathname === '/runs') {
@@ -700,20 +708,22 @@ const route = async (req, res) => {
       return reply(403, 'Forbidden')
     try {
       const body = JSON.parse(await readBody(req, 8192))
-      const mode = body.mode ?? 'journey'
+      const requestedMode = body.mode ?? 'journey'
+      const resolved = resolveMode(requestedMode, body.area ?? body.world ?? body.map)
+      if (!resolved) return reply(400, requestedMode === 'endless' ? 'Unknown world' : 'Unknown mode')
+      const { mode, area } = resolved
       const difficulty = body.difficulty ?? 'normal'
-      if (!modes.includes(mode)) return reply(400, 'Unknown mode')
       if (!rules.wave.difficulties?.[difficulty]) return reply(400, 'Unknown difficulty')
       const now = Date.now()
       const run = {
         id: randomUUID(),
-        name: cleanName(body.name) || defaultName(mode),
+        name: cleanName(body.name) || defaultName(mode, area),
         createdAt: now,
         lastPlayedAt: now,
         playedMs: 0,
         createdBy: cleanNickname(body.player),
         lastPlayedBy: '',
-        game: fresh(mode, 1, undefined, difficulty),
+        game: fresh(mode, 1, undefined, difficulty, area),
         serial: 0,
         active: false,
         started: false,

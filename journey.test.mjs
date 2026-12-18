@@ -154,7 +154,8 @@ test('practice modes stay in the selected area and defense scales past the last 
   assert.equal(play(g, { kind: 'mode', mode: 'ruins' }), undefined)
   const seed = g.seed
   siege(g)
-  assert.equal(g.mode, 'ruins')
+  assert.equal(g.mode, 'endless')
+  assert.equal(g.area, 'ruins')
   assert.equal(g.depth, 2)
   assert.notEqual(g.seed, seed)
 })

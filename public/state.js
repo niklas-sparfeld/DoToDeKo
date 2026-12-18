@@ -14,7 +14,18 @@ import { validPing } from './ping.js'
 import { ensureNotices } from './notices.js'
 import { characterAvailable, heroesAvailable } from './expedition.js'
 
-export const modes = ['journey', 'ravine', 'forest', 'ruins', 'camp']
+export const modes = ['journey', 'endless', 'camp']
+export const endlessAreas = ['ravine', 'forest', 'ruins']
+const legacyEndless = new Set(endlessAreas)
+// Resolve the general Endless mode and its chosen world. Older saves and
+// clients named the world directly as the mode; keep accepting those aliases.
+export function resolveMode(mode, area) {
+  if (legacyEndless.has(mode)) return { mode: 'endless', area: mode }
+  if (mode === 'endless') return endlessAreas.includes(area) ? { mode, area } : null
+  if (mode === 'journey') return { mode, area }
+  if (mode === 'camp') return { mode, area: 'camp' }
+  return null
+}
 // Journey checkpoints live outside the serialized state. Each area reveal saves
 // one, and a lost run restores it for the players still connected.
 export const checkpoints = new WeakMap()
@@ -103,7 +114,7 @@ function validNotices(list) {
 }
 
 function storedGame(state) {
-  if (!isRecord(state) || !modes.includes(state.mode)) return false
+  if (!isRecord(state) || !resolveMode(state.mode, state.area)) return false
   if (!Number.isInteger(state.seed) || state.seed < 0 || state.seed > 0xffffffff) return false
   if (!Number.isInteger(state.width) || state.width < W || state.width % W !== 0) return false
   const tiles = state.width * H
@@ -250,7 +261,7 @@ export function snapshotState(g) {
 // A saved road may predate the wider bends. Preserve it under existing
 // defenses and moving raiders, including in sectors behind the frontier.
 function restoreRavines(world) {
-  if (world.mode !== 'journey' && world.mode !== 'ravine') return
+  if (world.mode !== 'journey' && world.area !== 'ravine') return
   const journey = world.mode === 'journey'
   const last = journey ? world.frontier : world.depth
   for (let depth = journey ? 1 : last; depth <= last; depth++) {
@@ -299,6 +310,10 @@ function migrateLegacyLoot(g) {
 
 function restoreWorld(saved) {
   const world = structuredClone(saved)
+  const resolved = resolveMode(world.mode, world.area)
+  if (!resolved) throw new Error('Unknown mode')
+  world.mode = resolved.mode
+  world.area = resolved.area
   const legacyLoot = world.groundItems === undefined
   if (world.mode === 'journey' && !world.firstCamp) {
     world.firstCamp = world.frontier + ['camp', 'ruins', 'forest', 'ravine'].indexOf(world.area)
@@ -389,11 +404,22 @@ export function restoreState(g, snapshot) {
   return true
 }
 
-export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficulty = 'normal') {
-  if (!modes.includes(mode)) throw new Error('Unknown mode')
+export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficulty = 'normal', area) {
+  if (isRecord(mode)) {
+    const options = mode
+    mode = options.mode ?? 'journey'
+    depth = options.depth ?? 1
+    seed = options.seed ?? randomSeed()
+    difficulty = options.difficulty ?? 'normal'
+    area = options.area ?? options.world ?? options.map
+  }
+  const resolved = resolveMode(mode, area)
+  if (!resolved) throw new Error(mode === 'endless' || endlessAreas.includes(mode) || endlessAreas.includes(area)
+    ? 'Unknown world' : 'Unknown mode')
   if (!Number.isInteger(seed)) throw new Error('Invalid seed')
   if (!rules.wave.difficulties?.[difficulty]) throw new Error('Unknown difficulty')
-  const area = mode === 'journey' ? areaAt(1) : mode
+  mode = resolved.mode
+  area = mode === 'journey' ? areaAt(1) : resolved.area
   const g = {
     mode, area, depth: mode === 'journey' ? 1 : depth, frontier: 1, width: W,
     difficulty,
@@ -474,7 +500,7 @@ function remapTiles(g, oldWidth, newWidth) {
 
 export function onward(g) {
   if (g.mode !== 'journey') {
-    Object.assign(g, fresh(g.mode, g.depth + 1))
+    Object.assign(g, fresh(g.mode, g.depth + 1, undefined, g.difficulty, g.area))
     delete g.worldScaling
     return
   }
