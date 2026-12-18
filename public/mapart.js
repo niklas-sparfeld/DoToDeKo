@@ -10,7 +10,7 @@ import { flagOwner, cover as campCover, fires as campFires } from './camp-map.js
 import { ruinFootprint } from './expedition.js'
 import { pingColor, PING_TICKS } from './ping.js'
 import { isHidden } from './explore.js'
-import { chip, chipSize, fade, SELF_GREEN } from './labels.js'
+import { SANS, fade, outlineText, SELF_GREEN } from './labels.js'
 import { controllerName } from './roster.js'
 
 const ink = '#1c2934',
@@ -1134,20 +1134,19 @@ function drawControllerLabels(g, t, canvas) {
     const self = actor === g.hero
     const text = self ? 'You' : controllerName(roster, actor.player)
     const ranger = actor.type === 'ranger'
-    const options = self
-      ? { font: `bold ${ranger ? 11 : 12}px system-ui, sans-serif`, height: ranger ? 19 : 21, glow: SELF_GREEN, glowBlur: 12, weight: 2 }
-      : ranger
-        ? { font: 'bold 10px system-ui, sans-serif', height: 17 }
-        : { font: 'bold 11px system-ui, sans-serif', height: 19 }
+    const font = `bold ${self ? (ranger ? 11 : 12) : (ranger ? 10 : 11)}px ${SANS}`
     const [a, b] = position(actor, g.width)
     const i = cell(a, b, g.width)
     const z = (i == null ? 0 : elevationAt(g, i)) + (ranger ? 0.34 : 0.40)
     const [cx, cy] = setBasis(t, a, b)
-    const { w, h } = chipSize(c, text, options)
+    c.save()
+    c.font = font
+    const w = c.measureText(text).width
+    c.restore()
     const lx = clamp(cx, w / 2 + 4, canvas.width - w / 2 - 4)
-    let ly = cy + dhY * z - h / 2 - 6
-    if (ly - h / 2 < 3) ly = cy + h / 2 + 10
+    let ly = cy + dhY * z - (ranger ? 12 : 13)
+    if (ly < 10) ly = cy + 14
     const color = self ? SELF_GREEN : pingColor(actor.player)
-    chip(c, lx, ly, text, color, options)
+    outlineText(c, text, lx, ly, font, color, { stroke: self ? 4 : 3 })
   }
 }

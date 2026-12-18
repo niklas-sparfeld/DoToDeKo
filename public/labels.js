@@ -186,3 +186,18 @@ export function chip(c, cx, cy, text, color = '#ffd46b', options = {}) {
   c.restore()
   return { x, y, w, h }
 }
+
+// Boxless label text with a dark rounded outline so it stays legible over the map.
+export function outlineText(c, text, x, y, font, fill, { stroke = 3, align = 'center' } = {}) {
+  c.save()
+  c.font = font
+  c.textAlign = align
+  c.textBaseline = 'middle'
+  c.lineJoin = 'round'
+  c.lineWidth = stroke
+  c.strokeStyle = 'rgba(6, 12, 16, 0.92)'
+  c.strokeText(text, x, y)
+  c.fillStyle = fill
+  c.fillText(text, x, y)
+  c.restore()
+}

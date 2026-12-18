@@ -143,8 +143,8 @@ export function heroPlates(units, hero, zoom, area, view = initial) {
   for (const [i, plate] of plates.entries()) {
     for (let j = 0; j < i; j++) {
       const other = plates[j]
-      if (Math.abs(plate.a - other.a) * zoom < 100 && Math.abs(plate.b - other.b) * zoom < 36)
-        plate.b = other.b - 36 / zoom
+      if (Math.abs(plate.a - other.a) * zoom < 92 && Math.abs(plate.b - other.b) * zoom < 28)
+        plate.b = other.b - 28 / zoom
     }
   }
   return plates
