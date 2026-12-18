@@ -8,7 +8,7 @@ import { clearing, yardCamp, rangerView } from './camp-scene.js'
 import { landscape, lightTrails, nightMist, trailTerrain, turf } from './land.js'
 import {
   elevationAt, cell, regionX, sectorWidth, areaAt, sectorOf, localTile,
-  forestMargin, modelScale,
+  forestMargin, modelScale, yardFires,
   W,
   START,
   x,
