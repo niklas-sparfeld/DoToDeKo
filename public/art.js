@@ -60,7 +60,7 @@ export function draw(canvas, g, hover, tool, next, view, showGrid, type, selecte
   const { w, h, z } = view
   c.imageSmoothingEnabled = false
   c.setTransform(z, 0, 0, z, w / 2 - view.a * z, h / 2 - view.b * z)
-  overlay(g, view, z, g.hero, hover, tool, next, type, selected, cursor, view.tacticalLabelAlpha())
+  overlay(g, view, z, g.hero, hover, tool, next, type, selected, cursor, view.tacticalLabelAlpha(), worldOpacity)
 }
 
 let fogKey, fogTiles
@@ -111,7 +111,7 @@ function drawFog(g, view, project, elev) {
   }
 }
 
-function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, labelAlpha = 1) {
+function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, labelAlpha = 1, fogAlpha = 1) {
   const { surfaceCenter, project, ground, surfacePoint } = view
   const tw = g.width
   const tx = i => x(i, tw), ty = i => y(i, tw)
@@ -149,7 +149,10 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, lab
     c.globalAlpha = previous
   }
   drawLight(c, g, view, ring, z)
-  drawFog(g, view, project, elev)
+  // The voxel overview already renders hidden tiles as low dark canopies, so
+  // fade the tall tactical fog blocks out with the 3D world instead of stacking
+  // them on top of the map.
+  if (fogAlpha > 0.001) withAlpha(fogAlpha, () => drawFog(g, view, project, elev))
   const playingHero = Number.isInteger(tool) || tool === 'move'
   if (hro.active && !hro.respawn && (hro.type === -1 || (playingHero && hro.orders.length))) {
     const orders = [...hro.orders]
