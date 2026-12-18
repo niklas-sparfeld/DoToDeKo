@@ -186,12 +186,21 @@ export function createDraft(app, { send }) {
     }
   }
   function openDraft() {
+    try {
+      if (document.pointerLockElement) document.exitPointerLock()
+    } catch {}
     if (!draft.open) draft.showModal()
     drafting()
   }
   $('watch').onclick = () => {
     if (app.g?.hero?.active) draft.close()
   }
-  $('role').onclick = () => openDraft()
+  $('role').onclick = () => {
+    if (app.g?.hero?.type === 'ranger' && app.g.camp && app.g.camp.winner == null) {
+      send('redeploy')
+      return
+    }
+    openDraft()
+  }
   return { draft, drafting, openDraft }
 }

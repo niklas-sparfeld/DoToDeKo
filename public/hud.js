@@ -15,6 +15,7 @@ import { modeNames, areas } from './draft.js'
 import { foundTreasures } from './explore.js'
 import { itemAt, nearbyGiveTargets } from './inventory.js'
 import { pingColor } from './ping.js'
+import { respawnTicks, target as campTarget } from './camp-map.js'
 
 const $ = (id) => document.getElementById(id)
 
@@ -387,7 +388,14 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     } else if (g.area === 'forest' && !playing && !ended()) {
       threats.push(g.mode === 'journey' ? 'Defend the keep · The portal opens after wave ' + waves(g).length : 'Endless defense · Keep a path open')
     }
-    $('threats').textContent = g.camp ? 'H · Deploy as Rifleman to fight for the flags' : [...new Set(threats)].join('    /    ')
+    if (g.camp) {
+      if (g.camp.winner != null) $('threats').textContent = ''
+      else if (g.hero.type === 'ranger') {
+        $('threats').textContent = g.hero.respawn
+          ? 'Respawning in ' + Math.ceil(g.hero.respawn / 20) + 's'
+          : 'First to ' + Math.round(campTarget / 20) + ' · Red holds all three = defeat'
+      } else $('threats').textContent = 'H · Deploy as Rifleman to fight for the flags'
+    } else $('threats').textContent = [...new Set(threats)].join('    /    ')
     const left = waveSize(g) - g.spawned + g.units.length
     const towersLeft = g.units.filter(u => u.structure === 'Tower').length
     const planning = g.phase === 'plan' && !g.cleared && !ended()
@@ -421,13 +429,11 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const count = built + '/' + maxBuildings
     const title = 'Personal share of the party building budget · ' + count +
       ' used · party slots are split evenly as worlds are revealed · selling returns the slot to its owner'
-    for (const [id, countId] of [['builds', 'charges'], ['campBuilds', 'campCharges']]) {
-      const box = $(id)
-      if (!box) continue
-      box.hidden = false
-      $(countId).textContent = count
-      box.title = title
-    }
+    const box = $('builds')
+    if (!box) return
+    box.hidden = false
+    $('charges').textContent = count
+    box.title = title
   }
 
   function refreshMenu() {
@@ -436,7 +442,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     refreshBuilds(g)
     $('paused').hidden = !g.paused
     $('menuButton').disabled = !online
-    $('campMenu').disabled = !online
     $('menuButton').title = foundTreasures(g).map(t => t.name).join(' · ')
     $('runInfo').textContent = (g.run?.name ? g.run.name + ' · ' : '') +
       modeNames[g.mode] + (g.mode === 'journey' ? ' · Frontier ' + g.frontier : '') + ' · ' +
@@ -459,24 +464,32 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   function update() {
     if (!app.g) return
     const g = app.g, hero = app.hero, online = app.online
+    const ranger = g.hero.type === 'ranger'
+    if (ranger) hideTip()
     refreshInventory(g, online)
     const playing = g.phase === 'play'
     drafting()
     refreshMenu()
     $('area').textContent = areaName(g) ?? areas[g.area] ?? 'Mosswood Pass'
-    $('route').hidden = g.mode !== 'journey'
+    $('route').hidden = g.mode !== 'journey' || ranger
     $('gold').textContent = g.gold
     updateBattle(g)
     if (ended()) app.tool = null
     if (ended()) app.selected = []
-    const [placed] = app.selected
-    $('tools').hidden = !hero
-    $('towers').hidden = (!g.hero.active) || hero || !!placed
-    $('selection').hidden = !placed
-    $('actions').hidden = !placed
+    const [placed] = ranger ? [] : app.selected
+    $('tools').hidden = !hero || ranger
+    $('towers').hidden = ranger || (!g.hero.active) || hero || !!placed
+    $('selection').hidden = ranger || !placed
+    $('actions').hidden = ranger || !placed
+    $('objectives').hidden = !ranger
+    $('miniLegend').hidden = !ranger || !g.camp
+    $('fullscreen').hidden = !ranger
     const ping = $('ping')
-    ping.disabled = !online || ended()
-    ping.setAttribute('aria-pressed', app.tool === 'ping')
+    if (!ranger) {
+      ping.disabled = !online || ended()
+      ping.setAttribute('aria-pressed', app.tool === 'ping')
+      ping.title = 'Ping a location for your team · Alt+F then click the map'
+    }
     ping.style.setProperty('--ping-color', pingColor(app.seat))
     if (placed) {
       const { cost, sale } = towerTotals(g, app.selected)
@@ -521,17 +534,22 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       const track = $('respawnHudTrack')
       track.hidden = pending
       if (!pending) {
-        const percent = Math.round(Math.min(1, h.respawn / Math.max(1, rules.wave.respawn)) * 100)
+        const total = ranger ? respawnTicks : rules.wave.respawn
+        const percent = Math.round(Math.min(1, h.respawn / Math.max(1, total)) * 100)
         track.setAttribute('aria-valuenow', percent)
         track.setAttribute('aria-valuetext', Math.ceil(h.respawn / 20) + 's until ' + hero.name + ' respawns')
         $('respawnHudFill').style.width = percent + '%'
       }
     }
-    const isHero = h.type !== -1
+    const isHero = Number.isInteger(h.type) && h.type >= 0
     const level = levelOf(h)
-    $('level').textContent = isHero ? 'Lv ' + level : 'Builder'
-    $('points').textContent = isHero && (h.points ?? 0) > 0
-      ? h.points + ' skill point' + (h.points === 1 ? '' : 's') : ''
+    const team = ranger ? (h.team ? 'Red' : 'Teal') : ''
+    const stance = ranger && h.hp > 0 && !h.respawn
+      ? [h.crouch && 'Crouched', h.slow && 'Slow'].filter(Boolean).join(' · ') : ''
+    $('level').textContent = ranger ? team + ' Rifleman' : isHero ? 'Lv ' + level : 'Builder'
+    $('points').textContent = ranger ? stance
+      : isHero && (h.points ?? 0) > 0
+        ? h.points + ' skill point' + (h.points === 1 ? '' : 's') : ''
     $('xpTrack').hidden = !isHero
     $('xpLabel').hidden = !isHero
     const showCombat = isHero && !!rules.loadouts.heroes[h.type]
@@ -615,7 +633,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       learn.setAttribute('aria-label', (rank ? 'Upgrade ' : 'Learn ') + base.name + ' (' + key + ')')
     }
     $('tools').setAttribute('aria-label', name + ' commands')
-    $('role').disabled = !online || ended()
+    $('role').disabled = !online || ended() || (!!g.camp && g.camp.winner != null)
     $('role').textContent = !h.active ? 'H · Deploy'
       : h.respawn < 0 ? 'H · Choose character'
       : h.respawn ? 'H · Returning ' + Math.ceil(h.respawn / 20) + 's'

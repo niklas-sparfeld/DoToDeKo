@@ -44,6 +44,7 @@ dialog {
 header {
   position: fixed;
   inset: var(--edge) var(--edge) auto;
+  z-index: 6;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: start;
@@ -347,12 +348,13 @@ button:disabled {
   position: fixed;
   right: var(--edge);
   bottom: var(--edge);
-  z-index: 1;
+  z-index: 6;
 }
 .hud-left {
   position: fixed;
   left: var(--edge);
   bottom: var(--edge);
+  z-index: 6;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -1136,6 +1138,7 @@ dialog::backdrop {
   position: fixed;
   top: calc(var(--edge) + 77px);
   left: 50%;
+  z-index: 6;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
@@ -1412,12 +1415,14 @@ dialog::backdrop {
   bottom: 0;
   right: 3px;
 }
-#menuButton {
+#menuButton, #fullscreen {
   padding: 8px;
   color: #ffda84;
   font: bold 14px system-ui;
   white-space: nowrap;
 }
+#fullscreen { font-size: 13px; }
+#fullscreen[hidden] { display: none; }
 .menu-list button {
   display: block;
   width: 100%;
@@ -1459,7 +1464,7 @@ dialog::backdrop {
   .wave { min-height: 38px; padding: 4px 8px; gap: 6px; }
   .wave small { display: inline; margin-left: 6px; font-size: 11px; }
   #help { height: 28px; width: 28px; }
-  #menuButton, #startWave { padding: 5px; font-size: 12px; }
+  #menuButton, #fullscreen, #startWave { padding: 5px; font-size: 12px; }
   .top-center { top: 92px; }
   #threats:not(:empty) { font-size: 11px; }
   #rosterPanel {
@@ -1483,7 +1488,7 @@ dialog::backdrop {
   #players { font-size: 9px; }
   .stats { padding: 4px 6px; gap: 4px; font-size: 13px; }
   #help { width: 25px; height: 25px; }
-  #menuButton, #startWave { padding: 4px; font-size: 11px; }
+  #menuButton, #fullscreen, #startWave { padding: 4px; font-size: 11px; }
 }
 @media (max-width: 340px) {
   .resources { padding: 4px; }
@@ -1493,7 +1498,7 @@ dialog::backdrop {
   .purse em { font-size: 15px; }
   .purse small { font-size: 7px; }
   .stats { padding: 3px 4px; gap: 3px; }
-  #menuButton, #startWave { padding: 3px 5px; font-size: 10px; }
+  #menuButton, #fullscreen, #startWave { padding: 3px 5px; font-size: 10px; }
   #help { width: 21px; height: 21px; }
 }
 .commands:has(#tools[hidden]):has(#towers[hidden]):has(#actions[hidden]) {
@@ -1853,78 +1858,63 @@ dialog::backdrop {
 #camp {
   position: fixed;
   inset: 0;
-  z-index: 5;
-
   font: bold 15px system-ui;
   touch-action: none;
 }
-body:has(#camp:not([hidden])) > :not(#world, #camp, dialog, #paused, #toast, #rosterPanel) { visibility: hidden }
-body:has(#camp:not([hidden])) #rosterPanel { visibility: visible; }
 #woods { width: 100%; height: 100%; cursor: crosshair }
 #camp.hurt { box-shadow: inset 0 0 90px #c82525 }
+body:has(#camp:not([hidden])) :is(#ruin, #inspect, #mapHover) { display: none !important; }
 
-#score, #campCard, #reticle, #campFoot {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  text-align: center;
-}
-#score {
-  top: 14px;
-  width: min(94vw, 390px);
-  pointer-events: none;
-  letter-spacing: 1px;
-}
-#score > div:first-child, #campFoot { display: flex; align-items: center; justify-content: space-between }
-#teal { color: #51f8d6 }
-#red { color: #ff8475 }
-#objectives { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin: 6px 0 }
-#objectives div { background: #0c171c; padding-top: 3px }
-#objectives span { display: block; font-size: 11px; font-weight: 500; margin: 2px 0 4px }
-#objectives i { display: block; height: 4px }
-#campBuilds { display: inline-flex; align-items: baseline; gap: 5px; margin: 3px 0 1px; color: #d4d7cb; font: 500 11px/1.2 system-ui; letter-spacing: .07em; text-transform: uppercase }
-#campBuilds em { color: var(--gold); font: bold 14px/1 system-ui; font-style: normal; letter-spacing: 0 }
-#control { font-size: 11px }
 #campCard {
+  position: fixed;
   top: 55%;
+  left: 50%;
+  z-index: 7;
   transform: translate(-50%, -50%);
+  text-align: center;
   width: min(430px, 94vw);
   max-height: 60vh;
   overflow: auto;
   padding: 23px;
 }
-#camp button { padding: 9px 13px }
+#campCard[hidden] { display: none; }
+#reticle {
+  position: absolute;
+  left: 50%;
+  text-align: center;
+}
+#campCard button { padding: 9px 13px }
 #campCard h2 { font: bold 32px Georgia; margin: 8px 0 }
 #campCard small, #campCard button { color: var(--gold); letter-spacing: 1px }
 #campCard p { font: 500 15px/1.5 system-ui; margin: 10px 0 18px }
-#campFoot { bottom: 14px; width: min(95vw, 650px); gap: 7px }
-#soldier { flex: 1 }
-#campMap {
-  position: absolute;
-  top: 14px;
-  left: 14px;
-  width: min(32vw, 310px);
-  padding: 7px;
-  pointer-events: none;
+#objectives {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  width: min(94vw, 390px);
+  padding: 8px 9px;
+  text-align: center;
+  letter-spacing: 1px;
+  font: bold 13px system-ui;
 }
-#campMinimap { display: block; width: 100%; height: auto; border-radius: 3px; box-shadow: 0 0 0 1px #ffffff1c }
-#campMap small { display: block; margin-top: 5px; font-size: 10px; font-weight: 500; color: #c8d8ce; white-space: nowrap }
-#campMap small i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin: 0 2px 0 5px }
-#campMap small i:first-child { margin-left: 0 }
-#campMap i.you { background: var(--team-color, #3ff2d4) }
-#campMap i.foe { background: var(--foe-color, #ff6f60) }
-#campMap .lost { color: #ffc56b }
-#campMap .dead { color: #ff8475 }
+#objectives[hidden] { display: none !important; }
+#objectives div { background: #0c171c; padding-top: 3px; border-radius: 2px }
+#objectives strong { display: block; font: bold 14px system-ui }
+#objectives span { display: block; font-size: 11px; font-weight: 500; margin: 2px 0 4px }
+#objectives i { display: block; height: 4px }
+body:has(#camp:not([hidden])) #mini { pointer-events: none; }
+#miniLegend { display: block; margin-top: 5px; font-size: 10px; font-weight: 500; line-height: 1.5; color: #c8d8ce }
+#miniLegend[hidden] { display: none; }
+#miniLegend i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin: 0 2px 0 5px; vertical-align: middle }
+#miniLegend i:first-child { margin-left: 0 }
+#miniLegend i.you { background: var(--team-color, #3ff2d4) }
+#miniLegend i.foe { background: var(--foe-color, #ff6f60) }
+#miniLegend .lost { color: #ffc56b }
+#miniLegend .dead { color: #ff8475 }
 #reticle { top: 50%; transform: translate(-50%, -50%); font: bold 28px monospace; text-shadow: 0 1px 3px #000; pointer-events: none; transition: color .1s, transform .1s }
 #reticle.slow { color: #bfe8ff }
 #reticle.crouched { color: #ffe3a3; transform: translate(-50%, -50%) scale(.86) }
 #reticle.ping { color: var(--ping-color, #ffd166); transform: translate(-50%, -50%) scale(1.15); text-shadow: 0 0 6px var(--ping-color, #ffd166), 0 1px 3px #000 }
-#campPing { border-color: var(--ping-color, #b58d50) }
-#campPing[aria-pressed='true'] {
-  border-color: var(--ping-color, #ffd166);
-  background: linear-gradient(#5d4c2c, #2d2518);
-  box-shadow: 0 0 8px var(--ping-color, #ffcd5c);
-}
 #hitmark { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; transform: translate(-50%, -50%); pointer-events: none; opacity: 0 }
 #hitmark i {
   position: absolute;
@@ -1948,14 +1938,14 @@ body:has(#camp:not([hidden])) #rosterPanel { visibility: visible; }
   100% { opacity: 0; transform: translate(-50%, -50%) scale(1.1) }
 }
 #touchPad, #jump, #trigger { display: none; touch-action: none }
-body:has(#camp:not([hidden])) #toast { z-index: 6 }
+body:has(#camp:not([hidden])) #toast { z-index: 7 }
 @media (pointer: coarse) {
   #fullscreen { display: none }
   #camp.playing :is(#touchPad, #jump, #trigger) {
     display: grid;
     place-items: center;
     position: absolute;
-    bottom: 90px;
+    bottom: 200px;
     background: #14273199;
     border: 2px solid #fff9;
     border-radius: 50%;
@@ -1963,26 +1953,22 @@ body:has(#camp:not([hidden])) #toast { z-index: 6 }
     height: 78px;
     right: 6%;
   }
-  #camp.playing #jump { bottom: 182px }
-  #camp.playing #touchPad { left: 6%; font-size: 34px; width: 100px; height: 100px }
-}
-@media (max-width: 760px) {
-  #campMap { top: 140px; left: 50%; transform: translateX(-50%); width: min(86vw, 290px) }
+  #camp.playing #trigger { bottom: 200px }
+  #camp.playing #jump { right: calc(6% + 86px); bottom: 200px }
+  #camp.playing #touchPad { left: 6%; bottom: 130px; font-size: 34px; width: 100px; height: 100px }
 }
 @media (max-height: 520px) {
-  #score { top: 3px; width: min(60vw, 390px); padding: 7px }
-  #campMap { top: 3px; left: 6px; width: min(19vw, 150px); transform: none; padding: 5px }
-  #campMap small { display: none }
+  #miniLegend { display: none }
+  #objectives { width: min(70vw, 340px); padding: 5px 6px }
   #campCard { top: 50%; max-height: 56vh; padding: 10px }
   #campCard h2 { font-size: 21px; margin: 3px }
   #campCard p { margin: 4px; font-size: 13px }
-  #campFoot { bottom: 3px }
 }
-
-@media (max-width: 520px) {
-  #campFoot { font-size: 12px; gap: 3px }
-  #campFoot button { padding: 9px 7px }
-  #soldier { padding: 10px 6px }
+@media (pointer: coarse) and (max-height: 520px) {
+  #camp.playing :is(#touchPad, #jump, #trigger) { width: 64px; height: 64px; bottom: 160px }
+  #camp.playing #trigger { right: 5%; bottom: 160px }
+  #camp.playing #jump { right: calc(5% + 70px); bottom: 160px }
+  #camp.playing #touchPad { width: 84px; height: 84px; bottom: 100px }
 }
 
 #openBook[hidden], #journal [hidden] { display: none }
@@ -2105,17 +2091,9 @@ body:has(#camp:not([hidden])) #toast { z-index: 6 }
   position: absolute;
   bottom: calc(100% + 9px);
 }
-.hud-left:has(#chatForm:not([hidden])),
-body:has(#camp:not([hidden])) .hud-left { z-index: 6 }
+.hud-left:has(#chatForm:not([hidden])) { z-index: 7 }
 /* Keep the preview measurable so messages arriving under a tooltip scroll into view. */
 .hud-left:has(#tooltip:not([hidden])) #chat:has(#chatForm[hidden]) { visibility: hidden }
-body:has(#camp:not([hidden])) .hud-left > #chat {
-  visibility: visible;
-  position: fixed;
-  left: var(--edge);
-  bottom: 94px;
-  max-height: calc(100dvh - 104px);
-}
 #chat[popover] {
   position: fixed;
   inset: auto auto var(--edge) var(--edge);

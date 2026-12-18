@@ -66,7 +66,7 @@ function fit() {
   view.focus((app.g.width - 1) / 2, (H - 1) / 2)
   view.zoom(view.fitScale())
 }
-let cached, lastFrame
+let cached, lastFrame, campMinimapAt = 0
 function resetView() {
   app.keys.clear()
   app.selected = []
@@ -113,6 +113,10 @@ function clearRunState() {
   $('rosterPanel').hidden = true
   $('camp').hidden = true
   $('camp').classList.remove('playing')
+  $('campCard').hidden = true
+  $('fullscreen').hidden = true
+  $('objectives').hidden = true
+  $('miniLegend').hidden = true
   for (const id of ['deploy', 'journal', 'menu', 'roads']) {
     const dialog = $(id)
     if (dialog.open) dialog.close()
@@ -146,7 +150,6 @@ function openMenu() {
   if (!$('menu').open) $('menu').showModal()
 }
 $('menuButton').onclick = openMenu
-$('campMenu').onclick = openMenu
 $('restart').onclick = () => {
   if (!app.g) return
   $('menu').close()
@@ -230,7 +233,16 @@ function render(now) {
     strategicCanvas.hidden = true
     worldCanvas.style.opacity = ''
     mapHover.hidden = true
+    $('inspect').hidden = true
     renderWorld(g, view, now / 1000, null, false, pov)
+    if (!g.camp && now - campMinimapAt > 100) {
+      campMinimapAt = now
+      if (mini.width !== 480 || mini.height !== 240) {
+        mini.width = 480
+        mini.height = 240
+      }
+      minimap(mini, g, minimapFocus(g, view), app.miniView)
+    }
     requestAnimationFrame(render)
     return
   }
@@ -294,6 +306,10 @@ function render(now) {
         hero && pointer ? view.world(pointer.clientX, pointer.clientY) : null,
       )
       journal.position()
+      if (mini.width !== 480 || mini.height !== 240) {
+        mini.width = 480
+        mini.height = 240
+      }
       minimap(mini, g, minimapFocus(g, view), app.miniView)
       if (!strip.hidden) journeyView()
       lastFrame = frame
@@ -380,7 +396,8 @@ function handleSnapshot(snapshot) {
       }
       app.hero = false
       app.tool = null
-      hud.refreshMenu()
+      if (mine?.type === 'ranger') app.selected = []
+      hud.update()
       return
     }
   }
@@ -468,10 +485,8 @@ function handleError() {
   room?.offline()
   if (!app.g) return
   overview?.update()
-  if (app.g.hero.type === 'ranger') {
-    camp.update()
-    hud.refreshMenu()
-  } else hud.update()
+  if (app.g.hero.type === 'ranger') camp.update()
+  hud.update()
   defeat?.update()
 }
 function handleDeleted(message) {
@@ -481,7 +496,8 @@ function handleDeleted(message) {
 
 function togglePing() {
   const g = app.g
-  if (!g || g.hero.type === 'ranger' || ended() || !app.online) return
+  if (!g || ended() || !app.online) return
+  if (g.hero.type === 'ranger') return camp.togglePing?.()
   app.tool = app.tool === 'ping' ? (app.hero ? 'move' : null) : 'ping'
   if (app.tool === 'ping') toast('Ping armed · Click the map or minimap')
   hud.update()
@@ -501,7 +517,7 @@ overview = createOverview(app, net.send, toast)
 room = createRoom(app, { send: net.send, onLeave: openRuns })
 const journal = createJournal(app, view, focus, net.send, toast)
 const { draft, drafting, openDraft } = createDraft(app, { send: net.send })
-const camp = createCamp(app, net.send, openRuns, { toast, openDraft })
+const camp = createCamp(app, net.send, { toast })
 const hud = createHud(app, { send: net.send, toast, help, draft, drafting, openDraft, togglePing })
 hud.setupSkillSlots()
 defeat = createDefeat(app, { send: net.send, openMenu })
