@@ -101,6 +101,8 @@ Aqua bogs slow enemies. Gold highlands increase tower range. Try Ember near a bo
 
 Each defense blocks raiders. Players can cross Ember runes. Watchtowers and Spires block everyone. Between waves, heroes and builders recover health and cooldowns. Towers, gold and remaining hearts carry over.
 
+Towers fire at the first eligible enemy in range they can see. Terrain, trees and buildings can block shots. Aim line skills through clear gaps. A ground spell that hits cover bursts on the near side, and enemies behind cover are protected from splash. Friendly buffs reach through cover. Vaults, blinks and leaps can cross obstacles if the landing is clear.
+
 Attack deals physical damage reduced by armor. Magic is reduced by resistance. Click an enemy to inspect its live health, armor type, resistances, attack and portrait; press Escape or click the close button to dismiss it. Each enemy costs one heart if it reaches the keep.
 
 ## Heroes

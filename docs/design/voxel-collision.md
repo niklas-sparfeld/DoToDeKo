@@ -1,7 +1,7 @@
 # Voxel-authoritative collision and projectiles
 
-**Partially implemented · 2026-12-18.** Iterations 1a, 1b and 2 are playable. The rest of
-this document describes the target design and acceptance criteria.
+**Implemented · 2026-12-18.** Iterations 1a through 3 are playable. Sparse
+destruction and editable terrain remain future work.
 
 ## Delivery decisions
 
@@ -22,8 +22,8 @@ adding sight checks that can change the outcome of every defense.
 - **2 · Implemented.** Overhead walkers, route previews and placement checks
   share voxel clearance. Restoring a run rebuilds routes and corrects embedded
   walkers and blocked destinations.
-- **3 · Next, combat.** Introduce owner-aware impacts first. Migrate direct attacks,
-  then splash, skills and pulls, with a balance comparison for each group.
+- **3 · Implemented.** Towers, lane combat, Riflemen and damaging skills
+  resolve cover and structure ownership at impact. Visuals use those endpoints.
 
 ### Current implementation and checks
 
@@ -41,8 +41,8 @@ It traverses tiles first and runs 3D DDA only inside attached volumes. Ties
 advance every crossed axis. A ray parallel to a grid plane follows the cell
 on the positive side. `topAt` supports a circular footprint and optional head
 limit. `moveBody` resolves the two horizontal axes at Rifleman tick speeds.
-Overhead movement and lane pulls use segment sweeps. Impact normals, owner
-filters, version tokens and sparse edits remain future work.
+Overhead movement and lane pulls use segment sweeps. Impact normals,
+version tokens and sparse edits remain future work.
 
 `terrain.js` supplies bank heights, woodland foundations, tile flattening
 and sampled relief, including both exploration bands. `land-models.js` shares
@@ -182,30 +182,22 @@ A world view for a run is assembled from:
    derived data and are never written to snapshots, checkpoints or
    `.bramblewatch-state.json`.
 
-The target API below expands the smaller iteration 1a interface:
+The query surface spans `voxel-world.js`, `navigation.js` and
+`attack-ray.js`. Coordinates use horizontal axes `a` and `b` and height `z`.
 
 ```js
-solidAt(g, a, b, z)
-topAt(g, a, b, maxZ = Infinity)             // highest solid top at/below maxZ
-groundBelow(g, a, b, z, stepUp)             // standing floor for a body
-raycast(g, from, to, options)               // first solid voxel hit
-bodyBlocked(g, a, b, z, body)               // overlap test for a character body
-moveBody(g, bodyState, delta, options)      // swept/axis-separated slide + ground
-tileOpen(g, tile, body, rules)              // navigation clearance for a body
-worldVersion(g)                             // geometry invalidation token
+topAt(g, a, b, radius, head)
+raycast(g, from, to, query)
+attackRay(g, attacker, target)
+hasLineOfSight(g, from, to, target)
+moveBody(g, fighter, da, db, z, radius, height)
+sweep(g, paths, a, b, u, v)
 ```
 
-`raycast` uses 3D DDA through the 1/32 grid, skipping empty tiles where
-possible, and returns the hit distance, world point, normal, tile and source
-volume id. `options` supports excluding the shooter's own volume (a tower
-muzzle starts inside its own model) and accepting a target structure's own
-volume as the intended impact. Ray/grid boundary ties are deterministic.
-
-`moveBody` replaces scalar `surface()` checks: resolve horizontal x then z
-against the voxel body envelope for sliding, query the body footprint floor for
-step-up/landing, and keep the existing jump/gravity model for Riflemen. For
-ground-snapped overhead characters, keep the existing no-gravity movement but
-allow the mode's step-up height.
+The optional ray query excludes a live shooter by identity and reports the
+first obstructing building or landmark in `owner`. Unowned cover and terrain
+win ties. The numeric result remains a segment fraction or Infinity. No
+owner reference is written to a shot or save.
 
 ### Solid and decorative classification
 
@@ -334,69 +326,50 @@ parameters and baselines remain unchanged.
 
 ## Iteration 3 — Projectile and line-of-sight rules
 
-**Outcome:** every attack and line-of-sight query uses the voxel world, with
-non-shooting exceptions explicit; visuals terminate at actual impacts.
+### Implemented rules
 
-1. Add shared combat-ray helpers on top of `voxel-world`: per-unit/tower aim
-   points and muzzle origins (derived from the shared model height/definition,
-   with shooter volume excluded), `attackRay(attacker, target)`,
-   `hasLineOfSight(from, to, options)`, first-solid impact and a stable rule
-   for accepting a target structure's own volume as a hit. Shot records carry
-   the resolved world endpoint (and hit normal/owner where useful) for effects.
-2. Apply to all attacks:
-   - **Defense towers (`sim.js` `fireTowers`)**: candidate targets require a
-     clear ray from the tower muzzle to the target aim point; the first clear
-     candidate in existing order fires. Ember/Frost resolve their primary
-     impact at the target/obstacle; splash damages only victims with a clear
-     segment from the impact point at blast height. Visual shots end at the
-     obstacle or target surface.
-   - **Lane combat (`lane.js`, `ai.js`, `sim.js`)**: tower shots, creep and
-     champion attacks, building strikes and the ferry gun crew use the same
-     attack ray; blocked targets are skipped/take no damage. Pull movement
-     (`actions.js` `pullLane`/`pullTarget`, knock/pull effects) sweeps against
-     voxels and stops before solids.
-   - **Hero/builder basic attacks (`sim.js` `fight`, lane `strike`)**: direct
-     attacks require a clear ray from the attacker's attack origin to the
-     target body; blocked attacks miss (no damage) and visuals stop at the
-     obstruction.
-   - **Skills (`actions.js`)**:
-     - Line/pierce skills (`pin`, `starfall`, `hook`): ray from caster along
-       aim; truncate at the first solid voxel; only contacts before the hit
-       count and visuals end at the wall. Hook's pull stops at solids.
-     - Ground-targeted circles (`bola`, `arrowstorm`, `nova`, `hex`,
-       `singularity`, `blackstar`, `eclipse`): travel ray from caster to the
-       clicked point; if blocked, the impact occurs at the first solid voxel.
-       Damage/status victims need a clear segment from impact to their body
-       aim point. Self-cast uses the caster point.
-     - Self-centred damaging skills (`quake`, `bulwark`, `earthshatter`): each
-       enemy victim needs a clear segment from the caster at torso height.
-       Friendly shield/buff/heal applications within radius stay unchanged.
-     - Dashes/leaps/blinks (`vault`, `blink`, `leap`): still not blocked along
-       the arc (they intentionally cross cover), but the landing must have
-       body clearance and existing route/range rules. Pulls never drag a body
-       into solid voxels.
-   - **Rifleman**: camp and flag-battle tracing share the same ray helper
-     (nearest hostile body hit versus nearest solid voxel), including crouch
-     eye/hit heights; rifle tracers stop at the wall and show dust there.
-   - **Light/scripted shots**: convert any direct-damage shot with a rendered
-     projectile to the same rule; list any non-projectile scripted effect
-     explicitly in code comments/tests rather than leaving it ambiguous.
-3. Update `effects.js` and `camp-scene.js`:
-   - use explicit shot endpoints/heights (with fallback for existing test shot
-     shapes) so arcs/beams/waves/sparks terminate at the real impact;
-   - keep wave rings following ground height; clip pierce contact marks at the
-     ray endpoint.
-4. Tests and acceptance:
-   - Add deterministic tests for: tower cannot shoot through a tent/wall/tower;
-     watchtower/spire shots stop at cover; Ember/Frost splash blocked around a
-     corner; lane tower/creep/Rook attacks blocked; hero line skill stops at
-     wall; circle skill impacts obstruction; self AoE does not hit through
-     wall; pull stops at wall; leaps validate landing; visuals end at hit;
-     target structures still take damage when targeted directly (own volume
-     accepted); shooter's own model never blocks its shot.
-   - Run `node catalog.mjs`, full `node --test`, and the quick/full balance
-     suites as appropriate. Any changed balance baselines must be reviewed and
-     tied to the intended LOS rule, not silently updated.
+- A tower fires at the first eligible target with a clear ray. A Watchtower
+  shoots from torso height above its deck. Rune and Spire origins track the
+  flame and crystal as the model upgrades. A lane tower fires from its
+  parapet and the ferry crew fires above the barrel. A ray that reaches the
+  intended structure first hits its surface. Other structures block it.
+- A blocked hero or builder attack spends its cooldown and misses. Raiders
+  need sight to engage. Lane fighters skip blocked targets. Riflemen compare
+  the nearest hostile body entry with the terrain and scenery trace, with
+  crouching affecting both eye and body heights.
+- Piercing shots travel horizontally at caster height. Contacts stop at the
+  first solid and check sideways clearance across the beam width. Circle
+  casts travel toward torso height over the selected ground. A blocked burst
+  starts just outside the incident face to avoid rounding into the wall.
+  Damage, debuffs and pulls require exposure, including tower splash and
+  self-centred attacks. Rook checks cover again when a windup ends.
+- Watch Flares check exposure at the burst. Existing marks persist behind
+  cover. Trip Mines check contact and share road displacement with pulls.
+  Friendly buffs, shields and healing keep their radius rules. Leaps, blinks
+  and vaults cross cover and check the landing and its burst. Road pulls
+  sweep each route segment. Lane pulls sweep directly. Breaches, shutter
+  deadlines and failed pins cost hearts independently of projectile rules.
+- Shots retain horizontal coordinates plus absolute `fromZ` and `targetZ`
+  where applicable. Old shots fall back to terrain-relative heights. Rings
+  follow terrain and pierce marks use fractions of the clipped beam. Rifle
+  misses produce dust only on solid contact.
+
+### Verification
+
+`attack-ray.test.mjs` covers ownership, target selection, splash, missed
+basics, saved visual endpoints, skills, movement exceptions and Rook.
+On the development host, `collision-bench.mjs` measured 24 towers against
+32 stationary raiders at 0.394 ms p95 per tick, up from 0.025 ms on ced1f02.
+Timberwatch p95 changed from 0.568 to 0.559 ms. Retained Journey geometry
+measured 14.89 MiB. A cold tile took 45 ms and exceeded 50 ms during a
+concurrent balance run, so initial compilation can still delay a tick.
+
+The 20-match quick suite won all six early Journey and six lane runs. The
+162-match full comparison with ced1f02 kept every scenario's win rate.
+All 36 lane matches won. Solo Rowan went from 1m48s to 3m17s and solo Bram
+from 3m26s to 1m51s as cover changed which attacks and skills connected.
+The 18 longer Journey runs still timed out at frontier six. No catalog
+values or balance baselines changed.
 
 ## Cross-cutting contracts
 

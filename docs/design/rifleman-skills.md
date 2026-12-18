@@ -39,7 +39,7 @@ The flare lands after **0.5s** and bursts in a **3.2-tile sphere**. Hostiles cau
 
 A human Rifleman's 40-damage shot becomes 48, so it still takes three shots to kill a full-health Rifleman; a bot's 17 becomes 20, dropping from six hits to five. The mark is mainly a team tool rather than a duel finisher. In tower defense it reuses the existing `vuln` / `vulnTicks` status on units, so a marked guard or standard bearer takes 20% more from every tower and hero hit.
 
-The flare's raycast chooses where it lands like any other shot, but the burst itself follows the same area-effect occlusion rules as hero skills. If voxel skill occlusion lands first, the flare adopts it rather than inventing a separate rule.
+The flare lands on the first solid surface. Only enemies exposed to the burst receive a mark. Moving behind cover after the burst does not remove an existing mark.
 
 ## Targets at a glance
 
