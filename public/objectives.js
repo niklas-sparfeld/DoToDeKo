@@ -88,17 +88,18 @@ function campObjective(g) {
     const label = flag.id ?? flag.name ?? 'ABC'[index] ?? String(index + 1)
     const owner = flagOwner(flag)
     const progress = Math.round(Math.abs(flag.progress ?? 0) * 100 / Math.max(1, capture))
+    const task = 'Capture flag ' + label
     if (flag.inside && contested(flag))
-      return { label, state: 'active', note: 'Contested', title: label + ' · Contested' }
+      return { label, task, state: 'active', taskState: 'active', note: 'Contested', title: label + ' · Contested' }
     if (owner === 0)
-      return { label, state: 'teal', note: 'Teal', title: label + ' · Teal' }
+      return { label, task, state: 'teal', taskState: 'done', note: 'Teal', title: label + ' · Teal' }
     if (owner === 1)
-      return { label, state: 'red', note: 'Red', title: label + ' · Red' }
+      return { label, task, state: 'red', taskState: 'danger', note: 'Red', title: label + ' · Red' }
     if ((flag.progress ?? 0) > 0)
-      return { label, state: 'teal', note: progress + '%', title: label + ' · Teal capturing ' + progress + '%' }
+      return { label, task, state: 'teal', taskState: 'active', note: progress + '%', title: label + ' · Teal capturing ' + progress + '%' }
     if ((flag.progress ?? 0) < 0)
-      return { label, state: 'red', note: progress + '%', title: label + ' · Red capturing ' + progress + '%' }
-    return { label, state: 'pending', note: 'Neutral', title: label + ' · Neutral' }
+      return { label, task, state: 'red', taskState: 'danger', note: progress + '%', title: label + ' · Red capturing ' + progress + '%' }
+    return { label, task, state: 'pending', taskState: 'pending', note: 'Neutral', title: label + ' · Neutral' }
   })
   return {
     tone: winner === 1 ? 'rose' : winner === 0 ? 'green' : 'teal',
@@ -124,7 +125,7 @@ function lightObjective(g) {
       const gate = g.gates[id] ?? {}
       const state = g.outing === id ? 'active' : gate.visited ? 'done' : gate.scouted ? 'active' : 'pending'
       const note = g.outing === id ? 'Exploring' : gate.visited ? 'Visited' : gate.scouted ? 'Scouted' : 'Unscouted'
-      return { label, state, note, title: label + ' road · ' + note }
+      return { label, task: label + ' road', state, note, title: label + ' road · ' + note }
     })
     return {
       tone: 'jade',
@@ -147,6 +148,7 @@ function lightObjective(g) {
       status: allStruck ? 'Pins struck' : 'Pin ' + 'ABC'[wave],
       marks: pins.map((left, i) => ({
         label: 'ABC'[i],
+        task: 'Strike pin ' + 'ABC'[i],
         state: left === 0 ? 'done' : i === wave ? 'active' : 'pending',
         note: left === 0 ? 'Struck' : left + ' hit' + (left === 1 ? '' : 's'),
         title: 'Pin ' + 'ABC'[i] + ' · ' + (left === 0 ? 'Struck' : left + ' remaining'),
@@ -159,13 +161,14 @@ function lightObjective(g) {
     const marks = l.sites.map((site, index) => {
       const label = site.name ?? 'ABC'[index] ?? String(index + 1)
       const progress = Math.round(Math.abs(site.progress ?? 0) * 100 / Math.max(1, capture))
+      const task = 'Raise barricade ' + label
       if (site.powered)
-        return { label, state: 'done', note: 'Up', title: label + ' · Barricade raised' }
+        return { label, task, state: 'done', note: 'Up', title: label + ' · Barricade raised' }
       if ((site.progress ?? 0) > 0)
-        return { label, state: 'active', note: progress + '%', title: label + ' · Teal capturing ' + progress + '%' }
+        return { label, task, state: 'active', note: progress + '%', title: label + ' · Teal capturing ' + progress + '%' }
       if ((site.progress ?? 0) < 0)
-        return { label, state: 'danger', note: progress + '%', title: label + ' · Red capturing ' + progress + '%' }
-      return { label, state: 'pending', note: 'Down', title: label + ' · Barricade down' }
+        return { label, task, state: 'danger', note: progress + '%', title: label + ' · Red capturing ' + progress + '%' }
+      return { label, task, state: 'pending', note: 'Down', title: label + ' · Barricade down' }
     })
     return {
       tone: powered === 3 ? 'jade' : 'gold',
@@ -184,6 +187,7 @@ function lightObjective(g) {
     const percent = Math.round(Math.abs(progress) * 100 / Math.max(1, capture))
     const flag = site ? {
       label: site.name ?? 'Ferry',
+      task: 'Hold the ferry flag',
       state: powered ? 'done' : progress < 0 ? 'danger' : 'active',
       note: powered ? 'Held' : !progress ? 'Neutral' : percent + '%',
       title: (site.name ?? 'Ferry') + ' · ' + (powered ? 'Held' : progress < 0 ? 'Red capturing ' + percent + '%' : progress > 0 ? 'Teal capturing ' + percent + '%' : 'Neutral'),
@@ -251,4 +255,67 @@ export function objectiveFor(g) {
   return defenseObjective(g, {
     title: 'Defend the keep', detail: objectives.forest, icon: 'shield', tone: 'jade',
   })
+}
+
+function checklistState(state) {
+  if (state === 'done' || state === 'teal' || state === 'green') return 'done'
+  if (state === 'danger' || state === 'red') return 'danger'
+  if (state === 'active') return 'active'
+  return 'pending'
+}
+
+function waveChecklist(g, meter) {
+  const total = Math.max(1, meter.max)
+  const endless = meter.label === 'Waves this cycle'
+  const index = Math.max(0, Math.floor(Number(g.wave) || 0))
+  const base = endless ? Math.floor(index / total) * total : 0
+  const current = endless ? index % total : Math.min(total - 1, index)
+  return Array.from({ length: total }, (_, i) => {
+    const state = i < current ? 'done' : i === current ? 'active' : 'pending'
+    const note = state === 'done' ? 'Cleared' : state === 'active' ? (g.phase === 'play' ? 'In progress' : 'Next') : ''
+    return { label: 'Wave ' + (base + i + 1), state, note }
+  })
+}
+
+// Compact bottom-corner checklist: every objective becomes a short set of
+// trackable tasks with live checked/current/pending states.
+export function objectiveHudFor(g) {
+  const view = objectiveFor(g)
+  if (!view) return null
+  const items = []
+  if (view.marks?.length) {
+    for (const mark of view.marks) items.push({
+      label: mark.task ?? mark.label,
+      state: checklistState(mark.taskState ?? mark.state),
+      note: mark.note,
+      title: mark.title,
+    })
+  }
+  if (view.steps?.length) {
+    for (const step of view.steps) items.push({
+      label: step.label,
+      state: checklistState(step.state),
+      note: step.note,
+    })
+  }
+  let meter = view.meter ?? null
+  if (!items.length && meter) {
+    for (const item of waveChecklist(g, meter)) items.push(item)
+    meter = null
+  }
+  if (!items.length) items.push({
+    label: view.title,
+    state: view.status === 'Secured' ? 'done' : 'active',
+    note: view.status ?? '',
+  })
+  return {
+    tone: view.tone ?? 'gold',
+    icon: view.icon ?? 'flag',
+    title: view.title,
+    detail: view.detail,
+    status: view.status,
+    items,
+    meter,
+    scores: view.scores ?? null,
+  }
 }

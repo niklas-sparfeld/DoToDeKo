@@ -18,6 +18,7 @@ import { itemAt } from './inventory.js'
 import { characterKind, characterTitle, roleGlyphMarkup } from './roster.js'
 import { pingColor } from './ping.js'
 import { respawnTicks, target as campTarget } from './camp-map.js'
+import { createObjectiveHud } from './objective-hud.js'
 
 const $ = (id) => document.getElementById(id)
 
@@ -27,6 +28,7 @@ export const actionKeys = 'qwer'
 export function createHud(app, { send, toast, help, draft, drafting, openDraft, togglePing, itemDrag }) {
   const ended = () => app.g.phase === 'lost'
   const touchUi = () => matchMedia('(hover: none), (pointer: coarse)').matches
+  const objectiveHud = createObjectiveHud(app)
   $('ping').onclick = () => togglePing?.()
   $('enemyClose').onclick = () => {
     app.enemyId = null
@@ -479,6 +481,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   function update() {
     if (!app.g) return
     const g = app.g, hero = app.hero, online = app.online
+    objectiveHud.update()
     const ranger = g.hero.type === 'ranger'
     if (ranger || ended()) app.enemyId = null
     if (app.enemyId != null && !g.units.some((u) => u.id === app.enemyId && u.hp > 0)) app.enemyId = null

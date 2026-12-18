@@ -148,19 +148,22 @@
     </section>
     <div id="tooltip" hidden></div>
   </div>
-  <section class="panel overview">
-    <div id="area">Mosswood Pass</div>
-    <canvas id="route" width="480" height="50" hidden aria-label="Drag to pan across the journey" title="Drag to pan across the journey"></canvas>
-    <canvas id="mini" width="480" height="240" aria-label="Local map around you · drag to pan, scroll to zoom, middle-drag to rotate" title="Drag to look around · Scroll to zoom · Middle-drag to rotate and tilt · Double-click to reset"></canvas>
-    <small id="miniLegend" hidden><i class="you"></i>Teammates <i class="foe"></i>Spotted <b class="lost">?</b> Lost <b class="dead">×</b> Fallen</small>
-    <button id="ping" type="button" aria-keyshortcuts="Alt+F" aria-label="Ping a location for your team" title="Ping a location for your team · Alt+F then click the map">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M5 3h2v18H5z" fill="#ffe6a3" />
-        <path d="M8 4l11 3-11 4z" fill="currentColor" stroke="#102028" stroke-width="1.5" stroke-linejoin="round" />
-      </svg>
-      <span>Ping</span><kbd>Alt+F</kbd>
-    </button>
-  </section>
+  <div class="hud-right">
+    <section id="objectiveChecklist" class="panel objective-checklist" aria-label="Objective checklist" hidden></section>
+    <section class="panel overview">
+      <div id="area">Mosswood Pass</div>
+      <canvas id="route" width="480" height="50" hidden aria-label="Drag to pan across the journey" title="Drag to pan across the journey"></canvas>
+      <canvas id="mini" width="480" height="240" aria-label="Local map around you · drag to pan, scroll to zoom, middle-drag to rotate" title="Drag to look around · Scroll to zoom · Middle-drag to rotate and tilt · Double-click to reset"></canvas>
+      <small id="miniLegend" hidden><i class="you"></i>Teammates <i class="foe"></i>Spotted <b class="lost">?</b> Lost <b class="dead">×</b> Fallen</small>
+      <button id="ping" type="button" aria-keyshortcuts="Alt+F" aria-label="Ping a location for your team" title="Ping a location for your team · Alt+F then click the map">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 3h2v18H5z" fill="#ffe6a3" />
+          <path d="M8 4l11 3-11 4z" fill="currentColor" stroke="#102028" stroke-width="1.5" stroke-linejoin="round" />
+        </svg>
+        <span>Ping</span><kbd>Alt+F</kbd>
+      </button>
+    </section>
+  </div>
   <div class="panel" id="toast" hidden></div>
   <div id="paused" hidden><strong>Paused</strong><small>Game frozen for everyone · Open Menu to resume</small></div>
   <dialog>

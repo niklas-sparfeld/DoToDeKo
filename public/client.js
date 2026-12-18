@@ -135,6 +135,7 @@ function clearRunState() {
   $('campCard').hidden = true
   $('fullscreen').hidden = true
   $('objectives').hidden = true
+  $('objectiveChecklist').hidden = true
   $('miniLegend').hidden = true
   for (const id of ['deploy', 'journal', 'menu', 'roads']) {
     const dialog = $(id)

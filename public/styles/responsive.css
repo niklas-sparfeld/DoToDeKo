@@ -9,6 +9,18 @@
 }
 @media (max-width: 900px), (max-height: 490px) {
   :root { --hud-top: calc(72px + var(--safe-top)); }
+  .objective-checklist { width: min(236px, 44vw); padding: 8px 9px 9px; }
+  .checklist-title { font-size: 13px; }
+  .checklist-icon { width: 26px; height: 26px; }
+  .checklist-icon svg { width: 16px; height: 16px; }
+}
+@media (max-width: 650px) {
+  .objective-checklist { width: min(46vw, 190px); padding: 7px 8px 8px; border-left-width: 3px; }
+  .checklist-icon { display: none; }
+  .checklist-title { font-size: 12px; }
+  .checklist-item { font-size: 10px; gap: 4px; }
+  .checklist-note { font-size: 8px; }
+  .checklist-status { font-size: 9px; }
 }
 @media (max-width: 650px) {
   :root {
@@ -29,7 +41,7 @@ input, textarea, select {
 header {
   inset: calc(var(--edge) + var(--safe-top)) calc(var(--edge) + var(--safe-right)) auto calc(var(--edge) + var(--safe-left));
 }
-.overview {
+.hud-right {
   right: calc(var(--edge) + var(--safe-right));
   bottom: calc(var(--edge) + var(--safe-bottom));
 }
@@ -339,13 +351,15 @@ dialog { max-height: min(92dvh, calc(var(--app-height, 100dvh) - 12px)); }
 /* Timberwatch: drop Journey-only chrome and keep touch controls inside safe areas. */
 @media (pointer: coarse), (max-width: 700px) {
   body:has(#camp:not([hidden])) .resources { display: none; }
+  body:has(#camp:not([hidden])) .hud-right {
+    bottom: calc(var(--edge) + var(--safe-bottom) + 64px);
+  }
+  body:has(#camp:not([hidden])) .objective-checklist { display: none !important; }
   body:has(#camp:not([hidden])) .overview {
     padding: 0;
     border: 0;
     background: none;
     box-shadow: none;
-    right: calc(var(--edge) + var(--safe-right));
-    bottom: calc(var(--edge) + var(--safe-bottom) + 64px);
   }
   body:has(#camp:not([hidden])) .overview :is(#area, #route, #mini, #miniLegend) {
     display: none !important;

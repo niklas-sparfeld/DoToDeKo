@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh } from './public/game.js'
 import { reach } from './tests/journey.mjs'
-import { objectiveFor, objectives } from './public/objectives.js'
+import { objectiveFor, objectiveHudFor, objectives } from './public/objectives.js'
 
 test('early Journey obligations show the area goal and wave progress', () => {
   const g = fresh('journey', 1, 7)
@@ -166,4 +166,92 @@ test('Last Light goals follow winches, barricades, the ferry, the crank and the 
   assert.equal(view.status, 'Exploring')
   assert.equal(view.marks[1].state, 'active')
   assert.equal(view.marks[1].note, 'Exploring')
+})
+
+test('HUD checklist turns defense waves into checked tasks', () => {
+  const g = fresh('journey', 1, 7)
+  let hud = objectiveHudFor(g)
+  assert.equal(hud.title, 'Hold the Ravine')
+  assert.deepEqual(hud.items, [
+    { label: 'Wave 1', state: 'active', note: 'Next' },
+    { label: 'Wave 2', state: 'pending', note: '' },
+    { label: 'Wave 3', state: 'pending', note: '' },
+    { label: 'Wave 4', state: 'pending', note: '' },
+  ])
+  assert.equal(hud.meter, null)
+
+  g.wave = 1
+  g.phase = 'play'
+  hud = objectiveHudFor(g)
+  assert.deepEqual(hud.items.map(i => [i.label, i.state, i.note]), [
+    ['Wave 1', 'done', 'Cleared'],
+    ['Wave 2', 'active', 'In progress'],
+    ['Wave 3', 'pending', ''],
+    ['Wave 4', 'pending', ''],
+  ])
+
+  const endless = fresh('forest', 1, 7)
+  endless.wave = 6
+  hud = objectiveHudFor(endless)
+  assert.deepEqual(hud.items.map(i => [i.label, i.state]), [
+    ['Wave 5', 'done'],
+    ['Wave 6', 'done'],
+    ['Wave 7', 'active'],
+    ['Wave 8', 'pending'],
+  ])
+})
+
+test('HUD checklist uses flag, barricade, pin and lane tasks', () => {
+  const camp = fresh('camp', 1, 7)
+  camp.phase = 'play'
+  camp.camp.score = [120, 60]
+  Object.assign(camp.camp.flags[0], { progress: 60, inside: [0, 0] })
+  Object.assign(camp.camp.flags[1], { progress: -30, inside: [0, 0] })
+  Object.assign(camp.camp.flags[2], { progress: 10, inside: [0, 0] })
+  let hud = objectiveHudFor(camp)
+  assert.deepEqual(hud.items.map(i => [i.label, i.state, i.note]), [
+    ['Capture flag A', 'done', 'Teal'],
+    ['Capture flag B', 'danger', '50%'],
+    ['Capture flag C', 'active', '17%'],
+  ])
+  assert.equal(hud.scores.length, 2)
+  assert.equal(hud.scores[0].value, 6)
+
+  const ruins = fresh('ruins', 1, 7)
+  hud = objectiveHudFor(ruins)
+  assert.deepEqual(hud.items.map(i => [i.label, i.state, i.note]), [
+    ['Break the red towers', 'active', '2 left'],
+    ['Destroy the red nexus', 'pending', ''],
+  ])
+
+  const yard = reach(7)
+  Object.assign(yard.light.sites[0], { powered: true, progress: 60 })
+  Object.assign(yard.light.sites[1], { powered: false, progress: 30 })
+  Object.assign(yard.light.sites[2], { powered: false, progress: -30 })
+  hud = objectiveHudFor(yard)
+  assert.deepEqual(hud.items.map(i => [i.label, i.state, i.note]), [
+    ['Raise barricade A', 'done', 'Up'],
+    ['Raise barricade B', 'active', '50%'],
+    ['Raise barricade C', 'danger', '50%'],
+  ])
+  assert.deepEqual(hud.meter, { label: 'Waves cleared', value: 0, max: 4 })
+
+  const blind = reach(10)
+  blind.wave = 1
+  blind.light.pins = [0, 1, 3]
+  hud = objectiveHudFor(blind)
+  assert.deepEqual(hud.items.map(i => [i.label, i.state, i.note]), [
+    ['Strike pin A', 'done', 'Struck'],
+    ['Strike pin B', 'active', '1 hit'],
+    ['Strike pin C', 'pending', '3 hits'],
+  ])
+
+  const ferry = reach(8)
+  Object.assign(ferry.light.sites[0], { progress: 60, powered: true })
+  hud = objectiveHudFor(ferry)
+  assert.deepEqual(hud.items.map(i => [i.label, i.state, i.note]), [
+    ['Hold the ferry flag', 'done', 'Held'],
+    ['Break the red towers', 'active', '2 left'],
+    ['Destroy the red nexus', 'pending', ''],
+  ])
 })
