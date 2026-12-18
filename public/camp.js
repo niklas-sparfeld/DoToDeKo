@@ -2,6 +2,7 @@ import { moveBody, topAt } from './voxel-world.js'
 import { botMove, botSkills } from './camp-ai.js'
 import { cell, worldCell } from './world.js'
 import { creditKill } from './stats.js'
+import { pushNotice } from './notices.js'
 import { vulnFactor } from './combat.js'
 import {
   flags, flagOwner, contested, radius, target, capture, respawnTicks, rifleRadius,
@@ -141,7 +142,12 @@ function shoot(g, fighters, f) {
   if (!hit.target.hp) {
     hit.target.respawn = respawnTicks
     c.deaths.push({ a: hit.target.a, b: hit.target.b, team: hit.target.team, slot: hit.target.slot, time: c.time })
-    if (f.player) creditKill(g, hit.target, { player: f.player, source: 'self', heroVictim: true })
+    if (f.player) creditKill(g, hit.target, { player: f.player, source: 'rifle', heroVictim: true, zone: hit.zone })
+    else if (hit.target.player) pushNotice(g, {
+      kind: 'kill', source: 'rifle', team: f.team ? 1 : 0, player: 0,
+      actor: (f.team ? 'Red' : 'Teal') + ' Rifleman',
+      victimPlayer: hit.target.player, victim: 'Rifleman', zone: hit.zone,
+    })
   }
 }
 
@@ -176,7 +182,7 @@ export function stepRifles(g) {
     if (!hit) continue
     const dealt = Math.max(1, Math.round(zoneDamage(hit.zone, RIFLE.body) * vulnFactor(hit.target)))
     hit.target.hp = Math.max(0, hit.target.hp - dealt)
-    if (!hit.target.hp) hit.target.killedBy = { player: f.player, source: 'self' }
+    if (!hit.target.hp) hit.target.killedBy = { player: f.player, source: 'rifle', zone: hit.zone }
   }
   for (const u of red) {
     if (!u.hp || u.stun > 0 || g.phase !== 'play') continue
@@ -196,7 +202,13 @@ export function stepRifles(g) {
     if (!hit) continue
     const dealt = Math.max(1, Math.round(zoneDamage(hit.zone, RIFLE.botBody) * vulnFactor(hit.target)))
     hit.target.hp = Math.max(0, hit.target.hp - dealt)
-    if (!hit.target.hp) hit.target.respawn = respawnTicks
+    if (!hit.target.hp) {
+      hit.target.respawn = respawnTicks
+      if (hit.target.player) pushNotice(g, {
+        kind: 'kill', source: 'rifle', team: 1, player: 0, actor: 'Red Rifleman',
+        victimPlayer: hit.target.player, victim: 'Rifleman', zone: hit.zone,
+      })
+    }
   }
 }
 
@@ -281,8 +293,10 @@ export function stepCamp(g) {
     for (const f of fighters)
       if (f.type === 'ranger' && f.hp && Math.hypot(f.a - flag.a, f.b - flag.b) <= radius) flag.inside[f.team]++
     const lead = flag.inside[0] - flag.inside[1]
+    const before = flagOwner(flag)
     flag.progress = Math.max(-capture, Math.min(capture, flag.progress + Math.sign(lead)))
     const owner = flagOwner(flag)
+    if (owner !== null && owner !== before) pushNotice(g, { kind: 'flag', team: owner, flag: flag.id })
     if (owner !== null && !contested(flag)) c.score[owner]++
   }
   // Red can also win by taking the whole field, even on a tied score.

@@ -5,6 +5,7 @@ import { W, cell, position } from './world.js'
 import { slowFactor, vulnFactor, absorb } from './combat.js'
 import { halt } from './units.js'
 import { creditKill } from './stats.js'
+import { pushNotice } from './notices.js'
 import { spawnChampion, controlChampion, grantChampionXp } from './ai.js'
 
 function fighter(g, a, b, hp, type = 'raider') {
@@ -72,6 +73,7 @@ export function cleanLane(g) {
         if (champion && Math.hypot(champion.a - a, champion.b - b) <= reach)
           grantChampionXp(g, enemy(u).xp ?? 0)
       }
+      if (u.structure) pushNotice(g, { kind: 'structure', team: side === g.units ? 1 : 0, structure: u.structure })
       if (u.structure === 'Nexus') {
         if (side === g.units) g.cleared = true
         else g.phase = 'lost'

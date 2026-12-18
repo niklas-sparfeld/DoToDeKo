@@ -1,4 +1,5 @@
-import { rules, enemy, worldNumber } from './config.js'
+import { rules, enemy, ranger, worldNumber } from './config.js'
+import { pushNotice } from './notices.js'
 
 // Per-player, per-world combat tallies. Journey frontiers and endless wave
 // cycles are separate worlds; other practice runs play in world 1.
@@ -20,6 +21,41 @@ export function killStatsFor(g, player, world = worldNumber(g)) {
 
 // Credit a killing blow to the player or their tower. Victim role defaults to
 // the catalog's heroFinish flag; Timberwatch passes heroVictim for riflemen.
+function victimLabel(g, victim) {
+  if (victim.type === 'ranger') return (victim.team === 1 ? 'Red' : 'Teal') + ' Rifleman'
+  if (victim.task === 'bearer' && g.light) return 'Red Rifleman'
+  return enemy(victim).name ?? victim.type ?? 'enemy'
+}
+
+function killNotice(g, victim, killer, player, hero) {
+  const source = killer.source === 'tower' ? 'tower'
+    : killer.source === 'rifle' ? 'rifle'
+      : killer.source === 'mine' ? 'mine' : 'hero'
+  const rangerKill = victim.type === 'ranger' || victim.task === 'bearer' && !!g.light
+  const elite = hero && !rangerKill
+  if (source === 'tower' && !elite) return
+  const member = g.party?.find(h => h.player === player)
+  let actor
+  if (source === 'rifle') actor = ranger.name
+  else if (source === 'mine') actor = 'Trip Mine'
+  else if (source === 'tower') actor = 'Tower'
+  else if (Number.isInteger(member?.type) && member.type >= 0)
+    actor = rules.loadouts.heroes[member.type]?.name ?? 'Hero'
+  else actor = member?.type === -1 ? rules.loadouts.builder?.name ?? 'Builder' : 'Hero'
+  pushNotice(g, {
+    kind: 'kill',
+    source,
+    team: member?.team === 1 ? 1 : 0,
+    player,
+    actor,
+    victim: victimLabel(g, victim),
+    elite,
+    ...(killer.zone ? { zone: killer.zone } : {}),
+  })
+}
+
+// Credit a killing blow to the player or their tower. Victim role defaults to
+// the catalog's heroFinish flag; Timberwatch passes heroVictim for riflemen.
 export function creditKill(g, victim, killer) {
   if (!victim || victim.structure || !killer) return false
   const player = killer.player
@@ -34,6 +70,7 @@ export function creditKill(g, victim, killer) {
   const byPlayer = g.playerStats[world] ??= {}
   const stats = byPlayer[player] ??= emptyKillStats()
   stats[key] = (Number.isInteger(stats[key]) && stats[key] >= 0 ? stats[key] : 0) + 1
+  killNotice(g, victim, killer, player, hero)
   return true
 }
 

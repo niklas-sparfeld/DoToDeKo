@@ -4,6 +4,7 @@ import { cell, position, x, y, yardFlags, sectorEnd } from './world.js'
 import { radius, capture } from './camp-map.js'
 import { station, halt } from './units.js'
 import { slowFactor } from './combat.js'
+import { pushNotice } from './notices.js'
 import { routeFor, walkRoute, closestGround } from './pathing.js'
 
 export const flagBattle = g => g.light?.location === 'yard' || g.light?.location === 'ferry'
@@ -92,8 +93,11 @@ export function captureLight(g) {
     const teal = g.party.filter(h => h.active && !h.respawn && (!flagBattle(g) || h.type === 'ranger') && inside(h)).length
     s.inside = [teal, red]
     if (g.depth === 7 && !g.wave && g.phase === 'plan' && !s.powered && l.sites.some(f => f.powered)) continue
+    const before = s.progress
     s.progress = Math.max(-capture, Math.min(capture, s.progress + Math.sign(teal - red)))
     s.powered = !red && s.progress === capture
+    if (s.progress === capture && before < capture) pushNotice(g, { kind: 'flag', team: 0, flag: s.name })
+    else if (s.progress === -capture && before > -capture) pushNotice(g, { kind: 'flag', team: 1, flag: s.name })
   }
   if (g.depth === 7 && g.routeVersion) {
     const key = l.sites.filter(s => s.powered).map(s => s.name).join('')

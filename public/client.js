@@ -21,6 +21,7 @@ import { createLobby } from './lobby.js'
 import { createOverview } from './overview.js'
 import { createRoom } from './room.js'
 import { createItemDrag } from './item-drag.js'
+import { createNoticeFeed } from './notice-feed.js'
 
 const assets = new URL(import.meta.url).searchParams.get('v')
 const $ = (id) => document.getElementById(id)
@@ -51,6 +52,7 @@ let lobby = null
 let room = null
 let overview = null
 let defeat = null
+let notices = null
 let timer
 function toast(msg) {
   clearTimeout(timer)
@@ -102,6 +104,7 @@ function clearRunState() {
   resetView()
   resetMinimapView(app.miniView)
   defeat?.reset()
+  notices?.reset()
   app.g = undefined
   app.hero = false
   app.seat = undefined
@@ -381,6 +384,7 @@ function handleSnapshot(snapshot) {
   if (snapshot.camp || previous?.camp || mine?.type === 'ranger' || previous?.hero.type === 'ranger') {
     if (!!previous?.camp !== !!snapshot.camp) resetView()
     app.g = snapshot
+    notices.update()
     camp.update()
     overview?.update()
     if (mine?.type === 'ranger' || (snapshot.camp && snapshot.camp.winner !== null)) {
@@ -471,6 +475,7 @@ function handleSnapshot(snapshot) {
     }
   }
   app.g = snapshot
+  notices.update()
   if (centerOnJoin) {
     if (app.g.hero.active) recenter()
     centerOnJoin = false
@@ -515,6 +520,7 @@ const net = createNet(app, {
   toast,
 }, assets, () => profile.nickname())
 overview = createOverview(app, toast)
+notices = createNoticeFeed(app)
 room = createRoom(app, { send: net.send, onLeave: openRuns })
 const journal = createJournal(app, view, focus, net.send, toast)
 const { draft, drafting, openDraft } = createDraft(app, { send: net.send })

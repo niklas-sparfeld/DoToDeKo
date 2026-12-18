@@ -11,6 +11,7 @@ import { pointOpen } from './navigation.js'
 import { halt, clearStatus, clearBuffs, retreatHero } from './units.js'
 import { worldNumber, normalizePlayerStats } from './stats.js'
 import { validPing } from './ping.js'
+import { ensureNotices } from './notices.js'
 import { characterAvailable, heroesAvailable } from './expedition.js'
 
 export const modes = ['journey', 'ravine', 'forest', 'ruins', 'camp']
@@ -94,6 +95,10 @@ function validCamp(c) {
   return true
 }
 
+function validNotices(list) {
+  return list === undefined || Array.isArray(list) && list.every(isRecord)
+}
+
 function storedGame(state) {
   if (!isRecord(state) || !modes.includes(state.mode)) return false
   if (!Number.isInteger(state.seed) || state.seed < 0 || state.seed > 0xffffffff) return false
@@ -117,6 +122,8 @@ function storedGame(state) {
   if (!Array.isArray(state.shots) || !state.shots.every(validShot)) return false
   if (state.pings !== undefined &&
       (!Array.isArray(state.pings) || !state.pings.every(p => validPing(p, state)))) return false
+  if (!validNotices(state.notices)) return false
+  if (state.noticeSerial !== undefined && (!Number.isInteger(state.noticeSerial) || state.noticeSerial < 0)) return false
   if (!Array.isArray(state.next) || state.next.length !== tiles ||
       !state.next.every(v => Number.isInteger(v) && v >= -1 && v < tiles)) return false
   if (!validCamp(state.camp)) return false
@@ -332,6 +339,7 @@ function restoreWorld(saved) {
   if (legacyLoot) migrateLegacyLoot(world)
   if (heroesAvailable(world)) meetHeroes(world)
   world.playerStats = normalizePlayerStats(world.playerStats)
+  ensureNotices(world)
   if (world.light?.location === 'yard') syncYardRoute(world)
   else if (!world.camp) world.next = routeFor(world, world.towers, sectorEnd(world))
   if (!world.camp) restoreWalkers(world)
@@ -402,6 +410,8 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
     next: Array(W * H).fill(-1),
     shots: [],
     pings: [],
+    notices: [],
+    noticeSerial: 0,
     groundItems: [],
     itemSerial: 0,
   }
@@ -545,6 +555,7 @@ export function restoreCheckpoint(g) {
   normalizeGroundItems(restored)
   if (legacyLoot) migrateLegacyLoot(restored)
   if (heroesAvailable(restored)) meetHeroes(restored)
+  ensureNotices(restored)
   install(g, restored)
 }
 

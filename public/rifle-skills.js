@@ -1,5 +1,6 @@
 import { damage } from './combat.js'
 import { creditKill } from './stats.js'
+import { pushNotice } from './notices.js'
 import { H, cell, position, fieldCell, worldCell, elevationAt, sectorStart, sectorEnd } from './world.js'
 import { walkRoute, stepLength, closestGround } from './pathing.js'
 import { slide, pointOpen } from './navigation.js'
@@ -315,14 +316,18 @@ function applyCampMine(g, mine, target, fighters) {
   if (!target.hp) {
     target.respawn = respawnTicks
     g.camp.deaths.push({ a: target.a, b: target.b, team: target.team, slot: target.slot, time: g.camp.time })
-    if (mine.player) creditKill(g, target, { player: mine.player, source: 'self', heroVictim: true })
+    if (mine.player) creditKill(g, target, { player: mine.player, source: 'mine', heroVictim: true })
+    else if (target.player) pushNotice(g, {
+      kind: 'kill', source: 'mine', team: mine.team ? 1 : 0, player: 0,
+      actor: (mine.team ? 'Red' : 'Teal') + ' Trip Mine', victimPlayer: target.player, victim: 'Rifleman',
+    })
     return
   }
   pushFighter(g, target, target.a - mine.a, target.b - mine.b, MINE.push)
 }
 
 function applyMixedMine(g, mine, u) {
-  const killer = mine.player ? { player: mine.player, source: 'self' } : undefined
+  const killer = mine.player ? { player: mine.player, source: 'mine' } : undefined
   damage(u, { attack: MINE.damage }, undefined, undefined, killer)
   if (!(u.hp > 0)) return
   const p = unitPos(u, g)
