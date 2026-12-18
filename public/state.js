@@ -501,7 +501,16 @@ export function depart(g, player) {
   g.party = g.party.filter(p => p.player !== player)
 }
 
-export const buildingCap = g => rules.wave.maxBuildings * worldNumber(g)
+// Each world adds its configured slot budget when revealed. Worlds beyond the
+// configured Journey list (later endless cycles) repeat the final entry.
+export const buildingCap = g => {
+  const slots = rules.wave.buildingSlots
+  const world = worldNumber(g)
+  let cap = 0
+  for (let i = 0; i < Math.min(world, slots.length); i++) cap += slots[i]
+  if (world > slots.length) cap += (world - slots.length) * slots.at(-1)
+  return cap
+}
 // Older callers asked for the per-wave placement allowance; slots replaced it.
 export const allowance = buildingCap
 export const buildTime = g => Math.max(5, Math.round(rules.wave.buildTicks / (1 + buffTotal(g, 'build') * 0.5)))

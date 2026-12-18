@@ -69,7 +69,7 @@ export function validate(config) {
     )
   })
   check('wave', wave, {
-    maxBuildings: positive,
+    buildingSlots: (v) => list(v, 32) && v.length >= 10 && v.every(int) && v[0] > 0,
     buildTicks: positive,
     countdown: positive,
     buildRange: number(1, 100),

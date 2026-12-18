@@ -60,7 +60,11 @@ test('reject invalid stats, fields, references and overlapping tiles before inst
     (c) => (c.wave.lane.guardMax = 0),
     (c) => (c.wave.enemies.raider.xp = -1),
     (c) => (c.wave.lane.goldBudget = 0),
-    (c) => (c.wave.maxBuildings = 0),
+    (c) => (c.wave.buildingSlots = []),
+    (c) => (c.wave.buildingSlots = c.wave.buildingSlots.slice(0, 9)),
+    (c) => (c.wave.buildingSlots[0] = 0),
+    (c) => (c.wave.buildingSlots[1] = -1),
+    (c) => (c.wave.buildingSlots[1] = 1.5),
     (c) => (c.wave.lane.overGoldScale = 1),
     (c) => (c.wave.lane.minGoldScale = 0),
     (c) => (c.loadouts.heroes[0].growth.hp = -1),
@@ -146,10 +150,10 @@ test('seeded worlds keep stable wave decks with single-type variants and a next-
   nextWorld.frontier = 2
   assert.notDeepEqual(waves(nextWorld), waves(fresh('journey', 1, 42)))
 })
-test('maxBuildings caps standing personal buildings and sales free a slot', () => {
+test('buildingSlots caps standing personal buildings and sales free a slot', () => {
   const original = rules,
     c = structuredClone(original)
-  c.wave.maxBuildings = 1
+  c.wave.buildingSlots = [1, ...Array(9).fill(0)]
   validate(c)
   try {
     configure(c)

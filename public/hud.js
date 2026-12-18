@@ -321,7 +321,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     $('builds').hidden = h.type !== -1 || ended()
     $('charges').textContent = built + '/' + maxBuildings
     $('builds').title = 'Personal building slots · ' + built + '/' + maxBuildings +
-      ' used · unused slots carry over · selling returns the slot to its owner'
+      ' used · new slots arrive as worlds are revealed · selling returns the slot to its owner'
     const maxHp = heroStats(h).hp
     const hp = h.active ? Math.max(0, Math.min(maxHp, h.hp ?? 0)) : 0
     const hpPercent = maxHp ? Math.round((hp / maxHp) * 100) : 0

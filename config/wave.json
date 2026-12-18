@@ -1,5 +1,5 @@
 {
-  "maxBuildings":10,"buildTicks":40,"buildRange":7,"countdown":300,
+  "buildingSlots":[10,2,2,0,0,2,2,0,2,2],"buildTicks":40,"buildRange":7,"countdown":300,
   "gold":80,"hearts":5,"refund":0.5,"respawn":100,
   "turnPause":12,
   "difficulties":{

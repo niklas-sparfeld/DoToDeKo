@@ -157,19 +157,27 @@ test('countdowns always advance without deployed players or discovery', () => {
   assert.ok(g.units.length > 0)
 })
 
-test('building slots are personal and grow with Journey frontiers and endless cycles', () => {
+test('building slots are personal and follow configured per-world additions', () => {
+  const slots = rules.wave.buildingSlots
+  const capAt = (world) => {
+    let cap = 0
+    for (let i = 0; i < world; i++) cap += slots[Math.min(i, slots.length - 1)]
+    return cap
+  }
   const g = fresh('forest', 1, 6)
   assert.equal(act(g, { kind: 'deploy', type: -1 }, 1), undefined)
-  assert.equal(buildingCap(g), rules.wave.maxBuildings)
+  assert.equal(buildingCap(g), capAt(1))
   assert.equal(act(g, { kind: 'deploy', type: -1 }, 2), undefined)
-  assert.equal(buildingCap(g), rules.wave.maxBuildings)
+  assert.equal(buildingCap(g), capAt(1))
   g.wave = rules.wave.forest.length
-  assert.equal(buildingCap(g), rules.wave.maxBuildings * 2)
+  assert.equal(buildingCap(g), capAt(2))
   const journey = fresh('journey', 1, 6)
   assert.equal(act(journey, { kind: 'deploy', type: -1 }, 1), undefined)
-  assert.equal(buildingCap(journey), rules.wave.maxBuildings)
+  assert.equal(buildingCap(journey), capAt(1))
   journey.frontier = 3
-  assert.equal(buildingCap(journey), rules.wave.maxBuildings * 3)
+  assert.equal(buildingCap(journey), capAt(3))
+  journey.frontier = 7
+  assert.equal(buildingCap(journey), capAt(7))
 })
 
 test('one builder can upgrade and sell a mixed selection from across the map', () => {
