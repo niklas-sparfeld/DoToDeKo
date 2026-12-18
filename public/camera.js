@@ -9,12 +9,12 @@ export const half = 24,
   width = (W + H) * half,
   height = width / 2
 export const pixels = half * Math.SQRT2
-// Zooming out below the full-map fit enters the voxel overview. The map and
-// the tactical details fade gradually over a wide zoom range around the fit.
+// Fade thresholds are multiples of the viewport-dependent tactical fit.
+// Keep the starting zoom (2) fully tactical even when the fit reaches 1.
 export const overviewZoomMin = 0.66
-const overviewFade = 2.2
-const markerFade = [2.0, 1.25]
-const labelFade = [1.7, 2.8]
+const overviewFade = 1.65
+const markerFade = [1.55, 1.15]
+const labelFade = [1.3, 1.95]
 const smooth = (t) => {
   const v = Math.max(0, Math.min(1, t))
   return v * v * (3 - 2 * v)

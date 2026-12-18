@@ -235,6 +235,17 @@ test('fit frames every revealed journey sector after rotation', () => {
     }
   }
 })
+test('the starting view stays fully tactical even on large displays', () => {
+  for (const [w, h] of [[390, 844], [1280, 800], [2560, 1440], [3840, 2160]]) {
+    const view = camera(w, h)
+    assert.equal(view.overviewMix(), 0)
+    assert.equal(view.mapMarkerAlpha(), 0)
+    assert.equal(view.tacticalLabelAlpha(), 1)
+    view.zoom(view.tacticalFit() * 1.7)
+    assert.equal(view.overviewMix(), 0)
+    assert.equal(view.mapMarkerAlpha(), 0)
+  }
+})
 test('zooming out gradually fades the map, markers and labels and keeps the overview fit', () => {
   const view = camera(1280, 800)
   view.focus((W - 1) / 2, (H - 1) / 2)
@@ -244,7 +255,7 @@ test('zooming out gradually fades the map, markers and labels and keeps the over
   assert.equal(view.overviewMix(), 0)
   assert.equal(view.mapMarkerAlpha(), 0)
   assert.equal(view.tacticalLabelAlpha(), 1)
-  view.zoom(fit * 1.9)
+  view.zoom(fit * 1.4)
   for (const alpha of [view.overviewMix(), view.mapMarkerAlpha(), view.tacticalLabelAlpha()])
     assert.ok(alpha > 0 && alpha < 1)
   view.zoom(fit * 0.98)
