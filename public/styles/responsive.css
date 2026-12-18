@@ -159,7 +159,7 @@ dialog { max-height: min(92dvh, calc(var(--app-height, 100dvh) - 12px)); }
   button, select, input { touch-action: manipulation; }
   input, select, textarea { font-size: 16px !important; }
   #fullscreen { display: none !important; }
-  :is(#tools, #towers, #actions, #itemActions, #campSkills, #weaponHud, #role, #ping, #chatOpen) kbd {
+  :is(#tools, #towers, #actions, #itemActions, #weaponHud, #role, #ping, #chatOpen) kbd {
     display: none;
   }
   #role {
@@ -204,7 +204,6 @@ dialog { max-height: min(92dvh, calc(var(--app-height, 100dvh) - 12px)); }
   #chatInput { min-height: 40px; }
   #chatForm button { min-height: 40px; }
   .purse small { display: none; }
-  #miniLegend { display: none !important; }
   #tools .skill-slot > button.learn {
     width: 30px;
     height: 30px;
@@ -295,6 +294,7 @@ dialog { max-height: min(92dvh, calc(var(--app-height, 100dvh) - 12px)); }
   #area { display: none; }
   .overview { padding: 6px; }
   #mini, #route { margin-top: 4px; }
+  body:has(#camp:not([hidden])) .overview { --overview-width: min(38vw, 360px, 48vh); }
 }
 
 @media (max-width: 650px) {
@@ -361,7 +361,7 @@ dialog { max-height: min(92dvh, calc(var(--app-height, 100dvh) - 12px)); }
     background: none;
     box-shadow: none;
   }
-  body:has(#camp:not([hidden])) .overview :is(#area, #route, #mini, #miniLegend) {
+  body:has(#camp:not([hidden])) .overview :is(#area, #route, #mini) {
     display: none !important;
   }
   body:has(#camp:not([hidden])) #ping {
@@ -370,7 +370,6 @@ dialog { max-height: min(92dvh, calc(var(--app-height, 100dvh) - 12px)); }
     background: #14273199;
     box-shadow: none;
   }
-  body:has(#camp:not([hidden])) #campSkills kbd,
   body:has(#camp:not([hidden])) #weaponHud kbd,
   body:has(#camp:not([hidden])) #weaponHud strong {
     display: none;
@@ -396,7 +395,6 @@ dialog { max-height: min(92dvh, calc(var(--app-height, 100dvh) - 12px)); }
     right: calc(6% + 86px + var(--safe-right));
     bottom: calc(200px + var(--safe-bottom));
   }
-  #camp.playing #campSkills { bottom: calc(120px + var(--safe-bottom)); }
   #weaponHud {
     right: calc(10px + var(--safe-right));
     bottom: calc(24px + var(--safe-bottom));
@@ -412,7 +410,6 @@ dialog { max-height: min(92dvh, calc(var(--app-height, 100dvh) - 12px)); }
     right: calc(5% + 70px + var(--safe-right));
     bottom: calc(160px + var(--safe-bottom));
   }
-  #camp.playing #campSkills { bottom: calc(92px + var(--safe-bottom)); }
 }
 
 /* Touch drag feedback and keyboard-aware dialog sizing. */

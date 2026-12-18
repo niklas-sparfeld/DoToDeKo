@@ -155,7 +155,6 @@
       <div id="area">Mosswood Pass</div>
       <canvas id="route" width="480" height="50" hidden aria-label="Drag to pan across the journey" title="Drag to pan across the journey"></canvas>
       <canvas id="mini" width="480" height="240" aria-label="Local map around you · drag to pan, scroll to zoom, middle-drag to rotate" title="Drag to look around · Scroll to zoom · Middle-drag to rotate and tilt · Double-click to reset"></canvas>
-      <small id="miniLegend" hidden><i class="you"></i>Teammates <i class="foe"></i>Spotted <b class="lost">?</b> Lost <b class="dead">×</b> Fallen</small>
       <button id="ping" type="button" aria-keyshortcuts="Alt+F" aria-label="Ping a location for your team" title="Ping a location for your team · Alt+F then click the map">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M5 3h2v18H5z" fill="#ffe6a3" />
@@ -383,14 +382,6 @@
     <button id="weaponHud" type="button" title="R · Reload AK-47" aria-label="Reload AK-47">
       <span class="reload-glyph" aria-hidden="true">↻</span><kbd>R</kbd><strong>AK-47</strong><span><b id="ammoCount">30</b><small>/30</small></span><em id="weaponState"></em>
     </button>
-    <div id="campSkills" aria-label="Rifleman skills">
-      <button id="skillMine" type="button" title="Q · Trip Mine — 20 damage and a 2-tile push" aria-label="Trip Mine (Q)">
-        <kbd>Q</kbd><span class="glyph">◉</span><span class="count">2/2</span>
-      </button>
-      <button id="skillFlare" type="button" title="E · Watch Flare — mark enemies for +20% damage" aria-label="Watch Flare (E)">
-        <kbd>E</kbd><span class="glyph">✦</span><span class="count"></span>
-      </button>
-    </div>
   </section>
   <!-- The server injects a versioned import map here. -->
   <script type="module" src="/client.js"></script>

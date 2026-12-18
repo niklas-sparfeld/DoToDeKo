@@ -58,7 +58,8 @@ The flare lands on the first solid surface. Only enemies exposed to the burst re
 
 - Bind **Q** and **E** in first-person play and add both to the browser Keyboard Lock list. Add matching touch buttons beside the existing fire and jump controls. Presses are one-shot commands to the server, not part of the continuous movement/fire input.
 - Skills only run for a living Ranger while the battle is in play. Cooldowns are tick-based and deterministic, like hero skills.
-- The HUD has two buttons matching the hero skill controls: cooldown sweeps, mine charge count and hover tooltips, with keyboard shortcuts Q/E and matching touch buttons. A ground placement/landing preview is left for later polish.
+- The HUD uses the same bottom-left skill slots as hero skills for Trip Mine (Q) and Watch Flare (E), with cooldown sweeps, mine charge count and hover tooltips, plus matching touch buttons. A ground placement/landing preview is left for later polish.
+- The first-person minimap is larger, has no legend and drops the area heading and panel frame; it sits directly in the corner. The minimap still shows teammates, spotted enemies, recent deaths (×) and lost contact (?) at an enemy's last known position.
 - A pan is a small brass pan with a teal collar and a visible armed pulse. The flare has a short warm trail and burst light. Marked targets get a brass beacon over the model, a minimap ring and live minimap tracking.
 
 ## Where it enters

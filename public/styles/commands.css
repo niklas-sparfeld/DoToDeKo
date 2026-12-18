@@ -3,6 +3,9 @@
   grid-template-columns: repeat(4, var(--slot));
   gap: 4px;
 }
+#tools.ranger {
+  grid-template-columns: repeat(2, var(--slot));
+}
 :is(#tools, #towers, #actions) button {
   height: var(--slot);
   position: relative;

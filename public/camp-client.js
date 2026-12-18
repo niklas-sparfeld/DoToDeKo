@@ -1,9 +1,8 @@
 import { capture, radius, flags, flagOwner, contested, eyeOf } from './camp-map.js'
-import { drawCampMinimap, teamColors } from './camp-minimap.js'
+import { drawCampMinimap } from './camp-minimap.js'
 import { pingColor } from './ping.js'
 import { H, WOODS, worldCell } from './world.js'
 import { raycast } from './voxel-world.js'
-import { RIFLE_SKILLS } from './rifle-skills.js'
 import { RIFLE, rifleSpread } from './rifle.js'
 
 const $ = id => document.getElementById(id)
@@ -20,11 +19,10 @@ const lockedKeys = [
 
 export function createCamp(app, send, { toast = () => {} } = {}) {
   const panel = $('camp'), canvas = $('woods'), keys = new Set()
-  const minimap = $('mini'), legend = $('miniLegend'), hitmark = $('hitmark')
+  const minimap = $('mini'), hitmark = $('hitmark')
   const fullButton = $('fullscreen'), pingButton = $('ping'), reticle = $('reticle')
   const pointerHint = $('pointerHint')
   const weaponHud = $('weaponHud')
-  const skillButtons = [$('skillMine'), $('skillFlare')]
   const objectivePanel = $('objectives')
   const markers = flags.map(flag => {
     const marker = document.createElement('div')
@@ -86,39 +84,6 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     if (slot === 0 && !((me.mineCharges ?? 0) > 0)) return
     if (slot === 1 && (me.flareCool ?? 0) > 0) return
     send('rangerSkill', null, { slot, yaw, pitch })
-  }
-  for (const [slot, button] of skillButtons.entries()) {
-    if (button) button.onclick = e => {
-      e.preventDefault()
-      castSkill(slot)
-    }
-  }
-  function updateSkills() {
-    const active = playing() && app.g.phase === 'play'
-    const mine = skillButtons[0], flare = skillButtons[1]
-    if (mine) {
-      const charges = me?.mineCharges ?? 0, cool = me?.mineCool ?? 0
-      const max = RIFLE_SKILLS.mine.charges
-      const cooling = charges < max && cool > 0
-      const sweep = cooling ? (1 - Math.min(1, cool / RIFLE_SKILLS.mine.recharge)) * 360 : 360
-      mine.disabled = !active || charges <= 0
-      mine.classList.toggle('cooling', cooling)
-      mine.style.setProperty('--cool-sweep', sweep.toFixed(1) + 'deg')
-      const count = mine.querySelector('.count')
-      if (count) count.textContent = charges > 0 ? charges + '/' + max : cooling ? Math.ceil(cool / 20) + 's' : '0/' + max
-      mine.title = RIFLE_SKILLS.mine.name + ' (Q) · ' + charges + '/' + max + ' charges' +
-        (cooling ? ' · next in ' + Math.ceil(cool / 20) + 's' : '')
-    }
-    if (flare) {
-      const cool = me?.flareCool ?? 0, cooling = cool > 0
-      const sweep = cooling ? (1 - Math.min(1, cool / RIFLE_SKILLS.flare.cooldown)) * 360 : 360
-      flare.disabled = !active || cooling
-      flare.classList.toggle('cooling', cooling)
-      flare.style.setProperty('--cool-sweep', sweep.toFixed(1) + 'deg')
-      const count = flare.querySelector('.count')
-      if (count) count.textContent = cooling ? Math.ceil(cool / 20) + 's' : ''
-      flare.title = RIFLE_SKILLS.flare.name + ' (E)' + (cooling ? ' · ' + Math.ceil(cool / 20) + 's' : '')
-    }
   }
   function unlockKeyboard() {
     try {
@@ -335,7 +300,6 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
       release()
       if (document.fullscreenElement) document.exitFullscreen?.()?.catch?.(() => {})
       if (objectivePanel) objectivePanel.hidden = true
-      if (legend) legend.hidden = true
       $('campCard').hidden = true
       me = null
       syncPointerHint()
@@ -394,13 +358,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
       weaponHud.title = reloading ? 'Reloading AK-47'
         : ammo === 0 ? 'Empty · press R or click to reload' : 'R · Reload AK-47 (' + ammo + '/' + RIFLE.magazine + ')'
     }
-    updateSkills()
     const team = me?.team ?? 0
-    if (legend) {
-      legend.style.setProperty('--team-color', teamColors[team])
-      legend.style.setProperty('--foe-color', teamColors[1 - team])
-      legend.hidden = !camp
-    }
     if (camp) {
       if (minimap.width !== 496 || minimap.height !== 168) {
         minimap.width = 496
@@ -475,5 +433,5 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     const pos = axis => from[axis] + (me[axis] - from[axis]) * blend
     return { actor: me, yaw, pitch, a: pos('a'), b: pos('b'), z: pos('z'), crouch: crouch || me.crouch, slow }
   }
-  return { update, controls, togglePing, requestCapture }
+  return { update, controls, togglePing, requestCapture, castSkill }
 }

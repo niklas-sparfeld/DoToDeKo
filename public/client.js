@@ -136,7 +136,6 @@ function clearRunState() {
   $('fullscreen').hidden = true
   $('objectives').hidden = true
   $('objectiveChecklist').hidden = true
-  $('miniLegend').hidden = true
   for (const id of ['deploy', 'journal', 'menu', 'roads']) {
     const dialog = $(id)
     if (dialog.open) dialog.close()
@@ -563,7 +562,7 @@ const { draft, drafting, openDraft } = createDraft(app, {
   onDeploy: type => { if (type === 'ranger') camp.requestCapture() },
 })
 const itemDrag = createItemDrag({ app, view, send: net.send, toast })
-const hud = createHud(app, { send: net.send, toast, help, draft, drafting, openDraft, togglePing, itemDrag })
+const hud = createHud(app, { send: net.send, toast, help, draft, drafting, openDraft, togglePing, itemDrag, rangerSkill: slot => camp.castSkill(slot) })
 hud.setupSkillSlots()
 defeat = createDefeat(app, { send: net.send, openMenu })
 createInput(app, {

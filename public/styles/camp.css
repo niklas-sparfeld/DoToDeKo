@@ -45,15 +45,25 @@ body:has(#camp:not([hidden])) :is(#ruin, #inspect, #mapHover, #enemyInfo) { disp
 #objectives strong { display: block; font: bold 14px system-ui }
 #objectives span { display: block; font-size: 11px; font-weight: 500; margin: 2px 0 4px }
 #objectives i { display: block; height: 4px }
-body:has(#camp:not([hidden])) #mini { pointer-events: none; }
-#miniLegend { display: block; margin-top: 5px; font-size: 10px; font-weight: 500; line-height: 1.5; color: #c8d8ce }
-#miniLegend[hidden] { display: none; }
-#miniLegend i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin: 0 2px 0 5px; vertical-align: middle }
-#miniLegend i:first-child { margin-left: 0 }
-#miniLegend i.you { background: var(--team-color, #3ff2d4) }
-#miniLegend i.foe { background: var(--foe-color, #ff6f60) }
-#miniLegend .lost { color: #ffc56b }
-#miniLegend .dead { color: #ff8475 }
+body:has(#camp:not([hidden])) .overview {
+  --overview-width: min(46vw, 560px);
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+body:has(#camp:not([hidden])) .overview :is(#area, #route) {
+  display: none !important;
+}
+body:has(#camp:not([hidden])) #mini {
+  width: var(--overview-width);
+  margin-top: 0;
+  pointer-events: none;
+}
+body:has(#camp:not([hidden])) #ping {
+  width: var(--overview-width);
+  margin-top: 5px;
+}
 #reticle {
   --gap: 5px;
   top: 50%;
@@ -155,75 +165,6 @@ body:has(#camp:not([hidden])) #mini { pointer-events: none; }
 #weaponHud.low #ammoCount { color: #ff8c6a }
 #weaponHud.reloading #ammoCount { opacity: .4 }
 #weaponHud.reloading em { color: #ffb463 }
-#campSkills {
-  display: none;
-  position: absolute;
-  left: 50%;
-  bottom: 24px;
-  z-index: 7;
-  transform: translateX(-50%);
-  gap: 10px;
-  pointer-events: auto;
-}
-#camp.playing #campSkills { display: flex }
-#campSkills button {
-  position: relative;
-  width: 64px;
-  height: 64px;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid #b99255;
-  border-radius: 8px;
-  background: linear-gradient(#3a4849, #14252d 55%, #0c171e);
-  color: #ffe9ad;
-  box-shadow: 0 3px 10px #0009, inset 0 1px #ffffff22;
-  touch-action: none;
-}
-#campSkills button:disabled { cursor: default; opacity: .7 }
-#campSkills button:not(:disabled):hover { filter: brightness(1.12) }
-#campSkills button.cooling::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: conic-gradient(
-    from 0deg,
-    transparent 0deg,
-    transparent var(--cool-sweep, 0deg),
-    #0a1318cc var(--cool-sweep, 0deg),
-    #0a1318cc 1turn
-  );
-  pointer-events: none;
-}
-#campSkills kbd {
-  position: absolute;
-  top: 3px;
-  left: 5px;
-  z-index: 2;
-  font: bold 10px system-ui;
-  color: #ffdf92;
-  text-shadow: 0 1px 2px #000;
-}
-#campSkills .glyph {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  display: grid;
-  place-items: center;
-  font: bold 24px/1 system-ui;
-  color: #ffe2a0;
-  text-shadow: 0 1px 3px #000;
-}
-#campSkills .count {
-  position: absolute;
-  right: 4px;
-  bottom: 3px;
-  z-index: 2;
-  font: bold 10px/1 system-ui;
-  color: #fff5d6;
-  text-shadow: 0 1px 2px #000;
-}
-#campSkills button.cooling .glyph { opacity: .45 }
 body:has(#camp:not([hidden])) #toast { z-index: 8 }
 @media (pointer: coarse) {
   #fullscreen, #pointerHint { display: none !important }
@@ -242,13 +183,10 @@ body:has(#camp:not([hidden])) #toast { z-index: 8 }
   #camp.playing #trigger { bottom: 200px }
   #camp.playing #jump { right: calc(6% + 86px); bottom: 200px }
   #camp.playing #touchPad { left: 6%; bottom: 130px; font-size: 34px; width: 100px; height: 100px }
-  #camp.playing #campSkills { bottom: 120px; gap: 8px }
-  #campSkills button { width: 58px; height: 58px }
   #weaponHud { right: 10px; bottom: 24px; gap: 5px; padding: 6px 8px }
   #weaponHud strong { display: none }
 }
 @media (max-height: 520px) {
-  #miniLegend { display: none }
   #objectives { width: min(70vw, 340px); padding: 5px 6px }
   #campCard { top: 50%; max-height: 56vh; padding: 10px }
   #campCard h2 { font-size: 21px; margin: 3px }
@@ -259,6 +197,4 @@ body:has(#camp:not([hidden])) #toast { z-index: 8 }
   #camp.playing #trigger { right: 5%; bottom: 160px }
   #camp.playing #jump { right: calc(5% + 70px); bottom: 160px }
   #camp.playing #touchPad { width: 84px; height: 84px; bottom: 100px }
-  #camp.playing #campSkills { bottom: 92px }
-  #campSkills button { width: 52px; height: 52px }
 }
