@@ -167,7 +167,7 @@ function drawMinimapMarkers(g, t) {
         const i = globalTile(g, b * W + a, 7)
         if (!tileIn(i) || isHidden(g, i)) continue
         const [u, v] = tileCenter(i)
-        markerBox(u, v, Math.max(2, unit * 0.55), raised ? mint : '#b98a5a')
+        markerBox(u, v, Math.max(2, unit * 0.55), raised ? '#e2b273' : '#8b6845')
       }
     }
   }

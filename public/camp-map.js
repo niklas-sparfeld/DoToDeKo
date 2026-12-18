@@ -1,4 +1,6 @@
-import { cell, treeAt, elevationAt, areaOf, regionX, sectorOf, yardHeight, W } from './world.js'
+import {
+  cell, treeAt, elevationAt, areaOf, regionX, sectorOf, yardHeight, yardBarricadeCover, yardBarricadeRaised, yardBarricadeHeight, W,
+} from './world.js'
 import { deckHeight, structure } from './config.js'
 
 export const radius = 2.4, target = 1200, capture = 60, respawnTicks = 40
@@ -61,6 +63,8 @@ export function surface(g, a, b) {
   if (g.routeVersion && g.mode === 'journey' && areaOf(g, i) === 'forest' && sectorOf(g, i) === 7) {
     const cover = yardHeight(localA, b)
     if (cover) return cover
+    const barricade = yardBarricadeCover(localA, b)
+    if (yardBarricadeRaised(g, barricade)) return yardBarricadeHeight
   }
   const base = elevationAt(g, i)
   const t = g.towers.find(t => t.i === i)

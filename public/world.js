@@ -756,18 +756,44 @@ export const yardFlags = [
   { name: 'B', a: 15, b: 15 },
   { name: 'C', a: 25, b: 7 },
 ]
-// Each flag raises one timber barricade across an open-field shortcut. The
+// Each flag raises one low timber barricade across an open-field shortcut. The
 // strips are reserved ground (towers cannot be built there) and only stop
-// raiders; heroes and Riflemen can walk through them.
+// raiders; heroes and builders step over the fence and Riflemen jump it.
 export const yardBarricades = [
   { flag: 'A', name: 'North barricade', tiles: [[16, 3], [16, 4], [16, 5], [16, 6], [16, 7], [16, 8]] },
   { flag: 'B', name: 'Camp barricade', tiles: [[15, 12], [15, 13], [15, 14]] },
   { flag: 'C', name: 'East barricade', tiles: [[27, 8], [27, 9], [27, 10], [27, 11], [27, 12]] },
 ]
+export const yardBarricadeHeight = 0.34
+export const yardBarricadeThickness = 0.16
+const yardBarricadeStep = 0.55
 const yardBarricadeMap = new Map()
 for (const bar of yardBarricades) for (const [a, b] of bar.tiles) yardBarricadeMap.set(a * 64 + b, bar)
 export function yardBarricadeAt(a, b) {
   return yardBarricadeMap.get(a * 64 + b) ?? null
+}
+export function yardBarricadeCover(a, b) {
+  const col = Math.round(a), row = Math.round(b)
+  if (Math.abs(a - col) > yardBarricadeThickness) return null
+  return yardBarricadeAt(col, row)
+}
+// Overhead defenders visibly step over the narrow fence instead of clipping through it.
+export function yardBarricadeCrossing(a, b) {
+  const row = Math.round(b)
+  let hit = null
+  for (const bar of yardBarricades) for (const [col, r] of bar.tiles) {
+    if (r !== row) continue
+    const dx = a - col
+    if (Math.abs(dx) > yardBarricadeStep) continue
+    if (!hit || Math.abs(dx) < Math.abs(hit.dx)) hit = { bar, dx }
+  }
+  if (!hit) return null
+  const t = 1 - Math.abs(hit.dx) / yardBarricadeStep
+  return { bar: hit.bar, dx: hit.dx, ease: t * t * (3 - 2 * t) }
+}
+export function yardBarricadeRaised(g, bar) {
+  return !!bar && g?.light?.location === 'yard' &&
+    !!g.light.sites?.some(s => s.name === bar.flag && s.powered)
 }
 export const yardFires = [[7, 3], [15, 17], [23, 8]]
 export const yardCover = [

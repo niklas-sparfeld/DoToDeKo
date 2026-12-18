@@ -4,6 +4,7 @@ import { fresh, act, step, snapshotState, restoreState, preview } from './public
 import { onward } from './public/state.js'
 import {
   W, cell, sectorStart, sectorEnd, buildableAt, treeAt, mapAt, yardHeight, yardFlags, x, y, yardBarricades,
+  yardBarricadeCrossing, yardBarricadeHeight,
 } from './public/world.js'
 import { station } from './public/units.js'
 import { walkRoute, routeFor } from './public/pathing.js'
@@ -455,6 +456,45 @@ test('Halyards barricades reserve unbuildable strips and block only raiders', ()
   assert.ok(after.every(i => !walls.has(i)), 'raiders never walk through raised barricades')
   assert.ok(after.some(i => Math.hypot(x(i, g.width) - 15, y(i, g.width) - 12) <= 3),
     'the barricades funnel raiders through the middle of the yard')
+})
+
+test('a raised barricade stops a Rifleman on foot and can be jumped over', () => {
+  const g = reach(7)
+  command(g, 'deploy', { type: 'ranger' })
+  const f = g.party.find(p => p.type === 'ranger')
+  const site = g.light.sites.find(s => s.name === 'B')
+  site.progress = 60
+  site.powered = true
+  const input = { yaw: Math.PI / 2, pitch: 0, forward: 1, right: 0, fire: false, jump: false }
+  Object.assign(f, {
+    ...station(cell(14, 13, g.width), g.width), z: 0, vz: 0, grounded: true, input: null,
+  })
+  assert.equal(surface(g, 15, 13), yardBarricadeHeight)
+  assert.equal(surface(g, 14.5, 13), 0)
+  for (let n = 0; n < 8; n++) {
+    command(g, 'campInput', { input })
+    step(g)
+  }
+  assert.ok(f.a < 14.85, 'grounded stride stops at the fence')
+  assert.equal(f.z, 0)
+  let peak = 0
+  for (let n = 0; n < 30 && f.a < 15.5; n++) {
+    command(g, 'campInput', { input: { ...input, jump: n < 2 } })
+    step(g)
+    peak = Math.max(peak, f.z)
+  }
+  assert.ok(f.a >= 15.5, 'jump clears the fence')
+  assert.ok(peak > yardBarricadeHeight, 'jump lifts the Rifleman over the fence top')
+})
+
+test('overhead defenders step over a raised barricade instead of clipping through it', () => {
+  const center = yardBarricadeCrossing(15, 13)
+  assert.equal(center.bar.flag, 'B')
+  assert.equal(center.ease, 1)
+  const flank = yardBarricadeCrossing(14.55, 13)
+  assert.equal(flank.bar.flag, 'B')
+  assert.ok(flank.ease > 0 && flank.ease < 1)
+  assert.equal(yardBarricadeCrossing(14.3, 13), null)
 })
 
 test('Halyards flags raise barricades without granting fixed towers', () => {

@@ -151,7 +151,7 @@ Every persistent rendered box in the playable field is audited exactly once:
 | Camp and yard tents, walls, crates and static cover | Solid from shared model |
 | Lane/ruins `Tower` and `Nexus`, static winches/devices | Solid from shared model |
 | Portal/keep gates on reserved start/end tiles | Visual/gameplay zones; must not block spawn/goal movement |
-| Halyards barricades | Raider-only navigation rule; not body/projectile solid, preserving “defenders walk through” |
+| Halyards barricades | Low wooden fence: raider-only navigation rule; overhead defenders step over it, while Rifleman free-roam uses its low surface to block walking and allow jumping |
 | Fires, flames, flags, banners, pings, planned ghosts | Render-only |
 | Moving scripted devices (snuffer, lifted beams) | Out of static solid world; handled by their gameplay rules |
 | Units, limbs, weapons, projectile effects, background woodland | Render-only |
