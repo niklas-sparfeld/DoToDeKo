@@ -136,15 +136,15 @@ export function heroPlates(units, hero, zoom, area, view = initial) {
   for (const h of Array.isArray(hero) ? hero : [hero]) {
     if (!h?.active || h.respawn) continue
     const stats = heroStats(h)
-    if (h.type === 'ranger') add(h, stats, stats.hp, h.team ? '#ff6f60' : '#69ffe0', 1.08)
+    if (h.type === 'ranger') add(h, stats, stats.hp, '#69ffe0', 1.08)
     else add(h, stats, stats.hp, '#69ffe0')
   }
   plates.sort((l, r) => r.b - l.b)
   for (const [i, plate] of plates.entries()) {
     for (let j = 0; j < i; j++) {
       const other = plates[j]
-      if (Math.abs(plate.a - other.a) * zoom < 94 && Math.abs(plate.b - other.b) * zoom < 30)
-        plate.b = other.b - 30 / zoom
+      if (Math.abs(plate.a - other.a) * zoom < 100 && Math.abs(plate.b - other.b) * zoom < 36)
+        plate.b = other.b - 36 / zoom
     }
   }
   return plates

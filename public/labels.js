@@ -3,6 +3,7 @@
 
 export const SERIF = 'Georgia, serif'
 export const SANS = 'system-ui, sans-serif'
+export const SELF_GREEN = '#66e680'
 
 const INK = '#0a1115'
 const BRASS = '#b58d50'
@@ -63,11 +64,11 @@ export function rounded(c, x, y, w, h, r) {
 }
 
 // Slate panel with a dark outer edge, brass (or tinted) frame and soft shadow.
-export function panel(c, x, y, w, h, r = 6, { accent = BRASS, glow = null } = {}) {
+export function panel(c, x, y, w, h, r = 6, { accent = BRASS, glow = null, glowBlur = 8, weight = 1 } = {}) {
   const rr = Math.min(r, w / 2, h / 2)
   c.save()
   c.shadowColor = glow ? fade(glow, 0.5) : 'rgba(3, 8, 11, 0.55)'
-  c.shadowBlur = glow ? 8 : 4
+  c.shadowBlur = glow ? glowBlur : 4
   c.shadowOffsetY = glow ? 0 : 2
   rounded(c, x, y, w, h, rr)
   const gradient = c.createLinearGradient(0, y, 0, y + h)
@@ -85,7 +86,7 @@ export function panel(c, x, y, w, h, r = 6, { accent = BRASS, glow = null } = {}
   c.stroke()
   rounded(c, x + 0.5, y + 0.5, w - 1, h - 1, Math.max(0.5, rr - 0.5))
   c.strokeStyle = accent
-  c.lineWidth = 1
+  c.lineWidth = weight
   c.stroke()
   if (w > 14 && h > 10) {
     c.beginPath()
@@ -159,7 +160,12 @@ export function chip(c, cx, cy, text, color = '#ffd46b', options = {}) {
   const { w, h } = chipSize(c, text, options)
   const x = Math.round(cx - w / 2)
   const y = Math.round(cy - h / 2)
-  panel(c, x, y, w, h, 5, { accent: mix(BRASS, color, 0.35), glow: options.glow ?? null })
+  panel(c, x, y, w, h, 5, {
+    accent: mix(BRASS, color, 0.35),
+    glow: options.glow ?? null,
+    glowBlur: options.glowBlur,
+    weight: options.weight,
+  })
 
   const stripeH = Math.max(4, h - 10)
   c.save()

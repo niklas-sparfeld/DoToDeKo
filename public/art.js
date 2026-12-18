@@ -10,7 +10,7 @@ import { half, pixels, project, pickEnemy, heroPlates } from './camera.js'
 import { drawLight } from './light-ui.js'
 import { battlefield } from './scene.js'
 import { worldMap, worldOverlay } from './mapart.js'
-import { SERIF, SANS, panel, healthBar, chip, chipSize, mix } from './labels.js'
+import { SERIF, SANS, SELF_GREEN, panel, healthBar, chip, chipSize, mix } from './labels.js'
 import { controllerName } from './roster.js'
 import { pingColor } from './ping.js'
 const worldCanvas = document.querySelector('#world')
@@ -232,17 +232,20 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, lab
       const { a, b, u, stats, max, color } = plate
       const self = u === hro
       const controlled = Number.isInteger(u.player)
+      const healthColor = controlled ? (self ? SELF_GREEN : '#69ffe0') : color
       const accent = controlled ? (self ? '#ffda83' : pingColor(u.player)) : mix('#b58d50', color, 0.35)
       if (u.type === 'ranger' && controlled) {
         const name = self ? 'You' : controllerName(roster, u.player)
-        const options = { font: `bold 11px ${SANS}`, height: 18, glow: self ? accent : null }
+        const options = self
+          ? { font: `bold 12px ${SANS}`, height: 20, glow: accent, glowBlur: 14, weight: 2 }
+          : { font: `bold 11px ${SANS}`, height: 18 }
         const { w, h } = chipSize(c, name, options)
-        const width = Math.max(38, w)
+        const width = Math.max(self ? 44 : 38, w)
         c.save()
         c.translate(a, b)
         c.scale(1 / z, 1 / z)
         chip(c, 0, -h / 2 - 9, name, accent, options)
-        healthBar(c, -width / 2, -6, width, 5, u.hp / max, color, { segments: 5 })
+        healthBar(c, -width / 2, self ? -7 : -6, width, self ? 6 : 5, u.hp / max, healthColor, { segments: 5 })
         c.restore()
         continue
       }
@@ -267,20 +270,22 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, lab
       if (!title) {
         const width = 90, height = 14
         panel(c, -width / 2, -height, width, height, 5, { accent })
-        healthBar(c, -width / 2 + 4, -height + 4, width - 8, 6, u.hp / max, color, { segments: 5 })
+        healthBar(c, -width / 2 + 4, -height + 4, width - 8, 6, u.hp / max, healthColor, { segments: 5 })
         c.restore()
         continue
       }
       const suffix = meta ? ' · ' + meta : ''
-      const titleFont = `bold 14px ${SERIF}`
-      const metaFont = `bold 10px ${SANS}`
+      const titleFont = `bold ${self ? 17 : 14}px ${SERIF}`
+      const metaFont = `bold ${self ? 11 : 10}px ${SANS}`
       c.font = titleFont
       const titleW = c.measureText(title).width
       c.font = metaFont
       const metaW = suffix ? c.measureText(suffix).width : 0
-      const width = Math.max(84, Math.ceil(titleW + metaW) + 22)
-      const height = 30
-      panel(c, -width / 2, -height, width, height, 6, { accent, glow: self ? accent : null })
+      const width = Math.max(self ? 98 : 84, Math.ceil(titleW + metaW) + (self ? 28 : 22))
+      const height = self ? 36 : 30
+      panel(c, -width / 2, -height, width, height, 6, self
+        ? { accent, glow: accent, glowBlur: 15, weight: 2 }
+        : { accent })
       c.save()
       c.textAlign = 'left'
       c.textBaseline = 'middle'
@@ -289,15 +294,15 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, cursor, lab
       c.shadowOffsetY = 1
       const textX = -Math.ceil(titleW + metaW) / 2
       c.font = titleFont
-      c.fillStyle = '#fff0cd'
-      c.fillText(title, textX, -19)
+      c.fillStyle = self ? '#fff7d6' : '#fff0cd'
+      c.fillText(title, textX, self ? -23 : -19)
       if (suffix) {
         c.font = metaFont
         c.fillStyle = self ? '#ffe49b' : '#e2c17e'
-        c.fillText(suffix, textX + titleW, -18)
+        c.fillText(suffix, textX + titleW, self ? -22 : -18)
       }
       c.restore()
-      healthBar(c, -width / 2 + 6, -10, width - 12, 7, u.hp / max, color, { segments: 5 })
+      healthBar(c, -width / 2 + 6, self ? -11 : -10, width - 12, self ? 8 : 7, u.hp / max, healthColor, { segments: 5 })
       c.restore()
     }
   })
