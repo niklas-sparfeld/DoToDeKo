@@ -1970,16 +1970,13 @@ dialog::backdrop {
   display: grid;
   gap: 7px;
   padding: 8px;
-  border: 1px solid #4d5d63;
   border-radius: 6px;
   background: #0c171d66;
 }
 .deploy-group.crew {
-  border-color: #6c5c3e;
   background: linear-gradient(180deg, #1d272666, #0c171d44);
 }
 .deploy-group.warden {
-  border-color: #486673;
   background: linear-gradient(180deg, #162a3366, #0c171d44);
 }
 .group-head {
