@@ -97,13 +97,6 @@
           ><small id="refund"></small>
         </button>
       </div>
-      <button id="ping" type="button" aria-keyshortcuts="Alt+F" title="Ping a location for your team · Alt+F then click the map">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M5 3h2v18H5z" fill="#ffe6a3" />
-          <path d="M8 4l11 3-11 4z" fill="currentColor" stroke="#102028" stroke-width="1.5" stroke-linejoin="round" />
-        </svg>
-        <span>Ping</span><kbd>Alt+F</kbd>
-      </button>
     </section>
     <div id="tooltip" hidden></div>
   </div>
@@ -111,6 +104,13 @@
     <div id="area">Mosswood Pass</div>
     <canvas id="route" width="480" height="50" hidden aria-label="Drag to pan across the journey" title="Drag to pan across the journey"></canvas>
     <canvas id="mini" width="480" height="240" aria-label="Local map around you · drag to pan, scroll to zoom, middle-drag to rotate" title="Drag to look around · Scroll to zoom · Middle-drag to rotate and tilt · Double-click to reset"></canvas>
+    <button id="ping" type="button" aria-keyshortcuts="Alt+F" title="Ping a location for your team · Alt+F then click the map">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M5 3h2v18H5z" fill="#ffe6a3" />
+        <path d="M8 4l11 3-11 4z" fill="currentColor" stroke="#102028" stroke-width="1.5" stroke-linejoin="round" />
+      </svg>
+      <span>Ping</span><kbd>Alt+F</kbd>
+    </button>
   </section>
   <div class="panel" id="toast" hidden></div>
   <div id="paused" hidden><strong>Paused</strong><small>Game frozen for everyone · Open Menu to resume</small></div>

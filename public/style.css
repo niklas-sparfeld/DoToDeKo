@@ -355,8 +355,8 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 7px;
-  width: 100%;
-  margin-top: 6px;
+  width: calc(var(--slot) * 5 + 12px);
+  margin-top: 7px;
   padding: 5px 8px;
   color: #ffe6a3;
   font: bold 12px system-ui;
@@ -871,7 +871,7 @@ dialog::backdrop {
   .overview {
     font-size: 13px;
   }
-  #route, #mini {
+  #route, #mini, #ping {
     width: min(40vw, 180px);
   }
   :is(#tools, #towers, #actions) {
@@ -1282,7 +1282,7 @@ dialog::backdrop {
   #menuButton, #startWave { padding: 3px 5px; font-size: 10px; }
   #help { width: 21px; height: 21px; }
 }
-.commands:has(#tools[hidden]):has(#towers[hidden]):has(#actions[hidden]):has(#ping[hidden]) {
+.commands:has(#tools[hidden]):has(#towers[hidden]):has(#actions[hidden]) {
   display: none;
 }
 #defeat {
