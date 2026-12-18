@@ -119,20 +119,6 @@ export function drawLight(c, g, view, ring, z) {
     c.setLineDash([])
   }
   c.save()
-  if (g.phase === 'plan' && !g.gates && g.depth !== 8) {
-    c.beginPath()
-    let at = 10 * g.width
-    for (let n = 0; n < 651 && at >= 0; n++) {
-      c.lineTo(...point(x(at,g.width), y(at,g.width), 0.08))
-      if (g.next[at] === at) break
-      at = g.next[at]
-    }
-    c.setLineDash([5 / z, 5 / z])
-    c.strokeStyle = '#ffdf9ecc'
-    c.lineWidth = 2 / z
-    c.stroke()
-    c.setLineDash([])
-  }
   const lamp = regionX(9,g.frontier,g)
   if (g.frontier >= 9) for (const [i,a] of hearths.entries())
     if (g.frontier > 9 || i < g.wave || i === g.wave && l.open) ring([lamp+a,5],0.6,gold)
@@ -153,7 +139,6 @@ export function drawLight(c, g, view, ring, z) {
     }
     if (g.phase === 'plan' && (g.depth === 7 && s === yardTarget(l) || l.pins && g.wave && s === l.sites[g.wave])) {
       const [a,b] = l.pins ? [1,5] : [0,10]
-      rope(a,b,s.a,s.b,red,false)
       label(a,b,l.pins ? 'Pennant · Start' : 'Rifleman · 8s',red)
     }
     const device = g.towers.find(t => t.signal === s.name)
@@ -168,10 +153,8 @@ export function drawLight(c, g, view, ring, z) {
       if (l.pins && g.wave !== 2 || !l.pins && !g.wave) continue
       if (g.phase === 'plan') {
         const [a,b] = l.pins ? [17,8] : [1,g.wave === 3 ? 15 : 5]
-        rope(a,b,s.a,s.b,red,false)
         label(a,b,l.pins ? 'Officer · 10s' : 'Officer · Start',red)
       }
-      rope(s.a,s.b,l.pins ? 19 : 22,10,red,false)
     }
     let suffix = s.progress == null ? '' : ' · ' + Math.round(Math.abs(s.progress)*100/capture) + '%'
     if (g.depth === 7 && s.powered) suffix += ' · +' + Math.round(signalBoost * 100) + '%'

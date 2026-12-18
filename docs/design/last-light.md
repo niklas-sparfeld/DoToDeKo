@@ -4,7 +4,7 @@ Journey route 1 continues after [Timberwatch](../lore.md). Older saves keep the 
 
 ## Playable route
 
-The first five lands teach building, siege and capture. The next five combine them. Take as long as needed between waves, press H to switch roles, then choose Ready. A dashed line marks the road. Only the marked red pennant can contest a ring. Right-click the exposed pin for basic attacks.
+The first five lands teach building, siege and capture. The next five combine them. Take as long as needed between waves, press H to switch roles, then choose Ready. Only the marked red pennant can contest a ring. Right-click the exposed pin for basic attacks.
 
 The first version uses fixed road geometry with seeded terrain. At the cliff, a failed clamp repeats the same hearth without another payout. A successful return keeps all ten lands on the map. The two short branches on the Journey strip lead to shared gate previews. The rescue, escort and their rewards belong to the next arc.
 
@@ -23,7 +23,7 @@ The two doors sit on opposite sides of the **courtyard**. Draw their roads above
 
 - Keep the overhead camera after leaving Camp. Builders and heroes can both stand in a ring. Use Timberwatch’s three seconds from neutral, one rate regardless of numbers, and majority rule. Equal numbers freeze progress. A red presence suspends a teal benefit. Only marked enemy standard bearers contest, so a passing wave cannot switch a device off. Show the ring letter on its device and draw the connecting rope taut while powered.
 - A flag changes what happens on the battlefield. Drop the race to 60 here. Keep devices off the path, reserve their footprints at map generation and check each ring remains reachable on foot from home after every build. Never have a change of ownership strand a unit or close the last road.
-- Give solo players an untimed first build and a ready button. Let them switch from builder to hero there. Built towers keep firing. Put the next threat, its route and its arrival time on the map before committing. A lone hero can handle all the active work. In co-op, a builder can extend the line while a hero intercepts. Extra players never create a second mandatory simultaneous capture.
+- Give solo players an untimed first build and a ready button. Let them switch from builder to hero there. Built towers keep firing. Put the next threat and its arrival time on the map before committing. A lone hero can handle all the active work. In co-op, a builder can extend the line while a hero intercepts. Extra players never create a second mandatory simultaneous capture.
 - Carry gold, hearts, progression, exploration finds and old structures forward. For the first attempt at each site, top shared gold up to 60 if lower, before saving the entry checkpoint. That buys Frost, Ember and two Watchtowers. Retry restores the same purse. Fixed devices cannot be sold. Keep the existing local leak rule independent of the [proposal for a distant keep](keep-in-world-1.md).
 
 ## 6 · Rime Cut — Ravine and heroes
