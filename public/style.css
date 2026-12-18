@@ -903,11 +903,39 @@ dialog::backdrop {
 }
 
 #role {
-  width: 100%;
   height: 35px;
-  font: bold 14px system-ui;
+  padding: 0 10px;
+  font: bold 13px system-ui;
   color: #a0ffe1;
   background: linear-gradient(#265255, #10232c);
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  #role {
+    height: 32px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 650px) {
+  #role {
+    height: 28px;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 400px) {
+  #role {
+    padding: 0 5px;
+    font-size: 10px;
+  }
+}
+@media (max-width: 340px) {
+  #role {
+    height: 25px;
+    padding: 0 4px;
+    font-size: 9px;
+  }
 }
 :is(#tools, #towers, #actions) button[hidden] {
   display: none;
