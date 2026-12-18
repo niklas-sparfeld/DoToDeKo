@@ -59,7 +59,7 @@ export function lightHud(g, start, phase, count, threats) {
     const site = l.sites[g.wave]
     const danger = ['', ' · Red at start', ' · Red at start · Officer at 10s'][g.wave]
     hint = plan ? (l.repeat ? '−1 heart · Hits saved · ' : '') +
-      (site.powered ? 'Ready · Guard ' : 'Move hero into ') + site.name + danger :
+      (site.powered ? 'Ready · Guard ' + site.name : 'Start, then hold ' + site.name) + danger :
       l.resolved ? 'Clear the road' : l.clamp ? 'Right-click the pin · ' + seconds(l.clamp - g.tick) :
       'Keep ' + site.name + ' teal at the bell · ' + seconds(400 - t)
   }

@@ -83,28 +83,32 @@ export function blockedSite(g, paths) {
   for (const u of g.units) if (u.task && (paths[u.i] < 0 || paths[u.to] < 0)) return 'Keep the patrol route open'
 }
 
+// Rings and hearths only capture during an active wave. In planning the Lamp
+// House lamplighter still walks to the next shutter and existing Halyards
+// barricades stay in sync, but standing in a ring changes nothing.
 export function captureLight(g) {
   const l = g.light
   if (g.gates) return
   if (g.depth === 9) l.lighter = Math.max(hearths[g.wave], l.lighter - 0.1)
-  for (const s of l.sites) {
-    if (s.progress == null || l.pins && s !== l.sites[g.wave]) continue
-    const inside = u => u.hp > 0 && Math.hypot(u.a - s.a, u.b - s.b) <= radius
-    const red = g.units.filter(u => u.task === 'bearer' && inside(u)).length
-    const teal = g.party.filter(h => h.active && !h.respawn && (!flagBattle(g) || h.type === 'ranger') && inside(h)).length
-    s.inside = [teal, red]
-    if (g.depth === 7 && !g.wave && g.phase === 'plan' && !s.powered && l.sites.some(f => f.powered)) continue
-    const before = s.progress
-    s.progress = Math.max(-capture, Math.min(capture, s.progress + Math.sign(teal - red)))
-    s.powered = !red && s.progress === capture
-    if (s.progress === capture && before < capture) pushNotice(g, { kind: 'flag', team: 0, flag: s.name })
-    else if (s.progress === -capture && before > -capture) pushNotice(g, { kind: 'flag', team: 1, flag: s.name })
+  if (g.phase === 'play') {
+    for (const s of l.sites) {
+      if (s.progress == null || l.pins && s !== l.sites[g.wave]) continue
+      const inside = u => u.hp > 0 && Math.hypot(u.a - s.a, u.b - s.b) <= radius
+      const red = g.units.filter(u => u.task === 'bearer' && inside(u)).length
+      const teal = g.party.filter(h => h.active && !h.respawn && (!flagBattle(g) || h.type === 'ranger') && inside(h)).length
+      s.inside = [teal, red]
+      const before = s.progress
+      s.progress = Math.max(-capture, Math.min(capture, s.progress + Math.sign(teal - red)))
+      s.powered = !red && s.progress === capture
+      if (s.progress === capture && before < capture) pushNotice(g, { kind: 'flag', team: 0, flag: s.name })
+      else if (s.progress === -capture && before > -capture) pushNotice(g, { kind: 'flag', team: 1, flag: s.name })
+    }
   }
   if (g.depth === 7 && g.routeVersion) {
     const key = l.sites.filter(s => s.powered).map(s => s.name).join('')
     if (l.raisedKey !== key) syncYardRoute(g)
   }
-  if (flagBattle(g) && l.sites.every(s => s.progress === -capture)) {
+  if (g.phase === 'play' && flagBattle(g) && l.sites.every(s => s.progress === -capture)) {
     l.flagsLost = true
     g.phase = 'lost'
   }
@@ -124,7 +128,6 @@ export function syncYardRoute(g, quiet = false) {
 export function lightReady(g) {
   if (g.gates) return 'The chains have fallen'
   if (g.depth === 9 && g.light.lighter > hearths[g.wave]) return 'Wait for the lamplighter'
-  if (g.depth === 10 && !g.light.sites[g.wave].powered) return 'Light the marked hearth first'
 }
 
 export function startLight(g) {

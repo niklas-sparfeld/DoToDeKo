@@ -177,8 +177,10 @@ test('a final blocking build names the ring', () => {
   command(g,'deploy',{type:-1})
   command(g,'deploy',{type:'ranger'},2)
   stand(g,7,5,2)
+  command(g,'start')
   tick(g,60)
   assert.ok(g.light.sites[0].powered)
+  g.units = []
   stand(g,23,10)
   for (const [a,b] of [[6,5],[8,5],[7,4]]) g.towers.push({i:cell(a,b,g.width),type:0})
   assert.match(preview(g,cell(7,6,g.width),0,g.party[0]),/Keep A/)
@@ -289,8 +291,9 @@ test('the crank saves two slips per shutter, even across a reload', () => {
 
 function bell(g) {
   stand(g,g.light.sites[g.wave].a,5)
-  tick(g,60)
   command(g,'start')
+  for (let n = 0; n < 60; n++) { step(g); g.units = [] }
+  assert.ok(g.light.sites[g.wave].powered)
   g.spawned = waveSize(g)
   g.tick = g.waveStart + 399
   tick(g,2)
@@ -300,6 +303,7 @@ test('a contested bell misses, dents persist and the return survives rejoining',
   command(g,'deploy',{type:0})
   stand(g,23,5)
   tick(g,60)
+  assert.equal(g.light.sites[0].progress,0, 'standing in the ring during planning does not light it')
   command(g,'start')
   g.spawned = waveSize(g)
   g.tick = g.waveStart + 400
@@ -384,6 +388,9 @@ test('only Riflemen capture flags and a matching red presence suspends the flag'
   assert.equal(g.light.sites[0].progress,0)
   command(g,'deploy',{type:'ranger'},3)
   stand(g,7,5,3)
+  tick(g,60)
+  assert.equal(g.light.sites[0].progress,0, 'planning never captures the flag')
+  command(g,'start')
   tick(g,59)
   assert.equal(g.light.sites[0].progress,59)
   step(g)
@@ -395,6 +402,24 @@ test('only Riflemen capture flags and a matching red presence suspends the flag'
   g.units = []
   step(g)
   assert.equal(g.light.sites[0].powered,true)
+})
+
+test('rings and hearths only capture while a wave is active', () => {
+  for (const [depth, type] of [[7, 'ranger'], [8, 'ranger'], [10, 0]]) {
+    const g = reach(depth)
+    command(g, 'deploy', { type })
+    const site = g.light.sites[0]
+    stand(g, site.a, site.b)
+    tick(g, 120)
+    assert.equal(g.phase, 'plan')
+    assert.equal(site.progress, 0, 'still neutral in planning at depth ' + depth)
+    assert.equal(site.powered, false)
+    command(g, 'start')
+    assert.equal(g.phase, 'play')
+    tick(g, 60)
+    assert.equal(site.progress, 60, 'captures in play at depth ' + depth)
+    assert.equal(site.powered, true)
+  }
 })
 
 test('repeat runners have no bounty and the landing decision can be declined', () => {

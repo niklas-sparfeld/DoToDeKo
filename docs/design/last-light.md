@@ -4,7 +4,7 @@ Journey route 1 continues after [Timberwatch](../lore.md). Older saves keep the 
 
 ## Playable route
 
-The first five lands teach building, siege and capture. The next five combine them. Take as long as needed between waves, press H to switch roles, then choose Ready. Only the marked red pennant can contest a ring. Right-click the exposed pin for basic attacks.
+The first five lands teach building, siege and capture. The next five combine them. Take as long as needed between waves, press H to switch roles, then choose Ready. Rings and hearths only capture while a wave is active. Only the marked red pennant can contest a ring. Right-click the exposed pin for basic attacks.
 
 The first version uses fixed road geometry with seeded terrain. At the cliff, a failed clamp repeats the same hearth without another payout. A successful return keeps all ten lands on the map. The two short branches on the Journey strip lead to shared gate previews. The rescue, escort and their rewards belong to the next arc.
 
@@ -52,7 +52,7 @@ A timber yard has a central stack of logs and two open routes around it, keeping
 
 Flag A lifts the long north barricade from the top woods to the log stack, closing the northern shortcut. B raises the camp barricade from the log stack down toward the southern camp, forcing raiders around a tight loop through the camp clearing. C lifts the east barricade from the camp palisade across the direct east approach, turning raiders around the east side. Barricade strips are reserved ground: no tower can be built on them, and a raised barricade is a low wooden fence that blocks raiders only. Overhead builders and heroes visibly step over it; Riflemen must jump over it. Losing a flag immediately drops its barricade and reopens its shortcut, so holding the flags is essential against the stronger yard waves. Do not draw guide lines between a flag and its barricade.
 
-Let the player raise one flag before the first wave. Start with guards, then runners, then a mixed column, then two short mixed columns. From wave two, a lone standard bearer heads for the powered flag closest to the entrance. Telegraph its destination eight seconds ahead. It stays until the flag is red or it dies. Killing it leaves the ring where the struggle ended. Recapture it on foot.
+Ring capture only progresses while a wave is active, so planning is for building and positioning. Start with guards, then runners, then a mixed column, then two short mixed columns. From wave two, a lone standard bearer heads for the powered flag closest to the entrance. Telegraph its destination eight seconds ahead. It stays until the flag is red or it dies. Killing it leaves the ring where the struggle ended. Recapture it on foot.
 
 Holding B forces a tight loop through the southern camp, but draws the defender away from A. A long east detour gives time to retake C. Losing a flag never sells or disables a purchased tower, but it reopens a shortcut and weakens the line until the flag is raised again. A raised barricade can close the last open road, but never strand a raider: raiders march to the blocking tower and destroy it with heavy siege blows. Leave a road open or lose the maze. Survive four waves. Flag ownership alone cannot win.
 
@@ -102,7 +102,7 @@ Send eight runners at one-second intervals per attempt. Start the lift and a vis
 
 The road ends at a cliff. In the cutaway below it, an iron hood on rails passes three hearths. A chain runs from its back to the bar above the refuge doors. Each of three bright pins holds one link. Show the pins as the boss health display. The player can see exactly what remains to break.
 
-1. **Set the trap.** Light the next hearth in order, near to far. Its flag powers a clamp on the rail. Start with a safe planning interval as in the Lamp House. A fixed Ember covers the last bend. Purchased Frost works on runners, while the hood rides above the road and ignores slows.
+1. **Set the trap.** Light the next hearth during the wave, in order near to far. Its flag powers a clamp on the rail. Use the safe planning interval as in the Lamp House to position and build before starting. A fixed Ember covers the last bend. Purchased Frost works on runners, while the hood rides above the road and ignores slows.
 2. **Hold for 20 seconds.** Twelve runners leave the cliff at one-second intervals. Each leak costs a heart. A standard bearer walks toward the ring starting on the second pin. On the third, add the striped officer at the familiar winch, staggered ten seconds behind the bearer. Mark the threatened ring and winch separately. Missing the winch releases four extra runners here.
 3. **Break the pin.** On the bell stroke sample the flag once. If powered, the clamp holds for ten seconds. The hero hits the exposed pin three times with basic attacks. Each hit bends it visibly. Towers continue covering the road. Lock in a broken pin even if the hero dies. Clear stragglers before moving on.
 4. **Recover.** A missed clamp or an intact pin at release costs one heart. Keep partial dents, clear the bearer and officer, finish the wave and retry that hearth. Repeat waves pay nothing. Zero hearts restores the boss entry checkpoint on retry. Carry at least three hearts into that checkpoint so a limping run can learn the timing.

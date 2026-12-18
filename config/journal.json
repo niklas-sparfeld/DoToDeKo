@@ -65,7 +65,7 @@
     "site": "The cliff",
     "text": "I found a little iron hood on the sill, just big enough to drop over a candle. Then its shadow went across the whole room. High on the rails a great black hood was rolling towards our fire.\n\n“The Snuffer,” said Bram. “We used to lower it to trim the wicks.” Someone had chained it to the bar marked DOUSE ALL. Each time it came down, all three shutters shook.\n\nOur smith pointed out three brass pins in the hitch. “Light a fire under it. When it drops, I’ll show you where to hit.”",
     "reward": "The last watchfire",
-    "hint": "Build along the ravine to protect the keep. Move a hero into the marked ring until it turns teal, then start. Keep red out at the 20s bell. Right-click the glowing pin for three hits in 10s. A miss costs one heart. Hits carry over.", "characters": ["builder", "heroes"]
+    "hint": "Build along the ravine to protect the keep. Start the wave, hold the marked ring until it turns teal, and keep red out at the 20s bell. Right-click the glowing pin for three hits in 10s. A miss costs one heart. Hits carry over.", "characters": ["builder", "heroes"]
   },
   {
     "title": "Timberwatch",

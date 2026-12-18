@@ -97,6 +97,9 @@ test('Last Light ring captures and lane structure losses post notices', () => {
   const site = g.light.sites[0]
   Object.assign(ranger, station(cell(site.a, site.b, g.width), g.width))
   for (let n = 0; n < capture; n++) step(g)
+  assert.equal(g.notices.some(n => n.kind === 'flag'), false, 'planning does not capture the ring')
+  assert.equal(act(g, { kind: 'start' }, 1), undefined)
+  for (let n = 0; n < capture; n++) step(g)
   const teal = g.notices.find(n => n.kind === 'flag')
   assert.deepEqual({ team: teal.team, flag: teal.flag }, { team: 0, flag: 'Ferry' })
   Object.assign(ranger, station(cell(2, 10, g.width), g.width))
