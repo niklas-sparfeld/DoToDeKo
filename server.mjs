@@ -253,6 +253,7 @@ function rosterFor(run) {
       swapFrom: requestFor(run, seat),
       online,
       ...seatInfo(h),
+      dead: !!h && (h.respawn !== 0 || !(h.hp > 0)),
       respawn: h && h.respawn > 0 ? Math.ceil(h.respawn / 20) : 0,
       world,
       stats: killStatsFor(game, seat, world),

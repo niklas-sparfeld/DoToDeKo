@@ -342,6 +342,24 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     $('hpFill').classList.toggle('low', hpPercent <= 30)
     $('healthBar').setAttribute('aria-valuenow', hpPercent)
     $('healthBar').setAttribute('aria-valuetext', hp + ' of ' + maxHp + ' HP')
+    const respawnHud = $('respawnHud')
+    const down = h.active && h.respawn
+    respawnHud.hidden = !down
+    if (down) {
+      const pending = h.respawn < 0
+      const hero = heroStats(h)
+      respawnHud.style.setProperty('--respawn-accent', hero.color)
+      $('respawnHudLabel').textContent = pending ? 'Dead · choose character' : 'Respawning as ' + hero.name
+      $('respawnHudCount').textContent = pending ? 'H' : Math.ceil(h.respawn / 20) + 's'
+      const track = $('respawnHudTrack')
+      track.hidden = pending
+      if (!pending) {
+        const percent = Math.round(Math.min(1, h.respawn / Math.max(1, rules.wave.respawn)) * 100)
+        track.setAttribute('aria-valuenow', percent)
+        track.setAttribute('aria-valuetext', Math.ceil(h.respawn / 20) + 's until ' + hero.name + ' respawns')
+        $('respawnHudFill').style.width = percent + '%'
+      }
+    }
     const isHero = h.type !== -1
     const level = levelOf(h)
     $('level').textContent = isHero ? 'Lv ' + level : 'Builder'

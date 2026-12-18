@@ -1,6 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { controllerName } from './public/roster.js'
+import { controllerName, playerState } from './public/roster.js'
+
+test('roster status labels dead players with their respawn countdown or pending choice', () => {
+  assert.deepEqual(playerState({ dead: true, respawn: 5, online: true }), ['Dead · 5s', 'down'])
+  assert.deepEqual(playerState({ dead: true, respawn: 0, online: true }), ['Dead · choosing', 'down'])
+  assert.deepEqual(playerState({ dead: false, respawn: 0, online: true, ready: true }), ['Ready', 'ready'])
+  assert.deepEqual(playerState({ dead: false, respawn: 0, online: false }), ['Away', 'away'])
+})
 
 test('controller labels resolve player names, AI seats and fallbacks', () => {
   const roster = [

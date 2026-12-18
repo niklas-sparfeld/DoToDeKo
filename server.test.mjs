@@ -509,7 +509,16 @@ test('server lists players with names, roles and presence in run rosters', async
     ])
     assert.equal(roster[1].color, heroStats({ type: 0 }).color)
     assert.equal(roster[0].world, 1)
+    assert.equal(roster[0].dead, false)
+    assert.equal(roster[0].respawn, 0)
     assert.deepEqual(roster[0].stats, { minionKills: 0, heroKills: 0, towerMinionKills: 0, towerHeroKills: 0 })
+    assert.equal(await action(server.port, tabA, { kind: 'redeploy' }), 204)
+    roster = (await listRuns(server.port, cookie)).find(r => r.id === run.id).roster
+    assert.equal(roster[0].dead, true)
+    assert.equal(roster[0].respawn, 0)
+    assert.equal(await action(server.port, tabA, { kind: 'deploy', type: -1 }), 204)
+    roster = (await listRuns(server.port, cookie)).find(r => r.id === run.id).roster
+    assert.equal(roster[0].dead, false)
     tabB.close()
     let away
     for (let n = 0; n < 100; n++) {

@@ -20,10 +20,11 @@ function playerDetail(member) {
   else if (member.team === 1) detail += ' · Red'
   return detail
 }
-function playerState(member) {
+export function playerState(member) {
   if (member.waiting) return ['Waiting', 'away']
+  if (member.dead || member.respawn > 0)
+    return [member.respawn > 0 ? 'Dead · ' + member.respawn + 's' : 'Dead · choosing', 'down']
   if (member.online === false) return ['Away', 'away']
-  if (member.respawn > 0) return ['Respawning ' + member.respawn + 's', 'down']
   if (member.ready === true) return ['Ready', 'ready']
   if (member.ready === false) return ['Not ready', 'away']
   return null
@@ -78,6 +79,7 @@ export function renderPlayerList(list, roster, { seat, stats = false } = {}) {
     item.append(role)
     const status = playerState(member)
     if (status) {
+      if (status[1] === 'down') item.classList.add('down')
       const state = document.createElement('span')
       state.className = 'player-state ' + status[1]
       state.textContent = status[0]
