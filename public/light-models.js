@@ -25,8 +25,11 @@ export function landing(block) {
   block('#bc9256', 16, 0.12, 7, 0.7, 0.16, 3.6)
 }
 
+const barrel = { a: 15, b: 5, z: 0.65, height: 0.42 }
+export const gunMuzzle = { a: barrel.a, b: barrel.b, z: Math.ceil((barrel.z + barrel.height/2)*32)/32 + 1/32 }
+
 export function ferryGun(block) {
-  block(iron, 15, 0.65, 5, 1.6, 0.42, 0.42)
+  block(iron, barrel.a, barrel.z, barrel.b, 1.6, barrel.height, 0.42)
 }
 
 export function winchModel(block, s, base) {

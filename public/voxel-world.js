@@ -123,6 +123,7 @@ function staticTile(map, cache, id) {
 export function resolve(g, col, row, out, overlay) {
   out.length = 0
   out.tower = null
+  out.landmarks = null
   const i = worldCell(g, col, row)
   if (i == null) return Infinity
   const map = mapAt(g, i), id = localTile(g, i), depth = sectorOf(g, i)
@@ -150,10 +151,15 @@ export function resolve(g, col, row, out, overlay) {
     for (const team of [g.allies, g.units]) for (const u of team ?? []) {
       if (!u.structure || Math.abs(col - u.a) > 1 || Math.abs(row - u.b) > 1) continue
       const part = landmarkVolume(u, col, row)
-      if (part) out.push(part)
+      if (part) {
+        out.landmarks ??= []
+        out.landmarks[out.length] = u
+        out.push(part)
+      }
     }
   }
   const t = overlay ? overlay.get(i) : g.towers.find(t => t.i === i)
+  out.building = t
   if (t) out.tower = towerVolume(t)
   else {
     out.sectorMap = map
@@ -217,7 +223,10 @@ function footprint(g, a, b, radius, head, ceiling = false, skipRelief = false) {
 
 // Traverse whole tiles first. Only attached geometry needs voxel traversal.
 // Return the first fraction along [from,to), or Infinity for clear sight.
-export function raycast(g, from, to) {
+// Optional query carries live object identities only during this trace.
+// Terrain and unowned scenery win ties with an owned volume.
+export function raycast(g, from, to, query) {
+  if (query) query.owner = null
   const x = from.a + 0.5, z = from.b + 0.5, y = from.z
   const dx = to.a - from.a, dz = to.b - from.b, dy = to.z - y
   let col = enter(x, dx), row = enter(z, dz), t = 0
@@ -233,10 +242,22 @@ export function raycast(g, from, to) {
       if (heights) hit = traceGround(heights,
         (x - col) * 32, (y - base) * 32, (z - row) * 32, dx * 32, dy * 32, dz * 32, t, end)
     }
-    for (const part of out) hit = Math.min(hit, traceTile(part,
-      (x - col) * 32, y * 32, (z - row) * 32, dx * 32, dy * 32, dz * 32, t, end))
-    if (out.tower) hit = Math.min(hit, traceTile(out.tower,
-      (x - col) * 32, (y - base) * 32, (z - row) * 32, dx * 32, dy * 32, dz * 32, t, end))
+    for (let i = 0; i < out.length; i++) {
+      const owner = out.landmarks?.[i]
+      if (owner && owner === query?.ignore) continue
+      const tPart = traceTile(out[i], (x-col)*32, y*32, (z-row)*32, dx*32, dy*32, dz*32, t, end)
+      if (tPart < hit) {
+        hit = tPart
+        if (query) query.owner = owner ?? null
+      }
+    }
+    if (out.tower && out.building !== query?.ignore) {
+      const tTower = traceTile(out.tower, (x-col)*32, (y-base)*32, (z-row)*32, dx*32, dy*32, dz*32, t, end)
+      if (tTower < hit) {
+        hit = tTower
+        if (query) query.owner = out.building
+      }
+    }
     if (hit < end) return hit
     t = end
     if (a === t) col += Math.sign(dx)

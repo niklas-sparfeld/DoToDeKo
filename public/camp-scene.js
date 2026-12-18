@@ -327,7 +327,7 @@ export function rangerView(scene, lit, effects) {
           cube(flashMat, m.x + Math.cos(ang) * 0.1, m.y + Math.sin(ang) * 0.08, m.z + Math.sin(ang * 2) * 0.06, 0.055)
         }
       }
-      if (age <= 1 || s.hit) {
+      if (s.hit || (age <= 1 && s.blocked !== false)) {
         const mats = s.hit ? hotMat : dustMat
         const spread = (s.hit ? 0.13 : 0.08) * (0.6 + age * 0.55)
         const count = s.hit ? 6 : 4

@@ -209,6 +209,8 @@ export function movePatrols(g, travel) {
 }
 
 // Sample only after movement, damage and capture have all settled.
+// Forced shutters and failed pin timers are objective penalties. They
+// deduct hearts directly, with no projectile or cover check.
 export function resolveLight(g, finished) {
   const l = g.light, t = g.tick - g.waveStart
   if (g.depth === 9 && !l.open) {

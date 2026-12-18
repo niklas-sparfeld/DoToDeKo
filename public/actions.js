@@ -1,3 +1,4 @@
+import { aimPoint, endpoints, lineRay, lineContact, circleRay, blastOrigin, exposed } from './attack-ray.js'
 import { pointOpen, sweep, overlapsSite, reachablePoint } from './navigation.js'
 import {
   rules, heroStats, skill, skillDef, skillRank, skillRankLevel, skillId, item, refund,
@@ -565,7 +566,28 @@ function pullRoad(g, u, point, tiles) {
   for (let k = 1; k < route.length; k++)
     distance.push(distance[k - 1] + stepLength(route[k - 1], route[k], g.width))
   const current = distance[idx] + p * (distance[idx + 1] - distance[idx])
-  const q = Math.max(0, Math.min(distance[last], current + Math.max(-tiles, Math.min(tiles, distance[target] - current))))
+  let q = Math.max(0, Math.min(distance[last], current + Math.max(-tiles, Math.min(tiles, distance[target] - current))))
+  // Check each traversed segment in order, including the fractional first
+  // and last ones. A chord between endpoints would cut across maze corners.
+  const direction = Math.sign(q - current)
+  let [a,b] = position(u, g.width)
+  let at = current
+  for (let k = idx; direction && k >= 0 && k < route.length-1; k += direction) {
+    const next = direction > 0 ? Math.min(q, distance[k+1]) : Math.max(q, distance[k])
+    const f = (next-distance[k]) / (distance[k+1]-distance[k])
+    const col = x(route[k], g.width), row = y(route[k], g.width)
+    const endA = col + (x(route[k+1], g.width)-col)*f
+    const endB = row + (y(route[k+1], g.width)-row)*f
+    const hit = sweep(g, g.next, a, b, endA, endB)
+    if (hit < 1) {
+      q = at + (next-at)*Math.max(0, hit-1e-7)
+      break
+    }
+    if (next === q) break
+    at = next
+    a = endA
+    b = endB
+  }
   const base = distance.findLastIndex(d => d <= q + 1e-9)
   u.i = route[base]
   u.to = g.next[u.i] ?? route[base + 1]
@@ -670,37 +692,40 @@ export function castSkill(g, h, slot, target, selfCast = false) {
     const beam = aim(h, target, slot)
     if (!beam) return 'Aim away from hero'
     const contacts = []
+    const ray = lineRay(g, aimPoint(g, h), beam.dx, beam.dy, spell.range)
     for (const u of g.units) {
       if (!(u.hp > 0)) continue
-      const [px, py] = position(u, g.width)
-      const along = (px - a) * beam.dx + (py - b) * beam.dy
-      const across = (px - a) * beam.dy - (py - b) * beam.dx
-      if (along >= 0 && along <= spell.range && Math.abs(across) <= spell.radius) {
-        hits.push(u)
-        contacts.push(along / spell.range)
-      }
+      const contact = lineContact(g, ray, beam.dx, beam.dy, spell.range, spell.radius, u)
+      if (contact == null) continue
+      hits.push(u)
+      contacts.push(contact)
     }
-    g.shots.push({ ...beam, ...visual, pierce: true, contacts })
+    g.shots.push({ ...endpoints(ray), ...visual, pierce: true, contacts })
     center = [a, b]
   } else if (spell.shape === 'dash') {
     const paths = walkRoute(g)
     const landing = fieldCell(point[0], point[1], g.width)
     if (landing == null || !(paths[landing] >= 0) || !pointOpen(g, paths, ...point)) return 'Cannot leap there'
-    const from = [a, b]
+    // Mobility crosses cover. Only the landing burst checks exposure.
+    const from = aimPoint(g, h)
     halt(h)
     h.a = point[0]
     h.b = point[1]
     h.i = h.to = landing
     h.moving = false
     h.facing = Math.atan2(point[0] - a, point[1] - b)
-    center = point
+    const end = aimPoint(g, h)
     for (const u of g.units)
-      if (u.hp > 0 && near(u, center[0], center[1], spell.radius, g.width)) hits.push(u)
-    g.shots.push({ from, target: center, radius: spell.radius, ...visual })
+      if (u.hp > 0 && exposed(g, end, u, spell.radius)) hits.push(u)
+    g.shots.push({ ...endpoints({ from, end }), radius: spell.radius, ...visual })
   } else {
+    const ray = circleRay(g, aimPoint(g, h), point)
+    const origin = blastOrigin(ray)
+    center = [ray.end.a, ray.end.b]
     for (const u of g.units)
-      if (u.hp > 0 && near(u, center[0], center[1], spell.radius, g.width)) hits.push(u)
-    g.shots.push({ point: center, radius: spell.radius, ...visual })
+      if (u.hp > 0 && exposed(g, origin, u, spell.radius)) hits.push(u)
+    const travel = ray.from === ray.end ? {} : endpoints(ray)
+    g.shots.push({ ...travel, point: center, targetZ: ray.end.z, radius: spell.radius, ...visual })
   }
   applyHits(g, h, spell, hits, center)
   applySelf(g, h, spell, center)

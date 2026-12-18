@@ -109,6 +109,21 @@ function deck(b, color, level) {
     b(-3 + ((j - level / 2) * 10) / (level + 1), h + 0.08, 0, 6 / (level + 1), 0.1, 10, gold)
 }
 
+const runeTop = rank => 7 + rank * 5
+const spireRise = rank => rank * 7
+const crystalBase = 33
+const crystalStep = rank => 2 + rank * 0.5
+export const parapet = 37
+
+// Fire from a standing shooter's torso, the hearth flame or the luminous
+// centre segment of a spire. The same dimensions drive the rendered boxes.
+export function firingHeight(kind, level, torsoHeight) {
+  const rank = Math.min(level, 2)
+  if (kind === 'deck') return deckHeight + torsoHeight
+  if (kind === 'rune') return (runeTop(rank) + 2) / unit
+  return (crystalBase + spireRise(rank) + 2 * crystalStep(rank) + 1) / unit
+}
+
 function hearth(b, color, rank, frost) {
   b(0, 0, 0, 32, 0.16, 32, beam)
   const r = random(94)
@@ -125,7 +140,7 @@ function hearth(b, color, rank, frost) {
     f(0, 0.4, 5, 2, 0.16, 6, color)
     f(12, 0, 12, 7, 2, 7, slate)
     f(12, 2, 12, 5, 3, 5, plaster)
-    const top = 7 + rank * 5
+    const top = runeTop(rank)
     f(12, 5, 12, 4, top - 5, 4, frost ? '#28526b' : beam)
     if (rank) {
       f(12, 6, 12, 7, 2, 7, gold)
@@ -166,7 +181,7 @@ function spire(b, color, rank) {
     f(11, 3, 11, 3, 14, 3, '#aa967c')
     for (let j = 0; j < 4; j++) f(11, 4 + j * 3, 11, 3.4, 2, 3.4, plaster)
   })
-  const rise = rank * 7
+  const rise = spireRise(rank)
   if (rank) {
     b(0, 17, 0, 22, rise, 22, charcoal)
     facades(b, f => {
@@ -184,7 +199,7 @@ function spire(b, color, rank) {
   vane(b, 0, 42 + rise + rank * 2.5, 0)
   for (let i = 0; i < 5; i++) {
     const w = 9 - 3 * Math.abs(2 - i)
-    b(0, 33 + rise + i * (2 + rank * 0.5), 0, w, 2 + rank * 0.5, w, color, 0.72 + i * 0.29)
+    b(0, crystalBase + rise + i * crystalStep(rank), 0, w, crystalStep(rank), w, color, 0.72 + i * 0.29)
   }
 }
 export function tower(b, { structure, color, levels }, level) {
@@ -262,7 +277,7 @@ export function landmarkModel(b, nexus, color) {
     b(0, 27, 0, 23, 2, 23, '#55362a')
     b(0, 29, 0, 22, 6, 22, color)
     b(0, 35, 0, 25, 2, 25, '#e3b45e')
-    b(0, 37, 0, 29, 6, 29, '#c7bfa5')
+    b(0, parapet, 0, 29, 6, 29, '#c7bfa5')
   }
   for (const a of [-1, 1]) for (const d of [-1, 1]) {
     const h = nexus ? 10 : 43

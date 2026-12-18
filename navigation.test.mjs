@@ -45,12 +45,13 @@ test('a candidate rune reserves its posts, while the actual path remains clear u
 test('lane pulls stop at the first occupied tile even when the endpoint beyond it is clear', () => {
   const g = fresh('ruins', 1, 7)
   assert.equal(act(g, { kind: 'deploy', type: 2 }), undefined)
-  Object.assign(g.party[0], station(cell(12,10)))
+  // The beam skims past the tower but the wider walking body catches its corner.
+  Object.assign(g.party[0], station(cell(12,11)), { b: 10.55 })
   assert.equal(act(g, { kind: 'learn', slot: 0 }), undefined)
   g.phase = 'play'
-  const creep = { ...station(cell(9,10)), id: ++g.serial, hp: 100, max: 100, type: 'raider' }
+  const creep = { ...station(cell(9,11)), b: 10.55, id: ++g.serial, hp: 100, max: 100, type: 'raider' }
   g.units.push(creep)
-  assert.equal(act(g, { kind: 'cast', slot: 0, i: cell(8,10) }), undefined)
+  assert.equal(act(g, { kind: 'cast', slot: 0, i: cell(8,11), a: 8, b: 10.55 }), undefined)
   assert.ok(creep.a > 9.37 && creep.a <= 9.375)
   assert.ok(pointOpen(g,walkRoute(g),creep.a,creep.b))
 })

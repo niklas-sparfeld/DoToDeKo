@@ -436,8 +436,9 @@ test('Rook is pulled, stunned, interrupted mid-cast and shaken out of recall', (
     for (const s of [...g.units, ...g.allies]) if (s.structure) s.ready = 1e9
     const h = g.party[0]
     const rook = g.units.find(u => u.type === 'champion')
+    // Cast on the same side of the lane tower as the recalling champion.
     Object.assign(h, {
-      a: 7, b: 10, i: cell(7, 10, g.width), to: cell(7, 10, g.width),
+      a: 14, b: 10, i: cell(14, 10, g.width), to: cell(14, 10, g.width),
       destination: null, target: null, moving: false, orders: [],
     })
     Object.assign(rook, {

@@ -32,7 +32,7 @@ export function weaponEffects({ beam, spark, put, glow }) {
     for (const s of g.shots ?? []) {
       const [a, b] = s.target ?? s.point
       const floor = ground(a, b)
-      const end = new Vector3(a, floor + (s.targetHeight ?? unitHeight / 2), b)
+      const end = new Vector3(a, s.targetZ ?? (floor + (s.targetHeight ?? unitHeight / 2)), b)
       const color = s.color ?? '#8ffff3'
       const radius = s.radius ?? 0
       const kind = s.effect
@@ -41,7 +41,7 @@ export function weaponEffects({ beam, spark, put, glow }) {
       let impact = age
       if (s.target) {
         const [u, v] = s.from ?? [x(s.i, g.width), y(s.i, g.width)]
-        const from = new Vector3(u, ground(u, v) + (s.height ?? eyeHeight), v)
+        const from = new Vector3(u, s.fromZ ?? (ground(u, v) + (s.height ?? eyeHeight)), v)
         if (s.cast) {
           beam(from, end, color, 0.14)
           continue
@@ -57,8 +57,9 @@ export function weaponEffects({ beam, spark, put, glow }) {
           } else beam(from, from.clone().lerp(end, Math.min(1, age * 3)), white, 0.045 * (1 - age))
           if (s.pierce) {
             for (const d of s.contacts ?? []) {
+              if (!(d >= 0 && d <= 1)) continue
               const point = from.clone().lerp(end, d)
-              const h = ground(point.x, point.z) + 0.3
+              const h = point.y
               for (let i = 0; i < 4; i++)
                 spark(point.x + Math.cos(i*1.57)*age*0.4, h + age*0.3,
                   point.z + Math.sin(i*1.57)*age*0.4, 0.1 * (1-age), white)
@@ -100,7 +101,7 @@ export function weaponEffects({ beam, spark, put, glow }) {
         wave(a, b, distance, pull ? '#d79aff' : white)
       }
       if (pull) {
-        const core = spark(a, floor + 0.5, b, (kind === 'blackstar' ? 0.78 : 0.44) * fade, '#251838')
+        const core = spark(a, s.targetZ ?? floor + 0.5, b, (kind === 'blackstar' ? 0.78 : 0.44) * fade, '#251838')
         core.rotation.set(0.72, age * 5, 0.72)
       } else spark(a, end.y, b, 0.2 * fade, white).rotation.z = 0.78
       const count = radius ? 12 : 6

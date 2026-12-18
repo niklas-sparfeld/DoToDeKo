@@ -1,3 +1,4 @@
+import { attackRay, endpoints, muzzle } from './attack-ray.js'
 import { pointOpen, slide, overlapsSite, reachablePoint } from './navigation.js'
 import {
   rules, currentWave, waves, waveSize, waveScale, heroStats, heroSpeed, skill, enemy, item, towerStats, structure, range,
@@ -194,7 +195,7 @@ function engage(g, u) {
   for (const h of g.party) {
     if (!h.active || h.respawn || h.hp <= 0) continue
     const d = Math.hypot(h.a - a, h.b - b)
-    if (d <= 1.25 && d < best) {
+    if (d <= 1.25 && d < best && attackRay(g, u, h).clear) {
       target = h
       best = d
     }
@@ -224,12 +225,14 @@ function fight(g, h, down = h.respawn > 0) {
   if (target && g.tick >= h.ready) {
     const stats = heroStats(h)
     const source = (h.boostTicks ?? 0) > 0 && h.boost ? { ...stats, attack: stats.attack + h.boost } : stats
-    if (target.task === 'pin') {
-      if (h.type === -1) return
-      g.light.pins[g.wave] = --target.hp
-    } else characterDamage(g, h, target, source, item(h))
+    if (target.task === 'pin' && h.type === -1) return
+    const ray = attackRay(g, h, target)
+    if (ray.clear) {
+      if (target.task === 'pin') g.light.pins[g.wave] = --target.hp
+      else characterDamage(g, h, target, source, item(h))
+    }
     h.ready = g.tick + Math.max(3, stats.delay - buffTotal(g, 'strike'))
-    g.shots.push({ from: [a, b], target: position(target, g.width), color: stats.color, life: 4 })
+    g.shots.push({ ...endpoints(ray), color: stats.color, life: 4 })
   }
 }
 
@@ -334,6 +337,7 @@ export function step(g) {
   }
   g.units = g.units.filter((u) => {
     if (!u.reachedKeep) return true
+    // A breach costs a heart on arrival, independent of sight or cover.
     g.hp = Math.max(0, g.hp - 1)
     for (const h of g.party) if (h.target === u.id) halt(h)
     return false
@@ -403,8 +407,11 @@ function fireTowers(g) {
   for (const t of g.towers) {
     if (t.building || t.ready > g.tick) continue
     const tx = x(t.i, g.width), ty = y(t.i, g.width)
+    const origin = muzzle(g, t)
+    let ray
     const u = g.units.find(
-      (u) => u.task !== 'officer' && u.task !== 'pin' && !u.locked && !u.structure && u.hp > (enemy(u).heroFinish ? 1 : 0) && near(u, tx, ty, range(t, g), g.width),
+      (u) => u.task !== 'officer' && u.task !== 'pin' && !u.locked && !u.structure && u.hp > (enemy(u).heroFinish ? 1 : 0) && near(u, tx, ty, range(t, g), g.width) &&
+        (ray = attackRay(g, t, u, origin)).clear,
     )
     if (!u) continue
     const stats = towerStats(t)
@@ -413,9 +420,8 @@ function fireTowers(g) {
       i: t.i,
       color: rules.towers[t.type].color,
       effect: stats.slow ? 'frost' : stats.radius ? 'ember' : structure(t) === 'solid' ? 'spire' : 'bolt',
-      height: { rune: 0.2, deck: 0.55, solid: 1.2 + t.level * 0.29 }[structure(t)],
+      ...endpoints(ray),
       radius: stats.radius,
-      target: position(u, g.width),
       life: 4,
     })
     t.ready = g.tick + stats.delay

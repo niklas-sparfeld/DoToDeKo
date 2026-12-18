@@ -1,3 +1,5 @@
+import { gunMuzzle } from './light-models.js'
+import { attackRay, endpoints } from './attack-ray.js'
 import { walkRoute } from './pathing.js'
 import { slide, sweep } from './navigation.js'
 import { rules, heroStats, item, enemy, awardXp, awardLaneGold, difficultyStats, partyHealthScale } from './config.js'
@@ -86,8 +88,10 @@ export function cleanLane(g) {
     if (h.target != null && !g.units.some(u => u.id === h.target)) halt(h)
 }
 
-function strike(g, u, target, attack, friendly) {
+function strike(g, u, target, attack, friendly, ray) {
   if (u.ready > g.tick) return
+  ray ??= attackRay(g, u, target)
+  if (!ray.clear) return
   u.ready = g.tick + (u.structure ? 15 : 20)
   if (target.active) {
     attack = Math.max(1, Math.round(attack * (100 - heroStats(target).armor - item(target).armor) / 100 * vulnFactor(target)))
@@ -104,7 +108,7 @@ function strike(g, u, target, attack, friendly) {
     const damage = Math.max(1, Math.round(attack * (100 - armor) / 100 * vulnFactor(target)))
     target.hp = Math.max(0, target.hp - damage)
   }
-  g.shots.push({ from: position(u, g.width), target: position(target, g.width), height: u.structure ? 1 : 0.3,
+  g.shots.push({ ...endpoints(ray),
     color: friendly ? '#64ffe6' : '#ff526e', siege: true, life: 4 })
 }
 
@@ -120,8 +124,11 @@ function ferry(g, u, paths) {
   else if (g.tick >= u.ready) {
     const target = g.units.find(v => v.structure && !v.locked && v.hp > 0)
     if (target) {
+      // The crew operates the gun from beside it. Fire over its barrel.
+      const ray = attackRay(g, u, target, gunMuzzle)
+      if (!ray.clear) return true
       target.hp = Math.max(0, target.hp - target.max / 10)
-      g.shots.push({ from: [u.a, u.b], target: [target.a, target.b], color: '#ffc34d', life: 8 })
+      g.shots.push({ ...endpoints(ray), color: '#ffc34d', life: 8 })
       u.ready = g.tick + 20
       if (!--u.shots) u.hp = 0
     }
@@ -155,13 +162,17 @@ function push(g, side, foes, direction, paths) {
     }
     const range = u.structure ? l.towerRange : 1.15
     // Towers draw fire onto escort creeps before targeting heroes.
-    let target, best = Infinity
+    if (u.structure && u.ready > g.tick) continue
+    let target, shot, best = Infinity
     for (const v of foes) {
       if (v.hp <= 0 || v.locked) continue
       const d = Math.hypot(u.a - v.a, u.b - v.b)
       const score = d + (u.structure && (v.active || v.type === 'champion') ? 20 : 0)
       if (d <= (u.structure ? range : 4) && score < best) {
+        const ray = d <= range ? attackRay(g, u, v) : null
+        if (ray && !ray.clear) continue
         target = v
+        shot = ray
         best = score
       }
     }
@@ -171,7 +182,7 @@ function push(g, side, foes, direction, paths) {
     u.facing = Math.atan2(dx, dy)
     u.moving = false
     if (target && d <= range) {
-      strike(g, u, target, u.structure ? l.towerAttack : l.creepAttack, direction < 0)
+      strike(g, u, target, u.structure ? l.towerAttack : l.creepAttack, direction < 0, shot)
     } else if (!u.structure) {
       const speed = 0.065 * slowFactor(u)
       advance(g, paths, u, speed * dx / d, speed * dy / d)
@@ -205,7 +216,7 @@ export function fightLane(g) {
   push(g, g.units, [...g.allies, ...g.party.filter(h => !h.respawn)], 1, paths)
   for (const u of g.units)
     if (u.type === 'champion' && u.hp > 0)
-      controlChampion(g, u, target => strike(g, u, target, u.attack, false))
+      controlChampion(g, u, (target, ray) => strike(g, u, target, u.attack, false, ray))
   cleanLane(g)
   g.tick++
 }

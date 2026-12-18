@@ -60,3 +60,27 @@ for (let tick = 0; tick < 550; tick++) {
 }
 dense.sort((a, b) => a - b)
 console.log('10 Journey footprints + 10 rays p95 (ms)', dense[Math.floor(dense.length * 0.95)].toFixed(3))
+
+// A repeatable blocked-target workload. Keep the column stationary and
+// alive so different combat outcomes do not change the measured load.
+const defense = fresh('forest', 1, 7)
+defense.phase = 'play'
+defense.spawned = 1000
+for (const row of [8, 9, 11, 12]) {
+  for (let col = 11; col < 17; col++) {
+    defense.towers.push({ i: row*W + col, type: (col+row)%4, level: 2, ready: 0 })
+  }
+}
+for (let i = 0; i < 32; i++) {
+  const tile = 10*W + 10 + Math.floor(i/4)
+  defense.units.push({ id: i, i: tile, to: tile+1, p: i%4/4, pause: 2000, hp: 1e6, max: 1e6, type: 'raider' })
+}
+const combat = []
+for (let i = 0; i < 1200; i++) {
+  const start = performance.now()
+  step(defense)
+  if (i >= 200) combat.push(performance.now()-start)
+}
+combat.sort((a,b) => a-b)
+console.log('24 towers and 32 raiders p50/p95/p99 (ms)',
+  ...[0.5, 0.95, 0.99].map(p => combat[Math.floor(combat.length*p)].toFixed(3)))

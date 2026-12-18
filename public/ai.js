@@ -1,3 +1,4 @@
+import { attackRay, torso, endpoints, lineRay, lineContact, circleRay, blastOrigin, exposed } from './attack-ray.js'
 import { walkRoute } from './pathing.js'
 import { slide } from './navigation.js'
 import { rules, enemy, heroStats, heroSpeed, item, rankedSkill, xpForLevel, xpScaleAtLevel, difficultyStats, partyHealthScale } from './config.js'
@@ -159,13 +160,17 @@ function castSkill(g, u, slot, aim) {
   u.facing = Math.atan2(aim[0] - u.a, aim[1] - u.b)
   u.moving = false
   const life = CAST_WINDUP + 2
-  if (spell.shape === 'line')
-    g.shots.push({
-      from, target: [from[0] + dx * spell.range, from[1] + dy * spell.range],
-      color: CAST_COLOR, pierce: true, life, cast: true,
-    })
-  else g.shots.push({ point: [tx, ty], radius: spell.radius, color: CAST_COLOR, life, cast: true })
+  const ray = castRay(g, u.cast)
+  const warning = spell.shape === 'line' ? { ...endpoints(ray), pierce: true }
+    : { point: [ray.end.a, ray.end.b], radius: spell.radius }
+  g.shots.push({ ...warning, color: CAST_COLOR, life, cast: true })
   return true
+}
+
+function castRay(g, cast) {
+  const from = torso(g, ...cast.from)
+  return cast.shape === 'line' ? lineRay(g, from, cast.dx, cast.dy, cast.range)
+    : circleRay(g, from, cast.point)
 }
 
 function releaseCast(g, u) {
@@ -174,26 +179,21 @@ function releaseCast(g, u) {
     ...g.allies.filter(v => !v.structure && v.hp > 0 && (v.sector == null || v.sector === u.sector)),
     ...g.party.filter(h => h.active !== false && !h.respawn && h.hp > 0),
   ]
+  const ray = castRay(g, cast)
   if (cast.shape === 'line') {
+    const contacts = []
     for (const t of targets) {
-      if (!(t.hp > 0)) continue
-      const dx = t.a - cast.from[0], dy = t.b - cast.from[1]
-      const along = dx * cast.dx + dy * cast.dy
-      const across = dx * cast.dy - dy * cast.dx
-      if (along >= 0 && along <= cast.range && Math.abs(across) <= cast.radius)
-        hurtTarget(g, u, t, cast.attack, cast.magic)
+      const contact = lineContact(g, ray, cast.dx, cast.dy, cast.range, cast.radius, t)
+      if (contact == null) continue
+      contacts.push(contact)
+      hurtTarget(g, u, t, cast.attack, cast.magic)
     }
-    g.shots.push({
-      from: cast.from, target: [cast.from[0] + cast.dx * cast.range, cast.from[1] + cast.dy * cast.range],
-      color: BURST_COLOR, pierce: true, life: 5,
-    })
+    g.shots.push({ ...endpoints(ray), contacts, color: BURST_COLOR, pierce: true, life: 5 })
   } else {
-    for (const t of targets) {
-      if (!(t.hp > 0)) continue
-      if (distance(t.a, t.b, cast.point[0], cast.point[1]) <= cast.radius)
-        hurtTarget(g, u, t, cast.attack, cast.magic)
-    }
-    g.shots.push({ point: cast.point, radius: cast.radius, color: BURST_COLOR, life: 6 })
+    const origin = blastOrigin(ray)
+    for (const t of targets)
+      if (exposed(g, origin, t, cast.radius)) hurtTarget(g, u, t, cast.attack, cast.magic)
+    g.shots.push({ point: [ray.end.a, ray.end.b], targetZ: ray.end.z, radius: cast.radius, color: BURST_COLOR, life: 6 })
   }
 }
 
@@ -374,8 +374,10 @@ function moveToward(g, u, tx, ty, speed) {
 
 function attackTarget(g, u, target, basicAttack) {
   if (!target || !(target.hp > 0) || u.ready > g.tick) return false
+  const ray = attackRay(g, u, target)
+  if (!ray.clear) return false
   u.facing = Math.atan2(target.a - u.a, target.b - u.b)
-  basicAttack(target)
+  basicAttack(target, ray)
   return true
 }
 
@@ -496,7 +498,7 @@ export function controlChampion(g, u, basicAttack) {
   const wantFight = !!foe && safeNow && !foeUnderTower && distFoe <= 4.8 &&
     (ownTowerAdvantage || foeHpFrac <= 0.4 ||
       (hpFrac >= foeHpFrac - 0.12 && ownNearFoe + 1 >= enemyNear))
-  const inBasic = target => Math.hypot(target.a - u.a, target.b - u.b) <= BASIC_RANGE
+  const inBasic = target => Math.hypot(target.a - u.a, target.b - u.b) <= BASIC_RANGE && attackRay(g, u, target).clear
   const foeCanBeHit = !!foe && inBasic(foe) && safeNow &&
     (wantFight || ownTowerAdvantage || foeHpFrac < 0.25)
   let basicTarget = null

@@ -1,3 +1,4 @@
+import { aimPoint, exposed } from './attack-ray.js'
 import { enemy } from './config.js'
 import { position, W } from './world.js'
 export const vulnFactor = (u) => (u.vulnTicks > 0 ? 1 + (u.vuln ?? 0) / 100 : 1)
@@ -30,10 +31,10 @@ export function characterDamage(g, h, u, source, bonus) {
 }
 
 export function impact(g, target, source, width = g.width, killer) {
-  const [a, b] = position(target, width)
+  const origin = source.radius && aimPoint(g, target)
   for (const u of g.units) {
     if (u.task === 'officer' || u.task === 'pin') continue
-    if (u === target || (source.radius && near(u, a, b, source.radius, width))) {
+    if (u === target || (source.radius && exposed(g, origin, u, source.radius))) {
       damage(u, source, undefined, undefined, killer)
       if (source.slow && source.slowTicks) {
         u.slow = Math.max(u.slow ?? 0, source.slow)
