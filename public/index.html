@@ -19,7 +19,7 @@
         <span id="treasury" title="Shared gold"><b class="coin"></b><em id="gold">80</em><small>gold</small></span>
         <span id="builds" title="Personal building slots used" hidden><em id="charges">0/10</em><small>buildings</small></span>
       </div>
-      <small id="players" title="Tab · Manage players and AI companions">Connecting…</small>
+      <small id="players" title="Tab · Player stats dashboard">Connecting…</small>
     </div>
     <div class="panel wave">
       <div><strong id="phase">Planning</strong><small id="count">Waiting for wave</small></div>
@@ -35,8 +35,8 @@
     <div id="threats"></div>
     <div id="objectives" class="panel" hidden aria-label="Objectives"></div>
   </div>
-  <aside id="rosterPanel" class="panel" aria-label="Players" hidden>
-    <div class="players-head"><strong>Players</strong><span id="rosterCount"></span><button id="closeParty" aria-label="Close players">×</button></div>
+  <aside id="rosterPanel" class="panel" aria-label="Player stats" hidden>
+    <div class="players-head"><strong>Player stats</strong><span id="rosterCount"></span><button id="closeParty" aria-label="Close player stats">×</button></div>
     <ul id="rosterList" class="player-list"></ul>
   </aside>
   <div id="inspect" hidden></div>
@@ -138,7 +138,7 @@
     <p>
       In a new Journey deploy as a builder and click the gold ruin marker to copy plans. Press J to review your journal. Heroes join on the Sunken Road. Against ordinary defense waves they deal 10% damage. Use stuns, slows and pulls to keep enemies in tower range. Press H to open the deployment screen and choose another role.
       Press H to open the deployment screen and press H again to close it without changing anything. Choosing a different character during planning switches immediately; during combat it kills your current character and starts the five-second respawn countdown once the new character is selected.
-      Right-click to move or attack. Hold Space to follow. Tap Tab to manage companions, swap roles and view kills. Hold Tab for a quick look. Waves and sieges start automatically when the countdown ends; press Start next wave now to begin early. Countdowns keep running while deployment or journal windows are open; only Pause in the Menu stops the game.
+      Right-click to move or attack. Hold Space to follow. Tap Tab or click the player count for the read-only player stats dashboard: who is playing which character, who is alive or respawning, tower slots, carried items and kills. Hold Tab for a quick look. Manage companions, swap roles and answer swap requests on the H deployment screen. Waves and sieges start automatically when the countdown ends; press Start next wave now to begin early. Countdowns keep running while deployment or journal windows are open; only Pause in the Menu stops the game.
       Defend the Ravine from the ridges for four waves, then build a maze in Mosswood Pass and defend the Old Foundry. Copy plans in each to unlock upgrades.
       On the Sunken Road, escort teal creeps past the red towers. Break the towers in order, then destroy
       the red nexus to advance. Enemy deaths there grant shared gold; each siege pays full bounty up to a budget, then extra bounty is scaled down.
@@ -207,6 +207,7 @@
   <dialog id="deploy" aria-labelledby="zone">
     <div id="chapter"></div>
     <h2 id="zone"></h2>
+    <div id="deploySwap" class="deploy-swap" hidden></div>
     <div id="respawn" hidden>
       <div class="respawn-copy"><span id="respawnLabel">Respawning as</span><strong id="respawnName"></strong></div>
       <strong id="respawnCount" role="timer"></strong>
@@ -216,6 +217,7 @@
     </div>
     <p id="objective"></p>
     <div id="roster"></div>
+    <div id="deployParty" class="deploy-party"></div>
     <p id="deployHint"></p>
     <footer><button id="runs">Leave / switch run</button><button id="watch">Watch</button></footer>
   </dialog>

@@ -514,7 +514,7 @@ const net = createNet(app, {
   onError: handleError,
   toast,
 }, assets, () => profile.nickname())
-overview = createOverview(app, net.send, toast)
+overview = createOverview(app, toast)
 room = createRoom(app, { send: net.send, onLeave: openRuns })
 const journal = createJournal(app, view, focus, net.send, toast)
 const { draft, drafting, openDraft } = createDraft(app, { send: net.send })

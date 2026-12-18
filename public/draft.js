@@ -65,15 +65,70 @@ export function createDraft(app, { send }) {
       return [active?.level, active?.inventory, saved?.level, saved?.inventory]
     })
     const key = JSON.stringify([
-      app.seat, g.discovered, g.frontier, g.area, g.camp, h.active, h.type, down, !!wait,
+      app.seat, app.online, g.discovered, g.frontier, g.area, g.camp, h.active, h.type, down, !!wait,
       g.party.map(p => [p.player, p.type]),
-      members.map(p => [p.seat, p.name, p.online, p.bot, p.role, p.level]),
+      members.map(p => [p.seat, p.name, p.online, p.bot, p.role, p.level, p.swapFrom]),
       rules.loadouts.heroes, choices, heroProgress,
     ])
     if (draftKey === key) return
     draftKey = key
     const list = $('roster')
     list.replaceChildren()
+    const me = members.find(p => p.seat === app.seat)
+    const incoming = me?.swapFrom ? members.find(p => p.seat === me.swapFrom) : null
+
+    function smallButton(label, action, className = '') {
+      const el = document.createElement('button')
+      el.type = 'button'
+      el.textContent = label
+      if (className) el.className = className
+      el.disabled = !app.online
+      el.onclick = action
+      return el
+    }
+    function renderSwap() {
+      const box = $('deploySwap')
+      box.replaceChildren()
+      box.hidden = !incoming
+      if (!incoming) return
+      const text = document.createElement('span')
+      text.textContent = playerName(incoming) + ' offers ' + incoming.role + ' for your ' + (me.role || 'role')
+      box.append(text)
+      for (const accept of [true, false])
+        box.append(smallButton(accept ? 'Accept' : 'Decline',
+          () => send('answerSwap', null, { target: incoming.seat, accept })))
+    }
+    function renderParty() {
+      const box = $('deployParty')
+      box.replaceChildren()
+      const label = document.createElement('span')
+      label.className = 'deploy-party-label'
+      label.textContent = 'AI companions'
+      box.append(label)
+      const bots = members.filter(p => p.bot)
+      if (!bots.length) {
+        const none = document.createElement('span')
+        none.className = 'deploy-party-empty'
+        none.textContent = 'None'
+        box.append(none)
+      }
+      for (const bot of bots) {
+        const chip = document.createElement('span')
+        chip.className = 'deploy-bot'
+        const name = document.createElement('span')
+        name.textContent = playerName(bot) +
+          (bot.role && bot.role !== 'Watching' ? ' · ' + bot.role : '')
+        const remove = smallButton('Remove', () => send('removeBot', null, { target: bot.seat }))
+        remove.setAttribute('aria-label', 'Remove ' + playerName(bot))
+        chip.append(name, remove)
+        box.append(chip)
+      }
+      const add = smallButton('+ Add AI', () => send('addBot'), 'deploy-party-add')
+      add.title = 'Add an AI companion to an open seat'
+      box.append(add)
+    }
+    renderSwap()
+    renderParty()
 
     function combatStats(stats) {
       const magic = (stats.magic ?? 0) > (stats.attack ?? 0)

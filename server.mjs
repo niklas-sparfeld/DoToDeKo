@@ -11,7 +11,7 @@ import { readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fresh, act, step, depart, snapshotState, restoreState } from './public/game.js'
-import { retreat, modes } from './public/state.js'
+import { retreat, modes, buildingCap, builtBuilds } from './public/state.js'
 import { worldNumber, killStatsFor } from './public/stats.js'
 const envDelay = (name, fallback) => {
   const value = Number(process.env[name])
@@ -245,6 +245,7 @@ function rosterFor(run) {
   return [...seats.entries()].sort((a, b) => a[0] - b[0]).map(([seat, online]) => {
     const h = party.get(seat)
     const bot = run.bots.has(seat)
+    const warden = !!h && Number.isInteger(h.type) && h.type >= 0
     return {
       seat,
       name: bot ? 'AI ' + seat : run.names.get(seat) ?? '',
@@ -256,6 +257,10 @@ function rosterFor(run) {
       ...seatInfo(h),
       dead: !!h && (h.respawn !== 0 || !(h.hp > 0)),
       respawn: h && h.respawn > 0 ? Math.ceil(h.respawn / 20) : 0,
+      slots: h && !game.camp ? { used: builtBuilds(game, seat), cap: buildingCap(game, seat) } : null,
+      inventory: warden && Array.isArray(h.inventory)
+        ? h.inventory.map(id => Number.isInteger(id) && id > 0 ? id : null)
+        : null,
       world,
       stats: killStatsFor(game, seat, world),
     }

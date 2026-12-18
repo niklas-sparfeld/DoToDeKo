@@ -1,6 +1,6 @@
-// Shared rendering for player rosters in the lobby and the in-game overview.
-import { rules, ranger } from './config.js'
-import { svgWrap, uiIcons } from './icons.js'
+// Shared rendering for player rosters in the lobby, waiting room and in-game stats dashboard.
+import { rules, ranger, itemTint, INVENTORY_SIZE } from './config.js'
+import { svgWrap, uiIcons, itemIcons, itemIconKey } from './icons.js'
 
 export function playerName(member) {
   return member.name || 'Player ' + member.seat
@@ -53,78 +53,176 @@ export function playerState(member) {
   if (member.ready === false) return ['Not ready', 'away']
   return null
 }
+// In-battle status: everyone gets an explicit label, including healthy players.
+export function battleState(member) {
+  if (member.dead || member.respawn > 0)
+    return [member.respawn > 0 ? 'Respawning · ' + member.respawn + 's' : 'Dead · choosing', 'down']
+  if (member.waiting) return ['Waiting', 'away']
+  if (member.online === false) return ['Away', 'away']
+  if (member.deployed === false || !member.role || member.role === 'Watching') return ['Not deployed', 'away']
+  return ['Alive', 'alive']
+}
 export function rosterKey(roster, seat, online, world) {
   return JSON.stringify([roster, seat, online, world])
 }
-function killLabel(count, unit) {
-  return (Number.isInteger(count) && count > 0 ? count : 0) + ' ' + unit + (count === 1 ? '' : 's')
+export function slotSummary(slots) {
+  if (!slots || !Number.isInteger(slots.used) || !Number.isInteger(slots.cap)) return null
+  return slots.used + ' / ' + slots.cap
 }
-function statsLine(member) {
-  const stats = member.stats
-  if (!stats) return null
-  const line = document.createElement('span')
-  line.className = 'player-stats'
-  for (const [label, minions, heroes] of [
-    ['Kills', stats.minionKills, stats.heroKills],
-    ['Towers', stats.towerMinionKills, stats.towerHeroKills],
-  ]) {
-    const group = document.createElement('span')
-    const name = document.createElement('b')
-    name.textContent = label
-    group.append(name, document.createTextNode(
-      ' ' + killLabel(minions, 'minion') + ' · ' + killLabel(heroes, 'hero'),
-    ))
-    line.append(group)
+export function inventoryEntries(inventory) {
+  if (!Array.isArray(inventory)) return null
+  return Array.from({ length: INVENTORY_SIZE }, (_, slot) => {
+    const id = inventory[slot]
+    return Number.isInteger(id) && id > 0 ? rules.loadouts.items[id] ?? null : null
+  })
+}
+function appendIdentity(parent, member, seat) {
+  const dot = document.createElement('i')
+  dot.className = 'player-dot'
+  dot.setAttribute('aria-hidden', 'true')
+  const name = document.createElement('b')
+  name.className = 'player-name'
+  name.textContent = playerName(member)
+  parent.append(dot, name)
+  if (seat === member.seat) {
+    const you = document.createElement('span')
+    you.className = 'player-you'
+    you.textContent = 'You'
+    parent.append(you)
   }
-  return line
+  if (member.bot) {
+    const ai = document.createElement('span')
+    ai.className = 'player-tag ai'
+    ai.textContent = 'AI'
+    parent.append(ai)
+  }
+  const kind = memberKind(member)
+  if (kind) {
+    const mark = document.createElement('span')
+    mark.className = 'player-kind ' + kind
+    mark.setAttribute('role', 'img')
+    mark.title = kind === 'warden'
+      ? 'Shared Warden · level and items stay with the Warden'
+      : 'Your own crew · tools and weapons stay with the player'
+    mark.setAttribute('aria-label', mark.title)
+    mark.innerHTML = roleGlyphMarkup(kind)
+    parent.append(mark)
+  }
+  const role = document.createElement('span')
+  role.className = 'player-role'
+  role.textContent = playerDetail(member)
+  parent.append(role)
 }
-export function renderPlayerList(list, roster, { seat, stats = false } = {}) {
+function statusBadge(status) {
+  if (!status) return null
+  const state = document.createElement('span')
+  state.className = 'player-state ' + status[1]
+  state.textContent = status[0]
+  return state
+}
+function killLabel(count, unit) {
+  const n = Number.isInteger(count) && count > 0 ? count : 0
+  const plural = unit === 'hero' ? 'heroes' : unit + 's'
+  return n + ' ' + (n === 1 ? unit : plural)
+}
+function killPair(minions, heroes) {
+  return killLabel(minions, 'minion') + ' · ' + killLabel(heroes, 'hero')
+}
+export function renderPlayerList(list, roster, { seat } = {}) {
   list.replaceChildren()
   for (const member of roster) {
     const item = document.createElement('li')
     item.style.setProperty('--accent', playerColor(member))
     if (member.online === false) item.classList.add('offline')
-    const dot = document.createElement('i')
-    dot.className = 'player-dot'
-    dot.setAttribute('aria-hidden', 'true')
-    const name = document.createElement('b')
-    name.className = 'player-name'
-    name.textContent = playerName(member)
-    item.append(dot, name)
-    if (seat === member.seat) {
-      const you = document.createElement('span')
-      you.className = 'player-you'
-      you.textContent = 'You'
-      item.append(you)
-    }
-    const kind = memberKind(member)
-    if (kind) {
-      const mark = document.createElement('span')
-      mark.className = 'player-kind ' + kind
-      mark.setAttribute('role', 'img')
-      mark.title = kind === 'warden'
-        ? 'Shared Warden · level and items stay with the Warden'
-        : 'Your own crew · tools and weapons stay with the player'
-      mark.setAttribute('aria-label', mark.title)
-      mark.innerHTML = roleGlyphMarkup(kind)
-      item.append(mark)
-    }
-    const role = document.createElement('span')
-    role.className = 'player-role'
-    role.textContent = playerDetail(member)
-    item.append(role)
+    appendIdentity(item, member, seat)
     const status = playerState(member)
-    if (status) {
-      if (status[1] === 'down') item.classList.add('down')
-      const state = document.createElement('span')
-      state.className = 'player-state ' + status[1]
-      state.textContent = status[0]
-      item.append(state)
+    if (status?.[1] === 'down') item.classList.add('down')
+    const badge = statusBadge(status)
+    if (badge) item.append(badge)
+    list.append(item)
+  }
+}
+function dashCell(label, value, title) {
+  const cell = document.createElement('div')
+  cell.className = 'dash-cell'
+  if (title) cell.title = title
+  const key = document.createElement('span')
+  key.className = 'dash-label'
+  key.textContent = label
+  const val = document.createElement('span')
+  val.className = 'dash-value'
+  val.textContent = value
+  cell.append(key, val)
+  return cell
+}
+function dashItems(member) {
+  const cell = document.createElement('div')
+  cell.className = 'dash-cell'
+  const key = document.createElement('span')
+  key.className = 'dash-label'
+  key.textContent = 'Items'
+  cell.append(key)
+  const entries = inventoryEntries(member.inventory)
+  if (!entries) {
+    const none = document.createElement('span')
+    none.className = 'dash-value dash-empty'
+    none.textContent = '—'
+    none.title = memberKind(member) === 'crew' ? 'Crew do not carry an item pack' : 'No item pack'
+    cell.title = none.title
+    cell.append(none)
+    return cell
+  }
+  const pips = document.createElement('span')
+  pips.className = 'dash-items'
+  const names = []
+  pips.setAttribute('role', 'img')
+  for (const entry of entries) {
+    if (entry) names.push(entry.name)
+    const pip = document.createElement('span')
+    pip.className = 'dash-item' + (entry ? '' : ' empty')
+    pip.title = entry ? entry.name : 'Empty'
+    if (entry) {
+      pip.style.setProperty('--item-color', itemTint(entry))
+      pip.innerHTML = svgWrap(itemIcons[itemIconKey(entry)])
     }
-    if (stats) {
-      const line = statsLine(member)
-      if (line) item.append(line)
-    }
+    pips.append(pip)
+  }
+  const summary = (member.role || 'Hero') + ' items: ' + (names.length ? names.join(', ') : 'none')
+  pips.setAttribute('aria-label', summary)
+  pips.title = names.length ? names.join(', ') : 'Empty item pack'
+  cell.append(pips)
+  return cell
+}
+// Read-only in-battle dashboard: identity, live/respawn status, tower slots,
+// carried Warden items and per-world character/tower kill tallies.
+export function renderPlayerDashboard(list, roster, { seat } = {}) {
+  list.replaceChildren()
+  for (const member of roster) {
+    const item = document.createElement('li')
+    item.className = 'player-card'
+    item.style.setProperty('--accent', playerColor(member))
+    if (member.online === false) item.classList.add('offline')
+    const head = document.createElement('div')
+    head.className = 'player-head'
+    appendIdentity(head, member, seat)
+    const status = battleState(member)
+    if (status?.[1] === 'down') item.classList.add('down')
+    const badge = statusBadge(status)
+    if (badge) head.append(badge)
+    item.append(head)
+    const grid = document.createElement('div')
+    grid.className = 'player-dashboard'
+    const slots = slotSummary(member.slots)
+    grid.append(dashCell('Tower slots', slots ?? '—',
+      slots ? member.slots.used + ' built of ' + member.slots.cap + ' personal tower slots'
+        : member.deployed ? 'No tower slots in this area' : 'No tower slots while watching'))
+    grid.append(dashItems(member))
+    const stats = member.stats
+    grid.append(
+      dashCell('Character kills', stats ? killPair(stats.minionKills, stats.heroKills) : '—'),
+      dashCell('Tower kills', stats ? killPair(stats.towerMinionKills, stats.towerHeroKills) : '—'),
+    )
+    item.append(grid)
     list.append(item)
   }
 }

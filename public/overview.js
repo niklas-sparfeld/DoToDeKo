@@ -1,23 +1,15 @@
-import { renderPlayerList, rosterKey, playerName } from './roster.js'
+import { renderPlayerDashboard, rosterKey, playerName } from './roster.js'
 
 const $ = (id) => document.getElementById(id)
 
-// In-game player overview fed by run.roster from the latest snapshot. Hold Tab
-// to show everyone's role, presence and per-world kill stats.
-export function createOverview(app, send, toast) {
+// Read-only in-battle stats dashboard fed by run.roster from the latest
+// snapshot. Hold Tab for a quick glance; tap Tab or click the player count to pin it.
+export function createOverview(app, toast) {
   const panel = $('rosterPanel')
   const list = $('rosterList')
   const count = $('rosterCount')
   let lastKey
   let visible = false, pressed, incoming
-
-  function button(row, label, action) {
-    const el = document.createElement('button')
-    el.textContent = label
-    el.disabled = !app.online
-    el.onclick = action
-    row.append(el)
-  }
 
   const modalOpen = () => !!document.querySelector('dialog[open]')
   const typing = (el) =>
@@ -29,7 +21,7 @@ export function createOverview(app, send, toast) {
     const me = roster.find(p => p.seat === app.seat)
     const request = roster.find(p => p.seat === me?.swapFrom)
     if (request && incoming !== request.seat)
-      toast(playerName(request) + ' wants to swap roles · Tab to respond')
+      toast(playerName(request) + ' wants to swap roles · H to respond')
     incoming = request?.seat
     if (!g || !visible || modalOpen()) {
       panel.hidden = true
@@ -44,44 +36,8 @@ export function createOverview(app, send, toast) {
     lastKey = key
     const players = roster.length + (roster.length === 1 ? ' player' : ' players')
     count.textContent = (app.online ? players : 'Reconnecting…') + ' · World ' + world
-    renderPlayerList(list, roster, { seat: app.seat, stats: true })
-    const rows = [...list.children]
-    for (const [index, member] of roster.entries()) {
-      const row = rows[index]
-      const target = member.seat
-      const type = g.party.find(p => p.player === target)?.type
-      const actions = document.createElement('div')
-      actions.className = 'party-actions'
-      if (target === app.seat && !g.camp) {
-        button(actions, 'Change role', () => { hide(); $('role').click() })
-      } else if (target !== app.seat && member.deployed && member.online && !g.camp &&
-          (member.bot || me?.deployed) && request !== member) {
-        const pending = member.swapFrom === app.seat
-        button(actions, member.bot ? 'Take over' : pending ? 'Requested' : 'Request swap',
-          () => send('swapRole', null, { target, type }))
-        if (pending) actions.lastChild.disabled = true
-      }
-      if (member.bot) button(actions, 'Remove', () => send('removeBot', null, { target }))
-      if (actions.childElementCount) row.insertBefore(actions, row.querySelector('.player-stats'))
-    }
-    for (let n = roster.length; n < Math.max(4, roster.length + 1); n++) {
-      const row = document.createElement('li')
-      row.className = 'party-vacancy'
-      row.textContent = 'Open slot'
-      button(row, '+ Add AI', () => send('addBot'))
-      list.append(row)
-    }
-    panel.querySelector('.party-request')?.remove()
-    if (request) {
-      const row = document.createElement('div')
-      row.className = 'party-request'
-      row.textContent = playerName(request) + ' offers ' + request.role + ' for ' + me.role
-      for (const accept of [true, false])
-        button(row, accept ? 'Accept' : 'Decline',
-          () => send('answerSwap', null, { target: request.seat, accept }))
-      list.before(row)
-      panel.scrollTop = 0
-    }
+    renderPlayerDashboard(list, roster, { seat: app.seat })
+    panel.scrollTop = 0
   }
   function hide() {
     if (!visible) return
@@ -107,7 +63,7 @@ export function createOverview(app, send, toast) {
     if (e.code !== 'Tab' && e.key !== 'Tab') return
     if (!visible) return
     e.preventDefault()
-    // A tap pins the controls open. Holding Tab still gives a quick glance.
+    // A tap pins the dashboard open. Holding Tab still gives a quick glance.
     if (performance.now() - pressed > 300) hide()
   }, true)
   window.addEventListener('blur', hide)
