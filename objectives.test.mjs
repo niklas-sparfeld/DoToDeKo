@@ -138,6 +138,16 @@ test('Last Light goals follow winches, barricades, the ferry, the crank and the 
   assert.equal(view.title, 'Relight the Lamp House')
   assert.equal(view.status, 'Shutter 1 of 3')
   assert.equal(view.meter.max, 5)
+  lamp.wave = 1
+  lamp.phase = 'play'
+  lamp.light.lift = 3
+  const hud = objectiveHudFor(lamp)
+  assert.deepEqual(hud.items.map(i => [i.label,i.state,i.note]), [
+    ['Near shutter','done','Lit'],
+    ['Middle shutter','active','Stop 6 of 8'],
+    ['Far shutter','pending','Stop 7 of 8'],
+  ])
+  assert.deepEqual(hud.meter, {label:'Runners stopped',value:3,max:6})
 
   const blind = reach(10)
   blind.wave = 1

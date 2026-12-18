@@ -212,6 +212,14 @@ function lightObjective(g) {
       title: 'Relight the Lamp House',
       detail,
       status: 'Shutter ' + (g.wave + 1) + ' of 3',
+      marks: ['Near', 'Middle', 'Far'].map((name, i) => {
+        const done = i < g.wave || i === g.wave && g.phase === 'play' && l.open
+        return {
+          label: name + ' shutter',
+          state: done ? 'done' : i === g.wave ? 'active' : 'pending',
+          note: done ? 'Lit' : 'Stop ' + shutterGoal(i) + ' of 8',
+        }
+      }),
       meter: { label: 'Runners stopped', value: g.phase === 'plan' ? 0 : Math.min(max, l.lift ?? 0), max },
     }
   }
