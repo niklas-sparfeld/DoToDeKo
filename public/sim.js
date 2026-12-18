@@ -194,7 +194,7 @@ function engage(g, u) {
 function fight(g, h, down = h.respawn > 0) {
   h.cool = h.cool.map((n) => Math.max(0, n - 1))
   if (down) {
-    if (!--h.respawn) revive(g, h)
+    if (h.respawn > 0 && !--h.respawn) revive(g, h)
     return
   }
   if (h.respawn || !h.active) return
@@ -243,7 +243,7 @@ export function step(g) {
   if (flagBattle(g)) stepRifles(g)
   updateExploration(g)
   if (g.phase === 'plan') {
-    for (const h of g.party) if (h.respawn && !--h.respawn) revive(g, h)
+    for (const h of g.party) if (h.respawn > 0 && !--h.respawn) revive(g, h)
     if (g.light) return captureLight(g)
     if (g.countdown > 0) g.countdown--
     if (!g.countdown) beginWave(g)

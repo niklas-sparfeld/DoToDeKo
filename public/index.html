@@ -121,7 +121,7 @@
     </p>
     <p>
       In a new Journey deploy as a builder and click the gold ruin marker to copy plans. Press J to review your journal. Heroes join on the Sunken Road. Against ordinary defense waves they deal 10% damage. Use stuns, slows and pulls to keep enemies in tower range. Press H to redeploy and choose another role.
-      During planning the switch is immediate; during combat it costs a life and a five-second respawn wait.
+      Opening the deployment screen ends your current life. During planning the switch is immediate; during combat the five-second respawn countdown starts once you choose a character. Press H again to close the screen.
       Right-click to move or attack. Hold Space to follow. Tap Tab to manage companions, swap roles and view kills. Hold Tab for a quick look. Waves and sieges start automatically when the countdown ends; press Start next wave now to begin early. Countdowns keep running while deployment or journal windows are open; only Pause in the Menu stops the game.
       Defend the Ravine from the ridges for four waves, then build a maze in Mosswood Pass and defend the Old Foundry. Copy plans in each to unlock upgrades.
       On the Sunken Road, escort teal creeps past the red towers. Break the towers in order, then destroy
@@ -154,7 +154,7 @@
       Every defense blocks raiders. Players can cross Ember runes. Watchtowers and Spires block everyone.
     </p>
     <p>
-      Press H to redeploy and choose a new role; during combat you wait five seconds to respawn. Right-click ground to move or
+      Press H to open the deployment screen and choose a new role; pressing H again closes it. During combat the five-second respawn countdown starts once you select a character. Right-click ground to move or
       an enemy once to chase and keep attacking it. Moving cancels the attack. Hold Space to follow your hero. Press Q, W, E or R or choose a skill
       icon, then click the map to cast. Escape cancels targeting. Shift+Q/W/E/R smart casts at the cursor and walks into range when out of range; Alt+Q/W/E/R self-casts when possible.
       Each hero has a distinct kit: Rowan slows, vaults, snares and storms arrows; Vela pulls, blinks behind a shield, hexes and collapses stars;
@@ -192,7 +192,7 @@
     <div id="chapter"></div>
     <h2 id="zone"></h2>
     <div id="respawn" hidden>
-      <div class="respawn-copy"><span>Respawning as</span><strong id="respawnName"></strong></div>
+      <div class="respawn-copy"><span id="respawnLabel">Respawning as</span><strong id="respawnName"></strong></div>
       <strong id="respawnCount" role="timer"></strong>
       <div id="respawnTrack" class="respawn-track" role="progressbar" aria-label="Respawn countdown" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
         <i id="respawnFill"></i>

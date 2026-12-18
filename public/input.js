@@ -58,6 +58,13 @@ export function createInput(app, api) {
   let focusOnRelease = false
   document.onkeydown = (e) => {
     if (e.key === 'Shift') app.keys.add('shift')
+    const hKey = (e.key.toLowerCase() === 'h' || e.code === 'KeyH') && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey
+    if (hKey && draft.open) {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      draft.close()
+      return
+    }
     const g = app.g, hero = app.hero
     if (!g || g.hero.type === 'ranger' || $('journal').open || $('roads').open || help.open || draft.open || $('lobby').open || $('menu').open || $('profile').open || $('defeat').open) return
     const raw = e.key.toLowerCase()

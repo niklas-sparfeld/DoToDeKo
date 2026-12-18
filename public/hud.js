@@ -431,7 +431,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     }
     $('tools').setAttribute('aria-label', name + ' commands')
     $('role').disabled = !online || ended()
-    $('role').textContent = !h.active ? 'H · Deploy' : h.respawn ? 'H · Returning ' + Math.ceil(h.respawn / 20) + 's'
+    $('role').textContent = !h.active ? 'H · Deploy'
+      : h.respawn < 0 ? 'H · Choose character'
+      : h.respawn ? 'H · Returning ' + Math.ceil(h.respawn / 20) + 's'
       : playing ? 'H · Redeploy (' + rules.wave.respawn / 20 + 's)' : 'H · Redeploy'
     if (tip && !$('tooltip').hidden) paintTip()
   }

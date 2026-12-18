@@ -34,6 +34,9 @@ function deploy(g, player, type) {
     }
     g.party.push(h)
   } else saveHeroProgress(g, h)
+  // Opening the deployment screen kills the character but pauses the respawn
+  // countdown at -1 until a character is selected here.
+  const wasDown = h.respawn < 0
   h.orders = []
   h.type = type
   if (type === 'ranger') {
@@ -45,7 +48,8 @@ function deploy(g, player, type) {
     loadHeroProgress(g, h)
   }
   if (isHeroChoice(type)) meetHeroes(g)
-  if (h.respawn && g.phase === 'plan') h.respawn = 0
+  if (wasDown) h.respawn = g.phase === 'plan' ? 0 : rules.wave.respawn
+  else if (h.respawn && g.phase === 'plan') h.respawn = 0
   if (!h.respawn) revive(g, h)
 }
 
@@ -308,7 +312,7 @@ export function act(
     h.orders = []
     halt(h)
     h.hp = 0
-    h.respawn = rules.wave.respawn
+    h.respawn = -1
     return
   }
   if (kind === 'repair' && h.type === -1) {
