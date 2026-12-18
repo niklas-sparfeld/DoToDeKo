@@ -125,8 +125,7 @@ export function drawLight(c, g, view, ring, z) {
   }
   if (g.depth === 7) for (const bar of yardBarricades) {
     const site = l.sites.find(s => s.name === bar.flag)
-    const raised = !!site?.powered
-    const color = raised ? teal : gold
+    if (site?.powered) continue
     const vertical = bar.tiles[0][0] === bar.tiles.at(-1)[0]
     c.beginPath()
     for (const [a, b] of bar.tiles) {
@@ -139,10 +138,10 @@ export function drawLight(c, g, view, ring, z) {
       }
     }
     c.lineCap = 'round'
-    c.strokeStyle = raised ? teal : '#c89a63cc'
-    c.globalAlpha = raised ? 0.95 : 0.6
-    c.lineWidth = (raised ? 5 : 3) / z
-    c.setLineDash(raised ? [] : [4 / z, 4 / z])
+    c.strokeStyle = '#c89a63cc'
+    c.globalAlpha = 0.6
+    c.lineWidth = 3 / z
+    c.setLineDash([4 / z, 4 / z])
     c.stroke()
     c.setLineDash([])
     c.globalAlpha = 1

@@ -764,7 +764,7 @@ export const yardBarricades = [
   { flag: 'B', name: 'Camp barricade', tiles: [[15, 12], [15, 13], [15, 14]] },
   { flag: 'C', name: 'East barricade', tiles: [[27, 8], [27, 9], [27, 10], [27, 11], [27, 12]] },
 ]
-export const yardBarricadeHeight = 0.34
+export const yardBarricadeHeight = 0.8
 export const yardBarricadeThickness = 0.16
 const yardBarricadeStep = 0.55
 const yardBarricadeMap = new Map()

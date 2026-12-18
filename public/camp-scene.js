@@ -287,7 +287,6 @@ export function rangerView(scene, lit, effects) {
     for (const f of fighters) {
       if (!f.hp || f === pov?.actor || (f.type !== 'ranger' && f.task !== 'bearer') || f.team == null) continue
       put(men[f.team], lit, f.a, f.z, f.b, scale, scale * (f.crouch ? 0.8 : 1), scale).rotation.y = -f.yaw
-      if (!pov) circle(f.a, f.b, 0.34, paint(colors[f.team]), undefined, f.z)
     }
     // Rifle tracers: bright core with a warm halo, flying from muzzle to impact.
     for (const s of c.shots ?? []) {
