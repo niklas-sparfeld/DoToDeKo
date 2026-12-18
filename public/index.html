@@ -192,6 +192,13 @@
   <dialog id="deploy" aria-labelledby="zone">
     <div id="chapter"></div>
     <h2 id="zone"></h2>
+    <div id="respawn" hidden>
+      <div class="respawn-copy"><span>Respawning as</span><strong id="respawnName"></strong></div>
+      <strong id="respawnCount" role="timer"></strong>
+      <div id="respawnTrack" class="respawn-track" role="progressbar" aria-label="Respawn countdown" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <i id="respawnFill"></i>
+      </div>
+    </div>
     <p id="objective"></p>
     <div id="roster"></div>
     <p id="deployHint"></p>
@@ -292,6 +299,7 @@
     <div id="score" class="panel">
       <div><b id="teal"></b> <span id="battleName">⚑ TIMBERWATCH</span> <b id="red"></b></div>
       <div id="objectives"></div>
+      <span id="campBuilds" title="Personal building slots used"><em id="campCharges">0/10</em> buildings</span>
       <small id="control"></small>
     </div>
     <div id="campMap" class="panel" aria-label="Squad minimap">

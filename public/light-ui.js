@@ -128,10 +128,6 @@ export function drawLight(c, g, view, ring, z) {
     const raised = !!site?.powered
     const color = raised ? teal : gold
     const vertical = bar.tiles[0][0] === bar.tiles.at(-1)[0]
-    let ma = 0, mb = 0
-    for (const [a, b] of bar.tiles) { ma += a; mb += b }
-    ma /= bar.tiles.length
-    mb /= bar.tiles.length
     c.beginPath()
     for (const [a, b] of bar.tiles) {
       if (vertical) {
@@ -151,7 +147,6 @@ export function drawLight(c, g, view, ring, z) {
     c.setLineDash([])
     c.globalAlpha = 1
     c.lineCap = 'butt'
-    if (g.phase === 'plan') label(ma + (vertical ? 1.25 : 0), mb, bar.name, color)
   }
   for (const [i,s] of l.sites.entries()) {
     if (l.pins && i < 3 && i !== g.wave || g.depth === 9 && i !== g.wave) continue

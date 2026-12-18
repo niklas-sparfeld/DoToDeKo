@@ -247,9 +247,26 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (g.light && !ended()) lightHud(g, start, $('phase'), $('count'), $('threats'))
   }
 
+  function refreshBuilds(g) {
+    const h = g.hero
+    const maxBuildings = buildingCap(g, h.player)
+    const built = builtBuilds(g, h.player)
+    const count = built + '/' + maxBuildings
+    const title = 'Personal share of the party building budget · ' + count +
+      ' used · party slots are split evenly as worlds are revealed · selling returns the slot to its owner'
+    for (const [id, countId] of [['builds', 'charges'], ['campBuilds', 'campCharges']]) {
+      const box = $(id)
+      if (!box) continue
+      box.hidden = false
+      $(countId).textContent = count
+      box.title = title
+    }
+  }
+
   function refreshMenu() {
     if (!app.g) return
     const g = app.g, online = app.online
+    refreshBuilds(g)
     $('paused').hidden = !g.paused
     $('menuButton').disabled = !online
     $('campMenu').disabled = !online
@@ -316,12 +333,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     }
     const h = g.hero
     const name = heroStats(h).name
-    const maxBuildings = buildingCap(g, h.player)
-    const built = builtBuilds(g, h.player)
-    $('builds').hidden = h.type !== -1 || ended()
-    $('charges').textContent = built + '/' + maxBuildings
-    $('builds').title = 'Personal share of the party building budget · ' + built + '/' + maxBuildings +
-      ' used · party slots are split evenly as worlds are revealed · selling returns the slot to its owner'
     const maxHp = heroStats(h).hp
     const hp = h.active ? Math.max(0, Math.min(maxHp, h.hp ?? 0)) : 0
     const hpPercent = maxHp ? Math.round((hp / maxHp) * 100) : 0

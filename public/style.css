@@ -1504,6 +1504,55 @@ dialog::backdrop {
   color: var(--gold);
 }
 #objective, #deployHint { margin: 8px 0 16px; color: #d3ded7; font-size: 14px }
+#respawn {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 10px 0 2px;
+  padding: 10px 12px;
+  background: #0d1b23d9;
+  border: 1px solid #746244;
+  border-left: 5px solid var(--respawn-accent, var(--gold));
+  border-radius: 5px;
+}
+#respawn[hidden] { display: none; }
+.respawn-copy {
+  display: grid;
+  gap: 1px;
+  font: bold 11px system-ui;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: #d4d7cb;
+}
+#respawnName {
+  font: bold 23px Georgia, serif;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--respawn-accent, #fff3d4);
+}
+#respawnCount {
+  font: bold 38px/1 Georgia, serif;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.respawn-track {
+  grid-column: 1 / -1;
+  height: 6px;
+  margin-top: 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #091116;
+  box-shadow: inset 0 0 0 1px #74624455;
+}
+#respawnFill {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: linear-gradient(90deg, var(--respawn-accent, var(--gold)), var(--gold));
+  transition: width 90ms linear;
+}
 #roster { display: grid; gap: 8px }
 #roster button {
   text-align: left;
@@ -1512,6 +1561,7 @@ dialog::backdrop {
   color: #fff3d4;
 }
 #roster button:enabled:hover { border-color: var(--accent); background: #35504f }
+#roster button.reserved { background: #2a4244; box-shadow: inset 0 0 0 1px #ffffff1f }
 #roster strong { font: bold 18px Georgia, serif }
 #roster button > span { float: right; color: var(--gold); font: bold 13px system-ui }
 #roster button > small { font: 13px system-ui; color: #c9dcd4 }
@@ -1578,6 +1628,8 @@ body:has(#camp:not([hidden])) #rosterPanel { visibility: visible; }
 #objectives div { background: #0c171c; padding-top: 3px }
 #objectives span { display: block; font-size: 11px; font-weight: 500; margin: 2px 0 4px }
 #objectives i { display: block; height: 4px }
+#campBuilds { display: inline-flex; align-items: baseline; gap: 5px; margin: 3px 0 1px; color: #d4d7cb; font: 500 11px/1.2 system-ui; letter-spacing: .07em; text-transform: uppercase }
+#campBuilds em { color: var(--gold); font: bold 14px/1 system-ui; font-style: normal; letter-spacing: 0 }
 #control { font-size: 11px }
 #campCard {
   top: 55%;
@@ -1661,7 +1713,7 @@ body:has(#camp:not([hidden])) #toast { z-index: 6 }
   #camp.playing #touchPad { left: 6%; font-size: 34px; width: 100px; height: 100px }
 }
 @media (max-width: 760px) {
-  #campMap { top: 112px; left: 50%; transform: translateX(-50%); width: min(86vw, 290px) }
+  #campMap { top: 140px; left: 50%; transform: translateX(-50%); width: min(86vw, 290px) }
 }
 @media (max-height: 520px) {
   #score { top: 3px; width: min(60vw, 390px); padding: 7px }

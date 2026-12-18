@@ -22,20 +22,31 @@ export function createDraft(app, { send }) {
       draftRules = rules
       draftKey = undefined
     }
-    const g = app.g, h = g.hero, wait = Math.ceil(h.respawn / 20)
+    const g = app.g, h = g.hero, wait = Math.ceil(h.respawn / 20), stats = heroStats(h)
     const choices = availableCharacters(g)
     const builderOnly = choices.includes(-1) && !choices.some(isHeroChoice)
     $('chapter').textContent = modeNames[g.mode] + (g.mode === 'journey' ? '  /  Frontier ' + g.frontier : '') + '  /  ' +
-      (wait ? 'Returning in ' + wait + 's' : 'Deployment')
+      (wait ? 'Respawning' : 'Deployment')
+    const respawn = $('respawn')
+    respawn.hidden = !wait
+    if (wait) {
+      const left = Math.min(1, h.respawn / Math.max(1, rules.wave.respawn))
+      respawn.style.setProperty('--respawn-accent', stats.color)
+      $('respawnName').textContent = stats.name
+      $('respawnCount').textContent = wait + 's'
+      $('respawnTrack').setAttribute('aria-valuenow', Math.round(left * 100))
+      $('respawnTrack').setAttribute('aria-valuetext', wait + 's until respawn as ' + stats.name)
+      $('respawnFill').style.width = left * 100 + '%'
+    }
     $('zone').textContent = areaName(g) ?? areas[g.area]
     $('objective').textContent = g.light ? rules.journal[g.gates ? 10 : g.depth - 1].hint : g.cleared ? 'Frontier secured. Maintain your defenses or prepare for the road ahead.' : objectives[g.area]
     $('deployHint').textContent = g.camp
       ? '5 vs 5 · Two-second respawn · ' + (g.phase === 'plan' ? 'The battle starts when you deploy' : 'Battle in progress')
       : wait
-      ? heroStats(h).name + ' reserved · Pick another role or wait to return.'
+      ? 'Pick another character to switch roles, or wait to respawn as ' + stats.name + '.'
       : builderOnly ? 'Shared gold · Heroes join on the Sunken Road' : ''
     $('watch').textContent = h.active ? 'Close' : 'Watch'
-    const key = JSON.stringify([app.seat, g.discovered, g.frontier, g.area, g.camp, g.party.map(p => [p.player, p.type]), g.run?.roster.map(p => [p.seat, p.online, p.bot]), rules.loadouts.heroes, choices])
+    const key = JSON.stringify([app.seat, g.discovered, g.frontier, g.area, g.camp, h.active, h.type, !!wait, g.party.map(p => [p.player, p.type]), g.run?.roster.map(p => [p.seat, p.online, p.bot]), rules.loadouts.heroes, choices])
     if (draftKey === key) return
     draftKey = key
     const list = $('roster')
@@ -51,10 +62,11 @@ export function createDraft(app, { send }) {
         { icon: 'range', label: 'Range', value: stats.range },
       ]
     }
-    function card(name, detail, color, label, action, statList = []) {
+    function card(name, detail, color, label, action, statList = [], reserved = false) {
       const button = document.createElement('button')
       button.disabled = !action
       button.style.setProperty('--accent', color)
+      if (reserved) button.classList.add('reserved')
       for (const [tag, value] of [['strong', name], ['span', label]]) {
         const el = document.createElement(tag)
         el.textContent = value
@@ -74,28 +86,30 @@ export function createDraft(app, { send }) {
       const controls = matchMedia('(pointer: coarse)').matches
         ? 'Move with the pad, drag to aim, jump onto roofs and fire your rifle.'
         : 'WASD move · C or Ctrl crouch · Shift slow/steady aim · Space jump · Mouse aim · Click fire · H redeploy'
-      card(ranger.name, controls, ranger.color, room ? 'First person' : 'Full',
-        room ? () => send('deploy', null, { type: 'ranger' }) : null)
+      const mine = h.active && h.type === 'ranger'
+      card(ranger.name, controls, ranger.color, mine ? (wait ? 'Reserved' : 'Yours') : room ? 'First person' : 'Full',
+        mine ? () => draft.close() : room ? () => send('deploy', null, { type: 'ranger' }) : null, [], !!wait && mine)
     }
     if (g.camp) return
     const roster = [[-1, rules.loadouts.builder], ...rules.loadouts.heroes.map((stats, index) => [index, stats])]
     for (const [type, stats] of roster) {
       if (!choices.includes(type)) continue
       const mine = h.active && type === h.type
+      const reserved = !!wait && mine
       const taken = type !== -1 && g.party.find(p => p.type === type && p.player !== app.seat)
       const owner = taken && g.run?.roster.find(p => p.seat === taken.player)
       const swap = owner?.online && (owner.bot || h.player)
       const detail = stats.description || (type === -1
         ? (g.discovered === 0 ? 'Investigate the outpost to recover plans' : 'Build, upgrade and repair')
         : stats.skills.slice(0, 2).map(id => rules.loadouts.skills[id].name).join(' / '))
-      card(stats.name, detail, stats.color, swap ? (owner.bot ? 'Take over' : 'Request swap') : taken ? 'Taken' : mine ? 'Yours' : type === -1 ? '∞' : 'Open',
+      card(stats.name, detail, stats.color, swap ? (owner.bot ? 'Take over' : 'Request swap') : taken ? 'Taken' : reserved ? 'Reserved' : mine ? 'Yours' : type === -1 ? '∞' : 'Open',
         swap ? () => {
           send('swapRole', null, { target: taken.player, type })
           draft.close()
         } : taken ? null : () => {
           if (mine) draft.close()
           else send('deploy', null, { type })
-        }, combatStats(stats))
+        }, combatStats(stats), reserved)
     }
   }
   function openDraft() {
