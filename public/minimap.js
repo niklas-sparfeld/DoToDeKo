@@ -1,0 +1,234 @@
+import {
+  H, W, x, y, cell, fieldCell, forestMargin, WOODS, position, treeAt, laneAt,
+  pads, areaOf, areaAt, globalTile, sectorStart, sectorEnd, sectorMap, yardBarricades,
+} from './world.js'
+import { rules, enemy, itemTint } from './config.js'
+import { plannedBuilds, ghostBlocked } from './actions.js'
+import { localMinimapTransform, worldRegion } from './camera.js'
+import { flagOwner } from './camp-map.js'
+import { pingColor } from './ping.js'
+import { isHidden } from './explore.js'
+import { ink, gold, cream, mint, diamond, pingFlag } from './map-markers.js'
+
+const wooded = '#31533c',
+  meadow = '#889451'
+const ruinsEarth = '#8f6e4a',
+  ravineClay = '#bb7551'
+
+function box(c, a, b, w, h, color) {
+  c.fillStyle = color
+  c.fillRect(Math.round(a), Math.round(b), Math.max(1, Math.round(w)), Math.max(1, Math.round(h)))
+}
+
+function terrainColor(g, i) {
+  if (treeAt(g, i)) return wooded
+  const area = areaOf(g, i)
+  if (area === 'ruins') {
+    const row = y(i, g.width)
+    return row < 0 || row >= H ? meadow : ruinsEarth
+  }
+  if (area === 'ravine' && laneAt(g, i)) return ravineClay
+  return meadow
+}
+
+function markerBox(c, a, b, size, color) {
+  const s = Math.max(2, Math.round(size))
+  box(c, a - s / 2 - 1, b - s / 2 - 1, s + 2, s + 2, ink)
+  box(c, a - s / 2, b - s / 2, s, s, color)
+}
+
+function markerDiamond(c, a, b, color, r) {
+  diamond(c, a, b, ink, r + 1.5)
+  diamond(c, a, b, color, r)
+}
+
+function inRegion(region, u, v) {
+  if (!region) return true
+  return u >= region.x - 0.5 && u <= region.x + region.width - 0.5 && v >= -0.5 - WOODS && v <= H - 0.5 + WOODS
+}
+
+function drawMinimapMarkers(c, g, t) {
+  const region = t.region
+  const unit = Math.max(4, Math.min(14, 20 * t.scale))
+  const pointOf = u => t.point(...position(u, g.width))
+  const tileCenter = i => t.point(x(i, g.width), y(i, g.width))
+  const tileIn = i => inRegion(region, x(i, g.width), y(i, g.width))
+  const posIn = u => {
+    const [a, b] = position(u, g.width)
+    return inRegion(region, a, b)
+  }
+
+  for (let depth = 1; depth <= (g.mode === 'journey' ? g.frontier : 1); depth++) {
+    if (g.mode === 'journey' && region && depth !== region.depth) continue
+    if ((g.mode === 'journey' ? areaAt(depth, g) : g.area) !== 'ruins') continue
+    const r = Math.max(2.5, unit * 0.7)
+    for (const local of pads) {
+      const i = g.mode === 'journey' ? globalTile(g, local, depth) : local
+      if (!tileIn(i)) continue
+      const [a, b] = tileCenter(i)
+      markerDiamond(c, a, b, gold, r)
+    }
+  }
+
+  const ringDepth = g.mode === 'journey' ? region?.depth ?? g.frontier : g.frontier
+  const ringStart = g.mode === 'journey' ? sectorStart(g, ringDepth) : sectorStart(g)
+  const ringEnd = g.mode === 'journey' ? sectorEnd(g, ringDepth) : sectorEnd(g)
+  const ringRadius = Math.max(3.5, unit * 0.8)
+  for (const i of [ringStart, ringEnd]) {
+    if (!tileIn(i)) continue
+    const [a, b] = tileCenter(i)
+    c.beginPath()
+    c.arc(a, b, ringRadius + 1.5, 0, Math.PI * 2)
+    c.fillStyle = ink
+    c.fill()
+    c.beginPath()
+    c.arc(a, b, ringRadius, 0, Math.PI * 2)
+    c.fillStyle = i === ringStart ? '#bd53ff' : '#46bbff'
+    c.fill()
+    c.strokeStyle = '#ffffff'
+    c.lineWidth = Math.max(1, ringRadius * 0.16)
+    c.stroke()
+  }
+
+  for (const tower of g.towers) {
+    if (!tileIn(tower.i) || isHidden(g, tower.i)) continue
+    const [a, b] = tileCenter(tower.i)
+    markerBox(c, a, b, unit, rules.towers[tower.type].color)
+  }
+  if (g.routeVersion && g.mode === 'journey' && g.light?.location === 'yard' &&
+      (!region || region.depth === 7)) {
+    for (const bar of yardBarricades) {
+      const raised = g.light.sites.some(s => s.name === bar.flag && s.powered)
+      for (const [a, b] of bar.tiles) {
+        const i = globalTile(g, b * W + a, 7)
+        if (!tileIn(i) || isHidden(g, i)) continue
+        const [u, v] = tileCenter(i)
+        markerBox(c, u, v, Math.max(2, unit * 0.55), raised ? '#e2b273' : '#8b6845')
+      }
+    }
+  }
+  for (const o of plannedBuilds(g)) {
+    if (!tileIn(o.i) || isHidden(g, o.i)) continue
+    const [a, b] = tileCenter(o.i)
+    const size = Math.max(3, unit * 0.8)
+    box(c, a - size / 2 - 2, b - size / 2 - 2, size + 4, size + 4, ink)
+    box(c, a - size / 2, b - size / 2, size, size, ghostBlocked(g, o.order) ? '#ff6b5c' : rules.towers[o.type].color)
+  }
+  for (const u of g.allies) {
+    if (!posIn(u)) continue
+    const i = cell(u.a, u.b, g.width)
+    if (isHidden(g, i)) continue
+    const [a, b] = pointOf(u)
+    markerBox(c, a, b, unit * 1.5, '#57ffdf')
+  }
+  for (const u of g.units) {
+    if (u.structure || !posIn(u)) continue
+    const i = cell(u.a, u.b, g.width)
+    if (isHidden(g, i)) continue
+    const [a, b] = pointOf(u)
+    markerBox(c, a, b, unit * 1.5, enemy(u).color)
+  }
+  for (const pile of g.groundItems ?? []) {
+    if (!inRegion(region, pile.a, pile.b)) continue
+    const entry = rules.loadouts.items[pile.item]
+    const i = fieldCell(pile.a, pile.b, g.width)
+    if (!entry || i == null || isHidden(g, i)) continue
+    const [a, b] = t.point(pile.a, pile.b)
+    markerDiamond(c, a, b, itemTint(entry), Math.max(2.5, unit * 0.55))
+  }
+  if (g.camp && (!region || region.area === 'camp')) {
+    const offset = region?.x ?? 0
+    for (const f of g.camp.bots) if (f.hp) {
+      const [fa, fb] = position(f, g.width)
+      if (!inRegion(region, fa, fb)) continue
+      const [a, b] = t.point(fa, fb)
+      markerDiamond(c, a, b, f.team ? '#ff5142' : mint, Math.max(2.5, unit * 0.55))
+    }
+    for (const flag of g.camp.flags) {
+      const [a, b] = t.point(flag.a + offset, flag.b)
+      markerDiamond(c, a, b, [mint, '#ff5142'][flagOwner(flag)] ?? cream, Math.max(3, unit * 1.05))
+    }
+  }
+  for (const actor of g.party) if (actor.active && !actor.respawn) {
+    if (!posIn(actor)) continue
+    const [a, b] = pointOf(actor)
+    const outer = unit * 2.1,
+      inner = unit * 1.6
+    box(c, a - outer / 2, b - outer / 2, outer, outer, ink)
+    box(c, a - inner / 2, b - inner / 2, inner, inner, actor === g.hero ? mint : gold)
+    if (actor === g.hero) {
+      c.strokeStyle = '#ffffffdd'
+      c.lineWidth = Math.max(1.5, unit * 0.14)
+      c.strokeRect(Math.round(a - outer / 2) - 2, Math.round(b - outer / 2) - 2, Math.round(outer) + 4, Math.round(outer) + 4)
+    }
+  }
+  for (const u of g.units) if (enemy(u).heroFinish && posIn(u)) {
+    const i = cell(u.a, u.b, g.width)
+    if (isHidden(g, i)) continue
+    const [a, b] = pointOf(u)
+    diamond(c, a, b, ink, Math.max(4, unit * 1.9))
+    diamond(c, a, b, enemy(u).color, Math.max(3, unit * 1.45))
+  }
+  const now = performance.now() / 1000
+  for (const p of g.pings ?? []) {
+    if (!inRegion(region, p.a, p.b)) continue
+    const [a, b] = t.point(p.a, p.b)
+    pingFlag(c, a, b, pingColor(p.player), p, unit, now)
+  }
+}
+
+// Local minimap fitted to the whole revealed world the player is in. It keeps
+// the game's projection controls: wheel zoom, pan and middle-drag rotate/tilt.
+export function minimap(canvas, g, focus = null, view = null) {
+  if (view) {
+    const focusRegion = worldRegion(g, focus)
+    const regionKey = [
+      g.mode, g.width, g.seed, g.frontier, g.depth ?? 1,
+      focusRegion.depth, focusRegion.x, focusRegion.width,
+    ].join('|')
+    if (view.regionKey !== regionKey) {
+      view.regionKey = regionKey
+      view.panX = 0
+      view.panY = 0
+    }
+  }
+  const t = localMinimapTransform(g, canvas.width, canvas.height, focus, 8, view)
+  const region = t.region
+  const c = canvas.getContext('2d')
+  const bg = c.createLinearGradient(0, 0, 0, canvas.height)
+  bg.addColorStop(0, '#173b48')
+  bg.addColorStop(1, '#102b36')
+  c.fillStyle = bg
+  c.fillRect(0, 0, canvas.width, canvas.height)
+
+  // Project tile diamonds through the current minimap orientation and zoom.
+  const [ax, ay] = t.point(0, 0)
+  const [uxPoint, uyPoint] = t.point(1, 0)
+  const [vxPoint, vyPoint] = t.point(0, 1)
+  const expand = 1.025
+  const hux = (uxPoint - ax) * 0.5 * expand,
+    huy = (uyPoint - ay) * 0.5 * expand
+  const hvx = (vxPoint - ax) * 0.5 * expand,
+    hvy = (vyPoint - ay) * 0.5 * expand
+  const extra = forestMargin(g, region.depth)
+  for (let v = -extra; v < H + extra; v++) for (let u = region.x; u < region.x + region.width; u++) {
+    const i = fieldCell(u, v, g.width)
+    if (isHidden(g, i)) continue
+    const [a, b] = t.point(u, v)
+    c.beginPath()
+    c.moveTo(a - hux - hvx, b - huy - hvy)
+    c.lineTo(a + hux - hvx, b + huy - hvy)
+    c.lineTo(a + hux + hvx, b + huy + hvy)
+    c.lineTo(a - hux + hvx, b - huy + hvy)
+    c.closePath()
+    c.fillStyle = terrainColor(g, i)
+    c.fill()
+  }
+  if (extra) {
+    const map = sectorMap(g.seed, region.area, region.depth, g.savedLanes?.[region.depth], g.routeVersion)
+    if (map.explore)
+      for (const { entrance } of map.explore.sites)
+        markerDiamond(c, ...t.point(region.x + x(entrance), y(entrance)), gold, 3)
+  }
+  drawMinimapMarkers(c, g, t)
+}

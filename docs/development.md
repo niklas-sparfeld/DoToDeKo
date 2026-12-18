@@ -23,8 +23,31 @@ See [AGENTS.md](../AGENTS.md) for workflow and publishing.
 | HUD and inspection | hud, statView | towerInfo, enemyInfo, draft | towerInfo, enemyInfo |
 | Notices, kills, callouts | notices, stats, ping | notice-feed, chat | notices, stats, ping |
 | Input and touch | input, gestures | client, item-drag | gestures, camera |
-| Minimap and world overview | mapart, camera | art, camp-minimap | camera, voxel |
+| Local minimap | minimap, camera | map-markers, camp-minimap | camera, ping |
+| World overview | mapart, camera | art, map-markers | camera, voxel, ping |
 | Scene and models | scene, voxels, voxel-models | land, camp-scene | voxel, collision |
+
+## Styles
+
+Follow the link order in [index.html](../public/index.html). Start with the
+component under [public/styles](../public/styles/) and check `responsive.css`
+last for touch, safe areas and compact layouts. Component files also contain
+local media queries.
+
+| UI | Stylesheet |
+|---|---|
+| Defaults, header, resources, player dashboard, shared buttons | `public/style.css` |
+| Corner panels, inventory, vitals, buffs | `hud.css` |
+| Enemy inspection and stat chips | `stats.css` |
+| Tool grid, skills, minimap, tooltips | `commands.css` |
+| Notices, choices, guide, map overlays, menu | `overlays.css` |
+| Defeat and retry | `defeat.css` |
+| Deployment, objectives, respawn and hero cards | `deploy.css` |
+| Timberwatch and rifle controls | `camp.css` |
+| Ruins and journal | `journal.css` |
+| Chat preview and expanded chat | `chat.css` |
+| Waiting room, run list and profile | `lobby.css` |
+| Tower selection, roads and party controls | `selection.css` |
 
 ## Test loop
 
@@ -72,10 +95,9 @@ progression when testing those mechanics.
 - **Catalog** — [Replay behavior](../config/README.md#validation-and-replay)
   spans runs. Validate disk input in `catalog.mjs` and inspect `config.js`
   for runtime indexing, scaling, inventory and progression.
-- **Browser assets** — `public/index.html` and `public/style.css` define layout.
-  The server discovers non-hidden JS, CSS and HTML at startup and versions
-  the entry assets. New modules need no allowlist. Check the HTML replacements
-  in `server.mjs` when changing entry tags. Stale clients reload.
+- **Browser assets** — The server discovers non-hidden JS, CSS and HTML at startup and versions
+  linked stylesheets and the JS entry. New modules need no allowlist.
+  Check the HTML replacements in `server.mjs` when changing entry tags. Stale clients reload.
 
 ## Browser checks
 
