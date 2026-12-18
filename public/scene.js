@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js'
-import { Batch, body, itemModel, limb, tower } from './voxels.js'
+import { Batch, body, itemModel, limb } from './voxels.js'
+import { tower, towerScale } from './voxel-models.js'
 import { weaponEffects } from './effects.js'
 import { hearths, flagBattle } from './light.js'
 import { ruinGeometry, ruinMaterial } from './ruins.js'
@@ -254,7 +255,7 @@ export function battlefield(canvas) {
         for (const t of towers) {
           const mesh = fixed(group.forts, fort(t.type, t.level), x(t.i, g.width) - regionX(depth, g.frontier, g), y(t.i, g.width))
           mesh.position.y = elevationAt(g, t.i)
-          if (t.building) mesh.scale.y = 0.4
+          mesh.scale.y = towerScale(t)
         }
         group.layout = layout
         renderer.shadowMap.needsUpdate = true

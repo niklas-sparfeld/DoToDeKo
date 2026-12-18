@@ -1,6 +1,60 @@
 # Voxel-authoritative collision and projectiles
 
-Status: implementation proposal, not implemented. Captured: 2026-12-18.
+**Partially implemented · 2026-12-18.** Iteration 1a is playable. The rest of
+this document describes the target design and acceptance criteria.
+
+## Delivery decisions
+
+Split the work at gameplay boundaries. Riflemen can use precise cover while
+the overhead tile graph stays stable. Changing that graph also changes legal
+maze placements, saved routes and bot choices. Establish connectivity before
+adding sight checks that can change the outcome of every defense.
+
+- **1a · Implemented.** Towers at all levels and construction scales, Timberwatch
+  and Halyards tents, crates and palisades share builders with the renderer.
+  Rifleman movement, jumps, sight, hit tests and tracers use those volumes.
+  Bot graph nodes and respawns check the footprint. Markers use column tops.
+  Last Light red patrols still follow overhead routes.
+- **1b · Next.** Share the terrain grid, trees and lane landmarks. Replace
+  remaining tile elevations, infinite trees, analytical fences and flat allied
+  structures in `voxel-world.js`. Check slopes, spawn clearance, ceilings and
+  sector seams before using the volumes for overhead paths. Extend the benchmark
+  to dense Journey sectors, cold tile compilation and memory use.
+- **2 · Navigation.** Compile remaining fixtures and ruins, then change path
+  previews and movement together. Verify saved routes and every moving unit’s
+  destination across seeds before touching damage.
+- **3 · Combat.** Introduce owner-aware impacts first. Migrate direct attacks,
+  then splash, skills and pulls, with a balance comparison for each group.
+
+### Current implementation and checks
+
+`voxel-models.js` emits tower boxes in voxels. `cover-models.js` emits cover
+in tiles and separates road decoration from solids while preserving the seeded
+draw order. Positive-volume boxes occupy every grid cell they overlap. A low
+hearth takes one voxel and a 0.68-tile crate takes 22. Static cover compiles
+once per clearing layout on first use. Tower volumes are cached by catalog
+model identity, level and construction state. The query resolves live tiles,
+so a sale, build, restore or frontier shift needs no persisted collision state.
+Each occupied tile retains source boxes and 32-bit vertical masks per column.
+
+`raycast` currently returns the first segment fraction in [0, 1) or Infinity.
+It traverses tiles first and runs 3D DDA only inside attached volumes. Ties
+advance every crossed axis. A ray parallel to a grid plane follows the cell
+on the positive side. `topAt` supports a circular footprint and optional head
+limit. `moveBody` resolves the two horizontal axes at Rifleman tick speeds.
+Longer moves and forced displacement will need sweeps. Impact normals, owner
+filters, version tokens and sparse edits remain future work.
+
+Run `node collision-bench.mjs` for one cold tick and warm tick percentiles.
+Pass a second checkout path to measure its code with the same driver. Compare
+the same seeds and sample counts on an idle machine. Use `node balance/cli.mjs
+--suite quick --no-history` to review match outcomes independently.
+
+The fixed equal-team match first diverged at tick 193. The row-8 sightline
+passes the end of the palisade at column 28. The old inclusive rectangle
+blocked it. Red now wins 1200–710, where teal previously won 1200–920.
+Both quick-suite seeds use the same camp layout. Solo teal and all three
+Journey profiles still won. No damage, spread or economy tuning was applied.
 
 ## Goal
 
@@ -8,7 +62,7 @@ Make the rendered voxel models the authority for character collision and
 projectile/line-of-sight queries across every world and mode, while keeping the
 simulation deterministic, browser-free and cheap enough for the 20 Hz server.
 
-Today the renderer and the simulation use different worlds:
+Before iteration 1a, the renderer and simulation differed in these ways:
 
 - `public/voxels.js` writes boxes straight into Three.js vertex buffers using
   `Batch.box`. Once the geometry is built, no box or voxel list survives.
@@ -89,7 +143,8 @@ reset convention).
 Add pure modules for storage and queries (working names `public/voxel-grid.js`
 and `public/voxel-world.js`). World coordinates stay in tile units; internally
 one voxel is `1/32` tile on each axis, with integer voxel coordinates aligned
-to tile boundaries (`x=col*32` at the left edge of tile column `col`) and y
+to tile boundaries. Tile centres have integer game coordinates. Convert with
+`x=floor((a+0.5)*32)` and `z=floor((b+0.5)*32)`, with y
 pointing up from world zero.
 
 A world view for a run is assembled from:
@@ -113,7 +168,7 @@ A world view for a run is assembled from:
    derived data and are never written to snapshots, checkpoints or
    `.bramblewatch-state.json`.
 
-The simulation-facing API should be small and coordinate-native:
+The target API below expands the smaller iteration 1a interface:
 
 ```js
 solidAt(g, a, b, z)
@@ -180,7 +235,7 @@ shield, weapon or ornament silhouette:
 - Units continue not to collide with each other. Target hit tests use the same
   body dimensions so aiming and feedback agree with movement.
 
-## Iteration 1 — Shared models, terrain and free-roam collision
+## Iterations 1a and 1b — Shared models, terrain and free-roam collision
 
 **Outcome:** the shared geometry pipeline exists, the renderer consumes it with
 no visual change, and Timberwatch/Last Light Rifleman worlds use voxel collision

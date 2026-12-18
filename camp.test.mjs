@@ -74,7 +74,8 @@ test('camp commands are seat-bound, expire and respect pause, cover and respawns
   assert.ok(send({ yaw: NaN }))
   assert.ok(act(g, { kind: 'build', i: 18 }))
   // The crate at 18,7 blocks a level shot between two grounded rangers.
-  Object.assign(a, { a: 19.5, b: 7 })
+  // Leave body clearance from the tent beginning at 19.5.
+  Object.assign(a, { a: 19.25, b: 7 })
   Object.assign(b, { a: 15.5, b: 7 })
   send({ forward: 1, fire: true })
   step(g)
@@ -232,7 +233,7 @@ test('a Ranger must jump onto a crate, can fire down and falls back to the groun
   walk(true)
   ticks(g, 16)
   assert.ok(f.grounded)
-  assert.equal(f.z, 0.68)
+  assert.equal(f.z, 22 / 32)
   act(g, { kind: 'campInput', input: { ...input, pitch: -0.5, fire: true } })
   step(g)
   assert.equal(enemy.hp, 60)
@@ -279,7 +280,7 @@ test('crouch and slow shorten the stride, steady moving aim and lower the eye li
   Object.assign(target, { a: 16, b: 10 })
   act(low, { kind: 'campInput', input: { yaw: -Math.PI / 2, pitch: 0, forward: 0, right: 0, fire: true, crouch: true } }, 1)
   step(low)
-  assert.ok(Math.abs(low.camp.shots.at(-1).from[1] - (crouchEye - 0.06)) < 1e-9)
+  assert.ok(Math.abs(low.camp.shots.at(-1).from[1] - crouchEye) < 1e-9)
   assert.equal(target.hp, 60)
   const pass = battle(10), [top, hidden] = pass.party
   Object.assign(top, { a: 20, b: 10 })
@@ -429,4 +430,21 @@ test('red taking the last flag ends Timberwatch immediately, teal must still ear
   step(g)
   assert.equal(c.winner, 1)
   assert.ok(c.score[1] < target)
+})
+
+test('a Rifleman can jump onto the stepped tent roof but cannot walk through its eaves', () => {
+  const g = battle(10), f = g.party[0]
+  Object.assign(f, { a: 10, b: 7 })
+  const advance = jump => act(g, { kind: 'campInput', input: { ...input, yaw: 0, forward: 1, jump } })
+  advance(false)
+  ticks(g, 5)
+  assert.ok(f.b > 6.5)
+  assert.equal(f.z, 0)
+  advance(true)
+  ticks(g, 5)
+  advance(false)
+  ticks(g, 20)
+  assert.ok(f.b < 6.5 && f.b > 5)
+  assert.ok(f.grounded)
+  assert.ok(f.z > 0.6 && f.z < 1.5)
 })

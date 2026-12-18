@@ -1,5 +1,5 @@
 import { W, H } from './world.js'
-import { surface, flagOwner, radius, visible } from './camp-map.js'
+import { surface, rifleRadius, flagOwner, radius, visible } from './camp-map.js'
 
 const width = 2 * W
 const distance = (a, b) => Math.hypot(a.a - b.a, a.b - b.b)
@@ -12,7 +12,7 @@ function navigation(g) {
   if (maps.has(g.camp)) return maps.get(g.camp)
   const open = Array.from({ length: width * H }, (_, i) => {
     const { a, b } = point(i)
-    return b >= 3 && b <= 17 && !surface(g, a, b)
+    return b >= 3 && b <= 17 && !surface(g, a, b, rifleRadius)
   })
   const graph = open.map((clear, i) => {
     const edges = []

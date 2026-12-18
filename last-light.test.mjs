@@ -1,3 +1,4 @@
+import { stepRifles } from './public/camp.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, act, step, snapshotState, restoreState, preview } from './public/game.js'
@@ -141,7 +142,7 @@ test('Riflemen walk across Ember and Frost runes without jumping', () => {
     assert.equal(tower?.type, type)
     assert.equal(structure(tower), 'rune')
     const top = surface(g, a, b)
-    assert.ok(top > 0 && top < 0.02, 'Rune surface is flush with its hearth slab')
+    assert.equal(top, 1 / 32, 'The low hearth occupies one voxel')
     Object.assign(ranger, {
       a: a - 0.7, b, i: cell(a - 0.7, b, g.width), to: cell(a - 0.7, b, g.width),
       z: surface(g, a - 0.7, b), vz: 0, grounded: true, input: null,
@@ -393,7 +394,7 @@ test('Halyards keeps its middle field open and puts cover camps in small forests
   assert.equal(buildableAt(g, cell(5, 3, g.width)), false)
   assert.equal(buildableAt(g, cell(9, 4, g.width)), false)
   assert.equal(buildableAt(g, cell(15, 6, g.width)), true)
-  assert.equal(surface(g, 9, 4), yardHeight(9, 4))
+  assert.equal(surface(g, 9, 4), Math.ceil(yardHeight(9, 4) * 32) / 32)
   assert.equal(visible(g, { a: 8, b: 4 }, { a: 10, b: 4 }), false)
   assert.equal(visible(g, { a: 13, b: 6 }, { a: 18, b: 6 }), true)
   const paths = walkRoute(g)
@@ -585,4 +586,36 @@ test('restoring a Halyards save rebuilds the barricade route', () => {
   const path = yardPath(restored)
   assert.equal(path.at(-1), sectorEnd(restored))
   assert.ok(path.every(i => !walls.has(i)))
+})
+
+test('rune corners stop grounded Riflemen, sight and rifle fire while the centre stays clear', () => {
+  for (const type of [1, 3]) {
+    const g = reach(7)
+    command(g, 'deploy', { type: 'ranger' })
+    g.towers.push({ i: cell(12, 12, g.width), type, level: 2 })
+    const f = g.party[0], b = 12.3125
+    const input = { yaw: Math.PI / 2, pitch: 0, forward: 1, right: 0, fire: false }
+    Object.assign(f, { a: 11, b, z: 0, vz: 0, grounded: true })
+    for (let i = 0; i < 8; i++) {
+      command(g, 'campInput', { input })
+      step(g)
+    }
+    assert.ok(f.a > 11 && f.a < 11.5)
+    assert.equal(f.z, 0)
+    assert.equal(visible(g, f, { a: 13, b }), false)
+    assert.equal(visible(g, { a: 11, b: 12 }, { a: 13, b: 12 }), true)
+    g.phase = 'play'
+    const enemy = { task: 'bearer', a: 13, b, hp: 100, ready: Infinity }
+    g.units = [enemy]
+    for (const row of [b, 12]) {
+      f.b = enemy.b = row
+      f.cooldown = 0
+      command(g, 'campInput', { input: { ...input, forward: 0, fire: true } })
+      stepRifles(g)
+      const shot = g.light.shots.at(-1)
+      assert.equal(shot.hit, row === 12)
+      assert.equal(enemy.hp, row === 12 ? 60 : 100)
+      assert.equal(shot.to[0], row === 12 ? 13 - 0.16 : 12 - 14 / 32)
+    }
+  }
 })

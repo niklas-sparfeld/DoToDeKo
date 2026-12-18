@@ -1,8 +1,9 @@
+import { moveBody, raycast, topAt } from './voxel-world.js'
 import { botMove } from './camp-ai.js'
 import { cell } from './world.js'
 import { creditKill } from './stats.js'
 import {
-  flags, flagOwner, contested, radius, target, capture, respawnTicks, surface,
+  flags, flagOwner, contested, radius, target, capture, respawnTicks, rifleRadius,
   eyeOf, heightOf, visible, sight, contactMemory, deathMemory,
 } from './camp-map.js'
 export { capture, target, respawnTicks } from './camp-map.js'
@@ -99,21 +100,14 @@ function travel(g, f, { da, db, jump }) {
   if (jump && f.grounded) f.vz = 0.23
   f.vz -= 0.023
   const z = f.z + f.vz
-  const reach = Math.max(z, f.z) + (f.grounded ? 0.16 : 0)
-  function floor(a, b) {
-    return Math.max(surface(g, a - 0.12, b), surface(g, a + 0.12, b),
-      surface(g, a, b - 0.12), surface(g, a, b + 0.12))
-  }
-  if (floor(f.a + da, f.b) <= reach) f.a += da
-  if (floor(f.a, f.b + db) <= reach) f.b += db
-  const ground = floor(f.a, f.b)
-  f.grounded = z <= ground
-  f.z = Math.max(z, ground)
+  const ground = moveBody(g, f, da, db, z, rifleRadius, heightOf(f))
+  // Follow single-voxel steps down without an airborne tick on the lip.
+  f.grounded = z <= ground || (f.grounded && f.vz <= 0 && f.z - ground <= 1 / 32)
+  f.z = f.grounded ? ground : z
   if (f.grounded) f.vz = 0
   f.i = f.to = cell(f.a, f.b, g.width)
 }
 
-// March a pitched ray against the same heights used for landing and against elevated bodies.
 function shoot(g, fighters, f) {
   const c = g.camp, bot = !f.player
   const roll = Math.abs(Math.sin(c.time * 42.37 + f.slot * 83 + f.team * 9))
@@ -140,6 +134,7 @@ function shoot(g, fighters, f) {
   }
 }
 
+// Compare the first hostile body entry with the first world obstruction.
 function trace(g, fighters, f, yaw, pitch, c) {
   const da = Math.sin(yaw), db = -Math.cos(yaw), slope = Math.tan(pitch)
   const start = f.z + eyeOf(f)
@@ -147,19 +142,26 @@ function trace(g, fighters, f, yaw, pitch, c) {
   for (const u of fighters) {
     if (!u.hp || f.team === u.team) continue
     const a = u.a - f.a, b = u.b - f.b
-    const along = da * a + db * b, height = start + along * slope - u.z
-    if (along <= 0 || along >= range || Math.abs(a * db - b * da) > 0.19 ||
-        height < 0 || height > heightOf(u)) continue
+    const along = da * a + db * b, side = a * db - b * da
+    if (Math.abs(side) > rifleRadius) continue
+    const half = Math.sqrt(rifleRadius ** 2 - side ** 2)
+    let entry = Math.max(0, along - half), exit = along + half
+    if (slope) {
+      const foot = (u.z - start) / slope, head = (u.z + heightOf(u) - start) / slope
+      entry = Math.max(entry, Math.min(foot, head))
+      exit = Math.min(exit, Math.max(foot, head))
+    } else if (start < u.z || start > u.z + heightOf(u)) continue
+    if (entry > exit || entry >= range) continue
     hit = u
-    range = along
+    range = entry
   }
-  for (let d = 0.06; d < range; d += 0.06) {
-    if (surface(g, f.a + da * d, f.b + db * d) < start + d * slope) continue
-    range = d
+  const obstruction = raycast(g, { a: f.a, b: f.b, z: start },
+    { a: f.a + range * da, b: f.b + range * db, z: start + range * slope })
+  if (obstruction < 1) {
+    range *= obstruction
     hit = null
-    break
   }
-  c.shots.push({ from: [f.a, start - 0.06, f.b], to: [f.a + range * da, start + range * slope, f.b + range * db],
+  c.shots.push({ from: [f.a, start, f.b], to: [f.a + range * da, start + range * slope, f.b + range * db],
     team: f.team, time: c.time, player: f.player, hit: !!hit })
   return hit
 }
@@ -174,7 +176,7 @@ export function stepRifles(g) {
   const red = g.units.filter(u => u.task === 'bearer' && u.hp > 0)
   for (const u of red) {
     u.team = 1
-    const floor = surface(g, u.a, u.b)
+    const floor = topAt(g, u.a, u.b, rifleRadius)
     u.z = Number.isFinite(floor) ? floor : 0
     u.yaw = Math.PI - (u.facing ?? 0)
   }
