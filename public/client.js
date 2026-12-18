@@ -516,33 +516,12 @@ lobby = createLobby({
     net.connect(runId)
   },
 })
-async function resumeRun() {
-  let runId = null
-  try {
-    runId = sessionStorage.getItem('bramblewatch.run')
-  } catch {}
-  if (!runId) return false
-  let exists = false
-  try {
-    exists = await lobby.hasRun(runId)
-  } catch {}
-  if (!exists) {
-    try {
-      sessionStorage.removeItem('bramblewatch.run')
-    } catch {}
-    return false
+function boot() {
+  const start = () => {
+    if (!net.resume()) lobby.open()
   }
-  clearRunState()
-  net.connect(runId)
-  return true
-}
-async function boot() {
-  const start = async () => {
-    if (await resumeRun()) return
-    lobby.open()
-  }
-  if (!profile.current()) profile.open({ optional: false, onDone: () => { start() } })
-  else await start()
+  if (!profile.current()) profile.open({ optional: false, onDone: start })
+  else start()
 }
 requestAnimationFrame(render)
 boot()

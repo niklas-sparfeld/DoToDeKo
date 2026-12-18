@@ -377,8 +377,8 @@ function restoreRun(saved) {
   const run = {
     id, name, createdAt, lastPlayedAt, playedMs, createdBy, lastPlayedBy, game,
     serial: restored ? serialFor(game, saved.serial) : 0,
-    // Restored runs reopen in the room, with their human seats waiting.
-    active: false,
+    // The tick loop waits for a connection even when a live run was interrupted.
+    active: restored && saved.active === true,
     started,
     ready: new Set(),
     names,
@@ -424,8 +424,6 @@ function loadState() {
     console.warn('Saved world does not match this version; starting fresh')
     return
   }
-  // Restored runs reopen in their room; characters stay parked on their reserved
-  // seats until someone starts the run or hands the seat to AI.
   if (runs.size) console.log('Restored ' + runs.size + ' run' + (runs.size === 1 ? '' : 's') + ' from ' + stateFile)
   if (migrated) saveNow()
 }
@@ -761,13 +759,9 @@ const route = async (req, res) => {
     if (url.searchParams.get('v') !== assets) {
       res.write('event: reload\ndata: ' + assets + '\n\n')
       res.write('event: warning\ndata: Game updated · Refresh the page\n\n')
-    }
-    // A run with nobody connected reopens in its room, even if the last save
-    // happened while it was active.
-    if (!run.sessions.size && run.active) {
-      run.active = false
-      run.ready.clear()
-      cancelAllIdle(run)
+      // A stale tab must reload before taking a seat. Its close would otherwise
+      // stop a solo run before the updated page can reconnect.
+      if (url.searchParams.has('v')) return res.end()
     }
     const token = randomUUID()
     const seat = await chooseSeat(run, Number(url.searchParams.get('seat')))
@@ -780,6 +774,10 @@ const route = async (req, res) => {
     const session = { token, run, seat, res }
     connections.set(token, session)
     run.sessions.add(session)
+    if (run.active && run.sessions.size === 1) {
+      // Start the disconnect grace period for teammates still reconnecting.
+      for (const h of run.game.party) if (h.player !== seat) scheduleIdle(run, h.player)
+    }
     cancelIdle(run, seat)
     if (!run.active) run.ready.add(seat)
     res.write('event: seat\ndata: ' + seat + '\n\n')

@@ -100,6 +100,17 @@ export function createNet(app, handlers, version, nickname = () => '') {
     events = source
     bind(source)
   }
+  // Reuse the normal connection retry path. Only checkRun can confirm a
+  // missing run; a temporary outage during deployment must not forget it.
+  function resume() {
+    let runId
+    try {
+      runId = sessionStorage.getItem(RUN_KEY)
+    } catch {}
+    if (!runId) return false
+    connect(runId)
+    return true
+  }
   function disconnect({ forget = true } = {}) {
     events?.close()
     events = null
@@ -123,6 +134,7 @@ export function createNet(app, handlers, version, nickname = () => '') {
   }
   return {
     connect,
+    resume,
     disconnect,
     send,
     currentRun: () => currentRun,

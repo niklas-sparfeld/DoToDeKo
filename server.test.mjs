@@ -867,7 +867,7 @@ test('continue opens a room with waiting humans and lets AI fill their seats', a
   }
 })
 
-test('server remembers whether a run has started before so the room can offer Continue', async () => {
+test('a live run survives deployment and resumes ticking when its tab reconnects', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server, tab
@@ -883,13 +883,21 @@ test('server remembers whether a run has started before so the room can offer Co
     await stopServer(server)
     tab.close()
     assert.equal(savedRun(stateFile, run.id).started, true)
+    const saved = savedRun(stateFile, run.id)
     server = await startServer(stateFile)
+    const stale = await fetch('http://127.0.0.1:' + server.port + '/events?v=old&run=' + run.id + '&seat=1', {
+      headers: { Cookie: cookie }, signal: AbortSignal.timeout(2000),
+    })
+    assert.match(await stale.text(), /event: reload/)
+    const [idle] = await listRuns(server.port, cookie)
+    assert.equal(idle.players, 0)
+    assert.equal(idle.playedMs, saved.playedMs)
     tab = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
-    assert.equal(tab.snapshot.run.active, false)
+    assert.equal(tab.snapshot.run.active, true)
     assert.equal(tab.snapshot.run.started, true)
-    assert.equal((await listRuns(server.port, cookie)).find(item => item.id === run.id).started, true)
-    await beginRun(server.port, tab)
-    assert.equal(tab.snapshot.run.started, true)
+    assert.equal(tab.seat, 1)
+    const played = tab.snapshot.run.playedMs
+    await waitFor(() => tab.snapshot.run.playedMs > played)
   } finally {
     tab?.close()
     if (server) await stopServer(server)
@@ -1231,6 +1239,8 @@ test('server versions static assets and reloads stale clients', async () => {
       })
     })
     assert.match(event, /event: reload/)
+    assert.doesNotMatch(event, /event: seat/)
+    assert.equal(savedRun(stateFile, run.id).serial, 0)
   } finally {
     if (server) await stopServer(server)
     rmSync(dir, { recursive: true, force: true })

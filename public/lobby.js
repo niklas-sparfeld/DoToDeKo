@@ -300,12 +300,6 @@ export function createLobby({ profile, onJoin }) {
   }
   dialog.addEventListener('cancel', (event) => event.preventDefault())
 
-  async function hasRun(runId) {
-    const response = await api('/runs')
-    if (!response.ok) return false
-    const data = await response.json()
-    return Array.isArray(data.runs) && data.runs.some(run => run.id === runId)
-  }
   function open({ message = '' } = {}) {
     joining = null
     creating = false
@@ -328,7 +322,6 @@ export function createLobby({ profile, onJoin }) {
   return {
     open,
     close,
-    hasRun,
     fail(message) {
       if (!dialog.open) return
       stopJoin()
