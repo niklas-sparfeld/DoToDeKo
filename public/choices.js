@@ -3,111 +3,182 @@ import {
 } from './config.js'
 import { ravineHint } from './actions.js'
 import { specialAt, laneAt } from './world.js'
-import { upgradeLabel } from './towerInfo.js'
+import { towerStatChips, upgradeLabel } from './towerInfo.js'
+import { skillIcons, towerIcons, skillIconKey } from './icons.js'
+import { statGrid, statText, withUpgrade } from './statView.js'
 
 const access = t => t.structure === 'rune' ? 'Players can cross' : 'Blocks everyone'
+const accessTag = t => ({ icon: t.structure === 'rune' ? 'walk' : 'block', text: access(t) })
 export const towerLabel = (type) => {
   const t = rules.towers[type]
   return t.name + ' · ' + t.levels[0].cost + ' gold'
 }
-export function towerDescription(type) {
-  const t = rules.towers[type]
-  const base = t.levels[0]
-  return [towerLabel(type), t.description, stats(base), access(t)].filter(Boolean).join('\n')
+export function towerCard(type) {
+  const tower = rules.towers[type]
+  const base = tower.levels[0]
+  return {
+    kind: 'tower',
+    title: tower.name,
+    color: tower.color,
+    iconArt: towerIcons[base.slow ? 'frost' : tower.structure],
+    badge: { icon: 'gold', label: 'Cost', value: base.cost },
+    description: tower.description ?? '',
+    stats: towerStatChips(base),
+    tags: [accessTag(tower)],
+  }
 }
-const seconds = ticks => +(ticks / 20).toFixed(2) + 's'
-export function skillLabel(h, slot = 0) {
+export function towerDescription(type) {
+  const card = towerCard(type)
+  return [
+    card.title + ' · ' + card.badge.value + ' gold',
+    card.description,
+    card.stats.map(statText).join(' · '),
+    card.tags[0].text,
+  ].filter(Boolean).join('\n')
+}
+const toSeconds = ticks => +(ticks / 20).toFixed(2)
+const seconds = ticks => toSeconds(ticks) + 's'
+function skillStats(s) {
+  const stats = []
+  const add = (icon, label, value, unit = '', note = '') => {
+    stats.push({ key: label, icon, label, value, unit, note })
+  }
+  if (s.attack) add('attack', 'Physical damage', s.attack)
+  if (s.magic) add('magic', 'Magic damage', s.magic)
+  if (s.armor) add('armor', 'Armor', s.armor, '%')
+  if (s.hp) add('hp', 'Health', s.hp)
+  if (s.shield) add('shield', 'Shield', s.shield, '', s.shieldTicks ? seconds(s.shieldTicks) : '')
+  if (s.heal) add('heal', 'Healing', '+' + s.heal)
+  if (s.boost) add('boost', 'Attack boost', '+' + s.boost, '', s.boostTicks ? seconds(s.boostTicks) : '')
+  if (s.haste) add('haste', 'Move speed', '+' + s.haste, '%', s.hasteTicks ? seconds(s.hasteTicks) : '')
+  if (s.stun) add('stun', 'Stun', toSeconds(s.stun), 's')
+  if (s.slow) add('slow', 'Slow', s.slow, '%', s.slowTicks ? seconds(s.slowTicks) : '')
+  if (s.vuln) add('vuln', 'Damage taken', '+' + s.vuln, '%', s.vulnTicks ? seconds(s.vulnTicks) : '')
+  if (s.pull) add('pull', 'Pull', s.pull)
+  if (s.range) add('range', 'Range', s.range)
+  if (s.radius) add('radius', s.shape === 'line' ? 'Line half-width' : 'Radius', s.radius)
+  if (s.delay) add('delay', 'Cooldown', toSeconds(s.delay), 's')
+  return stats
+}
+export function skillInfo(h, slot = 0) {
   const base = skillDef(h, slot),
     rank = skillRank(h, slot),
     max = base.maxRank ?? 4,
     unlock = base.unlockLevel ?? 1,
     key = 'QWER'[slot],
-    shape = { line: 'Pierce', circle: 'Target area', self: 'Around you', dash: 'Leap' }[base.shape]
-  if (levelOf(h) < unlock)
-    return base.name + ' · Unlocks at level ' + unlock + '\n' + shape + ' · Shift+' + key + ' smart cast'
-  const points = (h.points ?? 0) > 0
-  const lines = []
-  if (rank < 1) {
-    lines.push(base.name + ' · Not learned (0/' + max + ') · ' + shape)
-    if (base.description) lines.push(base.description)
-    lines.push('Rank 1: ' + stats(rankedSkill(base, 1)))
-    lines.push('Learn with Ctrl+' + key + ' or +' + (points ? '' : ' · No skill points yet'))
+    level = levelOf(h),
+    points = h.points ?? 0,
+    locked = level < unlock,
+    learned = rank > 0
+  const hints = []
+  let badge, stats, statsCaption
+  if (!learned) {
+    badge = locked ? 'Lv ' + unlock : 'Not learned'
+    statsCaption = 'Rank 1 preview'
+    stats = skillStats(rankedSkill(base, 1))
+    if (locked) hints.push({ text: 'Unlocks at level ' + unlock })
+    else if (points > 0) hints.push({ keys: ['Ctrl+' + key, '+'], text: 'learn' })
+    else hints.push({ text: 'No skill points yet' })
+  } else if (rank < max) {
+    badge = 'Rank ' + rank + '/' + max
+    statsCaption = 'Rank ' + rank + ' → ' + (rank + 1)
+    stats = withUpgrade(skillStats(rankedSkill(base, rank)), skillStats(rankedSkill(base, rank + 1)))
+    const nextLevel = skillRankLevel(base, rank + 1)
+    if (level < nextLevel) hints.push({ text: 'Rank ' + (rank + 1) + ' unlocks at level ' + nextLevel })
+    else if (points > 0) hints.push({ keys: ['Ctrl+' + key, '+'], text: 'upgrade' })
+    else hints.push({ text: 'No skill points yet' })
   } else {
-    const current = rankedSkill(base, rank)
-    lines.push(base.name + ' · Rank ' + rank + '/' + max + ' · ' + shape)
-    if (base.description) lines.push(base.description)
-    lines.push(stats(current))
-    if (rank < max) {
-      const next = rank + 1,
-        nextLevel = skillRankLevel(base, next)
-      lines.push('Next: ' + stats(rankedSkill(base, next)))
-      if (levelOf(h) < nextLevel) lines.push('Rank ' + next + ' unlocks at level ' + nextLevel)
-      else lines.push('Upgrade with Ctrl+' + key + ' or +' + (points ? '' : ' · No skill points yet'))
-    } else lines.push('Maximum rank')
+    badge = 'Rank ' + rank + '/' + max
+    statsCaption = 'Maximum rank'
+    stats = skillStats(rankedSkill(base, rank))
   }
-  lines.push(base.shape === 'line'
-    ? 'Shift+' + key + ' smart cast toward cursor'
-    : base.shape === 'self'
-      ? 'Shift+' + key + ' or Alt+' + key + ' cast around you'
-      : 'Shift+' + key + ' smart cast at cursor · Alt+' + key + ' self-cast')
-  return lines.join('\n')
+  if (learned) {
+    if (base.shape === 'line') hints.push({ keys: ['Shift+' + key], text: 'aim' })
+    else if (base.shape === 'self') hints.push({ keys: ['Shift+' + key, 'Alt+' + key], text: 'around you' })
+    else {
+      hints.push({ keys: ['Shift+' + key], text: 'smart cast' })
+      hints.push({ keys: ['Alt+' + key], text: 'self cast' })
+    }
+    hints.push({ keys: ['Alt-click'], text: 'share cooldown' })
+  }
+  return {
+    kind: 'skill',
+    title: base.name,
+    badge,
+    iconArt: skillIcons[skillIconKey(base, slot)],
+    description: base.description ?? '',
+    statsCaption,
+    stats,
+    hints,
+  }
 }
-function stats(s) {
+export function skillLabel(h, slot = 0) {
+  const info = skillInfo(h, slot)
   return [
-    s.attack && s.attack + ' attack',
-    s.magic && s.magic + ' magic',
-    s.armor && s.armor + '% armor',
-    s.hp && s.hp + ' HP',
-    s.shield && s.shield + ' shield' + (s.shieldTicks ? ' for ' + seconds(s.shieldTicks) : ''),
-    s.heal && 'heals ' + s.heal + ' HP',
-    s.boost && '+' + s.boost + ' attack' + (s.boostTicks ? ' for ' + seconds(s.boostTicks) : ''),
-    s.haste && '+' + s.haste + '% speed' + (s.hasteTicks ? ' for ' + seconds(s.hasteTicks) : ''),
-    s.stun && 'stuns ' + seconds(s.stun),
-    s.slow && s.slow + '% slow' + (s.slowTicks ? ' for ' + seconds(s.slowTicks) : ''),
-    s.vuln && '+' + s.vuln + '% damage taken' + (s.vulnTicks ? ' for ' + seconds(s.vulnTicks) : ''),
-    s.pull && 'pulls ' + s.pull + ' tiles',
-    s.range && s.range + ' range',
-    s.radius && s.radius + ' radius',
-    s.delay && seconds(s.delay),
-  ]
-    .filter(Boolean)
-    .join(' · ')
+    info.title + ' · ' + info.badge,
+    info.description,
+    info.statsCaption,
+    info.stats.map(statText).join(' · '),
+    info.hints.map(hint => hint.keys
+      ? hint.keys.join(' / ') + (hint.text ? ' ' + hint.text : '')
+      : hint.text).join(' · '),
+  ].filter(Boolean).join('\n')
 }
-export function inspect(g, i) {
+export function itemStats(entry) {
+  const stats = []
+  if (entry.attack) stats.push({ icon: 'attack', label: 'Attack', value: '+' + entry.attack })
+  if (entry.magic) stats.push({ icon: 'magic', label: 'Magic', value: '+' + entry.magic })
+  if (entry.armor) stats.push({ icon: 'armor', label: 'Armor', value: '+' + entry.armor, unit: '%' })
+  return stats
+}
+export function itemBonus(entry) {
+  const stats = itemStats(entry)
+  return stats.length ? stats.map(statText).join(' · ') + '.' : 'No bonus.'
+}
+export function inspectTip(g, i) {
   const t = g.towers.find((t) => t.i === i)
   if (t) {
     const tower = rules.towers[t.type]
-    return [
-      tower.name + ' Lv ' + (t.level + 1),
-      access(tower),
-      stats({ ...towerStats(t), range: range(t, g) }),
-      t.fixed ? 'Fixed device' : upgradeLabel(g, t) + ' · Sell ' + refund(g, t) + 'g',
-    ].join(' · ')
+    const base = tower.levels[0]
+    return {
+      title: tower.name + ' Lv ' + (t.level + 1),
+      color: tower.color,
+      iconArt: towerIcons[base.slow ? 'frost' : tower.structure],
+      stats: towerStatChips(towerStats(t), +range(t, g).toFixed(2)),
+      tags: [accessTag(tower)],
+      foot: t.fixed ? [{ text: 'Fixed device' }] : [
+        { icon: 'gold', text: upgradeLabel(g, t) },
+        { icon: 'gold', text: 'Sell +' + refund(g, t) + 'g' },
+      ],
+    }
   }
   const tile = specialAt(g, i)
   if (laneAt(g, i)) {
-    if (tile?.speed < 1) return ravineHint + ' · ' + tile.name + ' · ' + Math.round(tile.speed * 100) + '% enemy speed'
+    if (tile?.speed < 1) return {
+      title: 'Ravine floor',
+      description: 'Build on the raised banks or grassy approaches',
+      tags: [{ text: tile.name }],
+      stats: [{ icon: 'slow', label: 'Enemy speed', value: Math.round(tile.speed * 100), unit: '%' }],
+    }
     return ravineHint
   }
-  return (
-    tile &&
-    [
-      tile.name,
-      tile.range && '+' + tile.range + ' tower range',
-      tile.speed < 1 && Math.round(tile.speed * 100) + '% enemy speed',
-    ]
-      .filter(Boolean)
-      .join(' · ')
-  )
+  if (!tile) return null
+  const stats = []
+  if (tile.range) stats.push({ icon: 'range', label: 'Tower range bonus', value: '+' + tile.range })
+  if (tile.speed < 1) stats.push({ icon: 'slow', label: 'Enemy speed', value: Math.round(tile.speed * 100), unit: '%' })
+  return { title: tile.name, stats }
 }
-
-function itemBonus(entry) {
-  const parts = [
-    entry.attack && '+' + entry.attack + ' Physical Damage',
-    entry.magic && '+' + entry.magic + ' Magic Damage',
-    entry.armor && '+' + entry.armor + '% Armor',
-  ].filter(Boolean)
-  return parts.length ? parts.join(' · ') + '.' : 'No bonus.'
+export function inspect(g, i) {
+  const info = inspectTip(g, i)
+  if (typeof info === 'string') return info
+  if (!info) return null
+  return [
+    info.title,
+    info.description,
+    info.stats?.map(statText).join(' · '),
+    info.tags?.map(tag => tag.text).join(' · '),
+    info.foot?.map(entry => entry.text).filter(Boolean).join(' · '),
+  ].filter(Boolean).join(' · ')
 }
 const bar = document.getElementById('choices')
 let last
@@ -128,10 +199,13 @@ export function choices(g, hero, equip) {
   b.style.setProperty('--accent', '#ffe5ac')
   const name = document.createElement('strong')
   name.textContent = entry.name
-  const detail = document.createElement('small')
-  detail.textContent = bonus
-  b.append(name, detail)
-  b.title = entry.name + ' · ' + bonus + ' Only one item can be equipped per hero · Click or press I to cycle before combat'
+  const stats = itemStats(entry)
+  if (stats.length) b.append(name, statGrid(stats, { inline: true, compact: true, focusable: false, className: 'item-stats' }))
+  else {
+    const detail = document.createElement('small')
+    detail.textContent = 'No bonus'
+    b.append(name, detail)
+  }
   b.setAttribute('aria-pressed', false)
   b.setAttribute('aria-label', 'Select item: ' + entry.name + ', ' + bonus + ' Press I to cycle')
   b.onclick = equip

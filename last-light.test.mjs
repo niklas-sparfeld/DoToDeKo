@@ -2,13 +2,16 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, act, step, snapshotState, restoreState, preview } from './public/game.js'
 import { onward } from './public/state.js'
-import { cell, sectorStart, sectorEnd, buildableAt } from './public/world.js'
+import {
+  W, cell, sectorStart, sectorEnd, buildableAt, treeAt, mapAt, yardHeight, yardFlags,
+} from './public/world.js'
 import { station } from './public/units.js'
 import { walkRoute } from './public/pathing.js'
 import { towerLimit, chapter } from './public/expedition.js'
 import { rules, structure, waveSize, waveScale } from './public/config.js'
 import { impact, characterDamage } from './public/combat.js'
-import { surface } from './public/camp-map.js'
+import { surface, visible } from './public/camp-map.js'
+import { signalPower, poweredSignals } from './public/light.js'
 
 function command(g, kind, data = {}, player = 1) {
   assert.equal(act(g, { kind, ...data }, undefined, player), undefined)
@@ -364,4 +367,75 @@ test('Riflemen can move, save, shoot and redeploy alongside heroes on signal map
     command(g, 'deploy', { type: -1 })
     assert.equal(g.party[0].type, -1)
   }
+})
+
+test('Halyards keeps its middle field open and puts cover camps in small forests around the flags', () => {
+  const g = reach(7)
+  const map = mapAt(g, cell(15, 5, g.width))
+  assert.deepEqual(g.light.sites.map(s => [s.name, s.a, s.b]), yardFlags.map(f => [f.name, f.a, f.b]))
+  for (let a = 11; a <= 20; a++) for (let b = 4; b <= 8; b++) {
+    const i = cell(a, b, g.width)
+    assert.ok(!treeAt(g, i), 'open middle field at ' + a + ',' + b)
+    assert.equal(yardHeight(a, b), 0)
+  }
+  for (const f of yardFlags) {
+    let trees = 0
+    for (let a = 0; a < W; a++) for (let b = 3; b <= 17; b++) {
+      const d = Math.hypot(a - f.a, b - f.b)
+      if (d >= 3.4 && d <= 5 && map.tree[b * W + a]) trees++
+    }
+    assert.ok(trees >= 6, 'small forest around flag ' + f.name)
+  }
+  assert.ok(yardHeight(5, 3) > 1, 'a tent roof rises over flag A')
+  assert.ok(yardHeight(9, 4) > 0.5, 'crates stand around flag A')
+  assert.equal(buildableAt(g, cell(5, 3, g.width)), false)
+  assert.equal(buildableAt(g, cell(9, 4, g.width)), false)
+  assert.equal(buildableAt(g, cell(15, 6, g.width)), true)
+  assert.equal(surface(g, 9, 4), yardHeight(9, 4))
+  assert.equal(visible(g, { a: 8, b: 4 }, { a: 10, b: 4 }), false)
+  assert.equal(visible(g, { a: 13, b: 6 }, { a: 18, b: 6 }), true)
+  const paths = walkRoute(g)
+  for (const f of yardFlags) assert.ok(paths[cell(f.a, f.b, g.width)] >= 0, 'flag ' + f.name + ' reachable')
+})
+
+test('a Rifleman can take cover and jump onto Halyards camp boxes', () => {
+  const g = reach(7)
+  command(g, 'deploy', { type: 'ranger' })
+  const f = g.party[0]
+  const input = { yaw: Math.PI / 2, pitch: 0, forward: 1, right: 0, fire: false, jump: false }
+  Object.assign(f, {
+    ...station(cell(8, 4, g.width), g.width), z: 0, vz: 0, grounded: true, input: null,
+  })
+  command(g, 'campInput', { input })
+  for (let n = 0; n < 8; n++) step(g)
+  assert.ok(f.a < 8.45, 'the crate blocks a grounded stride')
+  assert.equal(f.z, 0)
+  for (let n = 0; n < 24; n++) {
+    command(g, 'campInput', { input: { ...input, jump: n < 3 } })
+    step(g)
+    if (f.z > 0.6) break
+  }
+  assert.ok(f.z > 0.6, 'jumping mounts the crate')
+})
+
+test('each raised Halyards flag boosts every tower by 50% damage and stacking signals compound', () => {
+  const damage = flags => {
+    const g = reach(7)
+    for (let n = 0; n < flags; n++) {
+      g.light.sites[n].progress = 60
+      g.light.sites[n].powered = true
+    }
+    assert.equal(poweredSignals(g), flags)
+    assert.equal(signalPower(g), 1 + flags * 0.5)
+    g.towers.push({ i: cell(10, 7, g.width), type: 0, level: 0, rangeBonus: 0, ready: 0, spent: 0 })
+    const dummy = { ...station(cell(10, 8, g.width), g.width), id: ++g.serial, type: 'guard', hp: 100, max: 100, attack: 1 }
+    g.units = [dummy]
+    g.phase = 'play'
+    g.wave = 0
+    g.waveStart = g.tick
+    g.spawned = waveSize(g)
+    step(g)
+    return 100 - dummy.hp
+  }
+  assert.deepEqual([0, 1, 2, 3].map(damage), [2, 3, 5, 6])
 })

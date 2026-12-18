@@ -801,7 +801,7 @@ function yardGrove(col, row) {
   }
   return false
 }
-function yardClearing(col, row) {
+export function yardClearing(col, row) {
   if (yardHeight(col, row) > 0) return true
   return yardFlags.some(f => Math.hypot(col - f.a, row - f.b) < 3.4)
 }

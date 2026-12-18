@@ -4,8 +4,10 @@ import {
 } from './config.js'
 import { lightHud } from './light-ui.js'
 import { areaName, pending, towerLimit } from './expedition.js'
-import { choices, towerDescription, skillLabel } from './choices.js'
+import { choices, towerDescription, skillLabel, skillInfo, towerCard, itemStats } from './choices.js'
 import { towerInfo, renderTowerInfo } from './towerInfo.js'
+import { skillIcons, towerIcons, skillIconKey } from './icons.js'
+import { renderStats, renderTip, statGrid, statIconMarkup } from './statView.js'
 import { towerTotals } from './actions.js'
 import { buildingCap, builtBuilds } from './state.js'
 import { modeNames, areas } from './draft.js'
@@ -15,31 +17,37 @@ import { pingColor } from './ping.js'
 const $ = (id) => document.getElementById(id)
 
 export const actionKeys = 'qwer'
-const skillIcons = {
-  bolt: '<path fill="#80ffeb" d="M1 22L14 7l-4-1L23 1l-5 13-1-5z"/><path fill="#fff" d="M3 19L21 3 6 19z"/>',
-  burst: '<circle cx="12" cy="12" r="9" stroke="#ad8cff" stroke-width="2" fill="#573e94"/><path fill="#ffe5ff" d="M12 2l2 8 8 2-8 2-2 8-2-8-8-2 8-2z"/>',
-  slam: '<path fill="#ff9858" d="M1 20l5-12 3 7 4-13 3 12 4-6 3 12z"/><path fill="#fff5aa" d="M7 20l6-9 4 9z"/>',
-  eclipse: '<circle cx="12" cy="12" r="10" fill="#ffd47a"/><circle cx="15" cy="9" r="8" fill="#543362"/>',
-  dash: '<path fill="#7fe9ff" d="M2 4l8 8-8 8v-5l4-3-4-3z"/><path fill="#fff" d="M12 4l8 8-8 8v-5l4-3-4-3z"/>',
-  well: '<circle cx="12" cy="12" r="10" fill="#2c1d46" stroke="#b58cff" stroke-width="2"/><path fill="none" stroke="#e8d0ff" stroke-width="2.2" d="M12 4a8 8 0 1 0 8 8M12 8a4 4 0 1 0 4 4"/><circle cx="12" cy="12" r="2.2" fill="#fff"/>',
-  hex: '<path fill="#6a3ca6" d="M12 1l10 11-10 11L2 12z"/><path fill="#ffe5ff" d="M12 6l5 6-5 6-5-6z"/><circle cx="12" cy="12" r="2" fill="#4a2178"/>',
-  storm: '<path fill="#ffb86b" d="M5 1l3 5H6l1 7-4-9h2zM12 0l3 5h-2l1 9-4-10h2zM19 1l3 5h-2l1 7-4-9h2z"/><path fill="#fff3b0" d="M4 18h16l-2 5H6z"/>',
-  hook: '<path fill="none" stroke="#a9ffb8" stroke-width="3" stroke-linecap="round" d="M6 3v9a6 6 0 0 0 12 0v-2"/><path fill="#e6ffe8" d="M10 3h8l-4 6z"/>',
-  shield: '<path fill="#9ad7ff" stroke="#fff" stroke-width="1.5" d="M12 1l8 3v7c0 5-4 8-8 11-4-3-8-6-8-11V4z"/><path fill="#2f5f8c" d="M12 5l5 2v4c0 3-2 5-5 7z"/>',
-  star: '<circle cx="12" cy="12" r="9" fill="#1d1533" stroke="#c7a5ff" stroke-width="2"/><path fill="#fff" d="M12 5l1.8 5.2L19 12l-5.2 1.8L12 19l-1.8-5.2L5 12l5.2-1.8z"/>',
-  shatter: '<circle cx="12" cy="12" r="3.4" fill="#fff3b0"/><path fill="#ff9858" d="M12 0l3 7-3-2-3 2zM12 24l3-7-3 2-3-2zM0 12l7-3-2 3 2 3zM24 12l-7-3 2 3-2 3z"/>',
-}
-const towerIcons = {
-  deck: '<path fill="#815332" d="M3 8h18v14h-4V12H7v10H3z"/><path fill="currentColor" d="M1 7l11-6 11 6v3H1z"/><path stroke="#ffda91" stroke-width="2" d="M8 14h8m-8 4h8m-8 4h8"/>',
-  rune: '<path fill="currentColor" d="M13 1Q15 7 19 10L20 6Q26 23 12 23Q0 22 5 10L8 13Q13 8 13 1"/><path fill="#fff2a1" d="M13 11Q23 22 12 22Q6 21 13 11"/>',
-  solid:
-    '<path fill="currentColor" d="M12 0l8 9-8 12L4 9z"/><path fill="#dcffff" d="M12 0v9H4z"/><path fill="#32516b" d="M20 9h-8v12z"/><path fill="#d2a266" d="M4 20h16v3H4z"/>',
-}
 
 // Builds and updates all in-game HUD controls from the latest snapshot.
 export function createHud(app, { send, toast, help, draft, drafting, openDraft, togglePing }) {
   const ended = () => app.g.phase === 'lost'
   $('ping').onclick = () => togglePing?.()
+  let tip = null
+  function hideTip() {
+    tip = null
+    $('tooltip').hidden = true
+  }
+  function paintTip(show = false) {
+    if (!tip || !app.g) return
+    const model = tip.kind === 'skill'
+      ? (app.g.hero ? skillInfo(app.g.hero, tip.slot) : null)
+      : towerCard(tip.index)
+    if (!model) return hideTip()
+    const key = JSON.stringify(model)
+    const changed = $('tooltip').dataset.tipKey !== key
+    if (changed) {
+      $('tooltip').dataset.tipKey = key
+      renderTip($('tooltip'), model)
+    }
+    if (show || changed) $('tooltip').hidden = false
+  }
+  function showTip(next) {
+    tip = next
+    paintTip(true)
+  }
+  for (const [id, name] of [['speedIcon', 'delay'], ['rangeIcon', 'range'], ['armorIcon', 'armor']]) {
+    $(id).innerHTML = statIconMarkup(name)
+  }
 
   function setupSkillSlots() {
     for (const [slot, key] of [...actionKeys].entries()) {
@@ -66,13 +74,10 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         app.tool = slot
         update()
       }
-      const showTip = () => {
-        if (!app.g?.hero) return
-        $('tooltip').hidden = false
-        $('tooltip').textContent = skillLabel(app.g.hero, slot) + ' · Alt-click to share cooldown globally'
+      wrap.onpointerenter = () => {
+        if (app.g?.hero) showTip({ kind: 'skill', slot })
       }
-      wrap.onpointerenter = showTip
-      wrap.onpointerleave = () => ($('tooltip').hidden = true)
+      wrap.onpointerleave = hideTip
       const learn = document.createElement('button')
       learn.id = 'learn' + slot
       learn.className = 'learn'
@@ -100,7 +105,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       button.setAttribute('aria-label', towerDescription(index) + ' (' + key + ')')
       button.innerHTML =
         '<svg viewBox="0 0 24 24">' +
-        (tower.levels[0].slow ? '<path stroke="currentColor" stroke-width="2" d="M12 1V23M2 6L22 18M2 18L22 6M8 3L12 7L16 3M8 21L12 17L16 21"/>' : towerIcons[tower.structure]) +
+        (towerIcons[tower.levels[0].slow ? 'frost' : tower.structure] ?? '') +
         '</svg><kbd>' +
         key +
         '</kbd><small>' +
@@ -108,11 +113,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         'g</small>'
       button.style.color = tower.color
       button.onclick = () => select(index)
-      button.onpointerenter = () => {
-        $('tooltip').textContent = towerDescription(index)
-        $('tooltip').hidden = false
-      }
-      button.onpointerleave = () => ($('tooltip').hidden = true)
+      button.onpointerenter = () => showTip({ kind: 'tower', index })
+      button.onpointerleave = hideTip
       $('towers').append(button)
     })
   }
@@ -121,45 +123,42 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     towerButtons()
     $('hearts').textContent = '/' + rules.wave.hearts
     $('guide').replaceChildren()
+    function guideRow(name, stats, note) {
+      const row = document.createElement('div')
+      row.className = 'guide-row'
+      if (name) {
+        const title = document.createElement('strong')
+        title.textContent = name
+        row.append(title)
+      }
+      if (stats?.length) row.append(statGrid(stats, { inline: true, compact: true, focusable: false }))
+      if (note) {
+        const small = document.createElement('small')
+        small.textContent = note
+        row.append(small)
+      }
+      $('guide').append(row)
+    }
     for (const entry of rules.loadouts.items) {
       if (entry.secret) continue
-      const p = document.createElement('p')
-      p.textContent = [
-        entry.name,
-        entry.attack && '+' + entry.attack + ' physical damage',
-        entry.magic && '+' + entry.magic + ' magic damage',
-        entry.armor && '+' + entry.armor + '% armor',
-      ]
-        .filter(Boolean)
-        .join(' · ')
-      if (entry.attack || entry.magic || entry.armor) $('guide').append(p)
+      const stats = itemStats(entry)
+      if (stats.length) guideRow(entry.name, stats)
     }
     for (const u of Object.values(rules.wave.enemies)) {
-      const p = document.createElement('p')
       const shown = u === rules.wave.enemies.champion
         ? { ...u, hp: rules.wave.lane.championHP, attack: rules.wave.lane.championAttack }
         : u
-      p.textContent =
-        shown.name +
-        ' · ' +
-        shown.hp +
-        ' base HP · ' +
-        shown.attack +
-        ' attack · ' +
-        u.armor +
-        '% armor · ' +
-        u.resist +
-        '% resist · ' +
-        u.reward +
-        'g · ' +
-        u.xp +
-        ' XP'
-      $('guide').append(p)
+      guideRow(shown.name, [
+        { icon: 'hp', label: 'Base health', value: shown.hp },
+        { icon: 'attack', label: 'Attack', value: shown.attack },
+        { icon: 'armor', label: 'Armor', value: u.armor ?? 0, unit: '%' },
+        { icon: 'resist', label: 'Resistance', value: u.resist ?? 0, unit: '%' },
+        { icon: 'gold', label: 'Reward', value: u.reward },
+        { icon: 'xp', label: 'Experience', value: u.xp },
+      ])
     }
     for (const style of rules.wave.styles ?? []) {
-      const p = document.createElement('p')
-      p.textContent = style.name + ' waves · ' + (style.hint ?? '')
-      $('guide').append(p)
+      guideRow(style.name + ' waves', [], style.hint ?? '')
     }
   }
 
@@ -344,14 +343,21 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (showCombat) {
       const stats = heroStats(h)
       const magic = (stats.magic ?? 0) > (stats.attack ?? 0)
-      $('damageLabel').textContent = magic ? 'Magic' : 'Physical'
+      const damage = heroAttackDamage(h)
+      const speed = heroAttackSpeed(h, g)
+      const armor = heroArmor(h)
+      $('damageIcon').innerHTML = statIconMarkup(magic ? 'magic' : 'attack')
       $('damageStat').title = magic
         ? 'Magic damage per hit — reduced by resistance'
         : 'Physical damage per hit — reduced by armor'
-      $('attackDamage').textContent = heroAttackDamage(h)
-      $('attackSpeed').textContent = heroAttackSpeed(h, g).toFixed(2) + '/s'
+      $('damageStat').setAttribute('aria-label', (magic ? 'Magic' : 'Physical') + ' damage ' + damage)
+      $('attackDamage').textContent = damage
+      $('attackSpeed').textContent = speed.toFixed(2) + '/s'
+      $('speedStat').setAttribute('aria-label', 'Attack speed ' + speed.toFixed(2) + ' per second')
       $('attackRange').textContent = stats.range
-      $('attackArmor').textContent = heroArmor(h) + '%'
+      $('rangeStat').setAttribute('aria-label', 'Attack range ' + stats.range + ' tiles')
+      $('attackArmor').textContent = armor + '%'
+      $('armorStat').setAttribute('aria-label', 'Armor ' + armor + '%')
     }
     if (isHero) {
       const need = xpForLevel(level)
@@ -370,12 +376,18 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const effects = []
     if (isHero && h.active && !h.respawn) {
       const secs = ticks => Math.ceil(ticks / 20) + 's'
-      if ((h.shield ?? 0) > 0) effects.push('Shield ' + Math.round(h.shield) + (h.shieldTicks ? ' · ' + secs(h.shieldTicks) : ''))
-      if ((h.boost ?? 0) > 0 && (h.boostTicks ?? 0) > 0) effects.push('+' + h.boost + ' attack · ' + secs(h.boostTicks))
-      if ((h.haste ?? 0) > 0 && (h.hasteTicks ?? 0) > 0) effects.push('+' + h.haste + '% speed · ' + secs(h.hasteTicks))
+      if ((h.shield ?? 0) > 0) effects.push({
+        icon: 'shield', label: 'Shield', value: Math.round(h.shield), note: h.shieldTicks ? secs(h.shieldTicks) : '',
+      })
+      if ((h.boost ?? 0) > 0 && (h.boostTicks ?? 0) > 0) effects.push({
+        icon: 'boost', label: 'Attack boost', value: '+' + h.boost, note: secs(h.boostTicks),
+      })
+      if ((h.haste ?? 0) > 0 && (h.hasteTicks ?? 0) > 0) effects.push({
+        icon: 'haste', label: 'Move speed', value: '+' + h.haste, unit: '%', note: secs(h.hasteTicks),
+      })
     }
     $('buffs').hidden = !effects.length
-    $('buffs').textContent = effects.join('  ·  ')
+    if (effects.length) renderStats($('buffs'), effects, { inline: true, compact: true, focusable: false })
     if (hero) for (const [slot, key] of [...'QWER'].entries()) {
       const button = $('cast' + slot)
       const base = skillDef(h, slot)
@@ -384,8 +396,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       const unlock = base.unlockLevel ?? 1
       const locked = level < unlock
       const learned = rank > 0
-      const fallback = slot === 3 ? 'eclipse' : { line: 'bolt', circle: 'burst', self: 'slam', dash: 'dash' }[base.shape]
-      const icon = skillIcons[base.icon] ? base.icon : fallback
+      const icon = skillIconKey(base, slot)
       if (button.dataset.icon !== icon) {
         button.querySelector('svg').innerHTML = skillIcons[icon] ?? skillIcons.burst
         button.dataset.icon = icon
@@ -411,6 +422,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     $('role').disabled = !online || ended()
     $('role').textContent = !h.active ? 'H · Deploy' : h.respawn ? 'H · Returning ' + Math.ceil(h.respawn / 20) + 's'
       : playing ? 'H · Redeploy (' + rules.wave.respawn / 20 + 's)' : 'H · Redeploy'
+    if (tip && !$('tooltip').hidden) paintTip()
   }
 
   return { setupSkillSlots, refreshCatalog, refreshMenu, select, deselect, equip, update }

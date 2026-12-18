@@ -1,6 +1,6 @@
 import { trailLight, woodlandLight } from './fog.js'
 import { Batch, gate, unit, paint } from './voxels.js'
-import { W, H, WOODS, x, y, pads, START, END, sectorMap, seededRandom, hashSeed, areaAt, fieldCell } from './world.js'
+import { W, H, WOODS, x, y, pads, START, END, sectorMap, seededRandom, hashSeed, areaAt, fieldCell, yardClearing } from './world.js'
 import { groundTheme, landForMap } from './terrain.js'
 import { campFlatTile } from './camp-map.js'
 
@@ -188,7 +188,9 @@ export function landscape(area, depth = 1, seed = 0, savedLane, footprint = [], 
   const { map, land } = getLand(seed, area, depth, savedLane, routeVersion)
   const theme = groundTheme(area)
   const flatTile = (col, row) =>
-    area === 'camp' ? campFlatTile(col, row) : area === 'ruins' && row >= 8 && row <= 12
+    area === 'camp' ? campFlatTile(col, row)
+      : area === 'ruins' ? row >= 8 && row <= 12
+        : area === 'forest' && map.depth === 7 && routeVersion ? yardClearing(col, row) : false
   const tileRelief = (col, row) => (flatTile(col, row) ? 0 : land.height(theme, col, row))
   const batches = []
   const groveTiles = map.tree
@@ -552,7 +554,9 @@ function grassland(batch, towers, map, land) {
   const treeSet = map.tree, towerSet = new Set(towers.map(t => t.i))
   const relief = h => h % 8
   const clearedTile = (col, row) =>
-    area === 'camp' ? campFlatTile(col, row) : area === 'ruins' && row >= 8 && row <= 12
+    area === 'camp' ? campFlatTile(col, row)
+      : area === 'ruins' ? row >= 8 && row <= 12
+        : area === 'forest' && map.depth === 7 ? yardClearing(col, row) : false
   const shadeAt = (sid, u, v, h) =>
     sid === grassId || sid === clayId
       ? land.tint(theme, u, v) * (1 + land.levelBoost(theme, h))

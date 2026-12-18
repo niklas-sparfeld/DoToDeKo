@@ -6,7 +6,7 @@ import { slowFactor } from './combat.js'
 
 export const flagBattle = g => g.light?.location === 'yard' || g.light?.location === 'ferry'
 export const yardTarget = l => l.sites.find(s => s.powered) ?? l.sites.find(s => s.progress > -capture)
-export const signalBoost = 0.3
+export const signalBoost = 0.5
 export const poweredSignals = g =>
   g?.light?.location === 'yard' && Array.isArray(g.light.sites)
     ? g.light.sites.filter(s => s.powered).length : 0

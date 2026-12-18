@@ -1,5 +1,6 @@
 import { availableCharacters, isHeroChoice, areaName } from './expedition.js'
 import { rules, heroStats, ranger } from './config.js'
+import { statGrid } from './statView.js'
 
 const $ = (id) => document.getElementById(id)
 
@@ -43,15 +44,11 @@ export function createDraft(app, { send }) {
       const magic = (stats.magic ?? 0) > (stats.attack ?? 0)
       const damage = (stats.attack ?? 0) + (stats.magic ?? 0)
       return [
-        ['HP', stats.hp, 'Health'],
-        ['Armor', (stats.armor ?? 0) + '%', 'Physical damage reduction'],
-        [
-          magic ? 'Magic' : 'Physical',
-          damage,
-          magic ? 'Magic damage per hit — reduced by resistance' : 'Physical damage per hit — reduced by armor',
-        ],
-        ['Speed', (20 / stats.delay).toFixed(2) + '/s', 'Basic attacks per second'],
-        ['Range', stats.range, 'Attack range in tiles'],
+        { icon: 'hp', label: 'Health', value: stats.hp },
+        { icon: 'armor', label: 'Armor', value: stats.armor ?? 0, unit: '%' },
+        { icon: magic ? 'magic' : 'attack', label: magic ? 'Magic damage' : 'Physical damage', value: damage },
+        { icon: 'delay', label: 'Attack speed', value: (20 / stats.delay).toFixed(2), unit: '/s' },
+        { icon: 'range', label: 'Range', value: stats.range },
       ]
     }
     function card(name, detail, color, label, action, statList = []) {
@@ -64,19 +61,7 @@ export function createDraft(app, { send }) {
         button.append(el)
       }
       if (statList.length) {
-        const row = document.createElement('div')
-        row.className = 'card-stats'
-        for (const [name, value, title] of statList) {
-          const cell = document.createElement('span')
-          cell.title = title
-          const b = document.createElement('b')
-          b.textContent = value
-          const caption = document.createElement('small')
-          caption.textContent = name
-          cell.append(b, caption)
-          row.append(cell)
-        }
-        button.append(row)
+        button.append(statGrid(statList, { compact: true, focusable: false, className: 'card-stats' }))
       }
       const small = document.createElement('small')
       small.textContent = detail

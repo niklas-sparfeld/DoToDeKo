@@ -1,6 +1,8 @@
 import { sectorStart, x, y, elevationAt } from './world.js'
 import { rules } from './config.js'
 import { chapter, pending, towerLimit, levelLimit, ruinTile, ruinFootprint } from './expedition.js'
+import { towerStatChips } from './towerInfo.js'
+import { statGrid } from './statView.js'
 
 const $ = id => document.getElementById(id)
 const drawings = [
@@ -76,8 +78,17 @@ export function createJournal(app, view, focus, send, toast) {
           const title = document.createElement('strong')
           title.textContent = tower.name + ' · ' + (origin?.title ?? 'The Wardens')
           card.append(title, document.createElement('br'), tower.description ?? '')
-          levels.forEach((l, rank) => card.append(document.createElement('br'),
-            'Lv ' + (rank + 1) + '  ·  ' + l.cost + 'g  ·  ' + (l.attack || l.magic) + ' damage  ·  ' + l.range + ' range'))
+          levels.forEach((l, rank) => {
+            const row = document.createElement('div')
+            row.className = 'plan-level'
+            const label = document.createElement('b')
+            label.textContent = 'Lv ' + (rank + 1)
+            row.append(label, statGrid([
+              { icon: 'gold', label: 'Cost', value: l.cost },
+              ...towerStatChips(l),
+            ], { inline: true, compact: true, focusable: false }))
+            card.append(row)
+          })
         }
         list.append(card)
       })

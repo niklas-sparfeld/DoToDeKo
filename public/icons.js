@@ -1,0 +1,78 @@
+// Shared inline SVG art for HUD controls, tooltips and stat cells.
+export const skillIcons = {
+  bolt: '<path fill="#80ffeb" d="M1 22L14 7l-4-1L23 1l-5 13-1-5z"/><path fill="#fff" d="M3 19L21 3 6 19z"/>',
+  burst: '<circle cx="12" cy="12" r="9" stroke="#ad8cff" stroke-width="2" fill="#573e94"/><path fill="#ffe5ff" d="M12 2l2 8 8 2-8 2-2 8-2-8-8-2 8-2z"/>',
+  slam: '<path fill="#ff9858" d="M1 20l5-12 3 7 4-13 3 12 4-6 3 12z"/><path fill="#fff5aa" d="M7 20l6-9 4 9z"/>',
+  eclipse: '<circle cx="12" cy="12" r="10" fill="#ffd47a"/><circle cx="15" cy="9" r="8" fill="#543362"/>',
+  dash: '<path fill="#7fe9ff" d="M2 4l8 8-8 8v-5l4-3-4-3z"/><path fill="#fff" d="M12 4l8 8-8 8v-5l4-3-4-3z"/>',
+  well: '<circle cx="12" cy="12" r="10" fill="#2c1d46" stroke="#b58cff" stroke-width="2"/><path fill="none" stroke="#e8d0ff" stroke-width="2.2" d="M12 4a8 8 0 1 0 8 8M12 8a4 4 0 1 0 4 4"/><circle cx="12" cy="12" r="2.2" fill="#fff"/>',
+  hex: '<path fill="#6a3ca6" d="M12 1l10 11-10 11L2 12z"/><path fill="#ffe5ff" d="M12 6l5 6-5 6-5-6z"/><circle cx="12" cy="12" r="2" fill="#4a2178"/>',
+  storm: '<path fill="#ffb86b" d="M5 1l3 5H6l1 7-4-9h2zM12 0l3 5h-2l1 9-4-10h2zM19 1l3 5h-2l1 7-4-9h2z"/><path fill="#fff3b0" d="M4 18h16l-2 5H6z"/>',
+  hook: '<path fill="none" stroke="#a9ffb8" stroke-width="3" stroke-linecap="round" d="M6 3v9a6 6 0 0 0 12 0v-2"/><path fill="#e6ffe8" d="M10 3h8l-4 6z"/>',
+  shield: '<path fill="#9ad7ff" stroke="#fff" stroke-width="1.5" d="M12 1l8 3v7c0 5-4 8-8 11-4-3-8-6-8-11V4z"/><path fill="#2f5f8c" d="M12 5l5 2v4c0 3-2 5-5 7z"/>',
+  star: '<circle cx="12" cy="12" r="9" fill="#1d1533" stroke="#c7a5ff" stroke-width="2"/><path fill="#fff" d="M12 5l1.8 5.2L19 12l-5.2 1.8L12 19l-1.8-5.2L5 12l5.2-1.8z"/>',
+  shatter: '<circle cx="12" cy="12" r="3.4" fill="#fff3b0"/><path fill="#ff9858" d="M12 0l3 7-3-2-3 2zM12 24l3-7-3 2-3-2zM0 12l7-3-2 3 2 3zM24 12l-7-3 2 3-2 3z"/>',
+}
+export const towerIcons = {
+  deck: '<path fill="#815332" d="M3 8h18v14h-4V12H7v10H3z"/><path fill="currentColor" d="M1 7l11-6 11 6v3H1z"/><path stroke="#ffda91" stroke-width="2" d="M8 14h8m-8 4h8m-8 4h8"/>',
+  rune: '<path fill="currentColor" d="M13 1Q15 7 19 10L20 6Q26 23 12 23Q0 22 5 10L8 13Q13 8 13 1"/><path fill="#fff2a1" d="M13 11Q23 22 12 22Q6 21 13 11"/>',
+  solid:
+    '<path fill="currentColor" d="M12 0l8 9-8 12L4 9z"/><path fill="#dcffff" d="M12 0v9H4z"/><path fill="#32516b" d="M20 9h-8v12z"/><path fill="#d2a266" d="M4 20h16v3H4z"/>',
+  frost: '<path stroke="currentColor" stroke-width="2" fill="none" d="M12 1V23M2 6L22 18M2 18L22 6M8 3L12 7L16 3M8 21L12 17L16 21"/>',
+}
+export const statIcons = {
+  attack: '<path fill="#ffb584" d="M22 2l-2 7-10 9-4-4L15 4z"/><path stroke="#ffe0a2" stroke-width="2.5" d="M4 12l8 8m-4-4-6 6"/>',
+  magic: '<path fill="#c6a0ff" d="M12 0l3 9 8 3-8 3-3 9-3-9-8-3 8-3z"/><path fill="white" d="M19 0l1 3 3 1-3 1-1 3-1-3-3-1 3-1z"/>',
+  armor: '<path fill="#b9c6cf" stroke="#fff" stroke-width="1.5" d="M12 1l8 3v7c0 5-4 8-8 11-4-3-8-6-8-11V4z"/><path fill="#566a76" d="M12 5v13c3-2 5-5 5-8V6z"/>',
+  resist: '<path fill="#7d5cc0" stroke="#e4d5ff" stroke-width="1.5" d="M12 1l8 3v7c0 5-4 8-8 11-4-3-8-6-8-11V4z"/><path fill="#c6a0ff" d="M12 5l1.5 4.5L18 11l-4.5 1.5L12 17l-1.5-4.5L6 11l4.5-1.5z"/>',
+  hp: '<path fill="#ff6b7a" stroke="#ffd0d5" stroke-width="1.5" d="M12 21C6 17 2 13 2 8.5 2 5.5 4.5 3 7.5 3c2 0 3.6 1 4.5 2.5C12.9 4 14.5 3 16.5 3 19.5 3 22 5.5 22 8.5c0 4.5-4 8.5-10 12.5z"/>',
+  shield: '<path fill="#9ad7ff" stroke="#fff" stroke-width="1.5" d="M12 1l8 3v7c0 5-4 8-8 11-4-3-8-6-8-11V4z"/><path fill="#2f5f8c" d="M12 5l5 2v4c0 3-2 5-5 7z"/>',
+  heal: '<circle cx="12" cy="12" r="10" fill="#2f7a55" stroke="#a7f3c5" stroke-width="2"/><path fill="#eafff0" d="M10 5h4v5h5v4h-5v5h-4v-5H5v-4h5z"/>',
+  boost: '<path fill="#ffb584" d="M12 1l5 7h-3v9h-4V8H7z"/><path stroke="#ffe0a2" stroke-width="3" d="M5 20h14"/>',
+  haste: '<path fill="none" stroke="#9fe8ff" stroke-width="2" stroke-linecap="round" d="M3 8h10a3 3 0 1 0-3-3M2 13h16a3 3 0 1 1-3 3M5 18h8"/>',
+  stun: '<circle cx="12" cy="12" r="9" fill="#3b2a18" stroke="#ffe27a" stroke-width="2"/><path fill="none" stroke="#fff3b0" stroke-width="2" stroke-linecap="round" d="M12 7a5 5 0 1 1-5 5"/><path fill="#ffe27a" d="M12 9l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z"/>',
+  slow: '<g stroke="#8fe6ff" stroke-width="2" stroke-linecap="round" fill="none"><path d="M12 2v20M3.3 7l17.4 10M20.7 7L3.3 17"/><path d="M9 4l3 3 3-3M9 20l3-3 3 3M4 10l4 1-1-4M20 14l-4-1 1 4M20 10l-4 1 1-4M4 14l4-1-1 4"/></g>',
+  vuln: '<path fill="#b1414d" stroke="#ffc4c9" stroke-width="1.6" d="M12 2l8 3v6c0 5-4 8-8 10-4-2-8-5-8-10V5z"/><path fill="none" stroke="#fff0f0" stroke-width="2" stroke-linejoin="round" d="M12 5l-2 5 3 2-2 5"/>',
+  pull: '<path fill="none" stroke="#ff9b6b" stroke-width="4" d="M6 4v8a6 6 0 0 0 12 0V4"/><path fill="#ffd0a8" d="M4 3h4v4H4zM16 3h4v4h-4z"/>',
+  range: '<g stroke="#86ddf7" fill="none" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 0v8m0 8v8M0 12h8m8 0h8"/></g><circle cx="12" cy="12" r="2" fill="white"/>',
+  radius: '<g stroke="#ff9662" fill="none" stroke-width="2"><ellipse cx="12" cy="16" rx="11" ry="6"/><ellipse cx="12" cy="16" rx="5" ry="2.5"/><path d="M12 1v9M4 4l4 5m12-5-4 5"/></g>',
+  delay: '<g stroke="#addf9d" fill="none" stroke-width="2"><circle cx="12" cy="14" r="8.5"/><path d="M9 2h6m-3 0v3m0 3v6l4 2m2-9 3-3"/></g>',
+  gold: '<circle cx="12" cy="12" r="10" fill="#f3bd55" stroke="#96582f" stroke-width="2"/><circle cx="12" cy="12" r="6.5" fill="#ffe49a"/><path fill="#96582f" d="M12 7l4 5-4 5-4-5z"/>',
+  xp: '<circle cx="12" cy="12" r="10" fill="#1b4763" stroke="#8fe1ff" stroke-width="2"/><path fill="#eaf9ff" d="M12 5l1.8 5.2L19 12l-5.2 1.8L12 19l-1.8-5.2L5 12l5.2-1.8z"/>',
+  walk: '<path fill="none" stroke="#9fe8bb" stroke-width="2" stroke-linejoin="round" d="M4 21V5l8-3v19M4 5l8-3M12 7l8 3v11M12 4v17"/><path stroke="#9fe8bb" stroke-width="2" d="M2 21h20"/>',
+  block: '<path fill="#ff9b8a" stroke="#ffd0c8" stroke-width="1.5" d="M3 5h18v14H3z"/><path stroke="#7a2d26" stroke-width="1.5" d="M3 10h18M3 15h18M9 5v5M15 10v5M9 15v4M15 5v5"/>',
+}
+export const statIconByLabel = {
+  Attack: 'attack',
+  'Physical damage': 'attack',
+  Magic: 'magic',
+  'Magic damage': 'magic',
+  Armor: 'armor',
+  Resistance: 'resist',
+  'Base health': 'hp',
+  Health: 'hp',
+  Shield: 'shield',
+  Healing: 'heal',
+  'Attack boost': 'boost',
+  'Move speed': 'haste',
+  Stun: 'stun',
+  Slow: 'slow',
+  'Damage taken': 'vuln',
+  Pull: 'pull',
+  Range: 'range',
+  'Splash radius': 'radius',
+  Radius: 'radius',
+  'Line half-width': 'radius',
+  'Attack interval': 'delay',
+  Cooldown: 'delay',
+  Cost: 'gold',
+  Reward: 'gold',
+  Experience: 'xp',
+}
+export function skillIconKey(base, slot = 0) {
+  if (base?.icon && skillIcons[base.icon]) return base.icon
+  return slot === 3 ? 'eclipse' : ({ line: 'bolt', circle: 'burst', self: 'slam', dash: 'dash' }[base?.shape] ?? 'burst')
+}
+export function svgWrap(markup) {
+  return '<svg aria-hidden="true" viewBox="0 0 24 24">' + (markup ?? '') + '</svg>'
+}

@@ -3,7 +3,8 @@ import { scoutDialog, bells } from './light-ui.js'
 import { createJournal } from './journal.js'
 import { areaName } from './expedition.js'
 import { configure, rules } from './config.js'
-import { inspect } from './choices.js'
+import { inspectTip } from './choices.js'
+import { renderInspect } from './statView.js'
 import { preview, planPreview } from './actions.js'
 import { draw, render as renderWorld } from './art.js'
 import { minimap } from './mapart.js'
@@ -254,9 +255,9 @@ function render(now) {
       const next = app.tool === 'build' && i != null
         ? (queueHover ? planPreview(g, i, app.type, g.hero) : preview(g, i, app.type, g.hero))
         : null
-      const info = typeof next === 'string' ? next : i != null && !hero && g.area !== 'ruins' ? inspect(g, i) : null
+      const info = typeof next === 'string' ? next : i != null && !hero && g.area !== 'ruins' ? inspectTip(g, i) : null
       $('inspect').hidden = !info
-      if (info) $('inspect').textContent = info
+      if (info) renderInspect($('inspect'), info)
       cached = { g, i, tool: app.tool, type: app.type, queueHover, next: Array.isArray(next) ? next : g.next }
     }
     // Throttle ambient animation while the overhead camera is still.
