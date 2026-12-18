@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { fresh, step, snapshotState, restoreState, START, W } from './public/game.js'
 import { cell } from './public/world.js'
 import { station } from './public/units.js'
-import { onward } from './public/state.js'
+import { reach } from './tests/journey.mjs'
 import { capture } from './public/camp-map.js'
 import { creditKill } from './public/stats.js'
 import { pushNotice } from './public/notices.js'
@@ -16,17 +16,6 @@ function target(g, type, a, b, hp = 1) {
     id: ++g.serial, type, a, b, i, to: i, p: 0,
     hp, max: Math.max(hp, 42), ready: 1e9, sector: 1,
   }
-}
-
-function reach(depth, seed = 7) {
-  const g = fresh('journey', 1, seed)
-  g.discovered = 4
-  while (g.frontier < depth) {
-    delete g.camp
-    g.gold = 1
-    onward(g)
-  }
-  return g
 }
 
 test('hero kills post to the notice feed and nearby duplicates merge', () => {

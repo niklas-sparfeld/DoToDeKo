@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, step, snapshotState, restoreState } from './public/game.js'
-import { onward } from './public/state.js'
+import { reach } from './tests/journey.mjs'
 import { act } from './tests/helpers.mjs'
 import { cell, W, sectorStart, sectorEnd, x, y } from './public/world.js'
 import { station } from './public/units.js'
@@ -32,16 +32,6 @@ function aimAt(g, from, toA, toB, height = 0.05) {
   const eye = from.z + eyeOf({ crouch: false })
   const pitch = Math.atan((height - eye) / d)
   return { yaw, pitch }
-}
-function reach(depth, seed = 7) {
-  const g = fresh('journey', 1, seed)
-  g.discovered = 4
-  while (g.frontier < depth) {
-    delete g.camp
-    g.gold = 1
-    onward(g)
-  }
-  return g
 }
 function road(g) {
   const out = [sectorStart(g)]

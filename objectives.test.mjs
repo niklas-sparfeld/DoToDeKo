@@ -1,19 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh } from './public/game.js'
-import { onward } from './public/state.js'
+import { reach } from './tests/journey.mjs'
 import { objectiveFor, objectives } from './public/objectives.js'
-
-function reach(depth, seed = 7) {
-  const g = fresh('journey', 1, seed)
-  g.discovered = 4
-  while (g.frontier < depth) {
-    delete g.camp
-    g.gold = 1
-    onward(g)
-  }
-  return g
-}
 
 test('early Journey obligations show the area goal and wave progress', () => {
   const g = fresh('journey', 1, 7)

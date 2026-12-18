@@ -5,6 +5,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, act, step, snapshotState, restoreState, preview } from './public/game.js'
 import { onward } from './public/state.js'
+import { reach } from './tests/journey.mjs'
 import {
   W, cell, sectorStart, sectorEnd, buildableAt, treeAt, mapAt, yardHeight, yardFlags, x, y, yardBarricades,
   yardBarricadeCrossing, yardBarricadeHeight,
@@ -18,16 +19,6 @@ import { surface, visible } from './public/camp-map.js'
 
 function command(g, kind, data = {}, player = 1) {
   assert.equal(act(g, { kind, ...data }, undefined, player), undefined)
-}
-function reach(depth, seed = 7) {
-  const g = fresh('journey', 1, seed)
-  g.discovered = 4
-  while (g.frontier < depth) {
-    delete g.camp
-    g.gold = 1
-    onward(g)
-  }
-  return g
 }
 function tick(g, n) {
   for (let i = 0; i < n; i++) step(g)
