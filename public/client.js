@@ -24,7 +24,6 @@ import { createRoom } from './room.js'
 import { createItemDrag } from './item-drag.js'
 import { createNoticeFeed } from './notice-feed.js'
 import { createCoach } from './coach.js'
-import { isAct1 } from './act1.js'
 
 const assets = new URL(import.meta.url).searchParams.get('v')
 const $ = (id) => document.getElementById(id)
@@ -37,6 +36,7 @@ const map = $('map'),
   help = document.querySelector('dialog')
 const view = camera(innerWidth, innerHeight)
 const app = {
+  get guiding() { return view.isGuiding() },
   g: undefined,
   hero: false,
   seat: undefined,
@@ -76,6 +76,7 @@ function fit() {
 }
 let cached, lastFrame, campMinimapAt = 0
 function resetView() {
+  view.cancelGuide()
   app.keys.clear()
   app.selected = []
   app.enemyId = null
@@ -94,6 +95,9 @@ function homeTile(g) {
   return sectorEnd(g) - 2
 }
 function recenter() {
+  if (app.g.mode === 'journey' && app.g.frontier <= 4 && !app.g.hero.respawn) {
+    return view.guideTo(app.g.hero.a, app.g.hero.b, Math.max(view.z, 2.4))
+  }
   if (app.g.hero.respawn) return focus(homeTile(app.g))
   view.focus(app.g.hero.a, app.g.hero.b)
   view.zoom(Math.max(view.z, 2.4))
@@ -267,9 +271,11 @@ function journeyView() {
     c.fill()
   }
 }
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 function render(now) {
   const speed = (Math.min(50, now - previous) * 0.62) / view.z
   previous = now
+  view.advanceGuide(now, reducedMotion.matches)
   coach?.tick(now)
   const g = app.g, hero = app.hero, pointer = app.pointer, drag = app.drag
   if (g?.hero.type === 'ranger') {
@@ -427,14 +433,6 @@ function handleSnapshot(snapshot) {
   if (mine?.skipped && mine.skipped !== app.g?.hero.skipped) toast('Order skipped · ' + mine.reason)
   snapshot.hero = mine ?? { active: false, respawn: 0, type: 0 }
   const previous = app.g
-  const firstAct1 = !previous || previous.seed !== snapshot.seed || previous.mode !== 'journey' ||
-    !isAct1(previous) || previous.phase === 'lost'
-  if (firstAct1 && isAct1(snapshot) && snapshot.frontier === 1 && snapshot.phase === 'plan' &&
-      !snapshot.towers.length) {
-    const nextLand = rules.journal?.[1]?.title ?? 'Mosswood Pass'
-    const nextGold = rules.wave.act1Gold?.[1] ?? 0
-    toast('Gold is for this land. Your towers stay here. ' + nextLand + ' starts with ' + nextGold + ' gold.')
-  }
   if (snapshot.camp || previous?.camp || mine?.type === 'ranger' || previous?.hero.type === 'ranger') {
     if (!!previous?.camp !== !!snapshot.camp) resetView()
     app.g = snapshot
@@ -606,7 +604,7 @@ room = createRoom(app, {
     if (!playJourneyIntro(snapshot?.mode, go)) go()
   },
 })
-const journal = createJournal(app, view, focus, net.send, toast)
+const journal = createJournal(app, view, net.send, toast)
 coach = createCoach(app, { toast })
 const camp = createCamp(app, net.send, { toast })
 const { draft, drafting, openDraft } = createDraft(app, {

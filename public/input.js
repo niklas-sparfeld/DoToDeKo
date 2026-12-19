@@ -204,6 +204,7 @@ export function createInput(app, api) {
     } else if (mapDrag?.id === id) promoteMapPointer()
   }
   map.onpointerdown = (e) => {
+    view.cancelGuide()
     const g = app.g, hero = app.hero
     if (e.pointerType === 'mouse') {
       if (e.button === 2) e.preventDefault()

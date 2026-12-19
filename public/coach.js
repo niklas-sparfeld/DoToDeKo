@@ -49,297 +49,135 @@ export const coachSteps = [
   {
     id: 'ravine-deploy',
     frontier: 1,
-    title: 'Pick your Builder',
     applies: c => c.journey && c.frontier === 1 && !isBuilder(c.hero),
     complete: c => c.journey && c.frontier === 1 && isBuilder(c.hero),
     target: c => c.deployOpen ? '.deploy-group.crew .deploy-card' : '#role',
-    dialog: c => c.deployOpen ? {
-      kicker: 'The Ravine · Your character',
-      lines: [
-        { who: 'Leader', text: 'And now what? Who is going out there?' },
-        { who: 'Carpenter', text: 'You are. Click Deploy as Builder and let’s get this over with.' },
-      ],
-      hint: 'The Builder is your own character. You can switch roles later with H.',
-    } : {
-      kicker: 'The Ravine · Your character',
-      lines: [
-        { who: 'Leader', text: 'And now what? Who is going out there?' },
-        { who: 'Carpenter', text: 'You are. Press H or click Deploy to open the character screen — then pick the Builder.' },
-      ],
-      hint: 'The Builder is your own character. You can switch roles later with H.',
-    },
+    tip: 'Press H and choose Builder to place towers.',
   },
   {
     id: 'ravine-discovery',
     frontier: 1,
-    title: 'Find the first ruin',
     applies: c => c.journey && c.frontier === 1 && c.discovered < 1 &&
       c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 1 && c.discovered >= 1,
     target: discoveryTarget,
-    dialog: c => ({
-      kicker: 'The Ravine · Progress by ruins',
-      lines: c.journalOpen ? [
-        { who: 'Leader', text: 'Drawings, under a loose hearthstone?' },
-        { who: 'Carpenter', text: 'Copy plans, genius. That’s how the whole expedition learns to build.' },
-      ] : [
-        { who: 'Leader', text: 'And now what? What do we do?' },
-        { who: 'Carpenter', text: 'Have you never explored a forest, you dipshit? Look around! Explore! Find something interesting, poke at it!' },
-      ],
-      hint: c.journalOpen
-        ? 'Press Copy plans to unlock the Watchtower and Ember.'
-        : 'Click the glowing ruin marker. The plans inside unlock what you can build in this land.',
-    }),
+    tip: 'Open the abandoned outpost to find your first tower plans.',
   },
   {
     id: 'ravine-build',
     frontier: 1,
-    title: 'Build a tower',
     applies: c => c.journey && c.frontier === 1 && c.discovered >= 1 &&
       c.localTowers.length === 0 && c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 1 && c.discovered >= 1 && c.localTowers.length > 0,
     target: '#towers',
-    dialog: {
-      kicker: 'The Ravine · Your first towers',
-      lines: [
-        { who: 'Leader', text: 'We copied a watchtower from a pile of rubble. Now what?' },
-        { who: 'Carpenter', text: 'Now we build one. Pick Watchtower or Ember — Q or W — then click a grassy bank beside the road.' },
-      ],
-      hint: 'Towers shoot raiders passing through their range. You can keep building while the wave marches.',
-    },
+    tip: 'Choose a tower, then place it on grass beside a bend to cover more of the road.',
   },
   {
     id: 'ravine-wave',
     frontier: 1,
-    title: 'Start the first wave',
     applies: c => c.journey && c.frontier === 1 && c.discovered >= 1 && c.phase === 'plan' &&
       c.localTowers.length > 0 && !c.camp,
     complete: c => c.journey && c.frontier === 1 && (c.phase === 'play' || (c.g?.wave ?? 0) > 0),
     target: '#startWave',
-    dialog: {
-      kicker: 'The Ravine · First wave',
-      lines: [
-        { who: 'Leader', text: 'Is that it? Do we wait?' },
-        { who: 'Carpenter', text: 'Press Start next wave when you’re ready. Or don’t — and find out what the countdown is for.' },
-      ],
-      hint: 'Killing raiders pays gold. You can start the next wave early, or let the countdown run out.',
-    },
+    tip: 'Start the wave when you’re ready, or wait for the countdown. You can keep building during the wave.',
   },
   {
     id: 'forest-discovery',
     frontier: 2,
-    title: 'Search the fallen observatory',
     applies: c => c.journey && c.frontier === 2 && c.discovered < 2 &&
       c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 2 && c.discovered >= 2,
     target: discoveryTarget,
-    dialog: c => ({
-      kicker: 'Mosswood Pass · A new ruin',
-      lines: c.journalOpen ? [
-        { who: 'Leader', text: 'Braces, a blue lens, and a very tall weather vane.' },
-        { who: 'Carpenter', text: 'Copy the drawings, genius. Now we can raise Spires and build towers higher.' },
-      ] : [
-        { who: 'Leader', text: 'Another ruin. It looks like a heap of rocks with opinions.' },
-        { who: 'Carpenter', text: 'It’s an observatory, you absolute turnip. Copy the braces — Spires and taller towers are inside.' },
-      ],
-      hint: c.journalOpen
-        ? 'Press Copy plans to unlock the Spire and level II upgrades.'
-        : 'Click the glowing ruin marker to search the fallen observatory.',
-    }),
+    tip: 'Open the fallen observatory to unlock Spires and level II upgrades.',
   },
   {
     id: 'forest-build',
     frontier: 2,
-    title: 'Build in the new land',
     applies: c => c.journey && c.frontier === 2 && c.discovered >= 2 &&
       c.localTowers.length === 0 && c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 2 && c.discovered >= 2 && c.localTowers.length > 0,
     target: '#towers',
-    dialog: {
-      kicker: 'Mosswood Pass · New land, new gold',
-      lines: [
-        { who: 'Leader', text: 'The old watchtower is still back in the Ravine. Is it coming with us?' },
-        { who: 'Carpenter', text: 'No. New land, new gold. Our old towers guard the last stretch. Pick a tower and plant one here.' },
-      ],
-      hint: 'Towers left in earlier lands stay behind on guard. This land’s gold is only for this land.',
-    },
+    tip: 'Build a tower here. Each land has its own gold, and your old towers stay behind.',
   },
   {
     id: 'forest-upgrade',
     frontier: 2,
-    title: 'Upgrade a tower',
     applies: c => c.journey && c.frontier === 2 && c.discovered >= 2 &&
       c.localTowers.length > 0 && c.localLevel < 1 && c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 2 && c.discovered >= 2 && c.localLevel >= 1,
     target: c => c.selectedLocal ? '#upgrade' : null,
-    dialog: c => ({
-      kicker: 'Mosswood Pass · Level II upgrades',
-      lines: c.selectedLocal ? [
-        { who: 'Leader', text: 'It’s already shooting things. Isn’t that enough?' },
-        { who: 'Carpenter', text: 'Press Q — or click Upgrade — and make it shoot harder. It doesn’t even take another tower slot.' },
-      ] : [
-        { who: 'Leader', text: 'How do we make them stronger?' },
-        { who: 'Carpenter', text: 'Click a tower you built here, then press Q to upgrade it. Level II hits harder for gold only.' },
-      ],
-      hint: 'Upgrading costs gold, not a team tower slot. The Upgrade button is Q and Sell is R.',
-    }),
+    tip: c => c.selectedLocal
+      ? 'Upgrade with Q. Level II costs gold and uses the same tower slot.'
+      : 'Select a tower in this land to upgrade it to level II.',
   },
   {
     id: 'foundry-discovery',
     frontier: 3,
-    title: 'Search the old foundry',
     applies: c => c.journey && c.frontier === 3 && c.discovered < 3 &&
       c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 3 && c.discovered >= 3,
     target: discoveryTarget,
-    dialog: c => ({
-      kicker: 'The Old Foundry · A new ruin',
-      lines: c.journalOpen ? [
-        { who: 'Leader', text: 'Someone wrote three names on the workbench.' },
-        { who: 'Carpenter', text: 'And they left us the moulds. Copy plans — our towers can reach level III now.' },
-      ] : [
-        { who: 'Leader', text: 'Ivy. Wonderful. I always wanted to be killed by a shrub.' },
-        { who: 'Carpenter', text: 'Those are forge doors, you lumbering turnip. Copy the casting and our towers can reach level III.' },
-      ],
-      hint: c.journalOpen
-        ? 'Press Copy plans to unlock level III upgrades.'
-        : 'Click the glowing ruin marker to open the ivy-covered forge.',
-    }),
+    tip: 'Open the ivy-covered forge to unlock level III upgrades.',
   },
   {
     id: 'foundry-upgrade',
     frontier: 3,
-    title: 'Reinforce to level III',
     applies: c => c.journey && c.frontier === 3 && c.discovered >= 3 &&
       c.localLevel < 2 && c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 3 && c.discovered >= 3 && c.localLevel >= 2,
     target: c => c.selectedLocal ? '#upgrade' : c.localTowers.length === 0 ? '#towers' : null,
-    dialog: c => ({
-      kicker: 'The Old Foundry · Level III upgrades',
-      lines: c.localTowers.length === 0 ? [
-        { who: 'Leader', text: 'The forge is ours. Can we make the towers bigger?' },
-        { who: 'Carpenter', text: 'Not with wooden spoons. Build a tower here, click it, then press Q to raise it toward level III.' },
-      ] : c.selectedLocal ? [
-        { who: 'Leader', text: 'Will it turn into a castle?' },
-        { who: 'Carpenter', text: 'Close enough. Press Q — or click Upgrade — to raise it. Level III is the top, and upgrades use no extra tower slot.' },
-      ] : [
-        { who: 'Leader', text: 'Can we make the towers bigger? They look small next to my expectations.' },
-        { who: 'Carpenter', text: 'Level III, if you can afford it. Click a tower you built here and press Q until it stops getting taller.' },
-      ],
-      hint: 'Upgrades cost gold only. Reinforce your strongest bend before the last wave.',
-    }),
+    tip: c => !c.localTowers.length
+      ? 'Build a tower near a bend. You can now upgrade it to level III.'
+      : c.selectedLocal ? 'Use Upgrade (Q) to reach level III.' : 'Select a tower here to upgrade it to level III.',
   },
   {
     id: 'road-meet',
     frontier: 4,
-    title: 'Meet the Wardens',
     applies: c => c.journey && c.frontier === 4 && c.discovered < 4 &&
       c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 4 && c.discovered >= 4,
-    target: c => c.journalOpen ? '#journal #copyPlan' : null,
-    dialog: c => c.journalOpen ? {
-      kicker: 'The Sunken Road · The last Wardens',
-      lines: [
-        { who: 'Leader', text: 'Three names on a workbench. Rowan. Vela. Bram.' },
-        { who: 'Carpenter', text: 'And three strangers at the fire with the same names. Click Meet the Wardens, genius.' },
-      ],
-      hint: 'The Wardens are shared heroes. Each brings a different kit and keeps their level and items.',
-    } : {
-      kicker: 'The Sunken Road · The last Wardens',
-      lines: [
-        { who: 'Leader', text: 'The journal has three visitors in it. Are they staying for dinner?' },
-        { who: 'Carpenter', text: 'Press J to open the journal, then Meet the Wardens. And try not to eat the page.' },
-      ],
-      hint: 'Press J to open the journal, then Meet the Wardens to unlock heroes for the whole party.',
-    },
+    target: discoveryTarget,
+    tip: 'Press J to meet the Wardens.',
   },
   {
     id: 'road-switch',
     frontier: 4,
-    title: 'Switch to a Warden',
     applies: c => c.journey && c.frontier === 4 && c.discovered >= 4 &&
       !isHeroClass(c.hero) && c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 4 && c.discovered >= 4 && isHeroClass(c.hero),
     target: c => c.deployOpen ? '.deploy-group.warden' : '#role',
-    dialog: c => c.deployOpen ? {
-      kicker: 'The Sunken Road · Heroes join',
-      lines: [
-        { who: 'Leader', text: 'So which one am I?' },
-        { who: 'Carpenter', text: 'One of the Wardens on the right. Rowan shoots, Vela drags folk together, Bram refuses to fall over. Click Deploy on one.' },
-      ],
-      hint: 'Heroes earn XP and fight at full strength. You can’t build while playing one — press H to switch back.',
-    } : {
-      kicker: 'The Sunken Road · Heroes join',
-      lines: [
-        { who: 'Leader', text: 'The Wardens are here. Am I still the one with the hammer?' },
-        { who: 'Carpenter', text: 'Not anymore. Press H or click Change role, then pick a Warden and deploy. Try Rowan, Vela or Bram.' },
-      ],
-      hint: 'Press H any time to change roles. Switching mid-fight kills your old character and starts the respawn timer.',
-    },
+    tip: 'Press H to switch to a Warden. Switch during planning to avoid a respawn delay.',
   },
   {
     id: 'road-controls',
     frontier: 4,
-    title: 'Play your Warden',
     applies: c => c.journey && c.frontier === 4 && c.discovered >= 4 &&
       isHeroClass(c.hero) && !c.hero?.respawn && c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 4 && isHeroClass(c.hero) &&
       Array.isArray(c.hero?.cool) && c.hero.cool.some(n => n > 0),
     target: '#tools',
-    dim: false,
     ttl: 15000,
-    dialog: {
-      kicker: 'The Sunken Road · Hero controls',
-      lines: [
-        { who: 'Leader', text: 'Right. Arrow, magic or a very large shield. What do I do with it?' },
-        { who: 'Carpenter', text: 'Right-click to move or attack. Press Q, W, E or R to cast a skill, then click the map. Escape cancels.' },
-      ],
-      hint: 'You have a skill point: press Ctrl+Q, or click + on a skill, to learn it. Escort the teal creeps, break the red towers, then the nexus.',
-    },
+    tip: 'Right-click to move or attack. Learn a skill with Ctrl+Q, then press Q and choose a target.',
   },
   {
     id: 'camp-pick',
     frontier: 5,
-    title: 'Deploy as Rifleman',
     applies: c => c.journey && c.frontier === 5 && c.camp &&
       !isRanger(c.hero) && c.phase !== 'lost',
     complete: c => c.journey && c.frontier === 5 && c.camp && isRanger(c.hero),
     target: c => c.deployOpen ? '.deploy-group.crew .deploy-card' : '#role',
-    dialog: c => c.deployOpen ? {
-      kicker: 'Timberwatch · A new role',
-      lines: [
-        { who: 'Leader', text: 'A rifle. I’ve never held one of these.' },
-        { who: 'Carpenter', text: 'Point the dangerous end at the red coats. Click Deploy as Rifleman — the fight starts the moment you do.' },
-      ],
-      hint: 'WASD move · Click fire · R reload · Q trip mine · E grenade · Space jump. Hold a flag to drain Red tickets.',
-    } : {
-      kicker: 'Timberwatch · A new role',
-      lines: [
-        { who: 'Leader', text: 'A rifle. I’ve never held one of these.' },
-        { who: 'Carpenter', text: 'Press H or click Deploy to open the deployment screen. Pick the Rifleman — the fight starts when you deploy.' },
-      ],
-      hint: 'WASD move · Click fire · R reload · Q trip mine · E grenade · Space jump.',
-    },
+    tip: 'Press H and deploy as Rifleman to join the flag battle.',
   },
   {
     id: 'camp-controls',
     frontier: 5,
-    title: 'Hold the flags',
     applies: c => c.journey && c.frontier === 5 && c.camp && c.campWinner == null &&
       isRanger(c.hero) && c.phase !== 'lost',
     complete: c => c.journey && c.frontier === 5 && c.camp && c.campWinner != null,
     target: '#ticketBoard',
-    dim: false,
     ttl: 12000,
     dismissOnInput: true,
-    dialog: {
-      kicker: 'Timberwatch · Flag battle',
-      lines: [
-        { who: 'Leader', text: 'Five against five. Three flags. How do we win?' },
-        { who: 'Carpenter', text: 'Stand in a flag to take it. Every flag you hold drains one Red ticket a second. Every death costs one. Shoot straight.' },
-      ],
-      hint: 'WASD move · Click fire · R reload · Q trip mine · E grenade · Space jump · H change role.',
-    },
+    tip: 'Stand by a flag to capture it. Each uncontested flag drains one enemy ticket per second.',
   },
 ]
 
@@ -384,67 +222,35 @@ export function coachStepFor(ctx, progress = { done: [], skipped: false }) {
 
 export function resolveCoachStep(def, ctx) {
   if (!def) return null
-  const dialog = typeof def.dialog === 'function' ? def.dialog(ctx) : def.dialog
   const target = typeof def.target === 'function' ? def.target(ctx) : def.target
   return {
     id: def.id,
-    frontier: def.frontier,
-    title: def.title,
+    tip: typeof def.tip === 'function' ? def.tip(ctx) : def.tip,
     target: target ?? null,
-    dim: def.dim !== false,
     ttl: def.ttl ?? 0,
     dismissOnInput: !!def.dismissOnInput,
-    kicker: dialog?.kicker ?? '',
-    lines: Array.isArray(dialog?.lines) ? dialog.lines : [],
-    hint: dialog?.hint ?? '',
-  }
-}
-
-const TARGET_PAD = 6
-const CARD_GAP = 12
-const VIEW_PAD = 8
-
-function elementVisible(el) {
-  if (!el || el.hidden || el.getClientRects().length === 0) return false
-  const style = getComputedStyle(el)
-  return style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0'
-}
-
-function spotRect(el, pad = TARGET_PAD) {
-  const r = el.getBoundingClientRect()
-  if (!(r.width > 0 && r.height > 0)) return null
-  return {
-    left: r.left - pad,
-    top: r.top - pad,
-    right: r.right + pad,
-    bottom: r.bottom + pad,
-    width: r.width + pad * 2,
-    height: r.height + pad * 2,
   }
 }
 
 export function createCoach(app, { toast = () => {} } = {}) {
-  const root = document.createElement('div')
-  root.id = 'coachRoot'
-  root.className = 'coach-layer'
-  root.hidden = true
-  const spot = document.createElement('div')
-  spot.className = 'coach-spot'
   const card = document.createElement('section')
   card.className = 'coach-card'
-  card.setAttribute('role', 'region')
+  card.hidden = true
   card.setAttribute('aria-label', 'Guided tip')
-  root.append(spot, card)
-  document.body.append(root)
+  card.innerHTML = `
+    <p aria-live="polite"></p>
+    <button type="button" class="coach-skip">Skip all tips</button>
+    <button type="button" class="coach-next">Got it</button>`
+  card.querySelector('.coach-skip').onclick = skipAll
+  card.querySelector('.coach-next').onclick = dismiss
+  document.body.append(card)
 
   let progress = readCoachProgress(localStorage)
   let activeId = null
-  let activeKey = ''
   let active = null
   let shownAt = 0
   let lastCheck = -Infinity
   let currentTarget = null
-  let currentContainer = null
   let inputHooked = false
   let ttlTimer = 0
 
@@ -452,13 +258,17 @@ export function createCoach(app, { toast = () => {} } = {}) {
     writeCoachProgress(localStorage, progress)
   }
 
-  function hide() {
-    root.hidden = true
-    spot.hidden = true
-    if (currentContainer && root.parentElement !== document.body) root.remove()
-    if (root.parentElement !== document.body) document.body.append(root)
-    currentTarget = null
-    currentContainer = null
+  function highlight(target) {
+    if (target === currentTarget) return
+    currentTarget?.classList.remove('coach-spot')
+    currentTarget = target
+    target?.classList.add('coach-spot')
+  }
+
+  function hide(target = null) {
+    highlight(target)
+    card.hidden = true
+    hookInput(false)
     clearTimeout(ttlTimer)
     ttlTimer = 0
   }
@@ -471,7 +281,6 @@ export function createCoach(app, { toast = () => {} } = {}) {
     }
     if (id === activeId) {
       activeId = null
-      activeKey = ''
       active = null
       hide()
     }
@@ -481,7 +290,6 @@ export function createCoach(app, { toast = () => {} } = {}) {
     progress = { done: [...new Set([...progress.done, ...coachStepIds])], skipped: true }
     persist()
     activeId = null
-    activeKey = ''
     active = null
     hide()
   }
@@ -511,132 +319,22 @@ export function createCoach(app, { toast = () => {} } = {}) {
     }
   }
 
-  function renderCard(view) {
-    card.dataset.step = view.id
-    card.replaceChildren()
-    const head = document.createElement('div')
-    head.className = 'coach-head'
-    const kicker = document.createElement('span')
-    kicker.className = 'coach-kicker'
-    kicker.textContent = view.kicker || ('Frontier ' + view.frontier)
-    const skip = document.createElement('button')
-    skip.type = 'button'
-    skip.className = 'coach-skip'
-    skip.textContent = 'Skip tips'
-    skip.setAttribute('aria-label', 'Skip all guided tips')
-    skip.onclick = skipAll
-    head.append(kicker, skip)
-    const title = document.createElement('strong')
-    title.className = 'coach-title'
-    title.textContent = view.title
-    card.append(head, title)
-    if (view.lines.length) {
-      const lines = document.createElement('div')
-      lines.className = 'coach-lines'
-      for (const line of view.lines) {
-        const row = document.createElement('p')
-        row.className = 'coach-line'
-        row.dataset.who = /leader/i.test(line.who) ? 'leader' : 'carpenter'
-        const who = document.createElement('b')
-        who.className = 'coach-who'
-        who.textContent = line.who
-        const text = document.createElement('span')
-        text.textContent = line.text
-        row.append(who, text)
-        lines.append(row)
-      }
-      card.append(lines)
-    }
-    if (view.hint) {
-      const hint = document.createElement('p')
-      hint.className = 'coach-hint'
-      hint.textContent = view.hint
-      card.append(hint)
-    }
-    const foot = document.createElement('div')
-    foot.className = 'coach-foot'
-    const progressLabel = document.createElement('span')
-    progressLabel.className = 'coach-progress'
-    progressLabel.textContent = view.frontier + ' / 5 · ' + view.title
-    const next = document.createElement('button')
-    next.type = 'button'
-    next.className = 'coach-next'
-    next.textContent = 'Got it'
-    next.onclick = dismiss
-    foot.append(progressLabel, next)
-    card.append(foot)
-  }
-
-  function placeCard(rect, bounds) {
-    const w = card.offsetWidth || 330
-    const h = card.offsetHeight || 170
-    if (!rect) {
-      const left = Math.max(VIEW_PAD, Math.min(window.innerWidth - w - VIEW_PAD, (window.innerWidth - w) / 2))
-      const top = Math.max(VIEW_PAD, Math.min(window.innerHeight - h - VIEW_PAD, window.innerHeight * 0.2))
-      card.style.left = Math.round(left) + 'px'
-      card.style.top = Math.round(top) + 'px'
-      return
-    }
-    const below = rect.bottom + CARD_GAP
-    const above = rect.top - CARD_GAP - h
-    let top
-    if (below + h <= bounds.bottom) top = below
-    else if (above >= bounds.top) top = above
-    else top = Math.max(bounds.top, Math.min(bounds.bottom - h, below <= bounds.bottom - h ? below : above))
-    const cx = (rect.left + rect.right) / 2
-    const left = Math.max(bounds.left, Math.min(bounds.right - w, cx - w / 2))
-    card.style.left = Math.round(left) + 'px'
-    card.style.top = Math.round(top) + 'px'
-  }
-
   function place() {
-    if (root.hidden || !active) return
-    const viewport = {
-      left: VIEW_PAD, top: VIEW_PAD,
-      right: window.innerWidth - VIEW_PAD, bottom: window.innerHeight - VIEW_PAD,
-    }
-    const el = currentTarget
-    const rect = el && elementVisible(el) ? spotRect(el) : null
-    const dialog = el?.closest?.('dialog[open]') ?? null
-    const bounds = dialog
-      ? (() => {
-          const r = dialog.getBoundingClientRect()
-          return {
-            left: Math.max(viewport.left, r.left + VIEW_PAD),
-            top: Math.max(viewport.top, r.top + VIEW_PAD),
-            right: Math.min(viewport.right, r.right - VIEW_PAD),
-            bottom: Math.min(viewport.bottom, r.bottom - VIEW_PAD),
-          }
-        })()
-      : viewport
-    if (rect) {
-      spot.hidden = false
-      spot.style.left = Math.round(rect.left) + 'px'
-      spot.style.top = Math.round(rect.top) + 'px'
-      spot.style.width = Math.round(rect.width) + 'px'
-      spot.style.height = Math.round(rect.height) + 'px'
-      spot.classList.toggle('no-dim', !active.dim)
-    } else {
-      spot.hidden = true
-    }
-    placeCard(rect, bounds)
-  }
-
-  function targetElement(selector) {
-    if (!selector) return null
-    try {
-      const el = document.querySelector(selector)
-      return el && elementVisible(el) ? el : null
-    } catch {
-      return null
-    }
+    const rect = currentTarget?.getBoundingClientRect()
+    const w = card.offsetWidth, h = card.offsetHeight
+    const cx = rect ? rect.left + rect.width / 2 : innerWidth / 2
+    const above = rect && rect.top - h - 16
+    const top = !rect ? innerHeight * 0.2
+      : currentTarget.id === 'ruin' && above >= 100 ? above
+      : rect.bottom + 16 + h <= innerHeight - 8 ? rect.bottom + 16 : above
+    card.style.left = Math.round(Math.max(8, Math.min(innerWidth - w - 8, cx - w / 2))) + 'px'
+    card.style.top = Math.round(Math.max(8, Math.min(innerHeight - h - 8, top))) + 'px'
   }
 
   function refresh(now = performance.now()) {
     const g = app.g
-    if (!g) {
+    if (!g || progress.skipped || g.frontier > 5) {
       activeId = null
-      activeKey = ''
       active = null
       hide()
       return
@@ -652,12 +350,31 @@ export function createCoach(app, { toast = () => {} } = {}) {
     const view = resolveCoachStep(next.step, ctx)
     if (!view) {
       activeId = null
-      activeKey = ''
       active = null
       hide()
       return
     }
-    const key = JSON.stringify(view)
+    const target = view.target && document.querySelector(view.target)
+    const owner = target?.closest('dialog[open]')
+    // Deployment and the journal already explain their actions. Accent the
+    // real control so the cue scrolls with it and never covers the text.
+    if (document.querySelector('dialog[open]') || app.guiding ||
+        (view.target === '#towers' && app.tool === 'build') ||
+        (view.target && !target?.getClientRects().length)) {
+      const actionable = owner && !target.disabled && (owner.id !== 'journal' || target.textContent !== 'Close')
+      hide(actionable ? target : null)
+      activeId = null
+      active = null
+      return
+    }
+    if (view.id !== activeId || view.tip !== active?.tip) {
+      card.dataset.step = view.id
+      card.querySelector('p').textContent = view.tip
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        card.animate([{ opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }],
+          { duration: 420, easing: 'ease-out' })
+      }
+    }
     if (view.id !== activeId) {
       activeId = view.id
       shownAt = now
@@ -675,28 +392,8 @@ export function createCoach(app, { toast = () => {} } = {}) {
       }, view.ttl)
     }
     hookInput(!!view.dismissOnInput)
-    if (key !== activeKey) {
-      activeKey = key
-      renderCard(view)
-    }
-    // The callout sits in whichever top layer owns the highlighted control.
-    const target = targetElement(view.target)
-    const openDialogs = [...document.querySelectorAll('dialog[open]')]
-    const owner = target?.closest?.('dialog[open]') ?? null
-    if (openDialogs.length && !owner) {
-      hide()
-      currentTarget = null
-      return
-    }
-    currentTarget = target
-    if (owner) {
-      if (root.parentElement !== owner) owner.append(root)
-      if (currentContainer !== owner) currentContainer = owner
-    } else if (root.parentElement !== document.body) {
-      document.body.append(root)
-      currentContainer = null
-    }
-    root.hidden = false
+    highlight(target)
+    card.hidden = false
     place()
   }
 
@@ -707,16 +404,14 @@ export function createCoach(app, { toast = () => {} } = {}) {
   }
 
   function tick(now = performance.now()) {
-    if (active) place()
+    if (active && currentTarget?.id === 'ruin') place()
     update(false, now)
   }
 
   function reset() {
     activeId = null
-    activeKey = ''
     active = null
     hide()
-    hookInput(false)
     lastCheck = -Infinity
   }
 
@@ -735,7 +430,7 @@ export function createCoach(app, { toast = () => {} } = {}) {
     if (!button) return
     event.preventDefault()
     event.stopImmediatePropagation()
-    toast('Poke the ruin first — the glowing marker beside the road.')
+    toast('Open the outpost and copy the plans first.')
   }, true)
 
   return { update, tick, reset, replay, refresh, skipAll }

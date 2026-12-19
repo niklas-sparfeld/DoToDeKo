@@ -181,7 +181,11 @@ export function camera(w, h) {
     get distance() { return distance(this.h, this.z) },
   }
   Object.assign(view, projection(0, initial.tilt, view))
+  let glide = null
+  view.isGuiding = () => glide !== null
+  view.cancelGuide = () => { glide = null }
   view.rotate = (angle, tilt = view.tilt) => {
+    view.cancelGuide()
     const focus = view.ground(view.a, view.b)
     const fit = view.tacticalFit()
     const ratio = view.z <= fit ? view.z / fit : null
@@ -216,9 +220,33 @@ export function camera(w, h) {
     }
     return { center, radius: Math.min(8, radius) }
   }
-  view.focus = (u, v) => {
+  const destination = (u, v) => {
     const right = view.frontier * W - 1
-    ;[view.a, view.b] = view.flat(Math.max(0, Math.min(right, u)), Math.max(-view.margin, Math.min(H - 1 + view.margin, v)))
+    return view.flat(Math.max(0, Math.min(right, u)), Math.max(-view.margin, Math.min(H - 1 + view.margin, v)))
+  }
+  view.focus = (u, v) => {
+    view.cancelGuide()
+    ;[view.a, view.b] = destination(u, v)
+  }
+  // Start at the current pose, even when a new landmark supersedes a
+  // deployment in the same snapshot. Manual focus, zoom and rotation win.
+  view.guideTo = (u, v, z, lift = 0) => {
+    const [a, b] = destination(u, v)
+    const travel = Math.hypot(a - view.a, b - lift - view.b) * view.z
+    glide = {
+      a: view.a, b: view.b, z: view.z, endA: a, endB: b - lift, endZ: z,
+      duration: Math.min(1400, 650 + travel * 0.45), start: null,
+    }
+  }
+  view.advanceGuide = (now, reducedMotion = false) => {
+    if (!glide) return false
+    glide.start ??= now
+    const t = reducedMotion ? 1 : smooth((now - glide.start) / glide.duration)
+    view.a = glide.a + (glide.endA - glide.a) * t
+    view.b = glide.b + (glide.endB - glide.b) * t
+    view.z = glide.z + (glide.endZ - glide.z) * t
+    if (t === 1) glide = null
+    return !!glide
   }
   view.world = (px, py) => [view.a + (px - view.w / 2) / view.z, view.b + (py - view.h / 2) / view.z]
   view.fitScale = () => {

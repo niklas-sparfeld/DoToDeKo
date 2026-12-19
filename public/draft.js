@@ -1,4 +1,4 @@
-import { availableCharacters, isHeroChoice, areaName } from './expedition.js'
+import { availableCharacters, areaName } from './expedition.js'
 import { rules, heroStats, ranger, itemTint, INVENTORY_SIZE } from './config.js'
 import { statGrid } from './statView.js'
 import { playerName, renderPlayerList } from './roster.js'
@@ -147,7 +147,7 @@ export function createDraft(app, { send, onDeploy }) {
     const wait = down ? 0 : Math.ceil(h.respawn / 20)
     const stats = heroStats(h)
     const choices = availableCharacters(g)
-    const builderOnly = choices.includes(-1) && !choices.some(isHeroChoice)
+    $('deploy').classList.toggle('single-role', choices.length === 1)
     $('chapter').textContent = modeNames[g.mode] + (g.mode === 'journey' ? '  /  Frontier ' + g.frontier : '') + '  /  ' +
       (down ? 'Choose character' : wait ? 'Respawning' : 'Deployment')
     const respawn = $('respawn')
@@ -167,12 +167,10 @@ export function createDraft(app, { send, onDeploy }) {
     }
     $('zone').textContent = areaName(g) ?? areas[g.area]
     renderObjective(g)
-    $('deployPoolCount').textContent = choices.length + (choices.length === 1 ? ' character' : ' characters')
+    $('deployPoolCount').textContent = choices.length + ' characters'
     $('deployPoolHint').textContent = g.camp
-      ? 'Timberwatch is played in first person as a Rifleman. Empty spots are filled by bots.'
-      : builderOnly
-      ? 'Only the Builder is available here. Heroes join on the Sunken Road.'
-      : 'Cards marked Deploy are available to you; Taken, Reserved or Full cards are not.'
+      ? 'Empty spots are filled by bots.'
+      : 'Each Warden can be played by one person at a time.'
     $('deployHint').textContent = g.camp
       ? '5 vs 5 · Two-second respawn · ' + (g.phase === 'plan' ? 'The battle starts when you deploy' : 'Run the enemy out of tickets')
       : down
@@ -456,10 +454,12 @@ export function createDraft(app, { send, onDeploy }) {
             ? 'Move with the pad, drag to aim, hold Fire for your AK-47 and tap the ammo panel to reload. Use the skill buttons for Trip Mine and Watch Grenade.'
             : 'WASD move · C or Ctrl crouch · Shift slow · Space jump · Hold Click fire · R reload · Q mine · E grenade · H redeploy'
           : crewStats.description || (g.discovered === 0 ? 'Investigate the outpost to recover plans' : 'Build, upgrade and repair')
-        const detail = isRanger ? controls : crewStats.description || controls
+        const detail = type === -1 && choices.length === 1
+          ? 'Build, upgrade and repair towers.'
+          : controls
         cards.append(card({
           kind: 'crew', name: crewStats.name, detail, color: crewStats.color, action, state,
-          statList: isRanger ? [] : combatStats(crewStats), headRight: mark, owners, hint,
+          statList: isRanger || choices.length === 1 ? [] : combatStats(crewStats), headRight: mark, owners, hint,
         }))
       }
     }

@@ -341,3 +341,31 @@ test('forest camera follows and picks both outer trails on desktop and narrow sc
     }
   }
 })
+
+test('guided focus eases the pan and zoom together and yields to manual controls', () => {
+  const view = camera(1280, 800)
+  const pose = () => [view.a, view.b, view.z]
+  view.focus(10, 5)
+  const start = pose()
+  view.guideTo(20, 10, 3, 10)
+  assert.ok(view.advanceGuide(100))
+  assert.deepEqual(pose(), start)
+  assert.ok(view.advanceGuide(400))
+  assert.ok(view.z > 2 && view.z < 3)
+  const [a, b] = view.flat(20, 10)
+  const fraction = view.z - 2
+  assert.ok(Math.abs((view.a - start[0]) / (a - start[0]) - fraction) < 1e-8)
+  assert.equal(view.advanceGuide(1600), false)
+  assert.deepEqual(pose(), [a, b - 10, 3])
+  for (const control of [() => view.focus(7, 8), () => view.zoom(2), () => view.rotate(1)]) {
+    view.guideTo(12, 4, 3)
+    view.advanceGuide(2000)
+    control()
+    const manual = pose()
+    assert.equal(view.advanceGuide(4000), false)
+    assert.deepEqual(pose(), manual)
+  }
+  view.guideTo(15, 7, 2)
+  assert.equal(view.advanceGuide(5000, true), false)
+  assert.deepEqual(pose(), [...view.flat(15, 7), 2])
+})

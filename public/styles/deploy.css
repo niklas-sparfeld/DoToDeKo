@@ -632,3 +632,11 @@
   #roster .deploy-card { padding: 8px }
   #roster small { font-size: 12px }
 }
+
+/* A single role needs no pool counts or group labels. */
+#deploy.single-role .deploy-pool-panel .deploy-panel-head,
+#deploy.single-role .group-head,
+#deploy.single-role .deploy-pool-hint { display: none }
+@media (max-width: 760px) {
+  #deploy.single-role .deploy-pool-panel { order: -1 }
+}

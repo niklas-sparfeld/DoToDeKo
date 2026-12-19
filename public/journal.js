@@ -34,7 +34,7 @@ function sketch(page) {
     drawings[page-1] + '"/></g>'
 }
 
-export function createJournal(app, view, focus, send, toast) {
+export function createJournal(app, view, send, toast) {
   const book = $('journal'), marker = $('ruin'), copy = $('copyPlan')
   let page, plans, requested
   function render() {
@@ -112,15 +112,11 @@ export function createJournal(app, view, focus, send, toast) {
   function focusSite() {
     const g = app.g
     const offset = ruinFootprint(g, g.frontier).length === 4 ? 0.5 : 0
-    view.focus(x(app.site, g.width) - offset, y(app.site, g.width) - offset)
-    // Frame the height of the landmark as well as its courtyard.
-    view.zoom(Math.min(Math.max(1.7, view.z), Math.max(1.7, (view.h - 270) / 130)))
-    view.b -= (offset ? 38 : 20) * Math.cos(view.tilt)
+    const zoom = Math.min(Math.max(1.7, view.z), Math.max(1.7, (view.h - 270) / 130))
+    view.guideTo(x(app.site, g.width) - offset, y(app.site, g.width) - offset,
+      zoom, (offset ? 38 : 20) * Math.cos(view.tilt))
   }
-  marker.onclick = () => {
-    if (app.site != null) focusSite()
-    open()
-  }
+  marker.onclick = open
   function update(previous) {
     const g = app.g
     $('openBook').hidden = !chapter(g)
@@ -143,7 +139,7 @@ export function createJournal(app, view, focus, send, toast) {
       if (g.hero.active && g.frontier <= 3) {
         let road = sectorStart(g)
         while (x(road, g.width) < 18 && g.next[road] >= 0) road = g.next[road]
-        focus(road)
+        view.guideTo(x(road, g.width), y(road, g.width), Math.max(1.7, view.z))
       }
       if (requested === g.discovered) book.close()
       else if (book.open) render()

@@ -1,235 +1,60 @@
-/* First-five-lands guided tips: a dimmed hole around the next control and a small dialogue card. */
-.coach-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  pointer-events: none;
-}
-.coach-layer[hidden] {
-  display: none !important;
-}
+/* Keep the world visible. The accent belongs to the control, even while
+   the camera moves or the player scrolls a dialog. */
 .coach-spot {
-  position: fixed;
-  z-index: 1;
-  border: 2px solid #ffda83;
-  border-radius: 8px;
-  box-shadow:
-    0 0 0 9999px #050b0fc2,
-    0 0 0 2px #ffda8355,
-    0 0 22px #ffda8377;
-  pointer-events: none;
-  transition:
-    left 0.16s ease,
-    top 0.16s ease,
-    width 0.16s ease,
-    height 0.16s ease;
+  outline: 2px solid #ffda83;
+  outline-offset: 3px;
+  animation: coach-focus 620ms ease-out;
 }
-.coach-spot[hidden] {
-  display: none !important;
-}
-.coach-spot.no-dim {
-  box-shadow:
-    0 0 0 2px #ffda8355,
-    0 0 18px #ffda8377;
+@keyframes coach-focus {
+  from { outline-color: transparent; outline-offset: 9px }
 }
 .coach-card {
   position: fixed;
-  z-index: 2;
-  width: min(340px, calc(100vw - 24px));
-  padding: 11px 13px 11px;
-  pointer-events: auto;
-  color: #e9f3ed;
-  background:
-    linear-gradient(115deg, #314244f2, #18272df5 42%, #101a21f7 82%),
-    #101a21;
-  border: 1px solid #b58d50;
-  border-left: 4px solid #ffda83;
-  border-radius: 7px;
-  box-shadow:
-    0 0 0 1px #151719,
-    0 10px 28px #000c,
-    inset 0 0 0 1px #ffffff12;
-  font: 600 12.5px/1.4 system-ui;
-  text-shadow: 0 1px 2px #000;
+  z-index: 50;
+  width: min(292px, calc(100vw - 24px));
+  padding: 12px 14px 9px;
+  background: #132425f7;
+  border: 1px solid #c5aa70;
+  border-radius: 10px;
+  box-shadow: 0 5px 16px #04111355;
+  color: #f5f4e9;
+  font: 14px/1.45 system-ui, sans-serif;
 }
-.coach-head {
-  display: flex;
+.coach-card:not([hidden]) {
+  display: grid;
+  grid-template-columns: 1fr auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 3px;
+  gap: 7px;
 }
-.coach-kicker {
-  color: #ffda83;
-  font: bold 9.5px/1.2 system-ui;
-  letter-spacing: 1.15px;
-  text-transform: uppercase;
+.coach-card p { grid-column: 1 / -1; margin: 0 }
+.coach-card button {
+  min-height: 32px;
+  padding: 4px 12px;
+  font: 600 13px system-ui, sans-serif;
 }
-.coach-skip {
-  flex: none;
-  padding: 1px 3px;
-  border: 0;
+.coach-card .coach-skip {
+  justify-self: start;
+  padding-inline: 0;
+  color: #bfceca;
   background: none;
+  border: none;
   box-shadow: none;
-  color: #9db1ad;
-  font: 600 10px/1.2 system-ui;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  text-shadow: none;
 }
-.coach-skip:hover {
-  color: #ffe6a3;
-  filter: none;
+.coach-skip:hover { text-decoration: underline }
+.coach-card .coach-next {
+  background: #f5d490;
+  border: none;
+  color: #192624;
 }
-.coach-title {
-  display: block;
-  color: #fff3d4;
-  font: bold 17px/1.2 Georgia, serif;
-  text-shadow: 0 2px 2px #000;
+.coach-card .coach-next:hover { background: #ffe6af }
+
+#deploy::backdrop, #journal::backdrop {
+  background: #080e1570;
+  animation: coach-backdrop 440ms ease-out;
 }
-.coach-lines {
-  display: grid;
-  gap: 5px;
-  margin-top: 7px;
-}
-.coach-line {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 6px;
-  margin: 0;
-  font: 600 12px/1.38 system-ui;
-  color: #e4eee8;
-}
-.coach-who {
-  padding: 1px 5px;
-  border: 1px solid #ffffff20;
-  border-radius: 999px;
-  font: bold 8.5px/1.5 system-ui;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-.coach-line[data-who='leader'] .coach-who {
-  color: #ffe2a0;
-  border-color: #ffda8355;
-  background: #3b2e17aa;
-}
-.coach-line[data-who='carpenter'] .coach-who {
-  color: #a9ffe6;
-  border-color: #63ecbf55;
-  background: #103530aa;
-}
-.coach-hint {
-  margin: 8px 0 0;
-  padding-top: 7px;
-  border-top: 1px solid #74624466;
-  color: #bfd4cc;
-  font: 600 11px/1.4 system-ui;
-}
-.coach-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 8px;
-}
-.coach-progress {
-  color: #91a5a0;
-  font: 600 9.5px/1.2 system-ui;
-  letter-spacing: 0.03em;
-}
-.coach-next {
-  flex: none;
-  padding: 4px 10px;
-  border: 1px solid #ffdb82;
-  border-radius: 4px;
-  background: linear-gradient(#ffe49b, #e5ac4e);
-  box-shadow: inset 0 -2px #915830, 0 1px 4px #0008;
-  color: #35200d;
-  font: bold 11px/1.3 system-ui;
-  text-shadow: 0 1px #fff3;
-}
-.coach-next:hover {
-  filter: brightness(1.08);
-}
-/* The journal is parchment; keep its tip card readable on both paper and dark forge steel. */
-#journal .coach-card {
-  border-color: #8a6935;
-  border-left-color: #2e5144;
-  background:
-    linear-gradient(115deg, #fff8e6, #f1deba 48%, #e2c490),
-    #f3deb1;
-  color: #442e1c;
-  box-shadow:
-    0 0 0 1px #80502e88,
-    0 8px 24px #130e0888;
-  text-shadow: none;
-}
-#journal .coach-kicker,
-#journal .coach-title {
-  color: #5b321b;
-  text-shadow: none;
-}
-#journal .coach-line {
-  color: #442e1c;
-}
-#journal .coach-who {
-  border-color: #85582866;
-  background: #ffffff55;
-}
-#journal .coach-line[data-who='leader'] .coach-who {
-  color: #7d3e1d;
-  border-color: #a95d2b66;
-  background: #a95d2b18;
-}
-#journal .coach-line[data-who='carpenter'] .coach-who {
-  color: #225448;
-  border-color: #2e514466;
-  background: #2e514418;
-}
-#journal .coach-hint {
-  border-top-color: #ad8b54;
-  color: #6b4c2e;
-}
-#journal .coach-skip,
-#journal .coach-progress {
-  color: #806240;
-}
-#journal .coach-spot {
-  box-shadow:
-    0 0 0 9999px #2a1a0f66,
-    0 0 0 2px #2e514488,
-    0 0 16px #ad8b54aa;
-  border-color: #2e5144;
-}
-#journal .coach-spot.no-dim {
-  box-shadow:
-    0 0 0 2px #2e514488,
-    0 0 16px #ad8b54aa;
-}
-@media (max-width: 650px) {
-  .coach-card {
-    padding: 9px 10px 10px;
-  }
-  .coach-title {
-    font-size: 15px;
-  }
-  .coach-line {
-    font-size: 11.5px;
-  }
-  .coach-hint {
-    font-size: 10.5px;
-  }
-  .coach-progress {
-    display: none;
-  }
-  .coach-foot {
-    justify-content: flex-end;
-  }
+@keyframes coach-backdrop {
+  from { background: transparent }
 }
 @media (prefers-reduced-motion: reduce) {
-  .coach-spot {
-    transition: none;
-  }
+  .coach-spot, #deploy::backdrop, #journal::backdrop { animation: none }
 }
