@@ -266,6 +266,70 @@ actually rising.
 Because the catalog hash is derived from all five JSON files, history entries
 immediately show which config revision produced which balance point.
 
+## Balancing learnings
+
+- **Strengthen the benchmark before tuning the catalog.** A bot that banks gold
+  made old worlds look harder than they were once a spender or a mazing build
+  was found. Make the baseline agent spend all legal gold, compare upgrades
+  against new towers by marginal expected kills per gold, model the whole
+  route including turns/terrain/slow/splash density, and score rerouted mazes
+  against every existing tower. This raised the bar for both normal and hard
+  and exposed worlds whose budgets were previously supported by carried gold
+  or overkill-blind estimates.
+- **Tune normal and hard with different levers.** Shared per-world gold is
+  discrete: one coin can cross a tower cost and flip several seeds, and the
+  same budget must serve easy, normal and hard. Keep normal budgets high enough
+  for reliable clears across heroes and seeds, then use the global difficulty
+  health multiplier (`easy 0.8`, `normal 1`, `hard 1.4`) to make hard barely
+  winnable. Hard targets are not "all seeds win": measure win rate over the
+  seed set and check that losses are spread across real pressure points rather
+  than a single wall.
+- **Use the economy where it is expressive.** For defense worlds, local gold
+  changes coverage and upgrade depth. For objective worlds, the useful lever is
+  often the mechanic itself: Rime's winch/bypass and Blind End's pins/ring
+  produced heart losses that extra gold did not fix until the bot understood
+  them. Lane sieges, camp and Ferry Bell are less sensitive to local gold than
+  to roles and objective execution.
+- **Measure whole campaigns, not just isolated worlds.** Hearts are shared
+  across Act I. A normal world that survives at one heart can make a later
+  seed look broken even when that later world is fine in isolation. Conversely,
+  isolation helpers (`reach`) skip hero levels, skills, discoveries and buffs;
+  they are useful for mechanic debugging but can exaggerate late difficulty.
+  Tune with real progression runs across all heroes and seeds, then inspect
+  per-area heart loss and failures.
+- **Party scaling is nonlinear and seed-dependent.** More builders add action
+  throughput, not extra shared gold or slots, so increasing health scaling is
+  a steep lever. The 3 / 4 / 5 builder curve needed slightly different values
+  (`0.40 / 0.43 / 0.42`) and the ravine party-area correction had to drop from
+  `1.12` to `0.8` to make forest and ravine hard comparable. Always test both
+  maps and the spend-all profile at committed seeds because tower cost
+  thresholds make adjacent seeds swing between 4/4 and 2/4 wins.
+- **Bot gaps are balance findings.** Several apparent world walls were missing
+  AI capabilities: light worlds need an explicit `start` action; solo Journey
+  needs planning-phase builder↔hero/ranger role switches; heroes must
+  pre-position at winches, cranks and rings; Blind End pins need a line-of-
+  sight position away from the ring center; and special bypass runners at Rime
+  Cut and The Blind End must be in the threat profile or the bot overbuilds the
+  main loop and leaks the tail. When a world looks impossible, compare bot
+  behavior against the objective and add the missing mechanic to both the bot
+  and the test before changing numbers.
+- **Performance is part of the loop.** Candidate evaluation multiplies by
+  structural changes, and path previews are expensive on grown Journey maps.
+  Cache terrain/buildability per world, cache affordable build/upgrade lists
+  per structural state (excluding gold/unit counts), evaluate blocking-tile
+  routes once per structural state, and reuse old-tower breakdowns on unchanged
+  routes. Without this, full ten-world baselines make iteration impractical.
+- **Keep baselines and tests honest.** `buildJobs` must stamp the requested
+  difficulty on every scenario (not only party suites), runner Journey wins
+  must recognize the Act I gates as frontier-10 completion, and tests that
+  assumed the old opening gold or handover text need to derive from
+  `act1Gold`. Refresh every affected suite baseline together so the catalog
+  hash and metrics stay comparable, and keep old hard numbers out of docs once
+  difficulty scaling changes.
+
+For the concrete Act I result and world-by-world notes, see the
+[Act I balancing record](design/act-i-balance.md).
+
 ## Design notes and limits
 
 - Bots are intentionally bounded approximations of competent players, not
