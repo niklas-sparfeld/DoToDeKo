@@ -1,0 +1,63 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  BINDING_STORAGE, assignBinding, bindingLabel, cloneBindings, defaultBindings, eventKeyCode,
+  matchesBinding, normalizeBindingCode, normalizeBindings, readBindings, writeBindings,
+} from './public/bindings.js'
+import { pickAttackTarget } from './public/targeting.js'
+
+test('bindings merge defaults, normalize physical codes and persist locally', () => {
+  const memory = new Map()
+  const storage = {
+    getItem: key => memory.get(key) ?? null,
+    setItem: (key, value) => memory.set(key, value),
+  }
+  const defaults = defaultBindings()
+  assert.equal(defaults.builder.build, 'KeyB')
+  assert.equal(defaults.hero.attackMoveStep, 'KeyT')
+  assert.equal(defaults.common.deployment, '')
+  assert.equal(normalizeBindingCode('ShiftLeft'), 'Shift')
+  assert.equal(normalizeBindingCode('ControlRight'), 'Control')
+  assert.equal(eventKeyCode({ key: 'Shift', code: 'ShiftLeft' }), 'Shift')
+  assert.equal(eventKeyCode({ key: 'å', code: 'KeyA' }), 'KeyA')
+
+  const custom = assignBinding(defaults, 'builder', 'build', 'KeyN')
+  assert.equal(custom.builder.build, 'KeyN')
+  assert.equal(defaults.builder.build, 'KeyB', 'assigning returns a new map')
+  const swapped = assignBinding(custom, 'builder', 'move', 'KeyN')
+  assert.equal(swapped.builder.move, 'KeyN')
+  assert.equal(swapped.builder.build, 'KeyM', 'conflicting bindings swap within the role')
+  writeBindings(storage, swapped)
+  assert.equal(JSON.parse(memory.get(BINDING_STORAGE)).builder.build, 'KeyM')
+  assert.deepEqual(readBindings(storage), swapped)
+  memory.set(BINDING_STORAGE, '{bad json')
+  assert.deepEqual(readBindings(storage), defaults)
+  assert.deepEqual(normalizeBindings({ hero: { suspend: 'KeyL' } }).hero.suspend, 'KeyL')
+  assert.equal(matchesBinding('KeyA', 'KeyA'), true)
+  assert.equal(matchesBinding('KeyA', ''), false)
+})
+
+test('binding labels use compact human key names', () => {
+  assert.equal(bindingLabel('KeyA'), 'A')
+  assert.equal(bindingLabel('Digit5'), '5')
+  assert.equal(bindingLabel('Shift'), 'Shift')
+  assert.equal(bindingLabel('Backquote'), '`')
+  assert.equal(bindingLabel('F8'), 'F8')
+  assert.equal(bindingLabel(''), 'Unbound')
+})
+
+test('attack-move cursor priority prefers nearby cursor targets with hero fallback', () => {
+  const origin = { a: 0, b: 0 }
+  const cursor = { a: 10, b: 0 }
+  const nearHero = { id: 1, a: 1, b: 0 }
+  const nearCursor = { id: 9, a: 9.5, b: 0 }
+  const far = { id: 2, a: 20, b: 0 }
+  assert.equal(pickAttackTarget([nearHero, nearCursor, far], origin, cursor, false).id, 1)
+  assert.equal(pickAttackTarget([nearHero, nearCursor, far], origin, cursor, true).id, 9)
+  assert.equal(pickAttackTarget([nearHero, far], origin, cursor, true).id, 1)
+  assert.equal(pickAttackTarget([
+    { id: 9, a: 2, b: 0 }, { id: 3, a: -2, b: 0 },
+  ], origin, origin, false).id, 3, 'equal distance breaks by lower id')
+  assert.equal(pickAttackTarget([], origin, cursor, true), null)
+  assert.deepEqual(cloneBindings(defaultBindings()), defaultBindings())
+})

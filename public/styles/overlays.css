@@ -442,3 +442,61 @@
 .commands:has(#tools[hidden]):has(#towers[hidden]):has(#actions[hidden]) {
   display: none;
 }
+
+
+#bindingSettings {
+  margin: 4px 0 12px;
+  padding-top: 8px;
+  border-top: 1px solid #74624455;
+}
+#bindingSettings[hidden] { display: none; }
+.binding-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.binding-head strong { color: var(--gold); font: bold 12px Georgia, serif; }
+.binding-head button { padding: 3px 7px; font: 600 10px system-ui; color: #d8e8e0; }
+#bindingRows {
+  display: grid;
+  gap: 2px;
+  max-height: min(34dvh, 230px);
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.binding-title {
+  display: block;
+  margin: 5px 0 2px;
+  color: #9fc3b4;
+  font: bold 10px system-ui;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.binding-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 6px !important;
+  margin: 0 !important;
+  text-align: left !important;
+  color: #e6eee8 !important;
+  font: 600 11px system-ui !important;
+  background: #132129 !important;
+  border: 1px solid #2a3c45 !important;
+}
+.binding-row:hover, .binding-row.cursor-hover { border-color: #b58d50 !important; }
+.binding-row kbd {
+  position: static;
+  flex: none;
+  padding: 1px 5px;
+  border: 1px solid #6c5d43;
+  border-radius: 3px;
+  background: #0b151a99;
+  color: #ffdf92;
+  font: bold 10px/1.2 system-ui;
+  text-shadow: none;
+}

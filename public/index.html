@@ -260,7 +260,7 @@
       Every defense blocks raiders. Players can cross Ember runes. Watchtowers and Spires block everyone.
     </p>
     <p>
-      Open deployment with the role button and choose a new role; its close button or H closes it without changing anything. During combat, choosing a different character kills your current character and starts the five-second respawn countdown. Right-click ground to move or steer while held, a friendly to follow, or an enemy to chase and keep attacking it. Basic attacks wind up before release; moving before release cancels the hit, while moving after release keeps the damage and next attack time. Press A or X, then click an enemy or ground to attack or attack-move; Shift+right-click attack-moves immediately. Press S to stop and hold J to suspend orders. Hold Space to follow your hero. Press Q, W, E or R or choose a skill icon, then click the map to cast. Escape or right-click cancels targeting. Shift+Q/W/E/R quick casts at the cursor, replacing prior intent and walking into range when needed; Alt+Q/W/E/R self-casts when possible. Use the camera buttons beside the minimap to jump, fit, zoom, toggle the grid and clear selection.
+      Open deployment with the role button and choose a new role; its close button or H closes it without changing anything. During combat, choosing a different character kills your current character and starts the five-second respawn countdown. Right-click ground to move or steer while held, a friendly to follow, or an enemy to chase and keep attacking it. Basic attacks wind up before release; moving before release cancels the hit, while moving after release keeps the damage and next attack time. Press A or X, then click an enemy or ground to attack or attack-move; Shift+right-click or the rebindable one-step key (T by default) attack-moves immediately. Rebind keys and choose attack-move target priority in the Menu. Press S to stop and hold J to suspend orders. Hold Space to follow your hero. Press Q, W, E or R or choose a skill icon, then click the map to cast. Escape or right-click cancels targeting. Shift+Q/W/E/R quick casts at the cursor, replacing prior intent and walking into range when needed; Alt+Q/W/E/R self-casts when possible. Use the camera buttons beside the minimap to jump, fit, zoom, toggle the grid and clear selection.
       Each hero has a distinct kit: Rowan slows, vaults, snares and storms arrows; Vela pulls, blinks behind a shield, hexes and collapses stars;
       Bram hooks, shields nearby allies, leaps and shatters the ground. Stuns halt enemies and interrupt Rook's casts and recalls, pulls drag
       enemies toward the effect, hexes amplify damage taken and shields absorb it. Hover any skill to read its effects.
@@ -376,11 +376,16 @@
       <button id="replayGuide">Guided tips<small>Reset the first-five-lands hints and highlights.</small></button>
       <button id="cursorSensitivity" hidden>Cursor sensitivity<small>Adjust the confined cursor speed.</small></button>
       <button id="releaseKeyButton" hidden>Cursor release key<small>Choose the key that releases a confined cursor.</small></button>
+      <button id="cursorPriority" hidden>Attack-move priority<small>Prefer targets near the clicked point instead of nearest to your hero.</small></button>
       <button id="pauseGame">Pause<small>Freeze the countdown and combat for everyone.</small></button>
       <button id="restart">Restart run<small>Start this run over for everyone.</small></button>
       <button id="newRun">Leave / switch run<small>Join a running run, continue another or create a new one.</small></button>
       <button id="howTo">How to play<small>Controls, towers, heroes and items.</small></button>
     </div>
+    <section id="bindingSettings" aria-label="Key bindings" hidden>
+      <div class="binding-head"><strong>Key bindings</strong><button id="resetBindings" type="button" class="plain">Reset defaults</button></div>
+      <div id="bindingRows"></div>
+    </section>
     <form method="dialog"><button>Close</button></form>
   </dialog>
   <dialog id="defeat" aria-labelledby="defeatTitle" aria-describedby="defeatReason">

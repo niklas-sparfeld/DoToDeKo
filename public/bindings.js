@@ -1,0 +1,146 @@
+// Local keyboard bindings per role plus shared menu bindings. Bindings are
+// stored in the browser only and matched by physical key code where possible.
+export const BINDING_STORAGE = 'bramblewatch.bindings.v1'
+
+export const BINDING_GROUPS = [
+  {
+    role: 'builder',
+    title: 'Builder commands',
+    items: [
+      { id: 'worker', label: 'Select builder', key: 'F1' },
+      { id: 'idleWorker', label: 'Find idle builder', key: 'F8' },
+      { id: 'build', label: 'Build menu', key: 'KeyB' },
+      { id: 'move', label: 'Move', key: 'KeyM' },
+      { id: 'stop', label: 'Stop', key: 'KeyS' },
+      { id: 'hold', label: 'Hold ground', key: 'KeyH' },
+      { id: 'patrol', label: 'Patrol', key: 'KeyP' },
+      { id: 'attack', label: 'Attack / attack-move', key: 'KeyA' },
+      { id: 'repair', label: 'Repair', key: 'KeyR' },
+      { id: 'queue', label: 'Queue modifier', key: 'Shift' },
+    ],
+  },
+  {
+    role: 'hero',
+    title: 'Hero commands',
+    items: [
+      { id: 'attackMove', label: 'Attack-move targeting', key: 'KeyA' },
+      { id: 'attackMoveAlt', label: 'Attack-move targeting (alt)', key: 'KeyX' },
+      { id: 'attackMoveStep', label: 'One-step attack-move', key: 'KeyT' },
+      { id: 'stop', label: 'Stop', key: 'KeyS' },
+      { id: 'suspend', label: 'Suspend orders', key: 'KeyJ' },
+    ],
+  },
+  {
+    role: 'common',
+    title: 'Visible buttons',
+    items: [
+      { id: 'deployment', label: 'Open deployment', key: '' },
+      { id: 'journal', label: 'Expedition journal', key: '' },
+    ],
+  },
+]
+
+export function defaultBindings() {
+  const out = {}
+  for (const group of BINDING_GROUPS) {
+    out[group.role] = {}
+    for (const item of group.items) out[group.role][item.id] = item.key
+  }
+  return out
+}
+
+export function normalizeBindingCode(code) {
+  if (code == null) return ''
+  const value = String(code)
+  if (value === 'ShiftLeft' || value === 'ShiftRight' || value === 'Shift') return 'Shift'
+  if (value === 'ControlLeft' || value === 'ControlRight' || value === 'Control') return 'Control'
+  if (value === 'AltLeft' || value === 'AltRight' || value === 'Alt') return 'Alt'
+  if (value === 'MetaLeft' || value === 'MetaRight' || value === 'Meta') return 'Meta'
+  if (value === ' ') return 'Space'
+  return value
+}
+
+export function eventKeyCode(event) {
+  if (!event) return ''
+  if (event.key === 'Shift' || event.key === 'Control' || event.key === 'Alt' || event.key === 'Meta')
+    return event.key
+  return normalizeBindingCode(event.code || event.key || '')
+}
+
+export function normalizeBindings(data) {
+  const base = defaultBindings()
+  if (!data || typeof data !== 'object') return base
+  for (const group of BINDING_GROUPS) {
+    const stored = data[group.role]
+    if (!stored || typeof stored !== 'object') continue
+    for (const item of group.items) {
+      if (!Object.hasOwn(stored, item.id)) continue
+      const value = stored[item.id]
+      if (typeof value === 'string') base[group.role][item.id] = normalizeBindingCode(value)
+    }
+  }
+  return base
+}
+
+export function readBindings(storage) {
+  try {
+    const raw = storage?.getItem(BINDING_STORAGE)
+    return raw ? normalizeBindings(JSON.parse(raw)) : defaultBindings()
+  } catch {
+    return defaultBindings()
+  }
+}
+
+export function writeBindings(storage, bindings) {
+  try { storage?.setItem(BINDING_STORAGE, JSON.stringify(bindings)) } catch {}
+}
+
+export function cloneBindings(bindings) {
+  return normalizeBindings(bindings)
+}
+
+export function assignBinding(bindings, role, id, code) {
+  const next = cloneBindings(bindings)
+  if (!next[role] || !Object.hasOwn(next[role], id)) return next
+  const normalized = normalizeBindingCode(code)
+  const previous = next[role][id]
+  if (!normalized) {
+    next[role][id] = ''
+    return next
+  }
+  for (const [otherId, otherCode] of Object.entries(next[role])) {
+    if (otherId !== id && otherCode === normalized) next[role][otherId] = previous ?? ''
+  }
+  next[role][id] = normalized
+  return next
+}
+
+export function matchesBinding(code, binding) {
+  if (!binding) return false
+  return normalizeBindingCode(code) === normalizeBindingCode(binding)
+}
+
+export function bindingLabel(code) {
+  if (!code) return 'Unbound'
+  if (code === 'Shift') return 'Shift'
+  if (code === 'Control') return 'Ctrl'
+  if (code === 'Alt') return 'Alt'
+  if (code === 'Meta') return 'Meta'
+  if (code === 'Space') return 'Space'
+  if (code === 'Backquote') return '`'
+  if (code === 'Escape') return 'Esc'
+  if (code === 'Enter') return 'Enter'
+  if (code === 'Tab') return 'Tab'
+  if (code === 'Backspace') return 'Backspace'
+  if (code.startsWith('Key')) return code.slice(3)
+  if (code.startsWith('Digit')) return code.slice(5)
+  if (code.startsWith('Numpad')) return 'Num ' + code.slice(6)
+  if (code.startsWith('Arrow')) return { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' }[code] ?? code
+  return code.replace(/^F(\d+)$/, 'F$1')
+}
+
+export function bindingItems() {
+  return BINDING_GROUPS.flatMap(group => group.items.map(item => ({
+    role: group.role, title: group.title, id: item.id, label: item.label, defaultKey: item.key,
+  })))
+}

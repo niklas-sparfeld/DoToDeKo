@@ -15,6 +15,10 @@ import {
   noneSelection, queueAllowed, screenPoint, towerSelection, towersInBox, workerInBox,
   workerSelection,
 } from './selection.js'
+import {
+  BINDING_GROUPS, assignBinding, bindingLabel, defaultBindings, eventKeyCode, matchesBinding,
+  normalizeBindingCode, readBindings, writeBindings,
+} from './bindings.js'
 
 // Keyboard, pointer and minimap controls. Every action goes through the same
 // server-validated `send` path as the HUD buttons.
@@ -72,6 +76,7 @@ export function createInput(app, api) {
     press: null,
     lastClick: null,
     bindRelease: false,
+    bindBinding: null,
   }
   function elementAt(x, y) {
     const el = document.elementFromPoint(x, y)
@@ -82,6 +87,10 @@ export function createInput(app, api) {
     const el = elementAt(c.x, c.y)
     return !!el && el.id === 'map'
   }
+  const PRIORITY_STORAGE = 'bramblewatch.attackMovePriority.v1'
+  let bindings = readBindings(localStorage)
+  let attackMovePriority = readSetting(PRIORITY_STORAGE, '') === 'cursor'
+  const priorityPayload = () => attackMovePriority ? { priority: 'cursor' } : {}
   function updatePointerSnapshot(e) {
     if (!c.inside) {
       app.pointer = null
@@ -194,6 +203,27 @@ export function createInput(app, api) {
     app.shiftPlaced = false
     update()
   }
+  function heroOneStepAttackMove() {
+    const g = app.g
+    if (!g || !app.hero || ended() || !app.online) return
+    if (!app.pointer || !overWorld()) return toast('Point at the map to attack-move')
+    const world = view.world(app.pointer.clientX, app.pointer.clientY)
+    const point = view.surfacePoint(...world, g)
+    const i = worldCell(g, ...point)
+    if (i == null) return toast('Choose open ground')
+    const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
+    if (unit) {
+      send('attack', null, { id: unit.id, queue: false })
+      markLocalOrder('attack', position(unit, g.width))
+    } else {
+      send('attackMove', i, { a: point[0], b: point[1], nearest: true, queue: false, ...priorityPayload() })
+      markLocalOrder('move', point)
+    }
+    app.tool = 'move'
+    app.menu = null
+    app.shiftPlaced = false
+    update()
+  }
   function heroPoint() {
     const i = worldCell(app.g, app.g.hero.a, app.g.hero.b)
     return { i, a: app.g.hero.a, b: app.g.hero.b }
@@ -229,6 +259,7 @@ export function createInput(app, api) {
   let miniDrag = null, miniGesture = null, miniTap = null
   document.onkeydown = (e) => {
     if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]')) return
+    const bcode = eventKeyCode(e)
     if (e.key === 'Shift') app.keys.add('shift')
     const hKey = (e.key.toLowerCase() === 'h' || e.code === 'KeyH') && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey
     if (hKey && draft.open) {
@@ -246,6 +277,7 @@ export function createInput(app, api) {
       }
       return
     }
+    if (!hero && matchesBinding(bcode, bindings.builder.queue)) app.keys.add('queue')
     const raw = e.key.toLowerCase()
     const code = /^Key([A-Z])$/.exec(e.code)?.[1]?.toLowerCase()
     const letter = code ?? raw
@@ -254,7 +286,7 @@ export function createInput(app, api) {
       if (!e.repeat) togglePing?.()
       return
     }
-    if (e.code === 'F1' || e.key === 'F1') {
+    if (matchesBinding(bcode, bindings.builder.worker)) {
       e.preventDefault()
       if (!e.repeat && builderActive()) {
         if (app.selection.kind === SELECTION.WORKER) focusOwnWorker()
@@ -262,7 +294,7 @@ export function createInput(app, api) {
       }
       return
     }
-    if (e.code === 'F8' || e.key === 'F8') {
+    if (matchesBinding(bcode, bindings.builder.idleWorker)) {
       e.preventDefault()
       if (!e.repeat && builderActive()) selectIdleWorker()
       return
@@ -285,6 +317,16 @@ export function createInput(app, api) {
       return
     }
     if (e.altKey || e.ctrlKey || e.metaKey) return
+    if (!e.repeat && matchesBinding(bcode, bindings.common.deployment)) {
+      e.preventDefault()
+      $('role').click()
+      return
+    }
+    if (!e.repeat && matchesBinding(bcode, bindings.common.journal)) {
+      e.preventDefault()
+      if (!$('openBook').hidden) $('openBook').click()
+      return
+    }
     if (hero) {
       const itemCode = /^(?:Digit|Numpad)([1-5])$/.exec(e.code)?.[1] ?? /^([1-5])$/.exec(raw)?.[1]
       const itemSlot = { 1: 0, 2: 1, 3: 2, 5: 3 }[itemCode]
@@ -296,17 +338,23 @@ export function createInput(app, api) {
         if (!e.repeat) useItem()
         return
       }
-      if (letter === 'a' || letter === 'x') {
+      if (matchesBinding(bcode, bindings.hero.attackMove) ||
+          matchesBinding(bcode, bindings.hero.attackMoveAlt)) {
         e.preventDefault()
         if (!e.repeat) setPending('attackMove')
         return
       }
-      if (letter === 's') {
+      if (matchesBinding(bcode, bindings.hero.attackMoveStep)) {
+        e.preventDefault()
+        if (!e.repeat) heroOneStepAttackMove()
+        return
+      }
+      if (matchesBinding(bcode, bindings.hero.stop)) {
         e.preventDefault()
         if (!e.repeat) heroStop()
         return
       }
-      if (letter === 'j') {
+      if (matchesBinding(bcode, bindings.hero.suspend)) {
         if (!e.repeat) startSuspend()
         return
       }
@@ -350,7 +398,7 @@ export function createInput(app, api) {
       return
     }
     if (workerFocus()) {
-      if (letter === 'b') {
+      if (matchesBinding(bcode, bindings.builder.build)) {
         e.preventDefault()
         if ($('cmdBuild')?.disabled) return
         app.menu = app.menu === 'build' ? null : 'build'
@@ -360,11 +408,11 @@ export function createInput(app, api) {
         return
       }
       if (app.menu === 'build') return
-      if (letter === 'm') { e.preventDefault(); setPending('move'); return }
-      if (letter === 'a') { e.preventDefault(); setPending('attack'); return }
-      if (letter === 'p') { e.preventDefault(); setPending('patrol'); return }
-      if (letter === 'r') { e.preventDefault(); setPending('repair'); return }
-      if (letter === 's') {
+      if (matchesBinding(bcode, bindings.builder.move)) { e.preventDefault(); setPending('move'); return }
+      if (matchesBinding(bcode, bindings.builder.attack)) { e.preventDefault(); setPending('attack'); return }
+      if (matchesBinding(bcode, bindings.builder.patrol)) { e.preventDefault(); setPending('patrol'); return }
+      if (matchesBinding(bcode, bindings.builder.repair)) { e.preventDefault(); setPending('repair'); return }
+      if (matchesBinding(bcode, bindings.builder.stop)) {
         e.preventDefault()
         app.tool = null
         app.menu = null
@@ -373,7 +421,7 @@ export function createInput(app, api) {
         update()
         return
       }
-      if (letter === 'h') {
+      if (matchesBinding(bcode, bindings.builder.hold)) {
         e.preventDefault()
         app.tool = null
         app.menu = null
@@ -385,8 +433,12 @@ export function createInput(app, api) {
     }
   }
   document.onkeyup = (e) => {
-    if (e.key.toLowerCase() === 'j' && app.hero) stopSuspend()
-    if (e.key === 'Shift' && app.shiftPlaced && workerFocus() && app.tool === 'build') {
+    const bcode = eventKeyCode(e)
+    if (app.hero && matchesBinding(bcode, bindings.hero.suspend)) stopSuspend()
+    if (matchesBinding(bcode, bindings.builder.queue)) app.keys.delete('queue')
+    if (app.shiftPlaced && workerFocus() && app.tool === 'build' &&
+        (matchesBinding(bcode, bindings.builder.queue) ||
+          (e.key === 'Shift' && normalizeBindingCode(bindings.builder.queue) === 'Shift'))) {
       app.shiftPlaced = false
       app.tool = null
       app.menu = null
@@ -425,7 +477,8 @@ export function createInput(app, api) {
   // reserve Shift-right-click. Hero commands never append.
   function queueOrder(e) {
     if (!workerFocus()) return false
-    return queueAllowed('builder', !!e.shiftKey, app.queueModifier || app.keys.has('shift'))
+    const shiftQueues = normalizeBindingCode(bindings.builder.queue) === 'Shift' && !!e.shiftKey
+    return queueAllowed('builder', shiftQueues, app.queueModifier || app.keys.has('queue'))
   }
   function promoteMapPointer() {
     const rem = [...mapPointers.values()][0]
@@ -603,7 +656,7 @@ export function createInput(app, api) {
     }
     if (app.tool === 'attack') {
       if (unit) send('attack', null, { id: unit.id, queue })
-      else if (i != null) send('attackMove', i, { a: point[0], b: point[1], nearest: true, queue })
+      else if (i != null) send('attackMove', i, { a: point[0], b: point[1], nearest: true, queue, ...priorityPayload() })
       else return toast('Choose a target')
     } else if (app.tool === 'patrol') {
       if (i == null) return toast('Choose open ground')
@@ -622,7 +675,7 @@ export function createInput(app, api) {
     if (app.tool === 'attackMove') {
       const target = unit ?? (mini ? nearestUnitAtWorld(g, point) : pickEnemy(g.units, world, view.z, g.party, g, view))
       if (target) send('attack', null, { id: target.id, queue: false })
-      else if (i != null) send('attackMove', i, { a: point[0], b: point[1], nearest: true, queue: false })
+      else if (i != null) send('attackMove', i, { a: point[0], b: point[1], nearest: true, queue: false, ...priorityPayload() })
       app.tool = 'move'
       app.menu = null
       update()
@@ -648,7 +701,7 @@ export function createInput(app, api) {
         : null
       if (e.shiftKey) {
         if (unit) { send('attack', null, { id: unit.id, queue: false }); markLocalOrder('attack', position(unit, g.width)) }
-        else if (i != null) { send('attackMove', i, { a: point[0], b: point[1], nearest: true, queue: false }); markLocalOrder('move', point) }
+        else if (i != null) { send('attackMove', i, { a: point[0], b: point[1], nearest: true, queue: false, ...priorityPayload() }); markLocalOrder('move', point) }
       } else if (unit) { send('attack', null, { id: unit.id, queue: false }); markLocalOrder('attack', position(unit, g.width)) }
       else if (friendly) { sendFollow(friendly, false); markLocalOrder('follow', point) }
       else if (i != null) { send('move', i, { a: point[0], b: point[1], nearest: true, queue: false }); markLocalOrder('move', point) }
@@ -1698,6 +1751,20 @@ export function createInput(app, api) {
   }, true)
   window.addEventListener('keydown', event => {
     if (syntheticEvents.has(event)) return
+    if (c.bindBinding) {
+      event.preventDefault?.()
+      event.stopImmediatePropagation?.()
+      if (event.repeat) return
+      if (event.code !== 'Escape' && event.key !== 'Escape') {
+        const code = eventKeyCode(event)
+        bindings = assignBinding(bindings, c.bindBinding.role, c.bindBinding.id, code)
+        writeBindings(localStorage, bindings)
+        toast('Key binding · ' + bindingLabel(normalizeBindingCode(code)))
+        app.onBindingsChanged?.()
+      }
+      c.bindBinding = null
+      return
+    }
     if (c.bindRelease) {
       event.preventDefault?.()
       event.stopImmediatePropagation?.()
@@ -1854,8 +1921,37 @@ export function createInput(app, api) {
     cycleSensitivity,
     sensitivityLabel,
     bindNextReleaseKey() {
+      c.bindBinding = null
       c.bindRelease = true
       toast('Press the new cursor release key · Esc cancels')
+    },
+    bindingGroups() {
+      return BINDING_GROUPS.map(group => ({
+        role: group.role,
+        title: group.title,
+        items: group.items.map(item => {
+          const key = bindings[group.role]?.[item.id] ?? item.key
+          return { id: item.id, label: item.label, key, keyLabel: bindingLabel(key) }
+        }),
+      }))
+    },
+    beginBindingCapture(role, id) {
+      c.bindRelease = false
+      c.bindBinding = { role, id }
+      toast('Press a new key · Esc cancels')
+    },
+    resetBindings() {
+      bindings = defaultBindings()
+      writeBindings(localStorage, bindings)
+      app.onBindingsChanged?.()
+      toast('Key bindings reset to defaults')
+    },
+    queueKeyIsShift: () => normalizeBindingCode(bindings.builder.queue) === 'Shift',
+    attackMovePriority: () => attackMovePriority,
+    cycleAttackMovePriority() {
+      attackMovePriority = !attackMovePriority
+      writeSetting(PRIORITY_STORAGE, attackMovePriority ? 'cursor' : '')
+      return attackMovePriority
     },
     releaseKeyLabel: () => keyLabel(c.releaseKey),
   }

@@ -194,3 +194,23 @@ test('following an allied unit cancels when that ally is gone', () => {
   step(g)
   assert.equal(h.follow, null)
 })
+
+
+test('attack-move cursor priority chooses a nearby cursor target with hero fallback', () => {
+  const g = deployAt(heroWorld('ravine'), 0, 6)
+  start(g)
+  g.spawned = waveSize(g)
+  const h = g.party[0]
+  const anchor = { id: 890, type: 'raider', i: START, to: START, p: 0, hp: 100, max: 100, attack: 1, pause: 1e9 }
+  const nearHero = { id: 20, type: 'raider', i: START + 7, to: START + 7, p: 0, hp: 100, max: 100, attack: 1, pause: 1e9 }
+  const nearCursor = { id: 21, type: 'raider', i: START + 9, to: START + 9, p: 0, hp: 100, max: 100, attack: 1, pause: 1e9 }
+  g.units = [anchor, nearHero, nearCursor]
+  assert.equal(act(g, { kind: 'attackMove', i: START + 9, a: 9, b: 10, priority: 'cursor' }), undefined)
+  step(g)
+  assert.equal(h.target, 21)
+  assert.equal(act(g, { kind: 'stop' }), undefined)
+  for (const u of g.units) if (u === nearCursor) { u.a = 15; u.b = 15; u.i = START + 15 + 5 * 31 }
+  assert.equal(act(g, { kind: 'attackMove', i: START + 12, a: 12, b: 10, priority: 'cursor' }), undefined)
+  step(g)
+  assert.equal(h.target, 20, 'falls back to nearest to hero')
+})

@@ -246,7 +246,7 @@ function travelToGate(g, offset) {
 
 export function act(
   g,
-  { kind, mode, area, world, map, input, i, selection, type = 0, a, b, id, slot = 0, to, target, queue = false, nearest = false, paused, self: selfCast = false, yaw, pitch, approach: approachCast = false, suspended, ticks, follow },
+  { kind, mode, area, world, map, input, i, selection, type = 0, a, b, id, slot = 0, to, target, queue = false, nearest = false, paused, self: selfCast = false, yaw, pitch, approach: approachCast = false, suspended, ticks, follow, priority },
   _role,
   player,
 ) {
@@ -413,7 +413,7 @@ export function act(
       tile = fieldCell(pointA, pointB, g.width)
     }
     if (kind === 'attackMove' && queue && busy(h)) {
-      return enqueue(h, { kind, i: tile, a: pointA, b: pointB, nearest: canApproach })
+      return enqueue(h, { kind, i: tile, a: pointA, b: pointB, nearest: canApproach, priority })
     }
     if (kind === 'patrol' && queue && busy(h)) {
       return enqueue(h, { kind, i: tile, a: pointA, b: pointB, nearest: canApproach })
@@ -421,7 +421,7 @@ export function act(
     const from = [h.a, h.b]
     clearOrders(h)
     if (kind === 'attackMove') {
-      h.attackMove = { i: tile, a: pointA, b: pointB, nearest: canApproach }
+      h.attackMove = { i: tile, a: pointA, b: pointB, nearest: canApproach, cursorPriority: priority === 'cursor' }
     } else {
       h.patrol = { from, to: [pointA, pointB], heading: 'to' }
     }

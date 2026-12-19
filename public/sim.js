@@ -21,6 +21,7 @@ import { beginWave, onward, saveCheckpoint, closeAct1Economy } from './state.js'
 import { isAct1, act1TowerActive } from './act1.js'
 import { tickPings } from './ping.js'
 import { pushNotice } from './notices.js'
+import { pickAttackTarget } from './targeting.js'
 
 // Walk to reachable ground in range, even if the site itself is across a wall.
 function runOrder(g, h) {
@@ -63,7 +64,10 @@ function runOrder(g, h) {
     else if (order.nearest) h.destination = closestGround(paths, h, order.a, order.b, g)
     else error = 'Route blocked'
   } else if (kind === 'attackMove') {
-    h.attackMove = { i, a: order.a, b: order.b, nearest: !!order.nearest }
+    h.attackMove = {
+      i, a: order.a, b: order.b, nearest: !!order.nearest,
+      cursorPriority: order.priority === 'cursor' || !!order.cursorPriority,
+    }
     h.destination = [order.a, order.b]
   } else if (kind === 'patrol') {
     h.patrol = { from: [h.a, h.b], to: [order.a, order.b], heading: 'to' }
@@ -177,19 +181,20 @@ function followTarget(g, h) {
 
 function acquireInReach(g, h) {
   const reach = heroStats(h).range
-  let best = null, bestDistance = Infinity
+  const candidates = []
   for (const u of g.units) {
     if (!(u.hp > 0) || u.reachedKeep) continue
     if (u.task === 'pin' && h.type === -1) continue
     if (attackError(g, u.id)) continue
     const [a, b] = position(u, g.width)
-    const d = Math.hypot(a - h.a, b - h.b)
-    if (d > reach) continue
-    if (d > bestDistance || (d === bestDistance && best && u.id > best.id)) continue
+    if (Math.hypot(a - h.a, b - h.b) > reach) continue
     if (!attackRay(g, h, u).clear) continue
-    best = u
-    bestDistance = d
+    candidates.push({ id: u.id, a, b, ref: u })
   }
+  const cursorPriority = !!h.attackMove?.cursorPriority
+  const cursor = cursorPriority ? { a: h.attackMove.a, b: h.attackMove.b } : null
+  const picked = pickAttackTarget(candidates, { a: h.a, b: h.b }, cursor, cursorPriority)
+  const best = picked?.ref ?? null
   if (best) h.target = best.id
   return best
 }

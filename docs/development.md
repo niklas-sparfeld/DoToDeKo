@@ -24,7 +24,7 @@ See [AGENTS.md](../AGENTS.md) for workflow and publishing.
 | HTTPS and DNS | `cert.mjs`, `internetbs.mjs` | [VM operations](../infra/README.md) | tls |
 | HUD and inspection | hud, statView | towerInfo, enemyInfo, draft | towerInfo, enemyInfo |
 | Notices, kills, callouts | notices, stats, ping | notice-feed, chat | notices, stats, ping |
-| Input and touch | input, gestures, cursor, selection | client, hud, item-drag | gestures, cursor, selection, controls, camera |
+| Input and touch | input, gestures, cursor, selection, bindings, targeting | client, hud, item-drag, sim | gestures, cursor, selection, bindings, controls, camera |
 | Local minimap | minimap, camera | map-markers, camp-minimap | camera, ping |
 | World overview | mapart, camera | art, map-markers | camera, voxel, ping |
 | Scene and models | scene, voxels, voxel-models | land, camp-scene | voxel, collision |

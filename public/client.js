@@ -50,6 +50,7 @@ const app = {
   queueModifier: false,
   marquee: null,
   localOrder: null,
+  onBindingsChanged: null,
   suspend: false,
   online: false,
   grid: true,
@@ -200,6 +201,33 @@ $('journalButton').onclick = () => {
   if ($('openBook').hidden) return
   $('openBook').click()
 }
+function renderBindings() {
+  const host = $('bindingRows')
+  if (!host || !cursor) return
+  host.replaceChildren()
+  for (const group of cursor.bindingGroups()) {
+    const title = document.createElement('strong')
+    title.className = 'binding-title'
+    title.textContent = group.title
+    host.append(title)
+    for (const item of group.items) {
+      const row = document.createElement('button')
+      row.type = 'button'
+      row.className = 'binding-row'
+      const label = document.createElement('span')
+      label.textContent = item.label
+      const key = document.createElement('kbd')
+      key.textContent = item.keyLabel
+      row.append(label, key)
+      row.onclick = () => {
+        key.textContent = 'Press a key…'
+        cursor.beginBindingCapture(group.role, item.id)
+      }
+      host.append(row)
+    }
+  }
+}
+app.onBindingsChanged = () => { if ($('menu').open) renderBindings() }
 function openMenu() {
   if (!app.g) return
   app.keys.clear()
@@ -208,11 +236,17 @@ function openMenu() {
   } catch {}
   const overhead = app.g.hero.type !== 'ranger'
   const sensitivity = $('cursorSensitivity'), releaseKey = $('releaseKeyButton')
+  const priority = $('cursorPriority'), bindingSettings = $('bindingSettings')
   sensitivity.hidden = !overhead
   releaseKey.hidden = !overhead
+  priority.hidden = !overhead
+  bindingSettings.hidden = !overhead
   if (overhead && cursor) {
     sensitivity.childNodes[0].textContent = 'Cursor sensitivity · ' + cursor.sensitivityLabel()
     releaseKey.childNodes[0].textContent = 'Cursor release key · ' + cursor.releaseKeyLabel()
+    priority.childNodes[0].textContent = 'Attack-move priority · ' +
+      (cursor.attackMovePriority() ? 'Cursor nearby' : 'Nearest to hero')
+    renderBindings()
   }
   if (!$('menu').open) $('menu').showModal()
 }
@@ -224,6 +258,15 @@ $('cursorSensitivity').onclick = () => {
 $('releaseKeyButton').onclick = () => {
   $('menu').close()
   cursor?.bindNextReleaseKey()
+}
+$('cursorPriority').onclick = () => {
+  cursor?.cycleAttackMovePriority()
+  $('cursorPriority').childNodes[0].textContent = 'Attack-move priority · ' +
+    (cursor?.attackMovePriority() ? 'Cursor nearby' : 'Nearest to hero')
+}
+$('resetBindings').onclick = () => {
+  cursor?.resetBindings()
+  renderBindings()
 }
 $('restart').onclick = () => {
   if (!app.g) return
@@ -363,8 +406,9 @@ function render(now) {
       pointer && overWorld && !drag && !modalOpen && !ended()
         ? view.tile(...view.world(pointer.clientX, pointer.clientY), g)
         : null
+    const queueHeld = app.keys.has('queue') || (cursor?.queueKeyIsShift?.() && !!pointer?.shiftKey)
     const queueHover = !app.hero && builderCommandFocusSelection(app.selection) &&
-      (app.keys.has('shift') || app.queueModifier || !!pointer?.shiftKey)
+      (queueHeld || app.queueModifier)
     if (!cached || cached.i !== i || cached.g !== g || cached.tool !== app.tool || cached.type !== app.type || cached.queueHover !== queueHover) {
       const next = app.tool === 'build' && i != null
         ? (queueHover ? planPreview(g, i, app.type, g.hero) : preview(g, i, app.type, g.hero))
