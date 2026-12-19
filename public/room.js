@@ -4,7 +4,7 @@ import { modeNames, areas } from './draft.js'
 
 const $ = (id) => document.getElementById(id)
 
-export function createRoom(app, { send, onLeave }) {
+export function createRoom(app, { send, onLeave, beforeStart = null }) {
   const dialog = $('room')
   const list = $('roomSlots')
   const title = $('roomTitle')
@@ -78,7 +78,10 @@ export function createRoom(app, { send, onLeave }) {
     readyButton.onclick = () => send('ready', null, { ready: !me?.ready })
     startButton.textContent = run.started ? 'Continue run' : 'Start run'
     startButton.disabled = !app.online || !allReady
-    startButton.onclick = () => send('startRun')
+    startButton.onclick = () => {
+      if (beforeStart) beforeStart(() => send('startRun'), latest)
+      else send('startRun')
+    }
     startButton.title = allReady ? '' : 'Everyone present must be ready first'
     hint.textContent = !app.online
       ? 'Reconnecting to the room…'

@@ -6,7 +6,7 @@ Years later, her grandchild sleeps beneath the first of those towers. There are 
 
 ## Opening story
 
-Before the first journal entry, a short skippable illustrated opening tells how the expedition came to the forest. It plays once per browser on the first visit and can be replayed from the lobby and main menu. Its narration is drawn from the rest of this page and the [journal entries](../config/journal.json); it adds no events beyond them.
+Before the first journal entry, a short skippable illustrated opening tells how the expedition came to the forest. It plays once per browser when a Journey is first started and can be replayed from the lobby and main menu. Its narration is drawn from the rest of this page and the [journal entries](../config/journal.json); it adds no events beyond them.
 
 - **The Watchfires** — Grandmother counts the watchfires from her window.
 - **The Long Night** — One night, every light goes out at once.

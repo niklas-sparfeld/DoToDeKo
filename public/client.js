@@ -453,6 +453,7 @@ function handleSnapshot(snapshot) {
       app.tool = null
       if (mine?.type === 'ranger') app.selected = []
       hud.update()
+      if (journey) playJourneyIntro(snapshot.mode)
       return
     }
   }
@@ -543,6 +544,7 @@ function handleSnapshot(snapshot) {
   defeat?.update()
   overview?.update()
   journal.update(previous)
+  if (journey) playJourneyIntro(snapshot.mode)
   coach?.update(true)
 }
 function handleError() {
@@ -579,12 +581,25 @@ const net = createNet(app, {
   onError: handleError,
   toast,
 }, assets, () => profile.nickname())
+const intro = createIntro({ version: assets })
+function playJourneyIntro(mode, onClose = null) {
+  if (mode !== 'journey' || intro.isOpen() || intro.seen()) return false
+  app.keys.clear()
+  intro.open(onClose ? { onClose } : {})
+  return true
+}
 overview = createOverview(app, toast)
 notices = createNoticeFeed(app)
-room = createRoom(app, { send: net.send, onLeave: openRuns })
+room = createRoom(app, {
+  send: net.send,
+  onLeave: openRuns,
+  beforeStart: (start, snapshot) => {
+    const go = () => { if (!app.g) start() }
+    if (!playJourneyIntro(snapshot?.mode, go)) go()
+  },
+})
 const journal = createJournal(app, view, focus, net.send, toast)
 coach = createCoach(app, { toast })
-const intro = createIntro({ version: assets })
 const camp = createCamp(app, net.send, { toast })
 const { draft, drafting, openDraft } = createDraft(app, {
   send: net.send,
@@ -620,10 +635,7 @@ lobby = createLobby({
 })
 function boot() {
   const start = () => {
-    const resumed = net.resume()
-    if (resumed) return
-    if (!intro.seen()) intro.open({ onClose: () => lobby.open() })
-    else lobby.open()
+    if (!net.resume()) lobby.open()
   }
   if (!profile.current()) profile.open({ optional: false, onDone: start })
   else start()
