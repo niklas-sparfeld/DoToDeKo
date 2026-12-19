@@ -28,12 +28,26 @@ export const BINDING_GROUPS = [
       { id: 'attackMoveStep', label: 'One-step attack-move', key: 'KeyT' },
       { id: 'stop', label: 'Stop', key: 'KeyS' },
       { id: 'suspend', label: 'Suspend orders', key: 'KeyJ' },
+      { id: 'cast0', label: 'Skill 1', key: 'KeyQ' },
+      { id: 'cast1', label: 'Skill 2', key: 'KeyW' },
+      { id: 'cast2', label: 'Skill 3', key: 'KeyE' },
+      { id: 'cast3', label: 'Skill 4', key: 'KeyR' },
+      { id: 'item0', label: 'Item slot 1', key: 'Digit1' },
+      { id: 'item1', label: 'Item slot 2', key: 'Digit2' },
+      { id: 'item2', label: 'Item slot 3', key: 'Digit3' },
+      { id: 'item3', label: 'Item slot 4', key: 'Digit5' },
+      { id: 'useItem', label: 'Use selected item', key: 'KeyU' },
     ],
   },
   {
     role: 'common',
-    title: 'Visible buttons',
+    title: 'Camera, ping and visible buttons',
     items: [
+      { id: 'ping', label: 'Ping location', key: 'KeyG' },
+      { id: 'zoomIn', label: 'Zoom in', key: 'PageUp' },
+      { id: 'zoomOut', label: 'Zoom out', key: 'PageDown' },
+      { id: 'rotateLeft', label: 'Rotate view left (hold)', key: 'Insert' },
+      { id: 'rotateRight', label: 'Rotate view right (hold)', key: 'Delete' },
       { id: 'deployment', label: 'Open deployment', key: '' },
       { id: 'journal', label: 'Expedition journal', key: '' },
     ],
@@ -132,6 +146,10 @@ export function bindingLabel(code) {
   if (code === 'Enter') return 'Enter'
   if (code === 'Tab') return 'Tab'
   if (code === 'Backspace') return 'Backspace'
+  if (code === 'PageUp') return 'PgUp'
+  if (code === 'PageDown') return 'PgDn'
+  if (code === 'Insert') return 'Ins'
+  if (code === 'Delete') return 'Del'
   if (code.startsWith('Key')) return code.slice(3)
   if (code.startsWith('Digit')) return code.slice(5)
   if (code.startsWith('Numpad')) return 'Num ' + code.slice(6)

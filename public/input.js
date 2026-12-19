@@ -1,6 +1,6 @@
 import { ruinFootprint } from './expedition.js'
 import { globalTile, worldCell, sectorStart, sectorEnd, position, H } from './world.js'
-import { skill } from './config.js'
+import { skill, rules } from './config.js'
 import { pickEnemy, localMinimapTransform, minimapFocus, resetMinimapView } from './camera.js'
 import { actionKeys } from './hud.js'
 import {
@@ -19,6 +19,12 @@ import {
   BINDING_GROUPS, assignBinding, bindingLabel, defaultBindings, eventKeyCode, matchesBinding,
   normalizeBindingCode, readBindings, writeBindings,
 } from './bindings.js'
+import {
+  castModeLabel, castPressAction, cycleCastMode, readCastModes, writeCastModes,
+} from './castmodes.js'
+import {
+  createGroups, cycleSubgroup, resolveGroup, storeGroup, towerTypes,
+} from './groups.js'
 
 // Keyboard, pointer and minimap controls. Every action goes through the same
 // server-validated `send` path as the HUD buttons.
@@ -89,8 +95,75 @@ export function createInput(app, api) {
   }
   const PRIORITY_STORAGE = 'bramblewatch.attackMovePriority.v1'
   let bindings = readBindings(localStorage)
+  let castModes = readCastModes(localStorage)
   let attackMovePriority = readSetting(PRIORITY_STORAGE, '') === 'cursor'
   const priorityPayload = () => attackMovePriority ? { priority: 'cursor' } : {}
+  let groups = createGroups()
+  let groupsKey = ''
+  let lastGroupTap = { digit: null, at: 0 }
+  let castHold = null
+  let rotateHold = null
+  function groupsScopeKey() {
+    const g = app.g
+    return g ? [g.seed ?? '', g.mode, g.area, g.world ?? '', g.frontier ?? ''].join('|') : ''
+  }
+  function ensureGroups() {
+    const key = groupsScopeKey()
+    if (key === groupsKey) return
+    groupsKey = key
+    groups = createGroups()
+    lastGroupTap = { digit: null, at: 0 }
+  }
+  function digitFromEvent(e) {
+    const match = /^(?:Digit|Numpad)([0-9])$/.exec(e.code || '') || /^([0-9])$/.exec(e.key || '')
+    return match ? match[1] : null
+  }
+  function activeTowerType() {
+    const towers = app.selection?.kind === SELECTION.TOWERS ? app.selection.towers : []
+    const types = towerTypes(towers)
+    if (!types.length) return null
+    if (!types.includes(app.subgroupType)) app.subgroupType = types[0]
+    return app.subgroupType
+  }
+  function cycleTowerSubgroup() {
+    const towers = app.selection?.kind === SELECTION.TOWERS ? app.selection.towers : []
+    if (towerTypes(towers).length < 2) return
+    const current = activeTowerType()
+    const next = cycleSubgroup(towers, current)
+    app.subgroupType = next
+    toast('Subgroup · ' + (rules.towers[next]?.name ?? 'Tower'))
+    update()
+  }
+  function assignGroupSelection(digit, add) {
+    ensureGroups()
+    const result = storeGroup(groups, digit, app.selection, { seat: app.seat, add })
+    if (!result.changed) return toast('Select your builder or towers first')
+    groups = result.groups
+    toast('Group ' + digit + (add ? ' updated' : ' stored'))
+  }
+  function recallGroupSelection(digit) {
+    ensureGroups()
+    const members = resolveGroup(groups[digit], app.g, app.seat)
+    if (!members) return toast('Group ' + digit + ' has no available members')
+    if (members.worker != null) chooseWorker(app.seat)
+    else applySelection(towerSelection(members.towers))
+    const now = performance.now()
+    const double = lastGroupTap.digit === digit && now - lastGroupTap.at <= 350
+    lastGroupTap = { digit, at: now }
+    if (!double) return
+    if (members.worker != null) focusOwnWorker()
+    else if (members.towers.length) focus(members.towers[0].i)
+  }
+  function runTowerAction(slot, scope = false) {
+    const button = $('actions')?.children[slot]
+    if (!button || button.disabled) return
+    if (scope) {
+      const type = activeTowerType()
+      if (type == null) return
+      app.commandScopeType = type
+    }
+    try { button.click() } finally { app.commandScopeType = null }
+  }
   function updatePointerSnapshot(e) {
     if (!c.inside) {
       app.pointer = null
@@ -117,6 +190,9 @@ export function createInput(app, api) {
   function applySelection(next) {
     app.selection = next
     app.enemyId = next.kind === SELECTION.INSPECT ? next.inspectId : null
+    app.subgroupType = next.kind === SELECTION.TOWERS ? next.towers[0]?.type ?? null : null
+    app.commandScopeType = null
+    castHold = null
     app.tool = defaultTool()
     app.menu = null
     app.shiftPlaced = false
@@ -139,6 +215,7 @@ export function createInput(app, api) {
     applySelection(noneSelection())
   }
   function cancelPending() {
+    castHold = null
     if (app.menu) {
       app.menu = null
       app.tool = defaultTool()
@@ -167,6 +244,7 @@ export function createInput(app, api) {
     focusOwnWorker()
   }
   function setPending(tool) {
+    castHold = null
     app.tool = tool
     app.menu = null
     app.shiftPlaced = false
@@ -231,6 +309,8 @@ export function createInput(app, api) {
   function smartCast(slot) {
     const g = app.g
     if (!g || !app.hero || ended() || !app.online) return
+    const error = heroCastError(slot)
+    if (error) return toast(error)
     const spell = skill(g.hero, slot)
     if (spell.shape === 'self') {
       const point = heroPoint()
@@ -245,9 +325,44 @@ export function createInput(app, api) {
       Math.hypot(point[0] - g.hero.a, point[1] - g.hero.b) > spell.range
     send('cast', i, { a: point[0], b: point[1], slot, queue: false, approach: far })
   }
+  function heroCastError(slot) {
+    const button = $('cast' + slot)
+    if (!button || !button.disabled) return ''
+    if (button.classList.contains('cooling')) return 'Skill on cooldown'
+    if (button.classList.contains('unlearned')) {
+      const spell = app.g?.hero ? skill(app.g.hero, slot) : null
+      return 'Learn ' + (spell?.name ?? 'that skill') + ' first'
+    }
+    if (button.classList.contains('locked')) {
+      const spell = app.g?.hero ? skill(app.g.hero, slot) : null
+      return spell?.name ? spell.name + ' is locked' : 'Skill locked'
+    }
+    return 'Skill unavailable'
+  }
+  function beginHeroCast(slot, bcode, e) {
+    const g = app.g
+    if (!g || !app.hero || ended() || !app.online) return
+    const spell = skill(g.hero, slot)
+    const mode = castModes[slot] ?? 'normal'
+    const action = castPressAction(mode, {
+      shape: spell.shape, shift: !!e.shiftKey, alt: !!e.altKey, ctrl: !!e.ctrlKey,
+    })
+    if (action === 'learn') return send('learn', null, { slot })
+    if (action === 'self') return selfCast(slot)
+    if (action === 'quick') return smartCast(slot)
+    const error = heroCastError(slot)
+    if (error) return toast(error)
+    castHold = action === 'hold' ? { slot, code: bcode } : null
+    app.tool = slot
+    app.menu = null
+    app.shiftPlaced = false
+    update()
+  }
   function selfCast(slot) {
     const g = app.g
     if (!g || !app.hero || ended() || !app.online) return
+    const error = heroCastError(slot)
+    if (error) return toast(error)
     const point = heroPoint()
     if (point.i == null) return
     send('cast', point.i, { a: point.a, b: point.b, slot, self: true })
@@ -280,10 +395,26 @@ export function createInput(app, api) {
     if (!hero && matchesBinding(bcode, bindings.builder.queue)) app.keys.add('queue')
     const raw = e.key.toLowerCase()
     const code = /^Key([A-Z])$/.exec(e.code)?.[1]?.toLowerCase()
-    const letter = code ?? raw
     if (e.altKey && !e.ctrlKey && !e.metaKey && (code === 'f' || raw === 'f' || raw === 'ƒ')) {
       e.preventDefault()
       if (!e.repeat) togglePing?.()
+      return
+    }
+    const cameraMods = !e.altKey && !e.ctrlKey && !e.metaKey
+    if (cameraMods && (matchesBinding(bcode, bindings.common.zoomIn) ||
+        matchesBinding(bcode, bindings.common.zoomOut))) {
+      e.preventDefault()
+      view.zoom(view.z * (matchesBinding(bcode, bindings.common.zoomIn) ? 1.25 : 0.8))
+      return
+    }
+    const rotateLeft = cameraMods && matchesBinding(bcode, bindings.common.rotateLeft)
+    const rotateRight = cameraMods && matchesBinding(bcode, bindings.common.rotateRight)
+    if (rotateLeft || rotateRight) {
+      e.preventDefault()
+      if (!e.repeat && !rotateHold) {
+        rotateHold = { code: bcode, base: view.angle }
+        view.rotate(view.angle + (rotateLeft ? Math.PI / 4 : -Math.PI / 4))
+      }
       return
     }
     if (matchesBinding(bcode, bindings.builder.worker)) {
@@ -301,22 +432,48 @@ export function createInput(app, api) {
     }
     const k = actionKeys.includes(raw) ? raw : actionKeys.includes(code) ? code : raw
     const slot = actionKeys.indexOf(k)
-    if (hero && slot >= 0 && e.ctrlKey && !e.altKey && !e.metaKey) {
+    const heroSlot = hero
+      ? [0, 1, 2, 3].findIndex(index => matchesBinding(bcode, bindings.hero['cast' + index]))
+      : -1
+    if (hero && heroSlot >= 0 && e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault()
-      if (!e.repeat) send('learn', null, { slot })
+      if (!e.repeat) beginHeroCast(heroSlot, bcode, e)
       return
     }
-    if (hero && slot >= 0 && e.altKey && !e.ctrlKey && !e.metaKey) {
+    if (hero && heroSlot >= 0 && e.altKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault()
-      if (!e.repeat) selfCast(slot)
+      if (!e.repeat) beginHeroCast(heroSlot, bcode, e)
       return
     }
-    if (hero && slot >= 0 && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+    if (hero && heroSlot >= 0 && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault()
-      if (!e.repeat) smartCast(slot)
+      if (!e.repeat) beginHeroCast(heroSlot, bcode, e)
       return
+    }
+    if (!hero && !e.altKey && !e.metaKey) {
+      const digit = digitFromEvent(e)
+      if (digit != null && (e.ctrlKey || e.shiftKey)) {
+        e.preventDefault()
+        if (!e.repeat) assignGroupSelection(digit, e.shiftKey)
+        return
+      }
+      if (!e.ctrlKey && !e.shiftKey && digit != null) {
+        e.preventDefault()
+        if (!e.repeat) recallGroupSelection(digit)
+        return
+      }
+      if (e.ctrlKey && !e.shiftKey && app.selection.kind === SELECTION.TOWERS && slot >= 0) {
+        e.preventDefault()
+        if (!e.repeat) runTowerAction(slot, true)
+        return
+      }
     }
     if (e.altKey || e.ctrlKey || e.metaKey) return
+    if (!e.repeat && matchesBinding(bcode, bindings.common.ping)) {
+      e.preventDefault()
+      togglePing?.()
+      return
+    }
     if (!e.repeat && matchesBinding(bcode, bindings.common.deployment)) {
       e.preventDefault()
       $('role').click()
@@ -328,13 +485,13 @@ export function createInput(app, api) {
       return
     }
     if (hero) {
-      const itemCode = /^(?:Digit|Numpad)([1-5])$/.exec(e.code)?.[1] ?? /^([1-5])$/.exec(raw)?.[1]
-      const itemSlot = { 1: 0, 2: 1, 3: 2, 5: 3 }[itemCode]
-      if (itemSlot != null) {
+      const itemSlot = [0, 1, 2, 3].findIndex(index =>
+        matchesBinding(bcode, bindings.hero['item' + index]))
+      if (itemSlot >= 0) {
         if (!e.repeat) useItem(itemSlot)
         return
       }
-      if (k === 'u') {
+      if (matchesBinding(bcode, bindings.hero.useItem)) {
         if (!e.repeat) useItem()
         return
       }
@@ -372,13 +529,18 @@ export function createInput(app, api) {
         if (cancelPending()) return
         return deselect()
       }
-      if (slot >= 0) {
-        $('cast' + slot).click()
+      if (heroSlot >= 0) {
+        beginHeroCast(heroSlot, bcode, e)
         return
       }
       return
     }
     // Builder keyboard commands.
+    if (e.key === 'Tab') {
+      e.preventDefault()
+      if (!e.repeat) cycleTowerSubgroup()
+      return
+    }
     if (e.key.startsWith('Arrow')) {
       app.arrows.add(e.key)
       e.preventDefault()
@@ -394,7 +556,7 @@ export function createInput(app, api) {
       return
     }
     if (app.selection.kind === SELECTION.TOWERS && slot >= 0) {
-      $('actions').children[slot]?.click()
+      runTowerAction(slot)
       return
     }
     if (workerFocus()) {
@@ -434,6 +596,23 @@ export function createInput(app, api) {
   }
   document.onkeyup = (e) => {
     const bcode = eventKeyCode(e)
+    if (rotateHold && (matchesBinding(bcode, bindings.common.rotateLeft) ||
+        matchesBinding(bcode, bindings.common.rotateRight))) {
+      view.rotate(rotateHold.base)
+      rotateHold = null
+      return
+    }
+    if (castHold && matchesBinding(bcode, bindings.hero['cast' + castHold.slot])) {
+      const hold = castHold
+      castHold = null
+      if (app.tool === hold.slot) {
+        app.tool = 'move'
+        app.menu = null
+        app.shiftPlaced = false
+        update()
+        smartCast(hold.slot)
+      }
+    }
     if (app.hero && matchesBinding(bcode, bindings.hero.suspend)) stopSuspend()
     if (matchesBinding(bcode, bindings.builder.queue)) app.keys.delete('queue')
     if (app.shiftPlaced && workerFocus() && app.tool === 'build' &&
@@ -903,6 +1082,7 @@ export function createInput(app, api) {
       if (isDoubleTap(mapTap, e.clientX, e.clientY, now)) {
         mapTap = null
         app.selection = doubleClickTowerSelection(g, tower, view, app.selection, false)
+        app.subgroupType = app.selection.towers[0]?.type ?? null
         app.enemyId = null
         app.tool = null
         app.menu = null
@@ -1012,6 +1192,7 @@ export function createInput(app, api) {
     const tower = g.towers.find((t) => t.i === i)
     if (!tower) return
     app.selection = doubleClickTowerSelection(g, tower, view, app.selection, e.shiftKey)
+    app.subgroupType = app.selection.towers[0]?.type ?? null
     app.enemyId = null
     app.tool = null
     app.menu = null
@@ -1584,6 +1765,7 @@ export function createInput(app, api) {
     if (result && typeof result.then === 'function') result.catch?.(error => failConfine(error?.message))
   }
   function clearTargeting() {
+    castHold = null
     stopSuspend()
     stopSteer()
     app.menu = null
@@ -1596,6 +1778,18 @@ export function createInput(app, api) {
     }
   }
   function clearTransient(reason = 'blur') {
+    if (rotateHold) {
+      view.rotate(rotateHold.base)
+      rotateHold = null
+    }
+    castHold = null
+    if (reason === 'reset') {
+      groups = createGroups()
+      groupsKey = ''
+      lastGroupTap = { digit: null, at: 0 }
+    }
+    app.subgroupType = null
+    app.commandScopeType = null
     app.keys.clear()
     app.arrows.clear()
     clearPointers()
@@ -1947,6 +2141,26 @@ export function createInput(app, api) {
       toast('Key bindings reset to defaults')
     },
     queueKeyIsShift: () => normalizeBindingCode(bindings.builder.queue) === 'Shift',
+    bindingLabel(role, id) {
+      const value = bindings[role]?.[id]
+      return value ? bindingLabel(value) : 'Unbound'
+    },
+    castModeRows() {
+      return [0, 1, 2, 3].map(slot => ({
+        slot,
+        keyLabel: bindingLabel(bindings.hero['cast' + slot] ?? ''),
+        mode: castModes[slot] ?? 'normal',
+        modeLabel: castModeLabel(castModes[slot]),
+      }))
+    },
+    cycleCastMode(slot) {
+      castModes = cycleCastMode(castModes, slot)
+      writeCastModes(localStorage, castModes)
+      const label = castModeLabel(castModes[slot])
+      toast('Skill ' + (slot + 1) + ' cast mode · ' + label)
+      app.onBindingsChanged?.()
+      return label
+    },
     attackMovePriority: () => attackMovePriority,
     cycleAttackMovePriority() {
       attackMovePriority = !attackMovePriority

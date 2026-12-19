@@ -1,0 +1,84 @@
+# Overhead controls local verification notes
+
+Status · 19 December 2026 · implementation on `main` after the cast-mode,
+control-group and shortcut-coverage pass. This records what the repository
+checks locally and what still needs a native side-by-side comparison. It does
+not claim measured parity with Warcraft III or League of Legends.
+
+## Landed behavior
+
+- **Camera and cursor modes** — native absolute tracking and opt-in Pointer
+  Lock with a software cursor, shared edge/arrow/MMB/minimap camera ownership,
+  release key and sensitivity settings, and modal/text unlock paths.
+- **Selection and bindings** — explicit local worker/towers/inspect/none
+  state, marquee/double-click rules, stable tower IDs, per-role rebindable
+  builder/hero commands, skill and item slots, ping/camera shortcuts and shared
+  visible-button shortcuts. Settings are stored in this browser only.
+- **Orders** — validated move, chase, attack-move, hold, stop, patrol, follow
+  and bounded suspend; held RMB steering; local immediate order markers.
+- **Combat feel** — deterministic 20 Hz windup, release and recovery; moving
+  before release cancels, moving after release keeps the hit and next-ready
+  time, and reissuing attack retargets without resetting the cooldown.
+- **Command polish** — per-slot Normal / Quick / Quick + indicator cast modes
+  with self-only immediate casts, builder control groups (`Ctrl+0–9`,
+  `Shift+digit`, digit recall, double-tap center), tower subgroup cycling on
+  `Tab` with `Ctrl+Q/R` scoping, `Page Up/Page Down` zoom, held
+  `Insert/Delete` temporary rotation, `G` ping and `O` pinned stats dashboard.
+
+## Automated checks
+
+Focused coverage added with the implementation:
+
+| Area | Tests |
+|---|---|
+| Cursor confinement, edge intent, ownership and pan speed | `cursor.test.mjs`, `camera.test.mjs`, `gestures.test.mjs` |
+| Selection, reconciliation, projected marquee/double-click | `selection.test.mjs` |
+| Local bindings, conflict swapping and labels | `bindings.test.mjs` |
+| Cast mode storage, cycling and modifier resolution | `castmodes.test.mjs` |
+| Control groups, live-member resolution, subgroups and scoping | `groups.test.mjs` |
+| Attack target priority | `bindings.test.mjs` |
+| Attack-move, hold, stop, patrol, follow, suspend, tower identity | `controls.test.mjs`, `combat-feel.test.mjs` |
+
+Before publishing this pass run `node catalog.mjs`, the full
+`node --test` suite, and the focused balance checks. These client-side
+controls changes do not alter simulation or bot behavior; the standard
+balance baseline should remain unchanged. Browser two-tab and narrow-layout
+checks still follow [development.md](../development.md#browser-checks).
+
+## Defaults implemented (hypotheses, not native measurements)
+
+| Detail | Current value / rule |
+|---|---|
+| Edge band | 10 CSS pixels |
+| Edge pan speed | 620 projected px/s at default scale, diagonals normalized |
+| Frame cap | 50 ms elapsed per frame |
+| Cursor sensitivity | 0.5×–2× cycles, default 1× |
+| Cursor release key | Backquote by default, rebindable in Menu |
+| Double-tap window | 350 ms (towers and control-group centering) |
+| Attack-move cursor priority | 2.5-tile radius around the clicked point, then nearest-to-hero fallback; stable distance then ID tie-break |
+| Basic-attack windup | `min(4, max(1, round(delay * 0.25)))` ticks at 20 Hz |
+| Cast modes | Normal, Quick and Quick + indicator per skill slot; default Normal |
+| Skill/item defaults | Q/W/E/R, 1/2/3/5, U; rebindable per browser |
+| Camera shortcuts | Page Up/Page Down zoom, held Insert/Delete returns to the prior angle |
+| Control groups | Digits 0–9, local per run/area, missing members skipped |
+
+## Still required: native fidelity sign-off
+
+This environment cannot run classic Warcraft III or League of Legends, so the
+following side-by-side measurements are still open. Record game build, layout,
+bindings, camera settings, resolution and frame rate, then compare matching
+gestures with fresh classic worker and Click-to-Move profiles:
+
+- Edge activation distance, crossing time in screen widths, diagonal speed,
+  MMB direction, wheel/Page zoom steps, rotation return behavior and drag
+  threshold.
+- Double-tap window, empty-click behavior, Shift release after building,
+  minimap behavior under Pointer Lock, held-RMB refresh cadence.
+- Attack-move search radius, attack release/next-movement frames and cast
+  cancellation timing with input timestamps and repeated with latency.
+- Browser differences: Escape/Alt-Tab/OS interruption, 50 ms simulation ticks,
+  pointer-lock denial, browser-reserved shortcuts (Ctrl+W/R, F1/F5, F11/F12,
+  Tab, Shift+RMB) and mixed-DPI/multi-monitor seams.
+
+Treat every row above as a tunable hypothesis until those measurements are
+captured.

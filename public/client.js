@@ -48,6 +48,8 @@ const app = {
   enemyId: null,
   menu: null,
   queueModifier: false,
+  subgroupType: null,
+  commandScopeType: null,
   marquee: null,
   localOrder: null,
   onBindingsChanged: null,
@@ -227,7 +229,30 @@ function renderBindings() {
     }
   }
 }
-app.onBindingsChanged = () => { if ($('menu').open) renderBindings() }
+function renderCastModes() {
+  const host = $('castModeRows')
+  if (!host || !cursor) return
+  host.replaceChildren()
+  for (const row of cursor.castModeRows()) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'binding-row'
+    const label = document.createElement('span')
+    label.textContent = 'Skill ' + (row.slot + 1) + ' · ' + row.keyLabel
+    const mode = document.createElement('kbd')
+    mode.textContent = row.modeLabel
+    button.append(label, mode)
+    button.onclick = () => {
+      cursor.cycleCastMode(row.slot)
+      renderCastModes()
+    }
+    host.append(button)
+  }
+}
+app.onBindingsChanged = () => {
+  hud?.refreshKeyLabels?.()
+  if ($('menu').open) { renderBindings(); renderCastModes() }
+}
 function openMenu() {
   if (!app.g) return
   app.keys.clear()
@@ -237,15 +262,18 @@ function openMenu() {
   const overhead = app.g.hero.type !== 'ranger'
   const sensitivity = $('cursorSensitivity'), releaseKey = $('releaseKeyButton')
   const priority = $('cursorPriority'), bindingSettings = $('bindingSettings')
+  const castSettings = $('castSettings')
   sensitivity.hidden = !overhead
   releaseKey.hidden = !overhead
   priority.hidden = !overhead
   bindingSettings.hidden = !overhead
+  castSettings.hidden = !overhead
   if (overhead && cursor) {
     sensitivity.childNodes[0].textContent = 'Cursor sensitivity · ' + cursor.sensitivityLabel()
     releaseKey.childNodes[0].textContent = 'Cursor release key · ' + cursor.releaseKeyLabel()
     priority.childNodes[0].textContent = 'Attack-move priority · ' +
       (cursor.attackMovePriority() ? 'Cursor nearby' : 'Nearest to hero')
+    renderCastModes()
     renderBindings()
   }
   if (!$('menu').open) $('menu').showModal()
@@ -720,7 +748,6 @@ const { draft, drafting, openDraft } = createDraft(app, {
 })
 const itemDrag = createItemDrag({ app, view, send: net.send, toast })
 const hud = createHud(app, { send: net.send, toast, help, draft, drafting, openDraft, togglePing, itemDrag, rangerSkill: slot => camp.castSkill(slot) })
-hud.setupSkillSlots()
 defeat = createDefeat(app, { send: net.send, openMenu })
 cursor = createInput(app, {
   view,
@@ -735,6 +762,7 @@ cursor = createInput(app, {
   fit,
   togglePing,
 })
+hud.setupSkillSlots()
 lobby = createLobby({
   profile,
   onJoin: (runId) => {

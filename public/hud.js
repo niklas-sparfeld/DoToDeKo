@@ -97,11 +97,12 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       const button = document.createElement('button')
       button.id = 'cast' + slot
       button.className = 'cast'
+      const keyLabel = app.bindingLabel?.('hero', 'cast' + slot) ?? key.toUpperCase()
       button.innerHTML =
         '<svg viewBox="0 0 24 24">' +
         skillIcons.bolt +
         '</svg><kbd>' +
-        key.toUpperCase() +
+        keyLabel +
         '</kbd><span class="rank"></span><span class="charge"></span>'
       // Disabled cooldown buttons still support pointer events on the slot.
       wrap.onpointerdown = e => {
@@ -114,6 +115,15 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         if (e.altKey || button.disabled) return
         if (app.g?.hero?.type === 'ranger') {
           rangerSkill?.(slot === 2 ? 1 : 0)
+          return
+        }
+        const h = app.g?.hero
+        const base = h ? skillDef(h, slot) : null
+        if (base?.shape === 'self' && h.i != null) {
+          send('cast', h.i, { a: h.a, b: h.b, slot })
+          app.tool = 'move'
+          hideTip()
+          update()
           return
         }
         if (touchUi() && app.tool === slot) {
@@ -290,7 +300,10 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   for (const kind of ['upgrade', 'sell']) {
     $(kind).onclick = () => {
       if (!app.g || !app.online) return
-      const towers = app.selection.kind === SELECTION.TOWERS ? app.selection.towers : []
+      const allTowers = app.selection.kind === SELECTION.TOWERS ? app.selection.towers : []
+      const towers = app.commandScopeType != null
+        ? allTowers.filter(t => t.type === app.commandScopeType)
+        : allTowers
       if (!towers.length) return
       if (isAct1(app.g) && (!act1Battlefield(app.g) ||
           towers.some((t) => act1OldTower(app.g, t)))) return
@@ -362,9 +375,12 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const inv = Array.isArray(h.inventory) ? h.inventory : []
     if (selectedItem != null && !(Number.isInteger(inv[selectedItem]) && inv[selectedItem] > 0)) selectedItem = null
     const alive = h.active && !h.respawn && !ended()
+    const itemKeys = [0, 1, 2, 3].map(slot =>
+      app.bindingLabel?.('hero', 'item' + slot) ?? ['1', '2', '3', '5'][slot]).join(',')
+    const useKeyLabel = app.bindingLabel?.('hero', 'useItem') ?? 'U'
     const key = JSON.stringify([
       rules.loadouts.items, inv, selectedItem, online, alive, h.type,
-      h.itemCool?.map((n) => n > 0 ? 1 : 0) ?? [],
+      h.itemCool?.map((n) => n > 0 ? 1 : 0) ?? [], itemKeys, useKeyLabel,
     ])
     if (key !== inventoryKey) {
       inventoryKey = key
@@ -378,10 +394,11 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         button.className = 'item-slot' + (entry ? '' : ' empty')
         button.dataset.slot = String(slot)
         button.dataset.key = String(slot + 1)
+        const keyLabel = app.bindingLabel?.('hero', 'item' + slot) ?? ['1', '2', '3', '5'][slot]
         button.setAttribute('aria-pressed', String(selectedItem === slot))
         if (entry) {
           button.style.setProperty('--item-color', itemTint(entry))
-          button.setAttribute('aria-label', `Slot ${slot + 1}: ${entry.name}. ${itemKind(entry)}. Select, or drag to the ground or a nearby hero.`)
+          button.setAttribute('aria-label', `Slot ${slot + 1} (${keyLabel}): ${entry.name}. ${itemKind(entry)}. Select, or drag to the ground or a nearby hero.`)
           const icon = document.createElement('span')
           icon.className = 'item-icon'
           icon.innerHTML = svgWrap(itemIcons[itemIconKey(entry)])
@@ -404,8 +421,12 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
           }
         } else {
           button.disabled = true
-          button.setAttribute('aria-label', `Slot ${slot + 1}: empty.`)
+          button.setAttribute('aria-label', `Slot ${slot + 1} (${keyLabel}): empty.`)
         }
+        const keyBadge = document.createElement('kbd')
+        keyBadge.className = 'item-key'
+        keyBadge.textContent = keyLabel
+        button.append(keyBadge)
         slots.append(button)
         views.push({ button, cool: button.querySelector('.item-cool'), entry })
       }
@@ -422,7 +443,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         use.className = 'item-use'
         use.append(document.createTextNode('Use ' + entry.name + ' '))
         const useKey = document.createElement('kbd')
-        useKey.textContent = 'U'
+        useKey.textContent = useKeyLabel
         use.append(useKey)
         use.disabled = !online || !alive || (kind === 'active' && (h.itemCool?.[selectedItem] ?? 0) > 0)
         use.onclick = useSelectedItem
@@ -611,6 +632,11 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (!ranger && hero && app.selection.kind === SELECTION.WORKER) app.selection = noneSelection()
     const selection = app.selection
     const placed = !ranger && selection.kind === SELECTION.TOWERS ? selection.towers : []
+    const placedTypes = [...new Set(placed.map(t => t.type))]
+    const activeType = placedTypes.includes(app.subgroupType) ? app.subgroupType : placedTypes[0] ?? null
+    const displayed = placedTypes.length > 1 && activeType != null
+      ? placed.filter(t => t.type === activeType)
+      : placed
     const firstPlaced = placed[0]
     const builder = !ranger && !hero && g.hero?.type === -1 && g.hero.active
     const workerSelected = builder && selection.kind === SELECTION.WORKER
@@ -653,13 +679,18 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       $('upgrade').setAttribute('aria-label', 'Upgrade (Q) · ' + price)
       $('sell').disabled = locked || fixed || !online
       $('refund').textContent = locked ? '' : '+' + sale + 'g'
-      renderTowerInfo($('towerInfo'), towerInfo(g, placed), towerIcons)
+      renderTowerInfo($('towerInfo'), towerInfo(g, displayed.length ? displayed : placed), towerIcons)
+      const cycleHint = placedTypes.length > 1 && activeType != null
+        ? 'Subgroup · ' + (rules.towers[activeType]?.name ?? 'Tower') +
+          ' · Tab cycles tower types · Ctrl+Q/R scopes to it'
+        : ''
       $('upgradeHint').textContent = mixedOld
         ? 'Includes a tower guarding an earlier land · management unavailable'
         : old ? ''
         : noBuild ? 'No construction or spending in this land'
         : fixed ? 'Fixed device'
-        : g.gold < cost ? 'Need ' + (cost - g.gold) + ' more gold' : ''
+        : g.gold < cost ? 'Need ' + (cost - g.gold) + ' more gold'
+        : cycleHint
       $('sell').title = fixed ? 'Fixed device'
         : old ? 'Towers in earlier lands stay on guard'
         : 'Sell ' + placed.length + ' for ' + sale + ' gold'
@@ -786,10 +817,13 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     $('buffs').hidden = !effects.length
     if (effects.length) renderStats($('buffs'), effects, { inline: true, compact: true, focusable: false })
     if (ranger) updateRangerSkills(g, h)
-    else if (hero) for (const [slot, key] of [...'QWER'].entries()) {
+    else if (hero) for (const [slot, fallbackKey] of [...'QWER'].entries()) {
+      const key = app.bindingLabel?.('hero', 'cast' + slot) ?? fallbackKey
       const button = $('cast' + slot)
       button.parentElement.hidden = false
       button.removeAttribute('title')
+      const keyBadge = button.querySelector('kbd')
+      if (keyBadge && keyBadge.textContent !== key) keyBadge.textContent = key
       const base = skillDef(h, slot)
       const rank = skillRank(h, slot)
       const maxRank = base.maxRank ?? 4
@@ -838,5 +872,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (tip && !$('tooltip').hidden) paintTip()
   }
 
-  return { setupSkillSlots, refreshCatalog, refreshMenu, select, deselect, selectItem, useItem: useSelectedItem, update }
+  function refreshKeyLabels() {
+    if (app.g) update()
+  }
+
+  return { setupSkillSlots, refreshCatalog, refreshKeyLabels, refreshMenu, select, deselect, selectItem, useItem: useSelectedItem, update }
 }

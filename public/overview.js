@@ -9,7 +9,7 @@ export function createOverview(app, toast) {
   const list = $('rosterList')
   const count = $('rosterCount')
   let lastKey
-  let visible = false, pressed, incoming
+  let visible = false, pressed, incoming, subgroupTab = false
 
   const modalOpen = () => !!document.querySelector('dialog[open]')
   const typing = (el) =>
@@ -48,10 +48,27 @@ export function createOverview(app, toast) {
   $('players').onclick = () => { visible = !visible; update() }
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && visible) return hide()
+    if (!app.g || modalOpen() || typing(document.activeElement)) return
+    const mods = e.ctrlKey || e.altKey || e.metaKey || e.shiftKey
+    // Builder Tab cycles tower subgroups when a mixed tower selection is active.
+    const towers = app.selection?.kind === 'towers' ? app.selection.towers : []
+    if ((e.code === 'Tab' || e.key === 'Tab') && !mods && !app.hero &&
+        new Set(towers.map(t => t.type)).size > 1) {
+      subgroupTab = true
+      return
+    }
+    subgroupTab = false
+    if ((e.code === 'KeyO' || e.key.toLowerCase() === 'o') && !mods) {
+      e.preventDefault()
+      if (e.repeat) return
+      visible = !visible
+      if (visible && document.pointerLockElement) document.exitPointerLock()
+      update()
+      return
+    }
     // Tab is not reserved by the browser when the page handles keydown; OS and
     // browser shortcuts with Ctrl/Alt/Meta (e.g. Alt+Tab, Ctrl+Tab) stay native.
-    if ((e.code !== 'Tab' && e.key !== 'Tab') || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return
-    if (!app.g || modalOpen() || typing(document.activeElement)) return
+    if ((e.code !== 'Tab' && e.key !== 'Tab') || mods) return
     e.preventDefault()
     if (e.repeat) return
     pressed = performance.now()
@@ -61,6 +78,10 @@ export function createOverview(app, toast) {
   }, true)
   document.addEventListener('keyup', (e) => {
     if (e.code !== 'Tab' && e.key !== 'Tab') return
+    if (subgroupTab) {
+      subgroupTab = false
+      return
+    }
     if (!visible) return
     e.preventDefault()
     // A tap pins the dashboard open. Holding Tab still gives a quick glance.
