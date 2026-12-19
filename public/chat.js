@@ -1,3 +1,5 @@
+import { isButtonLike, isEditableTarget } from './keyboard.js'
+
 const $ = id => document.getElementById(id)
 
 export function createChat(app, profile) {
@@ -127,14 +129,14 @@ export function createChat(app, profile) {
         event.preventDefault()
         input.value = ''
         close()
-      } else if (event.key === 'Enter') {
+      } else if (event.key === 'Enter' && !isButtonLike(event.target)) {
         event.preventDefault()
         if (!event.repeat) form.requestSubmit()
       }
       return
     }
-    if (event.key !== 'Enter' || event.isComposing || event.target.matches('input,textarea,select,[contenteditable]') ||
-        $('profile').open) return
+    if (event.key !== 'Enter' || event.isComposing || isEditableTarget(event.target) ||
+        isButtonLike(event.target) || $('profile').open) return
     event.preventDefault()
     event.stopPropagation()
     if (!event.repeat) button.click()

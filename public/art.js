@@ -5,6 +5,8 @@ import {
 import { rules, enemy, skill, range, itemTint, heroStats } from './config.js'
 import { isHidden } from './explore.js'
 import { playerRoute } from './pathing.js'
+import { pointOpen } from './navigation.js'
+import { aimPoint, blastOrigin, circleRay, lineRay } from './attack-ray.js'
 import { aim, ghostBlocked } from './actions.js'
 import { buildTime } from './state.js'
 import { half, pixels, project, pickEnemy, heroPlates } from './camera.js'
@@ -181,15 +183,27 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
           const [a, b] = pointOf(hro)
           let valid =
             spell.shape === 'self' || Math.hypot(location[0] - a, location[1] - b) <= spell.range
+          let center = target
+          let centerHeight = elev(spell.shape === 'self' ? hro.i : hover)
           if (valid && spell.shape === 'dash') {
+            const paths = playerRoute(g, g.towers, sectorEnd(g))
             const landing = fieldCell(location[0], location[1], tw)
-            valid = landing != null && playerRoute(g, g.towers, sectorEnd(g))[landing] >= 0
+            valid = landing != null && paths[landing] >= 0 &&
+              pointOpen(g, paths, location[0], location[1])
+          } else if (valid && spell.shape !== 'self') {
+            const rayHit = circleRay(g, aimPoint(g, hro), location)
+            const origin = blastOrigin(rayHit)
+            center = [origin.a, origin.b]
+            centerHeight = origin.z
           }
-          ring(target, spell.radius, valid ? '#80ffdb66' : '#ff553366', elev(spell.shape === 'self' ? hro.i : hover))
+          ring(center, spell.radius, valid ? '#80ffdb66' : '#ff553366', centerHeight)
         }
         if (beam) {
-          ray(project, beam.from, beam.target, '#5affeb66', spell.radius * half * Math.SQRT2)
-          ray(project, beam.from, beam.target, cream, 1)
+          const trace = lineRay(g, aimPoint(g, hro), beam.dx, beam.dy, spell.range)
+          const from = [trace.from.a, trace.from.b]
+          const to = [trace.end.a, trace.end.b]
+          ray(project, from, to, '#5affeb66', spell.radius * half * Math.SQRT2)
+          ray(project, from, to, cream, 1)
         }
       } else if (hover != null)
         ring(

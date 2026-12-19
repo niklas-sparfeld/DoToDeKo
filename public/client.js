@@ -55,6 +55,7 @@ const app = {
   onBindingsChanged: null,
   suspend: false,
   statsHeld: false,
+  basicStatsPage: 0,
   online: false,
   grid: true,
   pointer: null,
@@ -97,6 +98,7 @@ function resetView() {
   app.marquee = null
   app.localOrder = null
   app.suspend = false
+  app.basicStatsPage = 0
   $('tooltip').hidden = true
   $('inspect').hidden = true
   $('enemyInfo').hidden = true
@@ -766,6 +768,7 @@ cursor = createInput(app, {
   focus,
   fit,
   togglePing,
+  openMenu,
 })
 app.bindingLabel = (role, id) => cursor.bindingLabel(role, id)
 hud.setupSkillSlots()

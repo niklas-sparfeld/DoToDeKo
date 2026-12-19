@@ -38,10 +38,22 @@ not claim measured parity with Warcraft III or League of Legends.
   clicks while a ground miss does nothing. Clicking the worker portrait selects
   and centers the builder; builder `Tab` stays dedicated to tower subgroups
   while `O` pins the stats dashboard for either role. Hero `Space`/`F1` snap immediately
-  on keydown and continue tracking while held; holding `C` reveals detailed
-  current hero stats. `Ctrl+click` sends a caution ping with a diamond marker
-  distinct from the standard alert flag. Rebound keys refresh HUD shortcut
-  badges, skill/item tooltips and guided-tip text immediately.
+  on keydown and continue tracking while held, with a visible center button
+  beside the minimap; holding `C` reveals detailed current hero stats while
+  `Ctrl+C` cycles the HUD basic stat strip between Combat and Vitals.
+  `Ctrl+click` sends a caution ping with a diamond marker distinct from the
+  standard alert flag. Rebound keys refresh HUD shortcut badges, skill/item
+  tooltips and guided-tip text immediately.
+- **League controls completion** — Hero `Tab` is a held glance and `O` or the
+  player count pins the dashboard; releasing unpinned `Tab` hides it. `Esc`
+  closes the highest layer (chat, modal, pinned dashboard, targeting, inspect
+  or selection) before opening the Menu when nothing remains. Context menus
+  are suppressed only on game surfaces, editable fields and keyboard-focused
+  HUD buttons keep native activation/navigation, double-click guards cover
+  purchases, learning and item use, and out-of-range approach casts replace
+  prior intent even while paused before walking into range and revalidating.
+  Cast indicators use the same range, cover and dash-landing checks as
+  execution.
 
 ## Automated checks
 
@@ -57,6 +69,7 @@ Focused coverage added with the implementation:
 | Teammate peek ordering, missing allies, focus priority, ping alerts and base stops | `camera-focus.test.mjs` |
 | Attack target priority | `bindings.test.mjs` |
 | Attack-move, hold, stop, patrol, follow, suspend, tower identity | `controls.test.mjs`, `combat-feel.test.mjs` |
+| Hero basic-stat cycling, held Tab/pinned dashboard, keyboard focus rules and League wiring | `lol-controls.test.mjs` |
 
 Before publishing this pass run `node catalog.mjs`, the full
 `node --test` suite, and the focused balance checks. These client-side
@@ -80,7 +93,8 @@ checks still follow [development.md](../development.md#browser-checks).
 | Skill/item defaults | Q/W/E/R, 1/2/3/5, U; rebindable per browser |
 | Camera shortcuts | Page Up/Page Down zoom, held Insert/Delete returns to the prior angle, Y toggles persistent follow, hero Space/F1 centers while held, hero F2–F5 peeks at live teammates, builder Space cycles recent pings and Backspace cycles keeps |
 | Control groups | Digits 0–9, local per run/area, missing members skipped |
-| Detailed stats | Hero `C` held reveals health, damage, attack interval, move speed, armor and range |
+| Detailed stats | Hero `C` held reveals health, damage, attack interval, move speed, armor and range; `Ctrl+C` cycles basic Combat/Vitals strips |
+| Hero Tab / Esc | Hold `Tab` for a glance; `O` or the player count pins. `Esc` closes the top layer first, then opens the Menu |
 
 ## Deliberately omitted or deferred
 - Idle auto-attack acquisition remains a separate balance decision.

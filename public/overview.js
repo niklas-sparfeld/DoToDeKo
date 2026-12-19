@@ -1,19 +1,35 @@
 import { renderPlayerDashboard, rosterKey, playerName } from './roster.js'
+import { hasKeyboardFocus, isEditableTarget } from './keyboard.js'
 
 const $ = (id) => document.getElementById(id)
 
+export function createOverviewState(initial = {}) {
+  return { pinned: !!initial.pinned, holding: !!initial.holding }
+}
+export function overviewVisible(state) {
+  return !!state?.pinned || !!state?.holding
+}
+export function setOverviewHeld(state, held) {
+  return { pinned: !!state?.pinned, holding: !!held }
+}
+export function toggleOverviewPinned(state) {
+  return { pinned: !state?.pinned, holding: !!state?.holding }
+}
+export function clearOverviewState(state) {
+  return { pinned: false, holding: false }
+}
+
 // Read-only in-battle stats dashboard fed by run.roster from the latest
-// snapshot. Hold Tab for a quick glance; tap Tab or click the player count to pin it.
+// snapshot. Hold Tab for a quick glance as a hero; O or the player count pins it.
 export function createOverview(app, toast) {
   const panel = $('rosterPanel')
   const list = $('rosterList')
   const count = $('rosterCount')
   let lastKey
-  let visible = false, pressed, incoming, subgroupTab = false
+  let state = createOverviewState()
+  let incoming, subgroupTab = false
 
   const modalOpen = () => !!document.querySelector('dialog[open]')
-  const typing = (el) =>
-    !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)
 
   function update() {
     const g = app.g
@@ -23,7 +39,7 @@ export function createOverview(app, toast) {
     if (request && incoming !== request.seat)
       toast(playerName(request) + ' wants to swap roles · Open deployment to respond')
     incoming = request?.seat
-    if (!g || !visible || modalOpen()) {
+    if (!g || !overviewVisible(state) || modalOpen()) {
       panel.hidden = true
       lastKey = undefined
       return
@@ -40,16 +56,28 @@ export function createOverview(app, toast) {
     panel.scrollTop = 0
   }
   function hide() {
-    if (!visible) return
-    visible = false
+    if (!overviewVisible(state)) return
+    state = clearOverviewState(state)
     update()
   }
   $('closeParty').onclick = hide
-  $('players').onclick = () => { visible = !visible; update() }
+  $('players').onclick = () => {
+    state = toggleOverviewPinned(state)
+    update()
+  }
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && visible) return hide()
-    if (!app.g || modalOpen() || typing(document.activeElement)) return
+    const active = document.activeElement
+    if (!app.g || modalOpen() || isEditableTarget(active)) return
+    if (e.key === 'Escape' && overviewVisible(state)) {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      state = clearOverviewState(state)
+      update()
+      return
+    }
     const mods = e.ctrlKey || e.altKey || e.metaKey || e.shiftKey
+    // Keyboard navigation stays native while a focused HUD button has focus.
+    if ((e.code === 'Tab' || e.key === 'Tab') && !mods && hasKeyboardFocus(active)) return
     // Builder Tab belongs to tower subgroups; O pins the stats dashboard.
     if ((e.code === 'Tab' || e.key === 'Tab') && !mods && !app.hero) {
       subgroupTab = true
@@ -59,8 +87,8 @@ export function createOverview(app, toast) {
     if ((e.code === 'KeyO' || e.key.toLowerCase() === 'o') && !mods) {
       e.preventDefault()
       if (e.repeat) return
-      visible = !visible
-      if (visible && document.pointerLockElement) document.exitPointerLock()
+      state = toggleOverviewPinned(state)
+      if (overviewVisible(state) && document.pointerLockElement) document.exitPointerLock()
       update()
       return
     }
@@ -69,9 +97,9 @@ export function createOverview(app, toast) {
     if ((e.code !== 'Tab' && e.key !== 'Tab') || mods) return
     e.preventDefault()
     if (e.repeat) return
-    pressed = performance.now()
-    visible = !visible
-    if (visible && document.pointerLockElement) document.exitPointerLock()
+    if (!app.hero) return
+    state = setOverviewHeld(state, true)
+    if (document.pointerLockElement) document.exitPointerLock()
     update()
   }, true)
   document.addEventListener('keyup', (e) => {
@@ -80,10 +108,11 @@ export function createOverview(app, toast) {
       subgroupTab = false
       return
     }
-    if (!visible) return
+    if (!app.hero || !state.holding) return
     e.preventDefault()
-    // A tap pins the dashboard open. Holding Tab still gives a quick glance.
-    if (performance.now() - pressed > 300) hide()
+    // Releasing a held Tab hides the glance unless O or the player count pinned it.
+    state = setOverviewHeld(state, false)
+    update()
   }, true)
   window.addEventListener('blur', hide)
   document.addEventListener('visibilitychange', () => {

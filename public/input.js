@@ -26,11 +26,13 @@ import {
   createGroups, cycleSubgroup, resolveGroup, storeGroup, towerTypes,
 } from './groups.js'
 import { baseStops, createAlertHistory, resolveFocusTarget, scopeAlerts, trackPingAlerts } from './camera-focus.js'
+import { basicStatPages, nextBasicStatPage, normalizeBasicStatPage } from './hero-stats.js'
+import { hasKeyboardFocus, isEditableTarget } from './keyboard.js'
 
 // Keyboard, pointer and minimap controls. Every action goes through the same
 // server-validated `send` path as the HUD buttons.
 export function createInput(app, api) {
-  const { view, send, update, deselect, selectItem, useItem, toast, focus, fit, togglePing } = api
+  const { view, send, update, deselect, selectItem, useItem, toast, focus, fit, togglePing, openMenu } = api
   const $ = (id) => document.getElementById(id)
   const map = $('map'),
     mini = $('mini'),
@@ -310,6 +312,16 @@ export function createInput(app, api) {
     if (!h || !Number.isFinite(h.a) || !Number.isFinite(h.b)) return
     view.focus(h.a, h.b)
   }
+  function cycleHeroBasicStats() {
+    const g = app.g, h = g?.hero
+    if (!g || !h || ended()) return
+    const pages = basicStatPages(h, g)
+    if (!pages.length) return
+    app.basicStatsPage = nextBasicStatPage(app.basicStatsPage, pages.length)
+    const page = pages[normalizeBasicStatPage(app.basicStatsPage, pages.length)]
+    toast('Basic stats · ' + page.label)
+    update()
+  }
   function selectIdleWorker() {
     const h = app.g?.hero
     if (!h || h.type !== -1 || !h.active || h.respawn) return
@@ -447,7 +459,9 @@ export function createInput(app, api) {
   const miniPointers = new Map()
   let miniDrag = null, miniGesture = null, miniTap = null
   document.onkeydown = (e) => {
-    if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]')) return
+    if (isEditableTarget(e.target)) return
+    if (hasKeyboardFocus(e.target) &&
+        (e.key === ' ' || e.key === 'Enter' || e.key === 'Tab' || e.key.startsWith('Arrow'))) return
     const bcode = eventKeyCode(e)
     if (e.key === 'Shift') app.keys.add('shift')
     const hKey = (e.key.toLowerCase() === 'h' || e.code === 'KeyH') && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey
@@ -533,6 +547,12 @@ export function createInput(app, api) {
     if (hero && heroSlot >= 0 && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault()
       if (!e.repeat) beginHeroCast(heroSlot, bcode, e)
+      return
+    }
+    if (hero && e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey &&
+        matchesBinding(bcode, bindings.hero.stats)) {
+      e.preventDefault()
+      if (!e.repeat) cycleHeroBasicStats()
       return
     }
     if (!hero && (e.ctrlKey || e.altKey) && !e.metaKey &&
@@ -651,7 +671,8 @@ export function createInput(app, api) {
       if (e.repeat) return
       if (k === 'escape') {
         if (cancelPending()) return
-        return deselect()
+        if (app.selection.kind !== SELECTION.NONE || app.enemyId != null) return deselect()
+        return openMenu?.()
       }
       if (heroSlot >= 0) {
         beginHeroCast(heroSlot, bcode, e)
@@ -673,7 +694,7 @@ export function createInput(app, api) {
     if (k === 'escape') {
       if (cancelPending()) return
       if (app.selection.kind !== SELECTION.NONE || app.enemyId != null) return chooseNone()
-      return deselect()
+      return openMenu?.()
     }
     if (app.menu === 'build' && slot >= 0 && slot < 3) {
       $('towers').children[slot]?.click()
@@ -846,6 +867,7 @@ export function createInput(app, api) {
     const now = performance.now()
     const wait = 75 - (now - steer.at)
     if (wait > 0) {
+      clearTimeout(steerTimer)
       steerTimer = setTimeout(flushSteer, wait)
       return
     }
@@ -1971,6 +1993,7 @@ export function createInput(app, api) {
       baseIndex = -1
       alertHistory = createAlertHistory()
     }
+    if (reason === 'role' || reason === 'reset') app.basicStatsPage = 0
     app.subgroupType = null
     app.commandScopeType = null
     app.keys.clear()
@@ -2046,6 +2069,11 @@ export function createInput(app, api) {
       else requestConfine(event)
     })
   }
+  const GAME_SURFACE_SELECTOR = '#map, #mini, #route, #overview, #world, #woods, #camp'
+  document.addEventListener('contextmenu', event => {
+    const target = event.target instanceof Element ? event.target : null
+    if (target?.closest(GAME_SURFACE_SELECTOR)) event.preventDefault()
+  }, true)
 
   function isLocked() {
     return document.pointerLockElement === map
@@ -2170,8 +2198,7 @@ export function createInput(app, api) {
   })
   document.addEventListener('pointerlockerror', () => failConfine('Cursor confinement was not allowed'))
   document.addEventListener('focusin', event => {
-    const target = event.target
-    if (!(target instanceof Element) || !target.matches('input, textarea, select, [contenteditable]')) return
+    if (!isEditableTarget(event.target)) return
     if (c.locked) releaseConfine('text')
     else clearTransient('text')
   })
@@ -2243,6 +2270,13 @@ export function createInput(app, api) {
     update()
   })
   viewLock?.addEventListener('click', () => toggleFollowLock())
+  $('viewCenter')?.addEventListener('click', () => {
+    if (app.hero) focusOwnHero()
+    else if (builderActive()) {
+      if (app.selection.kind !== SELECTION.WORKER) chooseWorker(app.seat)
+      focusOwnWorker()
+    }
+  })
   $('viewStart')?.addEventListener('click', () => focus(sectorStart(app.g) + 15))
   $('viewEnd')?.addEventListener('click', () => focus(sectorEnd(app.g)))
   $('viewFit')?.addEventListener('click', () => fit())

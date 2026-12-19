@@ -91,6 +91,7 @@ test('out-of-range approach casts replace prior intent instead of appending behi
   const g = deployAt(heroWorld('ravine'), 0, 6)
   start(g)
   g.spawned = waveSize(g)
+  g.units = [{ id: 870, type: 'raider', i: START, to: START, p: 0, hp: 100, max: 100, attack: 1, pause: 1e9 }]
   const h = g.party[0]
   assert.equal(act(g, { kind: 'learn', slot: 2 }), undefined)
   assert.equal(act(g, { kind: 'move', i: START + 20 }), undefined)
@@ -99,6 +100,29 @@ test('out-of-range approach casts replace prior intent instead of appending behi
   assert.equal(h.destination, null)
   assert.equal(h.orders.length, 1)
   assert.equal(h.orders[0].kind, 'cast')
+})
+
+test('paused out-of-range approach casts replace prior intent and resume after unpausing', () => {
+  const g = deployAt(heroWorld('ravine'), 0, 6)
+  start(g)
+  g.spawned = waveSize(g)
+  g.units = [{ id: 870, type: 'raider', i: START, to: START, p: 0, hp: 100, max: 100, attack: 1, pause: 1e9 }]
+  const h = g.party[0]
+  assert.equal(act(g, { kind: 'learn', slot: 2 }), undefined)
+  assert.equal(act(g, { kind: 'move', i: START + 20 }), undefined)
+  assert.ok(h.destination)
+  const before = h.a
+  g.paused = true
+  assert.equal(act(g, { kind: 'cast', slot: 2, i: START + 18, a: 18, b: 10, approach: true }), undefined)
+  assert.equal(h.destination, null, 'approach cast replaces the old move even while paused')
+  assert.equal(h.orders.length, 1)
+  assert.equal(h.orders[0].kind, 'cast')
+  assert.equal(h.cool[2], 0, 'paused cast waits')
+  g.paused = false
+  for (let n = 0; n < 300 && h.orders.length; n++) step(g)
+  assert.equal(h.orders.length, 0)
+  assert.ok(h.a > before)
+  assert.ok(h.cool[2] > 0, 'cast resolves once after walking into range')
 })
 
 test('built towers keep stable instance ids across rebuilds and saves', () => {

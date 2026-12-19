@@ -495,13 +495,15 @@ export function act(
       if (error) return error
       if (selfCast && skill(h, slot).shape === 'line') return 'Cannot self-cast'
       const target = [a, b]
-      if (g.paused) return enqueue(h, { kind, i, a, b, slot, self: selfCast })
-      if (queue && (busy(h) || castOutOfRange(h, slot, target, selfCast, g.width)))
-        return enqueue(h, { kind, i, a, b, slot, self: selfCast })
+      // An explicit approach cast always replaces prior intent, including
+      // while paused; the queued order walks into range and revalidates once.
       if (approachCast && castOutOfRange(h, slot, target, selfCast, g.width)) {
         clearOrders(h)
         return enqueue(h, { kind, i, a, b, slot, self: selfCast })
       }
+      if (g.paused) return enqueue(h, { kind, i, a, b, slot, self: selfCast })
+      if (queue && (busy(h) || castOutOfRange(h, slot, target, selfCast, g.width)))
+        return enqueue(h, { kind, i, a, b, slot, self: selfCast })
       return castSkill(g, h, slot, target, selfCast)
     }
     return 'Action unavailable'

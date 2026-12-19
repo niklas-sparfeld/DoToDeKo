@@ -1,5 +1,5 @@
 import {
-  rules, waves, currentWave, waveSize, waveSummary, heroStats, heroAttackDamage, heroAttackSpeed, heroArmor,
+  rules, waves, currentWave, waveSize, waveSummary, heroStats, heroAttackDamage, heroArmor,
   skill, skillDef, skillRank, skillRankLevel, levelOf, xpForLevel, xpScale, expectedLevel, laneGoldScale,
   heroSpeed, attackTiming,
   itemKind, itemTint, INVENTORY_SIZE,
@@ -10,7 +10,8 @@ import { towerDescription, skillLabel, skillInfo, towerCard, itemStats, itemCard
 import { towerInfo, renderTowerInfo } from './towerInfo.js'
 import { enemyInfo, renderEnemyInfo } from './enemyInfo.js'
 import { skillIcons, towerIcons, itemIcons, skillIconKey, itemIconKey, svgWrap } from './icons.js'
-import { renderStats, renderTip, statGrid, statIconMarkup } from './statView.js'
+import { renderStats, renderTip, statGrid, statChip, statIconMarkup } from './statView.js'
+import { basicStatPages, normalizeBasicStatPage } from './hero-stats.js'
 import { towerTotals } from './actions.js'
 import { buildingCap, builtBuilds } from './state.js'
 import { isAct1, act1Battlefield, act1TeamUsage, act1OldTower } from './act1.js'
@@ -42,6 +43,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   }
   let tip = null, tipPinned = false
   let selectedItem = null
+  let lastLearn = { key: '', at: 0 }
+  let lastUse = { key: '', at: 0 }
+  let lastSelfCast = { key: '', at: 0 }
   let inventoryKey = ''
   let inventoryViews = []
   let inventoryHeroKey = ''
@@ -143,6 +147,10 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         const h = app.g?.hero
         const base = h ? skillDef(h, slot) : null
         if (base?.shape === 'self' && h.i != null) {
+          const now = performance.now()
+          const key = String(h.player ?? 0) + ':' + slot
+          if (lastSelfCast.key === key && now - lastSelfCast.at < 300) return
+          lastSelfCast = { key, at: now }
           send('cast', h.i, { a: h.a, b: h.b, slot })
           app.tool = 'move'
           hideTip()
@@ -170,7 +178,13 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       learn.className = 'learn'
       learn.hidden = true
       learn.textContent = '+'
-      learn.onclick = () => send('learn', null, { slot })
+      learn.onclick = () => {
+        const now = performance.now()
+        const key = String(app.g?.hero?.player ?? 0) + ':' + slot
+        if (lastLearn.key === key && now - lastLearn.at < 350) return
+        lastLearn = { key, at: now }
+        send('learn', null, { slot })
+      }
       wrap.append(button, learn)
       $('tools').append(wrap)
     }
@@ -375,6 +389,10 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const kind = itemKind(entry)
     if (kind === 'passive') return toast('This item is passive')
     if (kind === 'active' && (h.itemCool?.[slot] ?? 0) > 0) return toast('Item on cooldown')
+    const now = performance.now()
+    const key = String(h.player ?? 0) + ':' + slot + ':' + h.inventory?.[slot]
+    if (lastUse.key === key && now - lastUse.at < 300) return
+    lastUse = { key, at: now }
     selectedItem = slot
     send('useItem', null, { slot })
   }
@@ -626,6 +644,24 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       : 'Freeze the countdown and combat for everyone.'
   }
 
+  function renderBasicStats(h, g) {
+    const host = $('combatStats')
+    if (!host) return
+    const pages = basicStatPages(g, h)
+    if (!pages.length) return
+    const index = normalizeBasicStatPage(app.basicStatsPage, pages.length)
+    app.basicStatsPage = index
+    const page = pages[index]
+    const key = JSON.stringify([index, page.stats])
+    if (host.dataset.basicKey !== key) {
+      host.dataset.basicKey = key
+      host.replaceChildren(...page.stats.map(stat => statChip(stat, { focusable: false })))
+    }
+    const keyLabel = app.bindingLabel?.('hero', 'stats') ?? 'C'
+    host.setAttribute('aria-label', 'Hero combat stats · ' + page.label + ' · Ctrl+' + keyLabel + ' cycles basic stats')
+    host.title = 'Basic stats · ' + page.label + ' · Hold ' + keyLabel + ' for detailed stats · Ctrl+' + keyLabel + ' cycles basics'
+  }
+
   function refreshShortcutLabels() {
     const label = (role, id, fallback) => app.bindingLabel?.(role, id) ?? fallback
     const setKey = (id, role, bindingId, fallback, text, queue = false) => {
@@ -673,6 +709,16 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       if (badge) badge.textContent = key
       ping.setAttribute('aria-keyshortcuts', key + ' Alt+F')
     }
+    const center = $('viewCenter')
+    if (center) {
+      const key = label('hero', 'center', 'F1')
+      const text = 'Center on hero (' + key + ' or Space)'
+      center.title = text
+      center.setAttribute('aria-label', text)
+      center.setAttribute('aria-keyshortcuts', key + ' Space')
+    }
+    const players = $('players')
+    if (players) players.title = 'O toggles stats · hold Tab as a hero'
   }
 
   function update() {
@@ -731,6 +777,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     $('selection').hidden = ranger || !placed.length
     $('actions').hidden = ranger || !placed.length || noBuild || (old && !mixedOld)
     $('viewControls').hidden = ranger
+    const viewCenter = $('viewCenter')
+    if (viewCenter) viewCenter.hidden = !hero
     $('objectives').hidden = !ranger
     $('fullscreen').hidden = false
     $('confineCursor').hidden = ranger
@@ -844,22 +892,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     $('combatStats').hidden = !showCombat
     if (showCombat) {
       const stats = heroStats(h)
-      const magic = (stats.magic ?? 0) > (stats.attack ?? 0)
       const damage = heroAttackDamage(h)
-      const speed = heroAttackSpeed(h, g)
       const armor = heroArmor(h)
-      $('damageIcon').innerHTML = statIconMarkup(magic ? 'magic' : 'attack')
-      $('damageStat').title = magic
-        ? 'Magic damage per hit — reduced by resistance'
-        : 'Physical damage per hit — reduced by armor'
-      $('damageStat').setAttribute('aria-label', (magic ? 'Magic' : 'Physical') + ' damage ' + damage)
-      $('attackDamage').textContent = damage
-      $('attackSpeed').textContent = speed.toFixed(2) + '/s'
-      $('speedStat').setAttribute('aria-label', 'Attack speed ' + speed.toFixed(2) + ' per second')
-      $('attackRange').textContent = stats.range
-      $('rangeStat').setAttribute('aria-label', 'Attack range ' + stats.range + ' tiles')
-      $('attackArmor').textContent = armor + '%'
-      $('armorStat').setAttribute('aria-label', 'Armor ' + armor + '%')
+      renderBasicStats(h, g)
       const advanced = $('heroAdvancedStats')
       if (advanced) {
         advanced.hidden = !app.statsHeld

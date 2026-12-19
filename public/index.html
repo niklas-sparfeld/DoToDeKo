@@ -3,10 +3,6 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Bramblewatch</title>
-  <script>
-    // Capture across the whole game, including overlays, before the client loads.
-    window.addEventListener('contextmenu', event => event.preventDefault(), true)
-  </script>
   <link rel="icon" href="data:," />
   <!-- Preserve cascade order. Responsive overrides load last. -->
   <link rel="stylesheet" href="/style.css" />
@@ -39,7 +35,7 @@
         <span id="treasury" title="Shared gold"><b class="coin"></b><em id="gold">80</em><small>gold</small></span>
         <span id="builds" title="Personal building slots used" hidden><svg class="slot-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="2"/></svg><em id="charges">0/10</em><small>buildings</small></span>
       </div>
-      <small id="players" title="Tab or O · Player stats dashboard">Connecting…</small>
+      <small id="players" title="O toggles stats · hold Tab as a hero">Connecting…</small>
     </div>
     <div class="panel wave">
       <div><strong id="phase">Planning</strong><small id="count">Waiting for wave</small></div>
@@ -117,12 +113,7 @@
           <i id="respawnHudFill"></i>
         </div>
       </div>
-      <div class="vitals-stats" id="combatStats" hidden aria-label="Hero combat stats" title="Hold C for detailed stats">
-        <span id="damageStat" class="stat-chip" role="img" title="Physical damage per hit — reduced by armor"><span class="stat-icon" id="damageIcon"></span><b id="attackDamage">0</b></span>
-        <span id="speedStat" class="stat-chip" role="img" title="Attacks per second"><span class="stat-icon" id="speedIcon"></span><b id="attackSpeed">0/s</b></span>
-        <span id="rangeStat" class="stat-chip" role="img" title="Attack range in tiles"><span class="stat-icon" id="rangeIcon"></span><b id="attackRange">0</b></span>
-        <span id="armorStat" class="stat-chip" role="img" title="Physical damage reduction"><span class="stat-icon" id="armorIcon"></span><b id="attackArmor">0%</b></span>
-      </div>
+      <div class="vitals-stats" id="combatStats" hidden aria-label="Hero combat stats" title="Hold C for detailed stats · Ctrl+C cycles basic stats"></div>
       <div class="vitals-stats advanced-stats" id="heroAdvancedStats" hidden aria-label="Detailed hero stats"></div>
       <div class="buffs" id="buffs" hidden></div>
     </div>
@@ -212,6 +203,7 @@
         <button id="viewStart" type="button" title="Look toward the sector entrance" aria-label="Look toward the sector entrance">‹</button>
         <button id="viewFit" type="button" title="Fit the whole map" aria-label="Fit the whole map">⤢</button>
         <button id="viewEnd" type="button" title="Look toward the keep" aria-label="Look toward the keep">›</button>
+        <button id="viewCenter" type="button" hidden title="Center on hero (F1 or Space)" aria-label="Center on hero (F1 or Space)" aria-keyshortcuts="F1 Space">⌖</button>
         <button id="viewLock" type="button" title="Follow your character (Y)" aria-label="Follow your character" aria-pressed="false">◎</button>
         <button id="viewZoomOut" type="button" title="Zoom out" aria-label="Zoom out">−</button>
         <button id="viewZoomIn" type="button" title="Zoom in" aria-label="Zoom in">+</button>
@@ -234,7 +226,7 @@
     <p>
       In a new Journey deploy as a builder and click the gold ruin marker to copy plans. Open the journal from its header button or the Menu. Heroes join on the Sunken Road. Against ordinary defense waves they deal 10% damage. Use stuns, slows and pulls to keep enemies in tower range. Open deployment with the role button to choose another role; the dialog closes from its button or H without changing anything.
       Choosing a different character during planning switches immediately; during combat it kills your current character and starts the five-second respawn countdown once the new character is selected.
-      Right-click moves or attacks when the builder is selected; heroes always obey their own commands. Click an enemy to inspect its current and maximum health, armor type, resistances and avatar. Heroes hold Space or F1 to center. Press O or click the player count to pin the read-only player stats dashboard: who is playing which character, who is alive or respawning, team tower use and queued reservations in new Journeys (or personal tower slots in older games), carried items and kills. Heroes can also tap or hold Tab for a quick look; builder Tab cycles tower subgroups. On the deployment screen, the left column manages party slots, online players, AI companions and swap requests; the right column shows the characters available or unavailable to you. Waves and sieges start automatically when the countdown ends; press Start next wave now to begin early. Countdowns keep running while deployment or journal windows are open; only Pause in the Menu stops the game.
+      Right-click moves or attacks when the builder is selected; heroes always obey their own commands. Click an enemy to inspect its current and maximum health, armor type, resistances and avatar. Heroes hold Space or F1 to center or click the center button beside the minimap. Press O or click the player count to pin the read-only player stats dashboard: who is playing which character, who is alive or respawning, team tower use and queued reservations in new Journeys (or personal tower slots in older games), carried items and kills. Heroes can hold Tab for a quick look; builder Tab cycles tower subgroups. On the deployment screen, the left column manages party slots, online players, AI companions and swap requests; the right column shows the characters available or unavailable to you. Waves and sieges start automatically when the countdown ends; press Start next wave now to begin early. Countdowns keep running while deployment or journal windows are open; only Pause in the Menu stops the game.
       Defend the Ravine from the ridges for four waves, then build a maze in Mosswood Pass and defend the Old Foundry. Copy plans in each to unlock upgrades.
       On the Sunken Road, escort teal creeps past the red towers. Break the towers in order, then destroy
       the red nexus to advance. Enemy deaths there grant shared gold; each siege pays full bounty up to a budget, then extra bounty is scaled down.
@@ -262,7 +254,7 @@
       Every defense blocks raiders. Players can cross Ember runes. Watchtowers and Spires block everyone.
     </p>
     <p>
-      Open deployment with the role button and choose a new role; its close button or H closes it without changing anything. During combat, choosing a different character kills your current character and starts the five-second respawn countdown. Right-click ground to move or steer while held, a friendly to follow, or an enemy to chase and keep attacking it. Basic attacks wind up before release; moving before release cancels the hit, while moving after release keeps the damage and next attack time. Press A or X, then click an enemy or ground to attack or attack-move; Shift+right-click or the rebindable one-step key (T by default) attack-moves immediately. The rebindable attack-only key (V by default) accepts only enemy clicks and does nothing on a ground miss. Rebind keys and choose attack-move target priority in the Menu. Press S to stop and hold J to suspend orders. Tap or hold Space or F1 to snap to or center on your hero, toggle persistent follow with Y or the camera lock button, and hold F2–F5 to peek at live teammates in scoreboard order. Alt+click the field or minimap to quick-ping an alert, and Ctrl+click to send a caution ping. Press Q, W, E or R or choose a skill icon, then click the map to cast. The Menu sets each skill's cast mode: Normal aims, Quick casts on press, and Quick + indicator previews while held before committing on release; self-only skills fire immediately. Escape or right-click cancels targeting. Shift+Q/W/E/R quick casts at the cursor, replacing prior intent and walking into range when needed; Alt+Q/W/E/R self-casts when possible. Hold C to reveal detailed current stats such as health, attack interval and move speed. Skill and item keys are rebindable from the Menu. Use the camera buttons beside the minimap to jump, fit, zoom, toggle the grid and clear selection; Page Up/Page Down also zoom and holding Insert/Delete rotates temporarily.
+      Open deployment with the role button and choose a new role; its close button or H closes it without changing anything. During combat, choosing a different character kills your current character and starts the five-second respawn countdown. Right-click ground to move or steer while held, a friendly to follow, or an enemy to chase and keep attacking it. Basic attacks wind up before release; moving before release cancels the hit, while moving after release keeps the damage and next attack time. Press A or X, then click an enemy or ground to attack or attack-move; Shift+right-click or the rebindable one-step key (T by default) attack-moves immediately. The rebindable attack-only key (V by default) accepts only enemy clicks and does nothing on a ground miss. Rebind keys and choose attack-move target priority in the Menu. Press S to stop and suppress automatic acquisition until a new order; hold J to suspend orders. Tap or hold Space or F1, or click the center button beside the minimap, to snap to or center on your hero; toggle persistent follow with Y or the camera lock button, and hold F2–F5 to peek at live teammates in scoreboard order. Alt+click the field or minimap to quick-ping an alert, and Ctrl+click to send a caution ping. Press Q, W, E or R or choose a skill icon, then click the map to cast. The Menu sets each skill's cast mode: Normal aims, Quick casts on press, and Quick + indicator previews while held before committing on release; self-only skills fire immediately. Escape or right-click cancels targeting. Shift+Q/W/E/R quick casts at the cursor, replacing prior intent and walking into range when needed; Alt+Q/W/E/R self-casts when possible. Hold C to reveal detailed current stats such as health, attack interval and move speed; Ctrl+C cycles the basic stat strip. Skill and item keys are rebindable from the Menu. Escape cancels targeting and closes the top overlay first, or opens the Menu when nothing else is open. Use the camera buttons beside the minimap to jump, fit, zoom, toggle the grid and clear selection; Page Up/Page Down also zoom and holding Insert/Delete rotates temporarily.
       Each hero has a distinct kit: Rowan slows, vaults, snares and storms arrows; Vela pulls, blinks behind a shield, hexes and collapses stars;
       Bram hooks, shields nearby allies, leaps and shatters the ground. Stuns halt enemies and interrupt Rook's casts and recalls, pulls drag
       enemies toward the effect, hexes amplify damage taken and shields absorb it. Hover any skill to read its effects.
