@@ -38,7 +38,7 @@ export const introScenes = [
       { file: 'sfx-wind.mp3', start: 0, end: 10.043, gain: 0.22, loop: true },
     ],
     events: [
-      { file: 'sfx-bell.mp3', at: 0.2, gain: 0.4 },
+      { file: 'sfx-glass.mp3', at: 8.67, gain: 0.36 },
     ],
   },
   {
@@ -57,9 +57,6 @@ export const introScenes = [
     ambience: [
       { file: 'sfx-wind.mp3', start: 0, end: 17.015, gain: 0.2, loop: true },
       { file: 'sfx-fire.mp3', start: 0.8, end: 17.015, gain: 0.12, loop: true },
-    ],
-    events: [
-      { file: 'sfx-horn.mp3', at: 0.25, gain: 0.26 },
     ],
   },
   {
@@ -80,9 +77,6 @@ export const introScenes = [
     ambience: [
       { file: 'sfx-wind.mp3', start: 0, end: 20.872, gain: 0.12, loop: true },
       { file: 'sfx-fire.mp3', start: 0.1, end: 20.872, gain: 0.3, loop: true },
-    ],
-    events: [
-      { file: 'sfx-ink.mp3', at: 4.95, gain: 0.42 },
     ],
   },
 ]
@@ -131,9 +125,6 @@ export const endingScenes = [
       { file: 'sfx-wind.mp3', start: 0, end: 17.25, gain: 0.13, loop: true },
       { file: 'sfx-fire.mp3', start: 0.1, end: 17.25, gain: 0.3, loop: true },
     ],
-    events: [
-      { file: 'sfx-magic.mp3', at: 5.9, gain: 0.3 },
-    ],
   },
   {
     id: 'camp',
@@ -156,7 +147,6 @@ export const endingScenes = [
       { file: 'sfx-fire.mp3', start: 0.4, end: 29.551, gain: 0.28, loop: true },
     ],
     events: [
-      { file: 'sfx-ignite.mp3', at: 0.35, gain: 0.4 },
       { file: 'sfx-bell.mp3', at: 25.751, gain: 0.3 },
     ],
   },

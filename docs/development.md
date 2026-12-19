@@ -107,3 +107,20 @@ Use an isolated loopback server for debugging. Check desktop and narrow
 layouts, including touch controls for input changes. For multiplayer changes
 open two tabs in one run, build from both, check shared gold, select the same
 tower, upgrade and sell, start, exercise H and P handoffs, disconnect and replay.
+
+## Story narration
+
+The browser mixes separate MP3s on the scene timeline. Only authors changing
+dialogue need the optional renderer. Download `kokoro-v1.0.onnx` and
+`voices-v1.0.bin` from the [Kokoro ONNX release](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0)
+to a directory outside the checkout. Edit the caption in `public/intro.js`,
+then render the changed lines by filename from the repository root.
+
+```sh
+mise x node@24.20.0 uv@0.12.24 ffmpeg@8.1.2 -- uv run tools/story-voice.py ~/kokoro /tmp/story voice-1-1.mp3
+```
+
+Listen before copying the MP3 into `public/audio/intro/`. Use the printed
+duration (including 50 ms padding) to update the line. Shift later starts,
+effects, title and scene end as needed, including ambience end times.
+Run the intro tests and replay the scene to check pacing.
