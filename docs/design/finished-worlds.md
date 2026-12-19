@@ -1,44 +1,58 @@
-# What happens to a finished world?
+# Different economies for different Acts
 
-Design proposal for Journey. No rules changed. Assumes Act I runs from the Ravine through the return to Timberwatch after The Blind End. If the first visit to Timberwatch ends the act, the same opening recommendation stands.
+Future design sketches. [Campaign structure](acts.md) explains how roads leave Camp. [Act I](act-i-economy.md) establishes the first rule players learn. Its evidence is [below](#what-the-opening-experiment-showed). None of the later road assignments is committed.
 
-## Act I — leave the watchfires burning
+## What should the player be thinking about?
 
-A party should be able to spend its last ten gold saving a bend, then be glad to see that Watchtower on the way home. Today it can sell the tower in the next planning phase for all ten gold and a slot. Another builder can make that decision for everyone. Even a player who never needs the money has a reason to dismantle the road.
+A tower can stay on the map, continue to fight and retain resale value. Decide each separately. In Act I the tower stays, its watch ends for gameplay purposes and its gold belongs to that land. Elsewhere, change the answer if it creates a decision worth facing more than once.
 
-**Give each battlefield its own shared construction budget. Leave the defenses in the world.** The expedition takes the plans, the knowledge of how to use them, its heroes, gear, discoveries and remaining hearts. The people holding the road keep the towers and supplies. Let players see their actual layouts and inspect who built them. Light the watchfires along the overview as the party advances. That answers the opening journal's memory of all the lights going out.
-
-- Show the rule before the first purchase. “Gold is for this land. Your towers stay here. Mosswood supplies 120 gold.” At reveal show the previous layout, then the new allowance. No cleanup prompt or extra currency.
-- Within a land keep today's shared spending, planning refunds and combat penalties. On departure lock that land's purchases and unspent balance together. No sale, upgrade, new construction or slot charge back there. A sale just before departure changes nothing about the next budget. A percentage refund on standing towers would reward selling first.
-- Keep old towers visible and the road traversable. Exclude them from the next battle, including shots across the boundary. Check for blocked exploration paths and shots through old structures. Preserve fixed devices and lane structures separately. Apply the transition once before saving the reveal checkpoint. Retries restore that opening, including any bonus, without paying twice.
-- Keep trail coins useful even on a late visit. Award them to the active treasury, with finds during a non-spending encounter held for the next funded land. Apply Prospector bonuses after setting the allowance. Preview this exception and test late finds before changing cache rewards. Avoid making a hidden cache necessary to win.
-- Accept that players may spend every last coin before leaving. Watch for pointless building after victory and for a final wave whose bounty buys nothing. Close construction on completion. If the last payout feels hollow, move that income earlier or replace the payout with a celebration of the completed defense. Avoid paying for the number or value of towers left.
-
-### Where to start testing
-
-| Land | Opening proposal | What the party should get to decide |
-| --- | --- | --- |
-| Ravine | Keep 80 gold and 20 party slots | Eight Watchtowers or five Embers, or a mix |
-| Mosswood | Try 120 and 20 local slots | Five level II Spires cost 120. How much coverage is worth trading for height? |
-| Foundry | Try 160 and 20 local slots | Four level III Spires cost 152. Which bends deserve reinforcement? |
-| Sunken Road | Try 60 and two usable slots for the two pads | Two level II Spires leave 12 for two repairs. Test access when only one person builds. |
-| Timberwatch | Suspend construction and spending | Focus on flags. Neither the length of the siege nor the ticket fight finances Rime Cut. |
-| Rime Cut through Blind End | Price each defense independently. Start tests at the existing 60 floor and compare with 160. Give Ferry Bell its siege pads. | Check Frost plus Ember, barricades, ferry escort, shutters and the final ring separately. Keep the same budget through all stages of one site. |
-
-Keep the party total independent of the number of seats initially. Share local slots among active builders so a hero taking a seat cannot strand half the allowance. Never remove towers when roles change. Test contention and griefing. The current zero **increments** on siege worlds cannot become zero local limits. Preserve legacy saves and Endless rules. Try the opening on a versioned test route before touching the rest.
-
-## Other acts can make different promises
-
-Choose together where a leak ends, what stays active, what travels and what limits growth. Tell the party at the act entrance, before it spends. Surprise players with the next road's premise and give them a chance to plan around it.
-
-| Act premise | Defense and economy | A decision worth making | Main risk and safeguard |
+| Premise | What still fights? | What crosses the boundary? | What becomes scarce? |
 | --- | --- | --- | --- |
-| Hold one keep | Two or three connected TD lands, one keep, all lines active. Local slots, a shared purse and limited reinforcements each reveal. | Upgrade a proven bend or stop the new threat early? | Long cleanup and weak checkpoints. Limit the route, guarantee a viable frontline grant and measure where kills happen. |
-| Evacuate a valley | Only the current stand fights. Automatically pack a fixed kit between stops. Bring one chosen veteran tower with its upgrades. Leave the rest as garrisons. | Which tower earns the wagon space on the next terrain? | Always taking the most expensive tower. Preview terrain, restrict resale and offer a viable default kit. |
-| Defend a district | A few persistent sites, one announced counterattack at a time. Site budgets stay local. One mobile reserve and free planning refits at the threatened site. | Send the hero back or trust the old maze? | Busywork and surprise losses. Give warning, quick travel and a recovery path. |
-| Restore a supply road | Old defenses retire. Each secured site offers one bounded service such as a repair or a scout reveal for the next battle. Fresh local gold. | Which support will help this particular plan? | Farming and compounding leads. One service active, independent of tower spend, no recurring gold per tower. |
+| Act I · Restore the watch | The current battlefield | Plans, heroes and discoveries | Useful positions and time on this map |
+| Hold one keep | Every line along the road | One treasury, with guaranteed reinforcements | Attention across a long defense |
+| Evacuate the valley | The current stand | A standard kit and one veteran tower | Wagon space |
+| Defend a district | The district under attack | A mobile reserve | Time to react and refit |
+| Restore a supply road | The current battlefield | One selected service | Access to the right kind of help |
 
-The [one-keep draft](keep-in-world-1.md) is strongest on a deliberately short road. Act I changes what victory means. A runner can reach a shutter, a nexus can fall and a flag can turn red. A kill three worlds later cannot undo any of those events cleanly. Save the long fallback for an act where every leak means the same thing.
+## Hold one keep · a mountain pass
+
+*“If they get past the ridge, the bridge still stands. If they get past the bridge, they reach the refuge.”*
+
+Try the [original keep proposal](keep-in-world-1.md) on two connected defenses, then a third. Raiders walk through earlier lines and only the refuge loses hearts. Leave existing towers active. Give each pass its own slots, let the party spend shared gold anywhere and guarantee enough new funds to start a line on arrival. Allow planning refits within each pass. Keep heroes close to the front on respawn.
+
+A player can reinforce the bridge that catches runners or build at the ridge where a hero can hold a group. Record the share of damage dealt at each line, how long the last leak takes to resolve and whether a weak first build makes a later retry hopeless. Reject the design if the best tactic is to ignore the newest pass. Recheck the older draft's numbers against the current catalog.
+
+## Evacuate the valley · a Reed Beds possibility
+
+*“The ferryman can take one tower on the next crossing. Look at the far bank before you load it.”*
+
+Preview the next terrain and wave. Give the party a fresh basic kit at each stop and one movable upgraded tower. The rest remain with the rear guard. Keep the veteran in a dedicated placement slot, freely repositionable in planning with no cash payout. Let the party exchange it for a local tower at the next crossing. Show an affordable default if nothing survives.
+
+Try a tight landing followed by a long straight causeway. Does a party ever trade a costly Ember for a cheaper Spire? If everyone takes the highest resale equivalent, strengthen the terrain differences before adding wagon rules. Ensure a teammate cannot silently scrap the chosen tower.
+
+## Defend a district · a Glasswright’s Row possibility
+
+*“They’re coming back to the glassworks. The watch there can hold until the second bell.”*
+
+Keep two persistent neighborhoods, each with its own gold, towers and free planning refits. Announce one threatened street in advance. Let the party send a single mobile reserve or travel there with a hero. Offer fast travel and a safe planning interval. A missed defense should create a recoverable repair objective.
+
+Try the same alert after a strong and a weak first defense. Measure time spent travelling and how often players change their response. Drop repeat attacks if the party simply repeats its last build or has to babysit both streets.
+
+## Restore a supply road · an underground expedition
+
+*“The lift has room for the surveyors or the repair crew. Which do you need below?”*
+
+Keep local construction budgets. A secured site retires its towers and makes one service available. At each descent choose one service for the next engagement. Surveyors reveal the next shaft before placement. A repair crew restores a damaged gate once. Reoffer the choice on the next descent. Never multiply income by tower count or tower value.
+
+Test whether the chosen service changes placement or only saves clicks. Make the basic fight survivable with either choice. Verify that replaying a site cannot stack services or duplicate rewards.
+
+## Rules for introducing a different economy
+
+Reveal the surprise at Camp and demonstrate it during the first planning phase. Show where a leak ends, who owns a finished tower, what moves and what the next stop guarantees. Keep the promise through the Act.
+
+Try the smallest two-world version first. Compare cautious parties, parties spending every coin and parties selling everything immediately before departure. If liquidation is always best, remove the incentive before adding a bulk sell button. If a rich party can ignore the next map, constrain the resource the premise is about. Record the starting state on retry and test a change of party size.
+
+Do not build a generic economy framework ahead of a second playable case.
 
 ## What the opening experiment showed
 

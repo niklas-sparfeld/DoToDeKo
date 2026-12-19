@@ -3,7 +3,9 @@
 ## Research and proposals
 
 - [Tower defense competitor research](tower-defense-research.md) compares 27 games and collects ideas from whole campaigns to individual UI details. Start with the [playtest priorities](tower-defense-research.md#playtest-priorities) for a shortlist.
-- [Finished worlds and Act I](finished-worlds.md) compares tower and gold rules by act and reports an opening budget experiment.
+- [Chapters, Acts and Camp](acts.md) defines the first boss boundary and sketches how independent roads fit into larger stories.
+- [Act I implementation handoff](act-i-economy.md) specifies local gold, garrisons, team slots, save compatibility and verification.
+- [Economies for future Acts](finished-worlds.md) compares four later expeditions and preserves the opening budget experiment.
 - [Keep in world 1 and resource abundance](keep-in-world-1.md) explores carrying leaks back through earlier defenses and balancing the growing economy.
 - [Watch trades](watch-trades.md) explores how builders could cooperate on a maze while keeping ordinary plans available to everyone.
 
