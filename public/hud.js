@@ -10,7 +10,7 @@ import { towerDescription, skillLabel, skillInfo, towerCard, itemStats, itemCard
 import { towerInfo, renderTowerInfo } from './towerInfo.js'
 import { enemyInfo, renderEnemyInfo } from './enemyInfo.js'
 import { skillIcons, towerIcons, itemIcons, skillIconKey, itemIconKey, svgWrap } from './icons.js'
-import { renderStats, renderTip, statGrid, statChip, statIconMarkup } from './statView.js'
+import { renderStats, renderTip, statGrid, statChip } from './statView.js'
 import { basicStatPages, normalizeBasicStatPage } from './hero-stats.js'
 import { towerTotals } from './actions.js'
 import { buildingCap, builtBuilds } from './state.js'
@@ -94,9 +94,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   function showTip(next) {
     tip = next
     if (!tipPinned) paintTip(true)
-  }
-  for (const [id, name] of [['speedIcon', 'delay'], ['rangeIcon', 'range'], ['armorIcon', 'armor']]) {
-    $(id).innerHTML = statIconMarkup(name)
   }
 
   function setupSkillSlots() {

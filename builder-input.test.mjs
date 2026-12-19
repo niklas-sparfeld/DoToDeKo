@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createHud } from './public/hud.js'
 import { fresh, START } from './public/game.js'
 import { act } from './tests/helpers.mjs'
 import { createInput } from './public/input.js'
@@ -8,18 +10,20 @@ import { workerSelection } from './public/selection.js'
 // Exercise the actual dispatchers together. Pure group and queue helpers
 // cannot catch shortcuts intercepted earlier in the event path.
 function controls(t) {
+  const html = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8')
   const elements = new Map()
   class Element extends EventTarget {
     setAttribute() {}
     getBoundingClientRect() { return { left: 0, top: 0, width: 800, height: 600 } }
   }
   function get(id) {
+    if (!html.includes(`id="${id}"`)) return null
     if (!elements.has(id)) elements.set(id, Object.assign(new Element(), { id }))
     return elements.get(id)
   }
   const map = get('map')
   const document = Object.assign(new EventTarget(), {
-    getElementById: get, querySelector: () => get('dialog'), elementFromPoint: () => map,
+    getElementById: get, querySelector: () => get('help'), elementFromPoint: () => map,
   })
   const window = new EventTarget()
   for (const [key, value] of Object.entries({ document, window, Element, HTMLElement: Element, localStorage: { getItem: () => null } })) {
@@ -41,9 +45,9 @@ function controls(t) {
     surfacePoint: (x, y) => [x / 20, y / 20],
     move(a, b) { this.a = a; this.b = b },
   }
-  const input = createInput(app, {
-    view, update() {}, toast() {}, manageTowers: (...args) => calls.push(args), send: (...args) => calls.push(args),
-  })
+  const send = (...args) => calls.push(args)
+  const { manageTowers } = createHud(app, { send })
+  const input = createInput(app, { view, update() {}, toast() {}, manageTowers, send })
   function press(key, ctrlKey = false) {
     const code = /^\d$/.test(key) ? 'Digit' + key : key.length === 1 ? 'Key' + key.toUpperCase() : key
     document.onkeydown({ key, code, ctrlKey, preventDefault() {} })
@@ -72,7 +76,8 @@ test('builder Ctrl-click gathers towers, Ctrl+digit stores and Ctrl+Q/R scope to
   press('Tab')
   press('q', true)
   press('r', true)
-  assert.deepEqual(calls, [['upgrade', 1], ['sell', 1]])
+  const selection = [[START + 12, 1, 0]]
+  assert.deepEqual(calls, [['upgrade', null, { selection }], ['sell', null, { selection }]])
   click(320, { ctrlKey: true })
   assert.equal(calls.at(-1)[2].pingKind, 'caution')
 })
