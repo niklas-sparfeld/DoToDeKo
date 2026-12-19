@@ -1,9 +1,67 @@
 import { isHidden } from './explore.js'
-import { registerLayout, tileOpen, edgeOpen, sweep, reachablePoint, walker } from './navigation.js'
+import { registerLayout, edgeOpen, sweep, reachablePoint, walker, towerFree, staticTileObstacles } from './navigation.js'
 import { rules, structure } from './config.js'
 import {
-  position, sectorStart, sectorOf, W, H, END, x, y, fieldCell, fieldMargin, fieldTile, areaOf, treeAt, laneAt, sectorEnd, yardBarricadeAt,
+  position, sectorStart, sectorOf, W, H, WOODS, END, x, y, fieldCell, fieldMargin, fieldTile, areaAt,
+  mapAt, localTile, localTree, sectorEnd, yardBarricadeAt, worldRevision,
 } from './world.js'
+
+let routeCost = new Float64Array(0)
+let routeAccessible = new Int8Array(0)
+const staticRouteCache = new WeakMap()
+
+function routeGeometry(g) {
+  let cache = staticRouteCache.get(g)
+  if (!cache || cache.revision !== worldRevision() || cache.seed !== g.seed ||
+      cache.mode !== g.mode || cache.area !== g.area || cache.depth !== g.depth ||
+      cache.discovered !== g.discovered || cache.firstCamp !== g.firstCamp ||
+      cache.routeVersion !== g.routeVersion || cache.frontier !== g.frontier ||
+      cache.width !== g.width || cache.blocks !== g.blocks ||
+      cache.blocksLength !== g.blocks?.length || cache.savedLanes !== g.savedLanes ||
+      cache.light !== g.light) {
+    const width = g.width ?? W
+    const size = width * (H + 2 * WOODS)
+    cache = {
+      revision: worldRevision(), seed: g.seed, mode: g.mode, area: g.area, depth: g.depth,
+      discovered: g.discovered, firstCamp: g.firstCamp, routeVersion: g.routeVersion,
+      frontier: g.frontier, width, blocks: g.blocks, blocksLength: g.blocks?.length,
+      savedLanes: g.savedLanes, light: g.light,
+      playerOpen: new Uint8Array(size),
+      raiderOpen: new Uint8Array(size),
+      boxes: new Array(size),
+      barricades: null,
+    }
+    staticRouteCache.set(g, cache)
+  }
+  return cache
+}
+
+function buildTileGeometry(g, cache, i) {
+  const width = cache.width
+  const map = mapAt(g, i)
+  const local = localTile(g, i)
+  const sector = sectorOf(g, i)
+  const area = g.mode === 'journey' ? areaAt(sector, g) : g.area
+  const depth = g.mode === 'journey' ? sector : g.depth ?? sector
+  const localA = x(i, width) - x(sectorStart(g, sector), width)
+  const row = y(i, width)
+  const tree = localTree(map, local)
+  const obstacles = tree ? null : staticTileObstacles(g, i, area, sector, localA, row, map, local)
+  const blocked = obstacles === null
+  cache.boxes[i] = blocked ? null : obstacles
+  cache.playerOpen[i] = blocked ? 2 : 1
+  const raiderBlocked = blocked ||
+    (g.routeVersion && depth === 9 && row < 7) ||
+    (area === 'ravine' && !map.lane?.[local])
+  cache.raiderOpen[i] = raiderBlocked ? 2 : 1
+  if (g.routeVersion && area === 'forest' && depth === 7) {
+    const barricade = yardBarricadeAt(localA, row)
+    if (barricade) {
+      cache.barricades ??= new Map()
+      cache.barricades.set(i, barricade)
+    }
+  }
+}
 
 // Every tower blocks raiders. Players can cross runes. A raised Halyards
 // barricade blocks lane raiders only, never the defenders' walk route.
@@ -31,22 +89,43 @@ function buildRoute(g, towers, goal, player, barricades, ignoreTowers = false) {
     : null
   // Relax distances backwards from the keep. Revisit a tile if a shorter
   // approach turns up. Integer costs keep equal-length ties deterministic.
-  const cost = new Float64Array(next.length).fill(Infinity)
+  const len = next.length
+  if (routeCost.length < len) {
+    routeCost = new Float64Array(len)
+    routeAccessible = new Int8Array(len)
+  }
+  const cost = routeCost
+  const accessible = routeAccessible
+  cost.fill(Infinity, 0, len)
+  accessible.fill(0, 0, len)
   cost[goal] = 0
-  const accessible = new Int8Array(next.length)
+  const geometry = routeGeometry(g)
+  const openStatus = player ? geometry.playerOpen : geometry.raiderOpen
   function open(i) {
     if (i >= width * H && (!fieldTile(g, i) || isHidden(g, i))) return false
     if (!accessible[i]) {
-      const area = areaOf(g, i), sector = sectorOf(g, i)
-      const depth = g.mode === 'journey' ? sector : g.depth ?? sector
-      const localA = x(i, width) - x(sectorStart(g, sector), width)
-      const row = y(i, width)
-      const yard = g.routeVersion && area === 'forest' && depth === 7
-      const barricade = yard && raisedFlags?.size ? yardBarricadeAt(localA, row) : null
-      const closed = !!barricade && raisedFlags.has(barricade.flag)
-      const clear = (player || !g.routeVersion || depth !== 9 || row >= 7) && !blocked.has(i) && !treeAt(g, i) &&
-        !closed && (player || area !== 'ravine' || laneAt(g, i)) &&
-        tileOpen(g, i, area, sector, localA, row, ignoreTowers ? null : overlay.get(i), edges)
+      let status = openStatus[i]
+      if (!status) {
+        buildTileGeometry(g, geometry, i)
+        status = openStatus[i]
+      }
+      let clear = status === 1 && !blocked.has(i)
+      if (clear && raisedFlags?.size && geometry.barricades) {
+        const barricade = geometry.barricades.get(i)
+        if (barricade && raisedFlags.has(barricade.flag)) clear = false
+      }
+      if (clear && !ignoreTowers) {
+        const tower = overlay.get(i)
+        if (tower && !towerFree(tower, edges, i)) clear = false
+      }
+      if (clear) {
+        const boxes = geometry.boxes[i]
+        if (boxes?.length) {
+          let list = edges.get(i)
+          if (!list) edges.set(i, list = [])
+          for (const box of boxes) list.push(box)
+        }
+      }
       accessible[i] = clear ? 1 : -1
     }
     return accessible[i] > 0
@@ -141,9 +220,19 @@ export function route(towers, goal = END, area, player = false) {
 const routeCache = new WeakMap()
 function routeSignature(g, goal, towers) {
   const blocked = []
-  for (const t of towers) blocked.push([t.i,t.type,t.level ?? 0].join('/'))
-  for (const u of [...(g.units ?? []), ...(g.allies ?? [])])
-    if (u.structure && u.i != null) blocked.push([u.i,u.structure,u.a,u.b].join('/'))
+  for (const t of towers) blocked.push(t.i + '/' + t.type + '/' + (t.level ?? 0))
+  const units = g.units ?? []
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i]
+    if (u.structure && u.i != null)
+      blocked.push(u.i + '/' + u.structure + '/' + (u.a ?? '') + '/' + (u.b ?? ''))
+  }
+  const allies = g.allies ?? []
+  for (let i = 0; i < allies.length; i++) {
+    const u = allies[i]
+    if (u.structure && u.i != null)
+      blocked.push(u.i + '/' + u.structure + '/' + (u.a ?? '') + '/' + (u.b ?? ''))
+  }
   blocked.sort()
   return [
     goal, g.width ?? W, g.mode ?? '', g.seed ?? 0, g.frontier ?? 1, g.depth ?? 1,
@@ -161,7 +250,8 @@ export function walkRoute(g, goal = sectorEnd(g), towers = g.towers) {
     cache.rules = rules
   }
   const key = routeSignature(g, goal, towers)
-  if (cache.has(key)) return cache.get(key)
+  const hit = cache.get(key)
+  if (hit !== undefined) return hit
   const next = routeFor(g, towers, goal, true)
   if (cache.size >= 64) cache.delete(cache.keys().next().value)
   cache.set(key, next)

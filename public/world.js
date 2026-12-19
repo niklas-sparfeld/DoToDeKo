@@ -12,13 +12,17 @@ export const W = 31,
 // Special tile definitions are registered from the catalog before any map is queried.
 let terrainDefs = []
 const sectorMaps = new Map()
+const gameMaps = new WeakMap()
+let worldGeneration = 0
 const MAX_CACHED_SECTORS = 512
 const areaCodes = { forest: 1, ruins: 2, ravine: 3, camp: 4 }
 
 export function configureWorld(defs = []) {
   terrainDefs = Array.isArray(defs) ? defs : []
   sectorMaps.clear()
+  worldGeneration++
 }
+export const worldRevision = () => worldGeneration
 
 // Small deterministic 32-bit mix used for seeds and independent visual choices.
 export function hashSeed(...values) {
@@ -695,9 +699,10 @@ export function areaAt(depth, g) {
 }
 export function sectorOf(g, i) {
   const width = g.width ?? W
-  const frontier = g.mode === 'journey' ? g.frontier : 1
   const block = Math.floor((i % width) / W)
-  return g.blocks?.[block] ?? frontier - block
+  const blocks = g.blocks
+  const frontier = g.mode === 'journey' ? g.frontier : 1
+  return blocks ? (blocks[block] ?? frontier - block) : frontier - block
 }
 export function localTile(g, i) {
   const width = g.width ?? W
@@ -727,9 +732,38 @@ export function trees(area, seed = 0, depth = 1) {
 export function isTree(area, local, seed = 0, depth = 1) {
   return localTree(sectorMap(seed, area, depth), local)
 }
+let lastMapGame = null, lastMapCache = null
 export function mapAt(g, i) {
-  const depth = depthAt(g, i)
-  return sectorMap(g.seed ?? 0, areaOf(g, i), depth, g.savedLanes?.[depth], g.routeVersion)
+  const width = g.width ?? W
+  const size = width * FIELD_H
+  let cache = g === lastMapGame ? lastMapCache : gameMaps.get(g)
+  if (!cache || cache.generation !== worldGeneration || cache.seed !== g.seed ||
+      cache.mode !== g.mode || cache.area !== g.area || cache.depth !== g.depth ||
+      cache.discovered !== g.discovered || cache.firstCamp !== g.firstCamp ||
+      cache.routeVersion !== g.routeVersion || cache.frontier !== g.frontier ||
+      cache.width !== width || cache.blocks !== g.blocks ||
+      cache.blocksLength !== g.blocks?.length || cache.savedLanes !== g.savedLanes) {
+    cache = {
+      generation: worldGeneration, seed: g.seed, mode: g.mode, area: g.area, depth: g.depth,
+      discovered: g.discovered, firstCamp: g.firstCamp, routeVersion: g.routeVersion,
+      frontier: g.frontier, width, blocks: g.blocks,
+      blocksLength: g.blocks?.length, savedLanes: g.savedLanes,
+      byTile: new Array(size),
+    }
+    gameMaps.set(g, cache)
+    lastMapGame = g
+    lastMapCache = cache
+  } else if (g !== lastMapGame) {
+    lastMapGame = g
+    lastMapCache = cache
+  }
+  let map = i >= 0 && i < size ? cache.byTile[i] : undefined
+  if (map !== undefined) return map
+  const depth = g.mode === 'journey' ? sectorOf(g, i) : g.depth ?? 1
+  const area = g.mode === 'journey' ? areaAt(depth, g) : g.area
+  map = sectorMap(g.seed ?? 0, area, depth, g.savedLanes?.[depth], g.routeVersion)
+  if (i >= 0 && i < size) cache.byTile[i] = map
+  return map
 }
 export function treeAt(g, i) {
   if (!fieldTile(g, i)) return false

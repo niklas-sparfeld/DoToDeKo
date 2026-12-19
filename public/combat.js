@@ -1,6 +1,6 @@
 import { aimPoint, exposed } from './attack-ray.js'
 import { enemy } from './config.js'
-import { position, W } from './world.js'
+import { x, y, W } from './world.js'
 export const vulnFactor = (u) => (u.vulnTicks > 0 ? 1 + (u.vuln ?? 0) / 100 : 1)
 export const slowFactor = (u) => (u.slowTicks > 0 ? 1 - Math.min(95, u.slow ?? 0) / 100 : 1)
 export function absorb(target, amount) {
@@ -45,6 +45,13 @@ export function impact(g, target, source, width = g.width, killer) {
 }
 
 export function near(u, a, b, radius, width = W) {
-  const [x, y] = position(u, width)
-  return Math.hypot(x - a, y - b) <= radius
+  let px, py
+  if (u.a != null) {
+    px = u.a
+    py = u.b
+  } else {
+    px = x(u.i, width) + (x(u.to, width) - x(u.i, width)) * u.p
+    py = y(u.i, width) + (y(u.to, width) - y(u.i, width)) * u.p
+  }
+  return Math.hypot(px - a, py - b) <= radius
 }

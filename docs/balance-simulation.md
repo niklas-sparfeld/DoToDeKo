@@ -169,7 +169,10 @@ baselines are refreshed with both the improved bot and the Act I budgets.
 
 Seeds are deterministic and fixed (`1..N` by default) so two runs against the
 same catalog are bit-for-bit identical, including all metrics. Parallel worker
-threads only change wall-clock run time.
+threads only change wall-clock run time. By default the CLI uses all available
+CPU cores (use `--workers N` to leave headroom or cap large hosts) and
+dispatches the longest Journey and camp matches first so workers stay busy at
+the tail of the matrix.
 
 ## AI players
 
@@ -318,7 +321,11 @@ immediately show which config revision produced which balance point.
   Cache terrain/buildability per world, cache affordable build/upgrade lists
   per structural state (excluding gold/unit counts), evaluate blocking-tile
   routes once per structural state, and reuse old-tower breakdowns on unchanged
-  routes. Without this, full ten-world baselines make iteration impractical.
+  routes. The shared simulation also caches per-game map lookups, static
+  pathing clearance (invalidated on frontier, blocks, saved lanes and light
+  setup), voxel tile bounds/height grids, and reuses interval and camp-solver
+  scratch buffers. Without these, full ten-world baselines make iteration
+  impractical.
 - **Keep baselines and tests honest.** `buildJobs` must stamp the requested
   difficulty on every scenario (not only party suites), runner Journey wins
   must recognize the Act I gates as frontier-10 completion, and tests that

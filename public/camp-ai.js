@@ -43,6 +43,8 @@ function assignment(c, f, allies) {
   return 1
 }
 
+const solver = { parent: new Int16Array(width * H), queue: new Int32Array(width * H) }
+
 // Search reachable ground for a capture position or a retreat protected from
 // the last threat. Prefer short routes and spread out instead of stacking.
 function route(g, f, allies, flag, threat, retreat, hold) {
@@ -60,40 +62,53 @@ function route(g, f, allies, flag, threat, retreat, hold) {
   // direct route when no safe one reaches the flag.
   const pans = (g.camp.mines ?? []).filter(m => m.team !== f.team && (m.arm ?? 0) <= 0 &&
     distance(f, m) <= 5 && visible(g, f, { a: m.a, b: m.b, z: m.z ?? 0 }))
-  const panNear = p => pans.some(m => Math.hypot(p.a - m.a, p.b - m.b) < 1.05)
   function solve(avoidPans) {
-    const queue = [start], parent = new Int16Array(graph.length).fill(-1)
+    const { parent, queue } = solver
+    parent.fill(-1, 0, graph.length)
     parent[start] = start
+    queue[0] = start
+    let tail = 1
     let goal = start, best = Infinity, found = false
-    for (let k = 0; k < queue.length; k++) {
-      const i = queue[k], p = point(i), walk = distance(f, p), range = distance(flag, p)
+    for (let k = 0; k < tail; k++) {
+      const i = queue[k], pa = i % width, pb = (i / width) | 0
+      const walk = Math.hypot(f.a - pa, f.b - pb)
+      const range = Math.hypot(flag.a - pa, flag.b - pb)
       if (retreat && walk > 6) continue
       if (retreat || range <= radius) {
-        if (threat) p.z = topAt(g, p.a, p.b, rifleRadius, rangerHeight + 2 / 32)
-        const exposed = threat && visible(g, p, threat)
-        const crowded = allies.some(u => distance(p, u) < 1.15)
+        let exposed = false
+        if (threat) {
+          const p = { a: pa, b: pb, z: topAt(g, pa, pb, rifleRadius, rangerHeight + 2 / 32) }
+          exposed = visible(g, p, threat)
+        }
+        let crowded = false
+        for (const u of allies) if (Math.hypot(u.a - pa, u.b - pb) < 1.15) { crowded = true; break }
         const nearCover = graph[i].length < 8
         let cost = walk + (crowded ? 4 : 0) - (nearCover ? 1 : 0)
         if (retreat) {
-          cost += (exposed ? 15 : 0) - distance(p, threat) * 0.75
+          cost += (exposed ? 15 : 0) - Math.hypot(threat.a - pa, threat.b - pb) * 0.75
         } else {
           const flank = f.slot % 2 ? -1 : 1
-          cost += Math.abs(p.b - flag.b - flank * 1.4) * 0.65
+          cost += Math.abs(pb - flag.b - flank * 1.4) * 0.65
           if (exposed && (hold || f.cooldown > 8)) cost += 4
         }
         if (cost < best) { goal = i; best = cost; found = true }
       }
       for (const next of graph[i]) {
         if (parent[next] >= 0) continue
-        if (avoidPans && next !== start && panNear(point(next))) continue
+        if (avoidPans && next !== start) {
+          const na = next % width, nb = (next / width) | 0
+          let near = false
+          for (const m of pans) if (Math.hypot(na - m.a, nb - m.b) < 1.05) { near = true; break }
+          if (near) continue
+        }
         parent[next] = i
-        queue.push(next)
+        queue[tail++] = next
       }
     }
     if (!found) return null
     const path = []
     for (let i = goal; i !== start; i = parent[i]) path.push(i)
-    if (distance(f, point(start)) > 0.6) path.push(start)
+    if (Math.hypot(f.a - start % width, f.b - ((start / width) | 0)) > 0.6) path.push(start)
     return path
   }
   return (pans.length && solve(true)) || solve(false) || []

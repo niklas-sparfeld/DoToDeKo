@@ -52,18 +52,47 @@ function centerFree(part, edges, i, base = 0) {
   return true
 }
 
+export function towerFree(tower, edges, i) {
+  return !tower || centerFree(towerVolume(tower), edges, i)
+}
+
+// Static clearance used by the pathing cache. Returns null when the tile centre
+// is blocked, otherwise the edge obstacles that affect swept movement.
+export function staticTileObstacles(g, i, area, sector, localA, row, map, local) {
+  const boxes = []
+  const add = (part, base = 0) => {
+    if (!part) return true
+    const r = walker.radius * 32
+    const list = obstacles(part, base)
+    if (list.some(o => o.left < 16+r && o.right > 16-r && o.near < 16+r && o.far > 16-r)) return false
+    for (const box of list) boxes.push(box)
+    return true
+  }
+  const depth = g.mode === 'journey' ? sector : g.depth ?? sector
+  const yard = g.routeVersion && depth === 7 && area === 'forest'
+  if ((area === 'camp' || yard) && !add(coverVolume(sectorWidth(g, sector), yard, localA, row))) return null
+  if (area === 'ruins' || g.light && depth >= 6) {
+    const id = local ?? localTile(g, i)
+    map ??= mapAt(g, i)
+    if (!add(fixtureAt(g, depth, id, map), (map.elevation[id] ?? 0) / 4)) return null
+    const props = roadsideAt(map, id)
+    if (props) for (const part of props) if (!add(part)) return null
+  }
+  return boxes
+}
+
 // The broad phase excludes trees, reservations and solid tower types in
 // pathing. Ordinary crowns, lanterns and ruin lips do not reach the centre
 // of the next tile. Verge trees leave the same clearance by construction.
-export function tileOpen(g, i, area, sector, localA, row, tower, edges) {
+export function tileOpen(g, i, area, sector, localA, row, tower, edges, map, local) {
   if (tower && !centerFree(towerVolume(tower), edges, i)) return false
   const depth = g.mode === 'journey' ? sector : g.depth ?? sector
   const yard = g.routeVersion && depth === 7 && area === 'forest'
   if ((area === 'camp' || yard) && !centerFree(coverVolume(sectorWidth(g, sector), yard, localA, row), edges, i))
     return false
-  const id = localTile(g, i)
   if (area === 'ruins' || g.light && depth >= 6) {
-    const map = mapAt(g, i)
+    const id = local ?? localTile(g, i)
+    map ??= mapAt(g, i)
     if (!centerFree(fixtureAt(g, depth, id, map), edges, i, (map.elevation[id] ?? 0)/4)) return false
     const props = roadsideAt(map, id)
     if (props?.some(p => !centerFree(p, edges, i))) return false

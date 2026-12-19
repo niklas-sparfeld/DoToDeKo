@@ -59,8 +59,17 @@ export function maskAt(layer, x, z) {
 // Highest occupied voxel intersecting the body below its head, or the
 // unrestricted column top for markers. Coordinates here are tile-local.
 export function columnTop(tile, x, z, head = Infinity) {
-  for (let k = Math.min(tile.layers.length, Math.ceil(head)) - 1; k >= 0; k--) {
-    const bits = maskAt(tile.layers[k], x, z) & (-1 >>> Math.max(0, 32 - Math.ceil((head - k) * 32)))
+  const layers = tile.layers
+  for (let k = Math.min(layers.length, Math.ceil(head)) - 1; k >= 0; k--) {
+    const layer = layers[k]
+    if (!layer) continue
+    let bits
+    if (layer.data) {
+      if (x < layer.left || x > layer.right) continue
+      bits = layer.data[(z - layer.near) * layer.stride + x - layer.left] ?? 0
+    } else bits = layer[z * 32 + x]
+    if (head !== Infinity)
+      bits &= -1 >>> Math.max(0, 32 - Math.ceil((head - k) * 32))
     if (bits) return k + (32 - Math.clz32(bits)) / 32
   }
   return 0
@@ -72,17 +81,114 @@ export const crossing = (i, x, dx) => dx ? (i + Number(dx > 0) - x) / dx : Infin
 
 // 3D DDA over the occupied tile's segment. Simultaneous crossings advance
 // all tied axes, so touching an edge never visits a zero-length side cell.
+const tileBoundsCache = new WeakMap()
+function tileBounds(tile) {
+  let bounds = tileBoundsCache.get(tile)
+  if (bounds) return bounds
+  let minX = 32, maxX = -1, minZ = 32, maxZ = -1, minY = Infinity, maxY = -Infinity
+  const layers = tile.layers
+  for (let k = 0; k < layers.length; k++) {
+    const layer = layers[k]
+    if (!layer) continue
+    if (layer.data) {
+      let layerMinY = 32, layerMaxY = -1
+      for (let i = 0; i < layer.data.length; i++) {
+        const bits = layer.data[i]
+        if (!bits) continue
+        const low = 31 - Math.clz32(bits & -bits)
+        const high = 31 - Math.clz32(bits)
+        if (low < layerMinY) layerMinY = low
+        if (high > layerMaxY) layerMaxY = high
+      }
+      if (layerMaxY < 0) continue
+      if (layer.left < minX) minX = layer.left
+      if (layer.right > maxX) maxX = layer.right
+      const rows = layer.data.length / layer.stride
+      if (layer.near < minZ) minZ = layer.near
+      if (layer.near + rows - 1 > maxZ) maxZ = layer.near + rows - 1
+      minY = Math.min(minY, k * 32 + layerMinY)
+      maxY = Math.max(maxY, k * 32 + layerMaxY + 1)
+      continue
+    }
+    for (let zz = 0; zz < 32; zz++) {
+      for (let xx = 0; xx < 32; xx++) {
+        const bits = layer[zz * 32 + xx]
+        if (!bits) continue
+        if (xx < minX) minX = xx
+        if (xx > maxX) maxX = xx
+        if (zz < minZ) minZ = zz
+        if (zz > maxZ) maxZ = zz
+        const low = 31 - Math.clz32(bits & -bits)
+        const high = 31 - Math.clz32(bits)
+        minY = Math.min(minY, k * 32 + low)
+        maxY = Math.max(maxY, k * 32 + high + 1)
+      }
+    }
+  }
+  bounds = maxX < 0
+    ? { empty: true }
+    : { empty: false, minX, maxX: maxX + 1, minY, maxY, minZ, maxZ: maxZ + 1 }
+  tileBoundsCache.set(tile, bounds)
+  return bounds
+}
+
 export function traceTile(tile, x, y, z, dx, dy, dz, start, end) {
+  const bounds = tileBounds(tile)
+  if (bounds.empty) return Infinity
+  let t0 = start, t1 = end
+  if (dx === 0) {
+    if (x < bounds.minX - 1e-9 || x > bounds.maxX + 1e-9) return Infinity
+  } else {
+    let a = (bounds.minX - 1e-9 - x) / dx, b = (bounds.maxX + 1e-9 - x) / dx
+    if (a > b) { const swap = a; a = b; b = swap }
+    if (a > t0) t0 = a
+    if (b < t1) t1 = b
+    if (t0 > t1) return Infinity
+  }
+  if (dy === 0) {
+    if (y < bounds.minY - 1e-9 || y > bounds.maxY + 1e-9) return Infinity
+  } else {
+    let a = (bounds.minY - 1e-9 - y) / dy, b = (bounds.maxY + 1e-9 - y) / dy
+    if (a > b) { const swap = a; a = b; b = swap }
+    if (a > t0) t0 = a
+    if (b < t1) t1 = b
+    if (t0 > t1) return Infinity
+  }
+  if (dz === 0) {
+    if (z < bounds.minZ - 1e-9 || z > bounds.maxZ + 1e-9) return Infinity
+  } else {
+    let a = (bounds.minZ - 1e-9 - z) / dz, b = (bounds.maxZ + 1e-9 - z) / dz
+    if (a > b) { const swap = a; a = b; b = swap }
+    if (a > t0) t0 = a
+    if (b < t1) t1 = b
+    if (t0 > t1) return Infinity
+  }
   let i = enter(x + start * dx, dx), j = enter(y + start * dy, dy), k = enter(z + start * dz, dz)
   let t = start
+  const layers = tile.layers
+  const sx = dx < 0 ? -1 : dx > 0 ? 1 : 0
+  const sy = dy < 0 ? -1 : dy > 0 ? 1 : 0
+  const sz = dz < 0 ? -1 : dz > 0 ? 1 : 0
   while (t < end) {
-    if (i >= 0 && i < 32 && k >= 0 && k < 32 &&
-        (maskAt(tile.layers[j >> 5], i, k) & (1 << (j & 31)))) return t
-    const a = crossing(i, x, dx), b = crossing(j, y, dy), c = crossing(k, z, dz)
+    if (i >= 0 && i < 32 && k >= 0 && k < 32) {
+      const layer = layers[j >> 5]
+      if (layer) {
+        let bits
+        if (layer.data) {
+          bits = i >= layer.left && i <= layer.right
+            ? layer.data[(k - layer.near) * layer.stride + i - layer.left] ?? 0
+            : 0
+        } else bits = layer[k * 32 + i]
+        if (bits & (1 << (j & 31))) return t
+      }
+    }
+    const a = dx ? (i + (dx > 0 ? 1 : 0) - x) / dx : Infinity
+    const b = dy ? (j + (dy > 0 ? 1 : 0) - y) / dy : Infinity
+    const c = dz ? (k + (dz > 0 ? 1 : 0) - z) / dz : Infinity
     t = Math.min(a, b, c)
-    if (a === t) i += Math.sign(dx)
-    if (b === t) j += Math.sign(dy)
-    if (c === t) k += Math.sign(dz)
+    if (a === t) i += sx
+    if (b === t) j += sy
+    if (c === t) k += sz
   }
   return Infinity
 }
@@ -91,8 +197,16 @@ export function traceTile(tile, x, y, z, dx, dy, dz, start, end) {
 // intersecting the body (e.g. geometry added by a build this tick).
 export function columnCeiling(tile, x, z, head) {
   const first = Math.ceil(head * 32 - 1e-9)
-  for (let k = first >> 5; k < tile.layers.length; k++) {
-    const bits = maskAt(tile.layers[k], x, z) & (-1 << Math.max(0, first - k * 32))
+  const layers = tile.layers
+  for (let k = first >> 5; k < layers.length; k++) {
+    const layer = layers[k]
+    if (!layer) continue
+    let bits
+    if (layer.data) {
+      if (x < layer.left || x > layer.right) continue
+      bits = layer.data[(z - layer.near) * layer.stride + x - layer.left] ?? 0
+    } else bits = layer[z * 32 + x]
+    bits &= -1 << Math.max(0, first - k * 32)
     if (bits) return k + (31 - Math.clz32(bits & -bits)) / 32
   }
   return Infinity
@@ -103,8 +217,11 @@ export function columnCeiling(tile, x, z, head) {
 export function traceGround(heights, x, y, z, dx, dy, dz, start, end) {
   let i = enter(x + start * dx, dx), j = enter(z + start * dz, dz)
   let t = start
+  const sx = dx < 0 ? -1 : dx > 0 ? 1 : 0
+  const sz = dz < 0 ? -1 : dz > 0 ? 1 : 0
   while (t < end) {
-    const a = crossing(i, x, dx), b = crossing(j, z, dz)
+    const a = dx ? (i + (dx > 0 ? 1 : 0) - x) / dx : Infinity
+    const b = dz ? (j + (dz > 0 ? 1 : 0) - z) / dz : Infinity
     const next = Math.min(a, b, end)
     if (i >= 0 && i < 32 && j >= 0 && j < 32) {
       const h = heights[j * 32 + i]
@@ -112,8 +229,8 @@ export function traceGround(heights, x, y, z, dx, dy, dz, start, end) {
       if (dy < 0 && y + dy * next < h) return (h - y) / dy
     }
     t = next
-    if (a === t) i += Math.sign(dx)
-    if (b === t) j += Math.sign(dz)
+    if (a === t) i += sx
+    if (b === t) j += sz
   }
   return Infinity
 }

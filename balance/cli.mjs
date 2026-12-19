@@ -100,8 +100,19 @@ function runJobsSequential(jobs) {
   return jobs.map((job) => runMatch(job))
 }
 
+function jobCost(job) {
+  if (job.mode === 'journey') return 1000000 + (job.frontiers ?? 5) * 100000
+  if (job.mode === 'camp') return 800000
+  if (job.mode === 'ruins') return 200000 + (job.players?.length ?? 1) * 50000
+  return 100000 + (job.waves ?? 4) * 10000 * (job.players?.length ?? 1)
+}
+
 function runJobsParallel(jobs, workerCount) {
   const results = new Array(jobs.length)
+  // Longest jobs first keeps workers busy near the end of the matrix.
+  const order = jobs
+    .map((job, index) => ({ job, index }))
+    .sort((a, b) => jobCost(b.job) - jobCost(a.job) || a.index - b.index)
   let next = 0
   let completed = 0
   const count = Math.max(1, Math.min(workerCount, jobs.length))
@@ -117,9 +128,9 @@ function runJobsParallel(jobs, workerCount) {
     }
     const dispatch = (worker) => {
       if (completed >= jobs.length) return
-      if (next >= jobs.length) return
-      const index = next++
-      worker.postMessage({ index, job: jobs[index] })
+      if (next >= order.length) return
+      const item = order[next++]
+      worker.postMessage({ index: item.index, job: item.job })
     }
     for (let i = 0; i < count; i++) {
       const worker = new Worker(new URL('./worker.mjs', import.meta.url))
@@ -371,7 +382,7 @@ async function main() {
   if (!jobs.length) throw new Error('No scenarios match the filters')
   const hash = catalogHash()
   const started = performance.now()
-  const defaultWorkers = Math.max(1, Math.min(jobs.length, cpus().length - 1, 8))
+  const defaultWorkers = Math.max(1, Math.min(jobs.length, cpus().length))
   const workerCount = args.workers != null ? Math.max(1, args.workers) : defaultWorkers
   console.log(`Balance simulation — suite ${args.suite} · seeds [${seeds.join(', ')}] · ` +
     `${jobs.length} matches · catalog ${hash} · workers ${workerCount}`)

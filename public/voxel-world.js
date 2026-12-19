@@ -1,5 +1,5 @@
 import { W, H, x, y, worldCell, fieldCell, localTree, localTile, mapAt, pads, hashSeed,
-  regionX, sectorOf, sectorWidth, yardBarricadeAt, yardBarricadeRaised, yardBarricadeHeight } from './world.js'
+  regionX, yardBarricadeAt, yardBarricadeRaised, yardBarricadeHeight } from './world.js'
 import { terrainBase, terrainGrid } from './terrain.js'
 import { treeModel, roadside, trailMarker, sunkenBoardwalk, sunkenPad } from './land-models.js'
 import { ruinVolume } from './ruin-volume.js'
@@ -71,6 +71,7 @@ function treesAt(map, cache, col, row, list) {
 }
 
 const roads = new WeakMap()
+const towerLookup = new WeakMap()
 const marker = compile(trailMarker, 3)
 export function roadsideAt(map, id) {
   if (map.area !== 'ruins' || id >= W * H) return
@@ -117,7 +118,12 @@ function staticTile(map, cache, id) {
     }
     if (pads.includes(id)) parts.push(compile(sunkenPad).get(0))
   }
-  return cache.tiles[id] = { parts, base: terrainBase(map, id) / 32 }
+  const tile = { parts, base: terrainBase(map, id) / 32 }
+  if (map.area === 'camp') {
+    const col = x(id), row = y(id)
+    tile.camp = [coverVolume(2 * W, false, col, row), coverVolume(2 * W, false, col + W, row)]
+  }
+  return cache.tiles[id] = tile
 }
 
 export function resolve(g, col, row, out, overlay) {
@@ -126,40 +132,67 @@ export function resolve(g, col, row, out, overlay) {
   out.landmarks = null
   const i = worldCell(g, col, row)
   if (i == null) return Infinity
-  const map = mapAt(g, i), id = localTile(g, i), depth = sectorOf(g, i)
-  const mapDepth = g.mode === 'journey' ? depth : g.depth ?? depth
+  const map = mapAt(g, i), id = localTile(g, i), depth = map.depth
+  const mapDepth = depth
   const tile = staticTile(map, sector(g, map), id)
   for (const part of tile.parts) out.push(part)
-  const fixture = fixtureAt(g, mapDepth, id, map)
-  if (fixture) out.push(fixture)
   const local = col % W
-  if (local === 0 || local === W - 1) {
-    const shift = local ? 1 : -1
-    const neighbor = worldCell(g, col + shift, row)
-    if (neighbor != null) {
-      const other = mapAt(g, neighbor)
-      treesAt(other, sector(g, other), local - shift * W, row, out)
+  if (map.area === 'camp') {
+    if (local === 0 || local === W - 1) {
+      const shift = local ? 1 : -1
+      const neighbor = worldCell(g, col + shift, row)
+      if (neighbor != null) {
+        const other = mapAt(g, neighbor)
+        treesAt(other, sector(g, other), local - shift * W, row, out)
+      }
     }
-  }
-  const yard = g.routeVersion && map.area === 'forest' && mapDepth === 7
-  if (map.area === 'camp' || yard) {
     const a = col - regionX(depth, g.frontier ?? 1, g)
-    const cover = coverVolume(sectorWidth(g, depth), yard, a, row)
+    const coverIndex = a >= W ? 1 : 0
+    const cover = tile.camp?.[coverIndex]
     if (cover) out.push(cover)
-    if (!overlay && yard && yardBarricadeRaised(g, yardBarricadeAt(a, row))) out.push(fence)
-  }
-  if (map.area === 'ruins') {
-    for (const team of [g.allies, g.units]) for (const u of team ?? []) {
-      if (!u.structure || Math.abs(col - u.a) > 1 || Math.abs(row - u.b) > 1) continue
-      const part = landmarkVolume(u, col, row)
-      if (part) {
-        out.landmarks ??= []
-        out.landmarks[out.length] = u
-        out.push(part)
+  } else {
+    const fixture = fixtureAt(g, mapDepth, id, map)
+    if (fixture) out.push(fixture)
+    if (local === 0 || local === W - 1) {
+      const shift = local ? 1 : -1
+      const neighbor = worldCell(g, col + shift, row)
+      if (neighbor != null) {
+        const other = mapAt(g, neighbor)
+        treesAt(other, sector(g, other), local - shift * W, row, out)
+      }
+    }
+    const yard = g.routeVersion && map.area === 'forest' && mapDepth === 7
+    if (yard) {
+      const a = col - regionX(depth, g.frontier ?? 1, g)
+      const cover = coverVolume(W, yard, a, row)
+      if (cover) out.push(cover)
+      if (!overlay && yardBarricadeRaised(g, yardBarricadeAt(a, row))) out.push(fence)
+    }
+    if (map.area === 'ruins') {
+      for (const team of [g.allies, g.units]) for (const u of team ?? []) {
+        if (!u.structure || Math.abs(col - u.a) > 1 || Math.abs(row - u.b) > 1) continue
+        const part = landmarkVolume(u, col, row)
+        if (part) {
+          out.landmarks ??= []
+          out.landmarks[out.length] = u
+          out.push(part)
+        }
       }
     }
   }
-  const t = overlay ? overlay.get(i) : g.towers.find(t => t.i === i)
+  let t
+  if (overlay) t = overlay.get(i)
+  else if (g.towers.length) {
+    let lookup = towerLookup.get(g)
+    if (!lookup || lookup.towers !== g.towers || lookup.length !== g.towers.length ||
+        lookup.frontier !== g.frontier || lookup.width !== g.width || lookup.depth !== g.depth) {
+      const tiles = new Map()
+      for (const tower of g.towers) tiles.set(tower.i, tower)
+      lookup = { towers: g.towers, length: g.towers.length, frontier: g.frontier, width: g.width, depth: g.depth, tiles }
+      towerLookup.set(g, lookup)
+    }
+    t = lookup.tiles.get(i)
+  }
   out.building = t
   if (t) out.tower = towerVolume(t)
   else {
@@ -186,10 +219,25 @@ export function campOpen(g, a, b, radius, height) {
   return footprint(g, a, b, radius, height + 2 / 32, false, true) <= 0.16
 }
 
+const footprintOut = []
+const uniformGrids = new WeakMap()
+function uniformGrid(grid) {
+  let result = uniformGrids.get(grid)
+  if (result !== undefined) return result
+  const value = grid[0]
+  let same = true
+  for (let i = 1; i < grid.length; i++) {
+    if (grid[i] !== value) { same = false; break }
+  }
+  result = same ? { value } : null
+  uniformGrids.set(grid, result)
+  return result
+}
+
 function footprint(g, a, b, radius, head, ceiling = false, skipRelief = false) {
   const left = Math.floor(grid(a - radius)), right = Math.floor(grid(a + radius))
   const near = Math.floor(grid(b - radius)), far = Math.floor(grid(b + radius))
-  const out = []
+  const out = footprintOut
   let top = ceiling ? Infinity : -Infinity
   for (let row = near >> 5; row <= (far >> 5); row++) {
     for (let col = left >> 5; col <= (right >> 5); col++) {
@@ -200,7 +248,9 @@ function footprint(g, a, b, radius, head, ceiling = false, skipRelief = false) {
       if (!ceiling) top = Math.max(top, base)
       if (base === Infinity) continue
       const heights = ceiling || skipRelief ? null : relief(out)
-      if (!out.length && !out.tower && !heights) continue
+      const uniform = heights && uniformGrid(heights)
+      if (uniform) top = Math.max(top, base + uniform.value / 32)
+      if (!out.length && !out.tower && (!heights || uniform)) continue
       const x = grid(a) - col * 32, z = grid(b) - row * 32
       for (let j = Math.max(0, near - row * 32); j <= Math.min(31, far - row * 32); j++) {
         const dz = Math.max(0, j - z, z - j - 1)
@@ -211,7 +261,7 @@ function footprint(g, a, b, radius, head, ceiling = false, skipRelief = false) {
             for (const part of out) top = Math.min(top, columnCeiling(part, i, j, head))
             if (out.tower) top = Math.min(top, base + columnCeiling(out.tower, i, j, head - base))
           } else {
-            if (heights) top = Math.max(top, base + heights[j * 32 + i] / 32)
+            if (heights && !uniform) top = Math.max(top, base + heights[j * 32 + i] / 32)
             for (const part of out) top = Math.max(top, columnTop(part, i, j, head))
             if (out.tower) top = Math.max(top, base + columnTop(out.tower, i, j, head - base))
           }
@@ -226,12 +276,13 @@ function footprint(g, a, b, radius, head, ceiling = false, skipRelief = false) {
 // Return the first fraction along [from,to), or Infinity for clear sight.
 // Optional query carries live object identities only during this trace.
 // Terrain and unowned scenery win ties with an owned volume.
+const raycastOut = []
 export function raycast(g, from, to, query) {
   if (query) query.owner = null
   const x = from.a + 0.5, z = from.b + 0.5, y = from.z
   const dx = to.a - from.a, dz = to.b - from.b, dy = to.z - y
   let col = enter(x, dx), row = enter(z, dz), t = 0
-  const out = []
+  const out = raycastOut
   while (t < 1) {
     const a = crossing(col, x, dx), b = crossing(row, z, dz), end = Math.min(a, b, 1)
     const base = resolve(g, col, row, out)
@@ -278,11 +329,16 @@ export function moveBody(g, f, da, db, z, radius, height) {
     }
   }
   const high = Math.max(z, f.z), reach = high + (f.grounded ? 0.16 : 0)
+  let lastA = NaN, lastB = NaN, lastGround = 0
   function floor(a, b) {
-    const ground = topAt(g, a, b, radius, high + height)
+    if (a === lastA && b === lastB) return lastGround
+    let ground = topAt(g, a, b, radius, high + height)
     // Stepping up must leave room for the head at the new height.
     if (ground > high && ground <= reach)
-      return topAt(g, a, b, radius, ground + height)
+      ground = topAt(g, a, b, radius, ground + height)
+    lastA = a
+    lastB = b
+    lastGround = ground
     return ground
   }
   if (!Number.isFinite(floor(f.a, f.b))) {
