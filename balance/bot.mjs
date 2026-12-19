@@ -3,11 +3,16 @@
 // through the same rules as browser clients and the server.
 import {
   rules, skill, skillDef, skillRank, skillRankLimit, towerStats, currentWave, waveScale,
+  heroStats,
 } from '../public/config.js'
-import { act, preview, towerTotals } from '../public/actions.js'
+import { act, towerTotals } from '../public/actions.js'
 import { buildingCap, builtBuilds } from '../public/state.js'
 import { isAct1, act1TowerActive, act1HasSlot, act1LocalTowers, act1TeamUsage } from '../public/act1.js'
-import { availableCharacters, pending, ruinTile, towerLimit } from '../public/expedition.js'
+import { availableCharacters, pending, ruinTile, towerLimit, levelLimit } from '../public/expedition.js'
+import { lightReady, siteApproach, waveStep } from '../public/light.js'
+import { walkRoute, routeFor } from '../public/pathing.js'
+import { campOpen, topAt } from '../public/voxel-world.js'
+import { attackRay } from '../public/attack-ray.js'
 import {
   W, H, x, y, cell, buildableAt, specialAt, sectorStart, sectorEnd, sectorOf, position, globalTile,
 } from '../public/world.js'
@@ -15,6 +20,32 @@ import { botMove } from '../public/camp-ai.js'
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
 const distance = (a, b, c, d) => Math.hypot(a - c, b - d)
+
+// Terrain and buildability are static within one revealed world. Caching them
+// per game avoids repeatedly rebuilding sector map keys inside candidate loops.
+const worldCaches = new WeakMap()
+function worldCache(g) {
+  let cache = worldCaches.get(g)
+  if (!cache || cache.frontier !== g.frontier || cache.width !== g.width || cache.seed !== g.seed) {
+    cache = { frontier: g.frontier, width: g.width, seed: g.seed, special: new Map(), buildable: new Map() }
+    worldCaches.set(g, cache)
+  }
+  return cache
+}
+function specialCached(g, tile) {
+  const cache = worldCache(g)
+  if (cache.special.has(tile)) return cache.special.get(tile)
+  const value = specialAt(g, tile)
+  cache.special.set(tile, value)
+  return value
+}
+function buildableCached(g, tile) {
+  const cache = worldCache(g)
+  if (cache.buildable.has(tile)) return cache.buildable.get(tile)
+  const value = buildableAt(g, tile)
+  cache.buildable.set(tile, value)
+  return value
+}
 
 const DEFAULT_SKILL_ORDER = [3, 0, 1, 2]
 
@@ -28,8 +59,10 @@ export function defaultPolicy(overrides = {}) {
     items: null,
     buildDuringCombat: true,
     castOrder: [3, 2, 1, 0],
-    defenseMargin: 2.2,
-    bankCap: Infinity,
+    // Strong benchmark bots spend every available coin. Per-world budgets make
+    // finishing a world rich a signal that the next one is undertuned.
+    defenseMargin: 0,
+    bankCap: 0,
     liquidateOld: true,
     diversity: 0,
     ...overrides,
@@ -69,34 +102,85 @@ function pathTiles(g, next = g.next) {
 }
 
 function waveProfile(g) {
-  if (g.area === 'ruins') {
-    const e = rules.wave.enemies
-    const parts = [e.raider, e.guard].filter(Boolean)
-    const count = parts.length || 1
-    const armor = parts.reduce((sum, v) => sum + (v.armor ?? 0), 0) / count
-    const resist = parts.reduce((sum, v) => sum + (v.resist ?? 0), 0) / count
-    const speed = parts.reduce((sum, v) => sum + v.speed, 0) / count
+  const finish = (sequence, types, extras, interval) => {
+    let count = sequence.length || 1
+    let invSpeed = 0, speed = 0
+    for (const stats of sequence) { invSpeed += 1 / stats.speed; speed += stats.speed }
+    for (const extra of extras) count += extra.count
+    const list = [...types.values()]
     return {
-      armor, resist, speed: speed || 0.07,
-      interval: rules.wave.lane.interval, count: 12,
+      sequence, types: list, count, extras,
+      groups: new Map(list.map((type) => [type.id, type])),
+      interval: Math.max(1, interval ?? 20),
+      speed: speed / Math.max(1, sequence.length), invSpeed: invSpeed / Math.max(1, sequence.length),
+      armor: 0, resist: 0,
     }
   }
+  if (g.area === 'ruins') {
+    const e = rules.wave.enemies
+    const sequence = []
+    const types = new Map()
+    const total = 12
+    for (let n = 0; n < total; n++) {
+      const id = n % 2 ? 'guard' : 'raider'
+      const source = e[id]
+      if (!source) continue
+      const stats = { group: id, speed: source.speed || 0.07, armor: source.armor ?? 0, resist: source.resist ?? 0 }
+      sequence.push(stats)
+      const entry = types.get(id) ?? {
+        id, ...stats, count: 0, hpTotal: 0,
+      }
+      const hp = Math.max(1, Math.round((source.hp ?? 100) * waveScale(g).healthScale))
+      entry.count++
+      entry.hpTotal += hp
+      types.set(id, entry)
+    }
+    return finish(sequence, types, [], rules.wave.lane.interval)
+  }
   const wave = currentWave(g)
-  let count = 0, armor = 0, resist = 0, speed = 0
-  for (const id of wave.pattern) {
-    const stats = rules.wave.enemies[id]
-    if (!stats) continue
-    count++
-    armor += stats.armor ?? 0
-    resist += stats.resist ?? 0
-    speed += stats.speed
+  const scaling = waveScale(g, wave)
+  const sequence = []
+  const types = new Map()
+  const total = wave.pattern.length * wave.repeats
+  for (let n = 0; n < total; n++) {
+    const id = wave.pattern[n % wave.pattern.length]
+    const base = rules.wave.enemies[id]
+    if (!base) continue
+    const stats = { group: id, speed: base.speed || 0.075, armor: base.armor ?? 0, resist: base.resist ?? 0 }
+    sequence.push(stats)
+    const entry = types.get(id) ?? { id, ...stats, count: 0, hpTotal: 0 }
+    const rawHp = base.hp + Math.floor(n / wave.pattern.length) * wave.growth
+    entry.count++
+    entry.hpTotal += Math.max(1, Math.round(rawHp * scaling.healthScale))
+    types.set(id, entry)
   }
-  count ||= 1
-  return {
-    armor: armor / count, resist: resist / count,
-    speed: (speed / count) || 0.075, interval: wave.interval,
-    count: wave.pattern.length * wave.repeats,
+  if (!sequence.length) {
+    const base = rules.wave.enemies.guard ?? rules.wave.enemies.raider ?? { hp: 100, speed: 0.075, armor: 0, resist: 0 }
+    const count = 4
+    const hp = Math.max(1, Math.round((base.hp ?? 100) * scaling.healthScale))
+    const entry = { id: 'patrol', group: 'patrol', speed: 0.085, armor: base.armor ?? 0, resist: base.resist ?? 0, count, hpTotal: hp * count }
+    for (let n = 0; n < count; n++) {
+      sequence.push({ group: 'patrol', speed: 0.085, armor: base.armor ?? 0, resist: base.resist ?? 0 })
+    }
+    types.set('patrol', entry)
   }
+  const extras = []
+  if (g.light) {
+    const runner = rules.wave.enemies.runner
+    if (runner && g.depth === 6) {
+      const stats = { speed: runner.speed || 0.115, armor: runner.armor ?? 0, resist: runner.resist ?? 0 }
+      const hp = Math.max(1, Math.ceil((runner.hp ?? 81) * scaling.healthScale / 2))
+      extras.push({ group: 'bypass', stats, count: 6, interval: 6, start: [22, 10] })
+      types.set('bypass', { id: 'bypass', group: 'bypass', ...stats, count: 6, hpTotal: hp * 6, extra: true })
+    }
+    if (runner && g.depth === 10) {
+      const stats = { speed: runner.speed || 0.115, armor: runner.armor ?? 0, resist: runner.resist ?? 0 }
+      const hp = Math.max(1, Math.ceil((runner.hp ?? 81) * scaling.healthScale))
+      extras.push({ group: 'bypass10', stats, count: 4, interval: 6, start: [19, 10] })
+      types.set('bypass10', { id: 'bypass10', group: 'bypass10', ...stats, count: 4, hpTotal: hp * 4, extra: true })
+    }
+  }
+  return finish(sequence, types, extras, wave.interval ?? 20)
 }
 
 // Total raw HP the next/current wave sends at the keep, using the same scaling
@@ -117,54 +201,236 @@ function waveThreat(g) {
   return total
 }
 
-function defensePotential(g, profile, path) {
-  let total = 0
+function activeTowerEntries(g) {
+  const entries = []
   for (const t of g.towers) {
     if (isAct1(g) && !act1TowerActive(g, t)) continue
-    total += towerValue(g, t.i, towerStats(t), path, profile)
+    entries.push({ tile: t.i, stats: towerStats(t), tower: t })
+  }
+  return entries
+}
+
+// Build a timing model for one raider route. It includes terrain speed, turns,
+// slow fields and every spawn in the wave so coverage, splash density and
+// mazing route changes all compare against the same expected damage units.
+function buildRouteModel(g, path, profile, entries) {
+  const P = path.length
+  const coords = new Array(P)
+  const terrain = new Float64Array(P)
+  const turnAt = new Float64Array(P)
+  for (let k = 0; k < P; k++) {
+    const pt = path[k]
+    coords[k] = [x(pt, g.width), y(pt, g.width)]
+    terrain[k] = specialCached(g, pt)?.speed ?? 1
+  }
+  const turnPause = rules.wave.turnPause ?? 12
+  for (let k = 1; k < P - 1; k++) {
+    const dx1 = coords[k][0] - coords[k - 1][0], dy1 = coords[k][1] - coords[k - 1][1]
+    const dx2 = coords[k + 1][0] - coords[k][0], dy2 = coords[k + 1][1] - coords[k][1]
+    if (dx1 * dx2 + dy1 * dy2 <= 0) turnAt[k] = turnPause
+  }
+  const slowPct = new Float64Array(P)
+  for (const entry of entries) {
+    const stats = entry.stats
+    if (!(stats.slow > 0 && stats.slowTicks > 0)) continue
+    const reach = (stats.range ?? 0) + (specialCached(g, entry.tile)?.range ?? 0) + (stats.radius ?? 0) * 0.35
+    const tx = x(entry.tile, g.width), ty = y(entry.tile, g.width)
+    for (let k = 0; k < P; k++) {
+      if (distance(coords[k][0], coords[k][1], tx, ty) <= reach)
+        slowPct[k] = Math.max(slowPct[k], stats.slow)
+    }
+  }
+  const baseStep = new Float64Array(P)
+  for (let k = 0; k < P; k++)
+    baseStep[k] = 1 / (Math.max(0.05, terrain[k]) * (1 - Math.min(95, slowPct[k]) / 100))
+  const prefixBase = new Float64Array(P + 1)
+  const prefixTurns = new Float64Array(P + 1)
+  for (let k = 0; k < P; k++) {
+    prefixBase[k + 1] = prefixBase[k] + baseStep[k]
+    prefixTurns[k + 1] = prefixTurns[k] + turnAt[k]
+  }
+  return { coords, P, prefixBase, prefixTurns, densityCache: new Map() }
+}
+
+function pathDensity(model, radius) {
+  const key = Math.round(radius * 100)
+  let list = model.densityCache.get(key)
+  if (list) return list
+  list = new Float64Array(model.P)
+  for (let k = 0; k < model.P; k++)
+    for (let j = 0; j < model.P; j++)
+      if (distance(model.coords[k][0], model.coords[k][1], model.coords[j][0], model.coords[j][1]) <= radius)
+        list[k]++
+  model.densityCache.set(key, list)
+  return list
+}
+
+function shotDamage(stats, type) {
+  const raw = ((stats.attack ?? 0) * (100 - (type.armor ?? 0)) + (stats.magic ?? 0) * (100 - (type.resist ?? 0))) / 100
+  return raw > 0 ? Math.max(1, Math.round(raw)) : 0
+}
+
+// Effective damage one tower deals to each enemy group on this route. The
+// total firing-time budget is split across spawns by time spent in range and
+// capped per group when towers are combined, so overlapping coverage and
+// overkill do not beat spreading DPS across the whole route and its bypasses.
+function towerBreakdown(g, entry, model, profile) {
+  const result = new Map()
+  const stats = entry.stats
+  const P = model.P
+  if (!(P > 0)) return result
+  const tileRange = (stats.range ?? 0) + (specialCached(g, entry.tile)?.range ?? 0)
+  const tx = x(entry.tile, g.width), ty = y(entry.tile, g.width)
+  const covered = []
+  const cover = new Uint8Array(P)
+  for (let k = 0; k < P; k++) {
+    const [px, py] = model.coords[k]
+    if (distance(px, py, tx, ty) <= tileRange) {
+      cover[k] = 1
+      covered.push(k)
+    }
+  }
+  if (!covered.length) return result
+  let totalDamage = 0
+  for (const type of profile.types) totalDamage += type.count * shotDamage(stats, type)
+  const averageDamage = totalDamage / profile.count
+  if (!(averageDamage > 0)) return result
+  const runs = []
+  for (let k = 0; k < P; k++) {
+    if (!cover[k]) continue
+    const start = k
+    while (k + 1 < P && cover[k + 1]) k++
+    runs.push([start, k])
+  }
+  const intervals = []
+  for (let n = 0; n < profile.sequence.length; n++) {
+    const type = profile.sequence[n]
+    const invSpeed = 1 / Math.max(0.001, type.speed)
+    const spawn = n * profile.interval
+    for (const [a, b] of runs) {
+      const start = spawn + model.prefixBase[a] * invSpeed + model.prefixTurns[a]
+      const end = spawn + model.prefixBase[b + 1] * invSpeed + model.prefixTurns[b + 1]
+      if (end > start) intervals.push([start, end])
+    }
+  }
+  for (const extra of profile.extras ?? []) {
+    const invSpeed = 1 / Math.max(0.001, extra.stats.speed)
+    let origin = 0
+    if (extra.start) {
+      let best = Infinity
+      for (let k = 0; k < P; k++) {
+        const d = distance(model.coords[k][0], model.coords[k][1], extra.start[0], extra.start[1])
+        if (d < best) { best = d; origin = k }
+      }
+    }
+    for (let n = 0; n < extra.count; n++) {
+      const spawn = n * extra.interval
+      for (const [a0, b] of runs) {
+        const a = Math.max(a0, origin)
+        if (b < origin || a > b) continue
+        const baseStart = model.prefixBase[a] - model.prefixBase[origin]
+        const baseEnd = model.prefixBase[b + 1] - model.prefixBase[origin]
+        const turnStart = model.prefixTurns[a] - model.prefixTurns[origin]
+        const turnEnd = model.prefixTurns[b + 1] - model.prefixTurns[origin]
+        const start = spawn + baseStart * invSpeed + turnStart
+        const end = spawn + baseEnd * invSpeed + turnEnd
+        if (end > start) intervals.push([start, end])
+      }
+    }
+  }
+  intervals.sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  let occupied = 0
+  let openStart = -Infinity, openEnd = -Infinity
+  for (const [start, end] of intervals) {
+    if (start > openEnd) {
+      if (openEnd > openStart) occupied += openEnd - openStart
+      openStart = start
+      openEnd = end
+    } else if (end > openEnd) openEnd = end
+  }
+  if (openEnd > openStart) occupied += openEnd - openStart
+  if (!(occupied > 0)) return result
+  let hits = 1
+  if (stats.radius > 0 && P > 1) {
+    const density = pathDensity(model, stats.radius)
+    let averageDensity = 0
+    for (const k of covered) averageDensity += density[k]
+    averageDensity /= covered.length
+    const travelBase = model.prefixBase[P] * profile.invSpeed + model.prefixTurns[P]
+    const pathLength = Math.max(1, P)
+    const spacing = Math.max(0.35, profile.interval * (pathLength / Math.max(1, travelBase)))
+    hits = Math.max(1, Math.min(Math.min(profile.count, 5), averageDensity / spacing))
+  }
+  const delay = Math.max(1, stats.delay ?? 1)
+  const totalOutput = averageDamage * hits * (occupied / delay) * 0.85
+  const rawByGroup = new Map()
+  let sumRaw = 0
+  for (const type of profile.types) {
+    if (type.extra) continue
+    const invSpeed = 1 / Math.max(0.001, type.speed)
+    let inRange = 0
+    for (const [a, b] of runs) {
+      inRange += (model.prefixBase[b + 1] - model.prefixBase[a]) * invSpeed +
+        (model.prefixTurns[b + 1] - model.prefixTurns[a])
+    }
+    const shot = shotDamage(stats, type)
+    const raw = type.count * (shot / delay) * inRange
+    rawByGroup.set(type.id, (rawByGroup.get(type.id) ?? 0) + raw)
+    sumRaw += raw
+  }
+  for (const extra of profile.extras ?? []) {
+    const type = profile.groups.get(extra.group)
+    if (!type) continue
+    const invSpeed = 1 / Math.max(0.001, extra.stats.speed)
+    let origin = 0
+    if (extra.start) {
+      let best = Infinity
+      for (let k = 0; k < P; k++) {
+        const d = distance(model.coords[k][0], model.coords[k][1], extra.start[0], extra.start[1])
+        if (d < best) { best = d; origin = k }
+      }
+    }
+    let inRange = 0
+    for (const [a0, b] of runs) {
+      const a = Math.max(a0, origin)
+      if (b < origin || a > b) continue
+      inRange += (model.prefixBase[b + 1] - model.prefixBase[a]) * invSpeed +
+        (model.prefixTurns[b + 1] - model.prefixTurns[a])
+    }
+    const shot = shotDamage(stats, extra.stats)
+    const raw = extra.count * (shot / delay) * inRange
+    rawByGroup.set(extra.group, (rawByGroup.get(extra.group) ?? 0) + raw)
+    sumRaw += raw
+  }
+  const scale = sumRaw > 0 ? totalOutput / sumRaw : 0
+  if (!(scale > 0)) return result
+  for (const [id, raw] of rawByGroup) result.set(id, raw * scale)
+  return result
+}
+
+function combinePotential(profile, breakdowns) {
+  const totals = new Map()
+  for (const breakdown of breakdowns) {
+    for (const [id, value] of breakdown) totals.set(id, (totals.get(id) ?? 0) + value)
+  }
+  let total = 0
+  for (const [id, value] of totals) {
+    const group = profile.groups.get(id)
+    if (!group) continue
+    // Every leaked unit costs one heart regardless of its HP. This soft kill
+    // estimate rewards covering every group and keeps diminishing returns for
+    // overkill so strong bots still spend excess gold on depth or breadth.
+    const hp = group.count > 0 ? group.hpTotal / group.count : 1
+    const lethal = Math.max(1, group.count * hp)
+    total += group.count * (1 - Math.exp(-value / lethal))
   }
   return total
 }
 
-// Expected damage a tower deals to enemies crossing the given route. Greedy
-// build/upgrade choices compare this output per gold spent.
-function towerValue(g, tile, stats, path, profile) {
-  const tileRange = stats.range + (specialAt(g, tile)?.range ?? 0)
-  const tx = x(tile, g.width), ty = y(tile, g.width)
-  let exposure = 0
-  for (const pt of path) {
-    const px = x(pt, g.width), py = y(pt, g.width)
-    if (distance(px, py, tx, ty) > tileRange) continue
-    const terrain = specialAt(g, pt)
-    exposure += 1 / (profile.speed * (terrain?.speed ?? 1))
-  }
-  if (!(exposure > 0)) return 0
-  const damage = ((stats.attack ?? 0) * (100 - profile.armor) + (stats.magic ?? 0) * (100 - profile.resist)) / 100
-  if (!(damage > 0)) return 0
-  let splash = 1
-  if (stats.radius > 0) {
-    const spacing = Math.max(0.5, profile.interval * profile.speed)
-    // Overkill and spread-out formations make splash much less reliable than
-    // the full radius suggests; keep the estimate conservative.
-    splash = Math.min(4, 1 + (2 * stats.radius * 0.45) / spacing)
-  }
-  // Total time at least one wave enemy is inside the tower's range. This
-  // captures both long coverage and dense spawns without double-counting.
-  const occupied = Math.min(
-    profile.count * exposure,
-    exposure + Math.max(0, profile.count - 1) * profile.interval,
-  )
-  return damage * splash * (occupied / stats.delay)
-}
-
-// Candidate mazing tile: changing the route can lengthen the path and expose
-// raiders to the new tower (and later towers) longer.
-function candidateRoute(g, h, tile, type) {
-  const current = pathTiles(g)
-  if (!current.includes(tile)) return { path: current, changed: false, next: null }
-  const next = preview(g, tile, type, h)
-  if (typeof next === 'string') return null
-  return { path: pathTiles(g, next), changed: true, next }
+function defensePotentialEntries(g, entries, path, profile, model = null, breakdowns = null) {
+  const timing = model ?? buildRouteModel(g, path, profile, entries)
+  const list = breakdowns ?? entries.map((entry) => towerBreakdown(g, entry, timing, profile))
+  return combinePotential(profile, list)
 }
 
 function excludedTiles(g, h) {
@@ -208,14 +474,15 @@ function wallBias(g, bots) {
   return weights
 }
 
-function bestBuild(g, h, policy, profile, failed) {
+function buildChoices(g, h, policy, profile, failed, context) {
   const canBuild = isAct1(g) ? act1HasSlot(g) : builtBuilds(g, h.player) < buildingCap(g, h.player)
   const limit = towerLimit(g)
   const types = rules.towers
     .map((_, index) => index)
     .filter((index) => index < limit && (policy.towerWeights[index] ?? 0) > 0)
-  if (!canBuild || !types.length) return null
-  const path = pathTiles(g)
+  const choices = []
+  if (!canBuild || !types.length) return choices
+  const path = context.path
   const blocked = excludedTiles(g, h)
   const bias = policy.companions && wallBias(g, policy.companions)
   const sector = g.mode === 'journey' ? g.frontier : 1
@@ -234,54 +501,100 @@ function bestBuild(g, h, policy, profile, failed) {
   }
   const counts = rules.towers.map(() => 0)
   for (const t of isAct1(g) ? act1LocalTowers(g) : g.towers) counts[t.type] = (counts[t.type] ?? 0) + 1
-  let best = null
+  const currentPath = new Set(path)
+  const routeCache = new Map()
+  const changedCache = new Map()
   for (const type of types) {
     const base = rules.towers[type].levels[0]
-    if (!base || g.gold < base.cost) continue
+    if (!base) continue
     const weight = (policy.towerWeights[type] ?? 1) / (1 + (policy.diversity ?? 0) * counts[type])
     for (const tile of nearPath) {
-      if (blocked.has(tile) || !buildableAt(g, tile)) continue
+      if (blocked.has(tile) || !buildableCached(g, tile)) continue
       if (failed?.has(tile + ':' + type)) continue
       if (g.allies.some((u) => u.structure && u.i === tile)) continue
-      const route = candidateRoute(g, h, tile, type)
-      if (!route) continue
-      const value = towerValue(g, tile, base, route.path, profile)
-      if (!(value > 0)) continue
-      const efficiency = (value * weight) / base.cost * (bias?.get(tile) ?? 1)
-      if (!best || efficiency > best.efficiency + 1e-12) {
-        best = { kind: 'build', i: tile, type, cost: base.cost, efficiency, route }
+      let route
+      if (!currentPath.has(tile)) {
+        route = { path, changed: false }
+      } else if (routeCache.has(tile)) {
+        route = routeCache.get(tile)
+      } else {
+        const next = routeFor(g, [...g.towers, { i: tile, type }], sectorEnd(g), false)
+        route = next[sectorStart(g)] < 0 ? null : { path: pathTiles(g, next), changed: true }
+        routeCache.set(tile, route)
       }
+      if (!route) continue
+      const entry = { tile, stats: base }
+      let gain
+      if (route.changed) {
+        let cached = changedCache.get(tile)
+        if (!cached) {
+          const routeModel = buildRouteModel(g, route.path, profile, context.entries)
+          cached = {
+            model: routeModel,
+            breakdowns: context.entries.map((item) => towerBreakdown(g, item, routeModel, profile)),
+          }
+          changedCache.set(tile, cached)
+        }
+        if (base.slow > 0) {
+          gain = defensePotentialEntries(g, [...context.entries, entry], route.path, profile) -
+            context.currentPotential
+        } else {
+          const breakdown = towerBreakdown(g, entry, cached.model, profile)
+          gain = combinePotential(profile, [...cached.breakdowns, breakdown]) - context.currentPotential
+        }
+      } else if (base.slow > 0) {
+        gain = defensePotentialEntries(g, [...context.entries, entry], path, profile) -
+          context.currentPotential
+      } else {
+        const breakdown = towerBreakdown(g, entry, context.model, profile)
+        gain = combinePotential(profile, [...context.breakdowns, breakdown]) - context.currentPotential
+      }
+      if (!(gain > 0)) continue
+      const efficiency = (gain * weight) / base.cost * (bias?.get(tile) ?? 1)
+      choices.push({ kind: 'build', i: tile, type, cost: base.cost, efficiency, route })
     }
   }
-  return best
+  return choices
 }
 
-function bestUpgrade(g, h, policy, profile, failed) {
-  const path = pathTiles(g)
-  let best = null
+function upgradeChoices(g, h, policy, profile, failed, context) {
+  const path = context.path
+  const choices = []
   for (const t of g.towers) {
     if (isAct1(g) && (!act1TowerActive(g, t) || t.fixed)) continue
+    if (t.fixed) continue
     if (policy.companions && !policy.companions.has(t.owner)) continue
     if (failed?.has('up:' + t.i)) continue
-    if (distance(h.a, h.b, x(t.i, g.width), y(t.i, g.width)) > rules.wave.buildRange) continue
+    const def = rules.towers[t.type]
+    const next = def.levels[t.level + 1]
+    if (!next || t.level + 1 >= levelLimit(g)) continue
     const totals = towerTotals(g, [t])
     const cost = totals.cost
-    if (!(cost > 0) || g.gold < cost) continue
-    const def = rules.towers[t.type]
+    if (!(cost > 0)) continue
     const current = towerStats(t)
-    const next = def.levels[t.level + 1]
-    if (!next) continue
-    const now = towerValue(g, t.i, current, path, profile)
-    const after = towerValue(g, t.i, next, path, profile)
-    const gain = after - now
+    let gain
+    if ((next.slow ?? 0) !== (current.slow ?? 0)) {
+      const entries = context.entries.map((entry) =>
+        entry.tower === t || entry.tile === t.i ? { ...entry, stats: next } : entry)
+      gain = defensePotentialEntries(g, entries, path, profile) - context.currentPotential
+    } else {
+      const index = context.entries.findIndex((entry) => entry.tile === t.i)
+      if (index >= 0) {
+        const breakdowns = context.breakdowns.slice()
+        breakdowns[index] = towerBreakdown(g, { tile: t.i, stats: next }, context.model, profile)
+        gain = combinePotential(profile, breakdowns) - context.currentPotential
+      } else {
+        const old = towerBreakdown(g, { tile: t.i, stats: current }, context.model, profile)
+        const after = towerBreakdown(g, { tile: t.i, stats: next }, context.model, profile)
+        gain = combinePotential(profile, [after]) - combinePotential(profile, [old])
+      }
+    }
     if (!(gain > 0)) continue
     const weight = policy.towerWeights[t.type] ?? 1
     const efficiency = (gain * weight * policy.upgradeBias) / cost
-    if (!best || efficiency > best.efficiency + 1e-12) {
-      best = { kind: 'upgrade', i: t.i, type: t.type, level: t.level, cost, efficiency }
-    }
+    choices.push({ kind: 'upgrade', i: t.i, type: t.type, level: t.level, cost, efficiency })
   }
-  return best
+  return choices
 }
 
 function learnSkills(g, seat, h, policy) {
@@ -381,13 +694,251 @@ function tryCast(g, seat, h, target, policy) {
   return false
 }
 
+function lightTarget(g, h, policy) {
+  const pin = g.units.find((u) => u.hp > 0 && u.task === 'pin')
+  if (pin) return pin
+  if (g.depth === 6) {
+    const officer = g.units.find((u) => u.hp > 0 && u.task === 'officer' && !u.warded)
+    if (officer) return officer
+  }
+  const bearer = g.units.find((u) => u.hp > 0 && u.task === 'bearer' && !u.warded && !u.locked)
+  if (bearer) return bearer
+  return heroTarget(g, h, policy)
+}
+
+// Journey light worlds need a hero on an objective station or attacking a pin
+// while the builder's towers hold the lane. The planner switches between the
+// two roles during the free planning phase.
+function holdHero(g, seat, h, point) {
+  if (!point) return false
+  const i = cell(point[0], point[1], g.width)
+  if (i == null) return false
+  if (h.target == null && h.destination &&
+      distance(h.destination[0], h.destination[1], point[0], point[1]) < 0.15) return true
+  return act(g, { kind: 'move', i, a: point[0], b: point[1] }, undefined, seat) === undefined
+}
+
+function lightHeroAct(g, seat, h, policy) {
+  if (!g.light || g.phase !== 'play') return false
+  const depth = g.depth
+  if (depth === 6) {
+    const officer = g.units.find((u) => u.hp > 0 && u.task === 'officer' && !u.warded)
+    if (officer) {
+      if (h.target !== officer.id) act(g, { kind: 'attack', id: officer.id }, undefined, seat)
+      tryCast(g, seat, h, officer, policy)
+      return true
+    }
+    const site = g.light.sites[0]
+    const point = site && siteApproach(g, walkRoute(g), site)
+    const offset = point ? distance(h.a, h.b, point[0], point[1]) : Infinity
+    const target = heroTarget(g, h, policy)
+    if (target && offset <= 3.2) {
+      const [ta, tb] = position(target, g.width)
+      const d = distance(h.a, h.b, ta, tb)
+      if (d <= heroStats(h).range) {
+        if (h.target !== target.id) act(g, { kind: 'attack', id: target.id }, undefined, seat)
+        tryCast(g, seat, h, target, policy)
+        return true
+      }
+    }
+    holdHero(g, seat, h, point)
+    return true
+  }
+  if (depth === 9 || depth === 10) {
+    const site = g.light.sites[waveStep(g)]
+    const pin = depth === 10 ? g.units.find((u) => u.hp > 0 && u.task === 'pin') : null
+    if (pin) {
+      const range = heroStats(h).range
+      const [pa, pb] = position(pin, g.width)
+      let clear = distance(h.a, h.b, pa, pb) <= range && attackRay(g, h, pin).clear
+      if (!clear) {
+        const paths = walkRoute(g)
+        let best = null, bestScore = Infinity
+        const ca = Math.round(pa), cb = Math.round(pb)
+        for (let db = -2; db <= 2; db++) for (let da = -2; da <= 2; da++) {
+          const col = ca + da, row = cb + db
+          if (col < 0 || col >= g.width || row < 0 || row >= H) continue
+          const tile = row * g.width + col
+          if (paths[tile] < 0) continue
+          const d = distance(pa, pb, col, row)
+          if (d > range - 0.05) continue
+          const probe = { ...h, a: col, b: row, i: tile, to: tile }
+          if (!attackRay(g, probe, pin).clear) continue
+          const score = distance(h.a, h.b, col, row)
+          if (score < bestScore) { bestScore = score; best = [col, row] }
+        }
+        if (best) {
+          holdHero(g, seat, h, best)
+          clear = distance(h.a, h.b, best[0], best[1]) <= 1.3 &&
+            attackRay(g, h, pin).clear
+        }
+      }
+      if (clear) {
+        if (h.target !== pin.id) act(g, { kind: 'attack', id: pin.id }, undefined, seat)
+        tryCast(g, seat, h, pin, policy)
+      }
+      return true
+    }
+    const point = site && siteApproach(g, walkRoute(g), site)
+    const offset = point ? distance(h.a, h.b, point[0], point[1]) : Infinity
+    const target = heroTarget(g, h, policy)
+    if (target && offset <= 2.3) {
+      const [ta, tb] = position(target, g.width)
+      if (distance(h.a, h.b, ta, tb) <= heroStats(h).range) {
+        if (h.target !== target.id) act(g, { kind: 'attack', id: target.id }, undefined, seat)
+        tryCast(g, seat, h, target, policy)
+        return true
+      }
+    }
+    holdHero(g, seat, h, point)
+    return true
+  }
+  return false
+}
+
 function heroAct(g, seat, h, policy) {
   if (!h || h.type < 0 || h.respawn || !h.active || !(h.hp > 0)) return
   if (g.phase !== 'play') return
-  const target = heroTarget(g, h, policy)
+  if (lightHeroAct(g, seat, h, policy)) return
+  const target = lightTarget(g, h, policy)
   if (!target) return
   if (h.target !== target.id) act(g, { kind: 'attack', id: target.id }, undefined, seat)
   tryCast(g, seat, h, target, policy)
+}
+
+function rangerLightTarget(g, h) {
+  if (g.depth === 7) {
+    const sites = g.light.sites
+    const bearer = g.units.find((u) => u.hp > 0 && u.task === 'bearer' && u.goal)
+    if (bearer) {
+      const defended = sites.find((s) => s.name === bearer.goal)
+      if (defended && defended.progress < 60) return defended
+    }
+    const open = sites.filter((s) => s.progress < 60)
+    if (open.length)
+      return open.sort((a, b) => distance(h.a, h.b, a.a, a.b) - distance(h.a, h.b, b.a, b.b))[0]
+    return sites.find((s) => s.name === g.light.target) ?? sites[0]
+  }
+  if (g.depth === 8) return g.light.sites[0]
+  return null
+}
+
+function findOpenTile(g, a, b, maxRadius = 2) {
+  let best = null, bestD = Infinity
+  const ca = Math.round(a), cb = Math.round(b)
+  for (let db = -maxRadius; db <= maxRadius; db++) {
+    for (let da = -maxRadius; da <= maxRadius; da++) {
+      const col = ca + da, row = cb + db
+      if (col < 0 || col >= W || row < 0 || row >= H) continue
+      if (!campOpen(g, col, row, 0.16, 0.66)) continue
+      const d = Math.hypot(col - a, row - b)
+      if (d < bestD) { best = [col, row]; bestD = d }
+    }
+  }
+  return best
+}
+
+function rangerPath(g, h, target, bot, key) {
+  if (bot.rangerKey === key && bot.rangerPath?.length && g.tick < (bot.rangerUntil ?? 0))
+    return bot.rangerPath
+  const start = findOpenTile(g, h.a, h.b, 2)
+  const goal = target && findOpenTile(g, target.a, target.b, 2)
+  bot.rangerKey = key
+  bot.rangerUntil = g.tick + 25
+  if (!start || !goal) return bot.rangerPath = []
+  const cells = W * H
+  const open = new Uint8Array(cells)
+  for (let row = 0; row < H; row++) for (let col = 0; col < W; col++) {
+    const i = row * W + col
+    open[i] = campOpen(g, col, row, 0.16, 0.66) ? 1 : 0
+  }
+  const si = start[1] * W + start[0], gi = goal[1] * W + goal[0]
+  const parent = new Int32Array(cells).fill(-1)
+  const queue = [si]
+  parent[si] = si
+  for (let head = 0; head < queue.length && parent[gi] < 0; head++) {
+    const i = queue[head], col = i % W, row = Math.floor(i / W)
+    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const c = col + dc, r = row + dr
+      if (c < 0 || c >= W || r < 0 || r >= H) continue
+      const n = r * W + c
+      if (parent[n] >= 0 || !open[n]) continue
+      parent[n] = i
+      queue.push(n)
+    }
+  }
+  if (parent[gi] < 0) return bot.rangerPath = []
+  const path = []
+  for (let i = gi; i !== si; i = parent[i]) path.push([i % W, Math.floor(i / W)])
+  path.reverse()
+  return bot.rangerPath = path
+}
+
+// Drive a Rifleman through ordinary campInput so flags raise barricades,
+// the ferry stays teal and red flag bearers are shot under the same rules.
+function lightRangerAct(g, seat, h, bot, policy) {
+  if (!g.light || !['yard', 'ferry'].includes(g.light.location)) return false
+  if (g.phase !== 'play') return false
+  const target = rangerLightTarget(g, h)
+  const key = [g.frontier, g.wave, g.light.location, target?.name ?? '', Math.round(g.tick / 20)].join(':')
+  const path = rangerPath(g, h, target, bot, key)
+  let da = 0, db = 0
+  if (path.length) {
+    let [col, row] = path[0]
+    while (path.length && Math.hypot(col - h.a, row - h.b) < 0.45) {
+      path.shift()
+      if (!path.length) break
+      ;[col, row] = path[0]
+    }
+    if (path.length) {
+      const dx = col - h.a, dy = row - h.b, d = Math.hypot(dx, dy) || 1
+      da = dx / d * 0.15
+      db = dy / d * 0.15
+    }
+  } else if (target) {
+    const dx = target.a - h.a, dy = target.b - h.b, d = Math.hypot(dx, dy) || 1
+    if (d > 0.5) { da = dx / d * 0.15; db = dy / d * 0.15 }
+  }
+  const foes = g.units.filter((u) => u.hp > 0 && u.task === 'bearer')
+  let foe = null, best = 13
+  for (const u of foes) {
+    const d = Math.hypot(u.a - h.a, u.b - h.b)
+    if (d < best) { best = d; foe = u }
+  }
+  let yaw = Math.atan2(da, -db)
+  let pitch = 0
+  if (foe) {
+    const dx = foe.a - h.a, dy = foe.b - h.b
+    yaw = Math.atan2(dx, -dy)
+    const floor = topAt(g, foe.a, foe.b, 0.16)
+    const z = Number.isFinite(floor) ? floor : 0
+    pitch = Math.atan2(z + 0.3 - ((Number.isFinite(h.z) ? h.z : 0) + 0.53), Math.max(0.1, Math.hypot(dx, dy)))
+  } else if (!da && !db) {
+    const dx = (target?.a ?? h.a) - h.a, dy = (target?.b ?? h.b) - h.b
+    if (dx || dy) yaw = Math.atan2(dx, -dy)
+  }
+  const sin = Math.sin(yaw), cos = Math.cos(yaw)
+  const forward = clamp((sin * da - cos * db) / 0.15, -1, 1)
+  const right = clamp((cos * da + sin * db) / 0.15, -1, 1)
+  let fire = false
+  if (foe) {
+    if (bot.campPause > 0) bot.campPause--
+    else {
+      fire = true
+      if (++bot.campTicks >= 6) { bot.campTicks = 0; bot.campPause = 18 }
+    }
+  } else {
+    bot.campPause = bot.campTicks = 0
+  }
+  act(g, {
+    kind: 'campInput',
+    input: {
+      yaw: clamp(yaw, -Math.PI, Math.PI), pitch: clamp(pitch, -1.4, 1.4),
+      forward: clamp(forward, -1, 1), right: clamp(right, -1, 1),
+      fire, jump: false, crouch: !!foe, slow: false,
+    },
+  }, undefined, seat)
+  return true
 }
 
 // Planning sales refund the full investment. Towers left in earlier Journey
@@ -406,6 +957,29 @@ function liquidateObsolete(g, seat, policy) {
   }
 }
 
+function builderStructureKey(g, seat) {
+  const usage = isAct1(g) ? act1TeamUsage(g) : null
+  return [
+    g.phase, g.wave, g.epoch, g.frontier, g.discovered, g.area,
+    seat, builtBuilds(g, seat), buildingCap(g, seat), sectorEnd(g),
+    usage ? [usage.used, usage.queued, usage.cap].join(':') : '',
+    g.towers.map((t) => t.i + ':' + t.type + ':' + t.level + ':' + (t.building ? 1 : 0)).join(','),
+    g.light ? g.light.sites.map((s) => s.name + ':' + (s.powered ? 1 : 0)).join(',') : '',
+    g.worldScaling ? [g.worldScaling.kind, g.worldScaling.humans, g.worldScaling.bots].join(':') : '',
+  ].join('|')
+}
+
+function macroStateKey(g, seat) {
+  const usage = isAct1(g) ? act1TeamUsage(g) : null
+  return [
+    g.phase, g.wave, g.epoch, g.frontier, g.discovered, g.area, g.gold,
+    seat, builtBuilds(g, seat), buildingCap(g, seat), sectorEnd(g),
+    usage ? [usage.used, usage.queued, usage.cap].join(':') : '',
+    g.towers.map((t) => t.i + ':' + t.type + ':' + t.level).join(','),
+    g.units.length, g.party.length,
+  ].join('|')
+}
+
 function desiredRole(g, policy, forced) {
   if (forced !== undefined) return forced
   const area = g.area
@@ -414,19 +988,98 @@ function desiredRole(g, policy, forced) {
   return -1 // builder
 }
 
-function roleForWorld(g, policy, forced) {
+function cheapestSpend(g, h, policy) {
+  let cheapest = Infinity
+  const limit = towerLimit(g)
+  const canBuild = isAct1(g) ? act1HasSlot(g) : builtBuilds(g, h.player) < buildingCap(g, h.player)
+  if (canBuild) {
+    for (let type = 0; type < limit; type++) {
+      if (!((policy.towerWeights[type] ?? 0) > 0)) continue
+      const cost = rules.towers[type]?.levels[0]?.cost
+      if (Number.isFinite(cost)) cheapest = Math.min(cheapest, cost)
+    }
+  }
+  for (const t of g.towers) {
+    if (t.fixed) continue
+    if (isAct1(g) && !act1TowerActive(g, t)) continue
+    if (policy.companions && !policy.companions.has(t.owner)) continue
+    if (t.level + 1 >= levelLimit(g)) continue
+    const cost = towerTotals(g, [t]).cost
+    if (cost > 0) cheapest = Math.min(cheapest, cost)
+  }
+  return cheapest
+}
+
+function roleForWorld(g, policy, forced, bot, h, seat) {
   const choices = availableCharacters(g)
+  if (forced === undefined && g.mode === 'journey' && g.discovered != null) {
+    const heroes = choices.filter((type) => Number.isInteger(type) && type >= 0)
+    const canBuild = choices.includes(-1)
+    const busy = h?.type === -1 && !h.respawn &&
+      ((h.orders?.length ?? 0) > 0 || !!h.destination)
+    const key = macroStateKey(g, seat)
+    const idle = bot.lightIdleKey === key
+    const affordable = canBuild && cheapestSpend(g, h ?? { player: seat }, policy) <= g.gold
+    const wantsHero = g.area === 'ruins' || (g.light && [6, 9, 10].includes(g.depth))
+    const wantsRanger = g.light && g.depth === 7 && choices.includes('ranger')
+    if (g.phase === 'play' && h && (h.type === -1 || Number.isInteger(h.type) || h.type === 'ranger')) {
+      if (g.area === 'ruins' && h.type === -1 && !h.respawn) {
+        if (busy || (g.gold > 0 && !idle && affordable)) return -1
+      } else return h.type
+    }
+    if (g.phase === 'plan' && !bot.camp) {
+      if (busy) return -1
+      if (canBuild && g.gold > 0 && !idle && affordable) return -1
+      if (wantsRanger) return 'ranger'
+      if (wantsHero && heroes.length) {
+        const hero = policy.hero ?? 0
+        return heroes.includes(hero) ? hero : heroes[0]
+      }
+      if (canBuild) return -1
+      if (heroes.length) {
+        const hero = policy.hero ?? 0
+        return heroes.includes(hero) ? hero : heroes[0]
+      }
+    }
+  }
   const wanted = desiredRole(g, policy, forced)
   if (choices.includes(wanted)) return wanted
   if (choices.includes(-1)) return -1
   return choices[0]
 }
 
+function lightStation(g) {
+  if (!g.light) return null
+  if (g.depth === 6) return g.light.sites[0] ?? null
+  if (g.depth === 9 || g.depth === 10) return g.light.sites[waveStep(g)] ?? null
+  return null
+}
+
+function maybeStartLight(g, seat, role, h, bot, policy) {
+  if (policy.companions || g.phase !== 'plan' || !g.light || g.discovered == null) return
+  if (!h || h.type !== role || h.respawn || lightReady(g) !== undefined) return
+  if (typeof role === 'number' && role >= 0) {
+    const station = lightStation(g)
+    const point = station && siteApproach(g, walkRoute(g), station)
+    if (point && distance(h.a, h.b, point[0], point[1]) > 1.2) {
+      holdHero(g, seat, h, point)
+      return
+    }
+  }
+  if (role === -1) {
+    if ((h.orders?.length ?? 0) > 0 || h.destination) return
+    if (g.gold > 0 && bot.lightIdleKey !== macroStateKey(g, seat)) return
+    const wantsHero = g.area === 'ruins' || [6, 9, 10].includes(g.depth)
+    if (wantsHero && availableCharacters(g).some((type) => Number.isInteger(type) && type >= 0)) return
+  }
+  act(g, { kind: 'start' }, undefined, seat)
+}
+
 function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
-  const role = roleForWorld(g, policy, forcedRole)
   const choices = availableCharacters(g)
   let h = g.party.find((p) => p.player === seat)
-  if (!policy.companions && g.phase === 'plan') {
+  const role = roleForWorld(g, policy, forcedRole, bot, h, seat)
+  if (!policy.companions && (g.phase === 'plan' || (g.area === 'ruins' && h?.type === -1))) {
     if (!h && role !== 'ranger') {
       // A character must exist to discover a site. Deploy the builder when a
       // hero is not unlocked yet (opening Journey, or the ruins reveal).
@@ -434,7 +1087,7 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
       if (choices.includes(initial)) act(g, { kind: 'deploy', type: initial }, undefined, seat)
       h = g.party.find((p) => p.player === seat)
     }
-    if (pending(g) && h) {
+    if (g.phase === 'plan' && pending(g) && h) {
       const command = { kind: 'discover', slot: g.frontier }
       if (g.frontier <= 3) command.i = ruinTile(g, g.frontier)
       act(g, command, undefined, seat)
@@ -445,7 +1098,7 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
       if (!h.respawn) act(g, { kind: 'redeploy' }, undefined, seat)
       act(g, { kind: 'deploy', type: role }, undefined, seat)
       h = g.party.find((p) => p.player === seat)
-    } else if (h && h.respawn) {
+    } else if (h && h.respawn && g.phase === 'plan') {
       act(g, { kind: 'deploy', type: role }, undefined, seat)
       h = g.party.find((p) => p.player === seat)
     }
@@ -454,6 +1107,10 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
   if (h && h.type >= 0) {
     learnSkills(g, seat, h, policy)
     heroAct(g, seat, h, policy)
+    maybeStartLight(g, seat, role, h, bot, policy)
+  } else if (h && h.type === 'ranger' && g.light) {
+    if (g.phase === 'play') lightRangerAct(g, seat, h, bot, policy)
+    maybeStartLight(g, seat, role, h, bot, policy)
   }
   if (h && h.type === -1 && !h.respawn) {
     // Builders act during planning and let in-flight orders resolve; combat
@@ -477,57 +1134,85 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
         .sort((a, b) => a.hp / a.max - b.hp / b.max || b.id - a.id)[0]
       if (damaged) {
         const error = act(g, { kind: 'repair', id: damaged.id }, undefined, seat)
-        if (!error) return
+        if (!error) { bot.lightIdleKey = null; return }
       }
     }
-    const usage = isAct1(g) ? act1TeamUsage(g) : null
-    const stateKey = [
-      g.phase, g.wave, g.epoch, g.frontier, g.discovered, g.area, g.gold,
-      h.player, builtBuilds(g, h.player), buildingCap(g, h.player), sectorEnd(g),
-      usage ? [usage.used, usage.queued, usage.cap].join(':') : '',
-      g.towers.map((t) => t.i + ':' + t.type + ':' + t.level).join(','),
-      g.units.length, g.party.length,
-    ].join('|')
-    if (bot.macroKey === stateKey) return
+    const stateKey = macroStateKey(g, seat)
+    if (bot.macroKey === stateKey) {
+      if (g.light && g.phase === 'plan') bot.lightIdleKey = stateKey
+      return
+    }
     bot.failed ??= new Set()
-    const profile = waveProfile(g)
-    const path = pathTiles(g)
-    const potential = defensePotential(g, profile, path)
-    const threat = waveThreat(g)
-    const comfortable = threat > 0 && potential >= threat * (policy.defenseMargin ?? 2.2)
-    const bankCap = policy.bankCap ?? Infinity
-    // bankCap lets a spend-all profile keep investing surplus gold after the
-    // safety margin is met; the default (Infinity) preserves disciplined saving.
+    const structureKey = builderStructureKey(g, seat)
+    if (!bot.macroCache || bot.macroCache.key !== structureKey ||
+        bot.macroCache.failedSize !== bot.failed.size) {
+      const profile = waveProfile(g)
+      const path = pathTiles(g)
+      const entries = activeTowerEntries(g)
+      const model = buildRouteModel(g, path, profile, entries)
+      const breakdowns = entries.map((entry) => towerBreakdown(g, entry, model, profile))
+      const potential = combinePotential(profile, breakdowns)
+      const context = { path, entries, model, breakdowns, currentPotential: potential }
+      const choices = [
+        ...buildChoices(g, h, policy, profile, bot.failed, context),
+        ...upgradeChoices(g, h, policy, profile, bot.failed, context),
+      ].sort((a, b) => b.efficiency - a.efficiency)
+      bot.macroCache = {
+        key: structureKey, failedSize: bot.failed.size, choices,
+        threat: waveThreat(g), potential,
+      }
+    }
+    const cache = bot.macroCache
+    const margin = policy.defenseMargin ?? 0
+    const comfortable = margin > 0 && cache.threat > 0 && cache.potential >= cache.threat * margin
+    const bankCap = policy.bankCap ?? 0
+    // Default bots spend every available coin. Optional defenseMargin/bankCap
+    // thresholds preserve the older cautious-saving policy experiments.
     if (comfortable && !(g.gold > bankCap)) {
       bot.macroKey = stateKey
+      if (g.light && g.phase === 'plan') bot.lightIdleKey = stateKey
+      maybeStartLight(g, seat, role, h, bot, policy)
       return
     }
-    const budget = reserve ? { ...g, gold: g.gold - reserve } : g
-    const build = bestBuild(budget, h, policy, profile, bot.failed)
-    const upgrade = bestUpgrade(budget, h, policy, profile, bot.failed)
+    if (!(g.gold > 0)) {
+      bot.macroKey = stateKey
+      if (g.light && g.phase === 'plan') bot.lightIdleKey = stateKey
+      maybeStartLight(g, seat, role, h, bot, policy)
+      return
+    }
+    const availableGold = g.gold - reserve
     let choice = null
-    if (build && upgrade) choice = upgrade.efficiency > build.efficiency + 1e-12 ? upgrade : build
-    else choice = build ?? upgrade
+    for (const option of cache.choices) {
+      if (option.cost > availableGold) continue
+      const key = option.kind === 'build' ? option.i + ':' + option.type : 'up:' + option.i
+      if (bot.failed.has(key)) continue
+      choice = option
+      break
+    }
     if (!choice) {
       bot.macroKey = stateKey
+      if (g.light && g.phase === 'plan') bot.lightIdleKey = stateKey
+      maybeStartLight(g, seat, role, h, bot, policy)
       return
     }
+    bot.lightIdleKey = null
     if (choice.kind === 'build') {
-      const next = choice.route?.changed ? choice.route.next : preview(g, choice.i, choice.type, h)
-      if (typeof next === 'string') {
-        bot.failed.add(choice.i + ':' + choice.type)
-        bot.macroKey = null
-        return
-      }
       const error = act(g, { kind: 'build', i: choice.i, type: choice.type }, undefined, seat)
-      if (error && error !== 'Building limit reached') bot.failed.add(choice.i + ':' + choice.type)
+      if (error) {
+        if (!String(error).includes('crossing')) bot.failed.add(choice.i + ':' + choice.type)
+        bot.macroCache = null
+      }
       bot.macroKey = null
     } else {
       const error = act(g, { kind: 'upgrade', i: choice.i }, undefined, seat)
-      if (error) bot.failed.add('up:' + choice.i)
+      if (error) {
+        if (!String(error).includes('crossing')) bot.failed.add('up:' + choice.i)
+        bot.macroCache = null
+      }
       bot.macroKey = null
     }
   }
+  maybeStartLight(g, seat, role, h, bot, policy)
 }
 
 function handleCamp(g, seat, policy, bot) {

@@ -288,6 +288,7 @@ test('fresh Journeys defend the Ravine, maze in Mosswood, defend the Foundry and
   play(g, { kind: 'deploy', type: -1 })
   for (const area of ['ravine', 'forest', 'ravine']) {
     discover(g)
+    g.gold = 999
     assert.equal(g.area, area)
     assert.equal(g.next.length, g.width * 21)
     const sites = g.frontier === 3
@@ -305,6 +306,7 @@ test('fresh Journeys defend the Ravine, maze in Mosswood, defend the Foundry and
     }
     for (let wave = 0; wave < rules.wave.forest.length; wave++) {
       assert.equal(g.wave, wave)
+      g.gold = 999
       for (const t of g.towers.slice(-8)) play(g, { kind: 'upgrade', i: t.i })
       start(g)
       for (let n = 0; n < 3000 && g.phase === 'play'; n++) step(g)

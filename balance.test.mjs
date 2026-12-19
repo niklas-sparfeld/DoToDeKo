@@ -206,6 +206,9 @@ test('scenario matrix rotates policies, includes spend-all profiles and the long
   assert.ok(longJobs.some((job) => job.mode === 'journey' && job.frontiers === 15))
   assert.ok(longJobs.some((job) => job.mode === 'forest' && job.waves === 16))
   assert.ok(longJobs.some((job) => job.scenario === 'forest:spender'))
+  const hardJobs = buildJobs('standard', { seeds: [1], difficulty: 'hard' })
+  assert.ok(hardJobs.every((job) => job.difficulty === 'hard'),
+    'CLI difficulty applies to every standard scenario')
   const evenCamp = longJobs.find((job) => job.scenario === 'camp:even')
   assert.equal(evenCamp.players.length, 2)
   const even = runMatch(evenCamp)

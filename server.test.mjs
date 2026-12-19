@@ -1197,7 +1197,7 @@ test('server rejects structurally invalid saved runs without crashing', async ()
     assert.equal(tab.seat, 1)
     assert.equal(tab.snapshot.mode, 'journey')
     assert.equal(tab.snapshot.frontier, 1)
-    assert.equal(tab.snapshot.gold, 80)
+    assert.equal(tab.snapshot.gold, rules.wave.act1Gold[0])
     assert.equal(tab.snapshot.party.length, 0)
   } finally {
     tab?.close()
@@ -1357,7 +1357,7 @@ test('server ignores invalid saved files and can start a fresh run', async () =>
     tab = await connect(server.port, { cookie, run: run.id })
     assert.equal(tab.snapshot.mode, 'journey')
     assert.equal(tab.snapshot.frontier, 1)
-    assert.equal(tab.snapshot.gold, 80)
+    assert.equal(tab.snapshot.gold, rules.wave.act1Gold[0])
   } finally {
     tab?.close()
     if (server) await stopServer(server)

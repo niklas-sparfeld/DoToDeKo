@@ -1,6 +1,6 @@
 {
   "buildingSlots":[20,20,20,0,0,20,20,0,20,20],"buildTicks":40,"buildRange":7,"countdown":300,
-  "act1Gold":[80,120,160,60,0,160,160,60,160,160],
+  "act1Gold":[40,65,100,60,0,400,380,40,120,220],
   "act1Slots":[20,20,20,2,0,20,20,2,20,20],
   "gold":80,"hearts":5,"refund":0.5,"respawn":100,
   "turnPause":12,
@@ -8,15 +8,15 @@
   "difficulties":{
     "easy":{"health":0.8},
     "normal":{"health":1},
-    "hard":{"health":1.25}
+    "hard":{"health":1.4}
   },
   "areaHealth":{"forest":1.02,"ravine":0.975,"ruins":0.24},
   "partyHealth":{
-    "builder":{"3":0.31,"4":0.32,"5":0.34},
+    "builder":{"3":0.40,"4":0.43,"5":0.42},
     "heroes":{"3":1,"4":1.55,"5":1.45}
   },
   "partyAreaHealth":{
-    "builder":{"ravine":1.12}
+    "builder":{"ravine":0.8}
   },
   "partyWeights":{"human":1,"bot":0.5},
   "styles":[

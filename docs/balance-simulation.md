@@ -124,10 +124,11 @@ hidden forest trails, so the baselines measure play without exploration finds. S
 Mosswood Pass and Ravine (including Endless on those worlds) are early builder-only
 worlds, so the `3p`, `4p` and `5p` suites are all-builder parties of those
 sizes defending four waves with rotated skill/item profiles. The normal baselines
-are calibrated so that:
+are calibrated so that hard difficulty is barely winnable (50–75% of committed
+seeds) with lower remaining hearts, while:
 
 - all three, four or five builders win, with pressure along the way (normal
-  forest and ravine averages sit between 3.0 and 4.75);
+  forest and ravine averages sit between 4.0 and 5.0);
 - a solo builder still cannot clear even wave 1 at the unscaled one-player
   curve;
 - builders who spend every coin immediately still win together, ending near
@@ -137,7 +138,7 @@ are calibrated so that:
   and five active characters to the same pressure.
 
 Difficulty is a simple enemy-health multiplier in `config/wave.json`:
-`easy = 0.8`, `normal = 1`, `hard = 1.25`. Gold rewards do not scale with
+`easy = 0.8`, `normal = 1`, `hard = 1.4`. Gold rewards do not scale with
 difficulty, so Easy is more forgiving and Hard forces tighter builds and hero
 play. `areaHealth` in `wave.json` applies a small per-area correction so the
 seeded forest and ravine layouts share one accessible curve. `partyHealth`
@@ -157,10 +158,14 @@ the committed baselines stay comparable. Difficulty is stored on the run and
 visible in the lobby; the game scales wave, lane, Rook and Last Light enemy
 health by it.
 
-The normal baselines finish four waves with 100% wins and mean hearts 3.0–4.75
-across all party sizes and maps; Easy finishes with 4.25–5 mean hearts and
-Hard drops to 50–75% wins. `balance.test.mjs` enforces the party-size, solo,
-spender, helper, roster-weighting and per-world lock invariants.
+The normal party baselines finish four waves with 100% wins and mean hearts
+4.0–5.0 across all party sizes and maps; Easy finishes with 5.0 mean hearts.
+Hard is calibrated to be barely winnable, dropping to 50–75% wins with only
+2.5–3.5 mean hearts. Act I Journey normal campaigns complete every frontier
+with pressure, while hard clears roughly a third to half of seeds and depends
+on route and heart luck. `balance.test.mjs` enforces the party-size, solo,
+spender, helper, roster-weighting and per-world lock invariants; the committed
+baselines are refreshed with both the improved bot and the Act I budgets.
 
 Seeds are deterministic and fixed (`1..N` by default) so two runs against the
 same catalog are bit-for-bit identical, including all metrics. Parallel worker
@@ -170,32 +175,39 @@ threads only change wall-clock run time.
 
 `balance/bot.mjs` contains the headless policies:
 
-- **Builder macro**: computes the current raider route, scores candidate tower
-  positions by expected wave damage per gold (coverage, terrain speed/range,
-  enemy armor/resist and splash, including route changes from mazing), and
-  compares them with upgrades. It respects tower/level limits, building
-  slots, builder travel/construction range, bogs/highlands and hero
-  connectivity through `preview`/`act`.
-- **Economy discipline**: an estimator compares total tower output for the
-  upcoming wave against scaled enemy HP (`defenseMargin`, using the shared
-  `waveScale` helper from `public/config.js`). The bot stops spending once its
-  defense is comfortable. `bankCap` lifts that stop when unspent gold exceeds
-  the cap, so the spend-all scenarios model a player who keeps upgrading and
-  building with surplus gold instead of banking it. In Journey planning the
-  bot sells towers left in cleared sectors (`liquidateOld`) because planning
-  sales refund their full investment and old sectors cannot fire on the new
-  frontier. `balanced` also uses a `diversity` penalty so it mixes tower types;
-  the mono strategies show each tower's ceiling. Splash in the threat estimate
-  is deliberately conservative so Ember is not overvalued in spread-out waves.
-- **Lifecycle**: discovers ruin sites, deploys/switches roles
-  when planning allows, uses each named hero's starting inventory, learns and
-  casts skills in the policy's order, and redeploys through the normal
-  validation rules. Scenario item policy fields remain in reports as legacy
-  profile metadata; bots do not create or swap items.
-- **Hero micro**: focuses raiders closest to the keep in defense waves, pushes
-  with the lane in the Sunken Road, and casts ready skills at valid targets
-  with range/shape checks. A builder in the Sunken Road repairs damaged nearby
-  structures for 5 gold.
+- **Builder macro**: builds a timing model of the current raider route with
+  terrain speed, corner pauses, slow fields and the full spawn sequence. It
+  scores every candidate tower and upgrade by marginal expected kills per gold
+  on the whole route, using per-enemy armor/resist, actual coverage time,
+  route-loop splash density, and route changes from mazing (including the
+  longer exposure existing towers gain on the new route). This directly
+  compares tower DPS, upgrades and new construction, and favors covering more
+  of the lane and its loops in ravine and forest mazes. It respects
+  tower/level limits, building slots, construction travel, bogs/highlands,
+  line-of-sight-friendly positions for the Blind End pin, and hero
+  connectivity.
+- **Economy discipline**: default bots spend every available coin on the best
+  affordable build or upgrade instead of banking. `defenseMargin` and
+  `bankCap` remain optional policy knobs for cautious experiments; the
+  spend-all scenarios explicitly set `bankCap: 0`. Candidate lists are cached
+  per structural state so combat bounties can immediately buy the next
+  affordable option. In legacy Journey planning the bot sells towers left in
+  cleared sectors (`liquidateOld`); Act I keeps old garrisons. `balanced` uses
+  a small `diversity` penalty to mix tower types; the mono strategies show
+  each tower's ceiling.
+- **Lifecycle**: discovers ruin sites, deploys/switches roles when planning
+  allows, uses each named hero's starting inventory, learns and casts skills
+  in the policy's order, and redeploys through the normal validation rules.
+  Journey bots spend local gold as builders, pre-position heroes at Rime Cut's
+  winch, Lamp House cranks and Blind End rings during planning, drive a
+  Rifleman through the yard and ferry flag battles, and redeem Act I gates as
+  completing the campaign. Scenario item policy fields remain in reports as
+  legacy profile metadata; bots do not create or swap items.
+- **Hero micro**: focuses raiders closest to the keep in defense waves, holds
+  objective rings and attacks Blind End pins from a clear line of sight,
+  pushes with the lane in the Sunken Road, prioritizes flag bearers and casts
+  ready skills at valid targets with range/shape checks. A builder in the
+  Sunken Road repairs damaged nearby structures for 5 gold.
 - **Timberwatch**: drives its rifleman through `campInput` using the existing
   `public/camp-ai.js` decision helper, so the camp match is played under normal
   movement, aim and fire rules.
@@ -264,7 +276,10 @@ immediately show which config revision produced which balance point.
 - Practice Sunken Road matches end at the first victory (`depth > 1`); the
   game intentionally generates a fresh random map on `onward`, so the
   simulator stops before that random step. Use Journey for long multi-area
-  runs.
+  runs. New Journeys complete Act I when the Snuffer falls and opens the
+  refuge gates; the simulator records that tenth area and ends the run there
+  even when a higher frontier target is requested. Local `act1Gold` budgets
+  are tuned per world with normal clears reliable and hard barely winnable.
 - `camp:bot` plays one bot-controlled ranger with AI teammates against AI
   opponents; it measures the practice battle under the shared rifleman bot AI
   rather than modeling human Capture-the-Flag skill. `camp:even` puts a

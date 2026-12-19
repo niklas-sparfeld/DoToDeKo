@@ -145,7 +145,8 @@ test('leaving a land keeps garrisons, cancels ghosts and replaces gold with the 
   assert.equal(act1OldTower(g, g.towers[0]), true)
   assert.equal(act1TeamUsage(g).used, 0)
   assert.equal(act1TeamUsage(g).queued, 0)
-  assert.ok(g.notices.some(n => n.kind === 'handover' && /tower/.test(n.text) && /120 gold/.test(n.text)))
+  assert.ok(g.notices.some(n => n.kind === 'handover' && /tower/.test(n.text) &&
+    n.text.includes(nextGold(2) + ' gold')))
 })
 
 test('old towers cannot be sold, upgraded, repaired, targeted or fired on near the seam', () => {
@@ -328,6 +329,7 @@ test('legacy Journey personal slots and cumulative gold rules remain unchanged',
   const g = fresh('journey', 1, 7)
   delete g.act1Economy
   g.act1Economy = undefined
+  g.gold = rules.wave.gold
   const legacy = { ...g }
   delete legacy.act1Economy
   assert.equal(act1Battlefield(legacy), false)
@@ -352,19 +354,20 @@ test('Act I checkpoints preserve flags, deferred finds and exact reveal gold', (
   ]
   g.pendingFindGold = 12
   onward(g)
-  assert.equal(g.gold, 120 + 40 + 12)
+  const expected = nextGold(2) + 40 + 12
+  assert.equal(g.gold, expected)
   assert.equal(g.pendingFindGold, undefined)
   const snapshot = JSON.parse(JSON.stringify(snapshotState(g)))
   const restored = fresh('journey', 1, 99)
   assert.equal(restoreState(restored, snapshot), true)
   assert.equal(restored.act1Economy, 1)
-  assert.equal(restored.gold, 172)
+  assert.equal(restored.gold, expected)
   // Retry restores the reveal snapshot without recomputing or re-awarding.
   const after = fresh('journey', 1, 7)
   assert.equal(restoreState(after, snapshot), true)
   after.phase = 'lost'
   play(after, { kind: 'reset' })
-  assert.equal(after.gold, 172)
+  assert.equal(after.gold, expected)
   assert.equal(after.pendingFindGold, undefined)
   // A deferred find at an unfunded stop adds once at the next funded reveal.
   const deferred = reach(5, 7)

@@ -1,6 +1,6 @@
 # Implement local construction budgets for Act I
 
-**Implementation handoff · new Journey runs only.** Read [AGENTS.md](../../AGENTS.md) and [the development index](../development.md) first. The rules below are the implementation target. The amounts are first-pass tuning values. [Opening experiments](finished-worlds.md#what-the-opening-experiment-showed) tested only the first three gold amounts. [Campaign structure](acts.md) defines the story boundary.
+**Implementation handoff · new Journey runs only.** Read [AGENTS.md](../../AGENTS.md) and [the development index](../development.md) first. The rules below are the implementation target. The amounts are first-pass tuning values; the live rebalanced Act I budgets remain in [wave.json](../../config/wave.json). [Opening experiments](finished-worlds.md#what-the-opening-experiment-showed) tested only the first three gold amounts. [Campaign structure](acts.md) defines the story boundary.
 
 ## Player outcome
 

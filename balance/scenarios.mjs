@@ -134,7 +134,7 @@ export function buildJobs(suiteName = 'standard', overrides = {}) {
         })
       }
     }
-    return jobs
+    return jobs.map((job) => job.difficulty ? job : { ...job, difficulty })
   }
 
   for (const mode of ['forest', 'ravine']) {
@@ -249,7 +249,7 @@ export function buildJobs(suiteName = 'standard', overrides = {}) {
       })
     }
   }
-  return jobs
+  return jobs.map((job) => job.difficulty ? job : { ...job, difficulty })
 }
 
 export function jobKey(job) {

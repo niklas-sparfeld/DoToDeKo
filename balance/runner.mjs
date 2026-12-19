@@ -40,7 +40,7 @@ function partySummary(party) {
 function capturePre(g) {
   return {
     phase: g.phase, wave: g.wave, frontier: g.frontier, area: g.area, depth: g.depth,
-    hp: g.hp, gold: g.gold, discovered: g.discovered,
+    hp: g.hp, gold: g.gold, discovered: g.discovered, gates: !!g.gates,
     found: (g.exploration?.found ?? []).map(entry => entry.treasure),
     towers: g.towers.map((t) => ({ i: t.i, type: t.type, level: t.level, spent: t.spent ?? 0 })),
     party: partySummary(g.party),
@@ -158,8 +158,10 @@ export function runMatch(job) {
       waveStartHp = g.hp
     }
 
-    // Record area completions as Journey advances (including Timberwatch).
-    if (mode === 'journey' && frontierChanged) {
+    // Record area completions as Journey advances (including Timberwatch)
+    // and when the Act I boss falls and opens the refuge gates.
+    const gatesOpened = mode === 'journey' && g.gates && !pre.gates
+    if (mode === 'journey' && (frontierChanged || gatesOpened)) {
       areas.push({
         frontier: pre.frontier,
         area: pre.area,
@@ -216,7 +218,7 @@ export function runMatch(job) {
         endPre = pre
         break
       }
-      if (g.frontier > frontiersTarget) {
+      if (g.frontier > frontiersTarget || (frontiersTarget >= 10 && g.gates)) {
         outcome = 'win'
         break
       }
