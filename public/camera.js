@@ -12,9 +12,9 @@ export const pixels = half * Math.SQRT2
 // Fade thresholds are multiples of the viewport-dependent tactical fit.
 // Keep the starting zoom (2) fully tactical even when the fit reaches 1.
 export const overviewZoomMin = 0.66
-const overviewFade = 1.25
-const markerFade = [1.2, 1.05]
-const labelFade = [1.1, 1.4]
+const overviewFade = [1, 0.75]
+const markerFade = [1, 0.82]
+const labelFade = [0.82, 1]
 const smooth = (t) => {
   const v = Math.max(0, Math.min(1, t))
   return v * v * (3 - 2 * v)
@@ -285,7 +285,8 @@ export function camera(w, h) {
     const fit = view.tacticalFit()
     return fit > 0 ? view.z / fit : Infinity
   }
-  view.overviewMix = () => smooth((overviewFade - view.zoomRatio()) / (overviewFade - 1))
+  view.overviewMix = () =>
+    smooth((overviewFade[0] - view.zoomRatio()) / (overviewFade[0] - overviewFade[1]))
   view.mapMarkerAlpha = () =>
     smooth((markerFade[0] - view.zoomRatio()) / (markerFade[0] - markerFade[1]))
   view.tacticalLabelAlpha = () =>
