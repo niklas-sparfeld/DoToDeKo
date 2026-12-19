@@ -19,12 +19,17 @@ export function halt(u) {
 // Clear every standing order and transient order mode. Started construction
 // timers on towers are deliberately untouched.
 export function clearOrders(h) {
+  h.suspendTicks = 0
+  replaceOrders(h)
+}
+
+// Issuing another order while J is held changes what resumes, not when.
+export function replaceOrders(h) {
   h.orders = []
   h.attackMove = null
   h.patrol = null
   h.hold = false
   h.follow = null
-  h.suspendTicks = 0
   h.windup = null
   halt(h)
 }

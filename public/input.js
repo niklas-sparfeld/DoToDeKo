@@ -239,6 +239,7 @@ export function createInput(app, api) {
       app.pointerOverWorld = false
       return
     }
+    if (castHold) castHold.tappedPoint = null
     app.pointer = {
       clientX: c.x, clientY: c.y, pointerType: 'mouse',
       button: e?.button ?? 0, buttons: e?.buttons ?? 0,
@@ -312,11 +313,13 @@ export function createInput(app, api) {
   function cycleHeroBasicStats() {
     const g = app.g, h = g?.hero
     if (!g || !h || ended()) return
-    const pages = basicStatPages(h, g)
+    const pages = basicStatPages(g, h)
     if (!pages.length) return
     app.basicStatsPage = nextBasicStatPage(app.basicStatsPage, pages.length)
     const page = pages[normalizeBasicStatPage(app.basicStatsPage, pages.length)]
-    toast('Basic stats · ' + page.label)
+    const compact = $('combatStats').getClientRects?.().length === 0
+    toast(compact ? page.stats.map(s => s.label + ' ' + s.value + (s.unit ?? '')).join(' · ')
+      : 'Basic stats · ' + page.label)
     update()
   }
   function selectIdleWorker() {
@@ -337,6 +340,7 @@ export function createInput(app, api) {
   function startSuspend() {
     if (!heroActive() || suspendHeld) return
     if (!Number.isInteger(app.g.hero.type) || app.g.hero.type < 0) return
+    stopSteer()
     suspendHeld = true
     app.suspend = true
     app.keys.add('j')
@@ -347,17 +351,19 @@ export function createInput(app, api) {
       else stopSuspend()
     }, 500)
   }
-  function stopSuspend(skipSend = false) {
+  function stopSuspend() {
     const was = suspendHeld || app.suspend
     suspendHeld = false
     app.suspend = false
     app.keys.delete('j')
     clearInterval(suspendTimer)
     suspendTimer = 0
-    if (!skipSend && was && app.hero && app.g && app.online) send('suspend', null, { suspended: false })
+    if (was && app.hero && app.g && app.online) send('suspend', null, { suspended: false })
   }
   function heroStop() {
-    stopSuspend(true)
+    stopSteer()
+    castHold = null
+    app.localOrder = null
     send('stop')
     app.tool = 'move'
     app.menu = null
@@ -389,7 +395,12 @@ export function createInput(app, api) {
     const i = worldCell(app.g, app.g.hero.a, app.g.hero.b)
     return { i, a: app.g.hero.a, b: app.g.hero.b }
   }
-  function smartCast(slot) {
+  function commitCast(i, data) {
+    stopSteer()
+    cancelPending()
+    send('cast', i, data)
+  }
+  function smartCast(slot, tappedPoint) {
     const g = app.g
     if (!g || !app.hero || ended() || !app.online) return
     const error = heroCastError(slot)
@@ -397,16 +408,18 @@ export function createInput(app, api) {
     const spell = skill(g.hero, slot)
     if (spell.shape === 'self') {
       const point = heroPoint()
-      if (point.i != null) send('cast', point.i, { a: point.a, b: point.b, slot })
+      if (point.i != null) commitCast(point.i, { a: point.a, b: point.b, slot })
       return
     }
-    if (!app.pointer || !overWorld()) return toast('Point at the map to cast')
-    const point = view.surfacePoint(...view.world(app.pointer.clientX, app.pointer.clientY), g)
+    const point = app.pointer && overWorld()
+      ? view.surfacePoint(...view.world(app.pointer.clientX, app.pointer.clientY), g)
+      : tappedPoint
+    if (!point) return toast('Point at the map to cast')
     const i = worldCell(g, ...point)
     if (i == null) return toast('Point at the map to cast')
     const far = spell.shape !== 'line' &&
       Math.hypot(point[0] - g.hero.a, point[1] - g.hero.b) > spell.range
-    send('cast', i, { a: point[0], b: point[1], slot, queue: false, approach: far })
+    commitCast(i, { a: point[0], b: point[1], slot, queue: false, approach: far })
   }
   function heroCastError(slot) {
     const button = $('cast' + slot)
@@ -448,7 +461,7 @@ export function createInput(app, api) {
     if (error) return toast(error)
     const point = heroPoint()
     if (point.i == null) return
-    send('cast', point.i, { a: point.a, b: point.b, slot, self: true })
+    commitCast(point.i, { a: point.a, b: point.b, slot, self: true })
   }
 
   const mapPointers = new Map()
@@ -513,7 +526,7 @@ export function createInput(app, api) {
       if (!e.repeat) focusOwnHero()
       return
     }
-    if (matchesBinding(bcode, bindings.builder.worker)) {
+    if (!hero && matchesBinding(bcode, bindings.builder.worker)) {
       e.preventDefault()
       if (!e.repeat && builderActive()) {
         if (app.selection.kind === SELECTION.WORKER) focusOwnWorker()
@@ -521,7 +534,7 @@ export function createInput(app, api) {
       }
       return
     }
-    if (matchesBinding(bcode, bindings.builder.idleWorker)) {
+    if (!hero && matchesBinding(bcode, bindings.builder.idleWorker)) {
       e.preventDefault()
       if (!e.repeat && builderActive()) selectIdleWorker()
       return
@@ -762,7 +775,7 @@ export function createInput(app, api) {
         app.menu = null
         app.shiftPlaced = false
         update()
-        smartCast(hold.slot)
+        smartCast(hold.slot, hold.tappedPoint)
       }
     }
     if (app.hero && matchesBinding(bcode, bindings.hero.suspend)) stopSuspend()
@@ -856,6 +869,7 @@ export function createInput(app, api) {
     steer = { a: point[0], b: point[1], i, at: performance.now() }
   }
   function flushSteer() {
+    clearTimeout(steerTimer)
     steerTimer = 0
     if (!steer || !app.hero || ended() || !app.online || !overWorld()) {
       stopSteer()
@@ -864,7 +878,6 @@ export function createInput(app, api) {
     const now = performance.now()
     const wait = 75 - (now - steer.at)
     if (wait > 0) {
-      clearTimeout(steerTimer)
       steerTimer = setTimeout(flushSteer, wait)
       return
     }
@@ -1022,11 +1035,13 @@ export function createInput(app, api) {
       return true
     }
     if (Number.isInteger(app.tool)) {
+      // Only keyup may commit an indicator cast. A map click is consumed.
+      if (castHold?.slot === app.tool) {
+        if (e.pointerType !== 'mouse') castHold.tappedPoint = point
+        return true
+      }
       if (i == null) return false
-      send('cast', i, { a: point[0], b: point[1], slot: app.tool, queue: false })
-      app.tool = 'move'
-      app.menu = null
-      update()
+      commitCast(i, { a: point[0], b: point[1], slot: app.tool, queue: false })
       return true
     }
     return false
@@ -1154,6 +1169,7 @@ export function createInput(app, api) {
     // Touch and pen: track up to two pointers for tap, drag and pinch.
     if (!g || e.button !== 0 || mapPointers.size >= 2) return
     app.pointer = null
+    if (castHold) castHold.tappedPoint = null
     capturePointer(map, e.pointerId)
     mapPointers.set(e.pointerId, { id: e.pointerId, x: e.clientX, y: e.clientY, pointerType: e.pointerType })
     if (mapPointers.size === 1) {

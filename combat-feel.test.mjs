@@ -162,3 +162,25 @@ test('a target lost before release cancels the windup and keeps the cooldown', (
   assert.equal(g.shots.length, 0)
   assert.equal(h.ready, startTick + timing.delay)
 })
+
+test('a delayed hit still leaves full recovery before the next windup', () => {
+  for (const reason of ['chase', 'suspend']) {
+    const { g, h, target, timing } = arena()
+    step(g)
+    if (reason === 'chase') target.i = target.to = START + 23
+    else assert.equal(act(g, { kind: 'suspend', ticks: 35 }), undefined)
+    for (let n = 0; n < 22; n++) step(g)
+    assert.equal(target.hp, 1000)
+    if (reason === 'chase') target.i = target.to = h.i + 1
+    else act(g, { kind: 'suspend', suspended: false })
+    const release = g.tick
+    step(g)
+    const hp = target.hp
+    assert.ok(hp < 1000)
+    assert.equal(h.ready, release + timing.recovery)
+    while (g.tick < release + timing.delay) step(g)
+    assert.equal(target.hp, hp)
+    step(g)
+    assert.ok(target.hp < hp)
+  }
+})

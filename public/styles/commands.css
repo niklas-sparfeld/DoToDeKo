@@ -351,6 +351,9 @@ dialog::backdrop {
     font-size: 10px;
   }
   #toast {
+    width: max-content;
+    max-width: 90vw;
+    white-space: normal;
     top: 22%;
   }
 }

@@ -18,7 +18,7 @@ import {
 } from './world.js'
 import { isAct1, act1Battlefield, act1TowerActive, act1TeamUsage, act1HasSlot } from './act1.js'
 import { routeFor, refreshRaiderRoute, walkRoute, closestGround, displaceMarcher, stepLength } from './pathing.js'
-import { halt, clearOrders, revive, station } from './units.js'
+import { halt, clearOrders, replaceOrders, revive, station } from './units.js'
 import { reap } from './rewards.js'
 import { addPing } from './ping.js'
 import {
@@ -362,11 +362,11 @@ export function act(
     return
   }
   if (kind === 'stop') {
-    clearOrders(h)
+    replaceOrders(h)
     return
   }
   if (kind === 'hold') {
-    clearOrders(h)
+    replaceOrders(h)
     h.hold = true
     return
   }
@@ -392,7 +392,7 @@ export function act(
     } else if (!(target.hp > 0)) return 'Follow target gone'
     const ref = Number.isInteger(follow.player) ? { player: follow.player } : { id: follow.id }
     if (queue && busy(h)) return enqueue(h, { kind, follow: ref })
-    clearOrders(h)
+    replaceOrders(h)
     h.follow = ref
     return
   }
@@ -421,7 +421,7 @@ export function act(
       return enqueue(h, { kind, i: tile, a: pointA, b: pointB, nearest: canApproach })
     }
     const from = [h.a, h.b]
-    clearOrders(h)
+    replaceOrders(h)
     if (kind === 'attackMove') {
       h.attackMove = { i: tile, a: pointA, b: pointB, nearest: canApproach, cursorPriority: priority === 'cursor' }
     } else {
@@ -459,7 +459,7 @@ export function act(
     // Reissuing an attack retargets an in-flight windup without resetting its
     // release tick or next-ready cooldown. A move/stop still cancels it.
     const winding = h.windup
-    clearOrders(h)
+    replaceOrders(h)
     h.target = id
     if (winding) h.windup = { ...winding, target: id }
     return
@@ -482,7 +482,7 @@ export function act(
         i = fieldCell(a, b, g.width)
       }
       if (queue && busy(h)) return enqueue(h, { kind, i, a, b, nearest: approach })
-      clearOrders(h)
+      replaceOrders(h)
       h.destination = [a, b]
       return
     }
@@ -500,10 +500,11 @@ export function act(
       // An explicit approach cast always replaces prior intent, including
       // while paused; the queued order walks into range and revalidates once.
       if (approachCast && castOutOfRange(h, slot, target, selfCast, g.width)) {
-        clearOrders(h)
+        replaceOrders(h)
         return enqueue(h, { kind, i, a, b, slot, self: selfCast })
       }
-      if (g.paused) return enqueue(h, { kind, i, a, b, slot, self: selfCast })
+      if (h.suspendTicks > 0 && !queue) replaceOrders(h)
+      if (g.paused || h.suspendTicks > 0) return enqueue(h, { kind, i, a, b, slot, self: selfCast })
       if (queue && (busy(h) || castOutOfRange(h, slot, target, selfCast, g.width)))
         return enqueue(h, { kind, i, a, b, slot, self: selfCast })
       return castSkill(g, h, slot, target, selfCast)
@@ -518,7 +519,7 @@ export function act(
   }
   const next = preview(g, i, type, h)
   if (typeof next === 'string') return next
-  clearOrders(h)
+  replaceOrders(h)
   if (!near(h, x(i, g.width), y(i, g.width), rules.wave.buildRange, g.width))
     return enqueue(h, { kind, i, type })
   placeTower(g, h, i, type, next)
@@ -590,7 +591,7 @@ function manageInventory(g, h, kind, { slot, to, id, i, a, b }) {
     if (worldCell(g, a, b) !== tile) return 'Invalid point'
     if (!(walkRoute(g)[tile] >= 0)) return 'Choose open ground'
     if (Math.hypot(h.a - a, h.b - b) <= DROP_RANGE) return dropItemAt(g, h, slot, a, b)
-    clearOrders(h)
+    replaceOrders(h)
     enqueue(h, { kind: 'drop', slot, i: tile, a, b })
     return
   }

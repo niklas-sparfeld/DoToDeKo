@@ -384,6 +384,9 @@ function fight(g, h, down = h.respawn > 0) {
       h.windup = null
     } else if (g.tick >= wound.at) {
       if (!near(woundTarget, h.a, h.b, heroStats(h).range, g.width)) return
+      // Suspension or a chase can postpone release beyond the ready tick.
+      // Shift recovery by the same delay instead of banking another attack.
+      h.ready += g.tick - wound.at
       h.windup = null
       released = true
       if (!(woundTarget.task === 'pin' && h.type === -1)) {

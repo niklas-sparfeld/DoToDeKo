@@ -274,3 +274,24 @@ test('queued construction takes over from standing builder orders', () => {
     assert.ok(!h.hold && !h.patrol && !h.follow)
   }
 })
+
+test('orders replace suspended intent without breaking the held pause', () => {
+  const g = deployAt(heroWorld('ravine'), 0, 6)
+  start(g)
+  const h = g.party[0]
+  act(g, { kind: 'learn', slot: 2 })
+  act(g, { kind: 'suspend', ticks: 30 })
+  g.allies = [{ id: 55, hp: 10, i: START + 12, a: 12, b: 10 }]
+  for (const order of [{ kind: 'follow', follow: { id: 55 } }, { kind: 'attackMove', i: START + 12 },
+    { kind: 'stop' }, { kind: 'move', i: START + 10 }, { kind: 'cast', slot: 2, i: START + 8 }]) {
+    assert.equal(act(g, order), undefined)
+    step(g)
+    assert.ok(h.suspendTicks > 0)
+    assert.equal(h.a, 6)
+    assert.equal(h.cool[2], 0)
+  }
+  act(g, { kind: 'suspend', suspended: false })
+  step(g)
+  assert.ok(h.cool[2] > 0)
+  assert.equal(h.destination, null)
+})
