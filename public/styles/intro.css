@@ -140,6 +140,7 @@
   animation: intro-sound-pulse 1.5s ease-in-out infinite;
 }
 .intro-controls kbd {
+  position: static;
   display: inline-block;
   margin: 0;
   padding: 1px 4px;
@@ -177,6 +178,10 @@
     0 0 4px #000;
 }
 .intro-foot {
+  /* Leave the lower left corner clear for global chat. */
+  padding-left: 108px;
+  box-sizing: border-box;
+  flex-direction: row-reverse;
   position: absolute;
   left: 50%;
   bottom: calc(16px + env(safe-area-inset-bottom, 0px));
@@ -245,7 +250,7 @@
 .intro-title h2 {
   margin: 0;
   color: #ffe9b0;
-  font: bold clamp(44px, 9.5vw, 116px) / 0.95 Georgia, 'Times New Roman', serif;
+  font: bold min(9vw, 116px) / 0.95 Georgia, 'Times New Roman', serif;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   text-shadow:
@@ -311,6 +316,8 @@
   pointer-events: none;
 }
 .intro-map svg {
+  margin: 0;
+  filter: none;
   display: block;
   width: 100%;
   height: 100%;
@@ -360,10 +367,13 @@
   text-anchor: middle;
 }
 
-@media (max-aspect-ratio: 1/1) {
+.intro-plate.map-plate { object-fit: contain; }
+@media (max-aspect-ratio: 4/3) {
   .intro-plate { object-fit: contain; }
 }
 @media (max-width: 650px) {
+  .intro-foot { padding-left: 0; }
+  .intro-pin text { font-size: 41px; }
   .intro-top {
     inset: calc(10px + env(safe-area-inset-top, 0px)) calc(10px + env(safe-area-inset-right, 0px)) auto calc(10px + env(safe-area-inset-left, 0px));
   }
@@ -399,4 +409,9 @@
     transition-duration: 0.01s;
   }
   .intro-controls button[data-hint='true'] { animation: none; }
+}
+
+/* Keep incoming messages clear of captions until the viewer opens chat. */
+#storyIntro[open] #chat:has(#chatForm[hidden]) #chatLog {
+  visibility: hidden;
 }

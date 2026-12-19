@@ -1,6 +1,5 @@
 // Illustrated opening story. A skippable, self-contained HTML sequence with
-// locally generated narration, music and sound effects. The visuals are SVG
-// plates so they stay sharp on any screen and swap cleanly later.
+// locally generated narration, music and sound effects.
 
 const $ = id => document.getElementById(id)
 
@@ -9,7 +8,7 @@ export const introScenes = [
     id: 'watchfires',
     numeral: 'I',
     title: 'The Watchfires',
-    plate: 'plate-1.svg',
+    plate: 'plate-1.webp',
     alt: 'A grandmother and child watch a chain of glowing watchfires across a forest valley at dusk.',
     duration: 6.324,
     drift: { scale0: 1.06, scale1: 1.13, x0: 1.1, y0: 0.4, x1: -1.1, y1: -0.7 },
@@ -25,7 +24,7 @@ export const introScenes = [
     id: 'long-night',
     numeral: 'II',
     title: 'The Long Night',
-    plate: 'plate-2.svg',
+    plate: 'plate-2.webp',
     alt: 'The same tower window at night; the old woman is alone and every watchfire has gone dark.',
     duration: 5.984,
     drift: { scale0: 1.15, scale1: 1.07, x0: -1.2, y0: -0.6, x1: 0.9, y1: 0.5 },
@@ -43,7 +42,7 @@ export const introScenes = [
     id: 'hearthstone',
     numeral: 'III',
     title: 'The Hearthstone',
-    plate: 'plate-3.svg',
+    plate: 'plate-3.webp',
     alt: 'A young explorer lifts a loose hearthstone in a ruined tower and finds old tower drawings and a charcoal rubbing.',
     duration: 12.882,
     drift: { scale0: 1.05, scale1: 1.14, x0: 1.6, y0: 0.8, x1: -1.4, y1: -0.4 },
@@ -63,23 +62,23 @@ export const introScenes = [
     id: 'old-road',
     numeral: 'IV',
     title: 'The Old Road',
-    plate: 'plate-4.svg',
-    alt: 'Parchment map of the forest road, with a ravine outpost, fallen observatory, old foundry, sunken road and Timberwatch keep.',
+    plate: 'plate-4.webp',
+    alt: 'Parchment map of the forest road, with a ravine bridge, fallen observatory, old foundry, sunken road and Timberwatch keep.',
     duration: 12.326,
     drift: { scale0: 1.12, scale1: 1.06, x0: 0, y0: 0.6, x1: 0, y1: -0.6 },
     map: true,
-    mapRouteStart: 1.0,
-    mapRouteEnd: 10.7,
+    mapRouteStart: 3.1,
+    mapRouteEnd: 9.25,
     lines: [
       { start: 1.3, duration: 2.352, file: 'narration-05.mp3', text: 'So we followed the old road into the forest.' },
       { start: 4.102, duration: 6.624, file: 'narration-06.mp3', text: 'Past the ravine, and the moss-grown pass, through a foundry lost to ivy, toward the keep at the end of the watch.' },
     ],
     pins: [
-      { at: 4.2, x: 235, y: 625, label: 'The Ravine', lx: 250, ly: 728 },
-      { at: 5.35, x: 500, y: 505, label: 'Mosswood Pass', lx: 500, ly: 420 },
-      { at: 6.55, x: 805, y: 390, label: 'Old Foundry', lx: 805, ly: 308 },
-      { at: 7.95, x: 1060, y: 545, label: 'Sunken Road', lx: 1060, ly: 648 },
-      { at: 9.25, x: 1350, y: 240, label: 'Timberwatch', lx: 1350, ly: 150 },
+      { at: 4.2, x: 252, y: 555, label: 'The Ravine', lx: 236, ly: 644 },
+      { at: 5.35, x: 436, y: 437, label: 'Mosswood Pass', lx: 436, ly: 288 },
+      { at: 6.55, x: 847, y: 505, label: 'Old Foundry', lx: 830, ly: 231 },
+      { at: 7.95, x: 1214, y: 609, label: 'Sunken Road', lx: 1136, ly: 527 },
+      { at: 9.25, x: 1398, y: 273, label: 'Timberwatch', lx: 1184, ly: 246 },
     ],
     ambience: [
       { file: 'sfx-wind.mp3', start: 0, end: 12.326, gain: 0.16, loop: true },
@@ -89,7 +88,7 @@ export const introScenes = [
     id: 'wardens',
     numeral: 'V',
     title: 'The Last Wardens',
-    plate: 'plate-5.svg',
+    plate: 'plate-5.webp',
     alt: 'Rowan the ranger, Vela the mage and Bram the armored Warden sit around a campfire in the forest at night.',
     duration: 13.892,
     drift: { scale0: 1.12, scale1: 1.04, x0: -0.8, y0: 0.5, x1: 0.8, y1: -0.4 },
@@ -109,7 +108,7 @@ export const introScenes = [
     id: 'raiders',
     numeral: 'VI',
     title: 'Raiders on the Road',
-    plate: 'plate-6.svg',
+    plate: 'plate-6.webp',
     alt: 'Armored raiders carrying torches and red banners march through a dark forest toward the distant keep.',
     duration: 6.3,
     drift: { scale0: 1.06, scale1: 1.15, x0: -1.2, y0: -0.6, x1: 1.1, y1: 0.5 },
@@ -128,7 +127,7 @@ export const introScenes = [
     id: 'watch-begins',
     numeral: 'VII',
     title: 'The Watch Begins',
-    plate: 'plate-7.svg',
+    plate: 'plate-7.webp',
     alt: 'At dawn the expedition gathers below a ruined keep as a new watchfire burns on the tower.',
     duration: 11.908,
     drift: { scale0: 1.14, scale1: 1.04, x0: 0.8, y0: 0.6, x1: -0.5, y1: -0.5 },
@@ -192,7 +191,6 @@ export function createIntro({ version = '' } = {}) {
   if (!dialog) return { open() {}, seen: () => true, isOpen: () => false }
   const plates = $('introPlates')
   const mapLayer = $('introMap')
-  const mapSvg = mapLayer.querySelector('svg')
   const routePaths = [...dialog.querySelectorAll('.intro-route')]
   const pins = [...dialog.querySelectorAll('.intro-pin')]
   const titleCard = $('introTitleCard')
@@ -211,11 +209,10 @@ export function createIntro({ version = '' } = {}) {
   const audioUrl = file => '/audio/intro/' + file + params
   const plateUrl = file => '/intro/' + file + params
 
-  // Preload the next plate as soon as the story is opened.
   const plateEls = introScenes.map(scene => {
     const img = document.createElement('img')
     img.className = 'intro-plate'
-    img.src = plateUrl(scene.plate)
+    if (scene.map) img.classList.add('map-plate')
     img.alt = scene.alt
     img.draggable = false
     img.decoding = 'async'
@@ -445,6 +442,11 @@ export function createIntro({ version = '' } = {}) {
         if (i !== index) img.classList.remove('active')
       })
     }
+    // Load only the current and upcoming illustrations, including on replay.
+    for (const i of [index, index + 1]) {
+      const img = plateEls[i]
+      if (img && !img.src) img.src = plateUrl(introScenes[i].plate)
+    }
     current.classList.add('active')
     currentScene = index
     const scene = introScenes[index]
@@ -502,9 +504,7 @@ export function createIntro({ version = '' } = {}) {
     }
 
     if (scene.map) {
-      // Match the plate's contain/cover choice on portrait screens.
-      const fit = window.innerWidth < window.innerHeight ? 'xMidYMid meet' : 'xMidYMid slice'
-      if (mapSvg.getAttribute('preserveAspectRatio') !== fit) mapSvg.setAttribute('preserveAspectRatio', fit)
+      mapLayer.style.transform = plate.style.transform
       const span = Math.max(0.1, scene.mapRouteEnd - scene.mapRouteStart)
       const routeProgress = clamp((local - scene.mapRouteStart) / span, 0, 1)
       for (const path of routePaths) path.style.strokeDashoffset = String(1 - routeProgress)

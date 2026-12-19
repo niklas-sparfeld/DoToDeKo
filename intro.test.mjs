@@ -63,7 +63,7 @@ test('opening story is wired into the page, lobby, menu and static server', () =
   const input = readFileSync(join(root, 'public/input.js'), 'utf8')
   assert.match(input, /\$\('storyIntro'\)\.open/)
   const server = readFileSync(join(root, 'server.mjs'), 'utf8')
-  assert.match(server, /'\.svg': 'image\/svg\+xml'/)
+  assert.match(server, /'\.webp': 'image\/webp'/)
   assert.match(server, /'\.mp3': 'audio\/mpeg'/)
   assert.equal(introStorageKey, 'bramblewatch.introSeen')
   assert.equal(introSoundKey, 'bramblewatch.introSound')

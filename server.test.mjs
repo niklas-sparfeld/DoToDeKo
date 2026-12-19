@@ -1316,12 +1316,12 @@ test('server versions static assets and reloads stale clients', async () => {
     assert.equal(asset.status, 200)
     assert.equal(asset.headers.get('cache-control'), 'no-store')
     await asset.text()
-    const plate = await fetch('http://127.0.0.1:' + server.port + '/intro/plate-1.svg?v=' + match[1], {
+    const plate = await fetch('http://127.0.0.1:' + server.port + '/intro/plate-1.webp?v=' + match[1], {
       headers: { Cookie: cookie },
     })
     assert.equal(plate.status, 200)
-    assert.equal(plate.headers.get('content-type'), 'image/svg+xml')
-    await plate.text()
+    assert.equal(plate.headers.get('content-type'), 'image/webp')
+    assert.equal(Buffer.from(await plate.arrayBuffer()).toString('ascii', 8, 12), 'WEBP')
     const cue = await fetch('http://127.0.0.1:' + server.port + '/audio/intro/music.mp3?v=' + match[1], {
       headers: { Cookie: cookie },
     })
