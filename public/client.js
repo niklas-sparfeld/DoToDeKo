@@ -1,6 +1,7 @@
 import { fieldMargin, worldCell, x, y, sectorStart, sectorEnd, regionX, sectorWidth, W, H, START } from './world.js'
 import { scoutDialog, bells } from './light-ui.js'
 import { createJournal } from './journal.js'
+import { createIntro } from './intro.js'
 import { areaName } from './expedition.js'
 import { configure, rules } from './config.js'
 import { inspectTip } from './choices.js'
@@ -137,6 +138,7 @@ function clearRunState() {
   $('fullscreen').hidden = true
   $('objectives').hidden = true
   $('objectiveChecklist').hidden = true
+  intro?.close()
   for (const id of ['deploy', 'journal', 'menu', 'roads']) {
     const dialog = $(id)
     if (dialog.open) dialog.close()
@@ -186,6 +188,11 @@ $('newRun').onclick = () => {
 $('howTo').onclick = () => {
   $('menu').close()
   $('help').click()
+}
+$('replayIntro').onclick = () => {
+  $('menu').close()
+  app.keys.clear()
+  intro.open()
 }
 $('menu').addEventListener('close', () => {})
 $('runs').onclick = openRuns
@@ -346,7 +353,8 @@ function render(now) {
 function updateMapHover() {
   const g = app.g, pointer = app.pointer
   if (!g || !pointer || g.hero.type === 'ranger' || help.open || $('deploy').open || $('journal').open ||
-      $('menu').open || $('lobby').open || $('profile').open || $('defeat').open || view.overviewMix() < 1) {
+      $('menu').open || $('lobby').open || $('profile').open || $('defeat').open || $('storyIntro').open ||
+      view.overviewMix() < 1) {
     mapHover.hidden = true
     return
   }
@@ -565,6 +573,7 @@ overview = createOverview(app, toast)
 notices = createNoticeFeed(app)
 room = createRoom(app, { send: net.send, onLeave: openRuns })
 const journal = createJournal(app, view, focus, net.send, toast)
+const intro = createIntro({ version: assets })
 const camp = createCamp(app, net.send, { toast })
 const { draft, drafting, openDraft } = createDraft(app, {
   send: net.send,
@@ -593,10 +602,17 @@ lobby = createLobby({
     clearRunState()
     net.connect(runId)
   },
+  onIntro: () => {
+    app.keys.clear()
+    intro.open()
+  },
 })
 function boot() {
   const start = () => {
-    if (!net.resume()) lobby.open()
+    const resumed = net.resume()
+    if (resumed) return
+    if (!intro.seen()) intro.open({ onClose: () => lobby.open() })
+    else lobby.open()
   }
   if (!profile.current()) profile.open({ optional: false, onDone: start })
   else start()

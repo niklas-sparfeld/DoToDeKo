@@ -74,7 +74,7 @@ export function createInput(app, api) {
       return
     }
     const g = app.g, hero = app.hero
-    if (!g || $('journal').open || $('roads').open || help.open || draft.open || $('lobby').open || $('menu').open || $('profile').open || $('defeat').open) return
+    if (!g || $('journal').open || $('roads').open || help.open || draft.open || $('lobby').open || $('menu').open || $('profile').open || $('defeat').open || $('storyIntro').open) return
     if (g.hero.type === 'ranger') {
       if (hKey && !e.repeat) {
         e.preventDefault()

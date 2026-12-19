@@ -57,7 +57,7 @@ function formatDuration(ms) {
   return seconds + 's'
 }
 
-export function createLobby({ profile, onJoin }) {
+export function createLobby({ profile, onJoin, onIntro = null }) {
   const dialog = $('lobby')
   const runningList = $('runningRuns')
   const savedList = $('savedRuns')
@@ -342,6 +342,8 @@ export function createLobby({ profile, onJoin }) {
     }
   })
   profileButton.onclick = () => profile.open({ optional: true, onDone: updateProfile })
+  $('watchIntro').hidden = !onIntro
+  $('watchIntro').onclick = () => onIntro?.()
   logoutButton.onclick = async () => {
     try {
       await fetch('/logout', { method: 'POST' })

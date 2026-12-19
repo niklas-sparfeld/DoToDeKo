@@ -11,6 +11,7 @@ See [AGENTS.md](../AGENTS.md) for workflow and publishing.
 | Movement and routes | pathing, navigation | world, voxel-world | navigation, traversal, journey |
 | Terrain and exploration | world, explore | land, terrain | worldgen, explore |
 | Journey and discoveries | state, expedition | journal, objectives | journey, expedition, objectives |
+| Opening story | intro, [lore](lore.md#opening-story) | index.html, client, lobby | intro, server |
 | Saves and retries | state, `server.mjs` | defeat | journey-checkpoints, journey, server |
 | Last Light | light, light-ui | light-models | last-light, objectives |
 | Sunken Road and Rook | lane, ai | config, pathing | lane, ai |
@@ -42,6 +43,7 @@ local media queries.
 | Tool grid, skills, minimap, tooltips | `commands.css` |
 | Notices, choices, guide, map overlays, menu | `overlays.css` |
 | Defeat and retry | `defeat.css` |
+| Opening story plates, captions, map and controls | `intro.css` |
 | Deployment, objectives, respawn and hero cards | `deploy.css` |
 | Timberwatch and rifle controls | `camp.css` |
 | Ruins and journal | `journal.css` |

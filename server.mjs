@@ -586,7 +586,19 @@ function removeRun(run) {
 // Serve the public directory directly. New browser modules only need to live under
 // public/ with one of these extensions; no server edit or allowlist is required.
 const publicRoot = fileURLToPath(new URL('./public', import.meta.url))
-const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html' }
+const types = {
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.html': 'text/html',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
+  '.wav': 'audio/wav',
+}
 function collectFiles(dir, prefix = '/') {
   const files = {}
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

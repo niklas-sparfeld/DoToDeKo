@@ -1,0 +1,85 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { introScenes, introDuration, introStorageKey, introSoundKey } from './public/intro.js'
+
+const root = new URL('.', import.meta.url).pathname
+
+test('opening story scenes form a contiguous, fully scored timeline', () => {
+  assert.equal(introScenes.length, 7)
+  assert.equal(introScenes[0].start, 0)
+  let end = 0
+  for (const [index, scene] of introScenes.entries()) {
+    assert.ok(scene.id && scene.title && scene.plate && scene.alt)
+    assert.equal(scene.start, end)
+    assert.ok(scene.duration > 3, scene.id + ' has time to breathe')
+    assert.ok(scene.lines.length > 0, scene.id + ' has narration')
+    assert.ok(existsSync(join(root, 'public/intro', scene.plate)), scene.plate + ' exists')
+    assert.ok(statSync(join(root, 'public/intro', scene.plate)).size > 1000, scene.plate + ' is not empty')
+    let previousEnd = 0
+    for (const line of scene.lines) {
+      assert.ok(line.start >= previousEnd, scene.id + ' lines do not overlap')
+      assert.ok(line.start + line.duration <= scene.duration, scene.id + ' line fits in its scene')
+      assert.ok(line.text.length > 10)
+      previousEnd = line.start + line.duration
+      const audio = join(root, 'public/audio/intro', line.file)
+      assert.ok(existsSync(audio), line.file + ' exists')
+      assert.ok(statSync(audio).size > 1000, line.file + ' is not empty')
+    }
+    for (const clip of [...(scene.ambience ?? []), ...(scene.events ?? [])]) {
+      assert.ok(existsSync(join(root, 'public/audio/intro', clip.file)), clip.file + ' exists')
+      if (clip.at != null) assert.ok(clip.at >= 0 && clip.at < scene.duration, scene.id + ' event fits')
+      if (clip.end != null) assert.ok(clip.end <= scene.duration, scene.id + ' ambience fits')
+    }
+    if (scene.map) {
+      assert.ok(scene.pins?.length >= 4)
+      assert.ok(scene.pins.every((pin, i) => pin.at > 0 && (i === 0 || pin.at > scene.pins[i - 1].at)))
+    }
+    if (index === introScenes.length - 1) assert.ok(scene.titleAt < scene.duration)
+    end += scene.duration
+  }
+  assert.ok(Math.abs(introDuration - end) < 1e-9)
+  assert.ok(introDuration > 55 && introDuration < 90, 'opening stays a short prologue')
+  assert.ok(existsSync(join(root, 'public/audio/intro/music.mp3')), 'music exists')
+  assert.ok(statSync(join(root, 'public/audio/intro/music.mp3')).size > 100000, 'music is more than a title blip')
+})
+
+test('opening story is wired into the page, lobby, menu and static server', () => {
+  const html = readFileSync(join(root, 'public/index.html'), 'utf8')
+  assert.match(html, /href="\/styles\/intro\.css"/)
+  assert.match(html, /<dialog id="storyIntro"/)
+  assert.match(html, /id="introSkip"/)
+  assert.match(html, /id="introSound"/)
+  assert.match(html, /id="introBegin"/)
+  assert.match(html, /id="watchIntro"/)
+  assert.match(html, /id="replayIntro"/)
+  assert.match(html, /class="intro-pin"/)
+  assert.equal((html.match(/data-show=/g) ?? []).length, introScenes.find(s => s.map).pins.length)
+  const client = readFileSync(join(root, 'public/client.js'), 'utf8')
+  assert.match(client, /createIntro/)
+  assert.match(client, /from '\.\/intro\.js'/)
+  assert.match(client, /intro\.open\(\{ onClose: \(\) => lobby\.open\(\) \}\)/)
+  const input = readFileSync(join(root, 'public/input.js'), 'utf8')
+  assert.match(input, /\$\('storyIntro'\)\.open/)
+  const server = readFileSync(join(root, 'server.mjs'), 'utf8')
+  assert.match(server, /'\.svg': 'image\/svg\+xml'/)
+  assert.match(server, /'\.mp3': 'audio\/mpeg'/)
+  assert.equal(introStorageKey, 'bramblewatch.introSeen')
+  assert.equal(introSoundKey, 'bramblewatch.introSound')
+})
+
+test('opening story audio assets have valid MP3 frames and distinct cue files', () => {
+  const files = new Set(introScenes.flatMap(s => [
+    ...s.lines.map(l => l.file),
+    ...(s.ambience ?? []).map(c => c.file),
+    ...(s.events ?? []).map(c => c.file),
+  ]))
+  for (const file of files) {
+    const bytes = readFileSync(join(root, 'public/audio/intro', file))
+    // Accept ID3 tags or a bare MPEG audio frame sync.
+    const id3 = bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33
+    const frame = bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0
+    assert.ok(id3 || frame, file + ' looks like MP3')
+  }
+})

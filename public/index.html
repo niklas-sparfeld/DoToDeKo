@@ -20,6 +20,7 @@
   <link rel="stylesheet" href="/styles/journal.css" />
   <link rel="stylesheet" href="/styles/chat.css" />
   <link rel="stylesheet" href="/styles/lobby.css" />
+  <link rel="stylesheet" href="/styles/intro.css" />
   <link rel="stylesheet" href="/styles/selection.css" />
   <link rel="stylesheet" href="/styles/responsive.css" />
   <canvas id="overview" aria-hidden="true" hidden></canvas>
@@ -266,6 +267,49 @@
     <div id="planList" hidden></div>
     <div class="binding"><button id="older" aria-label="Previous page">‹</button><button id="copyPlan"></button><button id="newer" aria-label="Next page">›</button></div>
   </dialog>
+  <dialog id="storyIntro" class="story-intro" aria-label="Opening story">
+    <div class="intro-stage">
+      <div id="introPlates" class="intro-plates" aria-hidden="true"></div>
+      <div id="introMap" class="intro-map" hidden aria-hidden="true">
+        <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+          <path class="intro-route intro-route-shadow" pathLength="1" d="M215 660 C300 672 342 660 380 640 C438 610 470 578 520 560 C572 532 620 514 690 500 C760 486 790 486 840 500 C906 518 968 548 1030 560 C1090 552 1128 504 1180 430 C1224 366 1280 312 1335 270"/>
+          <path class="intro-route intro-route-ink" pathLength="1" d="M215 660 C300 672 342 660 380 640 C438 610 470 578 520 560 C572 532 620 514 690 500 C760 486 790 486 840 500 C906 518 968 548 1030 560 C1090 552 1128 504 1180 430 C1224 366 1280 312 1335 270"/>
+          <g class="intro-pin" data-show="4.2"><circle class="pin-ring" cx="235" cy="625" r="22"/><circle class="pin-dot" cx="235" cy="625" r="8"/><text x="250" y="728">The Ravine</text></g>
+          <g class="intro-pin" data-show="5.35"><circle class="pin-ring" cx="500" cy="505" r="22"/><circle class="pin-dot" cx="500" cy="505" r="8"/><text x="500" y="420">Mosswood Pass</text></g>
+          <g class="intro-pin" data-show="6.55"><circle class="pin-ring" cx="805" cy="390" r="22"/><circle class="pin-dot" cx="805" cy="390" r="8"/><text x="805" y="308">Old Foundry</text></g>
+          <g class="intro-pin" data-show="7.95"><circle class="pin-ring" cx="1060" cy="545" r="22"/><circle class="pin-dot" cx="1060" cy="545" r="8"/><text x="1060" y="648">Sunken Road</text></g>
+          <g class="intro-pin" data-show="9.25"><circle class="pin-ring" cx="1350" cy="240" r="24"/><circle class="pin-dot" cx="1350" cy="240" r="9"/><text x="1350" y="150">Timberwatch</text></g>
+        </svg>
+      </div>
+      <div class="intro-shade" aria-hidden="true"></div>
+      <div class="intro-grain" aria-hidden="true"></div>
+      <header class="intro-top">
+        <div class="intro-brand"><span>Bramblewatch</span><small>Opening story</small></div>
+        <div class="intro-controls">
+          <button id="introSound" type="button" aria-pressed="true" title="Toggle opening sound">Sound on</button>
+          <button id="introSkip" type="button">Skip intro <kbd>Esc</kbd></button>
+        </div>
+      </header>
+      <div id="introTitleCard" class="intro-title" hidden>
+        <small>The Forgotten Watch</small>
+        <h2 id="introTitle">Bramblewatch</h2>
+      </div>
+      <div id="introCaptionWrap" class="intro-caption-wrap" aria-live="polite">
+        <p id="introCaption" class="intro-caption"></p>
+      </div>
+      <div id="introEnd" class="intro-end" hidden>
+        <p>The road is open. The watch is yours to keep.</p>
+        <div class="intro-end-actions">
+          <button id="introBegin" type="button">Begin the watch</button>
+          <button id="introReplay" type="button" class="plain">Watch again</button>
+        </div>
+      </div>
+      <footer class="intro-foot">
+        <small id="introSceneLabel" class="intro-scene-label"></small>
+        <div id="introProgress" class="intro-progress" role="progressbar" aria-label="Opening story progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="introProgressBar"></i></div>
+      </footer>
+    </div>
+  </dialog>
   <dialog id="deploy" aria-labelledby="zone">
     <div class="deploy-head">
       <div class="deploy-title">
@@ -301,6 +345,7 @@
     <p id="runInfo"></p>
     <div class="menu-list">
       <button id="openBook" hidden>Expedition journal · J<small>Read entries and review recovered building plans.</small></button>
+      <button id="replayIntro">Opening story<small>Watch the illustrated prologue again.</small></button>
       <button id="pauseGame">Pause<small>Freeze the countdown and combat for everyone.</small></button>
       <button id="restart">Restart run<small>Start this run over for everyone.</small></button>
       <button id="newRun">Leave / switch run<small>Join a running run, continue another or create a new one.</small></button>
@@ -348,7 +393,10 @@
   <dialog id="lobby" aria-labelledby="lobbyTitle">
     <div class="lobby-head">
       <div><small>Bramblewatch</small><h2 id="lobbyTitle">Choose a run</h2></div>
-      <button id="profileButton" type="button" class="plain">Player · Change</button>
+      <div class="lobby-tools">
+        <button id="watchIntro" type="button" class="plain">Opening story</button>
+        <button id="profileButton" type="button" class="plain">Player · Change</button>
+      </div>
     </div>
     <p id="lobbyStatus" class="lobby-status" hidden></p>
     <section class="lobby-section">

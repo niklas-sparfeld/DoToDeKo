@@ -4,6 +4,18 @@ The expedition leader’s grandmother used to count the watchfires from her wind
 
 Years later, her grandchild sleeps beneath the first of those towers. There are drawings under the hearthstone and just enough daylight left to put them to use.
 
+## Opening story
+
+Before the first journal entry, a short skippable illustrated opening tells how the expedition came to the forest. It plays once per browser on the first visit and can be replayed from the lobby and main menu. Its narration is drawn from the rest of this page and the [journal entries](../config/journal.json); it adds no events beyond them.
+
+- **The Watchfires** — Grandmother counts the watchfires from her window.
+- **The Long Night** — One night, every light goes out at once.
+- **The Hearthstone** — Years later, beneath the first tower, the expedition leader finds a carpenter's drawings and a rubbing of strange marks on the embers.
+- **The Old Road** — Past the ravine, the moss-grown pass and a foundry lost to ivy, toward the keep at the end of the watch.
+- **The Last Wardens** — On the Sunken Road the party meets Rowan of the bow, Vela of the old craft, and Bram, who wears his father's iron on his shoulders.
+- **Raiders on the Road** — Beyond the canopy, raiders are already marching toward the keep.
+- **The Watch Begins** — The old towers can be raised again; tonight the watch begins anew.
+
 ## The forest and the Wardens
 
 The Wardens once kept watch along a road through the great forest. Their towers rose above the canopy. Their smiths made fittings that still match the surviving stonework. Now roots cover the fallen towers, ivy hides the workshops, and raiders follow the road towards the keep.
