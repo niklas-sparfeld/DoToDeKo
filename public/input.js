@@ -1,3 +1,4 @@
+import { planPreview, preview } from './actions.js'
 import { ruinFootprint } from './expedition.js'
 import { globalTile, worldCell, sectorStart, sectorEnd, position, x, y, H } from './world.js'
 import { skill, rules } from './config.js'
@@ -184,14 +185,11 @@ export function createInput(app, api) {
     else if (members.towers.length) focus(members.towers[0].i)
   }
   function runTowerAction(slot, scope = false) {
-    const button = $('actions')?.children[slot]
-    if (!button || button.disabled) return
-    if (scope) {
-      const type = activeTowerType()
-      if (type == null) return
-      app.commandScopeType = type
-    }
-    try { button.click() } finally { app.commandScopeType = null }
+    const kind = slot === 0 ? 'upgrade' : slot === 3 ? 'sell' : null
+    if (!kind) return
+    const type = scope ? activeTowerType() : null
+    if (scope && type == null) return
+    api.manageTowers(kind, type)
   }
   function centerSelection() {
     const g = app.g
@@ -262,7 +260,6 @@ export function createInput(app, api) {
     app.selection = next
     app.enemyId = next.kind === SELECTION.INSPECT ? next.inspectId : null
     app.subgroupType = next.kind === SELECTION.TOWERS ? next.towers[0]?.type ?? null : null
-    app.commandScopeType = null
     castHold = null
     app.tool = defaultTool()
     app.menu = null
@@ -561,13 +558,13 @@ export function createInput(app, api) {
       if (!e.repeat) centerSelection()
       return
     }
-    if (!hero && !e.altKey && !e.ctrlKey && !e.metaKey) {
-      if (matchesBinding(bcode, bindings.builder.alerts)) {
+    if (!hero && !e.altKey && !e.metaKey) {
+      if (!e.ctrlKey && matchesBinding(bcode, bindings.builder.alerts)) {
         e.preventDefault()
         if (!e.repeat) cycleRecentAlerts()
         return
       }
-      if (matchesBinding(bcode, bindings.builder.bases)) {
+      if (!e.ctrlKey && matchesBinding(bcode, bindings.builder.bases)) {
         e.preventDefault()
         if (!e.repeat) cycleBaseStops()
         return
@@ -583,7 +580,7 @@ export function createInput(app, api) {
         if (!e.repeat) recallGroupSelection(digit)
         return
       }
-      if (e.ctrlKey && !e.shiftKey && app.selection.kind === SELECTION.TOWERS && slot >= 0) {
+      if (e.ctrlKey && !e.shiftKey && app.selection.kind === SELECTION.TOWERS && (slot === 0 || slot === 3)) {
         e.preventDefault()
         if (!e.repeat) runTowerAction(slot, true)
         return
@@ -997,7 +994,6 @@ export function createInput(app, api) {
       if (i == null) return toast('Choose open ground')
       send('patrol', i, { a: point[0], b: point[1], nearest: true, queue })
     } else if (app.tool === 'move') {
-      if (i == null) return toast('Choose open ground')
       send('move', i, { a: point[0], b: point[1], nearest: true, queue })
     } else return false
     app.tool = null
@@ -1068,12 +1064,12 @@ export function createInput(app, api) {
     if (unit) { send('attack', null, { id: unit.id, queue }); markLocalOrder('attack', position(unit, g.width)) }
     else if (ally && ally.hp < ally.max) { send('repair', null, { id: ally.id }); markLocalOrder('repair', point) }
     else if (friendly) { sendFollow(friendly, queue); markLocalOrder('follow', point) }
-    else if (i != null) { send('move', i, { a: point[0], b: point[1], nearest: true, queue }); markLocalOrder('move', point) }
+    else if (i != null || !mini) { send('move', i, { a: point[0], b: point[1], nearest: true, queue }); markLocalOrder('move', point) }
     app.tool = null
     app.menu = null
     app.shiftPlaced = false
     update()
-    return unit ? 'attack' : (ally && ally.hp < ally.max) ? 'repair' : friendly ? 'follow' : i != null ? 'move' : false
+    return unit ? 'attack' : (ally && ally.hp < ally.max) ? 'repair' : friendly ? 'follow' : (i != null || !mini) ? 'move' : false
   }
   function sendPingPoint(point, g = app.g, { requireCell = true, kind = 'alert' } = {}) {
     if (!g || ended() || !app.online) return false
@@ -1121,7 +1117,17 @@ export function createInput(app, api) {
       if (e.button === 0 && (e.altKey || e.ctrlKey) && !e.metaKey &&
           g && app.online && !ended()) {
         e.preventDefault()
-        sendPingPoint(view.surfacePoint(...view.world(e.clientX, e.clientY), g), g, {
+        const point = view.surfacePoint(...view.world(e.clientX, e.clientY), g)
+        if (!hero && e.ctrlKey && !e.altKey && !e.shiftKey && !hasPending()) {
+          const i = worldCell(g, ...point)
+          const tower = g.towers.find(t => t.i === i)
+          if (tower) {
+            mapTap = null
+            applySelection(doubleClickTowerSelection(g, tower, view, noneSelection()))
+            return
+          }
+        }
+        sendPingPoint(point, g, {
           kind: e.ctrlKey ? 'caution' : 'alert',
         })
         return
@@ -1198,7 +1204,7 @@ export function createInput(app, api) {
         if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > slopFor('mouse'))
           drag.moved = true
         if (drag.moved)
-          app.marquee = { ...boxFromPoints([[drag.startX, drag.startY], [e.clientX, e.clientY]]), shift: !!drag.shift }
+          app.marquee = marqueeBox(drag, e.clientX, e.clientY)
         return
       }
       if (drag.kind === 'click') {
@@ -1311,15 +1317,7 @@ export function createInput(app, api) {
     if (unit) return chooseInspect(unit.id)
     const tower = g.towers.find((t) => t.i === i)
     if (tower) {
-      if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
-        mapTap = null
-        app.selection = doubleClickTowerSelection(g, tower, view, noneSelection(), false)
-        app.subgroupType = app.selection.towers[0]?.type ?? null
-        app.enemyId = null
-        app.tool = null
-        app.menu = null
-        update()
-      } else if (e.shiftKey) applySelection(boxSelection(app.selection, { towers: [tower], shift: true }))
+      if (e.shiftKey) applySelection(boxSelection(app.selection, { towers: [tower], shift: true }))
       else {
         mapTap = rememberTap(e.clientX, e.clientY, performance.now())
         chooseTowers([tower])
@@ -1327,12 +1325,16 @@ export function createInput(app, api) {
       return
     }
     mapTap = null
-    if (app.selection.kind !== SELECTION.NONE || app.enemyId != null) chooseNone()
+    // Bare terrain keeps the current RTS selection. Escape clears it.
+  }
+  function marqueeBox(drag, x, y) {
+    const origin = screenPoint(view, ...drag.point)
+    return { ...boxFromPoints([origin, [x, y]]), shift: !!drag.shift }
   }
   function finishMarquee(e, drag) {
     const g = app.g
     if (!g || app.hero || ended()) return
-    const box = boxFromPoints([[drag.startX, drag.startY], [e.clientX, e.clientY]])
+    const box = marqueeBox(drag, e.clientX, e.clientY)
     const ownWorker = builderActive() && workerInBox(g.hero, box, view)
     const towers = towersInBox(g, box, view)
     const next = boxSelection(app.selection, {
@@ -1799,7 +1801,7 @@ export function createInput(app, api) {
     if (c.hover) clearHover()
     app.pointer = null
     app.pointerOverWorld = false
-    if (app.drag) app.drag = null
+    app.drag = app.marquee = null
     if (c.locked) updateSoftwareCursor(c.edgeIntent)
   }
   function updateNativePointer(e) {
@@ -1995,7 +1997,6 @@ export function createInput(app, api) {
     }
     if (reason === 'role' || reason === 'reset') app.basicStatsPage = 0
     app.subgroupType = null
-    app.commandScopeType = null
     app.keys.clear()
     app.arrows.clear()
     clearPointers()
@@ -2306,7 +2307,7 @@ export function createInput(app, api) {
     const intent = resolveCamera({
       blocked: !!options.blocked,
       minimap: !!(app.minimapDrag || app.stripDrag),
-      mmb: !!app.drag,
+      mmb: !!app.drag && app.drag.kind !== 'marquee',
       focus: !!options.focus,
       lock: !!options.lock,
       arrows: options.arrows ?? { x: 0, y: 0 },
@@ -2321,6 +2322,8 @@ export function createInput(app, api) {
       }
     }
     const moved = panCamera(view, intent, dtMs)
+    if (moved && app.drag?.kind === 'marquee' && app.drag.moved)
+      app.marquee = marqueeBox(app.drag, c.x, c.y)
     return { ...intent, moved }
   }
   setConfineButton()

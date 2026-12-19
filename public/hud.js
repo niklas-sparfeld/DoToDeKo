@@ -334,23 +334,25 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     update()
   }
   let lastManage = { key: '', at: 0 }
-  for (const kind of ['upgrade', 'sell']) {
-    $(kind).onclick = () => {
-      if (!app.g || !app.online) return
-      const allTowers = app.selection.kind === SELECTION.TOWERS ? app.selection.towers : []
-      const towers = app.commandScopeType != null
-        ? allTowers.filter(t => t.type === app.commandScopeType)
-        : allTowers
-      if (!towers.length) return
-      if (isAct1(app.g) && (!act1Battlefield(app.g) ||
-          towers.some((t) => act1OldTower(app.g, t)))) return
-      const key = kind + ':' + towers.map((t) => [t.id ?? t.i, t.i, t.type, t.level].join(',')).join('|')
-      const now = performance.now()
-      if (lastManage.key === key && now - lastManage.at < 350) return
-      lastManage = { key, at: now }
-      send(kind, null, { selection: towers.map((t) => [t.i, t.type, t.level]) })
+  function manageTowers(kind, type = null) {
+    const g = app.g
+    if (!g || !app.online || app.selection.kind !== SELECTION.TOWERS) return
+    // The full group can be unaffordable even when the active subgroup is eligible.
+    const all = app.selection.towers
+    const towers = type == null ? all : all.filter(t => t.type === type)
+    if (!towers.length || towers.some(t => t.fixed)) return
+    if (isAct1(g) && (!act1Battlefield(g) || towers.some(t => act1OldTower(g, t)))) return
+    if (kind === 'upgrade') {
+      const { cost } = towerTotals(g, towers)
+      if (!cost || cost > g.gold) return
     }
+    const key = kind + ':' + towers.map(t => [t.id ?? t.i, t.i, t.type, t.level].join(',')).join('|')
+    const now = performance.now()
+    if (lastManage.key === key && now - lastManage.at < 350) return
+    lastManage = { key, at: now }
+    send(kind, null, { selection: towers.map(t => [t.i, t.type, t.level]) })
   }
+  for (const kind of ['upgrade', 'sell']) $(kind).onclick = () => manageTowers(kind)
   function select(index) {
     if (!app.g || ended() || app.hero) return
     if (app.selection.kind !== SELECTION.WORKER || app.g.hero?.type !== -1 || !app.g.hero.active) return
@@ -787,7 +789,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       ping.disabled = !online || ended()
       ping.setAttribute('aria-pressed', app.tool === 'ping')
       const pingKey = app.bindingLabel?.('common', 'ping') ?? 'G'
-      ping.title = 'Ping a location for your team · ' + pingKey + ' then click · Alt+click alert · Ctrl+click caution · Alt+F'
+      ping.title = 'Ping a location for your team · ' + pingKey + ' then click · Alt+click alert · Ctrl+click ground for caution · Alt+F'
     }
     ping.style.setProperty('--ping-color', pingColor(app.seat))
     if (placed.length) {
@@ -1005,5 +1007,5 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (app.g) update()
   }
 
-  return { setupSkillSlots, refreshCatalog, refreshKeyLabels, refreshMenu, select, deselect, selectItem, useItem: useSelectedItem, update }
+  return { setupSkillSlots, refreshCatalog, refreshKeyLabels, refreshMenu, manageTowers, select, deselect, selectItem, useItem: useSelectedItem, update }
 }

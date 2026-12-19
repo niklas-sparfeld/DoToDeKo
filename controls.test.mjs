@@ -238,3 +238,39 @@ test('attack-move cursor priority chooses a nearby cursor target with hero fallb
   step(g)
   assert.equal(h.target, 20, 'falls back to nearest to hero')
 })
+
+test('queued follow preserves ghost reservations and starts after construction', () => {
+  for (const disappears of [false, true]) {
+    const g = fresh('forest', 1, 6)
+    g.gold = 100
+    act(g, { kind: 'deploy', type: -1 })
+    const h = g.party[0]
+    g.allies = [{ id: 55, hp: 10, i: START + 12, a: 12, b: 10 }]
+    assert.equal(act(g, { kind: 'build', i: START + 16, queue: true }), undefined)
+    assert.equal(act(g, { kind: 'follow', follow: { id: 55 }, queue: true }), undefined)
+    assert.deepEqual(h.orders.map(o => o.kind), ['build', 'follow'])
+    if (disappears) g.allies = []
+    for (let i = 0; i < 300 && h.orders.length; i++) step(g)
+    assert.equal(g.towers[0].i, START + 16)
+    assert.equal(h.orders.length, 0)
+    assert.deepEqual(h.follow, disappears ? null : { id: 55 })
+    if (disappears) assert.equal(h.reason, 'Follow target gone')
+  }
+})
+
+test('queued construction takes over from standing builder orders', () => {
+  for (const kind of ['hold', 'patrol', 'follow']) {
+    const g = fresh('forest', 1, 6)
+    g.gold = 100
+    act(g, { kind: 'deploy', type: -1 })
+    g.allies = [{ id: 55, hp: 10, i: START + 12, a: 12, b: 10 }]
+    assert.equal(act(g, { kind, i: START + 12, follow: { id: 55 } }), undefined)
+    step(g)
+    assert.equal(act(g, { kind: 'build', i: START + 16, queue: true }), undefined)
+    for (let i = 0; i < 300 && !g.towers.length; i++) step(g)
+    assert.equal(g.towers[0]?.i, START + 16, kind)
+    const h = g.party[0]
+    assert.equal(h.orders.length, 0)
+    assert.ok(!h.hold && !h.patrol && !h.follow)
+  }
+})

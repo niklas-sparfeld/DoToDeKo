@@ -390,8 +390,10 @@ export function act(
     if (Number.isInteger(follow.player)) {
       if (!target.active || target.respawn || !(target.hp > 0)) return 'Follow target unavailable'
     } else if (!(target.hp > 0)) return 'Follow target gone'
+    const ref = Number.isInteger(follow.player) ? { player: follow.player } : { id: follow.id }
+    if (queue && busy(h)) return enqueue(h, { kind, follow: ref })
     clearOrders(h)
-    h.follow = Number.isInteger(follow.player) ? { player: follow.player } : { id: follow.id }
+    h.follow = ref
     return
   }
   if (kind === 'patrol' || kind === 'attackMove') {

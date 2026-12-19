@@ -31,6 +31,12 @@ function runOrder(g, h) {
   if (kind === 'attack') {
     error = attackError(g, order.id)
     if (!error) h.target = order.id
+  } else if (kind === 'follow') {
+    h.follow = order.follow
+    if (!followTarget(g, h)) {
+      h.follow = null
+      error = 'Follow target gone'
+    }
   } else if (kind === 'cast') {
     const point = [order.a, order.b]
     if (castOutOfRange(h, order.slot, point, order.self, g.width)) {
@@ -209,6 +215,13 @@ function walk(g) {
         h.to = h.i
         continue
       }
+    }
+    // Standing orders have no natural end. Let queued work take over
+    // without clearing the queue or its reserved construction sites.
+    if (h.orders?.length && (h.hold || h.patrol || h.follow)) {
+      h.hold = false
+      h.patrol = h.follow = h.windup = null
+      halt(h)
     }
     if (h.hold) {
       h.moving = false
