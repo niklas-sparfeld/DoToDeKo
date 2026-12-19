@@ -465,3 +465,9 @@ dialog::backdrop {
   color: #ffe6a3;
   font: bold 12px/1 system-ui;
 }
+#viewControls button[aria-pressed='true'] {
+  color: #2b1c08;
+  border-color: #ffe8a3;
+  background: linear-gradient(#ffe49b, #e0a94d);
+  box-shadow: 0 0 6px #ffcd5c88;
+}

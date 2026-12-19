@@ -665,7 +665,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (!ranger) {
       ping.disabled = !online || ended()
       ping.setAttribute('aria-pressed', app.tool === 'ping')
-      ping.title = 'Ping a location for your team · Alt+F then click the map'
+      const pingKey = app.bindingLabel?.('common', 'ping') ?? 'G'
+      ping.title = 'Ping a location for your team · ' + pingKey + ' then click · Alt+click quick ping · Alt+F'
     }
     ping.style.setProperty('--ping-color', pingColor(app.seat))
     if (placed.length) {

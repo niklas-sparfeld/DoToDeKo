@@ -417,12 +417,15 @@ function render(now) {
   const activeElement = document.activeElement
   const textEntry = activeElement instanceof Element &&
     activeElement.matches('input, textarea, select, [contenteditable]')
-  const spaceFocus = !!(g && (hero || g.hero.player) && app.keys.has(' ') && !modalOpen && !ended())
-  if (spaceFocus && !drag && !app.minimapDrag && !app.stripDrag)
-    view.focus(g.hero.a, g.hero.b)
+  const focus = g && !ended() ? cursor?.focusTarget?.(app.seat) : null
+  const temporaryFocus = focus?.kind === 'peek' || focus?.kind === 'center'
+  const persistentFocus = focus?.kind === 'follow'
+  if (focus && !modalOpen && !drag && !app.minimapDrag && !app.stripDrag)
+    view.focus(focus.a, focus.b)
   cursor?.frame(dt, {
     blocked: modalOpen || textEntry,
-    focus: spaceFocus,
+    focus: temporaryFocus,
+    lock: persistentFocus,
     arrows: {
       x: (app.arrows.has('ArrowRight') ? 1 : 0) - (app.arrows.has('ArrowLeft') ? 1 : 0),
       y: (app.arrows.has('ArrowDown') ? 1 : 0) - (app.arrows.has('ArrowUp') ? 1 : 0),

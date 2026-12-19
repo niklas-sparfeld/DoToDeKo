@@ -25,6 +25,7 @@ import {
 import {
   createGroups, cycleSubgroup, resolveGroup, storeGroup, towerTypes,
 } from './groups.js'
+import { resolveFocusTarget } from './camera-focus.js'
 
 // Keyboard, pointer and minimap controls. Every action goes through the same
 // server-validated `send` path as the HUD buttons.
@@ -42,6 +43,8 @@ export function createInput(app, api) {
   const RELEASE_KEY_STORAGE = 'bramblewatch.cursor.releaseKey.v1'
   const SENSITIVITY_STORAGE = 'bramblewatch.cursor.sensitivity.v1'
   const PREFERRED_STORAGE = 'bramblewatch.cursor.confine.v1'
+  const FOLLOW_STORAGE = 'bramblewatch.camera.follow.v1'
+  const viewLock = $('viewLock')
   const LOCK_POINTER_ID = 911
   const syntheticEvents = new WeakSet()
   const overheadActive = () => !!app.g && app.g.hero?.type !== 'ranger'
@@ -103,6 +106,27 @@ export function createInput(app, api) {
   let lastGroupTap = { digit: null, at: 0 }
   let castHold = null
   let rotateHold = null
+  let peekSlots = []
+  let followLocked = readSetting(FOLLOW_STORAGE, '') === '1'
+  function setFollowButton() {
+    if (!viewLock) return
+    const key = bindings.common.follow ? bindingLabel(bindings.common.follow) : 'Unbound'
+    viewLock.textContent = followLocked ? '◉' : '◎'
+    viewLock.setAttribute('aria-pressed', String(followLocked))
+    viewLock.setAttribute('aria-label', followLocked ? 'Stop camera follow' : 'Follow your character')
+    viewLock.title = (followLocked ? 'Stop following your character' : 'Follow your character') + ' (' + key + ')'
+  }
+  function toggleFollowLock() {
+    if (!overheadActive()) return
+    followLocked = !followLocked
+    writeSetting(FOLLOW_STORAGE, followLocked ? '1' : '')
+    setFollowButton()
+    if (followLocked) {
+      const point = app.g?.hero
+      if (point && Number.isFinite(point.a) && Number.isFinite(point.b)) view.focus(point.a, point.b)
+      toast('Camera follow on · ' + bindingLabel(bindings.common.follow))
+    } else toast('Camera free')
+  }
   function groupsScopeKey() {
     const g = app.g
     return g ? [g.seed ?? '', g.mode, g.area, g.world ?? '', g.frontier ?? ''].join('|') : ''
@@ -417,6 +441,16 @@ export function createInput(app, api) {
       }
       return
     }
+    if (cameraMods && matchesBinding(bcode, bindings.common.follow)) {
+      e.preventDefault()
+      if (!e.repeat) toggleFollowLock()
+      return
+    }
+    if (hero && matchesBinding(bcode, bindings.hero.center)) {
+      e.preventDefault()
+      app.keys.add('center')
+      return
+    }
     if (matchesBinding(bcode, bindings.builder.worker)) {
       e.preventDefault()
       if (!e.repeat && builderActive()) {
@@ -469,6 +503,15 @@ export function createInput(app, api) {
       }
     }
     if (e.altKey || e.ctrlKey || e.metaKey) return
+    if (hero) {
+      const allySlot = [0, 1, 2, 3].findIndex(index =>
+        matchesBinding(bcode, bindings.hero['ally' + (index + 1)]))
+      if (allySlot >= 0) {
+        e.preventDefault()
+        if (!peekSlots.includes(allySlot)) peekSlots.push(allySlot)
+        return
+      }
+    }
     if (!e.repeat && matchesBinding(bcode, bindings.common.ping)) {
       e.preventDefault()
       togglePing?.()
@@ -596,6 +639,12 @@ export function createInput(app, api) {
   }
   document.onkeyup = (e) => {
     const bcode = eventKeyCode(e)
+    if (app.hero) {
+      if (matchesBinding(bcode, bindings.hero.center)) app.keys.delete('center')
+      const allySlot = [0, 1, 2, 3].findIndex(index =>
+        matchesBinding(bcode, bindings.hero['ally' + (index + 1)]))
+      if (allySlot >= 0) peekSlots = peekSlots.filter(slot => slot !== allySlot)
+    }
     if (rotateHold && (matchesBinding(bcode, bindings.common.rotateLeft) ||
         matchesBinding(bcode, bindings.common.rotateRight))) {
       view.rotate(rotateHold.base)
@@ -910,6 +959,20 @@ export function createInput(app, api) {
     update()
     return unit ? 'attack' : (ally && ally.hp < ally.max) ? 'repair' : friendly ? 'follow' : i != null ? 'move' : false
   }
+  function sendPingPoint(point, g = app.g, { requireCell = true } = {}) {
+    if (!g || ended() || !app.online) return false
+    if (!Number.isFinite(point?.[0]) || !Number.isFinite(point?.[1])) return false
+    const i = worldCell(g, ...point)
+    if (requireCell && i == null) {
+      toast('Ping inside the map')
+      return false
+    }
+    send('ping', null, {
+      a: Math.max(0, Math.min(g.width - 1, point[0])),
+      b: Math.max(-view.margin, Math.min(H - 1 + view.margin, point[1])),
+    })
+    return true
+  }
   function handleRightClick(e) {
     const g = app.g
     if (!g || ended()) return
@@ -938,6 +1001,12 @@ export function createInput(app, api) {
       if (e.button === 1) e.preventDefault()
       if (e.button !== 0 && e.button !== 1) return
       if (app.drag) return
+      if (e.button === 0 && e.altKey && !e.ctrlKey && !e.metaKey &&
+          g && app.online && !ended()) {
+        e.preventDefault()
+        sendPingPoint(view.surfacePoint(...view.world(e.clientX, e.clientY), g), g)
+        return
+      }
       capturePointer(map, e.pointerId)
       const base = {
         id: e.pointerId, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY,
@@ -1223,10 +1292,7 @@ export function createInput(app, api) {
     const [mx, my] = miniPoint(e)
     const t = localMinimapTransform(app.g, mini.width, mini.height, minimapFocus(app.g, view), 8, app.miniView)
     const [u, v] = t.toWorld(mx, my)
-    send('ping', null, {
-      a: Math.max(0, Math.min(app.g.width - 1, u)),
-      b: Math.max(-view.margin, Math.min(H - 1 + view.margin, v)),
-    })
+    sendPingPoint([u, v], app.g, { requireCell: false })
     app.tool = app.hero ? 'move' : null
     update()
   }
@@ -1306,6 +1372,14 @@ export function createInput(app, api) {
         return
       }
       if (e.button !== 0) return
+      if (e.altKey && !e.ctrlKey && !e.metaKey && app.online && !ended()) {
+        e.preventDefault()
+        const [mx, my] = miniPoint(e)
+        const t = localMinimapTransform(app.g, mini.width, mini.height, minimapFocus(app.g, view), 8, app.miniView)
+        const [u, v] = t.toWorld(mx, my)
+        sendPingPoint([u, v], app.g, { requireCell: false })
+        return
+      }
       if (app.tool === 'ping') return miniPing(e)
       capturePointer(mini, e.pointerId)
       miniPan = e.pointerId
@@ -1783,6 +1857,7 @@ export function createInput(app, api) {
       rotateHold = null
     }
     castHold = null
+    peekSlots = []
     if (reason === 'reset') {
       groups = createGroups()
       groupsKey = ''
@@ -1954,6 +2029,7 @@ export function createInput(app, api) {
         bindings = assignBinding(bindings, c.bindBinding.role, c.bindBinding.id, code)
         writeBindings(localStorage, bindings)
         toast('Key binding · ' + bindingLabel(normalizeBindingCode(code)))
+        setFollowButton()
         app.onBindingsChanged?.()
       }
       c.bindBinding = null
@@ -2059,6 +2135,7 @@ export function createInput(app, api) {
     app.queueModifier = !app.queueModifier
     update()
   })
+  viewLock?.addEventListener('click', () => toggleFollowLock())
   $('viewStart')?.addEventListener('click', () => focus(sectorStart(app.g) + 15))
   $('viewEnd')?.addEventListener('click', () => focus(sectorEnd(app.g)))
   $('viewFit')?.addEventListener('click', () => fit())
@@ -2105,8 +2182,19 @@ export function createInput(app, api) {
     return { ...intent, moved }
   }
   setConfineButton()
+  setFollowButton()
   return {
     frame: frameCamera,
+    focusTarget(seat) {
+      if (!app.g || !overheadActive()) return null
+      return resolveFocusTarget(app.g, seat ?? app.seat, {
+        peeks: peekSlots,
+        center: app.keys.has(' ') || app.keys.has('center'),
+        follow: followLocked,
+      })
+    },
+    followLocked: () => followLocked,
+    refreshCameraButtons: () => setFollowButton(),
     overWorld,
     isLocked: () => c.locked,
     requestConfine,
@@ -2137,6 +2225,7 @@ export function createInput(app, api) {
     resetBindings() {
       bindings = defaultBindings()
       writeBindings(localStorage, bindings)
+      setFollowButton()
       app.onBindingsChanged?.()
       toast('Key bindings reset to defaults')
     },

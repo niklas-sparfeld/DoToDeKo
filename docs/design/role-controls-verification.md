@@ -23,7 +23,12 @@ not claim measured parity with Warcraft III or League of Legends.
   with self-only immediate casts, builder control groups (`Ctrl+0–9`,
   `Shift+digit`, digit recall, double-tap center), tower subgroup cycling on
   `Tab` with `Ctrl+Q/R` scoping, `Page Up/Page Down` zoom, held
-  `Insert/Delete` temporary rotation, `G` ping and `O` pinned stats dashboard.
+  `Insert/Delete` temporary rotation, `G`/`Alt+click` pings and `O` pinned
+  stats dashboard.
+- **Camera focus** — persistent follow lock (`Y` or visible lock button),
+  hold-to-center (`Space`, hero `F1`) and hero hold-to-peek on live teammates
+  in scoreboard order (`F2–F5` until rebound), with temporary focus overriding
+  follow lock and release restoring the prior locked follow.
 
 ## Automated checks
 
@@ -36,6 +41,7 @@ Focused coverage added with the implementation:
 | Local bindings, conflict swapping and labels | `bindings.test.mjs` |
 | Cast mode storage, cycling and modifier resolution | `castmodes.test.mjs` |
 | Control groups, live-member resolution, subgroups and scoping | `groups.test.mjs` |
+| Teammate peek ordering, missing allies and focus priority | `camera-focus.test.mjs` |
 | Attack target priority | `bindings.test.mjs` |
 | Attack-move, hold, stop, patrol, follow, suspend, tower identity | `controls.test.mjs`, `combat-feel.test.mjs` |
 
@@ -59,7 +65,7 @@ checks still follow [development.md](../development.md#browser-checks).
 | Basic-attack windup | `min(4, max(1, round(delay * 0.25)))` ticks at 20 Hz |
 | Cast modes | Normal, Quick and Quick + indicator per skill slot; default Normal |
 | Skill/item defaults | Q/W/E/R, 1/2/3/5, U; rebindable per browser |
-| Camera shortcuts | Page Up/Page Down zoom, held Insert/Delete returns to the prior angle |
+| Camera shortcuts | Page Up/Page Down zoom, held Insert/Delete returns to the prior angle, Y toggles persistent follow, Space/hero F1 centers while held, hero F2–F5 peeks at live teammates |
 | Control groups | Digits 0–9, local per run/area, missing members skipped |
 
 ## Still required: native fidelity sign-off
