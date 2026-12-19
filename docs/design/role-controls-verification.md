@@ -37,7 +37,8 @@ not claim measured parity with Warcraft III or League of Legends.
   clicks while a ground miss does nothing. Hero `Space`/`F1` snap immediately
   on keydown and continue tracking while held; holding `C` reveals detailed
   current hero stats. `Ctrl+click` sends a caution ping with a diamond marker
-  distinct from the standard alert flag.
+  distinct from the standard alert flag. Rebound keys refresh HUD shortcut
+  badges, skill/item tooltips and guided-tip text immediately.
 
 ## Automated checks
 

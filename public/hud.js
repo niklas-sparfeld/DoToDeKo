@@ -67,11 +67,15 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (!tip || !app.g) return
     const hero = app.g.hero
     const model = tip.kind === 'skill'
-      ? (hero ? skillInfo(hero, tip.slot) : null)
+      ? (hero ? skillInfo(hero, tip.slot,
+        app.bindingLabel?.('hero', 'cast' + tip.slot) ?? 'QWER'[tip.slot]) : null)
       : tip.kind === 'item'
         ? (() => {
             const entry = itemAt(hero, tip.slot)
-            return entry ? itemCard(entry, { cooldown: hero.itemCool?.[tip.slot] ?? 0 }) : null
+            return entry ? itemCard(entry, {
+              cooldown: hero.itemCool?.[tip.slot] ?? 0,
+              key: app.bindingLabel?.('hero', 'useItem') ?? 'U',
+            }) : null
           })()
         : towerCard(tip.index)
     if (!model) return hideTip()
@@ -622,8 +626,58 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       : 'Freeze the countdown and combat for everyone.'
   }
 
+  function refreshShortcutLabels() {
+    const label = (role, id, fallback) => app.bindingLabel?.(role, id) ?? fallback
+    const setKey = (id, role, bindingId, fallback, text, queue = false) => {
+      const button = $(id)
+      if (!button) return
+      const key = label(role, bindingId, fallback)
+      const badge = button.querySelector('kbd')
+      if (badge) badge.textContent = queue && key === 'Shift' ? '⇧' : key
+      if (text) {
+        const display = text + ' (' + key + ')'
+        button.setAttribute('aria-label', display)
+        if (id !== 'cmdMove' && id !== 'cmdStop' && id !== 'cmdHold' && id !== 'cmdPatrol' &&
+            id !== 'cmdAttack' && id !== 'cmdBuild' && id !== 'cmdRepair' && id !== 'queueModifier')
+          button.title = display
+      }
+    }
+    const worker = label('builder', 'worker', 'F1')
+    const idle = label('builder', 'idleWorker', 'F8')
+    const workerButton = $('workerButton')
+    if (workerButton) {
+      const badge = workerButton.querySelector('kbd')
+      if (badge) badge.textContent = worker
+      workerButton.setAttribute('aria-label', 'Select builder (' + worker + ')')
+      workerButton.title = 'Select builder (' + worker + ') · double-click to center'
+    }
+    const idleButton = $('idleWorker')
+    if (idleButton) {
+      const badge = idleButton.querySelector('kbd')
+      if (badge) badge.textContent = idle
+      idleButton.setAttribute('aria-label', 'Find idle builder (' + idle + ')')
+      idleButton.title = 'Find idle builder (' + idle + ')'
+    }
+    setKey('cmdMove', 'builder', 'move', 'M', 'Move')
+    setKey('cmdStop', 'builder', 'stop', 'S', 'Stop')
+    setKey('cmdHold', 'builder', 'hold', 'H', 'Hold ground')
+    setKey('cmdPatrol', 'builder', 'patrol', 'P', 'Patrol')
+    setKey('cmdAttack', 'builder', 'attack', 'A', 'Attack')
+    setKey('cmdBuild', 'builder', 'build', 'B', 'Build')
+    setKey('cmdRepair', 'builder', 'repair', 'R', 'Repair')
+    setKey('queueModifier', 'builder', 'queue', 'Shift', 'Queue orders', true)
+    const ping = $('ping')
+    if (ping) {
+      const key = label('common', 'ping', 'G')
+      const badge = ping.querySelector('kbd')
+      if (badge) badge.textContent = key
+      ping.setAttribute('aria-keyshortcuts', key + ' Alt+F')
+    }
+  }
+
   function update() {
     if (!app.g) return
+    refreshShortcutLabels()
     const g = app.g, hero = app.hero, online = app.online
     objectiveHud.update()
     const ranger = g.hero.type === 'ranger'
@@ -878,7 +932,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       const cool = Math.max(0, h.cool[slot] ?? 0)
       const cooling = cool > 0
       const sweep = cooling ? (1 - Math.min(1, cool / Math.max(1, skill(h, slot).delay))) * 360 : 360
-      button.setAttribute('aria-label', skillLabel(h, slot) + ' (' + key + ')')
+      button.setAttribute('aria-label', skillLabel(h, slot, key) + ' (' + key + ')')
       button.disabled = !playing || cooling || !!h.respawn || locked || !learned
       button.style.setProperty('--cool-sweep', sweep.toFixed(1) + 'deg')
       button.classList.toggle('cooling', cooling)

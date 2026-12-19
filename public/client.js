@@ -252,6 +252,7 @@ function renderCastModes() {
 }
 app.onBindingsChanged = () => {
   hud?.refreshKeyLabels?.()
+  coach?.update(true)
   if ($('menu').open) { renderBindings(); renderCastModes() }
 }
 function openMenu() {
@@ -766,6 +767,7 @@ cursor = createInput(app, {
   fit,
   togglePing,
 })
+app.bindingLabel = (role, id) => cursor.bindingLabel(role, id)
 hud.setupSkillSlots()
 lobby = createLobby({
   profile,

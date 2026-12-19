@@ -62,12 +62,11 @@ function skillStats(s) {
   if (s.delay) add('delay', 'Cooldown', toSeconds(s.delay), 's')
   return stats
 }
-export function skillInfo(h, slot = 0) {
+export function skillInfo(h, slot = 0, key = 'QWER'[slot]) {
   const base = skillDef(h, slot),
     rank = skillRank(h, slot),
     max = base.maxRank ?? 4,
     unlock = base.unlockLevel ?? 1,
-    key = 'QWER'[slot],
     level = levelOf(h),
     points = h.points ?? 0,
     locked = level < unlock,
@@ -114,8 +113,8 @@ export function skillInfo(h, slot = 0) {
     hints,
   }
 }
-export function skillLabel(h, slot = 0) {
-  const info = skillInfo(h, slot)
+export function skillLabel(h, slot = 0, key = 'QWER'[slot]) {
+  const info = skillInfo(h, slot, key)
   return [
     info.title + ' · ' + info.badge,
     info.description,
@@ -146,13 +145,13 @@ export function itemBonus(entry) {
   const stats = itemStats(entry)
   return stats.length ? stats.map(statText).join(' · ') + '.' : 'No bonus.'
 }
-export function itemCard(entry, { cooldown = 0 } = {}) {
+export function itemCard(entry, { cooldown = 0, key = 'U' } = {}) {
   const kind = itemKind(entry)
   const badge = kind === 'active' ? 'Active' : kind === 'consumable' ? 'Single use' : 'Passive'
   const hints = []
   if (kind === 'active')
-    hints.push({ keys: ['U'], text: cooldown > 0 ? 'ready in ' + Math.ceil(cooldown / 20) + 's' : 'use' })
-  else if (kind === 'consumable') hints.push({ keys: ['U'], text: 'use' })
+    hints.push({ keys: [key], text: cooldown > 0 ? 'ready in ' + Math.ceil(cooldown / 20) + 's' : 'use' })
+  else if (kind === 'consumable') hints.push({ keys: [key], text: 'use' })
   else hints.push({ text: 'Passive item' })
   hints.push({ text: 'Click to select · drag onto the ground or a nearby hero' })
   return {

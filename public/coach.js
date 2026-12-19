@@ -38,6 +38,7 @@ export function coachContext(g, options = {}) {
     selectedLocal: g ? selectedLocalTower(g, options.selected) : false,
     localTowers: towers,
     localLevel: levels.length ? Math.max(...levels) : -1,
+    keys: options.keys ?? null,
   }
 }
 
@@ -70,7 +71,7 @@ export const coachSteps = [
       c.localTowers.length === 0 && c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 1 && c.discovered >= 1 && c.localTowers.length > 0,
     target: '#cmdBuild',
-    tip: 'Press B or Build, choose a tower, then place it on grass beside a bend to cover more of the road.',
+    tip: c => 'Press ' + (c.keys?.build ?? 'B') + ' or Build, choose a tower, then place it on grass beside a bend to cover more of the road.',
   },
   {
     id: 'ravine-wave',
@@ -97,7 +98,7 @@ export const coachSteps = [
       c.localTowers.length === 0 && c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 2 && c.discovered >= 2 && c.localTowers.length > 0,
     target: '#cmdBuild',
-    tip: 'Press B or Build to place a tower here. Each land has its own gold, and your old towers stay behind.',
+    tip: c => 'Press ' + (c.keys?.build ?? 'B') + ' or Build to place a tower here. Each land has its own gold, and your old towers stay behind.',
   },
   {
     id: 'forest-upgrade',
@@ -157,7 +158,10 @@ export const coachSteps = [
       Array.isArray(c.hero?.cool) && c.hero.cool.some(n => n > 0),
     target: '#tools',
     ttl: 15000,
-    tip: 'Right-click to move or attack. Press A or X then click to attack-move. Press S to stop. Learn a skill with Ctrl+Q, then press Q and choose a target.',
+    tip: c => 'Right-click to move or attack. Press ' + (c.keys?.attackMove ?? 'A') + ' or ' +
+      (c.keys?.attackMoveAlt ?? 'X') + ' then click to attack-move. Press ' + (c.keys?.stop ?? 'S') +
+      ' to stop. Learn a skill with Ctrl+' + (c.keys?.cast0 ?? 'Q') + ', then press ' +
+      (c.keys?.cast0 ?? 'Q') + ' and choose a target.',
   },
   {
     id: 'camp-pick',
@@ -341,7 +345,14 @@ export function createCoach(app, { toast = () => {} } = {}) {
     }
     const deployOpen = !!document.getElementById('deploy')?.open
     const journalOpen = !!document.getElementById('journal')?.open
-    const ctx = coachContext(g, { deployOpen, journalOpen, selected: app.selected })
+    const keys = {
+      build: app.bindingLabel?.('builder', 'build') ?? 'B',
+      attackMove: app.bindingLabel?.('hero', 'attackMove') ?? 'A',
+      attackMoveAlt: app.bindingLabel?.('hero', 'attackMoveAlt') ?? 'X',
+      stop: app.bindingLabel?.('hero', 'stop') ?? 'S',
+      cast0: app.bindingLabel?.('hero', 'cast0') ?? 'Q',
+    }
+    const ctx = coachContext(g, { deployOpen, journalOpen, selected: app.selected, keys })
     const next = coachStepFor(ctx, progress)
     if (next.done.length !== progress.done.length) {
       progress.done = next.done
