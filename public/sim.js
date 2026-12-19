@@ -161,6 +161,20 @@ function travel(g, u, point, speed) {
   if (destination && u.a === u.destination[0] && u.b === u.destination[1]) halt(u)
 }
 
+function followTarget(g, h) {
+  const follow = h.follow
+  if (!follow) return null
+  if (Number.isInteger(follow.player)) {
+    const target = g.party.find(p => p.player === follow.player)
+    return target && target !== h && target.active && !target.respawn && target.hp > 0 ? target : null
+  }
+  if (Number.isInteger(follow.id)) {
+    const target = g.allies?.find(u => u.id === follow.id)
+    return target && target.hp > 0 ? target : null
+  }
+  return null
+}
+
 function acquireInReach(g, h) {
   const reach = heroStats(h).range
   let best = null, bestDistance = Infinity
@@ -194,6 +208,28 @@ function walk(g) {
     if (h.hold) {
       h.moving = false
       h.to = h.i
+      continue
+    }
+    if (h.follow) {
+      const target = followTarget(g, h)
+      if (!target) {
+        h.follow = null
+        halt(h)
+        continue
+      }
+      const point = position(target, g.width)
+      const d = Math.hypot(point[0] - h.a, point[1] - h.b)
+      const spacing = target.structure ? 1.6 : 1.05
+      if (d <= spacing) {
+        h.moving = false
+        h.to = h.i
+        h.destination = null
+        h.target = null
+        if (target.i != null) h.facing = Math.atan2(point[0] - h.a, point[1] - h.b)
+        continue
+      }
+      h.destination = [point[0], point[1]]
+      travel(g, h, h.destination, heroSpeed(h))
       continue
     }
     if (h.target != null) {

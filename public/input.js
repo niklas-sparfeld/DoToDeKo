@@ -408,6 +408,7 @@ export function createInput(app, api) {
     app.minimapDrag = false
     app.stripDrag = false
     app.marquee = null
+    stopSteer()
   }
   window.onblur = () => {
     if (typeof clearTransient === 'function') clearTransient('blur')
@@ -454,6 +455,92 @@ export function createInput(app, api) {
       mapPinch = null
       promoteMapPointer()
     } else if (mapDrag?.id === id) promoteMapPointer()
+  }
+  let steer = null, steerTimer = 0
+  function markLocalOrder(kind, point) {
+    if (!point) return
+    app.localOrder = { kind, a: point[0], b: point[1], until: performance.now() + 900 }
+  }
+  function stopSteer() {
+    steer = null
+    clearTimeout(steerTimer)
+    steerTimer = 0
+  }
+  function startSteer(point, i) {
+    if (!app.hero) return
+    stopSteer()
+    steer = { a: point[0], b: point[1], i, at: performance.now() }
+  }
+  function flushSteer() {
+    steerTimer = 0
+    if (!steer || !app.hero || ended() || !app.online || !overWorld()) {
+      stopSteer()
+      return
+    }
+    const now = performance.now()
+    const wait = 75 - (now - steer.at)
+    if (wait > 0) {
+      steerTimer = setTimeout(flushSteer, wait)
+      return
+    }
+    steer.at = now
+    markLocalOrder('move', [steer.a, steer.b])
+    send('move', steer.i, { a: steer.a, b: steer.b, nearest: true, queue: false })
+  }
+  function sendFollow(target, queue = false) {
+    if (!target) return
+    const follow = target.kind === 'party' ? { player: target.player } : { id: target.id }
+    send('follow', null, { follow, queue })
+  }
+  function friendlyAtScreen(g, clientX, clientY) {
+    let best = null, bestDistance = Math.max(25, 17 * view.z)
+    for (const p of g.party ?? []) {
+      if (p.player === app.seat || !p.active || p.respawn || !(p.hp > 0) || !Number.isFinite(p.a)) continue
+      const point = screenPoint(view, p.a, p.b, 0.45)
+      const d = Math.hypot(clientX - point[0], clientY - point[1])
+      if (d < bestDistance) { bestDistance = d; best = { kind: 'party', player: p.player } }
+    }
+    for (const u of g.allies ?? []) {
+      if (!(u.hp > 0)) continue
+      const [a, b] = position(u, g.width)
+      const point = screenPoint(view, a, b, u.structure ? 0.8 : 0.45)
+      const d = Math.hypot(clientX - point[0], clientY - point[1])
+      if (d < bestDistance) { bestDistance = d; best = { kind: 'ally', id: u.id } }
+    }
+    return best
+  }
+  function friendlyAtWorld(g, point) {
+    let best = null, bestDistance = 1.05
+    for (const p of g.party ?? []) {
+      if (p.player === app.seat || !p.active || p.respawn || !(p.hp > 0)) continue
+      const d = Math.hypot(p.a - point[0], p.b - point[1])
+      if (d < bestDistance) { bestDistance = d; best = { kind: 'party', player: p.player } }
+    }
+    for (const u of g.allies ?? []) {
+      if (!(u.hp > 0)) continue
+      const [a, b] = position(u, g.width)
+      const d = Math.hypot(a - point[0], b - point[1])
+      if (d < bestDistance) { bestDistance = d; best = { kind: 'ally', id: u.id } }
+    }
+    return best
+  }
+  function updateSteerFromPointer(x, y) {
+    if (!steer) return
+    if (!app.hero || ended() || !app.online || !overWorld()) {
+      stopSteer()
+      return
+    }
+    const g = app.g
+    if (!g) return stopSteer()
+    const world = view.world(x, y)
+    const point = view.surfacePoint(...world, g)
+    const i = worldCell(g, ...point)
+    if (i == null) return
+    if (Math.hypot(point[0] - steer.a, point[1] - steer.b) < 0.55) return
+    steer.a = point[0]
+    steer.b = point[1]
+    steer.i = i
+    flushSteer()
   }
   function nearestUnitAtWorld(g, point) {
     let best = null, bestDistance = 0.85
@@ -556,44 +643,55 @@ export function createInput(app, api) {
     if (!g || ended() || !app.online) return false
     if (hero) {
       const unit = mini ? nearestUnitAtWorld(g, point) : pickEnemy(g.units, world, view.z, g.party, g, view)
+      const friendly = !unit && !e.shiftKey
+        ? (mini ? friendlyAtWorld(g, point) : friendlyAtScreen(g, e.clientX, e.clientY))
+        : null
       if (e.shiftKey) {
-        if (unit) send('attack', null, { id: unit.id, queue: false })
-        else if (i != null) send('attackMove', i, { a: point[0], b: point[1], nearest: true, queue: false })
-      } else if (unit) send('attack', null, { id: unit.id, queue: false })
-      else if (i != null) send('move', i, { a: point[0], b: point[1], nearest: true, queue: false })
+        if (unit) { send('attack', null, { id: unit.id, queue: false }); markLocalOrder('attack', position(unit, g.width)) }
+        else if (i != null) { send('attackMove', i, { a: point[0], b: point[1], nearest: true, queue: false }); markLocalOrder('move', point) }
+      } else if (unit) { send('attack', null, { id: unit.id, queue: false }); markLocalOrder('attack', position(unit, g.width)) }
+      else if (friendly) { sendFollow(friendly, false); markLocalOrder('follow', point) }
+      else if (i != null) { send('move', i, { a: point[0], b: point[1], nearest: true, queue: false }); markLocalOrder('move', point) }
       app.tool = 'move'
       app.menu = null
       app.shiftPlaced = false
       update()
-      return true
+      return unit ? 'attack' : friendly ? 'follow' : i != null ? 'move' : false
     }
     if (!workerFocus()) return false
     const queue = queueOrder(e)
     const unit = mini ? nearestUnitAtWorld(g, point) : pickEnemy(g.units, world, view.z, g.party, g, view)
+    const friendly = !unit
+      ? (mini ? friendlyAtWorld(g, point) : friendlyAtScreen(g, e.clientX, e.clientY))
+      : null
     const ally = g.allies?.find(u => u.structure && (mini ? (() => {
       const [a, b] = position(u, g.width)
       return Math.hypot(a - point[0], b - point[1]) < 0.9
     })() : u.i === i))
-    if (unit) send('attack', null, { id: unit.id, queue })
-    else if (ally && ally.hp < ally.max) send('repair', null, { id: ally.id })
-    else if (i != null) send('move', i, { a: point[0], b: point[1], nearest: true, queue })
+    if (unit) { send('attack', null, { id: unit.id, queue }); markLocalOrder('attack', position(unit, g.width)) }
+    else if (ally && ally.hp < ally.max) { send('repair', null, { id: ally.id }); markLocalOrder('repair', point) }
+    else if (friendly) { sendFollow(friendly, queue); markLocalOrder('follow', point) }
+    else if (i != null) { send('move', i, { a: point[0], b: point[1], nearest: true, queue }); markLocalOrder('move', point) }
     app.tool = null
     app.menu = null
     app.shiftPlaced = false
     update()
-    return true
+    return unit ? 'attack' : (ally && ally.hp < ally.max) ? 'repair' : friendly ? 'follow' : i != null ? 'move' : false
   }
   function handleRightClick(e) {
     const g = app.g
     if (!g || ended()) return
     if (hasPending()) {
       cancelPending()
+      stopSteer()
       return
     }
     const world = view.world(e.clientX, e.clientY)
     const point = view.surfacePoint(...world, g)
     const i = worldCell(g, ...point)
-    rightClickWorld(point, i, e, { world })
+    const result = rightClickWorld(point, i, e, { world })
+    if (app.hero && result === 'move' && !e.shiftKey) startSteer(point, i)
+    else stopSteer()
   }
   map.onpointerdown = (e) => {
     view.cancelGuide()
@@ -1263,6 +1361,7 @@ export function createInput(app, api) {
   function leaveViewport() {
     c.inside = false
     c.fresh = false
+    stopSteer()
     cancelLockedPress()
     if (c.hover) clearHover()
     app.pointer = null
@@ -1303,6 +1402,7 @@ export function createInput(app, api) {
     c.fresh = true
     c.lastValid = { ...point }
     updatePointerSnapshot(e)
+    updateSteerFromPointer(c.x, c.y)
     const hit = elementAt(c.x, c.y)
     if (!c.press) setHover(hit)
     const target = c.press?.target?.isConnected ? c.press.target : hit
@@ -1432,9 +1532,11 @@ export function createInput(app, api) {
   }
   function clearTargeting() {
     stopSuspend()
+    stopSteer()
     app.menu = null
     app.shiftPlaced = false
     app.marquee = null
+    app.localOrder = null
     if (app.tool != null && (app.hero ? app.tool !== 'move' : true)) {
       app.tool = app.hero ? 'move' : null
       update?.()
@@ -1525,7 +1627,10 @@ export function createInput(app, api) {
       return
     }
     if (app.g?.hero.type === 'ranger') return
-    if (event.pointerType === 'mouse') updateNativePointer(event)
+    if (event.pointerType === 'mouse') {
+      updateNativePointer(event)
+      updateSteerFromPointer(c.x, c.y)
+    }
   }, true)
   window.addEventListener('mousemove', event => {
     if (syntheticEvents.has(event)) return
@@ -1543,20 +1648,31 @@ export function createInput(app, api) {
       return
     }
     if (app.g?.hero.type === 'ranger') return
-    if (event.pointerType === 'mouse') updateNativePointer(event)
+    if (event.pointerType === 'mouse') {
+      updateNativePointer(event)
+      updateSteerFromPointer(c.x, c.y)
+    }
   }, true)
   window.addEventListener('pointerup', event => {
     if (syntheticEvents.has(event)) return
-    if (!isLocked()) return
+    if (!isLocked()) {
+      if (event.pointerType === 'mouse' && event.button === 2) stopSteer()
+      return
+    }
     event.preventDefault?.()
     event.stopImmediatePropagation?.()
     handleLockedUp(event)
+    if (event.button === 2) stopSteer()
   }, true)
   window.addEventListener('pointercancel', event => {
     if (syntheticEvents.has(event)) return
-    if (!isLocked()) return
+    if (!isLocked()) {
+      stopSteer()
+      return
+    }
     event.preventDefault?.()
     event.stopImmediatePropagation?.()
+    stopSteer()
     cancelLockedPress()
     if (c.locked) setHover(elementAt(c.x, c.y))
   }, true)

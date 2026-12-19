@@ -119,3 +119,78 @@ test('built towers keep stable instance ids across rebuilds and saves', () => {
   assert.equal(restoreState(later, saved), true)
   assert.equal(later.towers[0].id, second)
 })
+
+
+test('follow tracks a live friendly, stops at spacing and cancels when the target departs', () => {
+  const g = deployAt(heroWorld('ravine'), 0, 6)
+  start(g)
+  g.spawned = waveSize(g)
+  g.units = [{ id: 897, type: 'raider', i: START, to: START, p: 0, hp: 100, max: 100, attack: 1, pause: 1e9 }]
+  assert.equal(act(g, { kind: 'deploy', type: -1 }, 2), undefined)
+  const follower = g.party[0]
+  const leader = g.party[1]
+  leader.a = 12
+  leader.b = 10
+  leader.i = START + 12
+  assert.equal(act(g, { kind: 'follow', follow: { player: 2 } }), undefined)
+  assert.deepEqual(follower.follow, { player: 2 })
+  for (let n = 0; n < 120 && Math.hypot(follower.a - leader.a, follower.b - leader.b) > 1.1; n++) step(g)
+  assert.ok(Math.hypot(follower.a - leader.a, follower.b - leader.b) <= 1.2)
+  leader.a = 16
+  leader.i = START + 16
+  for (let n = 0; n < 120 && Math.hypot(follower.a - leader.a, follower.b - leader.b) > 1.1; n++) step(g)
+  assert.ok(follower.a > 12)
+  g.party = g.party.filter(p => p.player !== 2)
+  step(g)
+  assert.equal(follower.follow, null)
+  assert.equal(follower.destination, null)
+})
+
+test('follow rejects stale or self targets and cancels dead allies', () => {
+  const g = deployAt(heroWorld('ravine'), 0, 6)
+  start(g)
+  g.spawned = waveSize(g)
+  assert.equal(act(g, { kind: 'follow', follow: { player: 1 } }), 'Follow target gone')
+  assert.equal(act(g, { kind: 'follow', follow: { player: 99 } }), 'Follow target gone')
+  assert.equal(act(g, { kind: 'follow', follow: { id: 404 } }), 'Follow target gone')
+  assert.equal(act(g, { kind: 'follow', follow: {} }), 'Follow target gone')
+})
+
+test('attack-move ties choose the stable lower target id and lost chase stops cleanly', () => {
+  const g = deployAt(heroWorld('ravine'), 0, 6)
+  start(g)
+  g.spawned = waveSize(g)
+  const h = g.party[0]
+  const anchor = { id: 896, type: 'raider', i: START, to: START, p: 0, hp: 100, max: 100, attack: 1, pause: 1e9 }
+  const nearA = { id: 10, type: 'raider', i: START + 8, to: START + 8, p: 0, hp: 20, max: 20, attack: 1, pause: 1e9 }
+  const nearB = { id: 5, type: 'raider', i: START + 4, to: START + 4, p: 0, hp: 20, max: 20, attack: 1, pause: 1e9 }
+  g.units = [anchor, nearA, nearB]
+  assert.equal(act(g, { kind: 'attackMove', i: START + 10, a: 10, b: 10, nearest: true }), undefined)
+  step(g)
+  assert.equal(h.target, 5)
+  assert.equal(act(g, { kind: 'stop' }), undefined)
+  assert.equal(act(g, { kind: 'attack', id: 10 }), undefined)
+  assert.equal(h.target, 10)
+  g.units = g.units.filter(u => u.id !== 10)
+  step(g)
+  assert.equal(h.target, null)
+  assert.equal(h.destination, null)
+})
+
+
+test('following an allied unit cancels when that ally is gone', () => {
+  const g = deployAt(heroWorld('ravine'), 0, 6)
+  start(g)
+  g.spawned = waveSize(g)
+  g.units = [{ id: 895, type: 'raider', i: START, to: START, p: 0, hp: 100, max: 100, attack: 1, pause: 1e9 }]
+  const ally = { id: 55, hp: 10, max: 10, structure: 'Tower', i: START + 12, a: 12, b: 10 }
+  g.allies = [ally]
+  const h = g.party[0]
+  assert.equal(act(g, { kind: 'follow', follow: { id: 55 } }), undefined)
+  assert.deepEqual(h.follow, { id: 55 })
+  for (let n = 0; n < 80 && Math.hypot(h.a - ally.a, h.b - ally.b) > 1.6; n++) step(g)
+  assert.ok(h.a > 10)
+  ally.hp = 0
+  step(g)
+  assert.equal(h.follow, null)
+})

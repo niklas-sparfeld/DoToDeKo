@@ -246,7 +246,7 @@ function travelToGate(g, offset) {
 
 export function act(
   g,
-  { kind, mode, area, world, map, input, i, selection, type = 0, a, b, id, slot = 0, to, target, queue = false, nearest = false, paused, self: selfCast = false, yaw, pitch, approach: approachCast = false, suspended, ticks },
+  { kind, mode, area, world, map, input, i, selection, type = 0, a, b, id, slot = 0, to, target, queue = false, nearest = false, paused, self: selfCast = false, yaw, pitch, approach: approachCast = false, suspended, ticks, follow },
   _role,
   player,
 ) {
@@ -378,6 +378,20 @@ export function act(
     }
     const hold = Math.max(1, Math.min(40, Number.isInteger(ticks) ? ticks : 20))
     h.suspendTicks = Math.max(h.suspendTicks ?? 0, hold)
+    return
+  }
+  if (kind === 'follow') {
+    const target = follow && Number.isInteger(follow.player)
+      ? g.party.find(p => p.player === follow.player)
+      : follow && Number.isInteger(follow.id)
+        ? g.allies?.find(u => u.id === follow.id)
+        : null
+    if (!target || target === h) return 'Follow target gone'
+    if (Number.isInteger(follow.player)) {
+      if (!target.active || target.respawn || !(target.hp > 0)) return 'Follow target unavailable'
+    } else if (!(target.hp > 0)) return 'Follow target gone'
+    clearOrders(h)
+    h.follow = Number.isInteger(follow.player) ? { player: follow.player } : { id: follow.id }
     return
   }
   if (kind === 'patrol' || kind === 'attackMove') {

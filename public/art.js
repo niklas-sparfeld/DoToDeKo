@@ -36,7 +36,7 @@ function clear(canvas) {
   c.resetTransform()
   c.clearRect(0, 0, canvas.width, canvas.height)
 }
-export function draw(canvas, g, hover, tool, next, view, showGrid, type, selected, inspectedId, cursor, selection = null, marquee = null) {
+export function draw(canvas, g, hover, tool, next, view, showGrid, type, selected, inspectedId, cursor, selection = null, marquee = null, localOrder = null) {
   const mix = view.overviewMix()
   const worldOpacity = 1 - mix
   if (worldOpacity > 0) {
@@ -63,7 +63,7 @@ export function draw(canvas, g, hover, tool, next, view, showGrid, type, selecte
   const { w, h, z } = view
   c.imageSmoothingEnabled = false
   c.setTransform(z, 0, 0, z, w / 2 - view.a * z, h / 2 - view.b * z)
-  overlay(g, view, z, g.hero, hover, tool, next, type, selected, inspectedId, cursor, view.tacticalLabelAlpha(), selection)
+  overlay(g, view, z, g.hero, hover, tool, next, type, selected, inspectedId, cursor, view.tacticalLabelAlpha(), selection, localOrder)
   if (marquee) {
     c.save()
     c.setTransform(1, 0, 0, 1, 0, 0)
@@ -78,7 +78,7 @@ export function draw(canvas, g, hover, tool, next, view, showGrid, type, selecte
   }
 }
 
-function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId, cursor, labelAlpha = 1, selection = null) {
+function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId, cursor, labelAlpha = 1, selection = null, localOrder = null) {
   const { surfaceCenter, project, ground, surfacePoint } = view
   const tw = g.width
   const tx = i => x(i, tw), ty = i => y(i, tw)
@@ -204,6 +204,13 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     c.strokeStyle = '#ffe6a3'
     c.lineWidth = 1.5
     c.stroke()
+  }
+  if (localOrder && localOrder.until > performance.now()) {
+    const color = localOrder.kind === 'attack' ? '#ff6b5c'
+      : localOrder.kind === 'follow' ? '#57ffdf'
+      : localOrder.kind === 'repair' ? '#ffda83' : mint
+    ring([localOrder.a, localOrder.b], 7 / pixels, color)
+    ring([localOrder.a, localOrder.b], 9 / pixels, '#0a111588')
   }
   const inspected = inspectedId != null ? g.units.find((u) => u.id === inspectedId && u.hp > 0) : null
   if (playingHero || inspected) {

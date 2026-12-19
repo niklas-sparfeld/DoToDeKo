@@ -49,6 +49,7 @@ const app = {
   menu: null,
   queueModifier: false,
   marquee: null,
+  localOrder: null,
   suspend: false,
   online: false,
   grid: true,
@@ -90,6 +91,7 @@ function resetView() {
   app.menu = null
   app.queueModifier = false
   app.marquee = null
+  app.localOrder = null
   app.suspend = false
   $('tooltip').hidden = true
   $('inspect').hidden = true
@@ -380,6 +382,7 @@ function render(now) {
       app.selected,
       app.menu,
       app.marquee,
+      app.localOrder,
       app.enemyId,
       app.grid,
       view.a,
@@ -411,6 +414,7 @@ function render(now) {
         hero && pointer && overWorld ? view.world(pointer.clientX, pointer.clientY) : null,
         app.selection,
         app.marquee,
+        app.localOrder,
       )
       journal.position()
       if (mini.width !== 480 || mini.height !== 240) {
