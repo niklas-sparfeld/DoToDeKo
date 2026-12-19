@@ -23,6 +23,7 @@ import { createOverview } from './overview.js'
 import { createRoom } from './room.js'
 import { createItemDrag } from './item-drag.js'
 import { createNoticeFeed } from './notice-feed.js'
+import { createCoach } from './coach.js'
 import { isAct1 } from './act1.js'
 
 const assets = new URL(import.meta.url).searchParams.get('v')
@@ -56,6 +57,7 @@ let room = null
 let overview = null
 let defeat = null
 let notices = null
+let coach = null
 let timer
 function toast(msg) {
   clearTimeout(timer)
@@ -139,6 +141,7 @@ function clearRunState() {
   $('objectives').hidden = true
   $('objectiveChecklist').hidden = true
   intro?.close()
+  coach?.reset()
   for (const id of ['deploy', 'journal', 'menu', 'roads']) {
     const dialog = $(id)
     if (dialog.open) dialog.close()
@@ -193,6 +196,11 @@ $('replayIntro').onclick = () => {
   $('menu').close()
   app.keys.clear()
   intro.open()
+}
+$('replayGuide').onclick = () => {
+  $('menu').close()
+  coach?.replay()
+  toast('Guided tips reset')
 }
 $('menu').addEventListener('close', () => {})
 $('runs').onclick = openRuns
@@ -257,6 +265,7 @@ function journeyView() {
 function render(now) {
   const speed = (Math.min(50, now - previous) * 0.62) / view.z
   previous = now
+  coach?.tick(now)
   const g = app.g, hero = app.hero, pointer = app.pointer, drag = app.drag
   if (g?.hero.type === 'ranger') {
     const pov = camp.controls(now)
@@ -534,6 +543,7 @@ function handleSnapshot(snapshot) {
   defeat?.update()
   overview?.update()
   journal.update(previous)
+  coach?.update(true)
 }
 function handleError() {
   app.online = false
@@ -573,6 +583,7 @@ overview = createOverview(app, toast)
 notices = createNoticeFeed(app)
 room = createRoom(app, { send: net.send, onLeave: openRuns })
 const journal = createJournal(app, view, focus, net.send, toast)
+coach = createCoach(app, { toast })
 const intro = createIntro({ version: assets })
 const camp = createCamp(app, net.send, { toast })
 const { draft, drafting, openDraft } = createDraft(app, {

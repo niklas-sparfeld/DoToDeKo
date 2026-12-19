@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="/styles/lobby.css" />
   <link rel="stylesheet" href="/styles/intro.css" />
   <link rel="stylesheet" href="/styles/selection.css" />
+  <link rel="stylesheet" href="/styles/coach.css" />
   <link rel="stylesheet" href="/styles/responsive.css" />
   <canvas id="overview" aria-hidden="true" hidden></canvas>
   <canvas id="overviewBase" aria-hidden="true" hidden></canvas>
@@ -250,6 +251,7 @@
       Each hero carries a 2×2 pack of four items beside their skills, kept when the hero switches players, rests on the bench, redeploys or is saved. Every named hero starts with a signature item and can carry passives, active items such as the Rally Horn, and single-use consumables such as Warden’s Salve. Click a slot or press 1–4 to select an item and press U (or Use) to activate it. Drag an item out of the pack onto open ground to drop it at the cursor; if the spot is out of reach the hero walks into range first. Drag it onto another hero within two tiles to hand it over. Pressing Use on a passive item does nothing, active items have a cooldown, and consumables are spent. If the pack is full, a new item stays on the ground until a slot is freed. Armor reduces physical damage and resistance reduces magic damage.
     </p>
     <div id="guide"></div>
+    <p>The first five lands show short guided tips that highlight the next thing to click. Dismiss a tip or skip them entirely; replay them from the Main menu with Guided tips.</p>
     <p>Friends share gold. Pause in the Menu freezes the countdown and combat for everyone; building and planning controls stay available while paused.</p>
     <p>Press Enter to chat with the lobby and every run. Enter sends, Esc cancels. Alt-click a learned skill to share its cooldown globally.</p>
     <form method="dialog"><button>Got it</button></form>
@@ -346,6 +348,7 @@
     <div class="menu-list">
       <button id="openBook" hidden>Expedition journal · J<small>Read entries and review recovered building plans.</small></button>
       <button id="replayIntro">Opening story<small>Watch the illustrated prologue again.</small></button>
+      <button id="replayGuide">Guided tips<small>Reset the first-five-lands hints and highlights.</small></button>
       <button id="pauseGame">Pause<small>Freeze the countdown and combat for everyone.</small></button>
       <button id="restart">Restart run<small>Start this run over for everyone.</small></button>
       <button id="newRun">Leave / switch run<small>Join a running run, continue another or create a new one.</small></button>
