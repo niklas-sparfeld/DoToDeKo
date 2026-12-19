@@ -60,7 +60,7 @@ the tower-specific rules below are Bramblewatch decisions.
 | Q holding anything | Clear the hand and unfinished gesture. Never erase accepted work. Esc also cancels in native mode. |
 | 1–9 or quickbar click | Equip an unlocked type directly. Show icon, cost and available slots. Empty-hand LMB inspects. No selection prerequisite to build. |
 | LMB click or drag with single type | Stamp one or paint a continuous row. Interpolate crossed cells even on fast flicks, choose dominant axis first on diagonal ties, deduplicate revisits. Preview locally until release. Keep tool equipped. |
-| Ctrl+C, LMB drag, release | Box visible permanent player-built towers and accepted tower ghosts, including teammates' designs. Ignore terrain, fixed devices, objectives, creatures and hidden sites. Capture types and holes only. Empty box preserves history. On release immediately hold the new layout. |
+| Ctrl+C, LMB drag, release | Select a rectangle of map tiles, including both corners. Copy visible player-built towers and accepted ghosts, including teammates' designs. Ignore terrain, fixed devices, objectives, creatures and hidden sites. Capture types and holes only. Empty box preserves history. On release immediately hold the new layout. |
 | Ctrl+V, Shift+wheel | Recall latest or browse last 20 distinct layouts per player per run. Consume wheel instead of zoom only while browsing. No OS clipboard access. |
 | R / Shift+R, H / V | Rotate quarter turn clockwise/counterclockwise, mirror horizontally/vertically in grid coordinates. Keep the same anchor under cursor. H never opens deployment in this tool. |
 | LMB with layout | Stamp once per click, keep holding the pattern. No smearing a whole layout on mousemove. RMB removes own pending ghost under cursor, never sells a built tower. |
@@ -69,8 +69,9 @@ the tower-specific rules below are Bramblewatch decisions.
 
 Use the same bindings with either cursor. Never intercept clipboard keys in
 text fields. Add clickable tools and rebind options for platform conflicts.
-Keep Alt+click pings. Put deployment on its visible button. Freeze the start
-tile of a box while edge scrolling. Cancel unsubmitted work on lost capture,
+Keep Alt+click pings. Put deployment on its visible button. Keep the first tile fixed during
+edge scrolling, zoom and rotation. Trace the tile edges at terrain height,
+highlight copied buildings and show width × height at the moving corner. Cancel unsubmitted work on lost capture,
 lock loss, blur, dialog or role change. No commands through HUD. Offer a
 palette and two-tap rectangle on touch before enabling this choice there.
 

@@ -3,7 +3,23 @@
 import { H } from './world.js'
 import { isBlueprintType } from './builders.js'
 import { patternCellsAt, interpolateLine, MAX_BLUEPRINT_CELLS } from './blueprint.js'
-import { evaluateBlueprint } from './actions.js'
+import { isHidden } from './explore.js'
+import { evaluateBlueprint, plannedBuilds } from './actions.js'
+
+// Only the two corner hits depend on the camera. Include both boundary tiles.
+export function blueprintCopyBox(g, start, end) {
+  const width = g.width
+  if (![start, end].every(i => Number.isInteger(i) && i >= 0 && i < width * H)) return null
+  const left = Math.min(start % width, end % width), right = Math.max(start % width, end % width)
+  const top = Math.floor(Math.min(start, end) / width), bottom = Math.floor(Math.max(start, end) / width)
+  const cells = new Map()
+  for (const { i, type, fixed } of [...g.towers, ...plannedBuilds(g)]) {
+    const col = i % width, row = Math.floor(i / width)
+    if (col < left || col > right || row < top || row > bottom) continue
+    if (!fixed && !isHidden(g, i) && !cells.has(i)) cells.set(i, { i, type })
+  }
+  return { left, right, top, bottom, end, cells }
+}
 
 // Sample pointer events as well as camera motion under a stationary cursor.
 // Keep one overflow tile so an oversized stroke fails as a whole.
@@ -44,7 +60,11 @@ export function blueprintCellsFor(g, state, hoverI) {
 
 export function blueprintPreviewFor(g, state, hoverI) {
   if (!isBlueprintType(g?.hero?.type)) return null
-  if (!state?.hand || state.copyBox || state.walk) return null
+  if (state?.copyBox) {
+    const box = blueprintCopyBox(g, state.drag?.startI ?? state.copyStart, hoverI)
+    return box ? { copy: box } : null
+  }
+  if (!state?.hand || state.walk) return null
   const built = blueprintCellsFor(g, state, hoverI)
   if (!built) return null
   if (built.error)

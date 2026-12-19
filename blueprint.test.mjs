@@ -12,6 +12,7 @@ import {
 } from './public/blueprint.js'
 import { availableCharacters } from './public/expedition.js'
 import { buildableAt, H, START, x, y } from './public/world.js'
+import { blueprintCopyBox, blueprintPreviewFor } from './public/blueprint-ui.js'
 import { controls } from './tests/input.mjs'
 
 configure(readCatalog())
@@ -422,4 +423,45 @@ test('Blueprint preview accounts for earlier jobs without mutating their state',
   const result = evaluateBlueprint(g, g.party[0], cellsOf([ROW6[0]]))
   assert.equal(result.cells[0].state, 'waiting')
   assert.deepEqual(g.blueprintJobs, before)
+})
+
+test('copy bounds include corner tiles and exclude neighboring rows, columns and fixed devices', () => {
+  const g = blueprintGame()
+  g.towers = [0, 1, 2, 31, 32, 33, 62].map(i => ({ i, type: 0, fixed: i === 1 }))
+  g.blueprintJobs = [{ kind: 'blueprint', i: 31, type: 0 }, { kind: 'blueprint', i: 32, type: 1 }]
+  for (const [a, b] of [[0, 32], [32, 0], [1, 31], [31, 1]]) {
+    const { left, top, right, bottom, cells } = blueprintCopyBox(g, a, b)
+    assert.deepEqual([left, top, right, bottom], [0, 0, 1, 1])
+    assert.deepEqual([...cells.keys()], [0, 31, 32])
+  }
+  assert.equal(blueprintCopyBox(g, 0, 0).cells.size, 1)
+  assert.equal(blueprintCopyBox(g, null, 0), null)
+  assert.equal(blueprintCopyBox(g, 0, H * g.width), null)
+})
+
+test('camera movement during copy preserves the tile anchor and matches touch and preview', t => {
+  const { app, calls, press, map, pointer, click, view } = controls(t, { blueprint: true })
+  const g = app.g
+  g.towers = [{ i: 0, type: 0 }, { i: 2, type: 1 }, { i: 3, type: 0 }]
+  g.blueprintJobs = [{ kind: 'blueprint', i: 33, type: 0, player: 2 }]
+  press('c', true)
+  map.onpointerdown(pointer(1, { clientY: 1 }))
+  // Rotate the camera axes after the press and move the origin off screen.
+  view.surfacePoint = (x, y) => [y / 20, 6 - x / 20]
+  const end = pointer(100, { clientY: 40 })
+  map.onpointermove(end)
+  assert.equal(app.marquee, null)
+  const { copy } = blueprintPreviewFor(g, app.blueprint, 33)
+  assert.deepEqual([...copy.cells.keys()], [0, 2, 33])
+  map.onpointerup(end)
+  const pattern = patternFromCells([...copy.cells.values()], g.width)
+  assert.deepEqual(app.blueprint.hand.pattern, pattern)
+  app.blueprintActions.copy()
+  click(120, { clientY: 0, pointerType: 'touch' })
+  assert.equal(app.blueprint.copyStart, 0)
+  view.surfacePoint = (x, y) => [x / 20, y / 20]
+  click(40, { clientY: 20, pointerType: 'touch' })
+  assert.deepEqual(app.blueprint.hand.pattern, pattern)
+  assert.equal(app.blueprint.copyBox, false)
+  assert.equal(calls.length, 0)
 })

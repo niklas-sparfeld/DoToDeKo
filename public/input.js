@@ -1,6 +1,6 @@
 import { evaluateBlueprint, planPreview, plannedBuilds, preview } from './actions.js'
 import { ruinFootprint, towerLimit } from './expedition.js'
-import { globalTile, worldCell, sectorStart, sectorEnd, elevationAt, position, x, y, H } from './world.js'
+import { globalTile, worldCell, sectorStart, sectorEnd, position, x, y, H } from './world.js'
 import { isHidden } from './explore.js'
 import { skill, rules } from './config.js'
 import { pickEnemy, localMinimapTransform, minimapFocus, resetMinimapView } from './camera.js'
@@ -14,7 +14,7 @@ import {
 } from './cursor.js'
 import {
   SELECTION, boxFromPoints, boxSelection, doubleClickTowerSelection, inspectSelection,
-  noneSelection, pointInBox, queueAllowed, screenPoint, towerSelection, towersInBox, workerInBox,
+  noneSelection, queueAllowed, screenPoint, towerSelection, towersInBox, workerInBox,
   workerSelection,
 } from './selection.js'
 import {
@@ -35,7 +35,7 @@ import {
   MAX_BLUEPRINT_CELLS, addPatternHistory, createBlueprintLocalState, cyclePatternHistory,
   mirrorPattern, patternCellsAt, patternFromCells, resetBlueprintLocal, rotatePattern,
 } from './blueprint.js'
-import { blueprintCellsFor, extendStroke } from './blueprint-ui.js'
+import { blueprintCellsFor, blueprintCopyBox, extendStroke } from './blueprint-ui.js'
 
 // Keyboard, pointer and minimap controls. Every action goes through the same
 // server-validated `send` path as the HUD buttons.
@@ -209,7 +209,7 @@ export function createInput(app, api) {
       const scoped = selection.towers.filter(tower => type == null || tower.type === type)
       const list = scoped.length ? scoped : selection.towers
       const u = list.reduce((sum, tower) => sum + x(tower.i, g.width), 0) / list.length
-      const v = list.reduce((sum, tower) => sum + y(tower.i, g.width), elevationAt(g, tower.i)) / list.length
+      const v = list.reduce((sum, tower) => sum + y(tower.i, g.width), 0) / list.length
       view.focus(u, v)
       return
     }
@@ -454,7 +454,7 @@ export function createInput(app, api) {
     state.preview = null
     app.marquee = null
     update()
-    toast('Copy layout · Drag a box over towers or ghosts')
+    toast('Copy layout · Select opposite tile corners')
   }
 
   function pasteBlueprintLatest() {
@@ -605,27 +605,11 @@ export function createInput(app, api) {
     commitBlueprintCells(cells)
   }
 
-  function collectBlueprintBox(box) {
-    const g = app.g
-    if (!g) return []
-    const found = new Map()
-    const visible = (tile, point) => !isHidden(g, tile) && pointInBox(point, box, 6)
-    for (const tower of g.towers) {
-      if (tower.fixed) continue
-      const point = screenPoint(view, x(tower.i, g.width), y(tower.i, g.width), elevationAt(g, tower.i))
-      if (visible(tower.i, point)) found.set(tower.i, { i: tower.i, type: tower.type })
-    }
-    for (const plan of plannedBuilds(g)) {
-      if (found.has(plan.i)) continue
-      const point = screenPoint(view, x(plan.i, g.width), y(plan.i, g.width), elevationAt(g, plan.i))
-      if (visible(plan.i, point)) found.set(plan.i, { i: plan.i, type: plan.type })
-    }
-    return [...found.values()]
-  }
-
-  function copyBlueprintBox(g, box) {
+  function copyBlueprintBox(g, start, end) {
     const state = app.blueprint
-    const cells = collectBlueprintBox(box)
+    const box = blueprintCopyBox(g, start, end)
+    if (!box) return
+    const cells = [...box.cells.values()]
     state.copyBox = false
     state.copyStart = null
     app.marquee = null
@@ -657,12 +641,6 @@ export function createInput(app, api) {
     toast('Copied layout · ' + pattern.cells.length + ' cells')
   }
 
-  function finishBlueprintCopy(e, drag) {
-    const g = app.g
-    const box = marqueeBox(drag, e.clientX, e.clientY)
-    copyBlueprintBox(g, box)
-  }
-
   function executeBlueprintWalk(e) {
     const g = app.g
     if (!g || !blueprintActive() || ended() || !app.online) return
@@ -678,12 +656,10 @@ export function createInput(app, api) {
     if (!blueprintActive() || ended() || app.menu === 'buildings' || app.tool === 'ping') return false
     const state = app.blueprint
     if (state.copyBox) {
+      const startI = blueprintTileAt(e.clientX, e.clientY).i
+      if (startI == null || startI >= g.width * H) return true
       capturePointer(map, e.pointerId)
-      const drag = {
-        id: e.pointerId, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY,
-        point: view.ground(...view.world(e.clientX, e.clientY)), moved: false, button: 0,
-        shift: !!e.shiftKey, kind: 'blueprint-copy',
-      }
+      const drag = { id: e.pointerId, startI, kind: 'blueprint-copy' }
       app.drag = drag
       state.drag = drag
       state.preview = null
@@ -717,18 +693,6 @@ export function createInput(app, api) {
     return true
   }
 
-  function updateBlueprintPointerDrag(drag, e) {
-    const dx = e.clientX - drag.startX, dy = e.clientY - drag.startY
-    const slop = slopFor('mouse')
-    if (!drag.moved && Math.hypot(dx, dy) > slop) drag.moved = true
-    if (drag.kind === 'blueprint-copy') {
-      if (Math.hypot(dx, dy) > 0) app.marquee = marqueeBox(drag, e.clientX, e.clientY)
-      return
-    }
-    if (drag.kind === 'blueprint-paint' && elementAt(e.clientX, e.clientY) === map)
-      extendStroke(drag, blueprintTileAt(e.clientX, e.clientY).i, app.g.width)
-  }
-
   function finishBlueprintPointer(e, drag) {
     const { g, blueprint: state } = app
     if (state.drag !== drag) return
@@ -736,10 +700,10 @@ export function createInput(app, api) {
     state.drag = null
     state.preview = null
     if (!validRelease) return
-    if (drag.kind === 'blueprint-copy') return finishBlueprintCopy(e, drag)
     if (drag.kind === 'blueprint-walk') return executeBlueprintWalk(e)
     const tile = blueprintTileAt(e.clientX, e.clientY).i
     if (tile == null || tile >= g.width * H) return
+    if (drag.kind === 'blueprint-copy') return copyBlueprintBox(g, drag.startI, tile)
     extendStroke(drag, tile, g.width)
     const result = blueprintCellsFor(g, { hand: state.hand, drag }, tile)
     if (result?.error) return toast(result.error)
@@ -1764,14 +1728,13 @@ export function createInput(app, api) {
     if (e.pointerType === 'mouse') {
       const drag = app.drag
       if (drag?.id !== e.pointerId) return
-      const dx = e.clientX - drag.x,
-        dy = e.clientY - drag.y
       if (String(drag.kind ?? '').startsWith('blueprint-')) {
-        drag.x = e.clientX
-        drag.y = e.clientY
-        updateBlueprintPointerDrag(drag, e)
+        if (drag.kind === 'blueprint-paint' && elementAt(e.clientX, e.clientY) === map)
+          extendStroke(drag, blueprintTileAt(e.clientX, e.clientY).i, app.g.width)
         return
       }
+      const dx = e.clientX - drag.x,
+        dy = e.clientY - drag.y
       if (drag.kind === 'rotate') {
         view.rotate(drag.angle - dx * Math.PI / 600, (drag.tilt ?? view.tilt) + dy * Math.PI / 900)
         drag.moved = true
@@ -1848,14 +1811,14 @@ export function createInput(app, api) {
       if (app.menu === 'buildings') return
       const state = app.blueprint
       if (state.copyBox) {
-        if (!state.copyStart) {
-          state.copyStart = { point: view.ground(...world) }
+        if (i == null || i >= g.width * H) return
+        if (state.copyStart == null) {
+          state.copyStart = i
           update()
           toast('Copy layout · Tap the opposite corner')
           return
         }
-        const box = marqueeBox(state.copyStart, e.clientX, e.clientY)
-        copyBlueprintBox(g, box)
+        copyBlueprintBox(g, state.copyStart, i)
         return
       }
       if (state.walk) return executeBlueprintWalk(e)
@@ -2971,8 +2934,6 @@ export function createInput(app, api) {
     }
     const moved = panCamera(view, intent, dtMs)
     if (moved && app.drag?.kind === 'marquee' && app.drag.moved)
-      app.marquee = marqueeBox(app.drag, c.x, c.y)
-    if (moved && app.drag?.kind === 'blueprint-copy')
       app.marquee = marqueeBox(app.drag, c.x, c.y)
     return { ...intent, moved }
   }

@@ -457,7 +457,8 @@ function render(now) {
     if (isBlueprintType(g.hero?.type) && !ended() && !buildingsOpen && app.blueprint) {
       const state = app.blueprint
       const { hand, drag, copyBox, walk } = state
-      const tile = app.tool === 'ping' ? null : pointerTile
+      // Re-pick the moving corner after camera motion. Touch keeps its first tile lit between taps.
+      const tile = app.tool === 'ping' ? null : pointerTile ?? state.copyStart
       extendStroke(drag, tile, g.width)
       const size = drag?.tiles?.size
       // Snapshots also change moving destinations and teammates' queued plans.

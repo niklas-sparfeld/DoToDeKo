@@ -28,9 +28,10 @@ Factorio fidelity or replace the balance gate before a Journey campaign trial.
   stamps once per click and stays equipped. RMB
   removes only your own pending ghost. W/Walk equips a one-shot walk tool,
   and F1 or the portrait button centers the Blueprint body.
-- **Copy, history and transforms** — Ctrl+C drags a screen box over visible
-  permanent player-built towers and accepted plans, including teammates'
-  designs, ignoring fixed devices/terrain/creatures/hidden tiles. Patterns
+- **Copy, history and transforms** — Ctrl+C selects a rectangle of tiles.
+  The outline follows terrain and shows width × height. Both corner tiles
+  count. Visible towers and accepted plans, including teammates' designs,
+  get a stronger highlight. Fixed devices and hidden sites are excluded. Patterns
   store only relative types and holes from the occupied tile nearest the
   bounding-box center (row then column tie-break). Ctrl+V recalls the latest
   layout; Shift+wheel browses up to 20 distinct layouts for that seat/run and
@@ -79,6 +80,8 @@ The touch session used two corners and Clear. Both sessions saw the same
 gold, paused reservations, undo, redo, construction, upgrades, sales and
 wave start. The touch session reloaded into its Blueprint seat. A separate
 Chrome run verified pointer lock, E, a number key and map placement.
+Desktop and touch copied the same layout after rotating between corner
+selections. Edge scrolling moved the far corner while keeping the first tile fixed.
 Toolbar hit tests also covered 768, 1024, 1280 and 1400 pixel widths.
 
 ## Still required before campaign use

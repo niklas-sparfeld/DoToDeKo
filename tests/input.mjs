@@ -47,6 +47,7 @@ export function controls(t, { hero = false, blueprint = false, settings = {} } =
     ground: (x, y) => [x / 20, y / 20],
     surfacePoint: (x, y) => [x / 20, y / 20],
     move(a, b) { this.a = a; this.b = b },
+    focus(a, b) { this.focused = [a, b] },
   }
   const send = async (...args) => {
     calls.push(args)
@@ -76,5 +77,5 @@ export function controls(t, { hero = false, blueprint = false, settings = {} } =
   function release(key) {
     document.onkeyup({ key, code: 'Key' + key.toUpperCase() })
   }
-  return { app, calls, click, press, release, pointer, map, input, window, move }
+  return { app, calls, click, press, release, pointer, map, input, window, move, view }
 }

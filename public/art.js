@@ -81,6 +81,53 @@ export function draw(canvas, g, hover, tool, next, view, showGrid, type, selecte
   }
 }
 
+// Trace each edge at the height of its tile, including the steps between terraces.
+function drawCopyBox(g, view, box) {
+  const { left, right, top, bottom, end } = box
+  const { project, z } = view
+  const edge = (col, row, dx, dy) => {
+    // Walk clockwise. The outward normal is (dy, -dx).
+    const height = elevationAt(g, row * g.width + col)
+    c.lineTo(...project(col + (dy - dx) / 2, row - (dx + dy) / 2, height))
+    c.lineTo(...project(col + (dy + dx) / 2, row + (dy - dx) / 2, height))
+  }
+  c.save()
+  c.beginPath()
+  for (let col = left; col <= right; col++) edge(col, top, 1, 0)
+  for (let row = top; row <= bottom; row++) edge(right, row, 0, 1)
+  for (let col = right; col >= left; col--) edge(col, bottom, -1, 0)
+  for (let row = bottom; row >= top; row--) edge(left, row, 0, -1)
+  c.closePath()
+  c.lineJoin = 'round'
+  c.lineWidth = 3.5 / z
+  c.strokeStyle = '#091d29bc'
+  c.stroke()
+  c.lineWidth = 1.8 / z
+  c.strokeStyle = mint
+  c.stroke()
+
+  const [a, b] = view.surfaceCenter(end, g)
+  const label = (right - left + 1) + ' × ' + (bottom - top + 1)
+  c.resetTransform()
+  c.font = 'bold 13px ' + SANS
+  const width = Math.ceil(c.measureText(label).width) + 18
+  const sx = view.w / 2 + (a - view.a) * z, sy = view.h / 2 + (b - view.b) * z
+  const x = Math.max(4, Math.min(view.w - width - 4, sx + 20))
+  const y = Math.max(4, Math.min(view.h - 28, sy - 42))
+  c.beginPath()
+  c.roundRect(x, y, width, 24, 5)
+  c.fillStyle = '#091d29ef'
+  c.fill()
+  c.strokeStyle = mint
+  c.lineWidth = 1
+  c.stroke()
+  c.fillStyle = '#ebfff9'
+  c.textAlign = 'center'
+  c.textBaseline = 'middle'
+  c.fillText(label, x + width / 2, y + 12)
+  c.restore()
+}
+
 function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId, cursor, labelAlpha = 1, selection = null, localOrder = null, blueprint = null) {
   const { surfaceCenter, project, ground, surfacePoint } = view
   const tw = g.width
@@ -219,6 +266,21 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     c.strokeStyle = '#ffe6a3'
     c.lineWidth = 1.5
     c.stroke()
+  }
+  if (blueprint?.copy) {
+    const box = blueprint.copy
+    c.save()
+    c.lineWidth = 1 / z
+    for (let row = box.top; row <= box.bottom; row++) {
+      for (let col = box.left; col <= box.right; col++) {
+        const i = row * tw + col, occupied = box.cells.has(i)
+        highlight(i, occupied ? '#51ffcd77' : '#58e6ff24')
+        c.strokeStyle = occupied ? '#c1ffec' : '#89f5ff55'
+        c.stroke()
+      }
+    }
+    c.restore()
+    drawCopyBox(g, view, box)
   }
   if (blueprint?.cells?.length) {
     const colors = {

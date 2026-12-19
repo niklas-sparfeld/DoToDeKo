@@ -769,7 +769,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
 
   function blueprintHandText() {
     if (app.blueprint?.walk) return 'Walk · choose a destination'
-    if (app.blueprint?.copyBox) return app.blueprint.copyStart
+    if (app.blueprint?.copyBox) return app.blueprint.copyStart != null
       ? 'Copy · tap the opposite corner' : 'Copy · drag a box or tap two corners'
     const hand = app.blueprint?.hand
     if (!hand) return 'Empty hand · Q picks a tower type under the cursor'

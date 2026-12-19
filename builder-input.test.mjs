@@ -5,10 +5,12 @@ import { act } from './tests/helpers.mjs'
 import { controls } from './tests/input.mjs'
 
 test('builder Ctrl-click gathers towers, Ctrl+digit stores and Ctrl+Q/R scope to the active type', t => {
-  const { app, calls, click, press } = controls(t)
+  const { app, calls, click, press, view } = controls(t)
   app.g.towers = [0, 0, 1].map((type, n) => ({ type, i: START + 10 + n, id: n + 1, level: 0 }))
   click(200, { ctrlKey: true })
   assert.equal(app.selection.towers.length, 2)
+  press('c', true)
+  assert.deepEqual(view.focused, [10.5, 10])
   click(240, { shiftKey: true })
   press('1', true)
   press('Escape')
