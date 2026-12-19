@@ -11,7 +11,7 @@ import { ruinGeometry, ruinMaterial } from './ruins.js'
 import { ruinFootprint } from './expedition.js'
 import { clearing, yardCamp, rangerView } from './camp-scene.js'
 import { lightTrails, nightMist, terrainGround } from './land.js'
-import { coarseTerrain, nearTerrain, terrainBytes, trimDetails, unpackMesh } from './terrain-lod.js'
+import { coarseTerrain, terrainBytes, terrainLod, trimDetails, unpackMesh } from './terrain-lod.js'
 import {
   elevationAt, fieldCell, cell, regionX, sectorWidth, areaAt, sectorOf, localTile,
   sectorMap, modelScale, yardFires, yardBarricades, yardBarricadeHeight, yardBarricadeCrossing, yardBarricadeRaised,
@@ -177,9 +177,9 @@ export function battlefield(canvas, { detailBudget } = {}) {
   const constrained = software || navigator.maxTouchPoints > 0
   const budget = detailBudget ?? (constrained ? 160 : 192) * 1024 ** 2
   let worker, pending, failed = false
-  function requestDetail(group, request, key) {
+  function requestDetail(group, request, lod, key) {
     if (pending || failed) return
-    const job = { group, key }
+    const job = { group, lod, key }
     pending = job
     function fail(error) {
       console.warn('Using coarse terrain after terrain worker failure', error)
@@ -229,12 +229,22 @@ export function battlefield(canvas, { detailBudget } = {}) {
     mesh.castShadow = mesh.receiveShadow = true
     parent.ruin = mesh
   }
-  function makeDetail(request, data, width, key, previous) {
+  const detailKey = (depth, lod) => depth + ':' + lod
+  function disposeDetails(depth) {
+    const prefix = depth + ':'
+    for (const [key, detail] of details) {
+      if (!key.startsWith(prefix)) continue
+      details.delete(key)
+      disposeGroup(detail)
+    }
+  }
+  function makeDetail(request, data, width, key, previous, lod) {
     // A tower edit only changes turf. It can finish after the old detail
     // has been evicted, in which case a complete job is needed again.
     if (!data.batches && !previous) return null
     const group = data.batches ? new T.Group() : previous
     group.key = key
+    group.lod = lod
     group.heights = data.heights
     const { seed, area, depth, lane, version } = request
     group.ground = terrainGround(sectorMap(seed, area, depth, lane, version), data.heights)
@@ -334,7 +344,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
       group.detail?.removeFromParent()
       group.detail = group.portal = group.ground = group.ruin = null
       group.low.visible = true
-      group.near = false
+      group.lod = 0
       terrainGroups.delete(depth)
       renderer.shadowMap.needsUpdate = true
     }
@@ -358,8 +368,8 @@ export function battlefield(canvas, { detailBudget } = {}) {
       if (group && !sectorTerrainMatches(group, g, area, mapDepth, width, savedLane)) {
         terrainGroups.delete(depth)
         terrainCache.delete(depth)
-        if (details.has(depth)) disposeGroup(details.get(depth))
-        details.delete(depth)
+        group.detail = null
+        disposeDetails(depth)
         disposeGroup(group)
         group = null
       }
@@ -370,7 +380,8 @@ export function battlefield(canvas, { detailBudget } = {}) {
         terrainCache.set(depth, group)
         const footprint = ruinFootprint(g, mapDepth)
         Object.assign(group, { area, mapDepth, seed: g.seed, routeVersion: g.routeVersion, width,
-          discovered: g.discovered ?? null, savedLane: savedLane?.slice() ?? null, footprint })
+          discovered: g.discovered ?? null, savedLane: savedLane?.slice() ?? null, footprint,
+          costs: {}, lod: 0 })
         group.request = { area, depth: mapDepth, seed: g.seed, lane: group.savedLane ?? undefined,
           version: g.routeVersion, footprint }
         group.forts = new T.Group()
@@ -407,28 +418,58 @@ export function battlefield(canvas, { detailBudget } = {}) {
       const towers = g.towers.filter(t => towerDepth(g, t) === depth)
       const local = towers.map(t => ({ i: localIndex(g, t.i, depth) }))
       const key = local.map(t => t.i).join()
-      let detail = details.get(depth)
-      const near = nearTerrain(distance(depth), scale, group.near, pov)
-      group.near = near
-      if (near && ready?.group === group && ready.key === key) {
-        detail = makeDetail(group.request, ready.data, width, key, detail)
-        if (detail) {
-          details.set(depth, detail)
-          group.cost = detail.bytes
+      const want = terrainLod(distance(depth), scale, group.lod, pov)
+      group.lod = want
+      if (ready?.group === group && ready.key === key && ready.lod) {
+        const cacheKey = detailKey(depth, ready.lod)
+        const previous = details.get(cacheKey) ?? null
+        const built = makeDetail(group.request, ready.data, width, key, previous, ready.lod)
+        if (built) {
+          details.set(cacheKey, built)
+          group.costs[ready.lod] = built.bytes
+        }
+      }
+      let detail = null, detailSlot = null, requestLod = 0, requestPrevious = null
+      if (want > 0 && remaining > 0) {
+        for (let lod = want; lod >= 1; lod--) {
+          const cacheKey = detailKey(depth, lod)
+          const cached = details.get(cacheKey)
+          const cost = group.costs[lod] ?? cached?.bytes ?? 0
+          if (cost > remaining) continue
+          if (cached) {
+            if (!detail) {
+              detail = cached
+              detailSlot = cacheKey
+            }
+            if (cached.key !== key && !requestLod) {
+              requestLod = lod
+              requestPrevious = cached
+            } else if (cached.key === key && lod === want) break
+          } else if (!requestLod) requestLod = lod
+        }
+        // Keep a higher cached level visible while a cheaper level builds.
+        if (!detail && group.detail && group.detail.lod > want && group.detail.key === key) {
+          const cost = group.detail.bytes ?? 0
+          if (cost <= remaining) {
+            detail = group.detail
+            detailSlot = detailKey(depth, detail.lod)
+          }
         }
       }
       // Reserve the closest sector first. Remember sizes even after eviction
       // so an over-budget neighbour cannot trigger a build/evict loop.
-      const fits = near && remaining > 0 && (group.cost ?? 0) <= remaining
-      if (fits && detail?.key !== key) {
-        requestDetail(group, { ...group.request, towers: local, explored, turfOnly: !!detail }, key)
+      if (requestLod && !pending && !failed && (group.costs[requestLod] ?? 0) <= remaining) {
+        requestDetail(group, {
+          ...group.request, towers: local, explored,
+          turfOnly: !!requestPrevious, lod: requestLod === 1 ? 'medium' : 'full',
+        }, requestLod, key)
         if (!detail) remaining = 0
       }
-      if (fits && detail) {
+      if (detail && detailSlot) {
         remaining -= detail.bytes
-        active.add(depth)
-        details.delete(depth)
-        details.set(depth, detail)
+        active.add(detailSlot)
+        details.delete(detailSlot)
+        details.set(detailSlot, detail)
         detail.entrance.visible = depth === g.frontier
         detail.exit.visible = depth === 1
       } else detail = null

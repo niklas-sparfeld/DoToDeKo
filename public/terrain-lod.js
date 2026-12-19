@@ -2,11 +2,27 @@ import * as T from './vendor/three.module.min.js'
 import { ruinGeometry } from './ruins.js'
 import { Batch, gate, unit } from './voxels.js'
 import { W, H, WOODS, START, END, x, y, sectorMap } from './world.js'
-import { landscape, turf, trailTerrain, lightTrails, gridLines, ravineClay, sunkenEarth } from './land.js'
+import {
+  landscape, mediumLandscape, turf, trailTerrain, mediumTrailTerrain,
+  lightTrails, gridLines, ravineClay, sunkenEarth,
+} from './land.js'
 
-// Distance is measured from the nearest sector edge in tiles.
+// Distance is measured from the nearest sector edge in tiles. Levels are
+// 0 (coarse), 1 (mid-distance) and 2 (full detail). Keeping thresholds and
+// distances slightly looser for the current level prevents LOD flicker while
+// panning or zooming across a boundary.
+export function terrainLod(distance, pixelsPerTile, previous = 0, pov = false) {
+  const fullPixels = previous >= 2 ? 15 : 20
+  const fullDistance = previous >= 2 ? 14 : 9
+  if ((pov || pixelsPerTile >= fullPixels) && distance <= fullDistance) return 2
+  const midPixels = previous >= 1 ? 5 : 7
+  const midDistance = previous >= 1 ? 44 : 32
+  if ((pov || pixelsPerTile >= midPixels) && distance <= midDistance) return 1
+  return 0
+}
+
 export function nearTerrain(distance, pixelsPerTile, previous, pov) {
-  return (pov || pixelsPerTile >= (previous ? 21 : 26)) && distance <= (previous ? 13 : 9)
+  return terrainLod(distance, pixelsPerTile, previous ? 2 : 0, pov) === 2
 }
 
 export function trimDetails(cache, active, budget, dispose) {
@@ -107,6 +123,46 @@ export function buildDetail({ area, depth, seed, lane, version, footprint, tower
   let ruin
   if (footprint.length) {
     const geo = ruinGeometry(depth)
+    geo.computeBoundingSphere()
+    const { center, radius } = geo.boundingSphere
+    const { position, normal, color, uv } = geo.attributes
+    ruin = { position: position.array, normal: normal.array, color: color.array, uv: uv.array,
+      index: geo.index.array, sphere: { center: center.toArray(), radius } }
+    transfer.push(position.array.buffer, normal.array.buffer, color.array.buffer, uv.array.buffer, geo.index.array.buffer)
+  }
+  const data = { ruin, batches, portal: pack(land.portal), sides: pack(land.sides), ends: land.ends.map(pack),
+    foundation: land.foundation, ...surface, trails, explored }
+  return { data, transfer }
+}
+
+// Intermediate LOD for sectors still prominent on screen after zooming out.
+export function buildMedium({ area, depth, seed, lane, version, footprint, towers, explored, turfOnly }) {
+  const transfer = []
+  function pack(batch) {
+    if (!batch?.vertexCount) return null
+    const mesh = batch.packed()
+    transfer.push(mesh.position.buffer, mesh.normal.buffer, mesh.color.buffer, mesh.index.buffer)
+    return mesh
+  }
+  const { mesh, heights, lines } = turf(towers, area, seed, depth, lane, version, true)
+  const grid = new Float32Array(lines)
+  transfer.push(grid.buffer, heights.buffer)
+  const surface = { turf: pack(mesh), heights, grid }
+  if (turfOnly) return { data: surface, transfer }
+  const land = mediumLandscape(area, depth, seed, lane, footprint, version)
+  const batches = land.batches.map(pack).filter(Boolean)
+  const g = { area, depth, seed, savedLanes: { [depth]: lane }, routeVersion: version,
+    exploration: { explored: { [depth]: explored } } }
+  const trails = pack(mediumTrailTerrain(g, depth))
+  if (trails) {
+    const geo = unpackMesh(trails)
+    lightTrails(geo, g, depth)
+    trails.daylight = geo.userData.daylight
+    transfer.push(trails.daylight.buffer)
+  }
+  let ruin
+  if (footprint.length) {
+    const geo = ruinGeometry(depth, true)
     geo.computeBoundingSphere()
     const { center, radius } = geo.boundingSphere
     const { position, normal, color, uv } = geo.attributes

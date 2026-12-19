@@ -112,7 +112,7 @@ export function mediumTrailTerrain(g, depth) {
         if (tree) {
           const r = seededRandom(hashSeed(map.seed, 47, field * 251))
           trailBed(map, field, b, r)
-          mediumTreeModel(map, field, [], b, r)
+          mediumTreeModel(map, field, [], b, r, true)
         } else {
           b(0, 0, 0, unit, land.heightPoint(theme, col, row), unit, grass, tint)
         }
@@ -310,7 +310,7 @@ function mediumWoodland(map, sign) {
     if (clearing && r(distance ? 2 : 5)) return
     if ((map.area === 'ruins' || map.area === 'camp') && !nearGate && (sign ? r(3) === 0 : r(3))) {
       const tree = (x, y, z, ...args) => b(a + x, y, d + z, ...args)
-      mediumTree(tree, r, { pine: true, scale: 0.78 + r(4) / 10 })
+      mediumTree(tree, r, { pine: true, scale: 0.78 + r(4) / 10, simple: true })
       return
     }
     if (!distance) {
@@ -318,13 +318,13 @@ function mediumWoodland(map, sign) {
       const height = nearGate ? 0.55 : scale
       const tree = (x, y, z, w, h, dd, ...args) =>
         b(a + x * scale, y * height, d + z * scale, w * scale, h * height, dd * scale, ...args)
-      mediumTree(tree, r, { pine: !r(3), scale: 1 })
+      mediumTree(tree, r, { pine: !r(3), scale: 1, simple: true })
       return
     }
     const h = 8 + r(13) + Math.min(3, distance) * r(9)
     const conifer = !r(3)
     const tree = (x, y, z, ...args) => b(a + x, y, d + z, ...args)
-    mediumTree(tree, r, { pine: conifer, scale: 0.74 + (h % 4) * 0.07 })
+    mediumTree(tree, r, { pine: conifer, scale: 0.74 + (h % 4) * 0.07, simple: true })
   }
   for (let i = 0; i < depth; i++) {
     if (sign) {
@@ -613,13 +613,17 @@ function emitSurface(batch, {
   return { ground, surfaceAt }
 }
 
-function grassland(batch, towers, map, land, routeVersion) {
+function grassland(batch, towers, map, land, routeVersion, medium = false) {
   const area = map.area
   const theme = groundTheme(area)
   const samples = land.samples
+  const meshSamples = medium ? samples / 4 : samples
+  const meshColumns = W * meshSamples, meshRows = H * meshSamples
   const columns = W * samples, rows = H * samples
   const heights = new Uint8Array(columns * rows)
-  const surfaces = new Uint8Array(columns * rows)
+  const surfaces = medium ? null : new Uint8Array(columns * rows)
+  const meshHeights = medium ? new Uint8Array(meshColumns * meshRows) : heights
+  const meshSurfaces = medium ? new Uint8Array(meshColumns * meshRows) : surfaces
   const index = (i, j) => i + j * columns
   const palette = [null], surfaceIds = new Map()
   const surfaceId = hex => {
@@ -658,15 +662,28 @@ function grassland(batch, towers, map, land, routeVersion) {
       if (!grid) heights.fill(0, start, start + samples)
       else heights.set(grid.subarray(j * samples, (j + 1) * samples), start)
       if (bank) for (let k = start; k < start + samples; k++) heights[k] += bank
-      surfaces.fill(sid, start, start + samples)
+      if (surfaces) surfaces.fill(sid, start, start + samples)
+    }
+    if (medium) {
+      const step = samples / meshSamples, center = Math.floor(step / 2)
+      for (let mj = 0; mj < meshSamples; mj++) {
+        const source = (mj * step + center) * samples + center
+        const target = (row * meshSamples + mj) * meshColumns + col * meshSamples
+        for (let mi = 0; mi < meshSamples; mi++) {
+          meshHeights[target + mi] = (grid ? grid[source + mi * step] : 0) + bank
+          meshSurfaces[target + mi] = sid
+        }
+      }
     }
   }
   const { ground: boardGround, surfaceAt } = emitSurface(batch, {
-    tileCols: W, tileRows: H, samples, heights, surfaces, palette, shadeAt,
+    tileCols: W, tileRows: H, samples: meshSamples, heights: meshHeights, surfaces: meshSurfaces,
+    palette, shadeAt,
     drawTop: (sid, h) => h > 0 && !(map.lane && !relief(h)),
     drawWalls: (sid, h) => h > 0 && !(map.lane && !relief(h)),
     wallClamp: map.lane ? (low, high) => Math.max(low, high - relief(high)) : null,
   })
+  if (medium) return { ground: terrainGround(map, heights), heights }
   // Highest surface under a small flat decoration, clamped to its own tile.
   function place(tx, ty, u, v, w, d) {
     let h = 0
@@ -821,10 +838,10 @@ export function gridLines(ground, lane, resolution = unit) {
   return lines
 }
 
-export function turf(towers, area, seed = 0, depth = 1, savedLane, routeVersion) {
+export function turf(towers, area, seed = 0, depth = 1, savedLane, routeVersion, medium = false) {
   const { map, land } = getLand(seed, area, depth, savedLane, routeVersion)
   const mesh = new Batch()
-  const { ground, heights } = grassland(mesh, towers, map, land, routeVersion)
+  const { ground, heights } = grassland(mesh, towers, map, land, routeVersion, medium)
   const lines = area === 'ruins' || area === 'camp' ? [] : gridLines(ground, map.lane)
   return { mesh, ground, heights, lines }
 }
