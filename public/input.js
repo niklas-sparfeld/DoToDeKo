@@ -1,5 +1,5 @@
 import { ruinFootprint } from './expedition.js'
-import { globalTile, worldCell, sectorStart, sectorEnd, H } from './world.js'
+import { globalTile, worldCell, sectorStart, sectorEnd, position, H } from './world.js'
 import { skill } from './config.js'
 import { pickEnemy, localMinimapTransform, minimapFocus, resetMinimapView } from './camera.js'
 import { actionKeys } from './hud.js'
@@ -10,6 +10,11 @@ import {
   DEFAULT_SENSITIVITY, clampCursor, clampSensitivity, edgeIntent, inBounds, moveLogicalCursor,
   panCamera, resolveCamera,
 } from './cursor.js'
+import {
+  SELECTION, boxFromPoints, boxSelection, doubleClickTowerSelection, inspectSelection,
+  noneSelection, queueAllowed, screenPoint, towerSelection, towersInBox, workerInBox,
+  workerSelection,
+} from './selection.js'
 
 // Keyboard, pointer and minimap controls. Every action goes through the same
 // server-validated `send` path as the HUD buttons.
@@ -91,16 +96,104 @@ export function createInput(app, api) {
     app.pointerOverWorld = overWorld()
   }
 
-  const heroShortcuts = {
-    s: () => focus(sectorStart(app.g) + 15),
-    d: () => focus(sectorEnd(app.g)),
-    f: fit,
-    y: () => view.zoom(view.z / 1.25),
-    x: () => view.zoom(view.z * 1.25),
-    c: () => (app.grid = !app.grid),
-    v: deselect,
+  const builderActive = () => !!app.g && app.g.hero?.type === -1 && app.g.hero.active && !ended()
+  const heroActive = () => !!app.g && app.hero && app.g.hero?.active && !ended()
+  const workerFocus = () => builderActive() && app.selection?.kind === SELECTION.WORKER
+  const defaultTool = () => app.hero ? 'move' : null
+  function hasPending() {
+    if (!app.g) return false
+    if (app.menu) return true
+    return app.hero ? app.tool != null && app.tool !== 'move' : app.tool != null
   }
-
+  function applySelection(next) {
+    app.selection = next
+    app.enemyId = next.kind === SELECTION.INSPECT ? next.inspectId : null
+    app.tool = defaultTool()
+    app.menu = null
+    app.shiftPlaced = false
+    app.marquee = null
+    update()
+  }
+  function chooseWorker(seat = app.seat) {
+    applySelection(workerSelection(seat))
+  }
+  function chooseTowers(towers) {
+    applySelection(towers?.length ? towerSelection(towers) : noneSelection())
+  }
+  function chooseInspect(id) {
+    app.selection = inspectSelection(id)
+    app.enemyId = id
+    if (!app.hero) { app.tool = null; app.menu = null; app.shiftPlaced = false }
+    update()
+  }
+  function chooseNone() {
+    applySelection(noneSelection())
+  }
+  function cancelPending() {
+    if (app.menu) {
+      app.menu = null
+      app.tool = defaultTool()
+      app.shiftPlaced = false
+      update()
+      return true
+    }
+    if (app.tool != null && (app.hero ? app.tool !== 'move' : true)) {
+      app.tool = defaultTool()
+      app.shiftPlaced = false
+      update()
+      return true
+    }
+    return false
+  }
+  function focusOwnWorker() {
+    const h = app.g?.hero
+    if (!h || h.type !== -1 || !h.active || h.respawn) return
+    if (h.i != null) focus(h.i)
+  }
+  function selectIdleWorker() {
+    const h = app.g?.hero
+    if (!h || h.type !== -1 || !h.active || h.respawn) return
+    if (h.orders?.length || h.destination || h.target != null || h.moving) return toast('No idle builder')
+    chooseWorker(app.seat)
+    focusOwnWorker()
+  }
+  function setPending(tool) {
+    app.tool = tool
+    app.menu = null
+    app.shiftPlaced = false
+    update()
+  }
+  let suspendHeld = false, suspendTimer = 0
+  function startSuspend() {
+    if (!heroActive() || suspendHeld) return
+    if (!Number.isInteger(app.g.hero.type) || app.g.hero.type < 0) return
+    suspendHeld = true
+    app.suspend = true
+    app.keys.add('j')
+    send('suspend', null, { suspended: true, ticks: 20 })
+    clearInterval(suspendTimer)
+    suspendTimer = setInterval(() => {
+      if (suspendHeld && app.g && app.online) send('suspend', null, { suspended: true, ticks: 20 })
+      else stopSuspend()
+    }, 500)
+  }
+  function stopSuspend(skipSend = false) {
+    const was = suspendHeld || app.suspend
+    suspendHeld = false
+    app.suspend = false
+    app.keys.delete('j')
+    clearInterval(suspendTimer)
+    suspendTimer = 0
+    if (!skipSend && was && app.hero && app.g && app.online) send('suspend', null, { suspended: false })
+  }
+  function heroStop() {
+    stopSuspend(true)
+    send('stop')
+    app.tool = 'move'
+    app.menu = null
+    app.shiftPlaced = false
+    update()
+  }
   function heroPoint() {
     const i = worldCell(app.g, app.g.hero.a, app.g.hero.b)
     return { i, a: app.g.hero.a, b: app.g.hero.b }
@@ -120,7 +213,7 @@ export function createInput(app, api) {
     if (i == null) return toast('Point at the map to cast')
     const far = spell.shape !== 'line' &&
       Math.hypot(point[0] - g.hero.a, point[1] - g.hero.b) > spell.range
-    send('cast', i, { a: point[0], b: point[1], slot, queue: far })
+    send('cast', i, { a: point[0], b: point[1], slot, queue: false, approach: far })
   }
   function selfCast(slot) {
     const g = app.g
@@ -130,7 +223,6 @@ export function createInput(app, api) {
     send('cast', point.i, { a: point.a, b: point.b, slot, self: true })
   }
 
-  let focusOnRelease = false
   const mapPointers = new Map()
   let mapDrag = null, mapPinch = null, mapTap = null
   const miniPointers = new Map()
@@ -156,12 +248,25 @@ export function createInput(app, api) {
     }
     const raw = e.key.toLowerCase()
     const code = /^Key([A-Z])$/.exec(e.code)?.[1]?.toLowerCase()
+    const letter = code ?? raw
     if (e.altKey && !e.ctrlKey && !e.metaKey && (code === 'f' || raw === 'f' || raw === 'ƒ')) {
       e.preventDefault()
       if (!e.repeat) togglePing?.()
       return
     }
-    if (raw === 'j' && !e.repeat && !e.metaKey && !e.ctrlKey && !$('openBook').hidden) return $('openBook').click()
+    if (e.code === 'F1' || e.key === 'F1') {
+      e.preventDefault()
+      if (!e.repeat && builderActive()) {
+        if (app.selection.kind === SELECTION.WORKER) focusOwnWorker()
+        else chooseWorker(app.seat)
+      }
+      return
+    }
+    if (e.code === 'F8' || e.key === 'F8') {
+      e.preventDefault()
+      if (!e.repeat && builderActive()) selectIdleWorker()
+      return
+    }
     const k = actionKeys.includes(raw) ? raw : actionKeys.includes(code) ? code : raw
     const slot = actionKeys.indexOf(k)
     if (hero && slot >= 0 && e.ctrlKey && !e.altKey && !e.metaKey) {
@@ -180,47 +285,112 @@ export function createInput(app, api) {
       return
     }
     if (e.altKey || e.ctrlKey || e.metaKey) return
-    const itemDigit = /^(?:Digit|Numpad)([1-4])$/.exec(e.code)?.[1] ?? /^([1-4])$/.exec(raw)?.[1]
-    if (hero && itemDigit) {
-      if (!e.repeat) selectItem(Number(itemDigit) - 1)
+    if (hero) {
+      const itemCode = /^(?:Digit|Numpad)([1-5])$/.exec(e.code)?.[1] ?? /^([1-5])$/.exec(raw)?.[1]
+      const itemSlot = { 1: 0, 2: 1, 3: 2, 5: 3 }[itemCode]
+      if (itemSlot != null) {
+        if (!e.repeat) useItem(itemSlot)
+        return
+      }
+      if (k === 'u') {
+        if (!e.repeat) useItem()
+        return
+      }
+      if (letter === 'a' || letter === 'x') {
+        e.preventDefault()
+        if (!e.repeat) setPending('attackMove')
+        return
+      }
+      if (letter === 's') {
+        e.preventDefault()
+        if (!e.repeat) heroStop()
+        return
+      }
+      if (letter === 'j') {
+        if (!e.repeat) startSuspend()
+        return
+      }
+      if (e.key === ' ') {
+        e.preventDefault()
+        app.keys.add(' ')
+        return
+      }
+      if (e.key.startsWith('Arrow')) {
+        app.arrows.add(e.key)
+        e.preventDefault()
+      }
+      if (e.repeat) return
+      if (k === 'escape') {
+        if (cancelPending()) return
+        return deselect()
+      }
+      if (slot >= 0) {
+        $('cast' + slot).click()
+        return
+      }
       return
     }
-    if (hero && k === 'u') {
-      if (!e.repeat) useItem()
-      return
-    }
-    if (k === 'h') {
-      if (!e.repeat) $('role').click()
-      return
-    }
-    if ((hero || g.hero.player) && k === 'a') {
-      if (!e.repeat) focusOnRelease = hero
-      app.keys.add(k)
-      return
-    }
-    if ((hero || g?.hero.player) && k === ' ') {
-      e.preventDefault()
-      app.keys.add(k)
-      return
-    }
+    // Builder keyboard commands.
     if (e.key.startsWith('Arrow')) {
       app.arrows.add(e.key)
       e.preventDefault()
     }
     if (e.repeat) return
-    if (k === 'escape') return deselect()
-    if (slot >= 0) {
-      if (hero) $('cast' + slot).click()
-      else {
-        const row = app.selected.length ? 'actions' : 'towers'
-        $(row).children[slot]?.click()
+    if (k === 'escape') {
+      if (cancelPending()) return
+      if (app.selection.kind !== SELECTION.NONE || app.enemyId != null) return chooseNone()
+      return deselect()
+    }
+    if (app.menu === 'build' && slot >= 0 && slot < 3) {
+      $('towers').children[slot]?.click()
+      return
+    }
+    if (app.selection.kind === SELECTION.TOWERS && slot >= 0) {
+      $('actions').children[slot]?.click()
+      return
+    }
+    if (workerFocus()) {
+      if (letter === 'b') {
+        e.preventDefault()
+        if ($('cmdBuild')?.disabled) return
+        app.menu = app.menu === 'build' ? null : 'build'
+        app.tool = null
+        app.shiftPlaced = false
+        update()
+        return
       }
-    } else if (hero && Object.hasOwn(heroShortcuts, k)) heroShortcuts[k]()
+      if (app.menu === 'build') return
+      if (letter === 'm') { e.preventDefault(); setPending('move'); return }
+      if (letter === 'a') { e.preventDefault(); setPending('attack'); return }
+      if (letter === 'p') { e.preventDefault(); setPending('patrol'); return }
+      if (letter === 'r') { e.preventDefault(); setPending('repair'); return }
+      if (letter === 's') {
+        e.preventDefault()
+        app.tool = null
+        app.menu = null
+        app.shiftPlaced = false
+        send('stop')
+        update()
+        return
+      }
+      if (letter === 'h') {
+        e.preventDefault()
+        app.tool = null
+        app.menu = null
+        app.shiftPlaced = false
+        send('hold')
+        update()
+        return
+      }
+    }
   }
   document.onkeyup = (e) => {
-    if (e.key.toLowerCase() === 'a' && focusOnRelease) {
-      if (app.hero && app.keys.has('a')) focus(sectorStart(app.g))
-      focusOnRelease = false
+    if (e.key.toLowerCase() === 'j' && app.hero) stopSuspend()
+    if (e.key === 'Shift' && app.shiftPlaced && workerFocus() && app.tool === 'build') {
+      app.shiftPlaced = false
+      app.tool = null
+      app.menu = null
+      update()
     }
     app.arrows.delete(e.key)
     app.keys.delete(e.key.toLowerCase())
@@ -237,6 +407,7 @@ export function createInput(app, api) {
     app.pointerOverWorld = false
     app.minimapDrag = false
     app.stripDrag = false
+    app.marquee = null
   }
   window.onblur = () => {
     if (typeof clearTransient === 'function') clearTransient('blur')
@@ -249,10 +420,11 @@ export function createInput(app, api) {
     e.preventDefault()
     view.zoom(view.z * Math.exp(-Math.max(-180, Math.min(180, e.deltaY)) * 0.0018), e.clientX, e.clientY)
   }
-  // Firefox can bypass contextmenu handlers on Shift-right-click.
+  // Builder Shift queues; the visible Queue modifier helps browsers that
+  // reserve Shift-right-click. Hero commands never append.
   function queueOrder(e) {
-    if (app.keys.has('a')) focusOnRelease = false
-    return !!e.shiftKey || app.keys.has('a')
+    if (!workerFocus()) return false
+    return queueAllowed('builder', !!e.shiftKey, app.queueModifier || app.keys.has('shift'))
   }
   function promoteMapPointer() {
     const rem = [...mapPointers.values()][0]
@@ -283,34 +455,176 @@ export function createInput(app, api) {
       promoteMapPointer()
     } else if (mapDrag?.id === id) promoteMapPointer()
   }
+  function nearestUnitAtWorld(g, point) {
+    let best = null, bestDistance = 0.85
+    for (const u of g.units) {
+      if (!(u.hp > 0)) continue
+      const [a, b] = position(u, g.width)
+      const d = Math.hypot(a - point[0], b - point[1])
+      if (d < bestDistance) {
+        bestDistance = d
+        best = u
+      }
+    }
+    return best
+  }
+  function clickHitsWorker(e, g) {
+    const h = g?.hero
+    if (!h || h.type !== -1 || !h.active || h.respawn || !Number.isFinite(h.a)) return false
+    const point = screenPoint(view, h.a, h.b, 0.45)
+    return Math.hypot(e.clientX - point[0], e.clientY - point[1]) <= Math.max(18, 12 * view.z)
+  }
+  function placeBuildAt(e, g, i) {
+    const queue = queueOrder(e)
+    const next = queue ? planPreview(g, i, app.type, g.hero) : preview(g, i, app.type, g.hero)
+    if (typeof next === 'string') {
+      toast(next)
+      return false
+    }
+    send('build', i, { type: app.type, queue })
+    if (queue) {
+      if (e.shiftKey) app.shiftPlaced = true
+    } else {
+      app.tool = null
+      app.menu = null
+      app.shiftPlaced = false
+    }
+    update()
+    return true
+  }
+  function executeRepair(g, i, allyInput) {
+    const ally = allyInput ?? g.allies.find(u => u.structure && u.i === i)
+    if (!ally || !ally.structure) return toast('Choose a damaged allied structure')
+    if (ally.hp >= ally.max) return toast('That structure is not damaged')
+    send('repair', null, { id: ally.id })
+    app.tool = null
+    app.menu = null
+    app.shiftPlaced = false
+    update()
+    return true
+  }
+  function executeBuilderPending(e, g, point, i, world, { mini = false } = {}) {
+    if (app.tool === 'build') return placeBuildAt(e, g, i)
+    const queue = queueOrder(e)
+    const unit = mini ? nearestUnitAtWorld(g, point) : pickEnemy(g.units, world, view.z, g.party, g, view)
+    if (app.tool === 'repair') {
+      const ally = mini ? g.allies.find(u => u.structure && (() => {
+        const [a, b] = position(u, g.width)
+        return Math.hypot(a - point[0], b - point[1]) < 0.9
+      })()) : null
+      return executeRepair(g, i, ally)
+    }
+    if (app.tool === 'attack') {
+      if (unit) send('attack', null, { id: unit.id, queue })
+      else if (i != null) send('attackMove', i, { a: point[0], b: point[1], nearest: true, queue })
+      else return toast('Choose a target')
+    } else if (app.tool === 'patrol') {
+      if (i == null) return toast('Choose open ground')
+      send('patrol', i, { a: point[0], b: point[1], nearest: true, queue })
+    } else if (app.tool === 'move') {
+      if (i == null) return toast('Choose open ground')
+      send('move', i, { a: point[0], b: point[1], nearest: true, queue })
+    } else return false
+    app.tool = null
+    app.menu = null
+    app.shiftPlaced = false
+    update()
+    return true
+  }
+  function executeHeroPending(e, g, point, i, world, unit, { mini = false } = {}) {
+    if (app.tool === 'attackMove') {
+      const target = unit ?? (mini ? nearestUnitAtWorld(g, point) : pickEnemy(g.units, world, view.z, g.party, g, view))
+      if (target) send('attack', null, { id: target.id, queue: false })
+      else if (i != null) send('attackMove', i, { a: point[0], b: point[1], nearest: true, queue: false })
+      app.tool = 'move'
+      app.menu = null
+      update()
+      return true
+    }
+    if (Number.isInteger(app.tool)) {
+      if (i == null) return false
+      send('cast', i, { a: point[0], b: point[1], slot: app.tool, queue: false })
+      app.tool = 'move'
+      app.menu = null
+      update()
+      return true
+    }
+    return false
+  }
+  function rightClickWorld(point, i, e, { mini = false, world = null } = {}) {
+    const g = app.g, hero = app.hero
+    if (!g || ended() || !app.online) return false
+    if (hero) {
+      const unit = mini ? nearestUnitAtWorld(g, point) : pickEnemy(g.units, world, view.z, g.party, g, view)
+      if (e.shiftKey) {
+        if (unit) send('attack', null, { id: unit.id, queue: false })
+        else if (i != null) send('attackMove', i, { a: point[0], b: point[1], nearest: true, queue: false })
+      } else if (unit) send('attack', null, { id: unit.id, queue: false })
+      else if (i != null) send('move', i, { a: point[0], b: point[1], nearest: true, queue: false })
+      app.tool = 'move'
+      app.menu = null
+      app.shiftPlaced = false
+      update()
+      return true
+    }
+    if (!workerFocus()) return false
+    const queue = queueOrder(e)
+    const unit = mini ? nearestUnitAtWorld(g, point) : pickEnemy(g.units, world, view.z, g.party, g, view)
+    const ally = g.allies?.find(u => u.structure && (mini ? (() => {
+      const [a, b] = position(u, g.width)
+      return Math.hypot(a - point[0], b - point[1]) < 0.9
+    })() : u.i === i))
+    if (unit) send('attack', null, { id: unit.id, queue })
+    else if (ally && ally.hp < ally.max) send('repair', null, { id: ally.id })
+    else if (i != null) send('move', i, { a: point[0], b: point[1], nearest: true, queue })
+    app.tool = null
+    app.menu = null
+    app.shiftPlaced = false
+    update()
+    return true
+  }
+  function handleRightClick(e) {
+    const g = app.g
+    if (!g || ended()) return
+    if (hasPending()) {
+      cancelPending()
+      return
+    }
+    const world = view.world(e.clientX, e.clientY)
+    const point = view.surfacePoint(...world, g)
+    const i = worldCell(g, ...point)
+    rightClickWorld(point, i, e, { world })
+  }
   map.onpointerdown = (e) => {
     view.cancelGuide()
     const g = app.g, hero = app.hero
     if (e.pointerType === 'mouse') {
-      if (e.button === 2) e.preventDefault()
-      if (app.drag) return
-      if (g && e.button === 2 && app.tool === 'ping') {
-        app.tool = hero ? 'move' : null
-        update()
-        return
-      }
-      if ((hero || g?.hero.player) && g && !ended() && e.button === 2) {
-        const world = view.world(e.clientX, e.clientY)
-        const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
-        const point = view.surfacePoint(...world, g)
-        const i = worldCell(g, ...point)
-        const queue = queueOrder(e)
-        if (hero || !queue) app.tool = hero ? 'move' : null
-        app.selected = []
-        app.enemyId = unit ? unit.id : null
-        if (unit) send('attack', null, { id: unit.id, queue })
-        else send('move', i, { a: point[0], b: point[1], nearest: true, queue })
-        update()
+      if (e.button === 2) {
+        e.preventDefault()
+        if (app.drag) return
+        handleRightClick(e)
         return
       }
       if (e.button === 1) e.preventDefault()
+      if (e.button !== 0 && e.button !== 1) return
+      if (app.drag) return
       capturePointer(map, e.pointerId)
-      app.drag = { angle: e.button === 1 ? view.angle : null, id: e.pointerId, x: e.clientX, y: e.clientY, point: view.ground(...view.world(e.clientX, e.clientY)), moved: false }
+      const base = {
+        id: e.pointerId, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY,
+        point: view.ground(...view.world(e.clientX, e.clientY)), moved: false, button: e.button,
+        shift: e.shiftKey,
+      }
+      if (e.button === 1) {
+        app.drag = {
+          ...base,
+          kind: e.altKey ? 'rotate' : 'pan',
+          angle: e.altKey ? view.angle : null,
+          tilt: e.altKey ? view.tilt : null,
+        }
+      } else {
+        const pending = hero || app.tool != null || !!app.menu
+        app.drag = { ...base, kind: pending ? 'click' : 'marquee', angle: null }
+      }
       return
     }
     // Touch and pen: track up to two pointers for tap, drag and pinch.
@@ -351,13 +665,27 @@ export function createInput(app, api) {
       if (drag?.id !== e.pointerId) return
       const dx = e.clientX - drag.x,
         dy = e.clientY - drag.y
-      if (drag.angle != null) {
-        view.rotate(drag.angle - dx * Math.PI / 600, view.tilt + dy * Math.PI / 900)
-        drag.y = e.clientY
+      if (drag.kind === 'rotate') {
+        view.rotate(drag.angle - dx * Math.PI / 600, (drag.tilt ?? view.tilt) + dy * Math.PI / 900)
+        drag.moved = true
         return
       }
-      if (Math.hypot(dx, dy) > slopFor('mouse')) drag.moved = true
-      if (drag.moved) view.anchor(drag.point, e.clientX, e.clientY)
+      if (drag.kind === 'pan') {
+        if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > slopFor('mouse'))
+          drag.moved = true
+        if (drag.moved) view.anchor(drag.point, e.clientX, e.clientY)
+        return
+      }
+      if (drag.kind === 'marquee') {
+        if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > slopFor('mouse'))
+          drag.moved = true
+        if (drag.moved)
+          app.marquee = { ...boxFromPoints([[drag.startX, drag.startY], [e.clientX, e.clientY]]), shift: !!drag.shift }
+        return
+      }
+      if (drag.kind === 'click') {
+        if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > slopFor('mouse')) drag.moved = true
+      }
       return
     }
     const tracked = mapPointers.get(e.pointerId)
@@ -399,64 +727,50 @@ export function createInput(app, api) {
       if (onSite || api.hitRuin(g.frontier, view, e.clientX, e.clientY)) return $('ruin').click()
     }
     if (hero) {
+      if (app.tool === 'attackMove' || Number.isInteger(app.tool))
+        return void executeHeroPending(e, g, point, i, world, null)
       if (app.tool === 'move' || app.tool == null) {
         const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
-        app.selected = []
         app.tool = 'move'
-        app.enemyId = unit ? unit.id : null
-        if (unit) send('attack', null, { id: unit.id, queue: false })
-        else if (i != null) send('move', i, { a: point[0], b: point[1], nearest: true, queue: false })
-        update()
-      } else if (Number.isInteger(app.tool)) {
-        if (i == null) return
-        send('cast', i, { a: point[0], b: point[1], slot: app.tool, queue: false })
-        app.tool = 'move'
+        if (unit) {
+          send('attack', null, { id: unit.id, queue: false })
+          app.selection = inspectSelection(unit.id)
+          app.enemyId = unit.id
+        } else if (i != null) send('move', i, { a: point[0], b: point[1], nearest: true, queue: false })
         update()
       }
       return
     }
-    const ally = g.allies.find(u => u.structure && u.i === i)
-    if (ally && g.hero.type === -1) return send('repair', null, { id: ally.id })
+    if (hasPending() && app.menu !== 'build')
+      return void executeBuilderPending(e, g, point, i, world)
+    if (app.menu === 'build') return
     const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
-    if (unit) {
-      mapTap = null
-      app.selected = []
-      app.tool = null
-      app.enemyId = unit.id
-      update()
-      return
-    }
+    if (unit) return chooseInspect(unit.id)
     const tower = g.towers.find((t) => t.i === i)
     const now = performance.now()
     if (tower) {
-      app.enemyId = null
-      if (app.tool !== 'build' && isDoubleTap(mapTap, e.clientX, e.clientY, now)) {
+      if (isDoubleTap(mapTap, e.clientX, e.clientY, now)) {
         mapTap = null
-        app.selected = g.towers.filter((t) => t.type === tower.type)
-        app.tool = null
-      } else {
-        mapTap = app.tool === 'build' ? null : rememberTap(e.clientX, e.clientY, now)
-        app.selected = [tower]
-        app.tool = null
-      }
-      update()
-    } else if (app.selected.length) {
-      mapTap = null
-      deselect()
-    } else {
-      mapTap = null
-      if (i != null && app.tool === 'build') send('build', i, { type: app.type, queue: queueOrder(e) })
-      if (app.enemyId != null) {
+        app.selection = doubleClickTowerSelection(g, tower, view, app.selection, false)
         app.enemyId = null
+        app.tool = null
+        app.menu = null
         update()
+      } else {
+        mapTap = rememberTap(e.clientX, e.clientY, now)
+        chooseTowers([tower])
       }
+      return
     }
+    if (clickHitsWorker(e, g)) return chooseWorker(app.seat)
+    if (app.selection.kind !== SELECTION.NONE || app.enemyId != null) chooseNone()
   }
   function finishMouseTap(e, g, hero) {
+    if (e.button !== 0) return
     const world = view.world(e.clientX, e.clientY)
     const point = view.surfacePoint(...world, g)
     const i = worldCell(g, ...point)
-    if (e.button === 0 && app.tool === 'ping') {
+    if (app.tool === 'ping') {
       if (i == null) return toast('Ping inside the map')
       send('ping', null, {
         a: Math.max(0, Math.min(g.width - 1, point[0])),
@@ -466,64 +780,62 @@ export function createInput(app, api) {
       update()
       return
     }
-    if (e.button === 0 && app.site != null) {
+    if (app.site != null) {
       const onSite = ruinFootprint(g, g.frontier).some(t => globalTile(g, t, g.frontier) === i)
       if (onSite || api.hitRuin(g.frontier, view, e.clientX, e.clientY)) return $('ruin').click()
     }
+    const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
     if (hero) {
-      if (e.button !== 0) return
-      if (Number.isInteger(app.tool)) {
-        if (i == null) return
-        send('cast', i, { a: point[0], b: point[1], slot: app.tool, queue: queueOrder(e) })
-        app.tool = 'move'
-        update()
-        return
-      }
-      const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
-      if (unit) {
-        app.enemyId = unit.id
-        app.selected = []
-        update()
-      } else if (app.enemyId != null) {
-        app.enemyId = null
-        update()
-      }
-    } else if (e.button === 0) {
-      const ally = g.allies.find(u => u.structure && u.i === i)
-      if (ally && g.hero.type === -1) return send('repair', null, { id: ally.id })
-      const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
-      if (unit) {
-        app.enemyId = unit.id
-        app.selected = []
-        app.tool = null
-        update()
-        return
-      }
-      const hadEnemy = app.enemyId != null
-      app.enemyId = null
-      const tower = g.towers.find((t) => t.i === i)
-      if (tower) {
-        if (!e.shiftKey) app.selected = [tower]
-        else if (app.selected.includes(tower)) app.selected = app.selected.filter((t) => t !== tower)
-        else app.selected = [...app.selected, tower]
-        app.tool = null
-        update()
-      } else if (app.selected.length) {
-        if (!e.shiftKey) deselect()
-        else if (hadEnemy) update()
-      } else if (i != null && app.tool === 'build') {
-        send('build', i, { type: app.type, queue: queueOrder(e) })
-        if (hadEnemy) update()
-      } else if (hadEnemy) update()
+      if (executeHeroPending(e, g, point, i, world, unit)) return
+      if (unit) return chooseInspect(unit.id)
+      if (app.enemyId != null && app.selection.kind === SELECTION.INSPECT) return chooseNone()
+      return
     }
+    if (app.tool === 'build' || app.tool === 'move' || app.tool === 'attack' || app.tool === 'patrol' || app.tool === 'repair') {
+      executeBuilderPending(e, g, point, i, world)
+      return
+    }
+    if (app.menu === 'build') return
+    if (clickHitsWorker(e, g)) return chooseWorker(app.seat)
+    if (unit) return chooseInspect(unit.id)
+    const tower = g.towers.find((t) => t.i === i)
+    if (tower) {
+      if (e.shiftKey) applySelection(boxSelection(app.selection, { towers: [tower], shift: true }))
+      else {
+        mapTap = rememberTap(e.clientX, e.clientY, performance.now())
+        chooseTowers([tower])
+      }
+      return
+    }
+    mapTap = null
+    if (app.selection.kind !== SELECTION.NONE || app.enemyId != null) chooseNone()
+  }
+  function finishMarquee(e, drag) {
+    const g = app.g
+    if (!g || app.hero || ended()) return
+    const box = boxFromPoints([[drag.startX, drag.startY], [e.clientX, e.clientY]])
+    const ownWorker = builderActive() && workerInBox(g.hero, box, view)
+    const towers = towersInBox(g, box, view)
+    const next = boxSelection(app.selection, {
+      worker: ownWorker ? app.seat : false,
+      towers,
+      shift: !!e.shiftKey || !!drag.shift,
+    })
+    applySelection(next)
   }
   map.onpointerup = (e) => {
     if (e.pointerType === 'mouse') {
       if (app.drag?.id !== e.pointerId) return
-      const { moved, angle } = app.drag
+      const drag = app.drag
       app.drag = null
+      app.marquee = null
       const g = app.g, hero = app.hero
-      if (angle != null || moved || !g || ended()) return
+      if (drag.kind === 'rotate' || drag.kind === 'pan') return
+      if (!g || ended()) return
+      if (drag.moved) {
+        if (drag.kind === 'marquee') finishMarquee(e, drag)
+        return
+      }
       finishMouseTap(e, g, hero)
       return
     }
@@ -536,24 +848,29 @@ export function createInput(app, api) {
   map.onpointercancel = (e) => {
     if (e.pointerType === 'mouse') {
       if (app.drag?.id === e.pointerId) app.drag = null
+      app.marquee = null
       return
     }
     removeMapPointer(e.pointerId)
   }
   map.ondblclick = (e) => {
     const g = app.g
-    if (!g || app.hero || ended() || app.tool === 'build') return
+    if (!g || app.hero || ended() || hasPending()) return
     const point = view.surfacePoint(...view.world(e.clientX, e.clientY), g)
     const i = worldCell(g, ...point)
     const tower = g.towers.find((t) => t.i === i)
     if (!tower) return
-    const others = e.shiftKey ? app.selected.filter((t) => t.type !== tower.type) : []
-    app.selected = others.concat(g.towers.filter((t) => t.type === tower.type))
+    app.selection = doubleClickTowerSelection(g, tower, view, app.selection, e.shiftKey)
+    app.enemyId = null
+    app.tool = null
+    app.menu = null
+    mapTap = null
     update()
   }
   map.onlostpointercapture = (e) => {
     if (e.pointerType === 'mouse') {
       if (app.drag?.id === e.pointerId) app.drag = null
+      app.marquee = null
       return
     }
     if (mapPointers.has(e.pointerId)) removeMapPointer(e.pointerId)
@@ -628,6 +945,21 @@ export function createInput(app, api) {
   mini.onpointerdown = (e) => {
     if (!app.g) return
     if (e.pointerType === 'mouse') {
+      if (e.button === 2) {
+        e.preventDefault()
+        if (hasPending()) {
+          cancelPending()
+          return
+        }
+        if (!workerFocus() && !app.hero) return
+        const [mx, my] = miniPoint(e)
+        const t = localMinimapTransform(app.g, mini.width, mini.height, minimapFocus(app.g, view), 8, app.miniView)
+        const [u, v] = t.toWorld(mx, my)
+        const point = [u, v]
+        const i = worldCell(app.g, ...point)
+        rightClickWorld(point, i, e, { mini: true })
+        return
+      }
       if (e.button === 1) {
         e.preventDefault()
         capturePointer(mini, e.pointerId)
@@ -1099,7 +1431,11 @@ export function createInput(app, api) {
     if (result && typeof result.then === 'function') result.catch?.(error => failConfine(error?.message))
   }
   function clearTargeting() {
-    if (app.tool != null && app.tool !== 'move') {
+    stopSuspend()
+    app.menu = null
+    app.shiftPlaced = false
+    app.marquee = null
+    if (app.tool != null && (app.hero ? app.tool !== 'move' : true)) {
       app.tool = app.hero ? 'move' : null
       update?.()
     }
@@ -1108,7 +1444,6 @@ export function createInput(app, api) {
     app.keys.clear()
     app.arrows.clear()
     clearPointers()
-    focusOnRelease = false
     c.press = null
     c.lastClick = null
     c.fresh = false
@@ -1303,6 +1638,60 @@ export function createInput(app, api) {
     for (const dialog of document.querySelectorAll('dialog'))
       observer.observe(dialog, { attributes: true, attributeFilter: ['open'] })
   }
+  const workerButton = $('workerButton')
+  if (workerButton) {
+    workerButton.addEventListener('click', event => {
+      if (!builderActive()) return
+      if (app.selection.kind === SELECTION.WORKER || event.detail >= 2) {
+        if (app.selection.kind !== SELECTION.WORKER) chooseWorker(app.seat)
+        focusOwnWorker()
+      } else chooseWorker(app.seat)
+    })
+  }
+  $('idleWorker')?.addEventListener('click', () => selectIdleWorker())
+  const armBuilder = tool => { if (workerFocus()) setPending(tool) }
+  $('cmdMove')?.addEventListener('click', () => armBuilder('move'))
+  $('cmdAttack')?.addEventListener('click', () => armBuilder('attack'))
+  $('cmdPatrol')?.addEventListener('click', () => armBuilder('patrol'))
+  $('cmdRepair')?.addEventListener('click', () => armBuilder('repair'))
+  $('cmdBuild')?.addEventListener('click', () => {
+    if (!workerFocus() || $('cmdBuild')?.disabled) return
+    app.menu = app.menu === 'build' ? null : 'build'
+    app.tool = null
+    app.shiftPlaced = false
+    update()
+  })
+  $('cmdStop')?.addEventListener('click', () => {
+    if (!workerFocus()) return
+    app.tool = null
+    app.menu = null
+    app.shiftPlaced = false
+    send('stop')
+    update()
+  })
+  $('cmdHold')?.addEventListener('click', () => {
+    if (!workerFocus()) return
+    app.tool = null
+    app.menu = null
+    app.shiftPlaced = false
+    send('hold')
+    update()
+  })
+  $('queueModifier')?.addEventListener('click', () => {
+    if (!workerFocus()) return
+    app.queueModifier = !app.queueModifier
+    update()
+  })
+  $('viewStart')?.addEventListener('click', () => focus(sectorStart(app.g) + 15))
+  $('viewEnd')?.addEventListener('click', () => focus(sectorEnd(app.g)))
+  $('viewFit')?.addEventListener('click', () => fit())
+  $('viewZoomOut')?.addEventListener('click', () => view.zoom(view.z / 1.25))
+  $('viewZoomIn')?.addEventListener('click', () => view.zoom(view.z * 1.25))
+  $('viewGrid')?.addEventListener('click', () => { app.grid = !app.grid })
+  $('viewClear')?.addEventListener('click', () => {
+    if (cancelPending()) return
+    deselect()
+  })
   const SENSITIVITIES = [0.5, 0.75, 1, 1.25, 1.5, 2]
   function setSensitivity(value) {
     c.sensitivity = clampSensitivity(value)

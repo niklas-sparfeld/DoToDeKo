@@ -21,6 +21,7 @@ import { pingColor } from './ping.js'
 import { respawnTicks, ticketStart } from './camp-map.js'
 import { createObjectiveHud } from './objective-hud.js'
 import { RIFLE_SKILLS } from './rifle-skills.js'
+import { SELECTION, noneSelection } from './selection.js'
 
 const $ = (id) => document.getElementById(id)
 const modalOpen = () => !!document.querySelector('dialog[open]')
@@ -35,6 +36,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   $('ping').onclick = () => togglePing?.()
   $('enemyClose').onclick = () => {
     app.enemyId = null
+    if (app.selection.kind === SELECTION.INSPECT) app.selection = noneSelection()
     update()
   }
   let tip = null, tipPinned = false
@@ -276,27 +278,39 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   }
 
   function deselect() {
-    app.selected = []
+    app.selection = noneSelection()
     app.enemyId = null
     app.tool = app.hero ? 'move' : null
+    app.menu = null
+    app.shiftPlaced = false
+    app.marquee = null
     update()
   }
+  let lastManage = { key: '', at: 0 }
   for (const kind of ['upgrade', 'sell']) {
     $(kind).onclick = () => {
       if (!app.g || !app.online) return
+      const towers = app.selection.kind === SELECTION.TOWERS ? app.selection.towers : []
+      if (!towers.length) return
       if (isAct1(app.g) && (!act1Battlefield(app.g) ||
-          app.selected.some((t) => act1OldTower(app.g, t)))) return
-      send(kind, null, { selection: app.selected.map((t) => [t.i, t.type, t.level]) })
+          towers.some((t) => act1OldTower(app.g, t)))) return
+      const key = kind + ':' + towers.map((t) => [t.id ?? t.i, t.i, t.type, t.level].join(',')).join('|')
+      const now = performance.now()
+      if (lastManage.key === key && now - lastManage.at < 350) return
+      lastManage = { key, at: now }
+      send(kind, null, { selection: towers.map((t) => [t.i, t.type, t.level]) })
     }
   }
   function select(index) {
     if (!app.g || ended() || app.hero) return
+    if (app.selection.kind !== SELECTION.WORKER || app.g.hero?.type !== -1 || !app.g.hero.active) return
     if (isAct1(app.g) && !act1Battlefield(app.g)) return
     if (index < towerLimit(app.g) && rules.towers[index]) {
       app.type = index
       app.tool = 'build'
-      app.selected = []
+      app.menu = null
       app.enemyId = null
+      app.shiftPlaced = false
     }
     update()
   }
@@ -314,16 +328,19 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     update()
   }
 
-  function useSelectedItem() {
-    if (!app.g || !app.online || selectedItem == null) return
+  function useSelectedItem(slotArg) {
+    if (!app.g || !app.online) return
+    const slot = Number.isInteger(slotArg) ? slotArg : selectedItem
+    if (slot == null || !Number.isInteger(slot) || slot < 0 || slot >= INVENTORY_SIZE) return
     const h = app.g.hero
     if (!inventoryVisible(app.g) || h.respawn) return
-    const entry = itemAt(h, selectedItem)
+    const entry = itemAt(h, slot)
     if (!entry) return
     const kind = itemKind(entry)
     if (kind === 'passive') return toast('This item is passive')
-    if (kind === 'active' && (h.itemCool?.[selectedItem] ?? 0) > 0) return toast('Item on cooldown')
-    send('useItem', null, { slot: selectedItem })
+    if (kind === 'active' && (h.itemCool?.[slot] ?? 0) > 0) return toast('Item on cooldown')
+    selectedItem = slot
+    send('useItem', null, { slot })
   }
 
   function refreshInventory(g, online) {
@@ -458,7 +475,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const rook = g.units.find(u => u.type === 'champion' && u.hp > 0)
     if (g.paused) threats.push('Paused · Open Menu to resume')
     else if (lane && !ended()) {
-      if (!g.party.length && !g.hero.active) threats.push('Waiting · H to deploy')
+      if (!g.party.length && !g.hero.active) threats.push('Waiting · Open deployment')
       else if (!playing) threats.push('Escort teal creeps · Right-click red towers, then the nexus')
       else if (rook?.state === 'recall') threats.push('Rook is recalling · Push the lane')
       else if (rook?.state === 'retreat') threats.push('Rook is retreating · Siege the tower')
@@ -483,7 +500,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const timer = Math.max(0, Math.ceil((g.countdown ?? 0) / 20))
     const endlessWaves = g.mode === 'endless' && (g.area === 'forest' || g.area === 'ravine')
     const label = 'Wave ' + (g.wave + 1) + (endlessWaves ? '' : '/' + waves(g).length)
-    const cue = pending(g) ? (g.hero.active ? 'Open journal · J' : 'H to deploy') : ''
+    const cue = pending(g) ? (g.hero.active ? 'Open journal' : 'Open deployment') : ''
     if (g.camp) {
       const tickets = Array.isArray(g.camp.tickets) ? g.camp.tickets : [ticketStart, ticketStart]
       $('count').textContent = 'Teal ' + Math.ceil(tickets[0] ?? 0) + ' · Red ' + Math.ceil(tickets[1] ?? 0)
@@ -571,7 +588,10 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     objectiveHud.update()
     const ranger = g.hero.type === 'ranger'
     if (ranger || ended()) app.enemyId = null
-    if (app.enemyId != null && !g.units.some((u) => u.id === app.enemyId && u.hp > 0)) app.enemyId = null
+    if (app.enemyId != null && !g.units.some((u) => u.id === app.enemyId && u.hp > 0)) {
+      app.enemyId = null
+      if (app.selection.kind === SELECTION.INSPECT) app.selection = noneSelection()
+    }
     const enemyUnit = app.enemyId != null ? g.units.find((u) => u.id === app.enemyId) : null
     const enemy = enemyUnit ? enemyInfo(g, enemyUnit) : null
     $('enemyInfo').hidden = !enemy
@@ -587,18 +607,31 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     $('gold').textContent = g.gold
     updateBattle(g)
     if (ended()) app.tool = null
-    if (ended()) app.selected = []
-    const [placed] = ranger ? [] : app.selected
+    if (ended() && app.selection.kind === SELECTION.TOWERS) app.selection = noneSelection()
+    if (!ranger && hero && app.selection.kind === SELECTION.WORKER) app.selection = noneSelection()
+    const selection = app.selection
+    const placed = !ranger && selection.kind === SELECTION.TOWERS ? selection.towers : []
+    const firstPlaced = placed[0]
+    const builder = !ranger && !hero && g.hero?.type === -1 && g.hero.active
+    const workerSelected = builder && selection.kind === SELECTION.WORKER
     const act1 = isAct1(g)
     const noBuild = act1 && !act1Battlefield(g)
-    const oldSelected = act1 && placed ? app.selected.filter(t => act1OldTower(g, t)) : []
+    const oldSelected = act1 && placed.length ? placed.filter(t => act1OldTower(g, t)) : []
     const old = oldSelected.length > 0
-    const mixedOld = old && oldSelected.length < app.selected.length
+    const mixedOld = old && oldSelected.length < placed.length
+    $('workerBar').hidden = !builder
+    $('workerLabel').textContent = g.hero?.type === -1 ? 'Builder' : 'Worker'
+    const idle = builder && !(g.hero.orders?.length || g.hero.destination || g.hero.target != null || g.hero.moving)
+    $('idleWorker').disabled = !idle
+    $('workerCommands').hidden = !workerSelected || app.menu === 'build'
+    $('cmdBuild').disabled = noBuild || towerLimit(g) < 1
+    $('cmdRepair').disabled = noBuild
     $('tools').hidden = !hero && !ranger
     $('tools').classList.toggle('ranger', ranger)
-    $('towers').hidden = ranger || (!g.hero.active) || hero || !!placed || noBuild
-    $('selection').hidden = ranger || !placed
-    $('actions').hidden = ranger || !placed || noBuild || (old && !mixedOld)
+    $('towers').hidden = ranger || (!g.hero.active) || hero || !workerSelected || app.menu !== 'build' || noBuild
+    $('selection').hidden = ranger || !placed.length
+    $('actions').hidden = ranger || !placed.length || noBuild || (old && !mixedOld)
+    $('viewControls').hidden = ranger
     $('objectives').hidden = !ranger
     $('fullscreen').hidden = false
     $('confineCursor').hidden = ranger
@@ -609,18 +642,18 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       ping.title = 'Ping a location for your team · Alt+F then click the map'
     }
     ping.style.setProperty('--ping-color', pingColor(app.seat))
-    if (placed) {
-      const fixed = app.selected.some(t => t.fixed)
+    if (placed.length) {
+      const fixed = placed.some(t => t.fixed)
       const locked = old || noBuild
-      const { cost, sale } = locked && !mixedOld ? { cost: 0, sale: 0 } : towerTotals(g, app.selected)
+      const { cost, sale } = locked && !mixedOld ? { cost: 0, sale: 0 } : towerTotals(g, placed)
       $('upgrade').disabled = locked || fixed || !cost || !online || g.gold < cost
-      const capped = app.selected.every(t => !rules.towers[t.type].levels[t.level + 1])
+      const capped = placed.every(t => !rules.towers[t.type].levels[t.level + 1])
       const price = locked ? '' : cost ? cost + 'g' : capped ? 'Max' : 'Locked'
       $('price').textContent = price
       $('upgrade').setAttribute('aria-label', 'Upgrade (Q) · ' + price)
       $('sell').disabled = locked || fixed || !online
       $('refund').textContent = locked ? '' : '+' + sale + 'g'
-      renderTowerInfo($('towerInfo'), towerInfo(g, app.selected), towerIcons)
+      renderTowerInfo($('towerInfo'), towerInfo(g, placed), towerIcons)
       $('upgradeHint').textContent = mixedOld
         ? 'Includes a tower guarding an earlier land · management unavailable'
         : old ? ''
@@ -629,12 +662,21 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         : g.gold < cost ? 'Need ' + (cost - g.gold) + ' more gold' : ''
       $('sell').title = fixed ? 'Fixed device'
         : old ? 'Towers in earlier lands stay on guard'
-        : 'Sell ' + app.selected.length + ' for ' + sale + ' gold'
+        : 'Sell ' + placed.length + ' for ' + sale + ' gold'
     }
     for (const [index, button] of Array.from($('towers').children).entries()) {
       button.hidden = index >= towerLimit(g)
       button.disabled = button.hidden || ended() || !rules.towers[index]
       button.setAttribute('aria-pressed', app.tool === 'build' && app.type === index)
+    }
+    for (const [id, active] of [
+      ['cmdMove', app.tool === 'move'], ['cmdStop', false], ['cmdHold', false], ['cmdPatrol', app.tool === 'patrol'],
+      ['cmdAttack', app.tool === 'attack'], ['cmdBuild', app.tool === 'build' || app.menu === 'build'],
+      ['cmdRepair', app.tool === 'repair'], ['queueModifier', !!app.queueModifier],
+    ]) {
+      const button = $(id)
+      button.classList.toggle('active', active)
+      button.setAttribute('aria-pressed', String(active))
     }
     const h = g.hero
     const name = heroStats(h).name
@@ -791,7 +833,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const roleLabel = $('roleLabel')
     if (roleLabel) roleLabel.textContent = roleText
     else roleButton.textContent = roleText
-    roleButton.setAttribute('aria-label', roleText + ' · H')
+    roleButton.setAttribute('aria-label', roleText)
+    roleButton.title = 'Open deployment'
     if (tip && !$('tooltip').hidden) paintTip()
   }
 

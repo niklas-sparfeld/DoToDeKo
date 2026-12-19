@@ -16,6 +16,18 @@ export function halt(u) {
   u.moving = false
 }
 
+// Clear every standing order and transient order mode. Started construction
+// timers on towers are deliberately untouched.
+export function clearOrders(h) {
+  h.orders = []
+  h.attackMove = null
+  h.patrol = null
+  h.hold = false
+  h.follow = null
+  h.suspendTicks = 0
+  halt(h)
+}
+
 export function clearStatus(u) {
   u.stun = u.slow = u.slowTicks = u.vuln = u.vulnTicks = 0
 }
@@ -63,7 +75,7 @@ export function retreatHero(g, h) {
       }
     }
   }
-  h.orders = []
+  clearOrders(h)
   h.respawn = 0
   clearStatus(h)
   Object.assign(h, station(site ?? sectorEnd(g), g.width), { hp: heroStats(h).hp })

@@ -21,7 +21,7 @@ export function createOverview(app, toast) {
     const me = roster.find(p => p.seat === app.seat)
     const request = roster.find(p => p.seat === me?.swapFrom)
     if (request && incoming !== request.seat)
-      toast(playerName(request) + ' wants to swap roles · H to respond')
+      toast(playerName(request) + ' wants to swap roles · Open deployment to respond')
     incoming = request?.seat
     if (!g || !visible || modalOpen()) {
       panel.hidden = true

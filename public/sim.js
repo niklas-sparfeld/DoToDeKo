@@ -9,7 +9,7 @@ import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt } from './
 import { fightLane } from './lane.js'
 import { walkRoute, closestGround, clearPath, stepLength, refreshRaiderRoute, towerAt } from './pathing.js'
 import { preview, placeTower, castSkill, castOutOfRange, attackError, waitingError, dropItemAt } from './actions.js'
-import { halt, revive, distance, clearBuffs, clearStatus } from './units.js'
+import { halt, clearOrders, revive, distance, clearBuffs, clearStatus } from './units.js'
 import { reap } from './rewards.js'
 import { stepCamp, stepRifles } from './camp.js'
 import { recordDeath } from './camp-map.js'
@@ -62,6 +62,12 @@ function runOrder(g, h) {
     if (paths[i] >= 0 && reachablePoint(g, paths, order.a, order.b)) h.destination = [order.a, order.b]
     else if (order.nearest) h.destination = closestGround(paths, h, order.a, order.b, g)
     else error = 'Route blocked'
+  } else if (kind === 'attackMove') {
+    h.attackMove = { i, a: order.a, b: order.b, nearest: !!order.nearest }
+    h.destination = [order.a, order.b]
+  } else if (kind === 'patrol') {
+    h.patrol = { from: [h.a, h.b], to: [order.a, order.b], heading: 'to' }
+    h.destination = [order.a, order.b]
   } else if (order.planned && (i === h.i || i === h.to || overlapsSite(h, i, g.width))) {
     // The builder cannot wait on their own planned site. Step off it, then build.
     const paths = walkRoute(g)
@@ -155,24 +161,86 @@ function travel(g, u, point, speed) {
   if (destination && u.a === u.destination[0] && u.b === u.destination[1]) halt(u)
 }
 
+function acquireInReach(g, h) {
+  const reach = heroStats(h).range
+  let best = null, bestDistance = Infinity
+  for (const u of g.units) {
+    if (!(u.hp > 0) || u.reachedKeep) continue
+    if (u.task === 'pin' && h.type === -1) continue
+    if (attackError(g, u.id)) continue
+    const [a, b] = position(u, g.width)
+    const d = Math.hypot(a - h.a, b - h.b)
+    if (d > reach) continue
+    if (d > bestDistance || (d === bestDistance && best && u.id > best.id)) continue
+    if (!attackRay(g, h, u).clear) continue
+    best = u
+    bestDistance = d
+  }
+  if (best) h.target = best.id
+  return best
+}
+
 function walk(g) {
   for (const h of g.party) {
     if (!h.active || h.respawn) continue
-    if (h.target != null) {
-      const target = g.units.find((u) => u.id === h.target)
-      if (!target) {
-        halt(h)
-        continue
-      }
-      if (near(target, h.a, h.b, heroStats(h).range, g.width)) {
-        const [a, b] = position(target, g.width)
-        h.facing = Math.atan2(a - h.a, b - h.b)
+    if (h.suspendTicks > 0) {
+      h.suspendTicks--
+      if (h.suspendTicks > 0) {
         h.moving = false
         h.to = h.i
         continue
       }
-      travel(g, h, position(target, g.width), heroSpeed(h))
-    } else if (h.destination) travel(g, h, h.destination, heroSpeed(h))
+    }
+    if (h.hold) {
+      h.moving = false
+      h.to = h.i
+      continue
+    }
+    if (h.target != null) {
+      const target = g.units.find((u) => u.id === h.target && u.hp > 0)
+      if (!target) {
+        h.target = null
+        if (!h.attackMove && !h.patrol) {
+          halt(h)
+          continue
+        }
+      } else {
+        if (near(target, h.a, h.b, heroStats(h).range, g.width)) {
+          const [a, b] = position(target, g.width)
+          h.facing = Math.atan2(a - h.a, b - h.b)
+          h.moving = false
+          h.to = h.i
+          continue
+        }
+        travel(g, h, position(target, g.width), heroSpeed(h))
+        continue
+      }
+    }
+    if ((h.attackMove || h.patrol) && acquireInReach(g, h)) continue
+    if (h.attackMove) {
+      if (!h.destination) {
+        h.attackMove = null
+        halt(h)
+        continue
+      }
+      travel(g, h, h.destination, heroSpeed(h))
+      if (!h.destination) {
+        h.attackMove = null
+        halt(h)
+      }
+      continue
+    }
+    if (h.patrol) {
+      if (!h.destination) {
+        const heading = h.patrol.heading === 'to' ? 'back' : 'to'
+        const point = heading === 'to' ? h.patrol.to : h.patrol.from
+        h.patrol.heading = heading
+        h.destination = [point[0], point[1]]
+      }
+      travel(g, h, h.destination, heroSpeed(h))
+      continue
+    }
+    if (h.destination) travel(g, h, h.destination, heroSpeed(h))
     else if (h.orders?.length) runOrder(g, h)
   }
 }
@@ -180,8 +248,7 @@ function walk(g) {
 function hitHero(g, h, u) {
   h.hp = Math.max(0, h.hp - absorb(h, bite(u, h, heroStats(h))))
   if (!h.hp) {
-    if (h.orders) h.orders = []
-    halt(h)
+    clearOrders(h)
     h.respawn = rules.wave.respawn
     if (h.type === 'ranger' && g.light)
       recordDeath(g.light.deaths ??= [], h, g.light.time ?? g.tick)
@@ -241,13 +308,19 @@ function fight(g, h, down = h.respawn > 0) {
     return
   }
   if (h.respawn || !h.active) return
+  if (h.suspendTicks > 0) return
   const [a, b] = position(h, g.width)
   let target
-  for (const u of g.units) {
-    if (u.hp <= 0) continue
-    const [px, py] = position(u, g.width)
-    const d = Math.hypot(px - a, py - b)
-    if (h.target != null && u.id === h.target && d <= heroStats(h).range) target = u
+  if (h.hold) {
+    target = acquireInReach(g, h)
+    if (!target) h.target = null
+  } else {
+    for (const u of g.units) {
+      if (u.hp <= 0) continue
+      const [px, py] = position(u, g.width)
+      const d = Math.hypot(px - a, py - b)
+      if (h.target != null && u.id === h.target && d <= heroStats(h).range) target = u
+    }
   }
   if (target && g.tick >= h.ready) {
     const stats = heroStats(h)
@@ -382,7 +455,10 @@ export function step(g) {
     if (!u.reachedKeep) return true
     // A breach costs a heart on arrival, independent of sight or cover.
     g.hp = Math.max(0, g.hp - 1)
-    for (const h of g.party) if (h.target === u.id) halt(h)
+    for (const h of g.party) if (h.target === u.id) {
+      h.target = null
+      if (!h.attackMove && !h.patrol) halt(h)
+    }
     return false
   })
   if (flagBattle(g)) stepRifleSkills(g)
@@ -468,13 +544,12 @@ function prepareNextWave(g, repeat = false) {
   g.shots = []
   for (const tower of g.towers) tower.ready = g.tick
   for (const h of g.party) {
-    h.orders = []
+    clearOrders(h)
     h.respawn = 0
     h.ready = g.tick
     h.cool.fill(0)
     if (Array.isArray(h.itemCool)) h.itemCool.fill(0)
     if (!h.hp) revive(g, h)
-    halt(h)
     h.hp = heroStats(h).hp
     clearBuffs(h)
   }

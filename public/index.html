@@ -47,7 +47,7 @@
     </div>
     <div class="panel stats">
       <span title="Keep health"><b>♥</b> <em id="hp">5</em><i id="hearts">/5</i></span
-      ><button id="role" disabled aria-keyshortcuts="H" aria-label="Change role · H"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4" fill="currentColor"/><path d="M4 21c.4-5 3.6-8 8-8s7.6 3 8 8z" fill="currentColor"/></svg><span id="roleLabel">Play Rowan</span><kbd>H</kbd></button><button id="fullscreen" hidden title="Toggle optional fullscreen">Fullscreen</button><button id="confineCursor" hidden title="Confine the cursor to the battlefield">Confine cursor</button><button id="menuButton" disabled aria-label="Menu"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span class="btn-label">Menu</span></button><button id="help" aria-label="How to play">?</button>
+      ><button id="role" disabled title="Open deployment"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4" fill="currentColor"/><path d="M4 21c.4-5 3.6-8 8-8s7.6 3 8 8z" fill="currentColor"/></svg><span id="roleLabel">Play Rowan</span></button><button id="journalButton" hidden aria-label="Expedition journal" title="Expedition journal"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v16H4zM13 4h7v16h-7z" fill="none" stroke="currentColor" stroke-width="2"/></svg></button><button id="fullscreen" hidden title="Toggle optional fullscreen">Fullscreen</button><button id="confineCursor" hidden title="Confine the cursor to the battlefield">Confine cursor</button><button id="menuButton" disabled aria-label="Menu"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span class="btn-label">Menu</span></button><button id="help" aria-label="How to play">?</button>
     </div>
   </header>
   <div class="top-center">
@@ -146,6 +146,23 @@
       <div class="enemy-foot" id="enemyFoot" hidden></div>
     </aside>
     <section class="panel commands">
+      <div id="workerBar" hidden>
+        <button id="workerButton" type="button" aria-label="Select builder" title="Select builder (F1) · double-click to center">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l7-7M9 6l9 9M13 4l3-1 5 5-1 3-7-7z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>
+          <span id="workerLabel">Builder</span><kbd>F1</kbd>
+        </button>
+        <button id="idleWorker" type="button" aria-label="Find idle builder" title="Find idle builder (F8)"><span>Idle</span><kbd>F8</kbd></button>
+      </div>
+      <div id="workerCommands" hidden aria-label="Builder commands">
+        <button id="cmdMove" type="button" aria-label="Move (M)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h14m-5-5l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><kbd>M</kbd><span>Move</span></button>
+        <button id="cmdStop" type="button" aria-label="Stop (S)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></svg><kbd>S</kbd><span>Stop</span></button>
+        <button id="cmdHold" type="button" aria-label="Hold ground (H)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v6c0 5-3 7-7 9-4-2-7-4-7-9V6z" fill="none" stroke="currentColor" stroke-width="2.2"/></svg><kbd>H</kbd><span>Hold</span></button>
+        <button id="cmdPatrol" type="button" aria-label="Patrol (P)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h11a3 3 0 010 6H8m3-10L8 8l3 4m5 4l3 2-3 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><kbd>P</kbd><span>Patrol</span></button>
+        <button id="cmdAttack" type="button" aria-label="Attack (A)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L19 5M13 5h6v6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><kbd>A</kbd><span>Attack</span></button>
+        <button id="cmdBuild" type="button" aria-label="Build (B)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M6 20v-7l6-5 6 5v7M9 20v-5h6v5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg><kbd>B</kbd><span>Build</span></button>
+        <button id="cmdRepair" type="button" aria-label="Repair (R)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5l5 5-2 2-5-5zM4 20l7-7m0 0l3 3M12 13l-2 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><kbd>R</kbd><span>Repair</span></button>
+        <button id="queueModifier" type="button" aria-pressed="false" aria-label="Queue orders (Shift)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M4 12h10M4 17h10M18 7l3 3-3 3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><kbd>⇧</kbd><span>Queue</span></button>
+      </div>
       <div id="tools" hidden></div>
       <section class="inventory" id="inventory" hidden aria-label="Hero inventory">
         <div id="itemSlots" class="item-slots" role="group" aria-label="Item slots"></div>
@@ -190,6 +207,15 @@
         </svg>
         <span>Ping</span><kbd>Alt+F</kbd>
       </button>
+      <div id="viewControls" aria-label="Camera controls">
+        <button id="viewStart" type="button" title="Look toward the sector entrance" aria-label="Look toward the sector entrance">‹</button>
+        <button id="viewFit" type="button" title="Fit the whole map" aria-label="Fit the whole map">⤢</button>
+        <button id="viewEnd" type="button" title="Look toward the keep" aria-label="Look toward the keep">›</button>
+        <button id="viewZoomOut" type="button" title="Zoom out" aria-label="Zoom out">−</button>
+        <button id="viewZoomIn" type="button" title="Zoom in" aria-label="Zoom in">+</button>
+        <button id="viewGrid" type="button" title="Toggle ground grid" aria-label="Toggle ground grid">#</button>
+        <button id="viewClear" type="button" title="Clear inspection and selection" aria-label="Clear inspection and selection">×</button>
+      </div>
     </section>
   </div>
   <div class="panel" id="toast" hidden></div>
@@ -204,13 +230,13 @@
       Escape to cancel targeting.
     </p>
     <p>
-      In a new Journey deploy as a builder and click the gold ruin marker to copy plans. Press J to review your journal. Heroes join on the Sunken Road. Against ordinary defense waves they deal 10% damage. Use stuns, slows and pulls to keep enemies in tower range. Press H to open the deployment screen and choose another role.
-      Press H to open the deployment screen and press H again to close it without changing anything. Choosing a different character during planning switches immediately; during combat it kills your current character and starts the five-second respawn countdown once the new character is selected.
-      Right-click to move or attack. Click an enemy to inspect its current and maximum health, armor type, resistances and avatar. Hold Space to follow. Tap Tab or click the player count for the read-only player stats dashboard: who is playing which character, who is alive or respawning, team tower use and queued reservations in new Journeys (or personal tower slots in older games), carried items and kills. Hold Tab for a quick look. On the H deployment screen, the left column manages party slots, online players, AI companions and swap requests; the right column shows the characters available or unavailable to you. Waves and sieges start automatically when the countdown ends; press Start next wave now to begin early. Countdowns keep running while deployment or journal windows are open; only Pause in the Menu stops the game.
+      In a new Journey deploy as a builder and click the gold ruin marker to copy plans. Open the journal from its header button or the Menu. Heroes join on the Sunken Road. Against ordinary defense waves they deal 10% damage. Use stuns, slows and pulls to keep enemies in tower range. Open deployment with the role button to choose another role; the dialog closes from its button or H without changing anything.
+      Choosing a different character during planning switches immediately; during combat it kills your current character and starts the five-second respawn countdown once the new character is selected.
+      Right-click moves or attacks when the builder is selected; heroes always obey their own commands. Click an enemy to inspect its current and maximum health, armor type, resistances and avatar. Hold Space to follow. Tap Tab or click the player count for the read-only player stats dashboard: who is playing which character, who is alive or respawning, team tower use and queued reservations in new Journeys (or personal tower slots in older games), carried items and kills. Hold Tab for a quick look. On the deployment screen, the left column manages party slots, online players, AI companions and swap requests; the right column shows the characters available or unavailable to you. Waves and sieges start automatically when the countdown ends; press Start next wave now to begin early. Countdowns keep running while deployment or journal windows are open; only Pause in the Menu stops the game.
       Defend the Ravine from the ridges for four waves, then build a maze in Mosswood Pass and defend the Old Foundry. Copy plans in each to unlock upgrades.
       On the Sunken Road, escort teal creeps past the red towers. Break the towers in order, then destroy
       the red nexus to advance. Enemy deaths there grant shared gold; each siege pays full bounty up to a budget, then extra bounty is scaled down.
-      Builders can use two gold pads and click damaged friendly structures to repair them for 5 gold.
+      Builders can use two gold pads and repair damaged friendly structures for 5 gold with right-click or Repair then click.
       After the siege, deploy as a Rifleman at Timberwatch; the flag battle starts when the first Rifleman deploys. Your AK-47 is a 30-round automatic rifle: hold left click or F to fire at 600 rounds per minute, press R to reload (2.5 seconds), and let go to let recoil settle. The crosshair widens with movement and recoil: running is inaccurate, Shift slow walking is steadier, and holding C (or Ctrl) to crouch steadies both stance and recoil while lowering your eye line. Shots striking the head deal 2.5× damage, the body normal damage, and the legs 0.7×. Move with WASD, jump onto buildings with Space, and aim with the mouse or arrows. Press Q to plant a Trip Mine (20 damage and a two-tile push; two charges, 12-second recharge) and E to throw a Watch Grenade in the direction of the crosshair (it bounces off cover and the ground, then explodes after 2 seconds for 50 damage in a 3.2-tile burst; 18-second cooldown). Both also affect road and lane creeps in The last light. Deploying captures the mouse automatically; click the battlefield to recapture it after Escape releases it. Fullscreen is optional and enables keyboard lock where supported. Press H to return to deployment. Both teams start with 300 tickets. Each flag your team holds and is not contested drains 1 enemy ticket per second, and each death costs 1 ticket. Empty the enemy pool to win; if both run out together, the side holding more flags wins, with ties decided by the next flag lead. Only Riflemen capture flags here, at the timber yard and at the ferry. Press T to start a wave or siege in first person. Respawn in two seconds. The minimap shows teammates, enemies spotted by your team, recent deaths (×) and lost contact (?) at an enemy's last known position.
       Pan across the world and right-click anywhere to walk there. The minimap shows your whole current world; click or drag it to look around, scroll to zoom, middle-drag to rotate and tilt, or double-click to reset. Scroll out past the whole world to zoom into the voxel overview of the journey and scroll back in to return. Drag the strip above
       the minimap to look across the journey. The teal dot marks your position. Space follows you.
@@ -221,26 +247,20 @@
     </p>
     <p>
       Choose Endless and a world to practice one area. Endless and older Journey saves add each world's configured building-slot budget to the party, split evenly among the players; unused slots carry over. A new Journey instead gives each land one shared team pool of twenty slots (two on the Sunken Road and Ferry Bell, none at Timberwatch). Every queued local build reserves a slot until canceled, skipped or started, even while waiting for gold. Build as many buildings as you can afford while a slot is free. Selling or losing a current tower frees its slot; upgrading and repairs use only gold. Hide spending controls at Camp.
-      Builders automatically walk into range. Hold Shift or A to queue walks, attacks, builds and skill casts. Shift-queued buildings stay as shared ghost plans; red ghosts wait for gold or for their tile to clear, and a new command clears your queue. Use A if Shift-right-click opens a browser menu. Towers take two seconds to activate.
+      Your builder starts selected; click its model, the worker button or press F1 to select it, and F8 finds an idle builder. Click or drag a box to select own worker or visible manageable towers; Shift toggles. Right-click orders the worker only while it is selected. Press B or Build for the construction menu, then Q/W/E for a tower; Shift or the Queue button queues ghosts and keeps placing. RMB or Esc cancels targeting without clearing earlier plans, and Esc in the build menu returns to the worker. S stops, H holds, P patrols, M moves past threats, A attacks or attack-moves on a point, and R repairs. Towers take two seconds to activate.
       Build quickly during the countdown or start the next wave when ready. Raiders pause at turns. Build staggered walls and leave a path open.
       Only the next wave is shown. Each world keeps the same wave sequence when you retry it from a checkpoint, so build against the warning.
       Swarm waves bring many fragile enemies for Ember and Frost; heavy waves bring a few tough ones for Spires and focused fire.
       Hero and tower attacks deal either physical damage (reduced by armor) or magic damage (reduced by resistance). Rowan and Bram deal physical damage; Vela deals magic damage. Aqua bogs slow enemies. Gold highlands extend tower range.
     </p>
     <p>
-      Hover a tower choice for details. Choose with Q, W or E and click grass to build. Click a tower to
-      select it. Shift-click adds or removes one. Double-click selects all towers of its type.
-      Any builder can manage the current land's towers from anywhere. Q upgrades each selected tower by one level,
-      skipping maxed towers. R sells the selection and frees its shared slots (or returns personal slots in older games).
-      Sales refund the full cost during planning and less in combat. Towers left in earlier lands show their builder, type, level and which land they guard; sale, upgrade and attack previews are removed, and a mixed selection explains why management is unavailable. Click empty ground to deselect.
+      Hover a tower choice for details. Click a tower to select it; Shift-click adds or removes one, and double-click selects visible towers of that type. Any builder can manage the current land's towers from anywhere. Q upgrades each selected tower by one level, skipping maxed towers, and R sells the selection and frees its shared slots (or returns personal slots in older games). Sales refund the full cost during planning and less in combat. Towers left in earlier lands show their builder, type, level and which land they guard; sale, upgrade and attack previews are removed, and a mixed selection explains why management is unavailable.
     </p>
     <p>
       Every defense blocks raiders. Players can cross Ember runes. Watchtowers and Spires block everyone.
     </p>
     <p>
-      Press H to open the deployment screen and choose a new role; pressing H again closes it without changing anything. During combat, choosing a different character kills your current character and starts the five-second respawn countdown. Right-click ground to move or
-      an enemy once to chase and keep attacking it. Moving cancels the attack. Hold Space to follow your hero. Press Q, W, E or R or choose a skill
-      icon, then click the map to cast. Escape cancels targeting. Shift+Q/W/E/R smart casts at the cursor and walks into range when out of range; Alt+Q/W/E/R self-casts when possible.
+      Open deployment with the role button and choose a new role; its close button or H closes it without changing anything. During combat, choosing a different character kills your current character and starts the five-second respawn countdown. Right-click ground to move or an enemy to chase and keep attacking it. Press A or X, then click an enemy or ground to attack or attack-move; Shift+right-click attack-moves immediately. Press S to stop and hold J to suspend orders. Hold Space to follow your hero. Press Q, W, E or R or choose a skill icon, then click the map to cast. Escape or right-click cancels targeting. Shift+Q/W/E/R quick casts at the cursor, replacing prior intent and walking into range when needed; Alt+Q/W/E/R self-casts when possible. Use the camera buttons beside the minimap to jump, fit, zoom, toggle the grid and clear selection.
       Each hero has a distinct kit: Rowan slows, vaults, snares and storms arrows; Vela pulls, blinks behind a shield, hexes and collapses stars;
       Bram hooks, shields nearby allies, leaps and shatters the ground. Stuns halt enemies and interrupt Rook's casts and recalls, pulls drag
       enemies toward the effect, hexes amplify damage taken and shields absorb it. Hover any skill to read its effects.
@@ -252,7 +272,7 @@
       starting with level 4 on the first Sunken Road; once you out-level the current area, kill XP drops sharply per extra level but never becomes zero. Rook uses the same XP scaling. Active shields and buffs appear under your health bar.
     </p>
     <p>
-      Each hero carries a 2×2 pack of four items beside their skills, kept when the hero switches players, rests on the bench, redeploys or is saved. Every named hero starts with a signature item and can carry passives, active items such as the Rally Horn, and single-use consumables such as Warden’s Salve. Click a slot or press 1–4 to select an item and press U (or Use) to activate it. Drag an item out of the pack onto open ground to drop it at the cursor; if the spot is out of reach the hero walks into range first. Drag it onto another hero within two tiles to hand it over. Pressing Use on a passive item does nothing, active items have a cooldown, and consumables are spent. If the pack is full, a new item stays on the ground until a slot is freed. Armor reduces physical damage and resistance reduces magic damage.
+      Each hero carries a 2×2 pack of four items beside their skills, kept when the hero switches players, rests on the bench, redeploys or is saved. Every named hero starts with a signature item and can carry passives, active items such as the Rally Horn, and single-use consumables such as Warden’s Salve. Click a slot and press U or Use, or press 1, 2, 3 or 5 to use that slot directly. Drag an item out of the pack onto open ground to drop it at the cursor; if the spot is out of reach the hero walks into range first. Drag it onto another hero within two tiles to hand it over. Pressing Use on a passive item does nothing, active items have a cooldown, and consumables are spent. If the pack is full, a new item stays on the ground until a slot is freed. Armor reduces physical damage and resistance reduces magic damage.
     </p>
     <div id="guide"></div>
     <p>The first five lands show short guided tips that highlight the next thing to click. Dismiss a tip or skip them entirely; replay them from the Main menu with Guided tips.</p>
@@ -350,7 +370,7 @@
     <h2 id="menuTitle">Main menu</h2>
     <p id="runInfo"></p>
     <div class="menu-list">
-      <button id="openBook" hidden>Expedition journal · J<small>Read entries and review recovered building plans.</small></button>
+      <button id="openBook" hidden>Expedition journal<small>Read entries and review recovered building plans.</small></button>
       <button id="replayIntro">Opening story<small>Watch the illustrated prologue again.</small></button>
       <button id="replayEnding" hidden>Act I epilogue<small>Watch the return to Timberwatch again.</small></button>
       <button id="replayGuide">Guided tips<small>Reset the first-five-lands hints and highlights.</small></button>

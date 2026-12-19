@@ -9,7 +9,7 @@ import { setupLane, syncLaneScaling } from './lane.js'
 import { W, H, x, y, randomSeed, areaAt, sectorStart, sectorEnd, localTile, sectorOf, lanePath, fieldCell } from './world.js'
 import { refreshRaiderRoute, walkRoute, closestGround } from './pathing.js'
 import { pointOpen } from './navigation.js'
-import { halt, clearStatus, clearBuffs, retreatHero } from './units.js'
+import { halt, clearOrders, clearStatus, clearBuffs, retreatHero } from './units.js'
 import { worldNumber, normalizePlayerStats } from './stats.js'
 import { validPing } from './ping.js'
 import { ensureNotices, pushNotice } from './notices.js'
@@ -121,6 +121,7 @@ function validTower(t, tiles) {
   if (t.ready !== undefined && !Number.isFinite(t.ready)) return false
   if (t.hp !== undefined && !(Number.isFinite(t.hp) && t.hp >= 0)) return false
   if (t.max !== undefined && !(Number.isFinite(t.max) && t.max > 0)) return false
+  if (t.id !== undefined && (!Number.isInteger(t.id) || t.id <= 0)) return false
   return true
 }
 
@@ -209,6 +210,7 @@ function storedGame(state) {
   if (state.difficulty !== undefined && !rules.wave.difficulties?.[state.difficulty]) return false
   if (!Number.isFinite(state.countdown)) return false
   if (state.itemSerial !== undefined && (!Number.isInteger(state.itemSerial) || state.itemSerial < 0)) return false
+  if (state.towerSerial !== undefined && (!Number.isInteger(state.towerSerial) || state.towerSerial < 0)) return false
   if (!validGroundItems(state.groundItems)) return false
   if (state.relics !== undefined &&
       (!Array.isArray(state.relics) || state.relics.length !== 3 ||
@@ -270,6 +272,7 @@ function sanitizeCatalogState(g) {
     const towers = []
     let dropped = false
     const tiles = g.width * H
+    if (!Number.isInteger(g.towerSerial) || g.towerSerial < 0) g.towerSerial = 0
     for (const t of g.towers) {
       // Retire the old flag-reward signal towers; Halyards flags raise barricades only.
       if (isRecord(t) && t.fixed && t.signal) {
@@ -287,6 +290,8 @@ function sanitizeCatalogState(g) {
       if (previous !== t.level || !Number.isFinite(t.spent))
         t.spent = levels.slice(0, t.level + 1).reduce((sum, level) => sum + level.cost, 0)
       if (!Number.isInteger(t.owner) || t.owner <= 0) delete t.owner
+      if (!Number.isInteger(t.id) || t.id <= 0) t.id = ++g.towerSerial
+      else if (t.id > g.towerSerial) g.towerSerial = t.id
       if (t.epoch !== undefined && !Number.isInteger(t.epoch)) t.epoch = g.epoch
       if (!Number.isFinite(t.ready)) t.ready = g.tick
       if (!(Number.isFinite(t.max) && t.max > 0)) t.max = rules.wave.towerHealth
@@ -547,7 +552,7 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
     ...(resolved.world ? { world: resolved.world } : {}),
     ...(routeVersion ? { routeVersion } : {}),
     seed: seed >>> 0,
-    party: [], heroProgress: {}, playerStats: {}, exploration: emptyExploration(), allies: [], serial: 0, reviveAt: 0, cleared: false,
+    party: [], heroProgress: {}, playerStats: {}, exploration: emptyExploration(), allies: [], serial: 0, towerSerial: 0, reviveAt: 0, cleared: false,
     phase: 'plan',
     paused: false,
     countdown: rules.wave.countdown,
@@ -600,7 +605,7 @@ function towerHandover(count, title) {
 // Open the local treasury for the current Act I frontier. Called once on a
 // fresh Journey and once per onward reveal, never from wave or phase changes.
 function initializeAct1(g, { notice = false } = {}) {
-  for (const h of g.party ?? []) h.orders = []
+  for (const h of g.party ?? []) clearOrders(h)
   for (const t of g.towers ?? []) if (t.building) t.building = 0
   const index = g.frontier - 1
   const base = rules.wave.act1Gold?.[index] ?? 0
@@ -634,7 +639,7 @@ function initializeAct1(g, { notice = false } = {}) {
 export function closeAct1Economy(g) {
   if (!isAct1(g)) return
   g.gold = 0
-  for (const h of g.party ?? []) h.orders = []
+  for (const h of g.party ?? []) clearOrders(h)
   for (const t of g.towers ?? []) if (t.building) t.building = 0
 }
 
@@ -655,6 +660,14 @@ function remapTiles(g, oldWidth, newWidth) {
     h.to = map(h.to)
     if (Number.isFinite(h.a)) h.a += shiftX
     shift(h.destination)
+    if (h.attackMove) {
+      if (h.attackMove.i != null) h.attackMove.i = map(h.attackMove.i)
+      if (Number.isFinite(h.attackMove.a)) h.attackMove.a += shiftX
+    }
+    if (h.patrol) {
+      shift(h.patrol.from)
+      shift(h.patrol.to)
+    }
     for (const o of h.orders ?? []) {
       if (o.i != null) o.i = map(o.i)
       if (o.goal != null) o.goal = map(o.goal)
@@ -713,8 +726,7 @@ export function onward(g) {
   for (const u of g.allies) clearStatus(u)
   g.reviveAt = 0
   for (const h of g.party) {
-    h.orders = []
-    halt(h)
+    clearOrders(h)
     h.respawn = 0
     h.cool.fill(0)
     if (Array.isArray(h.itemCool)) h.itemCool.fill(0)

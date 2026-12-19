@@ -12,7 +12,10 @@ export function reap(g) {
     if (u.hp > 0) return true
     if (g.light && u.task === 'bearer')
       recordDeath(g.light.deaths ??= [], u, g.light.time ?? g.tick, u.killedBy?.zone)
-    for (const h of g.party) if (h.target === u.id) halt(h)
+    for (const h of g.party) if (h.target === u.id) {
+      h.target = null
+      if (!h.attackMove && !h.patrol) halt(h)
+    }
     if (u.unpaid) return false
     creditKill(g, u, u.killedBy)
     const stats = enemy(u)

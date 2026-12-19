@@ -50,7 +50,7 @@ test('the first land teaches deployment, ruins, building and starting the wave',
   discover(g)
   next = current(g)
   assert.equal(next.def.id, 'ravine-build')
-  assert.equal(next.view.target, '#towers')
+  assert.equal(next.view.target, '#cmdBuild')
 
   g.towers.push({ i: 0, type: 0, level: 0 })
   next = current(g)
@@ -78,7 +78,7 @@ test('Mosswood Pass and the Old Foundry teach local gold and level II and III up
   discover(g)
   next = current(g)
   assert.equal(next.def.id, 'forest-build')
-  assert.equal(next.view.target, '#towers')
+  assert.equal(next.view.target, '#cmdBuild')
 
   const local = { i: 0, type: 0, level: 0 }
   g.towers.push(local)
@@ -99,7 +99,7 @@ test('Mosswood Pass and the Old Foundry teach local gold and level II and III up
   discover(g)
   next = current(g)
   assert.equal(next.def.id, 'foundry-upgrade')
-  assert.equal(next.view.target, '#towers')
+  assert.equal(next.view.target, '#cmdBuild')
   const forge = { i: 0, type: 0, level: 0 }
   g.towers.push(forge)
   assert.equal(current(g, { selected: [forge] }).view.target, '#upgrade')
@@ -123,14 +123,14 @@ test('the Sunken Road makes switching to a Warden explicit and teaches hero cont
   assert.equal(next.def.id, 'road-meet')
   assert.equal(next.view.target, '#journal #copyPlan')
   assert.match(next.view.tip, /meet the Wardens/i)
-  assert.match(current(g, { journalOpen: false }).view.tip, /Press J/i)
+  assert.match(current(g, { journalOpen: false }).view.tip, /journal/i)
 
   discover(g)
   assert.equal(g.discovered, 4)
   next = current(g, { deployOpen: false })
   assert.equal(next.def.id, 'road-switch')
   assert.equal(next.view.target, '#role')
-  assert.match(next.view.tip, /Press H/i)
+  assert.match(next.view.tip, /deployment/i)
   next = current(g, { deployOpen: true })
   assert.equal(next.def.id, 'road-switch')
   assert.equal(next.view.target, '.deploy-group.warden')

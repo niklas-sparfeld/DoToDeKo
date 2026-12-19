@@ -26,14 +26,14 @@ export function lightHud(g, start, phase, count, threats) {
   startLabel(start, 'Ready')
   start.title = reason || 'Start when the party is ready'
   phase.textContent = rules.journal[g.depth - 1].title
-  count.textContent = plan ? 'Plan · H to switch' : currentWave(g).name
+  count.textContent = plan ? 'Plan · Use deployment to switch' : currentWave(g).name
   let hint = rules.journal[g.depth - 1].hint
   if (g.gates) {
     const home = g.depth === 5
     startLabel(start, home && !g.outing ? 'Scout roads' : 'Return to Timberwatch')
     start.title = start.textContent.trim() || (home && !g.outing ? 'Scout roads' : 'Return to Timberwatch')
     count.textContent = g.outing ? roads[g.outing][0] : 'Both gates open'
-    hint = g.outing ? roads[g.outing][1] + ' · Expedition preview' : home ? 'Scout both roads before setting out.' : 'The chains have fallen · J to read the final page'
+    hint = g.outing ? roads[g.outing][1] + ' · Expedition preview' : home ? 'Scout both roads before setting out.' : 'The chains have fallen · Read the final page in the journal'
   } else if (g.depth === 6) {
     hint = rimeBriefing(g).detail
   } else if (g.depth === 7) {

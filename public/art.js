@@ -2,7 +2,7 @@ import { drawLanterns } from './fog.js'
 import {
   fieldCell, modelScale, elevationAt, sectorEnd, x, y, position,
 } from './world.js'
-import { rules, enemy, skill, range, itemTint } from './config.js'
+import { rules, enemy, skill, range, itemTint, heroStats } from './config.js'
 import { isHidden } from './explore.js'
 import { playerRoute } from './pathing.js'
 import { aim, ghostBlocked } from './actions.js'
@@ -36,7 +36,7 @@ function clear(canvas) {
   c.resetTransform()
   c.clearRect(0, 0, canvas.width, canvas.height)
 }
-export function draw(canvas, g, hover, tool, next, view, showGrid, type, selected, inspectedId, cursor) {
+export function draw(canvas, g, hover, tool, next, view, showGrid, type, selected, inspectedId, cursor, selection = null, marquee = null) {
   const mix = view.overviewMix()
   const worldOpacity = 1 - mix
   if (worldOpacity > 0) {
@@ -63,10 +63,22 @@ export function draw(canvas, g, hover, tool, next, view, showGrid, type, selecte
   const { w, h, z } = view
   c.imageSmoothingEnabled = false
   c.setTransform(z, 0, 0, z, w / 2 - view.a * z, h / 2 - view.b * z)
-  overlay(g, view, z, g.hero, hover, tool, next, type, selected, inspectedId, cursor, view.tacticalLabelAlpha())
+  overlay(g, view, z, g.hero, hover, tool, next, type, selected, inspectedId, cursor, view.tacticalLabelAlpha(), selection)
+  if (marquee) {
+    c.save()
+    c.setTransform(1, 0, 0, 1, 0, 0)
+    const left = Math.min(marquee.left, marquee.right), top = Math.min(marquee.top, marquee.bottom)
+    const width = Math.abs(marquee.right - marquee.left), height = Math.abs(marquee.bottom - marquee.top)
+    c.fillStyle = '#ffe6a31f'
+    c.strokeStyle = '#ffe6a3'
+    c.lineWidth = 1.5
+    c.fillRect(left, top, width, height)
+    c.strokeRect(left + 0.5, top + 0.5, Math.max(0, width - 1), Math.max(0, height - 1))
+    c.restore()
+  }
 }
 
-function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId, cursor, labelAlpha = 1) {
+function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId, cursor, labelAlpha = 1, selection = null) {
   const { surfaceCenter, project, ground, surfacePoint } = view
   const tw = g.width
   const tx = i => x(i, tw), ty = i => y(i, tw)
@@ -107,7 +119,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     c.globalAlpha = previous
   }
   drawLight(c, g, view, ring, z)
-  const playingHero = Number.isInteger(tool) || tool === 'move'
+  const playingHero = Number.isInteger(tool) || tool === 'move' || tool === 'attackMove'
   if (hro.active && !hro.respawn && (hro.type === -1 || (playingHero && hro.orders.length))) {
     const orders = [...hro.orders]
     if (hro.destination) {
@@ -149,7 +161,12 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     const point = pointOf(hro)
     if (playingHero) {
       const spell = Number.isInteger(tool) ? skill(hro, tool) : null
-      if (spell?.range > 0) {
+      if (tool === 'attackMove') {
+        ring(point, heroStats(hro).range, '#ffec9814', elev(hro.i))
+        c.strokeStyle = '#ffe6a399'
+        c.lineWidth = 1
+        c.stroke()
+      } else if (spell?.range > 0) {
         ring(point, spell.range, '#44ffd510', elev(hro.i))
         c.strokeStyle = '#abffea99'
         c.lineWidth = 1
@@ -181,6 +198,12 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
           !(g.next[hover] >= 0) && playerRoute(g, g.towers, sectorEnd(g))[hover] < 0 ? '#ff604c77' : '#a3ffdd77',
         )
     }
+  }
+  if (selection?.kind === 'worker' && hro.active && !hro.respawn && hro.type === -1) {
+    ring(pointOf(hro), 0.62, '#ffda8333', elev(hro.i))
+    c.strokeStyle = '#ffe6a3'
+    c.lineWidth = 1.5
+    c.stroke()
   }
   const inspected = inspectedId != null ? g.units.find((u) => u.id === inspectedId && u.hp > 0) : null
   if (playingHero || inspected) {

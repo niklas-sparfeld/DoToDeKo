@@ -24,6 +24,7 @@ import { createRoom } from './room.js'
 import { createItemDrag } from './item-drag.js'
 import { createNoticeFeed } from './notice-feed.js'
 import { createCoach } from './coach.js'
+import { createSelection, reconcileSelection, workerSelection, noneSelection, towerSelection, SELECTION } from './selection.js'
 
 const assets = new URL(import.meta.url).searchParams.get('v')
 const $ = (id) => document.getElementById(id)
@@ -42,8 +43,13 @@ const app = {
   seat: undefined,
   type: 0,
   tool: null,
-  selected: [],
+  selection: createSelection(),
+  get selected() { return this.selection.towers },
   enemyId: null,
+  menu: null,
+  queueModifier: false,
+  marquee: null,
+  suspend: false,
   online: false,
   grid: true,
   pointer: null,
@@ -79,8 +85,12 @@ let cached, lastFrame, campMinimapAt = 0
 function resetView() {
   view.cancelGuide()
   app.keys.clear()
-  app.selected = []
+  app.selection = createSelection()
   app.enemyId = null
+  app.menu = null
+  app.queueModifier = false
+  app.marquee = null
+  app.suspend = false
   $('tooltip').hidden = true
   $('inspect').hidden = true
   $('enemyInfo').hidden = true
@@ -127,6 +137,7 @@ view.rotate(-Math.PI / 6, 50 * Math.PI / 180)
 view.z = Math.min(2.5, Math.max(1.35, innerWidth / 565))
 view.move(...view.center(START + Math.min(7, Math.floor(innerWidth / view.z / 74))))
 function clearRunState() {
+  cursor?.clearTransient('reset')
   resetView()
   resetMinimapView(app.miniView)
   defeat?.reset()
@@ -137,6 +148,7 @@ function clearRunState() {
   app.online = false
   app.type = 0
   app.tool = null
+  app.selection = noneSelection()
   $('paused').hidden = true
   overview?.hide()
   room?.close()
@@ -148,6 +160,14 @@ function clearRunState() {
   $('confineCursor').hidden = true
   $('objectives').hidden = true
   $('objectiveChecklist').hidden = true
+  $('viewControls').hidden = true
+  $('workerBar').hidden = true
+  $('workerCommands').hidden = true
+  $('towers').hidden = true
+  $('tools').hidden = true
+  $('actions').hidden = true
+  $('selection').hidden = true
+  $('journalButton').hidden = true
   intro?.close()
   coach?.reset()
   for (const id of ['deploy', 'journal', 'menu', 'roads']) {
@@ -173,6 +193,10 @@ function openRuns() {
 $('help').onclick = () => {
   app.keys.clear()
   help.showModal()
+}
+$('journalButton').onclick = () => {
+  if ($('openBook').hidden) return
+  $('openBook').click()
 }
 function openMenu() {
   if (!app.g) return
@@ -289,6 +313,9 @@ function journeyView() {
   }
 }
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+function builderCommandFocusSelection(selection) {
+  return selection?.kind === SELECTION.WORKER
+}
 function render(now) {
   const dt = Math.max(0, Math.min(50, now - previous))
   previous = now
@@ -334,7 +361,8 @@ function render(now) {
       pointer && overWorld && !drag && !modalOpen && !ended()
         ? view.tile(...view.world(pointer.clientX, pointer.clientY), g)
         : null
-    const queueHover = app.keys.has('a') || app.keys.has('shift') || !!pointer?.shiftKey
+    const queueHover = !app.hero && builderCommandFocusSelection(app.selection) &&
+      (app.keys.has('shift') || app.queueModifier || !!pointer?.shiftKey)
     if (!cached || cached.i !== i || cached.g !== g || cached.tool !== app.tool || cached.type !== app.type || cached.queueHover !== queueHover) {
       const next = app.tool === 'build' && i != null
         ? (queueHover ? planPreview(g, i, app.type, g.hero) : preview(g, i, app.type, g.hero))
@@ -348,9 +376,12 @@ function render(now) {
     const frame = [
       cached,
       hero && pointer && overWorld,
+      app.selection.kind,
       app.selected,
+      app.menu,
+      app.marquee,
       app.enemyId,
-      hero && app.grid,
+      app.grid,
       view.a,
       view.b,
       view.angle,
@@ -378,6 +409,8 @@ function render(now) {
         app.selected,
         app.enemyId,
         hero && pointer && overWorld ? view.world(pointer.clientX, pointer.clientY) : null,
+        app.selection,
+        app.marquee,
       )
       journal.position()
       if (mini.width !== 480 || mini.height !== 240) {
@@ -435,6 +468,7 @@ function handleSession() {
   cursor?.clearTransient('session')
   app.hero = centerOnJoin = false
   app.tool = null
+  app.selection = noneSelection()
 }
 function handleSnapshot(snapshot) {
   if (snapshot.run?.active === false) {
@@ -480,7 +514,10 @@ function handleSnapshot(snapshot) {
       }
       app.hero = false
       app.tool = null
-      if (mine?.type === 'ranger') app.selected = []
+      if (mine?.type === 'ranger') {
+        app.selection = noneSelection()
+        app.enemyId = null
+      }
       hud.update()
       if (journey) playJourneyIntro(snapshot.mode)
       return
@@ -488,13 +525,16 @@ function handleSnapshot(snapshot) {
   }
   const changed = !!previous?.camp !== !!snapshot.camp || previous?.camp?.winner != null || !previous || previous.seed !== snapshot.seed || previous.mode !== snapshot.mode || previous.area !== snapshot.area || previous.world !== snapshot.world || previous.frontier !== snapshot.frontier ||
     previous.hero.player !== mine?.player || previous.hero.type !== snapshot.hero.type || (ended() && snapshot.phase === 'plan')
-  if (previous && (previous.hero.player !== mine?.player || previous.hero.type !== snapshot.hero.type))
-    cursor?.clearTransient('role')
+  const roleChanged = !!previous && (previous.hero.player !== mine?.player || previous.hero.type !== snapshot.hero.type)
+  if (roleChanged) cursor?.clearTransient('role')
   app.hero = !!mine && mine.type !== -1
+  app.selection = reconcileSelection(app.selection, snapshot, app.seat)
+  if (mine?.type === -1 && (!previous || roleChanged || previous.hero.type !== -1))
+    app.selection = workerSelection(app.seat)
+  app.enemyId = app.selection.kind === SELECTION.INSPECT ? app.selection.inspectId : null
   if (changed || (!previous?.hero.respawn && mine?.respawn)) {
-    app.selected = []
-    app.enemyId = null
     app.tool = app.hero ? 'move' : null
+    app.menu = null
     centerOnJoin = !!mine && (!previous || previous.hero.player !== mine.player || previous.hero.type !== mine.type)
     if (mine && !mine.respawn) draft.close()
     else if (snapshot.phase !== 'lost' && !draft.open) draft.showModal()
@@ -505,15 +545,6 @@ function handleSnapshot(snapshot) {
   }
   if (snapshot.phase === 'lost') {
     draft.close()
-  }
-  if (app.selected.length) {
-    const byTile = new Map(snapshot.towers.map((t) => [t.i, t]))
-    app.selected = app.selected
-      .map((t) => {
-        const current = byTile.get(t.i)
-        return current?.type === t.type ? current : null
-      })
-      .filter(Boolean)
   }
   if (!previous) focus(sectorStart(snapshot, snapshot.depth) + (snapshot.gates && snapshot.depth === 5 ? 31 : 20), snapshot)
   if (snapshot.gates && previous && !previous.gates) {

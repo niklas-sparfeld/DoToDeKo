@@ -52,7 +52,7 @@ export const coachSteps = [
     applies: c => c.journey && c.frontier === 1 && !isBuilder(c.hero),
     complete: c => c.journey && c.frontier === 1 && isBuilder(c.hero),
     target: c => c.deployOpen ? '.deploy-group.crew .deploy-card' : '#role',
-    tip: 'Press H and choose Builder to place towers.',
+    tip: 'Open the deployment screen and choose Builder to place towers.',
   },
   {
     id: 'ravine-discovery',
@@ -69,8 +69,8 @@ export const coachSteps = [
     applies: c => c.journey && c.frontier === 1 && c.discovered >= 1 &&
       c.localTowers.length === 0 && c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 1 && c.discovered >= 1 && c.localTowers.length > 0,
-    target: '#towers',
-    tip: 'Choose a tower, then place it on grass beside a bend to cover more of the road.',
+    target: '#cmdBuild',
+    tip: 'Press B or Build, choose a tower, then place it on grass beside a bend to cover more of the road.',
   },
   {
     id: 'ravine-wave',
@@ -96,8 +96,8 @@ export const coachSteps = [
     applies: c => c.journey && c.frontier === 2 && c.discovered >= 2 &&
       c.localTowers.length === 0 && c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 2 && c.discovered >= 2 && c.localTowers.length > 0,
-    target: '#towers',
-    tip: 'Build a tower here. Each land has its own gold, and your old towers stay behind.',
+    target: '#cmdBuild',
+    tip: 'Press B or Build to place a tower here. Each land has its own gold, and your old towers stay behind.',
   },
   {
     id: 'forest-upgrade',
@@ -125,9 +125,9 @@ export const coachSteps = [
     applies: c => c.journey && c.frontier === 3 && c.discovered >= 3 &&
       c.localLevel < 2 && c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 3 && c.discovered >= 3 && c.localLevel >= 2,
-    target: c => c.selectedLocal ? '#upgrade' : c.localTowers.length === 0 ? '#towers' : null,
+    target: c => c.selectedLocal ? '#upgrade' : c.localTowers.length === 0 ? '#cmdBuild' : null,
     tip: c => !c.localTowers.length
-      ? 'Build a tower near a bend. You can now upgrade it to level III.'
+      ? 'Press B or Build to place a tower near a bend. You can now upgrade it to level III.'
       : c.selectedLocal ? 'Use Upgrade (Q) to reach level III.' : 'Select a tower here to upgrade it to level III.',
   },
   {
@@ -137,7 +137,7 @@ export const coachSteps = [
       c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 4 && c.discovered >= 4,
     target: discoveryTarget,
-    tip: 'Press J to meet the Wardens.',
+    tip: 'Open the journal from the Menu to meet the Wardens.',
   },
   {
     id: 'road-switch',
@@ -146,7 +146,7 @@ export const coachSteps = [
       !isHeroClass(c.hero) && c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 4 && c.discovered >= 4 && isHeroClass(c.hero),
     target: c => c.deployOpen ? '.deploy-group.warden' : '#role',
-    tip: 'Press H to switch to a Warden. Switch during planning to avoid a respawn delay.',
+    tip: 'Use the deployment button to switch to a Warden. Switch during planning to avoid a respawn delay.',
   },
   {
     id: 'road-controls',
@@ -157,7 +157,7 @@ export const coachSteps = [
       Array.isArray(c.hero?.cool) && c.hero.cool.some(n => n > 0),
     target: '#tools',
     ttl: 15000,
-    tip: 'Right-click to move or attack. Learn a skill with Ctrl+Q, then press Q and choose a target.',
+    tip: 'Right-click to move or attack. Press A or X then click to attack-move. Press S to stop. Learn a skill with Ctrl+Q, then press Q and choose a target.',
   },
   {
     id: 'camp-pick',
@@ -166,7 +166,7 @@ export const coachSteps = [
       !isRanger(c.hero) && c.phase !== 'lost',
     complete: c => c.journey && c.frontier === 5 && c.camp && isRanger(c.hero),
     target: c => c.deployOpen ? '.deploy-group.crew .deploy-card' : '#role',
-    tip: 'Press H and deploy as Rifleman to join the flag battle.',
+    tip: 'Use the deployment button and deploy as Rifleman to join the flag battle.',
   },
   {
     id: 'camp-controls',
@@ -359,7 +359,7 @@ export function createCoach(app, { toast = () => {} } = {}) {
     // Deployment and the journal already explain their actions. Accent the
     // real control so the cue scrolls with it and never covers the text.
     if (document.querySelector('dialog[open]') || app.guiding ||
-        (view.target === '#towers' && app.tool === 'build') ||
+        (view.target === '#cmdBuild' && app.menu === 'build') ||
         (view.target && !target?.getClientRects().length)) {
       const actionable = owner && !target.disabled && (owner.id !== 'journal' || target.textContent !== 'Close')
       hide(actionable ? target : null)

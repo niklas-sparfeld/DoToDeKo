@@ -269,7 +269,9 @@ test('group upgrades skip maxed towers and group sales refund each investment', 
   assert.equal(act(g, { kind: 'upgrade', selection: selection() }), undefined)
   assert.equal(g.gold, 6)
   assert.equal(act(g, { kind: 'sell', selection: selection() }), undefined)
-  assert.deepEqual(g, deployed(undefined, 6, g.seed))
+  const expected = deployed(undefined, 6, g.seed)
+  expected.towerSerial = g.towerSerial
+  assert.deepEqual(g, expected)
 })
 
 test('catalog growth and skill ranks drive leveled stats and damage', () => {

@@ -18,7 +18,7 @@ import {
 } from './world.js'
 import { isAct1, act1Battlefield, act1TowerActive, act1TeamUsage, act1HasSlot } from './act1.js'
 import { routeFor, refreshRaiderRoute, walkRoute, closestGround, displaceMarcher, stepLength } from './pathing.js'
-import { halt, revive, station } from './units.js'
+import { halt, clearOrders, revive, station } from './units.js'
 import { reap } from './rewards.js'
 import { addPing } from './ping.js'
 import {
@@ -53,7 +53,7 @@ function deploy(g, player, type) {
     h.hp = 0
   }
   if (type !== 'ranger' && wasRanger) clearPlayerRangerSkills(g, player)
-  h.orders = []
+  clearOrders(h)
   h.type = type
   if (type === 'ranger') {
     delete h.inventory
@@ -239,14 +239,14 @@ function manage(g, kind, i, selection) {
 function travelToGate(g, offset) {
   const tile = sectorStart(g, 5) + W + offset * g.width
   for (const p of g.party) {
-    p.orders = []
+    clearOrders(p)
     Object.assign(p, station(tile, g.width))
   }
 }
 
 export function act(
   g,
-  { kind, mode, area, world, map, input, i, selection, type = 0, a, b, id, slot = 0, to, target, queue = false, nearest = false, paused, self: selfCast = false, yaw, pitch },
+  { kind, mode, area, world, map, input, i, selection, type = 0, a, b, id, slot = 0, to, target, queue = false, nearest = false, paused, self: selfCast = false, yaw, pitch, approach: approachCast = false, suspended, ticks },
   _role,
   player,
 ) {
@@ -356,10 +356,62 @@ export function act(
   }
   if (h.respawn) return 'Deploy first'
   if (kind === 'redeploy' && (g.phase === 'play' || g.phase === 'plan')) {
-    h.orders = []
-    halt(h)
+    clearOrders(h)
     h.hp = 0
     h.respawn = -1
+    return
+  }
+  if (kind === 'stop') {
+    clearOrders(h)
+    return
+  }
+  if (kind === 'hold') {
+    clearOrders(h)
+    h.hold = true
+    return
+  }
+  if (kind === 'suspend') {
+    if (!isNamedHero(h)) return 'Heroes only'
+    if (suspended === false) {
+      h.suspendTicks = 0
+      return
+    }
+    const hold = Math.max(1, Math.min(40, Number.isInteger(ticks) ? ticks : 20))
+    h.suspendTicks = Math.max(h.suspendTicks ?? 0, hold)
+    return
+  }
+  if (kind === 'patrol' || kind === 'attackMove') {
+    if (kind === 'attackMove' && g.phase !== 'play') return 'Hero unavailable'
+    let pointA = a, pointB = b, tile = i
+    const canApproach = nearest === true
+    const outsidePoint = canApproach && tile === null && Number.isFinite(pointA) && Number.isFinite(pointB)
+    if (!outsidePoint && !fieldTile(g, tile)) return 'Invalid action'
+    if (pointA === undefined && pointB === undefined) {
+      pointA = x(tile, g.width)
+      pointB = y(tile, g.width)
+    }
+    if (!Number.isFinite(pointA) || !Number.isFinite(pointB) || worldCell(g, pointA, pointB) !== tile)
+      return 'Invalid point'
+    const paths = walkRoute(g)
+    if (outsidePoint || paths[tile] < 0 || !reachablePoint(g, paths, pointA, pointB)) {
+      if (!canApproach) return kind === 'patrol' ? 'Choose open ground' : 'Choose open ground'
+      ;[pointA, pointB] = closestGround(paths, h, pointA, pointB, g)
+      tile = fieldCell(pointA, pointB, g.width)
+    }
+    if (kind === 'attackMove' && queue && busy(h)) {
+      return enqueue(h, { kind, i: tile, a: pointA, b: pointB, nearest: canApproach })
+    }
+    if (kind === 'patrol' && queue && busy(h)) {
+      return enqueue(h, { kind, i: tile, a: pointA, b: pointB, nearest: canApproach })
+    }
+    const from = [h.a, h.b]
+    clearOrders(h)
+    if (kind === 'attackMove') {
+      h.attackMove = { i: tile, a: pointA, b: pointB, nearest: canApproach }
+    } else {
+      h.patrol = { from, to: [pointA, pointB], heading: 'to' }
+    }
+    h.destination = [pointA, pointB]
     return
   }
   if (kind === 'repair' && h.type === -1) {
@@ -388,8 +440,7 @@ export function act(
     if (error) return error
     if (h.type === -1 && g.units.find(u => u.id === id)?.task === 'pin') return 'A hero must break the pin'
     if (queue && busy(h)) return enqueue(h, { kind, id })
-    h.orders = []
-    halt(h)
+    clearOrders(h)
     h.target = id
     return
   }
@@ -411,8 +462,7 @@ export function act(
         i = fieldCell(a, b, g.width)
       }
       if (queue && busy(h)) return enqueue(h, { kind, i, a, b, nearest: approach })
-      h.orders = []
-      halt(h)
+      clearOrders(h)
       h.destination = [a, b]
       return
     }
@@ -430,6 +480,10 @@ export function act(
       if (g.paused) return enqueue(h, { kind, i, a, b, slot, self: selfCast })
       if (queue && (busy(h) || castOutOfRange(h, slot, target, selfCast, g.width)))
         return enqueue(h, { kind, i, a, b, slot, self: selfCast })
+      if (approachCast && castOutOfRange(h, slot, target, selfCast, g.width)) {
+        clearOrders(h)
+        return enqueue(h, { kind, i, a, b, slot, self: selfCast })
+      }
       return castSkill(g, h, slot, target, selfCast)
     }
     return 'Action unavailable'
@@ -442,8 +496,7 @@ export function act(
   }
   const next = preview(g, i, type, h)
   if (typeof next === 'string') return next
-  halt(h)
-  h.orders = []
+  clearOrders(h)
   if (!near(h, x(i, g.width), y(i, g.width), rules.wave.buildRange, g.width))
     return enqueue(h, { kind, i, type })
   placeTower(g, h, i, type, next)
@@ -515,8 +568,7 @@ function manageInventory(g, h, kind, { slot, to, id, i, a, b }) {
     if (worldCell(g, a, b) !== tile) return 'Invalid point'
     if (!(walkRoute(g)[tile] >= 0)) return 'Choose open ground'
     if (Math.hypot(h.a - a, h.b - b) <= DROP_RANGE) return dropItemAt(g, h, slot, a, b)
-    halt(h)
-    h.orders = []
+    clearOrders(h)
     enqueue(h, { kind: 'drop', slot, i: tile, a, b })
     return
   }
@@ -700,6 +752,7 @@ export function placeTower(g, h, i, type, next) {
   const special = specialAt(g, i)
   const health = rules.wave.towerHealth
   const tower = {
+    id: (g.towerSerial = (g.towerSerial ?? 0) + 1),
     i, type, hp: health, max: health, level: 0, spent, ready: g.tick,
     rangeBonus: special?.range ?? 0,
   }
