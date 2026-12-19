@@ -128,6 +128,7 @@ export function createNet(app, handlers, version, nickname = () => '') {
         body: JSON.stringify({ kind, i, token, ...data }),
       })
       if (!response.ok) handlers.toast(await response.text())
+      else if (data.receipt) return await response.json()
     } catch {
       handlers.toast('Connection interrupted')
     }

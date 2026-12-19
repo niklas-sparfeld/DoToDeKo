@@ -27,7 +27,7 @@ import { createCoach } from './coach.js'
 import { createSelection, reconcileSelection, workerSelection, noneSelection, towerSelection, SELECTION } from './selection.js'
 import { BLUEPRINT, WORKER, isBlueprintType, isBuilderType } from './builders.js'
 import { createBlueprintLocalState, resetBlueprintLocal } from './blueprint.js'
-import { blueprintPreviewFor } from './blueprint-ui.js'
+import { blueprintPreviewFor, extendStroke } from './blueprint-ui.js'
 
 const assets = new URL(import.meta.url).searchParams.get('v')
 const $ = (id) => document.getElementById(id)
@@ -90,7 +90,7 @@ function fit() {
   view.focus((app.g.width - 1) / 2, (H - 1) / 2)
   view.zoom(view.fitScale())
 }
-let cached, lastFrame, campMinimapAt = 0
+let cached, blueprintCache, lastFrame, campMinimapAt = 0
 function resetView() {
   view.cancelGuide()
   app.keys.clear()
@@ -449,33 +449,29 @@ function render(now) {
     const pointerTile = pointer && overWorld && !modalOpen && !buildingsOpen && !ended()
       ? view.tile(...view.world(pointer.clientX, pointer.clientY), g)
       : null
-    const i = pointerTile && !drag ? pointerTile : null
+    const i = drag ? null : pointerTile
     const queueHeld = app.keys.has('queue') || (cursor?.queueKeyIsShift?.() && !!pointer?.shiftKey)
     const queueHover = !app.hero && builderCommandFocusSelection(app.selection) &&
       (queueHeld || app.queueModifier)
     let blueprintPreview = null
     if (isBlueprintType(g.hero?.type) && !ended() && !buildingsOpen && app.blueprint) {
-      const hand = app.blueprint.hand
-      const drag = app.blueprint.drag
-      if (drag?.kind === 'blueprint-paint' && pointerTile != null) drag.endI = pointerTile
-      if (drag?.kind === 'blueprint-layout' && pointerTile != null) drag.anchorI = pointerTile
-      const previewKey = [
-        app.blueprint.copyBox, app.blueprint.walk, pointerTile,
-        hand ? hand.kind + ':' + (hand.type ?? JSON.stringify(hand.pattern?.cells ?? [])) : '',
-        drag ? drag.kind + ':' + (drag.startI ?? '') + ':' + (drag.endI ?? '') + ':' + (drag.anchorI ?? '') : '',
-        g.towers.map(t => t.i + ':' + t.type).join(','),
-        (g.blueprintJobs ?? []).map(j => j.id + ':' + j.i + ':' + j.type).join(','),
-        g.gold, g.epoch, g.frontier, g.depth,
-      ].join('|')
-      if (app.blueprint.previewKey !== previewKey) {
-        app.blueprint.previewKey = previewKey
-        app.blueprint.preview = blueprintPreviewFor(g, app.blueprint, pointerTile)
-        hud?.updateBlueprintPreview?.(app.blueprint.preview)
+      const state = app.blueprint
+      const { hand, drag, copyBox, walk } = state
+      const tile = app.tool === 'ping' ? null : pointerTile
+      extendStroke(drag, tile, g.width)
+      const size = drag?.tiles?.size
+      // Snapshots also change moving destinations and teammates' queued plans.
+      if (blueprintCache?.g !== g || blueprintCache.hand !== hand || blueprintCache.drag !== drag ||
+          blueprintCache.size !== size || blueprintCache.tile !== tile || blueprintCache.walk !== walk ||
+          blueprintCache.copyBox !== copyBox || blueprintCache.preview !== state.preview) {
+        state.preview = tile == null ? null : blueprintPreviewFor(g, state, tile)
+        blueprintCache = { g, hand, drag, size, tile, walk, copyBox, preview: state.preview }
+        hud?.updateBlueprintPreview?.(state.preview)
       }
-      blueprintPreview = app.blueprint.preview
-    } else if (app.blueprint?.preview != null) {
+      blueprintPreview = state.preview
+    } else if (blueprintCache) {
+      blueprintCache = null
       app.blueprint.preview = null
-      app.blueprint.previewKey = ''
       hud?.updateBlueprintPreview?.(null)
     }
     if (!cached || cached.i !== i || cached.g !== g || cached.tool !== app.tool || cached.type !== app.type || cached.queueHover !== queueHover) {

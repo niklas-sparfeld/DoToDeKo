@@ -198,6 +198,7 @@ test('blueprint dispatch starts all funded clear cells together, waits otherwise
     id: 999, type: 'raider', i: ROW6[2], to: ROW6[2], a: x(ROW6[2], occupied.width), b: y(ROW6[2], occupied.width),
     hp: 100, max: 100, attack: 1, pause: 1e9, task: 'escort',
   })
+  assert.equal(evaluateBlueprint(occupied, occupied.party[0], cells).cells[2].state, 'waiting')
   const accepted = act(occupied, { kind: 'blueprint', requestId: 'cross', epoch: occupied.epoch, land: occupied.depth, cells })
   assert.equal(accepted, undefined, 'a moving raider leaves a waiting ghost instead of rejecting the stamp')
   step(occupied)
@@ -267,7 +268,7 @@ test('blueprint UI exposes the Buildings menu, quickbar, clipboard and live cont
   assert.match(draft, /BUILDING|Buildings|Blueprint/)
 })
 
-test('blueprint pointer controls stamp, paint, copy, paste, transform, undo and walk', t => {
+test('blueprint pointer controls stamp, paint, copy, paste, transform, undo and walk', async t => {
   const { app, calls, click, press, move, window, map, pointer } = controls(t, { blueprint: true })
   // E opens the menu with no towers/ghosts/history, quickbar equips directly.
   press('e')
@@ -335,6 +336,7 @@ test('blueprint pointer controls stamp, paint, copy, paste, transform, undo and 
   const stampCall = calls.at(-1)
   assert.equal(stampCall[0], 'blueprint')
   press('z', true)
+  await new Promise(resolve => setImmediate(resolve))
   assert.equal(calls.at(-1)[2].action, 'cancel')
   assert.equal(calls.at(-1)[2].requestId, stampCall[2].requestId)
   press('z', true, true)
@@ -355,4 +357,69 @@ test('blueprint pointer controls stamp, paint, copy, paste, transform, undo and 
   assert.equal(app.blueprint.walk, false)
   press('h')
   assert.equal(calls.at(-1)[0], 'move')
+})
+
+test('Blueprint keeps turns, deduplicates backtracking and cancels HUD releases', t => {
+  const { app, calls, press, map, pointer, window } = controls(t, { blueprint: true })
+  press('e')
+  press('1')
+  assert.equal(app.menu, null)
+  const at = (col, row) => pointer(20 * col, { clientY: 20 * row })
+  map.onpointerdown(at(6, 1))
+  map.onpointermove(at(8, 1))
+  map.onpointermove(at(7, 1))
+  map.onpointermove(at(7, 3))
+  assert.equal(calls.length, 0)
+  map.onpointerup(at(7, 3))
+  assert.deepEqual(calls[0][2].cells, cellsOf([37, 38, 39, 69, 100]))
+  map.onpointerdown(at(9, 1))
+  map.onpointerup(at(90, 1))
+  map.onpointerdown(at(9, 1))
+  document.elementFromPoint = () => document.getElementById('blueprintCopy')
+  map.onpointerup(at(9, 1))
+  assert.equal(calls.length, 1)
+  window.dispatchEvent(new Event('blur'))
+  assert.ok(app.blueprint.undo)
+  app.blueprintActions.clear()
+  assert.equal(app.blueprint.hand, null)
+})
+
+test('Blueprint undo and redo only use ghosts canceled by the server', async t => {
+  const { app, calls, press, map, pointer, click } = controls(t, { blueprint: true })
+  press('1')
+  map.onpointerdown(pointer(80, { clientY: 20 }))
+  map.onpointerup(pointer(120, { clientY: 20 }))
+  click(80, { clientY: 20, button: 2 })
+  app.g.gold = 10
+  step(app.g)
+  assert.deepEqual(app.g.blueprintJobs.map(job => job.i), [37])
+  await app.blueprintActions.undo()
+  assert.deepEqual(app.blueprint.redo.cells, cellsOf([37]))
+  press('z', true, true)
+  assert.deepEqual(calls.at(-1)[2].cells, cellsOf([37]))
+  click(120, { clientY: 20, button: 2 })
+  await app.blueprintActions.undo()
+  assert.equal(app.blueprint.redo, null)
+})
+
+test('Blueprint retry IDs are scoped to seats and Worker build cannot bypass batch validation', () => {
+  const g = blueprintGame()
+  g.party.push({ ...g.party[0], player: 2 })
+  for (const seat of [1, 2]) {
+    const cells = cellsOf([ROW6[seat]])
+    const receipt = {}
+    assert.equal(rawAct(g, { kind: 'blueprint', cells, requestId: 'one' }, undefined, seat, receipt), undefined)
+    assert.deepEqual(receipt.cells, cells)
+  }
+  assert.equal(act(g, { kind: 'build', i: ROW6[0], type: 0 }), 'Use the blueprint tool')
+})
+
+test('Blueprint preview accounts for earlier jobs without mutating their state', () => {
+  const g = blueprintGame()
+  g.gold = 10
+  act(g, { kind: 'blueprint', requestId: 'earlier', cells: cellsOf([ROW6[3]]) })
+  const before = structuredClone(g.blueprintJobs)
+  const result = evaluateBlueprint(g, g.party[0], cellsOf([ROW6[0]]))
+  assert.equal(result.cells[0].state, 'waiting')
+  assert.deepEqual(g.blueprintJobs, before)
 })

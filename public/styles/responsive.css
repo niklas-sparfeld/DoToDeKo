@@ -428,3 +428,29 @@ dialog { max-height: min(92dvh, calc(var(--app-height, 100dvh) - 12px)); }
   (hover: hover) and (pointer: fine) and (max-height: 490px) {
   :root { --edge: 10px; }
 }
+
+/* Reserve both side panels before sizing the wave text and start button. */
+@media (min-width: 651px) {
+  header {
+    grid-template-columns: fit-content(22%) minmax(0, 1fr) max-content;
+  }
+  header .wave { min-width: 0; max-width: 100%; }
+  header .wave > div { min-width: 0; }
+  #count {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}
+@media (min-width: 651px) and (max-width: 1350px) {
+  header .stats { gap: 5px; padding: 5px; }
+  header .wave { gap: 8px; padding: 4px 10px; }
+  #startWave { padding: 6px 8px; font-size: 14px; }
+}
+@media (min-width: 651px) and (max-width: 1199px) {
+  header { grid-template-columns: minmax(0, 1fr) auto; gap: 5px; }
+  header .wave { grid-column: 1 / -1; grid-row: 2; min-height: 0; padding: 4px 10px; }
+  header .resources, header .stats { min-height: 50px; }
+  :root { --hud-top: calc(132px + var(--safe-top)); }
+}

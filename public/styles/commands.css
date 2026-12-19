@@ -476,9 +476,13 @@ dialog::backdrop {
 }
 
 /* Blueprint Builder tools, quickbar and Buildings menu. */
+.commands:has(#blueprintCommands:not([hidden])) {
+  width: min(386px, 55vw);
+}
+.commands:has(#blueprintCommands:not([hidden])) #actions kbd { display: none; }
 #blueprintCommands {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
   align-items: center;
   gap: 4px;
   margin-bottom: 6px;
@@ -488,8 +492,9 @@ dialog::backdrop {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 30px;
-  padding: 4px 7px;
+  min-height: 34px;
+  justify-content: center;
+  padding: 4px 2px;
   color: #d8f6ff;
   font: 700 10px system-ui;
   background: radial-gradient(ellipse at 50% 70%, #2b4c59, #102029 78%);
@@ -545,7 +550,7 @@ dialog::backdrop {
 }
 #blueprintStatus {
   margin: 0 0 6px;
-  max-width: 250px;
+  min-height: 2.7em;
   color: #c9e9f1;
   font: 600 10px/1.35 system-ui;
 }
@@ -554,7 +559,7 @@ dialog::backdrop {
   position: relative;
   margin-bottom: 6px;
   padding: 9px;
-  width: min(322px, calc(100vw - 24px));
+  width: 100%;
   pointer-events: auto;
 }
 .buildings-head {
@@ -587,3 +592,17 @@ dialog::backdrop {
 .buildings-grid button kbd { position: static; font-size: 9px; color: #b9e7f3; }
 .buildings-grid button[aria-pressed='true'] { border-color: #9ff1ff; background: #17323d; }
 .buildings-grid .empty { color: #9fb3aa; font: 600 10px/1.35 system-ui; grid-column: 1 / -1; }
+
+@media (max-width: 720px) {
+  body:has(#blueprintCommands:not([hidden])) .overview { width: 39vw; }
+  body:has(#blueprintCommands:not([hidden])) .overview :is(#mini, #route) { max-width: 100%; }
+  #blueprintCommands {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  #blueprintCommands button kbd { display: none; }
+  #blueprintBuildings, #blueprintClear { grid-column: span 2; }
+  #blueprintQuickbar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .buildings-grid { grid-template-columns: 1fr; }
+  .buildings-head { flex-wrap: wrap; }
+  #buildingsEconomy { order: 1; flex-basis: 100%; }
+}

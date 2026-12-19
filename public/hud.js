@@ -12,7 +12,7 @@ import { enemyInfo, renderEnemyInfo } from './enemyInfo.js'
 import { skillIcons, towerIcons, itemIcons, skillIconKey, itemIconKey, svgWrap } from './icons.js'
 import { renderStats, renderTip, statGrid, statChip } from './statView.js'
 import { basicStatPages, normalizeBasicStatPage } from './hero-stats.js'
-import { towerTotals } from './actions.js'
+import { plannedBuilds, towerTotals } from './actions.js'
 import { buildingCap, builtBuilds } from './state.js'
 import { isAct1, act1Battlefield, act1TeamUsage, act1OldTower } from './act1.js'
 import { modeNames, areas } from './draft.js'
@@ -37,6 +37,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   const touchUi = () => matchMedia('(hover: none), (pointer: coarse)').matches
   const objectiveHud = createObjectiveHud(app)
   $('ping').onclick = () => togglePing?.()
+  $('blueprintClear').onclick = () => app.blueprintActions?.clear()
   $('blueprintBuildings').onclick = () => app.blueprintActions?.toggleMenu()
   $('blueprintWalk').onclick = () => app.blueprintActions?.walk()
   $('blueprintCopy').onclick = () => app.blueprintActions?.copy()
@@ -604,6 +605,11 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (g.light && !ended()) lightHud(g, start, $('phase'), $('count'), $('threats'))
   }
 
+  function personalSlotsUsed(g, h) {
+    const queued = isBlueprintType(h.type) ? plannedBuilds(g).filter(p => p.player === h.player).length : 0
+    return builtBuilds(g, h.player) + queued
+  }
+
   function refreshBuilds(g) {
     const box = $('builds')
     if (!box) return
@@ -622,7 +628,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     }
     const h = g.hero
     const maxBuildings = buildingCap(g, h.player)
-    const built = builtBuilds(g, h.player)
+    const built = personalSlotsUsed(g, h)
     const count = built + '/' + maxBuildings
     const title = 'Personal share of the party building budget · ' + count +
       ' used · party slots are split evenly as worlds are revealed · selling returns the slot to its owner'
@@ -706,15 +712,15 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const limit = Math.min(towerLimit(g), rules.towers.length)
     const usage = isAct1(g) ? act1TeamUsage(g) : null
     const cap = buildingCap(g, h.player)
-    const free = usage ? usage.free : Math.max(0, cap - builtBuilds(g, h.player))
+    const free = usage ? usage.free : Math.max(0, cap - personalSlotsUsed(g, h))
     const economy = 'Gold ' + g.gold + ' · ' + free + '/' + (usage ? usage.cap : cap) + ' slots free'
     $('buildingsEconomy').textContent = economy
     const objective = $('buildingsObjective')
     objective.hidden = limit > 0 && free > 0
     if (!limit) objective.textContent = 'Investigate the outpost to recover building plans.'
-    else if (free <= 0) objective.textContent = 'Every building slot is in use. Sell or finish a tower before placing more.'
+    else if (free <= 0) objective.textContent = 'Every building slot is in use. Cancel a ghost or sell a tower to free a slot.'
     const hand = app.blueprint?.hand
-    const key = JSON.stringify([limit, rules.towers, hand?.kind, hand?.type, economy])
+    const key = JSON.stringify([limit, rules.towers, hand?.kind, hand?.type])
     if (blueprintMenuKey === key) return
     blueprintMenuKey = key
     const grid = $('buildingsGrid')
@@ -762,6 +768,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   }
 
   function blueprintHandText() {
+    if (app.blueprint?.walk) return 'Walk · choose a destination'
+    if (app.blueprint?.copyBox) return app.blueprint.copyStart
+      ? 'Copy · tap the opposite corner' : 'Copy · drag a box or tap two corners'
     const hand = app.blueprint?.hand
     if (!hand) return 'Empty hand · Q picks a tower type under the cursor'
     if (hand.kind === 'type') return (rules.towers[hand.type]?.name ?? 'Tower') + ' · click or drag to paint'
@@ -778,7 +787,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       return
     }
     const key = JSON.stringify([preview?.error ?? '', preview?.cells?.map(c => [c.i, c.type, c.state]) ?? [],
-      preview?.cost ?? 0, preview?.slots ?? 0, g.gold, app.blueprint?.hand])
+      preview?.cost ?? 0, preview?.slots ?? 0, g.gold, app.blueprint?.hand, blueprintHandText()])
     if (key === blueprintPreviewKey) return
     blueprintPreviewKey = key
     host.hidden = false
@@ -889,6 +898,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       button.setAttribute('aria-label', title)
     }
     setBlueprintKey('blueprintBuildings', 'menu', 'E', 'Open the building menu')
+    setBlueprintKey('blueprintClear', 'pick', 'Q', 'Clear hand')
     setBlueprintKey('blueprintWalk', 'walk', 'W', 'Walk tool: click the ground to move your blueprint builder')
     setBlueprintKey('blueprintCopy', 'copy', 'C', 'Copy a boxed layout', 'Ctrl+')
     setBlueprintKey('blueprintPaste', 'paste', 'V', 'Recall the latest copied layout', 'Ctrl+')
@@ -989,7 +999,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       const capped = placed.every(t => !rules.towers[t.type].levels[t.level + 1])
       const price = locked ? '' : cost ? cost + 'g' : capped ? 'Max' : 'Locked'
       $('price').textContent = price
-      $('upgrade').setAttribute('aria-label', 'Upgrade (Q) · ' + price)
+      $('upgrade').setAttribute('aria-label', (blueprint ? 'Upgrade' : 'Upgrade (Q)') + ' · ' + price)
+      $('sell').setAttribute('aria-label', blueprint ? 'Sell' : 'Sell (R)')
       $('sell').disabled = locked || fixed || !online
       $('refund').textContent = locked ? '' : '+' + sale + 'g'
       renderTowerInfo($('towerInfo'), towerInfo(g, displayed.length ? displayed : placed), towerIcons)
@@ -1024,6 +1035,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       button.classList.toggle('active', active)
       button.setAttribute('aria-pressed', String(active))
     }
+    $('blueprintClear').disabled = app.menu === 'buildings' ||
+      !(app.blueprint?.hand || app.blueprint?.walk || app.blueprint?.copyBox)
     const undoButton = $('blueprintUndo')
     if (undoButton) undoButton.disabled = !app.blueprint?.undo
     const redoButton = $('blueprintRedo')

@@ -1,6 +1,6 @@
 import { evaluateBlueprint, planPreview, plannedBuilds, preview } from './actions.js'
 import { ruinFootprint, towerLimit } from './expedition.js'
-import { globalTile, worldCell, sectorStart, sectorEnd, position, x, y, H } from './world.js'
+import { globalTile, worldCell, sectorStart, sectorEnd, elevationAt, position, x, y, H } from './world.js'
 import { isHidden } from './explore.js'
 import { skill, rules } from './config.js'
 import { pickEnemy, localMinimapTransform, minimapFocus, resetMinimapView } from './camera.js'
@@ -32,10 +32,10 @@ import { basicStatPages, nextBasicStatPage, normalizeBasicStatPage } from './her
 import { hasKeyboardFocus, isEditableTarget } from './keyboard.js'
 import { WORKER, isBlueprintType, isBuilderType } from './builders.js'
 import {
-  MAX_BLUEPRINT_CELLS, addPatternHistory, createBlueprintLocalState, cyclePatternHistory, lineStrokeCells,
-  mirrorPattern, patternCellsAt, patternFromCells, resetBlueprintGesture, resetBlueprintLocal, rotatePattern,
+  MAX_BLUEPRINT_CELLS, addPatternHistory, createBlueprintLocalState, cyclePatternHistory,
+  mirrorPattern, patternCellsAt, patternFromCells, resetBlueprintLocal, rotatePattern,
 } from './blueprint.js'
-import { blueprintPreviewFor } from './blueprint-ui.js'
+import { blueprintCellsFor, extendStroke } from './blueprint-ui.js'
 
 // Keyboard, pointer and minimap controls. Every action goes through the same
 // server-validated `send` path as the HUD buttons.
@@ -209,7 +209,7 @@ export function createInput(app, api) {
       const scoped = selection.towers.filter(tower => type == null || tower.type === type)
       const list = scoped.length ? scoped : selection.towers
       const u = list.reduce((sum, tower) => sum + x(tower.i, g.width), 0) / list.length
-      const v = list.reduce((sum, tower) => sum + y(tower.i, g.width), 0) / list.length
+      const v = list.reduce((sum, tower) => sum + y(tower.i, g.width), elevationAt(g, tower.i)) / list.length
       view.focus(u, v)
       return
     }
@@ -352,31 +352,13 @@ export function createInput(app, api) {
     return worldCell(g, ...point)
   }
 
-  function refreshBlueprintPreview() {
-    const state = app.blueprint
-    if (!state || !blueprintActive()) {
-      if (state) state.preview = null
-      return null
-    }
-    state.preview = blueprintPreviewFor(app.g, state, blueprintHoverTile())
-    return state.preview
-  }
-
-  function cancelBlueprintGesture() {
-    const state = app.blueprint
-    if (!state) return
-    if (app.drag && String(app.drag.kind ?? '').startsWith('blueprint-')) app.drag = null
-    resetBlueprintGesture(state)
-    app.marquee = null
-  }
-
   function cancelBlueprintDrag() {
     const state = app.blueprint
     if (state?.drag) {
       if (app.drag === state.drag) app.drag = null
       state.drag = null
     }
-    if (state) state.preview = null
+    if (state) state.preview = state.copyStart = null
     app.marquee = null
   }
 
@@ -450,7 +432,7 @@ export function createInput(app, api) {
     }
     const g = app.g
     const tile = blueprintHoverTile()
-    if (tile == null) return
+    if (tile == null || isHidden(g, tile)) return
     const tower = g.towers.find(t => t.i === tile && !t.fixed)
     const plan = plannedBuilds(g).find(p => p.i === tile)
     const type = tower?.type ?? plan?.type
@@ -491,7 +473,7 @@ export function createInput(app, api) {
   }
 
   function browseBlueprintHistory(delta) {
-    if (!blueprintActive() || ended() || app.menu === 'buildings') return false
+    if (!blueprintActive() || ended() || app.menu === 'buildings' || app.tool === 'ping') return false
     const state = app.blueprint
     if (!state.history.length) return false
     if (state.history.length === 1) {
@@ -545,7 +527,7 @@ export function createInput(app, api) {
     ].join('-')
   }
 
-  function commitBlueprintCells(cells, { fromRedo = false } = {}) {
+  function commitBlueprintCells(cells) {
     const g = app.g
     if (!g || !blueprintActive() || ended()) return null
     if (!app.online) return null
@@ -569,60 +551,58 @@ export function createInput(app, api) {
       action: 'place', requestId, epoch: g.epoch, land: activeLand(g),
       cells: cells.map(({ i, type }) => ({ i, type })),
     }
-    send('blueprint', null, payload)
-    state.undo = {
-      requestId,
-      cells: result.newCells.map(({ i, type }) => ({ i, type })),
-    }
-    if (!fromRedo) state.redo = null
+    const previous = state.undo, redo = state.redo
+    const record = { requestId }
+    state.undo = record
+    state.redo = null
+    // Requests can resolve out of order. Restore only a confirmed predecessor.
+    const sent = send('blueprint', null, { ...payload, receipt: true })
+    record.ready = Promise.all([previous?.ready, sent]).then(([prior, reply]) => {
+      if (reply?.cells.length) {
+        record.cells = reply.cells
+        return record
+      }
+      if (state.undo === record) {
+        state.undo = prior ?? null
+        state.redo = redo
+        update()
+      }
+      return prior
+    })
     state.preview = result
     update()
     return result
   }
 
-  function undoBlueprint() {
-    if (!blueprintActive() || ended()) return
-    const state = app.blueprint, g = app.g
-    if (!state.undo) return toast('Nothing to undo')
-    const record = state.undo
-    const live = (g.blueprintJobs ?? []).filter(job => job && job.player === app.seat &&
-      (job.request === record.requestId || (Array.isArray(record.ids) && record.ids.includes(job.id))))
-    const ids = live.map(job => job.id)
-    const towerTiles = new Set((g.towers ?? []).map(tower => tower.i))
-    const canceled = live.length
-      ? live.map(job => ({ i: job.i, type: job.type }))
-      : record.cells.filter(cell => !towerTiles.has(cell.i)).map(cell => ({ ...cell }))
-    if (app.online && (ids.length || canceled.length)) {
-      send('blueprint', null, {
-        action: 'cancel', ids, requestId: record.requestId,
-      })
-    }
-    if (live.length) {
-      const removed = new Set(live)
-      g.blueprintJobs = (g.blueprintJobs ?? []).filter(job => !removed.has(job))
-    }
-    const total = record.cells.length
-    const unstarted = canceled.length
-    const started = Math.max(0, total - unstarted)
-    state.redo = unstarted ? { cells: canceled } : null
+  async function undoBlueprint() {
+    if (!blueprintActive() || ended() || !app.online) return
+    const state = app.blueprint, record = state.undo
+    if (!record) return toast('Nothing to undo')
+    if (record.canceling) return
+    record.canceling = true
+    await record.ready
+    if (state.undo !== record) { record.canceling = false; return }
+    const reply = await send('blueprint', null, {
+      action: 'cancel', requestId: record.requestId, receipt: true,
+    })
+    record.canceling = false
+    if (!reply || state.undo !== record) return
+    // A tick, manual removal or teammate action can intervene before cancellation.
+    const canceled = reply.cells
+    const started = record.cells.filter(cell => app.g.towers.some(t =>
+      t.i === cell.i && t.type === cell.type && t.owner === app.seat)).length
+    state.redo = canceled.length ? { cells: canceled } : null
     state.undo = null
     state.preview = null
     update()
-    toast(unstarted
-      ? 'Canceled ' + unstarted + ' unstarted ghost' + (unstarted === 1 ? '' : 's') +
-        ' · ' + started + ' started left intact'
-      : 'No unstarted ghosts to cancel')
+    toast('Canceled ' + canceled.length + ' unstarted · ' + started + ' started left intact')
   }
 
   function redoBlueprint() {
     if (!blueprintActive() || ended()) return
-    const state = app.blueprint
-    if (!state.redo?.cells?.length) return toast('Nothing to redo')
-    const cells = state.redo.cells.map(cell => ({ ...cell }))
-    const result = commitBlueprintCells(cells, { fromRedo: true })
-    if (!result) return
-    state.redo = null
-    update()
+    const cells = app.blueprint.redo?.cells
+    if (!cells?.length) return toast('Nothing to redo')
+    commitBlueprintCells(cells)
   }
 
   function collectBlueprintBox(box) {
@@ -632,12 +612,12 @@ export function createInput(app, api) {
     const visible = (tile, point) => !isHidden(g, tile) && pointInBox(point, box, 6)
     for (const tower of g.towers) {
       if (tower.fixed) continue
-      const point = screenPoint(view, x(tower.i, g.width), y(tower.i, g.width), 0)
+      const point = screenPoint(view, x(tower.i, g.width), y(tower.i, g.width), elevationAt(g, tower.i))
       if (visible(tower.i, point)) found.set(tower.i, { i: tower.i, type: tower.type })
     }
     for (const plan of plannedBuilds(g)) {
       if (found.has(plan.i)) continue
-      const point = screenPoint(view, x(plan.i, g.width), y(plan.i, g.width), 0)
+      const point = screenPoint(view, x(plan.i, g.width), y(plan.i, g.width), elevationAt(g, plan.i))
       if (visible(plan.i, point)) found.set(plan.i, { i: plan.i, type: plan.type })
     }
     return [...found.values()]
@@ -687,7 +667,6 @@ export function createInput(app, api) {
     const g = app.g
     if (!g || !blueprintActive() || ended() || !app.online) return
     const tile = blueprintTileAt(e.clientX, e.clientY)
-    if (tile.i == null) return toast('Choose open ground')
     send('move', tile.i, { a: tile.point[0], b: tile.point[1], nearest: true, queue: false })
     markLocalOrder('move', tile.point)
     app.blueprint.walk = false
@@ -696,7 +675,7 @@ export function createInput(app, api) {
   }
 
   function startBlueprintPointer(e, g) {
-    if (!blueprintActive() || ended() || app.menu === 'buildings') return false
+    if (!blueprintActive() || ended() || app.menu === 'buildings' || app.tool === 'ping') return false
     const state = app.blueprint
     if (state.copyBox) {
       capturePointer(map, e.pointerId)
@@ -730,19 +709,15 @@ export function createInput(app, api) {
       point: view.ground(...view.world(e.clientX, e.clientY)), moved: false, button: 0,
       shift: !!e.shiftKey, kind: state.hand.kind === 'type' ? 'blueprint-paint' : 'blueprint-layout',
     }
-    if (state.hand.kind === 'type') {
-      drag.startI = tile.i
-      drag.endI = tile.i
-    } else drag.anchorI = tile.i
+    extendStroke(drag, tile.i, g.width)
     app.drag = drag
     state.drag = drag
-    state.preview = refreshBlueprintPreview()
+    state.preview = null
     update()
     return true
   }
 
   function updateBlueprintPointerDrag(drag, e) {
-    const state = app.blueprint
     const dx = e.clientX - drag.startX, dy = e.clientY - drag.startY
     const slop = slopFor('mouse')
     if (!drag.moved && Math.hypot(dx, dy) > slop) drag.moved = true
@@ -750,45 +725,25 @@ export function createInput(app, api) {
       if (Math.hypot(dx, dy) > 0) app.marquee = marqueeBox(drag, e.clientX, e.clientY)
       return
     }
-    if (drag.kind === 'blueprint-walk') return
-    const tile = blueprintTileAt(e.clientX, e.clientY).i
-    if (drag.kind === 'blueprint-paint') {
-      if (drag.startI == null && tile != null) drag.startI = tile
-      if (tile != null) drag.endI = tile
-      state.preview = refreshBlueprintPreview()
-      return
-    }
-    if (drag.kind === 'blueprint-layout') {
-      if (tile != null) drag.anchorI = tile
-      state.preview = refreshBlueprintPreview()
-    }
+    if (drag.kind === 'blueprint-paint' && elementAt(e.clientX, e.clientY) === map)
+      extendStroke(drag, blueprintTileAt(e.clientX, e.clientY).i, app.g.width)
   }
 
   function finishBlueprintPointer(e, drag) {
-    const g = app.g
-    const state = app.blueprint
-    if (state.drag === drag) state.drag = null
-    if (!g || !blueprintActive() || ended()) return
+    const { g, blueprint: state } = app
+    if (state.drag !== drag) return
+    const validRelease = g && blueprintActive() && !ended() && elementAt(e.clientX, e.clientY) === map
+    state.drag = null
+    state.preview = null
+    if (!validRelease) return
     if (drag.kind === 'blueprint-copy') return finishBlueprintCopy(e, drag)
     if (drag.kind === 'blueprint-walk') return executeBlueprintWalk(e)
     const tile = blueprintTileAt(e.clientX, e.clientY).i
-    if (drag.kind === 'blueprint-paint') {
-      if (!state.hand || state.hand.kind !== 'type') return
-      if (drag.startI == null) drag.startI = tile
-      if (tile != null) drag.endI = tile
-      if (drag.startI == null || drag.endI == null) return
-      const cells = lineStrokeCells(drag.startI, drag.endI, g.width, H, state.hand.type)
-      commitBlueprintCells(cells)
-      return
-    }
-    if (drag.kind === 'blueprint-layout') {
-      if (!state.hand || state.hand.kind !== 'layout') return
-      const anchor = tile ?? drag.anchorI
-      if (anchor == null) return
-      const result = patternCellsAt(state.hand.pattern, anchor, g.width, H)
-      if (result.outOfBounds) return toast('Blueprint crosses the map edge')
-      commitBlueprintCells(result.cells)
-    }
+    if (tile == null || tile >= g.width * H) return
+    extendStroke(drag, tile, g.width)
+    const result = blueprintCellsFor(g, { hand: state.hand, drag }, tile)
+    if (result?.error) return toast(result.error)
+    if (result) commitBlueprintCells(result.cells)
   }
 
   function blueprintWheel(e) {
@@ -1046,6 +1001,12 @@ export function createInput(app, api) {
     if (!hero && blueprintActive()) {
       const state = app.blueprint
       if (app.menu === 'buildings') {
+        const digit = digitFromEvent(e)
+        if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && digit && digit !== '0') {
+          e.preventDefault()
+          if (!e.repeat) equipBlueprintType(Number(digit) - 1)
+          return
+        }
         if (!e.repeat && matchesBinding(bcode, bindings.blueprint.menu)) {
           e.preventDefault()
           closeBlueprintMenu()
@@ -1278,7 +1239,7 @@ export function createInput(app, api) {
       $('towers').children[slot]?.click()
       return
     }
-    if (app.selection.kind === SELECTION.TOWERS && slot >= 0) {
+    if (!blueprintActive() && app.selection.kind === SELECTION.TOWERS && slot >= 0) {
       runTowerAction(slot)
       return
     }
@@ -1721,7 +1682,7 @@ export function createInput(app, api) {
       if (e.button === 1) e.preventDefault()
       if (e.button !== 0 && e.button !== 1) return
       if (app.drag) return
-      if (e.button === 0 && blueprintActive() && app.blueprint.copyBox) {
+      if (e.button === 0 && app.tool !== 'ping' && blueprintActive() && app.blueprint.copyBox) {
         e.preventDefault()
         startBlueprintPointer(e, g)
         return
@@ -1888,23 +1849,17 @@ export function createInput(app, api) {
       const state = app.blueprint
       if (state.copyBox) {
         if (!state.copyStart) {
-          state.copyStart = { x: e.clientX, y: e.clientY }
+          state.copyStart = { point: view.ground(...world) }
+          update()
           toast('Copy layout · Tap the opposite corner')
           return
         }
-        const box = boxFromPoints([[state.copyStart.x, state.copyStart.y], [e.clientX, e.clientY]])
+        const box = marqueeBox(state.copyStart, e.clientX, e.clientY)
         copyBlueprintBox(g, box)
         return
       }
+      if (state.walk) return executeBlueprintWalk(e)
       if (i == null) return
-      if (state.walk) {
-        send('move', i, { a: point[0], b: point[1], nearest: true, queue: false })
-        markLocalOrder('move', point)
-        state.walk = false
-        state.preview = null
-        update()
-        return
-      }
       if (!state.hand) {
         const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
         if (unit) return chooseInspect(unit.id)
@@ -2677,10 +2632,12 @@ export function createInput(app, api) {
         app.blueprint.copyBox = false
         app.blueprint.copyStart = null
         app.blueprint.walk = false
-        app.blueprint.hand = null
+        if (['role', 'disconnect', 'session'].includes(reason)) {
+          app.blueprint.hand = null
+          app.blueprint.undo = null
+          app.blueprint.redo = null
+        }
         app.blueprint.previousHand = null
-        app.blueprint.undo = null
-        app.blueprint.redo = null
         if (app.menu === 'buildings') app.menu = null
       }
       app.blueprint.preview = null
@@ -3023,6 +2980,7 @@ export function createInput(app, api) {
     toggleMenu: toggleBlueprintMenu,
     closeMenu: closeBlueprintMenu,
     equip: equipBlueprintType,
+    clear: pickOrClearBlueprint,
     walk: toggleBlueprintWalk,
     copy: startBlueprintCopy,
     paste: pasteBlueprintLatest,

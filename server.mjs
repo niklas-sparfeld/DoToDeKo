@@ -931,8 +931,9 @@ const route = async (req, res) => {
         }
       }
       const management = ['addBot', 'removeBot', 'swapRole', 'answerSwap'].includes(kind)
+      const receipt = kind === 'blueprint' && command.receipt === true ? { cells: [] } : undefined
       const error = management ? partyAction(run, session.seat, command)
-        : act(game, command, undefined, session.seat)
+        : act(game, command, undefined, session.seat, receipt)
       if (error) {
         if (reloading && rules !== previousRules) configure(previousRules)
         return reply(409, error)
@@ -947,6 +948,10 @@ const route = async (req, res) => {
       if (kind === 'reset' || kind === 'mode' || kind === 'pause') saveNow()
       else saveSoon()
       broadcast(run)
+      if (receipt) {
+        res.setHeader('Content-Type', 'application/json')
+        return reply(200, JSON.stringify(receipt))
+      }
       return reply(204, '')
     } catch {
       return reply(400, 'Bad request')

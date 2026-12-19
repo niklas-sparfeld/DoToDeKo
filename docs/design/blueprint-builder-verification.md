@@ -22,9 +22,10 @@ Factorio fidelity or replace the balance gate before a Journey campaign trial.
   mid-stroke cancels the unsent stroke and suspends field gestures and edge
   scrolling. Hover/focus uses the shared tower tooltip.
 - **Hand, painting and layouts** — Q clears a held hand/gesture or picks an
-  unlocked base type from a tower or accepted ghost under the cursor. LMB
-  click/drag paints one type with interpolated, deduplicated cells; layout
-  LMB stamps once per click without smearing and keeps the pattern. RMB
+  unlocked base type from a tower or accepted ghost under the cursor. Clear empties the hand on touch. LMB
+  click/drag paints one type, retaining turns and deduplicating revisits.
+  Releasing over the HUD or outside the map cancels placement. A layout
+  stamps once per click and stays equipped. RMB
   removes only your own pending ghost. W/Walk equips a one-shot walk tool,
   and F1 or the portrait button centers the Blueprint body.
 - **Copy, history and transforms** — Ctrl+C drags a screen box over visible
@@ -40,7 +41,8 @@ Factorio fidelity or replace the balance gate before a Journey campaign trial.
 - **Undo/redo** — Ctrl+Z cancels the remaining unstarted ghosts from the last
   stroke/stamp, reports already-started cells left intact, and never refunds
   started towers. Ctrl+Shift+Z sends only canceled cells as a fresh validated
-  batch with a new request ID. Stale job IDs/requests never remove a
+  batch with a new request ID. The server reports exactly which cells were
+  accepted or canceled, so manual removals stay removed. Stale job IDs/requests never remove a
   replacement on the same tile.
 - **Atomic reservation and dispatch** — A batch is limited to 64 cells and
   checked as a whole for bounds, land/epoch, buildability, unlock, duplicates,
@@ -69,12 +71,21 @@ Factorio fidelity or replace the balance gate before a Journey campaign trial.
 | Parallel dispatch, waiting/crossing, pause, invalid cleanup, save/restore | `blueprint.test.mjs`, `controls.test.mjs` |
 | Existing Worker, hero, Journey, save and balance behavior | full suite, standard balance check |
 
+## Browser checks
+
+Two local Chrome sessions shared an Endless practice run. Desktop and
+390-pixel touch input both equipped a plan, built a tower and copied it.
+The touch session used two corners and Clear. Both sessions saw the same
+gold, paused reservations, undo, redo, construction, upgrades, sales and
+wave start. The touch session reloaded into its Blueprint seat. A separate
+Chrome run verified pointer lock, E, a number key and map placement.
+Toolbar hit tests also covered 768, 1024, 1280 and 1400 pixel widths.
+
 ## Still required before campaign use
 
 - Run the Worker vs Blueprint vs mixed-team balance gate with identical seeds,
   funds and slot caps (first wall, leaks, reroutes, gold contention, teammate
   wait). Blueprint is currently opt-in practice only and has no balance
   baseline entries.
-- Browser two-tab checks for both pointer modes, touch two-tap copy, narrow
-  layouts, reconnect/save/reload and performance of full-board path checks
-  under parallel batches.
+- Measure full-board path checks under parallel batches and verify a
+  live server restart with pending plans.

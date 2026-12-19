@@ -209,6 +209,12 @@ function blueprintError(result, error, cell) {
   return result
 }
 
+// Tile IDs are already row-major. New cells follow all accepted batches.
+export function blueprintOrder(a, b) {
+  const batch = (a.batch ?? Number.MAX_SAFE_INTEGER) - (b.batch ?? Number.MAX_SAFE_INTEGER)
+  return batch || a.i - b.i || (a.id ?? 0) - (b.id ?? 0)
+}
+
 export function evaluateBlueprint(g, h, rawCells) {
   const width = g.width, tiles = width * H
   const result = { error: null, cells: [], newCells: [], cost: 0, slots: 0, waiting: false }
@@ -302,13 +308,11 @@ export function evaluateBlueprint(g, h, rawCells) {
       return blueprintError(result, 'Keep ' + heroStats(p).name + ' connected')
     }
   }
-  const ordered = [...result.newCells].sort((a, b) =>
-    Math.floor(a.i / width) - Math.floor(b.i / width) || (a.i % width) - (b.i % width))
   let budget = g.gold
-  for (const cell of ordered) {
+  for (const cell of [...(g.blueprintJobs ?? []), ...result.newCells].sort(blueprintOrder)) {
     const price = rules.towers[cell.type].levels[0].cost
-    if (budget >= price) budget -= price
-    else cell.state = 'waiting'
+    if (budget >= price && !crossingError(g, cell.i)) budget -= price
+    else if (cell.state === 'new') cell.state = 'waiting'
   }
   result.waiting = result.newCells.some(cell => cell.state === 'waiting')
   return result
@@ -376,6 +380,7 @@ export function act(
   { kind, mode, area, world, map, input, i, selection, type = 0, a, b, id, slot = 0, to, target, queue = false, nearest = false, paused, self: selfCast = false, yaw, pitch, approach: approachCast = false, suspended, ticks, follow, priority, pingKind, action, requestId, epoch, land, cells, ids, jobId },
   _role,
   player,
+  receipt,
 ) {
   const h = g.party.find(p => p.player === player)
   if (kind === 'pause') {
@@ -495,9 +500,11 @@ export function act(
       const key = typeof requestId === 'string' || typeof requestId === 'number'
         ? String(requestId).slice(0, 80) : ''
       g.blueprintRequests = Array.isArray(g.blueprintRequests) ? g.blueprintRequests : []
-      if (key && g.blueprintRequests.includes(key)) return
+      const retryKey = h.player + ':' + key
+      if (key && g.blueprintRequests.includes(retryKey)) return
       const result = evaluateBlueprint(g, h, cells)
       if (result.error) return result.error
+      if (receipt) receipt.cells = result.newCells.map(({ i, type }) => ({ i, type }))
       if (result.newCells.length) {
         g.blueprintSerial = Number.isInteger(g.blueprintSerial) ? g.blueprintSerial : 0
         const batch = (g.blueprintBatchSerial =
@@ -511,7 +518,7 @@ export function act(
         }
       }
       if (key) {
-        g.blueprintRequests.push(key)
+        g.blueprintRequests.push(retryKey)
         if (g.blueprintRequests.length > 128) g.blueprintRequests.splice(0, g.blueprintRequests.length - 128)
       }
       return
@@ -539,9 +546,13 @@ export function act(
       if ((!list.length && !request) || list.length > MAX_BLUEPRINT_CELLS * 2)
         return 'Choose plans to cancel'
       const drop = new Set(list.filter(Number.isInteger))
-      g.blueprintJobs = (Array.isArray(g.blueprintJobs) ? g.blueprintJobs : [])
-        .filter(job => !(job && job.player === h.player &&
-          (drop.has(job.id) || (request && job.request === request))))
+      const canceled = []
+      g.blueprintJobs = (g.blueprintJobs ?? []).filter(job => {
+        if (job?.player !== h.player || !(drop.has(job.id) || (request && job.request === request))) return true
+        canceled.push({ i: job.i, type: job.type })
+        return false
+      })
+      if (receipt) receipt.cells = canceled
       return
     }
     return 'Unknown blueprint action'
@@ -704,6 +715,7 @@ export function act(
     return 'Action unavailable'
   }
   if (kind !== 'build') return 'Action unavailable'
+  if (isBlueprintType(h.type)) return 'Use the blueprint tool'
   if (queue) {
     const planned = planPreview(g, i, type, h)
     if (typeof planned === 'string') return planned

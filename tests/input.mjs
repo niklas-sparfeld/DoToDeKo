@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { createHud } from '../public/hud.js'
-import { fresh } from '../public/game.js'
+import { fresh, act as applyAction } from '../public/game.js'
 import { act, heroWorld } from './helpers.mjs'
 import { createInput } from '../public/input.js'
 import { workerSelection, noneSelection } from '../public/selection.js'
@@ -48,7 +48,14 @@ export function controls(t, { hero = false, blueprint = false, settings = {} } =
     surfacePoint: (x, y) => [x / 20, y / 20],
     move(a, b) { this.a = a; this.b = b },
   }
-  const send = (...args) => calls.push(args)
+  const send = async (...args) => {
+    calls.push(args)
+    const [kind, i, data] = args
+    if (kind === 'blueprint') {
+      const receipt = {}
+      if (!applyAction(g, { kind, i, ...data }, undefined, app.seat, receipt)) return receipt
+    }
+  }
   const { manageTowers } = createHud(app, { send })
   const input = createInput(app, { view, update() {}, toast() {}, manageTowers, send })
   function press(key, ctrlKey = false, shiftKey = false) {

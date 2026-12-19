@@ -8,7 +8,7 @@ import { characterDamage, impact, near, absorb, slowFactor } from './combat.js'
 import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt } from './world.js'
 import { fightLane } from './lane.js'
 import { walkRoute, closestGround, clearPath, stepLength, refreshRaiderRoute, towerAt } from './pathing.js'
-import { preview, placeTower, castSkill, castOutOfRange, attackError, waitingError, dropItemAt, clearBlueprintJobs } from './actions.js'
+import { blueprintOrder, preview, placeTower, castSkill, castOutOfRange, attackError, waitingError, dropItemAt, clearBlueprintJobs } from './actions.js'
 import { halt, clearOrders, revive, distance, clearBuffs, clearStatus } from './units.js'
 import { reap } from './rewards.js'
 import { stepCamp, stepRifles } from './camp.js'
@@ -416,13 +416,7 @@ function fight(g, h, down = h.respawn > 0) {
 export function dispatchBlueprintJobs(g) {
   const jobs = g.blueprintJobs
   if (!Array.isArray(jobs) || !jobs.length) return
-  const width = g.width
-  const ordered = [...jobs].sort((a, b) =>
-    (a.batch - b.batch) ||
-    (Math.floor(a.i / width) - Math.floor(b.i / width)) ||
-    ((a.i % width) - (b.i % width)) ||
-    (a.id - b.id))
-  for (const job of ordered) {
+  for (const job of [...jobs].sort(blueprintOrder)) {
     const index = jobs.indexOf(job)
     if (index < 0) continue
     const owner = g.party.find(p => p.player === job.player && isBlueprintType(p.type) &&
