@@ -105,6 +105,7 @@ test('unused Journey building slots carry over to the next frontier', () => {
   try {
     configure(c)
     const g = fresh('journey', 1, 1)
+    delete g.act1Economy // Legacy cumulative-slot Journey
     assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
     discover(g)
     walkTo(g, tile(g, 1, START + 14 + W))

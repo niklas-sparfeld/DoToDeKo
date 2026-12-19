@@ -22,6 +22,7 @@ import { createOverview } from './overview.js'
 import { createRoom } from './room.js'
 import { createItemDrag } from './item-drag.js'
 import { createNoticeFeed } from './notice-feed.js'
+import { isAct1 } from './act1.js'
 
 const assets = new URL(import.meta.url).searchParams.get('v')
 const $ = (id) => document.getElementById(id)
@@ -403,6 +404,14 @@ function handleSnapshot(snapshot) {
   if (mine?.skipped && mine.skipped !== app.g?.hero.skipped) toast('Order skipped · ' + mine.reason)
   snapshot.hero = mine ?? { active: false, respawn: 0, type: 0 }
   const previous = app.g
+  const firstAct1 = !previous || previous.seed !== snapshot.seed || previous.mode !== 'journey' ||
+    !isAct1(previous) || previous.phase === 'lost'
+  if (firstAct1 && isAct1(snapshot) && snapshot.frontier === 1 && snapshot.phase === 'plan' &&
+      !snapshot.towers.length) {
+    const nextLand = rules.journal?.[1]?.title ?? 'Mosswood Pass'
+    const nextGold = rules.wave.act1Gold?.[1] ?? 0
+    toast('Gold is for this land. Your towers stay here. ' + nextLand + ' starts with ' + nextGold + ' gold.')
+  }
   if (snapshot.camp || previous?.camp || mine?.type === 'ranger' || previous?.hero.type === 'ranger') {
     if (!!previous?.camp !== !!snapshot.camp) resetView()
     app.g = snapshot

@@ -240,6 +240,7 @@ test('building slots split a configured party budget evenly across players', () 
   g.wave = rules.wave.forest.length
   assert.equal(buildingCap(g, 1), share(totalAt(2), [1, 2, 3], 1))
   const journey = fresh('journey', 1, 6)
+  delete journey.act1Economy // Legacy cumulative Journey keeps personal shares
   assert.equal(act(journey, { kind: 'deploy', type: -1 }, 1), undefined)
   assert.equal(buildingCap(journey, 1), totalAt(1))
   journey.frontier = 3
@@ -308,9 +309,8 @@ test('exploration buffs stack construction speed, basic attack cooldown and pros
     { site: 'test:5', treasure: 'prospector' },
     { site: 'test:6', treasure: 'prospector' },
   ]
-  const gold = journey.gold
   onward(journey)
-  assert.equal(journey.gold, gold + 40)
+  assert.equal(journey.gold, rules.wave.act1Gold[1] + 40)
 })
 
 test('legacy journeys without newer fields restore and migrate', () => {

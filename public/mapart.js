@@ -1,7 +1,7 @@
 import { trailLight, woodlandLight } from './fog.js'
 import {
   H, W, x, y, cell, fieldCell, fieldMargin, forestMargin, fieldTile, position, hashSeed,
-  treeAt, laneAt, specialAt, pads, elevationAt, areaOf, areaAt, regionX, sectorWidth, sectorMap, START,
+  treeAt, laneAt, specialAt, pads, elevationAt, areaOf, areaAt, regionX, sectorWidth, sectorMap, sectorEnd, START,
 } from './world.js'
 import { rules, enemy, itemTint } from './config.js'
 import { plannedBuilds, ghostBlocked } from './actions.js'
@@ -9,6 +9,7 @@ import { overviewTransform, pixels, half } from './camera.js'
 import { flagOwner, cover as campCover, fires as campFires } from './camp-map.js'
 import { ruinFootprint } from './expedition.js'
 import { pingColor } from './ping.js'
+import { isAct1 } from './act1.js'
 import { isHidden } from './explore.js'
 import { SANS, fade, outlineText, SELF_GREEN } from './labels.js'
 import { controllerName } from './roster.js'
@@ -317,6 +318,15 @@ function drawCampfire(cx, cy, z) {
   drawBox(cx, cy, 0.14, 0.14, z, z + 0.055, '#413546')
   drawBox(cx, cy, 0.07, 0.07, z + 0.055, z + 0.16, '#ffb347')
   drawBox(cx, cy, 0.045, 0.045, z + 0.16, z + 0.24, '#ffe08a', 0, 0, 1.15)
+}
+
+function drawWatchfire(cx, cy, z) {
+  drawShadow(cx, cy, 0.34, 0.34, z, 0.22, 0.06, 0.06)
+  drawBox(cx, cy, 0.24, 0.24, z, z + 0.18, '#5d4a3c')
+  drawBox(cx, cy, 0.17, 0.17, z + 0.18, z + 0.62, '#8a7861')
+  drawBox(cx, cy, 0.30, 0.30, z + 0.62, z + 0.74, '#b26732')
+  drawBox(cx, cy, 0.18, 0.18, z + 0.74, z + 1.02, '#ffb347')
+  drawBox(cx, cy, 0.10, 0.10, z + 1.02, z + 1.28, '#ffe08a', 0, 0, 1.2)
 }
 
 function drawFlag(cx, cy, z, owner) {
@@ -829,6 +839,7 @@ function paintMapObject(object, cx, cy, g) {
   else if (object.kind === 'wall') drawCampWall(cx, cy, z, object.item.w, object.item.d)
   else if (object.kind === 'crate') drawCrate(cx, cy, z, object.item.w, object.item.d)
   else if (object.kind === 'fire') drawCampfire(cx, cy, z)
+  else if (object.kind === 'watchfire') drawWatchfire(cx, cy, z)
 }
 
 function renderBaseMap(g, t, ctx, width, height, scene) {
@@ -1130,6 +1141,13 @@ export function worldMapDetails(canvas, g, view, alpha = 1) {
   for (const tower of g.towers) {
     const o = next('tower', x(tower.i, cols), y(tower.i, cols), elevationAt(g, tower.i))
     o.tower = tower
+  }
+  if (isAct1(g)) {
+    const last = g.gates ? g.frontier : g.frontier - 1
+    for (let depth = 1; depth <= last; depth++) {
+      const end = sectorEnd(g, depth)
+      next('watchfire', x(end, cols), y(end, cols), elevationAt(g, end))
+    }
   }
   for (const plan of plannedBuilds(g)) {
     const o = next('ghost', x(plan.i, cols), y(plan.i, cols), elevationAt(g, plan.i))

@@ -17,7 +17,8 @@ import { stepRifleSkills } from './rifle-skills.js'
 import { winchCrew, flagBattle, captureLight, movePatrols, resolveLight, waveStep } from './light.js'
 import { updateExploration } from './explore.js'
 import { updateGroundItems, tickItemCooldowns, DROP_RANGE } from './inventory.js'
-import { beginWave, onward, saveCheckpoint } from './state.js'
+import { beginWave, onward, saveCheckpoint, closeAct1Economy } from './state.js'
+import { isAct1, act1TowerActive } from './act1.js'
 import { tickPings } from './ping.js'
 import { pushNotice } from './notices.js'
 
@@ -83,7 +84,7 @@ function runOrder(g, h) {
     error = 'No route to build site'
   } else if (near(h, x(i, g.width), y(i, g.width), rules.wave.buildRange, g.width)) {
     halt(h)
-    const next = preview(g, i, type, h, order.planned ? order : undefined)
+    const next = preview(g, i, type, h, order)
     if (typeof next === 'string') {
       if (order.planned && waitingError(next)) return
       error = next
@@ -188,6 +189,7 @@ function hitHero(g, h, u) {
 }
 
 function hitTower(g, u, tower) {
+  if (isAct1(g) && !act1TowerActive(g, tower)) return null
   if (!(Number.isFinite(tower.max) && tower.max > 0)) tower.max = rules.wave.towerHealth
   if (!Number.isFinite(tower.hp)) tower.hp = tower.max
   if (!(tower.hp > 0)) return null
@@ -399,7 +401,7 @@ export function step(g) {
     }
     if (u.to !== u.i) continue
     const tower = towerAt(g, g.next[u.i])
-    if (!tower) continue
+    if (!tower || isAct1(g) && !act1TowerActive(g, tower)) continue
     const broke = hitTower(g, u, tower)
     if (broke === null) continue
     u.bite = g.tick + 20
@@ -428,10 +430,12 @@ export function step(g) {
       if (!g.light.resolved) return
       if (g.light.repeat) return prepareNextWave(g, true)
       if (g.mode === 'journey' && g.wave === 2) {
-        g.gates = { west: {}, east: {} }
+        const awarding = !g.gates
+        g.gates ??= { west: {}, east: {} }
         g.cleared = true
         g.phase = 'plan'
         g.shots = []
+        if (awarding && isAct1(g)) closeAct1Economy(g)
         saveCheckpoint(g)
         return
       }
@@ -473,6 +477,7 @@ function prepareNextWave(g, repeat = false) {
 
 function fireTowers(g) {
   for (const t of g.towers) {
+    if (isAct1(g) && !act1TowerActive(g, t)) continue
     if (t.building || t.ready > g.tick) continue
     const tx = x(t.i, g.width), ty = y(t.i, g.width)
     const origin = muzzle(g, t)

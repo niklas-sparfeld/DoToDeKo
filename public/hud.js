@@ -12,6 +12,7 @@ import { skillIcons, towerIcons, itemIcons, skillIconKey, itemIconKey, svgWrap }
 import { renderStats, renderTip, statGrid, statIconMarkup } from './statView.js'
 import { towerTotals } from './actions.js'
 import { buildingCap, builtBuilds } from './state.js'
+import { isAct1, act1Battlefield, act1TeamUsage, act1OldTower } from './act1.js'
 import { modeNames, areas } from './draft.js'
 import { foundTreasures } from './explore.js'
 import { itemAt } from './inventory.js'
@@ -281,10 +282,16 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     update()
   }
   for (const kind of ['upgrade', 'sell']) {
-    $(kind).onclick = () => send(kind, null, { selection: app.selected.map((t) => [t.i, t.type, t.level]) })
+    $(kind).onclick = () => {
+      if (!app.g || !app.online) return
+      if (isAct1(app.g) && (!act1Battlefield(app.g) ||
+          app.selected.some((t) => act1OldTower(app.g, t)))) return
+      send(kind, null, { selection: app.selected.map((t) => [t.i, t.type, t.level]) })
+    }
   }
   function select(index) {
     if (!app.g || ended() || app.hero) return
+    if (isAct1(app.g) && !act1Battlefield(app.g)) return
     if (index < towerLimit(app.g) && rules.towers[index]) {
       app.type = index
       app.tool = 'build'
@@ -429,9 +436,11 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     $('hearts').textContent = '/' + (lane ? rules.wave.lane.nexusHP : rules.wave.hearts)
     $('hp').parentElement.title = lane ? 'Allied nexus' : 'Keep health'
     const bounty = g.area === 'ruins' ? laneGoldScale(g) : 1
-    $('gold').parentElement.title = bounty < 1
-      ? 'Shared gold · Ruins kill bounty is at ' + Math.round(bounty * 100) + '%'
-      : 'Shared gold'
+    $('gold').parentElement.title = isAct1(g)
+      ? 'Gold for this land · Towers stay where they stand'
+      : bounty < 1
+        ? 'Shared gold · Ruins kill bounty is at ' + Math.round(bounty * 100) + '%'
+        : 'Shared gold'
     const bots = g.run?.roster.filter(p => p.bot).length ?? 0
     $('players').textContent = app.online
       ? g.players + ' player' + (g.players === 1 ? '' : 's') + (bots ? ' + ' + bots + ' AI' : '')
@@ -504,15 +513,29 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   }
 
   function refreshBuilds(g) {
+    const box = $('builds')
+    if (!box) return
+    const small = box.querySelector('small')
+    if (isAct1(g)) {
+      const active = act1Battlefield(g)
+      box.hidden = !active
+      if (!active) return
+      const usage = act1TeamUsage(g)
+      const count = usage.used + '/' + usage.cap + (usage.queued ? ' · ' + usage.queued + ' queued' : '')
+      $('charges').textContent = count
+      if (small) small.textContent = 'team towers'
+      box.title = 'Team towers ' + count + ' · ' + usage.free + ' available' +
+        ' · one shared team pool for this land · selling or losing a tower frees a slot'
+      return
+    }
     const h = g.hero
     const maxBuildings = buildingCap(g, h.player)
     const built = builtBuilds(g, h.player)
     const count = built + '/' + maxBuildings
     const title = 'Personal share of the party building budget · ' + count +
       ' used · party slots are split evenly as worlds are revealed · selling returns the slot to its owner'
-    const box = $('builds')
-    if (!box) return
     box.hidden = false
+    if (small) small.textContent = 'buildings'
     $('charges').textContent = count
     box.title = title
   }
@@ -566,11 +589,16 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (ended()) app.tool = null
     if (ended()) app.selected = []
     const [placed] = ranger ? [] : app.selected
+    const act1 = isAct1(g)
+    const noBuild = act1 && !act1Battlefield(g)
+    const oldSelected = act1 && placed ? app.selected.filter(t => act1OldTower(g, t)) : []
+    const old = oldSelected.length > 0
+    const mixedOld = old && oldSelected.length < app.selected.length
     $('tools').hidden = !hero && !ranger
     $('tools').classList.toggle('ranger', ranger)
-    $('towers').hidden = ranger || (!g.hero.active) || hero || !!placed
+    $('towers').hidden = ranger || (!g.hero.active) || hero || !!placed || noBuild
     $('selection').hidden = ranger || !placed
-    $('actions').hidden = ranger || !placed
+    $('actions').hidden = ranger || !placed || noBuild || (old && !mixedOld)
     $('objectives').hidden = !ranger
     $('fullscreen').hidden = !ranger
     const ping = $('ping')
@@ -581,19 +609,26 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     }
     ping.style.setProperty('--ping-color', pingColor(app.seat))
     if (placed) {
-      const { cost, sale } = towerTotals(g, app.selected)
       const fixed = app.selected.some(t => t.fixed)
-      $('upgrade').disabled = fixed || !cost || !online || g.gold < cost
+      const locked = old || noBuild
+      const { cost, sale } = locked && !mixedOld ? { cost: 0, sale: 0 } : towerTotals(g, app.selected)
+      $('upgrade').disabled = locked || fixed || !cost || !online || g.gold < cost
       const capped = app.selected.every(t => !rules.towers[t.type].levels[t.level + 1])
-      const price = cost ? cost + 'g' : capped ? 'Max' : 'Locked'
+      const price = locked ? '' : cost ? cost + 'g' : capped ? 'Max' : 'Locked'
       $('price').textContent = price
       $('upgrade').setAttribute('aria-label', 'Upgrade (Q) · ' + price)
-      $('sell').disabled = fixed || !online
-      $('refund').textContent = '+' + sale + 'g'
+      $('sell').disabled = locked || fixed || !online
+      $('refund').textContent = locked ? '' : '+' + sale + 'g'
       renderTowerInfo($('towerInfo'), towerInfo(g, app.selected), towerIcons)
-      $('upgradeHint').textContent = fixed ? 'Fixed device'
+      $('upgradeHint').textContent = mixedOld
+        ? 'Includes a tower guarding an earlier land · management unavailable'
+        : old ? ''
+        : noBuild ? 'No construction or spending in this land'
+        : fixed ? 'Fixed device'
         : g.gold < cost ? 'Need ' + (cost - g.gold) + ' more gold' : ''
-      $('sell').title = fixed ? 'Fixed device' : 'Sell ' + app.selected.length + ' for ' + sale + ' gold'
+      $('sell').title = fixed ? 'Fixed device'
+        : old ? 'Towers in earlier lands stay on guard'
+        : 'Sell ' + app.selected.length + ' for ' + sale + ' gold'
     }
     for (const [index, button] of Array.from($('towers').children).entries()) {
       button.hidden = index >= towerLimit(g)

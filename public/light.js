@@ -6,6 +6,7 @@ import { station, halt } from './units.js'
 import { slowFactor } from './combat.js'
 import { pushNotice } from './notices.js'
 import { refreshRaiderRoute, walkRoute } from './pathing.js'
+import { isAct1 } from './act1.js'
 
 export const flagBattle = g => g.light?.location === 'yard' || g.light?.location === 'ferry'
 export const yardTarget = l => l.sites.find(s => s.powered) ?? l.sites.find(s => s.progress > -capture)
@@ -35,9 +36,9 @@ function road(points) {
   return [...tiles, cell(a, b)]
 }
 
-export function setupLight(g) {
+export function setupLight(g, { preserveGold = false } = {}) {
   const d = g.mode === 'journey' ? g.frontier : g.depth
-  g.gold = Math.max(60, g.gold)
+  if (!preserveGold && !isAct1(g)) g.gold = Math.max(60, g.gold)
   g.countdown = 0
   if (g.mode === 'journey') g.discovered = 4
   const l = g.light = { sites: [], location: ['rime', 'yard', 'ferry', 'lamp', 'blind'][d - 6], deaths: [] }

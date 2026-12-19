@@ -827,7 +827,8 @@ export function buildableAt(g, i) {
   if (g.routeVersion) {
     const d = depthAt(g, i), a = x(local), b = y(local)
     const front = g.mode === 'journey' ? g.frontier : g.depth ?? 1
-    if (d === front && fixtureAt(g, d, local, mapAt(g, i))) return false
+    const ruinPad = areaOf(g, i) === 'ruins' && pads.includes(local)
+    if (d === front && !ruinPad && fixtureAt(g, d, local, mapAt(g, i))) return false
     if (d === 6 && (b === 8 && a >= 1 && a <= 19 || a === 1 && b >= 5 && b <= 15)) return false
     if (d === 7 && (a === 7 && b === 5 || a === 15 && b === 15 || a === 25 && b === 7)) return false
     if (d === 7 && yardHeight(a, b) > 0) return false

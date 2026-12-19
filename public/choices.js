@@ -6,6 +6,8 @@ import { specialAt, laneAt } from './world.js'
 import { towerStatChips, upgradeLabel } from './towerInfo.js'
 import { skillIcons, towerIcons, itemIcons, skillIconKey, itemIconKey } from './icons.js'
 import { statText, withUpgrade } from './statView.js'
+import { isAct1, act1OldTower, act1GuardingLabel } from './act1.js'
+import { controllerName } from './roster.js'
 
 const access = t => t.structure === 'rune' ? 'Players can cross' : 'Blocks everyone'
 const accessTag = t => ({ icon: t.structure === 'rune' ? 'walk' : 'block', text: access(t) })
@@ -169,6 +171,18 @@ export function inspectTip(g, i) {
   if (t) {
     const tower = rules.towers[t.type]
     const base = tower.levels[0]
+    if (isAct1(g) && act1OldTower(g, t)) {
+      const builder = Number.isInteger(t.owner) ? controllerName(g.run?.roster, t.owner) : 'Builder'
+      const guarding = act1GuardingLabel(g, t)
+      return {
+        title: tower.name + ' Lv ' + (t.level + 1),
+        color: tower.color,
+        iconArt: towerIcons[base.slow ? 'frost' : tower.structure],
+        description: guarding + ' · Builder · ' + builder,
+        tags: [accessTag(tower)],
+        foot: [{ text: guarding }, { text: 'Builder · ' + builder }],
+      }
+    }
     return {
       title: tower.name + ' Lv ' + (t.level + 1),
       color: tower.color,

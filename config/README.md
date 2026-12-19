@@ -91,11 +91,19 @@ units including Rook, and Last Light patrols. Gold rewards stay fixed.
 
 In [wave.json](wave.json) for Journey and endless:
 
-- `buildingSlots` has 10–32 non-negative integers, first positive. Each reveal
-  adds that many party slots. The first ten cover Journey frontiers. The last
-  repeats in later endless cycles. Sunken Road, Timberwatch and Ferry Bell add zero by default.
-- Slots split evenly with remainder to lower seats, carry across worlds and
-  have no per-wave limit. Sales free slots.
+- `buildingSlots` has 10–32 non-negative integers, first positive. For legacy
+  Journeys, Endless and practice it is the cumulative party budget: each reveal
+  adds that many slots, the first ten cover Journey frontiers, and the last
+  repeats in later endless cycles. Legacy slots split evenly with remainder to
+  lower seats, carry across worlds and are returned to their owner on sale.
+- `act1Gold` and `act1Slots` are each exactly ten nonnegative integers in
+  frontier order for new Journey runs (`act1Economy: 1`). They are totals per
+  party per world: each land replaces the treasury with its own `act1Gold`,
+  adds the recurring Prospector bonus and deferred cache finds once, and shares
+  its `act1Slots` pool across the whole party. Queued local builds reserve a
+  slot until canceled, skipped or started. Old towers and fixed devices do not
+  use the new land's slots. Timberwatch has zero gold and slots; the first land
+  after it is Rime Cut.
 - `buildTicks` sets construction delay. `buildRange` sets distance for construction,
   repairs, sales and upgrades by characters.
 - `refund` is the fraction of total investment returned in combat, rounded down.

@@ -16,6 +16,7 @@ import {
   buildingCap, builtBuilds,
 } from './public/state.js'
 import { worldNumber, killStatsFor } from './public/stats.js'
+import { isAct1, act1Battlefield, act1TeamUsage } from './public/act1.js'
 const envDelay = (name, fallback) => {
   const value = Number(process.env[name])
   return Number.isFinite(value) && value >= 0 ? value : fallback
@@ -244,6 +245,9 @@ function seatInfo(h) {
 function rosterFor(run) {
   const game = run.game
   const world = worldNumber(game)
+  const act1 = isAct1(game)
+  const usage = act1 && act1Battlefield(game) ? act1TeamUsage(game) : null
+  const teamSlots = usage ? { used: usage.used, cap: usage.cap, queued: usage.queued } : null
   const party = new Map()
   for (const h of game.party ?? [])
     if (Number.isInteger(h.player) && h.player > 0) party.set(h.player, h)
@@ -272,7 +276,9 @@ function rosterFor(run) {
       ...seatInfo(h),
       dead: !!h && (h.respawn !== 0 || !(h.hp > 0)),
       respawn: h && h.respawn > 0 ? Math.ceil(h.respawn / 20) : 0,
-      slots: h && !game.camp ? { used: builtBuilds(game, seat), cap: buildingCap(game, seat) } : null,
+      slots: act1
+        ? teamSlots
+        : (h && !game.camp ? { used: builtBuilds(game, seat), cap: buildingCap(game, seat) } : null),
       inventory: warden && Array.isArray(h.inventory)
         ? h.inventory.map(id => Number.isInteger(id) && id > 0 ? id : null)
         : null,

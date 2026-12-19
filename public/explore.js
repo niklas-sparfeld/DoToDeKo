@@ -1,4 +1,5 @@
 import { rules, buffTotal } from './config.js'
+import { isAct1, act1Funded } from './act1.js'
 import { heroesAvailable } from './expedition.js'
 import { spawnGroundItem } from './inventory.js'
 import {
@@ -157,7 +158,13 @@ function collect(g, depth, site) {
   const [id, treasure] = picked
   g.exploration.found.push({ site: key, treasure: id })
   const gold = treasure.kind === 'gold' ? treasure.gold : (treasure.buffs?.coin ?? 0) * 20
-  if (gold > 0 && Number.isFinite(g.gold)) g.gold += gold
+  if (gold > 0) {
+    if (isAct1(g)) {
+      if (act1Funded(g) && Number.isFinite(g.gold)) g.gold += gold
+      else g.pendingFindGold = (Number.isInteger(g.pendingFindGold) && g.pendingFindGold > 0
+        ? g.pendingFindGold : 0) + gold
+    } else if (Number.isFinite(g.gold)) g.gold += gold
+  }
   if (treasure.kind === 'item') {
     const offset = g.mode === 'journey' ? regionX(depth, g.frontier, g) : 0
     spawnGroundItem(g, treasure.item, offset + x(site.local), y(site.local))

@@ -6,6 +6,7 @@ import {
 } from '../public/config.js'
 import { act, preview, towerTotals } from '../public/actions.js'
 import { buildingCap, builtBuilds } from '../public/state.js'
+import { isAct1, act1TowerActive, act1HasSlot, act1LocalTowers, act1TeamUsage } from '../public/act1.js'
 import { availableCharacters, pending, ruinTile, towerLimit } from '../public/expedition.js'
 import {
   W, H, x, y, cell, buildableAt, specialAt, sectorStart, sectorEnd, sectorOf, position, globalTile,
@@ -118,7 +119,10 @@ function waveThreat(g) {
 
 function defensePotential(g, profile, path) {
   let total = 0
-  for (const t of g.towers) total += towerValue(g, t.i, towerStats(t), path, profile)
+  for (const t of g.towers) {
+    if (isAct1(g) && !act1TowerActive(g, t)) continue
+    total += towerValue(g, t.i, towerStats(t), path, profile)
+  }
   return total
 }
 
@@ -191,8 +195,9 @@ function excludedTiles(g, h) {
 // Prefer extending a human line in either direction, then adjacent tiles.
 // Keep the original route and damage scoring within those preferences.
 function wallBias(g, bots) {
-  const human = g.towers.filter(t => t.owner && !bots.has(t.owner))
-  const anchors = new Set((human.length ? human : g.towers).map(t => t.i))
+  const current = g.towers.filter(t => !isAct1(g) || act1TowerActive(g, t))
+  const human = current.filter(t => t.owner && !bots.has(t.owner))
+  const anchors = new Set((human.length ? human : current).map(t => t.i))
   const weights = new Map()
   for (const i of anchors) for (const d of [-1, 1, -g.width, g.width]) {
     const tile = i + d
@@ -204,7 +209,7 @@ function wallBias(g, bots) {
 }
 
 function bestBuild(g, h, policy, profile, failed) {
-  const canBuild = builtBuilds(g, h.player) < buildingCap(g, h.player)
+  const canBuild = isAct1(g) ? act1HasSlot(g) : builtBuilds(g, h.player) < buildingCap(g, h.player)
   const limit = towerLimit(g)
   const types = rules.towers
     .map((_, index) => index)
@@ -228,7 +233,7 @@ function bestBuild(g, h, policy, profile, failed) {
     }
   }
   const counts = rules.towers.map(() => 0)
-  for (const t of g.towers) counts[t.type] = (counts[t.type] ?? 0) + 1
+  for (const t of isAct1(g) ? act1LocalTowers(g) : g.towers) counts[t.type] = (counts[t.type] ?? 0) + 1
   let best = null
   for (const type of types) {
     const base = rules.towers[type].levels[0]
@@ -255,6 +260,7 @@ function bestUpgrade(g, h, policy, profile, failed) {
   const path = pathTiles(g)
   let best = null
   for (const t of g.towers) {
+    if (isAct1(g) && (!act1TowerActive(g, t) || t.fixed)) continue
     if (policy.companions && !policy.companions.has(t.owner)) continue
     if (failed?.has('up:' + t.i)) continue
     if (distance(h.a, h.b, x(t.i, g.width), y(t.i, g.width)) > rules.wave.buildRange) continue
@@ -389,6 +395,7 @@ function heroAct(g, seat, h, policy) {
 // sector's defenses like a competent player would.
 function liquidateObsolete(g, seat, policy) {
   if (policy.liquidateOld === false || g.mode !== 'journey' || g.phase !== 'plan' || g.camp) return
+  if (isAct1(g)) return
   const h = g.party.find((p) => p.player === seat)
   if (!h || h.respawn) return
   const current = g.frontier
@@ -465,6 +472,7 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
     if (g.area === 'ruins' && g.gold >= 5 + reserve) {
       const damaged = g.allies
         .filter((u) => u.structure && u.hp > 0 && u.hp < u.max &&
+          (!isAct1(g) || Number.isInteger(u.i) && sectorOf(g, u.i) === g.frontier) &&
           distance(h.a, h.b, u.a, u.b) <= rules.wave.buildRange)
         .sort((a, b) => a.hp / a.max - b.hp / b.max || b.id - a.id)[0]
       if (damaged) {
@@ -472,9 +480,11 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
         if (!error) return
       }
     }
+    const usage = isAct1(g) ? act1TeamUsage(g) : null
     const stateKey = [
       g.phase, g.wave, g.epoch, g.frontier, g.discovered, g.area, g.gold,
       h.player, builtBuilds(g, h.player), buildingCap(g, h.player), sectorEnd(g),
+      usage ? [usage.used, usage.queued, usage.cap].join(':') : '',
       g.towers.map((t) => t.i + ':' + t.type + ':' + t.level).join(','),
       g.units.length, g.party.length,
     ].join('|')
@@ -510,7 +520,7 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
         return
       }
       const error = act(g, { kind: 'build', i: choice.i, type: choice.type }, undefined, seat)
-      if (error) bot.failed.add(choice.i + ':' + choice.type)
+      if (error && error !== 'Building limit reached') bot.failed.add(choice.i + ':' + choice.type)
       bot.macroKey = null
     } else {
       const error = act(g, { kind: 'upgrade', i: choice.i }, undefined, seat)

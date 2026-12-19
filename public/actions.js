@@ -14,8 +14,9 @@ import { campAction, newCamp, rifleInput } from './camp.js'
 import { rangerSkill, resetRangerKit, clearPlayerRangerSkills } from './rifle-skills.js'
 import { characterDamage, near } from './combat.js'
 import {
-  W, H, x, y, cell, worldCell, fieldCell, fieldTile, position, sectorStart, sectorEnd, specialAt, buildableAt, laneAt,
+  W, H, x, y, cell, worldCell, fieldCell, fieldTile, position, sectorStart, sectorEnd, specialAt, buildableAt, laneAt, sectorOf,
 } from './world.js'
+import { isAct1, act1Battlefield, act1TowerActive, act1TeamUsage, act1HasSlot } from './act1.js'
 import { routeFor, refreshRaiderRoute, walkRoute, closestGround, displaceMarcher, stepLength } from './pathing.js'
 import { halt, revive, station } from './units.js'
 import { reap } from './rewards.js'
@@ -113,11 +114,21 @@ export function waitingError(error) {
   return error === 'Need more gold' || (typeof error === 'string' && error.endsWith(' crossing'))
 }
 
+function constructionLandError(g, i) {
+  if (!isAct1(g)) return null
+  if (!act1Battlefield(g)) return 'No construction in this land'
+  if (sectorOf(g, i) !== g.frontier) return 'Earlier lands keep their towers'
+  return null
+}
+
 export function preview(g, i, type = 0, builder, ignoreOrder) {
   if (!Number.isInteger(i) || i < 0 || i >= g.width * H || !buildableAt(g, i))
     return laneAt(g, i) ? ravineHint : 'No construction here'
+  const landError = constructionLandError(g, i)
+  if (landError) return landError
   if (builder?.type !== -1 || builder.respawn) return 'Builder required'
-  if (builtBuilds(g, builder.player) >= buildingCap(g, builder.player)) return 'Building limit reached'
+  if (isAct1(g) ? !act1HasSlot(g, ignoreOrder)
+    : builtBuilds(g, builder.player) >= buildingCap(g, builder.player)) return 'Building limit reached'
   if (!Number.isInteger(type) || !rules.towers[type]) return 'Unknown tower'
   if (type >= towerLimit(g)) return 'Copy the building plans first'
   const plans = plannedBuilds(g, ignoreOrder)
@@ -146,10 +157,16 @@ export function preview(g, i, type = 0, builder, ignoreOrder) {
 export function planPreview(g, i, type = 0, builder) {
   if (!Number.isInteger(i) || i < 0 || i >= g.width * H || !buildableAt(g, i))
     return laneAt(g, i) ? ravineHint : 'No construction here'
+  const landError = constructionLandError(g, i)
+  if (landError) return landError
   if (builder?.type !== -1 || builder.respawn) return 'Builder required'
   const plans = plannedBuilds(g)
-  const planned = plans.filter((o) => o.player === builder.player).length
-  if (builtBuilds(g, builder.player) + planned >= buildingCap(g, builder.player)) return 'Building limit reached'
+  if (isAct1(g)) {
+    if (!act1HasSlot(g)) return 'Building limit reached'
+  } else {
+    const planned = plans.filter((o) => o.player === builder.player).length
+    if (builtBuilds(g, builder.player) + planned >= buildingCap(g, builder.player)) return 'Building limit reached'
+  }
   if (!Number.isInteger(type) || !rules.towers[type]) return 'Unknown tower'
   if (type >= towerLimit(g)) return 'Copy the building plans first'
   if (g.towers.some((t) => t.i === i) || plans.some((o) => o.i === i))
@@ -196,6 +213,7 @@ function manage(g, kind, i, selection) {
     const [tile, type, level] = entry
     const t = remaining.get(tile)
     if (!t || t.type !== type || t.level !== level) return 'Selection changed'
+    if (isAct1(g) && !act1TowerActive(g, t)) return 'Towers in earlier lands stay on guard'
     if (t.fixed) return 'Fixed device'
     remaining.delete(tile)
     towers.push(t)
@@ -347,6 +365,8 @@ export function act(
   if (kind === 'repair' && h.type === -1) {
     const target = g.allies.find(u => u.structure && u.id === id)
     if (!target || target.hp >= target.max) return 'Choose a damaged allied structure'
+    if (isAct1(g) && (!act1Battlefield(g) || !Number.isInteger(target.i) || sectorOf(g, target.i) !== g.frontier))
+      return 'Structures in earlier lands stay on guard'
     if (!near(target, h.a, h.b, rules.wave.buildRange, g.width)) return 'Move closer to repair'
     if (g.gold < 5) return 'Need 5 gold'
     g.gold -= 5
@@ -675,6 +695,7 @@ export function castSkill(g, h, slot, target, selfCast = false) {
 }
 
 export function placeTower(g, h, i, type, next) {
+  if (isAct1(g) && (!act1Battlefield(g) || sectorOf(g, i) !== g.frontier)) return
   const spent = rules.towers[type].levels[0].cost
   const special = specialAt(g, i)
   const health = rules.wave.towerHealth

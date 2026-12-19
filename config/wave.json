@@ -1,5 +1,7 @@
 {
   "buildingSlots":[20,20,20,0,0,20,20,0,20,20],"buildTicks":40,"buildRange":7,"countdown":300,
+  "act1Gold":[80,120,160,60,0,160,160,60,160,160],
+  "act1Slots":[20,20,20,2,0,20,20,2,20,20],
   "gold":80,"hearts":5,"refund":0.5,"respawn":100,
   "turnPause":12,
   "towerHealth":100,"breachTowerMultiplier":5,

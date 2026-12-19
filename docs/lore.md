@@ -10,7 +10,7 @@ The Wardens once kept watch along a road through the great forest. Their towers 
 
 The expedition enters the forest to defend the keep and find out what happened to the watch. Each stretch of road brings the builders closer to the people who once guarded it. At first they know the Wardens through the things they left behind. By Timberwatch, they know a family by name.
 
-The old knowledge belongs to the whole expedition. A carpenter can copy a joint in charcoal, a smith can take an impression from a mould, and every builder can use what they learn. A discovery made in one place can change how the party defends an earlier one.
+The old knowledge belongs to the whole expedition. A carpenter can copy a joint in charcoal, a smith can take an impression from a mould, and every builder can use what they learn. A discovery made in one place equips the party on the road ahead; the towers left behind in earlier lands keep their watch as they stood.
 
 The Wardens also kept narrow trails out into the deep forest above and below the road. Amber lanterns mark the way out of the surveyed pass. Mist hides the ground beyond and trees block the view around bends. The party shares a map of every clearing it has seen. A glade may hold a few forgotten coins, an old fitting or a piece of watchcraft worth carrying for the rest of the journey. A sealed salve or a brass rally horn can still lie in the leaves where a Warden dropped it. Each Warden keeps four pockets for such finds, and anything set down stays where it falls until another Warden walks over it.
 

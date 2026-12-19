@@ -70,6 +70,8 @@ export function validate(config) {
   })
   check('wave', wave, {
     buildingSlots: (v) => list(v, 32) && v.length >= 10 && v.every(int) && v[0] > 0,
+    act1Gold: (v) => Array.isArray(v) && v.length === 10 && v.every(int),
+    act1Slots: (v) => Array.isArray(v) && v.length === 10 && v.every(int),
     buildTicks: positive,
     countdown: positive,
     buildRange: number(1, 100),

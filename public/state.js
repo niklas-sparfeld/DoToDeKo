@@ -12,8 +12,9 @@ import { pointOpen } from './navigation.js'
 import { halt, clearStatus, clearBuffs, retreatHero } from './units.js'
 import { worldNumber, normalizePlayerStats } from './stats.js'
 import { validPing } from './ping.js'
-import { ensureNotices } from './notices.js'
+import { ensureNotices, pushNotice } from './notices.js'
 import { characterAvailable, heroesAvailable } from './expedition.js'
+import { isAct1, act1SlotsFor, act1LocalTowers } from './act1.js'
 
 export const modes = ['journey', 'endless', 'camp']
 export const endlessAreas = ['ravine', 'forest', 'ruins']
@@ -228,6 +229,11 @@ function storedGame(state) {
   const stage = state.mode === 'journey' ? state.frontier : state.depth
   if (state.routeVersion !== undefined &&
       (state.routeVersion !== 1 || (state.mode === 'journey' ? state.frontier > 10 : !state.world))) return false
+  if (state.act1Economy !== undefined &&
+      (state.act1Economy !== 1 || state.mode !== 'journey' || state.routeVersion !== 1 ||
+       state.frontier > 10)) return false
+  if (state.pendingFindGold !== undefined &&
+      (!Number.isInteger(state.pendingFindGold) || state.pendingFindGold < 0 || state.act1Economy !== 1)) return false
   if (state.routeVersion && stage >= 6) {
     const l = state.light
     if (!isRecord(l) || !Array.isArray(l.sites) ||
@@ -332,7 +338,9 @@ function migrateLegacyRelics(g) {
   ensureExploration(g)
 }
 
-export const builtBuilds = (g, player) => g.towers.filter(t => t.owner === player).length
+export const builtBuilds = (g, player) => isAct1(g)
+  ? act1LocalTowers(g).filter(t => t.owner === player).length
+  : g.towers.filter(t => t.owner === player).length
 
 // Retained for callers that still use the old charge names.
 export const usedBuilds = builtBuilds
@@ -497,6 +505,8 @@ function restoreWalkers(g) {
 export function restoreState(g, snapshot) {
   if (!storedGame(snapshot?.game) || (snapshot.checkpoint != null && !storedGame(snapshot.checkpoint)))
     return false
+  if (snapshot.checkpoint != null &&
+      snapshot.game.act1Economy !== snapshot.checkpoint.act1Economy) return false
   let world, checkpoint
   try {
     world = restoreWorld(snapshot.game)
@@ -559,18 +569,73 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
     groundItems: [],
     itemSerial: 0,
   }
-  if (mode === 'journey') g.firstCamp = 5
+  if (mode === 'journey') {
+    g.firstCamp = 5
+    g.act1Economy = 1
+  }
   if (area === 'camp') {
     g.blocks = [1, 1]
     g.width = 2 * W
     g.camp = newCamp(g)
   }
   if (area === 'ruins') setupLane(g)
-  if (routeVersion && depth >= 6 && !g.camp) setupLight(g)
+  if (routeVersion && depth >= 6 && !g.camp) setupLight(g, { preserveGold: isAct1(g) })
+  if (isAct1(g)) initializeAct1(g)
   refreshRaiderRoute(g)
   if (heroesAvailable(g)) meetHeroes(g)
   if (mode === 'journey') saveCheckpoint(g)
   return g
+}
+
+function landTitle(title) {
+  return /^The /.test(title ?? '') ? title[0].toLowerCase() + title.slice(1) : title
+}
+
+function towerHandover(count, title) {
+  const name = landTitle(title ?? 'the last land')
+  if (!count) return 'No towers guard ' + name + '.'
+  return count + (count === 1 ? ' tower guards ' : ' towers guard ') + name + '.'
+}
+
+// Open the local treasury for the current Act I frontier. Called once on a
+// fresh Journey and once per onward reveal, never from wave or phase changes.
+function initializeAct1(g, { notice = false } = {}) {
+  for (const h of g.party ?? []) h.orders = []
+  for (const t of g.towers ?? []) if (t.building) t.building = 0
+  const index = g.frontier - 1
+  const base = rules.wave.act1Gold?.[index] ?? 0
+  g.gold = base
+  let bonus = 0
+  let deferred = 0
+  if (base > 0) {
+    bonus = buffTotal(g, 'coin') * 20
+    deferred = Number.isInteger(g.pendingFindGold) && g.pendingFindGold > 0 ? g.pendingFindGold : 0
+    g.gold += bonus + deferred
+    if (g.pendingFindGold !== undefined) delete g.pendingFindGold
+  }
+  if (notice) {
+    const previous = g.frontier - 1
+    const towers = g.towers.filter(t => !t.fixed && sectorOf(g, t.i) === previous).length
+    const previousTitle = rules.journal?.[previous - 1]?.title ?? 'the last land'
+    const title = rules.journal?.[index]?.title ?? 'This land'
+    let text = towerHandover(towers, previousTitle) + ' '
+    if (base > 0) text += title + ' supplies ' + base + ' gold.'
+    else if (g.area === 'camp' || g.frontier === 5) {
+      const next = rules.journal?.[5]?.title ?? 'Rime Cut'
+      const nextGold = rules.wave.act1Gold?.[5] ?? 0
+      text += title + ' is a ticket battle with no local gold. ' + next + ' opens after victory with ' + nextGold + ' gold.'
+    } else text += title + ' supplies no gold.'
+    pushNotice(g, { kind: 'handover', text })
+    if (bonus > 0) pushNotice(g, { kind: 'bonus', text: "Prospector's Purse adds " + bonus + ' gold.' })
+    if (deferred > 0) pushNotice(g, { kind: 'bonus', text: 'Carried finds add ' + deferred + ' gold.' })
+  }
+}
+
+export function closeAct1Economy(g) {
+  if (!isAct1(g)) return
+  g.gold = 0
+  for (const h of g.party ?? []) h.orders = []
+  for (const t of g.towers ?? []) if (t.building) t.building = 0
 }
 
 function remapTiles(g, oldWidth, newWidth) {
@@ -622,6 +687,7 @@ export function onward(g) {
   }
   const depth = g.frontier + 1
   delete g.worldScaling
+  if (g.camp && depth !== 5) delete g.camp
   g.party = g.party.filter(h => h.type !== 'ranger')
   const wide = areaAt(depth, g) === 'camp'
   if (wide) g.blocks ??= Array.from({ length: g.frontier }, (_, i) => g.frontier - i)
@@ -661,10 +727,14 @@ export function onward(g) {
     g.party = []
     g.camp = newCamp(g)
   }
-  const prospecting = buffTotal(g, 'coin')
-  if (prospecting > 0) g.gold += prospecting * 20
-  if (g.routeVersion && g.frontier >= 6) setupLight(g)
+  const act1 = isAct1(g)
+  if (!act1) {
+    const prospecting = buffTotal(g, 'coin')
+    if (prospecting > 0) g.gold += prospecting * 20
+  }
+  if (g.routeVersion && g.frontier >= 6) setupLight(g, { preserveGold: act1 })
   if (g.area === 'ruins') setupLane(g)
+  if (act1) initializeAct1(g, { notice: true })
   refreshRaiderRoute(g)
   if (heroesAvailable(g)) meetHeroes(g)
   saveCheckpoint(g)
@@ -727,6 +797,7 @@ export function depart(g, player) {
 // Each world adds a party-wide slot budget when revealed. Worlds beyond the
 // configured Journey list (later endless cycles) repeat the final entry.
 export const partyBuildingCap = g => {
+  if (isAct1(g)) return act1SlotsFor(g)
   const slots = rules.wave.buildingSlots
   const world = worldNumber(g)
   let cap = 0
@@ -743,6 +814,7 @@ function partyPlayers(g) {
 // Split the party budget as evenly as possible; extra slots go to lower seats.
 export function buildingCap(g, player) {
   const total = partyBuildingCap(g)
+  if (isAct1(g)) return total
   const players = partyPlayers(g)
   const count = players.length || 1
   const base = Math.floor(total / count)

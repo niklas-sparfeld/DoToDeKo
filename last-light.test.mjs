@@ -66,7 +66,7 @@ test('Rime Cut waits for Ready and Frost spares officers even in splash', () => 
   const g = reach(6)
   tick(g, 500)
   assert.equal(g.phase,'plan')
-  assert.equal(g.gold,60)
+  assert.equal(g.gold, rules.wave.act1Gold[5])
   g.wave = 2
   command(g,'start')
   step(g)
@@ -342,7 +342,7 @@ test('a contested bell misses, dents persist and the return survives rejoining',
   assert.ok(g.gates.east.visited && g.gates.west.visited)
 })
 
-test('the boss entry restores three hearts and the same purse', () => {
+test('the boss entry restores three hearts and the fresh local purse', () => {
   const g = reach(9)
   g.hp = g.gold = 1
   onward(g)
@@ -350,7 +350,7 @@ test('the boss entry restores three hearts and the same purse', () => {
   g.phase = 'lost'
   command(g,'reset')
   assert.equal(g.hp,3)
-  assert.equal(g.gold,60)
+  assert.equal(g.gold,rules.wave.act1Gold[9])
 })
 
 test('each hero can clear all three pins with a rear defence and concede the winch', () => {

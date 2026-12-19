@@ -2,6 +2,8 @@ import { rules, range, towerStats } from './config.js'
 import { levelLimit } from './expedition.js'
 import { towerIcons as defaultTowerIcons } from './icons.js'
 import { statGrid } from './statView.js'
+import { isAct1, act1OldTower, act1GuardingLabel } from './act1.js'
+import { controllerName } from './roster.js'
 
 export function upgradeLabel(g, t) {
   const next = rules.towers[t.type].levels[t.level + 1]
@@ -26,14 +28,18 @@ export function towerInfo(g, selected) {
   const groups = new Map()
   const distance = t => +range(t, g).toFixed(2)
   for (const t of selected) {
-    const key = [t.type, t.level, distance(t)].join('/')
+    const retired = isAct1(g) && act1OldTower(g, t)
+    const guarding = retired ? act1GuardingLabel(g, t) : undefined
+    const builder = retired && Number.isInteger(t.owner)
+      ? controllerName(g.run?.roster, t.owner) : retired ? 'Builder' : undefined
+    const key = [t.type, t.level, distance(t), guarding ?? '', builder ?? ''].join('/')
     if (groups.has(key)) {
       groups.get(key).count++
       continue
     }
     const tower = rules.towers[t.type]
     const current = towerStats(t)
-    const next = t.level + 1 < levelLimit(g) ? tower.levels[t.level + 1] : null
+    const next = !retired && t.level + 1 < levelLimit(g) ? tower.levels[t.level + 1] : null
     const currentStats = towerStatChips(current, distance(t))
     const nextStats = next ? towerStatChips(next, distance({ ...t, level: t.level + 1 })) : []
     const stats = currentStats.map(stat => {
@@ -49,10 +55,15 @@ export function towerInfo(g, selected) {
     groups.set(key, {
       name: tower.name, structure: tower.structure, icon: tower.levels[0].slow ? 'frost' : tower.structure,
       color: tower.color, count: 1,
-      level: t.level + 1, cost: next?.cost, status: upgradeLabel(g, t), stats,
+      level: t.level + 1, cost: next?.cost, status: retroStatus(g, t, retired, guarding), stats,
+      ...(retired ? { guarding, builder } : {}),
     })
   }
   return [...groups.values()]
+}
+
+function retroStatus(g, t, retired, guarding) {
+  return retired ? guarding : upgradeLabel(g, t)
 }
 
 export function renderTowerInfo(panel, groups, towerIcons = defaultTowerIcons) {
@@ -77,7 +88,13 @@ export function renderTowerInfo(panel, groups, towerIcons = defaultTowerIcons) {
     add(title, 'span', (group.count > 1 ? group.count + '× ' : '') + group.name)
     const level = add(title, 'b', 'Lv ' + group.level)
     if (group.cost) add(level, 'em', '→' + (group.level + 1))
-    add(title, 'small', group.cost ? '↑' + group.cost + 'g' : group.status === 'Max level' ? 'Max' : 'Locked').title = group.status
+    if (group.guarding) {
+      add(title, 'small', group.guarding).title = group.guarding
+      const builder = add(row, 'div', 'Builder · ' + group.builder)
+      builder.className = 'tower-builder'
+    } else {
+      add(title, 'small', group.cost ? '↑' + group.cost + 'g' : group.status === 'Max level' ? 'Max' : 'Locked').title = group.status
+    }
     row.append(statGrid(group.stats))
   }
 }

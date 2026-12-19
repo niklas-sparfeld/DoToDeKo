@@ -54,6 +54,22 @@ export function noticeView(notice, { roster, seat } = {}) {
       color: COLORS.down,
     }
   }
+  if (notice.kind === 'handover') {
+    return {
+      kind: 'handover',
+      glyph: '✦',
+      text: notice.text ?? '',
+      color: COLORS.hero,
+    }
+  }
+  if (notice.kind === 'bonus') {
+    return {
+      kind: 'bonus',
+      glyph: '+',
+      text: notice.text ?? '',
+      color: COLORS.elite,
+    }
+  }
   if (notice.kind === 'kill') {
     const source = notice.source ?? 'hero'
     const glyph = source === 'rifle' ? '◎' : source === 'mine' || source === 'grenade' ? '◉' : source === 'tower' ? '▣' : '✦'

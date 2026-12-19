@@ -290,8 +290,6 @@ test('fresh Journeys defend the Ravine, maze in Mosswood, defend the Foundry and
     discover(g)
     assert.equal(g.area, area)
     assert.equal(g.next.length, g.width * 21)
-    if (g.frontier > 1)
-      for (const t of [...g.towers]) assert.equal(play(g, { kind: 'sell', i: t.i }), undefined)
     const sites = g.frontier === 3
       ? [0, 1, -1, 2].flatMap(dx => [0, 1].map(dy => START + 14 + dx + dy * W))
       : area === 'ravine'
