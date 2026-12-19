@@ -47,15 +47,26 @@ export function pingFlag(c, a, b, color, ping, unit, now) {
   c.moveTo(a, b)
   c.lineTo(a, b - h)
   c.stroke()
-  c.beginPath()
-  c.moveTo(a, b - h)
-  c.lineTo(a + w, b - h + w * 0.34)
-  c.lineTo(a, b - h + w * 0.68)
-  c.closePath()
-  c.fillStyle = color
-  c.fill()
-  c.strokeStyle = ink
-  c.lineWidth = Math.max(1, h * 0.07)
-  c.stroke()
+  if (ping.kind === 'caution') {
+    const cy = b - h - w * 0.02
+    diamond(c, a, cy, ink, w * 0.72)
+    diamond(c, a, cy, color, w * 0.5)
+    c.fillStyle = ink
+    c.fillRect(a - Math.max(0.7, w * 0.055), cy - w * 0.34, Math.max(1.3, w * 0.11), w * 0.38)
+    c.beginPath()
+    c.arc(a, cy + w * 0.18, Math.max(0.7, w * 0.07), 0, Math.PI * 2)
+    c.fill()
+  } else {
+    c.beginPath()
+    c.moveTo(a, b - h)
+    c.lineTo(a + w, b - h + w * 0.34)
+    c.lineTo(a, b - h + w * 0.68)
+    c.closePath()
+    c.fillStyle = color
+    c.fill()
+    c.strokeStyle = ink
+    c.lineWidth = Math.max(1, h * 0.07)
+    c.stroke()
+  }
   c.restore()
 }

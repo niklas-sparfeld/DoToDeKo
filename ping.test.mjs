@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { fresh, act as rawAct, step, snapshotState, restoreState, W, H } from './public/game.js'
 import { WOODS } from './public/world.js'
 import { onward } from './public/state.js'
-import { PING_TICKS, PING_LIMIT, PING_COLORS, pingColor } from './public/ping.js'
+import { PING_TICKS, PING_LIMIT, PING_COLORS, PING_KINDS, pingColor } from './public/ping.js'
 
 const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
 
@@ -81,4 +81,22 @@ test('pings can mark the outer trails only beside explorable forests', () => {
     assert.equal(restoreState(restored, snapshotState(g)), true)
     assert.equal(restored.pings.at(-1).b, b)
   }
+})
+
+
+test('caution pings keep their kind through saves and reject unknown kinds', () => {
+  const g = fresh('forest')
+  assert.deepEqual(PING_KINDS, ['alert', 'caution'])
+  assert.equal(act(g, { kind: 'ping', a: 6, b: 7, pingKind: 'caution' }), undefined)
+  assert.equal(g.pings[0].kind, 'caution')
+  assert.equal(act(g, { kind: 'ping', a: 6, b: 7, pingKind: 'unknown' }), 'Invalid ping')
+  assert.equal(g.pings.length, 1)
+  assert.equal(restoreState(fresh('forest'), snapshotState(g)), true)
+  const saved = snapshotState(g)
+  const broken = structuredClone(saved)
+  broken.game.pings[0].kind = 'unknown'
+  assert.equal(restoreState(fresh('forest'), broken), false)
+  const restored = fresh('forest')
+  assert.equal(restoreState(restored, saved), true)
+  assert.equal(restored.pings[0].kind, 'caution')
 })

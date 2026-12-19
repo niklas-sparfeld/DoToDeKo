@@ -107,7 +107,25 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         '</kbd><span class="rank"></span><span class="charge"></span>'
       // Disabled cooldown buttons still support pointer events on the slot.
       wrap.onpointerdown = e => {
-        if (!e.altKey || e.button !== 0 || e.target.closest('.learn') || app.g?.hero?.type === 'ranger') return
+        if (e.button !== 0 || e.target.closest('.learn')) return
+        if (!e.altKey && button.disabled && app.g?.hero?.type !== 'ranger') {
+          const h = app.g?.hero
+          if (h) {
+            const base = skillDef(h, slot)
+            const unlock = base.unlockLevel ?? 1
+            const rank = skillRank(h, slot)
+            const cool = h.cool?.[slot] ?? 0
+            if (cool > 0) toast('Skill on cooldown')
+            else if ((h.level ?? 1) < unlock) toast(base.name + ' unlocks at level ' + unlock)
+            else if (rank < 1) toast('Learn ' + base.name + ' first')
+            else if (h.respawn) toast('Respawning')
+            else if (app.g?.phase !== 'play') toast('Wait for the wave to start')
+            else toast('Skill unavailable')
+          }
+          e.preventDefault()
+          return
+        }
+        if (!e.altKey || app.g?.hero?.type === 'ranger') return
         e.preventDefault()
         $('tooltip').hidden = true
         send('skillInfo', null, { slot })
@@ -667,7 +685,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       ping.disabled = !online || ended()
       ping.setAttribute('aria-pressed', app.tool === 'ping')
       const pingKey = app.bindingLabel?.('common', 'ping') ?? 'G'
-      ping.title = 'Ping a location for your team · ' + pingKey + ' then click · Alt+click quick ping · Alt+F'
+      ping.title = 'Ping a location for your team · ' + pingKey + ' then click · Alt+click alert · Ctrl+click caution · Alt+F'
     }
     ping.style.setProperty('--ping-color', pingColor(app.seat))
     if (placed.length) {

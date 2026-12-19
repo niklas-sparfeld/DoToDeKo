@@ -246,7 +246,7 @@ function travelToGate(g, offset) {
 
 export function act(
   g,
-  { kind, mode, area, world, map, input, i, selection, type = 0, a, b, id, slot = 0, to, target, queue = false, nearest = false, paused, self: selfCast = false, yaw, pitch, approach: approachCast = false, suspended, ticks, follow, priority },
+  { kind, mode, area, world, map, input, i, selection, type = 0, a, b, id, slot = 0, to, target, queue = false, nearest = false, paused, self: selfCast = false, yaw, pitch, approach: approachCast = false, suspended, ticks, follow, priority, pingKind },
   _role,
   player,
 ) {
@@ -298,7 +298,7 @@ export function act(
   }
   if (kind === 'ping') {
     if (g.phase === 'lost') return 'Round over'
-    return addPing(g, player, a, b)
+    return addPing(g, player, a, b, pingKind)
   }
   if (g.camp) {
     if (kind === 'finishCamp' && g.camp.winner !== null) {

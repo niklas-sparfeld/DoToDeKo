@@ -930,7 +930,7 @@ export function createInput(app, api) {
     }
     send('build', i, { type: app.type, queue })
     if (queue) {
-      if (e.shiftKey) app.shiftPlaced = true
+      if (e.shiftKey || app.keys.has('queue')) app.shiftPlaced = true
     } else {
       app.tool = null
       app.menu = null
@@ -1047,7 +1047,7 @@ export function createInput(app, api) {
     update()
     return unit ? 'attack' : (ally && ally.hp < ally.max) ? 'repair' : friendly ? 'follow' : i != null ? 'move' : false
   }
-  function sendPingPoint(point, g = app.g, { requireCell = true } = {}) {
+  function sendPingPoint(point, g = app.g, { requireCell = true, kind = 'alert' } = {}) {
     if (!g || ended() || !app.online) return false
     if (!Number.isFinite(point?.[0]) || !Number.isFinite(point?.[1])) return false
     const i = worldCell(g, ...point)
@@ -1058,6 +1058,7 @@ export function createInput(app, api) {
     send('ping', null, {
       a: Math.max(0, Math.min(g.width - 1, point[0])),
       b: Math.max(-view.margin, Math.min(H - 1 + view.margin, point[1])),
+      ...(kind === 'caution' ? { pingKind: 'caution' } : {}),
     })
     return true
   }
@@ -1089,10 +1090,12 @@ export function createInput(app, api) {
       if (e.button === 1) e.preventDefault()
       if (e.button !== 0 && e.button !== 1) return
       if (app.drag) return
-      if (e.button === 0 && e.altKey && !e.ctrlKey && !e.metaKey &&
+      if (e.button === 0 && (e.altKey || e.ctrlKey) && !e.metaKey &&
           g && app.online && !ended()) {
         e.preventDefault()
-        sendPingPoint(view.surfacePoint(...view.world(e.clientX, e.clientY), g), g)
+        sendPingPoint(view.surfacePoint(...view.world(e.clientX, e.clientY), g), g, {
+          kind: e.ctrlKey ? 'caution' : 'alert',
+        })
         return
       }
       capturePointer(map, e.pointerId)
@@ -1200,11 +1203,7 @@ export function createInput(app, api) {
     const point = view.surfacePoint(...world, g)
     const i = worldCell(g, ...point)
     if (app.tool === 'ping') {
-      if (i == null) return toast('Ping inside the map')
-      send('ping', null, {
-        a: Math.max(0, Math.min(g.width - 1, point[0])),
-        b: Math.max(-view.margin, Math.min(H - 1 + view.margin, point[1])),
-      })
+      if (!sendPingPoint(point, g, { kind: e.ctrlKey ? 'caution' : 'alert' })) return
       app.tool = hero ? 'move' : null
       update()
       return
@@ -1259,11 +1258,7 @@ export function createInput(app, api) {
     const point = view.surfacePoint(...world, g)
     const i = worldCell(g, ...point)
     if (app.tool === 'ping') {
-      if (i == null) return toast('Ping inside the map')
-      send('ping', null, {
-        a: Math.max(0, Math.min(g.width - 1, point[0])),
-        b: Math.max(-view.margin, Math.min(H - 1 + view.margin, point[1])),
-      })
+      if (!sendPingPoint(point, g, { kind: e.ctrlKey ? 'caution' : 'alert' })) return
       app.tool = hero ? 'move' : null
       update()
       return
@@ -1388,7 +1383,10 @@ export function createInput(app, api) {
     const [mx, my] = miniPoint(e)
     const t = localMinimapTransform(app.g, mini.width, mini.height, minimapFocus(app.g, view), 8, app.miniView)
     const [u, v] = t.toWorld(mx, my)
-    sendPingPoint([u, v], app.g, { requireCell: false })
+    sendPingPoint([u, v], app.g, {
+      requireCell: false,
+      kind: e.ctrlKey ? 'caution' : 'alert',
+    })
     app.tool = app.hero ? 'move' : null
     update()
   }
@@ -1468,12 +1466,15 @@ export function createInput(app, api) {
         return
       }
       if (e.button !== 0) return
-      if (e.altKey && !e.ctrlKey && !e.metaKey && app.online && !ended()) {
+      if ((e.altKey || e.ctrlKey) && !e.metaKey && app.online && !ended()) {
         e.preventDefault()
         const [mx, my] = miniPoint(e)
         const t = localMinimapTransform(app.g, mini.width, mini.height, minimapFocus(app.g, view), 8, app.miniView)
         const [u, v] = t.toWorld(mx, my)
-        sendPingPoint([u, v], app.g, { requireCell: false })
+        sendPingPoint([u, v], app.g, {
+          requireCell: false,
+          kind: e.ctrlKey ? 'caution' : 'alert',
+        })
         return
       }
       if (app.tool === 'ping') return miniPing(e)

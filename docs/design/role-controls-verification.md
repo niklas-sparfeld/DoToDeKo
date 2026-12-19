@@ -36,7 +36,8 @@ not claim measured parity with Warcraft III or League of Legends.
   and a rebindable attack-only target mode (`V` by default) accepts enemy
   clicks while a ground miss does nothing. Hero `Space`/`F1` snap immediately
   on keydown and continue tracking while held; holding `C` reveals detailed
-  current hero stats.
+  current hero stats. `Ctrl+click` sends a caution ping with a diamond marker
+  distinct from the standard alert flag.
 
 ## Automated checks
 
@@ -82,8 +83,9 @@ checks still follow [development.md](../development.md#browser-checks).
 - Champion-only target filtering is omitted until hostile champions exist.
 - Side-offset and semi-locked camera presets are omitted; fixed-center follow
   lock is the supported locked mode.
-- Vision pings and extra chat channels are omitted; only location pings and
-  the single shared chat channel are exposed.
+- Vision pings and extra chat channels are omitted; location pings include
+  alert and caution variants, and the game keeps its single shared chat
+  channel.
 
 ## Still required: native fidelity sign-off
 
