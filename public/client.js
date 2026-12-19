@@ -54,6 +54,7 @@ const app = {
   localOrder: null,
   onBindingsChanged: null,
   suspend: false,
+  statsHeld: false,
   online: false,
   grid: true,
   pointer: null,

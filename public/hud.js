@@ -1,6 +1,7 @@
 import {
   rules, waves, currentWave, waveSize, waveSummary, heroStats, heroAttackDamage, heroAttackSpeed, heroArmor,
   skill, skillDef, skillRank, skillRankLevel, levelOf, xpForLevel, xpScale, expectedLevel, laneGoldScale,
+  heroSpeed, attackTiming,
   itemKind, itemTint, INVENTORY_SIZE,
 } from './config.js'
 import { lightHud } from './light-ui.js'
@@ -787,6 +788,26 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       $('rangeStat').setAttribute('aria-label', 'Attack range ' + stats.range + ' tiles')
       $('attackArmor').textContent = armor + '%'
       $('armorStat').setAttribute('aria-label', 'Armor ' + armor + '%')
+      const advanced = $('heroAdvancedStats')
+      if (advanced) {
+        advanced.hidden = !app.statsHeld
+        if (!advanced.hidden) {
+          const detail = [
+            { icon: 'hp', label: 'Health', value: Math.max(0, Math.ceil(h.hp ?? 0)), unit: '/' + stats.hp },
+            { icon: 'attack', label: 'Damage', value: damage },
+            { icon: 'delay', label: 'Attack interval', value: (attackTiming(h, g).delay / 20).toFixed(2), unit: 's' },
+            { icon: 'haste', label: 'Move speed', value: (heroSpeed(h) * 20).toFixed(1), unit: ' t/s' },
+            { icon: 'armor', label: 'Armor', value: armor, unit: '%' },
+            { icon: 'range', label: 'Range', value: stats.range, unit: 't' },
+          ]
+          if (stats.magic > 0) detail.push({ icon: 'magic', label: 'Magic damage', value: stats.magic })
+          renderStats(advanced, detail, { inline: true, compact: true, focusable: false })
+        }
+      }
+    }
+    if (!showCombat) {
+      const advanced = $('heroAdvancedStats')
+      if (advanced) advanced.hidden = true
     }
     if (isHero) {
       const need = xpForLevel(level)

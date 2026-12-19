@@ -299,6 +299,11 @@ export function createInput(app, api) {
     if (!h || h.type !== -1 || !h.active || h.respawn) return
     if (h.i != null) focus(h.i)
   }
+  function focusOwnHero() {
+    const h = app.g?.hero
+    if (!h || !Number.isFinite(h.a) || !Number.isFinite(h.b)) return
+    view.focus(h.a, h.b)
+  }
   function selectIdleWorker() {
     const h = app.g?.hero
     if (!h || h.type !== -1 || !h.active || h.respawn) return
@@ -488,6 +493,7 @@ export function createInput(app, api) {
     if (hero && matchesBinding(bcode, bindings.hero.center)) {
       e.preventDefault()
       app.keys.add('center')
+      if (!e.repeat) focusOwnHero()
       return
     }
     if (matchesBinding(bcode, bindings.builder.worker)) {
@@ -609,6 +615,14 @@ export function createInput(app, api) {
         if (!e.repeat) setPending('attackOnly')
         return
       }
+      if (matchesBinding(bcode, bindings.hero.stats)) {
+        e.preventDefault()
+        if (!e.repeat && !app.statsHeld) {
+          app.statsHeld = true
+          update()
+        }
+        return
+      }
       if (matchesBinding(bcode, bindings.hero.stop)) {
         e.preventDefault()
         if (!e.repeat) heroStop()
@@ -621,6 +635,7 @@ export function createInput(app, api) {
       if (e.key === ' ') {
         e.preventDefault()
         app.keys.add(' ')
+        if (!e.repeat) focusOwnHero()
         return
       }
       if (e.key.startsWith('Arrow')) {
@@ -704,6 +719,10 @@ export function createInput(app, api) {
       const allySlot = [0, 1, 2, 3].findIndex(index =>
         matchesBinding(bcode, bindings.hero['ally' + (index + 1)]))
       if (allySlot >= 0) peekSlots = peekSlots.filter(slot => slot !== allySlot)
+      if (matchesBinding(bcode, bindings.hero.stats) && app.statsHeld) {
+        app.statsHeld = false
+        update()
+      }
     }
     if (rotateHold && (matchesBinding(bcode, bindings.common.rotateLeft) ||
         matchesBinding(bcode, bindings.common.rotateRight))) {
@@ -1929,6 +1948,8 @@ export function createInput(app, api) {
     }
   }
   function clearTransient(reason = 'blur') {
+    const hadStats = app.statsHeld
+    app.statsHeld = false
     if (rotateHold) {
       view.rotate(rotateHold.base)
       rotateHold = null
@@ -1955,6 +1976,7 @@ export function createInput(app, api) {
     if (c.hover) clearHover()
     clearTargeting()
     updateSoftwareCursor({ x: 0, y: 0 })
+    if (hadStats) update()
   }
   function lockAcquired() {
     if (!overheadActive() || document.querySelector('dialog[open]')) {

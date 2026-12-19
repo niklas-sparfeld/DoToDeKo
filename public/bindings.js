@@ -30,6 +30,7 @@ export const BINDING_GROUPS = [
       { id: 'attackMoveAlt', label: 'Attack-move targeting (alt)', key: 'KeyX' },
       { id: 'attackMoveStep', label: 'One-step attack-move', key: 'KeyT' },
       { id: 'attackOnly', label: 'Attack-only targeting', key: 'KeyV' },
+      { id: 'stats', label: 'Show detailed stats (hold)', key: 'KeyC' },
       { id: 'stop', label: 'Stop', key: 'KeyS' },
       { id: 'suspend', label: 'Suspend orders', key: 'KeyJ' },
       { id: 'center', label: 'Center on hero (hold)', key: 'F1' },

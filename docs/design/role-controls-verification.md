@@ -34,7 +34,9 @@ not claim measured parity with Warcraft III or League of Legends.
 - **Selection and targeting polish** — Ctrl-click gathers visible towers of
   the same type, `Ctrl+C`/`Alt+C` centers the current selection or inspection,
   and a rebindable attack-only target mode (`V` by default) accepts enemy
-  clicks while a ground miss does nothing.
+  clicks while a ground miss does nothing. Hero `Space`/`F1` snap immediately
+  on keydown and continue tracking while held; holding `C` reveals detailed
+  current hero stats.
 
 ## Automated checks
 
@@ -73,6 +75,15 @@ checks still follow [development.md](../development.md#browser-checks).
 | Skill/item defaults | Q/W/E/R, 1/2/3/5, U; rebindable per browser |
 | Camera shortcuts | Page Up/Page Down zoom, held Insert/Delete returns to the prior angle, Y toggles persistent follow, hero Space/F1 centers while held, hero F2–F5 peeks at live teammates, builder Space cycles recent pings and Backspace cycles keeps |
 | Control groups | Digits 0–9, local per run/area, missing members skipped |
+| Detailed stats | Hero `C` held reveals health, damage, attack interval, move speed, armor and range |
+
+## Deliberately omitted or deferred
+- Idle auto-attack acquisition remains a separate balance decision.
+- Champion-only target filtering is omitted until hostile champions exist.
+- Side-offset and semi-locked camera presets are omitted; fixed-center follow
+  lock is the supported locked mode.
+- Vision pings and extra chat channels are omitted; only location pings and
+  the single shared chat channel are exposed.
 
 ## Still required: native fidelity sign-off
 

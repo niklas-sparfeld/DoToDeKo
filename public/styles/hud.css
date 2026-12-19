@@ -568,6 +568,12 @@
   padding-top: 6px;
   border-top: 1px solid #74624466;
 }
+.vitals-stats.advanced-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 2px;
+  padding-top: 4px;
+  border-top-style: dashed;
+}
 .vitals-stats .stat-chip {
   padding: 3px 1px;
   background: #0b151a80;
