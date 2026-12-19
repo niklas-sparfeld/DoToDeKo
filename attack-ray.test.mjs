@@ -70,6 +70,7 @@ test('a blocked basic shot misses, keeps its exact wall contact after reload and
   const ray = attackRay(g, g.party[0], u)
   g.party[0].target = u.id
   step(g)
+  for (let n = 0; n < 8 && g.party[0].windup; n++) step(g)
   assert.equal(u.hp, 100)
   assert.ok(g.party[0].ready > g.tick)
   const restored = {}

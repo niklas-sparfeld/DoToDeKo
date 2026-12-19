@@ -313,7 +313,7 @@ test('a contested bell misses, dents persist and the return survives rejoining',
   assert.equal(g.wave,0)
   bell(g)
   command(g,'attack',{id:g.units[0].id})
-  step(g)
+  for (let n = 0; n < 10 && g.light.pins[0] === 3; n++) step(g)
   assert.equal(g.light.pins[0],2)
   g.party[0].target = null
   tick(g,200)

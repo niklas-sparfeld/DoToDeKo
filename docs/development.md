@@ -18,6 +18,7 @@ See [AGENTS.md](../AGENTS.md) for workflow and publishing.
 | Timberwatch and Rifleman | camp, rifle, rifle-skills | camp-map, camp-client, camp-ai | camp, rifle, rifle-skills |
 | Shots, splash, cover | attack-ray, voxel-world | actions, sim, combat | attack-ray, collision, rifle-skills |
 | Heroes, XP, equipment | config, units, inventory | actions, rewards, choices | hero, kits, inventory |
+| Combat feel | sim, config | actions, units, lane | combat-feel, controls, attack-ray |
 | Live companions and swaps | `companions.mjs`, `balance/bot.mjs` | room, overview, roster | companions, roster, server |
 | Runs, sessions and chat | `server.mjs`, net | lobby, profile, chat | server |
 | HTTPS and DNS | `cert.mjs`, `internetbs.mjs` | [VM operations](../infra/README.md) | tls |

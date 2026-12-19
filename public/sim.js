@@ -2,7 +2,7 @@ import { attackRay, endpoints, muzzle } from './attack-ray.js'
 import { pointOpen, slide, overlapsSite, reachablePoint } from './navigation.js'
 import {
   rules, currentWave, waves, waveSize, waveScale, heroStats, heroSpeed, skill, enemy, item, towerStats, structure, range,
-  buffTotal,
+  buffTotal, attackTiming,
 } from './config.js'
 import { characterDamage, impact, near, absorb, slowFactor } from './combat.js'
 import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt } from './world.js'
@@ -358,17 +358,33 @@ function fight(g, h, down = h.respawn > 0) {
       if (h.target != null && u.id === h.target && d <= heroStats(h).range) target = u
     }
   }
-  if (target && g.tick >= h.ready) {
-    const stats = heroStats(h)
-    const source = (h.boostTicks ?? 0) > 0 && h.boost ? { ...stats, attack: stats.attack + h.boost } : stats
+  let released = false
+  if (h.windup) {
+    const wound = h.windup
+    const woundTarget = g.units.find((u) => u.id === wound.target && u.hp > 0)
+    if (!woundTarget || h.target !== wound.target) {
+      h.windup = null
+    } else if (g.tick >= wound.at) {
+      if (!near(woundTarget, h.a, h.b, heroStats(h).range, g.width)) return
+      h.windup = null
+      released = true
+      if (!(woundTarget.task === 'pin' && h.type === -1)) {
+        const stats = heroStats(h)
+        const source = (h.boostTicks ?? 0) > 0 && h.boost ? { ...stats, attack: stats.attack + h.boost } : stats
+        const ray = attackRay(g, h, woundTarget)
+        if (ray.clear) {
+          if (woundTarget.task === 'pin') g.light.pins[waveStep(g)] = --woundTarget.hp
+          else characterDamage(g, h, woundTarget, source, item(h))
+        }
+        g.shots.push({ ...endpoints(ray), color: stats.color, life: 4 })
+      }
+    } else return
+  }
+  if (!released && target && g.tick >= h.ready && !h.windup) {
     if (target.task === 'pin' && h.type === -1) return
-    const ray = attackRay(g, h, target)
-    if (ray.clear) {
-      if (target.task === 'pin') g.light.pins[waveStep(g)] = --target.hp
-      else characterDamage(g, h, target, source, item(h))
-    }
-    h.ready = g.tick + Math.max(3, stats.delay - buffTotal(g, 'strike'))
-    g.shots.push({ ...endpoints(ray), color: stats.color, life: 4 })
+    const timing = attackTiming(h, g)
+    h.ready = g.tick + timing.delay
+    h.windup = { target: target.id, at: g.tick + timing.windup, started: g.tick }
   }
 }
 

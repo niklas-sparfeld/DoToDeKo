@@ -447,7 +447,7 @@ test('hero queues a cast from a future position, attacks until the kill and resu
   assert.ok(h.cool[0] > 0)
   assert.equal(h.target, -1)
   assert.equal(h.a, 20)
-  for (let n = 0; n < 30; n++) step(g)
+  for (let n = 0; n < 90 && (h.destination || h.target != null || h.orders.length); n++) step(g)
   assert.equal(h.target, null)
   assert.equal(h.a, 22)
   assert.equal(h.orders.length, 0)

@@ -317,6 +317,9 @@ function sanitizeCatalogState(g) {
         p.cool = [0, 0, 0, 0]
       if (!Array.isArray(p.orders)) p.orders = []
       if (!isRecord(p.learned)) p.learned = {}
+      if (p.windup != null &&
+          (!isRecord(p.windup) || !Number.isInteger(p.windup.target) || !Number.isFinite(p.windup.at)))
+        p.windup = null
     }
   }
 }

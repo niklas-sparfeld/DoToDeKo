@@ -6,7 +6,7 @@ import { rules, heroStats, item, enemy, awardXp, awardLaneGold, difficultyStats,
 import { W, cell, position, sectorOf } from './world.js'
 import { isAct1 } from './act1.js'
 import { slowFactor, vulnFactor, absorb } from './combat.js'
-import { halt } from './units.js'
+import { halt, clearOrders } from './units.js'
 import { creditKill } from './stats.js'
 import { pushNotice } from './notices.js'
 import { spawnChampion, controlChampion, grantChampionXp } from './ai.js'
@@ -106,10 +106,8 @@ function strike(g, u, target, attack, friendly, ray) {
     attack = Math.max(1, Math.round(attack * (100 - heroStats(target).armor - item(target).armor) / 100 * vulnFactor(target)))
     target.hp = Math.max(0, target.hp - absorb(target, attack))
     if (!target.hp) {
-      target.orders = []
+      clearOrders(target)
       target.respawn = rules.wave.respawn
-      target.target = target.destination = null
-      target.moving = false
       if (target.type === 'ranger' && g.light)
         recordDeath(g.light.deaths ??= [], target, g.light.time ?? g.tick)
       if (!friendly && u.type === 'champion') grantChampionXp(g, 80)

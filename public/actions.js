@@ -454,8 +454,12 @@ export function act(
     if (error) return error
     if (h.type === -1 && g.units.find(u => u.id === id)?.task === 'pin') return 'A hero must break the pin'
     if (queue && busy(h)) return enqueue(h, { kind, id })
+    // Reissuing an attack retargets an in-flight windup without resetting its
+    // release tick or next-ready cooldown. A move/stop still cancels it.
+    const winding = h.windup
     clearOrders(h)
     h.target = id
+    if (winding) h.windup = { ...winding, target: id }
     return
   }
   if (kind === 'upgrade' || kind === 'sell') return manage(g, kind, i, selection)
@@ -735,6 +739,7 @@ export function castSkill(g, h, slot, target, selfCast = false) {
     if (landing == null || !(paths[landing] >= 0) || !pointOpen(g, paths, ...point)) return 'Cannot leap there'
     // Mobility crosses cover. Only the landing burst checks exposure.
     const from = aimPoint(g, h)
+    h.windup = null
     halt(h)
     h.a = point[0]
     h.b = point[1]

@@ -458,9 +458,15 @@ export function heroAttackDamage(h) {
   const magic = stats.magic ? stats.magic + (gear.magic ?? 0) : 0
   return attack + magic
 }
-export function heroAttackSpeed(h, g) {
+// Deterministic 20 Hz basic-attack timing: windup commits the attack, release
+// lands it, and the rest of the interval is recovery before the next windup.
+export function attackTiming(h, g) {
   const delay = Math.max(3, heroStats(h).delay - buffTotal(g, 'strike'))
-  return 20 / delay
+  const windup = Math.min(4, Math.max(1, Math.round(delay * 0.25)))
+  return { delay, windup, recovery: Math.max(0, delay - windup) }
+}
+export function heroAttackSpeed(h, g) {
+  return 20 / attackTiming(h, g).delay
 }
 export function heroArmor(h) {
   return Math.min(95, (heroStats(h).armor ?? 0) + (item(h).armor ?? 0))

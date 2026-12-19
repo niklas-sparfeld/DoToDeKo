@@ -200,6 +200,7 @@ test('Vault leaps, kicks nearby foes, then grants haste and attack that also boo
   h.target = target.id
   h.ready = g.tick
   step(g)
+  for (let n = 0; n < 8 && h.windup; n++) step(g)
   assert.equal(target.hp, 97 - Math.round((heroStats(h).attack + 4 + 2) * 0.1), 'basic attack gains the boosted attack and Fang')
   h.target = null
   h.destination = [13, 10]
@@ -386,6 +387,7 @@ test('Rook is pulled, stunned, interrupted mid-cast and shaken out of recall', (
     h.ready = g.tick
     const tick = g.tick
     step(g)
+    for (let n = 0; n < 10 && h.windup; n++) step(g)
     assert.ok(g.tick >= tick)
     const amplified = Math.round((heroStats(h).magic + prismMagic) * 1.25)
     assert.equal(tower.hp, hpBefore - rules.loadouts.skills.hex.magic - prismMagic - amplified, 'Vela basic magic is amplified by Hex')

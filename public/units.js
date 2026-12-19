@@ -25,6 +25,7 @@ export function clearOrders(h) {
   h.hold = false
   h.follow = null
   h.suspendTicks = 0
+  h.windup = null
   halt(h)
 }
 
