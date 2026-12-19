@@ -8,13 +8,40 @@ Blueprint paints construction directly onto the world. The [Worker and hero
 handoff](role-controls.md) stays independent. Reuse the shipped native and
 confined cursors, edge scrolling and minimap. No second pointer implementation.
 
-**First playtest.** Hover a Watchtower, tap Q, drag a six-tile wall. Tap Q
-to empty the hand. Ctrl+C box the bend including its Ember, release and see
+**First playtest.** Start on an empty field with the opening plans unlocked
+and no clipboard history. Press E, choose Watchtower and drag a six-tile
+wall. Press E again, choose Ember and click to cover the bend. Paint the
+next row with Watchtowers from the quickbar. The entire maze can be built
+this way.
+
+**Reuse a design.** Tap Q to empty the hand, then Q over a tower to paint
+more of that type. Or Ctrl+C box the bend including its Ember, release and see
 the whole bend attached to the cursor. Rotate with R, flip with H, stamp it
 against the next wall, move one row and stamp again. Identical overlap costs
 nothing. Every funded clear ghost starts building together. A raider crossing
 one tile leaves one waiting outline. As it clears, that gap fills if the road
 still connects. The player never selects a worker or dispatches a robot.
+
+## Buildings menu
+
+Make **Buildings (E)** a persistent, clickable button beside the quickbar.
+Show it from the first deployment, even when the map and clipboard are empty.
+Before the first plans unlock, point to the existing discovery objective.
+Once plans unlock, populate the menu from the same world and progression
+rules as the Worker card. Every available type is directly selectable,
+including types never built and those without a quickbar slot.
+
+- Show an icon grid with name, base cost and shortcut, plus shared gold and
+  remaining slots. Hover or focus reveals range and effect. Keep unaffordable
+  plans selectable because ghosts can wait for gold. Explain a full slot
+  budget before placement. Never require a sample building.
+- Click a type to close the menu and put its placement ghost on the cursor.
+  Consume that click. Only a fresh field press can build. Choosing a type
+  replaces any held layout without changing clipboard history.
+- E again or the close button restores the previous hand. Opening mid-stroke
+  cancels the unsent stroke. Suspend field gestures and edge scrolling while
+  the menu is open. Leave accepted work and the shared simulation running.
+  Use the same grid from the touch button and both desktop cursor modes.
 
 ## Controls
 
@@ -26,9 +53,10 @@ the tower-specific rules below are Bramblewatch decisions.
 
 | Gesture | Blueprint behavior |
 |---|---|
+| E or Buildings button | Toggle the full building menu. Choose a type to start placing from scratch. |
 | Q empty-handed | Pick the unlocked base type under the cursor from a tower or accepted ghost. Miss leaves the hand empty. No inventory requirement or spending. |
 | Q holding anything | Clear the hand and unfinished gesture. Never erase accepted work. Esc also cancels in native mode. |
-| 1–9 or palette click | Equip an unlocked type directly. Show icon, cost and available slots. Empty-hand LMB inspects. No selection prerequisite to build. |
+| 1–9 or quickbar click | Equip an unlocked type directly. Show icon, cost and available slots. Empty-hand LMB inspects. No selection prerequisite to build. |
 | LMB click or drag with single type | Stamp one or paint a continuous row. Interpolate crossed cells even on fast flicks, choose dominant axis first on diagonal ties, deduplicate revisits. Preview locally until release. Keep tool equipped. |
 | Ctrl+C, LMB drag, release | Box visible permanent player-built towers and accepted tower ghosts, including teammates' designs. Ignore terrain, fixed devices, objectives, creatures and hidden sites. Capture types and holes only. Empty box preserves history. On release immediately hold the new layout. |
 | Ctrl+V, Shift+wheel | Recall latest or browse last 20 distinct layouts per player per run. Consume wheel instead of zoom only while browsing. No OS clipboard access. |
@@ -113,6 +141,11 @@ palette and two-tap rectangle on touch before enabling this choice there.
 
 ## Acceptance checks
 
+- With no towers, ghosts or clipboard, unlock a plan while the menu is open.
+  Select it with E and a menu click, verify zero build requests, then drag
+  on the field and verify one batch. Complete a mixed maze without Q or
+  copying. Check insufficient gold, full slots, cancel back to a held
+  layout, and hero E remaining a skill after a role swap.
 - Four rotations or two mirrors restore exact offsets, including even-width
   bends, holes, map seams and rotated camera. Crossing a boundary rejects
   without spending. Repeating an identical stamp consumes zero slots.
