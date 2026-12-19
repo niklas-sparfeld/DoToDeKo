@@ -1,5 +1,7 @@
-// Local camera focus targets: held teammate peeks, temporary center, and the
-// optional persistent follow lock. Pure so focus priority can be tested.
+// Local camera focus targets: held teammate peeks, temporary center, the
+// optional persistent follow lock, recent pings and base cycling. Pure so
+// focus priority can be tested.
+import { sectorEnd } from './world.js'
 
 export function ownHeroPoint(g) {
   const h = g?.hero
@@ -63,4 +65,24 @@ export function resolveFocusTarget(g, seat, { peeks = [], center = false, follow
     center: center ? own : null,
     follow: follow ? own : null,
   })
+}
+
+
+// Newest active pings first, capped to the eight most recent located alerts.
+export function recentPingAlerts(pings, limit = 8) {
+  if (!Array.isArray(pings)) return []
+  return pings
+    .filter(ping => ping && Number.isFinite(ping.a) && Number.isFinite(ping.b) && (ping.ttl ?? 1) > 0)
+    .slice(-Math.max(1, limit))
+    .reverse()
+}
+
+// Revealed sector keep tiles in travel order (current area only when not on a
+// Journey). Backspace cycles these local stops.
+export function baseStops(g) {
+  if (!g) return []
+  const frontier = g.mode === 'journey' ? Math.max(1, g.frontier ?? 1) : 1
+  const stops = []
+  for (let depth = 1; depth <= frontier; depth++) stops.push({ depth, tile: sectorEnd(g, depth) })
+  return stops
 }

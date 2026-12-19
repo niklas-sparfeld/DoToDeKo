@@ -119,7 +119,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     c.globalAlpha = previous
   }
   drawLight(c, g, view, ring, z)
-  const playingHero = Number.isInteger(tool) || tool === 'move' || tool === 'attackMove'
+  const playingHero = Number.isInteger(tool) || tool === 'move' || tool === 'attackMove' || tool === 'attackOnly'
   if (hro.active && !hro.respawn && (hro.type === -1 || (playingHero && hro.orders.length))) {
     const orders = [...hro.orders]
     if (hro.destination) {
@@ -161,7 +161,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     const point = pointOf(hro)
     if (playingHero) {
       const spell = Number.isInteger(tool) ? skill(hro, tool) : null
-      if (tool === 'attackMove') {
+      if (tool === 'attackMove' || tool === 'attackOnly') {
         ring(point, heroStats(hro).range, '#ffec9814', elev(hro.i))
         c.strokeStyle = '#ffe6a399'
         c.lineWidth = 1

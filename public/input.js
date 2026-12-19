@@ -1,5 +1,5 @@
 import { ruinFootprint } from './expedition.js'
-import { globalTile, worldCell, sectorStart, sectorEnd, position, H } from './world.js'
+import { globalTile, worldCell, sectorStart, sectorEnd, position, x, y, H } from './world.js'
 import { skill, rules } from './config.js'
 import { pickEnemy, localMinimapTransform, minimapFocus, resetMinimapView } from './camera.js'
 import { actionKeys } from './hud.js'
@@ -25,7 +25,7 @@ import {
 import {
   createGroups, cycleSubgroup, resolveGroup, storeGroup, towerTypes,
 } from './groups.js'
-import { resolveFocusTarget } from './camera-focus.js'
+import { baseStops, recentPingAlerts, resolveFocusTarget } from './camera-focus.js'
 
 // Keyboard, pointer and minimap controls. Every action goes through the same
 // server-validated `send` path as the HUD buttons.
@@ -108,6 +108,8 @@ export function createInput(app, api) {
   let rotateHold = null
   let peekSlots = []
   let followLocked = readSetting(FOLLOW_STORAGE, '') === '1'
+  let alertIndex = -1
+  let baseIndex = -1
   function setFollowButton() {
     if (!viewLock) return
     const key = bindings.common.follow ? bindingLabel(bindings.common.follow) : 'Unbound'
@@ -187,6 +189,43 @@ export function createInput(app, api) {
       app.commandScopeType = type
     }
     try { button.click() } finally { app.commandScopeType = null }
+  }
+  function centerSelection() {
+    const g = app.g
+    if (!g) return
+    const selection = app.selection
+    if (selection.kind === SELECTION.WORKER) return focusOwnWorker()
+    if (selection.kind === SELECTION.TOWERS && selection.towers.length) {
+      const type = activeTowerType()
+      const scoped = selection.towers.filter(tower => type == null || tower.type === type)
+      const list = scoped.length ? scoped : selection.towers
+      const u = list.reduce((sum, tower) => sum + x(tower.i, g.width), 0) / list.length
+      const v = list.reduce((sum, tower) => sum + y(tower.i, g.width), 0) / list.length
+      view.focus(u, v)
+      return
+    }
+    if (selection.kind === SELECTION.INSPECT) {
+      const unit = g.units?.find(u => u.id === selection.inspectId)
+      if (unit) {
+        const [a, b] = position(unit, g.width)
+        view.focus(a, b)
+      }
+    }
+  }
+  function cycleRecentAlerts() {
+    if (!app.g) return
+    const alerts = recentPingAlerts(app.g.pings, 8)
+    if (!alerts.length) return toast('No recent located alerts')
+    alertIndex = (alertIndex + 1) % alerts.length
+    const alert = alerts[alertIndex]
+    view.focus(alert.a, alert.b)
+  }
+  function cycleBaseStops() {
+    if (!app.g) return
+    const stops = baseStops(app.g)
+    if (!stops.length) return
+    baseIndex = (baseIndex + 1) % stops.length
+    focus(stops[baseIndex].tile)
   }
   function updatePointerSnapshot(e) {
     if (!c.inside) {
@@ -484,7 +523,23 @@ export function createInput(app, api) {
       if (!e.repeat) beginHeroCast(heroSlot, bcode, e)
       return
     }
-    if (!hero && !e.altKey && !e.metaKey) {
+    if (!hero && (e.ctrlKey || e.altKey) && !e.metaKey &&
+        matchesBinding(bcode, bindings.builder.centerSelection)) {
+      e.preventDefault()
+      if (!e.repeat) centerSelection()
+      return
+    }
+    if (!hero && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      if (matchesBinding(bcode, bindings.builder.alerts)) {
+        e.preventDefault()
+        if (!e.repeat) cycleRecentAlerts()
+        return
+      }
+      if (matchesBinding(bcode, bindings.builder.bases)) {
+        e.preventDefault()
+        if (!e.repeat) cycleBaseStops()
+        return
+      }
       const digit = digitFromEvent(e)
       if (digit != null && (e.ctrlKey || e.shiftKey)) {
         e.preventDefault()
@@ -547,6 +602,11 @@ export function createInput(app, api) {
       if (matchesBinding(bcode, bindings.hero.attackMoveStep)) {
         e.preventDefault()
         if (!e.repeat) heroOneStepAttackMove()
+        return
+      }
+      if (matchesBinding(bcode, bindings.hero.attackOnly)) {
+        e.preventDefault()
+        if (!e.repeat) setPending('attackOnly')
         return
       }
       if (matchesBinding(bcode, bindings.hero.stop)) {
@@ -900,6 +960,15 @@ export function createInput(app, api) {
     return true
   }
   function executeHeroPending(e, g, point, i, world, unit, { mini = false } = {}) {
+    if (app.tool === 'attackOnly') {
+      const target = unit ?? (mini ? nearestUnitAtWorld(g, point)
+        : pickEnemy(g.units, world, view.z, g.party, g, view))
+      if (target) send('attack', null, { id: target.id, queue: false })
+      app.tool = 'move'
+      app.menu = null
+      update()
+      return true
+    }
     if (app.tool === 'attackMove') {
       const target = unit ?? (mini ? nearestUnitAtWorld(g, point) : pickEnemy(g.units, world, view.z, g.party, g, view))
       if (target) send('attack', null, { id: target.id, queue: false })
@@ -1126,7 +1195,7 @@ export function createInput(app, api) {
       if (onSite || api.hitRuin(g.frontier, view, e.clientX, e.clientY)) return $('ruin').click()
     }
     if (hero) {
-      if (app.tool === 'attackMove' || Number.isInteger(app.tool))
+      if (app.tool === 'attackMove' || app.tool === 'attackOnly' || Number.isInteger(app.tool))
         return void executeHeroPending(e, g, point, i, world, null)
       if (app.tool === 'move' || app.tool == null) {
         const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
@@ -1200,7 +1269,15 @@ export function createInput(app, api) {
     if (unit) return chooseInspect(unit.id)
     const tower = g.towers.find((t) => t.i === i)
     if (tower) {
-      if (e.shiftKey) applySelection(boxSelection(app.selection, { towers: [tower], shift: true }))
+      if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        mapTap = null
+        app.selection = doubleClickTowerSelection(g, tower, view, noneSelection(), false)
+        app.subgroupType = app.selection.towers[0]?.type ?? null
+        app.enemyId = null
+        app.tool = null
+        app.menu = null
+        update()
+      } else if (e.shiftKey) applySelection(boxSelection(app.selection, { towers: [tower], shift: true }))
       else {
         mapTap = rememberTap(e.clientX, e.clientY, performance.now())
         chooseTowers([tower])
@@ -1862,6 +1939,8 @@ export function createInput(app, api) {
       groups = createGroups()
       groupsKey = ''
       lastGroupTap = { digit: null, at: 0 }
+      alertIndex = -1
+      baseIndex = -1
     }
     app.subgroupType = null
     app.commandScopeType = null

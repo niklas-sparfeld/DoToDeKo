@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ownHeroPoint, pickFocus, resolveFocusTarget, teammateTargets } from './public/camera-focus.js'
+import { baseStops, ownHeroPoint, pickFocus, recentPingAlerts, resolveFocusTarget, teammateTargets } from './public/camera-focus.js'
+import { fresh } from './public/game.js'
+import { sectorEnd } from './public/world.js'
 
 function area() {
   return {
@@ -43,4 +45,26 @@ test('focus priority prefers peek, then center, then follow lock', () => {
 test('pickFocus ignores incomplete points', () => {
   assert.equal(pickFocus({ peek: { a: undefined, b: 1 }, center: { a: 2, b: 3 } }).kind, 'center')
   assert.equal(pickFocus({ follow: null }), null)
+})
+
+
+test('recent ping alerts keep only active located pings and cap at eight', () => {
+  const pings = Array.from({ length: 10 }, (_, i) => ({ a: i, b: i + 1, ttl: 100 - i }))
+  pings.push({ a: NaN, b: 2, ttl: 10 }, { a: 3, b: 4, ttl: 0 })
+  const alerts = recentPingAlerts(pings)
+  assert.equal(alerts.length, 8)
+  assert.equal(alerts[0].a, 9, 'newest active ping comes first')
+  assert.equal(alerts.at(-1).a, 2)
+  assert.deepEqual(recentPingAlerts(null), [])
+})
+
+test('base stops follow revealed sector keeps', () => {
+  const g = fresh('journey', 1, 7)
+  g.frontier = 3
+  const stops = baseStops(g)
+  assert.deepEqual(stops.map(stop => stop.depth), [1, 2, 3])
+  assert.equal(stops[2].tile, sectorEnd(g, 3))
+  const endless = { ...g, mode: 'endless' }
+  assert.deepEqual(baseStops(endless).map(stop => stop.depth), [1])
+  assert.deepEqual(baseStops(null), [])
 })

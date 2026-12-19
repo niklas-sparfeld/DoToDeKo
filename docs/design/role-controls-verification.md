@@ -1,7 +1,7 @@
 # Overhead controls local verification notes
 
 Status · 19 December 2026 · implementation on `main` after the cast-mode,
-control-group and shortcut-coverage pass. This records what the repository
+control-group, camera-focus and selection/targeting passes. This records what the repository
 checks locally and what still needs a native side-by-side comparison. It does
 not claim measured parity with Warcraft III or League of Legends.
 
@@ -26,9 +26,15 @@ not claim measured parity with Warcraft III or League of Legends.
   `Insert/Delete` temporary rotation, `G`/`Alt+click` pings and `O` pinned
   stats dashboard.
 - **Camera focus** — persistent follow lock (`Y` or visible lock button),
-  hold-to-center (`Space`, hero `F1`) and hero hold-to-peek on live teammates
+  hero hold-to-center (`Space`, `F1`) and hero hold-to-peek on live teammates
   in scoreboard order (`F2–F5` until rebound), with temporary focus overriding
-  follow lock and release restoring the prior locked follow.
+  follow lock and release restoring the prior locked follow. Builder `Space`
+  cycles up to eight recent active pings and `Backspace` cycles revealed
+  sector keeps.
+- **Selection and targeting polish** — Ctrl-click gathers visible towers of
+  the same type, `Ctrl+C`/`Alt+C` centers the current selection or inspection,
+  and a rebindable attack-only target mode (`V` by default) accepts enemy
+  clicks while a ground miss does nothing.
 
 ## Automated checks
 
@@ -41,7 +47,7 @@ Focused coverage added with the implementation:
 | Local bindings, conflict swapping and labels | `bindings.test.mjs` |
 | Cast mode storage, cycling and modifier resolution | `castmodes.test.mjs` |
 | Control groups, live-member resolution, subgroups and scoping | `groups.test.mjs` |
-| Teammate peek ordering, missing allies and focus priority | `camera-focus.test.mjs` |
+| Teammate peek ordering, missing allies, focus priority, ping alerts and base stops | `camera-focus.test.mjs` |
 | Attack target priority | `bindings.test.mjs` |
 | Attack-move, hold, stop, patrol, follow, suspend, tower identity | `controls.test.mjs`, `combat-feel.test.mjs` |
 
@@ -65,7 +71,7 @@ checks still follow [development.md](../development.md#browser-checks).
 | Basic-attack windup | `min(4, max(1, round(delay * 0.25)))` ticks at 20 Hz |
 | Cast modes | Normal, Quick and Quick + indicator per skill slot; default Normal |
 | Skill/item defaults | Q/W/E/R, 1/2/3/5, U; rebindable per browser |
-| Camera shortcuts | Page Up/Page Down zoom, held Insert/Delete returns to the prior angle, Y toggles persistent follow, Space/hero F1 centers while held, hero F2–F5 peeks at live teammates |
+| Camera shortcuts | Page Up/Page Down zoom, held Insert/Delete returns to the prior angle, Y toggles persistent follow, hero Space/F1 centers while held, hero F2–F5 peeks at live teammates, builder Space cycles recent pings and Backspace cycles keeps |
 | Control groups | Digits 0–9, local per run/area, missing members skipped |
 
 ## Still required: native fidelity sign-off
