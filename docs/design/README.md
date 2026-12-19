@@ -2,6 +2,7 @@
 
 ## Research and proposals
 
+- [Overhead controls implementation handoff](role-controls.md) compares Warcraft III worker and League Click-to-Move controls and proposes camera, selection, order and verification changes. Research only.
 - [Tower defense competitor research](tower-defense-research.md) compares 27 games and collects ideas from whole campaigns to individual UI details. Start with the [playtest priorities](tower-defense-research.md#playtest-priorities) for a shortlist.
 - [Chapters, Acts and Camp](acts.md) defines the first boss boundary and sketches how independent roads fit into larger stories.
 - [Act I implementation handoff](act-i-economy.md) specifies local gold, garrisons, team slots, save compatibility and verification.
