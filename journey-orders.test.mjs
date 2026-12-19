@@ -376,16 +376,19 @@ test('two builders racing for one site pay once and the other continues walking'
   assert.ok(g.party.every(h => h.i === START + 22))
 })
 
-test('builder can survive a group briefly but prolonged contact kills and cancels work', () => {
+test('a builder survives one pass from a group but later raiders kill and cancel work', () => {
   const g = fresh('forest')
   play(g, { kind: 'deploy', type: -1 })
   start(g)
+  g.spawned = waveSize(g)
   const [h] = g.party
   for (let n = 0; n < 4; n++)
     g.units.push({ id: -1 - n, type: 'guard', i: h.i, to: h.i, p: 0, hp: 42, pause: 100 })
   for (let n = 0; n < 40; n++) step(g)
   assert.ok(h.hp > 0 && h.hp < rules.loadouts.builder.hp)
   play(g, { kind: 'build', i: START + 5 })
+  for (let n = 0; n < 8; n++)
+    g.units.push({ id: -100 - n, type: 'guard', i: h.i, to: h.i, p: 0, hp: 42, pause: 100 })
   step(g)
   assert.ok(h.respawn)
   assert.equal(h.orders.length, 0)

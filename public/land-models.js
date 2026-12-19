@@ -57,6 +57,50 @@ export function grove(b, r) {
   }
 }
 
+// Cheap tree silhouette for mid-distance terrain: a trunk and a few canopy tiers.
+function mediumCanopy(b, r, pine, scale = 1) {
+  const leaf = pine
+    ? ['#204337', '#326243', '#43764a', '#55854a']
+    : ['#486748', '#516b3b', '#657c3c', '#78863e']
+  const trunk = 18 + r(5)
+  b(0, 0, 0, 6 * scale, trunk * scale, 6 * scale, '#5e4030', 0.96)
+  const ox = pine ? 0 : r(7) - 3, oz = pine ? 0 : r(7) - 3
+  if (pine) {
+    for (let i = 0; i < 4; i++) {
+      const w = (25 - i * 5) * scale
+      const y = (trunk + i * 9) * scale
+      b(0, y, 0, w, 11 * scale, w * 0.82, leaf[i], 0.86 + i * 0.1)
+      b(0, y + 3 * scale, 0, w * 0.72, 10 * scale, w, leaf[(i + 1) % 4], 0.9 + i * 0.08)
+    }
+  } else {
+    for (let i = 0; i < 3; i++) {
+      const w = (28 - i * 5) * scale
+      const y = (trunk + i * 8) * scale
+      b(ox * 0.45, y, oz * 0.45, w, 10 * scale, w * 0.78, leaf[i], 0.88 + i * 0.09)
+      b(ox * 0.45, y + 3 * scale, oz * 0.45, w * 0.74, 9 * scale, w, leaf[(i + 1) % 4], 0.92 + i * 0.08)
+    }
+  }
+}
+
+export function mediumTree(b, r, { pine = !r(4), scale = 0.9 + r(4) / 20 } = {}) {
+  mediumCanopy(b, r, pine, scale)
+}
+
+export function mediumTreeModel(map, id, footprint, b, r) {
+  if (footprint.includes(id)) return
+  const i = x(id), j = y(id), area = map.area, ruins = area === 'ruins'
+  const base = terrainBase(map, id)
+  const raised = (a, h, d, ...args) => b(a, base + h, d, ...args)
+  if (id < W * H && footprint.some(t => Math.abs(x(t) - i) <= 1 && Math.abs(y(t) - j) <= 1)) {
+    mediumCanopy(raised, r, false, 0.4 + r(10) / 50)
+    return
+  }
+  const pine = (area === 'camp' || ruins) && !r(3)
+  const edge = id < W * H && (!i || !j || i === W - 1 || j === H - 1)
+  const scale = edge ? 0.8 + r(45) / 100 : 0.88 + r(30) / 100
+  mediumCanopy(raised, r, pine, scale)
+}
+
 // Rock scatter consumes the same random stream as the tree above it.
 export function foundationModel(map, id, b) {
   const i = x(id), j = y(id), r = seededRandom(hashSeed(map.seed, 47, id * 251))

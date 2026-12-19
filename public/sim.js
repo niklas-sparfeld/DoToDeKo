@@ -211,7 +211,8 @@ function bite(u, actor, base) {
   return Math.max(1, Math.round(((u.attack ?? enemy(u).attack) * (100 - base.armor - item(actor).armor)) / 100))
 }
 
-// A marcher stops for the nearest living character in reach and faces it.
+// Find the nearest living character in reach. Marchers keep walking past
+// defenders; only stationary crews turn to face their target.
 function engage(g, u) {
   const firing = g.depth === 6 && winchCrew(u) && !u.warded
   if (u.task && !firing || g.light && u.type === 'runner') return
@@ -226,7 +227,7 @@ function engage(g, u) {
       best = d
     }
   }
-  if (target) {
+  if (target && u.task) {
     u.facing = Math.atan2(target.a - a, target.b - b)
     u.moving = false
   }
@@ -335,7 +336,6 @@ export function step(g) {
       u.moving = false
       continue
     }
-    if (engage(g, u)) continue
     if (u.pause) {
       u.pause--
       continue
@@ -371,7 +371,6 @@ export function step(g) {
         u.p = remaining / stepLength(u.i, u.to, g.width)
       }
     }
-    if (engage(g, u)) continue
     if (u.i === end) u.reachedKeep = true
     else {
       const step = u.to !== u.i ? u.to : g.next[u.i] >= 0 ? g.next[u.i] : u.to
@@ -391,9 +390,16 @@ export function step(g) {
   const down = new Set(g.party.filter((h) => h.respawn))
   const broken = []
   for (const u of g.units) {
-    if (u.hp <= 0 || u.bite > g.tick || u.stun > 0) continue
+    if (u.hp <= 0) continue
     const target = engage(g, u)
-    if (target) {
+    // A marcher bites once per pass through a defender's reach, then keeps
+    // walking. Reset as soon as nobody is in reach so a later pass can bite.
+    if (!u.task) {
+      if (!target) u.struck = false
+    }
+    if (u.bite > g.tick || u.stun > 0) continue
+    if (target && (u.task || !u.struck)) {
+      if (!u.task) u.struck = true
       u.bite = g.tick + 20
       if (winchCrew(u)) g.shots.push({ ...endpoints(attackRay(g, u, target)), color: '#ff6038', life: 5 })
       hitHero(g, target, u)

@@ -2,7 +2,7 @@ import { trailLight, woodlandLight } from './fog.js'
 import { Batch, gate, unit, paint } from './voxels.js'
 import { W, H, WOODS, x, y, pads, START, END, sectorMap, seededRandom, hashSeed, areaAt, fieldCell } from './world.js'
 import { groundTheme, landForMap, terrainBase, flatGround, terrainGrid } from './terrain.js'
-import { pine, grove, sunkenVerge, roadside, trailMarker, trailBed, foundationModel, treeModel, sunkenBoardwalk, sunkenPad } from './land-models.js'
+import { pine, grove, sunkenVerge, roadside, trailMarker, trailBed, foundationModel, treeModel, mediumTree, mediumTreeModel, sunkenBoardwalk, sunkenPad } from './land-models.js'
 
 export const ravineClay = '#bb7551'
 export const sunkenEarth = '#8f6e4a'
@@ -85,6 +85,37 @@ export function trailTerrain(g, depth) {
         const h = land.heightPoint(theme, u, v)
         const color = area === 'ruins' ? (r(2) ? '#5d8244' : '#7d9a4d') : r(3) ? '#738d41' : '#b4b960'
         b(fa, h + 0.05 + n * 0.001, fd, w, 0, depth, color, land.tint(theme, u, v) * (r(2) ? 1.3 : 0.75))
+      }
+    }
+  }
+  return batch
+}
+
+// Mid-distance woodland ring: per-tile relief and simplified trees. The
+// renderer still relights the vertex colours as exploration advances.
+export function mediumTrailTerrain(g, depth) {
+  const d = g.mode === 'journey' ? depth : (g.depth ?? depth)
+  const area = g.mode === 'journey' ? areaAt(d, g) : g.area
+  const map = sectorMap(g.seed, area, d, g.savedLanes?.[d], g.routeVersion)
+  const batch = new Batch()
+  if (!map.explore) return batch
+  const land = landForMap(map)
+  const theme = groundTheme(area)
+  const grass = area === 'ruins' ? sunkenFloor : '#779e46'
+  const tint = (u, v) => land.tint(theme, u, v)
+  for (const originZ of [H, -WOODS]) {
+    for (let row = originZ; row < originZ + WOODS; row++) {
+      for (let col = 0; col < W; col++) {
+        const field = fieldCell(col, row)
+        const tree = map.explore.tree[field - W * H]
+        const b = batch.at(col, row)
+        if (tree) {
+          const r = seededRandom(hashSeed(map.seed, 47, field * 251))
+          trailBed(map, field, b, r)
+          mediumTreeModel(map, field, [], b, r)
+        } else {
+          b(0, 0, 0, unit, land.heightPoint(theme, col, row), unit, grass, tint)
+        }
       }
     }
   }
@@ -180,7 +211,139 @@ export function landscape(area, depth = 1, seed = 0, savedLane, footprint = [], 
   return { batches, portal, sides, ends, foundation }
 }
 
+// Mid-distance land: keep the tile foundations, terrain colours and ruined
+// road structure while reducing tree and ground detail.
+export function mediumLandscape(area, depth = 1, seed = 0, savedLane, footprint = [], routeVersion) {
+  const { map, land } = getLand(seed, area, depth, savedLane, routeVersion)
+  const theme = groundTheme(area)
+  const batches = []
+  const ruins = area === 'ruins'
+  let foundation = 0
+  for (let a = 0; a < W; a += 6)
+    for (let z = 0; z < H; z += 6) {
+      const chunk = new Batch()
+      for (let i = a; i < Math.min(W, a + 6); i++)
+        for (let j = z; j < Math.min(H, z + 6); j++) {
+          const id = j * W + i
+          const b = chunk.at(i, j)
+          const tile = !ruins && map.terrain[id]
+          const soil = map.lane?.[id] ? ravineClay : tile?.color ?? (ruins ? sunkenFloor : '#779e46')
+          const r = seededRandom(hashSeed(map.seed, 47, id * 251))
+          const wooded = !!map.tree[id]
+          const bank = map.elevation[id] * 8
+          const base = terrainBase(map, id)
+          const buried = !base && i && j && i < W - 1 && j < H - 1
+          const bottom = buried ? base : bank ? bank - 2 : -5
+          b(0, bottom, 0, 32, base - bottom, 32, soil,
+            tile && !map.lane?.[id] ? 1 : (u, v) => land.tint(theme, u, v))
+          if (wooded) {
+            if (footprint.includes(id)) {
+              foundation = Math.max(foundation, base / unit)
+              continue
+            }
+            b(0, base + 0.1, 0, 26, 0, 26, '#546139')
+            mediumTreeModel(map, id, footprint, b, r)
+            continue
+          }
+          if (ruins) {
+            const onRoad = j >= 8 && j <= 12
+            if (onRoad) {
+              let start = -16, depth = 32, edge = 0
+              if (j === 8) {
+                edge = 5 + r(4)
+                start = -16 + edge
+                depth = 32 - edge
+              } else if (j === 12) {
+                edge = 5 + r(4)
+                depth = 32 - edge
+              }
+              b(0, 0, start + depth / 2, 32, 0.16, depth, sunkenEarth, 1)
+              sunkenTrack(b, r, start, depth, j === 8 || j === 12 ? 5 : 3)
+              if (j === 10) sunkenBoardwalk(b, hashSeed(map.seed, 0x706c616e, i))
+              if (j === 8) sunkenVerge(b, r, 1, -14, start - 2, () => 0)
+              else if (j === 12) sunkenVerge(b, r, 1, 18 - edge, 14, () => 0)
+              if (pads.includes(id)) sunkenPad(b)
+              if (id === END) gate(chunk.at(i + 0.54, j), true)
+            }
+            continue
+          }
+          if (id === END && area !== 'camp') gate(chunk.at(i + 0.54, j), true)
+        }
+      batches.push(chunk)
+    }
+  const portal = area === 'ruins' || area === 'camp' ? null : new Batch()
+  if (portal) gate(portal.at(-0.23, y(START)), false)
+  if (map.explore) {
+    const markers = new Batch()
+    for (const { entrance } of map.explore.sites) {
+      const b = markers.at(x(entrance), y(entrance))
+      trailMarker(b)
+    }
+    batches.push(markers)
+  }
+  const sides = map.explore ? null : mediumWoodland(map, 0)
+  const ends = [-1, 1].map(sign => mediumWoodland(map, sign))
+  return { batches, portal, sides, ends, foundation }
+}
+
 export const nightMist = '#0b151d'
+
+function mediumWoodland(map, sign) {
+  const woods = new Batch()
+  const r = seededRandom(hashSeed(map.seed, 341, sign))
+  const depth = 8
+  function plant(col, row, distance) {
+    const tile = Math.max(0, Math.min(H - 1, row)) * W + Math.max(0, Math.min(W - 1, col))
+    const ground = woods.at(col, row)
+    const bank = Math.max(0, map.elevation[tile] * 8 - distance * 5)
+    const b = (x, y, z, ...args) => ground(x, y + bank, z, ...args)
+    const road = sign && row === y(START)
+    const clearing = !map.tree[tile] && distance < 1 + hashSeed(map.seed, tile) % 3 && !road
+    const grass = map.area === 'ruins' ? sunkenFloor : '#779e46'
+    ground(0, -1, 0, unit, bank + 1, unit, road ? '#526143' : clearing ? grass : '#506139', distance ? 0.7 : 1)
+    if (road) {
+      b(0, 0.1, 0, unit, 0, 13, '#857452')
+      return
+    }
+    const a = r(21) - 10, d = r(21) - 10
+    const nearGate = sign && Math.abs(row - y(START)) === 1
+    if (clearing && r(distance ? 2 : 5)) return
+    if ((map.area === 'ruins' || map.area === 'camp') && !nearGate && (sign ? r(3) === 0 : r(3))) {
+      const tree = (x, y, z, ...args) => b(a + x, y, d + z, ...args)
+      mediumTree(tree, r, { pine: true, scale: 0.78 + r(4) / 10 })
+      return
+    }
+    if (!distance) {
+      const scale = 0.7 + r(9) / 10
+      const height = nearGate ? 0.55 : scale
+      const tree = (x, y, z, w, h, dd, ...args) =>
+        b(a + x * scale, y * height, d + z * scale, w * scale, h * height, dd * scale, ...args)
+      mediumTree(tree, r, { pine: !r(3), scale: 1 })
+      return
+    }
+    const h = 8 + r(13) + Math.min(3, distance) * r(9)
+    const conifer = !r(3)
+    const tree = (x, y, z, ...args) => b(a + x, y, d + z, ...args)
+    mediumTree(tree, r, { pine: conifer, scale: 0.74 + (h % 4) * 0.07 })
+  }
+  for (let i = 0; i < depth; i++) {
+    if (sign) {
+      for (let j = -depth; j < H + depth; j++)
+        plant(sign < 0 ? -1 - i : W + i, j, i)
+    } else {
+      for (let j = 0; j < W; j++) {
+        plant(j, -1 - i, i)
+        plant(j, H + i, i)
+      }
+    }
+  }
+  shadeWoods(woods.vertices, woods.normals, woods.colors, woods.colors, (u, v) => {
+    const dx = sign ? Math.max(0, -0.5 - u, u - W + 0.5) : 0
+    const dz = Math.max(0, -0.5 - v, v - H + 0.5)
+    return woodlandLight(u, v, Math.hypot(dx, dz))
+  })
+  return woods
+}
 
 function woodland(map, sign) {
   const woods = new Batch()

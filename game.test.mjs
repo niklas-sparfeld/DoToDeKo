@@ -120,6 +120,32 @@ test('raiders cross grass diagonally at normal speed and reserve both sides of t
     assert.equal(act(g, { kind: 'build', i }), 'Enemy crossing')
 })
 
+test('raiders walk past heroes and builders, biting once per pass in reach', () => {
+  for (const type of [-1, 0]) {
+    const g = deployed(type, 6, 6)
+    start(g)
+    g.spawned = waveSize(g)
+    const h = g.party[0]
+    const u = { id: 900, type: 'raider', i: START + 5, to: h.i, p: 0.5, hp: 1000, max: 1000, attack: 16 }
+    g.units = [u]
+    const hp = h.hp
+    let last = hp, hits = 0
+    for (let n = 0; n < 80; n++) {
+      const before = u.p
+      step(g)
+      if (h.hp < last) {
+        hits++
+        last = h.hp
+      }
+      if (n === 0) assert.ok(u.p > before, 'the raider keeps moving while in reach')
+    }
+    assert.equal(hits, 1, 'only one bite during the pass')
+    assert.ok(h.hp < hp)
+    assert.equal(u.struck, false, 'a later pass can bite again after leaving reach')
+    assert.ok(u.i > START + 6, 'the raider walked past the defender')
+  }
+})
+
 test('closing the entrance is rejected atomically', () => {
   const g = deployed()
   for (const i of [START - W, START + W]) act(g, { kind: 'build', i })

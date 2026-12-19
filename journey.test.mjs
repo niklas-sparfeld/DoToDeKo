@@ -294,7 +294,10 @@ test('fresh Journeys defend the Ravine, maze in Mosswood, defend the Foundry and
     const sites = g.frontier === 3
       ? [0, 1, -1, 2].flatMap(dx => [0, 1].map(dy => START + 14 + dx + dy * W))
       : area === 'ravine'
-      ? [0, 1, -1, -2].flatMap(dx => [-1, 0].map(dy => START + 14 + dx + dy * W))
+      ? [
+          ...[0, 1, -1, -2].flatMap(dx => [-1, 0].map(dy => START + 14 + dx + dy * W)),
+          START + 5, START + 20, START + 25 - 2 * W, START + 26 - 2 * W,
+        ]
       : [0, W, 2 * W, 3 * W, -W, 3 + 3 * W, 3 + 4 * W, 3 + 5 * W].map(offset => START + 6 + offset)
     walkTo(g, tile(g, g.frontier, START + (g.frontier === 3 ? 14 + 2 * W : area === 'ravine' ? 14 + W : 8)))
     for (const i of sites) assert.equal(play(g, { kind: 'build', i: tile(g, g.frontier, i) }), undefined)

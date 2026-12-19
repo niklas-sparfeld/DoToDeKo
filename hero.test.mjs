@@ -81,30 +81,29 @@ test('no idle fire, contact damage, five second respawn at keep', () => {
   assert.equal(g.party[0].i, END - 2)
 })
 
-test('marchers stop to hit a character in reach and resume when it falls', () => {
-  const g = party(0, 9)
+test('marchers bite once while passing a character in reach and keep walking', () => {
+  const g = deployAt(heroWorld('ravine', 1), 0, 9)
   start(g)
   const h = g.party[0]
   g.spawned = waveSize(g)
   const u = { id: 900, type: 'raider', i: START + 7, to: START + 8, p: 0.5, hp: 100, max: 100 }
   g.units = [u]
-  for (let n = 0; n < 20 && u.moving !== false; n++) step(g)
-  const held = u.p
-  assert.ok(held > 0.5)
-  assert.equal(u.moving, false)
-  assert.ok(Math.abs(u.facing - Math.PI / 2) < 1e-9)
   const maxHp = heroStats(h).hp
+  let last = h.hp, bites = 0, stopped = false
+  for (let n = 0; n < 60; n++) {
+    const before = u.p, tile = u.i
+    step(g)
+    if (h.hp < last) {
+      bites++
+      last = h.hp
+    }
+    if (u.p === before && u.i === tile) stopped = true
+  }
+  assert.equal(stopped, false)
+  assert.equal(bites, 1)
   assert.equal(h.hp, maxHp - rules.wave.enemies.raider.attack)
-  for (let n = 0; n < 5; n++) step(g)
-  assert.equal(u.p, held)
-  for (let n = 0; n < 15; n++) step(g)
-  assert.equal(h.hp, maxHp - 2 * rules.wave.enemies.raider.attack)
-  h.hp = 1
-  for (let n = 0; n < 20; n++) step(g)
-  assert.equal(h.respawn, rules.wave.respawn)
-  step(g)
-  assert.ok(u.p > held)
   assert.equal(u.moving, true)
+  assert.equal(u.struck, false, 'the marcher walks out of reach')
 })
 
 test('free movement accepts sub-tile goals, turns immediately and validates coordinates', () => {
