@@ -474,3 +474,116 @@ dialog::backdrop {
   background: linear-gradient(#ffe49b, #e0a94d);
   box-shadow: 0 0 6px #ffcd5c88;
 }
+
+/* Blueprint Builder tools, quickbar and Buildings menu. */
+#blueprintCommands {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+#blueprintCommands button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 4px 7px;
+  color: #d8f6ff;
+  font: 700 10px system-ui;
+  background: radial-gradient(ellipse at 50% 70%, #2b4c59, #102029 78%);
+  border-color: #5b7d86;
+}
+#blueprintCommands button kbd {
+  position: static;
+  padding: 1px 4px;
+  font-size: 9px;
+  color: #b9e7f3;
+}
+#blueprintCommands button[aria-pressed='true'] {
+  border-color: #9ff1ff;
+  background: radial-gradient(#3b7485, #17323d);
+  box-shadow: 0 0 6px #7fe9ff88, inset 0 0 7px #7fe9ff66;
+}
+#blueprintQuickbar {
+  display: grid;
+  grid-template-columns: repeat(4, var(--slot));
+  gap: 4px;
+  margin-bottom: 6px;
+}
+#blueprintQuickbar button {
+  position: relative;
+  height: var(--slot);
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at 50% 70%, #404d4d, #162128 75%);
+  border-color: #726141;
+}
+#blueprintQuickbar button[aria-pressed='true'] {
+  border: 2px solid #9ff1ff;
+  background: radial-gradient(#2d6574, #15303b);
+  box-shadow: 0 0 6px #7fe9ff88, inset 0 0 7px #7fe9ff55;
+}
+#blueprintQuickbar button svg {
+  width: 58%;
+  margin: 0 0 0 10%;
+}
+#blueprintQuickbar button kbd {
+  top: 1px;
+  left: 3px;
+  font-size: 11px;
+}
+#blueprintQuickbar button small {
+  position: absolute;
+  right: 3px;
+  bottom: 0;
+  color: var(--gold);
+  font: bold 10px system-ui;
+  text-shadow: 0 1px 2px black;
+}
+#blueprintStatus {
+  margin: 0 0 6px;
+  max-width: 250px;
+  color: #c9e9f1;
+  font: 600 10px/1.35 system-ui;
+}
+#blueprintStatus.error { color: #ff9b8a; }
+.buildings-menu {
+  position: relative;
+  margin-bottom: 6px;
+  padding: 9px;
+  width: min(322px, calc(100vw - 24px));
+  pointer-events: auto;
+}
+.buildings-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.buildings-head strong { color: var(--gold); font: bold 14px Georgia, serif; }
+.buildings-head span { flex: 1; color: #bdd6d8; font: 600 10px system-ui; }
+#buildingsClose { padding: 2px 8px; font: bold 15px system-ui; }
+#buildingsObjective { display: block; margin: 0 0 6px; color: #ffda83; font: 600 10px/1.3 system-ui; }
+.buildings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.buildings-grid button {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 6px;
+  text-align: left;
+  color: #e6f6fa;
+  font: 700 10px system-ui;
+}
+.buildings-grid button svg { width: 22px; height: 22px; margin: 0; }
+.buildings-grid button small { color: var(--gold); font: bold 10px system-ui; }
+.buildings-grid button kbd { position: static; font-size: 9px; color: #b9e7f3; }
+.buildings-grid button[aria-pressed='true'] { border-color: #9ff1ff; background: #17323d; }
+.buildings-grid .empty { color: #9fb3aa; font: 600 10px/1.35 system-ui; grid-column: 1 / -1; }

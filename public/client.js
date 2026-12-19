@@ -25,6 +25,9 @@ import { createItemDrag } from './item-drag.js'
 import { createNoticeFeed } from './notice-feed.js'
 import { createCoach } from './coach.js'
 import { createSelection, reconcileSelection, workerSelection, noneSelection, towerSelection, SELECTION } from './selection.js'
+import { BLUEPRINT, WORKER, isBlueprintType, isBuilderType } from './builders.js'
+import { createBlueprintLocalState, resetBlueprintLocal } from './blueprint.js'
+import { blueprintPreviewFor } from './blueprint-ui.js'
 
 const assets = new URL(import.meta.url).searchParams.get('v')
 const $ = (id) => document.getElementById(id)
@@ -62,6 +65,7 @@ const app = {
   keys: new Set(),
   arrows: new Set(),
   miniView: resetMinimapView(),
+  blueprint: createBlueprintLocalState(),
 }
 let lobby = null
 let room = null
@@ -98,6 +102,7 @@ function resetView() {
   app.localOrder = null
   app.suspend = false
   app.basicStatsPage = 0
+  resetBlueprintLocal(app.blueprint)
   $('tooltip').hidden = true
   $('inspect').hidden = true
   $('enemyInfo').hidden = true
@@ -170,6 +175,10 @@ function clearRunState() {
   $('viewControls').hidden = true
   $('workerBar').hidden = true
   $('workerCommands').hidden = true
+  $('blueprintCommands').hidden = true
+  $('blueprintQuickbar').hidden = true
+  $('blueprintStatus').hidden = true
+  $('buildingsMenu').hidden = true
   $('towers').hidden = true
   $('tools').hidden = true
   $('actions').hidden = true
@@ -417,6 +426,7 @@ function render(now) {
     return
   }
   const modalOpen = !!document.querySelector('dialog[open]')
+  const buildingsOpen = app.menu === 'buildings'
   const activeElement = document.activeElement
   const textEntry = activeElement instanceof Element &&
     activeElement.matches('input, textarea, select, [contenteditable]')
@@ -426,7 +436,7 @@ function render(now) {
   if (focus && !modalOpen && !drag && !app.minimapDrag && !app.stripDrag)
     view.focus(focus.a, focus.b)
   cursor?.frame(dt, {
-    blocked: modalOpen || textEntry,
+    blocked: modalOpen || textEntry || buildingsOpen,
     focus: temporaryFocus,
     lock: persistentFocus,
     arrows: {
@@ -436,13 +446,38 @@ function render(now) {
   })
   const overWorld = !!pointer && (!cursor || cursor.overWorld())
   if (g) {
-    const i =
-      pointer && overWorld && !drag && !modalOpen && !ended()
-        ? view.tile(...view.world(pointer.clientX, pointer.clientY), g)
-        : null
+    const pointerTile = pointer && overWorld && !modalOpen && !buildingsOpen && !ended()
+      ? view.tile(...view.world(pointer.clientX, pointer.clientY), g)
+      : null
+    const i = pointerTile && !drag ? pointerTile : null
     const queueHeld = app.keys.has('queue') || (cursor?.queueKeyIsShift?.() && !!pointer?.shiftKey)
     const queueHover = !app.hero && builderCommandFocusSelection(app.selection) &&
       (queueHeld || app.queueModifier)
+    let blueprintPreview = null
+    if (isBlueprintType(g.hero?.type) && !ended() && !buildingsOpen && app.blueprint) {
+      const hand = app.blueprint.hand
+      const drag = app.blueprint.drag
+      if (drag?.kind === 'blueprint-paint' && pointerTile != null) drag.endI = pointerTile
+      if (drag?.kind === 'blueprint-layout' && pointerTile != null) drag.anchorI = pointerTile
+      const previewKey = [
+        app.blueprint.copyBox, app.blueprint.walk, pointerTile,
+        hand ? hand.kind + ':' + (hand.type ?? JSON.stringify(hand.pattern?.cells ?? [])) : '',
+        drag ? drag.kind + ':' + (drag.startI ?? '') + ':' + (drag.endI ?? '') + ':' + (drag.anchorI ?? '') : '',
+        g.towers.map(t => t.i + ':' + t.type).join(','),
+        (g.blueprintJobs ?? []).map(j => j.id + ':' + j.i + ':' + j.type).join(','),
+        g.gold, g.epoch, g.frontier, g.depth,
+      ].join('|')
+      if (app.blueprint.previewKey !== previewKey) {
+        app.blueprint.previewKey = previewKey
+        app.blueprint.preview = blueprintPreviewFor(g, app.blueprint, pointerTile)
+        hud?.updateBlueprintPreview?.(app.blueprint.preview)
+      }
+      blueprintPreview = app.blueprint.preview
+    } else if (app.blueprint?.preview != null) {
+      app.blueprint.preview = null
+      app.blueprint.previewKey = ''
+      hud?.updateBlueprintPreview?.(null)
+    }
     if (!cached || cached.i !== i || cached.g !== g || cached.tool !== app.tool || cached.type !== app.type || cached.queueHover !== queueHover) {
       const next = app.tool === 'build' && i != null
         ? (queueHover ? planPreview(g, i, app.type, g.hero) : preview(g, i, app.type, g.hero))
@@ -463,6 +498,7 @@ function render(now) {
       app.localOrder,
       app.enemyId,
       app.grid,
+      blueprintPreview,
       view.a,
       view.b,
       view.angle,
@@ -493,6 +529,7 @@ function render(now) {
         app.selection,
         app.marquee,
         app.localOrder,
+        blueprintPreview,
       )
       journal.position()
       if (mini.width !== 480 || mini.height !== 240) {
@@ -609,10 +646,16 @@ function handleSnapshot(snapshot) {
     previous.hero.player !== mine?.player || previous.hero.type !== snapshot.hero.type || (ended() && snapshot.phase === 'plan')
   const roleChanged = !!previous && (previous.hero.player !== mine?.player || previous.hero.type !== snapshot.hero.type)
   if (roleChanged) cursor?.clearTransient('role')
-  app.hero = !!mine && mine.type !== -1
+  app.hero = !!mine && !isBuilderType(mine.type)
   app.selection = reconcileSelection(app.selection, snapshot, app.seat)
-  if (mine?.type === -1 && (!previous || roleChanged || previous.hero.type !== -1))
+  if (mine?.type === WORKER && (!previous || roleChanged || previous.hero.type !== WORKER))
     app.selection = workerSelection(app.seat)
+  if (mine?.type === BLUEPRINT && (!previous || roleChanged || previous.hero.type !== BLUEPRINT))
+    app.selection = noneSelection()
+  if (previous && snapshot.epoch !== previous.epoch) {
+    if (app.blueprint.undo) app.blueprint.undo = null
+    if (app.blueprint.redo) app.blueprint.redo = null
+  }
   app.enemyId = app.selection.kind === SELECTION.INSPECT ? app.selection.inspectId : null
   if (changed || (!previous?.hero.respawn && mine?.respawn)) {
     app.tool = app.hero ? 'move' : null

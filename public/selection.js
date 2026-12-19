@@ -2,6 +2,7 @@
 // state and never grants authority over another player's character.
 import { x, y } from './world.js'
 import { isAct1, act1Battlefield, act1OldTower } from './act1.js'
+import { WORKER } from './builders.js'
 
 export const SELECTION = Object.freeze({
   WORKER: 'worker',
@@ -40,7 +41,7 @@ export function reconcileSelection(selection, g, seat) {
   if (!g || !selection) return noneSelection()
   if (selection.kind === SELECTION.WORKER) {
     const own = g.party?.find(p => p.player === seat)
-    if (!own || own.type !== -1 || !own.active) return noneSelection()
+    if (!own || own.type !== WORKER || !own.active) return noneSelection()
     return workerSelection(seat)
   }
   if (selection.kind === SELECTION.TOWERS) {

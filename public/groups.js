@@ -1,6 +1,7 @@
 // Local builder control groups. Groups hold only the player's own worker and
 // manageable tower identities, and resolve live members when recalled.
 import { sameTower } from './selection.js'
+import { WORKER } from './builders.js'
 
 export const GROUP_DIGITS = '0123456789'
 
@@ -77,7 +78,7 @@ export function resolveGroup(group, g, seat) {
   let worker = null
   if (Number.isInteger(group.worker)) {
     const own = g?.party?.find(p => p.player === seat)
-    if (own && own.type === -1 && own.active) worker = seat
+    if (own && own.type === WORKER && own.active) worker = seat
   }
   const towers = []
   const seen = new Set()

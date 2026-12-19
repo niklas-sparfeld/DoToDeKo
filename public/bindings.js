@@ -50,6 +50,21 @@ export const BINDING_GROUPS = [
     ],
   },
   {
+    role: 'blueprint',
+    title: 'Blueprint builder',
+    items: [
+      { id: 'menu', label: 'Buildings menu', key: 'KeyE' },
+      { id: 'pick', label: 'Pick tower type / clear hand', key: 'KeyQ' },
+      { id: 'walk', label: 'Walk tool', key: 'KeyW' },
+      { id: 'copy', label: 'Copy layout (Ctrl)', key: 'KeyC' },
+      { id: 'paste', label: 'Recall latest layout (Ctrl)', key: 'KeyV' },
+      { id: 'rotate', label: 'Rotate layout (Shift reverses)', key: 'KeyR' },
+      { id: 'flipH', label: 'Mirror horizontally', key: 'KeyH' },
+      { id: 'flipV', label: 'Mirror vertically', key: 'KeyV' },
+      { id: 'undo', label: 'Undo unstarted ghosts (Ctrl)', key: 'KeyZ' },
+    ],
+  },
+  {
     role: 'common',
     title: 'Camera, ping and visible buttons',
     items: [

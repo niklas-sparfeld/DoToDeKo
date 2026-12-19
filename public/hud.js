@@ -24,6 +24,7 @@ import { respawnTicks, ticketStart } from './camp-map.js'
 import { createObjectiveHud } from './objective-hud.js'
 import { RIFLE_SKILLS } from './rifle-skills.js'
 import { SELECTION, noneSelection } from './selection.js'
+import { BLUEPRINT, WORKER, builderName, isBlueprintType, isBuilderType } from './builders.js'
 
 const $ = (id) => document.getElementById(id)
 const modalOpen = () => !!document.querySelector('dialog[open]')
@@ -36,6 +37,16 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   const touchUi = () => matchMedia('(hover: none), (pointer: coarse)').matches
   const objectiveHud = createObjectiveHud(app)
   $('ping').onclick = () => togglePing?.()
+  $('blueprintBuildings').onclick = () => app.blueprintActions?.toggleMenu()
+  $('blueprintWalk').onclick = () => app.blueprintActions?.walk()
+  $('blueprintCopy').onclick = () => app.blueprintActions?.copy()
+  $('blueprintPaste').onclick = () => app.blueprintActions?.paste()
+  $('blueprintRotate').onclick = () => app.blueprintActions?.rotate()
+  $('blueprintFlipH').onclick = () => app.blueprintActions?.flipH()
+  $('blueprintFlipV').onclick = () => app.blueprintActions?.flipV()
+  $('blueprintUndo').onclick = () => app.blueprintActions?.undo()
+  $('blueprintRedo').onclick = () => app.blueprintActions?.redo()
+  $('buildingsClose').onclick = () => app.blueprintActions?.closeMenu()
   $('enemyClose').onclick = () => {
     app.enemyId = null
     if (app.selection.kind === SELECTION.INSPECT) app.selection = noneSelection()
@@ -49,6 +60,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   let inventoryKey = ''
   let inventoryViews = []
   let inventoryHeroKey = ''
+  let blueprintKey = ''
+  let blueprintMenuKey = ''
+  let blueprintPreviewKey = ''
   function hideTip() {
     tip = null
     tipPinned = false
@@ -643,6 +657,150 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       : 'Freeze the countdown and combat for everyone.'
   }
 
+  function renderBlueprintQuickbar(g) {
+    const host = $('blueprintQuickbar')
+    if (!host) return
+    const hand = app.blueprint?.hand
+    const key = JSON.stringify([g.hero?.type, towerLimit(g), rules.towers, hand?.kind, hand?.type])
+    if (blueprintKey === key) return
+    blueprintKey = key
+    host.replaceChildren()
+    const limit = Math.min(towerLimit(g), rules.towers.length, 9)
+    for (let index = 0; index < limit; index++) {
+      const tower = rules.towers[index]
+      if (!tower) continue
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.dataset.index = String(index)
+      button.style.color = tower.color
+      button.setAttribute('aria-pressed', String(hand?.kind === 'type' && hand.type === index))
+      button.setAttribute('aria-label', towerDescription(index) + ' (' + (index + 1) + ')')
+      button.title = towerDescription(index) + ' · key ' + (index + 1)
+      button.innerHTML =
+        '<svg viewBox="0 0 24 24" aria-hidden="true">' +
+        (towerIcons[tower.levels[0].slow ? 'frost' : tower.structure] ?? '') +
+        '</svg><kbd>' + (index + 1) + '</kbd><small>' + tower.levels[0].cost + 'g</small>'
+      button.onclick = () => {
+        hideTip()
+        app.blueprintActions?.equip(index)
+      }
+      button.onpointerenter = () => {
+        if (!touchUi()) showTip({ kind: 'tower', index })
+      }
+      button.onpointerleave = () => {
+        if (!touchUi() && !tipPinned) hideTip()
+      }
+      button.onfocus = () => showTip({ kind: 'tower', index })
+      button.onblur = () => { if (!tipPinned) hideTip() }
+      host.append(button)
+    }
+  }
+
+  function renderBlueprintMenu(g) {
+    const menu = $('buildingsMenu')
+    if (!menu) return
+    const open = app.menu === 'buildings' && isBlueprintType(g.hero?.type) && g.hero.active
+    menu.hidden = !open
+    if (!open) { blueprintMenuKey = ''; return }
+    const h = g.hero
+    const limit = Math.min(towerLimit(g), rules.towers.length)
+    const usage = isAct1(g) ? act1TeamUsage(g) : null
+    const cap = buildingCap(g, h.player)
+    const free = usage ? usage.free : Math.max(0, cap - builtBuilds(g, h.player))
+    const economy = 'Gold ' + g.gold + ' · ' + free + '/' + (usage ? usage.cap : cap) + ' slots free'
+    $('buildingsEconomy').textContent = economy
+    const objective = $('buildingsObjective')
+    objective.hidden = limit > 0 && free > 0
+    if (!limit) objective.textContent = 'Investigate the outpost to recover building plans.'
+    else if (free <= 0) objective.textContent = 'Every building slot is in use. Sell or finish a tower before placing more.'
+    const hand = app.blueprint?.hand
+    const key = JSON.stringify([limit, rules.towers, hand?.kind, hand?.type, economy])
+    if (blueprintMenuKey === key) return
+    blueprintMenuKey = key
+    const grid = $('buildingsGrid')
+    grid.replaceChildren()
+    if (!limit) {
+      const empty = document.createElement('p')
+      empty.className = 'empty'
+      empty.textContent = 'No building plans unlocked yet.'
+      grid.append(empty)
+      return
+    }
+    for (let index = 0; index < limit; index++) {
+      const tower = rules.towers[index]
+      if (!tower) continue
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.dataset.index = String(index)
+      button.style.setProperty('--tower-color', tower.color)
+      button.setAttribute('aria-pressed', String(hand?.kind === 'type' && hand.type === index))
+      button.setAttribute('aria-label', towerDescription(index) + (index < 9 ? ' (' + (index + 1) + ')' : ''))
+      button.title = towerDescription(index)
+      const icon = document.createElement('span')
+      icon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" style="color:' + tower.color + '">' +
+        (towerIcons[tower.levels[0].slow ? 'frost' : tower.structure] ?? '') + '</svg>'
+      const name = document.createElement('span')
+      name.textContent = tower.name
+      const meta = document.createElement('small')
+      meta.textContent = tower.levels[0].cost + 'g'
+      button.append(icon, name, meta)
+      if (index < 9) {
+        const badge = document.createElement('kbd')
+        badge.textContent = String(index + 1)
+        button.append(badge)
+      }
+      button.onclick = () => {
+        hideTip()
+        app.blueprintActions?.equip(index)
+      }
+      button.onpointerenter = () => { if (!touchUi()) showTip({ kind: 'tower', index }) }
+      button.onpointerleave = () => { if (!touchUi() && !tipPinned) hideTip() }
+      button.onfocus = () => showTip({ kind: 'tower', index })
+      button.onblur = () => { if (!tipPinned) hideTip() }
+      grid.append(button)
+    }
+  }
+
+  function blueprintHandText() {
+    const hand = app.blueprint?.hand
+    if (!hand) return 'Empty hand · Q picks a tower type under the cursor'
+    if (hand.kind === 'type') return (rules.towers[hand.type]?.name ?? 'Tower') + ' · click or drag to paint'
+    return 'Layout · ' + (hand.pattern?.cells?.length ?? 0) + ' cells · R rotate, H/V flip, click to stamp'
+  }
+
+  function updateBlueprintPreview(preview = app.blueprint?.preview) {
+    const host = $('blueprintStatus')
+    if (!host) return
+    const g = app.g
+    if (!g || !isBlueprintType(g.hero?.type) || !g.hero.active || ended()) {
+      host.hidden = true
+      blueprintPreviewKey = ''
+      return
+    }
+    const key = JSON.stringify([preview?.error ?? '', preview?.cells?.map(c => [c.i, c.type, c.state]) ?? [],
+      preview?.cost ?? 0, preview?.slots ?? 0, g.gold, app.blueprint?.hand])
+    if (key === blueprintPreviewKey) return
+    blueprintPreviewKey = key
+    host.hidden = false
+    host.classList.toggle('error', !!preview?.error)
+    if (preview?.error) {
+      host.textContent = preview.error
+      return
+    }
+    if (!preview?.cells?.length) {
+      host.textContent = blueprintHandText()
+      return
+    }
+    const count = state => preview.cells.filter(cell => cell.state === state).length
+    const parts = ['New ' + count('new')]
+    if (count('same')) parts.push('Same ' + count('same'))
+    if (count('waiting')) parts.push('Waiting ' + count('waiting'))
+    if (count('blocked')) parts.push('Blocked ' + count('blocked'))
+    parts.push('Gold ' + preview.cost + ' (' + g.gold + ' now)')
+    parts.push('Slots ' + preview.slots)
+    host.textContent = parts.join(' · ')
+  }
+
   function renderBasicStats(h, g) {
     const host = $('combatStats')
     if (!host) return
@@ -683,8 +841,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (workerButton) {
       const badge = workerButton.querySelector('kbd')
       if (badge) badge.textContent = worker
-      workerButton.setAttribute('aria-label', 'Select builder (' + worker + ')')
-      workerButton.title = 'Select builder (' + worker + ') · click to center'
+      const labelText = app.g?.hero?.type === BLUEPRINT ? 'Focus blueprint builder' : 'Select builder'
+      workerButton.setAttribute('aria-label', labelText + ' (' + worker + ')')
+      workerButton.title = labelText + ' (' + worker + ') · click to center'
     }
     const idleButton = $('idleWorker')
     if (idleButton) {
@@ -718,6 +877,27 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     }
     const players = $('players')
     if (players) players.title = 'O toggles stats · hold Tab as a hero'
+    const blueprintLabel = (id, fallback) => label('blueprint', id, fallback)
+    const setBlueprintKey = (id, bindingId, fallback, text, prefix = '') => {
+      const button = $(id)
+      if (!button) return
+      const key = blueprintLabel(bindingId, fallback)
+      const badge = button.querySelector('kbd')
+      if (badge) badge.textContent = prefix + key
+      const title = text + ' (' + prefix + key + ')'
+      button.title = title
+      button.setAttribute('aria-label', title)
+    }
+    setBlueprintKey('blueprintBuildings', 'menu', 'E', 'Open the building menu')
+    setBlueprintKey('blueprintWalk', 'walk', 'W', 'Walk tool: click the ground to move your blueprint builder')
+    setBlueprintKey('blueprintCopy', 'copy', 'C', 'Copy a boxed layout', 'Ctrl+')
+    setBlueprintKey('blueprintPaste', 'paste', 'V', 'Recall the latest copied layout', 'Ctrl+')
+    setBlueprintKey('blueprintRotate', 'rotate', 'R', 'Rotate layout (Shift reverses)')
+    setBlueprintKey('blueprintFlipH', 'flipH', 'H', 'Mirror layout horizontally')
+    setBlueprintKey('blueprintFlipV', 'flipV', 'V', 'Mirror layout vertically')
+    setBlueprintKey('blueprintUndo', 'undo', 'Z', 'Cancel unstarted ghosts from the last placement', 'Ctrl+')
+    const redo = $('blueprintRedo')
+    if (redo) redo.title = 'Redo canceled ghosts (Ctrl+Shift+' + blueprintLabel('undo', 'Z') + ')'
   }
 
   function update() {
@@ -756,18 +936,30 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       ? placed.filter(t => t.type === activeType)
       : placed
     const firstPlaced = placed[0]
-    const builder = !ranger && !hero && g.hero?.type === -1 && g.hero.active
-    const workerSelected = builder && selection.kind === SELECTION.WORKER
+    const builder = !ranger && !hero && isBuilderType(g.hero?.type) && g.hero.active
+    const blueprint = builder && isBlueprintType(g.hero?.type)
+    const worker = builder && g.hero?.type === WORKER
+    const workerSelected = worker && selection.kind === SELECTION.WORKER
     const act1 = isAct1(g)
     const noBuild = act1 && !act1Battlefield(g)
     const oldSelected = act1 && placed.length ? placed.filter(t => act1OldTower(g, t)) : []
     const old = oldSelected.length > 0
     const mixedOld = old && oldSelected.length < placed.length
     $('workerBar').hidden = !builder
-    $('workerLabel').textContent = g.hero?.type === -1 ? 'Builder' : 'Worker'
-    const idle = builder && !(g.hero.orders?.length || g.hero.destination || g.hero.target != null || g.hero.moving)
-    $('idleWorker').disabled = !idle
+    $('workerLabel').textContent = builder ? builderName(g.hero?.type) : 'Worker'
+    const workerButton = $('workerButton')
+    if (workerButton) workerButton.hidden = false
+    const idleButton = $('idleWorker')
+    if (idleButton) idleButton.hidden = blueprint
+    const idle = worker && !(g.hero.orders?.length || g.hero.destination || g.hero.target != null || g.hero.moving)
+    if (idleButton) idleButton.disabled = !idle
     $('workerCommands').hidden = !workerSelected || app.menu === 'build'
+    $('blueprintCommands').hidden = !blueprint
+    $('blueprintQuickbar').hidden = !blueprint
+    if (!blueprint && ($('blueprintStatus'))) $('blueprintStatus').hidden = true
+    if (blueprint) renderBlueprintQuickbar(g)
+    renderBlueprintMenu(g)
+    updateBlueprintPreview()
     $('cmdBuild').disabled = noBuild || towerLimit(g) < 1
     $('cmdRepair').disabled = noBuild
     $('tools').hidden = !hero && !ranger
@@ -825,11 +1017,17 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       ['cmdMove', app.tool === 'move'], ['cmdStop', false], ['cmdHold', false], ['cmdPatrol', app.tool === 'patrol'],
       ['cmdAttack', app.tool === 'attack'], ['cmdBuild', app.tool === 'build' || app.menu === 'build'],
       ['cmdRepair', app.tool === 'repair'], ['queueModifier', !!app.queueModifier],
+      ['blueprintWalk', !!app.blueprint?.walk], ['blueprintBuildings', app.menu === 'buildings'],
     ]) {
       const button = $(id)
+      if (!button) continue
       button.classList.toggle('active', active)
       button.setAttribute('aria-pressed', String(active))
     }
+    const undoButton = $('blueprintUndo')
+    if (undoButton) undoButton.disabled = !app.blueprint?.undo
+    const redoButton = $('blueprintRedo')
+    if (redoButton) redoButton.disabled = !app.blueprint?.redo
     const h = g.hero
     const name = heroStats(h).name
     const maxHp = heroStats(h).hp
@@ -1004,5 +1202,5 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (app.g) update()
   }
 
-  return { setupSkillSlots, refreshCatalog, refreshKeyLabels, refreshMenu, manageTowers, select, deselect, selectItem, useItem: useSelectedItem, update }
+  return { setupSkillSlots, refreshCatalog, refreshKeyLabels, refreshMenu, manageTowers, select, deselect, selectItem, useItem: useSelectedItem, update, updateBlueprintPreview }
 }

@@ -17,6 +17,8 @@ import {
   W, H, x, y, cell, worldCell, fieldCell, fieldTile, position, sectorStart, sectorEnd, specialAt, buildableAt, laneAt, sectorOf,
 } from './world.js'
 import { isAct1, act1Battlefield, act1TowerActive, act1TeamUsage, act1HasSlot } from './act1.js'
+import { isBlueprintType, isBuilderType } from './builders.js'
+import { MAX_BLUEPRINT_CELLS } from './blueprint.js'
 import { routeFor, refreshRaiderRoute, walkRoute, closestGround, displaceMarcher, stepLength } from './pathing.js'
 import { halt, clearOrders, replaceOrders, revive, station } from './units.js'
 import { reap } from './rewards.js'
@@ -26,15 +28,24 @@ import {
   builtBuilds, beginWave,
 } from './state.js'
 
+export function clearBlueprintJobs(g, player = null) {
+  if (!Array.isArray(g.blueprintJobs)) return
+  if (player == null) g.blueprintJobs = []
+  else g.blueprintJobs = g.blueprintJobs.filter(job => !job || job.player !== player)
+}
+
 function deploy(g, player, type) {
   if (!Number.isInteger(player)) return 'Missing player'
-  if (type !== 'ranger' && (!Number.isInteger(type) || (type !== -1 && !rules.loadouts.heroes[type]))) return 'Unknown character'
+  if (type !== 'ranger' && (!Number.isInteger(type) || (!isBuilderType(type) && !rules.loadouts.heroes[type]))) return 'Unknown character'
   const choices = availableCharacters(g)
   if (!choices.includes(type))
     return isHeroChoice(type) && !choices.some(isHeroChoice) ? 'Meet the Wardens first' : 'Choose an available character'
   let h = g.party.find(p => p.player === player)
   const alive = !!h && !h.respawn
   if (alive && h.type === type) return 'Redeploy first'
+  if (g.phase === 'play' && h && h.type !== type &&
+      (isBlueprintType(h.type) || isBlueprintType(type)))
+    return 'Builder choice is locked during a wave'
   if (isHeroChoice(type) && g.party.some(p => p !== h && p.type === type)) return 'Already taken'
   if (!h) {
     h = {
@@ -54,6 +65,7 @@ function deploy(g, player, type) {
   }
   if (type !== 'ranger' && wasRanger) clearPlayerRangerSkills(g, player)
   clearOrders(h)
+  clearBlueprintJobs(g, player)
   h.type = type
   if (type === 'ranger') {
     delete h.inventory
@@ -65,7 +77,7 @@ function deploy(g, player, type) {
     delete h.team
     delete h.input
     loadHeroProgress(g, h)
-    if (type === -1) {
+    if (isBuilderType(type)) {
       delete h.inventory
       delete h.itemCool
     }
@@ -85,6 +97,10 @@ export function plannedBuilds(g, ignore) {
     for (const order of h.orders ?? [])
       if (order.kind === 'build' && order.planned && order !== ignore)
         list.push({ order, player: h.player, i: order.i, type: order.type })
+  for (const job of g.blueprintJobs ?? [])
+    if (job && job !== ignore && job.kind === 'blueprint' &&
+        Number.isInteger(job.i) && Number.isInteger(job.type))
+      list.push({ order: job, player: job.player, i: job.i, type: job.type })
   return list
 }
 
@@ -126,7 +142,7 @@ export function preview(g, i, type = 0, builder, ignoreOrder) {
     return laneAt(g, i) ? ravineHint : 'No construction here'
   const landError = constructionLandError(g, i)
   if (landError) return landError
-  if (builder?.type !== -1 || builder.respawn) return 'Builder required'
+  if (!isBuilderType(builder?.type) || builder.respawn) return 'Builder required'
   if (isAct1(g) ? !act1HasSlot(g, ignoreOrder)
     : builtBuilds(g, builder.player) >= buildingCap(g, builder.player)) return 'Building limit reached'
   if (!Number.isInteger(type) || !rules.towers[type]) return 'Unknown tower'
@@ -159,7 +175,7 @@ export function planPreview(g, i, type = 0, builder) {
     return laneAt(g, i) ? ravineHint : 'No construction here'
   const landError = constructionLandError(g, i)
   if (landError) return landError
-  if (builder?.type !== -1 || builder.respawn) return 'Builder required'
+  if (!isBuilderType(builder?.type) || builder.respawn) return 'Builder required'
   const plans = plannedBuilds(g)
   if (isAct1(g)) {
     if (!act1HasSlot(g)) return 'Building limit reached'
@@ -185,6 +201,117 @@ export function planPreview(g, i, type = 0, builder) {
       return 'Keep ' + heroStats(h).name + ' connected'
   }
   return next
+}
+
+function blueprintError(result, error, cell) {
+  if (cell) { cell.state = 'blocked'; cell.reason = error }
+  result.error = error
+  return result
+}
+
+export function evaluateBlueprint(g, h, rawCells) {
+  const width = g.width, tiles = width * H
+  const result = { error: null, cells: [], newCells: [], cost: 0, slots: 0, waiting: false }
+  if (!isBlueprintType(h?.type) || h.respawn) return blueprintError(result, 'Blueprint builder required')
+  if (!Array.isArray(rawCells) || !rawCells.length)
+    return blueprintError(result, 'Choose a blueprint')
+  if (rawCells.length > MAX_BLUEPRINT_CELLS)
+    return blueprintError(result, 'Batch too large (max ' + MAX_BLUEPRINT_CELLS + ' cells)')
+  const byTile = new Map()
+  for (const raw of rawCells) {
+    if (!raw || !Number.isInteger(raw.i) || !Number.isInteger(raw.type))
+      return blueprintError(result, 'Invalid blueprint')
+    if (raw.i < 0 || raw.i >= tiles)
+      return blueprintError(result, 'No construction here')
+    const previous = byTile.get(raw.i)
+    if (previous) {
+      if (previous.type !== raw.type) return blueprintError(result, 'Conflicting cells')
+      continue
+    }
+    const cell = { i: raw.i, type: raw.type, state: 'new' }
+    byTile.set(raw.i, cell)
+    result.cells.push(cell)
+  }
+  const plans = plannedBuilds(g)
+  result.newCells = []
+  for (const cell of result.cells) {
+    const { i, type } = cell
+    if (!buildableAt(g, i))
+      return blueprintError(result, laneAt(g, i) ? ravineHint : 'No construction here', cell)
+    const landError = constructionLandError(g, i)
+    if (landError) return blueprintError(result, landError, cell)
+    if (!Number.isInteger(type) || !rules.towers[type])
+      return blueprintError(result, 'Unknown tower', cell)
+    if (type >= towerLimit(g))
+      return blueprintError(result, 'Copy the building plans first', cell)
+    const tower = g.towers.find(t => t.i === i)
+    if (tower) {
+      if (!tower.fixed && tower.type === type) { cell.state = 'same'; continue }
+      return blueprintError(result, tower.fixed ? 'Fixed device' : 'Occupied tile', cell)
+    }
+    const plan = plans.find(p => p.i === i)
+    if (plan) {
+      if (plan.type === type) { cell.state = 'same'; continue }
+      return blueprintError(result, 'Occupied tile', cell)
+    }
+    result.newCells.push(cell)
+  }
+  result.slots = result.newCells.length
+  result.cost = result.newCells.reduce((sum, cell) =>
+    sum + (rules.towers[cell.type]?.levels?.[0]?.cost ?? 0), 0)
+  if (!result.newCells.length) return result
+  if (isAct1(g)) {
+    const usage = act1TeamUsage(g)
+    if (result.newCells.length > usage.free) {
+      for (const cell of result.newCells) cell.state = 'blocked'
+      return blueprintError(result, 'Building limit reached')
+    }
+  } else {
+    const planned = plans.filter(p => p.player === h.player).length
+    if (builtBuilds(g, h.player) + planned + result.newCells.length > buildingCap(g, h.player)) {
+      for (const cell of result.newCells) cell.state = 'blocked'
+      return blueprintError(result, 'Building limit reached')
+    }
+  }
+  const reserved = new Set([...plans.map(p => p.i), ...result.newCells.map(c => c.i)])
+  const towers = [
+    ...g.towers,
+    ...plans.map(p => ({ i: p.i, type: p.type })),
+    ...result.newCells.map(c => ({ i: c.i, type: c.type })),
+  ]
+  const next = routeFor(g, towers, sectorEnd(g), false)
+  if (next[sectorStart(g)] < 0 ||
+      g.units.some(u => !u.task && !u.structure && Number.isInteger(u.i) &&
+        !reserved.has(u.i) && !reserved.has(u.to) &&
+        ((Number.isInteger(u.to) && next[u.to] < 0) || next[u.i] < 0))) {
+    for (const cell of result.newCells) cell.state = 'blocked'
+    return blueprintError(result, 'Keep a path open')
+  }
+  const paths = walkRoute(g, sectorEnd(g), towers)
+  const blocked = blockedSite(g, paths)
+  if (blocked) {
+    for (const cell of result.newCells) cell.state = 'blocked'
+    return blueprintError(result, blocked)
+  }
+  for (const p of g.party) if (p.active && !p.respawn) {
+    if (reserved.has(p.i) || reserved.has(p.to)) continue
+    const goal = p.destination && fieldCell(...p.destination, width)
+    if (paths[p.i] < 0 || paths[p.to] < 0 ||
+        (p.destination && !reserved.has(goal) && !pointOpen(g, paths, ...p.destination))) {
+      for (const cell of result.newCells) cell.state = 'blocked'
+      return blueprintError(result, 'Keep ' + heroStats(p).name + ' connected')
+    }
+  }
+  const ordered = [...result.newCells].sort((a, b) =>
+    Math.floor(a.i / width) - Math.floor(b.i / width) || (a.i % width) - (b.i % width))
+  let budget = g.gold
+  for (const cell of ordered) {
+    const price = rules.towers[cell.type].levels[0].cost
+    if (budget >= price) budget -= price
+    else cell.state = 'waiting'
+  }
+  result.waiting = result.newCells.some(cell => cell.state === 'waiting')
+  return result
 }
 
 export function towerTotals(g, towers) {
@@ -246,7 +373,7 @@ function travelToGate(g, offset) {
 
 export function act(
   g,
-  { kind, mode, area, world, map, input, i, selection, type = 0, a, b, id, slot = 0, to, target, queue = false, nearest = false, paused, self: selfCast = false, yaw, pitch, approach: approachCast = false, suspended, ticks, follow, priority, pingKind },
+  { kind, mode, area, world, map, input, i, selection, type = 0, a, b, id, slot = 0, to, target, queue = false, nearest = false, paused, self: selfCast = false, yaw, pitch, approach: approachCast = false, suspended, ticks, follow, priority, pingKind, action, requestId, epoch, land, cells, ids, jobId },
   _role,
   player,
 ) {
@@ -291,7 +418,8 @@ export function act(
     const resolved = resolveMode(mode, area, world ?? map)
     if (!resolved) return mode === 'endless' || ['ravine', 'forest', 'ruins'].includes(mode)
       ? 'Unknown world' : 'Unknown mode'
-    install(g, fresh(resolved.mode, 1, undefined, g.difficulty, resolved.area, resolved.world))
+    install(g, fresh(resolved.mode, 1, undefined, g.difficulty, resolved.area, resolved.world,
+      { blueprint: g.blueprint === true }))
     checkpoints.delete(g)
     if (g.mode === 'journey') saveCheckpoint(g)
     return
@@ -315,7 +443,8 @@ export function act(
   if (g.phase === 'lost') {
     if (kind !== 'reset') return 'Round over'
     if (g.mode === 'journey') restoreCheckpoint(g)
-    else install(g, fresh(g.mode, 1, undefined, g.difficulty, g.area, g.world))
+    else install(g, fresh(g.mode, 1, undefined, g.difficulty, g.area, g.world,
+      { blueprint: g.blueprint === true }))
     return
   }
   if (kind === 'deploy') return deploy(g, player, type)
@@ -336,7 +465,7 @@ export function act(
     return
   }
   if (kind === 'learn') {
-    if (h.type === -1) return 'Heroes only'
+    if (isBuilderType(h.type)) return 'Heroes only'
     if (!Number.isInteger(slot) || slot < 0 || slot > 3) return 'Invalid action'
     const base = skillDef(h, slot),
       rank = skillRank(h, slot)
@@ -355,8 +484,71 @@ export function act(
     return
   }
   if (h.respawn) return 'Deploy first'
+  if (kind === 'blueprint') {
+    if (g.blueprint !== true || g.mode !== 'endless') return 'Blueprint builder unavailable'
+    if (!isBlueprintType(h.type)) return 'Blueprint builder required'
+    const op = action ?? 'place'
+    if (op === 'place') {
+      if (epoch !== undefined && epoch !== g.epoch) return 'Land changed'
+      const currentLand = g.mode === 'journey' ? g.frontier : (g.depth ?? 1)
+      if (land !== undefined && land !== currentLand) return 'Land changed'
+      const key = typeof requestId === 'string' || typeof requestId === 'number'
+        ? String(requestId).slice(0, 80) : ''
+      g.blueprintRequests = Array.isArray(g.blueprintRequests) ? g.blueprintRequests : []
+      if (key && g.blueprintRequests.includes(key)) return
+      const result = evaluateBlueprint(g, h, cells)
+      if (result.error) return result.error
+      if (result.newCells.length) {
+        g.blueprintSerial = Number.isInteger(g.blueprintSerial) ? g.blueprintSerial : 0
+        const batch = (g.blueprintBatchSerial =
+          (Number.isInteger(g.blueprintBatchSerial) ? g.blueprintBatchSerial : 0) + 1)
+        g.blueprintJobs = Array.isArray(g.blueprintJobs) ? g.blueprintJobs : []
+        for (const cell of result.newCells) {
+          g.blueprintJobs.push({
+            id: ++g.blueprintSerial, batch, player: h.player, i: cell.i, type: cell.type,
+            kind: 'blueprint', planned: true, request: key,
+          })
+        }
+      }
+      if (key) {
+        g.blueprintRequests.push(key)
+        if (g.blueprintRequests.length > 128) g.blueprintRequests.splice(0, g.blueprintRequests.length - 128)
+      }
+      return
+    }
+    if (op === 'remove') {
+      if (!Array.isArray(g.blueprintJobs)) g.blueprintJobs = []
+      const index = g.blueprintJobs.findIndex(job => job && job.player === h.player &&
+        (Number.isInteger(jobId)
+          ? job.id === jobId && (i == null || job.i === i)
+          : Number.isInteger(i) && job.i === i))
+      if (index >= 0) {
+        g.blueprintJobs.splice(index, 1)
+        return
+      }
+      if (Number.isInteger(i)) {
+        const other = g.blueprintJobs.find(job => job && job.i === i)
+        if (other && other.player !== h.player) return 'Not your plan'
+      }
+      return
+    }
+    if (op === 'cancel') {
+      const list = Array.isArray(ids) ? ids : []
+      const request = typeof requestId === 'string' || typeof requestId === 'number'
+        ? String(requestId).slice(0, 80) : ''
+      if ((!list.length && !request) || list.length > MAX_BLUEPRINT_CELLS * 2)
+        return 'Choose plans to cancel'
+      const drop = new Set(list.filter(Number.isInteger))
+      g.blueprintJobs = (Array.isArray(g.blueprintJobs) ? g.blueprintJobs : [])
+        .filter(job => !(job && job.player === h.player &&
+          (drop.has(job.id) || (request && job.request === request))))
+      return
+    }
+    return 'Unknown blueprint action'
+  }
   if (kind === 'redeploy' && (g.phase === 'play' || g.phase === 'plan')) {
     clearOrders(h)
+    clearBlueprintJobs(g, h.player)
     h.hp = 0
     h.respawn = -1
     return
@@ -430,7 +622,7 @@ export function act(
     h.destination = [pointA, pointB]
     return
   }
-  if (kind === 'repair' && h.type === -1) {
+  if (kind === 'repair' && isBuilderType(h.type)) {
     const target = g.allies.find(u => u.structure && u.id === id)
     if (!target || target.hp >= target.max) return 'Choose a damaged allied structure'
     if (isAct1(g) && (!act1Battlefield(g) || !Number.isInteger(target.i) || sectorOf(g, target.i) !== g.frontier))
@@ -441,9 +633,9 @@ export function act(
     target.hp = Math.min(target.max, target.hp + 35)
     return
   }
-  if (kind === 'cast' && h.type === -1) return 'Heroes only'
+  if (kind === 'cast' && isBuilderType(h.type)) return 'Heroes only'
   const building = ['upgrade', 'sell', 'build'].includes(kind)
-  if (building && h.type !== -1) return 'Builder required'
+  if (building && !isBuilderType(h.type)) return 'Builder required'
   if (['useItem', 'use', 'drop', 'pickup', 'give'].includes(kind)) {
     if (!isNamedHero(h)) return 'Heroes only'
     return manageInventory(g, h, kind === 'use' ? 'useItem' : kind, {
@@ -454,7 +646,7 @@ export function act(
     if (g.phase !== 'play') return 'Hero unavailable'
     const error = attackError(g, id)
     if (error) return error
-    if (h.type === -1 && g.units.find(u => u.id === id)?.task === 'pin') return 'A hero must break the pin'
+    if (isBuilderType(h.type) && g.units.find(u => u.id === id)?.task === 'pin') return 'A hero must break the pin'
     if (queue && busy(h)) return enqueue(h, { kind, id })
     // Reissuing an attack retargets an in-flight windup without resetting its
     // release tick or next-ready cooldown. A move/stop still cancels it.
@@ -682,7 +874,7 @@ function applySelf(g, h, spell, center) {
   const targets = [h]
   if (spell.shape === 'self' && spell.radius > 0)
     for (const p of g.party)
-      if (p !== h && p.active && !p.respawn && p.type !== -1 &&
+      if (p !== h && p.active && !p.respawn && !isBuilderType(p.type) &&
           Math.hypot(p.a - center[0], p.b - center[1]) <= spell.radius) targets.push(p)
   for (const t of targets) {
     if (spell.shield > 0) {

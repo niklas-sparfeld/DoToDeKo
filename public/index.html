@@ -155,6 +155,24 @@
         <button id="cmdRepair" type="button" aria-label="Repair (R)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5l5 5-2 2-5-5zM4 20l7-7m0 0l3 3M12 13l-2 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><kbd>R</kbd><span>Repair</span></button>
         <button id="queueModifier" type="button" aria-pressed="false" aria-label="Queue orders (Shift)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M4 12h10M4 17h10M18 7l3 3-3 3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><kbd>⇧</kbd><span>Queue</span></button>
       </div>
+      <div id="blueprintCommands" hidden aria-label="Blueprint tools">
+        <button id="blueprintBuildings" type="button" aria-label="Buildings (E)" title="Open the building menu (E)">Buildings <kbd>E</kbd></button>
+        <button id="blueprintWalk" type="button" aria-pressed="false" aria-label="Walk tool (W)" title="Walk tool: click the ground to move your blueprint builder (W)">Walk <kbd>W</kbd></button>
+        <button id="blueprintCopy" type="button" aria-label="Copy layout (Ctrl+C)" title="Copy a boxed layout (Ctrl+C)">Copy <kbd>Ctrl+C</kbd></button>
+        <button id="blueprintPaste" type="button" aria-label="Recall latest layout (Ctrl+V)" title="Recall the latest copied layout (Ctrl+V)">Recall <kbd>Ctrl+V</kbd></button>
+        <button id="blueprintRotate" type="button" aria-label="Rotate layout (R, Shift+R reverses)" title="Rotate layout clockwise (R, Shift+R counterclockwise)">Rotate <kbd>R</kbd></button>
+        <button id="blueprintFlipH" type="button" aria-label="Mirror layout horizontally (H)" title="Mirror layout horizontally (H)">Flip ↔</button>
+        <button id="blueprintFlipV" type="button" aria-label="Mirror layout vertically (V)" title="Mirror layout vertically (V)">Flip ↕</button>
+        <button id="blueprintUndo" type="button" aria-label="Undo unstarted ghosts (Ctrl+Z)" title="Cancel unstarted ghosts from the last placement (Ctrl+Z)">Undo</button>
+        <button id="blueprintRedo" type="button" aria-label="Redo canceled ghosts (Ctrl+Shift+Z)" title="Redo canceled ghosts (Ctrl+Shift+Z)">Redo</button>
+      </div>
+      <div id="blueprintQuickbar" role="group" aria-label="Building quickbar" hidden></div>
+      <p id="blueprintStatus" role="status" hidden></p>
+      <aside id="buildingsMenu" class="panel buildings-menu" aria-label="Buildings" hidden>
+        <div class="buildings-head"><strong>Buildings</strong><span id="buildingsEconomy"></span><button id="buildingsClose" type="button" aria-label="Close buildings menu" title="Close buildings menu">×</button></div>
+        <small id="buildingsObjective" hidden></small>
+        <div id="buildingsGrid" class="buildings-grid" role="group" aria-label="Available buildings"></div>
+      </aside>
       <div id="tools" hidden></div>
       <section class="inventory" id="inventory" hidden aria-label="Hero inventory">
         <div id="itemSlots" class="item-slots" role="group" aria-label="Item slots"></div>
@@ -248,6 +266,7 @@
       Hero and tower attacks deal either physical damage (reduced by armor) or magic damage (reduced by resistance). Rowan and Bram deal physical damage; Vela deals magic damage. Aqua bogs slow enemies. Gold highlands extend tower range.
     </p>
     <p>
+      In Endless practice runs you can tick Blueprint Builder (practice) when creating a run. Deploy as Blueprint to paint construction directly. E or the Buildings button opens the full grid with costs, shortcuts, shared gold and free slots; 1–9 or quickbar clicks equip a type, Q clears the hand or picks the type under the cursor, and Ctrl+C copies a boxed layout of towers and accepted ghosts. Ctrl+V recalls the latest layout, Shift+wheel browses the last 20 copied layouts, R and Shift+R rotate, H and V flip, and Ctrl+Z cancels remaining unstarted ghosts from the last placement while Ctrl+Shift+Z redoes canceled cells. LMB stamps or drags a row with a single type, RMB removes your own pending ghost, and W or Walk moves your Blueprint character with a click; its portrait button centers it. Layout previews mark new, identical, waiting and blocked cells with symbols and colors and show gold and slot totals. Conflicting or invalid stamps fail whole; identical overlap costs nothing. Blueprint cannot be switched to or from mid-wave and is practice-only.
       Hover a tower choice for details. Click a tower to select it; Shift-click adds or removes one, and double-click selects visible towers of that type. Any builder can manage the current land's towers from anywhere. Q upgrades each selected tower by one level, skipping maxed towers, and R sells the selection and frees its shared slots (or returns personal slots in older games). Sales refund the full cost during planning and less in combat. Towers left in earlier lands show their builder, type, level and which land they guard; sale, upgrade and attack previews are removed, and a mixed selection explains why management is unavailable.
     </p>
     <p>
@@ -440,6 +459,7 @@
           <label id="newRunWorldField" hidden>World<select id="newRunWorld"></select></label>
           <label>Difficulty<select id="newRunDifficulty"></select></label>
           <label>Name (optional)<input id="newRunName" maxlength="48" autocomplete="off" placeholder="Sensible default if left blank"></label>
+          <label id="newRunBlueprintField" class="check-field" hidden><input id="newRunBlueprint" type="checkbox" /> Blueprint Builder (practice)</label>
         </div>
         <small id="newRunHint" class="run-hint"></small>
         <button id="createRunButton" type="submit">Create &amp; open room</button>

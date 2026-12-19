@@ -1,6 +1,7 @@
-import { planPreview, preview } from './actions.js'
-import { ruinFootprint } from './expedition.js'
+import { evaluateBlueprint, planPreview, plannedBuilds, preview } from './actions.js'
+import { ruinFootprint, towerLimit } from './expedition.js'
 import { globalTile, worldCell, sectorStart, sectorEnd, position, x, y, H } from './world.js'
+import { isHidden } from './explore.js'
 import { skill, rules } from './config.js'
 import { pickEnemy, localMinimapTransform, minimapFocus, resetMinimapView } from './camera.js'
 import { actionKeys } from './hud.js'
@@ -13,7 +14,7 @@ import {
 } from './cursor.js'
 import {
   SELECTION, boxFromPoints, boxSelection, doubleClickTowerSelection, inspectSelection,
-  noneSelection, queueAllowed, screenPoint, towerSelection, towersInBox, workerInBox,
+  noneSelection, pointInBox, queueAllowed, screenPoint, towerSelection, towersInBox, workerInBox,
   workerSelection,
 } from './selection.js'
 import {
@@ -29,11 +30,18 @@ import {
 import { baseStops, createAlertHistory, resolveFocusTarget, scopeAlerts, trackPingAlerts } from './camera-focus.js'
 import { basicStatPages, nextBasicStatPage, normalizeBasicStatPage } from './hero-stats.js'
 import { hasKeyboardFocus, isEditableTarget } from './keyboard.js'
+import { WORKER, isBlueprintType, isBuilderType } from './builders.js'
+import {
+  MAX_BLUEPRINT_CELLS, addPatternHistory, createBlueprintLocalState, cyclePatternHistory, lineStrokeCells,
+  mirrorPattern, patternCellsAt, patternFromCells, resetBlueprintGesture, resetBlueprintLocal, rotatePattern,
+} from './blueprint.js'
+import { blueprintPreviewFor } from './blueprint-ui.js'
 
 // Keyboard, pointer and minimap controls. Every action goes through the same
 // server-validated `send` path as the HUD buttons.
 export function createInput(app, api) {
   const { view, send, update, deselect, selectItem, useItem, toast, focus, fit, togglePing, openMenu } = api
+  app.blueprint = app.blueprint ?? createBlueprintLocalState()
   const $ = (id) => document.getElementById(id)
   const map = $('map'),
     mini = $('mini'),
@@ -248,9 +256,10 @@ export function createInput(app, api) {
     app.pointerOverWorld = overWorld()
   }
 
-  const builderActive = () => !!app.g && app.g.hero?.type === -1 && app.g.hero.active && !ended()
+  const builderActive = () => !!app.g && isBuilderType(app.g.hero?.type) && app.g.hero.active && !ended()
+  const blueprintActive = () => builderActive() && isBlueprintType(app.g.hero?.type)
   const heroActive = () => !!app.g && app.hero && app.g.hero?.active && !ended()
-  const workerFocus = () => builderActive() && app.selection?.kind === SELECTION.WORKER
+  const workerFocus = () => builderActive() && app.g.hero?.type === WORKER && app.selection?.kind === SELECTION.WORKER
   const defaultTool = () => app.hero ? 'move' : null
   function hasPending() {
     if (!app.g) return false
@@ -302,7 +311,7 @@ export function createInput(app, api) {
   }
   function focusOwnWorker() {
     const h = app.g?.hero
-    if (!h || h.type !== -1 || !h.active || h.respawn) return
+    if (!h || !isBuilderType(h.type) || !h.active || h.respawn) return
     if (h.i != null) focus(h.i)
   }
   function focusOwnHero() {
@@ -322,9 +331,477 @@ export function createInput(app, api) {
       : 'Basic stats · ' + page.label)
     update()
   }
+  function activeLand(g = app.g) {
+    if (!g) return null
+    return g.mode === 'journey' ? g.frontier : (g.depth ?? 1)
+  }
+
+  function blueprintTileAt(clientX, clientY) {
+    const g = app.g
+    if (!g) return null
+    const world = view.world(clientX, clientY)
+    const point = view.surfacePoint(...world, g)
+    return { i: worldCell(g, ...point), point, world }
+  }
+
+  function blueprintHoverTile() {
+    const g = app.g
+    if (!g || !blueprintActive() || !app.pointer || !overWorld()) return null
+    const world = view.world(app.pointer.clientX, app.pointer.clientY)
+    const point = view.surfacePoint(...world, g)
+    return worldCell(g, ...point)
+  }
+
+  function refreshBlueprintPreview() {
+    const state = app.blueprint
+    if (!state || !blueprintActive()) {
+      if (state) state.preview = null
+      return null
+    }
+    state.preview = blueprintPreviewFor(app.g, state, blueprintHoverTile())
+    return state.preview
+  }
+
+  function cancelBlueprintGesture() {
+    const state = app.blueprint
+    if (!state) return
+    if (app.drag && String(app.drag.kind ?? '').startsWith('blueprint-')) app.drag = null
+    resetBlueprintGesture(state)
+    app.marquee = null
+  }
+
+  function cancelBlueprintDrag() {
+    const state = app.blueprint
+    if (state?.drag) {
+      if (app.drag === state.drag) app.drag = null
+      state.drag = null
+    }
+    if (state) state.preview = null
+    app.marquee = null
+  }
+
+  function toggleBlueprintMenu() {
+    if (!blueprintActive() || ended()) return
+    if (app.menu === 'buildings') return closeBlueprintMenu()
+    cancelBlueprintDrag()
+    app.blueprint.previousHand = app.blueprint.hand
+    app.blueprint.copyBox = false
+    app.blueprint.walk = false
+    app.blueprint.preview = null
+    app.marquee = null
+    app.menu = 'buildings'
+    update()
+  }
+
+  function closeBlueprintMenu() {
+    if (!blueprintActive() || app.menu !== 'buildings') return
+    app.menu = null
+    app.blueprint.hand = app.blueprint.previousHand
+    app.blueprint.previousHand = null
+    app.blueprint.preview = null
+    update()
+  }
+
+  function equipBlueprintType(index) {
+    if (!blueprintActive() || ended()) return
+    const g = app.g
+    if (!Number.isInteger(index) || index < 0 || index >= towerLimit(g) || !rules.towers[index]) return
+    cancelBlueprintDrag()
+    const state = app.blueprint
+    state.hand = { kind: 'type', type: index }
+    state.walk = false
+    state.copyBox = false
+    state.previousHand = null
+    app.menu = null
+    app.marquee = null
+    state.preview = null
+    update()
+  }
+
+  function toggleBlueprintWalk() {
+    if (!blueprintActive() || ended()) return
+    if (app.menu === 'buildings') closeBlueprintMenu()
+    cancelBlueprintDrag()
+    const state = app.blueprint
+    state.walk = !state.walk
+    state.copyBox = false
+    state.copyStart = null
+    state.preview = null
+    app.marquee = null
+    update()
+    if (state.walk) toast('Walk tool · Click the ground to move the blueprint builder')
+  }
+
+  function pickOrClearBlueprint() {
+    if (!blueprintActive() || ended() || app.menu === 'buildings') return
+    const state = app.blueprint
+    if (state.hand || state.walk || state.copyBox || state.drag) {
+      cancelBlueprintDrag()
+      state.hand = null
+      state.walk = false
+      state.copyBox = false
+      state.copyStart = null
+      state.previousHand = null
+      state.preview = null
+      app.marquee = null
+      update()
+      toast('Hand cleared')
+      return
+    }
+    const g = app.g
+    const tile = blueprintHoverTile()
+    if (tile == null) return
+    const tower = g.towers.find(t => t.i === tile && !t.fixed)
+    const plan = plannedBuilds(g).find(p => p.i === tile)
+    const type = tower?.type ?? plan?.type
+    if (!Number.isInteger(type) || type < 0 || type >= towerLimit(g) || !rules.towers[type]) return
+    state.hand = { kind: 'type', type }
+    state.walk = false
+    state.copyBox = false
+    state.preview = null
+    update()
+  }
+
+  function startBlueprintCopy() {
+    if (!blueprintActive() || ended() || app.menu === 'buildings') return
+    cancelBlueprintDrag()
+    const state = app.blueprint
+    state.copyBox = true
+    state.copyStart = null
+    state.walk = false
+    state.preview = null
+    app.marquee = null
+    update()
+    toast('Copy layout · Drag a box over towers or ghosts')
+  }
+
+  function pasteBlueprintLatest() {
+    if (!blueprintActive() || ended()) return
+    const state = app.blueprint
+    if (!state.history.length) return toast('No copied layout yet')
+    if (app.menu === 'buildings') { app.menu = null; state.previousHand = null }
+    cancelBlueprintDrag()
+    state.hand = { kind: 'layout', pattern: state.history[0].pattern }
+    state.historyIndex = 0
+    state.walk = false
+    state.copyBox = false
+    state.preview = null
+    update()
+    toast('Recalled layout · ' + state.hand.pattern.cells.length + ' cells')
+  }
+
+  function browseBlueprintHistory(delta) {
+    if (!blueprintActive() || ended() || app.menu === 'buildings') return false
+    const state = app.blueprint
+    if (!state.history.length) return false
+    if (state.history.length === 1) {
+      if ('historyIndex' in state) state.historyIndex = 0
+      cancelBlueprintDrag()
+      state.hand = { kind: 'layout', pattern: state.history[0].pattern }
+      state.walk = false
+      state.copyBox = false
+      state.preview = null
+      update()
+      return true
+    }
+    cancelBlueprintDrag()
+    const next = cyclePatternHistory(state.history, state.historyIndex, delta)
+    state.historyIndex = next.index
+    state.hand = { kind: 'layout', pattern: next.pattern }
+    state.walk = false
+    state.copyBox = false
+    state.preview = null
+    update()
+    toast('Layout ' + (next.index + 1) + '/' + state.history.length)
+    return true
+  }
+
+  function transformBlueprintHand(fn) {
+    if (!blueprintActive() || ended()) return
+    const state = app.blueprint
+    if (state.hand?.kind !== 'layout') {
+      if (state.hand || state.walk || state.copyBox) toast('Copy or recall a layout first')
+      return
+    }
+    state.hand = { kind: 'layout', pattern: fn(state.hand.pattern) }
+    state.preview = null
+    update()
+  }
+
+  function rotateBlueprintHand(turns) {
+    transformBlueprintHand(pattern => rotatePattern(pattern, turns))
+  }
+
+  function mirrorBlueprintHand(axis) {
+    transformBlueprintHand(pattern => mirrorPattern(pattern, axis))
+  }
+
+  function nextBlueprintRequestId() {
+    const state = app.blueprint
+    state.requestSerial = (Number.isInteger(state.requestSerial) ? state.requestSerial : 0) + 1
+    return [
+      app.seat ?? 0, app.g?.seed ?? 0, app.g?.epoch ?? 0, state.requestSerial,
+      Math.floor(performance.now()),
+    ].join('-')
+  }
+
+  function commitBlueprintCells(cells, { fromRedo = false } = {}) {
+    const g = app.g
+    if (!g || !blueprintActive() || ended()) return null
+    if (!app.online) return null
+    if (!Array.isArray(cells) || !cells.length) return null
+    if (cells.length > MAX_BLUEPRINT_CELLS) {
+      toast('Layout too large (max ' + MAX_BLUEPRINT_CELLS + ' cells)')
+      return null
+    }
+    const result = evaluateBlueprint(g, g.hero, cells)
+    if (result.error) {
+      toast(result.error)
+      return null
+    }
+    if (!result.newCells.length) {
+      toast('Nothing new to build')
+      return null
+    }
+    const state = app.blueprint
+    const requestId = nextBlueprintRequestId()
+    const payload = {
+      action: 'place', requestId, epoch: g.epoch, land: activeLand(g),
+      cells: cells.map(({ i, type }) => ({ i, type })),
+    }
+    send('blueprint', null, payload)
+    state.undo = {
+      requestId,
+      cells: result.newCells.map(({ i, type }) => ({ i, type })),
+    }
+    if (!fromRedo) state.redo = null
+    state.preview = result
+    update()
+    return result
+  }
+
+  function undoBlueprint() {
+    if (!blueprintActive() || ended()) return
+    const state = app.blueprint, g = app.g
+    if (!state.undo) return toast('Nothing to undo')
+    const record = state.undo
+    const live = (g.blueprintJobs ?? []).filter(job => job && job.player === app.seat &&
+      (job.request === record.requestId || (Array.isArray(record.ids) && record.ids.includes(job.id))))
+    const ids = live.map(job => job.id)
+    const towerTiles = new Set((g.towers ?? []).map(tower => tower.i))
+    const canceled = live.length
+      ? live.map(job => ({ i: job.i, type: job.type }))
+      : record.cells.filter(cell => !towerTiles.has(cell.i)).map(cell => ({ ...cell }))
+    if (app.online && (ids.length || canceled.length)) {
+      send('blueprint', null, {
+        action: 'cancel', ids, requestId: record.requestId,
+      })
+    }
+    if (live.length) {
+      const removed = new Set(live)
+      g.blueprintJobs = (g.blueprintJobs ?? []).filter(job => !removed.has(job))
+    }
+    const total = record.cells.length
+    const unstarted = canceled.length
+    const started = Math.max(0, total - unstarted)
+    state.redo = unstarted ? { cells: canceled } : null
+    state.undo = null
+    state.preview = null
+    update()
+    toast(unstarted
+      ? 'Canceled ' + unstarted + ' unstarted ghost' + (unstarted === 1 ? '' : 's') +
+        ' · ' + started + ' started left intact'
+      : 'No unstarted ghosts to cancel')
+  }
+
+  function redoBlueprint() {
+    if (!blueprintActive() || ended()) return
+    const state = app.blueprint
+    if (!state.redo?.cells?.length) return toast('Nothing to redo')
+    const cells = state.redo.cells.map(cell => ({ ...cell }))
+    const result = commitBlueprintCells(cells, { fromRedo: true })
+    if (!result) return
+    state.redo = null
+    update()
+  }
+
+  function collectBlueprintBox(box) {
+    const g = app.g
+    if (!g) return []
+    const found = new Map()
+    const visible = (tile, point) => !isHidden(g, tile) && pointInBox(point, box, 6)
+    for (const tower of g.towers) {
+      if (tower.fixed) continue
+      const point = screenPoint(view, x(tower.i, g.width), y(tower.i, g.width), 0)
+      if (visible(tower.i, point)) found.set(tower.i, { i: tower.i, type: tower.type })
+    }
+    for (const plan of plannedBuilds(g)) {
+      if (found.has(plan.i)) continue
+      const point = screenPoint(view, x(plan.i, g.width), y(plan.i, g.width), 0)
+      if (visible(plan.i, point)) found.set(plan.i, { i: plan.i, type: plan.type })
+    }
+    return [...found.values()]
+  }
+
+  function copyBlueprintBox(g, box) {
+    const state = app.blueprint
+    const cells = collectBlueprintBox(box)
+    state.copyBox = false
+    state.copyStart = null
+    app.marquee = null
+    if (!cells.length) {
+      state.preview = null
+      update()
+      toast('Nothing copied')
+      return
+    }
+    if (cells.length > MAX_BLUEPRINT_CELLS) {
+      state.preview = null
+      update()
+      toast('Layout too large to copy (max ' + MAX_BLUEPRINT_CELLS + ' cells)')
+      return
+    }
+    const pattern = patternFromCells(cells, g.width)
+    if (!pattern) {
+      state.preview = null
+      update()
+      toast('Nothing copied')
+      return
+    }
+    state.history = addPatternHistory(state.history, pattern)
+    state.historyIndex = 0
+    state.hand = { kind: 'layout', pattern }
+    state.walk = false
+    state.preview = null
+    update()
+    toast('Copied layout · ' + pattern.cells.length + ' cells')
+  }
+
+  function finishBlueprintCopy(e, drag) {
+    const g = app.g
+    const box = marqueeBox(drag, e.clientX, e.clientY)
+    copyBlueprintBox(g, box)
+  }
+
+  function executeBlueprintWalk(e) {
+    const g = app.g
+    if (!g || !blueprintActive() || ended() || !app.online) return
+    const tile = blueprintTileAt(e.clientX, e.clientY)
+    if (tile.i == null) return toast('Choose open ground')
+    send('move', tile.i, { a: tile.point[0], b: tile.point[1], nearest: true, queue: false })
+    markLocalOrder('move', tile.point)
+    app.blueprint.walk = false
+    app.blueprint.preview = null
+    update()
+  }
+
+  function startBlueprintPointer(e, g) {
+    if (!blueprintActive() || ended() || app.menu === 'buildings') return false
+    const state = app.blueprint
+    if (state.copyBox) {
+      capturePointer(map, e.pointerId)
+      const drag = {
+        id: e.pointerId, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY,
+        point: view.ground(...view.world(e.clientX, e.clientY)), moved: false, button: 0,
+        shift: !!e.shiftKey, kind: 'blueprint-copy',
+      }
+      app.drag = drag
+      state.drag = drag
+      state.preview = null
+      app.marquee = null
+      return true
+    }
+    if (state.walk) {
+      capturePointer(map, e.pointerId)
+      const drag = {
+        id: e.pointerId, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY,
+        point: view.ground(...view.world(e.clientX, e.clientY)), moved: false, button: 0,
+        shift: !!e.shiftKey, kind: 'blueprint-walk',
+      }
+      app.drag = drag
+      state.drag = drag
+      return true
+    }
+    if (!state.hand) return false
+    const tile = blueprintTileAt(e.clientX, e.clientY)
+    capturePointer(map, e.pointerId)
+    const drag = {
+      id: e.pointerId, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY,
+      point: view.ground(...view.world(e.clientX, e.clientY)), moved: false, button: 0,
+      shift: !!e.shiftKey, kind: state.hand.kind === 'type' ? 'blueprint-paint' : 'blueprint-layout',
+    }
+    if (state.hand.kind === 'type') {
+      drag.startI = tile.i
+      drag.endI = tile.i
+    } else drag.anchorI = tile.i
+    app.drag = drag
+    state.drag = drag
+    state.preview = refreshBlueprintPreview()
+    update()
+    return true
+  }
+
+  function updateBlueprintPointerDrag(drag, e) {
+    const state = app.blueprint
+    const dx = e.clientX - drag.startX, dy = e.clientY - drag.startY
+    const slop = slopFor('mouse')
+    if (!drag.moved && Math.hypot(dx, dy) > slop) drag.moved = true
+    if (drag.kind === 'blueprint-copy') {
+      if (Math.hypot(dx, dy) > 0) app.marquee = marqueeBox(drag, e.clientX, e.clientY)
+      return
+    }
+    if (drag.kind === 'blueprint-walk') return
+    const tile = blueprintTileAt(e.clientX, e.clientY).i
+    if (drag.kind === 'blueprint-paint') {
+      if (drag.startI == null && tile != null) drag.startI = tile
+      if (tile != null) drag.endI = tile
+      state.preview = refreshBlueprintPreview()
+      return
+    }
+    if (drag.kind === 'blueprint-layout') {
+      if (tile != null) drag.anchorI = tile
+      state.preview = refreshBlueprintPreview()
+    }
+  }
+
+  function finishBlueprintPointer(e, drag) {
+    const g = app.g
+    const state = app.blueprint
+    if (state.drag === drag) state.drag = null
+    if (!g || !blueprintActive() || ended()) return
+    if (drag.kind === 'blueprint-copy') return finishBlueprintCopy(e, drag)
+    if (drag.kind === 'blueprint-walk') return executeBlueprintWalk(e)
+    const tile = blueprintTileAt(e.clientX, e.clientY).i
+    if (drag.kind === 'blueprint-paint') {
+      if (!state.hand || state.hand.kind !== 'type') return
+      if (drag.startI == null) drag.startI = tile
+      if (tile != null) drag.endI = tile
+      if (drag.startI == null || drag.endI == null) return
+      const cells = lineStrokeCells(drag.startI, drag.endI, g.width, H, state.hand.type)
+      commitBlueprintCells(cells)
+      return
+    }
+    if (drag.kind === 'blueprint-layout') {
+      if (!state.hand || state.hand.kind !== 'layout') return
+      const anchor = tile ?? drag.anchorI
+      if (anchor == null) return
+      const result = patternCellsAt(state.hand.pattern, anchor, g.width, H)
+      if (result.outOfBounds) return toast('Blueprint crosses the map edge')
+      commitBlueprintCells(result.cells)
+    }
+  }
+
+  function blueprintWheel(e) {
+    if (!blueprintActive() || !e.shiftKey) return false
+    if (app.menu === 'buildings') return false
+    if (!app.blueprint.history.length) return false
+    const delta = e.deltaY < 0 ? -1 : 1
+    return browseBlueprintHistory(delta)
+  }
+
   function selectIdleWorker() {
     const h = app.g?.hero
-    if (!h || h.type !== -1 || !h.active || h.respawn) return
+    if (!h || h.type !== WORKER || !h.active || h.respawn) return
     if (h.orders?.length || h.destination || h.target != null || h.moving) return toast('No idle builder')
     chooseWorker(app.seat)
     focusOwnWorker()
@@ -529,14 +1006,15 @@ export function createInput(app, api) {
     if (!hero && matchesBinding(bcode, bindings.builder.worker)) {
       e.preventDefault()
       if (!e.repeat && builderActive()) {
-        if (app.selection.kind === SELECTION.WORKER) focusOwnWorker()
+        if (blueprintActive()) focusOwnWorker()
+        else if (app.selection.kind === SELECTION.WORKER) focusOwnWorker()
         else chooseWorker(app.seat)
       }
       return
     }
     if (!hero && matchesBinding(bcode, bindings.builder.idleWorker)) {
       e.preventDefault()
-      if (!e.repeat && builderActive()) selectIdleWorker()
+      if (!e.repeat && builderActive() && !blueprintActive()) selectIdleWorker()
       return
     }
     const k = actionKeys.includes(raw) ? raw : actionKeys.includes(code) ? code : raw
@@ -564,6 +1042,96 @@ export function createInput(app, api) {
       e.preventDefault()
       if (!e.repeat) cycleHeroBasicStats()
       return
+    }
+    if (!hero && blueprintActive()) {
+      const state = app.blueprint
+      if (app.menu === 'buildings') {
+        if (!e.repeat && matchesBinding(bcode, bindings.blueprint.menu)) {
+          e.preventDefault()
+          closeBlueprintMenu()
+          return
+        }
+        if (!e.repeat && e.key === 'Escape') {
+          e.preventDefault()
+          closeBlueprintMenu()
+          return
+        }
+        return
+      }
+      if (!e.altKey && !e.metaKey && e.ctrlKey) {
+        if (!e.shiftKey && matchesBinding(bcode, bindings.blueprint.copy)) {
+          e.preventDefault()
+          if (!e.repeat) startBlueprintCopy()
+          return
+        }
+        if (!e.shiftKey && matchesBinding(bcode, bindings.blueprint.paste)) {
+          e.preventDefault()
+          if (!e.repeat) pasteBlueprintLatest()
+          return
+        }
+        if (matchesBinding(bcode, bindings.blueprint.undo)) {
+          e.preventDefault()
+          if (!e.repeat) {
+            if (e.shiftKey) redoBlueprint()
+            else undoBlueprint()
+          }
+          return
+        }
+      }
+      if (!e.altKey && !e.metaKey && !e.ctrlKey) {
+        if (matchesBinding(bcode, bindings.blueprint.rotate)) {
+          e.preventDefault()
+          if (!e.repeat) rotateBlueprintHand(e.shiftKey ? -1 : 1)
+          return
+        }
+        if (!e.shiftKey) {
+          if (matchesBinding(bcode, bindings.blueprint.menu)) {
+            e.preventDefault()
+            if (!e.repeat) toggleBlueprintMenu()
+            return
+          }
+          const digit = digitFromEvent(e)
+          if (digit != null && digit !== '0') {
+            e.preventDefault()
+            if (!e.repeat) equipBlueprintType(Number(digit) - 1)
+            return
+          }
+          if (matchesBinding(bcode, bindings.blueprint.pick)) {
+            e.preventDefault()
+            if (!e.repeat) pickOrClearBlueprint()
+            return
+          }
+          if (matchesBinding(bcode, bindings.blueprint.walk)) {
+            e.preventDefault()
+            if (!e.repeat) toggleBlueprintWalk()
+            return
+          }
+          if (matchesBinding(bcode, bindings.blueprint.flipH)) {
+            e.preventDefault()
+            if (!e.repeat) mirrorBlueprintHand('x')
+            return
+          }
+          if (matchesBinding(bcode, bindings.blueprint.flipV)) {
+            e.preventDefault()
+            if (!e.repeat) mirrorBlueprintHand('y')
+            return
+          }
+          if (e.key === 'Escape' && (state.hand || state.walk || state.copyBox || state.drag)) {
+            e.preventDefault()
+            if (!e.repeat) {
+              cancelBlueprintDrag()
+              state.hand = null
+              state.walk = false
+              state.copyBox = false
+              state.previousHand = null
+              state.preview = null
+              app.marquee = null
+              update()
+            }
+            return
+          }
+        }
+      }
     }
     if (!hero && (e.ctrlKey || e.altKey) && !e.metaKey &&
         matchesBinding(bcode, bindings.builder.centerSelection)) {
@@ -815,6 +1383,8 @@ export function createInput(app, api) {
   })
   map.onwheel = (e) => {
     e.preventDefault()
+    if (blueprintActive() && app.menu === 'buildings') return
+    if (blueprintWheel(e)) return
     view.zoom(view.z * Math.exp(-Math.max(-180, Math.min(180, e.deltaY)) * 0.0018), e.clientX, e.clientY)
   }
   // Builder Shift queues; the visible Queue modifier helps browsers that
@@ -955,7 +1525,7 @@ export function createInput(app, api) {
   }
   function clickHitsWorker(e, g) {
     const h = g?.hero
-    if (!h || h.type !== -1 || !h.active || h.respawn || !Number.isFinite(h.a)) return false
+    if (!h || !isBuilderType(h.type) || !h.active || h.respawn || !Number.isFinite(h.a)) return false
     const point = screenPoint(view, h.a, h.b, 0.45)
     return Math.hypot(e.clientX - point[0], e.clientY - point[1]) <= Math.max(18, 12 * view.z)
   }
@@ -1104,6 +1674,27 @@ export function createInput(app, api) {
   function handleRightClick(e) {
     const g = app.g
     if (!g || ended()) return
+    if (blueprintActive()) {
+      if (app.menu === 'buildings') return
+      const state = app.blueprint
+      if (state.copyBox || state.drag) {
+        cancelBlueprintDrag()
+        state.copyBox = false
+        state.copyStart = null
+        update()
+        return
+      }
+      const tile = blueprintTileAt(e.clientX, e.clientY)
+      if (tile.i != null && app.online) {
+        const own = (g.blueprintJobs ?? []).find(job => job && job.i === tile.i && job.player === app.seat)
+        if (own) {
+          send('blueprint', null, { action: 'remove', i: tile.i, jobId: own.id })
+          return
+        }
+      }
+      stopSteer()
+      return
+    }
     if (hasPending()) {
       cancelPending()
       stopSteer()
@@ -1119,6 +1710,7 @@ export function createInput(app, api) {
   map.onpointerdown = (e) => {
     view.cancelGuide()
     const g = app.g, hero = app.hero
+    if (blueprintActive() && app.menu === 'buildings') return
     if (e.pointerType === 'mouse') {
       if (e.button === 2) {
         e.preventDefault()
@@ -1129,6 +1721,11 @@ export function createInput(app, api) {
       if (e.button === 1) e.preventDefault()
       if (e.button !== 0 && e.button !== 1) return
       if (app.drag) return
+      if (e.button === 0 && blueprintActive() && app.blueprint.copyBox) {
+        e.preventDefault()
+        startBlueprintPointer(e, g)
+        return
+      }
       if (e.button === 0 && (e.altKey || e.ctrlKey) && !e.metaKey &&
           g && app.online && !ended()) {
         e.preventDefault()
@@ -1147,6 +1744,9 @@ export function createInput(app, api) {
         })
         return
       }
+      if (e.button === 0 && !e.altKey && !e.ctrlKey && !e.metaKey && blueprintActive() &&
+          startBlueprintPointer(e, g))
+        return
       capturePointer(map, e.pointerId)
       const base = {
         id: e.pointerId, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY,
@@ -1205,6 +1805,12 @@ export function createInput(app, api) {
       if (drag?.id !== e.pointerId) return
       const dx = e.clientX - drag.x,
         dy = e.clientY - drag.y
+      if (String(drag.kind ?? '').startsWith('blueprint-')) {
+        drag.x = e.clientX
+        drag.y = e.clientY
+        updateBlueprintPointerDrag(drag, e)
+        return
+      }
       if (drag.kind === 'rotate') {
         view.rotate(drag.angle - dx * Math.PI / 600, (drag.tilt ?? view.tilt) + dy * Math.PI / 900)
         drag.moved = true
@@ -1277,6 +1883,44 @@ export function createInput(app, api) {
       }
       return
     }
+    if (blueprintActive()) {
+      if (app.menu === 'buildings') return
+      const state = app.blueprint
+      if (state.copyBox) {
+        if (!state.copyStart) {
+          state.copyStart = { x: e.clientX, y: e.clientY }
+          toast('Copy layout · Tap the opposite corner')
+          return
+        }
+        const box = boxFromPoints([[state.copyStart.x, state.copyStart.y], [e.clientX, e.clientY]])
+        copyBlueprintBox(g, box)
+        return
+      }
+      if (i == null) return
+      if (state.walk) {
+        send('move', i, { a: point[0], b: point[1], nearest: true, queue: false })
+        markLocalOrder('move', point)
+        state.walk = false
+        state.preview = null
+        update()
+        return
+      }
+      if (!state.hand) {
+        const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
+        if (unit) return chooseInspect(unit.id)
+        const tower = g.towers.find(t => t.i === i)
+        if (tower) return chooseTowers([tower])
+        return
+      }
+      if (state.hand.kind === 'type') {
+        commitBlueprintCells([{ i, type: state.hand.type }])
+        return
+      }
+      const result = patternCellsAt(state.hand.pattern, i, g.width, H)
+      if (result.outOfBounds) return toast('Blueprint crosses the map edge')
+      commitBlueprintCells(result.cells)
+      return
+    }
     if (hasPending() && app.menu !== 'build')
       return void executeBuilderPending(e, g, point, i, world)
     if (app.menu === 'build') return
@@ -1299,7 +1943,7 @@ export function createInput(app, api) {
       }
       return
     }
-    if (clickHitsWorker(e, g)) return chooseWorker(app.seat)
+    if (clickHitsWorker(e, g)) return blueprintActive() ? focusOwnWorker() : chooseWorker(app.seat)
     if (app.selection.kind !== SELECTION.NONE || app.enemyId != null) chooseNone()
   }
   function finishMouseTap(e, g, hero) {
@@ -1329,7 +1973,7 @@ export function createInput(app, api) {
       return
     }
     if (app.menu === 'build') return
-    if (clickHitsWorker(e, g)) return chooseWorker(app.seat)
+    if (clickHitsWorker(e, g)) return blueprintActive() ? focusOwnWorker() : chooseWorker(app.seat)
     if (unit) return chooseInspect(unit.id)
     const tower = g.towers.find((t) => t.i === i)
     if (tower) {
@@ -1351,7 +1995,7 @@ export function createInput(app, api) {
     const g = app.g
     if (!g || app.hero || ended()) return
     const box = marqueeBox(drag, e.clientX, e.clientY)
-    const ownWorker = builderActive() && workerInBox(g.hero, box, view)
+    const ownWorker = app.g.hero?.type === WORKER && builderActive() && workerInBox(g.hero, box, view)
     const towers = towersInBox(g, box, view)
     const next = boxSelection(app.selection, {
       worker: ownWorker ? app.seat : false,
@@ -1367,6 +2011,10 @@ export function createInput(app, api) {
       app.drag = null
       app.marquee = null
       const g = app.g, hero = app.hero
+      if (String(drag.kind ?? '').startsWith('blueprint-')) {
+        finishBlueprintPointer(e, drag)
+        return
+      }
       if (drag.kind === 'rotate' || drag.kind === 'pan') return
       if (!g || ended()) return
       if (drag.moved) {
@@ -1384,7 +2032,10 @@ export function createInput(app, api) {
   }
   map.onpointercancel = (e) => {
     if (e.pointerType === 'mouse') {
-      if (app.drag?.id === e.pointerId) app.drag = null
+      if (app.drag?.id === e.pointerId) {
+        if (String(app.drag.kind ?? '').startsWith('blueprint-')) cancelBlueprintDrag()
+        else app.drag = null
+      }
       app.marquee = null
       return
     }
@@ -1407,7 +2058,10 @@ export function createInput(app, api) {
   }
   map.onlostpointercapture = (e) => {
     if (e.pointerType === 'mouse') {
-      if (app.drag?.id === e.pointerId) app.drag = null
+      if (app.drag?.id === e.pointerId) {
+        if (String(app.drag.kind ?? '').startsWith('blueprint-')) cancelBlueprintDrag()
+        else app.drag = null
+      }
       app.marquee = null
       return
     }
@@ -1642,6 +2296,7 @@ export function createInput(app, api) {
   mini.onwheel = (e) => {
     if (!app.g) return
     e.preventDefault()
+    if (blueprintWheel(e)) return
     const state = app.miniView
     const focus = minimapFocus(app.g, view)
     const [mx, my] = miniPoint(e)
@@ -1814,6 +2469,7 @@ export function createInput(app, api) {
     c.fresh = false
     stopSteer()
     cancelLockedPress()
+    if (app.drag && String(app.drag.kind ?? '').startsWith('blueprint-')) cancelBlueprintDrag()
     if (c.hover) clearHover()
     app.pointer = null
     app.pointerOverWorld = false
@@ -1996,6 +2652,8 @@ export function createInput(app, api) {
   }
   function clearTransient(reason = 'blur') {
     const hadStats = app.statsHeld
+    const hadBlueprint = !!(app.blueprint && (app.blueprint.preview || app.blueprint.copyBox ||
+      app.blueprint.walk || app.menu === 'buildings'))
     app.statsHeld = false
     if (rotateHold) {
       view.rotate(rotateHold.base)
@@ -2012,6 +2670,21 @@ export function createInput(app, api) {
       alertHistory = createAlertHistory()
     }
     if (reason === 'role' || reason === 'reset') app.basicStatsPage = 0
+    if (app.blueprint) {
+      if (reason === 'reset') resetBlueprintLocal(app.blueprint)
+      else {
+        cancelBlueprintDrag()
+        app.blueprint.copyBox = false
+        app.blueprint.copyStart = null
+        app.blueprint.walk = false
+        app.blueprint.hand = null
+        app.blueprint.previousHand = null
+        app.blueprint.undo = null
+        app.blueprint.redo = null
+        if (app.menu === 'buildings') app.menu = null
+      }
+      app.blueprint.preview = null
+    }
     app.subgroupType = null
     app.keys.clear()
     app.arrows.clear()
@@ -2024,7 +2697,7 @@ export function createInput(app, api) {
     if (c.hover) clearHover()
     clearTargeting()
     updateSoftwareCursor({ x: 0, y: 0 })
-    if (hadStats) update()
+    if (hadStats || hadBlueprint) update()
   }
   function lockAcquired() {
     if (!overheadActive() || document.querySelector('dialog[open]')) {
@@ -2248,6 +2921,7 @@ export function createInput(app, api) {
   if (workerButton) {
     workerButton.addEventListener('click', () => {
       if (!builderActive()) return
+      if (blueprintActive()) return focusOwnWorker()
       if (app.selection.kind !== SELECTION.WORKER) chooseWorker(app.seat)
       focusOwnWorker()
     })
@@ -2289,6 +2963,7 @@ export function createInput(app, api) {
   viewLock?.addEventListener('click', () => toggleFollowLock())
   $('viewCenter')?.addEventListener('click', () => {
     if (app.hero) focusOwnHero()
+    else if (blueprintActive()) focusOwnWorker()
     else if (builderActive()) {
       if (app.selection.kind !== SELECTION.WORKER) chooseWorker(app.seat)
       focusOwnWorker()
@@ -2323,7 +2998,7 @@ export function createInput(app, api) {
     const intent = resolveCamera({
       blocked: !!options.blocked,
       minimap: !!(app.minimapDrag || app.stripDrag),
-      mmb: !!app.drag && app.drag.kind !== 'marquee',
+      mmb: !!app.drag && app.drag.kind !== 'marquee' && !String(app.drag.kind ?? '').startsWith('blueprint-'),
       focus: !!options.focus,
       lock: !!options.lock,
       arrows: options.arrows ?? { x: 0, y: 0 },
@@ -2340,7 +3015,22 @@ export function createInput(app, api) {
     const moved = panCamera(view, intent, dtMs)
     if (moved && app.drag?.kind === 'marquee' && app.drag.moved)
       app.marquee = marqueeBox(app.drag, c.x, c.y)
+    if (moved && app.drag?.kind === 'blueprint-copy')
+      app.marquee = marqueeBox(app.drag, c.x, c.y)
     return { ...intent, moved }
+  }
+  app.blueprintActions = {
+    toggleMenu: toggleBlueprintMenu,
+    closeMenu: closeBlueprintMenu,
+    equip: equipBlueprintType,
+    walk: toggleBlueprintWalk,
+    copy: startBlueprintCopy,
+    paste: pasteBlueprintLatest,
+    rotate: () => rotateBlueprintHand(1),
+    flipH: () => mirrorBlueprintHand('x'),
+    flipV: () => mirrorBlueprintHand('y'),
+    undo: undoBlueprint,
+    redo: redoBlueprint,
   }
   setConfineButton()
   setFollowButton()

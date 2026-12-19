@@ -4,6 +4,7 @@ import { slide } from './navigation.js'
 import { rules, enemy, heroStats, heroSpeed, item, rankedSkill, xpForLevel, xpScaleAtLevel, difficultyStats, partyHealthScale } from './config.js'
 import { absorb, slowFactor } from './combat.js'
 import { cell } from './world.js'
+import { isBuilderType } from './builders.js'
 
 // Rook lanes with the bruiser kit. Skill numbers come from loadouts.json so
 // content edits stay authoritative; ranks unlock roughly every few levels.
@@ -336,7 +337,7 @@ function pickFoe(foes, u) {
   let best = null, bestScore = Infinity
   for (const h of foes) {
     const d = Math.hypot(h.a - u.a, h.b - u.b)
-    const score = d + (h.type === -1 ? 6 : 0) + h.hp / Math.max(1, heroStats(h).hp) * 0.5
+    const score = d + (isBuilderType(h.type) ? 6 : 0) + h.hp / Math.max(1, heroStats(h).hp) * 0.5
     if (score < bestScore) {
       best = h
       bestScore = score

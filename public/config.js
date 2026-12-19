@@ -1,5 +1,6 @@
 // The server sends a complete, validated catalog before the first snapshot of each round.
 import { configureWorld, hashSeed, seededRandom, specialAt } from './world.js'
+import { isBuilderType } from './builders.js'
 export let rules, terrain
 let waveDecks = new Map()
 export function configure(config) {
@@ -145,7 +146,7 @@ function activeParty(g) {
 function partyKind(members) {
   if (!members.length) return null
   if (members.some((h) => Number.isInteger(h?.type) && h.type >= 0)) return 'heroes'
-  return members.every((h) => h?.type === -1) ? 'builder' : null
+  return members.every((h) => isBuilderType(h?.type)) ? 'builder' : null
 }
 function partyTableScale(g, kind, humans, bots) {
   const table = rules.wave.partyHealth?.[kind]
@@ -341,7 +342,7 @@ export function normalizeHeroProgress(g) {
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
     for (const [key, value] of Object.entries(raw)) {
       const type = Number(key)
-      if (!Number.isInteger(type) || (type !== -1 && !rules.loadouts.heroes[type])) continue
+      if (!Number.isInteger(type) || (!isBuilderType(type) && !rules.loadouts.heroes[type])) continue
       if (!value || typeof value !== 'object' || Array.isArray(value)) continue
       const entry = defaultHeroProgress(type)
       if (Number.isInteger(value.level) && value.level >= 1) entry.level = value.level
@@ -397,13 +398,13 @@ export function xpScaleAtLevel(g, level) {
   return Math.max(l.minXpScale ?? 0.05, Math.pow(l.overLevelScale ?? 0.4, excess + 1))
 }
 export function xpScale(g, h) {
-  if (h.type === -1) return 1
+  if (isBuilderType(h.type)) return 1
   return xpScaleAtLevel(g, levelOf(h))
 }
 export const ranger = { name: 'Rifleman', color: '#22e7ce', hp: 100, armor: 0, range: 24, speed: 0.15 }
 export function heroStats(h) {
   if (h.type === 'ranger') return ranger
-  if (h.type === -1) return rules.loadouts.builder
+  if (isBuilderType(h.type)) return rules.loadouts.builder
   const base = rules.loadouts.heroes[h.type]
   const level = levelOf(h)
   if (level <= 1 || !base.growth) return base
@@ -514,7 +515,7 @@ export const range = (t, g) =>
 export const refund = (g, t) => Math.floor(t.spent * (g.phase === 'plan' ? 1 : rules.wave.refund))
 
 export function gainXp(g, h, amount) {
-  if (h.type === -1 || !(amount > 0)) return
+  if (isBuilderType(h.type) || !(amount > 0)) return
   h.level ??= 1
   h.xp ??= 0
   h.points ??= 0

@@ -42,7 +42,8 @@ export function createRoom(app, { send, onLeave, beforeStart = null }) {
     const frontier = run.mode === 'journey' && run.frontier ? ' · Frontier ' + run.frontier : ''
     const world = run.mode === 'endless'
       ? ' · ' + (run.worldName ?? areas[run.area] ?? run.area) : ''
-    meta.textContent = (modeNames[run.mode] ?? run.mode) + world + difficulty + frontier
+    meta.textContent = (modeNames[run.mode] ?? run.mode) + world + difficulty + frontier +
+      (run.blueprint ? ' · Blueprint Builder' : '')
     badge.textContent = app.online
       ? 'Waiting room · ' + connected.length + (connected.length === 1 ? ' player' : ' players')
       : 'Reconnecting…'

@@ -7,7 +7,7 @@ import { workerSelection, noneSelection } from '../public/selection.js'
 
 // Exercise the actual dispatchers together. Pure group and queue helpers
 // cannot catch shortcuts intercepted earlier in the event path.
-export function controls(t, { hero = false, settings = {} } = {}) {
+export function controls(t, { hero = false, blueprint = false, settings = {} } = {}) {
   const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8')
   const elements = new Map()
   class Element extends EventTarget {
@@ -29,13 +29,15 @@ export function controls(t, { hero = false, settings = {} } = {}) {
     Object.defineProperty(globalThis, key, { value, configurable: true })
     t.after(() => old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key])
   }
-  const g = hero ? heroWorld('ravine', 6) : fresh('forest', 1, 6)
-  act(g, { kind: 'deploy', type: hero ? 0 : -1 })
+  const g = hero ? heroWorld('ravine', 6)
+    : blueprint ? fresh({ mode: 'endless', world: 'mosswood-pass', seed: 6, blueprint: true })
+      : fresh('forest', 1, 6)
+  act(g, { kind: 'deploy', type: hero ? 0 : blueprint ? -2 : -1 })
   g.hero = g.party[0]
   g.gold = 100
   const app = {
     g, seat: 1, online: true, keys: new Set(), arrows: new Set(), hero,
-    selection: hero ? noneSelection() : workerSelection(1), tool: hero ? 'move' : null,
+    selection: hero || blueprint ? noneSelection() : workerSelection(1), tool: hero ? 'move' : null,
   }
   const calls = []
   const view = {

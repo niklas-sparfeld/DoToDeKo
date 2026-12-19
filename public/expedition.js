@@ -1,8 +1,10 @@
 import { rules } from './config.js'
 import { areaAt, globalTile, sectorMap, W, H, y } from './world.js'
+import { BLUEPRINT, WORKER, isBuilderType } from './builders.js'
 
 export const RANGER = 'ranger'
-export const BUILDER = -1
+export const BUILDER = WORKER
+export { BLUEPRINT }
 export const isHeroChoice = (type) => Number.isInteger(type) && type >= 0
 
 // Old journeys have no discovery counter and retain their original cycle and roster.
@@ -14,6 +16,7 @@ function expandCharacters(tokens) {
   const choices = []
   for (const token of tokens ?? []) {
     if (token === 'builder') choices.push(BUILDER)
+    else if (token === 'blueprint') choices.push(BLUEPRINT)
     else if (token === 'ranger') choices.push(RANGER)
     else if (token === 'heroes') choices.push(...heroTypes())
   }
@@ -36,10 +39,16 @@ function worldEntry(g) {
 // Character choices are resolved per world from the journal's `characters`
 // list. "builder" is type -1, "ranger" is the first-person Rifleman, and
 // "heroes" expands to every hero in loadouts.json.
+function withBlueprint(g, choices) {
+  if (!g?.blueprint || !choices.includes(BUILDER) || choices.includes(BLUEPRINT)) return choices
+  const next = [...choices]
+  next.splice(next.indexOf(BUILDER) + 1, 0, BLUEPRINT)
+  return next
+}
 export function availableCharacters(g) {
   if (g.mode === 'journey' && g.discovered == null) {
     if (g.camp) return expandCharacters(rules.journal[4]?.characters)
-    return [BUILDER, ...heroTypes()]
+    return withBlueprint(g, [BUILDER, ...heroTypes()])
   }
   if (g.camp) return expandCharacters(rules.journal[4]?.characters)
   const entry = worldEntry(g)
@@ -47,8 +56,8 @@ export function availableCharacters(g) {
     : expandCharacters(rules.journal[entry]?.characters)
   // Heroes join during the Sunken Road discovery in new Journeys.
   if (g.mode === 'journey' && g.discovered != null && g.discovered < 4)
-    return choices.filter(type => !isHeroChoice(type))
-  return choices
+    return withBlueprint(g, choices.filter(type => !isHeroChoice(type)))
+  return withBlueprint(g, choices)
 }
 export const characterAvailable = (g, type) => availableCharacters(g).includes(type)
 export const heroesAvailable = g => availableCharacters(g).some(isHeroChoice)

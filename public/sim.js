@@ -8,7 +8,7 @@ import { characterDamage, impact, near, absorb, slowFactor } from './combat.js'
 import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt } from './world.js'
 import { fightLane } from './lane.js'
 import { walkRoute, closestGround, clearPath, stepLength, refreshRaiderRoute, towerAt } from './pathing.js'
-import { preview, placeTower, castSkill, castOutOfRange, attackError, waitingError, dropItemAt } from './actions.js'
+import { preview, placeTower, castSkill, castOutOfRange, attackError, waitingError, dropItemAt, clearBlueprintJobs } from './actions.js'
 import { halt, clearOrders, revive, distance, clearBuffs, clearStatus } from './units.js'
 import { reap } from './rewards.js'
 import { stepCamp, stepRifles } from './camp.js'
@@ -22,6 +22,7 @@ import { isAct1, act1TowerActive } from './act1.js'
 import { tickPings } from './ping.js'
 import { pushNotice } from './notices.js'
 import { pickAttackTarget } from './targeting.js'
+import { isBlueprintType, isBuilderType } from './builders.js'
 
 // Walk to reachable ground in range, even if the site itself is across a wall.
 function runOrder(g, h) {
@@ -190,7 +191,7 @@ function acquireInReach(g, h) {
   const candidates = []
   for (const u of g.units) {
     if (!(u.hp > 0) || u.reachedKeep) continue
-    if (u.task === 'pin' && h.type === -1) continue
+    if (u.task === 'pin' && isBuilderType(h.type)) continue
     if (attackError(g, u.id)) continue
     const [a, b] = position(u, g.width)
     if (Math.hypot(a - h.a, b - h.b) > reach) continue
@@ -303,6 +304,7 @@ function hitHero(g, h, u) {
   h.hp = Math.max(0, h.hp - absorb(h, bite(u, h, heroStats(h))))
   if (!h.hp) {
     clearOrders(h)
+    if (isBlueprintType(h.type)) clearBlueprintJobs(g, h.player)
     h.respawn = rules.wave.respawn
     if (h.type === 'ranger' && g.light)
       recordDeath(g.light.deaths ??= [], h, g.light.time ?? g.tick)
@@ -389,7 +391,7 @@ function fight(g, h, down = h.respawn > 0) {
       h.ready += g.tick - wound.at
       h.windup = null
       released = true
-      if (!(woundTarget.task === 'pin' && h.type === -1)) {
+      if (!(woundTarget.task === 'pin' && isBuilderType(h.type))) {
         const stats = heroStats(h)
         const source = (h.boostTicks ?? 0) > 0 && h.boost ? { ...stats, attack: stats.attack + h.boost } : stats
         const ray = attackRay(g, h, woundTarget)
@@ -402,10 +404,52 @@ function fight(g, h, down = h.respawn > 0) {
     } else return
   }
   if (!released && target && g.tick >= h.ready && !h.windup) {
-    if (target.task === 'pin' && h.type === -1) return
+    if (target.task === 'pin' && isBuilderType(h.type)) return
     const timing = attackTiming(h, g)
     h.ready = g.tick + timing.delay
     h.windup = { target: target.id, at: g.tick + timing.windup, started: g.tick }
+  }
+}
+
+// Remote blueprint jobs wait independently of walking orders. Each unpaused
+// 20 Hz tick tries pending jobs in acceptance/batch order then row/column order.
+export function dispatchBlueprintJobs(g) {
+  const jobs = g.blueprintJobs
+  if (!Array.isArray(jobs) || !jobs.length) return
+  const width = g.width
+  const ordered = [...jobs].sort((a, b) =>
+    (a.batch - b.batch) ||
+    (Math.floor(a.i / width) - Math.floor(b.i / width)) ||
+    ((a.i % width) - (b.i % width)) ||
+    (a.id - b.id))
+  for (const job of ordered) {
+    const index = jobs.indexOf(job)
+    if (index < 0) continue
+    const owner = g.party.find(p => p.player === job.player && isBlueprintType(p.type) &&
+      p.active && !p.respawn)
+    if (!owner) {
+      jobs.splice(index, 1)
+      continue
+    }
+    const tower = g.towers.find(t => t.i === job.i)
+    if (tower) {
+      jobs.splice(index, 1)
+      if (tower.type !== job.type) {
+        owner.reason = tower.fixed ? 'Fixed device' : 'Occupied tile'
+        owner.skipped = (owner.skipped ?? 0) + 1
+      }
+      continue
+    }
+    const next = preview(g, job.i, job.type, owner, job)
+    if (typeof next === 'string') {
+      if (waitingError(next)) continue
+      jobs.splice(index, 1)
+      owner.reason = next
+      owner.skipped = (owner.skipped ?? 0) + 1
+      continue
+    }
+    jobs.splice(index, 1)
+    placeTower(g, owner, job.i, job.type, next)
   }
 }
 
@@ -431,6 +475,7 @@ export function step(g) {
   if (g.camp) return stepCamp(g)
   for (const t of g.towers) if (t.building) t.building--
   walk(g)
+  dispatchBlueprintJobs(g)
   if (g.light && g.phase === 'play') movePatrols(g, travel)
   if (flagBattle(g)) stepRifles(g)
   updateExploration(g)
@@ -615,6 +660,7 @@ function prepareNextWave(g, repeat = false) {
   g.epoch++
   g.spawned = 0
   g.shots = []
+  g.blueprintJobs = []
   for (const tower of g.towers) tower.ready = g.tick
   for (const h of g.party) {
     clearOrders(h)

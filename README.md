@@ -2,7 +2,7 @@
 
 A cooperative maze defense prototype for DoToDeKo. Defend a ravine, build a maze, siege the Sunken Road and capture a forest camp. Requires WebGL 2. Three.js 0.174.0 is bundled locally under the [MIT license](public/vendor/LICENSE). No installation, build, CDN or paid services.
 
-[Play](#play) · [Runs](#runs) · [Builder controls](#builder-controls) · [Heroes](#heroes) · [Cooperation](#cooperation-and-items) · [Development](docs/development.md)
+[Play](#play) · [Runs](#runs) · [Builder controls](#builder-controls) · [Blueprint Builder](#blueprint-builder-practice) · [Heroes](#heroes) · [Cooperation](#cooperation-and-items) · [Development](docs/development.md)
 
 ## Play
 
@@ -99,6 +99,18 @@ Each defense blocks raiders. Players can cross Ember runes. Watchtowers and Spir
 Towers fire at the first eligible enemy in range they can see. Terrain, trees and buildings can block shots. Aim line skills through clear gaps. A ground spell that hits cover bursts on the near side, and enemies behind cover are protected from splash. Friendly buffs reach through cover. Vaults, blinks and leaps can cross obstacles if the landing is clear.
 
 Attack deals physical damage reduced by armor. Magic is reduced by resistance. Click an enemy to inspect its live health, armor type, resistances, attack and portrait; press Escape or click the close button to dismiss it. Each enemy costs one heart if it reaches the keep.
+
+## Blueprint Builder (practice)
+
+Endless practice runs can opt into the **Blueprint** builder variant with the **Blueprint Builder (practice)** checkbox when creating a run. It shares the Builder seat with Worker, counts as one builder for party scaling and slots, and cannot be switched to or from mid-wave. In practice, deploy as Blueprint to paint towers directly without sending a builder to each site.
+
+- **Buildings (E)** or the persistent Buildings button opens the full building grid. Even with no towers, ghosts or clipboard, choose a plan there to put its ghost on the cursor; unaffordable plans remain selectable because ghosts can wait for gold. Hover or focus a plan for its range and effect. The quickbar shows icon, cost and number keys **1–9**; click a quickbar slot or press its number to equip it. Choosing a type replaces the held hand without changing your layout history.
+- **Q** holding anything clears the hand and unfinished gesture without erasing accepted work. Empty-handed **Q** picks the unlocked base type under the cursor from a tower or accepted ghost; a miss leaves the hand empty. **Esc** also cancels the hand in native mode.
+- With a single type held, **LMB** stamps one tile or drags to paint a continuous row. Crossed cells are interpolated and deduplicated, with a local preview and state symbols until release; the tool stays equipped. With a layout held, **LMB** stamps the whole pattern once per click and keeps holding it (dragging does not smear it). **RMB** removes your own pending ghost under the cursor, never a built tower.
+- **Ctrl+C**, drag a visible box and release to copy permanent player-built towers and accepted ghosts (including teammates' designs, ignoring terrain, fixed devices, objectives, creatures and hidden sites). The captured layout stores types and holes only and is held immediately. Empty boxes preserve history. **Ctrl+V** recalls the latest layout; **Shift+wheel** browses the last 20 distinct layouts for your seat in this run while consuming the wheel instead of zooming.
+- **R** / **Shift+R** rotate a layout clockwise/counterclockwise; **H** / **V** mirror horizontally/vertically. Transforms keep the same anchor cell under the cursor. **Ctrl+Z** cancels the remaining unstarted ghosts from your last stroke/stamp and reports how many had already started; **Ctrl+Shift+Z** redoes only the canceled cells as a fresh validated request. Undo never refunds towers that have already started. **W** or the Walk button equips a one-shot walk tool so **LMB** moves the Blueprint character; the portrait button or **F1** centers it.
+- A stamp is validated as one batch (up to 64 cells): conflicting, occupied, locked, illegal, out-of-bounds, exhausted-slot or path-closing layouts are rejected whole. Identical overlap with a standing tower or pending ghost of the same type is a no-op, even at another tower level, and never takes ownership. Accepted ghosts reserve their slots without spending; on each unpaused 20 Hz tick every clear, affordable cell in a batch starts together, leaving crossing or unfunded cells as waiting outlines that fill later if the layout remains valid. New ghost cells show distinct symbols as well as colors in the preview along with new/same/waiting/blocked counts, gold now/total and slot use.
+- Blueprint keys have their own rebindable group in the Menu. Blueprint is practice-only for now. Later tools for cut, area removal, upgrades and named layouts are not yet implemented. Old saves and bots continue to use Worker.
 
 ## Heroes
 

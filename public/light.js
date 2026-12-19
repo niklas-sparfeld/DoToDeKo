@@ -7,6 +7,7 @@ import { slowFactor } from './combat.js'
 import { pushNotice } from './notices.js'
 import { refreshRaiderRoute, walkRoute } from './pathing.js'
 import { isAct1 } from './act1.js'
+import { isBuilderType } from './builders.js'
 
 export const flagBattle = g => g.light?.location === 'yard' || g.light?.location === 'ferry'
 export const yardTarget = l => l.sites.find(s => s.powered) ?? l.sites.find(s => s.progress > -capture)
@@ -238,7 +239,7 @@ export function movePatrols(g, travel) {
 export const shutterGoal = wave => 5 + wave
 export function crankHeld(g) {
   const s = g.light.sites[waveStep(g)]
-  return g.party.some(h => h.active && !h.respawn && h.type !== -1 && Math.hypot(h.a - s.a, h.b - s.b) <= radius)
+  return g.party.some(h => h.active && !h.respawn && !isBuilderType(h.type) && Math.hypot(h.a - s.a, h.b - s.b) <= radius)
 }
 
 // Sample only after movement, damage and capture have all settled.

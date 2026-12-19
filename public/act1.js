@@ -44,6 +44,9 @@ export function act1Reservations(g, ignore) {
       if (order && order !== ignore && order.kind === 'build' &&
           Number.isInteger(order.i) && sectorOf(g, order.i) === g.frontier)
         count++
+  for (const job of g.blueprintJobs ?? [])
+    if (job && job !== ignore && Number.isInteger(job.i) && sectorOf(job.i) === g.frontier)
+      count++
   return count
 }
 

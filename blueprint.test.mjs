@@ -1,0 +1,358 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { readCatalog } from './catalog.mjs'
+import { configure, partyHealthScale, rules } from './public/config.js'
+import { fresh, act as rawAct, step, snapshotState, restoreState, buildingCap } from './public/game.js'
+import { evaluateBlueprint, plannedBuilds, clearBlueprintJobs } from './public/actions.js'
+import { act1TeamUsage } from './public/act1.js'
+import {
+  addPatternHistory, createBlueprintLocalState, cyclePatternHistory, interpolateLine, mirrorPattern,
+  lineStrokeCells, patternCellsAt, patternFromCells, patternKey, rotatePattern, stampCellsForHand,
+} from './public/blueprint.js'
+import { availableCharacters } from './public/expedition.js'
+import { buildableAt, H, START, x, y } from './public/world.js'
+import { controls } from './tests/input.mjs'
+
+configure(readCatalog())
+const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
+const root = new URL('.', import.meta.url).pathname
+const ROW6 = Array.from({ length: 6 }, (_, n) => 1 * 31 + 4 + n)
+const cellsOf = (tiles, type = 0) => tiles.map(i => ({ i, type }))
+
+function blueprintGame(seed = 6) {
+  const g = fresh({ mode: 'endless', world: 'mosswood-pass', seed, blueprint: true })
+  assert.equal(act(g, { kind: 'deploy', type: -2 }), undefined)
+  g.countdown = 99999
+  g.gold = 1000
+  return g
+}
+
+test('blueprint patterns anchor at the nearest center tile and transform without wrapping', () => {
+  const cells = [
+    { i: 0 * 10 + 2, type: 0 }, { i: 0 * 10 + 3, type: 1 },
+    { i: 1 * 10 + 2, type: 2 }, { i: 1 * 10 + 4, type: 0 },
+  ]
+  const pattern = patternFromCells(cells, 10)
+  assert.deepEqual(pattern.cells, [
+    { x: -1, y: 0, type: 0 }, { x: 0, y: 0, type: 1 },
+    { x: -1, y: 1, type: 2 }, { x: 1, y: 1, type: 0 },
+  ])
+  const clockwise = rotatePattern(pattern, 1)
+  assert.ok(clockwise.cells.some(c => c.x === 0 && c.y === 0), 'anchor tile stays at the cursor')
+  assert.ok(clockwise.cells.some(c => c.x === 0 && c.y === -1 && c.type === 0))
+  assert.deepEqual(rotatePattern(pattern, 4).cells, pattern.cells)
+  assert.deepEqual(rotatePattern(clockwise, 3).cells, pattern.cells)
+  assert.deepEqual(mirrorPattern(mirrorPattern(pattern, 'x'), 'x').cells, pattern.cells)
+  assert.deepEqual(mirrorPattern(mirrorPattern(pattern, 'y'), 'y').cells, pattern.cells)
+  assert.ok(mirrorPattern(pattern, 'x').cells.some(c => c.x === 1 && c.y === 0 && c.type === 0))
+  assert.ok(mirrorPattern(pattern, 'y').cells.some(c => c.x === -1 && c.y === -1 && c.type === 2))
+  const wrapped = patternCellsAt(pattern, 9 + 9 * 10, 10, 21)
+  assert.equal(wrapped.outOfBounds, true, 'row wrap is rejected, not flattened into the next row')
+  assert.ok(wrapped.cells.every(c => c.x >= 0 && c.x < 10 && c.y >= 0 && c.y < 21))
+  assert.deepEqual(stampCellsForHand({ kind: 'type', type: 0 }, 10, 10, 21).cells, [{ i: 10, type: 0 }])
+  assert.deepEqual(interpolateLine(2, 9, 10, 5), [2, 3, 4, 5, 6, 7, 8, 9])
+  const diagonal = interpolateLine(0, 3 * 10 + 3, 10, 6)
+  assert.deepEqual(diagonal, [0, 11, 22, 33])
+  assert.equal(new Set(diagonal).size, diagonal.length)
+})
+
+test('blueprint history keeps the last twenty distinct layouts newest first', () => {
+  let history = []
+  for (let n = 0; n < 24; n++) {
+    const pattern = { cells: [{ x: 0, y: 0, type: n % 4 }, { x: n + 1, y: 0, type: 1 }] }
+    history = addPatternHistory(history, pattern)
+  }
+  assert.equal(history.length, 20)
+  assert.equal(history[0].key, patternKey({ cells: [{ x: 0, y: 0, type: 23 % 4 }, { x: 24, y: 0, type: 1 }] }))
+  const duplicate = addPatternHistory(history, history[5].pattern)
+  assert.equal(duplicate.length, 20)
+  assert.equal(duplicate[0].key, history[5].key, 'recopying moves a layout to the front')
+  assert.deepEqual(cyclePatternHistory(history, 0, -1).index, 19)
+  assert.deepEqual(cyclePatternHistory(history, 19, 1).index, 0)
+  assert.deepEqual(createBlueprintLocalState().history, [])
+})
+
+test('blueprint is an opt-in practice builder variant that cannot switch mid-wave', () => {
+  const worker = fresh('forest', 1, 6)
+  assert.deepEqual(availableCharacters(worker), [-1])
+  assert.equal(act(worker, { kind: 'deploy', type: -2 }), 'Choose an available character')
+  const g = blueprintGame()
+  assert.deepEqual(availableCharacters(g), [-1, -2])
+  assert.equal(g.party[0].type, -2)
+  const workerParty = partyHealthScale(g)
+  assert.equal(workerParty, partyHealthScale({ ...g, party: [{ ...g.party[0], type: -1 }] }))
+  g.phase = 'play'
+  assert.equal(act(g, { kind: 'deploy', type: -1 }), 'Builder choice is locked during a wave')
+  assert.equal(act(g, { kind: 'deploy', type: -1 }), 'Builder choice is locked during a wave')
+  const plan = fresh({ mode: 'endless', world: 'mosswood-pass', seed: 6, blueprint: true })
+  assert.equal(act(plan, { kind: 'deploy', type: -2 }), undefined)
+  assert.equal(act(plan, { kind: 'deploy', type: -1 }), undefined)
+})
+
+test('blueprint batches reserve atomically, dedupe retries and ignore identical overlaps', () => {
+  const g = blueprintGame()
+  const cells = cellsOf(ROW6)
+  const result = evaluateBlueprint(g, g.party[0], cells)
+  assert.equal(result.error, null)
+  assert.equal(result.newCells.length, 6)
+  assert.equal(result.cost, 60)
+  assert.equal(result.slots, 6)
+  assert.equal(act(g, {
+    kind: 'blueprint', requestId: 'batch-1', epoch: g.epoch, land: g.depth, cells,
+  }), undefined)
+  assert.equal(g.blueprintJobs.length, 6)
+  assert.equal(g.gold, 1000, 'ghosts reserve slots without spending immediately')
+  assert.equal(act1TeamUsage(g).queued, 0, 'practice slots use the personal building budget')
+  assert.equal(plannedBuilds(g).length, 6)
+  assert.equal(act(g, {
+    kind: 'blueprint', requestId: 'batch-1', epoch: g.epoch, land: g.depth, cells,
+  }), undefined)
+  assert.equal(g.blueprintJobs.length, 6, 'a retried request does not double reserve')
+
+  // The same type over a standing tower or planned ghost is a no-op.
+  g.towers.push({ id: 90, i: ROW6[0], type: 0, level: 2, hp: 10, max: 10, spent: 30, owner: 1 })
+  g.blueprintJobs = g.blueprintJobs.filter(job => job.i !== ROW6[0])
+  const overlap = evaluateBlueprint(g, g.party[0], [{ i: ROW6[0], type: 0 }])
+  assert.equal(overlap.error, null)
+  assert.equal(overlap.slots, 0)
+  assert.equal(overlap.cost, 0)
+  assert.equal(overlap.cells[0].state, 'same')
+  assert.equal(act(g, {
+    kind: 'blueprint', requestId: 'same-only', epoch: g.epoch, land: g.depth,
+    cells: [{ i: ROW6[0], type: 0 }],
+  }), undefined)
+  assert.equal(g.blueprintJobs.length, 5)
+
+  // Conflicting overlap, unknown land, wrong epoch, wrong role and oversized gestures reject all.
+  assert.match(act(g, {
+    kind: 'blueprint', requestId: 'conflict', epoch: g.epoch, land: g.depth,
+    cells: [{ i: ROW6[0], type: 1 }, { i: ROW6[1], type: 0 }],
+  }), /Occupied tile/)
+  assert.equal(g.blueprintJobs.length, 5)
+  assert.equal(act(g, {
+    kind: 'blueprint', requestId: 'stale-land', epoch: g.epoch + 1, land: g.depth, cells: [{ i: ROW6[2], type: 1 }],
+  }), 'Land changed')
+  assert.equal(act(g, {
+    kind: 'blueprint', requestId: 'stale-epoch', epoch: g.epoch, land: g.depth + 1, cells: [{ i: ROW6[2], type: 1 }],
+  }), 'Land changed')
+  assert.equal(act(g, {
+    kind: 'blueprint', requestId: 'too-many', epoch: g.epoch, land: g.depth,
+    cells: Array.from({ length: 65 }, (_, n) => ({ i: n, type: 0 })),
+  }), 'Batch too large (max 64 cells)')
+  assert.match(act(g, {
+    kind: 'blueprint', requestId: 'locked-type', epoch: g.epoch, land: g.depth,
+    cells: [{ i: ROW6[2], type: 4 }],
+  }), /No construction here|Unknown tower|Copy the building plans first/)
+  const worker = fresh({ mode: 'endless', world: 'mosswood-pass', seed: 6 })
+  assert.equal(act(worker, { kind: 'deploy', type: -1 }), undefined)
+  assert.equal(act(worker, {
+    kind: 'blueprint', requestId: 'worker', epoch: worker.epoch, land: worker.depth, cells: [{ i: ROW6[2], type: 0 }],
+  }), 'Blueprint builder unavailable')
+})
+
+test('stale removal or cancellation never touches a replacement on the same tile', () => {
+  const g = blueprintGame()
+  const tile = ROW6[0]
+  assert.equal(act(g, { kind: 'blueprint', requestId: 'old', epoch: g.epoch, land: g.depth, cells: [{ i: tile, type: 0 }] }), undefined)
+  const oldJob = g.blueprintJobs[0]
+  assert.equal(act(g, { kind: 'blueprint', action: 'remove', i: tile, jobId: oldJob.id }), undefined)
+  assert.equal(g.blueprintJobs.length, 0)
+  assert.equal(act(g, { kind: 'blueprint', requestId: 'new', epoch: g.epoch, land: g.depth, cells: [{ i: tile, type: 1 }] }), undefined)
+  const replacement = g.blueprintJobs[0]
+  assert.notEqual(replacement.id, oldJob.id)
+  assert.equal(act(g, { kind: 'blueprint', action: 'remove', i: tile, jobId: oldJob.id }), undefined)
+  assert.equal(act(g, { kind: 'blueprint', action: 'cancel', ids: [oldJob.id] }), undefined)
+  assert.equal(g.blueprintJobs.length, 1, 'old cancellation leaves the replacement intact')
+  assert.equal(g.blueprintJobs[0].id, replacement.id)
+  assert.equal(act(g, { kind: 'blueprint', action: 'cancel', requestId: 'new' }), undefined)
+  assert.equal(g.blueprintJobs.length, 0)
+})
+
+test('blueprint dispatch starts all funded clear cells together, waits otherwise and pauses cleanly', () => {
+  const g = blueprintGame()
+  const cells = cellsOf(ROW6)
+  assert.equal(act(g, { kind: 'blueprint', requestId: 'all', epoch: g.epoch, land: g.depth, cells }), undefined)
+  step(g)
+  assert.equal(g.towers.length, 6)
+  assert.equal(g.blueprintJobs.length, 0)
+  assert.equal(g.gold, 1000 - cells.reduce((sum, cell) => sum + rules.towers[cell.type].levels[0].cost, 0))
+  assert.ok(g.towers.every(tower => tower.building > 0 && tower.owner === 1))
+
+  const blocked = blueprintGame()
+  blocked.gold = 0
+  assert.equal(act(blocked, { kind: 'blueprint', requestId: 'broke', epoch: blocked.epoch, land: blocked.depth, cells }), undefined)
+  step(blocked)
+  assert.equal(blocked.towers.length, 0)
+  assert.equal(blocked.blueprintJobs.length, 6, 'unfunded ghosts wait')
+  blocked.gold = 1000
+  blocked.paused = true
+  step(blocked)
+  assert.equal(blocked.towers.length, 0, 'paused runs accept reservations without dispatching')
+  blocked.paused = false
+  step(blocked)
+  assert.equal(blocked.towers.length, 6)
+
+  const occupied = blueprintGame()
+  occupied.units.push({
+    id: 999, type: 'raider', i: ROW6[2], to: ROW6[2], a: x(ROW6[2], occupied.width), b: y(ROW6[2], occupied.width),
+    hp: 100, max: 100, attack: 1, pause: 1e9, task: 'escort',
+  })
+  const accepted = act(occupied, { kind: 'blueprint', requestId: 'cross', epoch: occupied.epoch, land: occupied.depth, cells })
+  assert.equal(accepted, undefined, 'a moving raider leaves a waiting ghost instead of rejecting the stamp')
+  step(occupied)
+  assert.equal(occupied.towers.length, 5, 'the clear cells start while one waits')
+  assert.equal(occupied.blueprintJobs.length, 1)
+  occupied.units = []
+  step(occupied)
+  assert.equal(occupied.towers.length, 6, 'the waiting gap fills when the crossing clears')
+})
+
+test('blueprint jobs save, restore, clean up with death/redeployment and skip permanent errors', () => {
+  const g = blueprintGame()
+  const cells = cellsOf(ROW6.slice(0, 2))
+  assert.equal(act(g, { kind: 'blueprint', requestId: 'save', epoch: g.epoch, land: g.depth, cells }), undefined)
+  const saved = snapshotState(g)
+  const restored = fresh({ mode: 'endless', world: 'mosswood-pass', seed: 6, blueprint: true })
+  assert.equal(restoreState(restored, saved), true)
+  assert.equal(restored.blueprintJobs.length, 2)
+  assert.equal(restored.blueprint, true)
+  step(restored)
+  assert.equal(restored.towers.length, 2)
+  assert.equal(restored.gold, g.gold - 2 * rules.towers[0].levels[0].cost)
+  const resaved = snapshotState(restored)
+  const again = fresh({ mode: 'endless', world: 'mosswood-pass', seed: 6, blueprint: true })
+  assert.equal(restoreState(again, resaved), true)
+  step(again)
+  assert.equal(again.towers.length, 2, 'restoring after starts does not replay them')
+
+  const invalid = blueprintGame()
+  assert.equal(act(invalid, { kind: 'blueprint', requestId: 'bad', epoch: invalid.epoch, land: invalid.depth, cells: cellsOf([ROW6[0]]) }), undefined)
+  invalid.towers.push({ id: 901, i: ROW6[0], type: 1, level: 0, hp: 10, max: 10, spent: 16, owner: 2 })
+  step(invalid)
+  assert.equal(invalid.blueprintJobs.length, 0)
+  assert.equal(invalid.gold, 1000)
+  assert.equal(invalid.party[0].skipped, 1)
+  assert.equal(invalid.party[0].reason, 'Occupied tile')
+
+  const dead = blueprintGame()
+  assert.equal(act(dead, { kind: 'blueprint', requestId: 'dead', epoch: dead.epoch, land: dead.depth, cells }), undefined)
+  dead.party[0].hp = 1
+  clearBlueprintJobs(dead, 1)
+  assert.equal(dead.blueprintJobs.length, 0, 'death or redeployment clears only that player plans')
+  assert.equal(dead.blueprintJobs.length, 0)
+  clearBlueprintJobs(dead)
+  assert.equal(dead.blueprintJobs.length, 0)
+  assert.match(evaluateBlueprint(dead, { ...dead.party[0], respawn: 5 }, cells).error, /Blueprint builder required/)
+})
+
+test('blueprint UI exposes the Buildings menu, quickbar, clipboard and live controls', () => {
+  const html = readFileSync(root + 'public/index.html', 'utf8')
+  const hud = readFileSync(root + 'public/hud.js', 'utf8')
+  const input = readFileSync(root + 'public/input.js', 'utf8')
+  const art = readFileSync(root + 'public/art.js', 'utf8')
+  for (const id of ['blueprintBuildings', 'blueprintQuickbar', 'blueprintStatus', 'buildingsMenu', 'buildingsGrid'])
+    assert.match(html, new RegExp('id="' + id + '"'))
+  assert.match(html, /id="newRunBlueprint"/)
+  assert.match(hud, /renderBlueprintQuickbar/)
+  assert.match(hud, /renderBlueprintMenu/)
+  assert.match(hud, /updateBlueprintPreview/)
+  assert.match(input, /startBlueprintCopy/)
+  assert.match(input, /blueprintWheel/)
+  assert.match(input, /finishBlueprintPointer/)
+  assert.match(art, /blueprint\?\.cells/)
+  assert.match(input, /GAME_SURFACE_SELECTOR/)
+  const draft = readFileSync(root + 'public/draft.js', 'utf8')
+  assert.match(draft, /isBlueprint/)
+  assert.match(draft, /BUILDING|Buildings|Blueprint/)
+})
+
+test('blueprint pointer controls stamp, paint, copy, paste, transform, undo and walk', t => {
+  const { app, calls, click, press, move, window, map, pointer } = controls(t, { blueprint: true })
+  // E opens the menu with no towers/ghosts/history, quickbar equips directly.
+  press('e')
+  assert.equal(app.menu, 'buildings')
+  app.blueprintActions.equip(0)
+  assert.equal(app.menu, null)
+  assert.deepEqual(app.blueprint.hand, { kind: 'type', type: 0 })
+  assert.equal(calls.length, 0, 'choosing a building type does not build')
+
+  // Single click on open ground stamps one tile; drag paints a continuous row.
+  const y1 = 20 // row 1, col 4 = x 80
+  click(80, { clientY: y1 })
+  assert.equal(calls.at(-1)[0], 'blueprint')
+  assert.equal(calls.at(-1)[2].cells.length, 1)
+  const firstBatch = calls.length
+  map.onpointerdown(pointer(80, { clientY: y1 }))
+  map.onpointermove(pointer(180, { clientY: y1 }))
+  map.onpointerup(pointer(180, { clientY: y1 }))
+  assert.equal(calls.length, firstBatch + 1)
+  assert.equal(calls.at(-1)[2].cells.length, 6, 'dragging interpolates the whole row and one batch')
+  assert.equal(app.blueprint.hand.kind, 'type', 'the tool stays equipped')
+
+  // Quickbar number, Q clears, Q over a tower picks its type.
+  app.g.towers.push({ id: 777, i: 1 * 31 + 4, type: 1, level: 0, hp: 10, max: 10, spent: 16, owner: 1 })
+  press('q')
+  assert.equal(app.blueprint.hand, null)
+  move(80)
+  window.dispatchEvent(Object.assign(new Event('pointermove'), pointer(80, { clientY: y1 })))
+  // Pick directly using pointer snapshot.
+  app.pointer = { clientX: 80, clientY: y1 }
+  press('q')
+  assert.deepEqual(app.blueprint.hand, { kind: 'type', type: 1 })
+  press('2')
+  assert.deepEqual(app.blueprint.hand, { kind: 'type', type: 1 })
+
+  // Copy box captures standing towers and ghost plans, dedupes and holds the layout.
+  app.g.towers = [{ id: 1, i: 1 * 31 + 4, type: 0, level: 2, hp: 10, max: 10, spent: 30, owner: 1 },
+    { id: 2, i: 1 * 31 + 6, type: 1, level: 0, hp: 10, max: 10, spent: 16, owner: 2 }]
+  app.g.blueprintJobs = [{ id: 8, batch: 1, player: 2, i: 1 * 31 + 5, type: 0, kind: 'blueprint', planned: true }]
+  press('c', true)
+  assert.equal(app.blueprint.copyBox, true)
+  map.onpointerdown(pointer(70, { clientY: 10 }))
+  map.onpointermove(pointer(140, { clientY: 40 }))
+  map.onpointerup(pointer(140, { clientY: 40 }))
+  assert.equal(app.blueprint.copyBox, false)
+  assert.equal(app.blueprint.hand.kind, 'layout')
+  assert.equal(app.blueprint.hand.pattern.cells.length, 3)
+  assert.equal(app.blueprint.history.length, 1)
+  const copied = JSON.stringify(app.blueprint.hand.pattern)
+  press('r')
+  assert.notEqual(JSON.stringify(app.blueprint.hand.pattern), copied)
+  press('r', false, true)
+  assert.equal(JSON.stringify(app.blueprint.hand.pattern), copied, 'Shift+R reverses the quarter turn')
+  press('h')
+  assert.notEqual(JSON.stringify(app.blueprint.hand.pattern), copied)
+  press('v', true)
+  assert.equal(JSON.stringify(app.blueprint.hand.pattern), copied, 'Ctrl+V recalls latest layout')
+  // Copies never store level/HP/owner metadata.
+  assert.equal(/(level|owner|hp|spent)/.test(JSON.stringify(app.blueprint.hand.pattern)), false)
+
+  // Stamp layout once, undo cancels only its unstarted ghosts, redo requests them fresh.
+  map.onpointerdown(pointer(220, { clientY: 100 }))
+  map.onpointermove(pointer(260, { clientY: 140 }))
+  map.onpointerup(pointer(260, { clientY: 140 }))
+  const stampCall = calls.at(-1)
+  assert.equal(stampCall[0], 'blueprint')
+  press('z', true)
+  assert.equal(calls.at(-1)[2].action, 'cancel')
+  assert.equal(calls.at(-1)[2].requestId, stampCall[2].requestId)
+  press('z', true, true)
+  assert.equal(calls.at(-1)[2].action, 'place')
+  assert.notEqual(calls.at(-1)[2].requestId, stampCall[2].requestId)
+
+  // RMB removes only an own pending ghost.
+  app.g.blueprintJobs = [{ id: 12, batch: 3, player: 1, i: 1 * 31 + 8, type: 0, kind: 'blueprint', planned: true }]
+  click(160, { clientY: 20, button: 2 })
+  assert.deepEqual(calls.at(-1), ['blueprint', null, { action: 'remove', i: 1 * 31 + 8, jobId: 12 }])
+
+  // Walk tool sends a move and clears itself; H never opens deployment/hold.
+  app.blueprint.hand = null
+  press('w')
+  assert.equal(app.blueprint.walk, true)
+  click(300, { clientY: 200 })
+  assert.equal(calls.at(-1)[0], 'move')
+  assert.equal(app.blueprint.walk, false)
+  press('h')
+  assert.equal(calls.at(-1)[0], 'move')
+})

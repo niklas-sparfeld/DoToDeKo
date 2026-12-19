@@ -3,6 +3,7 @@ import { act } from './public/actions.js'
 import { rules } from './public/config.js'
 import { availableCharacters, isHeroChoice } from './public/expedition.js'
 import { depart } from './public/state.js'
+import { WORKER, isBuilderType } from './public/builders.js'
 
 const character = (run, seat) => run.game.party.find(h => h.player === seat)
 const connected = (run, seat) => [...run.sessions].some(s => s.seat === seat)
@@ -105,15 +106,15 @@ export function assignRoles(run) {
   const humans = g.party.filter(h => !run.bots.has(h.player))
   if (!humans.length) return
   const choices = availableCharacters(g)
-  const builderAllowed = choices.includes(-1)
+  const builderAllowed = choices.includes(WORKER)
   const free = new Set(choices.filter(type => isHeroChoice(type) && rules.loadouts.heroes[type]))
   for (const h of humans) if (choices.includes(h.type)) free.delete(h.type)
   const roles = new Map()
-  if (builderAllowed && !humans.some(h => h.type === -1)) {
+  if (builderAllowed && !humans.some(h => isBuilderType(h.type))) {
     const seats = [...run.bots.keys()]
-    const seat = seats.find(s => character(run, s)?.type === -1) ??
+    const seat = seats.find(s => isBuilderType(character(run, s)?.type)) ??
       seats.find(s => !character(run, s)) ?? seats.at(-1)
-    roles.set(seat, -1)
+    roles.set(seat, WORKER)
   }
   for (const seat of run.bots.keys()) {
     const type = character(run, seat)?.type
@@ -122,7 +123,7 @@ export function assignRoles(run) {
   }
   for (const seat of run.bots.keys()) {
     if (roles.has(seat)) continue
-    const type = free.values().next().value ?? (builderAllowed ? -1 : undefined)
+    const type = free.values().next().value ?? (builderAllowed ? WORKER : undefined)
     if (type === undefined) continue
     if (isHeroChoice(type)) free.delete(type)
     roles.set(seat, type)
@@ -148,7 +149,7 @@ export function playCompanions(run) {
     if (!h || h.respawn) continue
     const bot = previous ?? createBot({ companions: run.bots, diversity: 0.3 }, { seat })
     run.bots.set(seat, bot)
-    if (h.type === -1) builders.push(bot)
+    if (isBuilderType(h.type)) builders.push(bot)
     else bot.act(g)
   }
   // Serialize spending and let pending human plans claim their gold first.

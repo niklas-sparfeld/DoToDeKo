@@ -17,6 +17,7 @@ import {
 } from './public/state.js'
 import { worldNumber, killStatsFor } from './public/stats.js'
 import { isAct1, act1Battlefield, act1TeamUsage } from './public/act1.js'
+import { builderColor, builderName, isBuilderType } from './public/builders.js'
 const envDelay = (name, fallback) => {
   const value = Number(process.env[name])
   return Number.isFinite(value) && value >= 0 ? value : fallback
@@ -227,9 +228,12 @@ function seatInfo(h) {
   if (!h) return { role: 'Watching', color: '#a9c1bb', kind: null, level: null, team: null, deployed: false }
   if (h.type === 'ranger')
     return { role: ranger.name, color: ranger.color, kind: 'crew', level: null, team: h.team ? 1 : 0, deployed: true }
-  if (h.type === -1) {
-    const builder = rules.loadouts.builder
-    return { role: builder?.name ?? 'Builder', color: builder?.color ?? '#e6aa36', kind: 'crew', level: null, team: null, deployed: true }
+  if (isBuilderType(h.type)) {
+    return {
+      role: builderName(h.type),
+      color: builderColor(h.type),
+      kind: 'crew', level: null, team: null, deployed: true,
+    }
   }
   const hero = rules.loadouts.heroes[h.type]
   return {
@@ -293,6 +297,7 @@ function runInfo(run) {
     name: run.name,
     mode: run.game.mode,
     difficulty: run.game.difficulty ?? 'normal',
+    blueprint: run.game.blueprint === true,
     area: run.game.area,
     depth: run.game.depth,
     worldId: worldDefFor(run.game)?.id ?? null,
@@ -748,6 +753,8 @@ const route = async (req, res) => {
       const { mode, area, world } = resolved
       const difficulty = body.difficulty ?? 'normal'
       if (!rules.wave.difficulties?.[difficulty]) return reply(400, 'Unknown difficulty')
+      const blueprint = body.blueprint === true
+      if (blueprint && mode !== 'endless') return reply(400, 'Blueprint Builder is practice only')
       const now = Date.now()
       const run = {
         id: randomUUID(),
@@ -757,7 +764,7 @@ const route = async (req, res) => {
         playedMs: 0,
         createdBy: cleanNickname(body.player),
         lastPlayedBy: '',
-        game: fresh(mode, 1, undefined, difficulty, area, world),
+        game: fresh(mode, 1, undefined, difficulty, area, world, { blueprint }),
         serial: 0,
         active: false,
         started: false,

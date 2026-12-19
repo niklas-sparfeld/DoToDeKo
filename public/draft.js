@@ -5,6 +5,7 @@ import { playerName, renderPlayerList } from './roster.js'
 import { pingColor } from './ping.js'
 import { itemIcons, itemIconKey, objectiveIcons, svgWrap, uiIcons } from './icons.js'
 import { objectiveFor } from './objectives.js'
+import { BLUEPRINT, WORKER, builderColor } from './builders.js'
 
 const $ = (id) => document.getElementById(id)
 
@@ -409,7 +410,8 @@ export function createDraft(app, { send, onDeploy }) {
     }
 
     const crewTypes = []
-    if (choices.includes(-1)) crewTypes.push(-1)
+    if (choices.includes(WORKER)) crewTypes.push(WORKER)
+    if (choices.includes(BLUEPRINT)) crewTypes.push(BLUEPRINT)
     if (choices.includes('ranger')) crewTypes.push('ranger')
     if (crewTypes.length) {
       const cards = section('crew', 'Your crew', 'crew',
@@ -418,7 +420,11 @@ export function createDraft(app, { send, onDeploy }) {
       const rangerRoom = !g.camp || g.camp.bots.some(f => g.mode !== 'journey' || !f.team)
       for (const type of crewTypes) {
         const isRanger = type === 'ranger'
-        const crewStats = isRanger ? ranger : rules.loadouts.builder
+        const isBlueprint = type === BLUEPRINT
+        const crewStats = isRanger ? ranger : isBlueprint
+          ? { ...rules.loadouts.builder, name: 'Blueprint', color: builderColor(BLUEPRINT),
+              description: 'Paint towers directly onto the map. No walking to construction sites.' }
+          : rules.loadouts.builder
         const mine = h.active && type === h.type
         const downSelf = mine && down
         const reservedSelf = mine && wait > 0
@@ -453,10 +459,16 @@ export function createDraft(app, { send, onDeploy }) {
           ? matchMedia('(pointer: coarse)').matches
             ? 'Move with the pad, drag to aim, hold Fire for your AK-47 and tap the ammo panel to reload. Use the skill buttons for Trip Mine and Watch Grenade.'
             : 'WASD move · C or Ctrl crouch · Shift slow · Space jump · Hold Click fire · R reload · Q mine · E grenade · H redeploy'
-          : crewStats.description || (g.discovered === 0 ? 'Investigate the outpost to recover plans' : 'Build, upgrade and repair')
-        const detail = type === -1 && choices.length === 1
-          ? 'Build, upgrade and repair towers.'
-          : controls
+          : isBlueprint
+            ? matchMedia('(pointer: coarse)').matches
+              ? 'Tap Buildings or the quickbar to choose a tower, then tap the map. Walk moves your builder.'
+              : 'E buildings · 1–9 quickbar · Q pick/clear · R/Shift+R rotate · H/V flip · Ctrl+C/V copy/paste · LMB paint · RMB remove ghost · W walk'
+            : crewStats.description || (g.discovered === 0 ? 'Investigate the outpost to recover plans' : 'Build, upgrade and repair')
+        const detail = isBlueprint
+          ? 'Paint towers onto the map directly. No robot or travel time. Practice runs only.'
+          : type === WORKER && choices.length === 1
+            ? 'Build, upgrade and repair towers.'
+            : controls
         cards.append(card({
           kind: 'crew', name: crewStats.name, detail, color: crewStats.color, action, state,
           statList: isRanger || choices.length === 1 ? [] : combatStats(crewStats), headRight: mark, owners, hint,

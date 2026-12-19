@@ -1,6 +1,7 @@
 // Shared rendering for player rosters in the lobby, waiting room and in-game stats dashboard.
 import { rules, ranger, itemTint, INVENTORY_SIZE } from './config.js'
 import { svgWrap, uiIcons, itemIcons, itemIconKey } from './icons.js'
+import { BLUEPRINT, WORKER, isBuilderType } from './builders.js'
 
 export function playerName(member) {
   return member.name || 'Player ' + member.seat
@@ -18,12 +19,13 @@ export function playerColor(member) {
 }
 // Builder and Rifleman are personal crew copies; named heroes are shared Wardens.
 export function characterKind(type) {
-  if (type === 'ranger' || type === -1) return 'crew'
+  if (type === 'ranger' || isBuilderType(type)) return 'crew'
   return Number.isInteger(type) && type >= 0 && !!rules?.loadouts?.heroes?.[type] ? 'warden' : null
 }
 export function characterTitle(type) {
   if (type === 'ranger') return ranger.name
-  if (type === -1) return rules?.loadouts?.builder?.name ?? 'Builder'
+  if (type === BLUEPRINT) return 'Blueprint'
+  if (type === WORKER) return rules?.loadouts?.builder?.name ?? 'Builder'
   if (Number.isInteger(type) && type >= 0) return rules?.loadouts?.heroes?.[type]?.name ?? 'Warden'
   return ''
 }
@@ -33,7 +35,7 @@ export function roleGlyphMarkup(kind) {
 export function memberKind(member) {
   if (!member) return null
   if (member.kind === 'crew' || member.kind === 'warden') return member.kind
-  if (member.role === characterTitle(-1) || member.role === ranger.name) return 'crew'
+  if (member.role === characterTitle(WORKER) || member.role === characterTitle(BLUEPRINT) || member.role === ranger.name) return 'crew'
   if (member.role && member.role !== 'Watching') return 'warden'
   return null
 }

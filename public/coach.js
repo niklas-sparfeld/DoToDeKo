@@ -1,13 +1,14 @@
 // First-five-lands guided tips. Pure step selection lives here so the model can
 // be tested without a browser; createCoach owns the spotlight and callout UI.
 import { sectorOf } from './world.js'
+import { isBuilderType } from './builders.js'
 
 export const coachStorageKey = 'bramblewatch.coach.v1'
 export const COACH_STEP_MS = 80
 
 const activeHero = hero => !!hero?.active
 const isHeroClass = hero => activeHero(hero) && Number.isInteger(hero.type) && hero.type >= 0
-const isBuilder = hero => activeHero(hero) && hero.type === -1
+const isBuilder = hero => activeHero(hero) && isBuilderType(hero.type)
 const isRanger = hero => activeHero(hero) && hero.type === 'ranger'
 
 function localTowers(g) {
@@ -70,7 +71,7 @@ export const coachSteps = [
     applies: c => c.journey && c.frontier === 1 && c.discovered >= 1 &&
       c.localTowers.length === 0 && c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 1 && c.discovered >= 1 && c.localTowers.length > 0,
-    target: '#cmdBuild',
+    target: c => c.hero?.type === -2 ? '#blueprintBuildings' : '#cmdBuild',
     tip: c => 'Press ' + (c.keys?.build ?? 'B') + ' or Build, choose a tower, then place it on grass beside a bend to cover more of the road.',
   },
   {
@@ -97,7 +98,7 @@ export const coachSteps = [
     applies: c => c.journey && c.frontier === 2 && c.discovered >= 2 &&
       c.localTowers.length === 0 && c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 2 && c.discovered >= 2 && c.localTowers.length > 0,
-    target: '#cmdBuild',
+    target: c => c.hero?.type === -2 ? '#blueprintBuildings' : '#cmdBuild',
     tip: c => 'Press ' + (c.keys?.build ?? 'B') + ' or Build to place a tower here. Each land has its own gold, and your old towers stay behind.',
   },
   {

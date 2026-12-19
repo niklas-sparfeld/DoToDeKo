@@ -26,6 +26,7 @@ import { isHidden } from './explore.js'
 import { pixels } from './camera.js'
 import { plannedBuilds, ghostBlocked } from './actions.js'
 import { pingColor, PING_TICKS } from './ping.js'
+import { isBuilderType } from './builders.js'
 
 const up = new T.Vector3(0, 1, 0)
 const lit = new T.MeshLambertMaterial({ vertexColors: true })
@@ -625,7 +626,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
     const color = escort ? '#37dcca' : u.task === 'escort' ? '#923747' : stats.color
     const scale = modelScale(stats)
     const style = ally
-      ? u.type === -1 ? 'plain' : ['swift', 'mage', 'guard'][u.type % 3]
+      ? isBuilderType(u.type) ? 'plain' : ['swift', 'mage', 'guard'][u.type % 3]
       : stats.heroFinish
         ? 'crown'
         : stats.armor

@@ -69,6 +69,8 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
   let difficulties = { normal: { health: 1 } }
   const modeHint = $('newRunHint')
   const nameInput = $('newRunName')
+  const blueprintField = $('newRunBlueprintField')
+  const blueprintCheck = $('newRunBlueprint')
   const createForm = $('createRunForm')
   const createButton = $('createRunButton')
   const profileButton = $('profileButton')
@@ -101,13 +103,17 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
   function syncMode() {
     const endless = modeSelect.value === 'endless'
     worldField.hidden = !endless
+    if (blueprintField) blueprintField.hidden = !endless
+    if (blueprintCheck) blueprintCheck.disabled = !endless || !!joining || creating
     worldSelect.disabled = !endless || !!joining || creating
     modeHint.textContent = endless
-      ? worldHints[worldSelect.value] ?? modeHints.endless
+      ? (worldHints[worldSelect.value] ?? modeHints.endless) +
+        (blueprintCheck?.checked ? ' Blueprint Builder: paint remote ghost layouts in parallel.' : '')
       : modeHints[modeSelect.value] ?? ''
   }
   modeSelect.onchange = syncMode
   worldSelect.onchange = syncMode
+  blueprintCheck?.addEventListener('change', syncMode)
   syncMode()
   function renderDifficulties() {
     const selected = difficultySelect.value || 'normal'
@@ -204,6 +210,7 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
     const world = run.mode === 'endless'
       ? ' · ' + (run.worldName ?? worldLabels[run.worldId] ?? worldLabels[run.area] ?? run.area) : ''
     mode.textContent = (modeLabels[run.mode] ?? run.mode) + world + difficulty +
+      (run.blueprint ? ' · Blueprint Builder' : '') +
       (run.mode === 'journey' && run.frontier ? ' · Frontier ' + run.frontier : '')
 
     const meta = document.createElement('div')
@@ -325,7 +332,10 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
         mode: modeSelect.value, difficulty: difficultySelect.value,
         name: nameInput.value.trim(), player: profile.nickname(),
       }
-      if (modeSelect.value === 'endless') body.world = worldSelect.value
+      if (modeSelect.value === 'endless') {
+        body.world = worldSelect.value
+        if (blueprintCheck?.checked) body.blueprint = true
+      }
       const response = await api('/runs', {
         method: 'POST',
         body: JSON.stringify(body),

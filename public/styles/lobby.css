@@ -146,6 +146,22 @@ button.plain {
   user-select: text;
 }
 .create-run select { cursor: pointer; }
+.create-run .check-field {
+  display: flex;
+  align-items: center;
+  align-self: end;
+  gap: 7px;
+  min-height: 41px;
+  padding: 8px 10px;
+  border: 1px solid #916d3b;
+  border-radius: 4px;
+  background: #0d171c;
+  color: #d8f6ff;
+  font: 700 12px system-ui;
+  cursor: pointer;
+}
+.create-run .check-field[hidden] { display: none; }
+.create-run .check-field input { width: 17px; height: 17px; flex: none; padding: 0; accent-color: #7fe9ff; }
 .run-hint { display: block; margin: 7px 0 10px; color: #c9dcd4; font: 12px system-ui; }
 .create-run button { padding: 8px 14px !important; font-size: 14px !important; }
 .lobby-foot { display: flex; justify-content: flex-end; margin-top: 16px; }

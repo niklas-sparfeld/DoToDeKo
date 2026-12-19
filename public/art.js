@@ -17,6 +17,7 @@ import { SERIF, SANS, SELF_GREEN, healthBar, mix } from './labels.js'
 import { controllerName } from './roster.js'
 import { pingColor } from './ping.js'
 import { isAct1, act1OldTower } from './act1.js'
+import { isBuilderType } from './builders.js'
 const worldCanvas = document.querySelector('#world')
 export const render = battlefield(worldCanvas)
 const overviewCanvas = document.querySelector('#overview')
@@ -38,7 +39,7 @@ function clear(canvas) {
   c.resetTransform()
   c.clearRect(0, 0, canvas.width, canvas.height)
 }
-export function draw(canvas, g, hover, tool, next, view, showGrid, type, selected, inspectedId, cursor, selection = null, marquee = null, localOrder = null) {
+export function draw(canvas, g, hover, tool, next, view, showGrid, type, selected, inspectedId, cursor, selection = null, marquee = null, localOrder = null, blueprint = null) {
   const mix = view.overviewMix()
   const worldOpacity = 1 - mix
   if (worldOpacity > 0) {
@@ -65,7 +66,7 @@ export function draw(canvas, g, hover, tool, next, view, showGrid, type, selecte
   const { w, h, z } = view
   c.imageSmoothingEnabled = false
   c.setTransform(z, 0, 0, z, w / 2 - view.a * z, h / 2 - view.b * z)
-  overlay(g, view, z, g.hero, hover, tool, next, type, selected, inspectedId, cursor, view.tacticalLabelAlpha(), selection, localOrder)
+  overlay(g, view, z, g.hero, hover, tool, next, type, selected, inspectedId, cursor, view.tacticalLabelAlpha(), selection, localOrder, blueprint)
   if (marquee) {
     c.save()
     c.setTransform(1, 0, 0, 1, 0, 0)
@@ -80,7 +81,7 @@ export function draw(canvas, g, hover, tool, next, view, showGrid, type, selecte
   }
 }
 
-function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId, cursor, labelAlpha = 1, selection = null, localOrder = null) {
+function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId, cursor, labelAlpha = 1, selection = null, localOrder = null, blueprint = null) {
   const { surfaceCenter, project, ground, surfacePoint } = view
   const tw = g.width
   const tx = i => x(i, tw), ty = i => y(i, tw)
@@ -122,7 +123,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
   }
   drawLight(c, g, view, ring, z)
   const playingHero = Number.isInteger(tool) || tool === 'move' || tool === 'attackMove' || tool === 'attackOnly'
-  if (hro.active && !hro.respawn && (hro.type === -1 || (playingHero && hro.orders.length))) {
+  if (hro.active && !hro.respawn && (isBuilderType(hro.type) || (playingHero && hro.orders.length))) {
     const orders = [...hro.orders]
     if (hro.destination) {
       const [a, b] = hro.destination
@@ -218,6 +219,42 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     c.strokeStyle = '#ffe6a3'
     c.lineWidth = 1.5
     c.stroke()
+  }
+  if (blueprint?.cells?.length) {
+    const colors = {
+      same: ['#69ffe033', '#69ffe0', '='],
+      new: ['#ffd46b44', '#ffd46b', '+'],
+      waiting: ['#7fe9ff33', '#7fe9ff', '~'],
+      blocked: ['#ff554855', '#ff6b5c', '×'],
+    }
+    c.save()
+    c.textAlign = 'center'
+    c.textBaseline = 'middle'
+    c.font = 'bold 11px system-ui'
+    for (const cell of blueprint.cells) {
+      const state = blueprint.error && cell.state === 'new' ? 'blocked' : cell.state
+      const [fill, stroke, symbol] = colors[state] ?? colors.new
+      highlight(cell.i, fill)
+      const [px, py] = project(tx(cell.i), ty(cell.i), elev(cell.i) + 0.42)
+      c.beginPath()
+      c.arc(px, py, 7.5, 0, Math.PI * 2)
+      c.fillStyle = '#0a1115'
+      c.fill()
+      c.beginPath()
+      c.arc(px, py, 6, 0, Math.PI * 2)
+      c.fillStyle = stroke
+      c.fill()
+      c.fillStyle = ink
+      c.fillText(symbol, px, py + 0.5)
+    }
+    if (!blueprint.error) {
+      const anchor = blueprint.cells.find(cell => cell.state !== 'same') ?? blueprint.cells[0]
+      ring(pointOf({ i: anchor.i, a: tx(anchor.i), b: ty(anchor.i) }), range({ type: anchor.type, level: 0, i: anchor.i }, g), '#ffec9828', elev(anchor.i))
+      c.strokeStyle = cream
+      c.lineWidth = 1
+      c.stroke()
+    }
+    c.restore()
   }
   if (localOrder && localOrder.until > performance.now()) {
     const color = localOrder.kind === 'attack' ? '#ff6b5c'
@@ -340,7 +377,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
       } else if (controlled) {
         title = self ? 'You' : controllerName(roster, u.player)
         const detail = []
-        if (u.type !== -1 && Number.isInteger(u.level)) detail.push('Lv ' + u.level)
+        if (!isBuilderType(u.type) && Number.isInteger(u.level)) detail.push('Lv ' + u.level)
         if (u.type === 'champion' && u.state === 'recall') detail.push('Recalling')
         else if (u.type === 'champion' && u.state === 'retreat') detail.push('Low HP')
         meta = detail.join(' · ')

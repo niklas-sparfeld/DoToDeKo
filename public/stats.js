@@ -1,4 +1,5 @@
 import { rules, enemy, ranger, worldNumber } from './config.js'
+import { builderName, isBuilderType } from './builders.js'
 import { pushNotice } from './notices.js'
 
 // Per-player, per-world combat tallies. Journey frontiers and endless wave
@@ -43,7 +44,7 @@ function killNotice(g, victim, killer, player, hero) {
   else if (source === 'tower') actor = 'Tower'
   else if (Number.isInteger(member?.type) && member.type >= 0)
     actor = rules.loadouts.heroes[member.type]?.name ?? 'Hero'
-  else actor = member?.type === -1 ? rules.loadouts.builder?.name ?? 'Builder' : 'Hero'
+  else actor = isBuilderType(member?.type) ? builderName(member.type) : 'Hero'
   pushNotice(g, {
     kind: 'kill',
     source,

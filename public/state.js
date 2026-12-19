@@ -15,6 +15,7 @@ import { validPing } from './ping.js'
 import { ensureNotices, pushNotice } from './notices.js'
 import { characterAvailable, heroesAvailable } from './expedition.js'
 import { isAct1, act1SlotsFor, act1LocalTowers } from './act1.js'
+import { BLUEPRINT, WORKER, isBuilderType } from './builders.js'
 
 export const modes = ['journey', 'endless', 'camp']
 export const endlessAreas = ['ravine', 'forest', 'ruins']
@@ -128,7 +129,7 @@ function validTower(t, tiles) {
 function validParty(h, game) {
   if (!isRecord(h) || !Number.isInteger(h.player) || h.player <= 0) return false
   if (h.type === 'ranger') return game.mode === 'camp' || game.camp != null || !!game.light && characterAvailable(game, h.type)
-  if (h.type === -1) return true
+  if (isBuilderType(h.type)) return true
   return Number.isInteger(h.type) && h.type >= 0 && !!rules.loadouts.heroes[h.type]
 }
 
@@ -262,6 +263,18 @@ function storedGame(state) {
   if (state.playerStats !== undefined && !isRecord(state.playerStats)) return false
   if (state.seats !== undefined && !validSeats(state.seats)) return false
   if (state.worldScaling !== undefined && !validWorldScaling(state.worldScaling)) return false
+  if (state.blueprint !== undefined && typeof state.blueprint !== 'boolean') return false
+  if (state.blueprintSerial !== undefined && (!Number.isInteger(state.blueprintSerial) || state.blueprintSerial < 0)) return false
+  if (state.blueprintBatchSerial !== undefined &&
+      (!Number.isInteger(state.blueprintBatchSerial) || state.blueprintBatchSerial < 0)) return false
+  if (state.blueprintRequests !== undefined &&
+      (!Array.isArray(state.blueprintRequests) || !state.blueprintRequests.every(v => typeof v === 'string'))) return false
+  if (state.blueprintJobs !== undefined && (!Array.isArray(state.blueprintJobs) ||
+      !state.blueprintJobs.every(job => isRecord(job) &&
+        Number.isInteger(job.id) && job.id > 0 &&
+        Number.isInteger(job.batch) && job.batch > 0 &&
+        Number.isInteger(job.player) && job.player > 0 &&
+        isTile(job.i, tiles) && Number.isInteger(job.type) && !!rules.towers[job.type]))) return false
   return true
 }
 
@@ -306,7 +319,8 @@ function sanitizeCatalogState(g) {
     g.party = g.party.filter(p => {
       if (!isRecord(p)) return false
       if (p.type === 'ranger') return !!g.camp || !!g.light && characterAvailable(g, p.type)
-      if (p.type === -1) return characterAvailable(g, -1)
+      if (p.type === WORKER) return characterAvailable(g, WORKER)
+      if (p.type === BLUEPRINT) return g.blueprint === true && characterAvailable(g, BLUEPRINT)
       return Number.isInteger(p.type) && p.type >= 0 && !!rules.loadouts.heroes[p.type] &&
         characterAvailable(g, p.type)
     })
@@ -322,6 +336,34 @@ function sanitizeCatalogState(g) {
         p.windup = null
     }
   }
+}
+
+function normalizeBlueprintState(g) {
+  if (g.blueprint === true) g.blueprint = true
+  else delete g.blueprint
+  if (!Number.isInteger(g.blueprintSerial) || g.blueprintSerial < 0) g.blueprintSerial = 0
+  if (!Number.isInteger(g.blueprintBatchSerial) || g.blueprintBatchSerial < 0) g.blueprintBatchSerial = 0
+  g.blueprintRequests = Array.isArray(g.blueprintRequests)
+    ? g.blueprintRequests.filter(v => typeof v === 'string').slice(-128)
+    : []
+  const tiles = g.width * H
+  const owners = new Set((g.party ?? []).filter(p => p.type === BLUEPRINT).map(p => p.player))
+  const seenIds = new Set(), seenTiles = new Set()
+  const jobs = []
+  for (const raw of Array.isArray(g.blueprintJobs) ? g.blueprintJobs : []) {
+    if (!isRecord(raw) || !Number.isInteger(raw.id) || raw.id <= 0 ||
+        !Number.isInteger(raw.batch) || raw.batch <= 0 ||
+        !owners.has(raw.player) || !isTile(raw.i, tiles) || seenIds.has(raw.id) || seenTiles.has(raw.i) ||
+        !Number.isInteger(raw.type) || !rules.towers[raw.type] ||
+        g.towers.some(t => t.i === raw.i)) continue
+    seenIds.add(raw.id)
+    seenTiles.add(raw.i)
+    if (raw.id > g.blueprintSerial) g.blueprintSerial = raw.id
+    if (raw.batch > g.blueprintBatchSerial) g.blueprintBatchSerial = raw.batch
+    jobs.push({ id: raw.id, batch: raw.batch, player: raw.player, i: raw.i, type: raw.type,
+      kind: 'blueprint', planned: true, request: typeof raw.request === 'string' ? raw.request.slice(0, 80) : '' })
+  }
+  g.blueprintJobs = jobs
 }
 
 function clearLegacyBuilds(g) {
@@ -476,6 +518,7 @@ function restoreWorld(saved) {
   clearLegacyBuilds(world)
   migrateLegacyRelics(world)
   sanitizeCatalogState(world)
+  normalizeBlueprintState(world)
   normalizeExploration(world)
   normalizeHeroProgress(world)
   normalizeGroundItems(world)
@@ -529,7 +572,8 @@ export function restoreState(g, snapshot) {
   return true
 }
 
-export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficulty = 'normal', area, world) {
+export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficulty = 'normal', area, world, extra = {}) {
+  let blueprint = extra === true || !!extra?.blueprint
   if (isRecord(mode)) {
     const options = mode
     mode = options.mode ?? 'journey'
@@ -538,6 +582,7 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
     difficulty = options.difficulty ?? 'normal'
     area = options.area ?? options.world ?? options.map
     world = options.world ?? options.map
+    blueprint = !!options.blueprint
   }
   const resolved = resolveMode(mode, area, world)
   if (!resolved) throw new Error(mode === 'endless' || endlessAreas.includes(mode) || endlessAreas.includes(area)
@@ -552,6 +597,7 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
     mode, area, depth: mode === 'journey' ? 1 : depth, frontier: 1, width: W,
     difficulty,
     ...(mode === 'journey' ? { discovered: 0 } : {}),
+    ...(blueprint ? { blueprint: true } : {}),
     ...(resolved.world ? { world: resolved.world } : {}),
     ...(routeVersion ? { routeVersion } : {}),
     seed: seed >>> 0,
@@ -576,6 +622,10 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
     noticeSerial: 0,
     groundItems: [],
     itemSerial: 0,
+    blueprintJobs: [],
+    blueprintSerial: 0,
+    blueprintBatchSerial: 0,
+    blueprintRequests: [],
   }
   if (mode === 'journey') {
     g.firstCamp = 5
@@ -643,6 +693,7 @@ export function closeAct1Economy(g) {
   if (!isAct1(g)) return
   g.gold = 0
   for (const h of g.party ?? []) clearOrders(h)
+  g.blueprintJobs = []
   for (const t of g.towers ?? []) if (t.building) t.building = 0
 }
 
@@ -688,6 +739,7 @@ function remapTiles(g, oldWidth, newWidth) {
     shift(s.target)
     shift(s.point)
   }
+  for (const job of g.blueprintJobs ?? []) job.i = map(job.i)
   for (const p of g.pings ?? []) p.a += shiftX
   remapGroundItems(g, shiftX)
 }
@@ -695,9 +747,10 @@ function remapTiles(g, oldWidth, newWidth) {
 export function onward(g) {
   if (g.mode !== 'journey') {
     const world = worldDefFor(g)?.id
+    const blueprint = g.blueprint === true
     Object.assign(g, world
-      ? fresh(g.mode, 1, undefined, g.difficulty, undefined, world)
-      : fresh(g.mode, g.depth + 1, undefined, g.difficulty, g.area))
+      ? fresh(g.mode, 1, undefined, g.difficulty, undefined, world, { blueprint })
+      : fresh(g.mode, g.depth + 1, undefined, g.difficulty, g.area, undefined, { blueprint }))
     delete g.worldScaling
     return
   }
@@ -725,6 +778,7 @@ export function onward(g) {
   g.waveStart = 0
   g.units = []
   g.shots = []
+  g.blueprintJobs = []
   g.allies = g.allies.filter(u => u.structure)
   for (const u of g.allies) clearStatus(u)
   g.reviveAt = 0
