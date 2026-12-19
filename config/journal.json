@@ -1,13 +1,13 @@
 [
   {
     "title": "The Ravine", "day": 1, "site": "Abandoned outpost",
-    "text": "My grandmother used to count the watchfires from her window. One night, she said, every light went out at once.\n\nTonight we sleep beneath the first of those towers. I climbed the ladder up the round wall. From the last boards of the deck I could see the whole bend. Under a loose hearthstone I found a carpenter’s drawings and a rubbing of the strange marks on the embers. We have just enough daylight to try them.",
+    "text": "The first thing I did at the outpost was kick the hearth to see if the stones would come loose. One did. Underneath lay a carpenter’s drawings and a rubbing of the strange marks on the embers.\n\nI climbed the ladder up the round wall. From the last boards of the deck I could see the whole bend. Beyond it, something blue flashed among the oaks. I put a charcoal mark on our map.\n\nWe have just enough daylight to try the drawings.",
     "reward": "Watchtower & Ember", "hint": "Build along the bends. Watchtowers pick off runners. Ember burns groups. Gold is for this land; your towers stay here when you move on.",
     "towers": 2, "levels": 1, "scale": 0.1, "characters": ["builder"]
   },
   {
     "title": "Mosswood Pass", "day": 7, "site": "Fallen observatory",
-    "text": "I took the long line of stones under the oak for a wall. Then our carpenter found the weather vane at the far end. Imagine how tall it stood!\n\nThe blue lens was still caught in its brass rings. She traced the braces in charcoal. With those braces we could raise a Spire above the canopy, or add another storey to the towers we already have.\n\nOn the way back we noticed two thin trails slipping north and south under the trees, too narrow for wagons. An amber lantern hung at the start of each one. Three paces into the mist I could still see the light. Then I rounded an oak and lost it.",
+    "text": "I took the long line of stones under the oak for a wall. Then our carpenter found the weather vane at the far end.\n\nThere was my blue flash. A lens, still caught in its brass rings. She traced the braces in charcoal. With those braces we could raise a Spire above the canopy, or add another storey to the towers we already have.\n\nOn the way back we noticed two thin trails slipping north and south under the trees, too narrow for wagons. An amber lantern hung at the start of each one. Three paces into the mist I could still see the light. Then I rounded an oak and lost it.",
     "reward": "Spire & level II upgrades", "hint": "Try a Spire on high ground. Select a tower and press Q to upgrade. Each new land brings its own gold and shared team tower slots; towers left behind keep their watch. Follow the amber lanterns beyond the north and south edges. Trees block sight. Walk farther to clear the mist.",
     "towers": 3, "levels": 2, "scale": 0.18, "characters": ["builder"]
   },
@@ -63,7 +63,7 @@
     "title": "The Blind End",
     "day": 36,
     "site": "The cliff",
-    "text": "I found a little iron hood on the sill, just big enough to drop over a candle. Then its shadow went across the whole room. High on the rails a great black hood was rolling towards our fire.\n\n“The Snuffer,” said Bram. “We used to lower it to trim the wicks.” Someone had chained it to the bar marked DOUSE ALL. Each time it came down, all three shutters shook.\n\nOur smith pointed out three brass pins in the hitch. “Light a fire under it. When it drops, I’ll show you where to hit.”",
+    "text": "I found a little iron hood on the sill, just big enough to drop over a candle. Then its shadow went across the whole room. High on the rails a great black hood was rolling towards our fire.\n\n“The Snuffer,” said Bram. “We used to lower it to trim the wicks.” Someone had chained it to the bar marked DOUSE ALL. Each time it came down, all three shutters shook.\n\nOur smith pointed out three brass pins in the hitch. “Light a fire under it. When it drops, I’ll show you where to hit.”\n\nI pressed my ear to one of the chains running through the floor. The bell at Timberwatch!",
     "reward": "The last watchfire",
     "hint": "Build along the ravine to protect the keep. Start the wave, hold the marked ring until it turns teal, and keep red out at the 20s bell. Right-click the glowing pin for three hits in 10s. A miss costs one heart. Hits carry over. Breaking the hitch spends down the local gold and opens the gates.", "characters": ["builder", "heroes"]
   },
@@ -71,7 +71,7 @@
     "title": "Timberwatch",
     "day": 37,
     "site": "Beyond the wall",
-    "text": "We came home to a draught blowing straight through the courtyard. All the old man’s papers were up against the eastern door. Through the western one I could see a house with a crooked upper window.\n\nI knew the patch of yellow glass in the corner. As a little girl I used to stand on a chair and look through it to make the whole forest gold.",
+    "text": "The last pin hit the floor and both chains went after it. All the way down the hill we could hear the two bells answering each other.\n\nAt Timberwatch a draught had blown the old man’s papers against the eastern door. Through the western one I saw a crooked window with a patch of yellow glass. I used to stand on a chair and look through it to make the whole forest gold.\n\nI’ve taken first watch at Camp. From the step between the gates I can see both roads. I keep looking up at that window, waiting for someone to tap.",
     "reward": "Both refuge roads",
     "hint": "Return to Timberwatch. Scout either gate. The other stays open.", "characters": ["builder", "heroes"]
   }

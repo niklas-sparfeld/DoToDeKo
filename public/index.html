@@ -286,10 +286,10 @@
       <div class="intro-shade" aria-hidden="true"></div>
       <div class="intro-grain" aria-hidden="true"></div>
       <header class="intro-top">
-        <div class="intro-brand"><span>Bramblewatch</span><small>Opening story</small></div>
+        <div class="intro-brand"><span>Bramblewatch</span><small id="storyLabel">Opening story</small></div>
         <div class="intro-controls">
           <button id="introSound" type="button" aria-pressed="true" title="Toggle opening sound">Sound on</button>
-          <button id="introSkip" type="button">Skip intro <kbd>Esc</kbd></button>
+          <button id="introSkip" type="button"><span id="skipLabel">Skip intro</span> <kbd>Esc</kbd></button>
         </div>
       </header>
       <div id="introTitleCard" class="intro-title" hidden>
@@ -300,7 +300,7 @@
         <p id="introCaption" class="intro-caption"></p>
       </div>
       <div id="introEnd" class="intro-end" hidden>
-        <p>The road is open. The watch is yours to keep.</p>
+        <p id="storyPrompt"></p>
         <div class="intro-end-actions">
           <button id="introBegin" type="button">Begin the watch</button>
           <button id="introReplay" type="button" class="plain">Watch again</button>
@@ -348,6 +348,7 @@
     <div class="menu-list">
       <button id="openBook" hidden>Expedition journal · J<small>Read entries and review recovered building plans.</small></button>
       <button id="replayIntro">Opening story<small>Watch the illustrated prologue again.</small></button>
+      <button id="replayEnding" hidden>Act I epilogue<small>Watch the return to Timberwatch again.</small></button>
       <button id="replayGuide">Guided tips<small>Reset the first-five-lands hints and highlights.</small></button>
       <button id="pauseGame">Pause<small>Freeze the countdown and combat for everyone.</small></button>
       <button id="restart">Restart run<small>Start this run over for everyone.</small></button>

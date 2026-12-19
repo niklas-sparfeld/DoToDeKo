@@ -1,4 +1,4 @@
-// Illustrated opening story. A skippable, self-contained HTML sequence with
+// Illustrated Journey stories. A skippable, self-contained HTML sequence with
 // locally generated narration, music and sound effects.
 
 const $ = id => document.getElementById(id)
@@ -10,14 +10,16 @@ export const introScenes = [
     title: 'The Watchfires',
     plate: 'plate-1.webp',
     alt: 'A grandmother and child watch a chain of glowing watchfires across a forest valley at dusk.',
-    duration: 6.324,
+    duration: 17.271,
     drift: { scale0: 1.06, scale1: 1.13, x0: 1.1, y0: 0.4, x1: -1.1, y1: -0.7 },
     lines: [
-      { start: 1.8, duration: 3.024, file: 'narration-01.mp3', text: 'My grandmother used to count the watchfires from her window.' },
+      { start: 1.6, duration: 2.994, file: 'voice-1-1.mp3', text: 'My grandmother used to count the watchfires from her window.' },
+      { start: 5.244, duration: 4.466, file: 'voice-1-2.mp3', text: 'She’d lift me onto a chair and let me tap the glass. One tap for every light.' },
+      { start: 10.36, duration: 5.511, file: 'voice-1-3.mp3', text: 'Once, I missed the little one at the back. “Somebody’s up all night tending that one,” she said. “Count it.”' },
     ],
     ambience: [
-      { file: 'sfx-wind.mp3', start: 0, end: 6.324, gain: 0.16, loop: true },
-      { file: 'sfx-fire.mp3', start: 0.2, end: 6.324, gain: 0.24, loop: true },
+      { file: 'sfx-wind.mp3', start: 0, end: 17.271, gain: 0.16, loop: true },
+      { file: 'sfx-fire.mp3', start: 0.2, end: 17.271, gain: 0.24, loop: true },
     ],
   },
   {
@@ -26,52 +28,80 @@ export const introScenes = [
     title: 'The Long Night',
     plate: 'plate-2.webp',
     alt: 'The same tower window at night; the old woman is alone and every watchfire has gone dark.',
-    duration: 5.984,
+    duration: 10.043,
     drift: { scale0: 1.15, scale1: 1.07, x0: -1.2, y0: -0.6, x1: 0.9, y1: 0.5 },
     lines: [
-      { start: 1.2, duration: 3.384, file: 'narration-02.mp3', text: 'One night, she said, every light went out at once.' },
+      { start: 1.6, duration: 2.695, file: 'voice-2-1.mp3', text: 'One night, she said, every light went out at once.' },
+      { start: 4.945, duration: 3.698, file: 'voice-2-2.mp3', text: 'For years afterwards, she could still tap out the whole road on the glass.' },
     ],
     ambience: [
-      { file: 'sfx-wind.mp3', start: 0, end: 5.984, gain: 0.22, loop: true },
+      { file: 'sfx-wind.mp3', start: 0, end: 10.043, gain: 0.22, loop: true },
     ],
     events: [
       { file: 'sfx-bell.mp3', at: 0.2, gain: 0.4 },
     ],
   },
   {
-    id: 'hearthstone',
+    id: 'raiders',
     numeral: 'III',
-    title: 'The Hearthstone',
-    plate: 'plate-3.webp',
-    alt: 'A young explorer lifts a loose hearthstone in a ruined tower and finds old tower drawings and a charcoal rubbing.',
-    duration: 12.882,
-    drift: { scale0: 1.05, scale1: 1.14, x0: 1.6, y0: 0.8, x1: -1.4, y1: -0.4 },
+    title: 'Raiders on the Road',
+    plate: 'plate-6.webp',
+    alt: 'Armored raiders carrying torches and red banners march through a dark forest toward the distant keep.',
+    duration: 17.015,
+    drift: { scale0: 1.06, scale1: 1.15, x0: -1.2, y0: -0.6, x1: 1.1, y1: 0.5 },
     lines: [
-      { start: 1.4, duration: 3.24, file: 'narration-03.mp3', text: 'Years later, I slept beneath the first of those towers.' },
-      { start: 5.19, duration: 6.192, file: 'narration-04.mp3', text: "Beneath a loose hearthstone, I found a carpenter's drawings, and a rubbing of the strange marks on the embers." },
+      { start: 1.6, duration: 5.234, file: 'voice-3-1.mp3', text: 'Yesterday we saw lights moving under the trees. Torches. Raiders, on the road to our keep.' },
+      { start: 7.484, duration: 4.103, file: 'voice-3-2.mp3', text: 'We’re builders. By the time we finish a wall around the keep, they’ll be inside it.' },
+      { start: 12.237, duration: 3.378, file: 'voice-3-3.mp3', text: 'So we took our tools into the forest. We’ll hold them at the bend.' },
     ],
     ambience: [
-      { file: 'sfx-wind.mp3', start: 0, end: 12.882, gain: 0.12, loop: true },
-      { file: 'sfx-fire.mp3', start: 0.1, end: 12.882, gain: 0.3, loop: true },
+      { file: 'sfx-wind.mp3', start: 0, end: 17.015, gain: 0.2, loop: true },
+      { file: 'sfx-fire.mp3', start: 0.8, end: 17.015, gain: 0.12, loop: true },
+    ],
+    events: [
+      { file: 'sfx-horn.mp3', at: 0.25, gain: 0.26 },
+    ],
+  },
+  {
+    id: 'hearthstone',
+    numeral: 'IV',
+    title: 'The First Tower',
+    plate: 'plate-3.webp',
+    alt: 'A young explorer lifts a loose hearthstone in a ruined tower and finds old tower drawings and a charcoal rubbing.',
+    duration: 20.872,
+    drift: { scale0: 1.05, scale1: 1.14, x0: 1.6, y0: 0.8, x1: -1.4, y1: -0.4 },
+    titleAt: 17.072,
+    lines: [
+      { start: 1.6, duration: 5.426, file: 'voice-4-1.mp3', text: 'The Wardens built a tower at every bend. Even a fallen one ought to give us stone enough to start.' },
+      { start: 7.676, duration: 2.205, file: 'voice-4-2.mp3', text: 'And from each tower, you could see the next.' },
+      { start: 10.531, duration: 3.122, file: 'voice-4-3.mp3', text: 'If anyone knows what happened that night, I mean to find them.' },
+      { start: 14.303, duration: 2.119, file: 'voice-4-4.mp3', text: 'All the way to the little light at the back.' },
+    ],
+    ambience: [
+      { file: 'sfx-wind.mp3', start: 0, end: 20.872, gain: 0.12, loop: true },
+      { file: 'sfx-fire.mp3', start: 0.1, end: 20.872, gain: 0.3, loop: true },
     ],
     events: [
       { file: 'sfx-ink.mp3', at: 4.95, gain: 0.42 },
     ],
   },
+]
+
+export const endingScenes = [
   {
     id: 'old-road',
-    numeral: 'IV',
+    numeral: 'I',
     title: 'The Old Road',
     plate: 'plate-4.webp',
     alt: 'Parchment map of the forest road, with a ravine bridge, fallen observatory, old foundry, sunken road and Timberwatch keep.',
-    duration: 12.326,
+    duration: 13.691,
     drift: { scale0: 1.12, scale1: 1.06, x0: 0, y0: 0.6, x1: 0, y1: -0.6 },
     map: true,
     mapRouteStart: 3.1,
     mapRouteEnd: 9.25,
     lines: [
-      { start: 1.3, duration: 2.352, file: 'narration-05.mp3', text: 'So we followed the old road into the forest.' },
-      { start: 4.102, duration: 6.624, file: 'narration-06.mp3', text: 'Past the ravine, and the moss-grown pass, through a foundry lost to ivy, toward the keep at the end of the watch.' },
+      { start: 1.6, duration: 4.935, file: 'voice-5-1.mp3', text: 'I spread our map on the kitchen table at Timberwatch. You can still see where the rain got in.' },
+      { start: 7.185, duration: 5.106, file: 'voice-5-2.mp3', text: 'Here’s the bend we thought we’d hold for a night. And here’s where I wrote three names in the margin.' },
     ],
     pins: [
       { at: 4.2, x: 252, y: 555, label: 'The Ravine', lx: 236, ly: 644 },
@@ -81,86 +111,73 @@ export const introScenes = [
       { at: 9.25, x: 1398, y: 273, label: 'Timberwatch', lx: 1184, ly: 246 },
     ],
     ambience: [
-      { file: 'sfx-wind.mp3', start: 0, end: 12.326, gain: 0.16, loop: true },
+      { file: 'sfx-wind.mp3', start: 0, end: 13.691, gain: 0.16, loop: true },
     ],
   },
   {
     id: 'wardens',
-    numeral: 'V',
+    numeral: 'II',
     title: 'The Last Wardens',
     plate: 'plate-5.webp',
     alt: 'Rowan the ranger, Vela the mage and Bram the armored Warden sit around a campfire in the forest at night.',
-    duration: 13.892,
+    duration: 17.25,
     drift: { scale0: 1.12, scale1: 1.04, x0: -0.8, y0: 0.5, x1: 0.8, y1: -0.4 },
     lines: [
-      { start: 1.4, duration: 2.448, file: 'narration-07.mp3', text: 'On the Sunken Road we met the last Wardens.' },
-      { start: 4.348, duration: 7.944, file: 'narration-08.mp3', text: "Rowan of the bow. Vela of the old craft. And Bram, who wore his father's iron on his shoulders." },
+      { start: 1.6, duration: 4.978, file: 'voice-6-1.mp3', text: 'Rowan, Vela, Bram. I copied them off a workbench. Now they’re leaning over my shoulder.' },
+      { start: 7.228, duration: 3.442, file: 'voice-6-2.mp3', text: 'Bram’s father showed us how he put out every fire with one pull.' },
+      { start: 11.32, duration: 4.53, file: 'voice-6-3.mp3', text: 'The raiders were following the lights to the refuge. He couldn’t see who was still on the road.' },
     ],
     ambience: [
-      { file: 'sfx-wind.mp3', start: 0, end: 13.892, gain: 0.13, loop: true },
-      { file: 'sfx-fire.mp3', start: 0.1, end: 13.892, gain: 0.3, loop: true },
+      { file: 'sfx-wind.mp3', start: 0, end: 17.25, gain: 0.13, loop: true },
+      { file: 'sfx-fire.mp3', start: 0.1, end: 17.25, gain: 0.3, loop: true },
     ],
     events: [
       { file: 'sfx-magic.mp3', at: 5.9, gain: 0.3 },
     ],
   },
   {
-    id: 'raiders',
-    numeral: 'VI',
-    title: 'Raiders on the Road',
-    plate: 'plate-6.webp',
-    alt: 'Armored raiders carrying torches and red banners march through a dark forest toward the distant keep.',
-    duration: 6.3,
-    drift: { scale0: 1.06, scale1: 1.15, x0: -1.2, y0: -0.6, x1: 1.1, y1: 0.5 },
-    lines: [
-      { start: 1.6, duration: 3.0, file: 'narration-09.mp3', text: 'Beyond the canopy, raiders were already on the road.' },
-    ],
-    ambience: [
-      { file: 'sfx-wind.mp3', start: 0, end: 6.3, gain: 0.2, loop: true },
-      { file: 'sfx-fire.mp3', start: 0.8, end: 6.3, gain: 0.12, loop: true },
-    ],
-    events: [
-      { file: 'sfx-horn.mp3', at: 0.25, gain: 0.26 },
-    ],
-  },
-  {
-    id: 'watch-begins',
-    numeral: 'VII',
-    title: 'The Watch Begins',
+    id: 'camp',
+    numeral: 'III',
+    title: 'Camp',
     plate: 'plate-7.webp',
     alt: 'At dawn the expedition gathers below a ruined keep as a new watchfire burns on the tower.',
-    duration: 11.908,
+    duration: 29.551,
     drift: { scale0: 1.14, scale1: 1.04, x0: 0.8, y0: 0.6, x1: -0.5, y1: -0.5 },
-    titleAt: 6.45,
+    titleAt: 25.751,
     lines: [
-      { start: 1.8, duration: 2.04, file: 'narration-10.mp3', text: 'The old towers can be raised again.' },
-      { start: 4.74, duration: 1.968, file: 'narration-11.mp3', text: 'Tonight, the watch begins anew.' },
+      { start: 1.6, duration: 5.341, file: 'voice-7-1.mp3', text: 'When we broke the Snuffer’s hitch, the bar rose. Back here at Timberwatch, both gates swung open.' },
+      { start: 7.591, duration: 4.85, file: 'voice-7-2.mp3', text: 'Two roads, one courtyard. Anyone coming home by either road will come through here.' },
+      { start: 13.091, duration: 4.807, file: 'voice-7-3.mp3', text: 'So this is Camp. We’ve hung a bell rope by each gate, low enough for a child to reach.' },
+      { start: 18.548, duration: 3.954, file: 'voice-7-4.mp3', text: 'Tomorrow we’ll take a lantern and go looking for the people who never made it in.' },
+      { start: 23.152, duration: 1.949, file: 'voice-7-5.mp3', text: 'I’ve put the little light on the map.' },
     ],
     ambience: [
-      { file: 'sfx-wind.mp3', start: 0, end: 11.908, gain: 0.14, loop: true },
-      { file: 'sfx-fire.mp3', start: 0.4, end: 11.908, gain: 0.28, loop: true },
+      { file: 'sfx-wind.mp3', start: 0, end: 29.551, gain: 0.14, loop: true },
+      { file: 'sfx-fire.mp3', start: 0.4, end: 29.551, gain: 0.28, loop: true },
     ],
     events: [
       { file: 'sfx-ignite.mp3', at: 0.35, gain: 0.4 },
-      { file: 'sfx-bell.mp3', at: 6.55, gain: 0.3 },
+      { file: 'sfx-bell.mp3', at: 25.751, gain: 0.3 },
     ],
   },
 ]
 
-let running = 0
-for (const scene of introScenes) {
-  scene.start = running
-  running += scene.duration
+function timeline(scenes) {
+  let duration = 0
+  for (const scene of scenes) {
+    scene.start = duration
+    duration += scene.duration
+  }
+  return duration
 }
-export const introDuration = running
+export const introDuration = timeline(introScenes)
+export const endingDuration = timeline(endingScenes)
 export const introStorageKey = 'bramblewatch.introSeen'
 export const introSoundKey = 'bramblewatch.introSound'
 
-const MAP_ROUTE = 'M215 660 C300 672 342 660 380 640 C438 610 470 578 520 560 C572 532 620 514 690 500 C760 486 790 486 840 500 C906 518 968 548 1030 560 C1090 552 1128 504 1180 430 C1224 366 1280 312 1335 270'
-
-function introFiles() {
+function introFiles(scenes) {
   const files = new Set(['music.mp3'])
-  for (const scene of introScenes) {
+  for (const scene of scenes) {
     for (const line of scene.lines) files.add(line.file)
     for (const clip of scene.ambience ?? []) files.add(clip.file)
     for (const clip of scene.events ?? []) files.add(clip.file)
@@ -209,7 +226,10 @@ export function createIntro({ version = '' } = {}) {
   const audioUrl = file => '/audio/intro/' + file + params
   const plateUrl = file => '/intro/' + file + params
 
-  const plateEls = introScenes.map(scene => {
+  let scenes = introScenes
+  let duration = introDuration
+  let plateEls = []
+  function createPlate(scene) {
     const img = document.createElement('img')
     img.className = 'intro-plate'
     if (scene.map) img.classList.add('map-plate')
@@ -218,7 +238,7 @@ export function createIntro({ version = '' } = {}) {
     img.decoding = 'async'
     plates.append(img)
     return img
-  })
+  }
 
   let active = false
   let ended = false
@@ -264,7 +284,7 @@ export function createIntro({ version = '' } = {}) {
     soundButton.textContent = mute ? 'Sound off' : runningAudio || !ctx ? 'Sound on' : 'Tap for sound'
     soundButton.setAttribute('aria-pressed', String(!mute))
     soundButton.dataset.hint = String(!mute && !!ctx && ctx.state !== 'running')
-    soundButton.title = mute ? 'Turn opening sound on' : 'Mute opening sound'
+    soundButton.title = mute ? 'Turn story sound on' : 'Mute story sound'
   }
 
   function applyMute() {
@@ -325,14 +345,14 @@ export function createIntro({ version = '' } = {}) {
     if (!buffer || !ctx || !master) return
     const now = ctx.currentTime
     const elapsed = (performance.now() - startPerf) / 1000
-    if (elapsed >= introDuration - 0.1) return
+    if (elapsed >= duration - 0.1) return
     const source = ctx.createBufferSource()
     source.buffer = buffer
     const gain = ctx.createGain()
     source.connect(gain).connect(master)
     const offset = clamp(elapsed, 0, Math.max(0, buffer.duration - 0.2))
     const when = now
-    const endAt = now + (introDuration - elapsed)
+    const endAt = now + (duration - elapsed)
     const level = 0.52
     gain.gain.setValueAtTime(elapsed < 0.8 ? 0 : level, when)
     if (elapsed < 0.8) gain.gain.linearRampToValueAtTime(level, when + 1.1)
@@ -354,7 +374,7 @@ export function createIntro({ version = '' } = {}) {
     scheduled = true
     setSoundUi()
     scheduleMusic()
-    for (const scene of introScenes) {
+    for (const scene of scenes) {
       for (const clip of scene.ambience ?? []) {
         scheduleBuffer(clip.file, scene.start + clip.start, clip.end - clip.start, clip.gain, { loop: clip.loop })
       }
@@ -375,8 +395,10 @@ export function createIntro({ version = '' } = {}) {
     master.gain.value = mute ? 0 : 1
     master.connect(ctx.destination)
     decoded = new Map()
-    const files = introFiles()
+    const loading = ctx
+    const files = introFiles(scenes)
     for (const file of files) {
+      if (ctx !== loading) return
       try {
         let ab = rawCache.get(file)
         if (!ab) {
@@ -385,10 +407,10 @@ export function createIntro({ version = '' } = {}) {
           ab = await response.arrayBuffer()
           rawCache.set(file, ab)
         }
-        decoded.set(file, await ctx.decodeAudioData(ab.slice(0)))
+        decoded?.set(file, await loading.decodeAudioData(ab.slice(0)))
       } catch {}
     }
-    if (!active) return ctx
+    if (!active || ctx !== loading) return
     // Try to start immediately (works when opened from a click). If the
     // browser blocks autoplay, the next pointer/key press unlocks it.
     const resume = ctx.resume?.()
@@ -419,8 +441,8 @@ export function createIntro({ version = '' } = {}) {
   }
 
   function sceneAt(time) {
-    for (let i = introScenes.length - 1; i >= 0; i--) {
-      if (time >= introScenes[i].start) return i
+    for (let i = scenes.length - 1; i >= 0; i--) {
+      if (time >= scenes[i].start) return i
     }
     return 0
   }
@@ -445,11 +467,11 @@ export function createIntro({ version = '' } = {}) {
     // Load only the current and upcoming illustrations, including on replay.
     for (const i of [index, index + 1]) {
       const img = plateEls[i]
-      if (img && !img.src) img.src = plateUrl(introScenes[i].plate)
+      if (img && !img.src) img.src = plateUrl(scenes[i].plate)
     }
     current.classList.add('active')
     currentScene = index
-    const scene = introScenes[index]
+    const scene = scenes[index]
     sceneLabel.textContent = scene.numeral + ' · ' + scene.title
     const showMap = !!scene.map
     mapLayer.hidden = !showMap
@@ -461,10 +483,10 @@ export function createIntro({ version = '' } = {}) {
   function updateFrame(now) {
     if (!active) return
     const elapsed = Math.max(0, (now - startPerf) / 1000)
-    const time = Math.min(elapsed, introDuration)
+    const time = Math.min(elapsed, duration)
     const index = sceneAt(time)
     if (index !== currentScene) showScene(index)
-    const scene = introScenes[index]
+    const scene = scenes[index]
     const local = time - scene.start
     const sceneProgress = clamp(local / scene.duration, 0, 1)
 
@@ -521,10 +543,10 @@ export function createIntro({ version = '' } = {}) {
       titleCard.hidden = false
     }
 
-    progressBar.style.width = (clamp(elapsed / introDuration, 0, 1) * 100).toFixed(2) + '%'
-    progress.setAttribute('aria-valuenow', String(Math.round(clamp(elapsed / introDuration, 0, 1) * 100)))
+    progressBar.style.width = (clamp(elapsed / duration, 0, 1) * 100).toFixed(2) + '%'
+    progress.setAttribute('aria-valuenow', String(Math.round(clamp(elapsed / duration, 0, 1) * 100)))
 
-    if (elapsed >= introDuration && !ended) {
+    if (elapsed >= duration && !ended) {
       ended = true
       endedState()
       return
@@ -540,7 +562,6 @@ export function createIntro({ version = '' } = {}) {
     skipButton.hidden = true
     progressBar.style.width = '100%'
     progress.setAttribute('aria-valuenow', '100')
-    sceneLabel.textContent = 'VII · The Watch Begins'
     mapLayer.hidden = true
     if (ctx && master) {
       master.gain.setTargetAtTime(0, ctx.currentTime, 0.5)
@@ -574,7 +595,7 @@ export function createIntro({ version = '' } = {}) {
     cancelAnimationFrame(frame)
     stopSources()
     speedDown()
-    writeSeen()
+    if (scenes === introScenes) writeSeen()
     if (dialog.open) dialog.close()
     resetPlates()
     captionWrap.classList.remove('visible')
@@ -583,8 +604,20 @@ export function createIntro({ version = '' } = {}) {
     callback?.()
   }
 
-  function open({ onClose = null } = {}) {
+  function open({ onClose = null, ending = false } = {}) {
     if (active) return
+    scenes = ending ? endingScenes : introScenes
+    duration = ending ? endingDuration : introDuration
+    plates.replaceChildren()
+    plateEls = scenes.map(createPlate)
+    const label = ending ? 'Act I epilogue' : 'Opening story'
+    dialog.setAttribute('aria-label', label)
+    progress.setAttribute('aria-label', label + ' progress')
+    $('storyLabel').textContent = label
+    $('skipLabel').textContent = ending ? 'Skip' : 'Skip intro'
+    $('introTitle').textContent = ending ? 'Timberwatch' : 'Bramblewatch'
+    $('storyPrompt').textContent = ending ? 'Two roads lead home.' : 'The first tower stands above the bend.'
+    beginButton.textContent = ending ? 'Continue' : 'Begin the watch'
     active = true
     onDone = onClose
     mute = !readSound()

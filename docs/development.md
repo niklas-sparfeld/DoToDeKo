@@ -11,7 +11,7 @@ See [AGENTS.md](../AGENTS.md) for workflow and publishing.
 | Movement and routes | pathing, navigation | world, voxel-world | navigation, traversal, journey |
 | Terrain and exploration | world, explore | land, terrain | worldgen, explore |
 | Journey and discoveries | state, expedition | journal, objectives | journey, expedition, objectives |
-| Opening story | intro, [lore](lore.md#opening-story) | index.html, client, lobby | intro, server |
+| Opening story and Act I epilogue | intro, [lore](lore.md#opening-story) | index.html, client, lobby | intro, server |
 | Saves and retries | state, `server.mjs` | defeat | journey-checkpoints, journey, server |
 | Last Light | light, light-ui | light-models | last-light, objectives |
 | Sunken Road and Rook | lane, ai | config, pathing | lane, ai |

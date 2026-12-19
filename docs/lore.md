@@ -2,19 +2,15 @@
 
 The expedition leader’s grandmother used to count the watchfires from her window. One night, every light went out at once.
 
-Years later, her grandchild sleeps beneath the first of those towers. There are drawings under the hearthstone and just enough daylight left to put them to use.
+Years later, lights move under the trees again. This time they are coming towards the keep.
 
 ## Opening story
 
-Before the first journal entry, a short skippable illustrated opening tells how the expedition came to the forest. It plays once per browser when a Journey is first started and can be replayed from the lobby and main menu. Its narration is drawn from the rest of this page and the [journal entries](../config/journal.json); it adds no events beyond them.
+The illustrated prologue plays when a Journey first starts in this browser. Replay it from the lobby or main menu. Both stories are skippable and share a sound setting.
 
-- **The Watchfires** — Grandmother counts the watchfires from her window.
-- **The Long Night** — One night, every light goes out at once.
-- **The Hearthstone** — Years later, beneath the first tower, the expedition leader finds a carpenter's drawings and a rubbing of strange marks on the embers.
-- **The Old Road** — Past the ravine, the moss-grown pass and a foundry lost to ivy, toward the keep at the end of the watch.
-- **The Last Wardens** — On the Sunken Road the party meets Rowan of the bow, Vela of the old craft, and Bram, who wears his father's iron on his shoulders.
-- **Raiders on the Road** — Beyond the canopy, raiders are already marching toward the keep.
-- **The Watch Begins** — The old towers can be raised again; tonight the watch begins anew.
+Grandmother lifts the expedition leader onto a chair to count the watchfires by tapping on the glass. When the child misses the smallest light, Grandmother reminds her that someone is up all night tending it. Even after the fires go dark, Grandmother can tap out the road from memory.
+
+The moving lights are raiders’ torches. The builders have no time to wall in the keep. They take their tools into the forest to defend the bend with stone from an old Warden tower. From each tower the Wardens could see the next. The leader means to follow that line as far as it goes to find someone who can explain the dark.
 
 ## The forest and the Wardens
 
@@ -34,7 +30,7 @@ The [in-game journal](../config/journal.json) gives the expedition leader’s ac
 
 ### Day 1 · The Ravine
 
-Beneath a loose hearthstone at the round outpost above the bend, the expedition leader finds a carpenter’s drawings and a rubbing of unfamiliar marks on the embers. The builders recover their first two plans, **Watchtower** and **Ember**. The leader remembers the night the lights went out through their grandmother’s telling.
+Beneath a loose hearthstone at the round outpost above the bend, the expedition leader finds a carpenter’s drawings and a rubbing of unfamiliar marks on the embers. The builders recover their first two plans, **Watchtower** and **Ember**. A blue flash among the oaks gives the leader the next mark on the map. At Mosswood Pass she finds its source.
 
 ### Day 7 · Mosswood Pass
 
@@ -96,13 +92,21 @@ When the party breaks the hitch, the bar rises. Two slack chains drop through th
 
 A draught sweeps the papers against the eastern door. Through the western doorway the expedition leader recognises the yellow pane in Grandmother’s window. Glasswright’s Row is still standing. The party can scout that road or follow the old evacuation route east into the Reed Beds.
 
+### Act I epilogue · Camp
+
+When the Snuffer falls and the gates open, the illustrated epilogue plays over the Day 37 journal. It can be replayed from the menu once the roads are open.
+
+At the kitchen table, the three names in the margin of the leader’s map now belong to the people leaning over her shoulder. Bram’s father doused the lights to keep the raiders from following families to shelter. Freeing the bar has reopened the roads, but nobody knows who was left outside.
+
+Both roads meet in the courtyard. Here the expedition can keep watch for anyone coming home while others go out to search. They make Timberwatch their Camp and hang the bell ropes low enough for a child to reach. The leader marks the smallest light on the map.
+
 ## Questions still open
 
 After the return to Timberwatch, the party still has to learn the following.
 
 - Who fired the warning arrow, and what was due to happen at sunset?
 - Who showed the raiders how to hitch the Snuffer to the bar? What was Rook guarding on the Sunken Road?
-- Which families made it inside before the gates fell? Where was Grandmother that night?
+- Which families made it inside before the gates fell? Where was Grandmother that night? Who tended the smallest light, and is anyone still at the yellow window?
 - What else still walks the hidden side trails the Wardens kept in the deep forest?
 
 ## Writing the next discovery

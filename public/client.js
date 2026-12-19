@@ -197,6 +197,11 @@ $('replayIntro').onclick = () => {
   app.keys.clear()
   intro.open()
 }
+$('replayEnding').onclick = () => {
+  $('menu').close()
+  app.keys.clear()
+  intro.open({ ending: true })
+}
 $('replayGuide').onclick = () => {
   $('menu').close()
   coach?.replay()
@@ -416,6 +421,7 @@ function handleSnapshot(snapshot) {
     applyCatalog(data)
   }
   const journey = snapshot.mode === 'journey'
+  $('replayEnding').hidden = !snapshot.gates
   view.setFrontier(snapshot.width / W, fieldMargin(snapshot))
   const mine = snapshot.party.find(p => p.player === app.seat)
   if (mine?.skipped && mine.skipped !== app.g?.hero.skipped) toast('Order skipped · ' + mine.reason)
@@ -544,7 +550,9 @@ function handleSnapshot(snapshot) {
   defeat?.update()
   overview?.update()
   journal.update(previous)
-  if (journey) playJourneyIntro(snapshot.mode)
+  if (journey && snapshot.gates) {
+    if (previous?.seed === snapshot.seed && !previous.gates) intro.open({ ending: true })
+  } else if (journey) playJourneyIntro(snapshot.mode)
   coach?.update(true)
 }
 function handleError() {

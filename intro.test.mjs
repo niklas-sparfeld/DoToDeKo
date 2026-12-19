@@ -2,15 +2,14 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { introScenes, introDuration, introStorageKey, introSoundKey } from './public/intro.js'
+import { introScenes, introDuration, endingScenes, endingDuration, introStorageKey, introSoundKey } from './public/intro.js'
 
 const root = new URL('.', import.meta.url).pathname
 
-test('opening story scenes form a contiguous, fully scored timeline', () => {
-  assert.equal(introScenes.length, 7)
-  assert.equal(introScenes[0].start, 0)
+function checkTimeline(scenes, duration) {
+  assert.equal(scenes[0].start, 0)
   let end = 0
-  for (const [index, scene] of introScenes.entries()) {
+  for (const [index, scene] of scenes.entries()) {
     assert.ok(scene.id && scene.title && scene.plate && scene.alt)
     assert.equal(scene.start, end)
     assert.ok(scene.duration > 3, scene.id + ' has time to breathe')
@@ -36,11 +35,19 @@ test('opening story scenes form a contiguous, fully scored timeline', () => {
       assert.ok(scene.pins?.length >= 4)
       assert.ok(scene.pins.every((pin, i) => pin.at > 0 && (i === 0 || pin.at > scene.pins[i - 1].at)))
     }
-    if (index === introScenes.length - 1) assert.ok(scene.titleAt < scene.duration)
+    if (index === scenes.length - 1) assert.ok(scene.titleAt < scene.duration)
     end += scene.duration
   }
-  assert.ok(Math.abs(introDuration - end) < 1e-9)
-  assert.ok(introDuration > 55 && introDuration < 90, 'opening stays a short prologue')
+  assert.ok(Math.abs(duration - end) < 1e-9)
+  assert.ok(duration > 55 && duration < 90, 'story stays short')
+}
+
+test('the prologue stops at the first tower and the epilogue looks back from Camp', () => {
+  checkTimeline(introScenes, introDuration)
+  checkTimeline(endingScenes, endingDuration)
+  assert.deepEqual(introScenes.map(s => s.id), ['watchfires', 'long-night', 'raiders', 'hearthstone'])
+  assert.deepEqual(endingScenes.map(s => s.id), ['old-road', 'wardens', 'camp'])
+  assert.doesNotMatch(JSON.stringify(introScenes), /Timberwatch|Rowan|Vela|Bram\b|Snuffer|foundry/i)
   assert.ok(existsSync(join(root, 'public/audio/intro/music.mp3')), 'music exists')
   assert.ok(statSync(join(root, 'public/audio/intro/music.mp3')).size > 100000, 'music is more than a title blip')
 })
@@ -55,8 +62,10 @@ test('opening story is wired into the page, lobby, menu and static server', () =
   assert.match(html, /id="watchIntro"/)
   assert.match(html, /id="replayIntro"/)
   assert.match(html, /class="intro-pin"/)
-  assert.equal((html.match(/data-show=/g) ?? []).length, introScenes.find(s => s.map).pins.length)
+  assert.equal((html.match(/data-show=/g) ?? []).length, endingScenes.find(s => s.map).pins.length)
   const client = readFileSync(join(root, 'public/client.js'), 'utf8')
+  assert.match(client, /replayEnding'\).hidden = !snapshot.gates/)
+  assert.match(client, /!previous.gates\) intro.open\(\{ ending: true \}\)/)
   assert.match(client, /createIntro/)
   assert.match(client, /from '\.\/intro\.js'/)
   assert.match(client, /function playJourneyIntro\(mode, onClose = null\)/)
@@ -76,7 +85,7 @@ test('opening story is wired into the page, lobby, menu and static server', () =
 })
 
 test('opening story audio assets have valid MP3 frames and distinct cue files', () => {
-  const files = new Set(introScenes.flatMap(s => [
+  const files = new Set([...introScenes, ...endingScenes].flatMap(s => [
     ...s.lines.map(l => l.file),
     ...(s.ambience ?? []).map(c => c.file),
     ...(s.events ?? []).map(c => c.file),

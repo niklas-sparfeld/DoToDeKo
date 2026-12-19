@@ -357,7 +357,7 @@
 }
 #fullscreen { font-size: 13px; }
 #fullscreen[hidden] { display: none; }
-.menu-list button {
+.menu-list button:not([hidden]) {
   display: block;
   width: 100%;
   margin-bottom: 10px;
