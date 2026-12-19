@@ -29,12 +29,15 @@ not claim measured parity with Warcraft III or League of Legends.
   hero hold-to-center (`Space`, `F1`) and hero hold-to-peek on live teammates
   in scoreboard order (`F2–F5` until rebound), with temporary focus overriding
   follow lock and release restoring the prior locked follow. Builder `Space`
-  cycles up to eight recent active pings and `Backspace` cycles revealed
-  sector keeps.
+  cycles up to eight recent located pings per current area, retaining recent
+  pings after they expire while skipping other/expired scopes; `Backspace`
+  cycles revealed sector keeps.
 - **Selection and targeting polish** — Ctrl-click gathers visible towers of
   the same type, `Ctrl+C`/`Alt+C` centers the current selection or inspection,
   and a rebindable attack-only target mode (`V` by default) accepts enemy
-  clicks while a ground miss does nothing. Hero `Space`/`F1` snap immediately
+  clicks while a ground miss does nothing. Clicking the worker portrait selects
+  and centers the builder; builder `Tab` stays dedicated to tower subgroups
+  while `O` pins the stats dashboard for either role. Hero `Space`/`F1` snap immediately
   on keydown and continue tracking while held; holding `C` reveals detailed
   current hero stats. `Ctrl+click` sends a caution ping with a diamond marker
   distinct from the standard alert flag. Rebound keys refresh HUD shortcut

@@ -649,7 +649,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       const badge = workerButton.querySelector('kbd')
       if (badge) badge.textContent = worker
       workerButton.setAttribute('aria-label', 'Select builder (' + worker + ')')
-      workerButton.title = 'Select builder (' + worker + ') · double-click to center'
+      workerButton.title = 'Select builder (' + worker + ') · click to center'
     }
     const idleButton = $('idleWorker')
     if (idleButton) {

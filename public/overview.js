@@ -50,10 +50,8 @@ export function createOverview(app, toast) {
     if (e.key === 'Escape' && visible) return hide()
     if (!app.g || modalOpen() || typing(document.activeElement)) return
     const mods = e.ctrlKey || e.altKey || e.metaKey || e.shiftKey
-    // Builder Tab cycles tower subgroups when a mixed tower selection is active.
-    const towers = app.selection?.kind === 'towers' ? app.selection.towers : []
-    if ((e.code === 'Tab' || e.key === 'Tab') && !mods && !app.hero &&
-        new Set(towers.map(t => t.type)).size > 1) {
+    // Builder Tab belongs to tower subgroups; O pins the stats dashboard.
+    if ((e.code === 'Tab' || e.key === 'Tab') && !mods && !app.hero) {
       subgroupTab = true
       return
     }

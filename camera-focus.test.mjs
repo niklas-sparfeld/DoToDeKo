@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { baseStops, ownHeroPoint, pickFocus, recentPingAlerts, resolveFocusTarget, teammateTargets } from './public/camera-focus.js'
+import { baseStops, createAlertHistory, ownHeroPoint, pickFocus, recentPingAlerts, resolveFocusTarget, scopeAlerts, teammateTargets, trackPingAlerts } from './public/camera-focus.js'
 import { fresh } from './public/game.js'
 import { sectorEnd } from './public/world.js'
 
@@ -67,4 +67,24 @@ test('base stops follow revealed sector keeps', () => {
   const endless = { ...g, mode: 'endless' }
   assert.deepEqual(baseStops(endless).map(stop => stop.depth), [1])
   assert.deepEqual(baseStops(null), [])
+})
+
+
+test('alert history keeps recent pings per scope and skips expired scopes', () => {
+  const history = createAlertHistory()
+  trackPingAlerts(history, [{ player: 1, a: 4, b: 6, ttl: 100 }], 'world-1')
+  trackPingAlerts(history, [{ player: 1, a: 4, b: 6, ttl: 99 }], 'world-1')
+  assert.equal(scopeAlerts(history, 'world-1').length, 1, 'same ping aging is not a new alert')
+  trackPingAlerts(history, [], 'world-1')
+  assert.equal(scopeAlerts(history, 'world-1').length, 1, 'expired ping remains in recent history')
+  trackPingAlerts(history, [{ player: 2, a: 7, b: 8, ttl: 100 }], 'world-1')
+  assert.deepEqual(scopeAlerts(history, 'world-1').map(p => p.player), [2, 1])
+  trackPingAlerts(history, [{ player: 3, a: 9, b: 10, ttl: 100 }], 'world-2')
+  assert.deepEqual(scopeAlerts(history, 'world-1').map(p => p.player), [2, 1])
+  assert.deepEqual(scopeAlerts(history, 'world-2').map(p => p.player), [3])
+  for (let i = 0; i < 10; i++)
+    trackPingAlerts(history, [{ player: 4, a: 10 + i, b: 10, ttl: 100 }], 'world-2')
+  assert.equal(scopeAlerts(history, 'world-2').length, 8)
+  assert.equal(scopeAlerts(history, 'world-2')[0].a, 19)
+  assert.deepEqual(scopeAlerts(history, 'missing'), [])
 })

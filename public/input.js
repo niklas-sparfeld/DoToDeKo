@@ -25,7 +25,7 @@ import {
 import {
   createGroups, cycleSubgroup, resolveGroup, storeGroup, towerTypes,
 } from './groups.js'
-import { baseStops, recentPingAlerts, resolveFocusTarget } from './camera-focus.js'
+import { baseStops, createAlertHistory, resolveFocusTarget, scopeAlerts, trackPingAlerts } from './camera-focus.js'
 
 // Keyboard, pointer and minimap controls. Every action goes through the same
 // server-validated `send` path as the HUD buttons.
@@ -110,6 +110,7 @@ export function createInput(app, api) {
   let followLocked = readSetting(FOLLOW_STORAGE, '') === '1'
   let alertIndex = -1
   let baseIndex = -1
+  let alertHistory = createAlertHistory()
   function setFollowButton() {
     if (!viewLock) return
     const key = bindings.common.follow ? bindingLabel(bindings.common.follow) : 'Unbound'
@@ -212,9 +213,14 @@ export function createInput(app, api) {
       }
     }
   }
+  function trackRecentAlerts() {
+    if (!app.g) return
+    trackPingAlerts(alertHistory, app.g.pings, groupsScopeKey(), 8)
+  }
   function cycleRecentAlerts() {
     if (!app.g) return
-    const alerts = recentPingAlerts(app.g.pings, 8)
+    trackRecentAlerts()
+    const alerts = scopeAlerts(alertHistory, groupsScopeKey())
     if (!alerts.length) return toast('No recent located alerts')
     alertIndex = (alertIndex + 1) % alerts.length
     const alert = alerts[alertIndex]
@@ -1963,6 +1969,7 @@ export function createInput(app, api) {
       lastGroupTap = { digit: null, at: 0 }
       alertIndex = -1
       baseIndex = -1
+      alertHistory = createAlertHistory()
     }
     app.subgroupType = null
     app.commandScopeType = null
@@ -2195,12 +2202,10 @@ export function createInput(app, api) {
   }
   const workerButton = $('workerButton')
   if (workerButton) {
-    workerButton.addEventListener('click', event => {
+    workerButton.addEventListener('click', () => {
       if (!builderActive()) return
-      if (app.selection.kind === SELECTION.WORKER || event.detail >= 2) {
-        if (app.selection.kind !== SELECTION.WORKER) chooseWorker(app.seat)
-        focusOwnWorker()
-      } else chooseWorker(app.seat)
+      if (app.selection.kind !== SELECTION.WORKER) chooseWorker(app.seat)
+      focusOwnWorker()
     })
   }
   $('idleWorker')?.addEventListener('click', () => selectIdleWorker())
@@ -2262,6 +2267,7 @@ export function createInput(app, api) {
     return String(Number(c.sensitivity.toFixed(2))) + '×'
   }
   function frameCamera(dtMs, options = {}) {
+    trackRecentAlerts()
     const edge = c.inside && c.fresh && !options.blocked ? edgeIntent(c.x, c.y, c.rect) : { x: 0, y: 0 }
     const intent = resolveCamera({
       blocked: !!options.blocked,

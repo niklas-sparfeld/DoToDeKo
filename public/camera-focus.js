@@ -68,6 +68,39 @@ export function resolveFocusTarget(g, seat, { peeks = [], center = false, follow
 }
 
 
+// Track up to eight recent located pings per run/area scope, including pings
+// that have since expired, while skipping alerts from other/expired scopes.
+export function createAlertHistory() {
+  return { scopes: {} }
+}
+
+export function trackPingAlerts(history, pings, scope = 'default', limit = 8) {
+  if (!history || typeof history !== 'object') return history
+  history.scopes ??= {}
+  const state = history.scopes[scope] ??= { list: [], active: {} }
+  const active = {}
+  for (const ping of Array.isArray(pings) ? pings : []) {
+    if (!ping || !Number.isFinite(ping.a) || !Number.isFinite(ping.b) || (ping.ttl ?? 1) <= 0) continue
+    const key = String(ping.player ?? 0) + '|' + ping.a + '|' + ping.b
+    const ttl = ping.ttl ?? 1
+    active[key] = ttl
+    const previous = state.active?.[key]
+    if (previous == null || ttl > previous)
+      state.list.unshift({ a: ping.a, b: ping.b, player: ping.player ?? 0 })
+  }
+  state.active = active
+  if (state.list.length > limit) state.list.length = limit
+  const scopes = Object.keys(history.scopes)
+  if (scopes.length > 16)
+    for (const key of scopes.slice(0, scopes.length - 16))
+      if (key !== scope) delete history.scopes[key]
+  return history
+}
+
+export function scopeAlerts(history, scope = 'default') {
+  return history?.scopes?.[scope]?.list ?? []
+}
+
 // Newest active pings first, capped to the eight most recent located alerts.
 export function recentPingAlerts(pings, limit = 8) {
   if (!Array.isArray(pings)) return []
