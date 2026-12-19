@@ -2,6 +2,8 @@
 
 Research and proposal only · 19 December 2026 · code inspected at `c5e0684`
 
+> Follow-up at `7a2b934` — shared edge controls and optional cursor confinement have landed. Check the current implementation before using the camera section below. For the alternative to the Worker controls, see [Blueprint Builder](blueprint-builder.md).
+
 Target classic Warcraft III melee worker controls for a deployed builder and
 League of Legends **Click-to-Move** for a named hero. Use English QWERTY
 reference positions and allow rebinding per role. Keep Bramblewatch art,
