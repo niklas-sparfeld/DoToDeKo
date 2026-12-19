@@ -28,6 +28,10 @@
   <canvas id="overviewBase" aria-hidden="true" hidden></canvas>
   <canvas id="world" aria-hidden="true"></canvas>
   <canvas id="map" aria-label="Journey battlefield"></canvas>
+  <div id="softwareCursor" aria-hidden="true" hidden>
+    <svg viewBox="0 0 24 24" width="24" height="24"><path d="M3 2l17 8-7 2-3 8z" fill="#fff7d6" stroke="#071016" stroke-width="2.4" stroke-linejoin="round"/><circle cx="11" cy="11" r="1.6" fill="#ffb84d"/></svg>
+    <i class="pan left">‹</i><i class="pan right">›</i><i class="pan up">⌃</i><i class="pan down">⌄</i>
+  </div>
   <button id="ruin" hidden></button>
   <header>
     <div class="panel resources" aria-label="Resources">
@@ -43,7 +47,7 @@
     </div>
     <div class="panel stats">
       <span title="Keep health"><b>♥</b> <em id="hp">5</em><i id="hearts">/5</i></span
-      ><button id="role" disabled aria-keyshortcuts="H" aria-label="Change role · H"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4" fill="currentColor"/><path d="M4 21c.4-5 3.6-8 8-8s7.6 3 8 8z" fill="currentColor"/></svg><span id="roleLabel">Play Rowan</span><kbd>H</kbd></button><button id="fullscreen" hidden title="Toggle optional fullscreen">Fullscreen</button><button id="menuButton" disabled aria-label="Menu"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span class="btn-label">Menu</span></button><button id="help" aria-label="How to play">?</button>
+      ><button id="role" disabled aria-keyshortcuts="H" aria-label="Change role · H"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4" fill="currentColor"/><path d="M4 21c.4-5 3.6-8 8-8s7.6 3 8 8z" fill="currentColor"/></svg><span id="roleLabel">Play Rowan</span><kbd>H</kbd></button><button id="fullscreen" hidden title="Toggle optional fullscreen">Fullscreen</button><button id="confineCursor" hidden title="Confine the cursor to the battlefield">Confine cursor</button><button id="menuButton" disabled aria-label="Menu"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span class="btn-label">Menu</span></button><button id="help" aria-label="How to play">?</button>
     </div>
   </header>
   <div class="top-center">
@@ -196,7 +200,7 @@
       Touch controls: drag the battlefield to pan and pinch to zoom. Tap the ground to move or attack, tap an enemy to chase it and inspect its health, armor and resistances, or arm a skill and tap the map to cast. Tap an armed tower or skill again to cancel. Tap a tower, skill or item to see its details. On the minimap, drag to pan, pinch to zoom, twist with two fingers to rotate and tilt, and double-tap to reset. In Timberwatch use the movement pad, drag the view to aim, and use the on-screen Fire, Jump, Reload and skill buttons.
     </p>
     <p>
-      Drag the field or minimap, move to a screen edge or use arrow keys to pan. The minimap shows the whole area you are in and follows your character; scroll over it to zoom, drag the middle mouse button on it to rotate and tilt, or double-click it to reset. Scroll the battlefield all the way out to turn it into the voxel world overview map and back in to return; hover a world on the overview for its name. Hold the middle mouse button and drag sideways to rotate or up and down to tilt. Scroll to zoom. Press
+      Drag the field or minimap, move to a screen edge or use arrow keys to pan. Native cursor input is the default; on desktop, Confine cursor locks the pointer inside the battlefield for continuous edge scrolling. Esc or the Menu release key exits it, and it unlocks for chat, menus and text entry. Fullscreen is independent. Adjust confined cursor speed and the release key in the Menu. The minimap shows the whole area you are in and follows your character; scroll over it to zoom, drag the middle mouse button on it to rotate and tilt, or double-click it to reset. Scroll the battlefield all the way out to turn it into the voxel world overview map and back in to return; hover a world on the overview for its name. Hold the middle mouse button and drag sideways to rotate or up and down to tilt. Scroll to zoom. Press
       Escape to cancel targeting.
     </p>
     <p>
@@ -350,6 +354,8 @@
       <button id="replayIntro">Opening story<small>Watch the illustrated prologue again.</small></button>
       <button id="replayEnding" hidden>Act I epilogue<small>Watch the return to Timberwatch again.</small></button>
       <button id="replayGuide">Guided tips<small>Reset the first-five-lands hints and highlights.</small></button>
+      <button id="cursorSensitivity" hidden>Cursor sensitivity<small>Adjust the confined cursor speed.</small></button>
+      <button id="releaseKeyButton" hidden>Cursor release key<small>Choose the key that releases a confined cursor.</small></button>
       <button id="pauseGame">Pause<small>Freeze the countdown and combat for everyone.</small></button>
       <button id="restart">Restart run<small>Start this run over for everyone.</small></button>
       <button id="newRun">Leave / switch run<small>Join a running run, continue another or create a new one.</small></button>

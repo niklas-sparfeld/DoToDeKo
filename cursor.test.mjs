@@ -1,0 +1,70 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { camera } from './public/camera.js'
+import {
+  EDGE_BAND, MAX_FRAME_MS, PAN_SPEED, clampCursor, clampSensitivity, edgeIntent, inBounds,
+  moveLogicalCursor, panCamera, panVector, resolveCamera,
+} from './public/cursor.js'
+
+const rect = { left: 0, top: 0, right: 1279, bottom: 719 }
+
+test('confined cursor clamps each axis and discards boundary overflow', () => {
+  assert.deepEqual(clampCursor(-20, 900, rect), { x: 0, y: 719 })
+  assert.equal(inBounds(0, 0, rect), true)
+  assert.equal(inBounds(1280, 0, rect), false)
+  // Pushing far past the right edge then reversing moves immediately.
+  const atEdge = moveLogicalCursor({ x: 1270, y: 300 }, 500, 0, rect)
+  assert.equal(atEdge.x, rect.right)
+  const back = moveLogicalCursor(atEdge, -4, 0, rect)
+  assert.equal(back.x, rect.right - 4)
+  const scaled = moveLogicalCursor({ x: 100, y: 100 }, 10, -10, rect, 0.5)
+  assert.deepEqual(scaled, { x: 105, y: 95 })
+  assert.equal(clampSensitivity(Infinity), 1)
+})
+
+test('edge intent starts inside the band and clears outside the playable rect', () => {
+  assert.deepEqual(edgeIntent(120, 120, rect), { x: 0, y: 0 })
+  assert.deepEqual(edgeIntent(EDGE_BAND - 1, EDGE_BAND - 1, rect), { x: -1, y: -1 })
+  assert.deepEqual(edgeIntent(rect.right - EDGE_BAND + 1, rect.bottom - EDGE_BAND + 1, rect), { x: 1, y: 1 })
+  assert.deepEqual(edgeIntent(-1, 300, rect), { x: 0, y: 0 })
+  assert.deepEqual(edgeIntent(1280, 300, rect), { x: 0, y: 0 })
+  assert.deepEqual(edgeIntent(300, 720, rect), { x: 0, y: 0 })
+})
+
+test('camera owners resolve by priority and arrows override edge axes', () => {
+  const all = {
+    blocked: true, minimap: true, mmb: true, focus: true, lock: true,
+    arrows: { x: 1, y: -1 }, edge: { x: -1, y: 1 },
+  }
+  assert.deepEqual(resolveCamera(all), { owner: 'inactive', x: 0, y: 0 })
+  assert.deepEqual(resolveCamera({ ...all, blocked: false }), { owner: 'minimap', x: 0, y: 0 })
+  assert.deepEqual(resolveCamera({ ...all, blocked: false, minimap: false }), { owner: 'mmb', x: 0, y: 0 })
+  assert.deepEqual(resolveCamera({ ...all, blocked: false, minimap: false, mmb: false }), { owner: 'focus', x: 0, y: 0 })
+  assert.deepEqual(resolveCamera({ ...all, blocked: false, minimap: false, mmb: false, focus: false }), { owner: 'lock', x: 0, y: 0 })
+  assert.deepEqual(
+    resolveCamera({ arrows: { x: 1, y: 0 }, edge: { x: -1, y: 1 } }),
+    { owner: 'arrows', x: 1, y: 1 },
+  )
+  assert.deepEqual(resolveCamera({ edge: { x: 0, y: -1 } }), { owner: 'edge', x: 0, y: -1 })
+  assert.deepEqual(resolveCamera(), { owner: 'idle', x: 0, y: 0 })
+})
+
+test('pan speed normalizes diagonals, caps long frames and uses zoom conversion', () => {
+  const straight = panVector({ x: 1, y: 0 }, 25)
+  const diagonal = panVector({ x: 1, y: 1 }, 25)
+  assert.ok(Math.abs(Math.hypot(straight.x, straight.y) - PAN_SPEED * 0.025) < 1e-9)
+  assert.ok(Math.abs(Math.hypot(diagonal.x, diagonal.y) - PAN_SPEED * 0.025) < 1e-9)
+  assert.ok(Math.abs(diagonal.x - diagonal.y) < 1e-9)
+  const capped = panVector({ x: 1, y: 0 }, 500)
+  assert.ok(Math.abs(capped.x - PAN_SPEED * MAX_FRAME_MS / 1000) < 1e-9)
+  assert.deepEqual(panVector({ x: 0, y: 0 }, 16), { x: 0, y: 0 })
+
+  const view = camera(1280, 800)
+  view.rotate(-0.7, 0.9)
+  const before = [view.a, view.b]
+  assert.equal(panCamera(view, { x: 1, y: 0 }, 50), true)
+  const moved = [view.a - before[0], view.b - before[1]]
+  const expected = PAN_SPEED * 0.05 / view.z
+  assert.ok(Math.abs(Math.hypot(...moved) - expected) < 1e-9)
+  assert.equal(panCamera(view, { x: 0, y: 0 }, 50), false)
+})

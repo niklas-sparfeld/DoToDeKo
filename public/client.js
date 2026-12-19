@@ -58,6 +58,7 @@ let overview = null
 let defeat = null
 let notices = null
 let coach = null
+let cursor = null
 let timer
 function toast(msg) {
   clearTimeout(timer)
@@ -86,6 +87,8 @@ function resetView() {
   delete $('enemyInfo').dataset.enemyKey
   app.arrows.clear()
   app.pointer = app.drag = null
+  app.pointerOverWorld = false
+  app.minimapDrag = app.stripDrag = false
   strategicCanvas.hidden = true
   worldCanvas.style.opacity = ''
   mapHover.hidden = true
@@ -142,6 +145,7 @@ function clearRunState() {
   $('camp').classList.remove('playing')
   $('campCard').hidden = true
   $('fullscreen').hidden = true
+  $('confineCursor').hidden = true
   $('objectives').hidden = true
   $('objectiveChecklist').hidden = true
   intro?.close()
@@ -176,9 +180,25 @@ function openMenu() {
   try {
     if (document.pointerLockElement) document.exitPointerLock()
   } catch {}
+  const overhead = app.g.hero.type !== 'ranger'
+  const sensitivity = $('cursorSensitivity'), releaseKey = $('releaseKeyButton')
+  sensitivity.hidden = !overhead
+  releaseKey.hidden = !overhead
+  if (overhead && cursor) {
+    sensitivity.childNodes[0].textContent = 'Cursor sensitivity · ' + cursor.sensitivityLabel()
+    releaseKey.childNodes[0].textContent = 'Cursor release key · ' + cursor.releaseKeyLabel()
+  }
   if (!$('menu').open) $('menu').showModal()
 }
 $('menuButton').onclick = openMenu
+$('cursorSensitivity').onclick = () => {
+  cursor?.cycleSensitivity()
+  $('cursorSensitivity').childNodes[0].textContent = 'Cursor sensitivity · ' + cursor.sensitivityLabel()
+}
+$('releaseKeyButton').onclick = () => {
+  $('menu').close()
+  cursor?.bindNextReleaseKey()
+}
 $('restart').onclick = () => {
   if (!app.g) return
   $('menu').close()
@@ -230,9 +250,6 @@ $('startWave').onclick = () => {
 
 let centerOnJoin = false
 let previous = performance.now()
-function edge(n, max) {
-  return n < 10 ? -1 : n > max - 10 ? 1 : 0
-}
 let doorsFlashUntil = 0
 function journeyView() {
   const g = app.g
@@ -273,7 +290,7 @@ function journeyView() {
 }
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 function render(now) {
-  const speed = (Math.min(50, now - previous) * 0.62) / view.z
+  const dt = Math.max(0, Math.min(50, now - previous))
   previous = now
   view.advanceGuide(now, reducedMotion.matches)
   coach?.tick(now)
@@ -296,20 +313,25 @@ function render(now) {
     requestAnimationFrame(render)
     return
   }
-  const modalOpen = $('roads').open || help.open || $('defeat').open
-  if ((hero || g?.hero.player) && app.keys.has(' ') && !modalOpen && !ended()) {
+  const modalOpen = !!document.querySelector('dialog[open]')
+  const activeElement = document.activeElement
+  const textEntry = activeElement instanceof Element &&
+    activeElement.matches('input, textarea, select, [contenteditable]')
+  const spaceFocus = !!(g && (hero || g.hero.player) && app.keys.has(' ') && !modalOpen && !ended())
+  if (spaceFocus && !drag && !app.minimapDrag && !app.stripDrag)
     view.focus(g.hero.a, g.hero.b)
-  } else if (!drag && !modalOpen) {
-    const mouse = pointer?.pointerType === 'mouse'
-    const dx =
-      app.arrows.has('ArrowRight') - app.arrows.has('ArrowLeft') || (mouse ? edge(pointer.clientX, view.w) : 0)
-    const dy =
-      app.arrows.has('ArrowDown') - app.arrows.has('ArrowUp') || (mouse ? edge(pointer.clientY, view.h) : 0)
-    if (dx || dy) view.move(view.a + dx * speed, view.b + dy * speed)
-  }
+  cursor?.frame(dt, {
+    blocked: modalOpen || textEntry,
+    focus: spaceFocus,
+    arrows: {
+      x: (app.arrows.has('ArrowRight') ? 1 : 0) - (app.arrows.has('ArrowLeft') ? 1 : 0),
+      y: (app.arrows.has('ArrowDown') ? 1 : 0) - (app.arrows.has('ArrowUp') ? 1 : 0),
+    },
+  })
+  const overWorld = !!pointer && (!cursor || cursor.overWorld())
   if (g) {
     const i =
-      pointer && !drag && !modalOpen && !ended()
+      pointer && overWorld && !drag && !modalOpen && !ended()
         ? view.tile(...view.world(pointer.clientX, pointer.clientY), g)
         : null
     const queueHover = app.keys.has('a') || app.keys.has('shift') || !!pointer?.shiftKey
@@ -325,7 +347,7 @@ function render(now) {
     // Throttle ambient animation while the overhead camera is still.
     const frame = [
       cached,
-      hero && pointer,
+      hero && pointer && overWorld,
       app.selected,
       app.enemyId,
       hero && app.grid,
@@ -355,7 +377,7 @@ function render(now) {
         app.type,
         app.selected,
         app.enemyId,
-        hero && pointer ? view.world(pointer.clientX, pointer.clientY) : null,
+        hero && pointer && overWorld ? view.world(pointer.clientX, pointer.clientY) : null,
       )
       journal.position()
       if (mini.width !== 480 || mini.height !== 240) {
@@ -372,7 +394,7 @@ function render(now) {
 }
 function updateMapHover() {
   const g = app.g, pointer = app.pointer
-  if (!g || !pointer || g.hero.type === 'ranger' || help.open || $('deploy').open || $('journal').open ||
+  if (!g || !pointer || (cursor && !cursor.overWorld()) || g.hero.type === 'ranger' || help.open || $('deploy').open || $('journal').open ||
       $('menu').open || $('lobby').open || $('profile').open || $('defeat').open || $('storyIntro').open ||
       view.overviewMix() < 1) {
     mapHover.hidden = true
@@ -410,6 +432,7 @@ function handleCatalog(data) {
 }
 function handleSession() {
   resetView()
+  cursor?.clearTransient('session')
   app.hero = centerOnJoin = false
   app.tool = null
 }
@@ -436,6 +459,8 @@ function handleSnapshot(snapshot) {
   if (snapshot.camp || previous?.camp || mine?.type === 'ranger' || previous?.hero.type === 'ranger') {
     if (!!previous?.camp !== !!snapshot.camp) resetView()
     app.g = snapshot
+    if (mine?.type === 'ranger') cursor?.release('ranger')
+    if (previous && previous.hero.type !== snapshot.hero.type) cursor?.clearTransient('role')
     notices.update()
     camp.update()
     overview?.update()
@@ -463,6 +488,8 @@ function handleSnapshot(snapshot) {
   }
   const changed = !!previous?.camp !== !!snapshot.camp || previous?.camp?.winner != null || !previous || previous.seed !== snapshot.seed || previous.mode !== snapshot.mode || previous.area !== snapshot.area || previous.world !== snapshot.world || previous.frontier !== snapshot.frontier ||
     previous.hero.player !== mine?.player || previous.hero.type !== snapshot.hero.type || (ended() && snapshot.phase === 'plan')
+  if (previous && (previous.hero.player !== mine?.player || previous.hero.type !== snapshot.hero.type))
+    cursor?.clearTransient('role')
   app.hero = !!mine && mine.type !== -1
   if (changed || (!previous?.hero.respawn && mine?.respawn)) {
     app.selected = []
@@ -556,6 +583,7 @@ function handleSnapshot(snapshot) {
 function handleError() {
   app.online = false
   app.keys.clear()
+  cursor?.clearTransient('disconnect')
   room?.offline()
   if (!app.g) return
   overview?.update()
@@ -615,7 +643,7 @@ const itemDrag = createItemDrag({ app, view, send: net.send, toast })
 const hud = createHud(app, { send: net.send, toast, help, draft, drafting, openDraft, togglePing, itemDrag, rangerSkill: slot => camp.castSkill(slot) })
 hud.setupSkillSlots()
 defeat = createDefeat(app, { send: net.send, openMenu })
-createInput(app, {
+cursor = createInput(app, {
   view,
   hitRuin: renderWorld.hitRuin,
   send: net.send,

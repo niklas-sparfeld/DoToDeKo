@@ -158,7 +158,7 @@ dialog { max-height: min(92dvh, calc(var(--app-height, 100dvh) - 12px)); }
   :root { --slot: 44px; }
   button, select, input { touch-action: manipulation; }
   input, select, textarea { font-size: 16px !important; }
-  #fullscreen { display: none !important; }
+  #fullscreen, #confineCursor { display: none !important; }
   :is(#tools, #towers, #actions, #itemActions, #weaponHud, #role, #ping, #chatOpen) kbd {
     display: none;
   }
@@ -422,4 +422,9 @@ dialog { max-height: min(92dvh, calc(var(--app-height, 100dvh) - 12px)); }
 }
 @media (max-width: 650px) {
   .wave > div { flex: 1 1 auto; min-width: 0; }
+}
+
+@media (hover: hover) and (pointer: fine) and (max-width: 900px),
+  (hover: hover) and (pointer: fine) and (max-height: 490px) {
+  :root { --edge: 10px; }
 }

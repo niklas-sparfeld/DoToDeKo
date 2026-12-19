@@ -40,13 +40,13 @@
   border: none;
   box-shadow: none;
 }
-.coach-skip:hover { text-decoration: underline }
+.coach-skip:hover, .coach-skip.cursor-hover { text-decoration: underline }
 .coach-card .coach-next {
   background: #f5d490;
   border: none;
   color: #192624;
 }
-.coach-card .coach-next:hover { background: #ffe6af }
+.coach-card .coach-next:hover, .coach-card .coach-next.cursor-hover { background: #ffe6af }
 
 #deploy::backdrop, #journal::backdrop {
   background: #080e1570;

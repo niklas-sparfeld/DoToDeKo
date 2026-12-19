@@ -92,6 +92,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     } catch {}
   }
   function lockKeyboard() {
+    if (app.g?.hero.type !== 'ranger') return
     if (!document.fullscreenElement || !navigator.keyboard?.lock) return
     try {
       Promise.resolve(navigator.keyboard.lock(lockedKeys)).catch(() => {})
@@ -102,9 +103,18 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
   }
   async function enterFullscreen() {
     if (!document.fullscreenElement) {
+      if (!document.documentElement.requestFullscreen) {
+        toast('Fullscreen is not supported in this browser')
+        updateFullscreenButton()
+        return
+      }
       try {
-        await document.documentElement.requestFullscreen?.()
-      } catch {}
+        await document.documentElement.requestFullscreen()
+      } catch {
+        toast('Fullscreen was blocked · Playing in the window')
+        updateFullscreenButton()
+        return
+      }
     }
     lockKeyboard()
     updateFullscreenButton()

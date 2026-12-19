@@ -27,6 +27,46 @@ canvas {
   inset: 0;
   cursor: crosshair;
 }
+body.cursor-confined,
+body.cursor-confined * {
+  cursor: none !important;
+}
+#softwareCursor {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 10000;
+  width: 24px;
+  height: 24px;
+  pointer-events: none;
+  will-change: transform;
+  filter: drop-shadow(0 1px 2px #000c);
+}
+#softwareCursor[hidden] {
+  display: none !important;
+}
+#softwareCursor svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+}
+#softwareCursor .pan {
+  display: none;
+  position: absolute;
+  color: #ffe28a;
+  font: bold 16px/1 system-ui;
+  text-shadow: 0 1px 2px #000, 0 0 5px #ffb84d;
+}
+#softwareCursor.pan-left .pan.left,
+#softwareCursor.pan-right .pan.right,
+#softwareCursor.pan-up .pan.up,
+#softwareCursor.pan-down .pan.down {
+  display: block;
+}
+#softwareCursor .pan.left { left: -13px; top: 3px; }
+#softwareCursor .pan.right { left: 25px; top: 3px; }
+#softwareCursor .pan.up { left: 5px; top: -15px; }
+#softwareCursor .pan.down { left: 5px; top: 23px; }
 .panel,
 dialog {
   background: linear-gradient(115deg, #344142, #1a262c 37%, #101920 80%, #29353b);
@@ -413,6 +453,7 @@ form button {
   display: none;
 }
 button:hover:enabled,
+button.cursor-hover:enabled,
 button:focus-visible {
   filter: brightness(1.25);
   border-color: #ffe699;

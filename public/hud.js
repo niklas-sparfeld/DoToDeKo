@@ -600,7 +600,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     $('selection').hidden = ranger || !placed
     $('actions').hidden = ranger || !placed || noBuild || (old && !mixedOld)
     $('objectives').hidden = !ranger
-    $('fullscreen').hidden = !ranger
+    $('fullscreen').hidden = false
+    $('confineCursor').hidden = ranger
     const ping = $('ping')
     if (!ranger) {
       ping.disabled = !online || ended()

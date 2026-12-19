@@ -35,8 +35,8 @@
   color: var(--gold);
 }
 #towerInfo em { display: none; color: #b4ed8c; font-style: normal }
-.commands:has(#upgrade:is(:hover, :focus-visible)) #towerInfo em { display: inline }
-.commands:has(#upgrade:is(:hover, :focus-visible)) #towerInfo .stat-chip b em { display: block }
+.commands:has(#upgrade:is(:hover, :focus-visible, .cursor-hover)) #towerInfo em { display: inline }
+.commands:has(#upgrade:is(:hover, :focus-visible, .cursor-hover)) #towerInfo .stat-chip b em { display: block }
 #towerInfo .stat-chip b { text-align: center }
 #upgradeHint { color: #ffc195 }
 @media (max-width: 900px), (max-height: 490px) {

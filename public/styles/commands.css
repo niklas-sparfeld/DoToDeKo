@@ -104,7 +104,8 @@ svg,
 #tools .skill-slot > button.learn[hidden] {
   display: none;
 }
-#tools .skill-slot > button.learn:hover:enabled {
+#tools .skill-slot > button.learn:hover:enabled,
+#tools .skill-slot > button.learn.cursor-hover:enabled {
   filter: brightness(1.15);
 }
 .skill-slot .cast.unlearned svg,
