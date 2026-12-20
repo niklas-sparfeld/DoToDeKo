@@ -1,4 +1,6 @@
-// Local browser profile. The server has no accounts; nickname lives in localStorage.
+// Local browser profile. The server has no accounts; nickname and skin live in localStorage.
+import { DEFAULT_SKIN, SKINS, normalizeSkin } from './skins.js'
+
 const KEY = 'bramblewatch.profile'
 const $ = (id) => document.getElementById(id)
 
@@ -7,17 +9,28 @@ function normalize(value) {
   const nickname = typeof value.nickname === 'string'
     ? value.nickname.trim().replace(/\s+/g, ' ').slice(0, 24)
     : ''
-  return nickname ? { nickname } : null
+  return nickname ? { nickname, skin: normalizeSkin(value.skin) } : null
 }
 
 export function createProfile() {
   const dialog = $('profile')
   const form = $('profileForm')
   const input = $('nickname')
+  const skinSelect = $('skin')
   const cancel = $('profileCancel')
   const title = $('profileTitle')
   let done = null
   const listeners = new Set()
+
+  if (skinSelect) {
+    skinSelect.replaceChildren()
+    for (const skin of SKINS) {
+      const option = document.createElement('option')
+      option.value = skin.id
+      option.textContent = skin.name + ' · ' + skin.hint
+      skinSelect.append(option)
+    }
+  }
 
   function current() {
     try {
@@ -31,6 +44,7 @@ export function createProfile() {
     const saved = current()
     title.textContent = saved ? 'Edit profile' : 'Choose your profile'
     input.value = saved?.nickname ?? ''
+    if (skinSelect) skinSelect.value = saved?.skin ?? DEFAULT_SKIN
     cancel.hidden = !optional
     done = onDone
     if (!dialog.open) dialog.showModal()
@@ -45,8 +59,9 @@ export function createProfile() {
       input.focus()
       return
     }
+    const skin = normalizeSkin(skinSelect?.value)
     try {
-      localStorage.setItem(KEY, JSON.stringify({ nickname }))
+      localStorage.setItem(KEY, JSON.stringify({ nickname, skin }))
     } catch {}
     for (const listener of listeners) listener()
     const callback = done
@@ -71,5 +86,6 @@ export function createProfile() {
     open,
     subscribe: listener => listeners.add(listener),
     nickname: () => current()?.nickname ?? '',
+    skin: () => current()?.skin ?? DEFAULT_SKIN,
   }
 }

@@ -1,5 +1,6 @@
 // Run lobby: list running and saved runs, create, rename, delete and join them.
 import { renderPlayerList } from './roster.js'
+import { skinName } from './skins.js'
 
 const $ = (id) => document.getElementById(id)
 const modeLabels = {
@@ -138,7 +139,9 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
     status.hidden = !message
   }
   function updateProfile() {
-    profileButton.textContent = 'Player: ' + (profile.nickname() || 'Unnamed') + ' · Change'
+    const skin = profile.skin?.() ? skinName(profile.skin()) : ''
+    profileButton.textContent = 'Player: ' + (profile.nickname() || 'Unnamed') +
+      (skin ? ' · ' + skin : '') + ' · Change'
   }
   function startPolling() {
     if (poll) return

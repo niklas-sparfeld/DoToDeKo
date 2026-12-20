@@ -19,6 +19,7 @@ import { worldNumber, killStatsFor } from './public/stats.js'
 import { isAct1, act1Battlefield, act1TeamUsage } from './public/act1.js'
 import { usesBuildingShares, buildingSlotUsage } from './public/building-slots.js'
 import { builderColor, builderName, isBuilderType } from './public/builders.js'
+import { DEFAULT_SKIN, normalizeSkin } from './public/skins.js'
 const envDelay = (name, fallback) => {
   const value = Number(process.env[name])
   return Number.isFinite(value) && value >= 0 ? value : fallback
@@ -309,6 +310,7 @@ function rosterFor(run) {
     return {
       seat,
       name: bot ? 'AI ' + seat : run.names.get(seat) ?? '',
+      skin: bot ? '' : run.skins?.get(seat) ?? '',
       bot,
       waiting: !online && !bot,
       ready: !run.active && !bot && online ? run.ready.has(seat) : undefined,
@@ -378,6 +380,7 @@ function writeState() {
         started: !!run.started,
         bots: [...run.bots.keys()],
         names: Object.fromEntries(run.names),
+        skins: Object.fromEntries(run.skins ?? []),
         game,
         checkpoint,
       })
@@ -449,6 +452,13 @@ function restoreRun(saved) {
       if (Number.isInteger(seat) && seat > 0 && nickname) names.set(seat, nickname)
     }
   }
+  const skins = new Map()
+  if (saved?.skins && typeof saved.skins === 'object' && !Array.isArray(saved.skins)) {
+    for (const [key, value] of Object.entries(saved.skins)) {
+      const seat = Number(key)
+      if (Number.isInteger(seat) && seat > 0 && typeof value === 'string') skins.set(seat, normalizeSkin(value))
+    }
+  }
   const createdBy = cleanNickname(saved?.createdBy)
   const lastPlayedBy = cleanNickname(saved?.lastPlayedBy)
   const started = typeof saved?.started === 'boolean'
@@ -462,6 +472,7 @@ function restoreRun(saved) {
     started,
     ready: new Set(),
     names,
+    skins,
     sessions: new Set(),
     idle: new Map(),
   }
@@ -869,6 +880,7 @@ const route = async (req, res) => {
         started: false,
         ready: new Set(),
         names: new Map(),
+        skins: new Map(),
         sessions: new Set(),
         idle: new Map(),
       }
@@ -942,8 +954,12 @@ const route = async (req, res) => {
     const nickname = cleanNickname(url.searchParams.get('name'))
     if (nickname) {
       run.names.set(seat, nickname)
+      run.skins.set(seat, normalizeSkin(url.searchParams.get('skin') || DEFAULT_SKIN))
       run.lastPlayedBy = nickname
-    } else run.names.delete(seat)
+    } else {
+      run.names.delete(seat)
+      run.skins.delete(seat)
+    }
     const session = { token, run, seat, res, needsFull: true, controlSeq: {} }
     connections.set(token, session)
     run.sessions.add(session)
@@ -1022,6 +1038,13 @@ const route = async (req, res) => {
         return reply(204, '')
       }
       if (kind === 'camera') return reply(204, '')
+      if (kind === 'skin') {
+        const skin = normalizeSkin(command.skin)
+        if (run.names.has(session.seat)) run.skins.set(session.seat, skin)
+        broadcast(run)
+        saveSoon()
+        return reply(204, '')
+      }
       if (kind === 'ready') {
         if (run.active) return reply(409, 'Run already started')
         if (command.ready === false) run.ready.delete(session.seat)

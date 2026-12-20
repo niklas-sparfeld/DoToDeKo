@@ -135,7 +135,7 @@ button.plain {
   font: bold 12px system-ui;
 }
 .create-run label[hidden] { display: none; }
-.create-run input, .create-run select, #profileForm input {
+.create-run input, .create-run select, #profileForm input, #profileForm select {
   width: 100%;
   padding: 9px 10px;
   color: #fff0cd;
@@ -145,7 +145,7 @@ button.plain {
   font: 15px system-ui;
   user-select: text;
 }
-.create-run select { cursor: pointer; }
+.create-run select, #profileForm select { cursor: pointer; }
 .create-run .check-field {
   grid-column: 1 / -1;
   display: flex;

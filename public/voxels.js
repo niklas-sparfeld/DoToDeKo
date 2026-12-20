@@ -1,4 +1,5 @@
 import { unit, gold, charcoal, wood, bone, slate, tileRed, beam, signs } from './voxel-models.js'
+import { SKIN_LOOKS } from './skins.js'
 export { unit, random, casting, vane, tower, gate } from './voxel-models.js'
 import * as T from './vendor/three.module.min.js'
 
@@ -235,30 +236,69 @@ export function itemModel(b, entry, glowColor = '#ffd46b') {
 }
 
 // Characters face local +Z. Limbs rotate independently around hip and shoulder pivots.
-export function body(b, color, style, ally) {
-  const guard = style === 'guard',
-    crown = style === 'crown'
-  const hair = guard ? '#894129' : style === 'mage' ? '#e5c494' : '#804329'
-  const skin = ally ? '#ecab75' : '#493535'
+export function body(b, color, style, ally, skinId = 'classic') {
+  const look = SKIN_LOOKS[skinId] ?? null
+  const santa = skinId === 'santa'
+  const guard = !look && style === 'guard'
+  const crown = (!look && style === 'crown') || skinId === 'royal'
+  const hair = look?.hair ?? (guard ? '#894129' : style === 'mage' ? '#e5c494' : '#804329')
+  const skin = look?.skin ?? (ally ? '#ecab75' : '#493535')
+  const coat = look?.coat ?? color
+  const trim = look?.trim ?? (ally ? bone : beam)
+  const leather = look?.leather ?? wood
+  const metal = look?.metal ?? gold
+  const dark = look?.darkLeather ?? charcoal
   // Tunic, linen collar, satchel strap and brass clasp.
-  b(0, 7, 0, 11, 11, 8, color)
-  b(0, 7, 0, 12, 1, 9, bone)
-  b(0, 9, 0, 12, 2, 9, beam)
-  b(0, 9, 5, 3, 2, 1, gold)
-  for (let i = 0; i < 4; i++) b(i * 2 - 3, 11 + i, 4, 2, 2, 1, wood)
-  b(0, 15, 0, 12, 2, 10, ally ? bone : beam)
-  b(0, 17, 0, 13, 11, 11, ally ? hair : color, 0.72)
+  b(0, 7, 0, 11, 11, 8, coat)
+  b(0, 7, 0, 12, 1, 9, trim)
+  b(0, 9, 0, 12, 2, 9, look ? (santa ? leather : trim) : beam)
+  b(0, 9, 5, 3, 2, 1, metal)
+  if (look) {
+    if (santa) {
+      b(0, 10, 0, 13, 3, 9, leather)
+      b(0, 10, 5, 4, 3, 1, metal)
+      b(0, 11, 6, 11, 6, 3, look.beard)
+      b(0, 9, 6, 7, 4, 2, trim)
+    } else for (let i = 0; i < 4; i++) b(0, 11 + i, 4, 2, 2, 1, metal)
+  } else for (let i = 0; i < 4; i++) b(i * 2 - 3, 11 + i, 4, 2, 2, 1, wood)
+  b(0, 15, 0, 12, 2, 10, trim)
+  b(0, 17, 0, 13, 11, 11, look ? look.hair : (ally ? hair : color), 0.72)
   b(0, 18, 5, 11, 7, 3, skin)
-  b(0, 19, 7, 2, 2, 2, ally ? '#cc7953' : slate)
+  b(0, 19, 7, 2, 2, 2, look ? (look.nose ?? '#cc7953') : (ally ? '#cc7953' : slate))
   for (const s of signs) {
-    b(s * 3, 21, 6.6, 2, 2, 1, ally ? charcoal : '#fff29d')
-    b(s * 3, 23, 6.6, 3, 1, 1, ally ? hair : beam)
-    b(s * 6, 18, 5, 2, 6, 3, ally ? hair : color)
-    b(s * 7, 14, 0, 5, 4, 10, guard ? '#aabaca' : color, 1.22)
-    b(s * 7, 14, 5, 4, 1, 1, gold)
-    if (crown) b(s * 6, 28, 5, 3, 6, 4, gold)
+    b(s * 3, 21, 6.6, 2, 2, 1, look ? look.eye : (ally ? charcoal : '#fff29d'))
+    b(s * 3, 23, 6.6, 3, 1, 1, look ? look.hair : (ally ? hair : beam))
+    b(s * 6, 18, 5, 2, 6, 3, look ? (santa ? trim : look.hair) : (ally ? hair : color))
+    b(s * 7, 14, 0, 5, 4, 10, look ? (skinId === 'royal' ? trim : coat) : (guard ? '#aabaca' : color), 1.22)
+    b(s * 7, 14, 5, 4, 1, 1, metal)
+    if (crown && !look) b(s * 6, 28, 5, 3, 6, 4, gold)
   }
-  if (crown) {
+  if (skinId === 'santa') {
+    b(0, 25, 0, 16, 2, 15, trim)
+    b(0, 27, 0, 14, 5, 13, look.hat)
+    b(0, 31, 0, 9, 4, 8, look.coatDark)
+    b(0, 34, 0, 4, 4, 4, trim)
+    b(0, 11, -9, 10, 12, 4, '#8b5a2b')
+    b(0, 21, -9, 3, 4, 4, trim)
+  } else if (skinId === 'royal') {
+    b(0, 25, 0, 15, 2, 14, trim)
+    b(0, 27, 0, 13, 4, 12, look.hat)
+    for (const s of signs) b(s * 5, 31, 4, 2, 4, 2, metal)
+    b(0, 30, 6, 3, 3, 2, '#c52c4a')
+  } else if (skinId === 'frost') {
+    b(0, 24, 0, 15, 2, 14, trim)
+    b(0, 26, 0, 13, 4, 12, look.hat)
+    for (const s of signs) {
+      b(s * 5, 30, 4, 2, 5, 2, trim)
+      b(s * 2.5, 30, 6, 2, 3, 2, look.hat)
+    }
+    b(0, 31, 6, 2, 3, 2, '#ffffff')
+  } else if (skinId === 'ember') {
+    b(0, 24, 0, 15, 2, 14, look.darkLeather)
+    b(0, 26, 0, 13, 4, 12, look.hat)
+    for (const s of signs) b(s * 6, 30, 4, 2, 4, 2, metal)
+    b(0, 31, 5, 6, 2, 2, trim)
+  } else if (crown) {
     b(0, 25, 0, 14, 6, 12, '#943638')
     b(0, 26, 0, 16, 3, 14, gold)
     b(0, 29, 6, 3, 7, 3, gold)
@@ -294,26 +334,43 @@ export function body(b, color, style, ally) {
     }
   }
   if (ally) {
-    b(0, 6, -5, 12, 13, 2, color, 0.68)
-    b(0, 6, -5, 12, 1, 3, gold)
-    b(0, 11, -6, 4, 4, 1, bone)
-    b(0, 10, -6, 2, 6, 1.2, bone)
+    b(0, 6, -5, 12, 13, 2, look ? look.coatDark : color, 0.68)
+    b(0, 6, -5, 12, 1, 3, metal)
+    b(0, 11, -6, 4, 4, 1, trim)
+    b(0, 10, -6, 2, 6, 1.2, trim)
   }
 }
-export function limb(b, color, style, side, arm) {
-  b(0, -6, 0, 4, 6, 5, arm ? color : charcoal)
-  b(0, -9, 1, 5, 4, 6, arm ? bone : wood)
-  b(0, -6, 0, 5, 2, 6, arm ? wood : beam)
+export function limb(b, color, style, side, arm, skinId = 'classic') {
+  const look = SKIN_LOOKS[skinId] ?? null
+  const santa = skinId === 'santa'
+  const coat = look?.coat ?? color
+  const trim = look?.trim ?? bone
+  const leather = look?.leather ?? wood
+  const metal = look?.metal ?? gold
+  const dark = look?.darkLeather ?? charcoal
+  b(0, -6, 0, 4, 6, 5, arm ? coat : (look ? dark : charcoal))
+  b(0, -9, 1, 5, 4, 6, arm ? trim : (look ? leather : wood))
+  b(0, -6, 0, 5, 2, 6, arm ? (look ? (santa ? trim : metal) : wood) : (look ? trim : beam))
   if (!arm) return
-  if (side === 1 && style === 'guard') {
+  if (side === 1 && style === 'guard' && !look) {
     b(0, -8, 6, 12, 15, 3, gold)
     b(0, -8, 8, 10, 13, 2, color)
     b(0, -5, 9, 2, 8, 1, bone)
     b(0, -3, 9, 6, 3, 1.2, bone)
   } else if (side === -1) {
-    if (style === 'mage') {
+    if (style === 'mage' && !look) {
       b(0, -14, 5, 2, 23, 2, wood)
       b(0, 8, 5, 5, 6, 5, gold)
+    } else if (look) {
+      if (santa) {
+        b(0, -7, 4, 8, 2, 3, metal)
+        b(0, -5, 4, 5, 8, 5, metal)
+        b(0, -11, 4, 3, 3, 3, trim)
+      } else {
+        b(0, -7, 4, 8, 2, 3, metal)
+        b(0, -5, 4, 4, 10, 3, look.hat)
+        if (skinId === 'royal') b(0, -10, 4, 3, 3, 3, trim)
+      }
     } else {
       b(0, -7, 4, 8, 2, 3, gold)
       b(0, -5, 4, 3, 12, 2, '#c7e9fa')

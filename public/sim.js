@@ -1,10 +1,10 @@
-import { attackRay, endpoints, muzzle } from './attack-ray.js'
+import { attackRay, aimPoint, endpoints, exposed, muzzle } from './attack-ray.js'
 import { pointOpen, slide, overlapsSite, reachablePoint } from './navigation.js'
 import {
-  rules, currentWave, waves, waveSize, waveScale, heroStats, heroSpeed, skill, enemy, item, towerStats, structure, range,
-  buffTotal, attackTiming,
+  rules, currentWave, waves, waveSize, waveScale, heroStats, heroSpeed, heroArmor, skill, enemy, item, towerStats,
+  structure, range, buffTotal, attackTiming,
 } from './config.js'
-import { characterDamage, impact, near, absorb, slowFactor } from './combat.js'
+import { characterDamage, impact, near, absorb, slowFactor, vulnFactor } from './combat.js'
 import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt, boardTiles, boardHeight, isGreatwood, greatwoodEntryTile } from './world.js'
 import { fightLane } from './lane.js'
 import { walkRoute, closestGround, clearPath, stepLength, refreshRaiderRoute, towerAt } from './pathing.js'
@@ -485,23 +485,25 @@ function walk(g) {
   }
 }
 
+function heroDown(g, h) {
+  clearOrders(h)
+  cancelTowerMove(g, h.player)
+  if (isBlueprintType(h.type)) clearBlueprintJobs(g, h.player)
+  if (isGreatwood(g)) {
+    if (h.type === 'ranger' && g.greatwood?.rifle)
+      recordDeath(g.greatwood.rifle.deaths ??= [], h, g.greatwood.rifle.time ?? g.tick)
+    greatwoodDeath(g, h)
+    return
+  }
+  h.respawn = rules.wave.respawn
+  if (h.type === 'ranger' && g.light)
+    recordDeath(g.light.deaths ??= [], h, g.light.time ?? g.tick)
+}
+
 function hitHero(g, h, u) {
   if (!h.active || h.respawn || !(h.hp > 0)) return
   h.hp = Math.max(0, h.hp - absorb(h, bite(u, h, heroStats(h))))
-  if (!h.hp) {
-    clearOrders(h)
-    cancelTowerMove(g, h.player)
-    if (isBlueprintType(h.type)) clearBlueprintJobs(g, h.player)
-    if (isGreatwood(g)) {
-      if (h.type === 'ranger' && g.greatwood?.rifle)
-        recordDeath(g.greatwood.rifle.deaths ??= [], h, g.greatwood.rifle.time ?? g.tick)
-      greatwoodDeath(g, h)
-      return
-    }
-    h.respawn = rules.wave.respawn
-    if (h.type === 'ranger' && g.light)
-      recordDeath(g.light.deaths ??= [], h, g.light.time ?? g.tick)
-  }
+  if (!h.hp) heroDown(g, h)
 }
 
 function hitTower(g, u, tower) {
@@ -672,6 +674,7 @@ function tickTimers(g) {
     if (h.shieldTicks > 0 && --h.shieldTicks <= 0) h.shield = h.shieldTicks = 0
     if (h.boostTicks > 0 && --h.boostTicks <= 0) h.boost = h.boostTicks = 0
     if (h.hasteTicks > 0 && --h.hasteTicks <= 0) h.haste = h.hasteTicks = 0
+    if (h.slowTicks > 0 && --h.slowTicks <= 0) h.slow = 0
   }
   tickItemCooldowns(g)
   for (const side of [g.units, g.allies])
@@ -954,6 +957,38 @@ function prepareNextWave(g, repeat = false) {
   for (const u of g.allies) clearStatus(u)
 }
 
+function segmentHit(px, py, from, to, radius) {
+  const dx = to.a - from.a, dy = to.b - from.b
+  const length = dx * dx + dy * dy
+  const t = length > 0 ? Math.max(0, Math.min(1, ((px - from.a) * dx + (py - from.b) * dy) / length)) : 0
+  return Math.hypot(px - (from.a + dx * t), py - (from.b + dy * t)) <= radius
+}
+
+function hurtHeroByTower(g, h, stats) {
+  if (!h.active || h.respawn || !(h.hp > 0)) return
+  const armor = heroArmor(h)
+  const raw = (stats.attack ?? 0) * (100 - armor) / 100 + (stats.magic ?? 0)
+  const dealt = Math.max(1, Math.round(raw * vulnFactor(h)))
+  h.hp = Math.max(0, h.hp - absorb(h, dealt))
+  if (stats.slow && stats.slowTicks) {
+    h.slow = Math.max(h.slow ?? 0, stats.slow)
+    h.slowTicks = Math.max(h.slowTicks ?? 0, stats.slowTicks)
+  }
+  if (!h.hp) heroDown(g, h)
+}
+
+// Friendly fire: tower shots still target enemies, but a friendly hero caught
+// on the firing line or in an Ember/Frost blast takes the same tower damage.
+function towerFriendlyFire(g, target, stats, ray) {
+  const origin = stats.radius ? aimPoint(g, target) : null
+  for (const h of g.party) {
+    if (!Number.isInteger(h.type) || h.type < 0 || !h.active || h.respawn || !(h.hp > 0)) continue
+    const caught = (stats.radius && exposed(g, origin, h, stats.radius)) ||
+      segmentHit(...position(h, g.width), ray.from, ray.end, 0.35)
+    if (caught) hurtHeroByTower(g, h, stats)
+  }
+}
+
 function fireTowers(g) {
   for (const t of g.towers) {
     if (isAct1(g) && !act1TowerActive(g, t)) continue
@@ -981,6 +1016,7 @@ function fireTowers(g) {
     if (!u) continue
     const stats = towerStats(t)
     impact(g, u, stats, g.width, { player: t.owner, source: 'tower' })
+    towerFriendlyFire(g, u, stats, ray)
     g.shots.push({
       i: t.i,
       tick: g.tick,

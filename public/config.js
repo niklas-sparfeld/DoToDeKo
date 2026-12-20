@@ -509,7 +509,8 @@ export function rankedSkill(base, rank) {
 }
 export function heroSpeed(h) {
   const base = heroStats(h).speed
-  return (h.hasteTicks ?? 0) > 0 ? base * (1 + (h.haste ?? 0) / 100) : base
+  const slowed = (h.slowTicks ?? 0) > 0 ? 1 - Math.min(95, h.slow ?? 0) / 100 : 1
+  return base * slowed * ((h.hasteTicks ?? 0) > 0 ? 1 + (h.haste ?? 0) / 100 : 1)
 }
 export function heroAttackDamage(h) {
   const stats = heroStats(h)

@@ -5,7 +5,7 @@ import { act, heroWorld, start } from './tests/helpers.mjs'
 import { attackRay, endpoints } from './public/attack-ray.js'
 import { controlChampion, spawnChampion } from './public/ai.js'
 import { station } from './public/units.js'
-import { rules, waveSize } from './public/config.js'
+import { rules, waveSize, heroStats, heroArmor, heroSpeed } from './public/config.js'
 import { impact } from './public/combat.js'
 import { cell } from './public/world.js'
 import { weaponEffects } from './public/effects.js'
@@ -50,6 +50,71 @@ test('Watchtower and Spire ignore themselves, skip blocked targets and hold fire
   const gun = { ...tower(8, 0), i: cell(8, 5, g.width) }
   g.towers.push(gun)
   assert.equal(attackRay(g, gun, { a: 12, b: 5 }).clear, false)
+})
+
+test('Watchtower and Spire shots hit friendly heroes in the firing line', () => {
+  for (const type of [0, 2]) {
+    const g = arena()
+    const hero = g.party[0]
+    const start = hero.hp
+    const stats = rules.towers[type].levels[0]
+    const damage = Math.max(1, Math.round(stats.attack * (100 - heroArmor(hero)) / 100 + stats.magic))
+    g.towers.push(tower(9, type))
+    target(g, 7).stun = 10
+    step(g)
+    assert.equal(hero.hp, start - damage, 'a friendly hero between the tower and its target is hit')
+    assert.ok(g.units[0].hp < 100, 'the enemy target still takes the shot')
+
+    const clear = arena()
+    const offLine = clear.party[0]
+    const before = offLine.hp
+    clear.towers.push(tower(9, type))
+    target(clear, 7, 12).stun = 10
+    step(clear)
+    assert.equal(offLine.hp, before, 'heroes away from the firing line are safe')
+  }
+})
+
+test('friendly tower fire respects shields and can down a hero', () => {
+  const g = arena()
+  const hero = g.party[0]
+  const start = hero.hp
+  hero.shield = 2
+  hero.shieldTicks = 20
+  g.towers.push(tower(9, 0))
+  target(g, 7).stun = 10
+  step(g)
+  assert.equal(hero.shield, 0)
+  assert.equal(hero.hp, start - 1, 'a 3-damage shot spends 2 on the shield and 1 on health')
+
+  const down = arena()
+  const victim = down.party[0]
+  victim.hp = 1
+  down.towers.push(tower(9, 0))
+  target(down, 7).stun = 10
+  step(down)
+  assert.equal(victim.hp, 0)
+  assert.ok(victim.respawn > 0, 'friendly fire starts the normal respawn countdown')
+})
+
+test('Ember and Frost blasts also hit exposed friendly heroes and chill them', () => {
+  for (const type of [1, 3]) {
+    const g = arena()
+    const hero = g.party[0]
+    const start = hero.hp, baseSpeed = heroSpeed(hero)
+    const stats = rules.towers[type].levels[0]
+    g.towers = [{ ...tower(11, type), ready: 0 }]
+    Object.assign(hero, { a: 9.8, b: 10.9, i: cell(9.8, 10.9, g.width), to: cell(9.8, 10.9, g.width) })
+    target(g, 9, 10).stun = 10
+    step(g)
+    const expected = Math.max(1, Math.round(stats.magic * (100 - (heroStats(hero).resist ?? 0)) / 100))
+    assert.equal(hero.hp, start - expected)
+    if (type === 3) {
+      assert.equal(hero.slow, stats.slow)
+      assert.ok(hero.slowTicks > 0)
+      assert.ok(heroSpeed(hero) < baseSpeed)
+    }
+  }
 })
 
 test('Ember and Frost splash require exposure even within the blast radius', () => {

@@ -30,6 +30,7 @@ import { pixels } from './camera.js'
 import { plannedBuilds, ghostBlocked } from './actions.js'
 import { pingColor, PING_TICKS } from './ping.js'
 import { isBuilderType } from './builders.js'
+import { skinForSeat } from './skins.js'
 
 const up = new T.Vector3(0, 1, 0)
 const lit = new T.MeshLambertMaterial({ vertexColors: true })
@@ -708,7 +709,8 @@ export function battlefield(canvas, { detailBudget } = {}) {
           : stats.resist
             ? 'swift'
             : 'plain'
-    const id = style + color + ally
+    const skinId = ally ? skinForSeat(g, u.player) : 'classic'
+    const id = style + color + ally + skinId
     const width = g.width
     const [a, b] = position(u, width)
     const depth = depthAtX(g, a)
@@ -732,7 +734,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
     const h = Math.max(u.z ?? floor, floor, Number.isFinite(support) ? support : floor)
     const base = h + step + Math.abs(swing) * 0.035 * scale
     put(
-      model(id, (p) => body(p, color, style, ally)),
+      model(id, (p) => body(p, color, style, ally, skinId)),
       lit,
       a,
       base,
@@ -745,7 +747,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
       for (const arm of [true, false]) {
         const offset = side * scale * (arm ? 7 / 32 : 0.09)
         const part = put(
-          model(id + side + arm, (p) => limb(p, color, style, side, arm)),
+          model(id + side + arm, (p) => limb(p, color, style, side, arm, skinId)),
           lit,
           a + Math.cos(angle) * offset,
           base + scale * (arm ? 0.52 : 0.28),
@@ -1029,10 +1031,10 @@ export function battlefield(canvas, { detailBudget } = {}) {
   function drawWorld(g, time, view, pov) {
     lightWorks(g, time)
     drawGroundItems(g, time)
-    if (flagBattle(g)) drawRifles([...g.party, ...g.units], g.light, pov)
+    if (flagBattle(g)) drawRifles([...g.party, ...g.units], g.light, pov, g)
     const enemies = isGreatwood(g) ? g.units.filter(u => isVisible(g, u.i)) : g.units
     if (isGreatwood(g)) {
-      drawRifles([...g.party, ...enemies], g.greatwood.rifle, pov)
+      drawRifles([...g.party, ...enemies], g.greatwood.rifle, pov, g)
       for (const site of g.greatwood.rings) {
         if (isHidden(g, site.b * g.width + site.a)) continue
         const color = paint(site.progress === capture ? '#4bfed3' : site.progress === -capture ? '#ff5645' : '#ffd778')

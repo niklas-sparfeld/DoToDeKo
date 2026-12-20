@@ -277,7 +277,7 @@
       Defend the Ravine from the ridges for four waves, then build a maze in Mosswood Pass and defend the Old Foundry. Copy plans in each to unlock upgrades.
       On the Sunken Road, escort teal creeps past the red towers. Break the towers in order, then destroy
       the red nexus to advance. Enemy deaths there grant shared gold; each siege pays full bounty up to a budget, then extra bounty is scaled down.
-      Builders can use two gold pads and repair damaged friendly structures for 5 gold with right-click or Repair then click.
+      Builders can use two gold pads and repair damaged friendly structures for 5 gold with right-click or Repair then click. Tower shots can hit friendly heroes in the firing line, and Ember and Frost blasts also damage and chill exposed friendly heroes in range.
       After the siege, deploy as a Rifleman at Timberwatch; the flag battle starts when the first Rifleman deploys. Your AK-47 is a 30-round automatic rifle: hold left click to fire at 600 rounds per minute, press R to reload (2.5 seconds), and let go to let recoil settle. The crosshair widens with movement and recoil: running is inaccurate, Shift slow walking is steadier, and holding C to crouch steadies both stance and recoil while lowering your eye line. Shots striking the head deal 2.5× damage, the body normal damage, and the legs 0.7×. Move with WASD, jump onto buildings with Space, and aim with the mouse or arrows. Press Q to plant a Trip Mine (20 damage and a two-tile push; two charges, 12-second recharge) and E to throw a Watch Grenade in the direction of the crosshair (it bounces off cover and the ground, then explodes after 2 seconds for 50 damage in a 3.2-tile burst; 18-second cooldown). Both also affect road and lane creeps in The last light. Deploying captures the mouse automatically; click the battlefield to recapture it after Escape releases it. Fullscreen is optional and enables keyboard lock where supported. Press H to return to deployment. Both teams start with 300 tickets. Each flag your team holds and is not contested drains 1 enemy ticket per second, and each death costs 1 ticket. Empty the enemy pool to win; if both run out together, the side holding more flags wins, with ties decided by the next flag lead. Only Riflemen capture flags here, at the timber yard and at the ferry. Press T to start a wave or siege in first person. Respawn in two seconds. The minimap shows teammates, enemies spotted by your team, recent deaths (×) and lost contact (?) at an enemy's last known position.
       Pan across the world and right-click anywhere to walk there. The minimap shows your whole current world; click or drag it to look around, scroll to zoom, middle-drag to rotate and tilt, or double-click to reset. Scroll out past the whole world to zoom into the voxel overview of the journey and scroll back in to return. Drag the strip above
       the minimap to look across the journey. The teal dot marks your position. Heroes hold Space to follow.
@@ -418,6 +418,7 @@
       <button id="replayGuide">Guided tips<small>Reset the first-five-lands hints and highlights.</small></button>
       <button id="openKeybindings" hidden>Keybindings<small>Rebind builder, hero, camera and interface shortcuts.</small></button>
       <button id="openSettings" hidden>Settings<small>Adjust camera panning, cursor speed and control preferences.</small></button>
+      <button id="openProfile">Player profile<small>Change nickname and your character skin.</small></button>
       <button id="pauseGame">Pause<small>Freeze the countdown and combat for everyone.</small></button>
       <button id="returnPatrol" hidden>Return to Camp<small>Save the patrol for the whole party and resume it later.</small></button>
       <button id="restart">Restart run<small>Start this run over for everyone.</small></button>
@@ -556,6 +557,7 @@
     <p class="dialog-note">Stored only in this browser for now.</p>
     <form id="profileForm">
       <label>Nickname<input id="nickname" maxlength="24" autocomplete="nickname" required></label>
+      <label>Skin<select id="skin"></select></label>
       <div class="profile-actions">
         <button id="profileCancel" type="button" class="plain" hidden>Cancel</button>
         <button type="submit">Save</button>

@@ -43,6 +43,7 @@ export function clearStatus(u) {
 
 export function clearBuffs(h) {
   h.shield = h.shieldTicks = h.boost = h.boostTicks = h.haste = h.hasteTicks = 0
+  h.slow = h.slowTicks = 0
 }
 
 function spawnSites(end, width) {

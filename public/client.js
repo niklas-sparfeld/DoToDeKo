@@ -31,6 +31,7 @@ import { createSelection, reconcileSelection, workerSelection, noneSelection, to
 import { BLUEPRINT, WORKER, isBlueprintType, isBuilderType } from './builders.js'
 import { createBlueprintLocalState, resetBlueprintLocal } from './blueprint.js'
 import { blueprintPreviewFor, extendStroke } from './blueprint-ui.js'
+import { skinName } from './skins.js'
 
 const assets = new URL(import.meta.url).searchParams.get('v')
 const $ = (id) => document.getElementById(id)
@@ -303,7 +304,20 @@ function openMenu() {
   const overhead = app.g.hero.type !== 'ranger'
   $('openKeybindings').hidden = !overhead
   $('openSettings').hidden = !overhead
+  $('openProfile').hidden = false
   if (!$('menu').open) $('menu').showModal()
+}
+function openProfile() {
+  if (!app.g) return
+  app.keys.clear()
+  $('menu').close()
+  profile.open({
+    optional: true,
+    onDone: () => {
+      net.send('skin', null, { skin: profile.skin() })
+      toast('Skin · ' + skinName(profile.skin()))
+    },
+  })
 }
 function openKeybindings() {
   if (!app.g || app.g.hero.type === 'ranger' || !cursor) return
@@ -335,6 +349,7 @@ function bindSettingSlider(id, outputId, apply, label) {
 $('menuButton').onclick = openMenu
 $('openKeybindings').onclick = openKeybindings
 $('openSettings').onclick = openSettings
+$('openProfile').onclick = openProfile
 $('keybindings').addEventListener('close', () => cursor?.cancelBindingCapture?.())
 $('settings').addEventListener('close', () => {
   const active = document.activeElement
@@ -864,7 +879,7 @@ const net = createNet(app, {
   onReplaced: () => leaveToLobby('This seat is now active in another tab.'),
   onError: handleError,
   toast,
-}, assets, () => profile.nickname())
+}, assets, () => profile.nickname(), () => profile.skin())
 const intro = createIntro({ version: assets })
 function playJourneyIntro(mode, onClose = null) {
   if (mode !== 'journey' || intro.isOpen() || intro.seen()) return false

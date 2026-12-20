@@ -613,16 +613,20 @@ test('matched-board fresh and Camp fixtures spawn the same HP under locked wave 
     planningTicks: 300, maxTicks: 60000,
   })
   // Per-player building shares cap the single builder at 7 of 20 slots, so
-  // this mixed 3-seat party no longer clears every wave. Both fixtures still
-  // share the same locked wave scaling and spawn health.
-  assert.equal(camp.failure.wave, fresh.failure.wave)
+  // this mixed 3-seat party no longer clears every wave. Friendly fire can
+  // shift when each fixture falls, but both still share the same locked wave
+  // scaling and spawn health for every wave both reached.
+  const commonWave = Math.min(camp.failure?.wave ?? Infinity, fresh.failure?.wave ?? Infinity)
   assert.deepEqual(
-    fresh.waveScaling.map(w => ({ wave: w.wave, world: w.worldScaling, scale: w.waveScale })),
-    camp.waveScaling.map(w => ({ wave: w.wave, world: w.worldScaling, scale: w.waveScale })),
+    fresh.waveScaling.filter(w => w.wave <= commonWave)
+      .map(w => ({ wave: w.wave, world: w.worldScaling, scale: w.waveScale })),
+    camp.waveScaling.filter(w => w.wave <= commonWave)
+      .map(w => ({ wave: w.wave, world: w.worldScaling, scale: w.waveScale })),
   )
   const sig = run => {
     const out = {}
     for (const spawn of run.spawns) {
+      if (spawn.wave > commonWave) continue
       const key = `${spawn.wave}:${spawn.unitType}:${spawn.maxHp}`
       out[key] = (out[key] ?? 0) + 1
     }

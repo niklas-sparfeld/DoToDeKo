@@ -2,7 +2,7 @@
 const RUN_KEY = 'bramblewatch.run'
 const seatKey = (runId) => 'bramblewatch.seat.' + runId
 
-export function createNet(app, handlers, version, nickname = () => '') {
+export function createNet(app, handlers, version, nickname = () => '', skin = () => '') {
   let events, token, currentRun = null, checking = false, latest = null
   function savedSeat(runId) {
     try {
@@ -107,6 +107,8 @@ export function createNet(app, handlers, version, nickname = () => '') {
     if (version) query.set('v', version)
     const name = nickname()
     if (name) query.set('name', name)
+    const playerSkin = skin()
+    if (playerSkin) query.set('skin', playerSkin)
     const source = new EventSource('/events?' + query.toString())
     events = source
     bind(source)
