@@ -606,12 +606,12 @@ test('matched-board fresh and Camp fixtures spawn the same HP under locked wave 
   ]
   const camp = runGreatwoodMatch({
     seed: 1, mode: 'live', fixture: 'camp', roster, strategy: 'mixed',
-    planningTicks: 300, maxTicks: 30000,
+    planningTicks: 300, maxTicks: 60000,
   })
   assert.equal(camp.outcome, 'win')
   const fresh = runGreatwoodMatch({
     seed: camp.boardSeed, mode: 'live', fixture: 'fresh', roster, strategy: 'mixed',
-    planningTicks: 300, maxTicks: 30000,
+    planningTicks: 300, maxTicks: 60000,
   })
   assert.equal(fresh.outcome, 'win')
   assert.deepEqual(

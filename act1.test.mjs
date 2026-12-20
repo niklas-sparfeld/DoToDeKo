@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { validate } from './catalog.mjs'
-import { configure, rules, waveSize, heroStats } from './public/config.js'
+import { configure, rules, waveSize, waves, heroStats } from './public/config.js'
 import { fresh, act, step, preview, snapshotState, restoreState, START, W, x, y } from './public/game.js'
 import { onward, buildingCap, partyBuildingCap, builtBuilds, checkpoints } from './public/state.js'
 import { act1TeamUsage, act1OldTower, act1Battlefield } from './public/act1.js'
@@ -453,7 +453,8 @@ test('shutter changes and repeated boss phases preserve the current purse', () =
   const boss = reach(10, 7)
   boss.gold = 37
   boss.phase = 'play'
-  boss.wave = 0
+  const pinWave = waves(boss).length - 3
+  boss.wave = pinWave
   boss.waveStart = 5
   boss.tick = 10
   boss.spawned = waveSize(boss)
@@ -463,7 +464,7 @@ test('shutter changes and repeated boss phases preserve the current purse', () =
   boss.light.repeat = true
   step(boss)
   assert.equal(boss.phase, 'plan')
-  assert.equal(boss.wave, 0)
+  assert.equal(boss.wave, pinWave)
   assert.equal(boss.gold, 37)
   assert.equal(act1Battlefield(boss), true)
 })
@@ -481,7 +482,7 @@ test('gates close the treasury before the checkpoint and camp opens Rime Cut onc
   g.light.pins = [0, 0, 0]
   g.light.resolved = true
   g.light.repeat = false
-  g.wave = 2
+  g.wave = waves(g).length - 1
   g.phase = 'play'
   g.waveStart = 5
   g.tick = 10

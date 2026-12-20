@@ -255,7 +255,7 @@ function validGreatwoodState(state) {
     if (!Array.isArray(ring.inside) || ring.inside.length !== 2 ||
         !ring.inside.every(v => Number.isFinite(v) && v >= 0)) return false
   }
-  if (!Array.isArray(gw.waves) || gw.waves.length !== 4) return false
+  if (!Array.isArray(gw.waves) || gw.waves.length < 1 || gw.waves.length > 16) return false
   if (!Array.isArray(gw.schedule) || !gw.schedule.every(s => isRecord(s) &&
       Number.isFinite(s.at) && typeof s.type === 'string' && ['north', 'centre', 'south'].includes(s.band) &&
       (s.role === 'column' || s.role === 'bearer'))) return false

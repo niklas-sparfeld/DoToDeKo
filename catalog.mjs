@@ -142,7 +142,7 @@ export function validate(config) {
       if (v.version !== 1) return false
       if (!int(v.gold) || !positive(v.slots) || !positive(v.respawn)) return false
       if (!positive(v.deathDelay) || !positive(v.deathTimeDivisor)) return false
-      if (!list(v.waves, 4) || v.waves.length !== 4) return false
+      if (!list(v.waves, 16) || v.waves.length !== 16) return false
       for (const wave of v.waves) {
         if (!record(wave)) return false
         if (Object.keys(wave).some(key => !['name', 'interval', 'growth', 'minionScale', 'groups'].includes(key))) return false

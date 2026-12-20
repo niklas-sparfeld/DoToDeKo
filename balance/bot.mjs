@@ -9,7 +9,7 @@ import { act, towerTotals } from '../public/actions.js'
 import { buildingCap, builtBuilds, buildTime } from '../public/state.js'
 import { isAct1, act1TowerActive, act1HasSlot, act1LocalTowers, act1TeamUsage } from '../public/act1.js'
 import { availableCharacters, pending, ruinTile, towerLimit, levelLimit } from '../public/expedition.js'
-import { lightReady, siteApproach, waveStep } from '../public/light.js'
+import { lightReady, siteApproach, waveStep, activeLightSite } from '../public/light.js'
 import { walkRoute, routeFor, closestGround } from '../public/pathing.js'
 import { isGreatwood } from '../public/greatwood-map.js'
 import { isVisible, isExplored } from '../public/explore.js'
@@ -2060,7 +2060,7 @@ function lightHeroAct(g, seat, h, policy) {
     return true
   }
   if (depth === 9 || depth === 10) {
-    const site = g.light.sites[waveStep(g)]
+    const site = activeLightSite(g)
     const pin = depth === 10 ? g.units.find((u) => u.hp > 0 && u.task === 'pin') : null
     if (pin) {
       const range = heroStats(h).range
@@ -2094,6 +2094,7 @@ function lightHeroAct(g, seat, h, policy) {
       }
       return true
     }
+    if (!site) return false
     const point = site && siteApproach(g, walkRoute(g), site)
     const offset = point ? distance(h.a, h.b, point[0], point[1]) : Infinity
     const target = heroTarget(g, h, policy)
@@ -2381,7 +2382,7 @@ function roleForWorld(g, policy, forced, bot, h, seat) {
 function lightStation(g) {
   if (!g.light) return null
   if (g.depth === 6) return g.light.sites[0] ?? null
-  if (g.depth === 9 || g.depth === 10) return g.light.sites[waveStep(g)] ?? null
+  if (g.depth === 9 || g.depth === 10) return activeLightSite(g)
   return null
 }
 

@@ -1,5 +1,5 @@
 import { raycast } from './public/voxel-world.js'
-import { siteApproach } from './public/light.js'
+import { siteApproach, pinPhase } from './public/light.js'
 import { stepRifles } from './public/camp.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -13,7 +13,7 @@ import {
 import { station } from './public/units.js'
 import { walkRoute, routeFor } from './public/pathing.js'
 import { towerLimit, chapter } from './public/expedition.js'
-import { heroStats, rules, structure, waveSize, waveScale } from './public/config.js'
+import { heroStats, rules, structure, waveSize, waveScale, waves } from './public/config.js'
 import { impact, characterDamage } from './public/combat.js'
 import { surface, visible, deathMemory } from './public/camp-map.js'
 
@@ -251,14 +251,14 @@ test('a forward defence can relight all three fires with starting funds and earn
   command(g,'deploy',{type:-1})
   for (const [a,b,type] of [[3,11,3],[4,12,1],[5,12,1],[3,13,0]])
     command(g,'build',{i:cell(a,b,g.width),type,queue:true})
-  for (let wave = 0; wave < 3; wave++) {
+  for (let wave = 0; wave < waves(g).length; wave++) {
     tick(g,100)
-    if (wave) command(g,'upgrade',{i:cell(wave+3,12,g.width)})
+    for (const t of g.towers) act(g, { kind: 'upgrade', i: t.i }, undefined, 1)
     command(g,'start')
     for (let n=0; n<600 && g.phase === 'play'; n++) step(g)
     assert.equal(g.hp,5)
     assert.equal(g.phase,'plan')
-    assert.equal(g.wave,(wave+1)%3)
+    assert.equal(g.wave,(wave+1)%waves(g).length)
     assert.ok(!g.light.open)
   }
   assert.equal(g.frontier,10)
@@ -290,16 +290,20 @@ test('the crank saves two slips per shutter, even across a reload', () => {
 })
 
 function bell(g) {
-  stand(g,g.light.sites[g.wave].a,5)
+  const pin = pinPhase(g)
+  const site = g.light.sites[pin]
+  stand(g,site.a,5)
   command(g,'start')
   for (let n = 0; n < 60; n++) { step(g); g.units = [] }
-  assert.ok(g.light.sites[g.wave].powered)
+  assert.ok(site.powered)
   g.spawned = waveSize(g)
   g.tick = g.waveStart + 399
   tick(g,2)
 }
 test('a contested bell misses, dents persist and the return survives rejoining', () => {
   let g = reach(10)
+  const firstPin = waves(g).length - 3
+  g.wave = firstPin
   command(g,'deploy',{type:0})
   stand(g,23,5)
   tick(g,60)
@@ -310,7 +314,7 @@ test('a contested bell misses, dents persist and the return survives rejoining',
   g.units.push({...station(cell(23,5,g.width),g.width), task:'bearer', goal:'A', type:'guard', hp:10})
   step(g)
   assert.equal(g.hp,4)
-  assert.equal(g.wave,0)
+  assert.equal(g.wave,firstPin)
   bell(g)
   command(g,'attack',{id:g.units[0].id})
   for (let n = 0; n < 10 && g.light.pins[0] === 3; n++) step(g)
@@ -356,6 +360,7 @@ test('the boss entry restores three hearts and the fresh local purse', () => {
 test('each hero can clear all three pins with a rear defence and concede the winch', () => {
   for (const type of [0,1,2]) {
     const g = reach(10)
+    g.wave = waves(g).length - 3
     command(g,'deploy',{type:-1})
     for (const [a,b,t] of [[22,8,3],[23,8,1],[26,8,0],[27,12,0]]) {
       command(g,'build',{i:cell(a,b,g.width),type:t})
@@ -407,6 +412,7 @@ test('only Riflemen capture flags and a matching red presence suspends the flag'
 test('rings and hearths only capture while a wave is active', () => {
   for (const [depth, type] of [[7, 'ranger'], [8, 'ranger'], [10, 0]]) {
     const g = reach(depth)
+    if (depth === 10) g.wave = waves(g).length - 3
     command(g, 'deploy', { type })
     const site = g.light.sites[0]
     stand(g, site.a, site.b)

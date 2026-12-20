@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh } from './public/game.js'
+import { waves } from './public/config.js'
 import { reach } from './tests/journey.mjs'
 import { objectiveFor, objectiveHudFor, objectives } from './public/objectives.js'
 
@@ -118,8 +119,8 @@ test('Last Light goals follow winches, barricades, the ferry, the crank and the 
   const rime = reach(6)
   let view = objectiveFor(rime)
   assert.equal(view.title, 'Hold the winch')
-  assert.equal(view.status, 'Wave 1 of 4')
-  assert.equal(view.meter.max, 4)
+  assert.equal(view.status, 'Wave 1 of 8')
+  assert.equal(view.meter.max, 8)
 
   const yard = reach(7)
   Object.assign(yard.light.sites[0], { powered: true, progress: 60 })
@@ -153,7 +154,7 @@ test('Last Light goals follow winches, barricades, the ferry, the crank and the 
   const lamp = reach(9)
   view = objectiveFor(lamp)
   assert.equal(view.title, 'Relight the Lamp House')
-  assert.equal(view.status, 'Shutter 1 of 3')
+  assert.equal(view.status, 'Wave 1 of 8 · Shutter 1 of 3')
   assert.equal(view.meter.max, 5)
   lamp.wave = 1
   lamp.phase = 'play'
@@ -167,7 +168,7 @@ test('Last Light goals follow winches, barricades, the ferry, the crank and the 
   assert.deepEqual(hud.meter, {label:'Runners stopped',value:3,max:6})
 
   const blind = reach(10)
-  blind.wave = 1
+  blind.wave = waves(blind).length - 2
   blind.light.pins = [0, 1, 3]
   view = objectiveFor(blind)
   assert.equal(view.title, 'Break the Snuffer’s hitch')
@@ -262,10 +263,10 @@ test('HUD checklist uses flag, barricade, pin and lane tasks', () => {
     ['Raise barricade B', 'active', '50%'],
     ['Raise barricade C', 'danger', '50%'],
   ])
-  assert.deepEqual(hud.meter, { label: 'Waves cleared', value: 0, max: 4 })
+  assert.deepEqual(hud.meter, { label: 'Waves cleared', value: 0, max: 8 })
 
   const blind = reach(10)
-  blind.wave = 1
+  blind.wave = waves(blind).length - 2
   blind.light.pins = [0, 1, 3]
   hud = objectiveHudFor(blind)
   assert.deepEqual(hud.items.map(i => [i.label, i.state, i.note]), [

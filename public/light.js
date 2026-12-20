@@ -19,6 +19,36 @@ export const waveStep = g => {
   const total = Math.max(1, waves(g).length)
   return Math.max(0, Math.floor(Number(g.wave) || 0)) % total
 }
+const LAMP_SHUTTERS = 3
+// Eight Lamp House waves cycle the three physical shutters; the last wave
+// finishes at the far shutter. Three-wave saves and older fixtures keep 0,1,2.
+export function lampShutterForWave(wave, total = LAMP_SHUTTERS) {
+  const w = Math.max(0, Math.floor(Number(wave) || 0))
+  if (total > LAMP_SHUTTERS && w === total - 1) return LAMP_SHUTTERS - 1
+  if (total > LAMP_SHUTTERS + 2 && w === total - 2) return LAMP_SHUTTERS - 2
+  return w % LAMP_SHUTTERS
+}
+export const lampShutter = (g, wave = waveStep(g)) =>
+  lampShutterForWave(wave, Math.max(1, waves(g).length))
+// The Snuffer's three pin rounds are the last three waves of The Blind End.
+export function pinPhase(g, wave = waveStep(g)) {
+  const total = Math.max(1, waves(g).length)
+  const w = Math.max(0, Math.floor(Number(wave) || 0))
+  const start = Math.max(0, total - 3)
+  return w >= start && w < total ? w - start : -1
+}
+export function activeLightSite(g) {
+  if (!g?.light) return null
+  if (g.depth === 9) return g.light.sites[lampShutter(g)] ?? null
+  if (g.depth === 10) {
+    const pin = pinPhase(g)
+    return pin >= 0 ? g.light.sites[pin] ?? null : null
+  }
+  return null
+}
+export function rimeBank(wave) {
+  return wave >= 3 && wave % 2 ? 15 : 5
+}
 const site = (name, a, b) => ({ name, a, b })
 const ring = (name, a, b) => ({ ...site(name, a, b), progress: 0, powered: false })
 export { hearths }
@@ -97,11 +127,11 @@ export function captureLight(g) {
   if (isGreatwood(g)) return
   const l = g.light
   if (g.gates) return
-  const w = waveStep(g)
-  if (g.depth === 9) l.lighter = Math.max(hearths[w], l.lighter - 0.1)
+  const active = activeLightSite(g)
+  if (g.depth === 9) l.lighter = Math.max(hearths[lampShutter(g)], l.lighter - 0.1)
   if (g.phase === 'play') {
     for (const s of l.sites) {
-      if (s.progress == null || l.pins && s !== l.sites[w]) continue
+      if (s.progress == null || l.pins && s !== active) continue
       const inside = u => u.hp > 0 && Math.hypot(u.a - s.a, u.b - s.b) <= radius
       const red = g.units.filter(u => u.task === 'bearer' && inside(u)).length
       const teal = g.party.filter(h => h.active && !h.respawn && (!flagBattle(g) || h.type === 'ranger') && inside(h)).length
@@ -137,7 +167,7 @@ export function syncYardRoute(g, quiet = false) {
 export function lightReady(g) {
   if (isGreatwood(g)) return
   if (g.gates) return 'The chains have fallen'
-  if (g.depth === 9 && g.light.lighter > hearths[waveStep(g)]) return 'Wait for the lamplighter'
+  if (g.depth === 9 && g.light.lighter > hearths[lampShutter(g)]) return 'Wait for the lamplighter'
 }
 
 export function startLight(g) {
@@ -187,13 +217,16 @@ function patrol(g, task, target, a, b) {
 export function movePatrols(g, travel) {
   const l = g.light, t = g.tick - g.waveStart, w = waveStep(g)
   if (g.depth === 6 && g.wave && [0, 16, 32].includes(t))
-    patrol(g, t ? 'escort' : 'officer', l.sites[0], 1, w === 3 ? 15 : 5)
+    patrol(g, t ? 'escort' : 'officer', l.sites[0], 1, rimeBank(w))
   if (g.depth === 7 && t === 160) {
     const target = l.sites.find(s => s.name === l.target) ?? yardTarget(l)
     if (target) patrol(g, 'bearer', target, 0, 10)
   }
-  if (g.depth === 10 && !t && g.wave) patrol(g, 'bearer', l.sites[w], 1, 5)
-  if (g.depth === 10 && w === 2 && t === 200) patrol(g, 'officer', l.sites[3], 17, 8)
+  if (g.depth === 10) {
+    const pin = pinPhase(g)
+    if (pin > 0 && !t) patrol(g, 'bearer', l.sites[pin], 1, 5)
+    if (pin === 2 && t === 200) patrol(g, 'officer', l.sites[3], 17, 8)
+  }
   if (g.depth === 8) {
     const interval = rules.wave.lane.interval
     if (t >= 3 * interval - 100 && (t + 100 - interval) % (2 * interval) === 0)
@@ -239,9 +272,10 @@ export function movePatrols(g, travel) {
   g.units = g.units.filter(u => !u.leave)
 }
 
-export const shutterGoal = wave => 5 + wave
+export const shutterGoal = shutter => 5 + shutter
 export function crankHeld(g) {
-  const s = g.light.sites[waveStep(g)]
+  const s = activeLightSite(g)
+  if (!s) return false
   return g.party.some(h => h.active && !h.respawn && !isBuilderType(h.type) && Math.hypot(h.a - s.a, h.b - s.b) <= radius)
 }
 
@@ -256,14 +290,15 @@ export function resolveLight(g) {
     // Older mid-wave saves used a timed lift. Keep any already-open shutter.
     l.slips ??= 0
     l.braced ??= 0
+    const shutter = lampShutter(g)
     const held = crankHeld(g)
     g.units = g.units.filter(u => {
-      if (position(u, g.width)[0] < hearths[w]) return true
+      if (position(u, g.width)[0] < hearths[shutter]) return true
       if (held && l.braced < 2) l.braced++
       else l.slips++
       return false
     })
-    const goal = shutterGoal(w)
+    const goal = shutterGoal(shutter)
     l.lift = Math.min(goal, g.spawned - g.units.length - l.slips)
     if (l.lift === goal) l.open = true
     if (!l.open && g.spawned === waveSize(g) && !g.units.length) {
@@ -273,15 +308,17 @@ export function resolveLight(g) {
     }
     return
   }
+  const pin = g.depth === 10 ? pinPhase(g) : -1
+  if (g.depth === 10 && pin < 0) return
   if (!l.pins || l.resolved || t < 400) return
-  if (t === 400 && l.sites[w].powered) {
+  if (t === 400 && l.sites[pin].powered) {
     l.clamp = g.tick + 200
-    g.units.push({ ...station(cell(hearths[w], 6, g.width), g.width), task: 'pin',
-      type: 'guard', id: ++g.serial, max: 3, hp: l.pins[w], unpaid: true })
+    g.units.push({ ...station(cell(hearths[pin], 6, g.width), g.width), task: 'pin',
+      type: 'guard', id: ++g.serial, max: 3, hp: l.pins[pin], unpaid: true })
   }
-  if (g.tick < l.clamp && l.pins[w]) return
+  if (g.tick < l.clamp && l.pins[pin]) return
   l.resolved = true
-  l.repeat = !!l.pins[w]
+  l.repeat = !!l.pins[pin]
   if (l.repeat) { g.hp = Math.max(0, g.hp - 1); l.notice = 'Pin held · −1 heart' }
   g.units = g.units.filter(u => !u.task)
 }

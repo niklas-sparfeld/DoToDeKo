@@ -1,4 +1,4 @@
-import { shutterGoal, winchTicks, waveStep } from './light.js'
+import { shutterGoal, winchTicks, waveStep, lampShutter, pinPhase } from './light.js'
 import { rules, waves, currentWave } from './config.js'
 import { capture, contested, flagOwner, controlledFlags, ticketStart, deathTicket } from './camp-map.js'
 import { isGreatwood, greatwoodMaskBit } from './greatwood-map.js'
@@ -170,18 +170,22 @@ function lightObjective(g) {
   }
   if (l.pins) {
     const pins = Array.isArray(l.pins) ? l.pins : [3, 3, 3]
-    const wave = Math.min(2, waveStep(g))
+    const phase = pinPhase(g)
+    const wave = phase < 0 ? 0 : phase
     const allStruck = pins.every(n => n === 0)
+    const status = allStruck ? 'Pins struck'
+      : phase < 0 ? 'Wave ' + (waveStep(g) + 1) + ' of ' + waves(g).length
+      : 'Pin ' + 'ABC'[phase]
     return {
       tone: 'gold',
       icon: 'flame',
       title: 'Break the Snuffer’s hitch',
       detail,
-      status: allStruck ? 'Pins struck' : 'Pin ' + 'ABC'[wave],
+      status,
       marks: pins.map((left, i) => ({
         label: 'ABC'[i],
         task: 'Strike pin ' + 'ABC'[i],
-        state: left === 0 ? 'done' : i === wave ? 'active' : 'pending',
+        state: left === 0 ? 'done' : phase >= 0 && i === wave ? 'active' : 'pending',
         note: left === 0 ? 'Struck' : left + ' hit' + (left === 1 ? '' : 's'),
         title: 'Pin ' + 'ABC'[i] + ' · ' + (left === 0 ? 'Struck' : left + ' remaining'),
       })),
@@ -237,18 +241,20 @@ function lightObjective(g) {
   }
   if (depth === 9) {
     const w = waveStep(g)
-    const max = shutterGoal(w)
+    const shutter = lampShutter(g, w)
+    const max = shutterGoal(shutter)
     return {
       tone: 'gold',
       icon: 'flame',
       title: 'Relight the Lamp House',
       detail,
-      status: 'Shutter ' + (w + 1) + ' of 3',
+      status: 'Wave ' + (w + 1) + ' of ' + waves(g).length + ' · Shutter ' + (shutter + 1) + ' of 3',
       marks: ['Near', 'Middle', 'Far'].map((name, i) => {
-        const done = i < w || i === w && g.phase === 'play' && l.open
+        const done = i < shutter || (w > 2 && i !== shutter) ||
+          (i === shutter && g.phase === 'play' && l.open)
         return {
           label: name + ' shutter',
-          state: done ? 'done' : i === w ? 'active' : 'pending',
+          state: done ? 'done' : i === shutter ? 'active' : 'pending',
           note: done ? 'Lit' : 'Stop ' + shutterGoal(i) + ' of 8',
         }
       }),

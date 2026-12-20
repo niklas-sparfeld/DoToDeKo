@@ -572,7 +572,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     } else if (g.area === 'ravine' && !playing && !ended()) {
       threats.push('Defend the ravine · Build on the ridges')
     } else if (isGreatwood(g) && !ended()) {
-      if (g.greatwood?.secured) threats.push('All four waves held · Revisit the secured field')
+      if (g.greatwood?.secured) threats.push('All ' + waves(g).length + ' waves held · Revisit the secured field')
       else if (g.phase === 'plan') {
         const bands = [...new Set((wave.groups ?? []).map(group => group.band))]
         const names = { north: 'North', centre: 'Centre', south: 'South' }

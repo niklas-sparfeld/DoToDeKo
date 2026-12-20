@@ -358,7 +358,8 @@ test('Greatwood waves use designated entries and resolution waits for keep threa
   assert.deepEqual([...entryBands[1]].sort(), ['centre', 'south'])
   assert.deepEqual([...entryBands[2]].sort(), ['north', 'south'])
   assert.deepEqual([...entryBands[3]].sort(), ['centre', 'north', 'south'])
-  assert.equal(waves(g).length, 4)
+  assert.equal(waves(g).length, 16)
+  assert.deepEqual([...entryBands.at(-1)].sort(), ['centre', 'north', 'south'])
   // wave 1 spawns at the north entry
   assert.equal(act(g, { kind: 'start' }), undefined)
   const schedule = g.greatwood.schedule
@@ -389,7 +390,7 @@ test('Greatwood waves use designated entries and resolution waits for keep threa
   assert.equal(g.wave, 1, 'next wave begins planning')
   assert.equal(g.phase, 'plan')
   assert.equal(g.greatwood.secured, false)
-  // winning the fourth wave secures the field without advancing the parent journey
+  // winning the final wave secures the field without advancing the parent journey
   g.wave = waves(g).length - 1
   g.phase = 'play'
   g.greatwood.schedule = []

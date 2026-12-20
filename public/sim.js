@@ -14,7 +14,7 @@ import { reap } from './rewards.js'
 import { stepCamp, stepRifles } from './camp.js'
 import { recordDeath } from './camp-map.js'
 import { stepRifleSkills } from './rifle-skills.js'
-import { winchCrew, flagBattle, captureLight, movePatrols, resolveLight, waveStep } from './light.js'
+import { winchCrew, flagBattle, captureLight, movePatrols, resolveLight, waveStep, pinPhase } from './light.js'
 import { updateExploration, isVisible } from './explore.js'
 import {
   updateGreatwoodVision, captureGreatwood, spawnScheduledGreatwood, moveGreatwoodPatrols,
@@ -591,8 +591,10 @@ function fight(g, h, down = h.respawn > 0) {
         const source = (h.boostTicks ?? 0) > 0 && h.boost ? { ...stats, attack: stats.attack + h.boost } : stats
         const ray = attackRay(g, h, woundTarget)
         if (ray.clear) {
-          if (woundTarget.task === 'pin') g.light.pins[waveStep(g)] = --woundTarget.hp
-          else characterDamage(g, h, woundTarget, source, item(h))
+          if (woundTarget.task === 'pin') {
+            const pin = pinPhase(g)
+            if (pin >= 0) g.light.pins[pin] = --woundTarget.hp
+          } else characterDamage(g, h, woundTarget, source, item(h))
         }
         g.shots.push({ ...endpoints(ray), color: stats.color, life: 4 })
       }
@@ -889,10 +891,10 @@ export function step(g) {
   if (g.hp <= 0) g.phase = 'lost'
   else if (g.spawned === waveSize(g) && !g.units.length) {
     if (g.light && g.depth === 9 && !g.light.open) return
-    if (g.light?.pins) {
+    if (g.light?.pins && pinPhase(g) >= 0) {
       if (!g.light.resolved) return
       if (g.light.repeat) return prepareNextWave(g, true)
-      if (g.mode === 'journey' && g.wave === 2) {
+      if (g.mode === 'journey' && g.wave === waves(g).length - 1) {
         const awarding = !g.gates
         g.gates ??= { west: {}, east: {} }
         g.cleared = true
