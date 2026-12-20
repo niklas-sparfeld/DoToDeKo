@@ -230,6 +230,7 @@ export function flatGround(map, col, row) {
 // Wooded tiles have a single level foundation. Open terrain adds the grid
 // to the bank, except on cleared ground, tower beds and gate tiles.
 export function terrainBase(map, id) {
+  if (map.branch === 'greatwood') return 0
   const bank = (map.elevation[id] ?? 0) * 8
   if (!localTree(map, id)) return bank
   const col = x(id), row = y(id)
@@ -239,6 +240,7 @@ export function terrainBase(map, id) {
 }
 
 export function terrainGrid(map, id) {
+  if (map.branch === 'greatwood') return null
   if (id === START || id === END || localTree(map, id) || flatGround(map, x(id), y(id))) return null
   return landForMap(map).tileGrid(groundTheme(map.area), x(id), y(id))
 }

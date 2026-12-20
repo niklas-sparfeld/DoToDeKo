@@ -1,7 +1,7 @@
 import { evaluateBlueprint, planPreview, plannedBuilds, preview, relocatePreview } from './actions.js'
 import { ruinFootprint, towerLimit } from './expedition.js'
 import { isAct1, act1TowerActive } from './act1.js'
-import { globalTile, worldCell, sectorStart, sectorEnd, position, x, y, H } from './world.js'
+import { globalTile, worldCell, sectorStart, sectorEnd, position, x, y, H, boardTiles, boardHeight } from './world.js'
 import { isHidden } from './explore.js'
 import { skill, rules } from './config.js'
 import { pickEnemy, localMinimapTransform, minimapFocus, resetMinimapView } from './camera.js'
@@ -974,7 +974,7 @@ export function createInput(app, api) {
       }
       state.plannerStart = null
       state.plannerConfirm = null
-      if (Number.isInteger(tile) && tile >= 0 && tile < g.width * H)
+      if (Number.isInteger(tile) && tile >= 0 && tile < boardTiles(g))
         state.preview = engineerPlannerPreview(g, state, tile, tile)
       app.drag = drag
       state.drag = drag
@@ -984,7 +984,7 @@ export function createInput(app, api) {
     }
     if (state.copyBox) {
       const startI = blueprintTileAt(e.clientX, e.clientY).i
-      if (startI == null || startI >= g.width * H) return true
+      if (startI == null || startI >= boardTiles(g)) return true
       capturePointer(map, e.pointerId)
       const drag = { id: e.pointerId, startI, kind: 'blueprint-copy' }
       app.drag = drag
@@ -1012,7 +1012,7 @@ export function createInput(app, api) {
       point: view.ground(...view.world(e.clientX, e.clientY)), moved: false, button: 0,
       shift: !!e.shiftKey, kind: state.hand.kind === 'type' ? 'blueprint-paint' : 'blueprint-layout',
     }
-    extendStroke(drag, tile.i, g.width)
+    extendStroke(drag, tile.i, g.width, boardHeight(g))
     app.drag = drag
     state.drag = drag
     state.preview = null
@@ -1030,16 +1030,16 @@ export function createInput(app, api) {
       app.marquee = null
       if (!validRelease) return update()
       const tile = blueprintTileAt(e.clientX, e.clientY).i
-      const endI = Number.isInteger(tile) && tile >= 0 && tile < g.width * H ? tile : drag.endI
+      const endI = Number.isInteger(tile) && tile >= 0 && tile < boardTiles(g) ? tile : drag.endI
       if (!Number.isInteger(drag.startI) || !Number.isInteger(endI)) return update()
       return executePlannerSelection(g, state.planner, drag.startI, endI)
     }
     if (!validRelease) return
     if (drag.kind === 'blueprint-walk') return executeBlueprintWalk(e)
     const tile = blueprintTileAt(e.clientX, e.clientY).i
-    if (tile == null || tile >= g.width * H) return
+    if (tile == null || tile >= boardTiles(g)) return
     if (drag.kind === 'blueprint-copy') return copyBlueprintBox(g, drag.startI, tile)
-    extendStroke(drag, tile, g.width)
+    extendStroke(drag, tile, g.width, boardHeight(g))
     const result = blueprintCellsFor(g, { hand: state.hand, drag }, tile)
     if (result?.error) return toast(result.error)
     if (result) commitBlueprintCells(result.cells)
@@ -2103,11 +2103,11 @@ export function createInput(app, api) {
       if (drag?.id !== e.pointerId) return
       if (String(drag.kind ?? '').startsWith('blueprint-')) {
         if (drag.kind === 'blueprint-paint' && elementAt(e.clientX, e.clientY) === map)
-          extendStroke(drag, blueprintTileAt(e.clientX, e.clientY).i, app.g.width)
+          extendStroke(drag, blueprintTileAt(e.clientX, e.clientY).i, app.g.width, boardHeight(app.g))
         else if (drag.kind === 'blueprint-planner') {
           const tile = blueprintTileAt(e.clientX, e.clientY).i
           const g = app.g
-          if (g && Number.isInteger(tile) && tile >= 0 && tile < g.width * H) {
+          if (g && Number.isInteger(tile) && tile >= 0 && tile < boardTiles(g)) {
             drag.endI = tile
             app.blueprint.preview = engineerPlannerPreview(g, app.blueprint, drag.startI, tile)
           }
@@ -2220,7 +2220,7 @@ export function createInput(app, api) {
       const state = app.blueprint
       if (state.planner) {
         if (state.plannerConfirm) return
-        if (i == null || i >= g.width * H) return
+        if (i == null || i >= boardTiles(g)) return
         if (state.plannerStart == null) {
           state.plannerStart = i
           state.preview = engineerPlannerPreview(g, state, i, i)
@@ -2232,7 +2232,7 @@ export function createInput(app, api) {
         return executePlannerSelection(g, state.planner, start, i)
       }
       if (state.copyBox) {
-        if (i == null || i >= g.width * H) return
+        if (i == null || i >= boardTiles(g)) return
         if (state.copyStart == null) {
           state.copyStart = i
           update()

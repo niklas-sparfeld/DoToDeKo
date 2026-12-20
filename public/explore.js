@@ -5,6 +5,8 @@ import { spawnGroundItem } from './inventory.js'
 import {
   W, H, FIELD_H, WOODS, fieldCell, fieldTile, localTree, regionX, x, y, localTile, depthAt, areaAt, sectorMap, mapAt, hashSeed, seededRandom,
 } from './world.js'
+import { isGreatwood, greatwoodMaskBit, GREATWOOD_TILES } from './greatwood-map.js'
+import { updateGreatwoodVision } from './greatwood-vision.js'
 
 const TILES = W * FIELD_H
 const CHARS = Math.ceil(TILES / 4)
@@ -28,6 +30,7 @@ function validExploredString(value, length = CHARS) {
 }
 
 export function isExplored(g, depth, local) {
+  if (isGreatwood(g)) return greatwoodMaskBit(g.greatwood?.explored, local)
   if (!Number.isInteger(local) || local < 0 || local >= TILES) return false
   if (local < W * H) return true
   const bits = g?.exploration?.explored?.[depth]
@@ -72,6 +75,7 @@ function visible(cx, cy, a, b, blocked) {
 }
 
 export function revealAround(g, depth, local, radius) {
+  if (isGreatwood(g)) { updateGreatwoodVision(g); return }
   const cx = x(local), cy = y(local)
   if (cy - radius > -1 && cy + radius < H) return
   const map = mapAtDepth(g, depth)
@@ -95,11 +99,23 @@ export function revealAround(g, depth, local, radius) {
 }
 
 export function isHidden(g, i) {
+  if (isGreatwood(g)) return !isExplored(g, 1, i)
   return i >= g.width * H && fieldTile(g, i) && !isExplored(g, depthAt(g, i), localTile(g, i))
+}
+// Current sight is separate from persistent discovery. Greatwood hides live
+// targets beyond the derived sight mask; older boards retain their behavior.
+export function isVisible(g, i) {
+  if (isGreatwood(g)) return greatwoodMaskBit(g.greatwood?.sight, i)
+  return !isHidden(g, i)
 }
 
 export function revealedTiles(g) {
   const exp = ensureExploration(g)
+  if (isGreatwood(g)) {
+    let count = 0
+    for (let i = 0; i < GREATWOOD_TILES; i++) if (greatwoodMaskBit(g.greatwood?.explored, i)) count++
+    return count
+  }
   return Object.keys(exp.explored).length
 }
 
@@ -185,6 +201,7 @@ function checkDiscoveries(g, h, depth, map) {
 // Called once per simulation tick. Living members of the party push back
 // the fog, and walking into a hidden glade uncovers its cache.
 export function updateExploration(g) {
+  if (isGreatwood(g)) { updateGreatwoodVision(g); return }
   if (g.mode === 'camp') return
   ensureExploration(g)
   if (!rules.exploration) return

@@ -7,7 +7,9 @@ import { plannedBuilds, ghostBlocked } from './actions.js'
 import { localMinimapTransform, worldRegion } from './camera.js'
 import { flagOwner } from './camp-map.js'
 import { pingColor } from './ping.js'
-import { isHidden } from './explore.js'
+import { isHidden, isVisible } from './explore.js'
+import { isGreatwood, greatwoodMaskBit } from './greatwood-map.js'
+import { boardHeight } from './world.js'
 import { ink, gold, cream, mint, diamond, pingFlag } from './map-markers.js'
 
 const wooded = '#31533c',
@@ -42,9 +44,11 @@ function markerDiamond(c, a, b, color, r) {
   diamond(c, a, b, color, r)
 }
 
-function inRegion(region, u, v) {
+function inRegion(region, u, v, g = null) {
   if (!region) return true
-  return u >= region.x - 0.5 && u <= region.x + region.width - 0.5 && v >= -0.5 - WOODS && v <= H - 0.5 + WOODS
+  const rows = g ? boardHeight(g) : H
+  const extra = g && isGreatwood(g) ? 0 : WOODS
+  return u >= region.x - 0.5 && u <= region.x + region.width - 0.5 && v >= -0.5 - extra && v <= rows - 0.5 + extra
 }
 
 function drawMinimapMarkers(c, g, t) {
@@ -52,10 +56,10 @@ function drawMinimapMarkers(c, g, t) {
   const unit = Math.max(4, Math.min(14, 20 * t.scale))
   const pointOf = u => t.point(...position(u, g.width))
   const tileCenter = i => t.point(x(i, g.width), y(i, g.width))
-  const tileIn = i => inRegion(region, x(i, g.width), y(i, g.width))
+  const tileIn = i => inRegion(region, x(i, g.width), y(i, g.width), g)
   const posIn = u => {
     const [a, b] = position(u, g.width)
-    return inRegion(region, a, b)
+    return inRegion(region, a, b, g)
   }
 
   for (let depth = 1; depth <= (g.mode === 'journey' ? g.frontier : 1); depth++) {
@@ -91,6 +95,15 @@ function drawMinimapMarkers(c, g, t) {
     c.stroke()
   }
 
+  if (isGreatwood(g)) {
+    for (const site of g.greatwood?.rings ?? []) {
+      const tile = site.b * g.width + site.a
+      if (!tileIn(tile) || isHidden(g, tile)) continue
+      const [a, b] = tileCenter(tile)
+      const color = site.progress === 60 ? mint : site.progress === -60 ? '#ff5142' : site.progress < 0 ? '#ff806d' : gold
+      markerDiamond(c, a, b, color, Math.max(3, unit * 0.8))
+    }
+  }
   for (const tower of g.towers) {
     if (!tileIn(tower.i) || isHidden(g, tower.i)) continue
     const [a, b] = tileCenter(tower.i)
@@ -129,15 +142,15 @@ function drawMinimapMarkers(c, g, t) {
   for (const u of g.units) {
     if (u.structure || !posIn(u)) continue
     const i = cell(u.a, u.b, g.width)
-    if (isHidden(g, i)) continue
+    if (isGreatwood(g) ? !isVisible(g, i) : isHidden(g, i)) continue
     const [a, b] = pointOf(u)
     markerBox(c, a, b, unit * 1.5, enemy(u).color)
   }
   for (const pile of g.groundItems ?? []) {
-    if (!inRegion(region, pile.a, pile.b)) continue
+    if (!inRegion(region, pile.a, pile.b, g)) continue
     const entry = rules.loadouts.items[pile.item]
     const i = fieldCell(pile.a, pile.b, g.width)
-    if (!entry || i == null || isHidden(g, i)) continue
+    if (!entry || i == null || (isGreatwood(g) ? !isVisible(g, i) : isHidden(g, i))) continue
     const [a, b] = t.point(pile.a, pile.b)
     markerDiamond(c, a, b, itemTint(entry), Math.max(2.5, unit * 0.55))
   }
@@ -169,14 +182,18 @@ function drawMinimapMarkers(c, g, t) {
   }
   for (const u of g.units) if (enemy(u).heroFinish && posIn(u)) {
     const i = cell(u.a, u.b, g.width)
-    if (isHidden(g, i)) continue
+    if (isGreatwood(g) ? !isVisible(g, i) : isHidden(g, i)) continue
     const [a, b] = pointOf(u)
     diamond(c, a, b, ink, Math.max(4, unit * 1.9))
     diamond(c, a, b, enemy(u).color, Math.max(3, unit * 1.45))
   }
   const now = performance.now() / 1000
   for (const p of g.pings ?? []) {
-    if (!inRegion(region, p.a, p.b)) continue
+    if (!inRegion(region, p.a, p.b, g)) continue
+    if (isGreatwood(g)) {
+      const i = fieldCell(p.a, p.b, g.width)
+      if (i == null || !isVisible(g, i)) continue
+    }
     const [a, b] = t.point(p.a, p.b)
     pingFlag(c, a, b, pingColor(p.player), p, unit, now)
   }
@@ -215,10 +232,11 @@ export function minimap(canvas, g, focus = null, view = null) {
     huy = (uyPoint - ay) * 0.5 * expand
   const hvx = (vxPoint - ax) * 0.5 * expand,
     hvy = (vyPoint - ay) * 0.5 * expand
-  const extra = forestMargin(g, region.depth)
-  for (let v = -extra; v < H + extra; v++) for (let u = region.x; u < region.x + region.width; u++) {
-    const i = fieldCell(u, v, g.width)
-    if (isHidden(g, i)) continue
+  const extra = isGreatwood(g) ? 0 : forestMargin(g, region.depth)
+  const rows = boardHeight(g)
+  for (let v = -extra; v < rows + extra; v++) for (let u = region.x; u < region.x + region.width; u++) {
+    const i = fieldCell(u, v, g.width, rows)
+    if (i == null || isHidden(g, i)) continue
     const [a, b] = t.point(u, v)
     c.beginPath()
     c.moveTo(a - hux - hvx, b - huy - hvy)
@@ -226,7 +244,8 @@ export function minimap(canvas, g, focus = null, view = null) {
     c.lineTo(a + hux + hvx, b + huy + hvy)
     c.lineTo(a - hux + hvx, b - huy + hvy)
     c.closePath()
-    c.fillStyle = terrainColor(g, i)
+    const dim = isGreatwood(g) && !isVisible(g, i)
+    c.fillStyle = dim ? (treeAt(g, i) ? '#223328' : '#4b5938') : terrainColor(g, i)
     c.fill()
   }
   if (extra) {

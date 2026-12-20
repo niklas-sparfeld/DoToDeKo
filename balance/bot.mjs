@@ -10,11 +10,13 @@ import { buildingCap, builtBuilds } from '../public/state.js'
 import { isAct1, act1TowerActive, act1HasSlot, act1LocalTowers, act1TeamUsage } from '../public/act1.js'
 import { availableCharacters, pending, ruinTile, towerLimit, levelLimit } from '../public/expedition.js'
 import { lightReady, siteApproach, waveStep } from '../public/light.js'
-import { walkRoute, routeFor } from '../public/pathing.js'
+import { walkRoute, routeFor, closestGround } from '../public/pathing.js'
+import { isGreatwood } from '../public/greatwood-map.js'
+import { isVisible, isExplored } from '../public/explore.js'
 import { campOpen, topAt } from '../public/voxel-world.js'
 import { attackRay } from '../public/attack-ray.js'
 import {
-  W, H, x, y, cell, buildableAt, specialAt, sectorStart, sectorEnd, sectorWidth, sectorOf, position, globalTile,
+  W, H, x, y, cell, buildableAt, specialAt, sectorStart, sectorEnd, sectorWidth, sectorOf, position, globalTile, boardHeight,
 } from '../public/world.js'
 import { botMove } from '../public/camp-ai.js'
 
@@ -101,6 +103,25 @@ function pathTiles(g, next = g.next) {
   return path
 }
 
+function columnUnits(wave) {
+  if (Array.isArray(wave?.groups)) {
+    const list = []
+    for (const group of wave.groups) {
+      const pattern = group.pattern ?? ['raider']
+      const total = pattern.length * (group.repeats ?? 1)
+      for (let n = 0; n < total; n++)
+        list.push({ type: pattern[n % pattern.length], cycle: Math.floor(n / pattern.length) })
+    }
+    return list
+  }
+  const pattern = wave?.pattern ?? ['raider']
+  const total = pattern.length * (wave?.repeats ?? 1)
+  const list = []
+  for (let n = 0; n < total; n++)
+    list.push({ type: pattern[n % pattern.length], cycle: Math.floor(n / pattern.length) })
+  return list
+}
+
 function waveProfile(g) {
   const finish = (sequence, types, extras, interval) => {
     let count = sequence.length || 1
@@ -151,15 +172,16 @@ function waveProfile(g) {
   const scaling = waveScale(g, wave)
   const sequence = []
   const types = new Map()
-  const total = wave.pattern.length * wave.repeats
-  for (let n = 0; n < total; n++) {
-    const id = wave.pattern[n % wave.pattern.length]
+  const units = columnUnits(wave)
+  const pattern = wave.pattern ?? ['raider']
+  for (const unit of units) {
+    const id = unit.type
     const base = rules.wave.enemies[id]
     if (!base) continue
     const stats = { group: id, speed: base.speed || 0.075, armor: base.armor ?? 0, resist: base.resist ?? 0 }
     sequence.push(stats)
     const entry = types.get(id) ?? { id, ...stats, count: 0, hpTotal: 0 }
-    const rawHp = base.hp + Math.floor(n / wave.pattern.length) * wave.growth
+    const rawHp = base.hp + unit.cycle * (wave.growth ?? 0)
     entry.count++
     entry.hpTotal += Math.max(1, Math.round(rawHp * scaling.healthScale))
     types.set(id, entry)
@@ -198,14 +220,12 @@ function waveProfile(g) {
 function waveThreat(g) {
   if (g.area === 'ruins') return 0
   const wave = currentWave(g)
-  const count = wave.pattern.length * wave.repeats
   const scaling = waveScale(g, wave)
   let total = 0
-  for (let n = 0; n < count; n++) {
-    const id = wave.pattern[n % wave.pattern.length]
-    const stats = rules.wave.enemies[id]
+  for (const unit of columnUnits(wave)) {
+    const stats = rules.wave.enemies[unit.type]
     if (!stats) continue
-    const hp = stats.hp + Math.floor(n / wave.pattern.length) * wave.growth
+    const hp = stats.hp + unit.cycle * (wave.growth ?? 0)
     total += Math.max(1, Math.round(hp * scaling.healthScale))
   }
   return total
@@ -536,7 +556,7 @@ function buildChoices(g, h, policy, profile, failed, context) {
   const bias = policy.companions && wallBias(g, policy.companions)
   const sector = g.mode === 'journey' ? g.frontier : 1
   let sectorFirst = 0, sectorLast = g.width - 1
-  if (g.mode === 'journey') {
+  if (g.mode === 'journey' && !isGreatwood(g)) {
     sectorFirst = x(sectorStart(g, sector), g.width)
     sectorLast = sectorFirst + sectorWidth(g, sector) - 1
   }
@@ -549,7 +569,7 @@ function buildChoices(g, h, policy, profile, failed, context) {
     const firstCol = Math.max(sectorFirst, Math.floor(px - reach))
     const lastCol = Math.min(sectorLast, Math.ceil(px + reach))
     const firstRow = Math.max(0, Math.floor(py - reach))
-    const lastRow = Math.min(H - 1, Math.ceil(py + reach))
+    const lastRow = Math.min(boardHeight(g) - 1, Math.ceil(py + reach))
     for (let row = firstRow; row <= lastRow; row++) {
       for (let col = firstCol; col <= lastCol; col++) {
         const tile = row * g.width + col
@@ -570,6 +590,7 @@ function buildChoices(g, h, policy, profile, failed, context) {
     const weight = (policy.towerWeights[type] ?? 1) / (1 + (policy.diversity ?? 0) * counts[type])
     for (const tile of nearPath) {
       if (blocked.has(tile) || !buildableCached(g, tile)) continue
+      if (isGreatwood(g) && !isExplored(g, 1, tile)) continue
       if (failed?.size && failed.has(tile + ':' + type)) continue
       if (allyTiles.has(tile)) continue
       let route
@@ -676,7 +697,8 @@ function learnSkills(g, seat, h, policy) {
 }
 
 function heroTarget(g, h, policy) {
-  let alive = g.units.filter((u) => u.hp > 0 && !u.locked && !u.warded)
+  let alive = g.units.filter((u) => u.hp > 0 && !u.locked && !u.warded &&
+    (!isGreatwood(g) || isVisible(g, u.i)))
   if (!alive.length) return null
   if (policy.companions) {
     const ping = g.pings?.at(-1)
@@ -1005,7 +1027,7 @@ function lightRangerAct(g, seat, h, bot, policy) {
 // sectors cannot fire on the current frontier, so reclaim them for the new
 // sector's defenses like a competent player would.
 function liquidateObsolete(g, seat, policy) {
-  if (policy.liquidateOld === false || g.mode !== 'journey' || g.phase !== 'plan' || g.camp) return
+  if (policy.liquidateOld === false || g.mode !== 'journey' || g.phase !== 'plan' || g.camp || isGreatwood(g)) return
   if (isAct1(g)) return
   const h = g.party.find((p) => p.player === seat)
   if (!h || h.respawn) return
@@ -1140,6 +1162,68 @@ function maybeStartLight(g, seat, role, h, bot, policy) {
   act(g, { kind: 'start' }, undefined, seat)
 }
 
+
+function greatwoodRangerAct(g, seat, h, bot, policy) {
+  if (!isGreatwood(g) || !h || h.type !== 'ranger' || h.respawn) return false
+  const rings = g.greatwood?.rings ?? []
+  if (!rings.length) return false
+  const bearer = g.units.find((u) => u.hp > 0 && u.task === 'bearer' && isVisible(g, u.i))
+  const owned = rings.filter((ring) => ring.progress === 60 && !(ring.inside?.[1] > 0))
+  const open = rings.filter((ring) => ring.progress < 60 && ring.progress > -60)
+  const pool = bearer ? [rings.find((ring) => ring.id === bearer.ring) ?? rings[0]] : (open.length ? open : owned.length ? owned : rings)
+  const target = pool.slice().sort((a, b) =>
+    distance(h.a, h.b, a.a, a.b) - distance(h.a, h.b, b.a, b.b) ||
+    (a.progress < 0 ? -1 : 0) - (b.progress < 0 ? -1 : 0))[0]
+  let da = 0, db = 0
+  if (target && distance(h.a, h.b, target.a, target.b) > 0.35) {
+    const tile = Math.round(target.b) * g.width + Math.round(target.a)
+    const paths = walkRoute(g, tile, g.towers, true)
+    let point = [x(tile, g.width), y(tile, g.width)]
+    if (paths[h.i] >= 0 && paths[h.i] !== h.i) {
+      const next = paths[h.i]
+      point = [x(next, g.width), y(next, g.width)]
+    } else if (paths[tile] < 0) {
+      point = closestGround(paths, h, target.a, target.b, g)
+    }
+    const dx = point[0] - h.a, dy = point[1] - h.b, d = Math.hypot(dx, dy) || 1
+    da = dx / d * 0.15
+    db = dy / d * 0.15
+  }
+  let yaw = Math.atan2(da, -db)
+  let pitch = 0
+  const foe = g.units.filter((u) => u.hp > 0 && u.task === 'bearer' && isVisible(g, u.i))
+    .sort((a, b) => distance(h.a, h.b, a.a, a.b) - distance(h.a, h.b, b.a, b.b))[0]
+  if (foe) {
+    const dx = foe.a - h.a, dy = foe.b - h.b
+    yaw = Math.atan2(dx, -dy)
+    const floor = topAt(g, foe.a, foe.b, 0.16)
+    const z = Number.isFinite(floor) ? floor : 0
+    pitch = Math.atan2(z + 0.3 - ((Number.isFinite(h.z) ? h.z : 0) + 0.53), Math.max(0.1, Math.hypot(dx, dy)))
+  } else if (!da && !db && target) {
+    const dx = target.a - h.a, dy = target.b - h.b
+    if (dx || dy) yaw = Math.atan2(dx, -dy)
+  }
+  const sin = Math.sin(yaw), cos = Math.cos(yaw)
+  const forward = clamp((sin * da - cos * db) / 0.15, -1, 1)
+  const right = clamp((cos * da + sin * db) / 0.15, -1, 1)
+  let fire = false
+  if (foe && g.phase === 'play') {
+    if (bot.campPause > 0) bot.campPause--
+    else {
+      fire = true
+      if (++bot.campTicks >= 6) { bot.campTicks = 0; bot.campPause = 18 }
+    }
+  } else bot.campPause = bot.campTicks = 0
+  act(g, {
+    kind: 'campInput',
+    input: {
+      yaw: clamp(yaw, -Math.PI, Math.PI), pitch: clamp(pitch, -1.4, 1.4),
+      forward, right, fire, jump: false, crouch: !!foe, slow: false,
+    },
+  }, undefined, seat)
+  return true
+}
+
 function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
   const choices = availableCharacters(g)
   let h = g.party.find((p) => p.player === seat)
@@ -1173,6 +1257,8 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
     learnSkills(g, seat, h, policy)
     heroAct(g, seat, h, policy)
     maybeStartLight(g, seat, role, h, bot, policy)
+  } else if (h && h.type === 'ranger' && isGreatwood(g)) {
+    greatwoodRangerAct(g, seat, h, bot, policy)
   } else if (h && h.type === 'ranger' && g.light) {
     if (g.phase === 'play') lightRangerAct(g, seat, h, bot, policy)
     maybeStartLight(g, seat, role, h, bot, policy)
@@ -1184,7 +1270,7 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
     if (!canAct) return
     if ((h.orders?.length ?? 0) > 0 || h.destination) return
     let reserve = 0
-    if (policy.companions && g.party.some(p => p.type === -1 && !policy.companions.has(p.player))) {
+    if (policy.companions && !isGreatwood(g) && g.party.some(p => p.type === -1 && !policy.companions.has(p.player))) {
       // Wait for a human layout and keep enough gold for their next tower.
       if (!g.towers.some(t => t.owner && !policy.companions.has(t.owner) &&
           sectorOf(g, t.i) === (g.mode === 'journey' ? g.frontier : 1))) return
@@ -1276,6 +1362,10 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
       }
       bot.macroKey = null
     }
+  }
+  if (isGreatwood(g) && !policy.companions && g.phase === 'plan' && !g.greatwood?.secured && h && !h.respawn &&
+      !(h.orders?.length ?? 0) && !h.destination) {
+    act(g, { kind: 'start' }, undefined, seat)
   }
   maybeStartLight(g, seat, role, h, bot, policy)
 }

@@ -1,6 +1,7 @@
 import { moveBody, topAt } from './voxel-world.js'
 import { botMove, botSkills } from './camp-ai.js'
-import { cell, worldCell } from './world.js'
+import { cell, worldCell, isGreatwood } from './world.js'
+import { greatwoodDeath } from './greatwood.js'
 import { creditKill } from './stats.js'
 import { pushNotice } from './notices.js'
 import { vulnFactor } from './combat.js'
@@ -155,7 +156,7 @@ function shoot(g, fighters, f) {
 // In mixed battles the road and lane simulations own casualties and rewards.
 // Rifle fire is for duels over flags, leaving the column to towers.
 export function stepRifles(g) {
-  const l = g.light
+  const l = g.light ?? (g.greatwood.rifle ??= { time: 0, shots: [], deaths: [], nextRifleId: 1, mines: [], grenades: [], grenadeBursts: [] })
   l.time = (l.time ?? 0) + 1
   l.shots = (l.shots ?? []).filter(s => l.time - s.time < 3)
   l.deaths = (l.deaths ?? []).filter(d => l.time - d.time < deathMemory)
@@ -208,8 +209,13 @@ export function stepRifles(g) {
     const dealt = Math.max(1, Math.round(zoneDamage(hit.zone, RIFLE.botBody) * vulnFactor(hit.target)))
     hit.target.hp = Math.max(0, hit.target.hp - dealt)
     if (!hit.target.hp) {
-      hit.target.respawn = respawnTicks
       recordDeath(l.deaths, hit.target, l.time, hit.zone)
+      if (isGreatwood(g)) {
+        hit.target.input = null
+        hit.target.destination = null
+        hit.target.moving = false
+        greatwoodDeath(g, hit.target)
+      } else hit.target.respawn = respawnTicks
       if (hit.target.player) pushNotice(g, {
         kind: 'kill', source: 'rifle', team: 1, player: 0, actor: 'Red Rifleman',
         victimPlayer: hit.target.player, victim: 'Rifleman', zone: hit.zone,

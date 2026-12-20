@@ -10,7 +10,8 @@ import { flagOwner, cover as campCover, fires as campFires } from './camp-map.js
 import { ruinFootprint } from './expedition.js'
 import { pingColor } from './ping.js'
 import { isAct1 } from './act1.js'
-import { isHidden } from './explore.js'
+import { isHidden, isVisible } from './explore.js'
+import { isGreatwood } from './greatwood-map.js'
 import { SANS, fade, outlineText, SELF_GREEN } from './labels.js'
 import { controllerName } from './roster.js'
 import { ink, gold, cream, mint, diamond, pingFlag } from './map-markers.js'
@@ -1215,6 +1216,11 @@ function drawDynamic(g, t) {
     else pushPosition(u, 'unit', { color: '#57ffdf', size: 0.18, height: 0.28 })
   }
   for (const u of g.units ?? []) {
+    if (isGreatwood(g)) {
+      const [ua, ub] = position(u, cols)
+      const tile = cell(ua, ub, cols)
+      if (tile == null || !isVisible(g, tile)) continue
+    }
     if (u.structure) pushPosition(u, 'structure', { structure: u.structure, color: '#ff485f' })
     else if (u.type === 'ranger' || u.task === 'bearer' && u.team != null)
       pushPosition(u, 'hero', {
@@ -1241,8 +1247,15 @@ function drawDynamic(g, t) {
   for (const pile of g.groundItems ?? []) {
     const entry = rules.loadouts.items[pile.item]
     const i = fieldCell(pile.a, pile.b, cols)
-    if (!entry || i == null || isHidden(g, i)) continue
+    if (!entry || i == null || !isVisible(g, i)) continue
     items.push({ a: pile.a, b: pile.b, z: tileElevation(pile.a, pile.b), kind: 'item', entry })
+  }
+  if (isGreatwood(g)) {
+    for (const site of g.greatwood?.rings ?? []) {
+      const tile = site.b * cols + site.a
+      if (isHidden(g, tile)) continue
+      items.push({ a: site.a, b: site.b, z: tileElevation(site.a, site.b), kind: 'ring', ring: site })
+    }
   }
   if (g.camp) {
     const regions = mapRegions(g)
@@ -1268,6 +1281,13 @@ function drawDynamic(g, t) {
     else if (item.kind === 'structure') drawStructure(cx, cy, item.z, item.structure, item.color)
     else if (item.kind === 'hero') drawHero(cx, cy, item.z, item.self, item)
     else if (item.kind === 'flag') drawFlag(cx, cy, item.z, flagOwner(item.flag))
+    else if (item.kind === 'ring') {
+      const site = item.ring
+      const color = site.progress === 60 ? '#51f8d6' : site.progress === -60 ? '#ff5142' : site.progress < 0 ? '#ff8475' : '#ffd46b'
+      drawShadow(cx, cy, 0.34, 0.34, item.z, 0.16, 0, 0)
+      diamond(c, cx + dhX * (item.z + 0.12), cy + dhY * (item.z + 0.12), ink, 7)
+      diamond(c, cx + dhX * (item.z + 0.12), cy + dhY * (item.z + 0.12), color, 5)
+    }
     else if (item.kind === 'item') {
       const h = item.z + 0.18
       const px = cx + dhX * h, py = cy + dhY * h

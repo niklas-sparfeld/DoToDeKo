@@ -1,6 +1,7 @@
 // The server sends a complete, validated catalog before the first snapshot of each round.
 import { configureWorld, hashSeed, seededRandom, specialAt } from './world.js'
 import { isBuilderType } from './builders.js'
+import { isGreatwood } from './greatwood-map.js'
 export let rules, terrain
 let waveDecks = new Map()
 export function configure(config) {
@@ -84,19 +85,46 @@ function generatedWaves(g) {
   waveDecks.set(key, deck)
   return deck
 }
-export const waves = g => (g?.light && columns[g.depth]) || (g ? generatedWaves(g) : rules.wave.forest)
+export const waves = g => isGreatwood(g)
+  ? (g.greatwood?.waves ?? rules.wave.greatwood?.waves ?? [])
+  : (g?.light && columns[g.depth]) || (g ? generatedWaves(g) : rules.wave.forest)
 export const currentWave = (g) => waves(g)[g.wave % waves(g).length]
 export function waveSize(g) {
-  const { pattern, repeats } = currentWave(g)
+  const wave = currentWave(g)
+  if (Array.isArray(wave?.groups)) {
+    let total = 0
+    for (const group of wave.groups) {
+      const pattern = group.pattern ?? ['raider']
+      total += pattern.length * (group.repeats ?? 1)
+      total += group.bearers?.length ?? 0
+    }
+    return total
+  }
+  const { pattern, repeats } = wave
   return pattern.length * repeats
 }
 export function waveComposition(wave) {
   const counts = new Map()
-  if (!wave?.pattern?.length) return []
-  const total = wave.pattern.length * wave.repeats
-  for (let n = 0; n < total; n++) {
-    const type = wave.pattern[n % wave.pattern.length]
-    counts.set(type, (counts.get(type) ?? 0) + 1)
+  if (Array.isArray(wave?.groups)) {
+    for (const group of wave.groups) {
+      const pattern = group.pattern ?? ['raider']
+      const total = pattern.length * (group.repeats ?? 1)
+      for (let n = 0; n < total; n++) {
+        const type = pattern[n % pattern.length]
+        counts.set(type, (counts.get(type) ?? 0) + 1)
+      }
+      for (const bearer of group.bearers ?? []) {
+        const type = typeof bearer === 'string' ? 'guard' : (bearer.type ?? 'guard')
+        counts.set(type, (counts.get(type) ?? 0) + 1)
+      }
+    }
+  } else {
+    if (!wave?.pattern?.length) return []
+    const total = wave.pattern.length * wave.repeats
+    for (let n = 0; n < total; n++) {
+      const type = wave.pattern[n % wave.pattern.length]
+      counts.set(type, (counts.get(type) ?? 0) + 1)
+    }
   }
   return [...counts].map(([type, count]) => ({
     type, count, name: rules.wave.enemies[type]?.name ?? type,

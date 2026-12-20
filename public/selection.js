@@ -3,6 +3,8 @@
 import { x, y } from './world.js'
 import { isAct1, act1Battlefield, act1OldTower } from './act1.js'
 import { WORKER } from './builders.js'
+import { isVisible } from './explore.js'
+import { isGreatwood } from './greatwood-map.js'
 
 export const SELECTION = Object.freeze({
   WORKER: 'worker',
@@ -61,7 +63,8 @@ export function reconcileSelection(selection, g, seat) {
   }
   if (selection.kind === SELECTION.INSPECT) {
     const unit = g.units?.find(u => u.id === selection.inspectId && u.hp > 0)
-    return unit ? inspectSelection(selection.inspectId) : noneSelection()
+    const seen = unit && (!isGreatwood(g) || isVisible(g, unit.i))
+    return seen ? inspectSelection(selection.inspectId) : noneSelection()
   }
   if (selection.kind === SELECTION.TOWER_INSPECT) {
     const tower = g.towers?.find(t => t.id === selection.inspectId)

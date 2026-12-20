@@ -1,6 +1,6 @@
 import {
   cell, worldCell, fieldMargin, forestMargin, position, modelScale, elevation, elevationAt, areaOf, areaAt,
-  regionX, sectorOf, sectorWidth, W, H, x, y,
+  regionX, sectorOf, sectorWidth, W, H, x, y, isGreatwood, boardHeight,
 } from './world.js'
 import { enemy, heroStats } from './config.js'
 
@@ -26,12 +26,12 @@ function distance(h, z) {
 
 // The minimap uses the same axes without perspective. The main view scales
 // offsets from its focus by the ratio of focus distance to camera-space depth.
-function projection(angle, tilt, view) {
+function projection(angle, tilt, view, cols = W, rows = H) {
   const depth = Math.sin(tilt), horizontal = Math.cos(tilt)
   const dx = Math.cos(angle) + Math.sin(angle), dz = Math.cos(angle) - Math.sin(angle)
   function flat(u, v) {
-    u -= (W - 1) / 2
-    v -= (H - 1) / 2
+    u -= (cols - 1) / 2
+    v -= (rows - 1) / 2
     return [width / 2 + half * (dz * u - dx * v), height / 2 + half * (dx * u + dz * v) * depth]
   }
   function project(u, v, h = 0) {
@@ -52,7 +52,7 @@ function projection(angle, tilt, view) {
     }
     a = (a - width / 2) / (2 * half)
     b = (b + h * pixels * horizontal - height / 2) / (2 * half * depth)
-    return [(W - 1) / 2 + dz * a + dx * b, (H - 1) / 2 - dx * a + dz * b]
+    return [(cols - 1) / 2 + dz * a + dx * b, (rows - 1) / 2 - dx * a + dz * b]
   }
   const center = (i, stride = W) => project(x(i, stride), y(i, stride))
   function surfacePoint(a, b, area, offset = 0, stride = W) {
@@ -326,10 +326,10 @@ function flatMinimap(scale, ox, oy, projectionView = initial) {
   }
 }
 
-function fitWorldColumns(x, width, canvasWidth, canvasHeight, margin, projectionView = initial, view = null, extra = 0) {
+function fitWorldColumns(x, width, canvasWidth, canvasHeight, margin, projectionView = initial, view = null, extra = 0, rows = H) {
   const points = [
     [x - 0.5, -0.5 - extra], [x + width - 0.5, -0.5 - extra],
-    [x - 0.5, H - 0.5 + extra], [x + width - 0.5, H - 0.5 + extra],
+    [x - 0.5, rows - 0.5 + extra], [x + width - 0.5, rows - 0.5 + extra],
   ].map(([u, v]) => projectionView.project(u, v))
   const minX = Math.min(...points.map(p => p[0])), maxX = Math.max(...points.map(p => p[0]))
   const minY = Math.min(...points.map(p => p[1])), maxY = Math.max(...points.map(p => p[1]))
@@ -420,6 +420,9 @@ export function resetMinimapView(view = {}) {
 // current frontier or any earlier sector the player walked back into.
 export function worldRegion(g, focus = null) {
   const cols = g.width ?? W
+  if (isGreatwood(g)) {
+    return { x: 0, width: cols, depth: 1, area: 'forest', current: true }
+  }
   if (g.mode !== 'journey') {
     return { x: 0, width: cols, depth: g.depth ?? 1, area: g.area, current: true }
   }
@@ -443,10 +446,14 @@ export function localMinimapTransform(g, canvasWidth, canvasHeight, focus = null
   const tilt = Number.isFinite(view?.tilt)
     ? Math.max(Math.PI / 9, Math.min(4 * Math.PI / 9, view.tilt))
     : minimapTilt
-  const projectionView = angle === 0 && Math.abs(tilt - minimapTilt) < 1e-9
-    ? initial
-    : projection(angle, tilt)
-  const t = fitWorldColumns(region.x, region.width, canvasWidth, canvasHeight, margin, projectionView, view, forestMargin(g, region.depth))
+  const greatwood = isGreatwood(g)
+  const rows = boardHeight(g)
+  const projectionView = greatwood
+    ? projection(angle, tilt, null, g.width ?? W, rows)
+    : angle === 0 && Math.abs(tilt - minimapTilt) < 1e-9
+      ? initial
+      : projection(angle, tilt)
+  const t = fitWorldColumns(region.x, region.width, canvasWidth, canvasHeight, margin, projectionView, view, forestMargin(g, region.depth), rows)
   t.region = region
   return t
 }

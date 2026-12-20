@@ -1,6 +1,7 @@
 import { shutterGoal, winchTicks, waveStep } from './light.js'
-import { rules, waves } from './config.js'
+import { rules, waves, currentWave } from './config.js'
 import { capture, contested, flagOwner, controlledFlags, ticketStart, deathTicket } from './camp-map.js'
+import { isGreatwood, greatwoodMaskBit } from './greatwood-map.js'
 
 export const objectives = {
   camp: 'Outnumber rivals at A, B or C to capture it. Each flag you hold drains 1 enemy ticket per second, and each death costs ' + deathTicket + '. Empty the enemy pool of ' + ticketStart + ' tickets to win.',
@@ -265,10 +266,53 @@ function lightObjective(g) {
   }
 }
 
+
+function greatwoodObjective(g) {
+  const gw = g.greatwood ?? {}
+  const rings = Array.isArray(gw.rings) ? gw.rings : []
+  const total = Math.max(1, waves(g).length)
+  const index = Math.max(0, Math.min(total - 1, Number(g.wave) || 0))
+  const current = currentWave(g)
+  const bands = [...new Set((current?.groups ?? []).map(group => group.band))]
+  const names = { north: 'North', centre: 'Centre', south: 'South' }
+  const directions = bands.map(band => names[band] ?? band).join(' + ') || 'North'
+  const detail = rules.journal[11]?.hint ?? 'Capture the three rings and keep the keep standing.'
+  const held = [0, 0]
+  const marks = rings.map(ring => {
+    const tile = ring.b * g.width + ring.a
+    const known = greatwoodMaskBit(gw.explored, tile)
+    const owner = ring.progress === capture ? 0 : ring.progress === -capture ? 1 : null
+    if (owner !== null) held[owner]++
+    const percent = Math.round(Math.abs(ring.progress ?? 0) * 100 / Math.max(1, capture))
+    const active = ring.inside && ring.inside[0] > 0 && ring.inside[0] === ring.inside[1]
+    const label = ring.name ?? ring.id ?? 'Ring'
+    const task = 'Hold ' + label
+    if (active) return { label, task, state: 'active', note: 'Contested', title: label + ' · Contested' }
+    if (owner === 0) return { label, task, state: 'teal', note: 'Teal', title: label + ' · Teal' }
+    if (owner === 1) return { label, task, state: 'red', note: 'Red', title: label + ' · Red' }
+    if ((ring.progress ?? 0) > 0) return { label, task, state: 'teal', note: known ? percent + '%' : 'Scout', title: label + ' · Teal capturing' }
+    if ((ring.progress ?? 0) < 0) return { label, task, state: 'red', note: percent + '%', title: label + ' · Red capturing' }
+    return { label, task, state: 'pending', note: known ? 'Neutral' : 'Unscouted', title: label + ' · Neutral' }
+  })
+  const status = gw.secured ? 'Patrol secured'
+    : g.phase === 'play' ? directions + ' · ' + held[0] + '–' + held[1] + ' rings'
+    : 'Plan · Next: ' + directions
+  return {
+    tone: gw.secured ? 'jade' : held[1] ? 'rose' : held[0] ? 'teal' : 'gold',
+    icon: 'flag',
+    title: 'The Greatwood',
+    detail,
+    status,
+    meter: { label: 'Waves cleared', value: Math.min(total, index), max: total },
+    marks,
+  }
+}
+
 // Structured objective model for the deployment briefing. Pure so the client
 // can render every mode consistently and tests can cover each state transition.
 export function objectiveFor(g) {
   if (!g) return null
+  if (isGreatwood(g)) return greatwoodObjective(g)
   if (g.light) return lightObjective(g)
   const area = ['ravine', 'forest', 'ruins', 'camp'].includes(g.mode) ? g.mode : g.area
   const endless = g.mode === 'endless' || ['ravine', 'forest', 'ruins'].includes(g.mode)

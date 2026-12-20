@@ -4,6 +4,7 @@ import { rules } from './public/config.js'
 import { availableCharacters, isHeroChoice } from './public/expedition.js'
 import { depart } from './public/state.js'
 import { WORKER, isBuilderType } from './public/builders.js'
+import { isGreatwood } from './public/greatwood-map.js'
 
 const character = (run, seat) => run.game.party.find(h => h.player === seat)
 const connected = (run, seat) => [...run.sessions].some(s => s.seat === seat)
@@ -107,6 +108,8 @@ export function assignRoles(run) {
   if (!humans.length) return
   const choices = availableCharacters(g)
   const builderAllowed = choices.includes(WORKER)
+  const needsRanger = isGreatwood(g) && choices.includes('ranger') &&
+    !g.party.some(h => h.type === 'ranger')
   const free = new Set(choices.filter(type => isHeroChoice(type) && rules.loadouts.heroes[type]))
   for (const h of humans) if (choices.includes(h.type)) free.delete(h.type)
   const roles = new Map()
@@ -127,6 +130,10 @@ export function assignRoles(run) {
     if (type === undefined) continue
     if (isHeroChoice(type)) free.delete(type)
     roles.set(seat, type)
+  }
+  if (needsRanger) {
+    const seat = [...run.bots.keys()].find(s => !roles.has(s))
+    if (seat !== undefined) roles.set(seat, 'ranger')
   }
   for (const [seat, type] of roles) {
     const h = character(run, seat)

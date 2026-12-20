@@ -8,6 +8,7 @@ import { pushNotice } from './notices.js'
 import { refreshRaiderRoute, walkRoute } from './pathing.js'
 import { isAct1 } from './act1.js'
 import { isBuilderType } from './builders.js'
+import { isGreatwood } from './greatwood-map.js'
 
 export const flagBattle = g => g.light?.location === 'yard' || g.light?.location === 'ferry'
 export const yardTarget = l => l.sites.find(s => s.powered) ?? l.sites.find(s => s.progress > -capture)
@@ -81,7 +82,7 @@ export function siteApproach(g, paths, s) {
 }
 
 export function blockedSite(g, paths) {
-  if (!g.light) return
+  if (isGreatwood(g) || !g.light) return
   for (const s of g.light.sites)
     if (!siteApproach(g, paths, s)) return 'Keep ' + s.name + ' reachable'
   if (g.depth === 6 && [5,15].some(b => paths[cell(1,b,g.width)] < 0)) return 'Keep the officer shortcut open'
@@ -93,6 +94,7 @@ export function blockedSite(g, paths) {
 // House lamplighter still walks to the next shutter and existing Halyards
 // barricades stay in sync, but standing in a ring changes nothing.
 export function captureLight(g) {
+  if (isGreatwood(g)) return
   const l = g.light
   if (g.gates) return
   const w = waveStep(g)
@@ -133,6 +135,7 @@ export function syncYardRoute(g, quiet = false) {
 }
 
 export function lightReady(g) {
+  if (isGreatwood(g)) return
   if (g.gates) return 'The chains have fallen'
   if (g.depth === 9 && g.light.lighter > hearths[waveStep(g)]) return 'Wait for the lamplighter'
 }

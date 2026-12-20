@@ -941,7 +941,7 @@ const route = async (req, res) => {
         return reply(409, error)
       }
       if (['deploy', 'redeploy', 'reset', 'mode'].includes(kind)) cancelSwaps(run, session.seat)
-      if (management || ['deploy', 'discover', 'reset'].includes(kind)) assignRoles(run)
+      if (management || ['deploy', 'discover', 'reset', 'departGreatwood'].includes(kind)) assignRoles(run)
       if (reloading) for (const client of run.sessions) sendCatalog(client.res)
       if (kind === 'campInput' || kind === 'blueprintMove') return reply(204, '')
       const player = run.names.get(session.seat)

@@ -205,6 +205,18 @@ export function runMatch(job) {
         outcome = g.camp.winner === 0 ? 'win' : 'loss'
         break
       }
+    } else if (mode === 'greatwood') {
+      if (g.phase === 'lost') {
+        outcome = 'loss'
+        failure = { area: 'greatwood', wave: g.wave, cause: 'hearts' }
+        endPre = pre
+        break
+      }
+      if (g.greatwood?.secured) {
+        outcome = 'win'
+        endPre = pre
+        break
+      }
     } else if (mode === 'journey') {
       if (g.phase === 'lost') {
         outcome = 'loss'

@@ -4,6 +4,7 @@ import { rules, structure } from './config.js'
 import {
   position, sectorStart, sectorOf, W, H, WOODS, END, x, y, fieldCell, fieldMargin, fieldTile, areaAt,
   mapAt, localTile, localTree, sectorEnd, yardBarricadeAt, worldRevision,
+  boardHeight, boardTiles, isGreatwood,
 } from './world.js'
 
 let routeCost = new Float64Array(0)
@@ -18,14 +19,16 @@ function routeGeometry(g) {
       cache.routeVersion !== g.routeVersion || cache.frontier !== g.frontier ||
       cache.width !== g.width || cache.blocks !== g.blocks ||
       cache.blocksLength !== g.blocks?.length || cache.savedLanes !== g.savedLanes ||
+      cache.branch !== g.branch || cache.branchVersion !== g.branchVersion ||
       cache.light !== g.light) {
     const width = g.width ?? W
-    const size = width * (H + 2 * WOODS)
+    const size = isGreatwood(g) ? boardTiles(g) : width * (H + 2 * WOODS)
     cache = {
       revision: worldRevision(), seed: g.seed, mode: g.mode, area: g.area, depth: g.depth,
       discovered: g.discovered, firstCamp: g.firstCamp, routeVersion: g.routeVersion,
       frontier: g.frontier, width, blocks: g.blocks, blocksLength: g.blocks?.length,
-      savedLanes: g.savedLanes, light: g.light,
+      savedLanes: g.savedLanes, branch: g.branch, branchVersion: g.branchVersion,
+      light: g.light,
       playerOpen: new Uint8Array(size),
       raiderOpen: new Uint8Array(size),
       boxes: new Array(size),
@@ -40,6 +43,14 @@ function buildTileGeometry(g, cache, i) {
   const width = cache.width
   const map = mapAt(g, i)
   const local = localTile(g, i)
+  if (isGreatwood(g)) {
+    const tree = localTree(map, local)
+    const blocked = tree
+    cache.boxes[i] = blocked ? null : []
+    cache.playerOpen[i] = blocked ? 2 : 1
+    cache.raiderOpen[i] = blocked || !!map.trail?.[local] ? 2 : 1
+    return
+  }
   const sector = sectorOf(g, i)
   const area = g.mode === 'journey' ? areaAt(sector, g) : g.area
   const depth = g.mode === 'journey' ? sector : g.depth ?? sector
@@ -65,15 +76,16 @@ function buildTileGeometry(g, cache, i) {
 
 // Every tower blocks raiders. Players can cross runes. A raised Halyards
 // barricade blocks lane raiders only, never the defenders' walk route.
-export function routeFor(g, towers, goal, player = false) {
-  return buildRoute(g, towers, goal, player, !player)
+export function routeFor(g, towers, goal, player = false, { ignoreFog = false } = {}) {
+  return buildRoute(g, towers, goal, player, !player, false, ignoreFog)
 }
 
-function buildRoute(g, towers, goal, player, barricades, ignoreTowers = false) {
+function buildRoute(g, towers, goal, player, barricades, ignoreTowers = false, ignoreFog = false) {
   const width = g.width
+  const height = boardHeight(g)
   const margin = player ? fieldMargin(g) : 0
-  const next = Array(width * (H + 2 * margin)).fill(-1)
-  if (goal < 0 || goal >= next.length || (player && (!fieldTile(g, goal) || isHidden(g, goal)))) return next
+  const next = Array(width * (height + 2 * margin)).fill(-1)
+  if (goal < 0 || goal >= next.length || (player && (!fieldTile(g, goal) || (!ignoreFog && isHidden(g, goal))))) return next
   next[goal] = goal
   const queue = [goal]
   // Reserve finished posts during construction so a walker cannot be trapped
@@ -101,8 +113,10 @@ function buildRoute(g, towers, goal, player, barricades, ignoreTowers = false) {
   cost[goal] = 0
   const geometry = routeGeometry(g)
   const openStatus = player ? geometry.playerOpen : geometry.raiderOpen
+  const outerStart = width * (isGreatwood(g) ? height : H)
   function open(i) {
-    if (i >= width * H && (!fieldTile(g, i) || isHidden(g, i))) return false
+    if (i >= outerStart && (!fieldTile(g, i) || (player && !ignoreFog && isHidden(g, i)))) return false
+    if (i < outerStart && player && !ignoreFog && isHidden(g, i)) return false
     if (!accessible[i]) {
       let status = openStatus[i]
       if (!status) {
@@ -142,13 +156,13 @@ function buildRoute(g, towers, goal, player, barricades, ignoreTowers = false) {
     return next
   }
   for (let q = 0; q < queue.length; q++) {
-    const i = queue[q], col = x(i, width), row = y(i, width)
+    const i = queue[q], col = x(i, width), row = isGreatwood(g) ? Math.floor(i / width) : y(i, width)
     const left = col > 0 && open(i - 1)
     const right = col < width - 1 && open(i + 1)
     const above = row === 0 && margin ? next.length - width + col : i - width
     const below = row === -1 ? col : i + width
     const up = row > -margin && open(above)
-    const down = row < H + margin - 1 && open(below)
+    const down = row < height + margin - 1 && open(below)
     if (left) visit(i, i - 1, 1000)
     if (right) visit(i, i + 1, 1000)
     if (up) visit(i, above, 1000)
@@ -203,7 +217,7 @@ export function refreshRaiderRoute(g, towers = g.towers, goal = sectorEnd(g)) {
   if (g.light?.location === 'yard') {
     g.light.breach = route.breach
     syncRouteUnits(g, route.next)
-  }
+  } else if (isGreatwood(g)) syncRouteUnits(g, route.next)
   return route
 }
 
@@ -218,7 +232,7 @@ export function route(towers, goal = END, area, player = false) {
 }
 
 const routeCache = new WeakMap()
-function routeSignature(g, goal, towers) {
+function routeSignature(g, goal, towers, ignoreFog = false) {
   const blocked = []
   for (const t of towers) blocked.push(t.i + '/' + t.type + '/' + (t.level ?? 0))
   const units = g.units ?? []
@@ -237,22 +251,23 @@ function routeSignature(g, goal, towers) {
   return [
     goal, g.width ?? W, g.mode ?? '', g.seed ?? 0, g.frontier ?? 1, g.depth ?? 1,
     g.area ?? '', g.discovered ?? '', g.firstCamp ?? '', g.routeVersion, g.light?.location,
+    g.branch ?? '', g.branchVersion ?? '', ignoreFog ? 1 : 0,
     g.blocks ? g.blocks.join(',') : '',
     g.savedLanes ? JSON.stringify(g.savedLanes) : '',
     JSON.stringify(g.exploration?.explored), blocked.join(','),
   ].join('|')
 }
 
-export function walkRoute(g, goal = sectorEnd(g), towers = g.towers) {
+export function walkRoute(g, goal = sectorEnd(g), towers = g.towers, ignoreFog = false) {
   let cache = routeCache.get(g)
   if (!cache || cache.rules !== rules) {
     routeCache.set(g, cache = new Map())
     cache.rules = rules
   }
-  const key = routeSignature(g, goal, towers)
+  const key = routeSignature(g, goal, towers, ignoreFog)
   const hit = cache.get(key)
   if (hit !== undefined) return hit
-  const next = routeFor(g, towers, goal, true)
+  const next = routeFor(g, towers, goal, true, { ignoreFog })
   if (cache.size >= 64) cache.delete(cache.keys().next().value)
   cache.set(key, next)
   return next
@@ -326,7 +341,7 @@ export function clearPath(u, [a, b], paths, g) {
 
 export function roadRoute(g) {
   const route = [sectorStart(g)]
-  for (let n = 0; n < g.width * H; n++) {
+  for (let n = 0; n < boardTiles(g); n++) {
     const at = route[route.length - 1]
     if (at === sectorEnd(g)) break
     const next = g.next[at]

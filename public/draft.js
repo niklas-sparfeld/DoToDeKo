@@ -6,6 +6,8 @@ import { pingColor } from './ping.js'
 import { itemIcons, itemIconKey, objectiveIcons, svgWrap, uiIcons } from './icons.js'
 import { objectiveFor } from './objectives.js'
 import { BLUEPRINT, WORKER, builderColor } from './builders.js'
+import { isGreatwood } from './greatwood-map.js'
+import { deathProgressTotal, greatwoodSpawnOptions, setGreatwoodSpawn } from './greatwood.js'
 
 const $ = (id) => document.getElementById(id)
 
@@ -155,7 +157,8 @@ export function createDraft(app, { send, onDeploy }) {
     respawn.hidden = !wait && !down
     respawn.dataset.state = down ? 'pending' : wait ? 'waiting' : ''
     if (wait || down) {
-      const left = down ? 0 : Math.min(1, h.respawn / Math.max(1, rules.wave.respawn))
+      const total = isGreatwood(g) ? deathProgressTotal(g, h) : rules.wave.respawn
+      const left = down ? 0 : Math.min(1, h.respawn / Math.max(1, total))
       respawn.style.setProperty('--respawn-accent', stats.color)
       $('respawnLabel').textContent = down ? 'Downed as' : 'Respawning as'
       $('respawnName').textContent = stats.name
@@ -165,6 +168,30 @@ export function createDraft(app, { send, onDeploy }) {
       track.setAttribute('aria-valuenow', Math.round(left * 100))
       track.setAttribute('aria-valuetext', down ? 'Respawn countdown paused' : wait + 's until respawn as ' + stats.name)
       $('respawnFill').style.width = left * 100 + '%'
+    }
+    let siteBox = $('draftRespawnSites')
+    if (!siteBox) {
+      siteBox = document.createElement('div')
+      siteBox.id = 'draftRespawnSites'
+      siteBox.className = 'respawn-sites'
+      respawn.append(siteBox)
+    }
+    const sites = greatwoodOptions.length > 0 ? greatwoodOptions : []
+    siteBox.hidden = !sites.length
+    if (sites.length) {
+      siteBox.replaceChildren()
+      for (const option of sites) {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'respawn-site'
+        button.textContent = option.label
+        button.disabled = !app.online || down
+        button.onclick = () => {
+          if (setGreatwoodSpawn(g, h.player, option.id)) return
+          send('spawn', null, { site: option.id })
+        }
+        siteBox.append(button)
+      }
     }
     $('zone').textContent = areaName(g) ?? areas[g.area]
     renderObjective(g)
@@ -186,8 +213,10 @@ export function createDraft(app, { send, onDeploy }) {
       const saved = g.heroProgress?.[type]
       return [active?.level, active?.inventory, saved?.level, saved?.inventory]
     })
+    const greatwoodOptions = isGreatwood(g) && (wait || down) ? greatwoodSpawnOptions(g, h) : []
     const key = JSON.stringify([
       app.seat, app.online, g.discovered, g.frontier, g.area, g.camp, h.active, h.type, down, !!wait,
+      greatwoodOptions.map(o => o.id + ':' + Math.round(o.distance)) , g.greatwood?.deaths?.[String(h.player)]?.spawn ?? '',
       g.party.map(p => [p.player, p.type]),
       members.map(p => [
         p.seat, p.name, p.online, p.bot, p.waiting, p.role, p.level, p.team, p.kind,

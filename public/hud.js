@@ -21,6 +21,8 @@ import { itemAt } from './inventory.js'
 import { characterKind, characterTitle, roleGlyphMarkup } from './roster.js'
 import { pingColor } from './ping.js'
 import { respawnTicks, ticketStart } from './camp-map.js'
+import { isGreatwood } from './greatwood-map.js'
+import { greatwoodSpawnOptions, deathProgressTotal, setGreatwoodSpawn } from './greatwood.js'
 import { createObjectiveHud } from './objective-hud.js'
 import { RIFLE_SKILLS } from './rifle-skills.js'
 import { SELECTION, noneSelection } from './selection.js'
@@ -553,7 +555,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const wave = currentWave(g)
     const incoming = waveSummary(wave)
     $('phase').textContent = ended() ? 'Defeat'
-      : lane ? (g.light ? areaName(g) ?? 'The Sunken Road' : 'Sunken Road')
+      : isGreatwood(g) ? 'The Greatwood'
+      : lane ? (g.light ? areaName(g) ?? 'Sunken Road' : 'Sunken Road')
         : g.area === 'ravine' && g.wave === 0 ? areaName(g) ?? 'The Ravine' : wave.name
     if (g.camp) $('phase').textContent = 'Timberwatch'
     const threats = []
@@ -568,6 +571,16 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       else if (g.reviveAt > g.tick) threats.push('Rook returns in ' + Math.ceil((g.reviveAt - g.tick) / 20) + 's')
     } else if (g.area === 'ravine' && !playing && !ended()) {
       threats.push('Defend the ravine · Build on the ridges')
+    } else if (isGreatwood(g) && !ended()) {
+      if (g.greatwood?.secured) threats.push('All four waves held · Revisit the secured field')
+      else if (g.phase === 'plan') {
+        const bands = [...new Set((wave.groups ?? []).map(group => group.band))]
+        const names = { north: 'North', centre: 'Centre', south: 'South' }
+        threats.push('Plan freely · Next attack: ' + bands.map(b => names[b] ?? b).join(' + '))
+      } else {
+        const held = g.greatwood?.rings?.filter(ring => ring.progress === 60 && !(ring.inside?.[1] > 0)).length ?? 0
+        threats.push('Hold rings with Riflemen · Stop red bearers · ' + held + '/3 held')
+      }
     } else if (g.area === 'forest' && !playing && !ended()) {
       threats.push(g.mode === 'journey' ? 'Defend the keep · The portal opens after wave ' + waves(g).length : 'Endless · Keep a path open')
     }
@@ -596,22 +609,28 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         const structures = towersLeft ? towersLeft + (towersLeft === 1 ? ' tower left' : ' towers left') : 'Nexus exposed'
         $('count').textContent =
           (planning ? 'Siege starts in ' + timer + 's' + (cue ? ' · ' + cue : '') + ' · ' : '') + structures
+      } else if (planning && isGreatwood(g)) {
+        $('count').textContent = (cue ? cue + ' · ' : '') + label + ' · Next: ' + incoming + (g.greatwood?.secured ? ' · Secured' : ' · Ready when prepared')
       } else if (planning) {
         $('count').textContent = (cue ? cue + ' · ' : '') + label + ' · Next wave: ' + incoming + ' · starts in ' + timer + 's'
       } else $('count').textContent = label + ' · ' + left + ' left · ' + incoming
     }
     const start = $('startWave')
+    const greatwood = isGreatwood(g)
     start.hidden = lane || !!g.camp
-    const canStart = app.online && g.phase === 'plan'
+    const canStart = app.online && g.phase === 'plan' && !(greatwood && g.greatwood?.secured)
     start.disabled = !app.online || (!ended() && !canStart)
     start.title = ended()
-      ? g.mode === 'journey' ? 'Retry from the last revealed area' : 'Start a fresh run'
+      ? g.mode === 'journey' ? 'Retry from the start of this wave' : 'Start a fresh run'
+      : greatwood && g.greatwood?.secured ? 'The patrol is secured'
       : g.phase === 'play' ? 'A wave is already in progress'
+      : greatwood ? 'Start this wave when the party is ready'
       : 'Skip the countdown and start the next wave now'
     const startLabel = start.querySelector('.btn-label')
-    if (startLabel) startLabel.textContent = ended() ? 'Play again' : 'Start next wave now'
-    else start.textContent = ended() ? 'Play again' : 'Start next wave now'
-    if (g.light && !ended()) lightHud(g, start, $('phase'), $('count'), $('threats'))
+    const startText = ended() ? 'Play again' : greatwood ? (g.greatwood?.secured ? 'Secured' : 'Start wave') : 'Start next wave now'
+    if (startLabel) startLabel.textContent = startText
+    else start.textContent = startText
+    if ((g.light || greatwood) && !ended()) lightHud(g, start, $('phase'), $('count'), $('threats'))
   }
 
   function personalSlotsUsed(g, h) {
@@ -623,6 +642,17 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const box = $('builds')
     if (!box) return
     const small = box.querySelector('small')
+    if (isGreatwood(g)) {
+      const cap = buildingCap(g, 0)
+      const used = builtBuilds(g, 0)
+      const queued = plannedBuilds(g).length
+      box.hidden = false
+      const count = used + '/' + cap + (queued ? ' · ' + queued + ' queued' : '')
+      $('charges').textContent = count
+      if (small) small.textContent = 'team towers'
+      box.title = 'Team towers ' + count + ' · ' + Math.max(0, cap - used - queued) + ' available'
+      return
+    }
     if (isAct1(g)) {
       const active = act1Battlefield(g)
       box.hidden = !active
@@ -1271,12 +1301,41 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       const track = $('respawnHudTrack')
       track.hidden = pending
       if (!pending) {
-        const total = ranger ? respawnTicks : rules.wave.respawn
+        const total = isGreatwood(g) ? deathProgressTotal(g, h) : ranger ? respawnTicks : rules.wave.respawn
         const percent = Math.round(Math.min(1, h.respawn / Math.max(1, total)) * 100)
         track.setAttribute('aria-valuenow', percent)
         track.setAttribute('aria-valuetext', Math.ceil(h.respawn / 20) + 's until ' + hero.name + ' respawns')
         $('respawnHudFill').style.width = percent + '%'
       }
+      let sites = $('respawnSites')
+      if (!sites) {
+        sites = document.createElement('div')
+        sites.id = 'respawnSites'
+        sites.className = 'respawn-sites'
+        respawnHud.append(sites)
+      }
+      if (isGreatwood(g) && h.player === app.seat) {
+        const options = greatwoodSpawnOptions(g, h)
+        const key = options.map(option => option.id).join(',') + '|' + (g.greatwood?.deaths?.[String(h.player)]?.spawn ?? '')
+        if (sites.dataset.key !== key) {
+          sites.dataset.key = key
+          sites.replaceChildren()
+          for (const option of options) {
+            const button = document.createElement('button')
+            button.type = 'button'
+            button.className = 'respawn-site'
+            button.textContent = option.label
+            button.title = 'Respawn at ' + option.label
+            button.disabled = !app.online || pending
+            button.onclick = () => {
+              if (setGreatwoodSpawn(g, h.player, option.id)) return
+              send('spawn', null, { site: option.id })
+            }
+            sites.append(button)
+          }
+        }
+        sites.hidden = false
+      } else sites.hidden = true
     }
     const isHero = Number.isInteger(h.type) && h.type >= 0
     const level = levelOf(h)

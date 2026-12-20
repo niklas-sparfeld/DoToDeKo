@@ -1,10 +1,12 @@
-import { rules, currentWave } from './config.js'
+import { rules, waves, currentWave } from './config.js'
 import { rimeBriefing } from './objectives.js'
 import { winchTicks, lightReady, crankHeld, shutterGoal, yardTarget, poweredSignals, waveStep } from './light.js'
 import { roadRoute } from './pathing.js'
 import { regionX, x, y, position, elevationAt, cell, yardBarricades } from './world.js'
 import { radius, capture } from './camp-map.js'
 import { chip } from './labels.js'
+import { isGreatwood } from './greatwood-map.js'
+import { isHidden, isVisible } from './explore.js'
 
 const seconds = ticks => Math.max(0, Math.ceil(ticks / 20)) + 's'
 const roads = {
@@ -19,6 +21,7 @@ function startLabel(start, text) {
 }
 
 export function lightHud(g, start, phase, count, threats) {
+  if (isGreatwood(g)) return greatwoodHud(g, start, phase, count, threats)
   const l = g.light, plan = g.phase === 'plan', t = plan ? 0 : g.tick - g.waveStart, w = waveStep(g)
   const reason = lightReady(g)
   start.hidden = !plan
@@ -66,6 +69,54 @@ export function lightHud(g, start, phase, count, threats) {
   threats.textContent = g.paused ? 'Paused · Open Menu to resume' : hint
 }
 
+
+function greatwoodHud(g, start, phase, count, threats) {
+  const plan = g.phase === 'plan'
+  const current = currentWave(g)
+  const total = Math.max(1, waves(g).length)
+  const bands = [...new Set((current?.groups ?? []).map(group => group.band))]
+  const names = { north: 'North', centre: 'Centre', south: 'South' }
+  const directions = bands.map(band => names[band] ?? band).join(' + ') || 'North'
+  phase.textContent = 'The Greatwood'
+  start.hidden = false
+  start.disabled ||= !!g.greatwood?.secured || g.phase !== 'plan'
+  startLabel(start, g.greatwood?.secured ? 'Secured' : 'Start wave')
+  start.title = g.greatwood?.secured ? 'The patrol is secured' : 'Start when the party is ready'
+  count.textContent = g.greatwood?.secured ? 'Patrol secured'
+    : plan ? 'Wave ' + (g.wave + 1) + ' of ' + total + ' · Next: ' + directions
+    : 'Wave ' + (g.wave + 1) + ' of ' + total + ' · ' + directions
+  const held = g.greatwood?.rings?.filter(ring => ring.progress === 60 && !(ring.inside?.[1] > 0)).length ?? 0
+  const lost = g.greatwood?.rings?.filter(ring => ring.progress === -60).length ?? 0
+  threats.textContent = g.paused ? 'Paused · Open Menu to resume'
+    : g.greatwood?.secured ? 'All four waves held. The Greatwood is secure.'
+    : plan ? 'Scout with heroes and a Rifleman · Capture rings during waves · ' + held + ' held · ' + lost + ' red'
+    : 'Hold the rings with Riflemen · Stop red bearers · ' + held + ' held · ' + lost + ' red'
+}
+
+
+function drawGreatwoodRings(c, g, view, ring, z) {
+  const gold = '#ffdb83', teal = '#69ffe0', red = '#ff806d'
+  for (const site of g.greatwood?.rings ?? []) {
+    const tile = site.b * g.width + site.a
+    if (isHidden(g, tile)) continue
+    const live = isVisible(g, tile)
+    const color = site.progress === 60 ? teal : site.progress === -60 ? red : site.progress < 0 ? red : gold
+    ring([site.a, site.b], radius, color + (live ? '18' : '0c'), 0)
+    c.strokeStyle = color + (live ? '88' : '44')
+    c.lineWidth = 1 / z
+    c.stroke()
+    if (live) {
+      const [u, v] = view.project(site.a, site.b, 1.2)
+      c.save()
+      c.translate(u, v)
+      const scale = Math.min(2, 1 / z)
+      c.scale(scale, scale)
+      chip(c, 0, -4, site.name, color)
+      c.restore()
+    }
+  }
+}
+
 function crewTime(t) {
   const interval = rules.wave.lane.interval
   const first = interval + Math.ceil(14 / 0.065)
@@ -93,11 +144,22 @@ export function scoutDialog(g, send) {
     p.textContent = known ? detail + ' Visit the gate together for a preview.' : id === 'west' ? 'West · Grandmother’s street' : 'East · The flooded road'
     dialog.append(p)
   }
+  const parked = g.greatwood?.parked
+  button(parked?.secured ? 'Revisit the Greatwood' : parked ? 'Resume the Greatwood' : 'Forest patrol · The Greatwood', () => {
+    send('departGreatwood')
+  })
+  const greatwoodNote = document.createElement('p')
+  greatwoodNote.textContent = parked?.secured
+    ? 'The secured field remains open for inspection.'
+    : parked ? 'Return to the unfinished patrol with its field and discoveries.'
+      : 'A single forest battlefield with three rings, shared fog and four waves.'
+  dialog.append(greatwoodNote)
   button('Stay in Camp', () => dialog.close())
   if (!dialog.open) dialog.showModal()
 }
 
 export function drawLight(c, g, view, ring, z) {
+  if (isGreatwood(g)) return drawGreatwoodRings(c, g, view, ring, z)
   const l = g.light
   if (!l) return
   const w = waveStep(g)

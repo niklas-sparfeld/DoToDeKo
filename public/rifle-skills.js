@@ -53,7 +53,7 @@ export function resetRangerKit(h) {
 }
 
 export function rifleBattle(g) {
-  const store = g.camp ?? g.light
+  const store = g.camp ?? g.light ?? g.greatwood?.rifle
   if (!store || typeof store !== 'object') return null
   if (!Array.isArray(store.mines)) store.mines = []
   if (!Array.isArray(store.grenades)) store.grenades = []

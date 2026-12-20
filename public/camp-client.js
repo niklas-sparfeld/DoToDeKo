@@ -2,6 +2,7 @@ import { capture, radius, flags, flagOwner, contested, controlledFlags, eyeOf, t
 import { drawCampMinimap } from './camp-minimap.js'
 import { pingColor } from './ping.js'
 import { H, WOODS, worldCell } from './world.js'
+import { isGreatwood } from './greatwood-map.js'
 import { raycast } from './voxel-world.js'
 import { RIFLE, rifleSpread } from './rifle.js'
 
@@ -297,10 +298,10 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     if (e.button === 0) fire = false
   })
 
-  const sites = () => app.g.camp?.flags ?? app.g.light.sites
+  const sites = () => app.g.camp?.flags ?? app.g.light?.sites ?? app.g.greatwood?.rings ?? []
   function update() {
     const { camp, paused, mode, phase } = app.g
-    const c = camp ?? app.g.light
+    const c = camp ?? app.g.light ?? app.g.greatwood?.rifle ?? { time: 0, shots: [] }
     const actor = app.g.hero.type === 'ranger' ? app.g.hero : null
     panel.hidden = !actor && camp?.winner == null
     if (panel.hidden) {

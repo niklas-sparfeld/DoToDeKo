@@ -1,6 +1,6 @@
 import { aimPoint, endpoints, lineRay, lineContact, circleRay, blastOrigin, exposed } from './attack-ray.js'
 import { pointOpen, sweep, overlapsSite, reachablePoint } from './navigation.js'
-import { isHidden } from './explore.js'
+import { isHidden, isVisible } from './explore.js'
 import {
   rules, heroStats, skill, skillDef, skillRank, skillRankLevel, skillId, item, refund,
   loadHeroProgress, saveHeroProgress, meetHeroes, itemKind, emptyCooldowns, INVENTORY_SIZE,
@@ -16,6 +16,7 @@ import { rangerSkill, resetRangerKit, clearPlayerRangerSkills } from './rifle-sk
 import { characterDamage, near } from './combat.js'
 import {
   W, H, x, y, cell, worldCell, fieldCell, fieldTile, position, sectorStart, sectorEnd, specialAt, buildableAt, laneAt, sectorOf,
+  isGreatwood, GREATWOOD_ENTRIES, greatwoodEntryTile, boardTiles, boardHeight,
 } from './world.js'
 import { isAct1, act1Battlefield, act1TowerActive, act1TeamUsage, act1HasSlot } from './act1.js'
 import { WORKER, isBlueprintType, isBuilderType, engineerRobotLimit } from './builders.js'
@@ -28,8 +29,11 @@ import { reap } from './rewards.js'
 import { addPing } from './ping.js'
 import {
   onward, resolveMode, checkpoints, install, saveCheckpoint, restoreCheckpoint, fresh, buildingCap, buildTime,
-  builtBuilds, beginWave,
+  builtBuilds, beginWave, enterGreatwood, leaveGreatwood,
 } from './state.js'
+import {
+  greatwoodExplored, greatwoodSpawnOptions, setGreatwoodSpawn, greatwoodDeath, updateGreatwoodVision,
+} from './greatwood.js'
 
 export function busyEngineerRobots(g, player) {
   return (g.towers ?? []).filter(t => t && t.robot === true && t.owner === player && t.building > 0).length
@@ -62,9 +66,11 @@ function deploy(g, player, type) {
       (isBlueprintType(h.type) || isBlueprintType(type)))
     return 'Builder choice is locked during a wave'
   if (isHeroChoice(type) && g.party.some(p => p !== h && p.type === type)) return 'Already taken'
+  const seatHistory = isGreatwood(g) ? g.greatwood?.deaths?.[String(player)] : null
+  const returningDown = !h && isGreatwood(g) && seatHistory?.remaining > 0
   if (!h) {
     h = {
-      player, active: true, respawn: 0, cool: [0, 0, 0, 0], ready: 0,
+      player, active: true, respawn: returningDown ? seatHistory.remaining : 0, cool: [0, 0, 0, 0], ready: 0,
       level: 1, xp: 0, points: 1, learned: {},
     }
     g.party.push(h)
@@ -72,6 +78,9 @@ function deploy(g, player, type) {
   // Giving up a living character (or choosing after an explicit redeploy)
   // starts the respawn wait when the new character is selected.
   const wasDown = h.respawn < 0
+  const wasTimed = isGreatwood(g) && (h.respawn > 0 || (returningDown && seatHistory?.remaining > 0))
+  if (isGreatwood(g) && returningDown) { h.respawn = seatHistory.remaining; h.hp = 0 }
+  if (isGreatwood(g) && returningDown && seatHistory.deathTick != null && seatHistory.deathTick === g.tick) seatHistory.deathTick = g.tick - 1
   const switching = alive
   const wasRanger = h.type === 'ranger'
   if (switching) {
@@ -99,6 +108,27 @@ function deploy(g, player, type) {
     }
   }
   if (isHeroChoice(type)) meetHeroes(g)
+  if (isGreatwood(g)) {
+    const timedDown = wasTimed
+    if (timedDown) {
+      // Choosing another role while down keeps the outstanding timer and seat history.
+    } else if (wasDown || switching) {
+      if (g.phase === 'plan') {
+        h.hp = 0
+        h.respawn = 0
+        revive(g, h)
+      } else {
+        h.hp = 0
+        greatwoodDeath(g, h, { voluntary: true })
+      }
+    } else if (h.respawn > 0) {
+      // Planning preserves outstanding Greatwood death timers.
+    } else {
+      revive(g, h)
+    }
+    updateGreatwoodVision(g)
+    return
+  }
   if (wasDown || switching) h.respawn = g.phase === 'plan' ? 0 : rules.wave.respawn
   else if (h.respawn && g.phase === 'plan') h.respawn = 0
   if (!h.respawn) revive(g, h)
@@ -157,13 +187,44 @@ export function inBuildRange(g, h, i) {
   return near(h, x(i, g.width), y(i, g.width), rules.wave.buildRange, g.width)
 }
 
+
+function greatwoodSlotUsed(g, ignore) {
+  return (g.towers ?? []).filter(t => !t.fixed).length + plannedBuilds(g, ignore).length
+}
+
+function greatwoodHasSlot(g, ignore) {
+  return greatwoodSlotUsed(g, ignore) < buildingCap(g, 0)
+}
+
+function greatwoodPlacementError(g, towers, paths, next) {
+  if (!isGreatwood(g)) return null
+  const route = next ?? routeFor(g, towers, sectorEnd(g), false)
+  for (const entry of GREATWOOD_ENTRIES) {
+    const tile = greatwoodEntryTile(g, entry)
+    if (!(route[tile] >= 0)) return 'Keep a path open'
+  }
+  for (const u of g.units ?? []) {
+    if (!(u.hp > 0) || u.task === 'bearer') continue
+    if (Number.isInteger(u.i) && !(route[u.i] >= 0)) return 'Keep a path open'
+    if (Number.isInteger(u.to) && u.to !== u.i && !(route[u.to] >= 0)) return 'Keep a path open'
+  }
+  const walk = paths ?? walkRoute(g, sectorEnd(g), towers, true)
+  for (const ring of g.greatwood?.rings ?? []) {
+    const tile = ring.b * g.width + ring.a
+    if (!(route[tile] >= 0) || !(walk[tile] >= 0)) return 'Keep ' + ring.name + ' reachable'
+  }
+  return null
+}
+
 export function preview(g, i, type = 0, builder, ignoreOrder) {
-  if (!Number.isInteger(i) || i < 0 || i >= g.width * H || !buildableAt(g, i))
+  if (!Number.isInteger(i) || i < 0 || i >= boardTiles(g) || !buildableAt(g, i))
     return laneAt(g, i) ? ravineHint : 'No construction here'
+  if (isGreatwood(g) && !greatwoodExplored(g, i)) return 'Explore this ground first'
   const landError = constructionLandError(g, i)
   if (landError) return landError
   if (!isBuilderType(builder?.type) || builder.respawn) return 'Builder required'
-  if (isAct1(g) ? !act1HasSlot(g, ignoreOrder)
+  if (isGreatwood(g) ? !greatwoodHasSlot(g, ignoreOrder)
+    : isAct1(g) ? !act1HasSlot(g, ignoreOrder)
     : builtBuilds(g, builder.player) >= buildingCap(g, builder.player)) return 'Building limit reached'
   if (!Number.isInteger(type) || !rules.towers[type]) return 'Unknown tower'
   if (type >= towerLimit(g)) return 'Copy the building plans first'
@@ -175,6 +236,18 @@ export function preview(g, i, type = 0, builder, ignoreOrder) {
   if (crossing) return crossing
   const towers = [...g.towers, { i, type }]
   const next = routeFor(g, towers, sectorEnd(g), false)
+  if (isGreatwood(g)) {
+    const paths = walkRoute(g, sectorEnd(g), towers, true)
+    const blocked = greatwoodPlacementError(g, towers, paths, next)
+    if (blocked) return blocked
+    for (const h of g.party) if (h.active && !h.respawn) {
+      if (h.type !== 'ranger' && Number.isFinite(h.a) && !pointOpen(g, paths, h.a, h.b))
+        return heroStats(h).name + ' crossing'
+      if (paths[h.i] < 0 || paths[h.to] < 0 || (h.destination && !pointOpen(g, paths, ...h.destination)))
+        return 'Keep ' + heroStats(h).name + ' connected'
+    }
+    return next
+  }
   const start = sectorStart(g)
   if (next[start] < 0 || g.units.some((u) => !u.task && !u.structure && next[u.to] < 0)) return 'Keep a path open'
   const paths = walkRoute(g, sectorEnd(g), towers)
@@ -191,13 +264,16 @@ export function preview(g, i, type = 0, builder, ignoreOrder) {
 
 // Shift-queued plans skip gold and crossing checks: the ghost waits instead.
 export function planPreview(g, i, type = 0, builder) {
-  if (!Number.isInteger(i) || i < 0 || i >= g.width * H || !buildableAt(g, i))
+  if (!Number.isInteger(i) || i < 0 || i >= boardTiles(g) || !buildableAt(g, i))
     return laneAt(g, i) ? ravineHint : 'No construction here'
+  if (isGreatwood(g) && !greatwoodExplored(g, i)) return 'Explore this ground first'
   const landError = constructionLandError(g, i)
   if (landError) return landError
   if (!isBuilderType(builder?.type) || builder.respawn) return 'Builder required'
   const plans = plannedBuilds(g)
-  if (isAct1(g)) {
+  if (isGreatwood(g)) {
+    if (!greatwoodHasSlot(g)) return 'Building limit reached'
+  } else if (isAct1(g)) {
     if (!act1HasSlot(g)) return 'Building limit reached'
   } else {
     const planned = plans.filter((o) => o.player === builder.player).length
@@ -210,6 +286,18 @@ export function planPreview(g, i, type = 0, builder) {
   const reserved = new Set([...plans.map((o) => o.i), i])
   const towers = [...g.towers, ...plans.map((o) => ({ i: o.i, type: o.type })), { i, type }]
   const next = routeFor(g, towers, sectorEnd(g), false)
+  if (isGreatwood(g)) {
+    const paths = walkRoute(g, sectorEnd(g), towers, true)
+    const blocked = greatwoodPlacementError(g, towers, paths, next)
+    if (blocked) return blocked
+    for (const h of g.party) if (h.active && !h.respawn) {
+      if (reserved.has(h.i) || reserved.has(h.to)) continue
+      const goal = h.destination && fieldCell(...h.destination, g.width, boardHeight(g))
+      if (paths[h.i] < 0 || paths[h.to] < 0 || (h.destination && !reserved.has(goal) && !pointOpen(g, paths, ...h.destination)))
+        return 'Keep ' + heroStats(h).name + ' connected'
+    }
+    return next
+  }
   if (next[sectorStart(g)] < 0) return 'Keep a path open'
   const paths = walkRoute(g, sectorEnd(g), towers)
   const blocked = blockedSite(g, paths)
@@ -236,7 +324,7 @@ export function blueprintOrder(a, b) {
 }
 
 export function evaluateBlueprint(g, h, rawCells) {
-  const width = g.width, tiles = width * H
+  const width = g.width, tiles = boardTiles(g)
   const result = { error: null, cells: [], newCells: [], cost: 0, slots: 0, waiting: false }
   if (!isBlueprintType(h?.type) || h.respawn) return blueprintError(result, 'Blueprint builder required')
   if (!Array.isArray(rawCells) || !rawCells.length)
@@ -264,6 +352,8 @@ export function evaluateBlueprint(g, h, rawCells) {
     const { i, type } = cell
     if (!buildableAt(g, i))
       return blueprintError(result, laneAt(g, i) ? ravineHint : 'No construction here', cell)
+    if (isGreatwood(g) && !greatwoodExplored(g, i))
+      return blueprintError(result, 'Explore this ground first', cell)
     const landError = constructionLandError(g, i)
     if (landError) return blueprintError(result, landError, cell)
     if (!Number.isInteger(type) || !rules.towers[type])
@@ -287,7 +377,12 @@ export function evaluateBlueprint(g, h, rawCells) {
   result.cost = result.newCells.reduce((sum, cell) =>
     sum + (rules.towers[cell.type]?.levels?.[0]?.cost ?? 0), 0)
   if (!result.newCells.length) return result
-  if (isAct1(g)) {
+  if (isGreatwood(g)) {
+    if (result.newCells.length + greatwoodSlotUsed(g) > buildingCap(g, 0)) {
+      for (const cell of result.newCells) cell.state = 'blocked'
+      return blueprintError(result, 'Building limit reached')
+    }
+  } else if (isAct1(g)) {
     const usage = act1TeamUsage(g)
     if (result.newCells.length > usage.free) {
       for (const cell of result.newCells) cell.state = 'blocked'
@@ -307,22 +402,30 @@ export function evaluateBlueprint(g, h, rawCells) {
     ...result.newCells.map(c => ({ i: c.i, type: c.type })),
   ]
   const next = routeFor(g, towers, sectorEnd(g), false)
-  if (next[sectorStart(g)] < 0 ||
+  if (isGreatwood(g)) {
+    const paths = walkRoute(g, sectorEnd(g), towers, true)
+    reserved.delete(undefined)
+    const blocked = greatwoodPlacementError(g, towers, paths, next)
+    if (blocked) {
+      for (const cell of result.newCells) cell.state = 'blocked'
+      return blueprintError(result, blocked)
+    }
+  } else if (next[sectorStart(g)] < 0 ||
       g.units.some(u => !u.task && !u.structure && Number.isInteger(u.i) &&
         !reserved.has(u.i) && !reserved.has(u.to) &&
         ((Number.isInteger(u.to) && next[u.to] < 0) || next[u.i] < 0))) {
     for (const cell of result.newCells) cell.state = 'blocked'
     return blueprintError(result, 'Keep a path open')
   }
-  const paths = walkRoute(g, sectorEnd(g), towers)
-  const blocked = blockedSite(g, paths)
+  const paths = walkRoute(g, sectorEnd(g), towers, isGreatwood(g))
+  const blocked = isGreatwood(g) ? null : blockedSite(g, paths)
   if (blocked) {
     for (const cell of result.newCells) cell.state = 'blocked'
     return blueprintError(result, blocked)
   }
   for (const p of g.party) if (p.active && !p.respawn) {
     if (reserved.has(p.i) || reserved.has(p.to)) continue
-    const goal = p.destination && fieldCell(...p.destination, width)
+    const goal = p.destination && fieldCell(...p.destination, width, boardHeight(g))
     if (paths[p.i] < 0 || paths[p.to] < 0 ||
         (p.destination && !reserved.has(goal) && !pointOpen(g, paths, ...p.destination))) {
       for (const cell of result.newCells) cell.state = 'blocked'
@@ -409,7 +512,7 @@ export function relocatePreview(g, h, towerId, to, { arrival = false, pending = 
   const oldBonus = oldTerrain?.range ?? 0
   result.oldTerrain = oldTerrain?.name ?? null
   result.oldBonus = oldBonus
-  if (!Number.isInteger(to) || to < 0 || to >= g.width * H)
+  if (!Number.isInteger(to) || to < 0 || to >= boardTiles(g))
     return { ...result, error: 'Choose a destination' }
   const newTerrain = specialAt(g, to)
   const newBonus = newTerrain?.range ?? 0
@@ -430,8 +533,10 @@ export function relocatePreview(g, h, towerId, to, { arrival = false, pending = 
   if (g.phase === 'play' && g.combatMoveUsed)
     return { ...result, error: 'No combat moves left this wave' }
   if (tower.building > 0) return { ...result, error: 'Tower is still building' }
-  if (!Number.isInteger(to) || to < 0 || to >= g.width * H || !buildableAt(g, to))
+  if (!Number.isInteger(to) || to < 0 || to >= boardTiles(g) || !buildableAt(g, to))
     return { ...result, error: Number.isInteger(to) && laneAt(g, to) ? ravineHint : 'No construction here' }
+  if (isGreatwood(g) && !greatwoodExplored(g, to))
+    return { ...result, error: 'Explore this ground first' }
   const landError = constructionLandError(g, to)
   if (landError) return { ...result, error: landError }
   if (to === tower.i || g.towers.some(t => t !== tower && t.i === to))
@@ -445,7 +550,7 @@ export function relocatePreview(g, h, towerId, to, { arrival = false, pending = 
     : { i: t.i, type: t.type, level: t.level ?? 0 })
   const plannedTowers = plans.map(p => ({ i: p.i, type: p.type, level: 0 }))
   const towersForRoute = [...proposed, ...plannedTowers]
-  const beforeNext = Array.isArray(g.next) && g.next.length === g.width * H ? g.next
+  const beforeNext = Array.isArray(g.next) && g.next.length === boardTiles(g) ? g.next
     : routeFor(g, g.towers, sectorEnd(g), false)
   const afterNext = routeFor(g, towersForRoute, sectorEnd(g), false)
   const start = sectorStart(g), end = sectorEnd(g)
@@ -454,14 +559,18 @@ export function relocatePreview(g, h, towerId, to, { arrival = false, pending = 
   result.routeLengthBefore = result.routeBefore.length
   result.routeLengthAfter = result.routeAfter.length
   result.routeChanged = result.routeBefore.join(',') !== result.routeAfter.join(',')
-  if (afterNext[start] < 0 ||
+  if (isGreatwood(g)) {
+    const paths = walkRoute(g, end, towersForRoute, true)
+    const blocked = greatwoodPlacementError(g, towersForRoute, paths, afterNext)
+    if (blocked) return { ...result, error: blocked }
+  } else if (afterNext[start] < 0 ||
       g.units.some(u => !u.task && !u.structure && Number.isInteger(u.i) &&
         ((Number.isInteger(u.to) && afterNext[u.to] < 0) || afterNext[u.i] < 0) &&
         u.i !== to && u.to !== to)) {
     return { ...result, error: 'Keep a path open' }
   }
-  const paths = walkRoute(g, end, towersForRoute)
-  const blocked = blockedSite(g, paths)
+  const paths = walkRoute(g, end, towersForRoute, isGreatwood(g))
+  const blocked = isGreatwood(g) ? null : blockedSite(g, paths)
   if (blocked) return { ...result, error: blocked }
   const reserved = new Set(plans.map(p => p.i))
   for (const p of g.party) {
@@ -585,7 +694,7 @@ function travelToGate(g, offset) {
 
 export function act(
   g,
-  { kind, mode, area, world, map, input, i, selection, type = 0, a, b, id, slot = 0, to, target, queue = false, nearest = false, paused, self: selfCast = false, yaw, pitch, approach: approachCast = false, suspended, ticks, follow, priority, pingKind, action, requestId, epoch, land, cells, ids, jobId, towers, amount, loss, confirm, phase, planner, towerIds, enemyId, clear, rush },
+  { kind, mode, area, world, map, input, i, selection, type = 0, a, b, id, slot = 0, to, target, queue = false, nearest = false, paused, self: selfCast = false, yaw, pitch, approach: approachCast = false, suspended, ticks, follow, priority, pingKind, action, requestId, epoch, land, cells, ids, jobId, towers, amount, loss, confirm, phase, planner, towerIds, enemyId, clear, rush, site, spawn },
   _role,
   player,
   receipt,
@@ -596,6 +705,22 @@ export function act(
     g.paused = typeof paused === 'boolean' ? paused : !g.paused
     if (g.paused) for (const p of g.party) delete p.blueprintMove
     return
+  }
+  if (isGreatwood(g) && kind === 'returnCamp') {
+    if (leaveGreatwood(g)) saveCheckpoint(g)
+    return
+  }
+  if (!isGreatwood(g) && g.gates && g.depth === 5 && !g.outing && g.area === 'camp') {
+    if (kind === 'scout' && type === 'greatwood') {
+      g.greatwood ??= { version: 1, completed: false }
+      g.greatwood.scouted = true
+      return
+    }
+    if (['departGreatwood', 'greatwood', 'startGreatwood', 'scoutGreatwood', 'patrol'].includes(kind) ||
+        kind === 'departGate' && type === 'greatwood') {
+      enterGreatwood(g, { parked: g.greatwood?.parked })
+      return
+    }
   }
   if (g.gates && kind === 'returnCamp' && (g.depth !== 5 || g.outing)) {
     g.area = 'camp'
@@ -621,6 +746,7 @@ export function act(
   }
   if (kind === 'start') {
     if (g.phase === 'lost') return 'Round over'
+    if (isGreatwood(g) && g.greatwood?.secured) return 'Patrol secured'
     if (g.camp) return 'No wave to start'
     if (g.phase !== 'plan') return 'Wave already started'
     const error = g.light && lightReady(g)
@@ -667,7 +793,7 @@ export function act(
     if (kind === 'rangerSkill') return rangerSkill(g, h, slot, yaw, pitch)
     if (kind !== 'campInput') return 'Rifleman controls only'
     if (h.respawn) return 'Deploy first'
-    return rifleInput(h, input, g.light.time ?? 0)
+    return rifleInput(h, input, g.light?.time ?? g.greatwood?.rifle?.time ?? 0)
   }
   if (kind === 'discover') {
     if (!pending(g) || slot !== g.frontier ||
@@ -697,6 +823,8 @@ export function act(
     saveHeroProgress(g, h)
     return
   }
+  if (isGreatwood(g) && ['spawn', 'respawn', 'chooseSpawn', 'respawnAt', 'spawnAt'].includes(kind))
+    return setGreatwoodSpawn(g, player, site ?? spawn ?? type ?? id)
   if (h.respawn) return 'Deploy first'
   if (kind === 'blueprintMove') {
     if (!isBlueprintType(h.type)) return 'Blueprint builder required'
@@ -781,6 +909,7 @@ export function act(
     return 'Unknown blueprint action'
   }
   if (kind === 'redeploy' && (g.phase === 'play' || g.phase === 'plan')) {
+    if (isGreatwood(g) && h.respawn > 0) return 'Deploy first'
     clearOrders(h)
     cancelTowerMove(g, h.player)
     clearBlueprintJobs(g, h.player)
@@ -954,7 +1083,7 @@ export function act(
     if (!clearing) {
       if (!Number.isInteger(targetId)) return 'Choose an enemy'
       const unit = g.units.find(u => u.id === targetId && u.hp > 0)
-      if (!unit || unit.reachedKeep || unit.structure || isHidden(g, unit.i)) return 'Target unavailable'
+      if (!unit || unit.reachedKeep || unit.structure || !isVisible(g, unit.i)) return 'Target unavailable'
       for (const t of selected) t.focusId = targetId
     } else {
       for (const t of selected) delete t.focusId
@@ -1058,6 +1187,7 @@ export function act(
 export function attackError(g, id) {
   const target = g.units.find(u => u.id === id)
   if (!Number.isInteger(id) || !target) return 'Target gone'
+  if (isGreatwood(g) && !isVisible(g, target.i)) return 'Target hidden'
   if (target.locked) return 'Destroy the outer tower first'
   if (target.warded) return 'Shielded until the winch'
 }

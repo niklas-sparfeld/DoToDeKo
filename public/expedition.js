@@ -1,6 +1,7 @@
 import { rules } from './config.js'
 import { areaAt, globalTile, sectorMap, W, H, y } from './world.js'
 import { BLUEPRINT, WORKER, isBuilderType } from './builders.js'
+import { isGreatwood } from './greatwood-map.js'
 
 export const RANGER = 'ranger'
 export const BUILDER = WORKER
@@ -8,7 +9,10 @@ export { BLUEPRINT }
 export const isHeroChoice = (type) => Number.isInteger(type) && type >= 0
 
 // Old journeys have no discovery counter and retain their original cycle and roster.
-export const chapter = g => g.discovered == null ? 0 : g.gates ? 11 : Math.min(g.frontier, g.routeVersion ? 10 : 5)
+export const chapter = g => g.discovered == null ? 0
+  : isGreatwood(g) || g.greatwood?.completed ? Math.min(12, rules.journal.length)
+  : g.gates ? 11
+  : Math.min(g.frontier, g.routeVersion ? 10 : 5)
 export const pending = g => g.discovered != null && g.discovered < Math.min(g.frontier, 4)
 
 const heroTypes = () => rules.loadouts.heroes.map((_, index) => index)
@@ -26,8 +30,9 @@ function expandCharacters(tokens) {
 // Endless worlds and camp practise the matching journal world.
 const practiceEntry = { ravine: 0, forest: 1, ruins: 3, camp: 4 }
 function worldEntry(g) {
+  if (isGreatwood(g)) return rules.journal.length - 1
   if (g.mode === 'journey') {
-    if (g.gates) return rules.journal.length - 1
+    if (g.gates) return Math.min(10, rules.journal.length) - 1
     const frontier = Number.isInteger(g.frontier) ? g.frontier : 1
     return Math.min(Math.max(1, frontier), rules.journal.length) - 1
   }
@@ -70,6 +75,7 @@ export function towerLimit(g) {
 export const levelLimit = g => learning(g) ? rules.journal[g.discovered - 1]?.levels ?? 0 : Infinity
 export const areaName = g => {
   if (!g) return null
+  if (isGreatwood(g)) return 'The Greatwood'
   if (g.mode === 'endless' && g.world) return rules.journal[g.depth - 1]?.title ?? null
   if (g.light) return rules.journal[g.depth - 1]?.title ?? null
   return g.mode === 'journey' && g.discovered != null && g.frontier <= 4

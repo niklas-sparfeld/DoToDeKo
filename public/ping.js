@@ -1,4 +1,4 @@
-import { H, WOODS, worldCell } from './world.js'
+import { H, WOODS, worldCell, isGreatwood } from './world.js'
 
 // Pings last five seconds at the fixed 20 Hz simulation rate.
 export const PING_TICKS = 100
@@ -13,6 +13,8 @@ export function pingColor(player) {
 }
 
 function validPoint(g, a, b) {
+  if (isGreatwood(g)) return Number.isFinite(a) && a >= 0 && a <= g.width - 1 &&
+    Number.isFinite(b) && b >= 0 && b <= (g.height ?? 63) - 1 && worldCell(g, a, b) != null
   return Number.isFinite(a) && a >= 0 && a <= g.width - 1 &&
     Number.isFinite(b) && b >= -WOODS && b <= H - 1 + WOODS && worldCell(g, a, b) != null
 }

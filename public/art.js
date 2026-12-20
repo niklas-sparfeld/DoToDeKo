@@ -3,7 +3,8 @@ import {
   fieldCell, modelScale, elevationAt, sectorEnd, x, y, position,
 } from './world.js'
 import { rules, enemy, skill, range, itemTint, heroStats } from './config.js'
-import { isHidden } from './explore.js'
+import { isHidden, isVisible } from './explore.js'
+import { isGreatwood } from './greatwood-map.js'
 import { playerRoute } from './pathing.js'
 import { pointOpen } from './navigation.js'
 import { aimPoint, blastOrigin, circleRay, lineRay } from './attack-ray.js'
@@ -427,6 +428,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     const hovered = playingHero && tool === 'move' && cursor &&
       pickEnemy(g.units, cursor, z, g.party, g, view)
     for (const u of g.units) {
+      if (isGreatwood(g) && !isVisible(g, u.i)) continue
       const selected = inspected && u.id === inspected.id
       if (u !== hovered && !selected && u.id !== hro.target) continue
       ring(pointOf(u), 13 * modelScale(enemy(u)) / pixels, '#ff493b88', elev(u.i))
@@ -455,7 +457,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     c.font = 'bold 11px system-ui'
     for (const [id, count] of focusCounts) {
       const u = g.units.find(unit => unit.id === id && unit.hp > 0)
-      if (!u) continue
+      if (!u || (isGreatwood(g) && !isVisible(g, u.i))) continue
       const point = pointOf(u)
       ring(point, 9 * modelScale(enemy(u)) / pixels + 0.15, '#ffda8333', elev(u.i))
       c.strokeStyle = '#ffe6a3'
@@ -504,7 +506,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     for (const pile of g.groundItems ?? []) {
       const entry = rules.loadouts.items[pile.item]
       const i = fieldCell(pile.a, pile.b, tw)
-      if (!entry || i == null || isHidden(g, i)) continue
+      if (!entry || i == null || !isVisible(g, i)) continue
       const color = itemTint(entry)
       const [px, py] = project(pile.a, pile.b, elev(i) + 1.05)
       c.save()
@@ -551,6 +553,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     }
     for (const u of g.units) {
       const stats = enemy(u)
+      if (isGreatwood(g) && !isVisible(g, u.i)) continue
       if (!stats.heroFinish && !u.structure)
         bar(pointOf(u), u.z ?? elev(u.i), 1.16 * modelScale(stats), u.hp / u.max, stats.color)
     }

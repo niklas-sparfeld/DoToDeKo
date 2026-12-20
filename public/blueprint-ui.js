@@ -1,6 +1,6 @@
 // Live local preview for Blueprint Builder. Uses the same validator as the
 // server-side batch request so range, slots, path and overlap states match.
-import { H } from './world.js'
+import { H, boardHeight } from './world.js'
 import { isBlueprintType } from './builders.js'
 import { patternCellsAt, interpolateLine, MAX_BLUEPRINT_CELLS } from './blueprint.js'
 import { isHidden } from './explore.js'
@@ -10,7 +10,7 @@ import { ghostRemovalSelection, plannerTowersInBox, quoteUpgrade, quoteSale, MAX
 // Only the two corner hits depend on the camera. Include both boundary tiles.
 export function blueprintCopyBox(g, start, end) {
   const width = g.width
-  if (![start, end].every(i => Number.isInteger(i) && i >= 0 && i < width * H)) return null
+  if (![start, end].every(i => Number.isInteger(i) && i >= 0 && i < width * boardHeight(g))) return null
   const left = Math.min(start % width, end % width), right = Math.max(start % width, end % width)
   const top = Math.floor(Math.min(start, end) / width), bottom = Math.floor(Math.max(start, end) / width)
   const cells = new Map()
@@ -24,10 +24,10 @@ export function blueprintCopyBox(g, start, end) {
 
 // Sample pointer events as well as camera motion under a stationary cursor.
 // Keep one overflow tile so an oversized stroke fails as a whole.
-export function extendStroke(drag, tile, width) {
-  if (drag?.kind !== 'blueprint-paint' || !Number.isInteger(tile) || tile >= width * H || drag.last === tile) return
+export function extendStroke(drag, tile, width, height = H) {
+  if (drag?.kind !== 'blueprint-paint' || !Number.isInteger(tile) || tile >= width * height || drag.last === tile) return
   drag.tiles ??= new Set()
-  for (const i of interpolateLine(drag.last ?? tile, tile, width)) {
+  for (const i of interpolateLine(drag.last ?? tile, tile, width, height)) {
     if (drag.tiles.size > MAX_BLUEPRINT_CELLS) break
     drag.tiles.add(i)
   }
@@ -46,7 +46,7 @@ export function blueprintCellsFor(g, state, hoverI) {
   if (state.hand.kind === 'layout') {
     const anchor = hoverI
     if (!Number.isInteger(anchor)) return null
-    const result = patternCellsAt(state.hand.pattern, anchor, width, H)
+    const result = patternCellsAt(state.hand.pattern, anchor, width, boardHeight(g))
     if (result.outOfBounds) {
       return {
         cells: result.cells.map(cell => ({ ...cell, state: 'blocked' })),
@@ -67,7 +67,7 @@ export function engineerPlannerPreview(g, state, startI, endI, hoverI = endI) {
   if (!Number.isInteger(start)) start = hoverI
   if (!Number.isInteger(end)) end = hoverI
   if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < 0 ||
-      start >= g.width * H || end >= g.width * H) return null
+      start >= g.width * boardHeight(g) || end >= g.width * boardHeight(g)) return null
   if (endI == null && state?.drag?.kind === 'blueprint-planner') {
     start = state.drag.startI
     end = state.drag.endI ?? state.drag.startI

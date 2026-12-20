@@ -5,7 +5,7 @@ import {
   buffTotal, attackTiming,
 } from './config.js'
 import { characterDamage, impact, near, absorb, slowFactor } from './combat.js'
-import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt } from './world.js'
+import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt, boardTiles, boardHeight, isGreatwood, greatwoodEntryTile } from './world.js'
 import { fightLane } from './lane.js'
 import { walkRoute, closestGround, clearPath, stepLength, refreshRaiderRoute, towerAt } from './pathing.js'
 import { blueprintOrder, ghostBlocked, inBuildRange, preview, placeTower, castSkill, castOutOfRange, attackError, waitingError, dropItemAt, clearBlueprintJobs, busyEngineerRobots, relocatePreview } from './actions.js'
@@ -15,7 +15,12 @@ import { stepCamp, stepRifles } from './camp.js'
 import { recordDeath } from './camp-map.js'
 import { stepRifleSkills } from './rifle-skills.js'
 import { winchCrew, flagBattle, captureLight, movePatrols, resolveLight, waveStep } from './light.js'
-import { updateExploration } from './explore.js'
+import { updateExploration, isVisible } from './explore.js'
+import {
+  updateGreatwoodVision, captureGreatwood, spawnScheduledGreatwood, moveGreatwoodPatrols,
+  greatwoodDeath, tickGreatwoodRespawns, greatwoodWaveReady, withdrawGreatwoodPatrols,
+  allRingsLost, greatwoodRevive, greatwoodSeat,
+} from './greatwood.js'
 import { updateGroundItems, tickItemCooldowns, DROP_RANGE } from './inventory.js'
 import { beginWave, onward, saveCheckpoint, closeAct1Economy, buildTime } from './state.js'
 import { isAct1, act1TowerActive } from './act1.js'
@@ -481,11 +486,18 @@ function walk(g) {
 }
 
 function hitHero(g, h, u) {
+  if (!h.active || h.respawn || !(h.hp > 0)) return
   h.hp = Math.max(0, h.hp - absorb(h, bite(u, h, heroStats(h))))
   if (!h.hp) {
     clearOrders(h)
     cancelTowerMove(g, h.player)
     if (isBlueprintType(h.type)) clearBlueprintJobs(g, h.player)
+    if (isGreatwood(g)) {
+      if (h.type === 'ranger' && g.greatwood?.rifle)
+        recordDeath(g.greatwood.rifle.deaths ??= [], h, g.greatwood.rifle.time ?? g.tick)
+      greatwoodDeath(g, h)
+      return
+    }
     h.respawn = rules.wave.respawn
     if (h.type === 'ranger' && g.light)
       recordDeath(g.light.deaths ??= [], h, g.light.time ?? g.tick)
@@ -541,6 +553,7 @@ function engage(g, u) {
 function fight(g, h, down = h.respawn > 0) {
   h.cool = h.cool.map((n) => Math.max(0, n - 1))
   if (down) {
+    if (isGreatwood(g)) return
     if (h.respawn > 0 && !--h.respawn) revive(g, h)
     return
   }
@@ -556,6 +569,7 @@ function fight(g, h, down = h.respawn > 0) {
       if (u.hp <= 0) continue
       const [px, py] = position(u, g.width)
       const d = Math.hypot(px - a, py - b)
+      if (isGreatwood(g) && !isVisible(g, u.i)) continue
       if (h.target != null && u.id === h.target && d <= heroStats(h).range) target = u
     }
   }
@@ -673,17 +687,25 @@ export function step(g) {
   for (const t of g.towers) if (t.building) t.building--
   walk(g)
   dispatchBlueprintJobs(g)
+  if (isGreatwood(g)) updateGreatwoodVision(g)
   if (g.light && g.phase === 'play') movePatrols(g, travel)
-  if (flagBattle(g)) stepRifles(g)
+  if (isGreatwood(g) && g.phase === 'play') moveGreatwoodPatrols(g)
+  if (flagBattle(g) || isGreatwood(g)) stepRifles(g)
+  if (isGreatwood(g)) updateGreatwoodVision(g)
   updateExploration(g)
   updateGroundItems(g)
   if (g.phase === 'plan') {
+    if (isGreatwood(g)) {
+      tickGreatwoodRespawns(g)
+      return
+    }
     for (const h of g.party) if (h.respawn > 0 && !--h.respawn) revive(g, h)
     if (g.light) return captureLight(g)
     if (g.countdown > 0) g.countdown--
     if (!g.countdown) beginWave(g)
     return
   }
+  const greatwoodPlay = isGreatwood(g)
   g.shots = g.shots.filter((s) => --s.life > 0)
   if (g.area === 'ruins') {
     if (!g.cleared) {
@@ -703,20 +725,24 @@ export function step(g) {
   }
   const wave = currentWave(g)
   const start = sectorStart(g), end = sectorEnd(g)
-  const gap = g.light && g.depth === 7 && waveStep(g) === 3 && g.spawned >= 9 ? 80 : 0
-  const elapsed = g.tick - g.waveStart - gap
-  if (g.spawned < waveSize(g) && (!gap || elapsed >= 9 * wave.interval) && elapsed % wave.interval === 0) {
-    const type = wave.pattern[g.spawned % wave.pattern.length]
-    const stats = rules.wave.enemies[type]
-    const scaling = waveScale(g, wave)
-    const hp = stats.hp + Math.floor(g.spawned / wave.pattern.length) * wave.growth
-    const max = Math.max(1, Math.round(hp * scaling.healthScale * (g.light && g.depth === 6 ? 0.5 : 1)))
-    const attack = Math.max(1, Math.round(stats.attack * scaling.areaScale))
-    const step = g.next[start] >= 0 ? g.next[start] : start
-    const unit = { id: g.light ? ++g.serial : g.tick, type, i: start, to: step, p: 0, hp: max, max, attack }
-    if (g.light?.repeat) unit.unpaid = true
-    g.units.push(unit)
-    g.spawned++
+  if (isGreatwood(g)) {
+    spawnScheduledGreatwood(g)
+  } else {
+    const gap = g.light && g.depth === 7 && waveStep(g) === 3 && g.spawned >= 9 ? 80 : 0
+    const elapsed = g.tick - g.waveStart - gap
+    if (g.spawned < waveSize(g) && (!gap || elapsed >= 9 * wave.interval) && elapsed % wave.interval === 0) {
+      const type = wave.pattern[g.spawned % wave.pattern.length]
+      const stats = rules.wave.enemies[type]
+      const scaling = waveScale(g, wave)
+      const hp = stats.hp + Math.floor(g.spawned / wave.pattern.length) * wave.growth
+      const max = Math.max(1, Math.round(hp * scaling.healthScale * (g.light && g.depth === 6 ? 0.5 : 1)))
+      const attack = Math.max(1, Math.round(stats.attack * scaling.areaScale))
+      const step = g.next[start] >= 0 ? g.next[start] : start
+      const unit = { id: g.light ? ++g.serial : g.tick, type, i: start, to: step, p: 0, hp: max, max, attack }
+      if (g.light?.repeat) unit.unpaid = true
+      g.units.push(unit)
+      g.spawned++
+    }
   }
   for (const u of g.units) {
     if (u.task) continue
@@ -776,7 +802,7 @@ export function step(g) {
     }
     return false
   })
-  if (flagBattle(g)) stepRifleSkills(g)
+  if (flagBattle(g) || isGreatwood(g)) stepRifleSkills(g)
   fireTowers(g)
   const down = new Set(g.party.filter((h) => h.respawn))
   const broken = []
@@ -823,6 +849,43 @@ export function step(g) {
     if (g.phase === 'lost') return
     resolveLight(g)
   }
+  if (isGreatwood(g)) {
+    captureGreatwood(g)
+    tickGreatwoodRespawns(g)
+    if (g.hp <= 0 || allRingsLost(g)) {
+      g.phase = 'lost'
+      if (greatwoodPlay) g.greatwood.worldPlayTicks++
+      return
+    }
+    if (greatwoodWaveReady(g)) {
+      withdrawGreatwoodPatrols(g)
+      if (g.wave + 1 >= waves(g).length) {
+        g.greatwood.secured = true
+        g.greatwood.completed = true
+        g.cleared = true
+        g.phase = 'plan'
+        g.countdown = 0
+        g.units = []
+        g.shots = []
+        g.spawned = 0
+        for (const h of g.party) {
+          clearOrders(h)
+          h.ready = g.tick
+          h.cool.fill(0)
+          if (Array.isArray(h.itemCool)) h.itemCool.fill(0)
+          if (!h.respawn) h.hp = heroStats(h).hp
+        }
+        if (greatwoodPlay) g.greatwood.worldPlayTicks++
+        g.tick++
+        saveCheckpoint(g)
+        return
+      }
+      prepareNextWave(g)
+      if (greatwoodPlay) g.greatwood.worldPlayTicks++
+      g.tick++
+      return
+    }
+  }
   g.tick++
   if (g.hp <= 0) g.phase = 'lost'
   else if (g.spawned === waveSize(g) && !g.units.length) {
@@ -844,6 +907,7 @@ export function step(g) {
     if (g.mode === 'journey' && g.wave + 1 === waves(g).length) onward(g)
     else prepareNextWave(g)
   }
+  if (greatwoodPlay) g.greatwood.worldPlayTicks++
 }
 
 function prepareNextWave(g, repeat = false) {
@@ -851,7 +915,7 @@ function prepareNextWave(g, repeat = false) {
   g.towerMove = null
   g.combatMoveUsed = false
   g.phase = 'plan'
-  g.countdown = g.light ? 0 : rules.wave.countdown
+  g.countdown = isGreatwood(g) ? 0 : g.light ? 0 : rules.wave.countdown
   if (!repeat) g.wave++
   if (g.light && !repeat && g.wave % Math.max(1, waves(g).length) === 0) {
     if (g.light.pins) g.light.pins = [3, 3, 3]
@@ -871,6 +935,13 @@ function prepareNextWave(g, repeat = false) {
   }
   for (const h of g.party) {
     clearOrders(h)
+    if (isGreatwood(g) && h.respawn > 0) {
+      // Outstanding death timers carry into planning and the next wave.
+      h.ready = g.tick
+      h.cool.fill(0)
+      if (Array.isArray(h.itemCool)) h.itemCool.fill(0)
+      continue
+    }
     h.respawn = 0
     h.ready = g.tick
     h.cool.fill(0)
@@ -895,7 +966,9 @@ function fireTowers(g) {
     const origin = muzzle(g, t)
     let ray
     const eligible = u => u.task !== 'officer' && !u.warded && u.task !== 'pin' && !u.locked &&
-      !u.structure && u.hp > (enemy(u).heroFinish ? 1 : 0) && near(u, tx, ty, range(t, g), g.width) &&
+      !u.structure && u.hp > (enemy(u).heroFinish ? 1 : 0) &&
+      (!isGreatwood(g) || isVisible(g, u.i)) &&
+      near(u, tx, ty, range(t, g), g.width) &&
       (ray = attackRay(g, t, u, origin)).clear
     let u = null
     if (t.focusId != null) {

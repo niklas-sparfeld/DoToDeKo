@@ -100,6 +100,14 @@ At the kitchen table, the three names in the margin of the leader’s map now be
 
 Both roads meet in the courtyard. Here the expedition can keep watch for anyone coming home while others go out to search. They make Timberwatch their Camp and hang the bell ropes low enough for a child to reach. The leader marks the smallest light on the map.
 
+## After Camp · The Greatwood
+
+A deer path beyond the camp leads to a wide stretch of forest watched from three old rings. The [journal](../config/journal.json) adds one branch entry for the outing. It reveals no new history: only the physical rings, the fog over the deep wood and the practical way to hold them.
+
+### Day 38 · The Greatwood
+
+Past the courtyard's deer path, an iron ring sits in the moss beneath an old oak, its post worn smooth on one side. Two more stand along the tree line farther on, each with a small clear capture circle and narrow woodland trails slipping between the three approaches. The party can walk the trails to scout, but the Wardens' old watch rings need living Riflemen to hold them teal and only red standard bearers turn them.
+
 ## Questions still open
 
 After the return to Timberwatch, the party still has to learn the following.
@@ -108,6 +116,7 @@ After the return to Timberwatch, the party still has to learn the following.
 - Who showed the raiders how to hitch the Snuffer to the bar? What was Rook guarding on the Sunken Road?
 - Which families made it inside before the gates fell? Where was Grandmother that night? Who tended the smallest light, and is anyone still at the yellow window?
 - What else still walks the hidden side trails the Wardens kept in the deep forest?
+- What did the three worn iron rings in the Greatwood watch over, and who kept them?
 
 ## Writing the next discovery
 

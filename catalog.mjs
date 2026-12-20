@@ -35,7 +35,7 @@ function check(path, obj, schema) {
 export function validate(config) {
   check('config', config, {
     towers: (v) => list(v, 4),
-    journal: v => list(v, 11) && v.length === 11,
+    journal: v => list(v, 12) && v.length === 12,
     terrain: Array.isArray,
     wave: record,
     loadouts: record,
@@ -136,6 +136,43 @@ export function validate(config) {
     forest: list,
     lane: record,
     enemies: record,
+    greatwood: (v) => {
+      if (!record(v)) return false
+      if (Object.keys(v).some(key => !['version', 'gold', 'slots', 'respawn', 'deathDelay', 'deathTimeDivisor', 'waves'].includes(key))) return false
+      if (v.version !== 1) return false
+      if (!int(v.gold) || !positive(v.slots) || !positive(v.respawn)) return false
+      if (!positive(v.deathDelay) || !positive(v.deathTimeDivisor)) return false
+      if (!list(v.waves, 4) || v.waves.length !== 4) return false
+      for (const wave of v.waves) {
+        if (!record(wave)) return false
+        if (Object.keys(wave).some(key => !['name', 'interval', 'growth', 'minionScale', 'groups'].includes(key))) return false
+        if (typeof wave.name !== 'string' || !wave.name.trim() || wave.name.length > 24) return false
+        if (!positive(wave.interval) || !int(wave.growth) || !number(0.01, 1)(wave.minionScale)) return false
+        if (!Array.isArray(wave.groups) || !wave.groups.length || wave.groups.length > 3) return false
+        const bands = new Set()
+        for (const group of wave.groups) {
+          if (!record(group)) return false
+          if (Object.keys(group).some(key => !['band', 'pattern', 'repeats', 'delay', 'bearers'].includes(key))) return false
+          if (!['north', 'centre', 'south'].includes(group.band) || bands.has(group.band)) return false
+          bands.add(group.band)
+          if (!Array.isArray(group.pattern) || !group.pattern.length || !group.pattern.every(id =>
+            typeof id === 'string' && Object.hasOwn(config.wave.enemies, id) && !config.wave.enemies[id].heroFinish)) return false
+          if (!positive(group.repeats)) return false
+          if (group.delay !== undefined && !int(group.delay)) return false
+          if (group.bearers !== undefined) {
+            if (!Array.isArray(group.bearers) || group.bearers.length > 1) return false
+            for (const bearer of group.bearers) {
+              if (!record(bearer)) return false
+              if (Object.keys(bearer).some(key => !['type', 'ring', 'lead'].includes(key))) return false
+              if (typeof bearer.type !== 'string' || !Object.hasOwn(config.wave.enemies, bearer.type) || config.wave.enemies[bearer.type].heroFinish) return false
+              if (!['north', 'centre', 'south'].includes(bearer.ring)) return false
+              if (bearer.lead !== undefined && !number(0.1, 1)(bearer.lead)) return false
+            }
+          }
+        }
+      }
+      return true
+    },
   })
   for (const [id, e] of Object.entries(wave.enemies)) {
     check('enemy ' + id, e, {

@@ -1,6 +1,11 @@
 import { yardHeight } from './cover-shapes.js'
 export { yardCover, yardHeight } from './cover-shapes.js'
 import { fixtureAt } from './light-models.js'
+import {
+  GREATWOOD_WIDTH, GREATWOOD_HEIGHT, GREATWOOD_VERSION, GREATWOOD_ID,
+  GREATWOOD_KEEP, GREATWOOD_ENTRIES, GREATWOOD_RINGS,
+  isGreatwood, greatwoodMap as generateGreatwoodMap, validateGreatwoodMap,
+} from './greatwood-map.js'
 
 export const W = 31,
   H = 21,
@@ -8,6 +13,13 @@ export const W = 31,
   FIELD_H = H + 2 * WOODS,
   START = 10 * W,
   END = START + W - 1
+export {
+  GREATWOOD_WIDTH, GREATWOOD_HEIGHT, GREATWOOD_VERSION, GREATWOOD_ID,
+  GREATWOOD_KEEP, GREATWOOD_ENTRIES, GREATWOOD_RINGS, isGreatwood, validateGreatwoodMap,
+}
+export const boardHeight = g => isGreatwood(g) ? GREATWOOD_HEIGHT : H
+export const boardTiles = g => (g?.width ?? W) * boardHeight(g)
+export const greatwoodMap = (seed, version) => generateGreatwoodMap(seed, version)
 
 // Special tile definitions are registered from the catalog before any map is queried.
 let terrainDefs = []
@@ -568,6 +580,8 @@ export function sectorMap(seed, area, depth = 1, savedLane, routeVersion) {
     seedSource: cleanSeed,
     area,
     depth: cleanDepth,
+    width: W,
+    height: H,
     tree: new Uint8Array(W * H),
     terrain: new Array(W * H).fill(null),
     elevation: new Uint8Array(W * H),
@@ -630,20 +644,32 @@ export const rocks = (() => {
 })()
 
 export const x = (i, width = W) => i % width,
-  y = (i, width = W) => {
+  y = (i, width = W, height) => {
     const row = Math.floor(i / width)
+    if (height === GREATWOOD_HEIGHT || (height == null && width === GREATWOOD_WIDTH)) return row
+    if (height != null && height !== H) return row
     return row >= H + WOODS ? row - FIELD_H : row
   }
 
-// Preserve every existing tile ID, including saved commands and raider routes.
-// Rows 21..30 extend south, then rows 31..40 represent north (-10..-1).
-export function fieldCell(a, b, width = W) {
+// Greatwood is one 155 x 63 board with plain row-major IDs. Every older board
+// keeps rows 21..30 south and rows 31..40 for north (-10..-1).
+export function fieldCell(a, b, width = W, height) {
   const col = Math.floor(a + 0.5), row = Math.floor(b + 0.5)
+  const greatwood = height === GREATWOOD_HEIGHT || (height == null && width === GREATWOOD_WIDTH)
+  if (greatwood) {
+    if (col < 0 || col >= width || row < 0 || row >= GREATWOOD_HEIGHT) return null
+    return row * width + col
+  }
+  if (height != null && height !== H) {
+    if (col < 0 || col >= width || row < 0 || row >= height) return null
+    return row * width + col
+  }
   if (col < 0 || col >= width || row < -WOODS || row >= H + WOODS) return null
   return (row < 0 ? FIELD_H + row : row) * width + col
 }
 
 export function forestMargin(g, depth) {
+  if (isGreatwood(g)) return 0
   const journey = g.mode === 'journey'
   const d = journey ? depth : (g.depth ?? depth)
   const area = journey ? areaAt(d, g) : g.area
@@ -652,24 +678,27 @@ export function forestMargin(g, depth) {
 export const explorationMargin = forestMargin
 
 export function fieldMargin(g) {
+  if (isGreatwood(g)) return 0
   if (g.mode !== 'journey') return forestMargin(g, g.depth)
   for (let d = 1; d <= g.frontier; d++) if (forestMargin(g, d)) return WOODS
   return 0
 }
 
 export function fieldTile(g, i) {
+  if (isGreatwood(g)) return Number.isInteger(i) && i >= 0 && i < g.width * GREATWOOD_HEIGHT
   return Number.isInteger(i) && i >= 0 && i < g.width * FIELD_H &&
     (i < g.width * H || forestMargin(g, depthAt(g, i)) > 0)
 }
 
 export function worldCell(g, a, b) {
-  const i = fieldCell(a, b, g.width)
+  const i = fieldCell(a, b, g.width, boardHeight(g))
   return fieldTile(g, i) ? i : null
 }
 
-export function cell(a, b, width = W) {
+export function cell(a, b, width = W, height) {
   const col = Math.floor(a + 0.5), row = Math.floor(b + 0.5)
-  return col < 0 || col >= width || row < 0 || row >= H ? null : row * width + col
+  const h = height ?? (width === GREATWOOD_WIDTH ? GREATWOOD_HEIGHT : H)
+  return col < 0 || col >= width || row < 0 || row >= h ? null : row * width + col
 }
 export function position(u, width = W) {
   if (u.a != null) return [u.a, u.b]
@@ -686,9 +715,9 @@ export const modelScale = (stats) => ((unitWidth * 32) / 19) * (stats.size ?? 1)
 // Each new frontier opens on the enemy side (the left), shifting earlier sectors right.
 // Blocks are ordered left to right. A wide camp occupies two blocks at one depth.
 export const regionX = (depth, frontier = 1, g) =>
-  (g?.blocks ? g.blocks.indexOf(depth) : frontier - depth) * W
+  isGreatwood(g) ? 0 : (g?.blocks ? g.blocks.indexOf(depth) : frontier - depth) * W
 export const sectorWidth = (g, depth = g.frontier) =>
-  g.blocks && g.blocks.indexOf(depth) !== g.blocks.lastIndexOf(depth) ? 2 * W : W
+  isGreatwood(g) ? g.width : g.blocks && g.blocks.indexOf(depth) !== g.blocks.lastIndexOf(depth) ? 2 * W : W
 export const areas = ['ravine', 'forest', 'ruins', 'camp']
 export function areaAt(depth, g) {
   if (g?.routeVersion && depth >= 6) return ['ravine', 'forest', 'ruins', 'forest', 'ravine'][depth - 6]
@@ -698,6 +727,7 @@ export function areaAt(depth, g) {
   return depth < first ? areas[((depth - first) % 3 + 3) % 3] : areas[(depth - first + 3) % 4]
 }
 export function sectorOf(g, i) {
+  if (isGreatwood(g)) return 1
   const width = g.width ?? W
   const block = Math.floor((i % width) / W)
   const blocks = g.blocks
@@ -705,23 +735,36 @@ export function sectorOf(g, i) {
   return blocks ? (blocks[block] ?? frontier - block) : frontier - block
 }
 export function localTile(g, i) {
+  if (isGreatwood(g)) return i
   const width = g.width ?? W
   return Math.floor(i / width) * W + (i % width) % W
 }
 export function areaOf(g, i) {
+  if (isGreatwood(g)) return 'forest'
   return g.mode === 'journey' ? areaAt(sectorOf(g, i), g) : g.area
 }
 export function depthAt(g, i) {
+  if (isGreatwood(g)) return 1
   return g.mode === 'journey' ? sectorOf(g, i) : g.depth ?? 1
 }
 export function globalTile(g, local, depth = 1) {
+  if (isGreatwood(g)) return local
   const width = g.width ?? W
   const frontier = g.mode === 'journey' ? g.frontier : 1
   return Math.floor(local / W) * width + (local % W) + regionX(depth, frontier, g)
 }
+export const greatwoodKeepTile = g =>
+  GREATWOOD_KEEP.row * (g.width ?? GREATWOOD_WIDTH) + GREATWOOD_KEEP.col
+export const greatwoodEntryTile = (g, entry) =>
+  entry.b * (g.width ?? GREATWOOD_WIDTH) + entry.a
 export const sectorStart = (g, depth = g.frontier) =>
-  10 * (g.width ?? W) + regionX(depth, g.mode === 'journey' ? g.frontier : 1, g)
-export const sectorEnd = (g, depth = g.frontier) => sectorStart(g, depth) + sectorWidth(g, depth) - 1
+  isGreatwood(g)
+    ? greatwoodEntryTile(g, GREATWOOD_ENTRIES[1])
+    : 10 * (g.width ?? W) + regionX(depth, g.mode === 'journey' ? g.frontier : 1, g)
+export const sectorEnd = (g, depth = g.frontier) =>
+  isGreatwood(g)
+    ? greatwoodKeepTile(g)
+    : sectorStart(g, depth) + sectorWidth(g, depth) - 1
 
 export function trees(area, seed = 0, depth = 1) {
   const map = sectorMap(seed, area, depth)
@@ -732,22 +775,49 @@ export function trees(area, seed = 0, depth = 1) {
 export function isTree(area, local, seed = 0, depth = 1) {
   return localTree(sectorMap(seed, area, depth), local)
 }
+function prepareGreatwoodTerrain(map) {
+  if (map.terrainRevision === worldGeneration) return
+  map.terrainRevision = worldGeneration
+  map.terrain.fill(null)
+  if (!terrainDefs.length) return
+  const r = seededRandom(hashSeed(map.seed, 0x74657272))
+  const free = []
+  for (let i = 0; i < map.width * map.height; i++) {
+    if (map.tree[i] || map.unbuildable[i] || map.pathMask[i]) continue
+    if (map.rings.some(ring => Math.hypot(i % map.width - ring.a, Math.floor(i / map.width) - ring.b) < 4)) continue
+    free.push(i)
+  }
+  let cursor = 0
+  for (const def of terrainDefs) {
+    const count = Number.isInteger(def?.count) ? def.count * 3 : 0
+    for (let n = 0; n < count && cursor < free.length; n++) {
+      const pick = cursor + r(free.length - cursor)
+      ;[free[cursor], free[pick]] = [free[pick], free[cursor]]
+      map.terrain[free[cursor]] = def
+      cursor++
+    }
+  }
+}
+
 let lastMapGame = null, lastMapCache = null
 export function mapAt(g, i) {
   const width = g.width ?? W
-  const size = width * FIELD_H
+  const greatwood = isGreatwood(g)
+  const size = width * (greatwood ? GREATWOOD_HEIGHT : FIELD_H)
   let cache = g === lastMapGame ? lastMapCache : gameMaps.get(g)
   if (!cache || cache.generation !== worldGeneration || cache.seed !== g.seed ||
       cache.mode !== g.mode || cache.area !== g.area || cache.depth !== g.depth ||
       cache.discovered !== g.discovered || cache.firstCamp !== g.firstCamp ||
       cache.routeVersion !== g.routeVersion || cache.frontier !== g.frontier ||
       cache.width !== width || cache.blocks !== g.blocks ||
-      cache.blocksLength !== g.blocks?.length || cache.savedLanes !== g.savedLanes) {
+      cache.blocksLength !== g.blocks?.length || cache.savedLanes !== g.savedLanes ||
+      cache.branch !== g.branch || cache.branchVersion !== g.branchVersion) {
     cache = {
       generation: worldGeneration, seed: g.seed, mode: g.mode, area: g.area, depth: g.depth,
       discovered: g.discovered, firstCamp: g.firstCamp, routeVersion: g.routeVersion,
       frontier: g.frontier, width, blocks: g.blocks,
       blocksLength: g.blocks?.length, savedLanes: g.savedLanes,
+      branch: g.branch, branchVersion: g.branchVersion,
       byTile: new Array(size),
     }
     gameMaps.set(g, cache)
@@ -756,6 +826,11 @@ export function mapAt(g, i) {
   } else if (g !== lastMapGame) {
     lastMapGame = g
     lastMapCache = cache
+  }
+  if (greatwood) {
+    const map = generateGreatwoodMap(g.seed ?? 0, g.branchVersion ?? GREATWOOD_VERSION)
+    prepareGreatwoodTerrain(map)
+    return map
   }
   let map = i >= 0 && i < size ? cache.byTile[i] : undefined
   if (map !== undefined) return map
@@ -770,10 +845,13 @@ export function treeAt(g, i) {
   return localTree(mapAt(g, i), localTile(g, i))
 }
 export function localTree(map, local) {
+  if (map.branch === GREATWOOD_ID) {
+    return Number.isInteger(local) && local >= 0 && local < map.tree.length && !!map.tree[local]
+  }
   return !!(local < W * H ? map.tree[local] : map.explore?.tree[local - W * H])
 }
 export function specialAt(g, i) {
-  if (!Number.isInteger(i) || i < 0 || i >= g.width * H) return null
+  if (!Number.isInteger(i) || i < 0 || i >= boardTiles(g)) return null
   return mapAt(g, i).terrain[localTile(g, i)] ?? null
 }
 export function lanePath(seed, area, depth = 1) {
@@ -781,7 +859,7 @@ export function lanePath(seed, area, depth = 1) {
   return map.lanePath ? [...map.lanePath] : []
 }
 export function laneAt(g, i) {
-  if (!Number.isInteger(i) || i < 0 || i >= g.width * H) return false
+  if (!Number.isInteger(i) || i < 0 || i >= boardTiles(g)) return false
   return !!mapAt(g, i).lane?.[localTile(g, i)]
 }
 
@@ -856,7 +934,13 @@ export function buildable(area, i, seed = 0, depth = 1) {
   return true
 }
 export function buildableAt(g, i) {
-  if (!Number.isInteger(i) || i < 0 || i >= g.width * H || treeAt(g, i)) return false
+  if (!Number.isInteger(i) || i < 0 || i >= boardTiles(g) || treeAt(g, i)) return false
+  if (isGreatwood(g)) {
+    const map = mapAt(g, i)
+    if (map.unbuildable?.[i]) return false
+    if (i === greatwoodKeepTile(g)) return false
+    return true
+  }
   const local = localTile(g, i)
   if (g.routeVersion) {
     const d = depthAt(g, i), a = x(local), b = y(local)
@@ -887,6 +971,7 @@ export function elevation(area, i, width = W, seed = 0, depth = 1) {
 }
 export function elevationAt(g, i) {
   if (i == null || i < 0) return 0
+  if (isGreatwood(g)) return 0
   const area = areaOf(g, i)
   if (area !== 'ravine') return 0
   const local = localTile(g, i)

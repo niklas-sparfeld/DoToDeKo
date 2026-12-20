@@ -657,3 +657,24 @@
   text-shadow: 0 1px 2px #000;
   pointer-events: none;
 }
+
+.respawn-sites {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.respawn-sites[hidden] { display: none; }
+.respawn-site {
+  min-height: 28px;
+  padding: 3px 8px;
+  border: 1px solid #7b755f;
+  border-radius: 4px;
+  background: #17272d;
+  color: #f5ecd2;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.respawn-site:hover, .respawn-site:focus-visible { border-color: #ffda83; color: #fff6d6; }
+.respawn-site:disabled { opacity: 0.5; cursor: default; }

@@ -1,4 +1,5 @@
 import { fieldMargin, worldCell, x, y, sectorStart, sectorEnd, regionX, sectorWidth, W, H, START } from './world.js'
+import { isGreatwood } from './greatwood-map.js'
 import { scoutDialog, bells } from './light-ui.js'
 import { createJournal } from './journal.js'
 import { createIntro } from './intro.js'
@@ -370,6 +371,7 @@ $('pauseGame').onclick = () => {
 }
 $('startWave').onclick = () => {
   if (!app.g || !app.online) return
+  if (isGreatwood(app.g)) return net.send('returnCamp')
   if (app.g.gates) {
     if (app.g.depth === 5 && !app.g.outing) return scoutDialog(app.g, net.send)
     return net.send('returnCamp')
@@ -650,7 +652,7 @@ function handleSnapshot(snapshot) {
     applyCatalog(data)
   }
   const journey = snapshot.mode === 'journey'
-  $('replayEnding').hidden = !snapshot.gates
+  $('replayEnding').hidden = !snapshot.gates || isGreatwood(snapshot)
   view.setFrontier(snapshot.width / W, fieldMargin(snapshot))
   const mine = snapshot.party.find(p => p.player === app.seat)
   if (mine?.skipped && mine.skipped !== app.g?.hero.skipped) toast('Order skipped · ' + mine.reason)
@@ -689,7 +691,7 @@ function handleSnapshot(snapshot) {
       return
     }
   }
-  const changed = !!previous?.camp !== !!snapshot.camp || previous?.camp?.winner != null || !previous || previous.seed !== snapshot.seed || previous.mode !== snapshot.mode || previous.area !== snapshot.area || previous.world !== snapshot.world || previous.frontier !== snapshot.frontier ||
+  const changed = !!previous?.camp !== !!snapshot.camp || previous?.camp?.winner != null || !previous || previous.seed !== snapshot.seed || previous.mode !== snapshot.mode || previous.area !== snapshot.area || previous.world !== snapshot.world || previous.frontier !== snapshot.frontier || previous.branch !== snapshot.branch ||
     previous.hero.player !== mine?.player || previous.hero.type !== snapshot.hero.type || (ended() && snapshot.phase === 'plan')
   const roleChanged = !!previous && (previous.hero.player !== mine?.player || previous.hero.type !== snapshot.hero.type)
   if (roleChanged) cursor?.clearTransient('role')
@@ -719,7 +721,10 @@ function handleSnapshot(snapshot) {
   if (snapshot.phase === 'lost') {
     draft.close()
   }
-  if (!previous) focus(sectorStart(snapshot, snapshot.depth) + (snapshot.gates && snapshot.depth === 5 ? 31 : 20), snapshot)
+  if (!previous) {
+    if (isGreatwood(snapshot)) focus(sectorEnd(snapshot), snapshot)
+    else focus(sectorStart(snapshot, snapshot.depth) + (snapshot.gates && snapshot.depth === 5 ? 31 : 20), snapshot)
+  }
   if (snapshot.gates && previous && !previous.gates) {
     bells.answer()
     doorsFlashUntil = performance.now() + 4000
@@ -727,10 +732,10 @@ function handleSnapshot(snapshot) {
   if (snapshot.light && previous?.phase === 'plan' && snapshot.phase === 'play') bells.stroke()
   if (snapshot.light?.clamp && !previous?.light?.clamp) bells.stroke()
   if ($('roads').open) {
-    if (!snapshot.gates || snapshot.outing) $('roads').close()
+    if (!snapshot.gates || snapshot.outing || isGreatwood(snapshot)) $('roads').close()
     else if (JSON.stringify(previous?.gates) !== JSON.stringify(snapshot.gates)) scoutDialog(snapshot, net.send)
   }
-  if (snapshot.gates && snapshot.depth === 5 && (snapshot.depth !== previous?.depth || snapshot.outing !== previous?.outing))
+  if (snapshot.gates && snapshot.depth === 5 && !isGreatwood(snapshot) && (snapshot.depth !== previous?.depth || snapshot.outing !== previous?.outing))
     view.focus(regionX(5, snapshot.frontier, snapshot) + 31, snapshot.outing === 'west' ? 3 : snapshot.outing ? 17 : 10)
   if (snapshot.camp) {
     if (changed) {
@@ -745,7 +750,7 @@ function handleSnapshot(snapshot) {
     toast('Returned to ' + (areaName(snapshot) ?? areas[snapshot.area]) + ' · Frontier ' + snapshot.frontier)
   } else if (previous && previous.phase === 'play' && snapshot.phase === 'plan') {
     if (app.hero) app.tool = 'move'
-    toast(snapshot.light ? snapshot.gates ? 'Both roads are open' : 'Take your time · Ready when prepared' : 'Wave cleared · Next wave starts when the countdown ends')
+    toast(isGreatwood(snapshot) ? (snapshot.greatwood?.secured ? 'The Greatwood is secured' : 'Wave cleared · Plan freely then start the next wave') : snapshot.light ? snapshot.gates ? 'Both roads are open' : 'Take your time · Ready when prepared' : 'Wave cleared · Next wave starts when the countdown ends')
   } else if (previous && previous.phase === 'plan' && snapshot.phase === 'play') {
     toast(snapshot.area === 'ruins' ? 'Siege started' : 'Wave started')
   }

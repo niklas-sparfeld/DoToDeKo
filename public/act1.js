@@ -3,8 +3,9 @@
 // their old cumulative treasury and personal slots.
 import { rules } from './config.js'
 import { sectorOf } from './world.js'
+import { isGreatwood } from './greatwood-map.js'
 
-export const isAct1 = g => g?.mode === 'journey' && g?.act1Economy === 1
+export const isAct1 = g => g?.mode === 'journey' && g?.act1Economy === 1 && !isGreatwood(g)
 
 export const act1GoldFor = g =>
   Number.isInteger(g?.frontier) && g.frontier >= 1 && g.frontier <= 10

@@ -1,31 +1,68 @@
 [
   {
-    "title": "The Ravine", "day": 1, "site": "Abandoned outpost",
+    "title": "The Ravine",
+    "day": 1,
+    "site": "Abandoned outpost",
     "text": "The first thing I did at the outpost was kick the hearth to see if the stones would come loose. One did. Underneath lay a carpenter’s drawings and a rubbing of the strange marks on the embers.\n\nI climbed the ladder up the round wall. From the last boards of the deck I could see the whole bend. Beyond it, something blue flashed among the oaks. I put a charcoal mark on our map.\n\nWe have just enough daylight to try the drawings.",
-    "reward": "Watchtower & Ember", "hint": "Build along the bends. Watchtowers pick off runners. Ember burns groups. Gold is for this land; your towers stay here when you move on.",
-    "towers": 2, "levels": 1, "scale": 0.1, "characters": ["builder"]
+    "reward": "Watchtower & Ember",
+    "hint": "Build along the bends. Watchtowers pick off runners. Ember burns groups. Gold is for this land; your towers stay here when you move on.",
+    "towers": 2,
+    "levels": 1,
+    "scale": 0.1,
+    "characters": [
+      "builder"
+    ]
   },
   {
-    "title": "Mosswood Pass", "day": 7, "site": "Fallen observatory",
+    "title": "Mosswood Pass",
+    "day": 7,
+    "site": "Fallen observatory",
     "text": "I took the long line of stones under the oak for a wall. Then our carpenter found the weather vane at the far end.\n\nThere was my blue flash. A lens, still caught in its brass rings. She traced the braces in charcoal. With those braces we could raise a Spire above the canopy, or add another storey to the towers we already have.\n\nOn the way back we noticed two thin trails slipping north and south under the trees, too narrow for wagons. An amber lantern hung at the start of each one. Three paces into the mist I could still see the light. Then I rounded an oak and lost it.",
-    "reward": "Spire & level II upgrades", "hint": "Try a Spire on high ground. Select a tower and press Q to upgrade. Each new land brings its own gold and shared team tower slots; towers left behind keep their watch. Follow the amber lanterns beyond the north and south edges. Trees block sight. Walk farther to clear the mist.",
-    "towers": 3, "levels": 2, "scale": 0.18, "characters": ["builder"]
+    "reward": "Spire & level II upgrades",
+    "hint": "Try a Spire on high ground. Select a tower and press Q to upgrade. Each new land brings its own gold and shared team tower slots; towers left behind keep their watch. Follow the amber lanterns beyond the north and south edges. Trees block sight. Walk farther to clear the mist.",
+    "towers": 3,
+    "levels": 2,
+    "scale": 0.18,
+    "characters": [
+      "builder"
+    ]
   },
   {
-    "title": "The Old Foundry", "day": 12, "site": "Ivy-covered forge",
+    "title": "The Old Foundry",
+    "day": 12,
+    "site": "Ivy-covered forge",
     "text": "I could see daylight through the broken roof. The iron doors took six of us to shift. Inside, a row of moulds lay ready for the pour. Our smith pressed clay into one and held the casting against a tower joint. A perfect fit. Two brass bands held the iron shoe in place.\n\nOn the workbench, in a hand still legible beneath the soot, someone had written three names. Rowan. Vela. Bram.",
-    "reward": "Level III upgrades", "hint": "Reinforce your strongest positions before the last wave.",
-    "towers": 3, "levels": 3, "scale": 0.24, "characters": ["builder"]
+    "reward": "Level III upgrades",
+    "hint": "Reinforce your strongest positions before the last wave.",
+    "towers": 3,
+    "levels": 3,
+    "scale": 0.24,
+    "characters": [
+      "builder"
+    ]
   },
   {
-    "title": "The Sunken Road", "day": 18, "site": "The last Wardens",
+    "title": "The Sunken Road",
+    "day": 18,
+    "site": "The last Wardens",
     "text": "An arrow pinned a scrap of paper to the tree beside my ear. “Leave the road before sunset.”\n\nThree strangers came to our fire that evening. I knew their names before they gave them. Bram turned the casting over in his hands. “My father made this,” he said. “Did you find him?”",
-    "reward": "Rowan, Vela & Bram", "hint": "Press H to switch to a hero. Escort the teal troops and destroy the red nexus. This land funds 60 gold and two shared building pads for the whole party. Items found on the side trails lie on the ground; walk a hero over them. Each Warden carries four and can hand one to a nearby ally.", "characters": ["builder", "heroes"]
+    "reward": "Rowan, Vela & Bram",
+    "hint": "Press H to switch to a hero. Escort the teal troops and destroy the red nexus. This land funds 60 gold and two shared building pads for the whole party. Items found on the side trails lie on the ground; walk a hero over them. Each Warden carries four and can hand one to a nearby ally.",
+    "characters": [
+      "builder",
+      "heroes"
+    ]
   },
   {
-    "title": "Timberwatch", "day": 23, "site": "Smoke on the ridge",
+    "title": "Timberwatch",
+    "day": 23,
+    "site": "Smoke on the ridge",
     "text": "Bram recognised the bells before we saw the smoke. Three quick strokes, a pause, then three more. He dropped his pack and ran.\n\nWe caught up with him at the broken gate. Across the courtyard an old man was still pulling on the bell rope. Bram shouted a single word above the din. “Father!”\n\nFor a long while neither of them let go of the rope. Then the old man put Bram’s hand against the wall. “Feel that?” Between strokes, something in the hill was pulling back.",
-    "reward": "Hold the courtyard", "hint": "Join teal. Each flag you hold drains 1 enemy ticket per second, and each death costs 1. Empty the enemy pool of 300 tickets to win. Timberwatch is a ticket battle with no local gold; winning opens Rime Cut and its fresh budget.", "characters": ["ranger"]
+    "reward": "Hold the courtyard",
+    "hint": "Join teal. Each flag you hold drains 1 enemy ticket per second, and each death costs 1. Empty the enemy pool of 300 tickets to win. Timberwatch is a ticket battle with no local gold; winning opens Rime Cut and its fresh budget.",
+    "characters": [
+      "ranger"
+    ]
   },
   {
     "title": "Rime Cut",
@@ -33,7 +70,11 @@
     "site": "The spring",
     "text": "I slipped on wet leaves and went down the wooden steps on my back. By the time Bram hauled me up, our smith was on her knees beside the spring with her cheek against the pipe.\n\n“Here,” she said. A bead of water froze in a hairline crack in the brass. She took a good collar out of her bag and asked for a chisel.\n\nAcross the cut I counted three shields. The striped one tipped back as its bearer took the winch. His two guards lowered theirs and aimed at us.",
     "reward": "Frost tower",
-    "hint": "Pair Frost with Ember at the bend. Wait at the winch with a hero. When the shields drop, kill the officer within six seconds or six runners slip through. Rime Cut brings its own gold and shared slots; earlier towers stay behind as garrisons.", "characters": ["builder", "heroes"]
+    "hint": "Pair Frost with Ember at the bend. Wait at the winch with a hero. When the shields drop, kill the officer within six seconds or six runners slip through. Rime Cut brings its own gold and shared slots; earlier towers stay behind as garrisons.",
+    "characters": [
+      "builder",
+      "heroes"
+    ]
   },
   {
     "title": "The Halyards",
@@ -41,7 +82,12 @@
     "site": "The timber yard",
     "text": "I pulled the blue cord and nearly lost my teeth to a crossbow coming up through the floor.\n\nUnder the handles I found those three names again. Bram’s father measured the gaps with his fingers. “I marked them out on the bench first. Look how little room they took up.”",
     "reward": "Three barricades",
-    "hint": "Only Riflemen raise flags in the wooded camps. Each flag lifts a low wooden barricade that shuts a raider shortcut but lets defenders cross. Leave a road open: if barricades and towers seal every route, raiders smash the blocking tower. Stop red Riflemen taking all three. Clear the waves to win.", "characters": ["builder", "heroes", "ranger"]
+    "hint": "Only Riflemen raise flags in the wooded camps. Each flag lifts a low wooden barricade that shuts a raider shortcut but lets defenders cross. Leave a road open: if barricades and towers seal every route, raiders smash the blocking tower. Stop red Riflemen taking all three. Clear the waves to win.",
+    "characters": [
+      "builder",
+      "heroes",
+      "ranger"
+    ]
   },
   {
     "title": "The Ferry Bell",
@@ -49,7 +95,12 @@
     "site": "Far bank",
     "text": "I could see our cook through the firing slit. He was a small brown speck beside the kettle. I walked round the tower twice looking for a slit facing the other way.\n\nBeside the ferry chain a thinner line ran uphill. I wiped the green off its tag with my sleeve. DOUSE ALL.",
     "reward": "Ferry gun crews",
-    "hint": "Use a Rifleman to raise the ferry flag for the crew. Lose it to red and you lose the battle. Destroy the red nexus to win.", "characters": ["builder", "heroes", "ranger"]
+    "hint": "Use a Rifleman to raise the ferry flag for the crew. Lose it to red and you lose the battle. Destroy the red nexus to win.",
+    "characters": [
+      "builder",
+      "heroes",
+      "ranger"
+    ]
   },
   {
     "title": "The Lamp House",
@@ -57,7 +108,11 @@
     "site": "The lever room",
     "text": "A brass cup tipped and spilled cold oil on my boots. Along the gallery two more tipped with it. I knew the sound of that lever from the ferry. DOUSE ALL.\n\n“We lit the way home for the children,” Bram’s father said. “Then I saw the raiders following the same lights.” I asked how many people were still outside when he pulled it.\n\nHe took a taper from the stove. “Walk with me. I can get the shutters up if you keep them off the ropes.”",
     "reward": "Three lit hearths",
-    "hint": "Build between the portal and the gold line. Stop 5, then 6, then 7 of 8 runners. A hero at the crank saves the first two that slip through. Fall short and forcing the shutter costs one heart.", "characters": ["builder", "heroes"]
+    "hint": "Build between the portal and the gold line. Stop 5, then 6, then 7 of 8 runners. A hero at the crank saves the first two that slip through. Fall short and forcing the shutter costs one heart.",
+    "characters": [
+      "builder",
+      "heroes"
+    ]
   },
   {
     "title": "The Blind End",
@@ -65,7 +120,11 @@
     "site": "The cliff",
     "text": "I found a little iron hood on the sill, just big enough to drop over a candle. Then its shadow went across the whole room. High on the rails a great black hood was rolling towards our fire.\n\n“The Snuffer,” said Bram. “We used to lower it to trim the wicks.” Someone had chained it to the bar marked DOUSE ALL. Each time it came down, all three shutters shook.\n\nOur smith pointed out three brass pins in the hitch. “Light a fire under it. When it drops, I’ll show you where to hit.”\n\nI pressed my ear to one of the chains running through the floor. The bell at Timberwatch!",
     "reward": "The last watchfire",
-    "hint": "Build along the ravine to protect the keep. Start the wave, hold the marked ring until it turns teal, and keep red out at the 20s bell. Right-click the glowing pin for three hits in 10s. A miss costs one heart. Hits carry over. Breaking the hitch spends down the local gold and opens the gates.", "characters": ["builder", "heroes"]
+    "hint": "Build along the ravine to protect the keep. Start the wave, hold the marked ring until it turns teal, and keep red out at the 20s bell. Right-click the glowing pin for three hits in 10s. A miss costs one heart. Hits carry over. Breaking the hitch spends down the local gold and opens the gates.",
+    "characters": [
+      "builder",
+      "heroes"
+    ]
   },
   {
     "title": "Timberwatch",
@@ -73,6 +132,23 @@
     "site": "Beyond the wall",
     "text": "The last pin hit the floor and both chains went after it. All the way down the hill we could hear the two bells answering each other.\n\nAt Timberwatch a draught had blown the old man’s papers against the eastern door. Through the western one I saw a crooked window with a patch of yellow glass. I used to stand on a chair and look through it to make the whole forest gold.\n\nI’ve taken first watch at Camp. From the step between the gates I can see both roads. I keep looking up at that window, waiting for someone to tap.",
     "reward": "Both refuge roads",
-    "hint": "Return to Timberwatch. Scout either gate. The other stays open.", "characters": ["builder", "heroes"]
+    "hint": "Return to Timberwatch. Scout either gate. The other stays open.",
+    "characters": [
+      "builder",
+      "heroes"
+    ]
+  },
+  {
+    "title": "The Greatwood",
+    "day": 38,
+    "site": "Deep forest patrol",
+    "text": "The deer path beyond the camp led us farther than any map had marked. Under an old oak an iron ring sat in the moss, its post worn smooth on one side. Farther on we found two more, spaced along the tree line. Someone had kept watch over this whole stretch of wood, not only the road.",
+    "reward": "Forest patrol",
+    "hint": "Scout from Camp with heroes and a Rifleman. Hold the three rings during waves to open forward respawns, and keep all three from turning red. Fog hides the trails and rings until someone walks them.",
+    "characters": [
+      "builder",
+      "heroes",
+      "ranger"
+    ]
   }
 ]

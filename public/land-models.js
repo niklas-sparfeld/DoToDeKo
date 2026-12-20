@@ -1,6 +1,10 @@
 import { W, H, x, y, seededRandom, hashSeed } from './world.js'
 import { terrainBase, landForMap, groundTheme } from './terrain.js'
 
+const mapCol = (map, id) => x(id, map.width ?? W)
+const mapRow = (map, id) => map.branch === 'greatwood' ? Math.floor(id / (map.width ?? W)) : y(id, map.width ?? W)
+const mapTileCount = map => (map.width ?? W) * (map.height ?? H)
+
 const sunkenPlanks = ['#a87744', '#9b6b3c', '#b5834d', '#8e6137']
 const sunkenGrain = ['#c99c63', '#be9059', '#d2a66e']
 
@@ -97,29 +101,31 @@ export function mediumTree(b, r, { pine = !r(4), scale = 0.9 + r(4) / 20, simple
 
 export function mediumTreeModel(map, id, footprint, b, r, simple = false) {
   if (footprint.includes(id)) return
-  const i = x(id), j = y(id), area = map.area, ruins = area === 'ruins'
+  const i = mapCol(map, id), j = mapRow(map, id), area = map.area, ruins = area === 'ruins'
+  const width = map.width ?? W, height = map.height ?? H
   const base = terrainBase(map, id)
   const raised = (a, h, d, ...args) => b(a, base + h, d, ...args)
-  if (id < W * H && footprint.some(t => Math.abs(x(t) - i) <= 1 && Math.abs(y(t) - j) <= 1)) {
+  if (id < mapTileCount(map) && footprint.some(t => Math.abs(mapCol(map, t) - i) <= 1 && Math.abs(mapRow(map, t) - j) <= 1)) {
     mediumCanopy(raised, r, false, 0.4 + r(10) / 50, simple)
     return
   }
   const pine = (area === 'camp' || ruins) && !r(3)
-  const edge = id < W * H && (!i || !j || i === W - 1 || j === H - 1)
+  const edge = id < mapTileCount(map) && (!i || !j || i === width - 1 || j === height - 1)
   const scale = edge ? 0.8 + r(45) / 100 : 0.88 + r(30) / 100
   mediumCanopy(raised, r, pine, scale, simple)
 }
 
 // Rock scatter consumes the same random stream as the tree above it.
 export function foundationModel(map, id, b) {
-  const i = x(id), j = y(id), r = seededRandom(hashSeed(map.seed, 47, id * 251))
+  const i = mapCol(map, id), j = mapRow(map, id), r = seededRandom(hashSeed(map.seed, 47, id * 251))
   const bank = map.elevation[id] * 8
   b(0, -26, 0, 32, 22, 32, '#90654b', 0.86 + r(5) * 0.05)
+  const width = map.width ?? W, height = map.height ?? H
   if (bank) {
     // Exposed rock breaks up the cut below the continuous turf.
     b(0, -5, 0, 32, bank + 3, 32, '#68594c')
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      if (i + dx < 0 || i + dx >= W || !map.lane[id + dx + dz * W]) continue
+      if (i + dx < 0 || i + dx >= width || j + dz < 0 || j + dz >= height || !map.lane[id + dx + dz * width]) continue
       for (let k = -12; k <= 12; k += 8) {
         const h = 2 + r(5), w = 5 + r(4), d = 3 + r(5)
         b(dx * 16 + dz * k, 0, dz * 16 + dx * k, dx ? d : w, h, dx ? w : d,
@@ -135,26 +141,28 @@ export function trailBed(map, id, b, r) {
 }
 
 export function treeModel(map, id, footprint, b, r) {
-  const i = x(id), j = y(id), area = map.area, ruins = area === 'ruins'
+  const width = map.width ?? W, height = map.height ?? H
+  const i = mapCol(map, id), j = mapRow(map, id), area = map.area, ruins = area === 'ruins'
+  const main = id < mapTileCount(map)
   if (!r) {
-    if (id >= W * H) {
+    if (!main) {
       r = seededRandom(hashSeed(map.seed, 47, id * 251))
       trailBed(map, id, () => {}, r)
     } else r = foundationModel(map, id, () => {})
   }
   const base = terrainBase(map, id)
   const raised = (a, h, d, ...args) => b(a, base + h, d, ...args)
-  if (id >= W * H) {
+  if (!main) {
     ;(ruins && r(3) ? pine : grove)(raised, r)
     return
   }
   if (footprint.includes(id)) return
   const tree = (area === 'camp' || ruins) && r(3) ? pine : grove
-  if (footprint.some(t => Math.abs(x(t) - i) <= 1 && Math.abs(y(t) - j) <= 1)) {
+  if (footprint.some(t => Math.abs(mapCol(map, t) - i) <= 1 && Math.abs(mapRow(map, t) - j) <= 1)) {
     // Coppiced trees frame the site, even when the camera turns.
     const scale = 0.36 + r(18) / 100
     grove((a, h, d, w, height, ...rest) => raised(a, h * scale, d, w, height * scale, ...rest), r)
-  } else if (!i || !j || i === W - 1 || j === H - 1) {
+  } else if (!i || !j || i === width - 1 || j === height - 1) {
     const dx = r(17) - 8, dz = r(17) - 8, size = 0.8 + r(55) / 100
     // Break up long stretches of impassable trees with low thickets.
     const height = tree === grove && !r(3) ? 0.45 : size
