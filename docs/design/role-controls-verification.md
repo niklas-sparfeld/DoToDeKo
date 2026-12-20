@@ -7,9 +7,10 @@ not claim measured parity with Warcraft III or League of Legends.
 
 ## Landed behavior
 
-- **Camera and cursor modes** — native absolute tracking and opt-in Pointer
-  Lock with a software cursor, shared edge/arrow/MMB/minimap camera ownership,
-  release key and sensitivity settings, and modal/text unlock paths.
+- **Camera and cursor modes** — native absolute tracking and click-to-resume
+  Pointer Lock with a software cursor, shared edge/arrow/MMB/minimap camera
+  ownership, Escape/release key and sensitivity settings, and modal/text unlock
+  paths.
 - **Selection and bindings** — explicit local worker/towers/inspect/none
   state, marquee/double-click rules, stable tower IDs, per-role rebindable
   builder/hero commands, skill and item slots, ping/camera shortcuts and shared

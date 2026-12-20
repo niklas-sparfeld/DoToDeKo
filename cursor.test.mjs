@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { camera } from './public/camera.js'
 import {
   EDGE_BAND, MAX_FRAME_MS, PAN_SPEED, clampCursor, clampSensitivity, edgeIntent, inBounds,
@@ -7,6 +9,19 @@ import {
 } from './public/cursor.js'
 
 const rect = { left: 0, top: 0, right: 1279, bottom: 719 }
+const root = new URL('.', import.meta.url).pathname
+
+test('battlefield click resumes confinement and Escape releases it without a header toggle', () => {
+  const html = readFileSync(join(root, 'public/index.html'), 'utf8')
+  assert.doesNotMatch(html, /id="confineCursor"/)
+  const input = readFileSync(join(root, 'public/input.js'), 'utf8')
+  assert.match(input, /window\.addEventListener\('pointerup',[\s\S]*?GAME_SURFACE_SELECTOR[\s\S]*?requestConfine\(\)/)
+  assert.match(input, /event\.code === 'Escape'[\s\S]*?releaseConfine\('escape'\)/)
+  assert.doesNotMatch(input, /confineCursor|PREFERRED_STORAGE/)
+  for (const file of ['public/client.js', 'public/hud.js', 'public/styles/overlays.css', 'public/styles/responsive.css']) {
+    assert.doesNotMatch(readFileSync(join(root, file), 'utf8'), /confineCursor/)
+  }
+})
 
 test('confined cursor clamps each axis and discards boundary overflow', () => {
   assert.deepEqual(clampCursor(-20, 900, rect), { x: 0, y: 719 })

@@ -165,7 +165,6 @@ function clearRunState() {
   $('camp').classList.remove('playing')
   $('campCard').hidden = true
   $('fullscreen').hidden = true
-  $('confineCursor').hidden = true
   $('objectives').hidden = true
   $('objectiveChecklist').hidden = true
   $('viewControls').hidden = true

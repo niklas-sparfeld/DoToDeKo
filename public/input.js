@@ -51,11 +51,9 @@ export function createInput(app, api) {
     help = document.querySelector('dialog'),
     draft = $('deploy')
   const ended = () => app.g.phase === 'lost'
-  const confineButton = $('confineCursor')
   const softwareCursor = $('softwareCursor')
   const RELEASE_KEY_STORAGE = 'bramblewatch.cursor.releaseKey.v1'
   const SENSITIVITY_STORAGE = 'bramblewatch.cursor.sensitivity.v1'
-  const PREFERRED_STORAGE = 'bramblewatch.cursor.confine.v1'
   const FOLLOW_STORAGE = 'bramblewatch.camera.follow.v1'
   const viewLock = $('viewLock')
   const LOCK_POINTER_ID = 911
@@ -83,7 +81,6 @@ export function createInput(app, api) {
   const c = {
     locked: false,
     pending: false,
-    preferred: readSetting(PREFERRED_STORAGE, '') === '1',
     failure: '',
     sensitivity: clampSensitivity(readSetting(SENSITIVITY_STORAGE, String(DEFAULT_SENSITIVITY))),
     releaseKey: readSetting(RELEASE_KEY_STORAGE, 'Backquote'),
@@ -2550,34 +2547,19 @@ export function createInput(app, api) {
     if (code.startsWith('Digit')) return code.slice(5)
     return code.replace(/^Numpad/, 'Num ')
   }
-  function setConfineButton() {
-    if (!confineButton) return
-    confineButton.textContent = c.locked ? 'Release cursor'
-      : c.failure ? 'Retry confine'
-      : c.preferred ? 'Resume cursor' : 'Confine cursor'
-    confineButton.setAttribute('aria-pressed', String(c.locked))
-    confineButton.title = c.locked
-      ? `Release the cursor (${keyLabel(c.releaseKey)}) · Esc also releases`
-      : c.failure ? `${c.failure} · Using native cursor`
-      : 'Keep the cursor inside the battlefield for continuous edge scrolling · Recommended'
-  }
   function failConfine(message) {
     if (c.locked) return
     c.pending = false
     const text = message || 'Cursor confinement was not allowed'
     if (c.failure === text) return
     c.failure = text
-    setConfineButton()
     toast('Using native cursor · ' + text)
   }
-  function requestConfine(event) {
-    event?.preventDefault?.()
-    event?.stopPropagation?.()
-    if (!overheadActive()) return
+  function requestConfine() {
+    if (!overheadActive() || c.locked || c.pending) return
+    if (document.querySelector('dialog[open]') || isEditableTarget(document.activeElement)) return
     if (!map.requestPointerLock) return failConfine('Cursor confinement is not supported')
-    c.failure = ''
     c.pending = true
-    if (confineButton && document.activeElement === confineButton) confineButton.blur()
     let result
     try { result = map.requestPointerLock() } catch (error) { failConfine(error?.message); return }
     if (result && typeof result.then === 'function') result.catch?.(error => failConfine(error?.message))
@@ -2653,7 +2635,6 @@ export function createInput(app, api) {
   function lockAcquired() {
     if (!overheadActive() || document.querySelector('dialog[open]')) {
       c.pending = false
-      setConfineButton()
       try { document.exitPointerLock?.() } catch {}
       return
     }
@@ -2661,8 +2642,6 @@ export function createInput(app, api) {
     c.locked = true
     c.pending = false
     c.failure = ''
-    c.preferred = true
-    writeSetting(PREFERRED_STORAGE, '1')
     c.press = null
     c.lastClick = null
     c.edgeIntent = { x: 0, y: 0 }
@@ -2672,7 +2651,6 @@ export function createInput(app, api) {
     updatePointerSnapshot(null)
     document.body.classList.add('cursor-confined')
     updateSoftwareCursor(c.edgeIntent)
-    setConfineButton()
   }
   function lockLost(reason = 'lock') {
     const wasLocked = c.locked
@@ -2692,7 +2670,6 @@ export function createInput(app, api) {
       app.pointer = null
       app.pointerOverWorld = false
     }
-    setConfineButton()
   }
   function releaseConfine(reason = 'release', event) {
     event?.preventDefault?.()
@@ -2703,12 +2680,6 @@ export function createInput(app, api) {
       try { document.exitPointerLock() } catch {}
     }
     if (c.locked || lockedNow) lockLost(reason)
-  }
-  if (confineButton) {
-    confineButton.addEventListener('click', event => {
-      if (c.locked) releaseConfine('button', event)
-      else requestConfine(event)
-    })
   }
   const GAME_SURFACE_SELECTOR = '#map, #mini, #route, #overview, #world, #woods, #camp'
   document.addEventListener('contextmenu', event => {
@@ -2776,6 +2747,13 @@ export function createInput(app, api) {
     cancelLockedPress()
     if (c.locked) setHover(elementAt(c.x, c.y))
   }, true)
+  window.addEventListener('pointerup', event => {
+    if (syntheticEvents.has(event) || isLocked()) return
+    if (event.pointerType !== 'mouse' || event.button !== 0) return
+    const target = event.target instanceof Element ? event.target : null
+    if (!target?.closest(GAME_SURFACE_SELECTOR)) return
+    requestConfine()
+  })
   window.addEventListener('click', event => {
     if (syntheticEvents.has(event) || !isLocked()) return
     event.preventDefault?.()
@@ -2823,10 +2801,15 @@ export function createInput(app, api) {
         toast('Cursor release key · ' + keyLabel(event.code))
       }
       c.bindRelease = false
-      setConfineButton()
       return
     }
     if (!isLocked() || event.repeat) return
+    if (event.code === 'Escape' || event.key === 'Escape') {
+      event.preventDefault?.()
+      event.stopImmediatePropagation?.()
+      releaseConfine('escape')
+      return
+    }
     if (event.code === c.releaseKey || (c.releaseKey === 'Backquote' && event.key === '`')) {
       event.preventDefault?.()
       event.stopImmediatePropagation?.()
@@ -3016,7 +2999,6 @@ export function createInput(app, api) {
       update()
     },
   }
-  setConfineButton()
   setFollowButton()
   return {
     frame: frameCamera,

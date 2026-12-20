@@ -323,7 +323,7 @@ dialog { max-height: 92dvh; }
 
 /* Keep the patrol controls in reach on narrow desktop windows too. */
 @media (max-width: 900px) {
-  body:has(#returnPatrol:not([hidden])) header :is(#fullscreen, #confineCursor) { display: none; }
+  body:has(#returnPatrol:not([hidden])) header #fullscreen { display: none; }
 }
 @media (max-width: 520px) {
   body:has(#returnPatrol:not([hidden])) header :is(.purse small, #roleLabel, #menuButton .btn-label) { display: none; }

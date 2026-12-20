@@ -1264,7 +1264,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (viewCenter) viewCenter.hidden = !hero
     $('objectives').hidden = !ranger
     $('fullscreen').hidden = false
-    $('confineCursor').hidden = ranger
     const ping = $('ping')
     if (!ranger) {
       ping.disabled = !online || ended()
