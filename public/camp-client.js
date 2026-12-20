@@ -10,7 +10,6 @@ import { RIFLE, rifleSpread } from './rifle.js'
 const $ = id => document.getElementById(id)
 const names = ['Teal', 'Red']
 const clamp = n => Math.max(-1, Math.min(1, n))
-const finePointer = matchMedia('(pointer: fine)')
 
 // Game keys captured by the Keyboard Lock API while in optional fullscreen (Chromium).
 // Escape is deliberately left unlocked so users can always leave pointer lock/fullscreen.
@@ -38,8 +37,8 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
   })
   let lastInput, from, received
   let jump = false, me, yaw = 0, pitch = 0, last = 0, sent = 0, fire = false, tap = false, reload = false
-  let forward = 0, right = 0, aiming = null, hurtUntil = 0, pingArmed = false
-  let lastHit = null, lastClock = 0, pendingCapture = 0, triggerPointer = null
+  let hurtUntil = 0, pingArmed = false
+  let lastHit = null, lastClock = 0, pendingCapture = 0
   const modalOpen = () => !!document.querySelector('dialog[open]')
   const playing = () => !!(me?.hp && app.g && app.online && !app.g.paused &&
     app.g.camp?.winner == null && app.g.phase !== 'lost' && !modalOpen())
@@ -70,8 +69,6 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
   function clear() {
     keys.clear()
     jump = fire = tap = reload = false
-    forward = right = 0
-    aiming = triggerPointer = null
     if (pingArmed) {
       pingArmed = false
       syncPingUi()
@@ -79,7 +76,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
   }
   function syncPointerHint() {
     if (!pointerHint) return
-    pointerHint.hidden = !playing() || !finePointer.matches || pendingCapture ||
+    pointerHint.hidden = !playing() || pendingCapture ||
       document.pointerLockElement === canvas
   }
   function castSkill(slot) {
@@ -130,7 +127,6 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     if (document.pointerLockElement === canvas) document.exitPointerLock()
   }
   function lock() {
-    if (!finePointer.matches) return false
     if (document.pointerLockElement === canvas) return true
     if (!canvas.requestPointerLock) return false
     // Pointer lock captures the mouse without switching the browser to fullscreen.
@@ -147,7 +143,6 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
   // Called from the deployment click so the snapshot that closes the dialog can
   // capture the mouse while the browser still considers it user activation.
   function requestCapture() {
-    if (!finePointer.matches) return
     pendingCapture = performance.now()
   }
   function tryCapture(now) {
@@ -167,7 +162,6 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     pitch = clamp(pitch - dy * scale)
   }
   $('enlist').onclick = () => send('finishCamp')
-  $('jump').onpointerdown = () => { jump = true }
   if (fullButton) fullButton.onclick = toggleFullscreen
   window.addEventListener('blur', clear)
   document.addEventListener('visibilitychange', () => {
@@ -244,55 +238,19 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
       placePing()
       return
     }
-    if (e.pointerType === 'mouse') {
-      if (document.pointerLockElement !== canvas && lock()) return
-      fire = tap = true
-    } else {
-      aiming = e.pointerId
-      canvas.setPointerCapture(e.pointerId)
-    }
-  }
-  document.addEventListener('mousemove', e => {
-    if (fire && !triggerPointer && e.buttons === 0) fire = false
-    if (playing() && (document.pointerLockElement === canvas || fire)) look(e.movementX, e.movementY)
-  })
-  canvas.onpointermove = e => {
-    if (e.pointerId === aiming) look(e.movementX * 2, e.movementY * 2)
-  }
-  $('trigger').onpointerdown = e => {
-    triggerPointer = e.pointerId
+    if (document.pointerLockElement !== canvas && lock()) return
     fire = tap = true
   }
+  document.addEventListener('mousemove', e => {
+    if (fire && e.buttons === 0) fire = false
+    if (playing() && (document.pointerLockElement === canvas || fire)) look(e.movementX, e.movementY)
+  })
   if (weaponHud) weaponHud.onclick = e => {
     e.preventDefault()
     if (playing()) reload = true
   }
-  const pad = $('touchPad')
-  function movePad(e) {
-    const rect = pad.getBoundingClientRect()
-    const centerX = rect.left + rect.width / 2
-    const centerY = rect.top + rect.height / 2
-    const radius = Math.max(18, rect.width * 0.38)
-    right = clamp((e.clientX - centerX) / radius)
-    forward = clamp((centerY - e.clientY) / radius)
-  }
-  pad.onpointerdown = e => {
-    e.preventDefault()
-    pad.setPointerCapture(e.pointerId)
-    movePad(e)
-  }
-  pad.onpointermove = e => {
-    if (!pad.hasPointerCapture(e.pointerId)) return
-    movePad(e)
-  }
-  pad.onlostpointercapture = () => { right = forward = 0 }
   function up(e) {
-    if (e.pointerId === aiming) aiming = null
     if (e.pointerType === 'mouse') fire = false
-    if (triggerPointer != null && e.pointerId === triggerPointer) {
-      triggerPointer = null
-      fire = false
-    }
   }
   document.addEventListener('pointerup', up)
   document.addEventListener('pointercancel', up)
@@ -475,7 +433,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
         sent = now
         const input = {
           yaw, pitch, jump, reload, fire: fire || tap || keys.has('KeyF'),
-          forward: clamp(forward + axis('KeyW', 'KeyS')), right: clamp(right + axis('KeyD', 'KeyA')),
+          forward: axis('KeyW', 'KeyS'), right: axis('KeyD', 'KeyA'),
           crouch, slow,
         }
         if (!lastInput || jump || reload || input.fire || input.forward || input.right || input.crouch || input.slow ||

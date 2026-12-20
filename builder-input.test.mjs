@@ -46,12 +46,6 @@ test('bare terrain retains worker, off-map orders approach and placement checks 
   }
 })
 
-test('a ground tap moves the selected builder without a move tool', t => {
-  const { calls, click } = controls(t)
-  click(320, { pointerType: 'touch' })
-  assert.deepEqual(calls, [['move', START + 16, { a: 16, b: 10, nearest: true, queue: false }]])
-})
-
 test('the selected builder goes straight to unlocked QWER towers and S stops placement', t => {
   const { app, calls, press } = controls(t)
   const slots = []

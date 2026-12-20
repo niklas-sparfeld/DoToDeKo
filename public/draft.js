@@ -500,9 +500,7 @@ export function createDraft(app, { send, onDeploy }) {
           hint = crewStats.name + ' is full'
         }
         const detail = isRanger
-          ? matchMedia('(pointer: coarse)').matches
-            ? 'Use the pad to move, drag to aim, hold Fire and tap ammo to reload.'
-            : 'WASD move · Click fire · R reload · Space jump · C crouch · Shift walk · Q mine · E grenade'
+          ? 'WASD move · Click fire · R reload · Space jump · C crouch · Shift walk · Q mine · E grenade'
           : bothBuilders
             ? crewStats.description
             : isBlueprint

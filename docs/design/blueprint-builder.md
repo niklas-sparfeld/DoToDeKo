@@ -43,7 +43,7 @@ including types never built and those without a quickbar slot.
 - E again or the close button restores the previous hand. Opening mid-stroke
   cancels the unsent stroke. Suspend field gestures and edge scrolling while
   the menu is open. Leave accepted work and the shared simulation running.
-  Use the same grid from the touch button and both desktop cursor modes.
+  Use the same grid in both desktop cursor modes.
 
 ## Controls
 
@@ -72,8 +72,7 @@ text fields. Add clickable tools and rebind options for platform conflicts.
 Keep Alt+click pings. Put deployment on its visible button. Keep the first tile fixed during
 edge scrolling, zoom and rotation. Trace the tile edges at terrain height,
 highlight copied buildings and show width × height at the moving corner. Cancel unsubmitted work on lost capture,
-lock loss, blur, dialog or role change. No commands through HUD. Offer a
-palette and two-tap rectangle on touch before enabling this choice there.
+lock loss, blur, dialog or role change. No commands through HUD.
 
 ## Make the pattern predictable
 
@@ -159,6 +158,6 @@ palette and two-tap rectangle on touch before enabling this choice there.
   occupied, five start. With no gold all wait. Test later funding, a builder
   standing on its own ghost, cancel during a crossing, pause, disconnect,
   save/reload and epoch changes. Verify undo never sells an ally's tower.
-- Run cursor, gestures, camera, journey-orders, traversal, server and full
+- Run cursor, camera, journey-orders, traversal, server and full
   suites. Follow [two-tab checks](../development.md#browser-checks) with
   both cursor modes, shared HUD, browser chrome and multi-monitor exits.

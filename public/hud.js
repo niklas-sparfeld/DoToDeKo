@@ -37,12 +37,10 @@ export const actionKeys = 'qwer'
 // Builds and updates all in-game HUD controls from the latest snapshot.
 export function createHud(app, { send, toast, help, draft, drafting, openDraft, togglePing, itemDrag, rangerSkill }) {
   const ended = () => app.g.phase === 'lost'
-  const touchUi = () => matchMedia('(hover: none), (pointer: coarse)').matches
   const objectiveHud = createObjectiveHud(app)
   $('ping').onclick = () => togglePing?.()
   $('blueprintClear').onclick = () => app.blueprintActions?.clear()
   $('blueprintBuildings').onclick = () => app.blueprintActions?.toggleMenu()
-  $('blueprintWalk').onclick = () => app.blueprintActions?.walk()
   $('blueprintCopy').onclick = () => app.blueprintActions?.copy()
   $('blueprintPaste').onclick = () => app.blueprintActions?.paste()
   $('blueprintRotate').onclick = () => app.blueprintActions?.rotate()
@@ -63,7 +61,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (app.selection.kind === SELECTION.INSPECT) app.selection = noneSelection()
     update()
   }
-  let tip = null, tipPinned = false
+  let tip = null
   let selectedItem = null
   let lastLearn = { key: '', at: 0 }
   let lastUse = { key: '', at: 0 }
@@ -93,7 +91,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   const buildsBox = $('builds')
   if (buildsBox) {
     buildsBox.addEventListener('pointerenter', () => {
-      if (touchUi()) return
       buildsHovered = true
       syncBuildsBreakdown()
     })
@@ -109,34 +106,14 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       buildsFocused = false
       syncBuildsBreakdown()
     })
-    buildsBox.addEventListener('pointerdown', event => {
-      if (event.pointerType !== 'touch') return
-      event.preventDefault()
-      if (buildsFocused) buildsBox.blur()
-      else buildsBox.focus({ preventScroll: true })
-    })
     buildsBox.addEventListener('keydown', event => {
       if (event.key === 'Escape') buildsBox.blur()
     })
   }
   function hideTip() {
     tip = null
-    tipPinned = false
     $('tooltip').hidden = true
   }
-  function pinTip(next) {
-    if (!next) return hideTip()
-    tip = next
-    tipPinned = true
-    paintTip(true)
-  }
-  // Tapping a control pins its card on touch; tapping the battlefield or another HUD area dismisses it.
-  document.addEventListener('pointerdown', (event) => {
-    if (!tipPinned) return
-    const target = event.target
-    if (target instanceof Element && target.closest('#tools, #towers, #itemSlots, #itemActions, #tooltip')) return
-    hideTip()
-  }, true)
   function paintTip(show = false) {
     if (!tip || !app.g) return
     const hero = app.g.hero
@@ -163,7 +140,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   }
   function showTip(next) {
     tip = next
-    if (!tipPinned) paintTip(true)
+    paintTip(true)
   }
 
   function setupSkillSlots() {
@@ -224,21 +201,14 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
           update()
           return
         }
-        if (touchUi() && app.tool === slot) {
-          app.tool = 'move'
-          hideTip()
-          update()
-          return
-        }
         app.tool = slot
         update()
-        if (touchUi()) pinTip({ kind: 'skill', slot })
       }
       wrap.onpointerenter = () => {
-        if (!touchUi() && app.g?.hero && app.g.hero.type !== 'ranger') showTip({ kind: 'skill', slot })
+        if (app.g?.hero && app.g.hero.type !== 'ranger') showTip({ kind: 'skill', slot })
       }
       wrap.onpointerleave = () => {
-        if (!touchUi() && !tipPinned) hideTip()
+        hideTip()
       }
       const learn = document.createElement('button')
       learn.id = 'learn' + slot
@@ -330,22 +300,11 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         tower.levels[0].cost +
         'g</small>'
       button.style.color = tower.color
-      button.onclick = () => {
-        if (touchUi() && app.tool === 'build' && app.type === index) {
-          app.tool = null
-          hideTip()
-          update()
-          return
-        }
-        select(index)
-        if (touchUi() && app.tool === 'build') pinTip({ kind: 'tower', index })
-      }
+      button.onclick = () => select(index)
       button.onpointerenter = () => {
-        if (!button.disabled && !touchUi()) showTip({ kind: 'tower', index })
+        if (!button.disabled) showTip({ kind: 'tower', index })
       }
-      button.onpointerleave = () => {
-        if (!touchUi() && !tipPinned) hideTip()
-      }
+      button.onpointerleave = () => hideTip()
       $('towers').append(button)
     })
   }
@@ -522,14 +481,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
           button.onclick = () => {
             if (itemDrag?.consumeClick?.()) return
             selectItem(slot)
-            if (touchUi()) pinTip({ kind: 'item', slot })
           }
-          button.onpointerenter = () => {
-            if (!touchUi()) showTip({ kind: 'item', slot })
-          }
-          button.onpointerleave = () => {
-            if (!touchUi() && !tipPinned) hideTip()
-          }
+          button.onpointerenter = () => showTip({ kind: 'item', slot })
+          button.onpointerleave = () => hideTip()
         } else {
           button.disabled = true
           button.setAttribute('aria-label', `Slot ${slot + 1} (${keyLabel}): empty.`)
@@ -558,12 +512,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         use.append(useKey)
         use.disabled = !online || !alive || (kind === 'active' && (h.itemCool?.[selectedItem] ?? 0) > 0)
         use.onclick = useSelectedItem
-        use.onpointerenter = () => {
-          if (!touchUi()) showTip({ kind: 'item', slot: selectedItem })
-        }
-        use.onpointerleave = () => {
-          if (!touchUi() && !tipPinned) hideTip()
-        }
+        use.onpointerenter = () => showTip({ kind: 'item', slot: selectedItem })
+        use.onpointerleave = () => hideTip()
         actions.append(use)
       }
     }
@@ -727,9 +677,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     alert.hidden = !alerts.length
     alert.textContent = alerts.join(' · ')
 
-    const dots = $('buildDots'), segments = $('buildSegments'), breakdown = $('buildsBreakdown')
+    const dots = $('buildDots'), breakdown = $('buildsBreakdown')
     dots.replaceChildren()
-    segments.replaceChildren()
     breakdown.replaceChildren()
     const summary = []
     const rows = usage.rows.map((row, index) => ({ row, index }))
@@ -750,23 +699,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         group.append(dot)
       }
       dots.append(group)
-
-      const segment = document.createElement('span')
-      segment.className = 'builds-segment' + (localSeat ? ' local' : '') + (row.excess ? ' excess' : '')
-      segment.style.setProperty('--seat-color', color)
-      segment.style.flexGrow = String(Math.max(1, row.cap))
-      segment.dataset.seat = String(row.seat)
-      const track = document.createElement('span')
-      track.className = 'builds-segment-track'
-      const built = document.createElement('i')
-      built.className = 'builds-segment-built'
-      built.style.width = (row.cap > 0 ? Math.min(100, row.built / row.cap * 100) : row.built > 0 ? 100 : 0) + '%'
-      const reserved = document.createElement('i')
-      reserved.className = 'builds-segment-reserved'
-      reserved.style.width = (row.cap > 0 ? Math.min(100 - Math.min(100, row.built / row.cap * 100), row.reserved / row.cap * 100) : 0) + '%'
-      track.append(built, reserved)
-      segment.append(track)
-      segments.append(segment)
 
       const line = document.createElement('div')
       line.className = 'builds-breakdown-row' + (localSeat ? ' local' : '') + (row.excess ? ' excess' : '')
@@ -934,13 +866,11 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         app.blueprintActions?.equip(index)
       }
       button.onpointerenter = () => {
-        if (!button.disabled && !touchUi()) showTip({ kind: 'tower', index })
+        if (!button.disabled) showTip({ kind: 'tower', index })
       }
-      button.onpointerleave = () => {
-        if (!touchUi() && !tipPinned) hideTip()
-      }
+      button.onpointerleave = () => hideTip()
       button.onfocus = () => showTip({ kind: 'tower', index })
-      button.onblur = () => { if (!tipPinned) hideTip() }
+      button.onblur = () => hideTip()
       host.append(button)
     }
   }
@@ -1013,24 +943,21 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         hideTip()
         app.blueprintActions?.equip(index)
       }
-      button.onpointerenter = () => { if (!touchUi()) showTip({ kind: 'tower', index }) }
-      button.onpointerleave = () => { if (!touchUi() && !tipPinned) hideTip() }
+      button.onpointerenter = () => showTip({ kind: 'tower', index })
+      button.onpointerleave = () => hideTip()
       button.onfocus = () => showTip({ kind: 'tower', index })
-      button.onblur = () => { if (!tipPinned) hideTip() }
+      button.onblur = () => hideTip()
       grid.append(button)
     }
   }
 
   function blueprintHandText() {
-    if (app.blueprint?.walk) return 'Walk · choose a destination'
-    if (app.blueprint?.copyBox) return app.blueprint.copyStart != null
-      ? 'Copy · tap the opposite corner' : 'Copy · drag a box or tap two corners'
+    if (app.blueprint?.copyBox) return 'Copy · drag a box'
     if (app.blueprint?.planner === 'removeGhosts') return 'Remove ghosts · click a ghost or drag a box'
     if (app.blueprint?.planner === 'upgrade') return 'Upgrade tool · click a tower or drag a box'
     if (app.blueprint?.planner === 'sell') return 'Deconstruction · click a tower or drag a box'
     const hand = app.blueprint?.hand
-    if (!hand) return touchUi() ? 'Tap a quickbar tower or open Buildings' :
-      ['up', 'left', 'down', 'right'].map(id => app.bindingLabel('blueprint', id)).join('') +
+    if (!hand) return ['up', 'left', 'down', 'right'].map(id => app.bindingLabel('blueprint', id)).join('') +
       ' walk · ' + app.bindingLabel('blueprint', 'pick') + ' pick · Ctrl+' + app.bindingLabel('blueprint', 'copy') + ' copy'
     if (hand.kind === 'type') return (rules.towers[hand.type]?.name ?? 'Tower') + ' · click or drag to paint'
     return 'Layout · ' + (hand.pattern?.cells?.length ?? 0) + ' cells · click to stamp'
@@ -1050,7 +977,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       preview?.routeChanged, preview?.routeLengthBefore, preview?.routeLengthAfter,
       preview?.lostBonus, preview?.gainedBonus, preview?.oldBonus, preview?.newBonus,
       preview?.oldTerrain, preview?.newTerrain, preview?.phase, preview?.combatMoveUsed,
-      preview?.combatMoveAvailable, app.relocatePending])
+      preview?.combatMoveAvailable])
     if (key === workerPreviewKey) return
     workerPreviewKey = key
     host.classList.toggle('error', !!preview?.error)
@@ -1081,7 +1008,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     parts.push(preview.phase === 'play'
       ? (preview.combatMoveUsed ? 'Combat move used' : 'Combat move 1/1')
       : 'Planning · 1 combat move available')
-    if (app.relocatePending != null) parts.push('Tap again to confirm')
     host.textContent = parts.join(' · ')
   }
 
@@ -1465,7 +1391,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       ['cmdStop', false],
       ['cmdRepair', app.tool === 'repair'], ['cmdRush', app.tool === 'rush' || !!app.rushArmed],
       ['queueModifier', !!app.queueModifier],
-      ['blueprintWalk', !!app.blueprint?.walk], ['blueprintBuildings', app.menu === 'buildings'],
+      ['blueprintBuildings', app.menu === 'buildings'],
     ]) {
       const button = $(id)
       if (!button) continue
@@ -1478,7 +1404,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       $('blueprintClear').hidden = !(hand || walk || copyBox)
       $('blueprintCopy').hidden = copyBox || walk
       $('blueprintPaste').hidden = !history.length || copyBox || walk
-      $('blueprintWalk').hidden = !touchUi() || copyBox
       $('blueprintRotate').hidden = !layout
       $('blueprintFlipH').hidden = !layout
       $('blueprintFlipV').hidden = !layout

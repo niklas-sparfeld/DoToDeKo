@@ -587,15 +587,6 @@ test('Foreman focus, rush and relocate controls send the right actions', t => {
   click(20 * dcol, { clientY: 20 * drow })
   assert.equal(calls.at(-1)[0], 'relocate')
   assert.deepEqual(calls.at(-1)[2], { id: 1, i: destTile })
-  // Touch asks for a second tap before sending.
-  press('x')
-  const beforeTouch = calls.length
-  click(20 * dcol, { clientY: 20 * drow, pointerType: 'touch' })
-  assert.equal(calls.length, beforeTouch)
-  assert.equal(app.relocatePending, destTile)
-  click(20 * dcol, { clientY: 20 * drow, pointerType: 'touch' })
-  assert.equal(calls.length, beforeTouch + 1)
-  assert.equal(calls.at(-1)[0], 'relocate')
   // Rush arming when placing.
   app.selection = { kind: 'worker', worker: 1, towers: [], inspectId: null }
   app.tool = 'build'

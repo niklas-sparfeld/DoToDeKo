@@ -99,4 +99,4 @@ for (const job of buildJobs('standard').filter(j => j.scenario === 'journey:rowa
 JS
 ```
 
-Follow the [two-tab checks](../development.md#browser-checks) on desktop and narrow layouts. Include a human builder and hero, then a companion, a simultaneous last-slot race, inspecting an old tower and returning to Camp. Run voxel tests for overview or model changes. Report observed results, untested paths and intentional baseline changes. Keep this diff limited to Act I.
+Follow the [two-tab checks](../development.md#browser-checks) on desktop. Include a human builder and hero, then a companion, a simultaneous last-slot race, inspecting an old tower and returning to Camp. Run voxel tests for overview or model changes. Report observed results, untested paths and intentional baseline changes. Keep this diff limited to Act I.

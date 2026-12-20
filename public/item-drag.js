@@ -98,15 +98,11 @@ export function createItemDrag({ app, view, send, toast }) {
   }
 
   function paint(entry, mode, text) {
-    ghost.className = 'item-drag-ghost ' + mode + (drag?.touch ? ' touch' : '')
+    ghost.className = 'item-drag-ghost ' + mode
     ghost.hidden = false
     ghost.style.setProperty('--item-color', itemTint(entry))
     ghost.querySelector('.item-drag-icon').innerHTML = svgWrap(itemIcons[itemIconKey(entry)])
     ghost.querySelector('.item-drag-label').textContent = text
-  }
-
-  function previewPoint(e) {
-    return drag?.touch ? [e.clientX, e.clientY - 52] : [e.clientX, e.clientY]
   }
 
   function update(e) {
@@ -119,7 +115,7 @@ export function createItemDrag({ app, view, send, toast }) {
     ensureUi()
     placeGhost(e.clientX, e.clientY)
     const onMap = groundAt(e.clientX, e.clientY)
-    const [px, py] = previewPoint(e)
+    const [px, py] = [e.clientX, e.clientY]
     const target = onMap ? targetAt(px, py) : null
     if (target) {
       const name = rules.loadouts.heroes[target.hero.type].name
@@ -149,10 +145,7 @@ export function createItemDrag({ app, view, send, toast }) {
 
   function cleanup() {
     drag?.button?.classList.remove('dragging')
-    if (ghost) {
-      ghost.hidden = true
-      ghost.classList.remove('touch')
-    }
+    if (ghost) ghost.hidden = true
     if (ring) ring.hidden = true
     drag = null
   }
@@ -174,7 +167,7 @@ export function createItemDrag({ app, view, send, toast }) {
     let action = null
     if (g && owner && owner.active && !owner.respawn && owner.inventory?.[slot] === itemId &&
         groundAt(e.clientX, e.clientY)) {
-      const [px, py] = drag.touch ? [e.clientX, e.clientY - 52] : [e.clientX, e.clientY]
+      const [px, py] = [e.clientX, e.clientY]
       const target = targetAt(px, py)
       if (target) action = () => send('give', null, { slot, to: target.hero.type })
       else {
@@ -206,7 +199,7 @@ export function createItemDrag({ app, view, send, toast }) {
     if (!hero || !hero.active || hero.respawn) return false
     if (!Number.isInteger(hero.type) || hero.type < 0 || !rules.loadouts.heroes[hero.type]) return false
     if (!itemAt(hero, slot)) return false
-    if (event.pointerType === 'mouse' && event.button !== 0) return false
+    if (event.button !== 0) return false
     cancel()
     drag = {
       slot,
@@ -214,7 +207,6 @@ export function createItemDrag({ app, view, send, toast }) {
       startX: event.clientX,
       startY: event.clientY,
       active: false,
-      touch: event.pointerType !== 'mouse',
       button,
       itemId: hero.inventory[slot],
     }

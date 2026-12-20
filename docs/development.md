@@ -25,7 +25,7 @@ See [AGENTS.md](../AGENTS.md) for workflow and publishing.
 | HTTPS and DNS | `cert.mjs`, `internetbs.mjs` | [VM operations](../infra/README.md) | tls |
 | HUD and inspection | hud, statView | towerInfo, enemyInfo, draft | towerInfo, enemyInfo |
 | Notices, kills, callouts | notices, stats, ping | notice-feed, chat | notices, stats, ping |
-| Input and touch | input, builders, blueprint, blueprint-ui, gestures, cursor, selection, bindings, targeting, castmodes, groups, camera-focus, hero-stats, keyboard | client, hud, item-drag, overview, chat, sim | builder-input, hero-input, blueprint, gestures, cursor, selection, bindings, castmodes, groups, camera-focus, controls, lol-controls, camera |
+| Input | input, builders, blueprint, blueprint-ui, cursor, selection, bindings, targeting, castmodes, groups, camera-focus, hero-stats, keyboard | client, hud, item-drag, overview, chat, sim | builder-input, hero-input, blueprint, cursor, selection, bindings, castmodes, groups, camera-focus, controls, lol-controls, camera |
 | Local minimap | minimap, camera | map-markers, camp-minimap | camera, ping |
 | World overview | mapart, camera | art, map-markers | camera, voxel, ping |
 | Scene and models | scene, voxels, voxel-models | land, camp-scene | voxel, collision |
@@ -34,8 +34,9 @@ See [AGENTS.md](../AGENTS.md) for workflow and publishing.
 
 Follow the link order in [index.html](../public/index.html). Start with the
 component under [public/styles](../public/styles/) and check `responsive.css`
-last for touch, safe areas and compact layouts. Component files also contain
-local media queries.
+last for desktop layout overrides. Component files also contain local media
+queries. Mobile and touch layouts are out of scope; do not add touch, safe-area
+or narrow-viewport checks.
 
 | UI | Stylesheet |
 |---|---|
@@ -105,10 +106,11 @@ progression when testing those mechanics.
 
 ## Browser checks
 
-Use an isolated loopback server for debugging. Check desktop and narrow
-layouts, including touch controls for input changes. For multiplayer changes
-open two tabs in one run, build from both, check shared gold, select the same
-tower, upgrade and sell, start, exercise H and P handoffs, disconnect and replay.
+Desktop browsers only; mobile, touch and narrow-layout checks are out of scope.
+Use an isolated loopback server for debugging. Check desktop layouts. For
+multiplayer changes open two tabs in one run, build from both, check shared
+gold, select the same tower, upgrade and sell, start, exercise H and P handoffs,
+disconnect and replay.
 
 ## Story narration
 

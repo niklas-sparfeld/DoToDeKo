@@ -62,16 +62,13 @@ export function blueprintCellsFor(g, state, hoverI) {
 export function engineerPlannerPreview(g, state, startI, endI, hoverI = endI) {
   const kind = state?.planner
   if (!g || !kind) return null
-  let start = Number.isInteger(startI) ? startI : state?.plannerStart
-  let end = Number.isInteger(endI) ? endI : hoverI
+  const drag = state?.drag?.kind === 'blueprint-planner' ? state.drag : null
+  let start = Number.isInteger(startI) ? startI : drag?.startI ?? hoverI
+  let end = Number.isInteger(endI) ? endI : drag?.endI ?? drag?.startI ?? hoverI
   if (!Number.isInteger(start)) start = hoverI
   if (!Number.isInteger(end)) end = hoverI
   if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < 0 ||
       start >= g.width * boardHeight(g) || end >= g.width * boardHeight(g)) return null
-  if (endI == null && state?.drag?.kind === 'blueprint-planner') {
-    start = state.drag.startI
-    end = state.drag.endI ?? state.drag.startI
-  }
   if (kind === 'removeGhosts') {
     const picked = ghostRemovalSelection(g, g.hero?.player ?? state?.player, start, end)
     const error = picked.count > MAX_GHOST_CANCEL
@@ -93,17 +90,15 @@ export function engineerPlannerPreview(g, state, startI, endI, hoverI = endI) {
 export function blueprintPreviewFor(g, state, hoverI) {
   if (!isBlueprintType(g?.hero?.type)) return null
   if (state?.copyBox) {
-    const box = blueprintCopyBox(g, state.drag?.startI ?? state.copyStart, hoverI)
+    const box = blueprintCopyBox(g, state.drag?.startI, hoverI)
     return box ? { copy: box } : null
   }
   if (state?.planner) {
     if (state.plannerConfirm) return { ...state.plannerConfirm, kind: 'planner', confirm: true }
     const drag = state.drag?.kind === 'blueprint-planner' ? state.drag : null
-    const start = drag ? drag.startI : state.plannerStart
-    const end = drag ? (drag.endI ?? drag.startI) : (state.plannerStart != null ? hoverI : hoverI)
-    return engineerPlannerPreview(g, state, start, end, hoverI)
+    return engineerPlannerPreview(g, state, drag?.startI, drag?.endI, hoverI)
   }
-  if (!state?.hand || state.walk) return null
+  if (!state?.hand) return null
   const built = blueprintCellsFor(g, state, hoverI)
   if (!built) return null
   if (built.error)

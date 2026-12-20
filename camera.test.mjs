@@ -35,11 +35,10 @@ test('scrolling preserves the tile under the cursor and cameras are independent'
   assert.equal(a.tile(...a.world(640, 400)), END)
   assert.deepEqual(b.world(640, 400), [width / 2, height / 2])
 })
-test('fit shows every projected corner on desktop and narrow screens', () => {
+test('fit shows every projected corner at desktop sizes', () => {
   for (const [w, h] of [
     [1280, 800],
-    [390, 844],
-    [844, 390],
+    [1024, 640],
   ]) {
     const view = camera(w, h)
     for (const angle of [0, -Math.PI / 4, 1.33]) {
@@ -327,9 +326,9 @@ test('both sides of a Journey seam project to one line at every camera angle', (
   }
 })
 
-test('forest camera follows and picks both outer trails on desktop and narrow screens', () => {
+test('forest camera follows and picks both outer trails at desktop sizes', () => {
   const g = { width: 2 * W, mode: 'journey', frontier: 2, discovered: 0 }
-  for (const [w, h] of [[1280, 720], [390, 844]]) {
+  for (const [w, h] of [[1280, 720], [1024, 640]]) {
     const view = camera(w, h)
     view.setFrontier(2, WOODS)
     view.rotate(0.58, 0.95)

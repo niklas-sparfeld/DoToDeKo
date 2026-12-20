@@ -10,16 +10,13 @@ export function createBlueprintLocalState() {
     history: [],
     historyIndex: -1,
     copyBox: false,
-    copyStart: null,
     preview: null,
     drag: null,
     previousHand: null,
-    walk: false,
     requestSerial: 0,
     undo: null,
     redo: null,
     planner: null,
-    plannerStart: null,
     plannerConfirm: null,
   }
 }

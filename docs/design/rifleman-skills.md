@@ -54,9 +54,9 @@ The blast covers a **3.2-tile sphere** and deals **50 physical damage** through 
 
 ## Controls and feedback
 
-- Bind **Q** and **E** in first-person play and add both to the browser Keyboard Lock list. Add matching touch buttons beside the existing fire and jump controls. Presses are one-shot commands to the server, not part of the continuous movement/fire input.
+- Bind **Q** and **E** in first-person play and add both to the browser Keyboard Lock list. Presses are one-shot commands to the server, not part of the continuous movement/fire input.
 - Skills only run for a living Ranger while the battle is in play. Cooldowns are tick-based and deterministic, like hero skills.
-- The HUD uses the same bottom-left skill slots as hero skills for Trip Mine (Q) and Watch Grenade (E), with cooldown sweeps, mine charge count and hover tooltips, plus matching touch buttons. A landing preview is left for later polish.
+- The HUD uses the same bottom-left skill slots as hero skills for Trip Mine (Q) and Watch Grenade (E), with cooldown sweeps, mine charge count and hover tooltips. A landing preview is left for later polish.
 - The first-person minimap is larger, has no legend and drops the area heading and panel frame; it sits directly in the corner. The minimap still shows teammates, spotted enemies, recent deaths (×) and lost contact (?) at an enemy's last known position.
 - A pan is a small brass pan with a teal collar and a visible armed pulse. A grenade is a dark iron ball with a team band and a blinking fuse spark; its explosion shows a warm expanding ring and sparks.
 
@@ -93,7 +93,7 @@ Red and teal bots should have the same kit humans do, or a human on one team has
 - Column push: two tiles of path distance on a straight, a bend and after a Halyards barricade changes the route; partial `p` preserved; clamped at spawn; Ferry Bell lane route works; never lands on blocked tiles, keep or nexus; standard bearer pushed off a ring and resumes walking.
 - Grenade: launch along crosshair including upward/sky aim without a ground raycast, deterministic gravity arc, swept bounce off ground and cover, friction rolling, exact 2s fuse explosion in air or at rest, 3.2-tile blast with cover line-of-sight, warded/structure exclusions, no friendly fire, mixed-unit damage and save/restore of the in-flight state.
 - Kills and state: mine and grenade kill credit, unpaid bonus runners stay unpaid, respawn/redeploy cleanup, old flare field migration, save/restore and deterministic replay with mines and grenades in flight.
-- Bots and UI: bots place and avoid mines without seeing hidden ones, Keyboard Lock includes Q/E, touch buttons work, cooldown sweeps and charge pips match server state.
+- Bots and UI: bots place and avoid mines without seeing hidden ones, Keyboard Lock includes Q/E, cooldown sweeps and charge pips match server state.
 
 ## Open questions and what would convince us
 

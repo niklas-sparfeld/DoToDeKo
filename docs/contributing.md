@@ -2,6 +2,13 @@
 
 Bramblewatch is meant to grow from many hands, but additions must fit beside what is already there. These guardrails apply to humans and agents alike. When a request conflicts with them, do not quietly bend the existing game to make it fit: name the conflict and suggest a later land, a new branch from Camp, or a design note in `docs/design/`.
 
+## Platform: desktop first, mobile out of scope
+
+Bramblewatch is a desktop mouse-and-keyboard game. Mobile, touchscreens, touch
+gestures, on-screen controls, safe areas and narrow mobile layouts are out of
+scope. Do not add mobile-specific code, styles, documentation or tests, and do
+not require mobile or narrow-layout checks.
+
 ## Progression: teach one thing at a time
 
 - The opening lands are deliberately simple. Do not add enemies, towers, skills, resources or objectives to lands that already teach the basics. New elements come later, one per land.

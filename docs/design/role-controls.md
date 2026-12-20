@@ -7,8 +7,8 @@ Research and proposal only · 19 December 2026 · code inspected at `c5e0684`
 Target classic Warcraft III melee worker controls for a deployed builder and
 League of Legends **Click-to-Move** for a named hero. Use English QWERTY
 reference positions and allow rebinding per role. Keep Bramblewatch art,
-combat rules, map and progression. Watchers, touch/pen and first-person
-Rifleman keep their own inputs. No new controllable worker, placement radius
+combat rules, map and progression. Watchers and first-person Rifleman keep
+their own desktop inputs. Mobile and touch are out of scope. No new controllable worker, placement radius
 or camera leash. The existing builder character still walks to construction
 sites under simulation rules. Selection is local UI state.
 
@@ -205,7 +205,7 @@ Use the current Click-to-Move table where older guides differ, especially
 
 ## Delivery sequence and acceptance
 
-1. **Camera and both cursor modes.** Add pure edge/ownership tests beside camera and gestures.
+1. **Camera and both cursor modes.** Add pure edge/ownership tests beside camera.
    Play at 60 and 120 Hz, normal and high DPI, windowed/fullscreen, single
    and dual displays. Hold all four sides and corners for two seconds,
    cross passive HUD, enter chat, scrub minimap, leave the window, change
@@ -241,9 +241,9 @@ Use the current Click-to-Move table where older guides differ, especially
 5. **Verify together.** Follow [browser checks](../development.md#browser-checks)
    in two tabs with different roles. Verify independent cameras, shared
    ghosts, queue replacement, inventory, pings, swaps, reconnect, pause,
-   narrow touch gestures, first-person entry/exit and old garrisons. Run
-   camera, gestures, voxel, ping, traversal, journey-orders, hero, kits,
-   inventory, companions and server tests plus full suite per AGENTS.md.
+   first-person entry/exit and old garrisons. Run camera, voxel, ping,
+   traversal, journey-orders, hero, kits, inventory, companions and server
+   tests plus full suite per AGENTS.md.
 
 ### Fidelity sign-off still required
 

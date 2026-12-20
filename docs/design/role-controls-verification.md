@@ -61,7 +61,7 @@ Focused coverage added with the implementation:
 
 | Area | Tests |
 |---|---|
-| Cursor confinement, edge intent, ownership and pan speed | `cursor.test.mjs`, `camera.test.mjs`, `gestures.test.mjs` |
+| Cursor confinement, edge intent, ownership and pan speed | `cursor.test.mjs`, `camera.test.mjs` |
 | Selection, reconciliation, projected marquee/double-click | `selection.test.mjs` |
 | Local bindings, conflict swapping and labels | `bindings.test.mjs` |
 | Cast mode storage, cycling and modifier resolution | `castmodes.test.mjs` |
@@ -74,8 +74,8 @@ Focused coverage added with the implementation:
 Before publishing this pass run `node catalog.mjs`, the full
 `node --test` suite, and the focused balance checks. These client-side
 controls changes do not alter simulation or bot behavior; the standard
-balance baseline should remain unchanged. Browser two-tab and narrow-layout
-checks still follow [development.md](../development.md#browser-checks).
+balance baseline should remain unchanged. Browser two-tab desktop checks still
+follow [development.md](../development.md#browser-checks).
 
 ## Defaults implemented (hypotheses, not native measurements)
 

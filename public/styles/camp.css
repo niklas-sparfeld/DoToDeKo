@@ -2,7 +2,6 @@
   position: fixed;
   inset: 0;
   font: bold 15px system-ui;
-  touch-action: none;
 }
 #woods { width: 100%; height: 100%; cursor: crosshair }
 #camp.hurt { box-shadow: inset 0 0 90px #c82525 }
@@ -224,7 +223,6 @@ body:has(#camp:not([hidden])) #ping {
   55% { opacity: 1; transform: translate(-50%, -50%) scale(.95) }
   100% { opacity: 0; transform: translate(-50%, -50%) scale(1.1) }
 }
-#touchPad, #jump, #trigger { display: none; touch-action: none }
 #weaponHud {
   display: none;
   position: absolute;
@@ -260,26 +258,6 @@ body:has(#camp:not([hidden])) #ping {
 #weaponHud.reloading #ammoCount { opacity: .4 }
 #weaponHud.reloading em { color: #ffb463 }
 body:has(#camp:not([hidden])) #toast { z-index: 8 }
-@media (pointer: coarse) {
-  #fullscreen, #pointerHint { display: none !important }
-  #camp.playing :is(#touchPad, #jump, #trigger) {
-    display: grid;
-    place-items: center;
-    position: absolute;
-    bottom: 200px;
-    background: #14273199;
-    border: 2px solid #fff9;
-    border-radius: 50%;
-    width: 78px;
-    height: 78px;
-    right: 6%;
-  }
-  #camp.playing #trigger { bottom: 200px }
-  #camp.playing #jump { right: calc(6% + 86px); bottom: 200px }
-  #camp.playing #touchPad { left: 6%; bottom: 130px; font-size: 34px; width: 100px; height: 100px }
-  #weaponHud { right: 10px; bottom: 24px; gap: 5px; padding: 6px 8px }
-  #weaponHud strong { display: none }
-}
 @media (prefers-reduced-motion: reduce) {
   .ticket-track i { transition: none; }
 }
@@ -299,10 +277,4 @@ body:has(#camp:not([hidden])) #toast { z-index: 8 }
   #campCard { top: 50%; max-height: 56vh; padding: 10px }
   #campCard h2 { font-size: 21px; margin: 3px }
   #campCard p { margin: 4px; font-size: 13px }
-}
-@media (pointer: coarse) and (max-height: 520px) {
-  #camp.playing :is(#touchPad, #jump, #trigger) { width: 64px; height: 64px; bottom: 160px }
-  #camp.playing #trigger { right: 5%; bottom: 160px }
-  #camp.playing #jump { right: calc(5% + 70px); bottom: 160px }
-  #camp.playing #touchPad { width: 84px; height: 84px; bottom: 100px }
 }

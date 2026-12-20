@@ -178,8 +178,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
   const terrainGroups = new Map()
   const terrainCache = new Map()
   const details = new Map()
-  const constrained = software || navigator.maxTouchPoints > 0
-  const budget = detailBudget ?? (constrained ? 160 : 192) * 1024 ** 2
+  const budget = detailBudget ?? (software ? 160 : 192) * 1024 ** 2
   let worker, pending, failed = false
   function requestDetail(group, request, lod, key) {
     if (pending || failed) return

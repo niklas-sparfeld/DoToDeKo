@@ -15,7 +15,7 @@ Playable AK-47 pass for the Rifleman's default first-person weapon. It replaces 
 
 The crosshair is four ticks around a centre dot. Its gap is computed from the same shared `rifleSpread` helper the server uses, so it opens when running or spraying and tightens when shifting to a slow walk or crouch. The server recoil also lifts the first-person camera so the crosshair remains on the real cone; the view model pulls back, climbs and dips during reloads. A headshot hit marker flashes in orange.
 
-**R** is now reload; starting a wave or siege from first person moved to **T**. The ammo panel shows magazine count, low-ammo state and reload countdown, and doubles as a reload button on touchscreens. Bots and red bearers fire readable three-round bursts with pauses so their damage stays comparable to the old cadence.
+**R** is now reload; starting a wave or siege from first person moved to **T**. The ammo panel shows magazine count, low-ammo state and reload countdown, and clicking it also reloads. Bots and red bearers fire readable three-round bursts with pauses so their damage stays comparable to the old cadence.
 
 ## Implementation notes
 

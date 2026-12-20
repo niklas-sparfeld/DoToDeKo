@@ -60,14 +60,12 @@ You 3/7       Team 5/20
 Solid means standing or under construction, half-filled means reserved and
 hollow means free. Both counters include reservations. In the second example
 you can place four more. Outline your group and use player colors as an
-additional cue. Hover, focus or tap reveals names, built and reserved counts,
+additional cue. Hover or focus reveals names, built and reserved counts,
 and remaining shares, including seats with zero. Provide the same information
 as accessible text. If ownership exceeds a share, show excess separately in
 the breakdown and keep the team count accurate.
 
-On narrow screens keep both numbers visible. Collapse dots into proportional
-segments with independent fill per seat, or hide the strip if needed. Avoid
-covering gold, wave controls or the safe area. Hide the widget in worlds
+Keep both numbers visible. Avoid covering gold or wave controls. Hide the widget in worlds
 without construction. Show 0/0 for a zero-share player in a buildable world.
 At 7/7 and 7/20, highlight **You** and explain “Your building slots are full”.
 When the team is full, highlight **Team** and explain “World building limit
@@ -96,8 +94,8 @@ the seat share. Preserve earlier saves, retries and cumulative modes.
   7/20, seat 2 can still build, and seat 3 cannot exceed six. Race two
   commands for one eligible slot. Verify cancellation, completion, sale,
   destruction, takeover, save/reload and a fresh world.
-- Follow the [two-tab checks](../development.md#browser-checks) on desktop
-  and narrow screens. With three seats, compare seats 1 and 3 after seat 1
+- Follow the [two-tab checks](../development.md#browser-checks) on desktop.
+  With three seats, compare seats 1 and 3 after seat 1
   queues one build. Expect **1/7 and 1/20** versus **0/6 and 1/20**. Check
   that completion changes only the dot style and cancellation before building
   restores both views. Run the full suite and the balance quick suite.

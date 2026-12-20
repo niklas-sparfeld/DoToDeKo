@@ -70,15 +70,3 @@ test('indicator only commits on keyup at the latest pointer and can be canceled 
   release('e')
   assert.deepEqual(calls.map(c => c[2].slot), [2, 0])
 })
-
-test('a touch tap supplies the indicator aim point without committing before keyup', t => {
-  const settings = { [CAST_MODE_STORAGE]: { 2: 'quickIndicator' } }
-  const { calls, click, press, release } = controls(t, { hero: true, settings })
-  press('e')
-  click(280, { pointerType: 'touch' })
-  assert.equal(calls.length, 0)
-  release('e')
-  assert.equal(calls.length, 1)
-  assert.equal(calls[0][0], 'cast')
-  assert.equal(calls[0][2].a, 14)
-})

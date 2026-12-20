@@ -1,14 +1,10 @@
-/* Mobile and touch support: safe areas, compact hierarchy and pointer-aware controls. */
+/* Desktop layout overrides. Mobile and touch are out of scope. */
 :root {
-  --safe-top: env(safe-area-inset-top, 0px);
-  --safe-right: env(safe-area-inset-right, 0px);
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --safe-left: env(safe-area-inset-left, 0px);
-  --hud-top: calc(var(--edge) + 77px + var(--safe-top));
-  --notices-top: calc(var(--edge) + 77px + var(--safe-top));
+  --hud-top: calc(var(--edge) + 77px);
+  --notices-top: calc(var(--edge) + 77px);
 }
 @media (max-width: 900px), (max-height: 490px) {
-  :root { --hud-top: calc(72px + var(--safe-top)); }
+  :root { --hud-top: 72px; }
   .objective-checklist { width: min(236px, 44vw); padding: 8px 9px 9px; }
   .checklist-title { font-size: 13px; }
   .checklist-icon { width: 26px; height: 26px; }
@@ -24,37 +20,35 @@
 }
 @media (max-width: 650px) {
   :root {
-    --hud-top: calc(92px + var(--safe-top));
-    --notices-top: calc(132px + var(--safe-top));
+    --hud-top: 92px;
+    --notices-top: 132px;
   }
 }
 html, body { height: 100%; }
 body {
   overscroll-behavior: none;
-  -webkit-text-size-adjust: 100%;
-  -webkit-touch-callout: none;
 }
 input, textarea, select {
   -webkit-user-select: text;
   user-select: text;
 }
 header {
-  inset: calc(var(--edge) + var(--safe-top)) calc(var(--edge) + var(--safe-right)) auto calc(var(--edge) + var(--safe-left));
+  inset: var(--edge) var(--edge) auto var(--edge);
 }
 .hud-right {
-  right: calc(var(--edge) + var(--safe-right));
-  bottom: calc(var(--edge) + var(--safe-bottom));
+  right: var(--edge);
+  bottom: var(--edge);
 }
 .hud-left {
-  left: calc(var(--edge) + var(--safe-left));
-  bottom: calc(var(--edge) + var(--safe-bottom));
+  left: var(--edge);
+  bottom: var(--edge);
 }
 .top-center { top: var(--hud-top); }
 .notices {
   top: var(--notices-top);
-  right: calc(var(--edge) + var(--safe-right));
+  right: var(--edge);
 }
-dialog { max-height: min(92dvh, calc(var(--app-height, 100dvh) - 12px)); }
+dialog { max-height: 92dvh; }
 
 /* Shared icon and shortcut language. */
 .btn-icon {
@@ -133,117 +127,25 @@ dialog { max-height: min(92dvh, calc(var(--app-height, 100dvh) - 12px)); }
   font: bold 16px/1 system-ui !important;
 }
 .reload-glyph { display: none; }
-.touch-help { display: none; }
 .hud-left:has(#chatForm:not([hidden])) > #chat {
-  bottom: calc(100% + 9px + var(--keyboard-inset, 0px));
+  bottom: calc(100% + 9px);
 }
 #chatForm { gap: 5px; }
 #chatForm label { display: none; }
 
-@media (hover: hover) and (pointer: fine) {
-  .item-slot[data-key]::after {
-    content: attr(data-key);
-    position: absolute;
-    left: 2px;
-    top: 1px;
-    pointer-events: none;
-    color: #ffdf92;
-    font: bold 9px/1 system-ui;
-    text-shadow: 0 1px 2px black;
-  }
+.item-slot[data-key]::after {
+  content: attr(data-key);
+  position: absolute;
+  left: 2px;
+  top: 1px;
+  pointer-events: none;
+  color: #ffdf92;
+  font: bold 9px/1 system-ui;
+  text-shadow: 0 1px 2px black;
 }
 
-/* Coarse pointers: hide keyboard furniture, enlarge hit areas without inflating chrome. */
-@media (hover: none), (pointer: coarse) {
-  :root { --slot: 44px; }
-  button, select, input { touch-action: manipulation; }
-  input, select, textarea { font-size: 16px !important; }
-  #fullscreen, #confineCursor { display: none !important; }
-  :is(#workerBar, #workerCommands, #tools, #towers, #actions, #itemActions, #weaponHud, #role, #ping, #chatOpen) kbd {
-    display: none;
-  }
-  #role {
-    height: 40px;
-    min-height: 40px;
-    padding: 0 7px;
-    gap: 4px;
-    font-size: 11px;
-  }
-  #menuButton {
-    width: 44px;
-    height: 44px;
-    min-width: 44px;
-    padding: 0;
-    justify-content: center;
-  }
-  #menuButton .btn-label { display: none; }
-  #help {
-    width: 44px;
-    height: 44px;
-    min-width: 44px;
-    padding: 0;
-  }
-  #startWave {
-    min-height: 40px;
-    padding: 8px 12px;
-    font-size: 14px;
-  }
-  #ping {
-    width: 44px !important;
-    min-width: 44px;
-    height: 44px;
-    padding: 0;
-    justify-content: center;
-    border-radius: 50%;
-  }
-  #ping > span, #ping > kbd { display: none; }
-  #chatOpen {
-    min-height: 38px;
-    padding: 6px 10px;
-  }
-  #chatInput { min-height: 40px; }
-  #chatForm button { min-height: 40px; }
-  .purse small { display: none; }
-  #tools .skill-slot > button.learn {
-    width: 30px;
-    height: 30px;
-    top: -9px;
-    right: -9px;
-    font-size: 18px;
-  }
-  .item-actions button {
-    min-height: 36px;
-    padding: 6px 9px;
-    font-size: 12px;
-  }
-  .room-actions button,
-  .room-foot button,
-  .run-actions button,
-  .lobby-head button,
-  .lobby-foot button,
-  .profile-actions button,
-  .create-run button,
-  #journal .binding button,
-  #deploy footer button,
-  .deploy-swap button,
-  .lobby-section button {
-    min-height: 40px;
-  }
-  #players { padding: 4px 2px; }
-  .touch-help {
-    display: block;
-    padding: 9px 11px;
-    border: 1px solid #746244;
-    border-left: 4px solid #69ffe0;
-    border-radius: 4px;
-    background: #10212acc;
-    color: #e7f6ef;
-    font: 600 13px/1.45 system-ui;
-  }
-}
-
-/* Compact bottom HUD and stacking on narrow/coarse viewports. */
-@media (pointer: coarse), (max-width: 650px) {
+/* Compact bottom HUD and stacking on compact viewports. */
+@media (max-width: 650px) {
   .commands {
     --item-gap: 3px;
     --item-size: 31px;
@@ -348,11 +250,11 @@ dialog { max-height: min(92dvh, calc(var(--app-height, 100dvh) - 12px)); }
   .create-run input, .create-run select, #profileForm input { padding: 10px; }
 }
 
-/* Timberwatch: drop Journey-only chrome and keep touch controls inside safe areas. */
-@media (pointer: coarse), (max-width: 700px) {
+/* Timberwatch: drop Journey-only chrome on compact windows. */
+@media (max-width: 700px) {
   body:has(#camp:not([hidden])) .resources { display: none; }
   body:has(#camp:not([hidden])) .hud-right {
-    bottom: calc(var(--edge) + var(--safe-bottom) + 64px);
+    bottom: calc(var(--edge) + 64px);
   }
   body:has(#camp:not([hidden])) .objective-checklist { display: none !important; }
   body:has(#camp:not([hidden])) .overview {
@@ -382,50 +284,14 @@ dialog { max-height: min(92dvh, calc(var(--app-height, 100dvh) - 12px)); }
   body:has(#camp:not([hidden])) #weaponHud { padding: 6px 8px; }
 }
 
-@media (pointer: coarse) {
-  #camp.playing #touchPad {
-    left: calc(6% + var(--safe-left));
-    bottom: calc(130px + var(--safe-bottom));
-  }
-  #camp.playing #trigger {
-    right: calc(6% + var(--safe-right));
-    bottom: calc(200px + var(--safe-bottom));
-  }
-  #camp.playing #jump {
-    right: calc(6% + 86px + var(--safe-right));
-    bottom: calc(200px + var(--safe-bottom));
-  }
-  #weaponHud {
-    right: calc(10px + var(--safe-right));
-    bottom: calc(24px + var(--safe-bottom));
-  }
-}
-@media (pointer: coarse) and (max-height: 520px) {
-  #camp.playing #touchPad { bottom: calc(100px + var(--safe-bottom)); }
-  #camp.playing #trigger {
-    right: calc(5% + var(--safe-right));
-    bottom: calc(160px + var(--safe-bottom));
-  }
-  #camp.playing #jump {
-    right: calc(5% + 70px + var(--safe-right));
-    bottom: calc(160px + var(--safe-bottom));
-  }
-}
-
-/* Touch drag feedback and keyboard-aware dialog sizing. */
-.item-drag-ghost.touch { transform: translate(-50%, -130%); }
-@media (pointer: coarse) {
-  .item-drop-ring { width: 76px; height: 76px; }
-}
 #lobby, #room, #deploy, #journal, #defeat {
-  max-height: min(92dvh, calc(var(--app-height, 100dvh) - 12px));
+  max-height: 92dvh;
 }
 @media (max-width: 650px) {
   .wave > div { flex: 1 1 auto; min-width: 0; }
 }
 
-@media (hover: hover) and (pointer: fine) and (max-width: 900px),
-  (hover: hover) and (pointer: fine) and (max-height: 490px) {
+@media (max-width: 900px), (max-height: 490px) {
   :root { --edge: 10px; }
 }
 
@@ -452,7 +318,7 @@ dialog { max-height: min(92dvh, calc(var(--app-height, 100dvh) - 12px)); }
   header { grid-template-columns: minmax(0, 1fr) auto; gap: 5px; }
   header .wave { grid-column: 1 / -1; grid-row: 2; min-height: 0; padding: 4px 10px; }
   header .resources, header .stats { min-height: 50px; }
-  :root { --hud-top: calc(132px + var(--safe-top)); }
+  :root { --hud-top: 132px; }
 }
 
 /* Keep the patrol controls in reach on narrow desktop windows too. */

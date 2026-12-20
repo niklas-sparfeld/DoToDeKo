@@ -105,7 +105,7 @@ function passwordMatches(input) {
   return timingSafeEqual(provided, expected)
 }
 function loginPage(error = '') {
-  return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
+  return '<!doctype html><html lang="en"><meta charset="utf-8">' +
     '<title>Bramblewatch</title><style>' +
     '*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(circle at 50% 20%,#254a55,#101920 70%);color:#fff0cd;font:16px/1.5 system-ui}' +
     'main{width:min(390px,92vw);padding:28px;border:2px solid #443425;border-radius:6px;background:linear-gradient(115deg,#344142,#1a262c 37%,#101920 80%,#29353b);box-shadow:0 0 0 1px #151719,0 10px 30px #0008,inset 0 0 0 2px #b58d50,inset 0 0 0 4px #15191b}' +

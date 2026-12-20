@@ -22,7 +22,7 @@ Factorio fidelity or replace the balance gate before a Journey campaign trial.
   mid-stroke cancels the unsent stroke and suspends field gestures and edge
   scrolling. Hover/focus uses the shared tower tooltip.
 - **Hand, painting and layouts** — Q clears a held hand/gesture or picks an
-  unlocked base type from a tower or accepted ghost under the cursor. Clear empties the hand on touch. LMB
+  unlocked base type from a tower or accepted ghost under the cursor. LMB
   click/drag paints one type, retaining turns and deduplicating revisits.
   Releasing over the HUD or outside the map cancels placement. A layout
   stamps once per click and stays equipped. RMB
@@ -37,8 +37,7 @@ Factorio fidelity or replace the balance gate before a Journey campaign trial.
   layout; Shift+wheel browses up to 20 distinct layouts for that seat/run and
   consumes the wheel while browsing. R/Shift+R rotates in grid coordinates;
   H/V mirror horizontally/vertically while keeping the anchor under the
-  cursor. Touch copy uses two taps for the box corners; Buildings and the
-  quickbar are clickable.
+  cursor. Copy uses a drag box; Buildings and the quickbar are clickable.
 - **Undo/redo** — Ctrl+Z cancels the remaining unstarted ghosts from the last
   stroke/stamp, reports already-started cells left intact, and never refunds
   started towers. Ctrl+Shift+Z sends only canceled cells as a fresh validated
@@ -74,14 +73,12 @@ Factorio fidelity or replace the balance gate before a Journey campaign trial.
 
 ## Browser checks
 
-Two local Chrome sessions shared an Endless practice run. Desktop and
-390-pixel touch input both equipped a plan, built a tower and copied it.
-The touch session used two corners and Clear. Both sessions saw the same
-gold, paused reservations, undo, redo, construction, upgrades, sales and
-wave start. The touch session reloaded into its Blueprint seat. A separate
-Chrome run verified pointer lock, E, a number key and map placement.
-Desktop and touch copied the same layout after rotating between corner
-selections. Edge scrolling moved the far corner while keeping the first tile fixed.
+Two local Chrome sessions shared an Endless practice run. Both equipped a
+plan, built a tower and copied it. Both sessions saw the same gold, paused
+reservations, undo, redo, construction, upgrades, sales and wave start. A
+separate Chrome run verified pointer lock, E, a number key and map placement.
+Copying the same layout after rotating between corner selections matched.
+Edge scrolling moved the far corner while keeping the first tile fixed.
 Toolbar hit tests also covered 768, 1024, 1280 and 1400 pixel widths.
 
 ## Still required before campaign use

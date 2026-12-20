@@ -176,14 +176,6 @@ test('ghost removal toolbar and shortcuts use the previewed job ids and exit cle
   assert.equal(app.blueprint.planner, null)
   assert.equal(calls.length, count, 'ordinary right-click removal did not run inside the tool')
   assert.equal(app.g.blueprintJobs[0].id, 30)
-  // Touch retains the two-corner box and toolbar button.
-  app.blueprintActions.removeGhosts()
-  click(20 * 4, { clientY: 20, pointerType: 'touch' })
-  assert.equal(app.blueprint.plannerStart, ROW[0])
-  assert.equal(calls.length, count)
-  click(20 * 4, { clientY: 20, pointerType: 'touch' })
-  assert.equal(calls.at(-1)[2].action, 'cancel')
-  assert.deepEqual(calls.at(-1)[2].ids, [30])
 })
 
 test('upgrade planner previews and upgrades each eligible tower exactly one level atomically', () => {
@@ -345,8 +337,9 @@ test('upgrade and deconstruction tools preview boxes, keep or exit correctly and
   app.g.towers = [tower(1, ROW[0], 0, 0, 1), tower(2, ROW[1], 0, 0, 1)]
   app.blueprintActions.sellPlanner()
   assert.equal(app.blueprint.planner, 'sell')
-  click(20 * 4, { clientY: 20, pointerType: 'touch' })
-  click(20 * 5, { clientY: 20, pointerType: 'touch' })
+  map.onpointerdown(pointer(20 * 4, { clientY: 20 }))
+  map.onpointermove(pointer(20 * 5, { clientY: 20 }))
+  map.onpointerup(pointer(20 * 5, { clientY: 20 }))
   assert.equal(calls.length, before, 'multi-tower release opens confirmation first')
   assert.ok(app.blueprint.plannerConfirm)
   assert.equal(app.blueprint.plannerConfirm.count, 2)
@@ -364,8 +357,9 @@ test('upgrade and deconstruction tools preview boxes, keep or exit correctly and
   app.g.phase = 'plan'
   app.g.towers = [tower(11, ROW[0], 0, 1, 1), tower(12, ROW[1], 0, 0, 1)]
   app.blueprintActions.sellPlanner()
-  click(20 * 4, { clientY: 20, pointerType: 'touch' })
-  click(20 * 5, { clientY: 20, pointerType: 'touch' })
+  map.onpointerdown(pointer(20 * 4, { clientY: 20 }))
+  map.onpointermove(pointer(20 * 5, { clientY: 20 }))
+  map.onpointerup(pointer(20 * 5, { clientY: 20 }))
   const planningConfirm = { ...app.blueprint.plannerConfirm }
   const staleCalls = calls.length
   app.g.phase = 'play'

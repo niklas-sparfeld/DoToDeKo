@@ -331,12 +331,11 @@ test('personal robots only start sites within reach of their owner, even beside 
   assert.equal(g.towers.length, 6)
 })
 
-test('empty-hand Blueprint repair uses the same nearby structure command on mouse and touch', t => {
+test('empty-hand Blueprint repair uses the nearby structure command', t => {
   const { app, calls, click } = controls(t, { blueprint: true })
   app.g.allies = [{ id: 8, i: START + 10, structure: 'Tower', hp: 20, max: 40 }]
   click(200, { button: 2 })
-  click(200, { pointerType: 'touch' })
-  assert.deepEqual(calls, Array(2).fill(['repair', null, { id: 8 }]))
+  assert.deepEqual(calls, [['repair', null, { id: 8 }]])
 })
 
 test('removing a distant ghost stops its automatic approach', () => {
@@ -636,15 +635,6 @@ test('blueprint pointer controls stamp, paint, copy, paste, transform, undo and 
   click(160, { clientY: 20, button: 2 })
   assert.deepEqual(calls.at(-1), ['blueprint', null, { action: 'remove', i: 1 * 31 + 8, jobId: 12 }])
 
-  // Touch retains a one-shot Walk tool.
-  app.blueprint.hand = null
-  app.blueprintActions.walk()
-  assert.equal(app.blueprint.walk, true)
-  click(300, { clientY: 200, pointerType: 'touch' })
-  assert.equal(calls.at(-1)[0], 'move')
-  assert.equal(app.blueprint.walk, false)
-  press('h')
-  assert.equal(calls.at(-1)[0], 'move')
 })
 
 test('Blueprint keeps turns, deduplicates backtracking and cancels HUD releases', t => {
@@ -730,8 +720,8 @@ test('copy bounds include corner tiles and exclude neighboring rows, columns and
   assert.equal(blueprintCopyBox(g, 0, H * g.width), null)
 })
 
-test('camera movement during copy preserves the tile anchor and matches touch and preview', t => {
-  const { app, calls, press, map, pointer, click, view } = controls(t, { blueprint: true })
+test('camera movement during copy preserves the tile anchor and matches preview', t => {
+  const { app, calls, press, map, pointer, view } = controls(t, { blueprint: true })
   const g = app.g
   g.towers = [{ i: 0, type: 0 }, { i: 2, type: 1 }, { i: 3, type: 0 }]
   g.blueprintJobs = [{ kind: 'blueprint', i: 33, type: 0, player: 2 }]
@@ -747,13 +737,6 @@ test('camera movement during copy preserves the tile anchor and matches touch an
   map.onpointerup(end)
   const pattern = patternFromCells([...copy.cells.values()], g.width)
   assert.deepEqual(app.blueprint.hand.pattern, pattern)
-  app.blueprintActions.copy()
-  click(120, { clientY: 0, pointerType: 'touch' })
-  assert.equal(app.blueprint.copyStart, 0)
-  view.surfacePoint = (x, y) => [x / 20, y / 20]
-  click(40, { clientY: 20, pointerType: 'touch' })
-  assert.deepEqual(app.blueprint.hand.pattern, pattern)
-  assert.equal(app.blueprint.copyBox, false)
   assert.equal(calls.length, 0)
 })
 
@@ -762,7 +745,6 @@ test('Blueprint WASD steers relative to the camera without clearing the hand or 
   press('1')
   const hand = app.blueprint.hand
   press('w')
-  assert.equal(app.blueprint.walk, false)
   assert.equal(calls.at(-1)[0], 'blueprintMove')
   assert.ok(calls.at(-1)[2].b < 0)
   press('a')

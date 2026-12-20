@@ -4,6 +4,15 @@ Node 24, no install. Work from the repository root. Read only the files needed.
 Use the [development index](docs/development.md) for task → source → tests,
 simulation contracts and verification. Skip `public/vendor/`.
 
+## Platform scope — desktop only
+
+Bramblewatch targets desktop browsers with a mouse and keyboard. Mobile,
+touchscreens, tablets, narrow viewports, touch gestures, on-screen controls and
+safe-area handling are **out of scope**. Do not add or maintain mobile-specific
+UI, touch controls, responsive touch CSS, gesture helpers or mobile tests, and
+do not spend time on narrow-layout browser checks. Incidental behavior on other
+devices is fine but unsupported; never build on it or test it.
+
 ## Workflow and publishing
 
 Other agents work concurrently. Check `git status` and `git log` before starting
@@ -46,6 +55,6 @@ and [deployment](infra/README.md#deploying-changes) for VM access.
   from owning modules. Keep entry and moving destinations connected to the
   keep, with `g.next` for raiders. Use `g.width` for world tile IDs.
 - UI — Builder has a free camera, no unit or placement radius. Check desktop
-  and narrow layouts, run voxel tests for projection/models and follow the
+  layouts, run voxel tests for projection/models and follow the
   [two-tab checks](docs/development.md#browser-checks) for multiplayer.
 - Require a second concrete example before generalizing a system.

@@ -7,9 +7,6 @@ import { skill, rules } from './config.js'
 import { pickEnemy, localMinimapTransform, minimapFocus, resetMinimapView } from './camera.js'
 import { actionKeys } from './hud.js'
 import {
-  angleDelta, isDoubleTap, isTap, pinchGeometry, pinchZoom, rememberTap, slopFor,
-} from './gestures.js'
-import {
   DEFAULT_SENSITIVITY, clampCursor, clampSensitivity, edgeIntent, inBounds, moveLogicalCursor,
   panCamera, resolveCamera,
 } from './cursor.js'
@@ -47,7 +44,6 @@ export function createInput(app, api) {
   app.rushArmed = app.rushArmed ?? false
   app.relocateTowerId = app.relocateTowerId ?? null
   app.relocatePreview = app.relocatePreview ?? null
-  app.relocatePending = app.relocatePending ?? null
   const $ = (id) => document.getElementById(id)
   const map = $('map'),
     mini = $('mini'),
@@ -63,6 +59,7 @@ export function createInput(app, api) {
   const FOLLOW_STORAGE = 'bramblewatch.camera.follow.v1'
   const viewLock = $('viewLock')
   const LOCK_POINTER_ID = 911
+  const DRAG_SLOP = 5
   const syntheticEvents = new WeakSet()
   const overheadActive = () => !!app.g && app.g.hero?.type !== 'ranger'
   function readSetting(key, fallback) {
@@ -222,7 +219,6 @@ export function createInput(app, api) {
   function resetRelocateState() {
     app.relocateTowerId = null
     app.relocatePreview = null
-    app.relocatePending = null
   }
   function toggleRelocate() {
     const g = app.g
@@ -244,7 +240,6 @@ export function createInput(app, api) {
     }
     app.tool = 'relocate'
     app.relocateTowerId = tower.id
-    app.relocatePending = null
     app.relocatePreview = null
     app.menu = null
     app.shiftPlaced = false
@@ -351,7 +346,6 @@ export function createInput(app, api) {
       app.pointerOverWorld = false
       return
     }
-    if (castHold) castHold.tappedPoint = null
     app.pointer = {
       clientX: c.x, clientY: c.y, pointerType: 'mouse',
       button: e?.button ?? 0, buttons: e?.buttons ?? 0,
@@ -473,7 +467,7 @@ export function createInput(app, api) {
       if (app.drag === state.drag) app.drag = null
       state.drag = null
     }
-    if (state) state.preview = state.copyStart = null
+    if (state) state.preview = null
     app.marquee = null
   }
 
@@ -485,7 +479,6 @@ export function createInput(app, api) {
       state.drag = null
     }
     state.planner = null
-    state.plannerStart = null
     state.plannerConfirm = null
     state.preview = null
     app.marquee = null
@@ -498,7 +491,6 @@ export function createInput(app, api) {
       if (app.drag === state.drag) app.drag = null
       state.drag = null
     }
-    state.plannerStart = null
     state.plannerConfirm = null
     state.preview = null
     app.marquee = null
@@ -517,11 +509,8 @@ export function createInput(app, api) {
     clearPlannerTool()
     state.planner = kind
     state.hand = null
-    state.walk = false
     state.copyBox = false
-    state.copyStart = null
     state.previousHand = null
-    state.plannerStart = null
     state.plannerConfirm = null
     update()
     toast(kind === 'removeGhosts' ? 'Remove ghosts · Click a ghost or drag a box'
@@ -636,8 +625,7 @@ export function createInput(app, api) {
     if (kind === 'sell') {
       if (preview.needsConfirm) {
         state.plannerConfirm = configPlannerSale({ ...preview, confirm: true }, preview.towers)
-        state.plannerStart = null
-        state.preview = state.plannerConfirm
+            state.preview = state.plannerConfirm
         update()
         toast('Confirm sale · +' + preview.sale + 'g refund, ' + preview.loss + 'g lost')
         return
@@ -673,7 +661,6 @@ export function createInput(app, api) {
     releaseBlueprintWalk()
     app.blueprint.previousHand = app.blueprint.hand
     app.blueprint.copyBox = false
-    app.blueprint.walk = false
     app.blueprint.preview = null
     app.marquee = null
     app.menu = 'buildings'
@@ -697,7 +684,6 @@ export function createInput(app, api) {
     clearPlannerTool()
     const state = app.blueprint
     state.hand = { kind: 'type', type: index }
-    state.walk = false
     state.copyBox = false
     state.previousHand = null
     app.menu = null
@@ -706,32 +692,15 @@ export function createInput(app, api) {
     update()
   }
 
-  function toggleBlueprintWalk() {
-    if (!blueprintActive() || ended()) return
-    if (app.menu === 'buildings') closeBlueprintMenu()
-    cancelBlueprintDrag()
-    clearPlannerTool()
-    const state = app.blueprint
-    state.walk = !state.walk
-    state.copyBox = false
-    state.copyStart = null
-    state.preview = null
-    app.marquee = null
-    update()
-    if (state.walk) toast('Walk tool · Click the ground to move the blueprint builder')
-  }
-
   function pickOrClearBlueprint() {
     if (!blueprintActive() || ended() || app.menu === 'buildings') return
     const state = app.blueprint
-    if (state.hand || state.walk || state.copyBox || state.drag || state.planner || state.plannerStart || state.plannerConfirm) {
+    if (state.hand || state.copyBox || state.drag || state.planner || state.plannerConfirm) {
       cancelBlueprintDrag()
       clearPlannerTool()
       state.hand = null
-      state.walk = false
-      state.copyBox = false
-      state.copyStart = null
-      state.previousHand = null
+        state.copyBox = false
+        state.previousHand = null
       state.preview = null
       app.marquee = null
       update()
@@ -746,7 +715,6 @@ export function createInput(app, api) {
     const type = tower?.type ?? plan?.type
     if (!Number.isInteger(type) || type < 0 || type >= towerLimit(g) || !rules.towers[type]) return
     state.hand = { kind: 'type', type }
-    state.walk = false
     state.copyBox = false
     state.preview = null
     update()
@@ -758,8 +726,6 @@ export function createInput(app, api) {
     clearPlannerTool()
     const state = app.blueprint
     state.copyBox = true
-    state.copyStart = null
-    state.walk = false
     state.preview = null
     app.marquee = null
     update()
@@ -775,7 +741,6 @@ export function createInput(app, api) {
     clearPlannerTool()
     state.hand = { kind: 'layout', pattern: state.history[0].pattern }
     state.historyIndex = 0
-    state.walk = false
     state.copyBox = false
     state.preview = null
     update()
@@ -791,8 +756,7 @@ export function createInput(app, api) {
       cancelBlueprintDrag()
       clearPlannerTool()
       state.hand = { kind: 'layout', pattern: state.history[0].pattern }
-      state.walk = false
-      state.copyBox = false
+        state.copyBox = false
       state.preview = null
       update()
       return true
@@ -802,7 +766,6 @@ export function createInput(app, api) {
     const next = cyclePatternHistory(state.history, state.historyIndex, delta)
     state.historyIndex = next.index
     state.hand = { kind: 'layout', pattern: next.pattern }
-    state.walk = false
     state.copyBox = false
     state.preview = null
     update()
@@ -815,7 +778,7 @@ export function createInput(app, api) {
     const state = app.blueprint
     if (state.planner) clearPlannerTool()
     if (state.hand?.kind !== 'layout') {
-      if (state.hand || state.walk || state.copyBox) toast('Copy or recall a layout first')
+      if (state.hand || state.copyBox) toast('Copy or recall a layout first')
       return
     }
     state.hand = { kind: 'layout', pattern: fn(state.hand.pattern) }
@@ -924,7 +887,6 @@ export function createInput(app, api) {
     if (!box) return
     const cells = [...box.cells.values()]
     state.copyBox = false
-    state.copyStart = null
     app.marquee = null
     if (!cells.length) {
       state.preview = null
@@ -948,21 +910,9 @@ export function createInput(app, api) {
     state.history = addPatternHistory(state.history, pattern)
     state.historyIndex = 0
     state.hand = { kind: 'layout', pattern }
-    state.walk = false
     state.preview = null
     update()
     toast('Copied layout · ' + pattern.cells.length + ' cells')
-  }
-
-  function executeBlueprintWalk(e) {
-    const g = app.g
-    if (!g || !blueprintActive() || ended() || !app.online) return
-    const tile = blueprintTileAt(e.clientX, e.clientY)
-    send('move', tile.i, { a: tile.point[0], b: tile.point[1], nearest: true, queue: false })
-    markLocalOrder('move', tile.point)
-    app.blueprint.walk = false
-    app.blueprint.preview = null
-    update()
   }
 
   function startBlueprintPointer(e, g) {
@@ -977,7 +927,6 @@ export function createInput(app, api) {
         point: view.ground(...view.world(e.clientX, e.clientY)), moved: false, button: 0,
         shift: !!e.shiftKey, kind: 'blueprint-planner',
       }
-      state.plannerStart = null
       state.plannerConfirm = null
       if (Number.isInteger(tile) && tile >= 0 && tile < boardTiles(g))
         state.preview = engineerPlannerPreview(g, state, tile, tile)
@@ -996,17 +945,6 @@ export function createInput(app, api) {
       state.drag = drag
       state.preview = null
       app.marquee = null
-      return true
-    }
-    if (state.walk) {
-      capturePointer(map, e.pointerId)
-      const drag = {
-        id: e.pointerId, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY,
-        point: view.ground(...view.world(e.clientX, e.clientY)), moved: false, button: 0,
-        shift: !!e.shiftKey, kind: 'blueprint-walk',
-      }
-      app.drag = drag
-      state.drag = drag
       return true
     }
     if (!state.hand) return false
@@ -1040,7 +978,6 @@ export function createInput(app, api) {
     }
     state.preview = null
     if (!validRelease) return
-    if (drag.kind === 'blueprint-walk') return executeBlueprintWalk(e)
     const tile = blueprintTileAt(e.clientX, e.clientY).i
     if (tile == null || tile >= boardTiles(g)) return
     if (drag.kind === 'blueprint-copy') return copyBlueprintBox(g, drag.startI, tile)
@@ -1136,7 +1073,7 @@ export function createInput(app, api) {
     cancelPending()
     send('cast', i, data)
   }
-  function smartCast(slot, tappedPoint) {
+  function smartCast(slot) {
     const g = app.g
     if (!g || !app.hero || ended() || !app.online) return
     const error = heroCastError(slot)
@@ -1147,10 +1084,8 @@ export function createInput(app, api) {
       if (point.i != null) commitCast(point.i, { a: point.a, b: point.b, slot })
       return
     }
-    const point = app.pointer && overWorld()
-      ? view.surfacePoint(...view.world(app.pointer.clientX, app.pointer.clientY), g)
-      : tappedPoint
-    if (!point) return toast('Point at the map to cast')
+    if (!app.pointer || !overWorld()) return toast('Point at the map to cast')
+    const point = view.surfacePoint(...view.world(app.pointer.clientX, app.pointer.clientY), g)
     const i = worldCell(g, ...point)
     if (i == null) return toast('Point at the map to cast')
     const far = spell.shape !== 'line' &&
@@ -1200,10 +1135,6 @@ export function createInput(app, api) {
     commitCast(point.i, { a: point.a, b: point.b, slot, self: true })
   }
 
-  const mapPointers = new Map()
-  let mapDrag = null, mapPinch = null, mapTap = null
-  const miniPointers = new Map()
-  let miniDrag = null, miniGesture = null, miniTap = null
   document.onkeydown = (e) => {
     if (isEditableTarget(e.target)) return
     if (hasKeyboardFocus(e.target) &&
@@ -1232,8 +1163,7 @@ export function createInput(app, api) {
         e.preventDefault()
         if (!e.repeat && !g.hero.respawn && !g.paused) {
           walkKeys.set(bcode, direction)
-          app.blueprint.walk = false
-          sendBlueprintWalk()
+                sendBlueprintWalk()
         }
         return
       }
@@ -1405,15 +1335,14 @@ export function createInput(app, api) {
             if (!e.repeat) mirrorBlueprintHand('y')
             return
           }
-          if (e.key === 'Escape' && (state.hand || state.walk || state.copyBox || state.drag ||
-              state.planner || state.plannerStart != null || state.plannerConfirm)) {
+          if (e.key === 'Escape' && (state.hand || state.copyBox || state.drag ||
+              state.planner || state.plannerConfirm)) {
             e.preventDefault()
             if (!e.repeat) {
               cancelBlueprintDrag()
               clearPlannerTool()
               state.hand = null
-              state.walk = false
-              state.copyBox = false
+                        state.copyBox = false
               state.previousHand = null
               state.preview = null
               app.marquee = null
@@ -1625,7 +1554,7 @@ export function createInput(app, api) {
         app.menu = null
         app.shiftPlaced = false
         update()
-        smartCast(hold.slot, hold.tappedPoint)
+        smartCast(hold.slot)
       }
     }
     if (app.hero && matchesBinding(bcode, bindings.hero.suspend)) stopSuspend()
@@ -1642,10 +1571,6 @@ export function createInput(app, api) {
     app.keys.delete(e.key.toLowerCase())
   }
   function clearPointers() {
-    mapPointers.clear()
-    miniPointers.clear()
-    mapDrag = mapPinch = mapTap = null
-    miniDrag = miniGesture = miniTap = null
     miniPan = null
     if (miniRotate) miniRotate = null
     stripPointer = null
@@ -1674,35 +1599,6 @@ export function createInput(app, api) {
   function queueOrder(e) {
     const shiftQueues = normalizeBindingCode(bindings.builder.queue) === 'Shift' && !!e.shiftKey
     return queueAllowed('builder', shiftQueues, app.queueModifier || app.keys.has('queue'))
-  }
-  function promoteMapPointer() {
-    const rem = [...mapPointers.values()][0]
-    if (!rem) {
-      mapDrag = null
-      app.drag = null
-      return
-    }
-    mapDrag = {
-      angle: null,
-      id: rem.id,
-      x: rem.x,
-      y: rem.y,
-      startX: rem.x,
-      startY: rem.y,
-      startTime: performance.now(),
-      point: view.ground(...view.world(rem.x, rem.y)),
-      moved: true,
-      pointerType: rem.pointerType,
-    }
-    app.drag = mapDrag
-  }
-  function removeMapPointer(id) {
-    if (!mapPointers.has(id)) return
-    mapPointers.delete(id)
-    if (mapPinch && (mapPinch.a === id || mapPinch.b === id)) {
-      mapPinch = null
-      promoteMapPointer()
-    } else if (mapDrag?.id === id) promoteMapPointer()
   }
   let steer = null, steerTimer = 0
   function markLocalOrder(kind, point) {
@@ -1885,10 +1781,7 @@ export function createInput(app, api) {
     }
     if (Number.isInteger(app.tool)) {
       // Only keyup may commit an indicator cast. A map click is consumed.
-      if (castHold?.slot === app.tool) {
-        if (e.pointerType !== 'mouse') castHold.tappedPoint = point
-        return true
-      }
+      if (castHold?.slot === app.tool) return true
       if (i == null) return false
       commitCast(i, { a: point[0], b: point[1], slot: app.tool, queue: false })
       return true
@@ -1962,7 +1855,7 @@ export function createInput(app, api) {
     if (blueprintActive()) {
       if (app.menu === 'buildings') return
       const state = app.blueprint
-      if (state.planner || state.plannerStart != null || state.plannerConfirm ||
+      if (state.planner || state.plannerConfirm ||
           state.drag?.kind === 'blueprint-planner') {
         cancelBlueprintDrag()
         clearPlannerTool()
@@ -1973,7 +1866,6 @@ export function createInput(app, api) {
       if (state.copyBox || state.drag) {
         cancelBlueprintDrag()
         state.copyBox = false
-        state.copyStart = null
         update()
         return
       }
@@ -1984,7 +1876,7 @@ export function createInput(app, api) {
           send('blueprint', null, { action: 'remove', i: tile.i, jobId: own.id })
           return
         }
-        if (!state.hand && !state.walk && g.allies.some(u => u.structure && u.i === tile.i && u.hp < u.max))
+        if (!state.hand && g.allies.some(u => u.structure && u.i === tile.i && u.hp < u.max))
           return executeRepair(g, tile.i)
       }
       stopSteer()
@@ -2036,7 +1928,6 @@ export function createInput(app, api) {
           const i = worldCell(g, ...point)
           const tower = g.towers.find(t => t.i === i)
           if (tower) {
-            mapTap = null
             applySelection(doubleClickTowerSelection(g, tower, view, noneSelection()))
             return
           }
@@ -2068,38 +1959,6 @@ export function createInput(app, api) {
       }
       return
     }
-    // Touch and pen: track up to two pointers for tap, drag and pinch.
-    if (!g || e.button !== 0 || mapPointers.size >= 2) return
-    app.pointer = null
-    if (castHold) castHold.tappedPoint = null
-    capturePointer(map, e.pointerId)
-    mapPointers.set(e.pointerId, { id: e.pointerId, x: e.clientX, y: e.clientY, pointerType: e.pointerType })
-    if (mapPointers.size === 1) {
-      mapDrag = {
-        angle: null,
-        id: e.pointerId,
-        x: e.clientX,
-        y: e.clientY,
-        startX: e.clientX,
-        startY: e.clientY,
-        startTime: performance.now(),
-        point: view.ground(...view.world(e.clientX, e.clientY)),
-        moved: false,
-        pointerType: e.pointerType,
-      }
-      app.drag = mapDrag
-      return
-    }
-    const [a, b] = [...mapPointers.values()]
-    const geo = pinchGeometry(a, b)
-    if (mapDrag) mapDrag.moved = true
-    mapPinch = {
-      a: a.id,
-      b: b.id,
-      startDistance: geo.distance,
-      startZoom: view.z,
-      point: view.ground(...view.world(geo.x, geo.y)),
-    }
   }
   map.onpointermove = (e) => {
     if (e.pointerType === 'mouse') {
@@ -2126,169 +1985,23 @@ export function createInput(app, api) {
         return
       }
       if (drag.kind === 'pan') {
-        if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > slopFor('mouse'))
+        if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > DRAG_SLOP)
           drag.moved = true
         if (drag.moved) view.anchor(drag.point, e.clientX, e.clientY)
         return
       }
       if (drag.kind === 'marquee') {
-        if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > slopFor('mouse'))
+        if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > DRAG_SLOP)
           drag.moved = true
         if (drag.moved)
           app.marquee = marqueeBox(drag, e.clientX, e.clientY)
         return
       }
       if (drag.kind === 'click') {
-        if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > slopFor('mouse')) drag.moved = true
+        if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > DRAG_SLOP) drag.moved = true
       }
       return
     }
-    const tracked = mapPointers.get(e.pointerId)
-    if (!tracked) return
-    tracked.x = e.clientX
-    tracked.y = e.clientY
-    if (mapPinch && (mapPinch.a === e.pointerId || mapPinch.b === e.pointerId)) {
-      const a = mapPointers.get(mapPinch.a), b = mapPointers.get(mapPinch.b)
-      if (!a || !b) return
-      const geo = pinchGeometry(a, b)
-      view.zoom(pinchZoom(mapPinch.startZoom, mapPinch.startDistance, geo.distance), geo.x, geo.y)
-      view.anchor(mapPinch.point, geo.x, geo.y)
-      return
-    }
-    if (mapDrag?.id !== e.pointerId) return
-    const dx = e.clientX - mapDrag.x,
-      dy = e.clientY - mapDrag.y
-    if (!mapDrag.moved && Math.hypot(dx, dy) > slopFor(e.pointerType)) mapDrag.moved = true
-    if (mapDrag.moved) view.anchor(mapDrag.point, e.clientX, e.clientY)
-  }
-  function handleTap(e, drag) {
-    const g = app.g, hero = app.hero
-    if (!g || ended()) return
-    const world = view.world(e.clientX, e.clientY)
-    const point = view.surfacePoint(...world, g)
-    const i = worldCell(g, ...point)
-    if (app.tool === 'ping') {
-      if (!sendPingPoint(point, g, { kind: e.ctrlKey ? 'caution' : 'alert' })) return
-      app.tool = hero ? 'move' : null
-      update()
-      return
-    }
-    if (app.site != null) {
-      const onSite = ruinFootprint(g, g.frontier).some(t => globalTile(g, t, g.frontier) === i)
-      if (onSite || api.hitRuin(g.frontier, view, e.clientX, e.clientY)) return $('ruin').click()
-    }
-    if (hero) {
-      if (app.tool === 'attackMove' || app.tool === 'attackOnly' || Number.isInteger(app.tool))
-        return void executeHeroPending(e, g, point, i, world, null)
-      if (app.tool === 'move' || app.tool == null) {
-        const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
-        app.tool = 'move'
-        if (unit) {
-          send('attack', null, { id: unit.id, queue: false })
-          app.selection = inspectSelection(unit.id)
-          app.enemyId = unit.id
-        } else if (i != null) send('move', i, { a: point[0], b: point[1], nearest: true, queue: false })
-        update()
-      }
-      return
-    }
-    if (!hero && app.tool === 'relocate') {
-      if (!Number.isInteger(i)) return toast('Choose a legal destination')
-      const towerId = app.relocateTowerId
-      if (!Number.isInteger(towerId)) return
-      const preview = relocatePreview(g, g.hero, towerId, i)
-      if (preview.error) {
-        app.relocatePreview = preview
-        app.relocatePending = null
-        update()
-        toast(preview.error)
-        return
-      }
-      if (app.relocatePending === i) return sendRelocate(g, towerId, i)
-      app.relocatePending = i
-      app.relocatePreview = preview
-      update()
-      toast('Tap again to confirm move')
-      return
-    }
-    if (!hero && app.tool === 'focus') {
-      const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
-      if (!unit) return toast('Choose a visible enemy')
-      sendFocus(unit.id)
-      app.tool = null
-      update()
-      return
-    }
-    if (blueprintActive()) {
-      if (app.menu === 'buildings') return
-      const state = app.blueprint
-      if (state.planner) {
-        if (state.plannerConfirm) return
-        if (i == null || i >= boardTiles(g)) return
-        if (state.plannerStart == null) {
-          state.plannerStart = i
-          state.preview = engineerPlannerPreview(g, state, i, i)
-          update()
-          return
-        }
-        const start = state.plannerStart
-        state.plannerStart = null
-        return executePlannerSelection(g, state.planner, start, i)
-      }
-      if (state.copyBox) {
-        if (i == null || i >= boardTiles(g)) return
-        if (state.copyStart == null) {
-          state.copyStart = i
-          update()
-          toast('Copy layout · Tap the opposite corner')
-          return
-        }
-        copyBlueprintBox(g, state.copyStart, i)
-        return
-      }
-      if (state.walk) return executeBlueprintWalk(e)
-      if (i == null) return
-      if (!state.hand) {
-        const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
-        if (unit) return chooseInspect(unit.id)
-        const tower = g.towers.find(t => t.i === i)
-        if (tower) return chooseTowerInspect(tower.id)
-        if (g.allies.some(u => u.structure && u.i === i && u.hp < u.max)) return executeRepair(g, i)
-        return
-      }
-      if (state.hand.kind === 'type') {
-        commitBlueprintCells([{ i, type: state.hand.type }])
-        return
-      }
-      const result = patternCellsAt(state.hand.pattern, i, g.width, boardHeight(g))
-      if (result.outOfBounds) return toast('Blueprint crosses the map edge')
-      commitBlueprintCells(result.cells)
-      return
-    }
-    if (hasPending())
-      return void executeBuilderPending(e, g, i)
-    const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
-    if (unit) return chooseInspect(unit.id)
-    const tower = g.towers.find((t) => t.i === i)
-    const now = performance.now()
-    if (tower) {
-      if (isDoubleTap(mapTap, e.clientX, e.clientY, now)) {
-        mapTap = null
-        app.selection = doubleClickTowerSelection(g, tower, view, app.selection, false)
-        app.subgroupType = app.selection.towers[0]?.type ?? null
-        app.enemyId = null
-        app.tool = null
-        app.menu = null
-        update()
-      } else {
-        mapTap = rememberTap(e.clientX, e.clientY, now)
-        chooseTowers([tower])
-      }
-      return
-    }
-    if (clickHitsWorker(e, g)) return blueprintActive() ? focusOwnWorker() : chooseWorker(app.seat)
-    if (workerFocus() && i != null) return rightClickWorld(point, i, e, { world })
-    if (app.selection.kind !== SELECTION.NONE || app.enemyId != null) chooseNone()
   }
   function finishMouseTap(e, g, hero) {
     if (e.button !== 0) return
@@ -2331,18 +2044,11 @@ export function createInput(app, api) {
     if (unit) return chooseInspect(unit.id)
     const tower = g.towers.find((t) => t.i === i)
     if (tower) {
-      if (blueprintActive()) {
-        mapTap = null
-        return chooseTowerInspect(tower.id)
-      }
+      if (blueprintActive()) return chooseTowerInspect(tower.id)
       if (e.shiftKey) applySelection(boxSelection(app.selection, { towers: [tower], shift: true }))
-      else {
-        mapTap = rememberTap(e.clientX, e.clientY, performance.now())
-        chooseTowers([tower])
-      }
+      else chooseTowers([tower])
       return
     }
-    mapTap = null
     // Bare terrain keeps the current RTS selection. Escape clears it.
   }
   function marqueeBox(drag, x, y) {
@@ -2382,11 +2088,6 @@ export function createInput(app, api) {
       finishMouseTap(e, g, hero)
       return
     }
-    if (!mapPointers.has(e.pointerId)) return
-    const dragForTap = mapDrag?.id === e.pointerId ? mapDrag : null
-    const tap = !mapPinch && dragForTap && isTap(dragForTap, performance.now())
-    removeMapPointer(e.pointerId)
-    if (tap) handleTap(e, dragForTap)
   }
   map.onpointercancel = (e) => {
     if (e.pointerType === 'mouse') {
@@ -2397,7 +2098,6 @@ export function createInput(app, api) {
       app.marquee = null
       return
     }
-    removeMapPointer(e.pointerId)
   }
   map.ondblclick = (e) => {
     const g = app.g
@@ -2417,7 +2117,6 @@ export function createInput(app, api) {
     app.enemyId = null
     app.tool = null
     app.menu = null
-    mapTap = null
     update()
   }
   map.onlostpointercapture = (e) => {
@@ -2429,11 +2128,6 @@ export function createInput(app, api) {
       app.marquee = null
       return
     }
-    if (mapPointers.has(e.pointerId)) removeMapPointer(e.pointerId)
-  }
-  // Keep iOS Safari from interpreting a two-finger pinch on the maps as page zoom.
-  for (const el of [map, mini, $('woods')]) {
-    el?.addEventListener('gesturestart', (event) => event.preventDefault(), { passive: false })
   }
   let miniRotate = null, miniPan = null, stripPointer = null
   function miniPoint(e) {
@@ -2453,50 +2147,6 @@ export function createInput(app, api) {
     })
     app.tool = app.hero ? 'move' : null
     update()
-  }
-  function startMiniGesture() {
-    const [a, b] = [...miniPointers.values()]
-    if (!a || !b) return
-    const g = app.g
-    if (!g) return
-    const geo = pinchGeometry(a, b)
-    const rect = mini.getBoundingClientRect()
-    const mx = ((geo.x - rect.left) * mini.width) / rect.width
-    const my = ((geo.y - rect.top) * mini.height) / rect.height
-    const state = app.miniView
-    const before = localMinimapTransform(g, mini.width, mini.height, minimapFocus(g, view), 8, state)
-    const [u, v] = before.toWorld(mx, my)
-    miniGesture = {
-      ids: [a.id, b.id],
-      startDistance: geo.distance,
-      startAngle: geo.angle,
-      startMidY: geo.y,
-      zoom: state.zoom ?? 1,
-      angle: state.angle,
-      tilt: state.tilt,
-      panX: state.panX ?? 0,
-      panY: state.panY ?? 0,
-      world: [u, v],
-    }
-    if (miniDrag) miniDrag.moved = true
-  }
-  function releaseMiniPointer(id) {
-    if (!miniPointers.has(id)) return
-    miniPointers.delete(id)
-    if (miniGesture && miniGesture.ids.includes(id)) {
-      miniGesture = null
-      const rem = [...miniPointers.values()][0]
-      miniDrag = rem ? {
-        id: rem.id, startX: rem.x, startY: rem.y, startTime: performance.now(), moved: true,
-      } : null
-      return
-    }
-    if (miniDrag?.id === id) {
-      const rem = [...miniPointers.values()][0]
-      miniDrag = rem ? {
-        id: rem.id, startX: rem.x, startY: rem.y, startTime: performance.now(), moved: true,
-      } : null
-    }
   }
   mini.onpointerdown = (e) => {
     if (!app.g) return
@@ -2548,54 +2198,6 @@ export function createInput(app, api) {
       navigate(e)
       return
     }
-    if (e.button !== 0 || miniPointers.size >= 2) return
-    if (app.tool === 'ping') return miniPing(e)
-    capturePointer(mini, e.pointerId)
-    miniPointers.set(e.pointerId, { id: e.pointerId, x: e.clientX, y: e.clientY })
-    app.minimapDrag = true
-    if (miniPointers.size === 1) {
-      miniDrag = { id: e.pointerId, startX: e.clientX, startY: e.clientY, startTime: performance.now(), moved: false }
-      navigate(e)
-    } else startMiniGesture()
-  }
-  function moveMiniTouch(e) {
-    const tracked = miniPointers.get(e.pointerId)
-    if (!tracked) return
-    tracked.x = e.clientX
-    tracked.y = e.clientY
-    if (miniGesture) {
-      const a = miniPointers.get(miniGesture.ids[0]), b = miniPointers.get(miniGesture.ids[1])
-      if (!a || !b || !app.g) return
-      const geo = pinchGeometry(a, b)
-      const state = app.miniView
-      state.zoom = Math.max(1, Math.min(4, pinchZoom(miniGesture.zoom, miniGesture.startDistance, geo.distance)))
-      state.angle = miniGesture.angle + angleDelta(miniGesture.startAngle, geo.angle)
-      state.tilt = Math.max(
-        Math.PI / 9,
-        Math.min((4 * Math.PI) / 9, miniGesture.tilt + ((geo.y - miniGesture.startMidY) * Math.PI) / 900),
-      )
-      state.panX = miniGesture.panX
-      state.panY = miniGesture.panY
-      if (state.zoom <= 1.0001) {
-        state.zoom = 1
-        state.panX = 0
-        state.panY = 0
-        return
-      }
-      const rect = mini.getBoundingClientRect()
-      const mx = ((geo.x - rect.left) * mini.width) / rect.width
-      const my = ((geo.y - rect.top) * mini.height) / rect.height
-      const after = localMinimapTransform(app.g, mini.width, mini.height, minimapFocus(app.g, view), 8, state)
-      const [ax, ay] = after.point(...miniGesture.world)
-      state.panX = miniGesture.panX + (mx - ax)
-      state.panY = miniGesture.panY + (my - ay)
-      return
-    }
-    if (miniDrag?.id !== e.pointerId) return
-    if (!miniDrag.moved && Math.hypot(e.clientX - miniDrag.startX, e.clientY - miniDrag.startY) > slopFor(e.pointerType)) {
-      miniDrag.moved = true
-    }
-    if (miniDrag.moved) navigate(e)
   }
   mini.onpointermove = (e) => {
     if (e.pointerType === 'mouse') {
@@ -2610,7 +2212,6 @@ export function createInput(app, api) {
       if (miniPan === e.pointerId || mini.hasPointerCapture(e.pointerId)) navigate(e)
       return
     }
-    moveMiniTouch(e)
   }
   mini.onpointerup = (e) => {
     if (e.pointerType === 'mouse') {
@@ -2619,22 +2220,6 @@ export function createInput(app, api) {
       if (!miniRotate && !miniPan) app.minimapDrag = false
       return
     }
-    if (!miniPointers.has(e.pointerId)) return
-    const drag = miniDrag?.id === e.pointerId ? { ...miniDrag } : null
-    const gesture = !!miniGesture
-    const now = performance.now()
-    releaseMiniPointer(e.pointerId)
-    if (!miniPointers.size) app.minimapDrag = false
-    if (gesture) {
-      miniTap = null
-      return
-    }
-    if (drag && !drag.moved) {
-      if (isDoubleTap(miniTap, e.clientX, e.clientY, now)) {
-        miniTap = null
-        resetMinimapView(app.miniView)
-      } else miniTap = rememberTap(e.clientX, e.clientY, now)
-    } else miniTap = null
   }
   mini.onpointercancel = (e) => {
     if (e.pointerType === 'mouse') {
@@ -2643,8 +2228,6 @@ export function createInput(app, api) {
       app.minimapDrag = false
       return
     }
-    releaseMiniPointer(e.pointerId)
-    if (!miniPointers.size) app.minimapDrag = false
   }
   mini.onlostpointercapture = (e) => {
     if (e.pointerType === 'mouse') {
@@ -2653,8 +2236,6 @@ export function createInput(app, api) {
       if (!miniRotate && !miniPan) app.minimapDrag = false
       return
     }
-    if (miniPointers.has(e.pointerId)) releaseMiniPointer(e.pointerId)
-    if (!miniPointers.size && !miniPan && !miniRotate) app.minimapDrag = false
   }
   mini.ondblclick = () => resetMinimapView(app.miniView)
   mini.onwheel = (e) => {
@@ -3019,7 +2600,7 @@ export function createInput(app, api) {
     releaseBlueprintWalk()
     const hadStats = app.statsHeld
     const hadBlueprint = !!(app.blueprint && (app.blueprint.preview || app.blueprint.copyBox ||
-      app.blueprint.walk || app.menu === 'buildings'))
+      app.menu === 'buildings'))
     app.statsHeld = false
     if (rotateHold) {
       view.rotate(rotateHold.base)
@@ -3041,10 +2622,7 @@ export function createInput(app, api) {
       else {
         cancelBlueprintDrag()
         app.blueprint.copyBox = false
-        app.blueprint.copyStart = null
-        app.blueprint.walk = false
-        app.blueprint.plannerStart = null
-        app.blueprint.plannerConfirm = null
+                    app.blueprint.plannerConfirm = null
         if (['role', 'disconnect', 'session'].includes(reason)) {
           app.blueprint.hand = null
           app.blueprint.planner = null
@@ -3266,8 +2844,6 @@ export function createInput(app, api) {
     else clearTransient('text')
   })
   window.addEventListener('resize', reconfigure)
-  window.addEventListener('orientationchange', reconfigure)
-  window.visualViewport?.addEventListener('resize', reconfigure)
   document.addEventListener('fullscreenchange', reconfigure)
   let dprQuery = null
   const watchDpr = () => {
@@ -3419,7 +2995,6 @@ export function createInput(app, api) {
     closeMenu: closeBlueprintMenu,
     equip: equipBlueprintType,
     clear: pickOrClearBlueprint,
-    walk: toggleBlueprintWalk,
     copy: startBlueprintCopy,
     paste: pasteBlueprintLatest,
     rotate: () => rotateBlueprintHand(1),

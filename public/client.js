@@ -70,7 +70,6 @@ const app = {
   rushArmed: false,
   relocateTowerId: null,
   relocatePreview: null,
-  relocatePending: null,
 }
 let lobby = null
 let room = null
@@ -110,7 +109,6 @@ function resetView() {
   app.rushArmed = false
   app.relocateTowerId = null
   app.relocatePreview = null
-  app.relocatePending = null
   resetBlueprintLocal(app.blueprint)
   $('tooltip').hidden = true
   $('inspect').hidden = true
@@ -140,19 +138,8 @@ function resize() {
   map.width = strategicCanvas.width = view.w = innerWidth
   map.height = strategicCanvas.height = view.h = innerHeight
 }
-function syncViewport() {
-  resize()
-  const vv = window.visualViewport
-  const height = vv?.height ?? innerHeight
-  const top = vv?.offsetTop ?? 0
-  document.documentElement.style.setProperty('--app-height', height + 'px')
-  document.documentElement.style.setProperty('--keyboard-inset', Math.max(0, innerHeight - height - top) + 'px')
-}
-syncViewport()
-window.addEventListener('resize', syncViewport)
-window.addEventListener('orientationchange', syncViewport)
-window.visualViewport?.addEventListener('resize', syncViewport)
-window.visualViewport?.addEventListener('scroll', syncViewport)
+resize()
+window.addEventListener('resize', resize)
 // Start 50° above the ground, 15° off a side view of the lane.
 view.rotate(-Math.PI / 6, 50 * Math.PI / 180)
 view.z = Math.min(2.5, Math.max(1.35, innerWidth / 565))
@@ -482,22 +469,21 @@ function render(now) {
     let blueprintPreview = null
     if (isBlueprintType(g.hero?.type) && !ended() && !buildingsOpen && app.blueprint) {
       const state = app.blueprint
-      const { hand, drag, copyBox, walk, planner, plannerStart, plannerConfirm } = state
-      // Re-pick the moving corner after camera motion. Touch keeps its first tile lit between taps.
-      const tile = app.tool === 'ping' ? null : pointerTile ?? state.plannerStart ?? state.copyStart
+      const { hand, drag, copyBox, planner, plannerConfirm } = state
+      // Re-pick the moving corner after camera motion.
+      const tile = app.tool === 'ping' ? null : pointerTile
       extendStroke(drag, tile, g.width)
       const size = drag?.tiles?.size
       const dragEnd = drag?.endI
       // Snapshots also change moving destinations and teammates' queued plans.
       if (blueprintCache?.g !== g || blueprintCache.hand !== hand || blueprintCache.drag !== drag ||
           blueprintCache.dragEnd !== dragEnd || blueprintCache.size !== size || blueprintCache.tile !== tile ||
-          blueprintCache.walk !== walk || blueprintCache.copyBox !== copyBox ||
-          blueprintCache.planner !== planner || blueprintCache.plannerStart !== plannerStart ||
+          blueprintCache.copyBox !== copyBox || blueprintCache.planner !== planner ||
           blueprintCache.plannerConfirm !== plannerConfirm || blueprintCache.preview !== state.preview) {
         state.preview = tile == null && !state.plannerConfirm ? null : blueprintPreviewFor(g, state, tile)
         blueprintCache = {
-          g, hand, drag, dragEnd, size, tile, walk, copyBox,
-          planner, plannerStart, plannerConfirm, preview: state.preview,
+          g, hand, drag, dragEnd, size, tile, copyBox,
+          planner, plannerConfirm, preview: state.preview,
         }
         hud?.updateBlueprintPreview?.(state.preview)
       }
@@ -510,7 +496,7 @@ function render(now) {
     let relocatePreviewState = null
     if (!app.hero && g.hero?.type === WORKER && app.tool === 'relocate' &&
         Number.isInteger(app.relocateTowerId) && !ended() && !buildingsOpen) {
-      const tile = pointerTile ?? (Number.isInteger(app.relocatePending) ? app.relocatePending : null)
+      const tile = pointerTile
       if (relocateCache?.g !== g || relocateCache.tower !== app.relocateTowerId ||
           relocateCache.tile !== tile || relocateCache.phase !== g.phase ||
           relocateCache.used !== g.combatMoveUsed || relocateCache.move !== g.towerMove) {
