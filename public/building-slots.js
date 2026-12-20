@@ -60,13 +60,6 @@ export function allocateShares(seats, total) {
   return new Map(seats.map((seat, index) => [seat, base + (index < extra ? 1 : 0)]))
 }
 
-function addReservation(g, scope, ignore, player, i, state) {
-  if (!scope.active || !scope.local(i)) return
-  state.team.reserved++
-  const row = state.bySeat.get(player)
-  if (row) row.reserved++
-}
-
 // Derive per-seat and team usage together from standing towers and every
 // queued build order or blueprint ghost in the active world. `ignore` excludes
 // one executing order or job once while its placement is validated.
@@ -85,16 +78,22 @@ export function buildingSlotUsage(g, ignore = null) {
     const row = Number.isInteger(tower.owner) ? bySeat.get(tower.owner) : null
     if (row) row.built++
   }
-  for (const h of g.party ?? []) {
-    for (const order of h.orders ?? []) {
-      if (!order || order === ignore || order.kind !== 'build' || !Number.isInteger(order.i)) continue
-      addReservation(g, scope, ignore, h.player, order.i, { team, bySeat })
+  let reservedBy = null
+  function reserve(order, player) {
+    if (!scope.active || !Number.isInteger(order.i) || !scope.local(order.i)) return
+    if (order === ignore) {
+      reservedBy = player
+      return
     }
+    team.reserved++
+    const row = bySeat.get(player)
+    if (row) row.reserved++
   }
-  for (const job of g.blueprintJobs ?? []) {
-    if (!job || job === ignore || !Number.isInteger(job.i) || !Number.isInteger(job.player)) continue
-    addReservation(g, scope, ignore, job.player, job.i, { team, bySeat })
-  }
+  for (const h of g.party ?? [])
+    for (const order of h.orders ?? [])
+      if (order?.kind === 'build') reserve(order, h.player)
+  for (const job of g.blueprintJobs ?? [])
+    if (Number.isInteger(job?.player)) reserve(job, job.player)
   team.used = team.built + team.reserved
   team.free = Math.max(0, team.cap - team.used)
   team.excess = Math.max(0, team.used - team.cap)
@@ -103,7 +102,7 @@ export function buildingSlotUsage(g, ignore = null) {
     row.free = Math.max(0, row.cap - row.used)
     row.excess = Math.max(0, row.used - row.cap)
   }
-  return { scope, total: scope.total, seats, rows, bySeat, team }
+  return { scope, total: scope.total, seats, rows, bySeat, team, reservedBy }
 }
 
 export function buildingShareCap(g, player) {
@@ -117,10 +116,13 @@ export function buildingShareCap(g, player) {
 export function hasBuildingSlot(g, player, count = 1, ignore = null) {
   if (!Number.isInteger(count) || count < 0) return false
   const usage = buildingSlotUsage(g, ignore)
-  if (!usage || !usage.seats.length) return false
+  if (!usage?.scope.active) return false
   const row = usage.bySeat.get(player)
   if (!row) return false
-  return row.free >= count && usage.team.free >= count
+  // A membership change can shrink a share mid-queue. Only the exact
+  // accepted order or ghost can convert its reservation above that share.
+  if (ignore != null) return count === 1 && usage.reservedBy === player && usage.team.free >= 1
+  return usage.team.free >= count && row.free >= count
 }
 
 export function buildingSlotError(g, player, count = 1, ignore = null) {

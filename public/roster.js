@@ -239,7 +239,7 @@ export function renderPlayerDashboard(list, roster, { seat } = {}) {
     const slots = slotSummary(member.slots)
     const team = Number.isInteger(member.slots?.queued)
     const personal = !!member.slots?.team
-    grid.append(dashCell(team ? 'Team towers' : personal ? 'Your / team towers' : 'Tower slots', slots ?? '—',
+    grid.append(dashCell(personal ? 'Player / team towers' : team ? 'Team towers' : 'Tower slots', slots ?? '—',
       slotTitle(member.slots, member.deployed, team)))
     grid.append(dashItems(member))
     const stats = member.stats

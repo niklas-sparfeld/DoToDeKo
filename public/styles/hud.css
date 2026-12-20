@@ -681,11 +681,20 @@
 .respawn-site[aria-pressed="true"] { border-color: #69ffe0; background: #224b43; }
 
 /* Per-player building slots widget. */
-.builds-hud {
-  position: fixed;
-  top: var(--hud-top, calc(var(--edge) + 77px));
-  right: calc(var(--edge) + var(--safe-right, 0px));
+header .top-right {
+  position: absolute;
+  top: calc(100% + 7px);
+  right: 0;
+  min-height: 0;
   z-index: 7;
+  display: grid;
+  justify-items: end;
+  gap: 7px;
+  pointer-events: none;
+}
+.top-right .notices { position: static; }
+.builds-hud {
+  position: relative;
   display: grid;
   gap: 5px;
   min-width: 210px;
@@ -695,7 +704,7 @@
   pointer-events: auto;
   outline: none;
 }
-.builds-hud[hidden] { display: none !important; }
+.builds-counter[hidden], .builds-hud[hidden] { display: none !important; }
 .builds-hud:focus-visible { box-shadow: 0 0 0 2px #9ff1ff, 0 6px 15px #10101670; }
 .builds-counters {
   display: flex;

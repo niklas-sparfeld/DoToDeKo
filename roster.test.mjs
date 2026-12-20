@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import {
   battleState, characterKind, characterTitle, controllerName, inventoryEntries, memberKind,
@@ -18,6 +19,13 @@ test('battle dashboard status labels alive, respawning, downed and undeployed pl
   assert.deepEqual(battleState({ deployed: true, online: true, dead: true, respawn: 0, role: 'Rowan' }), ['Dead · choosing', 'down'])
   assert.deepEqual(battleState({ deployed: false, online: true, dead: false, respawn: 0, role: 'Watching' }), ['Not deployed', 'away'])
   assert.deepEqual(battleState({ deployed: false, online: true, dead: false, respawn: 0, waiting: true }), ['Waiting', 'away'])
+})
+
+test('the HUD exposes one personal and one team building counter', () => {
+  const html = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8')
+  for (const id of ['builds', 'youCharges', 'charges', 'buildsBreakdown'])
+    assert.equal(html.split('id="' + id + '"').length - 1, 1, id)
+  assert.equal(slotSummary({ used: 3, cap: 7, queued: 1, team: { used: 5, cap: 20 } }), '3/7 · Team 5/20')
 })
 
 test('dashboard summarizes tower slots and normalized Warden items', () => {

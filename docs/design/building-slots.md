@@ -38,7 +38,7 @@ Keep the heroes' shares available for role changes. Check mixed parties and
 low-cap worlds in balance simulations before rollout. Lending, delegation or
 changing who can build would require a separate design decision.
 
-**Proposed roster handling.** Ownership follows the seat through role changes,
+**Roster handling.** Ownership follows the seat through role changes,
 AI takeover and reconnect. Recompute shares on actual membership changes only.
 Preserve existing towers and accepted orders. Count departed owners' remaining
 structures against the world total. Show any excess honestly (e.g. 8/7) and
@@ -75,10 +75,9 @@ reached”. Keep upgrades available subject to their usual rules.
 
 ## Implementation and regression checks
 
-Today [buildingCap](../../public/state.js) returns the whole team cap for
-Act I and Greatwood. Older modes already split a cumulative budget. Reuse
-their division rule only. Version the new behavior for new runs and preserve
-saved rules, retries and existing cumulative modes.
+[buildingSlotUsage](../../public/building-slots.js) supplies both counts for
+new Act I and Greatwood runs. [buildingCap](../../public/state.js) returns
+the seat share. Preserve earlier saves, retries and cumulative modes.
 
 - Derive per-seat and team usage together from authoritative towers and orders.
   Cover [Act I](../../public/act1.js), Greatwood and every placement path in

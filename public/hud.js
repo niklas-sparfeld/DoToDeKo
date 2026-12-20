@@ -77,7 +77,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   let workerPreviewKey = ''
   let buildsHovered = false
   let buildsFocused = false
-  let buildsPinned = false
+  let slotHudKey = ''
   const syncBuildsBreakdown = () => {
     const box = $('builds'), panel = $('buildsBreakdown')
     if (!box || !panel) return
@@ -86,7 +86,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       box.classList.remove('expanded')
       return
     }
-    const open = buildsHovered || buildsFocused || buildsPinned
+    const open = buildsHovered || buildsFocused
     panel.hidden = !open
     box.classList.toggle('expanded', open)
   }
@@ -109,9 +109,14 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       buildsFocused = false
       syncBuildsBreakdown()
     })
-    buildsBox.addEventListener('click', () => {
-      buildsPinned = !buildsPinned
-      syncBuildsBreakdown()
+    buildsBox.addEventListener('pointerdown', event => {
+      if (event.pointerType !== 'touch') return
+      event.preventDefault()
+      if (buildsFocused) buildsBox.blur()
+      else buildsBox.focus({ preventScroll: true })
+    })
+    buildsBox.addEventListener('keydown', event => {
+      if (event.key === 'Escape') buildsBox.blur()
     })
   }
   function hideTip() {
@@ -693,6 +698,12 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
 
   function renderSlotHud(g, usage, local) {
     const box = $('builds')
+    // Snapshots arrive at simulation frequency. Rebuild only when visible
+    // slot data, ownership or player presentation changes.
+    const key = JSON.stringify([local, usage.team, usage.rows,
+      g.run?.roster?.map(p => [p.seat, playerName(p), playerColor(p)])])
+    if (key === slotHudKey) return
+    slotHudKey = key
     const localRow = usage.bySeat.get(local) ??
       { seat: local, cap: 0, built: 0, reserved: 0, used: 0, free: 0, excess: 0 }
     const team = usage.team
@@ -789,7 +800,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       team.free + ' remaining' + (team.excess ? ', ' + team.excess + ' over limit' : '') + '). ' +
       summary.join('; ') + '. World total ' + counts(team) + ' (' + teamDetail.textContent + ').'
     box.setAttribute('aria-label', text)
-    box.title = text
+    box.removeAttribute('title')
     $('buildsA11y').textContent = text
     syncBuildsBreakdown()
   }
@@ -799,7 +810,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (!box) return
     if (usesBuildingShares(g)) {
       const usage = buildingSlotUsage(g)
-      if (!usage || !usage.scope.active) {
+      if (!usage?.scope.active || !usage.total || !usage.seats.length) {
         box.hidden = true
         return
       }
@@ -808,6 +819,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       renderSlotHud(g, usage, local)
       return
     }
+    slotHudKey = ''
     if (isGreatwood(g)) {
       const cap = buildingCap(g, 0)
       const used = builtBuilds(g, 0)

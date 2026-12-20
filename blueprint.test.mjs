@@ -173,13 +173,16 @@ test('Journey blueprint batches enforce both seat share and world total atomical
     assert.deepEqual(usage.rows.map(row => [row.seat, row.used, row.cap]), [[1, 2, 2], [2, 2, 2]])
     assert.deepEqual([usage.team.used, usage.team.cap], [4, 4])
 
+    // Seat 2 now has only one slot, but both accepted jobs must finish.
+    assert.equal(act(g, { kind: 'deploy', type: -1 }, 3), undefined)
+    assert.equal(buildingSlotUsage(g).bySeat.get(2).excess, 1)
     // Completion replaces reservations with standing towers once each.
     for (let n = 0; n < 500 && g.blueprintJobs.length; n++) step(g)
     assert.equal(g.blueprintJobs.length, 0)
     assert.equal(g.towers.length, 4)
     const done = buildingSlotUsage(g)
     assert.deepEqual(done.rows.map(row => [row.seat, row.built, row.reserved, row.used]), [
-      [1, 2, 0, 2], [2, 2, 0, 2],
+      [1, 2, 0, 2], [2, 2, 0, 2], [3, 0, 0, 0],
     ])
     assert.equal(done.team.reserved, 0)
   } finally {

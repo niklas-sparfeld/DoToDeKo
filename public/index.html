@@ -44,21 +44,24 @@
       <span title="Keep health"><b>♥</b> <em id="hp">5</em><i id="hearts">/5</i></span
       ><button id="role" disabled title="Open deployment"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4" fill="currentColor"/><path d="M4 21c.4-5 3.6-8 8-8s7.6 3 8 8z" fill="currentColor"/></svg><span id="roleLabel">Play Rowan</span></button><button id="journalButton" hidden aria-label="Expedition journal" title="Expedition journal"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v16H4zM13 4h7v16h-7z" fill="none" stroke="currentColor" stroke-width="2"/></svg></button><button id="fullscreen" hidden title="Toggle optional fullscreen">Fullscreen</button><button id="confineCursor" hidden title="Confine the cursor to the battlefield">Confine cursor</button><button id="menuButton" disabled aria-label="Menu"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span class="btn-label">Menu</span></button><button id="help" aria-label="How to play">?</button>
     </div>
+    <div class="top-right">
+      <section id="builds" class="panel builds-hud" hidden tabindex="0" aria-label="Building slots">
+        <div class="builds-counters">
+          <svg class="slot-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          <span id="buildsYou" class="builds-counter"><small>You</small><em id="youCharges">0/0</em></span>
+          <span id="buildsTeam" class="builds-counter"><small>Team</small><em id="charges">0/0</em></span>
+        </div>
+        <div id="buildStrips" class="builds-strips" aria-hidden="true">
+          <div id="buildDots" class="builds-dots"></div>
+          <div id="buildSegments" class="builds-segments"></div>
+        </div>
+        <small id="buildsAlert" class="builds-alert" hidden></small>
+        <div id="buildsBreakdown" class="builds-breakdown" hidden></div>
+        <span id="buildsA11y" class="builds-a11y"></span>
+      </section>
+      <div id="notices" class="notices" role="log" aria-live="polite" aria-label="Game messages"></div>
+    </div>
   </header>
-  <section id="builds" class="panel builds-hud" hidden tabindex="0" aria-label="Building slots">
-    <div class="builds-counters">
-      <svg class="slot-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="2"/></svg>
-      <span id="buildsYou" class="builds-counter"><small>You</small><em id="youCharges">0/0</em></span>
-      <span id="buildsTeam" class="builds-counter"><small>Team</small><em id="charges">0/0</em></span>
-    </div>
-    <div id="buildStrips" class="builds-strips" aria-hidden="true">
-      <div id="buildDots" class="builds-dots"></div>
-      <div id="buildSegments" class="builds-segments"></div>
-    </div>
-    <small id="buildsAlert" class="builds-alert" hidden></small>
-    <div id="buildsBreakdown" class="builds-breakdown" hidden></div>
-    <span id="buildsA11y" class="builds-a11y"></span>
-  </section>
   <div class="top-center">
     <nav id="choices" aria-label="Loadout"></nav>
     <div id="threats"></div>
@@ -86,7 +89,6 @@
     </section>
     <div id="objectives" class="panel" hidden aria-label="Objectives"></div>
   </div>
-  <div id="notices" class="notices" role="log" aria-live="polite" aria-label="Game messages"></div>
   <aside id="rosterPanel" class="panel" aria-label="Player stats" hidden>
     <div class="players-head"><strong>Player stats</strong><span id="rosterCount"></span><button id="closeParty" aria-label="Close player stats">×</button></div>
     <ul id="rosterList" class="player-list"></ul>
@@ -362,20 +364,6 @@
           <button id="introSkip" type="button"><span id="skipLabel">Skip intro</span> <kbd>Esc</kbd></button>
         </div>
       </header>
-  <section id="builds" class="panel builds-hud" hidden tabindex="0" aria-label="Building slots">
-    <div class="builds-counters">
-      <svg class="slot-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="2"/></svg>
-      <span id="buildsYou" class="builds-counter"><small>You</small><em id="youCharges">0/0</em></span>
-      <span id="buildsTeam" class="builds-counter"><small>Team</small><em id="charges">0/0</em></span>
-    </div>
-    <div id="buildStrips" class="builds-strips" aria-hidden="true">
-      <div id="buildDots" class="builds-dots"></div>
-      <div id="buildSegments" class="builds-segments"></div>
-    </div>
-    <small id="buildsAlert" class="builds-alert" hidden></small>
-    <div id="buildsBreakdown" class="builds-breakdown" hidden></div>
-    <span id="buildsA11y" class="builds-a11y"></span>
-  </section>
       <div id="introTitleCard" class="intro-title" hidden>
         <small>The Forgotten Watch</small>
         <h2 id="introTitle">Bramblewatch</h2>

@@ -692,6 +692,25 @@ test('two simultaneous orders race for one eligible slot and takeover moves seat
   }
 })
 
+test('a late join preserves accepted Worker orders above the new share', () => {
+  const g = fresh('journey', 1, 7)
+  for (const seat of [1, 2]) assert.equal(play(g, { kind: 'deploy', type: -1 }, seat), undefined)
+  discover(g)
+  g.gold = 1000
+  assert.equal(queueBuildings(g, 1, 8), 8)
+  assert.equal(play(g, { kind: 'deploy', type: -1 }, 3), undefined)
+  assert.equal(buildingSlotUsage(g).rows[0].excess, 1)
+  const order = g.party[0].orders[0]
+  assert.equal(hasBuildingSlot(g, 1, 1, order), true)
+  assert.equal(hasBuildingSlot(g, 2, 1, order), false)
+  assert.equal(hasBuildingSlot(g, 1, 1, { ...order }), false)
+  assert.equal(play(g, { kind: 'build', i: freeBuildSite(g), queue: true }), 'Building limit reached')
+  for (let n = 0; n < 500 && g.towers.length < 8; n++) step(g)
+  assert.equal(g.towers.length, 8)
+  assert.equal(buildingSlotUsage(g).team.reserved, 0)
+  assert.equal(hasBuildingSlot(g, 1), false)
+})
+
 test('joining players can create excess over a share while departed towers still count for the team', () => {
   const g = fresh('journey', 1, 7)
   for (const seat of [1, 2]) assert.equal(play(g, { kind: 'deploy', type: -1 }, seat), undefined)
