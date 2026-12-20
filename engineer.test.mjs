@@ -254,6 +254,15 @@ test('deconstruction planner requires confirmation for multi and combat sales an
   assert.equal(combatQuote.needsConfirm, true)
   assert.ok(combatQuote.loss > 0)
   const snapshot = structuredClone(combat)
+  const order = { kind: 'sell', towers: combatQuote.entries, amount: combatQuote.sale,
+    loss: combatQuote.loss, phase: 'play', confirm: true, planner: true }
+  for (const field of ['phase', 'amount', 'loss', 'towers', 'planner']) {
+    assert.ok(act(combat, { ...order, [field]: undefined, i: ROW[0] }))
+  }
+  assert.ok(act(combat, { ...order, towers: [{ ...order.towers[0], id: undefined }] }))
+  assert.ok(act(combat, { kind: 'sell', i: ROW[0] }))
+  assert.ok(act(combat, { kind: 'upgrade', i: ROW[0] }))
+  assert.deepEqual(combat, snapshot)
   assert.equal(act(combat, {
     kind: 'sell', towers: combatQuote.entries, amount: combatQuote.sale, loss: combatQuote.loss,
     phase: 'play', planner: true,

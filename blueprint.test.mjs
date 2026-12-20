@@ -6,6 +6,7 @@ import { configure, heroSpeed, partyHealthScale, rules } from './public/config.j
 import { fresh, act as rawAct, step, snapshotState, restoreState, buildingCap } from './public/game.js'
 import { evaluateBlueprint, plannedBuilds, clearBlueprintJobs } from './public/actions.js'
 import { act1TeamUsage } from './public/act1.js'
+import { quoteSale } from './public/planners.js'
 import { engineerRobotLimit } from './public/builders.js'
 import {
   addPatternHistory, createBlueprintLocalState, cyclePatternHistory, interpolateLine, mirrorPattern,
@@ -339,7 +340,7 @@ test('robot fleets scale with the current world and stay separate between Engine
   assert.equal(limit(fresh({ mode: 'endless', world: 'ravine' })), 2)
   assert.equal(limit(fresh({ mode: 'endless', world: 'mosswood-pass' })), 2)
   assert.equal(limit(fresh({ mode: 'endless', world: 'old-foundry' })), 3)
-  assert.equal(limit(fresh({ mode: 'endless', world: 'rimе-cut'.replace('е', 'e') })), 4)
+  assert.equal(limit(fresh({ mode: 'endless', world: 'rime-cut' })), 4)
   const journey = fresh('journey')
   assert.equal(limit(journey), 2)
   journey.frontier = 3
@@ -374,6 +375,10 @@ test('robot fleets scale with the current world and stay separate between Engine
   const left = cellsOf(ROW6.slice(0, 4))
   const second = [8, 9, 16, 17]
   assert.equal(act(two, { kind: 'blueprint', requestId: 'left', cells: left }, 1), undefined)
+  two.gold = 40
+  const projected = evaluateBlueprint(two, other, cellsOf(second.slice(0, 2)))
+  assert.deepEqual(projected.cells.map(c => c.state), ['new', 'new'],
+    'waiting jobs cannot consume the gold available to another fleet')
   assert.equal(act(two, { kind: 'blueprint', requestId: 'right', cells: cellsOf(second) }, 2), undefined)
   step(two)
   assert.equal(two.towers.filter(t => t.owner === 1).length, 2)
@@ -403,7 +408,9 @@ test('robot work survives saves, pause and role swaps, frees on sale and awaits 
   finishBuilds(legacy)
   assert.ok(legacy.towers.every(t => !t.building), 'legacy construction finishes without interruption')
   const sold = restored.towers[0].id
-  assert.equal(act(restored, { kind: 'sell', i: restored.towers[0].i }), undefined)
+  const quote = quoteSale(restored, [restored.towers[0]])
+  assert.equal(act(restored, { kind: 'sell', planner: true, phase: restored.phase,
+    towers: quote.entries, amount: quote.sale, loss: quote.loss }), undefined)
   assert.equal(restored.towers.some(t => t.id === sold), false)
   step(restored)
   assert.equal(restored.towers.filter(t => t.robot && t.building > 0).length, 2,
@@ -623,6 +630,9 @@ test('Blueprint preview accounts for earlier jobs without mutating their state',
   g.gold = 10
   act(g, { kind: 'blueprint', requestId: 'earlier', cells: cellsOf([ROW6[3]]) })
   const before = structuredClone(g.blueprintJobs)
+  // A distant reservation cannot spend gold until the Engineer approaches.
+  assert.equal(evaluateBlueprint(g, g.party[0], cellsOf([ROW6[0]])).distant, 1)
+  standNearRow(g)
   const result = evaluateBlueprint(g, g.party[0], cellsOf([ROW6[0]]))
   assert.equal(result.cells[0].state, 'waiting')
   assert.deepEqual(g.blueprintJobs, before)

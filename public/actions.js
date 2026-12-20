@@ -436,17 +436,26 @@ export function evaluateBlueprint(g, h, rawCells) {
   const usage = engineerRobotUsage(g, h.player)
   result.robots = usage
   let budget = g.gold
-  let freeRobots = usage.free
-  const fresh = new Set(result.newCells)
+  // Mirror dispatch order. Only sites that can start now compete for shared gold.
+  const fleets = new Map([[h.player, { owner: h, free: usage.free }]])
   for (const cell of [...(g.blueprintJobs ?? []), ...result.newCells].sort(blueprintOrder)) {
+    const fresh = cell.player == null
+    const player = fresh ? h.player : cell.player
+    if (!fleets.has(player)) {
+      const owner = g.party.find(p => p.player === player && isBlueprintType(p.type) && p.active && !p.respawn)
+      if (!owner) continue
+      fleets.set(player, { owner, free: engineerRobotUsage(g, player).free })
+    }
+    const fleet = fleets.get(player)
     const price = rules.towers[cell.type].levels[0].cost
-    if (budget >= price && !crossingError(g, cell.i)) {
+    if (budget < price || crossingError(g, cell.i)) {
+      if (fresh) cell.state = 'waiting'
+    } else if (!fleet.free) {
+      if (fresh) cell.state = 'robot'
+    } else if (inBuildRange(g, fleet.owner, cell.i)) {
+      fleet.free--
       budget -= price
-      if (cell.player === h.player || fresh.has(cell)) {
-        if (freeRobots > 0) freeRobots--
-        else if (fresh.has(cell)) cell.state = 'robot'
-      }
-    } else if (fresh.has(cell)) cell.state = 'waiting'
+    }
   }
   result.robotWaiting = result.newCells.filter(cell => cell.state === 'robot').length
   result.goldWaiting = result.newCells.filter(cell => cell.state === 'waiting').length
@@ -1114,8 +1123,14 @@ export function act(
     if (winding) h.windup = { ...winding, target: id }
     return
   }
-  if (kind === 'upgrade' || kind === 'sell')
+  if (kind === 'upgrade' || kind === 'sell') {
+    // Engineers must submit the displayed quote, even for one tower.
+    if (isBlueprintType(h.type) && (planner !== true || !Array.isArray(towers) ||
+        towers.some(t => !Number.isInteger(t?.id)) || phase == null ||
+        !Number.isFinite(amount) || (kind === 'sell' && !Number.isFinite(loss))))
+      return 'Use the tower planner'
     return manage(g, kind, i, selection, { towers, amount, loss, confirm, phase, planner })
+  }
   const approach = kind === 'move' && nearest === true
   const outside = approach && i === null && Number.isFinite(a) && Number.isFinite(b)
   if (!outside && !fieldTile(g, i)) return 'Invalid action'

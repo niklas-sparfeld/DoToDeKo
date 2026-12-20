@@ -486,13 +486,14 @@ dialog::backdrop {
 }
 .commands:has(#blueprintCommands:not([hidden])) #actions kbd { display: none; }
 #blueprintCommands {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(78px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   margin-bottom: 6px;
 }
 #blueprintCommands button {
+  flex: 1 0 auto;
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -517,7 +518,7 @@ dialog::backdrop {
   box-shadow: 0 0 6px #7fe9ff88, inset 0 0 7px #7fe9ff66;
 }
 #blueprintRobots {
-  grid-column: 1 / -1;
+  flex-basis: 100%;
   display: block;
   padding: 2px 4px;
   color: #bfe9f2;
@@ -644,11 +645,8 @@ dialog::backdrop {
   body:has(:is(#workerCommands, #blueprintCommands):not([hidden])) .overview { width: 39vw; }
   body:has(:is(#workerCommands, #blueprintCommands):not([hidden])) .overview :is(#mini, #route) { max-width: 100%; }
   .commands:has(#workerCommands:not([hidden])) { --slot: min(44px, 15vw - 11px); }
-  #blueprintCommands {
-    grid-template-columns: repeat(auto-fit, minmax(47px, 1fr));
-  }
+  #blueprintCommands button { min-width: 47px; }
   #blueprintCommands button kbd { display: none; }
-  #blueprintBuildings { grid-column: span 2; }
   #blueprintQuickbar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .buildings-grid { grid-template-columns: 1fr; }
   .buildings-head { flex-wrap: wrap; }

@@ -178,22 +178,18 @@ export function createInput(app, api) {
     toast('Subgroup · ' + (rules.towers[next]?.name ?? 'Tower'))
     update()
   }
-  function selectedFocusTowers() {
+  function selectedFocusTowers(scope = false) {
     const towers = app.selection?.kind === SELECTION.TOWERS ? app.selection.towers : []
-    if (!towers.length) return []
-    const types = towerTypes(towers)
-    if (types.length < 2) return [...towers]
-    const type = activeTowerType()
-    const scoped = towers.filter(t => t.type === type)
-    return scoped.length ? scoped : [...towers]
+    const type = scope ? activeTowerType() : null
+    return type == null ? towers : towers.filter(t => t.type === type)
   }
   function focusTowerEntries(towers) {
     return towers.map(t => ({ id: t.id, i: t.i, type: t.type, level: t.level ?? 0 }))
   }
-  function sendFocus(targetId = null) {
+  function sendFocus(targetId = null, scope = false) {
     const g = app.g
     if (!g || !app.online || ended() || g.hero?.type !== WORKER) return false
-    const towers = selectedFocusTowers()
+    const towers = selectedFocusTowers(scope)
     if (!towers.length) return false
     const payload = { towers: focusTowerEntries(towers) }
     if (targetId == null) payload.clear = true
@@ -217,10 +213,10 @@ export function createInput(app, api) {
     update()
     toast('Focus fire · Choose a visible enemy')
   }
-  function clearFocusSelection() {
+  function clearFocusSelection(scope = false) {
     const g = app.g
     if (!g || !app.online || ended() || g.hero?.type !== WORKER) return
-    if (!sendFocus(null)) return
+    if (!sendFocus(null, scope)) return
     toast('Focus cleared')
   }
   function resetRelocateState() {
@@ -300,7 +296,7 @@ export function createInput(app, api) {
   }
   function runTowerAction(slot, scope = false) {
     if (slot === 1) return armFocusTargeting()
-    if (slot === 2) return clearFocusSelection()
+    if (slot === 2) return clearFocusSelection(scope)
     const kind = slot === 0 ? 'upgrade' : slot === 3 ? 'sell' : null
     if (!kind) return
     const type = scope ? activeTowerType() : null
@@ -1447,7 +1443,7 @@ export function createInput(app, api) {
         if (!e.repeat) recallGroupSelection(digit)
         return
       }
-      if (e.ctrlKey && !e.shiftKey && app.selection.kind === SELECTION.TOWERS && (slot === 0 || slot === 3)) {
+      if (e.ctrlKey && !e.shiftKey && app.selection.kind === SELECTION.TOWERS && (slot === 0 || slot === 2 || slot === 3)) {
         e.preventDefault()
         if (!e.repeat) runTowerAction(slot, true)
         return
@@ -1667,7 +1663,6 @@ export function createInput(app, api) {
   // Builder Shift queues; the visible Queue modifier helps browsers that
   // reserve Shift-right-click. Hero commands never append.
   function queueOrder(e) {
-    if (!workerFocus()) return false
     const shiftQueues = normalizeBindingCode(bindings.builder.queue) === 'Shift' && !!e.shiftKey
     return queueAllowed('builder', shiftQueues, app.queueModifier || app.keys.has('queue'))
   }
@@ -1841,14 +1836,14 @@ export function createInput(app, api) {
     update()
     return true
   }
-  function executeRushAt(g, i) {
+  function executeRushAt(e, g, i) {
     const tower = g.towers?.find(t => t.i === i)
     if (!tower || !(tower.building > 0) || tower.fixed ||
         (isAct1(g) && !act1TowerActive(g, tower))) {
       toast('Choose an unfinished tower')
       return false
     }
-    send('rush', null, { id: tower.id })
+    send('rush', null, { id: tower.id, queue: queueOrder(e) })
     app.tool = null
     app.menu = null
     app.shiftPlaced = false
@@ -1858,7 +1853,7 @@ export function createInput(app, api) {
   function executeBuilderPending(e, g, i) {
     if (app.tool === 'build') return placeBuildAt(e, g, i)
     if (app.tool === 'repair') return executeRepair(g, i)
-    if (app.tool === 'rush') return executeRushAt(g, i)
+    if (app.tool === 'rush') return executeRushAt(e, g, i)
   }
   function executeHeroPending(e, g, point, i, world, unit, { mini = false } = {}) {
     if (app.tool === 'attackOnly') {
@@ -1914,7 +1909,7 @@ export function createInput(app, api) {
     if (app.g.hero?.type === WORKER && app.selection?.kind === SELECTION.TOWERS) {
       const towerUnit = mini ? nearestUnitAtWorld(g, point) : pickEnemy(g.units, world, view.z, g.party, g, view)
       if (!towerUnit) return false
-      sendFocus(towerUnit.id)
+      sendFocus(towerUnit.id, e.ctrlKey)
       return 'focus'
     }
     if (!workerFocus()) return false
@@ -3318,14 +3313,14 @@ export function createInput(app, api) {
     update()
     toast('Rush · Choose an unfinished tower')
   }
-  function rushSelectedTower() {
+  function rushSelectedTower(e) {
     const g = app.g
     if (!g || !app.online || ended() || g.hero?.type !== WORKER) return
     const towers = app.selection?.kind === SELECTION.TOWERS ? app.selection.towers : []
     if (towers.length !== 1) return
     const tower = g.towers.find(t => t.id === towers[0].id)
     if (!tower) return
-    send('rush', null, { id: tower.id })
+    send('rush', null, { id: tower.id, queue: queueOrder(e) })
     update()
   }
   function stopBuilder() {

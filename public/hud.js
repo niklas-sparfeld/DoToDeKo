@@ -1147,7 +1147,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       renderTowerInfo($('towerInfo'), towerInfo(g, displayed.length ? displayed : placed), towerIcons)
       const cycleHint = placedTypes.length > 1 && activeType != null
         ? 'Subgroup · ' + (rules.towers[activeType]?.name ?? 'Tower') +
-          ' · Tab cycles tower types · Ctrl+Q/R scopes to it'
+          ' · Tab cycles tower types · Ctrl+Q/E/R or Ctrl+right-click scopes to it'
         : ''
       $('upgradeHint').textContent = mixedOld
         ? 'Includes a tower guarding an earlier land · management unavailable'
@@ -1206,9 +1206,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
           : 'Send the builder to help finish this tower'
       }
     }
-    const focusTowers = placedTypes.length > 1 && activeType != null
-      ? placed.filter(t => t.type === activeType)
-      : placed
+    const focusTowers = placed
     const focusButton = $('focusTarget')
     if (focusButton) {
       focusButton.disabled = !worker || !online || ended() || !focusTowers.length
