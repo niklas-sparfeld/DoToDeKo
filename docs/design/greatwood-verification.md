@@ -9,7 +9,7 @@ Status · implemented 20 December 2026. The Camp branch is available after the D
 - **Shared fog** — persistent 9,765-bit (2,442 hex digit) discovery mask plus derived per-tick sight from living friendly bodies, the keep and completed towers. Unknown ground hides terrain, actors, flags and drops; explored ground outside sight stays dim and keeps discovered ring locations. Hidden enemies cannot be targeted; Rifleman shots still use physical collision. Save/restore regenerates sight before the first draw.
 - **Four waves** — north, centre + south, north + south staggered, then all three staggered. Bearers use measured travel leads and are given a real arrival window before tied patrols are withdrawn. Capture follows the existing ±60 arithmetic with Riflemen versus bearers only. Loss resolves before victory, including all-red rings on the final tick.
 - **Scale** — 380 shared gold and 20 shared team towers, normal rewards, sales and upgrades. The parent Journey remains parked while the outing is active; voluntary returns park the exact battlefield, successful returns retain the secured field for revisits, and Camp restores unchanged with no loot or gold export.
-- **Reinforcement** — seat-local death counts and a shared combat clock use `respawn + 20 × prior deaths + ceil(floor(playTicks / 20) / 5)` ticks, frozen during planning and pause. Fully friendly, uncontested, discovered rings offer forward respawns; blocked or unsafe selections fall back through the eligible sites to the keep with distinct reserved tiles. Role changes and reconnects preserve outstanding timers.
+- **Reinforcement** — seat-local death counts and a shared combat clock use `respawn + 20 × prior deaths + ceil(floor(playTicks / 20) / 5)` ticks. Planning freezes the combat clock while remaining respawn ticks count down. Pause freezes both. Fully friendly, uncontested, discovered rings offer forward respawns; blocked or unsafe selections fall back through the eligible sites to the keep with distinct reserved tiles. Role changes and reconnects preserve outstanding timers.
 - **Fog-aware displays** — objectives show global ring ownership without coordinates; minimap, overhead markers, selection, tower fire, hero targeting and Rifleman bots use the current visibility query.
 
 ## Automated checks
@@ -19,9 +19,9 @@ Status · implemented 20 December 2026. The Camp branch is available after the D
 - `node balance/cli.mjs` (standard) matches the committed baseline with no metric changes; `node balance/cli.mjs --suite quick` also completes.
 - Explicit branch check: `node balance/greatwood.mjs --seeds 4` on seeds 1–4 gave 1/4 wins for solo builder + Rifleman, 3/4 for builder + hero + Rifleman, 1/4 for two builders + hero + Rifleman, and 0/4 for two builders without a Rifleman. The script reports first contact, waves cleared, ring losses and towers.
 
-## Remaining uncertainty
+## Initial verification limits
 
-The current balance bots inherit the existing defense placement heuristic and do not yet express the three requested human strategies (home maze, split forward defense, mixed defense). Human playtesting should tune wave budget, bearer lead and tower coverage before treating these numbers as final balance. The browser 3D scene has not been visually swept at every Greatwood edge in this environment; simulation, collision and marker/minimap paths are covered by tests.
+The initial fixed bots lacked separate home, split and mixed strategies. The follow-up below adds them. The browser 3D scene has not been visually swept at every Greatwood edge in this environment; simulation, collision and marker/minimap paths are covered by tests.
 
 
 ## Greatwood AI and balance handoff
@@ -31,7 +31,7 @@ Implemented the AI, live runner and trace work from [the balance handoff](greatw
 ### Live runner and fixtures
 
 - `balance/greatwood.mjs` keeps fixed seats as the diagnostic mode and adds a live mode that mirrors the server order: `initParty`, `syncSeats`, scripted human `act` commands at a bounded cadence, `playCompanions`, then `step` at 20 Hz. Companion decisions keep the five-tick cadence and one rotating Builder every twenty ticks. A simulated host owns `start`, logs readiness and early starts, and records diagnostics for stalled or rejected controllers without counting them as defeats.
-- `freshGreatwood` remains the lower-progression Day 37 fixture. `campDeparture()` and `--fixture camp` build a reproducible Camp fixture by playing a legal Journey to the gates, returning through the Camp action, configuring the roster through validated actions and departing through `departGreatwood`. Entry reports pin `waveScale`, first spawned HP, resources, slots and earned kit.
+- `freshGreatwood` remains the lower-progression Day 37 fixture. `campDeparture()` and `--fixture camp` build a reproducible Camp fixture by playing a legal Journey to the gates, returning through the Camp action, configuring the roster through validated actions and departing through `departGreatwood`. Entry reports include `waveScale`, predicted HP for the first six scheduled spawns, resources, slots and earned kit.
 - The runner accepts explicit seed lists/ranges, rosters, strategies, difficulty, tick and planning limits, per-run JSON, report comparison and single-seed replay. Use `node balance/greatwood.mjs --help` for the complete option list.
 
 ### Team decisions
@@ -60,4 +60,4 @@ Focused verification covers companion role gaps/takeover/swap/timer preservation
 
 ### Remaining uncertainty
 
-The scripted Normal smoke results are a small sample and not human win probabilities. The current encounter values were retained because all three strategies cleared and the unattended control was weaker, while the provisional 60–85% core target and Easy/Normal/Hard held-out comparison still need a full `--seeds 1-32` and `--seeds 101-164` sweep. Review the recorded fallback/recovery traces with human sessions before changing `config/wave.json`.
+See the [review findings and acceptance tests](greatwood-balance.md#review-findings-and-next-work) before interpreting wave survival, paired outcomes, fixture parity or inferred rewards. The scripted Normal smoke results are a small sample and not human win probabilities. The current encounter values were retained because all three strategies cleared and the unattended control was weaker, while the provisional 60–85% core target and Easy/Normal/Hard held-out comparison still need a full `--seeds 1-32` and `--seeds 101-164` sweep. Review the recorded fallback/recovery traces with human sessions before changing `config/wave.json`.
