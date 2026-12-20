@@ -7,8 +7,8 @@ import { skill, rules } from './config.js'
 import { pickEnemy, localMinimapTransform, minimapFocus, resetMinimapView } from './camera.js'
 import { actionKeys } from './hud.js'
 import {
-  DEFAULT_SENSITIVITY, clampCursor, clampSensitivity, edgeIntent, inBounds, moveLogicalCursor,
-  panCamera, resolveCamera,
+  DEFAULT_EDGE_SENSITIVITY, DEFAULT_SENSITIVITY, clampCursor, clampEdgeSensitivity, clampSensitivity,
+  edgeIntent, inBounds, moveLogicalCursor, panCamera, resolveCamera,
 } from './cursor.js'
 import {
   SELECTION, boxFromPoints, boxSelection, doubleClickTowerSelection, inspectSelection,
@@ -54,6 +54,7 @@ export function createInput(app, api) {
   const softwareCursor = $('softwareCursor')
   const RELEASE_KEY_STORAGE = 'bramblewatch.cursor.releaseKey.v1'
   const SENSITIVITY_STORAGE = 'bramblewatch.cursor.sensitivity.v1'
+  const EDGE_SENSITIVITY_STORAGE = 'bramblewatch.camera.edgeSensitivity.v1'
   const FOLLOW_STORAGE = 'bramblewatch.camera.follow.v1'
   const viewLock = $('viewLock')
   const LOCK_POINTER_ID = 911
@@ -83,6 +84,7 @@ export function createInput(app, api) {
     pending: false,
     failure: '',
     sensitivity: clampSensitivity(readSetting(SENSITIVITY_STORAGE, String(DEFAULT_SENSITIVITY))),
+    edgeSensitivity: clampEdgeSensitivity(readSetting(EDGE_SENSITIVITY_STORAGE, String(DEFAULT_EDGE_SENSITIVITY))),
     releaseKey: readSetting(RELEASE_KEY_STORAGE, 'Backquote'),
     rect: measureRect(),
     x: null,
@@ -1146,7 +1148,7 @@ export function createInput(app, api) {
       return
     }
     const g = app.g, hero = app.hero
-    if (!g || $('journal').open || $('roads').open || help.open || draft.open || $('lobby').open || $('menu').open || $('keybindings').open || $('profile').open || $('defeat').open || $('storyIntro').open) return
+    if (!g || $('journal').open || $('roads').open || help.open || draft.open || $('lobby').open || $('menu').open || $('keybindings').open || $('settings').open || $('profile').open || $('defeat').open || $('storyIntro').open) return
     if (g.hero.type === 'ranger') {
       if (hKey && !e.repeat) {
         e.preventDefault()
@@ -2755,7 +2757,9 @@ export function createInput(app, api) {
     requestConfine()
   })
   window.addEventListener('click', event => {
-    if (syntheticEvents.has(event) || !isLocked()) return
+    // Keep suppressing native clicks delivered to the locked map element, but
+    // allow programmatic button clicks that drive gameplay shortcuts.
+    if (syntheticEvents.has(event) || !isLocked() || !event.isTrusted) return
     event.preventDefault?.()
     event.stopImmediatePropagation?.()
   }, true)
@@ -2926,18 +2930,24 @@ export function createInput(app, api) {
     if (cancelPending()) return
     deselect()
   })
-  const SENSITIVITIES = [0.5, 0.75, 1, 1.25, 1.5, 2]
+  function sensitivityText(value) {
+    return String(Number(value.toFixed(2))) + '×'
+  }
   function setSensitivity(value) {
     c.sensitivity = clampSensitivity(value)
     writeSetting(SENSITIVITY_STORAGE, String(c.sensitivity))
     return c.sensitivity
   }
-  function cycleSensitivity() {
-    const index = SENSITIVITIES.findIndex(value => Math.abs(value - c.sensitivity) < 1e-6)
-    return setSensitivity(SENSITIVITIES[(index + 1) % SENSITIVITIES.length])
+  function setEdgeSensitivity(value) {
+    c.edgeSensitivity = clampEdgeSensitivity(value)
+    writeSetting(EDGE_SENSITIVITY_STORAGE, String(c.edgeSensitivity))
+    return c.edgeSensitivity
   }
   function sensitivityLabel() {
-    return String(Number(c.sensitivity.toFixed(2))) + '×'
+    return sensitivityText(c.sensitivity)
+  }
+  function edgeSensitivityLabel() {
+    return sensitivityText(c.edgeSensitivity)
   }
   function frameCamera(dtMs, options = {}) {
     trackRecentAlerts()
@@ -2964,7 +2974,7 @@ export function createInput(app, api) {
         updateSoftwareCursor(visual)
       }
     }
-    const moved = panCamera(view, intent, dtMs)
+    const moved = panCamera(view, intent, dtMs, { sensitivity: c.edgeSensitivity })
     if (moved && app.drag?.kind === 'marquee' && app.drag.moved)
       app.marquee = marqueeBox(app.drag, c.x, c.y)
     return { ...intent, moved }
@@ -3017,8 +3027,12 @@ export function createInput(app, api) {
     requestConfine,
     release: releaseConfine,
     clearTransient,
-    cycleSensitivity,
+    sensitivity: () => c.sensitivity,
+    setSensitivity,
     sensitivityLabel,
+    edgeSensitivity: () => c.edgeSensitivity,
+    setEdgeSensitivity,
+    edgeSensitivityLabel,
     bindNextReleaseKey() {
       c.bindBinding = null
       c.bindRelease = true

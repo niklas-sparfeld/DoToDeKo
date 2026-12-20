@@ -181,7 +181,7 @@ function clearRunState() {
   $('journalButton').hidden = true
   intro?.close()
   coach?.reset()
-  for (const id of ['deploy', 'journal', 'keybindings', 'menu', 'roads']) {
+  for (const id of ['deploy', 'journal', 'keybindings', 'menu', 'roads', 'settings']) {
     const dialog = $(id)
     if (dialog.open) dialog.close()
   }
@@ -275,8 +275,18 @@ function renderCastModes() {
 app.onBindingsChanged = () => {
   hud?.refreshKeyLabels?.()
   coach?.update(true)
-  if ($('menu').open) renderCastModes()
+  if ($('settings').open) renderCastModes()
   if ($('keybindings').open) renderBindings()
+}
+function refreshSettings() {
+  if (!cursor) return
+  $('cursorSensitivity').value = String(cursor.sensitivity())
+  $('cursorSensitivityValue').textContent = cursor.sensitivityLabel()
+  $('edgeSensitivity').value = String(cursor.edgeSensitivity())
+  $('edgeSensitivityValue').textContent = cursor.edgeSensitivityLabel()
+  $('releaseKeyLabel').textContent = 'Cursor release key · ' + cursor.releaseKeyLabel()
+  $('cursorPriorityLabel').textContent = 'Attack-move priority · ' +
+    (cursor.attackMovePriority() ? 'Cursor nearby' : 'Nearest to hero')
 }
 function openMenu() {
   if (!app.g) return
@@ -285,21 +295,8 @@ function openMenu() {
     if (document.pointerLockElement) document.exitPointerLock()
   } catch {}
   const overhead = app.g.hero.type !== 'ranger'
-  const sensitivity = $('cursorSensitivity'), releaseKey = $('releaseKeyButton')
-  const priority = $('cursorPriority')
-  const castSettings = $('castSettings')
-  sensitivity.hidden = !overhead
-  releaseKey.hidden = !overhead
-  priority.hidden = !overhead || !app.hero
   $('openKeybindings').hidden = !overhead
-  castSettings.hidden = !overhead || !app.hero
-  if (overhead && cursor) {
-    sensitivity.childNodes[0].textContent = 'Cursor sensitivity · ' + cursor.sensitivityLabel()
-    releaseKey.childNodes[0].textContent = 'Cursor release key · ' + cursor.releaseKeyLabel()
-    priority.childNodes[0].textContent = 'Attack-move priority · ' +
-      (cursor.attackMovePriority() ? 'Cursor nearby' : 'Nearest to hero')
-    renderCastModes()
-  }
+  $('openSettings').hidden = !overhead
   if (!$('menu').open) $('menu').showModal()
 }
 function openKeybindings() {
@@ -310,21 +307,47 @@ function openKeybindings() {
   const dialog = $('keybindings')
   if (!dialog.open) dialog.showModal()
 }
+function openSettings() {
+  if (!app.g || app.g.hero.type === 'ranger' || !cursor) return
+  app.keys.clear()
+  $('menu').close()
+  $('gameplaySettings').hidden = !app.hero
+  refreshSettings()
+  renderCastModes()
+  const dialog = $('settings')
+  if (!dialog.open) dialog.showModal()
+}
+function bindSettingSlider(id, outputId, apply, label) {
+  const input = $(id), output = $(outputId)
+  const sync = () => {
+    apply(input.value)
+    output.textContent = label()
+  }
+  input.addEventListener('input', sync)
+  input.addEventListener('change', sync)
+}
 $('menuButton').onclick = openMenu
 $('openKeybindings').onclick = openKeybindings
+$('openSettings').onclick = openSettings
 $('keybindings').addEventListener('close', () => cursor?.cancelBindingCapture?.())
-$('cursorSensitivity').onclick = () => {
-  cursor?.cycleSensitivity()
-  $('cursorSensitivity').childNodes[0].textContent = 'Cursor sensitivity · ' + cursor.sensitivityLabel()
-}
+$('settings').addEventListener('close', () => {
+  const active = document.activeElement
+  if (active instanceof HTMLElement && $('settings').contains(active)) active.blur()
+})
+bindSettingSlider('cursorSensitivity', 'cursorSensitivityValue',
+  value => cursor?.setSensitivity(value),
+  () => cursor?.sensitivityLabel() ?? '')
+bindSettingSlider('edgeSensitivity', 'edgeSensitivityValue',
+  value => cursor?.setEdgeSensitivity(value),
+  () => cursor?.edgeSensitivityLabel() ?? '')
 $('releaseKeyButton').onclick = () => {
+  $('settings').close()
   $('menu').close()
   cursor?.bindNextReleaseKey()
 }
 $('cursorPriority').onclick = () => {
   cursor?.cycleAttackMovePriority()
-  $('cursorPriority').childNodes[0].textContent = 'Attack-move priority · ' +
-    (cursor?.attackMovePriority() ? 'Cursor nearby' : 'Nearest to hero')
+  refreshSettings()
 }
 $('resetBindings').onclick = () => {
   cursor?.resetBindings(bindingRole())
@@ -598,7 +621,7 @@ function render(now) {
 function updateMapHover() {
   const g = app.g, pointer = app.pointer
   if (!g || !pointer || (cursor && !cursor.overWorld()) || g.hero.type === 'ranger' || help.open || $('deploy').open || $('journal').open ||
-      $('menu').open || $('keybindings').open || $('lobby').open || $('profile').open || $('defeat').open || $('storyIntro').open ||
+      $('menu').open || $('keybindings').open || $('settings').open || $('lobby').open || $('profile').open || $('defeat').open || $('storyIntro').open ||
       view.overviewMix() < 1) {
     mapHover.hidden = true
     return

@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { START } from './public/game.js'
 import { act } from './tests/helpers.mjs'
 import { controls } from './tests/input.mjs'
@@ -77,6 +78,11 @@ test('marquee edge scrolling reprojects the start and selects across frames with
   assert.ok(app.marquee.left < 150)
   map.onpointerup(edge)
   assert.equal(app.selection.towers[0]?.id, 1)
+})
+
+test('builder tower shortcuts still fire programmatic button clicks while the cursor is confined', () => {
+  const input = readFileSync(new URL('./public/input.js', import.meta.url), 'utf8')
+  assert.match(input, /syntheticEvents\.has\(event\) \|\| !isLocked\(\) \|\| !event\.isTrusted/)
 })
 
 test('D toggles the queue without changing the held Shift modifier', t => {

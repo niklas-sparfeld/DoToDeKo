@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { camera } from './public/camera.js'
 import {
-  EDGE_BAND, MAX_FRAME_MS, PAN_SPEED, clampCursor, clampSensitivity, edgeIntent, inBounds,
+  DEFAULT_EDGE_SENSITIVITY, EDGE_BAND, MAX_EDGE_SENSITIVITY, MAX_FRAME_MS, MIN_EDGE_SENSITIVITY,
+  PAN_SPEED, clampCursor, clampEdgeSensitivity, clampSensitivity, edgeIntent, inBounds,
   moveLogicalCursor, panCamera, panVector, resolveCamera,
 } from './public/cursor.js'
 
@@ -82,4 +83,26 @@ test('pan speed normalizes diagonals, caps long frames and uses zoom conversion'
   const expected = PAN_SPEED * 0.05 / view.z
   assert.ok(Math.abs(Math.hypot(...moved) - expected) < 1e-9)
   assert.equal(panCamera(view, { x: 0, y: 0 }, 50), false)
+})
+
+test('edge scroll sensitivity scales camera pan speed within clamps', () => {
+  assert.ok(PAN_SPEED > 620, 'default edge panning is faster than the previous 620 px/s')
+  assert.equal(DEFAULT_EDGE_SENSITIVITY, 1)
+  assert.equal(clampEdgeSensitivity(2), 2)
+  assert.equal(clampEdgeSensitivity(Infinity), DEFAULT_EDGE_SENSITIVITY)
+  assert.equal(clampEdgeSensitivity(0), MIN_EDGE_SENSITIVITY)
+  assert.equal(clampEdgeSensitivity(99), MAX_EDGE_SENSITIVITY)
+  const base = panVector({ x: 1, y: 0 }, 25)
+  const fast = panVector({ x: 1, y: 0 }, 25, { sensitivity: 2 })
+  assert.ok(Math.abs(fast.x - base.x * 2) < 1e-9)
+  assert.deepEqual(
+    panVector({ x: 1, y: 0 }, 25, { sensitivity: 0 }),
+    panVector({ x: 1, y: 0 }, 25, { sensitivity: MIN_EDGE_SENSITIVITY }),
+  )
+  const view = camera(1280, 800)
+  view.rotate(-0.7, 0.9)
+  const before = [view.a, view.b]
+  assert.equal(panCamera(view, { x: 1, y: 0 }, 50, { sensitivity: 2 }), true)
+  const moved = Math.hypot(view.a - before[0], view.b - before[1])
+  assert.ok(Math.abs(moved - (PAN_SPEED * 0.05 * 2) / view.z) < 1e-9)
 })

@@ -1,17 +1,27 @@
 // Cursor position, edge scrolling and camera ownership helpers.
 // Keep these pure so camera behavior can be tested without a browser.
 export const EDGE_BAND = 10
-export const PAN_SPEED = 620
+export const PAN_SPEED = 1100
 export const MAX_FRAME_MS = 50
 export const DEFAULT_SENSITIVITY = 1
 export const MIN_SENSITIVITY = 0.25
 export const MAX_SENSITIVITY = 4
+export const DEFAULT_EDGE_SENSITIVITY = 1
+export const MIN_EDGE_SENSITIVITY = 0.25
+export const MAX_EDGE_SENSITIVITY = 4
 
 export function clampSensitivity(value) {
   const n = Number(value)
   return Number.isFinite(n)
     ? Math.max(MIN_SENSITIVITY, Math.min(MAX_SENSITIVITY, n))
     : DEFAULT_SENSITIVITY
+}
+
+export function clampEdgeSensitivity(value) {
+  const n = Number(value)
+  return Number.isFinite(n)
+    ? Math.max(MIN_EDGE_SENSITIVITY, Math.min(MAX_EDGE_SENSITIVITY, n))
+    : DEFAULT_EDGE_SENSITIVITY
 }
 
 export function inBounds(x, y, rect) {
@@ -68,11 +78,15 @@ export function resolveCamera({
 
 // Screen-space pan distance for one frame. Diagonals are normalized and long
 // frames are capped so a hidden tab cannot jump the camera.
-export function panVector(intent, dtMs, { speed = PAN_SPEED, maxMs = MAX_FRAME_MS } = {}) {
+export function panVector(
+  intent,
+  dtMs,
+  { speed = PAN_SPEED, sensitivity = DEFAULT_EDGE_SENSITIVITY, maxMs = MAX_FRAME_MS } = {},
+) {
   const ms = Math.max(0, Math.min(maxMs, Number.isFinite(dtMs) ? dtMs : 0))
   const length = Math.hypot(intent.x || 0, intent.y || 0)
   if (!length || !ms) return { x: 0, y: 0 }
-  const distance = (speed * ms) / 1000 / length
+  const distance = (speed * clampEdgeSensitivity(sensitivity) * ms) / 1000 / length
   return { x: intent.x * distance, y: intent.y * distance }
 }
 

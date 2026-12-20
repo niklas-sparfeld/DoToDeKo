@@ -267,7 +267,7 @@
   <dialog>
     <h2>How to play</h2>
     <p>
-      Middle-drag the field, drag the minimap, move to a screen edge or use arrow keys to pan. On desktop, clicking the battlefield captures the cursor for continuous edge scrolling with a software cursor. Esc (or the configured release key) releases it, and it unlocks for chat, menus and text entry; click the battlefield again to resume. Fullscreen is independent. Adjust cursor speed and the release key in the Menu. The minimap shows the whole area you are in and follows your character; scroll over it to zoom, drag the middle mouse button on it to rotate and tilt, or double-click it to reset. Page Up/Page Down zoom and holding Insert/Delete rotates temporarily; Y or the follow-lock button toggles persistent camera follow, hero F1 or Space centers while held and F2–F5 peeks at live teammates, builder Space cycles recent located pings and Backspace cycles revealed sector keeps, G arms a ping, Alt+click quick-pings an alert, Ctrl+click on open ground sends a caution ping, and O pins the stats dashboard. Scroll the battlefield all the way out to turn it into the voxel world overview map and back in to return; hover a world on the overview for its name. Hold Alt and drag with the middle mouse button to rotate or tilt. Scroll to zoom. Press
+      Middle-drag the field, drag the minimap, move to a screen edge or use arrow keys to pan. On desktop, clicking the battlefield captures the cursor for continuous edge scrolling with a software cursor. Esc (or the configured release key) releases it, and it unlocks for chat, menus and text entry; click the battlefield again to resume. Fullscreen is independent. Open Settings from the Menu to adjust cursor sensitivity, edge scroll speed and the release key. The minimap shows the whole area you are in and follows your character; scroll over it to zoom, drag the middle mouse button on it to rotate and tilt, or double-click it to reset. Page Up/Page Down zoom and holding Insert/Delete rotates temporarily; Y or the follow-lock button toggles persistent camera follow, hero F1 or Space centers while held and F2–F5 peeks at live teammates, builder Space cycles recent located pings and Backspace cycles revealed sector keeps, G arms a ping, Alt+click quick-pings an alert, Ctrl+click on open ground sends a caution ping, and O pins the stats dashboard. Scroll the battlefield all the way out to turn it into the voxel world overview map and back in to return; hover a world on the overview for its name. Hold Alt and drag with the middle mouse button to rotate or tilt. Scroll to zoom. Press
       Escape to cancel targeting.
     </p>
     <p>
@@ -417,19 +417,13 @@
       <button id="replayEnding" hidden>Act I epilogue<small>Watch the return to Timberwatch again.</small></button>
       <button id="replayGuide">Guided tips<small>Reset the first-five-lands hints and highlights.</small></button>
       <button id="openKeybindings" hidden>Keybindings<small>Rebind builder, hero, camera and interface shortcuts.</small></button>
-      <button id="cursorSensitivity" hidden>Cursor sensitivity<small>Adjust the confined cursor speed.</small></button>
-      <button id="releaseKeyButton" hidden>Cursor release key<small>Choose the key that releases a confined cursor.</small></button>
-      <button id="cursorPriority" hidden>Attack-move priority<small>Prefer targets near the clicked point instead of nearest to your hero.</small></button>
+      <button id="openSettings" hidden>Settings<small>Adjust camera panning, cursor speed and control preferences.</small></button>
       <button id="pauseGame">Pause<small>Freeze the countdown and combat for everyone.</small></button>
       <button id="returnPatrol" hidden>Return to Camp<small>Save the patrol for the whole party and resume it later.</small></button>
       <button id="restart">Restart run<small>Start this run over for everyone.</small></button>
       <button id="newRun">Leave / switch run<small>Join a running run, continue another or create a new one.</small></button>
       <button id="howTo">How to play<small>Controls, towers, heroes and items.</small></button>
     </div>
-    <section id="castSettings" aria-label="Skill cast modes" hidden>
-      <div class="binding-head"><strong>Skill cast modes</strong><small>Normal aims, Quick casts on press, Quick + indicator previews while held.</small></div>
-      <div id="castModeRows"></div>
-    </section>
     <form method="dialog"><button>Close</button></form>
   </dialog>
   <dialog id="keybindings" aria-labelledby="keybindingsTitle">
@@ -441,6 +435,45 @@
       <button id="resetBindings" type="button" class="plain">Reset shown groups</button>
     </div>
     <div id="bindingRows"></div>
+    <form method="dialog"><button>Close</button></form>
+  </dialog>
+  <dialog id="settings" aria-labelledby="settingsTitle">
+    <div class="settings-head">
+      <div>
+        <h2 id="settingsTitle">Settings</h2>
+        <small>Changes apply immediately and are saved in this browser.</small>
+      </div>
+    </div>
+    <div id="settingsBody">
+      <section id="pointerSettings" class="settings-group" aria-label="Camera and cursor">
+        <strong class="binding-title">Camera &amp; cursor</strong>
+        <label class="setting-row" for="cursorSensitivity">
+          <span class="setting-label">Cursor sensitivity <output id="cursorSensitivityValue" for="cursorSensitivity">1×</output></span>
+          <input id="cursorSensitivity" type="range" min="0.25" max="4" step="0.05" value="1">
+          <small>Adjust the confined cursor speed.</small>
+        </label>
+        <label class="setting-row" for="edgeSensitivity">
+          <span class="setting-label">Edge scroll speed <output id="edgeSensitivityValue" for="edgeSensitivity">1×</output></span>
+          <input id="edgeSensitivity" type="range" min="0.25" max="4" step="0.05" value="1">
+          <small>Camera pan speed at screen edges and with arrow keys.</small>
+        </label>
+        <button id="releaseKeyButton" type="button" class="setting-button">
+          <span id="releaseKeyLabel">Cursor release key</span>
+          <small>Choose the key that releases a confined cursor.</small>
+        </button>
+      </section>
+      <section id="gameplaySettings" class="settings-group" aria-label="Hero controls" hidden>
+        <strong class="binding-title">Hero controls</strong>
+        <button id="cursorPriority" type="button" class="setting-button">
+          <span id="cursorPriorityLabel">Attack-move priority</span>
+          <small>Prefer targets near the clicked point instead of nearest to your hero.</small>
+        </button>
+        <section id="castSettings" aria-label="Skill cast modes">
+          <div class="binding-head"><strong>Skill cast modes</strong><small>Normal aims, Quick casts on press, Quick + indicator previews while held.</small></div>
+          <div id="castModeRows"></div>
+        </section>
+      </section>
+    </div>
     <form method="dialog"><button>Close</button></form>
   </dialog>
   <dialog id="defeat" aria-labelledby="defeatTitle" aria-describedby="defeatReason">

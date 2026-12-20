@@ -9,8 +9,8 @@ not claim measured parity with Warcraft III or League of Legends.
 
 - **Camera and cursor modes** — native absolute tracking and click-to-resume
   Pointer Lock with a software cursor, shared edge/arrow/MMB/minimap camera
-  ownership, Escape/release key and sensitivity settings, and modal/text unlock
-  paths.
+  ownership, Escape/release key, Settings sliders for cursor sensitivity and
+  edge scroll speed, and modal/text unlock paths.
 - **Selection and bindings** — explicit local worker/towers/inspect/none
   state, marquee/double-click rules, stable tower IDs, per-role rebindable
   builder/hero commands, skill and item slots, ping/camera shortcuts and shared
@@ -62,7 +62,7 @@ Focused coverage added with the implementation:
 
 | Area | Tests |
 |---|---|
-| Cursor confinement, edge intent, ownership and pan speed | `cursor.test.mjs`, `camera.test.mjs` |
+| Cursor confinement, edge intent, ownership, pan speed and Settings dialog | `cursor.test.mjs`, `camera.test.mjs`, `settings.test.mjs` |
 | Selection, reconciliation, projected marquee/double-click | `selection.test.mjs` |
 | Local bindings, conflict swapping and labels | `bindings.test.mjs` |
 | Cast mode storage, cycling and modifier resolution | `castmodes.test.mjs` |
@@ -83,10 +83,10 @@ follow [development.md](../development.md#browser-checks).
 | Detail | Current value / rule |
 |---|---|
 | Edge band | 10 CSS pixels |
-| Edge pan speed | 620 projected px/s at default scale, diagonals normalized |
+| Edge pan speed | 1100 projected px/s at default 1×, diagonals normalized, adjustable 0.25×–4× in Settings |
 | Frame cap | 50 ms elapsed per frame |
-| Cursor sensitivity | 0.5×–2× cycles, default 1× |
-| Cursor release key | Backquote by default, rebindable in Menu |
+| Cursor sensitivity | 0.25×–4× slider in Settings, default 1× |
+| Cursor release key | Backquote by default, rebindable in Settings |
 | Double-tap window | 350 ms (towers and control-group centering) |
 | Attack-move cursor priority | 2.5-tile radius around the clicked point, then nearest-to-hero fallback; stable distance then ID tie-break |
 | Basic-attack windup | `min(4, max(1, round(delay * 0.25)))` ticks at 20 Hz |
