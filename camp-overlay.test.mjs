@@ -113,3 +113,56 @@ test('combat sound tracker plays every team shot, grenade throw and blast once',
   assert.match(client, /window\.addEventListener\('pointerdown', \(\) => combatAudio\.arm\(\)/)
   assert.match(client, /window\.addEventListener\('keydown', \(\) => combatAudio\.arm\(\)/)
 })
+
+test('tower defense tracker plays tower fire and creep hit sounds once', () => {
+  const events = []
+  const tracker = createCombatSoundTracker({
+    towerShot: event => events.push(['tower', event]),
+    creepHit: event => events.push(['hit', event]),
+  })
+  const g = {
+    hero: { player: 1, a: 10, b: 10 },
+    party: [],
+    phase: 'play', seed: 4, mode: 'journey', area: 'ravine', depth: 1, world: undefined, frontier: 1,
+    tick: 10, hp: 5, width: 31, shots: [],
+    units: [{ id: 5, type: 'raider', i: 100, to: 101, p: 0.5, hp: 20, max: 20 }],
+  }
+  tracker.update(g, 1)
+  assert.deepEqual(events, [], 'joining mid-wave does not replay old tower fire or hits')
+
+  g.tick = 11
+  g.shots = [{ i: 55, tick: 11, effect: 'ember', from: [10, 10], target: [3, 3], radius: 1.6, life: 4 }]
+  g.units[0].hp = 12
+  tracker.update(g, 1)
+  tracker.update(g, 1)
+  assert.equal(events.filter(([kind]) => kind === 'tower').length, 1)
+  assert.equal(events.find(([kind]) => kind === 'tower')[1].kind, 'ember')
+  assert.equal(events.filter(([kind]) => kind === 'hit').length, 1)
+
+  g.tick = 12
+  g.shots[0].life = 3
+  tracker.update(g, 1)
+  assert.equal(events.filter(([kind]) => kind === 'tower').length, 1, 'fading shots keep one sound')
+
+  g.tick = 14
+  g.shots = [{ i: 55, tick: 14, effect: 'spire', from: [10, 10], target: [3, 3], life: 4 }]
+  tracker.update(g, 1)
+  assert.equal(events.filter(([kind]) => kind === 'tower').length, 2, 'the same tower firing again is a new shot')
+  assert.equal(events.filter(([kind]) => kind === 'tower')[1][1].kind, 'spire')
+
+  g.tick = 15
+  g.shots = []
+  g.units = []
+  g.units.push({ id: 6, type: 'raider', i: 101, to: 102, p: 0, hp: 20, max: 20 })
+  tracker.update(g, 1)
+  assert.equal(events.filter(([kind]) => kind === 'hit').length, 2, 'a killed creep still makes a hit sound')
+  assert.equal(events.filter(([kind]) => kind === 'hit')[1][1].gone, true)
+
+  const sim = readFileSync(root + 'public/sim.js', 'utf8')
+  assert.match(sim, /g\.shots\.push\(\{\s*i:\s*t\.i,\s*tick:\s*g\.tick,/)
+  const audio = readFileSync(root + 'public/combat-audio.js', 'utf8')
+  assert.match(audio, /towerShot\(\{ kind = 'bolt'/)
+  assert.match(audio, /creepHit\(\{ gain = 1, pan = 0 \}/)
+  assert.match(audio, /audio\.towerShot\?\./)
+  assert.match(audio, /audio\.creepHit\?\./)
+})

@@ -983,6 +983,7 @@ function fireTowers(g) {
     impact(g, u, stats, g.width, { player: t.owner, source: 'tower' })
     g.shots.push({
       i: t.i,
+      tick: g.tick,
       color: rules.towers[t.type].color,
       effect: stats.slow ? 'frost' : stats.radius ? 'ember' : structure(t) === 'solid' ? 'spire' : 'bolt',
       ...endpoints(ray),

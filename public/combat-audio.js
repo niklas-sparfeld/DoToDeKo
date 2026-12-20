@@ -1,5 +1,7 @@
 // Synthesized battlefield audio shared by every browser. Keeps one lazily
 // created AudioContext and stays a safe no-op where Web Audio is unavailable.
+import { position } from './world.js'
+
 let ctx = null
 let master = null
 let noise = null
@@ -135,6 +137,36 @@ export const combatAudio = {
     thump(c, out, { duration: 0.46, volume: 0.66, from: 92, to: 28, wave: 'sine' })
     return true
   },
+  towerShot({ kind = 'bolt', gain = 1, pan = 0 } = {}) {
+    const c = running()
+    if (!c) return false
+    const out = output(c, gain, pan)
+    const jitter = 1 + (Math.random() - 0.5) * 0.12
+    if (kind === 'spire') {
+      burst(c, out, { duration: 0.22, volume: 0.9, type: 'lowpass', from: 1100 * jitter, to: 170, q: 0.8, offset: Math.random() * 0.2 })
+      thump(c, out, { duration: 0.25, volume: 0.62, from: 120 * jitter, to: 38, wave: 'triangle' })
+    } else if (kind === 'ember') {
+      burst(c, out, { duration: 0.19, volume: 0.68, type: 'bandpass', from: 900 * jitter, to: 230, q: 0.9, offset: Math.random() * 0.25 })
+      thump(c, out, { duration: 0.13, volume: 0.32, from: 185 * jitter, to: 68, wave: 'triangle' })
+    } else if (kind === 'frost') {
+      burst(c, out, { duration: 0.11, volume: 0.3, type: 'highpass', from: 2600 * jitter, to: 1450, q: 0.6, offset: Math.random() * 0.3 })
+      thump(c, out, { duration: 0.18, volume: 0.16, from: 1280 * jitter, to: 940, wave: 'sine' })
+      thump(c, out, { start: 0.02, duration: 0.15, volume: 0.1, from: 1860 * jitter, to: 1320, wave: 'sine' })
+    } else {
+      burst(c, out, { duration: 0.085, volume: 0.58, type: 'bandpass', from: 1550 * jitter, to: 620, q: 0.85, offset: Math.random() * 0.3 })
+      thump(c, out, { duration: 0.075, volume: 0.2, from: 215 * jitter, to: 92, wave: 'triangle' })
+    }
+    return true
+  },
+  creepHit({ gain = 1, pan = 0 } = {}) {
+    const c = running()
+    if (!c) return false
+    const out = output(c, gain, pan)
+    const pitch = 0.9 + Math.random() * 0.24
+    burst(c, out, { duration: 0.085, volume: 0.42, type: 'lowpass', from: 680 * pitch, to: 180, q: 0.8, offset: Math.random() * 0.3 })
+    thump(c, out, { duration: 0.08, volume: 0.26, from: 96 * pitch, to: 46, wave: 'triangle' })
+    return true
+  },
 }
 
 function storeOf(g) {
@@ -143,6 +175,13 @@ function storeOf(g) {
 
 function shotKey(shot) {
   return [shot.time ?? '', shot.player ?? '', shot.team ?? '', ...(shot.from ?? []), ...(shot.to ?? [])].join('|')
+}
+
+function towerShotKey(shot) {
+  const target = Array.isArray(shot.target) ? shot.target.join(',') : ''
+  const from = Array.isArray(shot.from) ? shot.from.join(',') : ''
+  if (shot.tick != null) return `${shot.tick}|${shot.i}|${shot.effect}|${from}|${target}`
+  return `legacy|${shot.i}|${shot.effect}|${from}|${target}`
 }
 
 function burstKey(burst) {
@@ -173,10 +212,16 @@ export function createCombatSoundTracker(audio = combatAudio) {
   const seenShots = new Set()
   const seenGrenades = new Set()
   const seenBursts = new Set()
+  const seenTowerShots = new Set()
+  const unitHp = new Map()
   let lastTime = null
   let lastMode = ''
   let primed = false
-  function reset() {
+  let towerMode = ''
+  let towerTick = null
+  let towerPrimed = false
+  let lastKeepHp = null
+  function resetRanger() {
     seenShots.clear()
     seenGrenades.clear()
     seenBursts.clear()
@@ -184,7 +229,19 @@ export function createCombatSoundTracker(audio = combatAudio) {
     lastMode = ''
     primed = false
   }
-  function update(g, seat) {
+  function resetTower() {
+    seenTowerShots.clear()
+    unitHp.clear()
+    towerMode = ''
+    towerTick = null
+    towerPrimed = false
+    lastKeepHp = null
+  }
+  function reset() {
+    resetRanger()
+    resetTower()
+  }
+  function updateRanger(g, seat, listener) {
     const store = storeOf(g)
     if (!store) return
     const mode = g.camp ? 'camp' : g.greatwood?.rifle ? 'greatwood' : g.light ? `light:${g.area ?? ''}:${g.depth ?? ''}:${g.light.location ?? ''}` : ''
@@ -200,7 +257,6 @@ export function createCombatSoundTracker(audio = combatAudio) {
     const shots = Array.isArray(store.shots) ? store.shots : []
     const grenades = Array.isArray(store.grenades) ? store.grenades : []
     const bursts = Array.isArray(store.grenadeBursts) ? store.grenadeBursts : []
-    const listener = listenerFor(g, seat)
     if (!primed) {
       primed = true
       for (const s of shots) seenShots.add(shotKey(s))
@@ -251,6 +307,78 @@ export function createCombatSoundTracker(audio = combatAudio) {
       })
     }
     for (const key of seenBursts) if (!liveBursts.has(key)) seenBursts.delete(key)
+  }
+  function updateTowerDefense(g, listener) {
+    const shots = Array.isArray(g.shots) ? g.shots : []
+    const units = Array.isArray(g.units) ? g.units : []
+    const mode = `${g.camp ? 'camp' : g.greatwood?.rifle ? 'greatwood' : g.light ? 'light:' + (g.light.location ?? '') : 'defense'}:${g.seed ?? ''}:${g.mode ?? ''}:${g.area ?? ''}:${g.depth ?? ''}:${g.frontier ?? ''}:${g.world ?? ''}`
+    const tick = Number.isFinite(g.tick) ? g.tick : null
+    if ((towerMode && mode !== towerMode) || (towerTick != null && tick != null && tick < towerTick)) resetTower()
+    towerMode = mode
+    towerTick = tick
+    const towerShots = shots.filter(s => s && s.i != null && Array.isArray(s.target) && typeof s.effect === 'string')
+    const current = new Map()
+    const hits = []
+    for (const u of units) {
+      if (!u || u.structure || !(u.hp >= 0)) continue
+      const key = u.id != null ? 'id:' + u.id : `t:${u.type}:${u.i}:${u.to}:${u.p}`
+      const point = position(u, g.width)
+      current.set(key, { hp: u.hp, a: point[0], b: point[1] })
+      if (!towerPrimed || g.phase !== 'play') continue
+      const previous = unitHp.get(key)
+      if (previous && u.hp < previous.hp - 1e-6) hits.push({ a: point[0], b: point[1] })
+    }
+    const keepHp = Number.isFinite(g.hp) ? g.hp : null
+    const lostHeart = lastKeepHp != null && keepHp != null && keepHp < lastKeepHp
+    if (towerPrimed && g.phase === 'play' && !lostHeart) {
+      for (const [key, previous] of unitHp) {
+        if (current.has(key)) continue
+        if (previous.hp > 0) hits.push({ a: previous.a, b: previous.b, gone: true })
+      }
+    }
+    if (!towerPrimed) {
+      towerPrimed = true
+      for (const shot of towerShots) seenTowerShots.add(towerShotKey(shot))
+      for (const [key, entry] of current) unitHp.set(key, entry)
+      lastKeepHp = keepHp
+      return
+    }
+    const liveTower = new Set()
+    let towerVoices = 0
+    for (const shot of towerShots) {
+      const key = towerShotKey(shot)
+      liveTower.add(key)
+      if (seenTowerShots.has(key)) continue
+      seenTowerShots.add(key)
+      if (towerVoices >= 4) continue
+      const from = Array.isArray(shot.from) ? shot.from : shot.target
+      audio.towerShot?.({
+        kind: shot.effect,
+        gain: distanceGain(listener, from?.[0], from?.[1], false),
+        pan: panFor(listener, from?.[0], from?.[1]),
+      })
+      towerVoices++
+    }
+    for (const key of seenTowerShots) if (!liveTower.has(key)) seenTowerShots.delete(key)
+    if (g.phase === 'play') {
+      const voices = hits.slice(0, 3)
+      for (const hit of voices) {
+        audio.creepHit?.({
+          gain: distanceGain(listener, hit.a, hit.b, false) * (hit.gone ? 0.85 : 1),
+          pan: panFor(listener, hit.a, hit.b),
+          gone: !!hit.gone,
+        })
+      }
+    }
+    unitHp.clear()
+    for (const [key, entry] of current) unitHp.set(key, entry)
+    lastKeepHp = keepHp
+  }
+  function update(g, seat) {
+    if (!g) return
+    const listener = listenerFor(g, seat)
+    updateRanger(g, seat, listener)
+    updateTowerDefense(g, listener)
   }
   return { update, reset }
 }
