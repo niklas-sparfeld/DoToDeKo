@@ -8,7 +8,7 @@ import { pickEnemy, localMinimapTransform, minimapFocus, resetMinimapView } from
 import { actionKeys } from './hud.js'
 import {
   DEFAULT_EDGE_SENSITIVITY, DEFAULT_SENSITIVITY, clampCursor, clampEdgeSensitivity, clampSensitivity,
-  edgeIntent, inBounds, moveLogicalCursor, panCamera, resolveCamera,
+  edgeIntent, inBounds, moveLogicalCursor, panCamera, resolveCamera, supportsPointerLockRightClick,
 } from './cursor.js'
 import {
   SELECTION, boxFromPoints, boxSelection, doubleClickTowerSelection, inspectSelection,
@@ -61,6 +61,7 @@ export function createInput(app, api) {
   const DRAG_SLOP = 5
   const syntheticEvents = new WeakSet()
   const overheadActive = () => !!app.g && app.g.hero?.type !== 'ranger'
+  const confineSupported = () => supportsPointerLockRightClick(navigator.userAgent)
   function readSetting(key, fallback) {
     try { return localStorage.getItem(key) ?? fallback } catch { return fallback }
   }
@@ -2558,7 +2559,7 @@ export function createInput(app, api) {
     toast('Using native cursor · ' + text)
   }
   function requestConfine() {
-    if (!overheadActive() || c.locked || c.pending) return
+    if (!overheadActive() || c.locked || c.pending || !confineSupported()) return
     if (document.querySelector('dialog[open]') || isEditableTarget(document.activeElement)) return
     if (!map.requestPointerLock) return failConfine('Cursor confinement is not supported')
     c.pending = true
@@ -2635,7 +2636,7 @@ export function createInput(app, api) {
     if (hadStats || hadBlueprint) update()
   }
   function lockAcquired() {
-    if (!overheadActive() || document.querySelector('dialog[open]')) {
+    if (!overheadActive() || !confineSupported() || document.querySelector('dialog[open]')) {
       c.pending = false
       try { document.exitPointerLock?.() } catch {}
       return

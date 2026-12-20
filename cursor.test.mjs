@@ -6,7 +6,7 @@ import { camera } from './public/camera.js'
 import {
   DEFAULT_EDGE_SENSITIVITY, EDGE_BAND, MAX_EDGE_SENSITIVITY, MAX_FRAME_MS, MIN_EDGE_SENSITIVITY,
   PAN_SPEED, clampCursor, clampEdgeSensitivity, clampSensitivity, edgeIntent, inBounds,
-  moveLogicalCursor, panCamera, panVector, resolveCamera,
+  moveLogicalCursor, panCamera, panVector, resolveCamera, supportsPointerLockRightClick,
 } from './public/cursor.js'
 
 const rect = { left: 0, top: 0, right: 1279, bottom: 719 }
@@ -22,6 +22,17 @@ test('battlefield click resumes confinement and Escape releases it without a hea
   for (const file of ['public/client.js', 'public/hud.js', 'public/styles/overlays.css', 'public/styles/responsive.css']) {
     assert.doesNotMatch(readFileSync(join(root, file), 'utf8'), /confineCursor/)
   }
+})
+
+test('Firefox stays on the native cursor because pointer lock drops right-click orders', () => {
+  assert.equal(supportsPointerLockRightClick('Mozilla/5.0 (Macintosh; rv:140.0) Gecko/20100101 Firefox/140.0'), false)
+  assert.equal(supportsPointerLockRightClick('Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0'), false)
+  assert.equal(supportsPointerLockRightClick('Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/140.0 Safari/537.36'), true)
+  assert.equal(supportsPointerLockRightClick(''), true)
+  const input = readFileSync(join(root, 'public/input.js'), 'utf8')
+  assert.match(input, /const confineSupported = \(\) => supportsPointerLockRightClick\(navigator\.userAgent\)/)
+  assert.match(input, /function requestConfine\(\) \{[\s\S]*?!confineSupported\(\)/)
+  assert.match(input, /function lockAcquired\(\) \{[\s\S]*?!confineSupported\(\)[\s\S]*?exitPointerLock/)
 })
 
 test('locked pointer handlers keep Firefox compatibility mouse movement alive', () => {

@@ -10,6 +10,12 @@ export const DEFAULT_EDGE_SENSITIVITY = 1
 export const MIN_EDGE_SENSITIVITY = 0.25
 export const MAX_EDGE_SENSITIVITY = 4
 
+// Firefox suppresses non-primary mouse buttons while the pointer is locked,
+// so right-click ground orders cannot work in confined mode there.
+export function supportsPointerLockRightClick(userAgent = '') {
+  return !/\bFirefox\//i.test(String(userAgent ?? ''))
+}
+
 export function clampSensitivity(value) {
   const n = Number(value)
   return Number.isFinite(n)
