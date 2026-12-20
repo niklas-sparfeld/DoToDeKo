@@ -32,7 +32,7 @@ import { basicStatPages, nextBasicStatPage, normalizeBasicStatPage } from './her
 import { hasKeyboardFocus, isEditableTarget } from './keyboard.js'
 import { WORKER, isBlueprintType, isBuilderType } from './builders.js'
 import {
-  MAX_BLUEPRINT_CELLS, addPatternHistory, createBlueprintLocalState, cyclePatternHistory,
+  MAX_BLUEPRINT_CELLS, editingLayout, addPatternHistory, createBlueprintLocalState, cyclePatternHistory,
   mirrorPattern, patternCellsAt, patternFromCells, resetBlueprintLocal, rotatePattern,
 } from './blueprint.js'
 import { blueprintCellsFor, blueprintCopyBox, extendStroke } from './blueprint-ui.js'
@@ -931,7 +931,7 @@ export function createInput(app, api) {
       }
       return
     }
-    if (!hero && matchesBinding(bcode, bindings.builder.idleWorker)) {
+    if (!hero && !blueprintActive() && matchesBinding(bcode, bindings.builder.idleWorker)) {
       e.preventDefault()
       if (!e.repeat && builderActive() && !blueprintActive()) selectIdleWorker()
       return
@@ -1010,6 +1010,18 @@ export function createInput(app, api) {
           return
         }
         if (!e.shiftKey) {
+          const gridAction = ['copyGrid', 'pasteGrid', 'undoGrid', 'redoGrid'].find(id =>
+            matchesBinding(bcode, bindings.blueprint[id]))
+          if (gridAction) {
+            e.preventDefault()
+            if (e.repeat) return
+            if (gridAction === 'undoGrid') return undoBlueprint()
+            if (gridAction === 'redoGrid') return redoBlueprint()
+            if (state.copyBox || state.walk) return
+            const copy = gridAction === 'copyGrid'
+            if (editingLayout(state)) return mirrorBlueprintHand(copy ? 'x' : 'y')
+            return copy ? startBlueprintCopy() : pasteBlueprintLatest()
+          }
           if (matchesBinding(bcode, bindings.blueprint.menu)) {
             e.preventDefault()
             if (!e.repeat) toggleBlueprintMenu()
@@ -1143,6 +1155,16 @@ export function createInput(app, api) {
         if (!e.repeat) setPending('attackOnly')
         return
       }
+      if (matchesBinding(bcode, bindings.hero.toggleStats)) {
+        e.preventDefault()
+        if (!e.repeat) toggleHeroStats()
+        return
+      }
+      if (matchesBinding(bcode, bindings.hero.focus)) {
+        e.preventDefault()
+        if (!e.repeat) focusOwnHero()
+        return
+      }
       if (matchesBinding(bcode, bindings.hero.stats)) {
         e.preventDefault()
         if (!e.repeat && !app.statsHeld) {
@@ -1211,6 +1233,12 @@ export function createInput(app, api) {
       } else if (matchesBinding(bcode, bindings.builder.repair)) {
         e.preventDefault()
         armRepair()
+      } else if (matchesBinding(bcode, bindings.builder.queueToggle)) {
+        e.preventDefault()
+        toggleQueue()
+      } else if (matchesBinding(bcode, bindings.builder.idleGrid)) {
+        e.preventDefault()
+        selectIdleWorker()
       } else if (matchesBinding(bcode, bindings.builder.stop)) {
         e.preventDefault()
         stopBuilder()
@@ -2802,7 +2830,7 @@ export function createInput(app, api) {
   }
   $('idleWorker')?.addEventListener('click', () => selectIdleWorker())
   function armRepair() {
-    if (workerFocus() && !$('cmdRepair').hidden) setPending('repair')
+    if (workerFocus() && !$('cmdRepair').disabled) setPending('repair')
   }
   function stopBuilder() {
     if (!workerFocus()) return
@@ -2811,11 +2839,20 @@ export function createInput(app, api) {
   }
   $('cmdRepair')?.addEventListener('click', armRepair)
   $('cmdStop')?.addEventListener('click', stopBuilder)
-  $('queueModifier')?.addEventListener('click', () => {
+  function toggleQueue() {
     if (!workerFocus()) return
     app.queueModifier = !app.queueModifier
     update()
-  })
+  }
+  $('queueModifier')?.addEventListener('click', toggleQueue)
+  function toggleHeroStats() {
+    app.statsHeld = !app.statsHeld
+    update()
+  }
+  $('heroAttack')?.addEventListener('click', () => setPending('attackMove'))
+  $('heroStop')?.addEventListener('click', heroStop)
+  $('heroStats')?.addEventListener('click', toggleHeroStats)
+  $('heroFocus')?.addEventListener('click', focusOwnHero)
   viewLock?.addEventListener('click', () => toggleFollowLock())
   $('viewCenter')?.addEventListener('click', () => {
     if (app.hero) focusOwnHero()

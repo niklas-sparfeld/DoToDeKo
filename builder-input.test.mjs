@@ -84,3 +84,15 @@ test('marquee edge scrolling reprojects the start and selects across frames with
   map.onpointerup(edge)
   assert.equal(app.selection.towers[0]?.id, 1)
 })
+
+test('D toggles the queue without changing the held Shift modifier', t => {
+  const { app, calls, click, press } = controls(t)
+  press('d')
+  assert.equal(app.queueModifier, true)
+  click(320, { button: 2 })
+  assert.equal(calls.at(-1)[2].queue, true)
+  press('d')
+  assert.equal(app.queueModifier, false)
+  click(320, { button: 2, shiftKey: true })
+  assert.equal(calls.at(-1)[2].queue, true)
+})

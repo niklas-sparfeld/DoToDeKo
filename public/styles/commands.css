@@ -404,6 +404,8 @@ dialog::backdrop {
   bottom: calc(100% + 7px);
 }
 
+#towers button.unavailable :is(svg, small) { visibility: hidden; }
+#towers button.unavailable { background: #10191d; border-color: #675a42; }
 #workerBar {
   display: flex;
   align-items: center;
@@ -423,24 +425,26 @@ dialog::backdrop {
 #workerBar kbd { position: static; padding: 1px 4px; font-size: 9px; color: #d8c9aa; }
 #workerBar button:disabled { opacity: 0.5; }
 #idleWorker:not(:disabled) { color: #ffe6a3; }
-#workerCommands {
+.command-row {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, var(--slot));
   gap: 4px;
   margin-top: 4px;
 }
-#workerCommands:has(#cmdRepair[hidden]) { grid-template-columns: repeat(2, 1fr); }
-#workerCommands button {
+@media (max-width: 650px), (max-height: 490px) {
+  .command-row { gap: 2px; margin-top: 2px; }
+}
+.command-row button {
   position: relative;
-  height: 43px;
+  height: var(--slot);
   padding: 0;
   display: grid;
   place-items: center;
   background: radial-gradient(ellipse at 50% 70%, #404d4d, #162128 75%);
   border-color: #726141;
 }
-#workerCommands button svg { width: 21px; height: 21px; margin: 0; }
-#workerCommands button span {
+.command-row button svg { width: 45%; height: 45%; margin: 0; }
+.command-row button span {
   position: absolute;
   left: 0;
   right: 0;
@@ -450,8 +454,8 @@ dialog::backdrop {
   text-align: center;
   pointer-events: none;
 }
-#workerCommands button kbd { top: 1px; left: 3px; font-size: 10px; }
-#workerCommands button[aria-pressed='true'] {
+.command-row button kbd { top: 1px; left: 3px; font-size: 10px; }
+.command-row button[aria-pressed='true'] {
   border: 2px solid #ffe88d;
   background: radial-gradient(#9b733b, #473219);
   box-shadow: 0 0 6px #ffcd5caa, inset 0 0 7px #ffbf30aa;
@@ -478,43 +482,41 @@ dialog::backdrop {
 
 /* Blueprint Builder tools, quickbar and Buildings menu. */
 .commands:has(#blueprintCommands:not([hidden])) {
-  width: min(386px, 55vw);
+  width: calc(6 * var(--slot) + 52px);
+}
+.blueprint-controls {
+  display: grid;
+  grid-template-columns: calc(4 * var(--slot) + 12px) 1fr;
+  gap: 10px;
+}
+.blueprint-controls:has(#blueprintCommands[hidden]) {
+  display: none;
 }
 .commands:has(#blueprintCommands:not([hidden])) #actions kbd { display: none; }
 #blueprintCommands {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(78px, 1fr));
-  align-items: center;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
   margin-bottom: 6px;
 }
 #blueprintCommands button {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 34px;
-  justify-content: center;
-  padding: 4px 2px;
+  height: var(--slot);
+  padding: 9px 0 0;
   color: #d8f6ff;
   font: 700 10px system-ui;
   background: radial-gradient(ellipse at 50% 70%, #2b4c59, #102029 78%);
   border-color: #5b7d86;
 }
-#blueprintCommands button kbd {
-  position: static;
-  padding: 1px 4px;
-  font-size: 9px;
-  color: #b9e7f3;
-}
+#blueprintCommands button kbd { font-size: 10px; color: #b9e7f3; }
 #blueprintCommands button[aria-pressed='true'] {
   border-color: #9ff1ff;
   background: radial-gradient(#3b7485, #17323d);
-  box-shadow: 0 0 6px #7fe9ff88, inset 0 0 7px #7fe9ff66;
 }
 #blueprintQuickbar {
   display: grid;
-  grid-template-columns: repeat(4, var(--slot));
+  align-content: start;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
   margin-bottom: 6px;
 }
@@ -595,15 +597,17 @@ dialog::backdrop {
 .buildings-grid .empty { color: #9fb3aa; font: 600 10px/1.35 system-ui; grid-column: 1 / -1; }
 
 @media (max-width: 720px) {
-  body:has(:is(#workerCommands, #blueprintCommands):not([hidden])) .overview { width: 39vw; }
-  body:has(:is(#workerCommands, #blueprintCommands):not([hidden])) .overview :is(#mini, #route) { max-width: 100%; }
-  .commands:has(#workerCommands:not([hidden])) { --slot: min(44px, 15vw - 11px); }
-  #blueprintCommands {
-    grid-template-columns: repeat(auto-fit, minmax(47px, 1fr));
+  body:has(:is(#workerCommands, #blueprintCommands, #heroCommands):not([hidden])) .overview { width: 39vw; }
+  body:has(:is(#workerCommands, #blueprintCommands, #heroCommands):not([hidden])) .overview :is(#mini, #route) { max-width: 100%; }
+  .commands:has(:is(#workerCommands, #blueprintCommands, #heroCommands):not([hidden])) {
+    --slot: min(44px, 15vw - 11px);
   }
-  #blueprintCommands button kbd { display: none; }
-  #blueprintBuildings { grid-column: span 2; }
-  #blueprintQuickbar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .commands:has(#blueprintCommands:not([hidden])) { width: 55vw; }
+  .blueprint-controls { display: block; }
+  #blueprintCommands { gap: 2px; }
+  #blueprintCommands button { font-size: 9px; }
+  #blueprintQuickbar { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; }
+  #blueprintQuickbar button { height: 34px; }
   .buildings-grid { grid-template-columns: 1fr; }
   .buildings-head { flex-wrap: wrap; }
   #buildingsEconomy { order: 1; flex-basis: 100%; }
