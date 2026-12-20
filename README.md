@@ -85,14 +85,12 @@ The battlefield fills the browser window. Each player has an independent overhea
 
 Heroes and builders can walk through the middle of a rune. Its corner posts block movement even during construction. Orders aimed at blocked ground can bring your character to the nearest clear spot. Stand beside solid equipment such as the winch or ferry gun to operate it.
 
-The bottom-left command grid uses two rows of four keys. The number bar and inventory keep their own shortcuts.
+The standard (WC3) builder has a fixed four-column command grid.
 
-| Role | Q | W | E | R | A | S | D | F |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Builder | Watchtower | Ember | Spire | Frost | Repair | Stop | Toggle queue | Idle builder |
-| Blueprint | Pick / clear | Walk | Buildings | Rotate | Copy | Paste | Undo | Redo |
-| Blueprint holding a layout | Clear | Walk | Buildings | Rotate | Flip horizontally | Flip vertically | Undo | Redo |
-| Warden | Skill 1 | Skill 2 | Skill 3 | Skill 4 | Attack-move | Stop | Toggle stats | Focus hero |
+| Q | W | E | R |
+| --- | --- | --- | --- |
+| Watchtower | Ember | Spire | Frost |
+| **A** Repair | **S** Stop | **D** Toggle queue | **F** Idle builder |
 
 Your own builder starts selected; pick it again by clicking its model, the portrait/worker button or **F1**, and **F8** finds an idle builder. Rebind builder and hero command keys, skill and item slots, the Queue modifier, ping, zoom, rotation, deployment and journal shortcuts from the Menu. With the builder selected, choose an unlocked tower directly from the command bar or press **Q** Watchtower, **W** Ember, **E** Spire or **R** Frost. Click open grass to place; a normal placement returns to the worker, while **Shift** queues a ghost and keeps placing until Shift is released. Use the visible **Queue** button if your browser reserves Shift-right-click. A queued ghost waits for shared gold or a clear tile, and every player can see it. **RMB** or **Esc** cancels targeting without walking or clearing earlier plans.
 
@@ -113,13 +111,13 @@ Attack deals physical damage reduced by armor. Magic is reduced by resistance. C
 
 Choose **Blueprint** alongside **Builder** in Journey deployment, including existing runs. In Endless, enable **Blueprint Builder** at creation. Timberwatch's flag battle is Rifleman-only. Both builders use the same plans, slots and gold. Paint plans anywhere. The builder walks into the same construction range as the standard builder. Personal robots can start all nearby, clear, funded sites together. Other builders cannot activate your plans. Choose a builder style before a wave. In Journey you can switch from Blueprint to a combat role during the wave, clearing unstarted plans.
 
-- **Buildings (E)** or the persistent Build button opens the full building grid. Even with no towers, ghosts or clipboard, choose a plan there to put its ghost on the cursor; unaffordable plans remain selectable because ghosts can wait for gold. Hover or focus a plan for its range and effect. The quickbar shows icon, cost and number keys **1–9**; click a quickbar slot or press its number to equip it. Choosing a type replaces the held hand without changing your layout history.
+- **Buildings (E)** or the persistent Buildings button opens the full building grid. Even with no towers, ghosts or clipboard, choose a plan there to put its ghost on the cursor; unaffordable plans remain selectable because ghosts can wait for gold. Hover or focus a plan for its range and effect. The quickbar shows icon, cost and number keys **1–9**; click a quickbar slot or press its number to equip it. Choosing a type replaces the held hand without changing your layout history.
 - **Q** holding anything clears the hand and unfinished gesture without erasing accepted work. Empty-handed **Q** picks the unlocked base type under the cursor from a tower or accepted ghost; a miss leaves the hand empty. **Esc** also cancels the hand in native mode.
 - With a single type held, **LMB** stamps one tile or drags to paint a continuous row. Crossed cells are interpolated and deduplicated, with a local preview and state symbols until release; the tool stays equipped. With a layout held, **LMB** stamps the whole pattern once per click and keeps holding it (dragging does not smear it). **RMB** removes your own pending ghost under the cursor. With an empty hand, right-click or tap a damaged allied structure to repair it from nearby.
 - **Ctrl+C**, drag a visible box and release to copy permanent player-built towers and accepted ghosts (including teammates' designs, ignoring terrain, fixed devices, objectives, creatures and hidden sites). The captured layout stores types and holes only and is held immediately. Empty boxes preserve history. **Ctrl+V** recalls the latest layout; **Shift+wheel** browses the last 20 distinct layouts for your seat in this run while consuming the wheel instead of zooming.
-- **R** / **Shift+R** rotate a layout clockwise/counterclockwise; **H** / **V** mirror horizontally/vertically. Transforms keep the same anchor cell under the cursor. **Ctrl+Z** cancels the remaining unstarted ghosts from your last stroke/stamp and reports how many had already started; **Ctrl+Shift+Z** redoes only the canceled cells as a fresh validated request. Undo never refunds towers that have already started. **W** or the Walk button equips a one-shot walk tool so **LMB** moves the Blueprint character; the portrait button or **F1** centers it.
+- **R** / **Shift+R** rotate a layout clockwise/counterclockwise; **H** / **V** mirror horizontally/vertically. Transforms keep the same anchor cell under the cursor. **Ctrl+Z** cancels the remaining unstarted ghosts from your last stroke/stamp and reports how many had already started; **Ctrl+Shift+Z** redoes only the canceled cells as a fresh validated request. Undo never refunds towers that have already started. Hold **WASD** to walk relative to the camera. You can keep a plan in hand and paint while moving. On touch, choose Walk and tap a destination. The portrait button or **F1** centers it.
 - A stamp is validated as one batch (up to 64 cells): conflicting, occupied, locked, illegal, out-of-bounds, exhausted-slot or path-closing layouts are rejected whole. Identical overlap with a standing tower or pending ghost of the same type is a no-op, even at another tower level, and never takes ownership. Accepted ghosts reserve their slots without spending; sites wait for their owner to arrive, enough gold and a clear tile. Removing a ghost cancels its automatic approach. Walk takes priority and pending work resumes on arrival. New ghost cells show distinct symbols as well as colors in the preview along with new/same/waiting/blocked counts, gold now/total and slot use.
-- Unavailable actions stay dimmed in their slots. Clipboard shortcuts still work while the flip buttons are showing. Blueprint keys are rebindable in the Menu. Later tools for cut, area removal, upgrades and named layouts are not yet implemented. Old saves and bots continue to use Worker.
+- The toolbar shows Paste after copying, transforms while holding a layout and Undo or Redo after placement or cancellation. Blueprint keys are rebindable in the Menu. Later tools for cut, area removal, upgrades and named layouts are not yet implemented. Old saves and bots continue to use Worker.
 
 ## Heroes
 

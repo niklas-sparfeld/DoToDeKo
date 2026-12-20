@@ -208,6 +208,17 @@ function acquireInReach(g, h) {
 function walk(g) {
   for (const h of g.party) {
     if (!h.active || h.respawn) continue
+    if (isBlueprintType(h.type) && h.blueprintMove) {
+      const input = h.blueprintMove
+      const speed = heroSpeed(h)
+      const { a, b } = h
+      slide(g, walkRoute(g), h, a + input.a * speed, b + input.b * speed)
+      h.i = h.to = fieldCell(h.a, h.b, g.width)
+      h.facing = Math.atan2(input.a, input.b)
+      h.moving = h.a !== a || h.b !== b
+      if (--input.ticks <= 0) delete h.blueprintMove
+      continue
+    }
     if (h.suspendTicks > 0) {
       h.suspendTicks--
       if (h.suspendTicks > 0) {

@@ -82,17 +82,3 @@ test('a touch tap supplies the indicator aim point without committing before key
   assert.equal(calls[0][0], 'cast')
   assert.equal(calls[0][2].a, 14)
 })
-
-test('Warden ASDF targets, stops, toggles stats and focuses the hero', t => {
-  const { app, calls, press, view } = controls(t, { hero: true })
-  press('a')
-  assert.equal(app.tool, 'attackMove')
-  press('s')
-  assert.equal(calls.at(-1)[0], 'stop')
-  press('d')
-  assert.equal(app.statsHeld, true)
-  press('d')
-  assert.equal(app.statsHeld, false)
-  press('f')
-  assert.deepEqual(view.focused, [app.g.hero.a, app.g.hero.b])
-})

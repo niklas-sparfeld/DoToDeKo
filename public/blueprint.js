@@ -195,7 +195,3 @@ export function stampCellsForHand(hand, pointedI, width, height = H) {
   if (hand.kind === 'layout') return patternCellsAt(hand.pattern, pointedI, width, height)
   return { cells: [], outOfBounds: false }
 }
-
-export function editingLayout(state) {
-  return state.hand?.kind === 'layout' && !state.walk && !state.copyBox
-}

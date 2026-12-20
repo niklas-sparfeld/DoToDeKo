@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { readCatalog } from './catalog.mjs'
-import { configure, partyHealthScale, rules } from './public/config.js'
+import { configure, heroSpeed, partyHealthScale, rules } from './public/config.js'
 import { fresh, act as rawAct, step, snapshotState, restoreState, buildingCap } from './public/game.js'
 import { evaluateBlueprint, plannedBuilds, clearBlueprintJobs } from './public/actions.js'
 import { act1TeamUsage } from './public/act1.js'
@@ -456,11 +456,11 @@ test('blueprint pointer controls stamp, paint, copy, paste, transform, undo and 
   click(160, { clientY: 20, button: 2 })
   assert.deepEqual(calls.at(-1), ['blueprint', null, { action: 'remove', i: 1 * 31 + 8, jobId: 12 }])
 
-  // Walk tool sends a move and clears itself; H never opens deployment/hold.
+  // Touch retains a one-shot Walk tool.
   app.blueprint.hand = null
-  press('w')
+  app.blueprintActions.walk()
   assert.equal(app.blueprint.walk, true)
-  click(300, { clientY: 200 })
+  click(300, { clientY: 200, pointerType: 'touch' })
   assert.equal(calls.at(-1)[0], 'move')
   assert.equal(app.blueprint.walk, false)
   press('h')
@@ -574,26 +574,61 @@ test('camera movement during copy preserves the tile anchor and matches touch an
   assert.equal(calls.length, 0)
 })
 
-test('Blueprint ASDF copies, flips a held layout, pastes, undoes and redoes', async t => {
-  const { app, calls, press, click, map, pointer } = controls(t, { blueprint: true })
+test('Blueprint WASD steers relative to the camera without clearing the hand or triggering clipboard actions', t => {
+  const { app, calls, press, release, view, window } = controls(t, { blueprint: true })
   press('1')
-  click(80, { clientY: 20 })
+  const hand = app.blueprint.hand
+  press('w')
+  assert.equal(app.blueprint.walk, false)
+  assert.equal(calls.at(-1)[0], 'blueprintMove')
+  assert.ok(calls.at(-1)[2].b < 0)
+  press('a')
+  assert.ok(calls.at(-1)[2].a < 0 && calls.at(-1)[2].b < 0)
+  release('w')
+  assert.equal(calls.at(-1)[2].b, 0)
+  release('a')
+  assert.deepEqual(calls.at(-1)[2], { a: 0, b: 0 })
+  view.ground = (x, y) => [y, -x]
+  press('s')
+  assert.deepEqual(calls.at(-1)[2], { a: 1, b: 0 })
   press('d')
-  await new Promise(resolve => setImmediate(resolve))
-  assert.equal(calls.at(-1)[2].action, 'cancel')
-  press('f')
-  assert.equal(calls.at(-1)[2].action, 'place')
-  press('q')
+  assert.deepEqual(calls.at(-1)[2], { a: 1, b: -1 })
+  assert.equal(app.blueprint.hand, hand)
+  assert.equal(app.blueprint.copyBox, false)
+  document.getElementById('softwareCursor').classList = { remove() {} }
+  window.onblur()
+  assert.deepEqual(calls.at(-1)[2], { a: 0, b: 0 })
   press('a')
-  assert.equal(app.blueprint.copyBox, true)
-  map.onpointerdown(pointer(80, { clientY: 20 }))
-  map.onpointerup(pointer(120, { clientY: 60 }))
-  const original = app.blueprint.hand.pattern
-  press('a')
-  assert.deepEqual(app.blueprint.hand.pattern, mirrorPattern(original, 'x'))
-  press('s')
-  assert.deepEqual(app.blueprint.hand.pattern, mirrorPattern(mirrorPattern(original, 'x'), 'y'))
-  press('q')
-  press('s')
-  assert.deepEqual(app.blueprint.hand.pattern, original)
+  press('e')
+  assert.deepEqual(calls.at(-1)[2], { a: 0, b: 0 })
+  assert.equal(app.menu, 'buildings')
+})
+
+test('personal movement is speed-limited, expires, and yields back to construction on release', () => {
+  const g = blueprintGame()
+  const h = g.party[0]
+  const move = (a, b) => act(g, { kind: 'blueprintMove', a, b })
+  assert.equal(move(NaN, 0), 'Invalid direction')
+  const { a, b } = h
+  assert.equal(move(-10, -10), undefined)
+  step(g)
+  assert.ok(Math.abs(Math.hypot(h.a - a, h.b - b) - heroSpeed(h)) < 1e-8)
+  const restored = fresh('journey')
+  assert.ok(restoreState(restored, snapshotState(g)))
+  assert.equal(restored.party[0].blueprintMove, undefined)
+  for (let i = 0; i < 8; i++) step(g)
+  assert.equal(h.blueprintMove, undefined)
+  assert.equal(h.moving, false)
+  assert.equal(act(g, { kind: 'blueprint', cells: cellsOf([ROW6[0]]) }), undefined)
+  move(1, 0)
+  step(g)
+  assert.equal(h.blueprintMove.a, 1)
+  move(0, 0)
+  assert.equal(h.blueprintMove, undefined)
+  assert.equal(g.blueprintJobs.length, 1)
+  for (let n = 0; n < 300 && g.blueprintJobs.length; n++) step(g)
+  assert.equal(g.towers.length, 1)
+  const worker = fresh('forest', 1, 6)
+  act(worker, { kind: 'deploy', type: -1 })
+  assert.equal(act(worker, { kind: 'blueprintMove', a: 1, b: 0 }), 'Blueprint builder required')
 })

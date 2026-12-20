@@ -24,7 +24,6 @@ import { respawnTicks, ticketStart } from './camp-map.js'
 import { createObjectiveHud } from './objective-hud.js'
 import { RIFLE_SKILLS } from './rifle-skills.js'
 import { SELECTION, noneSelection } from './selection.js'
-import { editingLayout } from './blueprint.js'
 import { BLUEPRINT, WORKER, builderName, isBlueprintType, isBuilderType } from './builders.js'
 
 const $ = (id) => document.getElementById(id)
@@ -775,7 +774,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       ? 'Copy · tap the opposite corner' : 'Copy · drag a box or tap two corners'
     const hand = app.blueprint?.hand
     if (!hand) return touchUi() ? 'Tap a quickbar tower or open Buildings' :
-      'Choose a tower or press ' + app.bindingLabel('blueprint', 'pick') + ' over one to copy its type'
+      ['up', 'left', 'down', 'right'].map(id => app.bindingLabel('blueprint', id)).join('') +
+      ' walk · ' + app.bindingLabel('blueprint', 'pick') + ' pick · Ctrl+' + app.bindingLabel('blueprint', 'copy') + ' copy'
     if (hand.kind === 'type') return (rules.towers[hand.type]?.name ?? 'Tower') + ' · click or drag to paint'
     return 'Layout · ' + (hand.pattern?.cells?.length ?? 0) + ' cells · click to stamp'
   }
@@ -856,10 +856,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       workerButton.title = labelText + ' (' + worker + ') · click to center'
     }
     setKey('idleWorker', 'builder', 'idleGrid', 'F', 'Find idle builder')
-    setKey('heroAttack', 'hero', 'attackMove', 'A', 'Attack-move')
-    setKey('heroStop', 'hero', 'stop', 'S', 'Stop')
-    setKey('heroStats', 'hero', 'toggleStats', 'D', 'Toggle detailed stats')
-    setKey('heroFocus', 'hero', 'focus', 'F', 'Focus hero')
     setKey('cmdStop', 'builder', 'stop', 'S', 'Stop')
     setKey('cmdRepair', 'builder', 'repair', 'A', 'Repair')
     setKey('queueModifier', 'builder', 'queueToggle', 'D', 'Toggle queue')
@@ -880,16 +876,27 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     }
     const players = $('players')
     if (players) players.title = 'O toggles stats · hold Tab as a hero'
-    setKey('blueprintBuildings', 'blueprint', 'menu', 'E', 'Open Buildings')
-    setKey('blueprintClear', 'blueprint', 'pick', 'Q', 'Clear hand')
-    setKey('blueprintWalk', 'blueprint', 'walk', 'W', 'Walk to a point')
-    setKey('blueprintCopy', 'blueprint', 'copyGrid', 'A', 'Copy layout')
-    setKey('blueprintPaste', 'blueprint', 'pasteGrid', 'S', 'Paste layout')
-    setKey('blueprintRotate', 'blueprint', 'rotate', 'R', 'Rotate layout, hold Shift to reverse')
-    setKey('blueprintFlipH', 'blueprint', 'copyGrid', 'A', 'Mirror horizontally')
-    setKey('blueprintFlipV', 'blueprint', 'pasteGrid', 'S', 'Mirror vertically')
-    setKey('blueprintUndo', 'blueprint', 'undoGrid', 'D', 'Undo unstarted ghosts')
-    setKey('blueprintRedo', 'blueprint', 'redoGrid', 'F', 'Redo canceled ghosts')
+    const blueprintLabel = (id, fallback) => label('blueprint', id, fallback)
+    const setBlueprintKey = (id, bindingId, fallback, text, prefix = '') => {
+      const button = $(id)
+      if (!button) return
+      const key = blueprintLabel(bindingId, fallback)
+      const badge = button.querySelector('kbd')
+      if (badge) badge.textContent = prefix + key
+      const title = text + ' (' + prefix + key + ')'
+      button.title = title
+      button.setAttribute('aria-label', title)
+    }
+    setBlueprintKey('blueprintBuildings', 'menu', 'E', 'Open the building menu')
+    setBlueprintKey('blueprintClear', 'pick', 'Q', 'Clear hand')
+    setBlueprintKey('blueprintCopy', 'copy', 'C', 'Copy a boxed layout', 'Ctrl+')
+    setBlueprintKey('blueprintPaste', 'paste', 'V', 'Recall the latest copied layout', 'Ctrl+')
+    setBlueprintKey('blueprintRotate', 'rotate', 'R', 'Rotate layout (Shift reverses)')
+    setBlueprintKey('blueprintFlipH', 'flipH', 'H', 'Mirror layout horizontally')
+    setBlueprintKey('blueprintFlipV', 'flipV', 'V', 'Mirror layout vertically')
+    setBlueprintKey('blueprintUndo', 'undo', 'Z', 'Cancel unstarted ghosts from the last placement', 'Ctrl+')
+    const redo = $('blueprintRedo')
+    if (redo) redo.title = 'Redo canceled ghosts (Ctrl+Shift+' + blueprintLabel('undo', 'Z') + ')'
   }
 
   function update() {
@@ -946,8 +953,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const idle = worker && !(g.hero.orders?.length || g.hero.destination || g.hero.target != null || g.hero.moving)
     if (idleButton) idleButton.disabled = !idle
     $('workerCommands').hidden = !workerSelected
-    $('heroCommands').hidden = !hero || ranger
-    $('heroAttack').disabled = $('heroStop').disabled = !online || ended() || !!g.hero.respawn
     $('blueprintCommands').hidden = !blueprint
     $('blueprintQuickbar').hidden = !blueprint
     if (!blueprint && ($('blueprintStatus'))) $('blueprintStatus').hidden = true
@@ -1010,7 +1015,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       button.setAttribute('aria-pressed', app.tool === 'build' && app.type === index)
     }
     for (const [id, active] of [
-      ['heroAttack', app.tool === 'attackMove'], ['heroStats', !!app.statsHeld],
+      ['cmdStop', false],
       ['cmdRepair', app.tool === 'repair'], ['queueModifier', !!app.queueModifier],
       ['blueprintWalk', !!app.blueprint?.walk], ['blueprintBuildings', app.menu === 'buildings'],
     ]) {
@@ -1021,16 +1026,16 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     }
     if (blueprint) {
       const { hand, walk, copyBox, history, undo, redo } = app.blueprint
-      const layout = editingLayout(app.blueprint)
-      $('blueprintClear').disabled = !(hand || walk || copyBox)
-      $('blueprintCopy').hidden = $('blueprintPaste').hidden = layout
-      $('blueprintCopy').disabled = copyBox || walk
-      $('blueprintPaste').disabled = !history.length || copyBox || walk
-      $('blueprintWalk').disabled = copyBox
-      $('blueprintRotate').disabled = !layout
-      $('blueprintFlipH').hidden = $('blueprintFlipV').hidden = !layout
-      $('blueprintUndo').disabled = !undo
-      $('blueprintRedo').disabled = !redo
+      const layout = hand?.kind === 'layout' && !walk && !copyBox
+      $('blueprintClear').hidden = !(hand || walk || copyBox)
+      $('blueprintCopy').hidden = copyBox || walk
+      $('blueprintPaste').hidden = !history.length || copyBox || walk
+      $('blueprintWalk').hidden = !touchUi() || copyBox
+      $('blueprintRotate').hidden = !layout
+      $('blueprintFlipH').hidden = !layout
+      $('blueprintFlipV').hidden = !layout
+      $('blueprintUndo').hidden = !undo
+      $('blueprintRedo').hidden = !redo
     }
     const h = g.hero
     const name = heroStats(h).name

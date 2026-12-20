@@ -181,7 +181,6 @@ function clearRunState() {
   $('buildingsMenu').hidden = true
   $('towers').hidden = true
   $('tools').hidden = true
-  $('heroCommands').hidden = true
   $('actions').hidden = true
   $('selection').hidden = true
   $('journalButton').hidden = true

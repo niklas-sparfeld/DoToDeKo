@@ -393,6 +393,7 @@ export function act(
   if (kind === 'pause') {
     if (g.phase === 'lost') return 'Round over'
     g.paused = typeof paused === 'boolean' ? paused : !g.paused
+    if (g.paused) for (const p of g.party) delete p.blueprintMove
     return
   }
   if (g.gates && kind === 'returnCamp' && (g.depth !== 5 || g.outing)) {
@@ -496,6 +497,20 @@ export function act(
     return
   }
   if (h.respawn) return 'Deploy first'
+  if (kind === 'blueprintMove') {
+    if (!isBlueprintType(h.type)) return 'Blueprint builder required'
+    const length = Math.hypot(a, b)
+    if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(length)) return 'Invalid direction'
+    if (g.paused || !length) {
+      if (h.blueprintMove) halt(h)
+      delete h.blueprintMove
+      return
+    }
+    // Held input expires after 400 ms even if the release never arrives.
+    replaceOrders(h)
+    h.blueprintMove = { a: a / length, b: b / length, ticks: 8 }
+    return
+  }
   if (kind === 'blueprint') {
     if (g.blueprint !== true || (g.mode !== 'endless' && g.mode !== 'journey')) return 'Blueprint builder unavailable'
     if (!isBlueprintType(h.type)) return 'Blueprint builder required'

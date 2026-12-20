@@ -159,7 +159,7 @@ dialog { max-height: min(92dvh, calc(var(--app-height, 100dvh) - 12px)); }
   button, select, input { touch-action: manipulation; }
   input, select, textarea { font-size: 16px !important; }
   #fullscreen, #confineCursor { display: none !important; }
-  :is(#workerBar, #workerCommands, #heroCommands, #blueprintCommands, #tools, #towers, #actions, #itemActions, #weaponHud, #role, #ping, #chatOpen) kbd {
+  :is(#workerBar, #workerCommands, #tools, #towers, #actions, #itemActions, #weaponHud, #role, #ping, #chatOpen) kbd {
     display: none;
   }
   #role {

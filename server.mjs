@@ -861,6 +861,8 @@ const route = async (req, res) => {
       if (connections.get(token) !== session) return
       connections.delete(token)
       run.sessions.delete(session)
+      const player = run.game.party.find(p => p.player === seat)
+      if (player) delete player.blueprintMove
       cancelSwaps(run, seat)
       if (runs.get(run.id) !== run) return
       if (!run.sessions.size) {
@@ -941,7 +943,7 @@ const route = async (req, res) => {
       if (['deploy', 'redeploy', 'reset', 'mode'].includes(kind)) cancelSwaps(run, session.seat)
       if (management || ['deploy', 'discover', 'reset'].includes(kind)) assignRoles(run)
       if (reloading) for (const client of run.sessions) sendCatalog(client.res)
-      if (kind === 'campInput') return reply(204, '')
+      if (kind === 'campInput' || kind === 'blueprintMove') return reply(204, '')
       const player = run.names.get(session.seat)
       if (player) run.lastPlayedBy = player
       run.lastPlayedAt = Date.now()

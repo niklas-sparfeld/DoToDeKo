@@ -32,7 +32,7 @@ import { basicStatPages, nextBasicStatPage, normalizeBasicStatPage } from './her
 import { hasKeyboardFocus, isEditableTarget } from './keyboard.js'
 import { WORKER, isBlueprintType, isBuilderType } from './builders.js'
 import {
-  MAX_BLUEPRINT_CELLS, editingLayout, addPatternHistory, createBlueprintLocalState, cyclePatternHistory,
+  MAX_BLUEPRINT_CELLS, addPatternHistory, createBlueprintLocalState, cyclePatternHistory,
   mirrorPattern, patternCellsAt, patternFromCells, resetBlueprintLocal, rotatePattern,
 } from './blueprint.js'
 import { blueprintCellsFor, blueprintCopyBox, extendStroke } from './blueprint-ui.js'
@@ -362,10 +362,31 @@ export function createInput(app, api) {
     app.marquee = null
   }
 
+  // Send changes immediately and refresh held directions. The server expires
+  // stale input if a tab disconnects before it can send a release.
+  const walkKeys = new Map()
+  let walkRefresh = 0
+  function sendBlueprintWalk() {
+    if (!blueprintActive() || !app.online || app.g.hero.respawn) return
+    const held = new Set(walkKeys.values())
+    const dx = Number(held.has('right')) - Number(held.has('left'))
+    const dy = Number(held.has('down')) - Number(held.has('up'))
+    const [u, v] = view.ground(view.a, view.b)
+    const [x, y] = view.ground(view.a + dx, view.b + dy)
+    send('blueprintMove', null, { a: x - u, b: y - v })
+    walkRefresh = performance.now() + 120
+  }
+  function releaseBlueprintWalk() {
+    if (!walkKeys.size) return
+    walkKeys.clear()
+    sendBlueprintWalk()
+  }
+
   function toggleBlueprintMenu() {
     if (!blueprintActive() || ended()) return
     if (app.menu === 'buildings') return closeBlueprintMenu()
     cancelBlueprintDrag()
+    releaseBlueprintWalk()
     app.blueprint.previousHand = app.blueprint.hand
     app.blueprint.copyBox = false
     app.blueprint.walk = false
@@ -886,7 +907,19 @@ export function createInput(app, api) {
       }
       return
     }
-    if (!hero && matchesBinding(bcode, bindings.builder.queue)) app.keys.add('queue')
+    if (blueprintActive() && !e.ctrlKey && !e.altKey && !e.metaKey && app.menu !== 'buildings') {
+      const direction = ['up', 'left', 'down', 'right'].find(id => matchesBinding(bcode, bindings.blueprint[id]))
+      if (direction) {
+        e.preventDefault()
+        if (!e.repeat && !g.hero.respawn && !g.paused) {
+          walkKeys.set(bcode, direction)
+          app.blueprint.walk = false
+          sendBlueprintWalk()
+        }
+        return
+      }
+    }
+    if (!hero && !blueprintActive() && matchesBinding(bcode, bindings.builder.queue)) app.keys.add('queue')
     const raw = e.key.toLowerCase()
     const code = /^Key([A-Z])$/.exec(e.code)?.[1]?.toLowerCase()
     if (e.altKey && !e.ctrlKey && !e.metaKey && (code === 'f' || raw === 'f' || raw === 'ƒ')) {
@@ -1010,18 +1043,6 @@ export function createInput(app, api) {
           return
         }
         if (!e.shiftKey) {
-          const gridAction = ['copyGrid', 'pasteGrid', 'undoGrid', 'redoGrid'].find(id =>
-            matchesBinding(bcode, bindings.blueprint[id]))
-          if (gridAction) {
-            e.preventDefault()
-            if (e.repeat) return
-            if (gridAction === 'undoGrid') return undoBlueprint()
-            if (gridAction === 'redoGrid') return redoBlueprint()
-            if (state.copyBox || state.walk) return
-            const copy = gridAction === 'copyGrid'
-            if (editingLayout(state)) return mirrorBlueprintHand(copy ? 'x' : 'y')
-            return copy ? startBlueprintCopy() : pasteBlueprintLatest()
-          }
           if (matchesBinding(bcode, bindings.blueprint.menu)) {
             e.preventDefault()
             if (!e.repeat) toggleBlueprintMenu()
@@ -1036,11 +1057,6 @@ export function createInput(app, api) {
           if (matchesBinding(bcode, bindings.blueprint.pick)) {
             e.preventDefault()
             if (!e.repeat) pickOrClearBlueprint()
-            return
-          }
-          if (matchesBinding(bcode, bindings.blueprint.walk)) {
-            e.preventDefault()
-            if (!e.repeat) toggleBlueprintWalk()
             return
           }
           if (matchesBinding(bcode, bindings.blueprint.flipH)) {
@@ -1155,16 +1171,6 @@ export function createInput(app, api) {
         if (!e.repeat) setPending('attackOnly')
         return
       }
-      if (matchesBinding(bcode, bindings.hero.toggleStats)) {
-        e.preventDefault()
-        if (!e.repeat) toggleHeroStats()
-        return
-      }
-      if (matchesBinding(bcode, bindings.hero.focus)) {
-        e.preventDefault()
-        if (!e.repeat) focusOwnHero()
-        return
-      }
       if (matchesBinding(bcode, bindings.hero.stats)) {
         e.preventDefault()
         if (!e.repeat && !app.statsHeld) {
@@ -1247,6 +1253,7 @@ export function createInput(app, api) {
   }
   document.onkeyup = (e) => {
     const bcode = eventKeyCode(e)
+    if (walkKeys.delete(bcode)) sendBlueprintWalk()
     if (app.hero) {
       if (matchesBinding(bcode, bindings.hero.center)) app.keys.delete('center')
       const allySlot = [0, 1, 2, 3].findIndex(index =>
@@ -2551,6 +2558,7 @@ export function createInput(app, api) {
     }
   }
   function clearTransient(reason = 'blur') {
+    releaseBlueprintWalk()
     const hadStats = app.statsHeld
     const hadBlueprint = !!(app.blueprint && (app.blueprint.preview || app.blueprint.copyBox ||
       app.blueprint.walk || app.menu === 'buildings'))
@@ -2845,14 +2853,6 @@ export function createInput(app, api) {
     update()
   }
   $('queueModifier')?.addEventListener('click', toggleQueue)
-  function toggleHeroStats() {
-    app.statsHeld = !app.statsHeld
-    update()
-  }
-  $('heroAttack')?.addEventListener('click', () => setPending('attackMove'))
-  $('heroStop')?.addEventListener('click', heroStop)
-  $('heroStats')?.addEventListener('click', toggleHeroStats)
-  $('heroFocus')?.addEventListener('click', focusOwnHero)
   viewLock?.addEventListener('click', () => toggleFollowLock())
   $('viewCenter')?.addEventListener('click', () => {
     if (app.hero) focusOwnHero()
@@ -2887,6 +2887,11 @@ export function createInput(app, api) {
   }
   function frameCamera(dtMs, options = {}) {
     trackRecentAlerts()
+    if (walkKeys.size) {
+      if (options.blocked || !blueprintActive() || !app.online || app.g.hero.respawn || app.g.paused)
+        releaseBlueprintWalk()
+      else if (performance.now() >= walkRefresh) sendBlueprintWalk()
+    }
     const edge = c.inside && c.fresh && !options.blocked ? edgeIntent(c.x, c.y, c.rect) : { x: 0, y: 0 }
     const intent = resolveCamera({
       blocked: !!options.blocked,

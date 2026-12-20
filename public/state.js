@@ -318,6 +318,7 @@ function sanitizeCatalogState(g) {
   if (Array.isArray(g.party)) {
     g.party = g.party.filter(p => {
       if (!isRecord(p)) return false
+      delete p.blueprintMove
       if (p.type === 'ranger') return !!g.camp || !!g.light && characterAvailable(g, p.type)
       if (p.type === WORKER) return characterAvailable(g, WORKER)
       if (p.type === BLUEPRINT) return g.blueprint === true && characterAvailable(g, BLUEPRINT)
