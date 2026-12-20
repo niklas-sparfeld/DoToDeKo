@@ -91,7 +91,10 @@ test('empty map loses and can restart', () => {
   assert.equal(g.phase, 'lost')
   const seed = g.seed
   act(g, { kind: 'reset' })
-  assert.deepEqual(g, { ...fresh('journey', 1, seed), discovered: 1 })
+  assert.deepEqual({ ...g, party: [] }, { ...fresh('journey', 1, seed), discovered: 1 })
+  assert.equal(g.party.length, 1)
+  assert.equal(g.party[0].type, -1)
+  assert.equal(g.party[0].i, END - 2)
 })
 test('a lone builder cannot clear the opener with the eight-tower starting budget', () => {
   const g = deployed(-1, 8, 6)

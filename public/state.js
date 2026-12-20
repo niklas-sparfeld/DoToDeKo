@@ -1,19 +1,19 @@
-import { rules, waves, heroStats, saveHeroProgress, normalizeHeroProgress, meetHeroes, lockWorldScaling, buffTotal, normalizeInventory } from './config.js'
+import { rules, waves, heroStats, saveHeroProgress, loadHeroProgress, normalizeHeroProgress, meetHeroes, lockWorldScaling, buffTotal, normalizeInventory } from './config.js'
 import { validGroundItems, normalizeGroundItems, remapGroundItems, spawnGroundItem } from './inventory.js'
 import { emptyExploration, ensureExploration, validExploration, normalizeExploration } from './explore.js'
 import { newCamp, releaseRanger, retreatRanger } from './camp.js'
 import { ticketStart, bleedTicks } from './camp-map.js'
-import { normalizeRangerSkills, clearPlayerRangerSkills } from './rifle-skills.js'
+import { normalizeRangerSkills, clearPlayerRangerSkills, resetRangerKit } from './rifle-skills.js'
 import { setupLight, startLight, syncYardRoute } from './light.js'
 import { setupLane, syncLaneScaling } from './lane.js'
 import { W, H, x, y, randomSeed, areaAt, sectorStart, sectorEnd, localTile, sectorOf, lanePath, fieldCell } from './world.js'
 import { refreshRaiderRoute, walkRoute, closestGround } from './pathing.js'
 import { pointOpen } from './navigation.js'
-import { halt, clearOrders, clearStatus, clearBuffs, retreatHero, station } from './units.js'
+import { halt, clearOrders, clearStatus, clearBuffs, retreatHero, station, revive } from './units.js'
 import { worldNumber, normalizePlayerStats } from './stats.js'
 import { validPing } from './ping.js'
 import { ensureNotices, pushNotice } from './notices.js'
-import { characterAvailable, heroesAvailable } from './expedition.js'
+import { characterAvailable, heroesAvailable, isHeroChoice } from './expedition.js'
 import { isAct1, act1SlotsFor, act1LocalTowers } from './act1.js'
 import { usesBuildingShares, buildingShareCap, buildingSlotUsage } from './building-slots.js'
 import { BLUEPRINT, WORKER, isBuilderType } from './builders.js'
@@ -107,7 +107,8 @@ export function resolveMode(mode, area, world) {
   return null
 }
 // Journey checkpoints live outside the serialized state. Each area reveal saves
-// one, and a lost run restores it for the players still connected.
+// one; a loss restores its world, then respawns present seats at that world's
+// keep as the characters they had when defeated.
 export const checkpoints = new WeakMap()
 
 export function install(g, state) {
@@ -1239,6 +1240,67 @@ export function beginWave(g) {
   g.phase = 'play'
 }
 
+// Retry restores the world saved at its reveal, but each present player returns
+// as the character they had when it was lost, alive at that world's keep.
+function respawnLostParty(restored, lostParty) {
+  const saved = new Map(restored.party.map(h => [h.player, h]))
+  const party = []
+  for (const member of lostParty) {
+    if (!Number.isInteger(member?.player) || member.player <= 0) continue
+    let h = saved.get(member.player)
+    const savedType = h?.type
+    const type = characterAvailable(restored, member.type)
+      ? member.type
+      : savedType != null && characterAvailable(restored, savedType)
+        ? savedType
+        : WORKER
+    if (!h) {
+      h = {
+        player: member.player, active: true, respawn: -1, cool: [0, 0, 0, 0], ready: 0,
+        level: 1, xp: 0, points: 1, learned: {},
+      }
+    }
+    if (h.type !== type) {
+      const previousType = h.type
+      h.type = type
+      if (previousType === 'ranger') clearPlayerRangerSkills(restored, member.player)
+      if (type === 'ranger') {
+        delete h.inventory
+        delete h.itemCool
+        Object.assign(h, {
+          team: 0, slot: member.player, z: 0, vz: 0, yaw: -Math.PI / 2, pitch: 0,
+          input: null, cooldown: 0,
+        })
+        resetRangerKit(h)
+      } else {
+        delete h.z
+        delete h.team
+        delete h.input
+        if (isHeroChoice(type)) loadHeroProgress(restored, h)
+        else {
+          delete h.inventory
+          delete h.itemCool
+        }
+      }
+    }
+    h.active = true
+    h.respawn = -1
+    h.cool = [0, 0, 0, 0]
+    if (Array.isArray(h.itemCool)) h.itemCool.fill(0)
+    h.ready = restored.tick
+    clearOrders(h)
+    clearStatus(h)
+    clearBuffs(h)
+    party.push(h)
+  }
+  restored.party = party
+  for (const h of party) {
+    h.respawn = 0
+    revive(restored, h)
+    if (Array.isArray(h.itemCool)) h.itemCool.fill(0)
+  }
+}
+
 export function restoreCheckpoint(g) {
   const saved = checkpoints.get(g)
   if (!saved) {
@@ -1257,6 +1319,7 @@ export function restoreCheckpoint(g) {
     return
   }
   const present = new Set(g.party.map(p => p.player))
+  const lostParty = g.party.map(p => ({ player: p.player, type: p.type }))
   const savedCamp = isGreatwood(g) ? g.savedCamp : null
   const restored = structuredClone(saved)
   if (isGreatwood(g)) {
@@ -1283,6 +1346,8 @@ export function restoreCheckpoint(g) {
     restored.greatwood.rings = restored.greatwood.rings ?? newGreatwoodState(restored).rings
     refreshRaiderRoute(restored)
     updateGreatwoodVision(restored)
+  } else if (!restored.camp) {
+    respawnLostParty(restored, lostParty)
   }
   install(g, restored)
   if (isGreatwood(g)) checkpoints.set(g, structuredClone(saved))

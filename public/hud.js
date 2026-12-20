@@ -826,8 +826,11 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     $('restart').disabled = !online
     const retry = ended() && g.mode === 'journey'
     $('restart').firstChild.textContent = retry ? 'Retry from last reveal' : 'Restart run'
+    const place = areaName(g) ?? areas[g.area] ?? 'Mosswood Pass'
     $('restart').querySelector('small').textContent = retry
-      ? 'Return to ' + (areaName(g) ?? areas[g.area] ?? 'Mosswood Pass') + ' with its saved progress.'
+      ? isGreatwood(g)
+        ? 'Restore the start of this wave with its discovery.'
+        : 'Respawn at the keep of ' + place + ' as your current character with its saved progress.'
       : 'Start this run over for everyone.'
     $('newRun').disabled = !online
     const pause = $('pauseGame')

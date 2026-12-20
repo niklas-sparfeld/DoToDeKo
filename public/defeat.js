@@ -33,7 +33,7 @@ export function createDefeat(app, { send, openMenu }) {
     hint = greatwood
       ? 'Retry restores the start of this wave with its discovery.'
       : journey
-      ? 'Return to ' + place + ' with the progress saved at its reveal.'
+      ? 'Respawn at the keep of ' + place + ' as your current character. Progress returns to its reveal.'
       : 'Start a fresh run in ' + modeNames[g.mode] + (g.mode === 'endless' ? ' · ' + place : '') + '.'
     syncOnline()
   }
