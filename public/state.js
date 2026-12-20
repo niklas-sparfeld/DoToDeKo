@@ -16,6 +16,7 @@ import { ensureNotices, pushNotice } from './notices.js'
 import { characterAvailable, heroesAvailable } from './expedition.js'
 import { isAct1, act1SlotsFor, act1LocalTowers } from './act1.js'
 import { BLUEPRINT, WORKER, isBuilderType } from './builders.js'
+import { cancelTowerMove } from './relocate.js'
 
 export const modes = ['journey', 'endless', 'camp']
 export const endlessAreas = ['ravine', 'forest', 'ruins']
@@ -123,6 +124,8 @@ function validTower(t, tiles) {
   if (t.hp !== undefined && !(Number.isFinite(t.hp) && t.hp >= 0)) return false
   if (t.max !== undefined && !(Number.isFinite(t.max) && t.max > 0)) return false
   if (t.id !== undefined && (!Number.isInteger(t.id) || t.id <= 0)) return false
+  if (t.robot !== undefined && typeof t.robot !== 'boolean') return false
+  if (t.focusId !== undefined && !Number.isInteger(t.focusId)) return false
   return true
 }
 
@@ -269,6 +272,14 @@ function storedGame(state) {
       (!Number.isInteger(state.blueprintBatchSerial) || state.blueprintBatchSerial < 0)) return false
   if (state.blueprintRequests !== undefined &&
       (!Array.isArray(state.blueprintRequests) || !state.blueprintRequests.every(v => typeof v === 'string'))) return false
+  if (state.combatMoveUsed !== undefined && typeof state.combatMoveUsed !== 'boolean') return false
+  if (state.towerMove !== undefined && state.towerMove !== null) {
+    const m = state.towerMove
+    if (!isRecord(m) || !Number.isInteger(m.id) || m.id <= 0 ||
+        !Number.isInteger(m.player) || m.player <= 0 ||
+        !isTile(m.from, tiles) || !isTile(m.to, tiles) ||
+        !['approach', 'carry'].includes(m.stage)) return false
+  }
   if (state.blueprintJobs !== undefined && (!Array.isArray(state.blueprintJobs) ||
       !state.blueprintJobs.every(job => isRecord(job) &&
         Number.isInteger(job.id) && job.id > 0 &&
@@ -310,6 +321,7 @@ function sanitizeCatalogState(g) {
       if (!(Number.isFinite(t.max) && t.max > 0)) t.max = rules.wave.towerHealth
       if (!(Number.isFinite(t.hp) && t.hp >= 0)) t.hp = t.max
       if (t.hp > t.max) t.hp = t.max
+      if (t.robot !== undefined && typeof t.robot !== 'boolean') delete t.robot
       towers.push(t)
     }
     g.towers = towers
@@ -455,6 +467,20 @@ function migrateLegacyLoot(g) {
   }
 }
 
+function normalizeMoveState(g) {
+  g.combatMoveUsed = g.combatMoveUsed === true
+  if (!g.towerMove) {
+    g.towerMove = null
+    return
+  }
+  const move = g.towerMove
+  const tower = g.towers?.find(t => t.id === move.id)
+  const owner = g.party?.find(p => p.player === move.player && p.type === WORKER)
+  const hasOrder = owner?.orders?.some(o => o.kind === 'relocate' && o.id === move.id)
+  if (!tower || tower.i !== move.from || !owner || !hasOrder) g.towerMove = null
+  else move.stage = move.stage === 'carry' ? 'carry' : 'approach'
+}
+
 function restoreWorld(saved) {
   const world = structuredClone(saved)
   const resolved = resolveMode(world.mode, world.area, world.world)
@@ -522,6 +548,7 @@ function restoreWorld(saved) {
   migrateLegacyRelics(world)
   sanitizeCatalogState(world)
   normalizeBlueprintState(world)
+  normalizeMoveState(world)
   normalizeExploration(world)
   normalizeHeroProgress(world)
   normalizeGroundItems(world)
@@ -629,6 +656,8 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
     blueprintSerial: 0,
     blueprintBatchSerial: 0,
     blueprintRequests: [],
+    towerMove: null,
+    combatMoveUsed: false,
   }
   if (mode === 'journey') {
     g.firstCamp = 5
@@ -695,6 +724,9 @@ function initializeAct1(g, { notice = false } = {}) {
 export function closeAct1Economy(g) {
   if (!isAct1(g)) return
   g.gold = 0
+  cancelTowerMove(g)
+  g.towerMove = null
+  g.combatMoveUsed = false
   for (const h of g.party ?? []) clearOrders(h)
   g.blueprintJobs = []
   for (const t of g.towers ?? []) if (t.building) t.building = 0
@@ -728,6 +760,7 @@ function remapTiles(g, oldWidth, newWidth) {
     for (const o of h.orders ?? []) {
       if (o.i != null) o.i = map(o.i)
       if (o.goal != null) o.goal = map(o.goal)
+      if (Number.isInteger(o.to)) o.to = map(o.to)
       if (Number.isFinite(o.a)) o.a += shiftX
     }
   }
@@ -743,11 +776,18 @@ function remapTiles(g, oldWidth, newWidth) {
     shift(s.point)
   }
   for (const job of g.blueprintJobs ?? []) job.i = map(job.i)
+  if (g.towerMove) {
+    g.towerMove.from = map(g.towerMove.from)
+    g.towerMove.to = map(g.towerMove.to)
+  }
   for (const p of g.pings ?? []) p.a += shiftX
   remapGroundItems(g, shiftX)
 }
 
 export function onward(g) {
+  cancelTowerMove(g)
+  g.towerMove = null
+  g.combatMoveUsed = false
   if (g.mode !== 'journey') {
     const world = worldDefFor(g)?.id
     const blueprint = g.blueprint === true
@@ -782,6 +822,7 @@ export function onward(g) {
   g.units = []
   g.shots = []
   g.blueprintJobs = []
+  for (const t of g.towers ?? []) delete t.focusId
   g.allies = g.allies.filter(u => u.structure)
   for (const u of g.allies) clearStatus(u)
   g.reviveAt = 0
@@ -814,6 +855,7 @@ export function onward(g) {
 
 export function beginWave(g) {
   lockWorldScaling(g)
+  g.combatMoveUsed = false
   if (g.area === 'ruins') syncLaneScaling(g)
   g.countdown = 0
   if (g.light) {
@@ -840,6 +882,7 @@ export function restoreCheckpoint(g) {
   clearLegacyBuilds(restored)
   migrateLegacyRelics(restored)
   sanitizeCatalogState(restored)
+  normalizeMoveState(restored)
   normalizeExploration(restored)
   normalizeHeroProgress(restored)
   normalizeGroundItems(restored)
@@ -856,10 +899,12 @@ export function retreat(g, player) {
   if (g.camp) return retreatRanger(g, player)
   const h = g.party.find(p => p.player === player)
   if (!h) return false
+  cancelTowerMove(g, player)
   retreatHero(g, h)
   return true
 }
 export function depart(g, player) {
+  cancelTowerMove(g, player)
   if (g.camp) releaseRanger(g, player)
   else if (g.party.find(p => p.player === player)?.type === 'ranger') clearPlayerRangerSkills(g, player)
   for (const h of g.party) if (h.player === player) saveHeroProgress(g, h)

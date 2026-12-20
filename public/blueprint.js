@@ -18,6 +18,9 @@ export function createBlueprintLocalState() {
     requestSerial: 0,
     undo: null,
     redo: null,
+    planner: null,
+    plannerStart: null,
+    plannerConfirm: null,
   }
 }
 

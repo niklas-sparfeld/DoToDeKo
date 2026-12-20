@@ -5,6 +5,7 @@ import { isBlueprintType } from './builders.js'
 import { patternCellsAt, interpolateLine, MAX_BLUEPRINT_CELLS } from './blueprint.js'
 import { isHidden } from './explore.js'
 import { evaluateBlueprint, plannedBuilds } from './actions.js'
+import { ghostRemovalSelection, plannerTowersInBox, quoteUpgrade, quoteSale, MAX_GHOST_CANCEL } from './planners.js'
 
 // Only the two corner hits depend on the camera. Include both boundary tiles.
 export function blueprintCopyBox(g, start, end) {
@@ -58,11 +59,49 @@ export function blueprintCellsFor(g, state, hoverI) {
   return null
 }
 
+export function engineerPlannerPreview(g, state, startI, endI, hoverI = endI) {
+  const kind = state?.planner
+  if (!g || !kind) return null
+  let start = Number.isInteger(startI) ? startI : state?.plannerStart
+  let end = Number.isInteger(endI) ? endI : hoverI
+  if (!Number.isInteger(start)) start = hoverI
+  if (!Number.isInteger(end)) end = hoverI
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < 0 ||
+      start >= g.width * H || end >= g.width * H) return null
+  if (endI == null && state?.drag?.kind === 'blueprint-planner') {
+    start = state.drag.startI
+    end = state.drag.endI ?? state.drag.startI
+  }
+  if (kind === 'removeGhosts') {
+    const picked = ghostRemovalSelection(g, g.hero?.player ?? state?.player, start, end)
+    const error = picked.count > MAX_GHOST_CANCEL
+      ? 'Choose at most ' + MAX_GHOST_CANCEL + ' ghosts to remove' : ''
+    return {
+      kind: 'planner', planner: kind, start, end, error,
+      ids: picked.ids, jobs: picked.jobs, cells: picked.cells, count: picked.count,
+    }
+  }
+  const towers = plannerTowersInBox(g, kind, start, end)
+  const quote = kind === 'upgrade' ? quoteUpgrade(g, towers) : quoteSale(g, towers)
+  return {
+    kind: 'planner', planner: kind, start, end, error: '',
+    ...quote,
+    cells: towers.map(t => ({ i: t.i, type: t.type, towerId: t.id })),
+  }
+}
+
 export function blueprintPreviewFor(g, state, hoverI) {
   if (!isBlueprintType(g?.hero?.type)) return null
   if (state?.copyBox) {
     const box = blueprintCopyBox(g, state.drag?.startI ?? state.copyStart, hoverI)
     return box ? { copy: box } : null
+  }
+  if (state?.planner) {
+    if (state.plannerConfirm) return { ...state.plannerConfirm, kind: 'planner', confirm: true }
+    const drag = state.drag?.kind === 'blueprint-planner' ? state.drag : null
+    const start = drag ? drag.startI : state.plannerStart
+    const end = drag ? (drag.endI ?? drag.startI) : (state.plannerStart != null ? hoverI : hoverI)
+    return engineerPlannerPreview(g, state, start, end, hoverI)
   }
   if (!state?.hand || state.walk) return null
   const built = blueprintCellsFor(g, state, hoverI)

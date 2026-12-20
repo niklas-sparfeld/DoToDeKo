@@ -1,5 +1,6 @@
 import { aimPoint, endpoints, lineRay, lineContact, circleRay, blastOrigin, exposed } from './attack-ray.js'
 import { pointOpen, sweep, overlapsSite, reachablePoint } from './navigation.js'
+import { isHidden } from './explore.js'
 import {
   rules, heroStats, skill, skillDef, skillRank, skillRankLevel, skillId, item, refund,
   loadHeroProgress, saveHeroProgress, meetHeroes, itemKind, emptyCooldowns, INVENTORY_SIZE,
@@ -17,7 +18,9 @@ import {
   W, H, x, y, cell, worldCell, fieldCell, fieldTile, position, sectorStart, sectorEnd, specialAt, buildableAt, laneAt, sectorOf,
 } from './world.js'
 import { isAct1, act1Battlefield, act1TowerActive, act1TeamUsage, act1HasSlot } from './act1.js'
-import { isBlueprintType, isBuilderType } from './builders.js'
+import { WORKER, isBlueprintType, isBuilderType, engineerRobotLimit } from './builders.js'
+import { eligibleUpgradeTower, eligibleSaleTower, towerEntry } from './planners.js'
+import { moveDestination, towerMoving, cancelTowerMove, combatMoveAvailable, cancelRushForTower } from './relocate.js'
 import { MAX_BLUEPRINT_CELLS } from './blueprint.js'
 import { routeFor, refreshRaiderRoute, walkRoute, closestGround, displaceMarcher, stepLength } from './pathing.js'
 import { halt, clearOrders, replaceOrders, revive, station } from './units.js'
@@ -27,6 +30,16 @@ import {
   onward, resolveMode, checkpoints, install, saveCheckpoint, restoreCheckpoint, fresh, buildingCap, buildTime,
   builtBuilds, beginWave,
 } from './state.js'
+
+export function busyEngineerRobots(g, player) {
+  return (g.towers ?? []).filter(t => t && t.robot === true && t.owner === player && t.building > 0).length
+}
+
+export function engineerRobotUsage(g, player) {
+  const total = engineerRobotLimit(g)
+  const busy = busyEngineerRobots(g, player)
+  return { busy, total, free: Math.max(0, total - busy) }
+}
 
 export function clearBlueprintJobs(g, player = null) {
   if (!Array.isArray(g.blueprintJobs)) return
@@ -67,6 +80,7 @@ function deploy(g, player, type) {
   }
   if (type !== 'ranger' && wasRanger) clearPlayerRangerSkills(g, player)
   clearOrders(h)
+  cancelTowerMove(g, player)
   clearBlueprintJobs(g, player)
   h.type = type
   if (type === 'ranger') {
@@ -154,7 +168,7 @@ export function preview(g, i, type = 0, builder, ignoreOrder) {
   if (!Number.isInteger(type) || !rules.towers[type]) return 'Unknown tower'
   if (type >= towerLimit(g)) return 'Copy the building plans first'
   const plans = plannedBuilds(g, ignoreOrder)
-  if (g.towers.some((t) => t.i === i) || plans.some((o) => o.i === i))
+  if (g.towers.some((t) => t.i === i) || plans.some((o) => o.i === i) || moveDestination(g) === i)
     return 'Occupied tile'
   if (g.gold < rules.towers[type].levels[0].cost) return 'Need more gold'
   const crossing = crossingError(g, i)
@@ -191,7 +205,7 @@ export function planPreview(g, i, type = 0, builder) {
   }
   if (!Number.isInteger(type) || !rules.towers[type]) return 'Unknown tower'
   if (type >= towerLimit(g)) return 'Copy the building plans first'
-  if (g.towers.some((t) => t.i === i) || plans.some((o) => o.i === i))
+  if (g.towers.some((t) => t.i === i) || plans.some((o) => o.i === i) || moveDestination(g) === i)
     return 'Occupied tile'
   const reserved = new Set([...plans.map((o) => o.i), i])
   const towers = [...g.towers, ...plans.map((o) => ({ i: o.i, type: o.type })), { i, type }]
@@ -266,6 +280,7 @@ export function evaluateBlueprint(g, h, rawCells) {
       if (plan.type === type) { cell.state = 'same'; continue }
       return blueprintError(result, 'Occupied tile', cell)
     }
+    if (moveDestination(g) === i) return blueprintError(result, 'Occupied tile', cell)
     result.newCells.push(cell)
   }
   result.slots = result.newCells.length
@@ -315,13 +330,24 @@ export function evaluateBlueprint(g, h, rawCells) {
     }
   }
   result.distant = result.newCells.filter(cell => !inBuildRange(g, h, cell.i)).length
+  const usage = engineerRobotUsage(g, h.player)
+  result.robots = usage
   let budget = g.gold
+  let freeRobots = usage.free
+  const fresh = new Set(result.newCells)
   for (const cell of [...(g.blueprintJobs ?? []), ...result.newCells].sort(blueprintOrder)) {
     const price = rules.towers[cell.type].levels[0].cost
-    if (budget >= price && !crossingError(g, cell.i)) budget -= price
-    else if (cell.state === 'new') cell.state = 'waiting'
+    if (budget >= price && !crossingError(g, cell.i)) {
+      budget -= price
+      if (cell.player === h.player || fresh.has(cell)) {
+        if (freeRobots > 0) freeRobots--
+        else if (fresh.has(cell)) cell.state = 'robot'
+      }
+    } else if (fresh.has(cell)) cell.state = 'waiting'
   }
-  result.waiting = result.newCells.some(cell => cell.state === 'waiting')
+  result.robotWaiting = result.newCells.filter(cell => cell.state === 'robot').length
+  result.goldWaiting = result.newCells.filter(cell => cell.state === 'waiting').length
+  result.waiting = result.newCells.some(cell => cell.state === 'waiting' || cell.state === 'robot')
   return result
 }
 
@@ -335,43 +361,218 @@ export function towerTotals(g, towers) {
   return { cost, sale }
 }
 
-function manage(g, kind, i, selection) {
-  // Compare the displayed types and levels before spending shared gold.
-  if (selection === undefined) {
-    const t = g.towers.find((t) => t.i === i)
-    if (!t) return 'Choose a tower'
-    selection = [[i, t.type, t.level]]
+function pathTiles(next, start, end) {
+  if (!Array.isArray(next) || !Number.isInteger(start) || start < 0 || start >= next.length) return []
+  const tiles = [start]
+  let at = start
+  for (let n = 0; n < next.length; n++) {
+    if (at === end) break
+    const step = next[at]
+    if (!Number.isInteger(step) || step < 0 || step === at || tiles.includes(step)) break
+    tiles.push(step)
+    at = step
   }
-  if (!Array.isArray(selection) || !selection.length || selection.length > g.towers.length)
-    return 'Choose a tower'
+  return tiles
+}
+
+function reachableBuildSite(g, h, i, towers = g.towers) {
+  if (!Number.isInteger(i)) return false
+  const paths = walkRoute(g, sectorEnd(g), towers)
+  const width = g.width
+  for (let j = 0; j < paths.length; j++) {
+    if (paths[j] < 0) continue
+    if (Math.hypot(x(i, width) - x(j, width), y(i, width) - y(j, width)) > rules.wave.buildRange) continue
+    return true
+  }
+  return false
+}
+
+export function relocatePreview(g, h, towerId, to, { arrival = false, pending = g?.towerMove } = {}) {
+  const tower = g?.towers?.find(t => t.id === towerId)
+  const result = {
+    towerId: tower?.id ?? null, from: tower?.i ?? null, to,
+    oldBonus: 0, newBonus: 0, lostBonus: 0, gainedBonus: 0,
+    oldTerrain: null, newTerrain: null,
+    routeBefore: [], routeAfter: [], routeLengthBefore: 0, routeLengthAfter: 0,
+    routeChanged: false,
+    phase: g?.phase ?? 'plan', combatMoveUsed: !!g?.combatMoveUsed,
+    combatMoveAvailable: g ? combatMoveAvailable(g) : false,
+    error: null,
+  }
+  if (!g) return { ...result, error: 'Unknown land' }
+  if (!h || h.type !== WORKER) return { ...result, error: 'Worker required' }
+  if (!h.active || h.respawn) return { ...result, error: 'Builder unavailable' }
+  if (!tower || !Number.isInteger(tower.id) || !Number.isInteger(tower.owner)) {
+    return { ...result, error: 'Choose a tower' }
+  }
+  const oldTerrain = specialAt(g, tower.i)
+  const oldBonus = oldTerrain?.range ?? 0
+  result.oldTerrain = oldTerrain?.name ?? null
+  result.oldBonus = oldBonus
+  if (!Number.isInteger(to) || to < 0 || to >= g.width * H)
+    return { ...result, error: 'Choose a destination' }
+  const newTerrain = specialAt(g, to)
+  const newBonus = newTerrain?.range ?? 0
+  result.newTerrain = newTerrain?.name ?? null
+  result.newBonus = newBonus
+  result.lostBonus = Math.max(0, oldBonus - newBonus)
+  result.gainedBonus = Math.max(0, newBonus - oldBonus)
+  if (pending && !arrival) {
+    if (pending.id === tower.id && pending.to === to && pending.player === h.player)
+      return result
+    return { ...result, error: 'A tower move is already in progress' }
+  }
+  if (pending && arrival && (pending.id !== tower.id || pending.to !== to || pending.player !== h.player))
+    return { ...result, error: 'Selection changed' }
+  if (tower.fixed) return { ...result, error: 'Fixed device' }
+  if (isAct1(g) && !act1TowerActive(g, tower)) return { ...result, error: 'Towers in earlier lands stay on guard' }
+  if (arrival && pending && tower.i !== pending.from) return { ...result, error: 'Selection changed' }
+  if (g.phase === 'play' && g.combatMoveUsed)
+    return { ...result, error: 'No combat moves left this wave' }
+  if (tower.building > 0) return { ...result, error: 'Tower is still building' }
+  if (!Number.isInteger(to) || to < 0 || to >= g.width * H || !buildableAt(g, to))
+    return { ...result, error: Number.isInteger(to) && laneAt(g, to) ? ravineHint : 'No construction here' }
+  const landError = constructionLandError(g, to)
+  if (landError) return { ...result, error: landError }
+  if (to === tower.i || g.towers.some(t => t !== tower && t.i === to))
+    return { ...result, error: 'Occupied tile' }
+  const plans = plannedBuilds(g)
+  if (plans.some(p => p.i === to)) return { ...result, error: 'Occupied tile' }
+  const crossing = crossingError(g, to)
+  if (crossing) return { ...result, error: crossing }
+  const proposed = g.towers.map(t => t === tower
+    ? { ...t, i: to }
+    : { i: t.i, type: t.type, level: t.level ?? 0 })
+  const plannedTowers = plans.map(p => ({ i: p.i, type: p.type, level: 0 }))
+  const towersForRoute = [...proposed, ...plannedTowers]
+  const beforeNext = Array.isArray(g.next) && g.next.length === g.width * H ? g.next
+    : routeFor(g, g.towers, sectorEnd(g), false)
+  const afterNext = routeFor(g, towersForRoute, sectorEnd(g), false)
+  const start = sectorStart(g), end = sectorEnd(g)
+  result.routeBefore = pathTiles(beforeNext, start, end)
+  result.routeAfter = pathTiles(afterNext, start, end)
+  result.routeLengthBefore = result.routeBefore.length
+  result.routeLengthAfter = result.routeAfter.length
+  result.routeChanged = result.routeBefore.join(',') !== result.routeAfter.join(',')
+  if (afterNext[start] < 0 ||
+      g.units.some(u => !u.task && !u.structure && Number.isInteger(u.i) &&
+        ((Number.isInteger(u.to) && afterNext[u.to] < 0) || afterNext[u.i] < 0) &&
+        u.i !== to && u.to !== to)) {
+    return { ...result, error: 'Keep a path open' }
+  }
+  const paths = walkRoute(g, end, towersForRoute)
+  const blocked = blockedSite(g, paths)
+  if (blocked) return { ...result, error: blocked }
+  const reserved = new Set(plans.map(p => p.i))
+  for (const p of g.party) {
+    if (!p.active || p.respawn) continue
+    if (reserved.has(p.i) || reserved.has(p.to)) continue
+    if (p.type !== 'ranger' && Number.isFinite(p.a) && !pointOpen(g, paths, p.a, p.b))
+      return { ...result, error: heroStats(p).name + ' crossing' }
+    if (paths[p.i] < 0 || paths[p.to] < 0 || (p.destination && !pointOpen(g, paths, ...p.destination)))
+      return { ...result, error: 'Keep ' + heroStats(p).name + ' connected' }
+  }
+  if (!arrival) {
+    if (!reachableBuildSite(g, h, tower.i))
+      return { ...result, error: 'No route to tower' }
+    if (!reachableBuildSite(g, h, to))
+      return { ...result, error: 'No route to destination' }
+  }
+  return result
+}
+
+function manage(g, kind, i, selection, details = {}) {
+  const strict = details.planner === true || details.towers !== undefined ||
+    details.amount !== undefined || details.loss !== undefined ||
+    details.phase !== undefined || details.confirm !== undefined
+  if (details.phase !== undefined && details.phase !== g.phase) return 'Phase changed'
+  // Compare the displayed types and levels before spending shared gold.
+  let entries = []
+  if (Array.isArray(details.towers)) {
+    if (!details.towers.length || details.towers.length > g.towers.length) return 'Choose a tower'
+    for (const raw of details.towers) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw) ||
+          !Number.isInteger(raw.i) || !Number.isInteger(raw.type) || !Number.isInteger(raw.level))
+        return 'Invalid selection'
+      entries.push({ id: raw.id, i: raw.i, type: raw.type, level: raw.level })
+    }
+  } else {
+    if (selection === undefined) {
+      const t = g.towers.find((t) => t.i === i)
+      if (!t) return 'Choose a tower'
+      selection = [[i, t.type, t.level]]
+    }
+    if (!Array.isArray(selection) || !selection.length || selection.length > g.towers.length)
+      return 'Choose a tower'
+    for (const entry of selection) {
+      if (!Array.isArray(entry) || entry.length !== 3) return 'Invalid selection'
+      entries.push({ i: entry[0], type: entry[1], level: entry[2] })
+    }
+  }
   const remaining = new Map(g.towers.map((t) => [t.i, t]))
+  const byId = new Map(g.towers.filter(t => Number.isInteger(t.id)).map((t) => [t.id, t]))
+  const seen = new Set()
   const towers = []
-  for (const entry of selection) {
-    if (!Array.isArray(entry) || entry.length !== 3) return 'Invalid selection'
-    const [tile, type, level] = entry
-    const t = remaining.get(tile)
-    if (!t || t.type !== type || t.level !== level) return 'Selection changed'
+  for (const entry of entries) {
+    const { id, i: tile, type, level } = entry
+    const t = id !== undefined ? byId.get(id) : remaining.get(tile)
+    if (!t || t.i !== tile || t.type !== type || (t.level ?? 0) !== (level ?? 0)) return 'Selection changed'
+    if (seen.has(t)) return 'Selection changed'
     if (isAct1(g) && !act1TowerActive(g, t)) return 'Towers in earlier lands stay on guard'
     if (t.fixed) return 'Fixed device'
+    if (towerMoving(g, t)) return 'Tower is relocating'
+    if (strict) {
+      if (kind === 'upgrade' && !eligibleUpgradeTower(g, t)) {
+        const next = rules.towers[t.type].levels[(t.level ?? 0) + 1]
+        return !next ? 'Maximum level' : 'Next level locked'
+      }
+      if (kind === 'sell' && !eligibleSaleTower(g, t)) return 'Selection changed'
+    }
+    seen.add(t)
     remaining.delete(tile)
     towers.push(t)
   }
   const { cost, sale } = towerTotals(g, towers)
+  const invested = towers.reduce((sum, t) => sum + (Number.isFinite(t.spent) ? t.spent : 0), 0)
+  const loss = Math.max(0, invested - sale)
   if (kind === 'sell') {
+    if (details.amount !== undefined && details.amount !== sale) return 'Price changed'
+    if (details.loss !== undefined && details.loss !== loss) return 'Price changed'
+    const needsConfirm = towers.length > 1 || g.phase !== 'plan' || loss > 0
+    if (strict && needsConfirm && details.confirm !== true) return 'Confirm sale'
     g.gold += sale
-    g.towers = [...remaining.values()]
+    for (const t of towers) cancelRushForTower(g, t.id)
+    g.towers = g.towers.filter(t => !seen.has(t))
     refreshRaiderRoute(g)
     return
   }
+  if (kind !== 'upgrade') return 'Action unavailable'
   if (!cost) return 'Maximum level'
+  if (details.amount !== undefined && details.amount !== cost) return 'Price changed'
   if (g.gold < cost) return 'Need more gold'
   g.gold -= cost
   for (const t of towers) {
-    const next = rules.towers[t.type].levels[t.level + 1]
-    if (!next || t.level + 1 >= levelLimit(g)) continue
+    const next = rules.towers[t.type].levels[(t.level ?? 0) + 1]
+    if (!next || (t.level ?? 0) + 1 >= levelLimit(g)) continue
     t.spent += next.cost
-    t.level++
+    t.level = (t.level ?? 0) + 1
   }
+}
+
+function rushTargetError(g, h, id) {
+  if (!Number.isInteger(id)) return 'Choose an unfinished tower'
+  const tower = g.towers.find(t => t.id === id)
+  if (!tower || !Number.isInteger(tower.owner)) return 'Choose an unfinished tower'
+  if (tower.fixed) return 'Fixed device'
+  if (isAct1(g) && !act1TowerActive(g, tower)) return 'Towers in earlier lands stay on guard'
+  if (towerMoving(g, tower)) return 'Tower is relocating'
+  if (!(tower.building > 0)) return 'Tower is already complete'
+  for (const p of g.party) {
+    if (p === h || !p.active || p.respawn) continue
+    if (p.rush === id || (p.orders ?? []).some(o => o.kind === 'rush' && o.id === id))
+      return 'Another builder is already rushing this site'
+  }
+  return null
 }
 
 function travelToGate(g, offset) {
@@ -384,7 +585,7 @@ function travelToGate(g, offset) {
 
 export function act(
   g,
-  { kind, mode, area, world, map, input, i, selection, type = 0, a, b, id, slot = 0, to, target, queue = false, nearest = false, paused, self: selfCast = false, yaw, pitch, approach: approachCast = false, suspended, ticks, follow, priority, pingKind, action, requestId, epoch, land, cells, ids, jobId },
+  { kind, mode, area, world, map, input, i, selection, type = 0, a, b, id, slot = 0, to, target, queue = false, nearest = false, paused, self: selfCast = false, yaw, pitch, approach: approachCast = false, suspended, ticks, follow, priority, pingKind, action, requestId, epoch, land, cells, ids, jobId, towers, amount, loss, confirm, phase, planner, towerIds, enemyId, clear, rush },
   _role,
   player,
   receipt,
@@ -581,16 +782,19 @@ export function act(
   }
   if (kind === 'redeploy' && (g.phase === 'play' || g.phase === 'plan')) {
     clearOrders(h)
+    cancelTowerMove(g, h.player)
     clearBlueprintJobs(g, h.player)
     h.hp = 0
     h.respawn = -1
     return
   }
   if (kind === 'stop') {
+    cancelTowerMove(g, h.player)
     replaceOrders(h)
     return
   }
   if (kind === 'hold') {
+    cancelTowerMove(g, h.player)
     replaceOrders(h)
     h.hold = true
     return
@@ -617,6 +821,7 @@ export function act(
     } else if (!(target.hp > 0)) return 'Follow target gone'
     const ref = Number.isInteger(follow.player) ? { player: follow.player } : { id: follow.id }
     if (queue && busy(h)) return enqueue(h, { kind, follow: ref })
+    cancelTowerMove(g, h.player)
     replaceOrders(h)
     h.follow = ref
     return
@@ -646,6 +851,7 @@ export function act(
       return enqueue(h, { kind, i: tile, a: pointA, b: pointB, nearest: canApproach })
     }
     const from = [h.a, h.b]
+    cancelTowerMove(g, h.player)
     replaceOrders(h)
     if (kind === 'attackMove') {
       h.attackMove = { i: tile, a: pointA, b: pointB, nearest: canApproach, cursorPriority: priority === 'cursor' }
@@ -662,8 +868,97 @@ export function act(
       return 'Structures in earlier lands stay on guard'
     if (!near(target, h.a, h.b, rules.wave.buildRange, g.width)) return 'Move closer to repair'
     if (g.gold < 5) return 'Need 5 gold'
+    cancelTowerMove(g, h.player)
+    if (h.rush != null) cancelRushForTower(g, h.rush)
     g.gold -= 5
     target.hp = Math.min(target.max, target.hp + 35)
+    return
+  }
+  if (kind === 'relocate' || kind === 'relocateTower' || kind === 'moveTower') {
+    if (h.type !== WORKER) return 'Worker required'
+    if (g.towerMove) return 'A tower move is already in progress'
+    const towerId = Number.isInteger(id) ? id : Number.isInteger(target) ? target : null
+    const dest = Number.isInteger(i) ? i : Number.isInteger(to) ? to : null
+    const check = relocatePreview(g, h, towerId, dest, { pending: null })
+    if (check.error) return check.error
+    const tower = g.towers.find(t => t.id === towerId)
+    replaceOrders(h)
+    g.towerMove = { id: tower.id, player: h.player, from: tower.i, to: dest, stage: 'approach' }
+    h.orders.push({ kind: 'relocate', id: tower.id, to: dest })
+    return
+  }
+  if (kind === 'rush') {
+    if (h.type !== WORKER) return 'Worker required'
+    const towerId = Number.isInteger(id) ? id : Number.isInteger(target) ? target : null
+    const error = rushTargetError(g, h, towerId)
+    if (error) return error
+    if (queue && busy(h)) return enqueue(h, { kind: 'rush', id: towerId })
+    cancelTowerMove(g, h.player)
+    replaceOrders(h)
+    h.orders.push({ kind: 'rush', id: towerId })
+    h.rush = towerId
+    return
+  }
+  if (kind === 'focus' || kind === 'focusFire' || kind === 'clearFocus') {
+    if (h.type !== WORKER) return 'Worker required'
+    const clearing = kind === 'clearFocus' || action === 'clear' || clear === true ||
+      target === null || enemyId === null
+    const targetId = enemyId !== undefined ? enemyId : (target !== undefined ? target : id)
+    const rawEntries = []
+    if (Array.isArray(towers)) {
+      if (!towers.length || towers.length > g.towers.length) return 'Choose a tower'
+      for (const raw of towers) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw) ||
+            !Number.isInteger(raw.i) || !Number.isInteger(raw.type) || !Number.isInteger(raw.level))
+          return 'Invalid selection'
+        rawEntries.push({ id: raw.id, i: raw.i, type: raw.type, level: raw.level })
+      }
+    } else if (Array.isArray(selection)) {
+      const idList = Array.isArray(towerIds) ? towerIds : Array.isArray(ids) ? ids : []
+      if (!selection.length || selection.length > g.towers.length ||
+          (idList.length && idList.length !== selection.length)) return 'Choose a tower'
+      for (const [n, entry] of selection.entries()) {
+        if (!Array.isArray(entry) || entry.length !== 3) return 'Invalid selection'
+        rawEntries.push({ id: idList[n], i: entry[0], type: entry[1], level: entry[2] })
+      }
+    } else if (Array.isArray(towerIds) || Array.isArray(ids)) {
+      const idList = Array.isArray(towerIds) ? towerIds : ids
+      if (!idList.length || idList.length > g.towers.length) return 'Choose a tower'
+      for (const towerId of idList) {
+        const t = g.towers.find(candidate => candidate.id === towerId)
+        if (!t) return 'Selection changed'
+        rawEntries.push(towerEntry(t))
+      }
+    } else if (Number.isInteger(i)) {
+      const t = g.towers.find(candidate => candidate.i === i)
+      if (!t) return 'Choose a tower'
+      rawEntries.push(towerEntry(t))
+    } else return 'Choose a tower'
+    if (!rawEntries.length || rawEntries.length > g.towers.length) return 'Choose a tower'
+    const byId = new Map(g.towers.filter(t => Number.isInteger(t.id)).map(t => [t.id, t]))
+    const seen = new Set()
+    const selected = []
+    for (const entry of rawEntries) {
+      if (!Number.isInteger(entry.id)) return 'Tower ID required'
+      const t = byId.get(entry.id)
+      if (!t || t.i !== entry.i || t.type !== entry.type || (t.level ?? 0) !== entry.level)
+        return 'Selection changed'
+      if (seen.has(t)) continue
+      if (isAct1(g) && !act1TowerActive(g, t)) return 'Towers in earlier lands stay on guard'
+      if (t.fixed) return 'Fixed device'
+      if (towerMoving(g, t)) return 'Tower is relocating'
+      if (t.building > 0) return 'Tower is still building'
+      seen.add(t)
+      selected.push(t)
+    }
+    if (!clearing) {
+      if (!Number.isInteger(targetId)) return 'Choose an enemy'
+      const unit = g.units.find(u => u.id === targetId && u.hp > 0)
+      if (!unit || unit.reachedKeep || unit.structure || isHidden(g, unit.i)) return 'Target unavailable'
+      for (const t of selected) t.focusId = targetId
+    } else {
+      for (const t of selected) delete t.focusId
+    }
     return
   }
   if (kind === 'cast' && isBuilderType(h.type)) return 'Heroes only'
@@ -684,12 +979,14 @@ export function act(
     // Reissuing an attack retargets an in-flight windup without resetting its
     // release tick or next-ready cooldown. A move/stop still cancels it.
     const winding = h.windup
+    cancelTowerMove(g, h.player)
     replaceOrders(h)
     h.target = id
     if (winding) h.windup = { ...winding, target: id }
     return
   }
-  if (kind === 'upgrade' || kind === 'sell') return manage(g, kind, i, selection)
+  if (kind === 'upgrade' || kind === 'sell')
+    return manage(g, kind, i, selection, { towers, amount, loss, confirm, phase, planner })
   const approach = kind === 'move' && nearest === true
   const outside = approach && i === null && Number.isFinite(a) && Number.isFinite(b)
   if (!outside && !fieldTile(g, i)) return 'Invalid action'
@@ -707,6 +1004,7 @@ export function act(
         i = fieldCell(a, b, g.width)
       }
       if (queue && busy(h)) return enqueue(h, { kind, i, a, b, nearest: approach })
+      cancelTowerMove(g, h.player)
       replaceOrders(h)
       h.destination = [a, b]
       return
@@ -738,17 +1036,23 @@ export function act(
   }
   if (kind !== 'build') return 'Action unavailable'
   if (isBlueprintType(h.type)) return 'Use the blueprint tool'
+  if (rush === true && h.type !== WORKER) return 'Worker required'
   if (queue) {
     const planned = planPreview(g, i, type, h)
     if (typeof planned === 'string') return planned
-    return enqueue(h, { kind, i, type, planned: true })
+    return enqueue(h, { kind, i, type, planned: true, ...(rush === true ? { rush: true } : {}) })
   }
   const next = preview(g, i, type, h)
   if (typeof next === 'string') return next
+  cancelTowerMove(g, h.player)
   replaceOrders(h)
   if (!inBuildRange(g, h, i))
-    return enqueue(h, { kind, i, type })
-  placeTower(g, h, i, type, next)
+    return enqueue(h, { kind, i, type, ...(rush === true ? { rush: true } : {}) })
+  const tower = placeTower(g, h, i, type, next)
+  if (rush === true && tower) {
+    h.orders.push({ kind: 'rush', id: tower.id })
+    h.rush = tower.id
+  }
 }
 
 export function attackError(g, id) {
@@ -996,7 +1300,7 @@ export function castSkill(g, h, slot, target, selfCast = false) {
   reap(g)
 }
 
-export function placeTower(g, h, i, type, next) {
+export function placeTower(g, h, i, type, next, { robot = false } = {}) {
   if (isAct1(g) && (!act1Battlefield(g) || sectorOf(g, i) !== g.frontier)) return
   const spent = rules.towers[type].levels[0].cost
   const special = specialAt(g, i)
@@ -1005,11 +1309,13 @@ export function placeTower(g, h, i, type, next) {
     id: (g.towerSerial = (g.towerSerial ?? 0) + 1),
     i, type, hp: health, max: health, level: 0, spent, ready: g.tick,
     rangeBonus: special?.range ?? 0,
+    ...(robot ? { robot: true } : {}),
   }
   Object.assign(tower, { owner: h.player, epoch: g.epoch, building: buildTime(g) })
   g.towers.push(tower)
   g.gold -= spent
   g.next = next
+  return tower
 }
 
 function busy(h) {

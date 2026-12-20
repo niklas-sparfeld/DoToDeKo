@@ -35,10 +35,14 @@
   color: var(--gold);
 }
 #towerInfo em { display: none; color: #b4ed8c; font-style: normal }
+#selection.readonly #towerInfo em { display: inline }
 .commands:has(#upgrade:is(:hover, :focus-visible, .cursor-hover)) #towerInfo em { display: inline }
 .commands:has(#upgrade:is(:hover, :focus-visible, .cursor-hover)) #towerInfo .stat-chip b em { display: block }
 #towerInfo .stat-chip b { text-align: center }
 #upgradeHint { color: #ffc195 }
+#rushTower, #relocateTower { margin-top: 6px; padding: 5px 8px; color: #ffe6a3; font: 700 11px system-ui; }
+#relocateTower { margin-left: 4px; color: #cfe9f5; }
+#rushTower[hidden], #relocateTower[hidden] { display: none; }
 @media (max-width: 900px), (max-height: 490px) {
   #towerInfo { font-size: 11px }
   #towerInfo strong { gap: 3px }

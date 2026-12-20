@@ -16,6 +16,8 @@ export const BINDING_GROUPS = [
       { id: 'queueToggle', label: 'Toggle queue', key: 'KeyD' },
       { id: 'idleGrid', label: 'Find idle builder (grid)', key: 'KeyF' },
       { id: 'repair', label: 'Repair', key: 'KeyA' },
+      { id: 'rush', label: 'Rush construction', key: 'KeyT' },
+      { id: 'relocate', label: 'Relocate tower', key: 'KeyX' },
       { id: 'stop', label: 'Stop', key: 'KeyS' },
       { id: 'centerSelection', label: 'Center selection (Ctrl/Alt)', key: 'KeyC' },
       { id: 'alerts', label: 'Cycle recent alerts', key: 'Space' },
@@ -65,6 +67,9 @@ export const BINDING_GROUPS = [
       { id: 'flipH', label: 'Mirror horizontally', key: 'KeyH' },
       { id: 'flipV', label: 'Mirror vertically', key: 'KeyV' },
       { id: 'undo', label: 'Undo unstarted ghosts (Ctrl)', key: 'KeyZ' },
+      { id: 'removeGhosts', label: 'Remove ghosts (Ctrl)', key: 'KeyD' },
+      { id: 'upgradePlanner', label: 'Upgrade tool (Alt)', key: 'KeyU' },
+      { id: 'sellPlanner', label: 'Deconstruction tool (Alt)', key: 'KeyD' },
     ],
   },
   {

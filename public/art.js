@@ -143,11 +143,14 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     healthBar(c, -14, -8, 28, 6, ratio, color, options)
     c.restore()
   }
-  function highlight(i, color) {
+  function tilePath(i) {
     c.beginPath()
     for (const [du, dv] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]])
       c.lineTo(...project(tx(i) + du, ty(i) + dv, elev(i)))
     c.closePath()
+  }
+  function highlight(i, color) {
+    tilePath(i)
     c.fillStyle = color
     c.fill()
   }
@@ -182,13 +185,18 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     c.font = 'bold 9px system-ui'
     orders.forEach((order, index) => {
       const build = order.kind === 'build'
+      const rushOrder = order.kind === 'rush'
+      const rushTower = rushOrder ? g.towers.find(t => t.id === order.id) : null
+      if (rushOrder && !rushTower) return
       const blocked = build && order.planned && ghostBlocked(g, order)
       const foe = order.kind === 'attack' && g.units.find(u => u.id === order.id)
       if (order.kind === 'attack' && !foe) return
-      const point = foe ? pointOf(foe) : [order.a, order.b]
+      const point = foe ? pointOf(foe) : rushTower
+        ? [tx(rushTower.i), ty(rushTower.i)] : [order.a, order.b]
       const [px, py] = build ? surfaceCenter(order.i, g)
-        : project(...point, elev(foe ? foe.i : order.i))
+        : project(...point, elev(foe ? foe.i : rushTower ? rushTower.i : order.i))
       if (build) highlight(order.i, blocked ? '#ff554855' : '#ffd46b66')
+      else if (rushOrder) highlight(rushTower.i, '#ffda8344')
       else if (order.kind === 'drop') highlight(order.i, '#ffda8344')
       c.beginPath()
       c.arc(px, py, 7.5, 0, Math.PI * 2)
@@ -197,13 +205,25 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
       c.beginPath()
       c.arc(px, py, 6, 0, Math.PI * 2)
       c.fillStyle = build ? (blocked ? '#ff6b5c' : gold)
+        : rushOrder ? '#ffb347'
         : foe ? '#ff857d' : order.kind === 'cast' ? '#d9acff' : order.kind === 'drop' ? gold : mint
       c.fill()
       c.strokeStyle = 'rgba(255, 255, 255, 0.28)'
       c.lineWidth = 1
       c.stroke()
-      c.fillStyle = ink
-      c.fillText(index + 1, px, py + 0.5)
+      if (rushOrder) {
+        c.strokeStyle = ink
+        c.lineWidth = 1.6
+        c.beginPath()
+        c.moveTo(px - 2.6, py + 2.6)
+        c.lineTo(px + 1.8, py - 1.8)
+        c.moveTo(px - 1.6, py - 2.5)
+        c.lineTo(px + 2.7, py + 0.6)
+        c.stroke()
+      } else {
+        c.fillStyle = ink
+        c.fillText(index + 1, px, py + 0.5)
+      }
     })
     c.restore()
   }
@@ -282,11 +302,88 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     c.restore()
     drawCopyBox(g, view, box)
   }
+  if (blueprint?.kind === 'relocate' && blueprint.relocate) {
+    const p = blueprint.relocate
+    c.save()
+    c.lineWidth = 1.5 / z
+    if (Number.isInteger(p.from) && p.from >= 0) {
+      highlight(p.from, '#ffda8355')
+      tilePath(p.from)
+      c.strokeStyle = '#ffe6a3'
+      c.stroke()
+    }
+    if (Number.isInteger(p.to) && p.to >= 0 && p.to < g.width * 21) {
+      highlight(p.to, p.error ? '#ff554855' : '#69e86d55')
+      tilePath(p.to)
+      c.strokeStyle = p.error ? '#ff8b7e' : '#a8ff9d'
+      c.stroke()
+    }
+    for (const i of p.routeAfter ?? []) {
+      if (i === p.to || i === p.from) continue
+      highlight(i, '#7fe9ff1f')
+    }
+    c.restore()
+  }
+  if (g.towerMove) {
+    const from = g.towerMove.from, to = g.towerMove.to
+    c.save()
+    c.lineWidth = 1 / z
+    for (const [i, color, stroke] of [[from, '#ffda8333', '#ffe6a3'], [to, '#7fe9ff2a', '#9ff1ff']]) {
+      if (!Number.isInteger(i) || i < 0 || i >= g.width * 21) continue
+      highlight(i, color)
+      tilePath(i)
+      c.strokeStyle = stroke
+      c.stroke()
+    }
+    c.restore()
+  }
+  if (blueprint?.kind === 'planner') {
+    const kind = blueprint.planner
+    const cells = blueprint.cells ?? []
+    c.save()
+    c.textAlign = 'center'
+    c.textBaseline = 'middle'
+    c.font = 'bold 11px system-ui'
+    c.lineWidth = 1 / z
+    for (const cell of cells) {
+      const stripe = kind === 'sell'
+      highlight(cell.i, kind === 'upgrade' ? '#62e36d55' : '#ff554855')
+      tilePath(cell.i)
+      c.strokeStyle = kind === 'upgrade' ? '#a8ff9d' : '#ff8b7e'
+      c.stroke()
+      if (stripe) {
+        const corners = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]
+          .map(([du, dv]) => project(tx(cell.i) + du, ty(cell.i) + dv, elev(cell.i)))
+        c.strokeStyle = '#ff9b8acc'
+        c.beginPath()
+        for (const t of [0.25, 0.5, 0.75]) {
+          const [ax, ay] = corners[0], [bx, by] = corners[1]
+          const [cx, cy] = corners[3], [dx, dy] = corners[2]
+          c.moveTo(ax + (bx - ax) * t + (cx - ax) * (1 - t), ay + (by - ay) * t + (cy - ay) * (1 - t))
+          c.lineTo(cx + (dx - cx) * t + (ax - cx) * (1 - t), cy + (dy - cy) * t + (ay - cy) * (1 - t))
+        }
+        c.stroke()
+      }
+      const [px, py] = project(tx(cell.i), ty(cell.i), elev(cell.i) + 0.42)
+      c.beginPath()
+      c.arc(px, py, 7.5, 0, Math.PI * 2)
+      c.fillStyle = '#0a1115'
+      c.fill()
+      c.beginPath()
+      c.arc(px, py, 6, 0, Math.PI * 2)
+      c.fillStyle = kind === 'upgrade' ? '#8bff7f' : kind === 'sell' ? '#ffb45e' : '#ff6b5c'
+      c.fill()
+      c.fillStyle = ink
+      c.fillText(kind === 'upgrade' ? '↑' : kind === 'sell' ? '$' : '×', px, py + 0.5)
+    }
+    c.restore()
+  }
   if (blueprint?.cells?.length) {
     const colors = {
       same: ['#69ffe033', '#69ffe0', '='],
       new: ['#ffd46b44', '#ffd46b', '+'],
-      waiting: ['#7fe9ff33', '#7fe9ff', '~'],
+      waiting: ['#ffd46b22', '#ffd46b', '~'],
+      robot: ['#7fe9ff33', '#7fe9ff', 'R'],
       blocked: ['#ff554855', '#ff6b5c', '×'],
     }
     c.save()
@@ -346,6 +443,40 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
       c.stroke()
     }
   }
+  const focusCounts = new Map()
+  for (const t of selected ?? []) {
+    if (t?.focusId == null) continue
+    focusCounts.set(t.focusId, (focusCounts.get(t.focusId) ?? 0) + 1)
+  }
+  if (focusCounts.size) {
+    c.save()
+    c.textAlign = 'center'
+    c.textBaseline = 'middle'
+    c.font = 'bold 11px system-ui'
+    for (const [id, count] of focusCounts) {
+      const u = g.units.find(unit => unit.id === id && unit.hp > 0)
+      if (!u) continue
+      const point = pointOf(u)
+      ring(point, 9 * modelScale(enemy(u)) / pixels + 0.15, '#ffda8333', elev(u.i))
+      c.strokeStyle = '#ffe6a3'
+      c.lineWidth = 1.5
+      c.beginPath()
+      c.arc(...project(...point, elev(u.i) + 0.9), 9, 0, Math.PI * 2)
+      c.stroke()
+      const [px, py] = project(...point, elev(u.i) + 1.35)
+      c.beginPath()
+      c.arc(px, py, 7, 0, Math.PI * 2)
+      c.fillStyle = '#0a1115'
+      c.fill()
+      c.beginPath()
+      c.arc(px, py, 5.5, 0, Math.PI * 2)
+      c.fillStyle = '#ffda83'
+      c.fill()
+      c.fillStyle = ink
+      c.fillText(String(count), px, py + 0.5)
+    }
+    c.restore()
+  }
   const tile = selected.length === 1 ? selected[0].i : hover
   const towerHere = !playingHero && tile != null && g.towers.find((t) => t.i === tile)
   const oldTower = !!towerHere && isAct1(g) && act1OldTower(g, towerHere)
@@ -390,8 +521,32 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
       c.restore()
     }
     for (const t of g.towers) {
-      if (t.building) bar([tx(t.i), ty(t.i)], elev(t.i), 0.82, 1 - t.building / buildTime(g), gold, { low: false })
-      else if (Number.isFinite(t.hp) && Number.isFinite(t.max) && t.hp < t.max)
+      if (t.building) {
+        bar([tx(t.i), ty(t.i)], elev(t.i), 0.82, 1 - t.building / buildTime(g), gold, { low: false })
+        if ((g.party ?? []).some(p => p.rush === t.id)) {
+          const [px, py] = project(tx(t.i), ty(t.i), elev(t.i) + 1.35)
+          c.save()
+          c.translate(px, py)
+          c.strokeStyle = '#ffe6a3'
+          c.lineWidth = 2
+          c.beginPath()
+          c.moveTo(-6, 6)
+          c.lineTo(4, -4)
+          c.moveTo(-3, -5)
+          c.lineTo(6, 2)
+          c.stroke()
+          c.font = 'bold 11px system-ui'
+          c.textAlign = 'left'
+          c.textBaseline = 'middle'
+          c.fillStyle = '#ffe6a3'
+          c.strokeStyle = 'rgba(8, 14, 18, 0.92)'
+          c.lineWidth = 3
+          const label = (t.building / 20).toFixed(1) + 's'
+          c.strokeText(label, 10, 0)
+          c.fillText(label, 10, 0)
+          c.restore()
+        }
+      } else if (Number.isFinite(t.hp) && Number.isFinite(t.max) && t.hp < t.max)
         bar([tx(t.i), ty(t.i)], elev(t.i), 0.82, t.hp / t.max, '#ffb36b')
     }
     for (const u of g.units) {

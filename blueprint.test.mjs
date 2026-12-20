@@ -6,6 +6,7 @@ import { configure, heroSpeed, partyHealthScale, rules } from './public/config.j
 import { fresh, act as rawAct, step, snapshotState, restoreState, buildingCap } from './public/game.js'
 import { evaluateBlueprint, plannedBuilds, clearBlueprintJobs } from './public/actions.js'
 import { act1TeamUsage } from './public/act1.js'
+import { engineerRobotLimit } from './public/builders.js'
 import {
   addPatternHistory, createBlueprintLocalState, cyclePatternHistory, interpolateLine, mirrorPattern,
   lineStrokeCells, patternCellsAt, patternFromCells, patternKey, rotatePattern, stampCellsForHand,
@@ -272,16 +273,29 @@ test('removing a distant ghost stops its automatic approach', () => {
   assert.equal(g.towers.length, 0)
 })
 
-test('nearby robots start funded clear cells together, wait for obstructions and respect pause', () => {
+function finishBuilds(g) {
+  for (let n = 0; n < 400 && (g.blueprintJobs.length || g.towers.some(t => t.building > 0)); n++) step(g)
+}
+
+test('nearby robots start funded clear cells in fleet-sized groups, wait and respect pause', () => {
   const g = blueprintGame()
   standNearRow(g)
   const cells = cellsOf(ROW6)
   assert.equal(act(g, { kind: 'blueprint', requestId: 'all', epoch: g.epoch, land: g.depth, cells }), undefined)
   step(g)
+  assert.equal(g.towers.length, 2, 'Mosswood Pass gives each Engineer two robots')
+  assert.equal(g.blueprintJobs.length, 4)
+  assert.equal(g.gold, 1000 - 2 * rules.towers[0].levels[0].cost)
+  assert.ok(g.towers.every(tower => tower.robot === true && tower.building > 0 && tower.owner === 1))
+  for (let n = 0; n < 39; n++) step(g)
+  assert.equal(g.towers.length, 2, 'both robots stay busy until construction ends')
+  step(g)
+  assert.equal(g.towers.length, 4, 'finishing both frees two robots for the next pair')
+  assert.equal(g.blueprintJobs.length, 2)
+  finishBuilds(g)
   assert.equal(g.towers.length, 6)
   assert.equal(g.blueprintJobs.length, 0)
-  assert.equal(g.gold, 1000 - cells.reduce((sum, cell) => sum + rules.towers[cell.type].levels[0].cost, 0))
-  assert.ok(g.towers.every(tower => tower.building > 0 && tower.owner === 1))
+  assert.ok(g.towers.every(tower => !tower.building))
 
   const blocked = blueprintGame()
   standNearRow(blocked)
@@ -296,6 +310,8 @@ test('nearby robots start funded clear cells together, wait for obstructions and
   assert.equal(blocked.towers.length, 0, 'paused runs accept reservations without dispatching')
   blocked.paused = false
   step(blocked)
+  assert.equal(blocked.towers.length, 2)
+  finishBuilds(blocked)
   assert.equal(blocked.towers.length, 6)
 
   const occupied = blueprintGame()
@@ -308,11 +324,90 @@ test('nearby robots start funded clear cells together, wait for obstructions and
   const accepted = act(occupied, { kind: 'blueprint', requestId: 'cross', epoch: occupied.epoch, land: occupied.depth, cells })
   assert.equal(accepted, undefined, 'a moving raider leaves a waiting ghost instead of rejecting the stamp')
   step(occupied)
-  assert.equal(occupied.towers.length, 5, 'the clear cells start while one waits')
+  assert.equal(occupied.towers.length, 2, 'the clear cells start while one waits')
+  assert.equal(occupied.blueprintJobs.length, 4)
+  finishBuilds(occupied)
+  assert.equal(occupied.towers.length, 5)
   assert.equal(occupied.blueprintJobs.length, 1)
   occupied.units = []
-  step(occupied)
+  finishBuilds(occupied)
   assert.equal(occupied.towers.length, 6, 'the waiting gap fills when the crossing clears')
+})
+
+test('robot fleets scale with the current world and stay separate between Engineers', () => {
+  const limit = g => engineerRobotLimit(g)
+  assert.equal(limit(fresh({ mode: 'endless', world: 'ravine' })), 2)
+  assert.equal(limit(fresh({ mode: 'endless', world: 'mosswood-pass' })), 2)
+  assert.equal(limit(fresh({ mode: 'endless', world: 'old-foundry' })), 3)
+  assert.equal(limit(fresh({ mode: 'endless', world: 'rimе-cut'.replace('е', 'e') })), 4)
+  const journey = fresh('journey')
+  assert.equal(limit(journey), 2)
+  journey.frontier = 3
+  assert.equal(limit(journey), 3)
+  journey.frontier = 6
+  assert.equal(limit(journey), 4)
+
+  const third = fresh({ mode: 'endless', world: 'old-foundry', seed: 6, blueprint: true })
+  assert.equal(act(third, { kind: 'deploy', type: -2 }), undefined)
+  third.countdown = 99999
+  third.gold = 1000
+  const row = Array.from({ length: 6 }, (_, n) => 2 * third.width + 7 + n)
+  const th = third.party[0]
+  th.i = th.to = 1 * third.width + 7
+  th.a = x(th.i, third.width)
+  th.b = y(th.i, third.width)
+  assert.equal(act(third, { kind: 'blueprint', cells: cellsOf(row) }), undefined)
+  step(third)
+  assert.equal(third.towers.length, 3, 'Old Foundry starts three sites together')
+  for (let n = 0; n < 39; n++) step(third)
+  assert.equal(third.towers.length, 3)
+  step(third)
+  assert.equal(third.towers.length, 6, 'three robots finish the row in two groups')
+
+  const two = blueprintGame()
+  standNearRow(two)
+  assert.equal(act(two, { kind: 'deploy', type: -2 }, 2), undefined)
+  const other = two.party.find(p => p.player === 2)
+  other.i = other.to = 1 * two.width + 10
+  other.a = x(other.i, two.width)
+  other.b = y(other.i, two.width)
+  const left = cellsOf(ROW6.slice(0, 4))
+  const second = [8, 9, 16, 17]
+  assert.equal(act(two, { kind: 'blueprint', requestId: 'left', cells: left }, 1), undefined)
+  assert.equal(act(two, { kind: 'blueprint', requestId: 'right', cells: cellsOf(second) }, 2), undefined)
+  step(two)
+  assert.equal(two.towers.filter(t => t.owner === 1).length, 2)
+  assert.equal(two.towers.filter(t => t.owner === 2).length, 2,
+    'one Engineer reaching the cap does not hold back another')
+})
+
+test('robot work survives saves, pause and role swaps, frees on sale and awaits rush', () => {
+  const g = blueprintGame()
+  standNearRow(g)
+  const cells = cellsOf(ROW6)
+  assert.equal(act(g, { kind: 'blueprint', requestId: 'save', cells }), undefined)
+  step(g)
+  const saved = snapshotState(g)
+  const restored = fresh({ mode: 'endless', world: 'mosswood-pass', seed: 6, blueprint: true })
+  assert.equal(restoreState(restored, saved), true)
+  assert.equal(restored.towers.length, 2)
+  assert.ok(restored.towers.every(t => t.robot === true && t.building > 0))
+  assert.equal(evaluateBlueprint(restored, restored.party[0], cellsOf([8, 9])).robotWaiting, 2)
+  step(restored)
+  assert.equal(restored.towers.length, 2, 'reloaded robots stay busy')
+  const old = snapshotState(restored)
+  delete old.game.towers[0].robot
+  delete old.checkpoint
+  const legacy = fresh({ mode: 'endless', world: 'mosswood-pass', seed: 6, blueprint: true })
+  assert.equal(restoreState(legacy, old), true, 'pre-update builds without robot flags still restore')
+  finishBuilds(legacy)
+  assert.ok(legacy.towers.every(t => !t.building), 'legacy construction finishes without interruption')
+  const sold = restored.towers[0].id
+  assert.equal(act(restored, { kind: 'sell', i: restored.towers[0].i }), undefined)
+  assert.equal(restored.towers.some(t => t.id === sold), false)
+  step(restored)
+  assert.equal(restored.towers.filter(t => t.robot && t.building > 0).length, 2,
+    'selling a busy site frees its robot immediately')
 })
 
 test('blueprint jobs save, restore, clean up with death/redeployment and skip permanent errors', () => {

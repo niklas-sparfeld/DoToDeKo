@@ -8,7 +8,7 @@ import { characterDamage, impact, near, absorb, slowFactor } from './combat.js'
 import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt } from './world.js'
 import { fightLane } from './lane.js'
 import { walkRoute, closestGround, clearPath, stepLength, refreshRaiderRoute, towerAt } from './pathing.js'
-import { blueprintOrder, ghostBlocked, inBuildRange, preview, placeTower, castSkill, castOutOfRange, attackError, waitingError, dropItemAt, clearBlueprintJobs } from './actions.js'
+import { blueprintOrder, ghostBlocked, inBuildRange, preview, placeTower, castSkill, castOutOfRange, attackError, waitingError, dropItemAt, clearBlueprintJobs, busyEngineerRobots, relocatePreview } from './actions.js'
 import { halt, clearOrders, revive, distance, clearBuffs, clearStatus } from './units.js'
 import { reap } from './rewards.js'
 import { stepCamp, stepRifles } from './camp.js'
@@ -17,12 +17,13 @@ import { stepRifleSkills } from './rifle-skills.js'
 import { winchCrew, flagBattle, captureLight, movePatrols, resolveLight, waveStep } from './light.js'
 import { updateExploration } from './explore.js'
 import { updateGroundItems, tickItemCooldowns, DROP_RANGE } from './inventory.js'
-import { beginWave, onward, saveCheckpoint, closeAct1Economy } from './state.js'
+import { beginWave, onward, saveCheckpoint, closeAct1Economy, buildTime } from './state.js'
 import { isAct1, act1TowerActive } from './act1.js'
 import { tickPings } from './ping.js'
 import { pushNotice } from './notices.js'
 import { pickAttackTarget } from './targeting.js'
-import { isBlueprintType, isBuilderType } from './builders.js'
+import { WORKER, isBlueprintType, isBuilderType, engineerRobotLimit } from './builders.js'
+import { towerSilenced, towerMoving, cancelTowerMove, cancelRushForTower } from './relocate.js'
 
 // Both builders approach the nearest reachable tile within construction range.
 function buildGoal(g, h, i, previous, stepAside = false) {
@@ -100,6 +101,10 @@ function runOrder(g, h) {
   } else if (kind === 'patrol') {
     h.patrol = { from: [h.a, h.b], to: [order.a, order.b], heading: 'to' }
     h.destination = [order.a, order.b]
+  } else if (kind === 'rush') {
+    if (h.rush !== order.id) h.rush = order.id
+    if (tickRush(g, h)) return
+    return
   } else if (order.planned && onBuildSite(g, h, i)) {
     const best = buildGoal(g, h, i, null, true)
     if (best != null) {
@@ -116,7 +121,15 @@ function runOrder(g, h) {
     if (typeof next === 'string') {
       if (order.planned && waitingError(next)) return
       error = next
-    } else placeTower(g, h, i, type, next)
+    } else {
+      const tower = placeTower(g, h, i, type, next)
+      if (order.rush && tower) {
+        h.orders.shift()
+        h.orders.unshift({ kind: 'rush', id: tower.id })
+        h.rush = tower.id
+        return
+      }
+    }
   } else {
     order.goal = buildGoal(g, h, i, order.goal)
     if (order.goal != null) {
@@ -205,6 +218,155 @@ function acquireInReach(g, h) {
   return best
 }
 
+function tickRush(g, h) {
+  const id = h.rush
+  if (!Number.isInteger(id)) {
+    delete h.rush
+    return false
+  }
+  const finish = (reason) => {
+    delete h.rush
+    h.orders = (h.orders ?? []).filter(order => !(order.kind === 'rush' && order.id === id))
+    halt(h)
+    if (reason) {
+      h.reason = reason
+      h.skipped = (h.skipped ?? 0) + 1
+    }
+    return false
+  }
+  const tower = g.towers.find(t => t.id === id)
+  if (!tower) return finish()
+  if (h.type !== WORKER || !h.active || h.respawn) return finish()
+  if (isAct1(g) && !act1TowerActive(g, tower)) return finish()
+  if (towerMoving(g, tower)) return finish('Tower is relocating')
+  const order = (h.orders ?? []).find(o => o.kind === 'rush' && o.id === id)
+  if (!(tower.building > 0)) {
+    delete h.rush
+    if (order) h.orders = h.orders.filter(o => o !== order)
+    halt(h)
+    return false
+  }
+  // Working suspends movement, attacks, follow and later orders.
+  h.hold = false
+  h.patrol = null
+  h.follow = null
+  h.target = null
+  h.attackMove = null
+  h.windup = null
+  if (!inBuildRange(g, h, tower.i)) {
+    if (order?.working) return finish('Rush interrupted')
+    const goal = buildGoal(g, h, tower.i, order?.goal, false)
+    if (goal == null) return finish('No route to build site')
+    if (order) order.goal = goal
+    h.destination = [x(goal, g.width), y(goal, g.width)]
+    travel(g, h, h.destination, heroSpeed(h))
+    return true
+  }
+  halt(h)
+  if (order) order.working = true
+  h.facing = Math.atan2(x(tower.i, g.width) - h.a, y(tower.i, g.width) - h.b)
+  const other = (g.party ?? []).find(p => p !== h && p.active && !p.respawn && p.rush === id && p.player < h.player)
+  if (!other && tower.building > 0) tower.building = Math.max(0, tower.building - 1)
+  if (tower.building > 0) return true
+  delete h.rush
+  if (order) h.orders = h.orders.filter(o => o !== order)
+  halt(h)
+  return false
+}
+
+function syncUnitsToRoute(g) {
+  const width = g.width
+  for (const u of g.units) {
+    if (u.task || u.structure || !Number.isInteger(u.i)) continue
+    if (towerAt(g, u.i) || !(g.next[u.i] >= 0)) {
+      const [na, nb] = closestGround(g.next, { a: u.a, b: u.b }, u.a, u.b, g)
+      u.i = fieldCell(na, nb, width)
+      const step = g.next[u.i]
+      u.to = step >= 0 && !towerAt(g, step) ? step : u.i
+      u.p = 0
+      continue
+    }
+    if (u.to == null || u.to === u.i || !(g.next[u.to] >= 0) || towerAt(g, u.to)) {
+      const step = g.next[u.i]
+      u.to = step >= 0 && !towerAt(g, step) ? step : u.i
+      u.p = 0
+    }
+  }
+}
+
+function tickRelocate(g, h, order) {
+  const move = g.towerMove
+  if (!move || move.id !== order.id || move.player !== h.player) {
+    h.orders = (h.orders ?? []).filter(o => o !== order)
+    halt(h)
+    return false
+  }
+  const tower = g.towers.find(t => t.id === move.id)
+  if (!tower || tower.i !== move.from || h.type !== WORKER || !h.active || h.respawn ||
+      (isAct1(g) && !act1TowerActive(g, tower))) {
+    cancelTowerMove(g, move.player)
+    return false
+  }
+  h.hold = false
+  h.patrol = null
+  h.follow = null
+  h.target = null
+  h.attackMove = null
+  h.windup = null
+  if (move.stage === 'approach') {
+    if (inBuildRange(g, h, tower.i)) {
+      move.stage = 'carry'
+      halt(h)
+      return true
+    }
+    const goal = buildGoal(g, h, tower.i, order.goal, false)
+    if (goal == null) {
+      cancelTowerMove(g)
+      h.reason = 'No route to build site'
+      h.skipped = (h.skipped ?? 0) + 1
+      return false
+    }
+    order.goal = goal
+    h.destination = [x(goal, g.width), y(goal, g.width)]
+    travel(g, h, h.destination, heroSpeed(h))
+    return true
+  }
+  const dest = move.to
+  if (inBuildRange(g, h, dest) && h.i !== dest && !overlapsSite(h, dest, g.width)) {
+    halt(h)
+    const check = relocatePreview(g, h, tower.id, dest, { arrival: true })
+    if (check.error) {
+      cancelTowerMove(g)
+      h.reason = check.error
+      h.skipped = (h.skipped ?? 0) + 1
+      return false
+    }
+    if (g.phase === 'play') g.combatMoveUsed = true
+    tower.i = dest
+    tower.rangeBonus = specialAt(g, dest)?.range ?? 0
+    tower.building = buildTime(g)
+    tower.epoch = g.epoch
+    delete tower.robot
+    g.towerMove = null
+    h.orders = (h.orders ?? []).filter(o => o !== order)
+    halt(h)
+    refreshRaiderRoute(g)
+    syncUnitsToRoute(g)
+    return false
+  }
+  const goal = buildGoal(g, h, dest, order.goal2, true)
+  if (goal == null) {
+    cancelTowerMove(g)
+    h.reason = 'No route to build site'
+    h.skipped = (h.skipped ?? 0) + 1
+    return false
+  }
+  order.goal2 = goal
+  h.destination = [x(goal, g.width), y(goal, g.width)]
+  travel(g, h, h.destination, heroSpeed(h))
+  return true
+}
+
 function walk(g) {
   for (const h of g.party) {
     if (!h.active || h.respawn) continue
@@ -218,6 +380,13 @@ function walk(g) {
       h.moving = h.a !== a || h.b !== b
       if (--input.ticks <= 0) delete h.blueprintMove
       continue
+    }
+    if (h.rush != null) {
+      if (tickRush(g, h)) continue
+    }
+    const relocateOrder = h.orders?.[0]
+    if (relocateOrder?.kind === 'relocate') {
+      if (tickRelocate(g, h, relocateOrder)) continue
     }
     if (h.suspendTicks > 0) {
       h.suspendTicks--
@@ -315,6 +484,7 @@ function hitHero(g, h, u) {
   h.hp = Math.max(0, h.hp - absorb(h, bite(u, h, heroStats(h))))
   if (!h.hp) {
     clearOrders(h)
+    cancelTowerMove(g, h.player)
     if (isBlueprintType(h.type)) clearBlueprintJobs(g, h.player)
     h.respawn = rules.wave.respawn
     if (h.type === 'ranger' && g.light)
@@ -375,7 +545,7 @@ function fight(g, h, down = h.respawn > 0) {
     return
   }
   if (h.respawn || !h.active) return
-  if (h.suspendTicks > 0) return
+  if (h.suspendTicks > 0 || h.rush != null || h.orders?.[0]?.kind === 'relocate') return
   const [a, b] = position(h, g.width)
   let target
   if (h.hold) {
@@ -442,7 +612,8 @@ function approachBlueprint(g, h) {
   travel(g, h, [x(goal, g.width), y(goal, g.width)], heroSpeed(h))
 }
 
-// Personal robots can start every funded, clear site within their owner's reach.
+// Each Engineer's robots start funded, clear sites within their owner's reach,
+// one robot per active construction site. Remaining ghosts stay cancelable.
 export function dispatchBlueprintJobs(g) {
   const jobs = g.blueprintJobs
   if (!Array.isArray(jobs) || !jobs.length) return
@@ -465,6 +636,7 @@ export function dispatchBlueprintJobs(g) {
       continue
     }
     if (!inBuildRange(g, owner, job.i)) continue
+    if (busyEngineerRobots(g, owner.player) >= engineerRobotLimit(g)) continue
     const next = preview(g, job.i, job.type, owner, job)
     if (typeof next === 'string') {
       if (waitingError(next)) continue
@@ -474,7 +646,7 @@ export function dispatchBlueprintJobs(g) {
       continue
     }
     jobs.splice(index, 1)
-    placeTower(g, owner, job.i, job.type, next)
+    placeTower(g, owner, job.i, job.type, next, { robot: true })
   }
 }
 
@@ -634,6 +806,10 @@ export function step(g) {
   }
   if (broken.length) {
     const gone = new Set(broken)
+    for (const t of broken) {
+      if (g.towerMove?.id === t.id) cancelTowerMove(g)
+      cancelRushForTower(g, t.id)
+    }
     g.towers = g.towers.filter(t => !gone.has(t))
     for (const t of broken)
       pushNotice(g, { kind: 'structure', team: 0, structure: rules.towers[t.type]?.name ?? 'Tower' })
@@ -671,6 +847,9 @@ export function step(g) {
 }
 
 function prepareNextWave(g, repeat = false) {
+  cancelTowerMove(g)
+  g.towerMove = null
+  g.combatMoveUsed = false
   g.phase = 'plan'
   g.countdown = g.light ? 0 : rules.wave.countdown
   if (!repeat) g.wave++
@@ -686,7 +865,10 @@ function prepareNextWave(g, repeat = false) {
   g.spawned = 0
   g.shots = []
   g.blueprintJobs = []
-  for (const tower of g.towers) tower.ready = g.tick
+  for (const tower of g.towers) {
+    tower.ready = g.tick
+    delete tower.focusId
+  }
   for (const h of g.party) {
     clearOrders(h)
     h.respawn = 0
@@ -703,14 +885,25 @@ function prepareNextWave(g, repeat = false) {
 function fireTowers(g) {
   for (const t of g.towers) {
     if (isAct1(g) && !act1TowerActive(g, t)) continue
-    if (t.building || t.ready > g.tick) continue
+    // Expire stale marks even while a tower is building or cooling down.
+    if (t.focusId != null) {
+      const marked = g.units.find(u => u.id === t.focusId && u.hp > 0 && !u.reachedKeep && !u.structure)
+      if (!marked) delete t.focusId
+    }
+    if (t.building || t.ready > g.tick || towerSilenced(g, t)) continue
     const tx = x(t.i, g.width), ty = y(t.i, g.width)
     const origin = muzzle(g, t)
     let ray
-    const u = g.units.find(
-      (u) => u.task !== 'officer' && !u.warded && u.task !== 'pin' && !u.locked && !u.structure && u.hp > (enemy(u).heroFinish ? 1 : 0) && near(u, tx, ty, range(t, g), g.width) &&
-        (ray = attackRay(g, t, u, origin)).clear,
-    )
+    const eligible = u => u.task !== 'officer' && !u.warded && u.task !== 'pin' && !u.locked &&
+      !u.structure && u.hp > (enemy(u).heroFinish ? 1 : 0) && near(u, tx, ty, range(t, g), g.width) &&
+      (ray = attackRay(g, t, u, origin)).clear
+    let u = null
+    if (t.focusId != null) {
+      const marked = g.units.find(candidate => candidate.id === t.focusId && candidate.hp > 0)
+      if (marked && eligible(marked)) u = marked
+    }
+    if (!u) u = g.units.find(candidate => candidate.hp > 0 &&
+      (t.focusId == null || candidate.id !== t.focusId) && eligible(candidate))
     if (!u) continue
     const stats = towerStats(t)
     impact(g, u, stats, g.width, { player: t.owner, source: 'tower' })

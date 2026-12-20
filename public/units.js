@@ -26,6 +26,7 @@ export function clearOrders(h) {
 // Issuing another order while J is held changes what resumes, not when.
 export function replaceOrders(h) {
   delete h.blueprintMove
+  delete h.rush
   h.orders = []
   h.attackMove = null
   h.patrol = null

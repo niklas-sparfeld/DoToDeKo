@@ -6,7 +6,7 @@ import { areaName } from './expedition.js'
 import { configure, rules } from './config.js'
 import { inspectTip } from './choices.js'
 import { renderInspect } from './statView.js'
-import { preview, planPreview } from './actions.js'
+import { preview, planPreview, relocatePreview } from './actions.js'
 import { draw, render as renderWorld } from './art.js'
 import { minimap } from './minimap.js'
 import { camera, minimapFocus, resetMinimapView, worldRegion } from './camera.js'
@@ -66,6 +66,10 @@ const app = {
   arrows: new Set(),
   miniView: resetMinimapView(),
   blueprint: createBlueprintLocalState(),
+  rushArmed: false,
+  relocateTowerId: null,
+  relocatePreview: null,
+  relocatePending: null,
 }
 let lobby = null
 let room = null
@@ -90,7 +94,7 @@ function fit() {
   view.focus((app.g.width - 1) / 2, (H - 1) / 2)
   view.zoom(view.fitScale())
 }
-let cached, blueprintCache, lastFrame, campMinimapAt = 0
+let cached, blueprintCache, relocateCache, lastFrame, campMinimapAt = 0
 function resetView() {
   view.cancelGuide()
   app.keys.clear()
@@ -102,6 +106,10 @@ function resetView() {
   app.localOrder = null
   app.suspend = false
   app.basicStatsPage = 0
+  app.rushArmed = false
+  app.relocateTowerId = null
+  app.relocatePreview = null
+  app.relocatePending = null
   resetBlueprintLocal(app.blueprint)
   $('tooltip').hidden = true
   $('inspect').hidden = true
@@ -469,17 +477,23 @@ function render(now) {
     let blueprintPreview = null
     if (isBlueprintType(g.hero?.type) && !ended() && !buildingsOpen && app.blueprint) {
       const state = app.blueprint
-      const { hand, drag, copyBox, walk } = state
+      const { hand, drag, copyBox, walk, planner, plannerStart, plannerConfirm } = state
       // Re-pick the moving corner after camera motion. Touch keeps its first tile lit between taps.
-      const tile = app.tool === 'ping' ? null : pointerTile ?? state.copyStart
+      const tile = app.tool === 'ping' ? null : pointerTile ?? state.plannerStart ?? state.copyStart
       extendStroke(drag, tile, g.width)
       const size = drag?.tiles?.size
+      const dragEnd = drag?.endI
       // Snapshots also change moving destinations and teammates' queued plans.
       if (blueprintCache?.g !== g || blueprintCache.hand !== hand || blueprintCache.drag !== drag ||
-          blueprintCache.size !== size || blueprintCache.tile !== tile || blueprintCache.walk !== walk ||
-          blueprintCache.copyBox !== copyBox || blueprintCache.preview !== state.preview) {
-        state.preview = tile == null ? null : blueprintPreviewFor(g, state, tile)
-        blueprintCache = { g, hand, drag, size, tile, walk, copyBox, preview: state.preview }
+          blueprintCache.dragEnd !== dragEnd || blueprintCache.size !== size || blueprintCache.tile !== tile ||
+          blueprintCache.walk !== walk || blueprintCache.copyBox !== copyBox ||
+          blueprintCache.planner !== planner || blueprintCache.plannerStart !== plannerStart ||
+          blueprintCache.plannerConfirm !== plannerConfirm || blueprintCache.preview !== state.preview) {
+        state.preview = tile == null && !state.plannerConfirm ? null : blueprintPreviewFor(g, state, tile)
+        blueprintCache = {
+          g, hand, drag, dragEnd, size, tile, walk, copyBox,
+          planner, plannerStart, plannerConfirm, preview: state.preview,
+        }
         hud?.updateBlueprintPreview?.(state.preview)
       }
       blueprintPreview = state.preview
@@ -487,6 +501,27 @@ function render(now) {
       blueprintCache = null
       app.blueprint.preview = null
       hud?.updateBlueprintPreview?.(null)
+    }
+    let relocatePreviewState = null
+    if (!app.hero && g.hero?.type === WORKER && app.tool === 'relocate' &&
+        Number.isInteger(app.relocateTowerId) && !ended() && !buildingsOpen) {
+      const tile = pointerTile ?? (Number.isInteger(app.relocatePending) ? app.relocatePending : null)
+      if (relocateCache?.g !== g || relocateCache.tower !== app.relocateTowerId ||
+          relocateCache.tile !== tile || relocateCache.phase !== g.phase ||
+          relocateCache.used !== g.combatMoveUsed || relocateCache.move !== g.towerMove) {
+        app.relocatePreview = tile == null ? null
+          : relocatePreview(g, g.hero, app.relocateTowerId, tile)
+        relocateCache = {
+          g, tower: app.relocateTowerId, tile, phase: g.phase,
+          used: g.combatMoveUsed, move: g.towerMove,
+        }
+        hud?.updateWorkerPreview?.(app.relocatePreview)
+      }
+      relocatePreviewState = app.relocatePreview
+    } else if (relocateCache || app.relocatePreview) {
+      relocateCache = null
+      app.relocatePreview = null
+      hud?.updateWorkerPreview?.(null)
     }
     if (!cached || cached.i !== i || cached.g !== g || cached.tool !== app.tool || cached.type !== app.type || cached.queueHover !== queueHover) {
       const next = app.tool === 'build' && i != null
@@ -509,6 +544,7 @@ function render(now) {
       app.enemyId,
       app.grid,
       blueprintPreview,
+      relocatePreviewState,
       view.a,
       view.b,
       view.angle,
@@ -539,7 +575,8 @@ function render(now) {
         app.selection,
         app.marquee,
         app.localOrder,
-        blueprintPreview,
+        blueprintPreview ??
+          (relocatePreviewState ? { kind: 'relocate', relocate: relocatePreviewState } : null),
       )
       journal.position()
       if (mini.width !== 480 || mini.height !== 240) {
@@ -658,10 +695,11 @@ function handleSnapshot(snapshot) {
   if (roleChanged) cursor?.clearTransient('role')
   app.hero = !!mine && !isBuilderType(mine.type)
   app.selection = reconcileSelection(app.selection, snapshot, app.seat)
-  if (mine?.type === WORKER && (!previous || roleChanged || previous.hero.type !== WORKER))
-    app.selection = workerSelection(app.seat)
-  if (mine?.type === BLUEPRINT && (!previous || roleChanged || previous.hero.type !== BLUEPRINT))
-    app.selection = noneSelection()
+  if (roleChanged || !previous) {
+    if (mine?.type === WORKER) app.selection = workerSelection(app.seat)
+    else if (mine?.type === BLUEPRINT) app.selection = noneSelection()
+    else if (roleChanged) app.selection = noneSelection()
+  }
   if (previous && snapshot.epoch !== previous.epoch) {
     if (app.blueprint.undo) app.blueprint.undo = null
     if (app.blueprint.redo) app.blueprint.redo = null

@@ -421,10 +421,16 @@ export function createDraft(app, { send, onDeploy }) {
       for (const type of crewTypes) {
         const isRanger = type === 'ranger'
         const isBlueprint = type === BLUEPRINT
+        const bothBuilders = choices.includes(WORKER) && choices.includes(BLUEPRINT)
         const crewStats = isRanger ? ranger : isBlueprint
           ? { ...rules.loadouts.builder, name: 'Blueprint', color: builderColor(BLUEPRINT),
-              description: 'Paint plans for your builder’s personal robots.' }
-          : rules.loadouts.builder
+              description: bothBuilders
+                ? 'Excels at building large defenses. Drag to place rows of towers, copy and paste layouts, and let robots build several towers at once.'
+                : 'Paint plans for your builder’s personal robots.' }
+          : bothBuilders
+            ? { ...rules.loadouts.builder,
+                description: 'Excels at directing the front line. Focus tower fire on one enemy, rush construction and move towers where they’re needed.' }
+            : rules.loadouts.builder
         const mine = h.active && type === h.type
         const downSelf = mine && down
         const reservedSelf = mine && wait > 0
@@ -459,9 +465,11 @@ export function createDraft(app, { send, onDeploy }) {
           ? matchMedia('(pointer: coarse)').matches
             ? 'Use the pad to move, drag to aim, hold Fire and tap ammo to reload.'
             : 'WASD move · Click fire · R reload · Space jump · C crouch · Shift walk · Q mine · E grenade'
-          : isBlueprint
-            ? 'Factorio style · Drag to paint or stamp a layout. Your builder walks over and robots build nearby.'
-            : choices.length === 1 ? 'Build, upgrade and repair towers.' : crewStats.description
+          : bothBuilders
+            ? crewStats.description
+            : isBlueprint
+              ? 'Factorio style · Drag to paint or stamp a layout. Your builder walks over and robots build nearby.'
+              : choices.length === 1 ? 'Build, upgrade and repair towers.' : crewStats.description
         cards.append(card({
           kind: 'crew', name: crewStats.name, detail, color: crewStats.color, action, state,
           headRight: mark, owners, hint,

@@ -8,6 +8,7 @@ export const SELECTION = Object.freeze({
   WORKER: 'worker',
   TOWERS: 'towers',
   INSPECT: 'inspect',
+  TOWER_INSPECT: 'towerInspect',
   NONE: 'none',
 })
 
@@ -16,13 +17,14 @@ export function createSelection(kind = SELECTION.NONE, fields = {}) {
     kind,
     worker: kind === SELECTION.WORKER ? fields.worker ?? null : null,
     towers: kind === SELECTION.TOWERS ? [...(fields.towers ?? [])] : [],
-    inspectId: kind === SELECTION.INSPECT ? fields.inspectId ?? null : null,
+    inspectId: kind === SELECTION.INSPECT || kind === SELECTION.TOWER_INSPECT ? fields.inspectId ?? null : null,
   }
 }
 
 export const workerSelection = worker => createSelection(SELECTION.WORKER, { worker })
 export const towerSelection = towers => createSelection(SELECTION.TOWERS, { towers })
 export const inspectSelection = inspectId => createSelection(SELECTION.INSPECT, { inspectId })
+export const towerInspectSelection = inspectId => createSelection(SELECTION.TOWER_INSPECT, { inspectId })
 export const noneSelection = () => createSelection(SELECTION.NONE)
 
 export function sameTower(selected, live) {
@@ -60,6 +62,10 @@ export function reconcileSelection(selection, g, seat) {
   if (selection.kind === SELECTION.INSPECT) {
     const unit = g.units?.find(u => u.id === selection.inspectId && u.hp > 0)
     return unit ? inspectSelection(selection.inspectId) : noneSelection()
+  }
+  if (selection.kind === SELECTION.TOWER_INSPECT) {
+    const tower = g.towers?.find(t => t.id === selection.inspectId)
+    return tower ? towerInspectSelection(selection.inspectId) : noneSelection()
   }
   return noneSelection()
 }

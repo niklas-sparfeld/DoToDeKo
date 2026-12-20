@@ -13,5 +13,5 @@ export {
   snapshotState, restoreState, fresh, location, depart, allowance, buildingCap, buildTime,
   builtBuilds, usedBuilds, modes, endlessAreas, endlessWorlds, endlessWorldName, resolveMode, worldDefFor,
 } from './state.js'
-export { preview, evaluateBlueprint, towerTotals, act, aim } from './actions.js'
+export { preview, evaluateBlueprint, towerTotals, act, aim, relocatePreview, engineerRobotUsage } from './actions.js'
 export { step } from './sim.js'

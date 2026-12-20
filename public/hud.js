@@ -12,7 +12,7 @@ import { enemyInfo, renderEnemyInfo } from './enemyInfo.js'
 import { skillIcons, towerIcons, itemIcons, skillIconKey, itemIconKey, svgWrap } from './icons.js'
 import { renderStats, renderTip, statGrid, statChip } from './statView.js'
 import { basicStatPages, normalizeBasicStatPage } from './hero-stats.js'
-import { plannedBuilds, towerTotals } from './actions.js'
+import { plannedBuilds, towerTotals, engineerRobotUsage } from './actions.js'
 import { buildingCap, builtBuilds } from './state.js'
 import { isAct1, act1Battlefield, act1TeamUsage, act1OldTower } from './act1.js'
 import { modeNames, areas } from './draft.js'
@@ -47,6 +47,13 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   $('blueprintFlipV').onclick = () => app.blueprintActions?.flipV()
   $('blueprintUndo').onclick = () => app.blueprintActions?.undo()
   $('blueprintRedo').onclick = () => app.blueprintActions?.redo()
+  $('blueprintRemoveGhosts').onclick = () => app.blueprintActions?.removeGhosts()
+  $('blueprintUpgradePlanner').onclick = () => app.blueprintActions?.upgradePlanner()
+  $('blueprintDeconstruct').onclick = () => app.blueprintActions?.sellPlanner()
+  $('plannerConfirmYes')?.addEventListener('click', () => app.blueprintActions?.confirmPlanner())
+  $('plannerConfirmNo')?.addEventListener('click', () => app.blueprintActions?.cancelPlanner())
+  $('focusTarget')?.addEventListener('click', () => app.focusActions?.target())
+  $('clearFocus')?.addEventListener('click', () => app.focusActions?.clear())
   $('buildingsClose').onclick = () => app.blueprintActions?.closeMenu()
   $('enemyClose').onclick = () => {
     app.enemyId = null
@@ -64,6 +71,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   let blueprintKey = ''
   let blueprintMenuKey = ''
   let blueprintPreviewKey = ''
+  let workerPreviewKey = ''
   function hideTip() {
     tip = null
     tipPinned = false
@@ -719,7 +727,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const objective = $('buildingsObjective')
     objective.hidden = limit > 0 && free > 0
     if (!limit) objective.textContent = 'Investigate the outpost to recover building plans.'
-    else if (free <= 0) objective.textContent = 'Every building slot is in use. Cancel a ghost or sell a tower to free a slot.'
+    else if (free <= 0) objective.textContent = 'Every building slot is in use. Remove ghosts or use the Deconstruction tool to sell a tower and free a slot.'
     const hand = app.blueprint?.hand
     const key = JSON.stringify([limit, rules.towers, hand?.kind, hand?.type])
     if (blueprintMenuKey === key) return
@@ -772,12 +780,64 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (app.blueprint?.walk) return 'Walk · choose a destination'
     if (app.blueprint?.copyBox) return app.blueprint.copyStart != null
       ? 'Copy · tap the opposite corner' : 'Copy · drag a box or tap two corners'
+    if (app.blueprint?.planner === 'removeGhosts') return 'Remove ghosts · click a ghost or drag a box'
+    if (app.blueprint?.planner === 'upgrade') return 'Upgrade tool · click a tower or drag a box'
+    if (app.blueprint?.planner === 'sell') return 'Deconstruction · click a tower or drag a box'
     const hand = app.blueprint?.hand
     if (!hand) return touchUi() ? 'Tap a quickbar tower or open Buildings' :
       ['up', 'left', 'down', 'right'].map(id => app.bindingLabel('blueprint', id)).join('') +
       ' walk · ' + app.bindingLabel('blueprint', 'pick') + ' pick · Ctrl+' + app.bindingLabel('blueprint', 'copy') + ' copy'
     if (hand.kind === 'type') return (rules.towers[hand.type]?.name ?? 'Tower') + ' · click or drag to paint'
     return 'Layout · ' + (hand.pattern?.cells?.length ?? 0) + ' cells · click to stamp'
+  }
+
+  function updateWorkerPreview(preview = app.relocatePreview) {
+    const host = $('workerStatus')
+    if (!host) return
+    const g = app.g
+    if (!g || app.hero || g.hero?.type !== WORKER || !g.hero.active || ended() || app.tool !== 'relocate') {
+      host.hidden = true
+      workerPreviewKey = ''
+      return
+    }
+    host.hidden = false
+    const key = JSON.stringify([preview?.error ?? '', preview?.towerId, preview?.from, preview?.to,
+      preview?.routeChanged, preview?.routeLengthBefore, preview?.routeLengthAfter,
+      preview?.lostBonus, preview?.gainedBonus, preview?.oldBonus, preview?.newBonus,
+      preview?.oldTerrain, preview?.newTerrain, preview?.phase, preview?.combatMoveUsed,
+      preview?.combatMoveAvailable, app.relocatePending])
+    if (key === workerPreviewKey) return
+    workerPreviewKey = key
+    host.classList.toggle('error', !!preview?.error)
+    if (!preview) {
+      host.textContent = 'Relocate · Choose a legal destination · ' +
+        (g.phase === 'play' ? (g.combatMoveUsed ? 'No combat moves left this wave' : '1 combat move left')
+          : 'Planning moves unlimited · 1 combat move available')
+      return
+    }
+    if (preview.error) {
+      host.textContent = preview.error
+      return
+    }
+    const tower = g.towers.find(t => t.id === preview.towerId)
+    const parts = [
+      (rules.towers[tower?.type]?.name ?? 'Tower') + ' · from ' + preview.from + ' → ' + preview.to,
+      'Route ' + preview.routeLengthBefore + '→' + preview.routeLengthAfter +
+        (preview.routeChanged ? ' changed' : ' same'),
+    ]
+    if (preview.lostBonus > 0) {
+      parts.push('Terrain ' + (preview.oldTerrain ?? 'bonus') + ' +' + preview.oldBonus +
+        ' → ' + (preview.newTerrain ?? 'none') + ' (lose ' + preview.lostBonus + ' range)')
+    } else if (preview.gainedBonus > 0) {
+      parts.push('Terrain gain +' + preview.gainedBonus + ' range')
+    } else if (preview.newBonus || preview.oldBonus) {
+      parts.push('Terrain +' + preview.newBonus + ' range')
+    } else parts.push('No terrain bonus')
+    parts.push(preview.phase === 'play'
+      ? (preview.combatMoveUsed ? 'Combat move used' : 'Combat move 1/1')
+      : 'Planning · 1 combat move available')
+    if (app.relocatePending != null) parts.push('Tap again to confirm')
+    host.textContent = parts.join(' · ')
   }
 
   function updateBlueprintPreview(preview = app.blueprint?.preview) {
@@ -789,11 +849,55 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       blueprintPreviewKey = ''
       return
     }
-    const key = JSON.stringify([preview?.error ?? '', preview?.cells?.map(c => [c.i, c.type, c.state]) ?? [],
-      preview?.cost ?? 0, preview?.slots ?? 0, preview?.distant, g.gold, app.blueprint?.hand, blueprintHandText()])
+    const key = JSON.stringify([preview?.error ?? '', preview?.kind ?? '',
+      preview?.cells?.map(c => [c.i, c.type, c.state, c.towerId]) ?? [],
+      preview?.cost ?? 0, preview?.slots ?? 0, preview?.distant, preview?.robots ?? null,
+      preview?.count ?? 0, preview?.sale ?? 0, preview?.loss ?? 0, preview?.shortfall ?? 0,
+      preview?.needsConfirm ?? false, preview?.affordable ?? true, g.gold,
+      app.blueprint?.hand, app.blueprint?.planner, app.blueprint?.plannerConfirm != null,
+      blueprintHandText()])
     if (key === blueprintPreviewKey) return
     blueprintPreviewKey = key
     host.hidden = false
+    const confirm = app.blueprint?.plannerConfirm
+    const confirmBox = $('plannerConfirm')
+    if (confirmBox) {
+      confirmBox.hidden = !confirm
+      if (confirm) {
+        $('plannerConfirmText').textContent = 'Sell ' + confirm.count + ' tower' +
+          (confirm.count === 1 ? '' : 's') + ' for +' + confirm.sale + 'g · ' +
+          confirm.loss + 'g lost' + (g.phase === 'play' ? ' · combat confirmation' : '') + '?'
+      }
+    }
+    if (preview?.kind === 'planner') {
+      host.classList.toggle('error', !!preview.error ||
+        (preview.planner === 'upgrade' && preview.count > 0 && !preview.affordable))
+      if (preview.error) {
+        host.textContent = preview.error
+        return
+      }
+      if (!preview.count) {
+        host.textContent = blueprintHandText()
+        return
+      }
+      if (preview.planner === 'removeGhosts') {
+        host.textContent = 'Remove ' + preview.count + ' ghost' + (preview.count === 1 ? '' : 's')
+        return
+      }
+      if (preview.planner === 'upgrade') {
+        const parts = ['Upgrade ' + preview.count + ' tower' + (preview.count === 1 ? '' : 's'),
+          'Cost ' + preview.cost + 'g (' + g.gold + ' now)']
+        if (!preview.affordable) parts.push('Need ' + preview.shortfall + ' more gold')
+        host.textContent = parts.join(' · ')
+        return
+      }
+      const parts = ['Sell ' + preview.count + ' tower' + (preview.count === 1 ? '' : 's'),
+        'Refund +' + preview.sale + 'g', 'Lost ' + preview.loss + 'g']
+      if (preview.needsConfirm) parts.push('Confirm required')
+      host.textContent = parts.join(' · ')
+      return
+    }
+    if (confirmBox) confirmBox.hidden = true
     host.classList.toggle('error', !!preview?.error)
     if (preview?.error) {
       host.textContent = preview.error
@@ -806,7 +910,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const count = state => preview.cells.filter(cell => cell.state === state).length
     const parts = ['New ' + count('new')]
     if (count('same')) parts.push('Same ' + count('same'))
-    if (count('waiting')) parts.push('Waiting ' + count('waiting'))
+    if (count('waiting')) parts.push('Waiting gold ' + count('waiting'))
+    if (count('robot')) parts.push('Waiting robot ' + count('robot'))
     if (count('blocked')) parts.push('Blocked ' + count('blocked'))
     if (preview.distant) parts.push('Walk to ' + preview.distant)
     parts.push('Gold ' + preview.cost + ' (' + g.gold + ' now)')
@@ -858,6 +963,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     setKey('idleWorker', 'builder', 'idleGrid', 'F', 'Find idle builder')
     setKey('cmdStop', 'builder', 'stop', 'S', 'Stop')
     setKey('cmdRepair', 'builder', 'repair', 'A', 'Repair')
+    setKey('cmdRush', 'builder', 'rush', 'T', 'Rush construction')
     setKey('queueModifier', 'builder', 'queueToggle', 'D', 'Toggle queue')
     const ping = $('ping')
     if (ping) {
@@ -895,6 +1001,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     setBlueprintKey('blueprintFlipH', 'flipH', 'H', 'Mirror layout horizontally')
     setBlueprintKey('blueprintFlipV', 'flipV', 'V', 'Mirror layout vertically')
     setBlueprintKey('blueprintUndo', 'undo', 'Z', 'Cancel unstarted ghosts from the last placement', 'Ctrl+')
+    setBlueprintKey('blueprintRemoveGhosts', 'removeGhosts', 'D', 'Remove ghosts', 'Ctrl+')
+    setBlueprintKey('blueprintUpgradePlanner', 'upgradePlanner', 'U', 'Upgrade eligible towers', 'Alt+')
+    setBlueprintKey('blueprintDeconstruct', 'sellPlanner', 'D', 'Sell towers', 'Alt+')
     const redo = $('blueprintRedo')
     if (redo) redo.title = 'Redo canceled ghosts (Ctrl+Shift+' + blueprintLabel('undo', 'Z') + ')'
   }
@@ -929,6 +1038,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (!ranger && hero && app.selection.kind === SELECTION.WORKER) app.selection = noneSelection()
     const selection = app.selection
     const placed = !ranger && selection.kind === SELECTION.TOWERS ? selection.towers : []
+    const inspectedTower = !ranger && selection.kind === SELECTION.TOWER_INSPECT
+      ? g.towers?.find(t => t.id === selection.inspectId) ?? null : null
     const placedTypes = [...new Set(placed.map(t => t.type))]
     const activeType = placedTypes.includes(app.subgroupType) ? app.subgroupType : placedTypes[0] ?? null
     const displayed = placedTypes.length > 1 && activeType != null
@@ -956,15 +1067,27 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     $('blueprintCommands').hidden = !blueprint
     $('blueprintQuickbar').hidden = !blueprint
     if (!blueprint && ($('blueprintStatus'))) $('blueprintStatus').hidden = true
-    if (blueprint) renderBlueprintQuickbar(g)
+    if (!blueprint && ($('plannerConfirm'))) $('plannerConfirm').hidden = true
+    if (blueprint) {
+      renderBlueprintQuickbar(g)
+      const robots = $('blueprintRobots')
+      if (robots) {
+        const usage = engineerRobotUsage(g, g.hero?.player ?? app.seat)
+        robots.textContent = 'Robots ' + usage.busy + '/' + usage.total
+        robots.title = 'Construction robots busy · ' + usage.free + ' free of ' + usage.total +
+          ' · scales with the frontier'
+      }
+    }
     renderBlueprintMenu(g)
     updateBlueprintPreview()
+    updateWorkerPreview()
     $('cmdRepair').disabled = noBuild || !g.allies?.some(u => u.structure)
     $('tools').hidden = !hero && !ranger
     $('tools').classList.toggle('ranger', ranger)
     $('towers').hidden = !workerSelected
-    $('selection').hidden = ranger || !placed.length
-    $('actions').hidden = ranger || !placed.length || noBuild || (old && !mixedOld)
+    $('selection').hidden = ranger || !(placed.length || inspectedTower)
+    $('selection').classList.toggle('readonly', !!inspectedTower && blueprint)
+    $('actions').hidden = ranger || !placed.length || noBuild || (old && !mixedOld) || blueprint
     $('viewControls').hidden = ranger
     const viewCenter = $('viewCenter')
     if (viewCenter) viewCenter.hidden = !hero
@@ -1006,6 +1129,87 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       $('sell').title = fixed ? 'Fixed device'
         : old ? 'Towers in earlier lands stay on guard'
         : 'Sell ' + placed.length + ' for ' + sale + ' gold'
+    } else if (inspectedTower) {
+      renderTowerInfo($('towerInfo'), towerInfo(g, [inspectedTower]), towerIcons)
+      $('upgradeHint').textContent = inspectedTower.fixed ? 'Read-only inspection · Fixed device'
+        : 'Read-only inspection · Use Upgrade or Deconstruction tools to manage towers'
+    }
+    const relocateButton = $('relocateTower')
+    if (relocateButton) {
+      const single = worker && placed.length === 1 ? placed[0] : null
+      const oldTower = single && act1 && act1OldTower(g, single)
+      const eligible = single && !single.fixed && !(single.building > 0) &&
+        !oldTower && Number.isInteger(single.owner)
+      relocateButton.hidden = !eligible
+      if (eligible) {
+        const moving = g.towerMove?.id === single.id
+        const pendingOther = !!g.towerMove && !moving
+        const unavailable = moving || pendingOther || (g.phase === 'play' && g.combatMoveUsed)
+        relocateButton.disabled = !online || ended() || unavailable
+        const availability = moving ? 'Moving'
+          : pendingOther ? 'Move in progress'
+          : g.phase === 'play'
+            ? (g.combatMoveUsed ? 'No combat moves left' : 'Combat move 1/1')
+            : 'Planning · 1 combat move'
+        relocateButton.textContent = (app.tool === 'relocate' && app.relocateTowerId === single.id
+          ? 'Cancel relocate' : 'Relocate') + ' · ' + availability
+        relocateButton.title = moving ? 'Tower is currently moving'
+          : pendingOther ? 'Another tower move is already in progress'
+          : unavailable ? 'No combat moves left this wave'
+          : 'Move this tower to a legal destination'
+      }
+    }
+    const rushButton = $('rushTower')
+    if (rushButton) {
+      const single = worker && placed.length === 1 ? placed[0] : null
+      const rushable = single && !single.fixed && (single.building > 0) &&
+        !(isAct1(g) && act1OldTower(g, single)) && !g.towerMove
+      rushButton.hidden = !rushable
+      if (rushable) {
+        const helper = g.party?.some(p => p.active && !p.respawn && p.rush === single.id)
+        rushButton.disabled = !online || ended() || !!helper
+        rushButton.textContent = helper
+          ? 'Rushing · ' + (single.building / 20).toFixed(1) + 's left'
+          : 'Rush construction · ' + (single.building / 20).toFixed(1) + 's left'
+        rushButton.title = helper
+          ? 'A builder is already rushing this site'
+          : 'Send the builder to help finish this tower'
+      }
+    }
+    const focusTowers = placedTypes.length > 1 && activeType != null
+      ? placed.filter(t => t.type === activeType)
+      : placed
+    const focusButton = $('focusTarget')
+    if (focusButton) {
+      focusButton.disabled = !worker || !online || ended() || !focusTowers.length
+      focusButton.setAttribute('aria-pressed', String(app.tool === 'focus'))
+      focusButton.title = 'Focus fire · Choose a visible enemy (W)'
+    }
+    const clearFocusButton = $('clearFocus')
+    const focusedSelection = focusTowers.filter(t => t.focusId != null)
+    if (clearFocusButton) {
+      clearFocusButton.disabled = !worker || !online || ended() || !focusedSelection.length
+      clearFocusButton.title = 'Clear focus orders (E)'
+    }
+    const focusStatus = $('focusStatus')
+    if (focusStatus) {
+      const counts = new Map()
+      for (const tower of focusTowers) {
+        if (tower.focusId == null) continue
+        counts.set(tower.focusId, (counts.get(tower.focusId) ?? 0) + 1)
+      }
+      if (counts.size) {
+        const [targetId, count] = counts.entries().next().value
+        const unit = g.units.find(u => u.id === targetId && u.hp > 0)
+        const name = unit ? (unit.structure ?? rules.wave.enemies[unit.type]?.name ?? 'Enemy') : 'Target'
+        focusStatus.textContent = 'Focus · ' + name + ' · ' + count + ' of ' + focusTowers.length +
+          ' selected tower' + (focusTowers.length === 1 ? '' : 's') +
+          (counts.size > 1 ? ' · ' + (counts.size - 1) + ' other target' + (counts.size === 2 ? '' : 's') : '')
+        focusStatus.hidden = false
+      } else {
+        focusStatus.textContent = ''
+        focusStatus.hidden = true
+      }
     }
     for (const [index, button] of Array.from($('towers').children).entries()) {
       const unavailable = noBuild || index >= towerLimit(g) || !rules.towers[index]
@@ -1016,7 +1220,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     }
     for (const [id, active] of [
       ['cmdStop', false],
-      ['cmdRepair', app.tool === 'repair'], ['queueModifier', !!app.queueModifier],
+      ['cmdRepair', app.tool === 'repair'], ['cmdRush', app.tool === 'rush' || !!app.rushArmed],
+      ['queueModifier', !!app.queueModifier],
       ['blueprintWalk', !!app.blueprint?.walk], ['blueprintBuildings', app.menu === 'buildings'],
     ]) {
       const button = $(id)
@@ -1025,7 +1230,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       button.setAttribute('aria-pressed', String(active))
     }
     if (blueprint) {
-      const { hand, walk, copyBox, history, undo, redo } = app.blueprint
+      const { hand, walk, copyBox, history, undo, redo, planner } = app.blueprint
       const layout = hand?.kind === 'layout' && !walk && !copyBox
       $('blueprintClear').hidden = !(hand || walk || copyBox)
       $('blueprintCopy').hidden = copyBox || walk
@@ -1036,6 +1241,12 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       $('blueprintFlipV').hidden = !layout
       $('blueprintUndo').hidden = !undo
       $('blueprintRedo').hidden = !redo
+      const removeGhosts = $('blueprintRemoveGhosts')
+      if (removeGhosts) removeGhosts.setAttribute('aria-pressed', String(planner === 'removeGhosts'))
+      const upgradeTool = $('blueprintUpgradePlanner')
+      if (upgradeTool) upgradeTool.setAttribute('aria-pressed', String(planner === 'upgrade'))
+      const deconstruct = $('blueprintDeconstruct')
+      if (deconstruct) deconstruct.setAttribute('aria-pressed', String(planner === 'sell'))
     }
     const h = g.hero
     const name = heroStats(h).name
@@ -1212,5 +1423,5 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (app.g) update()
   }
 
-  return { setupSkillSlots, refreshCatalog, refreshKeyLabels, refreshMenu, manageTowers, select, deselect, selectItem, useItem: useSelectedItem, update, updateBlueprintPreview }
+  return { setupSkillSlots, refreshCatalog, refreshKeyLabels, refreshMenu, manageTowers, select, deselect, selectItem, useItem: useSelectedItem, update, updateBlueprintPreview, updateWorkerPreview }
 }
