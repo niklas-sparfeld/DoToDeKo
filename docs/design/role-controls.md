@@ -117,7 +117,7 @@ Use a software cursor while locked. Keep the existing HTML and CSS.
    button) minimap uses the same role and order gates as ground. Convert via
    minimap coordinates, never the main projection. No accidental placement,
    blind cast or movement through HUD. Keep Journey strip navigation distinct.
-   MMB pans the field, move existing orbit/tilt to Alt+MMB. Preserve wheel
+   MMB orbits/tilts the field, Shift+MMB pans it. Preserve wheel
    zoom around cursor, overview fade and minimap zoom as local extensions.
 5. On true viewport exit stop edge and continuous steering immediately.
    On blur, hidden document, modal, disconnect, role change or entry into

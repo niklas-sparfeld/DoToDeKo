@@ -1950,11 +1950,12 @@ export function createInput(app, api) {
         shift: e.shiftKey,
       }
       if (e.button === 1) {
+        const pan = e.shiftKey && !e.altKey
         app.drag = {
           ...base,
-          kind: e.altKey ? 'rotate' : 'pan',
-          angle: e.altKey ? view.angle : null,
-          tilt: e.altKey ? view.tilt : null,
+          kind: pan ? 'pan' : 'rotate',
+          angle: pan ? null : view.angle,
+          tilt: pan ? null : view.tilt,
         }
       } else {
         const pending = hero || app.tool != null || !!app.menu
