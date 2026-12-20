@@ -9,6 +9,7 @@ import { SELECTION, reconcileSelection, towerInspectSelection } from './public/s
 import { ghostRemovalSelection, plannerTowersInBox, quoteSale, quoteUpgrade } from './public/planners.js'
 import { controls } from './tests/input.mjs'
 import { defaultBindings, matchesBinding } from './public/bindings.js'
+import { createDraft } from './public/draft.js'
 import { freshGreatwood } from './public/state.js'
 import { x, y } from './public/world.js'
 
@@ -431,8 +432,29 @@ test('Engineer empty-hand clicks inspect towers read-only while Foreman selectio
   assert.equal(foreman.calls.at(-1)[0], 'sell')
 })
 
-test('deployment dialog explains Foreman and Engineer choices and new shortcuts are bindable', () => {
-  const draft = readFileSync(root + 'public/draft.js', 'utf8')
+test('deployment dialog explains Foreman and Engineer choices and new shortcuts are bindable', t => {
+  const { app } = controls(t, { blueprint: true })
+  // Render the live dialog so initialization errors fail before checking its copy.
+  const nodes = new Map()
+  function element() {
+    return {
+      children: [], dataset: {}, style: { setProperty() {} }, classList: { toggle() {} },
+      setAttribute() {}, append(...items) { this.children.push(...items) },
+      replaceChildren() { this.children = [] },
+    }
+  }
+  document.createElement = element
+  document.createTextNode = textContent => ({ textContent })
+  document.getElementById = id => {
+    if (id === 'objective') return null
+    if (!nodes.has(id)) nodes.set(id, element())
+    return nodes.get(id)
+  }
+  const { draft, drafting } = createDraft(app, { send() {} })
+  draft.open = true
+  drafting()
+  const text = node => [node.textContent, ...(node.children ?? []).map(text)].join(' ')
+  const roster = text(nodes.get('roster'))
   const html = readFileSync(root + 'public/index.html', 'utf8')
   const bindings = defaultBindings()
   assert.equal(bindings.blueprint.removeGhosts, 'KeyD')
@@ -442,8 +464,8 @@ test('deployment dialog explains Foreman and Engineer choices and new shortcuts 
   assert.equal(bindings.builder.relocate, 'KeyX')
   for (const id of ['blueprintRemoveGhosts', 'blueprintUpgradePlanner', 'blueprintDeconstruct', 'plannerConfirm'])
     assert.match(html, new RegExp('id="' + id + '"'))
-  assert.match(draft, /Excels at building large defenses/)
-  assert.match(draft, /Excels at directing the front line/)
-  assert.match(draft, /copy and paste layouts/)
-  assert.match(draft, /Focus tower fire on one enemy, rush construction and move towers/)
+  assert.match(roster, /Excels at building large defenses/)
+  assert.match(roster, /Excels at directing the front line/)
+  assert.match(roster, /copy and paste layouts/)
+  assert.match(roster, /Focus tower fire on one enemy, rush construction and move towers/)
 })

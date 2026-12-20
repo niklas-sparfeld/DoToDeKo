@@ -169,30 +169,6 @@ export function createDraft(app, { send, onDeploy }) {
       track.setAttribute('aria-valuetext', down ? 'Respawn countdown paused' : wait + 's until respawn as ' + stats.name)
       $('respawnFill').style.width = left * 100 + '%'
     }
-    let siteBox = $('draftRespawnSites')
-    if (!siteBox) {
-      siteBox = document.createElement('div')
-      siteBox.id = 'draftRespawnSites'
-      siteBox.className = 'respawn-sites'
-      respawn.append(siteBox)
-    }
-    const sites = greatwoodOptions.length > 0 ? greatwoodOptions : []
-    siteBox.hidden = !sites.length
-    if (sites.length) {
-      siteBox.replaceChildren()
-      for (const option of sites) {
-        const button = document.createElement('button')
-        button.type = 'button'
-        button.className = 'respawn-site'
-        button.textContent = option.label
-        button.disabled = !app.online || down
-        button.onclick = () => {
-          if (setGreatwoodSpawn(g, h.player, option.id)) return
-          send('spawn', null, { site: option.id })
-        }
-        siteBox.append(button)
-      }
-    }
     $('zone').textContent = areaName(g) ?? areas[g.area]
     renderObjective(g)
     $('deployPoolCount').textContent = choices.length + ' characters'
@@ -226,6 +202,29 @@ export function createDraft(app, { send, onDeploy }) {
     ])
     if (draftKey === key) return
     draftKey = key
+    let siteBox = $('draftRespawnSites')
+    if (!siteBox) {
+      siteBox = document.createElement('div')
+      siteBox.id = 'draftRespawnSites'
+      siteBox.className = 'respawn-sites'
+      respawn.append(siteBox)
+    }
+    siteBox.hidden = !greatwoodOptions.length
+    if (greatwoodOptions.length) {
+      siteBox.replaceChildren()
+      for (const option of greatwoodOptions) {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'respawn-site'
+        button.textContent = option.label
+        button.disabled = !app.online || down
+        button.onclick = () => {
+          if (setGreatwoodSpawn(g, h.player, option.id)) return
+          send('spawn', null, { site: option.id })
+        }
+        siteBox.append(button)
+      }
+    }
     const list = $('roster')
     list.replaceChildren()
     const me = members.find(p => p.seat === app.seat)
