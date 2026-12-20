@@ -2695,7 +2695,8 @@ export function createInput(app, api) {
   window.addEventListener('pointermove', event => {
     if (syntheticEvents.has(event)) return
     if (isLocked()) {
-      event.preventDefault?.()
+      // Firefox stops emitting compatibility mousemove while a button is held
+      // if pointerdown/pointermove is canceled, so keep native defaults intact.
       event.stopImmediatePropagation?.()
       return
     }
@@ -2715,7 +2716,6 @@ export function createInput(app, api) {
   window.addEventListener('pointerdown', event => {
     if (syntheticEvents.has(event)) return
     if (isLocked()) {
-      event.preventDefault?.()
       event.stopImmediatePropagation?.()
       handleLockedDown(event)
       return
@@ -2732,7 +2732,6 @@ export function createInput(app, api) {
       if (event.pointerType === 'mouse' && event.button === 2) stopSteer()
       return
     }
-    event.preventDefault?.()
     event.stopImmediatePropagation?.()
     handleLockedUp(event)
     if (event.button === 2) stopSteer()
@@ -2743,7 +2742,6 @@ export function createInput(app, api) {
       stopSteer()
       return
     }
-    event.preventDefault?.()
     event.stopImmediatePropagation?.()
     stopSteer()
     cancelLockedPress()

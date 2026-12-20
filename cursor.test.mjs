@@ -24,6 +24,28 @@ test('battlefield click resumes confinement and Escape releases it without a hea
   }
 })
 
+test('locked pointer handlers keep Firefox compatibility mouse movement alive', () => {
+  const input = readFileSync(join(root, 'public/input.js'), 'utf8')
+  const handlers = {
+    pointermove: "window.addEventListener('pointermove'",
+    pointerdown: "window.addEventListener('pointerdown'",
+    pointerup: "window.addEventListener('pointerup'",
+    pointercancel: "window.addEventListener('pointercancel'",
+  }
+  for (const [type, marker] of Object.entries(handlers)) {
+    const start = input.indexOf(marker)
+    assert.ok(start >= 0, type)
+    const end = input.indexOf('}, true)', start)
+    assert.ok(end > start, type)
+    const block = input.slice(start, end)
+    assert.match(block, /isLocked\(\)/, type)
+    assert.doesNotMatch(block, /event\.preventDefault/, type)
+  }
+  const down = input.slice(input.indexOf(handlers.pointerdown), input.indexOf('}, true)', input.indexOf(handlers.pointerdown)))
+  assert.match(down, /handleLockedDown\(event\)/)
+  assert.match(input, /addEventListener\('mousemove',[\s\S]*?handleLockedMove\(event\)/)
+})
+
 test('confined cursor clamps each axis and discards boundary overflow', () => {
   assert.deepEqual(clampCursor(-20, 900, rect), { x: 0, y: 719 })
   assert.equal(inBounds(0, 0, rect), true)
