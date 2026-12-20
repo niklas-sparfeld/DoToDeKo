@@ -422,13 +422,16 @@ Options:
   the gates, returns to Camp and departs through `departGreatwood`.
 - `--seed N`, `--seeds N` (first `N` seeds, historical syntax) or
   `--seeds 1,2,5-8` (explicit list/range).
-- `--roster` accepts role tokens, `human:`/`companion:` prefixes or named
-  presets (`solo-builder-ranger`, `core-builder`, `core-hero`, `core-ranger`,
-  `four-human`). `--policy home|split|mixed|unattended|balanced` overrides the
-  strategy; the other three strategies are `home`, `split` and `mixed`, and
+- `--roster` accepts role tokens, `human:`/`companion:` prefixes, `auto`
+  companions or named presets (`solo-builder-ranger`, `core-builder`,
+  `core-hero`, `core-ranger`, `four-human`). The core live presets leave their
+  two companion roles on `auto` so `assignRoles` fills the missing jobs from
+  the human role; explicit role tokens remain available for fixed experiments.
+  `--policy home|split|mixed|unattended|balanced` overrides the strategy;
   `unattended` is the no-interception home control.
 - `--difficulty easy|normal|hard`, `--max-ticks N` / `--tick-limit N`,
-  `--planning-ticks N` (host readiness time budget) and `--human-cadence N`.
+  `--planning-ticks N` (host readiness time budget), `--human-cadence N` and
+  `--config-note TEXT` (recorded in the manifest for report comparisons).
 - `--rushed` starts the first wave deliberately early, `--no-scout` disables
   planning scouting, and `--host-stall` / `--reject-start` emit diagnostics for
   stalled/rejected controllers without counting them as defeats.
@@ -436,12 +439,24 @@ Options:
   `--replay SEED`, `--list`, `--quiet` and `--help`.
 
 Every report row stores revision, config hash, policy version, fixture
-identity, roster, actual roles, seed, mode and difficulty. Metrics include
-planning and play clocks, per-wave first sight/first exchange/keep approach,
-role travel/fighting/building/down/idle time, actual ring transit and
-interruption times, per-bearer lifecycle records, red/recovery/contest
-transitions and all-red risk time, reconciled gold with pending commitments,
-completed tower spend and firing time by region, origin coverage and leaks,
-respawn/rejoin times, fallback reasons and compact events. Fixes or tuning
-should freeze the runner, compare paired reports with `--compare`, and keep
-`--suite strategies --seeds 1-4` as a quick diagnosis before larger sweeps.
+identity (input seed, board seed and progression), roster, actual roles, seed,
+mode, difficulty and experiment settings (cadence, planning budget, strategy).
+Metrics include planning and play clocks, per-wave first sight/first exchange/
+keep approach, role travel/fighting/building/down/idle time, actual ring
+transit and interruption times, per-bearer lifecycle records, red/recovery/
+contest transitions and all-red risk time, independently tracked kill rewards
+and sale refunds reconciled against gold with pending commitments, completed
+tower spend and firing time by region, origin coverage and leaks, respawn/
+rejoin times, fallback reasons, actual roles at every wave start, locked wave
+scaling, actual spawned HP and compact events. Wave survival counts actual wave
+starts and clears; incomplete observations are reported separately. Report
+comparison pairs unique decisive rows only, surfaces missing partners and
+duplicate keys, rejects mismatched cadence, planning limits, strategy,
+progression or map, and records config differences between reports.
+
+Fixes or tuning should freeze the runner, compare paired reports with
+`--compare`, and keep `--suite strategies --seeds 1-4` as a quick diagnosis
+before larger sweeps. The committed dedicated Camp mixed baseline is
+`balance/greatwood-baseline.json`; it is never merged into Journey baselines. For a matched-board fixture comparison, run fresh with
+the Camp report's `entry.seed`/`boardSeed` and identical seats; compare locked
+scaling and actual spawned HP separately from kit progression.

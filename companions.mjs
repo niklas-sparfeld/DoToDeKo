@@ -142,42 +142,99 @@ function assignGreatwoodRoles(run, choices) {
   for (const h of humans) if (isHeroChoice(h.type)) usedHeroes.add(h.type)
 
   // Preserve characters already in a bot seat, including swapped human work.
+  // Seats with queued work are locked; duplicate/inherited roles stay
+  // candidates until missing jobs are reserved.
   for (const seat of botSeats) {
     const h = character(run, seat)
     const type = h?.type
     if (type === undefined) continue
+    if (h.orders?.length) {
+      roles.set(seat, type)
+      if (isHeroChoice(type)) usedHeroes.add(type)
+      continue
+    }
     if (type === 'ranger' && rangerAllowed) { roles.set(seat, 'ranger'); continue }
-    if (builder !== undefined && isBuilderType(type)) { roles.set(seat, type); continue }
+    if (builder !== undefined && isBuilderType(type)) { roles.set(seat, builder); continue }
     if (isHeroChoice(type) && choices.includes(type) && !usedHeroes.has(type)) {
       roles.set(seat, type)
       usedHeroes.add(type)
     }
   }
 
-  const all = () => g.party
-  const hasBuilder = () => all().some(h => isBuilderType(h.type))
-  const hasRanger = () => all().some(h => h.type === 'ranger')
-  const hasHero = type => all().some(h => type === undefined ? isHeroChoice(h.type) : h.type === type)
+  const roleOf = seat => roles.get(seat)
+  const countBot = type => botSeats.filter(seat => {
+    if (type === 'ranger') return roleOf(seat) === 'ranger'
+    if (type === 'hero') return isHeroChoice(roleOf(seat))
+    return roleOf(seat) === type
+  }).length
+  const hasHuman = pred => humans.some(pred)
+  const hasBuilder = () => hasHuman(h => isBuilderType(h.type)) || botSeats.some(seat => isBuilderType(roleOf(seat)))
+  const hasRanger = () => hasHuman(h => h.type === 'ranger') || botSeats.some(seat => roleOf(seat) === 'ranger')
+  const hasHero = () => hasHuman(h => isHeroChoice(h.type)) || botSeats.some(seat => isHeroChoice(roleOf(seat)))
   const vacant = () => botSeats.filter(seat => !roles.has(seat))
   const reserve = (type) => {
     const seat = vacant()[0]
     if (seat === undefined) return false
     roles.set(seat, type)
+    if (isHeroChoice(type)) usedHeroes.add(type)
     return true
   }
-
-  if (builder !== undefined && !hasBuilder()) reserve(builder)
-  if (rangerAllowed && !hasRanger()) reserve('ranger')
-  if (!hasHero()) {
-    const freeHero = heroChoices.find(type => !usedHeroes.has(type)) ?? heroChoices[0]
-    if (freeHero !== undefined) {
-      if (reserve(freeHero)) usedHeroes.add(freeHero)
-    }
+  const canConvert = (seat) => {
+    const h = character(run, seat)
+    if (h?.orders?.length) return false
+    if (h?.respawn > 0) return false
+    return g.phase === 'plan'
+  }
+  // Reassign a redundant bot seat only at a safe planning boundary, never a
+  // queued worker or the last interceptor/constructor, and never a human seat.
+  const convert = (fromPredicate, toType) => {
+    if (g.phase !== 'plan') return false
+    const seat = botSeats.find(seat => roles.has(seat) && fromPredicate(roles.get(seat)) && canConvert(seat))
+    if (seat === undefined) return false
+    const previous = roles.get(seat)
+    if (isHeroChoice(previous)) usedHeroes.delete(previous)
+    roles.set(seat, toType)
+    if (isHeroChoice(toType)) usedHeroes.add(toType)
+    return true
+  }
+  const total = type => {
+    if (type === 'hero') return (hasHuman(h => isHeroChoice(h.type)) ? 1 : 0) + countBot('hero')
+    if (type === 'ranger') return (hasHuman(h => h.type === 'ranger') ? 1 : 0) + countBot('ranger')
+    return (hasHuman(h => isBuilderType(h.type)) ? 1 : 0) + countBot(type)
   }
 
-  // Fill remaining seats with unique spare heroes, then builders.
+  const fill = (type) => {
+    if (reserve(type)) return true
+    if (type === builder) {
+      if (total('hero') > 1) return convert(isHeroChoice, builder)
+      if (!hasRanger() || hasHuman(h => h.type === 'ranger')) return convert(isHeroChoice, builder)
+      return false
+    }
+    if (type === 'ranger') {
+      if (total('hero') > 1) return convert(isHeroChoice, 'ranger')
+      if (total(builder) > 1) return convert(value => value === builder, 'ranger')
+      return false
+    }
+    if (type === 'hero') {
+      if (total(builder) > 1) return convert(value => value === builder, heroChoices.find(t => !usedHeroes.has(t)) ?? heroChoices[0])
+      return false
+    }
+    return false
+  }
+
+  if (builder !== undefined && !hasBuilder()) fill(builder)
+  if (rangerAllowed && !hasRanger()) fill('ranger')
+  if (!hasHero()) {
+    const freeHero = heroChoices.find(type => !usedHeroes.has(type)) ?? heroChoices[0]
+    if (freeHero !== undefined && !hasHero()) fill(freeHero)
+  }
+
+  // Fill remaining seats with unique spare heroes, then builders. A seat with
+  // an inherited duplicate hero is reassigned to an unused hero first.
   for (const seat of botSeats) {
     if (roles.has(seat)) continue
+    const h = character(run, seat)
+    if (h?.orders?.length) { roles.set(seat, h.type); continue }
     const type = heroChoices.find(type => !usedHeroes.has(type)) ?? builder
     if (type === undefined) continue
     if (isHeroChoice(type)) usedHeroes.add(type)

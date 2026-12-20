@@ -1,0 +1,1917 @@
+{
+  "version": 1,
+  "suite": "greatwood-camp-mixed",
+  "fixture": "camp",
+  "difficulty": "normal",
+  "strategy": "mixed",
+  "seeds": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "planningTicks": 1000,
+  "humanCadence": 5,
+  "policyVersion": "greatwood-ai-v1",
+  "catalogHash": "dd5878a439f5",
+  "configNote": "wave4: leads 0.50/0.52/0.55, repeats 2, interval 12, growth 60",
+  "note": "Dedicated Greatwood mixed baseline, kept separate from Journey baselines.",
+  "metadata": {
+    "configHash": "dd5878a439f5",
+    "policyVersion": "greatwood-ai-v1",
+    "configNote": "wave4: leads 0.50/0.52/0.55, repeats 2, interval 12, growth 60",
+    "config": {
+      "towers": [
+        {
+          "name": "Watchtower",
+          "description": "Fires rapid physical shots at one enemy.",
+          "structure": "deck",
+          "color": "#ac4932",
+          "levels": [
+            {
+              "cost": 10,
+              "attack": 3,
+              "magic": 0,
+              "range": 3.2,
+              "delay": 12,
+              "radius": 0
+            },
+            {
+              "cost": 8,
+              "attack": 5,
+              "magic": 0,
+              "range": 3.7,
+              "delay": 11,
+              "radius": 0
+            },
+            {
+              "cost": 12,
+              "attack": 8,
+              "magic": 0,
+              "range": 4.2,
+              "delay": 10,
+              "radius": 0
+            }
+          ]
+        },
+        {
+          "name": "Ember",
+          "description": "Burns groups with a burst of magic on impact.",
+          "structure": "rune",
+          "color": "#e89a40",
+          "levels": [
+            {
+              "cost": 16,
+              "attack": 0,
+              "magic": 8,
+              "range": 2.7,
+              "delay": 30,
+              "radius": 1.6
+            },
+            {
+              "cost": 12,
+              "attack": 0,
+              "magic": 13,
+              "range": 3,
+              "delay": 28,
+              "radius": 1.9
+            },
+            {
+              "cost": 16,
+              "attack": 0,
+              "magic": 19,
+              "range": 3.3,
+              "delay": 26,
+              "radius": 2.2
+            }
+          ]
+        },
+        {
+          "name": "Spire",
+          "description": "Hits one enemy hard from long range. Fires slowly.",
+          "structure": "solid",
+          "color": "#74b9ce",
+          "levels": [
+            {
+              "cost": 14,
+              "attack": 13,
+              "magic": 0,
+              "range": 5.3,
+              "delay": 38,
+              "radius": 0
+            },
+            {
+              "cost": 10,
+              "attack": 22,
+              "magic": 0,
+              "range": 5.7,
+              "delay": 37,
+              "radius": 0
+            },
+            {
+              "cost": 14,
+              "attack": 31,
+              "magic": 0,
+              "range": 6.2,
+              "delay": 34,
+              "radius": 0
+            }
+          ]
+        },
+        {
+          "name": "Frost",
+          "description": "Sprays ice for two seconds of slow. Strongest chill wins.",
+          "structure": "rune",
+          "color": "#9deaff",
+          "levels": [
+            {
+              "cost": 18,
+              "attack": 0,
+              "magic": 2,
+              "range": 3,
+              "delay": 30,
+              "radius": 1.3,
+              "slow": 30,
+              "slowTicks": 40
+            },
+            {
+              "cost": 12,
+              "attack": 0,
+              "magic": 2,
+              "range": 3,
+              "delay": 30,
+              "radius": 1.6,
+              "slow": 35,
+              "slowTicks": 40
+            },
+            {
+              "cost": 16,
+              "attack": 0,
+              "magic": 2,
+              "range": 3,
+              "delay": 30,
+              "radius": 1.9,
+              "slow": 40,
+              "slowTicks": 40
+            }
+          ]
+        }
+      ],
+      "terrain": [
+        {
+          "name": "Bog",
+          "color": "#72a598",
+          "speed": 0.55,
+          "range": 0,
+          "count": 8
+        },
+        {
+          "name": "Highland",
+          "color": "#d7b872",
+          "speed": 1,
+          "range": 1.2,
+          "count": 7
+        }
+      ],
+      "wave": {
+        "buildingSlots": [
+          20,
+          20,
+          20,
+          0,
+          0,
+          20,
+          20,
+          0,
+          20,
+          20
+        ],
+        "buildTicks": 40,
+        "buildRange": 7,
+        "countdown": 300,
+        "act1Gold": [
+          40,
+          65,
+          100,
+          60,
+          0,
+          400,
+          380,
+          40,
+          120,
+          220
+        ],
+        "act1Slots": [
+          20,
+          20,
+          20,
+          2,
+          0,
+          20,
+          20,
+          2,
+          20,
+          20
+        ],
+        "gold": 80,
+        "hearts": 5,
+        "refund": 0.5,
+        "respawn": 100,
+        "turnPause": 12,
+        "towerHealth": 100,
+        "breachTowerMultiplier": 5,
+        "difficulties": {
+          "easy": {
+            "health": 0.8
+          },
+          "normal": {
+            "health": 1
+          },
+          "hard": {
+            "health": 1.4
+          }
+        },
+        "areaHealth": {
+          "forest": 1.02,
+          "ravine": 0.975,
+          "ruins": 0.24
+        },
+        "partyHealth": {
+          "builder": {
+            "3": 0.4,
+            "4": 0.43,
+            "5": 0.42
+          },
+          "heroes": {
+            "3": 1,
+            "4": 1.55,
+            "5": 1.45
+          }
+        },
+        "partyAreaHealth": {
+          "builder": {
+            "ravine": 0.8
+          }
+        },
+        "partyWeights": {
+          "human": 1,
+          "bot": 0.5
+        },
+        "styles": [
+          {
+            "id": "line",
+            "name": "Column",
+            "health": 1,
+            "total": 1,
+            "duration": 1,
+            "pure": true,
+            "hint": "One enemy type in standard numbers."
+          },
+          {
+            "id": "swarm",
+            "name": "Swarm",
+            "health": 0.5,
+            "total": 0.85,
+            "duration": 1.05,
+            "pure": true,
+            "hint": "Many fragile enemies. Ember and Frost clear groups."
+          },
+          {
+            "id": "heavy",
+            "name": "Heavy",
+            "health": 2,
+            "total": 0.9,
+            "duration": 0.9,
+            "pure": true,
+            "hint": "Few tough enemies. Spires and focused fire bring them down."
+          },
+          {
+            "id": "mixed",
+            "name": "Mixed",
+            "health": 1,
+            "total": 1,
+            "duration": 1,
+            "pure": false,
+            "hint": "Several enemy types arrive together."
+          }
+        ],
+        "forest": [
+          {
+            "name": "Mosswood Pass",
+            "interval": 33,
+            "repeats": 2,
+            "growth": 34,
+            "minionScale": 1,
+            "pattern": [
+              "raider",
+              "runner",
+              "raider",
+              "guard",
+              "raider",
+              "runner",
+              "raider",
+              "guard"
+            ]
+          },
+          {
+            "name": "The rush",
+            "interval": 23,
+            "repeats": 4,
+            "growth": 38,
+            "minionScale": 1,
+            "pattern": [
+              "runner",
+              "runner",
+              "guard",
+              "raider",
+              "runner"
+            ]
+          },
+          {
+            "name": "Ironwood",
+            "interval": 21,
+            "repeats": 4,
+            "growth": 60,
+            "minionScale": 1,
+            "pattern": [
+              "guard",
+              "raider",
+              "guard",
+              "runner",
+              "guard"
+            ]
+          },
+          {
+            "name": "Last breach",
+            "interval": 16,
+            "repeats": 5,
+            "growth": 77,
+            "minionScale": 1,
+            "pattern": [
+              "guard",
+              "runner",
+              "raider",
+              "runner",
+              "guard"
+            ]
+          }
+        ],
+        "lane": {
+          "creepHP": 36,
+          "creepAttack": 6,
+          "interval": 175,
+          "towerHP": 145,
+          "towerAttack": 19,
+          "towerRange": 5,
+          "nexusHP": 210,
+          "championHP": 85,
+          "championAttack": 12,
+          "respawn": 160,
+          "guardStart": 8,
+          "guardHP": 42,
+          "guardGrowth": 10,
+          "guardMax": 140,
+          "goldBudget": 100,
+          "overGoldScale": 0.4,
+          "minGoldScale": 0.05
+        },
+        "enemies": {
+          "raider": {
+            "name": "Raider",
+            "color": "#ba3941",
+            "hp": 128,
+            "speed": 0.075,
+            "attack": 16,
+            "armor": 0,
+            "resist": 0,
+            "reward": 2,
+            "xp": 10
+          },
+          "runner": {
+            "name": "Runner",
+            "color": "#df882f",
+            "hp": 81,
+            "speed": 0.115,
+            "attack": 10,
+            "armor": 0,
+            "resist": 30,
+            "reward": 2,
+            "xp": 8
+          },
+          "champion": {
+            "name": "Rook",
+            "size": 2.5,
+            "color": "#ef4051",
+            "hp": 85,
+            "speed": 0.1,
+            "attack": 12,
+            "armor": 15,
+            "resist": 10,
+            "reward": 6,
+            "xp": 120,
+            "heroFinish": true
+          },
+          "guard": {
+            "name": "Guard",
+            "color": "#8067ad",
+            "hp": 179,
+            "speed": 0.056,
+            "attack": 24,
+            "armor": 25,
+            "resist": 0,
+            "reward": 4,
+            "xp": 20
+          }
+        },
+        "greatwood": {
+          "version": 1,
+          "gold": 380,
+          "slots": 20,
+          "respawn": 100,
+          "deathDelay": 20,
+          "deathTimeDivisor": 5,
+          "waves": [
+            {
+              "name": "North watch",
+              "interval": 30,
+              "growth": 30,
+              "minionScale": 1,
+              "groups": [
+                {
+                  "band": "north",
+                  "pattern": [
+                    "raider",
+                    "runner",
+                    "raider",
+                    "guard"
+                  ],
+                  "repeats": 2,
+                  "delay": 0,
+                  "bearers": [
+                    {
+                      "type": "guard",
+                      "ring": "north",
+                      "lead": 0.55
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Two roads",
+              "interval": 28,
+              "growth": 32,
+              "minionScale": 1,
+              "groups": [
+                {
+                  "band": "centre",
+                  "pattern": [
+                    "runner",
+                    "raider",
+                    "guard"
+                  ],
+                  "repeats": 2,
+                  "delay": 0,
+                  "bearers": [
+                    {
+                      "type": "guard",
+                      "ring": "centre",
+                      "lead": 0.55
+                    }
+                  ]
+                },
+                {
+                  "band": "south",
+                  "pattern": [
+                    "raider",
+                    "runner",
+                    "guard"
+                  ],
+                  "repeats": 2,
+                  "delay": 40,
+                  "bearers": [
+                    {
+                      "type": "guard",
+                      "ring": "south",
+                      "lead": 0.55
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "North and south",
+              "interval": 26,
+              "growth": 36,
+              "minionScale": 1,
+              "groups": [
+                {
+                  "band": "south",
+                  "pattern": [
+                    "runner",
+                    "guard",
+                    "raider",
+                    "runner"
+                  ],
+                  "repeats": 2,
+                  "delay": 0,
+                  "bearers": [
+                    {
+                      "type": "guard",
+                      "ring": "south",
+                      "lead": 0.5
+                    }
+                  ]
+                },
+                {
+                  "band": "north",
+                  "pattern": [
+                    "guard",
+                    "raider",
+                    "runner",
+                    "raider"
+                  ],
+                  "repeats": 2,
+                  "delay": 90,
+                  "bearers": [
+                    {
+                      "type": "guard",
+                      "ring": "north",
+                      "lead": 0.5
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "The great wood",
+              "interval": 12,
+              "growth": 60,
+              "minionScale": 1,
+              "groups": [
+                {
+                  "band": "north",
+                  "pattern": [
+                    "guard",
+                    "raider",
+                    "runner",
+                    "guard",
+                    "runner"
+                  ],
+                  "repeats": 2,
+                  "delay": 0,
+                  "bearers": [
+                    {
+                      "type": "guard",
+                      "ring": "north",
+                      "lead": 0.5
+                    }
+                  ]
+                },
+                {
+                  "band": "centre",
+                  "pattern": [
+                    "raider",
+                    "runner",
+                    "guard",
+                    "runner",
+                    "raider"
+                  ],
+                  "repeats": 2,
+                  "delay": 90,
+                  "bearers": [
+                    {
+                      "type": "guard",
+                      "ring": "centre",
+                      "lead": 0.52
+                    }
+                  ]
+                },
+                {
+                  "band": "south",
+                  "pattern": [
+                    "guard",
+                    "runner",
+                    "raider",
+                    "guard",
+                    "runner"
+                  ],
+                  "repeats": 2,
+                  "delay": 180,
+                  "bearers": [
+                    {
+                      "type": "guard",
+                      "ring": "south",
+                      "lead": 0.55
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "loadouts": {
+        "builder": {
+          "name": "Builder",
+          "description": "A steady craftsperson who turns recovered plans into towers.",
+          "color": "#e6aa36",
+          "hp": 180,
+          "armor": 30,
+          "speed": 0.24,
+          "attack": 4,
+          "magic": 0,
+          "range": 2.5,
+          "delay": 20,
+          "size": 2.2
+        },
+        "leveling": {
+          "levelsPerArea": 4,
+          "xpBase": 100,
+          "xpStep": 40,
+          "xpRange": 12,
+          "overLevelScale": 0.4,
+          "minXpScale": 0.05,
+          "benchXpShare": 0.8
+        },
+        "heroes": [
+          {
+            "name": "Rowan",
+            "description": "A keen-eyed archer who slows and snares pursuers.",
+            "color": "#26968a",
+            "hp": 105,
+            "armor": 0,
+            "speed": 0.25,
+            "attack": 8,
+            "magic": 0,
+            "range": 3.6,
+            "delay": 13,
+            "size": 2.5,
+            "growth": {
+              "hp": 14,
+              "attack": 2,
+              "magic": 0,
+              "armor": 1
+            },
+            "skills": [
+              "pin",
+              "vault",
+              "bola",
+              "arrowstorm"
+            ],
+            "startingItems": [
+              1
+            ]
+          },
+          {
+            "name": "Vela",
+            "description": "A mage who draws enemies together and holds them there.",
+            "color": "#9563b7",
+            "hp": 85,
+            "armor": 0,
+            "speed": 0.25,
+            "attack": 0,
+            "magic": 13,
+            "range": 4.2,
+            "delay": 20,
+            "size": 2.5,
+            "growth": {
+              "hp": 9,
+              "attack": 0,
+              "magic": 2,
+              "armor": 1
+            },
+            "skills": [
+              "singularity",
+              "blink",
+              "hex",
+              "blackstar"
+            ],
+            "startingItems": [
+              2
+            ]
+          },
+          {
+            "name": "Bram",
+            "description": "A heavy-armoured Warden who shields his companions.",
+            "color": "#ca6637",
+            "hp": 150,
+            "armor": 25,
+            "speed": 0.2,
+            "attack": 10,
+            "magic": 0,
+            "range": 1.6,
+            "delay": 12,
+            "size": 2.5,
+            "growth": {
+              "hp": 15,
+              "attack": 1,
+              "magic": 0,
+              "armor": 1
+            },
+            "skills": [
+              "hook",
+              "bulwark",
+              "leap",
+              "earthshatter"
+            ],
+            "startingItems": [
+              3
+            ]
+          }
+        ],
+        "skills": {
+          "quake": {
+            "name": "Quake",
+            "shape": "self",
+            "range": 0,
+            "radius": 3,
+            "attack": 26,
+            "magic": 0,
+            "delay": 65,
+            "maxRank": 4,
+            "unlockLevel": 1,
+            "growth": {
+              "attack": 8,
+              "magic": 0,
+              "delay": 3,
+              "range": 0,
+              "radius": 0.1
+            }
+          },
+          "starfall": {
+            "name": "Starfall",
+            "shape": "line",
+            "range": 8,
+            "radius": 0.72,
+            "attack": 24,
+            "magic": 0,
+            "delay": 80,
+            "maxRank": 4,
+            "unlockLevel": 2,
+            "growth": {
+              "attack": 8,
+              "magic": 0,
+              "delay": 4,
+              "range": 0.3,
+              "radius": 0.04
+            }
+          },
+          "nova": {
+            "name": "Nova",
+            "shape": "circle",
+            "range": 6,
+            "radius": 2.2,
+            "attack": 0,
+            "magic": 32,
+            "delay": 110,
+            "maxRank": 4,
+            "unlockLevel": 3,
+            "growth": {
+              "attack": 0,
+              "magic": 8,
+              "delay": 4,
+              "range": 0.25,
+              "radius": 0.08
+            }
+          },
+          "eclipse": {
+            "name": "Eclipse",
+            "shape": "circle",
+            "range": 7,
+            "radius": 2.7,
+            "attack": 0,
+            "magic": 46,
+            "delay": 240,
+            "maxRank": 3,
+            "unlockLevel": 6,
+            "rankLevelStep": 6,
+            "growth": {
+              "attack": 0,
+              "magic": 14,
+              "delay": 10,
+              "range": 0.3,
+              "radius": 0.12
+            }
+          },
+          "pin": {
+            "name": "Pinning Shot",
+            "icon": "bolt",
+            "shape": "line",
+            "range": 8,
+            "radius": 0.7,
+            "attack": 20,
+            "magic": 0,
+            "delay": 80,
+            "slow": 40,
+            "slowTicks": 45,
+            "description": "A piercing shot that slows everything in its path.",
+            "maxRank": 4,
+            "unlockLevel": 1,
+            "growth": {
+              "attack": 7,
+              "magic": 0,
+              "delay": 4,
+              "range": 0.3,
+              "radius": 0.04,
+              "slow": 4,
+              "slowTicks": 5
+            }
+          },
+          "vault": {
+            "name": "Vault",
+            "icon": "dash",
+            "shape": "dash",
+            "range": 4.2,
+            "radius": 1.4,
+            "attack": 12,
+            "magic": 0,
+            "delay": 110,
+            "haste": 50,
+            "hasteTicks": 45,
+            "boost": 4,
+            "boostTicks": 60,
+            "description": "Leap to a spot, kicking nearby foes and gaining speed and attack.",
+            "maxRank": 4,
+            "unlockLevel": 1,
+            "growth": {
+              "attack": 4,
+              "magic": 0,
+              "delay": 6,
+              "range": 0.25,
+              "radius": 0.05,
+              "haste": 5,
+              "boost": 1
+            }
+          },
+          "bola": {
+            "name": "Snare Bola",
+            "icon": "burst",
+            "shape": "circle",
+            "range": 6.5,
+            "radius": 1.7,
+            "attack": 14,
+            "magic": 0,
+            "delay": 180,
+            "stun": 24,
+            "slow": 30,
+            "slowTicks": 40,
+            "description": "Hurls a bolas that stuns and slows enemies in the area.",
+            "maxRank": 4,
+            "unlockLevel": 1,
+            "growth": {
+              "attack": 6,
+              "magic": 0,
+              "delay": 10,
+              "range": 0.3,
+              "radius": 0.08,
+              "stun": 4
+            }
+          },
+          "arrowstorm": {
+            "name": "Arrow Storm",
+            "icon": "storm",
+            "shape": "circle",
+            "range": 8.5,
+            "radius": 3,
+            "attack": 38,
+            "magic": 0,
+            "delay": 240,
+            "slow": 50,
+            "slowTicks": 70,
+            "vuln": 20,
+            "vulnTicks": 70,
+            "description": "A volley that slows and marks enemies so they take extra damage.",
+            "maxRank": 3,
+            "unlockLevel": 6,
+            "rankLevelStep": 6,
+            "growth": {
+              "attack": 14,
+              "magic": 0,
+              "delay": 15,
+              "range": 0.3,
+              "radius": 0.12,
+              "vuln": 5
+            }
+          },
+          "singularity": {
+            "name": "Singularity",
+            "icon": "well",
+            "shape": "circle",
+            "range": 6.5,
+            "radius": 2.2,
+            "attack": 0,
+            "magic": 30,
+            "delay": 105,
+            "pull": 2,
+            "slow": 35,
+            "slowTicks": 40,
+            "description": "Drags enemies toward the center and slows them.",
+            "maxRank": 4,
+            "unlockLevel": 1,
+            "growth": {
+              "attack": 0,
+              "magic": 8,
+              "delay": 5,
+              "range": 0.25,
+              "radius": 0.08,
+              "pull": 0.25,
+              "slow": 4
+            }
+          },
+          "blink": {
+            "name": "Phase Step",
+            "icon": "dash",
+            "shape": "dash",
+            "range": 5,
+            "radius": 1.5,
+            "attack": 0,
+            "magic": 22,
+            "delay": 100,
+            "shield": 22,
+            "shieldTicks": 80,
+            "description": "Blinks to a spot, bursting nearby foes and shielding yourself.",
+            "maxRank": 4,
+            "unlockLevel": 1,
+            "growth": {
+              "attack": 0,
+              "magic": 7,
+              "delay": 5,
+              "range": 0.25,
+              "radius": 0.06,
+              "shield": 10
+            }
+          },
+          "hex": {
+            "name": "Hex",
+            "icon": "hex",
+            "shape": "circle",
+            "range": 6,
+            "radius": 2,
+            "attack": 0,
+            "magic": 22,
+            "delay": 120,
+            "vuln": 25,
+            "vulnTicks": 70,
+            "slow": 30,
+            "slowTicks": 45,
+            "description": "Curses an area: enemies take more damage and move slower.",
+            "maxRank": 4,
+            "unlockLevel": 1,
+            "growth": {
+              "attack": 0,
+              "magic": 6,
+              "delay": 6,
+              "range": 0.25,
+              "radius": 0.08,
+              "vuln": 5,
+              "slowTicks": 5
+            }
+          },
+          "blackstar": {
+            "name": "Black Star",
+            "icon": "star",
+            "shape": "circle",
+            "range": 8,
+            "radius": 3,
+            "attack": 0,
+            "magic": 46,
+            "delay": 230,
+            "pull": 1.5,
+            "stun": 24,
+            "description": "Implodes: damages, pulls enemies in and stuns them.",
+            "maxRank": 3,
+            "unlockLevel": 6,
+            "rankLevelStep": 6,
+            "growth": {
+              "attack": 0,
+              "magic": 14,
+              "delay": 15,
+              "range": 0.3,
+              "radius": 0.12,
+              "pull": 0.25,
+              "stun": 4
+            }
+          },
+          "hook": {
+            "name": "Briar Hook",
+            "icon": "hook",
+            "shape": "line",
+            "range": 6,
+            "radius": 0.65,
+            "attack": 24,
+            "magic": 0,
+            "delay": 110,
+            "pull": 2.5,
+            "description": "A thorny line that hooks enemies toward you.",
+            "maxRank": 4,
+            "unlockLevel": 1,
+            "growth": {
+              "attack": 8,
+              "magic": 0,
+              "delay": 6,
+              "range": 0.3,
+              "radius": 0.04,
+              "pull": 0.3
+            }
+          },
+          "bulwark": {
+            "name": "Bulwark",
+            "icon": "shield",
+            "shape": "self",
+            "range": 0,
+            "radius": 2.2,
+            "attack": 16,
+            "magic": 0,
+            "delay": 140,
+            "shield": 40,
+            "shieldTicks": 100,
+            "boost": 6,
+            "boostTicks": 100,
+            "description": "A shield bash that protects and boosts you and nearby allies.",
+            "maxRank": 4,
+            "unlockLevel": 1,
+            "growth": {
+              "attack": 6,
+              "magic": 0,
+              "delay": 8,
+              "range": 0,
+              "radius": 0.15,
+              "shield": 14,
+              "boost": 2
+            }
+          },
+          "leap": {
+            "name": "Thunder Leap",
+            "icon": "slam",
+            "shape": "dash",
+            "range": 4.2,
+            "radius": 2.3,
+            "attack": 28,
+            "magic": 0,
+            "delay": 130,
+            "stun": 24,
+            "description": "Leaps to a spot and stuns enemies around the landing.",
+            "maxRank": 4,
+            "unlockLevel": 1,
+            "growth": {
+              "attack": 9,
+              "magic": 0,
+              "delay": 7,
+              "range": 0.2,
+              "radius": 0.08,
+              "stun": 4
+            }
+          },
+          "earthshatter": {
+            "name": "Earthshatter",
+            "icon": "shatter",
+            "shape": "self",
+            "range": 0,
+            "radius": 3.2,
+            "attack": 40,
+            "magic": 0,
+            "delay": 220,
+            "pull": 2,
+            "stun": 32,
+            "description": "Yanks nearby enemies to you, damaging and stunning them.",
+            "maxRank": 3,
+            "unlockLevel": 6,
+            "rankLevelStep": 6,
+            "growth": {
+              "attack": 14,
+              "magic": 0,
+              "delay": 15,
+              "range": 0,
+              "radius": 0.15,
+              "pull": 0.3,
+              "stun": 5
+            }
+          }
+        },
+        "items": [
+          {
+            "name": "None",
+            "armor": 0,
+            "attack": 0,
+            "magic": 0
+          },
+          {
+            "name": "Fang",
+            "icon": "fang",
+            "description": "A chipped fang bound to a leather grip. Adds +2 physical attack.",
+            "armor": 0,
+            "attack": 2,
+            "magic": 0
+          },
+          {
+            "name": "Prism",
+            "icon": "prism",
+            "description": "A cut glass focus that sharpens spells. Adds +5 magic.",
+            "armor": 0,
+            "attack": 0,
+            "magic": 5
+          },
+          {
+            "name": "Shell",
+            "icon": "shell",
+            "description": "A layered iron carapace. Adds +25% armor.",
+            "armor": 25,
+            "attack": 0,
+            "magic": 0
+          },
+          {
+            "name": "Moonfang",
+            "icon": "moonfang",
+            "description": "A crescent fang from the deep wood. Adds +2 physical and +4 magic.",
+            "armor": 0,
+            "attack": 2,
+            "magic": 4,
+            "secret": true
+          },
+          {
+            "name": "Wardplate",
+            "icon": "wardplate",
+            "description": "A Warden's riveted chestplate. Adds +35% armor and +1 physical.",
+            "armor": 35,
+            "attack": 1,
+            "magic": 0,
+            "secret": true
+          },
+          {
+            "name": "Warden's Salve",
+            "icon": "salve",
+            "kind": "consumable",
+            "description": "Single use. Restores 45 health.",
+            "armor": 0,
+            "attack": 0,
+            "magic": 0,
+            "heal": 45,
+            "secret": true
+          },
+          {
+            "name": "Rally Horn",
+            "icon": "horn",
+            "kind": "active",
+            "description": "Use: nearby heroes gain +4 attack and +25% move speed for 6s. 30s cooldown.",
+            "armor": 0,
+            "attack": 0,
+            "magic": 0,
+            "radius": 3,
+            "delay": 600,
+            "boost": 4,
+            "boostTicks": 120,
+            "haste": 25,
+            "hasteTicks": 120,
+            "secret": true
+          }
+        ]
+      },
+      "journal": [
+        {
+          "title": "The Ravine",
+          "day": 1,
+          "site": "Abandoned outpost",
+          "text": "The first thing I did at the outpost was kick the hearth to see if the stones would come loose. One did. Underneath lay a carpenter’s drawings and a rubbing of the strange marks on the embers.\n\nI climbed the ladder up the round wall. From the last boards of the deck I could see the whole bend. Beyond it, something blue flashed among the oaks. I put a charcoal mark on our map.\n\nWe have just enough daylight to try the drawings.",
+          "reward": "Watchtower & Ember",
+          "hint": "Build along the bends. Watchtowers pick off runners. Ember burns groups. Gold is for this land; your towers stay here when you move on.",
+          "towers": 2,
+          "levels": 1,
+          "scale": 0.1,
+          "characters": [
+            "builder"
+          ]
+        },
+        {
+          "title": "Mosswood Pass",
+          "day": 7,
+          "site": "Fallen observatory",
+          "text": "I took the long line of stones under the oak for a wall. Then our carpenter found the weather vane at the far end.\n\nThere was my blue flash. A lens, still caught in its brass rings. She traced the braces in charcoal. With those braces we could raise a Spire above the canopy, or add another storey to the towers we already have.\n\nOn the way back we noticed two thin trails slipping north and south under the trees, too narrow for wagons. An amber lantern hung at the start of each one. Three paces into the mist I could still see the light. Then I rounded an oak and lost it.",
+          "reward": "Spire & level II upgrades",
+          "hint": "Try a Spire on high ground. Select a tower and press Q to upgrade. Each new land brings its own gold and shared team tower slots; towers left behind keep their watch. Follow the amber lanterns beyond the north and south edges. Trees block sight. Walk farther to clear the mist.",
+          "towers": 3,
+          "levels": 2,
+          "scale": 0.18,
+          "characters": [
+            "builder"
+          ]
+        },
+        {
+          "title": "The Old Foundry",
+          "day": 12,
+          "site": "Ivy-covered forge",
+          "text": "I could see daylight through the broken roof. The iron doors took six of us to shift. Inside, a row of moulds lay ready for the pour. Our smith pressed clay into one and held the casting against a tower joint. A perfect fit. Two brass bands held the iron shoe in place.\n\nOn the workbench, in a hand still legible beneath the soot, someone had written three names. Rowan. Vela. Bram.",
+          "reward": "Level III upgrades",
+          "hint": "Reinforce your strongest positions before the last wave.",
+          "towers": 3,
+          "levels": 3,
+          "scale": 0.24,
+          "characters": [
+            "builder"
+          ]
+        },
+        {
+          "title": "The Sunken Road",
+          "day": 18,
+          "site": "The last Wardens",
+          "text": "An arrow pinned a scrap of paper to the tree beside my ear. “Leave the road before sunset.”\n\nThree strangers came to our fire that evening. I knew their names before they gave them. Bram turned the casting over in his hands. “My father made this,” he said. “Did you find him?”",
+          "reward": "Rowan, Vela & Bram",
+          "hint": "Press H to switch to a hero. Escort the teal troops and destroy the red nexus. This land funds 60 gold and two shared building pads for the whole party. Items found on the side trails lie on the ground; walk a hero over them. Each Warden carries four and can hand one to a nearby ally.",
+          "characters": [
+            "builder",
+            "heroes"
+          ]
+        },
+        {
+          "title": "Timberwatch",
+          "day": 23,
+          "site": "Smoke on the ridge",
+          "text": "Bram recognised the bells before we saw the smoke. Three quick strokes, a pause, then three more. He dropped his pack and ran.\n\nWe caught up with him at the broken gate. Across the courtyard an old man was still pulling on the bell rope. Bram shouted a single word above the din. “Father!”\n\nFor a long while neither of them let go of the rope. Then the old man put Bram’s hand against the wall. “Feel that?” Between strokes, something in the hill was pulling back.",
+          "reward": "Hold the courtyard",
+          "hint": "Join teal. Each flag you hold drains 1 enemy ticket per second, and each death costs 1. Empty the enemy pool of 300 tickets to win. Timberwatch is a ticket battle with no local gold; winning opens Rime Cut and its fresh budget.",
+          "characters": [
+            "ranger"
+          ]
+        },
+        {
+          "title": "Rime Cut",
+          "day": 26,
+          "site": "The spring",
+          "text": "I slipped on wet leaves and went down the wooden steps on my back. By the time Bram hauled me up, our smith was on her knees beside the spring with her cheek against the pipe.\n\n“Here,” she said. A bead of water froze in a hairline crack in the brass. She took a good collar out of her bag and asked for a chisel.\n\nAcross the cut I counted three shields. The striped one tipped back as its bearer took the winch. His two guards lowered theirs and aimed at us.",
+          "reward": "Frost tower",
+          "hint": "Pair Frost with Ember at the bend. Wait at the winch with a hero. When the shields drop, kill the officer within six seconds or six runners slip through. Rime Cut brings its own gold and shared slots; earlier towers stay behind as garrisons.",
+          "characters": [
+            "builder",
+            "heroes"
+          ]
+        },
+        {
+          "title": "The Halyards",
+          "day": 29,
+          "site": "The timber yard",
+          "text": "I pulled the blue cord and nearly lost my teeth to a crossbow coming up through the floor.\n\nUnder the handles I found those three names again. Bram’s father measured the gaps with his fingers. “I marked them out on the bench first. Look how little room they took up.”",
+          "reward": "Three barricades",
+          "hint": "Only Riflemen raise flags in the wooded camps. Each flag lifts a low wooden barricade that shuts a raider shortcut but lets defenders cross. Leave a road open: if barricades and towers seal every route, raiders smash the blocking tower. Stop red Riflemen taking all three. Clear the waves to win.",
+          "characters": [
+            "builder",
+            "heroes",
+            "ranger"
+          ]
+        },
+        {
+          "title": "The Ferry Bell",
+          "day": 32,
+          "site": "Far bank",
+          "text": "I could see our cook through the firing slit. He was a small brown speck beside the kettle. I walked round the tower twice looking for a slit facing the other way.\n\nBeside the ferry chain a thinner line ran uphill. I wiped the green off its tag with my sleeve. DOUSE ALL.",
+          "reward": "Ferry gun crews",
+          "hint": "Use a Rifleman to raise the ferry flag for the crew. Lose it to red and you lose the battle. Destroy the red nexus to win.",
+          "characters": [
+            "builder",
+            "heroes",
+            "ranger"
+          ]
+        },
+        {
+          "title": "The Lamp House",
+          "day": 35,
+          "site": "The lever room",
+          "text": "A brass cup tipped and spilled cold oil on my boots. Along the gallery two more tipped with it. I knew the sound of that lever from the ferry. DOUSE ALL.\n\n“We lit the way home for the children,” Bram’s father said. “Then I saw the raiders following the same lights.” I asked how many people were still outside when he pulled it.\n\nHe took a taper from the stove. “Walk with me. I can get the shutters up if you keep them off the ropes.”",
+          "reward": "Three lit hearths",
+          "hint": "Build between the portal and the gold line. Stop 5, then 6, then 7 of 8 runners. A hero at the crank saves the first two that slip through. Fall short and forcing the shutter costs one heart.",
+          "characters": [
+            "builder",
+            "heroes"
+          ]
+        },
+        {
+          "title": "The Blind End",
+          "day": 36,
+          "site": "The cliff",
+          "text": "I found a little iron hood on the sill, just big enough to drop over a candle. Then its shadow went across the whole room. High on the rails a great black hood was rolling towards our fire.\n\n“The Snuffer,” said Bram. “We used to lower it to trim the wicks.” Someone had chained it to the bar marked DOUSE ALL. Each time it came down, all three shutters shook.\n\nOur smith pointed out three brass pins in the hitch. “Light a fire under it. When it drops, I’ll show you where to hit.”\n\nI pressed my ear to one of the chains running through the floor. The bell at Timberwatch!",
+          "reward": "The last watchfire",
+          "hint": "Build along the ravine to protect the keep. Start the wave, hold the marked ring until it turns teal, and keep red out at the 20s bell. Right-click the glowing pin for three hits in 10s. A miss costs one heart. Hits carry over. Breaking the hitch spends down the local gold and opens the gates.",
+          "characters": [
+            "builder",
+            "heroes"
+          ]
+        },
+        {
+          "title": "Timberwatch",
+          "day": 37,
+          "site": "Beyond the wall",
+          "text": "The last pin hit the floor and both chains went after it. All the way down the hill we could hear the two bells answering each other.\n\nAt Timberwatch a draught had blown the old man’s papers against the eastern door. Through the western one I saw a crooked window with a patch of yellow glass. I used to stand on a chair and look through it to make the whole forest gold.\n\nI’ve taken first watch at Camp. From the step between the gates I can see both roads. I keep looking up at that window, waiting for someone to tap.",
+          "reward": "Both refuge roads",
+          "hint": "Return to Timberwatch. Scout either gate. The other stays open.",
+          "characters": [
+            "builder",
+            "heroes"
+          ]
+        },
+        {
+          "title": "The Greatwood",
+          "day": 38,
+          "site": "Deep forest patrol",
+          "text": "The deer path beyond the camp led us farther than any map had marked. Under an old oak an iron ring sat in the moss, its post worn smooth on one side. Farther on we found two more, spaced along the tree line. Someone had kept watch over this whole stretch of wood, not only the road.",
+          "reward": "Forest patrol",
+          "hint": "Scout from Camp with heroes and a Rifleman. Hold the three rings during waves to open forward respawns, and keep all three from turning red. Fog hides the trails and rings until someone walks them.",
+          "characters": [
+            "builder",
+            "heroes",
+            "ranger"
+          ]
+        }
+      ],
+      "exploration": {
+        "sight": 3.2,
+        "treasures": {
+          "clockwork": {
+            "name": "Clockwork",
+            "kind": "buff",
+            "text": "Construction is 50% faster.",
+            "buffs": {
+              "build": 1
+            }
+          },
+          "quickdraw": {
+            "name": "Quickdraw",
+            "kind": "buff",
+            "text": "Basic attacks recover one tick faster.",
+            "buffs": {
+              "strike": 1
+            }
+          },
+          "prospector": {
+            "name": "Prospector's Purse",
+            "kind": "buff",
+            "text": "+20 gold now and at each new frontier.",
+            "buffs": {
+              "coin": 1
+            }
+          },
+          "farsight": {
+            "name": "Farsight",
+            "kind": "buff",
+            "text": "Explorers see one tile farther.",
+            "buffs": {
+              "vision": 1
+            }
+          },
+          "stronghold": {
+            "name": "Stronghold",
+            "kind": "buff",
+            "text": "Towers gain +0.35 range.",
+            "buffs": {
+              "range": 0.35
+            }
+          },
+          "moonfang": {
+            "name": "Moonfang",
+            "kind": "item",
+            "text": "Found item · +2 physical, +4 magic. It lies on the ground.",
+            "item": 4
+          },
+          "wardplate": {
+            "name": "Wardplate",
+            "kind": "item",
+            "text": "Found item · +35% armor, +1 physical. It lies on the ground.",
+            "item": 5
+          },
+          "wardens-salve": {
+            "name": "Warden's Salve",
+            "kind": "item",
+            "text": "Found consumable · Single use, restores 45 health.",
+            "item": 6,
+            "weight": 1.5
+          },
+          "rally-horn": {
+            "name": "Rally Horn",
+            "kind": "item",
+            "text": "Found active item · Nearby heroes gain +4 attack and +25% speed for 6s.",
+            "item": 7
+          },
+          "loose-coins": {
+            "name": "Loose Coins",
+            "kind": "gold",
+            "text": "+15 gold.",
+            "gold": 15,
+            "weight": 4
+          },
+          "wardens-purse": {
+            "name": "Warden's Purse",
+            "kind": "gold",
+            "text": "+30 gold.",
+            "gold": 30,
+            "weight": 2
+          }
+        }
+      }
+    },
+    "seeds": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "mode": "live",
+    "fixture": "camp",
+    "difficulty": "normal",
+    "humanCadence": 5,
+    "planningTicks": 1000,
+    "maxTicks": 60000,
+    "strategy": "mixed"
+  },
+  "summary": {
+    "core-builder": {
+      "runs": 4,
+      "wins": 4,
+      "losses": 0,
+      "timeouts": 0,
+      "invalid": 0,
+      "decisive": 4,
+      "winRate": 1,
+      "decisiveWinRate": 1,
+      "meanHearts": 5,
+      "minHearts": 5,
+      "meanWavesCleared": 4,
+      "meanFirstContact": null,
+      "meanFirstContactSeconds": null,
+      "ringLosses": 0,
+      "meanRecoveryCount": 0,
+      "meanTimeAtRiskAllRed": 0,
+      "meanTowers": 12,
+      "meanPlanningSeconds": null,
+      "meanPlaySeconds": null,
+      "meanRingWalkSeconds": null,
+      "meanDownSeconds": null,
+      "respawnCount": 0,
+      "meanRedTransitions": 5.25,
+      "meanUninterruptedTrips": 0,
+      "meanInterruptedTrips": 0,
+      "meanTowerSpendByRegion": {
+        "home": 374,
+        "north": 60
+      },
+      "meanCompletedTowerSpendByRegion": {
+        "home": 134,
+        "north": 20
+      },
+      "meanUpgradeSpendByRegion": {},
+      "meanFiringShotsByRegion": {
+        "north": 304.5,
+        "home": 293
+      },
+      "meanFiringTicksByRegion": {
+        "north": 3155.5,
+        "home": 8460
+      },
+      "coverageByOrigin": {
+        "north": 12,
+        "centre": 10,
+        "south": 10
+      },
+      "leaksByOrigin": {
+        "north": 0,
+        "centre": 0,
+        "south": 0
+      },
+      "bearerSummary": {
+        "spawned": 8,
+        "sighted": 3,
+        "intercepted": 3,
+        "reachedRadius": 5.75,
+        "killedBeforeArrival": 2,
+        "redDepartures": 5.5,
+        "withdrawals": 0,
+        "cleanupOpportunity": 0
+      },
+      "failureCounts": {},
+      "lossCauses": {},
+      "waveSurvival": {
+        "0": {
+          "reached": 4,
+          "survived": 4,
+          "rate": 1
+        },
+        "1": {
+          "reached": 4,
+          "survived": 4,
+          "rate": 1
+        },
+        "2": {
+          "reached": 4,
+          "survived": 4,
+          "rate": 1
+        },
+        "3": {
+          "reached": 4,
+          "survived": 4,
+          "rate": 1
+        }
+      },
+      "incompleteWaveObservations": {},
+      "incompleteWaves": 0,
+      "seeds": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "fixtures": [
+        null
+      ],
+      "difficulties": [
+        null
+      ],
+      "modes": [
+        null
+      ],
+      "strategies": [
+        null
+      ],
+      "rosters": [
+        ""
+      ],
+      "revisions": [
+        null
+      ],
+      "configHashes": [
+        null
+      ],
+      "policyVersions": [
+        null
+      ]
+    },
+    "core-hero": {
+      "runs": 4,
+      "wins": 4,
+      "losses": 0,
+      "timeouts": 0,
+      "invalid": 0,
+      "decisive": 4,
+      "winRate": 1,
+      "decisiveWinRate": 1,
+      "meanHearts": 5,
+      "minHearts": 5,
+      "meanWavesCleared": 4,
+      "meanFirstContact": null,
+      "meanFirstContactSeconds": null,
+      "ringLosses": 0,
+      "meanRecoveryCount": 0,
+      "meanTimeAtRiskAllRed": 0,
+      "meanTowers": 12,
+      "meanPlanningSeconds": null,
+      "meanPlaySeconds": null,
+      "meanRingWalkSeconds": null,
+      "meanDownSeconds": null,
+      "respawnCount": 0,
+      "meanRedTransitions": 6,
+      "meanUninterruptedTrips": 0,
+      "meanInterruptedTrips": 0,
+      "meanTowerSpendByRegion": {
+        "home": 361,
+        "north": 60
+      },
+      "meanCompletedTowerSpendByRegion": {
+        "home": 132,
+        "north": 20
+      },
+      "meanUpgradeSpendByRegion": {},
+      "meanFiringShotsByRegion": {
+        "north": 291.5,
+        "home": 417.5
+      },
+      "meanFiringTicksByRegion": {
+        "north": 2985.5,
+        "home": 10001
+      },
+      "coverageByOrigin": {
+        "north": 12,
+        "centre": 10,
+        "south": 10
+      },
+      "leaksByOrigin": {
+        "north": 0,
+        "centre": 0,
+        "south": 0
+      },
+      "bearerSummary": {
+        "spawned": 8,
+        "sighted": 2.75,
+        "intercepted": 2.75,
+        "reachedRadius": 6.5,
+        "killedBeforeArrival": 1.5,
+        "redDepartures": 6,
+        "withdrawals": 0,
+        "cleanupOpportunity": 0
+      },
+      "failureCounts": {},
+      "lossCauses": {},
+      "waveSurvival": {
+        "0": {
+          "reached": 4,
+          "survived": 4,
+          "rate": 1
+        },
+        "1": {
+          "reached": 4,
+          "survived": 4,
+          "rate": 1
+        },
+        "2": {
+          "reached": 4,
+          "survived": 4,
+          "rate": 1
+        },
+        "3": {
+          "reached": 4,
+          "survived": 4,
+          "rate": 1
+        }
+      },
+      "incompleteWaveObservations": {},
+      "incompleteWaves": 0,
+      "seeds": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "fixtures": [
+        null
+      ],
+      "difficulties": [
+        null
+      ],
+      "modes": [
+        null
+      ],
+      "strategies": [
+        null
+      ],
+      "rosters": [
+        ""
+      ],
+      "revisions": [
+        null
+      ],
+      "configHashes": [
+        null
+      ],
+      "policyVersions": [
+        null
+      ]
+    },
+    "core-ranger": {
+      "runs": 4,
+      "wins": 3,
+      "losses": 1,
+      "timeouts": 0,
+      "invalid": 0,
+      "decisive": 4,
+      "winRate": 0.75,
+      "decisiveWinRate": 0.75,
+      "meanHearts": 5,
+      "minHearts": 5,
+      "meanWavesCleared": 3.75,
+      "meanFirstContact": null,
+      "meanFirstContactSeconds": null,
+      "ringLosses": 0,
+      "meanRecoveryCount": 0,
+      "meanTimeAtRiskAllRed": 0,
+      "meanTowers": 12,
+      "meanPlanningSeconds": null,
+      "meanPlaySeconds": null,
+      "meanRingWalkSeconds": null,
+      "meanDownSeconds": null,
+      "respawnCount": 0,
+      "meanRedTransitions": 5.75,
+      "meanUninterruptedTrips": 0,
+      "meanInterruptedTrips": 0,
+      "meanTowerSpendByRegion": {
+        "home": 361,
+        "north": 63,
+        "centre": 9.5
+      },
+      "meanCompletedTowerSpendByRegion": {
+        "home": 129,
+        "north": 22,
+        "centre": 3.5
+      },
+      "meanUpgradeSpendByRegion": {},
+      "meanFiringShotsByRegion": {
+        "north": 215.25,
+        "home": 382.5,
+        "centre": 5.5
+      },
+      "meanFiringTicksByRegion": {
+        "north": 3125,
+        "home": 8543,
+        "centre": 187
+      },
+      "coverageByOrigin": {
+        "north": 11.75,
+        "centre": 10.25,
+        "south": 10
+      },
+      "leaksByOrigin": {
+        "north": 0,
+        "centre": 0,
+        "south": 0
+      },
+      "bearerSummary": {
+        "spawned": 8,
+        "sighted": 3.25,
+        "intercepted": 3,
+        "reachedRadius": 6.5,
+        "killedBeforeArrival": 1.5,
+        "redDepartures": 5.75,
+        "withdrawals": 0,
+        "cleanupOpportunity": 0
+      },
+      "failureCounts": {
+        "wave1:loss": 1
+      },
+      "lossCauses": {
+        "all-red": 1
+      },
+      "waveSurvival": {
+        "0": {
+          "reached": 4,
+          "survived": 4,
+          "rate": 1
+        },
+        "1": {
+          "reached": 4,
+          "survived": 4,
+          "rate": 1
+        },
+        "2": {
+          "reached": 4,
+          "survived": 4,
+          "rate": 1
+        },
+        "3": {
+          "reached": 4,
+          "survived": 3,
+          "rate": 0.75
+        }
+      },
+      "incompleteWaveObservations": {},
+      "incompleteWaves": 0,
+      "seeds": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "fixtures": [
+        null
+      ],
+      "difficulties": [
+        null
+      ],
+      "modes": [
+        null
+      ],
+      "strategies": [
+        null
+      ],
+      "rosters": [
+        ""
+      ],
+      "revisions": [
+        null
+      ],
+      "configHashes": [
+        null
+      ],
+      "policyVersions": [
+        null
+      ]
+    },
+    "four-human": {
+      "runs": 4,
+      "wins": 2,
+      "losses": 2,
+      "timeouts": 0,
+      "invalid": 0,
+      "decisive": 4,
+      "winRate": 0.5,
+      "decisiveWinRate": 0.5,
+      "meanHearts": 4,
+      "minHearts": 2,
+      "meanWavesCleared": 3.5,
+      "meanFirstContact": null,
+      "meanFirstContactSeconds": null,
+      "ringLosses": 0,
+      "meanRecoveryCount": 0,
+      "meanTimeAtRiskAllRed": 0,
+      "meanTowers": 12,
+      "meanPlanningSeconds": null,
+      "meanPlaySeconds": null,
+      "meanRingWalkSeconds": null,
+      "meanDownSeconds": null,
+      "respawnCount": 0,
+      "meanRedTransitions": 6.75,
+      "meanUninterruptedTrips": 0,
+      "meanInterruptedTrips": 0,
+      "meanTowerSpendByRegion": {
+        "home": 355,
+        "north": 88
+      },
+      "meanCompletedTowerSpendByRegion": {
+        "home": 128,
+        "north": 32
+      },
+      "meanUpgradeSpendByRegion": {},
+      "meanFiringShotsByRegion": {
+        "north": 160.5,
+        "home": 467.75
+      },
+      "meanFiringTicksByRegion": {
+        "north": 4381.5,
+        "home": 11991.5
+      },
+      "coverageByOrigin": {
+        "north": 12,
+        "centre": 10,
+        "south": 10
+      },
+      "leaksByOrigin": {
+        "north": 0,
+        "centre": 0.5,
+        "south": 0.5
+      },
+      "bearerSummary": {
+        "spawned": 8,
+        "sighted": 1.75,
+        "intercepted": 1.75,
+        "reachedRadius": 7,
+        "killedBeforeArrival": 0.75,
+        "redDepartures": 7,
+        "withdrawals": 0,
+        "cleanupOpportunity": 0
+      },
+      "failureCounts": {
+        "wave1:loss": 2
+      },
+      "lossCauses": {
+        "all-red": 2
+      },
+      "waveSurvival": {
+        "0": {
+          "reached": 4,
+          "survived": 4,
+          "rate": 1
+        },
+        "1": {
+          "reached": 4,
+          "survived": 4,
+          "rate": 1
+        },
+        "2": {
+          "reached": 4,
+          "survived": 4,
+          "rate": 1
+        },
+        "3": {
+          "reached": 4,
+          "survived": 2,
+          "rate": 0.5
+        }
+      },
+      "incompleteWaveObservations": {},
+      "incompleteWaves": 0,
+      "seeds": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "fixtures": [
+        null
+      ],
+      "difficulties": [
+        null
+      ],
+      "modes": [
+        null
+      ],
+      "strategies": [
+        null
+      ],
+      "rosters": [
+        ""
+      ],
+      "revisions": [
+        null
+      ],
+      "configHashes": [
+        null
+      ],
+      "policyVersions": [
+        null
+      ]
+    }
+  }
+}

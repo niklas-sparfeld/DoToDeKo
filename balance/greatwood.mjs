@@ -82,23 +82,34 @@ const campCache = new Map()
 
 function journeyToCamp(seed, difficulty, hero) {
   const key = [seed, difficulty, hero].join('|')
-  if (campCache.has(key)) return structuredClone(campCache.get(key))
-  const g = fresh('journey', 1, seed, difficulty)
-  const bot = createBot({
-    hero, towerWeights: [1, 1, 1], diversity: 0.6,
-    skillOrder: [3, 0, 1, 2], castOrder: [3, 2, 1, 0],
-  }, { seat: 1 })
-  let ticks = 0
-  for (; ticks < 120000; ticks++) {
-    bot.act(g)
-    step(g)
-    if (g.gates) break
-    if (g.phase === 'lost' || g.camp?.winner === 1) break
+  if (campCache.has(key)) {
+    const cached = structuredClone(campCache.get(key))
+    if (cached && cached.__missingFixture) throw new Error(cached.error)
+    return cached
   }
-  if (!g.gates) throw new Error('Legal Journey fixture did not open the gates for seed ' + seed)
-  // Walk back to Camp through the ordinary action, exactly as a player does.
-  const error = act(g, { kind: 'returnCamp' }, undefined, 1)
-  if (error) throw new Error('Could not return to Camp: ' + error)
+  let g
+  try {
+    g = fresh('journey', 1, seed, difficulty)
+    const bot = createBot({
+      hero, towerWeights: [1, 1, 1], diversity: 0.6,
+      skillOrder: [3, 0, 1, 2], castOrder: [3, 2, 1, 0],
+    }, { seat: 1 })
+    let ticks = 0
+    for (; ticks < 120000; ticks++) {
+      bot.act(g)
+      step(g)
+      if (g.gates) break
+      if (g.phase === 'lost' || g.camp?.winner === 1) break
+    }
+    if (!g.gates) throw new Error('Legal Journey fixture did not open the gates for seed ' + seed)
+    // Walk back to Camp through the ordinary action, exactly as a player does.
+    const error = act(g, { kind: 'returnCamp' }, undefined, 1)
+    if (error) throw new Error('Could not return to Camp: ' + error)
+  } catch (error) {
+    const message = error?.message ?? String(error)
+    campCache.set(key, { __missingFixture: true, error: message, seed, difficulty, hero })
+    throw new Error(message)
+  }
   const snapshot = snapshotState(g)
   // Only the Camp snapshot is cached; it is restored into a fresh object each run.
   campCache.set(key, snapshot)
@@ -137,11 +148,14 @@ function configureRosterOnCamp(g, roster) {
   }
 }
 
-function fixtureIdentity(fixture, seed, difficulty, hero) {
+function fixtureIdentity(fixture, seed, difficulty, hero, { boardSeed = null, status = 'ready', error = null } = {}) {
+  const normalized = fixture === 'camp' ? 'camp' : 'fresh'
   return {
-    id: fixture, seed, difficulty, hero,
-    generator: 1,
-    shape: fixture === 'camp' ? 'legal-day37-camp-departure' : 'fresh-greatwood',
+    id: fixture, fixture: normalized, seed, inputSeed: seed, boardSeed,
+    difficulty, hero, generator: 1,
+    shape: normalized === 'camp' ? 'legal-day37-camp-departure' : 'fresh-greatwood',
+    progression: normalized === 'camp' ? 'representative-journey' : 'lower-fresh',
+    status, error: error == null ? null : String(error),
   }
 }
 
@@ -151,15 +165,16 @@ function buildFixture({ fixture = 'fresh', seed = 1, difficulty = 'normal', hero
   throw new Error('Unknown fixture: ' + fixture)
 }
 
-export function entrySummary(g) {
+export function entrySummary(g, options = {}) {
   const wave = currentWave(g)
   const scaling = waveScale(g, wave)
   const preview = g.phase === 'play' && (g.greatwood?.schedule?.length ?? 0) > 0
     ? { schedule: g.greatwood.schedule }
     : greatwoodWaveSchedule(g, wave)
   const schedule = preview.schedule ?? []
+  const inputSeed = options.inputSeed ?? g.savedCamp?.seed ?? g.seed
   return {
-    branch: g.branch, seed: g.seed, difficulty: g.difficulty,
+    branch: g.branch, seed: g.seed, boardSeed: g.seed, inputSeed, difficulty: g.difficulty,
     width: g.width, height: g.height,
     gold: g.gold, hp: g.hp,
     slots: g.greatwood?.tuning?.slots,
@@ -233,6 +248,7 @@ function unitMap(g) {
     a: u.a, b: u.b, hp: u.hp ?? 0, max: u.max ?? 0,
     ring: u.ring ?? u.goal ?? null,
     spawnedAt: u.spawnedAt ?? null, arrivalAt: u.arrivalAt ?? null,
+    attack: u.attack ?? null, unpaid: !!u.unpaid,
     killedBy: u.killedBy ? { ...u.killedBy } : null,
     ref: u,
   })
@@ -271,6 +287,10 @@ function makeTelemetry(g, config) {
     playTicks: 0,
     totalLoopTicks: 0,
     waveLogs: [],
+    waveStarts: [],
+    waveScaling: [],
+    spawns: [],
+    incompleteWaves: [],
     activeWave: null,
     planningSince: 0,
     lastTowers: towerMap(g),
@@ -285,12 +305,19 @@ function makeTelemetry(g, config) {
     pendingCommitments: 0,
     peakCommitments: 0,
     events: [],
-    // economy
+    // economy (kill rewards and refunds are tracked independently of gold deltas)
+    killRewards: 0,
     rewards: 0,
     purchases: 0,
     upgrades: 0,
+    salesCount: 0,
     sales: 0,
+    saleRefunds: 0,
     refunds: 0,
+    rewardEvents: [],
+    refundEvents: [],
+    ledgerMismatches: [],
+    unexplainedGold: 0,
     pending: 0,
     completedPurchases: 0,
     completedTowerSpendByRegion: {},
@@ -443,15 +470,16 @@ function makeTelemetry(g, config) {
     const towers = towerMap(g)
     const party = partyMap(g)
     const units = unitMap(g)
-    const deltaGold = g.gold - state.lastGold
-    let newSpend = 0, refunds = 0
+    const actualDelta = g.gold - state.lastGold
+    let expectedDelta = 0
+    let purchasesNow = 0, upgradesNow = 0, refundsNow = 0, rewardsNow = 0
 
     // tower placements, upgrades, sales and destruction
     for (const [id, now] of towers) {
       const before = state.lastTowers.get(id)
       if (!before) {
         const cost = rules.towers[now.type]?.levels?.[0]?.cost ?? now.spent ?? 0
-        newSpend += cost
+        purchasesNow += cost
         state.purchases += cost
         const region = regionOfTile(g, now.i)
         addRegion(state.towerSpendByRegion, region, cost)
@@ -461,8 +489,10 @@ function makeTelemetry(g, config) {
         event('build-start', { id, tile: now.i, towerType: now.type, cost, region })
       } else {
         if (now.level > before.level) {
-          const cost = rules.towers[now.type]?.levels?.[now.level]?.cost ?? 0
-          newSpend += cost
+          let cost = 0
+          for (let level = before.level + 1; level <= now.level; level++)
+            cost += rules.towers[now.type]?.levels?.[level]?.cost ?? 0
+          upgradesNow += cost
           state.upgrades += cost
           const region = regionOfTile(g, now.i)
           addRegion(state.upgradeSpendByRegion, region, cost)
@@ -483,23 +513,26 @@ function makeTelemetry(g, config) {
       if (towers.has(id)) continue
       const alive = !(before.hp <= 0) && !(before.ref?.hp <= 0)
       if (alive) {
-        const refunded = Math.floor((before.spent ?? 0) * (rules.wave.refund ?? 0.5))
-        refunds += refunded
-        state.sales += refunded
-        state.refunds += refunded
-        event('sale', { id, tile: before.i, towerType: before.type, refund: refunded })
+        // A sale can happen just before a wave starts in the same command
+        // batch; plan refunds use the phase the command was issued in.
+        const salePhase = g.phase === 'plan' || state.lastPhase === 'plan' ? 'plan' : 'play'
+        const refunded = Math.floor((before.spent ?? 0) *
+          (salePhase === 'plan' ? 1 : (rules.wave.refund ?? 0.5)))
+        refundsNow += refunded
+        state.salesCount++
+        state.saleRefunds += refunded
+        state.refundEvents.push({
+          id, tile: before.i, towerType: before.type, spent: before.spent ?? 0,
+          level: before.level ?? 0, phase: salePhase, refund: refunded,
+          wave: state.activeWave?.wave ?? g.wave, loopTick: state.loopTick,
+        })
+        event('sale', { id, tile: before.i, towerType: before.type, refund: refunded, phase: salePhase })
       } else {
         event('tower-destroyed', { id, tile: before.i, towerType: before.type })
       }
     }
+    expectedDelta += refundsNow - purchasesNow - upgradesNow
 
-    // reward is the unexplained positive gold delta after known purchases/sales
-    // (Greatwood grants no other income besides enemy rewards and sales).
-    const reward = deltaGold + newSpend - refunds
-    if (reward > 0) state.rewards += reward
-    else if (reward < 0) {
-      // A rare simultaneous reward/spend ordering still reconciles below.
-    }
     const pending = pendingCommitments(g)
     state.pending = pending
     state.peakCommitments = Math.max(state.peakCommitments, pending)
@@ -532,7 +565,7 @@ function makeTelemetry(g, config) {
         const options = h ? greatwoodSpawnOptions(g, h).map(site => site.id) : []
         state.pendingDeaths.set(seat, {
           seat, role: roleName(now.type), wave: g.wave, loopTick: state.loopTick,
-          options,
+          simTick: g.tick, options,
         })
         event('death', { seat, role: roleName(now.type), total: greatwoodSeat(g, seat).total, options })
       }
@@ -543,8 +576,11 @@ function makeTelemetry(g, config) {
         const row = {
           seat, role: roleName(now.type), wave: death?.wave ?? g.wave,
           deathTick: death?.loopTick ?? null, reviveTick: state.loopTick,
+          deathSimTick: death?.simTick ?? null, reviveSimTick: g.tick,
           downTicks: death ? state.loopTick - death.loopTick : null,
           downSeconds: death ? round((state.loopTick - death.loopTick) / 20, 2) : null,
+          combatDownTicks: death ? Math.max(0, g.tick - (death.simTick ?? g.tick)) : null,
+          combatDownSeconds: death ? round(Math.max(0, g.tick - (death.simTick ?? g.tick)) / 20, 2) : null,
           delayTicks: seatInfo.total ?? null,
           delaySeconds: seatInfo.total == null ? null : round(seatInfo.total / 20, 2),
           site: chosen,
@@ -566,10 +602,19 @@ function makeTelemetry(g, config) {
         const band = originBandForUnit(now, g)
         now.origin = band
         state.lastUnits.set(id, now)
-        event('spawn', { id, unitType: now.type, band, role: now.task ?? 'column', ring: now.ring })
+        const wave = state.activeWave?.wave ?? g.wave
+        state.spawns.push({
+          id, wave, band, unitType: now.type, role: now.task ?? 'column',
+          maxHp: now.max, hp: now.hp, attack: now.attack,
+          spawnedAt: now.spawnedAt ?? g.tick,
+        })
+        event('spawn', {
+          id, unitType: now.type, band, role: now.task ?? 'column', ring: now.ring,
+          maxHp: now.max, attack: now.attack, wave,
+        })
         if (now.task === 'bearer') {
           const record = {
-            id, wave: g.wave, band, ring: now.ring, type: now.type,
+            id, wave, band, ring: now.ring, type: now.type,
             spawnedAt: now.spawnedAt ?? g.tick, predictedArrival: now.arrivalAt ?? null,
             firstSight: null, firstIntercept: null, radiusEntry: null,
             death: null, redDeparture: null, withdrawal: null,
@@ -577,7 +622,7 @@ function makeTelemetry(g, config) {
             lastHp: now.hp, ref: now.ref, origin: band,
           }
           state.bearers.set(id, record)
-          const bucket = state.bearerByWave[g.wave] ??= []
+          const bucket = state.bearerByWave[wave] ??= []
           bucket.push(record)
         }
       } else {
@@ -588,19 +633,31 @@ function makeTelemetry(g, config) {
       if (units.has(id)) continue
       const ref = before.ref
       const died = before.hp <= 0 || (ref && ref.hp <= 0)
+      if (died && !before.unpaid) {
+        const reward = rules.wave.enemies[before.type]?.reward ?? 0
+        if (reward > 0) {
+          rewardsNow += reward
+          state.killRewards += reward
+          state.rewardEvents.push({
+            id, unitType: before.type, reward,
+            wave: state.activeWave?.wave ?? g.wave, loopTick: state.loopTick,
+          })
+          event('reward', { id, unitType: before.type, reward })
+        }
+      }
       if (before.task === 'bearer') {
         const record = state.bearers.get(id)
         if (record) {
           if (died) {
             if (record.death == null) {
-              record.death = loopTickNow()
+              record.death = g.tick
               event('bearer-death', { id, wave: record.wave, band: record.band, ring: record.ring })
             }
           } else if (record.redDeparture == null && g.greatwood?.rings?.find(r => r.id === record.ring)?.progress === -ringCapture) {
-            record.redDeparture = loopTickNow()
+            record.redDeparture = g.tick
             event('bearer-red-departure', { id, wave: record.wave, band: record.band, ring: record.ring })
           } else if (record.withdrawal == null) {
-            record.withdrawal = loopTickNow()
+            record.withdrawal = g.tick
             event('bearer-withdrawal', { id, wave: record.wave, band: record.band, ring: record.ring })
           }
         }
@@ -610,18 +667,19 @@ function makeTelemetry(g, config) {
         event('leak', { id, band: before.origin ?? 'unknown', unitType: before.type })
       }
     }
+    expectedDelta += rewardsNow
     // Existing bearers: sight, intercept, radius entry, and live death markers.
     for (const [id, now] of units) {
       if (now.task !== 'bearer') continue
       const record = state.bearers.get(id)
       if (!record) continue
       if (now.hp < record.lastHp && record.firstIntercept == null) {
-        record.firstIntercept = loopTickNow()
+        record.firstIntercept = g.tick
         event('bearer-intercept', { id, wave: record.wave, band: record.band, ring: record.ring })
       }
       record.lastHp = now.hp
       if (record.firstSight == null && isVisible(g, now.i)) {
-        record.firstSight = loopTickNow()
+        record.firstSight = g.tick
         event('bearer-sight', { id, wave: record.wave, band: record.band, ring: record.ring })
       }
       const ring = greatwoodRingAt(g, now.ring)
@@ -629,7 +687,7 @@ function makeTelemetry(g, config) {
         const [ua, ub] = Number.isFinite(now.a) && Number.isFinite(now.b)
           ? [now.a, now.b] : [x(now.i, g.width), y(now.i, g.width)]
         if (Math.hypot(ua - ring.a, ub - ring.b) <= ringRadius) {
-          record.radiusEntry = loopTickNow()
+          record.radiusEntry = g.tick
           event('bearer-radius-entry', { id, wave: record.wave, band: record.band, ring: record.ring })
         }
       }
@@ -637,10 +695,10 @@ function makeTelemetry(g, config) {
     // Detect deaths that happened in place (ref still present next snapshot).
     for (const [id, record] of state.bearers) {
       if (record.death == null && record.ref && record.ref.hp <= 0)
-        record.death = loopTickNow()
+        record.death = g.tick
       if (record.firstSight == null) {
         const cur = units.get(id)
-        if (cur && isVisible(g, cur.i)) record.firstSight = loopTickNow()
+        if (cur && isVisible(g, cur.i)) record.firstSight = g.tick
       }
       if (record.radiusEntry == null) {
         const cur = units.get(id)
@@ -648,11 +706,20 @@ function makeTelemetry(g, config) {
         if (cur && ring) {
           const [ua, ub] = Number.isFinite(cur.a) && Number.isFinite(cur.b)
             ? [cur.a, cur.b] : [x(cur.i, g.width), y(cur.i, g.width)]
-          if (Math.hypot(ua - ring.a, ub - ring.b) <= ringRadius) record.radiusEntry = loopTickNow()
+          if (Math.hypot(ua - ring.a, ub - ring.b) <= ringRadius) record.radiusEntry = g.tick
         }
       }
     }
 
+    if (actualDelta !== expectedDelta) {
+      const difference = actualDelta - expectedDelta
+      state.unexplainedGold += difference
+      state.ledgerMismatches.push({
+        loopTick: state.loopTick, phase: g.phase, wave: state.activeWave?.wave ?? g.wave,
+        actualDelta, expectedDelta, difference, gold: g.gold,
+      })
+      event('ledger-mismatch', { actualDelta, expectedDelta, difference })
+    }
     state.lastTowers = towers
     state.lastParty = party
     state.lastUnits = units
@@ -680,12 +747,17 @@ function makeTelemetry(g, config) {
       playTicks: active.playTicks,
       startLoopTick: active.startLoopTick,
       endLoopTick: loopTick,
+      startSimTick: active.startSimTick,
+      endSimTick: g.tick,
       hpLost: Math.max(0, active.hpStart - g.hp),
       hpAfter: g.hp,
       goldStart: active.goldStart,
       goldEnd: g.gold,
       towers: g.towers.length,
       cleared: survived,
+      incomplete: false,
+      scaling: active.scaling ?? null,
+      roles: active.roles ?? [],
       contacts: structuredClone(active.contacts),
       rings: structuredClone(state.lastRings),
       bearerIds: [...state.bearers.values()].filter(b => b.wave === wave).map(b => b.id),
@@ -705,6 +777,16 @@ function makeTelemetry(g, config) {
     // detect plan->play transition caused by an act start command
     if (state.lastPhase === 'plan' && g.phase === 'play') {
       const wave = g.wave
+      const scaling = waveScale(g, currentWave(g))
+      const scalingRecord = {
+        worldScaling: g.worldScaling ? structuredClone(g.worldScaling) : null,
+        waveScale: { areaScale: scaling.areaScale, cycle: scaling.cycle, healthScale: scaling.healthScale },
+        difficulty: g.difficulty ?? 'normal',
+      }
+      const roles = (g.party ?? []).map(h => ({
+        seat: h.player, type: h.type, role: roleName(h.type),
+        respawn: h.respawn ?? 0, orders: (h.orders ?? []).length,
+      }))
       state.activeWave = {
         wave,
         startLoopTick: loopTick,
@@ -715,9 +797,17 @@ function makeTelemetry(g, config) {
         goldStart: g.gold,
         contacts: waveBucket(wave),
         ringStart: ringProgressState(g),
+        scaling: scalingRecord,
+        roles,
       }
+      state.waveStarts.push({
+        wave, loopTick, simTick: g.tick,
+        planningTicks: state.planningForNextWave ?? 0,
+        scaling: scalingRecord, roles,
+      })
+      state.waveScaling.push({ wave, ...scalingRecord })
       state.planningForNextWave = 0
-      event('wave-start', { wave })
+      event('wave-start', { wave, actualRoles: roles, scaling: scalingRecord })
     }
     if (prePhase === 'plan') {
       state.planningTicks++
@@ -865,14 +955,21 @@ function makeTelemetry(g, config) {
             death: null, redDeparture: null, withdrawal: null,
             lastHp: rules.wave.enemies[spawnInfo.type]?.hp ?? 0, ref: null, origin: spawnInfo.band,
           }
+          state.spawns.push({
+            id, wave, band: spawnInfo.band, unitType: spawnInfo.type, role: 'bearer',
+            maxHp: Math.max(1, Math.round((rules.wave.enemies[spawnInfo.type]?.hp ?? 100) *
+              waveScale(g, currentWave(g)).healthScale)),
+            attack: rules.wave.enemies[spawnInfo.type]?.attack ?? null,
+            spawnedAt: g.tick,
+          })
           if (ring && ring.progress === -ringCapture) {
-            record.redDeparture = loopTick
+            record.redDeparture = g.tick
             state.bearers.set(id, record)
             ;(state.bearerByWave[wave] ??= []).push(record)
             event('spawn', { id, unitType: spawnInfo.type, band: spawnInfo.band, role: 'bearer', ring: record.ring })
             event('bearer-red-departure', { id, wave, band: spawnInfo.band, ring: record.ring })
           } else {
-            record.withdrawal = loopTick
+            record.withdrawal = g.tick
             state.bearers.set(id, record)
             ;(state.bearerByWave[wave] ??= []).push(record)
             event('spawn', { id, unitType: spawnInfo.type, band: spawnInfo.band, role: 'bearer', ring: record.ring })
@@ -998,6 +1095,18 @@ function makeTelemetry(g, config) {
   }
 
   function trackRingTrips(g, loopTick) {
+    const closeActive = (reason) => {
+      for (const active of state.ringTravelActive.values()) {
+        active.interrupted = true
+        active.endTick = g.tick
+        active.ticks = g.tick - active.departTick
+        active.seconds = round(active.ticks / 20, 2)
+        active.reason = active.reason ?? reason
+        finishTrip(active)
+      }
+      state.ringTravelActive.clear()
+    }
+    if (g.phase !== 'play') { closeActive('not-playing'); return }
     const rings = g.greatwood?.rings ?? []
     for (const h of g.party ?? []) {
       if (h.type === -1 || h.type === -2) continue
@@ -1007,9 +1116,10 @@ function makeTelemetry(g, config) {
       if (h.respawn > 0) {
         if (active) {
           active.interrupted = true
-          active.endTick = loopTick
-          active.ticks = loopTick - active.departTick
+          active.endTick = g.tick
+          active.ticks = g.tick - active.departTick
           active.seconds = round(active.ticks / 20, 2)
+          active.reason = 'down'
           finishTrip(active)
           state.ringTravelActive.delete(key)
         }
@@ -1031,8 +1141,8 @@ function makeTelemetry(g, config) {
             state.ringTravelActive.set(key, {
               seat: key, role, wave: g.wave,
               from: inside?.id ?? 'field',
-              to: targetRing?.id ?? rings.find(r => ringKnown(g, r) && ringKnown(g, r))?.id ?? 'unknown',
-              departTick: loopTick, departSimTick: g.tick,
+              to: targetRing?.id ?? rings.find(r => ringKnown(g, r))?.id ?? 'unknown',
+              departTick: g.tick, departSimTick: g.tick, departLoopTick: loopTick,
               startA: ha, startB: hb,
               distance: 0, lastA: ha, lastB: hb,
               interrupted: false, endTick: null, ticks: null, seconds: null,
@@ -1045,10 +1155,9 @@ function makeTelemetry(g, config) {
       // update trip
       active.distance += Math.hypot(ha - active.lastA, hb - active.lastB)
       active.lastA = ha; active.lastB = hb
-      // target might change; interrupted if it stops without arriving
       if (inside) {
-        active.endTick = loopTick
-        active.ticks = loopTick - active.departTick
+        active.endTick = g.tick
+        active.ticks = g.tick - active.departTick
         active.seconds = round(active.ticks / 20, 2)
         active.to = inside.id
         active.arrived = true
@@ -1056,13 +1165,13 @@ function makeTelemetry(g, config) {
         active.detour = active.directTiles > 0 && active.distance > active.directTiles * 1.25
         finishTrip(active)
         state.ringTravelActive.delete(key)
-        if (inside.progress < 60 || (inside.progress < ringCapture)) {
+        if (inside.progress < ringCapture) {
           event('ring-arrival', { seat: key, role, ring: inside.id, ticks: active.ticks, seconds: active.seconds })
         }
-      } else if (!moving && loopTick - active.departTick > 8) {
+      } else if (!moving && g.tick - active.departTick > 8) {
         active.interrupted = true
-        active.endTick = loopTick
-        active.ticks = loopTick - active.departTick
+        active.endTick = g.tick
+        active.ticks = g.tick - active.departTick
         active.seconds = round(active.ticks / 20, 2)
         active.reason = 'stopped'
         finishTrip(active)
@@ -1088,8 +1197,8 @@ function makeTelemetry(g, config) {
     // close open trips as interrupted/unfinished
     for (const active of state.ringTravelActive.values()) {
       active.interrupted = true
-      active.endTick = loopTick
-      active.ticks = loopTick - active.departTick
+      active.endTick = g.tick
+      active.ticks = Math.max(0, g.tick - active.departTick)
       active.seconds = round(active.ticks / 20, 2)
       active.reason = active.reason ?? 'unfinished'
       finishTrip(active)
@@ -1097,26 +1206,45 @@ function makeTelemetry(g, config) {
     state.ringTravelActive.clear()
     for (const record of state.bearers.values()) {
       if (record.death == null && record.redDeparture == null && record.withdrawal == null) {
-        if (record.ref?.hp <= 0) record.death = loopTick
-        else record.withdrawal = loopTick
+        if (record.ref?.hp <= 0) record.death = g.tick
+        else record.withdrawal = g.tick
       }
       // strip live refs from serializable output later
     }
+    if (state.activeWave) {
+      state.incompleteWaves.push({
+        wave: state.activeWave.wave,
+        startLoopTick: state.activeWave.startLoopTick,
+        planningTicks: state.activeWave.planningTicks,
+        playTicks: state.activeWave.playTicks,
+        hpLost: Math.max(0, state.activeWave.hpStart - g.hp),
+        reason: outcome,
+        scaling: state.activeWave.scaling ?? null,
+        roles: state.activeWave.roles ?? [],
+      })
+    }
+    const waveRows = state.waveLogs.map(wave => ({
+      ...wave,
+      spawns: state.spawns.filter(spawn => spawn.wave === wave.wave),
+      scaling: wave.scaling ?? state.waveStarts.find(start => start.wave === wave.wave)?.scaling ?? null,
+    }))
     const pending = pendingCommitments(g)
-    const rewards = state.rewards
+    const rewards = state.killRewards
     const purchases = state.purchases
     const upgrades = state.upgrades
-    const refunds = state.refunds
+    const refunds = state.saleRefunds
     const endingGold = g.gold
     const expected = state.initialGold + rewards + refunds - purchases - upgrades
+    const ledgerDelta = endingGold - expected
     const bearerRows = [...state.bearers.values()].map(b => {
       const waveLog = state.waveLogs.find(w => w.wave === b.wave)
-      const cleanupTick = waveLog?.endLoopTick ?? null
+      const cleanupTick = waveLog?.endSimTick ?? waveLog?.endLoopTick ?? null
       return {
         id: b.id, wave: b.wave, band: b.band, ring: b.ring, type: b.type,
         spawnedAt: b.spawnedAt, predictedArrival: b.predictedArrival,
         predictedCleanup: b.predictedCleanup,
         cleanupTick,
+        cleanupLoopTick: waveLog?.endLoopTick ?? null,
         cleanupAfterArrival: cleanupTick != null && b.predictedArrival != null && cleanupTick >= b.predictedArrival,
         arrivalOpportunity: cleanupTick != null && b.predictedArrival != null && cleanupTick >= b.predictedArrival,
         firstSight: b.firstSight, firstIntercept: b.firstIntercept,
@@ -1159,6 +1287,8 @@ function makeTelemetry(g, config) {
         respawnCount: state.respawns.length,
         meanDownSeconds: state.respawns.length
           ? round(mean(state.respawns.map(r => r.downSeconds ?? 0)), 2) : null,
+        incompleteWaveCount: state.incompleteWaves.length,
+        startedWaves: state.waveStarts.map(start => start.wave),
         ringTravel: {
           moments: {
             count: uninterrupted.length,
@@ -1236,18 +1366,27 @@ function makeTelemetry(g, config) {
         economy: {
           startingGold: state.initialGold,
           rewards,
+          killRewards: rewards,
+          rewardEvents: state.rewardEvents,
           completedPurchases: state.completedPurchases,
           placedPurchases: purchases,
           upgrades,
-          sales: state.sales,
+          sales: state.salesCount,
+          salesCount: state.salesCount,
           refunds,
+          saleRefunds: refunds,
+          refundEvents: state.refundEvents,
           pending,
           peakPendingCommitments: state.peakCommitments,
           endingGold,
           reconciliation: {
             expected,
             actual: endingGold,
-            delta: round(endingGold - expected, 3),
+            delta: round(ledgerDelta, 3),
+            unexplainedGold: state.unexplainedGold,
+            ok: ledgerDelta === 0 && state.ledgerMismatches.length === 0,
+            passed: ledgerDelta === 0 && state.ledgerMismatches.length === 0,
+            mismatches: state.ledgerMismatches,
           },
           towerSpendByRegion: state.towerSpendByRegion,
           completedTowerSpendByRegion: state.completedTowerSpendByRegion,
@@ -1277,7 +1416,11 @@ function makeTelemetry(g, config) {
         startLogs: state.startLogs,
         diagnostics: state.diagnostics,
         events: state.events,
-        waves: state.waveLogs,
+        waves: waveRows,
+        waveStarts: state.waveStarts,
+        waveScaling: state.waveScaling,
+        spawns: state.spawns,
+        incompleteWaves: state.incompleteWaves,
         slotUseByWave: state.slotUseByWave,
       },
     }
@@ -1294,9 +1437,11 @@ function roleFromRosterEntry(entry) {
     if (entry === 'ranger' || entry === 'rifleman') return 'ranger'
     if (entry === 'hero') return 0
     if (entry === 'blueprint' || entry === 'engineer') return -2
+    if (entry === 'auto' || entry === 'companion' || entry === '') return null
     if (/^-?\d+$/.test(entry)) return Number(entry)
   }
-  return entry?.role ?? entry?.type ?? -1
+  if (entry && typeof entry === 'object' && (entry.role === 'auto' || entry.role === null)) return null
+  return entry?.role ?? entry?.type ?? null
 }
 
 function normalizeRoster({ scenario, roster, roles, mode, policy }) {
@@ -1316,9 +1461,15 @@ function normalizeRoster({ scenario, roster, roles, mode, policy }) {
         : entry.companion === true || entry.bot === true
           ? false
           : (mode !== 'live' || index === 0)
+      const explicit = entry.role === 'auto' || entry.role === null
+        ? null
+        : (entry.role ?? entry.type ?? null)
+      const role = explicit !== null
+        ? explicit
+        : (human || mode !== 'live' ? -1 : null)
       return {
         seat: entry.seat ?? index + 1,
-        role: entry.role ?? entry.type ?? -1,
+        role: human ? (role ?? -1) : (mode === 'live' ? role : -1),
         human,
         hero: entry.hero,
       }
@@ -1331,12 +1482,18 @@ function normalizeRoster({ scenario, roster, roles, mode, policy }) {
   } else {
     // default live core: scripted human builder + two live companions
     const defaults = mode === 'live'
-      ? [{ seat: 1, role: -1, human: true }, { seat: 2, role: 'ranger', human: false }, { seat: 3, role: policy.hero ?? 0, human: false }]
+      ? [{ seat: 1, role: -1, human: true }, { seat: 2, role: null, human: false }, { seat: 3, role: null, human: false }]
       : [{ seat: 1, role: -1, human: false }, { seat: 2, role: 'ranger', human: false }]
     list = defaults
   }
-  // Normalize seat numbers unique and sorted.
-  list = list.map((entry, index) => ({ ...entry, seat: entry.seat ?? index + 1 }))
+  // Normalize seat numbers unique and sorted. Humans default to Builder;
+  // only live companions may stay on automatic role filling.
+  list = list.map((entry, index) => {
+    const seat = entry.seat ?? index + 1
+    const human = entry.human !== false
+    const role = entry.role == null && (human || mode !== 'live') ? -1 : entry.role
+    return { ...entry, seat, human, role }
+  })
   return list
 }
 
@@ -1382,7 +1539,58 @@ export function runGreatwoodMatch(options = {}) {
   const rejectStart = options.rejectStart === true || options.hostRejectStart === true
   const hiddenThreatProbe = options.hiddenThreatProbe ?? null
 
-  const g = buildFixture({ fixture, seed, difficulty, hero, roster })
+  let g
+  try {
+    g = buildFixture({ fixture, seed, difficulty, hero, roster })
+  } catch (error) {
+    const message = error?.message ?? String(error)
+    const identity = fixtureIdentity(fixture, seed, difficulty, hero, {
+      boardSeed: null, status: 'missing', error: message,
+    })
+    const strategyLabel = greatwoodStrategyOf(policy)
+    const failure = { area: 'greatwood', cause: 'fixture-missing', message }
+    return {
+      scenario: scenario.id ?? options.scenarioId ?? 'greatwood',
+      id: scenario.id ?? options.scenarioId ?? 'greatwood',
+      seed, inputSeed: seed, boardSeed: null, mode, fixture, difficulty,
+      strategy: strategyLabel,
+      policy: { greatwoodStrategy: strategyLabel, hero: policy.hero ?? 0 },
+      policyVersion: GREATWOOD_POLICY_VERSION, revision: revision(), configHash: catalogHash(),
+      fixtureIdentity: identity,
+      roster: roster.map(r => ({ seat: r.seat, role: r.role, roleName: roleName(r.role), human: r.human !== false })),
+      actualRoles: [], rosterEvents: [],
+      entry: null, waveScale: null, firstSpawns: [], entryResources: null, kit: null,
+      outcome: 'invalid', failureType: 'fixture-missing', timeoutKind: null,
+      failure, failures: failure,
+      diagnostic: { seed, inputSeed: seed, fixtureError: message, recentCommands: [] },
+      ticks: 0, planningTicks: 0, playTicks: 0, seconds: 0, planningSeconds: 0, playSeconds: 0,
+      wavesCleared: 0, completedWaves: 0, failingWave: null,
+      hearts: rules.wave.hearts, hpEnd: rules.wave.hearts, gold: null, goldEnd: null, towers: 0,
+      firstContact: null, ringLosses: 0, maxUnits: 0, ringWalkSeconds: null,
+      loss: null, startLogs: [], fallbackReasons: [], respawns: [],
+      waves: [], waveStarts: [], waveScaling: [], spawns: [], incompleteWaves: [],
+      clocks: { planningTicks: 0, playTicks: 0 }, contacts: {}, roleTime: {}, bearers: [],
+      ringEvents: { redTransitions: [], recoveryTransitions: [], contestEvents: [], contestTicks: {}, timeAtRiskAllRedTicks: 0 },
+      ringTravel: { trips: [], moments: { count: 0 }, interrupted: { count: 0 }, byRole: {} },
+      economy: {
+        startingGold: null, rewards: 0, killRewards: 0, rewardEvents: [],
+        completedPurchases: 0, placedPurchases: 0, upgrades: 0,
+        sales: 0, salesCount: 0, refunds: 0, saleRefunds: 0, refundEvents: [],
+        pending: 0, peakPendingCommitments: 0, endingGold: null,
+        reconciliation: { expected: null, actual: null, delta: null, ok: false, passed: false, mismatches: [] },
+        towerSpendByRegion: {}, completedTowerSpendByRegion: {}, upgradeSpendByRegion: {},
+        towersByRegion: {}, firingShotsByRegion: {}, firingTicksByRegion: {},
+        slotLimit: rules.wave.greatwood?.slots ?? 20, peakSlotsUsed: 0, endingSlotsUsed: 0,
+        coverageByOrigin: {}, towerCoverage: [], leaksByOrigin: {},
+      },
+      events: [], diagnostics: [], recentCommands: [], settings: {
+        fixture, difficulty, hero, strategy: strategyLabel, mode,
+        humanCadence, planningBudget: planBudget, planningTicksLimit: planBudget,
+        scouting, hostControl, rushedStart,
+      },
+      humanCadence, planningBudget: planBudget, planningTicksLimit: planBudget,
+    }
+  }
 
   let outcome = null, failure = null, diagnostic = null
   let loopTicks = 0
@@ -1445,8 +1653,10 @@ export function runGreatwoodMatch(options = {}) {
           if (addError) throw new Error('Could not add companion: ' + addError)
         }
       }
-      const error = deployRole(g, entry.seat, entry.role)
-      if (error && error !== 'Redeploy first') rosterEvents.push({ seat: entry.seat, error })
+      if (entry.role != null) {
+        const error = deployRole(g, entry.seat, entry.role)
+        if (error && error !== 'Redeploy first') rosterEvents.push({ seat: entry.seat, error })
+      }
       assignRoles(run)
     }
     syncSeats(run)
@@ -1468,7 +1678,7 @@ export function runGreatwoodMatch(options = {}) {
     }
   }
 
-  const entry = entrySummary(g)
+  const entry = entrySummary(g, { inputSeed: seed })
   const coverage = [] // telemetry builds routes lazily; not needed for AI.
   const telemetry = makeTelemetry(g, { entry, coverage })
 
@@ -1503,6 +1713,12 @@ export function runGreatwoodMatch(options = {}) {
           })
         return
       }
+      const rolesAtStart = (g.party ?? [])
+        .slice().sort((a, b) => (a.player ?? 0) - (b.player ?? 0))
+        .map(h => ({
+          seat: h.player, type: h.type, role: roleName(h.type),
+          respawn: h.respawn ?? 0, orders: (h.orders ?? []).length,
+        }))
       if (rejectStart) {
         const error = 'Start rejected (simulated)'
         const command = { loopTick, seat: hostSeat, kind: 'start', error }
@@ -1512,6 +1728,7 @@ export function runGreatwoodMatch(options = {}) {
           wave: g.wave, loopTick, planningTicks: loopTick - planningStartTick,
           earlyStart: true, rushed: rushedStart,
           unfinishedJobs: ready.unfinishedJobs, reasons: ready.reasons,
+          actualRoles: rolesAtStart,
           startError: error, accepted: false,
         })
         telemetry.state.diagnostics.push({
@@ -1534,6 +1751,7 @@ export function runGreatwoodMatch(options = {}) {
         rushed: rushedStart,
         unfinishedJobs: ready.unfinishedJobs,
         reasons: ready.reasons,
+        actualRoles: rolesAtStart,
         startError: error ?? null,
         accepted: !error && beforePhase === 'plan' && g.phase === 'play' && g.wave === beforeWave,
       }
@@ -1715,15 +1933,21 @@ export function runGreatwoodMatch(options = {}) {
     }
   }
   const wavesCleared = g.greatwood?.secured ? waves(g).length : g.wave
+  const strategyLabel = greatwoodStrategyOf(policy)
+  const fixtureId = fixtureIdentity(fixture, seed, difficulty, hero, {
+    boardSeed: g.seed, status: 'ready',
+  })
   return {
     // legacy-compatible top-level fields
     scenario: scenario.id ?? options.scenarioId ?? 'greatwood',
     id: scenario.id ?? options.scenarioId ?? 'greatwood',
     seed,
+    inputSeed: entry.inputSeed ?? seed,
+    boardSeed: entry.seed ?? g.seed,
     mode,
     fixture,
     difficulty,
-    strategy: greatwoodStrategyOf(policy),
+    strategy: strategyLabel,
     policy: {
       greatwoodStrategy: greatwoodStrategyOf(policy),
       hero: policy.hero ?? 0,
@@ -1737,7 +1961,15 @@ export function runGreatwoodMatch(options = {}) {
     policyVersion: GREATWOOD_POLICY_VERSION,
     revision: revision(),
     configHash: catalogHash(),
-    fixtureIdentity: fixtureIdentity(fixture, seed, difficulty, hero),
+    fixtureIdentity: fixtureId,
+    settings: {
+      fixture, difficulty, hero, strategy: strategyLabel, mode,
+      humanCadence, planningBudget: planBudget, planningTicksLimit: planBudget,
+      scouting, hostControl, rushedStart,
+    },
+    humanCadence,
+    planningBudget: planBudget,
+    planningTicksLimit: planBudget,
     roster: roster.map(r => ({ seat: r.seat, role: r.role, roleName: roleName(r.role), human: r.human !== false })),
     actualRoles: finalParty,
     rosterEvents,
@@ -1787,6 +2019,11 @@ export function runGreatwoodMatch(options = {}) {
     ringEvents: trace.ringEvents,
     economy: trace.economy,
     waves: trace.waves,
+    waveStarts: trace.waveStarts,
+    waveScaling: trace.waveScaling,
+    spawns: trace.spawns,
+    actualSpawns: trace.spawns,
+    incompleteWaves: trace.incompleteWaves,
     slotUseByWave: trace.slotUseByWave,
     spawnChoices: trace.spawnChoices,
     respawns: trace.respawns,
@@ -1857,17 +2094,83 @@ export function summarizeGreatwoodRuns(runs, scenarios = null) {
     const losses = rows.filter(r => r.outcome === 'loss').length
     const timeouts = rows.filter(r => r.outcome === 'timeout').length
     const invalid = rows.filter(r => r.outcome === 'invalid').length
-    const waveReach = {}
+    const totalWaves = rules.wave.greatwood?.waves?.length ?? 4
+    const waveAttempts = new Map()
     for (const run of rows) {
-      const cleared = run.wavesCleared ?? 0
-      for (let w = 0; w <= cleared; w++) waveReach[w] = (waveReach[w] ?? 0) + 1
+      const attempts = new Map()
+      const add = (wave, cleared) => {
+        if (!Number.isInteger(wave) || wave < 0 || wave >= totalWaves) return
+        const previous = attempts.get(wave)
+        if (previous === undefined) attempts.set(wave, cleared)
+        else if (previous === null || cleared === null) attempts.set(wave, cleared === null ? previous ?? null : cleared)
+        else attempts.set(wave, previous && cleared)
+      }
+      if (Array.isArray(run.waveStarts)) {
+        for (const entry of run.waveStarts) {
+          const wave = typeof entry === 'number' ? entry : entry?.wave
+          if (Number.isInteger(wave)) add(wave, null)
+        }
+      }
+      if (Array.isArray(run.waves)) {
+        for (const entry of run.waves) {
+          const wave = Number.isInteger(entry?.wave) ? entry.wave : null
+          if (wave == null) continue
+          if (entry.incomplete || entry.cleared === null || entry.cleared === undefined) add(wave, null)
+          else add(wave, !!entry.cleared)
+        }
+      }
+      if (Array.isArray(run.incompleteWaves)) {
+        for (const entry of run.incompleteWaves) {
+          const wave = typeof entry === 'number' ? entry : entry?.wave
+          if (Number.isInteger(wave)) add(wave, null)
+        }
+      }
+      if (!attempts.size) {
+        if (run.outcome === 'win') {
+          const count = Number.isInteger(run.completedWaves)
+            ? run.completedWaves
+            : (Number.isInteger(run.wavesCleared) ? run.wavesCleared : totalWaves)
+          for (let w = 0; w < Math.min(count, totalWaves); w++) add(w, true)
+        } else if (run.outcome === 'loss') {
+          const cleared = Math.min(Math.max(0, run.wavesCleared ?? 0), totalWaves)
+          for (let w = 0; w < cleared; w++) add(w, true)
+          const failing = Number.isInteger(run.failingWave)
+            ? run.failingWave
+            : (Number.isInteger(run.failure?.wave) ? run.failure.wave : cleared)
+          if (failing >= 0 && failing < totalWaves) add(failing, false)
+        } else if (run.outcome === 'timeout') {
+          const reason = run.timeoutKind ?? run.failure?.cause
+          if (reason !== 'planning-stall' && Number.isInteger(run.failingWave) &&
+              run.failingWave >= 0 && run.failingWave < totalWaves)
+            add(run.failingWave, null)
+        }
+      } else if (![...attempts.values()].some(value => value !== null)) {
+        // Explicit starts without wave logs: use the known clear count to
+        // fill observations, leaving any unfinished current wave incomplete.
+        if (run.outcome === 'win') {
+          const cleared = Math.min(attempts.size, Number.isInteger(run.wavesCleared) ? run.wavesCleared : totalWaves)
+          const keys = [...attempts.keys()].sort((a, b) => a - b)
+          keys.forEach((wave, index) => attempts.set(wave, index < cleared))
+        } else if (run.outcome === 'loss') {
+          const cleared = run.wavesCleared ?? 0
+          for (const wave of attempts.keys()) attempts.set(wave, wave < cleared)
+        }
+      }
+      for (const [wave, cleared] of attempts) {
+        if (!waveAttempts.has(wave)) waveAttempts.set(wave, [])
+        waveAttempts.get(wave).push(cleared)
+      }
     }
     const waveSurvival = {}
-    for (const w of Object.keys(waveReach).map(Number).sort((a, b) => a - b)) {
-      const reached = rows.filter(r => (r.wavesCleared ?? 0) >= w).length
-      if (!reached) continue
-      const survived = rows.filter(r => (r.wavesCleared ?? 0) > w || r.outcome === 'win').length
-      waveSurvival[w] = { reached, survived, rate: round(survived / reached, 4) }
+    const incompleteWaveObservations = {}
+    for (const w of [...waveAttempts.keys()].sort((a, b) => a - b)) {
+      const attempts = waveAttempts.get(w)
+      const complete = attempts.filter(value => value !== null)
+      const incomplete = attempts.length - complete.length
+      if (incomplete) incompleteWaveObservations[w] = incomplete
+      if (!complete.length) continue
+      const survived = complete.filter(Boolean).length
+      waveSurvival[w] = { reached: complete.length, survived, rate: round(survived / complete.length, 4) }
     }
     const lossCauses = {}
     const failureCounts = {}
@@ -1943,12 +2246,16 @@ export function summarizeGreatwoodRuns(runs, scenarios = null) {
       failureCounts,
       lossCauses,
       waveSurvival,
+      incompleteWaveObservations,
+      incompleteWaves: round(mean(rows.map(r =>
+        Array.isArray(r.incompleteWaves) ? r.incompleteWaves.length :
+        (r.incompleteWaveCount ?? r.incompleteWaves ?? 0))), 2),
       seeds: [...new Set(rows.map(r => r.seed))].sort((a, b) => a - b),
       fixtures: [...new Set(rows.map(r => r.fixture))],
       difficulties: [...new Set(rows.map(r => r.difficulty))],
       modes: [...new Set(rows.map(r => r.mode))],
       strategies: [...new Set(rows.map(r => r.strategy))],
-      rosters: [...new Set(rows.map(r => r.roster.map(x => `${x.seat}:${x.role}`).join(',')))],
+      rosters: [...new Set(rows.map(r => (r.roster ?? []).map(x => typeof x === 'object' ? `${x.seat}:${x.role ?? x.type}` : String(x)).join(',')))],
       revisions: [...new Set(rows.map(r => r.revision))],
       configHashes: [...new Set(rows.map(r => r.configHash))],
       policyVersions: [...new Set(rows.map(r => r.policyVersion))],
@@ -1975,12 +2282,26 @@ export function runGreatwoodSuite({ seeds = [1, 2, 3, 4], scenarios = null, rost
       }))
     }
   }
+  const missingFixtures = runs
+    .filter(run => run.fixtureIdentity?.status === 'missing')
+    .map(run => ({
+      scenario: run.scenario, seed: run.seed, inputSeed: run.inputSeed,
+      fixture: run.fixture, error: run.fixtureIdentity?.error ?? run.diagnostic?.fixtureError ?? null,
+    }))
   return {
     runs,
     summary: summarizeGreatwoodRuns(runs, list),
     meta: {
       revision: revision(), configHash: catalogHash(), policyVersion: GREATWOOD_POLICY_VERSION,
+      config: (() => { try { return readCatalog() } catch { return null } })(),
       seeds: [...seeds], mode, fixture, difficulty,
+      humanCadence: rest.humanCadence ?? 5,
+      planningTicks: planningTicks ?? 1000,
+      planningBudget: planningTicks ?? 1000,
+      maxTicks,
+      strategy: strategy ?? null,
+      configNote: rest.configNote ?? null,
+      missingFixtures,
     },
   }
 }
@@ -1988,39 +2309,218 @@ export function runGreatwoodSuite({ seeds = [1, 2, 3, 4], scenarios = null, rost
 export function compareGreatwoodReports(base, current) {
   const baseRuns = Array.isArray(base?.runs) ? base.runs : []
   const curRuns = Array.isArray(current?.runs) ? current.runs : []
-  const keyOf = r => [r.scenario, r.seed, r.mode, r.fixture, r.difficulty, JSON.stringify(r.roster ?? [])].join('|')
-  const baseMap = new Map(baseRuns.map(r => [keyOf(r), r]))
-  const curMap = new Map(curRuns.map(r => [keyOf(r), r]))
+  const rosterKey = run => (Array.isArray(run?.roster) ? run.roster : [])
+    .map(entry => typeof entry === 'object' && entry
+      ? [entry.seat ?? '', entry.role ?? entry.type ?? '', entry.human === false ? 'companion' : 'human'].join(':')
+      : String(entry)).join(',')
+  const keyOf = run => [run?.scenario ?? run?.id ?? '', run?.seed ?? '', run?.mode ?? '', rosterKey(run)].join('|')
+  const metaOf = (report, run) => ({
+    cadence: run?.settings?.humanCadence ?? run?.humanCadence ?? report?.meta?.humanCadence ??
+      report?.meta?.settings?.humanCadence ?? null,
+    planning: run?.settings?.planningBudget ?? run?.settings?.planningTicksLimit ??
+      run?.planningBudget ?? run?.planningTicksLimit ?? report?.meta?.planningBudget ??
+      report?.meta?.planningTicks ?? report?.meta?.settings?.planningTicks ?? null,
+    strategy: run?.strategy ?? run?.policy?.greatwoodStrategy ?? run?.policy?.strategy ??
+      run?.settings?.strategy ?? report?.meta?.strategy ?? null,
+    fixture: run?.fixtureIdentity?.fixture ?? run?.fixture ?? report?.meta?.fixture ?? null,
+    progression: run?.fixtureIdentity?.progression ?? run?.settings?.progression ??
+      run?.progression ?? null,
+    difficulty: run?.difficulty ?? run?.settings?.difficulty ?? report?.meta?.difficulty ?? null,
+    hero: run?.hero ?? run?.fixtureIdentity?.hero ?? run?.policy?.hero ?? null,
+    map: run?.boardSeed ?? run?.entry?.seed ?? run?.fixtureIdentity?.boardSeed ??
+      run?.mapSeed ?? run?.map ?? report?.meta?.boardSeed ?? report?.meta?.mapSeed ??
+      report?.meta?.map ?? null,
+  })
+  function progressionKey(meta) {
+    const parts = {
+      fixture: meta.fixture,
+      progression: meta.progression,
+      difficulty: meta.difficulty,
+      hero: meta.hero,
+    }
+    const values = Object.values(parts).filter(value => value !== null && value !== undefined)
+    if (!values.length) return null
+    return JSON.stringify(parts)
+  }
+  function mismatchDimensions(a, b) {
+    const dimensions = []
+    const compare = (name, av, bv) => {
+      if (av == null || bv == null) return
+      if (JSON.stringify(av) !== JSON.stringify(bv)) dimensions.push(name)
+    }
+    compare('cadence', a.cadence, b.cadence)
+    compare('planning-limits', a.planning, b.planning)
+    compare('strategy', a.strategy, b.strategy)
+    compare('progression', progressionKey(a), progressionKey(b))
+    compare('map', a.map, b.map)
+    return dimensions
+  }
+  const index = runs => {
+    const map = new Map()
+    for (const run of runs) {
+      const key = keyOf(run)
+      if (!map.has(key)) map.set(key, [])
+      map.get(key).push(run)
+    }
+    return map
+  }
+  const baseMap = index(baseRuns), curMap = index(curRuns)
+  const duplicateKeys = map => [...map.entries()].filter(([, list]) => list.length > 1)
+    .map(([key, list]) => ({ key, count: list.length }))
+  const duplicateBase = duplicateKeys(baseMap), duplicateCurrent = duplicateKeys(curMap)
+  const duplicateBaseKeys = new Set(duplicateBase.map(entry => entry.key))
+  const duplicateCurrentKeys = new Set(duplicateCurrent.map(entry => entry.key))
   const keys = [...new Set([...baseMap.keys(), ...curMap.keys()])].sort()
-  const paired = { both: 0, gained: 0, lost: 0, same: 0 }
   const rows = []
+  const excluded = []
+  const missing = { base: [], current: [] }
+  const compatibilityMismatches = []
+
+  // Report-level settings also reject mismatched content comparisons even if
+  // an individual row omits the setting.
+  const reportBaseMeta = metaOf(base, null), reportCurrentMeta = metaOf(current, null)
+  const reportMismatch = mismatchDimensions(reportBaseMeta, reportCurrentMeta)
+  for (const dimension of reportMismatch) {
+    compatibilityMismatches.push({
+      scope: 'report', dimension,
+      base: reportBaseMeta[dimension === 'planning-limits' ? 'planning' : dimension],
+      current: reportCurrentMeta[dimension === 'planning-limits' ? 'planning' : dimension],
+    })
+  }
+  const reportIncompatible = new Set(reportMismatch)
+
+  let validPairs = 0, same = 0, gained = 0, lost = 0
   for (const key of keys) {
-    const a = baseMap.get(key), b = curMap.get(key)
-    if (!a || !b) {
-      rows.push({ key, status: !a ? 'added' : 'removed', base: a?.outcome ?? null, current: b?.outcome ?? null })
+    const baseRows = baseMap.get(key) ?? []
+    const curRows = curMap.get(key) ?? []
+    if (baseRows.length > 1 || curRows.length > 1) {
+      const row = {
+        key, status: 'duplicate', reason: 'duplicate-key',
+        baseCount: baseRows.length, currentCount: curRows.length,
+        base: baseRows[0]?.outcome ?? null, current: curRows[0]?.outcome ?? null,
+      }
+      rows.push(row)
+      excluded.push({ key, reason: 'duplicate-key', baseCount: baseRows.length, currentCount: curRows.length })
       continue
     }
-    const aw = a.outcome === 'win', bw = b.outcome === 'win'
-    paired.both++
-    if (aw && !bw) paired.lost++
-    else if (!aw && bw) paired.gained++
-    else paired.same++
+    const a = baseRows[0], b = curRows[0]
+    if (!a || !b) {
+      const row = {
+        key, status: !a ? 'missing-base' : 'missing-current',
+        reason: !a ? 'missing base partner' : 'missing current partner',
+        base: a?.outcome ?? null, current: b?.outcome ?? null,
+      }
+      rows.push(row)
+      if (!a) missing.base.push({ key, outcome: b?.outcome ?? null })
+      else missing.current.push({ key, outcome: a?.outcome ?? null })
+      continue
+    }
+    const metaA = metaOf(base, a), metaB = metaOf(current, b)
+    const mismatches = [...reportMismatch]
+    for (const dimension of mismatchDimensions(metaA, metaB))
+      if (!mismatches.includes(dimension)) mismatches.push(dimension)
+    if (mismatches.length) {
+      const detail = {
+        key, scope: 'row', dimensions: mismatches,
+        base: metaA, current: metaB,
+      }
+      compatibilityMismatches.push(detail)
+      const row = {
+        key, status: 'incompatible', reason: 'incompatible-settings',
+        mismatches, base: a.outcome ?? null, current: b.outcome ?? null,
+      }
+      rows.push(row)
+      excluded.push({ key, reason: 'incompatible-settings', mismatches })
+      continue
+    }
+    const decisive = outcome => outcome === 'win' || outcome === 'loss'
+    if (!decisive(a.outcome) || !decisive(b.outcome)) {
+      const reason = !decisive(a.outcome)
+        ? `non-decisive base ${a.outcome ?? 'missing'}`
+        : `non-decisive current ${b.outcome ?? 'missing'}`
+      const row = {
+        key, status: 'excluded', reason, base: a.outcome ?? null, current: b.outcome ?? null,
+      }
+      rows.push(row)
+      excluded.push({ key, reason, base: a.outcome ?? null, current: b.outcome ?? null })
+      continue
+    }
+    const baseWin = a.outcome === 'win', currentWin = b.outcome === 'win'
+    validPairs++
+    if (!baseWin && currentWin) gained++
+    else if (baseWin && !currentWin) lost++
+    else same++
     rows.push({
-      key, scenario: a.scenario, seed: a.seed,
+      key, status: 'paired', scenario: a.scenario ?? a.id ?? null, seed: a.seed ?? null,
       base: a.outcome, current: b.outcome,
-      winDelta: (bw ? 1 : 0) - (aw ? 1 : 0),
+      winDelta: (currentWin ? 1 : 0) - (baseWin ? 1 : 0),
       heartsDelta: round((b.hearts ?? 0) - (a.hearts ?? 0), 2),
       secondsDelta: round((b.playSeconds ?? 0) - (a.playSeconds ?? 0), 2),
       towersDelta: (b.towers ?? 0) - (a.towers ?? 0),
     })
   }
+  const baseHash = base?.meta?.configHash ?? base?.configHash ?? null
+  const currentHash = current?.meta?.configHash ?? current?.configHash ?? null
+  const baseConfig = base?.meta?.config ?? null
+  const currentConfig = current?.meta?.config ?? null
+  const snapshotsPresent = baseConfig != null || currentConfig != null
+  const snapshotsDiffer = snapshotsPresent &&
+    JSON.stringify(baseConfig) !== JSON.stringify(currentConfig)
+  const hashesPresent = baseHash != null || currentHash != null
+  const configChanged = (hashesPresent && baseHash !== currentHash) || snapshotsDiffer
+  const intendedDifference = current?.meta?.configDiff ?? current?.meta?.configDifference ??
+    current?.meta?.configNote ?? current?.meta?.intendedConfigDifference ??
+    base?.meta?.configDiff ?? base?.meta?.configDifference ?? null
+  const differences = []
+  if (snapshotsPresent) {
+    const walk = (a, b, prefix = '') => {
+      if (a && b && typeof a === 'object' && typeof b === 'object' &&
+          !Array.isArray(a) && !Array.isArray(b)) {
+        for (const key of new Set([...Object.keys(a), ...Object.keys(b)]))
+          walk(a[key], b[key], prefix ? prefix + '.' + key : key)
+        return
+      }
+      if (JSON.stringify(a) !== JSON.stringify(b))
+        differences.push({ path: prefix, base: a ?? null, current: b ?? null })
+    }
+    walk(baseConfig, currentConfig)
+  }
+  const config = {
+    baseHash, currentHash, changed: configChanged,
+    baseConfig, currentConfig, differences,
+    intendedDifference,
+    note: intendedDifference ??
+      (configChanged ? (differences.length ? differences.map(d => d.path).join(', ') + ' changed' : 'config hash changed') : null),
+  }
+  const compatible = compatibilityMismatches.length === 0
   return {
-    paired,
-    winRateDelta: baseRuns.length && curRuns.length
-      ? round(
-        curRuns.filter(r => r.outcome === 'win').length / curRuns.length -
-        baseRuns.filter(r => r.outcome === 'win').length / baseRuns.length, 4)
-      : null,
+    validPairs,
+    winRateDelta: validPairs ? (gained - lost) / validPairs : null,
+    paired: {
+      valid: validPairs, both: validPairs, same, gained, lost,
+      excluded: excluded.length, duplicates: duplicateBase.length + duplicateCurrent.length,
+      missing: missing.base.length + missing.current.length,
+    },
+    gained,
+    lost,
+    same,
+    excludedCount: excluded.length,
+    excluded,
+    missing,
+    missingPartners: missing,
+    missingFromBase: missing.base,
+    missingFromCurrent: missing.current,
+    duplicates: { base: duplicateBase, current: duplicateCurrent },
+    compatible,
+    compatibility: {
+      compatible,
+      mismatches: compatibilityMismatches,
+      dimensions: [...new Set(compatibilityMismatches.flatMap(entry => entry.dimensions ?? [entry.dimension]))],
+    },
+    config,
+    configDiff: config,
+    configChanged,
+    configDifference: config,
     rows,
   }
 }
@@ -2058,9 +2558,9 @@ function parseRosterSpec(spec) {
   if (!spec) return null
   if (typeof spec !== 'string') return spec
   if (spec === 'solo-builder-ranger') return [{ seat: 1, role: -1, human: true }, { seat: 2, role: 'ranger', human: false }]
-  if (spec === 'core-builder') return [{ seat: 1, role: -1, human: true }, { seat: 2, role: 'ranger', human: false }, { seat: 3, role: 0, human: false }]
-  if (spec === 'core-hero') return [{ seat: 1, role: 0, human: true }, { seat: 2, role: -1, human: false }, { seat: 3, role: 'ranger', human: false }]
-  if (spec === 'core-ranger') return [{ seat: 1, role: 'ranger', human: true }, { seat: 2, role: -1, human: false }, { seat: 3, role: 0, human: false }]
+  if (spec === 'core-builder') return [{ seat: 1, role: -1, human: true }, { seat: 2, role: null, human: false }, { seat: 3, role: null, human: false }]
+  if (spec === 'core-hero') return [{ seat: 1, role: 0, human: true }, { seat: 2, role: null, human: false }, { seat: 3, role: null, human: false }]
+  if (spec === 'core-ranger') return [{ seat: 1, role: 'ranger', human: true }, { seat: 2, role: null, human: false }, { seat: 3, role: null, human: false }]
   if (spec === 'four-human') return [
     { seat: 1, role: -1, human: true }, { seat: 2, role: -1, human: true },
     { seat: 3, role: 0, human: true }, { seat: 4, role: 'ranger', human: true },
@@ -2090,7 +2590,7 @@ function parseArgs(argv) {
     roster: null, policy: null, strategy: null, difficulty: 'normal',
     maxTicks: null, planningTicks: null, json: null, perRunDir: null,
     compare: null, baseline: null, replay: null, suite: null,
-    humanCadence: null, quiet: false, help: false,
+    humanCadence: null, configNote: null, quiet: false, help: false,
     rushedStart: false, scouting: true, hostStall: false, rejectStart: false,
     listOnly: false,
   }
@@ -2123,6 +2623,7 @@ function parseArgs(argv) {
     else if (arg === '--max-ticks' || arg === '--tick-limit') args.maxTicks = Number(next())
     else if (arg === '--planning-ticks' || arg === '--planning-budget') args.planningTicks = Number(next())
     else if (arg === '--human-cadence') args.humanCadence = Number(next())
+    else if (arg === '--config-note') args.configNote = next()
     else if (arg === '--json' || arg === '--out') args.json = next()
     else if (arg === '--update-baseline') {
       const maybe = argv[i + 1]
@@ -2168,6 +2669,7 @@ Experiment:
   --max-ticks <N>           Total loop tick limit (play + planning)
   --planning-ticks <N>      Host planning time budget per wave
   --human-cadence <N>       Scripted human action cadence in ticks
+  --config-note <text>      Intended config difference recorded in the report manifest
   --rushed                  Deliberate rushed first start
   --no-scout                Disable planning scouting
   --host-stall              Simulate a stalled host controller (diagnostic)
@@ -2219,7 +2721,7 @@ async function main() {
   if (args.suite === 'legacy') scenarios = GREATWOOD_SCENARIOS.map(scenario => ({ ...scenario, mode: 'fixed' }))
   else if (args.suite === 'strategies') scenarios = GREATWOOD_STRATEGIES.map(s => ({
     id: `greatwood-${s}`, strategy: s,
-    roster: parseRosterSpec('core-builder'),
+    roster: roster ?? parseRosterSpec('core-builder'),
     policy: { towerWeights: [1, 1, 1], diversity: 0.3 },
   }))
   else if (args.suite === 'smoke') scenarios = [
@@ -2236,6 +2738,7 @@ async function main() {
     humanCadence: args.humanCadence ?? undefined,
     rushedStart: args.rushedStart, scouting: args.scouting,
     hostStall: args.hostStall, rejectStart: args.rejectStart,
+    configNote: args.configNote,
   })
   const doc = {
     suite: 'greatwood', generated: 'deterministic',

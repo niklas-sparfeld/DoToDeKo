@@ -20,6 +20,8 @@ Keep the [encounter contract](greatwood.md#encounter-contract). Four waves, loss
 
 Run these checks before spending time on the full matrix. Sections 1–3 specify the readiness criteria for existing and follow-up work. Record evidence or remaining exceptions for each gate in the verification notes.
 
+Resolution after review: wave survival now uses actual starts/clears and reports incomplete observations separately; report comparison pairs unique decisive rows, exposes duplicates/missing partners, rejects mismatched experiment settings and records config differences; fixtures report input and board seeds, matched-board scaling/spawn parity, kit differences and missing Journey fixtures; live core presets use automatic companion role filling and log actual roles at start; the ledger independently tracks catalog kill payouts and refunds and fails on unexplained gold. Rebalancing measurements use these corrected traces below.
+
 ## 1. Reproduce the live outing
 
 The [four-seed results](greatwood-verification.md#automated-checks) are historical smoke checks. The original “solo” run deployed two fixed bots and allowed individual seats to start. Use the [dedicated runner](../balance-simulation.md#greatwood-dedicated-runner) in explicit live mode for balance work. Neither standard nor quick exercises this patrol.

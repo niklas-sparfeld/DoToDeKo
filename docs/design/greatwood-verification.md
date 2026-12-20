@@ -58,6 +58,37 @@ node balance/greatwood.mjs --suite strategies --seeds 1,2,3,4 --json /tmp/greatw
 
 Focused verification covers companion role gaps/takeover/swap/timer preservation, hidden-threat observational equivalence, distinct legal home/mixed/split layouts, tie holding, red recovery, no-Rifleman interception, safe forward respawn and keep fallback, one host start per wave, ledger reconciliation, stalled/rejected-start diagnostics, and fresh/Camp entry parity. The smoke matrix (`--suite strategies` seeds 1–4, normal, one scripted human Builder + Ranger and hero companions) finished with home 4/4, mixed 4/4, split 3/4 (wave 1 leak on seed 4) and unattended-home 1/4; all teams reached wave one and the attended layouts recovered red rings. These small scripted results are intentionally separate from the Journey baselines.
 
+### Review follow-up and acceptance checks
+
+Implemented the five findings from `9c3198b` before rebalancing:
+
+- **Wave survival** — summary rows now derive reaches and clears from actual `waveStarts`/`waves`/`incompleteWaves` records rather than the cleared index. A four-wave win plus a first-wave defeat reports 1/2, 1/1, 1/1, 1/1; rejected/invalid starts add no observations and incomplete timeouts are reported separately in `incompleteWaveObservations`. Legacy synthetic rows without wave arrays still omit the phantom index 4.
+- **Report comparison** — `compareGreatwoodReports` pairs unique keys only, marks duplicate keys and missing partners, excludes win-vs-timeout/invalid pairs with reasons, returns no delta for zero valid pairs, and uses `(gained − lost) / validPairs`. It rejects mismatched cadence, planning limits, strategy, progression or map, and records config hash/snapshot differences separately.
+- **Fixture parity** — entries now retain both `inputSeed` and board `seed`/`boardSeed`. `freshGreatwood` at the Camp board seed with identical synchronized seats matched locked `waveScaling` and actual spawned HP by wave in verification; hero levels and kit differences remain separately reported. A Journey that fails before Camp produces a missing-fixture manifest row with its requested seed retained.
+- **Automatic role gaps** — live core presets use `auto` companions so role filling is exercised instead of pre-assigned heroes. Empty seats and inherited duplicate bot heroes are tested separately; a redundant bot hero covers Rifleman duty at a planning boundary without touching a human seat, queued orders or a death timer. `startLogs` records actual roles at every start.
+- **Ledger** — kill payouts (catalog reward per dead unpaid-false unit) and sale refunds (catalog refund formula with plan/combat phase) are tracked independently of gold deltas, with reward/refund event histories. Reconciliation reports mismatches and unexplained gold; injecting an unexplained credit makes `reconciliation.ok` false with the exact delta. Simultaneous purchases/rewards and tower sale versus destruction are covered.
+
+### Rebalancing pass
+
+The corrected telemetry showed wave four's three bearer groups arriving within about 200 ticks of each other despite delays of 0/90/180, while wave four's single-cycle `growth` had no effect and columns rarely leaked hearts. Development runs used the Camp fixture, mode live, `planning-ticks 1000`, `human-cadence 5`, Normal, and the four mixed rosters; reports were compared with `--compare` and kept out of Journey baselines.
+
+| Family | Setting | Expected effect | Observed on development seeds | Decision |
+| --- | --- | --- | --- | --- |
+| Baseline | wave4 leads 0.50/0.50/0.50, repeats 1, interval 24, growth 40 | Authored starting point | Camp mixed seeds 1–4: builder 3/4, hero 4/4, ranger 3/4, four-human 2/4; all failures wave4 all-red; no heart leaks | Replace only wave4 pacing |
+| Pacing/overlap | repeats 2, interval 12, growth 60 | Let column pressure threaten home and make second-cycle growth meaningful | Four-human takes 1 heart of leaks by origin; other rosters still mostly clear | Keep |
+| Flags/stagger | wave4 leads 0.48/0.62/0.78 or 0.50/0.56/0.62 | Widen measured centre/south arrival gaps | Wider stagger raised dev clears to 14–15/16 on seeds 1–4 and 30/32 on seeds 1–8, outside the provisional band and hiding roster gaps | Too generous; narrow to 0.50/0.52/0.55 |
+| Keep pressure | wave4 repeats 3, growth 40 | Test stronger column pressure | Four-human fell to 1/4 with heavy heart leaks and core-hero to 1/4; too brittle | Revert / do not adopt |
+| Accepted | wave4 leads 0.50/0.52/0.55, repeats 2, interval 12, growth 60 | Widen centre/south stagger modestly while keeping home pressure | Seeds 1–4 mixed: builder 4/4, hero 4/4, ranger 3/4, four-human 2/4 (13/16, 81%); wave-one 16/16; four-human mean 4.0 hearts with centre/south leak attribution; failures remain wave4 all-red | Adopt |
+
+Gold (380), slots (20), local respawn/death timing and all global enemy stats, other worlds and Camp rewards were left unchanged: mixed plans still spend near their caps and the small sample gives no stable economy threshold. Easy 2/2 and Normal 2/2 cleared on core-builder seeds 1–2; Hard seeds 1–2 failed the legal Journey before Camp and were recorded as `fixture-missing` in `meta.missingFixtures`, so they are not combat evidence for Hard counterplay. The dedicated compact baseline is `balance/greatwood-baseline.json` (Camp, mixed, seeds 1–4).
+
+Replay commands:
+
+```sh
+node balance/greatwood.mjs --mode live --fixture camp --roster core-builder   --policy mixed --difficulty normal --seed 1 --human-cadence 5   --planning-ticks 1000 --json /tmp/greatwood-core-builder-mixed.json
+node balance/greatwood.mjs --json /tmp/greatwood-core-builder-mixed.json   --compare /tmp/greatwood-core-builder-mixed-baseline.json
+```
+
 ### Remaining uncertainty
 
-See the [review findings and acceptance tests](greatwood-balance.md#review-findings-and-next-work) before interpreting wave survival, paired outcomes, fixture parity or inferred rewards. The scripted Normal smoke results are a small sample and not human win probabilities. The current encounter values were retained because all three strategies cleared and the unattended control was weaker, while the provisional 60–85% core target and Easy/Normal/Hard held-out comparison still need a full `--seeds 1-32` and `--seeds 101-164` sweep. Review the recorded fallback/recovery traces with human sessions before changing `config/wave.json`.
+The accepted development seeds sit inside the overall 81% band but individual four-seed roster cells still vary from 50% to 100%, so the provisional 60–85% per-roster target and the reserved seeds 101–164 Easy/Normal/Hard comparison remain open. Hard validation needs seeds whose legal Journey reaches Camp or a documented fixture fallback; human sessions should review the wave-four all-red and four-human leak traces before another content pass. The baseline, config difference (`wave4 leads 0.50/0.52/0.55, repeats 2, interval 12, growth 60`) and replay commands are recorded above and kept separate from Journey baselines.
