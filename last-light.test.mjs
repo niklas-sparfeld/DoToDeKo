@@ -277,11 +277,16 @@ test('an unattended chute forces a shutter for exactly one heart', () => {
 test('a forward defence can relight all three fires with starting funds and earned upgrades', () => {
   const g = reach(9)
   command(g,'deploy',{type:-1})
-  for (const [a,b,type] of [[3,11,3],[4,12,1],[5,12,1],[3,13,0]])
+  for (const [a,b,type] of [[4,13,2],[3,9,2],[4,9,2],[5,9,2],[2,10,2],[2,12,0]])
     command(g,'build',{i:cell(a,b,g.width),type,queue:true})
   for (let wave = 0; wave < waves(g).length; wave++) {
     tick(g,100)
-    for (const t of g.towers) act(g, { kind: 'upgrade', i: t.i }, undefined, 1)
+    for (let pass = 0; pass < 8; pass++) {
+      let upgraded = false
+      for (const t of g.towers)
+        if (act(g, { kind: 'upgrade', i: t.i }, undefined, 1) === undefined) upgraded = true
+      if (!upgraded) break
+    }
     command(g,'start')
     for (let n=0; n<600 && g.phase === 'play'; n++) step(g)
     assert.equal(g.hp,5)
@@ -424,10 +429,19 @@ test('each hero can clear all three pins with a rear defence and concede the win
     g.difficulty = 'easy'
     g.wave = waves(g).length - 3
     command(g,'deploy',{type:-1})
-    for (const [a,b,t] of [[22,8,3],[23,8,1],[26,8,0],[27,12,0]]) {
+    for (const [a,b,t] of [[22,8,2],[23,8,2],[26,8,2],[22,12,2],[23,12,2],[27,12,0]]) {
       command(g,'build',{i:cell(a,b,g.width),type:t})
     }
-    tick(g,80)
+    for (let n = 0; n < 1000 &&
+      (g.party[0].orders?.length || g.party[0].destination || g.towers.some(t => t.building)); n++) step(g)
+    for (let pass = 0; pass < 8; pass++) {
+      let upgraded = false
+      for (const t of g.towers) {
+        if (t.fixed) continue
+        if (act(g, { kind: 'upgrade', i: t.i }, undefined, 1) === undefined) upgraded = true
+      }
+      if (!upgraded) break
+    }
     command(g,'redeploy')
     command(g,'deploy',{type})
     for (let n = 0; n < 3; n++) {

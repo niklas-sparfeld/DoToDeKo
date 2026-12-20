@@ -105,12 +105,19 @@ function pathTiles(g, next = g.next) {
     return path
   }
   const start = sectorStart(g), end = sectorEnd(g)
+  // Lamp House waves leave at different shutters. The forward-most shutter is
+  // shared by every wave, so plan the defense on that common approach instead
+  // of stranding towers behind a later shutter.
+  const shutter = g.light && g.depth === 9 && Array.isArray(g.light.sites)
+    ? Math.min(...g.light.sites.map((site) => site.a)) : null
+  const sectorX = x(start, g.width)
   const path = []
   const seen = new Set()
   let at = start
   while (at >= 0 && at < next.length && !seen.has(at)) {
     seen.add(at)
     if (at === end) break // reaching the keep removes raiders before towers fire
+    if (shutter != null && x(at, g.width) - sectorX >= shutter) break
     path.push(at)
     at = next[at]
   }
@@ -2099,7 +2106,15 @@ function lightHeroAct(g, seat, h, policy) {
     if (!site) return false
     const point = site && siteApproach(g, walkRoute(g), site)
     const offset = point ? distance(h.a, h.b, point[0], point[1]) : Infinity
-    const target = heroTarget(g, h, policy)
+    // A red bearer in the pin ring contests its capture at the 20s bell; clear
+    // it before the pin can spawn.
+    const range = heroStats(h).range
+    const contester = depth === 10 ? g.units.find((u) => {
+      if (!(u.hp > 0) || u.task !== 'bearer') return false
+      const [ua, ub] = position(u, g.width)
+      return distance(ua, ub, site.a, site.b) <= 6 && distance(h.a, h.b, ua, ub) <= range
+    }) : null
+    const target = contester ?? heroTarget(g, h, policy)
     if (target && offset <= 2.3) {
       const [ta, tb] = position(target, g.width)
       if (distance(h.a, h.b, ta, tb) <= heroStats(h).range) {
@@ -2556,14 +2571,16 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
       if (choice.kind === 'build') {
         const error = act(g, { kind: 'build', i: choice.i, type: choice.type }, undefined, seat)
         if (error) {
-          if (!String(error).includes('crossing')) bot.failed.add(choice.i + ':' + choice.type)
+          // Planning has no moving units, so a crossing failure will not clear
+          // on its own; skip this site rather than retrying it forever.
+          bot.failed.add(choice.i + ':' + choice.type)
           bot.macroCache = null
         }
         bot.macroKey = null
       } else {
         const error = act(g, { kind: 'upgrade', i: choice.i }, undefined, seat)
         if (error) {
-          if (!String(error).includes('crossing')) bot.failed.add('up:' + choice.i)
+          bot.failed.add('up:' + choice.i)
           bot.macroCache = null
         }
         bot.macroKey = null

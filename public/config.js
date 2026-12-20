@@ -18,8 +18,10 @@ function column(name, repeats, interval = 20, pattern = ['runner'], minionScale 
   return { name, repeats, interval, pattern, growth: 0, minionScale }
 }
 const mixed = ['guard', 'runner', 'runner']
-// Last Light encounters use their own smaller formations; their base enemy
-// stats were raised with the three-player defense baseline.
+// Last Light encounters use their own fixed formations instead of the shared
+// wave deck. Their scales are calibrated against the raised baseline enemy
+// stats; Lamp House and Blind End waves are small objective columns, so their
+// minion scales carry the health of a full post-camp formation.
 const columns = {
   6: [column('The spring', 12, 10, ['runner'], 2.5), column('The officer', 0),
     column('North bank', 18, 10, ['runner'], 2.5), column('South bank', 18, 10, ['runner'], 2.5),
@@ -42,23 +44,23 @@ const columns = {
     column('Rising water', 4, 12, ['raider', 'runner', 'guard', 'runner'], 1.0),
     column('The last crossing', 7, 11, ['runner', 'guard', 'raider'], 1.1)],
   9: [
-    column('Near shutter', 8, 20, ['runner'], 0.18),
-    column('Middle shutter', 8, 17, ['runner'], 0.21),
-    column('Far shutter', 8, 14, ['runner'], 0.24),
-    column('Near shutter II', 8, 19, ['runner'], 0.22),
-    column('Middle shutter II', 8, 16, ['runner'], 0.25),
-    column('Far shutter II', 8, 13, ['runner'], 0.28),
-    column('Middle shutter III', 8, 18, ['runner'], 0.25),
-    column('Far shutter III', 8, 12, ['runner'], 0.31)],
+    column('Near shutter', 8, 20, ['runner'], 1.05),
+    column('Middle shutter', 8, 17, ['runner'], 0.97),
+    column('Far shutter', 8, 14, ['runner'], 0.77),
+    column('Near shutter II', 8, 19, ['runner'], 1.27),
+    column('Middle shutter II', 8, 16, ['runner'], 1.16),
+    column('Far shutter II', 8, 13, ['runner'], 0.91),
+    column('Middle shutter III', 8, 18, ['runner'], 1.16),
+    column('Far shutter III', 8, 12, ['runner'], 0.99)],
   10: [
-    column('First tremor', 12, 20, ['runner'], 0.25),
-    column('Shutter rattle', 12, 18, ['runner'], 0.27),
-    column('Rails groan', 12, 16, ['runner'], 0.29),
-    column('Hood descends', 5, 16, ['runner', 'runner', 'guard'], 0.35),
-    column('Cliff edge', 5, 15, ['guard', 'runner', 'runner'], 0.38),
-    column('Pin A', 12, 20, ['runner'], 0.25),
-    column('Pin B', 12, 18, ['runner'], 0.28),
-    column('Pin C', 12, 16, ['runner'], 0.31)],
+    column('First tremor', 12, 20, ['runner'], 1.1),
+    column('Shutter rattle', 12, 18, ['runner'], 1.18),
+    column('Rails groan', 12, 16, ['runner'], 1.26),
+    column('Hood descends', 5, 16, ['runner', 'runner', 'guard'], 1.55),
+    column('Cliff edge', 5, 15, ['guard', 'runner', 'runner'], 1.68),
+    column('Pin A', 12, 20, ['runner'], 1.1),
+    column('Pin B', 12, 18, ['runner'], 1.22),
+    column('Pin C', 12, 16, ['runner'], 1.35)],
 }
 // Each world gets its own fixed deck derived from the run seed. Only the
 // current wave is exposed in the HUD, but retries replay the same warnings.
