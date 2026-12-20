@@ -742,6 +742,16 @@ test('camera movement during copy preserves the tile anchor and matches preview'
   assert.equal(calls.length, 0)
 })
 
+test('Blueprint builder locks the camera follow on its builder automatically', t => {
+  const { app, input } = controls(t, { blueprint: true })
+  assert.equal(input.followLocked(), false)
+  assert.equal(input.focusTarget(1).kind, 'follow')
+  assert.deepEqual([input.focusTarget(1).a, input.focusTarget(1).b], [app.g.hero.a, app.g.hero.b])
+  app.g.hero.a += 1.5
+  assert.equal(input.focusTarget(1).a, app.g.hero.a, 'the locked camera tracks the builder as it walks')
+  assert.equal(input.focusTarget(1).kind, 'follow')
+})
+
 test('Blueprint WASD steers relative to the camera without clearing the hand or triggering clipboard actions', t => {
   const { app, calls, press, release, view, window } = controls(t, { blueprint: true })
   press('1')

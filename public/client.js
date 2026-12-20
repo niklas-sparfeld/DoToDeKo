@@ -718,6 +718,8 @@ function handleSnapshot(snapshot) {
     app.g = snapshot
     if (mine?.type === 'ranger') cursor?.release('ranger')
     if (previous && previous.hero.type !== snapshot.hero.type) cursor?.clearTransient('role')
+    if (!previous || previous.hero.type !== snapshot.hero.type || previous.hero.player !== mine?.player)
+      cursor?.refreshCameraButtons()
     notices.update()
     camp.update()
     overview?.update()
@@ -822,6 +824,8 @@ function handleSnapshot(snapshot) {
     }
   }
   app.g = snapshot
+  if (!previous || previous.hero.type !== snapshot.hero.type || previous.hero.player !== mine?.player)
+    cursor?.refreshCameraButtons()
   notices.update()
   if (centerOnJoin) {
     if (app.g.hero.active) recenter()

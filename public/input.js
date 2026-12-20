@@ -128,13 +128,23 @@ export function createInput(app, api) {
   function setFollowButton() {
     if (!viewLock) return
     const key = bindings.common.follow ? bindingLabel(bindings.common.follow) : 'Unbound'
-    viewLock.textContent = followLocked ? '◉' : '◎'
-    viewLock.setAttribute('aria-pressed', String(followLocked))
-    viewLock.setAttribute('aria-label', followLocked ? 'Stop camera follow' : 'Follow your character')
-    viewLock.title = (followLocked ? 'Stop following your character' : 'Follow your character') + ' (' + key + ')'
+    const blueprint = blueprintActive()
+    const active = blueprint || followLocked
+    viewLock.textContent = active ? '◉' : '◎'
+    viewLock.setAttribute('aria-pressed', String(active))
+    viewLock.setAttribute('aria-label', blueprint ? 'Camera locked on Blueprint builder' : active ? 'Stop camera follow' : 'Follow your character')
+    viewLock.title = blueprint
+      ? 'Camera locked on your Blueprint builder'
+      : (active ? 'Stop following your character' : 'Follow your character') + ' (' + key + ')'
   }
   function toggleFollowLock() {
     if (!overheadActive()) return
+    if (blueprintActive()) {
+      const point = app.g?.hero
+      if (point && Number.isFinite(point.a) && Number.isFinite(point.b)) view.focus(point.a, point.b)
+      toast('Camera locked on Blueprint builder')
+      return
+    }
     followLocked = !followLocked
     writeSetting(FOLLOW_STORAGE, followLocked ? '1' : '')
     setFollowButton()
@@ -3020,7 +3030,7 @@ export function createInput(app, api) {
       return resolveFocusTarget(app.g, seat ?? app.seat, {
         peeks: peekSlots,
         center: app.keys.has(' ') || app.keys.has('center'),
-        follow: followLocked,
+        follow: blueprintActive() || followLocked,
       })
     },
     followLocked: () => followLocked,
