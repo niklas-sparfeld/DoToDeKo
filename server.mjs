@@ -45,6 +45,7 @@ const configuredHost = (process.env.BRAMBLEWATCH_HOST ?? '').trim().toLowerCase(
 if (configuredHost) allowedHosts.add(configuredHost)
 const RETREAT_DELAY_MS = envDelay('BRAMBLEWATCH_RETREAT_MS', 5000)
 const RELEASE_DELAY_MS = envDelay('BRAMBLEWATCH_RELEASE_MS', 10000)
+const HEARTBEAT_MS = envDelay('BRAMBLEWATCH_HEARTBEAT_MS', 15000)
 const STATE_VERSION = 4
 const stateFile = process.env.BRAMBLEWATCH_STATE ||
   fileURLToPath(new URL('.bramblewatch-state.json', import.meta.url))
@@ -171,6 +172,25 @@ async function readBody(req, limit) {
 function sendCatalog(res) {
   res.write('event: catalog\ndata: ' + JSON.stringify(rules) + '\n\n')
 }
+// Keep idle SSE streams alive through NAT/proxies and drop stalled readers.
+function keepAliveStream(res) {
+  res.on('error', () => {})
+  if (!HEARTBEAT_MS) return
+  const timer = setInterval(() => {
+    if (res.writableEnded || res.destroyed) return
+    if (res.writableNeedDrain) {
+      res.destroy()
+      return
+    }
+    try {
+      res.write(': keepalive\n\n')
+    } catch {
+      res.destroy()
+    }
+  }, HEARTBEAT_MS)
+  timer.unref?.()
+  res.on('close', () => clearInterval(timer))
+}
 
 // One feed across the lobby and every run. Readers never occupy a game seat.
 const messages = []
@@ -191,6 +211,14 @@ function publish(kind, text, player = '') {
 
 const runs = new Map()
 const connections = new Map() // game token -> { token, run, seat, res }
+// Newer high-frequency control packets supersede older ones that arrive late.
+const INPUT_CHANNELS = {
+  campInput: 'ranger',
+  blueprintMove: 'blueprint',
+  move: 'order', stop: 'order', follow: 'order',
+  attack: 'order', attackMove: 'order', repair: 'order',
+}
+const commandChannel = kind => INPUT_CHANNELS[kind] ?? null
 const modeLabels = {
   journey: 'Journey', endless: 'Endless', camp: 'Timberwatch',
 }
@@ -480,15 +508,69 @@ function loadState() {
   if (runs.size) console.log('Restored ' + runs.size + ' run' + (runs.size === 1 ? '' : 's') + ' from ' + stateFile)
   if (migrated) saveNow()
 }
+const CAMP_BOT_WIRE = [
+  'team', 'slot', 'type', 'active', 'a', 'b', 'z', 'hp', 'respawn',
+  'yaw', 'crouch', 'markTicks', 'markTeam', 'vulnTicks', 'vuln', 'player', 'task',
+]
+function wireFighter(fighter) {
+  if (fighter?.type !== 'ranger') return fighter
+  const copy = { ...fighter }
+  delete copy.plan
+  delete copy.input
+  return copy
+}
+function wireBot(fighter) {
+  const bot = {}
+  for (const key of CAMP_BOT_WIRE) if (fighter[key] !== undefined) bot[key] = fighter[key]
+  return bot
+}
+function snapshotForWire(run) {
+  const game = run.game
+  const snapshot = { ...game, run: runInfo(run), players: run.sessions.size }
+  if (Array.isArray(snapshot.party)) snapshot.party = snapshot.party.map(wireFighter)
+  if (snapshot.camp) snapshot.camp = { ...snapshot.camp, bots: (snapshot.camp.bots ?? []).map(wireBot) }
+  return snapshot
+}
+// Snapshot fields are serialized once and diffed by top-level key. A session
+// that misses a patch (or was backpressured) receives a complete snapshot next.
 function broadcast(run) {
   syncSeats(run)
-  if (!run.sessions.size) return
-  const message = 'data: ' + JSON.stringify({
-    ...run.game, run: runInfo(run), players: run.sessions.size,
-  }) + '\n\n'
-  for (const session of run.sessions) {
-    if (!session.res.writableNeedDrain) session.res.write(message)
+  if (!run.sessions.size) {
+    run.wire = null
+    return
   }
+  const snapshot = snapshotForWire(run)
+  const fields = new Map()
+  for (const [key, value] of Object.entries(snapshot)) {
+    const json = JSON.stringify(value)
+    if (json !== undefined) fields.set(key, json)
+  }
+  const keys = [...fields.keys()]
+  const previous = run.wire
+  const sameKeys = !!previous && previous.size === fields.size &&
+    keys.every(key => previous.has(key))
+  if (!sameKeys) for (const session of run.sessions) session.needsFull = true
+  const changed = sameKeys ? keys.filter(key => fields.get(key) !== previous.get(key)) : []
+  let full = null, patch = null
+  const fullMessage = () => full ??= 'data: {' +
+    keys.map(key => JSON.stringify(key) + ':' + fields.get(key)).join(',') + '}\n\n'
+  if (changed.length) patch = 'data: {"__patch":{' +
+    changed.map(key => JSON.stringify(key) + ':' + fields.get(key)).join(',') + '}}\n\n'
+  for (const session of run.sessions) {
+    if (session.res.writableNeedDrain) {
+      session.needsFull = true
+      continue
+    }
+    const message = session.needsFull ? fullMessage() : patch
+    if (!message) continue
+    session.needsFull = false
+    try {
+      if (!session.res.write(message)) session.needsFull = true
+    } catch {
+      session.needsFull = true
+    }
+  }
+  run.wire = fields
 }
 loadState()
 setInterval(() => {
@@ -572,15 +654,18 @@ function startRoom(run, seat) {
 }
 async function chooseSeat(run, requested) {
   const usable = Number.isInteger(requested) && requested > 0 && requested <= run.serial && !run.bots.has(requested)
-  if (usable && !seatTaken(run, requested)) return requested
+  if (usable && !seatTaken(run, requested)) return { seat: requested }
   if (usable) {
-    // Give a reloading tab a moment to drop its previous connection.
+    // Give a reloading tab a moment to drop its previous connection, then
+    // reclaim the remembered seat from the stale stream instead of minting
+    // a second seat and stranding the player's character.
     for (let attempt = 0; attempt < 10; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 50))
-      if (!seatTaken(run, requested)) return requested
+      if (!seatTaken(run, requested)) return { seat: requested }
     }
+    return { seat: requested, replace: [...run.sessions].filter(session => session.seat === requested) }
   }
-  return ++run.serial
+  return { seat: ++run.serial }
 }
 function removeRun(run) {
   for (const session of [...run.sessions]) {
@@ -713,6 +798,7 @@ const route = async (req, res) => {
   if (req.method === 'GET' && url.pathname === '/messages') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' })
     res.write('event: history\ndata: ' + JSON.stringify(messages) + '\n\n')
+    keepAliveStream(res)
     const name = cleanNickname(url.searchParams.get('name'))
     readers.add(res)
     if (name) {
@@ -850,16 +936,26 @@ const route = async (req, res) => {
       if (url.searchParams.has('v')) return res.end()
     }
     const token = randomUUID()
-    const seat = await chooseSeat(run, Number(url.searchParams.get('seat')))
+    const placement = await chooseSeat(run, Number(url.searchParams.get('seat')))
     if (res.destroyed) return
+    const { seat } = placement
     const nickname = cleanNickname(url.searchParams.get('name'))
     if (nickname) {
       run.names.set(seat, nickname)
       run.lastPlayedBy = nickname
     } else run.names.delete(seat)
-    const session = { token, run, seat, res }
+    const session = { token, run, seat, res, needsFull: true, controlSeq: {} }
     connections.set(token, session)
     run.sessions.add(session)
+    for (const old of placement.replace ?? []) {
+      if (old === session) continue
+      connections.delete(old.token)
+      run.sessions.delete(old)
+      try {
+        old.res.write('event: replaced\ndata: \n\n')
+        old.res.end()
+      } catch {}
+    }
     if (run.active && run.sessions.size === 1) {
       // Start the disconnect grace period for teammates still reconnecting.
       for (const h of run.game.party) if (h.player !== seat) scheduleIdle(run, h.player)
@@ -869,6 +965,7 @@ const route = async (req, res) => {
     res.write('event: seat\ndata: ' + seat + '\n\n')
     res.write('event: session\ndata: ' + token + '\n\n')
     sendCatalog(res)
+    keepAliveStream(res)
     run.lastPlayedAt = Date.now()
     res.on('close', () => {
       if (connections.get(token) !== session) return
@@ -906,6 +1003,12 @@ const route = async (req, res) => {
       if (!session || runs.get(session.run.id) !== session.run) return reply(403, 'Reconnect to play')
       const run = session.run
       const game = run.game
+      const channel = commandChannel(kind)
+      if (channel && typeof command.seq === 'number' && Number.isFinite(command.seq)) {
+        const last = session.controlSeq[channel]
+        if (Number.isFinite(last) && command.seq <= last) return reply(204, '')
+        session.controlSeq[channel] = command.seq
+      }
       syncSeats(run)
       if (kind === 'skillInfo') {
         const { slot } = command
@@ -956,7 +1059,10 @@ const route = async (req, res) => {
       if (['deploy', 'redeploy', 'reset', 'mode'].includes(kind)) cancelSwaps(run, session.seat)
       if (management || ['deploy', 'discover', 'reset', 'departGreatwood'].includes(kind)) assignRoles(run)
       if (reloading) for (const client of run.sessions) sendCatalog(client.res)
-      if (kind === 'campInput' || kind === 'blueprintMove') return reply(204, '')
+      // Continuous controls and active-run move steering are reflected by the
+      // next simulation tick; avoid a duplicate snapshot for every input.
+      if (kind === 'campInput' || kind === 'blueprintMove' ||
+          (kind === 'move' && run.active && !game.paused)) return reply(204, '')
       const player = run.names.get(session.seat)
       if (player) run.lastPlayedBy = player
       run.lastPlayedAt = Date.now()
@@ -1023,6 +1129,7 @@ if (httpsRequested) {
 } else {
   server = createHttpServer(handler)
 }
+server.on('connection', socket => socket.setKeepAlive(true, 15000))
 
 server.listen(port, httpsRequested || lanRequested ? '0.0.0.0' : '127.0.0.1', () => {
   if (httpsRequested) {

@@ -335,7 +335,9 @@ test('empty-hand Blueprint repair uses the nearby structure command', t => {
   const { app, calls, click } = controls(t, { blueprint: true })
   app.g.allies = [{ id: 8, i: START + 10, structure: 'Tower', hp: 20, max: 40 }]
   click(200, { button: 2 })
-  assert.deepEqual(calls, [['repair', null, { id: 8 }]])
+  assert.deepEqual(calls.map(call => call.slice(0, 2)), [['repair', null]])
+  assert.equal(calls[0][2].id, 8)
+  assert.ok(Number.isInteger(calls[0][2].seq))
 })
 
 test('removing a distant ghost stops its automatic approach', () => {
@@ -749,23 +751,28 @@ test('Blueprint WASD steers relative to the camera without clearing the hand or 
   assert.ok(calls.at(-1)[2].b < 0)
   press('a')
   assert.ok(calls.at(-1)[2].a < 0 && calls.at(-1)[2].b < 0)
+  const direction = () => {
+    const { seq, ...data } = calls.at(-1)[2]
+    assert.ok(Number.isInteger(seq))
+    return data
+  }
   release('w')
   assert.equal(calls.at(-1)[2].b, 0)
   release('a')
-  assert.deepEqual(calls.at(-1)[2], { a: 0, b: 0 })
+  assert.deepEqual(direction(), { a: 0, b: 0 })
   view.ground = (x, y) => [y, -x]
   press('s')
-  assert.deepEqual(calls.at(-1)[2], { a: 1, b: 0 })
+  assert.deepEqual(direction(), { a: 1, b: 0 })
   press('d')
-  assert.deepEqual(calls.at(-1)[2], { a: 1, b: -1 })
+  assert.deepEqual(direction(), { a: 1, b: -1 })
   assert.equal(app.blueprint.hand, hand)
   assert.equal(app.blueprint.copyBox, false)
   document.getElementById('softwareCursor').classList = { remove() {} }
   window.onblur()
-  assert.deepEqual(calls.at(-1)[2], { a: 0, b: 0 })
+  assert.deepEqual(direction(), { a: 0, b: 0 })
   press('a')
   press('e')
-  assert.deepEqual(calls.at(-1)[2], { a: 0, b: 0 })
+  assert.deepEqual(direction(), { a: 0, b: 0 })
   assert.equal(app.menu, 'buildings')
 })
 

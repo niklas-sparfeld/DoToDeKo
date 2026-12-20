@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { START, W } from './public/game.js'
 import { heroStats, rules } from './public/config.js'
+import { x, y } from './public/world.js'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const PASSWORD = 'test-password-123'
@@ -120,7 +121,7 @@ async function listRuns(port, cookie) {
 
 function connect(port, { cookie, run, seat, name }) {
   return new Promise((resolve, reject) => {
-    const state = { seat: null, token: null, catalog: null, snapshot: null }
+    const state = { seat: null, token: null, catalog: null, snapshot: null, frames: [] }
     let ready = false, buffer = ''
     const query = new URLSearchParams({ run })
     if (seat != null) query.set('seat', String(seat))
@@ -148,7 +149,15 @@ function connect(port, { cookie, run, seat, name }) {
           if (event === 'seat') state.seat = Number(data)
           else if (event === 'session') state.token = data
           else if (event === 'catalog') state.catalog = JSON.parse(data)
-          else if (event === 'message') state.snapshot = JSON.parse(data)
+          else if (event === 'message') {
+            const frame = JSON.parse(data)
+            state.frames.push({
+              patch: !!frame.__patch,
+              keys: Object.keys(frame.__patch ?? frame),
+              bytes: data.length,
+            })
+            state.snapshot = frame.__patch ? { ...state.snapshot, ...frame.__patch } : frame
+          }
           if (!ready && state.seat != null && state.token && state.catalog && state.snapshot) {
             ready = true
             resolve({
@@ -158,6 +167,7 @@ function connect(port, { cookie, run, seat, name }) {
               get token() { return state.token },
               get catalog() { return state.catalog },
               get snapshot() { return state.snapshot },
+              get frames() { return state.frames },
               close() {
                 req.destroy()
                 res.destroy()
@@ -558,6 +568,83 @@ test('server broadcasts pings to every player in the run', async () => {
   } finally {
     tabA?.close()
     tabB?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('server streams compact patches and full snapshots for joining tabs', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, tabA, tabB
+  try {
+    server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
+    const run = await createRun(server.port, cookie)
+    tabA = await connect(server.port, { cookie, run: run.id })
+    assert.equal(tabA.frames[0].patch, false)
+    assert.equal(await action(server.port, tabA, { kind: 'mode', mode: 'camp' }), 204)
+    await beginRun(server.port, tabA)
+    assert.equal(await action(server.port, tabA, { kind: 'deploy', type: 'ranger' }), 204)
+    await waitFor(() => tabA.snapshot.party.some(p => p.player === 1 && p.type === 'ranger') &&
+      tabA.snapshot.camp?.bots?.length === 9)
+    const beforeA = tabA.frames.length
+    await waitFor(() => tabA.frames.slice(beforeA).some(frame => frame.patch), 'Expected a patch frame')
+    const patches = tabA.frames.slice(beforeA).filter(frame => frame.patch)
+    assert.ok(patches.some(frame => !frame.keys.includes('next') && !frame.keys.includes('towers')))
+    assert.ok(patches.some(frame => frame.keys.includes('camp') && !frame.keys.includes('towers')))
+    // Merged snapshots retain the fields omitted by the patches.
+    assert.ok(Array.isArray(tabA.snapshot.next) && tabA.snapshot.next.length > 0)
+    assert.ok(Array.isArray(tabA.snapshot.towers))
+    assert.ok(tabA.snapshot.camp.bots.every(bot => !('plan' in bot) && !('input' in bot)))
+    assert.ok(patches.every(frame => frame.bytes < 15000), 'camp patches stay smaller than full snapshots')
+
+    tabB = await connect(server.port, { cookie, run: run.id })
+    assert.equal(tabB.frames[0].patch, false)
+    assert.ok(Array.isArray(tabB.snapshot.next) && tabB.snapshot.next.length > 0)
+    const beforeB = tabB.frames.length
+    await waitFor(() => tabB.frames.slice(beforeB).some(frame => frame.patch), 'Expected patches for the new tab')
+  } finally {
+    tabA?.close()
+    tabB?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('server ignores stale sequenced controls but keeps unsequenced commands working', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, tab, moveTab
+  try {
+    server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
+    const run = await createRun(server.port, cookie)
+    tab = await connect(server.port, { cookie, run: run.id })
+    assert.equal(await action(server.port, tab, { kind: 'mode', mode: 'camp' }), 204)
+    await beginRun(server.port, tab)
+    assert.equal(await action(server.port, tab, { kind: 'deploy', type: 'ranger' }), 204)
+    const input = { pitch: 0, forward: 0, right: 0, fire: false, reload: false, jump: false, crouch: false, slow: false }
+    assert.equal(await action(server.port, tab, { kind: 'campInput', input: { ...input, yaw: 1 }, seq: 2 }), 204)
+    assert.equal(await action(server.port, tab, { kind: 'campInput', input: { ...input, yaw: -1 }, seq: 1 }), 204)
+    await waitFor(() => tab.snapshot.party.find(p => p.player === 1)?.yaw === 1)
+    assert.equal(await action(server.port, tab, { kind: 'campInput', input: { ...input, yaw: 0.5 } }), 204)
+    await waitFor(() => tab.snapshot.party.find(p => p.player === 1)?.yaw === 0.5)
+
+    const moveRun = await createRun(server.port, cookie)
+    moveTab = await connect(server.port, { cookie, run: moveRun.id })
+    assert.equal(await action(server.port, moveTab, { kind: 'deploy', type: -1 }), 204)
+    const first = START + 10, second = START + 14
+    assert.equal(await action(server.port, moveTab, { kind: 'move', i: first, seq: 2 }), 204)
+    const width = moveTab.snapshot.width
+    await waitFor(() => moveTab.snapshot.party.find(p => p.player === 1)?.destination)
+    assert.deepEqual(moveTab.snapshot.party.find(p => p.player === 1).destination, [x(first, width), y(first, width)])
+    assert.equal(await action(server.port, moveTab, { kind: 'move', i: second, seq: 1 }), 204)
+    await new Promise(resolve => setTimeout(resolve, 100))
+    assert.deepEqual(moveTab.snapshot.party.find(p => p.player === 1).destination, [x(first, width), y(first, width)])
+  } finally {
+    tab?.close()
+    moveTab?.close()
     if (server) await stopServer(server)
     rmSync(dir, { recursive: true, force: true })
   }
@@ -1632,6 +1719,64 @@ test('companions fill gaps, swap by consent, persist and cannot be claimed by re
   } finally {
     a?.close()
     b?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('idle chat and run streams keep alive with SSE comments', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, chatReq, gameReq, chatRes, gameRes
+  try {
+    server = await startServer(stateFile, { BRAMBLEWATCH_HEARTBEAT_MS: '40' })
+    const { cookie } = await login(server.port)
+    const run = await createRun(server.port, cookie)
+    const open = path => new Promise((resolve, reject) => {
+      const req = http.get({
+        host: '127.0.0.1', port: server.port, path, headers: { Cookie: cookie },
+      }, res => resolve({ req, res }))
+      req.on('error', reject)
+    })
+    let chat = '', game = ''
+    ;({ req: chatReq, res: chatRes } = await open('/messages'))
+    chatRes.setEncoding('utf8')
+    chatRes.on('data', chunk => { chat += chunk })
+    ;({ req: gameReq, res: gameRes } = await open('/events?run=' + run.id))
+    gameRes.setEncoding('utf8')
+    gameRes.on('data', chunk => { game += chunk })
+    await waitFor(() => chat.includes(': keepalive') && game.includes(': keepalive'))
+    assert.match(chat, /event: history/)
+    assert.match(game, /event: session/)
+  } finally {
+    chatReq?.destroy()
+    gameReq?.destroy()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('a reconnecting tab reclaims its remembered seat from a lingering stream', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, oldTab, tab
+  try {
+    server = await startServer(stateFile, { BRAMBLEWATCH_HEARTBEAT_MS: '0' })
+    const { cookie } = await login(server.port)
+    const run = await createRun(server.port, cookie)
+    oldTab = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
+    await beginRun(server.port, oldTab)
+    assert.equal(await action(server.port, oldTab, { kind: 'deploy', type: -1 }), 204)
+    tab = await connect(server.port, { cookie, run: run.id, seat: oldTab.seat, name: 'Alice' })
+    assert.equal(tab.seat, oldTab.seat)
+    assert.equal(tab.snapshot.run.active, true)
+    assert.ok(tab.snapshot.party.some(p => p.player === tab.seat && p.type === -1))
+    const info = (await listRuns(server.port, cookie)).find(item => item.id === run.id)
+    assert.equal(info.players, 1)
+    assert.equal(await action(server.port, tab, { kind: 'move', i: START + 6 }), 204)
+  } finally {
+    oldTab?.close()
+    tab?.close()
     if (server) await stopServer(server)
     rmSync(dir, { recursive: true, force: true })
   }

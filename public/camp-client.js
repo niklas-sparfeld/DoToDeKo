@@ -35,14 +35,14 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     objectivePanel.append(marker)
     return { label, status, bar }
   })
-  let lastInput, from, received
+  let lastInput, from, received, inputSeq = 0
   let jump = false, me, yaw = 0, pitch = 0, last = 0, sent = 0, fire = false, tap = false, reload = false
   let hurtUntil = 0, pingArmed = false
   let lastHit = null, lastClock = 0, pendingCapture = 0
   const modalOpen = () => !!document.querySelector('dialog[open]')
   const playing = () => !!(me?.hp && app.g && app.online && !app.g.paused &&
     app.g.camp?.winner == null && app.g.phase !== 'lost' && !modalOpen())
-  const crouching = () => keys.has('KeyC') || keys.has('ControlLeft') || keys.has('ControlRight')
+  const crouching = () => keys.has('KeyC')
   const walking = () => keys.has('ShiftLeft') || keys.has('ShiftRight')
   // Crouching steadies aim slightly and lowers the eye line; slow walking gives fine aim.
   const aimScale = () => (walking() ? 0.45 : 1) * (crouching() ? 0.82 : 1)
@@ -187,19 +187,18 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     syncPointerHint()
   })
   document.addEventListener('keydown', e => {
-    if (!me || e.metaKey) return
+    // Ctrl is not a game modifier here: browsers reserve Ctrl+W to close the
+    // tab, so crouch uses C only and modified shortcuts stay with the browser.
+    if (!me || e.metaKey || e.ctrlKey) return
     if (modalOpen()) return
     if (e.code === 'KeyH') return
     if (!playing()) return
-    // Ctrl is only the crouch stance here: it never changes another action,
-    // and browser Ctrl shortcuts must not steal movement or gameplay keys.
-    if (e.ctrlKey && e.code !== 'Tab' && e.code !== 'Escape') e.preventDefault()
-    if (e.altKey && !e.ctrlKey && e.code === 'KeyF') {
+    if (e.altKey && e.code === 'KeyF') {
       e.preventDefault()
       if (!e.repeat) togglePing()
       return
     }
-    if (!e.altKey && !e.metaKey && !e.repeat && (e.code === 'KeyQ' || e.code === 'KeyE')) {
+    if (!e.altKey && !e.repeat && (e.code === 'KeyQ' || e.code === 'KeyE')) {
       e.preventDefault()
       castSkill(e.code === 'KeyQ' ? 0 : 1)
       return
@@ -446,7 +445,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
         if (!lastInput || jump || reload || input.fire || input.forward || input.right || input.crouch || input.slow ||
             lastInput.fire || lastInput.reload || lastInput.forward || lastInput.right || lastInput.crouch || lastInput.slow ||
             lastInput.yaw !== yaw || lastInput.pitch !== pitch)
-          send('campInput', null, { input })
+          send('campInput', null, { input, seq: ++inputSeq })
         lastInput = input
         jump = tap = reload = false
       }

@@ -3,7 +3,7 @@ const RUN_KEY = 'bramblewatch.run'
 const seatKey = (runId) => 'bramblewatch.seat.' + runId
 
 export function createNet(app, handlers, version, nickname = () => '') {
-  let events, token, currentRun = null, checking = false
+  let events, token, currentRun = null, checking = false, latest = null
   function savedSeat(runId) {
     try {
       const n = Number(sessionStorage.getItem(seatKey(runId)))
@@ -47,10 +47,20 @@ export function createNet(app, handlers, version, nickname = () => '') {
       disconnect()
       handlers.onDeleted?.('That run was deleted.')
     })
+    source.addEventListener('replaced', () => {
+      if (source !== events) return
+      disconnect({ forget: true })
+      handlers.onReplaced?.()
+    })
     source.onmessage = (e) => {
       if (source !== events) return
       app.online = true
-      handlers.onSnapshot(JSON.parse(e.data))
+      const data = JSON.parse(e.data)
+      if (data.__patch) {
+        if (!latest) return
+        latest = { ...latest, ...data.__patch }
+      } else latest = data
+      handlers.onSnapshot(latest)
     }
     source.onerror = () => {
       if (source !== events) return
@@ -86,6 +96,7 @@ export function createNet(app, handlers, version, nickname = () => '') {
     events?.close()
     events = null
     token = null
+    latest = null
     currentRun = runId
     rememberRun(runId)
     app.online = false
@@ -115,6 +126,7 @@ export function createNet(app, handlers, version, nickname = () => '') {
     events?.close()
     events = null
     token = null
+    latest = null
     currentRun = null
     app.online = false
     if (forget) rememberRun(null)

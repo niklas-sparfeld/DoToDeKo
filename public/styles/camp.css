@@ -4,6 +4,15 @@
   font: bold 15px system-ui;
 }
 #woods { width: 100%; height: 100%; cursor: crosshair }
+#campOverlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+}
+#campOverlay[hidden] { display: none !important; }
 #camp.hurt { box-shadow: inset 0 0 90px #c82525 }
 body:has(#camp:not([hidden])) :is(#ruin, #inspect, #mapHover, #enemyInfo) { display: none !important; }
 
@@ -23,6 +32,7 @@ body:has(#camp:not([hidden])) :is(#ruin, #inspect, #mapHover, #enemyInfo) { disp
 #reticle {
   position: absolute;
   left: 50%;
+  z-index: 2;
   text-align: center;
 }
 #campCard button { padding: 9px 13px }
@@ -201,7 +211,7 @@ body:has(#camp:not([hidden])) #ping {
 #reticle.reloading { color: #ffb463; opacity: .65 }
 #reticle.ping { color: var(--ping-color, #ffd166); text-shadow: 0 0 6px var(--ping-color, #ffd166), 0 1px 3px #000 }
 #hitmark.head i { background: #ffb15e; box-shadow: 0 0 8px #ff4e2e, 0 0 1px #000 }
-#hitmark { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; transform: translate(-50%, -50%); pointer-events: none; opacity: 0 }
+#hitmark { position: absolute; z-index: 2; left: 50%; top: 50%; width: 40px; height: 40px; transform: translate(-50%, -50%); pointer-events: none; opacity: 0 }
 #hitmark i {
   position: absolute;
   left: 50%;

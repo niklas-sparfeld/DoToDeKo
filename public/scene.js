@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js'
 import { treeModel } from './land-models.js'
-import { radius, capture } from './camp-map.js'
+import { radius, capture, heightOf } from './camp-map.js'
+import { hasLineOfSight } from './attack-ray.js'
 import { Batch, gate, unit, body, itemModel, limb } from './voxels.js'
 import { tower, towerScale, landmarkModel, barricadeModel } from './voxel-models.js'
 import { topAt } from './voxel-world.js'
@@ -1093,6 +1094,49 @@ export function battlefield(canvas, { detailBudget } = {}) {
     if (!pov) drawPings(g, time)
   }
   const { perspective, drawCamp, drawRifles } = rangerView(scene, lit, { put, paint, overlayPaint, circle, pixel, ring })
+  const barPoint = new T.Vector3()
+  const barForward = new T.Vector3()
+  const barOffset = new T.Vector3()
+  function projectPlayerBars(g, view, camera, pov) {
+    if (!pov?.actor) return []
+    const fighters = g.camp ? [...g.party, ...(g.camp.bots ?? [])]
+      : flagBattle(g) ? [...g.party, ...g.units]
+        : isGreatwood(g) ? [...g.party, ...g.units.filter(u => isVisible(g, u.i))]
+          : []
+    camera.updateMatrixWorld()
+    camera.getWorldDirection(barForward)
+    const eye = { a: camera.position.x, b: camera.position.z, z: camera.position.y }
+    const viewerTeam = pov.actor.team ?? 0
+    const bars = []
+    for (const f of fighters) {
+      if (!f || f === pov.actor || !(f.hp > 0) || f.respawn) continue
+      if (!(f.type === 'ranger' || f.task === 'bearer') || f.team == null) continue
+      if (f.task === 'pin' || !Number.isFinite(f.a) || !Number.isFinite(f.b)) continue
+      const base = Number.isFinite(f.z) ? f.z : 0
+      const height = heightOf(f)
+      barPoint.set(f.a, base + height + 0.14, f.b)
+      barOffset.copy(barPoint).sub(camera.position)
+      if (barForward.dot(barOffset) <= 0.25) continue
+      const distance = barOffset.length()
+      if (distance > 38) continue
+      if (!hasLineOfSight(g, eye, { a: f.a, b: f.b, z: base + height * 0.85 })) continue
+      barPoint.project(camera)
+      if (!Number.isFinite(barPoint.x) || !Number.isFinite(barPoint.y) || barPoint.z < -1 || barPoint.z > 1) continue
+      const x = (barPoint.x * 0.5 + 0.5) * view.w
+      const y = (-barPoint.y * 0.5 + 0.5) * view.h
+      if (x < -64 || x > view.w + 64 || y < -28 || y > view.h + 28) continue
+      const max = Number.isFinite(f.max) && f.max > 0 ? f.max : 100
+      bars.push({
+        x, y, distance,
+        hp: Math.max(0, Math.min(max, f.hp)),
+        max,
+        team: f.team,
+        color: (f.team ?? 0) === viewerTeam ? '#51f8d6' : '#ff8475',
+      })
+    }
+    bars.sort((l, r) => r.distance - l.distance)
+    return bars
+  }
   // A tall chimney can project several tiles beyond its base. Test the
   // rendered surface on click, leaving ordinary ground picking unchanged.
   render.hitRuin = (depth, view, px, py) => {
@@ -1131,5 +1175,6 @@ export function battlefield(canvas, { detailBudget } = {}) {
     syncShadows(time)
     renderer.clear()
     renderer.render(scene, camera)
+    return pov ? projectPlayerBars(g, view, camera, pov) : null
   }
 }

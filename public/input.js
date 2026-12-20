@@ -637,7 +637,7 @@ export function createInput(app, api) {
   // Send changes immediately and refresh held directions. The server expires
   // stale input if a tab disconnects before it can send a release.
   const walkKeys = new Map()
-  let walkRefresh = 0
+  let walkRefresh = 0, walkSeq = 0
   function sendBlueprintWalk() {
     if (!blueprintActive() || !app.online || app.g.hero.respawn) return
     const held = new Set(walkKeys.values())
@@ -645,7 +645,7 @@ export function createInput(app, api) {
     const dy = Number(held.has('down')) - Number(held.has('up'))
     const [u, v] = view.ground(view.a, view.b)
     const [x, y] = view.ground(view.a + dx, view.b + dy)
-    send('blueprintMove', null, { a: x - u, b: y - v })
+    send('blueprintMove', null, { a: x - u, b: y - v, seq: ++walkSeq })
     walkRefresh = performance.now() + 120
   }
   function releaseBlueprintWalk() {
@@ -1037,7 +1037,7 @@ export function createInput(app, api) {
     stopSteer()
     castHold = null
     app.localOrder = null
-    send('stop')
+    sendOrder('stop')
     app.tool = 'move'
     app.menu = null
     app.shiftPlaced = false
@@ -1053,10 +1053,10 @@ export function createInput(app, api) {
     if (i == null) return toast('Choose open ground')
     const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
     if (unit) {
-      send('attack', null, { id: unit.id, queue: false })
+      sendOrder('attack', null, { id: unit.id, queue: false })
       markLocalOrder('attack', position(unit, g.width))
     } else {
-      send('attackMove', i, { a: point[0], b: point[1], nearest: true, queue: false, ...priorityPayload() })
+      sendOrder('attackMove', i, { a: point[0], b: point[1], nearest: true, queue: false, ...priorityPayload() })
       markLocalOrder('move', point)
     }
     app.tool = 'move'
@@ -1600,7 +1600,10 @@ export function createInput(app, api) {
     const shiftQueues = normalizeBindingCode(bindings.builder.queue) === 'Shift' && !!e.shiftKey
     return queueAllowed('builder', shiftQueues, app.queueModifier || app.keys.has('queue'))
   }
-  let steer = null, steerTimer = 0
+  let steer = null, steerTimer = 0, orderSeq = 0
+  function sendOrder(kind, i, data = {}) {
+    return data.queue ? send(kind, i, data) : send(kind, i, { ...data, seq: ++orderSeq })
+  }
   function markLocalOrder(kind, point) {
     if (!point) return
     app.localOrder = { kind, a: point[0], b: point[1], until: performance.now() + 900 }
@@ -1630,12 +1633,12 @@ export function createInput(app, api) {
     }
     steer.at = now
     markLocalOrder('move', [steer.a, steer.b])
-    send('move', steer.i, { a: steer.a, b: steer.b, nearest: true, queue: false })
+    sendOrder('move', steer.i, { a: steer.a, b: steer.b, nearest: true, queue: false })
   }
   function sendFollow(target, queue = false) {
     if (!target) return
     const follow = target.kind === 'party' ? { player: target.player } : { id: target.id }
-    send('follow', null, { follow, queue })
+    sendOrder('follow', null, { follow, queue })
   }
   function friendlyAtScreen(g, clientX, clientY) {
     let best = null, bestDistance = Math.max(25, 17 * view.z)
@@ -1734,7 +1737,7 @@ export function createInput(app, api) {
     const ally = g.allies.find(u => u.structure && u.i === i)
     if (!ally || !ally.structure) return toast('Choose a damaged allied structure')
     if (ally.hp >= ally.max) return toast('That structure is not damaged')
-    send('repair', null, { id: ally.id })
+    sendOrder('repair', null, { id: ally.id })
     app.tool = null
     app.menu = null
     app.shiftPlaced = false
@@ -1764,7 +1767,7 @@ export function createInput(app, api) {
     if (app.tool === 'attackOnly') {
       const target = unit ?? (mini ? nearestUnitAtWorld(g, point)
         : pickEnemy(g.units, world, view.z, g.party, g, view))
-      if (target) send('attack', null, { id: target.id, queue: false })
+      if (target) sendOrder('attack', null, { id: target.id, queue: false })
       app.tool = 'move'
       app.menu = null
       update()
@@ -1772,8 +1775,8 @@ export function createInput(app, api) {
     }
     if (app.tool === 'attackMove') {
       const target = unit ?? (mini ? nearestUnitAtWorld(g, point) : pickEnemy(g.units, world, view.z, g.party, g, view))
-      if (target) send('attack', null, { id: target.id, queue: false })
-      else if (i != null) send('attackMove', i, { a: point[0], b: point[1], nearest: true, queue: false, ...priorityPayload() })
+      if (target) sendOrder('attack', null, { id: target.id, queue: false })
+      else if (i != null) sendOrder('attackMove', i, { a: point[0], b: point[1], nearest: true, queue: false, ...priorityPayload() })
       app.tool = 'move'
       app.menu = null
       update()
@@ -1797,11 +1800,11 @@ export function createInput(app, api) {
         ? (mini ? friendlyAtWorld(g, point) : friendlyAtScreen(g, e.clientX, e.clientY))
         : null
       if (e.shiftKey) {
-        if (unit) { send('attack', null, { id: unit.id, queue: false }); markLocalOrder('attack', position(unit, g.width)) }
-        else if (i != null) { send('attackMove', i, { a: point[0], b: point[1], nearest: true, queue: false, ...priorityPayload() }); markLocalOrder('move', point) }
-      } else if (unit) { send('attack', null, { id: unit.id, queue: false }); markLocalOrder('attack', position(unit, g.width)) }
+        if (unit) { sendOrder('attack', null, { id: unit.id, queue: false }); markLocalOrder('attack', position(unit, g.width)) }
+        else if (i != null) { sendOrder('attackMove', i, { a: point[0], b: point[1], nearest: true, queue: false, ...priorityPayload() }); markLocalOrder('move', point) }
+      } else if (unit) { sendOrder('attack', null, { id: unit.id, queue: false }); markLocalOrder('attack', position(unit, g.width)) }
       else if (friendly) { sendFollow(friendly, false); markLocalOrder('follow', point) }
-      else if (i != null) { send('move', i, { a: point[0], b: point[1], nearest: true, queue: false }); markLocalOrder('move', point) }
+      else if (i != null) { sendOrder('move', i, { a: point[0], b: point[1], nearest: true, queue: false }); markLocalOrder('move', point) }
       app.tool = 'move'
       app.menu = null
       app.shiftPlaced = false
@@ -1824,10 +1827,10 @@ export function createInput(app, api) {
       const [a, b] = position(u, g.width)
       return Math.hypot(a - point[0], b - point[1]) < 0.9
     })() : u.i === i))
-    if (unit) { send('attack', null, { id: unit.id, queue }); markLocalOrder('attack', position(unit, g.width)) }
-    else if (ally && ally.hp < ally.max) { send('repair', null, { id: ally.id }); markLocalOrder('repair', point) }
+    if (unit) { sendOrder('attack', null, { id: unit.id, queue }); markLocalOrder('attack', position(unit, g.width)) }
+    else if (ally && ally.hp < ally.max) { sendOrder('repair', null, { id: ally.id }); markLocalOrder('repair', point) }
     else if (friendly) { sendFollow(friendly, queue); markLocalOrder('follow', point) }
-    else if (i != null || !mini) { send('move', i, { a: point[0], b: point[1], nearest: true, queue }); markLocalOrder('move', point) }
+    else if (i != null || !mini) { sendOrder('move', i, { a: point[0], b: point[1], nearest: true, queue }); markLocalOrder('move', point) }
     app.tool = null
     app.menu = null
     app.shiftPlaced = false
@@ -2897,7 +2900,7 @@ export function createInput(app, api) {
   function stopBuilder() {
     if (!workerFocus()) return
     setPending(null)
-    send('stop')
+    sendOrder('stop')
   }
   $('cmdRepair')?.addEventListener('click', armRepair)
   $('cmdRush')?.addEventListener('click', toggleRushCommand)

@@ -9,6 +9,8 @@ import { inspectTip } from './choices.js'
 import { renderInspect } from './statView.js'
 import { preview, planPreview, relocatePreview } from './actions.js'
 import { draw, render as renderWorld } from './art.js'
+import { drawPlayerBars } from './player-bars.js'
+import { combatAudio, createCombatSoundTracker } from './combat-audio.js'
 import { minimap } from './minimap.js'
 import { camera, minimapFocus, resetMinimapView, worldRegion } from './camera.js'
 import { areas, createDraft, modeNames } from './draft.js'
@@ -37,6 +39,7 @@ const map = $('map'),
   strip = $('route'),
   strategicCanvas = $('overview'),
   worldCanvas = $('world'),
+  campOverlay = $('campOverlay'),
   mapHover = $('mapHover'),
   help = document.querySelector('dialog')
 const view = camera(innerWidth, innerHeight)
@@ -95,6 +98,9 @@ function fit() {
   view.zoom(view.fitScale())
 }
 let cached, blueprintCache, relocateCache, lastFrame, campMinimapAt = 0
+const combatSounds = createCombatSoundTracker()
+window.addEventListener('pointerdown', () => combatAudio.arm(), { capture: true, passive: true })
+window.addEventListener('keydown', () => combatAudio.arm(), { capture: true })
 function resetView() {
   view.cancelGuide()
   app.keys.clear()
@@ -456,13 +462,16 @@ function render(now) {
   view.advanceGuide(now, reducedMotion.matches)
   coach?.tick(now)
   const g = app.g, hero = app.hero, pointer = app.pointer, drag = app.drag
+  if (g) combatSounds.update(g, app.seat)
   if (g?.hero.type === 'ranger') {
     const pov = camp.controls(now)
     strategicCanvas.hidden = true
     worldCanvas.style.opacity = ''
     mapHover.hidden = true
     $('inspect').hidden = true
-    renderWorld(g, view, now / 1000, null, false, pov)
+    if (campOverlay) campOverlay.hidden = false
+    const bars = renderWorld(g, view, now / 1000, null, false, pov)
+    if (campOverlay) drawPlayerBars(campOverlay, bars, view.w, view.h)
     if (!g.camp && now - campMinimapAt > 100) {
       campMinimapAt = now
       if (mini.width !== 480 || mini.height !== 240) {
@@ -473,6 +482,10 @@ function render(now) {
     }
     requestAnimationFrame(render)
     return
+  }
+  if (campOverlay && !campOverlay.hidden) {
+    campOverlay.hidden = true
+    drawPlayerBars(campOverlay, [], view.w, view.h)
   }
   const modalOpen = !!document.querySelector('dialog[open]')
   const buildingsOpen = app.menu === 'buildings'
@@ -848,6 +861,7 @@ const net = createNet(app, {
   onSession: handleSession,
   onSnapshot: handleSnapshot,
   onDeleted: handleDeleted,
+  onReplaced: () => leaveToLobby('This seat is now active in another tab.'),
   onError: handleError,
   toast,
 }, assets, () => profile.nickname())

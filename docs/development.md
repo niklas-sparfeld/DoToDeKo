@@ -92,8 +92,13 @@ progression when testing those mechanics.
   `attack-ray.js` and `voxel-world.js`. Share geometry at 32 voxels per tile
   without importing Three.js into simulation.
 - **Runs** — `/runs` manages metadata, `/events?run=ID` streams seat, catalog
-  and snapshots, `/action` accepts commands. Bot seats are separate from
-  connected sessions. Only occupied runs tick. `/messages` is global chat.
+  and snapshots, `/action` accepts commands. Each connection receives a full
+  snapshot first, then top-level `__patch` deltas merged by `net.js`; a
+  backpressured or reconnecting session gets a fresh full snapshot. Continuous
+  controls (`campInput`, `blueprintMove`) and movement orders carry a monotonic
+  `seq` per channel so late packets cannot overwrite newer input. Bot seats are
+  separate from connected sessions. Only occupied runs tick. `/messages` is
+  global chat.
 - **Persistence** — `state.js` owns checkpoints, snapshot validation, migration
   and restore. `server.mjs` persists multiple runs with `saveSoon` and `saveNow`.
   Check old saves as well as a fresh run when adding fields or route versions.

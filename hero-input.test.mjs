@@ -37,6 +37,9 @@ test('Stop cancels active steering and pending updates until another right press
   move(300)
   click(320, { button: 2 })
   assert.deepEqual(calls.map(c => c[0]), ['move', 'stop', 'move'])
+  const seqs = calls.map(call => call[2].seq)
+  assert.ok(seqs.every(Number.isInteger))
+  assert.ok(seqs.every((seq, index) => !index || seq > seqs[index - 1]))
   assert.equal(calls.at(-1)[2].a, 16)
 })
 
