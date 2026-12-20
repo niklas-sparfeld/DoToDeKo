@@ -20,6 +20,23 @@ Keep the current card names. Mention each new order only once playable. Both bui
 - Extend blueprint.test.mjs with a real mixed batch. Finish one tower, start a second and leave a third waiting. Cancel in combat after the second starts, even if the client last saw a ghost. Assert unchanged gold, tower IDs, construction progress and occupied slots, release only the third reservation, and redo only that cell. Repeat with all started, stale requests, replacement jobs and another player's ghosts.
 - Introduce the following orders in separate reviewable changes. Use existing builder modes and unlocks. Expose contextual actions as their targets become relevant, without adding mandatory opening lessons. Preserve Rifleman, hero, bot and Engineer inputs. Update README controls and deployment descriptions as each order ships.
 
+## First phase — Limit construction robots per Engineer
+
+**First tuning trial.** Give each Engineer two robots at the start, a third at the Old Foundry and a fourth at Rime Cut after Timberwatch. Scale by world within Act I so the player experiences the improvement during the current campaign. Cap the fleet at four through later worlds and acts until playtesting warrants a change.
+
+| World | Robots per Engineer | Time for six nearby sites |
+| --- | ---: | ---: |
+| 1–2 | 2 | 6 seconds |
+| 3–5 | 3 | 4 seconds |
+| 6 onward | 4 | 4 seconds |
+
+Times assume six clear, funded sites, 40 ticks per tower at 20 Hz and no travel or bonuses. The fourth robot lets four sites finish in the first two seconds. Use the run’s unlocked frontier in Journey and current depth in Endless, including direct world starts. Revisiting an earlier sector does not shrink the fleet. Existing land restrictions, including Rifleman-only Timberwatch, still apply.
+
+- **One robot per active construction site.** All Engineer placements share that player's fleet across strokes, stamps and individual clicks. A robot stays busy until construction finishes or the site is removed, even if its Engineer walks away. Keep normal build time and personal range checks at dispatch. Upgrades, sales, repairs and Foreman construction or relocation use no robots.
+- In `public/sim.js`, bound `dispatchBlueprintJobs` by available robots per owner. Keep `blueprintOrder`, skipping blocked, distant or unfunded jobs so eligible sites can start. When full, leave remaining ghosts cancelable with slots reserved and gold unspent. Continue processing other Engineers. Refill free capacity on the next dispatch, including after a Foreman finishes a site early with Rush.
+- Track robot work on started sites and derive occupancy from live construction. Preserve it across saves, role swaps and reconnects. Let pre-update builds finish without interruption. Show busy/total robots on the Engineer toolbar and distinguish waiting for a robot from waiting for gold.
+- **Proof.** Extend the nearby robot test in `blueprint.test.mjs` across both thresholds. At two robots, five funded sites should start in groups of 2, 2 and 1, even across separate stamps. Test two Engineers, pause, reload, sale during construction and cancellation of waiting ghosts. Compare time to finish a full row against a Worker using Shift orders as well as Rush. Check the cap against the planning countdown before tuning it.
+
 ## First phase — Engineer ghost removal (Ctrl+D)
 
 Ship this alongside the first Worker order. The Engineer can erase any subset of their own pending plans across multiple strokes and stamps. Use the separate deconstruction planner for sales.
