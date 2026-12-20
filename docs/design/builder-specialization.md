@@ -20,6 +20,18 @@ Keep the current card names. Mention each new order only once playable. Both bui
 - Extend blueprint.test.mjs with a real mixed batch. Finish one tower, start a second and leave a third waiting. Cancel in combat after the second starts, even if the client last saw a ghost. Assert unchanged gold, tower IDs, construction progress and occupied slots, release only the third reservation, and redo only that cell. Repeat with all started, stale requests, replacement jobs and another player's ghosts.
 - Introduce the following orders in separate reviewable changes. Use existing builder modes and unlocks. Expose contextual actions as their targets become relevant, without adding mandatory opening lessons. Preserve Rifleman, hero, bot and Engineer inputs. Update README controls and deployment descriptions as each order ships.
 
+## First phase — Engineer ghost removal (Ctrl+D)
+
+Ship this alongside the first Worker order. The Engineer can erase any subset of their own pending plans across multiple strokes and stamps. Deconstruction of built towers stays deferred.
+
+- **Ctrl+D** equips Remove ghosts. Add a rebindable Engineer shortcut and a toolbar button for touch and browsers that reserve the shortcut. Keep plain D for walking right.
+- **Click** one ghost or **drag** a grid-aligned rectangle in any direction. Highlight only eligible ghosts in red and show the count before release. On release cancel the highlighted jobs and keep the tool active for another selection.
+- **Esc or right-click** discards any unfinished selection and exits without removing anything. Consume that input so it cannot also trigger ordinary right-click removal. Outside the tool, preserve right-click removal and Ctrl+Z undo.
+
+In `public/input.js`, reuse the copy tool’s grid selection. Send only the highlighted job IDs through the existing blueprint cancel action in `public/actions.js`. Omit the placement request ID so unselected ghosts from the same stamp survive. Respect the server batch limit. At execution, remove only matching jobs still pending for this player. Release their reserved slots and stop any approach to canceled jobs. Never sell, spend or refund gold, touch started or finished towers, or remove a teammate’s plan.
+
+**Proof.** Extend `blueprint.test.mjs` with single clicks, a box spanning several placements, empty selections and both exit gestures during a drag. Start construction on one highlighted site and replace another on the same tile before the server processes cancellation. Both must survive. Check the exact remaining jobs, slot count, unchanged gold and Ctrl+Z behavior. Verify the preview and toolbar on desktop and narrow touch layouts.
+
 ## 1. Focus fire
 
 **Player action.** Select manageable towers and right-click a visible enemy. A tower selection issues a focus order even if the Worker is far away. Worker selected still attacks or moves as today. Respect mixed groups, Tab and Ctrl subgroup scope. Provide a Focus targeting button for touch and a Clear focus action. Show the marked enemy and the count of selected towers assigned to it. Do not pan the camera or interrupt Worker orders.
