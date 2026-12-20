@@ -70,7 +70,7 @@ export const heroesAvailable = g => availableCharacters(g).some(isHeroChoice)
 const learning = g => g.discovered != null && g.discovered < 4
 export function towerLimit(g) {
   if (learning(g)) return rules.journal[g.discovered - 1]?.towers ?? 0
-  return g.light || g.mode !== 'journey' ? rules.towers.length : Math.min(3, rules.towers.length)
+  return isGreatwood(g) || g.light || g.mode !== 'journey' ? rules.towers.length : Math.min(3, rules.towers.length)
 }
 export const levelLimit = g => learning(g) ? rules.journal[g.discovered - 1]?.levels ?? 0 : Infinity
 export const areaName = g => {

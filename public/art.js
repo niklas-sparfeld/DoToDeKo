@@ -41,7 +41,7 @@ function clear(canvas) {
   c.clearRect(0, 0, canvas.width, canvas.height)
 }
 export function draw(canvas, g, hover, tool, next, view, showGrid, type, selected, inspectedId, cursor, selection = null, marquee = null, localOrder = null, blueprint = null) {
-  const mix = view.overviewMix()
+  const mix = isGreatwood(g) ? 0 : view.overviewMix()
   const worldOpacity = 1 - mix
   if (worldOpacity > 0) {
     render(
@@ -278,7 +278,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
         ring(
           ground(...cursor),
           5 / pixels,
-          !(g.next[hover] >= 0) && playerRoute(g, g.towers, sectorEnd(g))[hover] < 0 ? '#ff604c77' : '#a3ffdd77',
+          !isHidden(g, hover) && !(g.next[hover] >= 0) && playerRoute(g, g.towers, sectorEnd(g))[hover] < 0 ? '#ff604c77' : '#a3ffdd77',
         )
     }
   }

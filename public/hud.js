@@ -15,14 +15,14 @@ import { basicStatPages, normalizeBasicStatPage } from './hero-stats.js'
 import { plannedBuilds, towerTotals, engineerRobotUsage } from './actions.js'
 import { buildingCap, builtBuilds } from './state.js'
 import { isAct1, act1Battlefield, act1TeamUsage, act1OldTower } from './act1.js'
-import { modeNames, areas } from './draft.js'
+import { modeNames, areas, renderSpawnSites } from './draft.js'
 import { foundTreasures } from './explore.js'
 import { itemAt } from './inventory.js'
 import { characterKind, characterTitle, roleGlyphMarkup } from './roster.js'
 import { pingColor } from './ping.js'
 import { respawnTicks, ticketStart } from './camp-map.js'
 import { isGreatwood } from './greatwood-map.js'
-import { greatwoodSpawnOptions, deathProgressTotal, setGreatwoodSpawn } from './greatwood.js'
+import { deathProgressTotal } from './greatwood.js'
 import { createObjectiveHud } from './objective-hud.js'
 import { RIFLE_SKILLS } from './rifle-skills.js'
 import { SELECTION, noneSelection } from './selection.js'
@@ -1305,35 +1305,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         track.setAttribute('aria-valuetext', Math.ceil(h.respawn / 20) + 's until ' + hero.name + ' respawns')
         $('respawnHudFill').style.width = percent + '%'
       }
-      let sites = $('respawnSites')
-      if (!sites) {
-        sites = document.createElement('div')
-        sites.id = 'respawnSites'
-        sites.className = 'respawn-sites'
-        respawnHud.append(sites)
-      }
-      if (isGreatwood(g) && h.player === app.seat) {
-        const options = greatwoodSpawnOptions(g, h)
-        const key = options.map(option => option.id).join(',') + '|' + (g.greatwood?.deaths?.[String(h.player)]?.spawn ?? '')
-        if (sites.dataset.key !== key) {
-          sites.dataset.key = key
-          sites.replaceChildren()
-          for (const option of options) {
-            const button = document.createElement('button')
-            button.type = 'button'
-            button.className = 'respawn-site'
-            button.textContent = option.label
-            button.title = 'Respawn at ' + option.label
-            button.disabled = !app.online || pending
-            button.onclick = () => {
-              if (setGreatwoodSpawn(g, h.player, option.id)) return
-              send('spawn', null, { site: option.id })
-            }
-            sites.append(button)
-          }
-        }
-        sites.hidden = false
-      } else sites.hidden = true
+      renderSpawnSites(respawnHud, 'respawnSites', app, send)
     }
     const isHero = Number.isInteger(h.type) && h.type >= 0
     const level = levelOf(h)

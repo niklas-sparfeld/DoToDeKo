@@ -258,7 +258,7 @@ function routeSignature(g, goal, towers, ignoreFog = false) {
   ].join('|')
 }
 
-export function walkRoute(g, goal = sectorEnd(g), towers = g.towers, ignoreFog = false) {
+export function walkRoute(g, goal = sectorEnd(g), towers = g.towers, ignoreFog = isGreatwood(g)) {
   let cache = routeCache.get(g)
   if (!cache || cache.rules !== rules) {
     routeCache.set(g, cache = new Map())

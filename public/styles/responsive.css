@@ -454,3 +454,11 @@ dialog { max-height: min(92dvh, calc(var(--app-height, 100dvh) - 12px)); }
   header .resources, header .stats { min-height: 50px; }
   :root { --hud-top: calc(132px + var(--safe-top)); }
 }
+
+/* Keep the patrol controls in reach on narrow desktop windows too. */
+@media (max-width: 900px) {
+  body:has(#returnPatrol:not([hidden])) header :is(#fullscreen, #confineCursor) { display: none; }
+}
+@media (max-width: 520px) {
+  body:has(#returnPatrol:not([hidden])) header :is(.purse small, #roleLabel, #menuButton .btn-label) { display: none; }
+}

@@ -48,7 +48,6 @@ function structureBlocks(g, map, towers) {
 // towers. Discovery is the persistent union; sight is derived every tick.
 export function updateGreatwoodVision(g) {
   if (!isGreatwood(g) || !g.greatwood) return
-  g.greatwood.rings ??= newGreatwoodState(g).rings
   const map = mapAt(g, 0)
   const towers = towerTileSet(g)
   const sight = new Uint8Array(GREATWOOD_TILES)

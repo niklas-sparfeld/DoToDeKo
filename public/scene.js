@@ -1,5 +1,7 @@
 import * as T from './vendor/three.module.min.js'
-import { Batch, body, itemModel, limb } from './voxels.js'
+import { treeModel } from './land-models.js'
+import { radius, capture } from './camp-map.js'
+import { Batch, gate, unit, body, itemModel, limb } from './voxels.js'
 import { tower, towerScale, landmarkModel, barricadeModel } from './voxel-models.js'
 import { topAt } from './voxel-world.js'
 import { walker } from './navigation.js'
@@ -13,7 +15,7 @@ import { clearing, yardCamp, rangerView } from './camp-scene.js'
 import { lightTrails, nightMist, terrainGround } from './land.js'
 import { coarseTerrain, terrainBytes, terrainLod, trimDetails, unpackMesh } from './terrain-lod.js'
 import {
-  elevationAt, fieldCell, cell, regionX, sectorWidth, areaAt, sectorOf, localTile,
+  isGreatwood, mapAt, elevationAt, fieldCell, cell, regionX, sectorWidth, areaAt, sectorOf, localTile,
   sectorMap, modelScale, yardFires, yardBarricades, yardBarricadeHeight, yardBarricadeCrossing, yardBarricadeRaised,
   W,
   START,
@@ -22,7 +24,7 @@ import {
   position,
 } from './world.js'
 import { rules, heroStats, enemy, itemTint } from './config.js'
-import { isHidden } from './explore.js'
+import { isHidden, isVisible } from './explore.js'
 import { pixels } from './camera.js'
 import { plannedBuilds, ghostBlocked } from './actions.js'
 import { pingColor, PING_TICKS } from './ping.js'
@@ -126,14 +128,15 @@ export function battlefield(canvas, { detailBudget } = {}) {
   const light = sun.position.clone().sub(sun.target.position)
   const right = up.clone().cross(light).normalize()
   const vertical = light.clone().cross(right).normalize()
-  let lightCenter = 15
-  function followLight(u) {
-    if (Math.abs(u - lightCenter) < 6) return
+  let lightCenter = 15, lightRow = 10
+  function followLight(u, v = 10) {
+    if (Math.abs(u - lightCenter) < 6 && Math.abs(v - lightRow) < 6) return
+    lightRow = v
     lightCenter = u
     const texel = 42 / sun.shadow.mapSize.x
-    sun.target.position.set(u, 0, 10)
+    sun.target.position.set(u, 0, v)
     for (const axis of [right, vertical]) {
-      const along = (u - 15) * axis.x
+      const along = (u - 15) * axis.x + (v - 10) * axis.z
       sun.target.position.addScaledVector(axis, Math.round(along / texel) * texel - along)
     }
     sun.position.copy(sun.target.position).add(light)
@@ -311,8 +314,103 @@ export function battlefield(canvas, { detailBudget } = {}) {
     return depths
   }
 
+  function syncBuildings(g, group, depth, towers) {
+    const layout = towers.map(t => `${t.i}/${t.level}/${t.type}/${!!t.building}`).join('/')
+    if (layout !== group.layout) {
+      group.forts.clear()
+      for (const t of towers) {
+        const mesh = fixed(group.forts, fort(t.type, t.level), x(t.i, g.width) - regionX(depth, g.frontier, g), y(t.i, g.width))
+        mesh.position.y = elevationAt(g, t.i)
+        mesh.scale.y = towerScale(t)
+      }
+      group.layout = layout
+      renderer.shadowMap.needsUpdate = true
+    }
+    const ghosts = plannedBuilds(g).filter(o => towerDepth(g, o) === depth)
+    const ghostLayout = ghosts.map(o => `${o.i}/${o.type}/${ghostBlocked(g, o.order) ? 1 : 0}`).join('/')
+    if (ghostLayout !== group.ghostLayout) {
+      group.ghosts.clear()
+      for (const o of ghosts) {
+        const mesh = new T.Mesh(fort(o.type, 0), ghostBlocked(g, o.order) ? ghostRed : ghost)
+        mesh.position.set(
+          x(o.i, g.width) - regionX(depth, g.frontier, g),
+          elevationAt(g, o.i),
+          y(o.i, g.width),
+        )
+        group.ghosts.add(mesh)
+      }
+      group.ghostLayout = ghostLayout
+    }
+  }
+
+  // The patrol is a single level board. Rebuild only chunks whose discovery
+  // or sight changed. Use the same seeded trees as voxel collision.
+  function syncPatrol(g, showGrid) {
+    let group = terrainGroups.get(1)
+    if (!group) {
+      group = new T.Group()
+      group.forts = new T.Group()
+      group.ghosts = new T.Group()
+      group.add(group.forts, group.ghosts)
+      group.chunks = new Map()
+      group.ground = () => 0
+      terrainCache.set(1, group)
+      terrainGroups.set(1, group)
+      scene.add(group)
+    }
+    syncBuildings(g, group, 1, g.towers)
+    const { explored, sight } = g.greatwood
+    if (group.explored === explored && group.sight === sight && group.grid === showGrid) return
+    const map = mapAt(g, 0)
+    const size = 8
+    for (let b = 0; b < g.height; b += size) for (let a = 0; a < g.width; a += size) {
+      const start = b * g.width + a
+      const endX = Math.min(a + size, g.width), endY = Math.min(b + size, g.height)
+      const previous = group.chunks.get(start)
+      let key = ''
+      for (let row = b; row < endY; row++) {
+        const lo = (row * g.width + a) >> 2, hi = Math.ceil((row * g.width + endX) / 4)
+        key += explored.slice(lo, hi) + sight.slice(lo, hi)
+      }
+      if (previous?.key === key) {
+        if (previous.grid) previous.grid.visible = showGrid
+        continue
+      }
+      for (const mesh of [previous?.mesh, previous?.grid]) if (mesh) {
+        mesh.removeFromParent()
+        mesh.geometry.dispose()
+      }
+      const chunk = { key }
+      group.chunks.set(start, chunk)
+      if (!/[^0]/.test(key)) continue
+      const batch = new Batch(), lines = []
+      for (let z = b; z < endY; z++) for (let x = a; x < endX; x++) {
+        const i = z * g.width + x
+        if (isHidden(g, i)) continue
+        const shade = isVisible(g, i) ? 1 : 0.32
+        const box = batch.at(x, z)
+        const grass = map.unbuildable[i] ? '#aa905d' : map.pathMask[i] ? '#98a754' : '#779e46'
+        box(0, 0, 0, unit, 0, unit, grass, shade * (0.9 + (i * 13 % 11) / 80))
+        if (map.tree[i]) treeModel(map, i, [], (u, h, v, w, height, d, color, light = 1) =>
+          box(u, h, v, w, height, d, color, shade * light))
+        else if (x === map.keep.col && z === map.keep.row) gate(box, true)
+        else if (!map.unbuildable[i])
+          lines.push(x - .5, .01, z - .5, x + .5, .01, z - .5, x - .5, .01, z - .5, x - .5, .01, z + .5)
+      }
+      if (batch.vertexCount) chunk.mesh = fixed(group, batch.geometry())
+      if (lines.length) {
+        chunk.grid = new T.LineSegments(new T.BufferGeometry().setAttribute('position',
+          new T.Float32BufferAttribute(lines, 3)), gridMaterial)
+        chunk.grid.visible = showGrid
+        group.add(chunk.grid)
+      }
+    }
+    Object.assign(group, { explored, sight, grid: showGrid })
+    renderer.shadowMap.needsUpdate = true
+  }
+
   function sync(g, depths, showGrid, focus, scale, pov) {
-    const worldDepth = sectorMapDepth(g, 1)
+    const worldDepth = isGreatwood(g) ? g.branch : sectorMapDepth(g, 1)
     const reset = catalog !== rules || mode !== g.mode || seed !== g.seed ||
       mapDepthKey !== worldDepth || routeVersion !== g.routeVersion
     if (reset) {
@@ -337,6 +435,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
       routeVersion = g.routeVersion
       catalog = rules
     }
+    if (isGreatwood(g)) return syncPatrol(g, showGrid)
     const visible = new Set(depths)
     for (const [depth, group] of terrainGroups) {
       if (visible.has(depth)) continue
@@ -490,32 +589,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
         lightTrails(surface.trails.geometry, g, mapDepth)
         surface.explored = explored
       }
-      const layout = towers.map(t => `${t.i}/${t.level}/${t.type}/${!!t.building}`).join('/')
-      if (layout !== group.layout) {
-        group.forts.clear()
-        for (const t of towers) {
-          const mesh = fixed(group.forts, fort(t.type, t.level), x(t.i, g.width) - regionX(depth, g.frontier, g), y(t.i, g.width))
-          mesh.position.y = elevationAt(g, t.i)
-          mesh.scale.y = towerScale(t)
-        }
-        group.layout = layout
-        renderer.shadowMap.needsUpdate = true
-      }
-      const ghosts = plannedBuilds(g).filter(o => towerDepth(g, o) === depth)
-      const ghostLayout = ghosts.map(o => `${o.i}/${o.type}/${ghostBlocked(g, o.order) ? 1 : 0}`).join('/')
-      if (ghostLayout !== group.ghostLayout) {
-        group.ghosts.clear()
-        for (const o of ghosts) {
-          const mesh = new T.Mesh(fort(o.type, 0), ghostBlocked(g, o.order) ? ghostRed : ghost)
-          mesh.position.set(
-            x(o.i, g.width) - regionX(depth, g.frontier, g),
-            elevationAt(g, o.i),
-            y(o.i, g.width),
-          )
-          group.ghosts.add(mesh)
-        }
-        group.ghostLayout = ghostLayout
-      }
+      syncBuildings(g, group, depth, towers)
       if (group.portal) group.portal.visible = depth === g.frontier && !g.light?.pins
     }
     trimDetails(details, active, budget, disposeGroup)
@@ -617,7 +691,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
     )
   }
   function depthAtX(g, a) {
-    if (g.mode !== 'journey') return 1
+    if (isGreatwood(g) || g.mode !== 'journey') return 1
     const block = Math.max(0, Math.min(g.width / W - 1, Math.floor((a + 0.5) / W)))
     return g.blocks?.[block] ?? g.frontier - block
   }
@@ -724,7 +798,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
       const entry = rules.loadouts.items[pile.item]
       if (!entry) continue
       const tile = fieldCell(pile.a, pile.b, g.width)
-      if (tile == null || isHidden(g, tile)) continue
+      if (tile == null || !isVisible(g, tile)) continue
       const depth = depthAtX(g, pile.a)
       const group = terrainGroups.get(depth)
       if (!group) continue
@@ -953,7 +1027,18 @@ export function battlefield(canvas, { detailBudget } = {}) {
     lightWorks(g, time)
     drawGroundItems(g, time)
     if (flagBattle(g)) drawRifles([...g.party, ...g.units], g.light, pov)
-    for (const u of [...g.units, ...g.allies]) {
+    const enemies = isGreatwood(g) ? g.units.filter(u => isVisible(g, u.i)) : g.units
+    if (isGreatwood(g)) {
+      drawRifles([...g.party, ...enemies], g.greatwood.rifle, pov)
+      for (const site of g.greatwood.rings) {
+        if (isHidden(g, site.b * g.width + site.a)) continue
+        const color = paint(site.progress === capture ? '#4bfed3' : site.progress === -capture ? '#ff5645' : '#ffd778')
+        circle(site.a, site.b, radius, color)
+        put(pixel, paint('#704b30'), site.a, 0.95, site.b, 0.06, 1.9, 0.06)
+        put(pixel, color, site.a + 0.36, 1.65, site.b, 0.72, 0.42, 0.06)
+      }
+    }
+    for (const u of [...enemies, ...g.allies]) {
       const friendly = g.allies.includes(u)
       if (u.structure) {
         landmark(u, friendly, time)
@@ -1019,17 +1104,18 @@ export function battlefield(canvas, { detailBudget } = {}) {
 
   function render(g, view, time, preview, showGrid, pov) {
     const center = pov ? depthAtX(g, pov.actor.a) : 0
-    const depths = pov ? [center - 1, center, center + 1].filter(d => d > 0 && d <= g.frontier) : visibleDepths(g, view)
+    const depths = isGreatwood(g) ? [] : pov ? [center - 1, center, center + 1].filter(d => d > 0 && d <= g.frontier) : visibleDepths(g, view)
     const focus = pov ? pov.actor.a : view.ground(view.a, view.b)[0]
     sync(g, depths, !!showGrid, focus, pixels * view.z, !!pov)
-    followLight(pov ? pov.actor.a : g.mode === 'journey' || g.camp ? view.ground(view.a, view.b)[0] : 15)
+    if (isGreatwood(g)) followLight(focus, pov ? pov.actor.b : view.ground(view.a, view.b)[1])
+    else followLight(pov ? pov.actor.a : g.mode === 'journey' || g.camp ? view.ground(view.a, view.b)[0] : 15)
     count = 0
     const { w, h } = view
     const scale = Math.min(1, Math.sqrt((software ? 380000 : 2400000) / (w * h)))
     const rw = Math.round(w * scale),
       rh = Math.round(h * scale)
     if (canvas.width !== rw || canvas.height !== rh) renderer.setSize(rw, rh, false)
-    scene.background = paint(pov ? '#ffdfae' : nightMist).color
+    scene.background = paint(pov && !isGreatwood(g) ? '#ffdfae' : nightMist).color
     const camera = perspective(pov, view, time) ?? top
     if (!pov) overhead(top, view)
     for (const depth of depths) if (sectorArea(g, depth) === 'camp')

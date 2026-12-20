@@ -8,7 +8,7 @@ import { localMinimapTransform, worldRegion } from './camera.js'
 import { flagOwner } from './camp-map.js'
 import { pingColor } from './ping.js'
 import { isHidden, isVisible } from './explore.js'
-import { isGreatwood, greatwoodMaskBit } from './greatwood-map.js'
+import { isGreatwood, GREATWOOD_ENTRIES } from './greatwood-map.js'
 import { boardHeight } from './world.js'
 import { ink, gold, cream, mint, diamond, pingFlag } from './map-markers.js'
 
@@ -79,8 +79,11 @@ function drawMinimapMarkers(c, g, t) {
   const ringStart = g.mode === 'journey' ? sectorStart(g, ringDepth) : sectorStart(g)
   const ringEnd = g.mode === 'journey' ? sectorEnd(g, ringDepth) : sectorEnd(g)
   const ringRadius = Math.max(3.5, unit * 0.8)
-  for (const i of [ringStart, ringEnd]) {
-    if (!tileIn(i)) continue
+  const endpoints = isGreatwood(g)
+    ? [...GREATWOOD_ENTRIES.map(e => e.b * g.width + e.a), ringEnd]
+    : [ringStart, ringEnd]
+  for (const i of endpoints) {
+    if (!tileIn(i) || isHidden(g, i)) continue
     const [a, b] = tileCenter(i)
     c.beginPath()
     c.arc(a, b, ringRadius + 1.5, 0, Math.PI * 2)
@@ -88,7 +91,7 @@ function drawMinimapMarkers(c, g, t) {
     c.fill()
     c.beginPath()
     c.arc(a, b, ringRadius, 0, Math.PI * 2)
-    c.fillStyle = i === ringStart ? '#bd53ff' : '#46bbff'
+    c.fillStyle = i === ringEnd ? '#46bbff' : '#bd53ff'
     c.fill()
     c.strokeStyle = '#ffffff'
     c.lineWidth = Math.max(1, ringRadius * 0.16)
@@ -134,14 +137,14 @@ function drawMinimapMarkers(c, g, t) {
   }
   for (const u of g.allies) {
     if (!posIn(u)) continue
-    const i = cell(u.a, u.b, g.width)
+    const i = cell(...position(u, g.width), g.width)
     if (isHidden(g, i)) continue
     const [a, b] = pointOf(u)
     markerBox(c, a, b, unit * 1.5, '#57ffdf')
   }
   for (const u of g.units) {
     if (u.structure || !posIn(u)) continue
-    const i = cell(u.a, u.b, g.width)
+    const i = cell(...position(u, g.width), g.width)
     if (isGreatwood(g) ? !isVisible(g, i) : isHidden(g, i)) continue
     const [a, b] = pointOf(u)
     markerBox(c, a, b, unit * 1.5, enemy(u).color)
@@ -181,7 +184,7 @@ function drawMinimapMarkers(c, g, t) {
     }
   }
   for (const u of g.units) if (enemy(u).heroFinish && posIn(u)) {
-    const i = cell(u.a, u.b, g.width)
+    const i = cell(...position(u, g.width), g.width)
     if (isGreatwood(g) ? !isVisible(g, i) : isHidden(g, i)) continue
     const [a, b] = pointOf(u)
     diamond(c, a, b, ink, Math.max(4, unit * 1.9))

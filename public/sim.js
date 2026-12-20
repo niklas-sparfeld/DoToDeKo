@@ -19,7 +19,7 @@ import { updateExploration, isVisible } from './explore.js'
 import {
   updateGreatwoodVision, captureGreatwood, spawnScheduledGreatwood, moveGreatwoodPatrols,
   greatwoodDeath, tickGreatwoodRespawns, greatwoodWaveReady, withdrawGreatwoodPatrols,
-  allRingsLost, greatwoodRevive, greatwoodSeat,
+  allRingsLost,
 } from './greatwood.js'
 import { updateGroundItems, tickItemCooldowns, DROP_RANGE } from './inventory.js'
 import { beginWave, onward, saveCheckpoint, closeAct1Economy, buildTime } from './state.js'
@@ -687,16 +687,14 @@ export function step(g) {
   for (const t of g.towers) if (t.building) t.building--
   walk(g)
   dispatchBlueprintJobs(g)
-  if (isGreatwood(g)) updateGreatwoodVision(g)
   if (g.light && g.phase === 'play') movePatrols(g, travel)
   if (isGreatwood(g) && g.phase === 'play') moveGreatwoodPatrols(g)
   if (flagBattle(g) || isGreatwood(g)) stepRifles(g)
-  if (isGreatwood(g)) updateGreatwoodVision(g)
   updateExploration(g)
   updateGroundItems(g)
   if (g.phase === 'plan') {
     if (isGreatwood(g)) {
-      tickGreatwoodRespawns(g)
+      if (tickGreatwoodRespawns(g)) updateGreatwoodVision(g)
       return
     }
     for (const h of g.party) if (h.respawn > 0 && !--h.respawn) revive(g, h)
@@ -852,6 +850,7 @@ export function step(g) {
   if (isGreatwood(g)) {
     captureGreatwood(g)
     tickGreatwoodRespawns(g)
+    updateGreatwoodVision(g)
     if (g.hp <= 0 || allRingsLost(g)) {
       g.phase = 'lost'
       if (greatwoodPlay) g.greatwood.worldPlayTicks++

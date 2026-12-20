@@ -196,12 +196,14 @@ export function camera(w, h) {
   view.move = (a, b) => view.focus(...view.ground(a, b))
   view.frontier = 1
   view.margin = 0
-  view.setFrontier = (frontier, margin = 0) => {
-    if (view.frontier === frontier && view.margin === margin) return
+  view.rows = H
+  view.setFrontier = (frontier, margin = 0, rows = H) => {
+    if (view.frontier === frontier && view.margin === margin && view.rows === rows) return
     const fit = view.tacticalFit()
     const ratio = view.z <= fit ? view.z / fit : null
     view.frontier = frontier
     view.margin = margin
+    view.rows = rows
     view.focus(...view.ground(view.a, view.b))
     if (ratio != null)
       view.z = Math.max(view.tacticalFit() * overviewZoomMin, Math.min(5, view.tacticalFit() * ratio))
@@ -222,7 +224,7 @@ export function camera(w, h) {
   }
   const destination = (u, v) => {
     const right = view.frontier * W - 1
-    return view.flat(Math.max(0, Math.min(right, u)), Math.max(-view.margin, Math.min(H - 1 + view.margin, v)))
+    return view.flat(Math.max(0, Math.min(right, u)), Math.max(-view.margin, Math.min(view.rows - 1 + view.margin, v)))
   }
   view.focus = (u, v) => {
     view.cancelGuide()
@@ -256,7 +258,7 @@ export function camera(w, h) {
     const surround = 4.5
     const projected = []
     for (const u of [-0.5 - surround, cols - 0.5 + surround])
-      for (const v of [-0.5 - surround - view.margin, H - 0.5 + surround + view.margin])
+      for (const v of [-0.5 - surround - view.margin, view.rows - 0.5 + surround + view.margin])
         projected.push(view.flat(u, v))
     const minX = Math.min(...projected.map(p => p[0])), maxX = Math.max(...projected.map(p => p[0]))
     const minY = Math.min(...projected.map(p => p[1])), maxY = Math.max(...projected.map(p => p[1]))

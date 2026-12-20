@@ -7,7 +7,7 @@ import { itemIcons, itemIconKey, objectiveIcons, svgWrap, uiIcons } from './icon
 import { objectiveFor } from './objectives.js'
 import { BLUEPRINT, WORKER, builderColor } from './builders.js'
 import { isGreatwood } from './greatwood-map.js'
-import { deathProgressTotal, greatwoodSpawnOptions, setGreatwoodSpawn } from './greatwood.js'
+import { deathProgressTotal, greatwoodSpawnOptions } from './greatwood.js'
 
 const $ = (id) => document.getElementById(id)
 
@@ -132,6 +132,40 @@ function renderObjective(g) {
   card.replaceChildren(icon, body)
 }
 // Deployment and role dialog. Controls stay usable while paused.
+// Both views use the server's ranked sites. Keep buttons stable across
+// snapshots so a pointer-down and pointer-up reach the same element.
+export function renderSpawnSites(parent, id, app, send) {
+  const g = app.g, h = g.hero
+  let box = $(id)
+  if (!isGreatwood(g) || !(h.respawn > 0) || h.player !== app.seat) {
+    if (box) box.hidden = true
+    return
+  }
+  if (!box) {
+    box = document.createElement('div')
+    box.id = id
+    box.className = 'respawn-sites'
+    parent.append(box)
+  }
+  const options = greatwoodSpawnOptions(g, h)
+  box.hidden = false
+  const key = [app.online, ...options.map(o => o.id)].join('|')
+  if (box.dataset.key !== key) {
+    box.dataset.key = key
+    box.replaceChildren()
+    for (const option of options) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'respawn-site'
+      button.textContent = option.label
+      button.setAttribute('aria-pressed', String(option === options[0]))
+      button.disabled = !app.online
+      button.onclick = () => send('spawn', null, { site: option.id })
+      box.append(button)
+    }
+  }
+}
+
 export function createDraft(app, { send, onDeploy }) {
   const draft = $('deploy')
   let draftKey, draftRules
@@ -169,6 +203,7 @@ export function createDraft(app, { send, onDeploy }) {
       track.setAttribute('aria-valuetext', down ? 'Respawn countdown paused' : wait + 's until respawn as ' + stats.name)
       $('respawnFill').style.width = left * 100 + '%'
     }
+    renderSpawnSites(respawn, 'draftRespawnSites', app, send)
     $('zone').textContent = areaName(g) ?? areas[g.area]
     renderObjective(g)
     $('deployPoolCount').textContent = choices.length + ' characters'
@@ -189,10 +224,8 @@ export function createDraft(app, { send, onDeploy }) {
       const saved = g.heroProgress?.[type]
       return [active?.level, active?.inventory, saved?.level, saved?.inventory]
     })
-    const greatwoodOptions = isGreatwood(g) && (wait || down) ? greatwoodSpawnOptions(g, h) : []
     const key = JSON.stringify([
       app.seat, app.online, g.discovered, g.frontier, g.area, g.camp, h.active, h.type, down, !!wait,
-      greatwoodOptions.map(o => o.id + ':' + Math.round(o.distance)) , g.greatwood?.deaths?.[String(h.player)]?.spawn ?? '',
       g.party.map(p => [p.player, p.type]),
       members.map(p => [
         p.seat, p.name, p.online, p.bot, p.waiting, p.role, p.level, p.team, p.kind,
@@ -202,29 +235,6 @@ export function createDraft(app, { send, onDeploy }) {
     ])
     if (draftKey === key) return
     draftKey = key
-    let siteBox = $('draftRespawnSites')
-    if (!siteBox) {
-      siteBox = document.createElement('div')
-      siteBox.id = 'draftRespawnSites'
-      siteBox.className = 'respawn-sites'
-      respawn.append(siteBox)
-    }
-    siteBox.hidden = !greatwoodOptions.length
-    if (greatwoodOptions.length) {
-      siteBox.replaceChildren()
-      for (const option of greatwoodOptions) {
-        const button = document.createElement('button')
-        button.type = 'button'
-        button.className = 'respawn-site'
-        button.textContent = option.label
-        button.disabled = !app.online || down
-        button.onclick = () => {
-          if (setGreatwoodSpawn(g, h.player, option.id)) return
-          send('spawn', null, { site: option.id })
-        }
-        siteBox.append(button)
-      }
-    }
     const list = $('roster')
     list.replaceChildren()
     const me = members.find(p => p.seat === app.seat)

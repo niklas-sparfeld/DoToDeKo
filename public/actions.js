@@ -78,9 +78,11 @@ function deploy(g, player, type) {
   // Giving up a living character (or choosing after an explicit redeploy)
   // starts the respawn wait when the new character is selected.
   const wasDown = h.respawn < 0
-  const wasTimed = isGreatwood(g) && (h.respawn > 0 || (returningDown && seatHistory?.remaining > 0))
-  if (isGreatwood(g) && returningDown) { h.respawn = seatHistory.remaining; h.hp = 0 }
-  if (isGreatwood(g) && returningDown && seatHistory.deathTick != null && seatHistory.deathTick === g.tick) seatHistory.deathTick = g.tick - 1
+  if (returningDown) {
+    const { a, b } = seatHistory
+    const tile = Number.isFinite(a) && Number.isFinite(b) ? worldCell(g, a, b) : null
+    Object.assign(h, station(tile ?? sectorEnd(g), g.width), { hp: 0 })
+  }
   const switching = alive
   const wasRanger = h.type === 'ranger'
   if (switching) {
@@ -109,22 +111,13 @@ function deploy(g, player, type) {
   }
   if (isHeroChoice(type)) meetHeroes(g)
   if (isGreatwood(g)) {
-    const timedDown = wasTimed
-    if (timedDown) {
-      // Choosing another role while down keeps the outstanding timer and seat history.
-    } else if (wasDown || switching) {
-      if (g.phase === 'plan') {
-        h.hp = 0
+    // Changing roles must never clear or restart a running death timer.
+    if (!(h.respawn > 0)) {
+      if ((wasDown || switching) && g.phase === 'play') greatwoodDeath(g, h, { voluntary: true })
+      else {
         h.respawn = 0
         revive(g, h)
-      } else {
-        h.hp = 0
-        greatwoodDeath(g, h, { voluntary: true })
       }
-    } else if (h.respawn > 0) {
-      // Planning preserves outstanding Greatwood death timers.
-    } else {
-      revive(g, h)
     }
     updateGreatwoodVision(g)
     return
@@ -740,7 +733,7 @@ export function act(
     saveCheckpoint(g)
     return
   }
-  if (g.gates && g.depth === 5 && !g.outing && ['west', 'east'].includes(type)) {
+  if (!isGreatwood(g) && g.gates && g.depth === 5 && !g.outing && ['west', 'east'].includes(type)) {
     const gate = g.gates[type]
     if (kind === 'scout') {
       gate.scouted = true
@@ -798,6 +791,8 @@ export function act(
   }
   if (kind === 'deploy') return deploy(g, player, type)
   if (!h) return 'Deploy first'
+  if (isGreatwood(g) && ['spawn', 'respawn', 'chooseSpawn', 'respawnAt', 'spawnAt'].includes(kind))
+    return setGreatwoodSpawn(g, player, site ?? spawn ?? type ?? id)
   if (h.type === 'ranger' && kind !== 'redeploy') {
     if (kind === 'rangerSkill') return rangerSkill(g, h, slot, yaw, pitch)
     if (kind !== 'campInput') return 'Rifleman controls only'
@@ -832,8 +827,6 @@ export function act(
     saveHeroProgress(g, h)
     return
   }
-  if (isGreatwood(g) && ['spawn', 'respawn', 'chooseSpawn', 'respawnAt', 'spawnAt'].includes(kind))
-    return setGreatwoodSpawn(g, player, site ?? spawn ?? type ?? id)
   if (h.respawn) return 'Deploy first'
   if (kind === 'blueprintMove') {
     if (!isBlueprintType(h.type)) return 'Blueprint builder required'

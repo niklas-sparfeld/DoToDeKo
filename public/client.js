@@ -1,4 +1,4 @@
-import { fieldMargin, worldCell, x, y, sectorStart, sectorEnd, regionX, sectorWidth, W, H, START } from './world.js'
+import { boardHeight, fieldMargin, worldCell, x, y, sectorStart, sectorEnd, regionX, sectorWidth, W, START } from './world.js'
 import { isGreatwood } from './greatwood-map.js'
 import { scoutDialog, bells } from './light-ui.js'
 import { createJournal } from './journal.js'
@@ -92,7 +92,7 @@ function focus(i, area = app.g) {
   view.zoom(Math.max(1.7, view.z))
 }
 function fit() {
-  view.focus((app.g.width - 1) / 2, (H - 1) / 2)
+  view.focus((app.g.width - 1) / 2, (boardHeight(app.g) - 1) / 2)
   view.zoom(view.fitScale())
 }
 let cached, blueprintCache, relocateCache, lastFrame, campMinimapAt = 0
@@ -369,10 +369,13 @@ $('pauseGame').onclick = () => {
   net.send('pause', null, { paused: !app.g.paused })
   if ($('menu').open) $('menu').close()
 }
+$('returnPatrol').onclick = () => {
+  $('menu').close()
+  net.send('returnCamp')
+}
 $('startWave').onclick = () => {
   if (!app.g || !app.online) return
-  if (isGreatwood(app.g)) return net.send('returnCamp')
-  if (app.g.gates) {
+  if (app.g.gates && !isGreatwood(app.g)) {
     if (app.g.depth === 5 && !app.g.outing) return scoutDialog(app.g, net.send)
     return net.send('returnCamp')
   }
@@ -391,14 +394,14 @@ function journeyView() {
   c.fillRect(0, 0, strip.width, strip.height)
   c.fillStyle = '#b58d50'
   c.fillRect(0, 23, strip.width, 4)
-  if (g.routeVersion && g.frontier >= 5) {
+  if (!isGreatwood(g) && g.routeVersion && g.frontier >= 5) {
     const camp = (regionX(5, g.frontier, g) + W) * span
     const flash = performance.now() < doorsFlashUntil && Math.floor(performance.now() / 250) % 2
     c.fillStyle = flash ? '#fff1aa' : g.gates ? '#67eed9' : '#887969'
     c.fillRect(camp - 2, 4, 4, 42)
     for (const y of [5, 45]) c.fillRect(camp - 6, y - 4, 12, 8)
   }
-  for (let d = 1; d <= g.frontier; d++) {
+  for (let d = 1; d <= (isGreatwood(g) ? 1 : g.frontier); d++) {
     c.fillStyle = d === g.depth ? '#ffda83' : '#a5b88a'
     c.fillRect((regionX(d, g.frontier, g) + sectorWidth(g, d) / 2) * span - 4, 17, 8, 16)
   }
@@ -652,8 +655,10 @@ function handleSnapshot(snapshot) {
     applyCatalog(data)
   }
   const journey = snapshot.mode === 'journey'
+  if (isGreatwood(snapshot) && $('roads').open) $('roads').close()
+  $('returnPatrol').hidden = !isGreatwood(snapshot)
   $('replayEnding').hidden = !snapshot.gates || isGreatwood(snapshot)
-  view.setFrontier(snapshot.width / W, fieldMargin(snapshot))
+  view.setFrontier(snapshot.width / W, fieldMargin(snapshot), boardHeight(snapshot))
   const mine = snapshot.party.find(p => p.player === app.seat)
   if (mine?.skipped && mine.skipped !== app.g?.hero.skipped) toast('Order skipped · ' + mine.reason)
   snapshot.hero = mine ?? { active: false, respawn: 0, type: 0 }
@@ -687,7 +692,7 @@ function handleSnapshot(snapshot) {
         app.enemyId = null
       }
       hud.update()
-      if (journey) playJourneyIntro(snapshot.mode)
+      if (journey && !snapshot.gates) playJourneyIntro(snapshot.mode)
       return
     }
   }
@@ -721,7 +726,7 @@ function handleSnapshot(snapshot) {
   if (snapshot.phase === 'lost') {
     draft.close()
   }
-  if (!previous) {
+  if (!previous || previous.branch !== snapshot.branch) {
     if (isGreatwood(snapshot)) focus(sectorEnd(snapshot), snapshot)
     else focus(sectorStart(snapshot, snapshot.depth) + (snapshot.gates && snapshot.depth === 5 ? 31 : 20), snapshot)
   }
@@ -838,7 +843,7 @@ room = createRoom(app, {
   onLeave: openRuns,
   beforeStart: (start, snapshot) => {
     const go = () => { if (!app.g) start() }
-    if (!playJourneyIntro(snapshot?.mode, go)) go()
+    if (snapshot?.gates || !playJourneyIntro(snapshot?.mode, go)) go()
   },
 })
 const journal = createJournal(app, view, net.send, toast)

@@ -228,7 +228,7 @@ function spawnGreatwoodUnit(g, spawn) {
     unit.task = 'bearer'
     unit.ring = ring?.id ?? spawn.ring
     unit.goal = ring?.name ?? spawn.ring
-    unit.team = 0 // teal/red is assigned by the Rifleman system; capture uses task + ring
+    Object.assign(unit, station(i, width), { team: 1, z: 0, yaw: Math.PI / 2 })
     unit.arrivalAt = spawn.arrivalAt ?? g.tick
     unit.strikeRing = ring?.id ?? spawn.ring
   }
@@ -391,7 +391,6 @@ export function greatwoodSpawnOptions(g, h, { includeHidden = false } = {}) {
   const deathTile = Number.isFinite(entry.a) && Number.isFinite(entry.b)
     ? worldCell(g, entry.a, entry.b) : null
   const goal = deathTile ?? greatwoodKeepTile(g)
-  const next = routeFor(g, g.towers, goal, true, { ignoreFog: true })
   const sites = [{
     id: 'keep', label: 'Keep', ring: null, tiles: keepSpawnTiles(g),
   }]
@@ -404,6 +403,7 @@ export function greatwoodSpawnOptions(g, h, { includeHidden = false } = {}) {
       sites.push({ id: ring.id, label: ring.name, ring, tiles: ringSpawnTiles(g, ring) })
     }
   }
+  const next = walkRoute(g, goal, g.towers, true)
   const scored = sites.map(site => {
     let distance = Infinity
     for (const tile of site.tiles) {
@@ -516,8 +516,7 @@ export function tickGreatwoodRespawns(g) {
   for (const h of order) {
     if (!(h.respawn > 0)) continue
     const entry = greatwoodSeat(g, h.player)
-    if (entry.deathTick === g.tick && entry.remaining === h.respawn) continue
-    if (entry.deathTick === g.tick) continue
+    if (g.phase === 'play' && entry.deathTick === g.tick) continue
     entry.remaining = Math.min(entry.remaining ?? h.respawn, h.respawn)
     if (entry.remaining > 0) entry.remaining--
     h.respawn = entry.remaining
@@ -526,6 +525,7 @@ export function tickGreatwoodRespawns(g) {
       greatwoodRevive(g, h, reserved, { forcedSite: entry.spawn })
     }
   }
+  return reserved.size > 0
 }
 
 export function deathProgressTotal(g, h) {

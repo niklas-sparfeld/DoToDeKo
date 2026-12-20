@@ -678,3 +678,4 @@
 }
 .respawn-site:hover, .respawn-site:focus-visible { border-color: #ffda83; color: #fff6d6; }
 .respawn-site:disabled { opacity: 0.5; cursor: default; }
+.respawn-site[aria-pressed="true"] { border-color: #69ffe0; background: #224b43; }

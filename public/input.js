@@ -1951,7 +1951,7 @@ export function createInput(app, api) {
     }
     send('ping', null, {
       a: Math.max(0, Math.min(g.width - 1, point[0])),
-      b: Math.max(-view.margin, Math.min(H - 1 + view.margin, point[1])),
+      b: Math.max(-view.margin, Math.min(boardHeight(g) - 1 + view.margin, point[1])),
       ...(kind === 'caution' ? { pingKind: 'caution' } : {}),
     })
     return true

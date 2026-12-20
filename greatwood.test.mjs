@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, step, snapshotState, restoreState, act as rawAct } from './public/game.js'
-import { freshGreatwood, leaveGreatwood, enterGreatwood, checkpoints } from './public/state.js'
+import { camera } from './public/camera.js'
+import { retreat, freshGreatwood, leaveGreatwood, enterGreatwood, checkpoints } from './public/state.js'
 import { rules, waves, currentWave, waveSize } from './public/config.js'
 import { objectiveFor } from './public/objectives.js'
 import {
@@ -619,7 +620,9 @@ test('Greatwood retry restores the wave-start battlefield, discovery and death h
   g.party = g.party.filter(p => p.player !== 2)
   g.difficulty = 'normal'
   assert.equal(act(g, { kind: 'deploy', type: -1 }, 2), undefined)
-  assert.equal(g.party.find(p => p.player === 2).respawn, 45)
+  const rejoined = g.party.find(p => p.player === 2)
+  assert.equal(rejoined.respawn, 45)
+  assert.equal(rejoined.i, worldCell(g, seat.a, seat.b))
 })
 
 test('Greatwood flat terrain and collision work across every board seam', () => {
@@ -665,4 +668,57 @@ test('Greatwood objectives show global ownership without coordinates and defeat 
   g.greatwood.rings[0].progress = -60
   assert.equal(objectiveFor(g).marks[0].state, 'red')
   g.phase = 'lost'
+})
+
+test('Greatwood Rifleman can select a spawn, survive idle retreat and resume a saved countdown', () => {
+  const g = freshGreatwood(51)
+  assert.equal(act(g, { kind: 'deploy', type: 'ranger' }), undefined)
+  const h = g.party[0], ring = g.greatwood.rings[2]
+  ring.progress = 60
+  const tile = ring.b * g.width + ring.a
+  g.greatwood.explored = setGreatwoodMaskBits(g.greatwood.explored, [tile])
+  assert.equal(act(g, { kind: 'start' }), undefined)
+  step(g)
+  greatwoodDeath(g, h)
+  assert.equal(act(g, { kind: 'spawn', site: ring.id }), undefined)
+  assert.equal(act(g, { kind: 'spawn', site: 'north' }), 'Choose an eligible site')
+  assert.equal(act(g, { kind: 'redeploy' }), 'Deploy first')
+  step(g)
+  assert.equal(h.respawn, 100)
+  step(g)
+  assert.equal(retreat(g, 1), false)
+  assert.equal(h.respawn, 99)
+  const restored = {}
+  assert.ok(restoreState(restored, JSON.parse(JSON.stringify(snapshotState(g)))))
+  const rifle = restored.party[0]
+  assert.equal(greatwoodSeat(restored, 1).spawn, ring.id)
+  for (let n = 0; n < 98; n++) step(restored)
+  assert.equal(rifle.respawn, 1)
+  step(restored)
+  assert.equal(rifle.respawn, 0)
+  assert.ok(rifle.hp > 0 && rifle.grounded)
+  assert.ok(Math.hypot(rifle.a - ring.a, rifle.b - ring.b) <= 5)
+  assert.ok(isVisible(restored, rifle.i))
+  assert.equal(greatwoodSeat(restored, 1).deaths, 1)
+})
+
+test('Greatwood scouting reaches southern fog and the camera follows the full board', () => {
+  const g = freshGreatwood(51)
+  assert.equal(act(g, { kind: 'deploy', type: 0 }), undefined)
+  const { a, b } = g.greatwood.rings[2], i = worldCell(g, a, b)
+  assert.ok(isHidden(g, i))
+  assert.equal(act(g, { kind: 'move', i, a, b }), undefined)
+  for (let n = 0; n < 450 && g.party[0].destination; n++) step(g)
+  assert.equal(g.party[0].i, i)
+  assert.ok(isVisible(g, i))
+  for (const width of [420, 1300]) {
+    const view = camera(width, 840)
+    view.setFrontier(g.width / W, 0, boardHeight(g))
+    for (const row of [0, 31, 50, 62]) {
+      view.focus(a, row)
+      assert.ok(Math.abs(view.ground(view.a, view.b)[1] - row) < 1e-6)
+    }
+    view.setFrontier(5)
+    assert.ok(Math.abs(view.ground(view.a, view.b)[1] - (H - 1)) < 1e-6)
+  }
 })

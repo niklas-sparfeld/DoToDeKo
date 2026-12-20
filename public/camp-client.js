@@ -1,7 +1,8 @@
 import { capture, radius, flags, flagOwner, contested, controlledFlags, eyeOf, ticketStart } from './camp-map.js'
 import { drawCampMinimap } from './camp-minimap.js'
 import { pingColor } from './ping.js'
-import { H, WOODS, worldCell } from './world.js'
+import { boardHeight, fieldMargin, worldCell } from './world.js'
+import { isHidden, isVisible } from './explore.js'
 import { isGreatwood } from './greatwood-map.js'
 import { raycast } from './voxel-world.js'
 import { RIFLE, rifleSpread } from './rifle.js'
@@ -227,7 +228,8 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     // rounded ping stays on the playable side of the boundary.
     const d = Math.max(0, Math.min(1, hit) * 48 - 0.01)
     const a = Math.max(0, Math.min(g.width - 1, me.a + da * d))
-    const b = Math.max(-WOODS, Math.min(H - 1 + WOODS, me.b + db * d))
+    const margin = fieldMargin(g)
+    const b = Math.max(-margin, Math.min(boardHeight(g) - 1 + margin, me.b + db * d))
     return worldCell(g, a, b) == null ? [me.a, me.b] : [a, b]
   }
   function placePing() {
@@ -383,14 +385,15 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     for (const [i, flag] of targets.entries()) {
       const { status, bar, label } = markers[i]
       const owner = flagOwner(flag)
+      const hidden = isGreatwood(app.g) && !isVisible(app.g, worldCell(app.g, flag.a, flag.b))
       const drain = camp && !over && owner !== null && !contested(flag)
-      status.textContent = flag.inside && contested(flag) ? 'Contested'
+      status.textContent = hidden ? (owner === null ? 'Neutral' : names[owner]) : flag.inside && contested(flag) ? 'Contested'
         : owner !== null ? names[owner] + (drain ? ' −1/s' : '')
           : (flag.progress ? 'Capturing' : 'Neutral')
       if (!playing()) label.textContent = flag.id ?? flag.name
       label.style.color = ['#51f8d6', '#ff8475'][owner] ?? '#ffedb5'
       bar.style.background = flag.progress > 0 ? '#51f8d6' : '#ff8475'
-      bar.style.width = Math.abs(flag.progress) / capture * 100 + '%'
+      bar.style.width = (hidden && owner === null ? 0 : Math.abs(flag.progress)) / capture * 100 + '%'
     }
     $('campCard').hidden = !over
     $('reticle').hidden = !playing()
@@ -459,6 +462,10 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
       const axis = (a, b) => Number(keys.has(a)) - Number(keys.has(b))
       look(axis('ArrowRight', 'ArrowLeft') * dt * 0.75, axis('ArrowDown', 'ArrowUp') * dt * 0.5)
       for (const [i, flag] of sites().entries()) {
+        if (isGreatwood(app.g) && isHidden(app.g, worldCell(app.g, flag.a, flag.b))) {
+          markers[i].label.textContent = flag.name
+          continue
+        }
         const dist = Math.hypot(me.a - flag.a, me.b - flag.b)
         const angle = Math.atan2(flag.a - me.a, me.b - flag.b) - yaw
         const arrow = '↑↗→↘↓↙←↖'[(Math.round(angle * 4 / Math.PI) + 32) % 8]

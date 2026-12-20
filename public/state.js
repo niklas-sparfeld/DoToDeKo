@@ -1277,7 +1277,7 @@ export const location = g => g
 export function retreat(g, player) {
   if (g.camp) return retreatRanger(g, player)
   const h = g.party.find(p => p.player === player)
-  if (!h) return false
+  if (!h || (isGreatwood(g) && h.respawn > 0)) return false
   cancelTowerMove(g, player)
   retreatHero(g, h)
   return true
