@@ -56,6 +56,12 @@ function exchange(run, from, to) {
     if (t.owner === from) t.owner = to
     else if (t.owner === to) t.owner = from
   }
+  for (const job of run.game.blueprintJobs ?? []) {
+    if (job?.player === from) job.player = to
+    else if (job?.player === to) job.player = from
+  }
+  if (run.game.towerMove?.player === from) run.game.towerMove.player = to
+  else if (run.game.towerMove?.player === to) run.game.towerMove.player = from
   cancelSwaps(run, from)
   cancelSwaps(run, to)
   if (run.bots.has(to)) run.bots.set(to, null)

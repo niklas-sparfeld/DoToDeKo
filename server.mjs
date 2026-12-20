@@ -17,6 +17,7 @@ import {
 } from './public/state.js'
 import { worldNumber, killStatsFor } from './public/stats.js'
 import { isAct1, act1Battlefield, act1TeamUsage } from './public/act1.js'
+import { usesBuildingShares, buildingSlotUsage } from './public/building-slots.js'
 import { builderColor, builderName, isBuilderType } from './public/builders.js'
 const envDelay = (name, fallback) => {
   const value = Number(process.env[name])
@@ -252,6 +253,14 @@ function rosterFor(run) {
   const act1 = isAct1(game)
   const usage = act1 && act1Battlefield(game) ? act1TeamUsage(game) : null
   const teamSlots = usage ? { used: usage.used, cap: usage.cap, queued: usage.queued } : null
+  const shareUsage = usesBuildingShares(game) ? buildingSlotUsage(game) : null
+  const shares = shareUsage?.scope.active ? shareUsage : null
+  const shareTeam = shares ? {
+    used: shares.team.used, cap: shares.team.cap,
+    built: shares.team.built, reserved: shares.team.reserved,
+    queued: shares.team.reserved,
+    free: shares.team.free, excess: shares.team.excess,
+  } : null
   const party = new Map()
   for (const h of game.party ?? [])
     if (Number.isInteger(h.player) && h.player > 0) party.set(h.player, h)
@@ -280,9 +289,13 @@ function rosterFor(run) {
       ...seatInfo(h),
       dead: !!h && (h.respawn !== 0 || !(h.hp > 0)),
       respawn: h && h.respawn > 0 ? Math.ceil(h.respawn / 20) : 0,
-      slots: act1
-        ? teamSlots
-        : (h && !game.camp ? { used: builtBuilds(game, seat), cap: buildingCap(game, seat) } : null),
+      slots: shares
+        ? (h && shares.bySeat.has(seat) ? {
+            ...shares.bySeat.get(seat), queued: shares.bySeat.get(seat).reserved, team: shareTeam,
+          } : null)
+        : act1
+          ? teamSlots
+          : (h && !game.camp ? { used: builtBuilds(game, seat), cap: buildingCap(game, seat) } : null),
       inventory: warden && Array.isArray(h.inventory)
         ? h.inventory.map(id => Number.isInteger(id) && id > 0 ? id : null)
         : null,

@@ -69,9 +69,32 @@ export function rosterKey(roster, seat, online, world) {
 }
 export function slotSummary(slots) {
   if (!slots || !Number.isInteger(slots.used) || !Number.isInteger(slots.cap)) return null
+  if (slots.team && Number.isInteger(slots.team.used) && Number.isInteger(slots.team.cap))
+    return slots.used + '/' + slots.cap + ' · Team ' + slots.team.used + '/' + slots.team.cap
   if (Number.isInteger(slots.queued))
     return slots.used + '/' + slots.cap + (slots.queued > 0 ? ' · ' + slots.queued + ' queued' : '')
   return slots.used + ' / ' + slots.cap
+}
+function slotTitle(slots, deployed, team) {
+  if (!slots) return deployed ? 'No tower slots in this area' : 'No tower slots while watching'
+  const excess = (value, share) => value > share ? ' · ' + (value - share) + ' over' : ''
+  if (slots.team && Number.isInteger(slots.team.used)) {
+    const row = slots
+    const t = slots.team
+    return 'Personal share ' + row.used + '/' + row.cap +
+      ' (' + row.built + ' built, ' + row.reserved + ' reserved, ' + row.free + ' remaining' +
+      excess(row.used, row.cap) + ')' +
+      ' · World total ' + t.used + '/' + t.cap +
+      ' (' + t.built + ' built, ' + t.reserved + ' reserved, ' + t.free + ' remaining' +
+      excess(t.used, t.cap) + ')'
+  }
+  if (team) {
+    const queued = Number.isInteger(slots.queued) ? slots.queued : 0
+    const free = Math.max(0, slots.cap - slots.used - queued)
+    return slots.used + ' built of ' + slots.cap + ' shared team tower slots' +
+      (queued ? ' · ' + queued + ' queued' : '') + ' · ' + free + ' available'
+  }
+  return slots.used + ' built of ' + slots.cap + ' personal tower slots'
 }
 export function inventoryEntries(inventory) {
   if (!Array.isArray(inventory)) return null
@@ -215,14 +238,9 @@ export function renderPlayerDashboard(list, roster, { seat } = {}) {
     grid.className = 'player-dashboard'
     const slots = slotSummary(member.slots)
     const team = Number.isInteger(member.slots?.queued)
-    const queued = Number.isInteger(member.slots?.queued) ? member.slots.queued : 0
-    const free = Math.max(0, (member.slots?.cap ?? 0) - (member.slots?.used ?? 0) - queued)
-    grid.append(dashCell(team ? 'Team towers' : 'Tower slots', slots ?? '—',
-      slots ? team
-        ? member.slots.used + ' built of ' + member.slots.cap + ' shared team tower slots' +
-          (queued ? ' · ' + queued + ' queued' : '') + ' · ' + free + ' available'
-        : member.slots.used + ' built of ' + member.slots.cap + ' personal tower slots'
-        : member.deployed ? 'No tower slots in this area' : 'No tower slots while watching'))
+    const personal = !!member.slots?.team
+    grid.append(dashCell(team ? 'Team towers' : personal ? 'Your / team towers' : 'Tower slots', slots ?? '—',
+      slotTitle(member.slots, member.deployed, team)))
     grid.append(dashItems(member))
     const stats = member.stats
     grid.append(

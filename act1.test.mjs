@@ -3,7 +3,10 @@ import assert from 'node:assert/strict'
 import { validate } from './catalog.mjs'
 import { configure, rules, waveSize, waves, heroStats } from './public/config.js'
 import { fresh, act, step, preview, snapshotState, restoreState, START, W, x, y } from './public/game.js'
-import { onward, buildingCap, partyBuildingCap, builtBuilds, checkpoints } from './public/state.js'
+import { onward, buildingCap, partyBuildingCap, builtBuilds, checkpoints, depart } from './public/state.js'
+import { buildingSlotUsage, hasBuildingSlot, buildingSlotError } from './public/building-slots.js'
+import { planPreview } from './public/actions.js'
+import { partyAction } from './companions.mjs'
 import { act1TeamUsage, act1OldTower, act1Battlefield } from './public/act1.js'
 import { buildableAt, cell } from './public/world.js'
 import { playerRoute } from './public/pathing.js'
@@ -63,6 +66,9 @@ test('Act I tables validate and fresh Journeys start with the local flag and bud
   assert.equal(g.routeVersion, 1)
   assert.equal(g.gold, nextGold(1))
   assert.equal(partyBuildingCap(g), nextSlots(1))
+  assert.equal(g.buildingShares, 1)
+  assert.equal(buildingCap(g, 1), 0, 'no deployed seats accept no builds')
+  assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
   assert.equal(buildingCap(g, 1), nextSlots(1))
   assert.equal(act(g, { kind: 'deploy', type: 0 }, undefined, 2), 'Meet the Wardens first')
 })
@@ -253,6 +259,7 @@ test('shared team slots count officers, reservations, waiting builds and free on
   configure(c)
   try {
     const g = fresh('journey', 1, 7)
+    delete g.buildingShares // Old unrestricted team pool fixture
     for (const player of [1, 2]) assert.equal(play(g, { kind: 'deploy', type: -1 }, player), undefined)
     discover(g)
     const site = buildableNear(g)
@@ -308,6 +315,7 @@ test('shared team slots count officers, reservations, waiting builds and free on
     // Role changes never repartition the shared pool.
     configure(original)
     const role = reach(4, 7)
+    delete role.buildingShares // Old unrestricted team pool fixture
     assert.equal(play(role, { kind: 'deploy', type: -1 }, 1), undefined)
     const rb = role.party.find(p => p.player === 1)
     const pad = tile(role, 4, START + 13 - 2 * W)
@@ -329,6 +337,7 @@ test('legacy Journey personal slots and cumulative gold rules remain unchanged',
   const g = fresh('journey', 1, 7)
   delete g.act1Economy
   g.act1Economy = undefined
+  delete g.buildingShares
   g.gold = rules.wave.gold
   const legacy = { ...g }
   delete legacy.act1Economy
@@ -411,6 +420,7 @@ test('Act I bots keep old garrisons and roster summaries show shared team usage'
 test('both Sunken Road and Ferry Bell pads work for one builder and shared slots', () => {
   for (const depth of [4, 8]) {
     const g = reach(depth, 7)
+    delete g.buildingShares // Old unrestricted team pool fixture
     g.gold = 120
     for (const [seat, type] of [[1, -1], [2, 0], [3, 1]])
       assert.equal(play(g, { kind: 'deploy', type }, seat), undefined)
@@ -527,4 +537,256 @@ test('gates close the treasury before the checkpoint and camp opens Rime Cut onc
   assert.equal(camp.frontier, 6)
   assert.equal(camp.gold, nextGold(6))
   assert.equal(camp.area, 'ravine')
+})
+
+
+function freeBuildSite(g, occupied = new Set()) {
+  for (let i = 0; i < g.width * 21; i++) {
+    if (!buildableAt(g, i) || occupied.has(i)) continue
+    if (g.towers.some(t => t.i === i)) continue
+    if (g.party.some(h => h.orders?.some(o => o.kind === 'build' && o.i === i))) continue
+    if ((g.blueprintJobs ?? []).some(j => j && j.i === i)) continue
+    return i
+  }
+  throw new Error('No free build site')
+}
+
+function queueBuildings(g, player, count) {
+  const h = g.party.find(p => p.player === player)
+  const occupied = new Set()
+  let accepted = 0
+  for (let i = 0; i < g.width * 21 && accepted < count; i++) {
+    if (!buildableAt(g, i) || occupied.has(i)) continue
+    if (g.towers.some(t => t.i === i)) continue
+    if (g.party.some(p => p.orders?.some(o => o.kind === 'build' && o.i === i))) continue
+    if (typeof planPreview(g, i, 0, h) === 'string') continue
+    const error = play(g, { kind: 'build', i, type: 0, queue: true }, player)
+    if (error) continue
+    occupied.add(i)
+    accepted++
+  }
+  return accepted
+}
+
+test('new Journeys split each world limit by deployed seat, including heroes and zero shares', () => {
+  const original = rules
+  const c = structuredClone(original)
+  c.wave.act1Slots = [2, ...Array(9).fill(0)]
+  validate(c)
+  configure(c)
+  try {
+    const g = fresh('journey', 1, 7)
+    for (const seat of [1, 2, 3]) assert.equal(play(g, { kind: 'deploy', type: -1 }, seat), undefined)
+    assert.deepEqual([1, 2, 3].map(seat => buildingCap(g, seat)), [1, 1, 0])
+    const usage = buildingSlotUsage(g)
+    assert.deepEqual(usage.rows.map(row => [row.seat, row.cap, row.used, row.free]), [
+      [1, 1, 0, 1], [2, 1, 0, 1], [3, 0, 0, 0],
+    ])
+    assert.equal(usage.team.cap, 2)
+    discover(g)
+    g.gold = 100
+    assert.equal(play(g, { kind: 'build', i: freeBuildSite(g), queue: true }, 3), 'Building limit reached')
+    assert.equal(hasBuildingSlot(g, 3), false)
+    assert.equal(buildingSlotError(g, 3), 'Building limit reached')
+    assert.equal(play(g, { kind: 'build', i: freeBuildSite(g), queue: true }, 1), undefined)
+    assert.equal(play(g, { kind: 'build', i: freeBuildSite(g), queue: true }, 2), undefined)
+  } finally {
+    configure(original)
+  }
+  // A zero total is a real budget: no seat can place anything.
+  const z = structuredClone(original)
+  z.wave.act1Slots = [0, ...Array(9).fill(0)]
+  validate(z)
+  configure(z)
+  try {
+    const g = fresh('journey', 1, 7)
+    assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
+    discover(g)
+    assert.equal(buildingCap(g, 1), 0)
+    assert.equal(buildingSlotUsage(g).rows[0].cap, 0)
+    assert.equal(play(g, { kind: 'build', i: freeBuildSite(g), queue: true }), 'Building limit reached')
+  } finally {
+    configure(original)
+  }
+})
+
+test('7/7 blocks an eighth order at 7/20 while seat 2 builds and seat 3 stops at six', () => {
+  const g = fresh('journey', 1, 7)
+  for (const seat of [1, 2, 3]) assert.equal(play(g, { kind: 'deploy', type: -1 }, seat), undefined)
+  discover(g)
+  g.gold = 1000
+  assert.deepEqual([1, 2, 3].map(seat => buildingCap(g, seat)), [7, 7, 6])
+  assert.equal(queueBuildings(g, 1, 7), 7)
+  let usage = buildingSlotUsage(g)
+  assert.deepEqual(usage.rows.map(row => [row.seat, row.built, row.reserved, row.used, row.cap]), [
+    [1, 0, 7, 7, 7], [2, 0, 0, 0, 7], [3, 0, 0, 0, 6],
+  ])
+  assert.deepEqual([usage.team.built, usage.team.reserved, usage.team.used, usage.team.cap], [0, 7, 7, 20])
+  assert.equal(play(g, { kind: 'build', i: freeBuildSite(g), queue: true }, 1), 'Building limit reached')
+  assert.equal(play(g, { kind: 'build', i: freeBuildSite(g), queue: true }, 2), undefined)
+  assert.equal(buildingSlotUsage(g).team.used, 8)
+  assert.equal(queueBuildings(g, 3, 6), 6)
+  assert.equal(play(g, { kind: 'build', i: freeBuildSite(g), queue: true }, 3), 'Building limit reached')
+  usage = buildingSlotUsage(g)
+  assert.deepEqual(usage.rows.map(row => [row.seat, row.used, row.cap]), [[1, 7, 7], [2, 1, 7], [3, 6, 6]])
+  assert.equal(usage.team.used, 14)
+
+  // Completion replaces each reservation once without changing either count.
+  for (let n = 0; n < 1000 && g.towers.length < 14; n++) step(g)
+  assert.equal(g.towers.length, 14)
+  usage = buildingSlotUsage(g)
+  assert.deepEqual(usage.rows.map(row => [row.seat, row.built, row.reserved, row.used]), [
+    [1, 7, 0, 7], [2, 1, 0, 1], [3, 6, 0, 6],
+  ])
+  assert.equal(usage.team.used, 14)
+  assert.equal(play(g, { kind: 'build', i: freeBuildSite(g), queue: true }, 1), 'Building limit reached')
+
+  // Selling frees the seat and team slot; cancellation releases a reservation.
+  const sold = g.towers.find(t => t.owner === 1)
+  g.phase = 'plan'
+  assert.equal(play(g, { kind: 'sell', i: sold.i }, 1), undefined)
+  assert.deepEqual([buildingSlotUsage(g).rows[0].used, buildingSlotUsage(g).team.used], [6, 13])
+  const site = freeBuildSite(g)
+  assert.equal(play(g, { kind: 'build', i: site, queue: true }, 1), undefined)
+  assert.deepEqual([buildingSlotUsage(g).rows[0].reserved, buildingSlotUsage(g).team.reserved], [1, 1])
+  assert.equal(play(g, { kind: 'stop' }, 1), undefined)
+  assert.deepEqual([buildingSlotUsage(g).rows[0].used, buildingSlotUsage(g).team.used], [6, 13])
+})
+
+test('two simultaneous orders race for one eligible slot and takeover moves seat ownership', () => {
+  const original = rules
+  const c = structuredClone(original)
+  c.wave.act1Slots = [3, ...Array(9).fill(0)]
+  validate(c)
+  configure(c)
+  try {
+    const g = fresh('journey', 1, 7)
+    for (const seat of [1, 2]) assert.equal(play(g, { kind: 'deploy', type: -1 }, seat), undefined)
+    discover(g)
+    g.gold = 100
+    assert.deepEqual([1, 2].map(seat => buildingCap(g, seat)), [2, 1])
+    assert.equal(play(g, { kind: 'build', i: freeBuildSite(g), queue: true }, 1), undefined)
+    assert.equal(buildingSlotUsage(g).rows[0].free, 1)
+    // Seat 1 has exactly one personal slot left; only one racing order may claim it.
+    const first = play(g, { kind: 'build', i: freeBuildSite(g), queue: true }, 1)
+    const second = play(g, { kind: 'build', i: freeBuildSite(g), queue: true }, 1)
+    assert.equal([first, second].filter(error => error === undefined).length, 1)
+    assert.equal([first, second].filter(error => error === 'Building limit reached').length, 1)
+    assert.deepEqual([buildingSlotUsage(g).rows[0].used, buildingSlotUsage(g).team.used], [2, 2])
+    // Seat 2 still has its own share and can claim the last world slot.
+    assert.equal(play(g, { kind: 'build', i: freeBuildSite(g), queue: true }, 2), undefined)
+    assert.equal(buildingSlotUsage(g).team.free, 0)
+    assert.equal(play(g, { kind: 'build', i: freeBuildSite(g), queue: true }, 2), 'Building limit reached')
+    // Takeover exchanges seats and queued work; the receiving seat owns the share.
+    const before = buildingSlotUsage(g).rows.map(row => [row.seat, row.used, row.cap])
+    const run = { game: g, bots: new Map([[2, null]]), sessions: new Set(), serial: 2, swaps: new Map(), names: new Map() }
+    assert.equal(partyAction(run, 1, { kind: 'swapRole', target: 2, type: -1 }), undefined)
+    const after = buildingSlotUsage(g).rows.map(row => [row.seat, row.used, row.cap])
+    assert.deepEqual(after, [
+      [1, before[1][1], 2], [2, before[0][1], 1],
+    ])
+    assert.equal(g.party.find(p => p.player === 1).type, -1)
+    assert.equal(g.party.find(p => p.player === 2).type, -1)
+  } finally {
+    configure(original)
+  }
+})
+
+test('joining players can create excess over a share while departed towers still count for the team', () => {
+  const g = fresh('journey', 1, 7)
+  for (const seat of [1, 2]) assert.equal(play(g, { kind: 'deploy', type: -1 }, seat), undefined)
+  discover(g)
+  g.gold = 1000
+  assert.equal(queueBuildings(g, 1, 8), 8)
+  for (let n = 0; n < 500 && g.towers.length < 8; n++) step(g)
+  assert.equal(g.towers.length, 8)
+  assert.equal(buildingSlotUsage(g).rows[0].used, 8)
+  // Seat 3 joins, splitting the world into 7, 7 and 6. Existing towers stay.
+  assert.equal(play(g, { kind: 'deploy', type: -1 }, 3), undefined)
+  let usage = buildingSlotUsage(g)
+  assert.deepEqual(usage.rows.map(row => [row.seat, row.used, row.cap, row.excess]), [
+    [1, 8, 7, 1], [2, 0, 7, 0], [3, 0, 6, 0],
+  ])
+  assert.equal(usage.team.used, 8)
+  assert.equal(play(g, { kind: 'build', i: freeBuildSite(g), queue: true }, 1), 'Building limit reached')
+  // A seat that leaves keeps its towers counted against the world total.
+  g.gold = 1000
+  assert.equal(queueBuildings(g, 3, 1), 1)
+  for (let n = 0; n < 200 && !g.towers.some(t => t.owner === 3); n++) step(g)
+  assert.equal(g.towers.filter(t => t.owner === 3).length, 1)
+  depart(g, 3)
+  usage = buildingSlotUsage(g)
+  assert.deepEqual(usage.rows.map(row => [row.seat, row.used, row.cap]), [[1, 8, 10], [2, 0, 10]])
+  assert.equal(usage.team.used, 9, 'departed owner tower remains in the team total')
+  assert.equal(usage.team.cap, 20)
+  assert.equal(buildingSlotUsage(g).rows.some(row => row.seat === 3), false)
+})
+
+test('new slot rules survive save/reload, reject bad flags and reset on a fresh world', () => {
+  const g = fresh('journey', 1, 7)
+  for (const seat of [1, 2, 3]) assert.equal(play(g, { kind: 'deploy', type: -1 }, seat), undefined)
+  discover(g)
+  g.gold = 1000
+  assert.equal(queueBuildings(g, 1, 2), 2)
+  assert.equal(play(g, { kind: 'build', i: freeBuildSite(g), queue: true }, 2), undefined)
+  const snapshot = JSON.parse(JSON.stringify(snapshotState(g)))
+  const restored = fresh('journey', 1, 99)
+  assert.equal(restoreState(restored, snapshot), true)
+  assert.equal(restored.buildingShares, 1)
+  assert.deepEqual([1, 2, 3].map(seat => buildingCap(restored, seat)), [7, 7, 6])
+  const before = buildingSlotUsage(g), after = buildingSlotUsage(restored)
+  assert.deepEqual(after.rows.map(r => [r.seat, r.cap, r.built, r.reserved, r.used]),
+    before.rows.map(r => [r.seat, r.cap, r.built, r.reserved, r.used]))
+  assert.deepEqual([after.team.built, after.team.reserved, after.team.used], [
+    before.team.built, before.team.reserved, before.team.used,
+  ])
+  for (const mutate of [
+    b => { b.game.buildingShares = 2; b.checkpoint.buildingShares = 2 },
+    b => { b.checkpoint.buildingShares = 2 },
+    b => { delete b.game.buildingShares },
+    b => { b.game.buildingShares = 1; b.checkpoint.buildingShares = 1; b.game.act1Economy = undefined },
+  ]) {
+    const bad = JSON.parse(JSON.stringify(snapshot))
+    mutate(bad)
+    assert.equal(restoreState(fresh('journey', 1, 7), bad), false)
+  }
+  // A fresh frontier clears orders and earlier garrisons from the count.
+  onward(g)
+  const next = buildingSlotUsage(g)
+  assert.deepEqual([next.team.built, next.team.reserved, next.team.used], [0, 0, 0])
+  assert.deepEqual(next.rows.map(r => [r.seat, r.cap]), [[1, 7], [2, 7], [3, 6]])
+})
+
+test('destruction in a new Journey releases the owner and team slot', () => {
+  const original = rules
+  const c = structuredClone(original)
+  c.wave.act1Slots = [2, ...Array(9).fill(0)]
+  validate(c)
+  configure(c)
+  try {
+    const g = fresh('journey', 1, 7)
+    for (const seat of [1, 2]) assert.equal(play(g, { kind: 'deploy', type: -1 }, seat), undefined)
+    discover(g)
+    g.gold = 100
+    assert.equal(play(g, { kind: 'build', i: freeBuildSite(g), queue: true }, 1), undefined)
+    for (let n = 0; n < 200 && !g.towers.length; n++) step(g)
+    assert.equal(g.towers.length, 1)
+    assert.equal(buildingSlotUsage(g).rows[0].used, 1)
+    const tower = g.towers[0]
+    tower.hp = 1
+    const enemyI = freeBuildSite(g)
+    g.next[enemyI] = tower.i
+    g.units = [{ id: 501, type: 'raider', i: enemyI, to: enemyI, p: 0, hp: 100, max: 100, attack: 10, bite: 0, pause: 1e9 }]
+    g.phase = 'play'
+    g.wave = 0
+    g.tick = g.waveStart = 5
+    g.spawned = waveSize(g)
+    step(g)
+    assert.equal(g.towers.length, 0)
+    assert.equal(buildingSlotUsage(g).team.used, 0)
+    assert.equal(buildingSlotUsage(g).rows[0].used, 0)
+    assert.equal(hasBuildingSlot(g, 1), true)
+  } finally {
+    configure(original)
+  }
 })

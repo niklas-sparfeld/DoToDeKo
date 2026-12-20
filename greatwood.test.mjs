@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, step, snapshotState, restoreState, act as rawAct } from './public/game.js'
 import { camera } from './public/camera.js'
-import { retreat, freshGreatwood, leaveGreatwood, enterGreatwood, checkpoints } from './public/state.js'
+import { retreat, freshGreatwood, leaveGreatwood, enterGreatwood, checkpoints, buildingCap } from './public/state.js'
+import { buildingSlotUsage } from './public/building-slots.js'
 import { rules, waves, currentWave, waveSize } from './public/config.js'
 import { objectiveFor } from './public/objectives.js'
 import {
@@ -195,6 +196,44 @@ test('Greatwood placement validates every approach, living raider, ring approach
   const sold = g.towers[0]
   assert.equal(act(g, { kind: 'sell', i: sold.i }), undefined)
   assert.ok(g.gold > before)
+})
+
+test('Greatwood shares its 20-slot world limit evenly across deployed seats', () => {
+  const g = freshGreatwood(31)
+  for (const seat of [1, 2, 3]) assert.equal(act(g, { kind: 'deploy', type: -1 }, seat), undefined)
+  assert.equal(g.buildingShares, 1)
+  assert.deepEqual([1, 2, 3].map(seat => buildingCap(g, seat)), [7, 7, 6])
+  g.greatwood.explored = greatwoodMaskFromBytes(new Uint8Array(GREATWOOD_TILES).fill(1))
+  updateGreatwoodVision(g)
+  g.gold = 2000
+  const place = (seat, max) => {
+    const h = g.party.find(p => p.player === seat)
+    let built = 0
+    for (let i = 0; i < boardTiles(g) && built < max; i++) {
+      if (!buildableAt(g, i) || !isExplored(g, 1, i)) continue
+      const a = x(i, g.width) + 1, b = y(i, g.width)
+      const t = fieldCell(a, b, g.width)
+      if (t == null) continue
+      Object.assign(h, { a, b, i: t, to: t })
+      if (typeof preview(g, i, 0, h) === 'string') continue
+      if (act(g, { kind: 'build', i, type: 0 }, seat) !== undefined) continue
+      built++
+    }
+    return built
+  }
+  assert.equal(place(1, 7), 7)
+  assert.equal(place(2, 7), 7)
+  assert.equal(place(3, 6), 6)
+  const usage = buildingSlotUsage(g)
+  assert.deepEqual(usage.rows.map(row => [row.seat, row.used, row.cap]), [[1, 7, 7], [2, 7, 7], [3, 6, 6]])
+  assert.deepEqual([usage.team.used, usage.team.cap, usage.team.free], [20, 20, 0])
+  const h3 = g.party.find(p => p.player === 3)
+  let blocked = false
+  for (let i = 0; i < boardTiles(g); i++) {
+    if (!buildableAt(g, i) || !isExplored(g, 1, i)) continue
+    if (preview(g, i, 0, h3) === 'Building limit reached') { blocked = true; break }
+  }
+  assert.equal(blocked, true)
 })
 
 test('Greatwood discovery persists while current sight is derived from living bodies, keep and completed towers', () => {

@@ -19,6 +19,7 @@ import {
   isGreatwood, GREATWOOD_ENTRIES, greatwoodEntryTile, boardTiles, boardHeight,
 } from './world.js'
 import { isAct1, act1Battlefield, act1TowerActive, act1TeamUsage, act1HasSlot } from './act1.js'
+import { usesBuildingShares, hasBuildingSlot } from './building-slots.js'
 import { WORKER, isBlueprintType, isBuilderType, engineerRobotLimit } from './builders.js'
 import { eligibleUpgradeTower, eligibleSaleTower, towerEntry } from './planners.js'
 import { moveDestination, towerMoving, cancelTowerMove, combatMoveAvailable, cancelRushForTower } from './relocate.js'
@@ -216,7 +217,9 @@ export function preview(g, i, type = 0, builder, ignoreOrder) {
   const landError = constructionLandError(g, i)
   if (landError) return landError
   if (!isBuilderType(builder?.type) || builder.respawn) return 'Builder required'
-  if (isGreatwood(g) ? !greatwoodHasSlot(g, ignoreOrder)
+  if (usesBuildingShares(g)
+    ? !hasBuildingSlot(g, builder.player, 1, ignoreOrder)
+    : isGreatwood(g) ? !greatwoodHasSlot(g, ignoreOrder)
     : isAct1(g) ? !act1HasSlot(g, ignoreOrder)
     : builtBuilds(g, builder.player) >= buildingCap(g, builder.player)) return 'Building limit reached'
   if (!Number.isInteger(type) || !rules.towers[type]) return 'Unknown tower'
@@ -264,7 +267,9 @@ export function planPreview(g, i, type = 0, builder) {
   if (landError) return landError
   if (!isBuilderType(builder?.type) || builder.respawn) return 'Builder required'
   const plans = plannedBuilds(g)
-  if (isGreatwood(g)) {
+  if (usesBuildingShares(g)) {
+    if (!hasBuildingSlot(g, builder.player)) return 'Building limit reached'
+  } else if (isGreatwood(g)) {
     if (!greatwoodHasSlot(g)) return 'Building limit reached'
   } else if (isAct1(g)) {
     if (!act1HasSlot(g)) return 'Building limit reached'
@@ -370,7 +375,12 @@ export function evaluateBlueprint(g, h, rawCells) {
   result.cost = result.newCells.reduce((sum, cell) =>
     sum + (rules.towers[cell.type]?.levels?.[0]?.cost ?? 0), 0)
   if (!result.newCells.length) return result
-  if (isGreatwood(g)) {
+  if (usesBuildingShares(g)) {
+    if (!hasBuildingSlot(g, h.player, result.newCells.length)) {
+      for (const cell of result.newCells) cell.state = 'blocked'
+      return blueprintError(result, 'Building limit reached')
+    }
+  } else if (isGreatwood(g)) {
     if (result.newCells.length + greatwoodSlotUsed(g) > buildingCap(g, 0)) {
       for (const cell of result.newCells) cell.state = 'blocked'
       return blueprintError(result, 'Building limit reached')

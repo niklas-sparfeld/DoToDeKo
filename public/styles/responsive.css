@@ -101,9 +101,9 @@ dialog { max-height: min(92dvh, calc(var(--app-height, 100dvh) - 12px)); }
   gap: 5px;
 }
 #menuButton .btn-icon { width: 15px; height: 15px; }
-#builds {
-  display: inline-flex;
-  align-items: center;
+#builds.builds-hud {
+  display: grid;
+  align-items: stretch;
   gap: 5px;
 }
 .slot-icon {

@@ -2,7 +2,7 @@
 
 ## Standing design decisions
 
-- [Per-player building slots in each world](building-slots.md) requires an even split of each world’s team limit and both counters at the top right. Implementation pending.
+- [Per-player building slots in each world](building-slots.md) requires an even split of each world’s team limit and both counters at the top right. Implemented; older saves keep their previous rules.
 
 ## Research and proposals
 

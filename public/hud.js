@@ -15,10 +15,11 @@ import { basicStatPages, normalizeBasicStatPage } from './hero-stats.js'
 import { plannedBuilds, towerTotals, engineerRobotUsage } from './actions.js'
 import { buildingCap, builtBuilds } from './state.js'
 import { isAct1, act1Battlefield, act1TeamUsage, act1OldTower } from './act1.js'
+import { usesBuildingShares, buildingSlotUsage } from './building-slots.js'
 import { modeNames, areas, renderSpawnSites } from './draft.js'
 import { foundTreasures } from './explore.js'
 import { itemAt } from './inventory.js'
-import { characterKind, characterTitle, roleGlyphMarkup } from './roster.js'
+import { characterKind, characterTitle, roleGlyphMarkup, playerColor, playerName } from './roster.js'
 import { pingColor } from './ping.js'
 import { respawnTicks, ticketStart } from './camp-map.js'
 import { isGreatwood } from './greatwood-map.js'
@@ -74,6 +75,45 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   let blueprintMenuKey = ''
   let blueprintPreviewKey = ''
   let workerPreviewKey = ''
+  let buildsHovered = false
+  let buildsFocused = false
+  let buildsPinned = false
+  const syncBuildsBreakdown = () => {
+    const box = $('builds'), panel = $('buildsBreakdown')
+    if (!box || !panel) return
+    if (box.classList.contains('legacy')) {
+      panel.hidden = true
+      box.classList.remove('expanded')
+      return
+    }
+    const open = buildsHovered || buildsFocused || buildsPinned
+    panel.hidden = !open
+    box.classList.toggle('expanded', open)
+  }
+  const buildsBox = $('builds')
+  if (buildsBox) {
+    buildsBox.addEventListener('pointerenter', () => {
+      if (touchUi()) return
+      buildsHovered = true
+      syncBuildsBreakdown()
+    })
+    buildsBox.addEventListener('pointerleave', () => {
+      buildsHovered = false
+      syncBuildsBreakdown()
+    })
+    buildsBox.addEventListener('focus', () => {
+      buildsFocused = true
+      syncBuildsBreakdown()
+    })
+    buildsBox.addEventListener('blur', () => {
+      buildsFocused = false
+      syncBuildsBreakdown()
+    })
+    buildsBox.addEventListener('click', () => {
+      buildsPinned = !buildsPinned
+      syncBuildsBreakdown()
+    })
+  }
   function hideTip() {
     tip = null
     tipPinned = false
@@ -638,31 +678,174 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     return builtBuilds(g, h.player) + queued
   }
 
+  function seatLabel(g, seat, local) {
+    const member = Array.isArray(g.run?.roster) ? g.run.roster.find(p => p.seat === seat) : null
+    const raw = member ? playerName(member) : 'Player ' + seat
+    if (seat === local) return raw && raw !== 'Player ' + seat ? 'You (' + raw + ')' : 'You'
+    return raw
+  }
+  function seatColor(g, seat, index) {
+    const member = Array.isArray(g.run?.roster) ? g.run.roster.find(p => p.seat === seat) : null
+    if (member) return playerColor(member)
+    const colors = ['#51f8d6', '#ff8475', '#ffda83', '#9ff1ff', '#a7e8ba', '#d9acff']
+    return colors[index % colors.length]
+  }
+
+  function renderSlotHud(g, usage, local) {
+    const box = $('builds')
+    const localRow = usage.bySeat.get(local) ??
+      { seat: local, cap: 0, built: 0, reserved: 0, used: 0, free: 0, excess: 0 }
+    const team = usage.team
+    const youFull = usage.bySeat.has(local) && localRow.used >= localRow.cap
+    const teamFull = team.used >= team.cap
+    const counts = (row) => row.used + '/' + row.cap
+    $('youCharges').textContent = counts(localRow)
+    $('charges').textContent = counts(team)
+    $('buildsYou').classList.toggle('full', youFull)
+    $('buildsTeam').classList.toggle('full', teamFull)
+    $('buildsYou').hidden = false
+    $('buildsTeam').hidden = false
+    $('buildStrips').hidden = false
+    box.classList.remove('legacy')
+    box.classList.toggle('you-full', youFull)
+    box.classList.toggle('team-full', teamFull)
+    const alerts = []
+    if (youFull) alerts.push('Your building slots are full')
+    if (teamFull) alerts.push('World building limit reached')
+    const alert = $('buildsAlert')
+    alert.hidden = !alerts.length
+    alert.textContent = alerts.join(' · ')
+
+    const dots = $('buildDots'), segments = $('buildSegments'), breakdown = $('buildsBreakdown')
+    dots.replaceChildren()
+    segments.replaceChildren()
+    breakdown.replaceChildren()
+    const summary = []
+    const rows = usage.rows.map((row, index) => ({ row, index }))
+    if (!rows.some(({ row }) => row.seat === local) && usage.bySeat.size) rows.push({ row: localRow, index: -1 })
+    for (const { row, index } of rows) {
+      const localSeat = row.seat === local
+      const color = seatColor(g, row.seat, Math.max(0, index))
+      const name = seatLabel(g, row.seat, local)
+      const group = document.createElement('span')
+      group.className = 'builds-seat-group' + (localSeat ? ' local' : '')
+      group.style.setProperty('--seat-color', color)
+      group.dataset.seat = String(row.seat)
+      const dotCount = Math.max(row.cap, row.used)
+      for (let n = 0; n < dotCount; n++) {
+        const dot = document.createElement('i')
+        dot.className = 'builds-dot ' + (n < row.built ? 'built'
+          : n < row.used ? 'reserved' : 'free') + (n >= row.cap ? ' excess' : '')
+        group.append(dot)
+      }
+      dots.append(group)
+
+      const segment = document.createElement('span')
+      segment.className = 'builds-segment' + (localSeat ? ' local' : '') + (row.excess ? ' excess' : '')
+      segment.style.setProperty('--seat-color', color)
+      segment.style.flexGrow = String(Math.max(1, row.cap))
+      segment.dataset.seat = String(row.seat)
+      const track = document.createElement('span')
+      track.className = 'builds-segment-track'
+      const built = document.createElement('i')
+      built.className = 'builds-segment-built'
+      built.style.width = (row.cap > 0 ? Math.min(100, row.built / row.cap * 100) : row.built > 0 ? 100 : 0) + '%'
+      const reserved = document.createElement('i')
+      reserved.className = 'builds-segment-reserved'
+      reserved.style.width = (row.cap > 0 ? Math.min(100 - Math.min(100, row.built / row.cap * 100), row.reserved / row.cap * 100) : 0) + '%'
+      track.append(built, reserved)
+      segment.append(track)
+      segments.append(segment)
+
+      const line = document.createElement('div')
+      line.className = 'builds-breakdown-row' + (localSeat ? ' local' : '') + (row.excess ? ' excess' : '')
+      line.style.setProperty('--seat-color', color)
+      const title = document.createElement('b')
+      title.textContent = name
+      const count = document.createElement('em')
+      count.textContent = counts(row)
+      const detail = document.createElement('small')
+      detail.textContent = row.built + ' built · ' + row.reserved + ' reserved · ' +
+        row.free + ' remaining' + (row.excess ? ' · ' + row.excess + ' over limit' : '')
+      line.append(title, count, detail)
+      breakdown.append(line)
+      summary.push(name + ' ' + counts(row) + ' (' + detail.textContent + ')')
+    }
+    const teamLine = document.createElement('div')
+    teamLine.className = 'builds-breakdown-row team' + (teamFull ? ' full' : '')
+    const teamTitle = document.createElement('b')
+    teamTitle.textContent = 'Team total'
+    const teamCount = document.createElement('em')
+    teamCount.textContent = counts(team)
+    const teamDetail = document.createElement('small')
+    teamDetail.textContent = team.built + ' built · ' + team.reserved + ' reserved · ' +
+      team.free + ' remaining' + (team.excess ? ' · ' + team.excess + ' over limit' : '')
+    teamLine.append(teamTitle, teamCount, teamDetail)
+    breakdown.append(teamLine)
+    const text = 'You ' + counts(localRow) + ' (' + localRow.built + ' built, ' +
+      localRow.reserved + ' reserved, ' + localRow.free + ' remaining' +
+      (localRow.excess ? ', ' + localRow.excess + ' over limit' : '') + '). Team ' +
+      counts(team) + ' (' + team.built + ' built, ' + team.reserved + ' reserved, ' +
+      team.free + ' remaining' + (team.excess ? ', ' + team.excess + ' over limit' : '') + '). ' +
+      summary.join('; ') + '. World total ' + counts(team) + ' (' + teamDetail.textContent + ').'
+    box.setAttribute('aria-label', text)
+    box.title = text
+    $('buildsA11y').textContent = text
+    syncBuildsBreakdown()
+  }
+
   function refreshBuilds(g) {
     const box = $('builds')
     if (!box) return
-    const small = box.querySelector('small')
+    if (usesBuildingShares(g)) {
+      const usage = buildingSlotUsage(g)
+      if (!usage || !usage.scope.active) {
+        box.hidden = true
+        return
+      }
+      box.hidden = false
+      const local = Number.isInteger(app.seat) ? app.seat : g.hero?.player ?? 1
+      renderSlotHud(g, usage, local)
+      return
+    }
     if (isGreatwood(g)) {
       const cap = buildingCap(g, 0)
       const used = builtBuilds(g, 0)
       const queued = plannedBuilds(g).length
-      box.hidden = false
+      box.hidden = !!g.camp
+      if (box.hidden) return
+      box.classList.add('legacy')
+      box.classList.remove('you-full', 'team-full')
+      $('buildsYou').hidden = true
+      $('buildsTeam').hidden = false
+      $('buildStrips').hidden = true
+      $('buildsBreakdown').hidden = true
+      $('buildsAlert').hidden = true
       const count = used + '/' + cap + (queued ? ' · ' + queued + ' queued' : '')
       $('charges').textContent = count
-      if (small) small.textContent = 'team towers'
       box.title = 'Team towers ' + count + ' · ' + Math.max(0, cap - used - queued) + ' available'
+      box.setAttribute('aria-label', box.title)
+      $('buildsA11y').textContent = box.title
       return
     }
     if (isAct1(g)) {
       const active = act1Battlefield(g)
       box.hidden = !active
       if (!active) return
+      box.classList.add('legacy')
+      box.classList.remove('you-full', 'team-full')
+      $('buildsYou').hidden = true
+      $('buildsTeam').hidden = false
+      $('buildStrips').hidden = true
+      $('buildsBreakdown').hidden = true
+      $('buildsAlert').hidden = true
       const usage = act1TeamUsage(g)
       const count = usage.used + '/' + usage.cap + (usage.queued ? ' · ' + usage.queued + ' queued' : '')
       $('charges').textContent = count
-      if (small) small.textContent = 'team towers'
       box.title = 'Team towers ' + count + ' · ' + usage.free + ' available' +
         ' · one shared team pool for this land · selling or losing a tower frees a slot'
+      box.setAttribute('aria-label', box.title)
+      $('buildsA11y').textContent = box.title
       return
     }
     const h = g.hero
@@ -671,10 +854,19 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const count = built + '/' + maxBuildings
     const title = 'Personal share of the party building budget · ' + count +
       ' used · party slots are split evenly as worlds are revealed · selling returns the slot to its owner'
-    box.hidden = false
-    if (small) small.textContent = 'buildings'
-    $('charges').textContent = count
+    box.hidden = !!g.camp
+    if (box.hidden) return
+    box.classList.add('legacy')
+    box.classList.remove('you-full', 'team-full')
+    $('buildsYou').hidden = false
+    $('buildsTeam').hidden = true
+    $('buildStrips').hidden = true
+    $('buildsBreakdown').hidden = true
+    $('buildsAlert').hidden = true
+    $('youCharges').textContent = count
     box.title = title
+    box.setAttribute('aria-label', title)
+    $('buildsA11y').textContent = title
   }
 
   function refreshMenu() {
@@ -750,13 +942,24 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const h = g.hero
     const limit = Math.min(towerLimit(g), rules.towers.length)
     const usage = isAct1(g) ? act1TeamUsage(g) : null
+    const shares = usesBuildingShares(g) ? buildingSlotUsage(g) : null
+    const row = shares?.bySeat.get(h.player) ?? null
     const cap = buildingCap(g, h.player)
-    const free = usage ? usage.free : Math.max(0, cap - personalSlotsUsed(g, h))
-    const economy = 'Gold ' + g.gold + ' · ' + free + '/' + (usage ? usage.cap : cap) + ' slots free'
+    const free = shares
+      ? Math.min(row?.free ?? 0, shares.team.free)
+      : usage ? usage.free : Math.max(0, cap - personalSlotsUsed(g, h))
+    const economy = shares
+      ? 'Gold ' + g.gold + ' · You ' + (row?.used ?? 0) + '/' + (row?.cap ?? 0) +
+        ' · Team ' + shares.team.used + '/' + shares.team.cap
+      : 'Gold ' + g.gold + ' · ' + free + '/' + (usage ? usage.cap : cap) + ' slots free'
     $('buildingsEconomy').textContent = economy
     const objective = $('buildingsObjective')
     objective.hidden = limit > 0 && free > 0
     if (!limit) objective.textContent = 'Investigate the outpost to recover building plans.'
+    else if (shares && row && row.used >= row.cap) objective.textContent =
+      'Your building slots are full. Remove ghosts or use the Deconstruction tool to sell one of your towers and free a slot.'
+    else if (shares && shares.team.used >= shares.team.cap) objective.textContent =
+      'World building limit reached. Remove ghosts or use the Deconstruction tool to sell a tower and free a slot.'
     else if (free <= 0) objective.textContent = 'Every building slot is in use. Remove ghosts or use the Deconstruction tool to sell a tower and free a slot.'
     const hand = app.blueprint?.hand
     const key = JSON.stringify([limit, rules.towers, hand?.kind, hand?.type])

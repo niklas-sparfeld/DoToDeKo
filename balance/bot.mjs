@@ -8,6 +8,7 @@ import {
 import { act, towerTotals } from '../public/actions.js'
 import { buildingCap, builtBuilds, buildTime } from '../public/state.js'
 import { isAct1, act1TowerActive, act1HasSlot, act1LocalTowers, act1TeamUsage } from '../public/act1.js'
+import { usesBuildingShares, hasBuildingSlot, buildingSlotUsage } from '../public/building-slots.js'
 import { availableCharacters, pending, ruinTile, towerLimit, levelLimit } from '../public/expedition.js'
 import { lightReady, siteApproach, waveStep, activeLightSite } from '../public/light.js'
 import { walkRoute, routeFor, closestGround } from '../public/pathing.js'
@@ -1484,7 +1485,7 @@ function gwPotentialWithCandidate(g, context, item, tile, base, changedItems, ex
 
 function greatwoodBuildChoices(g, h, policy, failed, context, state) {
   const cap = buildingCap(g, 0)
-  if (gwSlotsUsed(g) >= cap) return []
+  if (usesBuildingShares(g) ? !hasBuildingSlot(g, h.player) : gwSlotsUsed(g) >= cap) return []
   const entries = context.entries
   const limit = towerLimit(g)
   const types = rules.towers
@@ -1776,7 +1777,8 @@ function greatwoodBuilderAct(g, seat, policy, bot, h) {
 }
 
 function buildChoices(g, h, policy, profile, failed, context) {
-  const canBuild = isAct1(g) ? act1HasSlot(g) : builtBuilds(g, h.player) < buildingCap(g, h.player)
+  const canBuild = usesBuildingShares(g) ? hasBuildingSlot(g, h.player)
+    : isAct1(g) ? act1HasSlot(g) : builtBuilds(g, h.player) < buildingCap(g, h.player)
   const limit = towerLimit(g)
   const types = rules.towers
     .map((_, index) => index)
@@ -2273,6 +2275,14 @@ function liquidateObsolete(g, seat, policy) {
   }
 }
 
+function buildingShareSignature(g, seat) {
+  if (!usesBuildingShares(g)) return ''
+  const usage = buildingSlotUsage(g)
+  const row = usage?.bySeat.get(seat)
+  return usage ? [row?.used ?? 0, row?.cap ?? 0, row?.free ?? 0,
+    usage.team.used, usage.team.cap, usage.team.free].join(':') : ''
+}
+
 function builderStructureKey(g, seat) {
   const usage = isAct1(g) ? act1TeamUsage(g) : null
   const greatwood = isGreatwood(g)
@@ -2282,6 +2292,7 @@ function builderStructureKey(g, seat) {
     g.phase, g.wave, g.epoch, g.frontier, g.discovered, g.area,
     seat, builtBuilds(g, seat), buildingCap(g, seat), sectorEnd(g),
     usage ? [usage.used, usage.queued, usage.cap].join(':') : '',
+    buildingShareSignature(g, seat),
     g.towers.map((t) => t.i + ':' + t.type + ':' + t.level + ':' + (t.building ? 1 : 0)).join(','),
     g.light ? g.light.sites.map((s) => s.name + ':' + (s.powered ? 1 : 0)).join(',') : '',
     g.worldScaling ? [g.worldScaling.kind, g.worldScaling.humans, g.worldScaling.bots].join(':') : '',
@@ -2301,6 +2312,7 @@ function macroStateKey(g, seat) {
     isGreatwood(g) ? '' : g.gold,
     seat, builtBuilds(g, seat), buildingCap(g, seat), sectorEnd(g),
     usage ? [usage.used, usage.queued, usage.cap].join(':') : '',
+    buildingShareSignature(g, seat),
     g.towers.map((t) => t.i + ':' + t.type + ':' + t.level).join(','),
     isGreatwood(g) ? '' : g.units.length, g.party.length, greatwood,
   ].join('|')
@@ -2317,7 +2329,8 @@ function desiredRole(g, policy, forced) {
 function cheapestSpend(g, h, policy) {
   let cheapest = Infinity
   const limit = towerLimit(g)
-  const canBuild = isAct1(g) ? act1HasSlot(g) : builtBuilds(g, h.player) < buildingCap(g, h.player)
+  const canBuild = usesBuildingShares(g) ? hasBuildingSlot(g, h.player)
+    : isAct1(g) ? act1HasSlot(g) : builtBuilds(g, h.player) < buildingCap(g, h.player)
   if (canBuild) {
     for (let type = 0; type < limit; type++) {
       if (!((policy.towerWeights[type] ?? 0) > 0)) continue

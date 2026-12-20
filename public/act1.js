@@ -4,6 +4,7 @@
 import { rules } from './config.js'
 import { sectorOf } from './world.js'
 import { isGreatwood } from './greatwood-map.js'
+import { usesBuildingShares, buildingSlotUsage, hasBuildingSlot } from './building-slots.js'
 
 export const isAct1 = g => g?.mode === 'journey' && g?.act1Economy === 1 && !isGreatwood(g)
 
@@ -52,13 +53,25 @@ export function act1Reservations(g, ignore) {
 }
 
 export function act1TeamUsage(g, ignore) {
+  if (usesBuildingShares(g)) {
+    const usage = buildingSlotUsage(g, ignore)
+    const cap = usage?.team.cap ?? act1SlotsFor(g)
+    const used = usage?.team.built ?? 0
+    const queued = usage?.team.reserved ?? 0
+    return { used, queued, cap, free: Math.max(0, cap - used - queued) }
+  }
   const used = act1LocalTowers(g).length
   const queued = act1Reservations(g, ignore)
   const cap = act1SlotsFor(g)
   return { used, queued, cap, free: Math.max(0, cap - used - queued) }
 }
 
-export function act1HasSlot(g, ignore) {
+export function act1HasSlot(g, ignore, player) {
+  if (usesBuildingShares(g)) {
+    if (Number.isInteger(player)) return hasBuildingSlot(g, player, 1, ignore)
+    const usage = buildingSlotUsage(g, ignore)
+    return !!usage && usage.seats.length > 0 && usage.team.free > 0
+  }
   const { used, queued, cap } = act1TeamUsage(g, ignore)
   return used + queued < cap
 }

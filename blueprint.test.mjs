@@ -1,11 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { readCatalog } from './catalog.mjs'
+import { readCatalog, validate } from './catalog.mjs'
 import { configure, heroSpeed, partyHealthScale, rules } from './public/config.js'
 import { fresh, act as rawAct, step, snapshotState, restoreState, buildingCap } from './public/game.js'
 import { evaluateBlueprint, plannedBuilds, clearBlueprintJobs } from './public/actions.js'
 import { act1TeamUsage } from './public/act1.js'
+import { buildingSlotUsage } from './public/building-slots.js'
 import { quoteSale } from './public/planners.js'
 import { engineerRobotLimit } from './public/builders.js'
 import {
@@ -110,6 +111,80 @@ test('Journey Blueprint respects discovery, reserves shared slots and resumes sa
   onward(g)
   assert.equal(act(g, { kind: 'blueprint', land: 1, cells }), 'Land changed')
   assert.equal(act(g, { kind: 'blueprint', cells: [g.towers[0]] }), 'Earlier lands keep their towers')
+})
+
+test('Journey blueprint batches enforce both seat share and world total atomically', () => {
+  const original = rules
+  const c = structuredClone(original)
+  c.wave.act1Slots = [4, ...Array(9).fill(0)]
+  validate(c)
+  configure(c)
+  try {
+    const g = fresh('journey', 1, 7)
+    assert.equal(act(g, { kind: 'deploy', type: -2 }, 1), undefined)
+    assert.equal(act(g, { kind: 'deploy', type: -2 }, 2), undefined)
+    assert.equal(act(g, { kind: 'discover', slot: 1, i: ruinTile(g, 1) }), undefined)
+    g.gold = 1000
+    assert.deepEqual([1, 2].map(seat => buildingCap(g, seat)), [2, 2])
+    const h1 = g.party.find(p => p.player === 1)
+    const h2 = g.party.find(p => p.player === 2)
+    const collect = (h, count, skip = new Set()) => {
+      const cells = []
+      for (let i = 0; i < g.width * H && cells.length < count; i++) {
+        if (skip.has(i) || !buildableAt(g, i)) continue
+        const result = evaluateBlueprint(g, h, [...cells, { i, type: 0 }])
+        if (result.error || result.newCells.length !== cells.length + 1) continue
+        cells.push({ i, type: 0 })
+      }
+      return cells
+    }
+    const first = collect(h1, 2)
+    assert.equal(first.length, 2)
+    const freeTile = occupied => {
+      for (let i = 0; i < g.width * H; i++)
+        if (buildableAt(g, i) && !occupied.has(i)) return i
+      throw new Error('No free blueprint tile')
+    }
+    const taken = new Set(first.map(cell => cell.i))
+    const three = [...first, { i: freeTile(taken), type: 0 }]
+    const blocked = evaluateBlueprint(g, h1, three)
+    assert.equal(blocked.error, 'Building limit reached')
+    assert.ok(blocked.cells.every(cell => cell.state === 'blocked'))
+
+    assert.equal(act(g, { kind: 'blueprint', cells: first, land: 1 }, 1), undefined)
+    assert.equal(act1TeamUsage(g).queued, 2)
+    const occupied = new Set(first.map(cell => cell.i))
+    const second = collect(h2, 2, occupied)
+    assert.equal(act(g, { kind: 'blueprint', cells: second, land: 1 }, 2), undefined)
+    assert.equal(act1TeamUsage(g).queued, 4)
+    assert.equal(buildingSlotUsage(g).team.free, 0)
+
+    // Removing one seat 1 ghost frees the world slot for seat 1, not seat 2.
+    const own = g.blueprintJobs.find(job => job.player === 1)
+    assert.equal(act(g, { kind: 'blueprint', action: 'remove', jobId: own.id, i: own.i }, 1), undefined)
+    assert.equal(act1TeamUsage(g).queued, 3)
+    const allTaken = new Set([...occupied, ...second.map(cell => cell.i)])
+    const extra2 = [{ i: freeTile(allTaken), type: 0 }]
+    assert.equal(evaluateBlueprint(g, h2, extra2).error, 'Building limit reached')
+    const replacement = collect(h1, 1, allTaken)
+    assert.equal(act(g, { kind: 'blueprint', cells: replacement, land: 1 }, 1), undefined)
+    assert.equal(act1TeamUsage(g).queued, 4)
+    const usage = buildingSlotUsage(g)
+    assert.deepEqual(usage.rows.map(row => [row.seat, row.used, row.cap]), [[1, 2, 2], [2, 2, 2]])
+    assert.deepEqual([usage.team.used, usage.team.cap], [4, 4])
+
+    // Completion replaces reservations with standing towers once each.
+    for (let n = 0; n < 500 && g.blueprintJobs.length; n++) step(g)
+    assert.equal(g.blueprintJobs.length, 0)
+    assert.equal(g.towers.length, 4)
+    const done = buildingSlotUsage(g)
+    assert.deepEqual(done.rows.map(row => [row.seat, row.built, row.reserved, row.used]), [
+      [1, 2, 0, 2], [2, 2, 0, 2],
+    ])
+    assert.equal(done.team.reserved, 0)
+  } finally {
+    configure(original)
+  }
 })
 
 test('Journey Blueprint can leave for combat objectives without switching builder styles mid-wave', () => {

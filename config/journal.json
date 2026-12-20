@@ -5,7 +5,7 @@
     "site": "Abandoned outpost",
     "text": "The first thing I did at the outpost was kick the hearth to see if the stones would come loose. One did. Underneath lay a carpenter’s drawings and a rubbing of the strange marks on the embers.\n\nI climbed the ladder up the round wall. From the last boards of the deck I could see the whole bend. Beyond it, something blue flashed among the oaks. I put a charcoal mark on our map.\n\nWe have just enough daylight to try the drawings.",
     "reward": "Watchtower & Ember",
-    "hint": "Build along the bends. Watchtowers pick off runners. Ember burns groups. Gold is for this land; your towers stay here when you move on.",
+    "hint": "Build along the bends. Watchtowers pick off runners. Ember burns groups. Gold is for this land; your towers stay here when you move on. Building slots are split evenly among deployed players, and the top-right counters show your share and the team total.",
     "towers": 2,
     "levels": 1,
     "scale": 0.1,
@@ -19,7 +19,7 @@
     "site": "Fallen observatory",
     "text": "I took the long line of stones under the oak for a wall. Then our carpenter found the weather vane at the far end.\n\nThere was my blue flash. A lens, still caught in its brass rings. She traced the braces in charcoal. With those braces we could raise a Spire above the canopy, or add another storey to the towers we already have.\n\nOn the way back we noticed two thin trails slipping north and south under the trees, too narrow for wagons. An amber lantern hung at the start of each one. Three paces into the mist I could still see the light. Then I rounded an oak and lost it.",
     "reward": "Spire & level II upgrades",
-    "hint": "Try a Spire on high ground. Select a tower and press Q to upgrade. Each new land brings its own gold and shared team tower slots; towers left behind keep their watch. Follow the amber lanterns beyond the north and south edges. Trees block sight. Walk farther to clear the mist.",
+    "hint": "Try a Spire on high ground. Select a tower and press Q to upgrade. Each new land brings its own gold and a building limit split evenly among deployed players; towers left behind keep their watch. Follow the amber lanterns beyond the north and south edges. Trees block sight. Walk farther to clear the mist.",
     "towers": 3,
     "levels": 2,
     "scale": 0.18,
@@ -47,7 +47,7 @@
     "site": "The last Wardens",
     "text": "An arrow pinned a scrap of paper to the tree beside my ear. “Leave the road before sunset.”\n\nThree strangers came to our fire that evening. I knew their names before they gave them. Bram turned the casting over in his hands. “My father made this,” he said. “Did you find him?”",
     "reward": "Rowan, Vela & Bram",
-    "hint": "Press H to switch to a hero. Escort the teal troops and destroy the red nexus. This land funds 60 gold and two shared building pads for the whole party. Items found on the side trails lie on the ground; walk a hero over them. Each Warden carries four and can hand one to a nearby ally.",
+    "hint": "Press H to switch to a hero. Escort the teal troops and destroy the red nexus. This land funds 60 gold and a two-slot world building limit split evenly among deployed players; only Builders can place towers, so save seats for them. Items found on the side trails lie on the ground; walk a hero over them. Each Warden carries four and can hand one to a nearby ally.",
     "characters": [
       "builder",
       "heroes"
@@ -70,7 +70,7 @@
     "site": "The spring",
     "text": "I slipped on wet leaves and went down the wooden steps on my back. By the time Bram hauled me up, our smith was on her knees beside the spring with her cheek against the pipe.\n\n“Here,” she said. A bead of water froze in a hairline crack in the brass. She took a good collar out of her bag and asked for a chisel.\n\nAcross the cut I counted three shields. The striped one tipped back as its bearer took the winch. His two guards lowered theirs and aimed at us.",
     "reward": "Frost tower",
-    "hint": "Pair Frost with Ember at the bend. Wait at the winch with a hero. When the shields drop, kill the officer within six seconds or six runners slip through. Rime Cut brings its own gold and shared slots; earlier towers stay behind as garrisons.",
+    "hint": "Pair Frost with Ember at the bend. Wait at the winch with a hero. When the shields drop, kill the officer within six seconds or six runners slip through. Rime Cut brings its own gold and a fresh building limit split among deployed players; earlier towers stay behind as garrisons.",
     "characters": [
       "builder",
       "heroes"
@@ -144,7 +144,7 @@
     "site": "Deep forest patrol",
     "text": "The deer path beyond the camp led us farther than any map had marked. Under an old oak an iron ring sat in the moss, its post worn smooth on one side. Farther on we found two more, spaced along the tree line. Someone had kept watch over this whole stretch of wood, not only the road.",
     "reward": "Forest patrol",
-    "hint": "Scout from Camp with heroes and a Rifleman. Hold the three rings during waves to open forward respawns, and keep all three from turning red. Fog hides the trails and rings until someone walks them.",
+    "hint": "Scout from Camp with heroes and a Rifleman. Hold the three rings during waves to open forward respawns, and keep all three from turning red. The three roads share one 20-slot building limit, split evenly among deployed players. Fog hides the trails and rings until someone walks them.",
     "characters": [
       "builder",
       "heroes",

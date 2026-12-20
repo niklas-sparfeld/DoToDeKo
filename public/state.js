@@ -15,6 +15,7 @@ import { validPing } from './ping.js'
 import { ensureNotices, pushNotice } from './notices.js'
 import { characterAvailable, heroesAvailable } from './expedition.js'
 import { isAct1, act1SlotsFor, act1LocalTowers } from './act1.js'
+import { usesBuildingShares, buildingShareCap, buildingSlotUsage } from './building-slots.js'
 import { BLUEPRINT, WORKER, isBuilderType } from './builders.js'
 import { cancelTowerMove } from './relocate.js'
 import {
@@ -325,6 +326,9 @@ function storedGame(state) {
   if (state.act1Economy !== undefined &&
       (state.act1Economy !== 1 || state.mode !== 'journey' || state.routeVersion !== 1 ||
        state.frontier > 10)) return false
+  if (state.buildingShares !== undefined &&
+      (state.buildingShares !== 1 || state.act1Economy !== 1 || state.mode !== 'journey' ||
+       state.routeVersion !== 1 || state.frontier > 10)) return false
   if (state.pendingFindGold !== undefined &&
       (!Number.isInteger(state.pendingFindGold) || state.pendingFindGold < 0 || state.act1Economy !== 1)) return false
   if (!branch && state.routeVersion && stage >= 6) {
@@ -490,11 +494,13 @@ function migrateLegacyRelics(g) {
   ensureExploration(g)
 }
 
-export const builtBuilds = (g, player) => isGreatwood(g)
-  ? g.towers.filter(t => !t.fixed).length
-  : isAct1(g)
-    ? act1LocalTowers(g).filter(t => t.owner === player).length
-    : g.towers.filter(t => t.owner === player).length
+export const builtBuilds = (g, player) => usesBuildingShares(g)
+  ? buildingSlotUsage(g)?.bySeat.get(player)?.built ?? 0
+  : isGreatwood(g)
+    ? g.towers.filter(t => !t.fixed).length
+    : isAct1(g)
+      ? act1LocalTowers(g).filter(t => t.owner === player).length
+      : g.towers.filter(t => t.owner === player).length
 
 // Retained for callers that still use the old charge names.
 export const usedBuilds = builtBuilds
@@ -750,7 +756,8 @@ export function restoreState(g, snapshot) {
     if (!storedGame(checkpointInput)) return false
   }
   if (snapshot.checkpoint != null &&
-      snapshot.game.act1Economy !== snapshot.checkpoint.act1Economy) return false
+      (snapshot.game.act1Economy !== snapshot.checkpoint.act1Economy ||
+       snapshot.game.buildingShares !== snapshot.checkpoint.buildingShares)) return false
   let world, checkpoint
   try {
     world = restoreWorld(snapshot.game)
@@ -1017,6 +1024,7 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
   if (mode === 'journey') {
     g.firstCamp = 5
     g.act1Economy = 1
+    g.buildingShares = 1
   }
   if (area === 'camp') {
     g.blocks = [1, 1]
@@ -1317,8 +1325,11 @@ function partyPlayers(g) {
     if (Number.isInteger(h?.player) && h.player > 0) players.add(h.player)
   return [...players].sort((a, b) => a - b)
 }
-// Split the party budget as evenly as possible; extra slots go to lower seats.
+// Split each world's team total evenly among deployed seats. New-version Act I
+// and Greatwood runs enforce both the seat share and the world total; older
+// modes keep their unrestricted pool or cumulative personal budget.
 export function buildingCap(g, player) {
+  if (usesBuildingShares(g)) return buildingShareCap(g, player)
   const total = partyBuildingCap(g)
   if (isGreatwood(g) || isAct1(g)) return total
   const players = partyPlayers(g)

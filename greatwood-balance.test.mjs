@@ -608,12 +608,14 @@ test('matched-board fresh and Camp fixtures spawn the same HP under locked wave 
     seed: 1, mode: 'live', fixture: 'camp', roster, strategy: 'mixed',
     planningTicks: 300, maxTicks: 60000,
   })
-  assert.equal(camp.outcome, 'win')
   const fresh = runGreatwoodMatch({
     seed: camp.boardSeed, mode: 'live', fixture: 'fresh', roster, strategy: 'mixed',
     planningTicks: 300, maxTicks: 60000,
   })
-  assert.equal(fresh.outcome, 'win')
+  // Per-player building shares cap the single builder at 7 of 20 slots, so
+  // this mixed 3-seat party no longer clears every wave. Both fixtures still
+  // share the same locked wave scaling and spawn health.
+  assert.equal(camp.failure.wave, fresh.failure.wave)
   assert.deepEqual(
     fresh.waveScaling.map(w => ({ wave: w.wave, world: w.worldScaling, scale: w.waveScale })),
     camp.waveScaling.map(w => ({ wave: w.wave, world: w.worldScaling, scale: w.waveScale })),

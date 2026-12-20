@@ -98,12 +98,17 @@ In [wave.json](wave.json) for Journey and endless:
   lower seats, carry across worlds and are returned to their owner on sale.
 - `act1Gold` and `act1Slots` are each exactly ten nonnegative integers in
   frontier order for new Journey runs (`act1Economy: 1`). They are totals per
-  party per world: each land replaces the treasury with its own `act1Gold`,
-  adds the recurring Prospector bonus and deferred cache finds once, and shares
-  its `act1Slots` pool across the whole party. Queued local builds reserve a
-  slot until canceled, skipped or started. Old towers and fixed devices do not
-  use the new land's slots. Timberwatch has zero gold and slots; the first land
-  after it is Rime Cut.
+  world: each land replaces the treasury with its own `act1Gold`, adds the
+  recurring Prospector bonus and deferred cache finds once, and splits its
+  `act1Slots` limit evenly among deployed player seats in ascending seat order
+  with the remainder to the first seats (`buildingShares: 1`). Each seat can
+  only place within its own share, and both the seat share and world total must
+  have room. Greatwood splits `greatwood.slots` the same way across its three
+  roads. Queued local build orders, waiting ghosts and blueprint jobs reserve a
+  slot until canceled, skipped or started; completion replaces the reservation
+  once, and sale or destruction releases it. Old towers, fixed devices, lane
+  structures, upgrades and repairs do not use slots. Timberwatch has zero gold
+  and slots; the first land after it is Rime Cut.
 - `buildTicks` sets construction delay. `buildRange` sets distance for construction,
   repairs, sales and upgrades by characters.
 - `refund` is the fraction of total investment returned in combat, rounded down.

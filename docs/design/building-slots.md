@@ -1,8 +1,9 @@
 # Per-player building slots in each world
 
-**Design decision · implementation pending.** This is the reference for future
-worlds, construction changes and HUD redesigns. It supersedes the unrestricted
-team pool in [Act I](act-i-economy.md) and [Greatwood](greatwood.md).
+**Design decision · implemented.** This is the reference for future worlds,
+construction changes and HUD redesigns. It supersedes the unrestricted team
+pool in [Act I](act-i-economy.md) and [Greatwood](greatwood.md). New runs carry
+`buildingShares: 1`; older saves keep their previous rules.
 Keep this requirement and its regression tests when replacing either system.
 
 **Each world has one team building limit. Divide it evenly among all players.

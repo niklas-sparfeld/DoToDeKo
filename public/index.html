@@ -33,7 +33,6 @@
     <div class="panel resources" aria-label="Resources">
       <div class="purse">
         <span id="treasury" title="Shared gold"><b class="coin"></b><em id="gold">80</em><small>gold</small></span>
-        <span id="builds" title="Personal building slots used" hidden><svg class="slot-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="2"/></svg><em id="charges">0/10</em><small>buildings</small></span>
       </div>
       <small id="players" title="O toggles stats · hold Tab as a hero">Connecting…</small>
     </div>
@@ -46,6 +45,20 @@
       ><button id="role" disabled title="Open deployment"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4" fill="currentColor"/><path d="M4 21c.4-5 3.6-8 8-8s7.6 3 8 8z" fill="currentColor"/></svg><span id="roleLabel">Play Rowan</span></button><button id="journalButton" hidden aria-label="Expedition journal" title="Expedition journal"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v16H4zM13 4h7v16h-7z" fill="none" stroke="currentColor" stroke-width="2"/></svg></button><button id="fullscreen" hidden title="Toggle optional fullscreen">Fullscreen</button><button id="confineCursor" hidden title="Confine the cursor to the battlefield">Confine cursor</button><button id="menuButton" disabled aria-label="Menu"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span class="btn-label">Menu</span></button><button id="help" aria-label="How to play">?</button>
     </div>
   </header>
+  <section id="builds" class="panel builds-hud" hidden tabindex="0" aria-label="Building slots">
+    <div class="builds-counters">
+      <svg class="slot-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      <span id="buildsYou" class="builds-counter"><small>You</small><em id="youCharges">0/0</em></span>
+      <span id="buildsTeam" class="builds-counter"><small>Team</small><em id="charges">0/0</em></span>
+    </div>
+    <div id="buildStrips" class="builds-strips" aria-hidden="true">
+      <div id="buildDots" class="builds-dots"></div>
+      <div id="buildSegments" class="builds-segments"></div>
+    </div>
+    <small id="buildsAlert" class="builds-alert" hidden></small>
+    <div id="buildsBreakdown" class="builds-breakdown" hidden></div>
+    <span id="buildsA11y" class="builds-a11y"></span>
+  </section>
   <div class="top-center">
     <nav id="choices" aria-label="Loadout"></nav>
     <div id="threats"></div>
@@ -273,12 +286,12 @@
       Pan across the world and right-click anywhere to walk there. The minimap shows your whole current world; click or drag it to look around, scroll to zoom, middle-drag to rotate and tilt, or double-click to reset. Scroll out past the whole world to zoom into the voxel overview of the journey and scroll back in to return. Drag the strip above
       the minimap to look across the journey. The teal dot marks your position. Heroes hold Space to follow.
       Press G (rebindable), Alt+F or the Ping button, then click the map or minimap, or Alt+click for an alert or Ctrl+click on open ground for a caution marker, to pulse a flag for your team for a few seconds; each player has their own ping colour. Pings stay visible when zoomed into the overview map, and in Timberwatch press Alt+F then click while aiming to ping on the ground in first person.
-      The whole journey is one growing map with shared health and exploration finds; new land is revealed at each frontier. In a new Journey each land has its own local gold and shared team tower slots. Gold is for that land; leaving cancels queued plans and keeps standing towers as completed garrisons. Old towers stay visible and block movement and sight, but stop firing and cannot be sold or upgraded. Timberwatch is a ticket battle with no local gold; winning opens Rime Cut, the first funded stop after it. Caches found while no funded land is open wait as deferred finds for the next funded reveal.
+      The whole journey is one growing map with shared health and exploration finds; new land is revealed at each frontier. In a new Journey each land has its own local gold and a world building limit split evenly among deployed players. Gold is for that land; leaving cancels queued plans and keeps standing towers as completed garrisons. Old towers stay visible and block movement and sight, but stop firing, cannot be sold or upgraded and do not count against the next land. Role changes keep your seat's share and towers. Timberwatch is a ticket battle with no local gold; winning opens Rime Cut, the first funded stop after it. Caches found while no funded land is open wait as deferred finds for the next funded reveal.
       Hidden woodland trails above and below the lane stay under fog until someone walks close enough. They are not marked; send a builder or hero into the woods in Mosswood Pass, the Old Foundry or the Sunken Road to find items and permanent buffs. Found items lie on the ground where the glade opens; walk a hero over one to pick it up. Leave the defense at a time you can spare it.
       If the run is lost, Play again restores the last area reveal with the progress saved then.
     </p>
     <p>
-      Choose Endless and a world to practice one area. Endless and older Journey saves add each world's configured building-slot budget to the party, split evenly among the players; unused slots carry over. A new Journey instead gives each land one shared team pool of twenty slots (two on the Sunken Road and Ferry Bell, none at Timberwatch). Every queued local build reserves a slot until canceled, skipped or started, even while waiting for gold. Build as many buildings as you can afford while a slot is free. Selling or losing a current tower frees its slot; upgrading and repairs use only gold. Hide spending controls at Camp.
+      Choose Endless and a world to practice one area. Endless and older Journey saves add each world's configured building-slot budget to the party, split evenly among the players; unused slots carry over. A new Journey instead gives each land one world building limit (twenty on most lands, two on the Sunken Road and Ferry Bell, none at Timberwatch), split evenly among deployed seats in seat order with any remainder going to the first seats. Extra players never raise the world total, and each player can only place towers within their own share. Greatwood's three roads share one twenty-slot limit. The top-right building widget shows You and Team counts and a dot per slot grouped by seat; hover, focus or tap it for names, built and reserved counts and remaining shares. Both counters include queued reservations. Every queued local build, including waiting ghosts and blueprint plans, reserves a slot until canceled, skipped or started, even while waiting for gold. Selling or losing a current tower frees its slot; upgrading and repairs use only gold. If a seat leaves, their towers still count against the team total and any excess over a share is shown honestly. Hide spending controls and the widget at Camp.
       Your Builder (Foreman) starts selected; click its model, press F1 to select it, and click the worker button to select and center it. F8 finds an idle builder. Click or drag a box to select your worker or visible manageable towers. Shift toggles membership. Drag to the edge to scroll. Clicking bare ground keeps your selection. Ctrl-click or double-click gathers visible towers of that type, and Ctrl+C or Alt+C centers the current selection or inspection. Ctrl+0–9 stores a local worker or tower group, Shift+digit adds members, a digit recalls it and a double tap centers it; Tab cycles tower types in a mixed selection and Ctrl+Q/R scopes upgrade or sell to the displayed type. Space cycles up to eight recent located pings for the current area and Backspace cycles revealed sector keeps. With the builder selected, press Q for Watchtower, W for Ember, E for Spire or R for Frost as they unlock. Click to place. Hold Shift or toggle Queue (D) to keep placing and queue orders. F finds the idle builder. Right-click or Esc cancels targeting. S stops and clears queued orders. Right-click ground to move, a friendly to follow, an enemy to attack or a damaged allied structure to repair; both builders can repair from nearby. On touch, tap open ground to move. A then click also repairs. Towers take two seconds to activate. With towers selected, Q upgrades the selection, W arms Focus targeting and right-clicking a visible enemy focuses selected towers, E clears focus and R sells. Rush (T) targets a single funded unfinished tower, or arm it before placing one Worker tower so the new site is rushed immediately; the builder walks into range and works twice as fast while in range. On a single completed tower, Relocate (X) previews a legal destination with route and terrain changes; planning allows repeated moves and each combat wave allows one committed team move.
       Build quickly during the countdown or start the next wave when ready. Raiders pause at turns. Build staggered walls and leave a path open.
       Only the next wave is shown. Each world keeps the same wave sequence when you retry it from a checkpoint, so build against the warning.
@@ -287,7 +300,7 @@
     </p>
     <p>
       Choose Blueprint (Engineer) in Journey deployment, or enable Blueprint Builder when creating an Endless run. Pick a tower and drag to paint. Your builder walks into range and a fleet of construction robots builds nearby towers in parallel: two robots at first, a third at the Old Foundry and a fourth at Rime Cut and later. E or the Buildings button opens the full grid with costs, shortcuts, shared gold and free slots; 1–9 or quickbar clicks equip a type, Q clears the hand or picks the type under the cursor, and Ctrl+C copies a boxed layout of towers and accepted ghosts. Ctrl+V recalls the latest layout, Shift+wheel browses the last 20 copied layouts, R and Shift+R rotate, H and V flip, and Ctrl+Z cancels remaining unstarted ghosts from the last placement while Ctrl+Shift+Z redoes canceled cells. Ctrl+D equips Remove ghosts: click one ghost or drag a box of your own pending plans, then release to cancel them without touching started sites. Alt+U equips the Upgrade tool and Alt+D the Deconstruction tool; click a tower or drag a box to preview totals, upgrade each eligible tower once if the team can afford the whole batch, or sell after confirmation for multi-tower and combat sales. LMB stamps or drags a row with a single type, RMB removes your own pending ghost. With an empty hand, click a tower for read-only inspection and right-click or tap a nearby damaged allied structure to repair it. Hold WASD to walk while carrying a tower or layout. On touch, choose Walk and tap a destination; its portrait button centers it. Layout previews mark new, identical, waiting-for-gold, waiting-for-robot and blocked cells with symbols and colors and show gold, robot and slot totals. Conflicting or invalid stamps fail whole; identical overlap costs nothing. Choose your builder style before the wave. In Journey you can leave Blueprint for a combat role during a wave.
-      Hover a tower choice for details. Click a tower to select it as the standard builder; Shift-click adds or removes one, double-click selects visible towers of that type, and the Engineer instead opens read-only inspection. Any builder can manage the current land's towers from anywhere. The standard builder uses the upgrade and sell buttons (Q and R); the Engineer uses the Upgrade and Deconstruction tools so a solo Engineer can always upgrade towers or free occupied slots. Upgrading skips maxed and locked towers. Selling removes the selection and frees its shared slots (or returns personal slots in older games). Sales refund the full cost during planning and less in combat. Towers left in earlier lands show their builder, type, level and which land they guard; sale, upgrade and attack previews are removed, and a mixed selection explains why management is unavailable.
+      Hover a tower choice for details. Click a tower to select it as the standard builder; Shift-click adds or removes one, double-click selects visible towers of that type, and the Engineer instead opens read-only inspection. Any builder can manage the current land's towers from anywhere. The standard builder uses the upgrade and sell buttons (Q and R); the Engineer uses the Upgrade and Deconstruction tools so a solo Engineer can always upgrade towers or free occupied slots. Upgrading skips maxed and locked towers. Selling removes the selection and frees its world slot (split evenly among deployed seats in new Journeys and Greatwood, shared in older Act I saves, or returned to its owner in older cumulative games). Sales refund the full cost during planning and less in combat. Towers left in earlier lands show their builder, type, level and which land they guard; sale, upgrade and attack previews are removed, and a mixed selection explains why management is unavailable.
     </p>
     <p>
       Every defense blocks raiders. Players can cross Ember runes. Watchtowers and Spires block everyone.
@@ -349,6 +362,20 @@
           <button id="introSkip" type="button"><span id="skipLabel">Skip intro</span> <kbd>Esc</kbd></button>
         </div>
       </header>
+  <section id="builds" class="panel builds-hud" hidden tabindex="0" aria-label="Building slots">
+    <div class="builds-counters">
+      <svg class="slot-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      <span id="buildsYou" class="builds-counter"><small>You</small><em id="youCharges">0/0</em></span>
+      <span id="buildsTeam" class="builds-counter"><small>Team</small><em id="charges">0/0</em></span>
+    </div>
+    <div id="buildStrips" class="builds-strips" aria-hidden="true">
+      <div id="buildDots" class="builds-dots"></div>
+      <div id="buildSegments" class="builds-segments"></div>
+    </div>
+    <small id="buildsAlert" class="builds-alert" hidden></small>
+    <div id="buildsBreakdown" class="builds-breakdown" hidden></div>
+    <span id="buildsA11y" class="builds-a11y"></span>
+  </section>
       <div id="introTitleCard" class="intro-title" hidden>
         <small>The Forgotten Watch</small>
         <h2 id="introTitle">Bramblewatch</h2>
