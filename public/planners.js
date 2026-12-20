@@ -1,5 +1,6 @@
 // Pure Engineer planner targeting, quotes and eligibility shared by the
 // browser preview and server-side atomic validation.
+import { boardTiles } from './world.js'
 import { rules, refund } from './config.js'
 import { levelLimit } from './expedition.js'
 import { isAct1, act1TowerActive } from './act1.js'
@@ -97,7 +98,7 @@ export function quoteSale(g, towers) {
 // belonging to teammates.
 export function ghostRemovalSelection(g, player, start, end) {
   if (!g || !Number.isInteger(start) || !Number.isInteger(end) || !Array.isArray(g.blueprintJobs) ||
-      start < 0 || end < 0 || start >= g.width * 21 || end >= g.width * 21)
+      start < 0 || end < 0 || start >= boardTiles(g) || end >= boardTiles(g))
     return { jobs: [], ids: [], cells: [], count: 0 }
   const width = g.width
   const colA = start % width, rowA = Math.floor(start / width)

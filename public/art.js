@@ -1,6 +1,6 @@
 import { drawLanterns } from './fog.js'
 import {
-  fieldCell, modelScale, elevationAt, sectorEnd, x, y, position,
+  boardTiles, fieldCell, modelScale, elevationAt, sectorEnd, x, y, position,
 } from './world.js'
 import { rules, enemy, skill, range, itemTint, heroStats } from './config.js'
 import { isHidden, isVisible } from './explore.js'
@@ -313,7 +313,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
       c.strokeStyle = '#ffe6a3'
       c.stroke()
     }
-    if (Number.isInteger(p.to) && p.to >= 0 && p.to < g.width * 21) {
+    if (Number.isInteger(p.to) && p.to >= 0 && p.to < boardTiles(g)) {
       highlight(p.to, p.error ? '#ff554855' : '#69e86d55')
       tilePath(p.to)
       c.strokeStyle = p.error ? '#ff8b7e' : '#a8ff9d'
@@ -330,7 +330,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     c.save()
     c.lineWidth = 1 / z
     for (const [i, color, stroke] of [[from, '#ffda8333', '#ffe6a3'], [to, '#7fe9ff2a', '#9ff1ff']]) {
-      if (!Number.isInteger(i) || i < 0 || i >= g.width * 21) continue
+      if (!Number.isInteger(i) || i < 0 || i >= boardTiles(g)) continue
       highlight(i, color)
       tilePath(i)
       c.strokeStyle = stroke

@@ -85,7 +85,7 @@ export function engineerPlannerPreview(g, state, startI, endI, hoverI = endI) {
   const quote = kind === 'upgrade' ? quoteUpgrade(g, towers) : quoteSale(g, towers)
   return {
     kind: 'planner', planner: kind, start, end, error: '',
-    ...quote,
+    ...quote, phase: g.phase,
     cells: towers.map(t => ({ i: t.i, type: t.type, towerId: t.id })),
   }
 }

@@ -9,6 +9,7 @@ import { SELECTION, reconcileSelection, towerInspectSelection } from './public/s
 import { ghostRemovalSelection, plannerTowersInBox, quoteSale, quoteUpgrade } from './public/planners.js'
 import { controls } from './tests/input.mjs'
 import { defaultBindings, matchesBinding } from './public/bindings.js'
+import { freshGreatwood } from './public/state.js'
 import { x, y } from './public/world.js'
 
 configure(readCatalog())
@@ -96,6 +97,38 @@ test('ghost removal selects only own pending plans and never sells or spends', (
   assert.equal(plannedBuilds(g).length, 2)
   assert.equal(act(g, { kind: 'blueprint', action: 'cancel', ids: [14] }), undefined)
   assert.deepEqual(g.blueprintJobs.map(job => job.id), [13, 14], 'a teammate plan cannot be canceled')
+})
+
+test('ghost removal reaches the southern part of the Greatwood', () => {
+  const g = freshGreatwood(23)
+  const i = 45 * g.width + 12
+  g.blueprintJobs = [{ id: 11, player: 1, i, type: 0 }]
+  assert.deepEqual(ghostRemovalSelection(g, 1, i, i).ids, [11])
+  assert.equal(ghostRemovalSelection(g, 1, i, g.width * g.height).count, 0)
+})
+
+test('planner release keeps the last highlighted IDs when a site is replaced', t => {
+  const { app, calls, map, pointer } = controls(t, { blueprint: true })
+  const g = app.g
+  const point = pointer(80, { clientY: 20 })
+  g.blueprintJobs = [{ id: 21, batch: 1, player: 1, i: ROW[0], type: 0, kind: 'blueprint' }]
+  app.blueprintActions.removeGhosts()
+  map.onpointerdown(point)
+  g.blueprintJobs[0] = { ...g.blueprintJobs[0], id: 22 }
+  map.onpointerup(point)
+  assert.deepEqual(calls.at(-1)[2].ids, [21])
+  assert.equal(g.blueprintJobs[0].id, 22)
+
+  g.blueprintJobs = []
+  g.towers = [tower(1, ROW[0])]
+  app.blueprintActions.sellPlanner()
+  map.onpointerdown(point)
+  g.towers = [tower(2, ROW[0])]
+  map.onpointerup(point)
+  const sale = calls.at(-1)[2]
+  assert.equal(sale.towers[0].id, 1)
+  assert.equal(act(g, { kind: 'sell', ...sale }), 'Selection changed')
+  assert.equal(g.towers[0].id, 2)
 })
 
 test('ghost removal toolbar and shortcuts use the previewed job ids and exit cleanly', t => {

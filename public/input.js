@@ -576,7 +576,7 @@ export function createInput(app, api) {
       towers: preview.entries, amount: preview.sale, loss: preview.loss,
       phase: preview.phase ?? g.phase, confirm: confirmed, planner: true,
     })
-    toast('Sold ' + preview.count + ' tower' + (preview.count === 1 ? '' : 's') +
+    toast('Selling ' + preview.count + ' tower' + (preview.count === 1 ? '' : 's') +
       ' · +' + preview.sale + 'g')
     clearPlannerTool()
     update()
@@ -586,7 +586,11 @@ export function createInput(app, api) {
     const state = app.blueprint
     if (!g || !blueprintActive() || !state?.planner || ended()) return
     if (!app.online) return
-    const preview = engineerPlannerPreview(g, state, startI, endI)
+    // A snapshot can arrive between the last preview and pointer release.
+    // Keep the displayed IDs and quote so replacements never inherit a gesture.
+    const shown = state.preview
+    const preview = shown?.planner === kind && shown.start === startI && shown.end === endI
+      ? shown : engineerPlannerPreview(g, state, startI, endI)
     if (!preview) return
     if (preview.error) {
       toast(preview.error)
@@ -607,6 +611,11 @@ export function createInput(app, api) {
       resetPlannerSelection()
       update()
       return
+    }
+    if (preview.phase !== g.phase) {
+      resetPlannerSelection()
+      update()
+      return toast('Wave changed · Select towers again')
     }
     if (kind === 'upgrade') {
       if (!preview.affordable) {
@@ -1021,7 +1030,6 @@ export function createInput(app, api) {
     if (state.drag !== drag) return
     const validRelease = g && blueprintActive() && !ended() && elementAt(e.clientX, e.clientY) === map
     state.drag = null
-    state.preview = null
     if (drag.kind === 'blueprint-planner') {
       app.marquee = null
       if (!validRelease) return update()
@@ -1030,6 +1038,7 @@ export function createInput(app, api) {
       if (!Number.isInteger(drag.startI) || !Number.isInteger(endI)) return update()
       return executePlannerSelection(g, state.planner, drag.startI, endI)
     }
+    state.preview = null
     if (!validRelease) return
     if (drag.kind === 'blueprint-walk') return executeBlueprintWalk(e)
     const tile = blueprintTileAt(e.clientX, e.clientY).i
@@ -2251,7 +2260,7 @@ export function createInput(app, api) {
         commitBlueprintCells([{ i, type: state.hand.type }])
         return
       }
-      const result = patternCellsAt(state.hand.pattern, i, g.width, H)
+      const result = patternCellsAt(state.hand.pattern, i, g.width, boardHeight(g))
       if (result.outOfBounds) return toast('Blueprint crosses the map edge')
       commitBlueprintCells(result.cells)
       return
