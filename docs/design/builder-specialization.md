@@ -2,7 +2,7 @@
 
 Proposed gameplay changes. The current Worker and Blueprint controls remain the starting point. Foreman and Engineer are working names for those two choices. Keep the existing Builder seat, type IDs, defaults, deployment rules and saved choices. No new class or required teammate.
 
-**Ship three Worker orders in sequence.** The Engineer can already paint, copy, rotate, paste and start multiple nearby sites. The Foreman should be able to direct those same towers, finish one urgent site early and move a valuable tower to the next fight. Both keep every ordinary plan, upgrade, repair, cost, slot rule and sale rule. Neither receives a passive bonus. A solo player can finish the same lands with either choice.
+**The Foreman selects towers and gives orders. The Engineer equips tools and applies them to the map.** The Engineer can already paint, copy, rotate, paste and start multiple nearby sites. The Foreman should be able to direct those same towers, finish one urgent site early and move a valuable tower to the next fight. Both keep every ordinary plan, upgrade, repair, cost, slot rule and sale rule. Neither receives a passive bonus. A solo player can finish the same lands with either choice.
 
 ## Deployment dialog
 
@@ -22,7 +22,7 @@ Keep the current card names. Mention each new order only once playable. Both bui
 
 ## First phase — Engineer ghost removal (Ctrl+D)
 
-Ship this alongside the first Worker order. The Engineer can erase any subset of their own pending plans across multiple strokes and stamps. Deconstruction of built towers stays deferred.
+Ship this alongside the first Worker order. The Engineer can erase any subset of their own pending plans across multiple strokes and stamps. Use the separate deconstruction planner for sales.
 
 - **Ctrl+D** equips Remove ghosts. Add a rebindable Engineer shortcut and a toolbar button for touch and browsers that reserve the shortcut. Keep plain D for walking right.
 - **Click** one ghost or **drag** a grid-aligned rectangle in any direction. Highlight only eligible ghosts in red and show the count before release. On release cancel the highlighted jobs and keep the tool active for another selection.
@@ -31,6 +31,27 @@ Ship this alongside the first Worker order. The Engineer can erase any subset of
 In `public/input.js`, reuse the copy tool’s grid selection. Send only the highlighted job IDs through the existing blueprint cancel action in `public/actions.js`. Omit the placement request ID so unselected ghosts from the same stamp survive. Respect the server batch limit. At execution, remove only matching jobs still pending for this player. Release their reserved slots and stop any approach to canceled jobs. Never sell, spend or refund gold, touch started or finished towers, or remove a teammate’s plan.
 
 **Proof.** Extend `blueprint.test.mjs` with single clicks, a box spanning several placements, empty selections and both exit gestures during a drag. Start construction on one highlighted site and replace another on the same tile before the server processes cancellation. Both must survive. Check the exact remaining jobs, slot count, unchanged gold and Ctrl+Z behavior. Verify the preview and toolbar on desktop and narrow touch layouts.
+
+## First phase — Engineer tower planners and inspection
+
+Ship both planners before removing the Engineer’s existing tower actions. A solo Engineer must always be able to upgrade towers and free occupied slots.
+
+**Shared gesture.** Equip a tool from the Engineer toolbar or a rebindable shortcut. Click one tower or drag a grid-aligned rectangle across several. Preview the affected towers and totals before release. Count each tower once. Respect existing shared management permissions, including teammate towers. Ignore ghosts, fixed devices, old garrisons and towers being relocated. Esc or right-click cancels the gesture and exits without spending or selling. Keep toolbar buttons available on touch and when the browser captures a shortcut such as Alt+D. Preserve plain D movement, Ctrl+D ghost removal and Alt-click pings.
+
+### Upgrade planner (Alt+U)
+
+Mark eligible towers in green with upward arrows. Show the eligible count and total gold cost. Skip max-level and progression-locked towers. On release upgrade each eligible tower exactly one level and keep the tool equipped. If the team cannot afford the whole batch, show the shortfall and spend nothing. Do not queue unpaid upgrades.
+
+### Deconstruction planner (Alt+D)
+
+Use red stripes and a sale icon distinct from ghost removal. Show the count, total refund and gold lost (total invested minus refund). Require explicit confirmation for every multi-tower sale and every combat sale, including a single tower. Repeat the amounts in the confirmation. A single planning sale with a full refund can proceed on release. Exit the tool after a sale. Ctrl+Z never reverses a sale or an upgrade.
+
+### Inspection and implementation
+
+- With an empty hand, clicking a tower opens read-only inspection with level, range, combat stats, next-level changes and cost or max/locked status. Remove Engineer Upgrade and Sell buttons, selection shortcuts and tower control groups. Clear stale selections and active tools on role changes. Keep quickbar numbers, Q picking, R rotation and repair. Foreman tower selection, groups, Q upgrade and R sell stay intact.
+- Connect the toolbar and gesture previews in `public/hud.js`, `public/input.js` and `public/bindings.js`. Reuse `public/towerInfo.js` for inspection. Keep planner targets separate from command selection. Update controls help and the full-slot hint to point Engineers to the sale tool.
+- Reuse `towerTotals`, refund rules and the existing management logic in `public/actions.js`. Send the previewed tower IDs, tiles, types and levels plus the quoted amounts and phase. Validate against current server state and commit atomically. Reject stale targets, changed prices or a planning-to-combat transition and refresh the preview. Require fresh confirmation when applicable. Never substitute a replacement on the same tile. Preserve route updates, slot accounting and owner credit.
+- **Proof.** Test single and mixed-level area upgrades, insufficient shared gold, both confirmation triggers, cancellation and a wave starting mid-sale. In two tabs change or replace a target during confirmation. Verify no unintended sale or spend. Check inspection and both planners on desktop and narrow touch layouts, then swap roles and verify Foreman commands. Cover Blueprint input, bindings, selection, tower info and server validation.
 
 ## 1. Focus fire
 
@@ -71,12 +92,12 @@ In public/sim.js fireTowers, try the marked unit first through the same eligibil
 ## Verification and playtest
 
 - Add focused simulation tests for each order plus input, HUD and server tests. Start with builder-input, groups, selection, blueprint, journey-orders, traversal, attack-ray, journey-checkpoints and server tests. Verify old saves, paused ticks, role swaps and deterministic replay. Keep the simulation at 20 Hz and preserve public/game.js exports.
-- Follow the [browser checks](../development.md#browser-checks) on desktop and narrow touch layouts. In two tabs have the Engineer paint a bend, the Foreman rush one site and command the completed towers, then relocate one as the wave passes. Check shared feedback, independent selections, cancel behavior and unchanged Engineer shortcuts.
+- Follow the [browser checks](../development.md#browser-checks) on desktop and narrow touch layouts. In two tabs have the Engineer paint a bend, the Foreman rush one site and command the completed towers, then relocate one as the wave passes. Check shared feedback, independent selections, cancel behavior and existing Engineer shortcuts.
 - Compare the same seed, unlocks and budget with each solo builder and a mixed pair. Record time to first shot, time to finish a row, leaks and whether moving one upgraded tower repeatedly decides a wave. Check for an incentive to plan as Engineer and always switch to Worker at wave start. Tune the trial numbers using these observations. Existing bots cannot demonstrate the value of orders they never issue.
 - Follow [balance simulation](../balance-simulation.md). Run node catalog.mjs, node balance/cli.mjs, node balance/cli.mjs --suite quick and node --test with the environment prefix and publish workflow in AGENTS.md. Report playtest limitations separately from automated results.
 
 ## Later Engineer work
 
-Keep today's in-run clipboard and history. **Defer named, persistent blueprints across runs until the two playstyles work well in actual waves.** When revisited, validate saved patterns against current unlocks, terrain, budgets and available slots on every use. Consider area upgrade orders, an explicit deconstruction planner with visible refund and loss before confirmation, and funding priorities for pending sites. Conditional automation can wait for evidence that manual priorities are insufficient. None of these belong in the first pass.
+Keep today's in-run clipboard and history. **Defer named, persistent blueprints across runs until the two playstyles work well in actual waves.** When revisited, validate saved patterns against current unlocks, terrain, budgets and available slots on every use. Defer automatic upgrade queues that wait for gold and funding priorities for pending sites. Conditional automation can wait for evidence that manual priorities are insufficient. None of these belong in the first pass.
 
 Revisit the Foreman's rally horn only after testing the three orders together. Avoid adding another damage bonus while measuring focus fire.
