@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { drawPlayerBars, playerBarColor } from './public/player-bars.js'
-import { createCombatSoundTracker } from './public/combat-audio.js'
+import { createCombatSoundTracker, isRoundStart } from './public/combat-audio.js'
 
 const root = new URL('.', import.meta.url).pathname
 function fakeContext() {
@@ -165,4 +165,23 @@ test('tower defense tracker plays tower fire and creep hit sounds once', () => {
   assert.match(audio, /creepHit\(\{ gain = 1, pan = 0 \}/)
   assert.match(audio, /audio\.towerShot\?\./)
   assert.match(audio, /audio\.creepHit\?\./)
+})
+
+test('round start cue triggers once only for the same run moving from plan to play', () => {
+  const base = { phase: 'plan', seed: 7, mode: 'journey', area: 'ravine', depth: 1, frontier: 1, branch: undefined }
+  assert.equal(isRoundStart(undefined, { ...base, phase: 'play' }), false, 'joining mid-wave is silent')
+  assert.equal(isRoundStart({ ...base, area: 'forest' }, { ...base, phase: 'play' }), false, 'a world change is not a round start')
+  assert.equal(isRoundStart(base, { ...base, phase: 'plan' }), false)
+  assert.equal(isRoundStart(base, { ...base, phase: 'play' }), true)
+  assert.equal(isRoundStart({ ...base, phase: 'play' }, { ...base, phase: 'play' }), false)
+  assert.equal(isRoundStart({ ...base, phase: 'play' }, { ...base, phase: 'plan' }), false)
+  assert.equal(isRoundStart({ ...base, phase: 'lost' }, { ...base, phase: 'play' }), false)
+  assert.equal(isRoundStart({ ...base, phase: 'plan' }, { ...base, phase: 'play', epoch: 1 }), true,
+    'later waves in the same run start a new round')
+
+  const audio = readFileSync(root + 'public/combat-audio.js', 'utf8')
+  assert.match(audio, /roundStart\(\{ gain = 1 \} = \{\}\)/)
+  assert.match(audio, /\[0\.76, 1\.85, 587\.33/)
+  const client = readFileSync(root + 'public/client.js', 'utf8')
+  assert.match(client, /if \(isRoundStart\(previous, snapshot\)\) combatAudio\.roundStart\(\)/)
 })

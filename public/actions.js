@@ -13,7 +13,8 @@ import { availableCharacters, isHeroChoice, heroesAvailable, towerLimit, levelLi
 import { blockedSite, lightReady } from './light.js'
 import { campAction, newCamp, rifleInput } from './camp.js'
 import { rangerSkill, resetRangerKit, clearPlayerRangerSkills } from './rifle-skills.js'
-import { characterDamage, near } from './combat.js'
+import { absorb, characterDamage, near, vulnFactor } from './combat.js'
+import { recordDeath } from './camp-map.js'
 import {
   W, H, x, y, cell, worldCell, fieldCell, fieldTile, position, sectorStart, sectorEnd, specialAt, buildableAt, laneAt, sectorOf,
   isGreatwood, GREATWOOD_ENTRIES, greatwoodEntryTile, boardTiles, boardHeight,
@@ -1333,6 +1334,59 @@ function pullTarget(g, u, point, tiles) {
   else displaceMarcher(g, u, tiles, point)
 }
 
+export function heroDown(g, h) {
+  clearOrders(h)
+  cancelTowerMove(g, h.player)
+  if (isBlueprintType(h.type)) clearBlueprintJobs(g, h.player)
+  if (isGreatwood(g)) {
+    if (h.type === 'ranger' && g.greatwood?.rifle)
+      recordDeath(g.greatwood.rifle.deaths ??= [], h, g.greatwood.rifle.time ?? g.tick)
+    greatwoodDeath(g, h)
+    return
+  }
+  h.respawn = rules.wave.respawn
+  if (h.type === 'ranger' && g.light)
+    recordDeath(g.light.deaths ??= [], h, g.light.time ?? g.tick)
+}
+
+function hurtFriendlyHero(g, caster, target, spell, bonus) {
+  if (target === caster || !isNamedHero(target) || !target.active || target.respawn || !(target.hp > 0)) return
+  if (spell.attack || spell.magic) {
+    const stats = heroStats(target), gear = item(target)
+    const armor = Math.min(95, (stats.armor ?? 0) + (gear.armor ?? 0))
+    const resist = Math.min(95, (stats.resist ?? 0) + (gear.resist ?? 0))
+    const attack = spell.attack ? spell.attack + (bonus?.attack ?? 0) : 0
+    const magic = spell.magic ? spell.magic + (bonus?.magic ?? 0) : 0
+    const raw = (attack * (100 - armor) + magic * (100 - resist)) / 100
+    const dealt = Math.max(1, Math.round(raw * vulnFactor(target)))
+    target.hp = Math.max(0, target.hp - absorb(target, dealt))
+  }
+  if (!(target.hp > 0)) {
+    heroDown(g, target)
+    return
+  }
+  if (spell.slow > 0 && spell.slowTicks > 0) {
+    target.slow = Math.max((target.slowTicks ?? 0) > 0 ? target.slow ?? 0 : 0, spell.slow)
+    target.slowTicks = Math.max(target.slowTicks ?? 0, Math.round(spell.slowTicks))
+  }
+  if (spell.vuln > 0 && spell.vulnTicks > 0) {
+    target.vuln = Math.max((target.vulnTicks ?? 0) > 0 ? target.vuln ?? 0 : 0, spell.vuln)
+    target.vulnTicks = Math.max(target.vulnTicks ?? 0, Math.round(spell.vulnTicks))
+  }
+}
+
+// Hero skills can catch other friendly heroes in their area, line or landing
+// burst. Builders and the caster are excluded.
+function applyFriendlyHits(g, caster, spell, hits) {
+  if (!hits.length) return
+  const bonus = item(caster)
+  for (const target of hits) hurtFriendlyHero(g, caster, target, spell, bonus)
+}
+
+function friendlyHeroes(g, caster) {
+  return (g.party ?? []).filter(p => p !== caster && isNamedHero(p) && p.active && !p.respawn && p.hp > 0)
+}
+
 function applyHits(g, h, spell, hits, center) {
   const bonus = item(h)
   for (const u of hits) {
@@ -1400,7 +1454,7 @@ export function castSkill(g, h, slot, target, selfCast = false) {
   const spell = battleSpell(h, base)
   const duration = spell.shape === 'line' ? 7 : 8
   const visual = { effect: skillId(h, slot), color: heroStats(h).color, life: duration, duration }
-  const hits = []
+  const hits = [], friendlyHits = []
   let center = point
   if (spell.shape === 'line') {
     const beam = aim(h, target, slot)
@@ -1412,6 +1466,12 @@ export function castSkill(g, h, slot, target, selfCast = false) {
       const contact = lineContact(g, ray, beam.dx, beam.dy, spell.range, spell.radius, u)
       if (contact == null) continue
       hits.push(u)
+      contacts.push(contact)
+    }
+    for (const p of friendlyHeroes(g, h)) {
+      const contact = lineContact(g, ray, beam.dx, beam.dy, spell.range, spell.radius, p)
+      if (contact == null) continue
+      friendlyHits.push(p)
       contacts.push(contact)
     }
     g.shots.push({ ...endpoints(ray), ...visual, pierce: true, contacts })
@@ -1432,6 +1492,8 @@ export function castSkill(g, h, slot, target, selfCast = false) {
     const end = aimPoint(g, h)
     for (const u of g.units)
       if (u.hp > 0 && exposed(g, end, u, spell.radius)) hits.push(u)
+    for (const p of friendlyHeroes(g, h))
+      if (exposed(g, end, p, spell.radius)) friendlyHits.push(p)
     g.shots.push({ ...endpoints({ from, end }), radius: spell.radius, ...visual })
   } else {
     const ray = circleRay(g, aimPoint(g, h), point)
@@ -1439,10 +1501,13 @@ export function castSkill(g, h, slot, target, selfCast = false) {
     center = [ray.end.a, ray.end.b]
     for (const u of g.units)
       if (u.hp > 0 && exposed(g, origin, u, spell.radius)) hits.push(u)
+    for (const p of friendlyHeroes(g, h))
+      if (exposed(g, origin, p, spell.radius)) friendlyHits.push(p)
     const travel = ray.from === ray.end ? {} : endpoints(ray)
     g.shots.push({ ...travel, point: center, targetZ: ray.end.z, radius: spell.radius, ...visual })
   }
   applyHits(g, h, spell, hits, center)
+  applyFriendlyHits(g, h, spell, friendlyHits)
   applySelf(g, h, spell, center)
   h.cool[slot] = spell.delay
   reap(g)

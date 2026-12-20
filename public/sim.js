@@ -8,17 +8,16 @@ import { characterDamage, impact, near, absorb, slowFactor, vulnFactor } from '.
 import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt, boardTiles, boardHeight, isGreatwood, greatwoodEntryTile } from './world.js'
 import { fightLane } from './lane.js'
 import { walkRoute, closestGround, clearPath, stepLength, refreshRaiderRoute, towerAt } from './pathing.js'
-import { blueprintOrder, ghostBlocked, inBuildRange, preview, placeTower, castSkill, castOutOfRange, attackError, waitingError, dropItemAt, clearBlueprintJobs, busyEngineerRobots, relocatePreview } from './actions.js'
+import { blueprintOrder, ghostBlocked, inBuildRange, preview, placeTower, castSkill, castOutOfRange, attackError, waitingError, dropItemAt, busyEngineerRobots, heroDown, relocatePreview } from './actions.js'
 import { halt, clearOrders, revive, distance, clearBuffs, clearStatus } from './units.js'
 import { reap } from './rewards.js'
 import { stepCamp, stepRifles } from './camp.js'
-import { recordDeath } from './camp-map.js'
 import { stepRifleSkills } from './rifle-skills.js'
 import { winchCrew, flagBattle, captureLight, movePatrols, resolveLight, waveStep, pinPhase } from './light.js'
 import { updateExploration, isVisible } from './explore.js'
 import {
   updateGreatwoodVision, captureGreatwood, spawnScheduledGreatwood, moveGreatwoodPatrols,
-  greatwoodDeath, tickGreatwoodRespawns, greatwoodWaveReady, withdrawGreatwoodPatrols,
+  tickGreatwoodRespawns, greatwoodWaveReady, withdrawGreatwoodPatrols,
   allRingsLost,
 } from './greatwood.js'
 import { updateGroundItems, tickItemCooldowns, DROP_RANGE } from './inventory.js'
@@ -485,21 +484,6 @@ function walk(g) {
   }
 }
 
-function heroDown(g, h) {
-  clearOrders(h)
-  cancelTowerMove(g, h.player)
-  if (isBlueprintType(h.type)) clearBlueprintJobs(g, h.player)
-  if (isGreatwood(g)) {
-    if (h.type === 'ranger' && g.greatwood?.rifle)
-      recordDeath(g.greatwood.rifle.deaths ??= [], h, g.greatwood.rifle.time ?? g.tick)
-    greatwoodDeath(g, h)
-    return
-  }
-  h.respawn = rules.wave.respawn
-  if (h.type === 'ranger' && g.light)
-    recordDeath(g.light.deaths ??= [], h, g.light.time ?? g.tick)
-}
-
 function hitHero(g, h, u) {
   if (!h.active || h.respawn || !(h.hp > 0)) return
   h.hp = Math.max(0, h.hp - absorb(h, bite(u, h, heroStats(h))))
@@ -675,6 +659,7 @@ function tickTimers(g) {
     if (h.boostTicks > 0 && --h.boostTicks <= 0) h.boost = h.boostTicks = 0
     if (h.hasteTicks > 0 && --h.hasteTicks <= 0) h.haste = h.hasteTicks = 0
     if (h.slowTicks > 0 && --h.slowTicks <= 0) h.slow = 0
+    if (h.vulnTicks > 0 && --h.vulnTicks <= 0) h.vuln = 0
   }
   tickItemCooldowns(g)
   for (const side of [g.units, g.allies])

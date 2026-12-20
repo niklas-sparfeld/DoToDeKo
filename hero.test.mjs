@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import {
   fresh, step, START, END, W, depart, snapshotState, restoreState, playerRoute,
 } from './public/game.js'
-import { treeAt, x, y } from './public/world.js'
+import { cell, treeAt, x, y } from './public/world.js'
+import { station } from './public/units.js'
 import {
-  rules, heroStats, skill, skillRank, xpForLevel, gainXp, awardXp, xpScale, expectedLevel, areasRevealed, waveSize,
+  rules, heroStats, skill, skillRank, item, xpForLevel, gainXp, awardXp, xpScale, expectedLevel, areasRevealed, waveSize,
 } from './public/config.js'
 import { ruinTile } from './public/expedition.js'
 import { characterDamage, impact } from './public/combat.js'
@@ -378,6 +379,54 @@ test('self-cast centers area skills on the hero and rejects lines', () => {
   assert.equal(h.haste, 50)
   assert.equal(act(g, { kind: 'cast', slot: 0, i: h.i + 1, a: 7, b: 10 }), undefined)
   assert.equal(h.cool[0], rules.loadouts.skills.pin.delay)
+})
+
+test('hero skills friendly-fire other heroes but never builders or the caster', () => {
+  const g = heroWorld('ravine', 1)
+  assert.equal(act(g, { kind: 'deploy', type: 0 }, 1), undefined)
+  assert.equal(act(g, { kind: 'deploy', type: 1 }, 2), undefined)
+  assert.equal(act(g, { kind: 'deploy', type: -1 }, 3), undefined)
+  const rowan = g.party.find(p => p.player === 1)
+  const vela = g.party.find(p => p.player === 2)
+  const builder = g.party.find(p => p.player === 3)
+  const place = (h, a, b) => Object.assign(h, station(cell(a, b, g.width), g.width), { a, b })
+  place(rowan, 10, 10)
+  place(builder, 12, 10)
+  place(vela, 14, 10)
+  const builderHp = builder.hp
+  start(g)
+  g.spawned = waveSize(g)
+  const enemy = { ...place({}, 16, 10), type: 'raider', id: 901, hp: 100, max: 100, pause: 1e9 }
+  g.units = [enemy]
+  assert.equal(act(g, { kind: 'learn', slot: 0 }, 1), undefined)
+  assert.equal(act(g, { kind: 'cast', slot: 0, i: cell(16, 10, g.width), a: 16, b: 10 }, 1), undefined)
+  assert.equal(vela.hp, heroStats(vela).hp - (rules.loadouts.skills.pin.attack + item(rowan).attack))
+  assert.equal(vela.slow, rules.loadouts.skills.pin.slow)
+  assert.equal(builder.hp, builderHp, 'builders are excluded from hero friendly fire')
+  assert.equal(rowan.hp, heroStats(rowan).hp, 'the caster is unaffected')
+  assert.ok(enemy.hp < 100)
+
+  const area = heroWorld('ravine', 1)
+  assert.equal(act(area, { kind: 'deploy', type: 1 }, 1), undefined)
+  assert.equal(act(area, { kind: 'deploy', type: 0 }, 2), undefined)
+  assert.equal(act(area, { kind: 'deploy', type: -1 }, 3), undefined)
+  const caster = area.party.find(p => p.player === 1)
+  const ally = area.party.find(p => p.player === 2)
+  const worker = area.party.find(p => p.player === 3)
+  const put = (h, a, b) => Object.assign(h, station(cell(a, b, area.width), area.width), { a, b })
+  put(caster, 12, 10)
+  put(ally, 13, 10)
+  put(worker, 13.4, 10)
+  const workerHp = worker.hp
+  start(area)
+  area.spawned = waveSize(area)
+  const nova = skill(caster, 0)
+  assert.equal(act(area, { kind: 'learn', slot: 0 }, 1), undefined)
+  assert.equal(act(area, { kind: 'cast', slot: 0, i: cell(13, 10, area.width), a: 13, b: 10 }, 1), undefined)
+  assert.equal(ally.hp, heroStats(ally).hp - (nova.magic + item(caster).magic))
+  assert.equal(ally.slow, nova.slow)
+  assert.equal(worker.hp, workerHp)
+  assert.equal(caster.hp, heroStats(caster).hp)
 })
 
 test('hero progress and inventory are shared per character across seats, roles and departures', () => {

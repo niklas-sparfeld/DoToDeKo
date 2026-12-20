@@ -10,7 +10,7 @@ import { renderInspect } from './statView.js'
 import { preview, planPreview, relocatePreview } from './actions.js'
 import { draw, render as renderWorld } from './art.js'
 import { drawPlayerBars } from './player-bars.js'
-import { combatAudio, createCombatSoundTracker } from './combat-audio.js'
+import { combatAudio, createCombatSoundTracker, isRoundStart } from './combat-audio.js'
 import { minimap } from './minimap.js'
 import { camera, minimapFocus, resetMinimapView, worldRegion } from './camera.js'
 import { areas, createDraft, modeNames } from './draft.js'
@@ -713,6 +713,7 @@ function handleSnapshot(snapshot) {
   if (mine?.skipped && mine.skipped !== app.g?.hero.skipped) toast('Order skipped · ' + mine.reason)
   snapshot.hero = mine ?? { active: false, respawn: 0, type: 0 }
   const previous = app.g
+  if (isRoundStart(previous, snapshot)) combatAudio.roundStart()
   if (snapshot.camp || previous?.camp || mine?.type === 'ranger' || previous?.hero.type === 'ranger') {
     if (!!previous?.camp !== !!snapshot.camp) resetView()
     app.g = snapshot

@@ -103,6 +103,25 @@ function thump(c, out, { start = 0, duration = 0.1, volume = 0.3, from = 150, to
   osc.stop(t + duration + 0.02)
 }
 
+function note(c, out, { start = 0, duration = 0.7, frequency = 440, volume = 0.18, type = 'triangle' } = {}) {
+  const t = c.currentTime + start
+  const osc = c.createOscillator()
+  osc.type = type
+  osc.frequency.setValueAtTime(Math.max(30, frequency), t)
+  const filter = c.createBiquadFilter()
+  filter.type = 'lowpass'
+  filter.frequency.setValueAtTime(2400, t)
+  const env = c.createGain()
+  env.gain.setValueAtTime(0.0001, t)
+  env.gain.exponentialRampToValueAtTime(Math.max(0.001, volume), t + 0.045)
+  env.gain.exponentialRampToValueAtTime(0.0001, t + duration)
+  osc.connect(filter)
+  filter.connect(env)
+  env.connect(out)
+  osc.start(t)
+  osc.stop(t + duration + 0.06)
+}
+
 export const combatAudio = {
   arm() {
     const c = ensure()
@@ -167,6 +186,33 @@ export const combatAudio = {
     thump(c, out, { duration: 0.08, volume: 0.26, from: 96 * pitch, to: 46, wave: 'triangle' })
     return true
   },
+  roundStart({ gain = 1 } = {}) {
+    const c = running()
+    if (!c) return false
+    const out = output(c, gain, 0)
+    const notes = [
+      [0.00, 0.62, 293.66, 0.2, 'triangle'],
+      [0.22, 0.64, 369.99, 0.18, 'triangle'],
+      [0.44, 0.68, 440.00, 0.2, 'triangle'],
+      [0.76, 1.85, 587.33, 0.22, 'triangle'],
+      [0.76, 1.85, 440.00, 0.1, 'sine'],
+      [1.08, 1.52, 739.99, 0.1, 'sine'],
+      [1.28, 1.32, 880.00, 0.08, 'sine'],
+    ]
+    for (const [start, duration, frequency, volume, type] of notes)
+      note(c, out, { start, duration, frequency, volume, type })
+    return true
+  },
+}
+
+// A round begins only when the same run moves from planning into play.
+// Joining mid-wave, changing worlds or reconnecting does not replay the cue.
+export function isRoundStart(previous, snapshot) {
+  if (!previous || !snapshot) return false
+  if (previous.phase !== 'plan' || snapshot.phase !== 'play') return false
+  return previous.seed === snapshot.seed && previous.mode === snapshot.mode &&
+    previous.area === snapshot.area && previous.depth === snapshot.depth &&
+    previous.frontier === snapshot.frontier && previous.branch === snapshot.branch
 }
 
 function storeOf(g) {
