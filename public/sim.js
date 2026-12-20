@@ -849,8 +849,8 @@ export function step(g) {
   }
   if (isGreatwood(g)) {
     captureGreatwood(g)
-    tickGreatwoodRespawns(g)
-    updateGreatwoodVision(g)
+    const revived = tickGreatwoodRespawns(g)
+    if (revived || broken.length) updateGreatwoodVision(g)
     if (g.hp <= 0 || allRingsLost(g)) {
       g.phase = 'lost'
       if (greatwoodPlay) g.greatwood.worldPlayTicks++

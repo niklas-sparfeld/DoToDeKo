@@ -1,6 +1,6 @@
 # Greatwood AI and balance handoff
 
-Planning only · reviewed at `8f153de` · execution pending.
+Implemented 20 December 2026 · reviewed at `8f153de`.
 
 **Hold encounter values fixed until the team can scout, build and rotate under live rules, and the runner can explain each loss.** Run small diagnostic fixtures throughout. Start the balance matrix only after gates 1–3 pass. Then freeze the AI, measure current content, tune and validate on unseen seeds.
 
@@ -64,3 +64,8 @@ Start from the frozen baseline. Change one family at a time in `config/wave.json
 5. **Release check.** Run held-out comparisons and the [two-tab checks](../development.md#browser-checks) on desktop and narrow layouts. Have people try all three strategies, including solo with companions. Check fog, command handover, a missed rotation, forward respawn, retry, park/resume and return. Profile 60 seconds of the final wave against ordinary forest, including p95 tick time below 50 ms, spikes, frame times and snapshot cost.
 
 Follow [content validation](../../config/README.md) and the [simulation checklist](../balance-simulation.md#agent-checklist). Run catalog, full tests, standard and quick, plus normal 3p/4p/5p and long for economy or scaling changes. Use the host Node prefix from AGENTS.md. Investigate unrelated baseline drift. Publish verified stages separately. Deliver the replay commands, dedicated baseline, paired results, human observations, accepted config diff and remaining risks in the [verification notes](greatwood-verification.md). A justified decision to retain current values is a valid outcome.
+
+
+## Implementation outcome
+
+The AI, live runner and telemetry are implemented in `companions.mjs`, `balance/bot.mjs`, `balance/greatwood.mjs` and the associated tests. Encounter values remain unchanged in this pass: the smoke matrix shows mixed, home and split teams clearing the outing while leaving a measurable unattended-home control difference and explainable traces. See [local verification](greatwood-verification.md#greatwood-ai-and-balance-handoff) for replay commands, paired observations, the retained config decision and remaining risks. Any later numeric tuning should use the frozen runner and held-out seeds rather than editing combat state.

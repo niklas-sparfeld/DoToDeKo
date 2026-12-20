@@ -6,7 +6,7 @@ import {
   heroStats,
 } from '../public/config.js'
 import { act, towerTotals } from '../public/actions.js'
-import { buildingCap, builtBuilds } from '../public/state.js'
+import { buildingCap, builtBuilds, buildTime } from '../public/state.js'
 import { isAct1, act1TowerActive, act1HasSlot, act1LocalTowers, act1TeamUsage } from '../public/act1.js'
 import { availableCharacters, pending, ruinTile, towerLimit, levelLimit } from '../public/expedition.js'
 import { lightReady, siteApproach, waveStep } from '../public/light.js'
@@ -17,8 +17,14 @@ import { campOpen, topAt } from '../public/voxel-world.js'
 import { attackRay } from '../public/attack-ray.js'
 import {
   W, H, x, y, cell, buildableAt, specialAt, sectorStart, sectorEnd, sectorWidth, sectorOf, position, globalTile, boardHeight,
+  greatwoodKeepTile, greatwoodEntryTile, GREATWOOD_ENTRIES, mapAt, worldCell, fieldTile, boardTiles,
 } from '../public/world.js'
 import { botMove } from '../public/camp-ai.js'
+import { isBuilderType } from '../public/builders.js'
+import { pointOpen } from '../public/navigation.js'
+import { radius as ringRadius, capture as ringCapture } from '../public/camp-map.js'
+import { greatwoodRingAt, greatwoodSpawnOptions, greatwoodSeat, ringKnown } from '../public/greatwood.js'
+import { RIFLE } from '../public/rifle.js'
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
 const distance = (a, b, c, d) => Math.sqrt((a - c) * (a - c) + (b - d) * (b - d))
@@ -67,6 +73,13 @@ export function defaultPolicy(overrides = {}) {
     bankCap: 0,
     liquidateOld: true,
     diversity: 0,
+    // Greatwood-only controls. Null strategy means adaptive/mixed for live
+    // companions; the dedicated harness sets explicit strategy overrides.
+    greatwoodStrategy: null,
+    greatwoodAdapt: true,
+    greatwoodScout: true,
+    greatwoodIntercept: true,
+    autoStart: true,
     ...overrides,
   }
 }
@@ -543,6 +556,1225 @@ function wallBias(g, bots) {
   return weights
 }
 
+
+// ---------- Greatwood observation, scouting, building and combat ----------
+
+export const GREATWOOD_STRATEGIES = ['home', 'split', 'mixed', 'unattended']
+const GW_BAND_ROWS = { north: [2, 20], centre: [23, 41], south: [44, 61] }
+const GW_ALL_BANDS = ['north', 'centre', 'south']
+
+export function greatwoodStrategyName(value) {
+  return typeof value === 'string' && GREATWOOD_STRATEGIES.includes(value) ? value : null
+}
+
+export function greatwoodGroups(g) {
+  const wave = currentWave(g) ?? {}
+  const list = Array.isArray(wave.groups) && wave.groups.length
+    ? wave.groups
+    : [{ band: 'north', pattern: wave.pattern ?? ['raider'], repeats: wave.repeats ?? 1, delay: 0 }]
+  return list.map((group, index) => ({
+    ...group,
+    band: GREATWOOD_ENTRIES.some(entry => entry.id === (group.band ?? group.entry))
+      ? (group.band ?? group.entry) : 'north',
+    index,
+  }))
+}
+
+export function greatwoodAnnouncedBands(g) {
+  const seen = new Set()
+  const out = []
+  for (const group of greatwoodGroups(g)) {
+    if (seen.has(group.band)) continue
+    seen.add(group.band)
+    out.push(group.band)
+  }
+  return out.length ? out : [...GW_ALL_BANDS]
+}
+
+export function greatwoodKnownRings(g) {
+  return (g.greatwood?.rings ?? []).filter(ring => ringKnown(g, ring))
+}
+
+function gwRingFor(g, band) {
+  return (g.greatwood?.rings ?? []).find(ring => ring.id === band || ring.band === band) ??
+    (g.greatwood?.rings ?? []).find(ring => ring.id === band)
+}
+
+function gwRingTile(g, ring) { return ring.b * g.width + ring.a }
+
+export function greatwoodRegion(g, tile) {
+  const col = x(tile, g.width), row = y(tile, g.width)
+  if (col >= 124) return 'home'
+  if (row <= 20) return 'north'
+  if (row <= 43) return 'centre'
+  return 'south'
+}
+
+function gwHomeZone(g, tile) {
+  const col = x(tile, g.width), row = y(tile, g.width)
+  return col >= 118 || (col >= 108 && row >= 24 && row <= 38)
+}
+
+function gwExplored(g, i) { return isExplored(g, 1, i) }
+
+function gwNeighbors(g, i) {
+  const width = g.width, col = x(i, width), row = y(i, width)
+  const out = []
+  if (col > 0) out.push(i - 1)
+  if (col < width - 1) out.push(i + 1)
+  if (row > 0) out.push(i - width)
+  if (row < boardHeight(g) - 1) out.push(i + width)
+  return out
+}
+
+const gwObservationCaches = new WeakMap()
+function gwObservationCache(g) {
+  const map = mapAt(g, 0)
+  const towers = (g.towers ?? []).map(t => t.i).sort((a, b) => a - b).join(',')
+  const signature = (g.greatwood?.explored ?? '') + '|' + map.seed + '|' + towers
+  let cache = gwObservationCaches.get(g)
+  if (!cache || cache.signature !== signature) {
+    cache = {
+      signature, map, frontiers: new Map(), explored: new Map(), forward: null,
+      towerSet: new Set((g.towers ?? []).map(t => t.i)),
+    }
+    gwObservationCaches.set(g, cache)
+  }
+  return cache
+}
+
+function gwForwardObserved(g) {
+  const cache = gwObservationCache(g)
+  if (cache.forward !== null) return cache.forward
+  const map = cache.map
+  let found = false
+  for (let i = 0; i < map.tree.length && !found; i++) {
+    if (!gwIsExploredCached(g, cache, i)) continue
+    if (!map.pathMask?.[i] || map.tree[i]) continue
+    if (!gwHomeZone(g, i)) found = true
+  }
+  cache.forward = found
+  return found
+}
+
+function gwIsExploredCached(g, cache, i) {
+  let value = cache.explored.get(i)
+  if (value === undefined) {
+    value = gwExplored(g, i)
+    cache.explored.set(i, value)
+  }
+  return value
+}
+
+function gwBandFrontierList(g, band, fallbackBand = null) {
+  const cache = gwObservationCache(g)
+  const key = fallbackBand ? '*' + fallbackBand : (band ?? '*')
+  if (cache.frontiers.has(key)) return cache.frontiers.get(key)
+  const map = cache.map
+  const rows = band ? (GW_BAND_ROWS[band] ?? [1, boardHeight(g) - 2]) : [1, boardHeight(g) - 2]
+  const centerBand = fallbackBand ?? band
+  const centerRows = centerBand ? (GW_BAND_ROWS[centerBand] ?? [1, boardHeight(g) - 2]) : [1, boardHeight(g) - 2]
+  const center = (centerRows[0] + centerRows[1]) / 2
+  const list = []
+  for (let row = rows[0]; row <= rows[1]; row++) {
+    for (let col = 1; col < g.width - 1; col++) {
+      const i = row * g.width + col
+      if (!gwIsExploredCached(g, cache, i) || map.tree[i] || cache.towerSet.has(i)) continue
+      let hidden = 0
+      for (const n of gwNeighbors(g, i)) if (!gwIsExploredCached(g, cache, n) && fieldTile(g, n)) hidden++
+      if (!hidden) continue
+      list.push({ i, col, row, hidden, path: map.pathMask?.[i] ? 1 : 0 })
+    }
+  }
+  list.sort((a, b) => fallbackBand
+    ? ((b.hidden * 2 + b.path * 5 - b.col * 3 - Math.abs(b.row - center) * 10) -
+       (a.hidden * 2 + a.path * 5 - a.col * 3 - Math.abs(a.row - center) * 10)) || a.i - b.i
+    : ((b.path * 45 - b.col * 4 + b.hidden * 2 - Math.abs(b.row - center) * 3) -
+       (a.path * 45 - a.col * 4 + a.hidden * 2 - Math.abs(a.row - center) * 3)) || a.i - b.i)
+  cache.frontiers.set(key, list)
+  return list
+}
+
+function gwBandFrontier(g, band, idx = 0, exclude = null) {
+  let list = gwBandFrontierList(g, band)
+  if (!list.length) list = gwBandFrontierList(g, null, band)
+  if (exclude != null && list.length) list = list.filter(entry => entry.i !== exclude)
+  if (!list.length) return null
+  const pick = list[idx]
+  return pick?.i ?? null
+}
+
+export function greatwoodScoutTarget(g, h, seat, bot, policy) {
+  const bands = greatwoodAnnouncedBands(g)
+  const unknown = [...new Set(bands.length ? bands : GW_ALL_BANDS)]
+    .filter(band => {
+      const ring = gwRingFor(g, band)
+      return !ring || !ringKnown(g, ring)
+    })
+  const scouts = (g.party ?? [])
+    .filter(p => p.active !== false && !p.respawn && p.hp > 0 && !isBuilderType(p.type))
+    .sort((a, b) => a.player - b.player)
+  const scoutIndex = Math.max(0, scouts.findIndex(p => p.player === h.player))
+  if (policy.greatwoodScout !== false) {
+    const ordered = unknown.length ? unknown : []
+    for (let offset = 0; offset < ordered.length; offset++) {
+      const band = ordered[(scoutIndex + offset) % ordered.length]
+      const baseIndex = Math.floor((scoutIndex + offset) / Math.max(1, ordered.length))
+      for (let k = 0; k < 4; k++) {
+        const tile = gwBandFrontier(g, band, baseIndex + k, h.i)
+        if (tile != null && bot.gwScoutFailed !== tile + ':' + (g.greatwood?.explored ?? ''))
+          return { band, tile, mode: 'scout' }
+      }
+    }
+    // If the assigned band's frontier was rejected, try every announced band.
+    if (unknown.length) for (const band of [...new Set([...bands, ...GW_ALL_BANDS])]) {
+      if (!bands.includes(band)) continue
+      for (let k = 0; k < 4; k++) {
+        const tile = gwBandFrontier(g, band, k, h.i)
+        if (tile != null && bot.gwScoutFailed !== tile + ':' + (g.greatwood?.explored ?? ''))
+          return { band, tile, mode: 'scout' }
+      }
+    }
+  }
+  if (h.type === 'ranger') {
+    const chosen = gwRangerRingTarget(g, h, bot)
+    if (chosen && ringKnown(g, chosen)) return { band: chosen.band, ring: chosen, tile: gwRingTile(g, chosen), mode: 'ring' }
+    for (const band of bands) {
+      const ring = gwRingFor(g, band)
+      if (ring && ringKnown(g, ring)) return { band, ring, tile: gwRingTile(g, ring), mode: 'ring' }
+    }
+  }
+  const point = gwDefensivePoint(g, h, policy, bands)
+  return { band: bands[0] ?? 'centre', tile: point, mode: 'stage' }
+}
+
+function gwRingApproachTile(g, ring) {
+  const map = mapAt(g, 0)
+  const offsets = [[-3, 0], [-2, 0], [-2, -1], [-2, 1], [-3, -1], [-3, 1], [-1, 0], [0, -2], [0, 2]]
+  let best = null, bestScore = -Infinity
+  for (const [da, db] of offsets) {
+    const col = ring.a + da, row = ring.b + db
+    if (col < 1 || col >= g.width - 1 || row < 1 || row >= boardHeight(g) - 1) continue
+    const i = row * g.width + col
+    if (!gwExplored(g, i) || map.tree[i]) continue
+    const score = (map.pathMask?.[i] ? 20 : 0) - Math.hypot(da, db)
+    if (score > bestScore) { bestScore = score; best = i }
+  }
+  return best ?? (ringKnown(g, ring) ? gwRingTile(g, ring) : null)
+}
+
+function gwCommonStagingTile(g) {
+  const map = mapAt(g, 0)
+  const keep = greatwoodKeepTile(g)
+  const kx = x(keep, g.width), ky = y(keep, g.width)
+  let best = null, bestScore = -Infinity
+  for (let row = Math.max(1, ky - 8); row <= Math.min(boardHeight(g) - 2, ky + 8); row++) {
+    for (let col = Math.max(1, kx - 28); col <= Math.min(g.width - 2, kx - 3); col++) {
+      const i = row * g.width + col
+      if (!gwExplored(g, i) || map.tree[i]) continue
+      const score = (map.pathMask?.[i] ? 30 : 0) + col * 0.5 - Math.abs(row - ky) * 2
+      if (score > bestScore) { bestScore = score; best = i }
+    }
+  }
+  if (best != null) return best
+  for (const [da, db] of [[-2, 0], [-3, 0], [-2, -1], [-2, 1], [-4, 0]]) {
+    const col = kx + da, row = ky + db
+    if (col < 1 || col >= g.width - 1 || row < 1 || row >= boardHeight(g) - 1) continue
+    const i = row * g.width + col
+    if (gwExplored(g, i) && !map.tree[i]) return i
+  }
+  return keep
+}
+
+function gwDefensiveRing(g, h, bands) {
+  const known = greatwoodKnownRings(g)
+  if (!known.length) return null
+  // Keep the Rifleman's anchored ring alive while the hero intercepts its
+  // approach; once the Rifleman is down (or absent), pick the most urgent
+  // announced ring (falling back to public progress order).
+  const ranger = (g.party ?? []).find(p => p !== h && p.type === 'ranger' && !p.respawn && p.hp > 0)
+  const anchored = ranger
+    ? known.filter(r => Math.hypot(r.a - ranger.a, r.b - ranger.b) <= 5)
+      .sort((a, b) => Math.hypot(a.a - ranger.a, a.b - ranger.b) -
+        Math.hypot(b.a - ranger.a, b.b - ranger.b))[0]
+    : null
+  if (anchored) return anchored
+  const announced = known.filter(r => bands.includes(r.band))
+  return (announced.length ? announced : known)
+    .slice()
+    .sort((a, b) => a.progress - b.progress ||
+      ((a.band === bands[0]) ? -1 : 0) - ((b.band === bands[0]) ? -1 : 0) ||
+      a.id.localeCompare(b.id))[0] ?? null
+}
+
+function gwDefensivePoint(g, h, policy, bands) {
+  const ring = gwDefensiveRing(g, h, bands)
+  if (ring && ringKnown(g, ring)) return gwRingApproachTile(g, ring) ?? gwCommonStagingTile(g)
+  return gwCommonStagingTile(g)
+}
+
+function gwInterceptPoint(g, h, bands, policy = {}) {
+  const strategy = gwEffectiveStrategy(g, policy, h.player)
+  if (policy.greatwoodIntercept === false || strategy === 'unattended') return null
+  const ring = gwDefensiveRing(g, h, bands)
+  if (!ring || !ringKnown(g, ring)) return null
+  const entry = GREATWOOD_ENTRIES.find(e => e.id === ring.band) ?? GREATWOOD_ENTRIES[0]
+  const dx = entry.a - ring.a, dy = entry.b - ring.b
+  const len = Math.hypot(dx, dy)
+  if (!(len > 0.01)) return null
+  const distance = Math.min(20, len * 0.45)
+  const point = [ring.a + dx / len * distance, ring.b + dy / len * distance]
+  return { a: point[0], b: point[1], ring }
+}
+
+function gwMoveHeroPoint(g, seat, h, bot, a, b) {
+  const key = Math.round(a) + ':' + Math.round(b) + ':' + g.wave + ':' + g.phase
+  const nearDest = bot.gwPatrolDest &&
+    Math.hypot(h.a - bot.gwPatrolDest[0], h.b - bot.gwPatrolDest[1]) < 1.2
+  if (bot.gwPatrolKey === key && (h.destination || nearDest)) return true
+  const error = act(g, { kind: 'move', i: null, a, b, nearest: true }, undefined, seat)
+  if (error) return false
+  bot.gwPatrolKey = key
+  bot.gwPatrolDest = h.destination ? [...h.destination] : [a, b]
+  return true
+}
+
+function gwMoveHero(g, seat, h, bot, tile, policy) {
+  if (tile == null || !fieldTile(g, tile)) return false
+  const a = x(tile, g.width), b = y(tile, g.width)
+  if (h.destination && Math.hypot(h.destination[0] - a, h.destination[1] - b) < 0.08) return true
+  if (!h.destination && Math.hypot(h.a - a, h.b - b) < 0.35) return true
+  const error = act(g, { kind: 'move', i: tile, a, b }, undefined, seat)
+  if (error) {
+    bot.gwScoutFailed = tile + ':' + (g.greatwood?.explored ?? '')
+    return false
+  }
+  bot.gwScoutFailed = null
+  return true
+}
+
+function gwPathSteps(next, start, goal, width, maxSteps = 20000) {
+  if (!Array.isArray(next) || start == null || start < 0 || start >= next.length || next[start] < 0) return Infinity
+  let at = start, steps = 0
+  const seen = new Set()
+  for (let n = 0; n < maxSteps; n++) {
+    if (at === goal) return steps
+    if (seen.has(at)) return Infinity
+    seen.add(at)
+    const to = next[at]
+    if (!Number.isInteger(to) || to < 0 || to === at) return Infinity
+    const fromA = at % width, fromB = Math.floor(at / width)
+    const toA = to % width, toB = Math.floor(to / width)
+    steps += Math.abs(toA - fromA) + Math.abs(toB - fromB) > 1 ? Math.SQRT2 : 1
+    at = to
+  }
+  return Infinity
+}
+
+function gwRangerInput(g, seat, h, bot, { targetTile = null, targetPoint = null, foe = null, stop = 0.32 } = {}) {
+  let da = 0, db = 0
+  const ta = targetPoint?.[0] ?? (targetTile != null ? x(targetTile, g.width) : null)
+  const tb = targetPoint?.[1] ?? (targetTile != null ? y(targetTile, g.width) : null)
+  if (ta != null && tb != null) {
+    const d = Math.hypot(ta - h.a, tb - h.b)
+    if (d > stop) {
+      const goal = targetTile ?? worldCell(g, ta, tb) ?? h.i
+      const paths = walkRoute(g, goal, g.towers, true)
+      let point = [ta, tb]
+      if (Number.isInteger(h.i) && paths[h.i] >= 0 && paths[h.i] !== h.i) {
+        const nextTile = paths[h.i]
+        if (nextTile === goal) point = [ta, tb]
+        else point = [x(nextTile, g.width), y(nextTile, g.width)]
+      } else if (!(h.i === goal && d <= 1.5)) {
+        point = closestGround(paths, h, ta, tb, g)
+      }
+      const dx = point[0] - h.a, dy = point[1] - h.b, len = Math.hypot(dx, dy) || 1
+      const speed = 0.15
+      da = dx / len * speed
+      db = dy / len * speed
+  }
+  }
+  const speed = 0.15
+  let yaw = da || db ? Math.atan2(da, -db) : h.yaw ?? 0
+  let pitch = 0
+  let fire = false
+  let reload = false
+  const moving = !!(da || db)
+  if (foe) {
+    const dx = foe.a - h.a, dy = foe.b - h.b
+    const d = Math.hypot(dx, dy)
+    const floor = topAt(g, foe.a, foe.b, 0.16)
+    const z = Number.isFinite(floor) ? floor : 0
+    yaw = Math.atan2(dx, -dy)
+    pitch = Math.atan2(z + 0.3 - ((Number.isFinite(h.z) ? h.z : 0) + 0.53), Math.max(0.1, d))
+    const clear = d <= RIFLE.range && attackRay(g, h, foe).clear
+    const empty = (h.ammo ?? RIFLE.magazine) <= 0 || (h.reload ?? 0) > 0
+    if (!empty && clear && g.phase === 'play') {
+      if ((bot.gwBurstPause ?? 0) > 0) bot.gwBurstPause--
+      else {
+        fire = true
+        bot.gwBurst = (bot.gwBurst ?? 0) + 1
+        if (bot.gwBurst >= 6) { bot.gwBurst = 0; bot.gwBurstPause = 18 }
+      }
+    } else {
+      bot.gwBurstPause = 0
+      bot.gwBurst = 0
+    }
+    if (empty || (!fire && (h.ammo ?? RIFLE.magazine) < RIFLE.magazine * 0.3)) reload = true
+  } else {
+    bot.gwBurstPause = 0
+    bot.gwBurst = 0
+    if ((h.ammo ?? RIFLE.magazine) < RIFLE.magazine * 0.5 || (h.reload ?? 0) > 0) reload = true
+    if (!da && !db && ta != null && tb != null) {
+      const dx = ta - h.a, dy = tb - h.b
+      if (dx || dy) yaw = Math.atan2(dx, -dy)
+    }
+  }
+  if (foe && targetTile != null && Math.hypot(ta - h.a, tb - h.b) <= 1.2) {
+    // Hold the ring while shooting; movement is unnecessary at capture range.
+    da = db = 0
+  }
+  const sin = Math.sin(yaw), cos = Math.cos(yaw)
+  const forward = clamp((sin * da - cos * db) / speed, -1, 1)
+  const right = clamp((cos * da + sin * db) / speed, -1, 1)
+  const error = act(g, {
+    kind: 'campInput',
+    input: {
+      yaw: clamp(yaw, -Math.PI, Math.PI), pitch: clamp(pitch, -1.4, 1.4),
+      forward, right, fire, reload, jump: false,
+      crouch: !!foe && !moving, slow: false,
+    },
+  }, undefined, seat)
+  return error === undefined
+}
+
+function gwRangerVisibleFoe(g, h) {
+  return g.units
+    .filter(u => u.hp > 0 && u.task === 'bearer' && isVisible(g, u.i))
+    .sort((a, b) =>
+      distance(h.a, h.b, a.a, a.b) - distance(h.a, h.b, b.a, b.b) || (a.id ?? 0) - (b.id ?? 0))[0] ?? null
+}
+
+function gwRangerRingTarget(g, h, bot) {
+  const rings = g.greatwood?.rings ?? []
+  const known = rings.filter(ring => ringKnown(g, ring))
+  if (!known.length) return null
+  const now = bot.loopTick ?? 0
+  const visibleBearers = g.units.filter(u => u.hp > 0 && u.task === 'bearer' && isVisible(g, u.i))
+  const redCount = rings.filter(ring => ring.progress === -ringCapture).length
+  const threat = visibleBearers.length > 0 ||
+    g.units.some(u => u.hp > 0 && u.task !== 'bearer' && isVisible(g, u.i))
+  let best = null, bestScore = -Infinity
+  for (const ring of known) {
+    const dist = distance(h.a, h.b, ring.a, ring.b)
+    const inside = dist <= ringRadius
+    const bearers = visibleBearers.filter(u => (u.ring ?? u.goal) === ring.id).length
+    let score = 0
+    if (ring.progress < ringCapture) score += 8
+    if (ring.progress < 0) score += -ring.progress * 1.8
+    if (ring.progress === -ringCapture) score += threat ? 20 : 130
+    if (ring.progress === ringCapture) score += 4
+    score += bearers * 90
+    if (inside) score += threat ? 180 : 28
+    if (redCount > 0 && ring.progress > -ringCapture && threat && !inside) {
+      // While a threat is active, hold the last defensible ring before chasing
+      // a distant lost one; once the field is safe, the red bonus above sends
+      // the Rifleman back to recover it.
+      score += ring.progress === ringCapture ? 110 : 55
+    }
+    if (redCount > 0 && ring.progress > -ringCapture && !threat) {
+      // Safe recovery beats sitting on an uncontested held ring.
+      score += ring.progress <= 0 ? 50 : 0
+    }
+    score -= dist / 14
+    if (bot.gwRangerRing === ring.id && now < (bot.gwRangerRingUntil ?? 0)) score += 30
+    const other = (g.party ?? []).find(p => p !== h && p.type === 'ranger' && !p.respawn && p.hp > 0)
+    if (other && distance(other.a, other.b, ring.a, ring.b) <= 3.5 && ring.progress >= 0 && !bearers)
+      score -= 14
+    if (score > bestScore) { best = ring; bestScore = score }
+  }
+  if (best) {
+    if (bot.gwRangerRing !== best.id) {
+      bot.gwRangerRing = best.id
+      bot.gwRangerRingUntil = now + 80
+    } else bot.gwRangerRingUntil = now + 40
+  }
+  return best
+}
+
+function gwRangerPlanOrPlay(g, seat, h, bot, policy) {
+  if (!isGreatwood(g) || !h || h.type !== 'ranger' || h.respawn) return false
+  if (g.phase === 'plan') {
+    const target = greatwoodScoutTarget(g, h, seat, bot, policy)
+    if (target.mode === 'scout' || target.mode === 'ring') {
+      gwRangerInput(g, seat, h, bot, { targetTile: target.tile, targetPoint: target.ring ? [target.ring.a, target.ring.b] : null, stop: target.mode === 'ring' ? 0.35 : 0.25 })
+    } else if (target.tile != null) {
+      gwRangerInput(g, seat, h, bot, { targetTile: target.tile, stop: 0.3 })
+    }
+    return true
+  }
+  if (g.phase !== 'play') return false
+  const foe = gwRangerVisibleFoe(g, h)
+  const ring = gwRangerRingTarget(g, h, bot)
+  if (ring) {
+    const dist = distance(h.a, h.b, ring.a, ring.b)
+    const point = [ring.a, ring.b]
+    const bearerRing = foe && ((foe.ring ?? foe.goal) === ring.id || Math.hypot(foe.a - h.a, foe.b - h.b) < 8)
+    gwRangerInput(g, seat, h, bot, {
+      targetTile: gwRingTile(g, ring), targetPoint: point,
+      foe: bearerRing ? foe : null, stop: 0.28,
+    })
+    return true
+  }
+  // No discovered ring yet: scout fair explored frontier while fighting off
+  // any visible bearer that can be seen.
+  const target = greatwoodScoutTarget(g, h, seat, bot, policy)
+  gwRangerInput(g, seat, h, bot, {
+    targetTile: target.tile, targetPoint: target.ring ? [target.ring.a, target.ring.b] : null,
+    foe, stop: 0.3,
+  })
+  return true
+}
+
+function gwHeroTargetScore(g, h, u) {
+  const width = g.width
+  const [ua, ub] = position(u, width)
+  const [ha, hb] = [h.a, h.b]
+  const keep = greatwoodKeepTile(g)
+  const kx = x(keep, width), ky = y(keep, width)
+  const speed = rules.wave.enemies[u.type]?.speed ?? (u.task === 'bearer' ? 0.085 : 0.075)
+  let score = 0
+  if (u.task === 'bearer') {
+    const ring = greatwoodRingAt(g, u.ring ?? u.goal)
+    const remaining = ring ? Math.max(0, ringCapture + ring.progress) : ringCapture
+    let eta = 360
+    if (ring && ringKnown(g, ring)) {
+      const ringTile = gwRingTile(g, ring)
+      const paths = walkRoute(g, ringTile, g.towers, true)
+      const steps = gwPathSteps(paths, u.i, ringTile, width)
+      eta = Number.isFinite(steps) ? steps / speed : Math.hypot(ring.a - ua, ring.b - ub) / speed
+    } else if (ring) {
+      // Do not read unseen ring coordinates; use the visible bearer's distance
+      // and the public progress/ownership state only.
+      eta = (Math.hypot(ua - ha, ub - hb) + remaining * speed) / speed
+    }
+    score += 130 + 240 / (Math.max(0, eta) + remaining * 0.55 + 4)
+  } else {
+    const keepSteps = gwPathSteps(g.next, u.i, keep, width)
+    const keepEta = Number.isFinite(keepSteps) ? keepSteps / speed : Math.hypot(ua - kx, ub - ky) / speed
+    score += 210 / (keepEta + 2)
+    score += Math.max(0, 24 - Math.hypot(ua - kx, ub - ky)) * 0.6
+  }
+  score -= Math.hypot(ua - ha, ub - hb) * 0.65
+  if ((g.party ?? []).some(p => p !== h && p.type >= 0 && !p.respawn && p.target === u.id))
+    score -= 70
+  return score
+}
+
+function gwHeroPlayAct(g, seat, h, bot, policy) {
+  const keep = greatwoodKeepTile(g)
+  const kx = x(keep, g.width), ky = y(keep, g.width)
+  const strategy = gwEffectiveStrategy(g, policy, seat)
+  const intercept = policy.greatwoodIntercept !== false && strategy !== 'unattended'
+  const visible = g.units.filter(u =>
+    u.hp > 0 && !u.locked && !u.warded && u.task !== 'pin' && isVisible(g, u.i))
+  const enemies = intercept
+    ? visible.filter(u => {
+        if (u.task === 'bearer') return true
+        const [ua, ub] = position(u, g.width)
+        // Columns belong to home towers until they become keep leaks; chasing
+        // them away from an approach leaves the bearers a free run.
+        return Math.hypot(ua - kx, ub - ky) <= 28
+      })
+    : visible.filter(u => {
+        const [ua, ub] = position(u, g.width)
+        return Math.hypot(ua - kx, ub - ky) <= 9
+      })
+  const now = bot.loopTick ?? 0
+  const current = enemies.find(u => u.id === bot.gwTargetId)
+  let best = null, bestScore = -Infinity
+  for (const unit of enemies) {
+    const score = gwHeroTargetScore(g, h, unit)
+    if (score > bestScore) { best = unit; bestScore = score }
+  }
+  let choice = best
+  if (current) {
+    const currentScore = gwHeroTargetScore(g, h, current)
+    if (currentScore >= bestScore * 0.72 || now < (bot.gwTargetUntil ?? 0))
+      choice = current
+  }
+  if (!choice) {
+    bot.gwTargetId = null
+    if (g.phase === 'play') {
+      const bands = greatwoodAnnouncedBands(g)
+      const interception = intercept && gwInterceptPoint(g, h, bands, policy)
+      if (interception) gwMoveHeroPoint(g, seat, h, bot, interception.a, interception.b)
+      else {
+        const point = gwDefensivePoint(g, h, policy, bands)
+        if (point != null) gwMoveHero(g, seat, h, bot, point, policy)
+      }
+    }
+    return true
+  }
+  if (bot.gwTargetId !== choice.id) {
+    if (act(g, { kind: 'attack', id: choice.id }, undefined, seat) !== undefined) {
+      bot.gwTargetId = null
+      return true
+    }
+    bot.gwTargetId = choice.id
+    bot.gwTargetUntil = now + 70
+    bot.gwPatrolKey = null
+  } else if (now > (bot.gwTargetUntil ?? 0)) bot.gwTargetUntil = now + 40
+  tryCast(g, seat, h, choice, policy)
+  return true
+}
+
+function gwHeroAct(g, seat, h, bot, policy) {
+  if (!isGreatwood(g) || !h || !(h.type >= 0) || h.respawn || !h.active || !(h.hp > 0)) return false
+  if (g.phase === 'plan') {
+    const target = greatwoodScoutTarget(g, h, seat, bot, policy)
+    if (target.tile != null) gwMoveHero(g, seat, h, bot, target.tile, policy)
+    return true
+  }
+  if (g.phase === 'play') return gwHeroPlayAct(g, seat, h, bot, policy)
+  return false
+}
+
+export function greatwoodChooseSpawn(g, seat, h, bot = null) {
+  if (!isGreatwood(g) || !h || !(h.respawn > 0)) return false
+  const options = greatwoodSpawnOptions(g, h)
+  if (!options.length) return false
+  const pick = options[0]
+  const entry = greatwoodSeat(g, seat)
+  if (entry.spawn === pick.id) return false
+  if (bot && pick.id === 'keep')
+    gwNoteFallback(bot, g, 'spawn: no safe forward respawn site, falling back to keep')
+  const error = act(g, { kind: 'spawn', site: pick.id }, undefined, seat)
+  if (error) {
+    if (bot) bot.gwSpawnError = error
+    return false
+  }
+  if (bot) bot.gwSpawnChoice = pick.id
+  return true
+}
+
+// ---------- Greatwood building planner ----------
+
+function gwProfileForGroup(g, group, wave) {
+  const scaling = waveScale(g, wave)
+  const pattern = Array.isArray(group.pattern) && group.pattern.length ? group.pattern : (wave.pattern ?? ['raider'])
+  const repeats = group.repeats ?? wave.repeats ?? 1
+  const growth = wave.growth ?? 0
+  const interval = Math.max(1, Math.round(wave.interval ?? 20))
+  const sequence = [], types = new Map(), speeds = [], speedSlots = new Map()
+  const addUnit = (id, type, cycle, countCycle) => {
+    const base = rules.wave.enemies[id]
+    if (!base) return
+    const speed = id === 'bearer' ? 0.085 : (base.speed || 0.075)
+    let slot = speedSlots.get(speed)
+    if (slot === undefined) { slot = speeds.length; speeds.push(speed); speedSlots.set(speed, slot) }
+    const stats = { group: type, speed, armor: base.armor ?? 0, resist: base.resist ?? 0, speedSlot: slot }
+    sequence.push(stats)
+    const rawHp = base.hp + cycle * growth
+    const hp = Math.max(1, Math.round(rawHp * scaling.healthScale))
+    const entry = types.get(type) ?? { id: type, group: type, speed, armor: stats.armor, resist: stats.resist, count: 0, hpTotal: 0 }
+    entry.count++
+    entry.hpTotal += hp
+    types.set(type, entry)
+  }
+  for (let cycle = 0; cycle < repeats; cycle++)
+    for (const id of pattern) addUnit(id, id, cycle)
+  if (!sequence.length) return null
+  for (const u of g.units ?? []) {
+    if (!(u.hp > 0) || u.task !== 'bearer' || !isVisible(g, u.i)) continue
+    const ring = greatwoodRingAt(g, u.ring ?? u.goal)
+    if (!ring || ring.band !== group.band) continue
+    addUnit(u.type ?? 'guard', 'bearer', 0)
+  }
+  let speedSum = 0, invSpeed = 0
+  for (const stats of sequence) { speedSum += stats.speed; invSpeed += 1 / stats.speed }
+  return {
+    sequence, types: [...types.values()], count: sequence.length, extras: [], speeds,
+    groups: new Map([...types.values()].map(type => [type.id, type])),
+    interval, speed: speedSum / sequence.length, invSpeed: invSpeed / sequence.length,
+    armor: 0, resist: 0,
+  }
+}
+
+function gwRoutePath(g, next, band) {
+  if (!Array.isArray(next) || next.length < boardTiles(g)) return []
+  const entry = GREATWOOD_ENTRIES.find(item => item.id === band) ?? GREATWOOD_ENTRIES[0]
+  let at = greatwoodEntryTile(g, entry)
+  const end = sectorEnd(g)
+  const seen = new Set(), path = []
+  for (let n = 0; n < boardTiles(g); n++) {
+    if (!Number.isInteger(at) || at < 0 || at >= next.length || seen.has(at)) break
+    seen.add(at)
+    if (gwExplored(g, at)) path.push(at)
+    if (at === end) break
+    const to = next[at]
+    if (!Number.isInteger(to) || to < 0 || to === at) break
+    at = to
+  }
+  return path
+}
+
+function gwEntriesFor(g) {
+  return activeTowerEntries(g)
+}
+
+function gwBuildContext(g, entries, next = g.next, groups = greatwoodGroups(g), wave = currentWave(g)) {
+  const items = []
+  for (const group of groups) {
+    const path = gwRoutePath(g, next, group.band)
+    if (!path.length) continue
+    const profile = gwProfileForGroup(g, group, wave)
+    if (!profile || !profile.count) continue
+    const model = buildRouteModel(g, path, profile, entries)
+    const breakdowns = entries.map(entry => towerBreakdown(g, entry, model, profile))
+    const potential = combinePotential(profile, breakdowns)
+    items.push({ band: group.band, group, path, pathSet: new Set(path), profile, model, breakdowns, potential })
+  }
+  const bands = []
+  for (const item of items) if (!bands.includes(item.band)) bands.push(item.band)
+  const totalPotential = items.reduce((sum, item) => sum + item.potential, 0)
+  const bandFields = new Map()
+  const total = boardTiles(g)
+  for (const band of bands) {
+    const field = new Float32Array(total).fill(99)
+    const sources = []
+    for (const item of items) if (item.band === band)
+      for (const tile of item.path) if (field[tile] > 0) { field[tile] = 0; sources.push(tile) }
+    for (let head = 0; head < sources.length; head++) {
+      const at = sources[head], col = x(at, g.width), row = y(at, g.width)
+      const d = field[at]
+      for (let db = -1; db <= 1; db++) for (let da = -1; da <= 1; da++) {
+        if (!da && !db) continue
+        const na = col + da, nb = row + db
+        if (na < 0 || na >= g.width || nb < 0 || nb >= boardHeight(g)) continue
+        const n = nb * g.width + na
+        const nd = d + (da && db ? 1.414 : 1)
+        if (nd + 0.01 < field[n]) { field[n] = nd; sources.push(n) }
+      }
+    }
+    bandFields.set(band, field)
+  }
+  return { items, bands, totalPotential, bandFields, entries, wave }
+}
+
+function gwReservationTiles(g) {
+  const tiles = new Set()
+  const add = (tile, type) => {
+    if (!Number.isInteger(tile) || !Number.isInteger(type)) return
+    if ((g.towers ?? []).some(t => t.i === tile)) return
+    tiles.add(tile + ':' + type)
+  }
+  for (const h of g.party ?? []) {
+    for (const order of h.orders ?? []) if (order.kind === 'build') add(order.i, order.type)
+    if (h.blueprintMove && Number.isInteger(h.blueprintMove.i)) add(h.blueprintMove.i, h.blueprintMove.type ?? 0)
+  }
+  for (const job of g.blueprintJobs ?? []) if (job && job.kind === 'blueprint') add(job.i, job.type)
+  return tiles
+}
+
+function gwReservationSignature(g) {
+  const tiles = [...gwReservationTiles(g)].sort()
+  return tiles.join(',')
+}
+
+function gwPendingCost(g) {
+  let cost = 0
+  const seen = new Set()
+  const add = (tile, type) => {
+    if (!Number.isInteger(tile) || !Number.isInteger(type) || seen.has(tile)) return
+    if ((g.towers ?? []).some(t => t.i === tile)) return
+    seen.add(tile)
+    cost += rules.towers[type]?.levels?.[0]?.cost ?? 0
+  }
+  for (const h of g.party ?? [])
+    for (const order of h.orders ?? []) if (order.kind === 'build') add(order.i, order.type)
+  for (const job of g.blueprintJobs ?? []) if (job && job.kind === 'blueprint') add(job.i, job.type)
+  return cost
+}
+
+function gwSlotsUsed(g) {
+  const tiles = new Set((g.towers ?? []).filter(t => !t.fixed).map(t => t.i))
+  for (const h of g.party ?? [])
+    for (const order of h.orders ?? []) if (order.kind === 'build' && Number.isInteger(order.i)) tiles.add(order.i)
+  for (const job of g.blueprintJobs ?? [])
+    if (job && job.kind === 'blueprint' && Number.isInteger(job.i)) tiles.add(job.i)
+  return tiles.size
+}
+
+function gwHumanTowers(g, policy, seat) {
+  const current = (g.towers ?? []).filter(t => !isAct1(g) || act1TowerActive(g, t))
+  if (policy.companions) return current.filter(t => t.owner && !policy.companions.has(t.owner))
+  if (policy.humanSeats) {
+    const seats = policy.humanSeats instanceof Set ? policy.humanSeats : new Set(policy.humanSeats)
+    return current.filter(t => t.owner && seats.has(t.owner))
+  }
+  return []
+}
+
+function gwEffectiveStrategy(g, policy, seat) {
+  const explicit = greatwoodStrategyName(policy.greatwoodStrategy) ??
+    greatwoodStrategyName(policy.greatwood) ?? greatwoodStrategyName(policy.strategy)
+  if (explicit) return explicit
+  if (policy.companions && policy.greatwoodAdapt !== false) {
+    const human = gwHumanTowers(g, policy, seat)
+    if (human.length) {
+      const forward = new Set()
+      let home = 0
+      for (const t of human) {
+        if (gwHomeZone(g, t.i)) home++
+        else forward.add(greatwoodRegion(g, t.i))
+      }
+      if (forward.size >= 2) return 'split'
+      if (forward.size >= 1) return 'mixed'
+      return home ? 'home' : 'mixed'
+    }
+  }
+  return policy.greatwoodStrategy === 'unattended' ? 'unattended' : 'mixed'
+}
+
+function gwBandDistance(context, tile) {
+  let best = Infinity, band = null
+  for (const [name, field] of context.bandFields) {
+    const d = field[tile] ?? 99
+    if (d < best) { best = d; band = name }
+  }
+  return { distance: best, band }
+}
+
+function gwChosenForwardBands(g, policy, context, seat) {
+  const strategy = gwEffectiveStrategy(g, policy, seat)
+  const bands = context.bands.length ? context.bands : greatwoodAnnouncedBands(g)
+  if (strategy === 'split') return bands.slice(0, 2)
+  if (strategy === 'mixed') return bands.slice(0, 1)
+  return []
+}
+
+function gwStrategyWeight(g, tile, policy, seat, context) {
+  const strategy = gwEffectiveStrategy(g, policy, seat)
+  const col = x(tile, g.width)
+  const home = gwHomeZone(g, tile)
+  if (strategy === 'home' || strategy === 'unattended') {
+    if (home) return 3.4
+    return col >= 90 ? 0.42 : 0.08
+  }
+  const chosen = gwChosenForwardBands(g, policy, context, seat)
+  const { distance, band } = gwBandDistance(context, tile)
+  const near = distance <= 6.5
+  if (strategy === 'split') {
+    if (home) return 0.2
+    if (near && chosen.includes(band) && col < 123) return 3.5
+    if (near) return 0.38
+    return 0.12
+  }
+  // Mixed: one forward bend on the first known/announced lane, then a modest
+  // common fallback around the merge and keep.
+  const forwardBuilt = (g.towers ?? []).some(t => !gwHomeZone(g, t.i))
+  if (!forwardBuilt && near && chosen.includes(band) && !home && col < 123) return 3.3
+  if (forwardBuilt && home) return 2.7
+  if (home) return 0.75
+  if (near && chosen.includes(band)) return forwardBuilt ? 0.32 : 2.4
+  return 0.16
+}
+
+function gwWallWeights(g, policy, seat) {
+  const current = (g.towers ?? []).filter(t => !isAct1(g) || act1TowerActive(g, t))
+  const human = gwHumanTowers(g, policy, seat)
+  const anchors = new Set((human.length ? human : current).map(t => t.i))
+  const weights = new Map()
+  for (const i of anchors) for (const d of [-1, 1, -g.width, g.width]) {
+    const tile = i + d
+    if (Math.abs(x(tile, g.width) - x(i, g.width)) > 1) continue
+    const weight = anchors.has(i - d) ? (human.length ? 6 : 4) : (human.length ? 3.2 : 2)
+    weights.set(tile, Math.max(weights.get(tile) ?? 1, weight))
+  }
+  return weights
+}
+
+function gwExcludedTiles(g, h) {
+  const blocked = new Set()
+  for (const t of g.towers ?? []) blocked.add(t.i)
+  for (const h2 of g.party ?? []) {
+    if (!h2.active || h2.respawn) continue
+    if (h2.i != null) blocked.add(h2.i)
+    if (h2.to != null) blocked.add(h2.to)
+    if (Array.isArray(h2.destination)) {
+      const hit = worldCell(g, h2.destination[0], h2.destination[1])
+      if (hit != null) blocked.add(hit)
+    }
+    for (const order of h2.orders ?? [])
+      if (order.kind === 'build' && order.i != null && h2 !== h) blocked.add(order.i)
+  }
+  for (const job of g.blueprintJobs ?? []) if (job?.i != null) blocked.add(job.i)
+  for (const u of g.units ?? []) {
+    if (!(u.hp > 0) || !isVisible(g, u.i)) continue
+    if (u.i != null) blocked.add(u.i)
+    if (u.to != null) blocked.add(u.to)
+  }
+  for (const u of g.allies ?? []) {
+    if (!u.structure || !(u.hp > 0)) continue
+    if (u.i != null) blocked.add(u.i)
+  }
+  if (h?.i != null) blocked.add(h.i)
+  if (h?.to != null) blocked.add(h.to)
+  return blocked
+}
+
+const gwProposedRouteCache = new WeakMap()
+function gwProposedRoute(g, tile) {
+  const towerKey = (g.towers ?? []).map(t => t.i).sort((a, b) => a - b).join(',') + '|' + tile
+  let cache = gwProposedRouteCache.get(g)
+  if (!cache || cache.towers !== (g.towers ?? []).map(t => t.i).sort((a, b) => a - b).join(',')) {
+    cache = { towers: (g.towers ?? []).map(t => t.i).sort((a, b) => a - b).join(','), results: new Map() }
+    gwProposedRouteCache.set(g, cache)
+  }
+  if (cache.results.has(tile)) return cache.results.get(tile)
+  const next = routeFor(g, [...(g.towers ?? []), { i: tile, type: 0 }], sectorEnd(g), false)
+  const ok = GREATWOOD_ENTRIES.every(entry => next[greatwoodEntryTile(g, entry)] >= 0)
+  const result = ok ? next : null
+  cache.results.set(tile, result)
+  return result
+}
+
+function gwChangedItems(g, context, tile, type, routeCache) {
+  if (!context.items.some(item => item.pathSet.has(tile))) return context.items
+  if (routeCache.has(tile)) return routeCache.get(tile)
+  const next = gwProposedRoute(g, tile)
+  const entries = context.entries
+  if (!next) {
+    routeCache.set(tile, null)
+    return null
+  }
+  const items = []
+  for (const item of context.items) {
+    const path = gwRoutePath(g, next, item.band)
+    if (!path.length) { routeCache.set(tile, null); return null }
+    const model = buildRouteModel(g, path, item.profile, entries)
+    const breakdowns = entries.map(entry => towerBreakdown(g, entry, model, item.profile))
+    items.push({ ...item, path, pathSet: new Set(path), model, breakdowns })
+  }
+  routeCache.set(tile, items)
+  return items
+}
+
+function gwPotentialWithCandidate(g, context, item, tile, base, changedItems, existingTowers) {
+  const targetItems = changedItems ?? context.items
+  const sameItem = (a, b) => a.band === b.band && a.group.index === b.group.index
+  let total = 0
+  for (const current of context.items) {
+    const itemTarget = changedItems ? targetItems.find(candidate => sameItem(candidate, current)) : current
+    if (!itemTarget) return -Infinity
+    if (base.slow > 0) {
+      const entries = [...context.entries, { tile, stats: base }]
+      const model = buildRouteModel(g, itemTarget.path, current.profile, entries)
+      const breakdowns = entries.map(entry => towerBreakdown(g, entry, model, current.profile))
+      total += combinePotential(current.profile, breakdowns)
+    } else {
+      const breakdowns = itemTarget.breakdowns ?? current.breakdowns
+      const candidateBreakdown = towerBreakdown(g, { tile, stats: base }, itemTarget.model, current.profile)
+      total += combinePotential(current.profile, breakdowns, candidateBreakdown)
+    }
+  }
+  return total - context.totalPotential
+}
+
+function greatwoodBuildChoices(g, h, policy, failed, context, state) {
+  const cap = buildingCap(g, 0)
+  if (gwSlotsUsed(g) >= cap) return []
+  const entries = context.entries
+  const limit = towerLimit(g)
+  const types = rules.towers
+    .map((_, index) => index)
+    .filter(index => index < limit && (policy.towerWeights[index] ?? 0) > 0)
+  if (!types.length) return []
+  const blocked = gwExcludedTiles(g, h)
+  const wall = gwWallWeights(g, policy, h.player)
+  const reachSet = new Set()
+  let maxRange = 0
+  for (const type of types) maxRange = Math.max(maxRange, rules.towers[type].levels[0].range)
+  const reach = maxRange + 1.5
+  for (const item of context.items) {
+    for (const pt of item.path) {
+      const px = x(pt, g.width), py = y(pt, g.width)
+      for (let row = Math.max(0, Math.floor(py - reach)); row <= Math.min(boardHeight(g) - 1, Math.ceil(py + reach)); row++) {
+        for (let col = Math.max(0, Math.floor(px - reach)); col <= Math.min(g.width - 1, Math.ceil(px + reach)); col++) {
+          const tile = row * g.width + col
+          if (distance(col, row, px, py) <= reach) reachSet.add(tile)
+        }
+      }
+    }
+  }
+  const counts = rules.towers.map(() => 0)
+  for (const t of g.towers) counts[t.type] = (counts[t.type] ?? 0) + 1
+  const routeCache = new Map()
+  const changedCache = new Map()
+  const choices = []
+  const tentative = []
+  const heroTravelSpeed = Math.max(0.05, heroStats(h).speed ?? 0.24)
+  const buildTicks = buildTime(g) ?? rules.wave.buildTicks ?? 40
+  const pathTilesNow = new Set()
+  for (const item of context.items) for (const tile of item.pathSet) pathTilesNow.add(tile)
+  const efficiencyOf = (tile, type, base, weight, gain) => {
+    const dist = distance(h.a, h.b, x(tile, g.width), y(tile, g.width))
+    const travel = dist / heroTravelSpeed + buildTicks
+    const strategyWeight = gwStrategyWeight(g, tile, policy, h.player, context)
+    const bias = wall.get(tile) ?? 1
+    return (gain * weight * strategyWeight * bias) / base.cost / (1 + travel / 800)
+  }
+  for (const type of types) {
+    const base = rules.towers[type].levels[0]
+    if (!base) continue
+    const weight = (policy.towerWeights[type] ?? 1) / (1 + (policy.diversity ?? 0) * counts[type])
+    for (const tile of reachSet) {
+      if (blocked.has(tile) || !buildableCached(g, tile) || !gwExplored(g, tile)) continue
+      if (failed?.has && failed.has(tile + ':' + type)) continue
+      if (!context.items.some(item => item.pathSet.has(tile)) && !gwNearBand(context, tile, reach)) continue
+      const changesRoute = pathTilesNow.has(tile)
+      if (changesRoute) {
+        // Cheap upper bound first; only the strongest path-blocking bends
+        // pay for full route recalculation.
+        const gain = gwPotentialWithCandidate(g, context, context.items[0], tile, base, null, entries)
+        if (!(gain > 0)) continue
+        tentative.push({
+          kind: 'build', i: tile, type, cost: base.cost,
+          efficiency: efficiencyOf(tile, type, base, weight, gain),
+          route: true, _base: base, _weight: weight,
+        })
+        continue
+      }
+      const gain = gwPotentialWithCandidate(g, context, context.items[0], tile, base, null, entries)
+      if (!(gain > 0)) continue
+      choices.push({
+        kind: 'build', i: tile, type, cost: base.cost,
+        efficiency: efficiencyOf(tile, type, base, weight, gain), route: false,
+      })
+    }
+  }
+  // Evaluate rerouting only for the best candidates of each tower type.
+  const MAX_ROUTE_PER_TYPE = 24
+  for (const type of types) {
+    const list = tentative.filter(option => option.type === type)
+      .sort((a, b) => b.efficiency - a.efficiency)
+      .slice(0, MAX_ROUTE_PER_TYPE)
+    for (const option of list) {
+      let changedItems
+      if (!changedCache.has(option.i)) changedCache.set(option.i, gwChangedItems(g, context, option.i, type, routeCache))
+      changedItems = changedCache.get(option.i)
+      if (!changedItems) continue
+      const gain = gwPotentialWithCandidate(g, context, context.items[0], option.i, option._base, changedItems, entries)
+      if (!(gain > 0)) continue
+      choices.push({
+        kind: 'build', i: option.i, type, cost: option.cost,
+        efficiency: efficiencyOf(option.i, type, option._base, option._weight, gain),
+        route: true,
+      })
+    }
+  }
+  return choices
+}
+
+function gwNearBand(context, tile) {
+  for (const field of context.bandFields.values()) if ((field[tile] ?? 99) <= 6.5) return true
+  return false
+}
+
+function greatwoodUpgradeChoices(g, h, policy, failed, context) {
+  const choices = []
+  for (const t of g.towers ?? []) {
+    if (isAct1(g) && (!act1TowerActive(g, t) || t.fixed)) continue
+    if (t.fixed) continue
+    if (policy.companions && !policy.companions.has(t.owner)) continue
+    if (failed?.has && failed.has('up:' + t.i)) continue
+    const def = rules.towers[t.type]
+    const next = def.levels[t.level + 1]
+    if (!next || t.level + 1 >= levelLimit(g)) continue
+    const cost = towerTotals(g, [t]).cost
+    if (!(cost > 0)) continue
+    const current = towerStats(t)
+    let gain = 0
+    for (const item of context.items) {
+      const nextEntries = context.entries.map(entry =>
+        entry.tile === t.i ? { ...entry, stats: next } : entry)
+      let breakdowns
+      if ((next.slow ?? 0) !== (current.slow ?? 0)) {
+        const model = buildRouteModel(g, item.path, item.profile, nextEntries)
+        breakdowns = nextEntries.map(entry => towerBreakdown(g, entry, model, item.profile))
+      } else {
+        breakdowns = item.breakdowns.slice()
+        const index = context.entries.findIndex(entry => entry.tile === t.i)
+        if (index >= 0) breakdowns[index] = towerBreakdown(g, { tile: t.i, stats: next }, item.model, item.profile)
+      }
+      gain += combinePotential(item.profile, breakdowns) - item.potential
+    }
+    if (!(gain > 0)) continue
+    const weight = policy.towerWeights[t.type] ?? 1
+    const strategyWeight = gwStrategyWeight(g, t.i, policy, h.player, context)
+    const efficiency = (gain * weight * policy.upgradeBias * Math.pow(strategyWeight, 0.35)) / cost
+    choices.push({ kind: 'upgrade', i: t.i, type: t.type, level: t.level, cost, efficiency })
+  }
+  return choices
+}
+
+function gwChoicePlacementLegal(g, h, tile, type) {
+  const proposed = [...g.towers ?? [], { i: tile, type }]
+  const next = routeFor(g, proposed, sectorEnd(g), false)
+  for (const entry of GREATWOOD_ENTRIES) {
+    if (!(next[greatwoodEntryTile(g, entry)] >= 0)) return false
+  }
+  const paths = walkRoute(g, sectorEnd(g), proposed, true)
+  for (const ring of g.greatwood?.rings ?? []) {
+    const ringTile = gwRingTile(g, ring)
+    if (!(next[ringTile] >= 0) || !(paths[ringTile] >= 0)) return false
+  }
+  for (const p of g.party ?? []) {
+    if (!p.active || p.respawn) continue
+    if (p.type !== 'ranger' && Number.isFinite(p.a) && !pointOpen(g, paths, p.a, p.b)) return false
+    if (Number.isInteger(p.i) && !(paths[p.i] >= 0)) return false
+    if (Number.isInteger(p.to) && !(paths[p.to] >= 0)) return false
+    if (p.destination && !pointOpen(g, paths, p.destination[0], p.destination[1])) return false
+  }
+  for (const u of g.units ?? []) {
+    if (!(u.hp > 0) || u.structure) continue
+    if (!isVisible(g, u.i)) continue
+    if (Number.isInteger(u.i) && !(next[u.i] >= 0)) return false
+    if (Number.isInteger(u.to) && u.to !== u.i && !(next[u.to] >= 0)) return false
+  }
+  return true
+}
+
+function gwNoteFallback(bot, g, reason) {
+  bot.gwFallbackReasons ??= []
+  const key = g.wave + ':' + g.phase + ':' + reason
+  if (bot.gwFallbackLast === key) return
+  bot.gwFallbackLast = key
+  bot.gwFallbackReasons.push({ wave: g.wave, tick: g.tick, loopTick: bot.loopTick ?? 0, reason })
+  if (bot.gwFallbackReasons.length > 20) bot.gwFallbackReasons.shift()
+}
+
+function greatwoodBuilderAct(g, seat, policy, bot, h) {
+  const stateKey = macroStateKey(g, seat)
+  if (bot.macroKey === stateKey) return
+  const availableGold = g.gold - gwPendingCost(g)
+  if (!(availableGold > 0)) return
+  const earlyStrategy = gwEffectiveStrategy(g, policy, h.player)
+  const forwardSeen = gwForwardObserved(g)
+  if (earlyStrategy === 'split' && !forwardSeen) {
+    gwNoteFallback(bot, g, 'split: waiting for a forward lane to be discovered')
+    bot.macroKey = stateKey
+    return
+  }
+  if (earlyStrategy === 'mixed' && !forwardSeen &&
+      (g.towers ?? []).filter(t => gwHomeZone(g, t.i)).length >= 2) {
+    gwNoteFallback(bot, g, 'mixed: forward bend not yet discovered, holding fallback budget')
+    bot.macroKey = stateKey
+    return
+  }
+  bot.failed ??= new Set()
+  const structureKey = builderStructureKey(g, seat)
+  if (!bot.macroCache || bot.macroCache.key !== structureKey ||
+      bot.macroCache.failedSize !== bot.failed.size) {
+    const entries = gwEntriesFor(g)
+    const context = gwBuildContext(g, entries, g.next)
+    const strategy = gwEffectiveStrategy(g, policy, h.player)
+    const forwardKnown = context.items.some(item => item.path.some(tile => !gwHomeZone(g, tile)))
+    const forwardTowers = (g.towers ?? []).filter(t => !gwHomeZone(g, t.i)).length
+    const homeTowers = (g.towers ?? []).filter(t => gwHomeZone(g, t.i)).length
+    if (strategy === 'split' && !forwardKnown) {
+      bot.macroCache = { key: structureKey, failedSize: bot.failed.size, choices: [], potential: context.totalPotential, context }
+      bot.macroKey = stateKey
+      return
+    }
+    if (strategy === 'mixed' && !forwardKnown && homeTowers >= 2) {
+      bot.macroCache = { key: structureKey, failedSize: bot.failed.size, choices: [], potential: context.totalPotential, context }
+      bot.macroKey = stateKey
+      return
+    }
+    let choices = [
+      ...greatwoodBuildChoices(g, h, policy, bot.failed, context, bot),
+      ...greatwoodUpgradeChoices(g, h, policy, bot.failed, context),
+    ]
+    if (strategy === 'split') {
+      const laneCounts = {}
+      for (const t of g.towers ?? []) {
+        if (gwHomeZone(g, t.i)) continue
+        const region = greatwoodRegion(g, t.i)
+        laneCounts[region] = (laneCounts[region] ?? 0) + 1
+      }
+      // While only one forward lane is announced, keep roughly half the
+      // opening budget for a second lane that will become known later.
+      const multiLane = context.bands.length >= 2
+      const invested = (g.towers ?? []).reduce((sum, t) => sum + (t.spent ?? 0), 0) + gwPendingCost(g)
+      const spendCap = multiLane ? Infinity : (g.greatwood?.tuning?.gold ?? 380) * 0.55
+      if ((g.towers ?? []).some(t => !gwHomeZone(g, t.i) &&
+          (laneCounts[greatwoodRegion(g, t.i)] ?? 0) >= 8))
+        gwNoteFallback(bot, g, 'split: forward lane cap reached')
+      choices = choices.filter(option => {
+        if (gwHomeZone(g, option.i)) return false
+        if (!multiLane && invested + option.cost > spendCap) return false
+        if (option.kind === 'build') {
+          const lane = greatwoodRegion(g, option.i)
+          return (laneCounts[lane] ?? 0) < 8
+        }
+        return true
+      })
+    } else if (strategy === 'mixed') {
+      const beforeFilter = choices.length
+      if (homeTowers >= 10) gwNoteFallback(bot, g, 'mixed: home fallback cap reached')
+      if (forwardTowers >= 2) gwNoteFallback(bot, g, 'mixed: forward bend cap reached')
+      choices = choices.filter(option => {
+        if (option.kind === 'build') {
+          if (gwHomeZone(g, option.i)) return homeTowers < 10
+          return forwardTowers < 2
+        }
+        return true
+      })
+      if (choices.length < beforeFilter && !choices.length)
+        gwNoteFallback(bot, g, 'mixed: waiting for upgrades or gold')
+    }
+    choices.sort((a, b) => b.efficiency - a.efficiency)
+    bot.macroCache = {
+      key: structureKey, failedSize: bot.failed.size, choices,
+      potential: context.totalPotential, context,
+    }
+  }
+  const cache = bot.macroCache
+  if (!(availableGold > 0)) return
+  const loopTick = bot.loopTick ?? 0
+  for (const option of cache.choices) {
+    if (option.cost > availableGold) continue
+    const key = option.kind === 'build' ? option.i + ':' + option.type : 'up:' + option.i
+    if (bot.failed.has(key)) continue
+    if (bot.gwCooldown?.has(key) && bot.gwCooldown.get(key) > loopTick) continue
+    if (option.kind === 'build' && !gwChoicePlacementLegal(g, h, option.i, option.type)) {
+      bot.failed.add(key)
+      bot.macroCache = null
+      continue
+    }
+    bot.macroKey = null
+    if (option.kind === 'build') {
+      const error = act(g, { kind: 'build', i: option.i, type: option.type }, undefined, seat)
+      if (error) {
+        if (String(error).endsWith('crossing')) {
+          bot.gwCooldown ??= new Map()
+          bot.gwCooldown.set(key, loopTick + 20)
+        } else if (!String(error).includes('crossing')) bot.failed.add(key)
+        bot.macroCache = null
+      }
+      return
+    }
+    const error = act(g, { kind: 'upgrade', i: option.i }, undefined, seat)
+    if (error) {
+      if (!String(error).includes('crossing')) bot.failed.add(key)
+      bot.macroCache = null
+    }
+    return
+  }
+}
+
 function buildChoices(g, h, policy, profile, failed, context) {
   const canBuild = isAct1(g) ? act1HasSlot(g) : builtBuilds(g, h.player) < buildingCap(g, h.player)
   const limit = towerLimit(g)
@@ -753,6 +1985,7 @@ function tryCast(g, seat, h, target, policy) {
       const damaged = (spell.attack ?? 0) + (spell.magic ?? 0) > 0
       const nearby = g.units.some((u) => {
         if (!(u.hp > 0) || u.locked || u.warded) return false
+        if (isGreatwood(g) && !isVisible(g, u.i)) return false
         const [ua, ub] = position(u, g.width)
         return distance(ha, hb, ua, ub) <= (damaged ? spell.radius - 0.15 : spell.radius + 1.5)
       })
@@ -1041,6 +2274,9 @@ function liquidateObsolete(g, seat, policy) {
 
 function builderStructureKey(g, seat) {
   const usage = isAct1(g) ? act1TeamUsage(g) : null
+  const greatwood = isGreatwood(g)
+    ? 'gw:' + (g.greatwood?.explored ?? '') + '|' + gwReservationSignature(g)
+    : ''
   return [
     g.phase, g.wave, g.epoch, g.frontier, g.discovered, g.area,
     seat, builtBuilds(g, seat), buildingCap(g, seat), sectorEnd(g),
@@ -1048,17 +2284,24 @@ function builderStructureKey(g, seat) {
     g.towers.map((t) => t.i + ':' + t.type + ':' + t.level + ':' + (t.building ? 1 : 0)).join(','),
     g.light ? g.light.sites.map((s) => s.name + ':' + (s.powered ? 1 : 0)).join(',') : '',
     g.worldScaling ? [g.worldScaling.kind, g.worldScaling.humans, g.worldScaling.bots].join(':') : '',
+    greatwood,
   ].join('|')
 }
 
 function macroStateKey(g, seat) {
   const usage = isAct1(g) ? act1TeamUsage(g) : null
+  const greatwood = isGreatwood(g)
+    ? 'gw:' + (g.greatwood?.explored ?? '') + '|' + gwReservationSignature(g) + '|' +
+      (g.units ?? []).filter(u => u.hp > 0 && u.task === 'bearer' && isVisible(g, u.i))
+        .map(u => u.id + ':' + u.ring).join(',')
+    : ''
   return [
-    g.phase, g.wave, g.epoch, g.frontier, g.discovered, g.area, g.gold,
+    g.phase, g.wave, g.epoch, g.frontier, g.discovered, g.area,
+    isGreatwood(g) ? '' : g.gold,
     seat, builtBuilds(g, seat), buildingCap(g, seat), sectorEnd(g),
     usage ? [usage.used, usage.queued, usage.cap].join(':') : '',
     g.towers.map((t) => t.i + ':' + t.type + ':' + t.level).join(','),
-    g.units.length, g.party.length,
+    isGreatwood(g) ? '' : g.units.length, g.party.length, greatwood,
   ].join('|')
 }
 
@@ -1164,64 +2407,7 @@ function maybeStartLight(g, seat, role, h, bot, policy) {
 
 
 function greatwoodRangerAct(g, seat, h, bot, policy) {
-  if (!isGreatwood(g) || !h || h.type !== 'ranger' || h.respawn) return false
-  const rings = g.greatwood?.rings ?? []
-  if (!rings.length) return false
-  const bearer = g.units.find((u) => u.hp > 0 && u.task === 'bearer' && isVisible(g, u.i))
-  const owned = rings.filter((ring) => ring.progress === 60 && !(ring.inside?.[1] > 0))
-  const open = rings.filter((ring) => ring.progress < 60 && ring.progress > -60)
-  const pool = bearer ? [rings.find((ring) => ring.id === bearer.ring) ?? rings[0]] : (open.length ? open : owned.length ? owned : rings)
-  const target = pool.slice().sort((a, b) =>
-    distance(h.a, h.b, a.a, a.b) - distance(h.a, h.b, b.a, b.b) ||
-    (a.progress < 0 ? -1 : 0) - (b.progress < 0 ? -1 : 0))[0]
-  let da = 0, db = 0
-  if (target && distance(h.a, h.b, target.a, target.b) > 0.35) {
-    const tile = Math.round(target.b) * g.width + Math.round(target.a)
-    const paths = walkRoute(g, tile, g.towers, true)
-    let point = [x(tile, g.width), y(tile, g.width)]
-    if (paths[h.i] >= 0 && paths[h.i] !== h.i) {
-      const next = paths[h.i]
-      point = [x(next, g.width), y(next, g.width)]
-    } else if (paths[tile] < 0) {
-      point = closestGround(paths, h, target.a, target.b, g)
-    }
-    const dx = point[0] - h.a, dy = point[1] - h.b, d = Math.hypot(dx, dy) || 1
-    da = dx / d * 0.15
-    db = dy / d * 0.15
-  }
-  let yaw = Math.atan2(da, -db)
-  let pitch = 0
-  const foe = g.units.filter((u) => u.hp > 0 && u.task === 'bearer' && isVisible(g, u.i))
-    .sort((a, b) => distance(h.a, h.b, a.a, a.b) - distance(h.a, h.b, b.a, b.b))[0]
-  if (foe) {
-    const dx = foe.a - h.a, dy = foe.b - h.b
-    yaw = Math.atan2(dx, -dy)
-    const floor = topAt(g, foe.a, foe.b, 0.16)
-    const z = Number.isFinite(floor) ? floor : 0
-    pitch = Math.atan2(z + 0.3 - ((Number.isFinite(h.z) ? h.z : 0) + 0.53), Math.max(0.1, Math.hypot(dx, dy)))
-  } else if (!da && !db && target) {
-    const dx = target.a - h.a, dy = target.b - h.b
-    if (dx || dy) yaw = Math.atan2(dx, -dy)
-  }
-  const sin = Math.sin(yaw), cos = Math.cos(yaw)
-  const forward = clamp((sin * da - cos * db) / 0.15, -1, 1)
-  const right = clamp((cos * da + sin * db) / 0.15, -1, 1)
-  let fire = false
-  if (foe && g.phase === 'play') {
-    if (bot.campPause > 0) bot.campPause--
-    else {
-      fire = true
-      if (++bot.campTicks >= 6) { bot.campTicks = 0; bot.campPause = 18 }
-    }
-  } else bot.campPause = bot.campTicks = 0
-  act(g, {
-    kind: 'campInput',
-    input: {
-      yaw: clamp(yaw, -Math.PI, Math.PI), pitch: clamp(pitch, -1.4, 1.4),
-      forward, right, fire, jump: false, crouch: !!foe, slow: false,
-    },
-  }, undefined, seat)
-  return true
+  return gwRangerPlanOrPlay(g, seat, h, bot, policy)
 }
 
 function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
@@ -1229,7 +2415,7 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
   let h = g.party.find((p) => p.player === seat)
   const role = roleForWorld(g, policy, forcedRole, bot, h, seat)
   if (!policy.companions && (g.phase === 'plan' || (g.area === 'ruins' && h?.type === -1))) {
-    if (!h && role !== 'ranger') {
+    if (!h && (role !== 'ranger' || isGreatwood(g))) {
       // A character must exist to discover a site. Deploy the builder when a
       // hero is not unlocked yet (opening Journey, or the ruins reveal).
       const initial = pending(g) && role !== -1 && choices.includes(-1) ? -1 : role
@@ -1255,8 +2441,11 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
   if (!policy.companions && g.phase === 'plan') liquidateObsolete(g, seat, policy)
   if (h && h.type >= 0) {
     learnSkills(g, seat, h, policy)
-    heroAct(g, seat, h, policy)
-    maybeStartLight(g, seat, role, h, bot, policy)
+    if (isGreatwood(g)) gwHeroAct(g, seat, h, bot, policy)
+    else {
+      heroAct(g, seat, h, policy)
+      maybeStartLight(g, seat, role, h, bot, policy)
+    }
   } else if (h && h.type === 'ranger' && isGreatwood(g)) {
     greatwoodRangerAct(g, seat, h, bot, policy)
   } else if (h && h.type === 'ranger' && g.light) {
@@ -1288,82 +2477,87 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
         if (!error) { bot.lightIdleKey = null; return }
       }
     }
-    const stateKey = macroStateKey(g, seat)
-    if (bot.macroKey === stateKey) {
-      if (g.light && g.phase === 'plan') bot.lightIdleKey = stateKey
-      return
-    }
-    bot.failed ??= new Set()
-    const structureKey = builderStructureKey(g, seat)
-    if (!bot.macroCache || bot.macroCache.key !== structureKey ||
-        bot.macroCache.failedSize !== bot.failed.size) {
-      const profile = waveProfile(g)
-      const path = pathTiles(g)
-      const entries = activeTowerEntries(g)
-      const model = buildRouteModel(g, path, profile, entries)
-      const breakdowns = entries.map((entry) => towerBreakdown(g, entry, model, profile))
-      const potential = combinePotential(profile, breakdowns)
-      const context = { path, entries, model, breakdowns, currentPotential: potential }
-      const choices = [
-        ...buildChoices(g, h, policy, profile, bot.failed, context),
-        ...upgradeChoices(g, h, policy, profile, bot.failed, context),
-      ].sort((a, b) => b.efficiency - a.efficiency)
-      bot.macroCache = {
-        key: structureKey, failedSize: bot.failed.size, choices,
-        threat: waveThreat(g), potential,
-      }
-    }
-    const cache = bot.macroCache
-    const margin = policy.defenseMargin ?? 0
-    const comfortable = margin > 0 && cache.threat > 0 && cache.potential >= cache.threat * margin
-    const bankCap = policy.bankCap ?? 0
-    // Default bots spend every available coin. Optional defenseMargin/bankCap
-    // thresholds preserve the older cautious-saving policy experiments.
-    if (comfortable && !(g.gold > bankCap)) {
-      bot.macroKey = stateKey
-      if (g.light && g.phase === 'plan') bot.lightIdleKey = stateKey
-      maybeStartLight(g, seat, role, h, bot, policy)
-      return
-    }
-    if (!(g.gold > 0)) {
-      bot.macroKey = stateKey
-      if (g.light && g.phase === 'plan') bot.lightIdleKey = stateKey
-      maybeStartLight(g, seat, role, h, bot, policy)
-      return
-    }
-    const availableGold = g.gold - reserve
-    let choice = null
-    for (const option of cache.choices) {
-      if (option.cost > availableGold) continue
-      const key = option.kind === 'build' ? option.i + ':' + option.type : 'up:' + option.i
-      if (bot.failed.has(key)) continue
-      choice = option
-      break
-    }
-    if (!choice) {
-      bot.macroKey = stateKey
-      if (g.light && g.phase === 'plan') bot.lightIdleKey = stateKey
-      maybeStartLight(g, seat, role, h, bot, policy)
-      return
-    }
-    bot.lightIdleKey = null
-    if (choice.kind === 'build') {
-      const error = act(g, { kind: 'build', i: choice.i, type: choice.type }, undefined, seat)
-      if (error) {
-        if (!String(error).includes('crossing')) bot.failed.add(choice.i + ':' + choice.type)
-        bot.macroCache = null
-      }
-      bot.macroKey = null
+    if (isGreatwood(g)) {
+      greatwoodBuilderAct(g, seat, policy, bot, h)
     } else {
-      const error = act(g, { kind: 'upgrade', i: choice.i }, undefined, seat)
-      if (error) {
-        if (!String(error).includes('crossing')) bot.failed.add('up:' + choice.i)
-        bot.macroCache = null
+      const stateKey = macroStateKey(g, seat)
+      if (bot.macroKey === stateKey) {
+        if (g.light && g.phase === 'plan') bot.lightIdleKey = stateKey
+        return
       }
-      bot.macroKey = null
+      bot.failed ??= new Set()
+      const structureKey = builderStructureKey(g, seat)
+      if (!bot.macroCache || bot.macroCache.key !== structureKey ||
+          bot.macroCache.failedSize !== bot.failed.size) {
+        const profile = waveProfile(g)
+        const path = pathTiles(g)
+        const entries = activeTowerEntries(g)
+        const model = buildRouteModel(g, path, profile, entries)
+        const breakdowns = entries.map((entry) => towerBreakdown(g, entry, model, profile))
+        const potential = combinePotential(profile, breakdowns)
+        const context = { path, entries, model, breakdowns, currentPotential: potential }
+        const choices = [
+          ...buildChoices(g, h, policy, profile, bot.failed, context),
+          ...upgradeChoices(g, h, policy, profile, bot.failed, context),
+        ].sort((a, b) => b.efficiency - a.efficiency)
+        bot.macroCache = {
+          key: structureKey, failedSize: bot.failed.size, choices,
+          threat: waveThreat(g), potential,
+        }
+      }
+      const cache = bot.macroCache
+      const margin = policy.defenseMargin ?? 0
+      const comfortable = margin > 0 && cache.threat > 0 && cache.potential >= cache.threat * margin
+      const bankCap = policy.bankCap ?? 0
+      // Default bots spend every available coin. Optional defenseMargin/bankCap
+      // thresholds preserve the older cautious-saving policy experiments.
+      if (comfortable && !(g.gold > bankCap)) {
+        bot.macroKey = stateKey
+        if (g.light && g.phase === 'plan') bot.lightIdleKey = stateKey
+        maybeStartLight(g, seat, role, h, bot, policy)
+        return
+      }
+      if (!(g.gold > 0)) {
+        bot.macroKey = stateKey
+        if (g.light && g.phase === 'plan') bot.lightIdleKey = stateKey
+        maybeStartLight(g, seat, role, h, bot, policy)
+        return
+      }
+      const availableGold = g.gold - reserve
+      let choice = null
+      for (const option of cache.choices) {
+        if (option.cost > availableGold) continue
+        const key = option.kind === 'build' ? option.i + ':' + option.type : 'up:' + option.i
+        if (bot.failed.has(key)) continue
+        choice = option
+        break
+      }
+      if (!choice) {
+        bot.macroKey = stateKey
+        if (g.light && g.phase === 'plan') bot.lightIdleKey = stateKey
+        maybeStartLight(g, seat, role, h, bot, policy)
+        return
+      }
+      bot.lightIdleKey = null
+      if (choice.kind === 'build') {
+        const error = act(g, { kind: 'build', i: choice.i, type: choice.type }, undefined, seat)
+        if (error) {
+          if (!String(error).includes('crossing')) bot.failed.add(choice.i + ':' + choice.type)
+          bot.macroCache = null
+        }
+        bot.macroKey = null
+      } else {
+        const error = act(g, { kind: 'upgrade', i: choice.i }, undefined, seat)
+        if (error) {
+          if (!String(error).includes('crossing')) bot.failed.add('up:' + choice.i)
+          bot.macroCache = null
+        }
+        bot.macroKey = null
+      }
     }
   }
-  if (isGreatwood(g) && !policy.companions && g.phase === 'plan' && !g.greatwood?.secured && h && !h.respawn &&
+  if (isGreatwood(g) && !policy.companions && policy.autoStart !== false &&
+      g.phase === 'plan' && !g.greatwood?.secured && h && !h.respawn &&
       !(h.orders?.length ?? 0) && !h.destination) {
     act(g, { kind: 'start' }, undefined, seat)
   }
@@ -1417,12 +2611,24 @@ export function createBot(policyOverrides = {}, options = {}) {
     policy, seat,
     failed: new Set(), macroKey: null, campPause: 0, campTicks: 0,
     act(g) {
-      const scope = g.frontier + ':' + g.epoch + ':' + g.discovered
+      bot.loopTick = (bot.loopTick ?? 0) + 1
+      const scope = g.frontier + ':' + g.epoch + ':' + g.discovered +
+        (isGreatwood(g)
+          ? ':' + (g.greatwood?.explored ?? '') + ':' + gwReservationSignature(g) +
+            ':' + (g.towers?.length ?? 0) + ':' + g.gold
+          : '')
       if (bot.failedScope !== scope) {
         bot.failed.clear()
         bot.failedScope = scope
       }
       if (g.paused || g.phase === 'lost') return
+      if (isGreatwood(g)) {
+        const down = g.party.find((p) => p.player === seat)
+        if (down && down.respawn > 0) {
+          greatwoodChooseSpawn(g, seat, down, bot)
+          return
+        }
+      }
       if (idle) {
         // A present but inactive player still deploys (and can draw bites),
         // but issues no movement, shopping, skill or attack commands.

@@ -44,6 +44,10 @@ function structureBlocks(g, map, towers) {
   }
 }
 
+// Derived sight cache lives outside saved state; restore creates a fresh
+// greatwood object, and source/explored signatures invalidate it immediately.
+const visionCache = new WeakMap()
+
 // Recompute current sight from living friendly bodies, the keep and completed
 // towers. Discovery is the persistent union; sight is derived every tick.
 export function updateGreatwoodVision(g) {
@@ -68,6 +72,10 @@ export function updateGreatwoodVision(g) {
     if (t.hp != null && !(t.hp > 0)) continue
     views.push({ tile: t.i, radius: base })
   }
+  const viewKey = bodySight + '|' + views.map(view => view.tile + ':' + view.radius).join(',')
+  const signature = (g.greatwood.explored ?? '') + '|' + (g.greatwood.sight ?? '') + '|' + viewKey
+  const cached = visionCache.get(g)
+  if (cached && cached.gw === g.greatwood && cached.signature === signature) return
   for (const view of views) {
     if (view.tile == null || view.tile < 0 || view.tile >= GREATWOOD_TILES) continue
     const cx = x(view.tile, GREATWOOD_WIDTH), cy = Math.floor(view.tile / GREATWOOD_WIDTH)
@@ -94,5 +102,9 @@ export function updateGreatwoodVision(g) {
   for (let i = 0; i < GREATWOOD_TILES; i++)
     if (sight[i] && !greatwoodMaskBit(g.greatwood.explored, i)) fresh.push(i)
   if (fresh.length) g.greatwood.explored = setGreatwoodMaskBits(g.greatwood.explored, fresh)
+  visionCache.set(g, {
+    gw: g.greatwood,
+    signature: (g.greatwood.explored ?? '') + '|' + (g.greatwood.sight ?? '') + '|' + viewKey,
+  })
 }
 

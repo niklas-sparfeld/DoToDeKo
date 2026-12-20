@@ -190,6 +190,11 @@ function scheduleWave(g, wave) {
   return { schedule, maxBearerArrival }
 }
 
+// Read-only schedule preview for balance fixtures and entry summaries.
+export function greatwoodWaveSchedule(g, wave = currentWave(g)) {
+  return scheduleWave(g, wave)
+}
+
 export function prepareGreatwoodWave(g) {
   if (!isGreatwood(g)) return
   const wave = currentWave(g)

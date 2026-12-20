@@ -383,3 +383,65 @@ For the concrete Act I result and world-by-world notes, see the
   simulation stay in sync.
 - Remember practice Sunken Road stops at first victory and Timberwatch uses
   the shared rifleman bot AI.
+
+
+## Greatwood dedicated runner
+
+The Greatwood patrol is not part of the standard Journey matrices. Use
+`balance/greatwood.mjs` so its baseline stays separate. The default is the
+live server order: `initParty`, `syncSeats`, scripted humans issuing validated
+`act` commands at a bounded cadence, `playCompanions`, then `step` at 20 Hz.
+`--mode fixed` keeps the old every-seat diagnostic rosters.
+
+```sh
+# Single-seed replay with the complete trace as JSON
+node balance/greatwood.mjs --seed 1 --mode live --policy mixed --roster core-builder   --json /tmp/greatwood-seed1.json
+
+# Explicit seed list/range, strategy, roster and difficulty
+node balance/greatwood.mjs --seeds 1,2,3,4 --policy split --roster four-human   --difficulty normal --planning-ticks 1000 --max-ticks 60000
+
+# Legal Day 37 Camp departure fixture (cached per process) and lower-progression fresh fixture
+node balance/greatwood.mjs --seed 1 --fixture camp --roster core-builder
+node balance/greatwood.mjs --seeds 1 --fixture fresh --policy home
+
+# Smoke matrix of the three strategies
+node balance/greatwood.mjs --suite strategies --seeds 1,2,3,4 --json /tmp/greatwood.json
+
+# Compare paired seeds/scenarios against a saved report
+node balance/greatwood.mjs --json /tmp/current.json --compare /tmp/greatwood.json
+
+# Legacy fixed rosters remain available for diagnosis
+node balance/greatwood.mjs --suite legacy --seeds 1,2,3,4 --mode fixed
+```
+
+Options:
+
+- `--mode live|fixed` (`--live`, `--fixed`), `--fixture fresh|camp`
+  (`--camp`, `--fresh`): runtime order and fixture identity. `fresh` is the
+  lower-progression `freshGreatwood` fixture; `camp` plays a legal Journey to
+  the gates, returns to Camp and departs through `departGreatwood`.
+- `--seed N`, `--seeds N` (first `N` seeds, historical syntax) or
+  `--seeds 1,2,5-8` (explicit list/range).
+- `--roster` accepts role tokens, `human:`/`companion:` prefixes or named
+  presets (`solo-builder-ranger`, `core-builder`, `core-hero`, `core-ranger`,
+  `four-human`). `--policy home|split|mixed|unattended|balanced` overrides the
+  strategy; the other three strategies are `home`, `split` and `mixed`, and
+  `unattended` is the no-interception home control.
+- `--difficulty easy|normal|hard`, `--max-ticks N` / `--tick-limit N`,
+  `--planning-ticks N` (host readiness time budget) and `--human-cadence N`.
+- `--rushed` starts the first wave deliberately early, `--no-scout` disables
+  planning scouting, and `--host-stall` / `--reject-start` emit diagnostics for
+  stalled/rejected controllers without counting them as defeats.
+- `--json PATH`, `--per-run-dir DIR`, `--compare PATH` (alias `--baseline`),
+  `--replay SEED`, `--list`, `--quiet` and `--help`.
+
+Every report row stores revision, config hash, policy version, fixture
+identity, roster, actual roles, seed, mode and difficulty. Metrics include
+planning and play clocks, per-wave first sight/first exchange/keep approach,
+role travel/fighting/building/down/idle time, actual ring transit and
+interruption times, per-bearer lifecycle records, red/recovery/contest
+transitions and all-red risk time, reconciled gold with pending commitments,
+completed tower spend and firing time by region, origin coverage and leaks,
+respawn/rejoin times, fallback reasons and compact events. Fixes or tuning
+should freeze the runner, compare paired reports with `--compare`, and keep
+`--suite strategies --seeds 1-4` as a quick diagnosis before larger sweeps.

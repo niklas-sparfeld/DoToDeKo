@@ -22,3 +22,42 @@ Status · implemented 20 December 2026. The Camp branch is available after the D
 ## Remaining uncertainty
 
 The current balance bots inherit the existing defense placement heuristic and do not yet express the three requested human strategies (home maze, split forward defense, mixed defense). Human playtesting should tune wave budget, bearer lead and tower coverage before treating these numbers as final balance. The browser 3D scene has not been visually swept at every Greatwood edge in this environment; simulation, collision and marker/minimap paths are covered by tests.
+
+
+## Greatwood AI and balance handoff
+
+Implemented the AI, live runner and trace work from [the balance handoff](greatwood-balance.md). Encounter values under `config/wave.json > greatwood` were held fixed; the committed smoke and seed-1 check retained the current budget, lead and wave patterns pending broader human sessions.
+
+### Live runner and fixtures
+
+- `balance/greatwood.mjs` keeps fixed seats as the diagnostic mode and adds a live mode that mirrors the server order: `initParty`, `syncSeats`, scripted human `act` commands at a bounded cadence, `playCompanions`, then `step` at 20 Hz. Companion decisions keep the five-tick cadence and one rotating Builder every twenty ticks. A simulated host owns `start`, logs readiness and early starts, and records diagnostics for stalled or rejected controllers without counting them as defeats.
+- `freshGreatwood` remains the lower-progression Day 37 fixture. `campDeparture()` and `--fixture camp` build a reproducible Camp fixture by playing a legal Journey to the gates, returning through the Camp action, configuring the roster through validated actions and departing through `departGreatwood`. Entry reports pin `waveScale`, first spawned HP, resources, slots and earned kit.
+- The runner accepts explicit seed lists/ranges, rosters, strategies, difficulty, tick and planning limits, per-run JSON, report comparison and single-seed replay. Use `node balance/greatwood.mjs --help` for the complete option list.
+
+### Team decisions
+
+- **Roles** — Greatwood companions preserve an existing Rifleman, reserve construction when absent, then ring cover and an interceptor. With one vacancy and missing construction plus cover, construction wins and the human hero/rifleman covers the other job. Swaps and takeovers retain queued human work; role changes preserve locked death timers.
+- **Scouting** — scouts use shared explored ground, announced bands, known rings, public ownership and current sight. They descend the western approaches one frontier at a time, divide announced bands during planning, and never score hidden terrain, routes, enemies or ring coordinates. Two states with different hidden threats produced identical commands until reveal.
+- **Building** — planners build timing models from discovered segments of each approach, score bends, turns, visible bearer coverage, travel time and upgrades against shared gold, slots, queued costs and reserved cells, and validate all entries, ring reachability and friendly access. Home concentrates on the common approach, split keeps budget for a second forward lane and then invests in two lanes, mixed buys a capped forward bend plus a common fallback, and live companions follow and extend human bends. Unattended-home uses the home layout without mobile interception.
+- **Rotation** — Riflemen hold a ring through ties, recover safe red rings and protect the last defensible ring during active threats; heroes intercept visible bearers with skills, split targets, avoid rapid retargeting and return to leaks; bots choose eligible forward respawns through the normal spawn action and fall back to the keep when contested.
+
+### Telemetry and repeatability
+
+Each per-run row stores revision, config hash, policy version, fixture identity, roster, actual roles, seed and mode. It records planning/play clocks, per-wave first sight/exchange/keep approach, role time including down time, actual ring transit times and interruptions, per-bearer spawn/sight/intercept/radius/death/red/withdrawal records, every red/recovery/contest transition and all-red risk time, a reconciled gold ledger with pending commitments, completed spend and firing time by region, origin coverage and leaks, respawn/rejoin records, fallback reasons and compact events. Invalid runs and planning stalls are reported separately from loss and timeout outcomes. Repeating seeds 1–4 twice (including reversed run order) produces identical substantive rows; derived route/vision/observation caches live outside saved state.
+
+### Checks run
+
+```sh
+node catalog.mjs
+node --test
+node --test greatwood-balance.test.mjs
+node balance/greatwood.mjs --seed 1 --mode live --policy mixed --roster core-builder --json /tmp/greatwood.json
+node balance/greatwood.mjs --seed 1 --mode live --fixture camp --roster core-builder --max-ticks 30000
+node balance/greatwood.mjs --suite strategies --seeds 1,2,3,4 --json /tmp/greatwood-strategies.json
+```
+
+Focused verification covers companion role gaps/takeover/swap/timer preservation, hidden-threat observational equivalence, distinct legal home/mixed/split layouts, tie holding, red recovery, no-Rifleman interception, safe forward respawn and keep fallback, one host start per wave, ledger reconciliation, stalled/rejected-start diagnostics, and fresh/Camp entry parity. The smoke matrix (`--suite strategies` seeds 1–4, normal, one scripted human Builder + Ranger and hero companions) finished with home 4/4, mixed 4/4, split 3/4 (wave 1 leak on seed 4) and unattended-home 1/4; all teams reached wave one and the attended layouts recovered red rings. These small scripted results are intentionally separate from the Journey baselines.
+
+### Remaining uncertainty
+
+The scripted Normal smoke results are a small sample and not human win probabilities. The current encounter values were retained because all three strategies cleared and the unattended control was weaker, while the provisional 60–85% core target and Easy/Normal/Hard held-out comparison still need a full `--seeds 1-32` and `--seeds 101-164` sweep. Review the recorded fallback/recovery traces with human sessions before changing `config/wave.json`.

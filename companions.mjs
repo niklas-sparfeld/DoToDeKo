@@ -1,4 +1,4 @@
-import { createBot } from './balance/bot.mjs'
+import { createBot, greatwoodChooseSpawn } from './balance/bot.mjs'
 import { act } from './public/actions.js'
 import { rules } from './public/config.js'
 import { availableCharacters, isHeroChoice } from './public/expedition.js'
@@ -59,6 +59,7 @@ function exchange(run, from, to) {
   cancelSwaps(run, from)
   cancelSwaps(run, to)
   if (run.bots.has(to)) run.bots.set(to, null)
+  if (isGreatwood(run.game)) assignRoles(run)
 }
 
 export function partyAction(run, seat, command) {
@@ -81,6 +82,7 @@ export function partyAction(run, seat, command) {
     if (!run.bots.delete(target)) return 'Choose an AI companion'
     run.names?.delete(target)
     depart(g, target)
+    if (isGreatwood(g)) assignRoles(run)
     return
   }
   if (g.camp || g.phase === 'lost') return 'Cannot swap right now'
@@ -99,17 +101,104 @@ export function partyAction(run, seat, command) {
   run.swaps.set(target, { from: seat, a, b, first: a.type, second: b.type, expires: Date.now() + 30000 })
 }
 
+// Release a companion's old assignment state without touching characters or
+// their outstanding work. Live play uses this when a seat changes place.
+export function releaseCompanion(run, seat) {
+  if (!run.bots.has(seat)) return false
+  run.bots.set(seat, null)
+  return true
+}
+
+function applyRolePlan(run, roles, g) {
+  for (const [seat, type] of roles) {
+    const h = character(run, seat)
+    if (h?.type === type || h?.orders?.length) continue
+    const previous = h?.type
+    if (h && !h.respawn && act(g, { kind: 'redeploy' }, undefined, seat)) continue
+    const error = act(g, { kind: 'deploy', type }, undefined, seat)
+    if (error) {
+      run.bots.set(seat, null)
+      continue
+    }
+    // A new role gets a fresh decision cache; outstanding timers stay on h.
+    if (previous !== undefined && previous !== type) run.bots.set(seat, null)
+  }
+}
+
+// Greatwood reserves the party's missing jobs before filling spare seats:
+// keep a Rifleman, provide construction when absent, cover a ring, then add
+// an interceptor. Scarce vacancies prefer construction so a human hero can
+// still intercept. Existing characters and queued human work are preserved.
+function assignGreatwoodRoles(run, choices) {
+  const g = run.game
+  const humans = g.party.filter(h => !run.bots.has(h.player))
+  const botSeats = [...run.bots.keys()].sort((a, b) => a - b)
+  const builderTypes = choices.filter(type => isBuilderType(type))
+  const builder = builderTypes.includes(WORKER) ? WORKER : builderTypes[0]
+  const rangerAllowed = choices.includes('ranger')
+  const heroChoices = choices.filter(type => isHeroChoice(type) && rules.loadouts.heroes[type])
+  const roles = new Map()
+  const usedHeroes = new Set()
+  for (const h of humans) if (isHeroChoice(h.type)) usedHeroes.add(h.type)
+
+  // Preserve characters already in a bot seat, including swapped human work.
+  for (const seat of botSeats) {
+    const h = character(run, seat)
+    const type = h?.type
+    if (type === undefined) continue
+    if (type === 'ranger' && rangerAllowed) { roles.set(seat, 'ranger'); continue }
+    if (builder !== undefined && isBuilderType(type)) { roles.set(seat, type); continue }
+    if (isHeroChoice(type) && choices.includes(type) && !usedHeroes.has(type)) {
+      roles.set(seat, type)
+      usedHeroes.add(type)
+    }
+  }
+
+  const all = () => g.party
+  const hasBuilder = () => all().some(h => isBuilderType(h.type))
+  const hasRanger = () => all().some(h => h.type === 'ranger')
+  const hasHero = type => all().some(h => type === undefined ? isHeroChoice(h.type) : h.type === type)
+  const vacant = () => botSeats.filter(seat => !roles.has(seat))
+  const reserve = (type) => {
+    const seat = vacant()[0]
+    if (seat === undefined) return false
+    roles.set(seat, type)
+    return true
+  }
+
+  if (builder !== undefined && !hasBuilder()) reserve(builder)
+  if (rangerAllowed && !hasRanger()) reserve('ranger')
+  if (!hasHero()) {
+    const freeHero = heroChoices.find(type => !usedHeroes.has(type)) ?? heroChoices[0]
+    if (freeHero !== undefined) {
+      if (reserve(freeHero)) usedHeroes.add(freeHero)
+    }
+  }
+
+  // Fill remaining seats with unique spare heroes, then builders.
+  for (const seat of botSeats) {
+    if (roles.has(seat)) continue
+    const type = heroChoices.find(type => !usedHeroes.has(type)) ?? builder
+    if (type === undefined) continue
+    if (isHeroChoice(type)) usedHeroes.add(type)
+    roles.set(seat, type)
+  }
+
+  // A human role left missing by a scarce seat is covered by the human job
+  // itself (a human hero intercepts when only construction could be added).
+  applyRolePlan(run, roles, g)
+}
+
 // Keep existing assignments wherever possible. Fill a missing builder first,
 // then give spare builders unique Wardens where the current world allows them.
 export function assignRoles(run) {
   const g = run.game
   if (!run.bots.size || g.camp || g.phase === 'lost') return
   const humans = g.party.filter(h => !run.bots.has(h.player))
-  if (!humans.length) return
+  if (!humans.length && !isGreatwood(g)) return
   const choices = availableCharacters(g)
+  if (isGreatwood(g)) return assignGreatwoodRoles(run, choices)
   const builderAllowed = choices.includes(WORKER)
-  const needsRanger = isGreatwood(g) && choices.includes('ranger') &&
-    !g.party.some(h => h.type === 'ranger')
   const free = new Set(choices.filter(type => isHeroChoice(type) && rules.loadouts.heroes[type]))
   for (const h of humans) if (choices.includes(h.type)) free.delete(h.type)
   const roles = new Map()
@@ -131,10 +220,6 @@ export function assignRoles(run) {
     if (isHeroChoice(type)) free.delete(type)
     roles.set(seat, type)
   }
-  if (needsRanger) {
-    const seat = [...run.bots.keys()].find(s => !roles.has(s))
-    if (seat !== undefined) roles.set(seat, 'ranger')
-  }
   for (const [seat, type] of roles) {
     const h = character(run, seat)
     if (h?.type === type || h?.orders?.length) continue
@@ -153,8 +238,15 @@ export function playCompanions(run) {
   const builders = []
   for (const [seat, previous] of run.bots) {
     const h = character(run, seat)
-    if (!h || h.respawn) continue
-    const bot = previous ?? createBot({ companions: run.bots, diversity: 0.3 }, { seat })
+    if (!h) continue
+    if (h.respawn) {
+      if (isGreatwood(g)) greatwoodChooseSpawn(g, seat, h)
+      continue
+    }
+    const bot = previous ?? createBot({
+      companions: run.bots, diversity: 0.3, autoStart: false,
+      greatwoodStrategy: run.greatwoodStrategy ?? null,
+    }, { seat })
     run.bots.set(seat, bot)
     if (isBuilderType(h.type)) builders.push(bot)
     else bot.act(g)
