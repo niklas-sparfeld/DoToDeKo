@@ -7,6 +7,7 @@ See [AGENTS.md](../AGENTS.md) for workflow and publishing.
 | Change | Start here | Related | Focused tests |
 |---|---|---|---|
 | Content and balance | [JSON guide](../config/README.md), `catalog.mjs` | config, [simulation](balance-simulation.md) | content, game, balance |
+| Building slots and top-right counters | [Per-world split and HUD contract](design/building-slots.md) | state, act1, actions, hud, roster | act1, journey-orders, blueprint |
 | Towers, queues, sales | actions, sim | state, towerInfo | journey-orders, traversal, game |
 | Movement and routes | pathing, navigation | world, voxel-world | navigation, traversal, journey |
 | Terrain and exploration | world, explore | land, terrain | worldgen, explore |

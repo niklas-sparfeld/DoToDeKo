@@ -1,5 +1,9 @@
 # Future ideas and design notes
 
+## Standing design decisions
+
+- [Per-player building slots in each world](building-slots.md) requires an even split of each world’s team limit and both counters at the top right. Implementation pending.
+
 ## Research and proposals
 
 - [The Greatwood implementation handoff](greatwood.md) proposes one 155 × 63 forest patrol combining shared fog, tower defense, Rifleman flags and roaming heroes. See [local verification](greatwood-verification.md) and the [AI and balance handoff](greatwood-balance.md).

@@ -1,5 +1,7 @@
 # The Greatwood · implementation handoff
 
+> **Building slots update.** For future runs, [per-player building slots](building-slots.md) supersedes the unrestricted pool below. Keep the world total, split it evenly among players and show both limits at the top right. Implementation pending.
+
 Proposal only. Working name. Build **one continuous forest battlefield, 155 × 63 tiles**, with one keep, one team budget, three approaches and three flags. The team has to decide how far forward it can afford to fight. Use familiar units and rules. Extend fog across the whole battlefield and use held flags to offset longer respawn delays.
 
 Interpret “5 × 3” as fifteen 31 × 21 playable boards (9,765 cells), excluding decorative woods. Interpret “CFT” as the existing fight for control of flags at Halyards and Ferry Bell. No stolen flag to carry home, ticket counter, unlock puzzle, boss, new currency, tower, hero, vehicle or fast travel. All numbers below are starting values for playtesting.
