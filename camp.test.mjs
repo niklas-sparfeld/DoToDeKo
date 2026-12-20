@@ -8,6 +8,7 @@ import {
 import { onward, retreat } from './public/state.js'
 import { areaOf, W, sectorEnd, sectorStart, sectorWidth } from './public/world.js'
 import { drawCampMinimap, teamColors } from './public/camp-minimap.js'
+import { createDraft } from './public/draft.js'
 import { act } from './tests/helpers.mjs'
 
 const input = { yaw: -Math.PI / 2, pitch: 0, forward: 0, right: 0, fire: false }
@@ -47,6 +48,56 @@ test('teams stay even as seats join and disconnect, with bots holding open slots
   for (const f of [...g.party]) depart(g, f.player)
   step(g)
   assert.equal(c.time, 1)
+})
+
+test('deployment buttons stay stable while another player fights in Timberwatch', t => {
+  const g = fresh('camp', 1, 7)
+  assert.equal(act(g, { kind: 'deploy', type: 'ranger' }, 1), undefined)
+  step(g)
+  const nodes = new Map()
+  const element = () => ({
+    children: [], dataset: {}, style: { setProperty() {} },
+    classList: { toggle() {}, add() {} },
+    setAttribute() {}, append(...items) { this.children.push(...items) },
+    replaceChildren() { this.children = [] },
+  })
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'document')
+  globalThis.document = {
+    createElement: element,
+    createTextNode: textContent => ({ textContent }),
+    getElementById: id => {
+      if (id === 'objective') return null
+      if (!nodes.has(id)) nodes.set(id, element())
+      return nodes.get(id)
+    },
+  }
+  t.after(() => previous
+    ? Object.defineProperty(globalThis, 'document', previous)
+    : delete globalThis.document)
+  const snapshot = () => ({ ...structuredClone(g), hero: { active: false, respawn: 0, type: 0 } })
+  const app = { g: snapshot(), seat: 2, online: true }
+  const sent = []
+  const { draft, drafting } = createDraft(app, { send: (...args) => sent.push(args) })
+  draft.open = true
+  drafting()
+  const cards = node => {
+    if (/\bdeploy-card\b/.test(node.className ?? '')) return [node]
+    return (node.children ?? []).flatMap(cards)
+  }
+  const first = cards(nodes.get('roster')).find(card => card.className.includes('crew'))
+  assert.equal(first.disabled, false)
+  step(g)
+  app.g = snapshot()
+  drafting()
+  const current = cards(nodes.get('roster')).find(card => card.className.includes('crew'))
+  assert.equal(current, first, 'battle ticks do not replace the clickable card')
+  current.onclick()
+  assert.deepEqual(sent, [['deploy', null, { type: 'ranger' }]])
+  assert.equal(act(g, { kind: 'deploy', type: 'ranger' }, 2), undefined)
+  app.g = snapshot()
+  drafting()
+  assert.notEqual(cards(nodes.get('roster')).find(card => card.className.includes('crew')), first,
+    'deploying another player refreshes the party owners')
 })
 
 test('idle rangers retreat to their team spawn point', () => {

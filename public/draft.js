@@ -184,6 +184,7 @@ export function createDraft(app, { send, onDeploy }) {
     const wait = down ? 0 : Math.ceil(h.respawn / 20)
     const stats = heroStats(h)
     const choices = availableCharacters(g)
+    const rangerRoom = !g.camp || g.camp.bots.some(f => g.mode !== 'journey' || !f.team)
     $('deploy').classList.toggle('single-role', choices.length === 1)
     $('chapter').textContent = modeNames[g.mode] + (g.mode === 'journey' ? '  /  Frontier ' + g.frontier : '') + '  /  ' +
       (down ? 'Choose character' : wait ? 'Respawning' : 'Deployment')
@@ -225,7 +226,8 @@ export function createDraft(app, { send, onDeploy }) {
       return [active?.level, active?.inventory, saved?.level, saved?.inventory]
     })
     const key = JSON.stringify([
-      app.seat, app.online, g.discovered, g.frontier, g.area, g.camp, h.active, h.type, down, !!wait,
+      app.seat, app.online, g.mode, g.discovered, g.frontier, g.area, !!g.camp,
+      rangerRoom, g.camp?.winner ?? null, h.active, h.type, down, !!wait,
       g.party.map(p => [p.player, p.type]),
       members.map(p => [
         p.seat, p.name, p.online, p.bot, p.waiting, p.role, p.level, p.team, p.kind,
@@ -455,7 +457,6 @@ export function createDraft(app, { send, onDeploy }) {
       const cards = section('crew', 'Your crew', 'crew',
         manyMark('Each player has their own. Tools and weapons stay with you.'),
         'Your crew — each player has their own. Tools and weapons stay with you.')
-      const rangerRoom = !g.camp || g.camp.bots.some(f => g.mode !== 'journey' || !f.team)
       for (const type of crewTypes) {
         const isRanger = type === 'ranger'
         const isBlueprint = type === BLUEPRINT
