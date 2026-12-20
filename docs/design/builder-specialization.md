@@ -4,6 +4,15 @@ Proposed gameplay changes. The current Worker and Blueprint controls remain the 
 
 **Ship three Worker orders in sequence.** The Engineer can already paint, copy, rotate, paste and start multiple nearby sites. The Foreman should be able to direct those same towers, finish one urgent site early and move a valuable tower to the next fight. Both keep every ordinary plan, upgrade, repair, cost, slot rule and sale rule. Neither receives a passive bonus. A solo player can finish the same lands with either choice.
 
+## Deployment dialog
+
+When both builders are available, use the existing card descriptions in `public/draft.js` to explain the choice before deployment. Keep both descriptions visible without hovering, including on narrow screens. Suggested wording once all three orders ship follows.
+
+- **Blueprint (Engineer)** — Excels at building large defenses. Drag to place rows of towers, copy and paste layouts, and let robots build several towers at once.
+- **Builder (Foreman)** — Excels at directing the front line. Focus tower fire on one enemy, rush construction and move towers where they’re needed.
+
+Keep the current card names. Mention each new order only once playable. Both builders can repair, so keep repair in the shared controls help.
+
 ## 0. Protect existing behavior
 
 - Read [development](../development.md), [contributing](../contributing.md) and the current code before editing. The older [controls](role-controls.md) and [Blueprint](blueprint-builder.md) notes include historical proposals. In particular, both deployed builders currently approach sites within personal build range.
