@@ -30,7 +30,7 @@ Implemented the AI, live runner and trace work from [the balance handoff](greatw
 
 ### Live runner and fixtures
 
-- `balance/greatwood.mjs` keeps fixed seats as the diagnostic mode and adds a live mode that mirrors the server order: `initParty`, `syncSeats`, scripted human `act` commands at a bounded cadence, `playCompanions`, then `step` at 20 Hz. Companion decisions keep the five-tick cadence and one rotating Builder every twenty ticks. A simulated host owns `start`, logs readiness and early starts, and records diagnostics for stalled or rejected controllers without counting them as defeats.
+- `balance/greatwood.mjs` keeps fixed seats as the diagnostic mode and adds a live mode that runs scripted human commands and the host readiness check before the server sequence of `syncSeats`, `playCompanions` and `step` at 20 Hz. Companion decisions keep the five-tick cadence and one rotating Builder every twenty ticks. A simulated host owns `start`, logs readiness and early starts, and records diagnostics for stalled or rejected controllers without counting them as defeats.
 - `freshGreatwood` remains the lower-progression Day 37 fixture. `campDeparture()` and `--fixture camp` build a reproducible Camp fixture by playing a legal Journey to the gates, returning through the Camp action, configuring the roster through validated actions and departing through `departGreatwood`. Entry reports include `waveScale`, predicted HP for the first six scheduled spawns, resources, slots and earned kit.
 - The runner accepts explicit seed lists/ranges, rosters, strategies, difficulty, tick and planning limits, per-run JSON, report comparison and single-seed replay. Use `node balance/greatwood.mjs --help` for the complete option list.
 
@@ -82,13 +82,27 @@ The corrected telemetry showed wave four's three bearer groups arriving within a
 
 Gold (380), slots (20), local respawn/death timing and all global enemy stats, other worlds and Camp rewards were left unchanged: mixed plans still spend near their caps and the small sample gives no stable economy threshold. Easy 2/2 and Normal 2/2 cleared on core-builder seeds 1–2; Hard seeds 1–2 failed the legal Journey before Camp and were recorded as `fixture-missing` in `meta.missingFixtures`, so they are not combat evidence for Hard counterplay. The dedicated compact baseline is `balance/greatwood-baseline.json` (Camp, mixed, seeds 1–4).
 
-Replay commands:
+### Second review of the development results
+
+At `01365f6` the catalog hash matches the stored value `dd5878a439f5`. The committed summary gives 13/16 clears. Its `failureCounts` labels the three defeats as wave one, contradicting the wave-four survival counts and all-red account above. The file omits individual runs. The comparator found zero pairs against itself, so the aggregate cannot verify a paired improvement over the original.
+
+Run this two-pass check once in a clean host worktree. Keep both full reports for the same roster and configuration. The [comparison plan](greatwood-balance.md#before-comparing-content) describes the separate original-versus-candidate test.
 
 ```sh
-node balance/greatwood.mjs --mode live --fixture camp --roster core-builder   --policy mixed --difficulty normal --seed 1 --human-cadence 5   --planning-ticks 1000 --json /tmp/greatwood-core-builder-mixed.json
-node balance/greatwood.mjs --json /tmp/greatwood-core-builder-mixed.json   --compare /tmp/greatwood-core-builder-mixed-baseline.json
+(
+for pass in first repeat
+do
+  mise x node@24.20.0 -- node balance/greatwood.mjs --mode live --fixture camp \
+    --roster core-builder --policy mixed --difficulty normal --seeds 1-4 \
+    --human-cadence 5 --planning-ticks 1000 --json "/tmp/greatwood-builder-$pass.json" || exit 1
+done
+mise x node@24.20.0 -- node balance/greatwood.mjs \
+  --json /tmp/greatwood-builder-repeat.json --compare /tmp/greatwood-builder-first.json
+)
 ```
+
+Expect four valid pairs, no gains, losses or exclusions and identical substantive traces. Check the traces even if the outcome delta is zero.
 
 ### Remaining uncertainty
 
-The accepted development seeds sit inside the overall 81% band but individual four-seed roster cells still vary from 50% to 100%, so the provisional 60–85% per-roster target and the reserved seeds 101–164 Easy/Normal/Hard comparison remain open. Hard validation needs seeds whose legal Journey reaches Camp or a documented fixture fallback; human sessions should review the wave-four all-red and four-human leak traces before another content pass. The baseline, config difference (`wave4 leads 0.50/0.52/0.55, repeats 2, interval 12, growth 60`) and replay commands are recorded above and kept separate from Journey baselines.
+The per-roster Normal targets remain unverified. Only four development seeds per roster appear in the summary, and neither of the two reported Hard Journeys reached Camp. The broader development matrix, held-out Easy/Normal/Hard comparison and human sessions remain open. See [the second review](greatwood-balance.md#review-findings-and-next-work) for the controls and inherited-seat cases to verify before another tuning pass.

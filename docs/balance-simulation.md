@@ -388,9 +388,9 @@ For the concrete Act I result and world-by-world notes, see the
 ## Greatwood dedicated runner
 
 The Greatwood patrol is not part of the standard Journey matrices. Use
-`balance/greatwood.mjs` so its baseline stays separate. The default is the
-live server order: `initParty`, `syncSeats`, scripted humans issuing validated
-`act` commands at a bounded cadence, `playCompanions`, then `step` at 20 Hz.
+`balance/greatwood.mjs` so its baseline stays separate. The CLI defaults to live mode. After setup, scripted humans issue validated
+`act` commands at a bounded cadence. The host checks readiness before
+`syncSeats`, `playCompanions` and `step` at 20 Hz.
 `--mode fixed` keeps the old every-seat diagnostic rosters.
 
 ```sh
@@ -404,11 +404,11 @@ node balance/greatwood.mjs --seeds 1,2,3,4 --policy split --roster four-human   
 node balance/greatwood.mjs --seed 1 --fixture camp --roster core-builder
 node balance/greatwood.mjs --seeds 1 --fixture fresh --policy home
 
-# Smoke matrix of the three strategies
+# Three strategies plus the unattended control, defaulting to core-builder
 node balance/greatwood.mjs --suite strategies --seeds 1,2,3,4 --json /tmp/greatwood.json
 
-# Compare paired seeds/scenarios against a saved report
-node balance/greatwood.mjs --json /tmp/current.json --compare /tmp/greatwood.json
+# Compare two existing full reports for the same scenarios and seeds
+node balance/greatwood.mjs --json /tmp/current.json --compare /tmp/original.json
 
 # Legacy fixed rosters remain available for diagnosis
 node balance/greatwood.mjs --suite legacy --seeds 1,2,3,4 --mode fixed
@@ -432,8 +432,9 @@ Options:
 - `--difficulty easy|normal|hard`, `--max-ticks N` / `--tick-limit N`,
   `--planning-ticks N` (host readiness time budget), `--human-cadence N` and
   `--config-note TEXT` (recorded in the manifest for report comparisons).
-- `--rushed` starts the first wave deliberately early, `--no-scout` disables
-  planning scouting, and `--host-stall` / `--reject-start` emit diagnostics for
+- At `01365f6`, `--rushed` bypasses readiness on every wave. `--no-scout`
+  waives the host discovery check while bots can still scout.
+  `--host-stall` / `--reject-start` emit diagnostics for
   stalled/rejected controllers without counting them as defeats.
 - `--json PATH`, `--per-run-dir DIR`, `--compare PATH` (alias `--baseline`),
   `--replay SEED`, `--list`, `--quiet` and `--help`.
@@ -452,11 +453,14 @@ scaling, actual spawned HP and compact events. Wave survival counts actual wave
 starts and clears; incomplete observations are reported separately. Report
 comparison pairs unique decisive rows only, surfaces missing partners and
 duplicate keys, rejects mismatched cadence, planning limits, strategy,
-progression or map, and records config differences between reports.
+fixture progression label or map, and records config differences between reports.
+Check earned kit, policy version, control settings and ledger integrity separately.
 
 Fixes or tuning should freeze the runner, compare paired reports with
 `--compare`, and keep `--suite strategies --seeds 1-4` as a quick diagnosis
-before larger sweeps. The committed dedicated Camp mixed baseline is
-`balance/greatwood-baseline.json`; it is never merged into Journey baselines. For a matched-board fixture comparison, run fresh with
+before larger sweeps. The committed `balance/greatwood-baseline.json` at `01365f6` is a
+summary only. For `--compare`, use [two full reports](design/greatwood-verification.md#second-review-of-the-development-results)
+with `meta` and `runs`. Keep these separate from Journey baselines.
+For a matched-board fixture comparison, run fresh with
 the Camp report's `entry.seed`/`boardSeed` and identical seats; compare locked
 scaling and actual spawned HP separately from kit progression.
