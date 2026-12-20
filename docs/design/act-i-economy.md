@@ -1,6 +1,6 @@
 # Implement local construction budgets for Act I
 
-> **Building slots update.** For future runs, [per-player building slots](building-slots.md) supersedes the unrestricted pool below. Keep the world total, split it evenly among players and show both limits at the top right. Implemented for new runs (`buildingShares: 1`); older saves keep their previous rules.
+> **Building slots update.** For future runs, [per-player building slots](building-slots.md) supersedes the unrestricted pool below. Keep the world total, split it evenly among players and show both limits inside the gold panel. Implemented for new runs (`buildingShares: 1`); older saves keep their previous rules.
 
 **Implementation handoff · new Journey runs only.** Read [AGENTS.md](../../AGENTS.md) and [the development index](../development.md) first. The rules below are the implementation target. The amounts are first-pass tuning values; the live rebalanced Act I budgets and per-world findings are in [wave.json](../../config/wave.json) and the [Act I balancing record](act-i-balance.md). [Opening experiments](finished-worlds.md#what-the-opening-experiment-showed) tested only the first three gold amounts. [Campaign structure](acts.md) defines the story boundary.
 

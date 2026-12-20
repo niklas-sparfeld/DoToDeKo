@@ -21,10 +21,15 @@ test('battle dashboard status labels alive, respawning, downed and undeployed pl
   assert.deepEqual(battleState({ deployed: false, online: true, dead: false, respawn: 0, waiting: true }), ['Waiting', 'away'])
 })
 
-test('the HUD exposes one personal and one team building counter', () => {
+test('the gold panel contains the personal and team building counters and seat dots', () => {
   const html = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8')
-  for (const id of ['builds', 'youCharges', 'charges', 'buildsBreakdown'])
-    assert.equal(html.split('id="' + id + '"').length - 1, 1, id)
+  const panel = html.match(/^([ \t]*)<div class="panel resources"[^>]*>([\s\S]*?)^\1<\/div>/m)?.[2]
+  assert.ok(panel)
+  for (const id of ['gold', 'builds', 'youCharges', 'charges', 'buildDots', 'buildsBreakdown']) {
+    const attr = 'id="' + id + '"'
+    assert.equal(html.split(attr).length - 1, 1, id)
+    assert.ok(panel.includes(attr), id + ' belongs beside gold')
+  }
   assert.equal(slotSummary({ used: 3, cap: 7, queued: 1, team: { used: 5, cap: 20 } }), '3/7 · Team 5/20')
 })
 

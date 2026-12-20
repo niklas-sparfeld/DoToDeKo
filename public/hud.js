@@ -679,7 +679,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
 
     const dots = $('buildDots'), breakdown = $('buildsBreakdown')
     dots.replaceChildren()
-    breakdown.replaceChildren()
+    breakdown.replaceChildren(alert)
     const summary = []
     const rows = usage.rows.map((row, index) => ({ row, index }))
     if (!rows.some(({ row }) => row.seat === local) && usage.bySeat.size) rows.push({ row: localRow, index: -1 })

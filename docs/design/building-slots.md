@@ -7,7 +7,7 @@ pool in [Act I](act-i-economy.md) and [Greatwood](greatwood.md). New runs carry
 Keep this requirement and its regression tests when replacing either system.
 
 **Each world has one team building limit. Divide it evenly among all players.
-Enforce both limits and always show both counts at the top right while building
+Enforce both limits and always show both counts inside the gold panel while building
 is available.** A player who has used their share cannot spend a teammate’s
 unused slots. Extra players never increase the world total.
 
@@ -44,9 +44,10 @@ Preserve existing towers and accepted orders. Count departed owners' remaining
 structures against the world total. Show any excess honestly (e.g. 8/7) and
 block new placements until both limits have room.
 
-## Top-right HUD
+## Gold panel in the top-left HUD
 
-Use the existing building icon, two visible used/limit counters and a strip of
+Keep the slot display inside the same resource panel as gold, beside the
+gold and player counts. Use the existing building icon, two visible used/limit counters and a strip of
 dots grouped by seat. Each dot represents one slot. Here seat 1 is local.
 
 ```text

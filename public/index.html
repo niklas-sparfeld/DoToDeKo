@@ -34,17 +34,7 @@
         <span id="treasury" title="Shared gold"><b class="coin"></b><em id="gold">80</em><small>gold</small></span>
       </div>
       <small id="players" title="O toggles stats · hold Tab as a hero">Connecting…</small>
-    </div>
-    <div class="panel wave">
-      <div><strong id="phase">Planning</strong><small id="count">Waiting for wave</small></div>
-      <button id="startWave" disabled><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg><span class="btn-label">Start next wave now</span></button>
-    </div>
-    <div class="panel stats">
-      <span title="Keep health"><b>♥</b> <em id="hp">5</em><i id="hearts">/5</i></span
-      ><button id="role" disabled title="Open deployment"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4" fill="currentColor"/><path d="M4 21c.4-5 3.6-8 8-8s7.6 3 8 8z" fill="currentColor"/></svg><span id="roleLabel">Play Rowan</span></button><button id="journalButton" hidden aria-label="Expedition journal" title="Expedition journal"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v16H4zM13 4h7v16h-7z" fill="none" stroke="currentColor" stroke-width="2"/></svg></button><button id="fullscreen" hidden title="Toggle optional fullscreen">Fullscreen</button><button id="menuButton" disabled aria-label="Menu"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span class="btn-label">Menu</span></button><button id="help" aria-label="How to play">?</button>
-    </div>
-    <div class="top-right">
-      <section id="builds" class="panel builds-hud" hidden tabindex="0" aria-label="Building slots">
+      <section id="builds" class="builds-hud" hidden tabindex="0" aria-label="Building slots">
         <div class="builds-counters">
           <svg class="slot-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="2"/></svg>
           <span id="buildsYou" class="builds-counter"><small>You</small><em id="youCharges">0/0</em></span>
@@ -57,6 +47,16 @@
         <div id="buildsBreakdown" class="builds-breakdown" hidden></div>
         <span id="buildsA11y" class="builds-a11y"></span>
       </section>
+    </div>
+    <div class="panel wave">
+      <div><strong id="phase">Planning</strong><small id="count">Waiting for wave</small></div>
+      <button id="startWave" disabled><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg><span class="btn-label">Start next wave now</span></button>
+    </div>
+    <div class="panel stats">
+      <span title="Keep health"><b>♥</b> <em id="hp">5</em><i id="hearts">/5</i></span
+      ><button id="role" disabled title="Open deployment"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4" fill="currentColor"/><path d="M4 21c.4-5 3.6-8 8-8s7.6 3 8 8z" fill="currentColor"/></svg><span id="roleLabel">Play Rowan</span></button><button id="journalButton" hidden aria-label="Expedition journal" title="Expedition journal"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v16H4zM13 4h7v16h-7z" fill="none" stroke="currentColor" stroke-width="2"/></svg></button><button id="fullscreen" hidden title="Toggle optional fullscreen">Fullscreen</button><button id="menuButton" disabled aria-label="Menu"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span class="btn-label">Menu</span></button><button id="help" aria-label="How to play">?</button>
+    </div>
+    <div class="top-right">
       <div id="notices" class="notices" role="log" aria-live="polite" aria-label="Game messages"></div>
     </div>
   </header>
@@ -287,7 +287,7 @@
       If the run is lost, Play again restores the last area reveal with the progress saved then.
     </p>
     <p>
-      Choose Endless and a world to practice one area. Endless and older Journey saves add each world's configured building-slot budget to the party, split evenly among the players; unused slots carry over. A new Journey instead gives each land one world building limit (twenty on most lands, two on the Sunken Road and Ferry Bell, none at Timberwatch), split evenly among deployed seats in seat order with any remainder going to the first seats. Extra players never raise the world total, and each player can only place towers within their own share. Greatwood's three roads share one twenty-slot limit. The top-right building widget shows You and Team counts and a dot per slot grouped by seat; hover or focus it for names, built and reserved counts and remaining shares. Both counters include queued reservations. Every queued local build, including waiting ghosts and blueprint plans, reserves a slot until canceled, skipped or started, even while waiting for gold. Selling or losing a current tower frees its slot; upgrading and repairs use only gold. If a seat leaves, their towers still count against the team total and any excess over a share is shown honestly. Hide spending controls and the widget at Camp.
+      Choose Endless and a world to practice one area. Endless and older Journey saves add each world's configured building-slot budget to the party, split evenly among the players; unused slots carry over. A new Journey instead gives each land one world building limit (twenty on most lands, two on the Sunken Road and Ferry Bell, none at Timberwatch), split evenly among deployed seats in seat order with any remainder going to the first seats. Extra players never raise the world total, and each player can only place towers within their own share. Greatwood's three roads share one twenty-slot limit. The gold panel shows You and Team counts and a dot per slot grouped by seat; hover or focus it for names, built and reserved counts and remaining shares. Both counters include queued reservations. Every queued local build, including waiting ghosts and blueprint plans, reserves a slot until canceled, skipped or started, even while waiting for gold. Selling or losing a current tower frees its slot; upgrading and repairs use only gold. If a seat leaves, their towers still count against the team total and any excess over a share is shown honestly. Hide spending controls and the widget at Camp.
       Your Builder (Foreman) starts selected; click its model, press F1 to select it, and click the worker button to select and center it. F8 finds an idle builder. Click or drag a box to select your worker or visible manageable towers. Shift toggles membership. Drag to the edge to scroll. Clicking bare ground keeps your selection. Ctrl-click or double-click gathers visible towers of that type, and Ctrl+C or Alt+C centers the current selection or inspection. Ctrl+0–9 stores a local worker or tower group, Shift+digit adds members, a digit recalls it and a double tap centers it; Tab cycles tower types in a mixed selection and Ctrl+Q/R scopes upgrade or sell to the displayed type. Space cycles up to eight recent located pings for the current area and Backspace cycles revealed sector keeps. With the builder selected, press Q for Watchtower, W for Ember, E for Spire or R for Frost as they unlock. Click to place. Hold Shift or toggle Queue (D) to keep placing and queue orders. F finds the idle builder. Right-click or Esc cancels targeting. S stops and clears queued orders. Right-click ground to move, a friendly to follow, an enemy to attack or a damaged allied structure to repair; both builders can repair from nearby. A then click also repairs. Towers take two seconds to activate. With towers selected, Q upgrades the selection, W arms Focus targeting and right-clicking a visible enemy focuses selected towers, E clears focus and R sells. Rush (T) targets a single funded unfinished tower, or arm it before placing one Worker tower so the new site is rushed immediately; the builder walks into range and works twice as fast while in range. On a single completed tower, Relocate (X) previews a legal destination with route and terrain changes; planning allows repeated moves and each combat wave allows one committed team move.
       Build quickly during the countdown or start the next wave when ready. Raiders pause at turns. Build staggered walls and leave a path open.
       Only the next wave is shown. Each world keeps the same wave sequence when you retry it from a checkpoint, so build against the warning.

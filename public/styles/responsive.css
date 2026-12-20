@@ -95,11 +95,6 @@ dialog { max-height: 92dvh; }
   gap: 5px;
 }
 #menuButton .btn-icon { width: 15px; height: 15px; }
-#builds.builds-hud {
-  display: grid;
-  align-items: stretch;
-  gap: 5px;
-}
 .slot-icon {
   width: 15px;
   height: 15px;
