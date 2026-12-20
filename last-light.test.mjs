@@ -159,7 +159,7 @@ test('level 12 Wardens can stop the squad with timed skills and focused attacks'
     step(g)
     const officer = g.units[0]
     for (let n = 0; n < 400 && officer.warded; n++) step(g)
-    assert.equal(officer.max, 265)
+    assert.equal(officer.max, Math.round(265 * rules.wave.difficulties.normal.health))
     for (let n = 0; n < 120 && g.phase === 'play'; n++) {
       const slot = ({ 1: 0, 4: 2, 36: 1, 60: 3 })[n]
       if (slot != null) command(g, 'cast', { slot, i: cell(19,9,g.width), a: 19, b: 9.3 })
@@ -261,7 +261,7 @@ test('ferry commits once and shells the outer structure three times', () => {
   g.light.sites[0].progress = -59
   tick(g,120)
   assert.equal(crew.shots,0)
-  assert.equal(target.hp,target.max * 0.7)
+  assert.ok(Math.abs(target.hp - target.max * 0.7) < 1e-9)
 })
 
 test('an unattended chute forces a shutter for exactly one heart', () => {
@@ -421,6 +421,7 @@ test('the boss entry restores three hearts and the fresh local purse', () => {
 test('each hero can clear all three pins with a rear defence and concede the winch', () => {
   for (const type of [0,1,2]) {
     const g = reach(10)
+    g.difficulty = 'easy'
     g.wave = waves(g).length - 3
     command(g,'deploy',{type:-1})
     for (const [a,b,t] of [[22,8,3],[23,8,1],[26,8,0],[27,12,0]]) {

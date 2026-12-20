@@ -65,7 +65,7 @@ node balance/cli.mjs --trend 10
 ```
 
 Useful options: `--seeds N`, `--waves N`, `--frontiers N`,
-`--difficulty easy|normal|hard`, `--only a,b` (substring match on scenario
+`--difficulty easy|normal|hard|brutal|nightmare`, `--only a,b` (substring match on scenario
 keys), `--workers N`, `--json PATH`, `--baseline PATH`, `--no-baseline`,
 `--history PATH`, `--no-history`, `--update-baseline [PATH]`, `--check`,
 `--details`, `--trend [N]`, `--help`.
@@ -117,7 +117,7 @@ hidden forest trails, so the baselines measure play without exploration finds. S
   scaling pressure and late-game economy trends.
 - **3p / 4p / 5p**: 4 seeds, 4 waves, both early builder-only defense maps and
   the spend-all builder profile, with 3, 4 or 5 builder seats. Run them with
-  `--difficulty easy|normal|hard` to check the committed difficulty curves.
+  `--difficulty easy|normal|hard|brutal|nightmare` to check the committed difficulty curves.
 
 ### Party-size baselines and difficulty scaling
 
@@ -253,7 +253,7 @@ actually rising.
 1. Make a content or code change.
 2. Run `node catalog.mjs` (for JSON), `node balance/cli.mjs --suite standard`
    and the party-size baselines (`--suite 3p`, `4p`, `5p` with
-   `--difficulty easy|normal|hard`). Read the baseline delta table, easy-mode
+   `--difficulty easy|normal|hard|brutal|nightmare`). Read the baseline delta table, easy-mode
    signals and, with `--details`, wave leak and Journey area timings.
 3. If the change was an intentional balance or simulation change, run
    `--update-baseline` for each affected suite (`standard`, `3p`, `4p`, `5p`,
@@ -375,7 +375,7 @@ For the concrete Act I result and world-by-world notes, see the
   scaling/economy checks.
 - Refresh affected baselines with
   `node balance/cli.mjs --suite <standard|3p|4p|5p|full|long> --update-baseline`
-  (add `--difficulty easy|normal|hard` for `3p`, `4p`, `5p`) only for
+  (add `--difficulty easy|normal|hard|brutal|nightmare` for `3p`, `4p`, `5p`) only for
   intentional balance or simulation changes, and commit them with the change.
 - Add new build/hero policies or scenarios in `balance/scenarios.mjs`; keep
   `balance/runner.mjs` metrics stable so baseline diffs remain comparable.
@@ -429,7 +429,7 @@ Options:
   the human role; explicit role tokens remain available for fixed experiments.
   `--policy home|split|mixed|unattended|balanced` overrides the strategy;
   `unattended` is the no-interception home control.
-- `--difficulty easy|normal|hard`, `--max-ticks N` / `--tick-limit N`,
+- `--difficulty easy|normal|hard|brutal|nightmare`, `--max-ticks N` / `--tick-limit N`,
   `--planning-ticks N` (host readiness time budget), `--human-cadence N` and
   `--config-note TEXT` (recorded in the manifest for report comparisons).
 - At `01365f6`, `--rushed` bypasses readiness on every wave. `--no-scout`

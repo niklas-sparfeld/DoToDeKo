@@ -319,7 +319,7 @@ test('fresh fixture and legal Day 37 Camp departure match entry scaling and firs
     { seat: 2, role: 'ranger', human: false },
     { seat: 3, role: 0, human: false },
   ]
-  const fresh = freshGreatwood(1, 'normal')
+  const fresh = freshGreatwood(1, 'easy')
   const g = fresh
   const run = {
     game: g, serial: 3, sessions: new Set([{ seat: 1 }]),
@@ -333,7 +333,7 @@ test('fresh fixture and legal Day 37 Camp departure match entry scaling and firs
   act(g, { kind: 'deploy', type: 0 }, 3)
   syncSeats(run)
   const freshEntry = entrySummary(g)
-  const camp = campDeparture({ seed: 1, difficulty: 'normal', hero: 0, roster })
+  const camp = campDeparture({ seed: 1, difficulty: 'easy', hero: 0, roster })
   const campEntry = entrySummary(camp)
   assert.deepEqual(campEntry.waveScale, freshEntry.waveScale)
   assert.deepEqual(campEntry.firstSpawns, freshEntry.firstSpawns)
@@ -532,12 +532,12 @@ test('Greatwood fixtures retain input and board seeds and record missing Camp fi
     { seat: 2, role: null, human: false },
     { seat: 3, role: null, human: false },
   ]
-  const camp = campDeparture({ seed: 1, difficulty: 'normal', hero: 0, roster })
+  const camp = campDeparture({ seed: 1, difficulty: 'easy', hero: 0, roster })
   const campEntry = entrySummary(camp)
   assert.equal(campEntry.inputSeed, 1)
   assert.equal(campEntry.seed, camp.seed)
   assert.notEqual(campEntry.seed, campEntry.inputSeed)
-  const fresh = freshGreatwood(campEntry.seed, 'normal')
+  const fresh = freshGreatwood(campEntry.seed, 'easy')
   for (const seat of roster) {
     if (seat.role != null) assert.equal(act(fresh, { kind: 'deploy', type: seat.role }, seat.seat), undefined)
   }
@@ -605,11 +605,11 @@ test('matched-board fresh and Camp fixtures spawn the same HP under locked wave 
     { seat: 3, role: null, human: false },
   ]
   const camp = runGreatwoodMatch({
-    seed: 1, mode: 'live', fixture: 'camp', roster, strategy: 'mixed',
+    seed: 1, mode: 'live', fixture: 'camp', roster, strategy: 'mixed', difficulty: 'easy',
     planningTicks: 300, maxTicks: 60000,
   })
   const fresh = runGreatwoodMatch({
-    seed: camp.boardSeed, mode: 'live', fixture: 'fresh', roster, strategy: 'mixed',
+    seed: camp.boardSeed, mode: 'live', fixture: 'fresh', roster, strategy: 'mixed', difficulty: 'easy',
     planningTicks: 300, maxTicks: 60000,
   })
   // Per-player building shares cap the single builder at 7 of 20 slots, so

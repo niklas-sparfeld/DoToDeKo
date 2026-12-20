@@ -21,6 +21,7 @@ import { createCamp } from './camp-client.js'
 import { createNet } from './net.js'
 import { createProfile } from './profile.js'
 import { createChat } from './chat.js'
+import { createDifficulty } from './difficulty.js'
 import { createLobby } from './lobby.js'
 import { createOverview } from './overview.js'
 import { createRoom } from './room.js'
@@ -82,6 +83,7 @@ let defeat = null
 let notices = null
 let coach = null
 let cursor = null
+let difficultyChooser = null
 let timer
 function toast(msg) {
   clearTimeout(timer)
@@ -152,6 +154,7 @@ view.rotate(-Math.PI / 6, 50 * Math.PI / 180)
 view.z = Math.min(2.5, Math.max(1.35, innerWidth / 565))
 view.move(...view.center(START + Math.min(7, Math.floor(innerWidth / view.z / 74))))
 function clearRunState() {
+  difficultyChooser?.close()
   cursor?.clearTransient('reset')
   resetView()
   resetMinimapView(app.miniView)
@@ -693,6 +696,7 @@ function handleSession() {
 }
 function handleSnapshot(snapshot) {
   if (snapshot.run?.active === false) {
+    difficultyChooser?.close()
     if (lobby?.isOpen()) lobby.close()
     room.update(snapshot)
     return
@@ -717,6 +721,7 @@ function handleSnapshot(snapshot) {
   if (snapshot.camp || previous?.camp || mine?.type === 'ranger' || previous?.hero.type === 'ranger') {
     if (!!previous?.camp !== !!snapshot.camp) resetView()
     app.g = snapshot
+    difficultyChooser?.update(snapshot)
     if (mine?.type === 'ranger') cursor?.release('ranger')
     if (previous && previous.hero.type !== snapshot.hero.type) cursor?.clearTransient('role')
     if (!previous || previous.hero.type !== snapshot.hero.type || previous.hero.player !== mine?.player)
@@ -825,6 +830,7 @@ function handleSnapshot(snapshot) {
     }
   }
   app.g = snapshot
+  difficultyChooser?.update(snapshot)
   if (!previous || previous.hero.type !== snapshot.hero.type || previous.hero.player !== mine?.player)
     cursor?.refreshCameraButtons()
   notices.update()
@@ -885,6 +891,7 @@ const net = createNet(app, {
   onError: handleError,
   toast,
 }, assets, () => profile.nickname(), () => profile.skin())
+difficultyChooser = createDifficulty(app, { send: net.send })
 const intro = createIntro({ version: assets })
 function playJourneyIntro(mode, onClose = null) {
   if (mode !== 'journey' || intro.isOpen() || intro.seen()) return false

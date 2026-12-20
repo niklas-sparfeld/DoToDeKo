@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, step, START, W, depart } from './public/game.js'
-import { rules, waveSize } from './public/config.js'
+import { rules, waveSize, difficultyStats } from './public/config.js'
 import { treeAt, cell } from './public/world.js'
 import { validate } from './catalog.mjs'
 import { start, act as play } from './tests/helpers.mjs'
@@ -200,13 +200,14 @@ test('Sunken Road vanguard HP grows gently to a cap and lane kills grant XP', ()
     step(g)
     return g.units.filter(u => u.type === 'guard').at(-1)
   }
+  const scaled = hp => Math.max(1, Math.round(hp * difficultyStats(g).health))
   const first = spawnGuard(lane.guardStart)
   assert.ok(first)
-  assert.equal(first.max, lane.guardHP)
+  assert.equal(first.max, scaled(lane.guardHP))
   const second = spawnGuard(lane.guardStart + 1)
-  assert.equal(second.max, lane.guardHP + lane.guardGrowth)
+  assert.equal(second.max, scaled(lane.guardHP + lane.guardGrowth))
   const capped = spawnGuard(lane.guardStart + 100)
-  assert.equal(capped.max, lane.guardMax)
+  assert.equal(capped.max, scaled(lane.guardMax))
   assert.ok(capped.max > second.max)
   g.units = [{ id: 9999, type: 'guard', i: h.i + 1, to: h.i + 1, p: 0, a: h.a + 1, b: h.b, hp: 1, max: 42, ready: 0 }]
   h.xp = 0

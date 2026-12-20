@@ -50,6 +50,7 @@
     </div>
     <div class="panel wave">
       <div><strong id="phase">Planning</strong><small id="count">Waiting for wave</small></div>
+      <button id="difficultyButton" type="button" hidden>Difficulty: Normal</button>
       <button id="startWave" disabled><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg><span class="btn-label">Start next wave now</span></button>
     </div>
     <div class="panel stats">
@@ -495,6 +496,12 @@
       <small id="retryHint"></small>
     </button>
     <button id="defeatMenu" class="defeat-menu" type="button">Main menu</button>
+  </dialog>
+  <dialog id="difficulty" aria-labelledby="difficultyTitle">
+    <small id="difficultyWhere" class="difficulty-where"></small>
+    <h2 id="difficultyTitle">Choose difficulty</h2>
+    <p class="dialog-note">Enemy health and damage scale with this choice. You can choose again at the start of each new world before its first wave.</p>
+    <div id="difficultyChoices" class="difficulty-choices" role="group" aria-label="Difficulty levels"></div>
   </dialog>
   <dialog id="room" aria-labelledby="roomTitle">
     <div class="room-head">

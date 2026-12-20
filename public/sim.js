@@ -1,8 +1,8 @@
 import { attackRay, aimPoint, endpoints, exposed, muzzle } from './attack-ray.js'
 import { pointOpen, slide, overlapsSite, reachablePoint } from './navigation.js'
 import {
-  rules, currentWave, waves, waveSize, waveScale, heroStats, heroSpeed, heroArmor, skill, enemy, item, towerStats,
-  structure, range, buffTotal, attackTiming,
+  rules, currentWave, waves, waveSize, waveScale, difficultyAttack, heroStats, heroSpeed, heroArmor, skill, enemy, item,
+  towerStats, structure, range, buffTotal, attackTiming,
 } from './config.js'
 import { characterDamage, impact, near, absorb, slowFactor, vulnFactor } from './combat.js'
 import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt, boardTiles, boardHeight, isGreatwood, greatwoodEntryTile } from './world.js'
@@ -724,7 +724,7 @@ export function step(g) {
       const scaling = waveScale(g, wave)
       const hp = stats.hp + Math.floor(g.spawned / wave.pattern.length) * wave.growth
       const max = Math.max(1, Math.round(hp * scaling.healthScale * (g.light && g.depth === 6 ? 0.5 : 1)))
-      const attack = Math.max(1, Math.round(stats.attack * scaling.areaScale))
+      const attack = Math.max(1, Math.round(stats.attack * scaling.areaScale * difficultyAttack(g)))
       const step = g.next[start] >= 0 ? g.next[start] : start
       const unit = { id: g.light ? ++g.serial : g.tick, type, i: start, to: step, p: 0, hp: max, max, attack }
       if (g.light?.repeat) unit.unpaid = true

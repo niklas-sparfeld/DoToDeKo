@@ -87,7 +87,8 @@ export function validate(config) {
       for (const [key, d] of Object.entries(v)) {
         if (!/^[a-z0-9][a-z0-9-]*$/i.test(key) || !record(d)) return false
         if (!Object.hasOwn(d, 'health') || !number(0.05, 5)(d.health)) return false
-        if (Object.keys(d).some((field) => field !== 'health')) return false
+        if (Object.hasOwn(d, 'attack') && !number(0.05, 5)(d.attack)) return false
+        if (Object.keys(d).some((field) => !['health', 'attack'].includes(field))) return false
       }
       return true
     },

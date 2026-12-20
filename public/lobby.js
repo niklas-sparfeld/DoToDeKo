@@ -127,7 +127,8 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
       const option = document.createElement('option')
       option.value = key
       option.textContent = key[0].toUpperCase() + key.slice(1) + ' · ' +
-        Math.round((value.health ?? 1) * 100) + '% enemy HP'
+        Math.round((value.health ?? 1) * 100) + '% enemy HP · ' +
+        Math.round((value.attack ?? 1) * 100) + '% damage'
       difficultySelect.append(option)
     }
     difficultySelect.value = Object.hasOwn(difficulties, selected) ? selected : 'normal'

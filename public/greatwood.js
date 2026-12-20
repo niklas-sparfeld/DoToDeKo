@@ -1,4 +1,4 @@
-import { rules, buffTotal, heroStats, enemy, waveScale, currentWave, waves, waveSize } from './config.js'
+import { rules, buffTotal, heroStats, enemy, waveScale, difficultyAttack, currentWave, waves, waveSize } from './config.js'
 import {
   x, y, position, mapAt, treeAt, boardHeight, boardTiles, greatwoodKeepTile, greatwoodEntryTile,
   fieldCell, worldCell, sectorEnd, isGreatwood, GREATWOOD_WIDTH, GREATWOOD_HEIGHT,
@@ -215,7 +215,7 @@ function spawnGreatwoodUnit(g, spawn) {
   const scaling = waveScale(g, wave)
   const hp = (stats.hp ?? 100) + (spawn.cycle ?? 0) * (spawn.growth ?? wave.growth ?? 0)
   const max = Math.max(1, Math.round(hp * scaling.healthScale))
-  const attack = Math.max(1, Math.round((stats.attack ?? 1) * scaling.areaScale))
+  const attack = Math.max(1, Math.round((stats.attack ?? 1) * scaling.areaScale * difficultyAttack(g)))
   const step = g.next[i] >= 0 ? g.next[i] : i
   const unit = {
     id: ++g.serial,

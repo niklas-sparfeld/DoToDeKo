@@ -2,7 +2,7 @@ import { gunMuzzle } from './light-models.js'
 import { attackRay, endpoints } from './attack-ray.js'
 import { walkRoute } from './pathing.js'
 import { slide, sweep } from './navigation.js'
-import { rules, currentWave, waves, waveSize, heroStats, item, enemy, awardXp, awardLaneGold, difficultyStats, partyHealthScale } from './config.js'
+import { rules, currentWave, waves, waveSize, heroStats, item, enemy, awardXp, awardLaneGold, difficultyStats, difficultyAttack, partyHealthScale } from './config.js'
 import { W, cell, position, sectorOf } from './world.js'
 import { isAct1 } from './act1.js'
 import { slowFactor, vulnFactor, absorb } from './combat.js'
@@ -192,7 +192,9 @@ function push(g, side, foes, direction, paths) {
     u.facing = Math.atan2(dx, dy)
     u.moving = false
     if (target && d <= range) {
-      strike(g, u, target, u.structure ? l.towerAttack : l.creepAttack, direction < 0, shot)
+      const base = u.structure ? l.towerAttack : l.creepAttack
+      const attack = direction < 0 ? base : base * difficultyAttack(g)
+      strike(g, u, target, attack, direction < 0, shot)
     } else if (!u.structure) {
       const speed = 0.065 * slowFactor(u)
       advance(g, paths, u, speed * dx / d, speed * dy / d)

@@ -354,14 +354,14 @@ test('server creates runs at the selected difficulty and rejects unknown levels'
     const { cookie } = await login(server.port)
     const list = await api(server.port, cookie, '/runs')
     assert.equal(list.status, 200)
-    assert.deepEqual(Object.keys(list.data.difficulties), ['easy', 'normal', 'hard'])
+    assert.deepEqual(Object.keys(list.data.difficulties), ['easy', 'normal', 'hard', 'brutal', 'nightmare'])
     const created = await api(server.port, cookie, '/runs', {
       method: 'POST', body: { mode: 'endless', area: 'forest', difficulty: 'easy' },
     })
     assert.equal(created.status, 201, created.text)
     assert.equal(created.data.difficulty, 'easy')
     const bad = await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'endless', area: 'forest', difficulty: 'nightmare' },
+      method: 'POST', body: { mode: 'endless', area: 'forest', difficulty: 'impossible' },
     })
     assert.equal(bad.status, 400)
     const blueprint = await api(server.port, cookie, '/runs', {

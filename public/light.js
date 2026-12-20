@@ -1,5 +1,5 @@
 import { hearths } from './light-models.js'
-import { levelOf, rules, waves, waveSize, waveScale, difficultyStats, partyHealthScale } from './config.js'
+import { levelOf, rules, waves, waveSize, waveScale, difficultyStats, difficultyAttack, partyHealthScale } from './config.js'
 import { cell, position, yardFlags } from './world.js'
 import { radius, capture } from './camp-map.js'
 import { station, halt } from './units.js'
@@ -190,7 +190,8 @@ function bonusRunner(g, a, b) {
   const i = cell(a, b, g.width)
   const hp = rules.wave.enemies.runner.hp * waveScale(g).healthScale
   const max = Math.ceil(hp / (g.depth === 6 ? 2 : 1))
-  g.units.push({ id: ++g.serial, i, to: g.next[i], p: 0, type: 'runner', hp: max, max, unpaid: true })
+  const attack = Math.max(1, Math.round((rules.wave.enemies.runner.attack ?? 1) * difficultyAttack(g)))
+  g.units.push({ id: ++g.serial, i, to: g.next[i], p: 0, type: 'runner', hp: max, max, attack, unpaid: true })
 }
 
 export const winchTicks = 120
@@ -209,11 +210,12 @@ function patrol(g, task, target, a, b) {
     attack = escort ? 2 + level : 10 + 2*level
   } else base = (task === 'officer' ? 65 : 42) * partyHealthScale(g)
   const max = Math.max(1, Math.round(base * (difficultyStats(g).health ?? 1)))
+  const scaledAttack = Math.max(1, Math.round((attack ?? rules.wave.enemies.guard.attack ?? 1) * difficultyAttack(g)))
   // The striped canopy turns aside blows until the officer lowers it at the winch.
   g.units.push({ ...station(cell(a, b, g.width), g.width), type: 'guard', id: ++g.serial,
     hp: max, max, task, goal: target.name, unpaid: !!g.light.repeat || task === 'escort', lift: 0,
     ...(task === 'officer' || task === 'escort' ? { warded: true } : {}),
-    ...(attack ? { attack } : {}) })
+    attack: scaledAttack })
 }
 
 export function movePatrols(g, travel) {

@@ -78,7 +78,7 @@ test('reject invalid stats, fields, references and overlapping tiles before inst
     (c) => (c.loadouts.leveling.benchXpShare = 1.5),
     (c) => (c.wave.difficulties.easy.health = 0),
     (c) => delete c.wave.difficulties.normal,
-    (c) => (c.wave.difficulties.nightmare = { health: 1.2, attack: 1.2 }),
+    (c) => (c.wave.difficulties.nightmare.attack = 0),
     (c) => (c.wave.areaHealth.forest = 0),
     (c) => (c.wave.areaHealth.lava = 1),
     (c) => (c.wave.partyHealth.heroes['4'] = 0),
@@ -114,7 +114,7 @@ test('new JSON entries drive the next wave, enemy stats, towers and starting res
     assert.equal(act(g, { kind: 'build', i: START + 2, type: 3 }), undefined)
     start(g)
     step(g)
-    assert.equal(g.units[0].max, Math.max(1, Math.round(123 * c.wave.areaHealth.forest)))
+    assert.equal(g.units[0].max, Math.max(1, Math.round(123 * c.wave.areaHealth.forest * c.wave.difficulties.normal.health)))
   } finally {
     configure(original)
   }
@@ -381,7 +381,7 @@ test('party health scales builder-only and hero parties by size and area', () =>
     assert.equal(act(forest, { kind: 'deploy', type: -1 }, seat), undefined)
   assert.equal(partyHealthScale(forest), rules.wave.partyHealth.builder['3'])
   assert.ok(Math.abs(waveScale(forest).healthScale -
-    rules.wave.areaHealth.forest * rules.wave.partyHealth.builder['3']) < 1e-9)
+    rules.wave.difficulties.normal.health * rules.wave.areaHealth.forest * rules.wave.partyHealth.builder['3']) < 1e-9)
   assert.equal(act(forest, { kind: 'deploy', type: -1 }, 4), undefined)
   assert.equal(partyHealthScale(forest), rules.wave.partyHealth.builder['4'])
   const ravine = fresh('ravine', 1, 6)

@@ -77,7 +77,7 @@ and [the lane](#sunken-road). Set initial `gold`, keep `hearts`, `turnPause` and
 In [wave.json](wave.json), health scaling affects defense waves, Sunken Road
 units including Rook, and Last Light patrols. Gold rewards stay fixed.
 
-- `difficulties` maps names to health multipliers such as `{"health": 0.8}`.
+- `difficulties` maps names to `health` and optional `attack` multipliers such as `{"health": 0.9, "attack": 0.9}`.
   Defaults are easy 0.8, normal 1 and hard 1.4. `normal` is required and is the default.
 - Optional `areaHealth` corrects HP by area (forest, ravine, ruins, camp).
 - `partyHealth` maps party shape (`builder` for all builders, `heroes` with any

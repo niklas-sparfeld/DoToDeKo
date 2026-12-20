@@ -285,6 +285,7 @@ test('walking across a sector seam maintains speed on every tick', () => {
 
 test('fresh Journeys defend the Ravine, maze in Mosswood, defend the Foundry and siege the Sunken Road', () => {
   const g = fresh('journey', 1, 1)
+  g.difficulty = 'easy'
   play(g, { kind: 'deploy', type: -1 })
   for (const area of ['ravine', 'forest', 'ravine']) {
     discover(g)

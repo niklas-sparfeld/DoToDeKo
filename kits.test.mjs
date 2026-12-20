@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { validate } from './catalog.mjs'
 import {
-  rules, heroStats, heroSpeed, skill, waveSize, rankedSkill, configure,
+  rules, heroStats, heroSpeed, skill, waveSize, rankedSkill, configure, difficultyAttack,
 } from './public/config.js'
 import {
   fresh, step, START, END, W, playerRoute,
@@ -288,7 +288,7 @@ test('Phase Step shields against bites and Rook spells, and the shield expires',
       if (wasCasting && !rook.cast) released = true
     }
     assert.ok(released, 'Rook finishes his Quake windup')
-    assert.equal(h.hp, heroStats(h).hp - 4, '22 of the 26 magic damage is absorbed')
+    assert.equal(h.hp, heroStats(h).hp - (Math.round(26 * difficultyAttack(g)) - 22), '22 of the 26 magic damage is absorbed')
     assert.equal(h.shield, 0)
   }
 })
@@ -374,7 +374,7 @@ test('Rook is pulled, stunned, interrupted mid-cast and shaken out of recall', (
     assert.equal(act(g, { kind: 'learn', slot: 0 }), undefined)
     assert.equal(act(g, { kind: 'learn', slot: 2 }), undefined)
     assert.equal(act(g, { kind: 'cast', slot: 0, i: cell(14, 10, g.width), a: 14, b: 10 }), undefined)
-    assert.equal(rook.hp, 53)
+    assert.equal(rook.hp, rook.max - 32)
     assert.ok(Math.abs(rook.a - 14.3) < 1e-9, 'pulled 1.7 tiles toward the center')
     assert.deepEqual([rook.slow, rook.slowTicks], [35, 40])
     const tower = g.units.find(u => u.structure === 'Tower' && !u.locked)
@@ -483,7 +483,7 @@ test('Rook basic attacks are absorbed by Phase Step shield', () => {
   place(rook, 12, 10)
   step(g)
   assert.equal(h.hp, heroStats(h).hp)
-  assert.equal(h.shield, 10)
+  assert.equal(h.shield, 22 - Math.round(rules.wave.lane.championAttack * difficultyAttack(g)))
 })
 
 test('catalog accepts effect fields and rejects malformed kits', () => {

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, step, W } from './public/game.js'
-import { rules, heroStats, configure, xpForLevel, xpScaleAtLevel } from './public/config.js'
+import { rules, heroStats, configure, xpForLevel, xpScaleAtLevel, difficultyAttack, difficultyStats } from './public/config.js'
 import { cell } from './public/world.js'
 import { championSkill, controlChampion, grantChampionXp, spawnChampion } from './public/ai.js'
 import { validate } from './catalog.mjs'
@@ -54,7 +54,7 @@ test('Rook telegraphs Quake and a moving hero can dodge it', () => {
       assert.equal(h.hp, hpBefore)
       assert.ok(h.a > 16)
     } else {
-      const expected = rules.loadouts.skills.quake.attack
+      const expected = Math.round(rules.loadouts.skills.quake.attack * difficultyAttack(g))
       assert.equal(h.hp, hpBefore - expected)
     }
   }
@@ -157,8 +157,8 @@ test('Rook levels with the party and unlocks his skill ranks', () => {
   g.allies = g.allies.filter(u => u.structure)
   const rook = g.units.find(u => u.type === 'champion')
   assert.equal(rook.level, 5)
-  assert.equal(rook.max, rules.wave.lane.championHP + 4 * 14)
-  assert.equal(rook.attack, rules.wave.lane.championAttack + 4 * 2)
+  assert.equal(rook.max, Math.round((rules.wave.lane.championHP + 4 * 14) * difficultyStats(g).health))
+  assert.equal(rook.attack, Math.round((rules.wave.lane.championAttack + 4 * 2) * difficultyAttack(g)))
   assert.equal(championSkill(rook, 0).rank, 2)
   assert.equal(championSkill(rook, 3), null)
   g.aiLevel = 6
@@ -206,8 +206,8 @@ test('Rook base stats, speed and skill unlock/max ranks follow catalog edits', (
     g.allies = []
     g.tick = 0
     const rook = spawnChampion(g)
-    assert.equal(rook.max, 150)
-    assert.equal(rook.attack, 20)
+    assert.equal(rook.max, Math.round(150 * c.wave.difficulties.normal.health))
+    assert.equal(rook.attack, Math.round(20 * c.wave.difficulties.normal.attack))
     rook.ready = 1e9
     rook.skillReady = [1e9, 1e9, 1e9, 1e9]
     const start = [rook.a, rook.b]
@@ -239,7 +239,7 @@ test('Rook magic skills bypass armor and use resistance against heroes', () => {
       if (casting && !rook.cast) released = true
     }
     assert.ok(released)
-    assert.equal(h.hp, before - 26)
+    assert.equal(h.hp, before - Math.round(26 * difficultyAttack(g)))
   } finally {
     configure(original)
   }

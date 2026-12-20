@@ -1,7 +1,7 @@
 import { attackRay, torso, endpoints, lineRay, lineContact, circleRay, blastOrigin, exposed } from './attack-ray.js'
 import { walkRoute } from './pathing.js'
 import { slide } from './navigation.js'
-import { rules, enemy, heroStats, heroSpeed, item, rankedSkill, xpForLevel, xpScaleAtLevel, difficultyStats, partyHealthScale } from './config.js'
+import { rules, enemy, heroStats, heroSpeed, item, rankedSkill, xpForLevel, xpScaleAtLevel, difficultyStats, difficultyAttack, partyHealthScale } from './config.js'
 import { absorb, slowFactor } from './combat.js'
 import { cell } from './world.js'
 import { isBuilderType } from './builders.js'
@@ -40,8 +40,8 @@ function championMaxHp(g, level) {
   const base = rules.wave.lane.championHP + (level - 1) * 14
   return Math.max(1, Math.round(base * (difficultyStats(g).health ?? 1) * partyHealthScale(g)))
 }
-function championAttack(level) {
-  return rules.wave.lane.championAttack + (level - 1) * 2
+function championAttack(level, g) {
+  return Math.max(1, Math.round((rules.wave.lane.championAttack + (level - 1) * 2) * difficultyAttack(g)))
 }
 
 function syncChampion(g, u) {
@@ -50,7 +50,7 @@ function syncChampion(g, u) {
   const previous = u.max ?? max
   u.level = level
   u.max = max
-  u.attack = championAttack(level)
+  u.attack = championAttack(level, g)
   if (u.hp > 0) u.hp = Math.min(max, u.hp + Math.max(0, max - previous))
   u.skillReady ??= [0, 0, 0, 0]
 }
@@ -83,7 +83,7 @@ export function spawnChampion(g) {
   const u = {
     a, b, i, to: i, type: 'champion', id: ++g.serial,
     sector: g.mode === 'journey' ? g.frontier : 1,
-    level, max, hp: max, attack: championAttack(level), ready: 0,
+    level, max, hp: max, attack: championAttack(level, g), ready: 0,
     skillReady: [0, 0, 0, 0], cast: null, state: 'lane', recallAt: 0, recallHp: 0,
     safeTicks: 0, side: g.serial % 2 ? 1 : -1, facing: 0, moving: false,
   }
@@ -98,7 +98,7 @@ function ensureChampion(g, u) {
     u.level = level
     u.max = max
     if (!(u.hp > 0)) u.hp = max
-    u.attack = championAttack(level)
+    u.attack = championAttack(level, g)
   }
   u.skillReady ??= [0, 0, 0, 0]
   u.cast ??= null
@@ -112,6 +112,9 @@ function ensureChampion(g, u) {
 
 function hurtTarget(g, u, target, attack, magic) {
   let raw
+  const scale = difficultyAttack(g)
+  attack *= scale
+  magic *= scale
   if (target.player != null) {
     const stats = heroStats(target), bonus = item(target)
     const armor = Math.min(95, (stats.armor ?? 0) + (bonus.armor ?? 0))
@@ -206,17 +209,17 @@ function basicDamage(u, target) {
   return Math.max(1, Math.round(u.attack * (100 - (enemy(target).armor ?? 0)) / 100))
 }
 
-function spellDamage(spell, target) {
+function spellDamage(spell, target, scale = 1) {
   if (target.player != null) {
     const stats = heroStats(target), bonus = item(target)
     const armor = Math.min(95, (stats.armor ?? 0) + (bonus.armor ?? 0))
     const resist = Math.min(95, (stats.resist ?? 0) + (bonus.resist ?? 0))
-    const raw = spell.attack * (100 - armor) / 100 + spell.magic * (100 - resist) / 100
+    const raw = (spell.attack * (100 - armor) / 100 + spell.magic * (100 - resist) / 100) * scale
     return Math.max(1, Math.round(raw))
   }
   const stats = enemy(target)
   return Math.max(1, Math.round(
-    (spell.attack * (100 - (stats.armor ?? 0)) + spell.magic * (100 - (stats.resist ?? 0))) / 100,
+    ((spell.attack * (100 - (stats.armor ?? 0)) + spell.magic * (100 - (stats.resist ?? 0))) / 100) * scale,
   ))
 }
 
@@ -290,7 +293,7 @@ function chooseCast(g, u, foe, foeDist, ctx) {
       : foeDist <= spell.range
     const aim = predictPoint(g, foe)
     for (const entry of learned) {
-      if (canHit(entry) && foe.hp <= spellDamage(entry.spell, foe))
+      if (canHit(entry) && foe.hp <= spellDamage(entry.spell, foe, difficultyAttack(g)))
         if (start(entry.slot, aim)) return true
     }
     const wantPoke = ctx.wantFight || (foeDist <= 5.6 && ctx.hpFrac > 0.35)
@@ -320,7 +323,7 @@ function chooseCast(g, u, foe, foeDist, ctx) {
         if (cluster && cluster.count >= 2 && start(1, cluster.point)) return true
         const low = creeps.find(c =>
           Math.hypot(c.a - u.a, c.b - u.b) <= line.spell.range &&
-          c.hp <= spellDamage(line.spell, c))
+          c.hp <= spellDamage(line.spell, c, difficultyAttack(g)))
         if (low && start(1, [low.a, low.b])) return true
       }
       const quake = learned.find(e => e.slot === 0)

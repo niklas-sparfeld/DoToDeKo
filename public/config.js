@@ -172,7 +172,14 @@ export const difficultyKey = (g) => {
   return typeof key === 'string' && rules.wave.difficulties?.[key] ? key : 'normal'
 }
 export const difficultyStats = (g) =>
-  rules.wave.difficulties?.[difficultyKey(g)] ?? { health: 1 }
+  rules.wave.difficulties?.[difficultyKey(g)] ?? { health: 1, attack: 1 }
+export const difficultyAttack = (g) => {
+  const attack = difficultyStats(g).attack
+  return Number.isFinite(attack) && attack > 0 ? attack : 1
+}
+export const difficultyAvailable = (g) =>
+  !!g && g.mode !== 'camp' && !g.camp && g.phase === 'plan' &&
+  (!g.worldScaling || g.worldScaling.world !== worldNumber(g))
 // Journey frontiers and endless wave cycles are separate worlds; practice
 // modes play in world 1.
 export function worldNumber(g) {
