@@ -1149,7 +1149,7 @@ export function createInput(app, api) {
       return
     }
     const g = app.g, hero = app.hero
-    if (!g || $('journal').open || $('roads').open || help.open || draft.open || $('lobby').open || $('menu').open || $('profile').open || $('defeat').open || $('storyIntro').open) return
+    if (!g || $('journal').open || $('roads').open || help.open || draft.open || $('lobby').open || $('menu').open || $('keybindings').open || $('profile').open || $('defeat').open || $('storyIntro').open) return
     if (g.hero.type === 'ranger') {
       if (hKey && !e.repeat) {
         e.preventDefault()
@@ -3056,6 +3056,9 @@ export function createInput(app, api) {
       c.bindRelease = false
       c.bindBinding = { role, id }
       toast('Press a new key · Esc cancels')
+    },
+    cancelBindingCapture() {
+      c.bindBinding = null
     },
     resetBindings(role) {
       const defaults = defaultBindings()

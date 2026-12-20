@@ -444,12 +444,12 @@
 }
 
 
-#bindingSettings, #castSettings {
+#castSettings {
   margin: 4px 0 12px;
   padding-top: 8px;
   border-top: 1px solid #74624455;
 }
-#bindingSettings[hidden], #castSettings[hidden] { display: none; }
+#castSettings[hidden] { display: none; }
 .binding-head small {
   flex: 1;
   color: #9fb3aa;
@@ -470,13 +470,64 @@
 }
 .binding-head strong { color: var(--gold); font: bold 12px Georgia, serif; }
 .binding-head button { padding: 3px 7px; font: 600 10px system-ui; color: #d8e8e0; }
+#keybindings {
+  width: min(760px, 94vw);
+  max-width: min(760px, 94vw);
+  max-height: min(90dvh, 760px);
+  padding: 20px 22px;
+}
+#keybindings[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+#keybindings .keybindings-head {
+  flex: none;
+  align-items: flex-start;
+  margin-bottom: 0;
+}
+#keybindings h2 {
+  margin: 0;
+  color: var(--gold);
+  font: bold 24px Georgia, serif;
+}
+#keybindings .binding-head small {
+  display: block;
+  flex: none;
+  margin-top: 3px;
+  text-align: left;
+  font: 500 11px/1.35 system-ui;
+}
+#keybindings .binding-head button {
+  padding: 6px 9px;
+  font: 600 11px system-ui;
+  color: #d8e8e0;
+}
+#keybindings > form {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  margin: 0;
+}
+#keybindings > form button { padding: 7px 14px; }
 #bindingRows {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  align-items: start;
+  align-content: start;
+  gap: 12px 20px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.binding-group {
   display: grid;
   gap: 2px;
-  max-height: min(34dvh, 230px);
-  overflow-y: auto;
-  padding-right: 2px;
+  align-content: start;
+  min-width: 0;
 }
+.binding-group .binding-title { margin-top: 0; }
 #bindingRows summary { cursor: pointer; color: #9fc3b4; padding: 6px; font: 600 12px system-ui; }
 .binding-title {
   display: block;

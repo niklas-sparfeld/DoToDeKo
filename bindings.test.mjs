@@ -1,10 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   BINDING_STORAGE, assignBinding, bindingLabel, cloneBindings, defaultBindings, eventKeyCode,
   matchesBinding, normalizeBindingCode, normalizeBindings, readBindings, writeBindings,
 } from './public/bindings.js'
 import { pickAttackTarget } from './public/targeting.js'
+
+const root = new URL('.', import.meta.url).pathname
 
 test('bindings merge defaults, normalize physical codes and persist locally', () => {
   const memory = new Map()
@@ -60,6 +64,28 @@ test('binding labels use compact human key names', () => {
   assert.equal(bindingLabel('F8'), 'F8')
   assert.equal(bindingLabel('PageUp'), 'PgUp')
   assert.equal(bindingLabel(''), 'Unbound')
+})
+
+test('keybindings open in a separate larger dialog from the menu', () => {
+  const html = readFileSync(join(root, 'public/index.html'), 'utf8')
+  const menuStart = html.indexOf('<dialog id="menu"')
+  const menu = html.slice(menuStart, html.indexOf('</dialog>', menuStart))
+  assert.match(menu, /id="openKeybindings"/)
+  assert.doesNotMatch(menu, /id="bindingRows"/)
+  const dialogStart = html.indexOf('<dialog id="keybindings"')
+  assert.ok(dialogStart > 0)
+  const dialog = html.slice(dialogStart, html.indexOf('</dialog>', dialogStart))
+  assert.match(dialog, /id="keybindingsTitle"/)
+  assert.match(dialog, /id="bindingRows"/)
+  assert.match(dialog, /id="resetBindings"/)
+  const css = readFileSync(join(root, 'public/styles/overlays.css'), 'utf8')
+  assert.match(css, /#keybindings\s*\{[^}]*width:\s*min\(760px, 94vw\)/s)
+  assert.match(css, /#bindingRows\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit/s)
+  const client = readFileSync(join(root, 'public/client.js'), 'utf8')
+  assert.match(client, /\$\('openKeybindings'\)\.onclick/)
+  assert.match(client, /\$\('keybindings'\)\.open\) renderBindings/)
+  const input = readFileSync(join(root, 'public/input.js'), 'utf8')
+  assert.match(input, /\$\('keybindings'\)\.open/)
 })
 
 test('attack-move cursor priority prefers nearby cursor targets with hero fallback', () => {

@@ -416,6 +416,7 @@
       <button id="replayIntro">Opening story<small>Watch the illustrated prologue again.</small></button>
       <button id="replayEnding" hidden>Act I epilogue<small>Watch the return to Timberwatch again.</small></button>
       <button id="replayGuide">Guided tips<small>Reset the first-five-lands hints and highlights.</small></button>
+      <button id="openKeybindings" hidden>Keybindings<small>Rebind builder, hero, camera and interface shortcuts.</small></button>
       <button id="cursorSensitivity" hidden>Cursor sensitivity<small>Adjust the confined cursor speed.</small></button>
       <button id="releaseKeyButton" hidden>Cursor release key<small>Choose the key that releases a confined cursor.</small></button>
       <button id="cursorPriority" hidden>Attack-move priority<small>Prefer targets near the clicked point instead of nearest to your hero.</small></button>
@@ -429,10 +430,17 @@
       <div class="binding-head"><strong>Skill cast modes</strong><small>Normal aims, Quick casts on press, Quick + indicator previews while held.</small></div>
       <div id="castModeRows"></div>
     </section>
-    <section id="bindingSettings" aria-label="Key bindings" hidden>
-      <div class="binding-head"><strong>Key bindings</strong><button id="resetBindings" type="button" class="plain">Reset shown groups</button></div>
-      <div id="bindingRows"></div>
-    </section>
+    <form method="dialog"><button>Close</button></form>
+  </dialog>
+  <dialog id="keybindings" aria-labelledby="keybindingsTitle">
+    <div class="binding-head keybindings-head">
+      <div>
+        <h2 id="keybindingsTitle">Keybindings</h2>
+        <small>Click a binding, then press a key. Esc cancels.</small>
+      </div>
+      <button id="resetBindings" type="button" class="plain">Reset shown groups</button>
+    </div>
+    <div id="bindingRows"></div>
     <form method="dialog"><button>Close</button></form>
   </dialog>
   <dialog id="defeat" aria-labelledby="defeatTitle" aria-describedby="defeatReason">

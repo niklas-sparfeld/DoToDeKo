@@ -182,7 +182,7 @@ function clearRunState() {
   $('journalButton').hidden = true
   intro?.close()
   coach?.reset()
-  for (const id of ['deploy', 'journal', 'menu', 'roads']) {
+  for (const id of ['deploy', 'journal', 'keybindings', 'menu', 'roads']) {
     const dialog = $(id)
     if (dialog.open) dialog.close()
   }
@@ -221,15 +221,18 @@ function renderBindings() {
   const role = bindingRole()
   for (const group of cursor.bindingGroups()) {
     if (group.role !== role && group.role !== 'common') continue
+    const section = document.createElement('section')
+    section.className = 'binding-group'
+    section.dataset.role = group.role
+    const title = document.createElement('strong')
+    title.className = 'binding-title'
+    title.textContent = group.title
+    section.append(title)
     const optional = document.createElement('details')
     optional.open = !!showOptional
     const summary = document.createElement('summary')
     summary.textContent = 'Optional hero commands'
     optional.append(summary)
-    const title = document.createElement('strong')
-    title.className = 'binding-title'
-    title.textContent = group.title
-    host.append(title)
     for (const item of group.items) {
       const row = document.createElement('button')
       row.type = 'button'
@@ -244,9 +247,10 @@ function renderBindings() {
         cursor.beginBindingCapture(group.role, item.id)
       }
       if (item.optional) optional.append(row)
-      else host.append(row)
+      else section.append(row)
     }
-    if (optional.childElementCount > 1) host.append(optional)
+    if (optional.childElementCount > 1) section.append(optional)
+    host.append(section)
   }
 }
 function renderCastModes() {
@@ -272,7 +276,8 @@ function renderCastModes() {
 app.onBindingsChanged = () => {
   hud?.refreshKeyLabels?.()
   coach?.update(true)
-  if ($('menu').open) { renderBindings(); renderCastModes() }
+  if ($('menu').open) renderCastModes()
+  if ($('keybindings').open) renderBindings()
 }
 function openMenu() {
   if (!app.g) return
@@ -282,12 +287,12 @@ function openMenu() {
   } catch {}
   const overhead = app.g.hero.type !== 'ranger'
   const sensitivity = $('cursorSensitivity'), releaseKey = $('releaseKeyButton')
-  const priority = $('cursorPriority'), bindingSettings = $('bindingSettings')
+  const priority = $('cursorPriority')
   const castSettings = $('castSettings')
   sensitivity.hidden = !overhead
   releaseKey.hidden = !overhead
   priority.hidden = !overhead || !app.hero
-  bindingSettings.hidden = !overhead
+  $('openKeybindings').hidden = !overhead
   castSettings.hidden = !overhead || !app.hero
   if (overhead && cursor) {
     sensitivity.childNodes[0].textContent = 'Cursor sensitivity · ' + cursor.sensitivityLabel()
@@ -295,11 +300,20 @@ function openMenu() {
     priority.childNodes[0].textContent = 'Attack-move priority · ' +
       (cursor.attackMovePriority() ? 'Cursor nearby' : 'Nearest to hero')
     renderCastModes()
-    renderBindings()
   }
   if (!$('menu').open) $('menu').showModal()
 }
+function openKeybindings() {
+  if (!app.g || app.g.hero.type === 'ranger' || !cursor) return
+  app.keys.clear()
+  $('menu').close()
+  renderBindings()
+  const dialog = $('keybindings')
+  if (!dialog.open) dialog.showModal()
+}
 $('menuButton').onclick = openMenu
+$('openKeybindings').onclick = openKeybindings
+$('keybindings').addEventListener('close', () => cursor?.cancelBindingCapture?.())
 $('cursorSensitivity').onclick = () => {
   cursor?.cycleSensitivity()
   $('cursorSensitivity').childNodes[0].textContent = 'Cursor sensitivity · ' + cursor.sensitivityLabel()
@@ -585,7 +599,7 @@ function render(now) {
 function updateMapHover() {
   const g = app.g, pointer = app.pointer
   if (!g || !pointer || (cursor && !cursor.overWorld()) || g.hero.type === 'ranger' || help.open || $('deploy').open || $('journal').open ||
-      $('menu').open || $('lobby').open || $('profile').open || $('defeat').open || $('storyIntro').open ||
+      $('menu').open || $('keybindings').open || $('lobby').open || $('profile').open || $('defeat').open || $('storyIntro').open ||
       view.overviewMix() < 1) {
     mapHover.hidden = true
     return
