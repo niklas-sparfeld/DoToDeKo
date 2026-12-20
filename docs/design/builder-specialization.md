@@ -1,0 +1,61 @@
+# Foreman and Engineer implementation handoff
+
+Proposed gameplay changes. The current Worker and Blueprint controls remain the starting point. Foreman and Engineer are working names for those two choices. Keep the existing Builder seat, type IDs, defaults, deployment rules and saved choices. No new class or required teammate.
+
+**Ship three Worker orders in sequence.** The Engineer can already paint, copy, rotate, paste and start multiple nearby sites. The Foreman should be able to direct those same towers, finish one urgent site early and move a valuable tower to the next fight. Both keep every ordinary plan, upgrade, repair, cost, slot rule and sale rule. Neither receives a passive bonus. A solo player can finish the same lands with either choice.
+
+## 0. Protect existing behavior
+
+- Read [development](../development.md), [contributing](../contributing.md) and the current code before editing. The older [controls](role-controls.md) and [Blueprint](blueprint-builder.md) notes include historical proposals. In particular, both deployed builders currently approach sites within personal build range.
+- **Ctrl+Z cancels only the Engineer's own unstarted ghosts from the last placement.** Keep the keyboard and toolbar on the same path. In public/input.js, undoBlueprint sends a blueprint cancel by request ID. In public/actions.js, cancel filters blueprintJobs and returns the cells actually removed. Redo submits only that receipt for fresh validation. Never route undo to sell, remove a started site, refund gold or infer cancellation from a tile alone. Keep explicit sale separate.
+- Extend blueprint.test.mjs with a real mixed batch. Finish one tower, start a second and leave a third waiting. Cancel in combat after the second starts, even if the client last saw a ghost. Assert unchanged gold, tower IDs, construction progress and occupied slots, release only the third reservation, and redo only that cell. Repeat with all started, stale requests, replacement jobs and another player's ghosts.
+- Introduce the following orders in separate reviewable changes. Use existing builder modes and unlocks. Expose contextual actions as their targets become relevant, without adding mandatory opening lessons. Preserve Rifleman, hero, bot and Engineer inputs. Update README controls and deployment descriptions as each order ships.
+
+## 1. Focus fire
+
+**Player action.** Select manageable towers and right-click a visible enemy. A tower selection issues a focus order even if the Worker is far away. Worker selected still attacks or moves as today. Respect mixed groups, Tab and Ctrl subgroup scope. Provide a Focus targeting button for touch and a Clear focus action. Show the marked enemy and the count of selected towers assigned to it. Do not pan the camera or interrupt Worker orders.
+
+**Implementation.** Start in public/input.js, groups.js, selection.js and hud.js. Add a Worker-only server action in actions.js. Validate the entire selection against current tower identity, land and eligibility before applying anything. Existing manage tuples contain tile, type and level. Include stable tower IDs for these new commands so a same-type replacement cannot inherit a delayed order. Validate live enemy identity and visibility on the server. Allow completed, active teammate towers. Last valid order per tower wins. Preserve owner and kill credit.
+
+In public/sim.js fireTowers, try the marked unit first through the same eligibility, range and attackRay checks as ordinary fire. On failure immediately use ordinary targeting for that shot. Keep the mark through temporary obstruction or range loss. Clear on death, removal, wave end or land change. Never alter cooldowns or bypass wards, locked targets or hero-only finishes. Store only serializable IDs and expire stale marks even on idle towers.
+
+**Proof.** Two groups can focus different enemies. A third fires normally. Move one target behind cover and back, then kill it. Verify fallback, reacquisition, correct shot endpoints and automatic clearing. Check an Engineer-owned tower from a second tab and reject forged Engineer orders.
+
+## 2. Rush construction
+
+**Player action.** Make Rush available on a single funded, unfinished allied tower and as a Worker command targeting such a site. Let players arm Rush when placing one Worker tower so they can use it even with a short build timer. Show the approaching Worker, then a hammer icon and remaining time. No automatic rushing of a queue.
+
+**First tuning trial.** In public/state.js buildTime currently starts from 40 ticks before bonuses. While the Worker actively works in normal build range, subtract one extra tick per simulation tick, clamped at zero. A fresh 40-tick site takes 20 ticks with uninterrupted help. Keep all existing modifiers. No extra cost, instant completion, extra site or stacking helpers.
+
+**Implementation.** Reuse Worker approach and order handling in actions.js and sim.js. Bind the rush to the actual tower ID on placement. An unfunded ghost stays subject to normal queue and spending rules. While working, suspend movement, attacks, follow, repairs and later orders. Shift appends work. A replacement order or Stop interrupts immediately. Losing range, death, role change, sale or destruction ends assistance. The site keeps earned progress and continues normally if still present. Resume queued work on completion. Give a clear reason if a second helper tries to join.
+
+**Proof.** Compare assisted and ordinary sites tick by tick, including late arrival, interruption, a buffed odd duration, simultaneous helpers, pause and reload. Rushing an Engineer's started site must survive that Engineer pressing Undo. Verify that manually starting one urgent tower beats a robot while parallel robots still win a row of sites.
+
+## 3. Relocate a tower
+
+**Player action.** Select one completed, active player-built tower, choose Relocate and preview a legal destination. Show both endpoints, the changed route, lost or gained terrain bonuses and the combat limit before confirmation. Allow teammate towers under existing shared management rules. Make the move visible to both players. Exclude fixed devices, previous garrisons, objectives, unfinished sites and towers already moving.
+
+**First tuning trial.** Allow repeated moves during planning and one committed move per team per combat wave. Count moves finishing in combat even when ordered in planning. Only allow one pending team move at a time for the first pass. Track the allowance in shared wave state so swapping roles, reconnecting or replacing a tower cannot reset it. Clear it at the next wave boundary. Display availability in the command card.
+
+**Safe move sequence**
+
+1. Validate source ID, destination, Worker access and the proposed final layout. Reserve the destination against both kinds of construction without consuming a second slot or blocking movement. Walk into build range of the source.
+2. On pickup, silence the tower and leave its scaffold occupying the original tile. It can still take damage. Walk to within build range of the destination. Require a reachable approach with the scaffold present. Disallow selling, upgrading or rushing that tower during transit. This keeps the original path intact until a single atomic move and gives cancellation a safe outcome.
+3. At arrival recheck the phase, allowance, source identity, occupancy, terrain, reservations and connectivity using the current board with the source replaced by the destination. Check entrances, moving units and their destinations, heroes, objectives, diagonal corners and queued sites just as for construction. Use g.width for tile IDs. Reject a blocked move without changing the route. Reuse public/pathing.js and refreshRaiderRoute to update g.next and affected movement on success.
+4. Commit once. Move the same tower, retain ID, owner, level, spent, current health, maximum health and cooldown, recompute tile bonuses and start a normal buildTime reconstruction. Keep it silent until complete. Do not call sell or placeTower, which change gold and identity. Charge the combat allowance only on commit. Update tower selections and control groups by ID or drop stale entries. Never redirect a command to a replacement on the old tile.
+5. Before commit, Stop, interrupted travel, invalidation, departure or a role change releases the reservation and reactivates the surviving source. Destruction frees its slot and never resurrects it. After commit, ordinary construction rules apply. Clear pending moves before archiving a land. Persist the move and allowance across server restart, with absent fields meaning idle and unused on older saves.
+
+**Proof.** Move an upgraded, damaged tower from a spent bend to the keep during combat. Compare gold, sale value, slot usage, HP, attack timer, terrain bonus and attribution. Test a newly occupied destination, source destruction, two simultaneous requests, a planning order crossing wave start, failed path checks and reconnect mid-carry. Verify a second combat move fails even from another seat. Exercise Journey team slots and Endless personal slots.
+
+## Verification and playtest
+
+- Add focused simulation tests for each order plus input, HUD and server tests. Start with builder-input, groups, selection, blueprint, journey-orders, traversal, attack-ray, journey-checkpoints and server tests. Verify old saves, paused ticks, role swaps and deterministic replay. Keep the simulation at 20 Hz and preserve public/game.js exports.
+- Follow the [browser checks](../development.md#browser-checks) on desktop and narrow touch layouts. In two tabs have the Engineer paint a bend, the Foreman rush one site and command the completed towers, then relocate one as the wave passes. Check shared feedback, independent selections, cancel behavior and unchanged Engineer shortcuts.
+- Compare the same seed, unlocks and budget with each solo builder and a mixed pair. Record time to first shot, time to finish a row, leaks and whether moving one upgraded tower repeatedly decides a wave. Check for an incentive to plan as Engineer and always switch to Worker at wave start. Tune the trial numbers using these observations. Existing bots cannot demonstrate the value of orders they never issue.
+- Follow [balance simulation](../balance-simulation.md). Run node catalog.mjs, node balance/cli.mjs, node balance/cli.mjs --suite quick and node --test with the environment prefix and publish workflow in AGENTS.md. Report playtest limitations separately from automated results.
+
+## Later Engineer work
+
+Keep today's in-run clipboard and history. **Defer named, persistent blueprints across runs until the two playstyles work well in actual waves.** When revisited, validate saved patterns against current unlocks, terrain, budgets and available slots on every use. Consider area upgrade orders, an explicit deconstruction planner with visible refund and loss before confirmation, and funding priorities for pending sites. Conditional automation can wait for evidence that manual priorities are insufficient. None of these belong in the first pass.
+
+Revisit the Foreman's rally horn only after testing the three orders together. Avoid adding another damage bonus while measuring focus fire.
