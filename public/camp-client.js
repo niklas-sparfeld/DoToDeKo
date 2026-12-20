@@ -191,12 +191,15 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     if (modalOpen()) return
     if (e.code === 'KeyH') return
     if (!playing()) return
+    // Ctrl is only the crouch stance here: it never changes another action,
+    // and browser Ctrl shortcuts must not steal movement or gameplay keys.
+    if (e.ctrlKey && e.code !== 'Tab' && e.code !== 'Escape') e.preventDefault()
     if (e.altKey && !e.ctrlKey && e.code === 'KeyF') {
       e.preventDefault()
       if (!e.repeat) togglePing()
       return
     }
-    if (!e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat && (e.code === 'KeyQ' || e.code === 'KeyE')) {
+    if (!e.altKey && !e.metaKey && !e.repeat && (e.code === 'KeyQ' || e.code === 'KeyE')) {
       e.preventDefault()
       castSkill(e.code === 'KeyQ' ? 0 : 1)
       return
@@ -232,7 +235,11 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     setPingArmed(false)
   }
   canvas.onpointerdown = e => {
-    if (!playing() || e.button !== 0) return
+    // Ctrl+click must stay an ordinary fire input, even where the OS reports it
+    // as a secondary-button click (macOS).
+    const ctrlClick = e.ctrlKey && e.button === 2
+    if (!playing() || (e.button !== 0 && !ctrlClick)) return
+    if (ctrlClick) e.preventDefault()
     if (pingArmed) {
       e.preventDefault()
       placePing()

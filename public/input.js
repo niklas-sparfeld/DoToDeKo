@@ -1141,7 +1141,7 @@ export function createInput(app, api) {
         (e.key === ' ' || e.key === 'Enter' || e.key === 'Tab' || e.key.startsWith('Arrow'))) return
     const bcode = eventKeyCode(e)
     if (e.key === 'Shift') app.keys.add('shift')
-    const hKey = (e.key.toLowerCase() === 'h' || e.code === 'KeyH') && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey
+    const hKey = (e.key.toLowerCase() === 'h' || e.code === 'KeyH') && !e.repeat && !e.altKey && !e.metaKey
     if (hKey && draft.open) {
       e.preventDefault()
       e.stopImmediatePropagation()

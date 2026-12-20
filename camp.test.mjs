@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { fresh, depart, step, snapshotState, restoreState } from './public/game.js'
 import {
   capture, ticketStart, bleedTicks, deathTicket, respawnTicks, flags, flagOwner, contested, controlledFlags, surface,
@@ -553,6 +554,18 @@ test('Rifleman deaths record their pose and old camp saves gain the fields', () 
   const restored = fresh()
   assert.equal(restoreState(restored, { game: raw, checkpoint: null }), true)
   assert.deepEqual(restored.camp.deaths, raw.camp.deaths)
+})
+
+test('Rifleman Ctrl is crouch-only and does not act as a command modifier', () => {
+  const client = readFileSync(new URL('./public/camp-client.js', import.meta.url), 'utf8')
+  const keydown = client.slice(client.indexOf("document.addEventListener('keydown'"), client.indexOf("document.addEventListener('keyup'"))
+  assert.match(client, /keys\.has\('KeyC'\) \|\| keys\.has\('ControlLeft'\) \|\| keys\.has\('ControlRight'\)/)
+  assert.match(keydown, /if \(e\.ctrlKey && e\.code !== 'Tab' && e\.code !== 'Escape'\) e\.preventDefault\(\)/)
+  assert.doesNotMatch(keydown, /!e\.ctrlKey && !e\.altKey && !e\.metaKey && !e\.repeat && \(e\.code === 'KeyQ'/)
+  assert.match(keydown, /!e\.altKey && !e\.metaKey && !e\.repeat && \(e\.code === 'KeyQ' \|\| e\.code === 'KeyE'\)/)
+  assert.match(client, /const ctrlClick = e\.ctrlKey && e\.button === 2/)
+  const input = readFileSync(new URL('./public/input.js', import.meta.url), 'utf8')
+  assert.match(input, /const hKey = \(e\.key\.toLowerCase\(\) === 'h' \|\| e\.code === 'KeyH'\) && !e\.repeat && !e\.altKey && !e\.metaKey/)
 })
 
 test('releasing crouch under a low branch waits for standing clearance', () => {
