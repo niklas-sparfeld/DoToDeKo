@@ -147,6 +147,7 @@ button.plain {
 }
 .create-run select { cursor: pointer; }
 .create-run .check-field {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   align-self: end;
@@ -161,6 +162,9 @@ button.plain {
   cursor: pointer;
 }
 .create-run .check-field[hidden] { display: none; }
+.create-run .check-field small { display: block; margin-top: 3px; color: #c9dcd4; font-weight: 500; }
+.create-run .check-field:has(:disabled) { cursor: default; border-color: #475757; color: #aec4c1; }
+.create-run .check-field:has(:checked) { border-color: #7fe9ff; background: #153139; }
 .create-run .check-field input { width: 17px; height: 17px; flex: none; padding: 0; accent-color: #7fe9ff; }
 .run-hint { display: block; margin: 7px 0 10px; color: #c9dcd4; font: 12px system-ui; }
 .create-run button { padding: 8px 14px !important; font-size: 14px !important; }

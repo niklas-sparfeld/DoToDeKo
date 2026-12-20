@@ -8,7 +8,7 @@ import { characterDamage, impact, near, absorb, slowFactor } from './combat.js'
 import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt } from './world.js'
 import { fightLane } from './lane.js'
 import { walkRoute, closestGround, clearPath, stepLength, refreshRaiderRoute, towerAt } from './pathing.js'
-import { blueprintOrder, preview, placeTower, castSkill, castOutOfRange, attackError, waitingError, dropItemAt, clearBlueprintJobs } from './actions.js'
+import { blueprintOrder, ghostBlocked, inBuildRange, preview, placeTower, castSkill, castOutOfRange, attackError, waitingError, dropItemAt, clearBlueprintJobs } from './actions.js'
 import { halt, clearOrders, revive, distance, clearBuffs, clearStatus } from './units.js'
 import { reap } from './rewards.js'
 import { stepCamp, stepRifles } from './camp.js'
@@ -24,7 +24,28 @@ import { pushNotice } from './notices.js'
 import { pickAttackTarget } from './targeting.js'
 import { isBlueprintType, isBuilderType } from './builders.js'
 
-// Walk to reachable ground in range, even if the site itself is across a wall.
+// Both builders approach the nearest reachable tile within construction range.
+function buildGoal(g, h, i, previous, stepAside = false) {
+  const paths = walkRoute(g)
+  const valid = j => (!stepAside || j !== i) && paths[j] >= 0 &&
+    distance(i, j, g.width) <= rules.wave.buildRange
+  if (previous != null && valid(previous)) return previous
+  let best = null, nearest = Infinity
+  for (let j = 0; j < paths.length; j++) {
+    if (!valid(j)) continue
+    const d = Math.hypot(h.a - x(j, g.width), h.b - y(j, g.width))
+    if (d < nearest) {
+      nearest = d
+      best = j
+    }
+  }
+  return best
+}
+
+function onBuildSite(g, h, i) {
+  return i === h.i || i === h.to || overlapsSite(h, i, g.width)
+}
+
 function runOrder(g, h) {
   const order = h.orders[0]
   const { i, kind, type } = order
@@ -79,18 +100,8 @@ function runOrder(g, h) {
   } else if (kind === 'patrol') {
     h.patrol = { from: [h.a, h.b], to: [order.a, order.b], heading: 'to' }
     h.destination = [order.a, order.b]
-  } else if (order.planned && (i === h.i || i === h.to || overlapsSite(h, i, g.width))) {
-    // The builder cannot wait on their own planned site. Step off it, then build.
-    const paths = walkRoute(g)
-    let best = null, nearest = Infinity
-    for (let j = 0; j < paths.length; j++) {
-      if (j === i || paths[j] < 0 || distance(i, j, g.width) > rules.wave.buildRange) continue
-      const d = Math.hypot(h.a - x(j, g.width), h.b - y(j, g.width))
-      if (d < nearest) {
-        nearest = d
-        best = j
-      }
-    }
+  } else if (order.planned && onBuildSite(g, h, i)) {
+    const best = buildGoal(g, h, i, null, true)
     if (best != null) {
       const goal = [x(best, g.width), y(best, g.width)]
       h.destination = goal
@@ -99,7 +110,7 @@ function runOrder(g, h) {
     }
     halt(h)
     error = 'No route to build site'
-  } else if (near(h, x(i, g.width), y(i, g.width), rules.wave.buildRange, g.width)) {
+  } else if (inBuildRange(g, h, i)) {
     halt(h)
     const next = preview(g, i, type, h, order)
     if (typeof next === 'string') {
@@ -107,19 +118,7 @@ function runOrder(g, h) {
       error = next
     } else placeTower(g, h, i, type, next)
   } else {
-    const paths = walkRoute(g)
-    if (order.goal == null || paths[order.goal] < 0 || distance(i, order.goal, g.width) > rules.wave.buildRange) {
-      let best = Infinity
-      order.goal = null
-      for (let j = 0; j < paths.length; j++) {
-        if (paths[j] < 0 || distance(i, j, g.width) > rules.wave.buildRange) continue
-        const d = Math.hypot(h.a - x(j, g.width), h.b - y(j, g.width))
-        if (d < best) {
-          best = d
-          order.goal = j
-        }
-      }
-    }
+    order.goal = buildGoal(g, h, i, order.goal)
     if (order.goal != null) {
       travel(g, h, [x(order.goal, g.width), y(order.goal, g.width)], heroSpeed(h))
       return
@@ -297,6 +296,7 @@ function walk(g) {
     }
     if (h.destination) travel(g, h, h.destination, heroSpeed(h))
     else if (h.orders?.length) runOrder(g, h)
+    else if (isBlueprintType(h.type)) approachBlueprint(g, h)
   }
 }
 
@@ -411,8 +411,27 @@ function fight(g, h, down = h.respawn > 0) {
   }
 }
 
-// Remote blueprint jobs wait independently of walking orders. Each unpaused
-// 20 Hz tick tries pending jobs in acceptance/batch order then row/column order.
+// Explicit movement takes precedence. Don't store an automatic walk as a
+// destination: removing a ghost must immediately cancel its approach.
+function approachBlueprint(g, h) {
+  const jobs = g.blueprintJobs.filter(job => job.player === h.player).sort(blueprintOrder)
+  // Stay for work we can start now. Bypass blocked sites while others are ready.
+  const job = jobs.find(job => !ghostBlocked(g, job)) ?? jobs[0]
+  if (!job) return halt(h)
+  const aside = onBuildSite(g, h, job.i)
+  if (!aside && inBuildRange(g, h, job.i)) return halt(h)
+  const goal = buildGoal(g, h, job.i, job.goal, aside)
+  if (goal == null) {
+    g.blueprintJobs.splice(g.blueprintJobs.indexOf(job), 1)
+    h.reason = 'No route to build site'
+    h.skipped = (h.skipped ?? 0) + 1
+    return halt(h)
+  }
+  job.goal = goal
+  travel(g, h, [x(goal, g.width), y(goal, g.width)], heroSpeed(h))
+}
+
+// Personal robots can start every funded, clear site within their owner's reach.
 export function dispatchBlueprintJobs(g) {
   const jobs = g.blueprintJobs
   if (!Array.isArray(jobs) || !jobs.length) return
@@ -434,6 +453,7 @@ export function dispatchBlueprintJobs(g) {
       }
       continue
     }
+    if (!inBuildRange(g, owner, job.i)) continue
     const next = preview(g, job.i, job.type, owner, job)
     if (typeof next === 'string') {
       if (waitingError(next)) continue

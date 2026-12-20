@@ -47,6 +47,8 @@ function discoveryTarget(ctx) {
   return ctx.journalOpen ? '#journal #copyPlan' : '#ruin'
 }
 
+const towerBar = c => c.hero?.type === -2 ? '#blueprintQuickbar' : '#towers'
+
 export const coachSteps = [
   {
     id: 'ravine-deploy',
@@ -54,7 +56,7 @@ export const coachSteps = [
     applies: c => c.journey && c.frontier === 1 && !isBuilder(c.hero),
     complete: c => c.journey && c.frontier === 1 && isBuilder(c.hero),
     target: c => c.deployOpen ? '.deploy-group.crew .deploy-card' : '#role',
-    tip: 'Open the deployment screen and choose Builder to place towers.',
+    tip: 'Open the deployment screen and choose Builder or Blueprint to place towers.',
   },
   {
     id: 'ravine-discovery',
@@ -71,8 +73,10 @@ export const coachSteps = [
     applies: c => c.journey && c.frontier === 1 && c.discovered >= 1 &&
       c.localTowers.length === 0 && c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 1 && c.discovered >= 1 && c.localTowers.length > 0,
-    target: c => c.hero?.type === -2 ? '#blueprintBuildings' : '#towers',
-    tip: c => 'Choose a Watchtower (' + (c.keys?.tower ?? 'Q') + ') and place it on grass beside a bend to cover more of the road.',
+    target: towerBar,
+    tip: c => c.hero?.type === -2
+      ? 'Pick the Watchtower from the quickbar (1) and place it on grass beside a bend.'
+      : 'Choose a Watchtower (' + (c.keys?.tower ?? 'Q') + ') and place it on grass beside a bend to cover more of the road.',
   },
   {
     id: 'ravine-wave',
@@ -98,7 +102,7 @@ export const coachSteps = [
     applies: c => c.journey && c.frontier === 2 && c.discovered >= 2 &&
       c.localTowers.length === 0 && c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 2 && c.discovered >= 2 && c.localTowers.length > 0,
-    target: c => c.hero?.type === -2 ? '#blueprintBuildings' : '#towers',
+    target: towerBar,
     tip: 'Choose a tower and place it here. Each land has its own gold, and your old towers stay behind.',
   },
   {
@@ -109,7 +113,7 @@ export const coachSteps = [
     complete: c => c.journey && c.frontier === 2 && c.discovered >= 2 && c.localLevel >= 1,
     target: c => c.selectedLocal ? '#upgrade' : null,
     tip: c => c.selectedLocal
-      ? 'Upgrade with Q. Level II costs gold and uses the same tower slot.'
+      ? 'Choose Upgrade. Level II costs gold and uses the same tower slot.'
       : 'Select a tower in this land to upgrade it to level II.',
   },
   {
@@ -127,10 +131,10 @@ export const coachSteps = [
     applies: c => c.journey && c.frontier === 3 && c.discovered >= 3 &&
       c.localLevel < 2 && c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 3 && c.discovered >= 3 && c.localLevel >= 2,
-    target: c => c.selectedLocal ? '#upgrade' : c.localTowers.length === 0 ? '#towers' : null,
+    target: c => c.selectedLocal ? '#upgrade' : c.localTowers.length === 0 ? towerBar(c) : null,
     tip: c => !c.localTowers.length
       ? 'Place a tower near a bend. You can now upgrade it to level III.'
-      : c.selectedLocal ? 'Use Upgrade (Q) to reach level III.' : 'Select a tower here to upgrade it to level III.',
+      : c.selectedLocal ? 'Use Upgrade to reach level III.' : 'Select a tower here to upgrade it to level III.',
   },
   {
     id: 'road-meet',
@@ -159,8 +163,8 @@ export const coachSteps = [
       Array.isArray(c.hero?.cool) && c.hero.cool.some(n => n > 0),
     target: '#tools',
     ttl: 15000,
-    tip: c => 'Right-click to move or attack. Press ' + (c.keys?.attackMove ?? 'A') + ' or ' +
-      (c.keys?.attackMoveAlt ?? 'X') + ' then click to attack-move. Press ' + (c.keys?.stop ?? 'S') +
+    tip: c => 'Right-click to move or attack. Press ' + (c.keys?.attackMove ?? 'A') +
+      ' then click to attack-move. Press ' + (c.keys?.stop ?? 'S') +
       ' to stop. Learn a skill with Ctrl+' + (c.keys?.cast0 ?? 'Q') + ', then press ' +
       (c.keys?.cast0 ?? 'Q') + ' and choose a target.',
   },
@@ -349,7 +353,6 @@ export function createCoach(app, { toast = () => {} } = {}) {
     const keys = {
       tower: app.bindingLabel?.('builder', 'tower0') ?? 'Q',
       attackMove: app.bindingLabel?.('hero', 'attackMove') ?? 'A',
-      attackMoveAlt: app.bindingLabel?.('hero', 'attackMoveAlt') ?? 'X',
       stop: app.bindingLabel?.('hero', 'stop') ?? 'S',
       cast0: app.bindingLabel?.('hero', 'cast0') ?? 'Q',
     }
@@ -372,6 +375,7 @@ export function createCoach(app, { toast = () => {} } = {}) {
     // real control so the cue scrolls with it and never covers the text.
     if (document.querySelector('dialog[open]') || app.guiding ||
         (view.target === '#towers' && app.tool === 'build') ||
+        (view.target === '#blueprintQuickbar' && app.blueprint?.hand) ||
         (view.target && !target?.getClientRects().length)) {
       const actionable = owner && !target.disabled && (owner.id !== 'journal' || target.textContent !== 'Close')
       hide(actionable ? target : null)

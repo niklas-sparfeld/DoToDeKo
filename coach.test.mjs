@@ -142,9 +142,9 @@ test('the Sunken Road makes switching to a Warden explicit and teaches hero cont
   assert.match(next.view.tip, /Right-click to move or attack/i)
   assert.match(next.view.tip, /Ctrl\+Q/i)
   const rebound = current(g, {
-    keys: { attackMove: 'N', attackMoveAlt: 'M', stop: 'X', cast0: 'F' },
+    keys: { attackMove: 'N', stop: 'X', cast0: 'F' },
   })
-  assert.match(rebound.view.tip, /Press N or M then click/)
+  assert.match(rebound.view.tip, /Press N then click/)
   assert.match(rebound.view.tip, /Press X to stop/)
   assert.match(rebound.view.tip, /Ctrl\+F/)
   g.party[0].cool[0] = 5

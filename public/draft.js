@@ -423,7 +423,7 @@ export function createDraft(app, { send, onDeploy }) {
         const isBlueprint = type === BLUEPRINT
         const crewStats = isRanger ? ranger : isBlueprint
           ? { ...rules.loadouts.builder, name: 'Blueprint', color: builderColor(BLUEPRINT),
-              description: 'Paint towers directly onto the map. No walking to construction sites.' }
+              description: 'Paint plans for your builder’s personal robots.' }
           : rules.loadouts.builder
         const mine = h.active && type === h.type
         const downSelf = mine && down
@@ -455,23 +455,16 @@ export function createDraft(app, { send, onDeploy }) {
           mark = actionMark('lock', 'word lock', crewStats.name + ' is full', 'Full')
           hint = crewStats.name + ' is full'
         }
-        const controls = isRanger
+        const detail = isRanger
           ? matchMedia('(pointer: coarse)').matches
-            ? 'Move with the pad, drag to aim, hold Fire for your AK-47 and tap the ammo panel to reload. Use the skill buttons for Trip Mine and Watch Grenade.'
-            : 'WASD move · C or Ctrl crouch · Shift slow · Space jump · Hold Click fire · R reload · Q mine · E grenade · H redeploy'
+            ? 'Use the pad to move, drag to aim, hold Fire and tap ammo to reload.'
+            : 'WASD move · Click fire · R reload · Space jump · C crouch · Shift walk · Q mine · E grenade'
           : isBlueprint
-            ? matchMedia('(pointer: coarse)').matches
-              ? 'Tap Buildings or the quickbar to choose a tower, then tap the map. Walk moves your builder.'
-              : 'E buildings · 1–9 quickbar · Q pick/clear · R/Shift+R rotate · H/V flip · Ctrl+C/V copy/paste · LMB paint · RMB remove ghost · W walk'
-            : crewStats.description || (g.discovered === 0 ? 'Investigate the outpost to recover plans' : 'Build, upgrade and repair')
-        const detail = isBlueprint
-          ? 'Paint towers onto the map directly. No robot or travel time. Practice runs only.'
-          : type === WORKER && choices.length === 1
-            ? 'Build, upgrade and repair towers.'
-            : controls
+            ? 'Factorio style · Drag to paint or stamp a layout. Your builder walks over and robots build nearby.'
+            : choices.length === 1 ? 'Build, upgrade and repair towers.' : crewStats.description
         cards.append(card({
           kind: 'crew', name: crewStats.name, detail, color: crewStats.color, action, state,
-          statList: isRanger || choices.length === 1 ? [] : combatStats(crewStats), headRight: mark, owners, hint,
+          headRight: mark, owners, hint,
         }))
       }
     }

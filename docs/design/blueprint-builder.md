@@ -2,7 +2,7 @@
 
 Design handoff and opt-in practice implementation · 19 December 2026 · inspected at `7a2b934`
 
-> Implemented as an opt-in **Blueprint Builder (practice)** choice in Endless runs. See [local verification notes](blueprint-builder-verification.md) for defaults, automated coverage and deferred later tools.
+> **Current behavior** · Choose Blueprint in Journey or opt in when creating an Endless run. The builder walks toward painted plans and personal robots start nearby sites in parallel within the standard construction range. The original proposal and [practice verification notes](blueprint-builder-verification.md) below predate this change. See the [current controls](../../README.md#blueprint-builder).
 
 Offer **Worker** and **Blueprint** as two choices inside the existing Builder
 seat. Show the difference in the choice itself. Worker commands a character.

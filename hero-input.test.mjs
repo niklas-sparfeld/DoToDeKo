@@ -5,7 +5,7 @@ import { CAST_MODE_STORAGE } from './public/castmodes.js'
 import { controls } from './tests/input.mjs'
 
 test('hero shortcuts ignore builder rebinds and Ctrl+C cycles both basic stat pages', t => {
-  const settings = { [BINDING_STORAGE]: { builder: { worker: 'KeyA', idleWorker: 'KeyV' } } }
+  const settings = { [BINDING_STORAGE]: { builder: { worker: 'KeyA', idleWorker: 'KeyV' }, hero: { attackOnly: 'KeyV' } } }
   const { app, press } = controls(t, { hero: true, settings })
   press('a')
   assert.equal(app.tool, 'attackMove')
@@ -15,6 +15,17 @@ test('hero shortcuts ignore builder rebinds and Ctrl+C cycles both basic stat pa
   assert.equal(app.basicStatsPage, 1)
   press('c', true)
   assert.equal(app.basicStatsPage, 0)
+})
+
+test('hero defaults leave specialist commands unbound and reset only the visible groups', t => {
+  const settings = { [BINDING_STORAGE]: { builder: { tower0: 'KeyN' }, common: { ping: 'KeyB' } } }
+  const { app, calls, press, input } = controls(t, { hero: true, settings })
+  for (const key of 'xtvj') press(key)
+  assert.equal(app.tool, 'move')
+  assert.deepEqual(calls, [])
+  input.resetBindings('hero')
+  assert.equal(input.bindingLabel('builder', 'tower0'), 'N')
+  assert.equal(input.bindingLabel('common', 'ping'), 'G')
 })
 
 test('Stop cancels active steering and pending updates until another right press', t => {

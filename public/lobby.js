@@ -20,7 +20,7 @@ const worldLabels = {
   'blind-end': 'The Blind End',
 }
 const modeHints = {
-  journey: 'Recover plans, meet the Wardens and fight for Timberwatch.',
+  journey: 'Choose Builder or Blueprint (Factorio style) in deployment. Recover plans and meet the Wardens.',
   endless: 'Choose a world and keep playing through escalating waves.',
   camp: 'Riflemen · 5 vs 5 · Fight over three flags.',
 }
@@ -69,7 +69,7 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
   let difficulties = { normal: { health: 1 } }
   const modeHint = $('newRunHint')
   const nameInput = $('newRunName')
-  const blueprintField = $('newRunBlueprintField')
+  const blueprintHint = $('newRunBlueprintHint')
   const blueprintCheck = $('newRunBlueprint')
   const createForm = $('createRunForm')
   const createButton = $('createRunButton')
@@ -100,15 +100,19 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
     if ([...worldSelect.options].some(option => option.value === selected)) worldSelect.value = selected
   }
   renderWorlds(Object.entries(worldLabels).map(([id, name]) => ({ id, name })))
+  const allowsBlueprint = () => modeSelect.value === 'endless' && worldSelect.value !== 'timberwatch'
   function syncMode() {
     const endless = modeSelect.value === 'endless'
     worldField.hidden = !endless
-    if (blueprintField) blueprintField.hidden = !endless
-    if (blueprintCheck) blueprintCheck.disabled = !endless || !!joining || creating
+    const available = allowsBlueprint()
+    $('newRunBlueprintField').hidden = !endless
+    blueprintCheck.disabled = !available || !!joining || creating
+    if (!available) blueprintCheck.checked = false
+    blueprintHint.textContent = !available ? 'Timberwatch is Rifleman only'
+      : blueprintCheck.checked ? 'Choose Blueprint in deployment' : 'Paint towers and copy layouts'
     worldSelect.disabled = !endless || !!joining || creating
     modeHint.textContent = endless
-      ? (worldHints[worldSelect.value] ?? modeHints.endless) +
-        (blueprintCheck?.checked ? ' Blueprint Builder: paint remote ghost layouts in parallel.' : '')
+      ? worldHints[worldSelect.value] ?? modeHints.endless
       : modeHints[modeSelect.value] ?? ''
   }
   modeSelect.onchange = syncMode
@@ -334,7 +338,7 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
       }
       if (modeSelect.value === 'endless') {
         body.world = worldSelect.value
-        if (blueprintCheck?.checked) body.blueprint = true
+        if (allowsBlueprint() && blueprintCheck.checked) body.blueprint = true
       }
       const response = await api('/runs', {
         method: 'POST',

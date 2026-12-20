@@ -214,11 +214,22 @@ $('journalButton').onclick = () => {
   if ($('openBook').hidden) return
   $('openBook').click()
 }
+function bindingRole() {
+  return app.hero ? 'hero' : isBlueprintType(app.g?.hero?.type) ? 'blueprint' : 'builder'
+}
 function renderBindings() {
   const host = $('bindingRows')
   if (!host || !cursor) return
+  const showOptional = host.querySelector('details')?.open
   host.replaceChildren()
+  const role = bindingRole()
   for (const group of cursor.bindingGroups()) {
+    if (group.role !== role && group.role !== 'common') continue
+    const optional = document.createElement('details')
+    optional.open = !!showOptional
+    const summary = document.createElement('summary')
+    summary.textContent = 'Optional hero commands'
+    optional.append(summary)
     const title = document.createElement('strong')
     title.className = 'binding-title'
     title.textContent = group.title
@@ -236,8 +247,10 @@ function renderBindings() {
         key.textContent = 'Press a key…'
         cursor.beginBindingCapture(group.role, item.id)
       }
-      host.append(row)
+      if (item.optional) optional.append(row)
+      else host.append(row)
     }
+    if (optional.childElementCount > 1) host.append(optional)
   }
 }
 function renderCastModes() {
@@ -277,9 +290,9 @@ function openMenu() {
   const castSettings = $('castSettings')
   sensitivity.hidden = !overhead
   releaseKey.hidden = !overhead
-  priority.hidden = !overhead
+  priority.hidden = !overhead || !app.hero
   bindingSettings.hidden = !overhead
-  castSettings.hidden = !overhead
+  castSettings.hidden = !overhead || !app.hero
   if (overhead && cursor) {
     sensitivity.childNodes[0].textContent = 'Cursor sensitivity · ' + cursor.sensitivityLabel()
     releaseKey.childNodes[0].textContent = 'Cursor release key · ' + cursor.releaseKeyLabel()
@@ -305,7 +318,7 @@ $('cursorPriority').onclick = () => {
     (cursor?.attackMovePriority() ? 'Cursor nearby' : 'Nearest to hero')
 }
 $('resetBindings').onclick = () => {
-  cursor?.resetBindings()
+  cursor?.resetBindings(bindingRole())
   renderBindings()
 }
 $('restart').onclick = () => {

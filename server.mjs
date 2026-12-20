@@ -754,7 +754,7 @@ const route = async (req, res) => {
       const difficulty = body.difficulty ?? 'normal'
       if (!rules.wave.difficulties?.[difficulty]) return reply(400, 'Unknown difficulty')
       const blueprint = body.blueprint === true
-      if (blueprint && mode !== 'endless') return reply(400, 'Blueprint Builder is practice only')
+      if (blueprint && (mode === 'camp' || area === 'camp')) return reply(400, 'Timberwatch requires Rifleman')
       const now = Date.now()
       const run = {
         id: randomUUID(),

@@ -26,12 +26,8 @@ export const BINDING_GROUPS = [
     title: 'Hero commands',
     items: [
       { id: 'attackMove', label: 'Attack-move targeting', key: 'KeyA' },
-      { id: 'attackMoveAlt', label: 'Attack-move targeting (alt)', key: 'KeyX' },
-      { id: 'attackMoveStep', label: 'One-step attack-move', key: 'KeyT' },
-      { id: 'attackOnly', label: 'Attack-only targeting', key: 'KeyV' },
       { id: 'stats', label: 'Show detailed stats (hold)', key: 'KeyC' },
       { id: 'stop', label: 'Stop', key: 'KeyS' },
-      { id: 'suspend', label: 'Suspend orders', key: 'KeyJ' },
       { id: 'center', label: 'Center on hero (hold)', key: 'F1' },
       { id: 'ally1', label: 'View teammate 1 (hold)', key: 'F2' },
       { id: 'ally2', label: 'View teammate 2 (hold)', key: 'F3' },
@@ -46,6 +42,9 @@ export const BINDING_GROUPS = [
       { id: 'item2', label: 'Item slot 3', key: 'Digit3' },
       { id: 'item3', label: 'Item slot 4', key: 'Digit5' },
       { id: 'useItem', label: 'Use selected item', key: 'KeyU' },
+      { id: 'attackMoveStep', label: 'Instant attack-move', key: '', optional: true },
+      { id: 'attackOnly', label: 'Attack enemies only', key: '', optional: true },
+      { id: 'suspend', label: 'Suspend orders (hold)', key: '', optional: true },
     ],
   },
   {

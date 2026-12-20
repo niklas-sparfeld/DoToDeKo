@@ -13,7 +13,7 @@ const finePointer = matchMedia('(pointer: fine)')
 // Game keys captured by the Keyboard Lock API while in optional fullscreen (Chromium).
 // Escape is deliberately left unlocked so users can always leave pointer lock/fullscreen.
 const lockedKeys = [
-  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyC', 'KeyF', 'KeyH', 'KeyQ', 'KeyE', 'KeyR', 'KeyT', 'Space', 'Tab',
+  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyC', 'KeyF', 'KeyH', 'KeyQ', 'KeyE', 'KeyR', 'Space', 'Tab',
   'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
 ]
 
@@ -209,10 +209,6 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
       e.preventDefault()
       reload = true
       return
-    }
-    if (e.code === 'KeyT' && !e.repeat) {
-      const ready = $('startWave')
-      if (!ready.hidden && !ready.disabled) ready.click()
     }
     if (e.code === 'Space' && !e.repeat) jump = true
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()

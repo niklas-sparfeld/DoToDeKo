@@ -1128,8 +1128,7 @@ export function createInput(app, api) {
         if (!e.repeat) useItem()
         return
       }
-      if (matchesBinding(bcode, bindings.hero.attackMove) ||
-          matchesBinding(bcode, bindings.hero.attackMoveAlt)) {
+      if (matchesBinding(bcode, bindings.hero.attackMove)) {
         e.preventDefault()
         if (!e.repeat) setPending('attackMove')
         return
@@ -1569,6 +1568,8 @@ export function createInput(app, api) {
           send('blueprint', null, { action: 'remove', i: tile.i, jobId: own.id })
           return
         }
+        if (!state.hand && !state.walk && g.allies.some(u => u.structure && u.i === tile.i && u.hp < u.max))
+          return executeRepair(g, tile.i)
       }
       stopSteer()
       return
@@ -1781,6 +1782,7 @@ export function createInput(app, api) {
         if (unit) return chooseInspect(unit.id)
         const tower = g.towers.find(t => t.i === i)
         if (tower) return chooseTowers([tower])
+        if (g.allies.some(u => u.structure && u.i === i && u.hp < u.max)) return executeRepair(g, i)
         return
       }
       if (state.hand.kind === 'type') {
@@ -2917,7 +2919,7 @@ export function createInput(app, api) {
         title: group.title,
         items: group.items.map(item => {
           const key = bindings[group.role]?.[item.id] ?? item.key
-          return { id: item.id, label: item.label, key, keyLabel: bindingLabel(key) }
+          return { ...item, key, keyLabel: bindingLabel(key) }
         }),
       }))
     },
@@ -2926,8 +2928,10 @@ export function createInput(app, api) {
       c.bindBinding = { role, id }
       toast('Press a new key · Esc cancels')
     },
-    resetBindings() {
-      bindings = defaultBindings()
+    resetBindings(role) {
+      const defaults = defaultBindings()
+      bindings[role] = defaults[role]
+      bindings.common = defaults.common
       writeBindings(localStorage, bindings)
       setFollowButton()
       app.onBindingsChanged?.()

@@ -1,5 +1,5 @@
 // Two builder variants share the Builder seat. Worker (-1) remains the default
-// for old saves, bots and Journey; Blueprint (-2) is opt-in practice construction.
+// for old saves, bots and Journey; Blueprint (-2) paints layouts.
 export const WORKER = -1
 export const BLUEPRINT = -2
 export const isBuilderType = type => type === WORKER || type === BLUEPRINT

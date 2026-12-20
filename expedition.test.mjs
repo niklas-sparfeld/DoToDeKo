@@ -36,16 +36,16 @@ test('new Journeys unlock Wardens at the Sunken Road discovery and switch to Rif
   assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
   for (let frontier = 1; frontier <= 3; frontier++) {
     assert.equal(g.frontier, frontier)
-    assert.deepEqual(availableCharacters(g), [-1])
+    assert.deepEqual(availableCharacters(g), [-1, -2])
     assert.equal(act(g, { kind: 'discover', slot: frontier, i: ruinTile(g, frontier) }), undefined)
-    assert.deepEqual(availableCharacters(g), [-1])
+    assert.deepEqual(availableCharacters(g), [-1, -2])
     onward(g)
   }
   assert.equal(g.frontier, 4)
-  assert.deepEqual(availableCharacters(g), [-1])
+  assert.deepEqual(availableCharacters(g), [-1, -2])
   assert.equal(act(g, { kind: 'deploy', type: 0 }, 2), 'Meet the Wardens first')
   assert.equal(act(g, { kind: 'discover', slot: 4, i: null }), undefined)
-  assert.deepEqual(availableCharacters(g), [-1, 0, 1, 2])
+  assert.deepEqual(availableCharacters(g), [-1, -2, 0, 1, 2])
 
   onward(g)
   assert.ok(g.camp)
@@ -55,13 +55,13 @@ test('new Journeys unlock Wardens at the Sunken Road discovery and switch to Rif
   g.camp.winner = 0
   assert.equal(act(g, { kind: 'finishCamp' }), undefined)
   assert.equal(g.frontier, 6)
-  assert.deepEqual(availableCharacters(g), [-1, 0, 1, 2])
+  assert.deepEqual(availableCharacters(g), [-1, -2, 0, 1, 2])
 })
 
 test('legacy Journeys keep their full roster and world choices are catalog-driven', () => {
   const legacy = fresh('journey', 1, 1)
   delete legacy.discovered
-  assert.deepEqual(availableCharacters(legacy), [-1, 0, 1, 2])
+  assert.deepEqual(availableCharacters(legacy), [-1, -2, 0, 1, 2])
 
   const original = rules
   const c = structuredClone(original)

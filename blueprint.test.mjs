@@ -10,7 +10,8 @@ import {
   addPatternHistory, createBlueprintLocalState, cyclePatternHistory, interpolateLine, mirrorPattern,
   lineStrokeCells, patternCellsAt, patternFromCells, patternKey, rotatePattern, stampCellsForHand,
 } from './public/blueprint.js'
-import { availableCharacters } from './public/expedition.js'
+import { onward } from './public/state.js'
+import { availableCharacters, ruinTile } from './public/expedition.js'
 import { buildableAt, H, START, x, y } from './public/world.js'
 import { blueprintCopyBox, blueprintPreviewFor } from './public/blueprint-ui.js'
 import { controls } from './tests/input.mjs'
@@ -72,6 +73,56 @@ test('blueprint history keeps the last twenty distinct layouts newest first', ()
   assert.deepEqual(cyclePatternHistory(history, 0, -1).index, 19)
   assert.deepEqual(cyclePatternHistory(history, 19, 1).index, 0)
   assert.deepEqual(createBlueprintLocalState().history, [])
+})
+
+test('Journey Blueprint respects discovery, reserves shared slots and resumes saved work', () => {
+  const g = fresh('journey', 1, 7)
+  const legacy = snapshotState(g)
+  delete legacy.game.blueprint
+  if (legacy.checkpoint) delete legacy.checkpoint.blueprint
+  assert.ok(restoreState(g, legacy))
+  assert.equal(act(g, { kind: 'deploy', type: -2 }), undefined)
+  assert.equal(act(g, { kind: 'deploy', type: -1 }, 2), undefined)
+  const site = Array.from({ length: g.width * H }, (_, i) => i).find(i => buildableAt(g, i))
+  assert.equal(act(g, { kind: 'blueprint', cells: cellsOf([site]) }), 'Copy the building plans first')
+  assert.equal(act(g, { kind: 'discover', slot: 1, i: ruinTile(g, 1) }), undefined)
+  const cells = []
+  for (let i = 0; i < g.width * H && cells.length < 2; i++) {
+    const cell = { i, type: 0 }
+    const result = evaluateBlueprint(g, g.party[0], [...cells, cell])
+    if (!result.error && !result.waiting) cells.push(cell)
+  }
+  assert.equal(cells.length, 2)
+  const gold = g.gold
+  assert.equal(act(g, { kind: 'blueprint', cells, land: 1 }), undefined)
+  assert.equal(act1TeamUsage(g).queued, 2)
+  assert.equal(act(g, { kind: 'build', type: 0, i: cells[0].i, queue: true }, 2), 'Occupied tile')
+  assert.ok(restoreState(g, snapshotState(g)))
+  assert.equal(g.party[0].type, -2)
+  step(g)
+  assert.equal(g.gold, gold, 'painting a remote site spends nothing')
+  for (let t = 0; t < 300 && g.blueprintJobs.length; t++) step(g)
+  assert.equal(g.gold, gold - 2 * rules.towers[0].levels[0].cost)
+  assert.equal(act1TeamUsage(g).used, 2)
+  assert.equal(act1TeamUsage(g).queued, 0)
+  onward(g)
+  assert.equal(act(g, { kind: 'blueprint', land: 1, cells }), 'Land changed')
+  assert.equal(act(g, { kind: 'blueprint', cells: [g.towers[0]] }), 'Earlier lands keep their towers')
+})
+
+test('Journey Blueprint can leave for combat objectives without switching builder styles mid-wave', () => {
+  const g = fresh('journey', 1, 7)
+  act(g, { kind: 'deploy', type: -2 })
+  for (let slot = 1; slot <= 3; slot++) {
+    assert.equal(act(g, { kind: 'discover', slot, i: ruinTile(g, slot) }), undefined)
+    onward(g)
+  }
+  assert.equal(act(g, { kind: 'discover', slot: 4, i: null }), undefined)
+  g.phase = 'play'
+  assert.equal(act(g, { kind: 'deploy', type: -1 }), 'Builder choice is locked during a wave')
+  assert.equal(act(g, { kind: 'deploy', type: 0 }), undefined)
+  assert.ok(g.party[0].respawn > 0)
+  assert.equal(act(g, { kind: 'deploy', type: -2 }), 'Builder choice is locked during a wave')
 })
 
 test('blueprint is an opt-in practice builder variant that cannot switch mid-wave', () => {
@@ -170,8 +221,60 @@ test('stale removal or cancellation never touches a replacement on the same tile
   assert.equal(g.blueprintJobs.length, 0)
 })
 
-test('blueprint dispatch starts all funded clear cells together, waits otherwise and pauses cleanly', () => {
+function standNearRow(g, h = g.party[0]) {
+  h.i = h.to = 3 * g.width + 6
+  h.a = x(h.i, g.width)
+  h.b = y(h.i, g.width)
+}
+
+test('personal robots only start sites within reach of their owner, even beside another builder', () => {
   const g = blueprintGame()
+  assert.equal(act(g, { kind: 'deploy', type: -2 }, 2), undefined)
+  const [owner, other] = g.party
+  standNearRow(g, other)
+  const cells = cellsOf(ROW6)
+  assert.equal(evaluateBlueprint(g, owner, cells).distant, 6)
+  assert.equal(act(g, { kind: 'blueprint', cells }), undefined)
+  const start = [owner.a, owner.b]
+  step(g)
+  assert.notDeepEqual([owner.a, owner.b], start)
+  assert.equal(g.towers.length, 0)
+  assert.equal(g.gold, 1000)
+  for (let t = 0; t < 300 && g.blueprintJobs.length; t++) {
+    const count = g.towers.length
+    step(g)
+    for (const tower of g.towers.slice(count)) {
+      assert.equal(tower.owner, owner.player)
+      assert.ok(Math.hypot(owner.a - x(tower.i, g.width), owner.b - y(tower.i, g.width)) <= rules.wave.buildRange)
+    }
+  }
+  assert.equal(g.towers.length, 6)
+})
+
+test('empty-hand Blueprint repair uses the same nearby structure command on mouse and touch', t => {
+  const { app, calls, click } = controls(t, { blueprint: true })
+  app.g.allies = [{ id: 8, i: START + 10, structure: 'Tower', hp: 20, max: 40 }]
+  click(200, { button: 2 })
+  click(200, { pointerType: 'touch' })
+  assert.deepEqual(calls, Array(2).fill(['repair', null, { id: 8 }]))
+})
+
+test('removing a distant ghost stops its automatic approach', () => {
+  const g = blueprintGame()
+  const h = g.party[0]
+  act(g, { kind: 'blueprint', cells: cellsOf([ROW6[0]]) })
+  step(g)
+  const here = [h.a, h.b]
+  assert.equal(act(g, { kind: 'blueprint', action: 'remove', i: ROW6[0] }), undefined)
+  step(g)
+  assert.deepEqual([h.a, h.b], here)
+  assert.equal(h.moving, false)
+  assert.equal(g.towers.length, 0)
+})
+
+test('nearby robots start funded clear cells together, wait for obstructions and respect pause', () => {
+  const g = blueprintGame()
+  standNearRow(g)
   const cells = cellsOf(ROW6)
   assert.equal(act(g, { kind: 'blueprint', requestId: 'all', epoch: g.epoch, land: g.depth, cells }), undefined)
   step(g)
@@ -181,6 +284,7 @@ test('blueprint dispatch starts all funded clear cells together, waits otherwise
   assert.ok(g.towers.every(tower => tower.building > 0 && tower.owner === 1))
 
   const blocked = blueprintGame()
+  standNearRow(blocked)
   blocked.gold = 0
   assert.equal(act(blocked, { kind: 'blueprint', requestId: 'broke', epoch: blocked.epoch, land: blocked.depth, cells }), undefined)
   step(blocked)
@@ -195,6 +299,7 @@ test('blueprint dispatch starts all funded clear cells together, waits otherwise
   assert.equal(blocked.towers.length, 6)
 
   const occupied = blueprintGame()
+  standNearRow(occupied)
   occupied.units.push({
     id: 999, type: 'raider', i: ROW6[2], to: ROW6[2], a: x(ROW6[2], occupied.width), b: y(ROW6[2], occupied.width),
     hp: 100, max: 100, attack: 1, pause: 1e9, task: 'escort',
@@ -214,12 +319,14 @@ test('blueprint jobs save, restore, clean up with death/redeployment and skip pe
   const g = blueprintGame()
   const cells = cellsOf(ROW6.slice(0, 2))
   assert.equal(act(g, { kind: 'blueprint', requestId: 'save', epoch: g.epoch, land: g.depth, cells }), undefined)
+  step(g)
   const saved = snapshotState(g)
   const restored = fresh({ mode: 'endless', world: 'mosswood-pass', seed: 6, blueprint: true })
   assert.equal(restoreState(restored, saved), true)
   assert.equal(restored.blueprintJobs.length, 2)
   assert.equal(restored.blueprint, true)
-  step(restored)
+  assert.deepEqual(restored.blueprintJobs, g.blueprintJobs)
+  for (let t = 0; t < 300 && restored.blueprintJobs.length; t++) step(restored)
   assert.equal(restored.towers.length, 2)
   assert.equal(restored.gold, g.gold - 2 * rules.towers[0].levels[0].cost)
   const resaved = snapshotState(restored)
@@ -392,6 +499,7 @@ test('Blueprint undo and redo only use ghosts canceled by the server', async t =
   map.onpointerup(pointer(120, { clientY: 20 }))
   click(80, { clientY: 20, button: 2 })
   app.g.gold = 10
+  standNearRow(app.g)
   step(app.g)
   assert.deepEqual(app.g.blueprintJobs.map(job => job.i), [37])
   await app.blueprintActions.undo()

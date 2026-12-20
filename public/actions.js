@@ -43,7 +43,9 @@ function deploy(g, player, type) {
   let h = g.party.find(p => p.player === player)
   const alive = !!h && !h.respawn
   if (alive && h.type === type) return 'Redeploy first'
-  if (g.phase === 'play' && h && h.type !== type &&
+  // Journey objectives can require leaving construction for a combat role.
+  const leavingForCombat = g.mode === 'journey' && !isBuilderType(type)
+  if (g.phase === 'play' && h && h.type !== type && !leavingForCombat &&
       (isBlueprintType(h.type) || isBlueprintType(type)))
     return 'Builder choice is locked during a wave'
   if (isHeroChoice(type) && g.party.some(p => p !== h && p.type === type)) return 'Already taken'
@@ -135,6 +137,10 @@ function constructionLandError(g, i) {
   if (!act1Battlefield(g)) return 'No construction in this land'
   if (sectorOf(g, i) !== g.frontier) return 'Earlier lands keep their towers'
   return null
+}
+
+export function inBuildRange(g, h, i) {
+  return near(h, x(i, g.width), y(i, g.width), rules.wave.buildRange, g.width)
 }
 
 export function preview(g, i, type = 0, builder, ignoreOrder) {
@@ -308,6 +314,7 @@ export function evaluateBlueprint(g, h, rawCells) {
       return blueprintError(result, 'Keep ' + heroStats(p).name + ' connected')
     }
   }
+  result.distant = result.newCells.filter(cell => !inBuildRange(g, h, cell.i)).length
   let budget = g.gold
   for (const cell of [...(g.blueprintJobs ?? []), ...result.newCells].sort(blueprintOrder)) {
     const price = rules.towers[cell.type].levels[0].cost
@@ -490,7 +497,7 @@ export function act(
   }
   if (h.respawn) return 'Deploy first'
   if (kind === 'blueprint') {
-    if (g.blueprint !== true || g.mode !== 'endless') return 'Blueprint builder unavailable'
+    if (g.blueprint !== true || (g.mode !== 'endless' && g.mode !== 'journey')) return 'Blueprint builder unavailable'
     if (!isBlueprintType(h.type)) return 'Blueprint builder required'
     const op = action ?? 'place'
     if (op === 'place') {
@@ -724,7 +731,7 @@ export function act(
   const next = preview(g, i, type, h)
   if (typeof next === 'string') return next
   replaceOrders(h)
-  if (!near(h, x(i, g.width), y(i, g.width), rules.wave.buildRange, g.width))
+  if (!inBuildRange(g, h, i))
     return enqueue(h, { kind, i, type })
   placeTower(g, h, i, type, next)
 }

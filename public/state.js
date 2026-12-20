@@ -361,6 +361,7 @@ function normalizeBlueprintState(g) {
     if (raw.id > g.blueprintSerial) g.blueprintSerial = raw.id
     if (raw.batch > g.blueprintBatchSerial) g.blueprintBatchSerial = raw.batch
     jobs.push({ id: raw.id, batch: raw.batch, player: raw.player, i: raw.i, type: raw.type,
+      ...(isTile(raw.goal, tiles) ? { goal: raw.goal } : {}),
       kind: 'blueprint', planned: true, request: typeof raw.request === 'string' ? raw.request.slice(0, 80) : '' })
   }
   g.blueprintJobs = jobs
@@ -458,6 +459,7 @@ function restoreWorld(saved) {
   const resolved = resolveMode(world.mode, world.area, world.world)
   if (!resolved) throw new Error('Unknown mode')
   world.mode = resolved.mode
+  if (world.mode === 'journey') world.blueprint = true
   world.area = resolved.area
   if (resolved.world) {
     world.depth = resolved.depth
@@ -597,7 +599,7 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
     mode, area, depth: mode === 'journey' ? 1 : depth, frontier: 1, width: W,
     difficulty,
     ...(mode === 'journey' ? { discovered: 0 } : {}),
-    ...(blueprint ? { blueprint: true } : {}),
+    ...(mode === 'journey' || blueprint ? { blueprint: true } : {}),
     ...(resolved.world ? { world: resolved.world } : {}),
     ...(routeVersion ? { routeVersion } : {}),
     seed: seed >>> 0,

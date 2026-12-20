@@ -477,6 +477,7 @@
   overflow-y: auto;
   padding-right: 2px;
 }
+#bindingRows summary { cursor: pointer; color: #9fc3b4; padding: 6px; font: 600 12px system-ui; }
 .binding-title {
   display: block;
   margin: 5px 0 2px;

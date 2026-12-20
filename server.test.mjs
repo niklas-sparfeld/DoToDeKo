@@ -359,11 +359,16 @@ test('server creates runs at the selected difficulty and rejects unknown levels'
     })
     assert.equal(blueprint.status, 201, blueprint.text)
     assert.equal(blueprint.data.blueprint, true)
+    const journey = await api(server.port, cookie, '/runs', {
+      method: 'POST', body: { mode: 'journey' },
+    })
+    assert.equal(journey.status, 201, journey.text)
+    assert.equal(journey.data.blueprint, true)
     const badBlueprint = await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'journey', blueprint: true },
+      method: 'POST', body: { mode: 'camp', blueprint: true },
     })
     assert.equal(badBlueprint.status, 400)
-    assert.match(badBlueprint.text, /practice only/)
+    assert.match(badBlueprint.text, /Rifleman/)
   } finally {
     if (server) await stopServer(server)
     rmSync(dir, { recursive: true, force: true })

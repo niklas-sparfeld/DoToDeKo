@@ -772,9 +772,10 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (app.blueprint?.copyBox) return app.blueprint.copyStart != null
       ? 'Copy · tap the opposite corner' : 'Copy · drag a box or tap two corners'
     const hand = app.blueprint?.hand
-    if (!hand) return 'Empty hand · Q picks a tower type under the cursor'
+    if (!hand) return touchUi() ? 'Tap a quickbar tower or open Buildings' :
+      'Choose a tower or press ' + app.bindingLabel('blueprint', 'pick') + ' over one to copy its type'
     if (hand.kind === 'type') return (rules.towers[hand.type]?.name ?? 'Tower') + ' · click or drag to paint'
-    return 'Layout · ' + (hand.pattern?.cells?.length ?? 0) + ' cells · R rotate, H/V flip, click to stamp'
+    return 'Layout · ' + (hand.pattern?.cells?.length ?? 0) + ' cells · click to stamp'
   }
 
   function updateBlueprintPreview(preview = app.blueprint?.preview) {
@@ -787,7 +788,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       return
     }
     const key = JSON.stringify([preview?.error ?? '', preview?.cells?.map(c => [c.i, c.type, c.state]) ?? [],
-      preview?.cost ?? 0, preview?.slots ?? 0, g.gold, app.blueprint?.hand, blueprintHandText()])
+      preview?.cost ?? 0, preview?.slots ?? 0, preview?.distant, g.gold, app.blueprint?.hand, blueprintHandText()])
     if (key === blueprintPreviewKey) return
     blueprintPreviewKey = key
     host.hidden = false
@@ -805,6 +806,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (count('same')) parts.push('Same ' + count('same'))
     if (count('waiting')) parts.push('Waiting ' + count('waiting'))
     if (count('blocked')) parts.push('Blocked ' + count('blocked'))
+    if (preview.distant) parts.push('Walk to ' + preview.distant)
     parts.push('Gold ' + preview.cost + ' (' + g.gold + ' now)')
     parts.push('Slots ' + preview.slots)
     host.textContent = parts.join(' · ')
@@ -1026,12 +1028,19 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       button.classList.toggle('active', active)
       button.setAttribute('aria-pressed', String(active))
     }
-    $('blueprintClear').disabled = app.menu === 'buildings' ||
-      !(app.blueprint?.hand || app.blueprint?.walk || app.blueprint?.copyBox)
-    const undoButton = $('blueprintUndo')
-    if (undoButton) undoButton.disabled = !app.blueprint?.undo
-    const redoButton = $('blueprintRedo')
-    if (redoButton) redoButton.disabled = !app.blueprint?.redo
+    if (blueprint) {
+      const { hand, walk, copyBox, history, undo, redo } = app.blueprint
+      const layout = hand?.kind === 'layout' && !walk && !copyBox
+      $('blueprintClear').hidden = !(hand || walk || copyBox)
+      $('blueprintCopy').hidden = copyBox || walk
+      $('blueprintPaste').hidden = !history.length || copyBox || walk
+      $('blueprintWalk').hidden = copyBox
+      $('blueprintRotate').hidden = !layout
+      $('blueprintFlipH').hidden = !layout
+      $('blueprintFlipV').hidden = !layout
+      $('blueprintUndo').hidden = !undo
+      $('blueprintRedo').hidden = !redo
+    }
     const h = g.hero
     const name = heroStats(h).name
     const maxHp = heroStats(h).hp
