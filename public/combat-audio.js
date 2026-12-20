@@ -190,17 +190,21 @@ export const combatAudio = {
     const c = running()
     if (!c) return false
     const out = output(c, gain, 0)
-    const notes = [
-      [0.00, 0.62, 293.66, 0.2, 'triangle'],
-      [0.22, 0.64, 369.99, 0.18, 'triangle'],
-      [0.44, 0.68, 440.00, 0.2, 'triangle'],
-      [0.76, 1.85, 587.33, 0.22, 'triangle'],
-      [0.76, 1.85, 440.00, 0.1, 'sine'],
-      [1.08, 1.52, 739.99, 0.1, 'sine'],
-      [1.28, 1.32, 880.00, 0.08, 'sine'],
+    // Four low drum hits: "tamm tamm tamm tamm".
+    const hits = [
+      [0.00, 0.17, 0.6, 118, 48],
+      [0.24, 0.17, 0.58, 112, 45],
+      [0.48, 0.18, 0.62, 118, 48],
+      [0.72, 0.36, 0.78, 108, 36],
     ]
-    for (const [start, duration, frequency, volume, type] of notes)
-      note(c, out, { start, duration, frequency, volume, type })
+    for (const [start, duration, volume, from, to] of hits) {
+      thump(c, out, { start, duration, volume, from, to, wave: 'sine' })
+      thump(c, out, { start, duration: duration * 0.55, volume: volume * 0.45, from: from * 1.55, to: to * 1.35, wave: 'triangle' })
+      burst(c, out, {
+        start, duration: Math.min(0.1, duration), volume: volume * 0.28,
+        type: 'lowpass', from: from * 7, to: to * 3.5, q: 0.8, offset: start * 0.17,
+      })
+    }
     return true
   },
 }

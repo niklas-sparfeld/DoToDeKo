@@ -181,7 +181,9 @@ test('round start cue triggers once only for the same run moving from plan to pl
 
   const audio = readFileSync(root + 'public/combat-audio.js', 'utf8')
   assert.match(audio, /roundStart\(\{ gain = 1 \} = \{\}\)/)
-  assert.match(audio, /\[0\.76, 1\.85, 587\.33/)
+  assert.match(audio, /Four low drum hits/)
+  assert.match(audio, /\[0\.72, 0\.36, 0\.78, 108, 36\]/)
+  assert.doesNotMatch(audio, /587\.33/)
   const client = readFileSync(root + 'public/client.js', 'utf8')
   assert.match(client, /if \(isRoundStart\(previous, snapshot\)\) combatAudio\.roundStart\(\)/)
 })
