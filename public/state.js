@@ -1,4 +1,4 @@
-import { rules, heroStats, saveHeroProgress, normalizeHeroProgress, meetHeroes, lockWorldScaling, buffTotal, normalizeInventory } from './config.js'
+import { rules, waves, heroStats, saveHeroProgress, normalizeHeroProgress, meetHeroes, lockWorldScaling, buffTotal, normalizeInventory } from './config.js'
 import { validGroundItems, normalizeGroundItems, remapGroundItems, spawnGroundItem } from './inventory.js'
 import { emptyExploration, ensureExploration, validExploration, normalizeExploration } from './explore.js'
 import { newCamp, releaseRanger, retreatRanger } from './camp.js'
@@ -703,6 +703,15 @@ function restoreWorld(saved) {
   world.playerStats = normalizePlayerStats(world.playerStats)
   ensureNotices(world)
   if (world.light) world.light.deaths ??= []
+  const light = world.light
+  if (light?.location === 'blind' && light.pinStart == null && !world.gates) {
+    // Both the three-round release and the first eight-wave release were
+    // unversioned. Only the former could have pin activity in rounds 0–2.
+    light.pinStart = waves(world).length - 3
+    if (world.wave < 3 && (light.clamp || light.repeat || light.pins.some(n => n < 3) ||
+        light.sites.some(s => s.inside || s.progress || s.powered) ||
+        world.units.some(u => u.task === 'pin'))) world.wave += light.pinStart
+  }
   if (world.light?.location === 'yard') syncYardRoute(world, true)
   else if (!world.camp) refreshRaiderRoute(world)
   if (!world.camp) restoreWalkers(world)

@@ -2,7 +2,7 @@ import { gunMuzzle } from './light-models.js'
 import { attackRay, endpoints } from './attack-ray.js'
 import { walkRoute } from './pathing.js'
 import { slide, sweep } from './navigation.js'
-import { rules, heroStats, item, enemy, awardXp, awardLaneGold, difficultyStats, partyHealthScale } from './config.js'
+import { rules, currentWave, waves, waveSize, heroStats, item, enemy, awardXp, awardLaneGold, difficultyStats, partyHealthScale } from './config.js'
 import { W, cell, position, sectorOf } from './world.js'
 import { isAct1 } from './act1.js'
 import { slowFactor, vulnFactor, absorb } from './combat.js'
@@ -202,12 +202,35 @@ function push(g, side, foes, direction, paths) {
   }
 }
 
+// Ferry Bell is one continuous Nexus fight. Match each red arrival with
+// a teal creep, leaving the flag crew and bearer on their own clock.
+function ferryColumn(g, elapsed) {
+  const l = rules.wave.lane
+  if (elapsed < g.light.nextCreep) return true
+  if (g.spawned === waveSize(g)) {
+    if (g.wave + 1 === waves(g).length) return false
+    g.wave++
+    g.spawned = 0
+  }
+  const wave = currentWave(g)
+  const type = wave.pattern[g.spawned % wave.pattern.length]
+  const b = 9.4 + (g.spawned % 3) * 0.6
+  const hp = enemyHealth(g, l.creepHP * wave.minionScale)
+  g.units.push({ ...fighter(g, 1.75, b, hp, type), id: ++g.serial })
+  g.allies.push({ ...fighter(g, W - 2.75, b, l.creepHP), id: ++g.serial })
+  g.spawned++
+  g.light.nextCreep = elapsed + (g.spawned === waveSize(g) ? l.interval : wave.interval)
+  return true
+}
+
 export function fightLane(g) {
   const l = rules.wave.lane
   const offset = 0
   const elapsed = laneElapsed(g)
   const championPresent = g.units.some(u => u.type === 'champion')
   if (!championPresent && g.tick >= g.reviveAt) spawnChampion(g)
+  // Already-running legacy battles retain their original reinforcements.
+  const columns = g.light?.location === 'ferry' && g.light.nextCreep != null && ferryColumn(g, elapsed)
   if (elapsed >= 0 && elapsed % l.interval === 0) {
     // A growing vanguard breaks the stalemate if the hero stays home.
     const wave = elapsed / l.interval
@@ -216,7 +239,8 @@ export function fightLane(g) {
       const hp = enemyHealth(g, Math.min(l.guardMax, l.guardHP + (wave - l.guardStart) * l.guardGrowth))
       g.units.push({ ...fighter(g, offset + 1.75, 10, hp, 'guard'), id: ++g.serial })
     }
-    for (const b of [9.4, 10, 10.6]) {
+    // Resume regular reinforcements if both Nexuses survive the last column.
+    if (!columns) for (const b of [9.4, 10, 10.6]) {
       g.units.push({ ...fighter(g, offset + 1.75, b, enemyHealth(g, l.creepHP)), id: ++g.serial })
       g.allies.push({ ...fighter(g, offset + W - 2.75, b, l.creepHP), id: ++g.serial })
     }

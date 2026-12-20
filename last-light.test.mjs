@@ -221,6 +221,34 @@ test('Riflemen walk across Ember and Frost runes without jumping', () => {
   }
 })
 
+test('Ferry Bell plays all eight columns across reloads and still requires the Nexus', () => {
+  let g = reach(8)
+  command(g, 'start')
+  let elapsed = 0
+  for (const [i, wave] of waves(g).entries()) {
+    for (let n = 0; n < wave.repeats * wave.pattern.length; n++) {
+      // Isolate each arrival from combat, the champion and timed flag patrols.
+      g.units = g.units.filter(u => u.structure)
+      g.allies = g.allies.filter(u => u.structure)
+      g.reviveAt = g.laneStart + 10000
+      g.tick = g.laneStart + elapsed
+      step(g)
+      assert.equal(g.wave, i)
+      assert.equal(g.spawned, n + 1)
+      assert.equal(g.units.find(u => !u.structure && !u.task).type, wave.pattern[n % wave.pattern.length])
+      assert.ok(g.allies.some(u => !u.structure && !u.crew))
+      elapsed += n + 1 === waveSize(g) ? rules.wave.lane.interval : wave.interval
+      if (i === 3 && n === 5) g = reload(g)
+    }
+  }
+  assert.equal(g.wave, 7)
+  assert.equal(g.phase, 'play')
+  assert.equal(g.frontier, 8)
+  g.units.find(u => u.structure === 'Nexus').hp = 0
+  step(g)
+  assert.equal(g.frontier, 9)
+})
+
 test('ferry commits once and shells the outer structure three times', () => {
   const g = reach(8)
   command(g,'start')
@@ -300,6 +328,39 @@ function bell(g) {
   g.tick = g.waveStart + 399
   tick(g,2)
 }
+test('an unversioned three-round save resumes a live pin and advances after the attack', () => {
+  let g = reach(10)
+  command(g, 'deploy', { type: 0 })
+  g.wave = 5
+  bell(g)
+  g.wave = 0
+  delete g.light.pinStart
+  g = reload(g)
+  assert.equal(pinPhase(g), 0)
+  command(g, 'attack', { id: g.units[0].id })
+  tick(g, 100)
+  assert.deepEqual(g.light.pins, [0, 3, 3])
+  assert.equal(g.phase, 'plan')
+  assert.equal(pinPhase(reload(g)), 1)
+})
+
+test('unversioned introductory waves reload without skipping to the pins', () => {
+  let g = reach(10)
+  for (let i = 0; i < 5; i++) {
+    command(g, 'start')
+    tick(g, 2)
+    delete g.light.pinStart
+    g = reload(g)
+    assert.equal(g.wave, i)
+    assert.equal(pinPhase(g), -1)
+    g.spawned = waveSize(g)
+    g.units = []
+    step(g)
+    assert.equal(g.phase, 'plan')
+  }
+  assert.equal(pinPhase(g), 0)
+})
+
 test('a contested bell misses, dents persist and the return survives rejoining', () => {
   let g = reach(10)
   const firstPin = waves(g).length - 3

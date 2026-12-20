@@ -1,5 +1,5 @@
 import { shutterGoal, winchTicks, waveStep, lampShutter, pinPhase } from './light.js'
-import { rules, waves, currentWave } from './config.js'
+import { rules, waves, currentWave, waveComposition } from './config.js'
 import { capture, contested, flagOwner, controlledFlags, ticketStart, deathTicket } from './camp-map.js'
 import { isGreatwood, greatwoodMaskBit } from './greatwood-map.js'
 
@@ -127,11 +127,13 @@ export function rimeBriefing(g) {
   const w = waveStep(g)
   const incoming = plan || officer?.warded || g.tick === g.waveStart && !officer && !g.light.notice
   const opened = !plan && g.light.notice === 'Bypass open'
-  const runners = w !== 1 || opened
+  const column = waveComposition(currentWave(g))
+  const mixed = column.length > 1
   const steps = []
-  if (runners) steps.push({
-    label: 'Stop runners with towers', state: 'active',
-    note: opened ? 'Final bend' : w ? '18' : '12',
+  if (column.length || opened) steps.push({
+    label: mixed ? 'Stop the column with towers' : 'Stop runners with towers', state: 'active',
+    note: mixed ? column.map(({ count, name }) => count + ' ' + name.toLowerCase() + 's').join(' · ')
+      : opened ? 'Final bend' : String(column[0].count),
   })
   let detail = 'Build Frost and Ember at the bends to stop 12 runners.'
   if (w) {
@@ -143,7 +145,8 @@ export function rimeBriefing(g) {
     })
     detail = incoming ? 'Bring a hero to the winch. When all 3 shields drop, focus the officer.'
       : officer ? 'Kill the officer in ' + seconds + ' or face 6 more runners. Stun resets the timer.'
-      : opened ? 'Six extra runners escaped. Defend the final bend.' : 'Officer down. Stop the remaining runners.'
+      : opened ? 'Six extra runners escaped. Defend the final bend.'
+      : 'Officer down. Finish the wave.'
   }
   return { detail, steps }
 }

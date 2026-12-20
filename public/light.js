@@ -34,7 +34,7 @@ export const lampShutter = (g, wave = waveStep(g)) =>
 export function pinPhase(g, wave = waveStep(g)) {
   const total = Math.max(1, waves(g).length)
   const w = Math.max(0, Math.floor(Number(wave) || 0))
-  const start = Math.max(0, total - 3)
+  const start = g.light?.pinStart ?? Math.max(0, total - 3)
   return w >= start && w < total ? w - start : -1
 }
 export function activeLightSite(g) {
@@ -97,6 +97,7 @@ export function setupLight(g, { preserveGold = false } = {}) {
   }
   if (d === 10) {
     g.hp = Math.max(3, g.hp)
+    l.pinStart = waves(g).length - 3
     l.pins = [3, 3, 3]
     l.sites = [...hearths.map((a, i) => ring('ABC'[i], a, 5)), winch()]
     device(24, 12, 1)
@@ -176,6 +177,7 @@ export function startLight(g) {
     l.target = yardTarget(l)?.name
     syncYardRoute(g)
   }
+  if (g.depth === 8) l.nextCreep = 0
   l.lift = 0
   l.open = false
   if (g.depth === 9) l.slips = l.braced = 0

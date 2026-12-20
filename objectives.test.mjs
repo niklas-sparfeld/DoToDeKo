@@ -115,6 +115,14 @@ test('Rime checklist splits tower and hero jobs and tracks the live bypass', () 
   assert.equal(objectiveHudFor(g).items[1].note, '+6')
 })
 
+test('Rime lists the actual late columns', () => {
+  const g = reach(6)
+  for (const [wave, note] of [[4, '20'], [5, '3 guards · 6 runners'], [6, '16 runners · 8 guards'], [7, '26']]) {
+    g.wave = wave
+    assert.equal(objectiveHudFor(g).items[0].note, note)
+  }
+})
+
 test('Last Light goals follow winches, barricades, the ferry, the crank and the pins', () => {
   const rime = reach(6)
   let view = objectiveFor(rime)

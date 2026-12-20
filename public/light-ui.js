@@ -8,7 +8,7 @@ import { roadRoute } from './pathing.js'
 import { regionX, x, y, position, elevationAt, cell, yardBarricades } from './world.js'
 import { radius, capture } from './camp-map.js'
 import { chip } from './labels.js'
-import { isGreatwood } from './greatwood-map.js'
+import { isGreatwood, greatwoodWaves } from './greatwood.js'
 import { isHidden, isVisible } from './explore.js'
 
 const seconds = ticks => Math.max(0, Math.ceil(ticks / 20)) + 's'
@@ -55,7 +55,8 @@ export function lightHud(g, start, phase, count, threats) {
       : target && t <= 160 ? signals + ' · Red Rifleman → ' + target + ' in ' + seconds(160 - t)
       : signals + ' · Only Riflemen raise flags · Lose all three and the yard falls'
   } else if (g.depth === 8) {
-    count.textContent = 'Crew at flag in ' + crewTime(t)
+    const wave = plan || l.nextCreep != null ? 'Wave ' + (w + 1) + '/' + waves(g).length + ' · ' : ''
+    count.textContent = wave + 'Crew at flag in ' + crewTime(t)
     hint = 'Stop red taking the ferry flag · Destroy the red nexus'
   } else if (g.depth === 9) {
     const shutter = lampShutter(g)
@@ -165,7 +166,7 @@ export function scoutDialog(g, send) {
   greatwoodNote.textContent = parked?.secured
     ? 'The secured field remains open for inspection.'
     : parked ? 'Return to the unfinished patrol with its field and discoveries.'
-      : 'A single forest battlefield with three rings, shared fog and ' + waves(g).length + ' waves.'
+      : 'A single forest battlefield with three rings, shared fog and ' + greatwoodWaves(g).length + ' waves.'
   dialog.append(greatwoodNote)
   button('Stay in Camp', () => dialog.close())
   if (!dialog.open) dialog.showModal()
