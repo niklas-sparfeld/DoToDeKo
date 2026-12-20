@@ -1,6 +1,6 @@
 # The Greatwood · implementation handoff
 
-Proposal only. Working name. Build **one continuous forest battlefield, 155 × 63 tiles**, with one keep, one team budget, three approaches and three flags. The team has to decide how far forward it can afford to fight. Use familiar units and rules. The only new player-facing rule is fog across the whole battlefield.
+Proposal only. Working name. Build **one continuous forest battlefield, 155 × 63 tiles**, with one keep, one team budget, three approaches and three flags. The team has to decide how far forward it can afford to fight. Use familiar units and rules. Extend fog across the whole battlefield and use held flags to offset longer respawn delays.
 
 Interpret “5 × 3” as fifteen 31 × 21 playable boards (9,765 cells), excluding decorative woods. Interpret “CFT” as the existing fight for control of flags at Halyards and Ferry Bell. No stolen flag to carry home, ticket counter, unlock puzzle, boss, new currency, tower, hero, vehicle or fast travel. All numbers below are starting values for playtesting.
 
@@ -32,9 +32,44 @@ North is up. Coordinates are zero-based tile centres. Each column below is about
 1. **Planning.** Start together at the keep with existing Camp roster, kits and plans. Allow movement, scouting and construction during untimed planning. Show only home ground, friendly positions, three neutral flag slots and the upcoming attack directions by band. No hidden location pins. Use the usual start action. Planning never changes capture progress.
 2. **Pressure.** Start with north, then centre + south, then north + south staggered, then all three staggered. Use the same four-wave budget for the whole field, split among active entries. Use ordinary raiders, runners and durable enemies from the existing catalog. Send existing bearers down the corresponding approach toward its ring while the column goes to the keep. Give them a lead or delay based on measured travel so the fights overlap. Avoid spawning unseen units directly on a ring.
 3. **Capture.** Follow public/light.js captureLight and public/camp-map.js radius and capture. Only living active first-person Riflemen count for teal, living bearers for red. Apply the sign of the difference once per play tick, clamp to the endpoints, retain progress on ties and absence. Heroes kill bearers and hold paths. Builders shape traffic. Neither contributes capture weight. Preserve ownership progress across waves. A red ring remains recoverable. A bearer leaves on full red. No barricade, ferry or ticket side effect.
-4. **Resolution.** Resolve damage, capture and loss before victory. End each wave once scheduled spawns are exhausted and keep-bound threats are resolved. Withdraw remaining flag patrols then, so a tied ring cannot stall play. Preserve normal between-wave planning, respawns, repairs where available and retry checkpoints. Verify a final bearer has a real opportunity to reach its ring before cleanup.
+4. **Resolution.** Resolve damage, capture and loss before victory. End each wave once scheduled spawns are exhausted and keep-bound threats are resolved. Withdraw remaining flag patrols then, so a tied ring cannot stall play. Preserve between-wave planning, repairs where available and retry checkpoints. Carry outstanding respawn timers into planning. Verify a final bearer has a real opportunity to reach its ring before cleanup.
 5. **Economy.** Start trials at 380 shared gold and 20 team slots (Halyards reference in config/wave.json), with normal rewards, reservation, sale and upgrade rules. One pool across the field. Measure whether two useful forward positions and a modest fallback fit. Adjust the outing alone. Avoid scaling income, enemy count or construction capacity by fifteen. Use the Builder variants actually shipped. Keep free camera and existing order semantics. Camera movement and blueprint ghosts grant no sight.
 6. **Small parties.** Use companions.mjs and balance/bot.mjs to fill gaps with existing seats. Include a Rifleman for an unattended ring, hero interception and Builder coverage of exposed routes. Prefer the last defensible ring over a distant lost one. Follow discovered paths, scout unexplored trail mouths, extend human mazes, respect queued spend and relinquish seats on takeover. With companions disabled, killing bearers before capture must remain viable. Never require three simultaneous friendly captures.
+
+## Death and reinforcement
+
+Keep the cost of death in the countdown predictable. A straight walk from the keep to the north ring already takes a Rifleman about 24 seconds before detours. Aim for 5–10 seconds of walking back to a defended fight when the team holds a nearby flag. Losing ground should lengthen that walk.
+
+### Countdown per world
+
+Track one shared elapsed combat clock and a separate death count per party seat in this world. Each death increases only that seat’s future delay. Each completed second of active play increases everyone's next delay, including time spent dead. Count from the first wave across all waves. Exclude planning, pauses, time in Camp, offline time and time after the encounter ends. This leaves scouting during planning free of time pressure.
+
+Start playtesting with the usual 5 seconds, plus 1 second per previous death and 0.01 seconds per completed combat second. Use integer ticks at 20 Hz. At the start of each play tick use the number of already completed play ticks. Increment the clock once at the end of that tick.
+
+```text
+seconds = floor(worldPlayTicks / 20)
+delayTicks = rules.wave.respawn + 20 * priorDeaths[seat] + ceil(seconds / 5)
+```
+
+The time term accrues every second and rounds up once to the next 50 ms tick. Never round each second's contribution separately. On the living-to-dead transition, lock in both total and remaining ticks, then increment the seat's death count once. Start decrementing next tick. Never extend a running countdown. No cap in the first trial. Tune both rates against actual outing length before release.
+
+| Completed combat time | First death | Third death | Fifth death |
+| --- | ---: | ---: | ---: |
+| 0 s | 5 s | 7 s | 9 s |
+| 100 s | 6 s | 8 s | 10 s |
+| 300 s | 8 s | 10 s | 12 s |
+| 600 s | 11 s | 13 s | 15 s |
+
+- Initialize both counters on first entry to a fresh world. Resume them on revisit. Save counters, remaining and total ticks, death position and spawn preference in saves and wave checkpoints. Retry restores the checkpoint values, discarding the failed attempt. Reconnect, AI takeover and character changes preserve the seat's history and outstanding delay. Voluntary switches, retreats and destroyed construction robots do not count as deaths.
+- In sim.js guard the death transition and adapt prepareNextWave, which normally clears timers and revives dead units. Keep the existing planning countdown for outstanding deaths while the world clock is frozen. Pausing freezes both. In actions.js prevent character selection from replacing a death timer, including the negative choose-character sentinel. In hud.js use the locked total for the progress bar and round remaining seconds up for display. Keep the roster consistent.
+- Scope this first implementation to Greatwood. Leave existing worlds and Timberwatch's separate ticket battle timers unchanged. Store tuning with the outing's wave settings.
+
+### Where to respawn
+
+- The keep is always available. Fully friendly, uncontested flags offer forward respawns to heroes and Riflemen, including bots. Capture remains Rifleman-only. No travel between flags while alive.
+- During the countdown offer eligible locations on the existing respawn HUD. Default to the shortest walkable distance back to the death site, breaking ties by stable site ID. Bots use the same default. Never wait for input. Accept only a site ID from the owning seat while down.
+- Recheck ownership, enemy presence and collision at revival after capture resolves. Use units.js spawnOpen and revive behavior with tested spawn tiles behind cover on the keep side, outside the capture circle. Reserve distinct spaces for simultaneous revivals. If the selection becomes unsafe or blocked, automatically try the next eligible site, then the keep. Preserve Rifleman grounding and input reset. Never reveal terrain through the spawn picker.
+- Test deaths at 19/20 and 119/120 completed ticks, repeated damage while down, two seats with different histories, planning, pause, wave change, save mid-countdown, retry, fresh world and takeover. Test losing a chosen ring on the revival tick, blocked spawns and simultaneous arrivals. Record countdown and walk-back time separately for early and late waves.
 
 ## Implementation order and gates
 
