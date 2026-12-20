@@ -1199,46 +1199,22 @@ export function createInput(app, api) {
       if (app.selection.kind !== SELECTION.NONE || app.enemyId != null) return chooseNone()
       return openMenu?.()
     }
-    if (app.menu === 'build' && slot >= 0 && slot < 3) {
-      $('towers').children[slot]?.click()
-      return
-    }
     if (!blueprintActive() && app.selection.kind === SELECTION.TOWERS && slot >= 0) {
       runTowerAction(slot)
       return
     }
     if (workerFocus()) {
-      if (matchesBinding(bcode, bindings.builder.build)) {
+      const tower = Array.from(actionKeys).findIndex((_, index) =>
+        matchesBinding(bcode, bindings.builder['tower' + index]))
+      if (tower >= 0) {
         e.preventDefault()
-        if ($('cmdBuild')?.disabled) return
-        app.menu = app.menu === 'build' ? null : 'build'
-        app.tool = null
-        app.shiftPlaced = false
-        update()
-        return
-      }
-      if (app.menu === 'build') return
-      if (matchesBinding(bcode, bindings.builder.move)) { e.preventDefault(); setPending('move'); return }
-      if (matchesBinding(bcode, bindings.builder.attack)) { e.preventDefault(); setPending('attack'); return }
-      if (matchesBinding(bcode, bindings.builder.patrol)) { e.preventDefault(); setPending('patrol'); return }
-      if (matchesBinding(bcode, bindings.builder.repair)) { e.preventDefault(); setPending('repair'); return }
-      if (matchesBinding(bcode, bindings.builder.stop)) {
+        if (tower < towerLimit(g)) $('towers').children[tower]?.click()
+      } else if (matchesBinding(bcode, bindings.builder.repair)) {
         e.preventDefault()
-        app.tool = null
-        app.menu = null
-        app.shiftPlaced = false
-        send('stop')
-        update()
-        return
-      }
-      if (matchesBinding(bcode, bindings.builder.hold)) {
+        armRepair()
+      } else if (matchesBinding(bcode, bindings.builder.stop)) {
         e.preventDefault()
-        app.tool = null
-        app.menu = null
-        app.shiftPlaced = false
-        send('hold')
-        update()
-        return
+        stopBuilder()
       }
     }
   }
@@ -1472,8 +1448,8 @@ export function createInput(app, api) {
     update()
     return true
   }
-  function executeRepair(g, i, allyInput) {
-    const ally = allyInput ?? g.allies.find(u => u.structure && u.i === i)
+  function executeRepair(g, i) {
+    const ally = g.allies.find(u => u.structure && u.i === i)
     if (!ally || !ally.structure) return toast('Choose a damaged allied structure')
     if (ally.hp >= ally.max) return toast('That structure is not damaged')
     send('repair', null, { id: ally.id })
@@ -1483,32 +1459,9 @@ export function createInput(app, api) {
     update()
     return true
   }
-  function executeBuilderPending(e, g, point, i, world, { mini = false } = {}) {
+  function executeBuilderPending(e, g, i) {
     if (app.tool === 'build') return placeBuildAt(e, g, i)
-    const queue = queueOrder(e)
-    const unit = mini ? nearestUnitAtWorld(g, point) : pickEnemy(g.units, world, view.z, g.party, g, view)
-    if (app.tool === 'repair') {
-      const ally = mini ? g.allies.find(u => u.structure && (() => {
-        const [a, b] = position(u, g.width)
-        return Math.hypot(a - point[0], b - point[1]) < 0.9
-      })()) : null
-      return executeRepair(g, i, ally)
-    }
-    if (app.tool === 'attack') {
-      if (unit) send('attack', null, { id: unit.id, queue })
-      else if (i != null) send('attackMove', i, { a: point[0], b: point[1], nearest: true, queue, ...priorityPayload() })
-      else return toast('Choose a target')
-    } else if (app.tool === 'patrol') {
-      if (i == null) return toast('Choose open ground')
-      send('patrol', i, { a: point[0], b: point[1], nearest: true, queue })
-    } else if (app.tool === 'move') {
-      send('move', i, { a: point[0], b: point[1], nearest: true, queue })
-    } else return false
-    app.tool = null
-    app.menu = null
-    app.shiftPlaced = false
-    update()
-    return true
+    if (app.tool === 'repair') return executeRepair(g, i)
   }
   function executeHeroPending(e, g, point, i, world, unit, { mini = false } = {}) {
     if (app.tool === 'attackOnly') {
@@ -1839,9 +1792,8 @@ export function createInput(app, api) {
       commitBlueprintCells(result.cells)
       return
     }
-    if (hasPending() && app.menu !== 'build')
-      return void executeBuilderPending(e, g, point, i, world)
-    if (app.menu === 'build') return
+    if (hasPending())
+      return void executeBuilderPending(e, g, i)
     const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
     if (unit) return chooseInspect(unit.id)
     const tower = g.towers.find((t) => t.i === i)
@@ -1862,6 +1814,7 @@ export function createInput(app, api) {
       return
     }
     if (clickHitsWorker(e, g)) return blueprintActive() ? focusOwnWorker() : chooseWorker(app.seat)
+    if (workerFocus() && i != null) return rightClickWorld(point, i, e, { world })
     if (app.selection.kind !== SELECTION.NONE || app.enemyId != null) chooseNone()
   }
   function finishMouseTap(e, g, hero) {
@@ -1886,11 +1839,10 @@ export function createInput(app, api) {
       if (app.enemyId != null && app.selection.kind === SELECTION.INSPECT) return chooseNone()
       return
     }
-    if (app.tool === 'build' || app.tool === 'move' || app.tool === 'attack' || app.tool === 'patrol' || app.tool === 'repair') {
-      executeBuilderPending(e, g, point, i, world)
+    if (app.tool === 'build' || app.tool === 'repair') {
+      executeBuilderPending(e, g, i)
       return
     }
-    if (app.menu === 'build') return
     if (clickHitsWorker(e, g)) return blueprintActive() ? focusOwnWorker() : chooseWorker(app.seat)
     if (unit) return chooseInspect(unit.id)
     const tower = g.towers.find((t) => t.i === i)
@@ -2847,34 +2799,16 @@ export function createInput(app, api) {
     })
   }
   $('idleWorker')?.addEventListener('click', () => selectIdleWorker())
-  const armBuilder = tool => { if (workerFocus()) setPending(tool) }
-  $('cmdMove')?.addEventListener('click', () => armBuilder('move'))
-  $('cmdAttack')?.addEventListener('click', () => armBuilder('attack'))
-  $('cmdPatrol')?.addEventListener('click', () => armBuilder('patrol'))
-  $('cmdRepair')?.addEventListener('click', () => armBuilder('repair'))
-  $('cmdBuild')?.addEventListener('click', () => {
-    if (!workerFocus() || $('cmdBuild')?.disabled) return
-    app.menu = app.menu === 'build' ? null : 'build'
-    app.tool = null
-    app.shiftPlaced = false
-    update()
-  })
-  $('cmdStop')?.addEventListener('click', () => {
+  function armRepair() {
+    if (workerFocus() && !$('cmdRepair').hidden) setPending('repair')
+  }
+  function stopBuilder() {
     if (!workerFocus()) return
-    app.tool = null
-    app.menu = null
-    app.shiftPlaced = false
+    setPending(null)
     send('stop')
-    update()
-  })
-  $('cmdHold')?.addEventListener('click', () => {
-    if (!workerFocus()) return
-    app.tool = null
-    app.menu = null
-    app.shiftPlaced = false
-    send('hold')
-    update()
-  })
+  }
+  $('cmdRepair')?.addEventListener('click', armRepair)
+  $('cmdStop')?.addEventListener('click', stopBuilder)
   $('queueModifier')?.addEventListener('click', () => {
     if (!workerFocus()) return
     app.queueModifier = !app.queueModifier

@@ -26,16 +26,14 @@ test('builder Ctrl-click gathers towers, Ctrl+digit stores and Ctrl+Q/R scope to
 })
 
 test('bare terrain retains worker, off-map orders approach and placement checks both previews', t => {
-  const { app, calls, click, press } = controls(t)
+  const { app, calls, click } = controls(t)
   click(320)
   assert.equal(app.selection.kind, 'worker')
   click(760, { button: 2 })
-  press('m')
-  click(760)
-  assert.equal(calls.length, 2)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0][1], null)
   for (const [kind, i, data] of calls) {
     assert.equal(kind, 'move')
-    assert.equal(i, null)
     assert.equal(data.nearest, true)
     assert.equal(act(app.g, { kind, i, ...data }), undefined)
     assert.ok(app.g.hero.destination[0] < app.g.width)
@@ -46,6 +44,31 @@ test('bare terrain retains worker, off-map orders approach and placement checks 
     click(320, { shiftKey: queue })
     assert.deepEqual(calls.at(-1), ['build', START + 16, { type: 0, queue }])
   }
+})
+
+test('a ground tap moves the selected builder without a move tool', t => {
+  const { calls, click } = controls(t)
+  click(320, { pointerType: 'touch' })
+  assert.deepEqual(calls, [['move', START + 16, { a: 16, b: 10, nearest: true, queue: false }]])
+})
+
+test('the selected builder goes straight to unlocked QWER towers and S stops placement', t => {
+  const { app, calls, press } = controls(t)
+  const slots = []
+  document.getElementById('towers').children = [...'qwer'].map((_, i) => ({
+    click() { slots.push(i) },
+  }))
+  for (const key of 'bqwer') press(key)
+  assert.deepEqual(slots, [0, 1, 2, 3])
+  assert.ok(!app.menu)
+  press('a')
+  assert.equal(app.tool, 'repair')
+  press('s')
+  assert.equal(app.tool, null)
+  assert.deepEqual(calls, [['stop']])
+  press('Escape')
+  press('q')
+  assert.equal(slots.length, 4)
 })
 
 test('marquee edge scrolling reprojects the start and selects across frames without pointer motion', t => {

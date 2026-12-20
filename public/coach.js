@@ -71,8 +71,8 @@ export const coachSteps = [
     applies: c => c.journey && c.frontier === 1 && c.discovered >= 1 &&
       c.localTowers.length === 0 && c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 1 && c.discovered >= 1 && c.localTowers.length > 0,
-    target: c => c.hero?.type === -2 ? '#blueprintBuildings' : '#cmdBuild',
-    tip: c => 'Press ' + (c.keys?.build ?? 'B') + ' or Build, choose a tower, then place it on grass beside a bend to cover more of the road.',
+    target: c => c.hero?.type === -2 ? '#blueprintBuildings' : '#towers',
+    tip: c => 'Choose a Watchtower (' + (c.keys?.tower ?? 'Q') + ') and place it on grass beside a bend to cover more of the road.',
   },
   {
     id: 'ravine-wave',
@@ -98,8 +98,8 @@ export const coachSteps = [
     applies: c => c.journey && c.frontier === 2 && c.discovered >= 2 &&
       c.localTowers.length === 0 && c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 2 && c.discovered >= 2 && c.localTowers.length > 0,
-    target: c => c.hero?.type === -2 ? '#blueprintBuildings' : '#cmdBuild',
-    tip: c => 'Press ' + (c.keys?.build ?? 'B') + ' or Build to place a tower here. Each land has its own gold, and your old towers stay behind.',
+    target: c => c.hero?.type === -2 ? '#blueprintBuildings' : '#towers',
+    tip: 'Choose a tower and place it here. Each land has its own gold, and your old towers stay behind.',
   },
   {
     id: 'forest-upgrade',
@@ -127,9 +127,9 @@ export const coachSteps = [
     applies: c => c.journey && c.frontier === 3 && c.discovered >= 3 &&
       c.localLevel < 2 && c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 3 && c.discovered >= 3 && c.localLevel >= 2,
-    target: c => c.selectedLocal ? '#upgrade' : c.localTowers.length === 0 ? '#cmdBuild' : null,
+    target: c => c.selectedLocal ? '#upgrade' : c.localTowers.length === 0 ? '#towers' : null,
     tip: c => !c.localTowers.length
-      ? 'Press B or Build to place a tower near a bend. You can now upgrade it to level III.'
+      ? 'Place a tower near a bend. You can now upgrade it to level III.'
       : c.selectedLocal ? 'Use Upgrade (Q) to reach level III.' : 'Select a tower here to upgrade it to level III.',
   },
   {
@@ -347,7 +347,7 @@ export function createCoach(app, { toast = () => {} } = {}) {
     const deployOpen = !!document.getElementById('deploy')?.open
     const journalOpen = !!document.getElementById('journal')?.open
     const keys = {
-      build: app.bindingLabel?.('builder', 'build') ?? 'B',
+      tower: app.bindingLabel?.('builder', 'tower0') ?? 'Q',
       attackMove: app.bindingLabel?.('hero', 'attackMove') ?? 'A',
       attackMoveAlt: app.bindingLabel?.('hero', 'attackMoveAlt') ?? 'X',
       stop: app.bindingLabel?.('hero', 'stop') ?? 'S',
@@ -371,7 +371,7 @@ export function createCoach(app, { toast = () => {} } = {}) {
     // Deployment and the journal already explain their actions. Accent the
     // real control so the cue scrolls with it and never covers the text.
     if (document.querySelector('dialog[open]') || app.guiding ||
-        (view.target === '#cmdBuild' && app.menu === 'build') ||
+        (view.target === '#towers' && app.tool === 'build') ||
         (view.target && !target?.getClientRects().length)) {
       const actionable = owner && !target.disabled && (owner.id !== 'journal' || target.textContent !== 'Close')
       hide(actionable ? target : null)

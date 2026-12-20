@@ -256,7 +256,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     Array.from(actionKeys).forEach((letter, index) => {
       const tower = rules.towers[index]
       const button = document.createElement('button')
-      const key = letter.toUpperCase()
+      const key = app.bindingLabel?.('builder', 'tower' + index) ?? letter.toUpperCase()
       if (!tower) {
         button.disabled = true
         button.className = 'empty'
@@ -839,9 +839,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       if (text) {
         const display = text + ' (' + key + ')'
         button.setAttribute('aria-label', display)
-        if (id !== 'cmdMove' && id !== 'cmdStop' && id !== 'cmdHold' && id !== 'cmdPatrol' &&
-            id !== 'cmdAttack' && id !== 'cmdBuild' && id !== 'cmdRepair' && id !== 'queueModifier')
-          button.title = display
+        button.title = display
       }
     }
     const worker = label('builder', 'worker', 'F1')
@@ -861,13 +859,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       idleButton.setAttribute('aria-label', 'Find idle builder (' + idle + ')')
       idleButton.title = 'Find idle builder (' + idle + ')'
     }
-    setKey('cmdMove', 'builder', 'move', 'M', 'Move')
     setKey('cmdStop', 'builder', 'stop', 'S', 'Stop')
-    setKey('cmdHold', 'builder', 'hold', 'H', 'Hold ground')
-    setKey('cmdPatrol', 'builder', 'patrol', 'P', 'Patrol')
-    setKey('cmdAttack', 'builder', 'attack', 'A', 'Attack')
-    setKey('cmdBuild', 'builder', 'build', 'B', 'Build')
-    setKey('cmdRepair', 'builder', 'repair', 'R', 'Repair')
+    setKey('cmdRepair', 'builder', 'repair', 'A', 'Repair')
     setKey('queueModifier', 'builder', 'queue', 'Shift', 'Queue orders', true)
     const ping = $('ping')
     if (ping) {
@@ -963,18 +956,17 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (idleButton) idleButton.hidden = blueprint
     const idle = worker && !(g.hero.orders?.length || g.hero.destination || g.hero.target != null || g.hero.moving)
     if (idleButton) idleButton.disabled = !idle
-    $('workerCommands').hidden = !workerSelected || app.menu === 'build'
+    $('workerCommands').hidden = !workerSelected
     $('blueprintCommands').hidden = !blueprint
     $('blueprintQuickbar').hidden = !blueprint
     if (!blueprint && ($('blueprintStatus'))) $('blueprintStatus').hidden = true
     if (blueprint) renderBlueprintQuickbar(g)
     renderBlueprintMenu(g)
     updateBlueprintPreview()
-    $('cmdBuild').disabled = noBuild || towerLimit(g) < 1
-    $('cmdRepair').disabled = noBuild
+    $('cmdRepair').hidden = noBuild || !g.allies?.some(u => u.structure)
     $('tools').hidden = !hero && !ranger
     $('tools').classList.toggle('ranger', ranger)
-    $('towers').hidden = ranger || (!g.hero.active) || hero || !workerSelected || app.menu !== 'build' || noBuild
+    $('towers').hidden = !workerSelected || noBuild || towerLimit(g) < 1
     $('selection').hidden = ranger || !placed.length
     $('actions').hidden = ranger || !placed.length || noBuild || (old && !mixedOld)
     $('viewControls').hidden = ranger
@@ -1025,8 +1017,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       button.setAttribute('aria-pressed', app.tool === 'build' && app.type === index)
     }
     for (const [id, active] of [
-      ['cmdMove', app.tool === 'move'], ['cmdStop', false], ['cmdHold', false], ['cmdPatrol', app.tool === 'patrol'],
-      ['cmdAttack', app.tool === 'attack'], ['cmdBuild', app.tool === 'build' || app.menu === 'build'],
+      ['cmdStop', false],
       ['cmdRepair', app.tool === 'repair'], ['queueModifier', !!app.queueModifier],
       ['blueprintWalk', !!app.blueprint?.walk], ['blueprintBuildings', app.menu === 'buildings'],
     ]) {
@@ -1212,6 +1203,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   }
 
   function refreshKeyLabels() {
+    towerButtons()
     if (app.g) update()
   }
 

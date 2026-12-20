@@ -9,13 +9,12 @@ export const BINDING_GROUPS = [
     items: [
       { id: 'worker', label: 'Select builder', key: 'F1' },
       { id: 'idleWorker', label: 'Find idle builder', key: 'F8' },
-      { id: 'build', label: 'Build menu', key: 'KeyB' },
-      { id: 'move', label: 'Move', key: 'KeyM' },
+      { id: 'tower0', label: 'Build Watchtower', key: 'KeyQ' },
+      { id: 'tower1', label: 'Build Ember', key: 'KeyW' },
+      { id: 'tower2', label: 'Build Spire', key: 'KeyE' },
+      { id: 'tower3', label: 'Build Frost', key: 'KeyR' },
+      { id: 'repair', label: 'Repair', key: 'KeyA' },
       { id: 'stop', label: 'Stop', key: 'KeyS' },
-      { id: 'hold', label: 'Hold ground', key: 'KeyH' },
-      { id: 'patrol', label: 'Patrol', key: 'KeyP' },
-      { id: 'attack', label: 'Attack / attack-move', key: 'KeyA' },
-      { id: 'repair', label: 'Repair', key: 'KeyR' },
       { id: 'centerSelection', label: 'Center selection (Ctrl/Alt)', key: 'KeyC' },
       { id: 'alerts', label: 'Cycle recent alerts', key: 'Space' },
       { id: 'bases', label: 'Cycle keeps / bases', key: 'Backspace' },
@@ -116,6 +115,8 @@ export function normalizeBindings(data) {
     for (const item of group.items) {
       if (!Object.hasOwn(stored, item.id)) continue
       const value = stored[item.id]
+      // Older profiles saved the default Repair key even when only hero keys changed.
+      if (group.role === 'builder' && item.id === 'repair' && value === 'KeyR' && !Object.hasOwn(stored, 'tower3')) continue
       if (typeof value === 'string') base[group.role][item.id] = normalizeBindingCode(value)
     }
   }

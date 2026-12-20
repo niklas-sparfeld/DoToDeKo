@@ -50,7 +50,7 @@ test('the first land teaches deployment, ruins, building and starting the wave',
   discover(g)
   next = current(g)
   assert.equal(next.def.id, 'ravine-build')
-  assert.equal(next.view.target, '#cmdBuild')
+  assert.equal(next.view.target, '#towers')
 
   g.towers.push({ i: 0, type: 0, level: 0 })
   next = current(g)
@@ -78,7 +78,7 @@ test('Mosswood Pass and the Old Foundry teach local gold and level II and III up
   discover(g)
   next = current(g)
   assert.equal(next.def.id, 'forest-build')
-  assert.equal(next.view.target, '#cmdBuild')
+  assert.equal(next.view.target, '#towers')
 
   const local = { i: 0, type: 0, level: 0 }
   g.towers.push(local)
@@ -99,7 +99,7 @@ test('Mosswood Pass and the Old Foundry teach local gold and level II and III up
   discover(g)
   next = current(g)
   assert.equal(next.def.id, 'foundry-upgrade')
-  assert.equal(next.view.target, '#cmdBuild')
+  assert.equal(next.view.target, '#towers')
   const forge = { i: 0, type: 0, level: 0 }
   g.towers.push(forge)
   assert.equal(current(g, { selected: [forge] }).view.target, '#upgrade')
