@@ -50,7 +50,7 @@ export function createCamp(app, send, { toast = () => {}, reject = () => {} } = 
   let jump = false, me, yaw = 0, pitch = 0, last = 0, sent = 0, fire = false, tap = false, reload = false
   let hurtUntil = 0, pingArmed = false
   let lastHit = null, lastClock = 0, pendingCapture = 0
-  let triggerHeld = false, pressToken = 0, buyOpen = false, swapConfirm = null, buyOrderSerial = 0
+  let triggerHeld = false, pressToken = 0, buyOpen = false, swapConfirm = null
   const modalOpen = () => !!document.querySelector('dialog[open]')
   const playing = () => !!(me?.hp && app.g && app.online && !app.g.paused &&
     app.g.camp?.winner == null && app.g.phase !== 'lost' && !modalOpen())
@@ -190,12 +190,12 @@ export function createCamp(app, send, { toast = () => {}, reject = () => {} } = 
         const state = shopState(app.g, me)
         const row = state.items.find(entry => entry.id === item.id)
         if (!row || row.disabled) return
-        if (row.swap && swapConfirm !== item.id) {
-          swapConfirm = item.id
+        if (row.swap && swapConfirm !== item.id + row.swapFrom) {
+          swapConfirm = item.id + row.swapFrom
           renderBuy()
           return
         }
-        const payload = { item: item.id, orderId: 'buy:' + app.seat + ':' + item.id + ':' + (++buyOrderSerial) }
+        const payload = { item: item.id, price: row.price, orderId: crypto.getRandomValues(new Uint32Array(4)).join("-") }
         if (row.swap) {
           payload.swap = true
           payload.from = row.swapFrom
@@ -228,7 +228,7 @@ export function createCamp(app, send, { toast = () => {}, reject = () => {} } = 
       const note = button.querySelector('.buy-name small')
       const price = button.querySelector('.buy-price')
       if (title) title.textContent = itemName(row.id)
-      const confirm = swapConfirm === row.id && row.swap
+      const confirm = swapConfirm === row.id + row.swapFrom && row.swap
       let detail = row.owned ? tr('camp.owned') : row.disabled
         ? reasonText(row.disabled, row.disabled)
         : (row.slot === 1 ? tr('camp.slotPrimary') : row.slot === 4 ? tr('camp.slotGrenade') : '')

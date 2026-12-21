@@ -944,7 +944,7 @@ export function buyItem(g, h, rawId, { swap = false, from = null, orderId = null
   else if (isPrimary(id)) {
     if (h.primary === id) error = 'Already owned'
     else if (h.primary && h.primary !== id) {
-      if (!swap || from != null && from !== h.primary) error = 'Confirm swap'
+      if (!swap || from !== h.primary) error = 'Confirm swap'
     }
   } else if (isGrenade(id)) {
     if ((h.grenades[id] ?? 0) > 0) error = 'Already carrying ' + item.name
@@ -1056,8 +1056,7 @@ export function rangerControl(g, h, cmd = {}) {
   if (isBuy) {
     const raw = cmd.item ?? cmd.weapon ?? cmd.name ?? (typeof cmd.type === 'string' ? cmd.type : null) ??
       (typeof cmd.id === 'string' ? cmd.id : null)
-    const swap = cmd.swap === true || cmd.confirm === true || cmd.replace === true ||
-      cmd.replaces != null || cmd.from != null
+    const swap = cmd.swap === true || cmd.confirm === true || cmd.replace === true
     const from = itemId(cmd.from ?? cmd.replaces ?? (typeof cmd.replace === 'string' ? cmd.replace : null)) ??
       (cmd.from ?? cmd.replaces ?? null)
     const orderId = cmd.orderId ?? cmd.order ?? cmd.requestId ?? cmd.buyId ?? null
@@ -1090,7 +1089,11 @@ export function rangerControl(g, h, cmd = {}) {
     if (slot === 0 && (cmd.slot !== undefined)) slot = null
     if (slot == null) return 'Choose a slot'
     if (slot < 1 || slot > 4) return 'Invalid slot'
-    selectWeaponSlot(h, slot)
+    // The client ends its hold on every slot key, including empty slots.
+    if (!selectWeaponSlot(h, slot)) {
+      h.trigger = h.fireQueued = h.semiHeld = false
+      h.triggerSource = null
+    }
     return undefined
   }
   if (['scope', 'togglescope', 'aim', 'zoom'].includes(kind) || action === 'scope') {

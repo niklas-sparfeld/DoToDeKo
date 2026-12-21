@@ -191,14 +191,19 @@ function nextFreeSlot(g, store, team) {
   return used.size + 1
 }
 
-function fillerNearSpawn(g, f, team, store) {
-  const spot = mixedSpawnPosition(g, team, f.slot, store, f)
-  return Number.isFinite(f.a) && Math.hypot(f.a - spot.a, f.b - spot.b) <= 1.5
+// A returning player or departing bearer can make a pending retirement
+// unnecessary before the bot dies. Keep exactly the current excess marked.
+export function markExcessBots(bots, excess) {
+  const pending = bots.filter(f => f.retire)
+  if (pending.length >= excess) {
+    for (const f of pending.slice(Math.max(0, excess))) f.retire = false
+    return
+  }
+  const candidates = bots.filter(f => !f.retire).sort((a, b) =>
+    Number(b.respawn > 0) - Number(a.respawn > 0) || b.slot - a.slot)
+  for (const f of candidates.slice(0, excess - pending.length)) f.retire = true
 }
 
-// Reconcile both sides from assigned Riflemen and scripted red bearers.
-// Existing fillers are never renumbered; excess fillers retire at a safe
-// respawn (or immediately if they are already standing at their spawn).
 export function reconcileMixedFillers(g) {
   if (!g) return
   const store = g.camp ?? g.light ?? g.greatwood?.rifle
@@ -231,24 +236,8 @@ export function reconcileMixedFillers(g) {
     const occupied = team === 0 ? human[0] : human[1] + redBearers
     const fillers = store.fillers.filter(f => f.team === team)
     const total = occupied + fillers.length
-    if (total < target) {
-      let add = target - total
-      while (add-- > 0) makeMixedFiller(g, store, team, nextFreeSlot(g, store, team))
-    } else if (total > target) {
-      let excess = total - target
-      // Prefer retired/respawning/dead or spawn-standing fillers first.
-      const candidates = fillers.slice().sort((a, b) => {
-        const score = f => (f.retire ? 0 : 2) + (f.respawn > 0 || !(f.hp > 0) ? 1 : 0)
-        return score(a) - score(b) || a.slot - b.slot
-      })
-      for (const f of candidates) {
-        if (excess <= 0) break
-        if (f.retire) { excess--; continue }
-        f.retire = true
-        excess--
-        // Excess fillers finish their current life and retire on respawn.
-      }
-    }
+    markExcessBots(fillers, total - target)
+    for (let i = total; i < target; i++) makeMixedFiller(g, store, team, nextFreeSlot(g, store, team))
   }
 }
 

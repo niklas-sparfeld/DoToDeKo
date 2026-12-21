@@ -55,6 +55,9 @@ test('buy menu validates spawn, funds, swaps, stock, dedupes orders and debits t
   assert.equal(act(g, { kind: 'buy', item: 'awp' }, 1), 'Confirm swap')
   assert.equal(act(g, { kind: 'buy', item: 'awp', swap: true, from: 'ak' }, 1), undefined)
   assert.equal(teal.primary, 'awp')
+  assert.equal(act(g, { kind: 'buy', item: 'pump', swap: true }, 1), 'Confirm swap')
+  assert.equal(act(g, { kind: 'buy', item: 'pump', from: 'awp' }, 1), 'Confirm swap')
+  assert.equal(act(g, { kind: 'buy', item: 'pump', from: 'ak', swap: true }, 1), 'Confirm swap')
   assert.equal(teamPurse(g, 0), 225, 'replacement charges full price with no refund')
   assert.equal(act(g, { kind: 'buy', item: 'flash' }, 1), undefined)
   assert.equal(act(g, { kind: 'buy', item: 'flash' }, 1), 'Already carrying Flash')
@@ -373,6 +376,9 @@ test('mixed Journey flag fights reconcile fillers, count bearers, clean up and s
   g.units.push({ ...station(cell(site.a, site.b, g.width), g.width), task: 'bearer', goal: site.name, team: 1, hp: 100, max: 100, type: 'guard' })
   reconcileMixedFillers(g)
   assert.ok(g.light.fillers.some(f => f.team === 1 && f.retire))
+  g.units.pop()
+  reconcileMixedFillers(g)
+  assert.equal(g.light.fillers.filter(f => f.team === 1 && !f.retire).length, 5)
   // Resolution cleans up the encounter fillers.
   g.light.flagsLost = true
   reconcileMixedFillers(g)
@@ -385,4 +391,23 @@ test('mixed Journey flag fights reconcile fillers, count bearers, clean up and s
   gw.greatwood.phase = 'reveal'
   step(gw)
   assert.equal(gw.greatwood.rifle.fillers.length, 0)
+})
+
+test('empty grenade slot stops automatic fire even when the client drops the release', () => {
+  const g = battle(), f = g.party[0]
+  assert.equal(act(g, { kind: 'buy', item: 'ak' }, 1), undefined)
+  trigger(g, 1, { down: true, press: 1 })
+  assert.equal(act(g, { kind: 'select', slot: 4 }, 1), undefined)
+  assert.equal(f.weapon, 'ak')
+  assert.equal(f.trigger, false)
+  assert.equal(f.fireQueued, false)
+})
+
+test('rejoining before retirement preserves both six-player squads', () => {
+  const g = fresh('camp', 1, 7)
+  g.mode = 'journey'
+  for (let p = 1; p <= 6; p++) act(g, { kind: 'deploy', type: 'ranger' }, p)
+  depart(g, 6)
+  assert.equal(act(g, { kind: 'deploy', type: 'ranger' }, 6), undefined)
+  assert.ok(g.camp.bots.every(b => !b.retire))
 })

@@ -25,7 +25,7 @@ import {
   isGrenade, rifleSpread, syncAmmo,
 } from './rifle.js'
 import {
-  reconcileMixedFillers, mixedSpawnPosition, applyBotPreset, fillerPresetForSlot,
+  reconcileMixedFillers, markExcessBots, mixedSpawnPosition, applyBotPreset, fillerPresetForSlot,
   hurtMixedRifleTarget, ensureFiller, mixedRedBearers, isNearFriendlySpawn,
 } from './rifle-fillers.js'
 export { capture, ticketStart, respawnTicks } from './camp-map.js'
@@ -201,25 +201,13 @@ export function reconcileCampRoster(g) {
   }
   const target = Math.max(5, humans[0], humans[1])
   for (const team of [0, 1]) {
-    let bots = c.bots.filter(b => b && b.type === 'ranger' && (b.team ?? 0) === team)
+    const bots = c.bots.filter(b => b && b.type === 'ranger' && (b.team ?? 0) === team)
     let total = humans[team] + bots.length
     while (total < target) {
       c.bots.push(newBot(g, team, freeTeamSlot(g, team)))
       total++
     }
-    if (total > target) {
-      let excess = total - target
-      const candidates = bots.slice().sort((a, b) => {
-        const score = f => (f.retire ? 0 : 2) + (f.respawn > 0 || !(f.hp > 0) ? 1 : 0)
-        return score(a) - score(b) || (b.slot ?? 0) - (a.slot ?? 0)
-      })
-      for (const bot of candidates) {
-        if (excess <= 0) break
-        if (bot.retire) { excess--; continue }
-        bot.retire = true
-        excess--
-      }
-    }
+    markExcessBots(bots, total - target)
   }
 }
 
@@ -689,7 +677,7 @@ function stepMixedFillers(g, store, tealTargets, redTargets, structures) {
           f.to = Number.isInteger(next) && next >= 0 ? next : f.i
           const ground = topAt(g, f.a, f.b, rifleRadius)
           if (Number.isFinite(ground)) f.z = ground
-          if (!enemy) f.yaw = Math.atan2(dx, dy)
+          if (!enemy) f.yaw = Math.atan2(dx, -dy)
         }
       }
     }
