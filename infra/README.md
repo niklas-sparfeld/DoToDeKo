@@ -101,6 +101,8 @@ curl --resolve bramblewatch.sparfeld.eu:8444:127.0.0.1 -u "opencode:$pw" https:/
 
 The `opencode-proxy-reload.path` systemd unit restarts Caddy when `cert.mjs` atomically replaces the certificate, so renewals are picked up automatically.
 
+The game server's automatic A-record update uses the internet.bs API. internet.bs only accepts API calls from IPs listed in **My Account → My Profile → Reseller Settings → API allowed IP address(es)**, so when the ISP changes the Mac's public IPv4, update that allowlist too. Until then `journalctl -u bramblewatch` shows `NOT allowed to access your account` and the public hostname keeps resolving to the old IP; the sync succeeds on its next 15-minute tick after the allowlist is updated.
+
 To back up the authoritative state (the host `.bramblewatch-state.json` is now only a stale pre-migration copy; `setup-vm.sh` copies state only when the VM has none):
 
 ```bash

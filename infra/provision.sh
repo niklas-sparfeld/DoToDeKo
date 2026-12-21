@@ -11,8 +11,8 @@ curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
 apt-get install -y nodejs
 
 # OpenCode 2 CLI, which also serves the web UI.
-npm install --global @opencode/cli@2.6.1
-ln -sf "$(command -v opencode)" /usr/local/bin/opencode
+npm install --global @opencode/cli@2.6.6
+ln -sfn /usr/bin/opencode /usr/local/bin/opencode
 opencode --version
 
 if ! id bramble >/dev/null 2>&1; then
