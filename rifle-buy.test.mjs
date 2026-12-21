@@ -411,3 +411,15 @@ test('rejoining before retirement preserves both six-player squads', () => {
   assert.equal(act(g, { kind: 'deploy', type: 'ranger' }, 6), undefined)
   assert.ok(g.camp.bots.every(b => !b.retire))
 })
+
+test('Journey Timberwatch shares its team purse without spending campaign funds', () => {
+  const g = reach(5)
+  assert.equal(g.gold, 0)
+  for (const player of [1, 2]) assert.equal(act(g, { kind: 'deploy', type: 'ranger' }, player), undefined)
+  assert.equal(act(g, { kind: 'buy', item: 'ak' }, 1), undefined)
+  assert.equal(shopState(g, g.party.find(h => h.player === 2)).balance, 315)
+  assert.equal(g.gold, 0)
+  const copy = {}
+  assert.ok(restoreState(copy, JSON.parse(JSON.stringify(snapshotState(g)))))
+  assert.equal(teamPurse(copy, 0), 315)
+})

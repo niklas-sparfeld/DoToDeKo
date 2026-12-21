@@ -754,12 +754,10 @@ export function botThrowGrenade(g, h, target) {
 
 export function teamPurse(g, team = 0) {
   if (!g) return 0
-  if (g.mode === 'journey') return (team ?? 0) === 0 && Number.isFinite(g.gold) ? Math.max(0, g.gold) : 0
-  if (g.mode === 'greatwood') return (team ?? 0) === 0 && Number.isFinite(g.gold) ? Math.max(0, g.gold) : 0
+  // Timberwatch has no building budget, including in Journey.
   if (g.camp) {
     syncPurses(g.camp)
-    return g.mode === 'journey' ? ((team ?? 0) === 0 ? g.gold ?? 0 : 0)
-      : g.camp.purses[team === 1 ? 1 : 0] ?? 0
+    return g.camp.purses[team === 1 ? 1 : 0] ?? 0
   }
   return (team ?? 0) === 0 && Number.isFinite(g.gold) ? Math.max(0, g.gold) : 0
 }
@@ -769,11 +767,6 @@ export const purseOf = teamPurse
 
 function debitTeam(g, team, cost) {
   if (!(cost > 0)) return true
-  if (g.mode === 'journey' || !g.camp && g.greatwood) {
-    if ((team ?? 0) !== 0 || !(g.gold >= cost)) return false
-    g.gold -= cost
-    return true
-  }
   if (g.camp) {
     syncPurses(g.camp)
     const index = team === 1 ? 1 : 0
