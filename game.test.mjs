@@ -111,7 +111,7 @@ test('Journey can start at any selected world and Greatwood runs in both modes',
   assert.equal(endless.mode, 'endless')
   assert.equal(endless.world, 'greatwood')
   assert.equal(act(endless, { kind: 'deploy', type: -1 }), undefined)
-  assert.equal(buildingCap(endless, 1), 20)
+  assert.equal(buildingCap(endless, 1), 100)
   assert.equal(act(endless, { kind: 'returnCamp' }), 'No camp in Endless')
   endless.wave = waves(endless).length - 1
   endless.phase = 'play'

@@ -727,6 +727,12 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       group.className = 'builds-seat-group' + (localSeat ? ' local' : '')
       group.style.setProperty('--seat-color', color)
       group.dataset.seat = String(row.seat)
+      group.dataset.remaining = String(row.free)
+      group.title = name + ' · ' + row.free + ' slots remaining'
+      const freeLabel = document.createElement('em')
+      freeLabel.className = 'builds-seat-free'
+      freeLabel.textContent = row.free + ' free'
+      group.append(freeLabel)
       const dotCount = Math.max(row.cap, row.used)
       for (let n = 0; n < dotCount; n++) {
         const dot = document.createElement('i')

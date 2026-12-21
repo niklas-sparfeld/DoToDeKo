@@ -2,7 +2,7 @@
 // share one configured world total split evenly among deployed seats.
 import { rules } from './config.js'
 import { sectorOf } from './world.js'
-import { isGreatwood } from './greatwood-map.js'
+import { isGreatwood, greatwoodSlotTotal } from './greatwood-map.js'
 
 // Versioned rule flag on runs created after the split was introduced. Legacy
 // fields keep their original unrestricted or cumulative behavior.
@@ -27,7 +27,7 @@ export function buildingSlotScope(g) {
   if (isGreatwood(g)) {
     return {
       kind: 'greatwood',
-      total: g.greatwood?.tuning?.slots ?? rules.wave.greatwood?.slots ?? 20,
+      total: greatwoodSlotTotal(g),
       active: true,
       towers: (g.towers ?? []).filter(t => t && !t.fixed),
       local: () => true,

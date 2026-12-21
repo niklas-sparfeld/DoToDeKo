@@ -104,7 +104,7 @@ A deer path beyond the camp leads to a wide stretch of forest watched from three
 
 ### Day 38 · The Greatwood
 
-Past the courtyard's deer path, an iron ring sits in the moss beneath an old oak, its post worn smooth on one side. Two more stand along the tree line farther on, each with a small clear capture circle and narrow woodland trails slipping between the three approaches. The party can walk the trails to scout, but the Wardens' old watch rings need living Riflemen to hold them teal and only red standard bearers turn them.
+Past the courtyard's deer path, three worn iron rings stand in one open clearing at the meeting of three overgrown roads. Moss covers the triangle between them, and two staggered stands of trees keep any one post from watching all three. The party can walk the trails to scout the side glades, but the Wardens' old watch rings need living Riflemen to hold them teal and only red standard bearers turn them. Once two rings are held together the western roads open, the columns muster, and the fight moves out to the long bends and an enemy Nexus waiting behind three old foundations.
 
 ## Questions still open
 

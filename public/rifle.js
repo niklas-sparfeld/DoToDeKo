@@ -145,6 +145,9 @@ export function takeRifleShot(h, time, { bot = false } = {}) {
 
 // Compare the first hostile body entry with the first world obstruction and
 // classify the struck band (head, body or legs) for locational damage.
+const targetRadius = u => u.structure ? 1.15 : rifleRadius
+const targetHeight = u => u.structure === 'Nexus' ? 2.2 : u.structure ? 2.0 : heightOf(u)
+
 export function traceRifle(g, targets, shooter, yaw, pitch, shots, time, player) {
   const da = Math.sin(yaw), db = -Math.cos(yaw), slope = Math.tan(pitch)
   const start = shooter.z + eyeOf(shooter)
@@ -153,17 +156,19 @@ export function traceRifle(g, targets, shooter, yaw, pitch, shots, time, player)
     if (!u.hp || shooter.team === u.team) continue
     const a = u.a - shooter.a, b = u.b - shooter.b
     const along = da * a + db * b, side = a * db - b * da
-    if (Math.abs(side) > rifleRadius) continue
-    const half = Math.sqrt(rifleRadius ** 2 - side ** 2)
+    const radius = targetRadius(u)
+    if (Math.abs(side) > radius) continue
+    const half = Math.sqrt(Math.max(0, radius ** 2 - side ** 2))
     let entry = Math.max(0, along - half), exit = along + half
+    const height = targetHeight(u)
     if (slope) {
-      const foot = ((u.z ?? 0) - start) / slope, head = ((u.z ?? 0) + heightOf(u) - start) / slope
+      const foot = ((u.z ?? 0) - start) / slope, head = ((u.z ?? 0) + height - start) / slope
       entry = Math.max(entry, Math.min(foot, head))
       exit = Math.min(exit, Math.max(foot, head))
-    } else if (start < (u.z ?? 0) || start > (u.z ?? 0) + heightOf(u)) continue
+    } else if (start < (u.z ?? 0) || start > (u.z ?? 0) + height) continue
     if (entry > exit || entry >= range) continue
     hit = u
-    zone = hitZone(u, start + entry * slope)
+    zone = u.structure ? 'body' : hitZone(u, start + entry * slope)
     range = entry
   }
   const ray = traceShot(g, { a: shooter.a, b: shooter.b, z: start },

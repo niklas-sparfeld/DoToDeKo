@@ -14,7 +14,7 @@ import {
 } from './public/world.js'
 import {
   greatwoodMap, validateGreatwoodMap, greatwoodMaskBit, greatwoodMaskFromBytes,
-  GREATWOOD_TILES, GREATWOOD_MASK_CHARS, setGreatwoodMaskBits, blankGreatwoodMask,
+  GREATWOOD_TILES, GREATWOOD_MASK_CHARS, setGreatwoodMaskBits, blankGreatwoodMask, GREATWOOD_MIDPOINT,
 } from './public/greatwood-map.js'
 import {
   updateGreatwoodVision, captureGreatwood, greatwoodDeath, greatwoodSeat,
@@ -46,7 +46,7 @@ test('Greatwood keeps one continuous 155 x 63 board and preserves old woodland r
   assert.equal(y(sectorEnd(g), g.width), 31)
   assert.equal(g.gold, 380)
   assert.equal(rules.wave.greatwood.gold, 380)
-  assert.equal(g.greatwood.tuning.slots, 20)
+  assert.equal(g.greatwood.tuning.slots, 100)
   for (const row of [0, 1, 20, 21, 30, 31, 40, 41, 62]) {
     for (const col of [0, 1, 77, 146, 154]) {
       const i = row * g.width + col
@@ -76,12 +76,13 @@ test('Greatwood keeps one continuous 155 x 63 board and preserves old woodland r
 test('Greatwood generator is deterministic, seeded, connected and keeps rings and trails usable for 100 seeds', () => {
   let shapes = new Set()
   for (let seed = 0; seed < 100; seed++) {
-    const map = greatwoodMap(seed, 1)
+    const map = greatwoodMap(seed, GREATWOOD_VERSION)
     assert.equal(validateGreatwoodMap(map), true, 'seed ' + seed)
     assert.equal(map.width, 155)
     assert.equal(map.height, 63)
     assert.equal(map.branch, 'greatwood')
-    assert.deepEqual(greatwoodMap(seed, 1), map)
+    assert.deepEqual(greatwoodMap(seed, GREATWOOD_VERSION), map)
+    assert.equal(validateGreatwoodMap(greatwoodMap(seed, 1)), true, 'legacy seed ' + seed)
     shapes.add([...map.tree.slice(0, 4000)].join(''))
     const g = freshGreatwood(seed)
     for (const entry of GREATWOOD_ENTRIES) {
@@ -129,11 +130,11 @@ test('Greatwood placement validates every approach, living raider, ring approach
     }
   }
   const shared = path.filter(i => x(i, g.width) >= 132 && x(i, g.width) <= 140)
-  assert.ok(shared.length >= 6)
+  assert.ok(shared.length >= 4)
   const openBeside = []
   for (const tile of shared) for (const off of [g.width, -g.width, 1, -1]) {
     const t = tile + off
-    if (t >= 0 && t < boardTiles(g) && buildableAt(g, t) && isVisible(g, t) && !openBeside.includes(t)) openBeside.push(t)
+    if (t >= 0 && t < boardTiles(g) && buildableAt(g, t) && !openBeside.includes(t)) openBeside.push(t)
   }
   assert.ok(openBeside.length > 0)
   // moving builder close and building is accepted when the route stays open
@@ -176,10 +177,11 @@ test('Greatwood placement validates every approach, living raider, ring approach
   }
   g.towers = ringNeighbours
   refreshRaiderRoute(g)
-  assert.equal(routeFor(g, g.towers, sectorEnd(g), false)[ringTile] < 0, true)
+  assert.equal(routeFor(g, g.towers, sectorEnd(g), false)[ringTile] >= 0, true,
+    'the reserved ring connecting path keeps the circle reachable')
   g.towers = []
   refreshRaiderRoute(g)
-  // Shared team slot cap of 20 and full refunds
+  // Shared team slot cap of 100 and full refunds
   g.gold = 1000
   let built = 0
   for (let i = 0; i < boardTiles(g) && built < 20; i++) {
@@ -198,11 +200,11 @@ test('Greatwood placement validates every approach, living raider, ring approach
   assert.ok(g.gold > before)
 })
 
-test('Greatwood shares its 20-slot world limit evenly across deployed seats', () => {
+test('Greatwood shares its 100-slot world limit evenly across deployed seats', () => {
   const g = freshGreatwood(31)
   for (const seat of [1, 2, 3]) assert.equal(act(g, { kind: 'deploy', type: -1 }, seat), undefined)
   assert.equal(g.buildingShares, 1)
-  assert.deepEqual([1, 2, 3].map(seat => buildingCap(g, seat)), [7, 7, 6])
+  assert.deepEqual([1, 2, 3].map(seat => buildingCap(g, seat)), [34, 33, 33])
   g.greatwood.explored = greatwoodMaskFromBytes(new Uint8Array(GREATWOOD_TILES).fill(1))
   updateGreatwoodVision(g)
   g.gold = 2000
@@ -221,12 +223,12 @@ test('Greatwood shares its 20-slot world limit evenly across deployed seats', ()
     }
     return built
   }
-  assert.equal(place(1, 7), 7)
-  assert.equal(place(2, 7), 7)
-  assert.equal(place(3, 6), 6)
+  assert.equal(place(1, 34), 34)
+  assert.equal(place(2, 33), 33)
+  assert.equal(place(3, 33), 33)
   const usage = buildingSlotUsage(g)
-  assert.deepEqual(usage.rows.map(row => [row.seat, row.used, row.cap]), [[1, 7, 7], [2, 7, 7], [3, 6, 6]])
-  assert.deepEqual([usage.team.used, usage.team.cap, usage.team.free], [20, 20, 0])
+  assert.deepEqual(usage.rows.map(row => [row.seat, row.used, row.cap]), [[1, 34, 34], [2, 33, 33], [3, 33, 33]])
+  assert.deepEqual([usage.team.used, usage.team.cap, usage.team.free], [100, 100, 0])
   const h3 = g.party.find(p => p.player === 3)
   let blocked = false
   for (let i = 0; i < boardTiles(g); i++) {
@@ -244,19 +246,21 @@ test('Greatwood discovery persists while current sight is derived from living bo
   assert.equal(isExplored(g, 1, keep), true)
   const ring = g.greatwood.rings[0]
   const ringTile = ring.b * g.width + ring.a
-  assert.equal(isHidden(g, ringTile), true, 'far ring starts under fog')
+  assert.equal(isHidden(g, ringTile), false, 'central clearing rings start explored')
+  const far = GREATWOOD_ENTRIES[0].b * g.width + GREATWOOD_ENTRIES[0].a
+  assert.equal(isHidden(g, far), true, 'west outer lane starts under fog')
   const mask = g.greatwood.explored
   assert.equal(mask.length, GREATWOOD_MASK_CHARS)
   assert.equal(mask.length, 2442)
   assert.equal(g.greatwood.sight.length, 2442)
-  // Move one hero near the north ring to reveal it; the other can stay home.
+  // Move one hero near the north entry to reveal the outer lane; the other can stay home.
   const hero = g.party[1]
-  const near = ringTile - 2 * g.width
+  const near = far + 2 * g.width
   Object.assign(hero, { a: x(near, g.width), b: y(near, g.width), i: near, to: near })
   updateGreatwoodVision(g)
   assert.equal(isExplored(g, 1, near), true)
   assert.equal(isVisible(g, near), true)
-  assert.equal(isHidden(g, ringTile), false, 'walking close reveals terrain and ring location')
+  assert.equal(isHidden(g, far), false, 'walking close reveals terrain')
   // Leaving sight keeps discovery but hides live targets.
   Object.assign(hero, { a: x(keep, g.width), b: y(keep, g.width), i: keep, to: keep })
   updateGreatwoodVision(g)
@@ -266,15 +270,13 @@ test('Greatwood discovery persists while current sight is derived from living bo
   g.party[0].active = false
   const sightBefore = g.greatwood.sight
   updateGreatwoodVision(g)
-  assert.notEqual(g.greatwood.sight, sightBefore) // keep/tower still sight; different masks possible
+  assert.notEqual(g.greatwood.sight, sightBefore)
   assert.equal(isVisible(g, near), false)
   g.party[0].active = true
   // Completed tower grants base sight; unfinished tower does not.
   const towerTile = keep - 3
   g.towers.push({ id: 1, i: towerTile, type: 0, level: 0, hp: 100, max: 100, building: 1 })
-  const beforeTower = g.greatwood.sight
   updateGreatwoodVision(g)
-  assert.equal(isVisible(g, towerTile), isVisible(g, towerTile))
   g.towers[0].building = 0
   updateGreatwoodVision(g)
   assert.equal(g.greatwood.sight.length, 2442)
@@ -314,6 +316,7 @@ test('Greatwood discovery persists while current sight is derived from living bo
   // hidden tile targeting is rejected in simulation rules
   const enemy = { id: 777, type: 'raider', i: ringTile, to: ringTile, p: 0, hp: 50, max: 50, a: ring.a, b: ring.b, attack: 5 }
   g.units.push(enemy)
+  g.greatwood.phase = 'field'
   g.greatwood.explored = setGreatwoodMaskBits(g.greatwood.explored, [ringTile])
   updateGreatwoodVision(g)
   g.phase = 'play'
@@ -353,7 +356,7 @@ test('Greatwood captures only living Riflemen and bearers with pre-existing arit
   assert.equal(g.phase, 'play')
   // contested holds progress
   ring.progress = 10
-  const bearer = { id: 901, type: 'guard', task: 'bearer', ring: 'north', goal: 'North', team: 1, i: ringTile, to: ringTile, p: 0, hp: 100, max: 100, attack: 1, a: ring.a, b: ring.b }
+  const bearer = { id: 901, type: 'guard', task: 'bearer', ring: 'a', goal: 'A', team: 1, i: ringTile, to: ringTile, p: 0, hp: 100, max: 100, attack: 1, a: ring.a, b: ring.b }
   g.units.push(bearer)
   for (let n = 0; n < 5; n++) step(g)
   assert.equal(ring.progress, 10)
@@ -381,7 +384,6 @@ test('Greatwood captures only living Riflemen and bearers with pre-existing arit
   ranger.respawn = 100
   for (const r of g.greatwood.rings) r.progress = -59
   for (const r of g.greatwood.rings) {
-    // place a bearer per ring only for this tick
     g.units.push({ id: 1000 + r.a, type: 'guard', task: 'bearer', ring: r.id, goal: r.name, team: 1, i: r.b * g.width + r.a, to: r.b * g.width + r.a, p: 0, hp: 100, max: 100, attack: 1, a: r.a, b: r.b })
   }
   step(g)
@@ -393,28 +395,27 @@ test('Greatwood waves use designated entries and resolution waits for keep threa
   const g = freshGreatwood(41)
   assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
   const entryBands = waves(g).map(w => new Set(w.groups.map(gr => gr.band)))
-  assert.deepEqual([...entryBands[0]], ['north'])
-  assert.deepEqual([...entryBands[1]].sort(), ['centre', 'south'])
-  assert.deepEqual([...entryBands[2]].sort(), ['north', 'south'])
-  assert.deepEqual([...entryBands[3]].sort(), ['centre', 'north', 'south'])
-  assert.equal(waves(g).length, 16)
-  assert.deepEqual([...entryBands.at(-1)].sort(), ['centre', 'north', 'south'])
-  // wave 1 spawns at the north entry
+  assert.equal(waves(g).length, 26)
+  assert.deepEqual([...entryBands[0]], ['centre'])
+  assert.deepEqual([...entryBands[1]], ['centre'])
+  for (let i = 2; i < waves(g).length; i++)
+    assert.deepEqual([...entryBands[i]].sort(), ['centre', 'north', 'south'])
+  // wave 1 spawns at the midpoint and sends the first bearer toward A
   assert.equal(act(g, { kind: 'start' }), undefined)
   const schedule = g.greatwood.schedule
   assert.ok(schedule.length > 0)
-  assert.ok(schedule.some(s => s.role === 'bearer' && s.ring === 'north'))
+  assert.ok(schedule.some(s => s.role === 'bearer' && s.ring === 'a'))
   step(g)
   const spawn = g.units[0]
-  const northEntry = greatwoodEntryTile(g, GREATWOOD_ENTRIES[0])
-  assert.equal(spawn.i, northEntry)
+  const mid = GREATWOOD_MIDPOINT.b * g.width + GREATWOOD_MIDPOINT.a
+  assert.equal(spawn.i, mid)
   assert.equal(g.next[spawn.i] >= 0, true)
   // clear remaining schedule and place a bearer still walking to its ring
   g.greatwood.schedule = []
   g.spawned = waveSize(g)
   g.units = []
   const ring = g.greatwood.rings[0]
-  const bearer = { id: 2000, type: 'guard', task: 'bearer', ring: 'north', goal: 'North', team: 1, i: northEntry, to: northEntry, p: 0, hp: 100, max: 100, attack: 1, a: x(northEntry, g.width), b: y(northEntry, g.width), arrivalAt: g.tick + 200 }
+  const bearer = { id: 2000, type: 'guard', task: 'bearer', ring: 'a', goal: 'A', team: 1, i: mid, to: mid, p: 0, hp: 100, max: 100, attack: 1, a: x(mid, g.width), b: y(mid, g.width), arrivalAt: g.tick + 200 }
   g.units = [bearer]
   g.greatwood.lastBearerArrival = bearer.arrivalAt
   step(g)
@@ -429,7 +430,10 @@ test('Greatwood waves use designated entries and resolution waits for keep threa
   assert.equal(g.wave, 1, 'next wave begins planning')
   assert.equal(g.phase, 'plan')
   assert.equal(g.greatwood.secured, false)
-  // winning the final wave secures the field without advancing the parent journey
+  // Surviving wave 26 alone no longer secures the field; the Nexus decides it.
+  g.greatwood.phase = 'field'
+  g.greatwood.revealDone = true
+  g.greatwood.waveEndsAt = g.tick
   g.wave = waves(g).length - 1
   g.phase = 'play'
   g.greatwood.schedule = []
@@ -437,10 +441,9 @@ test('Greatwood waves use designated entries and resolution waits for keep threa
   g.units = []
   g.tick += 10
   step(g)
-  assert.equal(g.greatwood.secured, true)
-  assert.equal(g.cleared, true)
+  assert.equal(g.greatwood.secured, false)
+  assert.equal(g.wave, waves(g).length)
   assert.equal(g.phase, 'plan')
-  assert.equal(act(g, { kind: 'start' }), 'Patrol secured')
 })
 
 test('Greatwood death timers lock in seat history, scale with time and forward respawns respect safety', () => {
@@ -518,14 +521,14 @@ test('Greatwood death timers lock in seat history, scale with time and forward r
   seat.b = ring.b
   g.units = []
   let options = greatwoodSpawnOptions(g, h)
-  assert.equal(options[0].id, 'north')
+  assert.equal(options[0].id, 'a')
   assert.equal(options.at(-1).id, 'keep')
-  assert.equal(act(g, { kind: 'spawn', site: 'north' }, h.player), undefined)
+  assert.equal(act(g, { kind: 'spawn', site: 'a' }, h.player), undefined)
   // enemy presence removes forward eligibility at revival
-  const bearer = { id: 3001, type: 'guard', task: 'bearer', ring: 'north', team: 1, i: ringTile, to: ringTile, p: 0, hp: 100, max: 100, attack: 1, a: ring.a, b: ring.b }
+  const bearer = { id: 3001, type: 'guard', task: 'bearer', ring: 'a', team: 1, i: ringTile, to: ringTile, p: 0, hp: 100, max: 100, attack: 1, a: ring.a, b: ring.b }
   g.units.push(bearer)
   options = greatwoodSpawnOptions(g, h)
-  assert.equal(options.some(o => o.id === 'north'), false)
+  assert.equal(options.some(o => o.id === 'a'), false)
   g.units = []
   // simultaneous revivals reserve distinct tiles
   g.phase = 'play'
@@ -741,13 +744,13 @@ test('Greatwood Rifleman can select a spawn, survive idle retreat and resume a s
   assert.equal(greatwoodSeat(restored, 1).deaths, 1)
 })
 
-test('Greatwood scouting reaches southern fog and the camera follows the full board', () => {
+test('Greatwood scouting reaches western fog and the camera follows the full board', () => {
   const g = freshGreatwood(51)
   assert.equal(act(g, { kind: 'deploy', type: 0 }), undefined)
-  const { a, b } = g.greatwood.rings[2], i = worldCell(g, a, b)
+  const { a, b } = GREATWOOD_ENTRIES[0], i = worldCell(g, a, b)
   assert.ok(isHidden(g, i))
   assert.equal(act(g, { kind: 'move', i, a, b }), undefined)
-  for (let n = 0; n < 450 && g.party[0].destination; n++) step(g)
+  for (let n = 0; n < 900 && g.party[0].destination; n++) step(g)
   assert.equal(g.party[0].i, i)
   assert.ok(isVisible(g, i))
   for (const width of [420, 1300]) {

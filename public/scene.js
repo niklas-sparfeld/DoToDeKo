@@ -1066,6 +1066,20 @@ export function battlefield(canvas, { detailBudget } = {}) {
     const enemies = isGreatwood(g) ? g.units.filter(u => isVisible(g, u.i)) : g.units
     if (isGreatwood(g)) {
       drawRifles([...g.party, ...enemies], g.greatwood.rifle, pov, g)
+      if (Number(g.branchVersion) !== 1) {
+        for (const sign of mapAt(g, 0).signs ?? []) {
+          if (isHidden(g, sign.b * g.width + sign.a)) continue
+          put(pixel, paint('#6f5238'), sign.a, 0.3, sign.b, 0.12, 0.6, 0.12)
+          put(pixel, paint('#d6be8b'), sign.a, 0.62, sign.b, 0.5, 0.28, 0.08)
+        }
+        for (const site of mapAt(g, 0).supplies ?? []) {
+          if (isHidden(g, site.b * g.width + site.a)) continue
+          const claimed = g.greatwood.supplies?.[site.id] === true
+          put(pixel, paint('#6f5238'), site.a, 0.35, site.b, 0.55, 0.5, 0.55)
+          put(pixel, paint(claimed ? '#4bfed3' : '#ffd778'), site.a, 0.86, site.b, 0.06, 0.55, 0.06)
+          put(pixel, paint(claimed ? '#4bfed3' : '#ffd778'), site.a + 0.22, 0.72, site.b, 0.3, 0.22, 0.04)
+        }
+      }
       for (const site of g.greatwood.rings) {
         if (isHidden(g, site.b * g.width + site.a)) continue
         const color = paint(site.progress === capture ? '#4bfed3' : site.progress === -capture ? '#ff5645' : '#ffd778')

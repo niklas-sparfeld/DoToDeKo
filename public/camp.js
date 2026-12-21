@@ -162,6 +162,8 @@ export function stepRifles(g) {
   l.deaths = (l.deaths ?? []).filter(d => l.time - d.time < deathMemory)
   const teal = g.party.filter(h => h.type === 'ranger' && !h.respawn && h.hp > 0)
   const red = g.units.filter(u => u.task === 'bearer' && u.hp > 0)
+  const structures = g.units.filter(u => u.structure && u.siege && u.hp > 0)
+  for (const u of structures) { u.team = 1; u.z = 0 }
   for (const u of red) {
     u.team = 1
     const floor = topAt(g, u.a, u.b, rifleRadius)
@@ -181,7 +183,7 @@ export function stepRifles(g) {
     if (!order.fire || f.cooldown || g.phase !== 'play') continue
     const aim = takeRifleShot(f, l.time)
     if (!aim) continue
-    const hit = traceRifle(g, red, f, aim.yaw, aim.pitch, l.shots, l.time, f.player)
+    const hit = traceRifle(g, [...red, ...structures], f, aim.yaw, aim.pitch, l.shots, l.time, f.player)
     if (!hit) continue
     const dealt = Math.max(1, Math.round(zoneDamage(hit.zone, RIFLE.body) * vulnFactor(hit.target)))
     hit.target.hp = Math.max(0, hit.target.hp - dealt)

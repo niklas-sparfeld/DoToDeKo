@@ -1,6 +1,7 @@
-import { enemy, awardXp } from './config.js'
+import { rules, enemy, awardXp } from './config.js'
 import { cleanLane } from './lane.js'
-import { position } from './world.js'
+import { position, isGreatwood } from './world.js'
+import { greatwoodBearerDefeated } from './greatwood.js'
 import { halt } from './units.js'
 import { creditKill } from './stats.js'
 import { recordDeath } from './camp-map.js'
@@ -16,13 +17,23 @@ export function reap(g) {
       h.target = null
       if (!h.attackMove && !h.patrol) halt(h)
     }
+    if (u.task === 'bearer') greatwoodBearerDefeated(g, u)
     if (u.unpaid) return false
-    creditKill(g, u, u.killedBy)
     const stats = enemy(u)
-    g.gold += stats.reward
-    if (!u.structure && stats.xp) {
-      const [a, b] = position(u, g.width)
-      awardXp(g, stats.xp, a, b)
+    let paid = true
+    if (isGreatwood(g) && u.cycle > 0 && g.greatwood) {
+      const cap = g.greatwood.tuning?.cycleRewardCap ?? rules.wave.greatwood?.cycleRewardCap ?? 210
+      const earned = g.greatwood.cycleEarned ?? 0
+      if (earned + stats.reward > cap) paid = false
+      else g.greatwood.cycleEarned = earned + stats.reward
+    }
+    if (paid) {
+      creditKill(g, u, u.killedBy)
+      g.gold += stats.reward
+      if (!u.structure && stats.xp) {
+        const [a, b] = position(u, g.width)
+        awardXp(g, stats.xp, a, b)
+      }
     }
     return false
   })

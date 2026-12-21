@@ -1,6 +1,6 @@
 import { rules, buffTotal } from './config.js'
 import { x, worldCell, mapAt, greatwoodKeepTile, GREATWOOD_WIDTH, GREATWOOD_HEIGHT } from './world.js'
-import { isGreatwood, greatwoodMaskBit, setGreatwoodMaskBits, greatwoodMaskFromBytes, GREATWOOD_TILES } from './greatwood-map.js'
+import { isGreatwood, isLegacyGreatwood, greatwoodMaskBit, setGreatwoodMaskBits, greatwoodMaskFromBytes, GREATWOOD_TILES, GREATWOOD_CLEARING, greatwoodVersion } from './greatwood-map.js'
 
 
 export function greatwoodExplored(g, i) {
@@ -72,7 +72,9 @@ export function updateGreatwoodVision(g) {
     if (t.hp != null && !(t.hp > 0)) continue
     views.push({ tile: t.i, radius: base })
   }
-  const viewKey = bodySight + '|' + views.map(view => view.tile + ':' + view.radius).join(',')
+  const gw = g.greatwood
+  const phase = isLegacyGreatwood(g) ? 'legacy' : (gw.phase ?? 'field')
+  const viewKey = bodySight + '|' + phase + '|' + (gw.revealTicks ?? 0) + '|' + views.map(view => view.tile + ':' + view.radius).join(',')
   const signature = (g.greatwood.explored ?? '') + '|' + (g.greatwood.sight ?? '') + '|' + viewKey
   const cached = visionCache.get(g)
   if (cached && cached.gw === g.greatwood && cached.signature === signature) return
@@ -95,6 +97,29 @@ export function updateGreatwoodVision(g) {
       }
     }
     sight[view.tile] = 1
+  }
+  // The opening shares live sight of the whole central clearing, including
+  // the midpoint spawn and the first creeps leaving it.
+  if (!isLegacyGreatwood(g) && phase === 'opening') {
+    for (let b = 22; b <= 41; b++) {
+      for (let a = 64; a <= 90; a++) {
+        const u = (a - GREATWOOD_CLEARING.a) / (GREATWOOD_CLEARING.rx + 0.8)
+        const v = (b - GREATWOOD_CLEARING.b) / (GREATWOOD_CLEARING.ry + 0.8)
+        if (u * u + v * v <= 1) sight[b * GREATWOOD_WIDTH + a] = 1
+      }
+    }
+    // Follow the road just past the eastern lip so the first creeps leaving
+    // the clearing stay in shared sight.
+    for (const tile of map.pathTiles?.centre ?? []) {
+      const col = tile % GREATWOOD_WIDTH
+      if (col >= 64 && col <= 94) sight[tile] = 1
+    }
+  }
+  // The one-time reveal sweeps shared sight across the western muster yard,
+  // columns and foundation sites. Discovery persists after the preview fades.
+  if (!isLegacyGreatwood(g) && phase === 'reveal' && (gw.revealTicks ?? 0) > 0) {
+    for (let b = 1; b < GREATWOOD_HEIGHT - 1; b++)
+      for (let a = 1; a <= 40; a++) sight[b * GREATWOOD_WIDTH + a] = 1
   }
   const sightMask = greatwoodMaskFromBytes(sight)
   g.greatwood.sight = sightMask

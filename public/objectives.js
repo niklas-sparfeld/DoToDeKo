@@ -301,36 +301,144 @@ function greatwoodObjective(g) {
   const bands = [...new Set((current?.groups ?? []).map(group => group.band))]
   const names = { north: 'North', centre: 'Centre', south: 'South' }
   const directions = bands.map(band => names[band] ?? band).join(' + ') || 'North'
+  const legacy = Number(g.branchVersion) === 1
+  const phase = legacy ? 'field' : (gw.phase ?? 'opening')
   const detail = rules.journal[11]?.hint ?? 'Capture the three rings and keep the keep standing.'
-  const held = [0, 0]
-  const marks = rings.map(ring => {
-    const tile = ring.b * g.width + ring.a
-    const known = greatwoodMaskBit(gw.explored, tile)
-    const owner = ring.progress === capture ? 0 : ring.progress === -capture ? 1 : null
-    if (owner !== null) held[owner]++
-    const percent = Math.round(Math.abs(ring.progress ?? 0) * 100 / Math.max(1, capture))
-    const active = ring.inside && ring.inside[0] > 0 && ring.inside[0] === ring.inside[1]
-    const label = ring.name ?? ring.id ?? 'Ring'
-    const task = 'Hold ' + label
-    if (active) return { label, task, state: 'active', note: 'Contested', title: label + ' · Contested' }
-    if (owner === 0) return { label, task, state: 'teal', note: 'Teal', title: label + ' · Teal' }
-    if (owner === 1) return { label, task, state: 'red', note: 'Red', title: label + ' · Red' }
-    if ((ring.progress ?? 0) > 0) return { label, task, state: 'teal', note: known ? percent + '%' : 'Scout', title: label + ' · Teal capturing' }
-    if ((ring.progress ?? 0) < 0) return { label, task, state: 'red', note: percent + '%', title: label + ' · Red capturing' }
-    return { label, task, state: 'pending', note: known ? 'Neutral' : 'Unscouted', title: label + ' · Neutral' }
-  })
+  const ringMarks = () => {
+    const held = [0, 0]
+    const marks = rings.map(ring => {
+      const tile = ring.b * g.width + ring.a
+      const known = greatwoodMaskBit(gw.explored, tile)
+      const owner = ring.progress === capture ? 0 : ring.progress === -capture ? 1 : null
+      if (owner !== null) held[owner]++
+      const percent = Math.round(Math.abs(ring.progress ?? 0) * 100 / Math.max(1, capture))
+      const active = ring.inside && ring.inside[0] > 0 && ring.inside[0] === ring.inside[1]
+      const label = ring.name ?? ring.id ?? 'Ring'
+      const task = 'Hold ' + label
+      if (active) return { label, task, state: 'active', note: 'Contested', title: label + ' · Contested' }
+      if (owner === 0) return { label, task, state: 'teal', note: 'Teal', title: label + ' · Teal' }
+      if (owner === 1) return { label, task, state: 'red', note: 'Red', title: label + ' · Red' }
+      if ((ring.progress ?? 0) > 0) return { label, task, state: 'teal', note: known ? percent + '%' : 'Scout', title: label + ' · Teal capturing' }
+      if ((ring.progress ?? 0) < 0) return { label, task, state: 'red', note: percent + '%', title: label + ' · Red capturing' }
+      return { label, task, state: 'pending', note: known ? 'Neutral' : 'Unscouted', title: label + ' · Neutral' }
+    })
+    return { marks, held }
+  }
+  if (legacy) {
+    const { marks, held } = ringMarks()
+    const cycleLabel = g.mode === 'endless' && cycle > 0 ? 'Cycle ' + (cycle + 1) + ' · ' : ''
+    const status = gw.secured ? 'Patrol secured'
+      : g.phase === 'play' ? cycleLabel + directions + ' · ' + held[0] + '–' + held[1] + ' rings'
+      : 'Plan · ' + cycleLabel + 'Next: ' + directions
+    return {
+      tone: gw.secured ? 'jade' : held[1] ? 'rose' : held[0] ? 'teal' : 'gold',
+      icon: 'flag', title: 'The Greatwood', detail, status,
+      meter: { label: 'Waves cleared', value: Math.min(total, index), max: total },
+      marks,
+    }
+  }
+  if (phase === 'opening') {
+    const { marks, held } = ringMarks()
+    const target = gw.tuning?.openingHoldTicks ?? rules.wave.greatwood?.openingHoldTicks ?? 160
+    const intercept = gw.openingIntercept || gw.openingRifleman === false ||
+      !(g.party ?? []).some(h => h.type === 'ranger')
+    const hold = Math.min(target, gw.holdTicks ?? 0)
+    const seconds = Math.round(hold / 2) / 10
+    const status = gw.secured ? 'Patrol secured'
+      : gw.holdBanked ? 'Clearing banked · Finish the opening packs'
+      : 'Opening · Hold 2 rings ' + seconds + 's/' + (target / 20) + 's' +
+        (intercept ? ' · Bearers left ' + Math.max(0, (gw.openingBearersTotal ?? 0) - (gw.openingBearersDefeated ?? 0)) : '')
+    return {
+      tone: held[1] ? 'rose' : held[0] >= 2 ? 'teal' : 'gold',
+      icon: 'flag', title: 'The Greatwood',
+      detail: intercept ? 'No Rifleman deployed · Defeat both banner bearers and keep two rings clear for 8s.' : detail,
+      status,
+      meter: { label: 'Hold two rings', value: Math.floor(hold / 20), max: Math.floor(target / 20) },
+      marks,
+    }
+  }
+  if (phase === 'reveal') {
+    return {
+      tone: 'gold', icon: 'flag', title: 'The Greatwood',
+      detail: 'Three roads open in six seconds · The central clearing is your rally point.',
+      status: 'Reveal · Western muster · ' + Math.ceil((gw.revealTicks ?? 0) / 20) + 's',
+      meter: { label: 'Muster', value: Math.max(0, 120 - (gw.revealTicks ?? 0)), max: 120 },
+      marks: [],
+    }
+  }
+  const marks = []
+  const supplies = gw.supplies ?? {}
+  const supplyDefs = {
+    north: { name: 'North trail', a: 50, b: 23 },
+    south: { name: 'South trail', a: 50, b: 43 },
+  }
+  for (const id of ['north', 'south']) {
+    const def = supplyDefs[id]
+    const claimed = supplies[id] === true
+    const progress = gw.supplyProgress?.[id] ?? 0
+    marks.push({
+      label: def.name, task: 'Scout ' + def.name,
+      state: claimed ? 'teal' : progress > 0 ? 'active' : 'pending',
+      note: claimed ? 'Secured +4 slots' : progress > 0 ? Math.round(progress / 2) + '%' : 'Optional supplies',
+      title: def.name + (claimed ? ' · Supplies secured' : ' · Stand uncontested for 5s · +4 slots'),
+    })
+  }
+  const siege = gw.siege ?? {}
+  const live = (g.units ?? []).filter(u => u.siege && u.hp > 0)
+  const towers = live.filter(u => u.structure === 'Tower')
+  const nexus = live.find(u => u.structure === 'Nexus')
+  const siegeActive = !!siege.active || !!siege.started
+  let shield = null, vulnerable = null
+  if (siegeActive) {
+    const towerDefs = [
+      ['north', 'North tower'], ['centre', 'Centre tower'], ['south', 'South tower'],
+    ]
+    for (const [id, label] of towerDefs) {
+      const standing = towers.find(u => u.lane === id)
+      marks.push({
+        label, task: 'Destroy ' + label,
+        state: standing ? 'red' : 'done',
+        note: standing ? 'Standing' : 'Down',
+        title: label + (standing ? ' · Enemy hero tower · HP ' + standing.hp : ' · Destroyed'),
+      })
+    }
+    const shielded = !!nexus && towers.length > 1
+    shield = { towers: towers.length, required: 2, dropped: !shielded }
+    vulnerable = nexus && !shielded
+      ? { kind: 'Nexus', id: nexus.id, a: nexus.a, b: nexus.b, label: 'Nexus' }
+      : towers[0]
+        ? { kind: 'Tower', id: towers[0].id, a: towers[0].a, b: towers[0].b, label: 'Siege tower' }
+        : null
+    marks.push({
+      label: 'Nexus', task: 'Destroy the Nexus',
+      state: !nexus ? 'done' : shielded ? 'pending' : 'active',
+      note: !nexus ? 'Destroyed' : shielded ? 'Shield up · ' + towers.length + ' towers standing' : 'Shield down',
+      title: !nexus ? 'Nexus destroyed'
+        : shielded ? 'Nexus shielded · Destroy any two of ' + towers.length + ' towers'
+          : 'Nexus exposed · Single vulnerable target',
+    })
+  }
   const cycleLabel = g.mode === 'endless' && cycle > 0 ? 'Cycle ' + (cycle + 1) + ' · ' : ''
+  const siegeLabel = siegeActive
+    ? ' · Siege ' + towers.length + ' towers · ' + (nexus && towers.length > 1 ? 'Nexus shielded' : 'Nexus exposed')
+    : ''
   const status = gw.secured ? 'Patrol secured'
-    : g.phase === 'play' ? cycleLabel + directions + ' · ' + held[0] + '–' + held[1] + ' rings'
-    : 'Plan · ' + cycleLabel + 'Next: ' + directions
+    : !legacy && waveNumber < total && waveNumber === 18 ? 'Wave 19 · Siege warns at 21'
+      : g.phase === 'play' ? cycleLabel + directions + siegeLabel
+        : 'Plan · ' + cycleLabel + 'Next: ' + directions + siegeLabel
   return {
-    tone: gw.secured ? 'jade' : held[1] ? 'rose' : held[0] ? 'teal' : 'gold',
-    icon: 'flag',
-    title: 'The Greatwood',
-    detail,
+    tone: gw.secured ? 'jade' : siegeActive ? (nexus ? 'rose' : 'teal') : 'gold',
+    icon: 'flag', title: 'The Greatwood',
+    detail: siegeActive
+      ? 'Destroy any two enemy towers to drop the Nexus shield, then destroy the Nexus and keep the keep standing.'
+      : 'Scout the outer glades and trail crates for extra building slots, then hold three mazes.',
     status,
     meter: { label: 'Waves cleared', value: Math.min(total, index), max: total },
     marks,
+    shield,
+    vulnerable,
+    shieldCount: siegeActive ? towers.length : null,
+    vulnerableTarget: vulnerable,
   }
 }
 

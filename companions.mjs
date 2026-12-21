@@ -4,7 +4,8 @@ import { rules } from './public/config.js'
 import { availableCharacters, isHeroChoice } from './public/expedition.js'
 import { depart } from './public/state.js'
 import { WORKER, isBuilderType } from './public/builders.js'
-import { isGreatwood } from './public/greatwood-map.js'
+import { isGreatwood, isLegacyGreatwood } from './public/greatwood-map.js'
+import { buildingSlotUsage } from './public/building-slots.js'
 import { isRookArena } from './public/rook.js'
 
 const character = (run, seat) => run.game.party.find(h => h.player === seat)
@@ -248,6 +249,30 @@ function assignGreatwoodRoles(run, choices) {
     roles.set(seat, type)
   }
 
+  // A companion whose building share is idle rotates into construction once
+  // every current Builder share is full, preserving queued or downed seats.
+  if (!isLegacyGreatwood(g) && g.phase === 'plan' && g.greatwood?.phase !== 'reveal') {
+    const usage = buildingSlotUsage(g)
+    const effective = seat => roles.get(seat) ?? character(run, seat)?.type
+    const builderSeats = [...new Set([...g.party.map(h => h.player)])]
+      .filter(seat => isBuilderType(effective(seat)))
+    const builderFree = builderSeats.reduce((sum, seat) => sum + (usage?.bySeat.get(seat)?.free ?? 0), 0)
+    const fighters = g.party.filter(h => !isBuilderType(effective(h.player)))
+    if (usage && builderFree === 0 && fighters.length > 1) {
+      const candidate = botSeats
+        .map(seat => ({ seat, h: character(run, seat) }))
+        .filter(({ seat, h }) => h && !h.respawn && !h.orders?.length && !isBuilderType(effective(seat)) &&
+          (usage.bySeat.get(seat)?.free ?? 0) > 0 &&
+          !(effective(seat) === 'ranger' &&
+            g.party.filter(p => effective(p.player) === 'ranger').length <= 1))
+        .sort((a, b) => (usage.bySeat.get(b.seat)?.free ?? 0) - (usage.bySeat.get(a.seat)?.free ?? 0) ||
+          a.seat - b.seat)[0]
+      if (candidate && builder !== undefined) {
+        if (isHeroChoice(effective(candidate.seat))) usedHeroes.delete(effective(candidate.seat))
+        roles.set(candidate.seat, builder)
+      }
+    }
+  }
   // A human role left missing by a scarce seat is covered by the human job
   // itself (a human hero intercepts when only construction could be added).
   applyRolePlan(run, roles, g)

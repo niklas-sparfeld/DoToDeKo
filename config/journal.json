@@ -143,9 +143,9 @@
     "title": "The Greatwood",
     "day": 38,
     "site": "Deep forest patrol",
-    "text": "The deer path beyond the camp led us farther than any map had marked. Under an old oak an iron ring sat in the moss, its post worn smooth on one side. Farther on we found two more, spaced along the tree line. Someone had kept watch over this whole stretch of wood, not only the road.",
+    "text": "The deer path beyond the camp led us to a broad clearing at the meeting of three overgrown roads. Three worn iron rings stood in the moss, their posts smooth on one side; two staggered stands of trees kept any one post from watching all three. Someone had kept watch over this whole stretch of wood, not only the road. Far to the west, three old foundations and a shield-marked Nexus waited behind the lane mouths.",
     "reward": "Forest patrol",
-    "hint": "Scout from Camp with heroes and a Rifleman. Hold the three rings during waves to open forward respawns, and keep all three from turning red. The three roads share one 20-slot building limit, split evenly among deployed players. Fog hides the trails and rings until someone walks them.",
+    "hint": "Fight the clearing first: hold two rings together for eight seconds, then watch the six-second western muster. Defend three long mazes from wave 3. Secure the two trail crates for +4 slots each. At wave 21 destroy any two siege towers to drop the Nexus shield, then destroy the Nexus while the keep stands.",
     "characters": [
       "builder",
       "heroes",

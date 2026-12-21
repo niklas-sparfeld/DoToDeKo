@@ -190,16 +190,27 @@ export function validate(config) {
     enemies: record,
     greatwood: (v) => {
       if (!record(v)) return false
-      if (Object.keys(v).some(key => !['version', 'gold', 'slots', 'respawn', 'deathDelay', 'deathTimeDivisor', 'waves'].includes(key))) return false
-      if (v.version !== 1) return false
+      const allowed = [
+        'version', 'gold', 'slots', 'respawn', 'deathDelay', 'deathTimeDivisor', 'waves',
+        'supplyBonus', 'supplyTicks', 'openingHoldTicks', 'revealTicks', 'reinforcementInterval',
+        'siegeWave', 'tailTicks', 'windowTicks', 'windows', 'siegeTowerHp', 'siegeTowerAttack',
+        'siegeTowerRange', 'siegeTowerDelay', 'siegeNexusHp', 'cycleRewardCap',
+      ]
+      if (Object.keys(v).some(key => !allowed.includes(key))) return false
+      if (v.version !== 2) return false
       if (!int(v.gold) || !positive(v.slots) || !positive(v.respawn)) return false
       if (!positive(v.deathDelay) || !positive(v.deathTimeDivisor)) return false
-      if (!list(v.waves, 16) || v.waves.length !== 16) return false
+      for (const key of ['supplyBonus', 'supplyTicks', 'openingHoldTicks', 'revealTicks',
+        'reinforcementInterval', 'siegeWave', 'tailTicks', 'windowTicks'])
+        if (v[key] !== undefined && !int(v[key])) return false
+      if (v.windows !== undefined && (!Array.isArray(v.windows) || !v.windows.every(n => positive(n)))) return false
+      if (!list(v.waves, 32) || v.waves.length !== 26) return false
       for (const wave of v.waves) {
         if (!record(wave)) return false
-        if (Object.keys(wave).some(key => !['name', 'interval', 'growth', 'minionScale', 'groups'].includes(key))) return false
+        if (Object.keys(wave).some(key => !['name', 'interval', 'growth', 'minionScale', 'groups', 'stage'].includes(key))) return false
         if (typeof wave.name !== 'string' || !wave.name.trim() || wave.name.length > 24) return false
         if (!positive(wave.interval) || !int(wave.growth) || !number(0.01, 1)(wave.minionScale)) return false
+        if (wave.stage !== undefined && !number(1, 150)(wave.stage)) return false
         if (!Array.isArray(wave.groups) || !wave.groups.length || wave.groups.length > 3) return false
         const bands = new Set()
         for (const group of wave.groups) {
@@ -212,12 +223,12 @@ export function validate(config) {
           if (!positive(group.repeats)) return false
           if (group.delay !== undefined && !int(group.delay)) return false
           if (group.bearers !== undefined) {
-            if (!Array.isArray(group.bearers) || group.bearers.length > 1) return false
+            if (!Array.isArray(group.bearers) || group.bearers.length > 2) return false
             for (const bearer of group.bearers) {
               if (!record(bearer)) return false
               if (Object.keys(bearer).some(key => !['type', 'ring', 'lead'].includes(key))) return false
               if (typeof bearer.type !== 'string' || !Object.hasOwn(config.wave.enemies, bearer.type) || config.wave.enemies[bearer.type].heroFinish) return false
-              if (!['north', 'centre', 'south'].includes(bearer.ring)) return false
+              if (!['a', 'b', 'c', 'north', 'centre', 'south'].includes(bearer.ring)) return false
               if (bearer.lead !== undefined && !number(0.1, 1)(bearer.lead)) return false
             }
           }

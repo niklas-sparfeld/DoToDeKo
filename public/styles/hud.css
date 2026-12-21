@@ -758,6 +758,14 @@ header .top-right {
   border-color: var(--seat-color, #ffda83);
   box-shadow: 0 0 0 1px #0b151a88 inset;
 }
+.builds-seat-free {
+  margin: 0 3px 0 1px;
+  color: var(--seat-color, #ffda83);
+  font: bold 9px/1 system-ui;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .builds-dot {
   display: block;
   width: 7px;

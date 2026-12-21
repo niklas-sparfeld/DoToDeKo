@@ -855,7 +855,11 @@ function handleSnapshot(snapshot) {
     draft.close()
   }
   if (!previous || previous.branch !== snapshot.branch) {
-    if (isGreatwood(snapshot)) focus(sectorEnd(snapshot), snapshot)
+    if (isGreatwood(snapshot)) {
+      if (Number(snapshot.branchVersion) !== 1 && snapshot.greatwood?.phase === 'opening' && snapshot.hero?.i != null)
+        focus(snapshot.hero.i, snapshot)
+      else focus(sectorEnd(snapshot), snapshot)
+    }
     else focus(sectorStart(snapshot, snapshot.depth) + (snapshot.gates && snapshot.depth === 5 ? 31 : 20), snapshot)
   }
   if (snapshot.gates && previous && !previous.gates) {

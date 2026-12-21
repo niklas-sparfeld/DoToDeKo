@@ -798,9 +798,15 @@ function prepareGreatwoodTerrain(map) {
   if (!terrainDefs.length) return
   const r = seededRandom(hashSeed(map.seed, 0x74657272))
   const free = []
+  const clearing = map.clearing
   for (let i = 0; i < map.width * map.height; i++) {
     if (map.tree[i] || map.unbuildable[i] || map.pathMask[i]) continue
-    if (map.rings.some(ring => Math.hypot(i % map.width - ring.a, Math.floor(i / map.width) - ring.b) < 4)) continue
+    const col = i % map.width, row = Math.floor(i / map.width)
+    if (map.rings.some(ring => Math.hypot(col - ring.a, row - ring.b) < 4)) continue
+    if (clearing) {
+      const u = (col - clearing.a) / clearing.rx, v = (row - clearing.b) / clearing.ry
+      if (u * u + v * v <= 1.05) continue
+    }
     free.push(i)
   }
   let cursor = 0

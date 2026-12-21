@@ -16,7 +16,7 @@ import { capture as ringCapture, radius as ringRadius } from '../public/camp-map
 import { isVisible, isExplored } from '../public/explore.js'
 import {
   greatwoodSpawnOptions, greatwoodSeat, ringKnown, greatwoodRingAt, greatwoodRevive,
-  greatwoodWaveReady, greatwoodWaveSchedule,
+  greatwoodWaveReady, greatwoodWaveSchedule, greatwoodPhase,
 } from '../public/greatwood.js'
 import { readCatalog } from '../catalog.mjs'
 import { createBot, greatwoodChooseSpawn, greatwoodAnnouncedBands, greatwoodRegion } from './bot.mjs'
@@ -1699,6 +1699,8 @@ export function runGreatwoodMatch(options = {}) {
   }
 
   function updateStartLogs(g, loopTick) {
+    if (Number(g.branchVersion) !== 1 && greatwoodPhase(g) === 'reveal' &&
+        (g.greatwood?.revealTicks ?? 0) > 0 && !rushedStart) return
     const entry = telemetry.state.activeWave
     const ready = hostReady(g, loopTick)
     if (ready.ready || loopTick >= planBudget + planningStartTick || rushedStart) {
@@ -1774,10 +1776,16 @@ export function runGreatwoodMatch(options = {}) {
   }
 
   function hostReady(g, loopTick) {
+    const v2 = Number(g.branchVersion) !== 1
+    const stage = v2 ? greatwoodPhase(g) : 'legacy'
+    if (v2 && stage === 'reveal' && (g.greatwood?.revealTicks ?? 0) > 0) {
+      return { ready: false, scoutingDone: true, jobsDone: true, defendersInPosition: true,
+        unfinishedJobs: [], reasons: ['muster'] }
+    }
     const bands = greatwoodAnnouncedBands(g)
     const rings = g.greatwood?.rings ?? []
-    const announcedRings = rings.filter(r => bands.includes(r.band))
-    const scoutingDone = !scouting || announcedRings.every(r => ringKnown(g, r))
+    const announcedRings = stage === 'opening' || !v2 ? rings.filter(r => bands.includes(r.band)) : []
+    const scoutingDone = !scouting || stage !== 'opening' && v2 ? true : announcedRings.every(r => ringKnown(g, r))
     const live = (g.party ?? []).filter(h => h.active !== false && !(h.respawn > 0))
     const unfinishedJobs = []
     for (const h of live) {
@@ -1793,6 +1801,7 @@ export function runGreatwoodMatch(options = {}) {
         const input = h.input
         const moving = !!input && (Math.abs(input.forward ?? 0) > 0.01 || Math.abs(input.right ?? 0) > 0.01)
         if (moving) return false
+        if (v2 && stage !== 'opening') return true
         const known = announcedRings.filter(r => ringKnown(g, r))
         if (!known.length) return true
         return known.some(r => Math.hypot(h.a - r.a, h.b - r.b) <= ringRadius + 2.5)

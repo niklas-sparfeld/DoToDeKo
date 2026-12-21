@@ -18,7 +18,7 @@ import { absorb, characterDamage, near, vulnFactor } from './combat.js'
 import { recordDeath } from './camp-map.js'
 import {
   W, H, x, y, cell, worldCell, fieldCell, fieldTile, position, sectorStart, sectorEnd, specialAt, buildableAt, laneAt, sectorOf,
-  isGreatwood, GREATWOOD_ENTRIES, greatwoodEntryTile, boardTiles, boardHeight,
+  isGreatwood, GREATWOOD_ENTRIES, greatwoodEntryTile, boardTiles, boardHeight, mapAt,
 } from './world.js'
 import { isAct1, act1Battlefield, act1TowerActive, act1TeamUsage, act1HasSlot } from './act1.js'
 import { usesBuildingShares, hasBuildingSlot } from './building-slots.js'
@@ -37,7 +37,9 @@ import {
 import { isRookArena, rookDefeated } from './rook.js'
 import {
   greatwoodExplored, greatwoodSpawnOptions, setGreatwoodSpawn, greatwoodDeath, updateGreatwoodVision,
+  greatwoodPhase, greatwoodOpeningStartTiles,
 } from './greatwood.js'
+import { GREATWOOD_MIDPOINT, isLegacyGreatwood } from './greatwood-map.js'
 
 export function busyEngineerRobots(g, player) {
   return (g.towers ?? []).filter(t => t && t.robot === true && t.owner === player && t.building > 0).length
@@ -122,6 +124,17 @@ function deploy(g, player, type) {
         h.respawn = 0
         revive(g, h)
       }
+      if (!isLegacyGreatwood(g) && greatwoodPhase(g) === 'opening' &&
+          g.phase === 'plan' && g.wave === 0) {
+        const used = new Set(g.party.filter(p => p !== h && p.active !== false && !p.respawn).map(p => p.i))
+        const tile = greatwoodOpeningStartTiles(g, h).find(i => !used.has(i))
+        if (tile != null) {
+          const a = x(tile, g.width), b = y(tile, g.width)
+          Object.assign(h, station(tile, g.width), { a, b, hp: heroStats(h).hp, respawn: 0 })
+          if (h.type === 'ranger')
+            Object.assign(h, { team: 0, z: 0, vz: 0, yaw: Math.PI / 2, pitch: 0, input: null, cooldown: 0, crouch: false, grounded: true })
+        }
+      }
     }
     updateGreatwoodVision(g)
     return
@@ -200,8 +213,12 @@ function greatwoodPlacementError(g, towers, paths, next) {
     const tile = greatwoodEntryTile(g, entry)
     if (!(route[tile] >= 0)) return 'Keep a path open'
   }
+  if (!isLegacyGreatwood(g)) {
+    const mid = GREATWOOD_MIDPOINT.b * g.width + GREATWOOD_MIDPOINT.a
+    if (!(route[mid] >= 0)) return 'Keep the clearing road open'
+  }
   for (const u of g.units ?? []) {
-    if (!(u.hp > 0) || u.task === 'bearer') continue
+    if (!(u.hp > 0) || u.task === 'bearer' || u.structure) continue
     if (Number.isInteger(u.i) && !(route[u.i] >= 0)) return 'Keep a path open'
     if (Number.isInteger(u.to) && u.to !== u.i && !(route[u.to] >= 0)) return 'Keep a path open'
   }
@@ -209,6 +226,13 @@ function greatwoodPlacementError(g, towers, paths, next) {
   for (const ring of g.greatwood?.rings ?? []) {
     const tile = ring.b * g.width + ring.a
     if (!(route[tile] >= 0) || !(walk[tile] >= 0)) return 'Keep ' + ring.name + ' reachable'
+  }
+  if (!isLegacyGreatwood(g)) {
+    const map = mapAt(g, 0)
+    for (const supply of map.supplies ?? []) {
+      const tile = supply.b * g.width + supply.a
+      if (!(walk[tile] >= 0)) return 'Keep ' + supply.name + ' reachable'
+    }
   }
   return null
 }
@@ -765,6 +789,8 @@ export function act(
     if (isGreatwood(g) && g.greatwood?.secured) return 'Patrol secured'
     if (g.camp) return 'No wave to start'
     if (g.phase !== 'plan') return 'Wave already started'
+    if (isGreatwood(g) && greatwoodPhase(g) === 'reveal' && (g.greatwood?.revealTicks ?? 0) > 0)
+      return 'Watch the western muster'
     const error = g.light && lightReady(g)
     if (error) return error
     beginWave(g)
@@ -1220,7 +1246,12 @@ export function attackError(g, id) {
   if (!Number.isInteger(id) || !target) return 'Target gone'
   if (isGreatwood(g) && !isVisible(g, target.i)) return 'Target hidden'
   if (target.locked) return 'Destroy the outer tower first'
-  if (target.warded) return 'Shielded until the winch'
+  if (isGreatwood(g) && target.structure === 'Nexus' && target.siege) {
+    const towers = (g.units ?? []).filter(u => u.structure === 'Tower' && u.siege && u.hp > 0).length
+    target.warded = towers > 1
+    if (target.warded) return 'Shielded until two towers fall'
+  }
+  if (target.warded) return isGreatwood(g) ? 'Shielded until two towers fall' : 'Shielded until the winch'
 }
 
 function castError(h, slot) {

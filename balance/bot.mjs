@@ -13,7 +13,7 @@ import { availableCharacters, pending, ruinTile, towerLimit, levelLimit } from '
 import { lightReady, siteApproach, waveStep, activeLightSite } from '../public/light.js'
 import { isRookArena, rookTuning } from '../public/rook.js'
 import { walkRoute, routeFor, closestGround } from '../public/pathing.js'
-import { isGreatwood } from '../public/greatwood-map.js'
+import { isGreatwood, GREATWOOD_MIDPOINT } from '../public/greatwood-map.js'
 import { isVisible, isExplored } from '../public/explore.js'
 import { campOpen, topAt } from '../public/voxel-world.js'
 import { attackRay } from '../public/attack-ray.js'
@@ -25,7 +25,7 @@ import { botMove } from '../public/camp-ai.js'
 import { isBuilderType } from '../public/builders.js'
 import { pointOpen } from '../public/navigation.js'
 import { radius as ringRadius, capture as ringCapture } from '../public/camp-map.js'
-import { greatwoodRingAt, greatwoodSpawnOptions, greatwoodSeat, ringKnown } from '../public/greatwood.js'
+import { greatwoodRingAt, greatwoodSpawnOptions, greatwoodSeat, ringKnown, greatwoodPhase } from '../public/greatwood.js'
 import { RIFLE } from '../public/rifle.js'
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
@@ -748,6 +748,27 @@ export function greatwoodScoutTarget(g, h, seat, bot, policy) {
     .filter(p => p.active !== false && !p.respawn && p.hp > 0 && !isBuilderType(p.type))
     .sort((a, b) => a.player - b.player)
   const scoutIndex = Math.max(0, scouts.findIndex(p => p.player === h.player))
+  const v2 = Number(g.branchVersion) !== 1
+  const stage = v2 ? greatwoodPhase(g) : 'legacy'
+  if (v2 && stage !== 'opening') {
+    if (policy.greatwoodScout !== false) {
+      const bandList = bands.length ? bands : GW_ALL_BANDS
+      for (const band of bandList) {
+        for (let k = 0; k < 4; k++) {
+          const tile = gwBandFrontier(g, band, k, h.i)
+          if (tile != null && bot.gwScoutFailed !== tile + ':' + (g.greatwood?.explored ?? ''))
+            return { band, tile, mode: 'scout' }
+        }
+      }
+    }
+    if (h.type === 'ranger') {
+      const foe = gwRangerVisibleFoe(g, h)
+      if (foe) return { band: bands[0] ?? 'centre', tile: null, mode: 'foe', foe }
+      return { band: bands[0] ?? 'centre', tile: null, mode: 'hold' }
+    }
+    const tile = gwCommonStagingTile(g)
+    return { band: bands[0] ?? 'centre', tile, mode: 'stage' }
+  }
   if (policy.greatwoodScout !== false) {
     const ordered = unknown.length ? unknown : []
     for (let offset = 0; offset < ordered.length; offset++) {
@@ -983,7 +1004,7 @@ function gwRangerInput(g, seat, h, bot, { targetTile = null, targetPoint = null,
 
 function gwRangerVisibleFoe(g, h) {
   return g.units
-    .filter(u => u.hp > 0 && u.task === 'bearer' && isVisible(g, u.i))
+    .filter(u => u.hp > 0 && (u.task === 'bearer' || (u.structure && u.siege && !u.warded)) && isVisible(g, u.i))
     .sort((a, b) =>
       distance(h.a, h.b, a.a, a.b) - distance(h.a, h.b, b.a, b.b) || (a.id ?? 0) - (b.id ?? 0))[0] ?? null
 }
@@ -1048,6 +1069,24 @@ function gwRangerPlanOrPlay(g, seat, h, bot, policy) {
   }
   if (g.phase !== 'play') return false
   const foe = gwRangerVisibleFoe(g, h)
+  const v2 = Number(g.branchVersion) !== 1
+  const stage = v2 ? greatwoodPhase(g) : 'legacy'
+  if (v2 && stage !== 'opening') {
+    if (foe) {
+      gwRangerInput(g, seat, h, bot, {
+        targetTile: worldCell(g, foe.a, foe.b), targetPoint: [foe.a, foe.b], foe, stop: 0.2,
+      })
+      return true
+    }
+    const target = greatwoodScoutTarget(g, h, seat, bot, policy)
+    if (target.mode === 'scout' && target.tile != null) {
+      gwRangerInput(g, seat, h, bot, { targetTile: target.tile, stop: 0.28 })
+      return true
+    }
+    const hold = gwCommonStagingTile(g)
+    gwRangerInput(g, seat, h, bot, { targetTile: hold, targetPoint: [x(hold, g.width), y(hold, g.width)], stop: 0.3 })
+    return true
+  }
   const ring = gwRangerRingTarget(g, h, bot)
   if (ring) {
     const dist = distance(h.a, h.b, ring.a, ring.b)
@@ -1077,6 +1116,11 @@ function gwHeroTargetScore(g, h, u) {
   const kx = x(keep, width), ky = y(keep, width)
   const speed = rules.wave.enemies[u.type]?.speed ?? (u.task === 'bearer' ? 0.085 : 0.075)
   let score = 0
+  if (u.structure && u.siege) {
+    const d = Math.hypot(ua - ha, ub - hb)
+    score = (u.structure === 'Nexus' ? 340 : 270) - d * 0.4
+    return score
+  }
   if (u.task === 'bearer') {
     const ring = greatwoodRingAt(g, u.ring ?? u.goal)
     const remaining = ring ? Math.max(0, ringCapture + ring.progress) : ringCapture
@@ -1111,18 +1155,18 @@ function gwHeroPlayAct(g, seat, h, bot, policy) {
   const intercept = policy.greatwoodIntercept !== false && strategy !== 'unattended'
   const visible = g.units.filter(u =>
     u.hp > 0 && !u.locked && !u.warded && isVisible(g, u.i))
-  const enemies = intercept
-    ? visible.filter(u => {
-        if (u.task === 'bearer') return true
-        const [ua, ub] = position(u, g.width)
-        // Columns belong to home towers until they become keep leaks; chasing
-        // them away from an approach leaves the bearers a free run.
-        return Math.hypot(ua - kx, ub - ky) <= 28
-      })
-    : visible.filter(u => {
-        const [ua, ub] = position(u, g.width)
-        return Math.hypot(ua - kx, ub - ky) <= 9
-      })
+  const enemies = visible.filter(u => {
+    if (u.structure && u.siege) return !u.warded
+    if (!intercept) {
+      const [ua, ub] = position(u, g.width)
+      return Math.hypot(ua - kx, ub - ky) <= 9
+    }
+    if (u.task === 'bearer') return true
+    const [ua, ub] = position(u, g.width)
+    // Columns belong to home towers until they become keep leaks; chasing
+    // them away from an approach leaves the bearers a free run.
+    return Math.hypot(ua - kx, ub - ky) <= 28
+  })
   const now = bot.loopTick ?? 0
   const current = enemies.find(u => u.id === bot.gwTargetId)
   let best = null, bestScore = -Infinity
@@ -1139,6 +1183,29 @@ function gwHeroPlayAct(g, seat, h, bot, policy) {
   if (!choice) {
     bot.gwTargetId = null
     if (g.phase === 'play') {
+      if (Number(g.branchVersion) !== 1 && greatwoodPhase(g) !== 'opening') {
+        const sites = mapAt(g, 0).siege
+        const live = (g.units ?? []).filter(u => u.siege && u.structure && u.hp > 0)
+        const towers = live.filter(u => u.structure === 'Tower')
+        const nexus = live.find(u => u.structure === 'Nexus')
+        if (greatwoodPhase(g) === 'field' && g.greatwood?.siege?.started) {
+          const goal = nexus && !nexus.warded ? nexus : (towers[0] ?? null)
+          if (goal) {
+            const approach = [goal.a + (goal.a < 20 ? 2.5 : 0), goal.b]
+            gwMoveHeroPoint(g, seat, h, bot, approach[0], approach[1])
+            return true
+          }
+        }
+        if (sites && g.greatwood?.siege?.started && nexus && nexus.warded) {
+          const tower = towers[0]
+          if (tower) { gwMoveHeroPoint(g, seat, h, bot, tower.a + 2.5, tower.b); return true }
+        }
+        const target = greatwoodScoutTarget(g, h, seat, bot, policy)
+        if (target.mode === 'scout' && target.tile != null) {
+          gwMoveHero(g, seat, h, bot, target.tile, policy)
+          return true
+        }
+      }
       const bands = greatwoodAnnouncedBands(g)
       const interception = intercept && gwInterceptPoint(g, h, bands, policy)
       if (interception) gwMoveHeroPoint(g, seat, h, bot, interception.a, interception.b)

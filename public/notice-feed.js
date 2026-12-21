@@ -46,6 +46,14 @@ export function noticeView(notice, { roster, seat } = {}) {
       color: lost ? COLORS.down : COLORS.hero,
     }
   }
+  if (notice.kind === 'banner') {
+    return {
+      kind: 'banner',
+      glyph: '⚑',
+      text: notice.text ?? (notice.ring ? 'Red banner toward ' + notice.ring : 'Red banner'),
+      color: COLORS.down,
+    }
+  }
   if (notice.kind === 'breach') {
     return {
       kind: 'breach',

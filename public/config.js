@@ -113,7 +113,14 @@ function generatedWaves(g) {
 export const waves = g => isGreatwood(g)
   ? (g.greatwood?.waves ?? rules.wave.greatwood?.waves ?? [])
   : (g?.light && columns[g.depth]) || (g ? generatedWaves(g) : rules.wave.forest)
-export const currentWave = (g) => waves(g)[g.wave % waves(g).length]
+export const currentWave = (g) => {
+  const list = waves(g)
+  if (isGreatwood(g) && Number(g.branchVersion) !== 1 && list.length >= 3 && g.wave >= list.length) {
+    const over = g.wave - list.length
+    return list[list.length - 3 + (over % 3)]
+  }
+  return list[g.wave % list.length]
+}
 export function waveSize(g) {
   const wave = currentWave(g)
   if (Array.isArray(wave?.groups)) {
@@ -274,15 +281,20 @@ export function waveScale(g, wave = currentWave(g)) {
   const chapter = staged && (legacy || stage <= 3)
     ? rules.journal[chapterIndex - 1]
     : null
-  const areaScale = wave.minionScale * (chapter?.scale ?? 1)
   const area = areaOf(g)
-  const cycle = isEndless(g) && (area === 'forest' || area === 'ravine')
-    ? Math.floor(g.wave / waves(g).length) : 0
+  const greatwoodCycle = isGreatwood(g) && Number(g.branchVersion) !== 1 &&
+    waves(g).length > 0 && g.wave >= waves(g).length
+    ? Math.floor((g.wave - waves(g).length) / 3) + 1 : 0
+  const areaScale = wave.minionScale * (chapter?.scale ?? 1) *
+    (greatwoodCycle ? 1 + greatwoodCycle * 0.08 : 1)
+  const cycle = greatwoodCycle || (isEndless(g) && (area === 'forest' || area === 'ravine')
+    ? Math.floor(g.wave / waves(g).length) : 0)
   // Early Journey chapters already carry their own builder-only pacing curve.
   const partyScale = chapter ? 1 : partyHealthScale(g)
   const health = (difficultyStats(g).health ?? 1) *
     (rules.wave.areaHealth?.[area] ?? 1) * partyScale
-  return { areaScale, cycle, healthScale: areaScale * (1 + cycle * 0.6) * health }
+  const cycleGrowth = greatwoodCycle ? 0.12 : 0.6
+  return { areaScale, cycle, healthScale: areaScale * (1 + cycle * cycleGrowth) * health }
 }
 export const leveling = () => rules.loadouts.leveling
 export const levelOf = (h) => h.level ?? 1

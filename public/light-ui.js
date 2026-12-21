@@ -8,7 +8,9 @@ import { roadRoute } from './pathing.js'
 import { regionX, x, y, position, elevationAt, cell, yardBarricades } from './world.js'
 import { radius, capture } from './camp-map.js'
 import { chip } from './labels.js'
-import { isGreatwood, greatwoodWaves } from './greatwood.js'
+import {
+  isGreatwood, greatwoodWaves, greatwoodPhase, greatwoodOpeningStatus, greatwoodSiegeState,
+} from './greatwood.js'
 import { isHidden, isVisible } from './explore.js'
 import { isRookArena, rookBriefing, ROOK_BRIEFING } from './rook.js'
 import { rookHudState, drawRookFloor } from './rook-ui.js'
@@ -97,23 +99,52 @@ function greatwoodHud(g, start, phase, count, threats) {
   const total = Math.max(1, waves(g).length)
   const bands = [...new Set((current?.groups ?? []).map(group => group.band))]
   const names = { north: 'North', centre: 'Centre', south: 'South' }
-  const directions = bands.map(band => names[band] ?? band).join(' + ') || 'North'
-  phase.textContent = 'The Greatwood'
-  start.hidden = false
-  start.disabled ||= !!g.greatwood?.secured || g.phase !== 'plan'
-  startLabel(start, g.greatwood?.secured ? 'Secured' : 'Start wave')
-  start.title = g.greatwood?.secured ? 'The patrol is secured' : 'Start when the party is ready'
-  count.textContent = g.greatwood?.secured ? 'Patrol secured'
-    : plan ? 'Wave ' + (g.wave + 1) + ' of ' + total + ' · Next: ' + directions
-    : 'Wave ' + (g.wave + 1) + ' of ' + total + ' · ' + directions
+  const directions = bands.map(band => names[band] ?? band).join(' + ') || 'Centre'
+  const legacy = Number(g.branchVersion) === 1
+  const stage = legacy ? 'field' : greatwoodPhase(g)
   const held = g.greatwood?.rings?.filter(ring => ring.progress === 60 && !(ring.inside?.[1] > 0)).length ?? 0
   const lost = g.greatwood?.rings?.filter(ring => ring.progress === -60).length ?? 0
-  threats.textContent = g.paused ? 'Paused · Open Menu to resume'
-    : g.greatwood?.secured ? 'All ' + total + ' waves held. The Greatwood is secure.'
-    : plan ? 'Scout with heroes and a Rifleman · Capture rings during waves · ' + held + ' held · ' + lost + ' red'
-    : 'Hold the rings with Riflemen · Stop red bearers · ' + held + ' held · ' + lost + ' red'
+  phase.textContent = 'The Greatwood'
+  start.hidden = false
+  const reveal = stage === 'reveal' && (g.greatwood?.revealTicks ?? 0) > 0
+  start.disabled ||= !!g.greatwood?.secured || g.phase !== 'plan' || reveal
+  startLabel(start, g.greatwood?.secured ? 'Secured' : reveal ? 'Muster' : 'Start wave')
+  start.title = g.greatwood?.secured ? 'The patrol is secured'
+    : reveal ? 'Watch the western muster preview'
+      : 'Start when the party is ready'
+  if (g.greatwood?.secured) {
+    count.textContent = 'Patrol secured'
+    threats.textContent = g.paused ? 'Paused · Open Menu to resume' : 'The Greatwood is secure.'
+    return
+  }
+  if (!legacy && stage === 'reveal') {
+    count.textContent = 'Western muster · ' + Math.ceil((g.greatwood.revealTicks ?? 0) / 20) + 's'
+    threats.textContent = g.paused ? 'Paused · Open Menu to resume'
+      : 'Three columns wait in the west · The clearing is your rally point'
+    return
+  }
+  if (!legacy && stage === 'opening') {
+    const status = greatwoodOpeningStatus(g) ?? {}
+    count.textContent = 'Wave ' + (g.wave + 1) + ' of ' + total + ' · Hold two rings'
+    const hold = ((status.holdTicks ?? 0) / 20).toFixed(1)
+    threats.textContent = g.paused ? 'Paused · Open Menu to resume'
+      : plan ? 'Opening · 3 rings in the clearing · ' + held + ' held · ' + lost + ' red'
+        : (status.intercept
+          ? 'No Rifleman · Bearers left ' + (status.bearersLeft ?? 0) + ' · ' + status.held + '/2 rings clear'
+          : 'Riflemen hold two rings · ') + ' · Hold ' + hold + 's/8s'
+  } else {
+    const siege = greatwoodSiegeState(g)
+    const siegeText = siege?.started
+      ? ' · Siege · ' + siege.aliveTowers + ' towers · ' + (siege.shielded ? 'shield up' : 'Nexus exposed')
+      : ''
+    const windowText = g.greatwood?.windowTicks > 0
+      ? ' · Construction window ' + Math.ceil(g.greatwood.windowTicks / 20) + 's' : ''
+    count.textContent = 'Wave ' + (g.wave + 1) + ' of ' + total + ' · ' + directions + siegeText + windowText
+    threats.textContent = g.paused ? 'Paused · Open Menu to resume'
+      : plan ? 'Scout the outer glades and trail crates · Three roads · Next: ' + directions + siegeText
+        : 'Hold three mazes · ' + held + ' rally rings' + siegeText
+  }
 }
-
 
 function drawGreatwoodRings(c, g, view, ring, z) {
   const gold = '#ffdb83', teal = '#69ffe0', red = '#ff806d'

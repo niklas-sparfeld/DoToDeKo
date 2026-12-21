@@ -8,8 +8,11 @@ import { localMinimapTransform, worldRegion } from './camera.js'
 import { flagOwner } from './camp-map.js'
 import { pingColor } from './ping.js'
 import { isHidden, isVisible } from './explore.js'
-import { isGreatwood, GREATWOOD_ENTRIES } from './greatwood-map.js'
-import { boardHeight } from './world.js'
+import {
+  isGreatwood, isLegacyGreatwood, GREATWOOD_ENTRIES, GREATWOOD_MIDPOINT,
+  GREATWOOD_SUPPLIES, GREATWOOD_SIEGE,
+} from './greatwood-map.js'
+import { boardHeight, mapAt } from './world.js'
 import { ink, gold, cream, mint, diamond, pingFlag } from './map-markers.js'
 
 const wooded = '#31533c',
@@ -105,6 +108,83 @@ function drawMinimapMarkers(c, g, t) {
       const [a, b] = tileCenter(tile)
       const color = site.progress === 60 ? mint : site.progress === -60 ? '#ff5142' : site.progress < 0 ? '#ff806d' : gold
       markerDiamond(c, a, b, color, Math.max(3, unit * 0.8))
+    }
+    if (!isLegacyGreatwood(g)) {
+      const gw = g.greatwood ?? {}
+      const phase = gw.phase ?? 'opening'
+      const arrow = (col, row, color, size = 0.9) => {
+        const [a, b] = tileCenter(row * g.width + col)
+        const length = Math.max(7, unit * size * 2.4)
+        c.save()
+        c.strokeStyle = color
+        c.fillStyle = color
+        c.lineWidth = Math.max(1.5, unit * 0.22)
+        c.beginPath()
+        c.moveTo(a - length * 0.5, b)
+        c.lineTo(a + length * 0.5, b)
+        c.stroke()
+        c.beginPath()
+        c.moveTo(a + length * 0.62, b)
+        c.lineTo(a + length * 0.2, b - length * 0.28)
+        c.lineTo(a + length * 0.2, b + length * 0.28)
+        c.closePath()
+        c.fill()
+        c.restore()
+      }
+      if (phase === 'opening') {
+        arrow(GREATWOOD_MIDPOINT.a, GREATWOOD_MIDPOINT.b, '#ff806d', 1.05)
+        markerDiamond(c, ...tileCenter(GREATWOOD_MIDPOINT.b * g.width + GREATWOOD_MIDPOINT.a), '#ff5142', Math.max(3, unit * 0.7))
+      } else if (phase === 'reveal' || phase === 'field') {
+        for (const entry of GREATWOOD_ENTRIES) arrow(entry.a + 2, entry.b, '#bd53ff', 0.8)
+      }
+      for (const [index, site] of (mapAt(g, 0).supplies ?? GREATWOOD_SUPPLIES).entries()) {
+        const tile = site.b * g.width + site.a
+        if (!tileIn(tile) || isHidden(g, tile)) continue
+        const claimed = g.greatwood?.supplies?.[site.id] === true
+        const progress = g.greatwood?.supplyProgress?.[site.id] ?? 0
+        const color = claimed ? mint : progress > 0 ? '#9ff1ff' : gold
+        const [a, b] = tileCenter(tile)
+        const size = Math.max(3, unit * 0.85)
+        box(c, a - size / 2 - 1, b - size / 2 - 1, size + 2, size + 2, ink)
+        box(c, a - size / 2, b - size / 2, size, size, color)
+        c.strokeStyle = ink
+        c.lineWidth = Math.max(1, size * 0.16)
+        c.beginPath()
+        c.moveTo(a - size * 0.25, b)
+        c.lineTo(a + size * 0.25, b)
+        c.moveTo(a, b - size * 0.25)
+        c.lineTo(a, b + size * 0.25)
+        c.stroke()
+      }
+      const siege = gw.siege
+      if (siege?.started || siege?.active) {
+        for (const u of g.units ?? []) {
+          if (!u.siege || !u.structure || !(u.hp > 0)) continue
+          const tile = u.i
+          if (!tileIn(tile) || (!isVisible(g, tile) && !(phase === 'reveal'))) continue
+          const [a, b] = tileCenter(tile)
+          if (u.structure === 'Tower') {
+            c.save()
+            c.strokeStyle = '#ff806d66'
+            c.lineWidth = 1
+            c.beginPath()
+            c.arc(a, b, Math.max(4, (u.range ?? 5.5) * t.scale * 0.5), 0, Math.PI * 2)
+            c.stroke()
+            c.restore()
+            markerBox(c, a, b, unit * 1.3, '#ff596c')
+          } else {
+            const shielded = (g.units ?? []).filter(v => v.siege && v.structure === 'Tower' && v.hp > 0).length > 1
+            markerDiamond(c, a, b, shielded ? '#bd53ff' : '#ff5142', Math.max(4, unit * 1.1))
+            if (!shielded) {
+              c.strokeStyle = '#ffe08a'
+              c.lineWidth = Math.max(1.5, unit * 0.2)
+              c.beginPath()
+              c.arc(a, b, Math.max(7, unit * 1.8), 0, Math.PI * 2)
+              c.stroke()
+            }
+          }
+        }
+      }
     }
   }
   for (const tower of g.towers) {
@@ -266,4 +346,36 @@ export function minimap(canvas, g, focus = null, view = null) {
         markerDiamond(c, ...t.point(region.x + x(entrance), y(entrance)), gold, 3)
   }
   drawMinimapMarkers(c, g, t)
+  if (isGreatwood(g) && !isLegacyGreatwood(g) && g.greatwood?.phase === 'reveal' &&
+      (g.greatwood?.revealTicks ?? 0) > 0) {
+    const w = Math.max(120, Math.round(canvas.width * 0.32))
+    const h = Math.max(52, Math.round(canvas.height * 0.28))
+    const left = canvas.width - w - 10, top = canvas.height - h - 10
+    const progress = 1 - (g.greatwood.revealTicks ?? 0) / Math.max(1, g.greatwood.tuning?.revealTicks ?? 120)
+    c.save()
+    c.fillStyle = 'rgba(10,24,30,0.88)'
+    c.strokeStyle = '#ffda8377'
+    c.lineWidth = 1.5
+    c.fillRect(left, top, w, h)
+    c.strokeRect(left, top, w, h)
+    c.fillStyle = '#ffda83'
+    c.font = Math.max(9, Math.round(h * 0.13)) + 'px sans-serif'
+    c.fillText('WESTERN MUSTER · 3 ROADS', left + 7, top + 14)
+    for (const [index, entry] of GREATWOOD_ENTRIES.entries()) {
+      const y = top + h * (0.38 + index * 0.2)
+      c.strokeStyle = '#8b6845'
+      c.lineWidth = Math.max(2, h * 0.035)
+      c.beginPath()
+      c.moveTo(left + 8, y)
+      c.lineTo(left + w - 8, y)
+      c.stroke()
+      const col = left + 14 + (w - 28) * (0.12 + progress * 0.78)
+      const color = ['#ff5142', '#ff8475', '#ffb06b'][index]
+      c.fillStyle = color
+      for (let n = 0; n < 3; n++) c.fillRect(col - n * 7, y - 4, 5, 8)
+    }
+    c.fillStyle = '#69ffe0'
+    c.fillText('CLEARING HELD', left + w - Math.min(112, w * 0.34), top + 14)
+    c.restore()
+  }
 }

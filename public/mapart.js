@@ -669,7 +669,18 @@ function buildMapScene(g, t) {
   if (isGreatwood(g)) {
     add(GREATWOOD_KEEP.col, GREATWOOD_KEEP.row, 0, 'keep', {})
     for (const entry of GREATWOOD_ENTRIES) add(entry.a, entry.b, 0, 'portal', {})
-    for (const ring of GREATWOOD_RINGS) add(ring.a, ring.b, 0, 'flag', {})
+    for (const ring of g.greatwood?.rings ?? GREATWOOD_RINGS) add(ring.a, ring.b, 0, 'flag', {})
+    if (Number(g.branchVersion) !== 1) {
+      const map = mapAt(g, 0)
+      for (const site of map.supplies ?? [])
+        add(site.a, site.b, 0, 'crate', { item: { w: 0.55, d: 0.55 } })
+      for (const sign of map.signs ?? [])
+        add(sign.a, sign.b, 0, 'sign', { sign })
+      if (map.siege) {
+        add(map.siege.nexus.a, map.siege.nexus.b, 0, 'foundation', {})
+        for (const site of map.siege.towers ?? []) add(site.a, site.b, 0, 'foundation', {})
+      }
+    }
   } else {
     for (const region of regions) {
       if (forestMargin(g, region.depth)) {
@@ -871,6 +882,14 @@ function paintMapObject(object, cx, cy, g) {
   else if (object.kind === 'wall') drawCampWall(cx, cy, z, object.item.w, object.item.d)
   else if (object.kind === 'crate') drawCrate(cx, cy, z, object.item.w, object.item.d)
   else if (object.kind === 'fire') drawCampfire(cx, cy, z)
+  else if (object.kind === 'foundation') {
+    drawTop(cx, cy, 0.34, 0.34, z + 0.012, '#6d6659', 0.05, 0.05)
+    drawBox(cx, cy, 0.26, 0.26, z, z + 0.07, '#8a8170')
+  } else if (object.kind === 'sign') {
+    drawShadow(cx, cy, 0.14, 0.14, z, 0.16, 0.04, 0.04)
+    drawBox(cx, cy, 0.06, 0.06, z, z + 0.52, '#6f5238')
+    drawBox(cx, cy, 0.28, 0.05, z + 0.38, z + 0.58, '#d6be8b')
+  }
   else if (object.kind === 'watchfire') drawWatchfire(cx, cy, z)
   else if (object.kind === 'flag') drawFlag(cx, cy, z, null)
 }
