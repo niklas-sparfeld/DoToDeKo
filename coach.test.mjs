@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -11,7 +12,7 @@ import {
   coachStorageKey, readCoachProgress, writeCoachProgress,
 } from './public/coach.js'
 
-const root = new URL('.', import.meta.url).pathname
+const root = fileURLToPath(new URL('.', import.meta.url))
 
 function heroFor(g, seat = 1) {
   const h = g.party.find(p => p.player === seat)

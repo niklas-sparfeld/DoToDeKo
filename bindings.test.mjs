@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -8,7 +9,7 @@ import {
 } from './public/bindings.js'
 import { pickAttackTarget } from './public/targeting.js'
 
-const root = new URL('.', import.meta.url).pathname
+const root = fileURLToPath(new URL('.', import.meta.url))
 
 test('bindings merge defaults, normalize physical codes and persist locally', () => {
   const memory = new Map()

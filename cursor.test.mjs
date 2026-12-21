@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -10,7 +11,7 @@ import {
 } from './public/cursor.js'
 
 const rect = { left: 0, top: 0, right: 1279, bottom: 719 }
-const root = new URL('.', import.meta.url).pathname
+const root = fileURLToPath(new URL('.', import.meta.url))
 
 test('battlefield click resumes confinement and Escape releases it without a header toggle', () => {
   const html = readFileSync(join(root, 'public/index.html'), 'utf8')

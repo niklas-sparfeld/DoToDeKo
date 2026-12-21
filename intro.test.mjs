@@ -1,10 +1,11 @@
+import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { introScenes, introDuration, endingScenes, endingDuration, introStorageKey, introSoundKey } from './public/intro.js'
 
-const root = new URL('.', import.meta.url).pathname
+const root = fileURLToPath(new URL('.', import.meta.url))
 
 function checkTimeline(scenes, duration) {
   assert.equal(scenes[0].start, 0)

@@ -1,10 +1,11 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { drawPlayerBars, playerBarColor } from './public/player-bars.js'
 import { createCombatSoundTracker, isRoundStart } from './public/combat-audio.js'
 
-const root = new URL('.', import.meta.url).pathname
+const root = fileURLToPath(new URL('.', import.meta.url))
 function fakeContext() {
   const calls = []
   const gradient = { addColorStop() {} }

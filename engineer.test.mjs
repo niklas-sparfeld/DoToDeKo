@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -15,7 +16,7 @@ import { x, y } from './public/world.js'
 
 configure(readCatalog())
 const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
-const root = new URL('.', import.meta.url).pathname
+const root = fileURLToPath(new URL('.', import.meta.url))
 const ROW = Array.from({ length: 6 }, (_, n) => 1 * 31 + 4 + n)
 
 function blueprintGame(seed = 6) {

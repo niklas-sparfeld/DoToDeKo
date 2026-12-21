@@ -1,10 +1,11 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { Batch, body, limb } from './public/voxels.js'
 import { DEFAULT_SKIN, SKINS, normalizeSkin, skinForSeat, skinName } from './public/skins.js'
 
-const root = new URL('.', import.meta.url).pathname
+const root = fileURLToPath(new URL('.', import.meta.url))
 
 function signature(skin) {
   const batch = new Batch()

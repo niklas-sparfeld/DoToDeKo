@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -12,7 +13,7 @@ import {
 import { hasKeyboardFocus, isButtonLike, isEditableTarget, isNativeActivation } from './public/keyboard.js'
 
 configure(readCatalog())
-const root = new URL('.', import.meta.url).pathname
+const root = fileURLToPath(new URL('.', import.meta.url))
 
 test('Ctrl+C basic stat pages cycle Combat and Vitals with live hero values', () => {
   const g = fresh('forest', 1, 6)

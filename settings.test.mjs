@@ -1,9 +1,10 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const root = new URL('.', import.meta.url).pathname
+const root = fileURLToPath(new URL('.', import.meta.url))
 
 test('settings dialog hosts slider-based camera and cursor preferences plus hero controls', () => {
   const html = readFileSync(join(root, 'public/index.html'), 'utf8')
