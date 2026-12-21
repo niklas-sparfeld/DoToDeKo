@@ -1,3 +1,4 @@
+import { browserStorage } from './browser-storage.js'
 import { evaluateBlueprint, planPreview, plannedBuilds, preview, relocatePreview } from './actions.js'
 import { ruinFootprint, towerLimit } from './expedition.js'
 import { isAct1, act1TowerActive } from './act1.js'
@@ -116,8 +117,8 @@ export function createInput(app, api) {
     return !!el && el.id === 'map'
   }
   const PRIORITY_STORAGE = 'bramblewatch.attackMovePriority.v1'
-  let bindings = readBindings(localStorage)
-  let castModes = readCastModes(localStorage)
+  let bindings = readBindings(browserStorage())
+  let castModes = readCastModes(browserStorage())
   let attackMovePriority = readSetting(PRIORITY_STORAGE, '') === 'cursor'
   const priorityPayload = () => attackMovePriority ? { priority: 'cursor' } : {}
   let groups = createGroups()
@@ -2801,7 +2802,7 @@ export function createInput(app, api) {
       if (event.code !== 'Escape' && event.key !== 'Escape') {
         const code = eventKeyCode(event)
         bindings = assignBinding(bindings, c.bindBinding.role, c.bindBinding.id, code)
-        writeBindings(localStorage, bindings)
+        writeBindings(browserStorage(), bindings)
         toast(t('input.keyBinding', { key: bindingLabel(normalizeBindingCode(code)) }))
         setFollowButton()
         app.onBindingsChanged?.()
@@ -3074,7 +3075,7 @@ export function createInput(app, api) {
       const defaults = defaultBindings()
       bindings[role] = defaults[role]
       bindings.common = defaults.common
-      writeBindings(localStorage, bindings)
+      writeBindings(browserStorage(), bindings)
       setFollowButton()
       app.onBindingsChanged?.()
       toast(t('input.bindingsReset'))
@@ -3094,7 +3095,7 @@ export function createInput(app, api) {
     },
     cycleCastMode(slot) {
       castModes = cycleCastMode(castModes, slot)
-      writeCastModes(localStorage, castModes)
+      writeCastModes(browserStorage(), castModes)
       const label = castModeLabel(castModes[slot])
       toast(t('input.castMode', { slot: slot + 1, mode: t('settings.castMode.' + castModes[slot], undefined, label) }))
       app.onBindingsChanged?.()

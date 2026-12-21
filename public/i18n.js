@@ -1,3 +1,4 @@
+import { browserStorage } from './browser-storage.js'
 // Browser text localization. English stays the canonical fallback; German
 // entries are bundled beside it and resolved by stable semantic keys.
 import en from './locales/en.js'
@@ -35,11 +36,7 @@ export function setMissingKeyReporter(reporter) {
 function storageOrDefault(storage) {
   if (storage !== undefined) return storage
   if (testStorage !== undefined) return testStorage
-  try {
-    return globalThis.localStorage ?? null
-  } catch {
-    return null
-  }
+  return browserStorage()
 }
 
 // Tests can supply a storage object or a disabled storage implementation.

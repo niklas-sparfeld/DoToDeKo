@@ -1,3 +1,4 @@
+import { browserStorage } from './browser-storage.js'
 // First-five-lands guided tips. Pure step selection lives here so the model can
 // be tested without a browser; createCoach owns the spotlight and callout UI.
 import { sectorOf } from './world.js'
@@ -274,7 +275,7 @@ export function createCoach(app, { toast = () => {} } = {}) {
   card.querySelector('.coach-next').onclick = dismiss
   document.body.append(card)
 
-  let progress = readCoachProgress(localStorage)
+  let progress = readCoachProgress(browserStorage())
   let activeId = null
   let active = null
   let shownAt = 0
@@ -284,7 +285,7 @@ export function createCoach(app, { toast = () => {} } = {}) {
   let ttlTimer = 0
 
   function persist() {
-    writeCoachProgress(localStorage, progress)
+    writeCoachProgress(browserStorage(), progress)
   }
 
   function highlight(target) {

@@ -226,3 +226,32 @@ test('shared server errors keep legacy English and add stable codes for local di
     activateLanguage(previous)
   }
 })
+
+test('blocked localStorage getter keeps language and profile usable for the page', async () => {
+  const { createProfile } = await import('./public/profile.js')
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const previous = getLanguage()
+  const form = new EventTarget()
+  const fields = {
+    profileForm: form, profile: Object.assign(new EventTarget(), { close() {} }),
+    nickname: { value: 'Hans' }, profileCancel: new EventTarget(),
+  }
+  try {
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true, get() { throw new Error('Storage disabled') },
+    })
+    assert.equal(readLanguagePreference(), null)
+    changeLanguage('de')
+    assert.equal(getLanguage(), 'de')
+    globalThis.document = { getElementById: id => fields[id] }
+    const profile = createProfile()
+    form.dispatchEvent(new Event('submit'))
+    assert.equal(profile.nickname(), 'Hans')
+    assert.equal(profile.skin(), 'classic')
+  } finally {
+    delete globalThis.document
+    if (original) Object.defineProperty(globalThis, 'localStorage', original)
+    else delete globalThis.localStorage
+    activateLanguage(previous)
+  }
+})
