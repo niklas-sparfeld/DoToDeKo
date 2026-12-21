@@ -1,6 +1,6 @@
 import { rules, buffTotal } from './config.js'
 import { x, worldCell, mapAt, greatwoodKeepTile, GREATWOOD_WIDTH, GREATWOOD_HEIGHT } from './world.js'
-import { isGreatwood, isLegacyGreatwood, greatwoodMaskBit, setGreatwoodMaskBits, greatwoodMaskFromBytes, GREATWOOD_TILES, GREATWOOD_CLEARING, greatwoodVersion } from './greatwood-map.js'
+import { isGreatwood, greatwoodMaskBit, setGreatwoodMaskBits, greatwoodMaskFromBytes, GREATWOOD_TILES, GREATWOOD_CLEARING } from './greatwood-map.js'
 
 
 export function greatwoodExplored(g, i) {
@@ -73,7 +73,7 @@ export function updateGreatwoodVision(g) {
     views.push({ tile: t.i, radius: base })
   }
   const gw = g.greatwood
-  const phase = isLegacyGreatwood(g) ? 'legacy' : (gw.phase ?? 'field')
+  const phase = gw.phase ?? 'field'
   const viewKey = bodySight + '|' + phase + '|' + (gw.revealTicks ?? 0) + '|' + views.map(view => view.tile + ':' + view.radius).join(',')
   const signature = (g.greatwood.explored ?? '') + '|' + (g.greatwood.sight ?? '') + '|' + viewKey
   const cached = visionCache.get(g)
@@ -100,7 +100,7 @@ export function updateGreatwoodVision(g) {
   }
   // The opening shares live sight of the whole central clearing, including
   // the midpoint spawn and the first creeps leaving it.
-  if (!isLegacyGreatwood(g) && phase === 'opening') {
+  if (phase === 'opening') {
     for (let b = 22; b <= 41; b++) {
       for (let a = 64; a <= 90; a++) {
         const u = (a - GREATWOOD_CLEARING.a) / (GREATWOOD_CLEARING.rx + 0.8)
@@ -117,7 +117,7 @@ export function updateGreatwoodVision(g) {
   }
   // The one-time reveal sweeps shared sight across the western muster yard,
   // columns and foundation sites. Discovery persists after the preview fades.
-  if (!isLegacyGreatwood(g) && phase === 'reveal' && (gw.revealTicks ?? 0) > 0) {
+  if (phase === 'reveal' && (gw.revealTicks ?? 0) > 0) {
     for (let b = 1; b < GREATWOOD_HEIGHT - 1; b++)
       for (let a = 1; a <= 40; a++) sight[b * GREATWOOD_WIDTH + a] = 1
   }

@@ -76,13 +76,12 @@ test('Greatwood keeps one continuous 155 x 63 board and preserves old woodland r
 test('Greatwood generator is deterministic, seeded, connected and keeps rings and trails usable for 100 seeds', () => {
   let shapes = new Set()
   for (let seed = 0; seed < 100; seed++) {
-    const map = greatwoodMap(seed, GREATWOOD_VERSION)
+    const map = greatwoodMap(seed)
     assert.equal(validateGreatwoodMap(map), true, 'seed ' + seed)
     assert.equal(map.width, 155)
     assert.equal(map.height, 63)
     assert.equal(map.branch, 'greatwood')
-    assert.deepEqual(greatwoodMap(seed, GREATWOOD_VERSION), map)
-    assert.equal(validateGreatwoodMap(greatwoodMap(seed, 1)), true, 'legacy seed ' + seed)
+    assert.deepEqual(greatwoodMap(seed), map)
     shapes.add([...map.tree.slice(0, 4000)].join(''))
     const g = freshGreatwood(seed)
     for (const entry of GREATWOOD_ENTRIES) {
@@ -763,4 +762,51 @@ test('Greatwood scouting reaches western fog and the camera follows the full boa
     view.setFrontier(5)
     assert.ok(Math.abs(view.ground(view.a, view.b)[1] - (H - 1)) < 1e-6)
   }
+})
+
+test('retired Greatwood v1 saves restart the new version at its opening', () => {
+  const source = freshGreatwood(43)
+  assert.equal(act(source, { kind: 'deploy', type: -1 }), undefined)
+  assert.equal(act(source, { kind: 'deploy', type: 'ranger' }, 2), undefined)
+  source.gold = 999
+  source.hp = 1
+  source.wave = 5
+  source.phase = 'play'
+  source.towers = [{ id: 1, i: greatwoodKeepTile(source) - 2, type: 0, level: 0, hp: 100, max: 100, spent: 10, owner: 1, ready: 0 }]
+  const saved = JSON.parse(JSON.stringify(snapshotState(source)))
+  saved.game.branchVersion = 1
+  saved.game.greatwood.version = 1
+  saved.game.greatwood.rings = [
+    { id: 'north', band: 'north', name: 'North', a: 78, b: 12, entry: 'north', progress: 60, powered: true, inside: [1, 0] },
+    { id: 'centre', band: 'centre', name: 'Home', a: 111, b: 31, entry: 'centre', progress: 60, powered: true, inside: [1, 0] },
+    { id: 'south', band: 'south', name: 'South', a: 87, b: 50, entry: 'south', progress: 60, powered: true, inside: [1, 0] },
+  ]
+  saved.game.greatwood.waves = saved.game.greatwood.waves.slice(0, 16)
+  delete saved.game.greatwood.phase
+  delete saved.game.greatwood.supplies
+  delete saved.game.greatwood.supplyProgress
+  delete saved.game.greatwood.siege
+  delete saved.game.greatwood.cycle
+  saved.checkpoint = structuredClone(saved.game)
+  const restored = {}
+  assert.equal(restoreState(restored, saved), true)
+  assert.equal(restored.branchVersion, GREATWOOD_VERSION)
+  assert.equal(restored.greatwood.version, GREATWOOD_VERSION)
+  assert.equal(restored.greatwood.phase, 'opening')
+  assert.equal(restored.wave, 0)
+  assert.equal(restored.phase, 'plan')
+  assert.equal(restored.gold, rules.wave.greatwood.gold)
+  assert.equal(restored.hp, rules.wave.hearts)
+  assert.equal(restored.towers.length, 0)
+  assert.equal(restored.greatwood.waves.length, 26)
+  assert.deepEqual(restored.party.map(p => p.player), [1, 2])
+  assert.ok(restored.party.every(p => Math.hypot(p.a - 77, p.b - 31) < 16))
+  assert.deepEqual(restored.savedCamp, source.savedCamp)
+  // The replacement starts from a fresh checkpoint.
+  restored.hp = 0
+  restored.phase = 'lost'
+  assert.equal(act(restored, { kind: 'reset' }), undefined)
+  assert.equal(restored.phase, 'plan')
+  assert.equal(restored.wave, 0)
+  assert.equal(restored.hp, rules.wave.hearts)
 })

@@ -856,7 +856,7 @@ function handleSnapshot(snapshot) {
   }
   if (!previous || previous.branch !== snapshot.branch) {
     if (isGreatwood(snapshot)) {
-      if (Number(snapshot.branchVersion) !== 1 && snapshot.greatwood?.phase === 'opening' && snapshot.hero?.i != null)
+      if (snapshot.greatwood?.phase === 'opening' && snapshot.hero?.i != null)
         focus(snapshot.hero.i, snapshot)
       else focus(sectorEnd(snapshot), snapshot)
     }

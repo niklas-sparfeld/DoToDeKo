@@ -100,8 +100,7 @@ function greatwoodHud(g, start, phase, count, threats) {
   const bands = [...new Set((current?.groups ?? []).map(group => group.band))]
   const names = { north: 'North', centre: 'Centre', south: 'South' }
   const directions = bands.map(band => names[band] ?? band).join(' + ') || 'Centre'
-  const legacy = Number(g.branchVersion) === 1
-  const stage = legacy ? 'field' : greatwoodPhase(g)
+  const stage = greatwoodPhase(g)
   const held = g.greatwood?.rings?.filter(ring => ring.progress === 60 && !(ring.inside?.[1] > 0)).length ?? 0
   const lost = g.greatwood?.rings?.filter(ring => ring.progress === -60).length ?? 0
   phase.textContent = 'The Greatwood'
@@ -117,13 +116,13 @@ function greatwoodHud(g, start, phase, count, threats) {
     threats.textContent = g.paused ? 'Paused · Open Menu to resume' : 'The Greatwood is secure.'
     return
   }
-  if (!legacy && stage === 'reveal') {
+  if (stage === 'reveal') {
     count.textContent = 'Western muster · ' + Math.ceil((g.greatwood.revealTicks ?? 0) / 20) + 's'
     threats.textContent = g.paused ? 'Paused · Open Menu to resume'
       : 'Three columns wait in the west · The clearing is your rally point'
     return
   }
-  if (!legacy && stage === 'opening') {
+  if (stage === 'opening') {
     const status = greatwoodOpeningStatus(g) ?? {}
     count.textContent = 'Wave ' + (g.wave + 1) + ' of ' + total + ' · Hold two rings'
     const hold = ((status.holdTicks ?? 0) / 20).toFixed(1)

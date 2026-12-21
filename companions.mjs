@@ -4,7 +4,7 @@ import { rules } from './public/config.js'
 import { availableCharacters, isHeroChoice } from './public/expedition.js'
 import { depart } from './public/state.js'
 import { WORKER, isBuilderType } from './public/builders.js'
-import { isGreatwood, isLegacyGreatwood } from './public/greatwood-map.js'
+import { isGreatwood } from './public/greatwood-map.js'
 import { buildingSlotUsage } from './public/building-slots.js'
 import { isRookArena } from './public/rook.js'
 
@@ -251,7 +251,7 @@ function assignGreatwoodRoles(run, choices) {
 
   // A companion whose building share is idle rotates into construction once
   // every current Builder share is full, preserving queued or downed seats.
-  if (!isLegacyGreatwood(g) && g.phase === 'plan' && g.greatwood?.phase !== 'reveal') {
+  if (g.phase === 'plan' && g.greatwood?.phase !== 'reveal') {
     const usage = buildingSlotUsage(g)
     const effective = seat => roles.get(seat) ?? character(run, seat)?.type
     const builderSeats = [...new Set([...g.party.map(h => h.player)])]

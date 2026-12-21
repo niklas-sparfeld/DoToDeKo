@@ -748,9 +748,8 @@ export function greatwoodScoutTarget(g, h, seat, bot, policy) {
     .filter(p => p.active !== false && !p.respawn && p.hp > 0 && !isBuilderType(p.type))
     .sort((a, b) => a.player - b.player)
   const scoutIndex = Math.max(0, scouts.findIndex(p => p.player === h.player))
-  const v2 = Number(g.branchVersion) !== 1
-  const stage = v2 ? greatwoodPhase(g) : 'legacy'
-  if (v2 && stage !== 'opening') {
+  const stage = greatwoodPhase(g)
+  if (stage !== 'opening') {
     if (policy.greatwoodScout !== false) {
       const bandList = bands.length ? bands : GW_ALL_BANDS
       for (const band of bandList) {
@@ -1069,9 +1068,8 @@ function gwRangerPlanOrPlay(g, seat, h, bot, policy) {
   }
   if (g.phase !== 'play') return false
   const foe = gwRangerVisibleFoe(g, h)
-  const v2 = Number(g.branchVersion) !== 1
-  const stage = v2 ? greatwoodPhase(g) : 'legacy'
-  if (v2 && stage !== 'opening') {
+  const stage = greatwoodPhase(g)
+  if (stage !== 'opening') {
     if (foe) {
       gwRangerInput(g, seat, h, bot, {
         targetTile: worldCell(g, foe.a, foe.b), targetPoint: [foe.a, foe.b], foe, stop: 0.2,
@@ -1183,7 +1181,7 @@ function gwHeroPlayAct(g, seat, h, bot, policy) {
   if (!choice) {
     bot.gwTargetId = null
     if (g.phase === 'play') {
-      if (Number(g.branchVersion) !== 1 && greatwoodPhase(g) !== 'opening') {
+      if (greatwoodPhase(g) !== 'opening') {
         const sites = mapAt(g, 0).siege
         const live = (g.units ?? []).filter(u => u.siege && u.structure && u.hp > 0)
         const towers = live.filter(u => u.structure === 'Tower')

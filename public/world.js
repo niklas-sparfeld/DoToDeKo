@@ -20,7 +20,7 @@ export {
 }
 export const boardHeight = g => isGreatwood(g) ? GREATWOOD_HEIGHT : H
 export const boardTiles = g => (g?.width ?? W) * boardHeight(g)
-export const greatwoodMap = (seed, version) => generateGreatwoodMap(seed, version)
+export const greatwoodMap = seed => generateGreatwoodMap(seed)
 
 // Special tile definitions are registered from the catalog before any map is queried.
 let terrainDefs = []
@@ -850,7 +850,7 @@ export function mapAt(g, i) {
     lastMapCache = cache
   }
   if (greatwood) {
-    const map = generateGreatwoodMap(g.seed ?? 0, g.branchVersion ?? GREATWOOD_VERSION)
+    const map = generateGreatwoodMap(g.seed ?? 0)
     prepareGreatwoodTerrain(map)
     return map
   }

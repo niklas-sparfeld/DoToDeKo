@@ -9,7 +9,7 @@ import { flagOwner } from './camp-map.js'
 import { pingColor } from './ping.js'
 import { isHidden, isVisible } from './explore.js'
 import {
-  isGreatwood, isLegacyGreatwood, GREATWOOD_ENTRIES, GREATWOOD_MIDPOINT,
+  isGreatwood, GREATWOOD_ENTRIES, GREATWOOD_MIDPOINT,
   GREATWOOD_SUPPLIES, GREATWOOD_SIEGE,
 } from './greatwood-map.js'
 import { boardHeight, mapAt } from './world.js'
@@ -109,7 +109,7 @@ function drawMinimapMarkers(c, g, t) {
       const color = site.progress === 60 ? mint : site.progress === -60 ? '#ff5142' : site.progress < 0 ? '#ff806d' : gold
       markerDiamond(c, a, b, color, Math.max(3, unit * 0.8))
     }
-    if (!isLegacyGreatwood(g)) {
+    {
       const gw = g.greatwood ?? {}
       const phase = gw.phase ?? 'opening'
       const arrow = (col, row, color, size = 0.9) => {
@@ -346,7 +346,7 @@ export function minimap(canvas, g, focus = null, view = null) {
         markerDiamond(c, ...t.point(region.x + x(entrance), y(entrance)), gold, 3)
   }
   drawMinimapMarkers(c, g, t)
-  if (isGreatwood(g) && !isLegacyGreatwood(g) && g.greatwood?.phase === 'reveal' &&
+  if (isGreatwood(g) && g.greatwood?.phase === 'reveal' &&
       (g.greatwood?.revealTicks ?? 0) > 0) {
     const w = Math.max(120, Math.round(canvas.width * 0.32))
     const h = Math.max(52, Math.round(canvas.height * 0.28))

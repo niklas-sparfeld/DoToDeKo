@@ -115,7 +115,7 @@ export const waves = g => isGreatwood(g)
   : (g?.light && columns[g.depth]) || (g ? generatedWaves(g) : rules.wave.forest)
 export const currentWave = (g) => {
   const list = waves(g)
-  if (isGreatwood(g) && Number(g.branchVersion) !== 1 && list.length >= 3 && g.wave >= list.length) {
+  if (isGreatwood(g) && list.length >= 3 && g.wave >= list.length) {
     const over = g.wave - list.length
     return list[list.length - 3 + (over % 3)]
   }
@@ -282,7 +282,7 @@ export function waveScale(g, wave = currentWave(g)) {
     ? rules.journal[chapterIndex - 1]
     : null
   const area = areaOf(g)
-  const greatwoodCycle = isGreatwood(g) && Number(g.branchVersion) !== 1 &&
+  const greatwoodCycle = isGreatwood(g) &&
     waves(g).length > 0 && g.wave >= waves(g).length
     ? Math.floor((g.wave - waves(g).length) / 3) + 1 : 0
   const areaScale = wave.minionScale * (chapter?.scale ?? 1) *

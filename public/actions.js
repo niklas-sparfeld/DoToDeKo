@@ -39,7 +39,7 @@ import {
   greatwoodExplored, greatwoodSpawnOptions, setGreatwoodSpawn, greatwoodDeath, updateGreatwoodVision,
   greatwoodPhase, greatwoodOpeningStartTiles,
 } from './greatwood.js'
-import { GREATWOOD_MIDPOINT, isLegacyGreatwood } from './greatwood-map.js'
+import { GREATWOOD_MIDPOINT } from './greatwood-map.js'
 
 export function busyEngineerRobots(g, player) {
   return (g.towers ?? []).filter(t => t && t.robot === true && t.owner === player && t.building > 0).length
@@ -124,7 +124,7 @@ function deploy(g, player, type) {
         h.respawn = 0
         revive(g, h)
       }
-      if (!isLegacyGreatwood(g) && greatwoodPhase(g) === 'opening' &&
+      if (greatwoodPhase(g) === 'opening' &&
           g.phase === 'plan' && g.wave === 0) {
         const used = new Set(g.party.filter(p => p !== h && p.active !== false && !p.respawn).map(p => p.i))
         const tile = greatwoodOpeningStartTiles(g, h).find(i => !used.has(i))
@@ -213,10 +213,8 @@ function greatwoodPlacementError(g, towers, paths, next) {
     const tile = greatwoodEntryTile(g, entry)
     if (!(route[tile] >= 0)) return 'Keep a path open'
   }
-  if (!isLegacyGreatwood(g)) {
-    const mid = GREATWOOD_MIDPOINT.b * g.width + GREATWOOD_MIDPOINT.a
-    if (!(route[mid] >= 0)) return 'Keep the clearing road open'
-  }
+  const mid = GREATWOOD_MIDPOINT.b * g.width + GREATWOOD_MIDPOINT.a
+  if (!(route[mid] >= 0)) return 'Keep the clearing road open' 
   for (const u of g.units ?? []) {
     if (!(u.hp > 0) || u.task === 'bearer' || u.structure) continue
     if (Number.isInteger(u.i) && !(route[u.i] >= 0)) return 'Keep a path open'
@@ -227,7 +225,7 @@ function greatwoodPlacementError(g, towers, paths, next) {
     const tile = ring.b * g.width + ring.a
     if (!(route[tile] >= 0) || !(walk[tile] >= 0)) return 'Keep ' + ring.name + ' reachable'
   }
-  if (!isLegacyGreatwood(g)) {
+  {
     const map = mapAt(g, 0)
     for (const supply of map.supplies ?? []) {
       const tile = supply.b * g.width + supply.a
@@ -752,7 +750,7 @@ export function act(
   }
   if (!isGreatwood(g) && g.gates && g.depth === 5 && !g.outing && g.area === 'camp') {
     if (kind === 'scout' && type === 'greatwood') {
-      g.greatwood ??= { version: 1, completed: false }
+      g.greatwood ??= { version: 2, completed: false }
       g.greatwood.scouted = true
       return
     }

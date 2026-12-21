@@ -13,8 +13,7 @@ import { slowFactor } from './combat.js'
 import { isBuilderType } from './builders.js'
 import {
   blankGreatwoodMask, greatwoodOpeningMask, greatwoodRevealMask, greatwoodSlotTotal,
-  GREATWOOD_MIDPOINT, GREATWOOD_SUPPLIES, GREATWOOD_SIEGE, isLegacyGreatwood,
-  greatwoodVersion, GREATWOOD_LEGACY_RINGS, GREATWOOD_VERSION,
+  GREATWOOD_MIDPOINT, GREATWOOD_SUPPLIES, GREATWOOD_SIEGE, GREATWOOD_VERSION,
 } from './greatwood-map.js'
 
 export { isGreatwood }
@@ -25,20 +24,16 @@ export const greatwoodWaves = g =>
 
 export function newGreatwoodState(g, { completed = false } = {}) {
   const tuning = greatwoodTuning()
-  const version = Number(g?.branchVersion) === 1 ? 1 : GREATWOOD_VERSION
-  const rings = version === 1 ? GREATWOOD_LEGACY_RINGS : GREATWOOD_RINGS
   const supplies = Object.fromEntries(GREATWOOD_SUPPLIES.map(site => [site.id, false]))
   const supplyProgress = Object.fromEntries(GREATWOOD_SUPPLIES.map(site => [site.id, 0]))
-  const explored = version === 1
-    ? blankGreatwoodMask()
-    : greatwoodOpeningMask(Number.isInteger(g?.seed) ? g.seed : 0, version)
-  const base = {
-    version,
+  const explored = greatwoodOpeningMask(Number.isInteger(g?.seed) ? g.seed : 0)
+  return {
+    version: GREATWOOD_VERSION,
     completed: !!completed,
     secured: false,
     explored,
     sight: blankGreatwoodMask(),
-    rings: rings.map(ring => ({
+    rings: GREATWOOD_RINGS.map(ring => ({
       id: ring.id, band: ring.band, name: ring.name, a: ring.a, b: ring.b,
       entry: ring.entry, progress: 0, powered: false, inside: [0, 0],
     })),
@@ -52,7 +47,7 @@ export function newGreatwoodState(g, { completed = false } = {}) {
     rifle: { time: 0, shots: [], deaths: [], nextRifleId: 1, mines: [], grenades: [], grenadeBursts: [] },
     tuning: {
       respawn: tuning.respawn ?? rules.wave.respawn,
-      slots: tuning.slots ?? (version === 1 ? 20 : 100),
+      slots: tuning.slots ?? 100,
       gold: tuning.gold ?? 380,
       deathDelay: tuning.deathDelay ?? 20,
       deathTimeDivisor: tuning.deathTimeDivisor ?? 5,
@@ -72,10 +67,6 @@ export function newGreatwoodState(g, { completed = false } = {}) {
       siegeNexusHp: tuning.siegeNexusHp ?? 650,
       cycleRewardCap: tuning.cycleRewardCap ?? 210,
     },
-  }
-  if (version === 1) return base
-  return {
-    ...base,
     phase: 'opening',
     holdTicks: 0,
     holdBanked: false,
@@ -106,8 +97,7 @@ export function newGreatwoodState(g, { completed = false } = {}) {
   }
 }
 
-export const greatwoodPhase = g => g?.greatwood?.phase ?? (isLegacyGreatwood(g) ? 'legacy' : 'field')
-export const greatwoodIsLegacy = g => isLegacyGreatwood(g)
+export const greatwoodPhase = g => g?.greatwood?.phase ?? 'field'
 export const greatwoodSlotCap = g => greatwoodSlotTotal(g)
 
 // Visibility lives in its own leaf module so explore.js can refresh it too.
@@ -133,7 +123,7 @@ export function captureGreatwood(g) {
   if (g.phase !== 'play') return false
   // The clearing fight is retired once its reveal begins; lane outings never
   // reopen the flag capture.
-  if (!isLegacyGreatwood(g) && greatwoodPhase(g) !== 'opening') return false
+  if (greatwoodPhase(g) !== 'opening') return false
   for (const ring of rings) {
     const inside = u => u.hp > 0 && Math.hypot(u.a - ring.a, u.b - ring.b) <= radius
     const teal = (g.party ?? []).filter(h =>
@@ -197,7 +187,7 @@ function greatwoodStageTile(g, band, col) {
 }
 
 function openingWave(g) {
-  return !isLegacyGreatwood(g) && greatwoodPhase(g) === 'opening' && g.wave < 2
+  return greatwoodPhase(g) === 'opening' && g.wave < 2
 }
 
 function scheduleWave(g, wave) {
@@ -205,7 +195,6 @@ function scheduleWave(g, wave) {
   const baseTick = g.tick
   const interval = Math.max(1, Math.round(wave.interval ?? 20))
   const growth = wave.growth ?? 0
-  const legacy = isLegacyGreatwood(g)
   const mid = GREATWOOD_MIDPOINT.b * width + GREATWOOD_MIDPOINT.a
   const entriesById = new Map(GREATWOOD_ENTRIES.map(entry => [entry.id, entry]))
   const schedule = []
@@ -236,7 +225,7 @@ function scheduleWave(g, wave) {
         order: order++,
       }
       if (opening) spawn.spawnI = mid
-      else if (!legacy && stageCol != null && n === 0) {
+      else if (stageCol != null && n === 0) {
         let col = stageCol
         for (const tower of g.towers ?? []) {
           if (tower.fixed) continue
@@ -280,7 +269,7 @@ function scheduleWave(g, wave) {
         ring: ring.id,
         cycle: 0,
         growth,
-        designated: !legacy && opening,
+        designated: opening,
         arrivalAt: at + Math.ceil(bearerTicks),
         order: order++,
       }
@@ -307,7 +296,7 @@ export function prepareGreatwoodWave(g) {
   g.greatwood.cleanupAt = 0
   g.greatwood.waveStarted = true
   g.spawned = 0
-  if (!isLegacyGreatwood(g)) {
+  {
     const tail = g.greatwood.tuning?.tailTicks ?? rules.wave.greatwood?.tailTicks ?? 200
     const last = schedule.reduce((max, spawn) => Math.max(max, spawn.at), g.tick)
     g.greatwood.waveEndsAt = last + tail
@@ -363,7 +352,7 @@ function spawnGreatwoodUnit(g, spawn) {
   if (spawn.unpaid) unit.unpaid = true
   if (spawn.reinforcement) unit.reinforcement = true
   if (spawn.designated) unit.designated = true
-  if (!isLegacyGreatwood(g) && g.wave >= waves(g).length)
+  if (g.wave >= waves(g).length)
     unit.cycle = g.greatwood?.cycle ?? 1
   if (spawn.role === 'bearer') {
     if (spawn.reinforcementBearer) unit.reinforcementBearer = true
@@ -443,7 +432,7 @@ export function moveGreatwoodPatrols(g) {
 
 export function greatwoodInterceptActive(g) {
   const gw = g?.greatwood
-  if (!gw || isLegacyGreatwood(g)) return false
+  if (!gw) return false
   if (gw.openingIntercept || gw.openingRifleman === false) return true
   return !(g.party ?? []).some(h => h.type === 'ranger')
 }
@@ -459,7 +448,7 @@ function openingBearerTotal(g) {
 
 export function startGreatwoodOpening(g) {
   const gw = g?.greatwood
-  if (!gw || isLegacyGreatwood(g) || gw.openingStarted) return
+  if (!gw || gw.openingStarted) return
   gw.openingStarted = true
   gw.openingRifleman = (g.party ?? []).some(h => h.type === 'ranger')
   gw.openingIntercept = !gw.openingRifleman
@@ -508,7 +497,7 @@ function scheduleOpeningReinforcement(g) {
 
 export function tickGreatwoodTail(g) {
   const gw = g?.greatwood
-  if (!gw || isLegacyGreatwood(g) || greatwoodPhase(g) !== 'field' || g.phase !== 'play') return
+  if (!gw || greatwoodPhase(g) !== 'field' || g.phase !== 'play') return
   if (gw.tailPreview || g.tick < (gw.tailAt ?? Infinity)) return
   gw.tailPreview = true
   const list = waves(g)
@@ -523,7 +512,7 @@ export function tickGreatwoodTail(g) {
 
 export function greatwoodOpeningStatus(g) {
   const gw = g?.greatwood
-  if (!gw || isLegacyGreatwood(g)) return null
+  if (!gw) return null
   const target = gw.tuning?.openingHoldTicks ?? rules.wave.greatwood?.openingHoldTicks ?? 160
   const intercept = greatwoodInterceptActive(g)
   const rings = gw.rings ?? []
@@ -540,7 +529,7 @@ export function greatwoodOpeningStatus(g) {
 
 export function tickGreatwoodOpening(g) {
   const gw = g?.greatwood
-  if (!gw || isLegacyGreatwood(g) || greatwoodPhase(g) !== 'opening' || !gw.openingStarted) return
+  if (!gw || greatwoodPhase(g) !== 'opening' || !gw.openingStarted) return
   if (gw.openingRifleman && !(g.party ?? []).some(h => h.type === 'ranger'))
     gw.openingIntercept = true
   const status = greatwoodOpeningStatus(g)
@@ -557,7 +546,7 @@ export function tickGreatwoodOpening(g) {
 
 export function greatwoodBearerDefeated(g, u, { left = false } = {}) {
   const gw = g?.greatwood
-  if (!gw || isLegacyGreatwood(g) || greatwoodPhase(g) !== 'opening' || !u) return
+  if (!gw || greatwoodPhase(g) !== 'opening' || !u) return
   if (u.designated && !u.designatedCounted) {
     u.designatedCounted = true
     gw.openingBearersDefeated = Math.min(gw.openingBearersTotal ?? 0, (gw.openingBearersDefeated ?? 0) + 1)
@@ -576,7 +565,7 @@ export function greatwoodBearerDefeated(g, u, { left = false } = {}) {
 
 export function beginGreatwoodReveal(g) {
   const gw = g?.greatwood
-  if (!gw || isLegacyGreatwood(g)) return
+  if (!gw) return
   gw.phase = 'reveal'
   gw.revealTicks = gw.tuning?.revealTicks ?? rules.wave.greatwood?.revealTicks ?? 120
   gw.revealDone = false
@@ -604,7 +593,7 @@ export function beginGreatwoodReveal(g) {
 
 export function tickGreatwoodReveal(g) {
   const gw = g?.greatwood
-  if (!gw || isLegacyGreatwood(g) || !(gw.revealTicks > 0)) return false
+  if (!gw || !(gw.revealTicks > 0)) return false
   gw.revealTicks = Math.max(0, gw.revealTicks - 1)
   if (gw.revealTicks === 0) {
     gw.revealDone = true
@@ -622,7 +611,7 @@ export function greatwoodSupplySites(g) {
 
 export function tickGreatwoodSupplies(g) {
   const gw = g?.greatwood
-  if (!gw || isLegacyGreatwood(g) || g.phase !== 'play') return
+  if (!gw || g.phase !== 'play') return
   gw.supplies ??= {}
   gw.supplyProgress ??= {}
   const need = gw.tuning?.supplyTicks ?? rules.wave.greatwood?.supplyTicks ?? 100
@@ -647,7 +636,7 @@ export function tickGreatwoodSupplies(g) {
 
 export function raiseGreatwoodSiege(g) {
   const gw = g?.greatwood
-  if (!gw || isLegacyGreatwood(g) || gw.siege?.started) return
+  if (!gw || gw.siege?.started) return
   const tuning = rules.wave.greatwood ?? {}
   const map = mapAt(g, 0)
   const sites = map.siege ?? GREATWOOD_SIEGE
@@ -684,7 +673,7 @@ export function raiseGreatwoodSiege(g) {
 
 export function tickGreatwoodSiege(g) {
   const gw = g?.greatwood
-  if (!gw || isLegacyGreatwood(g) || !gw.siege?.started) return null
+  if (!gw || !gw.siege?.started) return null
   const towers = (g.units ?? []).filter(u => u.structure === 'Tower' && u.siege && u.hp > 0)
   const nexus = (g.units ?? []).find(u => u.structure === 'Nexus' && u.siege && u.hp > 0)
   const down = 3 - towers.length
@@ -847,7 +836,7 @@ export function greatwoodSpawnOptions(g, h, { includeHidden = false } = {}) {
     }
   }
   const phase = greatwoodPhase(g)
-  if (!isLegacyGreatwood(g) && phase !== 'opening' && phase !== 'reveal') {
+  if (phase !== 'opening' && phase !== 'reveal') {
     const redNear = (g.units ?? []).some(u => u.hp > 0 && !u.structure &&
       Math.hypot((u.a ?? x(u.i, g.width)) - GREATWOOD_MIDPOINT.a,
         (u.b ?? y(u.i, g.width)) - GREATWOOD_MIDPOINT.b) <= radius + 2)
@@ -995,7 +984,7 @@ export function greatwoodWaveReady(g) {
   if (!isGreatwood(g) || g.phase !== 'play') return false
   if ((g.greatwood.schedule?.length ?? 0) > 0) return false
   if (g.spawned < waveSize(g)) return false
-  if (!isLegacyGreatwood(g) && greatwoodPhase(g) !== 'opening') {
+  if (greatwoodPhase(g) !== 'opening') {
     // Version 2 lanes run on a schedule: a ten-second lighter tail closes the
     // wave even while guards from that column are still inside a maze.
     return g.tick >= (g.greatwood.waveEndsAt ?? 0)
@@ -1007,7 +996,7 @@ export function greatwoodWaveReady(g) {
     const readyAt = Math.max(g.greatwood.lastBearerArrival ?? 0, latest) + 40
     if (g.tick < readyAt) return false
   }
-  if (!isLegacyGreatwood(g) && greatwoodPhase(g) === 'opening' && g.wave === 1 &&
+  if (greatwoodPhase(g) === 'opening' && g.wave === 1 &&
       (g.greatwood.openingReinforcing ?? false)) return false
   return true
 }

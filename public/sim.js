@@ -20,7 +20,7 @@ import {
   updateGreatwoodVision, captureGreatwood, spawnScheduledGreatwood, moveGreatwoodPatrols,
   tickGreatwoodRespawns, greatwoodWaveReady, withdrawGreatwoodPatrols,
   allRingsLost, tickGreatwoodOpening, tickGreatwoodReveal, beginGreatwoodReveal,
-  tickGreatwoodSupplies, tickGreatwoodTail, tickGreatwoodSiege, greatwoodPhase, greatwoodIsLegacy,
+  tickGreatwoodSupplies, tickGreatwoodTail, tickGreatwoodSiege, greatwoodPhase,
   greatwoodSiegeState, raiseGreatwoodSiege,
 } from './greatwood.js'
 import { updateGroundItems, tickItemCooldowns, DROP_RANGE } from './inventory.js'
@@ -683,25 +683,23 @@ export function step(g) {
   if (g.phase === 'plan') {
     if (isGreatwood(g)) {
       let changed = tickGreatwoodRespawns(g)
-      if (!greatwoodIsLegacy(g)) {
-        if (tickGreatwoodReveal(g)) changed = true
-        const gw = g.greatwood
-        if (gw.phase === 'field' && gw.windowTicks > 0) {
-          gw.windowTicks = Math.max(0, gw.windowTicks - 1)
-          g.countdown = gw.windowTicks
-          if (gw.windowTicks === 0) {
-            beginWave(g)
-            return
-          }
+      if (tickGreatwoodReveal(g)) changed = true
+      const gw = g.greatwood
+      if (gw.phase === 'field' && gw.windowTicks > 0) {
+        gw.windowTicks = Math.max(0, gw.windowTicks - 1)
+        g.countdown = gw.windowTicks
+        if (gw.windowTicks === 0) {
+          beginWave(g)
+          return
         }
-        const siegeWave = gw.tuning?.siegeWave ?? 21
-        if (gw.phase === 'field' && g.wave === siegeWave - 3 && gw.siege && !gw.siege.warned) {
-          gw.siege.warned = true
-          pushNotice(g, { kind: 'breach', text: 'Scouts report an enemy siege at wave ' + siegeWave })
-        }
-        if (gw.phase === 'field' && g.wave >= siegeWave - 1 && gw.siege && !gw.siege.started)
-          raiseGreatwoodSiege(g)
       }
+      const siegeWave = gw.tuning?.siegeWave ?? 21
+      if (gw.phase === 'field' && g.wave === siegeWave - 3 && gw.siege && !gw.siege.warned) {
+        gw.siege.warned = true
+        pushNotice(g, { kind: 'breach', text: 'Scouts report an enemy siege at wave ' + siegeWave })
+      }
+      if (gw.phase === 'field' && g.wave >= siegeWave - 1 && gw.siege && !gw.siege.started)
+        raiseGreatwoodSiege(g)
       if (changed) updateGreatwoodVision(g)
       return
     }
@@ -874,93 +872,75 @@ export function step(g) {
   }
   if (isGreatwood(g)) {
     captureGreatwood(g)
-    const legacy = greatwoodIsLegacy(g)
     const gw = g.greatwood
-    if (!legacy) {
-      tickGreatwoodOpening(g)
-      tickGreatwoodSupplies(g)
-      tickGreatwoodTail(g)
-    }
+    tickGreatwoodOpening(g)
+    tickGreatwoodSupplies(g)
+    tickGreatwoodTail(g)
     const revived = tickGreatwoodRespawns(g)
     if (revived || broken.length) updateGreatwoodVision(g)
-    if (g.hp <= 0 || (legacy || greatwoodPhase(g) === 'opening') && allRingsLost(g)) {
+    if (g.hp <= 0 || (greatwoodPhase(g) === 'opening' && allRingsLost(g))) {
       g.phase = 'lost'
       if (greatwoodPlay) g.greatwood.worldPlayTicks++
       return
     }
-    if (!legacy) {
-      const siege = tickGreatwoodSiege(g)
-      if (siege?.victory && g.hp > 0) {
-        completeGreatwoodSiege(g)
-        if (greatwoodPlay) g.greatwood.worldPlayTicks++
-        g.tick++
-        saveCheckpoint(g)
-        return
-      }
-      if (gw.phase === 'opening') {
-        if (gw.openingReinforcing) {
+    const siege = tickGreatwoodSiege(g)
+    if (siege?.victory && g.hp > 0) {
+      completeGreatwoodSiege(g)
+      if (greatwoodPlay) g.greatwood.worldPlayTicks++
+      g.tick++
+      saveCheckpoint(g)
+      return
+    }
+    if (gw.phase === 'opening') {
+      if (gw.openingReinforcing) {
+        if (gw.holdBanked) {
+          beginGreatwoodReveal(g)
+          if (greatwoodPlay) g.greatwood.worldPlayTicks++
+          g.tick++
+          return
+        }
+      } else if (greatwoodWaveReady(g)) {
+        if (g.wave === 0) {
+          withdrawGreatwoodPatrols(g)
+          prepareNextWave(g)
+          if (greatwoodPlay) g.greatwood.worldPlayTicks++
+          g.tick++
+          return
+        }
+        if (g.wave === 1) {
           if (gw.holdBanked) {
             beginGreatwoodReveal(g)
             if (greatwoodPlay) g.greatwood.worldPlayTicks++
             g.tick++
             return
           }
-        } else if (greatwoodWaveReady(g)) {
-          if (g.wave === 0) {
-            withdrawGreatwoodPatrols(g)
-            prepareNextWave(g)
-            if (greatwoodPlay) g.greatwood.worldPlayTicks++
-            g.tick++
-            return
-          }
-          if (g.wave === 1) {
-            if (gw.holdBanked) {
-              beginGreatwoodReveal(g)
-              if (greatwoodPlay) g.greatwood.worldPlayTicks++
-              g.tick++
-              return
-            }
-            // Both opening packs are spent without a banked hold: keep the
-            // clearing fight live with small, reward-free reinforcement packs.
-            gw.openingReinforcing = true
-            gw.reinforcementAt = g.tick + (gw.tuning?.reinforcementInterval ?? 300)
-          } else if (g.wave > 1) {
-            withdrawGreatwoodPatrols(g)
-            prepareNextWave(g)
-            if (greatwoodPlay) g.greatwood.worldPlayTicks++
-            g.tick++
-            return
-          }
+          // Both opening packs are spent without a banked hold: keep the
+          // clearing fight live with small, reward-free reinforcement packs.
+          gw.openingReinforcing = true
+          gw.reinforcementAt = g.tick + (gw.tuning?.reinforcementInterval ?? 300)
+        } else if (g.wave > 1) {
+          withdrawGreatwoodPatrols(g)
+          prepareNextWave(g)
+          if (greatwoodPlay) g.greatwood.worldPlayTicks++
+          g.tick++
+          return
         }
-      } else if (gw.phase === 'field' && greatwoodWaveReady(g)) {
-        withdrawGreatwoodPatrols(g)
-        const completedWave = g.wave + 1
-        prepareNextWave(g)
-        const windows = gw.tuning?.windows ?? [8, 14, 20]
-        if (windows.includes(completedWave)) {
-          gw.windowTicks = gw.tuning?.windowTicks ?? 200
-          gw.windowWave = completedWave
-          g.countdown = gw.windowTicks
-          if (completedWave === 20 && (g.party ?? []).every(h => isBuilderType(h.type)))
-            pushNotice(g, { kind: 'breach', text: 'Wave 21 siege · Switch a Builder to a field role before it starts' })
-        }
-        const siegeWave = gw.tuning?.siegeWave ?? 21
-        if (g.wave >= siegeWave - 1 && gw.siege && !gw.siege.started)
-          raiseGreatwoodSiege(g)
-        if (greatwoodPlay) g.greatwood.worldPlayTicks++
-        g.tick++
-        return
       }
-    } else if (greatwoodWaveReady(g)) {
+    } else if (gw.phase === 'field' && greatwoodWaveReady(g)) {
       withdrawGreatwoodPatrols(g)
-      if (g.mode !== 'endless' && g.wave + 1 >= waves(g).length) {
-        completeGreatwoodSiege(g, true)
-        if (greatwoodPlay) g.greatwood.worldPlayTicks++
-        g.tick++
-        saveCheckpoint(g)
-        return
-      }
+      const completedWave = g.wave + 1
       prepareNextWave(g)
+      const windows = gw.tuning?.windows ?? [8, 14, 20]
+      if (windows.includes(completedWave)) {
+        gw.windowTicks = gw.tuning?.windowTicks ?? 200
+        gw.windowWave = completedWave
+        g.countdown = gw.windowTicks
+        if (completedWave === 20 && (g.party ?? []).every(h => isBuilderType(h.type)))
+          pushNotice(g, { kind: 'breach', text: 'Wave 21 siege · Switch a Builder to a field role before it starts' })
+      }
+      const siegeWave = gw.tuning?.siegeWave ?? 21
+      if (g.wave >= siegeWave - 1 && gw.siege && !gw.siege.started)
+        raiseGreatwoodSiege(g)
       if (greatwoodPlay) g.greatwood.worldPlayTicks++
       g.tick++
       return
@@ -980,11 +960,11 @@ export function step(g) {
   if (greatwoodPlay) g.greatwood.worldPlayTicks++
 }
 
-function completeGreatwoodSiege(g, legacyWin = false) {
+function completeGreatwoodSiege(g) {
   const gw = g.greatwood
   gw.secured = true
   gw.completed = true
-  if (!legacyWin && gw.siege) gw.siege.active = false
+  if (gw.siege) gw.siege.active = false
   g.cleared = true
   g.phase = 'plan'
   g.countdown = 0
@@ -1000,9 +980,7 @@ function completeGreatwoodSiege(g, legacyWin = false) {
     if (Array.isArray(h.itemCool)) h.itemCool.fill(0)
     if (!h.respawn) h.hp = heroStats(h).hp
   }
-  pushNotice(g, { kind: 'bonus', text: legacyWin
-    ? 'The Greatwood is secure'
-    : 'The Nexus falls · The Greatwood is secured' })
+  pushNotice(g, { kind: 'bonus', text: 'The Nexus falls · The Greatwood is secured' })
 }
 
 function fireGreatwoodSiege(g) {

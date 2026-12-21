@@ -301,8 +301,7 @@ function greatwoodObjective(g) {
   const bands = [...new Set((current?.groups ?? []).map(group => group.band))]
   const names = { north: 'North', centre: 'Centre', south: 'South' }
   const directions = bands.map(band => names[band] ?? band).join(' + ') || 'North'
-  const legacy = Number(g.branchVersion) === 1
-  const phase = legacy ? 'field' : (gw.phase ?? 'opening')
+  const phase = gw.phase ?? 'opening'
   const detail = rules.journal[11]?.hint ?? 'Capture the three rings and keep the keep standing.'
   const ringMarks = () => {
     const held = [0, 0]
@@ -323,19 +322,6 @@ function greatwoodObjective(g) {
       return { label, task, state: 'pending', note: known ? 'Neutral' : 'Unscouted', title: label + ' · Neutral' }
     })
     return { marks, held }
-  }
-  if (legacy) {
-    const { marks, held } = ringMarks()
-    const cycleLabel = g.mode === 'endless' && cycle > 0 ? 'Cycle ' + (cycle + 1) + ' · ' : ''
-    const status = gw.secured ? 'Patrol secured'
-      : g.phase === 'play' ? cycleLabel + directions + ' · ' + held[0] + '–' + held[1] + ' rings'
-      : 'Plan · ' + cycleLabel + 'Next: ' + directions
-    return {
-      tone: gw.secured ? 'jade' : held[1] ? 'rose' : held[0] ? 'teal' : 'gold',
-      icon: 'flag', title: 'The Greatwood', detail, status,
-      meter: { label: 'Waves cleared', value: Math.min(total, index), max: total },
-      marks,
-    }
   }
   if (phase === 'opening') {
     const { marks, held } = ringMarks()
@@ -423,7 +409,7 @@ function greatwoodObjective(g) {
     ? ' · Siege ' + towers.length + ' towers · ' + (nexus && towers.length > 1 ? 'Nexus shielded' : 'Nexus exposed')
     : ''
   const status = gw.secured ? 'Patrol secured'
-    : !legacy && waveNumber < total && waveNumber === 18 ? 'Wave 19 · Siege warns at 21'
+    : waveNumber < total && waveNumber === 18 ? 'Wave 19 · Siege warns at 21'
       : g.phase === 'play' ? cycleLabel + directions + siegeLabel
         : 'Plan · ' + cycleLabel + 'Next: ' + directions + siegeLabel
   return {

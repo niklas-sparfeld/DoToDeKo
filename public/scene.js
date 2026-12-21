@@ -1066,7 +1066,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
     const enemies = isGreatwood(g) ? g.units.filter(u => isVisible(g, u.i)) : g.units
     if (isGreatwood(g)) {
       drawRifles([...g.party, ...enemies], g.greatwood.rifle, pov, g)
-      if (Number(g.branchVersion) !== 1) {
+      {
         for (const sign of mapAt(g, 0).signs ?? []) {
           if (isHidden(g, sign.b * g.width + sign.a)) continue
           put(pixel, paint('#6f5238'), sign.a, 0.3, sign.b, 0.12, 0.6, 0.12)

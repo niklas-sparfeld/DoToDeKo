@@ -670,7 +670,7 @@ function buildMapScene(g, t) {
     add(GREATWOOD_KEEP.col, GREATWOOD_KEEP.row, 0, 'keep', {})
     for (const entry of GREATWOOD_ENTRIES) add(entry.a, entry.b, 0, 'portal', {})
     for (const ring of g.greatwood?.rings ?? GREATWOOD_RINGS) add(ring.a, ring.b, 0, 'flag', {})
-    if (Number(g.branchVersion) !== 1) {
+    {
       const map = mapAt(g, 0)
       for (const site of map.supplies ?? [])
         add(site.a, site.b, 0, 'crate', { item: { w: 0.55, d: 0.55 } })

@@ -20,8 +20,8 @@ import { usesBuildingShares, buildingShareCap, buildingSlotUsage } from './build
 import { BLUEPRINT, WORKER, isBuilderType } from './builders.js'
 import { cancelTowerMove } from './relocate.js'
 import {
-  isGreatwood, GREATWOOD_ID, GREATWOOD_VERSION, GREATWOOD_LEGACY_VERSION, GREATWOOD_WIDTH, GREATWOOD_HEIGHT,
-  GREATWOOD_ENTRIES, GREATWOOD_RINGS, GREATWOOD_KEEP, GREATWOOD_MASK_CHARS, greatwoodSlotTotal,
+  isGreatwood, GREATWOOD_ID, GREATWOOD_VERSION, GREATWOOD_WIDTH, GREATWOOD_HEIGHT,
+  GREATWOOD_ENTRIES, GREATWOOD_KEEP, GREATWOOD_MASK_CHARS, greatwoodSlotTotal,
 } from './greatwood-map.js'
 import {
   newGreatwoodState, updateGreatwoodVision, prepareGreatwoodWave, greatwoodTuning,
@@ -262,8 +262,7 @@ function validSavedCamp(camp) {
 }
 
 function validGreatwoodState(state) {
-  if (state.branch !== GREATWOOD_ID ||
-      (state.branchVersion !== GREATWOOD_LEGACY_VERSION && state.branchVersion !== GREATWOOD_VERSION)) return false
+  if (state.branch !== GREATWOOD_ID || state.branchVersion !== GREATWOOD_VERSION) return false
   if ((state.mode !== 'journey' && state.mode !== 'endless') ||
       (state.mode === 'endless' && state.world !== GREATWOOD_ID) ||
       state.area !== 'forest' || state.width !== GREATWOOD_WIDTH) return false
@@ -275,7 +274,7 @@ function validGreatwoodState(state) {
   if (!validSavedCamp(state.savedCamp)) return false
   if (state.gates !== undefined && (!isRecord(state.gates) || !isRecord(state.gates.east) || !isRecord(state.gates.west))) return false
   const gw = state.greatwood
-  if (!isRecord(gw) || (gw.version !== 1 && gw.version !== GREATWOOD_VERSION)) return false
+  if (!isRecord(gw) || gw.version !== GREATWOOD_VERSION) return false
   if (!validGreatwoodMask(gw.explored) || !validGreatwoodMask(gw.sight)) return false
   if (!Number.isInteger(gw.worldPlayTicks) || gw.worldPlayTicks < 0) return false
   if (gw.completed !== undefined && typeof gw.completed !== 'boolean') return false
@@ -291,7 +290,7 @@ function validGreatwoodState(state) {
     if (!Array.isArray(ring.inside) || ring.inside.length !== 2 ||
         !ring.inside.every(v => Number.isFinite(v) && v >= 0)) return false
   }
-  if (!Array.isArray(gw.waves) || gw.waves.length < 1 || gw.waves.length > (state.branchVersion === 1 ? 16 : 26)) return false
+  if (!Array.isArray(gw.waves) || gw.waves.length < 1 || gw.waves.length > 26) return false
   if (!Array.isArray(gw.schedule) || !gw.schedule.every(s => isRecord(s) &&
       Number.isFinite(s.at) && typeof s.type === 'string' && ['north', 'centre', 'south'].includes(s.band) &&
       (s.role === 'column' || s.role === 'bearer'))) return false
@@ -311,19 +310,17 @@ function validGreatwoodState(state) {
         !Number.isFinite(gw.tuning.gold) || !Number.isFinite(gw.tuning.deathDelay) ||
         !Number.isFinite(gw.tuning.deathTimeDivisor)) return false
   }
-  if (state.branchVersion !== 1) {
-    if (!['opening', 'reveal', 'field'].includes(gw.phase)) return false
-    if (!Number.isInteger(gw.holdTicks) || gw.holdTicks < 0) return false
-    if (typeof gw.holdBanked !== 'boolean') return false
-    if (!Number.isInteger(gw.revealTicks) || gw.revealTicks < 0) return false
-    if (typeof gw.revealDone !== 'boolean') return false
-    if (!isRecord(gw.supplies) || Object.values(gw.supplies).some(v => typeof v !== 'boolean')) return false
-    if (!isRecord(gw.supplyProgress) || Object.values(gw.supplyProgress).some(v => !Number.isFinite(v) || v < 0)) return false
-    if (!isRecord(gw.siege) || typeof gw.siege.active !== 'boolean' ||
-        typeof gw.siege.warned !== 'boolean' || typeof gw.siege.started !== 'boolean') return false
-    if (!Number.isInteger(gw.cycle) || gw.cycle < 0) return false
-    if (!Number.isFinite(gw.cycleEarned) || gw.cycleEarned < 0) return false
-  }
+  if (!['opening', 'reveal', 'field'].includes(gw.phase)) return false
+  if (!Number.isInteger(gw.holdTicks) || gw.holdTicks < 0) return false
+  if (typeof gw.holdBanked !== 'boolean') return false
+  if (!Number.isInteger(gw.revealTicks) || gw.revealTicks < 0) return false
+  if (typeof gw.revealDone !== 'boolean') return false
+  if (!isRecord(gw.supplies) || Object.values(gw.supplies).some(v => typeof v !== 'boolean')) return false
+  if (!isRecord(gw.supplyProgress) || Object.values(gw.supplyProgress).some(v => !Number.isFinite(v) || v < 0)) return false
+  if (!isRecord(gw.siege) || typeof gw.siege.active !== 'boolean' ||
+      typeof gw.siege.warned !== 'boolean' || typeof gw.siege.started !== 'boolean') return false
+  if (!Number.isInteger(gw.cycle) || gw.cycle < 0) return false
+  if (!Number.isFinite(gw.cycleEarned) || gw.cycleEarned < 0) return false
   return true
 }
 
@@ -642,7 +639,7 @@ function restoreGreatwoodWorld(world) {
   world.width = GREATWOOD_WIDTH
   world.height = GREATWOOD_HEIGHT
   world.branch = GREATWOOD_ID
-  world.branchVersion = Number(world.branchVersion) === 1 ? 1 : GREATWOOD_VERSION
+  world.branchVersion = GREATWOOD_VERSION
   world.routeVersion = 1
   delete world.light
   delete world.camp
@@ -653,7 +650,7 @@ function restoreGreatwoodWorld(world) {
   world.greatwood = {
     ...base,
     ...saved,
-    version: world.branchVersion === 1 ? 1 : GREATWOOD_VERSION,
+    version: GREATWOOD_VERSION,
     rings: Array.isArray(saved.rings) && saved.rings.length === 3 ? saved.rings : base.rings,
     waves: Array.isArray(saved.waves) && saved.waves.length ? saved.waves : base.waves,
     tuning: { ...base.tuning, ...(saved.tuning ?? {}) },
@@ -663,11 +660,9 @@ function restoreGreatwoodWorld(world) {
     sight: saved.sight ?? base.sight,
     schedule: Array.isArray(saved.schedule) ? saved.schedule : [],
     spawnPreference: saved.spawnPreference && typeof saved.spawnPreference === 'object' ? saved.spawnPreference : {},
-    ...(world.branchVersion !== 1 ? {
-      supplies: { ...base.supplies, ...(saved.supplies ?? {}) },
-      supplyProgress: { ...base.supplyProgress, ...(saved.supplyProgress ?? {}) },
-      siege: { ...base.siege, ...(saved.siege ?? {}) },
-    } : {}),
+    supplies: { ...base.supplies, ...(saved.supplies ?? {}) },
+    supplyProgress: { ...base.supplyProgress, ...(saved.supplyProgress ?? {}) },
+    siege: { ...base.siege, ...(saved.siege ?? {}) },
   }
   world.party = Array.isArray(world.party) ? world.party : []
   world.pings = Array.isArray(world.pings) ? world.pings.filter(p => validPing(p, world)) : []
@@ -688,6 +683,60 @@ function restoreGreatwoodWorld(world) {
   refreshRaiderRoute(world)
   restoreWalkers(world)
   updateGreatwoodVision(world)
+  return world
+}
+
+// Version 1 patrol saves are retired with their map and wave rules. Keep the
+// party, progression and suspended Camp, but restart the outing in the new
+// Greatwood from its opening clearing.
+function isLegacyGreatwoodSave(state) {
+  if (!isRecord(state) || state.branch !== GREATWOOD_ID) return false
+  return state.branchVersion !== GREATWOOD_VERSION ||
+    !isRecord(state.greatwood) || state.greatwood.version !== GREATWOOD_VERSION
+}
+
+function replaceLegacyGreatwoodWorld(saved) {
+  const mode = saved.mode === 'endless' ? 'endless' : 'journey'
+  const difficulty = rules.wave.difficulties?.[saved.difficulty] ? saved.difficulty : 'normal'
+  const seed = Number.isInteger(saved.seed) ? saved.seed >>> 0 : 0
+  const world = freshGreatwood(seed, difficulty, mode)
+  if (isRecord(saved.savedCamp) && validSavedCamp(saved.savedCamp))
+    world.savedCamp = structuredClone(saved.savedCamp)
+  world.branch = GREATWOOD_ID
+  world.branchVersion = GREATWOOD_VERSION
+  world.mode = mode
+  if (mode === 'endless') world.world = GREATWOOD_ID
+  else delete world.world
+  world.difficulty = difficulty
+  for (const key of ['frontier', 'depth', 'firstCamp']) {
+    if (Number.isInteger(saved[key]) && saved[key] >= 1) world[key] = saved[key]
+  }
+  world.routeVersion = 1
+  world.act1Economy = 1
+  if (isRecord(saved.gates)) world.gates = structuredClone(saved.gates)
+  if (Number.isInteger(saved.discovered)) world.discovered = saved.discovered
+  if (isRecord(saved.heroProgress)) world.heroProgress = structuredClone(saved.heroProgress)
+  if (isRecord(saved.playerStats)) world.playerStats = structuredClone(saved.playerStats)
+  if (isRecord(saved.exploration)) world.exploration = structuredClone(saved.exploration)
+  world.party = Array.isArray(saved.party) ? structuredClone(saved.party) : []
+  for (const h of world.party) {
+    h.active = h.active !== false
+    h.respawn = 0
+    h.ready = 0
+    if (Array.isArray(h.cool)) h.cool.fill(0)
+    if (Array.isArray(h.itemCool)) h.itemCool.fill(0)
+    clearOrders(h)
+    clearStatus(h)
+    clearBuffs(h)
+    if (h.type === 'ranger') resetRangerKit(h)
+  }
+  normalizeHeroProgress(world)
+  if (heroesAvailable(world)) meetHeroes(world)
+  normalizeRangerSkills(world)
+  seatPartyAtOpening(world)
+  refreshRaiderRoute(world)
+  updateGreatwoodVision(world)
+  for (const h of world.party) saveHeroProgress(world, h)
   return world
 }
 
@@ -854,15 +903,31 @@ function restoreWalkers(g) {
 }
 
 export function restoreState(g, snapshot) {
-  if (!isRecord(snapshot?.game) || !storedGame(snapshot.game)) return false
+  if (!isRecord(snapshot?.game)) return false
+  if (isLegacyGreatwoodSave(snapshot.game)) {
+    let world
+    try {
+      world = replaceLegacyGreatwoodWorld(snapshot.game)
+    } catch {
+      return false
+    }
+    install(g, world)
+    checkpoints.delete(g)
+    saveCheckpoint(g)
+    return true
+  }
+  if (!storedGame(snapshot.game)) return false
   const greatwood = snapshot.game.branch !== undefined
   let checkpointInput = snapshot.checkpoint
   if (snapshot.checkpoint != null) {
     if (!isRecord(snapshot.checkpoint)) return false
-    if (greatwood && snapshot.checkpoint.savedCamp === undefined) {
-      checkpointInput = { ...snapshot.checkpoint, savedCamp: snapshot.game.savedCamp }
+    if (isLegacyGreatwoodSave(snapshot.checkpoint)) checkpointInput = null
+    else {
+      if (greatwood && snapshot.checkpoint.savedCamp === undefined) {
+        checkpointInput = { ...snapshot.checkpoint, savedCamp: snapshot.game.savedCamp }
+      }
+      if (!storedGame(checkpointInput)) return false
     }
-    if (!storedGame(checkpointInput)) return false
   }
   if (snapshot.checkpoint != null &&
       (snapshot.game.act1Economy !== snapshot.checkpoint.act1Economy ||
@@ -959,8 +1024,12 @@ export function enterGreatwood(g, { seed, parked = null } = {}) {
   if (isGreatwood(g)) return g
   const camp = campSnapshotWithoutBranch(g)
   const branchMeta = g.greatwood && typeof g.greatwood === 'object' ? g.greatwood : null
-  const completed = !!(branchMeta?.completed || parked?.game?.greatwood?.secured)
-  if (parked?.game && isGreatwood({ ...parked.game, branch: parked.game.branch ?? GREATWOOD_ID })) {
+  const parkedGame = parked?.game && isGreatwood({ ...parked.game, branch: parked.game.branch ?? GREATWOOD_ID })
+    ? parked.game : null
+  const legacyParked = parked?.game && !parkedGame ? parked.game : null
+  const completed = !!((branchMeta && Number(branchMeta.version) === GREATWOOD_VERSION && branchMeta.completed) ||
+    parkedGame?.greatwood?.secured)
+  if (parkedGame) {
     const restored = structuredClone(parked.game)
     install(g, restored)
     g.branch = GREATWOOD_ID
@@ -977,7 +1046,9 @@ export function enterGreatwood(g, { seed, parked = null } = {}) {
     return g
   }
   const campSeed = (camp.seed ?? 0) >>> 0
-  const chosenSeed = Number.isInteger(seed) ? seed >>> 0 : hashSeed(campSeed, 0x6777)
+  const chosenSeed = Number.isInteger(seed) ? seed >>> 0
+    : legacyParked && Number.isInteger(legacyParked.seed) ? legacyParked.seed >>> 0
+      : hashSeed(campSeed, 0x6777)
   const tuning = greatwoodTuning()
   const parent = camp
   // Keep the parent Journey's depth/frontier/routeVersion and gates untouched.
@@ -1054,9 +1125,7 @@ export function enterGreatwood(g, { seed, parked = null } = {}) {
     h.respawn = 0
   }
   g.next = Array(GREATWOOD_WIDTH * GREATWOOD_HEIGHT).fill(-1)
-  if (g.branchVersion === GREATWOOD_VERSION) {
-    seatPartyAtOpening(g)
-  } else seatPartyAtKeep(g)
+  seatPartyAtOpening(g)
   normalizeHeroProgress(g)
   if (heroesAvailable(g)) meetHeroes(g)
   normalizeRangerSkills(g)
@@ -1495,7 +1564,7 @@ export function restoreCheckpoint(g) {
   if (isGreatwood(g)) {
     restored.savedCamp = structuredClone(savedCamp)
     restored.branch = GREATWOOD_ID
-    restored.branchVersion = Number(g.branchVersion) === 1 ? 1 : GREATWOOD_VERSION
+    restored.branchVersion = GREATWOOD_VERSION
   }
   const legacyLoot = restored.groundItems === undefined
   restored.party = restored.party.filter(p => present.has(p.player))
