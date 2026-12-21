@@ -419,6 +419,10 @@ test('dynamic scaling weights human and AI seats and locks once per world', () =
   assert.equal(partyHealthScale(g), before, 'the world keeps its locked scaling')
   g.seats = { humans: [1], bots: [] }
   assert.equal(partyHealthScale(g), before)
+  g.phase = 'plan'
+  g.wave = 1
+  assert.equal(act(g, { kind: 'start' }), undefined)
+  assert.equal(partyHealthScale(g), before, 'starting wave two must not relock the roster')
   g.wave = 4
   assert.equal(partyHealthScale(g), 1, 'the next endless world reads the current roster')
   const snapshot = JSON.parse(JSON.stringify(snapshotState(g)))

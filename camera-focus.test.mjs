@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { baseStops, createAlertHistory, ownHeroPoint, pickFocus, recentPingAlerts, resolveFocusTarget, scopeAlerts, teammateTargets, trackPingAlerts } from './public/camera-focus.js'
+import { reach } from './tests/journey.mjs'
+import { planningFocus, baseStops, createAlertHistory, ownHeroPoint, pickFocus, recentPingAlerts, resolveFocusTarget, scopeAlerts, teammateTargets, trackPingAlerts } from './public/camera-focus.js'
 import { fresh } from './public/game.js'
 import { sectorEnd } from './public/world.js'
 
@@ -87,4 +88,20 @@ test('alert history keeps recent pings per scope and skips expired scopes', () =
   assert.equal(scopeAlerts(history, 'world-2').length, 8)
   assert.equal(scopeAlerts(history, 'world-2')[0].a, 19)
   assert.deepEqual(scopeAlerts(history, 'missing'), [])
+})
+
+test('planning camera follows the active shutter or pin across all eight waves', () => {
+  for (const [depth, indices] of [
+    [9, [0, 1, 2, 0, 1, 2, 1, 2]],
+    [10, [null, null, null, null, null, 0, 1, 2]],
+  ]) {
+    const g = reach(depth)
+    for (const [wave, index] of indices.entries()) {
+      g.wave = wave
+      const site = g.light.sites[index]
+      assert.deepEqual(planningFocus(g, { depth, wave: wave - 1 }),
+        site ? { a: site.a, b: site.b + (depth === 9 ? 2 : 1) } : null)
+      assert.equal(planningFocus(g, { depth, wave }), null)
+    }
+  }
 })

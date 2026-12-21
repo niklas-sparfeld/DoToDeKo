@@ -85,3 +85,21 @@ test('spawned enemies use the selected attack multiplier', () => {
     assert.equal(g.units[0].attack, expected)
   }
 })
+
+test('changing difficulty preserves the reveal checkpoint through save and retry', () => {
+  const g = fresh('journey', 1, 6)
+  const { gold, countdown } = g
+  assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
+  step(g)
+  g.gold -= 10
+  assert.equal(act(g, { kind: 'difficulty', difficulty: 'hard' }), undefined)
+  start(g)
+  const restored = {}
+  assert.ok(restoreState(restored, JSON.parse(JSON.stringify(snapshotState(g)))))
+  restored.phase = 'lost'
+  assert.equal(act(restored, { kind: 'reset' }), undefined)
+  assert.equal(restored.difficulty, 'hard')
+  assert.equal(restored.gold, gold)
+  assert.equal(restored.countdown, countdown)
+  assert.equal(restored.party[0].type, -1)
+})

@@ -787,7 +787,9 @@ export function act(
       return 'Unknown difficulty'
     if (!difficultyAvailable(g)) return 'Difficulty locked for this world'
     g.difficulty = difficulty
-    if (g.mode === 'journey') saveCheckpoint(g)
+    // Keep the reveal's economy, countdown and party intact for retries.
+    const checkpoint = checkpoints.get(g)
+    if (checkpoint) checkpoint.difficulty = difficulty
     return
   }
   if (g.camp) {

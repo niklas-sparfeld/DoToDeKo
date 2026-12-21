@@ -255,8 +255,10 @@ function livePartyHealthScale(g) {
 }
 // Freeze the active roster for the whole world when its first wave begins.
 export function lockWorldScaling(g) {
+  const world = worldNumber(g)
+  if (g.worldScaling?.world === world) return
   const { members, humans, bots } = activeParty(g)
-  g.worldScaling = { world: worldNumber(g), kind: partyKind(members), humans, bots }
+  g.worldScaling = { world, kind: partyKind(members), humans, bots }
 }
 export function partyHealthScale(g) {
   const locked = g?.worldScaling

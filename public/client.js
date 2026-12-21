@@ -1,6 +1,7 @@
 import { boardHeight, fieldMargin, worldCell, x, y, sectorStart, sectorEnd, regionX, sectorWidth, W, START } from './world.js'
 import { isGreatwood } from './greatwood-map.js'
 import { scoutDialog, bells } from './light-ui.js'
+import { planningFocus } from './camera-focus.js'
 import { createJournal } from './journal.js'
 import { createIntro } from './intro.js'
 import { areaName } from './expedition.js'
@@ -839,11 +840,9 @@ function handleSnapshot(snapshot) {
     centerOnJoin = false
   }
   // Show the next machine once, then leave the camera free during play.
-  if (!snapshot.gates && snapshot.phase === 'plan' &&
-      ['lamp', 'blind'].includes(snapshot.light?.location) &&
-      (previous?.depth !== snapshot.depth || previous?.wave !== snapshot.wave)) {
-    const site = snapshot.light.sites[snapshot.wave]
-    view.focus(site.a, site.b + (snapshot.depth === 9 ? 2 : 1))
+  const objective = planningFocus(snapshot, previous)
+  if (objective) {
+    view.focus(objective.a, objective.b)
     view.zoom(Math.min(view.z, view.w < 600 ? 1.4 : 1.7))
   }
   hud.update()

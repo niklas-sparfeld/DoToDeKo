@@ -685,3 +685,23 @@ test('only Warden damage against ordinary defense waves is reduced', () => {
   characterDamage(g, h, target, source)
   assert.equal(target.hp, 36)
 })
+
+test('friendly Hex expires on respawn even while its timer is frozen during death', () => {
+  const g = heroWorld('ravine', 1)
+  assert.equal(act(g, { kind: 'deploy', type: 1 }), undefined)
+  assert.equal(act(g, { kind: 'deploy', type: 0 }, 2), undefined)
+  const [caster, ally] = g.party
+  Object.assign(caster, station(cell(12, 10, g.width), g.width))
+  Object.assign(ally, station(cell(13, 10, g.width), g.width))
+  start(g)
+  assert.equal(act(g, { kind: 'learn', slot: 2 }), undefined)
+  assert.equal(act(g, { kind: 'cast', slot: 2, i: ally.i, a: ally.a, b: ally.b }), undefined)
+  assert.ok(ally.vulnTicks > 0 && ally.slowTicks > 0)
+  ally.hp = 0
+  ally.respawn = 1
+  step(g)
+  assert.equal(ally.hp, heroStats(ally).hp)
+  assert.equal(ally.slowTicks, 0)
+  assert.equal(ally.vulnTicks, 0)
+  assert.equal(ally.vuln, 0)
+})

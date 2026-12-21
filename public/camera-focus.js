@@ -2,6 +2,15 @@
 // optional persistent follow lock, recent pings and base cycling. Pure so
 // focus priority can be tested.
 import { sectorEnd } from './world.js'
+import { activeLightSite } from './light.js'
+
+// Blind End has no active pin during the opening defense waves.
+export function planningFocus(g, previous) {
+  if (g.gates || g.phase !== 'plan' ||
+      (previous?.depth === g.depth && previous?.wave === g.wave)) return null
+  const site = activeLightSite(g)
+  return site ? { a: site.a, b: site.b + (g.depth === 9 ? 2 : 1) } : null
+}
 
 export function ownHeroPoint(g) {
   const h = g?.hero
