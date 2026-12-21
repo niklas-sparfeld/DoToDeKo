@@ -8,7 +8,7 @@
 
 - [The Greatwood implementation handoff](greatwood.md) proposes one 155 × 63 forest patrol combining shared fog, tower defense, Rifleman flags and roaming heroes. See [local verification](greatwood-verification.md) and the [AI and balance handoff](greatwood-balance.md).
 - [Foreman and Engineer implementation handoff](builder-specialization.md) proposes a growing fleet of two to four Engineer robots, area tools and Worker orders for focus fire, rush construction and relocation. Persistent blueprints and automatic upgrade queues are deferred.
-- [Blueprint Builder](blueprint-builder.md) offers freehand painting and reusable layouts in Journey and opt-in Endless runs. Personal robots work within the builder’s construction range. See [local verification notes](blueprint-builder-verification.md).
+- [Blueprint Builder](blueprint-builder.md) offers freehand painting and reusable layouts in worlds whose config enables builders. Personal robots work within the builder’s construction range. See [local verification notes](blueprint-builder-verification.md).
 - [Overhead controls implementation handoff](role-controls.md) compares Warcraft III worker and League Click-to-Move controls and proposes camera, selection, order and verification changes. Local implementation notes and the remaining native comparison checklist are in [role-controls-verification.md](role-controls-verification.md).
 - [Tower defense competitor research](tower-defense-research.md) compares 27 games and collects ideas from whole campaigns to individual UI details. Start with the [playtest priorities](tower-defense-research.md#playtest-priorities) for a shortlist.
 - [Chapters, Acts and Camp](acts.md) defines the first boss boundary and sketches how independent roads fit into larger stories.

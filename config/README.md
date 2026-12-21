@@ -1,6 +1,6 @@
 # Content edits
 
-[Journal](#journal) · [Towers](#towers) · [Waves](#waves) · [Scaling](#scaling) ·
+[Journal](#journal) · [Worlds](#worlds) · [Towers](#towers) · [Waves](#waves) · [Scaling](#scaling) ·
 [Construction](#construction) · [Sunken Road](#sunken-road) · [Heroes](#heroes) ·
 [Skills](#skills) · [Items](#items) · [Exploration](#exploration) · [Terrain](#terrain)
 
@@ -12,7 +12,7 @@ Review intentional price, stat and winning-layout changes before updating tests.
 For balance or pacing run `node balance/cli.mjs --suite quick`.
 See [balance simulation](../docs/balance-simulation.md) and [contributing](../docs/contributing.md).
 
-The server validates all six files together at startup and when a lost run
+The server validates all seven files together at startup and when a lost run
 chooses **Play again**. Invalid startup data prevents startup. A rejected
 reload keeps the previous catalog. No restart is needed for valid JSON edits.
 The server shares rules across runs. It sends the refreshed catalog to players
@@ -38,6 +38,14 @@ other runs should reconnect to receive it. There is no client write API.
 - Entry 4 unlocks heroes after copying the discovery. Entry 5 introduces Timberwatch.
 - Entries 6–10 accompany The last light. Entry 11 unlocks when the Snuffer falls.
   New Journeys return to Timberwatch after ten lands. Unversioned saves keep their cycle.
+
+## Worlds
+
+[worlds.json](worlds.json) lists every playable world in run-dialog order with its
+`id`, `name` (matching its journal entry), `act`, `world` number, `area`, `depth`,
+`journal` index, short `description`, `aliases` and `blueprint` flag. Keep all
+worlds present for both Journey and Endless. `blueprint` enables the Blueprint
+builder variant in that world's deployment; Timberwatch is Rifleman-only.
 
 ## Towers
 

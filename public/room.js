@@ -40,10 +40,9 @@ export function createRoom(app, { send, onLeave, beforeStart = null }) {
     const difficulty = run.difficulty && run.difficulty !== 'normal'
       ? ' · ' + run.difficulty[0].toUpperCase() + run.difficulty.slice(1) : ''
     const frontier = run.mode === 'journey' && run.frontier ? ' · Frontier ' + run.frontier : ''
-    const world = run.mode === 'endless'
-      ? ' · ' + (run.worldName ?? areas[run.area] ?? run.area) : ''
-    meta.textContent = (modeNames[run.mode] ?? run.mode) + world + difficulty + frontier +
-      (run.blueprint ? ' · Blueprint Builder' : '')
+    const worldLabel = run.worldName ?? (run.mode === 'endless' ? areas[run.area] ?? run.area : '')
+    const world = run.mode !== 'camp' && worldLabel ? ' · ' + worldLabel : ''
+    meta.textContent = (modeNames[run.mode] ?? run.mode) + world + difficulty + frontier
     badge.textContent = app.online
       ? 'Waiting room · ' + connected.length + (connected.length === 1 ? ' player' : ' players')
       : 'Reconnecting…'
@@ -103,7 +102,7 @@ export function createRoom(app, { send, onLeave, beforeStart = null }) {
     }
     if (!dialog.open) dialog.showModal()
     const key = rosterKey(run.roster ?? [], app.seat, app.online, snapshot.world) +
-      JSON.stringify([run.id, run.name, run.mode, run.area, run.worldId, run.difficulty, run.frontier, run.started, snapshot.world])
+      JSON.stringify([run.id, run.name, run.mode, run.area, run.worldId, run.worldName, run.difficulty, run.frontier, run.started, snapshot.world])
     if (key === lastKey) return
     lastKey = key
     render(snapshot)

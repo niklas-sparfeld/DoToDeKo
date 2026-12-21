@@ -1,6 +1,6 @@
 import { ruinTile, availableCharacters, areaName } from './public/expedition.js'
 import { objectiveFor } from './public/objectives.js'
-import { rules, waveSize, currentWave } from './public/config.js'
+import { rules, waveSize, currentWave, waves, waveScale } from './public/config.js'
 const PRICE = rules.towers[0].levels[0].cost
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -47,7 +47,11 @@ test('Endless chooses a world and rejects unknown worlds without resetting play'
 
 test('Endless offers every campaign world with its map, roster and rules', () => {
   const worlds = endlessWorlds()
-  assert.deepEqual(worlds.map(world => world.name), rules.journal.slice(0, 10).map(entry => entry.title))
+  assert.deepEqual(worlds.map(world => world.name), [
+    ...rules.journal.slice(0, 10).map(entry => entry.title),
+    rules.journal[11].title,
+  ])
+  assert.equal(worlds.at(-1).id, 'greatwood')
   for (const world of worlds) {
     const g = fresh('endless', 1, 7, 'normal', undefined, world.id)
     assert.equal(g.mode, 'endless', world.id)
@@ -57,11 +61,16 @@ test('Endless offers every campaign world with its map, roster and rules', () =>
     assert.equal(g.routeVersion, 1)
     assert.equal(areaName(g), world.name)
     assert.ok(objectiveFor(g), world.id)
-    if (world.depth <= 3) assert.deepEqual(availableCharacters(g), [-1])
-    if (world.depth === 4) assert.deepEqual(availableCharacters(g), [-1, 0, 1, 2])
-    if (world.depth === 5) assert.deepEqual(availableCharacters(g), ['ranger'])
-    if (world.depth >= 6) assert.ok(availableCharacters(g).includes(0), world.id)
-    if (world.depth >= 6) {
+    if (world.id === 'greatwood') {
+      assert.equal(g.branch, 'greatwood')
+      assert.deepEqual(availableCharacters(g), [-1, -2, 0, 1, 2, 'ranger'])
+    } else {
+      if (world.depth <= 3) assert.deepEqual(availableCharacters(g), [-1, -2])
+      if (world.depth === 4) assert.deepEqual(availableCharacters(g), [-1, -2, 0, 1, 2])
+      if (world.depth === 5) assert.deepEqual(availableCharacters(g), ['ranger'])
+      if (world.depth >= 6) assert.ok(availableCharacters(g).includes(0), world.id)
+    }
+    if (world.depth >= 6 && world.id !== 'greatwood') {
       assert.equal(g.light?.location, ['rime', 'yard', 'ferry', 'lamp', 'blind'][world.depth - 6])
       assert.ok(g.light.sites.length > 0)
     }
@@ -76,6 +85,45 @@ test('Endless offers every campaign world with its map, roster and rules', () =>
   assert.equal(switched.world, 'old-foundry')
   assert.equal(switched.depth, 3)
   assert.equal(switched.area, 'ravine')
+})
+
+test('Journey can start at any selected world and Greatwood runs in both modes', () => {
+  const foundry = fresh('journey', 1, 7, 'hard', undefined, 'old-foundry')
+  assert.equal(foundry.mode, 'journey')
+  assert.equal(foundry.frontier, 3)
+  assert.equal(foundry.depth, 3)
+  assert.equal(foundry.area, 'ravine')
+  assert.equal(foundry.difficulty, 'hard')
+  assert.equal(foundry.discovered, 4)
+  assert.equal(foundry.blueprint, true)
+  assert.equal(areaName(foundry), 'The Old Foundry')
+  const timberwatch = fresh('journey', 1, 7, 'normal', undefined, 'timberwatch')
+  assert.equal(timberwatch.frontier, 5)
+  assert.ok(timberwatch.camp)
+  assert.equal(timberwatch.blueprint, undefined)
+  const greatwood = fresh('journey', 1, 7, 'normal', undefined, 'greatwood')
+  assert.equal(greatwood.branch, 'greatwood')
+  assert.equal(greatwood.mode, 'journey')
+  assert.equal(areaName(greatwood), 'The Greatwood')
+
+  const endless = fresh('endless', 1, 7, 'normal', undefined, 'greatwood')
+  assert.equal(endless.branch, 'greatwood')
+  assert.equal(endless.mode, 'endless')
+  assert.equal(endless.world, 'greatwood')
+  assert.equal(act(endless, { kind: 'deploy', type: -1 }), undefined)
+  assert.equal(buildingCap(endless, 1), 20)
+  assert.equal(act(endless, { kind: 'returnCamp' }), 'No camp in Endless')
+  endless.wave = waves(endless).length - 1
+  endless.phase = 'play'
+  endless.spawned = waveSize(endless)
+  endless.units = []
+  endless.greatwood.schedule = []
+  endless.greatwood.lastBearerArrival = 0
+  step(endless)
+  assert.equal(endless.phase, 'plan')
+  assert.equal(endless.greatwood.secured, false)
+  assert.equal(endless.wave, waves(endless).length)
+  assert.equal(waveScale(endless).cycle, 1)
 })
 
 function run(g) {

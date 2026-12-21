@@ -64,7 +64,7 @@ function deploy(g, player, type) {
   const alive = !!h && !h.respawn
   if (alive && h.type === type) return 'Redeploy first'
   // Journey objectives can require leaving construction for a combat role.
-  const leavingForCombat = g.mode === 'journey' && !isBuilderType(type)
+  const leavingForCombat = (g.mode === 'journey' || isGreatwood(g)) && !isBuilderType(type)
   if (g.phase === 'play' && h && h.type !== type && !leavingForCombat &&
       (isBlueprintType(h.type) || isBlueprintType(type)))
     return 'Builder choice is locked during a wave'
@@ -721,6 +721,7 @@ export function act(
     return
   }
   if (isGreatwood(g) && kind === 'returnCamp') {
+    if (g.mode === 'endless') return 'No camp in Endless'
     if (leaveGreatwood(g)) saveCheckpoint(g)
     return
   }
@@ -806,7 +807,7 @@ export function act(
   }
   if (g.phase === 'lost') {
     if (kind !== 'reset') return 'Round over'
-    if (g.mode === 'journey') restoreCheckpoint(g)
+    if (g.mode === 'journey' || isGreatwood(g)) restoreCheckpoint(g)
     else install(g, fresh(g.mode, 1, undefined, g.difficulty, g.area, g.world,
       { blueprint: g.blueprint === true }))
     return

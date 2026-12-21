@@ -12,7 +12,7 @@ import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fresh, act, step, depart, snapshotState, restoreState } from './public/game.js'
 import {
-  retreat, modes, endlessWorlds, endlessWorldName, resolveMode, worldDefFor,
+  retreat, modes, endlessWorlds, endlessWorldName, resolveMode, worldDefFor, worldAllowsBlueprint,
   buildingCap, builtBuilds,
 } from './public/state.js'
 import { worldNumber, killStatsFor } from './public/stats.js'
@@ -227,7 +227,6 @@ const legacyWorldLabels = {
   ravine: 'The Ravine', forest: 'Mosswood Pass', ruins: 'The Sunken Road',
 }
 function worldLabelFor(game) {
-  if (game.mode !== 'endless') return null
   const def = worldDefFor(game)
   return def ? endlessWorldName(def.id) : legacyWorldLabels[game.area] ?? null
 }
@@ -243,8 +242,8 @@ function cleanNickname(value) {
 }
 function defaultName(mode, area, world) {
   let base = modeLabels[mode] ?? 'Run'
-  if (mode === 'endless') {
-    const label = world ? endlessWorldName(world) : legacyWorldLabels[area] ?? endlessWorldName(area)
+  if (mode === 'endless' || mode === 'journey') {
+    const label = world ? endlessWorldName(world) : mode === 'endless' ? legacyWorldLabels[area] ?? endlessWorldName(area) : null
     if (label) base += ' · ' + label
   }
   const names = new Set([...runs.values()].map(run => run.name))
@@ -852,6 +851,11 @@ const route = async (req, res) => {
     }))
     return
   }
+  if (req.method === 'GET' && url.pathname === '/catalog') {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+    res.end(JSON.stringify(rules))
+    return
+  }
   if (req.method === 'POST' && url.pathname === '/runs') {
     if (!sameOrigin(req) || !(req.headers['content-type'] ?? '').startsWith('application/json'))
       return reply(403, 'Forbidden')
@@ -863,8 +867,12 @@ const route = async (req, res) => {
       const { mode, area, world } = resolved
       const difficulty = body.difficulty ?? 'normal'
       if (!rules.wave.difficulties?.[difficulty]) return reply(400, 'Unknown difficulty')
-      const blueprint = body.blueprint === true
-      if (blueprint && (mode === 'camp' || area === 'camp')) return reply(400, 'Timberwatch requires Rifleman')
+      const blueprintAllowed = mode !== 'camp' && area !== 'camp' &&
+        worldAllowsBlueprint(world ?? (mode === 'journey' ? 'ravine' : area))
+      if (body.blueprint === true && !blueprintAllowed) {
+        return reply(400, area === 'camp' || world === 'timberwatch'
+          ? 'Timberwatch requires Rifleman' : 'Blueprint builder unavailable for this world')
+      }
       const now = Date.now()
       const run = {
         id: randomUUID(),
@@ -874,7 +882,7 @@ const route = async (req, res) => {
         playedMs: 0,
         createdBy: cleanNickname(body.player),
         lastPlayedBy: '',
-        game: fresh(mode, 1, undefined, difficulty, area, world, { blueprint }),
+        game: fresh(mode, 1, undefined, difficulty, area, world),
         serial: 0,
         active: false,
         started: false,

@@ -92,6 +92,12 @@ test('reject invalid stats, fields, references and overlapping tiles before inst
     (c) => (c.wave.partyWeights.bot = 3),
     (c) => (c.wave.partyWeights.wizard = 1),
     (c) => delete c.wave.partyWeights.bot,
+    (c) => (c.worlds[0].blueprint = 'yes'),
+    (c) => (c.worlds[0].description = ''),
+    (c) => (c.worlds[1].id = c.worlds[0].id),
+    (c) => (c.worlds[0].name = 'Wrong title'),
+    (c) => (c.worlds[0].journal = 99),
+    (c) => (c.worlds[0].area = 'lava'),
   ]) {
     const candidate = structuredClone(rules)
     change(candidate)

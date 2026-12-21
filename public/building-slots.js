@@ -7,7 +7,8 @@ import { isGreatwood } from './greatwood-map.js'
 // Versioned rule flag on runs created after the split was introduced. Legacy
 // fields keep their original unrestricted or cumulative behavior.
 export const usesBuildingShares = g =>
-  g?.buildingShares === 1 && g.mode === 'journey' && g.routeVersion === 1 && g.act1Economy === 1
+  g?.buildingShares === 1 && g?.routeVersion === 1 && g?.act1Economy === 1 &&
+  (g.mode === 'journey' || isGreatwood(g))
 
 const isAct1World = g =>
   g?.mode === 'journey' && g?.act1Economy === 1 && !isGreatwood(g)

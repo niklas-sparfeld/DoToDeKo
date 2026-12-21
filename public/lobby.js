@@ -1,6 +1,9 @@
 // Run lobby: list running and saved runs, create, rename, delete and join them.
 import { renderPlayerList } from './roster.js'
 import { skinName } from './skins.js'
+import { configure } from './config.js'
+import { svgWrap, objectiveIcons } from './icons.js'
+import { renderWorldPreviewFor } from './world-previews.js'
 
 const $ = (id) => document.getElementById(id)
 const modeLabels = {
@@ -19,24 +22,11 @@ const worldLabels = {
   'ferry-bell': 'The Ferry Bell',
   'lamp-house': 'The Lamp House',
   'blind-end': 'The Blind End',
+  greatwood: 'The Greatwood',
 }
-const modeHints = {
-  journey: 'Choose Builder or Blueprint (Factorio style) in deployment. Recover plans and meet the Wardens.',
-  endless: 'Choose a world and keep playing through escalating waves.',
-  camp: 'Riflemen · 5 vs 5 · Fight over three flags.',
-}
-const worldHints = {
-  ravine: 'Defend the ravine floor from the ridges on both sides.',
-  'mosswood-pass': 'Build together against increasingly tough waves.',
-  'old-foundry': 'Hold the wooded ridge and defend the Old Foundry.',
-  'sunken-road': 'Escort your creeps and break the enemy nexus.',
-  timberwatch: 'Riflemen · 5 vs 5 · Fight over three flags.',
-  'rime-cut': 'Pair Frost with Ember and stop the shielded officer at the winch.',
-  halyards: 'Raise barricades, hold the flags and keep a road open.',
-  'ferry-bell': 'Raise the ferry flag and destroy the red nexus.',
-  'lamp-house': 'Stop runners at the three shutters and keep the fire lit.',
-  'blind-end': 'Hold the hearth at the bell and break the Snuffer’s three pins.',
-}
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']
+const actLabel = act => 'Act ' + (ROMAN[act] ?? act)
+const worldLocation = world => actLabel(world.act ?? 1) + ' · World ' + (world.world ?? world.depth ?? '?')
 
 function formatDate(ms) {
   try {
@@ -63,16 +53,18 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
   const runningList = $('runningRuns')
   const savedList = $('savedRuns')
   const status = $('lobbyStatus')
-  const modeSelect = $('newRunMode')
-  const worldField = $('newRunWorldField')
-  const worldSelect = $('newRunWorld')
+  const createDialog = $('createRun')
+  const createForm = $('createRunForm')
+  const createStatus = $('createRunStatus')
+  const openCreateButton = $('openCreateRun')
+  const closeCreateButton = $('closeCreateRun')
+  const cancelCreateButton = $('createRunCancel')
+  const worldHost = $('newRunWorlds')
+  const worldSummary = $('newRunWorldSummary')
   const difficultySelect = $('newRunDifficulty')
   let difficulties = { normal: { health: 1 } }
-  const modeHint = $('newRunHint')
+  const createHint = $('newRunHint')
   const nameInput = $('newRunName')
-  const blueprintHint = $('newRunBlueprintHint')
-  const blueprintCheck = $('newRunBlueprint')
-  const createForm = $('createRunForm')
   const createButton = $('createRunButton')
   const profileButton = $('profileButton')
   const logoutButton = $('logoutButton')
@@ -81,45 +73,30 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
   let poll = null
   let joining = null
   let creating = false
+  let worlds = []
+  let worldsKey = ''
+  let catalogReady = false
+  let catalogLoading = null
+  const worldCards = new Map()
+  let previewQueue = []
+  let previewTimer = null
 
-  for (const mode of Object.keys(modeLabels)) {
-    const option = document.createElement('option')
-    option.value = mode
-    option.textContent = modeLabels[mode]
-    modeSelect.append(option)
+  for (const [value, icon] of [['journey', objectiveIcons.path], ['endless', objectiveIcons.compass]]) {
+    const input = createForm.querySelector('input[name="newRunMode"][value="' + value + '"]')
+    const host = input?.closest('.mode-choice')?.querySelector('.mode-icon')
+    if (host) host.innerHTML = svgWrap(icon)
   }
-  function renderWorlds(worlds) {
-    const selected = worldSelect.value
-    worldSelect.replaceChildren()
-    for (const world of worlds) {
-      if (!world?.id) continue
-      const option = document.createElement('option')
-      option.value = world.id
-      option.textContent = world.name ?? worldLabels[world.id] ?? world.id
-      worldSelect.append(option)
-    }
-    if ([...worldSelect.options].some(option => option.value === selected)) worldSelect.value = selected
+  function selectedMode() {
+    return createForm.querySelector('input[name="newRunMode"]:checked')?.value ?? 'journey'
   }
-  renderWorlds(Object.entries(worldLabels).map(([id, name]) => ({ id, name })))
-  const allowsBlueprint = () => modeSelect.value === 'endless' && worldSelect.value !== 'timberwatch'
-  function syncMode() {
-    const endless = modeSelect.value === 'endless'
-    worldField.hidden = !endless
-    const available = allowsBlueprint()
-    $('newRunBlueprintField').hidden = !endless
-    blueprintCheck.disabled = !available || !!joining || creating
-    if (!available) blueprintCheck.checked = false
-    blueprintHint.textContent = !available ? 'Timberwatch is Rifleman only'
-      : blueprintCheck.checked ? 'Choose Blueprint in deployment' : 'Paint towers and copy layouts'
-    worldSelect.disabled = !endless || !!joining || creating
-    modeHint.textContent = endless
-      ? worldHints[worldSelect.value] ?? modeHints.endless
-      : modeHints[modeSelect.value] ?? ''
+  function selectedWorldId() {
+    return createForm.querySelector('input[name="newRunWorld"]:checked')?.value ?? null
   }
-  modeSelect.onchange = syncMode
-  worldSelect.onchange = syncMode
-  blueprintCheck?.addEventListener('change', syncMode)
-  syncMode()
+  function selectedWorld() {
+    const id = selectedWorldId()
+    return worlds.find(world => world.id === id) ?? null
+  }
+
   function renderDifficulties() {
     const selected = difficultySelect.value || 'normal'
     difficultySelect.replaceChildren()
@@ -138,6 +115,10 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
   function setStatus(message = '') {
     status.textContent = message
     status.hidden = !message
+  }
+  function setCreateStatus(message = '') {
+    createStatus.textContent = message
+    createStatus.hidden = !message
   }
   function updateProfile() {
     const skin = profile.skin?.() ? skinName(profile.skin()) : ''
@@ -170,6 +151,191 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
     }
     return response
   }
+  async function ensureCatalog() {
+    if (catalogReady) return
+    if (!catalogLoading) {
+      catalogLoading = api('/catalog').then(async response => {
+        if (!response.ok) throw new Error('Could not load world rules')
+        configure(await response.json())
+        catalogReady = true
+      }).catch(error => {
+        catalogLoading = null
+        throw error
+      })
+    }
+    await catalogLoading
+  }
+
+  function cancelPreviews() {
+    previewQueue = []
+    if (previewTimer) {
+      clearTimeout(previewTimer)
+      previewTimer = null
+    }
+    for (const card of worldCards.values()) card.queued = false
+  }
+  function queuePreviews() {
+    if (!catalogReady || !createDialog.open) return
+    for (const card of worldCards.values()) {
+      if (card.done || card.queued) continue
+      card.queued = true
+      previewQueue.push(card)
+    }
+    if (previewQueue.length && !previewTimer) previewTimer = setTimeout(runPreview, 0)
+  }
+  function runPreview() {
+    previewTimer = null
+    const card = previewQueue.shift()
+    if (card && !card.done) {
+      card.queued = false
+      try {
+        renderWorldPreviewFor(card.canvas, card.world)
+        card.done = true
+        card.shot?.classList.add('ready')
+      } catch (error) {
+        console.warn('Could not render world preview', error)
+        card.done = true
+        card.loading.textContent = 'Map preview unavailable'
+      }
+    }
+    if (previewQueue.length) previewTimer = setTimeout(runPreview, 0)
+  }
+
+  function renderWorlds(list) {
+    const clean = list.filter(world => world?.id)
+    const key = JSON.stringify(clean)
+    if (key === worldsKey) return
+    const previous = selectedWorldId()
+    worlds = clean
+    worldsKey = key
+    cancelPreviews()
+    worldCards.clear()
+    worldHost.replaceChildren()
+    if (!clean.length) {
+      const loading = document.createElement('p')
+      loading.className = 'run-empty'
+      loading.textContent = 'Loading worlds…'
+      worldHost.append(loading)
+      syncCreate()
+      return
+    }
+    const selected = clean.some(world => world.id === previous) ? previous
+      : clean.some(world => world.id === 'ravine') ? 'ravine' : clean[0].id
+    let currentAct = null
+    for (const world of clean) {
+      if (world.act !== currentAct) {
+        currentAct = world.act ?? 1
+        const heading = document.createElement('div')
+        heading.className = 'world-act-heading'
+        heading.textContent = actLabel(currentAct) + ' · The Forgotten Watch'
+        worldHost.append(heading)
+      }
+      const card = document.createElement('label')
+      card.className = 'world-choice'
+      const input = document.createElement('input')
+      input.type = 'radio'
+      input.name = 'newRunWorld'
+      input.value = world.id
+      input.checked = world.id === selected
+      input.addEventListener('change', syncCreate)
+      const shot = document.createElement('span')
+      shot.className = 'world-shot'
+      const canvas = document.createElement('canvas')
+      canvas.className = 'world-preview'
+      canvas.width = 640
+      canvas.height = 360
+      canvas.setAttribute('aria-hidden', 'true')
+      const loading = document.createElement('span')
+      loading.className = 'world-shot-loading'
+      loading.textContent = 'Preparing map…'
+      const badge = document.createElement('span')
+      badge.className = 'world-shot-badge'
+      badge.textContent = worldLocation(world)
+      shot.append(canvas, loading, badge)
+      const body = document.createElement('span')
+      body.className = 'world-body'
+      const title = document.createElement('strong')
+      title.className = 'world-name'
+      title.textContent = world.name ?? worldLabels[world.id] ?? world.id
+      const description = document.createElement('small')
+      description.className = 'world-desc'
+      description.textContent = world.description ?? ''
+      const tags = document.createElement('span')
+      tags.className = 'world-tags'
+      const access = document.createElement('em')
+      access.className = 'world-tag' + (world.blueprint ? '' : ' off')
+      access.textContent = world.blueprint ? 'Blueprint available' : 'Rifleman only'
+      tags.append(access)
+      body.append(title, description, tags)
+      card.append(input, shot, body)
+      worldHost.append(card)
+      worldCards.set(world.id, { canvas, world, shot, loading, done: false, queued: false })
+    }
+    syncCreate()
+    queuePreviews()
+  }
+
+  function syncCreate() {
+    const disabled = !!joining || !!creating
+    for (const element of createForm.elements) element.disabled = disabled
+    const world = selectedWorld()
+    const mode = selectedMode()
+    if (world) {
+      worldSummary.textContent = worldLocation(world)
+      const note = world.blueprint
+        ? 'Blueprint (Engineer) is available in deployment.'
+        : 'Blueprint is not available in this world; Timberwatch is Rifleman-only.'
+      createHint.textContent = (mode === 'endless'
+        ? 'Stay in ' + world.name + ' while its waves and cycles escalate. Towers, hearts and gold carry across waves.'
+        : 'Start a Journey at ' + world.name + ' (' + worldLocation(world) + ') and continue the campaign from there.') +
+        ' ' + note
+    } else {
+      worldSummary.textContent = ''
+      createHint.textContent = worlds.length ? 'Choose a world.' : 'Loading worlds…'
+    }
+    createButton.disabled = disabled || !world
+    for (const input of createForm.querySelectorAll('input[name="newRunWorld"]')) {
+      input.disabled = disabled
+    }
+    for (const input of createForm.querySelectorAll('input[name="newRunMode"]')) {
+      input.disabled = disabled
+    }
+  }
+  createForm.addEventListener('change', event => {
+    if (event.target?.name === 'newRunMode' || event.target?.name === 'newRunWorld') syncCreate()
+  })
+
+  async function openCreate() {
+    setCreateStatus('')
+    if (!createDialog.open) createDialog.showModal()
+    syncCreate()
+    try {
+      await ensureCatalog()
+      queuePreviews()
+    } catch (error) {
+      setCreateStatus(error.message || 'Could not load world map previews')
+    }
+  }
+  function closeCreate() {
+    if (!createDialog.open) return
+    createDialog.close()
+  }
+  function onDialogClose() {
+    cancelPreviews()
+    if (joining) setStatus('')
+  }
+  openCreateButton.onclick = () => { openCreate().catch(() => {}) }
+  closeCreateButton.onclick = closeCreate
+  cancelCreateButton.onclick = closeCreate
+  createDialog.addEventListener('cancel', event => {
+    if (creating) {
+      event.preventDefault()
+      return
+    }
+    cancelPreviews()
+  })
+  createDialog.addEventListener('close', onDialogClose)
+
   async function refresh(quiet = false) {
     if (!quiet) setStatus('Loading runs…')
     try {
@@ -184,7 +350,6 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
       }
       if (Array.isArray(data.worlds) && data.worlds.length) {
         renderWorlds(data.worlds)
-        syncMode()
       }
       if (!quiet && !joining) setStatus('')
       render()
@@ -215,10 +380,13 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
     mode.className = 'run-mode'
     const difficulty = run.difficulty && run.difficulty !== 'normal'
       ? ' · ' + run.difficulty[0].toUpperCase() + run.difficulty.slice(1) : ''
-    const world = run.mode === 'endless'
-      ? ' · ' + (run.worldName ?? worldLabels[run.worldId] ?? worldLabels[run.area] ?? run.area) : ''
+    const world = run.mode !== 'camp'
+      ? (run.worldName
+          ? ' · ' + run.worldName
+          : run.worldId || run.area
+            ? ' · ' + (worldLabels[run.worldId] ?? worldLabels[run.area] ?? run.area) : '')
+      : ''
     mode.textContent = (modeLabels[run.mode] ?? run.mode) + world + difficulty +
-      (run.blueprint ? ' · Blueprint Builder' : '') +
       (run.mode === 'journey' && run.frontier ? ' · Frontier ' + run.frontier : '')
 
     const meta = document.createElement('div')
@@ -269,10 +437,7 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
   function render() {
     updateProfile()
     logoutButton.hidden = !authEnabled
-    createButton.disabled = !!joining || creating
-    modeSelect.disabled = !!joining || creating
-    syncMode()
-    nameInput.disabled = !!joining || creating
+    syncCreate()
     const running = runs.filter(run => run.players > 0)
     const saved = runs.filter(run => run.players === 0)
     runningList.replaceChildren()
@@ -297,6 +462,7 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
   function joinRun(runId) {
     if (joining || creating) return
     joining = runId
+    if (createDialog.open) createDialog.close()
     setStatus('Joining run…')
     render()
     onJoin(runId)
@@ -332,17 +498,20 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
   createForm.addEventListener('submit', async (event) => {
     event.preventDefault()
     if (creating || joining) return
+    const world = selectedWorld()
+    const mode = selectedMode()
+    if (!world) {
+      setCreateStatus('Choose a world')
+      return
+    }
     creating = true
+    setCreateStatus('')
     setStatus('Creating run…')
     render()
     try {
       const body = {
-        mode: modeSelect.value, difficulty: difficultySelect.value,
+        mode, world: world.id, difficulty: difficultySelect.value,
         name: nameInput.value.trim(), player: profile.nickname(),
-      }
-      if (modeSelect.value === 'endless') {
-        body.world = worldSelect.value
-        if (allowsBlueprint() && blueprintCheck.checked) body.blueprint = true
       }
       const response = await api('/runs', {
         method: 'POST',
@@ -352,10 +521,13 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
       const run = await response.json()
       nameInput.value = ''
       creating = false
+      setStatus('')
+      setCreateStatus('')
       joinRun(run.id)
     } catch (error) {
       creating = false
-      setStatus(error.message || 'Could not create run')
+      setStatus('')
+      setCreateStatus(error.message || 'Could not create run')
       render()
     }
   })
@@ -375,6 +547,7 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
     joining = null
     creating = false
     setStatus(message)
+    setCreateStatus('')
     updateProfile()
     render()
     if (!dialog.open) dialog.showModal()
@@ -385,9 +558,12 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
   }
   function close() {
     stopPolling()
+    cancelPreviews()
+    if (createDialog.open) createDialog.close()
     joining = null
     creating = false
     setStatus('')
+    setCreateStatus('')
     if (dialog.open) dialog.close()
   }
   return {

@@ -206,10 +206,15 @@ test('Journey Blueprint can leave for combat objectives without switching builde
   assert.equal(act(g, { kind: 'deploy', type: -2 }), 'Builder choice is locked during a wave')
 })
 
-test('blueprint is an opt-in practice builder variant that cannot switch mid-wave', () => {
-  const worker = fresh('forest', 1, 6)
-  assert.deepEqual(availableCharacters(worker), [-1])
-  assert.equal(act(worker, { kind: 'deploy', type: -2 }), 'Choose an available character')
+test('blueprint availability follows the world config and cannot switch mid-wave', () => {
+  const practice = fresh('forest', 1, 6)
+  assert.deepEqual(availableCharacters(practice), [-1, -2])
+  assert.equal(act(practice, { kind: 'deploy', type: -2 }), undefined)
+  const timberwatch = fresh('endless', 1, 6, 'normal', undefined, 'timberwatch')
+  assert.equal(timberwatch.blueprint, undefined)
+  assert.deepEqual(availableCharacters(timberwatch), ['ranger'])
+  assert.equal(act(timberwatch, { kind: 'deploy', type: -2 }), 'Choose Rifleman')
+  assert.equal(act(timberwatch, { kind: 'deploy', type: 'ranger' }), undefined)
   const g = blueprintGame()
   assert.deepEqual(availableCharacters(g), [-1, -2])
   assert.equal(g.party[0].type, -2)
@@ -218,7 +223,7 @@ test('blueprint is an opt-in practice builder variant that cannot switch mid-wav
   g.phase = 'play'
   assert.equal(act(g, { kind: 'deploy', type: -1 }), 'Builder choice is locked during a wave')
   assert.equal(act(g, { kind: 'deploy', type: -1 }), 'Builder choice is locked during a wave')
-  const plan = fresh({ mode: 'endless', world: 'mosswood-pass', seed: 6, blueprint: true })
+  const plan = fresh({ mode: 'endless', world: 'mosswood-pass', seed: 6 })
   assert.equal(act(plan, { kind: 'deploy', type: -2 }), undefined)
   assert.equal(act(plan, { kind: 'deploy', type: -1 }), undefined)
 })
@@ -278,6 +283,8 @@ test('blueprint batches reserve atomically, dedupe retries and ignore identical 
     cells: [{ i: ROW6[2], type: 4 }],
   }), /No construction here|Unknown tower|Copy the building plans first/)
   const worker = fresh({ mode: 'endless', world: 'mosswood-pass', seed: 6 })
+  assert.equal(worker.blueprint, true, 'the world config enables Blueprint automatically')
+  worker.blueprint = false
   assert.equal(act(worker, { kind: 'deploy', type: -1 }), undefined)
   assert.equal(act(worker, {
     kind: 'blueprint', requestId: 'worker', epoch: worker.epoch, land: worker.depth, cells: [{ i: ROW6[2], type: 0 }],
@@ -544,7 +551,10 @@ test('blueprint UI exposes the Buildings menu, quickbar, clipboard and live cont
   const art = readFileSync(root + 'public/art.js', 'utf8')
   for (const id of ['blueprintBuildings', 'blueprintQuickbar', 'blueprintStatus', 'buildingsMenu', 'buildingsGrid'])
     assert.match(html, new RegExp('id="' + id + '"'))
-  assert.match(html, /id="newRunBlueprint"/)
+  assert.doesNotMatch(html, /id="newRunBlueprint"/)
+  for (const id of ['createRun', 'createRunForm', 'newRunWorlds'])
+    assert.match(html, new RegExp('id="' + id + '"'))
+  assert.match(html, /name="newRunMode"/)
   assert.match(hud, /renderBlueprintQuickbar/)
   assert.match(hud, /renderBlueprintMenu/)
   assert.match(hud, /updateBlueprintPreview/)

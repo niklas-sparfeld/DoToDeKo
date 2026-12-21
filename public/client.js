@@ -384,7 +384,8 @@ $('restart').onclick = () => {
   if (ended()) net.send('reset')
   else net.send('mode', null, {
     mode: app.g.mode,
-    ...(app.g.mode === 'endless' ? { world: app.g.world ?? app.g.area } : {}),
+    ...(app.g.mode === 'endless' || isGreatwood(app.g)
+      ? { world: isGreatwood(app.g) ? 'greatwood' : app.g.world ?? app.g.area } : {}),
   })
 }
 $('newRun').onclick = () => {
@@ -711,7 +712,7 @@ function handleSnapshot(snapshot) {
   }
   const journey = snapshot.mode === 'journey'
   if (isGreatwood(snapshot) && $('roads').open) $('roads').close()
-  $('returnPatrol').hidden = !isGreatwood(snapshot)
+  $('returnPatrol').hidden = !isGreatwood(snapshot) || snapshot.mode !== 'journey'
   $('replayEnding').hidden = !snapshot.gates || isGreatwood(snapshot)
   view.setFrontier(snapshot.width / W, fieldMargin(snapshot), boardHeight(snapshot))
   const mine = snapshot.party.find(p => p.player === app.seat)

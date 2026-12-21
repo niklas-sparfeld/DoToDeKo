@@ -19,7 +19,7 @@ export function createDefeat(app, { send, openMenu }) {
     const lane = g.area === 'ruins'
     const greatwood = isGreatwood(g)
     const place = greatwood ? 'The Greatwood' : areaName(g) ?? areas[g.area] ?? 'Mosswood Pass'
-    $('defeatWhere').textContent = greatwood ? 'Journey · The Greatwood' : modeNames[g.mode] +
+    $('defeatWhere').textContent = greatwood ? modeNames[g.mode] + ' · The Greatwood' : modeNames[g.mode] +
       (journey ? ' · Frontier ' + g.frontier : g.mode === 'endless' ? ' · ' + place : '')
     $('defeatReason').textContent = greatwood && g.greatwood?.rings?.every(ring => ring.progress === -60)
       ? 'Red bearers hold every ring of the Greatwood.'

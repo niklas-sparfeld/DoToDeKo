@@ -394,15 +394,22 @@ test('server creates Endless runs on the chosen world and keeps legacy aliases w
     const { cookie } = await login(server.port)
     const list = await api(server.port, cookie, '/runs')
     assert.equal(list.status, 200)
-    assert.deepEqual(list.data.modes, ['journey', 'endless', 'camp'])
+    assert.deepEqual(list.data.modes, ['journey', 'endless'])
     assert.deepEqual(list.data.worlds.map(world => world.id), [
       'ravine', 'mosswood-pass', 'old-foundry', 'sunken-road', 'timberwatch',
-      'rime-cut', 'halyards', 'ferry-bell', 'lamp-house', 'blind-end',
+      'rime-cut', 'halyards', 'ferry-bell', 'lamp-house', 'blind-end', 'greatwood',
     ])
     assert.deepEqual(
       list.data.worlds.map(world => world.name),
-      rules.journal.slice(0, 10).map(entry => entry.title),
+      [...rules.journal.slice(0, 10).map(entry => entry.title), rules.journal[11].title],
     )
+    assert.deepEqual(
+      list.data.worlds.map(world => [world.act, world.world]),
+      [[1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 7], [1, 8], [1, 9], [1, 10], [1, 11]],
+    )
+    assert.equal(list.data.worlds.find(world => world.id === 'timberwatch').blueprint, false)
+    assert.equal(list.data.worlds.find(world => world.id === 'greatwood').blueprint, true)
+    assert.ok(list.data.worlds.every(world => world.description?.length > 0))
     for (const world of list.data.worlds) {
       const run = await createRun(server.port, cookie, 'endless', undefined, world.id)
       assert.equal(run.mode, 'endless')
@@ -438,6 +445,67 @@ test('server creates Endless runs on the chosen world and keeps legacy aliases w
     assert.equal(tab.snapshot.light?.location, 'rime')
     assert.equal(await action(server.port, tab, { kind: 'mode', mode: 'endless', area: 'missing' }), 409)
     assert.equal(tab.snapshot.world, 'rime-cut')
+  } finally {
+    tab?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('server starts Journey on the chosen world and applies world-config blueprint access', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, tab
+  try {
+    server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
+    const catalog = await api(server.port, cookie, '/catalog')
+    assert.equal(catalog.status, 200)
+    assert.equal(catalog.data.worlds.length, 11)
+    assert.equal(catalog.data.journal.length, 12)
+
+    const journey = await api(server.port, cookie, '/runs', {
+      method: 'POST', body: { mode: 'journey', world: 'old-foundry', name: 'Foundry start' },
+    })
+    assert.equal(journey.status, 201, journey.text)
+    assert.equal(journey.data.mode, 'journey')
+    assert.equal(journey.data.worldId, 'old-foundry')
+    assert.equal(journey.data.worldName, 'The Old Foundry')
+    assert.equal(journey.data.blueprint, true)
+    tab = await connect(server.port, { cookie, run: journey.data.id })
+    assert.equal(tab.snapshot.mode, 'journey')
+    assert.equal(tab.snapshot.frontier, 3)
+    assert.equal(tab.snapshot.area, 'ravine')
+    assert.equal(tab.snapshot.discovered, 4)
+    tab.close()
+
+    const greatwood = await api(server.port, cookie, '/runs', {
+      method: 'POST', body: { mode: 'journey', world: 'greatwood' },
+    })
+    assert.equal(greatwood.status, 201, greatwood.text)
+    assert.equal(greatwood.data.worldId, 'greatwood')
+    assert.equal(greatwood.data.worldName, 'The Greatwood')
+    assert.equal(greatwood.data.name, 'Journey · The Greatwood')
+
+    const endlessGreatwood = await api(server.port, cookie, '/runs', {
+      method: 'POST', body: { mode: 'endless', world: 'greatwood' },
+    })
+    assert.equal(endlessGreatwood.status, 201, endlessGreatwood.text)
+    assert.equal(endlessGreatwood.data.mode, 'endless')
+    assert.equal(endlessGreatwood.data.worldId, 'greatwood')
+    assert.equal(endlessGreatwood.data.blueprint, true)
+
+    const timberwatch = await api(server.port, cookie, '/runs', {
+      method: 'POST', body: { mode: 'endless', world: 'timberwatch' },
+    })
+    assert.equal(timberwatch.status, 201, timberwatch.text)
+    assert.equal(timberwatch.data.blueprint, false)
+
+    const rejected = await api(server.port, cookie, '/runs', {
+      method: 'POST', body: { mode: 'endless', world: 'timberwatch', blueprint: true },
+    })
+    assert.equal(rejected.status, 400)
+    assert.match(rejected.text, /Rifleman|Blueprint/)
   } finally {
     tab?.close()
     if (server) await stopServer(server)

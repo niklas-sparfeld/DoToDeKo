@@ -280,7 +280,9 @@ function greatwoodObjective(g) {
   const gw = g.greatwood ?? {}
   const rings = Array.isArray(gw.rings) ? gw.rings : []
   const total = Math.max(1, waves(g).length)
-  const index = Math.max(0, Math.min(total - 1, Number(g.wave) || 0))
+  const waveNumber = Math.max(0, Number(g.wave) || 0)
+  const cycle = Math.floor(waveNumber / total)
+  const index = waveNumber % total
   const current = currentWave(g)
   const bands = [...new Set((current?.groups ?? []).map(group => group.band))]
   const names = { north: 'North', centre: 'Centre', south: 'South' }
@@ -303,9 +305,10 @@ function greatwoodObjective(g) {
     if ((ring.progress ?? 0) < 0) return { label, task, state: 'red', note: percent + '%', title: label + ' · Red capturing' }
     return { label, task, state: 'pending', note: known ? 'Neutral' : 'Unscouted', title: label + ' · Neutral' }
   })
+  const cycleLabel = g.mode === 'endless' && cycle > 0 ? 'Cycle ' + (cycle + 1) + ' · ' : ''
   const status = gw.secured ? 'Patrol secured'
-    : g.phase === 'play' ? directions + ' · ' + held[0] + '–' + held[1] + ' rings'
-    : 'Plan · Next: ' + directions
+    : g.phase === 'play' ? cycleLabel + directions + ' · ' + held[0] + '–' + held[1] + ' rings'
+    : 'Plan · ' + cycleLabel + 'Next: ' + directions
   return {
     tone: gw.secured ? 'jade' : held[1] ? 'rose' : held[0] ? 'teal' : 'gold',
     icon: 'flag',

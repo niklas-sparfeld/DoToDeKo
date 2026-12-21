@@ -616,7 +616,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const canStart = app.online && g.phase === 'plan' && !(greatwood && g.greatwood?.secured)
     start.disabled = !app.online || (!ended() && !canStart)
     start.title = ended()
-      ? g.mode === 'journey' ? 'Retry from the start of this wave' : 'Start a fresh run'
+      ? g.mode === 'journey' || isGreatwood(g) ? 'Retry from the start of this wave' : 'Start a fresh run'
       : greatwood && g.greatwood?.secured ? 'The patrol is secured'
       : g.phase === 'play' ? 'A wave is already in progress'
       : greatwood ? 'Start this wave when the party is ready'
@@ -824,7 +824,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       modeNames[g.mode] + (g.mode === 'journey' ? ' · Frontier ' + g.frontier : '') + ' · ' +
       (areaName(g) ?? areas[g.area] ?? 'Mosswood Pass')
     $('restart').disabled = !online
-    const retry = ended() && g.mode === 'journey'
+    const retry = ended() && (g.mode === 'journey' || isGreatwood(g))
     $('restart').firstChild.textContent = retry ? 'Retry from last reveal' : 'Restart run'
     const place = areaName(g) ?? areas[g.area] ?? 'Mosswood Pass'
     $('restart').querySelector('small').textContent = retry

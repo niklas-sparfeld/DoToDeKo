@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { camera, overviewTransform } from './public/camera.js'
-import { overviewBaseLayout, overviewBaseMatrix, worldMap, worldMapDetails } from './public/mapart.js'
+import { overviewBaseLayout, overviewBaseMatrix, renderWorldPreview, worldMap, worldMapDetails } from './public/mapart.js'
 import { sectorTerrainMatches } from './public/scene.js'
 import { ruinFootprint } from './public/expedition.js'
 import { fresh } from './public/game.js'
+import { freshGreatwood } from './public/state.js'
 import { rules } from './public/config.js'
 import { W, H, FIELD_H } from './public/world.js'
 
@@ -199,6 +200,20 @@ test('shallow overview falls back to band projection when base corners cross the
   worldMap(overview, g, view)
   assert.equal(overviewBase.hidden, true)
   assert.ok((overview.counts.drawImage ?? 0) > 0)
+})
+
+test('world preview renders lo-fi overview snapshots for normal and Greatwood worlds', () => {
+  for (const g of [
+    fresh('endless', 1, 7, 'normal', undefined, 'mosswood-pass'),
+    freshGreatwood(7),
+  ]) {
+    const canvas = makeCanvas()
+    renderWorldPreview(canvas, g, { width: 640, height: 360 })
+    assert.equal(canvas.width, 640)
+    assert.equal(canvas.height, 360)
+    assert.ok((canvas.counts.fillRect ?? 0) > 0)
+    assert.ok((canvas.counts.fill ?? 0) > 100)
+  }
 })
 
 test('cached sector terrain depends only on its map inputs', () => {

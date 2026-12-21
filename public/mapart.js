@@ -2,6 +2,7 @@ import { trailLight, woodlandLight } from './fog.js'
 import {
   H, W, x, y, cell, fieldCell, fieldMargin, forestMargin, fieldTile, position, hashSeed,
   treeAt, laneAt, specialAt, pads, elevationAt, areaOf, areaAt, regionX, sectorWidth, sectorMap, sectorEnd, START,
+  boardHeight, mapAt,
 } from './world.js'
 import { rules, enemy, itemTint } from './config.js'
 import { plannedBuilds, ghostBlocked } from './actions.js'
@@ -11,7 +12,9 @@ import { ruinFootprint } from './expedition.js'
 import { pingColor } from './ping.js'
 import { isAct1 } from './act1.js'
 import { isHidden, isVisible } from './explore.js'
-import { isGreatwood } from './greatwood-map.js'
+import {
+  isGreatwood, GREATWOOD_KEEP, GREATWOOD_ENTRIES, GREATWOOD_RINGS,
+} from './greatwood-map.js'
 import { SANS, fade, outlineText, SELF_GREEN } from './labels.js'
 import { controllerName } from './roster.js'
 import { ink, gold, cream, mint, diamond, pingFlag } from './map-markers.js'
@@ -366,6 +369,9 @@ function drawHero(cx, cy, z, self, { color: tint = null, ranger = false, scale =
 }
 
 function mapRegions(g) {
+  if (isGreatwood(g)) {
+    return [{ depth: 1, x: 0, width: g.width, area: 'forest', current: true }]
+  }
   if (g.mode === 'journey') {
     return Array.from({ length: g.frontier }, (_, index) => {
       const depth = index + 1
@@ -390,12 +396,13 @@ const TRACK_COLORS = ['#9f7c54', '#916f49', '#a98556']
 
 let tileOrderKey = '', tileOrderValue = null
 function orderedTiles(g, t) {
-  const cols = g.width, count = cols * (H + 2 * fieldMargin(g))
-  const key = cols + '|' + t.orderKey
+  const cols = g.width, rows = boardHeight(g), count = cols * (rows + 2 * fieldMargin(g))
+  const key = cols + '|' + rows + '|' + t.orderKey
   if (tileOrderKey === key && tileOrderValue?.length === count) return tileOrderValue
   const order = Array.from({ length: count }, (_, i) => i)
   const depths = new Float64Array(count)
-  for (const i of order) depths[i] = t.depth(i % cols, y(i, cols))
+  const rowOf = i => isGreatwood(g) ? Math.floor(i / cols) : y(i, cols)
+  for (const i of order) depths[i] = t.depth(i % cols, rowOf(i))
   order.sort((a, b) => depths[a] - depths[b] || a - b)
   tileOrderKey = key
   tileOrderValue = order
@@ -406,6 +413,7 @@ let woodsKey = '', woodsCells = null
 // Organic outer forest matching the 3D woodland: seeded clearings, gate roads,
 // pines around the Sunken Road and camp, and a wavy treeline fading into fog.
 export function surroundingWoods(g) {
+  if (isGreatwood(g)) return []
   const key = [
     g.width, g.mode, g.area, g.frontier, g.seed, g.depth ?? 1,
     g.discovered ?? '', g.firstCamp ?? '', JSON.stringify(g.blocks ?? null),
@@ -645,49 +653,61 @@ function buildMapScene(g, t) {
       padTiles.push(i)
     }
   }
-  for (const region of regions) {
-    const tiles = ruinFootprint(g, region.depth)
-    if (!tiles.length) continue
-    const indices = tiles.map(tile => y(tile) * cols + region.x + x(tile))
-    for (const i of indices) ruinSites.add(i)
-    const offset = tiles.length === 4 ? 0.5 : 0
-    const i = indices[0]
-    landmarks.push({ u: x(i, cols) - offset, v: y(i, cols) - offset, e: elevationAt(g, i), depth: region.depth })
+  if (!isGreatwood(g)) {
+    for (const region of regions) {
+      const tiles = ruinFootprint(g, region.depth)
+      if (!tiles.length) continue
+      const indices = tiles.map(tile => y(tile) * cols + region.x + x(tile))
+      for (const i of indices) ruinSites.add(i)
+      const offset = tiles.length === 4 ? 0.5 : 0
+      const i = indices[0]
+      landmarks.push({ u: x(i, cols) - offset, v: y(i, cols) - offset, e: elevationAt(g, i), depth: region.depth })
+    }
   }
   const objects = [], lanterns = []
   const add = (u, v, e, kind, data) => objects.push({ u, v, e, kind, ...data })
-  for (const region of regions) {
-    if (forestMargin(g, region.depth)) {
-      const map = sectorMap(g.seed, region.area, region.depth, g.savedLanes?.[region.depth], g.routeVersion)
-      if (map.explore)
-        for (const { entrance } of map.explore.sites)
-          lanterns.push({ u: region.x + x(entrance), v: y(entrance), e: 0 })
-    }
-    if (region.area !== 'camp') {
-      const keepTile = 10 * cols + region.x + region.width - 1
-      add(region.x + region.width - 1, 10, elevationAt(g, keepTile), 'keep', {})
-    }
-    if (region.current && region.area !== 'ruins' && region.area !== 'camp') {
-      const portalTile = 10 * cols + region.x
-      add(region.x, 10, elevationAt(g, portalTile), 'portal', {})
-    }
-    if (region.area === 'camp') {
-      for (const item of campCover) {
-        const kind = item.kind === 'tent' ? 'tent' : item.kind === 'wall' ? 'wall' : 'crate'
-        add(region.x + item.a, item.b, 0, kind, { item })
+  if (isGreatwood(g)) {
+    add(GREATWOOD_KEEP.col, GREATWOOD_KEEP.row, 0, 'keep', {})
+    for (const entry of GREATWOOD_ENTRIES) add(entry.a, entry.b, 0, 'portal', {})
+    for (const ring of GREATWOOD_RINGS) add(ring.a, ring.b, 0, 'flag', {})
+  } else {
+    for (const region of regions) {
+      if (forestMargin(g, region.depth)) {
+        const map = sectorMap(g.seed, region.area, region.depth, g.savedLanes?.[region.depth], g.routeVersion)
+        if (map.explore)
+          for (const { entrance } of map.explore.sites)
+            lanterns.push({ u: region.x + x(entrance), v: y(entrance), e: 0 })
       }
-      for (const [a, b] of campFires) add(region.x + a, b, 0, 'fire', {})
+      if (region.area !== 'camp') {
+        const keepTile = 10 * cols + region.x + region.width - 1
+        add(region.x + region.width - 1, 10, elevationAt(g, keepTile), 'keep', {})
+      }
+      if (region.current && region.area !== 'ruins' && region.area !== 'camp') {
+        const portalTile = 10 * cols + region.x
+        add(region.x, 10, elevationAt(g, portalTile), 'portal', {})
+      }
+      if (region.area === 'camp') {
+        for (const item of campCover) {
+          const kind = item.kind === 'tent' ? 'tent' : item.kind === 'wall' ? 'wall' : 'crate'
+          add(region.x + item.a, item.b, 0, kind, { item })
+        }
+        for (const [a, b] of campFires) add(region.x + a, b, 0, 'fire', {})
+      }
+    }
+    if (g.light?.sites?.length) {
+      for (const site of g.light.sites) add(site.a, site.b, 0, 'flag', {})
     }
   }
   for (const i of padTiles) add(x(i, cols), y(i, cols), elevationAt(g, i), 'pad', {})
   for (const site of landmarks) add(site.u, site.v, site.e, 'ruin', { depth: site.depth })
   objects.sort((a, b) => t.depth(a.u, a.v) - t.depth(b.u, b.v) || a.kind.localeCompare(b.kind))
   const tiles = [], outerTiles = []
+  const rows = boardHeight(g)
   for (const i of orderedTiles(g, t)) {
     if (!fieldTile(g, i)) continue
     tiles.push(i)
-    const v = y(i, cols)
-    if (v < 0 || v >= H) outerTiles.push(i)
+    const v = isGreatwood(g) ? Math.floor(i / cols) : y(i, cols)
+    if (v < 0 || v >= rows) outerTiles.push(i)
   }
   const woodOrder = surroundingWoods(g).slice().sort((a, b) =>
     t.depth(a.u, a.v) - t.depth(b.u, b.v) || a.u - b.u || a.v - b.v)
@@ -757,6 +777,17 @@ function createMapPainter(g, t, ctx, width, height, scene) {
         style = 'road'
       } else {
         color = shade('#7aa148', tone)
+      }
+    } else if (isGreatwood(g)) {
+      const map = mapAt(g, i)
+      if (map.pathMask?.[i]) {
+        color = shade('#b08a5a', tone)
+        style = 'road'
+      } else if (map.trail?.[i]) {
+        color = shade('#899b5b', tone)
+        style = 'road'
+      } else {
+        color = shade('#779e46', tone)
       }
     } else if (special) {
       color = shade(special.color, tone)
@@ -841,6 +872,7 @@ function paintMapObject(object, cx, cy, g) {
   else if (object.kind === 'crate') drawCrate(cx, cy, z, object.item.w, object.item.d)
   else if (object.kind === 'fire') drawCampfire(cx, cy, z)
   else if (object.kind === 'watchfire') drawWatchfire(cx, cy, z)
+  else if (object.kind === 'flag') drawFlag(cx, cy, z, null)
 }
 
 function renderBaseMap(g, t, ctx, width, height, scene) {
@@ -1056,6 +1088,62 @@ function drawBaseStrips(ctx, base, view) {
     ctx.drawImage(layer, left, top, right - left, bottom - top,
       destX0, destY0, destX1 - destX0, destY1 - destY0)
   }
+}
+
+// Static lo-fi map overview snapshot for the run-creation world chooser.
+export function renderWorldPreview(canvas, g, options = {}) {
+  if (!canvas || !g) return
+  const width = Math.max(1, Math.round(options.width ?? canvas.width ?? 640))
+  const height = Math.max(1, Math.round(options.height ?? canvas.height ?? 360))
+  if (canvas.width !== width) canvas.width = width
+  if (canvas.height !== height) canvas.height = height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  ctx.setTransform?.(1, 0, 0, 1, 0, 0)
+  ctx.globalAlpha = 1
+  ctx.clearRect(0, 0, width, height)
+  const gradient = ctx.createRadialGradient?.(
+    width / 2, height / 2, 0, width / 2, height / 2, Math.max(width, height) * 0.72,
+  )
+  if (gradient) {
+    gradient.addColorStop(0, '#17353f')
+    gradient.addColorStop(1, '#09131a')
+    ctx.fillStyle = gradient
+  } else ctx.fillStyle = '#0d2028'
+  ctx.fillRect(0, 0, width, height)
+  const angle = options.angle ?? -Math.PI / 6
+  const tilt = options.tilt ?? 50 * Math.PI / 180
+  const flat = flatBasis(angle, tilt)
+  const rows = boardHeight(g)
+  const pad = isGreatwood(g) ? 2 : Math.max(fieldMargin(g), 8) + 2
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+  for (const u of [-pad, g.width + pad]) for (const v of [-pad, rows + pad]) {
+    const x = flat.fx0 + flat.fxU * u + flat.fxV * v
+    const y = flat.fy0 + flat.fyU * u + flat.fyV * v
+    if (x < minX) minX = x
+    if (x > maxX) maxX = x
+    if (y < minY) minY = y
+    if (y > maxY) maxY = y
+  }
+  const heightPad = pixels * Math.max(0.4, Math.cos(tilt))
+  minY -= heightPad * 2.6
+  maxY += heightPad * 0.3
+  const margin = Math.max(8, Math.round(Math.min(width, height) * 0.035))
+  const scale = Math.min(
+    (width - margin * 2) / Math.max(1, maxX - minX),
+    (height - margin * 2) / Math.max(1, maxY - minY),
+  )
+  const mapWidth = (maxX - minX) * scale, mapHeight = (maxY - minY) * scale
+  minX -= (width - mapWidth) / (2 * scale)
+  minY -= (height - mapHeight) / (2 * scale)
+  const layout = {
+    angle, tilt, flat,
+    dx: flat.dx, dz: flat.dz, depth: flat.depth,
+    scale, minX, minY, width, height,
+  }
+  const t = orthoTransform(layout)
+  const scene = buildMapScene(g, t)
+  renderBaseMap(g, t, ctx, width, height, scene)
 }
 
 export function worldMap(canvas, g, view) {

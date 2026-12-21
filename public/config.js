@@ -186,6 +186,8 @@ export const difficultyAvailable = (g) =>
 // modes play in world 1.
 export function worldNumber(g) {
   if (g.mode === 'journey') return Math.max(1, g.frontier ?? 1)
+  if (isGreatwood(g))
+    return 1 + Math.floor((g.wave ?? 0) / Math.max(1, waves(g).length || 1))
   const area = areaOf(g)
   const total = g?.light
     ? (columns[g.depth]?.length ?? rules.wave.forest.length)

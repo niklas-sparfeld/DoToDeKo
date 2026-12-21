@@ -848,7 +848,7 @@ export function step(g) {
     }
     if (greatwoodWaveReady(g)) {
       withdrawGreatwoodPatrols(g)
-      if (g.wave + 1 >= waves(g).length) {
+      if (g.mode !== 'endless' && g.wave + 1 >= waves(g).length) {
         g.greatwood.secured = true
         g.greatwood.completed = true
         g.cleared = true

@@ -10,7 +10,7 @@ import { act } from './tests/helpers.mjs'
 test('early practice worlds are builder-only and hide heroes', () => {
   for (const mode of ['forest', 'ravine']) {
     const g = fresh(mode, 1, 1)
-    assert.deepEqual(availableCharacters(g), [-1])
+    assert.deepEqual(availableCharacters(g), [-1, -2])
     assert.equal(act(g, { kind: 'deploy', type: -1 }, 1), undefined)
     assert.equal(act(g, { kind: 'deploy', type: 0 }, 2), 'Meet the Wardens first')
   }
@@ -18,7 +18,7 @@ test('early practice worlds are builder-only and hide heroes', () => {
 
 test('the Sunken Road allows builder and Wardens, Timberwatch only the Rifleman', () => {
   const ruins = fresh('ruins', 1, 1)
-  assert.deepEqual(availableCharacters(ruins), [-1, 0, 1, 2])
+  assert.deepEqual(availableCharacters(ruins), [-1, -2, 0, 1, 2])
   assert.equal(act(ruins, { kind: 'deploy', type: -1 }, 1), undefined)
   assert.equal(act(ruins, { kind: 'deploy', type: 0 }, 2), undefined)
   assert.equal(act(ruins, { kind: 'deploy', type: 1 }, 2), undefined)
@@ -70,7 +70,7 @@ test('legacy Journeys keep their full roster and world choices are catalog-drive
   try {
     configure(c)
     const g = fresh('forest', 1, 1)
-    assert.deepEqual(availableCharacters(g), ['ranger', -1])
+    assert.deepEqual(availableCharacters(g), ['ranger', -1, -2])
     assert.ok(act(g, { kind: 'deploy', type: 0 }))
     assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
   } finally {

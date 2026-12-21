@@ -28,61 +28,80 @@ import {
 } from './greatwood.js'
 import { hashSeed, boardHeight, boardTiles, greatwoodKeepTile, greatwoodEntryTile } from './world.js'
 
-export const modes = ['journey', 'endless', 'camp']
+// Only Journey and Endless are advertised as run-creation modes. Legacy camp
+// saves and commands still resolve through resolveMode.
+export const modes = ['journey', 'endless']
 export const endlessAreas = ['ravine', 'forest', 'ruins']
 const legacyEndless = new Set(endlessAreas)
-// Every campaign land can be played from Endless. The last journal entry is
-// the return epilogue, so the playable worlds are entries 1–10.
-const WORLD_DEFS = [
-  { id: 'ravine', depth: 1, area: 'ravine', name: 'The Ravine' },
-  { id: 'mosswood-pass', depth: 2, area: 'forest', name: 'Mosswood Pass', aliases: ['mosswood'] },
-  { id: 'old-foundry', depth: 3, area: 'ravine', name: 'The Old Foundry', aliases: ['foundry'] },
-  { id: 'sunken-road', depth: 4, area: 'ruins', name: 'The Sunken Road' },
-  { id: 'timberwatch', depth: 5, area: 'camp', name: 'Timberwatch', aliases: ['camp'] },
-  { id: 'rime-cut', depth: 6, area: 'ravine', name: 'Rime Cut', aliases: ['rime'] },
-  { id: 'halyards', depth: 7, area: 'forest', name: 'The Halyards' },
-  { id: 'ferry-bell', depth: 8, area: 'ruins', name: 'The Ferry Bell', aliases: ['ferry'] },
-  { id: 'lamp-house', depth: 9, area: 'forest', name: 'The Lamp House', aliases: ['lamp'] },
-  { id: 'blind-end', depth: 10, area: 'ravine', name: 'The Blind End', aliases: ['snuffer'] },
-]
+const worldDefs = () => Array.isArray(rules.worlds) ? rules.worlds : []
+function worldTitle(def) {
+  return rules.journal?.[def.journal ?? def.depth - 1]?.title ?? def.name
+}
 function slug(value) {
   return typeof value === 'string'
     ? value.trim().toLowerCase().replace(/^the\s+/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
     : ''
 }
 function findWorld(value) {
+  const defs = worldDefs()
   if (value == null) return null
   if (typeof value === 'number' || /^\d+$/.test(String(value).trim())) {
     const numeric = Number(value)
-    const byDepth = WORLD_DEFS.find(def => def.depth === numeric)
+    const byNumber = defs.find(def => def.world === numeric)
+    if (byNumber) return byNumber
+    const byDepth = defs.find(def => def.depth === numeric)
     if (byDepth) return byDepth
-    if (numeric === 0) return WORLD_DEFS[0]
+    if (numeric === 0) return defs.find(def => def.id === 'ravine') ?? defs[0] ?? null
   }
   const key = slug(value)
   if (!key) return null
-  return WORLD_DEFS.find(def => {
-    const title = rules.journal?.[def.depth - 1]?.title
+  return defs.find(def => {
+    const title = worldTitle(def)
     return def.id === key || slug(def.name) === key || (title && slug(title) === key) ||
       def.aliases?.includes(key)
   }) ?? null
 }
+function legacyWorldForArea(area) {
+  const id = area === 'forest' ? 'mosswood-pass'
+    : area === 'ruins' ? 'sunken-road'
+      : area === 'camp' ? 'timberwatch'
+        : area === 'ravine' ? 'ravine' : null
+  return id ? findWorld(id) : null
+}
+export function worldAllowsBlueprint(value) {
+  const def = typeof value === 'object' && value !== null
+    ? value : findWorld(value) ?? legacyWorldForArea(value)
+  return def?.blueprint === true
+}
 export function endlessWorlds() {
-  return WORLD_DEFS.map(def => ({
+  return worldDefs().map(def => ({
     id: def.id,
-    name: rules.journal?.[def.depth - 1]?.title ?? def.name,
+    name: worldTitle(def),
     area: def.area,
     depth: def.depth,
+    act: def.act,
+    world: def.world,
+    description: def.description,
+    blueprint: def.blueprint,
   }))
 }
 export function endlessWorldName(value) {
   const def = findWorld(value)
-  return def ? rules.journal?.[def.depth - 1]?.title ?? def.name : null
+  return def ? worldTitle(def) : null
 }
 export function worldDefFor(g) {
-  if (!g || g.mode !== 'endless') return null
-  if (g.world) return findWorld(g.world)
-  if (!g.routeVersion) return g.depth === 1 && g.area === 'ravine' ? WORLD_DEFS[0] : null
-  return WORLD_DEFS.find(def => def.depth === g.depth && def.area === g.area) ?? null
+  if (!g) return null
+  if (isGreatwood(g)) return findWorld('greatwood')
+  if (g.mode === 'endless') {
+    if (g.world) return findWorld(g.world)
+    if (!g.routeVersion) return g.depth === 1 && g.area === 'ravine' ? findWorld('ravine') : null
+    return worldDefs().find(def => def.depth === g.depth && def.area === g.area && def.id !== 'greatwood') ?? null
+  }
+  if (g.mode === 'journey' && Number.isInteger(g.frontier)) {
+    return worldDefs().find(def => def.depth === g.frontier && def.id !== 'greatwood') ?? null
+  }
+  if (g.mode === 'camp') return findWorld('timberwatch')
+  return null
 }
 // Resolve the general Endless mode and its chosen world. Older saves and
 // clients named area families or the world directly; keep accepting aliases.
@@ -102,7 +121,14 @@ export function resolveMode(mode, area, world) {
     }
     return null
   }
-  if (mode === 'journey') return { mode, area, world: null }
+  if (mode === 'journey') {
+    if (world != null) {
+      const def = findWorld(world)
+      if (!def) return null
+      return { mode, area: def.area, depth: def.depth, routeVersion: 1, world: def.id, startWorld: def.id }
+    }
+    return { mode, area, world: null }
+  }
   if (mode === 'camp') return { mode, area: 'camp', world: null }
   return null
 }
@@ -232,7 +258,9 @@ function validSavedCamp(camp) {
 
 function validGreatwoodState(state) {
   if (state.branch !== GREATWOOD_ID || state.branchVersion !== GREATWOOD_VERSION) return false
-  if (state.mode !== 'journey' || state.area !== 'forest' || state.width !== GREATWOOD_WIDTH) return false
+  if ((state.mode !== 'journey' && state.mode !== 'endless') ||
+      (state.mode === 'endless' && state.world !== GREATWOOD_ID) ||
+      state.area !== 'forest' || state.width !== GREATWOOD_WIDTH) return false
   if (state.height !== undefined && state.height !== GREATWOOD_HEIGHT) return false
   if (!Number.isInteger(state.depth) || state.depth < 1 || !Number.isInteger(state.frontier) ||
       state.frontier < 1 || state.frontier > 10) return false
@@ -286,7 +314,7 @@ function storedGame(state) {
   if (branch && !validGreatwoodState(state)) return false
   const resolved = resolveMode(state.mode, state.area, state.world)
   if (!resolved) return false
-  if (resolved.world || state.world !== undefined) {
+  if (!branch && (resolved.world || state.world !== undefined)) {
     const def = findWorld(resolved.world ?? state.world)
     if (!def || state.mode !== 'endless' || state.world !== def.id ||
         state.area !== def.area || state.depth !== def.depth) return false
@@ -324,11 +352,12 @@ function storedGame(state) {
   const stage = state.mode === 'journey' ? state.frontier : state.depth
   if (state.routeVersion !== undefined &&
       (state.routeVersion !== 1 || (state.mode === 'journey' ? state.frontier > 10 : !state.world))) return false
+  const sharedEconomy = state.mode === 'journey' || branch
   if (state.act1Economy !== undefined &&
-      (state.act1Economy !== 1 || state.mode !== 'journey' || state.routeVersion !== 1 ||
+      (state.act1Economy !== 1 || !sharedEconomy || state.routeVersion !== 1 ||
        state.frontier > 10)) return false
   if (state.buildingShares !== undefined &&
-      (state.buildingShares !== 1 || state.act1Economy !== 1 || state.mode !== 'journey' ||
+      (state.buildingShares !== 1 || state.act1Economy !== 1 || !sharedEconomy ||
        state.routeVersion !== 1 || state.frontier > 10)) return false
   if (state.pendingFindGold !== undefined &&
       (!Number.isInteger(state.pendingFindGold) || state.pendingFindGold < 0 || state.act1Economy !== 1)) return false
@@ -342,7 +371,7 @@ function storedGame(state) {
     if (state.gates && (state.mode !== 'journey' || !isRecord(state.gates.east) || !isRecord(state.gates.west) ||
         stage !== 10 || l.pins.some(Boolean))) return false
   }
-  if (branch && state.gates && (state.mode !== 'journey' || !isRecord(state.gates.east) || !isRecord(state.gates.west))) return false
+  if (branch && state.gates && (!isRecord(state.gates.east) || !isRecord(state.gates.west))) return false
   if (state.discovered !== undefined &&
       (!Number.isInteger(state.discovered) || state.discovered < 0 || state.discovered > 4)) return false
   if (state.firstCamp !== undefined && (!Number.isInteger(state.firstCamp) || state.firstCamp < 1)) return false
@@ -581,7 +610,9 @@ function normalizeMoveState(g) {
 function restoreGreatwoodWorld(world) {
   const saved = world.greatwood ?? {}
   const base = newGreatwoodState(world, { completed: !!saved.completed })
-  world.mode = 'journey'
+  world.mode = world.mode === 'endless' ? 'endless' : 'journey'
+  if (world.mode === 'endless') world.world = GREATWOOD_ID
+  else delete world.world
   world.area = 'forest'
   world.width = GREATWOOD_WIDTH
   world.height = GREATWOOD_HEIGHT
@@ -846,7 +877,9 @@ export function enterGreatwood(g, { seed, parked = null } = {}) {
   // Keep the parent Journey's depth/frontier/routeVersion and gates untouched.
   g.branch = GREATWOOD_ID
   g.branchVersion = GREATWOOD_VERSION
-  g.mode = 'journey'
+  g.mode = parent.mode === 'endless' ? 'endless' : 'journey'
+  if (g.mode === 'endless') g.world = GREATWOOD_ID
+  else delete g.world
   g.area = 'forest'
   g.width = GREATWOOD_WIDTH
   g.height = GREATWOOD_HEIGHT
@@ -945,7 +978,7 @@ export function leaveGreatwood(g, { park = true } = {}) {
   return true
 }
 
-export function freshGreatwood(seed = randomSeed(), difficulty = 'normal') {
+export function freshGreatwood(seed = randomSeed(), difficulty = 'normal', mode = 'journey') {
   const g = fresh('journey', 1, seed, difficulty)
   // A compact, valid Day 37 Camp snapshot for the standalone branch fixture.
   g.discovered = 4
@@ -958,15 +991,19 @@ export function freshGreatwood(seed = randomSeed(), difficulty = 'normal') {
   g.light = { sites: [], location: 'timberwatch', deaths: [], pins: [0, 0, 0] }
   g.gold = 0
   g.towers = []
+  if (mode === 'endless') {
+    g.mode = 'endless'
+    g.world = GREATWOOD_ID
+  }
   return enterGreatwood(g, { seed: seed >>> 0 })
 }
 
 export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficulty = 'normal', area, world, extra = {}) {
   if (mode === 'greatwood' || (isRecord(mode) && mode.mode === 'greatwood')) {
-    if (isRecord(mode)) return freshGreatwood(mode.seed ?? randomSeed(), mode.difficulty ?? 'normal')
+    const endless = isRecord(mode) && mode.mode === 'greatwood' && mode.endless === true
+    if (isRecord(mode)) return freshGreatwood(mode.seed ?? randomSeed(), mode.difficulty ?? 'normal', endless ? 'endless' : 'journey')
     return freshGreatwood(seed, difficulty)
   }
-  let blueprint = extra === true || !!extra?.blueprint
   if (isRecord(mode)) {
     const options = mode
     mode = options.mode ?? 'journey'
@@ -975,7 +1012,6 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
     difficulty = options.difficulty ?? 'normal'
     area = options.area ?? options.world ?? options.map
     world = options.world ?? options.map
-    blueprint = !!options.blueprint
   }
   const resolved = resolveMode(mode, area, world)
   if (!resolved) throw new Error(mode === 'endless' || endlessAreas.includes(mode) || endlessAreas.includes(area)
@@ -983,15 +1019,21 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
   if (!Number.isInteger(seed)) throw new Error('Invalid seed')
   if (!rules.wave.difficulties?.[difficulty]) throw new Error('Unknown difficulty')
   mode = resolved.mode
+  if (resolved.world === 'greatwood') return freshGreatwood(seed, difficulty, mode)
+  const blueprintDef = resolved.world ? findWorld(resolved.world)
+    : mode === 'journey' ? findWorld('ravine')
+      : legacyWorldForArea(resolved.area)
+  const blueprint = mode !== 'camp' && resolved.area !== 'camp' && blueprintDef?.blueprint === true
+  const startDepth = mode === 'journey' && resolved.startWorld ? findWorld(resolved.startWorld)?.depth ?? 1 : 1
   area = mode === 'journey' ? areaAt(1) : resolved.area
-  if (resolved.world) depth = resolved.depth
+  if (resolved.world && mode === 'endless') depth = resolved.depth
   const routeVersion = mode === 'journey' || resolved.world ? 1 : undefined
   const g = {
     mode, area, depth: mode === 'journey' ? 1 : depth, frontier: 1, width: W,
     difficulty,
     ...(mode === 'journey' ? { discovered: 0 } : {}),
-    ...(mode === 'journey' || blueprint ? { blueprint: true } : {}),
-    ...(resolved.world ? { world: resolved.world } : {}),
+    ...(blueprint ? { blueprint: true } : {}),
+    ...(mode === 'endless' && resolved.world ? { world: resolved.world } : {}),
     ...(routeVersion ? { routeVersion } : {}),
     seed: seed >>> 0,
     party: [], heroProgress: {}, playerStats: {}, exploration: emptyExploration(), allies: [], serial: 0, towerSerial: 0, reviveAt: 0, cleared: false,
@@ -1037,7 +1079,13 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
   if (isAct1(g)) initializeAct1(g)
   refreshRaiderRoute(g)
   if (heroesAvailable(g)) meetHeroes(g)
-  if (mode === 'journey') saveCheckpoint(g)
+  if (mode === 'journey') {
+    if (startDepth > 1) {
+      g.discovered = 4
+      while (g.frontier < startDepth) onward(g)
+    }
+    saveCheckpoint(g)
+  }
   return g
 }
 
