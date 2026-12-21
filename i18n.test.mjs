@@ -11,6 +11,8 @@ import {
   readLanguagePreference, setLanguageStorageForTests, setMissingKeyReporter, t, tn,
   writeLanguagePreference, normalizeLanguage, applyTranslations,
 } from './public/i18n.js'
+import { reasonText, serverErrorPayload } from './public/messages.js'
+import { noticeView } from './public/notice-feed.js'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 
@@ -200,6 +202,26 @@ test('placeholders are substituted safely and missing params stay visible', () =
     assert.equal(t('hud.slots', { count: 3 }), 'Slots 3')
     assert.equal(t('hud.slots', {}), 'Slots {count}')
     assert.equal(missingPlaceholders('{a} {b}').size, 2)
+  } finally {
+    activateLanguage(previous)
+  }
+})
+
+test('shared server errors keep legacy English and add stable codes for local display', () => {
+  const previous = getLanguage()
+  try {
+    activateLanguage('en')
+    const payload = serverErrorPayload('Keep Winch reachable')
+    assert.equal(payload.error, 'Keep Winch reachable')
+    assert.equal(payload.code, 'keepReachable')
+    assert.deepEqual(payload.params, { name: 'Winch' })
+    assert.equal(reasonText(payload), 'Keep Winch reachable')
+    changeLanguage('de')
+    assert.equal(reasonText(payload), 'Halte Winde erreichbar')
+    const legacy = noticeView({ kind: 'breach', text: 'Legacy warning from an old save' }, { roster: [], seat: 1 })
+    assert.equal(legacy.text, 'Legacy warning from an old save')
+    const coded = noticeView({ kind: 'buy', code: 'buy', params: { itemId: 'awp', amount: 90 }, text: 'legacy' }, { roster: [], seat: 1 })
+    assert.equal(coded.text, 'Schütze kaufte AWP · −90G')
   } finally {
     activateLanguage(previous)
   }

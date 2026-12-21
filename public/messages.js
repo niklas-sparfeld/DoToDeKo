@@ -1,6 +1,7 @@
 // Stable receiver-side formatting for action rejections, warnings and legacy
 // English fallbacks. New server responses carry { code, params, error }.
-import { t } from './i18n.js'
+import { t, content } from './i18n.js'
+import { rules } from './config.js'
 
 const exact = new Map([
   ['Missing player', 'missingPlayer'],
@@ -208,17 +209,52 @@ export function actionErrorInfo(error) {
   return null
 }
 
+function localizeParam(key, value) {
+  if (typeof value !== 'string') return value
+  if (key !== 'name') return value
+  const siteSlugs = {
+    Winch: 'winch', Ferry: 'ferry', 'Crank 1': 'crank-1', 'Crank 2': 'crank-2', 'Crank 3': 'crank-3',
+    'North barricade': 'north-barricade', 'Camp barricade': 'camp-barricade', 'East barricade': 'east-barricade',
+  }
+  if (siteSlugs[value]) {
+    const localized = content('site', siteSlugs[value], 'name', '')
+    if (localized) return localized
+  }
+  const skills = rules?.loadouts?.skills ?? {}
+  for (const [id, skill] of Object.entries(skills)) {
+    if (skill.name === value) return content('skill', id, 'name', value)
+  }
+  for (const [index, tower] of (rules?.towers ?? []).entries()) {
+    if (tower.name === value) return content('tower', tower.id ?? index, 'name', value)
+  }
+  for (const hero of rules?.loadouts?.heroes ?? []) {
+    if (hero.name === value) return content('hero', hero.id, 'name', value)
+  }
+  for (const [id, enemy] of Object.entries(rules?.wave?.enemies ?? {})) {
+    if (enemy.name === value) return content('enemy', id, 'name', value)
+  }
+  if (value === 'Builder') return t('character.builder')
+  if (value === 'Rifleman') return t('character.ranger')
+  return value
+}
+
 export function reasonText(error, fallback = '') {
   if (error == null || error === '') return fallback
   if (typeof error === 'object') {
     if (typeof error.code === 'string') {
       const key = error.code.startsWith('error.') ? error.code : 'error.' + error.code
-      return t(key, error.params ?? {}, error.error ?? fallback)
+      const params = {}
+      for (const [name, value] of Object.entries(error.params ?? {})) params[name] = localizeParam(name, value)
+      return t(key, params, error.error ?? fallback)
     }
     return reasonText(error.error, fallback)
   }
   const info = actionErrorInfo(String(error))
-  if (info) return t('error.' + info.code, info.params, fallback || String(error))
+  if (info) {
+    const params = {}
+    for (const [key, value] of Object.entries(info.params ?? {})) params[key] = localizeParam(key, value)
+    return t('error.' + info.code, params, fallback || String(error))
+  }
   return fallback || String(error)
 }
 

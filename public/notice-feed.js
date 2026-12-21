@@ -26,6 +26,11 @@ function teamName(team) {
 function localizedName(name) {
   if (!name) return ''
   if (name === 'Rifleman') return t('character.ranger', undefined, name)
+  if (name === 'Teal Rifleman') return t('common.teal') + ' ' + t('character.ranger')
+  if (name === 'Red Rifleman') return t('common.red') + ' ' + t('character.ranger')
+  if (name === 'Builder') return t('character.builder')
+  if (name === 'Blueprint') return t('character.blueprint')
+  if (name === 'Warden') return t('character.warden')
   if (name === 'Tower') return t('content.structure.tower.name', undefined, name)
   if (name === 'Nexus') return t('content.structure.nexus.name', undefined, name)
   if (name === 'Hero') return t('character.hero', undefined, name)
@@ -167,6 +172,12 @@ function codedNotice(notice) {
       ? t('content.structure.' + (p.structureId === 'siege-tower' ? 'siege-tower' : p.structureId) + '.name')
       : localizedName(notice.structure ?? '')
     return t('notice.structureDestroyed', { team, structure: structure.toLowerCase() })
+  }
+  if (notice.code === 'buy') {
+    return t('notice.buy', {
+      item: content('rifleItem', p.itemId, 'name', p.itemId ?? ''),
+      amount: p.amount,
+    })
   }
   if (notice.code === 'handover') {
     const count = Number(p.towers) || 0

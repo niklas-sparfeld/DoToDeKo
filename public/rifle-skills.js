@@ -982,6 +982,7 @@ export function buyItem(g, h, rawId, { swap = false, from = null, orderId = null
   pushNotice(g, {
     kind: 'buy', team, player: h.player ?? 0, item: id, amount: item.price,
     text: 'Rifleman bought ' + item.name + ' · −' + item.price + 'g',
+    code: 'buy', params: { itemId: id, amount: item.price },
   })
   if (key) rememberBuyOrder(store, key, h.player ?? 0, team, null)
   return undefined

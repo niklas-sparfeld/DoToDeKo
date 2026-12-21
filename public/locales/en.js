@@ -2010,4 +2010,6 @@ export default {
   "hud.loadout": "Loadout",
   "hud.chooseTower": "Choose a tower",
 
+  "notice.buy": "Rifleman bought {item} · −{amount}g",
+
 }

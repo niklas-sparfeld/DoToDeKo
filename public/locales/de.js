@@ -2010,4 +2010,6 @@ export default {
   "hud.loadout": "Ausrüstung",
   "hud.chooseTower": "Turm wählen",
 
+  "notice.buy": "Schütze kaufte {item} · −{amount}G",
+
 }

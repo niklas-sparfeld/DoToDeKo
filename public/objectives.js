@@ -171,7 +171,8 @@ export function rimeBriefing(g) {
 function lightObjective(g) {
   const l = g.light
   const depth = g.depth
-  const detail = rules.journal[g.gates ? 10 : depth - 1]?.hint ?? ''
+  const journalEntry = rules.journal[g.gates ? 10 : depth - 1]
+  const detail = journalEntry ? content('journal', journalEntry.id, 'hint', journalEntry.hint) : ''
   if (g.gates) {
     const roads = [['west', 'West'], ['east', 'East']].map(([id, label]) => {
       const gate = g.gates[id] ?? {}
