@@ -2,7 +2,9 @@
 
 **Design proposal for new outings · December 2026.** Keep the forest. Move the first fight into view, then make the party defend more ground than it can comfortably afford. The last decision should be whether the mazes can hold while the fighters leave for the enemy base.
 
-Start with **two opening waves, ten waves on three roads, then a siege from wave 13**. Aim for a win around waves 15–18. These are playtest values. The [current wave file](../../config/wave.json) already lists 16 waves, though the [earlier balance handoff](greatwood-balance.md) discusses four. Waves 5–15 each send a single lane. The first experiment changes how long all three roads matter together.
+**First playtest target — 20 minutes and about 100 standing player towers across the map.** Count from starting wave 1 to destroying the Nexus, including ordinary regrouping and construction breaks. Exclude pauses and pre-game planning. Count completed, surviving towers once regardless of level. Neither time nor tower count gates victory.
+
+Keep the opening brisk. Spend the extra time building successive bends, watching each one work under pressure and finally leaving the maze to hold without the fighters. The [current wave file](../../config/wave.json) lists 16 waves, with just one road active in each of waves 5–15. Prototype 26 waves with all three roads active from wave 3.
 
 ## Keep the map, change the distances that matter
 
@@ -35,13 +37,15 @@ Keep the existing capture rules for Riflemen and standard bearers, including fro
 
 ## The wave plan
 
-| Waves | What changes | Decision for the party |
-| --- | --- | --- |
-| 1–2 | Visible midpoint packs head east. Wave 1 teaches a single contest. Wave 2 attacks a second ring from another angle. | Fight for two flags while the first bend stops leaks. |
-| 3–5 | Switch to three western entries. Stagger Top, Mid and Bottom by a few seconds. Rotate the leading lane. | Catch the first groups near home or spend early on a side glade. |
-| 6–9 | Send a light group on every road and a second surge on the marked road. Alternate fast runners and dense guards. | Extend the marked lane, upgrade a bend or take a trail flag for space. |
-| 10–12 | Time groups to reach the final junction together. Announce the coming siege at the start of wave 11. | Make each road survive a fighter leaving it. Choose a first assault route. |
-| 13 onward | Raise the Nexus and three enemy hero towers. Keep sending all three roads, rotating the heavy lane. | Attack during a lull on one road while the other two hold. |
+| Elapsed | Waves | Standing towers | What changes |
+| --- | --- | ---: | --- |
+| 0:00–1:30 | 1–2 | 10–15 | Visible midpoint packs head east. Contest one ring, then defend a second. Build the first bend. |
+| 1:30–6:00 | 3–8 | 30–40 | Open all three roads. Stagger arrivals, rotate the leading lane and start an inner maze on each road. |
+| 6:00–10:30 | 9–14 | 55–65 | Add a second surge on the marked road. Alternate runners and guards. Scout outer glades and extend paths there. |
+| 10:30–15:00 | 15–20 | 85–95 | Synchronize arrivals at the junction, then send runners behind the guards. Test both ends of each maze. Warn of the siege at wave 19. |
+| 15:00–20:00 | 21–26 | 95–105 | Raise the Nexus and three enemy hero towers. Finish the last bends and rotate fighters between defense and sorties. |
+
+Budget 26 waves at an average 45 seconds per start plus three extra ten-second construction windows after waves 8, 14 and 20. That gives 1,200 seconds through the end of wave 26. The table rounds intermediate times. Treat the six-second reveal as part of the opening. Faster kills can finish early and a contested clearing can run long.
 
 **Winning the clearing.** Bank a win once two uncontested teal flags are held together for eight continuous combat seconds. Start counting in wave 1. Finish both opening packs before switching. If wave 2 clears first, keep the fight live with small reinforcement packs every 15 seconds until resolved. Limit their rewards to prevent farming. Losing all three rings to red ends the opening as today. Zero keep hearts loses throughout.
 
@@ -49,32 +53,50 @@ For a party without a Rifleman, count eight seconds with two non-red rings after
 
 **The reveal.** On victory retire the central capture objective, stop midpoint spawns and keep the clearing as a friendly rally point. Open all three roads together. Give six seconds of shared sight over the western muster yard, three moving columns and empty tower foundations. Show it in a minimap inset without moving anyone’s camera. The columns wait for wave 3. Run this one-time preview during the transition before planning, freeze it on pause and save remaining ticks. Afterwards retain mapped terrain and lane arrows, fade live contacts and leave the forest dark. Show the road surfaces and first inner glades so a Builder can act immediately. A scout finds deeper building pockets, shortcuts and optional flags.
 
-**Keep the tempo.** Preserve host planning before the opening, wave 3 and wave 13. Between other waves try a visible ten-second regroup after cleanup, with an early start option. During siege send the next wave automatically. No damage to objectives during planning. Stage the first three-road groups far enough forward along their roads that the clearing defenders meet trouble within 15 seconds of starting wave 3. Use measured travel times, show staging on the preview and never spawn behind forward defenses. For later waves, overlap departing columns with the tail of the previous one if empty travel dominates. Keep the two major transitions clear of overlapping groups.
+**Keep the tempo.** Try 35 seconds of pressure and a ten-second lighter tail per wave. Preview the next heavy road during that tail. Start the next column on schedule even if the previous guards are still in a maze. Avoid waiting for the last creep to walk the board. Clear the opening before switching spawns. Stage wave 3 visibly so the clearing defenders meet trouble within 15 seconds, never behind forward defenses. Keep normal combat live during lulls. If several waves pile up, measure time in the maze and adjust group spacing before adding more health.
 
-## Make room worth fighting for
+## Build a hundred-tower maze
 
-Keep **380 starting gold and 20 team slots** for the first test. Gold buys strength. A slot buys another bend. A glade supplies enough contiguous ground to make that bend useful.
+Start with **100 team slots and 380 gold**. Let construction grow with income and exploration. No forced sales or new slot pool between phases.
 
-- Keep a small common fallback near the keep. Let the three roads merge late enough that a single home maze gets only a short firing window. Give each road at least two separated buildable pockets before the merge, including the opening bend on Mid. Preserve irregular edges. A useful pocket fits two staggered rows with a walkable turn. Show usable ground in the placement overlay.
-- Test a layout with four structures at home and five per road. That spends 19 slots before a second line. Try to make the next good placement compete with upgrading or selling by waves 8–10. If home wins alone, shorten its usable approach or spread the junctions before raising health everywhere. If gold runs out long before space, adjust income or the opening budget first.
-- Put one supply flag on each cross-trail between Mid and an outer lane, within a short detour of a useful glade. Hint at both with trail signs. Any field fighter can secure supplies by standing uncontested for five seconds during play. Use a crate emblem to distinguish this from Rifleman capture. Each grants **+2 permanent team slots for this outing**, once. No recurring patrol, loss condition or eviction. A team can finish without either.
-- Keep the [personal share rules](building-slots.md). Four seats go from 5/5/5/5 to 6/6/5/5 to 6/6/6/6. Show who gained space in the capture notice and update both gold-panel counters. Companions should extend a teammate’s maze with their own share. Check how often the player who made the detour gains nothing usable. Compare against a flat 24-slot control before keeping the reward.
+### Give each road a long maze
+
+- Prototype **10 towers at the keep and 30 on each road**. On each lane aim for 18 in one broad inner glade and 12 in an outer glade. Link them with a wooded neck. On Mid the first bend grows into the inner maze. Keep the final junction short enough that a home stack cannot replace three defended roads.
+- Start with irregular clearings around 14 × 10 and 10 × 9 tiles. Preserve tree islands and narrow walking trails. Make the road cross the buildable floor so creeps must follow the player’s turns. Keep an unblocked route, without a protected straight shortcut through every bend.
+- On every test seed actually place a legal 100-tower layout. Require several alternating turns per lane and try to double travel distance through the two glades versus their empty paths. Verify that towers along earlier bends still fire. If a lane falls short, widen its glade locally before enlarging the forest. Check the extra eight placements too.
+
+### Pay for the whole layout
+
+At [current prices](../../config/towers.json), 40 Watchtowers, 20 Ember, 20 Spire and 20 Frost cost 1,360 gold. Upgrading half of each type once costs another 500. Test **2,000 total available gold by the first siege pushes**, leaving 140 for changes. With 380 at departure that takes 1,620 earned gold, about 81 per wave over the first 20. Count existing rewards toward that budget. Measure actual earnings before adding payouts. Spread income across the three roads and avoid a windfall from repeatedly stalling the opening.
+
+### Make the slots usable
+
+A team starting the siege with 90 towers has averaged one placement every ten seconds. At the base two seconds per build that is 180 seconds of construction before travel or upgrades. Let players queue extensions while the last row is firing. Use the extra windows to rotate seats and review the next threatened glade, with ordinary building available throughout.
+
+Keep the [personal share rules](building-slots.md). Four seats get 25 each. One permanent Builder with three permanent fighters can place only 25. For the first trial have two seats build while two fight, then trade roles in pairs across waves 8 and 14. Keep towers and ownership through swaps. Companions should take construction turns when their shares sit unused. Show remaining slots numerically per seat in the gold panel so players can see who should rotate.
+
+Run a second trial with players who want to keep their roles. If swapping dominates play, test an explicit opt-in order from a fighter to have a Builder execute a queued row against that fighter’s own share. That needs a separate design decision. Record actual completed towers in mixed parties before accepting the target.
+
+### Reward exploration with one more bend
+
+Put a crate flag on each cross-trail between Mid and an outer lane. Hint at both with trail signs. Any field fighter can secure supplies by standing uncontested for five seconds during play. Each grants **four permanent team slots for this outing**, once. Four seats go from 25 each to 26 and then 27. Update both counters. No recurring patrol, loss condition or eviction. A party can build 100 without scouting either flag. Compare against a flat 108-slot control and check whether teams spend the bonus on a useful final turn.
 
 ## Give the push a finish
 
-**Why wave 13?** Ten full waves after the switch give each road several turns under heavy pressure and leave time to use a newly won slot. A visible wave number lets players plan a sortie. Tying the spawn to slots spent would penalize efficient teams and invite delays.
+**Why wave 21?** Around minute 15, most of the maze should be working. Give players roughly five minutes to see it withstand successive waves while they fight west. Announce the wave number so teams can plan the handoff.
 
-At wave 13, light the foundations shown in the preview. Place one enemy hero tower at each western lane mouth, outside the creep path, and the Nexus behind them. Show tower ranges, the shield count and a single vulnerable-target marker. Give fighters safe approach cover and room to retreat. Towers threaten nearby fighters, never the keep from afar. Reserve their footprints and the yard against player construction from generation onward.
+At wave 21, light the foundations shown in the preview. Place one enemy hero tower at each western lane mouth, outside the creep path, and the Nexus behind them. Show tower ranges, the shield count and a single vulnerable-target marker. Give fighters safe approach cover and room to retreat. Towers threaten nearby fighters, never the keep from afar. Reserve their footprints and the yard against player construction from generation onward.
 
-Destroy **any two towers** to drop the Nexus shield. The third guards its own approach. Taking it is a choice if the exposed route is too costly. Heroes and Riflemen can damage the structures with ordinary attacks in range and sight. Defensive buildings cannot snipe the base. Keep damage between sorties and allow a safe return via the secured clearing on respawn. If everyone is building, use the wave 13 planning break to prompt a switch to a field role through the existing roster controls. Keep the built mazes firing while their owners fight.
+Destroy **any two towers** to drop the Nexus shield. The third guards its own approach. Taking it is a choice if the exposed route is too costly. Heroes and Riflemen can damage the structures with ordinary attacks in range and sight. Defensive buildings cannot snipe the base. Keep damage between sorties and allow a safe return via the secured clearing on respawn. If everyone is building, use the construction window before wave 21 to prompt a switch to a field role through the existing roster controls. Keep the built mazes firing while their owners fight.
 
-Destroying the Nexus with the keep alive wins immediately and returns through the existing Camp completion flow. Resolve keep loss first on a simultaneous lethal tick. Surviving wave 16 alone grants no victory. Beyond the authored waves, repeat the last three attack patterns with a small announced increase in pressure each cycle. Cap kill income per cycle so waiting cannot buy unlimited upgrades. Never reset tower damage or reopen the flag battle.
+Destroying the Nexus with the keep alive wins immediately and returns through the existing Camp completion flow. Resolve keep loss first on a simultaneous lethal tick. Surviving wave 26 alone grants no victory. Beyond the authored waves, repeat the last three attack patterns with a small announced increase in pressure each cycle. Cap kill income per cycle so waiting cannot buy unlimited upgrades. Never reset tower damage or reopen the flag battle.
 
 ## Prototype and decision checks
 
 1. **Opening first.** In [map generation](../../public/greatwood-map.js), [vision](../../public/greatwood-vision.js) and [capture](../../public/greatwood.js), test the clearing, sight and switch across seeds. Aim for first contact within five seconds and a typical opening under 90 combat seconds. Record time spent walking versus fighting. Verify solo interception, contested respawns, disconnects and no hidden contacts after the preview.
 2. **Then the roads.** Validate every entry and moving destination against the keep after builds, sales and phase changes. Compare home-only, distributed and mixed layouts on matched Camp boards with the [dedicated runner](../balance-simulation.md#greatwood-dedicated-runner). Log first slot saturation per seat, affordable builds refused for lack of space, unused shares, detour times, firing time and leaks by road. Check that each lane benefits from a maze and that losing one side does not decide the entire run.
-3. **Then the siege.** Compare starts at waves 11, 13 and 15 with the same seeds, earned kits and rosters. Move earlier if teams spend two waves capped with no useful decisions. Move later if they have yet to extend all three roads when the warning arrives. Aim for two to five waves of pushing. If teams cannot leave home, inspect overlap and travel time before weakening the Nexus.
+3. **Then the siege.** Start with wave 21. Look for a Normal median of 18–22 minutes and 90–108 standing towers at victory. Report both together by roster, alongside losses and their timing. Record combat, idle and build time, tower counts at the table checkpoints, road lengths and time spent swapping. If wins are early, add another pair of contested waves where the layout still changes. If late, check travel and cleanup first. If teams finish with 50 towers, separate gold, usable shares, build speed and legal space before changing the cap. Check 20 Hz simulation and two desktop clients under overlapping waves with 108 towers firing.
+
 4. **Before release.** Version new Greatwood outings separately. Keep existing patrol saves on their original map, waves and victory rules. Persist the phase, hold timer, reveal, supply claims, structures and wave cycle. Test reloads on both transitions and two desktop clients with different cameras. Update companions, objectives, Day 38 journal and lore together when adopted. Keep the origin of the three rings an open question.
 
 The first playtest should settle one question above all others. When the Nexus rises, can the team point to the bend that buys them enough time to go west?

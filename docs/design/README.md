@@ -6,7 +6,7 @@
 
 ## Research and proposals
 
-- [Greatwood siege proposal](greatwood-siege.md) brings the flags together, opens three roads after the central fight and tests a wave 13 Nexus assault with optional forest building slots.
+- [Greatwood siege proposal](greatwood-siege.md) targets a 20-minute battle with 100 towers, a central flag fight, three long mazes and a wave 21 Nexus assault.
 - [The Greatwood implementation handoff](greatwood.md) proposes one 155 × 63 forest patrol combining shared fog, tower defense, Rifleman flags and roaming heroes. See [local verification](greatwood-verification.md) and the [AI and balance handoff](greatwood-balance.md).
 - [Foreman and Engineer implementation handoff](builder-specialization.md) proposes a growing fleet of two to four Engineer robots, area tools and Worker orders for focus fire, rush construction and relocation. Persistent blueprints and automatic upgrade queues are deferred.
 - [Blueprint Builder](blueprint-builder.md) offers freehand painting and reusable layouts in worlds whose config enables builders. Personal robots work within the builder’s construction range. See [local verification notes](blueprint-builder-verification.md).
