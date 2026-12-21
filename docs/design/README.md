@@ -6,6 +6,8 @@
 
 ## Research and proposals
 
+- [English and German text](language.md) plans the first-start chooser, Settings, translation coverage and mixed-language multiplayer checks.
+
 - [Sound effects implementation plan](sound-effects.md) maps gameplay events to free sound libraries, mixing priorities and desktop multiplayer checks.
 
 - [Greatwood siege proposal](greatwood-siege.md) targets a 20-minute battle with 100 towers, a central flag fight, three long mazes and a wave 21 Nexus assault.
