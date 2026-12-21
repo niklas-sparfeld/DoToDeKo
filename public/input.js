@@ -36,7 +36,7 @@ import {
 } from './blueprint.js'
 import { blueprintCellsFor, blueprintCopyBox, extendStroke, engineerPlannerPreview } from './blueprint-ui.js'
 import { quoteSale } from './planners.js'
-import { t, content } from './i18n.js'
+import { t, content, formatNumberFor } from './i18n.js'
 
 // Keyboard, pointer and minimap controls. Every action goes through the same
 // server-validated `send` path as the HUD buttons.
@@ -2946,7 +2946,7 @@ export function createInput(app, api) {
     deselect()
   })
   function sensitivityText(value) {
-    return String(Number(value.toFixed(2))) + '×'
+    return formatNumberFor(Number(value.toFixed(2))) + '×'
   }
   function setSensitivity(value) {
     c.sensitivity = clampSensitivity(value)
