@@ -1,4 +1,4 @@
-import { shutterGoal, winchTicks, waveStep, lampShutter, pinPhase } from './light.js'
+import { shutterGoal, winchTicks, waveStep, lampShutter } from './light.js'
 import { rules, waves, currentWave, waveComposition } from './config.js'
 import { capture, contested, flagOwner, controlledFlags, ticketStart, deathTicket } from './camp-map.js'
 import { isGreatwood, greatwoodMaskBit } from './greatwood-map.js'
@@ -206,29 +206,6 @@ function lightObjective(g) {
         { label: 'Hold the road', state: g.hp > 0 ? 'active' : 'danger',
           note: g.hp + ' heart' + (g.hp === 1 ? '' : 's') },
       ],
-    }
-  }
-  if (l.pins) {
-    const pins = Array.isArray(l.pins) ? l.pins : [3, 3, 3]
-    const phase = pinPhase(g)
-    const wave = phase < 0 ? 0 : phase
-    const allStruck = pins.every(n => n === 0)
-    const status = allStruck ? 'Pins struck'
-      : phase < 0 ? 'Wave ' + (waveStep(g) + 1) + ' of ' + waves(g).length
-      : 'Pin ' + 'ABC'[phase]
-    return {
-      tone: 'gold',
-      icon: 'flame',
-      title: 'Break the Snuffer’s hitch',
-      detail,
-      status,
-      marks: pins.map((left, i) => ({
-        label: 'ABC'[i],
-        task: 'Strike pin ' + 'ABC'[i],
-        state: left === 0 ? 'done' : phase >= 0 && i === wave ? 'active' : 'pending',
-        note: left === 0 ? 'Struck' : left + ' hit' + (left === 1 ? '' : 's'),
-        title: 'Pin ' + 'ABC'[i] + ' · ' + (left === 0 ? 'Struck' : left + ' remaining'),
-      })),
     }
   }
   if (depth === 7 && l.location === 'yard') {

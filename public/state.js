@@ -1,4 +1,4 @@
-import { rules, waves, heroStats, saveHeroProgress, loadHeroProgress, normalizeHeroProgress, meetHeroes, lockWorldScaling, buffTotal, normalizeInventory } from './config.js'
+import { rules, heroStats, saveHeroProgress, loadHeroProgress, normalizeHeroProgress, meetHeroes, lockWorldScaling, buffTotal, normalizeInventory } from './config.js'
 import { validGroundItems, normalizeGroundItems, remapGroundItems, spawnGroundItem } from './inventory.js'
 import { emptyExploration, ensureExploration, validExploration, normalizeExploration } from './explore.js'
 import { newCamp, releaseRanger, retreatRanger } from './camp.js'
@@ -372,17 +372,15 @@ function storedGame(state) {
         !l.sites.every(s => isRecord(s) && Number.isInteger(s.a) && Number.isInteger(s.b))) return false
     if (l.deaths !== undefined && (!Array.isArray(l.deaths) || !l.deaths.every(isRecord))) return false
     if (stage === 10) {
-      if (l.location === 'blind') {
-        if (!Array.isArray(l.pins) || l.pins.length !== 3 ||
-            !l.pins.every(n => Number.isInteger(n) && n >= 0 && n <= 3)) return false
-      } else if (l.location === 'rook') {
+      if (l.location === 'rook') {
         if (!isRecord(state.rook) || !Number.isInteger(state.rook.bossId) || state.rook.bossId <= 0) return false
         if (!Number.isInteger(state.rook.phase) || state.rook.phase < 0 || state.rook.phase > 3) return false
         if (!Array.isArray(state.rook.bolts)) return false
-      } else if (!['timberwatch', 'west', 'east'].includes(l.location)) return false
+      } else if (l.location !== 'blind' && !['timberwatch', 'west', 'east'].includes(l.location)) return false
+      // Old Blind End saves are accepted only so restoreWorld can reset them to Rook.
     }
     if (state.gates && (state.mode !== 'journey' || !isRecord(state.gates.east) || !isRecord(state.gates.west) ||
-        stage !== 10 || (Array.isArray(l.pins) && l.pins.some(Boolean)))) return false
+        stage !== 10)) return false
   }
   if (branch && state.gates && (!isRecord(state.gates.east) || !isRecord(state.gates.west))) return false
   if (state.discovered !== undefined &&
@@ -674,6 +672,60 @@ function restoreGreatwoodWorld(world) {
   return world
 }
 
+function isLegacyWorld10(world) {
+  if (world.branch !== undefined || world.routeVersion !== 1 || world.depth !== 10) return false
+  if (world.mode === 'journey' && world.frontier !== 10) return false
+  return !isRookArena(world)
+}
+
+// Old saves in World 10 restart at the beginning of the Rook arena. Earlier
+// lands, exploration, hero progress and the deployed party carry over.
+function resetWorld10(world) {
+  const journey = world.mode === 'journey'
+  const currentSector = i => !journey
+    ? true
+    : !Number.isInteger(i) || sectorOf(world, i) === world.frontier
+  world.towers = journey ? (world.towers ?? []).filter(t => !currentSector(t.i)) : []
+  world.allies = journey ? (world.allies ?? []).filter(u => !currentSector(u.i)) : []
+  world.units = []
+  world.shots = []
+  world.pings = []
+  world.notices = []
+  world.noticeSerial = 0
+  world.blueprintJobs = []
+  world.blueprintRequests = []
+  world.towerMove = null
+  world.combatMoveUsed = false
+  delete world.rook
+  delete world.gates
+  delete world.outing
+  delete world.worldScaling
+  world.cleared = false
+  world.phase = 'plan'
+  world.countdown = 0
+  world.wave = 0
+  world.waveStart = 0
+  world.spawned = 0
+  world.reviveAt = 0
+  world.epoch = (Number.isInteger(world.epoch) ? world.epoch : 0) + 1
+  setupLight(world, { preserveGold: true })
+  if (isAct1(world)) initializeAct1(world)
+  else world.gold = Math.max(world.gold, rules.wave.act1Gold?.[9] ?? 0)
+  refreshRaiderRoute(world)
+  for (const h of world.party ?? []) {
+    h.active = true
+    h.respawn = 0
+    h.ready = world.tick
+    if (Array.isArray(h.cool)) h.cool.fill(0)
+    else h.cool = [0, 0, 0, 0]
+    if (Array.isArray(h.itemCool)) h.itemCool.fill(0)
+    clearOrders(h)
+    clearStatus(h)
+    clearBuffs(h)
+    revive(world, h)
+  }
+}
+
 function restoreWorld(saved) {
   const world = structuredClone(saved)
   if (world.branch !== undefined) {
@@ -754,16 +806,8 @@ function restoreWorld(saved) {
   world.playerStats = normalizePlayerStats(world.playerStats)
   ensureNotices(world)
   if (world.light) world.light.deaths ??= []
-  if (isRookArena(world)) normalizeRookState(world)
-  const light = world.light
-  if (light?.location === 'blind' && light.pinStart == null && !world.gates) {
-    // Both the three-round release and the first eight-wave release were
-    // unversioned. Only the former could have pin activity in rounds 0–2.
-    light.pinStart = waves(world).length - 3
-    if (world.wave < 3 && (light.clamp || light.repeat || light.pins.some(n => n < 3) ||
-        light.sites.some(s => s.inside || s.progress || s.powered) ||
-        world.units.some(u => u.task === 'pin'))) world.wave += light.pinStart
-  }
+  if (isLegacyWorld10(world)) resetWorld10(world)
+  else if (isRookArena(world)) normalizeRookState(world)
   if (world.light?.location === 'yard') syncYardRoute(world, true)
   else if (!world.camp) refreshRaiderRoute(world)
   if (!world.camp) restoreWalkers(world)
@@ -776,7 +820,7 @@ function restoreWorld(saved) {
 function restoreWalkers(g) {
   let paths
   for (const u of [...g.party, ...g.units, ...g.allies]) {
-    if (u.structure || u.respawn || u.type === 'ranger' || u.task === 'pin' ||
+    if (u.structure || u.respawn || u.type === 'ranger' ||
         !Number.isFinite(u.a) || !Number.isFinite(u.b)) continue
     paths ??= walkRoute(g)
     if (!pointOpen(g, paths, u.a, u.b)) {
@@ -1002,7 +1046,7 @@ export function freshGreatwood(seed = randomSeed(), difficulty = 'normal', mode 
   g.phase = 'plan'
   g.cleared = true
   g.gates = { west: {}, east: {} }
-  g.light = { sites: [], location: 'timberwatch', deaths: [], pins: [0, 0, 0] }
+  g.light = { sites: [], location: 'timberwatch', deaths: [] }
   g.gold = 0
   g.towers = []
   if (mode === 'endless') {

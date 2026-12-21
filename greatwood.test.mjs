@@ -558,7 +558,6 @@ test('Greatwood Camp gate action preserves West/East flags, saves the outing, pa
   camp.area = 'camp'
   camp.depth = 5
   camp.light.location = 'timberwatch'
-  camp.light.pins = [0, 0, 0]
   camp.gold = 456
   assert.equal(act(camp, { kind: 'deploy', type: -1 }), undefined)
   assert.equal(act(camp, { kind: 'departGreatwood' }), undefined)

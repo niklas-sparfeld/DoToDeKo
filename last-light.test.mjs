@@ -1,5 +1,5 @@
 import { raycast } from './public/voxel-world.js'
-import { siteApproach, pinPhase } from './public/light.js'
+import { siteApproach } from './public/light.js'
 import { stepRifles } from './public/camp.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -12,7 +12,7 @@ import {
 } from './public/world.js'
 import { station } from './public/units.js'
 import { walkRoute, routeFor } from './public/pathing.js'
-import { towerLimit, chapter } from './public/expedition.js'
+import { towerLimit } from './public/expedition.js'
 import { heroStats, rules, structure, waveSize, waveScale, waves } from './public/config.js'
 import { impact, characterDamage } from './public/combat.js'
 import { surface, visible, deathMemory } from './public/camp-map.js'
@@ -31,33 +31,6 @@ function reload(g) {
 function stand(g, a, b, player = 1) {
   Object.assign(g.party.find(p => p.player === player), station(cell(a,b,g.width),g.width))
 }
-// Legacy pre-replacement Blind End saves keep the Snuffer pin encounter.
-function legacyBlind(seed = 7) {
-  const g = reach(10, seed)
-  delete g.rook
-  g.units = []
-  g.towers = g.towers.filter(t => !t.fixed)
-  g.light = {
-    sites: [23, 15, 7].map((a, i) => ({ name: 'ABC'[i], a, b: 5, progress: 0, powered: false }))
-      .concat({ name: 'Winch', a: 19, b: 8 }),
-    location: 'blind', deaths: [], pinStart: waves(g).length - 3, pins: [3, 3, 3],
-  }
-  // Restore the old Blind End road geometry with the legacy encounter.
-  const points = [[0,10],[6,10],[6,14],[19,14],[19,10],[30,10]]
-  const lane = []
-  let [a, b] = points[0]
-  for (const [x0, y0] of points) {
-    while (a !== x0 || b !== y0) {
-      lane.push(b * W + a)
-      a += Math.sign(x0 - a)
-      b += Math.sign(y0 - b)
-    }
-  }
-  lane.push(b * W + a)
-  g.savedLanes = { ...g.savedLanes, 10: lane }
-  return g
-}
-
 test('the route is versioned, preserves old cycles and keeps every site connected', () => {
   const old = reach(5)
   delete old.routeVersion
@@ -348,96 +321,6 @@ test('the crank saves two slips per shutter, even across a reload', () => {
   assert.equal(g.light.lift,0)
 })
 
-function bell(g) {
-  const pin = pinPhase(g)
-  const site = g.light.sites[pin]
-  stand(g,site.a,5)
-  command(g,'start')
-  for (let n = 0; n < 60; n++) { step(g); g.units = [] }
-  assert.ok(site.powered)
-  g.spawned = waveSize(g)
-  g.tick = g.waveStart + 399
-  tick(g,2)
-}
-test('an unversioned three-round save resumes a live pin and advances after the attack', () => {
-  let g = legacyBlind()
-  command(g, 'deploy', { type: 0 })
-  g.wave = 5
-  bell(g)
-  g.wave = 0
-  delete g.light.pinStart
-  g = reload(g)
-  assert.equal(pinPhase(g), 0)
-  command(g, 'attack', { id: g.units[0].id })
-  tick(g, 100)
-  assert.deepEqual(g.light.pins, [0, 3, 3])
-  assert.equal(g.phase, 'plan')
-  assert.equal(pinPhase(reload(g)), 1)
-})
-
-test('unversioned introductory waves reload without skipping to the pins', () => {
-  let g = legacyBlind()
-  for (let i = 0; i < 5; i++) {
-    command(g, 'start')
-    tick(g, 2)
-    delete g.light.pinStart
-    g = reload(g)
-    assert.equal(g.wave, i)
-    assert.equal(pinPhase(g), -1)
-    g.spawned = waveSize(g)
-    g.units = []
-    step(g)
-    assert.equal(g.phase, 'plan')
-  }
-  assert.equal(pinPhase(g), 0)
-})
-
-test('a contested bell misses, dents persist and the return survives rejoining', () => {
-  let g = legacyBlind()
-  const firstPin = waves(g).length - 3
-  g.wave = firstPin
-  command(g,'deploy',{type:0})
-  stand(g,23,5)
-  tick(g,60)
-  assert.equal(g.light.sites[0].progress,0, 'standing in the ring during planning does not light it')
-  command(g,'start')
-  g.spawned = waveSize(g)
-  g.tick = g.waveStart + 400
-  g.units.push({...station(cell(23,5,g.width),g.width), task:'bearer', goal:'A', type:'guard', hp:10})
-  step(g)
-  assert.equal(g.hp,4)
-  assert.equal(g.wave,firstPin)
-  bell(g)
-  command(g,'attack',{id:g.units[0].id})
-  for (let n = 0; n < 10 && g.light.pins[0] === 3; n++) step(g)
-  assert.equal(g.light.pins[0],2)
-  g.party[0].target = null
-  tick(g,200)
-  assert.equal(g.hp,3)
-  for (let n = 0; n < 3; n++) {
-    bell(g)
-    g = reload(g)
-    command(g,'attack',{id:g.units[0].id})
-    tick(g,100)
-    assert.equal(g.light.pins[n],0)
-  }
-  g = reload(g)
-  assert.ok(g.gates)
-  command(g,'returnCamp')
-  assert.equal(g.depth,5)
-  assert.equal(g.frontier,10)
-  assert.equal(chapter(g),11)
-  assert.equal(towerLimit(g),4)
-  for (const type of ['east','west']) command(g,'scout',{type})
-  command(g,'departGate',{type:'east'})
-  assert.ok(act(g,{kind:'departGate',type:'west'},undefined,2))
-  g = reload(g)
-  assert.equal(g.outing,'east')
-  command(g,'returnCamp')
-  command(g,'departGate',{type:'west'})
-  assert.ok(g.gates.east.visited && g.gates.west.visited)
-})
-
 test('the boss entry restores three hearts and the fresh local purse', () => {
   const g = reach(9)
   g.hp = g.gold = 1
@@ -447,43 +330,6 @@ test('the boss entry restores three hearts and the fresh local purse', () => {
   command(g,'reset')
   assert.equal(g.hp,3)
   assert.equal(g.gold,rules.wave.act1Gold[9])
-})
-
-test('each hero can clear all three pins with a rear defence and concede the winch', () => {
-  for (const type of [0,1,2]) {
-    const g = legacyBlind()
-    g.difficulty = 'easy'
-    g.wave = waves(g).length - 3
-    command(g,'deploy',{type:-1})
-    for (const [a,b,t] of [[22,8,2],[23,8,2],[26,8,2],[22,12,2],[23,12,2],[27,12,0]]) {
-      command(g,'build',{i:cell(a,b,g.width),type:t})
-    }
-    for (let n = 0; n < 1000 &&
-      (g.party[0].orders?.length || g.party[0].destination || g.towers.some(t => t.building)); n++) step(g)
-    for (let pass = 0; pass < 8; pass++) {
-      let upgraded = false
-      for (const t of g.towers) {
-        if (t.fixed) continue
-        if (act(g, { kind: 'upgrade', i: t.i }, undefined, 1) === undefined) upgraded = true
-      }
-      if (!upgraded) break
-    }
-    command(g,'redeploy')
-    command(g,'deploy',{type})
-    for (let n = 0; n < 3; n++) {
-      const s = g.light.sites[n]
-      command(g,'move',{i:cell(s.a,s.b,g.width)})
-      tick(g,400)
-      command(g,'start')
-      for (let k=0;k<1100 && g.phase === 'play';k++) {
-        const foe = g.units.find(u => u.task === 'pin' || u.task === 'bearer' && Math.abs(u.a-s.a) < 1.8)
-        if (foe && !g.party[0].target) command(g,'attack',{id:foe.id})
-        step(g)
-      }
-      assert.equal(g.light.pins[n],0,JSON.stringify([type,n,g.hp,g.phase,g.light]))
-    }
-    assert.ok(g.gates)
-  }
 })
 
 test('only Riflemen capture flags and a matching red presence suspends the flag', () => {
@@ -529,27 +375,15 @@ test('rings and hearths only capture while a wave is active', () => {
   }
 })
 
-test('repeat runners have no bounty and the landing decision can be declined', () => {
-  const g = legacyBlind()
-  command(g,'deploy',{type:1})
-  g.light.repeat = true
-  stand(g,23,5)
-  tick(g,60)
+test('the landing decision can be declined', () => {
+  const g = reach(8)
   command(g,'start')
+  const crew = {...station(cell(15,10,g.width),g.width), type:'raider', hp:36, max:36, ready:0, crew:'approach'}
+  g.allies.push(crew)
   step(g)
-  assert.ok(g.units[0].unpaid)
-  const gold = g.gold
-  g.units[0].hp = 0
-  step(g)
-  assert.equal(g.gold,gold)
-  const f = reach(8)
-  command(f,'start')
-  const crew = {...station(cell(15,10,f.width),f.width), type:'raider', hp:36, max:36, ready:0, crew:'approach'}
-  f.allies.push(crew)
-  step(f)
   assert.equal(crew.crew,null)
-  f.light.sites[0].progress = 60
-  tick(f,10)
+  g.light.sites[0].progress = 60
+  tick(g,10)
   assert.ok(crew.a < 15)
 })
 

@@ -100,7 +100,7 @@ Send eight runners at one-second intervals per attempt. Start the lift and a vis
 
 ## 10 · The Blind End — First boss, the Snuffer
 
-*Superseded by [World 10 · Rook](world-10-rook.md). This draft remains for the old save layout.*
+*Superseded by [World 10 · Rook](world-10-rook.md). The old encounter and save layout have been removed.*
 
 The road ends at a cliff. In the cutaway below it, an iron hood on rails passes three hearths. A chain runs from its back to the bar above the refuge doors. Each of three bright pins holds one link. Show the pins as the boss health display. The player can see exactly what remains to break.
 

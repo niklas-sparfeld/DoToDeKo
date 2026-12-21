@@ -17,7 +17,7 @@ Both are fixed kit tools with cooldown timers. No skill points, ranks or new res
 
 Tap **Q** to set a low brass powder pan on the ground at the player's feet. It must sit on a standable surface and cannot be placed within one tile of a living hostile.
 
-After **0.6s** it arms. The first eligible hostile body that overlaps the pan triggers it; allies step over it safely. Since it checks the body, jumping over an armed pan clears it. Pins, structures, champions (including Rook), task officers and warded units never trigger it; standard bearers do.
+After **0.6s** it arms. The first eligible hostile body that overlaps the pan triggers it; allies step over it safely. Since it checks the body, jumping over an armed pan clears it. Structures, champions (including Rook), task officers and warded units never trigger it; standard bearers do.
 
 - Deals **20 physical damage** to the unit that triggered it (after armor and resistances, using the normal damage path).
 - Throws that unit **2 tiles** away from the pan, with the push resolved according to the target:
@@ -37,7 +37,7 @@ The grenade is simulated deterministically at 20 Hz:
 - Swept voxel raycasts check the whole segment each tick. Ground, crates, walls, tents, trees, barricades, rune posts and other solid cover bounce it back with **0.30 restitution** and friction; once the vertical bounce dies down it rolls along the surface to a stop. It never tunnels through a thin post or wall.
 - Its fuse is **40 ticks (2s)** from the throw. When the fuse runs out it explodes wherever it is, whether resting, rolling or still in the air.
 
-The blast covers a **3.2-tile sphere** and deals **50 physical damage** through the normal damage path (so armor and vulnerability apply as usual). Cover blocks the blast: only hostiles with line of sight from the explosion receive damage. The explosion never hurts allies or the thrower, and never affects structures, pins or warded officers. A player kill credits the thrower with a grenade kill; in mixed sites the road or lane still owns death and reward rules.
+The blast covers a **3.2-tile sphere** and deals **50 physical damage** through the normal damage path (so armor and vulnerability apply as usual). Cover blocks the blast: only hostiles with line of sight from the explosion receive damage. The explosion never hurts allies or the thrower, and never affects structures or warded officers. A player kill credits the thrower with a grenade kill; in mixed sites the road or lane still owns death and reward rules.
 
 ## Targets at a glance
 
@@ -49,7 +49,7 @@ The blast covers a **3.2-tile sphere** and deals **50 physical damage** through 
 | Lane creep (Ferry Bell and future lane waves) | 20 damage, 2-tile lane-route pushback | 50 physical damage in blast |
 | Rook / champions | Pan does not trigger | 50 damage allowed |
 | Unwarded task officers | Pan does not trigger | 50 damage allowed |
-| Warded officers, pins, structures | Ignored, as with hero skills | Ignored |
+| Warded officers, structures | Ignored, as with hero skills | Ignored |
 | Allies | Safe | Safe |
 
 ## Controls and feedback

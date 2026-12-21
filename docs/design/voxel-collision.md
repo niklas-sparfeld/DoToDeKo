@@ -214,7 +214,7 @@ Every persistent rendered box in the playable field is audited exactly once:
 | Portal/keep gates on reserved start/end tiles | Visual/gameplay zones; must not block spawn/goal movement |
 | Halyards barricades | Low wooden fence: raider-only navigation rule; overhead defenders step over it, while Rifleman free-roam uses its low surface to block walking and allow jumping |
 | Fires, flames, flags, banners, pings, planned ghosts | Render-only |
-| Moving scripted devices (snuffer, lifted beams) | Out of static solid world; handled by their gameplay rules |
+| Moving scripted devices (lifted beams) | Out of static solid world; handled by their gameplay rules |
 | Units, limbs, weapons, projectile effects, background woodland | Render-only |
 
 This classification belongs in the shared builders, not in ad-hoc type checks
@@ -349,8 +349,8 @@ parameters and baselines remain unchanged.
   displacement with pulls.
   Friendly buffs, shields and healing keep their radius rules. Leaps, blinks
   and vaults cross cover and check the landing and its burst. Road pulls
-  sweep each route segment. Lane pulls sweep directly. Breaches, shutter
-  deadlines and failed pins cost hearts independently of projectile rules.
+  sweep each route segment. Lane pulls sweep directly. Breaches and shutter
+  deadlines cost hearts independently of projectile rules.
 - Shots retain horizontal coordinates plus absolute `fromZ` and `targetZ`
   where applicable. Old shots fall back to terrain-relative heights. Rings
   follow terrain and pierce marks use fractions of the clipped beam. Rifle

@@ -10,7 +10,7 @@ import { isAct1 } from './act1.js'
 import { isBuilderType } from './builders.js'
 import { isGreatwood } from './greatwood-map.js'
 import {
-  ROOK_FLAGS, ROOK_ROAD, ROOK_CENTER, isRookArena, isLegacyBlind,
+  ROOK_FLAGS, ROOK_ROAD, ROOK_CENTER, isRookArena,
   setupRook, startRook, moveRookPatrols,
 } from './rook.js'
 
@@ -34,21 +34,9 @@ export function lampShutterForWave(wave, total = LAMP_SHUTTERS) {
 }
 export const lampShutter = (g, wave = waveStep(g)) =>
   lampShutterForWave(wave, Math.max(1, waves(g).length))
-// Legacy in-progress Blind End saves keep the three Snuffer pin rounds.
-export function pinPhase(g, wave = waveStep(g)) {
-  if (!isLegacyBlind(g)) return -1
-  const total = Math.max(1, waves(g).length)
-  const w = Math.max(0, Math.floor(Number(wave) || 0))
-  const start = g.light?.pinStart ?? Math.max(0, total - 3)
-  return w >= start && w < total ? w - start : -1
-}
 export function activeLightSite(g) {
   if (!g?.light) return null
   if (g.depth === 9) return g.light.sites[lampShutter(g)] ?? null
-  if (isLegacyBlind(g)) {
-    const pin = pinPhase(g)
-    return pin >= 0 ? g.light.sites[pin] ?? null : null
-  }
   return null
 }
 export function rimeBank(wave) {
@@ -121,7 +109,6 @@ export function blockedSite(g, paths) {
   for (const s of g.light.sites)
     if (!siteApproach(g, paths, s)) return 'Keep ' + s.name + ' reachable'
   if (g.depth === 6 && [5,15].some(b => paths[cell(1,b,g.width)] < 0)) return 'Keep the officer shortcut open'
-  if (isLegacyBlind(g) && [[1,5],[17,8]].some(([a,b]) => paths[cell(a,b,g.width)] < 0)) return 'Keep the patrol route open'
   if (isRookArena(g) && paths[cell(ROOK_CENTER.a, ROOK_CENTER.b, g.width)] < 0) return 'Keep the arena open'
   for (const u of g.units) if (u.task && (paths[u.i] < 0 || paths[u.to] < 0)) return 'Keep the patrol route open'
 }
@@ -133,11 +120,10 @@ export function captureLight(g) {
   if (isGreatwood(g)) return
   const l = g.light
   if (g.gates) return
-  const active = activeLightSite(g)
   if (g.depth === 9) l.lighter = Math.max(hearths[lampShutter(g)], l.lighter - 0.1)
   if (g.phase === 'play') {
     for (const s of l.sites) {
-      if (s.progress == null || l.pins && s !== active) continue
+      if (s.progress == null) continue
       const inside = u => u.hp > 0 && Math.hypot(u.a - s.a, u.b - s.b) <= radius
       const red = g.units.filter(u => u.task === 'bearer' && inside(u)).length
       const teal = g.party.filter(h => h.active && !h.respawn && (!flagBattle(g) || h.type === 'ranger') && inside(h)).length
@@ -193,8 +179,6 @@ export function startLight(g) {
   l.lift = 0
   l.open = false
   if (g.depth === 9) l.slips = l.braced = 0
-  l.resolved = false
-  l.clamp = 0
   l.notice = ''
 }
 
@@ -225,7 +209,7 @@ function patrol(g, task, target, a, b) {
   const scaledAttack = Math.max(1, Math.round((attack ?? rules.wave.enemies.guard.attack ?? 1) * difficultyAttack(g)))
   // The striped canopy turns aside blows until the officer lowers it at the winch.
   g.units.push({ ...station(cell(a, b, g.width), g.width), type: 'guard', id: ++g.serial,
-    hp: max, max, task, goal: target.name, unpaid: !!g.light.repeat || task === 'escort', lift: 0,
+    hp: max, max, task, goal: target.name, unpaid: task === 'escort', lift: 0,
     ...(task === 'officer' || task === 'escort' ? { warded: true } : {}),
     attack: scaledAttack })
 }
@@ -241,11 +225,6 @@ export function movePatrols(g, travel) {
   if (g.depth === 7 && t === 160) {
     const target = l.sites.find(s => s.name === l.target) ?? yardTarget(l)
     if (target) patrol(g, 'bearer', target, 0, 10)
-  }
-  if (isLegacyBlind(g)) {
-    const pin = pinPhase(g)
-    if (pin > 0 && !t) patrol(g, 'bearer', l.sites[pin], 1, 5)
-    if (pin === 2 && t === 200) patrol(g, 'officer', l.sites[3], 17, 8)
   }
   if (g.depth === 8) {
     const interval = rules.wave.lane.interval
@@ -264,7 +243,7 @@ export function movePatrols(g, travel) {
       halt(u)
       continue
     }
-    if (!u.task || u.task === 'pin') continue
+    if (!u.task) continue
     const s = l.sites.find(s => s.name === u.goal)
     if (u.stun > 0) { u.lift = 0; u.moving = false; continue }
     const point = siteApproach(g, walkRoute(g), s)
@@ -280,8 +259,8 @@ export function movePatrols(g, travel) {
       }
       if (u.task === 'bearer') u.leave = s.progress === -capture
       else if (++u.lift >= winchTicks) {
-        for (let n = 0; n < (l.pins ? 4 : 6); n++) {
-          bonusRunner(g, l.pins ? 19 : 22, 10)
+        for (let n = 0; n < 6; n++) {
+          bonusRunner(g, 22, 10)
           g.units.at(-1).pause = n * 6
         }
         u.leave = true
@@ -300,11 +279,11 @@ export function crankHeld(g) {
 }
 
 // Sample only after movement, damage and capture have all settled.
-// Forced shutters and failed pin timers are objective penalties. They
-// deduct hearts directly, with no projectile or cover check.
+// Forced shutters are objective penalties. They deduct hearts directly, with
+// no projectile or cover check.
 export function resolveLight(g) {
   if (isRookArena(g)) return
-  const l = g.light, t = g.tick - g.waveStart, w = waveStep(g)
+  const l = g.light
   if (g.depth === 6 && !g.units.some(u => u.task === 'officer'))
     g.units = g.units.filter(u => u.task !== 'escort')
   if (g.depth === 9) {
@@ -329,17 +308,4 @@ export function resolveLight(g) {
     }
     return
   }
-  const pin = isLegacyBlind(g) ? pinPhase(g) : -1
-  if (isLegacyBlind(g) && pin < 0) return
-  if (!l.pins || l.resolved || t < 400) return
-  if (t === 400 && l.sites[pin].powered) {
-    l.clamp = g.tick + 200
-    g.units.push({ ...station(cell(hearths[pin], 6, g.width), g.width), task: 'pin',
-      type: 'guard', id: ++g.serial, max: 3, hp: l.pins[pin], unpaid: true })
-  }
-  if (g.tick < l.clamp && l.pins[pin]) return
-  l.resolved = true
-  l.repeat = !!l.pins[pin]
-  if (l.repeat) { g.hp = Math.max(0, g.hp - 1); l.notice = 'Pin held · −1 heart' }
-  g.units = g.units.filter(u => !u.task)
 }

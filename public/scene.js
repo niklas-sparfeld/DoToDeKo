@@ -7,9 +7,9 @@ import { tower, towerScale, landmarkModel, barricadeModel } from './voxel-models
 import { topAt } from './voxel-world.js'
 import { walker } from './navigation.js'
 import { weaponEffects } from './effects.js'
-import { rimeFrame, rimeGear, woodlandSpring, rimeSteps, lampRoad, landing, ferryGun, winchModel, blindRails } from './light-models.js'
-import { gallery, lampTower, shutter, crank, trestle, snuffer, sleepers, winchWheel, cliffGate } from './watchfire-models.js'
-import { hearths, flagBattle, shutterGoal, waveStep, lampShutter, pinPhase } from './light.js'
+import { rimeFrame, rimeGear, woodlandSpring, rimeSteps, lampRoad, landing, ferryGun, winchModel } from './light-models.js'
+import { gallery, lampTower, shutter, crank } from './watchfire-models.js'
+import { hearths, flagBattle, shutterGoal, waveStep, lampShutter } from './light.js'
 import { isRookArena } from './rook.js'
 import { ruinGeometry, ruinMaterial } from './ruins.js'
 import { ruinFootprint } from './expedition.js'
@@ -601,7 +601,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
         surface.explored = explored
       }
       syncBuildings(g, group, depth, towers)
-      if (group.portal) group.portal.visible = depth === g.frontier && !g.light?.pins
+      if (group.portal) group.portal.visible = depth === g.frontier
     }
     trimDetails(details, active, budget, disposeGroup)
   }
@@ -979,17 +979,14 @@ export function battlefield(canvas, { detailBudget } = {}) {
     }
     for (const s of l.sites) {
       const base = elevationAt(g,cell(s.a,s.b,g.width))
-      if (s.progress != null && !l.pins) put(pingModel(s.powered ? '#5ff1cd' : s.progress < 0 ? '#ff5346' : brass),lit,s.a,base,s.b)
+      if (s.progress != null) put(pingModel(s.powered ? '#5ff1cd' : s.progress < 0 ? '#ff5346' : brass),lit,s.a,base,s.b)
       if (s.name === 'Winch') {
-        if (l.pins) put(model('winchWheel',winchWheel),lit,s.a,base,s.b)
-        else {
-          winchModel(block, s, base)
-          put(model('rimeFrame',rimeFrame),lit,s.a,base,s.b)
-          const officer = g.units.find(u => u.task === 'officer')
-          const lift = officer?.lift ?? 0
-          put(model('rimeGear',rimeGear),lit,s.a+0.78,base+0.61,s.b).rotation.x = lift*0.15
-          if (lift) spark(s.a,base+1.35+0.1*Math.sin(time*8),s.b,0.22,'#ff5532')
-        }
+        winchModel(block, s, base)
+        put(model('rimeFrame',rimeFrame),lit,s.a,base,s.b)
+        const officer = g.units.find(u => u.task === 'officer')
+        const lift = officer?.lift ?? 0
+        put(model('rimeGear',rimeGear),lit,s.a+0.78,base+0.61,s.b).rotation.x = lift*0.15
+        if (lift) spark(s.a,base+1.35+0.1*Math.sin(time*8),s.b,0.22,'#ff5532')
       }
     }
     if (g.routeVersion && g.depth === 7 && terrainGroups.has(groupKey)) {
@@ -1014,21 +1011,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
         }
       }
     }
-    if (l.pins) blindEnd(g,time,block)
   }
-  function fire(a, h, b, time) {
-    circle(a,b,1.05,itemLight('#ff8c26','halo'),disc,h)
-    put(glowBeam,itemLight('#ff9a2c','beam'),a,h+0.65,b,1,1,1)
-    for (let i=0;i<7;i++) {
-      const t = time*7 + i*13
-      const size = 0.44 + Math.sin(t)*0.13
-      put(pixel,paint(i%2 ? '#ff8b16' : '#ffeb75'),a+0.17*Math.sin(i*2),h+size/2,
-        b+0.17*Math.cos(i*2),0.17,size,0.17)
-      const rise = (time*0.8+i/7)%1
-      spark(a+Math.sin(t/3)*rise*0.34,h+0.4+rise,b+Math.cos(i)*0.23,0.06*(1-rise),'#ffe885')
-    }
-  }
-
   function lampHouse(g, time, offset) {
     const l = g.light
     const stage = g.mode === 'journey' ? g.frontier : g.depth ?? 1
@@ -1067,53 +1050,6 @@ export function battlefield(canvas, { detailBudget } = {}) {
     }
   }
 
-  function blindEnd(g,time,block) {
-    const l = g.light
-    const pin = pinPhase(g)
-    const w = pin < 0 ? 0 : pin
-    const metal = (color,...args) => put(model('metal/'+color,b => b(0,-16,0,32,32,32,color)),lit,...args)
-    blindRails(metal)
-    put(model('cliffGate',cliffGate),lit,0,0,10)
-    put(model('sleepers',sleepers),lit,15,0.54,6)
-    const base = elevationAt(g,cell(15,5,g.width))
-    const phase = g.phase === 'play' ? Math.min(1,(g.tick-g.waveStart)/400) : 0
-    const target = hearths[w]
-    const caught = pin >= 0 && l.clamp && !l.resolved && l.pins[pin]
-    // Travel from the previous bell, then drop onto the hearth at the stroke.
-    const u = target + (w ? 8 : 5)*(1-phase)**2
-    const drop = l.resolved ? 0 : Math.max(0,phase*10-9)
-    metal('#243342',16.5,base+3,4,21,0.18,0.24)
-    metal('#bf8246',16.5,base+3.12,4,21,0.06,0.26)
-    for (const [i,a] of hearths.entries()) {
-      const n = l.pins[i]
-      put(model('trestle',trestle),lit,a,base,4)
-      if (!n || l.sites[i].powered) fire(a,base+0.3,5,time)
-      if (!n) continue
-      const hot = caught && i === pin
-      metal('#394559',a,base+0.66,6,0.6,0.36,0.6)
-      const pin = hot ? block : metal
-      pin(hot ? '#fff486' : '#a66b37',a,base+1.12,6,0.25,1.85,0.25)
-      for (let j=0;j<n;j++)
-        pin(hot ? '#ffb121' : '#eebb67',a,base+1.6+j*0.27,6,0.48,0.16,0.48)
-      if (hot) {
-        circle(a,6,0.65+0.1*Math.sin(time*7),glow('#ffed73'),ring,base+0.25)
-        put(glowBeam,itemLight('#ffcc45','beam'),a,base+1.4,6,1.5,1.6,1.5)
-      }
-    }
-    const h = g.gates ? base : base+1.45-1.09*drop
-    const b = g.gates ? 4.8 : 5
-    put(model('snuffer',snuffer),lit,u,h,b).rotation.z = g.gates ? 0.42 : 0
-    if (!g.gates) {
-      block('#4c3b38',u,base+3,4.55,0.28,0.32,1.4)
-      block('#bc8749',u,(base+3+h+1.5)/2,5,0.17,base+3.1-h-1.5,0.17)
-    }
-    // Alternating links run back to the dousing bar at the gallery end.
-    for (let j=0;j<(30-u)*3;j++) {
-      const f = j/((30-u)*3)
-      const y = g.gates ? base+0.15 : (h+0.5)*(1-f)+1.4*f-0.42*Math.sin(f*Math.PI)
-      metal(j%2 ? '#ab763c' : '#334151',u+j/3,y,5,0.4,j%2 ? 0.24 : 0.09,j%2 ? 0.09 : 0.24)
-    }
-  }
   function glow(color) {
     const key = 'glow/' + color
     if (!paints.has(key)) paints.set(key, new T.MeshBasicMaterial({
@@ -1144,7 +1080,6 @@ export function battlefield(canvas, { detailBudget } = {}) {
         landmark(u, friendly, time)
         continue
       }
-      if (u.task === 'pin') continue
       if (u.task !== 'bearer' || u.team == null) character(u, false, time, g, friendly)
       const [a,b] = position(u,g.width)
       const base = elevationAt(g,u.i)
@@ -1208,7 +1143,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
     for (const f of fighters) {
       if (!f || f === pov.actor || !(f.hp > 0) || f.respawn) continue
       if (!(f.type === 'ranger' || f.task === 'bearer') || f.team == null) continue
-      if (f.task === 'pin' || !Number.isFinite(f.a) || !Number.isFinite(f.b)) continue
+      if (!Number.isFinite(f.a) || !Number.isFinite(f.b)) continue
       const base = Number.isFinite(f.z) ? f.z : 0
       const height = heightOf(f)
       barPoint.set(f.a, base + height + 0.14, f.b)

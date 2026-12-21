@@ -1129,7 +1129,6 @@ export function act(
     if (g.phase !== 'play') return 'Hero unavailable'
     const error = attackError(g, id)
     if (error) return error
-    if (isBuilderType(h.type) && g.units.find(u => u.id === id)?.task === 'pin') return 'A hero must break the pin'
     if (queue && busy(h)) return enqueue(h, { kind, id })
     // Reissuing an attack retargets an in-flight windup without resetting its
     // release tick or next-ready cooldown. A move/stop still cancels it.
@@ -1403,7 +1402,7 @@ function friendlyHeroes(g, caster) {
 function applyHits(g, h, spell, hits, center) {
   const bonus = item(h)
   for (const u of hits) {
-    if (u.task === 'pin' || u.locked || u.warded || !(u.hp > 0)) continue
+    if (u.locked || u.warded || !(u.hp > 0)) continue
     if (spell.attack || spell.magic) characterDamage(g, h, u, spell, bonus)
     if (!(u.hp > 0)) continue
     if (!u.structure && !u.arenaBoss) {

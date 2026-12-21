@@ -968,8 +968,6 @@ export function buildableAt(g, i) {
     if (d === 7 && yardHeight(a, b) > 0) return false
     if (d === 7 && yardBarricadeAt(a, b)) return false
     if (d === 9 && b <= 6) return false
-    if (d === 10 && g.light?.location === 'blind' &&
-        (b === 6 && a >= 6 && a <= 24 || b === 5 && a <= 23 || b === 8 && a >= 17 && a <= 19)) return false
     if (d === 10 && g.light?.location === 'rook' &&
         (Math.hypot(a - ROOK_CENTER.a, b - ROOK_CENTER.b) < ROOK_CENTER_RESERVE ||
          ROOK_FLAGS.some(f => Math.hypot(a - f.a, b - f.b) < ROOK_FLAG_RESERVE))) return false

@@ -114,7 +114,7 @@ function unitPos(u, g) {
 }
 
 function isStructureOrGoal(u) {
-  return !u || u.structure || u.locked || u.warded || u.task === 'pin'
+  return !u || u.structure || u.locked || u.warded
 }
 
 function mineEligible(g, u, team) {
@@ -128,7 +128,6 @@ function mineEligible(g, u, team) {
 function blastEligible(g, u, team) {
   if (!u || !(u.hp > 0) || isStructureOrGoal(u)) return false
   if (u.team != null && u.team === team) return false
-  if (u.task === 'pin') return false
   return true
 }
 
@@ -150,7 +149,7 @@ function tooClose(g, h, team) {
     return false
   }
   for (const u of enemyPool(g, team)) {
-    if (!u || !(u.hp > 0) || u.structure || u.task === 'pin') continue
+    if (!u || !(u.hp > 0) || u.structure) continue
     const p = unitPos(u, g)
     if (Math.hypot(p.a - h.a, p.b - h.b) < 1) return true
   }

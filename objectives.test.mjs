@@ -123,7 +123,7 @@ test('Rime lists the actual late columns', () => {
   }
 })
 
-test('Last Light goals follow winches, barricades, the ferry, the crank and the pins', () => {
+test('Last Light goals follow winches, barricades, the ferry, the crank and Rook', () => {
   const rime = reach(6)
   let view = objectiveFor(rime)
   assert.equal(view.title, 'Hold the winch')
@@ -247,7 +247,7 @@ test('HUD checklist turns defense waves into checked tasks', () => {
   ])
 })
 
-test('HUD checklist uses flag, barricade, pin and lane tasks', () => {
+test('HUD checklist uses flag, barricade, Rook and lane tasks', () => {
   const camp = fresh('camp', 1, 7)
   camp.phase = 'play'
   camp.camp.tickets = [190, 120]

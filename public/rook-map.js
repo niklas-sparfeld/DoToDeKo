@@ -27,6 +27,6 @@ export function rookRoadTiles(width = 31) {
   return tiles
 }
 export const ROOK_ROAD = Object.freeze(rookRoadTiles(31))
-// New arena roads run along the southern row 19; legacy Blind End roads do not.
+// The arena road runs along the southern row 19.
 export const isRookRoad = (lane, width = 31) =>
   Array.isArray(lane) && lane.includes(19 * width + 10)

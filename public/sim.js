@@ -13,8 +13,8 @@ import { halt, clearOrders, revive, distance, clearBuffs, clearStatus } from './
 import { reap } from './rewards.js'
 import { stepCamp, stepRifles } from './camp.js'
 import { stepRifleSkills } from './rifle-skills.js'
-import { winchCrew, flagBattle, captureLight, movePatrols, resolveLight, waveStep, pinPhase } from './light.js'
-import { isRookArena, isLegacyBlind, stepRook, spawnRookStream, rookDefeated } from './rook.js'
+import { winchCrew, flagBattle, captureLight, movePatrols, resolveLight, waveStep } from './light.js'
+import { isRookArena, stepRook, spawnRookStream, rookDefeated } from './rook.js'
 import { updateExploration, isVisible } from './explore.js'
 import {
   updateGreatwoodVision, captureGreatwood, spawnScheduledGreatwood, moveGreatwoodPatrols,
@@ -22,12 +22,12 @@ import {
   allRingsLost,
 } from './greatwood.js'
 import { updateGroundItems, tickItemCooldowns, DROP_RANGE } from './inventory.js'
-import { beginWave, onward, saveCheckpoint, closeAct1Economy, buildTime, completeRookArena } from './state.js'
+import { beginWave, onward, saveCheckpoint, buildTime, completeRookArena } from './state.js'
 import { isAct1, act1TowerActive } from './act1.js'
 import { tickPings } from './ping.js'
 import { pushNotice } from './notices.js'
 import { pickAttackTarget } from './targeting.js'
-import { WORKER, isBlueprintType, isBuilderType, engineerRobotLimit } from './builders.js'
+import { WORKER, isBlueprintType, engineerRobotLimit } from './builders.js'
 import { towerSilenced, towerMoving, cancelTowerMove, cancelRushForTower } from './relocate.js'
 
 // Both builders approach the nearest reachable tile within construction range.
@@ -208,7 +208,6 @@ function acquireInReach(g, h) {
   const candidates = []
   for (const u of g.units) {
     if (!(u.hp > 0) || u.reachedKeep) continue
-    if (u.task === 'pin' && isBuilderType(h.type)) continue
     if (attackError(g, u.id)) continue
     const [a, b] = position(u, g.width)
     if (Math.hypot(a - h.a, b - h.b) > reach) continue
@@ -573,22 +572,14 @@ function fight(g, h, down = h.respawn > 0) {
       h.ready += g.tick - wound.at
       h.windup = null
       released = true
-      if (!(woundTarget.task === 'pin' && isBuilderType(h.type))) {
-        const stats = heroStats(h)
-        const source = (h.boostTicks ?? 0) > 0 && h.boost ? { ...stats, attack: stats.attack + h.boost } : stats
-        const ray = attackRay(g, h, woundTarget)
-        if (ray.clear) {
-          if (woundTarget.task === 'pin') {
-            const pin = pinPhase(g)
-            if (pin >= 0) g.light.pins[pin] = --woundTarget.hp
-          } else characterDamage(g, h, woundTarget, source, item(h))
-        }
-        g.shots.push({ ...endpoints(ray), color: stats.color, life: 4 })
-      }
+      const stats = heroStats(h)
+      const source = (h.boostTicks ?? 0) > 0 && h.boost ? { ...stats, attack: stats.attack + h.boost } : stats
+      const ray = attackRay(g, h, woundTarget)
+      if (ray.clear) characterDamage(g, h, woundTarget, source, item(h))
+      g.shots.push({ ...endpoints(ray), color: stats.color, life: 4 })
     } else return
   }
   if (!released && target && g.tick >= h.ready && !h.windup) {
-    if (target.task === 'pin' && isBuilderType(h.type)) return
     const timing = attackTiming(h, g)
     h.ready = g.tick + timing.delay
     h.windup = { target: target.id, at: g.tick + timing.windup, started: g.tick }
@@ -734,7 +725,6 @@ export function step(g) {
       const attack = Math.max(1, Math.round(stats.attack * scaling.areaScale * difficultyAttack(g)))
       const step = g.next[start] >= 0 ? g.next[start] : start
       const unit = { id: g.light ? ++g.serial : g.tick, type, i: start, to: step, p: 0, hp: max, max, attack }
-      if (g.light?.repeat) unit.unpaid = true
       g.units.push(unit)
       g.spawned++
     }
@@ -905,35 +895,20 @@ export function step(g) {
   if (g.hp <= 0) g.phase = 'lost'
   else if (!isRookArena(g) && g.spawned === waveSize(g) && !g.units.length) {
     if (g.light && g.depth === 9 && !g.light.open) return
-    if (isLegacyBlind(g) && pinPhase(g) >= 0) {
-      if (!g.light.resolved) return
-      if (g.light.repeat) return prepareNextWave(g, true)
-      if (g.mode === 'journey' && g.wave === waves(g).length - 1) {
-        const awarding = !g.gates
-        g.gates ??= { west: {}, east: {} }
-        g.cleared = true
-        g.phase = 'plan'
-        g.shots = []
-        if (awarding && isAct1(g)) closeAct1Economy(g)
-        saveCheckpoint(g)
-        return
-      }
-    }
     if (g.mode === 'journey' && g.wave + 1 === waves(g).length) onward(g)
     else prepareNextWave(g)
   }
   if (greatwoodPlay) g.greatwood.worldPlayTicks++
 }
 
-function prepareNextWave(g, repeat = false) {
+function prepareNextWave(g) {
   cancelTowerMove(g)
   g.towerMove = null
   g.combatMoveUsed = false
   g.phase = 'plan'
   g.countdown = isGreatwood(g) ? 0 : g.light ? 0 : rules.wave.countdown
-  if (!repeat) g.wave++
-  if (g.light && !repeat && g.wave % Math.max(1, waves(g).length) === 0) {
-    if (isLegacyBlind(g)) g.light.pins = [3, 3, 3]
+  g.wave++
+  if (g.light && g.wave % Math.max(1, waves(g).length) === 0) {
     if (g.light.location === 'lamp') g.light.lighter = 28
   }
   if (g.light?.location === 'lamp') {
@@ -1012,7 +987,7 @@ function fireTowers(g) {
     const tx = x(t.i, g.width), ty = y(t.i, g.width)
     const origin = muzzle(g, t)
     let ray
-    const eligible = u => u.task !== 'officer' && !u.warded && u.task !== 'pin' && !u.locked &&
+    const eligible = u => u.task !== 'officer' && !u.warded && !u.locked &&
       !u.structure && !u.arenaBoss && !(isRookArena(g) && u.task === 'bearer') &&
       u.hp > (enemy(u).heroFinish ? 1 : 0) &&
       (!isGreatwood(g) || isVisible(g, u.i)) &&

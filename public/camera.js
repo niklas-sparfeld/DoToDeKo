@@ -162,7 +162,7 @@ export function pickEnemy(units, [a, b], zoom, hero, area, view = initial) {
     const scale = modelScale(enemy(u))
     const h = elevationOf(area, u, width)
     const [x0, y0] = view.project(...position(u, width), h)
-    const height = u.task === 'pin' ? 2.6 : 1.16 * scale
+    const height = 1.16 * scale
     const [x1, y1] = view.project(...position(u, width), h + height)
     const radius = Math.max(8 / zoom, 12 * scale)
     const rx = radius + Math.abs(x1 - x0) / 2

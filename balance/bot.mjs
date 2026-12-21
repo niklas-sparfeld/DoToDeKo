@@ -247,12 +247,6 @@ function waveProfile(g) {
       extras.push({ group: 'bypass', stats, count: 6, interval: 6, start: [22, 10] })
       types.set('bypass', { id: 'bypass', group: 'bypass', ...stats, count: 6, hpTotal: hp * 6, extra: true })
     }
-    if (runner && g.light?.location === 'blind' && g.depth === 10) {
-      const stats = { speed: runner.speed || 0.115, armor: runner.armor ?? 0, resist: runner.resist ?? 0 }
-      const hp = Math.max(1, Math.ceil((runner.hp ?? 81) * scaling.healthScale))
-      extras.push({ group: 'bypass10', stats, count: 4, interval: 6, start: [19, 10] })
-      types.set('bypass10', { id: 'bypass10', group: 'bypass10', ...stats, count: 4, hpTotal: hp * 4, extra: true })
-    }
   }
   return finish(sequence, types, extras, wave.interval ?? 20)
 }
@@ -1116,7 +1110,7 @@ function gwHeroPlayAct(g, seat, h, bot, policy) {
   const strategy = gwEffectiveStrategy(g, policy, seat)
   const intercept = policy.greatwoodIntercept !== false && strategy !== 'unattended'
   const visible = g.units.filter(u =>
-    u.hp > 0 && !u.locked && !u.warded && u.task !== 'pin' && isVisible(g, u.i))
+    u.hp > 0 && !u.locked && !u.warded && isVisible(g, u.i))
   const enemies = intercept
     ? visible.filter(u => {
         if (u.task === 'bearer') return true
@@ -2054,8 +2048,6 @@ function lightTarget(g, h, policy) {
     const boss = g.units.find((u) => u.hp > 0 && u.arenaBoss)
     if (boss) return boss
   }
-  const pin = g.units.find((u) => u.hp > 0 && u.task === 'pin')
-  if (pin) return pin
   if (g.depth === 6) {
     const officer = g.units.find((u) => u.hp > 0 && u.task === 'officer' && !u.warded)
     if (officer) return officer
@@ -2065,9 +2057,9 @@ function lightTarget(g, h, policy) {
   return heroTarget(g, h, policy)
 }
 
-// Journey light worlds need a hero on an objective station or attacking a pin
-// while the builder's towers hold the lane. The planner switches between the
-// two roles during the free planning phase.
+// Journey light worlds need a hero on an objective station or attacking a
+// target while the builder's towers hold the lane. The planner switches
+// between the two roles during the free planning phase.
 function holdHero(g, seat, h, point) {
   if (!point) return false
   const i = cell(point[0], point[1], g.width)
@@ -2188,53 +2180,12 @@ function lightHeroAct(g, seat, h, policy) {
     holdHero(g, seat, h, point)
     return true
   }
-  if (depth === 9 || depth === 10) {
+  if (depth === 9) {
     const site = activeLightSite(g)
-    const pin = depth === 10 ? g.units.find((u) => u.hp > 0 && u.task === 'pin') : null
-    if (pin) {
-      const range = heroStats(h).range
-      const [pa, pb] = position(pin, g.width)
-      let clear = distance(h.a, h.b, pa, pb) <= range && attackRay(g, h, pin).clear
-      if (!clear) {
-        const paths = walkRoute(g)
-        let best = null, bestScore = Infinity
-        const ca = Math.round(pa), cb = Math.round(pb)
-        for (let db = -2; db <= 2; db++) for (let da = -2; da <= 2; da++) {
-          const col = ca + da, row = cb + db
-          if (col < 0 || col >= g.width || row < 0 || row >= H) continue
-          const tile = row * g.width + col
-          if (paths[tile] < 0) continue
-          const d = distance(pa, pb, col, row)
-          if (d > range - 0.05) continue
-          const probe = { ...h, a: col, b: row, i: tile, to: tile }
-          if (!attackRay(g, probe, pin).clear) continue
-          const score = distance(h.a, h.b, col, row)
-          if (score < bestScore) { bestScore = score; best = [col, row] }
-        }
-        if (best) {
-          holdHero(g, seat, h, best)
-          clear = distance(h.a, h.b, best[0], best[1]) <= 1.3 &&
-            attackRay(g, h, pin).clear
-        }
-      }
-      if (clear) {
-        if (h.target !== pin.id) act(g, { kind: 'attack', id: pin.id }, undefined, seat)
-        tryCast(g, seat, h, pin, policy)
-      }
-      return true
-    }
     if (!site) return false
     const point = site && siteApproach(g, walkRoute(g), site)
     const offset = point ? distance(h.a, h.b, point[0], point[1]) : Infinity
-    // A red bearer in the pin ring contests its capture at the 20s bell; clear
-    // it before the pin can spawn.
-    const range = heroStats(h).range
-    const contester = depth === 10 ? g.units.find((u) => {
-      if (!(u.hp > 0) || u.task !== 'bearer') return false
-      const [ua, ub] = position(u, g.width)
-      return distance(ua, ub, site.a, site.b) <= 6 && distance(h.a, h.b, ua, ub) <= range
-    }) : null
-    const target = contester ?? heroTarget(g, h, policy)
+    const target = heroTarget(g, h, policy)
     if (target && offset <= 2.3) {
       const [ta, tb] = position(target, g.width)
       if (distance(h.a, h.b, ta, tb) <= heroStats(h).range) {
@@ -2549,7 +2500,7 @@ function roleForWorld(g, policy, forced, bot, h, seat) {
 function lightStation(g) {
   if (!g.light) return null
   if (g.depth === 6) return g.light.sites[0] ?? null
-  if (g.depth === 9 || g.depth === 10) return activeLightSite(g)
+  if (g.depth === 9) return activeLightSite(g)
   return null
 }
 

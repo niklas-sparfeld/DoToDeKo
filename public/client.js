@@ -795,7 +795,6 @@ function handleSnapshot(snapshot) {
     doorsFlashUntil = performance.now() + 4000
   }
   if (snapshot.light && snapshot.light.location !== 'rook' && previous?.phase === 'plan' && snapshot.phase === 'play') bells.stroke()
-  if (snapshot.light?.clamp && !previous?.light?.clamp) bells.stroke()
   if ($('roads').open) {
     if (!snapshot.gates || snapshot.outing || isGreatwood(snapshot)) $('roads').close()
     else if (JSON.stringify(previous?.gates) !== JSON.stringify(snapshot.gates)) scoutDialog(snapshot, net.send)

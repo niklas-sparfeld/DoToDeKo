@@ -111,16 +111,10 @@ With `catalog` hash `a5cd2950de1e` and the committed baselines:
   makes pre-positioning at the active crank during planning essential; the
   hero's ordinary wave damage is deliberately small, so tower coverage between
   portal and gold line does most of the work.
-- **The Blind End (220 gold).** Heart losses here were not tower leaks once
-  the bot learned the objective: an officer at 20s in the final wave can open
-  the bypass and spawn four runners at `(19, 10)`, and the ring/pin checks can
-  cost a heart directly. The bot now includes that bypass threat in planning
-  and moves the hero to a clear adjacent tile to hit pins (the ring center's
-  sightline is blocked for short-range heroes like Bram). Raising gold from
-  160 to 320 without these bot fixes did not reduce the leaks; 220 with the
-  objective micro clears normal reliably across heroes and seeds. The fixed
-  Ember at `(24, 12)` and the three-heart entry floor remain part of the
-  world's budget.
+- **Rook (220 gold).** World 10 is now the single Rook arena encounter with
+  a 220-gold local purse, the three-heart entry floor and the existing refuge
+  gate unlocks. The old Blind End pin encounter and its bypass threat are
+  removed.
 
 ## Party-size early-world findings
 

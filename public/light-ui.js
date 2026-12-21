@@ -2,7 +2,7 @@ import { rules, waves, currentWave } from './config.js'
 import { rimeBriefing } from './objectives.js'
 import {
   winchTicks, lightReady, crankHeld, shutterGoal, yardTarget, poweredSignals, waveStep,
-  lampShutter, pinPhase, rimeBank,
+  lampShutter, rimeBank,
 } from './light.js'
 import { roadRoute } from './pathing.js'
 import { regionX, x, y, position, elevationAt, cell, yardBarricades } from './world.js'
@@ -85,20 +85,6 @@ export function lightHud(g, start, phase, count, threats) {
     count.textContent = 'Wave ' + (g.wave + 1) + '/' + waves(g).length + ' · Shutter ' + (shutter + 1) + '/3'
     hint = plan ? (l.notice ? l.notice + ' · ' : '') + 'Stop ' + goal + ' of 8 before gold · ' + guard
       : l.open ? 'Fire lit · Finish the wave' : (l.lift || 0) + '/' + goal + ' stopped · ' + guard
-  } else {
-    const pin = pinPhase(g)
-    const pips = l.pins.map(n => '◆'.repeat(n) + '◇'.repeat(3 - n)).join('  ')
-    count.textContent = 'Wave ' + (g.wave + 1) + '/' + waves(g).length + ' · ' + pips
-    if (pin < 0) {
-      hint = plan ? 'The Snuffer approaches · Prepare the road' : 'Hold the road · The Snuffer nears the pins'
-    } else {
-      const site = l.sites[pin]
-      const danger = ['', ' · Red at start', ' · Red at start · Officer at 10s'][pin]
-      hint = plan ? (l.repeat ? '−1 heart · Hits saved · ' : '') +
-        (site.powered ? 'Ready · Guard ' + site.name : 'Start, then hold ' + site.name) + danger :
-        l.resolved ? 'Clear the road' : l.clamp ? 'Right-click the pin · ' + seconds(l.clamp - g.tick) :
-        'Keep ' + site.name + ' teal at the bell · ' + seconds(400 - t)
-    }
   }
   threats.textContent = g.paused ? 'Paused · Open Menu to resume' : hint
 }
@@ -198,7 +184,6 @@ export function drawLight(c, g, view, ring, z) {
   if (!l) return
   const w = waveStep(g)
   const shutter = g.depth === 9 ? lampShutter(g) : -1
-  const pin = g.depth === 10 ? pinPhase(g) : -1
   const gold = '#ffdb83', teal = '#69ffe0', red = '#ff806d'
   const floor = (a,b) => elevationAt(g, cell(a,b,g.width))
   const point = (a,b,h = 0) => view.project(a,b,floor(a,b) + h)
@@ -266,7 +251,7 @@ export function drawLight(c, g, view, ring, z) {
     c.lineCap = 'butt'
   }
   for (const [i,s] of l.sites.entries()) {
-    if (l.pins && i < 3 && pin >= 0 && i !== pin || g.depth === 9 && i !== shutter) continue
+    if (g.depth === 9 && i !== shutter) continue
     const held = g.depth === 9 && crankHeld(g)
     const color = s.powered || held ? teal : s.progress < 0 ? red : gold
     if (s.progress != null || g.depth === 9) {
@@ -275,9 +260,8 @@ export function drawLight(c, g, view, ring, z) {
       c.lineWidth = 1 / z
       c.stroke()
     }
-    if (g.phase === 'plan' && (g.depth === 7 && s === yardTarget(l) || l.pins && pin > 0 && s === l.sites[pin])) {
-      const [a,b] = l.pins ? [1,5] : [0,10]
-      label(a,b,l.pins ? 'Pennant · Start' : 'Rifleman · 8s',red)
+    if (g.phase === 'plan' && g.depth === 7 && s === yardTarget(l)) {
+      label(0,10,'Rifleman · 8s',red)
     }
     if (g.depth === 9) {
       // Follow the live route so the marker moves when builders divert it.
@@ -305,13 +289,9 @@ export function drawLight(c, g, view, ring, z) {
       label(s.a,s.b,held ? 'Braced · ' + (2 - (l.braced || 0)) : 'Hero → crank',color,4.15)
       continue
     }
-    if (l.pins && i < 3 && l.clamp && !l.resolved) continue
     if (s.name === 'Winch') {
-      if (l.pins && pin !== 2 || !l.pins && !g.wave) continue
-      if (g.phase === 'plan') {
-        const [a,b] = l.pins ? [17,8] : [1, rimeBank(w)]
-        label(a,b,l.pins ? 'Officer · 10s' : 'Officer + 2 guards',red)
-      }
+      if (!g.wave) continue
+      if (g.phase === 'plan') label(1, rimeBank(w), 'Officer + 2 guards', red)
     }
     if (g.depth === 6) continue
     let suffix = s.progress == null ? '' : ' · ' + Math.round(Math.abs(s.progress)*100/capture) + '%'
@@ -324,7 +304,6 @@ export function drawLight(c, g, view, ring, z) {
     if (u.task === 'officer' && g.depth !== 6) label(a,b,u.warded ? 'Shielded officer' : u.lift ? seconds(winchTicks-u.lift) : 'Officer',red)
     if (g.depth === 6 && u.task === 'officer' && u.warded && a < 15) label(a,b,'Shielded',red)
     if (u.task === 'bearer') label(a,b,'→ '+u.goal,red)
-    if (u.task === 'pin') label(a,b,'Right-click · ' + '◆'.repeat(u.hp),gold,2.85)
     if (u.crew) label(a,b,'Gun crew',teal)
   }
   drawRookFloor(c, g, view, z, point, label)

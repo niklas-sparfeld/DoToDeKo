@@ -37,12 +37,6 @@ export function winchModel(block, s, base) {
   block(brass,s.a,base+0.62,s.b,1.3,0.46,0.46)
 }
 
-export function blindRails(block) {
-  for (let k = 0; k < 15; k++)
-    block(k%2 ? '#645e58' : '#736b64', -0.75, 0.4, 3+k, 1.4, 3+Math.sin(k*17), 1.15)
-  for (const b of [5.5,6.5]) block(iron,15,0.62,b,20,0.18,0.16)
-}
-
 const fixtures = new WeakMap()
 export function fixtureAt(g, depth, id, map) {
   const front = g.mode === 'journey' ? g.frontier : g.depth ?? 1
@@ -59,7 +53,6 @@ export function fixtureAt(g, depth, id, map) {
       if (depth === 6) rimeSteps(block)
       if (depth === 8) { landing(block); ferryGun(block) }
       if (depth === 9) lampRoad(block)
-      if (depth === 10 && g.light?.location === 'blind') blindRails(block)
       for (const s of g.light.sites) if (depth === front && s.name === 'Winch')
         winchModel(block, s, map.elevation[s.b * W + s.a] / 4)
     }, W)

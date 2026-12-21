@@ -309,10 +309,9 @@ immediately show which config revision produced which balance point.
 - **Bot gaps are balance findings.** Several apparent world walls were missing
   AI capabilities: light worlds need an explicit `start` action; solo Journey
   needs planning-phase builder↔hero/ranger role switches; heroes must
-  pre-position at winches, cranks and rings; Blind End pins need a line-of-
-  sight position away from the ring center; and special bypass runners at Rime
-  Cut and Rook's arena stream must be in the threat profile or the bot overbuilds the
-  main loop and leaks the tail. When a world looks impossible, compare bot
+  pre-position at winches, cranks and rings; and special bypass runners at
+  Rime Cut and Rook's arena stream must be in the threat profile or the bot
+  overbuilds the main loop and leaks the tail. When a world looks impossible, compare bot
   behavior against the objective and add the missing mechanic to both the bot
   and the test before changing numbers.
 - **Performance is part of the loop.** Candidate evaluation multiplies by

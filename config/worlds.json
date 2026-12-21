@@ -117,7 +117,7 @@
     "journal": 9,
     "description": "Kill Rook in the open arena. Hold the road, take the two flags for covering fire, and break his three phases.",
     "blueprint": true,
-    "aliases": ["rook", "snuffer"]
+    "aliases": ["rook"]
   },
   {
     "id": "greatwood",

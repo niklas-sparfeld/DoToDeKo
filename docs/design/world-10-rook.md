@@ -30,6 +30,6 @@ Draw a line, broad arrow or filling circle before each hit. Lock aim at least a 
 
 ## Finish and playtest
 
-At zero boss HP, end immediately. Stop attacks, rout remaining enemies and grant the campaign unlocks. At zero hearts, retry from arena setup. No cleanup wave. Keep old in-progress saves playable separately.
+At zero boss HP, end immediately. Stop attacks, rout remaining enemies and grant the campaign unlocks. At zero hearts, retry from arena setup. No cleanup wave. Saves from the old World 10 encounter restart at the beginning of the Rook arena.
 
 Aim for about three minutes on a first clear. Test that ignoring towers loses, taking one flag makes a noticeable difference and a player can learn the fight by watching Rook. Check each role with AI companions and in co-op. Keep the same three moves throughout. Tune their timing and combinations before adding complexity.

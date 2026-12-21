@@ -20,7 +20,6 @@ export {
 }
 
 export const isRookArena = g => g?.light?.location === 'rook'
-export const isLegacyBlind = g => g?.light?.location === 'blind' && Array.isArray(g?.light?.pins)
 
 export const rookPhaseLabel = phase =>
   ['Phase I', 'Phase II', 'Phase III', 'Defeated'][Math.max(0, Math.min(3, Number(phase) || 0))]
