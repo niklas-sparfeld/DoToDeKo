@@ -1,4 +1,3 @@
-import { browserStorage } from './browser-storage.js'
 // Local browser profile. The server has no accounts; nickname and skin live in localStorage.
 import { DEFAULT_SKIN, SKINS, normalizeSkin } from './skins.js'
 import { t } from './i18n.js'
@@ -48,7 +47,7 @@ export function createProfile() {
   function current() {
     if (sessionProfile) return sessionProfile
     try {
-      return normalize(JSON.parse(browserStorage()?.getItem(KEY)))
+      return normalize(JSON.parse(localStorage.getItem(KEY)))
     } catch {
       return null
     }
@@ -75,7 +74,7 @@ export function createProfile() {
     }
     const skin = normalizeSkin(skinSelect?.value)
     try {
-      browserStorage().setItem(KEY, JSON.stringify({ nickname, skin }))
+      localStorage.setItem(KEY, JSON.stringify({ nickname, skin }))
       sessionProfile = null
     } catch {
       sessionProfile = { nickname, skin }
