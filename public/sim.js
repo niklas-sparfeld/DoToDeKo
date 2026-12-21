@@ -21,7 +21,7 @@ import {
   tickGreatwoodRespawns, greatwoodWaveReady, withdrawGreatwoodPatrols,
   allRingsLost, tickGreatwoodOpening, tickGreatwoodReveal, beginGreatwoodReveal,
   tickGreatwoodSupplies, tickGreatwoodTail, tickGreatwoodSiege, greatwoodPhase,
-  greatwoodSiegeState, raiseGreatwoodSiege,
+  greatwoodSiegeState,
 } from './greatwood.js'
 import { updateGroundItems, tickItemCooldowns, DROP_RANGE } from './inventory.js'
 import { beginWave, onward, saveCheckpoint, buildTime, completeRookArena } from './state.js'
@@ -29,7 +29,7 @@ import { isAct1, act1TowerActive } from './act1.js'
 import { tickPings } from './ping.js'
 import { pushNotice } from './notices.js'
 import { pickAttackTarget } from './targeting.js'
-import { WORKER, isBlueprintType, engineerRobotLimit } from './builders.js'
+import { WORKER, isBuilderType, isBlueprintType, engineerRobotLimit } from './builders.js'
 import { towerSilenced, towerMoving, cancelTowerMove, cancelRushForTower } from './relocate.js'
 
 // Both builders approach the nearest reachable tile within construction range.
@@ -683,23 +683,18 @@ export function step(g) {
   if (g.phase === 'plan') {
     if (isGreatwood(g)) {
       let changed = tickGreatwoodRespawns(g)
-      if (tickGreatwoodReveal(g)) changed = true
+      if (tickGreatwoodReveal(g)) {
+        if (g.greatwood.revealDone) beginWave(g)
+        return
+      }
       const gw = g.greatwood
       if (gw.phase === 'field' && gw.windowTicks > 0) {
-        gw.windowTicks = Math.max(0, gw.windowTicks - 1)
-        g.countdown = gw.windowTicks
-        if (gw.windowTicks === 0) {
+        g.countdown = --gw.windowTicks
+        if (!gw.windowTicks) {
           beginWave(g)
           return
         }
       }
-      const siegeWave = gw.tuning?.siegeWave ?? 21
-      if (gw.phase === 'field' && g.wave === siegeWave - 3 && gw.siege && !gw.siege.warned) {
-        gw.siege.warned = true
-        pushNotice(g, { kind: 'breach', text: 'Scouts report an enemy siege at wave ' + siegeWave })
-      }
-      if (gw.phase === 'field' && g.wave >= siegeWave - 1 && gw.siege && !gw.siege.started)
-        raiseGreatwoodSiege(g)
       if (changed) updateGreatwoodVision(g)
       return
     }
@@ -900,13 +895,7 @@ export function step(g) {
           return
         }
       } else if (greatwoodWaveReady(g)) {
-        if (g.wave === 0) {
-          withdrawGreatwoodPatrols(g)
-          prepareNextWave(g)
-          if (greatwoodPlay) g.greatwood.worldPlayTicks++
-          g.tick++
-          return
-        }
+        if (g.wave === 0) return advanceGreatwoodColumn(g)
         if (g.wave === 1) {
           if (gw.holdBanked) {
             beginGreatwoodReveal(g)
@@ -918,32 +907,10 @@ export function step(g) {
           // clearing fight live with small, reward-free reinforcement packs.
           gw.openingReinforcing = true
           gw.reinforcementAt = g.tick + (gw.tuning?.reinforcementInterval ?? 300)
-        } else if (g.wave > 1) {
-          withdrawGreatwoodPatrols(g)
-          prepareNextWave(g)
-          if (greatwoodPlay) g.greatwood.worldPlayTicks++
-          g.tick++
-          return
         }
       }
     } else if (gw.phase === 'field' && greatwoodWaveReady(g)) {
-      withdrawGreatwoodPatrols(g)
-      const completedWave = g.wave + 1
-      prepareNextWave(g)
-      const windows = gw.tuning?.windows ?? [8, 14, 20]
-      if (windows.includes(completedWave)) {
-        gw.windowTicks = gw.tuning?.windowTicks ?? 200
-        gw.windowWave = completedWave
-        g.countdown = gw.windowTicks
-        if (completedWave === 20 && (g.party ?? []).every(h => isBuilderType(h.type)))
-          pushNotice(g, { kind: 'breach', text: 'Wave 21 siege · Switch a Builder to a field role before it starts' })
-      }
-      const siegeWave = gw.tuning?.siegeWave ?? 21
-      if (g.wave >= siegeWave - 1 && gw.siege && !gw.siege.started)
-        raiseGreatwoodSiege(g)
-      if (greatwoodPlay) g.greatwood.worldPlayTicks++
-      g.tick++
-      return
+      return advanceGreatwoodColumn(g)
     }
   }
   g.tick++
@@ -958,6 +925,26 @@ export function step(g) {
     else prepareNextWave(g)
   }
   if (greatwoodPlay) g.greatwood.worldPlayTicks++
+}
+
+// Columns overlap. Keep the current fight, orders, cooldowns and construction
+// intact, including across the three short construction breaks.
+function advanceGreatwoodColumn(g) {
+  const gw = g.greatwood
+  withdrawGreatwoodPatrols(g)
+  gw.worldPlayTicks++
+  g.tick++
+  g.wave++
+  g.spawned = 0
+  if (gw.tuning.windows.includes(g.wave) && gw.tuning.windowTicks > 0) {
+    gw.windowWave = g.wave
+    g.countdown = gw.windowTicks = gw.tuning.windowTicks
+    g.phase = 'plan'
+    if (g.wave === gw.tuning.siegeWave - 1 && g.party.every(h => isBuilderType(h.type)))
+      pushNotice(g, { kind: 'breach', text: 'Switch a Builder to a field role before the siege' })
+    return
+  }
+  beginWave(g)
 }
 
 function completeGreatwoodSiege(g) {

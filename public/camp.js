@@ -184,7 +184,7 @@ export function stepRifles(g) {
     const aim = takeRifleShot(f, l.time)
     if (!aim) continue
     const hit = traceRifle(g, [...red, ...structures], f, aim.yaw, aim.pitch, l.shots, l.time, f.player)
-    if (!hit) continue
+    if (!hit || hit.target.warded) continue
     const dealt = Math.max(1, Math.round(zoneDamage(hit.zone, RIFLE.body) * vulnFactor(hit.target)))
     hit.target.hp = Math.max(0, hit.target.hp - dealt)
     if (!hit.target.hp) {

@@ -25,8 +25,9 @@ import { botMove } from '../public/camp-ai.js'
 import { isBuilderType } from '../public/builders.js'
 import { pointOpen } from '../public/navigation.js'
 import { radius as ringRadius, capture as ringCapture } from '../public/camp-map.js'
-import { greatwoodRingAt, greatwoodSpawnOptions, greatwoodSeat, ringKnown, greatwoodPhase } from '../public/greatwood.js'
+import { greatwoodRingAt, greatwoodSpawnOptions, greatwoodSeat, ringKnown, ringFriendlyOwned, greatwoodPhase } from '../public/greatwood.js'
 import { RIFLE } from '../public/rifle.js'
+import { objectiveFor } from '../public/objectives.js'
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
 const distance = (a, b, c, d) => Math.sqrt((a - c) * (a - c) + (b - d) * (b - d))
@@ -885,7 +886,7 @@ function gwMoveHeroPoint(g, seat, h, bot, a, b) {
   const nearDest = bot.gwPatrolDest &&
     Math.hypot(h.a - bot.gwPatrolDest[0], h.b - bot.gwPatrolDest[1]) < 1.2
   if (bot.gwPatrolKey === key && (h.destination || nearDest)) return true
-  const error = act(g, { kind: 'move', i: null, a, b, nearest: true }, undefined, seat)
+  const error = act(g, { kind: 'move', i: worldCell(g, a, b), a, b, nearest: true }, undefined, seat)
   if (error) return false
   bot.gwPatrolKey = key
   bot.gwPatrolDest = h.destination ? [...h.destination] : [a, b]
@@ -1014,6 +1015,7 @@ function gwRangerRingTarget(g, h, bot) {
   if (!known.length) return null
   const now = bot.loopTick ?? 0
   const visibleBearers = g.units.filter(u => u.hp > 0 && u.task === 'bearer' && isVisible(g, u.i))
+  const needSecond = !g.greatwood.holdBanked && known.filter(ringFriendlyOwned).length < 2
   const redCount = rings.filter(ring => ring.progress === -ringCapture).length
   const threat = visibleBearers.length > 0 ||
     g.units.some(u => u.hp > 0 && u.task !== 'bearer' && isVisible(g, u.i))
@@ -1026,6 +1028,9 @@ function gwRangerRingTarget(g, h, bot) {
     if (ring.progress < ringCapture) score += 8
     if (ring.progress < 0) score += -ring.progress * 1.8
     if (ring.progress === -ringCapture) score += threat ? 20 : 130
+    // Ownership persists after leaving. Rotate off an uncontested flag before
+    // the proximity and target-retention bonuses can pin us there forever.
+    if (needSecond && ringFriendlyOwned(ring) && !bearers) continue
     if (ring.progress === ringCapture) score += 4
     score += bearers * 90
     if (inside) score += threat ? 180 : 28
@@ -1074,6 +1079,11 @@ function gwRangerPlanOrPlay(g, seat, h, bot, policy) {
       gwRangerInput(g, seat, h, bot, {
         targetTile: worldCell(g, foe.a, foe.b), targetPoint: [foe.a, foe.b], foe, stop: 0.2,
       })
+      return true
+    }
+    const goal = g.greatwood.siege?.active && objectiveFor(g).vulnerableTarget
+    if (goal) {
+      gwRangerInput(g, seat, h, bot, { targetTile: worldCell(g, goal.a, goal.b) })
       return true
     }
     const target = greatwoodScoutTarget(g, h, seat, bot, policy)
@@ -1155,6 +1165,8 @@ function gwHeroPlayAct(g, seat, h, bot, policy) {
     u.hp > 0 && !u.locked && !u.warded && isVisible(g, u.i))
   const enemies = visible.filter(u => {
     if (u.structure && u.siege) return !u.warded
+    // Do not turn back across the whole map for a column still in the maze.
+    if (g.greatwood.siege?.active && Math.hypot(h.a - kx, h.b - ky) > 28) return false
     if (!intercept) {
       const [ua, ub] = position(u, g.width)
       return Math.hypot(ua - kx, ub - ky) <= 9
@@ -1182,21 +1194,10 @@ function gwHeroPlayAct(g, seat, h, bot, policy) {
     bot.gwTargetId = null
     if (g.phase === 'play') {
       if (greatwoodPhase(g) !== 'opening') {
-        const sites = mapAt(g, 0).siege
-        const live = (g.units ?? []).filter(u => u.siege && u.structure && u.hp > 0)
-        const towers = live.filter(u => u.structure === 'Tower')
-        const nexus = live.find(u => u.structure === 'Nexus')
-        if (greatwoodPhase(g) === 'field' && g.greatwood?.siege?.started) {
-          const goal = nexus && !nexus.warded ? nexus : (towers[0] ?? null)
-          if (goal) {
-            const approach = [goal.a + (goal.a < 20 ? 2.5 : 0), goal.b]
-            gwMoveHeroPoint(g, seat, h, bot, approach[0], approach[1])
-            return true
-          }
-        }
-        if (sites && g.greatwood?.siege?.started && nexus && nexus.warded) {
-          const tower = towers[0]
-          if (tower) { gwMoveHeroPoint(g, seat, h, bot, tower.a + 2.5, tower.b); return true }
+        const goal = g.greatwood.siege?.active && objectiveFor(g).vulnerableTarget
+        if (goal) {
+          gwMoveHeroPoint(g, seat, h, bot, goal.a + 2.5, goal.b)
+          return true
         }
         const target = greatwoodScoutTarget(g, h, seat, bot, policy)
         if (target.mode === 'scout' && target.tile != null) {
@@ -1447,6 +1448,7 @@ function gwBandDistance(context, tile) {
 function gwChosenForwardBands(g, policy, context, seat) {
   const strategy = gwEffectiveStrategy(g, policy, seat)
   const bands = context.bands.length ? context.bands : greatwoodAnnouncedBands(g)
+  if (greatwoodPhase(g) === 'field' && (strategy === 'split' || strategy === 'mixed')) return bands
   if (strategy === 'split') return bands.slice(0, 2)
   if (strategy === 'mixed') return bands.slice(0, 1)
   return []
@@ -1471,6 +1473,7 @@ function gwStrategyWeight(g, tile, policy, seat, context) {
   }
   // Mixed: one forward bend on the first known/announced lane, then a modest
   // common fallback around the merge and keep.
+  if (greatwoodPhase(g) === 'field') return home ? 1 : near ? 3 : 0.16
   const forwardBuilt = (g.towers ?? []).some(t => !gwHomeZone(g, t.i))
   if (!forwardBuilt && near && chosen.includes(band) && !home && col < 123) return 3.3
   if (forwardBuilt && home) return 2.7
@@ -1757,7 +1760,14 @@ function greatwoodBuilderAct(g, seat, policy, bot, h) {
   const stateKey = macroStateKey(g, seat)
   if (bot.macroKey === stateKey) return
   const availableGold = g.gold - gwPendingCost(g)
-  if (!(availableGold > 0)) return
+  if (availableGold <= 0 || availableGold < cheapestSpend(g, h, policy)) return
+  // A full seat spending every payout on upgrades can starve the next
+  // Builder before a single tower from their share is placed.
+  if (greatwoodPhase(g) === 'field' && usesBuildingShares(g)) {
+    const usage = buildingSlotUsage(g)
+    if (!usage.bySeat.get(seat)?.free && usage.team.free &&
+        g.party.some(p => isBuilderType(p.type) && !p.respawn && usage.bySeat.get(p.player)?.free)) return
+  }
   const earlyStrategy = gwEffectiveStrategy(g, policy, h.player)
   const forwardSeen = gwForwardObserved(g)
   if (earlyStrategy === 'split' && !forwardSeen) {
@@ -1795,7 +1805,22 @@ function greatwoodBuilderAct(g, seat, policy, bot, h) {
       ...greatwoodBuildChoices(g, h, policy, bot.failed, context, bot),
       ...greatwoodUpgradeChoices(g, h, policy, bot.failed, context),
     ]
-    if (strategy === 'split') {
+    if (greatwoodPhase(g) === 'field' && (strategy === 'mixed' || strategy === 'split')) {
+      // The short patrol's two forward towers cannot cover three roads.
+      // Favor extending the least defended lane over upgrading the fallback.
+      const counts = { north: 0, centre: 0, south: 0 }
+      for (const t of g.towers) if (!gwHomeZone(g, t.i)) counts[greatwoodRegion(g, t.i)]++
+      const least = Math.min(...Object.values(counts))
+      const expanding = g.towers.length < 20 + 4 * g.wave &&
+        choices.some(option => option.kind === 'build' && !gwHomeZone(g, option.i))
+      choices = choices.filter(option => {
+        if (option.kind !== 'build') return !expanding
+        if (gwHomeZone(g, option.i)) return strategy === 'mixed' && homeTowers < 10
+        const lane = greatwoodRegion(g, option.i)
+        if (counts[lane] === least) option.efficiency *= 3
+        return true
+      })
+    } else if (strategy === 'split') {
       const laneCounts = {}
       for (const t of g.towers ?? []) {
         if (gwHomeZone(g, t.i)) continue
@@ -1820,10 +1845,13 @@ function greatwoodBuilderAct(g, seat, policy, bot, h) {
         return true
       })
     } else if (strategy === 'mixed') {
+      // Keep enough of the initial gold to start both side lanes.
+      const invested = g.towers.reduce((sum, t) => sum + (t.spent ?? 0), 0) + gwPendingCost(g)
       const beforeFilter = choices.length
       if (homeTowers >= 10) gwNoteFallback(bot, g, 'mixed: home fallback cap reached')
       if (forwardTowers >= 2) gwNoteFallback(bot, g, 'mixed: forward bend cap reached')
       choices = choices.filter(option => {
+        if (invested + option.cost > g.greatwood.tuning.gold * 0.65) return false
         if (option.kind === 'build') {
           if (gwHomeZone(g, option.i)) return homeTowers < 10
           return forwardTowers < 2

@@ -1462,6 +1462,7 @@ export function beginWave(g) {
   g.combatMoveUsed = false
   if (isGreatwood(g)) {
     g.countdown = 0
+    g.greatwood.windowTicks = 0
     g.waveStart = g.tick
     g.phase = 'play'
     prepareGreatwoodWave(g)

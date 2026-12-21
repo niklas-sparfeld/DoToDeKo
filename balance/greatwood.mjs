@@ -308,6 +308,7 @@ function makeTelemetry(g, config) {
     // economy (kill rewards and refunds are tracked independently of gold deltas)
     killRewards: 0,
     rewards: 0,
+    rewardCycle: 0, cyclePaid: 0,
     purchases: 0,
     upgrades: 0,
     salesCount: 0,
@@ -635,6 +636,13 @@ function makeTelemetry(g, config) {
       const died = before.hp <= 0 || (ref && ref.hp <= 0)
       if (died && !before.unpaid) {
         const reward = rules.wave.enemies[before.type]?.reward ?? 0
+        // Outstanding guards can die after the next cycle starts. Charge
+        // their payout to the cycle in which the kill was resolved.
+        if (ref?.cycle > 0) {
+          const cap = g.greatwood.tuning.cycleRewardCap
+          if (state.cyclePaid + reward > cap) continue
+          state.cyclePaid += reward
+        }
         if (reward > 0) {
           rewardsNow += reward
           state.killRewards += reward
@@ -722,6 +730,10 @@ function makeTelemetry(g, config) {
     }
     state.lastTowers = towers
     state.lastParty = party
+    if (state.rewardCycle !== g.greatwood.cycle) {
+      state.rewardCycle = g.greatwood.cycle
+      state.cyclePaid = 0
+    }
     state.lastUnits = units
     state.lastGold = g.gold
     state.lastHp = g.hp
@@ -731,7 +743,7 @@ function makeTelemetry(g, config) {
 
   function detectWaveEnd(g, loopTick) {
     const ended = state.activeWave && (
-      g.phase === 'plan' || g.phase === 'lost' || g.greatwood?.secured
+      g.wave !== state.activeWave.wave || g.phase === 'plan' || g.phase === 'lost' || g.greatwood?.secured
     )
     if (!ended) return
     const active = state.activeWave
@@ -740,8 +752,8 @@ function makeTelemetry(g, config) {
     // The old `cleared` flag is intentionally the survival flag during play.
     const record = {
       wave,
-      band: GREATWOOD_ENTRIES.find(e => greatwoodAnnouncedBands(g).includes(e.id))?.id ?? null,
-      bands: greatwoodAnnouncedBands(g),
+      band: GREATWOOD_ENTRIES.find(e => active.bands.includes(e.id))?.id ?? null,
+      bands: active.bands,
       planningTicks: active.planningTicks,
       ticks: active.playTicks,
       playTicks: active.playTicks,
@@ -774,8 +786,8 @@ function makeTelemetry(g, config) {
     state.loopTick = loopTick
     state.totalLoopTicks = loopTick + 1
     const prePhase = g.phase
-    // detect plan->play transition caused by an act start command
-    if (state.lastPhase === 'plan' && g.phase === 'play') {
+    // Host starts and automatic column transitions share the same tracker.
+    if (!state.activeWave && g.phase === 'play') {
       const wave = g.wave
       const scaling = waveScale(g, currentWave(g))
       const scalingRecord = {
@@ -788,7 +800,7 @@ function makeTelemetry(g, config) {
         respawn: h.respawn ?? 0, orders: (h.orders ?? []).length,
       }))
       state.activeWave = {
-        wave,
+        wave, bands: greatwoodAnnouncedBands(g),
         startLoopTick: loopTick,
         planningTicks: state.planningForNextWave ?? 0,
         playTicks: 0,
@@ -1081,13 +1093,7 @@ function makeTelemetry(g, config) {
       event('loss', state.loss)
     }
 
-    // wave end detection after this step
-    if (state.activeWave) {
-      const ended = g.phase === 'plan' || g.phase === 'lost'
-      if (ended) detectWaveEnd(g, loopTick)
-    } else if (pre?.phase === 'play' && g.phase === 'plan' && !g.greatwood?.secured) {
-      // A wave that ended during this step without an active tracker.
-    }
+    detectWaveEnd(g, loopTick)
     // ring travel tracking (after positions settle)
     trackRingTrips(g, loopTick)
     state.lastPhase = g.phase
@@ -1699,8 +1705,7 @@ export function runGreatwoodMatch(options = {}) {
   }
 
   function updateStartLogs(g, loopTick) {
-    if (greatwoodPhase(g) === 'reveal' &&
-        (g.greatwood?.revealTicks ?? 0) > 0 && !rushedStart) return
+    if (greatwoodPhase(g) === 'reveal' || g.greatwood?.windowTicks > 0) return
     const entry = telemetry.state.activeWave
     const ready = hostReady(g, loopTick)
     if (ready.ready || loopTick >= planBudget + planningStartTick || rushedStart) {

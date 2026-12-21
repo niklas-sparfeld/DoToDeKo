@@ -144,6 +144,7 @@ function assignGreatwoodRoles(run, choices) {
   const builderTypes = choices.filter(type => isBuilderType(type))
   const builder = builderTypes.includes(WORKER) ? WORKER : builderTypes[0]
   const rangerAllowed = choices.includes('ranger')
+  const field = g.greatwood.phase === 'field'
   const heroChoices = choices.filter(type => isHeroChoice(type) && rules.loadouts.heroes[type])
   const roles = new Map()
   const usedHeroes = new Set()
@@ -231,7 +232,7 @@ function assignGreatwoodRoles(run, choices) {
   }
 
   if (builder !== undefined && !hasBuilder()) fill(builder)
-  if (rangerAllowed && !hasRanger()) fill('ranger')
+  if (!field && rangerAllowed && !hasRanger()) fill('ranger')
   if (!hasHero()) {
     const freeHero = heroChoices.find(type => !usedHeroes.has(type)) ?? heroChoices[0]
     if (freeHero !== undefined && !hasHero()) fill(freeHero)
@@ -249,27 +250,37 @@ function assignGreatwoodRoles(run, choices) {
     roles.set(seat, type)
   }
 
-  // A companion whose building share is idle rotates into construction once
-  // every current Builder share is full, preserving queued or downed seats.
-  if (g.phase === 'plan' && g.greatwood?.phase !== 'reveal') {
+  // Budget four placements per wave until the next construction break.
+  // Exchange jobs only if the incoming seat has more free slots, so repeated
+  // role checks during the same window cannot undo the rotation.
+  if (field && g.phase === 'plan' && !g.greatwood.secured && builder !== undefined) {
     const usage = buildingSlotUsage(g)
+    const free = seat => usage?.bySeat.get(seat)?.free ?? 0
     const effective = seat => roles.get(seat) ?? character(run, seat)?.type
-    const builderSeats = [...new Set([...g.party.map(h => h.player)])]
-      .filter(seat => isBuilderType(effective(seat)))
-    const builderFree = builderSeats.reduce((sum, seat) => sum + (usage?.bySeat.get(seat)?.free ?? 0), 0)
-    const fighters = g.party.filter(h => !isBuilderType(effective(h.player)))
-    if (usage && builderFree === 0 && fighters.length > 1) {
-      const candidate = botSeats
-        .map(seat => ({ seat, h: character(run, seat) }))
-        .filter(({ seat, h }) => h && !h.respawn && !h.orders?.length && !isBuilderType(effective(seat)) &&
-          (usage.bySeat.get(seat)?.free ?? 0) > 0 &&
-          !(effective(seat) === 'ranger' &&
-            g.party.filter(p => effective(p.player) === 'ranger').length <= 1))
-        .sort((a, b) => (usage.bySeat.get(b.seat)?.free ?? 0) - (usage.bySeat.get(a.seat)?.free ?? 0) ||
-          a.seat - b.seat)[0]
-      if (candidate && builder !== undefined) {
-        if (isHeroChoice(effective(candidate.seat))) usedHeroes.delete(effective(candidate.seat))
-        roles.set(candidate.seat, builder)
+    const builders = g.party.filter(h => isBuilderType(effective(h.player)))
+    const remaining = builders.reduce((sum, h) => sum + free(h.player), 0)
+    const next = g.greatwood.tuning.windows.find(w => w > g.wave)
+    const needed = next ? 4 * (next - g.wave) : 0
+    if (g.wave + 1 >= g.greatwood.tuning.siegeWave && builders.length > 1 && rangerAllowed && !hasRanger()) {
+      // A spare Builder can join the assault once the roads are established.
+      const seat = botSeats.find(seat => isBuilderType(effective(seat)) && canConvert(seat) &&
+        !usage?.bySeat.get(seat)?.reserved)
+      if (seat) roles.set(seat, 'ranger')
+    } else if (usage?.team.free && remaining < needed) {
+      const idle = botSeats.filter(seat => canConvert(seat) &&
+        character(run, seat)?.type === effective(seat) && !usage.bySeat.get(seat)?.reserved)
+      const outgoing = idle.filter(seat => isBuilderType(effective(seat)))
+        .sort((a, b) => free(a) - free(b))[0]
+      const incoming = idle.filter(seat => !isBuilderType(effective(seat)))
+        .sort((a, b) => free(b) - free(a))[0]
+      if (free(incoming) > free(outgoing) && (outgoing || g.party.length - builders.length > 1)) {
+        const previous = effective(incoming)
+        roles.set(incoming, builder)
+        // Release a unique hero before the outgoing Builder takes that role.
+        if (outgoing) {
+          roles.delete(outgoing)
+          roles.set(outgoing, previous)
+        }
       }
     }
   }

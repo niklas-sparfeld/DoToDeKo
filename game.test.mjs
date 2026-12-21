@@ -113,14 +113,18 @@ test('Journey can start at any selected world and Greatwood runs in both modes',
   assert.equal(act(endless, { kind: 'deploy', type: -1 }), undefined)
   assert.equal(buildingCap(endless, 1), 100)
   assert.equal(act(endless, { kind: 'returnCamp' }), 'No camp in Endless')
+  endless.greatwood.phase = 'field'
+  endless.wave = endless.greatwood.tuning.siegeWave - 1
+  assert.equal(act(endless, { kind: 'start' }), undefined)
+  const nexus = endless.units.find(u => u.structure === 'Nexus')
+  assert.ok(nexus)
   endless.wave = waves(endless).length - 1
-  endless.phase = 'play'
   endless.spawned = waveSize(endless)
-  endless.units = []
   endless.greatwood.schedule = []
-  endless.greatwood.lastBearerArrival = 0
+  endless.greatwood.waveEndsAt = endless.tick
   step(endless)
-  assert.equal(endless.phase, 'plan')
+  assert.equal(endless.phase, 'play')
+  assert.ok(endless.units.includes(nexus))
   assert.equal(endless.greatwood.secured, false)
   assert.equal(endless.wave, waves(endless).length)
   assert.equal(waveScale(endless).cycle, 1)

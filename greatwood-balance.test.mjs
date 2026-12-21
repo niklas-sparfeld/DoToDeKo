@@ -274,7 +274,7 @@ test('Greatwood respawn choices use forward rings when safe and fall back to kee
   assert.equal(greatwoodSeat(contested, 1).spawn, 'keep')
 })
 
-test('live runner records one host start per wave, reconciles the ledger and reports diagnostics separately', () => {
+test('live runner tracks automatic columns after a single host start, reconciles the ledger and reports diagnostics separately', () => {
   const roster = [
     { seat: 1, role: -1, human: true },
     { seat: 2, role: 'ranger', human: false },
@@ -284,7 +284,8 @@ test('live runner records one host start per wave, reconciles the ledger and rep
     seed: 1, mode: 'live', roster, strategy: 'mixed',
     planningTicks: 80, maxTicks: 1800,
   })
-  assert.equal(new Set(result.startLogs.map(log => log.wave)).size, result.startLogs.length)
+  assert.deepEqual(result.startLogs.map(log => log.wave), [0])
+  assert.deepEqual(result.waveStarts.map(log => log.wave), [0, 1])
   assert.ok(result.startLogs.every(log => log.accepted))
   assert.equal(result.economy.reconciliation.delta, 0)
   assert.equal(result.economy.startingGold, rules.wave.greatwood.gold)
@@ -612,8 +613,7 @@ test('matched-board fresh and Camp fixtures spawn the same HP under locked wave 
     seed: camp.boardSeed, mode: 'live', fixture: 'fresh', roster, strategy: 'mixed', difficulty: 'easy',
     planningTicks: 300, maxTicks: 60000,
   })
-  // Per-player building shares cap the single builder at 7 of 20 slots, so
-  // this mixed 3-seat party no longer clears every wave. Friendly fire can
+  // The initial Builder owns 34 of 100 slots. Friendly fire can
   // shift when each fixture falls, but both still share the same locked wave
   // scaling and spawn health for every wave both reached.
   const commonWave = Math.min(camp.failure?.wave ?? Infinity, fresh.failure?.wave ?? Infinity)
@@ -634,4 +634,53 @@ test('matched-board fresh and Camp fixtures spawn the same HP under locked wave 
   }
   assert.deepEqual(Object.keys(sig(fresh)).sort(), Object.keys(sig(camp)).sort())
   assert.ok(camp.entry.resources.kit.heroes['0'].level > (fresh.entry.resources.kit.heroes['0']?.level ?? 1))
+})
+
+test('Greatwood rotates a nearly full companion Builder out during the construction window', () => {
+  const { g, run } = greatwoodRun(0, 2)
+  g.greatwood.phase = 'field'
+  g.wave = 8
+  g.greatwood.windowTicks = 200
+  const builder = g.party.find(h => h.type === -1)
+  const ranger = g.party.find(h => h.type === 'ranger')
+  g.towers = Array.from({ length: 26 }, (_, n) => ({
+    i: n + 1, type: 0, level: 0, owner: builder.player,
+  }))
+  for (let i = 0; i < 3; i++) assignRoles(run)
+  assert.equal(g.party.find(h => h.player === 1).type, 0)
+  assert.equal(builder.type, 'ranger')
+  assert.equal(ranger.type, -1)
+})
+
+test('Greatwood hero follows the public siege marker out of sight and breaks the shield', () => {
+  const g = freshGreatwood(7)
+  assert.equal(act(g, { kind: 'deploy', type: 0 }), undefined)
+  g.greatwood.phase = 'field'
+  g.wave = g.greatwood.tuning.siegeWave - 1
+  assert.equal(act(g, { kind: 'start' }), undefined)
+  // Isolate the sortie from lane defenses. All movement and damage use
+  // ordinary commands, including the return trip after a death.
+  g.greatwood.schedule = []
+  const bot = createBot({ hero: 0 }, { seat: 1, role: 0 })
+  for (let t = 0; t < 4500 && !g.greatwood.secured; t++) {
+    if (t % 5 === 0) bot.act(g)
+    step(g)
+  }
+  assert.ok(g.greatwood.siege.towersDown >= 2)
+  assert.ok(g.greatwood.secured)
+})
+
+test('Greatwood keeps a spare companion on the assault through the final window', () => {
+  const { g, run } = greatwoodRun(-1, 2)
+  const ranger = g.party.find(h => h.type === 'ranger')
+  assert.equal(act(g, { kind: 'deploy', type: -1 }, ranger.player), undefined)
+  g.greatwood.phase = 'field'
+  g.wave = 20
+  g.greatwood.windowTicks = 200
+  g.towers = Array.from({ length: 34 }, (_, n) => ({
+    i: n + 1, type: 0, level: 0, owner: 1,
+  }))
+  for (let i = 0; i < 3; i++) assignRoles(run)
+  assert.equal(ranger.type, 'ranger')
+  assert.equal(g.party.filter(h => h.type === -1).length, 1)
 })

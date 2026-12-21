@@ -426,8 +426,9 @@ test('Greatwood waves use designated entries and resolution waits for keep threa
   g.wave = 0
   step(g)
   assert.equal(g.units.some(u => u.task === 'bearer'), false)
-  assert.equal(g.wave, 1, 'next wave begins planning')
-  assert.equal(g.phase, 'plan')
+  assert.equal(g.wave, 1)
+  assert.equal(g.phase, 'play')
+  assert.ok(g.greatwood.schedule.length)
   assert.equal(g.greatwood.secured, false)
   // Surviving wave 26 alone no longer secures the field; the Nexus decides it.
   g.greatwood.phase = 'field'
@@ -442,7 +443,8 @@ test('Greatwood waves use designated entries and resolution waits for keep threa
   step(g)
   assert.equal(g.greatwood.secured, false)
   assert.equal(g.wave, waves(g).length)
-  assert.equal(g.phase, 'plan')
+  assert.equal(g.phase, 'play')
+  assert.equal(g.greatwood.cycle, 1)
 })
 
 test('Greatwood death timers lock in seat history, scale with time and forward respawns respect safety', () => {
@@ -809,4 +811,122 @@ test('retired Greatwood v1 saves restart the new version at its opening', () => 
   assert.equal(restored.phase, 'plan')
   assert.equal(restored.wave, 0)
   assert.equal(restored.hp, rules.wave.hearts)
+})
+
+test('Greatwood maps the inner glades, resumes the muster and keeps columns moving', () => {
+  const opening = freshGreatwood(7)
+  assert.equal(act(opening, { kind: 'deploy', type: -1 }), undefined)
+  assert.equal(act(opening, { kind: 'start' }), undefined)
+  opening.wave = 1
+  opening.greatwood.holdBanked = true
+  opening.greatwood.schedule = []
+  opening.spawned = waveSize(opening)
+  step(opening)
+  assert.equal(opening.greatwood.phase, 'reveal')
+  for (let n = 0; n < 20; n++) step(opening)
+  const g = {}
+  assert.ok(restoreState(g, JSON.parse(JSON.stringify(snapshotState(opening)))))
+  assert.equal(g.greatwood.revealTicks, 100)
+  g.paused = true
+  step(g)
+  assert.equal(g.greatwood.revealTicks, 100)
+  g.paused = false
+  for (let n = 0; n < 100; n++) step(g)
+  assert.equal(g.phase, 'play')
+  assert.equal(g.wave, 2)
+  const map = mapAt(g, 0)
+  for (const glade of map.glades.filter(site => site.kind === 'inner')) {
+    const tile = glade.cy * g.width + glade.cx
+    assert.ok(isExplored(g, 1, tile))
+    assert.ok(!isVisible(g, tile))
+  }
+  for (const site of map.supplies) assert.ok(!isExplored(g, 1, site.b * g.width + site.a))
+  assert.ok(!isVisible(g, 31 * g.width + 2))
+  step(g)
+  const creep = g.units[0]
+  assert.ok(creep)
+  for (let wave = 3; wave <= 21; wave++) {
+    g.greatwood.schedule = []
+    g.spawned = waveSize(g)
+    g.greatwood.waveEndsAt = g.tick
+    step(g)
+    assert.equal(g.wave, wave)
+    assert.ok(g.units.includes(creep))
+    if ([8, 14, 20].includes(wave)) {
+      assert.equal(g.phase, 'plan')
+      const tick = g.tick
+      for (let n = 0; n < 199; n++) step(g)
+      assert.equal(g.countdown, 1)
+      assert.equal(g.tick, tick)
+      step(g)
+    }
+    assert.equal(g.phase, 'play')
+    assert.equal(g.greatwood.siege.started, wave >= 20)
+    assert.ok(g.greatwood.schedule.length)
+  }
+  assert.equal(g.units.filter(u => u.siege).length, 4)
+})
+
+test('Greatwood rifle shots cannot bypass the two-tower shield and can finish a saved siege', () => {
+  const g = freshGreatwood(7)
+  assert.equal(act(g, { kind: 'deploy', type: 'ranger' }), undefined)
+  g.greatwood.phase = 'field'
+  g.wave = 20
+  assert.equal(act(g, { kind: 'start' }), undefined)
+  const h = g.party[0]
+  const nexus = g.units.find(u => u.structure === 'Nexus')
+  const towers = g.units.filter(u => u.structure === 'Tower')
+  const i = nexus.i + 2
+  Object.assign(h, { i, to: i, a: nexus.a + 2, b: nexus.b, z: 0 })
+  const shoot = game => {
+    assert.equal(act(game, { kind: 'campInput', input: {
+      forward: 0, right: 0, yaw: -Math.PI / 2, pitch: 0, fire: true,
+    } }), undefined)
+    step(game)
+    assert.ok(game.greatwood.rifle.shots.at(-1)?.hit)
+  }
+  shoot(g)
+  assert.equal(nexus.hp, nexus.max)
+  towers[0].hp = 0
+  step(g)
+  assert.equal(nexus.warded, true)
+  towers[1].hp = 0
+  step(g)
+  assert.equal(nexus.warded, false)
+  const saved = {}
+  assert.ok(restoreState(saved, JSON.parse(JSON.stringify(snapshotState(g)))))
+  const target = saved.units.find(u => u.structure === 'Nexus')
+  target.hp = 1
+  saved.party[0].cooldown = 0
+  shoot(saved)
+  assert.equal(saved.greatwood.secured, true)
+})
+
+test('Greatwood intercept requires kills and offers a replacement after a missed banner', () => {
+  const g = freshGreatwood(7)
+  assert.equal(act(g, { kind: 'start' }), undefined)
+  const gw = g.greatwood
+  const ring = gw.rings[0]
+  const i = ring.b * g.width + ring.a
+  ring.progress = -59
+  g.wave = 1
+  gw.schedule = []
+  g.spawned = waveSize(g)
+  gw.openingBearersDefeated = gw.openingBearersTotal - 1
+  g.units = [{ id: 100, type: 'guard', task: 'bearer', designated: true, ring: ring.id,
+    i, to: i, p: 0, a: ring.a, b: ring.b, hp: 100, max: 100, attack: 1 }]
+  step(g)
+  assert.equal(ring.progress, -60)
+  assert.equal(gw.openingBearersDefeated, gw.openingBearersTotal - 1)
+  assert.ok(gw.openingReinforcing)
+  g.tick = gw.reinforcementAt
+  step(g)
+  const replacement = g.units.find(u => u.reinforcementBearer)
+  assert.notEqual(replacement.ring, ring.id)
+  replacement.hp = 0
+  const gold = g.gold
+  step(g)
+  assert.equal(gw.openingBearersDefeated, gw.openingBearersTotal)
+  assert.equal(g.gold, gold)
+  assert.equal(gw.holdTicks, 1)
 })

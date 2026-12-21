@@ -12,7 +12,7 @@ import { station, halt, clearOrders, clearBuffs, clearStatus } from './units.js'
 import { slowFactor } from './combat.js'
 import { isBuilderType } from './builders.js'
 import {
-  blankGreatwoodMask, greatwoodOpeningMask, greatwoodRevealMask, greatwoodSlotTotal,
+  blankGreatwoodMask, greatwoodOpeningMask, setGreatwoodMaskBits, greatwoodSlotTotal,
   GREATWOOD_MIDPOINT, GREATWOOD_SUPPLIES, GREATWOOD_SIEGE, GREATWOOD_VERSION,
 } from './greatwood-map.js'
 
@@ -142,9 +142,7 @@ export function captureGreatwood(g) {
   g.units = (g.units ?? []).filter(u => {
     if (u.task !== 'bearer') return true
     const ring = greatwoodRingAt(g, u.ring ?? u.goal)
-    const leave = !ring || ring.progress === -capture
-    if (leave && ring) greatwoodBearerDefeated(g, u, { left: true })
-    return !leave
+    return ring && ring.progress !== -capture
   })
   return rings.length > 0 && rings.every(ring => ring.progress === -capture)
 }
@@ -468,13 +466,9 @@ function scheduleOpeningReinforcement(g) {
   const width = g.width
   const mid = GREATWOOD_MIDPOINT.b * width + GREATWOOD_MIDPOINT.a
   const rings = gw.rings ?? []
-  const red = rings.filter(r => r.progress === -capture)
-  let ring = null
-  if (greatwoodInterceptActive(g) && red.length >= 2)
-    ring = rings.find(r => r.progress > -capture) ?? rings[0]
-  else
-    ring = rings.find(r => r.progress < capture) ??
-      rings.slice().sort((a, b) => a.progress - b.progress)[0] ?? rings[0]
+  // A bearer targeting an already red flag would immediately despawn.
+  const ring = rings.filter(r => r.progress > -capture)
+    .sort((a, b) => a.progress - b.progress)[0]
   const list = []
   let order = 100000 + g.tick
   for (const type of ['raider', 'runner']) {
@@ -500,8 +494,7 @@ export function tickGreatwoodTail(g) {
   if (!gw || greatwoodPhase(g) !== 'field' || g.phase !== 'play') return
   if (gw.tailPreview || g.tick < (gw.tailAt ?? Infinity)) return
   gw.tailPreview = true
-  const list = waves(g)
-  const next = list.length ? list[(g.wave + 1) % list.length] : null
+  const next = currentWave({ ...g, wave: g.wave + 1 })
   const bands = [...new Set((next?.groups ?? []).map(group => group.band))]
   const names = { north: 'North', centre: 'Centre', south: 'South' }
   const text = bands.length
@@ -544,14 +537,15 @@ export function tickGreatwoodOpening(g) {
     scheduleOpeningReinforcement(g)
 }
 
-export function greatwoodBearerDefeated(g, u, { left = false } = {}) {
+export function greatwoodBearerDefeated(g, u) {
   const gw = g?.greatwood
   if (!gw || greatwoodPhase(g) !== 'opening' || !u) return
-  if (u.designated && !u.designatedCounted) {
+  // Only kills count. A reinforcement can replace a missed designated bearer.
+  if ((u.designated || u.reinforcementBearer) && !u.designatedCounted) {
     u.designatedCounted = true
     gw.openingBearersDefeated = Math.min(gw.openingBearersTotal ?? 0, (gw.openingBearersDefeated ?? 0) + 1)
   }
-  if (!left && u.reinforcementBearer && greatwoodInterceptActive(g)) {
+  if (u.reinforcementBearer && greatwoodInterceptActive(g)) {
     const red = (gw.rings ?? []).filter(r => r.progress === -capture)
     if (red.length >= 2) {
       const ring = red[0]
@@ -566,6 +560,17 @@ export function greatwoodBearerDefeated(g, u, { left = false } = {}) {
 export function beginGreatwoodReveal(g) {
   const gw = g?.greatwood
   if (!gw) return
+  // Map the roads and inner construction sites without granting live sight
+  // of enemies on those roads or exposing the cross-trail supply sites.
+  const map = mapAt(g, 0)
+  const tiles = Object.values(map.pathTiles).flat()
+  for (const { kind, cx, cy, rx, ry } of map.glades) {
+    if (kind !== 'inner') continue
+    for (let b = cy - ry; b <= cy + ry; b++)
+      for (let a = cx - rx; a <= cx + rx; a++)
+        if (((a - cx) / rx) ** 2 + ((b - cy) / ry) ** 2 <= 1) tiles.push(b * g.width + a)
+  }
+  gw.explored = setGreatwoodMaskBits(gw.explored, tiles)
   gw.phase = 'reveal'
   gw.revealTicks = gw.tuning?.revealTicks ?? rules.wave.greatwood?.revealTicks ?? 120
   gw.revealDone = false
@@ -580,7 +585,7 @@ export function beginGreatwoodReveal(g) {
   g.shots = []
   g.epoch = (g.epoch ?? 0) + 1
   for (const h of g.party ?? []) {
-    clearOrders(h)
+    if (!isBuilderType(h.type)) clearOrders(h)
     h.ready = g.tick
     if (Array.isArray(h.cool)) h.cool.fill(0)
     if (Array.isArray(h.itemCool)) h.itemCool.fill(0)
