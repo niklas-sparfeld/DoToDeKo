@@ -5,6 +5,7 @@ import { availableCharacters, isHeroChoice } from './public/expedition.js'
 import { depart } from './public/state.js'
 import { WORKER, isBuilderType } from './public/builders.js'
 import { isGreatwood } from './public/greatwood-map.js'
+import { isRookArena } from './public/rook.js'
 
 const character = (run, seat) => run.game.party.find(h => h.player === seat)
 const connected = (run, seat) => [...run.sessions].some(s => s.seat === seat)
@@ -252,6 +253,52 @@ function assignGreatwoodRoles(run, choices) {
   applyRolePlan(run, roles, g)
 }
 
+// Rook's arena wants one job of each kind whenever seats allow: a Builder for
+// the road, a Rifleman for the flags and a Warden for the boss.
+function assignRookRoles(run, choices) {
+  const g = run.game
+  const humans = g.party.filter(h => !run.bots.has(h.player))
+  const botSeats = [...run.bots.keys()].sort((a, b) => a - b)
+  const builderTypes = choices.filter(type => isBuilderType(type))
+  const builder = builderTypes.includes(WORKER) ? WORKER : builderTypes[0]
+  const rangerAllowed = choices.includes('ranger')
+  const heroChoices = choices.filter(type => isHeroChoice(type) && rules.loadouts.heroes[type])
+  const roles = new Map()
+  const usedHeroes = new Set()
+  for (const h of humans) if (isHeroChoice(h.type)) usedHeroes.add(h.type)
+  for (const seat of botSeats) {
+    const h = character(run, seat)
+    if (h?.orders?.length) {
+      roles.set(seat, h.type)
+      if (isHeroChoice(h.type)) usedHeroes.add(h.type)
+    }
+  }
+  const vacant = () => botSeats.filter(seat => !roles.has(seat))
+  const hasJob = pred => humans.some(h => pred(h.type)) || [...roles.values()].some(pred)
+  const reserve = type => {
+    const seat = vacant()[0]
+    if (seat === undefined) return false
+    roles.set(seat, type)
+    if (isHeroChoice(type)) usedHeroes.add(type)
+    return true
+  }
+  if (builder !== undefined && !hasJob(type => isBuilderType(type))) reserve(builder)
+  if (!hasJob(type => isHeroChoice(type)) && heroChoices.length) {
+    const hero = heroChoices.find(type => !usedHeroes.has(type)) ?? heroChoices[0]
+    if (hero !== undefined) reserve(hero)
+  }
+  if (rangerAllowed && !hasJob(type => type === 'ranger')) reserve('ranger')
+  for (const seat of botSeats) {
+    if (roles.has(seat)) continue
+    const type = heroChoices.find(type => !usedHeroes.has(type)) ??
+      (rangerAllowed ? 'ranger' : builder) ?? builder
+    if (type === undefined) continue
+    roles.set(seat, type)
+    if (isHeroChoice(type)) usedHeroes.add(type)
+  }
+  applyRolePlan(run, roles, g)
+}
+
 // Keep existing assignments wherever possible. Fill a missing builder first,
 // then give spare builders unique Wardens where the current world allows them.
 export function assignRoles(run) {
@@ -260,6 +307,7 @@ export function assignRoles(run) {
   const humans = g.party.filter(h => !run.bots.has(h.player))
   if (!humans.length && !isGreatwood(g)) return
   const choices = availableCharacters(g)
+  if (isRookArena(g) && !isGreatwood(g)) return assignRookRoles(run, choices)
   if (isGreatwood(g)) return assignGreatwoodRoles(run, choices)
   const builderAllowed = choices.includes(WORKER)
   const free = new Set(choices.filter(type => isHeroChoice(type) && rules.loadouts.heroes[type]))

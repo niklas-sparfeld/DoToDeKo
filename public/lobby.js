@@ -21,7 +21,7 @@ const worldLabels = {
   halyards: 'The Halyards',
   'ferry-bell': 'The Ferry Bell',
   'lamp-house': 'The Lamp House',
-  'blind-end': 'The Blind End',
+  'blind-end': 'Rook',
   greatwood: 'The Greatwood',
 }
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']

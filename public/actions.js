@@ -32,8 +32,9 @@ import { reap } from './rewards.js'
 import { addPing } from './ping.js'
 import {
   onward, resolveMode, checkpoints, install, saveCheckpoint, restoreCheckpoint, fresh, buildingCap, buildTime,
-  builtBuilds, beginWave, enterGreatwood, leaveGreatwood,
+  builtBuilds, beginWave, enterGreatwood, leaveGreatwood, completeRookArena,
 } from './state.js'
+import { isRookArena, rookDefeated } from './rook.js'
 import {
   greatwoodExplored, greatwoodSpawnOptions, setGreatwoodSpawn, greatwoodDeath, updateGreatwoodVision,
 } from './greatwood.js'
@@ -1405,7 +1406,7 @@ function applyHits(g, h, spell, hits, center) {
     if (u.task === 'pin' || u.locked || u.warded || !(u.hp > 0)) continue
     if (spell.attack || spell.magic) characterDamage(g, h, u, spell, bonus)
     if (!(u.hp > 0)) continue
-    if (!u.structure) {
+    if (!u.structure && !u.arenaBoss) {
       if (spell.stun > 0) u.stun = Math.max(u.stun ?? 0, Math.round(spell.stun))
       if (spell.slow > 0 && spell.slowTicks > 0) {
         u.slow = Math.max((u.slowTicks ?? 0) > 0 ? u.slow ?? 0 : 0, spell.slow)
@@ -1523,6 +1524,7 @@ export function castSkill(g, h, slot, target, selfCast = false) {
   applySelf(g, h, spell, center)
   h.cool[slot] = spell.delay
   reap(g)
+  if (g.phase === 'play' && isRookArena(g) && rookDefeated(g)) completeRookArena(g)
 }
 
 export function placeTower(g, h, i, type, next, { robot = false } = {}) {

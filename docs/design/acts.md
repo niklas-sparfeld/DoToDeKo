@@ -17,14 +17,14 @@ Use Chapters as an editorial grouping above Acts. Introduce a new one when both 
 
 Grandmother used to count the lights. Why did they all go out together, and who survived the night?
 
-**Act I runs from the first Watchtower in the Ravine through the defeat of the Snuffer at The Blind End.** The first visit to Timberwatch is the midpoint. The party is still following the same alarm.
+**Act I runs from the first Watchtower in the Ravine through the defeat of Rook at The Blind End.** The first visit to Timberwatch is the midpoint. The party is still following the same alarm.
 
 | Movement within Act I | What changes for the party |
 | --- | --- |
 | Ravine → Mosswood Pass → Old Foundry | Builders reconstruct the Wardens' craft from drawings, a lens and iron fittings. |
 | Sunken Road → Timberwatch | The names on the forge become companions. The party finds Bram's father at the bell rope. |
 | Rime Cut → Halyards → Ferry Bell → Lamp House | The party follows the machinery behind the alarm, combining familiar defenses with field objectives. |
-| The Blind End | The first boss falls. Freeing the bar explains how the watchfires went dark and opens both refuge roads. Who taught the raiders to do it remains unknown. |
+| The Blind End | Rook falls in the open arena. Breaking him opens both refuge roads and leaves the question of who set him over the last road. |
 
 The return to Timberwatch on day 37 is the transition to the hub. It costs no additional victory. The party can look back at the defenses it restored. See the [Act I implementation brief](act-i-economy.md) for what happens to those towers.
 

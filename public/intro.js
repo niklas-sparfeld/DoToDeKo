@@ -136,7 +136,7 @@ export const endingScenes = [
     drift: { scale0: 1.14, scale1: 1.04, x0: 0.8, y0: 0.6, x1: -0.5, y1: -0.5 },
     titleAt: 25.751,
     lines: [
-      { start: 1.6, duration: 5.341, file: 'voice-7-1.mp3', text: 'When we broke the Snuffer’s hitch, the bar rose. Back here at Timberwatch, both gates swung open.' },
+      { start: 1.6, duration: 5.341, file: 'voice-7-1.mp3', text: 'When Rook fell, the road to the wall opened. Back here at Timberwatch, both gates swung open.' },
       { start: 7.591, duration: 4.85, file: 'voice-7-2.mp3', text: 'Two roads, one courtyard. Anyone coming home by either road will come through here.' },
       { start: 13.091, duration: 4.807, file: 'voice-7-3.mp3', text: 'So this is Camp. We’ve hung a bell rope by each gate, low enough for a child to reach.' },
       { start: 18.548, duration: 3.954, file: 'voice-7-4.mp3', text: 'Tomorrow we’ll take a lantern and go looking for the people who never made it in.' },

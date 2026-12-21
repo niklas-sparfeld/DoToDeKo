@@ -31,6 +31,32 @@ function reload(g) {
 function stand(g, a, b, player = 1) {
   Object.assign(g.party.find(p => p.player === player), station(cell(a,b,g.width),g.width))
 }
+// Legacy pre-replacement Blind End saves keep the Snuffer pin encounter.
+function legacyBlind(seed = 7) {
+  const g = reach(10, seed)
+  delete g.rook
+  g.units = []
+  g.towers = g.towers.filter(t => !t.fixed)
+  g.light = {
+    sites: [23, 15, 7].map((a, i) => ({ name: 'ABC'[i], a, b: 5, progress: 0, powered: false }))
+      .concat({ name: 'Winch', a: 19, b: 8 }),
+    location: 'blind', deaths: [], pinStart: waves(g).length - 3, pins: [3, 3, 3],
+  }
+  // Restore the old Blind End road geometry with the legacy encounter.
+  const points = [[0,10],[6,10],[6,14],[19,14],[19,10],[30,10]]
+  const lane = []
+  let [a, b] = points[0]
+  for (const [x0, y0] of points) {
+    while (a !== x0 || b !== y0) {
+      lane.push(b * W + a)
+      a += Math.sign(x0 - a)
+      b += Math.sign(y0 - b)
+    }
+  }
+  lane.push(b * W + a)
+  g.savedLanes = { ...g.savedLanes, 10: lane }
+  return g
+}
 
 test('the route is versioned, preserves old cycles and keeps every site connected', () => {
   const old = reach(5)
@@ -334,7 +360,7 @@ function bell(g) {
   tick(g,2)
 }
 test('an unversioned three-round save resumes a live pin and advances after the attack', () => {
-  let g = reach(10)
+  let g = legacyBlind()
   command(g, 'deploy', { type: 0 })
   g.wave = 5
   bell(g)
@@ -350,7 +376,7 @@ test('an unversioned three-round save resumes a live pin and advances after the 
 })
 
 test('unversioned introductory waves reload without skipping to the pins', () => {
-  let g = reach(10)
+  let g = legacyBlind()
   for (let i = 0; i < 5; i++) {
     command(g, 'start')
     tick(g, 2)
@@ -367,7 +393,7 @@ test('unversioned introductory waves reload without skipping to the pins', () =>
 })
 
 test('a contested bell misses, dents persist and the return survives rejoining', () => {
-  let g = reach(10)
+  let g = legacyBlind()
   const firstPin = waves(g).length - 3
   g.wave = firstPin
   command(g,'deploy',{type:0})
@@ -425,7 +451,7 @@ test('the boss entry restores three hearts and the fresh local purse', () => {
 
 test('each hero can clear all three pins with a rear defence and concede the winch', () => {
   for (const type of [0,1,2]) {
-    const g = reach(10)
+    const g = legacyBlind()
     g.difficulty = 'easy'
     g.wave = waves(g).length - 3
     command(g,'deploy',{type:-1})
@@ -486,9 +512,8 @@ test('only Riflemen capture flags and a matching red presence suspends the flag'
 })
 
 test('rings and hearths only capture while a wave is active', () => {
-  for (const [depth, type] of [[7, 'ranger'], [8, 'ranger'], [10, 0]]) {
+  for (const [depth, type] of [[7, 'ranger'], [8, 'ranger'], [10, 'ranger']]) {
     const g = reach(depth)
-    if (depth === 10) g.wave = waves(g).length - 3
     command(g, 'deploy', { type })
     const site = g.light.sites[0]
     stand(g, site.a, site.b)
@@ -505,7 +530,7 @@ test('rings and hearths only capture while a wave is active', () => {
 })
 
 test('repeat runners have no bounty and the landing decision can be declined', () => {
-  const g = reach(10)
+  const g = legacyBlind()
   command(g,'deploy',{type:1})
   g.light.repeat = true
   stand(g,23,5)

@@ -10,6 +10,7 @@ import { weaponEffects } from './effects.js'
 import { rimeFrame, rimeGear, woodlandSpring, rimeSteps, lampRoad, landing, ferryGun, winchModel, blindRails } from './light-models.js'
 import { gallery, lampTower, shutter, crank, trestle, snuffer, sleepers, winchWheel, cliffGate } from './watchfire-models.js'
 import { hearths, flagBattle, shutterGoal, waveStep, lampShutter, pinPhase } from './light.js'
+import { isRookArena } from './rook.js'
 import { ruinGeometry, ruinMaterial } from './ruins.js'
 import { ruinFootprint } from './expedition.js'
 import { clearing, yardCamp, rangerView } from './camp-scene.js'
@@ -148,7 +149,15 @@ export function battlefield(canvas, { detailBudget } = {}) {
   scene.add(sun, sun.target, ambient)
   const models = new Map(),
     paints = new Map(),
-    overlayPaints = new Map()
+    overlayPaints = new Map(),
+    rookMarks = new Map()
+  function rookMat(color, opacity, depthTest = false) {
+    const key = color + '/' + opacity.toFixed(2) + '/' + (depthTest ? 1 : 0)
+    if (!rookMarks.has(key)) rookMarks.set(key, new T.MeshBasicMaterial({
+      color, transparent: true, opacity, depthWrite: false, depthTest, fog: false, side: T.DoubleSide,
+    }))
+    return rookMarks.get(key)
+  }
   function model(key, build) {
     if (!models.has(key)) {
       const batch = new Batch()
@@ -421,6 +430,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
       models.clear()
       paints.clear()
       overlayPaints.clear()
+      rookMarks.clear()
       barricadeLift.clear()
       lastFrame = 0
       for (const group of terrainCache.values()) disposeGroup(group)
@@ -702,13 +712,15 @@ export function battlefield(canvas, { detailBudget } = {}) {
     const scale = modelScale(stats)
     const style = ally
       ? isBuilderType(u.type) ? 'plain' : ['swift', 'mage', 'guard'][u.type % 3]
-      : stats.heroFinish
-        ? 'crown'
-        : stats.armor
-          ? 'guard'
-          : stats.resist
-            ? 'swift'
-            : 'plain'
+      : u.arenaBoss
+        ? 'rook'
+        : stats.heroFinish
+          ? 'crown'
+          : stats.armor
+            ? 'guard'
+            : stats.resist
+              ? 'swift'
+              : 'plain'
     const skinId = ally ? skinForSeat(g, u.player) : 'classic'
     const id = style + color + ally + skinId
     const width = g.width
@@ -861,6 +873,88 @@ export function battlefield(canvas, { detailBudget } = {}) {
       flag.rotation.y = 0.16 * Math.sin(time * 3.2 + p.player * 0.9)
     }
   }
+  function rookArena(g, time) {
+    const l = g.light
+    if (!l || !isRookArena(g)) return
+    const floor = 0.045
+    const ringAt = (a, b, radius, color, opacity) => {
+      const mesh = put(ring, rookMat(color, opacity), a, floor, b, radius, radius, 1)
+      mesh.rotation.x = -Math.PI / 2
+      mesh.renderOrder = 48
+      return mesh
+    }
+    const discAt = (a, b, radius, color, opacity) => {
+      if (radius <= 0.02) return null
+      const mesh = put(disc, rookMat(color, opacity), a, floor - 0.004, b, radius, radius, 1)
+      mesh.rotation.x = -Math.PI / 2
+      mesh.renderOrder = 47
+      return mesh
+    }
+    const stamp = (from, da, db, length, width, color, opacity) => {
+      const midA = from.a + da * length / 2, midB = from.b + db * length / 2
+      const mesh = put(pixel, rookMat(color, opacity), midA, floor + 0.012, midB,
+        Math.max(0.2, width * 2.2), 0.014, length)
+      mesh.rotation.y = Math.atan2(da, db)
+      mesh.renderOrder = 47
+      // broad arrowhead at the far end
+      const headA = from.a + da * (length - 0.28), headB = from.b + db * (length - 0.28)
+      const head = put(pixel, rookMat(color, opacity), headA, floor + 0.014, headB,
+        Math.max(0.8, width * 4.2), 0.015, 0.86)
+      head.rotation.y = Math.atan2(da, db)
+      head.renderOrder = 47
+    }
+    const pulse = (point, radius, arrival, startedAt, span, color, depthScale = 1) => {
+      const progress = Math.max(0, Math.min(1, (g.tick - startedAt) / Math.max(1, span)))
+      ringAt(point.a, point.b, radius, color, 0.92)
+      if (depthScale !== 1) ringAt(point.a, point.b, radius * depthScale, '#ff9d4a', 0.85)
+      discAt(point.a, point.b, radius * (0.12 + 0.88 * progress), color, 0.24 + progress * 0.22)
+    }
+    // Flag rifle posts beside each banner.
+    for (const [i, s] of (l.sites ?? []).entries()) {
+      const owner = s.progress >= 60 ? 0 : s.progress <= -60 ? 1 : null
+      const color = owner === 0 ? '#63f7d7' : owner === 1 ? '#ff5d52' : '#8c7b5a'
+      const base = elevationAt(g, cell(s.a, s.b, g.width)) || 0
+      put(model('rookPost/' + color, b => {
+        b(0, 0, 0, 6, 24, 6, '#303641')
+        b(0, 2, 0, 8, 3, 8, color)
+        b(0, 21, 0, 9, 3, 9, '#4c5667')
+        b(0, 24, 0, 5, 7, 5, color)
+        b(4, 13, 0, 17, 2, 2, '#573b27')
+        b(12, 14, 0, 3, 6, 3, '#aab5c4')
+      }), lit, s.a + 0.64, base, s.b + 0.5)
+    }
+    if (g.phase !== 'play' || !g.rook) return
+    const act = g.rook.act
+    if (act) {
+      if (act.kind === 'cleave' || act.kind === 'fan') {
+        const span = Math.max(1, act.releaseAt - act.startedAt)
+        const progress = Math.max(0, Math.min(1, (g.tick - act.startedAt) / span))
+        const color = act.released ? '#fff2cf' : progress > 0.75 ? '#ffcb77' : '#ff7c63'
+        for (const line of act.lines ?? [])
+          stamp(line.from, line.da, line.db, line.range, line.width, color, 0.42 + 0.3 * progress)
+      } else if (act.kind === 'slam') {
+        pulse(act.point, act.radius, act.pulses[0], act.startedAt, act.pulses[0] - act.startedAt, '#ff5548')
+      } else if (act.kind === 'doubleSlam') {
+        const start = act.pulses[0] - (act.lockTicks ?? 26)
+        pulse(act.point, act.radius, act.pulses[0], start, act.pulses[0] - start, '#ff5548')
+        pulse(act.point, act.radius * 0.78, act.pulses[1], start, act.pulses[1] - start, '#ff9d4a')
+      } else if (act.kind === 'charge') {
+        const pathColor = g.tick < act.releaseAt ? '#ffbf66' : '#fff0c4'
+        stamp(act.from, act.da, act.db, act.distance, act.pathWidth / 2 + 0.1, pathColor, 0.5)
+        if (act.landingSlam) {
+          pulse({ a: act.to.a, b: act.to.b }, act.landingSlam.radius,
+            act.landingSlam.at, act.startedAt, act.landingSlam.at - act.startedAt, '#ff5548')
+        }
+      }
+    }
+    for (const bolt of g.rook.bolts ?? []) {
+      const a = bolt.a + bolt.da * bolt.travelled, b = bolt.b + bolt.db * bolt.travelled
+      ringAt(a, b, 0.34, '#ffefc2', 0.95)
+      discAt(a, b, 0.26, '#ff6b5a', 0.85)
+      spark(a, 0.3, b, 0.36, '#ffd9a1')
+    }
+  }
+
   function lightWorks(g, time) {
     const l = g.light
     if (!l) return
@@ -1030,6 +1124,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
   const drawEffects = weaponEffects({ beam, spark, put, glow })
   function drawWorld(g, time, view, pov) {
     lightWorks(g, time)
+    rookArena(g, time)
     drawGroundItems(g, time)
     if (flagBattle(g)) drawRifles([...g.party, ...g.units], g.light, pov, g)
     const enemies = isGreatwood(g) ? g.units.filter(u => isVisible(g, u.i)) : g.units

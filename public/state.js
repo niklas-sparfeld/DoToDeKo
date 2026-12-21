@@ -5,6 +5,7 @@ import { newCamp, releaseRanger, retreatRanger } from './camp.js'
 import { ticketStart, bleedTicks } from './camp-map.js'
 import { normalizeRangerSkills, clearPlayerRangerSkills, resetRangerKit } from './rifle-skills.js'
 import { setupLight, startLight, syncYardRoute } from './light.js'
+import { isRookArena, normalizeRookState, rookDefeated, routRookArena } from './rook.js'
 import { setupLane, syncLaneScaling } from './lane.js'
 import { W, H, x, y, randomSeed, areaAt, sectorStart, sectorEnd, localTile, sectorOf, lanePath, fieldCell } from './world.js'
 import { refreshRaiderRoute, walkRoute, closestGround } from './pathing.js'
@@ -370,10 +371,18 @@ function storedGame(state) {
     if (!isRecord(l) || !Array.isArray(l.sites) ||
         !l.sites.every(s => isRecord(s) && Number.isInteger(s.a) && Number.isInteger(s.b))) return false
     if (l.deaths !== undefined && (!Array.isArray(l.deaths) || !l.deaths.every(isRecord))) return false
-    if (stage === 10 && (!Array.isArray(l.pins) || l.pins.length !== 3 ||
-        !l.pins.every(n => Number.isInteger(n) && n >= 0 && n <= 3))) return false
+    if (stage === 10) {
+      if (l.location === 'blind') {
+        if (!Array.isArray(l.pins) || l.pins.length !== 3 ||
+            !l.pins.every(n => Number.isInteger(n) && n >= 0 && n <= 3)) return false
+      } else if (l.location === 'rook') {
+        if (!isRecord(state.rook) || !Number.isInteger(state.rook.bossId) || state.rook.bossId <= 0) return false
+        if (!Number.isInteger(state.rook.phase) || state.rook.phase < 0 || state.rook.phase > 3) return false
+        if (!Array.isArray(state.rook.bolts)) return false
+      } else if (!['timberwatch', 'west', 'east'].includes(l.location)) return false
+    }
     if (state.gates && (state.mode !== 'journey' || !isRecord(state.gates.east) || !isRecord(state.gates.west) ||
-        stage !== 10 || l.pins.some(Boolean))) return false
+        stage !== 10 || (Array.isArray(l.pins) && l.pins.some(Boolean)))) return false
   }
   if (branch && state.gates && (!isRecord(state.gates.east) || !isRecord(state.gates.west))) return false
   if (state.discovered !== undefined &&
@@ -745,6 +754,7 @@ function restoreWorld(saved) {
   world.playerStats = normalizePlayerStats(world.playerStats)
   ensureNotices(world)
   if (world.light) world.light.deaths ??= []
+  if (isRookArena(world)) normalizeRookState(world)
   const light = world.light
   if (light?.location === 'blind' && light.pinStart == null && !world.gates) {
     // Both the three-round release and the first eight-wave release were
@@ -1270,6 +1280,20 @@ export function onward(g) {
   saveCheckpoint(g)
 }
 
+export function completeRookArena(g) {
+  if (!isRookArena(g) || !g.rook || g.rook.defeated) return
+  routRookArena(g)
+  const journey = g.mode === 'journey'
+  const awarding = journey && !g.gates
+  if (journey) g.gates ??= { west: {}, east: {} }
+  g.cleared = true
+  g.phase = 'plan'
+  g.countdown = 0
+  g.spawned = 0
+  if (awarding && isAct1(g)) closeAct1Economy(g)
+  if (journey) saveCheckpoint(g)
+}
+
 export function beginWave(g) {
   lockWorldScaling(g)
   g.combatMoveUsed = false
@@ -1383,6 +1407,7 @@ export function restoreCheckpoint(g) {
   restored.party = restored.party.filter(p => present.has(p.player))
   restored.pings = []
   normalizeRangerSkills(restored)
+  if (isRookArena(restored)) normalizeRookState(restored)
   clearLegacyBuilds(restored)
   migrateLegacyRelics(restored)
   sanitizeCatalogState(restored)

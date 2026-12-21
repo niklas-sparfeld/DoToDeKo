@@ -428,7 +428,7 @@ $('startWave').onclick = () => {
     if (app.g.depth === 5 && !app.g.outing) return scoutDialog(app.g, net.send)
     return net.send('returnCamp')
   }
-  if (app.g.light) bells.arm()
+  if (app.g.light && app.g.light.location !== 'rook') bells.arm()
   net.send(ended() ? 'reset' : 'start')
 }
 
@@ -794,7 +794,7 @@ function handleSnapshot(snapshot) {
     bells.answer()
     doorsFlashUntil = performance.now() + 4000
   }
-  if (snapshot.light && previous?.phase === 'plan' && snapshot.phase === 'play') bells.stroke()
+  if (snapshot.light && snapshot.light.location !== 'rook' && previous?.phase === 'plan' && snapshot.phase === 'play') bells.stroke()
   if (snapshot.light?.clamp && !previous?.light?.clamp) bells.stroke()
   if ($('roads').open) {
     if (!snapshot.gates || snapshot.outing || isGreatwood(snapshot)) $('roads').close()

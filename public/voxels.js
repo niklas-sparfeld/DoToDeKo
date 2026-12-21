@@ -236,8 +236,77 @@ export function itemModel(b, entry, glowColor = '#ffd46b') {
 }
 
 // Characters face local +Z. Limbs rotate independently around hip and shoulder pivots.
+function rookBody(b) {
+  const black = '#12141a', plate = '#222733', edge = '#3b4352', spike = '#0b0c10'
+  const red = '#ff2a39', glowRed = '#ff6b62', steel = '#5b6678'
+  // Heavy jagged cuirass, layered plates and a narrow red visor.
+  b(0, 6, 0, 17, 15, 11, black)
+  b(0, 6, 0, 19, 2, 12, edge)
+  b(0, 11, 0, 15, 3, 12, plate)
+  b(0, 16, 0, 20, 4, 12, edge)
+  b(0, 20, 0, 18, 3, 12, plate)
+  b(0, 8, 5, 13, 8, 2, plate)
+  b(0, 12, 6, 5, 5, 1, glowRed)
+  for (const side of [-1, 1]) {
+    // Upturned jagged shoulder pauldrons and chest spikes.
+    b(side * 10, 17, 0, 4, 9, 11, plate)
+    b(side * 12, 25, 0, 4, 7, 7, edge)
+    b(side * 14, 31, 1, 3, 6, 4, spike)
+    b(side * 17, 28, 2, 2, 8, 3, spike)
+    b(side * 7, 21, 6, 3, 6, 2, spike)
+    b(side * 9, 7, 2, 4, 10, 5, black)
+    b(side * 9, 8, 5, 3, 3, 2, steel)
+  }
+  // Helm: deep black casque with a slit visor and crest.
+  b(0, 22, 0, 13, 10, 11, black)
+  b(0, 25, 5, 12, 5, 4, plate)
+  b(0, 27, 8, 9, 2, 1.5, red)
+  b(0, 28, 8, 7, 1, 1.5, glowRed)
+  b(0, 32, 0, 9, 3, 9, edge)
+  b(0, 35, 2, 4, 6, 3, spike)
+  b(-4, 34, -2, 3, 8, 3, spike)
+  b(4, 34, -2, 3, 8, 3, spike)
+  b(0, 22, -2, 16, 13, 3, '#1a1d26')
+  b(0, 23, -3, 17, 2, 2, edge)
+  for (const side of [-1, 1]) b(side * 7, 29, -1, 2, 7, 4, spike)
+}
+
+function rookLimb(b, side, arm) {
+  const black = '#12141a', plate = '#222733', edge = '#3b4352', spike = '#0b0c10'
+  const red = '#ff2a39', steel = '#6a7588', bone = '#c9d0da'
+  if (!arm) {
+    b(0, -6, 0, 6, 8, 7, black)
+    b(0, -10, 1, 7, 5, 8, plate)
+    b(side * 2, -7, 4, 3, 8, 3, edge)
+    b(side * 2, -12, 4, 2, 6, 2, spike)
+    b(0, -5, 2, 6, 2, 6, steel)
+    return
+  }
+  if (side === -1) {
+    b(0, -6, 0, 5, 8, 6, black)
+    b(0, -9, 1, 7, 5, 8, plate)
+    b(-2, -12, 3, 3, 6, 3, spike)
+    b(0, -4, 3, 5, 2, 5, edge)
+    return
+  }
+  // Oversized jagged cleaver held in the right gauntlet.
+  b(0, -6, 0, 5, 8, 6, black)
+  b(0, -9, 1, 7, 5, 8, plate)
+  b(0, -14, 4, 3, 34, 3, '#3d2a20')
+  b(0, -12, 5, 4, 3, 4, steel)
+  b(2, 5, 5, 17, 18, 3, '#262b36')
+  b(5, 8, 6, 11, 12, 2, '#3a4250')
+  b(10, 6, 6, 3, 17, 2, red)
+  b(2, 20, 5, 8, 5, 3, bone)
+  for (let i = 0; i < 4; i++) b(11 + i * 2, 15 - i * 4, 5, 3, 4, 2, spike)
+  b(-4, 13, 5, 7, 5, 2, spike)
+  b(0, 23, 5, 4, 6, 2, edge)
+  b(0, 27, 5, 2, 4, 2, red)
+}
+
 export function body(b, color, style, ally, skinId = 'classic') {
   const look = SKIN_LOOKS[skinId] ?? null
+  if (style === 'rook' && !ally && !look) return rookBody(b)
   const santa = skinId === 'santa'
   const guard = !look && style === 'guard'
   const crown = (!look && style === 'crown') || skinId === 'royal'
@@ -342,6 +411,7 @@ export function body(b, color, style, ally, skinId = 'classic') {
 }
 export function limb(b, color, style, side, arm, skinId = 'classic') {
   const look = SKIN_LOOKS[skinId] ?? null
+  if (style === 'rook' && !look) return rookLimb(b, side, arm)
   const santa = skinId === 'santa'
   const coat = look?.coat ?? color
   const trim = look?.trim ?? bone

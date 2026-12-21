@@ -15,7 +15,7 @@ See [AGENTS.md](../AGENTS.md) for workflow and publishing.
 | Opening story and Act I epilogue | intro, [lore](lore.md#opening-story) | index.html, client, lobby | intro, server |
 | Saves and retries | state, `server.mjs` | defeat | journey-checkpoints, journey, server |
 | Last Light | light, light-ui | light-models | last-light, objectives |
-| Sunken Road and Rook | lane, ai | config, pathing | lane, ai |
+| Sunken Road, Rook arena | lane, ai, rook, rook-map, rook-ui | config, pathing | lane, ai, rook, journey |
 | Timberwatch and Rifleman | camp, rifle, rifle-skills | camp-map, camp-client, camp-ai | camp, rifle, rifle-skills |
 | Shots, splash, cover | attack-ray, voxel-world | actions, sim, combat | attack-ray, collision, rifle-skills |
 | Heroes, XP, equipment | config, units, inventory | actions, rewards, choices | hero, kits, inventory |
@@ -28,7 +28,7 @@ See [AGENTS.md](../AGENTS.md) for workflow and publishing.
 | Input | input, builders, blueprint, blueprint-ui, cursor, selection, bindings, targeting, castmodes, groups, camera-focus, hero-stats, keyboard | client, hud, item-drag, overview, chat, sim | builder-input, hero-input, blueprint, cursor, selection, bindings, castmodes, groups, camera-focus, controls, lol-controls, camera |
 | Local minimap | minimap, camera | map-markers, camp-minimap | camera, ping |
 | World overview | mapart, camera | art, map-markers | camera, voxel, ping |
-| Scene and models | scene, voxels, voxel-models | land, camp-scene | voxel, collision |
+| Scene and models | scene, voxels, voxel-models | land, camp-scene, light-models | voxel, collision, rook |
 
 ## Styles
 

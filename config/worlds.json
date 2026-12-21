@@ -109,15 +109,15 @@
   },
   {
     "id": "blind-end",
-    "name": "The Blind End",
+    "name": "Rook",
     "act": 1,
     "world": 10,
     "area": "ravine",
     "depth": 10,
     "journal": 9,
-    "description": "Hold the hearth at the bell and break the Snuffer’s three pins to open both refuge roads.",
+    "description": "Kill Rook in the open arena. Hold the road, take the two flags for covering fire, and break his three phases.",
     "blueprint": true,
-    "aliases": ["snuffer"]
+    "aliases": ["rook", "snuffer"]
   },
   {
     "id": "greatwood",

@@ -8,7 +8,7 @@
 
 Spend everything saving the Ravine or keep every coin. Either way, Mosswood opens with 120 shared gold before bonuses and twenty free team slots. Every surviving Ravine tower is still there to inspect. Selling before departure cannot improve the next opening. Nobody has to visit the old map to recover money or capacity.
 
-Act I starts in the Ravine and ends when the party defeats the Snuffer at The Blind End. Timberwatch's ticket battle is world 5. Returning there after the boss opens the Camp hub. Preserve both gates, scouting and visits. Do not implement future Acts, new currencies, chapter UI, changes to boss mechanics or a general rules engine.
+Act I starts in the Ravine and ends when the party defeats Rook at The Blind End. Timberwatch's ticket battle is world 5. Returning there after the boss opens the Camp hub. Preserve both gates, scouting and visits. Do not implement future Acts, new currencies, chapter UI, changes to boss mechanics or a general rules engine.
 
 ## 1. Add the data and isolate the save change
 
@@ -25,7 +25,7 @@ Add `act1Gold` and `act1Slots` to [wave.json](../../config/wave.json). Each arra
 | 7 | The Halyards | 160 | 20 | Barricades and breach damage |
 | 8 | The Ferry Bell | 60 | 2 | Siege pads and ferry flag |
 | 9 | The Lamp House | 160 | 20 | One budget for all three shutters |
-| 10 | The Blind End | 160 | 20 | One budget for all pins, fixed device and existing heart floor |
+| 10 | Rook | 160 | 20 | One arena budget, existing heart floor and refuge gate unlocks |
 
 Use a separate serialized `act1Economy: 1` on newly created Journey games in [state.js](../../public/state.js) before the initial checkpoint. Leave routeVersion alone. Gate every new behavior on Journey plus this flag. Validate the flag only on the current ten-world Journey route. Reject unknown versions and mismatched game/checkpoint flags. A missing flag on both means legacy behavior. Never infer it from depth or add it while restoring. Check restore paths that call fresh or onward. Save, server reload, reconnect and retry preserve the original choice. A deliberately new run uses the new rules.
 

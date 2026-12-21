@@ -14,6 +14,7 @@ import { reap } from './rewards.js'
 import { stepCamp, stepRifles } from './camp.js'
 import { stepRifleSkills } from './rifle-skills.js'
 import { winchCrew, flagBattle, captureLight, movePatrols, resolveLight, waveStep, pinPhase } from './light.js'
+import { isRookArena, isLegacyBlind, stepRook, spawnRookStream, rookDefeated } from './rook.js'
 import { updateExploration, isVisible } from './explore.js'
 import {
   updateGreatwoodVision, captureGreatwood, spawnScheduledGreatwood, moveGreatwoodPatrols,
@@ -21,7 +22,7 @@ import {
   allRingsLost,
 } from './greatwood.js'
 import { updateGroundItems, tickItemCooldowns, DROP_RANGE } from './inventory.js'
-import { beginWave, onward, saveCheckpoint, closeAct1Economy, buildTime } from './state.js'
+import { beginWave, onward, saveCheckpoint, closeAct1Economy, buildTime, completeRookArena } from './state.js'
 import { isAct1, act1TowerActive } from './act1.js'
 import { tickPings } from './ping.js'
 import { pushNotice } from './notices.js'
@@ -672,6 +673,10 @@ function tickTimers(g) {
 
 export function step(g) {
   if (g.paused || g.phase === 'lost') return
+  if (isRookArena(g) && g.phase === 'play' && rookDefeated(g)) {
+    completeRookArena(g)
+    return
+  }
   tickPings(g)
   if (g.camp) return stepCamp(g)
   for (const t of g.towers) if (t.building) t.building--
@@ -715,6 +720,8 @@ export function step(g) {
   const start = sectorStart(g), end = sectorEnd(g)
   if (isGreatwood(g)) {
     spawnScheduledGreatwood(g)
+  } else if (isRookArena(g)) {
+    spawnRookStream(g)
   } else {
     const gap = g.light && g.depth === 7 && waveStep(g) === 3 && g.spawned >= 9 ? 80 : 0
     const elapsed = g.tick - g.waveStart - gap
@@ -830,12 +837,27 @@ export function step(g) {
     refreshRaiderRoute(g)
   }
   for (const h of g.party) fight(g, h, down.has(h))
+  if (isRookArena(g) && rookDefeated(g)) {
+    completeRookArena(g)
+    return
+  }
   reap(g)
   tickTimers(g)
+  if (isRookArena(g) && rookDefeated(g)) {
+    completeRookArena(g)
+    return
+  }
   if (g.light) {
     captureLight(g)
     if (g.phase === 'lost') return
     resolveLight(g)
+  }
+  if (isRookArena(g)) {
+    stepRook(g)
+    if (rookDefeated(g)) {
+      completeRookArena(g)
+      return
+    }
   }
   if (isGreatwood(g)) {
     captureGreatwood(g)
@@ -876,10 +898,14 @@ export function step(g) {
     }
   }
   g.tick++
+  if (isRookArena(g) && g.phase === 'play' && rookDefeated(g)) {
+    completeRookArena(g)
+    return
+  }
   if (g.hp <= 0) g.phase = 'lost'
-  else if (g.spawned === waveSize(g) && !g.units.length) {
+  else if (!isRookArena(g) && g.spawned === waveSize(g) && !g.units.length) {
     if (g.light && g.depth === 9 && !g.light.open) return
-    if (g.light?.pins && pinPhase(g) >= 0) {
+    if (isLegacyBlind(g) && pinPhase(g) >= 0) {
       if (!g.light.resolved) return
       if (g.light.repeat) return prepareNextWave(g, true)
       if (g.mode === 'journey' && g.wave === waves(g).length - 1) {
@@ -907,7 +933,7 @@ function prepareNextWave(g, repeat = false) {
   g.countdown = isGreatwood(g) ? 0 : g.light ? 0 : rules.wave.countdown
   if (!repeat) g.wave++
   if (g.light && !repeat && g.wave % Math.max(1, waves(g).length) === 0) {
-    if (g.light.pins) g.light.pins = [3, 3, 3]
+    if (isLegacyBlind(g)) g.light.pins = [3, 3, 3]
     if (g.light.location === 'lamp') g.light.lighter = 28
   }
   if (g.light?.location === 'lamp') {
@@ -987,7 +1013,8 @@ function fireTowers(g) {
     const origin = muzzle(g, t)
     let ray
     const eligible = u => u.task !== 'officer' && !u.warded && u.task !== 'pin' && !u.locked &&
-      !u.structure && u.hp > (enemy(u).heroFinish ? 1 : 0) &&
+      !u.structure && !u.arenaBoss && !(isRookArena(g) && u.task === 'bearer') &&
+      u.hp > (enemy(u).heroFinish ? 1 : 0) &&
       (!isGreatwood(g) || isVisible(g, u.i)) &&
       near(u, tx, ty, range(t, g), g.width) &&
       (ray = attackRay(g, t, u, origin)).clear

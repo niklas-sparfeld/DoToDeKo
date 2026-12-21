@@ -176,19 +176,28 @@ test('Last Light goals follow winches, barricades, the ferry, the crank and the 
   assert.deepEqual(hud.meter, {label:'Runners stopped',value:3,max:6})
 
   const blind = reach(10)
-  blind.wave = waves(blind).length - 2
-  blind.light.pins = [0, 1, 3]
   view = objectiveFor(blind)
-  assert.equal(view.title, 'Break the Snuffer’s hitch')
-  assert.equal(view.status, 'Pin B')
+  assert.equal(view.title, 'Kill Rook')
+  assert.equal(view.detail, 'Kill Rook. Hold the road. Take the flags for covering fire.')
+  assert.equal(view.status, 'Prepare the arena')
   assert.deepEqual(view.marks.map(m => [m.label, m.state, m.note]), [
-    ['A', 'done', 'Struck'],
-    ['B', 'active', '1 hit'],
-    ['C', 'pending', '3 hits'],
+    ['A', 'pending', 'Neutral'],
+    ['B', 'pending', 'Neutral'],
   ])
-  blind.light.pins = [0, 0, 0]
+  blind.phase = 'play'
+  const boss = blind.units.find(u => u.arenaBoss)
+  boss.hp = Math.round(boss.max * 0.5)
+  blind.rook.phase = 1
+  Object.assign(blind.light.sites[0], { progress: 60, powered: true })
+  Object.assign(blind.light.sites[1], { progress: -30, powered: false })
   view = objectiveFor(blind)
-  assert.equal(view.status, 'Pins struck')
+  assert.equal(view.status, 'Phase II · 50%')
+  assert.deepEqual(view.marks.map(m => [m.label, m.state, m.note]), [
+    ['A', 'teal', 'Teal fire'],
+    ['B', 'danger', '50%'],
+  ])
+  blind.light.sites[0].progress = blind.light.sites[1].progress = 0
+  blind.rook.phase = 0
 
   blind.gates = { west: { scouted: true, visited: true }, east: {} }
   view = objectiveFor(blind)
@@ -274,13 +283,18 @@ test('HUD checklist uses flag, barricade, pin and lane tasks', () => {
   assert.deepEqual(hud.meter, { label: 'Waves cleared', value: 0, max: 8 })
 
   const blind = reach(10)
-  blind.wave = waves(blind).length - 2
-  blind.light.pins = [0, 1, 3]
-  hud = objectiveHudFor(blind)
-  assert.deepEqual(hud.items.map(i => [i.label, i.state, i.note]), [
-    ['Strike pin A', 'done', 'Struck'],
-    ['Strike pin B', 'active', '1 hit'],
-    ['Strike pin C', 'pending', '3 hits'],
+  blind.phase = 'play'
+  const boss = blind.units.find(u => u.arenaBoss)
+  boss.hp = Math.round(boss.max * 0.25)
+  blind.rook.phase = 2
+  Object.assign(blind.light.sites[0], { progress: 60, powered: true })
+  Object.assign(blind.light.sites[1], { progress: 30, powered: false })
+  const blindHud = objectiveHudFor(blind)
+  assert.deepEqual(blindHud.items.map(i => [i.label, i.state, i.note]), [
+    ['Take flag A', 'done', 'Teal fire'],
+    ['Take flag B', 'active', '50%'],
+    ['Defeat Rook', 'active', 'Phase III'],
+    ['Hold the road', 'active', '5 hearts'],
   ])
 
   const ferry = reach(8)

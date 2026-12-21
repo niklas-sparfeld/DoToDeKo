@@ -112,6 +112,14 @@ function drawMinimapMarkers(c, g, t) {
     const [a, b] = tileCenter(tower.i)
     markerBox(c, a, b, unit, rules.towers[tower.type].color)
   }
+  if (g.light?.location === 'rook') {
+    for (const site of g.light.sites ?? []) {
+      const i = g.mode === 'journey' ? globalTile(g, site.b * W + site.a, stageDepth) : site.b * g.width + site.a
+      if (!tileIn(i) || isHidden(g, i)) continue
+      const color = site.progress >= 60 ? mint : site.progress <= -60 ? '#ff5142' : site.progress < 0 ? '#ff806d' : gold
+      markerDiamond(c, ...tileCenter(i), color, Math.max(3.5, unit * 0.9))
+    }
+  }
   if (g.light?.location === 'rime' && g.wave && stageDepth === 6) {
     const s = g.light.sites[0]
     markerDiamond(c, ...t.point(s.a, s.b), gold, Math.max(4, unit))

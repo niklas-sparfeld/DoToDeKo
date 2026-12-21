@@ -59,7 +59,7 @@ export function fixtureAt(g, depth, id, map) {
       if (depth === 6) rimeSteps(block)
       if (depth === 8) { landing(block); ferryGun(block) }
       if (depth === 9) lampRoad(block)
-      if (depth === 10) blindRails(block)
+      if (depth === 10 && g.light?.location === 'blind') blindRails(block)
       for (const s of g.light.sites) if (depth === front && s.name === 'Winch')
         winchModel(block, s, map.elevation[s.b * W + s.a] / 4)
     }, W)

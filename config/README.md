@@ -36,7 +36,7 @@ other runs should reconnect to receive it. There is no client write API.
 - Entries 1–3 are builder-only. Set available tower types with `towers`, maximum
   level with `levels` and enemy HP and attack multiplier with `scale`.
 - Entry 4 unlocks heroes after copying the discovery. Entry 5 introduces Timberwatch.
-- Entries 6–10 accompany The last light. Entry 11 unlocks when the Snuffer falls.
+- Entries 6–10 accompany The last light. Entry 11 unlocks when Rook falls.
   New Journeys return to Timberwatch after ten lands. Unversioned saves keep their cycle.
 
 ## Worlds
@@ -139,6 +139,18 @@ for models, defenses, `xp` and `reward`.
 - `goldBudget` pays raw rewards at full value per siege. Each extra multiple
   scales payouts by `overGoldScale` down to `minGoldScale`.
 
+## World 10 · Rook
+
+`wave.rook` tunes the single Rook arena encounter. All values are positive numbers; distances are tiles, speeds are tiles per tick and timings are 20 Hz ticks.
+
+- `maxHp`, `armor`, `resist` and `size` define Rook. His health scales with difficulty and party health scaling when the fight starts.
+- `cleaveDamage`, `cleaveRange`, `cleaveWidth`, `cleaveSpeed`, `fanAngle` and `fanCount` control the straight cleave and the phase III fan. `lockTicks` and `fanLockTicks` hold the aim lock before release.
+- `slamDamage`, `slamRadius` and `slamLockTicks` control the ground slam; `slamStuckTicks` is the recovery after a slam, and `doubleGapTicks`/`doubleRecoverTicks` control the second pulse and long breath of the phase III double slam.
+- `chargeSpeed`, `chargeWidth`, `chargeDamage`, `chargeLockTicks` and `chargeRecoverTicks` control the phase II and III charge path and landing.
+- `startDelay` delays the first attack; `postDamage`, `postInterval` and `postRange` control rifle posts on held flags.
+- `streamInterval`, `streamHealth`, `packInterval` (12 seconds = 240 ticks) and `packSize` control the road stream and its denser pack.
+- `squadStart`, `squadInterval`, `squadSize`, `squadHP`, `squadSpeed` and `maxSquads` control the alternating enemy Rifleman squads.
+
 ## Heroes
 
 [loadouts.json](loadouts.json) supports up to nine heroes. Builder has a basic
@@ -167,7 +179,7 @@ unlocking at levels 6, 12 and 18.
 - Optional `description` allows 180 characters. Optional `icon` choices are
   bolt, burst, slam, eclipse, dash, well, hex, storm, hook, shield, star and shatter.
 - Per-rank `growth` covers attack, magic, delay, range, radius and matching effect keys.
-- `stun` in ticks stops movement, bites and casts and cancels Rook's windups and recall.
+- `stun` in ticks stops movement, bites and casts and cancels the Sunken Road Rook's windups and recall. Rook's arena patterns keep their locked timings.
 - `slow` is a percentage with `slowTicks`. `pull` moves toward the center in tiles,
   capped on lane and never onto the keep.
 - `vuln` adds percentage damage taken for `vulnTicks`, including structures.

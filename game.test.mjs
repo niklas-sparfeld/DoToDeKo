@@ -71,7 +71,7 @@ test('Endless offers every campaign world with its map, roster and rules', () =>
       if (world.depth >= 6) assert.ok(availableCharacters(g).includes(0), world.id)
     }
     if (world.depth >= 6 && world.id !== 'greatwood') {
-      assert.equal(g.light?.location, ['rime', 'yard', 'ferry', 'lamp', 'blind'][world.depth - 6])
+      assert.equal(g.light?.location, ['rime', 'yard', 'ferry', 'lamp', 'rook'][world.depth - 6])
       assert.ok(g.light.sites.length > 0)
     }
     const restored = {}

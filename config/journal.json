@@ -115,22 +115,23 @@
     ]
   },
   {
-    "title": "The Blind End",
+    "title": "Rook",
     "day": 36,
-    "site": "The cliff",
-    "text": "I found a little iron hood on the sill, just big enough to drop over a candle. Then its shadow went across the whole room. High on the rails a great black hood was rolling towards our fire.\n\n“The Snuffer,” said Bram. “We used to lower it to trim the wicks.” Someone had chained it to the bar marked DOUSE ALL. Each time it came down, all three shutters shook.\n\nOur smith pointed out three brass pins in the hitch. “Light a fire under it. When it drops, I’ll show you where to hit.”\n\nI pressed my ear to one of the chains running through the floor. The bell at Timberwatch!",
+    "site": "The open road",
+    "text": "The road bent around an open yard below the cliff. He was already standing in the middle of it: a black shape a head and shoulders above our tallest Warden, red light showing through a narrow slit in his visor, a blade as long as a gate across his shoulder.\n\n“Rook,” said Bram. No one asked how he knew.\n\nRaiders spilled down the road behind him while red-coated riflemen hurried for the flags on either flank. Bram’s father pointed at the two posts. “Take those and their covering fire is ours. Keep the road clear and the Wardens will do the rest.”",
     "reward": "The last watchfire",
-    "hint": "Build along the ravine to protect the keep. Start the wave, hold the marked ring until it turns teal, and keep red out at the 20s bell. Right-click the glowing pin for three hits in 10s. A miss costs one heart. Hits carry over. Breaking the hitch spends down the local gold and opens the gates.",
+    "hint": "Kill Rook. Hold the road. Take the flags for covering fire.",
     "characters": [
       "builder",
-      "heroes"
+      "heroes",
+      "ranger"
     ]
   },
   {
     "title": "Timberwatch",
     "day": 37,
     "site": "Beyond the wall",
-    "text": "The last pin hit the floor and both chains went after it. All the way down the hill we could hear the two bells answering each other.\n\nAt Timberwatch a draught had blown the old man’s papers against the eastern door. Through the western one I saw a crooked window with a patch of yellow glass. I used to stand on a chair and look through it to make the whole forest gold.\n\nI’ve taken first watch at Camp. From the step between the gates I can see both roads. I keep looking up at that window, waiting for someone to tap.",
+    "text": "With Rook down, the road to the wall stood open. All the way back to Timberwatch we could hear the two bells answering each other.\n\nAt Timberwatch a draught had blown the old man’s papers against the eastern door. Through the western one I saw a crooked window with a patch of yellow glass. I used to stand on a chair and look through it to make the whole forest gold.\n\nI’ve taken first watch at Camp. From the step between the gates I can see both roads. I keep looking up at that window, waiting for someone to tap.",
     "reward": "Both refuge roads",
     "hint": "Return to Timberwatch. Scout either gate. The other stays open.",
     "characters": [

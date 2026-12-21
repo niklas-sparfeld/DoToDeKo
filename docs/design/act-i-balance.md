@@ -18,7 +18,7 @@ what the current numbers mean and which levers were sensitive.
 | 7 | The Halyards | Forest + yard flags | 380 | 20 | Rifleman flags raise barricades |
 | 8 | The Ferry Bell | Ruins + ferry flag | 40 | 2 pads | Rifleman holds the ferry; lane siege |
 | 9 | The Lamp House | Forest + shutters | 120 | 20 | Hero at the crank, three runner shutters |
-| 10 | The Blind End | Ravine + rings/pins | 220 | 20 | Snuffer waves, 3+ heart floor, fixed Ember |
+| 10 | Rook | Ravine + open arena | 220 | 20 | Three boss phases, road stream, two flank flags, 3+ heart floor |
 
 Global levers currently set:
 

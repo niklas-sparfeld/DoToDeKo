@@ -25,6 +25,7 @@ import { respawnTicks, ticketStart } from './camp-map.js'
 import { isGreatwood } from './greatwood-map.js'
 import { deathProgressTotal } from './greatwood.js'
 import { createObjectiveHud } from './objective-hud.js'
+import { rookHudState } from './rook-ui.js'
 import { RIFLE_SKILLS } from './rifle-skills.js'
 import { SELECTION, noneSelection } from './selection.js'
 import { BLUEPRINT, WORKER, builderName, isBlueprintType, isBuilderType } from './builders.js'
@@ -38,6 +39,7 @@ export const actionKeys = 'qwer'
 export function createHud(app, { send, toast, help, draft, drafting, openDraft, togglePing, itemDrag, rangerSkill }) {
   const ended = () => app.g.phase === 'lost'
   const objectiveHud = createObjectiveHud(app)
+  let rookPhaseSeen = null
   $('ping').onclick = () => togglePing?.()
   $('blueprintClear').onclick = () => app.blueprintActions?.clear()
   $('blueprintBuildings').onclick = () => app.blueprintActions?.toggleMenu()
@@ -527,6 +529,36 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       view.cool.textContent = cool > 0 ? Math.ceil(cool / 20) + 's' : ''
       view.button.classList.toggle('cooling', cool > 0)
     }
+  }
+
+  function updateRookBar(g) {
+    const bar = $('rookBar')
+    if (!bar) return
+    const state = rookHudState(g)
+    if (!state) {
+      bar.hidden = true
+      rookPhaseSeen = null
+      return
+    }
+    bar.hidden = false
+    bar.dataset.phase = String(state.phase)
+    $('rookPhase').textContent = state.phaseLabel
+    const fill = $('rookFill'), track = $('rookTrack')
+    fill.style.width = (state.ratio * 100).toFixed(1) + '%'
+    track.setAttribute('aria-valuenow', String(Math.round(state.ratio * 100)))
+    track.setAttribute('aria-valuetext', 'Rook ' + Math.round(state.hp) + ' of ' + state.max + ' HP · ' + state.phaseLabel)
+    if (rookPhaseSeen != null && state.phase > rookPhaseSeen) {
+      for (let phase = rookPhaseSeen; phase < state.phase; phase++) {
+        // The bar drains from full at the right: Phase I -> II breaks the ⅔
+        // divider, Phase II -> III breaks the ⅓ divider.
+        const divider = $(phase === 0 ? 'rookDivider2' : 'rookDivider1')
+        if (!divider) continue
+        divider.classList.remove('flash')
+        void divider.offsetWidth
+        divider.classList.add('flash')
+      }
+    }
+    rookPhaseSeen = state.phase
   }
 
   function updateBattle(g) {
@@ -1187,6 +1219,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     refreshShortcutLabels()
     const g = app.g, hero = app.hero, online = app.online
     objectiveHud.update()
+    updateRookBar(g)
     const ranger = g.hero.type === 'ranger'
     if (ranger || ended()) app.enemyId = null
     if (app.enemyId != null && !g.units.some((u) => u.id === app.enemyId && u.hp > 0)) {

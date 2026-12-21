@@ -220,26 +220,19 @@ test('old towers cannot be sold, upgraded, repaired, targeted or fired on near t
   assert.equal(old2.hp, 50)
 })
 
-test('a current fixed device still fires and a queued old-land order cannot build', () => {
+test('the Rook arena has no fixed device and a queued old-land order cannot build', () => {
   const g = reach(10, 7)
-  const device = g.towers.find(t => t.fixed)
-  assert.ok(device)
+  assert.equal(g.towers.some(t => t.fixed), false)
   assert.equal(act1Battlefield(g), true)
   const h = g.party.find(p => p.player === 1)
   // A queued build order in an earlier land is skipped without spending.
   const order = { kind: 'build', i: tile(g, 1, START + 14), type: 0, planned: true }
   if (!h) {
-    g.party.push({ player: 1, active: true, respawn: 0, type: -1, orders: [order], i: device.i, to: device.i, a: x(device.i, g.width), b: y(device.i, g.width), hp: 100, cool: [0,0,0,0], ready: 0, level: 1, xp: 0, points: 0, learned: {} })
+    const center = g.units.find(u => u.arenaBoss)
+    g.party.push({ player: 1, active: true, respawn: 0, type: -1, orders: [order], i: center.i + 1, to: center.i + 1, a: center.a + 1, b: center.b, hp: 100, cool: [0,0,0,0], ready: 0, level: 1, xp: 0, points: 0, learned: {} })
   } else h.orders.push(order)
   g.gold = 40
   const towerCount = g.towers.length
-  const enemy = { id: 77, type: 'raider', i: device.i, to: device.i, p: 0, hp: 100, max: 100, pause: 1e9, attack: 1 }
-  // Place the enemy on a nearby tile in the current sector within the device range.
-  const col = device.i % g.width
-  const spot = device.i + 1
-  enemy.i = enemy.to = spot
-  g.units = [enemy]
-  if (g.light) { g.light.pins = [0,0,0]; g.light.resolved = true }
   g.phase = 'play'
   g.wave = 0
   g.tick = g.waveStart = 5
@@ -247,8 +240,7 @@ test('a current fixed device still fires and a queued old-land order cannot buil
   step(g)
   assert.equal(g.towers.length, towerCount)
   assert.equal(g.gold, 40)
-  assert.ok(enemy.hp < 100, 'fixed device fired')
-  void col
+  assert.equal(g.phase, 'play')
 })
 
 test('shared team slots count officers, reservations, waiting builds and free on sale or loss', () => {
@@ -461,46 +453,38 @@ test('shutter changes and repeated boss phases preserve the current purse', () =
   assert.equal(lamp.gold, 42)
 
   const boss = reach(10, 7)
+  play(boss, { kind: 'start' })
   boss.gold = 37
-  boss.phase = 'play'
-  const pinWave = waves(boss).length - 3
-  boss.wave = pinWave
-  boss.waveStart = 5
-  boss.tick = 10
-  boss.spawned = waveSize(boss)
-  boss.units = []
-  boss.light.pins = [3, 3, 3]
-  boss.light.resolved = true
-  boss.light.repeat = true
+  const rook = boss.units.find(u => u.arenaBoss)
+  rook.hp = Math.round(rook.max * 0.6)
   step(boss)
-  assert.equal(boss.phase, 'plan')
-  assert.equal(boss.wave, pinWave)
+  assert.equal(boss.rook.phase, 1)
   assert.equal(boss.gold, 37)
-  assert.equal(act1Battlefield(boss), true)
+  rook.hp = Math.round(rook.max * 0.3)
+  step(boss)
+  assert.equal(boss.rook.phase, 2)
+  assert.equal(boss.gold, 37)
 })
 
 test('gates close the treasury before the checkpoint and camp opens Rime Cut once', () => {
   const g = reach(10, 7)
   g.gold = 90
   g.hp = 5
-  const h = g.party[0]
-  if (!h) assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
+  assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
   const player = g.party[0]
   player.orders = [{ kind: 'build', i: tile(g, 10, START + 14), type: 0, planned: true }]
   const tower = { i: tile(g, 10, START + 15), type: 0, level: 0, spent: 10, owner: player.player, hp: 100, max: 100, building: 10, ready: 0 }
   g.towers.push(tower)
-  g.light.pins = [0, 0, 0]
-  g.light.resolved = true
-  g.light.repeat = false
-  g.wave = waves(g).length - 1
+  const boss = g.units.find(u => u.arenaBoss)
   g.phase = 'play'
-  g.waveStart = 5
-  g.tick = 10
-  g.spawned = waveSize(g)
-  g.units = []
+  g.tick = g.waveStart = 5
+  boss.hp = 0
   step(g)
   assert.ok(g.gates)
   assert.equal(g.gold, 0)
+  assert.equal(g.rook.defeated, true)
+  assert.equal(g.phase, 'plan')
+  assert.equal(g.units.length, 0)
   assert.equal(player.orders.length, 0)
   assert.equal(tower.building, 0)
   assert.equal(checkpoints.get(g).gold, 0)

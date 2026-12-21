@@ -2,6 +2,7 @@ import { shutterGoal, winchTicks, waveStep, lampShutter, pinPhase } from './ligh
 import { rules, waves, currentWave, waveComposition } from './config.js'
 import { capture, contested, flagOwner, controlledFlags, ticketStart, deathTicket } from './camp-map.js'
 import { isGreatwood, greatwoodMaskBit } from './greatwood-map.js'
+import { isRookArena, rookPhaseLabel, ROOK_BRIEFING } from './rook.js'
 
 export const objectives = {
   camp: 'Outnumber rivals at A, B or C to capture it. Each flag you hold drains 1 enemy ticket per second, and each death costs ' + deathTicket + '. Empty the enemy pool of ' + ticketStart + ' tickets to win.',
@@ -169,6 +170,42 @@ function lightObjective(g) {
       detail,
       status: g.outing ? 'Exploring' : 'Both gates open',
       marks: roads,
+    }
+  }
+  if (l.location === 'rook') {
+    const boss = g.units?.find(u => u.arenaBoss && u.id === g.rook?.bossId) ??
+      g.units?.find(u => u.arenaBoss)
+    const defeated = !!(g.gates || g.rook?.defeated || !boss || boss.hp <= 0)
+    const phase = Math.max(0, Math.min(2, g.rook?.phase ?? 0))
+    const hp = boss ? Math.max(0, Math.min(boss.max || 1, boss.hp || 0)) : 0
+    const max = boss ? Math.max(1, boss.max || 1) : 1
+    const marks = l.sites.map((site, index) => {
+      const label = site.name ?? 'AB'[index] ?? String(index + 1)
+      const progress = Math.round(Math.abs(site.progress ?? 0) * 100 / Math.max(1, capture))
+      const owner = (site.progress ?? 0) >= capture ? 0 : (site.progress ?? 0) <= -capture ? 1 : null
+      const task = 'Take flag ' + label
+      if (owner === 0) return { label, task, state: 'teal', taskState: 'done', note: 'Teal fire', title: label + ' · Teal rifle post' }
+      if (owner === 1) return { label, task, state: 'red', taskState: 'danger', note: 'Red fire', title: label + ' · Red rifle post' }
+      if ((site.progress ?? 0) > 0) return { label, task, state: 'active', taskState: 'active', note: progress + '%', title: label + ' · Teal capturing ' + progress + '%' }
+      if ((site.progress ?? 0) < 0) return { label, task, state: 'danger', taskState: 'danger', note: progress + '%', title: label + ' · Red capturing ' + progress + '%' }
+      return { label, task, state: 'pending', taskState: 'pending', note: 'Neutral', title: label + ' · Neutral' }
+    })
+    const status = defeated ? 'Rook defeated'
+      : g.phase === 'play' ? rookPhaseLabel(phase) + ' · ' + Math.round((hp / max) * 100) + '%'
+      : 'Prepare the arena'
+    return {
+      tone: defeated ? 'jade' : marks.some(m => m.state === 'red') ? 'rose' : 'gold',
+      icon: 'flag',
+      title: 'Kill Rook',
+      detail: rules.journal[9]?.hint ?? ROOK_BRIEFING,
+      status,
+      marks,
+      steps: [
+        { label: 'Defeat Rook', state: defeated ? 'done' : 'active',
+          note: defeated ? 'Down' : rookPhaseLabel(phase) },
+        { label: 'Hold the road', state: g.hp > 0 ? 'active' : 'danger',
+          note: g.hp + ' heart' + (g.hp === 1 ? '' : 's') },
+      ],
     }
   }
   if (l.pins) {

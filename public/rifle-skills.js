@@ -197,7 +197,7 @@ export function rangerSkill(g, h, slot, yaw, pitch) {
   if (g.phase !== 'play') return g.phase === 'lost' ? 'Round over' : 'Wait for the battle'
   if (!(h.hp > 0) || h.respawn) return 'Deploy first'
   if (!Number.isInteger(slot) || slot < 0 || slot > 1) return 'Invalid skill'
-  if (g.light && g.light.location && !['yard', 'ferry'].includes(g.light.location)) return 'No flag battle'
+  if (g.light && g.light.location && !['yard', 'ferry', 'rook'].includes(g.light.location)) return 'No flag battle'
   const store = rifleBattle(g)
   if (!store) return 'No battle'
   return slot === 0 ? placeMine(g, h, store) : launchGrenade(g, h, store, yaw, pitch)

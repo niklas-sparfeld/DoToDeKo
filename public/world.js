@@ -1,6 +1,7 @@
 import { yardHeight } from './cover-shapes.js'
 export { yardCover, yardHeight } from './cover-shapes.js'
 import { fixtureAt } from './light-models.js'
+import { ROOK_CENTER, ROOK_FLAGS, ROOK_CENTER_RESERVE, ROOK_FLAG_RESERVE, isRookRoad } from './rook-map.js'
 import {
   GREATWOOD_WIDTH, GREATWOOD_HEIGHT, GREATWOOD_VERSION, GREATWOOD_ID,
   GREATWOOD_KEEP, GREATWOOD_ENTRIES, GREATWOOD_RINGS,
@@ -521,6 +522,10 @@ function generateLane(map) {
 
 function generateElevation(map) {
   if (map.area !== 'ravine') return
+  if (map.arena) {
+    map.elevation.fill(0)
+    return
+  }
   // Widen each cross-section of the seeded cut, including its bends.
   for (const id of map.lanePath) {
     for (const i of [id - W, id + W]) {
@@ -589,6 +594,8 @@ export function sectorMap(seed, area, depth = 1, savedLane, routeVersion) {
     lanePath: null,
     flora: null,
     explore: null,
+    routeVersion: routeVersion ?? 0,
+    arena: !!(routeVersion && cleanDepth === 10 && isRookRoad(savedLane, W)),
   }
   generateTrees(map, seededRandom(hashSeed(mapSeed, 0x74726565)), routeVersion)
   if (savedLane) {
@@ -602,8 +609,13 @@ export function sectorMap(seed, area, depth = 1, savedLane, routeVersion) {
     map.explore = { tree: new Uint8Array(2 * WOODS * W).fill(1), sites: [] }
   if (map.explore) growTrails(map)
   if (routeVersion && depth >= 6) {
+    if (map.arena) {
+      // Rook's arena is one open, flat fighting ground around a single road.
+      map.tree.fill(0)
+      map.terrain.fill(null)
+    }
     // The surveyors cut permanent walks through these seeded groves.
-    for (let i = 0; i < W * H; i++) {
+    if (!map.arena) for (let i = 0; i < W * H; i++) {
       const col = i % W, row = Math.floor(i / W)
       if (row < 3 || row > 17) continue
       const edge = (col === 0 || col === W - 1) && Math.abs(row - 10) > (depth === 8 ? 1 : 0)
@@ -613,7 +625,7 @@ export function sectorMap(seed, area, depth = 1, savedLane, routeVersion) {
       map.tree[i] = Number(edge || stack || grove || hedge)
       if (map.tree[i]) map.terrain[i] = null
     }
-    if (depth === 7) {
+    if (depth === 7 && !map.arena) {
       // Keep the camp clearings open through the seeded border trees too.
       for (let row = 0; row < H; row++)
         for (let col = 0; col < W; col++) {
@@ -632,6 +644,10 @@ export function sectorMap(seed, area, depth = 1, savedLane, routeVersion) {
   }
   generateElevation(map)
   generateFlora(map)
+  if (map.arena) {
+    map.terrain.fill(null)
+    if (map.flora) map.flora.fill(null)
+  }
   sectorMaps.set(key, map)
   return map
 }
@@ -952,7 +968,11 @@ export function buildableAt(g, i) {
     if (d === 7 && yardHeight(a, b) > 0) return false
     if (d === 7 && yardBarricadeAt(a, b)) return false
     if (d === 9 && b <= 6) return false
-    if (d === 10 && (b === 6 && a >= 6 && a <= 24 || b === 5 && a <= 23 || b === 8 && a >= 17 && a <= 19)) return false
+    if (d === 10 && g.light?.location === 'blind' &&
+        (b === 6 && a >= 6 && a <= 24 || b === 5 && a <= 23 || b === 8 && a >= 17 && a <= 19)) return false
+    if (d === 10 && g.light?.location === 'rook' &&
+        (Math.hypot(a - ROOK_CENTER.a, b - ROOK_CENTER.b) < ROOK_CENTER_RESERVE ||
+         ROOK_FLAGS.some(f => Math.hypot(a - f.a, b - f.b) < ROOK_FLAG_RESERVE))) return false
     if (d === front && g.light?.sites.some(s => s.a === a && s.b === b)) return false
   }
   if (local === START || local === END) return false

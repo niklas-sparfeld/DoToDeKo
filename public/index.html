@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="/styles/intro.css" />
   <link rel="stylesheet" href="/styles/selection.css" />
   <link rel="stylesheet" href="/styles/coach.css" />
+  <link rel="stylesheet" href="/styles/rook.css" />
   <link rel="stylesheet" href="/styles/responsive.css" />
   <canvas id="overview" aria-hidden="true" hidden></canvas>
   <canvas id="overviewBase" aria-hidden="true" hidden></canvas>
@@ -62,6 +63,17 @@
     </div>
   </header>
   <div class="top-center">
+    <section id="rookBar" class="rook-bar" hidden aria-label="Rook health">
+      <div class="rook-head">
+        <strong class="rook-name">ROOK</strong>
+        <span id="rookPhase" class="rook-phase">Phase I</span>
+      </div>
+      <div id="rookTrack" class="rook-track" role="progressbar" aria-label="Rook health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+        <i id="rookFill" class="rook-fill"></i>
+        <span id="rookDivider1" class="rook-divider rook-divider-one" aria-hidden="true"></span>
+        <span id="rookDivider2" class="rook-divider rook-divider-two" aria-hidden="true"></span>
+      </div>
+    </section>
     <nav id="choices" aria-label="Loadout"></nav>
     <div id="threats"></div>
     <section id="ticketBoard" class="panel ticket-board" hidden aria-label="Ticket countdown">
@@ -278,8 +290,9 @@
       Defend the Ravine from the ridges for four waves, then build a maze in Mosswood Pass and defend the Old Foundry. Copy plans in each to unlock upgrades.
       On the Sunken Road, escort teal creeps past the red towers. Break the towers in order, then destroy
       the red nexus to advance. Enemy deaths there grant shared gold; each siege pays full bounty up to a budget, then extra bounty is scaled down.
+      At the end of The last light, face Rook in one open arena: kill Rook. Hold the road. Take the flags for covering fire. Rook’s bar at the top centre has three equal phases; watch the floor lines and filling circles, sidestep his cleave, leave his slam circles, dodge his charges and punish his stuck weapon and long breath. Builders choke the road stream with towers, Rangers fight enemy squads for the two flags and their rifle posts, and zero boss HP immediately ends the fight and opens both refuge roads.
       Builders can use two gold pads and repair damaged friendly structures for 5 gold with right-click or Repair then click. Tower shots can hit friendly heroes in the firing line, and Ember and Frost blasts also damage and chill exposed friendly heroes in range.
-      After the siege, deploy as a Rifleman at Timberwatch; the flag battle starts when the first Rifleman deploys. Your AK-47 is a 30-round automatic rifle: hold left click to fire at 600 rounds per minute, press R to reload (2.5 seconds), and let go to let recoil settle. The crosshair widens with movement and recoil: running is inaccurate, Shift slow walking is steadier, and holding C to crouch steadies both stance and recoil while lowering your eye line. Shots striking the head deal 2.5× damage, the body normal damage, and the legs 0.7×. Move with WASD, jump onto buildings with Space, and aim with the mouse or arrows. Press Q to plant a Trip Mine (20 damage and a two-tile push; two charges, 12-second recharge) and E to throw a Watch Grenade in the direction of the crosshair (it bounces off cover and the ground, then explodes after 2 seconds for 50 damage in a 3.2-tile burst; 18-second cooldown). Both also affect road and lane creeps in The last light. Deploying captures the mouse automatically; click the battlefield to recapture it after Escape releases it. Fullscreen is optional and enables keyboard lock where supported. Press H to return to deployment. Both teams start with 300 tickets. Each flag your team holds and is not contested drains 1 enemy ticket per second, and each death costs 1 ticket. Empty the enemy pool to win; if both run out together, the side holding more flags wins, with ties decided by the next flag lead. Only Riflemen capture flags here, at the timber yard and at the ferry. Press T to start a wave or siege in first person. Respawn in two seconds. The minimap shows teammates, enemies spotted by your team, recent deaths (×) and lost contact (?) at an enemy's last known position.
+      After the siege, deploy as a Rifleman at Timberwatch; the flag battle starts when the first Rifleman deploys. Your AK-47 is a 30-round automatic rifle: hold left click to fire at 600 rounds per minute, press R to reload (2.5 seconds), and let go to let recoil settle. The crosshair widens with movement and recoil: running is inaccurate, Shift slow walking is steadier, and holding C to crouch steadies both stance and recoil while lowering your eye line. Shots striking the head deal 2.5× damage, the body normal damage, and the legs 0.7×. Move with WASD, jump onto buildings with Space, and aim with the mouse or arrows. Press Q to plant a Trip Mine (20 damage and a two-tile push; two charges, 12-second recharge) and E to throw a Watch Grenade in the direction of the crosshair (it bounces off cover and the ground, then explodes after 2 seconds for 50 damage in a 3.2-tile burst; 18-second cooldown). Both also affect road and lane creeps in The last light and Rook's arena. Deploying captures the mouse automatically; click the battlefield to recapture it after Escape releases it. Fullscreen is optional and enables keyboard lock where supported. Press H to return to deployment. Both teams start with 300 tickets. Each flag your team holds and is not contested drains 1 enemy ticket per second, and each death costs 1 ticket. Empty the enemy pool to win; if both run out together, the side holding more flags wins, with ties decided by the next flag lead. Only Riflemen capture flags here, at the timber yard, at the ferry and in Rook's arena. Press T to start a wave or siege in first person. Respawn in two seconds. The minimap shows teammates, enemies spotted by your team, recent deaths (×) and lost contact (?) at an enemy's last known position.
       Pan across the world and right-click anywhere to walk there. The minimap shows your whole current world; click or drag it to look around, scroll to zoom, middle-drag to rotate and tilt, or double-click to reset. Scroll out past the whole world to zoom into the voxel overview of the journey and scroll back in to return. Drag the strip above
       the minimap to look across the journey. The teal dot marks your position. Heroes hold Space to follow.
       Press G (rebindable), Alt+F or the Ping button, then click the map or minimap, or Alt+click for an alert or Ctrl+click on open ground for a caution marker, to pulse a flag for your team for a few seconds; each player has their own ping colour. Pings stay visible when zoomed into the overview map, and in Timberwatch press Alt+F then click while aiming to ping on the ground in first person.

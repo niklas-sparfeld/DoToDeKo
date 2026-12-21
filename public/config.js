@@ -577,9 +577,17 @@ export function item(actor) {
 }
 export const enemy = (u) => u.structure
   ? { name: u.structure, color: '#ff596c', size: 2.8, armor: 0, resist: 0, reward: 0, xp: 0 }
-  : u.task === 'officer' && u.attack
-    ? { ...rules.wave.enemies.guard, name: 'Officer', size: 1.65, color: '#e33429' }
-    : rules.wave.enemies[u.type ?? rules.wave.forest[0].pattern[0]]
+  : u.arenaBoss
+    ? {
+        ...rules.wave.enemies.champion, name: 'Rook',
+        size: rules.wave.rook?.size ?? 6.5,
+        armor: rules.wave.rook?.armor ?? 15,
+        resist: rules.wave.rook?.resist ?? 10,
+        color: '#3d3445',
+      }
+    : u.task === 'officer' && u.attack
+      ? { ...rules.wave.enemies.guard, name: 'Officer', size: 1.65, color: '#e33429' }
+      : rules.wave.enemies[u.type ?? rules.wave.forest[0].pattern[0]]
 export const structure = (t) => rules.towers[t.type].structure
 export const deckHeight = 15 / 32
 export const towerStats = (t) => rules.towers[t.type].levels[t.level]

@@ -10,6 +10,8 @@ import { radius, capture } from './camp-map.js'
 import { chip } from './labels.js'
 import { isGreatwood, greatwoodWaves } from './greatwood.js'
 import { isHidden, isVisible } from './explore.js'
+import { isRookArena, rookBriefing, ROOK_BRIEFING } from './rook.js'
+import { rookHudState, drawRookFloor } from './rook-ui.js'
 
 const seconds = ticks => Math.max(0, Math.ceil(ticks / 20)) + 's'
 const roads = {
@@ -34,12 +36,30 @@ export function lightHud(g, start, phase, count, threats) {
   phase.textContent = rules.journal[g.depth - 1].title
   count.textContent = plan ? 'Plan · Use deployment to switch' : currentWave(g).name
   let hint = rules.journal[g.depth - 1].hint
-  if (g.gates) {
+  if (isRookArena(g) && !g.gates) {
+    const state = rookHudState(g)
+    const done = !!g.rook?.defeated || !state
+    start.hidden = !plan || done
+    start.disabled ||= !!reason || done
+    startLabel(start, 'Ready')
+    start.title = reason || (done ? 'Rook is down' : 'Start the fight when the party is ready')
+    phase.textContent = rules.journal[g.depth - 1].title
+    if (done) {
+      count.textContent = 'Rook is down'
+      hint = rookBriefing(g)
+    } else if (plan) {
+      count.textContent = 'Plan · Build before the fight'
+      hint = ROOK_BRIEFING
+    } else {
+      count.textContent = state.phaseLabel + ' · ' + Math.round(state.ratio * 100) + '%'
+      hint = rookBriefing(g)
+    }
+  } else if (g.gates) {
     const home = g.depth === 5
     startLabel(start, home && !g.outing ? 'Scout roads' : 'Return to Timberwatch')
     start.title = start.textContent.trim() || (home && !g.outing ? 'Scout roads' : 'Return to Timberwatch')
     count.textContent = g.outing ? roads[g.outing][0] : 'Both gates open'
-    hint = g.outing ? roads[g.outing][1] + ' · Expedition preview' : home ? 'Scout both roads before setting out.' : 'The chains have fallen · Read the final page in the journal'
+    hint = g.outing ? roads[g.outing][1] + ' · Expedition preview' : home ? 'Scout both roads before setting out.' : 'Both refuge roads are open · Read the final page in the journal'
   } else if (g.depth === 6) {
     hint = rimeBriefing(g).detail
   } else if (g.depth === 7) {
@@ -307,6 +327,7 @@ export function drawLight(c, g, view, ring, z) {
     if (u.task === 'pin') label(a,b,'Right-click · ' + '◆'.repeat(u.hp),gold,2.85)
     if (u.crew) label(a,b,'Gun crew',teal)
   }
+  drawRookFloor(c, g, view, z, point, label)
   c.restore()
 }
 

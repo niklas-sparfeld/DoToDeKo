@@ -222,6 +222,7 @@ export function landForMap(map) {
 
 export function flatGround(map, col, row) {
   if (row < 0 || row >= H) return false
+  if (map.arena) return true
   if (map.area === 'camp') return campFlatTile(col, row)
   if (map.area === 'ruins') return row >= 8 && row <= 12
   return map.area === 'forest' && map.depth === 7 && yardClearing(col, row)

@@ -100,6 +100,8 @@ Send eight runners at one-second intervals per attempt. Start the lift and a vis
 
 ## 10 · The Blind End — First boss, the Snuffer
 
+*Superseded by [World 10 · Rook](world-10-rook.md). This draft remains for the old save layout.*
+
 The road ends at a cliff. In the cutaway below it, an iron hood on rails passes three hearths. A chain runs from its back to the bar above the refuge doors. Each of three bright pins holds one link. Show the pins as the boss health display. The player can see exactly what remains to break.
 
 1. **Set the trap.** Light the next hearth during the wave, in order near to far. Its flag powers a clamp on the rail. Use the safe planning interval as in the Lamp House to position and build before starting. A fixed Ember covers the last bend. Purchased Frost works on runners, while the hood rides above the road and ignores slows.

@@ -187,7 +187,7 @@ the tail of the matrix.
   compares tower DPS, upgrades and new construction, and favors covering more
   of the lane and its loops in ravine and forest mazes. It respects
   tower/level limits, building slots, construction travel, bogs/highlands,
-  line-of-sight-friendly positions for the Blind End pin, and hero
+  line-of-sight-friendly positions for the Rook arena's road and flags, and hero
   connectivity.
 - **Economy discipline**: default bots spend every available coin on the best
   affordable build or upgrade instead of banking. `defenseMargin` and
@@ -202,12 +202,12 @@ the tail of the matrix.
   allows, uses each named hero's starting inventory, learns and casts skills
   in the policy's order, and redeploys through the normal validation rules.
   Journey bots spend local gold as builders, pre-position heroes at Rime Cut's
-  winch, Lamp House cranks and Blind End rings during planning, drive a
-  Rifleman through the yard and ferry flag battles, and redeem Act I gates as
+  winch, Lamp House cranks and Rook's arena during planning, drive a
+  Rifleman through the yard, ferry and arena flag battles, and redeem Act I gates as
   completing the campaign. Scenario item policy fields remain in reports as
   legacy profile metadata; bots do not create or swap items.
 - **Hero micro**: focuses raiders closest to the keep in defense waves, holds
-  objective rings and attacks Blind End pins from a clear line of sight,
+  objective rings, dodges Rook's floor warnings and attacks him from a clear line of sight,
   pushes with the lane in the Sunken Road, prioritizes flag bearers and casts
   ready skills at valid targets with range/shape checks. A builder in the
   Sunken Road repairs damaged nearby structures for 5 gold.
@@ -289,9 +289,8 @@ immediately show which config revision produced which balance point.
   than a single wall.
 - **Use the economy where it is expressive.** For defense worlds, local gold
   changes coverage and upgrade depth. For objective worlds, the useful lever is
-  often the mechanic itself: Rime's winch/bypass and Blind End's pins/ring
-  produced heart losses that extra gold did not fix until the bot understood
-  them. Lane sieges, camp and Ferry Bell are less sensitive to local gold than
+  often the mechanic itself: Rime's winch/bypass and Rook's arena stream/flags/phases
+  produced losses that extra gold did not fix until the bot understood them. Lane sieges, camp and Ferry Bell are less sensitive to local gold than
   to roles and objective execution.
 - **Measure whole campaigns, not just isolated worlds.** Hearts are shared
   across Act I. A normal world that survives at one heart can make a later
@@ -312,7 +311,7 @@ immediately show which config revision produced which balance point.
   needs planning-phase builder↔hero/ranger role switches; heroes must
   pre-position at winches, cranks and rings; Blind End pins need a line-of-
   sight position away from the ring center; and special bypass runners at Rime
-  Cut and The Blind End must be in the threat profile or the bot overbuilds the
+  Cut and Rook's arena stream must be in the threat profile or the bot overbuilds the
   main loop and leaks the tail. When a world looks impossible, compare bot
   behavior against the objective and add the missing mechanic to both the bot
   and the test before changing numbers.
@@ -347,7 +346,7 @@ For the concrete Act I result and world-by-world notes, see the
 - Practice Sunken Road matches end at the first victory (`depth > 1`); the
   game intentionally generates a fresh random map on `onward`, so the
   simulator stops before that random step. Use Journey for long multi-area
-  runs. New Journeys complete Act I when the Snuffer falls and opens the
+  runs. New Journeys complete Act I when Rook falls and opens the
   refuge gates; the simulator records that tenth area and ends the run there
   even when a higher frontier target is requested. Local `act1Gold` budgets
   are tuned per world with normal clears reliable and hard barely winnable.

@@ -23,13 +23,17 @@ export function createDefeat(app, { send, openMenu }) {
       (journey ? ' · Frontier ' + g.frontier : g.mode === 'endless' ? ' · ' + place : '')
     $('defeatReason').textContent = greatwood && g.greatwood?.rings?.every(ring => ring.progress === -60)
       ? 'Red bearers hold every ring of the Greatwood.'
-      : g.light?.flagsLost ? 'Red Riflemen captured every flag.' : lane
+      : g.light?.flagsLost ? 'Red Riflemen captured every flag.'
+      : g.light?.location === 'rook' ? 'The arena claims the party. Rook still holds the road.'
+      : lane
       ? 'The allied nexus has fallen on ' + place + '.'
       : 'The keep has fallen. The watch goes dark.'
     $('defeatPlace').textContent = place
     $('defeatReached').textContent = lane
       ? place + ' siege'
-      : 'Wave ' + (g.wave + 1) + (journey ? ' of ' + waves(g).length : '')
+      : g.light?.location === 'rook'
+        ? 'Rook arena'
+        : 'Wave ' + (g.wave + 1) + (journey ? ' of ' + waves(g).length : '')
     hint = greatwood
       ? 'Retry restores the start of this wave with its discovery.'
       : journey

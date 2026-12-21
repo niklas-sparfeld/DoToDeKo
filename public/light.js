@@ -9,8 +9,12 @@ import { refreshRaiderRoute, walkRoute } from './pathing.js'
 import { isAct1 } from './act1.js'
 import { isBuilderType } from './builders.js'
 import { isGreatwood } from './greatwood-map.js'
+import {
+  ROOK_FLAGS, ROOK_ROAD, ROOK_CENTER, isRookArena, isLegacyBlind,
+  setupRook, startRook, moveRookPatrols,
+} from './rook.js'
 
-export const flagBattle = g => g.light?.location === 'yard' || g.light?.location === 'ferry'
+export const flagBattle = g => ['yard', 'ferry', 'rook'].includes(g.light?.location)
 export const yardTarget = l => l.sites.find(s => s.powered) ?? l.sites.find(s => s.progress > -capture)
 export const poweredSignals = g =>
   g?.light?.location === 'yard' && Array.isArray(g.light.sites)
@@ -30,8 +34,9 @@ export function lampShutterForWave(wave, total = LAMP_SHUTTERS) {
 }
 export const lampShutter = (g, wave = waveStep(g)) =>
   lampShutterForWave(wave, Math.max(1, waves(g).length))
-// The Snuffer's three pin rounds are the last three waves of The Blind End.
+// Legacy in-progress Blind End saves keep the three Snuffer pin rounds.
 export function pinPhase(g, wave = waveStep(g)) {
+  if (!isLegacyBlind(g)) return -1
   const total = Math.max(1, waves(g).length)
   const w = Math.max(0, Math.floor(Number(wave) || 0))
   const start = g.light?.pinStart ?? Math.max(0, total - 3)
@@ -40,7 +45,7 @@ export function pinPhase(g, wave = waveStep(g)) {
 export function activeLightSite(g) {
   if (!g?.light) return null
   if (g.depth === 9) return g.light.sites[lampShutter(g)] ?? null
-  if (g.depth === 10) {
+  if (isLegacyBlind(g)) {
     const pin = pinPhase(g)
     return pin >= 0 ? g.light.sites[pin] ?? null : null
   }
@@ -73,16 +78,14 @@ export function setupLight(g, { preserveGold = false } = {}) {
   if (!preserveGold && !isAct1(g)) g.gold = Math.max(60, g.gold)
   g.countdown = 0
   if (g.mode === 'journey') g.discovered = 4
-  const l = g.light = { sites: [], location: ['rime', 'yard', 'ferry', 'lamp', 'blind'][d - 6], deaths: [] }
+  const l = g.light = { sites: [], location: ['rime', 'yard', 'ferry', 'lamp', 'rook'][d - 6], deaths: [] }
   function device(a, b, type) {
     if (!rules.towers[type]) return
     g.towers.push({ i: cell(a, b, g.width), type, level: Math.min(1, rules.towers[type].levels.length - 1), rangeBonus: 0, ready: g.tick, spent: 0, fixed: true })
   }
-  if (d === 6 || d === 10) {
+  if (d === 6) {
     g.savedLanes ??= {}
-    g.savedLanes[d] = road(d === 6
-      ? [[0,10],[4,10],[4,6],[16,6],[16,10],[8,10],[8,14],[22,14],[22,10],[30,10]]
-      : [[0,10],[6,10],[6,14],[19,14],[19,10],[30,10]])
+    g.savedLanes[d] = road([[0,10],[4,10],[4,6],[16,6],[16,10],[8,10],[8,14],[22,14],[22,10],[30,10]])
     l.sites = [winch()]
   }
   if (d === 7) {
@@ -97,10 +100,11 @@ export function setupLight(g, { preserveGold = false } = {}) {
   }
   if (d === 10) {
     g.hp = Math.max(3, g.hp)
-    l.pinStart = waves(g).length - 3
-    l.pins = [3, 3, 3]
-    l.sites = [...hearths.map((a, i) => ring('ABC'[i], a, 5)), winch()]
-    device(24, 12, 1)
+    g.savedLanes ??= {}
+    g.savedLanes[10] = ROOK_ROAD.slice()
+    l.sites = ROOK_FLAGS.map(f => ring(f.name, f.a, f.b))
+    setupRook(g)
+    if (!preserveGold && !isAct1(g)) g.gold = Math.max(g.gold, rules.wave.act1Gold?.[9] ?? 220)
   }
 }
 
@@ -117,7 +121,8 @@ export function blockedSite(g, paths) {
   for (const s of g.light.sites)
     if (!siteApproach(g, paths, s)) return 'Keep ' + s.name + ' reachable'
   if (g.depth === 6 && [5,15].some(b => paths[cell(1,b,g.width)] < 0)) return 'Keep the officer shortcut open'
-  if (g.depth === 10 && [[1,5],[17,8]].some(([a,b]) => paths[cell(a,b,g.width)] < 0)) return 'Keep the patrol route open'
+  if (isLegacyBlind(g) && [[1,5],[17,8]].some(([a,b]) => paths[cell(a,b,g.width)] < 0)) return 'Keep the patrol route open'
+  if (isRookArena(g) && paths[cell(ROOK_CENTER.a, ROOK_CENTER.b, g.width)] < 0) return 'Keep the arena open'
   for (const u of g.units) if (u.task && (paths[u.i] < 0 || paths[u.to] < 0)) return 'Keep the patrol route open'
 }
 
@@ -148,7 +153,8 @@ export function captureLight(g) {
     const key = l.sites.filter(s => s.powered).map(s => s.name).join('')
     if (l.raisedKey !== key) syncYardRoute(g)
   }
-  if (g.phase === 'play' && flagBattle(g) && l.sites.every(s => s.progress === -capture)) {
+  if (g.phase === 'play' && flagBattle(g) && !isRookArena(g) &&
+      l.sites.every(s => s.progress === -capture)) {
     l.flagsLost = true
     g.phase = 'lost'
   }
@@ -167,12 +173,18 @@ export function syncYardRoute(g, quiet = false) {
 
 export function lightReady(g) {
   if (isGreatwood(g)) return
-  if (g.gates) return 'The chains have fallen'
+  if (g.gates) return 'Both refuge roads are open'
+  if (isRookArena(g) && g.rook?.defeated) return 'Rook is down'
   if (g.depth === 9 && g.light.lighter > hearths[lampShutter(g)]) return 'Wait for the lamplighter'
 }
 
 export function startLight(g) {
   const l = g.light
+  if (isRookArena(g)) {
+    startRook(g)
+    l.notice = ''
+    return
+  }
   if (g.depth === 7) {
     l.target = yardTarget(l)?.name
     syncYardRoute(g)
@@ -219,6 +231,10 @@ function patrol(g, task, target, a, b) {
 }
 
 export function movePatrols(g, travel) {
+  if (isRookArena(g)) {
+    moveRookPatrols(g, travel)
+    return
+  }
   const l = g.light, t = g.tick - g.waveStart, w = waveStep(g)
   if (g.depth === 6 && g.wave && [0, 16, 32].includes(t))
     patrol(g, t ? 'escort' : 'officer', l.sites[0], 1, rimeBank(w))
@@ -226,7 +242,7 @@ export function movePatrols(g, travel) {
     const target = l.sites.find(s => s.name === l.target) ?? yardTarget(l)
     if (target) patrol(g, 'bearer', target, 0, 10)
   }
-  if (g.depth === 10) {
+  if (isLegacyBlind(g)) {
     const pin = pinPhase(g)
     if (pin > 0 && !t) patrol(g, 'bearer', l.sites[pin], 1, 5)
     if (pin === 2 && t === 200) patrol(g, 'officer', l.sites[3], 17, 8)
@@ -287,6 +303,7 @@ export function crankHeld(g) {
 // Forced shutters and failed pin timers are objective penalties. They
 // deduct hearts directly, with no projectile or cover check.
 export function resolveLight(g) {
+  if (isRookArena(g)) return
   const l = g.light, t = g.tick - g.waveStart, w = waveStep(g)
   if (g.depth === 6 && !g.units.some(u => u.task === 'officer'))
     g.units = g.units.filter(u => u.task !== 'escort')
@@ -312,8 +329,8 @@ export function resolveLight(g) {
     }
     return
   }
-  const pin = g.depth === 10 ? pinPhase(g) : -1
-  if (g.depth === 10 && pin < 0) return
+  const pin = isLegacyBlind(g) ? pinPhase(g) : -1
+  if (isLegacyBlind(g) && pin < 0) return
   if (!l.pins || l.resolved || t < 400) return
   if (t === 400 && l.sites[pin].powered) {
     l.clamp = g.tick + 200

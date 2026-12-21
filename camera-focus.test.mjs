@@ -90,18 +90,16 @@ test('alert history keeps recent pings per scope and skips expired scopes', () =
   assert.deepEqual(scopeAlerts(history, 'missing'), [])
 })
 
-test('planning camera follows the active shutter or pin across all eight waves', () => {
-  for (const [depth, indices] of [
-    [9, [0, 1, 2, 0, 1, 2, 1, 2]],
-    [10, [null, null, null, null, null, 0, 1, 2]],
-  ]) {
-    const g = reach(depth)
-    for (const [wave, index] of indices.entries()) {
-      g.wave = wave
-      const site = g.light.sites[index]
-      assert.deepEqual(planningFocus(g, { depth, wave: wave - 1 }),
-        site ? { a: site.a, b: site.b + (depth === 9 ? 2 : 1) } : null)
-      assert.equal(planningFocus(g, { depth, wave }), null)
-    }
+test('planning camera follows the active shutter and frames the Rook arena', () => {
+  const g = reach(9)
+  for (const [wave, index] of [0, 1, 2, 0, 1, 2, 1, 2].entries()) {
+    g.wave = wave
+    const site = g.light.sites[index]
+    assert.deepEqual(planningFocus(g, { depth: 9, wave: wave - 1 }),
+      { a: site.a, b: site.b + 2 })
+    assert.equal(planningFocus(g, { depth: 9, wave }), null)
   }
+  const rook = reach(10)
+  assert.deepEqual(planningFocus(rook, { depth: 9, wave: 7 }), { a: 15, b: 9 })
+  assert.equal(planningFocus(rook, { depth: 10, wave: 0 }), null)
 })

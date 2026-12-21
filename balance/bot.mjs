@@ -3,7 +3,7 @@
 // through the same rules as browser clients and the server.
 import {
   rules, skill, skillDef, skillRank, skillRankLimit, towerStats, currentWave, waveScale,
-  heroStats,
+  heroStats, difficultyStats,
 } from '../public/config.js'
 import { act, towerTotals } from '../public/actions.js'
 import { buildingCap, builtBuilds, buildTime } from '../public/state.js'
@@ -11,6 +11,7 @@ import { isAct1, act1TowerActive, act1HasSlot, act1LocalTowers, act1TeamUsage } 
 import { usesBuildingShares, hasBuildingSlot, buildingSlotUsage } from '../public/building-slots.js'
 import { availableCharacters, pending, ruinTile, towerLimit, levelLimit } from '../public/expedition.js'
 import { lightReady, siteApproach, waveStep, activeLightSite } from '../public/light.js'
+import { isRookArena, rookTuning } from '../public/rook.js'
 import { walkRoute, routeFor, closestGround } from '../public/pathing.js'
 import { isGreatwood } from '../public/greatwood-map.js'
 import { isVisible, isExplored } from '../public/explore.js'
@@ -189,6 +190,26 @@ function waveProfile(g) {
     }
     return finish(sequence, types, [], rules.wave.lane.interval)
   }
+  if (isRookArena(g)) {
+    const tuning = rookTuning()
+    const e = rules.wave.enemies
+    const sequence = [], types = new Map()
+    const cycle = ['runner', 'raider', 'runner', 'guard']
+    const scaling = difficultyStats(g).health ?? 1
+    for (let n = 0; n < 12; n++) {
+      const id = cycle[n % cycle.length]
+      const source = e[id]
+      if (!source) continue
+      const stats = { group: id, speed: source.speed || 0.075, armor: source.armor ?? 0, resist: source.resist ?? 0 }
+      sequence.push(stats)
+      const entry = types.get(id) ?? { id, ...stats, count: 0, hpTotal: 0 }
+      const hp = Math.max(1, Math.round((source.hp ?? 100) * tuning.streamHealth * scaling))
+      entry.count++
+      entry.hpTotal += hp
+      types.set(id, entry)
+    }
+    return finish(sequence, types, [], tuning.streamInterval)
+  }
   const wave = currentWave(g)
   const scaling = waveScale(g, wave)
   const sequence = []
@@ -226,7 +247,7 @@ function waveProfile(g) {
       extras.push({ group: 'bypass', stats, count: 6, interval: 6, start: [22, 10] })
       types.set('bypass', { id: 'bypass', group: 'bypass', ...stats, count: 6, hpTotal: hp * 6, extra: true })
     }
-    if (runner && g.depth === 10) {
+    if (runner && g.light?.location === 'blind' && g.depth === 10) {
       const stats = { speed: runner.speed || 0.115, armor: runner.armor ?? 0, resist: runner.resist ?? 0 }
       const hp = Math.max(1, Math.ceil((runner.hp ?? 81) * scaling.healthScale))
       extras.push({ group: 'bypass10', stats, count: 4, interval: 6, start: [19, 10] })
@@ -240,6 +261,16 @@ function waveProfile(g) {
 // formula as the simulation so economy decisions track catalog changes.
 function waveThreat(g) {
   if (g.area === 'ruins') return 0
+  if (isRookArena(g)) {
+    const tuning = rookTuning(), scaling = difficultyStats(g).health ?? 1
+    const cycle = ['runner', 'raider', 'runner', 'guard']
+    let total = 0
+    for (let n = 0; n < 12; n++) {
+      const source = rules.wave.enemies[cycle[n % cycle.length]]
+      if (source) total += Math.max(1, Math.round(source.hp * tuning.streamHealth * scaling))
+    }
+    return total + Math.round((rules.wave.enemies.guard?.hp ?? 100) * tuning.streamHealth * scaling) * tuning.packSize
+  }
   const wave = currentWave(g)
   const scaling = waveScale(g, wave)
   let total = 0
@@ -2019,6 +2050,10 @@ function tryCast(g, seat, h, target, policy) {
 }
 
 function lightTarget(g, h, policy) {
+  if (isRookArena(g)) {
+    const boss = g.units.find((u) => u.hp > 0 && u.arenaBoss)
+    if (boss) return boss
+  }
   const pin = g.units.find((u) => u.hp > 0 && u.task === 'pin')
   if (pin) return pin
   if (g.depth === 6) {
@@ -2042,8 +2077,93 @@ function holdHero(g, seat, h, point) {
   return act(g, { kind: 'move', i, a: point[0], b: point[1] }, undefined, seat) === undefined
 }
 
+function rookDangerPoint(g, h) {
+  const action = g.rook?.act
+  if (!action) return null
+  const tick = g.tick
+  const avoid = (targetA, targetB) => {
+    const i = cell(Math.max(1, Math.min(g.width - 2, Math.round(targetA))),
+      Math.max(1, Math.min(H - 2, Math.round(targetB))), g.width)
+    if (i == null) return false
+    const paths = walkRoute(g)
+    if (paths[i] < 0) return false
+    const error = act(g, { kind: 'move', i, a: Math.max(0.6, Math.min(g.width - 1.6, targetA)),
+      b: Math.max(0.6, Math.min(H - 1.6, targetB)) }, undefined, seatForHero(g, h))
+    return error === undefined
+  }
+  const heroId = h.player
+  if (action.kind === 'slam' || action.kind === 'doubleSlam') {
+    const lastPulse = action.pulses?.[action.pulses.length - 1] ?? action.releaseAt
+    if (tick <= lastPulse + 2 && Math.hypot(h.a - action.point.a, h.b - action.point.b) <= action.radius + 0.45) {
+      const dx = h.a - action.point.a, dy = h.b - action.point.b
+      const d = Math.hypot(dx, dy) || 1
+      return avoid(action.point.a + dx / d * (action.radius + 1.4), action.point.b + dy / d * (action.radius + 1.4))
+        ? { a: action.point.a + dx / d * (action.radius + 1.4), b: action.point.b + dy / d * (action.radius + 1.4) }
+        : null
+    }
+    return null
+  }
+  if (action.kind === 'cleave' || action.kind === 'fan') {
+    if (tick > action.releaseAt + 2) return null
+    for (const line of action.lines ?? []) {
+      const dx = h.a - line.from.a, dy = h.b - line.from.b
+      const along = dx * line.da + dy * line.db
+      const side = dx * -line.db + dy * line.da
+      if (along < -0.2 || along > line.range) continue
+      if (Math.abs(side) > line.width + 0.75) continue
+      const sign = side >= 0 ? 1 : -1
+      const out = { a: h.a + -line.db * sign * 1.8, b: h.b + line.da * sign * 1.8 }
+      if (avoid(out.a, out.b)) return out
+      const other = { a: h.a - -line.db * sign * 1.8, b: h.b - line.da * sign * 1.8 }
+      if (avoid(other.a, other.b)) return other
+    }
+    return null
+  }
+  if (action.kind === 'charge') {
+    const dx = h.a - action.from.a, dy = h.b - action.from.b
+    const along = dx * action.da + dy * action.db
+    const side = dx * -action.db + dy * action.da
+    if (along < -0.5 || along > action.distance + (action.landingSlam?.radius ?? 0) + 1) return null
+    if (Math.abs(side) > action.pathWidth / 2 + (action.landingSlam?.radius ?? 0) + 0.7) return null
+    const sign = side >= 0 ? 1 : -1
+    const out = { a: h.a + -action.db * sign * 2.2, b: h.b + action.da * sign * 2.2 }
+    if (avoid(out.a, out.b)) return out
+    const other = { a: h.a - -action.db * sign * 2.2, b: h.b - action.da * sign * 2.2 }
+    if (avoid(other.a, other.b)) return other
+  }
+  return null
+}
+
+function seatForHero(g, h) { return h.player }
+
+function rookHeroAct(g, seat, h, policy) {
+  if (!isRookArena(g) || g.phase !== 'play') return false
+  const boss = g.units.find((u) => u.hp > 0 && u.arenaBoss)
+  if (!boss) return false
+  const dodge = rookDangerPoint(g, h)
+  if (dodge) return true
+  const [ba, bb] = position(boss, g.width)
+  const d = distance(h.a, h.b, ba, bb)
+  const range = heroStats(h).range
+  if (d > Math.max(0.9, range - 0.15) || !attackRay(g, h, boss).clear) {
+    // Stand just outside the boss's footprint so melee and ranged Wardens can strike.
+    const dx = h.a - ba, dy = h.b - bb
+    const len = Math.hypot(dx, dy) || 1
+    const want = Math.max(0.95, Math.min(range - 0.35, 2.2))
+    const goal = { a: ba + dx / len * want, b: bb + dy / len * want }
+    const tile = cell(Math.round(goal.a), Math.round(goal.b), g.width)
+    if (tile != null && walkRoute(g)[tile] >= 0 && !h.destination)
+      act(g, { kind: 'move', i: tile, a: goal.a, b: goal.b }, undefined, seat)
+    return true
+  }
+  if (h.target !== boss.id) act(g, { kind: 'attack', id: boss.id }, undefined, seat)
+  tryCast(g, seat, h, boss, policy)
+  return true
+}
+
 function lightHeroAct(g, seat, h, policy) {
   if (!g.light || g.phase !== 'play') return false
+  if (isRookArena(g)) return rookHeroAct(g, seat, h, policy)
   const depth = g.depth
   if (depth === 6) {
     const officer = g.units.find((u) => u.hp > 0 && u.task === 'officer' && !u.warded)
@@ -2140,6 +2260,24 @@ function heroAct(g, seat, h, policy) {
 }
 
 function rangerLightTarget(g, h) {
+  if (isRookArena(g)) {
+    const sites = g.light?.sites ?? []
+    if (!sites.length) return null
+    const bearers = g.units.filter(u => u.hp > 0 && u.task === 'bearer')
+    let best = null, bestScore = -Infinity
+    for (const site of sites) {
+      const progress = site.progress ?? 0
+      const defenders = bearers.filter(u => u.goal === site.name).length
+      let score = 0
+      if (progress < 60) score += 80
+      if (progress < 0) score += -progress * 1.6
+      if (progress >= 60) score += 20
+      score += defenders * 75
+      score -= distance(h.a, h.b, site.a, site.b) * 0.6
+      if (score > bestScore) { best = site; bestScore = score }
+    }
+    return best
+  }
   if (g.depth === 7) {
     const sites = g.light.sites
     const bearer = g.units.find((u) => u.hp > 0 && u.task === 'bearer' && u.goal)
@@ -2210,7 +2348,7 @@ function rangerPath(g, h, target, bot, key) {
 // Drive a Rifleman through ordinary campInput so flags raise barricades,
 // the ferry stays teal and red flag bearers are shot under the same rules.
 function lightRangerAct(g, seat, h, bot, policy) {
-  if (!g.light || !['yard', 'ferry'].includes(g.light.location)) return false
+  if (!g.light || !['yard', 'ferry', 'rook'].includes(g.light.location)) return false
   if (g.phase !== 'play') return false
   const target = rangerLightTarget(g, h)
   const key = [g.frontier, g.wave, g.light.location, target?.name ?? '', Math.round(g.tick / 20)].join(':')
@@ -2366,6 +2504,7 @@ function cheapestSpend(g, h, policy) {
 
 function roleForWorld(g, policy, forced, bot, h, seat) {
   const choices = availableCharacters(g)
+  if (isRookArena(g) && policy.companions && h?.type !== undefined) return h.type
   if (forced === undefined && g.mode === 'journey' && g.discovered != null) {
     const heroes = choices.filter((type) => Number.isInteger(type) && type >= 0)
     const canBuild = choices.includes(-1)

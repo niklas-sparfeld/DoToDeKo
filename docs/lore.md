@@ -80,23 +80,21 @@ The party finds a row of little brass cups under a single iron bar. Bram’s fat
 
 This time he carries a taper out along the gallery. The party holds the rope crossings below while he winds up the three shutters, starting at the end nearest home. Each crossing is closer to the raiders’ entrance. A Warden can brace the crank against two tugs on the rope.
 
-### Day 36 · The Blind End
+### Day 36 · Rook
 
-The last tower stands against bare rock. Inside, a travelling iron hood called **the Snuffer** still makes its rounds. It once covered each hearth while the keepers trimmed the wick. The raiders have hitched it to the great bar and set it walking, hauling the shutters shut again each time anyone tries to lift them.
+The road bends around an open fighting ground below the cliff. **Rook** is already standing in the middle: a black-armoured figure a head and shoulders above the tallest Warden, red light shining through a narrow slit in his visor, a blade as long as a gate resting across one shoulder. Bram says his name before anyone asks how he knows.
 
-The party lights each hearth in turn to draw the hood down at the bell. For ten seconds the weight comes off one of the three hitch pins. A Warden can drive it out in three blows.
-
-When the party breaks the hitch, the bar rises. Two slack chains drop through the floor. Far down the road the bells at Timberwatch answer, first one, then the other. The same bar that shut the lights also barred the two refuge roads.
+Raiders pour down the road behind him while red Riflemen race for the flags on either flank. The builders raise a choke along the bend. The Wardens break Rook's defences in three phases: a fast cleave and a ground slam, a marked charge ending in another slam, then a fan of cleaves, a charge and a double slam. The Riflemen fight for the two flags, whose rifle posts sweep the arena once held. When Rook falls, the road to the wall stands open.
 
 ### Day 37 · Beyond the wall
 
-A draught sweeps the papers against the eastern door. Through the western doorway the expedition leader recognises the yellow pane in Grandmother’s window. Glasswright’s Row is still standing. The party can scout that road or follow the old evacuation route east into the Reed Beds.
+With Rook down, the road to the wall stands open. The bells at Timberwatch answer each other. A draught sweeps the papers against the eastern door. Through the western doorway the expedition leader recognises the yellow pane in Grandmother’s window. Glasswright’s Row is still standing. The party can scout that road or follow the old evacuation route east into the Reed Beds.
 
 ### Act I epilogue · Camp
 
-When the Snuffer falls and the gates open, the illustrated epilogue plays over the Day 37 journal. It can be replayed from the menu once the roads are open.
+When Rook falls and the gates open, the illustrated epilogue plays over the Day 37 journal. It can be replayed from the menu once the roads are open.
 
-At the kitchen table, the three names in the margin of the leader’s map now belong to the people leaning over her shoulder. Bram’s father doused the lights to keep the raiders from following families to shelter. Freeing the bar has reopened the roads, but nobody knows who was left outside.
+At the kitchen table, the three names in the margin of the leader’s map now belong to the people leaning over her shoulder. Bram’s father pulled the lever to keep the raiders from following families to shelter. Rook held the last road until the party broke him. Opening that road has reopened both gates, but nobody knows who was left outside.
 
 Both roads meet in the courtyard. Here the expedition can keep watch for anyone coming home while others go out to search. They make Timberwatch their Camp and hang the bell ropes low enough for a child to reach. The leader marks the smallest light on the map.
 
@@ -113,7 +111,7 @@ Past the courtyard's deer path, an iron ring sits in the moss beneath an old oak
 After the return to Timberwatch, the party still has to learn the following.
 
 - Who fired the warning arrow, and what was due to happen at sunset?
-- Who showed the raiders how to hitch the Snuffer to the bar? What was Rook guarding on the Sunken Road?
+- Who set Rook over the last road, and what was he guarding on the Sunken Road?
 - Which families made it inside before the gates fell? Where was Grandmother that night? Who tended the smallest light, and is anyone still at the yellow window?
 - What else still walks the hidden side trails the Wardens kept in the deep forest?
 - What did the three worn iron rings in the Greatwood watch over, and who kept them?

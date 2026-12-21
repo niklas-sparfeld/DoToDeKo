@@ -609,8 +609,10 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
       c.scale(1 / z, 1 / z)
       const barH = self ? 6 : 5
       if (!title) {
-        const width = 56
-        healthBar(c, -width / 2, -barH, width, barH, u.hp / max, healthColor, { segments: 5 })
+        if (!u.arenaBoss) {
+          const width = 56
+          healthBar(c, -width / 2, -barH, width, barH, u.hp / max, healthColor, { segments: 5 })
+        }
         c.restore()
         continue
       }

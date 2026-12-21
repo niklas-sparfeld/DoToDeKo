@@ -150,6 +150,33 @@ export function validate(config) {
       if (Object.keys(v).some((field) => field !== 'human' && field !== 'bot')) return false
       return number(0.05, 2)(v.human) && number(0, 2)(v.bot)
     },
+    rook: (v) => {
+      if (v === undefined) return true
+      const fields = [
+        'maxHp', 'armor', 'resist', 'size', 'startDelay', 'lockTicks', 'fanLockTicks',
+        'slamLockTicks', 'chargeLockTicks', 'doubleGapTicks', 'doubleRecoverTicks',
+        'cleaveRange', 'cleaveWidth', 'cleaveSpeed', 'cleaveDamage', 'fanAngle', 'fanCount',
+        'slamRadius', 'slamDamage', 'chargeSpeed', 'chargeWidth', 'chargeDamage',
+        'chargeRecoverTicks', 'slamStuckTicks', 'cleaveRecoverTicks', 'fanRecoverTicks',
+        'postDamage', 'postInterval', 'postRange', 'streamInterval', 'streamHealth',
+        'packInterval', 'packSize', 'squadInterval', 'squadSize', 'squadHP', 'squadSpeed',
+        'squadStart', 'maxSquads',
+      ]
+      if (!record(v) || Object.keys(v).some(key => !fields.includes(key))) return false
+      if (!positive(v.maxHp) || !percent(v.armor) || !percent(v.resist) || !number(1, 12)(v.size)) return false
+      for (const key of ['startDelay', 'lockTicks', 'fanLockTicks', 'slamLockTicks',
+        'chargeLockTicks', 'doubleGapTicks', 'doubleRecoverTicks', 'cleaveDamage',
+        'fanCount', 'slamDamage', 'chargeDamage', 'chargeRecoverTicks',
+        'slamStuckTicks', 'cleaveRecoverTicks', 'fanRecoverTicks', 'postDamage',
+        'postInterval', 'streamInterval', 'packInterval', 'packSize', 'squadInterval',
+        'squadSize', 'squadHP', 'squadStart', 'maxSquads'])
+        if (!positive(v[key])) return false
+      for (const key of ['cleaveRange', 'postRange', 'slamRadius'])
+        if (!number(0.01, 100)(v[key])) return false
+      for (const key of ['cleaveWidth', 'cleaveSpeed', 'fanAngle', 'chargeSpeed', 'chargeWidth'])
+        if (!number(0.001, 100)(v[key])) return false
+      return number(0.01, 1)(v.streamHealth) && number(0.001, 1)(v.squadSpeed)
+    },
     styles: (v) => list(v, 8) && v.every(style => {
       if (!record(style)) return false
       if (!/^[a-z0-9][a-z0-9-]*$/i.test(style.id) || style.id.length > 24) return false
