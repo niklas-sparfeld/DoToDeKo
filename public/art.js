@@ -1,4 +1,5 @@
 import { drawLanterns } from './fog.js'
+import { t, content } from './i18n.js'
 import {
   boardTiles, fieldCell, modelScale, elevationAt, sectorEnd, x, y, position,
 } from './world.js'
@@ -508,6 +509,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
       const i = fieldCell(pile.a, pile.b, tw)
       if (!entry || i == null || !isVisible(g, i)) continue
       const color = itemTint(entry)
+      const name = entry.id ? content('item', entry.id, 'name', entry.name) : entry.name
       const [px, py] = project(pile.a, pile.b, elev(i) + 1.05)
       c.save()
       c.translate(px, py)
@@ -517,9 +519,9 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
       c.textBaseline = 'middle'
       c.lineWidth = 3.5
       c.strokeStyle = 'rgba(10, 17, 21, 0.9)'
-      c.strokeText(entry.name, 0, -8)
+      c.strokeText(name, 0, -8)
       c.fillStyle = color
-      c.fillText(entry.name, 0, -8)
+      c.fillText(name, 0, -8)
       c.restore()
     }
     for (const t of g.towers) {
@@ -568,7 +570,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
       const accent = controlled ? (self ? '#ffda83' : pingColor(u.player)) : mix('#b58d50', color, 0.35)
       const fill = controlled ? mix(accent, '#fff8e8', 0.55) : '#fff5dc'
       if (u.type === 'ranger' && controlled) {
-        const name = self ? 'You' : controllerName(roster, u.player)
+        const name = self ? t('common.you') : controllerName(roster, u.player)
         const font = `bold ${self ? 11 : 10}px ${SANS}`
         const barH = self ? 5 : 4
         const textY = -(barH + 2 + (self ? 6 : 5.5))
@@ -592,17 +594,17 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
       let title = ''
       let meta = ''
       if (u.structure) {
-        title = stats.name
-        if (u.locked) meta = 'Locked'
+        title = u.structure === 'Tower' ? t('content.structure.tower.name') : t('content.structure.nexus.name')
+        if (u.locked) meta = t('art.locked')
       } else if (controlled) {
-        title = self ? 'You' : controllerName(roster, u.player)
+        title = self ? t('common.you') : controllerName(roster, u.player)
         const detail = []
-        if (!isBuilderType(u.type) && Number.isInteger(u.level)) detail.push('Lv ' + u.level)
-        if (u.type === 'champion' && u.state === 'recall') detail.push('Recalling')
-        else if (u.type === 'champion' && u.state === 'retreat') detail.push('Low HP')
+        if (!isBuilderType(u.type) && Number.isInteger(u.level)) detail.push(t('common.lvCompact', { level: u.level }))
+        if (u.type === 'champion' && u.state === 'recall') detail.push(t('art.recalling'))
+        else if (u.type === 'champion' && u.state === 'retreat') detail.push(t('art.lowHp'))
         meta = detail.join(' · ')
       } else if (u.type === 'champion') {
-        title = u.state === 'recall' ? 'Recalling' : u.state === 'retreat' ? 'Low HP' : ''
+        title = u.state === 'recall' ? t('art.recalling') : u.state === 'retreat' ? t('art.lowHp') : ''
       }
       c.save()
       c.translate(a, b)

@@ -1,9 +1,10 @@
 import { rules, heroStats, saveHeroProgress, loadHeroProgress, normalizeHeroProgress, meetHeroes, lockWorldScaling, buffTotal, normalizeInventory } from './config.js'
 import { validGroundItems, normalizeGroundItems, remapGroundItems, spawnGroundItem } from './inventory.js'
 import { emptyExploration, ensureExploration, validExploration, normalizeExploration } from './explore.js'
-import { newCamp, releaseRanger, retreatRanger } from './camp.js'
+import { newCamp, releaseRanger, retreatRanger, reconcileCampRoster } from './camp.js'
 import { ticketStart, bleedTicks } from './camp-map.js'
-import { normalizeRangerSkills, clearPlayerRangerSkills, resetRangerKit } from './rifle-skills.js'
+import { normalizeRangerSkills, clearPlayerRangerSkills, resetRangerKit, savePlayerInventory, cancelRangerHold } from './rifle-skills.js'
+import { reconcileMixedFillers } from './rifle-fillers.js'
 import { setupLight, startLight, syncYardRoute } from './light.js'
 import { isRookArena, normalizeRookState, rookDefeated, routRookArena } from './rook.js'
 import { setupLane, syncLaneScaling } from './lane.js'
@@ -679,6 +680,7 @@ function restoreGreatwoodWorld(world) {
   ensureNotices(world)
   if (heroesAvailable(world)) meetHeroes(world)
   normalizeRangerSkills(world)
+  if (world.camp) reconcileCampRoster(world)
   world.playerStats = normalizePlayerStats(world.playerStats)
   refreshRaiderRoute(world)
   restoreWalkers(world)
@@ -733,6 +735,7 @@ function replaceLegacyGreatwoodWorld(saved) {
   normalizeHeroProgress(world)
   if (heroesAvailable(world)) meetHeroes(world)
   normalizeRangerSkills(world)
+  if (world.camp) reconcileCampRoster(world)
   seatPartyAtOpening(world)
   refreshRaiderRoute(world)
   updateGreatwoodVision(world)
@@ -880,6 +883,8 @@ function restoreWorld(saved) {
   else if (!world.camp) refreshRaiderRoute(world)
   if (!world.camp) restoreWalkers(world)
   normalizeRangerSkills(world)
+  if (world.camp) reconcileCampRoster(world)
+  else reconcileMixedFillers(world)
   return world
 }
 
@@ -1129,6 +1134,7 @@ export function enterGreatwood(g, { seed, parked = null } = {}) {
   normalizeHeroProgress(g)
   if (heroesAvailable(g)) meetHeroes(g)
   normalizeRangerSkills(g)
+  if (g.camp) reconcileCampRoster(g)
   refreshRaiderRoute(g)
   updateGreatwoodVision(g)
   saveCheckpoint(g)
@@ -1304,9 +1310,26 @@ function initializeAct1(g, { notice = false } = {}) {
       const nextGold = rules.wave.act1Gold?.[5] ?? 0
       text += title + ' is a ticket battle with no local gold. ' + next + ' opens after victory with ' + nextGold + ' gold.'
     } else text += title + ' supplies no gold.'
-    pushNotice(g, { kind: 'handover', text })
-    if (bonus > 0) pushNotice(g, { kind: 'bonus', text: "Prospector's Purse adds " + bonus + ' gold.' })
-    if (deferred > 0) pushNotice(g, { kind: 'bonus', text: 'Carried finds add ' + deferred + ' gold.' })
+    pushNotice(g, {
+      kind: 'handover', text,
+      code: 'handover',
+      params: {
+        towers, previousTitle, title, gold: base, next: rules.journal?.[5]?.title ?? 'Rime Cut',
+        previousId: rules.journal?.[previous - 1]?.id ?? null,
+        currentId: rules.journal?.[index]?.id ?? null,
+        nextId: rules.journal?.[5]?.id ?? 'rime-cut',
+        nextGold: rules.wave.act1Gold?.[5] ?? 0,
+        ticketBattle: g.area === 'camp' || g.frontier === 5,
+      },
+    })
+    if (bonus > 0) pushNotice(g, {
+      kind: 'bonus', text: "Prospector's Purse adds " + bonus + ' gold.',
+      code: 'bonusProspector', params: { gold: bonus },
+    })
+    if (deferred > 0) pushNotice(g, {
+      kind: 'bonus', text: 'Carried finds add ' + deferred + ' gold.',
+      code: 'bonusCarried', params: { gold: deferred },
+    })
   }
 }
 
@@ -1571,6 +1594,7 @@ export function restoreCheckpoint(g) {
   restored.party = restored.party.filter(p => present.has(p.player))
   restored.pings = []
   normalizeRangerSkills(restored)
+  if (restored.camp) reconcileCampRoster(restored)
   if (isRookArena(restored)) normalizeRookState(restored)
   clearLegacyBuilds(restored)
   migrateLegacyRelics(restored)
@@ -1601,6 +1625,7 @@ export function retreat(g, player) {
   if (g.camp) return retreatRanger(g, player)
   const h = g.party.find(p => p.player === player)
   if (!h || (isGreatwood(g) && h.respawn > 0)) return false
+  if (h.type === 'ranger') cancelRangerHold(h)
   cancelTowerMove(g, player)
   retreatHero(g, h)
   return true
@@ -1608,9 +1633,19 @@ export function retreat(g, player) {
 export function depart(g, player) {
   cancelTowerMove(g, player)
   if (g.camp) releaseRanger(g, player)
-  else if (g.party.find(p => p.player === player)?.type === 'ranger') clearPlayerRangerSkills(g, player)
+  else {
+    const held = g.party.find(p => p.player === player)
+    if (held?.type === 'ranger') cancelRangerHold(held)
+    const ranger = g.party.find(p => p.player === player)?.type === 'ranger'
+    if (ranger) {
+      const h = g.party.find(p => p.player === player)
+      savePlayerInventory(g, player, h)
+      clearPlayerRangerSkills(g, player)
+    }
+  }
   for (const h of g.party) if (h.player === player) saveHeroProgress(g, h)
   g.party = g.party.filter(p => p.player !== player)
+  if (!g.camp) reconcileMixedFillers(g)
 }
 
 // Each world adds a party-wide slot budget when revealed. Worlds beyond the

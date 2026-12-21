@@ -1,5 +1,5 @@
 import { initParty, cancelSwaps, requestFor, partyAction, assignRoles, playCompanions, syncSeats } from './companions.mjs'
-import { configure, rules, ranger, skillRank, skillDef } from './public/config.js'
+import { configure, rules, ranger, skillRank, skillDef, skillId } from './public/config.js'
 import { readCatalog } from './catalog.mjs'
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { createServer as createHttpServer } from 'node:http'
@@ -16,7 +16,9 @@ import {
   buildingCap, builtBuilds,
 } from './public/state.js'
 import { worldNumber, killStatsFor } from './public/stats.js'
+import { serverErrorPayload } from './public/messages.js'
 import { isAct1, act1Battlefield, act1TeamUsage } from './public/act1.js'
+import { cancelPlayerHold } from './public/rifle-skills.js'
 import { usesBuildingShares, buildingSlotUsage } from './public/building-slots.js'
 import { builderColor, builderName, isBuilderType } from './public/builders.js'
 import { DEFAULT_SKIN, normalizeSkin } from './public/skins.js'
@@ -198,8 +200,11 @@ const messages = []
 const readers = new Set()
 const present = new Map() // nickname -> open chat streams
 const historyLimit = 200
-function publish(kind, text, player = '') {
-  const entry = { kind, text, player, at: Date.now() }
+function publish(kind, text, player = '', extra = {}) {
+  const entry = {
+    kind, text, player, at: Date.now(),
+    ...(extra.code ? { code: extra.code, params: extra.params ?? {} } : {}),
+  }
   messages.push(entry)
   if (messages.length > historyLimit) messages.shift()
   const data = 'data: ' + JSON.stringify(entry) + '\n\n'
@@ -742,6 +747,11 @@ const route = async (req, res) => {
     res.writeHead(status)
     res.end(msg)
   }
+  const replyActionError = (status, error) => {
+    const payload = serverErrorPayload(error)
+    res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+    res.end(JSON.stringify(payload))
+  }
   const url = new URL(req.url, 'http://localhost')
   if (!allowedRequestHost(req)) return reply(400, 'Bad host')
   if (req.method === 'POST' && url.pathname === '/login') {
@@ -814,7 +824,7 @@ const route = async (req, res) => {
     if (name) {
       const count = present.get(name) ?? 0
       present.set(name, count + 1)
-      if (!count) publish('presence', 'joined', name)
+      if (!count) publish('presence', 'joined', name, { code: 'joined' })
     }
     res.on('close', () => {
       if (!readers.delete(res) || !name) return
@@ -822,7 +832,7 @@ const route = async (req, res) => {
       if (count > 0) present.set(name, count)
       else {
         present.delete(name)
-        publish('presence', 'left', name)
+        publish('presence', 'left', name, { code: 'left' })
       }
     })
     return
@@ -894,7 +904,10 @@ const route = async (req, res) => {
       }
       initParty(run)
       runs.set(run.id, run)
-      publish('system', (run.createdBy || 'A player') + ' created “' + run.name + '”.')
+      publish('system', (run.createdBy || 'A player') + ' created “' + run.name + '”.', '', {
+        code: 'createdRun',
+        params: { player: run.createdBy || 'A player', name: run.name },
+      })
       saveNow()
       res.writeHead(201, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
       res.end(JSON.stringify(runInfo(run)))
@@ -996,7 +1009,10 @@ const route = async (req, res) => {
       connections.delete(token)
       run.sessions.delete(session)
       const player = run.game.party.find(p => p.player === seat)
-      if (player) delete player.blueprintMove
+      if (player) {
+        delete player.blueprintMove
+        cancelPlayerHold(run.game, seat)
+      }
       cancelSwaps(run, seat)
       if (runs.get(run.id) !== run) return
       if (!run.sessions.size) {
@@ -1017,14 +1033,14 @@ const route = async (req, res) => {
       req.headers.origin !== requestOrigin(req) ||
       req.headers['content-type'] !== 'application/json'
     )
-      return reply(403, 'Forbidden')
+      return replyActionError(403, 'Forbidden')
     let body = ''
     try {
       body = await readBody(req, 8192)
       const command = JSON.parse(body)
       const { token, kind } = command
       const session = connections.get(token)
-      if (!session || runs.get(session.run.id) !== session.run) return reply(403, 'Reconnect to play')
+      if (!session || runs.get(session.run.id) !== session.run) return replyActionError(403, 'Reconnect to play')
       const run = session.run
       const game = run.game
       const channel = commandChannel(kind)
@@ -1038,11 +1054,18 @@ const route = async (req, res) => {
         const { slot } = command
         const hero = game.party.find(h => h.player === session.seat)
         if (!Number.isInteger(slot) || slot < 0 || slot > 3 ||
-            !(hero?.type >= 0) || !skillRank(hero, slot)) return reply(409, 'Learn this skill first')
+            !(hero?.type >= 0) || !skillRank(hero, slot)) return replyActionError(409, 'Learn this skill first')
         const seconds = Math.ceil(hero.cool[slot] / 20)
         const ability = 'QWER'[slot] + ' · ' + skillDef(hero, slot).name
+        const params = {
+          slot: 'QWER'[slot], skill: skillDef(hero, slot).name,
+          skillId: skillId(hero, slot), run: run.name,
+          ...(seconds ? { seconds } : {}),
+        }
         publish('info', ability + (seconds ? ' ready in ' + seconds + 's' : ' ready') +
-          ' · ' + run.name, run.names.get(session.seat) || 'Player ' + session.seat)
+          ' · ' + run.name, run.names.get(session.seat) || 'Player ' + session.seat, {
+          code: seconds ? 'skillReadyIn' : 'skillReady', params,
+        })
         return reply(204, '')
       }
       if (kind === 'camera') return reply(204, '')
@@ -1054,7 +1077,7 @@ const route = async (req, res) => {
         return reply(204, '')
       }
       if (kind === 'ready') {
-        if (run.active) return reply(409, 'Run already started')
+        if (run.active) return replyActionError(409, 'Run already started')
         if (command.ready === false) run.ready.delete(session.seat)
         else run.ready.add(session.seat)
         broadcast(run)
@@ -1063,7 +1086,7 @@ const route = async (req, res) => {
       }
       if (kind === 'startRun') {
         const error = startRoom(run, session.seat)
-        if (error) return reply(409, error)
+        if (error) return replyActionError(409, error)
         broadcast(run)
         saveNow()
         return reply(204, '')
@@ -1085,7 +1108,7 @@ const route = async (req, res) => {
         : act(game, command, undefined, session.seat, receipt)
       if (error) {
         if (reloading && rules !== previousRules) configure(previousRules)
-        return reply(409, error)
+        return replyActionError(409, error)
       }
       if (['deploy', 'redeploy', 'reset', 'mode'].includes(kind)) cancelSwaps(run, session.seat)
       if (management || ['deploy', 'discover', 'reset', 'departGreatwood'].includes(kind)) assignRoles(run)
@@ -1106,7 +1129,7 @@ const route = async (req, res) => {
       }
       return reply(204, '')
     } catch {
-      return reply(400, 'Bad request')
+      return replyActionError(400, 'Bad request')
     }
   }
   if (!Object.hasOwn(files, url.pathname)) return reply(404, 'Missing')

@@ -2,15 +2,49 @@
 import { rules, ranger, itemTint, INVENTORY_SIZE } from './config.js'
 import { svgWrap, uiIcons, itemIcons, itemIconKey } from './icons.js'
 import { BLUEPRINT, WORKER, isBuilderType } from './builders.js'
+import { t, content, tn } from './i18n.js'
 
 export function playerName(member) {
-  return member.name || 'Player ' + member.seat
+  return member.name || t('roster.playerSeat', { seat: member.seat })
 }
 // Name of the player or AI seat controlling a character.
 export function controllerName(roster, seat) {
   if (!Number.isInteger(seat)) return ''
   const member = Array.isArray(roster) ? roster.find(p => p.seat === seat) : null
-  return member ? playerName(member) : 'Player ' + seat
+  return member ? playerName(member) : t('roster.playerSeat', { seat })
+}
+
+export function displayRole(role) {
+  if (!role) return t('roster.watching')
+  if (role === 'Watching') return t('roster.watching')
+  if (role === 'Builder') return t('character.builder')
+  if (role === 'Blueprint') return t('character.blueprint')
+  if (role === 'Rifleman') return t('character.ranger')
+  const hero = rules?.loadouts?.heroes?.find?.(entry => entry.name === role)
+  if (hero) return content('hero', hero.id, 'name', hero.name)
+  return role
+}
+export function heroDisplayName(type, fallback = '') {
+  if (type === 'ranger') return t('character.ranger', undefined, fallback || ranger.name)
+  if (type === BLUEPRINT) return t('character.blueprint', undefined, fallback || 'Blueprint')
+  if (type === WORKER) return content('builder', 'builder', 'name', fallback || 'Builder')
+  if (Number.isInteger(type) && type >= 0 && rules.loadouts.heroes[type]) {
+    const hero = rules.loadouts.heroes[type]
+    return content('hero', hero.id, 'name', fallback || hero.name)
+  }
+  return fallback
+}
+export function itemDisplayName(item) {
+  if (!item) return ''
+  if (item.id) return content('item', item.id, 'name', item.name)
+  const indexed = rules?.loadouts?.items?.find?.(entry => entry.name === item.name)
+  return indexed?.id ? content('item', indexed.id, 'name', indexed.name) : item.name
+}
+export function itemDisplayDescription(item) {
+  if (!item) return ''
+  if (item.id) return content('item', item.id, 'description', item.description ?? '')
+  const indexed = rules?.loadouts?.items?.find?.(entry => entry.name === item.name)
+  return indexed?.id ? content('item', indexed.id, 'description', indexed.description ?? '') : (item.description ?? '')
 }
 export function playerColor(member) {
   if (member.team === 0) return '#51f8d6'
@@ -23,10 +57,14 @@ export function characterKind(type) {
   return Number.isInteger(type) && type >= 0 && !!rules?.loadouts?.heroes?.[type] ? 'warden' : null
 }
 export function characterTitle(type) {
-  if (type === 'ranger') return ranger.name
-  if (type === BLUEPRINT) return 'Blueprint'
-  if (type === WORKER) return rules?.loadouts?.builder?.name ?? 'Builder'
-  if (Number.isInteger(type) && type >= 0) return rules?.loadouts?.heroes?.[type]?.name ?? 'Warden'
+  if (type === 'ranger') return t('character.ranger', undefined, ranger.name)
+  if (type === BLUEPRINT) return t('character.blueprint')
+  if (type === WORKER) return content('builder', 'builder', 'name', rules?.loadouts?.builder?.name ?? 'Builder')
+  if (Number.isInteger(type) && type >= 0 && rules?.loadouts?.heroes?.[type]) {
+    const hero = rules.loadouts.heroes[type]
+    return content('hero', hero.id, 'name', hero.name)
+  }
+  if (Number.isInteger(type) && type >= 0) return t('character.warden')
   return ''
 }
 export function roleGlyphMarkup(kind) {
@@ -40,29 +78,33 @@ export function memberKind(member) {
   return null
 }
 function playerDetail(member) {
-  let detail = member.role || 'Watching'
-  if (Number.isInteger(member.level)) detail += ' · Lv ' + member.level
-  if (member.team === 0) detail += ' · Teal'
-  else if (member.team === 1) detail += ' · Red'
+  let detail = displayRole(member.role || 'Watching')
+  if (Number.isInteger(member.level)) detail += ' · ' + t('common.lvCompact', { level: member.level })
+  if (member.team === 0) detail += ' · ' + t('common.teal')
+  else if (member.team === 1) detail += ' · ' + t('common.red')
   return detail
 }
 export function playerState(member) {
-  if (member.waiting) return ['Waiting', 'away']
+  if (member.waiting) return [t('roster.state.waiting'), 'away']
   if (member.dead || member.respawn > 0)
-    return [member.respawn > 0 ? 'Dead · ' + member.respawn + 's' : 'Dead · choosing', 'down']
-  if (member.online === false) return ['Away', 'away']
-  if (member.ready === true) return ['Ready', 'ready']
-  if (member.ready === false) return ['Not ready', 'away']
+    return [member.respawn > 0
+      ? t('roster.state.deadSeconds', { seconds: member.respawn })
+      : t('roster.state.deadChoosing'), 'down']
+  if (member.online === false) return [t('roster.state.away'), 'away']
+  if (member.ready === true) return [t('roster.state.ready'), 'ready']
+  if (member.ready === false) return [t('roster.state.notReady'), 'away']
   return null
 }
 // In-battle status: everyone gets an explicit label, including healthy players.
 export function battleState(member) {
   if (member.dead || member.respawn > 0)
-    return [member.respawn > 0 ? 'Respawning · ' + member.respawn + 's' : 'Dead · choosing', 'down']
-  if (member.waiting) return ['Waiting', 'away']
-  if (member.online === false) return ['Away', 'away']
-  if (member.deployed === false || !member.role || member.role === 'Watching') return ['Not deployed', 'away']
-  return ['Alive', 'alive']
+    return [member.respawn > 0
+      ? t('roster.state.respawningSeconds', { seconds: member.respawn })
+      : t('roster.state.deadChoosing'), 'down']
+  if (member.waiting) return [t('roster.state.waiting'), 'away']
+  if (member.online === false) return [t('roster.state.away'), 'away']
+  if (member.deployed === false || !member.role || member.role === 'Watching') return [t('roster.state.notDeployed'), 'away']
+  return [t('roster.state.alive'), 'alive']
 }
 export function rosterKey(roster, seat, online, world) {
   return JSON.stringify([roster, seat, online, world])
@@ -70,31 +112,36 @@ export function rosterKey(roster, seat, online, world) {
 export function slotSummary(slots) {
   if (!slots || !Number.isInteger(slots.used) || !Number.isInteger(slots.cap)) return null
   if (slots.team && Number.isInteger(slots.team.used) && Number.isInteger(slots.team.cap))
-    return slots.used + '/' + slots.cap + ' · Team ' + slots.team.used + '/' + slots.team.cap
+    return slots.used + '/' + slots.cap + ' · ' + t('roster.slotSummaryTeam', {
+      used: slots.team.used, cap: slots.team.cap,
+    })
   if (Number.isInteger(slots.queued))
-    return slots.used + '/' + slots.cap + (slots.queued > 0 ? ' · ' + slots.queued + ' queued' : '')
+    return slots.used + '/' + slots.cap + (slots.queued > 0 ? ' · ' + t('roster.queuedCount', { count: slots.queued }) : '')
   return slots.used + ' / ' + slots.cap
 }
 function slotTitle(slots, deployed, team) {
-  if (!slots) return deployed ? 'No tower slots in this area' : 'No tower slots while watching'
-  const excess = (value, share) => value > share ? ' · ' + (value - share) + ' over' : ''
+  if (!slots) return t(deployed ? 'roster.noTowerSlotsArea' : 'roster.noTowerSlotsWatching')
+  const excess = (value, share) => value > share ? ' · ' + t('roster.overCount', { count: value - share }) : ''
   if (slots.team && Number.isInteger(slots.team.used)) {
     const row = slots
-    const t = slots.team
-    return 'Personal share ' + row.used + '/' + row.cap +
-      ' (' + row.built + ' built, ' + row.reserved + ' reserved, ' + row.free + ' remaining' +
-      excess(row.used, row.cap) + ')' +
-      ' · World total ' + t.used + '/' + t.cap +
-      ' (' + t.built + ' built, ' + t.reserved + ' reserved, ' + t.free + ' remaining' +
-      excess(t.used, t.cap) + ')'
+    const teamSlots = slots.team
+    return t('roster.personalShareTitle', {
+      used: row.used, cap: row.cap, built: row.built, reserved: row.reserved, free: row.free,
+      excess: excess(row.used, row.cap),
+      teamUsed: teamSlots.used, teamCap: teamSlots.cap, teamBuilt: teamSlots.built,
+      teamReserved: teamSlots.reserved, teamFree: teamSlots.free,
+      teamExcess: excess(teamSlots.used, teamSlots.cap),
+    })
   }
   if (team) {
     const queued = Number.isInteger(slots.queued) ? slots.queued : 0
     const free = Math.max(0, slots.cap - slots.used - queued)
-    return slots.used + ' built of ' + slots.cap + ' shared team tower slots' +
-      (queued ? ' · ' + queued + ' queued' : '') + ' · ' + free + ' available'
+    return t('roster.sharedTeamTitle', {
+      used: slots.used, cap: slots.cap, queued, free,
+      queuedText: queued ? ' · ' + t('roster.queuedCount', { count: queued }) : '',
+    })
   }
-  return slots.used + ' built of ' + slots.cap + ' personal tower slots'
+  return t('roster.personalTitle', { used: slots.used, cap: slots.cap })
 }
 export function inventoryEntries(inventory) {
   if (!Array.isArray(inventory)) return null
@@ -114,20 +161,20 @@ function appendIdentity(parent, member, seat) {
   if (seat === member.seat) {
     const you = document.createElement('span')
     you.className = 'player-you'
-    you.textContent = 'You'
+    you.textContent = t('common.you')
     parent.append(you)
   }
   if (member.bot) {
     const ai = document.createElement('span')
     ai.className = 'player-tag ai'
-    ai.textContent = 'AI'
+    ai.textContent = t('common.ai')
     parent.append(ai)
   }
   if (memberKind(member) === 'crew') {
     const mark = document.createElement('span')
     mark.className = 'player-kind crew'
     mark.setAttribute('role', 'img')
-    mark.title = 'Your own crew · tools and weapons stay with the player'
+    mark.title = t('roster.crewOwnTitle')
     mark.setAttribute('aria-label', mark.title)
     mark.innerHTML = roleGlyphMarkup('crew')
     parent.append(mark)
@@ -146,8 +193,7 @@ function statusBadge(status) {
 }
 function killLabel(count, unit) {
   const n = Number.isInteger(count) && count > 0 ? count : 0
-  const plural = unit === 'hero' ? 'heroes' : unit + 's'
-  return n + ' ' + (n === 1 ? unit : plural)
+  return tn('roster.kill.' + unit, n)
 }
 function killPair(minions, heroes) {
   return killLabel(minions, 'minion') + ' · ' + killLabel(heroes, 'hero')
@@ -184,14 +230,14 @@ function dashItems(member) {
   cell.className = 'dash-cell'
   const key = document.createElement('span')
   key.className = 'dash-label'
-  key.textContent = 'Items'
+  key.textContent = t('roster.items')
   cell.append(key)
   const entries = inventoryEntries(member.inventory)
   if (!entries) {
     const none = document.createElement('span')
     none.className = 'dash-value dash-empty'
     none.textContent = '—'
-    none.title = memberKind(member) === 'crew' ? 'Crew do not carry an item pack' : 'No item pack'
+    none.title = t(memberKind(member) === 'crew' ? 'roster.crewNoItemPack' : 'roster.noItemPack')
     cell.title = none.title
     cell.append(none)
     return cell
@@ -201,19 +247,23 @@ function dashItems(member) {
   const names = []
   pips.setAttribute('role', 'img')
   for (const entry of entries) {
-    if (entry) names.push(entry.name)
+    const name = entry ? itemDisplayName(entry) : ''
+    if (entry) names.push(name)
     const pip = document.createElement('span')
     pip.className = 'dash-item' + (entry ? '' : ' empty')
-    pip.title = entry ? entry.name : 'Empty'
+    pip.title = entry ? name : t('common.empty')
     if (entry) {
       pip.style.setProperty('--item-color', itemTint(entry))
       pip.innerHTML = svgWrap(itemIcons[itemIconKey(entry)])
     }
     pips.append(pip)
   }
-  const summary = (member.role || 'Hero') + ' items: ' + (names.length ? names.join(', ') : 'none')
+  const summary = t('roster.heroItemsSummary', {
+    role: displayRole(member.role || 'Hero'),
+    items: names.length ? names.join(', ') : t('common.none'),
+  })
   pips.setAttribute('aria-label', summary)
-  pips.title = names.length ? names.join(', ') : 'Empty item pack'
+  pips.title = names.length ? names.join(', ') : t('roster.emptyItemPack')
   cell.append(pips)
   return cell
 }
@@ -239,13 +289,13 @@ export function renderPlayerDashboard(list, roster, { seat } = {}) {
     const slots = slotSummary(member.slots)
     const team = Number.isInteger(member.slots?.queued)
     const personal = !!member.slots?.team
-    grid.append(dashCell(personal ? 'Player / team towers' : team ? 'Team towers' : 'Tower slots', slots ?? '—',
+    grid.append(dashCell(t(personal ? 'roster.playerTeamTowers' : team ? 'roster.teamTowers' : 'roster.towerSlots'), slots ?? '—',
       slotTitle(member.slots, member.deployed, team)))
     grid.append(dashItems(member))
     const stats = member.stats
     grid.append(
-      dashCell('Character kills', stats ? killPair(stats.minionKills, stats.heroKills) : '—'),
-      dashCell('Tower kills', stats ? killPair(stats.towerMinionKills, stats.towerHeroKills) : '—'),
+      dashCell(t('roster.characterKills'), stats ? killPair(stats.minionKills, stats.heroKills) : '—'),
+      dashCell(t('roster.towerKills'), stats ? killPair(stats.towerMinionKills, stats.towerHeroKills) : '—'),
     )
     item.append(grid)
     list.append(item)

@@ -13,7 +13,8 @@ import {
 import { availableCharacters, isHeroChoice, heroesAvailable, towerLimit, levelLimit, pending, ruinTile } from './expedition.js'
 import { blockedSite, lightReady } from './light.js'
 import { campAction, newCamp, rifleInput } from './camp.js'
-import { rangerSkill, resetRangerKit, clearPlayerRangerSkills } from './rifle-skills.js'
+import { rangerSkill, resetRangerKit, clearPlayerRangerSkills, rangerControl, RANGER_CONTROL_KINDS, savePlayerInventory, restorePlayerInventory } from './rifle-skills.js'
+import { adoptMixedFiller, reconcileMixedFillers } from './rifle-fillers.js'
 import { absorb, characterDamage, near, vulnFactor } from './combat.js'
 import { recordDeath } from './camp-map.js'
 import {
@@ -95,7 +96,10 @@ function deploy(g, player, type) {
     halt(h)
     h.hp = 0
   }
-  if (type !== 'ranger' && wasRanger) clearPlayerRangerSkills(g, player)
+  if (type !== 'ranger' && wasRanger) {
+    savePlayerInventory(g, player, h)
+    clearPlayerRangerSkills(g, player)
+  }
   clearOrders(h)
   cancelTowerMove(g, player)
   clearBlueprintJobs(g, player)
@@ -104,7 +108,7 @@ function deploy(g, player, type) {
     delete h.inventory
     delete h.itemCool
     Object.assign(h, { team: 0, slot: player, z: 0, vz: 0, yaw: -Math.PI / 2, pitch: 0, input: null, cooldown: 0 })
-    if (!wasRanger) resetRangerKit(h)
+    if (!wasRanger && !restorePlayerInventory(g, player, h)) resetRangerKit(h)
   } else {
     delete h.z
     delete h.team
@@ -136,12 +140,16 @@ function deploy(g, player, type) {
         }
       }
     }
+    if (type === 'ranger') adoptMixedFiller(g, h)
+    reconcileMixedFillers(g)
     updateGreatwoodVision(g)
     return
   }
   if (wasDown || switching) h.respawn = g.phase === 'plan' ? 0 : rules.wave.respawn
   else if (h.respawn && g.phase === 'plan') h.respawn = 0
   if (!h.respawn) revive(g, h)
+  if (type === 'ranger') adoptMixedFiller(g, h)
+  reconcileMixedFillers(g)
 }
 
 export const ravineHint = 'Ravine floor · Build on the raised banks or grassy approaches'
@@ -731,11 +739,12 @@ function travelToGate(g, offset) {
 
 export function act(
   g,
-  { kind, mode, area, world, map, input, i, selection, type = 0, difficulty, a, b, id, slot = 0, to, target, queue = false, nearest = false, paused, self: selfCast = false, yaw, pitch, approach: approachCast = false, suspended, ticks, follow, priority, pingKind, action, requestId, epoch, land, cells, ids, jobId, towers, amount, loss, confirm, phase, planner, towerIds, enemyId, clear, rush, site, spawn },
+  { kind, mode, area, world, map, input, i, selection, type = 0, difficulty, a, b, id, slot = 0, to, target, queue = false, nearest = false, paused, self: selfCast = false, yaw, pitch, approach: approachCast = false, suspended, ticks, follow, priority, pingKind, action, requestId, epoch, land, cells, ids, jobId, towers, amount, loss, confirm, phase, planner, towerIds, enemyId, clear, rush, site, spawn, ...extra },
   _role,
   player,
   receipt,
 ) {
+  const details = { ...extra, action, requestId, confirm, id, amount, loss, phase, clear, rush, site, spawn, target, to, a, b }
   const h = g.party.find(p => p.player === player)
   if (kind === 'pause') {
     if (g.phase === 'lost') return 'Round over'
@@ -828,7 +837,7 @@ export function act(
       } else g.camp = newCamp(g)
       return
     }
-    return campAction(g, player, kind, type, input, slot, yaw, pitch)
+    return campAction(g, player, kind, type, input, slot, yaw, pitch, details)
   }
   if (g.phase === 'lost') {
     if (kind !== 'reset') return 'Round over'
@@ -843,9 +852,12 @@ export function act(
     return setGreatwoodSpawn(g, player, site ?? spawn ?? type ?? id)
   if (h.type === 'ranger' && kind !== 'redeploy') {
     if (kind === 'rangerSkill') return rangerSkill(g, h, slot, yaw, pitch)
+    if (RANGER_CONTROL_KINDS.has(String(kind ?? '').toLowerCase()) ||
+        RANGER_CONTROL_KINDS.has(String(action ?? '').toLowerCase()))
+      return rangerControl(g, h, { ...details, kind, type, slot, yaw, pitch })
     if (kind !== 'campInput') return 'Rifleman controls only'
     if (h.respawn) return 'Deploy first'
-    return rifleInput(h, input, g.light?.time ?? g.greatwood?.rifle?.time ?? 0)
+    return rifleInput(h, input, g.light?.time ?? g.greatwood?.rifle?.time ?? 0, g)
   }
   if (kind === 'discover') {
     if (!pending(g) || slot !== g.frontier ||

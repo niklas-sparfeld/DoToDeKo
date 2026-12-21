@@ -110,6 +110,7 @@ test('kills are stored per world and survive snapshots while old saves migrate',
 test('Timberwatch player kills count as hero kills and bot kills credit nobody', () => {
   const g = fresh('camp')
   assert.equal(act(g, { kind: 'deploy', type: 'ranger' }, 1), undefined)
+  assert.equal(act(g, { kind: 'buy', item: 'ak' }, 1), undefined)
   const me = g.party[0]
   const foe = g.camp.bots.find(f => f.team === 1)
   g.camp.bots = [foe]

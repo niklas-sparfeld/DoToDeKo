@@ -288,3 +288,140 @@ body:has(#camp:not([hidden])) #toast { z-index: 8 }
   #campCard h2 { font-size: 21px; margin: 3px }
   #campCard p { margin: 4px; font-size: 13px }
 }
+
+/* Four-slot Rifleman equipment strip and buy menu */
+#weaponSlots {
+  display: none;
+  position: absolute;
+  left: 24px;
+  bottom: 24px;
+  z-index: 7;
+  gap: 6px;
+  pointer-events: auto;
+}
+#camp.playing #weaponSlots { display: flex; }
+#weaponSlots button {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  align-items: center;
+  gap: 1px 6px;
+  min-width: 88px;
+  padding: 6px 8px;
+  border: 1px solid #6d684f;
+  border-radius: 6px;
+  background: linear-gradient(#25343a, #101b20);
+  color: #cfc4a5;
+  text-align: left;
+  cursor: pointer;
+}
+#weaponSlots button kbd {
+  grid-row: 1 / span 2;
+  padding: 2px 5px;
+  border: 1px solid #8d7648;
+  border-radius: 4px;
+  font: bold 11px system-ui;
+  color: #ffdf92;
+}
+#weaponSlots button .slot-name {
+  font: bold 12px system-ui;
+  white-space: nowrap;
+}
+#weaponSlots button .slot-ammo {
+  font: bold 10px ui-monospace, monospace;
+  color: #a9b7b2;
+}
+#weaponSlots button.selected {
+  border-color: #ffdf92;
+  background: linear-gradient(#3b4b4c, #1a2b32);
+  color: #fff4d4;
+  box-shadow: 0 0 0 1px #ffdf9255;
+}
+#weaponSlots button.empty { opacity: .55; }
+#buyMenu {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 9;
+  width: min(460px, 92vw);
+  transform: translate(-50%, -50%);
+  padding: 12px;
+  background: linear-gradient(#1d2b31, #0d181d);
+  border: 1px solid #b99255;
+  border-radius: 8px;
+  box-shadow: 0 8px 30px #000b;
+  pointer-events: auto;
+}
+#buyMenu[hidden] { display: none !important; }
+#buyMenu header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+#buyMenu header strong { font: bold 15px Georgia; color: #ffe9ad; letter-spacing: .5px; }
+#buyGold { margin-left: auto; font: bold 14px ui-monospace, monospace; color: #ffdf92; }
+#buyClose {
+  padding: 1px 8px;
+  border: 1px solid #8d7648;
+  border-radius: 4px;
+  background: #17262c;
+  color: #ffe9ad;
+  cursor: pointer;
+}
+#buyHint { margin: 0 0 8px; font: 500 11px/1.4 system-ui; color: #afc1bb; }
+#buyList { display: grid; gap: 5px; }
+.buy-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid #465a60;
+  border-radius: 5px;
+  background: #132229;
+  color: #e7dcc0;
+  text-align: left;
+  cursor: pointer;
+}
+.buy-row:hover:not(:disabled) { border-color: #ffdf92; filter: brightness(1.1); }
+.buy-row:disabled { opacity: .5; cursor: default; }
+.buy-row .buy-icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+  background: #0a1418;
+  color: #ffdf92;
+  font: bold 11px system-ui;
+}
+.buy-row .buy-name { display: grid; gap: 1px; }
+.buy-row .buy-name strong { font: bold 12px system-ui; }
+.buy-row .buy-name small { font: 500 10px system-ui; color: #9cb0aa; }
+.buy-row .buy-price { font: bold 12px ui-monospace, monospace; color: #ffe3a3; }
+.buy-row.owned .buy-price { color: #6fe0ca; }
+.buy-row.confirm { border-color: #ff9d45; }
+#scopeVeil {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at center, transparent 0 31%, #000 31.4%, #000 100%),
+    linear-gradient(transparent 49.6%, #000 49.6% 50.4%, transparent 50.4%),
+    linear-gradient(90deg, transparent 49.6%, #000 49.6% 50.4%, transparent 50.4%);
+  opacity: .92;
+}
+#scopeVeil[hidden] { display: none; }
+#flashVeil {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background: #fffbe8;
+  mix-blend-mode: screen;
+}
+#flashVeil[hidden] { display: none; }
+#reticle.scoped { opacity: .15; }

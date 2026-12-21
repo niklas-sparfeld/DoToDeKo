@@ -784,7 +784,7 @@ export function resolveRookPosts(g) {
   const bothRed = sites.length > 1 && sites.every(s => flagPostOwner(s) === 1)
   if (bothRed && !g.rook.bothLost) {
     g.rook.bothLost = true
-    pushNotice(g, { kind: 'breach', text: 'Both flags lost · Red rifle posts are firing' })
+    pushNotice(g, { kind: 'breach', text: 'Both flags lost · Red rifle posts are firing', code: 'flagsLost' })
   } else if (!bothRed) g.rook.bothLost = false
 }
 

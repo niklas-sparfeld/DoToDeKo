@@ -1,7 +1,9 @@
 import { statIcons, statIconByLabel, svgWrap } from './icons.js'
+import { formatQuantity } from './i18n.js'
 
 export const statIconMarkup = name => svgWrap(statIcons[name] ?? statIcons.attack)
-const valueText = (value, unit = '') => String(value ?? '') + (unit ?? '')
+const valueText = (value, unit = '') =>
+  (typeof value === 'number' && Number.isFinite(value) ? formatQuantity(value) : String(value ?? '')) + (unit ?? '')
 const noteText = (note, afterNote, hasAfter) => {
   if (note && hasAfter && afterNote && afterNote !== note) return note + '→' + afterNote
   if (note) return note

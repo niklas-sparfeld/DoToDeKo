@@ -1,4 +1,5 @@
 import { trailLight, woodlandLight } from './fog.js'
+import { t } from './i18n.js'
 import {
   H, W, x, y, cell, fieldCell, fieldMargin, forestMargin, fieldTile, position, hashSeed,
   treeAt, laneAt, specialAt, pads, elevationAt, areaOf, areaAt, regionX, sectorWidth, sectorMap, sectorEnd, START,
@@ -1421,7 +1422,7 @@ function drawControllerLabels(g, t, canvas) {
     // Riflemen are labeled for human players; bot riflemen stay unlabelled.
     if (actor.type === 'ranger' && member?.bot) continue
     const self = actor === g.hero
-    const text = self ? 'You' : controllerName(roster, actor.player)
+    const text = self ? t('common.you') : controllerName(roster, actor.player)
     const ranger = actor.type === 'ranger'
     const font = `bold ${self ? (ranger ? 11 : 12) : (ranger ? 10 : 11)}px ${SANS}`
     const [a, b] = position(actor, g.width)

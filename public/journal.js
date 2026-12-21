@@ -3,6 +3,7 @@ import { rules } from './config.js'
 import { chapter, pending, towerLimit, levelLimit, ruinTile, ruinFootprint } from './expedition.js'
 import { towerStatChips } from './towerInfo.js'
 import { statGrid } from './statView.js'
+import { t, content } from './i18n.js'
 
 const $ = id => document.getElementById(id)
 const drawings = [
@@ -45,14 +46,16 @@ export function createJournal(app, view, send, toast) {
     $('plansTab').setAttribute('aria-pressed', plans)
     $('older').disabled = plans || page <= 1
     $('newer').disabled = plans || page >= chapter(g)
-    $('entryDate').textContent = 'Day ' + entry.day + '   ·   ' + entry.site
-    $('entryTitle').textContent = entry.title
-    $('entryText').textContent = entry.text
-    $('entryReward').textContent = entry.reward
-    $('entryHint').textContent = entry.hint
+    $('entryDate').textContent = t('journal.daySite', {
+      day: entry.day, site: content('journal', entry.id, 'site', entry.site),
+    })
+    $('entryTitle').textContent = content('journal', entry.id, 'title', entry.title)
+    $('entryText').textContent = content('journal', entry.id, 'text', entry.text)
+    $('entryReward').textContent = content('journal', entry.id, 'reward', entry.reward)
+    $('entryHint').textContent = content('journal', entry.id, 'hint', entry.hint)
     sketch(page)
     const active = !plans && pending(g) && page === g.frontier && g.hero.active
-    copy.textContent = active ? page === 4 ? 'Meet the Wardens' : 'Copy plans' : 'Close'
+    copy.textContent = t(active ? page === 4 ? 'journal.meetWardens' : 'journal.copyPlans' : 'common.close')
     copy.onclick = async () => {
       if (!active) return book.close()
       requested = page
@@ -65,7 +68,7 @@ export function createJournal(app, view, send, toast) {
       list.replaceChildren()
       rules.towers.forEach((tower, i) => {
         const card = document.createElement('p')
-        if (i >= towerLimit(g)) card.textContent = '◇   Undiscovered plan'
+        if (i >= towerLimit(g)) card.textContent = t('journal.undiscoveredPlan')
         else {
           const origin = i === 3 ? rules.journal[5] : rules.journal.find(e => e.towers > i)
           const levels = tower.levels.slice(0, levelLimit(g))
@@ -76,15 +79,18 @@ export function createJournal(app, view, send, toast) {
           drawing.innerHTML = '<path d="' + plansByStructure[key] + '"/>'
           card.append(drawing)
           const title = document.createElement('strong')
-          title.textContent = tower.name + ' · ' + (origin?.title ?? 'The Wardens')
-          card.append(title, document.createElement('br'), tower.description ?? '')
+          const originTitle = origin
+            ? content('journal', origin.id, 'title', origin.title)
+            : t('journal.wardensTitle')
+          title.textContent = content('tower', tower.id, 'name', tower.name) + ' · ' + originTitle
+          card.append(title, document.createElement('br'), content('tower', tower.id, 'description', tower.description ?? ''))
           levels.forEach((l, rank) => {
             const row = document.createElement('div')
             row.className = 'plan-level'
             const label = document.createElement('b')
-            label.textContent = 'Lv ' + (rank + 1)
+            label.textContent = t('common.lvCompact', { level: rank + 1 })
             row.append(label, statGrid([
-              { icon: 'gold', label: 'Cost', value: l.cost },
+              { icon: 'gold', label: t('journal.cost'), value: l.cost },
               ...towerStatChips(l),
             ], { inline: true, compact: true, focusable: false }))
             card.append(row)
@@ -128,7 +134,8 @@ export function createJournal(app, view, send, toast) {
     if (!chapter(g) || g.phase === 'lost' || previous?.seed !== g.seed) book.close()
     if (!chapter(g) || g.phase === 'lost') return
     if (seeking) {
-      marker.textContent = '✦  ' + rules.journal[g.frontier - 1].site
+      const entry = rules.journal[g.frontier - 1]
+      marker.textContent = t('journal.marker', { site: content('journal', entry.id, 'site', entry.site) })
       if (!previous?.hero.active || previous.frontier !== g.frontier) {
         if (app.site != null) focusSite()
         else open()
@@ -145,7 +152,8 @@ export function createJournal(app, view, send, toast) {
       if (requested === g.discovered) book.close()
       else if (book.open) render()
       else if (g.hero.active && !$('deploy').open) open()
-      toast(rules.journal[g.discovered - 1].reward)
+      const entry = rules.journal[g.discovered - 1]
+      toast(content('journal', entry.id, 'reward', entry.reward))
     }
   }
   function position() {
@@ -162,5 +170,14 @@ export function createJournal(app, view, send, toast) {
     marker.style.left = Math.max(108, Math.min(view.w - 108, left)) + 'px'
     marker.style.top = Math.max(160, Math.min(view.h - 125, top)) + 'px'
   }
-  return { update, position }
+  function refreshLanguage() {
+    const g = app.g
+    if (!g) return
+    if (book.open) render()
+    if (g.hero.active && pending(g) && g.frontier <= 3) {
+      const entry = rules.journal[g.frontier - 1]
+      if (entry) marker.textContent = t('journal.marker', { site: content('journal', entry.id, 'site', entry.site) })
+    }
+  }
+  return { update, position, refreshLanguage }
 }

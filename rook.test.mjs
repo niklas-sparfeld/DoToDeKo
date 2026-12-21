@@ -39,6 +39,7 @@ function quiet(g) {
   rook.nextSquad = 1e9
   rook.postReady = ROOK_FLAGS.map(() => 1e9)
   g.units = g.units.filter(u => u.arenaBoss)
+  for (const f of g.light?.fillers ?? []) { f.hp = 0; f.respawn = 99999 }
   return g
 }
 

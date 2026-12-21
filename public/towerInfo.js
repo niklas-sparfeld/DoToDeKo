@@ -4,11 +4,12 @@ import { towerIcons as defaultTowerIcons } from './icons.js'
 import { statGrid } from './statView.js'
 import { isAct1, act1OldTower, act1GuardingLabel } from './act1.js'
 import { controllerName } from './roster.js'
+import { t as tr, content } from './i18n.js'
 
 export function upgradeLabel(g, t) {
   const next = rules.towers[t.type].levels[t.level + 1]
-  if (!next) return 'Max level'
-  return t.level + 1 < levelLimit(g) ? 'Upgrade ' + next.cost + 'g' : 'Next level locked'
+  if (!next) return tr('tower.maxLevel')
+  return t.level + 1 < levelLimit(g) ? tr('tower.upgradeCost', { cost: next.cost }) : tr('tower.nextLevelLocked')
 }
 const seconds = ticks => +(ticks / 20).toFixed(2)
 export function towerStatChips(level, rangeValue = level.range) {
@@ -16,12 +17,12 @@ export function towerStatChips(level, rangeValue = level.range) {
   const add = (icon, label, value, unit = '', note = '') => {
     if (value || note) stats.push({ key: label, icon, label, value, unit, note })
   }
-  add('attack', 'Attack', level.attack)
-  add('magic', 'Magic', level.magic)
-  add('range', 'Range', rangeValue)
-  if (level.radius) add('radius', 'Splash radius', level.radius)
-  add('delay', 'Attack interval', seconds(level.delay), 's')
-  if (level.slow) add('slow', 'Slow', level.slow, '%', level.slowTicks ? seconds(level.slowTicks) + 's' : '')
+  add('attack', tr('stats.attack'), level.attack)
+  add('magic', tr('stats.magic'), level.magic)
+  add('range', tr('stats.range'), rangeValue)
+  if (level.radius) add('radius', tr('stats.splashRadius'), level.radius)
+  add('delay', tr('stats.attackInterval'), seconds(level.delay), 's')
+  if (level.slow) add('slow', tr('stats.slow'), level.slow, '%', level.slowTicks ? seconds(level.slowTicks) + 's' : '')
   return stats
 }
 export function towerInfo(g, selected) {
@@ -31,7 +32,7 @@ export function towerInfo(g, selected) {
     const retired = isAct1(g) && act1OldTower(g, t)
     const guarding = retired ? act1GuardingLabel(g, t) : undefined
     const builder = retired && Number.isInteger(t.owner)
-      ? controllerName(g.run?.roster, t.owner) : retired ? 'Builder' : undefined
+      ? controllerName(g.run?.roster, t.owner) : retired ? tr('character.builder') : undefined
     const key = [t.type, t.level, distance(t), guarding ?? '', builder ?? ''].join('/')
     if (groups.has(key)) {
       groups.get(key).count++
@@ -53,7 +54,7 @@ export function towerInfo(g, selected) {
       return entry
     })
     groups.set(key, {
-      name: tower.name, structure: tower.structure, icon: tower.levels[0].slow ? 'frost' : tower.structure,
+      name: content('tower', tower.id, 'name', tower.name), structure: tower.structure, icon: tower.levels[0].slow ? 'frost' : tower.structure,
       color: tower.color, count: 1,
       level: t.level + 1, cost: next?.cost, status: retroStatus(g, t, retired, guarding), stats,
       ...(retired ? { guarding, builder } : {}),
@@ -86,14 +87,14 @@ export function renderTowerInfo(panel, groups, towerIcons = defaultTowerIcons) {
     icon.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24">' +
       (towerIcons[group.icon ?? group.structure] ?? '') + '</svg>'
     add(title, 'span', (group.count > 1 ? group.count + '× ' : '') + group.name)
-    const level = add(title, 'b', 'Lv ' + group.level)
+    const level = add(title, 'b', tr('common.lvCompact', { level: group.level }))
     if (group.cost) add(level, 'em', '→' + (group.level + 1))
     if (group.guarding) {
       add(title, 'small', group.guarding).title = group.guarding
-      const builder = add(row, 'div', 'Builder · ' + group.builder)
+      const builder = add(row, 'div', tr('choices.builderRole', { builder: group.builder }))
       builder.className = 'tower-builder'
     } else {
-      add(title, 'small', group.cost ? '↑' + group.cost + 'g' : group.status === 'Max level' ? 'Max' : 'Locked').title = group.status
+      add(title, 'small', group.cost ? '↑' + group.cost + 'g' : group.status === tr('tower.maxLevel') ? tr('tower.max') : tr('tower.locked')).title = group.status
     }
     row.append(statGrid(group.stats))
   }

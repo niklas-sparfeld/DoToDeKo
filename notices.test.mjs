@@ -66,6 +66,7 @@ test('tower minion kills stay out of the feed while elite kills appear', () => {
 test('Timberwatch reports rifle kills and flag captures', () => {
   const g = fresh('camp', 1, 7)
   assert.equal(act(g, { kind: 'deploy', type: 'ranger' }, 1), undefined)
+  assert.equal(act(g, { kind: 'buy', item: 'ak' }, 1), undefined)
   const c = g.camp
   const me = g.party[0]
   const foe = c.bots.find(f => f.team === 1)
@@ -99,6 +100,7 @@ test('Last Light ring captures and lane structure losses post notices', () => {
   for (let n = 0; n < capture; n++) step(g)
   assert.equal(g.notices.some(n => n.kind === 'flag'), false, 'planning does not capture the ring')
   assert.equal(act(g, { kind: 'start' }, 1), undefined)
+  for (const f of g.light.fillers ?? []) { f.hp = 0; f.respawn = 99999 }
   for (let n = 0; n < capture; n++) step(g)
   const teal = g.notices.find(n => n.kind === 'flag')
   assert.deepEqual({ team: teal.team, flag: teal.flag }, { team: 0, flag: 'Ferry' })

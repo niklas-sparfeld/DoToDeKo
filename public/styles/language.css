@@ -1,0 +1,59 @@
+/* Language chooser gate and compact language controls. Desktop only. */
+html.language-pending body > :not(#languageChooser):not(script) {
+  visibility: hidden !important;
+}
+#languageChooser {
+  width: min(360px, calc(100vw - 32px));
+  text-align: center;
+}
+#languageChooser h2 {
+  margin: 0 0 14px;
+  font-size: 22px;
+}
+#languageChooser::backdrop {
+  background: #091217f2;
+}
+.language-choices,
+.language-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+#languageChooser .language-choices {
+  justify-content: center;
+}
+.language-choice {
+  min-height: 34px;
+  padding: 5px 12px;
+  border: 1px solid #8f774d;
+  border-radius: 4px;
+  background: #1c2b31;
+  color: #fff0cd;
+  font: bold 14px system-ui;
+  text-shadow: 0 1px 2px #000;
+  cursor: pointer;
+}
+.language-choice:hover,
+.language-choice:focus-visible {
+  border-color: #ffda83;
+  outline: 2px solid #ffda8355;
+  outline-offset: 1px;
+}
+.language-choice[aria-pressed='true'] {
+  background: #40554d;
+  border-color: #ffda83;
+  color: #fff8df;
+  box-shadow: inset 0 0 0 1px #ffda8355;
+}
+#languageChooser .language-choice {
+  min-width: 112px;
+  min-height: 42px;
+  font-size: 16px;
+}
+#settingsLanguage .language-choice {
+  min-width: 92px;
+}
+#lobbyLanguage {
+  margin-right: 4px;
+}

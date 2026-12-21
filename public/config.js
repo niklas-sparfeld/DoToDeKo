@@ -14,8 +14,22 @@ const areaCodes = { forest: 1, ravine: 2, ruins: 3, camp: 4 }
 const legacyAreas = new Set(['ravine', 'forest', 'ruins'])
 const areaOf = (g) => legacyAreas.has(g?.mode) ? g.mode : g?.area
 const isEndless = (g) => g?.mode === 'endless' || legacyAreas.has(g?.mode)
+const columnIds = {
+  'The spring': 'the-spring', 'The officer': 'the-officer', 'North bank': 'north-bank',
+  'South bank': 'south-bank', 'Spring flood': 'spring-flood', 'Warded column': 'warded-column',
+  'Twin banks': 'twin-banks', 'Last thaw': 'last-thaw', 'The watch': 'the-watch',
+  'Red pennant': 'red-pennant', 'The stack': 'the-stack', 'Twin columns': 'twin-columns',
+  'Crossed yard': 'crossed-yard', 'Runner relay': 'runner-relay', 'Guard line': 'guard-line',
+  'Last haul': 'last-haul', 'Towpath': 'towpath', 'Far bank': 'far-bank', 'Bell rope': 'bell-rope',
+  'Crossing': 'crossing', 'Gun crews': 'gun-crews', 'Second ferry': 'second-ferry',
+  'Rising water': 'rising-water', 'The last crossing': 'the-last-crossing',
+  'Near shutter': 'near-shutter', 'Middle shutter': 'middle-shutter', 'Far shutter': 'far-shutter',
+  'Near shutter II': 'near-shutter-ii', 'Middle shutter II': 'middle-shutter-ii',
+  'Far shutter II': 'far-shutter-ii', 'Middle shutter III': 'middle-shutter-iii',
+  'Far shutter III': 'far-shutter-iii',
+}
 function column(name, repeats, interval = 20, pattern = ['runner'], minionScale = 1) {
-  return { name, repeats, interval, pattern, growth: 0, minionScale }
+  return { id: columnIds[name] ?? name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), name, repeats, interval, pattern, growth: 0, minionScale }
 }
 const mixed = ['guard', 'runner', 'runner']
 // Last Light encounters use their own fixed formations instead of the shared

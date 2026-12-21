@@ -1,4 +1,4 @@
 [
-  {"name":"Bog","color":"#72a598","speed":0.55,"range":0,"count":8},
-  {"name":"Highland","color":"#d7b872","speed":1,"range":1.2,"count":7}
+  {"id":"bog","name":"Bog","color":"#72a598","speed":0.55,"range":0,"count":8},
+  {"id":"highland","name":"Highland","color":"#d7b872","speed":1,"range":1.2,"count":7}
 ]

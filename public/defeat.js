@@ -2,6 +2,7 @@ import { areaName } from './expedition.js'
 import { modeNames, areas } from './draft.js'
 import { waves } from './config.js'
 import { isGreatwood } from './greatwood-map.js'
+import { t, content } from './i18n.js'
 
 const $ = (id) => document.getElementById(id)
 
@@ -18,34 +19,40 @@ export function createDefeat(app, { send, openMenu }) {
     const journey = g.mode === 'journey'
     const lane = g.area === 'ruins'
     const greatwood = isGreatwood(g)
-    const place = greatwood ? 'The Greatwood' : areaName(g) ?? areas[g.area] ?? 'Mosswood Pass'
-    $('defeatWhere').textContent = greatwood ? modeNames[g.mode] + ' · The Greatwood' : modeNames[g.mode] +
-      (journey ? ' · Frontier ' + g.frontier : g.mode === 'endless' ? ' · ' + place : '')
+    const greatwoodName = content('world', 'greatwood', 'name', 'The Greatwood')
+    const place = greatwood ? greatwoodName : areaName(g) ?? areas[g.area] ?? areas.forest
+    $('defeatWhere').textContent = greatwood
+      ? t('defeat.where.place', { mode: modeNames[g.mode], place: greatwoodName })
+      : journey
+        ? t('defeat.where.frontier', { mode: modeNames[g.mode], frontier: g.frontier })
+        : g.mode === 'endless' ? t('defeat.where.place', { mode: modeNames[g.mode], place }) : modeNames[g.mode]
     $('defeatReason').textContent = greatwood && g.greatwood?.rings?.every(ring => ring.progress === -60)
-      ? 'Red bearers hold every ring of the Greatwood.'
-      : g.light?.flagsLost ? 'Red Riflemen captured every flag.'
-      : g.light?.location === 'rook' ? 'The arena claims the party. Rook still holds the road.'
+      ? t('defeat.reason.greatwoodRings')
+      : g.light?.flagsLost ? t('defeat.reason.flagsLost')
+      : g.light?.location === 'rook' ? t('defeat.reason.rook')
       : lane
-      ? 'The allied nexus has fallen on ' + place + '.'
-      : 'The keep has fallen. The watch goes dark.'
+      ? t('defeat.reason.nexus', { place })
+      : t('defeat.reason.keep')
     $('defeatPlace').textContent = place
     $('defeatReached').textContent = lane
-      ? place + ' siege'
+      ? t('defeat.reached.siege', { place })
       : g.light?.location === 'rook'
-        ? 'Rook arena'
-        : 'Wave ' + (g.wave + 1) + (journey ? ' of ' + waves(g).length : '')
+        ? t('defeat.reached.rook')
+        : journey
+          ? t('defeat.reached.waveOf', { wave: g.wave + 1, total: waves(g).length })
+          : t('defeat.reached.wave', { wave: g.wave + 1 })
     hint = greatwood
-      ? 'Retry restores the start of this wave with its discovery.'
+      ? t('defeat.retryHint')
       : journey
-      ? 'Respawn at the keep of ' + place + ' as your current character. Progress returns to its reveal.'
-      : 'Start a fresh run in ' + modeNames[g.mode] + (g.mode === 'endless' ? ' · ' + place : '') + '.'
+      ? t('defeat.retryHintJourney', { place })
+      : t('defeat.retryHintFresh', { mode: modeNames[g.mode], world: g.mode === 'endless' ? ' · ' + place : '' })
     syncOnline()
   }
 
   function syncOnline() {
     const online = !!app.online
     retry.disabled = !online
-    $('retryHint').textContent = online ? hint : 'Reconnecting to the run…'
+    $('retryHint').textContent = online ? hint : t('defeat.reconnecting')
   }
 
   function update() {
@@ -76,5 +83,9 @@ export function createDefeat(app, { send, openMenu }) {
   }
   menu.onclick = () => openMenu()
 
-  return { update, reset }
+  function refreshLanguage() {
+    if (active && app.g) render(app.g)
+  }
+
+  return { update, reset, refreshLanguage }
 }

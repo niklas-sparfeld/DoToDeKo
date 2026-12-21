@@ -1,5 +1,5 @@
 import {
-  rules, waves, currentWave, waveSize, waveSummary, heroStats, heroAttackDamage, heroArmor,
+  rules, waves, currentWave, waveSize, waveSummary, waveComposition, heroStats, heroAttackDamage, heroArmor,
   skill, skillDef, skillRank, skillRankLevel, levelOf, xpForLevel, xpScale, expectedLevel, laneGoldScale,
   heroSpeed, attackTiming,
   itemKind, itemTint, INVENTORY_SIZE,
@@ -26,9 +26,12 @@ import { isGreatwood } from './greatwood-map.js'
 import { deathProgressTotal } from './greatwood.js'
 import { createObjectiveHud } from './objective-hud.js'
 import { rookHudState } from './rook-ui.js'
-import { RIFLE_SKILLS } from './rifle-skills.js'
+import { RIFLE_SKILLS, teamPurse } from './rifle-skills.js'
 import { SELECTION, noneSelection } from './selection.js'
 import { BLUEPRINT, WORKER, builderName, isBlueprintType, isBuilderType } from './builders.js'
+import { t as tr, content, tn, localeVersion } from './i18n.js'
+import { reasonText } from './messages.js'
+import { heroDisplayName, itemDisplayName, itemDisplayDescription, displayRole } from './roster.js'
 
 const $ = (id) => document.getElementById(id)
 const modalOpen = () => !!document.querySelector('dialog[open]')
@@ -173,12 +176,13 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
             const unlock = base.unlockLevel ?? 1
             const rank = skillRank(h, slot)
             const cool = h.cool?.[slot] ?? 0
-            if (cool > 0) refused('Skill on cooldown', { kind: 'cast' })
-            else if ((h.level ?? 1) < unlock) refused(base.name + ' unlocks at level ' + unlock, { kind: 'cast' })
-            else if (rank < 1) refused('Learn ' + base.name + ' first', { kind: 'cast' })
-            else if (h.respawn) refused('Respawning', { kind: 'cast' })
-            else if (app.g?.phase !== 'play') refused('Wait for the wave to start', { kind: 'cast' })
-            else refused('Skill unavailable', { kind: 'cast' })
+            const skillName = content('skill', heroStats(h).skills?.[slot], 'name', base.name)
+            if (cool > 0) refused(tr('error.skillOnCooldown'), { kind: 'cast' })
+            else if ((h.level ?? 1) < unlock) refused(tr('error.unlockLevel', { name: skillName, level: unlock }), { kind: 'cast' })
+            else if (rank < 1) refused(tr('error.learnFirst', { name: skillName }), { kind: 'cast' })
+            else if (h.respawn) refused(tr('deploy.respawningAs'), { kind: 'cast' })
+            else if (app.g?.phase !== 'play') refused(tr('hud.waitForWave'), { kind: 'cast' })
+            else refused(tr('error.skillUnavailable'), { kind: 'cast' })
           }
           e.preventDefault()
           return
@@ -191,7 +195,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       button.onclick = e => {
         if (e.altKey || button.disabled) return
         if (app.g?.hero?.type === 'ranger') {
-          rangerSkill?.(slot === 2 ? 1 : 0)
+          rangerSkill?.(0)
           return
         }
         const h = app.g?.hero
@@ -238,7 +242,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       h.hp > 0 && !h.respawn && !modalOpen()
     for (let slot = 0; slot < actionKeys.length; slot++) {
       const wrap = $('cast' + slot)?.parentElement
-      if (wrap) wrap.hidden = slot === 1 || slot === 3
+      if (wrap) wrap.hidden = slot !== 0
       const learn = $('learn' + slot)
       if (learn) learn.hidden = true
     }
@@ -262,23 +266,14 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       mine.querySelector('.rank').textContent = charges + '/' + max
       mine.querySelector('.charge').textContent = cooling ? Math.ceil(cool / 20) : ''
       mine.setAttribute('aria-pressed', 'false')
-      mine.title = RIFLE_SKILLS.mine.name + ' (Q) · ' + charges + '/' + max + ' charges' +
-        (cooling ? ' · next in ' + Math.ceil(cool / 20) + 's' : '')
-      mine.setAttribute('aria-label', RIFLE_SKILLS.mine.name + ' (Q)')
+      const mineName = content('rifle', 'trip-mine', 'name', RIFLE_SKILLS.mine.name)
+      mine.title = mineName + tr('hud.skillTitle', { key: 'Q', charges, max }) +
+        (cooling ? tr('hud.nextIn', { seconds: Math.ceil(cool / 20) }) : '')
+      mine.setAttribute('aria-label', tr('hud.skillAria', { name: mineName, key: 'Q' }))
     }
     if (grenade) {
-      setIcon(grenade, 'grenade')
-      const cool = h.grenadeCool ?? 0, cooling = cool > 0
-      const sweep = cooling ? (1 - Math.min(1, cool / RIFLE_SKILLS.grenade.cooldown)) * 360 : 360
-      grenade.disabled = !active || cooling
-      grenade.classList.toggle('cooling', cooling)
-      grenade.classList.remove('locked', 'unlearned')
-      grenade.style.setProperty('--cool-sweep', sweep.toFixed(1) + 'deg')
-      grenade.querySelector('.rank').textContent = ''
-      grenade.querySelector('.charge').textContent = cooling ? Math.ceil(cool / 20) : ''
+      grenade.disabled = true
       grenade.setAttribute('aria-pressed', 'false')
-      grenade.title = RIFLE_SKILLS.grenade.name + ' (E)' + (cooling ? ' · ' + Math.ceil(cool / 20) + 's' : '')
-      grenade.setAttribute('aria-label', RIFLE_SKILLS.grenade.name + ' (E)')
     }
   }
 
@@ -337,23 +332,24 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     }
     for (const [index, entry] of rules.loadouts.items.entries()) {
       if (index === 0 || entry.secret) continue
-      guideRow(entry.name, itemStats(entry), entry.description ?? '')
+      guideRow(itemDisplayName(entry), itemStats(entry), itemDisplayDescription(entry))
     }
-    for (const u of Object.values(rules.wave.enemies)) {
+    for (const [enemyId, u] of Object.entries(rules.wave.enemies)) {
       const shown = u === rules.wave.enemies.champion
         ? { ...u, hp: rules.wave.lane.championHP, attack: rules.wave.lane.championAttack }
         : u
-      guideRow(shown.name, [
-        { icon: 'hp', label: 'Base health', value: shown.hp },
-        { icon: 'attack', label: 'Attack', value: shown.attack },
-        { icon: 'armor', label: 'Armor', value: u.armor ?? 0, unit: '%' },
-        { icon: 'resist', label: 'Resistance', value: u.resist ?? 0, unit: '%' },
-        { icon: 'gold', label: 'Reward', value: u.reward },
-        { icon: 'xp', label: 'Experience', value: u.xp },
+      guideRow(content('enemy', enemyId, 'name', shown.name), [
+        { icon: 'hp', label: tr('stats.baseHealth'), value: shown.hp },
+        { icon: 'attack', label: tr('stats.attack'), value: shown.attack },
+        { icon: 'armor', label: tr('stats.armor'), value: u.armor ?? 0, unit: '%' },
+        { icon: 'resist', label: tr('stats.resistance'), value: u.resist ?? 0, unit: '%' },
+        { icon: 'gold', label: tr('stats.reward'), value: u.reward },
+        { icon: 'xp', label: tr('stats.xp'), value: u.xp },
       ])
     }
     for (const style of rules.wave.styles ?? []) {
-      guideRow(style.name + ' waves', [], style.hint ?? '')
+      guideRow(tr('hud.styleWaves', { name: content('style', style.id, 'name', style.name) }), [],
+        content('style', style.id, 'hint', style.hint ?? ''))
     }
   }
 
@@ -422,8 +418,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const entry = itemAt(h, slot)
     if (!entry) return
     const kind = itemKind(entry)
-    if (kind === 'passive') return refused('This item is passive', { kind: 'use' })
-    if (kind === 'active' && (h.itemCool?.[slot] ?? 0) > 0) return refused('Item on cooldown', { kind: 'use' })
+    if (kind === 'passive') return refused(tr('error.itemPassive'), { kind: 'use' })
+    if (kind === 'active' && (h.itemCool?.[slot] ?? 0) > 0) return refused(tr('error.itemCooldown'), { kind: 'use' })
     const now = performance.now()
     const key = String(h.player ?? 0) + ':' + slot + ':' + h.inventory?.[slot]
     if (lastUse.key === key && now - lastUse.at < 300) return
@@ -455,7 +451,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       app.bindingLabel?.('hero', 'item' + slot) ?? ['1', '2', '3', '5'][slot]).join(',')
     const useKeyLabel = app.bindingLabel?.('hero', 'useItem') ?? 'U'
     const key = JSON.stringify([
-      rules.loadouts.items, inv, selectedItem, online, alive, h.type,
+      localeVersion(), rules.loadouts.items, inv, selectedItem, online, alive, h.type,
       h.itemCool?.map((n) => n > 0 ? 1 : 0) ?? [], itemKeys, useKeyLabel,
     ])
     if (key !== inventoryKey) {
@@ -474,7 +470,10 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         button.setAttribute('aria-pressed', String(selectedItem === slot))
         if (entry) {
           button.style.setProperty('--item-color', itemTint(entry))
-          button.setAttribute('aria-label', `Slot ${slot + 1} (${keyLabel}): ${entry.name}. ${itemKind(entry)}. Select, or drag to the ground or a nearby hero.`)
+          button.setAttribute('aria-label', tr('hud.itemSlotAria', {
+            slot: slot + 1, key: keyLabel, name: itemDisplayName(entry),
+            kind: tr('choices.' + (itemKind(entry) === 'active' ? 'active' : itemKind(entry) === 'consumable' ? 'singleUse' : 'passive')),
+          }))
           const icon = document.createElement('span')
           icon.className = 'item-icon'
           icon.innerHTML = svgWrap(itemIcons[itemIconKey(entry)])
@@ -492,7 +491,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
           button.onpointerleave = () => hideTip()
         } else {
           button.disabled = true
-          button.setAttribute('aria-label', `Slot ${slot + 1} (${keyLabel}): empty.`)
+          button.setAttribute('aria-label', tr('hud.itemSlotEmptyAria', { slot: slot + 1, key: keyLabel }))
         }
         const keyBadge = document.createElement('kbd')
         keyBadge.className = 'item-key'
@@ -512,7 +511,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         const use = document.createElement('button')
         use.type = 'button'
         use.className = 'item-use'
-        use.append(document.createTextNode('Use ' + entry.name + ' '))
+        use.append(document.createTextNode(tr('hud.useItem', { name: itemDisplayName(entry) }) + ' '))
         const useKey = document.createElement('kbd')
         useKey.textContent = useKeyLabel
         use.append(useKey)
@@ -530,7 +529,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       const total = view.entry && itemKind(view.entry) === 'active' ? view.entry.delay : 0
       const sweep = total > 0 ? (1 - Math.min(1, cool / total)) * 360 : 360
       view.button.style.setProperty('--cool-sweep', sweep.toFixed(1) + 'deg')
-      view.cool.textContent = cool > 0 ? Math.ceil(cool / 20) + 's' : ''
+      view.cool.textContent = cool > 0 ? tr('common.seconds', { count: Math.ceil(cool / 20) }) : ''
       view.button.classList.toggle('cooling', cool > 0)
     }
   }
@@ -546,11 +545,11 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     }
     bar.hidden = false
     bar.dataset.phase = String(state.phase)
-    $('rookPhase').textContent = state.phaseLabel
+    $('rookPhase').textContent = tr('rook.phase.' + Math.min(2, state.phase))
     const fill = $('rookFill'), track = $('rookTrack')
     fill.style.width = (state.ratio * 100).toFixed(1) + '%'
     track.setAttribute('aria-valuenow', String(Math.round(state.ratio * 100)))
-    track.setAttribute('aria-valuetext', 'Rook ' + Math.round(state.hp) + ' of ' + state.max + ' HP · ' + state.phaseLabel)
+    track.setAttribute('aria-valuetext', tr('hud.rookAria', { hp: Math.round(state.hp), max: state.max, phase: tr('rook.phase.' + Math.min(2, state.phase)) }))
     if (rookPhaseSeen != null && state.phase > rookPhaseSeen) {
       for (let phase = rookPhaseSeen; phase < state.phase; phase++) {
         // The bar drains from full at the right: Phase I -> II breaks the ⅔
@@ -569,82 +568,88 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const playing = g.phase === 'play'
     const lane = g.area === 'ruins'
     $('hearts').textContent = '/' + (lane ? rules.wave.lane.nexusHP : rules.wave.hearts)
-    $('hp').parentElement.title = lane ? 'Allied nexus' : 'Keep health'
+    $('hp').parentElement.title = tr(lane ? 'hud.alliedNexus' : 'hud.keepHealth')
     const bounty = g.area === 'ruins' ? laneGoldScale(g) : 1
     $('gold').parentElement.title = isAct1(g)
-      ? 'Gold for this land · Towers stay where they stand'
+      ? tr('hud.goldLand')
       : bounty < 1
-        ? 'Shared gold · Ruins kill bounty is at ' + Math.round(bounty * 100) + '%'
-        : 'Shared gold'
+        ? tr('hud.goldBounty', { percent: Math.round(bounty * 100) })
+        : tr('hud.sharedGold')
     const bots = g.run?.roster.filter(p => p.bot).length ?? 0
     $('players').textContent = app.online
-      ? g.players + ' player' + (g.players === 1 ? '' : 's') + (bots ? ' + ' + bots + ' AI' : '')
-      : 'Reconnecting…'
+      ? tn('hud.playerCount', g.players) + (bots ? tr('hud.aiSuffix', { count: bots }) : '')
+      : tr('hud.reconnecting')
     const sector = g.mode === 'journey' ? g.frontier : 1
     const nexus = g.allies.find(u => u.structure === 'Nexus' && u.sector === sector)
     $('hp').textContent = lane ? nexus?.hp ?? 0 : g.hp
     const wave = currentWave(g)
-    const incoming = waveSummary(wave)
-    $('phase').textContent = ended() ? 'Defeat'
-      : isGreatwood(g) ? 'The Greatwood'
-      : lane ? (g.light ? areaName(g) ?? 'Sunken Road' : 'Sunken Road')
-        : g.area === 'ravine' && g.wave === 0 ? areaName(g) ?? 'The Ravine' : wave.name
-    if (g.camp) $('phase').textContent = 'Timberwatch'
+    const incoming = (() => {
+      const parts = waveComposition(wave).map(entry => entry.count + ' ' + content('enemy', entry.type, 'name', entry.name))
+      const variant = wave?.variantName ? content('style', wave.variant, 'name', wave.variantName) + ' · ' : ''
+      return variant + parts.join(' & ')
+    })()
+    $('phase').textContent = ended() ? tr('defeat.title')
+      : isGreatwood(g) ? content('world', 'greatwood', 'name', 'The Greatwood')
+      : lane ? (g.light ? areaName(g) ?? tr('hud.sunkenRoad') : tr('hud.sunkenRoad'))
+        : g.area === 'ravine' && g.wave === 0 ? areaName(g) ?? tr('hud.theRavine')
+        : (wave.id ? tr('content.wave.' + wave.id + '.name', undefined, wave.name) : wave.name)
+    if (g.camp) $('phase').textContent = content('world', 'timberwatch', 'name', 'Timberwatch')
     const threats = []
     const rook = g.units.find(u => u.type === 'champion' && u.hp > 0)
-    if (g.paused) threats.push('Paused · Open Menu to resume')
+    if (g.paused) threats.push(tr('light.paused'))
     else if (lane && !ended()) {
-      if (!g.party.length && !g.hero.active) threats.push('Waiting · Open deployment')
-      else if (!playing) threats.push('Escort teal creeps · Right-click red towers, then the nexus')
-      else if (rook?.state === 'recall') threats.push('Rook is recalling · Push the lane')
-      else if (rook?.state === 'retreat') threats.push('Rook is retreating · Siege the tower')
-      else if (g.units.some(u => u.type === 'guard')) threats.push('Armored vanguard · Stop the push')
-      else if (g.reviveAt > g.tick) threats.push('Rook returns in ' + Math.ceil((g.reviveAt - g.tick) / 20) + 's')
+      if (!g.party.length && !g.hero.active) threats.push(tr('hud.waitingDeploy'))
+      else if (!playing) threats.push(tr('hud.escortHint'))
+      else if (rook?.state === 'recall') threats.push(tr('hud.rookRecalling'))
+      else if (rook?.state === 'retreat') threats.push(tr('hud.rookRetreating'))
+      else if (g.units.some(u => u.type === 'guard')) threats.push(tr('hud.armoredVanguard'))
+      else if (g.reviveAt > g.tick) threats.push(tr('hud.rookReturns', { seconds: Math.ceil((g.reviveAt - g.tick) / 20) }))
     } else if (g.area === 'ravine' && !playing && !ended()) {
-      threats.push('Defend the ravine · Build on the ridges')
+      threats.push(tr('hud.defendRavine'))
     } else if (isGreatwood(g) && !ended()) {
-      if (g.greatwood?.secured) threats.push('All ' + waves(g).length + ' waves held · Revisit the secured field')
+      if (g.greatwood?.secured) threats.push(tr('hud.allWavesHeld', { count: waves(g).length }))
       else if (g.phase === 'plan') {
         const bands = [...new Set((wave.groups ?? []).map(group => group.band))]
-        const names = { north: 'North', centre: 'Centre', south: 'South' }
-        threats.push('Plan freely · Next attack: ' + bands.map(b => names[b] ?? b).join(' + '))
+        const names = { north: tr('objectives.direction.north'), centre: tr('objectives.direction.centre'), south: tr('objectives.direction.south') }
+        threats.push(tr('hud.planFreeNext', { directions: bands.map(b => names[b] ?? b).join(' + ') }))
       } else {
         const held = g.greatwood?.rings?.filter(ring => ring.progress === 60 && !(ring.inside?.[1] > 0)).length ?? 0
-        threats.push('Hold rings with Riflemen · Stop red bearers · ' + held + '/3 held')
+        threats.push(tr('hud.holdRingsRiflemen', { count: held }))
       }
     } else if (g.area === 'forest' && !playing && !ended()) {
-      threats.push(g.mode === 'journey' ? 'Defend the keep · The portal opens after wave ' + waves(g).length : 'Endless · Keep a path open')
+      threats.push(g.mode === 'journey' ? tr('hud.defendKeepPortal', { count: waves(g).length }) : tr('hud.endlessPath'))
     }
     if (g.camp) {
       if (g.camp.winner != null) $('threats').textContent = ''
       else if (g.hero.type === 'ranger') {
         $('threats').textContent = g.hero.respawn
-          ? 'Respawning in ' + Math.ceil(g.hero.respawn / 20) + 's'
-          : 'Hold flags to drain enemy tickets · Each death costs 1 ticket'
-      } else $('threats').textContent = 'H · Deploy as Rifleman to fight for the flags'
+          ? tr('hud.respawningIn', { seconds: Math.ceil(g.hero.respawn / 20) })
+          : tr('hud.holdFlagsHint')
+      } else $('threats').textContent = tr('hud.deployRiflemanFlags')
     } else $('threats').textContent = [...new Set(threats)].join('    /    ')
     const left = waveSize(g) - g.spawned + g.units.length
     const towersLeft = g.units.filter(u => u.structure === 'Tower').length
     const planning = g.phase === 'plan' && !g.cleared && !ended()
     const timer = Math.max(0, Math.ceil((g.countdown ?? 0) / 20))
     const endlessWaves = g.mode === 'endless' && (g.area === 'forest' || g.area === 'ravine')
-    const label = 'Wave ' + (g.wave + 1) + (endlessWaves ? '' : '/' + waves(g).length)
-    const cue = pending(g) ? (g.hero.active ? 'Open journal' : 'Open deployment') : ''
+    const label = tr('objectives.wave') + ' ' + (g.wave + 1) + (endlessWaves ? '' : '/' + waves(g).length)
+    const cue = pending(g) ? tr(g.hero.active ? 'hud.openJournal' : 'hud.openDeployment') : ''
     if (g.camp) {
       const tickets = Array.isArray(g.camp.tickets) ? g.camp.tickets : [ticketStart, ticketStart]
-      $('count').textContent = 'Teal ' + Math.ceil(tickets[0] ?? 0) + ' · Red ' + Math.ceil(tickets[1] ?? 0)
-      $('count').title = 'Tickets left · hold flags to drain enemy tickets · each death costs 1'
+      $('count').textContent = tr('hud.ticketCounts', { teal: Math.ceil(tickets[0] ?? 0), red: Math.ceil(tickets[1] ?? 0) })
+      $('count').title = tr('camp.ticketTitle')
     } else {
       $('count').removeAttribute('title')
       if (lane) {
-        const structures = towersLeft ? towersLeft + (towersLeft === 1 ? ' tower left' : ' towers left') : 'Nexus exposed'
+        const structures = towersLeft ? tr('objectives.towersLeft', { count: towersLeft }) : tr('objectives.nexusExposed')
         $('count').textContent =
-          (planning ? 'Siege starts in ' + timer + 's' + (cue ? ' · ' + cue : '') + ' · ' : '') + structures
+          (planning ? tr('hud.siegeStartsIn', { seconds: timer, cue: cue ? ' · ' + cue : '' }) + ' · ' : '') + structures
       } else if (planning && isGreatwood(g)) {
-        $('count').textContent = (cue ? cue + ' · ' : '') + label + ' · Next: ' + incoming + (g.greatwood?.secured ? ' · Secured' : ' · Ready when prepared')
+        $('count').textContent = (cue ? cue + ' · ' : '') + label + ' · ' + tr('hud.next', { incoming }) +
+          (g.greatwood?.secured ? ' · ' + tr('light.secured') : ' · ' + tr('hud.readyPrepared'))
       } else if (planning) {
-        $('count').textContent = (cue ? cue + ' · ' : '') + label + ' · Next wave: ' + incoming + ' · starts in ' + timer + 's'
-      } else $('count').textContent = label + ' · ' + left + ' left · ' + incoming
+        $('count').textContent = (cue ? cue + ' · ' : '') + label + ' · ' + tr('hud.nextWaveStarts', { incoming, seconds: timer })
+      } else $('count').textContent = label + ' · ' + tr('objectives.leftCount', { count: left }) + ' · ' + incoming
     }
     const start = $('startWave')
     const greatwood = isGreatwood(g)
@@ -652,13 +657,13 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const canStart = app.online && g.phase === 'plan' && !(greatwood && g.greatwood?.secured)
     start.disabled = !app.online || (!ended() && !canStart)
     start.title = ended()
-      ? g.mode === 'journey' || isGreatwood(g) ? 'Retry from the start of this wave' : 'Start a fresh run'
-      : greatwood && g.greatwood?.secured ? 'The patrol is secured'
-      : g.phase === 'play' ? 'A wave is already in progress'
-      : greatwood ? 'Start this wave when the party is ready'
-      : 'Skip the countdown and start the next wave now'
+      ? g.mode === 'journey' || isGreatwood(g) ? tr('hud.retryWave') : tr('hud.startFreshRun')
+      : greatwood && g.greatwood?.secured ? tr('light.patrolSecuredTitle')
+      : g.phase === 'play' ? tr('hud.waveInProgress')
+      : greatwood ? tr('light.readyTitle')
+      : tr('hud.skipCountdown')
     const startLabel = start.querySelector('.btn-label')
-    const startText = ended() ? 'Play again' : greatwood ? (g.greatwood?.secured ? 'Secured' : 'Start wave') : 'Start next wave now'
+    const startText = ended() ? tr('camp.playAgain') : greatwood ? tr(g.greatwood?.secured ? 'light.secured' : 'light.startWave') : tr('hud.startNextWave')
     if (startLabel) startLabel.textContent = startText
     else start.textContent = startText
     if ((g.light || greatwood) && !ended()) lightHud(g, start, $('phase'), $('count'), $('threats'))
@@ -671,8 +676,11 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
 
   function seatLabel(g, seat, local) {
     const member = Array.isArray(g.run?.roster) ? g.run.roster.find(p => p.seat === seat) : null
-    const raw = member ? playerName(member) : 'Player ' + seat
-    if (seat === local) return raw && raw !== 'Player ' + seat ? 'You (' + raw + ')' : 'You'
+    const raw = member ? playerName(member) : tr('roster.playerSeat', { seat })
+    if (seat === local) {
+      const baseSeat = tr('roster.playerSeat', { seat })
+      return raw && raw !== baseSeat ? tr('hud.youName', { name: raw }) : tr('common.you')
+    }
     return raw
   }
   function seatColor(g, seat, index) {
@@ -686,7 +694,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const box = $('builds')
     // Snapshots arrive at simulation frequency. Rebuild only when visible
     // slot data, ownership or player presentation changes.
-    const key = JSON.stringify([local, usage.team, usage.rows,
+    const key = JSON.stringify([localeVersion(), local, usage.team, usage.rows,
       g.run?.roster?.map(p => [p.seat, playerName(p), playerColor(p)])])
     if (key === slotHudKey) return
     slotHudKey = key
@@ -707,8 +715,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     box.classList.toggle('you-full', youFull)
     box.classList.toggle('team-full', teamFull)
     const alerts = []
-    if (youFull) alerts.push('Your building slots are full')
-    if (teamFull) alerts.push('World building limit reached')
+    if (youFull) alerts.push(tr('hud.yourSlotsFull'))
+    if (teamFull) alerts.push(tr('hud.worldLimit'))
     const alert = $('buildsAlert')
     alert.hidden = !alerts.length
     alert.textContent = alerts.join(' · ')
@@ -728,10 +736,10 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       group.style.setProperty('--seat-color', color)
       group.dataset.seat = String(row.seat)
       group.dataset.remaining = String(row.free)
-      group.title = name + ' · ' + row.free + ' slots remaining'
+      group.title = tr('hud.slotsRemaining', { name, count: row.free })
       const freeLabel = document.createElement('em')
       freeLabel.className = 'builds-seat-free'
-      freeLabel.textContent = row.free + ' free'
+      freeLabel.textContent = tr('common.free', { count: row.free })
       group.append(freeLabel)
       const dotCount = Math.max(row.cap, row.used)
       for (let n = 0; n < dotCount; n++) {
@@ -750,8 +758,10 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       const count = document.createElement('em')
       count.textContent = counts(row)
       const detail = document.createElement('small')
-      detail.textContent = row.built + ' built · ' + row.reserved + ' reserved · ' +
-        row.free + ' remaining' + (row.excess ? ' · ' + row.excess + ' over limit' : '')
+      detail.textContent = tr('hud.slotBreakdown', {
+        built: row.built, reserved: row.reserved, free: row.free,
+        excess: row.excess ? ' · ' + tr('hud.overLimit', { count: row.excess }) : '',
+      })
       line.append(title, count, detail)
       breakdown.append(line)
       summary.push(name + ' ' + counts(row) + ' (' + detail.textContent + ')')
@@ -759,20 +769,23 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const teamLine = document.createElement('div')
     teamLine.className = 'builds-breakdown-row team' + (teamFull ? ' full' : '')
     const teamTitle = document.createElement('b')
-    teamTitle.textContent = 'Team total'
+    teamTitle.textContent = tr('hud.teamTotal')
     const teamCount = document.createElement('em')
     teamCount.textContent = counts(team)
     const teamDetail = document.createElement('small')
-    teamDetail.textContent = team.built + ' built · ' + team.reserved + ' reserved · ' +
-      team.free + ' remaining' + (team.excess ? ' · ' + team.excess + ' over limit' : '')
+    teamDetail.textContent = tr('hud.slotBreakdown', {
+      built: team.built, reserved: team.reserved, free: team.free,
+      excess: team.excess ? ' · ' + tr('hud.overLimit', { count: team.excess }) : '',
+    })
     teamLine.append(teamTitle, teamCount, teamDetail)
     breakdown.append(teamLine)
-    const text = 'You ' + counts(localRow) + ' (' + localRow.built + ' built, ' +
-      localRow.reserved + ' reserved, ' + localRow.free + ' remaining' +
-      (localRow.excess ? ', ' + localRow.excess + ' over limit' : '') + '). Team ' +
-      counts(team) + ' (' + team.built + ' built, ' + team.reserved + ' reserved, ' +
-      team.free + ' remaining' + (team.excess ? ', ' + team.excess + ' over limit' : '') + '). ' +
-      summary.join('; ') + '. World total ' + counts(team) + ' (' + teamDetail.textContent + ').'
+    const text = tr('hud.slotsA11y', {
+      you: counts(localRow), built: localRow.built, reserved: localRow.reserved,
+      free: localRow.free, excess: localRow.excess ? ', ' + tr('hud.overLimitPlain', { count: localRow.excess }) : '',
+      team: counts(team), teamBuilt: team.built, teamReserved: team.reserved,
+      teamFree: team.free, teamExcess: team.excess ? ', ' + tr('hud.overLimitPlain', { count: team.excess }) : '',
+      summary: summary.join('; '), teamDetail: teamDetail.textContent,
+    })
     box.setAttribute('aria-label', text)
     box.removeAttribute('title')
     $('buildsA11y').textContent = text
@@ -807,9 +820,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       $('buildStrips').hidden = true
       $('buildsBreakdown').hidden = true
       $('buildsAlert').hidden = true
-      const count = used + '/' + cap + (queued ? ' · ' + queued + ' queued' : '')
+      const count = used + '/' + cap + (queued ? ' · ' + tr('roster.queuedCount', { count: queued }) : '')
       $('charges').textContent = count
-      box.title = 'Team towers ' + count + ' · ' + Math.max(0, cap - used - queued) + ' available'
+      box.title = tr('hud.teamTowersAvailable', { count, free: Math.max(0, cap - used - queued) })
       box.setAttribute('aria-label', box.title)
       $('buildsA11y').textContent = box.title
       return
@@ -826,10 +839,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       $('buildsBreakdown').hidden = true
       $('buildsAlert').hidden = true
       const usage = act1TeamUsage(g)
-      const count = usage.used + '/' + usage.cap + (usage.queued ? ' · ' + usage.queued + ' queued' : '')
+      const count = usage.used + '/' + usage.cap + (usage.queued ? ' · ' + tr('roster.queuedCount', { count: usage.queued }) : '')
       $('charges').textContent = count
-      box.title = 'Team towers ' + count + ' · ' + usage.free + ' available' +
-        ' · one shared team pool for this land · selling or losing a tower frees a slot'
+      box.title = tr('hud.teamTowersAvailable', { count, free: usage.free }) + tr('hud.sharedPoolHint')
       box.setAttribute('aria-label', box.title)
       $('buildsA11y').textContent = box.title
       return
@@ -838,8 +850,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const maxBuildings = buildingCap(g, h.player)
     const built = personalSlotsUsed(g, h)
     const count = built + '/' + maxBuildings
-    const title = 'Personal share of the party building budget · ' + count +
-      ' used · party slots are split evenly as worlds are revealed · selling returns the slot to its owner'
+    const title = tr('hud.personalShareBudget', { count })
     box.hidden = !!g.camp
     if (box.hidden) return
     box.classList.add('legacy')
@@ -861,33 +872,34 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     refreshBuilds(g)
     $('paused').hidden = !g.paused
     $('menuButton').disabled = !online
-    $('menuButton').title = foundTreasures(g).map(t => t.name).join(' · ')
+    $('menuButton').title = foundTreasures(g).map(entry => {
+      const id = Object.keys(rules.exploration?.treasures ?? {}).find(key => rules.exploration.treasures[key] === entry)
+      return id ? content('exploration', id, 'name', entry.name) : entry.name
+    }).join(' · ')
     $('runInfo').textContent = (g.run?.name ? g.run.name + ' · ' : '') +
-      modeNames[g.mode] + (g.mode === 'journey' ? ' · Frontier ' + g.frontier : '') + ' · ' +
+      modeNames[g.mode] + (g.mode === 'journey' ? ' · ' + tr('common.frontier') + ' ' + g.frontier : '') + ' · ' +
       (areaName(g) ?? areas[g.area] ?? 'Mosswood Pass')
     $('restart').disabled = !online
     const retry = ended() && (g.mode === 'journey' || isGreatwood(g))
-    $('restart').firstChild.textContent = retry ? 'Retry from last reveal' : 'Restart run'
+    $('restart').firstChild.textContent = tr(retry ? 'menu.retryReveal' : 'menu.restart')
     const place = areaName(g) ?? areas[g.area] ?? 'Mosswood Pass'
     $('restart').querySelector('small').textContent = retry
       ? isGreatwood(g)
-        ? 'Restore the start of this wave with its discovery.'
-        : 'Respawn at the keep of ' + place + ' as your current character with its saved progress.'
-      : 'Start this run over for everyone.'
+        ? tr('hud.restoreWaveHint')
+        : tr('hud.respawnKeepHint', { place })
+      : tr('menu.restartHint')
     $('newRun').disabled = !online
     const pause = $('pauseGame')
     pause.disabled = !online || ended()
-    pause.firstChild.textContent = g.paused ? 'Resume' : 'Pause'
-    pause.querySelector('small').textContent = g.paused
-      ? 'Unfreeze the countdown and combat for everyone.'
-      : 'Freeze the countdown and combat for everyone.'
+    pause.firstChild.textContent = tr(g.paused ? 'menu.resume' : 'menu.pause')
+    pause.querySelector('small').textContent = tr(g.paused ? 'hud.resumeHint' : 'menu.pauseHint')
   }
 
   function renderBlueprintQuickbar(g) {
     const host = $('blueprintQuickbar')
     if (!host) return
     const hand = app.blueprint?.hand
-    const key = JSON.stringify([g.hero?.type, towerLimit(g), rules.towers, hand?.kind, hand?.type])
+    const key = JSON.stringify([localeVersion(), g.hero?.type, towerLimit(g), rules.towers, hand?.kind, hand?.type])
     if (blueprintKey === key) return
     blueprintKey = key
     host.replaceChildren()
@@ -901,7 +913,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       button.style.color = tower.color
       button.setAttribute('aria-pressed', String(hand?.kind === 'type' && hand.type === index))
       button.setAttribute('aria-label', towerDescription(index) + ' (' + (index + 1) + ')')
-      button.title = towerDescription(index) + ' · key ' + (index + 1)
+      button.title = towerDescription(index) + tr('hud.keySuffix', { key: index + 1 })
       button.innerHTML =
         '<svg viewBox="0 0 24 24" aria-hidden="true">' +
         (towerIcons[tower.levels[0].slow ? 'frost' : tower.structure] ?? '') +
@@ -936,20 +948,20 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       ? Math.min(row?.free ?? 0, shares.team.free)
       : usage ? usage.free : Math.max(0, cap - personalSlotsUsed(g, h))
     const economy = shares
-      ? 'Gold ' + g.gold + ' · You ' + (row?.used ?? 0) + '/' + (row?.cap ?? 0) +
-        ' · Team ' + shares.team.used + '/' + shares.team.cap
-      : 'Gold ' + g.gold + ' · ' + free + '/' + (usage ? usage.cap : cap) + ' slots free'
+      ? tr('hud.economyShares', {
+        gold: g.gold, you: row?.used ?? 0, youCap: row?.cap ?? 0,
+        team: shares.team.used, teamCap: shares.team.cap,
+      })
+      : tr('hud.economySlots', { gold: g.gold, free, cap: usage ? usage.cap : cap })
     $('buildingsEconomy').textContent = economy
     const objective = $('buildingsObjective')
     objective.hidden = limit > 0 && free > 0
-    if (!limit) objective.textContent = 'Investigate the outpost to recover building plans.'
-    else if (shares && row && row.used >= row.cap) objective.textContent =
-      'Your building slots are full. Remove ghosts or use the Deconstruction tool to sell one of your towers and free a slot.'
-    else if (shares && shares.team.used >= shares.team.cap) objective.textContent =
-      'World building limit reached. Remove ghosts or use the Deconstruction tool to sell a tower and free a slot.'
-    else if (free <= 0) objective.textContent = 'Every building slot is in use. Remove ghosts or use the Deconstruction tool to sell a tower and free a slot.'
+    if (!limit) objective.textContent = tr('hud.investigateOutpost')
+    else if (shares && row && row.used >= row.cap) objective.textContent = tr('hud.yourSlotsFullHint')
+    else if (shares && shares.team.used >= shares.team.cap) objective.textContent = tr('hud.worldLimitHint')
+    else if (free <= 0) objective.textContent = tr('hud.allSlotsUsedHint')
     const hand = app.blueprint?.hand
-    const key = JSON.stringify([limit, rules.towers, hand?.kind, hand?.type])
+    const key = JSON.stringify([localeVersion(), limit, rules.towers, hand?.kind, hand?.type])
     if (blueprintMenuKey === key) return
     blueprintMenuKey = key
     const grid = $('buildingsGrid')
@@ -957,7 +969,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (!limit) {
       const empty = document.createElement('p')
       empty.className = 'empty'
-      empty.textContent = 'No building plans unlocked yet.'
+      empty.textContent = tr('hud.noPlansUnlocked')
       grid.append(empty)
       return
     }
@@ -975,9 +987,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       icon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" style="color:' + tower.color + '">' +
         (towerIcons[tower.levels[0].slow ? 'frost' : tower.structure] ?? '') + '</svg>'
       const name = document.createElement('span')
-      name.textContent = tower.name
+      name.textContent = content('tower', tower.id, 'name', tower.name)
       const meta = document.createElement('small')
-      meta.textContent = tower.levels[0].cost + 'g'
+      meta.textContent = tr('common.goldShort', { amount: tower.levels[0].cost })
       button.append(icon, name, meta)
       if (index < 9) {
         const badge = document.createElement('kbd')
@@ -997,15 +1009,19 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   }
 
   function blueprintHandText() {
-    if (app.blueprint?.copyBox) return 'Copy · drag a box'
-    if (app.blueprint?.planner === 'removeGhosts') return 'Remove ghosts · click a ghost or drag a box'
-    if (app.blueprint?.planner === 'upgrade') return 'Upgrade tool · click a tower or drag a box'
-    if (app.blueprint?.planner === 'sell') return 'Deconstruction · click a tower or drag a box'
+    if (app.blueprint?.copyBox) return tr('hud.copyDragBox')
+    if (app.blueprint?.planner === 'removeGhosts') return tr('input.removeGhostsTool')
+    if (app.blueprint?.planner === 'upgrade') return tr('input.upgradeToolHint')
+    if (app.blueprint?.planner === 'sell') return tr('input.deconstructToolHint')
     const hand = app.blueprint?.hand
-    if (!hand) return ['up', 'left', 'down', 'right'].map(id => app.bindingLabel('blueprint', id)).join('') +
-      ' walk · ' + app.bindingLabel('blueprint', 'pick') + ' pick · Ctrl+' + app.bindingLabel('blueprint', 'copy') + ' copy'
-    if (hand.kind === 'type') return (rules.towers[hand.type]?.name ?? 'Tower') + ' · click or drag to paint'
-    return 'Layout · ' + (hand.pattern?.cells?.length ?? 0) + ' cells · click to stamp'
+    if (!hand) return tr('hud.blueprintWalkHint', {
+      walk: ['up', 'left', 'down', 'right'].map(id => app.bindingLabel('blueprint', id)).join(''),
+      pick: app.bindingLabel('blueprint', 'pick'), copy: app.bindingLabel('blueprint', 'copy'),
+    })
+    if (hand.kind === 'type') return tr('hud.blueprintPaintHint', {
+      name: content('tower', rules.towers[hand.type]?.id, 'name', rules.towers[hand.type]?.name ?? tr('content.structure.tower.name')),
+    })
+    return tr('hud.blueprintLayoutHint', { count: hand.pattern?.cells?.length ?? 0 })
   }
 
   function updateWorkerPreview(preview = app.relocatePreview) {
@@ -1018,7 +1034,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       return
     }
     host.hidden = false
-    const key = JSON.stringify([preview?.error ?? '', preview?.towerId, preview?.from, preview?.to,
+    const key = JSON.stringify([localeVersion(), preview?.error ?? '', preview?.towerId, preview?.from, preview?.to,
       preview?.routeChanged, preview?.routeLengthBefore, preview?.routeLengthAfter,
       preview?.lostBonus, preview?.gainedBonus, preview?.oldBonus, preview?.newBonus,
       preview?.oldTerrain, preview?.newTerrain, preview?.phase, preview?.combatMoveUsed,
@@ -1027,32 +1043,42 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     workerPreviewKey = key
     host.classList.toggle('error', !!preview?.error)
     if (!preview) {
-      host.textContent = 'Relocate · Choose a legal destination · ' +
-        (g.phase === 'play' ? (g.combatMoveUsed ? 'No combat moves left this wave' : '1 combat move left')
-          : 'Planning moves unlimited · 1 combat move available')
+      host.textContent = tr('hud.relocateStatus', {
+        moves: g.phase === 'play'
+          ? tr(g.combatMoveUsed ? 'hud.noCombatMoves' : 'hud.oneCombatMove')
+          : tr('hud.planningMoves'),
+      })
       return
     }
     if (preview.error) {
-      host.textContent = preview.error
+      host.textContent = reasonText(preview.error, preview.error)
       return
     }
     const tower = g.towers.find(t => t.id === preview.towerId)
     const parts = [
-      (rules.towers[tower?.type]?.name ?? 'Tower') + ' · from ' + preview.from + ' → ' + preview.to,
-      'Route ' + preview.routeLengthBefore + '→' + preview.routeLengthAfter +
-        (preview.routeChanged ? ' changed' : ' same'),
+      tr('hud.relocateTowerStatus', {
+        name: content('tower', rules.towers[tower?.type]?.id, 'name', rules.towers[tower?.type]?.name ?? tr('content.structure.tower.name')),
+        from: preview.from, to: preview.to,
+      }),
+      tr(preview.routeChanged ? 'hud.routeChanged' : 'hud.routeSame', {
+        before: preview.routeLengthBefore, after: preview.routeLengthAfter,
+      }),
     ]
     if (preview.lostBonus > 0) {
-      parts.push('Terrain ' + (preview.oldTerrain ?? 'bonus') + ' +' + preview.oldBonus +
-        ' → ' + (preview.newTerrain ?? 'none') + ' (lose ' + preview.lostBonus + ' range)')
+      parts.push(tr('hud.terrainLost', {
+        old: preview.oldTerrain ?? tr('hud.terrainBonus'),
+        oldBonus: preview.oldBonus,
+        next: preview.newTerrain ?? tr('common.none'),
+        lost: preview.lostBonus,
+      }))
     } else if (preview.gainedBonus > 0) {
-      parts.push('Terrain gain +' + preview.gainedBonus + ' range')
+      parts.push(tr('hud.terrainGained', { bonus: preview.gainedBonus }))
     } else if (preview.newBonus || preview.oldBonus) {
-      parts.push('Terrain +' + preview.newBonus + ' range')
-    } else parts.push('No terrain bonus')
+      parts.push(tr('hud.terrainRange', { bonus: preview.newBonus }))
+    } else parts.push(tr('hud.noTerrainBonus'))
     parts.push(preview.phase === 'play'
-      ? (preview.combatMoveUsed ? 'Combat move used' : 'Combat move 1/1')
-      : 'Planning · 1 combat move available')
+      ? tr(preview.combatMoveUsed ? 'hud.combatMoveUsed' : 'hud.combatMoveOne')
+      : tr('hud.planningMoveAvailable'))
     host.textContent = parts.join(' · ')
   }
 
@@ -1065,7 +1091,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       blueprintPreviewKey = ''
       return
     }
-    const key = JSON.stringify([preview?.error ?? '', preview?.kind ?? '',
+    const key = JSON.stringify([localeVersion(), preview?.error ?? '', preview?.kind ?? '',
       preview?.cells?.map(c => [c.i, c.type, c.state, c.towerId]) ?? [],
       preview?.cost ?? 0, preview?.slots ?? 0, preview?.distant, preview?.robots ?? null,
       preview?.count ?? 0, preview?.sale ?? 0, preview?.loss ?? 0, preview?.shortfall ?? 0,
@@ -1080,16 +1106,17 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (confirmBox) {
       confirmBox.hidden = !confirm
       if (confirm) {
-        $('plannerConfirmText').textContent = 'Sell ' + confirm.count + ' tower' +
-          (confirm.count === 1 ? '' : 's') + ' for +' + confirm.sale + 'g · ' +
-          confirm.loss + 'g lost' + (g.phase === 'play' ? ' · combat confirmation' : '') + '?'
+        $('plannerConfirmText').textContent = tr(confirm.count === 1 ? 'hud.confirmSellOne' : 'hud.confirmSellMany', {
+          count: confirm.count, sale: confirm.sale, loss: confirm.loss,
+          combat: g.phase === 'play' ? tr('hud.combatConfirmation') : '',
+        })
       }
     }
     if (preview?.kind === 'planner') {
       host.classList.toggle('error', !!preview.error ||
         (preview.planner === 'upgrade' && preview.count > 0 && !preview.affordable))
       if (preview.error) {
-        host.textContent = preview.error
+        host.textContent = reasonText(preview.error, preview.error)
         return
       }
       if (!preview.count) {
@@ -1097,26 +1124,26 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         return
       }
       if (preview.planner === 'removeGhosts') {
-        host.textContent = 'Remove ' + preview.count + ' ghost' + (preview.count === 1 ? '' : 's')
+        host.textContent = tr(preview.count === 1 ? 'hud.removeGhostOne' : 'hud.removeGhostMany', { count: preview.count })
         return
       }
       if (preview.planner === 'upgrade') {
-        const parts = ['Upgrade ' + preview.count + ' tower' + (preview.count === 1 ? '' : 's'),
-          'Cost ' + preview.cost + 'g (' + g.gold + ' now)']
-        if (!preview.affordable) parts.push('Need ' + preview.shortfall + ' more gold')
+        const parts = [tr(preview.count === 1 ? 'hud.upgradeOne' : 'hud.upgradeMany', { count: preview.count }),
+          tr('hud.costNow', { cost: preview.cost, gold: g.gold })]
+        if (!preview.affordable) parts.push(tr('error.needMoreGold', { amount: preview.shortfall }))
         host.textContent = parts.join(' · ')
         return
       }
-      const parts = ['Sell ' + preview.count + ' tower' + (preview.count === 1 ? '' : 's'),
-        'Refund +' + preview.sale + 'g', 'Lost ' + preview.loss + 'g']
-      if (preview.needsConfirm) parts.push('Confirm required')
+      const parts = [tr(preview.count === 1 ? 'hud.sellOne' : 'hud.sellMany', { count: preview.count }),
+        tr('hud.refund', { amount: preview.sale }), tr('hud.lost', { amount: preview.loss })]
+      if (preview.needsConfirm) parts.push(tr('hud.confirmRequired'))
       host.textContent = parts.join(' · ')
       return
     }
     if (confirmBox) confirmBox.hidden = true
     host.classList.toggle('error', !!preview?.error)
     if (preview?.error) {
-      host.textContent = preview.error
+      host.textContent = reasonText(preview.error, preview.error)
       return
     }
     if (!preview?.cells?.length) {
@@ -1124,14 +1151,14 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       return
     }
     const count = state => preview.cells.filter(cell => cell.state === state).length
-    const parts = ['New ' + count('new')]
-    if (count('same')) parts.push('Same ' + count('same'))
-    if (count('waiting')) parts.push('Waiting gold ' + count('waiting'))
-    if (count('robot')) parts.push('Waiting robot ' + count('robot'))
-    if (count('blocked')) parts.push('Blocked ' + count('blocked'))
-    if (preview.distant) parts.push('Walk to ' + preview.distant)
-    parts.push('Gold ' + preview.cost + ' (' + g.gold + ' now)')
-    parts.push('Slots ' + preview.slots)
+    const parts = [tr('hud.cellNew', { count: count('new') })]
+    if (count('same')) parts.push(tr('hud.cellSame', { count: count('same') }))
+    if (count('waiting')) parts.push(tr('hud.cellWaitingGold', { count: count('waiting') }))
+    if (count('robot')) parts.push(tr('hud.cellWaitingRobot', { count: count('robot') }))
+    if (count('blocked')) parts.push(tr('hud.cellBlocked', { count: count('blocked') }))
+    if (preview.distant) parts.push(tr('hud.walkTo', { distance: preview.distant }))
+    parts.push(tr('hud.goldNow', { cost: preview.cost, gold: g.gold }))
+    parts.push(tr('hud.slots', { count: preview.slots }))
     host.textContent = parts.join(' · ')
   }
 
@@ -1143,14 +1170,14 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const index = normalizeBasicStatPage(app.basicStatsPage, pages.length)
     app.basicStatsPage = index
     const page = pages[index]
-    const key = JSON.stringify([index, page.stats])
+    const key = JSON.stringify([localeVersion(), index, page.stats])
     if (host.dataset.basicKey !== key) {
       host.dataset.basicKey = key
       host.replaceChildren(...page.stats.map(stat => statChip(stat, { focusable: false })))
     }
     const keyLabel = app.bindingLabel?.('hero', 'stats') ?? 'C'
-    host.setAttribute('aria-label', 'Hero combat stats · ' + page.label + ' · Ctrl+' + keyLabel + ' cycles basic stats')
-    host.title = 'Basic stats · ' + page.label + ' · Hold ' + keyLabel + ' for detailed stats · Ctrl+' + keyLabel + ' cycles basics'
+    host.setAttribute('aria-label', tr('hud.combatStatsAria', { page: page.label, key: keyLabel }))
+    host.title = tr('hud.combatStatsTitle', { page: page.label, key: keyLabel })
   }
 
   function refreshShortcutLabels() {
@@ -1172,15 +1199,15 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (workerButton) {
       const badge = workerButton.querySelector('kbd')
       if (badge) badge.textContent = worker
-      const labelText = app.g?.hero?.type === BLUEPRINT ? 'Focus blueprint builder' : 'Select builder'
+      const labelText = tr(app.g?.hero?.type === BLUEPRINT ? 'commands.focusBlueprint' : 'commands.selectBuilder')
       workerButton.setAttribute('aria-label', labelText + ' (' + worker + ')')
-      workerButton.title = labelText + ' (' + worker + ') · click to center'
+      workerButton.title = labelText + ' (' + worker + ') · ' + tr('hud.clickCenter')
     }
-    setKey('idleWorker', 'builder', 'idleGrid', 'F', 'Find idle builder')
-    setKey('cmdStop', 'builder', 'stop', 'S', 'Stop')
-    setKey('cmdRepair', 'builder', 'repair', 'A', 'Repair')
-    setKey('cmdRush', 'builder', 'rush', 'T', 'Rush construction')
-    setKey('queueModifier', 'builder', 'queueToggle', 'D', 'Toggle queue')
+    setKey('idleWorker', 'builder', 'idleGrid', 'F', tr('commands.idleAria', { key: 'F' }))
+    setKey('cmdStop', 'builder', 'stop', 'S', tr('commands.stopAria', { key: 'S' }))
+    setKey('cmdRepair', 'builder', 'repair', 'A', tr('commands.repairAria', { key: 'A' }))
+    setKey('cmdRush', 'builder', 'rush', 'T', tr('commands.rushAria', { key: 'T' }))
+    setKey('queueModifier', 'builder', 'queueToggle', 'D', tr('commands.queueAria', { key: 'D' }))
     const ping = $('ping')
     if (ping) {
       const key = label('common', 'ping', 'G')
@@ -1191,13 +1218,13 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const center = $('viewCenter')
     if (center) {
       const key = label('hero', 'center', 'F1')
-      const text = 'Center on hero (' + key + ' or Space)'
+      const text = tr('hud.viewCenter', { key })
       center.title = text
       center.setAttribute('aria-label', text)
       center.setAttribute('aria-keyshortcuts', key + ' Space')
     }
     const players = $('players')
-    if (players) players.title = 'O toggles stats · hold Tab as a hero'
+    if (players) players.title = tr('hud.playersTitle')
     const blueprintLabel = (id, fallback) => label('blueprint', id, fallback)
     const setBlueprintKey = (id, bindingId, fallback, text, prefix = '') => {
       const button = $(id)
@@ -1209,19 +1236,19 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       button.title = title
       button.setAttribute('aria-label', title)
     }
-    setBlueprintKey('blueprintBuildings', 'menu', 'E', 'Open the building menu')
-    setBlueprintKey('blueprintClear', 'pick', 'Q', 'Clear hand')
-    setBlueprintKey('blueprintCopy', 'copy', 'C', 'Copy a boxed layout', 'Ctrl+')
-    setBlueprintKey('blueprintPaste', 'paste', 'V', 'Recall the latest copied layout', 'Ctrl+')
-    setBlueprintKey('blueprintRotate', 'rotate', 'R', 'Rotate layout (Shift reverses)')
-    setBlueprintKey('blueprintFlipH', 'flipH', 'H', 'Mirror layout horizontally')
-    setBlueprintKey('blueprintFlipV', 'flipV', 'V', 'Mirror layout vertically')
-    setBlueprintKey('blueprintUndo', 'undo', 'Z', 'Cancel unstarted ghosts from the last placement', 'Ctrl+')
-    setBlueprintKey('blueprintRemoveGhosts', 'removeGhosts', 'D', 'Remove ghosts', 'Ctrl+')
-    setBlueprintKey('blueprintUpgradePlanner', 'upgradePlanner', 'U', 'Upgrade eligible towers', 'Alt+')
-    setBlueprintKey('blueprintDeconstruct', 'sellPlanner', 'D', 'Sell towers', 'Alt+')
+    setBlueprintKey('blueprintBuildings', 'menu', 'E', tr('commands.buildingsTitle', { key: 'E' }))
+    setBlueprintKey('blueprintClear', 'pick', 'Q', tr('commands.clearTitle', { key: 'Q' }))
+    setBlueprintKey('blueprintCopy', 'copy', 'C', tr('commands.copyTitle', { key: 'C' }), 'Ctrl+')
+    setBlueprintKey('blueprintPaste', 'paste', 'V', tr('commands.pasteTitle', { key: 'V' }), 'Ctrl+')
+    setBlueprintKey('blueprintRotate', 'rotate', 'R', tr('commands.rotateTitle', { key: 'R' }))
+    setBlueprintKey('blueprintFlipH', 'flipH', 'H', tr('commands.flipHTitle', { key: 'H' }))
+    setBlueprintKey('blueprintFlipV', 'flipV', 'V', tr('commands.flipVTitle', { key: 'V' }))
+    setBlueprintKey('blueprintUndo', 'undo', 'Z', tr('commands.undoTitle', { key: 'Z' }), 'Ctrl+')
+    setBlueprintKey('blueprintRemoveGhosts', 'removeGhosts', 'D', tr('commands.removeGhostsTitle', { key: 'D' }), 'Ctrl+')
+    setBlueprintKey('blueprintUpgradePlanner', 'upgradePlanner', 'U', tr('commands.upgradeToolTitle', { key: 'U' }), 'Alt+')
+    setBlueprintKey('blueprintDeconstruct', 'sellPlanner', 'D', tr('commands.deconstructTitle', { key: 'D' }), 'Alt+')
     const redo = $('blueprintRedo')
-    if (redo) redo.title = 'Redo canceled ghosts (Ctrl+Shift+' + blueprintLabel('undo', 'Z') + ')'
+    if (redo) redo.title = tr('commands.redoTitle', { key: 'Ctrl+Shift+' + blueprintLabel('undo', 'Z') })
   }
 
   function update() {
@@ -1246,9 +1273,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const playing = g.phase === 'play'
     drafting()
     refreshMenu()
-    $('area').textContent = areaName(g) ?? areas[g.area] ?? 'Mosswood Pass'
+    $('area').textContent = areaName(g) ?? areas[g.area] ?? tr('deploy.area.forest')
     $('route').hidden = g.mode !== 'journey' || ranger
-    $('gold').textContent = g.gold
+    $('gold').textContent = ranger ? teamPurse(g, hero.team ?? 0) : g.gold
     updateBattle(g)
     if (ended()) app.tool = null
     if (ended() && app.selection.kind === SELECTION.TOWERS) app.selection = noneSelection()
@@ -1273,7 +1300,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const old = oldSelected.length > 0
     const mixedOld = old && oldSelected.length < placed.length
     $('workerBar').hidden = !builder
-    $('workerLabel').textContent = builder ? builderName(g.hero?.type) : 'Worker'
+    $('workerLabel').textContent = builder ? characterTitle(g.hero?.type) : tr('commands.builder')
     const workerButton = $('workerButton')
     if (workerButton) workerButton.hidden = false
     const idleButton = $('idleWorker')
@@ -1290,9 +1317,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       const robots = $('blueprintRobots')
       if (robots) {
         const usage = engineerRobotUsage(g, g.hero?.player ?? app.seat)
-        robots.textContent = 'Robots ' + usage.busy + '/' + usage.total
-        robots.title = 'Construction robots busy · ' + usage.free + ' free of ' + usage.total +
-          ' · scales with the frontier'
+        robots.textContent = tr('commands.robots', { busy: usage.busy, total: usage.total })
+        robots.title = tr('hud.robotsTitle', { free: usage.free, total: usage.total })
       }
     }
     renderBlueprintMenu(g)
@@ -1315,7 +1341,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       ping.disabled = !online || ended()
       ping.setAttribute('aria-pressed', app.tool === 'ping')
       const pingKey = app.bindingLabel?.('common', 'ping') ?? 'G'
-      ping.title = 'Ping a location for your team · ' + pingKey + ' then click · Alt+click alert · Ctrl+click ground for caution · Alt+F'
+      ping.title = tr('hud.pingTitle', { key: pingKey })
     }
     ping.style.setProperty('--ping-color', pingColor(app.seat))
     if (placed.length) {
@@ -1324,31 +1350,33 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       const { cost, sale } = locked && !mixedOld ? { cost: 0, sale: 0 } : towerTotals(g, placed)
       $('upgrade').disabled = locked || fixed || !cost || !online || g.gold < cost
       const capped = placed.every(t => !rules.towers[t.type].levels[t.level + 1])
-      const price = locked ? '' : cost ? cost + 'g' : capped ? 'Max' : 'Locked'
+      const price = locked ? '' : cost ? tr('common.goldShort', { amount: cost }) : capped ? tr('tower.max') : tr('tower.locked')
       $('price').textContent = price
-      $('upgrade').setAttribute('aria-label', (blueprint ? 'Upgrade' : 'Upgrade (Q)') + ' · ' + price)
-      $('sell').setAttribute('aria-label', blueprint ? 'Sell' : 'Sell (R)')
+      $('upgrade').setAttribute('aria-label', tr(blueprint ? 'commands.upgradeTool' : 'commands.upgradeAria', { key: 'Q' }) + ' · ' + price)
+      $('sell').setAttribute('aria-label', blueprint ? tr('commands.sellLabel') : tr('commands.sellAria', { key: 'R' }))
       $('sell').disabled = locked || fixed || !online
-      $('refund').textContent = locked ? '' : '+' + sale + 'g'
+      $('refund').textContent = locked ? '' : '+' + tr('common.goldShort', { amount: sale })
       renderTowerInfo($('towerInfo'), towerInfo(g, displayed.length ? displayed : placed), towerIcons)
       const cycleHint = placedTypes.length > 1 && activeType != null
-        ? 'Subgroup · ' + (rules.towers[activeType]?.name ?? 'Tower') +
-          ' · Tab cycles tower types · Ctrl+Q/E/R or Ctrl+right-click scopes to it'
+        ? tr('hud.cycleHint', {
+          name: content('tower', rules.towers[activeType]?.id, 'name', rules.towers[activeType]?.name ?? tr('content.structure.tower.name')),
+        })
         : ''
       $('upgradeHint').textContent = mixedOld
-        ? 'Includes a tower guarding an earlier land · management unavailable'
+        ? tr('hud.mixedOldHint')
         : old ? ''
-        : noBuild ? 'No construction or spending in this land'
-        : fixed ? 'Fixed device'
-        : g.gold < cost ? 'Need ' + (cost - g.gold) + ' more gold'
+        : noBuild ? tr('hud.noBuildLand')
+        : fixed ? tr('choices.fixedDevice')
+        : g.gold < cost ? tr('error.needMoreGold', { amount: cost - g.gold })
         : cycleHint
-      $('sell').title = fixed ? 'Fixed device'
-        : old ? 'Towers in earlier lands stay on guard'
-        : 'Sell ' + placed.length + ' for ' + sale + ' gold'
+      $('sell').title = fixed ? tr('choices.fixedDevice')
+        : old ? tr('error.earlierGuard')
+        : tr('hud.sellTowersTitle', { count: placed.length, amount: sale })
     } else if (inspectedTower) {
       renderTowerInfo($('towerInfo'), towerInfo(g, [inspectedTower]), towerIcons)
-      $('upgradeHint').textContent = inspectedTower.fixed ? 'Read-only inspection · Fixed device'
-        : 'Read-only inspection · Use Upgrade or Deconstruction tools to manage towers'
+      $('upgradeHint').textContent = inspectedTower.fixed
+        ? tr('hud.readonlyFixed')
+        : tr('hud.readonlyManage')
     }
     const relocateButton = $('relocateTower')
     if (relocateButton) {
@@ -1362,17 +1390,17 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         const pendingOther = !!g.towerMove && !moving
         const unavailable = moving || pendingOther || (g.phase === 'play' && g.combatMoveUsed)
         relocateButton.disabled = !online || ended() || unavailable
-        const availability = moving ? 'Moving'
-          : pendingOther ? 'Move in progress'
+        const availability = moving ? tr('hud.moving')
+          : pendingOther ? tr('hud.moveInProgress')
           : g.phase === 'play'
-            ? (g.combatMoveUsed ? 'No combat moves left' : 'Combat move 1/1')
-            : 'Planning · 1 combat move'
-        relocateButton.textContent = (app.tool === 'relocate' && app.relocateTowerId === single.id
-          ? 'Cancel relocate' : 'Relocate') + ' · ' + availability
-        relocateButton.title = moving ? 'Tower is currently moving'
-          : pendingOther ? 'Another tower move is already in progress'
-          : unavailable ? 'No combat moves left this wave'
-          : 'Move this tower to a legal destination'
+            ? tr(g.combatMoveUsed ? 'hud.noCombatMoves' : 'hud.combatMoveOne')
+            : tr('hud.planningOneMove')
+        relocateButton.textContent = tr(app.tool === 'relocate' && app.relocateTowerId === single.id
+          ? 'hud.cancelRelocate' : 'commands.relocate') + ' · ' + availability
+        relocateButton.title = moving ? tr('hud.towerMoving')
+          : pendingOther ? tr('hud.anotherMove')
+          : unavailable ? tr('error.noCombatMoves')
+          : tr('hud.moveTowerLegal')
       }
     }
     const rushButton = $('rushTower')
@@ -1384,12 +1412,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       if (rushable) {
         const helper = g.party?.some(p => p.active && !p.respawn && p.rush === single.id)
         rushButton.disabled = !online || ended() || !!helper
-        rushButton.textContent = helper
-          ? 'Rushing · ' + (single.building / 20).toFixed(1) + 's left'
-          : 'Rush construction · ' + (single.building / 20).toFixed(1) + 's left'
-        rushButton.title = helper
-          ? 'A builder is already rushing this site'
-          : 'Send the builder to help finish this tower'
+        rushButton.textContent = tr(helper ? 'hud.rushingLeft' : 'hud.rushConstructionLeft', { seconds: (single.building / 20).toFixed(1) })
+        rushButton.title = tr(helper ? 'hud.builderAlreadyRushing' : 'hud.sendBuilderHelp')
       }
     }
     const focusTowers = placed
@@ -1397,13 +1421,13 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (focusButton) {
       focusButton.disabled = !worker || !online || ended() || !focusTowers.length
       focusButton.setAttribute('aria-pressed', String(app.tool === 'focus'))
-      focusButton.title = 'Focus fire · Choose a visible enemy (W)'
+      focusButton.title = tr('commands.focusFireTitle', { key: 'W' })
     }
     const clearFocusButton = $('clearFocus')
     const focusedSelection = focusTowers.filter(t => t.focusId != null)
     if (clearFocusButton) {
       clearFocusButton.disabled = !worker || !online || ended() || !focusedSelection.length
-      clearFocusButton.title = 'Clear focus orders (E)'
+      clearFocusButton.title = tr('commands.clearFocusTitle', { key: 'E' })
     }
     const focusStatus = $('focusStatus')
     if (focusStatus) {
@@ -1415,10 +1439,14 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       if (counts.size) {
         const [targetId, count] = counts.entries().next().value
         const unit = g.units.find(u => u.id === targetId && u.hp > 0)
-        const name = unit ? (unit.structure ?? rules.wave.enemies[unit.type]?.name ?? 'Enemy') : 'Target'
-        focusStatus.textContent = 'Focus · ' + name + ' · ' + count + ' of ' + focusTowers.length +
-          ' selected tower' + (focusTowers.length === 1 ? '' : 's') +
-          (counts.size > 1 ? ' · ' + (counts.size - 1) + ' other target' + (counts.size === 2 ? '' : 's') : '')
+        const name = unit
+          ? (unit.structure ? tr(unit.structure === 'Tower' ? 'content.structure.tower.name' : 'content.structure.nexus.name')
+            : content('enemy', unit.type, 'name', tr('enemy.enemyFallback')))
+          : tr('hud.target')
+        focusStatus.textContent = tr('hud.focusStatus', {
+          name, count, total: focusTowers.length,
+          others: counts.size > 1 ? tr('hud.otherTargets', { count: counts.size - 1 }) : '',
+        })
         focusStatus.hidden = false
       } else {
         focusStatus.textContent = ''
@@ -1429,7 +1457,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       const unavailable = noBuild || index >= towerLimit(g) || !rules.towers[index]
       button.classList.toggle('unavailable', unavailable)
       button.disabled = unavailable || ended()
-      button.setAttribute('aria-label', unavailable ? 'Building plan unavailable' : button.dataset.description)
+      button.setAttribute('aria-label', unavailable ? tr('hud.planUnavailable') : button.dataset.description)
       button.setAttribute('aria-pressed', app.tool === 'build' && app.type === index)
     }
     for (const [id, active] of [
@@ -1462,16 +1490,16 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       if (deconstruct) deconstruct.setAttribute('aria-pressed', String(planner === 'sell'))
     }
     const h = g.hero
-    const name = heroStats(h).name
+    const name = heroDisplayName(h.type, heroStats(h).name)
     const maxHp = heroStats(h).hp
     const hp = h.active ? Math.max(0, Math.min(maxHp, h.hp ?? 0)) : 0
     const hpPercent = maxHp ? Math.round((hp / maxHp) * 100) : 0
     $('vitals').hidden = !h.active
-    $('hpText').textContent = hp + ' / ' + maxHp + ' HP'
+    $('hpText').textContent = tr('common.hp', { hp, max: maxHp })
     $('hpFill').style.width = hpPercent + '%'
     $('hpFill').classList.toggle('low', hpPercent <= 30)
     $('healthBar').setAttribute('aria-valuenow', hpPercent)
-    $('healthBar').setAttribute('aria-valuetext', hp + ' of ' + maxHp + ' HP')
+    $('healthBar').setAttribute('aria-valuetext', tr('enemy.hpOf', { hp, max: maxHp }))
     const respawnHud = $('respawnHud')
     const down = h.active && h.respawn
     respawnHud.hidden = !down
@@ -1479,28 +1507,30 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       const pending = h.respawn < 0
       const hero = heroStats(h)
       respawnHud.style.setProperty('--respawn-accent', hero.color)
-      $('respawnHudLabel').textContent = pending ? 'Dead · choose character' : 'Respawning as ' + hero.name
-      $('respawnHudCount').textContent = pending ? 'H' : Math.ceil(h.respawn / 20) + 's'
+      $('respawnHudLabel').textContent = pending ? tr('hud.deadChooseCharacter') : tr('deploy.respawningAs') + ' ' + name
+      $('respawnHudCount').textContent = pending ? 'H' : tr('common.seconds', { count: Math.ceil(h.respawn / 20) })
       const track = $('respawnHudTrack')
       track.hidden = pending
       if (!pending) {
         const total = isGreatwood(g) ? deathProgressTotal(g, h) : ranger ? respawnTicks : rules.wave.respawn
         const percent = Math.round(Math.min(1, h.respawn / Math.max(1, total)) * 100)
         track.setAttribute('aria-valuenow', percent)
-        track.setAttribute('aria-valuetext', Math.ceil(h.respawn / 20) + 's until ' + hero.name + ' respawns')
+        track.setAttribute('aria-valuetext', tr('hud.respawnAria', { seconds: Math.ceil(h.respawn / 20), name }))
         $('respawnHudFill').style.width = percent + '%'
       }
       renderSpawnSites(respawnHud, 'respawnSites', app, send)
     }
     const isHero = Number.isInteger(h.type) && h.type >= 0
     const level = levelOf(h)
-    const team = ranger ? (h.team ? 'Red' : 'Teal') : ''
+    const team = ranger ? (h.team ? tr('common.red') : tr('common.teal')) : ''
     const stance = ranger && h.hp > 0 && !h.respawn
-      ? [h.crouch && 'Crouched', h.slow && 'Slow'].filter(Boolean).join(' · ') : ''
-    $('level').textContent = ranger ? team + ' Rifleman' : isHero ? 'Lv ' + level : 'Builder'
+      ? [h.crouch && tr('hud.crouched'), h.slow && tr('stats.slow')].filter(Boolean).join(' · ') : ''
+    $('level').textContent = ranger ? tr('hud.teamRifleman', { team })
+      : isHero ? tr('common.lvCompact', { level })
+      : tr('character.builder')
     $('points').textContent = ranger ? stance
       : isHero && (h.points ?? 0) > 0
-        ? h.points + ' skill point' + (h.points === 1 ? '' : 's') : ''
+        ? tr(h.points === 1 ? 'hud.skillPointOne' : 'hud.skillPointMany', { count: h.points }) : ''
     const kind = h.active ? characterKind(h.type) : null
     const roleGlyph = $('roleGlyph')
     if (roleGlyph) {
@@ -1512,11 +1542,11 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       }
       roleGlyph.hidden = !glyphKind
       const roleName = characterTitle(h.type) || name
-      const tip = kind === 'crew' ? roleName + ' · your own · stays with you' : ''
+      const tip = kind === 'crew' ? tr('hud.crewTip', { name: roleName }) : ''
       roleGlyph.title = tip
       roleGlyph.setAttribute('aria-label', tip)
     }
-    $('level').title = kind === 'warden' ? characterTitle(h.type) + ' · shared Warden' : ''
+    $('level').title = kind === 'warden' ? tr('hud.sharedWarden', { name: characterTitle(h.type) }) : ''
     $('xpTrack').hidden = !isHero
     $('xpLabel').hidden = !isHero
     const showCombat = isHero && !!rules.loadouts.heroes[h.type]
@@ -1531,14 +1561,14 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         advanced.hidden = !app.statsHeld
         if (!advanced.hidden) {
           const detail = [
-            { icon: 'hp', label: 'Health', value: Math.max(0, Math.ceil(h.hp ?? 0)), unit: '/' + stats.hp },
-            { icon: 'attack', label: 'Damage', value: damage },
-            { icon: 'delay', label: 'Attack interval', value: (attackTiming(h, g).delay / 20).toFixed(2), unit: 's' },
-            { icon: 'haste', label: 'Move speed', value: (heroSpeed(h) * 20).toFixed(1), unit: ' t/s' },
-            { icon: 'armor', label: 'Armor', value: armor, unit: '%' },
-            { icon: 'range', label: 'Range', value: stats.range, unit: 't' },
+            { icon: 'hp', label: tr('stats.health'), value: Math.max(0, Math.ceil(h.hp ?? 0)), unit: '/' + stats.hp },
+            { icon: 'attack', label: tr('stats.damage'), value: damage },
+            { icon: 'delay', label: tr('stats.attackInterval'), value: (attackTiming(h, g).delay / 20).toFixed(2), unit: 's' },
+            { icon: 'haste', label: tr('stats.moveSpeed'), value: (heroSpeed(h) * 20).toFixed(1), unit: ' t/s' },
+            { icon: 'armor', label: tr('stats.armor'), value: armor, unit: '%' },
+            { icon: 'range', label: tr('stats.range'), value: stats.range, unit: 't' },
           ]
-          if (stats.magic > 0) detail.push({ icon: 'magic', label: 'Magic damage', value: stats.magic })
+          if (stats.magic > 0) detail.push({ icon: 'magic', label: tr('stats.magicDamage'), value: stats.magic })
           renderStats(advanced, detail, { inline: true, compact: true, focusable: false })
         }
       }
@@ -1552,26 +1582,26 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       const xp = h.xp ?? 0
       const percent = Math.min(100, Math.round((xp / need) * 100))
       const scale = xpScale(g, h)
-      const scaleText = scale < 1 ? ' · ' + Math.round(scale * 100) + '% gain' : ''
+      const scaleText = scale < 1 ? tr('hud.xpGainSuffix', { percent: Math.round(scale * 100) }) : ''
       $('xpFill').style.width = percent + '%'
-      $('xpText').textContent = Math.floor(xp) + ' / ' + need + ' XP' + scaleText
+      $('xpText').textContent = tr('common.xp', { xp: Math.floor(xp), need }) + scaleText
       $('xpTrack').setAttribute('aria-valuenow', percent)
-      $('xpTrack').setAttribute('aria-valuetext', Math.floor(xp) + ' of ' + need + ' XP')
+      $('xpTrack').setAttribute('aria-valuetext', tr('hud.xpOf', { xp: Math.floor(xp), need }))
       $('xpTrack').title = scale < 1
-        ? 'Ahead of this area (level ' + expectedLevel(g) + '): XP gain is ' + Math.round(scale * 100) + '%'
-        : 'XP from nearby enemy deaths'
+        ? tr('hud.xpScaleTitle', { level: expectedLevel(g), percent: Math.round(scale * 100) })
+        : tr('hud.xpSourceTitle')
     }
     const effects = []
     if (isHero && h.active && !h.respawn) {
       const secs = ticks => Math.ceil(ticks / 20) + 's'
       if ((h.shield ?? 0) > 0) effects.push({
-        icon: 'shield', label: 'Shield', value: Math.round(h.shield), note: h.shieldTicks ? secs(h.shieldTicks) : '',
+        icon: 'shield', label: tr('stats.shield'), value: Math.round(h.shield), note: h.shieldTicks ? secs(h.shieldTicks) : '',
       })
       if ((h.boost ?? 0) > 0 && (h.boostTicks ?? 0) > 0) effects.push({
-        icon: 'boost', label: 'Attack boost', value: '+' + h.boost, note: secs(h.boostTicks),
+        icon: 'boost', label: tr('stats.attackBoost'), value: '+' + h.boost, note: secs(h.boostTicks),
       })
       if ((h.haste ?? 0) > 0 && (h.hasteTicks ?? 0) > 0) effects.push({
-        icon: 'haste', label: 'Move speed', value: '+' + h.haste, unit: '%', note: secs(h.hasteTicks),
+        icon: 'haste', label: tr('stats.moveSpeed'), value: '+' + h.haste, unit: '%', note: secs(h.hasteTicks),
       })
     }
     $('buffs').hidden = !effects.length
@@ -1602,7 +1632,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       button.disabled = !playing || cooling || !!h.respawn || locked || !learned
       button.style.setProperty('--cool-sweep', sweep.toFixed(1) + 'deg')
       button.classList.toggle('cooling', cooling)
-      button.querySelector('.rank').textContent = locked ? 'Lv' + unlock : rank + '/' + maxRank
+      button.querySelector('.rank').textContent = locked ? tr('common.lvCompact', { level: unlock }) : rank + '/' + maxRank
       button.querySelector('.charge').textContent = cooling ? Math.ceil(cool / 20) : ''
       button.classList.toggle('locked', locked)
       button.classList.toggle('unlearned', !locked && !learned)
@@ -1614,21 +1644,22 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         level >= skillRankLevel(base, rank + 1)
       learn.hidden = !canLearn
       learn.disabled = !canLearn
-      learn.title = (rank ? 'Upgrade ' : 'Learn ') + base.name + ' · Ctrl+' + key
-      learn.setAttribute('aria-label', (rank ? 'Upgrade ' : 'Learn ') + base.name + ' (' + key + ')')
+      const baseName = content('skill', heroStats(h).skills?.[slot], 'name', base.name)
+      learn.title = tr(rank ? 'hud.upgradeSkill' : 'hud.learnSkill', { name: baseName, key })
+      learn.setAttribute('aria-label', tr(rank ? 'hud.upgradeSkillAria' : 'hud.learnSkillAria', { name: baseName, key }))
     }
-    $('tools').setAttribute('aria-label', ranger ? 'Rifleman skills' : name + ' commands')
+    $('tools').setAttribute('aria-label', ranger ? tr('hud.riflemanSkills') : tr('hud.characterCommands', { name }))
     const roleButton = $('role')
     roleButton.disabled = !online || ended() || (!!g.camp && g.camp.winner != null)
-    const roleText = !h.active ? 'Deploy'
-      : h.respawn < 0 ? 'Choose character'
-      : h.respawn ? 'Returning ' + Math.ceil(h.respawn / 20) + 's'
-      : 'Change role'
+    const roleText = !h.active ? tr('draft.deploy')
+      : h.respawn < 0 ? tr('deploy.status.chooseCharacter')
+      : h.respawn ? tr('hud.returningSeconds', { seconds: Math.ceil(h.respawn / 20) })
+      : tr('hud.changeRole')
     const roleLabel = $('roleLabel')
     if (roleLabel) roleLabel.textContent = roleText
     else roleButton.textContent = roleText
     roleButton.setAttribute('aria-label', roleText)
-    roleButton.title = 'Open deployment'
+    roleButton.title = tr('hud.openDeployment')
     if (tip && !$('tooltip').hidden) paintTip()
   }
 
@@ -1637,5 +1668,21 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (app.g) update()
   }
 
-  return { setupSkillSlots, refreshCatalog, refreshKeyLabels, refreshMenu, manageTowers, select, deselect, selectItem, useItem: useSelectedItem, update, updateBlueprintPreview, updateWorkerPreview }
+  function refreshLanguage() {
+    inventoryKey = ''
+    inventoryHeroKey = ''
+    slotHudKey = ''
+    blueprintKey = ''
+    blueprintMenuKey = ''
+    blueprintPreviewKey = ''
+    workerPreviewKey = ''
+    refreshCatalog()
+    if (app.g) update()
+  }
+
+  return {
+    setupSkillSlots, refreshCatalog, refreshKeyLabels, refreshMenu, refreshLanguage,
+    manageTowers, select, deselect, selectItem, useItem: useSelectedItem, update,
+    updateBlueprintPreview, updateWorkerPreview,
+  }
 }

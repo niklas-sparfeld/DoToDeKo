@@ -2,6 +2,7 @@
 // be tested without a browser; createCoach owns the spotlight and callout UI.
 import { sectorOf } from './world.js'
 import { isBuilderType } from './builders.js'
+import { t } from './i18n.js'
 
 export const coachStorageKey = 'bramblewatch.coach.v1'
 export const COACH_STEP_MS = 80
@@ -229,12 +230,31 @@ export function coachStepFor(ctx, progress = { done: [], skipped: false }) {
   return { step, done: [...done] }
 }
 
+function tipFor(def, ctx) {
+  const keys = ctx.keys ?? {}
+  switch (def.id) {
+    case 'ravine-build':
+      return ctx.hero?.type === -2 ? t('coach.tip.ravineBuildBlueprint') : t('coach.tip.ravineBuild', { key: keys.tower ?? 'Q' })
+    case 'forest-upgrade':
+      return ctx.selectedLocal ? t('coach.tip.forestUpgradeSelected') : t('coach.tip.forestUpgrade')
+    case 'foundry-upgrade':
+      return !ctx.localTowers.length ? t('coach.tip.foundryUpgradePlace')
+        : ctx.selectedLocal ? t('coach.tip.foundryUpgradeSelected') : t('coach.tip.foundryUpgrade')
+    case 'road-controls':
+      return t('coach.tip.roadControls', {
+        attackMove: keys.attackMove ?? 'A', stop: keys.stop ?? 'S', cast0: keys.cast0 ?? 'Q',
+      })
+    default:
+      return t('coach.tip.' + def.id, undefined, typeof def.tip === 'function' ? def.tip(ctx) : def.tip)
+  }
+}
+
 export function resolveCoachStep(def, ctx) {
   if (!def) return null
   const target = typeof def.target === 'function' ? def.target(ctx) : def.target
   return {
     id: def.id,
-    tip: typeof def.tip === 'function' ? def.tip(ctx) : def.tip,
+    tip: tipFor(def, ctx),
     target: target ?? null,
     ttl: def.ttl ?? 0,
     dismissOnInput: !!def.dismissOnInput,
@@ -245,11 +265,11 @@ export function createCoach(app, { toast = () => {} } = {}) {
   const card = document.createElement('section')
   card.className = 'coach-card'
   card.hidden = true
-  card.setAttribute('aria-label', 'Guided tip')
+  card.setAttribute('aria-label', t('coach.guidedTip'))
   card.innerHTML = `
     <p aria-live="polite"></p>
-    <button type="button" class="coach-skip">Skip all tips</button>
-    <button type="button" class="coach-next">Got it</button>`
+    <button type="button" class="coach-skip">${t('coach.skipAll')}</button>
+    <button type="button" class="coach-next">${t('coach.gotIt')}</button>`
   card.querySelector('.coach-skip').onclick = skipAll
   card.querySelector('.coach-next').onclick = dismiss
   document.body.append(card)
@@ -377,7 +397,7 @@ export function createCoach(app, { toast = () => {} } = {}) {
         (view.target === '#towers' && app.tool === 'build') ||
         (view.target === '#blueprintQuickbar' && app.blueprint?.hand) ||
         (view.target && !target?.getClientRects().length)) {
-      const actionable = owner && !target.disabled && (owner.id !== 'journal' || target.textContent !== 'Close')
+      const actionable = owner && !target.disabled && (owner.id !== 'journal' || target.textContent !== t('deploy.close'))
       hide(actionable ? target : null)
       activeId = null
       active = null
@@ -446,8 +466,29 @@ export function createCoach(app, { toast = () => {} } = {}) {
     if (!button) return
     event.preventDefault()
     event.stopImmediatePropagation()
-    toast('Open the outpost and copy the plans first.')
+    toast(t('coach.copyFirst'))
   }, true)
 
-  return { update, tick, reset, replay, refresh, skipAll }
+  function refreshLanguage() {
+    card.setAttribute('aria-label', t('coach.guidedTip'))
+    card.querySelector('.coach-skip').textContent = t('coach.skipAll')
+    card.querySelector('.coach-next').textContent = t('coach.gotIt')
+    if (active) {
+      active.tip = tipFor(coachSteps.find(step => step.id === active.id), coachContext(app.g, {
+        deployOpen: !!document.getElementById('deploy')?.open,
+        journalOpen: !!document.getElementById('journal')?.open,
+        selected: app.selected,
+        keys: {
+          tower: app.bindingLabel?.('builder', 'tower0') ?? 'Q',
+          attackMove: app.bindingLabel?.('hero', 'attackMove') ?? 'A',
+          stop: app.bindingLabel?.('hero', 'stop') ?? 'S',
+          cast0: app.bindingLabel?.('hero', 'cast0') ?? 'Q',
+        },
+      }))
+      card.querySelector('p').textContent = active.tip
+    }
+    update(true, performance.now())
+  }
+
+  return { update, tick, reset, replay, refresh, skipAll, refreshLanguage }
 }

@@ -10,6 +10,8 @@ import { routeFor, walkRoute, closestGround, stepLength } from './pathing.js'
 import { slide, pointOpen } from './navigation.js'
 import { station, halt, clearOrders, clearBuffs, clearStatus } from './units.js'
 import { slowFactor } from './combat.js'
+import { mixedFightersForCapture } from './rifle-fillers.js'
+import { clearRangerPurchases } from './rifle-skills.js'
 import { isBuilderType } from './builders.js'
 import {
   blankGreatwoodMask, greatwoodOpeningMask, setGreatwoodMaskBits, greatwoodSlotTotal,
@@ -125,10 +127,8 @@ export function captureGreatwood(g) {
   // reopen the flag capture.
   if (greatwoodPhase(g) !== 'opening') return false
   for (const ring of rings) {
-    const inside = u => u.hp > 0 && Math.hypot(u.a - ring.a, u.b - ring.b) <= radius
-    const teal = (g.party ?? []).filter(h =>
-      h.type === 'ranger' && h.active !== false && !h.respawn && h.hp > 0 && inside(h)).length
-    const red = (g.units ?? []).filter(u => u.task === 'bearer' && inside(u)).length
+    const teal = mixedFightersForCapture(g, ring, 0)
+    const red = mixedFightersForCapture(g, ring, 1)
     ring.inside = [teal, red]
     const before = ring.progress
     ring.progress = Math.max(-capture, Math.min(capture, ring.progress + Math.sign(teal - red)))
@@ -306,12 +306,13 @@ export function prepareGreatwoodWave(g) {
         if (spawn.role !== 'bearer' || spawn.reinforcement) continue
         const ring = greatwoodRingAt(g, spawn.ring ?? spawn.band)
         pushNotice(g, { kind: 'banner', team: 1, ring: ring?.name ?? spawn.ring,
-          text: 'Red banner toward ' + (ring?.name ?? spawn.ring) })
+          text: 'Red banner toward ' + (ring?.name ?? spawn.ring),
+          code: 'redBanner', params: { ring: ring?.name ?? spawn.ring } })
       }
     }
     if (g.wave === (g.greatwood.tuning?.siegeWave ?? 21) - 3 && !g.greatwood.siege.warned) {
       g.greatwood.siege.warned = true
-      pushNotice(g, { kind: 'breach', text: 'Scouts report an enemy siege at wave ' + (g.wave + 3) })
+      pushNotice(g, { kind: 'breach', text: 'Scouts report an enemy siege at wave ' + (g.wave + 3), code: 'siegeWarning', params: { wave: g.wave + 3 } })
     }
     if (g.wave === (g.greatwood.tuning?.siegeWave ?? 21) - 1) raiseGreatwoodSiege(g)
     if (g.wave >= waves(g).length) {
@@ -319,7 +320,7 @@ export function prepareGreatwoodWave(g) {
       if (cycle !== g.greatwood.cycle) {
         g.greatwood.cycle = cycle
         g.greatwood.cycleEarned = 0
-        pushNotice(g, { kind: 'breach', text: 'Cycle ' + cycle + ' · Raiding columns grow stronger' })
+        pushNotice(g, { kind: 'breach', text: 'Cycle ' + cycle + ' · Raiding columns grow stronger', code: 'cycleStronger', params: { cycle } })
       }
     }
   }
@@ -455,7 +456,7 @@ export function startGreatwoodOpening(g) {
   gw.holdTicks = 0
   gw.holdBanked = false
   if (gw.openingIntercept)
-    pushNotice(g, { kind: 'bonus', text: 'No Rifleman deployed · Defeat both banner bearers and keep two rings clear for 8s' })
+    pushNotice(g, { kind: 'bonus', text: 'No Rifleman deployed · Defeat both banner bearers and keep two rings clear for 8s', code: 'noRifleman' })
 }
 
 function scheduleOpeningReinforcement(g) {
@@ -485,7 +486,7 @@ function scheduleOpeningReinforcement(g) {
     })
   }
   gw.schedule = [...(gw.schedule ?? []), ...list].sort((a, b) => a.at - b.at || a.order - b.order)
-  pushNotice(g, { kind: 'banner', team: 1, ring: ring?.name ?? 'A', text: 'Red banner toward ' + (ring?.name ?? 'A') })
+  pushNotice(g, { kind: 'banner', team: 1, ring: ring?.name ?? 'A', text: 'Red banner toward ' + (ring?.name ?? 'A'), code: 'redBanner', params: { ring: ring?.name ?? 'A' } })
   spawnScheduledGreatwood(g)
 }
 
@@ -497,10 +498,13 @@ export function tickGreatwoodTail(g) {
   const next = currentWave({ ...g, wave: g.wave + 1 })
   const bands = [...new Set((next?.groups ?? []).map(group => group.band))]
   const names = { north: 'North', centre: 'Centre', south: 'South' }
+  const directions = bands.map(band => names[band] ?? band).join(' + ')
   const text = bands.length
-    ? 'Next column: ' + bands.map(band => names[band] ?? band).join(' + ') + ' · Use the lighter tail'
+    ? 'Next column: ' + directions + ' · Use the lighter tail'
     : 'Use the lighter tail before the next column'
-  pushNotice(g, { kind: 'breach', text })
+  pushNotice(g, { kind: 'breach', text,
+    code: bands.length ? 'nextColumn' : 'lighterTail',
+    params: bands.length ? { directions } : {} })
 }
 
 export function greatwoodOpeningStatus(g) {
@@ -531,7 +535,7 @@ export function tickGreatwoodOpening(g) {
   else gw.holdTicks = 0
   if (gw.holdTicks >= status.target && !gw.holdBanked) {
     gw.holdBanked = true
-    pushNotice(g, { kind: 'bonus', text: 'The clearing is held · Two rings banked' })
+    pushNotice(g, { kind: 'bonus', text: 'The clearing is held · Two rings banked', code: 'clearingHeld' })
   }
   if (gw.openingReinforcing && !gw.holdBanked && g.tick >= (gw.reinforcementAt ?? 0))
     scheduleOpeningReinforcement(g)
@@ -552,7 +556,7 @@ export function greatwoodBearerDefeated(g, u) {
       ring.progress = 0
       ring.powered = false
       ring.inside = [0, 0]
-      pushNotice(g, { kind: 'bonus', text: ring.name + ' neutralized · A red ring is recoverable' })
+      pushNotice(g, { kind: 'bonus', text: ring.name + ' neutralized · A red ring is recoverable', code: 'ringNeutralized', params: { ring: ring.name } })
     }
   }
 }
@@ -577,6 +581,8 @@ export function beginGreatwoodReveal(g) {
   gw.openingReinforcing = false
   gw.schedule = []
   gw.holdTicks = gw.tuning?.openingHoldTicks ?? 160
+  // The opening flag fight is over: clear encounter purchases and filler squads.
+  clearRangerPurchases(g)
   g.wave = 2
   g.phase = 'plan'
   g.countdown = 0
@@ -592,7 +598,7 @@ export function beginGreatwoodReveal(g) {
     if (!h.respawn) h.hp = heroStats(h).hp
   }
   if (gw.rings) for (const ring of gw.rings) { ring.inside = [0, 0]; if (ring.progress === capture) ring.powered = true }
-  pushNotice(g, { kind: 'bonus', text: 'The clearing is held · Watch the western muster' })
+  pushNotice(g, { kind: 'bonus', text: 'The clearing is held · Watch the western muster', code: 'westernMuster' })
   updateGreatwoodVision(g)
 }
 
@@ -603,7 +609,7 @@ export function tickGreatwoodReveal(g) {
   if (gw.revealTicks === 0) {
     gw.revealDone = true
     gw.phase = 'field'
-    pushNotice(g, { kind: 'bonus', text: 'All three roads open · Raids begin at wave 3' })
+    pushNotice(g, { kind: 'bonus', text: 'All three roads open · Raids begin at wave 3', code: 'allRoads' })
   }
   updateGreatwoodVision(g)
   return true
@@ -633,8 +639,9 @@ export function tickGreatwoodSupplies(g) {
     else gw.supplyProgress[site.id] = 0
     if ((gw.supplyProgress[site.id] ?? 0) >= need) {
       gw.supplies[site.id] = true
-      pushNotice(g, { kind: 'bonus', text: site.name + ' supplies secured · +' +
-        (gw.tuning?.supplyBonus ?? rules.wave.greatwood?.supplyBonus ?? 4) + ' building slots' })
+      const bonus = gw.tuning?.supplyBonus ?? rules.wave.greatwood?.supplyBonus ?? 4
+      pushNotice(g, { kind: 'bonus', text: site.name + ' supplies secured · +' + bonus + ' building slots',
+        code: 'suppliesSecured', params: { site: site.name, bonus } })
     }
   }
 }
@@ -671,8 +678,8 @@ export function raiseGreatwoodSiege(g) {
     hp: nexusHp, max: nexusHp, attack: 0, warded: true, reward: 0, xp: 0,
   })
   if ((g.party ?? []).every(h => isBuilderType(h.type)))
-    pushNotice(g, { kind: 'breach', text: 'Enemy siege rises · Switch a builder to a field role before wave 21' })
-  pushNotice(g, { kind: 'breach', text: 'Enemy siege towers and the shield Nexus rise in the west' })
+    pushNotice(g, { kind: 'breach', text: 'Enemy siege rises · Switch a builder to a field role before wave 21', code: 'siegeRises' })
+  pushNotice(g, { kind: 'breach', text: 'Enemy siege towers and the shield Nexus rise in the west', code: 'siegeTowersRise' })
   updateGreatwoodVision(g)
 }
 
@@ -684,12 +691,12 @@ export function tickGreatwoodSiege(g) {
   const down = 3 - towers.length
   if (down > (gw.siege.towersDown ?? 0)) {
     gw.siege.towersDown = down
-    pushNotice(g, { kind: 'structure', team: 1, structure: 'Siege tower' })
+    pushNotice(g, { kind: 'structure', team: 1, structure: 'Siege tower', code: 'structureDestroyed', params: { team: 1, structureId: 'siege-tower' } })
   }
   const shielded = !!nexus && towers.length > 1
   if (nexus && nexus.warded && !shielded) {
     nexus.warded = false
-    pushNotice(g, { kind: 'bonus', text: 'Nexus shield down · The exposed base can be attacked' })
+    pushNotice(g, { kind: 'bonus', text: 'Nexus shield down · The exposed base can be attacked', code: 'shieldDown' })
   }
   gw.siege.shielded = shielded
   gw.siege.active = true
@@ -829,7 +836,7 @@ export function greatwoodSpawnOptions(g, h, { includeHidden = false } = {}) {
     ? worldCell(g, entry.a, entry.b) : null
   const goal = deathTile ?? greatwoodKeepTile(g)
   const sites = [{
-    id: 'keep', label: 'Keep', ring: null, tiles: keepSpawnTiles(g),
+    id: 'keep', label: 'Keep', labelKey: 'draft.spawnSite.keep', ring: null, tiles: keepSpawnTiles(g),
   }]
   if (!isBuilderType(h.type)) {
     for (const ring of g.greatwood?.rings ?? []) {
@@ -837,7 +844,7 @@ export function greatwoodSpawnOptions(g, h, { includeHidden = false } = {}) {
       const redPresent = (g.units ?? []).some(u => u.task === 'bearer' && u.hp > 0 &&
         Math.hypot(u.a - ring.a, u.b - ring.b) <= radius)
       if (redPresent || (!includeHidden && !ringKnown(g, ring))) continue
-      sites.push({ id: ring.id, label: ring.name, ring, tiles: ringSpawnTiles(g, ring) })
+      sites.push({ id: ring.id, label: ring.name, labelKey: 'draft.spawnSite.ring', labelParams: { name: ring.name }, ring, tiles: ringSpawnTiles(g, ring) })
     }
   }
   const phase = greatwoodPhase(g)
@@ -846,7 +853,7 @@ export function greatwoodSpawnOptions(g, h, { includeHidden = false } = {}) {
       Math.hypot((u.a ?? x(u.i, g.width)) - GREATWOOD_MIDPOINT.a,
         (u.b ?? y(u.i, g.width)) - GREATWOOD_MIDPOINT.b) <= radius + 2)
     if (!redNear)
-      sites.push({ id: 'clearing', label: 'Clearing', ring: null, tiles: clearingSpawnTiles(g) })
+      sites.push({ id: 'clearing', label: 'Clearing', labelKey: 'draft.spawnSite.clearing', ring: null, tiles: clearingSpawnTiles(g) })
   }
   const next = walkRoute(g, goal, g.towers, true)
   const scored = sites.map(site => {

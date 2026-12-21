@@ -3,7 +3,7 @@ import { ruinFootprint, towerLimit } from './expedition.js'
 import { isAct1, act1TowerActive } from './act1.js'
 import { globalTile, worldCell, sectorStart, sectorEnd, position, x, y, H, boardTiles, boardHeight } from './world.js'
 import { isHidden } from './explore.js'
-import { skill, rules } from './config.js'
+import { skill, skillId, rules } from './config.js'
 import { pickEnemy, localMinimapTransform, minimapFocus, resetMinimapView } from './camera.js'
 import { actionKeys } from './hud.js'
 import {
@@ -35,6 +35,7 @@ import {
 } from './blueprint.js'
 import { blueprintCellsFor, blueprintCopyBox, extendStroke, engineerPlannerPreview } from './blueprint-ui.js'
 import { quoteSale } from './planners.js'
+import { t, content } from './i18n.js'
 
 // Keyboard, pointer and minimap controls. Every action goes through the same
 // server-validated `send` path as the HUD buttons.
@@ -131,22 +132,22 @@ export function createInput(app, api) {
   let alertHistory = createAlertHistory()
   function setFollowButton() {
     if (!viewLock) return
-    const key = bindings.common.follow ? bindingLabel(bindings.common.follow) : 'Unbound'
+    const key = bindings.common.follow ? bindingLabel(bindings.common.follow) : t('bindings.unbound')
     const blueprint = blueprintActive()
     const active = blueprint || followLocked
     viewLock.textContent = active ? '◉' : '◎'
     viewLock.setAttribute('aria-pressed', String(active))
-    viewLock.setAttribute('aria-label', blueprint ? 'Camera locked on Blueprint builder' : active ? 'Stop camera follow' : 'Follow your character')
+    viewLock.setAttribute('aria-label', t(blueprint ? 'input.lockedBlueprint' : active ? 'input.stopFollow' : 'hud.viewFollow'))
     viewLock.title = blueprint
-      ? 'Camera locked on your Blueprint builder'
-      : (active ? 'Stop following your character' : 'Follow your character') + ' (' + key + ')'
+      ? t('input.lockedBlueprintTitle')
+      : t(active ? 'input.stopFollowTitle' : 'input.followTitle') + ' (' + key + ')'
   }
   function toggleFollowLock() {
     if (!overheadActive()) return
     if (blueprintActive()) {
       const point = app.g?.hero
       if (point && Number.isFinite(point.a) && Number.isFinite(point.b)) view.focus(point.a, point.b)
-      toast('Camera locked on Blueprint builder')
+      toast(t('input.lockedBlueprint'))
       return
     }
     followLocked = !followLocked
@@ -155,8 +156,8 @@ export function createInput(app, api) {
     if (followLocked) {
       const point = app.g?.hero
       if (point && Number.isFinite(point.a) && Number.isFinite(point.b)) view.focus(point.a, point.b)
-      toast('Camera follow on · ' + bindingLabel(bindings.common.follow))
-    } else toast('Camera free')
+      toast(t('input.followOn', { key: bindingLabel(bindings.common.follow) }))
+    } else toast(t('input.cameraFree'))
   }
   function groupsScopeKey() {
     const g = app.g
@@ -186,7 +187,7 @@ export function createInput(app, api) {
     const current = activeTowerType()
     const next = cycleSubgroup(towers, current)
     app.subgroupType = next
-    toast('Subgroup · ' + (rules.towers[next]?.name ?? 'Tower'))
+    toast(t('input.subgroup', { name: content('tower', rules.towers[next]?.id, 'name', rules.towers[next]?.name ?? t('content.structure.tower.name')) }))
     update()
   }
   function selectedFocusTowers(scope = false) {
@@ -222,13 +223,13 @@ export function createInput(app, api) {
     app.menu = null
     app.shiftPlaced = false
     update()
-    toast('Focus fire · Choose a visible enemy')
+    toast(t('input.focusFire'))
   }
   function clearFocusSelection(scope = false) {
     const g = app.g
     if (!g || !app.online || ended() || g.hero?.type !== WORKER) return
     if (!sendFocus(null, scope)) return
-    toast('Focus cleared')
+    toast(t('input.focusCleared'))
   }
   function resetRelocateState() {
     app.relocateTowerId = null
@@ -238,14 +239,14 @@ export function createInput(app, api) {
     const g = app.g
     if (!g || !app.online || ended() || g.hero?.type !== WORKER) return
     const towers = app.selection?.kind === SELECTION.TOWERS ? app.selection.towers : []
-    if (towers.length !== 1) return toast('Select one completed tower')
+    if (towers.length !== 1) return toast(t('input.selectOneCompleted'))
     const tower = g.towers.find(t => t.id === towers[0].id)
-    if (!tower) return toast('Choose a tower')
-    if (tower.fixed) return toast('Fixed device')
-    if (tower.building > 0) return toast('Tower is still building')
-    if (isAct1(g) && !act1TowerActive(g, tower)) return toast('Towers in earlier lands stay on guard')
-    if (g.towerMove) return toast('A tower move is already in progress')
-    if (g.phase === 'play' && g.combatMoveUsed) return toast('No combat moves left this wave')
+    if (!tower) return toast(t('error.chooseTower'))
+    if (tower.fixed) return toast(t('error.fixedDevice'))
+    if (tower.building > 0) return toast(t('error.towerStillBuilding'))
+    if (isAct1(g) && !act1TowerActive(g, tower)) return toast(t('error.earlierGuard'))
+    if (g.towerMove) return toast(t('error.towerMoveInProgress'))
+    if (g.phase === 'play' && g.combatMoveUsed) return toast(t('error.noCombatMoves'))
     if (app.tool === 'relocate') {
       app.tool = null
       resetRelocateState()
@@ -259,7 +260,7 @@ export function createInput(app, api) {
     app.shiftPlaced = false
     app.marquee = null
     update()
-    toast('Relocate · Choose a legal destination')
+    toast(t('input.relocateChoose'))
   }
   function sendRelocate(g, towerId, tile) {
     send('relocate', null, { id: towerId, i: tile })
@@ -267,12 +268,12 @@ export function createInput(app, api) {
     resetRelocateState()
     app.marquee = null
     update()
-    toast('Moving tower · The builder will walk to it first')
+    toast(t('input.movingTower'))
   }
   function executeRelocateAt(g, tile) {
     if (!g || !app.online || ended()) return
     if (!Number.isInteger(app.relocateTowerId) || !Number.isInteger(tile)) {
-      return toast('Choose a legal destination')
+      return toast(t('input.chooseLegalDestination'))
     }
     const preview = relocatePreview(g, g.hero, app.relocateTowerId, tile)
     if (preview.error) {
@@ -286,14 +287,14 @@ export function createInput(app, api) {
   function assignGroupSelection(digit, add) {
     ensureGroups()
     const result = storeGroup(groups, digit, app.selection, { seat: app.seat, add })
-    if (!result.changed) return toast('Select your builder or towers first')
+    if (!result.changed) return toast(t('input.selectBuilderOrTowers'))
     groups = result.groups
-    toast('Group ' + digit + (add ? ' updated' : ' stored'))
+    toast(t(add ? 'input.groupUpdated' : 'input.groupStored', { digit }))
   }
   function recallGroupSelection(digit) {
     ensureGroups()
     const members = resolveGroup(groups[digit], app.g, app.seat)
-    if (!members) return toast('Group ' + digit + ' has no available members')
+    if (!members) return toast(t('input.groupEmpty', { digit }))
     if (members.worker != null) chooseWorker(app.seat)
     else applySelection(towerSelection(members.towers))
     const now = performance.now()
@@ -342,7 +343,7 @@ export function createInput(app, api) {
     if (!app.g) return
     trackRecentAlerts()
     const alerts = scopeAlerts(alertHistory, groupsScopeKey())
-    if (!alerts.length) return toast('No recent located alerts')
+    if (!alerts.length) return toast(t('input.noRecentAlerts'))
     alertIndex = (alertIndex + 1) % alerts.length
     const alert = alerts[alertIndex]
     view.focus(alert.a, alert.b)
@@ -451,7 +452,7 @@ export function createInput(app, api) {
     const page = pages[normalizeBasicStatPage(app.basicStatsPage, pages.length)]
     const compact = $('combatStats').getClientRects?.().length === 0
     toast(compact ? page.stats.map(s => s.label + ' ' + s.value + (s.unit ?? '')).join(' · ')
-      : 'Basic stats · ' + page.label)
+      : t('input.basicStats', { label: page.label }))
     update()
   }
   function activeLand(g = app.g) {
@@ -517,7 +518,7 @@ export function createInput(app, api) {
     if (state.planner === kind) {
       clearPlannerTool()
       update()
-      toast('Tool cleared')
+      toast(t('input.toolCleared'))
       return
     }
     clearPlannerTool()
@@ -527,9 +528,8 @@ export function createInput(app, api) {
     state.previousHand = null
     state.plannerConfirm = null
     update()
-    toast(kind === 'removeGhosts' ? 'Remove ghosts · Click a ghost or drag a box'
-      : kind === 'upgrade' ? 'Upgrade tool · Click a tower or drag a box'
-      : 'Deconstruction · Click a tower or drag a box')
+    toast(t(kind === 'removeGhosts' ? 'input.removeGhostsTool'
+      : kind === 'upgrade' ? 'input.upgradeToolHint' : 'input.deconstructToolHint'))
   }
 
   function configPlannerSale(preview, liveTowers) {
@@ -549,7 +549,7 @@ export function createInput(app, api) {
           resetPlannerSelection()
           if (state?.planner) state.preview = engineerPlannerPreview(g, state, preview.start, preview.end)
           update()
-          toast('Selection changed · Sale refreshed')
+          toast(t('input.saleRefreshed'))
           return
         }
         live.push(tower)
@@ -565,11 +565,11 @@ export function createInput(app, api) {
           state.plannerConfirm = refreshed
           state.preview = refreshed
           update()
-          toast('Sale changed · Review and confirm the updated amounts')
+          toast(t('input.saleReview'))
         } else {
           if (state?.planner) state.preview = engineerPlannerPreview(g, state, preview.start, preview.end)
           update()
-          toast('Sale changed · Release again to sell')
+          toast(t('input.saleReleaseAgain'))
         }
         return
       }
@@ -579,8 +579,7 @@ export function createInput(app, api) {
       towers: preview.entries, amount: preview.sale, loss: preview.loss,
       phase: preview.phase ?? g.phase, confirm: confirmed, planner: true,
     })
-    toast('Selling ' + preview.count + ' tower' + (preview.count === 1 ? '' : 's') +
-      ' · +' + preview.sale + 'g')
+    toast(t('input.sellingTowers', { count: preview.count, sale: preview.sale }))
     clearPlannerTool()
     update()
   }
@@ -602,15 +601,15 @@ export function createInput(app, api) {
       return
     }
     if (!preview.count) {
-      toast(kind === 'removeGhosts' ? 'No ghosts selected'
-        : kind === 'upgrade' ? 'No upgradable towers selected' : 'No towers selected')
+      toast(t(kind === 'removeGhosts' ? 'input.noGhostsSelected'
+        : kind === 'upgrade' ? 'input.noUpgradableSelected' : 'input.noTowersSelected'))
       resetPlannerSelection()
       update()
       return
     }
     if (kind === 'removeGhosts') {
       send('blueprint', null, { action: 'cancel', ids: preview.ids })
-      toast('Removing ' + preview.count + ' ghost' + (preview.count === 1 ? '' : 's'))
+      toast(t('input.removingGhosts', { count: preview.count }))
       resetPlannerSelection()
       update()
       return
@@ -618,11 +617,11 @@ export function createInput(app, api) {
     if (preview.phase !== g.phase) {
       resetPlannerSelection()
       update()
-      return toast('Wave changed · Select towers again')
+      return toast(t('input.waveChanged'))
     }
     if (kind === 'upgrade') {
       if (!preview.affordable) {
-        toast('Need ' + preview.shortfall + ' more gold')
+        toast(t('error.needMoreGold', { amount: preview.shortfall }))
         resetPlannerSelection()
         update()
         return
@@ -630,8 +629,7 @@ export function createInput(app, api) {
       send('upgrade', null, {
         towers: preview.entries, amount: preview.cost, phase: g.phase, planner: true,
       })
-      toast('Upgrading ' + preview.count + ' tower' + (preview.count === 1 ? '' : 's') +
-        ' · ' + preview.cost + 'g')
+      toast(t('input.upgradingTowers', { count: preview.count, cost: preview.cost }))
       resetPlannerSelection()
       update()
       return
@@ -641,7 +639,7 @@ export function createInput(app, api) {
         state.plannerConfirm = configPlannerSale({ ...preview, confirm: true }, preview.towers)
             state.preview = state.plannerConfirm
         update()
-        toast('Confirm sale · +' + preview.sale + 'g refund, ' + preview.loss + 'g lost')
+        toast(t('input.confirmSaleToast', { sale: preview.sale, loss: preview.loss }))
         return
       }
       confirmPlannerSale({ ...preview, phase: g.phase }, false)
@@ -718,7 +716,7 @@ export function createInput(app, api) {
       state.preview = null
       app.marquee = null
       update()
-      toast('Hand cleared')
+      toast(t('input.handCleared'))
       return
     }
     const g = app.g
@@ -743,13 +741,13 @@ export function createInput(app, api) {
     state.preview = null
     app.marquee = null
     update()
-    toast('Copy layout · Select opposite tile corners')
+    toast(t('input.copyLayout'))
   }
 
   function pasteBlueprintLatest() {
     if (!blueprintActive() || ended()) return
     const state = app.blueprint
-    if (!state.history.length) return toast('No copied layout yet')
+    if (!state.history.length) return toast(t('input.noCopiedLayout'))
     if (app.menu === 'buildings') { app.menu = null; state.previousHand = null }
     cancelBlueprintDrag()
     clearPlannerTool()
@@ -758,7 +756,7 @@ export function createInput(app, api) {
     state.copyBox = false
     state.preview = null
     update()
-    toast('Recalled layout · ' + state.hand.pattern.cells.length + ' cells')
+    toast(t('input.recalledLayout', { count: state.hand.pattern.cells.length }))
   }
 
   function browseBlueprintHistory(delta) {
@@ -783,7 +781,7 @@ export function createInput(app, api) {
     state.copyBox = false
     state.preview = null
     update()
-    toast('Layout ' + (next.index + 1) + '/' + state.history.length)
+    toast(t('input.layoutHistory', { index: next.index + 1, total: state.history.length }))
     return true
   }
 
@@ -792,7 +790,7 @@ export function createInput(app, api) {
     const state = app.blueprint
     if (state.planner) clearPlannerTool()
     if (state.hand?.kind !== 'layout') {
-      if (state.hand || state.copyBox) toast('Copy or recall a layout first')
+      if (state.hand || state.copyBox) toast(t('input.copyFirst'))
       return
     }
     state.hand = { kind: 'layout', pattern: fn(state.hand.pattern) }
@@ -823,7 +821,7 @@ export function createInput(app, api) {
     if (!app.online) return null
     if (!Array.isArray(cells) || !cells.length) return null
     if (cells.length > MAX_BLUEPRINT_CELLS) {
-      toast('Layout too large (max ' + MAX_BLUEPRINT_CELLS + ' cells)')
+      toast(t('input.layoutTooLarge', { max: MAX_BLUEPRINT_CELLS }))
       return null
     }
     const result = evaluateBlueprint(g, g.hero, cells)
@@ -832,7 +830,7 @@ export function createInput(app, api) {
       return null
     }
     if (!result.newCells.length) {
-      refused('Nothing new to build', { kind: 'blueprint' })
+      refused(t('input.nothingNew'), { kind: 'blueprint' })
       return null
     }
     const state = app.blueprint
@@ -867,7 +865,7 @@ export function createInput(app, api) {
   async function undoBlueprint() {
     if (!blueprintActive() || ended() || !app.online) return
     const state = app.blueprint, record = state.undo
-    if (!record) return toast('Nothing to undo')
+    if (!record) return toast(t('input.nothingToUndo'))
     if (record.canceling) return
     record.canceling = true
     await record.ready
@@ -885,13 +883,13 @@ export function createInput(app, api) {
     state.undo = null
     state.preview = null
     update()
-    toast('Canceled ' + canceled.length + ' unstarted · ' + started + ' started left intact')
+    toast(t('input.canceledUnstarted', { canceled: canceled.length, started }))
   }
 
   function redoBlueprint() {
     if (!blueprintActive() || ended()) return
     const cells = app.blueprint.redo?.cells
-    if (!cells?.length) return toast('Nothing to redo')
+    if (!cells?.length) return toast(t('input.nothingToRedo'))
     commitBlueprintCells(cells)
   }
 
@@ -905,20 +903,20 @@ export function createInput(app, api) {
     if (!cells.length) {
       state.preview = null
       update()
-      toast('Nothing copied')
+      toast(t('input.nothingCopied'))
       return
     }
     if (cells.length > MAX_BLUEPRINT_CELLS) {
       state.preview = null
       update()
-      toast('Layout too large to copy (max ' + MAX_BLUEPRINT_CELLS + ' cells)')
+      toast(t('input.layoutTooLargeCopy', { max: MAX_BLUEPRINT_CELLS }))
       return
     }
     const pattern = patternFromCells(cells, g.width)
     if (!pattern) {
       state.preview = null
       update()
-      toast('Nothing copied')
+      toast(t('input.nothingCopied'))
       return
     }
     state.history = addPatternHistory(state.history, pattern)
@@ -926,7 +924,7 @@ export function createInput(app, api) {
     state.hand = { kind: 'layout', pattern }
     state.preview = null
     update()
-    toast('Copied layout · ' + pattern.cells.length + ' cells')
+    toast(t('input.copiedLayout', { count: pattern.cells.length }))
   }
 
   function startBlueprintPointer(e, g) {
@@ -1012,7 +1010,7 @@ export function createInput(app, api) {
   function selectIdleWorker() {
     const h = app.g?.hero
     if (!h || h.type !== WORKER || !h.active || h.respawn) return
-    if (h.orders?.length || h.destination || h.target != null || h.moving) return toast('No idle builder')
+    if (h.orders?.length || h.destination || h.target != null || h.moving) return toast(t('input.noIdleBuilder'))
     chooseWorker(app.seat)
     focusOwnWorker()
   }
@@ -1060,11 +1058,11 @@ export function createInput(app, api) {
   function heroOneStepAttackMove() {
     const g = app.g
     if (!g || !app.hero || ended() || !app.online) return
-    if (!app.pointer || !overWorld()) return toast('Point at the map to attack-move')
+    if (!app.pointer || !overWorld()) return toast(t('input.pointAttackMove'))
     const world = view.world(app.pointer.clientX, app.pointer.clientY)
     const point = view.surfacePoint(...world, g)
     const i = worldCell(g, ...point)
-    if (i == null) return toast('Choose open ground')
+    if (i == null) return toast(t('error.chooseOpenGround'))
     const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
     if (unit) {
       sendOrder('attack', null, { id: unit.id, queue: false })
@@ -1098,10 +1096,10 @@ export function createInput(app, api) {
       if (point.i != null) commitCast(point.i, { a: point.a, b: point.b, slot })
       return
     }
-    if (!app.pointer || !overWorld()) return refused('Point at the map to cast', { kind: 'cast' })
+    if (!app.pointer || !overWorld()) return refused(t('input.pointCast'), { kind: 'cast' })
     const point = view.surfacePoint(...view.world(app.pointer.clientX, app.pointer.clientY), g)
     const i = worldCell(g, ...point)
-    if (i == null) return refused('Point at the map to cast', { kind: 'cast' })
+    if (i == null) return refused(t('input.pointCast'), { kind: 'cast' })
     const far = spell.shape !== 'line' &&
       Math.hypot(point[0] - g.hero.a, point[1] - g.hero.b) > spell.range
     commitCast(i, { a: point[0], b: point[1], slot, queue: false, approach: far })
@@ -1109,16 +1107,16 @@ export function createInput(app, api) {
   function heroCastError(slot) {
     const button = $('cast' + slot)
     if (!button || !button.disabled) return ''
-    if (button.classList.contains('cooling')) return 'Skill on cooldown'
+    if (button.classList.contains('cooling')) return t('error.skillOnCooldown')
     if (button.classList.contains('unlearned')) {
       const spell = app.g?.hero ? skill(app.g.hero, slot) : null
-      return 'Learn ' + (spell?.name ?? 'that skill') + ' first'
+      return t('error.learnFirst', { name: spell?.name ? content('skill', skillId(app.g.hero, slot), 'name', spell.name) : t('input.thatSkill') })
     }
     if (button.classList.contains('locked')) {
       const spell = app.g?.hero ? skill(app.g.hero, slot) : null
-      return spell?.name ? spell.name + ' is locked' : 'Skill locked'
+      return spell?.name ? t('input.skillLockedName', { name: content('skill', skillId(app.g.hero, slot), 'name', spell.name) }) : t('input.skillLocked')
     }
-    return 'Skill unavailable'
+    return t('error.skillUnavailable')
   }
   function beginHeroCast(slot, bcode, e) {
     const g = app.g
@@ -1734,8 +1732,7 @@ export function createInput(app, api) {
     send('build', i, { type: app.type, queue, ...(armed ? { rush: true } : {}) })
     if (armed) {
       app.rushArmed = false
-      toast(queue ? 'Rush armed · The queued tower will be rushed on placement'
-        : 'Rush armed · Builder will rush this tower')
+      toast(t(queue ? 'input.rushArmedQueued' : 'input.rushArmedBuilder'))
     }
     if (queue) {
       if (e.shiftKey || app.keys.has('queue')) app.shiftPlaced = true
@@ -1749,8 +1746,8 @@ export function createInput(app, api) {
   }
   function executeRepair(g, i) {
     const ally = g.allies.find(u => u.structure && u.i === i)
-    if (!ally || !ally.structure) return refused('Choose a damaged allied structure', { kind: 'repair' })
-    if (ally.hp >= ally.max) return refused('That structure is not damaged', { kind: 'repair' })
+    if (!ally || !ally.structure) return refused(t('error.chooseDamagedAlly'), { kind: 'repair' })
+    if (ally.hp >= ally.max) return refused(t('input.structureNotDamaged'), { kind: 'repair' })
     sendOrder('repair', null, { id: ally.id })
     app.tool = null
     app.menu = null
@@ -1762,7 +1759,7 @@ export function createInput(app, api) {
     const tower = g.towers?.find(t => t.i === i)
     if (!tower || !(tower.building > 0) || tower.fixed ||
         (isAct1(g) && !act1TowerActive(g, tower))) {
-      refused('Choose an unfinished tower', { kind: 'rush' })
+      refused(t('error.chooseUnfinishedTower'), { kind: 'rush' })
       return false
     }
     send('rush', null, { id: tower.id, queue: queueOrder(e) })
@@ -1856,7 +1853,7 @@ export function createInput(app, api) {
     if (!Number.isFinite(point?.[0]) || !Number.isFinite(point?.[1])) return false
     const i = worldCell(g, ...point)
     if (requireCell && i == null) {
-      toast('Ping inside the map')
+      toast(t('input.pingInside'))
       return false
     }
     send('ping', null, {
@@ -2048,7 +2045,7 @@ export function createInput(app, api) {
       return
     }
     if (app.tool === 'focus') {
-      if (!unit) return toast('Choose a visible enemy')
+      if (!unit) return toast(t('input.chooseVisibleEnemy'))
       sendFocus(unit.id)
       app.tool = null
       update()
@@ -2571,15 +2568,15 @@ export function createInput(app, api) {
   function failConfine(message) {
     if (c.locked) return
     c.pending = false
-    const text = message || 'Cursor confinement was not allowed'
+    const text = message || t('input.confineNotAllowed')
     if (c.failure === text) return
     c.failure = text
-    toast('Using native cursor · ' + text)
+    toast(t('input.usingNativeCursor', { text }))
   }
   function requestConfine() {
     if (!overheadActive() || c.locked || c.pending || !confineSupported()) return
     if (document.querySelector('dialog[open]') || isEditableTarget(document.activeElement)) return
-    if (!map.requestPointerLock) return failConfine('Cursor confinement is not supported')
+    if (!map.requestPointerLock) return failConfine(t('input.confineUnsupported'))
     c.pending = true
     let result
     try { result = map.requestPointerLock() } catch (error) { failConfine(error?.message); return }
@@ -2805,7 +2802,7 @@ export function createInput(app, api) {
         const code = eventKeyCode(event)
         bindings = assignBinding(bindings, c.bindBinding.role, c.bindBinding.id, code)
         writeBindings(localStorage, bindings)
-        toast('Key binding · ' + bindingLabel(normalizeBindingCode(code)))
+        toast(t('input.keyBinding', { key: bindingLabel(normalizeBindingCode(code)) }))
         setFollowButton()
         app.onBindingsChanged?.()
       }
@@ -2819,7 +2816,7 @@ export function createInput(app, api) {
       if (event.code !== 'Escape') {
         c.releaseKey = event.code
         writeSetting(RELEASE_KEY_STORAGE, event.code)
-        toast('Cursor release key · ' + keyLabel(event.code))
+        toast(t('input.cursorReleaseKey', { key: keyLabel(event.code) }))
       }
       c.bindRelease = false
       return
@@ -2888,7 +2885,7 @@ export function createInput(app, api) {
     if (app.tool === 'build' || app.rushArmed) {
       app.rushArmed = !app.rushArmed
       update()
-      toast(app.rushArmed ? 'Rush armed · The next placed tower will be rushed' : 'Rush disarmed')
+      toast(t(app.rushArmed ? 'input.rushArmedNext' : 'input.rushDisarmed'))
       return
     }
     if (app.tool === 'rush') {
@@ -2900,7 +2897,7 @@ export function createInput(app, api) {
     app.menu = null
     app.shiftPlaced = false
     update()
-    toast('Rush · Choose an unfinished tower')
+    toast(t('input.rushChoose'))
   }
   function rushSelectedTower(e) {
     const g = app.g
@@ -3053,7 +3050,7 @@ export function createInput(app, api) {
     bindNextReleaseKey() {
       c.bindBinding = null
       c.bindRelease = true
-      toast('Press the new cursor release key · Esc cancels')
+      toast(t('input.pressReleaseKey'))
     },
     bindingGroups() {
       return BINDING_GROUPS.map(group => ({
@@ -3068,7 +3065,7 @@ export function createInput(app, api) {
     beginBindingCapture(role, id) {
       c.bindRelease = false
       c.bindBinding = { role, id }
-      toast('Press a new key · Esc cancels')
+      toast(t('input.pressKey'))
     },
     cancelBindingCapture() {
       c.bindBinding = null
@@ -3080,12 +3077,12 @@ export function createInput(app, api) {
       writeBindings(localStorage, bindings)
       setFollowButton()
       app.onBindingsChanged?.()
-      toast('Key bindings reset to defaults')
+      toast(t('input.bindingsReset'))
     },
     queueKeyIsShift: () => normalizeBindingCode(bindings.builder.queue) === 'Shift',
     bindingLabel(role, id) {
       const value = bindings[role]?.[id]
-      return value ? bindingLabel(value) : 'Unbound'
+      return value ? bindingLabel(value) : t('bindings.unbound')
     },
     castModeRows() {
       return [0, 1, 2, 3].map(slot => ({
@@ -3099,7 +3096,7 @@ export function createInput(app, api) {
       castModes = cycleCastMode(castModes, slot)
       writeCastModes(localStorage, castModes)
       const label = castModeLabel(castModes[slot])
-      toast('Skill ' + (slot + 1) + ' cast mode · ' + label)
+      toast(t('input.castMode', { slot: slot + 1, mode: t('settings.castMode.' + castModes[slot], undefined, label) }))
       app.onBindingsChanged?.()
       return label
     },

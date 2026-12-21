@@ -1,5 +1,6 @@
 // Local browser profile. The server has no accounts; nickname and skin live in localStorage.
 import { DEFAULT_SKIN, SKINS, normalizeSkin } from './skins.js'
+import { t } from './i18n.js'
 
 const KEY = 'bramblewatch.profile'
 const $ = (id) => document.getElementById(id)
@@ -22,14 +23,24 @@ export function createProfile() {
   let done = null
   const listeners = new Set()
 
-  if (skinSelect) {
+  function renderSkins() {
+    if (!skinSelect) return
+    const selected = skinSelect.value || DEFAULT_SKIN
     skinSelect.replaceChildren()
     for (const skin of SKINS) {
       const option = document.createElement('option')
       option.value = skin.id
-      option.textContent = skin.name + ' · ' + skin.hint
+      option.textContent = t('profile.skin.' + skin.id, undefined, skin.name) + ' · ' +
+        t('profile.skin.' + skin.id + 'Hint', undefined, skin.hint)
       skinSelect.append(option)
     }
+    skinSelect.value = selected
+  }
+  renderSkins()
+
+  function refreshLanguage() {
+    renderSkins()
+    if (dialog.open) title.textContent = t(current() ? 'profile.titleEdit' : 'profile.titleChoose')
   }
 
   function current() {
@@ -42,7 +53,7 @@ export function createProfile() {
 
   function open({ optional = false, onDone = null } = {}) {
     const saved = current()
-    title.textContent = saved ? 'Edit profile' : 'Choose your profile'
+    title.textContent = t(saved ? 'profile.titleEdit' : 'profile.titleChoose')
     input.value = saved?.nickname ?? ''
     if (skinSelect) skinSelect.value = saved?.skin ?? DEFAULT_SKIN
     cancel.hidden = !optional
@@ -84,6 +95,7 @@ export function createProfile() {
   return {
     current,
     open,
+    refreshLanguage,
     subscribe: listener => listeners.add(listener),
     nickname: () => current()?.nickname ?? '',
     skin: () => current()?.skin ?? DEFAULT_SKIN,

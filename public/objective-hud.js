@@ -1,13 +1,14 @@
 import { objectiveHudFor } from './objectives.js'
 import { objectiveIcons, svgWrap, uiIcons } from './icons.js'
+import { t, localeVersion } from './i18n.js'
 
 const $ = id => document.getElementById(id)
 
 function stateLabel(state) {
-  if (state === 'done') return 'done'
-  if (state === 'active') return 'in progress'
-  if (state === 'danger') return 'at risk'
-  return 'pending'
+  if (state === 'done') return t('objectiveHud.done')
+  if (state === 'active') return t('objectiveHud.inProgress')
+  if (state === 'danger') return t('objectiveHud.atRisk')
+  return t('objectiveHud.pending')
 }
 
 function renderBar({ label, value, max, tone = '' }, className) {
@@ -46,11 +47,11 @@ function renderScores(scores) {
     const name = document.createElement('span')
     name.textContent = score.label
     const value = document.createElement('b')
-    value.textContent = score.remaining ? clamped + ' left' : clamped + '/' + score.max
+    value.textContent = score.remaining ? t('objectives.leftCount', { count: clamped }) : clamped + '/' + score.max
     const track = document.createElement('span')
     track.className = 'checklist-bar'
     track.setAttribute('role', 'progressbar')
-    track.setAttribute('aria-label', score.label + (score.remaining ? ' tickets left' : ' score'))
+    track.setAttribute('aria-label', t(score.remaining ? 'objectiveHud.ticketsLeftAria' : 'objectiveHud.scoreAria', { label: score.label }))
     track.setAttribute('aria-valuemin', '0')
     track.setAttribute('aria-valuemax', String(score.max))
     track.setAttribute('aria-valuenow', String(clamped))
@@ -82,7 +83,7 @@ export function createObjectiveHud(app) {
     if (!g) return reset()
     const view = objectiveHudFor(g)
     if (!view) return reset()
-    const nextKey = JSON.stringify(view)
+    const nextKey = JSON.stringify([localeVersion(), view])
     if (nextKey === key && !root.hidden) return
     key = nextKey
     root.hidden = false
@@ -99,7 +100,7 @@ export function createObjectiveHud(app) {
     heading.className = 'checklist-heading'
     const kicker = document.createElement('span')
     kicker.className = 'checklist-kicker'
-    kicker.textContent = 'Objective'
+    kicker.textContent = t('objectiveHud.objective')
     const title = document.createElement('strong')
     title.className = 'checklist-title'
     title.textContent = view.title
@@ -118,8 +119,10 @@ export function createObjectiveHud(app) {
       const row = document.createElement('li')
       row.className = 'checklist-item'
       row.dataset.state = item.state
-      row.setAttribute('aria-label', item.label + ' — ' + stateLabel(item.state) +
-        (item.note ? ', ' + item.note : ''))
+      row.setAttribute('aria-label', t('objectiveHud.itemAria', {
+        label: item.label, state: stateLabel(item.state),
+        note: item.note ? t('objectiveHud.noteSuffix', { note: item.note }) : '',
+      }))
       if (item.title) row.title = item.title
       const box = document.createElement('span')
       box.className = 'checklist-box'

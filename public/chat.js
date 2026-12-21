@@ -1,4 +1,5 @@
 import { isButtonLike, isEditableTarget } from './keyboard.js'
+import { t, getLanguage, onLanguageChange, content } from './i18n.js'
 
 const $ = id => document.getElementById(id)
 
@@ -6,7 +7,8 @@ export function createChat(app, profile) {
   const panel = $('chat'), log = $('chatLog'), form = $('chatForm')
   const input = $('chatInput'), button = $('chatOpen'), status = $('chatStatus'), closeButton = $('chatClose')
   const hud = panel.parentElement
-  const clock = new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+  let clock = new Intl.DateTimeFormat(getLanguage(), { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+  let entries = []
   const bottom = () => { log.scrollTop = log.scrollHeight }
   let fade
   function preview() {
@@ -15,18 +17,42 @@ export function createChat(app, profile) {
     bottom()
     fade = setTimeout(() => panel.classList.remove('recent'), 10000)
   }
-  function append(entry) {
+  function messageText(entry) {
+    if (entry.code) {
+      const params = { ...(entry.params ?? {}) }
+      if ((entry.code === 'skillReady' || entry.code === 'skillReadyIn') && params.skillId) {
+        params.skill = content('skill', params.skillId, 'name', params.skill ?? '')
+      }
+      return t('chat.' + entry.code, params, entry.text ?? '')
+    }
+    if (entry.kind === 'presence' && (entry.text === 'joined' || entry.text === 'left'))
+      return t(entry.text === 'joined' ? 'chat.joined' : 'chat.left', { player: '' }).trim()
+    return entry.text ?? ''
+  }
+  function renderEntry(entry) {
     const row = document.createElement('div')
     row.className = entry.kind
     const time = document.createElement('time')
     time.textContent = clock.format(entry.at)
-    time.title = new Date(entry.at).toLocaleString()
+    time.title = new Date(entry.at).toLocaleString(getLanguage())
     const author = document.createElement('b')
-    author.textContent = entry.kind === 'system' ? 'System' : entry.player
-    if (entry.kind === 'presence') row.append(time, ' ', author, ' ', entry.text)
-    else row.append(time, ' ', author, entry.kind === 'chat' ? ': ' : ' · ', entry.text)
-    log.append(row)
+    author.textContent = entry.kind === 'system' ? t('chat.system') : entry.player
+    const text = messageText(entry)
+    if (entry.kind === 'presence') row.append(time, ' ', author, ' ', text)
+    else row.append(time, ' ', author, entry.kind === 'chat' ? ': ' : ' · ', text)
+    return row
   }
+  function append(entry, { remember = true } = {}) {
+    if (remember) entries.push(entry)
+    log.append(renderEntry(entry))
+  }
+  function rerender() {
+    clock = new Intl.DateTimeFormat(getLanguage(), { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+    log.replaceChildren(...entries.map(renderEntry))
+    status.textContent = status.dataset.key ? t(status.dataset.key) : ''
+    bottom()
+  }
+  onLanguageChange(rerender)
 
   let stream, presenceName
   function connect() {
@@ -41,20 +67,26 @@ export function createChat(app, profile) {
     source.addEventListener('history', event => {
       if (source !== stream) return
       log.replaceChildren()
+      entries = []
       for (const entry of JSON.parse(event.data)) append(entry)
       bottom()
       status.textContent = ''
+      delete status.dataset.key
     })
     source.onmessage = event => {
       if (source !== stream) return
       const follow = log.scrollHeight - log.scrollTop - log.clientHeight < 16
       append(JSON.parse(event.data))
+      if (entries.length > 200) entries.shift()
       if (log.childElementCount > 200) log.firstChild.remove()
       if (form.hidden) preview()
       else if (follow) bottom()
     }
     source.onerror = () => {
-      if (source === stream) status.textContent = 'Chat reconnecting…'
+      if (source === stream) {
+        status.dataset.key = 'chat.reconnecting'
+        status.textContent = t('chat.reconnecting')
+      }
     }
   }
   profile.subscribe?.(connect)
@@ -113,9 +145,11 @@ export function createChat(app, profile) {
       })
       if (!result.ok) throw new Error()
       status.textContent = ''
+      delete status.dataset.key
     } catch {
       if (!input.value) input.value = text
-      status.textContent = 'Message failed. Try again.'
+      status.dataset.key = 'chat.failed'
+      status.textContent = t('chat.failed')
     }
   }
   window.addEventListener('pointerdown', event => {

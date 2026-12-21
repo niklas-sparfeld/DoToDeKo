@@ -4,7 +4,7 @@ import { flags, fires, radius, flagOwner, rangerEye, crouchEye, surface } from '
 import { campModels, yardModels } from './cover-models.js'
 import { yardFires } from './world.js'
 import { pingColor, PING_TICKS } from './ping.js'
-import { RIFLE } from './rifle.js'
+import { RIFLE, WEAPONS } from './rifle.js'
 import { SKIN_LOOKS, skinForSeat } from './skins.js'
 
 const colors = [0x22e7ce, 0xff5142]
@@ -166,6 +166,43 @@ function rifle(box) {
   box(0, -0.39, -0.15, 0.085, 0.11, 0.13, bake)
 }
 
+// Compact first-person models for the other equipment slots.
+function pistolModel(box) {
+  const steel = 0x3a4352, dark = 0x222932, wood = 0x5a3520
+  box(0, 0.02, 0.08, 0.085, 0.09, 0.26, steel)
+  box(0, 0.075, 0.06, 0.07, 0.04, 0.2, dark)
+  box(0, -0.13, 0.16, 0.075, 0.2, 0.13, wood)
+  box(0, 0.02, -0.12, 0.055, 0.055, 0.2, dark)
+}
+function knifeModel(box) {
+  const steel = 0x9aa8b6, edge = 0xd9e4ed, grip = 0x3a2b22, brass = 0xffbc53
+  box(0, 0.02, 0.2, 0.07, 0.06, 0.26, grip)
+  box(0, 0.02, 0.05, 0.12, 0.045, 0.05, brass)
+  box(0, 0.02, -0.2, 0.065, 0.025, 0.44, steel)
+  box(0.02, 0.02, -0.25, 0.02, 0.02, 0.34, edge)
+}
+function pumpModel(box) {
+  const wood = 0x6f4326, darkWood = 0x4f2e1c, steel = 0x333c49, dark = 0x1d232b
+  box(0, -0.02, 0.58, 0.15, 0.19, 0.38, wood)
+  box(0, -0.01, 0.12, 0.14, 0.16, 0.44, steel)
+  box(0, 0.03, -0.55, 0.07, 0.07, 0.86, dark)
+  box(0, -0.07, -0.45, 0.14, 0.12, 0.34, darkWood)
+  box(0, 0.02, -0.35, 0.09, 0.09, 0.32, steel)
+  box(0, 0.09, -0.88, 0.04, 0.1, 0.04, steel)
+}
+function awpModel(box) {
+  const olive = 0x4c5a3f, darkOlive = 0x36422e, steel = 0x2d343f, glass = 0x76a7b8
+  box(0, -0.02, 0.62, 0.16, 0.19, 0.42, olive)
+  box(0, -0.06, 0.82, 0.17, 0.24, 0.1, darkOlive)
+  box(0, 0.02, 0.12, 0.14, 0.17, 0.52, darkOlive)
+  box(0, 0.04, -0.58, 0.055, 0.055, 1.05, steel)
+  box(0, 0.16, -0.02, 0.075, 0.075, 0.48, steel)
+  box(0, 0.16, -0.26, 0.1, 0.1, 0.08, glass)
+  box(0, 0.16, 0.2, 0.1, 0.1, 0.08, glass)
+  box(0.13, 0.05, 0.14, 0.045, 0.045, 0.2, steel)
+  box(0, -0.12, 0.22, 0.09, 0.18, 0.12, 0x2b2f2a)
+}
+
 export function rangerView(scene, lit, effects) {
   const { put, paint, overlayPaint, circle, pixel, ring } = effects
   const camera = new T.PerspectiveCamera(73, 1, 0.012, 65)
@@ -176,10 +213,20 @@ export function rangerView(scene, lit, effects) {
     if (!men.has(key)) men.set(key, geometry(box => rifleman(box, colors[team ? 1 : 0], skinId)))
     return men.get(key)
   }
-  const weapon = new T.Mesh(geometry(rifle), lit)
-  weapon.scale.setScalar(0.35)
-  weapon.rotation.y = 0.12
-  camera.add(weapon)
+  const weapons = {
+    ak: new T.Mesh(geometry(rifle), lit),
+    awp: new T.Mesh(geometry(awpModel), lit),
+    pump: new T.Mesh(geometry(pumpModel), lit),
+    pistol: new T.Mesh(geometry(pistolModel), lit),
+    knife: new T.Mesh(geometry(knifeModel), lit),
+  }
+  for (const mesh of Object.values(weapons)) {
+    mesh.scale.setScalar(0.35)
+    mesh.rotation.y = 0.12
+    mesh.visible = false
+    camera.add(mesh)
+  }
+  const weapon = weapons.ak
   scene.add(camera)
   const up = new T.Vector3(0, 1, 0)
   const glowMat = [0.4, 0.26, 0.14].map(opacity =>
@@ -211,11 +258,14 @@ export function rangerView(scene, lit, effects) {
   }
   function perspective(pov, view, time) {
     scene.fog = pov ? fog : null
-    weapon.visible = !!pov?.actor.hp
+    const chosen = pov ? weapons[pov.actor.weapon] ?? null : null
+    for (const mesh of Object.values(weapons)) mesh.visible = false
+    if (chosen) chosen.visible = !!pov.actor.hp && !(pov.actor.weapon === 'awp' && pov.actor.scope)
+    const weapon = chosen ?? weapons.ak
     if (!pov) return
     const { actor, yaw, pitch, crouch, slow } = pov
     camera.aspect = view.w / view.h
-    camera.fov = crouch ? 69 : 73
+    camera.fov = actor.weapon === 'awp' && actor.scope ? 28 : crouch ? 69 : 73
     camera.updateProjectionMatrix()
     camera.position.set(pov.a, pov.z + (actor.hp ? (crouch ? crouchEye : rangerEye) : 0.23), pov.b)
     // Server recoil climbs the view so the crosshair stays on the true cone.
@@ -226,8 +276,9 @@ export function rangerView(scene, lit, effects) {
     const kick = Math.min(1.2, Math.max(0, actor.cooldown - 1) * 0.35 +
       Math.min(1, (actor.recoil ?? 0) / 0.06) * 0.65)
     const reloadLeft = actor.reload ?? 0
+    const reloadTotal = (WEAPONS[actor.weapon]?.reload ?? RIFLE.reload) || RIFLE.reload
     const reloadDip = reloadLeft > 0
-      ? Math.min(1, (RIFLE.reload - reloadLeft) / 8, reloadLeft / 8) : 0
+      ? Math.min(1, (reloadTotal - reloadLeft) / 8, reloadLeft / 8) : 0
     weapon.position.set(
       0.078 + Math.sin(time * 1.7) * 0.0016 * settle,
       -0.105 - (crouch ? 0.012 : 0) - reloadDip * 0.055 + Math.sin(3.2 * time) * 0.0018 * settle,
@@ -374,12 +425,14 @@ export function rangerView(scene, lit, effects) {
       const max = b.radius ?? 3.2
       const r = max * (0.25 + (1 - k) * 0.75)
       const z = (b.z ?? 0) + 0.06
-      put(ring, paint(0xff9d45), b.a, z, b.b, r, r, 1).rotation.x = -Math.PI / 2
-      put(ring, paint(0xffe9a8), b.a, z + 0.02, b.b, r * 0.62, r * 0.62, 1).rotation.x = -Math.PI / 2
+      const flashBurst = b.kind === 'flash'
+      put(ring, paint(flashBurst ? 0xfffbe8 : 0xff9d45), b.a, z, b.b, r, r, 1).rotation.x = -Math.PI / 2
+      put(ring, paint(flashBurst ? 0xffffff : 0xffe9a8), b.a, z + 0.02, b.b, r * 0.62, r * 0.62, 1).rotation.x = -Math.PI / 2
       for (let i = 0; i < 7; i++) {
         const ang = i * 0.8976 + (b.a + b.b)
         const lift = 0.12 + k * 0.42 + (i % 2) * 0.12
-        put(pixel, paint(i % 2 ? 0xffc45c : 0xfff0b0), b.a + Math.cos(ang) * r * 0.42, z + lift,
+        put(pixel, paint(flashBurst ? (i % 2 ? 0xf4ffff : 0xffffff) : i % 2 ? 0xffc45c : 0xfff0b0),
+          b.a + Math.cos(ang) * r * 0.42, z + lift,
           b.b + Math.sin(ang) * r * 0.42, 0.07 + k * 0.05, 0.07 + k * 0.05, 0.07 + k * 0.05)
       }
     }

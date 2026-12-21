@@ -2,6 +2,7 @@ import { rules } from './config.js'
 import { areaAt, globalTile, sectorMap, W, H, y } from './world.js'
 import { BLUEPRINT, WORKER, isBuilderType } from './builders.js'
 import { isGreatwood } from './greatwood-map.js'
+import { content } from './i18n.js'
 
 export const RANGER = 'ranger'
 export const BUILDER = WORKER
@@ -75,11 +76,15 @@ export function towerLimit(g) {
 export const levelLimit = g => learning(g) ? rules.journal[g.discovered - 1]?.levels ?? 0 : Infinity
 export const areaName = g => {
   if (!g) return null
-  if (isGreatwood(g)) return 'The Greatwood'
-  if (g.mode === 'endless' && g.world) return rules.journal[g.depth - 1]?.title ?? null
-  if (g.light) return rules.journal[g.depth - 1]?.title ?? null
+  if (isGreatwood(g)) return content('world', 'greatwood', 'name', 'The Greatwood')
+  const entryAt = index => {
+    const entry = rules.journal[index]
+    return entry ? content('journal', entry.id, 'title', entry.title) : null
+  }
+  if (g.mode === 'endless' && g.world) return entryAt(g.depth - 1)
+  if (g.light) return entryAt(g.depth - 1)
   return g.mode === 'journey' && g.discovered != null && g.frontier <= 4
-    ? rules.journal[g.frontier - 1]?.title ?? null : null
+    ? entryAt(g.frontier - 1) : null
 }
 
 // The front corner is the discovery address. Prefer a full courtyard behind

@@ -1,19 +1,33 @@
 import { availableCharacters, areaName } from './expedition.js'
 import { rules, heroStats, ranger, itemTint, INVENTORY_SIZE } from './config.js'
 import { statGrid } from './statView.js'
-import { playerName, renderPlayerList } from './roster.js'
+import { playerName, renderPlayerList, displayRole, heroDisplayName, itemDisplayName } from './roster.js'
 import { pingColor } from './ping.js'
 import { itemIcons, itemIconKey, objectiveIcons, svgWrap, uiIcons } from './icons.js'
 import { objectiveFor } from './objectives.js'
 import { BLUEPRINT, WORKER, builderColor } from './builders.js'
 import { isGreatwood } from './greatwood-map.js'
 import { deathProgressTotal, greatwoodSpawnOptions } from './greatwood.js'
+import { t, content, tn, localeVersion } from './i18n.js'
 
 const $ = (id) => document.getElementById(id)
 
-export const modeNames = { journey: 'Journey', endless: 'Endless', camp: 'Flag practice' }
-export const areas = { camp: 'Timberwatch', forest: 'Mosswood Pass', ruins: 'The Sunken Road', ravine: 'The Ravine' }
+const modeFallback = { journey: 'Journey', endless: 'Endless', camp: 'Flag practice' }
+const areaFallback = { camp: 'Timberwatch', forest: 'Mosswood Pass', ruins: 'The Sunken Road', ravine: 'The Ravine' }
+function localizedMap(keys, prefix) {
+  const map = {}
+  for (const key of keys) {
+    Object.defineProperty(map, key, {
+      enumerable: true,
+      get: () => t(prefix + key, undefined, (prefix === 'deploy.mode.' ? modeFallback : areaFallback)[key]),
+    })
+  }
+  return map
+}
+export const modeNames = localizedMap(Object.keys(modeFallback), 'deploy.mode.')
+export const areas = localizedMap(Object.keys(areaFallback), 'deploy.area.')
 export { objectives } from './objectives.js'
+export { heroDisplayName, displayRole } from './roster.js'
 
 let objectiveKey = ''
 function renderMeter({ label, value, max, remaining }, tone = '') {
@@ -25,7 +39,7 @@ function renderMeter({ label, value, max, remaining }, tone = '') {
   const name = document.createElement('span')
   name.textContent = label
   const count = document.createElement('b')
-  count.textContent = remaining ? clamped + ' left' : clamped + ' / ' + max
+  count.textContent = remaining ? t('objectives.left', { count: clamped }) : clamped + ' / ' + max
   head.append(name, count)
   const track = document.createElement('div')
   track.className = 'objective-track'
@@ -64,7 +78,7 @@ function renderObjective(g) {
   top.className = 'objective-top'
   const label = document.createElement('span')
   label.className = 'objective-label'
-  label.textContent = 'Current objective'
+  label.textContent = t('deploy.currentObjective')
   top.append(label)
   if (view.status) {
     const status = document.createElement('span')
@@ -157,7 +171,7 @@ export function renderSpawnSites(parent, id, app, send) {
       const button = document.createElement('button')
       button.type = 'button'
       button.className = 'respawn-site'
-      button.textContent = option.label
+      button.textContent = option.labelKey ? t(option.labelKey, option.labelParams) : option.label
       button.setAttribute('aria-pressed', String(option === options[0]))
       button.disabled = !app.online
       button.onclick = () => send('spawn', null, { site: option.id })
@@ -183,11 +197,15 @@ export function createDraft(app, { send, onDeploy }) {
     const down = h.respawn < 0
     const wait = down ? 0 : Math.ceil(h.respawn / 20)
     const stats = heroStats(h)
+    const statsName = heroDisplayName(h.type, stats.name)
     const choices = availableCharacters(g)
     const rangerRoom = !g.camp || g.camp.bots.some(f => g.mode !== 'journey' || !f.team)
     $('deploy').classList.toggle('single-role', choices.length === 1)
-    $('chapter').textContent = modeNames[g.mode] + (g.mode === 'journey' ? '  /  Frontier ' + g.frontier : '') + '  /  ' +
-      (down ? 'Choose character' : wait ? 'Respawning' : 'Deployment')
+    const status = down ? 'chooseCharacter' : wait ? 'respawning' : 'deployment'
+    $('chapter').textContent = t(g.mode === 'journey' ? 'deploy.chapter' : 'deploy.chapterNoFrontier', {
+      mode: modeNames[g.mode], frontier: g.frontier,
+      status: t('deploy.status.' + status),
+    })
     const respawn = $('respawn')
     respawn.hidden = !wait && !down
     respawn.dataset.state = down ? 'pending' : wait ? 'waiting' : ''
@@ -195,30 +213,30 @@ export function createDraft(app, { send, onDeploy }) {
       const total = isGreatwood(g) ? deathProgressTotal(g, h) : rules.wave.respawn
       const left = down ? 0 : Math.min(1, h.respawn / Math.max(1, total))
       respawn.style.setProperty('--respawn-accent', stats.color)
-      $('respawnLabel').textContent = down ? 'Downed as' : 'Respawning as'
-      $('respawnName').textContent = stats.name
-      $('respawnCount').textContent = down ? 'Choose' : wait + 's'
+      $('respawnLabel').textContent = t(down ? 'deploy.downedAs' : 'deploy.respawningAs')
+      $('respawnName').textContent = statsName
+      $('respawnCount').textContent = down ? t('deploy.choose') : t('common.seconds', { count: wait })
       const track = $('respawnTrack')
       track.hidden = down
       track.setAttribute('aria-valuenow', Math.round(left * 100))
-      track.setAttribute('aria-valuetext', down ? 'Respawn countdown paused' : wait + 's until respawn as ' + stats.name)
+      track.setAttribute('aria-valuetext', down
+        ? t('deploy.respawnPaused')
+        : t('deploy.respawnText', { seconds: wait, name: statsName }))
       $('respawnFill').style.width = left * 100 + '%'
     }
     renderSpawnSites(respawn, 'draftRespawnSites', app, send)
     $('zone').textContent = areaName(g) ?? areas[g.area]
     renderObjective(g)
-    $('deployPoolCount').textContent = choices.length + ' characters'
-    $('deployPoolHint').textContent = g.camp
-      ? 'Empty spots are filled by bots.'
-      : 'Each Warden can be played by one person at a time.'
+    $('deployPoolCount').textContent = tn('deploy.characters', choices.length)
+    $('deployPoolHint').textContent = t(g.camp ? 'deploy.emptySpotsBots' : 'deploy.oneWardenEach')
     $('deployHint').textContent = g.camp
-      ? '5 vs 5 · Two-second respawn · ' + (g.phase === 'plan' ? 'The battle starts when you deploy' : 'Run the enemy out of tickets')
+      ? t(g.phase === 'plan' ? 'deploy.campPlanHint' : 'deploy.campPlayHint')
       : down
-      ? 'Down · Pick a character to start the respawn countdown.'
+      ? t('deploy.downHint')
       : wait
-      ? 'Pick another character to switch roles, or wait to respawn as ' + stats.name + '.'
+      ? t('deploy.waitHint', { name: statsName })
       : ''
-    $('watch').textContent = h.active ? 'Close' : 'Watch'
+    $('watch').textContent = h.active ? t('deploy.close') : t('deploy.watch')
     const members = g.run?.roster ?? []
     const heroProgress = rules.loadouts.heroes.map((_, type) => {
       const active = g.party.find(p => p.type === type)
@@ -226,6 +244,7 @@ export function createDraft(app, { send, onDeploy }) {
       return [active?.level, active?.inventory, saved?.level, saved?.inventory]
     })
     const key = JSON.stringify([
+      localeVersion(),
       app.seat, app.online, g.mode, g.discovered, g.frontier, g.area, !!g.camp,
       rangerRoom, g.camp?.winner ?? null, h.active, h.type, down, !!wait,
       g.party.map(p => [p.player, p.type]),
@@ -257,10 +276,13 @@ export function createDraft(app, { send, onDeploy }) {
       box.hidden = !incoming
       if (!incoming) return
       const text = document.createElement('span')
-      text.textContent = playerName(incoming) + ' offers ' + incoming.role + ' for your ' + (me.role || 'role')
+      text.textContent = t('draft.swapOffer', {
+        name: playerName(incoming), role: displayRole(incoming.role),
+        yourRole: displayRole(me.role || 'role'),
+      })
       box.append(text)
       for (const accept of [true, false])
-        box.append(smallButton(accept ? 'Accept' : 'Decline',
+        box.append(smallButton(t(accept ? 'draft.accept' : 'draft.decline'),
           () => send('answerSwap', null, { target: incoming.seat, accept })))
     }
     function renderPartySlots() {
@@ -271,9 +293,9 @@ export function createDraft(app, { send, onDeploy }) {
         const actions = document.createElement('div')
         actions.className = 'room-actions'
         if (member.bot) {
-          actions.append(smallButton('Remove AI', () => send('removeBot', null, { target: member.seat })))
+          actions.append(smallButton(t('room.removeAi'), () => send('removeBot', null, { target: member.seat })))
         } else if (member.waiting) {
-          actions.append(smallButton('AI fills in', () => send('addBot', null, { target: member.seat })))
+          actions.append(smallButton(t('room.aiFillsIn'), () => send('addBot', null, { target: member.seat })))
         }
         if (actions.childElementCount) rows[index].append(actions)
       }
@@ -282,16 +304,16 @@ export function createDraft(app, { send, onDeploy }) {
         const row = document.createElement('li')
         row.className = 'party-vacancy room-vacancy'
         const label = document.createElement('span')
-        label.textContent = 'Open slot'
-        row.append(label, smallButton('+ Add AI', () => send('addBot'), 'room-add-ai'))
+        label.textContent = t('room.openSlot')
+        row.append(label, smallButton(t('room.addAi'), () => send('addBot'), 'room-add-ai'))
         partyList.append(row)
       }
       const online = members.filter(p => p.online && !p.bot).length
       const bots = members.filter(p => p.bot).length
       const away = members.filter(p => p.waiting).length
-      const bits = [online + ' online']
-      if (bots) bits.push(bots + ' AI')
-      if (away) bits.push(away + ' away')
+      const bits = [t('draft.countOnline', { count: online })]
+      if (bots) bits.push(t('draft.countAi', { count: bots }))
+      if (away) bits.push(t('draft.countAway', { count: away }))
       $('deployRosterCount').textContent = bits.join(' · ')
     }
     renderSwap()
@@ -301,11 +323,11 @@ export function createDraft(app, { send, onDeploy }) {
       const magic = (stats.magic ?? 0) > (stats.attack ?? 0)
       const damage = (stats.attack ?? 0) + (stats.magic ?? 0)
       return [
-        { icon: 'hp', label: 'Health', value: stats.hp },
-        { icon: 'armor', label: 'Armor', value: stats.armor ?? 0, unit: '%' },
-        { icon: magic ? 'magic' : 'attack', label: magic ? 'Magic damage' : 'Physical damage', value: damage },
-        { icon: 'delay', label: 'Attack speed', value: (20 / stats.delay).toFixed(2), unit: '/s' },
-        { icon: 'range', label: 'Range', value: stats.range },
+        { icon: 'hp', label: t('stats.health'), value: stats.hp },
+        { icon: 'armor', label: t('stats.armor'), value: stats.armor ?? 0, unit: '%' },
+        { icon: magic ? 'magic' : 'attack', label: t(magic ? 'stats.magicDamage' : 'stats.physicalDamage'), value: damage },
+        { icon: 'delay', label: t('stats.attackSpeed'), value: (20 / stats.delay).toFixed(2), unit: '/s' },
+        { icon: 'range', label: t('stats.range'), value: stats.range },
       ]
     }
     function glyph(name, className = '') {
@@ -322,8 +344,8 @@ export function createDraft(app, { send, onDeploy }) {
       chip.style.setProperty('--player-color', pingColor(seat))
       const dot = document.createElement('i')
       dot.setAttribute('aria-hidden', 'true')
-      const name = seat === app.seat ? 'You' : member ? playerName(member) : 'Player ' + seat
-      chip.append(dot, document.createTextNode(name + (member?.online === false && !member.bot ? ' · away' : '')))
+      const name = seat === app.seat ? t('common.you') : member ? playerName(member) : t('roster.playerSeat', { seat })
+      chip.append(dot, document.createTextNode(name + (member?.online === false && !member.bot ? ' · ' + t('common.away') : '')))
       return chip
     }
     function actionMark(name, cls, label, caption = '') {
@@ -426,19 +448,21 @@ export function createDraft(app, { send, onDeploy }) {
       })
       const filled = slots.filter(Boolean)
       row.setAttribute('role', 'group')
-      row.setAttribute('aria-label', name + ' · level ' + level + ' · ' + filled.length +
-        ' carried item' + (filled.length === 1 ? '' : 's') + ' · stays with the Warden')
-      row.title = name + '’s level and items stay with the Warden'
+      row.setAttribute('aria-label', t('draft.wardenProgressAria', {
+        name, level, count: filled.length,
+        items: t(filled.length === 1 ? 'draft.carriedItem' : 'draft.carriedItems'),
+      }))
+      row.title = t('draft.wardenProgressTitle', { name })
       const badge = document.createElement('span')
       badge.className = 'warden-level'
-      badge.textContent = 'Lv ' + level
+      badge.textContent = t('common.lvCompact', { level })
       const items = document.createElement('span')
       items.className = 'warden-items'
       items.setAttribute('aria-hidden', 'true')
       for (const item of slots) {
         const pip = document.createElement('span')
         pip.className = 'warden-item' + (item ? '' : ' empty')
-        pip.title = item ? item.name : 'Empty'
+        pip.title = item ? itemDisplayName(item) : t('common.empty')
         if (item) {
           pip.style.setProperty('--item-color', itemTint(item))
           pip.innerHTML = svgWrap(itemIcons[itemIconKey(item)])
@@ -454,22 +478,26 @@ export function createDraft(app, { send, onDeploy }) {
     if (choices.includes(BLUEPRINT)) crewTypes.push(BLUEPRINT)
     if (choices.includes('ranger')) crewTypes.push('ranger')
     if (crewTypes.length) {
-      const cards = section('crew', 'Your crew', 'crew',
-        manyMark('Each player has their own. Tools and weapons stay with you.'),
-        'Your crew — each player has their own. Tools and weapons stay with you.')
+      const cards = section('crew', t('draft.yourCrew'), 'crew',
+        manyMark(t('draft.yourCrewMany')),
+        t('draft.yourCrewGroup'))
       for (const type of crewTypes) {
         const isRanger = type === 'ranger'
         const isBlueprint = type === BLUEPRINT
         const bothBuilders = choices.includes(WORKER) && choices.includes(BLUEPRINT)
         const crewStats = isRanger ? ranger : isBlueprint
-          ? { ...rules.loadouts.builder, name: 'Blueprint', color: builderColor(BLUEPRINT),
-              description: bothBuilders
-                ? 'Excels at building large defenses. Drag to place rows of towers, copy and paste layouts, and let robots build several towers at once.'
-                : 'Paint plans for your builder’s personal robots.' }
+          ? { ...rules.loadouts.builder, id: 'blueprint', name: t('character.blueprint'), color: builderColor(BLUEPRINT),
+              description: t(bothBuilders
+                ? 'draft.blueprintDescBoth'
+                : 'draft.blueprintDescSolo') }
           : bothBuilders
             ? { ...rules.loadouts.builder,
-                description: 'Excels at directing the front line. Focus tower fire on one enemy, rush construction and move towers where they’re needed.' }
-            : rules.loadouts.builder
+                description: t('draft.builderDescBoth') }
+            : { ...rules.loadouts.builder, name: content('builder', 'builder', 'name', rules.loadouts.builder.name),
+                description: content('builder', 'builder', 'description', rules.loadouts.builder.description) }
+        if (isRanger) crewStats.name = t('character.ranger')
+        if (crewStats.id) crewStats.name = heroDisplayName(type, crewStats.name)
+        const name = crewStats.name
         const mine = h.active && type === h.type
         const downSelf = mine && down
         const reservedSelf = mine && wait > 0
@@ -478,35 +506,35 @@ export function createDraft(app, { send, onDeploy }) {
         if (downSelf) {
           action = () => deployAs(type)
           state = 'reserved'
-          mark = actionMark('respawn', 'word respawn', 'Respawn as ' + crewStats.name, 'Respawn')
-          hint = 'Respawn as ' + crewStats.name
+          mark = actionMark('respawn', 'word respawn', t('draft.respawnAs', { name }), t('draft.respawn'))
+          hint = t('draft.respawnAs', { name })
         } else if (reservedSelf) {
           action = () => draft.close()
           state = 'reserved'
-          mark = actionMark('respawn', 'word', 'Respawning as ' + crewStats.name, 'Reserved')
-          hint = 'Wait to respawn as ' + crewStats.name
+          mark = actionMark('respawn', 'word', t('draft.respawningAs', { name }), t('draft.reserved'))
+          hint = t('draft.waitRespawn', { name })
         } else if (mine) {
           action = () => draft.close()
           state = 'mine'
-          mark = actionMark('check', 'word you', 'You are playing ' + crewStats.name, 'Playing')
-          hint = 'Close'
+          mark = actionMark('check', 'word you', t('draft.youPlaying', { name }), t('draft.playing'))
+          hint = t('deploy.close')
         } else if (!isRanger || rangerRoom) {
           action = () => deployAs(type)
-          mark = actionMark('enter', 'word enter', 'Deploy as ' + crewStats.name, 'Deploy')
-          hint = 'Deploy as ' + crewStats.name
+          mark = actionMark('enter', 'word enter', t('draft.deployAs', { name }), t('draft.deploy'))
+          hint = t('draft.deployAs', { name })
         } else {
           action = null
           state = 'taken'
-          mark = actionMark('lock', 'word lock', crewStats.name + ' is full', 'Full')
-          hint = crewStats.name + ' is full'
+          mark = actionMark('lock', 'word lock', t('draft.roleFull', { name }), t('draft.full'))
+          hint = t('draft.roleFull', { name })
         }
         const detail = isRanger
-          ? 'WASD move · Click fire · R reload · Space jump · C crouch · Shift walk · Q mine · E grenade'
+          ? t('draft.rangerControls')
           : bothBuilders
             ? crewStats.description
             : isBlueprint
-              ? 'Factorio style · Drag to paint or stamp a layout. Your builder walks over and robots build nearby.'
-              : choices.length === 1 ? 'Build, upgrade and repair towers.' : crewStats.description
+              ? t('draft.blueprintControls')
+              : choices.length === 1 ? t('draft.builderControls') : crewStats.description
         cards.append(card({
           kind: 'crew', name: crewStats.name, detail, color: crewStats.color, action, state,
           headRight: mark, owners, hint,
@@ -516,17 +544,18 @@ export function createDraft(app, { send, onDeploy }) {
     if (g.camp) return
     const heroChoices = rules.loadouts.heroes.map((stats, index) => [index, stats]).filter(([type]) => choices.includes(type))
     if (!heroChoices.length) return
-    const heroCards = section('warden', 'Shared Wardens', null,
-      oneMark('One of each for the party. Level, skills and items stay with the Warden.'),
-      'Shared Wardens — one of each for the party. Level, skills and items stay with the Warden.')
+    const heroCards = section('warden', t('draft.sharedWardens'), null,
+      oneMark(t('draft.sharedWardensOne')),
+      t('draft.sharedWardensGroup'))
     for (const [type, hero] of heroChoices) {
+      const heroName = content('hero', hero.id, 'name', hero.name)
       const mine = h.active && type === h.type
       const downSelf = mine && down
       const reservedSelf = mine && wait > 0
       const active = g.party.find(p => p.type === type)
       const taken = g.party.find(p => p.type === type && p.player !== app.seat)
       const owner = taken && members.find(p => p.seat === taken.player)
-      const ownerName = owner ? playerName(owner) : taken ? 'Player ' + taken.player : ''
+      const ownerName = owner ? playerName(owner) : taken ? t('roster.playerSeat', { seat: taken.player }) : ''
       const swap = owner?.online && (owner.bot || h.player)
       const saved = g.heroProgress?.[type]
       const level = Number.isInteger(active?.level) ? active.level : Number.isInteger(saved?.level) ? saved.level : 1
@@ -538,20 +567,22 @@ export function createDraft(app, { send, onDeploy }) {
         controller.append(ownerBadge(taken.player))
         state = 'taken'
         if (swap) {
-          const label = owner.bot ? 'Take over ' + hero.name + ' from ' + ownerName : 'Request swap with ' + ownerName + ' to play ' + hero.name
+          const label = owner.bot
+            ? t('draft.takeOverFrom', { name: heroName, owner: ownerName })
+            : t('draft.requestSwap', { owner: ownerName, name: heroName })
           action = () => {
             send('swapRole', null, { target: taken.player, type })
             draft.close()
           }
-          controller.append(actionMark('swap', 'word swap', label, owner.bot ? 'Take over' : 'Swap'))
+          controller.append(actionMark('swap', 'word swap', label, t(owner.bot ? 'draft.takeOver' : 'draft.swap')))
           hint = label
         } else {
           action = null
           const reserved = owner?.online === false || !owner
           const label = reserved
-            ? ownerName + ' is away — ' + hero.name + ' is reserved'
-            : ownerName + ' controls ' + hero.name
-          controller.append(actionMark('lock', 'word lock', label, reserved ? 'Reserved' : 'Taken'))
+            ? t('draft.reservedAway', { owner: ownerName, name: heroName })
+            : t('draft.controlsRole', { owner: ownerName, name: heroName })
+          controller.append(actionMark('lock', 'word lock', label, t(reserved ? 'draft.reserved' : 'draft.taken')))
           hint = label
         }
       } else if (mine) {
@@ -559,29 +590,30 @@ export function createDraft(app, { send, onDeploy }) {
         if (downSelf) {
           action = () => deployAs(type)
           state = 'reserved'
-          controller.append(actionMark('respawn', 'word respawn', 'Respawn as ' + hero.name, 'Respawn'))
-          hint = 'Respawn as ' + hero.name
+          controller.append(actionMark('respawn', 'word respawn', t('draft.respawnAs', { name: heroName }), t('draft.respawn')))
+          hint = t('draft.respawnAs', { name: heroName })
         } else if (reservedSelf) {
           action = () => draft.close()
           state = 'reserved'
-          controller.append(actionMark('respawn', 'word', 'Respawning as ' + hero.name, 'Reserved'))
-          hint = 'Wait to respawn as ' + hero.name
+          controller.append(actionMark('respawn', 'word', t('draft.respawningAs', { name: heroName }), t('draft.reserved')))
+          hint = t('draft.waitRespawn', { name: heroName })
         } else {
           action = () => draft.close()
           state = 'mine'
-          controller.append(actionMark('check', 'word you', 'You are playing ' + hero.name, 'Playing'))
-          hint = 'Close'
+          controller.append(actionMark('check', 'word you', t('draft.youPlaying', { name: heroName }), t('draft.playing')))
+          hint = t('deploy.close')
         }
       } else {
-        controller.append(actionMark('enter', 'word enter', 'Deploy as ' + hero.name, 'Deploy'))
+        controller.append(actionMark('enter', 'word enter', t('draft.deployAs', { name: heroName }), t('draft.deploy')))
         action = () => deployAs(type)
-        hint = 'Deploy as ' + hero.name
+        hint = t('draft.deployAs', { name: heroName })
       }
-      const detail = hero.description || hero.skills.slice(0, 2).map(id => rules.loadouts.skills[id].name).join(' / ')
+      const detail = content('hero', hero.id, 'description', hero.description ?? '') ||
+        hero.skills.slice(0, 2).map(id => content('skill', id, 'name', rules.loadouts.skills[id].name)).join(' / ')
       heroCards.append(card({
-        kind: 'warden', name: hero.name, detail, color: hero.color, action, state,
+        kind: 'warden', name: heroName, detail, color: hero.color, action, state,
         statList: combatStats(hero), headRight: controller,
-        progress: wardenProgress(hero.name, level, inventory), hint,
+        progress: wardenProgress(heroName, level, inventory), hint,
       }))
     }
   }

@@ -1,6 +1,6 @@
 # English and German text in Bramblewatch
 
-Implementation plan · proposed · desktop
+Implementation plan · implemented · desktop
 
 Let two friends share a run while each reads the game in their own language.
 Offer **English** and **Deutsch**. Translate visible game text and accessible

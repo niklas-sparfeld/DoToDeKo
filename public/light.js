@@ -9,6 +9,7 @@ import { refreshRaiderRoute, walkRoute } from './pathing.js'
 import { isAct1 } from './act1.js'
 import { isBuilderType } from './builders.js'
 import { isGreatwood } from './greatwood-map.js'
+import { mixedFightersForCapture, reconcileMixedFillers } from './rifle-fillers.js'
 import {
   ROOK_FLAGS, ROOK_ROAD, ROOK_CENTER, isRookArena,
   setupRook, startRook, moveRookPatrols,
@@ -125,8 +126,10 @@ export function captureLight(g) {
     for (const s of l.sites) {
       if (s.progress == null) continue
       const inside = u => u.hp > 0 && Math.hypot(u.a - s.a, u.b - s.b) <= radius
-      const red = g.units.filter(u => u.task === 'bearer' && inside(u)).length
-      const teal = g.party.filter(h => h.active && !h.respawn && (!flagBattle(g) || h.type === 'ranger') && inside(h)).length
+      const red = flagBattle(g) ? mixedFightersForCapture(g, s, 1)
+        : g.units.filter(u => u.task === 'bearer' && inside(u)).length
+      const teal = flagBattle(g) ? mixedFightersForCapture(g, s, 0)
+        : g.party.filter(h => h.active && !h.respawn && inside(h)).length
       s.inside = [teal, red]
       const before = s.progress
       s.progress = Math.max(-capture, Math.min(capture, s.progress + Math.sign(teal - red)))
@@ -143,6 +146,7 @@ export function captureLight(g) {
       l.sites.every(s => s.progress === -capture)) {
     l.flagsLost = true
     g.phase = 'lost'
+    reconcileMixedFillers(g)
   }
 }
 
@@ -154,7 +158,7 @@ export function syncYardRoute(g, quiet = false) {
   const route = refreshRaiderRoute(g)
   g.light.raisedKey = g.light.sites.filter(s => s.powered).map(s => s.name).join('')
   if (!quiet && route.breach && !wasBreach)
-    pushNotice(g, { kind: 'breach', text: 'Barricades sealed the road · Raiders are smashing towers' })
+    pushNotice(g, { kind: 'breach', text: 'Barricades sealed the road · Raiders are smashing towers', code: 'barricadesSealed' })
 }
 
 export function lightReady(g) {

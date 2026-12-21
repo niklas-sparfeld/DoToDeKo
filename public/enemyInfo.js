@@ -1,41 +1,40 @@
 import { enemy, rules } from './config.js'
 import { enemyAvatarMarkup, statIcons, svgWrap } from './icons.js'
 import { statGrid } from './statView.js'
+import { t, content } from './i18n.js'
 
 // Armor is a percentage in combat; this label names the broad protection tier
 // for the inspection card without changing how damage is calculated.
 export function armorType(armor = 0) {
-  if (!(armor > 0)) return 'Unarmored'
-  if (armor >= 25) return 'Heavy armor'
-  if (armor >= 15) return 'Medium armor'
-  return 'Light armor'
+  if (!(armor > 0)) return t('enemy.armor.none')
+  if (armor >= 25) return t('enemy.armor.heavy')
+  if (armor >= 15) return t('enemy.armor.medium')
+  return t('enemy.armor.light')
 }
 export function armorGrade(armor = 0) {
-  if (!(armor > 0)) return 'None'
-  if (armor >= 25) return 'Heavy'
-  if (armor >= 15) return 'Medium'
-  return 'Light'
+  if (!(armor > 0)) return t('enemy.grade.none')
+  if (armor >= 25) return t('enemy.grade.heavy')
+  if (armor >= 15) return t('enemy.grade.medium')
+  return t('enemy.grade.light')
 }
 export function magicResistanceLabel(resist = 0) {
   if (!(resist > 0)) return ''
-  if (resist >= 30) return 'High magic resistance'
-  if (resist >= 15) return 'Magic resistance'
-  return 'Minor magic resistance'
+  if (resist >= 30) return t('enemy.resist.high')
+  if (resist >= 15) return t('enemy.resist.normal')
+  return t('enemy.resist.minor')
 }
 function taskBadge(task) {
-  if (task === 'escort') return 'Escort'
-  if (task === 'officer') return 'Officer'
-  if (task === 'bearer') return 'Standard bearer'
+  if (task === 'escort' || task === 'officer' || task === 'bearer') return t('enemy.task.' + task)
   return ''
 }
 function statusTags(unit) {
   const tags = []
-  if (unit.warded) tags.push({ icon: 'shield', text: 'Warded' })
-  if (unit.stun > 0) tags.push({ icon: 'stun', text: 'Stunned' })
-  if (unit.slowTicks > 0) tags.push({ icon: 'slow', text: 'Slowed' })
-  if (unit.vulnTicks > 0) tags.push({ icon: 'vuln', text: 'Marked' })
-  if (unit.state === 'recall') tags.push({ icon: 'delay', text: 'Recalling' })
-  else if (unit.state === 'retreat') tags.push({ text: 'Retreating' })
+  if (unit.warded) tags.push({ icon: 'shield', text: t('enemy.tag.warded') })
+  if (unit.stun > 0) tags.push({ icon: 'stun', text: t('enemy.tag.stunned') })
+  if (unit.slowTicks > 0) tags.push({ icon: 'slow', text: t('enemy.tag.slowed') })
+  if (unit.vulnTicks > 0) tags.push({ icon: 'vuln', text: t('enemy.tag.marked') })
+  if (unit.state === 'recall') tags.push({ icon: 'delay', text: t('enemy.tag.recalling') })
+  else if (unit.state === 'retreat') tags.push({ text: t('enemy.tag.retreating') })
   return tags
 }
 export function enemyInfo(g, unit) {
@@ -60,49 +59,59 @@ export function enemyInfo(g, unit) {
   const armorName = armorType(armor)
   const magicLabel = magicResistanceLabel(resist)
   const subtitle = structure
-    ? unit.locked ? 'Locked structure' : 'Structure'
+    ? t(unit.locked ? 'enemy.structure.locked' : 'enemy.structure.normal')
     : [armorName, magicLabel].filter(Boolean).join(' · ')
   const badge = structure
-    ? unit.locked ? 'Locked' : ''
-    : stats.heroFinish ? 'Boss' : taskBadge(unit.task)
+    ? unit.locked ? t('enemy.badge.locked') : ''
+    : stats.heroFinish ? t('enemy.badge.boss') : taskBadge(unit.task)
   const chips = []
   if (attack > 0) chips.push({
-    key: 'attack', icon: 'attack', label: 'Attack', value: Math.round(attack),
-    title: 'Attack ' + Math.round(attack) + ' per hit',
+    key: 'attack', icon: 'attack', label: t('enemy.stat.attack'), value: Math.round(attack),
+    title: t('enemy.stat.attackTitle', { value: Math.round(attack) }),
   })
   if (structure && unit.structure === 'Tower' && laneRules.towerRange > 0) chips.push({
-    key: 'range', icon: 'range', label: 'Range', value: laneRules.towerRange,
-    title: 'Attack range ' + laneRules.towerRange + ' tiles',
+    key: 'range', icon: 'range', label: t('enemy.stat.range'), value: laneRules.towerRange,
+    title: t('enemy.stat.rangeTitle', { value: laneRules.towerRange }),
   })
   chips.push({
-    key: 'armor', icon: 'armor', label: 'Armor', value: armor, unit: '%',
+    key: 'armor', icon: 'armor', label: t('enemy.stat.armor'), value: armor, unit: '%',
     note: structure ? '' : armorGrade(armor),
-    title: 'Armor ' + armor + '%' + (structure ? '' : ' · ' + armorName) +
-      ' — physical damage is reduced by ' + armor + '%',
+    title: t('enemy.stat.armorTitle', {
+      value: armor,
+      suffix: structure ? '' : t('enemy.stat.armorSuffix', { grade: armorName }),
+    }),
   })
   chips.push({
-    key: 'resist', icon: 'resist', label: 'Resistance', value: resist, unit: '%',
-    title: 'Resistance ' + resist + '%' + (magicLabel ? ' · ' + magicLabel : '') +
-      ' — magic damage is reduced by ' + resist + '%',
+    key: 'resist', icon: 'resist', label: t('enemy.stat.resist'), value: resist, unit: '%',
+    title: t('enemy.stat.resistTitle', {
+      value: resist,
+      suffix: magicLabel ? ' · ' + magicLabel : '',
+    }),
   })
   if (!structure && !laneCreep && stats.speed > 0) {
     const speed = +(stats.speed * 20).toFixed(1)
     chips.push({
-      key: 'speed', icon: 'haste', label: 'Move speed', value: speed, unit: '/s',
-      title: 'Move speed ' + speed + ' tiles per second',
+      key: 'speed', icon: 'haste', label: t('enemy.stat.speed'), value: speed, unit: '/s',
+      title: t('enemy.stat.speedTitle', { value: speed }),
     })
   }
   const foot = []
   if (!structure) {
-    if (unit.unpaid) foot.push({ text: 'No reward' })
+    if (unit.unpaid) foot.push({ text: t('enemy.foot.noReward') })
     else {
-      if (stats.reward > 0) foot.push({ icon: 'gold', text: 'Reward', value: stats.reward })
-      if (stats.xp > 0) foot.push({ icon: 'xp', text: 'Experience', value: stats.xp })
+      if (stats.reward > 0) foot.push({ icon: 'gold', text: t('enemy.foot.reward'), value: stats.reward })
+      if (stats.xp > 0) foot.push({ icon: 'xp', text: t('enemy.foot.xp'), value: stats.xp })
     }
   }
+  const name = unit.structure
+    ? (unit.structure === 'Tower' ? t('content.structure.tower.name') : t('content.structure.nexus.name'))
+    : unit.arenaBoss ? t('content.enemy.champion.name')
+      : unit.task === 'officer' && unit.attack ? t('enemy.officer')
+        : unit.type && content('enemy', unit.type, 'name', '') ? content('enemy', unit.type, 'name')
+          : stats.name ?? unit.type ?? t('enemy.enemyFallback')
   return {
     id: unit.id,
-    name: stats.name ?? unit.type ?? 'Enemy',
+    name,
     badge,
     subtitle,
     color,
@@ -128,10 +137,10 @@ export function renderEnemyInfo(panel, info) {
   const badge = $('enemyBadge')
   badge.textContent = info.badge ?? ''
   badge.hidden = !info.badge
-  $('enemyHpText').textContent = info.hp + ' / ' + info.maxHp + ' HP'
+  $('enemyHpText').textContent = t('enemy.hp', { hp: info.hp, max: info.maxHp })
   const bar = $('enemyHealth')
   bar.setAttribute('aria-valuenow', String(info.hpPercent))
-  bar.setAttribute('aria-valuetext', info.hp + ' of ' + info.maxHp + ' HP')
+  bar.setAttribute('aria-valuetext', t('enemy.hpOf', { hp: info.hp, max: info.maxHp }))
   const fill = $('enemyHpFill')
   fill.style.width = info.hpPercent + '%'
   fill.classList.toggle('low', info.hpPercent <= 30)

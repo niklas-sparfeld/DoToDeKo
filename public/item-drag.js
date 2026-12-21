@@ -4,6 +4,7 @@ import { heroPlates } from './camera.js'
 import { elevationAt, position, worldCell } from './world.js'
 import { walkRoute } from './pathing.js'
 import { itemIcons, itemIconKey, svgWrap } from './icons.js'
+import { t, content } from './i18n.js'
 
 // Drag an item out of the 2x2 pack and onto the battlefield. Dropping over a
 // nearby friendly Warden hands it straight over; dropping on open ground puts
@@ -112,21 +113,23 @@ export function createItemDrag({ app, view, send, toast }) {
       return cancel()
     const entry = rules.loadouts.items[drag.itemId]
     if (!entry) return cancel()
+    const entryName = entry.id ? content('item', entry.id, 'name', entry.name) : entry.name
     ensureUi()
     placeGhost(e.clientX, e.clientY)
     const onMap = groundAt(e.clientX, e.clientY)
     const [px, py] = [e.clientX, e.clientY]
     const target = onMap ? targetAt(px, py) : null
     if (target) {
-      const name = rules.loadouts.heroes[target.hero.type].name
+      const hero = rules.loadouts.heroes[target.hero.type]
+      const name = content('hero', hero.id, 'name', hero.name)
       const valid = target.inRange && target.free
       ring.hidden = false
       ring.className = 'item-drop-ring' + (valid ? '' : ' invalid')
       ring.style.left = target.x + 'px'
       ring.style.top = target.y + 'px'
-      if (!target.inRange) paint(entry, 'deny', name + ' · move closer')
-      else if (!target.free) paint(entry, 'deny', name + ' · pack full')
-      else paint(entry, 'give', 'Give to ' + name)
+      if (!target.inRange) paint(entry, 'deny', t('itemDrag.moveCloser', { name }))
+      else if (!target.free) paint(entry, 'deny', t('itemDrag.packFull', { name }))
+      else paint(entry, 'give', t('itemDrag.giveTo', { name }))
       return
     }
     const drop = onMap ? dropPointAt(px, py) : null
@@ -135,12 +138,14 @@ export function createItemDrag({ app, view, send, toast }) {
       ring.className = 'item-drop-ring drop' + (drop.inRange ? '' : ' walk')
       ring.style.left = drop.x + 'px'
       ring.style.top = drop.y + 'px'
-      paint(entry, 'drop', drop.inRange ? 'Drop ' + entry.name + ' here' : 'Walk to drop ' + entry.name)
+      paint(entry, 'drop', drop.inRange
+        ? t('itemDrag.dropHere', { name: entryName })
+        : t('itemDrag.walkToDrop', { name: entryName }))
       return
     }
     ring.hidden = true
-    if (onMap) paint(entry, 'deny', 'Choose open ground')
-    else paint(entry, 'idle', entry.name + ' · drag to ground or ally')
+    if (onMap) paint(entry, 'deny', t('error.chooseOpenGround'))
+    else paint(entry, 'idle', t('itemDrag.dragHint', { name: entryName }))
   }
 
   function cleanup() {
@@ -173,7 +178,7 @@ export function createItemDrag({ app, view, send, toast }) {
       else {
         const drop = dropPointAt(px, py)
         if (drop) action = () => send('drop', null, { slot, i: drop.i, a: drop.a, b: drop.b })
-        else action = () => toast?.('Choose open ground')
+        else action = () => toast?.(t('error.chooseOpenGround'))
       }
     }
     cleanup()

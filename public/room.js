@@ -1,6 +1,7 @@
 // Pre-run waiting room: reserve or fill seats with players and AI, then start.
-import { renderPlayerList, rosterKey, playerName } from './roster.js'
+import { renderPlayerList, rosterKey, playerName, displayRole } from './roster.js'
 import { modeNames, areas } from './draft.js'
+import { t, tn, localeVersion, content } from './i18n.js'
 
 const $ = (id) => document.getElementById(id)
 
@@ -38,14 +39,16 @@ export function createRoom(app, { send, onLeave, beforeStart = null }) {
 
     title.textContent = run.name
     const difficulty = run.difficulty && run.difficulty !== 'normal'
-      ? ' · ' + run.difficulty[0].toUpperCase() + run.difficulty.slice(1) : ''
-    const frontier = run.mode === 'journey' && run.frontier ? ' · Frontier ' + run.frontier : ''
-    const worldLabel = run.worldName ?? (run.mode === 'endless' ? areas[run.area] ?? run.area : '')
+      ? ' · ' + t('difficulty.name.' + run.difficulty, undefined, run.difficulty[0].toUpperCase() + run.difficulty.slice(1)) : ''
+    const frontier = run.mode === 'journey' && run.frontier ? t('room.frontier', { frontier: run.frontier }) : ''
+    const worldLabel = run.worldId && run.worldName
+      ? content('world', run.worldId, 'name', run.worldName)
+      : run.mode === 'endless' ? areas[run.area] ?? run.area : ''
     const world = run.mode !== 'camp' && worldLabel ? ' · ' + worldLabel : ''
     meta.textContent = (modeNames[run.mode] ?? run.mode) + world + difficulty + frontier
     badge.textContent = app.online
-      ? 'Waiting room · ' + connected.length + (connected.length === 1 ? ' player' : ' players')
-      : 'Reconnecting…'
+      ? t('room.badgeWaiting', { players: tn('common.players', connected.length) })
+      : t('room.reconnecting')
     badge.className = 'run-badge ' + (app.online ? 'idle' : 'waiting')
 
     renderPlayerList(list, roster, { seat: app.seat })
@@ -55,9 +58,9 @@ export function createRoom(app, { send, onLeave, beforeStart = null }) {
       const actions = document.createElement('div')
       actions.className = 'room-actions'
       if (member.bot) {
-        button(actions, 'Remove AI', () => send('removeBot', null, { target: member.seat }))
+        button(actions, t('room.removeAi'), () => send('removeBot', null, { target: member.seat }))
       } else if (member.waiting) {
-        button(actions, 'AI fills in', () => send('addBot', null, { target: member.seat }))
+        button(actions, t('room.aiFillsIn'), () => send('addBot', null, { target: member.seat }))
       }
       if (actions.childElementCount) row.append(actions)
     }
@@ -66,30 +69,30 @@ export function createRoom(app, { send, onLeave, beforeStart = null }) {
       const row = document.createElement('li')
       row.className = 'party-vacancy room-vacancy'
       const label = document.createElement('span')
-      label.textContent = 'Open slot'
+      label.textContent = t('room.openSlot')
       row.append(label)
-      button(row, '+ Add AI', () => send('addBot'), 'room-add-ai')
+      button(row, t('room.addAi'), () => send('addBot'), 'room-add-ai')
       list.append(row)
     }
 
     readyButton.hidden = !me || me.bot || !me.online
-    readyButton.textContent = me?.ready ? 'Not ready' : 'I am ready'
+    readyButton.textContent = t(me?.ready ? 'room.notReady' : 'room.ready')
     readyButton.disabled = !app.online
     readyButton.onclick = () => send('ready', null, { ready: !me?.ready })
-    startButton.textContent = run.started ? 'Continue run' : 'Start run'
+    startButton.textContent = t(run.started ? 'room.continueRun' : 'room.startRun')
     startButton.disabled = !app.online || !allReady
     startButton.onclick = () => {
       if (beforeStart) beforeStart(() => send('startRun'), latest)
       else send('startRun')
     }
-    startButton.title = allReady ? '' : 'Everyone present must be ready first'
+    startButton.title = allReady ? '' : t('room.mustReady')
     hint.textContent = !app.online
-      ? 'Reconnecting to the room…'
+      ? t('room.reconnectingRoom')
       : !connected.length
-        ? 'Waiting for the first player to connect.'
+        ? t('room.waitingFirst')
         : allReady
-          ? 'Everyone present is ready. AI companions do not need to ready up.'
-          : 'Waiting for ' + notReady.map(playerName).join(', ') + ' to ready up.'
+          ? t('room.allReady')
+          : t('room.waitingPlayers', { names: notReady.map(playerName).join(', ') })
     hint.className = 'room-hint' + (allReady && app.online ? ' ready' : '')
   }
 
@@ -102,7 +105,7 @@ export function createRoom(app, { send, onLeave, beforeStart = null }) {
     }
     if (!dialog.open) dialog.showModal()
     const key = rosterKey(run.roster ?? [], app.seat, app.online, snapshot.world) +
-      JSON.stringify([run.id, run.name, run.mode, run.area, run.worldId, run.worldName, run.difficulty, run.frontier, run.started, snapshot.world])
+      JSON.stringify([localeVersion(), run.id, run.name, run.mode, run.area, run.worldId, run.worldName, run.difficulty, run.frontier, run.started, snapshot.world])
     if (key === lastKey) return
     lastKey = key
     render(snapshot)
@@ -118,5 +121,9 @@ export function createRoom(app, { send, onLeave, beforeStart = null }) {
   }
   dialog.addEventListener('cancel', (event) => event.preventDefault())
   leaveButton.onclick = () => onLeave()
-  return { update, offline, close, isOpen: () => dialog.open }
+  function refreshLanguage() {
+    lastKey = undefined
+    if (latest && dialog.open) render(latest)
+  }
+  return { update, offline, close, refreshLanguage, isOpen: () => dialog.open }
 }

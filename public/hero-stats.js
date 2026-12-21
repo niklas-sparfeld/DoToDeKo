@@ -2,6 +2,7 @@
 import {
   rules, heroStats, heroAttackDamage, heroAttackSpeed, heroArmor, heroSpeed, item,
 } from './config.js'
+import { t } from './i18n.js'
 
 export const BASIC_STAT_PAGES = Object.freeze(['combat', 'vitals'])
 
@@ -29,33 +30,31 @@ export function basicStatPages(g, h) {
   return [
     {
       key: 'combat',
-      label: 'Combat',
+      label: t('heroStats.combat'),
       stats: [
         {
           key: 'damage',
           icon: magicFocus ? 'magic' : 'attack',
-          label: magicFocus ? 'Magic damage' : 'Physical damage',
+          label: t(magicFocus ? 'stats.magicDamage' : 'stats.physicalDamage'),
           value: damage,
-          title: magicFocus
-            ? 'Magic damage per hit — reduced by resistance'
-            : 'Physical damage per hit — reduced by armor',
+          title: t(magicFocus ? 'heroStats.magicDamageTitle' : 'heroStats.physicalDamageTitle'),
         },
-        { key: 'speed', icon: 'delay', label: 'Attack speed', value: speed.toFixed(2), unit: '/s', title: 'Attacks per second' },
-        { key: 'range', icon: 'range', label: 'Range', value: stats.range, title: 'Attack range in tiles' },
-        { key: 'armor', icon: 'armor', label: 'Armor', value: armor, unit: '%', title: 'Physical damage reduction' },
+        { key: 'speed', icon: 'delay', label: t('stats.attackSpeed'), value: speed.toFixed(2), unit: '/s', title: t('heroStats.attackSpeedTitle') },
+        { key: 'range', icon: 'range', label: t('stats.range'), value: stats.range, title: t('heroStats.rangeTitle') },
+        { key: 'armor', icon: 'armor', label: t('stats.armor'), value: armor, unit: '%', title: t('heroStats.armorTitle') },
       ],
     },
     {
       key: 'vitals',
-      label: 'Vitals',
+      label: t('heroStats.vitals'),
       stats: [
-        { key: 'hp', icon: 'hp', label: 'Health', value: hp + '/' + stats.hp, title: 'Current / maximum health' },
+        { key: 'hp', icon: 'hp', label: t('stats.health'), value: hp + '/' + stats.hp, title: t('heroStats.healthTitle') },
         {
-          key: 'move', icon: 'haste', label: 'Move speed',
-          value: (heroSpeed(h) * 20).toFixed(1), title: 'Move speed in tiles per second',
+          key: 'move', icon: 'haste', label: t('stats.moveSpeed'),
+          value: (heroSpeed(h) * 20).toFixed(1), title: t('heroStats.moveTitle'),
         },
-        { key: 'physical', icon: 'attack', label: 'Physical damage', value: physical, title: 'Physical damage per hit' },
-        { key: 'magic', icon: 'magic', label: 'Magic damage', value: magic, title: 'Magic damage per hit' },
+        { key: 'physical', icon: 'attack', label: t('stats.physicalDamage'), value: physical, title: t('heroStats.physicalHitTitle') },
+        { key: 'magic', icon: 'magic', label: t('stats.magicDamage'), value: magic, title: t('heroStats.magicHitTitle') },
       ],
     },
   ]

@@ -23,6 +23,9 @@ function command(g, kind, data = {}, player = 1) {
 function tick(g, n) {
   for (let i = 0; i < n; i++) step(g)
 }
+function quietFillers(g) {
+  for (const f of g.light?.fillers ?? []) { f.hp = 0; f.respawn = 99999 }
+}
 function reload(g) {
   const copy = {}
   assert.ok(restoreState(copy, JSON.parse(JSON.stringify(snapshotState(g)))))
@@ -177,6 +180,7 @@ test('a final blocking build names the ring', () => {
   command(g,'deploy',{type:'ranger'},2)
   stand(g,7,5,2)
   command(g,'start')
+  quietFillers(g)
   tick(g,60)
   assert.ok(g.light.sites[0].powered)
   g.units = []
@@ -344,6 +348,7 @@ test('only Riflemen capture flags and a matching red presence suspends the flag'
   tick(g,60)
   assert.equal(g.light.sites[0].progress,0, 'planning never captures the flag')
   command(g,'start')
+  quietFillers(g)
   tick(g,59)
   assert.equal(g.light.sites[0].progress,59)
   step(g)
@@ -368,6 +373,7 @@ test('rings and hearths only capture while a wave is active', () => {
     assert.equal(site.progress, 0, 'still neutral in planning at depth ' + depth)
     assert.equal(site.powered, false)
     command(g, 'start')
+    quietFillers(g)
     assert.equal(g.phase, 'play')
     tick(g, 60)
     assert.equal(site.progress, 60, 'captures in play at depth ' + depth)
@@ -420,6 +426,7 @@ test('Riflemen can move, save, shoot and redeploy alongside heroes on signal map
     for (const s of g.light.sites) s.progress = 60
     command(g, 'start')
     step(g)
+    quietFillers(g)
     assert.equal(g.phase, 'play')
     assert.equal(g.frontier, depth)
     const s = g.light.sites[0]
@@ -430,7 +437,7 @@ test('Riflemen can move, save, shoot and redeploy alongside heroes on signal map
     g.units.push(red)
     command(g, 'campInput', { input: { ...input, forward:0, fire:true } })
     step(g)
-    assert.equal(red.hp, 2)
+    assert.equal(red.hp, 17)
     assert.equal(g.party[0].hp, 83)
     command(g, 'redeploy')
     command(g, 'deploy', { type: -1 })
@@ -802,6 +809,7 @@ test('rune corners stop grounded Riflemen, sight and rifle fire while the centre
   for (const type of [1, 3]) {
     const g = reach(7)
     command(g, 'deploy', { type: 'ranger' })
+    quietFillers(g)
     g.towers.push({ i: cell(12, 8, g.width), type, level: 2 })
     const f = g.party[0], b = 8.3125
     const input = { yaw: Math.PI / 2, pitch: 0, forward: 1, right: 0, fire: false }
@@ -820,11 +828,12 @@ test('rune corners stop grounded Riflemen, sight and rifle fire while the centre
     for (const row of [b, 8]) {
       f.b = enemy.b = row
       f.cooldown = f.recoil = f.recoilYaw = f.spray = 0
+      command(g, 'campInput', { input: { ...input, forward: 0, fire: false } })
       command(g, 'campInput', { input: { ...input, forward: 0, fire: true } })
       stepRifles(g)
       const shot = g.light.shots.at(-1)
       assert.equal(shot.hit, row === 8)
-      assert.equal(enemy.hp, row === 8 ? 60 : 100)
+      assert.equal(enemy.hp, row === 8 ? 75 : 100)
       assert.equal(shot.to[0], row === 8 ? 13 - 0.16 : 12 - (type === 1 ? 15 : 14) / 32)
     }
   }

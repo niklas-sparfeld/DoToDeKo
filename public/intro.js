@@ -1,7 +1,12 @@
 // Illustrated Journey stories. A skippable, self-contained HTML sequence with
 // locally generated narration, music and sound effects.
 
+import { t, content } from './i18n.js'
+
 const $ = id => document.getElementById(id)
+const sceneTitle = scene => content('story', scene.id, 'title', scene.title)
+const sceneAlt = scene => content('story', scene.id, 'alt', scene.alt)
+const lineText = (scene, line) => content('storyLine', scene.id + '.' + line.file.replace(/\.mp3$/, ''), 'text', line.text)
 
 export const introScenes = [
   {
@@ -223,7 +228,7 @@ export function createIntro({ version = '', masterMuted = () => false, unmuteMas
     const img = document.createElement('img')
     img.className = 'intro-plate'
     if (scene.map) img.classList.add('map-plate')
-    img.alt = scene.alt
+    img.alt = sceneAlt(scene)
     img.draggable = false
     img.decoding = 'async'
     plates.append(img)
@@ -272,16 +277,16 @@ export function createIntro({ version = '', masterMuted = () => false, unmuteMas
   function setSoundUi() {
     const runningAudio = !!ctx && ctx.state === 'running'
     if (masterMuted()) {
-      soundButton.textContent = 'Unmute all'
+      soundButton.textContent = t('intro.unmuteAll')
       soundButton.setAttribute('aria-pressed', 'false')
       soundButton.dataset.hint = 'false'
-      soundButton.title = 'Turn on game and story sound'
+      soundButton.title = t('intro.turnAllOn')
       return
     }
-    soundButton.textContent = mute ? 'Sound off' : runningAudio || !ctx ? 'Sound on' : 'Tap for sound'
+    soundButton.textContent = t(mute ? 'intro.soundOff' : runningAudio || !ctx ? 'intro.soundOn' : 'intro.tapForSound')
     soundButton.setAttribute('aria-pressed', String(!mute))
     soundButton.dataset.hint = String(!mute && !!ctx && ctx.state !== 'running')
-    soundButton.title = mute ? 'Turn story sound on' : 'Mute story sound'
+    soundButton.title = t(mute ? 'intro.turnSoundOn' : 'intro.muteSound')
   }
 
   function applyMute() {
@@ -469,7 +474,7 @@ export function createIntro({ version = '', masterMuted = () => false, unmuteMas
     current.classList.add('active')
     currentScene = index
     const scene = scenes[index]
-    sceneLabel.textContent = scene.numeral + ' · ' + scene.title
+    sceneLabel.textContent = scene.numeral + ' · ' + sceneTitle(scene)
     const showMap = !!scene.map
     mapLayer.hidden = !showMap
     if (showMap) {
@@ -515,7 +520,7 @@ export function createIntro({ version = '', masterMuted = () => false, unmuteMas
     if (lineKey !== currentLine) {
       currentLine = lineKey
       if (lineIndex >= 0) {
-        caption.textContent = scene.lines[lineIndex].text
+        caption.textContent = lineText(scene, scene.lines[lineIndex])
         captionWrap.classList.add('visible')
       } else {
         captionWrap.classList.remove('visible')
@@ -607,14 +612,14 @@ export function createIntro({ version = '', masterMuted = () => false, unmuteMas
     duration = ending ? endingDuration : introDuration
     plates.replaceChildren()
     plateEls = scenes.map(createPlate)
-    const label = ending ? 'Act I epilogue' : 'Opening story'
+    const label = t(ending ? 'intro.epilogue' : 'intro.openingStory')
     dialog.setAttribute('aria-label', label)
-    progress.setAttribute('aria-label', label + ' progress')
+    progress.setAttribute('aria-label', t('intro.progress', { label }))
     $('storyLabel').textContent = label
-    $('skipLabel').textContent = ending ? 'Skip' : 'Skip intro'
-    $('introTitle').textContent = ending ? 'Timberwatch' : 'Bramblewatch'
-    $('storyPrompt').textContent = ending ? 'Two roads lead home.' : 'The first tower stands above the bend.'
-    beginButton.textContent = ending ? 'Continue' : 'Begin the watch'
+    $('skipLabel').textContent = t(ending ? 'intro.skip' : 'intro.skipIntro')
+    $('introTitle').textContent = t(ending ? 'intro.timberwatch' : 'intro.bramblewatch', undefined, ending ? 'Timberwatch' : 'Bramblewatch')
+    $('storyPrompt').textContent = t(ending ? 'intro.endingPrompt' : 'intro.storyPrompt')
+    beginButton.textContent = t(ending ? 'intro.continue' : 'intro.beginWatch')
     active = true
     onDone = onClose
     mute = !readSound()
@@ -669,11 +674,31 @@ export function createIntro({ version = '', masterMuted = () => false, unmuteMas
     if (active) finish()
   })
 
+  function refreshLanguage() {
+    const ending = scenes === endingScenes
+    const label = t(ending ? 'intro.epilogue' : 'intro.openingStory')
+    dialog.setAttribute('aria-label', label)
+    progress.setAttribute('aria-label', t('intro.progress', { label }))
+    $('storyLabel').textContent = label
+    $('skipLabel').textContent = t(ending ? 'intro.skip' : 'intro.skipIntro')
+    $('storyPrompt').textContent = t(ending ? 'intro.endingPrompt' : 'intro.storyPrompt')
+    beginButton.textContent = t(ending ? 'intro.continue' : 'intro.beginWatch')
+    setSoundUi()
+    if (plateEls.length) {
+      for (const [index, img] of plateEls.entries()) {
+        if (img && scenes[index]) img.alt = sceneAlt(scenes[index])
+      }
+    }
+    if (currentScene >= 0 && scenes[currentScene]) showScene(currentScene, true)
+    currentLine = -1
+  }
+
   return {
     open,
     close: finish,
     seen: readSeen,
     isOpen: () => active,
+    refreshLanguage,
     // Exported for focused tests and future maintenance.
     scenes: introScenes,
     duration: introDuration,

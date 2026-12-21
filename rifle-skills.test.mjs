@@ -25,6 +25,18 @@ function placeFighter(g, f, a, b, extra = {}) {
 function skill(g, player, slot, yaw = 0, pitch = 0) {
   return act(g, { kind: 'rangerSkill', slot, yaw, pitch }, player)
 }
+function buy(g, player, item) {
+  assert.equal(act(g, { kind: 'buy', item }, player), undefined)
+}
+function throwSelected(g, player, yaw = 0, pitch = 0) {
+  const actor = g.party.find(p => p.player === player)
+  assert.equal(act(g, { kind: 'select', slot: 4 }, player), undefined)
+  assert.equal(act(g, { kind: 'rangerTrigger', down: true, yaw, pitch }, player), undefined)
+  return act(g, { kind: 'rangerTrigger', down: false, yaw, pitch, press: actor.pressId }, player)
+}
+function quietFillers(g) {
+  for (const f of g.light?.fillers ?? []) { f.hp = 0; f.respawn = 99999 }
+}
 function road(g) {
   const out = [sectorStart(g)]
   for (let n = 0; n < g.width * 21; n++) {
@@ -94,34 +106,39 @@ test('Trip Mine push respects cover and uses the normal mark multiplier', () => 
   assert.ok(enemy.a > 18.4 && enemy.a < 18.95, 'the camp crate stops the push')
 })
 
-test('Watch Grenade throws along the crosshair, bounces and explodes on its fuse', () => {
+test('Explosive throws along the crosshair, bounces and explodes on its fuse', () => {
   const g = battle(), [actor] = g.party
+  buy(g, 1, 'explosive')
   placeFighter(g, actor, 19.25, 7)
-  assert.equal(skill(g, 1, 1, -Math.PI / 2, 0), undefined)
-  assert.equal(actor.grenadeCool, RIFLE_SKILLS.grenade.cooldown)
+  assert.equal(throwSelected(g, 1, -Math.PI / 2, 0), undefined)
+  assert.equal(actor.grenades.explosive, 0)
   assert.equal(g.camp.grenades.length, 1)
-  assert.equal(skill(g, 1, 1, -Math.PI / 2, 0), 'Watch Grenade recharging')
+  assert.equal(act(g, { kind: 'select', slot: 4 }, 1), undefined)
+  assert.equal(g.camp.grenades.length, 1, 'empty slot leaves the current weapon drawn')
   const grenade = g.camp.grenades[0]
+  assert.equal(grenade.kind, 'explosive')
   assert.ok(grenade.va < 0, 'thrown toward the crosshair')
   ticks(g, 2)
   assert.ok(grenade.va > 0, 'the camp crate bounces it back')
   assert.ok(grenade.a > 18.5, 'it never crosses the crate')
-  ticks(g, RIFLE_SKILLS.grenade.fuse - 2)
+  ticks(g, RIFLE_SKILLS.explosive.fuse - 2)
   assert.equal(g.camp.grenades.length, 0)
   assert.equal(g.camp.grenadeBursts.length, 1)
 })
 
-test('Watch Grenade accepts a sky aim without a ground raycast', () => {
+test('Flash accepts a sky aim without a ground raycast', () => {
   const g = battle(), [actor] = g.party
+  buy(g, 1, 'flash')
   placeFighter(g, actor, 20, 10)
-  assert.equal(skill(g, 1, 1, -Math.PI / 2, 1.3), undefined)
-  assert.equal(actor.grenadeCool, RIFLE_SKILLS.grenade.cooldown)
+  assert.equal(throwSelected(g, 1, -Math.PI / 2, 1.3), undefined)
+  assert.equal(actor.grenades.flash, 0)
   const grenade = g.camp.grenades[0]
+  assert.equal(grenade.kind, 'flash')
   assert.ok(grenade.vz > 0.4)
   const startZ = grenade.z
   ticks(g, 5)
   assert.ok(grenade.z > startZ)
-  ticks(g, RIFLE_SKILLS.grenade.fuse - 5)
+  ticks(g, RIFLE_SKILLS.flash.fuse - 5)
   assert.equal(g.camp.grenades.length, 0)
   assert.equal(g.camp.grenadeBursts.length, 1)
 })
@@ -131,11 +148,12 @@ test('Watch Grenade damages exposed hostiles, spares allies and is blocked by co
     const g = battle(), [actor] = g.party
     const enemy = g.party.find(f => f.team !== actor.team)
     const ally = g.party.find(f => f !== actor && f.team === actor.team)
+    buy(g, 1, 'explosive')
     placeFighter(g, actor, 20, 10)
     placeFighter(g, enemy, 17.5, 10)
     placeFighter(g, ally, 17.5, 10.4)
-    assert.equal(skill(g, 1, 1, -Math.PI / 2, -1.3), undefined)
-    ticks(g, RIFLE_SKILLS.grenade.fuse)
+    assert.equal(throwSelected(g, 1, -Math.PI / 2, -1.3), undefined)
+    ticks(g, RIFLE_SKILLS.explosive.fuse)
     const burst = g.camp.grenadeBursts[0]
     assert.ok(Math.hypot(enemy.a - burst.a, enemy.b - burst.b) < RIFLE_SKILLS.grenade.radius)
     assert.equal(enemy.hp, 100 - RIFLE_SKILLS.grenade.damage)
@@ -145,10 +163,11 @@ test('Watch Grenade damages exposed hostiles, spares allies and is blocked by co
   {
     const g = battle(), [actor] = g.party
     const enemy = g.party.find(f => f.team !== actor.team)
+    buy(g, 1, 'explosive')
     placeFighter(g, actor, 19.25, 7)
     placeFighter(g, enemy, 17.5, 7)
-    assert.equal(skill(g, 1, 1, -Math.PI / 2, 0), undefined)
-    ticks(g, RIFLE_SKILLS.grenade.fuse)
+    assert.equal(throwSelected(g, 1, -Math.PI / 2, 0), undefined)
+    ticks(g, RIFLE_SKILLS.explosive.fuse)
     const burst = g.camp.grenadeBursts[0]
     assert.ok(Math.hypot(enemy.a - burst.a, enemy.b - burst.b) < RIFLE_SKILLS.grenade.radius)
     assert.equal(enemy.hp, 100, 'the camp crate shields the fighter behind it')
@@ -158,10 +177,11 @@ test('Watch Grenade damages exposed hostiles, spares allies and is blocked by co
 test('Watch Grenade kills credit the thrower and post a grenade kill notice', () => {
   const g = battle(), [actor] = g.party
   const enemy = g.party.find(f => f.team !== actor.team)
+  buy(g, 1, 'explosive')
   placeFighter(g, actor, 20, 10)
   placeFighter(g, enemy, 17.5, 10, { hp: 40 })
-  assert.equal(skill(g, 1, 1, -Math.PI / 2, -1.3), undefined)
-  ticks(g, RIFLE_SKILLS.grenade.fuse)
+  assert.equal(throwSelected(g, 1, -Math.PI / 2, -1.3), undefined)
+  ticks(g, RIFLE_SKILLS.explosive.fuse)
   assert.equal(enemy.hp, 0)
   assert.equal(enemy.respawn, 40)
   const kill = g.notices.find(n => n.kind === 'kill')
@@ -171,9 +191,10 @@ test('Watch Grenade kills credit the thrower and post a grenade kill notice', ()
 
 test('save and restore preserve mines and grenades in flight', () => {
   const g = battle(), [actor] = g.party
+  buy(g, 1, 'explosive')
   placeFighter(g, actor, 20, 10)
   assert.equal(skill(g, 1, 0), undefined)
-  assert.equal(skill(g, 1, 1, -Math.PI / 2, 0.2), undefined)
+  assert.equal(throwSelected(g, 1, -Math.PI / 2, 0.2), undefined)
   ticks(g, 3)
   const copy = fresh()
   assert.ok(restoreState(copy, JSON.parse(JSON.stringify(snapshotState(g)))))
@@ -186,21 +207,22 @@ test('save and restore preserve mines and grenades in flight', () => {
   assert.deepEqual(copy.camp.grenadeBursts, g.camp.grenadeBursts)
 })
 
-test('old flare fields migrate to the grenade kit on restore', () => {
+test('retired flare and free grenade cooldown fields clear on restore', () => {
   const g = battle(), [actor] = g.party
   placeFighter(g, actor, 20, 10)
-  delete actor.grenadeCool
+  actor.grenadeCool = 123
   actor.flareCool = 123
   g.camp.flares = [{ ticks: 4 }]
   g.camp.flareBursts = [{ a: 20, b: 10, z: 0, life: 4, team: 0 }]
   const restored = fresh()
   assert.ok(restoreState(restored, JSON.parse(JSON.stringify(snapshotState(g)))))
   const migrated = restored.party[0]
-  assert.equal(migrated.grenadeCool, 123)
+  assert.equal(migrated.grenadeCool, undefined)
   assert.equal(migrated.flareCool, undefined)
   assert.equal(restored.camp.grenades.length, 0)
   assert.equal(restored.camp.grenadeBursts.length, 0)
   assert.equal(restored.camp.flares, undefined)
+  assert.equal(restored.camp.flareBursts, undefined)
 })
 
 test('Halyards Trip Mine pushes a road marcher two tiles back along its route', () => {
@@ -239,6 +261,7 @@ test('road pushback clamps at the spawn and ignores structures', () => {
   assert.equal(act(g, { kind: 'deploy', type: 'ranger' }, 2), undefined)
   const ranger = g.party.find(h => h.player === 2)
   assert.equal(act(g, { kind: 'start' }, 1), undefined)
+  quietFillers(g)
   g.units = []
   g.spawned = waveSize(g)
   const route = road(g)
@@ -261,20 +284,23 @@ test('road pushback clamps at the spawn and ignores structures', () => {
   assert.equal(g.light.mines.length, 0)
 })
 
-test('Halyards Watch Grenade damages a guard in its blast', () => {
+test('Halyards Explosive damages a guard in its blast', () => {
   const g = reach(7)
+  g.gold = 500
   assert.equal(act(g, { kind: 'deploy', type: -1 }, 1), undefined)
   assert.equal(act(g, { kind: 'deploy', type: 'ranger' }, 2), undefined)
   const ranger = g.party.find(h => h.player === 2)
   assert.equal(act(g, { kind: 'start' }, 1), undefined)
+  quietFillers(g)
+  buy(g, 2, 'explosive')
   g.units = []
   g.spawned = waveSize(g)
   placeFighter(g, ranger, 20, 10, { team: 0, hp: 100, respawn: 0, input: null, crouch: false, slow: false })
   const u = { id: 9004, i: cell(18.5, 10, g.width), to: cell(18.5, 10, g.width), a: 18.5, b: 10, p: 0, type: 'guard', hp: 179, max: 179, attack: 24, pause: 9999 }
   g.units.push(u)
-  assert.equal(skill(g, 2, 1, -Math.PI / 2, -1.3), undefined)
+  assert.equal(throwSelected(g, 2, -Math.PI / 2, -1.3), undefined)
   const hp = u.hp
-  ticks(g, RIFLE_SKILLS.grenade.fuse)
+  ticks(g, RIFLE_SKILLS.explosive.fuse)
   assert.equal(u.hp, hp - 38, 'the guard armour reduces the 50 physical damage')
   assert.equal(u.vulnTicks, undefined)
   assert.equal(g.light.grenadeBursts.length, 1)

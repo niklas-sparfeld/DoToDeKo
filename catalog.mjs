@@ -46,8 +46,10 @@ export function validate(config) {
   const prose = v => typeof v === 'string' && v.trim() && v.length <= 600
   const character = (v) => ['builder', 'ranger', 'heroes'].includes(v)
   const characters = v => Array.isArray(v) && v.length > 0 && new Set(v).size === v.length && v.every(character)
+  const contentId = (v) => typeof v === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v) && v.length <= 32
   config.journal.forEach((entry, i) => {
     check('journal ' + i, entry, {
+      id: contentId,
       title: name, site: name, day: positive, text: prose, hint: prose, reward: prose,
       characters,
       ...(i < 3 ? { towers: number(1, 4, true), levels: number(1, 9, true), scale: number(0.01, 1) } : {}),
@@ -81,6 +83,7 @@ export function validate(config) {
   const radius = number(0, 100)
   towers.forEach((t, i) => {
     check('tower ' + i, t, {
+      id: contentId,
       name,
       description: (v) => v === undefined || (typeof v === 'string' && v.length <= 160),
       color,
@@ -207,7 +210,8 @@ export function validate(config) {
       if (!list(v.waves, 32) || v.waves.length !== 26) return false
       for (const wave of v.waves) {
         if (!record(wave)) return false
-        if (Object.keys(wave).some(key => !['name', 'interval', 'growth', 'minionScale', 'groups', 'stage'].includes(key))) return false
+        if (Object.keys(wave).some(key => !['id', 'name', 'interval', 'growth', 'minionScale', 'groups', 'stage'].includes(key))) return false
+        if (typeof wave.id !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(wave.id)) return false
         if (typeof wave.name !== 'string' || !wave.name.trim() || wave.name.length > 24) return false
         if (!positive(wave.interval) || !int(wave.growth) || !number(0.01, 1)(wave.minionScale)) return false
         if (wave.stage !== undefined && !number(1, 150)(wave.stage)) return false
@@ -260,7 +264,7 @@ export function validate(config) {
   if (!wave.enemies.champion?.heroFinish || !wave.enemies.raider || !wave.enemies.guard) throw Error('Missing lane enemies')
   for (const [i, round] of wave.forest.entries()) {
     check('wave ' + (i + 1), round, {
-      name, interval: positive, repeats: positive, growth: int, minionScale: number(0.01, 1), pattern: list,
+      id: contentId, name, interval: positive, repeats: positive, growth: int, minionScale: number(0.01, 1), pattern: list,
     })
     for (const id of round.pattern) {
       if (!name(id) || !Object.hasOwn(wave.enemies, id)) throw Error('Unknown enemy ' + id)
@@ -283,7 +287,7 @@ export function validate(config) {
   })
   const optional = (rule) => (v) => v === undefined || rule(v)
   const characterDescription = optional((v) => typeof v === 'string' && v.length <= 160)
-  check('builder', l.builder, { name, description: characterDescription, color, size, ...body, ...hit })
+  check('builder', l.builder, { id: contentId, name, description: characterDescription, color, size, ...body, ...hit })
   const growth = { hp: int, attack: int, magic: int, armor: int, delay: int, range: number(0, 100), radius: number(0, 100) }
   const effectGrowth = optional(number(0, 1000))
   const icons = ['bolt', 'burst', 'slam', 'eclipse', 'dash', 'well', 'hex', 'storm', 'hook', 'shield', 'star', 'shatter']
@@ -325,6 +329,7 @@ export function validate(config) {
     })
   l.heroes.forEach((h, i) =>
     check('hero ' + i, h, {
+      id: contentId,
       name,
       description: characterDescription,
       color,
@@ -344,6 +349,7 @@ export function validate(config) {
   const itemIcons = ['fang', 'prism', 'shell', 'moonfang', 'wardplate', 'salve', 'horn']
   l.items.forEach((s, i) => {
     check('item ' + i, s, {
+      id: contentId,
       name, attack: int, magic: int, armor: percent,
       secret: (v) => v === undefined || typeof v === 'boolean',
       kind: (v) => v === undefined || ['passive', 'active', 'consumable'].includes(v),
@@ -397,7 +403,7 @@ export function validate(config) {
     },
   })
   for (const t of terrain) {
-    check('terrain', t, { name, color, speed: number(0.01, 1), range: radius, count: positive })
+    check('terrain', t, { id: contentId, name, color, speed: number(0.01, 1), range: radius, count: positive })
   }
 }
 if (import.meta.main) {

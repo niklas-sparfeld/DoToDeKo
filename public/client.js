@@ -35,9 +35,24 @@ import { BLUEPRINT, WORKER, isBlueprintType, isBuilderType } from './builders.js
 import { createBlueprintLocalState, resetBlueprintLocal } from './blueprint.js'
 import { blueprintPreviewFor, extendStroke } from './blueprint-ui.js'
 import { skinName } from './skins.js'
+import { t, changeLanguage, onLanguageChange, applyTranslations, content, localeVersion, missingPlaceholders } from './i18n.js'
+import { renderLanguageButtons, setupLanguageGate, restoreLanguage } from './language-ui.js'
+import { reasonText, translateServerMessage } from './messages.js'
 
 const assets = new URL(import.meta.url).searchParams.get('v')
 const $ = (id) => document.getElementById(id)
+let languageReady = false
+let languageGate = null
+function blockWhileChoosingLanguage(event) {
+  if (languageReady) return
+  const gate = $('languageChooser')
+  if (gate?.contains(event.target)) return
+  event.preventDefault()
+  event.stopImmediatePropagation()
+}
+window.addEventListener('keydown', blockWhileChoosingLanguage, true)
+window.addEventListener('pointerdown', blockWhileChoosingLanguage, true)
+window.addEventListener('click', blockWhileChoosingLanguage, true)
 const map = $('map'),
   mini = $('mini'),
   strip = $('route'),
@@ -90,7 +105,7 @@ let timer
 function toast(msg) {
   clearTimeout(timer)
   $('toast').hidden = false
-  $('toast').textContent = msg
+  $('toast').textContent = reasonText(msg, msg)
   timer = setTimeout(() => ($('toast').hidden = true), 1600)
 }
 const ended = () => app.g.phase === 'lost'
@@ -251,24 +266,24 @@ function renderBindings() {
     section.dataset.role = group.role
     const title = document.createElement('strong')
     title.className = 'binding-title'
-    title.textContent = group.title
+    title.textContent = t('bindings.group.' + group.role, undefined, group.title)
     section.append(title)
     const optional = document.createElement('details')
     optional.open = !!showOptional
     const summary = document.createElement('summary')
-    summary.textContent = 'Optional hero commands'
+    summary.textContent = t('keybindings.optional')
     optional.append(summary)
     for (const item of group.items) {
       const row = document.createElement('button')
       row.type = 'button'
       row.className = 'binding-row'
       const label = document.createElement('span')
-      label.textContent = item.label
+      label.textContent = t('bindings.item.' + item.id, undefined, item.label)
       const key = document.createElement('kbd')
       key.textContent = item.keyLabel
       row.append(label, key)
       row.onclick = () => {
-        key.textContent = 'Press a key…'
+        key.textContent = t('keybindings.pressKey')
         cursor.beginBindingCapture(group.role, item.id)
       }
       if (item.optional) optional.append(row)
@@ -287,9 +302,9 @@ function renderCastModes() {
     button.type = 'button'
     button.className = 'binding-row'
     const label = document.createElement('span')
-    label.textContent = 'Skill ' + (row.slot + 1) + ' · ' + row.keyLabel
+    label.textContent = t('keybindings.skillSlot', { slot: row.slot + 1, key: row.keyLabel })
     const mode = document.createElement('kbd')
-    mode.textContent = row.modeLabel
+    mode.textContent = t('settings.castMode.' + row.mode, undefined, row.modeLabel)
     button.append(label, mode)
     button.onclick = () => {
       cursor.cycleCastMode(row.slot)
@@ -308,29 +323,33 @@ function syncSoundMute() {
   const button = $('soundMute')
   if (!button) return
   const muted = soundEffects.isMuted()
-  if (button.dataset.muted === String(muted)) return
-  button.dataset.muted = String(muted)
+  const signature = String(muted) + '|' + localeVersion()
+  if (button.dataset.muted === signature) return
+  button.dataset.muted = signature
   button.setAttribute('aria-pressed', String(muted))
-  button.setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound')
-  button.title = muted ? 'Unmute sound' : 'Mute sound'
+  const labelKey = muted ? 'settings.unmuteSound' : 'settings.muteSound'
+  button.setAttribute('aria-label', t(labelKey))
+  button.title = t(labelKey)
   const label = button.querySelector('.btn-label')
-  if (label) label.textContent = muted ? 'Sound off' : 'Sound on'
+  if (label) label.textContent = t(muted ? 'settings.soundOff' : 'settings.soundOn')
 }
 function refreshSettings() {
   if (!cursor) return
+  $('settingsTitle').textContent = t('settings.title')
   $('cursorSensitivity').value = String(cursor.sensitivity())
   $('cursorSensitivityValue').textContent = cursor.sensitivityLabel()
   $('edgeSensitivity').value = String(cursor.edgeSensitivity())
   $('edgeSensitivityValue').textContent = cursor.edgeSensitivityLabel()
-  $('releaseKeyLabel').textContent = 'Cursor release key · ' + cursor.releaseKeyLabel()
-  $('cursorPriorityLabel').textContent = 'Attack-move priority · ' +
-    (cursor.attackMovePriority() ? 'Cursor nearby' : 'Nearest to hero')
+  $('releaseKeyLabel').textContent = t('settings.releaseKeyValue', { key: cursor.releaseKeyLabel() })
+  $('cursorPriorityLabel').textContent = t('settings.attackMovePriorityValue', {
+    value: t(cursor.attackMovePriority() ? 'settings.cursorNearby' : 'settings.nearestToHero'),
+  })
   const audio = soundEffects.settings()
   $('soundMuted').checked = audio.muted
   $('effectsVolume').value = String(audio.effects)
-  $('effectsVolumeValue').textContent = Math.round(audio.effects * 100) + '%'
+  $('effectsVolumeValue').textContent = t('settings.percent', { value: Math.round(audio.effects * 100) })
   $('ambienceVolume').value = String(audio.ambience)
-  $('ambienceVolumeValue').textContent = Math.round(audio.ambience * 100) + '%'
+  $('ambienceVolumeValue').textContent = t('settings.percent', { value: Math.round(audio.ambience * 100) })
   syncSoundMute()
 }
 function openMenu() {
@@ -353,7 +372,7 @@ function openProfile() {
     optional: true,
     onDone: () => {
       net.send('skin', null, { skin: profile.skin() })
-      toast('Skin · ' + skinName(profile.skin()))
+      toast(t('deploy.toast.skin', { name: t('profile.skin.' + profile.skin(), undefined, skinName(profile.skin())) }))
     },
   })
 }
@@ -404,10 +423,10 @@ bindSettingSlider('edgeSensitivity', 'edgeSensitivityValue',
   () => cursor?.edgeSensitivityLabel() ?? '')
 bindSettingSlider('effectsVolume', 'effectsVolumeValue',
   value => soundEffects.setEffectsLevel(Number(value)),
-  () => Math.round(soundEffects.settings().effects * 100) + '%')
+  () => t('settings.percent', { value: Math.round(soundEffects.settings().effects * 100) }))
 bindSettingSlider('ambienceVolume', 'ambienceVolumeValue',
   value => soundEffects.setAmbienceLevel(Number(value)),
-  () => Math.round(soundEffects.settings().ambience * 100) + '%')
+  () => t('settings.percent', { value: Math.round(soundEffects.settings().ambience * 100) }))
 $('soundMuted').onchange = (event) => {
   soundEffects.setMuted(event.target.checked)
   syncSoundMute()
@@ -461,7 +480,7 @@ $('replayEnding').onclick = () => {
 $('replayGuide').onclick = () => {
   $('menu').close()
   coach?.replay()
-  toast('Guided tips reset')
+  toast(t('deploy.toast.guidedReset'))
 }
 $('menu').addEventListener('close', () => {})
 $('runs').onclick = openRuns
@@ -635,17 +654,18 @@ function render(now) {
       app.relocatePreview = null
       hud?.updateWorkerPreview?.(null)
     }
-    if (!cached || cached.i !== i || cached.g !== g || cached.tool !== app.tool || cached.type !== app.type || cached.queueHover !== queueHover) {
+    if (!cached || cached.i !== i || cached.g !== g || cached.tool !== app.tool || cached.type !== app.type || cached.queueHover !== queueHover || cached.version !== localeVersion()) {
       const next = app.tool === 'build' && i != null
         ? (queueHover ? planPreview(g, i, app.type, g.hero) : preview(g, i, app.type, g.hero))
         : null
-      const info = typeof next === 'string' ? next : i != null && !hero && g.area !== 'ruins' ? inspectTip(g, i) : null
+      const info = typeof next === 'string' ? reasonText(next, next) : i != null && !hero && g.area !== 'ruins' ? inspectTip(g, i) : null
       $('inspect').hidden = !info
       if (info) renderInspect($('inspect'), info)
-      cached = { g, i, tool: app.tool, type: app.type, queueHover, next: Array.isArray(next) ? next : g.next }
+      cached = { g, i, tool: app.tool, type: app.type, queueHover, version: localeVersion(), next: Array.isArray(next) ? next : g.next }
     }
     // Throttle ambient animation while the overhead camera is still.
     const frame = [
+      localeVersion(),
       cached,
       hero && pointer && overWorld,
       app.selection.kind,
@@ -718,12 +738,13 @@ function updateMapHover() {
     return
   }
   const region = worldRegion(g, [u, v])
-  const name = g.routeVersion ? rules.journal[region.depth - 1].title : areas[region.area] ?? region.area
+  const entry = g.routeVersion ? rules.journal[region.depth - 1] : null
+  const name = entry ? content('journal', entry.id, 'title', entry.title) : areas[region.area] ?? region.area
   const text = g.mode === 'journey'
-    ? `Frontier ${region.depth} · ${name}`
+    ? t('deploy.mapHover.journey', { depth: region.depth, name })
     : g.mode === 'endless' && g.area
-      ? `Endless · ${name}`
-      : `${modeNames[g.mode] ?? g.mode} · ${name}`
+      ? t('deploy.mapHover.endless', { name })
+      : t('deploy.mapHover.other', { mode: modeNames[g.mode] ?? g.mode, name })
   if (mapHover.textContent !== text) mapHover.textContent = text
   mapHover.hidden = false
   const w = mapHover.offsetWidth, h = mapHover.offsetHeight
@@ -772,7 +793,7 @@ function handleSnapshot(snapshot) {
   view.setFrontier(snapshot.width / W, fieldMargin(snapshot), boardHeight(snapshot))
   const mine = snapshot.party.find(p => p.player === app.seat)
   if (mine?.skipped && mine.skipped !== app.g?.hero.skipped) {
-    toast('Order skipped · ' + mine.reason)
+    toast(t('deploy.toast.skipped', { reason: reasonText(mine.reasonCode ?? mine.reason, mine.reason) }))
     soundTracker.actionRejected('order', {}, mine.reason)
   }
   snapshot.hero = mine ?? { active: false, respawn: 0, type: 0 }
@@ -882,25 +903,35 @@ function handleSnapshot(snapshot) {
   } else if (previous && journey && snapshot.frontier > previous.frontier) {
     const [u, v] = view.ground(view.a, view.b)
     view.focus(u + snapshot.width - previous.width, v)
-    toast('New land revealed')
+    toast(t('deploy.toast.newLand'))
   } else if (previous && previous.phase === 'lost' && journey) {
-    toast('Returned to ' + (areaName(snapshot) ?? areas[snapshot.area]) + ' · Frontier ' + snapshot.frontier)
+    toast(t('deploy.toast.returned', {
+      area: areaName(snapshot) ?? areas[snapshot.area],
+      frontier: snapshot.frontier,
+    }))
   } else if (previous && previous.phase === 'play' && snapshot.phase === 'plan') {
     if (app.hero) app.tool = 'move'
-    toast(isGreatwood(snapshot) ? (snapshot.greatwood?.secured ? 'The Greatwood is secured' : 'Wave cleared · Plan freely then start the next wave') : snapshot.light ? snapshot.gates ? 'Both roads are open' : 'Take your time · Ready when prepared' : 'Wave cleared · Next wave starts when the countdown ends')
+    toast(isGreatwood(snapshot)
+      ? t(snapshot.greatwood?.secured ? 'deploy.toast.greatwoodSecured' : 'deploy.toast.greatwoodCleared')
+      : snapshot.light
+        ? t(snapshot.gates ? 'deploy.toast.roadsOpen' : 'deploy.toast.lightPlan')
+        : t('deploy.toast.waveCleared'))
   } else if (previous && previous.phase === 'plan' && snapshot.phase === 'play') {
-    toast(snapshot.area === 'ruins' ? 'Siege started' : 'Wave started')
+    toast(t(snapshot.area === 'ruins' ? 'deploy.toast.siegeStarted' : 'deploy.toast.waveStarted'))
   }
   if (mine && previous?.hero.player === mine.player && (mine.level ?? 1) > (previous.hero.level ?? 1))
-    toast('Level ' + mine.level + '! Skill point available')
+    toast(t('deploy.toast.levelUp', { level: mine.level }))
   const found = snapshot.exploration?.found ?? []
   const oldFound = previous?.exploration?.found ?? []
   if (found.length > oldFound.length && previous?.seed === snapshot.seed) {
     for (const entry of found.slice(oldFound.length)) {
       const treasure = rules.exploration?.treasures?.[entry.treasure]
-      if (treasure) toast(treasure.kind === 'item'
-        ? 'Found ' + treasure.name + ' · It lies on the ground'
-        : 'Found ' + treasure.name + ' · ' + treasure.text)
+      if (treasure) {
+        const name = content('exploration', entry.treasure, 'name', treasure.name)
+        toast(treasure.kind === 'item'
+          ? t('deploy.toast.foundItem', { name })
+          : t('deploy.toast.foundTreasure', { name, text: content('exploration', entry.treasure, 'text', treasure.text) }))
+      }
     }
   }
   app.g = snapshot
@@ -940,7 +971,7 @@ function handleError() {
 }
 function handleDeleted(message) {
   clearRunState()
-  lobby?.open({ message: message || 'That run was deleted.' })
+  lobby?.open({ message: message || t('deploy.toast.runDeleted') })
 }
 
 function togglePing() {
@@ -948,18 +979,18 @@ function togglePing() {
   if (!g || ended() || !app.online) return
   if (g.hero.type === 'ranger') return camp.togglePing?.()
   app.tool = app.tool === 'ping' ? (app.hero ? 'move' : null) : 'ping'
-  if (app.tool === 'ping') toast('Ping armed · Click the map or minimap')
+  if (app.tool === 'ping') toast(t('deploy.toast.pingArmed'))
   hud.update()
 }
 const profile = createProfile()
 createChat(app, profile)
 const net = createNet(app, {
-  onWarning: (msg) => toast(msg),
+  onWarning: (msg) => toast(translateServerMessage(msg)),
   onCatalog: handleCatalog,
   onSession: handleSession,
   onSnapshot: handleSnapshot,
   onDeleted: handleDeleted,
-  onReplaced: () => leaveToLobby('This seat is now active in another tab.'),
+  onReplaced: () => leaveToLobby(t('deploy.toast.seatReplaced')),
   onError: handleError,
   onAction: result => soundTracker.handleActionResult(result),
   toast,
@@ -1034,6 +1065,29 @@ lobby = createLobby({
     intro.open()
   },
 })
+renderLanguageButtons($('settingsLanguage'))
+renderLanguageButtons($('lobbyLanguage'))
+function refreshLanguageUi() {
+  refreshSettings()
+  if ($('keybindings').open && cursor) renderBindings()
+  if ($('settings').open && cursor) renderCastModes()
+  lobby?.refreshLanguage?.()
+  room?.refreshLanguage?.()
+  profile.refreshLanguage?.()
+  notices?.update()
+  intro?.refreshLanguage?.()
+  coach?.refreshLanguage?.()
+  camp?.refreshLanguage?.()
+  if (app.g) {
+    hud?.refreshLanguage?.()
+    journal?.refreshLanguage?.()
+    defeat?.refreshLanguage?.()
+    difficultyChooser?.refreshLanguage?.()
+    drafting()
+    overview?.update()
+  }
+}
+onLanguageChange(refreshLanguageUi)
 function boot() {
   const start = () => {
     if (!net.resume()) lobby.open()
@@ -1042,4 +1096,15 @@ function boot() {
   else start()
 }
 requestAnimationFrame(render)
-boot()
+if (restoreLanguage()) {
+  languageReady = true
+  boot()
+} else {
+  languageGate = setupLanguageGate($('languageChooser'), {
+    onReady: () => {
+      languageReady = true
+      boot()
+    },
+  })
+  languageGate.open()
+}

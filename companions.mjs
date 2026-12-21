@@ -7,6 +7,7 @@ import { WORKER, isBuilderType } from './public/builders.js'
 import { isGreatwood } from './public/greatwood-map.js'
 import { buildingSlotUsage } from './public/building-slots.js'
 import { isRookArena } from './public/rook.js'
+import { cancelRangerHold } from './public/rifle-skills.js'
 
 const character = (run, seat) => run.game.party.find(h => h.player === seat)
 const connected = (run, seat) => [...run.sessions].some(s => s.seat === seat)
@@ -52,6 +53,8 @@ export function requestFor(run, seat) {
 // the characters intact, including their queued orders and building slots.
 function exchange(run, from, to) {
   const a = character(run, from), b = character(run, to)
+  if (a?.type === 'ranger') cancelRangerHold(a)
+  if (b?.type === 'ranger') cancelRangerHold(b)
   if (a) a.player = to
   b.player = from
   for (const t of run.game.towers) {

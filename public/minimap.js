@@ -2,6 +2,7 @@ import {
   H, W, x, y, cell, fieldCell, forestMargin, WOODS, position, treeAt, laneAt,
   pads, areaOf, areaAt, globalTile, sectorStart, sectorEnd, sectorMap, yardBarricades,
 } from './world.js'
+import { t } from './i18n.js'
 import { rules, enemy, itemTint } from './config.js'
 import { plannedBuilds, ghostBlocked } from './actions.js'
 import { localMinimapTransform, worldRegion } from './camera.js'
@@ -360,7 +361,7 @@ export function minimap(canvas, g, focus = null, view = null) {
     c.strokeRect(left, top, w, h)
     c.fillStyle = '#ffda83'
     c.font = Math.max(9, Math.round(h * 0.13)) + 'px sans-serif'
-    c.fillText('WESTERN MUSTER · 3 ROADS', left + 7, top + 14)
+    c.fillText(t('minimap.westernMuster'), left + 7, top + 14)
     for (const [index, entry] of GREATWOOD_ENTRIES.entries()) {
       const y = top + h * (0.38 + index * 0.2)
       c.strokeStyle = '#8b6845'
@@ -375,7 +376,7 @@ export function minimap(canvas, g, focus = null, view = null) {
       for (let n = 0; n < 3; n++) c.fillRect(col - n * 7, y - 4, 5, 8)
     }
     c.fillStyle = '#69ffe0'
-    c.fillText('CLEARING HELD', left + w - Math.min(112, w * 0.34), top + 14)
+    c.fillText(t('minimap.clearingHeld'), left + w - Math.min(112, w * 0.34), top + 14)
     c.restore()
   }
 }

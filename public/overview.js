@@ -1,5 +1,6 @@
 import { renderPlayerDashboard, rosterKey, playerName } from './roster.js'
 import { hasKeyboardFocus, isEditableTarget } from './keyboard.js'
+import { t, tn, localeVersion } from './i18n.js'
 
 const $ = (id) => document.getElementById(id)
 
@@ -37,7 +38,7 @@ export function createOverview(app, toast) {
     const me = roster.find(p => p.seat === app.seat)
     const request = roster.find(p => p.seat === me?.swapFrom)
     if (request && incoming !== request.seat)
-      toast(playerName(request) + ' wants to swap roles · Open deployment to respond')
+      toast(t('overview.swapRequest', { name: playerName(request) }))
     incoming = request?.seat
     if (!g || !overviewVisible(state) || modalOpen()) {
       panel.hidden = true
@@ -45,13 +46,13 @@ export function createOverview(app, toast) {
       return
     }
     const world = g.run?.world ?? 1
-    const key = rosterKey(roster, app.seat, app.online, world)
+    const key = rosterKey(roster, app.seat, app.online, world) + '|' + localeVersion()
     panel.hidden = false
     panel.classList.toggle('offline', !app.online)
     if (key === lastKey) return
     lastKey = key
-    const players = roster.length + (roster.length === 1 ? ' player' : ' players')
-    count.textContent = (app.online ? players : 'Reconnecting…') + ' · World ' + world
+    const players = tn('overview.players', roster.length)
+    count.textContent = (app.online ? players : t('overview.reconnecting')) + t('overview.world', { world })
     renderPlayerDashboard(list, roster, { seat: app.seat })
     panel.scrollTop = 0
   }

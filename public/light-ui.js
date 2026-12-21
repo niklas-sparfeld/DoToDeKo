@@ -15,11 +15,52 @@ import { isHidden, isVisible } from './explore.js'
 import { isRookArena, rookBriefing, ROOK_BRIEFING } from './rook.js'
 import { rookHudState, drawRookFloor } from './rook-ui.js'
 import { combatAudio } from './combat-audio.js'
+import { t as tr, content } from './i18n.js'
+import { reasonText } from './messages.js'
 
 const seconds = ticks => Math.max(0, Math.ceil(ticks / 20)) + 's'
+const roadKeys = {
+  west: ['light.road.west.name', 'light.road.west.detail'],
+  east: ['light.road.east.name', 'light.road.east.detail'],
+}
 const roads = {
-  west: ['Glasswright’s Row', 'A short rescue through enclosed yards. Raised towers will see farther.'],
-  east: ['The Reed Beds', 'A longer ferry escort through the flood. Crews will learn to repair allied structures.'],
+  get west() { return [tr(roadKeys.west[0]), tr(roadKeys.west[1])] },
+  get east() { return [tr(roadKeys.east[0]), tr(roadKeys.east[1])] },
+}
+function journalText(index, field) {
+  const entry = rules.journal[index]
+  return entry ? content('journal', entry.id, field, entry[field]) : ''
+}
+function waveLabel(wave) {
+  if (!wave) return ''
+  if (wave.variant && wave.variant !== 'mixed' && wave.pattern?.length === 1) {
+    const enemy = content('enemy', wave.pattern[0], 'name', '')
+    if (enemy) return content('style', wave.variant, 'name', wave.variantName) + ' ' + enemy
+  }
+  if (wave.id) return content('wave', wave.id, 'name', wave.name)
+  return wave.name
+}
+function phaseName(phase) {
+  return tr('rook.phase.' + phase)
+}
+function briefingText(text) {
+  const map = {
+    'Kill Rook. Hold the road. Take the flags for covering fire.': 'rook.briefing',
+    'Rook is down. Both refuge roads are open.': 'rook.briefingDown',
+    'Double slam marked · wait for the second impact': 'rook.briefingDoubleSlam',
+    'Dodge the charge · double slam follows': 'rook.briefingChargeDouble',
+    'Dodge the charge · clear the landing circle': 'rook.briefingCharge',
+    'Rook is catching his breath · strike now': 'rook.briefingBreath',
+    'Rook’s weapon is stuck · strike now': 'rook.briefingStuck',
+    'Sidestep the cleave · leave the slam circle, then rush in': 'rook.briefingPhase1',
+    'Dodge the charge sideways · draw him toward rifle fire': 'rook.briefingPhase2',
+    'Slip through the fan · dodge the charge · wait for the second slam': 'rook.briefingPhase3',
+  }
+  return tr(map[text] ?? 'rook.briefing', undefined, text)
+}
+function siteName(site) {
+  if (!site?.name) return ''
+  return content('site', String(site.name).toLowerCase().replace(/[^a-z0-9]+/g, '-'), 'name', site.name)
 }
 
 function startLabel(start, text) {
@@ -30,66 +71,64 @@ function startLabel(start, text) {
 
 export function lightHud(g, start, phase, count, threats) {
   if (isGreatwood(g)) return greatwoodHud(g, start, phase, count, threats)
-  const l = g.light, plan = g.phase === 'plan', t = plan ? 0 : g.tick - g.waveStart, w = waveStep(g)
+  const l = g.light, plan = g.phase === 'plan', elapsed = plan ? 0 : g.tick - g.waveStart, w = waveStep(g)
   const reason = lightReady(g)
   start.hidden = !plan
   start.disabled ||= !!reason && !g.gates
-  startLabel(start, 'Ready')
-  start.title = reason || 'Start when the party is ready'
-  phase.textContent = rules.journal[g.depth - 1].title
-  count.textContent = plan ? 'Plan · Use deployment to switch' : currentWave(g).name
-  let hint = rules.journal[g.depth - 1].hint
+  startLabel(start, tr('light.ready'))
+  start.title = reason ? reasonText(reason) : tr('light.readyTitle')
+  phase.textContent = journalText(g.depth - 1, 'title')
+  count.textContent = plan ? tr('light.planHint') : waveLabel(currentWave(g))
+  let hint = journalText(g.depth - 1, 'hint')
   if (isRookArena(g) && !g.gates) {
     const state = rookHudState(g)
     const done = !!g.rook?.defeated || !state
     start.hidden = !plan || done
     start.disabled ||= !!reason || done
-    startLabel(start, 'Ready')
-    start.title = reason || (done ? 'Rook is down' : 'Start the fight when the party is ready')
-    phase.textContent = rules.journal[g.depth - 1].title
+    startLabel(start, tr('light.ready'))
+    start.title = reason ? reasonText(reason) : (done ? tr('light.rookDown') : tr('light.rookReadyTitle'))
+    phase.textContent = journalText(g.depth - 1, 'title')
     if (done) {
-      count.textContent = 'Rook is down'
-      hint = rookBriefing(g)
+      count.textContent = tr('light.rookDown')
+      hint = briefingText(rookBriefing(g))
     } else if (plan) {
-      count.textContent = 'Plan · Build before the fight'
-      hint = ROOK_BRIEFING
+      count.textContent = tr('light.rookPlan')
+      hint = briefingText(ROOK_BRIEFING)
     } else {
-      count.textContent = state.phaseLabel + ' · ' + Math.round(state.ratio * 100) + '%'
-      hint = rookBriefing(g)
+      count.textContent = phaseName(state.phase) + ' · ' + Math.round(state.ratio * 100) + '%'
+      hint = briefingText(rookBriefing(g))
     }
   } else if (g.gates) {
     const home = g.depth === 5
-    startLabel(start, home && !g.outing ? 'Scout roads' : 'Return to Timberwatch')
-    start.title = start.textContent.trim() || (home && !g.outing ? 'Scout roads' : 'Return to Timberwatch')
-    count.textContent = g.outing ? roads[g.outing][0] : 'Both gates open'
-    hint = g.outing ? roads[g.outing][1] + ' · Expedition preview' : home ? 'Scout both roads before setting out.' : 'Both refuge roads are open · Read the final page in the journal'
+    startLabel(start, tr(home && !g.outing ? 'light.scoutRoads' : 'light.returnTimberwatch'))
+    start.title = start.textContent.trim() || tr(home && !g.outing ? 'light.scoutRoads' : 'light.returnTimberwatch')
+    count.textContent = g.outing ? roads[g.outing][0] : tr('light.bothGatesOpen')
+    hint = g.outing ? roads[g.outing][1] + ' ' + tr('light.expeditionPreview')
+      : tr(home ? 'light.scoutBothHint' : 'light.roadsOpenHint')
   } else if (g.depth === 6) {
     hint = rimeBriefing(g).detail
   } else if (g.depth === 7) {
-    if (plan) count.textContent = [
-      '8 guards', '16 runners', 'Mixed column', 'Two columns',
-      'Mixed yard', 'Runner relay', 'Guard line', 'Last haul',
-    ][w]
+    if (plan) count.textContent = tr('light.yardPlan.' + w)
     const target = plan ? yardTarget(l)?.name : l.target
     const held = poweredSignals(g)
-    const signals = held ? 'Barricades ' + held + '/3 up · Raider shortcuts closed'
-      : 'Raise a flag in a camp to lift its barricade'
-    hint = l.breach ? 'No road open · Raiders are smashing the blocking tower'
-      : target && t <= 160 ? signals + ' · Red Rifleman → ' + target + ' in ' + seconds(160 - t)
-      : signals + ' · Only Riflemen raise flags · Lose all three and the yard falls'
+    const signals = held ? tr('light.barricadesUp', { count: held })
+      : tr('light.raiseFlagHint')
+    hint = l.breach ? tr('light.noRoadOpen')
+      : target && elapsed <= 160 ? signals + tr('light.redRiflemanTo', { target, seconds: seconds(160 - elapsed) })
+      : signals + tr('light.onlyRiflemenFlags')
   } else if (g.depth === 8) {
-    const wave = plan || l.nextCreep != null ? 'Wave ' + (w + 1) + '/' + waves(g).length + ' · ' : ''
-    count.textContent = wave + 'Crew at flag in ' + crewTime(t)
-    hint = 'Stop red taking the ferry flag · Destroy the red nexus'
+    const wave = plan || l.nextCreep != null ? tr('light.wavePrefix', { wave: w + 1, total: waves(g).length }) : ''
+    count.textContent = wave + tr('light.crewAtFlag', { seconds: crewTime(elapsed) })
+    hint = tr('light.ferryHint')
   } else if (g.depth === 9) {
     const shutter = lampShutter(g)
     const goal = shutterGoal(shutter)
-    const guard = crankHeld(g) ? 'Crank braced · ' + (2 - (l.braced || 0)) + ' saves left' : 'Hero at crank saves two'
-    count.textContent = 'Wave ' + (g.wave + 1) + '/' + waves(g).length + ' · Shutter ' + (shutter + 1) + '/3'
-    hint = plan ? (l.notice ? l.notice + ' · ' : '') + 'Stop ' + goal + ' of 8 before gold · ' + guard
-      : l.open ? 'Fire lit · Finish the wave' : (l.lift || 0) + '/' + goal + ' stopped · ' + guard
+    const guard = crankHeld(g) ? tr('light.crankBraced', { saves: 2 - (l.braced || 0) }) : tr('light.heroAtCrank')
+    count.textContent = tr('light.waveShutter', { wave: g.wave + 1, total: waves(g).length, shutter: shutter + 1 })
+    hint = plan ? (l.notice ? (l.notice === 'Bypass open' ? tr('objectives.bypassOpen') : l.notice === 'Forced shutter · −1 heart' ? tr('light.forcedShutter') : reasonText(l.notice, l.notice)) + ' · ' : '') + tr('light.stopBeforeGold', { goal, guard })
+      : l.open ? tr('light.fireLit') : tr('light.stoppedOf', { stopped: l.lift || 0, goal, guard })
   }
-  threats.textContent = g.paused ? 'Paused · Open Menu to resume' : hint
+  threats.textContent = g.paused ? tr('light.paused') : hint
 }
 
 
@@ -98,50 +137,49 @@ function greatwoodHud(g, start, phase, count, threats) {
   const current = currentWave(g)
   const total = Math.max(1, waves(g).length)
   const bands = [...new Set((current?.groups ?? []).map(group => group.band))]
-  const names = { north: 'North', centre: 'Centre', south: 'South' }
-  const directions = bands.map(band => names[band] ?? band).join(' + ') || 'Centre'
+  const names = { north: tr('objectives.direction.north'), centre: tr('objectives.direction.centre'), south: tr('objectives.direction.south') }
+  const directions = bands.map(band => names[band] ?? band).join(' + ') || tr('objectives.direction.centre')
   const stage = greatwoodPhase(g)
   const held = g.greatwood?.rings?.filter(ring => ring.progress === 60 && !(ring.inside?.[1] > 0)).length ?? 0
   const lost = g.greatwood?.rings?.filter(ring => ring.progress === -60).length ?? 0
-  phase.textContent = 'The Greatwood'
+  phase.textContent = content('world', 'greatwood', 'name', 'The Greatwood')
   start.hidden = false
   const reveal = stage === 'reveal' && (g.greatwood?.revealTicks ?? 0) > 0
   start.disabled ||= !!g.greatwood?.secured || g.phase !== 'plan' || reveal
-  startLabel(start, g.greatwood?.secured ? 'Secured' : reveal ? 'Muster' : 'Start wave')
-  start.title = g.greatwood?.secured ? 'The patrol is secured'
-    : reveal ? 'Watch the western muster preview'
-      : 'Start when the party is ready'
+  startLabel(start, tr(g.greatwood?.secured ? 'light.secured' : reveal ? 'light.muster' : 'light.startWave'))
+  start.title = g.greatwood?.secured ? tr('light.patrolSecuredTitle')
+    : reveal ? tr('light.watchWesternMuster')
+      : tr('light.readyTitle')
   if (g.greatwood?.secured) {
-    count.textContent = 'Patrol secured'
-    threats.textContent = g.paused ? 'Paused · Open Menu to resume' : 'The Greatwood is secure.'
+    count.textContent = tr('objectives.patrolSecured')
+    threats.textContent = g.paused ? tr('light.paused') : tr('light.greatwoodSecure')
     return
   }
   if (stage === 'reveal') {
-    count.textContent = 'Western muster · ' + Math.ceil((g.greatwood.revealTicks ?? 0) / 20) + 's'
-    threats.textContent = g.paused ? 'Paused · Open Menu to resume'
-      : 'Three columns wait in the west · The clearing is your rally point'
+    count.textContent = tr('light.westernMuster', { seconds: Math.ceil((g.greatwood.revealTicks ?? 0) / 20) })
+    threats.textContent = g.paused ? tr('light.paused')
+      : tr('light.westernMusterHint')
     return
   }
   if (stage === 'opening') {
     const status = greatwoodOpeningStatus(g) ?? {}
-    count.textContent = 'Wave ' + (g.wave + 1) + ' of ' + total + ' · Hold two rings'
+    count.textContent = tr('light.waveHoldRings', { wave: g.wave + 1, total })
     const hold = ((status.holdTicks ?? 0) / 20).toFixed(1)
-    threats.textContent = g.paused ? 'Paused · Open Menu to resume'
-      : plan ? 'Opening · 3 rings in the clearing · ' + held + ' held · ' + lost + ' red'
-        : (status.intercept
-          ? 'No Rifleman · Bearers left ' + (status.bearersLeft ?? 0) + ' · ' + status.held + '/2 rings clear'
-          : 'Riflemen hold two rings · ') + ' · Hold ' + hold + 's/8s'
+    threats.textContent = g.paused ? tr('light.paused')
+      : plan ? tr('light.openingHint', { held, lost })
+        : (status.intercept ? tr('light.openingIntercept', { count: status.bearersLeft ?? 0, held: status.held })
+          : tr('light.riflemenHold')) + tr('light.holdSeconds', { hold })
   } else {
     const siege = greatwoodSiegeState(g)
     const siegeText = siege?.started
-      ? ' · Siege · ' + siege.aliveTowers + ' towers · ' + (siege.shielded ? 'shield up' : 'Nexus exposed')
+      ? tr('light.siegeText', { towers: siege.aliveTowers, state: tr(siege.shielded ? 'light.shieldUp' : 'objectives.nexusExposedShort') })
       : ''
     const windowText = g.greatwood?.windowTicks > 0
-      ? ' · Construction window ' + Math.ceil(g.greatwood.windowTicks / 20) + 's' : ''
-    count.textContent = 'Wave ' + (g.wave + 1) + ' of ' + total + ' · ' + directions + siegeText + windowText
-    threats.textContent = g.paused ? 'Paused · Open Menu to resume'
-      : plan ? 'Scout the outer glades and trail crates · Three roads · Next: ' + directions + siegeText
-        : 'Hold three mazes · ' + held + ' rally rings' + siegeText
+      ? tr('light.windowText', { seconds: Math.ceil(g.greatwood.windowTicks / 20) }) : ''
+    count.textContent = tr('light.waveDirections', { wave: g.wave + 1, total, directions }) + siegeText + windowText
+    threats.textContent = g.paused ? tr('light.paused')
+      : plan ? tr('light.planNext', { directions }) + siegeText
+        : tr('light.holdThreeMazes', { held }) + siegeText
   }
 }
 
@@ -178,7 +216,7 @@ export function scoutDialog(g, send) {
   const dialog = document.getElementById('roads')
   dialog.replaceChildren()
   const title = document.createElement('h2')
-  title.textContent = 'The refuge roads'
+  title.textContent = tr('light.refugeRoads')
   dialog.append(title)
   function button(label, action) {
     const el = document.createElement('button')
@@ -188,24 +226,24 @@ export function scoutDialog(g, send) {
   }
   for (const [id, [name, detail]] of Object.entries(roads)) {
     const known = g.gates[id].scouted
-    button((known ? 'Visit ' : 'Scout ') + name, () => {
+    button(tr(known ? 'light.visitRoad' : 'light.scoutRoad', { name }), () => {
       send(known ? 'departGate' : 'scout', null, { type: id })
     })
     const p = document.createElement('p')
-    p.textContent = known ? detail + ' Visit the gate together for a preview.' : id === 'west' ? 'West · Grandmother’s street' : 'East · The flooded road'
+    p.textContent = known ? detail + ' ' + tr('light.visitGatePreview') : tr('light.roadDirection.' + id)
     dialog.append(p)
   }
   const parked = g.greatwood?.parked
-  button(parked?.secured ? 'Revisit the Greatwood' : parked ? 'Resume the Greatwood' : 'Forest patrol · The Greatwood', () => {
+  button(tr(parked?.secured ? 'light.revisitGreatwood' : parked ? 'light.resumeGreatwood' : 'light.forestPatrol'), () => {
     send('departGreatwood')
   })
   const greatwoodNote = document.createElement('p')
   greatwoodNote.textContent = parked?.secured
-    ? 'The secured field remains open for inspection.'
-    : parked ? 'Return to the unfinished patrol with its field and discoveries.'
-      : 'A single forest battlefield with three rings, shared fog and ' + greatwoodWaves(g).length + ' waves.'
+    ? tr('light.greatwoodSecuredNote')
+    : parked ? tr('light.greatwoodResumeNote')
+      : tr('light.greatwoodNewNote', { waves: greatwoodWaves(g).length })
   dialog.append(greatwoodNote)
-  button('Stay in Camp', () => dialog.close())
+  button(tr('light.stayInCamp'), () => dialog.close())
   if (!dialog.open) dialog.showModal()
 }
 
@@ -250,11 +288,11 @@ export function drawLight(c, g, view, ring, z) {
     if (g.phase === 'plan' || officer?.warded) {
       const [a,b] = officer ? position(officer,g.width) : [1, rimeBank(w)]
       rope(a,b,s.a,s.b,gold,false)
-      label(s.a,s.b,'Hero → winch',gold,2.1)
+      label(s.a,s.b,tr('light.canvas.heroWinch'),gold,2.1)
     } else if (officer) {
       rope(s.a,s.b,22,10,red,true)
-      label(officer.a,officer.b,'Officer · ' + seconds(winchTicks-officer.lift),red,3.1)
-      label(22,10,'+6 runners',red,0.8)
+      label(officer.a,officer.b,tr('light.canvas.officer', { seconds: seconds(winchTicks-officer.lift) }),red,3.1)
+      label(22,10,tr('light.canvas.sixRunners'),red,0.8)
     }
   }
   if (g.depth === 7) for (const bar of yardBarricades) {
@@ -292,7 +330,7 @@ export function drawLight(c, g, view, ring, z) {
       c.stroke()
     }
     if (g.phase === 'plan' && g.depth === 7 && s === yardTarget(l)) {
-      label(0,10,'Rifleman · 8s',red)
+      label(0,10,tr('light.canvas.riflemanEight'),red)
     }
     if (g.depth === 9) {
       // Follow the live route so the marker moves when builders divert it.
@@ -315,27 +353,27 @@ export function drawLight(c, g, view, ring, z) {
         const row = y(tile,g.width)
         rope(s.a,0,s.a,20,gold,false)
         rope(s.a,row-1,s.a,row+1,gold,true)
-        label(s.a,row,l.open ? 'Lit' : 'Stop ' + shutterGoal(shutter) + ' of 8',gold,0.8)
+        label(s.a,row,l.open ? tr('objectives.lit') : tr('objectives.stopCount', { count: shutterGoal(shutter) }),gold,0.8)
       }
-      label(s.a,s.b,held ? 'Braced · ' + (2 - (l.braced || 0)) : 'Hero → crank',color,4.15)
+      label(s.a,s.b,held ? tr('light.canvas.braced', { saves: 2 - (l.braced || 0) }) : tr('light.canvas.heroCrank'),color,4.15)
       continue
     }
     if (s.name === 'Winch') {
       if (!g.wave) continue
-      if (g.phase === 'plan') label(1, rimeBank(w), 'Officer + 2 guards', red)
+      if (g.phase === 'plan') label(1, rimeBank(w), tr('light.canvas.officerGuards'), red)
     }
     if (g.depth === 6) continue
     let suffix = s.progress == null ? '' : ' · ' + Math.round(Math.abs(s.progress)*100/capture) + '%'
     if (g.depth === 7 && s.powered) suffix += ' · barricade up'
     if (g.depth === 8) suffix += ' · ' + crewTime(g.phase === 'plan' ? 0 : g.tick - g.waveStart)
-    label(s.a,s.b,s.name + suffix,color)
+    label(s.a,s.b,siteName(s) + suffix,color)
   }
   for (const u of [...g.units,...g.allies]) {
     const [a,b] = position(u,g.width)
-    if (u.task === 'officer' && g.depth !== 6) label(a,b,u.warded ? 'Shielded officer' : u.lift ? seconds(winchTicks-u.lift) : 'Officer',red)
-    if (g.depth === 6 && u.task === 'officer' && u.warded && a < 15) label(a,b,'Shielded',red)
+    if (u.task === 'officer' && g.depth !== 6) label(a,b,u.warded ? tr('light.canvas.shieldedOfficer') : u.lift ? seconds(winchTicks-u.lift) : tr('enemy.task.officer'),red)
+    if (g.depth === 6 && u.task === 'officer' && u.warded && a < 15) label(a,b,tr('light.canvas.shielded'),red)
     if (u.task === 'bearer') label(a,b,'→ '+u.goal,red)
-    if (u.crew) label(a,b,'Gun crew',teal)
+    if (u.crew) label(a,b,tr('light.canvas.gunCrew'),teal)
   }
   drawRookFloor(c, g, view, z, point, label)
   c.restore()

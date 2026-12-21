@@ -5,6 +5,7 @@ import { rules } from './config.js'
 import { sectorOf } from './world.js'
 import { isGreatwood } from './greatwood-map.js'
 import { usesBuildingShares, buildingSlotUsage, hasBuildingSlot } from './building-slots.js'
+import { t, content } from './i18n.js'
 
 export const isAct1 = g => g?.mode === 'journey' && g?.act1Economy === 1 && !isGreatwood(g)
 
@@ -78,10 +79,13 @@ export function act1HasSlot(g, ignore, player) {
 
 export function act1LandTitle(g, i) {
   const depth = sectorOf(g, i)
-  return rules.journal?.[depth - 1]?.title ?? rules.journal?.[depth - 1]?.site ?? 'the watch'
+  const entry = rules.journal?.[depth - 1]
+  return entry
+    ? content('journal', entry.id, 'title', entry.title)
+    : t('act1.theWatch')
 }
 
-export function act1GuardingLabel(g, t) {
-  const title = act1LandTitle(g, t.i)
-  return 'Guarding ' + (/^The /.test(title) ? title[0].toLowerCase() + title.slice(1) : title)
+export function act1GuardingLabel(g, tower) {
+  const title = act1LandTitle(g, tower.i)
+  return t('act1.guarding', { land: /^The /.test(title) ? title[0].toLowerCase() + title.slice(1) : title })
 }

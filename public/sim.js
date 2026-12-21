@@ -839,7 +839,11 @@ export function step(g) {
     }
     g.towers = g.towers.filter(t => !gone.has(t))
     for (const t of broken)
-      pushNotice(g, { kind: 'structure', team: 0, structure: rules.towers[t.type]?.name ?? 'Tower' })
+      pushNotice(g, {
+        kind: 'structure', team: 0, structure: rules.towers[t.type]?.name ?? 'Tower',
+        code: 'structureDestroyed',
+        params: { team: 0, structureId: rules.towers[t.type]?.id ?? null },
+      })
     refreshRaiderRoute(g)
   }
   for (const h of g.party) fight(g, h, down.has(h))
@@ -941,7 +945,7 @@ function advanceGreatwoodColumn(g) {
     g.countdown = gw.windowTicks = gw.tuning.windowTicks
     g.phase = 'plan'
     if (g.wave === gw.tuning.siegeWave - 1 && g.party.every(h => isBuilderType(h.type)))
-      pushNotice(g, { kind: 'breach', text: 'Switch a Builder to a field role before the siege' })
+      pushNotice(g, { kind: 'breach', text: 'Switch a Builder to a field role before the siege', code: 'switchBuilder' })
     return
   }
   beginWave(g)
@@ -967,7 +971,7 @@ function completeGreatwoodSiege(g) {
     if (Array.isArray(h.itemCool)) h.itemCool.fill(0)
     if (!h.respawn) h.hp = heroStats(h).hp
   }
-  pushNotice(g, { kind: 'bonus', text: 'The Nexus falls · The Greatwood is secured' })
+  pushNotice(g, { kind: 'bonus', text: 'The Nexus falls · The Greatwood is secured', code: 'greatwoodNexus' })
 }
 
 function fireGreatwoodSiege(g) {

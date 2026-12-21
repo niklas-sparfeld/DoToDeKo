@@ -964,13 +964,18 @@ function gwRangerInput(g, seat, h, bot, { targetTile = null, targetPoint = null,
     const clear = d <= RIFLE.range && attackRay(g, h, foe).clear
     const empty = (h.ammo ?? RIFLE.magazine) <= 0 || (h.reload ?? 0) > 0
     if (!empty && clear && g.phase === 'play') {
-      if ((bot.gwBurstPause ?? 0) > 0) bot.gwBurstPause--
+      if (h.weapon && h.weapon !== 'ak') {
+        const cycle = h.weapon === 'pistol' ? 7 : h.weapon === 'awp' ? 30 : h.weapon === 'pump' ? 15 : 9
+        fire = (bot.gwPulse ?? 0) === 0
+        bot.gwPulse = ((bot.gwPulse ?? 0) + 1) % cycle
+      } else if ((bot.gwBurstPause ?? 0) > 0) bot.gwBurstPause--
       else {
         fire = true
         bot.gwBurst = (bot.gwBurst ?? 0) + 1
         if (bot.gwBurst >= 6) { bot.gwBurst = 0; bot.gwBurstPause = 18 }
       }
     } else {
+      bot.gwPulse = 0
       bot.gwBurstPause = 0
       bot.gwBurst = 0
     }
@@ -2437,12 +2442,17 @@ function lightRangerAct(g, seat, h, bot, policy) {
   const right = clamp((cos * da + sin * db) / 0.15, -1, 1)
   let fire = false
   if (foe) {
-    if (bot.campPause > 0) bot.campPause--
+    if (h.weapon && h.weapon !== 'ak') {
+      const cycle = h.weapon === 'pistol' ? 7 : h.weapon === 'awp' ? 30 : h.weapon === 'pump' ? 15 : 9
+      fire = (bot.campPulse ?? 0) === 0
+      bot.campPulse = ((bot.campPulse ?? 0) + 1) % cycle
+    } else if (bot.campPause > 0) bot.campPause--
     else {
       fire = true
       if (++bot.campTicks >= 6) { bot.campTicks = 0; bot.campPause = 18 }
     }
   } else {
+    bot.campPulse = 0
     bot.campPause = bot.campTicks = 0
   }
   act(g, {
@@ -2799,12 +2809,17 @@ function handleCamp(g, seat, policy, bot) {
   // Fire controlled bursts and crouch while fighting, letting recoil settle.
   let fire = false
   if (order.fire) {
-    if (bot.campPause > 0) bot.campPause--
+    if (f.weapon && f.weapon !== 'ak') {
+      const cycle = f.weapon === 'pistol' ? 7 : f.weapon === 'awp' ? 30 : f.weapon === 'pump' ? 15 : 9
+      fire = (bot.campPulse ?? 0) === 0
+      bot.campPulse = ((bot.campPulse ?? 0) + 1) % cycle
+    } else if (bot.campPause > 0) bot.campPause--
     else {
       fire = true
       if (++bot.campTicks >= 6) { bot.campTicks = 0; bot.campPause = 18 }
     }
   } else {
+    bot.campPulse = 0
     bot.campPause = bot.campTicks = 0
   }
   act(g, {

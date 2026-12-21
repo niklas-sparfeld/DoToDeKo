@@ -1,4 +1,7 @@
 // Browser connection to the server: per-run SSE snapshots, seat/token and actions.
+import { t } from './i18n.js'
+import { reasonText } from './messages.js'
+
 const RUN_KEY = 'bramblewatch.run'
 const seatKey = (runId) => 'bramblewatch.seat.' + runId
 
@@ -84,7 +87,7 @@ export function createNet(app, handlers, version, nickname = () => '', skin = ()
         if (source !== events) return
         if (!data.runs.some((run) => run.id === runId)) {
           disconnect()
-          handlers.onDeleted?.('That run no longer exists.')
+          handlers.onDeleted?.(t('deploy.toast.runMissing'))
         }
       })
       .catch(() => {})
@@ -146,9 +149,17 @@ export function createNet(app, handlers, version, nickname = () => '', skin = ()
         body: JSON.stringify({ kind, i, token, ...data }),
       })
       if (!response.ok) {
-        const error = await response.text()
-        handlers.toast(error)
-        report({ ok: false, kind, i, data, error })
+        const body = await response.text()
+        let payload = null
+        try { payload = JSON.parse(body) } catch {}
+        const error = payload?.error ?? body
+        const code = payload?.code ?? null
+        const params = payload?.params ?? null
+        handlers.toast(reasonText(payload && typeof payload === 'object' ? payload : error, error))
+        report({
+          ok: false, kind, i, data, error,
+          ...(code ? { code, params } : {}),
+        })
         return
       }
       if (data.receipt) {
@@ -158,7 +169,7 @@ export function createNet(app, handlers, version, nickname = () => '', skin = ()
       }
       report({ ok: true, kind, i, data })
     } catch {
-      handlers.toast('Connection interrupted')
+      handlers.toast(t('deploy.toast.connectionInterrupted'))
     }
   }
   return {

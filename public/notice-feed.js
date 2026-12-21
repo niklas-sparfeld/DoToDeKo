@@ -1,4 +1,5 @@
-import { controllerName } from './roster.js'
+import { controllerName, displayRole } from './roster.js'
+import { t, content } from './i18n.js'
 
 const $ = id => document.getElementById(id)
 const NOTICE_MS = 5000
@@ -16,33 +17,72 @@ const COLORS = {
 }
 
 function possessive(name) {
-  return name === 'You' ? 'Your' : name + "'s"
+  if (name === t('common.you')) return t('notices.your')
+  return t('notices.possessive', { name })
 }
-
+function teamName(team) {
+  return team === 0 ? t('common.teal') : team === 1 ? t('common.red') : t('notices.aTeam')
+}
+function localizedName(name) {
+  if (!name) return ''
+  if (name === 'Rifleman') return t('character.ranger', undefined, name)
+  if (name === 'Tower') return t('content.structure.tower.name', undefined, name)
+  if (name === 'Nexus') return t('content.structure.nexus.name', undefined, name)
+  if (name === 'Hero') return t('character.hero', undefined, name)
+  if (name === 'Trip Mine') return content('rifle', 'trip-mine', 'name', name)
+  if (name === 'Watch Grenade') return content('rifle', 'watch-grenade', 'name', name)
+  const lower = String(name).toLowerCase()
+  const enemy = ['raider', 'runner', 'champion', 'guard'].find(id =>
+    id === lower || content('enemy', id, 'name', id).toLowerCase() === lower)
+  if (enemy) return content('enemy', enemy, 'name', name)
+  const structureKey = { 'siege tower': 'siege-tower', winch: 'winch', ferry: 'ferry' }[lower]
+  if (structureKey) return t('content.structure.' + structureKey + '.name', undefined, name)
+  return name
+}
 function actorName(notice, roster, seat) {
-  if (!notice.player) return notice.actor ?? ''
-  const who = notice.player === seat ? 'You' : controllerName(roster, notice.player)
-  const role = notice.source === 'tower' ? 'tower' : notice.actor ?? 'Hero'
+  if (!notice.player) return localizedName(notice.actor ?? '')
+  const who = notice.player === seat ? t('common.you') : controllerName(roster, notice.player)
+  const role = notice.source === 'tower' ? t('notices.tower') : localizedName(notice.actor ?? t('character.hero'))
   return possessive(who) + ' ' + role
 }
 
 export function noticeView(notice, { roster, seat } = {}) {
+  if (notice.code && typeof notice.code === 'string') {
+    return {
+      kind: notice.kind ?? 'info',
+      glyph: { flag: '⚑', structure: '▣', banner: '⚑', breach: '⚠', handover: '✦', bonus: '+', kill: '✦' }[notice.kind] ?? '•',
+      text: codedNotice(notice),
+      color: noticeColor(notice),
+    }
+  }
+  if (notice.kind === 'buy') {
+    const who = notice.player
+      ? (notice.player === seat ? 'You' : controllerName(roster, notice.player))
+      : (notice.team === 0 ? 'Teal' : 'Red')
+    const tail = String(notice.text ?? '').replace(/^Rifleman /, '')
+    return {
+      kind: 'buy',
+      glyph: '◈',
+      text: who + ' ' + (tail || 'bought equipment'),
+      color: COLORS.rifle,
+    }
+  }
   if (notice.kind === 'flag') {
-    const team = notice.team === 0 ? 'Teal' : notice.team === 1 ? 'Red' : 'A team'
     return {
       kind: 'flag',
       glyph: '⚑',
-      text: team + ' captured ' + notice.flag,
+      text: t('notices.flagCaptured', { team: teamName(notice.team), flag: localizedName(notice.flag ?? '') }),
       color: TEAM_COLOR[notice.team] ?? COLORS.hero,
     }
   }
   if (notice.kind === 'structure') {
-    const owner = notice.team === 0 ? 'Teal' : 'Red'
+    const owner = teamName(notice.team)
     const lost = notice.team === 0
+    const structure = localizedName(notice.structure ?? '')
     return {
       kind: 'structure',
       glyph: '▣',
-      text: owner + ' ' + String(notice.structure ?? 'structure').toLowerCase() + ' destroyed',
+      text: t('notices.structureDestroyed', { team: owner, structure: structure.toLowerCase() }),
       color: lost ? COLORS.down : COLORS.hero,
     }
   }
@@ -50,7 +90,9 @@ export function noticeView(notice, { roster, seat } = {}) {
     return {
       kind: 'banner',
       glyph: '⚑',
-      text: notice.text ?? (notice.ring ? 'Red banner toward ' + notice.ring : 'Red banner'),
+      text: notice.text ?? (notice.ring
+        ? t('notices.redBannerToward', { ring: localizedName(notice.ring) })
+        : t('notices.redBanner')),
       color: COLORS.down,
     }
   }
@@ -58,7 +100,7 @@ export function noticeView(notice, { roster, seat } = {}) {
     return {
       kind: 'breach',
       glyph: '⚠',
-      text: notice.text ?? 'The road is sealed',
+      text: notice.text ?? t('notices.roadSealed'),
       color: COLORS.down,
     }
   }
@@ -87,19 +129,81 @@ export function noticeView(notice, { roster, seat } = {}) {
     if (!notice.player) color = COLORS.down
     const actor = actorName(notice, roster, seat)
     let text
-    if (notice.victimPlayer) {
+    if (notice.victimPlayer != null) {
       const victim = notice.victimPlayer === seat
-        ? 'you'
-        : possessive(controllerName(roster, notice.victimPlayer)) + ' Rifleman'
-      text = actor + ' killed ' + victim
+        ? t('notices.you')
+        : possessive(controllerName(roster, notice.victimPlayer)) + ' ' + t('character.ranger')
+      text = t('notices.killed', { actor, victim })
     } else {
-      text = actor + ' ' + (notice.elite ? 'felled' : 'killed') + ' ' + notice.victim
+      const victim = localizedName(notice.victim ?? '')
+      text = t(notice.elite ? 'notices.felled' : 'notices.killedVictim', { actor, victim })
     }
-    if (notice.zone === 'head') text += ' · headshot'
-    if ((notice.count ?? 1) > 1) text += ' ×' + notice.count
+    if (notice.zone === 'head') text += t('notices.headshot')
+    if ((notice.count ?? 1) > 1) text += t('notices.countSuffix', { count: notice.count })
     return { kind: 'kill', glyph, text, color }
   }
   return { kind: notice.kind ?? 'info', glyph: '•', text: notice.text ?? '', color: COLORS.hero }
+}
+
+function localizedParam(key, value) {
+  if (value == null) return ''
+  if (key === 'ring') {
+    if (value === 'A' || value === 'B' || value === 'C') return value
+    const enemy = content('site', String(value).toLowerCase().replace(/[^a-z0-9]+/g, '-'), 'name', '')
+    return enemy || String(value)
+  }
+  if (key === 'site') {
+    const found = content('site', String(value).toLowerCase().replace(/[^a-z0-9]+/g, '-'), 'name', '')
+    return found || String(value)
+  }
+  return value
+}
+
+function codedNotice(notice) {
+  const p = notice.params ?? {}
+  if (notice.code === 'structureDestroyed') {
+    const team = p.team === 0 ? t('common.teal') : p.team === 1 ? t('common.red') : t('notices.aTeam')
+    const structure = p.structureId
+      ? t('content.structure.' + (p.structureId === 'siege-tower' ? 'siege-tower' : p.structureId) + '.name')
+      : localizedName(notice.structure ?? '')
+    return t('notice.structureDestroyed', { team, structure: structure.toLowerCase() })
+  }
+  if (notice.code === 'handover') {
+    const count = Number(p.towers) || 0
+    const previous = p.previousId
+      ? content('journal', p.previousId, 'title', p.previousTitle ?? '')
+      : (p.previousTitle ?? '')
+    const title = p.currentId
+      ? content('journal', p.currentId, 'title', p.title ?? '')
+      : (p.title ?? '')
+    const next = p.nextId
+      ? content('journal', p.nextId, 'title', p.next ?? '')
+      : (p.next ?? '')
+    const guards = t(count === 1 ? 'notice.handover.towerOne' : 'notice.handover.towerMany', { count })
+    const previousName = /^The /.test(previous)
+      ? previous[0].toLowerCase() + previous.slice(1) : previous
+    let tail
+    if (p.gold > 0) tail = t('notice.handover.suppliesGold', { title, gold: p.gold })
+    else if (p.ticketBattle) tail = t('notice.handover.ticketBattle', { title, next, gold: p.nextGold })
+    else tail = t('notice.handover.suppliesNone', { title })
+    return (count ? t('notice.handover.towers', { count, land: previousName }) : t('notice.handover.noTowers', { land: previousName })) + ' ' + tail
+  }
+  const params = {}
+  for (const [key, value] of Object.entries(p)) params[key] = localizedParam(key, value)
+  return t('notice.' + notice.code, params, notice.kind === 'breach' ? t('notices.roadSealed') : notice.text ?? '')
+}
+
+function noticeColor(notice) {
+  if (notice.kind === 'flag') return TEAM_COLOR[notice.team] ?? COLORS.hero
+  if (notice.kind === 'structure') return notice.team === 0 ? COLORS.down : COLORS.hero
+  if (notice.kind === 'banner' || notice.kind === 'breach') return COLORS.down
+  if (notice.kind === 'bonus') return COLORS.elite
+  if (notice.kind === 'kill') {
+    if (notice.elite) return COLORS.elite
+    if (!notice.player) return COLORS.down
+    return { rifle: COLORS.rifle, mine: COLORS.mine, grenade: COLORS.grenade, tower: COLORS.tower }[notice.source] ?? COLORS.hero
+  }
+  return COLORS.hero
 }
 
 export function createNoticeFeed(app) {

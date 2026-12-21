@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js'
+import { t } from './i18n.js'
 import { treeModel } from './land-models.js'
 import { radius, capture, heightOf } from './camp-map.js'
 import { hasLineOfSight } from './attack-ray.js'
@@ -105,7 +106,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
   const context = canvas.getContext('webgl2', { antialias: true })
   if (!context) {
     document.body.textContent =
-      'Bramblewatch needs WebGL 2. Enable hardware acceleration or try another browser.'
+      t('scene.webgl')
     throw Error('WebGL 2 unavailable')
   }
   const renderer = new T.WebGLRenderer({ canvas, context })
@@ -1062,10 +1063,10 @@ export function battlefield(canvas, { detailBudget } = {}) {
     lightWorks(g, time)
     rookArena(g, time)
     drawGroundItems(g, time)
-    if (flagBattle(g)) drawRifles([...g.party, ...g.units], g.light, pov, g)
+    if (flagBattle(g)) drawRifles([...g.party, ...g.units, ...(g.light?.fillers ?? [])], g.light, pov, g)
     const enemies = isGreatwood(g) ? g.units.filter(u => isVisible(g, u.i)) : g.units
     if (isGreatwood(g)) {
-      drawRifles([...g.party, ...enemies], g.greatwood.rifle, pov, g)
+      drawRifles([...g.party, ...enemies, ...(g.greatwood.rifle?.fillers ?? [])], g.greatwood.rifle, pov, g)
       {
         for (const sign of mapAt(g, 0).signs ?? []) {
           if (isHidden(g, sign.b * g.width + sign.a)) continue

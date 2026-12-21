@@ -3,13 +3,14 @@ import assert from 'node:assert/strict'
 import { fresh, step } from './public/game.js'
 import { act } from './tests/helpers.mjs'
 import { eyeOf, heightOf } from './public/camp-map.js'
-import { RIFLE, rifleSpread } from './public/rifle.js'
+import { RIFLE, WEAPONS, rifleSpread } from './public/rifle.js'
 
 const input = { yaw: -Math.PI / 2, pitch: 0, forward: 0, right: 0, fire: false }
-function battle(players = 10) {
+function battle(players = 10, { arm = true } = {}) {
   const g = fresh('camp', 1, 7)
   for (let player = 1; player <= players; player++)
     assert.equal(act(g, { kind: 'deploy', type: 'ranger' }, player), undefined)
+  if (arm) assert.equal(act(g, { kind: 'buy', item: 'ak' }, 1), undefined)
   return g
 }
 
@@ -35,7 +36,7 @@ test('AK-47 fires automatically, spends magazines and reloads', () => {
   assert.equal(f.ammo, RIFLE.magazine)
 
   // Emptying the magazine starts an automatic reload.
-  f.ammo = 2
+  f.ammoByGun.ak = 2
   f.recoil = f.recoilYaw = f.spray = 0
   f.cooldown = 0
   send({ fire: true })
@@ -94,4 +95,24 @@ test('locational damage rewards headshots and penalises leg shots', () => {
   assert.equal(legs.shot.zone, 'legs')
   assert.equal(legs.hp, 100 - Math.round(RIFLE.body * RIFLE.legMult))
   assert.ok(head.hp < body.hp && body.hp < legs.hp)
+})
+
+
+test('Riflemen start with pistol and knife and can buy a primary at spawn', () => {
+  const g = battle(1, { arm: false }), f = g.party[0]
+  assert.equal(f.weapon, 'pistol')
+  assert.equal(f.primary, null)
+  assert.equal(f.grenades.flash, 0)
+  assert.equal(f.grenades.explosive, 0)
+  assert.equal(f.ammo, WEAPONS.pistol.magazine)
+  assert.equal(act(g, { kind: 'buy', item: 'ak' }, 1), undefined)
+  assert.equal(f.primary, 'ak')
+  assert.equal(f.weapon, 'ak')
+  assert.equal(act(g, { kind: 'buy', item: 'awp' }, 1), 'Confirm swap')
+  assert.equal(act(g, { kind: 'buy', item: 'awp', swap: true, from: 'ak' }, 1), undefined)
+  assert.equal(f.primary, 'awp')
+  assert.equal(act(g, { kind: 'toggleScope' }, 1), undefined)
+  assert.equal(f.scope, true)
+  assert.equal(act(g, { kind: 'select', slot: 2 }, 1), undefined)
+  assert.equal(f.scope, false)
 })

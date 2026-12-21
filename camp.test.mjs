@@ -22,6 +22,9 @@ function battle(players = 1) {
 function ticks(g, n) {
   for (let i = 0; i < n; i++) step(g)
 }
+function armAk(g, player = 1) {
+  assert.equal(act(g, { kind: 'buy', item: 'ak' }, player), undefined)
+}
 
 test('Timberwatch waits for the first rifleman before the battle starts', () => {
   const g = fresh('camp')
@@ -37,15 +40,23 @@ test('Timberwatch waits for the first rifleman before the battle starts', () => 
   assert.equal(g.camp.time, 1)
 })
 
-test('teams stay even as seats join and disconnect, with bots holding open slots', () => {
+test('teams stay even as seats join and disconnect, growing AI fillers to 6v6', () => {
   const g = battle(10)
   const c = g.camp
   assert.deepEqual(g.party.map(f => f.team), [0,1,0,1,0,1,0,1,0,1])
-  assert.equal(act(g, { kind: 'deploy', type: 'ranger' }, 11), 'Squad full')
-  depart(g, 2)
-  assert.equal(c.bots[0].team, 1)
-  act(g, { kind: 'deploy', type: 'ranger' }, 11)
+  // A late join grows both sides: 6 teal / 5 red humans plus one red AI.
+  assert.equal(act(g, { kind: 'deploy', type: 'ranger' }, 11), undefined)
   assert.equal(g.party.at(-1).player, 11)
+  assert.equal(g.party.filter(f => f.team === 0).length, 6)
+  assert.equal(g.party.filter(f => f.team === 1).length, 5)
+  assert.equal(c.bots.filter(f => f.team === 1).length, 1)
+  depart(g, 2)
+  assert.ok(c.bots.some(f => f.team === 1))
+  assert.equal(act(g, { kind: 'deploy', type: 'ranger' }, 12), undefined)
+  const report = team => g.party.filter(f => f.type === 'ranger' && f.team === team).length +
+    c.bots.filter(f => f.type === 'ranger' && f.team === team).length
+  assert.equal(report(0), 6)
+  assert.equal(report(1), 6)
   for (const f of [...g.party]) depart(g, f.player)
   step(g)
   assert.equal(c.time, 1)
@@ -300,6 +311,7 @@ test('bots split over all three flags and retreat from a losing fight', () => {
 
 test('a Ranger must jump onto a crate, can fire down and falls back to the ground', () => {
   const g = battle(10), [f, enemy] = g.party
+  armAk(g)
   Object.assign(f, { a: 19.4, b: 7 })
   Object.assign(enemy, { a: 16, b: 7 })
   const walk = jump => act(g, { kind: 'campInput', input: { ...input, forward: 1, jump } })
@@ -345,6 +357,7 @@ test('crouch and slow shorten the stride, steady moving aim and lower the eye li
   // Moving sway shrinks when walking slowly and almost vanishes while crouched.
   const drift = stance => {
     const h = battle(10), [a, b] = h.party
+    armAk(h)
     Object.assign(a, { a: 34, b: 10 })
     Object.assign(b, { a: 34, b: 2 })
     act(h, { kind: 'campInput', input: { ...walkInput, yaw: 0, fire: true, ...stance } })
@@ -356,6 +369,7 @@ test('crouch and slow shorten the stride, steady moving aim and lower the eye li
   assert.ok(normalDrift > slowDrift && slowDrift > crouchDrift && crouchDrift > 0)
   // Crouching lowers the muzzle, but a standing level shot passes over a crouched target.
   const low = battle(10), [shooter, target] = low.party
+  armAk(low)
   Object.assign(shooter, { a: 20, b: 10 })
   Object.assign(target, { a: 16, b: 10 })
   act(low, { kind: 'campInput', input: { yaw: -Math.PI / 2, pitch: 0, forward: 0, right: 0, fire: true, crouch: true } }, 1)
@@ -563,7 +577,9 @@ test('Rifleman crouches with C only so Ctrl+W cannot close the window', () => {
   assert.doesNotMatch(client, /ControlLeft|ControlRight/)
   assert.match(keydown, /if \(!me \|\| e\.metaKey \|\| e\.ctrlKey\) return/)
   assert.doesNotMatch(keydown, /e\.preventDefault\(\)\s*\n\s*if \(e\.altKey/)
-  assert.match(keydown, /!e\.altKey && !e\.repeat && \(e\.code === 'KeyQ' \|\| e\.code === 'KeyE'\)/)
+  assert.match(keydown, /!e\.altKey && !e\.repeat && e\.code === 'KeyQ'/)
+  assert.match(keydown, /!e\.altKey && !e\.repeat && e\.code === 'KeyE'/)
+  assert.match(keydown, /!e\.altKey && !e\.repeat && e\.code === 'KeyB'/)
   assert.match(client, /const ctrlClick = e\.ctrlKey && e\.button === 2/)
   const input = readFileSync(new URL('./public/input.js', import.meta.url), 'utf8')
   assert.match(input, /const hKey = \(e\.key\.toLowerCase\(\) === 'h' \|\| e\.code === 'KeyH'\) && !e\.repeat && !e\.altKey && !e\.metaKey/)
