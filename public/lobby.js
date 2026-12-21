@@ -27,6 +27,12 @@ const worldLabels = {
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']
 const actLabel = act => 'Act ' + (ROMAN[act] ?? act)
 const worldLocation = world => actLabel(world.act ?? 1) + ' · World ' + (world.world ?? world.depth ?? '?')
+const characterOrder = ['builder', 'ranger', 'heroes']
+const characterLabels = { builder: 'Builder', ranger: 'Rifleman', heroes: 'Heroes' }
+function worldCharacters(world) {
+  const listed = Array.isArray(world?.characters) ? world.characters : []
+  return characterOrder.filter(token => listed.includes(token))
+}
 
 function formatDate(ms) {
   try {
@@ -262,10 +268,12 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
       description.textContent = world.description ?? ''
       const tags = document.createElement('span')
       tags.className = 'world-tags'
-      const access = document.createElement('em')
-      access.className = 'world-tag' + (world.blueprint ? '' : ' off')
-      access.textContent = world.blueprint ? 'Blueprint available' : 'Rifleman only'
-      tags.append(access)
+      for (const token of worldCharacters(world)) {
+        const tag = document.createElement('em')
+        tag.className = 'world-tag ' + token
+        tag.textContent = characterLabels[token]
+        tags.append(tag)
+      }
       body.append(title, description, tags)
       card.append(input, shot, body)
       worldHost.append(card)
@@ -282,9 +290,10 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
     const mode = selectedMode()
     if (world) {
       worldSummary.textContent = worldLocation(world)
-      const note = world.blueprint
-        ? 'Blueprint (Engineer) is available in deployment.'
-        : 'Blueprint is not available in this world; Timberwatch is Rifleman-only.'
+      const available = worldCharacters(world).map(token => characterLabels[token])
+      const note = available.length
+        ? 'Available characters: ' + available.join(', ') + '.'
+        : 'No playable characters are configured for this world.'
       createHint.textContent = (mode === 'endless'
         ? 'Stay in ' + world.name + ' while its waves and cycles escalate. Towers, hearts and gold carry across waves.'
         : 'Start a Journey at ' + world.name + ' (' + worldLocation(world) + ') and continue the campaign from there.') +

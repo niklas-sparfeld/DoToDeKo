@@ -409,6 +409,10 @@ test('server creates Endless runs on the chosen world and keeps legacy aliases w
     )
     assert.equal(list.data.worlds.find(world => world.id === 'timberwatch').blueprint, false)
     assert.equal(list.data.worlds.find(world => world.id === 'greatwood').blueprint, true)
+    assert.deepEqual(list.data.worlds.find(world => world.id === 'ravine').characters, ['builder'])
+    assert.deepEqual(list.data.worlds.find(world => world.id === 'timberwatch').characters, ['ranger'])
+    assert.deepEqual(list.data.worlds.find(world => world.id === 'sunken-road').characters, ['builder', 'heroes'])
+    assert.deepEqual(list.data.worlds.find(world => world.id === 'greatwood').characters, ['builder', 'heroes', 'ranger'])
     assert.ok(list.data.worlds.every(world => world.description?.length > 0))
     for (const world of list.data.worlds) {
       const run = await createRun(server.port, cookie, 'endless', undefined, world.id)

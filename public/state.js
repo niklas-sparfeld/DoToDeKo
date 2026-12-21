@@ -74,16 +74,20 @@ export function worldAllowsBlueprint(value) {
   return def?.blueprint === true
 }
 export function endlessWorlds() {
-  return worldDefs().map(def => ({
-    id: def.id,
-    name: worldTitle(def),
-    area: def.area,
-    depth: def.depth,
-    act: def.act,
-    world: def.world,
-    description: def.description,
-    blueprint: def.blueprint,
-  }))
+  return worldDefs().map(def => {
+    const entry = rules.journal?.[def.journal ?? def.depth - 1]
+    return {
+      id: def.id,
+      name: worldTitle(def),
+      area: def.area,
+      depth: def.depth,
+      act: def.act,
+      world: def.world,
+      description: def.description,
+      blueprint: def.blueprint,
+      characters: Array.isArray(entry?.characters) ? entry.characters.slice() : [],
+    }
+  })
 }
 export function endlessWorldName(value) {
   const def = findWorld(value)

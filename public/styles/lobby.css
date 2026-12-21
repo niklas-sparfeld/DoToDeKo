@@ -326,7 +326,9 @@ button.plain {
   font: bold 10px system-ui;
   font-style: normal;
 }
-.world-tag.off { border-color: #7d4d46; color: #ffb1a4; }
+.world-tag.builder { border-color: #8a6b3d; color: #ffe49b; }
+.world-tag.ranger { border-color: #8e4e4e; color: #ffb3a6; }
+.world-tag.heroes { border-color: #4e6f91; color: #b8dcff; }
 .create-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .create-fields label, #profileForm label {
   display: grid;
