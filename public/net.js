@@ -133,8 +133,12 @@ export function createNet(app, handlers, version, nickname = () => '', skin = ()
     app.online = false
     if (forget) rememberRun(null)
   }
-  async function send(kind, i, data = {}) {
+  async function send(kind, i, data = {}, { continuous = false } = {}) {
     if (!app.online || !token) return
+    const session = token
+    const report = result => {
+      if (!continuous && session === token && app.online) handlers.onAction?.(result)
+    }
     try {
       const response = await fetch('/action', {
         method: 'POST',
@@ -144,15 +148,15 @@ export function createNet(app, handlers, version, nickname = () => '', skin = ()
       if (!response.ok) {
         const error = await response.text()
         handlers.toast(error)
-        handlers.onAction?.({ ok: false, kind, i, data, error })
+        report({ ok: false, kind, i, data, error })
         return
       }
       if (data.receipt) {
         const receipt = await response.json()
-        handlers.onAction?.({ ok: true, kind, i, data, receipt })
+        report({ ok: true, kind, i, data, receipt })
         return receipt
       }
-      handlers.onAction?.({ ok: true, kind, i, data })
+      report({ ok: true, kind, i, data })
     } catch {
       handlers.toast('Connection interrupted')
     }

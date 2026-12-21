@@ -1,7 +1,7 @@
 // Gameplay sound cues, controllable mix and state/action tracking.
 // Pure data and logic are separated from the shared AudioContext in
 // combat-audio.js so desktop browsers, hidden tabs and tests can stay safe.
-import { combatAudio } from './combat-audio.js'
+import { combatAudio, listenerFor, panFor } from './combat-audio.js'
 import { x, y } from './world.js'
 import { RIFLE } from './rifle.js'
 
@@ -84,6 +84,20 @@ export const CUE_TABLE = Object.freeze({
     parts: [
       { files: ['timber-a.mp3', 'timber-b.mp3'], offset: 0, gain: 1, fallback: 'timber' },
       { files: ['catch-a.mp3', 'catch-b.mp3'], offset: 0.085, gain: 0.86, fallback: 'catch' },
+    ],
+  },
+  upgrade: {
+    role: 'local', cooldown: 0.12, duration: 0.3,
+    parts: [
+      { files: ['catch-a.mp3'], gain: 0.5, fallback: 'catch' },
+      { files: ['catch-b.mp3'], offset: 0.09, gain: 0.7, fallback: 'catch' },
+    ],
+  },
+  sale: {
+    role: 'local', cooldown: 0.12, duration: 0.36,
+    parts: [
+      { files: ['timber-b.mp3'], gain: 0.5, fallback: 'timber' },
+      { offset: 0.15, gain: 0.8, fallback: 'lift' },
     ],
   },
   allyFinish: {
@@ -331,7 +345,7 @@ export function createSoundEngine(options = {}) {
         const cues = [...new Set([...SOUND_SETS.initial, ...queuedCues])]
         void Promise.resolve().then(() => preload(cues)).catch(() => {})
       }
-      if (ambientKind && !hidden && !storyYielding && !settings.muted) {
+      if (!ambienceStarted && ambientKind && !hidden && !storyYielding && !settings.muted) {
         ambienceStarted = !!audio.startAmbience?.(ambientKind)
       }
     }
@@ -386,7 +400,7 @@ export function createSoundEngine(options = {}) {
     if (disposed) return false
     const def = cueTable[name]
     if (!def) return false
-    if (hidden || settings.muted || !armed) {
+    if (hidden || storyYielding || settings.muted || !armed) {
       stats.suppressed++
       return false
     }
@@ -395,6 +409,11 @@ export function createSoundEngine(options = {}) {
     if (cooldown > 0 && lastPlayed.has(name) && t - lastPlayed.get(name) < cooldown) {
       stats.suppressed++
       return false
+    }
+    if (name === 'defeat') {
+      // A leak and its critical warning may already occupy both alert slots.
+      audio.stopVoices?.()
+      activeVoices = []
     }
     if (!canTakeVoice(def)) {
       stats.suppressed++
@@ -460,15 +479,17 @@ export function createSoundEngine(options = {}) {
     const next = !!value
     if (hidden === next) return
     hidden = next
+    syncPlayback()
+  }
+
+  function syncPlayback() {
     activeVoices = []
+    lastPlayed.clear()
     ambienceStarted = false
-    if (hidden) {
-      audio.setHidden?.(true)
-    } else {
-      audio.setHidden?.(false)
-      if (ambientKind && !storyYielding && !settings.muted) audio.startAmbience?.(ambientKind)
-      ambienceStarted = !!(ambientKind && !storyYielding && !settings.muted)
-    }
+    // Combat synthesis and Last Light use this same gameplay context.
+    audio.setHidden?.(hidden || storyYielding)
+    if (hidden || storyYielding) audio.stopAmbience?.()
+    else if (armed && ambientKind && !settings.muted) setAmbience(ambientKind)
   }
 
   function setAmbience(kind) {
@@ -493,12 +514,7 @@ export function createSoundEngine(options = {}) {
     const next = !!active
     if (storyYielding === next) return
     storyYielding = next
-    if (storyYielding) {
-      ambienceStarted = false
-      audio.stopAmbience?.()
-    } else if (ambientKind && !hidden && !settings.muted) {
-      ambienceStarted = !!audio.startAmbience?.(ambientKind)
-    }
+    syncPlayback()
   }
 
   function resetPlayback({ ambience = true } = {}) {
@@ -516,6 +532,7 @@ export function createSoundEngine(options = {}) {
   }
 
   if (doc?.addEventListener && options.autoVisibility !== false) {
+    setHidden(!!doc.hidden)
     doc.addEventListener('visibilitychange', () => setHidden(!!doc.hidden))
   }
 
@@ -612,12 +629,6 @@ export function createSoundEffectTracker(options = {}) {
     return candidate
   }
 
-  function listenerFor(g, currentSeat) {
-    const hero = heroFor(g, currentSeat)
-    if (!hero || !Number.isFinite(hero.a) || !Number.isFinite(hero.b)) return null
-    return { a: hero.a, b: hero.b }
-  }
-
   function prime(g, currentSeat) {
     primed = true
     boundary = boundaryKey(g, currentSeat)
@@ -705,7 +716,7 @@ export function createSoundEffectTracker(options = {}) {
           gain: 1,
         })
       } else {
-        const listener = listenerFor(g, currentSeat)
+        const listener = listenerFor(g, currentSeat, options.view)
         if (listener) {
           const nearby = finished
             .map(item => ({ ...item, distance: Math.hypot(item.a - listener.a, item.b - listener.b) }))
@@ -717,7 +728,7 @@ export function createSoundEffectTracker(options = {}) {
               count: nearby.length,
               nearby: true,
               gain: clamp(0.8 / (1 + closest.distance * 0.16), 0.18, 0.7),
-              pan: clamp((closest.a - listener.a) / 12, -0.8, 0.8),
+              pan: panFor(listener, closest.a, closest.b),
             })
           }
         }
@@ -744,7 +755,11 @@ export function createSoundEffectTracker(options = {}) {
     }
 
     const hero = heroFor(g, currentSeat)
-    if (hero && Number.isFinite(hero.ammo) && Number.isFinite(hero.reload)) {
+    if (!hero || hero.respawn || hero.hp <= 0 || !Number.isFinite(hero.ammo) || !Number.isFinite(hero.reload)) {
+      reloadActive = false
+      previousAmmo = null
+      dryHeld = false
+    } else {
       const reloading = hero.reload > 0
       if (reloading && !reloadActive) {
         emit('reloadStart', { local: true, pan: 0 })
@@ -793,8 +808,8 @@ export function createSoundEffectTracker(options = {}) {
       relocate: 'sticks',
       rush: 'scuff',
       repair: 'scuff',
-      upgrade: 'peg',
-      sell: 'peg',
+      upgrade: 'upgrade',
+      sell: 'sale',
       pickup: 'lift',
       drop: 'lift',
       give: 'lift',
@@ -810,12 +825,13 @@ export function createSoundEffectTracker(options = {}) {
   }
 
   function actionRejected(kind, data = {}, error = '') {
+    if (['campInput', 'blueprintMove', 'suspend'].includes(kind)) return false
     emit('reject', { local: true, pan: 0, kind, error })
     return true
   }
 
   function handleActionResult(result) {
-    if (!result) return false
+    if (!result || !primed) return false
     if (result.ok) return actionAccepted(result.kind, result.i, result.data ?? {}, result.receipt ?? null)
     return actionRejected(result.kind, result.data ?? {}, result.error ?? '')
   }

@@ -439,7 +439,8 @@ test('reset boundaries prime silently and interrupted reloads cancel the ready t
 
 test('net reports discrete action success and rejection while preserving receipt return values', async t => {
   const responses = []
-  t.after(() => { delete globalThis.fetch })
+  const previousFetch = globalThis.fetch
+  t.after(() => { globalThis.fetch = previousFetch })
   globalThis.fetch = async (url, init) => {
     const body = JSON.parse(init.body)
     const response = responses.shift()
@@ -495,6 +496,13 @@ test('net reports discrete action success and rejection while preserving receipt
   assert.equal(actions.length, 3, 'transport failures stay silent to the sound layer')
   assert.equal(toasts.at(-1), 'Connection interrupted')
 
+  responses.push({ ok: true }, { ok: true })
+  await net.send('move', 8, { seq: 2 }, { continuous: true })
+  const late = net.send('build', 10)
+  created[0].listeners.session[0]({ data: 'token-2' })
+  await late
+  assert.equal(actions.length, 3, 'steering updates and stale replies are silent')
+
   app.online = false
   assert.equal(await net.send('build', 11, { queue: false }), undefined)
   assert.equal(actions.length, 3, 'offline gestures are silent')
@@ -539,4 +547,65 @@ test('client, bells, settings and mix implement the controllable desktop sound p
   assert.match(audio, /playClip\(/)
   assert.match(audio, /synthCue\(/)
   assert.match(audio, /lostHeart/)
+})
+
+test('repeated input leaves ambience running and story suppression survives a tab switch', () => {
+  const { engine, audio } = makeEngine()
+  engine.arm()
+  engine.setAmbience('wind')
+  engine.arm()
+  engine.arm()
+  const starts = () => audio.events.filter(([kind]) => kind === 'ambience').length
+  assert.equal(starts(), 1)
+  engine.yieldToStory(true)
+  engine.setHidden(true)
+  engine.setHidden(false)
+  engine.arm()
+  assert.equal(audio.isHidden(), true)
+  assert.equal(engine.play('peg'), false)
+  assert.equal(starts(), 1)
+  engine.yieldToStory(false)
+  assert.equal(audio.isHidden(), false)
+  assert.equal(starts(), 2)
+  assert.equal(engine.play('peg'), true)
+})
+
+test('defeat takes precedence when a leak and critical alert fill the warning slots', () => {
+  const { engine, audio } = makeEngine()
+  engine.arm()
+  assert.ok(engine.play('leak'))
+  assert.ok(engine.play('critical'))
+  assert.ok(engine.play('defeat'))
+  assert.ok(audio.events.some(([kind]) => kind === 'stopVoices'))
+  assert.equal(engine.debugStats().active, 1)
+})
+
+test('builder hears completion near the camera and panning follows camera rotation', () => {
+  const events = []
+  const view = { ground: () => [30, 12], dx: 1, dz: 1 }
+  const tracker = createSoundEffectTracker({ view, sink: { play: (cue, d) => events.push([cue, d.pan]) } })
+  const hero = { player: 1, type: -1, a: 2, b: 2 }
+  function frame(tick, building) {
+    const towers = [{ id: 8, i: 12 * 37 + 33, type: 0, owner: 2, building }]
+    tracker.update(battle({ tick, hero, party: [hero], towers }), { seat: 1 })
+  }
+  frame(1, 1)
+  frame(2, 0)
+  view.dx = view.dz = -1
+  frame(3, 1)
+  frame(4, 0)
+  assert.deepEqual(events.map(([cue]) => cue), ['allyFinish', 'allyFinish'])
+  assert.ok(events[0][1] > 0 && events[1][1] === -events[0][1])
+})
+
+test('death interrupts reload even when the respawn snapshot restores a full magazine', () => {
+  const frame = (tick, ammo, reload, respawn) => {
+    const hero = { player: 1, type: 'ranger', ammo, reload, respawn }
+    return battle({ tick, hero, party: [hero] })
+  }
+  const { tracker, events } = primedTracker(frame(1, 2, 0, 0))
+  tracker.update(frame(2, 2, 30, 0))
+  tracker.update(frame(3, 30, 0, 40))
+  tracker.update(frame(4, 30, 0, 0))
+  assert.deepEqual(events.map(([cue]) => cue), ['reloadStart'])
 })

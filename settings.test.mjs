@@ -37,7 +37,7 @@ test('settings dialog hosts slider-based camera and cursor preferences plus hero
   const client = readFileSync(join(root, 'public/client.js'), 'utf8')
   assert.match(client, /\$\('openSettings'\)\.onclick = openSettings/)
   assert.match(client, /function openSettings\(\)/)
-  assert.match(client, /\$\('openSettings'\)\.hidden = !overhead/)
+  assert.match(client, /\$\('openSettings'\)\.hidden = false/)
   assert.match(client, /bindSettingSlider\('cursorSensitivity'/)
   assert.match(client, /bindSettingSlider\('edgeSensitivity'/)
   assert.match(client, /cursor\?\.setSensitivity\(value\)/)

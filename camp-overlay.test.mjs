@@ -111,8 +111,8 @@ test('combat sound tracker plays every team shot, grenade throw and blast once',
   assert.match(audio, /return g\?\.camp \?\? g\?\.greatwood\?\.rifle \?\? g\?\.light \?\? null/)
   const client = readFileSync(root + 'public/client.js', 'utf8')
   assert.match(client, /combatSounds\.update\(g, app\.seat\)/)
-  assert.match(client, /window\.addEventListener\('pointerdown', \(\) => combatAudio\.arm\(\)/)
-  assert.match(client, /window\.addEventListener\('keydown', \(\) => combatAudio\.arm\(\)/)
+  assert.match(client, /window\.addEventListener\('pointerdown', \(\) => soundEffects\.arm\(\)/)
+  assert.match(client, /window\.addEventListener\('keydown', \(\) => soundEffects\.arm\(\)/)
 })
 
 test('tower defense tracker plays tower fire and creep hit sounds once', () => {

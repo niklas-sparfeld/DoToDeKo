@@ -1647,7 +1647,7 @@ export function createInput(app, api) {
     }
     steer.at = now
     markLocalOrder('move', [steer.a, steer.b])
-    sendOrder('move', steer.i, { a: steer.a, b: steer.b, nearest: true, queue: false })
+    send('move', steer.i, { a: steer.a, b: steer.b, nearest: true, queue: false, seq: ++orderSeq }, { continuous: true })
   }
   function sendFollow(target, queue = false) {
     if (!target) return

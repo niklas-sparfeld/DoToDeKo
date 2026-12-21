@@ -1,5 +1,6 @@
 // Synthesized battlefield audio shared by every browser. Keeps one lazily
 // created AudioContext and stays a safe no-op where Web Audio is unavailable.
+import { isBuilderType } from './builders.js'
 import { position } from './world.js'
 
 let ctx = null
@@ -213,13 +214,13 @@ function stopAmbience(immediate = false) {
     if (!node) continue
     try { node.stop?.(immediate ? 0 : now + 0.2) } catch {}
   }
-  try { source?.disconnect?.() } catch {}
+  if (immediate) { try { source?.disconnect?.() } catch {} }
 }
 
 function startAmbience(kind = 'wind') {
   const c = running()
   if (!c) return false
-  stopAmbience(true)
+  stopAmbience()
   try {
     const source = c.createBufferSource()
     source.buffer = noiseBuffer(c)
@@ -544,9 +545,14 @@ function burstKey(burst) {
     .map(value => typeof value === 'number' ? value.toFixed(3) : String(value ?? '')).join('|')
 }
 
-function listenerFor(g, seat) {
+export function listenerFor(g, seat, view) {
   const own = g?.hero ?? g?.party?.find?.(p => p.player === seat)
-  return own && Number.isFinite(own.a) && Number.isFinite(own.b) ? { a: own.a, b: own.b } : null
+  if (view && isBuilderType(own?.type)) {
+    const [a, b] = view.ground(view.a, view.b)
+    return { a, b, view }
+  }
+  if (!Number.isFinite(own?.a) || !Number.isFinite(own?.b)) return null
+  return { a: own.a, b: own.b, view: own.type === 'ranger' ? null : view }
 }
 
 function distanceGain(listener, a, b, own) {
@@ -556,14 +562,18 @@ function distanceGain(listener, a, b, own) {
   return Math.max(0.12, Math.min(0.85, 0.85 / (1 + distance * 0.16)))
 }
 
-function panFor(listener, a, b) {
+export function panFor(listener, a, b) {
   if (!listener || !Number.isFinite(a) || !Number.isFinite(b)) return 0
-  return Math.max(-0.8, Math.min(0.8, (a - listener.a) / 12))
+  const { view } = listener
+  const right = view
+    ? ((a - listener.a) * view.dz - (b - listener.b) * view.dx) / Math.SQRT2
+    : a - listener.a
+  return Math.max(-0.8, Math.min(0.8, right / 12))
 }
 
 // Watch serialized battle stores and play each new shot, grenade throw and
 // grenade explosion once, for every team and seat. Injectable for unit tests.
-export function createCombatSoundTracker(audio = combatAudio) {
+export function createCombatSoundTracker(audio = combatAudio, view) {
   const seenShots = new Set()
   const seenGrenades = new Set()
   const seenBursts = new Set()
@@ -731,7 +741,7 @@ export function createCombatSoundTracker(audio = combatAudio) {
   }
   function update(g, seat) {
     if (!g) return
-    const listener = listenerFor(g, seat)
+    const listener = listenerFor(g, seat, view)
     updateRanger(g, seat, listener)
     updateTowerDefense(g, listener)
   }

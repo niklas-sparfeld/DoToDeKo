@@ -103,13 +103,11 @@ function fit() {
   view.zoom(view.fitScale())
 }
 let cached, blueprintCache, relocateCache, lastFrame, campMinimapAt = 0
-const combatSounds = createCombatSoundTracker()
-const soundTracker = createSoundEffectTracker({ sink: soundEffects, clock: () => performance.now() / 1000 })
+const combatSounds = createCombatSoundTracker(combatAudio, view)
+const soundTracker = createSoundEffectTracker({ sink: soundEffects, view, clock: () => performance.now() / 1000 })
 function rejectAudio(message, detail = {}) {
   return soundTracker.actionRejected(detail?.kind ?? 'local', detail, message)
 }
-window.addEventListener('pointerdown', () => combatAudio.arm(), { capture: true, passive: true })
-window.addEventListener('keydown', () => combatAudio.arm(), { capture: true })
 window.addEventListener('pointerdown', () => soundEffects.arm(), { capture: true, passive: true })
 window.addEventListener('keydown', () => soundEffects.arm(), { capture: true })
 document.addEventListener('visibilitychange', () => {
@@ -343,7 +341,7 @@ function openMenu() {
   } catch {}
   const overhead = app.g.hero.type !== 'ranger'
   $('openKeybindings').hidden = !overhead
-  $('openSettings').hidden = !overhead
+  $('openSettings').hidden = false
   $('openProfile').hidden = false
   if (!$('menu').open) $('menu').showModal()
 }
@@ -368,10 +366,13 @@ function openKeybindings() {
   if (!dialog.open) dialog.showModal()
 }
 function openSettings() {
-  if (!app.g || app.g.hero.type === 'ranger' || !cursor) return
+  if (!app.g || !cursor) return
   app.keys.clear()
   $('menu').close()
-  $('gameplaySettings').hidden = !app.hero
+  const ranger = app.g.hero.type === 'ranger'
+  $('pointerSettings').hidden = ranger
+  $('castSettings').hidden = ranger
+  $('gameplaySettings').hidden = !app.hero || ranger
   refreshSettings()
   renderCastModes()
   const dialog = $('settings')
@@ -964,7 +965,14 @@ const net = createNet(app, {
   toast,
 }, assets, () => profile.nickname(), () => profile.skin())
 difficultyChooser = createDifficulty(app, { send: net.send })
-const intro = createIntro({ version: assets })
+const intro = createIntro({
+  version: assets,
+  masterMuted: soundEffects.isMuted,
+  unmuteMaster() {
+    soundEffects.setMuted(false)
+    syncSoundMute()
+  },
+})
 if (typeof MutationObserver === 'function' && $('storyIntro')) {
   const storyDialog = $('storyIntro')
   const syncStoryAudio = () => soundEffects.yieldToStory(storyDialog.open)

@@ -193,7 +193,7 @@ const reducedMotion = () => {
   try { return matchMedia('(prefers-reduced-motion: reduce)').matches } catch { return false }
 }
 
-export function createIntro({ version = '' } = {}) {
+export function createIntro({ version = '', masterMuted = () => false, unmuteMaster = () => {} } = {}) {
   const dialog = $('storyIntro')
   if (!dialog) return { open() {}, seen: () => true, isOpen: () => false }
   const plates = $('introPlates')
@@ -271,6 +271,13 @@ export function createIntro({ version = '' } = {}) {
 
   function setSoundUi() {
     const runningAudio = !!ctx && ctx.state === 'running'
+    if (masterMuted()) {
+      soundButton.textContent = 'Unmute all'
+      soundButton.setAttribute('aria-pressed', 'false')
+      soundButton.dataset.hint = 'false'
+      soundButton.title = 'Turn on game and story sound'
+      return
+    }
     soundButton.textContent = mute ? 'Sound off' : runningAudio || !ctx ? 'Sound on' : 'Tap for sound'
     soundButton.setAttribute('aria-pressed', String(!mute))
     soundButton.dataset.hint = String(!mute && !!ctx && ctx.state !== 'running')
@@ -281,7 +288,7 @@ export function createIntro({ version = '' } = {}) {
     if (master && ctx) {
       const now = ctx.currentTime
       master.gain.cancelScheduledValues(now)
-      master.gain.setTargetAtTime(mute ? 0 : 1, now, 0.04)
+      master.gain.setTargetAtTime(mute || masterMuted() || document.hidden ? 0 : 1, now, 0.04)
     }
     setSoundUi()
   }
@@ -382,7 +389,7 @@ export function createIntro({ version = '' } = {}) {
     if (!window.AudioContext && !window.webkitAudioContext) return null
     ctx = new (window.AudioContext || window.webkitAudioContext)()
     master = ctx.createGain()
-    master.gain.value = mute ? 0 : 1
+    master.gain.value = mute || masterMuted() || document.hidden ? 0 : 1
     master.connect(ctx.destination)
     decoded = new Map()
     const loading = ctx
@@ -632,7 +639,14 @@ export function createIntro({ version = '' } = {}) {
   skipButton.onclick = () => finish()
   beginButton.onclick = () => finish()
   replayButton.onclick = () => replay()
+  document.addEventListener('visibilitychange', () => {
+    if (active && !ended) applyMute()
+  })
   soundButton.onclick = () => {
+    if (masterMuted()) {
+      unmuteMaster()
+      mute = true
+    }
     // If sound is on but the browser blocked audio until a gesture, the first
     // click unlocks it instead of muting.
     if (!mute && ctx && ctx.state !== 'running') {
