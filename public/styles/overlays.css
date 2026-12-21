@@ -597,6 +597,19 @@
   outline: 2px solid #ffe699;
   outline-offset: 2px;
 }
+.setting-toggle .setting-label {
+  align-items: center;
+}
+.setting-toggle input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #ffda83;
+  cursor: pointer;
+}
+#soundMute[aria-pressed='true'] {
+  color: #ffbf9c;
+}
 .setting-button {
   display: block;
   width: 100%;

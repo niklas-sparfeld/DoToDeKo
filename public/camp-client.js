@@ -18,7 +18,7 @@ const lockedKeys = [
   'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
 ]
 
-export function createCamp(app, send, { toast = () => {} } = {}) {
+export function createCamp(app, send, { toast = () => {}, reject = () => {} } = {}) {
   const panel = $('camp'), canvas = $('woods'), keys = new Set()
   const minimap = $('mini'), hitmark = $('hitmark')
   const fullButton = $('fullscreen'), pingButton = $('ping'), reticle = $('reticle')
@@ -81,8 +81,8 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
   }
   function castSkill(slot) {
     if (!playing() || app.g.phase !== 'play' || !me) return
-    if (slot === 0 && !((me.mineCharges ?? 0) > 0)) return
-    if (slot === 1 && (me.grenadeCool ?? 0) > 0) return
+    if (slot === 0 && !((me.mineCharges ?? 0) > 0)) return reject('No mine charges')
+    if (slot === 1 && (me.grenadeCool ?? 0) > 0) return reject('Grenade on cooldown')
     send('rangerSkill', null, { slot, yaw, pitch })
   }
   function unlockKeyboard() {

@@ -36,7 +36,11 @@ const modalOpen = () => !!document.querySelector('dialog[open]')
 export const actionKeys = 'qwer'
 
 // Builds and updates all in-game HUD controls from the latest snapshot.
-export function createHud(app, { send, toast, help, draft, drafting, openDraft, togglePing, itemDrag, rangerSkill }) {
+export function createHud(app, { send, toast, help, draft, drafting, openDraft, togglePing, itemDrag, rangerSkill, reject }) {
+  function refused(message, detail) {
+    toast(message)
+    reject?.(message, detail)
+  }
   const ended = () => app.g.phase === 'lost'
   const objectiveHud = createObjectiveHud(app)
   let rookPhaseSeen = null
@@ -169,12 +173,12 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
             const unlock = base.unlockLevel ?? 1
             const rank = skillRank(h, slot)
             const cool = h.cool?.[slot] ?? 0
-            if (cool > 0) toast('Skill on cooldown')
-            else if ((h.level ?? 1) < unlock) toast(base.name + ' unlocks at level ' + unlock)
-            else if (rank < 1) toast('Learn ' + base.name + ' first')
-            else if (h.respawn) toast('Respawning')
-            else if (app.g?.phase !== 'play') toast('Wait for the wave to start')
-            else toast('Skill unavailable')
+            if (cool > 0) refused('Skill on cooldown', { kind: 'cast' })
+            else if ((h.level ?? 1) < unlock) refused(base.name + ' unlocks at level ' + unlock, { kind: 'cast' })
+            else if (rank < 1) refused('Learn ' + base.name + ' first', { kind: 'cast' })
+            else if (h.respawn) refused('Respawning', { kind: 'cast' })
+            else if (app.g?.phase !== 'play') refused('Wait for the wave to start', { kind: 'cast' })
+            else refused('Skill unavailable', { kind: 'cast' })
           }
           e.preventDefault()
           return
@@ -418,8 +422,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const entry = itemAt(h, slot)
     if (!entry) return
     const kind = itemKind(entry)
-    if (kind === 'passive') return toast('This item is passive')
-    if (kind === 'active' && (h.itemCool?.[slot] ?? 0) > 0) return toast('Item on cooldown')
+    if (kind === 'passive') return refused('This item is passive', { kind: 'use' })
+    if (kind === 'active' && (h.itemCool?.[slot] ?? 0) > 0) return refused('Item on cooldown', { kind: 'use' })
     const now = performance.now()
     const key = String(h.player ?? 0) + ':' + slot + ':' + h.inventory?.[slot]
     if (lastUse.key === key && now - lastUse.at < 300) return

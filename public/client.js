@@ -12,6 +12,7 @@ import { preview, planPreview, relocatePreview } from './actions.js'
 import { draw, render as renderWorld } from './art.js'
 import { drawPlayerBars } from './player-bars.js'
 import { combatAudio, createCombatSoundTracker, isRoundStart } from './combat-audio.js'
+import { soundEffects, createSoundEffectTracker } from './sound-effects.js'
 import { minimap } from './minimap.js'
 import { camera, minimapFocus, resetMinimapView, worldRegion } from './camera.js'
 import { areas, createDraft, modeNames } from './draft.js'
@@ -103,8 +104,19 @@ function fit() {
 }
 let cached, blueprintCache, relocateCache, lastFrame, campMinimapAt = 0
 const combatSounds = createCombatSoundTracker()
+const soundTracker = createSoundEffectTracker({ sink: soundEffects, clock: () => performance.now() / 1000 })
+function rejectAudio(message, detail = {}) {
+  return soundTracker.actionRejected(detail?.kind ?? 'local', detail, message)
+}
 window.addEventListener('pointerdown', () => combatAudio.arm(), { capture: true, passive: true })
 window.addEventListener('keydown', () => combatAudio.arm(), { capture: true })
+window.addEventListener('pointerdown', () => soundEffects.arm(), { capture: true, passive: true })
+window.addEventListener('keydown', () => soundEffects.arm(), { capture: true })
+document.addEventListener('visibilitychange', () => {
+  soundEffects.setHidden(document.hidden)
+  combatSounds.reset()
+  soundTracker.reset()
+})
 function resetView() {
   view.cancelGuide()
   app.keys.clear()
@@ -190,6 +202,11 @@ function clearRunState() {
   $('actions').hidden = true
   $('selection').hidden = true
   $('journalButton').hidden = true
+  $('soundMute').hidden = true
+  combatSounds.reset()
+  soundTracker.reset()
+  soundEffects.resetPlayback()
+  soundEffects.setAmbience(null)
   intro?.close()
   coach?.reset()
   for (const id of ['deploy', 'journal', 'keybindings', 'menu', 'roads', 'settings']) {
@@ -289,6 +306,18 @@ app.onBindingsChanged = () => {
   if ($('settings').open) renderCastModes()
   if ($('keybindings').open) renderBindings()
 }
+function syncSoundMute() {
+  const button = $('soundMute')
+  if (!button) return
+  const muted = soundEffects.isMuted()
+  if (button.dataset.muted === String(muted)) return
+  button.dataset.muted = String(muted)
+  button.setAttribute('aria-pressed', String(muted))
+  button.setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound')
+  button.title = muted ? 'Unmute sound' : 'Mute sound'
+  const label = button.querySelector('.btn-label')
+  if (label) label.textContent = muted ? 'Sound off' : 'Sound on'
+}
 function refreshSettings() {
   if (!cursor) return
   $('cursorSensitivity').value = String(cursor.sensitivity())
@@ -298,6 +327,13 @@ function refreshSettings() {
   $('releaseKeyLabel').textContent = 'Cursor release key · ' + cursor.releaseKeyLabel()
   $('cursorPriorityLabel').textContent = 'Attack-move priority · ' +
     (cursor.attackMovePriority() ? 'Cursor nearby' : 'Nearest to hero')
+  const audio = soundEffects.settings()
+  $('soundMuted').checked = audio.muted
+  $('effectsVolume').value = String(audio.effects)
+  $('effectsVolumeValue').textContent = Math.round(audio.effects * 100) + '%'
+  $('ambienceVolume').value = String(audio.ambience)
+  $('ambienceVolumeValue').textContent = Math.round(audio.ambience * 100) + '%'
+  syncSoundMute()
 }
 function openMenu() {
   if (!app.g) return
@@ -365,6 +401,21 @@ bindSettingSlider('cursorSensitivity', 'cursorSensitivityValue',
 bindSettingSlider('edgeSensitivity', 'edgeSensitivityValue',
   value => cursor?.setEdgeSensitivity(value),
   () => cursor?.edgeSensitivityLabel() ?? '')
+bindSettingSlider('effectsVolume', 'effectsVolumeValue',
+  value => soundEffects.setEffectsLevel(Number(value)),
+  () => Math.round(soundEffects.settings().effects * 100) + '%')
+bindSettingSlider('ambienceVolume', 'ambienceVolumeValue',
+  value => soundEffects.setAmbienceLevel(Number(value)),
+  () => Math.round(soundEffects.settings().ambience * 100) + '%')
+$('soundMuted').onchange = (event) => {
+  soundEffects.setMuted(event.target.checked)
+  syncSoundMute()
+}
+$('soundMute').onclick = () => {
+  soundEffects.arm()
+  soundEffects.setMuted(!soundEffects.isMuted())
+  refreshSettings()
+}
 $('releaseKeyButton').onclick = () => {
   $('settings').close()
   $('menu').close()
@@ -692,6 +743,9 @@ function handleCatalog(data) {
 function handleSession() {
   resetView()
   cursor?.clearTransient('session')
+  combatSounds.reset()
+  soundTracker.reset()
+  soundEffects.resetPlayback()
   app.hero = centerOnJoin = false
   app.tool = null
   app.selection = noneSelection()
@@ -716,10 +770,24 @@ function handleSnapshot(snapshot) {
   $('replayEnding').hidden = !snapshot.gates || isGreatwood(snapshot)
   view.setFrontier(snapshot.width / W, fieldMargin(snapshot), boardHeight(snapshot))
   const mine = snapshot.party.find(p => p.player === app.seat)
-  if (mine?.skipped && mine.skipped !== app.g?.hero.skipped) toast('Order skipped · ' + mine.reason)
+  if (mine?.skipped && mine.skipped !== app.g?.hero.skipped) {
+    toast('Order skipped · ' + mine.reason)
+    soundTracker.actionRejected('order', {}, mine.reason)
+  }
   snapshot.hero = mine ?? { active: false, respawn: 0, type: 0 }
+  soundTracker.update(snapshot, { seat: app.seat })
+  $('soundMute').hidden = false
+  syncSoundMute()
   const previous = app.g
   if (isRoundStart(previous, snapshot)) combatAudio.roundStart()
+  if (!previous || previous.hero.type !== snapshot.hero.type || previous.area !== snapshot.area) {
+    soundEffects.loadForRole(snapshot.hero.type === 'ranger' ? 'ranger'
+      : isBuilderType(snapshot.hero.type) ? 'builder' : 'hero')
+    soundEffects.loadForArea(snapshot.area)
+  }
+  const ambience = snapshot.phase === 'play' ? null
+    : (snapshot.area === 'camp' || snapshot.camp || snapshot.mode === 'camp') ? 'camp' : 'wind'
+  soundEffects.setAmbience(ambience)
   if (snapshot.camp || previous?.camp || mine?.type === 'ranger' || previous?.hero.type === 'ranger') {
     if (!!previous?.camp !== !!snapshot.camp) resetView()
     app.g = snapshot
@@ -888,10 +956,17 @@ const net = createNet(app, {
   onDeleted: handleDeleted,
   onReplaced: () => leaveToLobby('This seat is now active in another tab.'),
   onError: handleError,
+  onAction: result => soundTracker.handleActionResult(result),
   toast,
 }, assets, () => profile.nickname(), () => profile.skin())
 difficultyChooser = createDifficulty(app, { send: net.send })
 const intro = createIntro({ version: assets })
+if (typeof MutationObserver === 'function' && $('storyIntro')) {
+  const storyDialog = $('storyIntro')
+  const syncStoryAudio = () => soundEffects.yieldToStory(storyDialog.open)
+  new MutationObserver(syncStoryAudio).observe(storyDialog, { attributes: true, attributeFilter: ['open'] })
+  syncStoryAudio()
+}
 function playJourneyIntro(mode, onClose = null) {
   if (mode !== 'journey' || intro.isOpen() || intro.seen()) return false
   app.keys.clear()
@@ -910,13 +985,13 @@ room = createRoom(app, {
 })
 const journal = createJournal(app, view, net.send, toast)
 coach = createCoach(app, { toast })
-const camp = createCamp(app, net.send, { toast })
+const camp = createCamp(app, net.send, { toast, reject: rejectAudio })
 const { draft, drafting, openDraft } = createDraft(app, {
   send: net.send,
   onDeploy: type => { if (type === 'ranger') camp.requestCapture() },
 })
 const itemDrag = createItemDrag({ app, view, send: net.send, toast })
-const hud = createHud(app, { send: net.send, toast, help, draft, drafting, openDraft, togglePing, itemDrag, rangerSkill: slot => camp.castSkill(slot) })
+const hud = createHud(app, { send: net.send, toast, help, draft, drafting, openDraft, togglePing, itemDrag, rangerSkill: slot => camp.castSkill(slot), reject: rejectAudio })
 defeat = createDefeat(app, { send: net.send, openMenu })
 cursor = createInput(app, {
   view,
@@ -928,6 +1003,7 @@ cursor = createInput(app, {
   selectItem: hud.selectItem,
   useItem: hud.useItem,
   toast,
+  reject: rejectAudio,
   focus,
   fit,
   togglePing,

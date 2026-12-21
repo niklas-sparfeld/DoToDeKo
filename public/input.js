@@ -39,7 +39,11 @@ import { quoteSale } from './planners.js'
 // Keyboard, pointer and minimap controls. Every action goes through the same
 // server-validated `send` path as the HUD buttons.
 export function createInput(app, api) {
-  const { view, send, update, deselect, selectItem, useItem, toast, focus, fit, togglePing, openMenu } = api
+  const { view, send, update, deselect, selectItem, useItem, toast, focus, fit, togglePing, openMenu, reject } = api
+  function refused(message, detail) {
+    toast(message)
+    reject?.(message, detail)
+  }
   app.blueprint = app.blueprint ?? createBlueprintLocalState()
   app.rushArmed = app.rushArmed ?? false
   app.relocateTowerId = app.relocateTowerId ?? null
@@ -824,11 +828,11 @@ export function createInput(app, api) {
     }
     const result = evaluateBlueprint(g, g.hero, cells)
     if (result.error) {
-      toast(result.error)
+      refused(result.error, { kind: 'blueprint' })
       return null
     }
     if (!result.newCells.length) {
-      toast('Nothing new to build')
+      refused('Nothing new to build', { kind: 'blueprint' })
       return null
     }
     const state = app.blueprint
@@ -993,7 +997,7 @@ export function createInput(app, api) {
     if (drag.kind === 'blueprint-copy') return copyBlueprintBox(g, drag.startI, tile)
     extendStroke(drag, tile, g.width, boardHeight(g))
     const result = blueprintCellsFor(g, { hand: state.hand, drag }, tile)
-    if (result?.error) return toast(result.error)
+    if (result?.error) return refused(result.error, { kind: 'blueprint' })
     if (result) commitBlueprintCells(result.cells)
   }
 
@@ -1087,17 +1091,17 @@ export function createInput(app, api) {
     const g = app.g
     if (!g || !app.hero || ended() || !app.online) return
     const error = heroCastError(slot)
-    if (error) return toast(error)
+    if (error) return refused(error, { kind: 'cast' })
     const spell = skill(g.hero, slot)
     if (spell.shape === 'self') {
       const point = heroPoint()
       if (point.i != null) commitCast(point.i, { a: point.a, b: point.b, slot })
       return
     }
-    if (!app.pointer || !overWorld()) return toast('Point at the map to cast')
+    if (!app.pointer || !overWorld()) return refused('Point at the map to cast', { kind: 'cast' })
     const point = view.surfacePoint(...view.world(app.pointer.clientX, app.pointer.clientY), g)
     const i = worldCell(g, ...point)
-    if (i == null) return toast('Point at the map to cast')
+    if (i == null) return refused('Point at the map to cast', { kind: 'cast' })
     const far = spell.shape !== 'line' &&
       Math.hypot(point[0] - g.hero.a, point[1] - g.hero.b) > spell.range
     commitCast(i, { a: point[0], b: point[1], slot, queue: false, approach: far })
@@ -1128,7 +1132,7 @@ export function createInput(app, api) {
     if (action === 'self') return selfCast(slot)
     if (action === 'quick') return smartCast(slot)
     const error = heroCastError(slot)
-    if (error) return toast(error)
+    if (error) return refused(error, { kind: 'cast' })
     castHold = action === 'hold' ? { slot, code: bcode } : null
     app.tool = slot
     app.menu = null
@@ -1139,7 +1143,7 @@ export function createInput(app, api) {
     const g = app.g
     if (!g || !app.hero || ended() || !app.online) return
     const error = heroCastError(slot)
-    if (error) return toast(error)
+    if (error) return refused(error, { kind: 'cast' })
     const point = heroPoint()
     if (point.i == null) return
     commitCast(point.i, { a: point.a, b: point.b, slot, self: true })
@@ -1724,7 +1728,7 @@ export function createInput(app, api) {
     const armed = !!app.rushArmed
     const next = queue ? planPreview(g, i, app.type, g.hero) : preview(g, i, app.type, g.hero)
     if (typeof next === 'string') {
-      toast(next)
+      refused(next, { kind: 'build', queue })
       return false
     }
     send('build', i, { type: app.type, queue, ...(armed ? { rush: true } : {}) })
@@ -1745,8 +1749,8 @@ export function createInput(app, api) {
   }
   function executeRepair(g, i) {
     const ally = g.allies.find(u => u.structure && u.i === i)
-    if (!ally || !ally.structure) return toast('Choose a damaged allied structure')
-    if (ally.hp >= ally.max) return toast('That structure is not damaged')
+    if (!ally || !ally.structure) return refused('Choose a damaged allied structure', { kind: 'repair' })
+    if (ally.hp >= ally.max) return refused('That structure is not damaged', { kind: 'repair' })
     sendOrder('repair', null, { id: ally.id })
     app.tool = null
     app.menu = null
@@ -1758,7 +1762,7 @@ export function createInput(app, api) {
     const tower = g.towers?.find(t => t.i === i)
     if (!tower || !(tower.building > 0) || tower.fixed ||
         (isAct1(g) && !act1TowerActive(g, tower))) {
-      toast('Choose an unfinished tower')
+      refused('Choose an unfinished tower', { kind: 'rush' })
       return false
     }
     send('rush', null, { id: tower.id, queue: queueOrder(e) })

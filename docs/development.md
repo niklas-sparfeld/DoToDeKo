@@ -13,6 +13,7 @@ See [AGENTS.md](../AGENTS.md) for workflow and publishing.
 | Terrain and exploration | world, explore | land, terrain | worldgen, explore |
 | Journey and discoveries | state, expedition | journal, objectives | journey, expedition, objectives |
 | Opening story and Act I epilogue | intro, [lore](lore.md#opening-story) | index.html, client, lobby | intro, server |
+| Gameplay sound effects | sound-effects, combat-audio | [sound plan](design/sound-effects.md), [sources](audio-sources.md), net, client | sound-effects, camp-overlay, intro, last-light, server |
 | Saves and retries | state, `server.mjs` | defeat | journey-checkpoints, journey, server |
 | Last Light | light, light-ui | light-models | last-light, objectives |
 | Sunken Road, Rook arena | lane, ai, rook, rook-map, rook-ui | config, pathing | lane, ai, rook, journey |

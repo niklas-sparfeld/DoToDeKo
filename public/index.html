@@ -56,7 +56,7 @@
     </div>
     <div class="panel stats">
       <span title="Keep health"><b>♥</b> <em id="hp">5</em><i id="hearts">/5</i></span
-      ><button id="role" disabled title="Open deployment"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4" fill="currentColor"/><path d="M4 21c.4-5 3.6-8 8-8s7.6 3 8 8z" fill="currentColor"/></svg><span id="roleLabel">Play Rowan</span></button><button id="journalButton" hidden aria-label="Expedition journal" title="Expedition journal"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v16H4zM13 4h7v16h-7z" fill="none" stroke="currentColor" stroke-width="2"/></svg></button><button id="fullscreen" hidden title="Toggle optional fullscreen">Fullscreen</button><button id="menuButton" disabled aria-label="Menu"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span class="btn-label">Menu</span></button><button id="help" aria-label="How to play">?</button>
+      ><button id="role" disabled title="Open deployment"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4" fill="currentColor"/><path d="M4 21c.4-5 3.6-8 8-8s7.6 3 8 8z" fill="currentColor"/></svg><span id="roleLabel">Play Rowan</span></button><button id="journalButton" hidden aria-label="Expedition journal" title="Expedition journal"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v16H4zM13 4h7v16h-7z" fill="none" stroke="currentColor" stroke-width="2"/></svg></button><button id="fullscreen" hidden title="Toggle optional fullscreen">Fullscreen</button><button id="soundMute" type="button" hidden aria-label="Mute sound" aria-pressed="false" title="Mute sound"><span class="btn-label">Sound</span></button><button id="menuButton" disabled aria-label="Menu"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span class="btn-label">Menu</span></button><button id="help" aria-label="How to play">?</button>
     </div>
     <div class="top-right">
       <div id="notices" class="notices" role="log" aria-live="polite" aria-label="Game messages"></div>
@@ -476,6 +476,23 @@
           <span id="releaseKeyLabel">Cursor release key</span>
           <small>Choose the key that releases a confined cursor.</small>
         </button>
+      </section>
+      <section id="soundSettings" class="settings-group" aria-label="Sound">
+        <strong class="binding-title">Sound</strong>
+        <label class="setting-row setting-toggle" for="soundMuted">
+          <span class="setting-label">Mute gameplay sound <input id="soundMuted" type="checkbox"></span>
+          <small>Silences gameplay effects and ambience in this browser. Story playback keeps its own sound toggle.</small>
+        </label>
+        <label class="setting-row" for="effectsVolume">
+          <span class="setting-label">Effects volume <output id="effectsVolumeValue" for="effectsVolume">100%</output></span>
+          <input id="effectsVolume" type="range" min="0" max="1" step="0.05" value="1">
+          <small>Orders, construction, combat, warnings and puzzle bells.</small>
+        </label>
+        <label class="setting-row" for="ambienceVolume">
+          <span class="setting-label">Ambience volume <output id="ambienceVolumeValue" for="ambienceVolume">100%</output></span>
+          <input id="ambienceVolume" type="range" min="0" max="1" step="0.05" value="1">
+          <small>Low outdoor beds, kept separate from story sound.</small>
+        </label>
       </section>
       <section id="gameplaySettings" class="settings-group" aria-label="Hero controls" hidden>
         <strong class="binding-title">Hero controls</strong>

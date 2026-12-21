@@ -12,6 +12,7 @@ import { isGreatwood, greatwoodWaves } from './greatwood.js'
 import { isHidden, isVisible } from './explore.js'
 import { isRookArena, rookBriefing, ROOK_BRIEFING } from './rook.js'
 import { rookHudState, drawRookFloor } from './rook-ui.js'
+import { combatAudio } from './combat-audio.js'
 
 const seconds = ticks => Math.max(0, Math.ceil(ticks / 20)) + 's'
 const roads = {
@@ -310,30 +311,15 @@ export function drawLight(c, g, view, ring, z) {
   c.restore()
 }
 
-let audio
 export const bells = {
   arm() {
-    if (!window.AudioContext) return
-    audio ??= new AudioContext()
-    audio.resume()
+    combatAudio.arm()
   },
   stroke(delay = 0, pan = 0, pitch = 523) {
-    if (!audio || audio.state !== 'running') return
-    const at = audio.currentTime + delay
-    const channel = audio.createStereoPanner()
-    channel.pan.value = pan
-    channel.connect(audio.destination)
-    for (const ratio of [1, 2.01, 2.98]) {
-      const tone = audio.createOscillator(), gain = audio.createGain()
-      tone.frequency.value = pitch * ratio
-      gain.gain.setValueAtTime(0.055 / ratio, at)
-      gain.gain.exponentialRampToValueAtTime(0.0001, at + 1.6)
-      tone.connect(gain).connect(channel)
-      tone.start(at)
-      tone.stop(at + 1.65)
-    }
+    return combatAudio.bell({ delay, pan, pitch })
   },
   answer() {
+    combatAudio.duckEffects(2.1, 0.5)
     for (const delay of [0, 0.22, 0.44]) this.stroke(delay)
     this.stroke(1.3, -0.85, 392)
     this.stroke(1.65, 0.85, 659)

@@ -141,8 +141,18 @@ export function createNet(app, handlers, version, nickname = () => '', skin = ()
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ kind, i, token, ...data }),
       })
-      if (!response.ok) handlers.toast(await response.text())
-      else if (data.receipt) return await response.json()
+      if (!response.ok) {
+        const error = await response.text()
+        handlers.toast(error)
+        handlers.onAction?.({ ok: false, kind, i, data, error })
+        return
+      }
+      if (data.receipt) {
+        const receipt = await response.json()
+        handlers.onAction?.({ ok: true, kind, i, data, receipt })
+        return receipt
+      }
+      handlers.onAction?.({ ok: true, kind, i, data })
     } catch {
       handlers.toast('Connection interrupted')
     }
