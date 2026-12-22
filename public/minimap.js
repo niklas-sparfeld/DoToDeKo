@@ -1,6 +1,7 @@
 import {
   H, W, x, y, cell, fieldCell, forestMargin, WOODS, position, treeAt, laneAt,
   pads, areaOf, areaAt, globalTile, sectorStart, sectorEnd, sectorMap, yardBarricades,
+  fieldTile, isContinuation,
 } from './world.js'
 import { t } from './i18n.js'
 import { rules, enemy, itemTint } from './config.js'
@@ -29,8 +30,9 @@ function box(c, a, b, w, h, color) {
 function terrainColor(g, i, boardMap = null) {
   if (boardMap ? boardMap.tree[i] : treeAt(g, i)) return wooded
   const area = areaOf(g, i)
+  const col = x(i, g.width)
+  const row = y(i, g.width) - (isContinuation(g) && col >= g.continuation.left ? g.continuation.yOffset : 0)
   if (area === 'ruins') {
-    const row = y(i, g.width)
     return row < 0 || row >= H ? meadow : ruinsEarth
   }
   if (area === 'ravine' && laneAt(g, i)) return ravineClay
@@ -330,7 +332,7 @@ export function minimap(canvas, g, focus = null, view = null) {
   const boardMap = forest ? mapAt(g, 0) : null
   for (let v = -extra; v < rows + extra; v++) for (let u = region.x; u < region.x + region.width; u++) {
     const i = fieldCell(u, v, g.width, rows)
-    if (i == null || isHidden(g, i)) continue
+    if (i == null || !fieldTile(g, i) || isHidden(g, i)) continue
     const [a, b] = t.point(u, v)
     c.beginPath()
     c.moveTo(a - hux - hvx, b - huy - hvy)

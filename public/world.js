@@ -6,11 +6,11 @@ import {
 } from './rook-map.js'
 import {
   GREATWOOD_WIDTH, GREATWOOD_HEIGHT, GREATWOOD_VERSION, GREATWOOD_ID,
-  GREATWOOD_KEEP, GREATWOOD_ENTRIES, GREATWOOD_RINGS,
+  GREATWOOD_KEEP, GREATWOOD_ENTRIES, GREATWOOD_RINGS, GREATWOOD_CONNECTIONS,
   isGreatwood, greatwoodMap as generateGreatwoodMap, validateGreatwoodMap,
 } from './greatwood-map.js'
 import {
-  THREE_WATCHES_ID, THREE_WATCHES_VERSION, THREE_WATCHES_ENTRIES,
+  THREE_WATCHES_ID, THREE_WATCHES_VERSION, THREE_WATCHES_ENTRIES, THREE_WATCHES_CONNECTIONS,
   isThreeWatches, THREE_WATCHES_KEEP, THREE_WATCHES_ROADS, THREE_WATCHES_WIDTH, THREE_WATCHES_HEIGHT,
   cachedThreeWatchesMap as generateThreeWatchesMap,
 } from './three-watches-map.js'
@@ -23,15 +23,206 @@ export const W = 31,
   END = START + W - 1
 export {
   GREATWOOD_WIDTH, GREATWOOD_HEIGHT, GREATWOOD_VERSION, GREATWOOD_ID,
-  GREATWOOD_KEEP, GREATWOOD_ENTRIES, GREATWOOD_RINGS, isGreatwood, validateGreatwoodMap,
+  GREATWOOD_KEEP, GREATWOOD_ENTRIES, GREATWOOD_RINGS, GREATWOOD_CONNECTIONS, isGreatwood, validateGreatwoodMap,
   THREE_WATCHES_ID, THREE_WATCHES_VERSION, THREE_WATCHES_ENTRIES, THREE_WATCHES_KEEP,
-  THREE_WATCHES_ROADS, isThreeWatches, THREE_WATCHES_WIDTH, THREE_WATCHES_HEIGHT,
+  THREE_WATCHES_ROADS, THREE_WATCHES_CONNECTIONS, isThreeWatches, THREE_WATCHES_WIDTH, THREE_WATCHES_HEIGHT,
 }
 export const isForestBoard = g => isGreatwood(g) || isThreeWatches(g)
 export const boardHeight = g => isForestBoard(g) ? GREATWOOD_HEIGHT : H
 export const boardTiles = g => (g?.width ?? W) * boardHeight(g)
 export const greatwoodMap = seed => generateGreatwoodMap(seed)
 export const threeWatchesMap = seed => generateThreeWatchesMap(seed)
+
+// Continuous Journey boards place the active forest at x = 0 and retain the
+// earlier Journey sectors to its right. Old-board widths are multiples of W,
+// which keeps the legacy row encoding distinct from forest board strides.
+export const isForestWidth = width =>
+  width === GREATWOOD_WIDTH || (Number.isInteger(width) && width > 0 && width % W !== 0)
+export const isContinuation = g => !!g?.continuation
+export const activeForestTile = (g, i) => {
+  if (!isForestBoard(g)) return false
+  if (!Number.isInteger(i) || i < 0 || i >= g.width * GREATWOOD_HEIGHT) return false
+  const continuation = g.continuation
+  if (!continuation) return true
+  return i % g.width < GREATWOOD_WIDTH
+}
+export const greatwoodLocal = (g, i) => {
+  if (!Number.isInteger(i) || i < 0 || i >= boardTiles(g)) return -1
+  if (!g?.continuation) return i
+  const col = i % g.width, row = Math.floor(i / g.width)
+  if (col >= GREATWOOD_WIDTH || row >= GREATWOOD_HEIGHT) return -1
+  return row * GREATWOOD_WIDTH + col
+}
+export const greatwoodGlobal = (g, local) => {
+  if (!Number.isInteger(local) || local < 0 || local >= GREATWOOD_WIDTH * GREATWOOD_HEIGHT) return -1
+  if (!g?.continuation) return local
+  const col = local % GREATWOOD_WIDTH, row = Math.floor(local / GREATWOOD_WIDTH)
+  return row * g.width + col
+}
+const continuationCache = new WeakMap()
+function copyForest(map, source, offset) {
+  const width = map.width
+  const total = width * GREATWOOD_HEIGHT
+  for (let b = 0; b < GREATWOOD_HEIGHT; b++) {
+    for (let a = 0; a < GREATWOOD_WIDTH; a++) {
+      const src = b * GREATWOOD_WIDTH + a
+      const dst = b * width + offset + a
+      if (dst < 0 || dst >= total) continue
+      map.tree[dst] = source.tree?.[src] ? 1 : 0
+      map.trail[dst] = source.trail?.[src] ? 1 : 0
+      map.trailMask[dst] = source.trailMask?.[src] ? 1 : 0
+      map.unbuildable[dst] = source.unbuildable?.[src] ? 1 : 0
+      map.pathMask[dst] = source.pathMask?.[src] ? 1 : 0
+      map.gladeMask[dst] = source.gladeMask?.[src] ? 1 : 0
+      map.terrain[dst] = source.terrain?.[src] ?? null
+      map.elevation[dst] = source.elevation?.[src] ?? 0
+      map.flora[dst] = source.flora?.[src] ?? null
+    }
+  }
+}
+const rotateGlobal = (g, tile) => {
+  const continuation = g.continuation
+  if (!continuation) return tile
+  const col = tile % GREATWOOD_WIDTH, row = Math.floor(tile / GREATWOOD_WIDTH)
+  return row * g.width + col
+}
+function buildContinuationMap(g) {
+  const continuation = g.continuation
+  const left = continuation.left
+  const totalWidth = left + continuation.old.width
+  const total = totalWidth * GREATWOOD_HEIGHT
+  const map = {
+    branch: g.branch,
+    version: g.branchVersion,
+    width: totalWidth,
+    height: GREATWOOD_HEIGHT,
+    area: 'forest',
+    depth: 1,
+    seed: g.seed,
+    tree: new Uint8Array(total).fill(1),
+    trail: new Uint8Array(total),
+    trailMask: new Uint8Array(total),
+    unbuildable: new Uint8Array(total).fill(1),
+    pathMask: new Uint8Array(total),
+    gladeMask: new Uint8Array(total),
+    terrain: new Array(total).fill(null),
+    elevation: new Uint8Array(total),
+    flora: new Array(total).fill(null),
+    lane: null,
+    lanePath: null,
+    cover: [],
+    glades: [],
+    rings: [],
+    ringList: {},
+    supplies: [],
+    siege: null,
+    signs: [],
+    paths: {},
+    pathTiles: {},
+    oldMask: new Uint8Array(total),
+  }
+  const active = isThreeWatches(g) ? generateThreeWatchesMap(g.seed ?? 0) : generateGreatwoodMap(g.seed ?? 0)
+  copyForest(map, active, 0)
+  Object.assign(map, {
+    branch: active.branch,
+    version: active.version,
+    seed: active.seed,
+    keep: active.keep ? { ...active.keep } : null,
+    entries: (active.entries ?? []).map(entry => ({ ...entry })),
+    rings: (active.rings ?? []).map(ring => ({ ...ring })),
+    ringList: Object.fromEntries((active.rings ?? []).map(ring => [ring.id, { ...ring }])),
+    midpoint: active.midpoint ? { ...active.midpoint } : null,
+    clearing: active.clearing ? { ...active.clearing } : null,
+    supplies: (active.supplies ?? []).map(site => ({ ...site })),
+    siege: active.siege ? {
+      nexus: { ...active.siege.nexus },
+      towers: active.siege.towers.map(site => ({ ...site })),
+    } : null,
+    signs: (active.signs ?? []).map(site => ({ ...site })),
+    cover: (active.cover ?? []).map(site => ({ ...site })),
+    glades: (active.glades ?? []).map(glade => ({ ...glade })),
+    connections: active.connections ? {
+      east: { ...active.connections.east }, west: { ...active.connections.west },
+    } : null,
+  })
+  const rotatePaths = source => Object.fromEntries(Object.entries(source ?? {}).map(([key, tiles]) =>
+    [key, (tiles ?? []).map(tile => rotateGlobal(g, tile))]))
+  map.paths = rotatePaths(active.paths)
+  map.pathTiles = rotatePaths(active.pathTiles)
+  // Completed earlier forests remain visible and walkable beside the active one.
+  for (const forest of continuation.forests ?? []) {
+    const offset = forest.left
+    if (!Number.isInteger(offset) || offset < 0) continue
+    const source = forest.branch === 'three-watches'
+      ? generateThreeWatchesMap(forest.seed)
+      : generateGreatwoodMap(forest.seed)
+    copyForest(map, source, offset)
+    for (let b = 0; b < GREATWOOD_HEIGHT; b++)
+      for (let a = 0; a < GREATWOOD_WIDTH; a++)
+        map.oldMask[b * totalWidth + offset + a] = 1
+  }
+  // Retain every earlier Journey sector on the right, vertically centred on
+  // row 77 so the Rook road meets the Greatwood clearing line.
+  const old = continuation.old
+  const yOffset = continuation.yOffset
+  const oldWidth = old.width
+  const blocks = Array.isArray(old.blocks) ? old.blocks : null
+  const oldView = { ...old, mode: 'journey', area: 'forest', width: oldWidth }
+  for (let colOld = 0; colOld < oldWidth; colOld++) {
+    const block = Math.floor(colOld / W)
+    const depth = blocks?.length ? blocks[block] ?? old.frontier - block : old.frontier - block
+    const area = areaAt(depth, oldView)
+    const sector = sectorMap(old.seed ?? 0, area, depth, old.savedLanes?.[depth], old.routeVersion)
+    const localCol = colOld % W
+    for (let b = -WOODS; b < H + WOODS; b++) {
+      const gy = b + yOffset
+      if (gy < 0 || gy >= GREATWOOD_HEIGHT) continue
+      const gx = left + colOld
+      if (gx < 0 || gx >= totalWidth) continue
+      const dst = gy * totalWidth + gx
+      let tree = 1, valid = false
+      if (b >= 0 && b < H) {
+        tree = sector.tree[b * W + localCol] ? 1 : 0
+        valid = true
+      } else if (sector.explore) {
+        const idx = (b < 0 ? b + H - 1 : b - H) * W + localCol
+        tree = sector.explore.tree[idx] ? 1 : 0
+        valid = true
+      }
+      map.tree[dst] = tree
+      map.oldMask[dst] = valid ? 1 : 0
+      map.unbuildable[dst] = 1
+    }
+  }
+  return map
+}
+function continuationLayout(g) {
+  if (!g?.continuation) return null
+  const continuation = g.continuation
+  const signature = [
+    worldGeneration, g.width, g.branch, g.branchVersion, g.seed, g.mode,
+    continuation.left, continuation.yOffset, continuation.old?.width,
+    continuation.old?.seed, continuation.old?.frontier, continuation.old?.depth,
+    continuation.old?.routeVersion, JSON.stringify(continuation.old?.blocks ?? null),
+    JSON.stringify(continuation.old?.savedLanes ?? null),
+    JSON.stringify((continuation.forests ?? []).map(forest => [forest.left, forest.branch, forest.seed])),
+  ].join('|')
+  let cache = continuationCache.get(g)
+  if (!cache || cache.signature !== signature) {
+    const map = buildContinuationMap(g)
+    if (isGreatwood(g)) prepareGreatwoodTerrain(map)
+    const mask = new Uint8Array(map.width * map.height)
+    for (let i = 0; i < mask.length; i++) {
+      const col = i % map.width, row = Math.floor(i / map.width)
+      if (row >= GREATWOOD_HEIGHT) continue
+      if (col < GREATWOOD_WIDTH || map.oldMask[i]) mask[i] = 1
+    }
+    cache = { signature, map, mask }
+    continuationCache.set(g, cache)
+  }
+  return cache
+}
+export const continuationFor = g => continuationLayout(g)
 
 // Special tile definitions are registered from the catalog before any map is queried.
 let terrainDefs = []
@@ -674,17 +865,17 @@ export const rocks = (() => {
 export const x = (i, width = W) => i % width,
   y = (i, width = W, height) => {
     const row = Math.floor(i / width)
-    if (height === GREATWOOD_HEIGHT || (height == null && width === GREATWOOD_WIDTH)) return row
+    if (height === GREATWOOD_HEIGHT || (height == null && isForestWidth(width))) return row
     if (height != null && height !== H) return row
     return row >= H + WOODS ? row - FIELD_H : row
   }
 
-// Greatwood is one 155 x 63 board with plain row-major IDs. Every older board
-// keeps rows 21..30 south and rows 31..40 for north (-10..-1).
+// Forest boards use plain row-major IDs on a tall 63 x 155 grid. Every older
+// board keeps rows 21..30 south and rows 31..40 for north (-10..-1).
 export function fieldCell(a, b, width = W, height) {
   const col = Math.floor(a + 0.5), row = Math.floor(b + 0.5)
-  const greatwood = height === GREATWOOD_HEIGHT || (height == null && width === GREATWOOD_WIDTH)
-  if (greatwood) {
+  const forest = height === GREATWOOD_HEIGHT || (height == null && isForestWidth(width))
+  if (forest) {
     if (col < 0 || col >= width || row < 0 || row >= GREATWOOD_HEIGHT) return null
     return row * width + col
   }
@@ -713,7 +904,11 @@ export function fieldMargin(g) {
 }
 
 export function fieldTile(g, i) {
-  if (isForestBoard(g)) return Number.isInteger(i) && i >= 0 && i < g.width * GREATWOOD_HEIGHT
+  if (isForestBoard(g)) {
+    if (!Number.isInteger(i) || i < 0 || i >= g.width * GREATWOOD_HEIGHT) return false
+    if (!g.continuation) return true
+    return !!continuationLayout(g)?.mask[i]
+  }
   return Number.isInteger(i) && i >= 0 && i < g.width * FIELD_H &&
     (i < g.width * H || forestMargin(g, depthAt(g, i)) > 0)
 }
@@ -725,7 +920,7 @@ export function worldCell(g, a, b) {
 
 export function cell(a, b, width = W, height) {
   const col = Math.floor(a + 0.5), row = Math.floor(b + 0.5)
-  const h = height ?? (width === GREATWOOD_WIDTH ? GREATWOOD_HEIGHT : H)
+  const h = height ?? (isForestWidth(width) ? GREATWOOD_HEIGHT : H)
   return col < 0 || col >= width || row < 0 || row >= h ? null : row * width + col
 }
 export function position(u, width = W) {
@@ -755,6 +950,16 @@ export function areaAt(depth, g) {
   return depth < first ? areas[((depth - first) % 3 + 3) % 3] : areas[(depth - first + 3) % 4]
 }
 export function sectorOf(g, i) {
+  if (isContinuation(g)) {
+    const col = i % g.width
+    if (col < GREATWOOD_WIDTH) return 1
+    if (col < g.continuation.left) return 1
+    const oldCol = col - g.continuation.left
+    const block = Math.floor(oldCol / W)
+    const blocks = g.continuation.old.blocks
+    const frontier = g.continuation.old.frontier ?? 1
+    return blocks?.length ? (blocks[block] ?? frontier - block) : frontier - block
+  }
   if (isForestBoard(g)) return 1
   const width = g.width ?? W
   const block = Math.floor((i % width) / W)
@@ -768,10 +973,20 @@ export function localTile(g, i) {
   return Math.floor(i / width) * W + (i % width) % W
 }
 export function areaOf(g, i) {
+  if (isContinuation(g)) {
+    const col = i % g.width
+    if (col < g.continuation.left) return 'forest'
+    return areaAt(sectorOf(g, i), g.continuation.old)
+  }
   if (isForestBoard(g)) return 'forest'
   return g.mode === 'journey' ? areaAt(sectorOf(g, i), g) : g.area
 }
 export function depthAt(g, i) {
+  if (isContinuation(g)) {
+    const col = i % g.width
+    if (col < g.continuation.left) return 1
+    return sectorOf(g, i)
+  }
   if (isForestBoard(g)) return 1
   return g.mode === 'journey' ? sectorOf(g, i) : g.depth ?? 1
 }
@@ -838,6 +1053,7 @@ function prepareGreatwoodTerrain(map) {
 let lastMapGame = null, lastMapCache = null
 export function mapAt(g, i) {
   if (isForestBoard(g)) {
+    if (g.continuation) return continuationLayout(g).map
     if (isThreeWatches(g)) return generateThreeWatchesMap(g.seed ?? 0)
     const map = generateGreatwoodMap(g.seed ?? 0)
     prepareGreatwoodTerrain(map)
@@ -972,6 +1188,7 @@ export function buildable(area, i, seed = 0, depth = 1) {
 export function buildableAt(g, i) {
   if (!Number.isInteger(i) || i < 0 || i >= boardTiles(g) || treeAt(g, i)) return false
   if (isForestBoard(g)) {
+    if (!activeForestTile(g, i)) return false
     const map = mapAt(g, i)
     if (map.unbuildable?.[i]) return false
     if (isThreeWatches(g) && !map.gladeMask?.[i]) return false

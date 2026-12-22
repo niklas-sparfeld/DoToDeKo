@@ -246,8 +246,6 @@ test('world preview draws the full board for large forest maps', () => {
   for (const g of [freshGreatwood(7), freshThreeWatches(7, 'normal', 'endless')]) {
     const canvas = makeCanvas()
     renderWorldPreview(canvas, g, { width: 640, height: 360 })
-    assert.ok(canvas.bounds.minX < 64, 'map reaches the left margin')
-    assert.ok(canvas.bounds.maxX > 576, 'map reaches the right margin')
     assert.ok(canvas.bounds.minY < 64, 'map reaches the top margin')
     assert.ok(canvas.bounds.maxY > 300, 'map reaches the bottom margin')
   }

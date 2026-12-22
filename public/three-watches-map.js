@@ -10,18 +10,22 @@ export const THREE_WATCHES_ID = 'three-watches'
 export const THREE_WATCHES_VERSION = 1
 
 export const THREE_WATCHES_KEEP = GREATWOOD_KEEP
+export const THREE_WATCHES_CONNECTIONS = Object.freeze({
+  east: Object.freeze({ a: 62, b: 88 }),
+  west: Object.freeze({ a: 0, b: 88 }),
+})
 export const THREE_WATCHES_ROADS = Object.freeze([
   Object.freeze({
     id: 'north', name: 'North road', short: 'North', shortcut: 'F6',
-    entry: Object.freeze({ id: 'north', band: 'north', name: 'North', a: 5, b: 10 }),
+    entry: Object.freeze({ id: 'north', band: 'north', name: 'North', a: 52, b: 5 }),
   }),
   Object.freeze({
     id: 'middle', name: 'Middle road', short: 'Middle', shortcut: 'F7',
-    entry: Object.freeze({ id: 'middle', band: 'middle', name: 'Middle', a: 5, b: 31 }),
+    entry: Object.freeze({ id: 'middle', band: 'middle', name: 'Middle', a: 31, b: 5 }),
   }),
   Object.freeze({
     id: 'south', name: 'South road', short: 'South', shortcut: 'F9',
-    entry: Object.freeze({ id: 'south', band: 'south', name: 'South', a: 5, b: 52 }),
+    entry: Object.freeze({ id: 'south', band: 'south', name: 'South', a: 10, b: 5 }),
   }),
 ])
 export const THREE_WATCHES_ENTRIES = Object.freeze(THREE_WATCHES_ROADS.map(road => road.entry))
@@ -135,6 +139,18 @@ export function threeWatchesMap(seed = 0) {
     clearing: null,
     paths: renamePaths(base.paths ?? {}),
     pathTiles: renamePaths(base.pathTiles ?? {}),
+    connections: THREE_WATCHES_CONNECTIONS,
+  }
+  // The Greatwood west gate enters this board at row 88. Carry that straight
+  // walk across the right half so the two forests share one doorway.
+  for (let a = 30; a < GREATWOOD_WIDTH; a++) {
+    const i = id(a, 88)
+    tree[i] = 0
+    if (!pathMask[i]) {
+      trail[i] = 1
+      trailMask[i] = 1
+    }
+    unbuildable[i] = 1
   }
   // Greatwood's one-time reveal masks are not used; the whole watch ground is
   // known for deployment and stored in the branch state separately.
@@ -263,7 +279,7 @@ export function validateThreeWatchesMap(map) {
   const north = id(THREE_WATCHES_ENTRIES[0].a, THREE_WATCHES_ENTRIES[0].b)
   const south = id(THREE_WATCHES_ENTRIES[2].a, THREE_WATCHES_ENTRIES[2].b)
   const sealedNorth = connected(map, north, i => raiderOpen(map)(i) &&
-    (i % map.width) < 124)
+    Math.floor(i / map.width) < 124)
   if (sealedNorth[south]) return false
   // Every road entry must route to both of its glades' road tiles.
   for (const road of THREE_WATCHES_ROADS) {

@@ -13,7 +13,7 @@ import { availableCharacters, pending, ruinTile, towerLimit, towerAllowed, level
 import { lightReady, siteApproach, waveStep, activeLightSite } from '../public/light.js'
 import { isRookArena, rookTuning } from '../public/rook.js'
 import { walkRoute, routeFor, closestGround } from '../public/pathing.js'
-import { isGreatwood, GREATWOOD_MIDPOINT } from '../public/greatwood-map.js'
+import { isGreatwood, GREATWOOD_MIDPOINT, GREATWOOD_WIDTH } from '../public/greatwood-map.js'
 import { isThreeWatches, THREE_WATCHES_ENTRIES, THREE_WATCHES_ROADS } from '../public/three-watches-map.js'
 import { threeWatchesWavePackets } from '../public/three-watches.js'
 import { isVisible, isExplored } from '../public/explore.js'
@@ -711,7 +711,7 @@ function wallBias(g, bots) {
 // ---------- Greatwood observation, scouting, building and combat ----------
 
 export const GREATWOOD_STRATEGIES = ['home', 'split', 'mixed', 'unattended']
-const GW_BAND_ROWS = { north: [2, 20], centre: [23, 41], south: [44, 61] }
+const GW_BAND_COLS = { north: [42, 60], centre: [21, 39], south: [1, 18] }
 const GW_ALL_BANDS = ['north', 'centre', 'south']
 
 export function greatwoodStrategyName(value) {
@@ -755,15 +755,15 @@ function gwRingTile(g, ring) { return ring.b * g.width + ring.a }
 
 export function greatwoodRegion(g, tile) {
   const col = x(tile, g.width), row = y(tile, g.width)
-  if (col >= 124) return 'home'
-  if (row <= 20) return 'north'
-  if (row <= 43) return 'centre'
+  if (row >= 124) return 'home'
+  if (col >= 40) return 'north'
+  if (col >= 21) return 'centre'
   return 'south'
 }
 
 function gwHomeZone(g, tile) {
   const col = x(tile, g.width), row = y(tile, g.width)
-  return col >= 118 || (col >= 108 && row >= 24 && row <= 38)
+  return row >= 118 || (row >= 108 && col >= 24 && col <= 38)
 }
 
 function gwExplored(g, i) { return isExplored(g, 1, i) }
@@ -822,13 +822,13 @@ function gwBandFrontierList(g, band, fallbackBand = null) {
   const key = fallbackBand ? '*' + fallbackBand : (band ?? '*')
   if (cache.frontiers.has(key)) return cache.frontiers.get(key)
   const map = cache.map
-  const rows = band ? (GW_BAND_ROWS[band] ?? [1, boardHeight(g) - 2]) : [1, boardHeight(g) - 2]
+  const cols = band ? (GW_BAND_COLS[band] ?? [1, GREATWOOD_WIDTH - 2]) : [1, GREATWOOD_WIDTH - 2]
   const centerBand = fallbackBand ?? band
-  const centerRows = centerBand ? (GW_BAND_ROWS[centerBand] ?? [1, boardHeight(g) - 2]) : [1, boardHeight(g) - 2]
-  const center = (centerRows[0] + centerRows[1]) / 2
+  const centerCols = centerBand ? (GW_BAND_COLS[centerBand] ?? [1, GREATWOOD_WIDTH - 2]) : [1, GREATWOOD_WIDTH - 2]
+  const center = (centerCols[0] + centerCols[1]) / 2
   const list = []
-  for (let row = rows[0]; row <= rows[1]; row++) {
-    for (let col = 1; col < g.width - 1; col++) {
+  for (let col = cols[0]; col <= cols[1]; col++) {
+    for (let row = 1; row < boardHeight(g) - 1; row++) {
       const i = row * g.width + col
       if (!gwIsExploredCached(g, cache, i) || map.tree[i] || cache.towerSet.has(i)) continue
       let hidden = 0
@@ -838,10 +838,10 @@ function gwBandFrontierList(g, band, fallbackBand = null) {
     }
   }
   list.sort((a, b) => fallbackBand
-    ? ((b.hidden * 2 + b.path * 5 - b.col * 3 - Math.abs(b.row - center) * 10) -
-       (a.hidden * 2 + a.path * 5 - a.col * 3 - Math.abs(a.row - center) * 10)) || a.i - b.i
-    : ((b.path * 45 - b.col * 4 + b.hidden * 2 - Math.abs(b.row - center) * 3) -
-       (a.path * 45 - a.col * 4 + a.hidden * 2 - Math.abs(a.row - center) * 3)) || a.i - b.i)
+    ? ((b.hidden * 2 + b.path * 5 - b.row * 3 - Math.abs(b.col - center) * 10) -
+       (a.hidden * 2 + a.path * 5 - a.row * 3 - Math.abs(a.col - center) * 10)) || a.i - b.i
+    : ((b.path * 45 - b.row * 4 + b.hidden * 2 - Math.abs(b.col - center) * 3) -
+       (a.path * 45 - a.row * 4 + a.hidden * 2 - Math.abs(a.col - center) * 3)) || a.i - b.i)
   cache.frontiers.set(key, list)
   return list
 }
@@ -939,16 +939,16 @@ function gwCommonStagingTile(g) {
   const keep = greatwoodKeepTile(g)
   const kx = x(keep, g.width), ky = y(keep, g.width)
   let best = null, bestScore = -Infinity
-  for (let row = Math.max(1, ky - 8); row <= Math.min(boardHeight(g) - 2, ky + 8); row++) {
-    for (let col = Math.max(1, kx - 28); col <= Math.min(g.width - 2, kx - 3); col++) {
+  for (let row = Math.max(1, ky - 28); row <= Math.min(boardHeight(g) - 2, ky - 3); row++) {
+    for (let col = Math.max(1, kx - 8); col <= Math.min(g.width - 2, kx + 8); col++) {
       const i = row * g.width + col
       if (!gwExplored(g, i) || map.tree[i]) continue
-      const score = (map.pathMask?.[i] ? 30 : 0) + col * 0.5 - Math.abs(row - ky) * 2
+      const score = (map.pathMask?.[i] ? 30 : 0) + row * 0.5 - Math.abs(col - kx) * 2
       if (score > bestScore) { bestScore = score; best = i }
     }
   }
   if (best != null) return best
-  for (const [da, db] of [[-2, 0], [-3, 0], [-2, -1], [-2, 1], [-4, 0]]) {
+  for (const [da, db] of [[0, -2], [0, -3], [-1, -2], [1, -2], [0, -4]]) {
     const col = kx + da, row = ky + db
     if (col < 1 || col >= g.width - 1 || row < 1 || row >= boardHeight(g) - 1) continue
     const i = row * g.width + col

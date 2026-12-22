@@ -10,6 +10,7 @@ import {
   mapAt, treeAt, buildableAt, sectorEnd, sectorStart, boardHeight, boardTiles,
   greatwoodKeepTile, greatwoodEntryTile, isGreatwood,
   GREATWOOD_WIDTH, GREATWOOD_HEIGHT, GREATWOOD_VERSION, GREATWOOD_ENTRIES, GREATWOOD_RINGS,
+  GREATWOOD_CONNECTIONS, THREE_WATCHES_CONNECTIONS,
 } from './public/world.js'
 import {
   greatwoodMap, validateGreatwoodMap, greatwoodMaskBit, greatwoodMaskFromBytes,
@@ -30,7 +31,7 @@ import { reach } from './tests/journey.mjs'
 const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
 const dist = (a, b) => Math.hypot(a - b, 0)
 
-test('Greatwood keeps one continuous 155 x 63 board and preserves old woodland rows', () => {
+test('Greatwood keeps one continuous 63 x 155 board and preserves old woodland rows', () => {
   const g = freshGreatwood(23)
   assert.equal(g.branch, 'greatwood')
   assert.equal(g.branchVersion, GREATWOOD_VERSION)
@@ -41,13 +42,13 @@ test('Greatwood keeps one continuous 155 x 63 board and preserves old woodland r
   assert.equal(sectorOf(g, 4931), 1)
   assert.equal(localTile(g, 4931), 4931)
   assert.equal(sectorEnd(g), greatwoodKeepTile(g))
-  assert.equal(x(sectorEnd(g), g.width), 146)
-  assert.equal(y(sectorEnd(g), g.width), 31)
+  assert.equal(x(sectorEnd(g), g.width), 31)
+  assert.equal(y(sectorEnd(g), g.width), 146)
   assert.equal(g.gold, 380)
   assert.equal(rules.wave.greatwood.gold, 380)
   assert.equal(g.greatwood.tuning.slots, 100)
-  for (const row of [0, 1, 20, 21, 30, 31, 40, 41, 62]) {
-    for (const col of [0, 1, 77, 146, 154]) {
+  for (const row of [0, 1, 31, 62, 77, 146, 154]) {
+    for (const col of [0, 1, 31, 50, 62]) {
       const i = row * g.width + col
       assert.equal(cell(col, row, g.width), i)
       assert.equal(fieldCell(col, row, g.width), i)
@@ -59,8 +60,8 @@ test('Greatwood keeps one continuous 155 x 63 board and preserves old woodland r
     }
   }
   assert.equal(fieldCell(-1, 0, g.width), null)
-  assert.equal(fieldCell(0, 63, g.width), null)
-  assert.equal(fieldCell(155, 0, g.width), null)
+  assert.equal(fieldCell(0, 155, g.width), null)
+  assert.equal(fieldCell(63, 0, g.width), null)
   // Old boards still encode the northern -10..-1 rows at 31..40.
   for (const width of [W, 2 * W, 3 * W, 4 * W, 6 * W]) {
     for (const row of [-10, -5, -1, 0, 10, 20, 30]) {
@@ -77,8 +78,8 @@ test('Greatwood generator is deterministic, seeded, connected and keeps rings an
   for (let seed = 0; seed < 100; seed++) {
     const map = greatwoodMap(seed)
     assert.equal(validateGreatwoodMap(map), true, 'seed ' + seed)
-    assert.equal(map.width, 155)
-    assert.equal(map.height, 63)
+    assert.equal(map.width, 63)
+    assert.equal(map.height, 155)
     assert.equal(map.branch, 'greatwood')
     assert.deepEqual(greatwoodMap(seed), map)
     shapes.add([...map.tree.slice(0, 4000)].join(''))
@@ -127,7 +128,7 @@ test('Greatwood placement validates every approach, living raider, ring approach
       at = g.next[at]
     }
   }
-  const shared = path.filter(i => x(i, g.width) >= 132 && x(i, g.width) <= 140)
+  const shared = path.filter(i => y(i, g.width) >= 132 && y(i, g.width) <= 140)
   assert.ok(shared.length >= 4)
   const openBeside = []
   for (const tile of shared) for (const off of [g.width, -g.width, 1, -1]) {
@@ -149,8 +150,8 @@ test('Greatwood placement validates every approach, living raider, ring approach
   // block the shared merge with towers along a 1-tile wall across rows 27..35
   // at the merge column: entries may still reach each other but not the keep
   const blocking = []
-  for (let row = 25; row <= 37; row++) {
-    const tile = row * g.width + 127
+  for (let col = 25; col <= 37; col++) {
+    const tile = 127 * g.width + col
     if (buildableAt(g, tile)) blocking.push({ i: tile, type: 0 })
   }
   const sealed = routeFor(g, [...g.towers, ...blocking], sectorEnd(g), false)
@@ -576,7 +577,8 @@ test('Greatwood Camp gate action preserves West/East flags, saves the outing, pa
   const restored = {}
   assert.equal(restoreState(restored, saved), true)
   assert.equal(restored.branch, 'greatwood')
-  assert.equal(restored.width, 155)
+  assert.equal(restored.width, 404)
+  assert.equal(restored.continuation?.old?.width, 341)
   assert.equal(restored.greatwood.explored.length, 2442)
   assert.equal('savedCamp' in saved.checkpoint, false, 'checkpoint holds the battlefield only')
   // modify the field, return to Camp unchanged, then resume exact outing
@@ -789,7 +791,7 @@ test('retired Greatwood v1 saves restart the new version at its opening', () => 
   assert.equal(restored.towers.length, 0)
   assert.equal(restored.greatwood.waves.length, 26)
   assert.deepEqual(restored.party.map(p => p.player), [1, 2])
-  assert.ok(restored.party.every(p => Math.hypot(p.a - 77, p.b - 31) < 16))
+  assert.ok(restored.party.every(p => Math.hypot(p.a - 31, p.b - 77) < 16))
   assert.deepEqual(restored.savedCamp, source.savedCamp)
   // The replacement starts from a fresh checkpoint.
   restored.hp = 0
@@ -916,4 +918,45 @@ test('Greatwood intercept requires kills and offers a replacement after a missed
   assert.equal(gw.openingBearersDefeated, gw.openingBearersTotal)
   assert.equal(g.gold, gold)
   assert.equal(gw.holdTicks, 1)
+})
+
+test('post-Rook Greatwood and The Three Watches attach continuously to the existing Journey map', () => {
+  const camp = reach(10, 7)
+  camp.gates = { west: {}, east: {} }
+  camp.cleared = true
+  camp.phase = 'plan'
+  camp.area = 'camp'
+  camp.depth = 5
+  camp.light.location = 'timberwatch'
+  assert.equal(act(camp, { kind: 'deploy', type: -1 }), undefined)
+  const partyAtCamp = [camp.party[0].a, camp.party[0].b]
+  assert.equal(act(camp, { kind: 'departGreatwood' }), undefined)
+  assert.equal(camp.branch, 'greatwood')
+  assert.equal(camp.width, 341 + GREATWOOD_WIDTH)
+  assert.equal(camp.continuation.old.width, 341)
+  // Entering no longer teleports the party out of Camp.
+  assert.equal(camp.party[0].a, partyAtCamp[0] + GREATWOOD_WIDTH)
+  assert.equal(camp.party[0].b, partyAtCamp[1] + camp.continuation.yOffset)
+  const map = mapAt(camp, 0)
+  const clearing = fieldCell(GREATWOOD_MIDPOINT.a, GREATWOOD_MIDPOINT.b, camp.width, GREATWOOD_HEIGHT)
+  const left = camp.continuation.left, yOffset = camp.continuation.yOffset
+  const rookEdge = (10 + yOffset) * camp.width + left
+  const eastGate = GREATWOOD_CONNECTIONS.east.b * camp.width + GREATWOOD_CONNECTIONS.east.a
+  assert.equal(map.tree[eastGate], 0)
+  assert.ok(walkRoute(camp, clearing, camp.towers, true)[camp.party[0].i] >= 0, 'Camp can walk left into the Greatwood clearing')
+  assert.ok(walkRoute(camp, clearing, camp.towers, true)[rookEdge] >= 0)
+  camp.greatwood.secured = camp.greatwood.completed = true
+  assert.equal(act(camp, { kind: 'returnCamp' }), undefined)
+  assert.equal(act(camp, { kind: 'departThreeWatches' }), undefined)
+  assert.equal(camp.branch, 'three-watches')
+  assert.equal(camp.width, 341 + 2 * GREATWOOD_WIDTH)
+  assert.equal(camp.continuation.forests.length, 1)
+  const combined = mapAt(camp, 0)
+  const watchesClearing = fieldCell(31, 77, camp.width, GREATWOOD_HEIGHT)
+  const watchesEast = THREE_WATCHES_CONNECTIONS.east.b * camp.width + THREE_WATCHES_CONNECTIONS.east.a
+  const greatwoodWest = GREATWOOD_CONNECTIONS.west.b * camp.width + GREATWOOD_WIDTH + GREATWOOD_CONNECTIONS.west.a
+  assert.equal(combined.tree[watchesEast], 0)
+  assert.equal(combined.tree[greatwoodWest], 0)
+  const oldRoadEdge = (10 + yOffset) * camp.width + camp.continuation.left
+  assert.ok(walkRoute(camp, watchesClearing, camp.towers, true)[oldRoadEdge] >= 0, 'The old road reaches The Three Watches through both forests')
 })

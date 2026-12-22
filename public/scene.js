@@ -18,7 +18,7 @@ import { clearing, yardCamp, rangerView } from './camp-scene.js'
 import { lightTrails, nightMist, terrainGround } from './land.js'
 import { coarseTerrain, terrainBytes, terrainLod, trimDetails, unpackMesh } from './terrain-lod.js'
 import {
-  isGreatwood, isThreeWatches, isForestBoard, mapAt, elevationAt, fieldCell, cell, regionX, sectorWidth, areaAt, sectorOf, localTile,
+  isGreatwood, isThreeWatches, isForestBoard, mapAt, elevationAt, fieldCell, cell, regionX, sectorWidth, areaAt, areaOf, sectorOf, localTile, fieldTile, greatwoodLocal, isContinuation, GREATWOOD_WIDTH,
   sectorMap, modelScale, yardFires, yardBarricades, yardBarricadeHeight, yardBarricadeCrossing, yardBarricadeRaised,
   W,
   START,
@@ -371,7 +371,9 @@ export function battlefield(canvas, { detailBudget } = {}) {
     }
     syncBuildings(g, group, 1, g.towers)
     const { explored, sight } = isThreeWatches(g) ? g.threeWatches : g.greatwood
-    if (group.explored === explored && group.sight === sight && group.grid === showGrid) return
+    const composite = isContinuation(g)
+    if (group.explored === explored && group.sight === sight && group.grid === showGrid &&
+        group.width === g.width) return
     const map = mapAt(g, 0)
     const size = 8
     for (let b = 0; b < g.height; b += size) for (let a = 0; a < g.width; a += size) {
@@ -380,8 +382,18 @@ export function battlefield(canvas, { detailBudget } = {}) {
       const previous = group.chunks.get(start)
       let key = ''
       for (let row = b; row < endY; row++) {
-        const lo = (row * g.width + a) >> 2, hi = Math.ceil((row * g.width + endX) / 4)
-        key += explored.slice(lo, hi) + sight.slice(lo, hi)
+        if (!composite) {
+          const lo = (row * g.width + a) >> 2, hi = Math.ceil((row * g.width + endX) / 4)
+          key += explored.slice(lo, hi) + sight.slice(lo, hi)
+        } else {
+          if (a < GREATWOOD_WIDTH) {
+            const localStart = row * GREATWOOD_WIDTH + a
+            const localEnd = row * GREATWOOD_WIDTH + Math.min(endX, GREATWOOD_WIDTH)
+            const lo = localStart >> 2, hi = Math.ceil(localEnd / 4)
+            key += explored.slice(lo, hi) + sight.slice(lo, hi)
+          }
+          if (endX > GREATWOOD_WIDTH) key += 'o'
+        }
       }
       if (previous?.key === key) {
         if (previous.grid) previous.grid.visible = showGrid
@@ -393,14 +405,18 @@ export function battlefield(canvas, { detailBudget } = {}) {
       }
       const chunk = { key }
       group.chunks.set(start, chunk)
-      if (!/[^0]/.test(key)) continue
+      if (!composite && !/[^0]/.test(key)) continue
       const batch = new Batch(), lines = []
       for (let z = b; z < endY; z++) for (let x = a; x < endX; x++) {
         const i = z * g.width + x
-        if (isHidden(g, i)) continue
+        if (!fieldTile(g, i) || isHidden(g, i)) continue
         const shade = isVisible(g, i) ? 1 : 0.32
         const box = batch.at(x, z)
+        const oldRegion = composite && x >= GREATWOOD_WIDTH
+        const area = oldRegion ? areaOf(g, i) : null
         const grass = map.pathMask[i] ? '#98a754'
+          : oldRegion ? (area === 'ruins' ? '#8f6e4a' : area === 'ravine' ? '#bb7551'
+            : area === 'camp' ? '#7aa148' : '#779e46')
           : isThreeWatches(g) ? (map.gladeMask?.[i] ? '#9ab85a' : '#5e7c40')
             : map.unbuildable[i] ? '#aa905d' : '#779e46'
         box(0, 0, 0, unit, 0, unit, grass, shade * (0.9 + (i * 13 % 11) / 80))
@@ -418,12 +434,12 @@ export function battlefield(canvas, { detailBudget } = {}) {
         group.add(chunk.grid)
       }
     }
-    Object.assign(group, { explored, sight, grid: showGrid })
+    Object.assign(group, { explored, sight, grid: showGrid, width: g.width })
     renderer.shadowMap.needsUpdate = true
   }
 
   function sync(g, depths, showGrid, focus, scale, pov) {
-    const worldDepth = isForestBoard(g) ? g.branch : sectorMapDepth(g, 1)
+    const worldDepth = isForestBoard(g) ? g.branch + ':' + g.width : sectorMapDepth(g, 1)
     const reset = catalog !== rules || mode !== g.mode || seed !== g.seed ||
       mapDepthKey !== worldDepth || routeVersion !== g.routeVersion
     if (reset) {

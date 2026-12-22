@@ -4,31 +4,72 @@
 
 export const GREATWOOD_ID = 'greatwood'
 export const GREATWOOD_VERSION = 2
-export const GREATWOOD_WIDTH = 155
-export const GREATWOOD_HEIGHT = 63
+// The patrol is authored on a 155 x 63 landscape grid and rotated a quarter
+// turn clockwise so it joins the Journey map as a tall westward slab.
+export const GREATWOOD_WIDTH = 63
+export const GREATWOOD_HEIGHT = 155
+const SOURCE_WIDTH = 155
+const SOURCE_HEIGHT = 63
 
-export const GREATWOOD_KEEP = Object.freeze({ col: 146, row: 31 })
+export const GREATWOOD_KEEP = Object.freeze({ col: 31, row: 146 })
 export const GREATWOOD_ENTRIES = Object.freeze([
-  Object.freeze({ id: 'north', band: 'north', name: 'North', a: 5, b: 10 }),
-  Object.freeze({ id: 'centre', band: 'centre', name: 'Centre', a: 5, b: 31 }),
-  Object.freeze({ id: 'south', band: 'south', name: 'South', a: 5, b: 52 }),
+  Object.freeze({ id: 'north', band: 'north', name: 'North', a: 52, b: 5 }),
+  Object.freeze({ id: 'centre', band: 'centre', name: 'Centre', a: 31, b: 5 }),
+  Object.freeze({ id: 'south', band: 'south', name: 'South', a: 10, b: 5 }),
 ])
-export const GREATWOOD_MIDPOINT = Object.freeze({ a: 77, b: 31 })
-export const GREATWOOD_CLEARING = Object.freeze({ a: 77, b: 31, rx: 12, ry: 8.5 })
+export const GREATWOOD_MIDPOINT = Object.freeze({ a: 31, b: 77 })
+export const GREATWOOD_CLEARING = Object.freeze({ a: 31, b: 77, rx: 8.5, ry: 12 })
+// The eastern path meets the Journey map at the old north gate. The western
+// path leaves toward the next forest from the old south gate.
+export const GREATWOOD_CONNECTIONS = Object.freeze({
+  east: Object.freeze({ a: 62, b: 77 }),
+  west: Object.freeze({ a: 0, b: 88 }),
+})
 export const GREATWOOD_RINGS = Object.freeze([
-  Object.freeze({ id: 'a', band: 'centre', name: 'A', a: 71, b: 27, entry: 'centre' }),
-  Object.freeze({ id: 'b', band: 'centre', name: 'B', a: 83, b: 27, entry: 'centre' }),
-  Object.freeze({ id: 'c', band: 'centre', name: 'C', a: 77, b: 36, entry: 'centre' }),
+  Object.freeze({ id: 'a', band: 'centre', name: 'A', a: 35, b: 71, entry: 'centre' }),
+  Object.freeze({ id: 'b', band: 'centre', name: 'B', a: 35, b: 83, entry: 'centre' }),
+  Object.freeze({ id: 'c', band: 'centre', name: 'C', a: 26, b: 77, entry: 'centre' }),
 ])
 export const GREATWOOD_RING_IDS = Object.freeze(['a', 'b', 'c'])
 // Supply crates sit on the two cross-trails linking Mid to the outer lanes.
 export const GREATWOOD_SUPPLIES = Object.freeze([
+  Object.freeze({ id: 'north', name: 'North trail', a: 39, b: 50 }),
+  Object.freeze({ id: 'south', name: 'South trail', a: 19, b: 50 }),
+])
+// Enemy siege foundations are reserved in the northern lane mouths from
+// generation onward. The Nexus stands behind the three guarding towers.
+export const GREATWOOD_SIEGE = Object.freeze({
+  nexus: Object.freeze({ a: 31, b: 2 }),
+  towers: Object.freeze([
+    Object.freeze({ id: 'north', band: 'north', a: 55, b: 8 }),
+    Object.freeze({ id: 'centre', band: 'centre', a: 28, b: 8 }),
+    Object.freeze({ id: 'south', band: 'south', a: 7, b: 8 }),
+  ]),
+})
+export const GREATWOOD_TRAIL_SIGNS = Object.freeze([
+  Object.freeze({ a: 36, b: 68, label: 'North trail supplies', target: 'north' }),
+  Object.freeze({ a: 26, b: 68, label: 'South trail supplies', target: 'south' }),
+])
+
+// Source layout used while carving before the quarter-turn rotation.
+const SRC_KEEP = Object.freeze({ col: 146, row: 31 })
+const SRC_ENTRIES = Object.freeze([
+  Object.freeze({ id: 'north', band: 'north', name: 'North', a: 5, b: 10 }),
+  Object.freeze({ id: 'centre', band: 'centre', name: 'Centre', a: 5, b: 31 }),
+  Object.freeze({ id: 'south', band: 'south', name: 'South', a: 5, b: 52 }),
+])
+const SRC_MIDPOINT = Object.freeze({ a: 77, b: 31 })
+const SRC_CLEARING = Object.freeze({ a: 77, b: 31, rx: 12, ry: 8.5 })
+const SRC_RINGS = Object.freeze([
+  Object.freeze({ id: 'a', band: 'centre', name: 'A', a: 71, b: 27, entry: 'centre' }),
+  Object.freeze({ id: 'b', band: 'centre', name: 'B', a: 83, b: 27, entry: 'centre' }),
+  Object.freeze({ id: 'c', band: 'centre', name: 'C', a: 77, b: 36, entry: 'centre' }),
+])
+const SRC_SUPPLIES = Object.freeze([
   Object.freeze({ id: 'north', name: 'North trail', a: 50, b: 23 }),
   Object.freeze({ id: 'south', name: 'South trail', a: 50, b: 43 }),
 ])
-// Enemy siege foundations are reserved in the western lane mouths from
-// generation onward. The Nexus stands behind the three guarding towers.
-export const GREATWOOD_SIEGE = Object.freeze({
+const SRC_SIEGE = Object.freeze({
   nexus: Object.freeze({ a: 2, b: 31 }),
   towers: Object.freeze([
     Object.freeze({ id: 'north', band: 'north', a: 8, b: 7 }),
@@ -36,7 +77,7 @@ export const GREATWOOD_SIEGE = Object.freeze({
     Object.freeze({ id: 'south', band: 'south', a: 8, b: 55 }),
   ]),
 })
-export const GREATWOOD_TRAIL_SIGNS = Object.freeze([
+const SRC_SIGNS = Object.freeze([
   Object.freeze({ a: 68, b: 26, label: 'North trail supplies', target: 'north' }),
   Object.freeze({ a: 68, b: 36, label: 'South trail supplies', target: 'south' }),
 ])
@@ -96,7 +137,7 @@ function generator(seed) {
   return r
 }
 
-const id = (a, b, width = GREATWOOD_WIDTH) => b * width + a
+const id = (a, b, width = SOURCE_WIDTH) => b * width + a
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
 
 function segmentDistance(px, py, ax, ay, bx, by) {
@@ -112,9 +153,9 @@ function carvePolyline(map, points, radius, kind) {
   for (let n = 1; n < points.length; n++) {
     const [ax, ay] = points[n - 1], [bx, by] = points[n]
     const minA = Math.max(1, Math.floor(Math.min(ax, bx) - radius - 1))
-    const maxA = Math.min(GREATWOOD_WIDTH - 2, Math.ceil(Math.max(ax, bx) + radius + 1))
+    const maxA = Math.min(SOURCE_WIDTH - 2, Math.ceil(Math.max(ax, bx) + radius + 1))
     const minB = Math.max(1, Math.floor(Math.min(ay, by) - radius - 1))
-    const maxB = Math.min(GREATWOOD_HEIGHT - 2, Math.ceil(Math.max(ay, by) + radius + 1))
+    const maxB = Math.min(SOURCE_HEIGHT - 2, Math.ceil(Math.max(ay, by) + radius + 1))
     for (let b = minB; b <= maxB; b++) {
       for (let a = minA; a <= maxA; a++) {
         if (segmentDistance(a, b, ax, ay, bx, by) > radius) continue
@@ -140,7 +181,7 @@ function carvePolyline(map, points, radius, kind) {
       const t = s / steps
       const a = Math.round(ax + (bx - ax) * t)
       const b = Math.round(ay + (by - ay) * t)
-      const i = id(clamp(a, 0, GREATWOOD_WIDTH - 1), clamp(b, 0, GREATWOOD_HEIGHT - 1))
+      const i = id(clamp(a, 0, SOURCE_WIDTH - 1), clamp(b, 0, SOURCE_HEIGHT - 1))
       if (tiles.at(-1) !== i) tiles.push(i)
     }
   }
@@ -150,10 +191,10 @@ function carvePolyline(map, points, radius, kind) {
   return tiles
 }
 
-function clearEllipse(map, cx, cy, rx, ry, { minRow = 1, maxRow = GREATWOOD_HEIGHT - 2 } = {}) {
+function clearEllipse(map, cx, cy, rx, ry, { minRow = 1, maxRow = SOURCE_HEIGHT - 2 } = {}) {
   const { tree, trail, unbuildable: protectedMask, pathMask } = map
   for (let b = Math.max(minRow, Math.floor(cy - ry)); b <= Math.min(maxRow, Math.ceil(cy + ry)); b++) {
-    for (let a = Math.max(1, Math.floor(cx - rx)); a <= Math.min(GREATWOOD_WIDTH - 2, Math.ceil(cx + rx)); a++) {
+    for (let a = Math.max(1, Math.floor(cx - rx)); a <= Math.min(SOURCE_WIDTH - 2, Math.ceil(cx + rx)); a++) {
       const u = (a - cx) / rx, v = (b - cy) / ry
       if (u * u + v * v > 1) continue
       const i = id(a, b)
@@ -166,15 +207,15 @@ function clearEllipse(map, cx, cy, rx, ry, { minRow = 1, maxRow = GREATWOOD_HEIG
 function plantStand(map, cx, cy, rx, ry) {
   const { tree, pathMask, trail, unbuildable } = map
   const roots = new Set(Object.values(map.ringList).map(r => id(r.a, r.b)))
-  for (let b = Math.max(2, Math.floor(cy - ry)); b <= Math.min(GREATWOOD_HEIGHT - 3, Math.ceil(cy + ry)); b++) {
-    for (let a = Math.max(2, Math.floor(cx - rx)); a <= Math.min(GREATWOOD_WIDTH - 3, Math.ceil(cx + rx)); a++) {
+  for (let b = Math.max(2, Math.floor(cy - ry)); b <= Math.min(SOURCE_HEIGHT - 3, Math.ceil(cy + ry)); b++) {
+    for (let a = Math.max(2, Math.floor(cx - rx)); a <= Math.min(SOURCE_WIDTH - 3, Math.ceil(cx + rx)); a++) {
       const u = (a - cx) / rx, v = (b - cy) / ry
       if (u * u + v * v > 1) continue
       const i = id(a, b)
       if (pathMask[i] || trail[i] || tree[i]) continue
       if (Object.values(map.ringList).some(r => Math.hypot(a - r.a, b - r.b) < 5)) continue
-      if (Math.hypot(a - GREATWOOD_KEEP.col, b - GREATWOOD_KEEP.row) < 8) continue
-      if (GREATWOOD_ENTRIES.some(e => Math.hypot(a - e.a, b - e.b) < 3)) continue
+      if (Math.hypot(a - SRC_KEEP.col, b - SRC_KEEP.row) < 8) continue
+      if (SRC_ENTRIES.some(e => Math.hypot(a - e.a, b - e.b) < 3)) continue
       // Never narrow a path corridor or cut a trail mouth.
       let touchesPath = false
       for (let db = -1; db <= 1 && !touchesPath; db++)
@@ -203,7 +244,7 @@ function connected(map, start, open) {
     for (const [da, db] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
       const na = a + da, nb = b + db
       if (na < 0 || na >= map.width || nb < 0 || nb >= map.height) continue
-      const n = id(na, nb)
+      const n = nb * map.width + na
       if (!seen[n] && open(n)) { seen[n] = 1; queue.push(n) }
     }
   }
@@ -212,7 +253,7 @@ function connected(map, start, open) {
 
 function pruneDisconnected(map) {
   const width = map.width, height = map.height
-  const keep = id(GREATWOOD_KEEP.col, GREATWOOD_KEEP.row)
+  const keep = id(SRC_KEEP.col, SRC_KEEP.row)
   const seen = connected(map, keep, i => map.tree[i] === 0)
   for (let i = 0; i < map.tree.length; i++) {
     if (map.tree[i] || seen[i]) continue
@@ -223,23 +264,23 @@ function pruneDisconnected(map) {
 }
 
 function validateMap(map) {
-  if (!map || map.tree.length !== GREATWOOD_WIDTH * GREATWOOD_HEIGHT) return false
-  const keep = id(GREATWOOD_KEEP.col, GREATWOOD_KEEP.row)
+  if (!map || map.tree.length !== SOURCE_WIDTH * SOURCE_HEIGHT) return false
+  const keep = id(SRC_KEEP.col, SRC_KEEP.row)
   if (!raiderOpen(map, keep) || !map.pathMask[keep]) return false
   const raider = connected(map, keep, i => raiderOpen(map, i))
-  for (const entry of GREATWOOD_ENTRIES) {
+  for (const entry of SRC_ENTRIES) {
     const i = id(entry.a, entry.b)
     if (!raiderOpen(map, i) || !raider[i]) return false
   }
   const walker = connected(map, keep, i => map.tree[i] === 0)
-  const mid = id(GREATWOOD_MIDPOINT.a, GREATWOOD_MIDPOINT.b)
+  const mid = id(SRC_MIDPOINT.a, SRC_MIDPOINT.b)
   if (!raiderOpen(map, mid) || !raider[mid] || !walker[mid]) return false
   for (const ring of map.rings) {
     const c = id(ring.a, ring.b)
     if (map.tree[c] || map.trail[c] || !raider[c]) return false
     // The capture disc stays clear of trees and construction.
-    for (let b = Math.max(1, ring.b - 3); b <= Math.min(GREATWOOD_HEIGHT - 2, ring.b + 3); b++)
-      for (let a = Math.max(1, ring.a - 3); a <= Math.min(GREATWOOD_WIDTH - 2, ring.a + 3); a++)
+    for (let b = Math.max(1, ring.b - 3); b <= Math.min(SOURCE_HEIGHT - 2, ring.b + 3); b++)
+      for (let a = Math.max(1, ring.a - 3); a <= Math.min(SOURCE_WIDTH - 2, ring.a + 3); a++)
         if (Math.hypot(a - ring.a, b - ring.b) <= 2.4 &&
             (map.tree[id(a, b)] || !map.unbuildable[id(a, b)])) return false
     if (!walker[c]) return false
@@ -270,8 +311,8 @@ function validateMap(map) {
   if (trailCount < 80) return false
   for (let i = 0; i < map.tree.length; i++) if (!map.tree[i] && !walker[i]) return false
   // The three arms must remain separated by woods until the shared approach.
-  const north = id(GREATWOOD_ENTRIES[0].a, GREATWOOD_ENTRIES[0].b)
-  const south = id(GREATWOOD_ENTRIES[2].a, GREATWOOD_ENTRIES[2].b)
+  const north = id(SRC_ENTRIES[0].a, SRC_ENTRIES[0].b)
+  const south = id(SRC_ENTRIES[2].a, SRC_ENTRIES[2].b)
   const onlyNorth = (() => {
     const seen = new Uint8Array(map.width * map.height)
     const queue = [north]
@@ -349,8 +390,8 @@ function jitterPaths(rng) {
 }
 
 function carveDisc(map, cx, cy, radius, mark, clearTree = true) {
-  for (let b = Math.max(1, Math.floor(cy - radius)); b <= Math.min(GREATWOOD_HEIGHT - 2, Math.ceil(cy + radius)); b++)
-    for (let a = Math.max(1, Math.floor(cx - radius)); a <= Math.min(GREATWOOD_WIDTH - 2, Math.ceil(cx + radius)); a++)
+  for (let b = Math.max(1, Math.floor(cy - radius)); b <= Math.min(SOURCE_HEIGHT - 2, Math.ceil(cy + radius)); b++)
+    for (let a = Math.max(1, Math.floor(cx - radius)); a <= Math.min(SOURCE_WIDTH - 2, Math.ceil(cx + radius)); a++)
       if (Math.hypot(a - cx, b - cy) <= radius) {
         const i = id(a, b)
         if (clearTree) map.tree[i] = 0
@@ -359,8 +400,8 @@ function carveDisc(map, cx, cy, radius, mark, clearTree = true) {
 }
 
 function protectSegment(map, ax, ay, bx, by, radius) {
-  for (let b = Math.max(1, Math.floor(Math.min(ay, by) - radius)); b <= Math.min(GREATWOOD_HEIGHT - 2, Math.ceil(Math.max(ay, by) + radius)); b++)
-    for (let a = Math.max(1, Math.floor(Math.min(ax, bx) - radius)); a <= Math.min(GREATWOOD_WIDTH - 2, Math.ceil(Math.max(ax, bx) + radius)); a++)
+  for (let b = Math.max(1, Math.floor(Math.min(ay, by) - radius)); b <= Math.min(SOURCE_HEIGHT - 2, Math.ceil(Math.max(ay, by) + radius)); b++)
+    for (let a = Math.max(1, Math.floor(Math.min(ax, bx) - radius)); a <= Math.min(SOURCE_WIDTH - 2, Math.ceil(Math.max(ax, bx) + radius)); a++)
       if (segmentDistance(a, b, ax, ay, bx, by) <= radius) {
         const i = id(a, b)
         map.tree[i] = 0
@@ -369,12 +410,12 @@ function protectSegment(map, ax, ay, bx, by, radius) {
 }
 
 function buildMap(seed, version, dress = true) {
-  const total = GREATWOOD_WIDTH * GREATWOOD_HEIGHT
+  const total = SOURCE_WIDTH * SOURCE_HEIGHT
   const map = {
     branch: GREATWOOD_ID,
     version,
-    width: GREATWOOD_WIDTH,
-    height: GREATWOOD_HEIGHT,
+    width: SOURCE_WIDTH,
+    height: SOURCE_HEIGHT,
     area: 'forest',
     depth: 1,
     seed: mix(seed >>> 0, 0x67727764, version),
@@ -390,20 +431,20 @@ function buildMap(seed, version, dress = true) {
     lanePath: null,
     flora: null,
     explore: null,
-    keep: { ...GREATWOOD_KEEP },
-    entries: GREATWOOD_ENTRIES.map(entry => ({ ...entry })),
-    rings: GREATWOOD_RINGS.map(ring => ({ ...ring })),
+    keep: { ...SRC_KEEP },
+    entries: SRC_ENTRIES.map(entry => ({ ...entry })),
+    rings: SRC_RINGS.map(ring => ({ ...ring })),
     ringList: {},
     paths: {},
     pathTiles: {},
-    midpoint: { ...GREATWOOD_MIDPOINT },
-    clearing: { ...GREATWOOD_CLEARING },
-    supplies: GREATWOOD_SUPPLIES.map(item => ({ ...item })),
+    midpoint: { ...SRC_MIDPOINT },
+    clearing: { ...SRC_CLEARING },
+    supplies: SRC_SUPPLIES.map(item => ({ ...item })),
     siege: {
-      nexus: { ...GREATWOOD_SIEGE.nexus },
-      towers: GREATWOOD_SIEGE.towers.map(site => ({ ...site })),
+      nexus: { ...SRC_SIEGE.nexus },
+      towers: SRC_SIEGE.towers.map(site => ({ ...site })),
     },
-    signs: GREATWOOD_TRAIL_SIGNS.map(sign => ({ ...sign })),
+    signs: SRC_SIGNS.map(sign => ({ ...sign })),
     cover: [],
     glades: [],
   }
@@ -420,14 +461,14 @@ function buildMap(seed, version, dress = true) {
   map.pathTiles.shared = shared
 
   // Keep and entry work areas.
-  clearEllipse(map, GREATWOOD_KEEP.col, GREATWOOD_KEEP.row, 8.5, 9.5, { minRow: 22, maxRow: 40 })
-  for (const entry of GREATWOOD_ENTRIES) {
+  clearEllipse(map, SRC_KEEP.col, SRC_KEEP.row, 8.5, 9.5, { minRow: 22, maxRow: 40 })
+  for (const entry of SRC_ENTRIES) {
     const [lo, hi] = BANDS[entry.band]
     clearEllipse(map, entry.a, entry.b, 3.6, 3.6, { minRow: lo, maxRow: hi })
   }
   // The central clearing is a roughly 24 x 18 fighting ground.
-  clearEllipse(map, GREATWOOD_CLEARING.a, GREATWOOD_CLEARING.b,
-    GREATWOOD_CLEARING.rx, GREATWOOD_CLEARING.ry, { minRow: 23, maxRow: 40 })
+  clearEllipse(map, SRC_CLEARING.a, SRC_CLEARING.b,
+    SRC_CLEARING.rx, SRC_CLEARING.ry, { minRow: 23, maxRow: 40 })
   // Two broad glades per lane with seeded irregular offsets.
   for (const glade of GLADES) {
     const ja = dress ? rng(3) - 1 : 0
@@ -447,14 +488,14 @@ function buildMap(seed, version, dress = true) {
       map.unbuildable[i] = 0
     }
   }
-  for (let a = 0; a < GREATWOOD_WIDTH; a++) {
-    for (const b of [0, GREATWOOD_HEIGHT - 1]) {
+  for (let a = 0; a < SOURCE_WIDTH; a++) {
+    for (const b of [0, SOURCE_HEIGHT - 1]) {
       const i = id(a, b)
       map.tree[i] = 1; map.trail[i] = 0; map.unbuildable[i] = 0
     }
   }
-  for (let b = 0; b < GREATWOOD_HEIGHT; b++) {
-    for (const a of [0, GREATWOOD_WIDTH - 1]) {
+  for (let b = 0; b < SOURCE_HEIGHT; b++) {
+    for (const a of [0, SOURCE_WIDTH - 1]) {
       const i = id(a, b)
       map.tree[i] = 1; map.trail[i] = 0; map.unbuildable[i] = 0
     }
@@ -478,6 +519,14 @@ function buildMap(seed, version, dress = true) {
     [[32, 50], [26, 49], [20, 48], [13, 47]],
   ]
   for (const points of connectors) carvePolyline(map, points, 1.0, 'trail')
+  // Quarter-turn connectors: the eastern path meets the Journey map at the
+  // centre line; the western path leaves one lane south for the next forest.
+  carvePolyline(map, [[77, 31], [77, 0]], 1.35, 'trail')
+  carvePolyline(map, [[77, 31], [88, 31], [88, SOURCE_HEIGHT - 1]], 1.35, 'trail')
+  for (const [a, b] of [[77, 0], [88, SOURCE_HEIGHT - 1]]) {
+    const i = id(a, b)
+    map.tree[i] = 0; map.trail[i] = 1; map.unbuildable[i] = 1
+  }
 
   // Two staggered tree clumps between the ring sightlines, outside the circles.
   for (const [ca, cb] of [[74, 28], [80, 34]]) {
@@ -507,10 +556,10 @@ function buildMap(seed, version, dress = true) {
       let ok = true
       for (const [a, b] of cells) {
         const i = id(a, b)
-        if (a <= 11 || a >= GREATWOOD_WIDTH - 2 || b <= 1 || b >= GREATWOOD_HEIGHT - 2 ||
+        if (a <= 11 || a >= SOURCE_WIDTH - 2 || b <= 1 || b >= SOURCE_HEIGHT - 2 ||
             map.tree[i] || map.pathMask[i] || map.trail[i] || map.unbuildable[i] ||
             map.pathMask[i - 1] || map.pathMask[i + 1] ||
-            map.pathMask[i - GREATWOOD_WIDTH] || map.pathMask[i + GREATWOOD_WIDTH]) { ok = false; break }
+            map.pathMask[i - SOURCE_WIDTH] || map.pathMask[i + SOURCE_WIDTH]) { ok = false; break }
         const u = (a - glade.cx) / glade.rx, v = (b - glade.cy) / glade.ry
         if (u * u + v * v > 0.82) { ok = false; break }
       }
@@ -526,7 +575,7 @@ function buildMap(seed, version, dress = true) {
 
   // Clear and reserve the western siege yard and its three tower mouths.
   for (const site of [map.siege.nexus, ...map.siege.towers]) {
-    clearEllipse(map, site.a, site.b, 2.4, 2.4, { minRow: 1, maxRow: GREATWOOD_HEIGHT - 2 })
+    clearEllipse(map, site.a, site.b, 2.4, 2.4, { minRow: 1, maxRow: SOURCE_HEIGHT - 2 })
   }
   for (let i = 0; i < total; i++) if (map.trail[i]) map.trailMask[i] = 1
 
@@ -535,24 +584,24 @@ function buildMap(seed, version, dress = true) {
   for (const ring of map.rings) {
     clearEllipse(map, ring.a, ring.b, 2.8, 2.8, { minRow: 23, maxRow: 40 })
     carveDisc(map, ring.a, ring.b, 2.4, map.unbuildable)
-    for (let b = Math.max(1, ring.b - 3); b <= Math.min(GREATWOOD_HEIGHT - 2, ring.b + 3); b++)
-      for (let a = Math.max(1, ring.a - 3); a <= Math.min(GREATWOOD_WIDTH - 2, ring.a + 3); a++) {
+    for (let b = Math.max(1, ring.b - 3); b <= Math.min(SOURCE_HEIGHT - 2, ring.b + 3); b++)
+      for (let a = Math.max(1, ring.a - 3); a <= Math.min(SOURCE_WIDTH - 2, ring.a + 3); a++) {
         const i = id(a, b)
         if (Math.hypot(a - ring.a, b - ring.b) <= 2.4 && map.trail[i]) map.trail[i] = 0
       }
   }
-  for (const ring of map.rings) protectSegment(map, ring.a, ring.b, GREATWOOD_MIDPOINT.a, GREATWOOD_MIDPOINT.b, 1.0)
-  for (const [a, b] of [[GREATWOOD_RINGS[0].a, 31], [GREATWOOD_RINGS[1].a, 31]]) {
-    protectSegment(map, a, GREATWOOD_RINGS[0].b, a, b, 0.8)
+  for (const ring of map.rings) protectSegment(map, ring.a, ring.b, SRC_MIDPOINT.a, SRC_MIDPOINT.b, 1.0)
+  for (const [a, b] of [[SRC_RINGS[0].a, 31], [SRC_RINGS[1].a, 31]]) {
+    protectSegment(map, a, SRC_RINGS[0].b, a, b, 0.8)
   }
-  carveDisc(map, GREATWOOD_MIDPOINT.a, GREATWOOD_MIDPOINT.b, 3.0, map.unbuildable)
+  carveDisc(map, SRC_MIDPOINT.a, SRC_MIDPOINT.b, 3.0, map.unbuildable)
 
   // Reserve trails, structures, keep, entries, supply crates and the western yard.
   for (let i = 0; i < total; i++) if (map.trail[i]) map.unbuildable[i] = 1
   for (const supply of map.supplies) carveDisc(map, supply.a, supply.b, 1.8, map.unbuildable, false)
-  map.unbuildable[id(GREATWOOD_KEEP.col, GREATWOOD_KEEP.row)] = 1
-  for (const entry of GREATWOOD_ENTRIES) map.unbuildable[id(entry.a, entry.b)] = 1
-  for (let b = 0; b < GREATWOOD_HEIGHT; b++)
+  map.unbuildable[id(SRC_KEEP.col, SRC_KEEP.row)] = 1
+  for (const entry of SRC_ENTRIES) map.unbuildable[id(entry.a, entry.b)] = 1
+  for (let b = 0; b < SOURCE_HEIGHT; b++)
     for (let a = 0; a <= 10; a++) map.unbuildable[id(a, b)] = 1
   for (const site of [map.siege.nexus, ...map.siege.towers]) carveDisc(map, site.a, site.b, 2.0, map.unbuildable, false)
   for (const sign of map.signs) {
@@ -565,8 +614,8 @@ function buildMap(seed, version, dress = true) {
     // Seeded stands break sightlines outside the protected glades, clearing,
     // rings, trails and siege yard while keeping the lanes open.
     const open = []
-    for (let b = 2; b < GREATWOOD_HEIGHT - 2; b++) {
-      for (let a = 11; a < GREATWOOD_WIDTH - 2; a++) {
+    for (let b = 2; b < SOURCE_HEIGHT - 2; b++) {
+      for (let a = 11; a < SOURCE_WIDTH - 2; a++) {
         const i = id(a, b)
         if (map.tree[i] || map.pathMask[i] || map.trail[i] || map.unbuildable[i]) continue
         if (a >= 63 && a <= 91 && b >= 21 && b <= 42) continue
@@ -605,32 +654,93 @@ function buildMap(seed, version, dress = true) {
   return map
 }
 
+// Rotate the authored landscape board a quarter turn clockwise so its long
+// axis runs north-south beside the Journey map. Every field of the board is
+// transformed, including path traces, glade shapes, terrain and flora.
+function rotateTile(oldId) {
+  const col = oldId % SOURCE_WIDTH, row = Math.floor(oldId / SOURCE_WIDTH)
+  return col * GREATWOOD_WIDTH + (SOURCE_HEIGHT - 1 - row)
+}
+function rotatePoint(a, b) {
+  return { a: SOURCE_HEIGHT - 1 - b, b: a }
+}
+function rotateArray(source) {
+  const out = new Array(source.length)
+  for (let i = 0; i < source.length; i++) out[rotateTile(i)] = source[i]
+  return out
+}
+function rotateMap(map) {
+  const rotate = source => {
+    const out = new Map()
+    for (const [key, tiles] of Object.entries(source)) out.set(key, tiles.map(rotateTile))
+    return Object.fromEntries(out)
+  }
+  const rings = map.rings.map(ring => ({ ...ring, ...rotatePoint(ring.a, ring.b) }))
+  const out = {
+    ...map,
+    width: GREATWOOD_WIDTH,
+    height: GREATWOOD_HEIGHT,
+    tree: rotateArray(map.tree),
+    trail: rotateArray(map.trail),
+    trailMask: rotateArray(map.trailMask),
+    unbuildable: rotateArray(map.unbuildable),
+    pathMask: rotateArray(map.pathMask),
+    terrain: rotateArray(map.terrain),
+    elevation: rotateArray(map.elevation),
+    flora: rotateArray(map.flora),
+    keep: { col: SOURCE_HEIGHT - 1 - map.keep.row, row: map.keep.col },
+    entries: map.entries.map(entry => ({ ...entry, ...rotatePoint(entry.a, entry.b) })),
+    rings,
+    ringList: Object.fromEntries(rings.map(ring => [ring.id, ring])),
+    midpoint: rotatePoint(map.midpoint.a, map.midpoint.b),
+    clearing: { ...rotatePoint(map.clearing.a, map.clearing.b),
+      rx: map.clearing.ry, ry: map.clearing.rx },
+    supplies: map.supplies.map(site => ({ ...site, ...rotatePoint(site.a, site.b) })),
+    siege: {
+      nexus: { ...map.siege.nexus, ...rotatePoint(map.siege.nexus.a, map.siege.nexus.b) },
+      towers: map.siege.towers.map(site => ({ ...site, ...rotatePoint(site.a, site.b) })),
+    },
+    signs: map.signs.map(site => ({ ...site, ...rotatePoint(site.a, site.b) })),
+    cover: map.cover.map(site => ({ ...site, ...rotatePoint(site.a, site.b) })),
+    glades: map.gladeList ?? map.glades.map(glade => {
+      const p = rotatePoint(glade.cx, glade.cy)
+      return { ...glade, cx: p.a, cy: p.b, rx: glade.ry, ry: glade.rx }
+    }),
+    paths: rotate(map.paths),
+    pathTiles: rotate(map.pathTiles),
+    connections: {
+      east: rotatePoint(77, 0),
+      west: rotatePoint(88, SOURCE_HEIGHT - 1),
+    },
+  }
+  delete out.gladeList
+  // Keep the opened connectors clear of construction and trees.
+  for (const key of Object.keys(out.pathTiles)) {
+    for (const tile of out.pathTiles[key]) {
+      if (out.trail[tile]) out.unbuildable[tile] = 1
+    }
+  }
+  return out
+}
+
 // Derived discovery and preview masks are cached once per generated board.
 function finalizeSinew(map) {
   const total = map.tree.length
   const width = map.width
   const bytes = new Uint8Array(total)
   const add = i => { if (i >= 0 && i < total) bytes[i] = 1 }
-  // Clearing.
-  for (let b = 23; b <= 40; b++) {
-    for (let a = 65; a <= 89; a++) {
-      const u = (a - GREATWOOD_CLEARING.a) / GREATWOOD_CLEARING.rx
-      const v = (b - GREATWOOD_CLEARING.b) / GREATWOOD_CLEARING.ry
-      if (u * u + v * v <= 1) add(id(a, b, width))
+  const ellipse = (cx, cy, rx, ry) => {
+    for (let b = Math.max(1, Math.floor(cy - ry)); b <= Math.min(GREATWOOD_HEIGHT - 2, Math.ceil(cy + ry)); b++) {
+      for (let a = Math.max(1, Math.floor(cx - rx)); a <= Math.min(width - 2, Math.ceil(cx + rx)); a++) {
+        const u = (a - cx) / rx, v = (b - cy) / ry
+        if (u * u + v * v <= 1) add(id(a, b, width))
+      }
     }
   }
-  // Keep building area.
-  for (let b = 22; b <= 40; b++) {
-    for (let a = Math.floor(GREATWOOD_KEEP.col - 8.5); a <= GREATWOOD_WIDTH - 2; a++) {
-      const u = (a - GREATWOOD_KEEP.col) / 8.5
-      const v = (b - GREATWOOD_KEEP.row) / 9.5
-      if (u * u + v * v <= 1) add(id(a, b, width))
-    }
-  }
+  ellipse(GREATWOOD_CLEARING.a, GREATWOOD_CLEARING.b, GREATWOOD_CLEARING.rx, GREATWOOD_CLEARING.ry)
+  ellipse(GREATWOOD_KEEP.col, GREATWOOD_KEEP.row, 9.5, 8.5)
   // Full central road from the midpoint to the keep with buildable shoulders.
-  const centre = map.pathTiles.centre ?? []
-  const shared = map.pathTiles.shared ?? []
-  const tail = [...centre, ...shared]
+  const tail = [...(map.pathTiles.centre ?? []), ...(map.pathTiles.shared ?? [])]
   for (const tile of tail) {
     const a = tile % width, b = Math.floor(tile / width)
     for (let db = -2; db <= 2; db++) for (let da = -2; da <= 2; da++) {
@@ -642,11 +752,11 @@ function finalizeSinew(map) {
   }
   map.openingExplored = greatwoodMaskFromBytes(bytes)
   map.openingExploredBytes = bytes
-  // The reveal sweeps the three western muster yards, their first glades and
-  // the foundation yard, without uncovering the supply crates.
+  // The reveal sweeps the northern muster yards, their first glades and the
+  // foundation yard without uncovering the supply crates.
   const reveal = new Uint8Array(total)
-  for (let b = 1; b < GREATWOOD_HEIGHT - 1; b++)
-    for (let a = 1; a <= 40; a++) reveal[id(a, b, width)] = 1
+  for (let b = 1; b <= 40; b++)
+    for (let a = 1; a < width - 1; a++) reveal[id(a, b, width)] = 1
   map.revealExplored = greatwoodMaskFromBytes(reveal)
   map.revealExploredBytes = reveal
 }
@@ -673,16 +783,89 @@ export function greatwoodMap(seed) {
   const hit = cache.get(key)
   if (hit) return hit
   if (cache.size >= MAX_CACHE) cache.delete(cache.keys().next().value)
-  let map = buildMap(cleanSeed, GREATWOOD_VERSION, true)
-  if (!validateMap(map)) map = buildMap(cleanSeed, GREATWOOD_VERSION, false)
-  if (!validateMap(map)) map = buildMap(0, GREATWOOD_VERSION, false)
+  let source = buildMap(cleanSeed, GREATWOOD_VERSION, true)
+  if (!validateMap(source)) source = buildMap(cleanSeed, GREATWOOD_VERSION, false)
+  if (!validateMap(source)) source = buildMap(0, GREATWOOD_VERSION, false)
+  const map = rotateMap(source)
   finalizeSinew(map)
   cache.set(key, map)
   return map
 }
 
+function validateRotatedMap(map) {
+  if (!map || map.width !== GREATWOOD_WIDTH || map.height !== GREATWOOD_HEIGHT ||
+      !map.tree || map.tree.length !== GREATWOOD_WIDTH * GREATWOOD_HEIGHT) return false
+  const width = GREATWOOD_WIDTH, height = GREATWOOD_HEIGHT
+  const localId = (a, b) => b * width + a
+  const keep = localId(GREATWOOD_KEEP.col, GREATWOOD_KEEP.row)
+  if (!raiderOpen(map, keep) || !map.pathMask[keep]) return false
+  const raider = connected(map, keep, i => raiderOpen(map, i))
+  for (const entry of GREATWOOD_ENTRIES) {
+    const i = localId(entry.a, entry.b)
+    if (!raiderOpen(map, i) || !raider[i]) return false
+  }
+  const walker = connected(map, keep, i => map.tree[i] === 0)
+  const mid = localId(GREATWOOD_MIDPOINT.a, GREATWOOD_MIDPOINT.b)
+  if (!raiderOpen(map, mid) || !raider[mid] || !walker[mid]) return false
+  for (const ring of map.rings) {
+    const c = localId(ring.a, ring.b)
+    if (map.tree[c] || map.trail[c] || !raider[c] || !walker[c]) return false
+    for (let b = Math.max(1, ring.b - 3); b <= Math.min(height - 2, ring.b + 3); b++)
+      for (let a = Math.max(1, ring.a - 3); a <= Math.min(width - 2, ring.a + 3); a++)
+        if (Math.hypot(a - ring.a, b - ring.b) <= 2.4 &&
+            (map.tree[localId(a, b)] || !map.unbuildable[localId(a, b)])) return false
+  }
+  if (!Array.isArray(map.supplies) || map.supplies.length !== 2) return false
+  for (const supply of map.supplies) {
+    const i = localId(supply.a, supply.b)
+    if (map.tree[i] || !map.trail[i] || !map.unbuildable[i] || !walker[i] || raider[i]) return false
+  }
+  if (!map.siege || !map.siege.nexus || !Array.isArray(map.siege.towers) || map.siege.towers.length !== 3)
+    return false
+  for (const site of [map.siege.nexus, ...map.siege.towers]) {
+    const i = localId(site.a, site.b)
+    if (map.tree[i] || map.pathMask[i] || !map.unbuildable[i] || !walker[i]) return false
+  }
+  let trailCount = 0
+  for (let i = 0; i < map.trail.length; i++) {
+    if (!map.trail[i]) continue
+    trailCount++
+    if (map.tree[i] || map.pathMask[i] || !map.unbuildable[i] || !walker[i]) return false
+  }
+  if (trailCount < 80) return false
+  for (let i = 0; i < map.tree.length; i++) if (!map.tree[i] && !walker[i]) return false
+  const north = localId(GREATWOOD_ENTRIES[0].a, GREATWOOD_ENTRIES[0].b)
+  const south = localId(GREATWOOD_ENTRIES[2].a, GREATWOOD_ENTRIES[2].b)
+  const onlyNorth = (() => {
+    const seen = new Uint8Array(width * height)
+    const queue = [north]
+    seen[north] = 1
+    for (let head = 0; head < queue.length; head++) {
+      const i = queue[head], a = i % width, b = Math.floor(i / width)
+      for (const [da, db] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        const na = a + da, nb = b + db
+        if (na < 0 || na >= width || nb < 0 || nb >= height) continue
+        const n = localId(na, nb)
+        if (seen[n] || !raiderOpen(map, n)) continue
+        if (nb >= 124) continue
+        seen[n] = 1
+        queue.push(n)
+      }
+    }
+    return seen
+  })()
+  if (onlyNorth[south]) return false
+  for (let b = 0; b <= 120; b++) {
+    for (const a of [19, 20, 40, 41]) {
+      const i = localId(a, b)
+      if (raiderOpen(map, i) && !map.pathMask[i]) return false
+    }
+  }
+  return true
+}
+
 export function validateGreatwoodMap(map) {
-  return validateMap(map)
+  return validateRotatedMap(map)
 }
 
 export const GREATWOOD_TILES = GREATWOOD_WIDTH * GREATWOOD_HEIGHT

@@ -243,7 +243,7 @@ test('three-watches seed is fresh from Greatwood and retry keeps it and locked t
   // Lock on first specialist reservation; the pick survives retry.
   const site = findSite(camp, 1, rules.towers.findIndex(t => t.id === 'skipping-bow'))
   assert.notEqual(site, null)
-  stand(camp, 1, site + 1)
+  stand(camp, 1, findStand(camp, 1, site, rules.towers.findIndex(t => t.id === 'skipping-bow')))
   assert.equal(act(camp, { kind: 'build', i: site, type: rules.towers.findIndex(t => t.id === 'skipping-bow') }), undefined)
   assert.equal(tradeLocked(camp, 1), true)
   assert.equal(act(camp, { kind: 'trade', type: 'rigger' }), 'Trade locked')
@@ -299,7 +299,7 @@ test('trade choices allow duplicates, gate specialist plans and survive role cha
   g.units = []
   const tower = g.towers[0]
   tower.ready = 0
-  const targetTile = (tower.i + 1) * 1
+  const targetTile = nearestRoad(g, tower.i)
   const target = spawnEnemy(g, 'skitter', targetTile, {
     a: x(targetTile, g.width), b: y(targetTile, g.width),
   })
@@ -395,13 +395,28 @@ test('Skipping Bow chains to five distinct enemies in one tick, nearest first, t
   g.phase = 'play'; g.threeWatches.schedule = []; g.threeWatches.waveStarted = true; g.tick = 50
   const tower = g.towers[0]
   tower.ready = 0
-  const road = nearestRoad(g, tile)
+  const map = mapAt(g, 0)
+  let road = null
+  for (let i = 0; i < boardTiles(g) && road == null; i++) {
+    if (!map.pathMask[i] || map.tree[i]) continue
+    for (const off of [1, -1, g.width, -g.width]) {
+      const ti = i + off
+      if (ti < 0 || ti >= boardTiles(g) || map.tree[ti]) continue
+      tower.i = ti
+      const probe = spawnEnemy(g, 'ox', i)
+      g.units = [probe]
+      tower.ready = 0
+      g.shots = []
+      if (fireWatchTower(g, tower)) { road = i; break }
+    }
+  }
+  g.units = []
+  g.shots = []
   assert.notEqual(road, null)
   const baseA = x(road, g.width), baseB = y(road, g.width)
   const units = []
   for (let n = 0; n < 7; n++) {
-    const t = road
-    units.push(spawnEnemy(g, 'ox', t, { hp: 480, max: 480, a: baseA + n, b: baseB }))
+    units.push(spawnEnemy(g, 'ox', road, { hp: 480, max: 480, a: baseA, b: baseB + n }))
   }
   const first = units[0]
   const tiedA = spawnEnemy(g, 'ox', road, { hp: 480, max: 480, a: first.a + 1, b: first.b })

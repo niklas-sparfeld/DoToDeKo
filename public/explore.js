@@ -4,6 +4,7 @@ import { heroesAvailable } from './expedition.js'
 import { spawnGroundItem } from './inventory.js'
 import {
   W, H, FIELD_H, WOODS, fieldCell, fieldTile, localTree, regionX, x, y, localTile, depthAt, areaAt, sectorMap, mapAt, hashSeed, seededRandom,
+  greatwoodLocal, activeForestTile, isContinuation, isForestBoard,
 } from './world.js'
 import { isGreatwood, greatwoodMaskBit, GREATWOOD_TILES } from './greatwood-map.js'
 import { isThreeWatches } from './three-watches-map.js'
@@ -31,8 +32,14 @@ function validExploredString(value, length = CHARS) {
 }
 
 export function isExplored(g, depth, local) {
-  if (isThreeWatches(g)) return greatwoodMaskBit(g.threeWatches?.explored, local)
-  if (isGreatwood(g)) return greatwoodMaskBit(g.greatwood?.explored, local)
+  if (isThreeWatches(g) || isGreatwood(g)) {
+    if (isContinuation(g) && !activeForestTile(g, local)) return true
+    const maskTile = greatwoodLocal(g, local)
+    if (maskTile < 0) return false
+    return isThreeWatches(g)
+      ? greatwoodMaskBit(g.threeWatches?.explored, maskTile)
+      : greatwoodMaskBit(g.greatwood?.explored, maskTile)
+  }
   if (!Number.isInteger(local) || local < 0 || local >= TILES) return false
   if (local < W * H) return true
   const bits = g?.exploration?.explored?.[depth]
@@ -102,6 +109,7 @@ export function revealAround(g, depth, local, radius) {
 }
 
 export function isHidden(g, i) {
+  if (isContinuation(g) && isForestBoard(g) && !activeForestTile(g, i)) return false
   if (isThreeWatches(g)) return !isExplored(g, 1, i)
   if (isGreatwood(g)) return !isExplored(g, 1, i)
   return i >= g.width * H && fieldTile(g, i) && !isExplored(g, depthAt(g, i), localTile(g, i))
@@ -109,8 +117,15 @@ export function isHidden(g, i) {
 // Current sight is separate from persistent discovery. Greatwood hides live
 // targets beyond the derived sight mask; older boards retain their behavior.
 export function isVisible(g, i) {
-  if (isThreeWatches(g)) return greatwoodMaskBit(g.threeWatches?.sight, i)
-  if (isGreatwood(g)) return greatwoodMaskBit(g.greatwood?.sight, i)
+  if (isContinuation(g) && isForestBoard(g) && !activeForestTile(g, i)) return true
+  if (isThreeWatches(g)) {
+    const local = greatwoodLocal(g, i)
+    return local >= 0 && greatwoodMaskBit(g.threeWatches?.sight, local)
+  }
+  if (isGreatwood(g)) {
+    const local = greatwoodLocal(g, i)
+    return local >= 0 && greatwoodMaskBit(g.greatwood?.sight, local)
+  }
   return !isHidden(g, i)
 }
 

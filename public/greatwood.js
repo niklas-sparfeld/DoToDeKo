@@ -2,7 +2,7 @@ import { rules, buffTotal, heroStats, enemy, waveScale, difficultyAttack, curren
 import {
   x, y, position, mapAt, treeAt, boardHeight, boardTiles, greatwoodKeepTile, greatwoodEntryTile,
   fieldCell, worldCell, sectorEnd, isGreatwood, GREATWOOD_WIDTH, GREATWOOD_HEIGHT,
-  GREATWOOD_ENTRIES, GREATWOOD_RINGS, GREATWOOD_KEEP,
+  GREATWOOD_ENTRIES, GREATWOOD_RINGS, GREATWOOD_KEEP, greatwoodLocal,
 } from './world.js'
 import { radius, capture, surface, rifleRadius } from './camp-map.js'
 import { pushNotice } from './notices.js'
@@ -117,7 +117,7 @@ export function ringFriendlyOwned(ring) {
 }
 
 export function ringKnown(g, ring) {
-  return greatwoodExplored(g, ring.b * GREATWOOD_WIDTH + ring.a)
+  return greatwoodExplored(g, ring.b * g.width + ring.a)
 }
 
 export function captureGreatwood(g) {
@@ -174,15 +174,22 @@ function pathSteps(next, start, goal, width, maxSteps = 20000) {
   return Infinity
 }
 
-function greatwoodStageTile(g, band, col) {
+function greatwoodStageTile(g, band, row) {
   const map = mapAt(g, 0)
   const tiles = map.pathTiles?.[band] ?? []
   let best = null, bestD = Infinity
   for (const tile of tiles) {
-    const d = Math.abs(x(tile, g.width) - col)
+    const d = Math.abs(y(tile, g.width) - row)
     if (d < bestD) { bestD = d; best = tile }
   }
   return best
+}
+
+function greatwoodBandAt(g, i) {
+  const col = x(i, g.width)
+  if (col >= 40) return 'north'
+  if (col <= 18) return 'south'
+  return 'centre'
 }
 
 function openingWave(g) {
@@ -225,16 +232,14 @@ function scheduleWave(g, wave) {
       }
       if (opening) spawn.spawnI = mid
       else if (stageCol != null && n === 0) {
-        let col = stageCol
+        let row = stageCol
         for (const tower of g.towers ?? []) {
           if (tower.fixed) continue
-          const row = Math.floor(tower.i / g.width)
-          const band = row <= 20 ? 'north' : row <= 43 ? 'centre' : 'south'
-          if (band !== entry.band) continue
-          const towerCol = tower.i % g.width
-          if (towerCol < col) col = Math.min(col, towerCol - 4)
+          if (greatwoodBandAt(g, tower.i) !== entry.band) continue
+          const towerRow = Math.floor(tower.i / g.width)
+          if (towerRow < row) row = Math.min(row, towerRow - 4)
         }
-        const tile = greatwoodStageTile(g, entry.band, Math.max(entry.a, col))
+        const tile = greatwoodStageTile(g, entry.band, Math.max(entry.b, row))
         if (tile != null) spawn.spawnI = tile
       }
       schedule.push(spawn)
