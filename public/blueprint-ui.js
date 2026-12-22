@@ -94,7 +94,6 @@ export function blueprintPreviewFor(g, state, hoverI) {
     return box ? { copy: box } : null
   }
   if (state?.planner) {
-    if (state.plannerConfirm) return { ...state.plannerConfirm, kind: 'planner', confirm: true }
     const drag = state.drag?.kind === 'blueprint-planner' ? state.drag : null
     return engineerPlannerPreview(g, state, drag?.startI, drag?.endI, hoverI)
   }

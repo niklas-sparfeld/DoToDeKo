@@ -694,7 +694,7 @@ export function relocatePreview(g, h, towerId, to, { arrival = false, pending = 
 function manage(g, kind, i, selection, details = {}) {
   const strict = details.planner === true || details.towers !== undefined ||
     details.amount !== undefined || details.loss !== undefined ||
-    details.phase !== undefined || details.confirm !== undefined
+    details.phase !== undefined
   if (details.phase !== undefined && details.phase !== g.phase) return 'Phase changed'
   // Compare the displayed types and levels before spending shared gold.
   let entries = []
@@ -748,8 +748,6 @@ function manage(g, kind, i, selection, details = {}) {
   if (kind === 'sell') {
     if (details.amount !== undefined && details.amount !== sale) return 'Price changed'
     if (details.loss !== undefined && details.loss !== loss) return 'Price changed'
-    const needsConfirm = towers.length > 1 || g.phase !== 'plan' || loss > 0
-    if (strict && needsConfirm && details.confirm !== true) return 'Confirm sale'
     g.gold += sale
     for (const t of towers) cancelRushForTower(g, t.id)
     g.towers = g.towers.filter(t => !seen.has(t))
@@ -795,12 +793,12 @@ function travelToGate(g, offset) {
 
 export function act(
   g,
-  { kind, mode, area, world, map, input, i, selection, type = 0, difficulty, a, b, id, slot = 0, to, target, queue = false, nearest = false, paused, self: selfCast = false, yaw, pitch, approach: approachCast = false, suspended, ticks, follow, priority, pingKind, action, requestId, epoch, land, cells, ids, jobId, towers, amount, loss, confirm, phase, planner, towerIds, enemyId, clear, rush, site, spawn, ...extra },
+  { kind, mode, area, world, map, input, i, selection, type = 0, difficulty, a, b, id, slot = 0, to, target, queue = false, nearest = false, paused, self: selfCast = false, yaw, pitch, approach: approachCast = false, suspended, ticks, follow, priority, pingKind, action, requestId, epoch, land, cells, ids, jobId, towers, amount, loss, phase, planner, towerIds, enemyId, clear, rush, site, spawn, ...extra },
   _role,
   player,
   receipt,
 ) {
-  const details = { ...extra, action, requestId, confirm, id, amount, loss, phase, clear, rush, site, spawn, target, to, a, b }
+  const details = { ...extra, action, requestId, id, amount, loss, phase, clear, rush, site, spawn, target, to, a, b }
   const h = g.party.find(p => p.player === player)
   if (kind === 'pause') {
     if (g.phase === 'lost') return 'Round over'
@@ -1257,7 +1255,7 @@ export function act(
         towers.some(t => !Number.isInteger(t?.id)) || phase == null ||
         !Number.isFinite(amount) || (kind === 'sell' && !Number.isFinite(loss))))
       return 'Use the tower planner'
-    return manage(g, kind, i, selection, { towers, amount, loss, confirm, phase, planner })
+    return manage(g, kind, i, selection, { towers, amount, loss, phase, planner })
   }
   const approach = kind === 'move' && nearest === true
   const outside = approach && i === null && Number.isFinite(a) && Number.isFinite(b)

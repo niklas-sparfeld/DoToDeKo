@@ -61,14 +61,14 @@ Mark eligible towers in green with upward arrows. Show the eligible count and to
 
 ### Deconstruction planner (Alt+D)
 
-Use red stripes and a sale icon distinct from ghost removal. Show the count, total refund and gold lost (total invested minus refund). Require explicit confirmation for every multi-tower sale and every combat sale, including a single tower. Repeat the amounts in the confirmation. A single planning sale with a full refund can proceed on release. Exit the tool after a sale. Ctrl+Z never reverses a sale or an upgrade.
+Use red stripes and a sale icon distinct from ghost removal. Show the count, total refund and gold lost (total invested minus refund). Execute on release without a confirmation step, including multi-tower and combat sales. Exit the tool after a sale. Ctrl+Z never reverses a sale or an upgrade.
 
 ### Inspection and implementation
 
 - With an empty hand, clicking a tower opens read-only inspection with level, range, combat stats, next-level changes and cost or max/locked status. Remove Engineer Upgrade and Sell buttons, selection shortcuts and tower control groups. Clear stale selections and active tools on role changes. Keep quickbar numbers, Q picking, R rotation and repair. Foreman tower selection, groups, Q upgrade and R sell stay intact.
 - Connect the toolbar and gesture previews in `public/hud.js`, `public/input.js` and `public/bindings.js`. Reuse `public/towerInfo.js` for inspection. Keep planner targets separate from command selection. Update controls help and the full-slot hint to point Engineers to the sale tool.
-- Reuse `towerTotals`, refund rules and the existing management logic in `public/actions.js`. Send the previewed tower IDs, tiles, types and levels plus the quoted amounts and phase. Validate against current server state and commit atomically. Reject stale targets, changed prices or a planning-to-combat transition and refresh the preview. Require fresh confirmation when applicable. Never substitute a replacement on the same tile. Preserve route updates, slot accounting and owner credit.
-- **Proof.** Test single and mixed-level area upgrades, insufficient shared gold, both confirmation triggers, cancellation and a wave starting mid-sale. In two tabs change or replace a target during confirmation. Verify no unintended sale or spend. Check inspection and both planners on desktop, then swap roles and verify Foreman commands. Cover Blueprint input, bindings, selection, tower info and server validation.
+- Reuse `towerTotals`, refund rules and the existing management logic in `public/actions.js`. Send the previewed tower IDs, tiles, types and levels plus the quoted amounts and phase. Validate against current server state and commit atomically. Reject stale targets, changed prices or a planning-to-combat transition and refresh the preview. Never substitute a replacement on the same tile. Preserve route updates, slot accounting and owner credit.
+- **Proof.** Test single and mixed-level area upgrades, insufficient shared gold, immediate multi-tower and combat sales, cancellation and a wave starting mid-sale. In two tabs change or replace a target before release. Verify no unintended sale or spend. Check inspection and both planners on desktop, then swap roles and verify Foreman commands. Cover Blueprint input, bindings, selection, tower info and server validation.
 
 ## 1. Focus fire
 

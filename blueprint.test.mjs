@@ -613,10 +613,10 @@ test('blueprint UI exposes the icon bar, tools, status and live controls', () =>
   const art = readFileSync(root + 'public/art.js', 'utf8')
   const css = readFileSync(root + 'public/styles/commands.css', 'utf8')
   for (const id of ['blueprintBar', 'blueprintQuickbar', 'blueprintTools', 'blueprintCopy', 'blueprintPaste',
-    'blueprintUpgradePlanner', 'blueprintDeconstruct', 'blueprintStatus', 'plannerConfirm'])
+    'blueprintUpgradePlanner', 'blueprintDeconstruct', 'blueprintStatus'])
     assert.match(html, new RegExp('id="' + id + '"'))
   for (const id of ['blueprintCommands', 'blueprintBuildings', 'blueprintClear',
-    'blueprintRemoveGhosts', 'blueprintRobots', 'buildingsMenu', 'buildingsGrid'])
+    'blueprintRemoveGhosts', 'blueprintRobots', 'buildingsMenu', 'buildingsGrid', 'plannerConfirm'])
     assert.doesNotMatch(html, new RegExp('id="' + id + '"'))
   const healthAt = html.indexOf('id="healthBar"')
   const barAt = html.indexOf('id="blueprintBar"')

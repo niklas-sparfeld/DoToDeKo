@@ -34,7 +34,6 @@ const exact = new Map([
   ['Tower is relocating', 'towerRelocating'],
   ['Maximum level', 'maxLevel'],
   ['Price changed', 'priceChanged'],
-  ['Confirm sale', 'confirmSale'],
   ['Action unavailable', 'actionUnavailable'],
   ['Choose an unfinished tower', 'chooseUnfinishedTower'],
   ['Tower is already complete', 'towerComplete'],

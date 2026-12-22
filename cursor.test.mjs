@@ -120,18 +120,18 @@ test('pan speed normalizes diagonals, caps long frames and uses zoom conversion'
   assert.equal(panCamera(view, { x: 0, y: 0 }, 50), false)
 })
 
-test('wheel actions separate trackpad panning, orbit, pinch and mouse notches', () => {
+test('wheel actions zoom by default while Shift pans and Alt orbits', () => {
   assert.equal(wheelDelta(3, 1), 48)
   assert.equal(wheelDelta(2, 2), 600)
   assert.equal(wheelDelta(Infinity, 0), 0)
-  assert.deepEqual(wheelCameraAction({ deltaX: 4, deltaY: -12, deltaMode: 0 }), {
-    kind: 'pan', dx: 4, dy: -12,
-  })
-  assert.equal(wheelCameraAction({ deltaX: 4, deltaY: 0, deltaMode: 0 }).kind, 'pan')
+  assert.equal(wheelCameraAction({ deltaX: 4, deltaY: -12, deltaMode: 0 }).kind, 'zoom')
+  assert.equal(wheelCameraAction({ deltaX: 4, deltaY: 0, deltaMode: 0 }).kind, 'zoom')
   assert.equal(wheelCameraAction({ deltaY: 100, deltaMode: 0 }).kind, 'zoom')
   assert.equal(wheelCameraAction({ deltaY: 3, deltaMode: 1 }).kind, 'zoom')
   assert.equal(wheelCameraAction({ deltaY: 12, deltaMode: 0, ctrlKey: true }).kind, 'zoom')
-  assert.equal(wheelCameraAction({ deltaY: 100, deltaMode: 0, shiftKey: true }).kind, 'pan')
+  assert.deepEqual(wheelCameraAction({ deltaX: 4, deltaY: -12, deltaMode: 0, shiftKey: true }), {
+    kind: 'pan', dx: 4, dy: -12,
+  })
   assert.deepEqual(wheelCameraAction({ deltaX: 2, deltaY: 3, deltaMode: 1, altKey: true }), {
     kind: 'orbit', dx: 32, dy: 48,
   })

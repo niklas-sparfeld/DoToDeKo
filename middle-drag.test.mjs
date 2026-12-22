@@ -63,7 +63,7 @@ test('trackpad drags pan and rotate without a middle button while Alt+click stil
   assert.equal(calls.at(-1)[0], 'ping')
 })
 
-test('trackpad scroll pans, Alt+scroll orbits, and mouse wheel or pinch zooms', t => {
+test('trackpad scroll, mouse wheel and pinch zoom as before while Alt+scroll orbits', t => {
   const { map, view, calls } = controls(t)
   view.angle = -0.4
   view.tilt = 0.8
@@ -79,15 +79,22 @@ test('trackpad scroll pans, Alt+scroll orbits, and mouse wheel or pinch zooms', 
   })
 
   wheel({ deltaX: 12, deltaY: -8 })
-  const pan = calls.at(-1)
-  assert.equal(pan[0], 'pan')
-  assert.ok(Math.abs(view.a - 412) < 1e-9)
-  assert.ok(Math.abs(view.b - 292) < 1e-9)
+  const trackpadZoom = calls.at(-1)
+  assert.equal(trackpadZoom[0], 'zoom')
+  assert.ok(Math.abs(trackpadZoom[1] - Math.exp(8 * 0.0018)) < 1e-9)
+  assert.equal(trackpadZoom[2], 400)
+  assert.equal(trackpadZoom[3], 300)
 
   wheel({ deltaY: 100 })
   assert.equal(calls.at(-1)[0], 'zoom')
   wheel({ deltaY: 12, ctrlKey: true })
   assert.equal(calls.at(-1)[0], 'zoom')
+
+  wheel({ deltaX: 12, deltaY: -8, shiftKey: true })
+  const pan = calls.at(-1)
+  assert.equal(pan[0], 'pan')
+  assert.ok(Math.abs(view.a - 412) < 1e-9)
+  assert.ok(Math.abs(view.b - 292) < 1e-9)
 
   wheel({ deltaX: 30, deltaY: -20, altKey: true })
   const orbit = calls.at(-1)

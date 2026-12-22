@@ -64,8 +64,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   $('blueprintPaste').onclick = () => app.blueprintActions?.paste()
   $('blueprintUpgradePlanner').onclick = () => app.blueprintActions?.upgradePlanner()
   $('blueprintDeconstruct').onclick = () => app.blueprintActions?.sellPlanner()
-  $('plannerConfirmYes')?.addEventListener('click', () => app.blueprintActions?.confirmPlanner())
-  $('plannerConfirmNo')?.addEventListener('click', () => app.blueprintActions?.cancelPlanner())
   $('focusTarget')?.addEventListener('click', () => app.focusActions?.target())
   $('clearFocus')?.addEventListener('click', () => app.focusActions?.clear())
   $('enemyClose').onclick = () => {
@@ -1104,23 +1102,12 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       preview?.cells?.map(c => [c.i, c.type, c.state, c.towerId]) ?? [],
       preview?.cost ?? 0, preview?.slots ?? 0, preview?.distant, preview?.robots ?? null,
       preview?.count ?? 0, preview?.sale ?? 0, preview?.loss ?? 0, preview?.shortfall ?? 0,
-      preview?.needsConfirm ?? false, preview?.affordable ?? true, g.gold,
-      app.blueprint?.hand, app.blueprint?.planner, app.blueprint?.plannerConfirm != null,
+      preview?.affordable ?? true, g.gold,
+      app.blueprint?.hand, app.blueprint?.planner,
       blueprintHandText()])
     if (key === blueprintPreviewKey) return
     blueprintPreviewKey = key
     host.hidden = false
-    const confirm = app.blueprint?.plannerConfirm
-    const confirmBox = $('plannerConfirm')
-    if (confirmBox) {
-      confirmBox.hidden = !confirm
-      if (confirm) {
-        $('plannerConfirmText').textContent = tr(confirm.count === 1 ? 'hud.confirmSellOne' : 'hud.confirmSellMany', {
-          count: confirm.count, sale: confirm.sale, loss: confirm.loss,
-          combat: g.phase === 'play' ? tr('hud.combatConfirmation') : '',
-        })
-      }
-    }
     if (preview?.kind === 'planner') {
       host.classList.toggle('error', !!preview.error ||
         (preview.planner === 'upgrade' && preview.count > 0 && !preview.affordable))
@@ -1145,11 +1132,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       }
       const parts = [tr(preview.count === 1 ? 'hud.sellOne' : 'hud.sellMany', { count: preview.count }),
         tr('hud.refund', { amount: preview.sale }), tr('hud.lost', { amount: preview.loss })]
-      if (preview.needsConfirm) parts.push(tr('hud.confirmRequired'))
       host.textContent = parts.join(' · ')
       return
     }
-    if (confirmBox) confirmBox.hidden = true
     host.classList.toggle('error', !!preview?.error)
     if (preview?.error) {
       host.textContent = reasonText(preview.error, preview.error)
@@ -1278,7 +1263,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     $('blueprintBar').hidden = !blueprint
     $('blueprintQuickbar').hidden = !blueprint
     if (!blueprint && ($('blueprintStatus'))) $('blueprintStatus').hidden = true
-    if (!blueprint && ($('plannerConfirm'))) $('plannerConfirm').hidden = true
     if (blueprint) renderBlueprintQuickbar(g)
     updateBlueprintPreview()
     updateWorkerPreview()

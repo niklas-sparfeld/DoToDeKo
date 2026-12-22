@@ -118,8 +118,8 @@ Use a software cursor while locked. Keep the existing HTML and CSS.
    minimap coordinates, never the main projection. No accidental placement,
    blind cast or movement through HUD. Keep Journey strip navigation distinct.
    MMB orbits/tilts the field, Shift+MMB pans it. On trackpads, Alt+drag
-   pans, Alt+Shift+drag orbits/tilts, fine scroll pans, Alt+scroll orbits/tilts
-   and pinch zooms; Alt+click still pings without drag movement. Preserve wheel
+   pans, Alt+Shift+drag orbits/tilts, scroll/pinch zoom as before, Shift+scroll
+   pans and Alt+scroll orbits/tilts; Alt+click still pings without drag movement. Preserve wheel
    zoom around cursor, overview fade and minimap zoom as local extensions.
 5. On true viewport exit stop edge and continuous steering immediately.
    On blur, hidden document, modal, disconnect, role change or entry into

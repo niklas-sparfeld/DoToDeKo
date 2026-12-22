@@ -225,7 +225,7 @@ test('upgrade planner previews and upgrades each eligible tower exactly one leve
   assert.equal(g.towers[0].id, 99)
 })
 
-test('deconstruction planner requires confirmation for multi and combat sales and validates quotes', () => {
+test('deconstruction planner sells multi and combat towers immediately and validates quotes', () => {
   const g = blueprintGame()
   g.towers = [
     tower(1, ROW[0], 0, 1, 1),
@@ -236,40 +236,33 @@ test('deconstruction planner requires confirmation for multi and combat sales an
   assert.equal(quote.count, 2)
   assert.equal(quote.sale, towerTotals(g, picked).sale)
   assert.equal(quote.loss, quote.invested - quote.sale)
-  assert.equal(quote.needsConfirm, true)
+  assert.equal('needsConfirm' in quote, false)
   const state = structuredClone(g)
   const sold = quote.sale
   assert.equal(act(g, {
-    kind: 'sell', towers: quote.entries, amount: sold, loss: quote.loss, phase: g.phase, planner: true,
-  }), 'Confirm sale')
-  assert.deepEqual(g, state)
-  assert.equal(act(g, {
-    kind: 'sell', towers: quote.entries, amount: sold + 1, loss: quote.loss, phase: g.phase,
-    confirm: true, planner: true,
+    kind: 'sell', towers: quote.entries, amount: sold + 1, loss: quote.loss, phase: g.phase, planner: true,
   }), 'Price changed')
   assert.equal(act(g, {
-    kind: 'sell', towers: quote.entries, amount: sold, loss: quote.loss, phase: 'play',
-    confirm: true, planner: true,
+    kind: 'sell', towers: quote.entries, amount: sold, loss: quote.loss, phase: 'play', planner: true,
   }), 'Phase changed')
+  assert.deepEqual(g, state)
   const beforeGold = g.gold
   assert.equal(act(g, {
-    kind: 'sell', towers: quote.entries, amount: sold, loss: quote.loss, phase: g.phase,
-    confirm: true, planner: true,
+    kind: 'sell', towers: quote.entries, amount: sold, loss: quote.loss, phase: g.phase, planner: true,
   }), undefined)
   assert.equal(g.gold, beforeGold + sold)
   assert.equal(g.towers.length, 0)
   assert.equal(plannedBuilds(g).length, 0)
 
-  // A single planning full-refund sale proceeds; a single combat sale needs confirmation.
+  // A single planning full-refund sale proceeds immediately too.
   const single = blueprintGame()
   single.towers = [tower(5, ROW[0], 0, 1, 1)]
   const one = quoteSale(single, single.towers)
-  assert.equal(one.needsConfirm, false)
+  assert.equal('needsConfirm' in one, false)
   assert.equal(one.loss, 0)
   const singleGold = single.gold
   assert.equal(act(single, {
-    kind: 'sell', towers: one.entries, amount: one.sale, loss: one.loss, phase: single.phase,
-    confirm: false, planner: true,
+    kind: 'sell', towers: one.entries, amount: one.sale, loss: one.loss, phase: single.phase, planner: true,
   }), undefined)
   assert.equal(single.gold, singleGold + one.sale)
   assert.equal(single.towers.length, 0)
@@ -278,11 +271,11 @@ test('deconstruction planner requires confirmation for multi and combat sales an
   combat.phase = 'play'
   combat.towers = [tower(6, ROW[0], 0, 1, 1)]
   const combatQuote = quoteSale(combat, combat.towers)
-  assert.equal(combatQuote.needsConfirm, true)
+  assert.equal('needsConfirm' in combatQuote, false)
   assert.ok(combatQuote.loss > 0)
   const snapshot = structuredClone(combat)
   const order = { kind: 'sell', towers: combatQuote.entries, amount: combatQuote.sale,
-    loss: combatQuote.loss, phase: 'play', confirm: true, planner: true }
+    loss: combatQuote.loss, phase: 'play', planner: true }
   for (const field of ['phase', 'amount', 'loss', 'towers', 'planner']) {
     assert.ok(act(combat, { ...order, [field]: undefined, i: ROW[0] }))
   }
@@ -290,15 +283,7 @@ test('deconstruction planner requires confirmation for multi and combat sales an
   assert.ok(act(combat, { kind: 'sell', i: ROW[0] }))
   assert.ok(act(combat, { kind: 'upgrade', i: ROW[0] }))
   assert.deepEqual(combat, snapshot)
-  assert.equal(act(combat, {
-    kind: 'sell', towers: combatQuote.entries, amount: combatQuote.sale, loss: combatQuote.loss,
-    phase: 'play', planner: true,
-  }), 'Confirm sale')
-  assert.deepEqual(combat, snapshot)
-  assert.equal(act(combat, {
-    kind: 'sell', towers: combatQuote.entries, amount: combatQuote.sale, loss: combatQuote.loss,
-    phase: 'play', confirm: true, planner: true,
-  }), undefined)
+  assert.equal(act(combat, order), undefined)
   assert.equal(combat.towers.length, 0)
 })
 
@@ -334,44 +319,33 @@ test('upgrade and deconstruction tools preview boxes, keep or exit correctly and
   press('Escape')
   assert.equal(app.blueprint.planner, null)
 
-  // Multi-tower sale waits for explicit confirmation.
+  // Multi-tower sale applies immediately on release.
   app.g.towers = [tower(1, ROW[0], 0, 0, 1), tower(2, ROW[1], 0, 0, 1)]
   app.blueprintActions.sellPlanner()
   assert.equal(app.blueprint.planner, 'sell')
   map.onpointerdown(pointer(20 * 4, { clientY: 20 }))
   map.onpointermove(pointer(20 * 5, { clientY: 20 }))
   map.onpointerup(pointer(20 * 5, { clientY: 20 }))
-  assert.equal(calls.length, before, 'multi-tower release opens confirmation first')
-  assert.ok(app.blueprint.plannerConfirm)
-  assert.equal(app.blueprint.plannerConfirm.count, 2)
-  const confirmation = { ...app.blueprint.plannerConfirm }
-  app.blueprintActions.confirmPlanner()
+  assert.equal(calls.length, before + 1, 'multi-tower release sells immediately')
   const sale = calls.at(-1)
   assert.equal(sale[0], 'sell')
-  assert.equal(sale[2].confirm, true)
-  assert.equal(sale[2].amount, confirmation.sale)
-  assert.equal(sale[2].loss, confirmation.loss)
+  assert.equal(sale[2].confirm, undefined)
+  assert.equal(sale[2].towers.length, 2)
+  assert.equal(sale[2].amount, towerTotals(app.g, app.g.towers.slice(0, 2)).sale)
   assert.equal(app.blueprint.planner, null, 'sale exits the tool')
 
-  // A wave starting during confirmation refreshes the preview and requires
-  // a fresh confirmation for the combat refund.
+  // A wave starting before release rejects the stale preview and sends nothing.
   app.g.phase = 'plan'
   app.g.towers = [tower(11, ROW[0], 0, 1, 1), tower(12, ROW[1], 0, 0, 1)]
   app.blueprintActions.sellPlanner()
   map.onpointerdown(pointer(20 * 4, { clientY: 20 }))
-  map.onpointermove(pointer(20 * 5, { clientY: 20 }))
-  map.onpointerup(pointer(20 * 5, { clientY: 20 }))
-  const planningConfirm = { ...app.blueprint.plannerConfirm }
   const staleCalls = calls.length
   app.g.phase = 'play'
-  app.blueprintActions.confirmPlanner()
+  map.onpointerup(pointer(20 * 4, { clientY: 20 }))
   assert.equal(calls.length, staleCalls, 'phase change sends no stale sale')
-  assert.equal(app.blueprint.plannerConfirm.phase, 'play')
-  assert.ok(app.blueprint.plannerConfirm.loss > planningConfirm.loss)
-  app.blueprintActions.confirmPlanner()
-  assert.equal(calls.at(-1)[0], 'sell')
-  assert.equal(calls.at(-1)[2].phase, 'play')
-  assert.equal(calls.at(-1)[2].amount, app.blueprint.plannerConfirm?.sale ?? calls.at(-1)[2].amount)
+  assert.equal(app.blueprint.planner, 'sell')
+  press('Escape')
+  assert.equal(app.blueprint.planner, null)
 
   // Single planning sale with a full refund proceeds on release.
   app.g.phase = 'plan'
@@ -381,21 +355,24 @@ test('upgrade and deconstruction tools preview boxes, keep or exit correctly and
   click(20 * 4, { clientY: 20 })
   assert.equal(calls.length, beforeSingle + 1)
   assert.equal(calls.at(-1)[0], 'sell')
-  assert.equal(calls.at(-1)[2].confirm, false)
+  assert.equal(calls.at(-1)[2].confirm, undefined)
   assert.equal(app.blueprint.planner, null)
 
-  // Single combat sale requires confirmation; right-click cancels without selling.
+  // Single combat sale applies immediately; right-click cancels without selling.
   app.g.phase = 'play'
   app.g.towers = [tower(8, ROW[0], 0, 0, 1)]
   app.blueprintActions.sellPlanner()
   const beforeCombat = calls.length
   click(20 * 4, { clientY: 20 })
-  assert.equal(calls.length, beforeCombat)
-  assert.ok(app.blueprint.plannerConfirm)
+  assert.equal(calls.length, beforeCombat + 1)
+  assert.equal(calls.at(-1)[0], 'sell')
+  assert.equal(calls.at(-1)[2].phase, 'play')
+  assert.equal(calls.at(-1)[2].confirm, undefined)
+  assert.equal(app.blueprint.planner, null)
+  app.blueprintActions.sellPlanner()
   click(20 * 4, { clientY: 20, button: 2 })
   assert.equal(app.blueprint.planner, null)
-  assert.equal(app.blueprint.plannerConfirm, null)
-  assert.equal(calls.length, beforeCombat)
+  assert.equal(calls.length, beforeCombat + 1)
 })
 
 test('Engineer empty-hand clicks inspect towers read-only while Foreman selection stays intact', t => {
@@ -460,9 +437,9 @@ test('deployment dialog explains Foreman and Engineer choices and new shortcuts 
   assert.equal(bindings.builder.tower3, 'KeyV')
   assert.equal(bindings.builder.relocate, 'KeyX')
   assert.equal(bindings.blueprint.menu, undefined)
-  for (const id of ['blueprintCopy', 'blueprintPaste', 'blueprintUpgradePlanner', 'blueprintDeconstruct', 'plannerConfirm'])
+  for (const id of ['blueprintCopy', 'blueprintPaste', 'blueprintUpgradePlanner', 'blueprintDeconstruct'])
     assert.match(html, new RegExp('id="' + id + '"'))
-  assert.doesNotMatch(html, /id="(?:blueprintBuildings|blueprintClear|blueprintRemoveGhosts|buildingsMenu)"/)
+  assert.doesNotMatch(html, /id="(?:blueprintBuildings|blueprintClear|blueprintRemoveGhosts|buildingsMenu|plannerConfirm)"/)
   assert.match(roster, /Excels at building large defenses/)
   assert.match(roster, /Excels at directing the front line/)
   assert.match(roster, /copy and paste layouts/)

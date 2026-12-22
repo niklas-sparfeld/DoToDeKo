@@ -38,7 +38,6 @@ import {
   mirrorPattern, patternCellsAt, patternFromCells, resetBlueprintLocal, rotatePattern,
 } from './blueprint.js'
 import { blueprintCellsFor, blueprintCopyBox, extendStroke, engineerPlannerPreview } from './blueprint-ui.js'
-import { quoteSale } from './planners.js'
 import { t, content, formatNumberFor } from './i18n.js'
 
 // Keyboard, pointer and minimap controls. Every action goes through the same
@@ -508,7 +507,6 @@ export function createInput(app, api) {
       state.drag = null
     }
     state.planner = null
-    state.plannerConfirm = null
     state.preview = null
     app.marquee = null
   }
@@ -520,7 +518,6 @@ export function createInput(app, api) {
       if (app.drag === state.drag) app.drag = null
       state.drag = null
     }
-    state.plannerConfirm = null
     state.preview = null
     app.marquee = null
   }
@@ -540,59 +537,6 @@ export function createInput(app, api) {
     state.hand = null
     state.copyBox = false
     state.previousHand = null
-    state.plannerConfirm = null
-    update()
-  }
-
-  function configPlannerSale(preview, liveTowers) {
-    const cells = liveTowers.map(t => ({ i: t.i, type: t.type, towerId: t.id }))
-    return { ...preview, towers: liveTowers, cells, phase: app.g.phase }
-  }
-
-  function confirmPlannerSale(preview, confirmed = false) {
-    const g = app.g
-    const state = app.blueprint
-    if (!g || !blueprintActive() || ended() || !app.online || !preview?.entries?.length) return
-    if (confirmed && preview.entries) {
-      const live = []
-      for (const entry of preview.entries) {
-        const tower = g.towers.find(t => t.id === entry.id)
-        if (!tower || tower.i !== entry.i || tower.type !== entry.type || (tower.level ?? 0) !== entry.level) {
-          resetPlannerSelection()
-          if (state?.planner) state.preview = engineerPlannerPreview(g, state, preview.start, preview.end)
-          update()
-          toast(t('input.saleRefreshed'))
-          return
-        }
-        live.push(tower)
-      }
-      const fresh = quoteSale(g, live)
-      if (g.phase !== preview.phase || fresh.sale !== preview.sale || fresh.loss !== preview.loss ||
-          fresh.count !== preview.count || fresh.needsConfirm !== preview.needsConfirm) {
-        const refreshed = configPlannerSale({
-          ...preview, ...fresh, kind: 'planner', planner: 'sell', error: '',
-        }, live)
-        resetPlannerSelection()
-        if (fresh.needsConfirm) {
-          state.plannerConfirm = refreshed
-          state.preview = refreshed
-          update()
-          toast(t('input.saleReview'))
-        } else {
-          if (state?.planner) state.preview = engineerPlannerPreview(g, state, preview.start, preview.end)
-          update()
-          toast(t('input.saleReleaseAgain'))
-        }
-        return
-      }
-      preview = { ...preview, ...fresh, phase: g.phase }
-    }
-    send('sell', null, {
-      towers: preview.entries, amount: preview.sale, loss: preview.loss,
-      phase: preview.phase ?? g.phase, confirm: confirmed, planner: true,
-    })
-    toast(t('input.sellingTowers', { count: preview.count, sale: preview.sale }))
-    clearPlannerTool()
     update()
   }
 
@@ -647,14 +591,13 @@ export function createInput(app, api) {
       return
     }
     if (kind === 'sell') {
-      if (preview.needsConfirm) {
-        state.plannerConfirm = configPlannerSale({ ...preview, confirm: true }, preview.towers)
-            state.preview = state.plannerConfirm
-        update()
-        toast(t('input.confirmSaleToast', { sale: preview.sale, loss: preview.loss }))
-        return
-      }
-      confirmPlannerSale({ ...preview, phase: g.phase }, false)
+      send('sell', null, {
+        towers: preview.entries, amount: preview.sale, loss: preview.loss,
+        phase: g.phase, planner: true,
+      })
+      toast(t('input.sellingTowers', { count: preview.count, sale: preview.sale }))
+      clearPlannerTool()
+      update()
     }
   }
 
@@ -710,7 +653,7 @@ export function createInput(app, api) {
   function pickOrClearBlueprint() {
     if (!blueprintActive() || ended() || app.menu === 'buildings') return
     const state = app.blueprint
-    if (state.hand || state.copyBox || state.drag || state.planner || state.plannerConfirm) {
+    if (state.hand || state.copyBox || state.drag || state.planner) {
       cancelBlueprintDrag()
       clearPlannerTool()
       state.hand = null
@@ -941,7 +884,6 @@ export function createInput(app, api) {
         point: view.ground(...view.world(e.clientX, e.clientY)), moved: false, button: 0,
         shift: !!e.shiftKey, kind: 'blueprint-planner',
       }
-      state.plannerConfirm = null
       if (Number.isInteger(tile) && tile >= 0 && tile < boardTiles(g))
         state.preview = engineerPlannerPreview(g, state, tile, tile)
       app.drag = drag
@@ -1329,8 +1271,7 @@ export function createInput(app, api) {
             if (!e.repeat) mirrorBlueprintHand('y')
             return
           }
-          if (e.key === 'Escape' && (state.hand || state.copyBox || state.drag ||
-              state.planner || state.plannerConfirm)) {
+          if (e.key === 'Escape' && (state.hand || state.copyBox || state.drag || state.planner)) {
             e.preventDefault()
             if (!e.repeat) {
               cancelBlueprintDrag()
@@ -1864,8 +1805,7 @@ export function createInput(app, api) {
     if (blueprintActive()) {
       if (app.menu === 'buildings') return
       const state = app.blueprint
-      if (state.planner || state.plannerConfirm ||
-          state.drag?.kind === 'blueprint-planner') {
+      if (state.planner || state.drag?.kind === 'blueprint-planner') {
         cancelBlueprintDrag()
         clearPlannerTool()
         stopSteer()
@@ -2621,7 +2561,6 @@ export function createInput(app, api) {
       else {
         cancelBlueprintDrag()
         app.blueprint.copyBox = false
-                    app.blueprint.plannerConfirm = null
         if (['role', 'disconnect', 'session'].includes(reason)) {
           app.blueprint.hand = null
           app.blueprint.planner = null
@@ -2969,15 +2908,6 @@ export function createInput(app, api) {
     removeGhosts: () => toggleBlueprintPlanner('removeGhosts'),
     upgradePlanner: () => toggleBlueprintPlanner('upgrade'),
     sellPlanner: () => toggleBlueprintPlanner('sell'),
-    confirmPlanner: () => {
-      const confirm = app.blueprint?.plannerConfirm
-      if (confirm) confirmPlannerSale(confirm, true)
-    },
-    cancelPlanner: () => {
-      cancelBlueprintDrag()
-      clearPlannerTool()
-      update()
-    },
   }
   return {
     frame: frameCamera,

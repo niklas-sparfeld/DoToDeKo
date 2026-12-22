@@ -90,7 +90,6 @@ export function quoteSale(g, towers) {
     sale,
     invested,
     loss,
-    needsConfirm: count > 1 || g?.phase !== 'plan' || loss > 0,
   }
 }
 

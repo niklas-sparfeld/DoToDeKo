@@ -17,7 +17,6 @@ export function createBlueprintLocalState() {
     undo: null,
     redo: null,
     planner: null,
-    plannerConfirm: null,
   }
 }
 

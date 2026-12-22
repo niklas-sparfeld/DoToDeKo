@@ -915,7 +915,7 @@ function render(now) {
     let blueprintPreview = null
     if (isBlueprintType(g.hero?.type) && !ended() && !buildingsOpen && app.blueprint) {
       const state = app.blueprint
-      const { hand, drag, copyBox, planner, plannerConfirm } = state
+      const { hand, drag, copyBox, planner } = state
       // Re-pick the moving corner after camera motion.
       const tile = app.tool === 'ping' ? null : pointerTile
       extendStroke(drag, tile, g.width)
@@ -925,11 +925,11 @@ function render(now) {
       if (blueprintCache?.g !== g || blueprintCache.hand !== hand || blueprintCache.drag !== drag ||
           blueprintCache.dragEnd !== dragEnd || blueprintCache.size !== size || blueprintCache.tile !== tile ||
           blueprintCache.copyBox !== copyBox || blueprintCache.planner !== planner ||
-          blueprintCache.plannerConfirm !== plannerConfirm || blueprintCache.preview !== state.preview) {
-        state.preview = tile == null && !state.plannerConfirm ? null : blueprintPreviewFor(g, state, tile)
+          blueprintCache.preview !== state.preview) {
+        state.preview = tile == null ? null : blueprintPreviewFor(g, state, tile)
         blueprintCache = {
           g, hand, drag, dragEnd, size, tile, copyBox,
-          planner, plannerConfirm, preview: state.preview,
+          planner, preview: state.preview,
         }
         hud?.updateBlueprintPreview?.(state.preview)
       }
