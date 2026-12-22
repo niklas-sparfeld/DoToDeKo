@@ -76,6 +76,10 @@ test('World 10 is a central Rook arena flanked by wooded rifle grounds and a ben
   for (const site of g.light.sites) {
     assert.ok(Math.hypot(site.a - ROOK_CENTER.a, site.b - ROOK_CENTER.b) <= 14,
       'flag within rifle range of centre')
+    assert.ok(Math.hypot(site.a - ROOK_CENTER.a, site.b - ROOK_CENTER.b) <= 6,
+      'flag flanks the central arena')
+    assert.ok(Math.min(Math.hypot(site.a, site.b - 10), Math.hypot(site.a - 30, site.b - 10)) >= 9,
+      'flag is away from both team spawns')
     assert.equal(laneAt(g, cell(site.a, site.b, g.width)), false)
   }
   // The boss is already standing in the middle during planning.
@@ -116,11 +120,9 @@ test('World 10 is a central Rook arena flanked by wooded rifle grounds and a ben
   // walkable routes to the road, spawns and centre.
   assert.equal(hasLineOfSight(g, { a: 0, b: 10, z: 0.53 }, { a: 30, b: 10, z: 0.53 }), false,
     'spawns cannot snipe across the arena')
-  assert.equal(hasLineOfSight(g,
-    { a: ROOK_FLAGS[0].a, b: ROOK_FLAGS[0].b, z: 0.53 },
-    { a: ROOK_FLAGS[1].a, b: ROOK_FLAGS[1].b, z: 0.53 }), false,
-    'flags screen their capturers from each other')
-  assert.equal(hasLineOfSight(g, { a: 2, b: 11, z: 0.53 }, { a: 4, b: 11, z: 0.53 }), false,
+  assert.equal(hasLineOfSight(g, { a: 5, b: 12, z: 0.53 }, { a: 9, b: 12, z: 0.53 }), false,
+    'trees behind the flag stop rifle fire')
+  assert.equal(hasLineOfSight(g, { a: 4, b: 10, z: 0.53 }, { a: 9, b: 10, z: 0.53 }), false,
     'a flank tree stops rifle fire')
   for (const site of g.light.sites)
     assert.equal(hasLineOfSight(g, { a: site.a, b: site.b, z: 1.05 },
@@ -659,7 +661,7 @@ test('old World 10 saves reset to the start of the Rook arena and keep earlier l
   assert.equal(restored.light.pins, undefined)
   assert.equal(restored.light.pinStart, undefined)
   assert.deepEqual(restored.light.sites.map(s => [s.name, s.a, s.b, s.progress, s.powered]), [
-    ['A', 6, 12, 0, false], ['B', 24, 12, 0, false],
+    ['A', 10, 12, 0, false], ['B', 20, 12, 0, false],
   ])
   assert.equal(restored.phase, 'plan')
   assert.equal(restored.wave, 0)
