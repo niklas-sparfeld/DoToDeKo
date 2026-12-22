@@ -1422,7 +1422,7 @@ function drawOverviewPings(g, t) {
   }
 }
 
-function drawControllerLabels(g, t, canvas) {
+function drawControllerLabels(g, transform, canvas) {
   const roster = g.run?.roster ?? []
   for (const actor of g.party ?? []) {
     if (!actor.active || actor.respawn || !Number.isInteger(actor.player)) continue
@@ -1436,7 +1436,7 @@ function drawControllerLabels(g, t, canvas) {
     const [a, b] = position(actor, g.width)
     const i = cell(a, b, g.width)
     const z = (i == null ? 0 : elevationAt(g, i)) + (ranger ? 0.34 : 0.40)
-    const [cx, cy] = setBasis(t, a, b)
+    const [cx, cy] = setBasis(transform, a, b)
     c.save()
     c.font = font
     const w = c.measureText(text).width

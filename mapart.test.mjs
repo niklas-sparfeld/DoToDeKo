@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { camera, overviewTransform } from './public/camera.js'
-import { overviewBaseLayout, overviewBaseMatrix, renderWorldPreview, worldMap, worldMapDetails } from './public/mapart.js'
+import { overviewBaseLayout, overviewBaseMatrix, renderWorldPreview, worldMap, worldMapDetails, worldOverlay } from './public/mapart.js'
 import { sectorTerrainMatches } from './public/scene.js'
 import { ruinFootprint } from './public/expedition.js'
 import { fresh } from './public/game.js'
@@ -181,6 +181,21 @@ test('world overview rebuilds its static base when the world revision changes', 
   g.seed = (g.seed + 1) >>> 0
   worldMap(overview, g, view)
   assert.equal(base.counts.clearRect, 2)
+})
+
+test('world overlay labels controllers while zoomed out', () => {
+  const { g, view } = setupView()
+  const hero = { active: true, respawn: 0, type: -1, player: 1, a: 30, b: 10 }
+  const ranger = { active: true, respawn: 0, type: 'ranger', player: 2, a: 31, b: 10 }
+  g.hero = hero
+  g.party = [hero, ranger]
+  g.run = { roster: [{ seat: 1, name: 'Mira' }, { seat: 2, name: 'Tomas' }] }
+  const overlay = makeCanvas()
+  overlay.width = view.w
+  overlay.height = view.h
+  assert.doesNotThrow(() => worldOverlay(overlay, g, view, { alpha: 1 }))
+  assert.ok((overlay.counts.fillText ?? 0) >= 2)
+  assert.ok((overlay.counts.strokeText ?? 0) >= 2)
 })
 
 test('shallow overview falls back to band projection when base corners cross the camera plane', () => {
