@@ -1,6 +1,6 @@
 # The Three Watches
 
-Proposed Journey outing after [The Greatwood](greatwood-siege.md). All numbers are first playtest values. This adapts [Watch trades](watch-trades.md) for friends who play two or three times a year. The earlier bend, facing and return mechanics stay in the concept note.
+Proposed Journey outing after [The Greatwood](greatwood-siege.md). All numbers are first playtest values. This plan specifies how [Watch trades](watch-trades.md) work for friends who play two or three times a year.
 
 **“I’ll trap them by the bridge. Can you put your bouncing arrows here? There’s an ox getting through down south!”**
 

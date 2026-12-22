@@ -1,47 +1,27 @@
 # Watch trades
 
-Proposal for a later outing from Camp. No changes to the playable journal, saves or tower roster.
+Proposed builder specializations for [The Three Watches](three-watches.md), the forest defense after Greatwood. The outing plan holds the rules, tuning values and playtests.
 
-> I found two sets of holes in the oak. The auger had gone in from the road, the little brass nails from the back. Whoever built that corner left just enough room for someone else to finish it.
+**A returning player should see what their tower does on its first attack.** Put it beside a busy road and it works. The team challenge is deciding which glade needs help next and where to leave space for a friend's aura.
 
-**The test of a good trade is whether you can point at a square and tell a friend why you need it.** Frost and Ember already reward grouping enemies. Giving one builder each of those plans would take tools away from a solo player and still leave both players competing for the best central plot.
+## Pick a job
 
-The expedition copies every pattern together. Each builder takes one set of Warden tools out of Camp. The tools determine which special tower they can put up. Everyone keeps all the ordinary plans.
+Choose a trade alongside either builder style. Foreman and Engineer determine how you build. Your trade adds two plans to the ordinary roster. Everyone keeps Watchtower, Ember, Spire and Frost.
 
-## One bend, two jobs
+| I want to… | Trade | Automatic attack | Aura for nearby allied towers |
+| --- | --- | --- | --- |
+| Trap groups | Rigger | **Briar Patch** catches a group in roots. | **Knot Post** extends range. |
+| Clear swarms | Bowyer | **Skipping Bow** bounces an arrow between enemies. | **Fletching Rack** speeds up attacks. |
+| Smash giants | Bellfounder | **Thunder Bell** strikes the enemy with the most health left. | **Resonator** increases damage. |
 
-```text
-    # # # # # # #
-  → · · · · · ↓ B
-    # # # # H ↓ #
-    # # # # # ↓ #
-              ↓
-```
+Show each attack against the same group on the choice cards. Keep the two plan descriptions visible during play. Friends can pick the same trade. A solo player can finish with any one.
 
-Arrows and dots show the road. Each # is a tree or an ordinary tower. The two letters are buildable wall squares. Both specialist towers block like a Watchtower.
+## Share a glade
 
-**H · Rigger — Trip Drum.** Set a rope across one adjacent sharp bend, including a diagonally adjacent bend. When the lead raider turns, the drum pays out rope and holds it there for another 12 ticks (0.6 seconds). The next few raiders catch up. The rope takes four seconds to rewind. It extends the existing turn pause once per turn, even under several drums. No extra pause on a gentle bend. The drum deals no damage. Put Ember nearby and a solo Rigger already has a reason to fold the road.
+A Rigger traps a pack beside two Embers. The Bowyer can place a Rack behind both Embers or leave that square for the Bellfounder's Resonator. Preview which towers each aura reaches before anyone spends gold.
 
-**B · Bowyer — Bank of Bows.** Face the rack left along the incoming road. Every two seconds it sends a single volley down up to six open tiles, hitting the nearest three raiders in line. A tree or tower ends the shot. Each target takes one physical hit. The end of a straight becomes precious even when it covers very little of the rest of the maze. A solo Bowyer can use Frost to keep targets in line.
+Different auras combine. Two copies of the same aura give no extra benefit where they overlap. Only the matching trade can build its aura, so covering all six glades with every bonus takes coordination. A team can still win with gaps in coverage.
 
-The Rigger calls “leave the end open for the bows” and builds the inside wall. The Bowyer closes the end, forcing the turn that arms the rope. A raider stops directly in front of the rack, with the column behind it still in the firing line. Put a cheap Watchtower on B instead and the path is identical, but the volley is gone. Move H one tile left and the rope no longer reaches. **Both placements matter even with the same path length.**
+## Design history
 
-## A third trade if the pair works
-
-**Bellfounder — Answering Bell.** Save the narrow strip between two passes of a winding road. The first time a raider enters the bell’s two-tile reach, a little brass clapper appears over it. If it leaves and comes back, the bell strikes that raider for heavy magic damage once. A continuous stay never rings twice. Each bell remembers its own visitors until the wave ends.
-
-A Bowyer wants two long parallel runs with the bell between them. A Rigger can instead wrap a tight approach and a distant return around the bell, holding survivors on the return for ordinary towers. A Bellfounder alone can use cheap walls to bring the road back. This gives the team a different decision from making every straight as long as possible. Preview both crossings before anyone spends gold.
-
-## When and how to choose
-
-- Try the pair in a self-contained Camp outing with ordinary plans available and a safe planning period. Show the bend and let players try either tool before the first wave. Teach the bell on a later outing. Leave the opening lands alone.
-- Builders currently earn no kill XP. For the prototype choose at departure. If the choice needs to feel earned, try awarding it together after six defended waves on that branch. Personal kills, spending and building counts would reward competing for the shared purse or selling and rebuilding.
-- Pick per seat for the outing. Show teammates’ picks, allow duplicates and allow changes until the first wave if the seat has no specialist plans or towers standing. Keep the pick through role changes, reconnects and retries. Return the tools at Camp. Only the matching builder can construct the tower. Any builder can sell it under normal rules. Existing towers keep working when their builder leaves.
-- Give each trade one single-level tower initially. Try 18 shared gold and one personal slot each, with normal build time and refunds. Use a separate tool beside QWER. Keep normal route checks. Show the affected bend or firing line on the existing shared queued build ghost. Recompute it against the planned path as allies add walls. Warn when the effect goes idle. A queued tower already reserves the square without spending gold.
-- No bonus for different owners. The payoff comes from what the raiders do on the road. Two Bowyers can divide a switchback, and a hero can help hold the line for a lone builder.
-
-## What would convince us?
-
-Try the same seed, waves, slots and budget with ordinary towers, two matching trades and a mixed pair. Include a solo run for each trade. Use a packed wave, spaced runners and a lone tough target. Record leaks, extra time held and targets per volley. Swap H and B, then replace each separately with ordinary defenses and spend the difference. Keep the route fixed for those comparisons.
-
-Watch a second pair plan without the diagram. Do they voluntarily leave a square for each other? Can they explain why? If they simply build separate halves, the design missed its goal. If every pair copies the bend regardless of wave, reduce the volley cap or lengthen the rewind. If solo players need a second trade to survive, rebalance around the ordinary roster. All numbers are starting hypotheses.
+The [road-shape experiments](shelved/road-shapes.md) are shelved ideas for the future. They have no role in this outing.

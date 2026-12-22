@@ -22,7 +22,11 @@
 - [Act I balancing record](act-i-balance.md) records the tuned local budgets, difficulty and party-scaling findings, and world-specific behavior across all ten frontier lands.
 - [Economies for future Acts](finished-worlds.md) compares four later expeditions and preserves the opening budget experiment.
 - [Keep in world 1 and resource abundance](keep-in-world-1.md) explores carrying leaks back through earlier defenses and balancing the growing economy.
-- [Watch trades](watch-trades.md) explores how builders could cooperate on a maze while keeping ordinary plans available to everyone.
+- [Watch trades](watch-trades.md) proposes three builder specializations for The Three Watches. Each adds an automatic attack tower and a local aura tower.
+
+## Shelved ideas for the future
+
+- [Towers that depend on road shapes](shelved/road-shapes.md) preserves the Trip Drum, Bank of Bows and Answering Bell experiments. These are outside the current Watch trades proposal.
 
 ## Playable designs and their history
 
