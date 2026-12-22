@@ -942,7 +942,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     restartHint.hidden = !isEnded
     $('newRun').disabled = !online
     const returnPatrol = $('returnPatrol')
-    returnPatrol.hidden = !(isGreatwood(g) || isThreeWatches(g)) || g.mode !== 'journey'
+    returnPatrol.hidden = !!g.continuation || !(isGreatwood(g) || isThreeWatches(g)) || g.mode !== 'journey'
     returnPatrol.disabled = !online
     const pause = $('pauseGame')
     pause.disabled = !online || isEnded

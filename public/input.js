@@ -57,7 +57,7 @@ export function createInput(app, api) {
     mini = $('mini'),
     draft = $('deploy')
   const DIALOG_IDS = [
-    'languageChooser', 'howToPlay', 'roads', 'journal', 'storyIntro', 'deploy', 'menu',
+    'languageChooser', 'howToPlay', 'journal', 'storyIntro', 'deploy', 'menu',
     'storyHelp', 'settings', 'defeat', 'room', 'lobby', 'createRun', 'profile',
   ]
   const anyDialogOpen = () => DIALOG_IDS.some(id => !!($(id)?.open))

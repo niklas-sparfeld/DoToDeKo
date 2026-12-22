@@ -23,13 +23,13 @@ export function towerVolume(t) {
   return cache.get(key)
 }
 
-export function coverVolume(width, yard, col, row) {
-  const key = yard ? 'yard' : width
+export function coverVolume(width, yard, col, row, westGate = false) {
+  const key = westGate ? 'westGate' : yard ? 'yard' : width
   if (!clearings.has(key)) {
     clearings.set(key, compile(box => {
       const add = (x, y, z, w, h, d, color) => box(x * 32, y * 32, z * 32, w * 32, h * 32, d * 32, color)
       if (yard) yardModels(add)
-      else campModels(width, add)
+      else campModels(width, add, undefined, westGate)
     }, width))
   }
   return clearings.get(key).get(row * width + col)
@@ -141,7 +141,11 @@ export function resolve(g, col, row, out, overlay) {
   const width = g.width ?? W
   const local = isForestBoard(g) ? col : col % W
   if (isForestBoard(g)) {
-    // Single continuous board: staticTile already gathered neighbouring woods.
+    const camp = map.camp
+    if (camp && col >= camp.a && col < camp.a + camp.width) {
+      const cover = coverVolume(camp.width, false, col - camp.a, row - camp.b, true)
+      if (cover) out.push(cover)
+    }
   } else if (map.area === 'camp') {
     if (local === 0 || local === W - 1) {
       const shift = local ? 1 : -1

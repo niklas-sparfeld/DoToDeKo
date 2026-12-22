@@ -86,10 +86,19 @@ const rotateGlobal = (g, tile) => {
   const col = tile % GREATWOOD_WIDTH, row = Math.floor(tile / GREATWOOD_WIDTH)
   return row * g.width + col
 }
+// Fold the Last Light road back above Timberwatch. Its Rime Cut entrance
+// meets the north path and the west gate now directly borders Greatwood.
+// Older continuations have no fold and retain their original coordinates.
+export const roadRise = FIELD_H + 2
+export const roadWidth = old => old.width - (old.fold ?? 0)
+export function roadPoint(old, a, b) {
+  if (!old.fold) return [a, b]
+  return a < old.fold - .5 ? [old.fold - 1 - a, b - roadRise] : [a - old.fold, b]
+}
 function buildContinuationMap(g) {
   const continuation = g.continuation
   const left = continuation.left
-  const totalWidth = left + continuation.old.width
+  const totalWidth = left + roadWidth(continuation.old)
   const total = totalWidth * GREATWOOD_HEIGHT
   const map = {
     branch: g.branch,
@@ -161,8 +170,7 @@ function buildContinuationMap(g) {
       for (let a = 0; a < GREATWOOD_WIDTH; a++)
         map.oldMask[b * totalWidth + offset + a] = 1
   }
-  // Retain every earlier Journey sector on the right, vertically centred on
-  // row 77 so the Rook road meets the Greatwood clearing line.
+
   const old = continuation.old
   const yOffset = continuation.yOffset
   const oldWidth = old.width
@@ -174,10 +182,11 @@ function buildContinuationMap(g) {
     const area = areaAt(depth, oldView)
     const sector = sectorMap(old.seed ?? 0, area, depth, old.savedLanes?.[depth], old.routeVersion)
     const localCol = colOld % W
+    const [a, rise] = roadPoint(old, colOld, 0)
     for (let b = -WOODS; b < H + WOODS; b++) {
-      const gy = b + yOffset
+      const gy = b + yOffset + rise
       if (gy < 0 || gy >= GREATWOOD_HEIGHT) continue
-      const gx = left + colOld
+      const gx = left + a
       if (gx < 0 || gx >= totalWidth) continue
       const dst = gy * totalWidth + gx
       let tree = 1, valid = false
@@ -185,7 +194,7 @@ function buildContinuationMap(g) {
         tree = sector.tree[b * W + localCol] ? 1 : 0
         valid = true
       } else if (sector.explore) {
-        const idx = (b < 0 ? b + H - 1 : b - H) * W + localCol
+        const idx = (b < 0 ? b + FIELD_H - H : b - H) * W + localCol
         tree = sector.explore.tree[idx] ? 1 : 0
         valid = true
       }
@@ -194,21 +203,31 @@ function buildContinuationMap(g) {
       map.unbuildable[dst] = 1
     }
   }
+  if (old.fold) {
+    map.camp = { a: left, b: yOffset, width: 2 * W }
+    const mid = yOffset + 10
+    // Keep the north trail inside the Camp boundary. Leave a broad,
+    // straight approach from the muster point to the western gate.
+    function road(a, b) {
+      const i = b * totalWidth + left + a
+      map.oldMask[i] = map.pathMask[i] = 1
+      map.tree[i] = 0
+    }
+    for (let b = mid - roadRise; b <= mid; b++)
+      for (let a = 0; a <= 2; a++) road(a, b)
+    for (let a = 0; a <= 6; a++)
+      for (let b = mid - 1; b <= mid + 1; b++) road(a, b)
+  }
   return map
 }
 function continuationLayout(g) {
   if (!g?.continuation) return null
   const continuation = g.continuation
-  const signature = [
-    worldGeneration, g.width, g.branch, g.branchVersion, g.seed, g.mode,
-    continuation.left, continuation.yOffset, continuation.old?.width,
-    continuation.old?.seed, continuation.old?.frontier, continuation.old?.depth,
-    continuation.old?.routeVersion, JSON.stringify(continuation.old?.blocks ?? null),
-    JSON.stringify(continuation.old?.savedLanes ?? null),
-    JSON.stringify((continuation.forests ?? []).map(forest => [forest.left, forest.branch, forest.seed])),
-  ].join('|')
+  // Layout metadata is replaced as a unit on expansion. Avoid serializing
+  // every saved lane for each tile visited by pathfinding and rendering.
   let cache = continuationCache.get(g)
-  if (!cache || cache.signature !== signature) {
+  if (!cache || cache.continuation !== continuation || cache.generation !== worldGeneration ||
+      cache.seed !== g.seed || cache.branch !== g.branch) {
     const map = buildContinuationMap(g)
     if (isGreatwood(g)) prepareGreatwoodTerrain(map)
     const mask = new Uint8Array(map.width * map.height)
@@ -217,7 +236,7 @@ function continuationLayout(g) {
       if (row >= GREATWOOD_HEIGHT) continue
       if (col < GREATWOOD_WIDTH || map.oldMask[i]) mask[i] = 1
     }
-    cache = { signature, map, mask }
+    cache = { continuation, generation: worldGeneration, seed: g.seed, branch: g.branch, map, mask }
     continuationCache.set(g, cache)
   }
   return cache
@@ -954,7 +973,9 @@ export function sectorOf(g, i) {
     const col = i % g.width
     if (col < GREATWOOD_WIDTH) return 1
     if (col < g.continuation.left) return 1
-    const oldCol = col - g.continuation.left
+    const { old, left, yOffset } = g.continuation
+    const oldCol = old.fold && Math.floor(i / g.width) < yOffset - WOODS
+      ? old.fold - 1 - (col - left) : col - left + (old.fold ?? 0)
     const block = Math.floor(oldCol / W)
     const blocks = g.continuation.old.blocks
     const frontier = g.continuation.old.frontier ?? 1

@@ -5,7 +5,8 @@ import {
   towerStats, structure, range, buffTotal, attackTiming,
 } from './config.js'
 import { characterDamage, impact, near, absorb, slowFactor, vulnFactor } from './combat.js'
-import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt, boardTiles, boardHeight, isGreatwood, isThreeWatches, greatwoodEntryTile } from './world.js'
+import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt, boardTiles, boardHeight, GREATWOOD_WIDTH, isGreatwood, isThreeWatches, greatwoodEntryTile } from './world.js'
+import { GREATWOOD_MIDPOINT } from './greatwood-map.js'
 import { fightLane } from './lane.js'
 import { walkRoute, closestGround, clearPath, stepLength, refreshRaiderRoute, towerAt } from './pathing.js'
 import { blueprintOrder, ghostBlocked, inBuildRange, preview, placeTower, castSkill, castOutOfRange, attackError, waitingError, dropItemAt, busyEngineerRobots, heroDown, relocatePreview } from './actions.js'
@@ -29,7 +30,7 @@ import {
 } from './three-watches.js'
 import { deriveWatchAuras, isAuraTower } from './watch-trades.js'
 import { updateGroundItems, tickItemCooldowns, DROP_RANGE } from './inventory.js'
-import { beginWave, onward, saveCheckpoint, buildTime, completeRookArena } from './state.js'
+import { beginWave, onward, saveCheckpoint, buildTime, completeRookArena, extendWest } from './state.js'
 import { isAct1, act1TowerActive } from './act1.js'
 import { tickPings } from './ping.js'
 import { pushNotice } from './notices.js'
@@ -680,6 +681,7 @@ export function step(g) {
     completeRookArena(g)
     return
   }
+  if (extendWest(g)) return
   tickPings(g)
   if (g.camp) return stepCamp(g)
   tickBuilderHealth(g)
@@ -696,6 +698,16 @@ export function step(g) {
   if (flagBattle(g) || isGreatwood(g)) stepRifles(g)
   updateExploration(g)
   updateGroundItems(g)
+  if (g.continuation?.approach) {
+    // Companions may scout ahead, but only a player starts the encounter.
+    const arrived = g.party.some(h => h.active && !h.respawn && !g.seats?.bots?.includes(h.player) &&
+      (threeWatchesPlay ? h.a < GREATWOOD_WIDTH - .5 : Math.hypot(h.a - GREATWOOD_MIDPOINT.a, h.b - GREATWOOD_MIDPOINT.b) <= 8))
+    if (!arrived) return
+    delete g.continuation.approach
+    if (threeWatchesPlay) saveCheckpoint(g)
+    else beginWave(g)
+    return
+  }
   if (g.phase === 'plan') {
     if (isGreatwood(g)) {
       let changed = tickGreatwoodRespawns(g)

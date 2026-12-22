@@ -1328,6 +1328,8 @@ export default {
   "light.returnTimberwatch": "Zurück nach Timberwatch",
   "light.bothGatesOpen": "Beide Tore offen",
   "light.expeditionPreview": "· Expeditionsvorschau",
+  "light.walkGreatwood": "Geh durch das offene Westtor zur Lichtung in Greatwood.",
+  "light.walkWatches": "Folge dem Weg nach Westen zu den Drei Wachen.",
   "light.scoutBothHint": "Erkunde beide Straßen, bevor du aufbrichst.",
   "light.roadsOpenHint": "Beide Zufluchtsstraßen sind offen · Lies die letzte Seite im Tagebuch",
   "light.yardPlan.0": "8 Wächter",

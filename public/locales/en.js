@@ -1328,6 +1328,8 @@ export default {
   "light.returnTimberwatch": "Return to Timberwatch",
   "light.bothGatesOpen": "Both gates open",
   "light.expeditionPreview": "· Expedition preview",
+  "light.walkGreatwood": "Walk west through the open gate to the Greatwood clearing.",
+  "light.walkWatches": "Follow the west trail into The Three Watches.",
   "light.scoutBothHint": "Scout both roads before setting out.",
   "light.roadsOpenHint": "Both refuge roads are open · Read the final page in the journal",
   "light.yardPlan.0": "8 guards",

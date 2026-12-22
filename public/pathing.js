@@ -45,8 +45,12 @@ function buildTileGeometry(g, cache, i) {
   const local = localTile(g, i)
   if (isForestBoard(g)) {
     const tree = localTree(map, local)
-    const blocked = tree
-    cache.boxes[i] = blocked ? null : []
+    const camp = map.camp
+    const a = i % width - camp?.a, b = Math.floor(i / width) - camp?.b
+    const boxes = tree ? null : camp && a >= 0 && a < camp.width && b >= 0 && b < H
+      ? staticTileObstacles(g, i, 'camp', 5, a, b, map, local) : []
+    const blocked = boxes === null
+    cache.boxes[i] = boxes
     cache.playerOpen[i] = blocked ? 2 : 1
     cache.raiderOpen[i] = blocked || !!map.trail?.[local] ? 2 : 1
     return

@@ -50,17 +50,6 @@
   #towerInfo .stat-chip em { font-size: 10px }
 }
 
-#roads {
-  width: min(390px, 90vw);
-  color: #ffebc1;
-  background: #192b30;
-  border: 2px solid #bd955a;
-  border-radius: 12px;
-  padding: 22px;
-}
-#roads p { font: 14px/1.45 system-ui; margin: 8px 0 22px; }
-#roads > button { width: 100%; padding: 9px; color: #ffdf97; }
-#roads::backdrop { background: #0c1525aa; }
 
 #rosterPanel { pointer-events: auto; }
 #rosterPanel button { padding: 5px 9px; font: bold 11px system-ui; }

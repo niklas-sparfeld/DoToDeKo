@@ -107,6 +107,10 @@ export function updateGreatwoodVision(g) {
   // The opening shares live sight of the whole central clearing, including
   // the midpoint spawn and the first creeps leaving it.
   if (phase === 'opening') {
+    if (g.continuation) {
+      for (let b = 75; b <= 79; b++)
+        for (let a = 38; a < GREATWOOD_WIDTH; a++) sight[b * GREATWOOD_WIDTH + a] = 1
+    }
     const rx = GREATWOOD_CLEARING.rx + 0.8, ry = GREATWOOD_CLEARING.ry + 0.8
     for (let b = Math.max(0, Math.floor(GREATWOOD_CLEARING.b - ry)); b <= Math.min(GREATWOOD_HEIGHT - 1, Math.ceil(GREATWOOD_CLEARING.b + ry)); b++) {
       for (let a = Math.max(0, Math.floor(GREATWOOD_CLEARING.a - rx)); a <= Math.min(GREATWOOD_WIDTH - 1, Math.ceil(GREATWOOD_CLEARING.a + rx)); a++) {

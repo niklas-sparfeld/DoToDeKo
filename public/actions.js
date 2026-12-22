@@ -127,6 +127,13 @@ function deploy(g, player, type) {
     }
   }
   if (isHeroChoice(type)) meetHeroes(g)
+  if (g.continuation?.approach) {
+    const { left, yOffset } = g.continuation
+    const tile = h.i ?? ((yOffset + 10) * g.width + left + 5)
+    Object.assign(h, station(tile, g.width), { hp: heroStats(h).hp, respawn: 0 })
+    reconcileMixedFillers(g)
+    return
+  }
   if (isGreatwood(g)) {
     // Changing roles must never clear or restart a running death timer.
     if (!(h.respawn > 0)) {
@@ -858,6 +865,7 @@ export function act(
     }
   }
   if (kind === 'start') {
+    if (g.continuation?.approach) return 'Follow the west road'
     if (g.phase === 'lost') return 'Round over'
     if ((isGreatwood(g) && g.greatwood?.secured) || (isThreeWatches(g) && g.threeWatches?.secured)) return 'Patrol secured'
     if (g.camp) return 'No wave to start'

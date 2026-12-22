@@ -46,7 +46,7 @@ test('main menu is compact, icon-led and omits heading, summary and helper parag
   assert.match(hud, /restartHint\.hidden = !isEnded/)
   assert.match(hud, /\$\('pauseLabel'\)\.textContent/)
   assert.match(hud, /pause\.dataset\.paused = String\(!!g\.paused\)/)
-  assert.match(hud, /returnPatrol\.hidden = !\(isGreatwood\(g\) \|\| isThreeWatches\(g\)\) \|\| g\.mode !== 'journey'/)
+  assert.match(hud, /returnPatrol\.hidden = !!g\.continuation \|\| !\(isGreatwood\(g\) \|\| isThreeWatches\(g\)\) \|\| g\.mode !== 'journey'/)
   assert.doesNotMatch(hud, /firstChild|runInfo/)
 
   const client = read('public/client.js')

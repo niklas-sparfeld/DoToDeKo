@@ -145,7 +145,6 @@ export function createJournal(app, view, send, toast, { onOpen = null, onClose =
         else open()
       }
     }
-    if (g.light && previous && (!previous.gates && g.gates)) open()
     if (g.camp && !previous?.camp && g.frontier === 5) open()
     if (previous?.seed === g.seed && g.discovered > previous.discovered) {
       if (g.hero.active && g.frontier <= 3) {

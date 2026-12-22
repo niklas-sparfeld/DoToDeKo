@@ -363,6 +363,8 @@ export function battlefield(canvas, { detailBudget } = {}) {
       group.forts = new T.Group()
       group.ghosts = new T.Group()
       group.add(group.forts, group.ghosts)
+      const camp = mapAt(g, 0).camp
+      if (camp) fixed(group, clearing(camp.width, true), camp.a, camp.b)
       group.chunks = new Map()
       group.ground = () => 0
       terrainCache.set(1, group)
@@ -414,7 +416,9 @@ export function battlefield(canvas, { detailBudget } = {}) {
         const box = batch.at(x, z)
         const oldRegion = composite && x >= GREATWOOD_WIDTH
         const area = oldRegion ? areaOf(g, i) : null
-        const grass = map.pathMask[i] ? '#98a754'
+        const grass = map.camp && z >= map.camp.b + 9 && z <= map.camp.b + 11 &&
+          x >= map.camp.a - 23 && x <= map.camp.a + 6 ? '#b68b60'
+          : map.pathMask[i] ? '#98a754'
           : oldRegion ? (area === 'ruins' ? '#8f6e4a' : area === 'ravine' ? '#bb7551'
             : area === 'camp' ? '#7aa148' : '#779e46')
           : isThreeWatches(g) ? (map.gladeMask?.[i] ? '#9ab85a' : '#5e7c40')

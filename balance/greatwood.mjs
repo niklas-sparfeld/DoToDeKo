@@ -3,7 +3,8 @@
 import { createHash } from 'node:crypto'
 import { execSync } from 'node:child_process'
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs'
-import { freshGreatwood, fresh, snapshotState, restoreState, checkpoints } from '../public/state.js'
+import { freshGreatwood, fresh, snapshotState, restoreState } from '../public/state.js'
+import { GREATWOOD_MIDPOINT } from '../public/greatwood-map.js'
 import { act } from '../public/actions.js'
 import { step } from '../public/sim.js'
 import { rules, waves, currentWave, waveScale, waveSize, heroStats } from '../public/config.js'
@@ -102,9 +103,9 @@ function journeyToCamp(seed, difficulty, hero) {
       if (g.phase === 'lost' || g.camp?.winner === 1) break
     }
     if (!g.gates) throw new Error('Legal Journey fixture did not open the gates for seed ' + seed)
-    // Walk back to Camp through the ordinary action, exactly as a player does.
-    const error = act(g, { kind: 'returnCamp' }, undefined, 1)
-    if (error) throw new Error('Could not return to Camp: ' + error)
+    // A killing command can resolve Rook before the simulation tick.
+    if (!isGreatwood(g)) step(g)
+    if (!isGreatwood(g)) throw new Error('West gate did not open')
   } catch (error) {
     const message = error?.message ?? String(error)
     campCache.set(key, { __missingFixture: true, error: message, seed, difficulty, hero })
@@ -120,15 +121,6 @@ export function campDeparture({ seed = 1, difficulty = 'normal', hero = 0, roste
   const saved = journeyToCamp(seed, difficulty, hero)
   const g = fresh('journey', 1, seed, difficulty)
   if (!restoreState(g, saved)) throw new Error('Invalid Camp fixture snapshot')
-  // Save the restored camp checkpoint so the real depart action can checkpoint.
-  if (!checkpoints.has(g)) {
-    // restoreState leaves the checkpoint installed when present in the save.
-  }
-  if (Array.isArray(roster)) configureRosterOnCamp(g, roster)
-  const error = act(g, { kind: 'departGreatwood' }, undefined, 1)
-  if (error) throw new Error('Camp departure failed: ' + error)
-  // The Rifleman is available in the Greatwood rather than the Camp hub, so
-  // complete any remaining roster seats through the same validated actions.
   if (Array.isArray(roster)) configureRosterOnCamp(g, roster)
   return g
 }
@@ -1835,7 +1827,20 @@ export function runGreatwoodMatch(options = {}) {
     // hidden-threat observational probe: supplied by tests to observe commands.
     if (hiddenThreatProbe) hiddenThreatProbe(g, loopTicks, { mode, bots, humans, run })
 
-    if (mode === 'live') {
+    if (g.continuation?.approach) {
+      // Walk from Timberwatch before timing the encounter. The ordinary
+      // host start command is unavailable until the party arrives.
+      const h = g.party.find(p => p.player === hostSeat)
+      if (h?.type === 'ranger') {
+        act(g, { kind: 'campInput', input: {
+          forward: 1, right: 0, yaw: -Math.PI / 2, pitch: 0, fire: false,
+        } }, undefined, hostSeat)
+      } else if (h && !h.destination && !h.orders?.length) {
+        const { a, b } = GREATWOOD_MIDPOINT
+        act(g, { kind: 'move', i: b * g.width + a }, undefined, hostSeat)
+      }
+      if (run) playCompanions(run)
+    } else if (mode === 'live') {
       if (loopTicks % humanCadence === 0 && g.phase !== 'lost' && !g.paused) {
         for (const human of humans) human.bot.act(g)
       }
