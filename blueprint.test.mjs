@@ -634,10 +634,13 @@ test('blueprint UI exposes the icon bar, tools, status and live controls', () =>
   assert.match(css, /#blueprintTools\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*var\(--item-size\)\)/s)
   assert.match(css, /#blueprintTools\s*\{[^}]*grid-template-rows:\s*repeat\(2,\s*var\(--item-size\)\)/s)
   assert.match(css, /#blueprintTools\s*\{[^}]*gap:\s*var\(--item-gap\)/s)
-  assert.match(css, /\.blueprint-tool\.clipboard\s*\{[^}]*linear-gradient\(#737d83/)
-  assert.match(css, /\.blueprint-tool\.upgrade\s*\{[^}]*linear-gradient\(#55b35e/)
-  assert.match(css, /\.blueprint-tool\.delete\s*\{[^}]*linear-gradient\(#d45248/)
-  assert.doesNotMatch(hud, /blueprintWalkHint/)
+  assert.match(css, /#blueprintTools button\.blueprint-tool\s*\{[^}]*background:\s*transparent/s)
+  assert.match(css, /#blueprintTools \.blueprint-tool\.clipboard\s*\{[^}]*color:\s*#b8c2c7/s)
+  assert.match(css, /#blueprintTools \.blueprint-tool\.upgrade\s*\{[^}]*color:\s*#8bff7f/s)
+  assert.match(css, /#blueprintTools \.blueprint-tool\.delete\s*\{[^}]*color:\s*#ff857d/s)
+  assert.doesNotMatch(css, /\.blueprint-tool\.(?:clipboard|upgrade|delete)\s*\{[^}]*linear-gradient/s)
+  assert.doesNotMatch(hud, /blueprintWalkHint|copyDragBox|upgradeToolHint|deconstructToolHint/)
+  assert.doesNotMatch(input, /input\.copyLayout|input\.upgradeToolHint|input\.deconstructToolHint|input\.removeGhostsTool/)
   assert.match(art, /blueprint\?\.kind === 'planner'/)
   assert.match(art, /drawCopyBox\(g, view, box, palette\.frame\)/)
   assert.doesNotMatch(html, /id="newRunBlueprint"/)
@@ -989,16 +992,20 @@ test('Blueprint Copy and Paste are separate buttons', t => {
   assert.equal(app.blueprintActions.copyOrPaste, undefined)
 })
 
-test('empty Blueprint hand hides the status instead of showing control instructions', t => {
+test('empty Blueprint hand and active tools hide the status instead of showing instructions', t => {
   const { elements } = fakeHudDom(t)
   const g = fresh({ mode: 'endless', world: 'mosswood-pass', seed: 6, blueprint: true })
   assert.equal(act(g, { kind: 'deploy', type: -2 }), undefined)
   g.hero = g.party[0]
-  const { hud } = blueprintHud(g)
-  hud.updateBlueprintPreview()
-  const status = elements.get('blueprintStatus')
-  assert.equal(status.textContent, '')
-  assert.equal(status.hidden, true)
+  const { app, hud } = blueprintHud(g)
+  app.blueprint = createBlueprintLocalState()
+  for (const state of [null, { copyBox: true }, { planner: 'upgrade' }, { planner: 'sell' }, { planner: 'removeGhosts' }]) {
+    Object.assign(app.blueprint, createBlueprintLocalState(), state)
+    hud.updateBlueprintPreview(null)
+    const status = elements.get('blueprintStatus')
+    assert.equal(status.textContent, '')
+    assert.equal(status.hidden, true)
+  }
 })
 
 test('personal movement is speed-limited, expires, and yields back to construction on release', () => {

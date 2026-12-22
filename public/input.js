@@ -542,8 +542,6 @@ export function createInput(app, api) {
     state.previousHand = null
     state.plannerConfirm = null
     update()
-    toast(t(kind === 'removeGhosts' ? 'input.removeGhostsTool'
-      : kind === 'upgrade' ? 'input.upgradeToolHint' : 'input.deconstructToolHint'))
   }
 
   function configPlannerSale(preview, liveTowers) {
@@ -746,7 +744,6 @@ export function createInput(app, api) {
     state.preview = null
     app.marquee = null
     update()
-    toast(t('input.copyLayout'))
   }
 
   function pasteBlueprintLatest() {

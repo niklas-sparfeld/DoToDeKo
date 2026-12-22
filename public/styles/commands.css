@@ -498,7 +498,8 @@ dialog::backdrop {
   overflow: hidden;
   border: 0;
   border-radius: 0;
-  color: #f2f5f6;
+  color: #b8c2c7;
+  background: transparent;
   box-shadow: none;
 }
 #blueprintTools button.blueprint-tool svg {
@@ -507,15 +508,15 @@ dialog::backdrop {
   margin: 0;
   filter: drop-shadow(1px 1px 1px #0008);
 }
-#blueprintTools .blueprint-tool.clipboard { background: linear-gradient(#737d83, #4b5459); }
-#blueprintTools .blueprint-tool.upgrade { background: linear-gradient(#55b35e, #2d7937); }
-#blueprintTools .blueprint-tool.delete { background: linear-gradient(#d45248, #8c2b24); }
+#blueprintTools .blueprint-tool.clipboard { color: #b8c2c7; }
+#blueprintTools .blueprint-tool.upgrade { color: #8bff7f; }
+#blueprintTools .blueprint-tool.delete { color: #ff857d; }
 #blueprintTools button.blueprint-tool:enabled:is(:hover, .cursor-hover, :focus-visible) {
-  filter: brightness(1.18);
+  background: #ffe4a317;
 }
 #blueprintTools button.blueprint-tool[aria-pressed='true'] {
-  box-shadow: inset 0 0 0 2px #fff8;
-  filter: brightness(1.12);
+  background: #e6a54338;
+  box-shadow: inset 0 -2px var(--gold);
 }
 #blueprintStatus {
   margin: 0 0 6px;

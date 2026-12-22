@@ -1020,10 +1020,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   }
 
   function blueprintHandText() {
-    if (app.blueprint?.copyBox) return tr('hud.copyDragBox')
-    if (app.blueprint?.planner === 'removeGhosts') return tr('input.removeGhostsTool')
-    if (app.blueprint?.planner === 'upgrade') return tr('input.upgradeToolHint')
-    if (app.blueprint?.planner === 'sell') return tr('input.deconstructToolHint')
+    if (app.blueprint?.copyBox || app.blueprint?.planner) return ''
     const hand = app.blueprint?.hand
     if (!hand) return ''
     if (hand.kind === 'type') return tr('hud.blueprintPaintHint', {
