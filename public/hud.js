@@ -280,6 +280,10 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   }
 
   let towerBarKey = ''
+  function towerButtonKey(g) {
+    return JSON.stringify([localeVersion(), isThreeWatches(g)
+      ? availableTowerIndices(g, app.seat) : 'ordinary'])
+  }
   function towerButtons(indices = null) {
     const g = app.g
     const list = indices ?? (g && isThreeWatches(g)
@@ -322,9 +326,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       button.onpointerleave = () => hideTip()
       $('towers').append(button)
     })
-    towerBarKey = JSON.stringify([localeVersion(), g && isThreeWatches(g)
-      ? [g.threeWatches?.trades?.[String(app.seat)], g.threeWatches?.lockedTrades?.[String(app.seat)]]
-      : g ? towerLimit(g) : 4, rules.towers, app.seat])
+    towerBarKey = towerButtonKey(g)
   }
 
   function refreshCatalog() {
@@ -1327,10 +1329,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     $('area').textContent = areaName(g) ?? areas[g.area] ?? tr('deploy.area.forest')
     $('route').hidden = g.mode !== 'journey' || ranger
     $('gold').textContent = ranger ? teamPurse(g, hero.team ?? 0) : g.gold
-    if (isThreeWatches(g)) {
-      const key = JSON.stringify([localeVersion(), app.seat, g.threeWatches?.trades?.[String(app.seat)], g.threeWatches?.lockedTrades?.[String(app.seat)], rules.towers])
-      if (key !== towerBarKey) towerButtons()
-    }
+    if (towerButtonKey(g) !== towerBarKey) towerButtons()
     updateBattle(g)
     if (ended()) app.tool = null
     if (ended() && app.selection.kind === SELECTION.TOWERS) app.selection = noneSelection()

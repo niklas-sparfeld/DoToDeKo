@@ -91,7 +91,20 @@ export function lockWatchTrades(g) {
   const seats = new Set()
   for (const h of g.party ?? [])
     if (Number.isInteger(h?.player) && h.player > 0) seats.add(h.player)
-  for (const seat of seats) g.threeWatches.lockedTrades[String(seat)] = true
+  // Count explicit picks first, even when their seat deploys later.
+  const counts = new Map(WATCH_TRADE_IDS.map(id => [id, 0]))
+  for (const seat of seats) {
+    const id = tradeFor(g, seat)
+    if (id) counts.set(id, counts.get(id) + 1)
+  }
+  for (const seat of [...seats].sort((a, b) => a - b)) {
+    if (!tradeFor(g, seat)) {
+      const pick = WATCH_TRADE_IDS.reduce((a, b) => counts.get(a) <= counts.get(b) ? a : b)
+      g.threeWatches.trades[seat] = pick
+      counts.set(pick, counts.get(pick) + 1)
+    }
+    g.threeWatches.lockedTrades[seat] = true
+  }
 }
 
 function auraActive(g, tower) {
@@ -105,14 +118,14 @@ function auraActive(g, tower) {
 // Derive every active aura's effect on allied attack towers of every owner.
 // Center-to-center distance is inclusive; identical bonuses apply once while
 // different bonus kinds combine. Coverage is never stored in saved state.
-export function deriveWatchAuras(g) {
+export function deriveWatchAuras(g, excludeTile = null) {
   const bonuses = new Map()
   if (!g || !Array.isArray(g.towers)) return bonuses
   const radius = g.threeWatches?.tuning?.auraRadius ?? rules.wave.threeWatches?.auraRadius ?? 3
   const width = g.width ?? 155
   const auras = []
   for (const tower of g.towers) {
-    if (!tower || !auraActive(g, tower)) continue
+    if (!tower || tower.i === excludeTile || !auraActive(g, tower)) continue
     const aura = towerAura(tower.type)
     if (!aura) continue
     const col = tower.i % width, row = Math.floor(tower.i / width)
@@ -142,14 +155,12 @@ export function towerAuraBonus(g, tower) {
   return deriveWatchAuras(g).get(tower.id ?? tower.i) ?? null
 }
 
-export function towerDelayWithAura(g, tower, baseDelay) {
-  const bonus = towerAuraBonus(g, tower)
+export function towerDelayWithAura(g, tower, baseDelay, bonus = towerAuraBonus(g, tower)) {
   if (!bonus?.delayReduction) return baseDelay
   return Math.max(1, Math.ceil(baseDelay * (1 - bonus.delayReduction)))
 }
 
-export function towerDamageWithAura(g, tower, stats) {
-  const bonus = towerAuraBonus(g, tower)
+export function towerDamageWithAura(g, tower, stats, bonus = towerAuraBonus(g, tower)) {
   const factor = 1 + (bonus?.damage ?? 0)
   if (!(factor > 1)) return stats
   return {
@@ -168,13 +179,12 @@ export function watchAuraCoverage(g, tile, type) {
   const width = g.width ?? 155
   const col = tile % width, row = Math.floor(tile / width)
   const radius = aura.radius ?? g.threeWatches?.tuning?.auraRadius ?? 3
-  const active = [], planned = [], affected = []
+  const active = [], planned = []
   for (const tower of g.towers ?? []) {
     if (!tower || !isAttackTower(tower.type) || tower.fixed) continue
     const tc = tower.i % width, tr = Math.floor(tower.i / width)
     if (Math.hypot(tc - col, tr - row) > radius) continue
     const activeTower = auraActive(g, tower)
-    affected.push({ tower, active: activeTower })
     if (activeTower) active.push(tower)
     else planned.push(tower)
   }
@@ -192,12 +202,17 @@ export function watchAuraCoverage(g, tile, type) {
     }
   }
   const redundant = []
+  const bonuses = deriveWatchAuras(g, tile)
   for (const tower of active) {
-    const bonus = towerAuraBonus(g, tower)
+    const bonus = bonuses.get(tower.id ?? tower.i)
     if (aura.kind === 'range' && bonus?.range) redundant.push(tower)
     else if (aura.kind === 'delay' && bonus?.delayReduction) redundant.push(tower)
     else if (aura.kind === 'damage' && bonus?.damage) redundant.push(tower)
   }
+  const affected = [
+    ...active.map(tower => ({ tower, active: true })),
+    ...planned.map(tower => ({ tower, active: false })),
+  ]
   return {
     tile, kind: aura.kind, radius, value: aura.value,
     active, planned, affected, redundant,

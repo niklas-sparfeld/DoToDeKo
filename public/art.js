@@ -502,8 +502,10 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
         c.lineWidth = 1
         c.stroke()
         const covered = watchAuraCoverage(g, tile, shownType)
-        for (const affected of covered?.affected ?? [])
-          if (affected.tower?.i != null) highlight(affected.tower.i, affected.active ? '#69ffe044' : '#ffda8344')
+        for (const { tower, active } of covered?.affected ?? []) {
+          const duplicate = covered.redundant.includes(tower)
+          highlight(tower.i, !active ? '#ffda8344' : duplicate ? '#bcbcc644' : '#69ffe044')
+        }
       }
     }
     highlight(tile, valid ? '#ffffcc66' : '#e4424255')

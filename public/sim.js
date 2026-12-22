@@ -27,7 +27,7 @@ import {
   tickThreeWatchesClock, finishThreeWatchesCombatTick, threeWatchesVictoryReady,
   completeThreeWatches, fireWatchTower, fireOrdinaryWatchTower, tickRoots, rooted,
 } from './three-watches.js'
-import { isAuraTower } from './watch-trades.js'
+import { deriveWatchAuras, isAuraTower } from './watch-trades.js'
 import { updateGroundItems, tickItemCooldowns, DROP_RANGE } from './inventory.js'
 import { beginWave, onward, saveCheckpoint, buildTime, completeRookArena } from './state.js'
 import { isAct1, act1TowerActive } from './act1.js'
@@ -944,7 +944,7 @@ export function step(g) {
     completeRookArena(g)
     return
   }
-  if (threeWatchesPlay) {
+  if (threeWatchesPlay && g.hp > 0) {
     finishThreeWatchesCombatTick(g)
     if (g.phase === 'play') {
       const advanced = tickThreeWatchesClock(g)
@@ -1106,6 +1106,8 @@ function towerFriendlyFire(g, target, stats, ray) {
 }
 
 function fireTowers(g) {
+  // Tower positions and construction stay fixed throughout this firing pass.
+  const bonuses = isThreeWatches(g) ? deriveWatchAuras(g) : null
   for (const t of g.towers) {
     if (isAct1(g) && !act1TowerActive(g, t)) continue
     // Expire stale marks even while a tower is building or cooling down.
@@ -1114,12 +1116,13 @@ function fireTowers(g) {
       if (!marked) delete t.focusId
     }
     if (t.building || t.ready > g.tick || towerSilenced(g, t)) continue
-    if (isThreeWatches(g)) {
+    if (bonuses) {
       if (isAuraTower(t.type)) continue
+      const bonus = bonuses.get(t.id ?? t.i) ?? null
       const typeId = rules.towers[t.type]?.id
       if (typeId === 'briar-patch' || typeId === 'skipping-bow' || typeId === 'thunder-bell')
-        fireWatchTower(g, t)
-      else fireOrdinaryWatchTower(g, t, impact)
+        fireWatchTower(g, t, bonus)
+      else fireOrdinaryWatchTower(g, t, impact, bonus)
       continue
     }
     const tx = x(t.i, g.width), ty = y(t.i, g.width)

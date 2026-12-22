@@ -530,7 +530,7 @@ test('local auras use inclusive 3-tile radius, stack different bonuses, dedupe i
   // Rack at distance 3 covers Watchtower inclusive.
   assert.equal(towerDelayWithAura(g, watchTower, 12), Math.ceil(12 * 0.8))
   // A second identical Rack at distance 3 does not stack.
-  const rack2 = addTower(spotRack + g.width, rack, 1)
+  const rack2 = addTower(at(-3), rack, 1)
   assert.equal(towerDelayWithAura(g, watchTower, 12), Math.ceil(12 * 0.8))
   // A Resonator is not in range yet; add one at distance 3 and both combine.
   const resonator = rules.towers.findIndex(t => t.id === 'resonator')
@@ -794,4 +794,51 @@ test('retry restores the current wave checkpoint and keeps seat history and trad
   assert.equal(g.threeWatches.schedule.length, before.threeWatches.schedule.length)
   const savedCheckpoint = snapshotState(g).checkpoint
   assert.equal('savedCamp' in savedCheckpoint, false, 'checkpoint contains battlefield state only')
+})
+
+test('the horn fills missing trades without changing explicit picks or leaving locked empty seats', () => {
+  const g = freshThreeWatches(52)
+  for (const seat of [3, 2, 1, 4]) deploy(g, -1, seat)
+  assert.equal(act(g, { kind: 'trade', type: 'rigger' }, 2), undefined)
+  assert.equal(act(g, { kind: 'start' }), undefined)
+  assert.equal(tradeFor(g, 2), 'rigger')
+  assert.equal(new Set([1, 2, 3].map(seat => tradeFor(g, seat))).size, 3)
+  for (const seat of [1, 2, 3, 4]) {
+    assert.ok(tradeLocked(g, seat))
+    assert.equal(availableTowerIndices(g, seat).length, 6)
+  }
+})
+
+test('a lethal leak on the next horn keeps the last playable checkpoint', () => {
+  const g = freshThreeWatches(53)
+  deploy(g)
+  assert.equal(act(g, { kind: 'start' }), undefined)
+  g.hp = 1
+  g.threeWatches.combatTicks = g.threeWatches.tuning.waveIntervalTicks - 1
+  g.threeWatches.schedule = g.threeWatches.schedule.filter(s => s.wave > 0)
+  spawnEnemy(g, 'ox', sectorEnd(g))
+  step(g)
+  assert.equal(g.phase, 'lost')
+  assert.equal(act(g, { kind: 'reset' }), undefined)
+  assert.ok(g.hp > 0)
+  assert.equal(g.wave, 0)
+  step(g)
+  assert.equal(g.phase, 'play')
+})
+
+test('aura inspection excludes its own effect and includes both kinds of queued plans', () => {
+  const g = freshThreeWatches(54)
+  deploy(g)
+  const rack = rules.towers.findIndex(t => t.id === 'fletching-rack')
+  const i = findSite(g, 1, 0)
+  const watch = { id: 1, type: 0, i: i + 1, level: 0 }
+  g.towers = [{ id: 2, type: rack, i, level: 0 }, watch]
+  g.blueprintJobs = [{ type: 0, i: i - 1 }]
+  g.party[0].orders = [{ kind: 'build', type: 0, i: i + g.width }]
+  const report = watchAuraCoverage(g, i, rack)
+  assert.deepEqual(report.redundant, [])
+  assert.equal(report.count, 3)
+  assert.deepEqual(report.affected.filter(a => !a.active).map(a => a.tower.i), [i - 1, i + g.width])
+  g.towers.push({ id: 3, type: rack, i: i + 2, level: 0 })
+  assert.deepEqual(watchAuraCoverage(g, i, rack).redundant, [watch])
 })

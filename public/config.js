@@ -635,7 +635,7 @@ export const structure = (t) => rules.towers[t.type].structure
 export const deckHeight = 15 / 32
 export const towerStats = (t) => rules.towers[t.type].levels[t.level]
 function watchAuraRange(t, g) {
-  if (!g || !t || !Array.isArray(g.towers)) return 0
+  if (!g?.threeWatches || !t || !Array.isArray(g.towers)) return 0
   const radius = g.threeWatches?.tuning?.auraRadius ?? rules.wave.threeWatches?.auraRadius ?? 3
   const width = g.width ?? 155
   const col = t.i % width, row = Math.floor(t.i / width)
@@ -650,9 +650,9 @@ function watchAuraRange(t, g) {
   }
   return bonus
 }
-export const range = (t, g) =>
+export const range = (t, g, auraRange = watchAuraRange(t, g)) =>
   towerStats(t).range + (t.rangeBonus ?? (g ? specialAt(g, t.i)?.range : 0) ?? 0) +
-  (g ? buffTotal(g, 'range') : 0) + watchAuraRange(t, g)
+  (g ? buffTotal(g, 'range') : 0) + auraRange
 export const refund = (g, t) => Math.floor(t.spent * (g.phase === 'plan' ? 1 : rules.wave.refund))
 
 export function gainXp(g, h, amount) {

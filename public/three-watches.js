@@ -15,7 +15,7 @@ import { damage } from './combat.js'
 import { isVisible } from './explore.js'
 import {
   tradeFor, tradeLocked, lockWatchTrades, watchTrades, towerTrade,
-  towerDelayWithAura, towerDamageWithAura, isAuraTower,
+  towerDelayWithAura, towerDamageWithAura, towerAuraBonus, isAuraTower,
   deriveWatchAuras, watchAuraCoverage,
 } from './watch-trades.js'
 import {
@@ -513,40 +513,39 @@ export function tickRoots(g) {
   }
 }
 
-function eligibleRay(g, tower, u, tx, ty, origin) {
+function eligibleRay(g, tower, u, tx, ty, origin, reach) {
   if (!(u.hp > 0)) return null
   if (u.task === 'officer' || u.warded || u.locked || u.structure || u.arenaBoss) return null
   const finish = enemy(u).heroFinish ? 1 : 0
   if (!(u.hp > finish)) return null
   if (!isVisible(g, u.i)) return null
-  const reach = range(tower, g)
   const [ua, ub] = position(u, g.width)
   if (Math.hypot(ua - tx, ub - ty) > reach) return null
   const ray = attackRay(g, tower, u, origin)
   return ray.clear ? ray : null
 }
 
-function normalTarget(g, tower, tx, ty, origin) {
+function normalTarget(g, tower, tx, ty, origin, reach) {
   if (tower.focusId != null) {
     const marked = g.units.find(u => u.id === tower.focusId && u.hp > 0)
     if (marked) {
-      const ray = eligibleRay(g, tower, marked, tx, ty, origin)
+      const ray = eligibleRay(g, tower, marked, tx, ty, origin, reach)
       if (ray) return { target: marked, ray }
     }
   }
   for (const u of g.units) {
     if (tower.focusId != null && u.id === tower.focusId) continue
-    const ray = eligibleRay(g, tower, u, tx, ty, origin)
+    const ray = eligibleRay(g, tower, u, tx, ty, origin, reach)
     if (ray) return { target: u, ray }
   }
   return null
 }
 
-function heaviestTarget(g, tower, tx, ty, origin) {
+function heaviestTarget(g, tower, tx, ty, origin, reach) {
   const candidates = []
   let bestHp = -Infinity
   for (const u of g.units) {
-    const ray = eligibleRay(g, tower, u, tx, ty, origin)
+    const ray = eligibleRay(g, tower, u, tx, ty, origin, reach)
     if (!ray) continue
     candidates.push({ target: u, ray })
     if ((u.hp ?? 0) > bestHp) bestHp = u.hp ?? 0
@@ -560,28 +559,25 @@ function heaviestTarget(g, tower, tx, ty, origin) {
   return tied[0]
 }
 
-function attackSource(g, tower, stats) {
-  return towerDamageWithAura(g, tower, stats)
-}
-
 function damageUnit(g, target, source, killer) {
   if (!target || !(target.hp > 0)) return
   damage(target, source, undefined, undefined, killer)
 }
 
 // Resolve one custom attack tower shot and record its visible effect.
-export function fireWatchTower(g, tower) {
+export function fireWatchTower(g, tower, bonus = towerAuraBonus(g, tower)) {
   const stats = towerStats(tower)
   const tx = x(tower.i, g.width), ty = y(tower.i, g.width)
   const origin = muzzle(g, tower)
+  const reach = range(tower, g, bonus?.range ?? 0)
   const typeId = rules.towers[tower.type]?.id
-  const delay = towerDelayWithAura(g, tower, stats.delay ?? 1)
+  const delay = towerDelayWithAura(g, tower, stats.delay ?? 1, bonus)
   const color = rules.towers[tower.type]?.color ?? '#ffdb83'
   const killer = { player: tower.owner, source: 'tower' }
   if (typeId === 'thunder-bell') {
-    const picked = heaviestTarget(g, tower, tx, ty, origin)
+    const picked = heaviestTarget(g, tower, tx, ty, origin, reach)
     if (!picked) return false
-    const source = attackSource(g, tower, stats)
+    const source = towerDamageWithAura(g, tower, stats, bonus)
     const u = picked.target
     damageUnit(g, u, source, killer)
     const ray = picked.ray
@@ -591,10 +587,10 @@ export function fireWatchTower(g, tower) {
     tower.ready = g.tick + delay
     return true
   }
-  const picked = normalTarget(g, tower, tx, ty, origin)
+  const picked = normalTarget(g, tower, tx, ty, origin, reach)
   if (!picked) return false
   const first = picked.target
-  const source = attackSource(g, tower, stats)
+  const source = towerDamageWithAura(g, tower, stats, bonus)
   if (typeId === 'skipping-bow') {
     const chain = [first]
     let last = first
@@ -665,16 +661,17 @@ export function fireWatchTower(g, tower) {
 }
 
 // Standard automatic tower shot with aura range/damage/delay and immunity.
-export function fireOrdinaryWatchTower(g, tower, impact) {
+export function fireOrdinaryWatchTower(g, tower, impact, bonus = towerAuraBonus(g, tower)) {
   const tx = x(tower.i, g.width), ty = y(tower.i, g.width)
   const origin = muzzle(g, tower)
-  const picked = normalTarget(g, tower, tx, ty, origin)
+  const reach = range(tower, g, bonus?.range ?? 0)
+  const picked = normalTarget(g, tower, tx, ty, origin, reach)
   if (!picked) return false
   const raw = towerStats(tower)
-  const stats = towerDamageWithAura(g, tower, raw)
+  const stats = towerDamageWithAura(g, tower, raw, bonus)
   const target = picked.target
   impact(g, target, stats, g.width, { player: tower.owner, source: 'tower' })
-  const delay = towerDelayWithAura(g, tower, raw.delay ?? 1)
+  const delay = towerDelayWithAura(g, tower, raw.delay ?? 1, bonus)
   g.shots.push({
     i: tower.i, tick: g.tick,
     color: rules.towers[tower.type]?.color,
