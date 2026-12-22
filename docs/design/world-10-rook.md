@@ -26,7 +26,7 @@ Show a large **ROOK** health bar at the top centre in both camera views. Divide 
 | II · ⅔ to ⅓ | **Charges** a distant fighter along a marked path and slams where he lands. Fires a cleave before the next charge. | Dodge sideways and stay clear of the landing circle. Draw him toward friendly rifle fire. |
 | III · Final third | Fires three cleaves in a fan, charges, then slams twice in the same spot. Takes a long breath after the second hit. | Slip through a gap, dodge the charge and wait for the second impact before committing. |
 
-Draw a line, broad arrow or filling circle before each hit. Lock aim at least a second before release. Show both pulses of the double slam up front. Give even the slowest fighter time to escape on foot. Keep the floor markings visible through the crowd.
+Draw a line, broad arrow or filling circle before each hit. Lock aim at least a second before release. Show both pulses of the double slam up front. Give even the slowest fighter time to escape on foot. The slam circle reaches past every hero's normal attack range. Between attacks Rook paces around the open centre so players must keep tracking and retargeting him, then stops before locking the next pattern. Keep the floor markings visible through the crowd.
 
 ## Finish and playtest
 

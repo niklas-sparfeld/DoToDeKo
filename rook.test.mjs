@@ -7,7 +7,7 @@ import {
 import { rules, waves } from './public/config.js'
 import {
   isRookArena, phaseFor, rookPhaseLabel, rookTuning,
-  ROOK_CENTER, ROOK_FLAGS, ROOK_BRIEFING, ROOK_ROAD, ROOK_TREES, ROOK_CENTER_RESERVE,
+  ROOK_CENTER, ROOK_FLAGS, ROOK_BRIEFING, ROOK_ROAD, ROOK_TREES, ROOK_CENTER_RESERVE, ROOK_ARENA,
 } from './public/rook.js'
 import { hasLineOfSight } from './public/attack-ray.js'
 import { walkRoute } from './public/pathing.js'
@@ -229,9 +229,11 @@ test('Rook phase I alternates a locked cleave projectile and a ground slam with 
   const slam = g.rook.act
   assert.equal(slam.kind, 'slam')
   assert.deepEqual(slam.point, { a: ROOK_CENTER.a, b: ROOK_CENTER.b })
-  assert.ok(slam.radius >= 2)
+  const maxHeroRange = Math.max(rules.loadouts.builder.range,
+    ...rules.loadouts.heroes.map(h => h.range))
+  assert.ok(slam.radius > maxHeroRange, 'slam reaches past every hero normal attack range')
   assert.ok(slam.releaseAt - slam.startedAt >= slam.radius / 0.15, 'slowest fighter can escape on foot')
-  place(g, 15, 14)
+  place(g, 15, 16)
   const bramHp = bram.hp
   while (g.rook.act && g.tick < slam.releaseAt + 5) step(g)
   assert.equal(bram.hp, bramHp, 'leaving the circle avoids the slam')
@@ -249,6 +251,44 @@ test('Rook phase I alternates a locked cleave projectile and a ground slam with 
   assert.ok(bram2.hp < bramBefore, 'slam hits inside the circle')
   while (!g.rook.act && g.tick < g.rook.nextAt + 5) step(g)
   assert.equal(g.rook.act.kind, 'cleave')
+})
+
+test('a Warden standing at normal attack range still takes the ground slam', () => {
+  const g = arena([1])
+  const maxHeroRange = Math.max(...rules.loadouts.heroes.map(h => h.range))
+  const vela = place(g, ROOK_CENTER.a + maxHeroRange, ROOK_CENTER.b)
+  forceAction(g, 0, 1)
+  step(g)
+  const slam = g.rook.act
+  assert.equal(slam.kind, 'slam')
+  assert.ok(slam.radius > maxHeroRange)
+  const before = vela.hp
+  while (g.rook.act) step(g)
+  assert.ok(vela.hp < before, 'standing at maximum attack range is not safe')
+})
+
+test('Rook paces around the arena centre between attacks and holds still while a pattern locks', () => {
+  const g = arena([0])
+  const boss = bossOf(g), tuning = rookTuning()
+  const start = { a: boss.a, b: boss.b }
+  for (let n = 0; n < 80 && !g.rook.act; n++) step(g)
+  assert.equal(g.rook.act.kind, 'cleave')
+  const locked = { a: boss.a, b: boss.b }
+  assert.ok(Math.hypot(locked.a - start.a, locked.b - start.b) > 0.5,
+    'Rook leaves the centre before his first attack')
+  assert.ok(Math.hypot(locked.a - ROOK_CENTER.a, locked.b - ROOK_CENTER.b) <= tuning.walkRadius + 0.2,
+    'Rook stays in the open centre while pacing')
+  for (let n = 0; n < 20; n++) step(g)
+  assert.ok(Math.hypot(boss.a - locked.a, boss.b - locked.b) < 1e-9,
+    'Rook does not move while the cleave is locked')
+  while (g.rook.act) step(g)
+  const beforeWalk = { a: boss.a, b: boss.b }
+  for (let n = 0; n < 20; n++) step(g)
+  assert.ok(Math.hypot(boss.a - beforeWalk.a, boss.b - beforeWalk.b) > 0.5,
+    'Rook walks during the recovery between attacks')
+  assert.equal(boss.moving, true)
+  assert.ok(boss.a >= ROOK_ARENA.minA && boss.a <= ROOK_ARENA.maxA &&
+    boss.b >= ROOK_ARENA.minB && boss.b <= ROOK_ARENA.maxB, 'Rook stays inside the arena')
 })
 
 test('phase changes wait for the current attack and Rook never interrupts play, heals, recalls or respawns', () => {
@@ -275,7 +315,8 @@ test('phase changes wait for the current attack and Rook never interrupts play, 
     assert.ok(bossOf(g).hp <= lowered, 'never heals')
   }
   // The next attack changed to phase II's charge.
-  assert.equal(g.rook.act?.kind === 'charge' || g.rook.recovery !== null || g.rook.nextAt > g.tick, true)
+  assert.equal(g.rook.patternPhase, 1)
+  assert.equal(g.rook.act?.kind === 'charge' || g.rook.recovery !== null || g.rook.nextAt >= g.tick, true)
   assert.equal(rookPhaseLabel(g.rook.phase), 'Phase II')
   // He can always be targeted and damaged in every phase.
   const dmgGame = arena([0])
@@ -310,7 +351,9 @@ test('phase II charges a locked path to a distant fighter and slams where he lan
   assert.ok(charge.landingSlam.radius >= 2)
   assert.ok(charge.landingSlam.at > charge.releaseAt)
   const lockedTo = { ...charge.to }
-  place(g, 19, 3)
+  assert.ok(charge.arriveAt - charge.startedAt >= charge.landingSlam.radius / 0.15,
+    'landing circle warns even the slowest fighter long enough to escape')
+  place(g, 22, 4)
   const hp = h.hp
   for (let n = 0; n < 90 && g.rook.act; n++) step(g)
   assert.equal(h.hp, hp, 'moving sideways avoids the charge and landing slam')

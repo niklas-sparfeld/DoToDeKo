@@ -145,8 +145,9 @@ for models, defenses, `xp` and `reward`.
 
 - `maxHp`, `armor`, `resist` and `size` define Rook. His health scales with difficulty and party health scaling when the fight starts.
 - `cleaveDamage`, `cleaveRange`, `cleaveWidth`, `cleaveSpeed`, `fanAngle` and `fanCount` control the straight cleave and the phase III fan. `lockTicks` and `fanLockTicks` hold the aim lock before release.
-- `slamDamage`, `slamRadius` and `slamLockTicks` control the ground slam; `slamStuckTicks` is the recovery after a slam, and `doubleGapTicks`/`doubleRecoverTicks` control the second pulse and long breath of the phase III double slam.
+- `slamDamage`, `slamRadius` and `slamLockTicks` control the ground slam; its radius covers the open arena beyond every hero's normal attack range, and `slamLockTicks` leaves the slowest fighter time to step out. `slamStuckTicks` is the recovery after a slam, and `doubleGapTicks`/`doubleRecoverTicks` control the second pulse and long breath of the phase III double slam.
 - `chargeSpeed`, `chargeWidth`, `chargeDamage`, `chargeLockTicks` and `chargeRecoverTicks` control the phase II and III charge path and landing.
+- `walkSpeed` and `walkRadius` control how Rook paces around the open arena centre between attacks; his locked attacks are thrown from where he stops.
 - `startDelay` delays the first attack; `postDamage`, `postInterval` and `postRange` control rifle posts on held flags.
 - `streamInterval`, `streamHealth`, `packInterval` (12 seconds = 240 ticks) and `packSize` control the road stream and its denser pack.
 - `squadStart`, `squadInterval`, `squadSize`, `squadHP`, `squadSpeed` and `maxSquads` control the alternating enemy Rifleman squads.

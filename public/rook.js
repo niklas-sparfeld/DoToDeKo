@@ -3,7 +3,8 @@
 import {
   rules, heroStats, item, difficultyStats, difficultyAttack, partyHealthScale,
 } from './config.js'
-import { W, x, y, cell, position } from './world.js'
+import { W, x, y, cell, fieldCell, position } from './world.js'
+import { walkRoute } from './pathing.js'
 import { clearOrders } from './units.js'
 import { damage, absorb, vulnFactor, slowFactor } from './combat.js'
 import { markBuilderCombat } from './builder-health.js'
@@ -37,8 +38,8 @@ const DEFAULTS = {
   startDelay: 20,
   lockTicks: 22,
   fanLockTicks: 24,
-  slamLockTicks: 26,
-  chargeLockTicks: 24,
+  slamLockTicks: 40,
+  chargeLockTicks: 36,
   doubleGapTicks: 26,
   doubleRecoverTicks: 72,
   cleaveRange: 12,
@@ -47,7 +48,9 @@ const DEFAULTS = {
   cleaveDamage: 24,
   fanAngle: 0.7,
   fanCount: 3,
-  slamRadius: 2.5,
+  slamRadius: 5,
+  walkSpeed: 0.08,
+  walkRadius: 2.2,
   slamDamage: 32,
   chargeSpeed: 0.48,
   chargeWidth: 0.85,
@@ -70,6 +73,8 @@ const DEFAULTS = {
   squadStart: 150,
   maxSquads: 6,
 }
+
+const ROOK_PATROL_POINTS = 8
 
 export function rookTuning() {
   const custom = rules?.wave?.rook
@@ -122,6 +127,7 @@ export function setupRook(g) {
     nextAt: 0,
     act: null,
     recovery: null,
+    patrolIndex: 0,
     bolts: [],
     postReady: ROOK_FLAGS.map(() => 0),
     nextMinion: 0,
@@ -162,6 +168,7 @@ export function startRook(g) {
   rook.phaseChangedAt = g.tick
   rook.act = null
   rook.recovery = null
+  rook.patrolIndex = 0
   rook.bolts = []
   rook.postReady = ROOK_FLAGS.map(() => g.tick + tuning.postInterval)
   rook.nextMinion = g.tick + 18
@@ -200,7 +207,7 @@ export function normalizeRookState(g) {
         version: 1, bossId: existing.id, phase: phaseFor(existing.hp, existing.max),
         patternPhase: 0, step: 0, started: g.phase === 'play', defeated: false,
         phaseChangedAt: 0, nextAt: g.tick + tuning.startDelay, act: null, recovery: null,
-        bolts: [], postReady: ROOK_FLAGS.map(() => 0), nextMinion: g.tick + 18,
+        patrolIndex: 0, bolts: [], postReady: ROOK_FLAGS.map(() => 0), nextMinion: g.tick + 18,
         nextPack: g.tick + Math.max(1, tuning.packInterval - 1), streamIndex: 0, nextSquad: g.tick + tuning.squadStart,
         squadIndex: 0, squadsSent: 0, bothLost: false, time: 0,
       }
@@ -233,6 +240,8 @@ export function normalizeRookState(g) {
   rook.patternPhase = Number.isInteger(rook.patternPhase) ? rook.patternPhase : rook.phase
   rook.act ??= null
   rook.recovery ??= null
+  rook.patrolIndex = Number.isInteger(rook.patrolIndex)
+    ? ((rook.patrolIndex % ROOK_PATROL_POINTS) + ROOK_PATROL_POINTS) % ROOK_PATROL_POINTS : 0
   if (!Array.isArray(rook.bolts)) rook.bolts = []
   if (!Array.isArray(rook.postReady) || rook.postReady.length !== ROOK_FLAGS.length)
     rook.postReady = ROOK_FLAGS.map(() => 0)
@@ -362,6 +371,7 @@ function nextPatternKind(rook) {
 function beginAction(g) {
   const rook = g.rook, tuning = rookTuning(), boss = bossOf(g)
   if (!boss) return false
+  boss.moving = false
   const kind = nextPatternKind(rook)
   const tick = g.tick
   if (kind === 'cleave' || kind === 'fan') {
@@ -522,6 +532,56 @@ function activeChargePoint(act, tick) {
   }
 }
 
+function rookPatrolPoint(index, radius) {
+  const angle = (index % ROOK_PATROL_POINTS) * Math.PI * 2 / ROOK_PATROL_POINTS
+  return {
+    a: ROOK_CENTER.a + Math.cos(angle) * radius,
+    b: ROOK_CENTER.b + Math.sin(angle) * radius,
+  }
+}
+
+// Pace around the open centre between attacks so Wardens have to keep
+// tracking him. The locked patterns still play from the spot he reaches.
+function stepRookWalk(g, boss, tuning) {
+  const rook = g.rook
+  const speed = Math.max(0, Number(tuning.walkSpeed) || 0)
+  if (!(speed > 0)) {
+    boss.moving = false
+    return
+  }
+  const radius = Math.max(0.5, Math.min(ROOK_CENTER_RESERVE - 1,
+    Number(tuning.walkRadius) || 2.2))
+  const index = ((Number.isInteger(rook.patrolIndex) ? rook.patrolIndex : 0) %
+    ROOK_PATROL_POINTS + ROOK_PATROL_POINTS) % ROOK_PATROL_POINTS
+  const patrol = rookPatrolPoint(index, radius)
+  let target = patrol
+  const away = Math.hypot(boss.a - ROOK_CENTER.a, boss.b - ROOK_CENTER.b)
+  if (away > ROOK_CENTER_RESERVE - 0.8) {
+    // Return to the open centre along a walkable route after a long charge.
+    const paths = walkRoute(g, cell(ROOK_CENTER.a, ROOK_CENTER.b, g.width))
+    const current = fieldCell(boss.a, boss.b, g.width)
+    const next = current != null && paths[current] >= 0 ? paths[current] : -1
+    target = next >= 0 && next !== current
+      ? { a: x(next, g.width), b: y(next, g.width) }
+      : { a: ROOK_CENTER.a, b: ROOK_CENTER.b }
+  }
+  const dx = target.a - boss.a, dy = target.b - boss.b
+  const distance = Math.hypot(dx, dy)
+  if (distance <= 1e-6) {
+    if (target === patrol) rook.patrolIndex = (index + 1) % ROOK_PATROL_POINTS
+    boss.moving = false
+    return
+  }
+  const step = Math.min(speed, distance)
+  bossSet(g, boss.a + dx / distance * step, boss.b + dy / distance * step)
+  boss.moving = true
+  boss.facing = Math.atan2(dx, dy)
+  if (target === patrol && distance <= speed + 1e-6) {
+    rook.patrolIndex = (index + 1) % ROOK_PATROL_POINTS
+    boss.moving = false
+  }
+}
+
 export function stepRook(g) {
   if (!isRookArena(g) || !g.rook || g.phase !== 'play') return
   const rook = g.rook, tuning = rookTuning(), boss = bossOf(g)
@@ -532,9 +592,8 @@ export function stepRook(g) {
   resolveRookPosts(g)
   if (rook.recovery && g.tick >= rook.recovery.until) rook.recovery = null
   if (!rook.act) {
-    if (g.tick >= rook.nextAt) {
-      if (!beginAction(g)) rook.nextAt = g.tick + 4
-    }
+    if (g.tick < rook.nextAt) stepRookWalk(g, boss, tuning)
+    else if (!beginAction(g)) rook.nextAt = g.tick + 4
     return
   }
   const act = rook.act

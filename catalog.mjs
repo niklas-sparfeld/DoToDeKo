@@ -172,7 +172,7 @@ export function validate(config) {
         'maxHp', 'armor', 'resist', 'size', 'startDelay', 'lockTicks', 'fanLockTicks',
         'slamLockTicks', 'chargeLockTicks', 'doubleGapTicks', 'doubleRecoverTicks',
         'cleaveRange', 'cleaveWidth', 'cleaveSpeed', 'cleaveDamage', 'fanAngle', 'fanCount',
-        'slamRadius', 'slamDamage', 'chargeSpeed', 'chargeWidth', 'chargeDamage',
+        'slamRadius', 'walkSpeed', 'walkRadius', 'slamDamage', 'chargeSpeed', 'chargeWidth', 'chargeDamage',
         'chargeRecoverTicks', 'slamStuckTicks', 'cleaveRecoverTicks', 'fanRecoverTicks',
         'postDamage', 'postInterval', 'postRange', 'streamInterval', 'streamHealth',
         'packInterval', 'packSize', 'squadInterval', 'squadSize', 'squadHP', 'squadSpeed',
@@ -187,9 +187,9 @@ export function validate(config) {
         'postInterval', 'streamInterval', 'packInterval', 'packSize', 'squadInterval',
         'squadSize', 'squadHP', 'squadStart', 'maxSquads'])
         if (!positive(v[key])) return false
-      for (const key of ['cleaveRange', 'postRange', 'slamRadius'])
+      for (const key of ['cleaveRange', 'postRange', 'slamRadius', 'walkRadius'])
         if (!number(0.01, 100)(v[key])) return false
-      for (const key of ['cleaveWidth', 'cleaveSpeed', 'fanAngle', 'chargeSpeed', 'chargeWidth'])
+      for (const key of ['cleaveWidth', 'cleaveSpeed', 'fanAngle', 'chargeSpeed', 'chargeWidth', 'walkSpeed'])
         if (!number(0.001, 100)(v[key])) return false
       return number(0.01, 1)(v.streamHealth) && number(0.001, 1)(v.squadSpeed)
     },
