@@ -487,25 +487,23 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
   const oldTower = !!towerHere && isAct1(g) && act1OldTower(g, towerHere)
   if (towerHere || (hover != null && tool === 'build')) {
     const valid = towerHere || next !== g.next
-    if (valid && !oldTower) {
+    const shownType = towerHere ? towerHere.type : type
+    const aura = isThreeWatches(g) && towerAura(shownType)
+    if (valid && !oldTower && !aura) {
       ring([tx(tile), ty(tile)], range(towerHere || { type, level: 0, i: tile }, g), '#ffec982e', elev(tile))
       c.strokeStyle = cream
       c.lineWidth = 1
       c.stroke()
     }
-    if (isThreeWatches(g) && tile != null) {
-      const shownType = towerHere ? towerHere.type : type
-      const aura = towerAura(shownType)
-      if (aura) {
-        ring([tx(tile), ty(tile)], aura.radius ?? 3, '#8fe6ff22', elev(tile))
-        c.strokeStyle = '#9fe8ffaa'
-        c.lineWidth = 1
-        c.stroke()
-        const covered = watchAuraCoverage(g, tile, shownType)
-        for (const { tower, active } of covered?.affected ?? []) {
-          const duplicate = covered.redundant.includes(tower)
-          highlight(tower.i, !active ? '#ffda8344' : duplicate ? '#bcbcc644' : '#69ffe044')
-        }
+    if (aura && tile != null) {
+      ring([tx(tile), ty(tile)], aura.radius ?? 3, '#8fe6ff22', elev(tile))
+      c.strokeStyle = '#9fe8ffaa'
+      c.lineWidth = 1
+      c.stroke()
+      const covered = watchAuraCoverage(g, tile, shownType)
+      for (const { tower, active } of covered?.affected ?? []) {
+        const duplicate = covered.redundant.includes(tower)
+        highlight(tower.i, !active ? '#ffda8344' : duplicate ? '#bcbcc644' : '#69ffe044')
       }
     }
     highlight(tile, valid ? '#ffffcc66' : '#e4424255')

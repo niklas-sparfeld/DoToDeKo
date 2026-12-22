@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, act as rawAct, step, preview, snapshotState, restoreState, buildingCap } from './public/game.js'
 import { freshThreeWatches, freshGreatwood, enterThreeWatches, leaveThreeWatches, beginWave, checkpoints } from './public/state.js'
-import { rules, waves } from './public/config.js'
+import { rules, waves, range } from './public/config.js'
 import {
   mapAt, buildableAt, boardTiles, sectorStart, sectorEnd, sectorOf, localTile,
   x, y, greatwoodEntryTile, isThreeWatches, THREE_WATCHES_ROADS, THREE_WATCHES_ENTRIES,
@@ -841,4 +841,16 @@ test('aura inspection excludes its own effect and includes both kinds of queued 
   assert.deepEqual(report.affected.filter(a => !a.active).map(a => a.tower.i), [i - 1, i + g.width])
   g.towers.push({ id: 3, type: rack, i: i + 2, level: 0 })
   assert.deepEqual(watchAuraCoverage(g, i, rack).redundant, [watch])
+})
+
+test('aura preview range is its coverage radius even beside a Knot Post', () => {
+  const g = freshThreeWatches(55)
+  const post = rules.towers.findIndex(t => t.id === 'knot-post')
+  g.towers = [{ id: 1, type: post, level: 0, i: 100 }]
+  for (const [type, def] of rules.towers.entries()) {
+    if (def.role !== 'aura') continue
+    const site = { type, level: 0, i: 101 }
+    assert.equal(range(site, g), watchAuraCoverage(g, site.i, type).radius)
+  }
+  assert.equal(range({ type: 0, level: 0, i: 101 }, g), rules.towers[0].levels[0].range + 1)
 })

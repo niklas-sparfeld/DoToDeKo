@@ -650,9 +650,12 @@ function watchAuraRange(t, g) {
   }
   return bonus
 }
-export const range = (t, g, auraRange = watchAuraRange(t, g)) =>
-  towerStats(t).range + (t.rangeBonus ?? (g ? specialAt(g, t.i)?.range : 0) ?? 0) +
-  (g ? buffTotal(g, 'range') : 0) + auraRange
+export const range = (t, g, auraRange) => {
+  const stats = towerStats(t)
+  if (stats.aura) return stats.aura.radius
+  return stats.range + (t.rangeBonus ?? (g ? specialAt(g, t.i)?.range : 0) ?? 0) +
+    (g ? buffTotal(g, 'range') : 0) + (auraRange ?? watchAuraRange(t, g))
+}
 export const refund = (g, t) => Math.floor(t.spent * (g.phase === 'plan' ? 1 : rules.wave.refund))
 
 export function gainXp(g, h, amount) {
