@@ -656,6 +656,32 @@ test('Rook falling ends immediately: attacks stop, enemies rout and the existing
   assert.equal(g.outing, 'west')
 })
 
+test('saved Rook arenas migrate retired flag sites to the current glades', () => {
+  const g = reach(10, 7)
+  assert.equal(play(g, { kind: 'deploy', type: 'ranger' }), undefined)
+  assert.equal(play(g, { kind: 'start' }), undefined)
+  quiet(g)
+  const saved = JSON.parse(JSON.stringify(snapshotState(g)))
+  const oldSites = progress => [
+    { name: 'A', a: 6, b: 12, progress, powered: false },
+    { name: 'B', a: 24, b: 12, progress: -progress, powered: progress === -60 },
+  ]
+  saved.game.light.sites = oldSites(25)
+  saved.checkpoint.light.sites = oldSites(0)
+  const restored = {}
+  assert.equal(restoreState(restored, saved), true)
+  assert.deepEqual(restored.light.sites.map(s => [s.name, s.a, s.b, s.progress]), [
+    ['A', 15, 4, 25], ['B', 15, 16, -25],
+  ])
+  // Retrying from an older checkpoint also re-seats its stored flag sites.
+  restored.phase = 'lost'
+  restored.hp = 0
+  assert.equal(play(restored, { kind: 'reset' }), undefined)
+  assert.deepEqual(restored.light.sites.map(s => [s.name, s.a, s.b]),
+    ROOK_FLAGS.map(f => [f.name, f.a, f.b]))
+  assert.equal(restored.phase, 'plan')
+})
+
 test('old World 10 saves reset to the start of the Rook arena and keep earlier lands', () => {
   const points = [[0, 10], [6, 10], [6, 14], [19, 14], [19, 10], [30, 10]]
   const oldLane = []
