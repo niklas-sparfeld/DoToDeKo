@@ -13,6 +13,7 @@ import { stepLength } from './pathing.js'
 import { attackRay, endpoints, muzzle, aimPoint } from './attack-ray.js'
 import { damage } from './combat.js'
 import { isVisible } from './explore.js'
+import { clearBuilderCombat } from './builder-health.js'
 import {
   tradeFor, tradeLocked, lockWatchTrades, watchTrades, towerTrade,
   towerDelayWithAura, towerDamageWithAura, towerAuraBonus, isAuraTower,
@@ -321,6 +322,7 @@ export function completeThreeWatches(g) {
     if (Array.isArray(h.cool)) h.cool.fill(0)
     if (Array.isArray(h.itemCool)) h.itemCool.fill(0)
     if (!h.respawn) h.hp = heroStats(h).hp
+    clearBuilderCombat(h)
   }
   pushNotice(g, { kind: 'bonus', text: 'The Three Watches are held', code: 'threeWatchesHeld' })
 }

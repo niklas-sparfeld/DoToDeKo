@@ -11,6 +11,7 @@ import { creditKill } from './stats.js'
 import { pushNotice } from './notices.js'
 import { spawnChampion, controlChampion, grantChampionXp } from './ai.js'
 import { recordDeath } from './camp-map.js'
+import { markBuilderCombat } from './builder-health.js'
 
 function fighter(g, a, b, hp, type = 'raider') {
   const i = cell(a, b, g.width)
@@ -104,7 +105,9 @@ function strike(g, u, target, attack, friendly, ray) {
   u.ready = g.tick + (u.structure ? 15 : 20)
   if (target.active) {
     attack = Math.max(1, Math.round(attack * (100 - heroStats(target).armor - item(target).armor) / 100 * vulnFactor(target)))
+    const before = target.hp
     target.hp = Math.max(0, target.hp - absorb(target, attack))
+    if (target.hp < before) markBuilderCombat(target)
     if (!target.hp) {
       clearOrders(target)
       target.respawn = rules.wave.respawn

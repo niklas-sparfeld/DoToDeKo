@@ -6,6 +6,7 @@ import {
 import { W, x, y, cell, position } from './world.js'
 import { clearOrders } from './units.js'
 import { damage, absorb, vulnFactor, slowFactor } from './combat.js'
+import { markBuilderCombat } from './builder-health.js'
 import { hasLineOfSight, aimPoint } from './attack-ray.js'
 import { pushNotice } from './notices.js'
 import { radius as flagRadius, capture as flagCapture, recordDeath } from './camp-map.js'
@@ -317,6 +318,7 @@ function hurtParty(g, h, raw) {
   const armor = Math.min(95, (stats.armor ?? 0) + (gear.armor ?? 0))
   const dealt = Math.max(1, Math.round(raw * (100 - armor) / 100 * vulnFactor(h)))
   h.hp = Math.max(0, h.hp - absorb(h, dealt))
+  if (dealt > 0) markBuilderCombat(h)
   if (!h.hp) partyDown(g, h)
   return true
 }

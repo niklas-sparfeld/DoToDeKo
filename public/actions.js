@@ -25,6 +25,7 @@ import {
 import { isAct1, act1Battlefield, act1TowerActive, act1TeamUsage, act1HasSlot } from './act1.js'
 import { usesBuildingShares, hasBuildingSlot } from './building-slots.js'
 import { WORKER, isBlueprintType, isBuilderType, engineerRobotLimit } from './builders.js'
+import { clearBuilderCombat } from './builder-health.js'
 import { eligibleUpgradeTower, eligibleSaleTower, towerEntry } from './planners.js'
 import { moveDestination, towerMoving, cancelTowerMove, combatMoveAvailable, cancelRushForTower } from './relocate.js'
 import { MAX_BLUEPRINT_CELLS } from './blueprint.js'
@@ -108,6 +109,7 @@ function deploy(g, player, type) {
   clearOrders(h)
   cancelTowerMove(g, player)
   clearBlueprintJobs(g, player)
+  clearBuilderCombat(h)
   h.type = type
   if (type === 'ranger') {
     delete h.inventory

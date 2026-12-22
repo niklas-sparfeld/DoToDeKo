@@ -592,7 +592,7 @@ test('Foreman focus, rush and relocate controls send the right actions', t => {
   app.selection = { kind: 'worker', worker: 1, towers: [], inspectId: null }
   app.tool = 'build'
   app.type = 0
-  press('t')
+  press('e')
   assert.equal(app.rushArmed, true)
   click(320, { clientY: 200 })
   assert.equal(calls.at(-1)[0], 'build')
@@ -602,7 +602,7 @@ test('Foreman focus, rush and relocate controls send the right actions', t => {
   g.towers.push({ id: 9, i: START + 12, type: 0, level: 0, owner: 1, hp: 100, max: 100, spent: 10, ready: 0, building: 20 })
   app.selection = { kind: 'worker', worker: 1, towers: [], inspectId: null }
   app.tool = null
-  press('t')
+  press('e')
   assert.equal(app.tool, 'rush')
   const tcol = (START + 12) % g.width, trow = Math.floor((START + 12) / g.width)
   click(20 * tcol, { clientY: 20 * trow, shiftKey: true })

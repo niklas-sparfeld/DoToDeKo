@@ -5,6 +5,7 @@ import { pointOpen } from './navigation.js'
 import { walkRoute } from './pathing.js'
 import { isGreatwood } from './greatwood-map.js'
 import { isThreeWatches } from './three-watches-map.js'
+import { clearBuilderCombat } from './builder-health.js'
 
 export const distance = (a, b, width = W) => Math.hypot(x(a, width) - x(b, width), y(a, width) - y(b, width))
 
@@ -45,6 +46,7 @@ export function clearStatus(u) {
 export function clearBuffs(h) {
   h.shield = h.shieldTicks = h.boost = h.boostTicks = h.haste = h.hasteTicks = 0
   h.slow = h.slowTicks = h.vuln = h.vulnTicks = 0
+  clearBuilderCombat(h)
 }
 
 function spawnSites(end, width) {

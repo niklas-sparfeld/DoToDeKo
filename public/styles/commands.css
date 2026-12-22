@@ -1,9 +1,9 @@
-:is(#tools, #towers, #actions, #blueprintQuickbar, #workerCommands) {
+:is(#tools, #towers, #actions, #blueprintQuickbar, #workerCommands, #tradeTowers) {
   display: grid;
   grid-template-columns: repeat(4, var(--slot));
   gap: 0;
 }
-:is(#tools, #towers, #actions, #blueprintQuickbar, #workerCommands) button:not(.learn) {
+:is(#tools, #towers, #actions, #blueprintQuickbar, #workerCommands, #tradeTowers) button:not(.learn) {
   position: relative;
   height: var(--slot);
   padding: 0;
@@ -14,7 +14,7 @@
   background: transparent;
   box-shadow: none;
 }
-:is(#tools, #towers, #actions, #blueprintQuickbar, #workerCommands) > :not([hidden]) ~ :not([hidden])::after {
+:is(#tools, #towers, #actions, #blueprintQuickbar, #workerCommands, #tradeTowers) > :not([hidden]) ~ :not([hidden])::after {
   content: '';
   position: absolute;
   inset: 0 auto 0 0;
@@ -22,11 +22,11 @@
   background: #b58d5066;
   pointer-events: none;
 }
-:is(#tools, #towers, #actions, #blueprintQuickbar, #workerCommands) button:not(.learn):enabled:is(:hover, .cursor-hover, :focus-visible),
+:is(#tools, #towers, #actions, #blueprintQuickbar, #workerCommands, #tradeTowers) button:not(.learn):enabled:is(:hover, .cursor-hover, :focus-visible),
 .item-slot:enabled:is(:hover, .cursor-hover, :focus-visible) {
   background: #ffe4a317;
 }
-:is(#tools, #towers, #actions, #blueprintQuickbar, #workerCommands) button:not(.learn)[aria-pressed='true'] {
+:is(#tools, #towers, #actions, #blueprintQuickbar, #workerCommands, #tradeTowers) button:not(.learn)[aria-pressed='true'] {
   background: #e6a54338;
   box-shadow: inset 0 -2px var(--gold);
 }
@@ -390,7 +390,7 @@ dialog::backdrop {
     font-size: 9px;
   }
 }
-:is(#tools, #towers, #actions) button[hidden] {
+:is(#tools, #towers, #actions, #tradeTowers) button[hidden] {
   display: none;
 }
 .charge {
@@ -401,14 +401,15 @@ dialog::backdrop {
   bottom: calc(100% + 7px);
 }
 
-#towers button.unavailable :is(svg, small) { visibility: hidden; }
-#idleWorker:not(:disabled) { color: #ffe6a3; }
-#workerCommands {
-  grid-template-columns: repeat(5, var(--slot));
-  border-top: 1px solid #b58d5066;
+#towers button.unavailable :is(svg, small),
+#tradeTowers button.unavailable :is(svg, small),
+#blueprintQuickbar button.unavailable :is(svg, small) { visibility: hidden; }
+#workerCommands, #tradeTowers, #towers {
+  grid-template-columns: repeat(4, minmax(var(--slot), 1fr));
 }
-#towers, #blueprintQuickbar { grid-template-columns: repeat(4, 1fr); }
-#towers button svg, #blueprintQuickbar button svg { max-width: calc(var(--slot) * .6); }
+#towers button svg, #tradeTowers button svg, #blueprintQuickbar button svg { max-width: calc(var(--slot) * .6); }
+.command-row { border-top: 1px solid #b58d5066; }
+.command-row + .command-row { border-top: 0; }
 .command-row button svg { width: 45%; height: 45%; margin: 0; }
 .command-row button span {
   position: absolute;
@@ -421,55 +422,37 @@ dialog::backdrop {
   pointer-events: none;
 }
 .command-row button kbd { top: 1px; left: 3px; font-size: 10px; }
-.commands:has(#blueprintCommands:not([hidden])) {
-  width: min(386px, 55vw);
+#tradeTowers .choose-trade {
+  grid-column: 1 / -1;
+  color: #ffe6a3;
+  font: 700 11px system-ui;
+  letter-spacing: 0.04em;
+  animation: trade-prompt-blink 1s ease-in-out infinite;
 }
-.commands:has(#blueprintCommands:not([hidden])) #actions kbd { display: none; }
-#blueprintCommands {
+@keyframes trade-prompt-blink {
+  0%, 100% { opacity: 1; background: #e6a54330; box-shadow: inset 0 0 0 1px #ffda8388; }
+  50% { opacity: 0.35; background: transparent; box-shadow: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #tradeTowers .choose-trade,
+  #blueprintQuickbar .choose-trade { animation: none; }
+}
+.commands:has(#blueprintBar:not([hidden])) #actions kbd { display: none; }
+.vitals:has(#blueprintBar:not([hidden])) {
+  grid-template-columns: 26px auto;
+  align-items: center;
+}
+.vitals > #blueprintBar {
+  grid-column: 2;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 1px;
-  background: #5b7d8666;
-  margin-bottom: 6px;
+  align-self: center;
+  margin-left: 4px;
 }
-#blueprintCommands button {
-  flex: 1 0 28%;
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 34px;
-  justify-content: center;
-  padding: 4px 2px;
-  color: #d8f6ff;
-  font: 700 10px system-ui;
-  background: #122831;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
+#blueprintQuickbar {
+  grid-template-columns: repeat(6, var(--slot));
+  height: var(--slot);
 }
-#blueprintCommands button kbd {
-  position: static;
-  padding: 1px 4px;
-  font-size: 9px;
-  color: #b9e7f3;
-}
-#blueprintCommands button[aria-pressed='true'] {
-  background: #265162;
-  box-shadow: inset 0 -2px #9ff1ff;
-}
-#blueprintRobots {
-  background: #17262d;
-  flex-basis: 100%;
-  display: block;
-  padding: 2px 4px;
-  color: #bfe9f2;
-  font: 700 10px/1.3 system-ui;
-  text-align: center;
-  letter-spacing: 0.02em;
-}
-#blueprintQuickbar { margin-bottom: 6px; }
 #blueprintQuickbar button svg {
   width: 58%;
   margin: 0 0 0 10%;
@@ -486,6 +469,53 @@ dialog::backdrop {
   color: var(--gold);
   font: bold 10px system-ui;
   text-shadow: 0 1px 2px black;
+}
+#blueprintQuickbar .choose-trade {
+  color: #ffe6a3;
+  font: 700 9px/1.1 system-ui;
+  letter-spacing: 0.01em;
+  text-align: center;
+  white-space: normal;
+  padding: 2px 1px;
+  animation: trade-prompt-blink 1s ease-in-out infinite;
+}
+#blueprintTools {
+  display: grid;
+  grid-template-columns: repeat(3, calc(var(--slot) - 7px));
+  align-items: center;
+  gap: 3px;
+  height: var(--slot);
+  margin-left: 8px;
+  padding-left: 8px;
+  border-left: 1px solid #b58d5066;
+}
+#blueprintTools button.blueprint-tool {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: calc(var(--slot) - 8px);
+  padding: 0;
+  border: 1px solid #0b1216cc;
+  border-radius: 3px;
+  color: #f2f5f6;
+  box-shadow: inset 0 1px #ffffff2b, 0 1px 2px #0008;
+}
+#blueprintTools button.blueprint-tool svg {
+  width: 56%;
+  height: 56%;
+  margin: 0;
+  filter: drop-shadow(1px 1px 1px #0008);
+}
+#blueprintTools .blueprint-tool.clipboard { background: linear-gradient(#737d83, #4b5459); }
+#blueprintTools .blueprint-tool.upgrade { background: linear-gradient(#55b35e, #2d7937); }
+#blueprintTools .blueprint-tool.delete { background: linear-gradient(#d45248, #8c2b24); }
+#blueprintTools button.blueprint-tool:enabled:is(:hover, .cursor-hover, :focus-visible) {
+  filter: brightness(1.18);
+}
+#blueprintTools button.blueprint-tool[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px #fff8, 0 1px 2px #0008;
+  filter: brightness(1.12);
 }
 #blueprintStatus {
   margin: 0 0 6px;
@@ -527,54 +557,12 @@ dialog::backdrop {
 .planner-confirm button { padding: 4px 7px; font: 700 10px system-ui; }
 #plannerConfirmYes { color: #ffe6dc; border-color: #d9836f; background: #4a2620; }
 #plannerConfirmNo { color: #d8e6e1; }
-.buildings-menu {
-  position: relative;
-  margin-bottom: 6px;
-  padding: 9px;
-  width: 100%;
-  pointer-events: auto;
-}
-.buildings-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 6px;
-}
-.buildings-head strong { color: var(--gold); font: bold 14px Georgia, serif; }
-.buildings-head span { flex: 1; color: #bdd6d8; font: 600 10px system-ui; }
-#buildingsClose { padding: 2px 8px; font: bold 15px system-ui; }
-#buildingsObjective { display: block; margin: 0 0 6px; color: #ffda83; font: 600 10px/1.3 system-ui; }
-.buildings-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px;
-}
-.buildings-grid button {
-  display: grid;
-  grid-template-columns: auto 1fr auto auto;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 6px;
-  text-align: left;
-  color: #e6f6fa;
-  font: 700 10px system-ui;
-}
-.buildings-grid button svg { width: 22px; height: 22px; margin: 0; }
-.buildings-grid button small { color: var(--gold); font: bold 10px system-ui; }
-.buildings-grid button kbd { position: static; font-size: 9px; color: #b9e7f3; }
-.buildings-grid button[aria-pressed='true'] { border-color: #9ff1ff; background: #17323d; }
-.buildings-grid .empty { color: #9fb3aa; font: 600 10px/1.35 system-ui; grid-column: 1 / -1; }
 
 @media (max-width: 720px) {
-  body:has(:is(#workerCommands, #blueprintCommands):not([hidden])) .overview { width: 39vw; }
-  body:has(:is(#workerCommands, #blueprintCommands):not([hidden])) .overview :is(#mini) { max-width: 100%; }
+  body:has(:is(#workerCommands, #blueprintBar):not([hidden])) .overview { width: 39vw; }
+  body:has(:is(#workerCommands, #blueprintBar):not([hidden])) .overview :is(#mini) { max-width: 100%; }
   .commands:has(#workerCommands:not([hidden])) { --slot: min(44px, 15vw - 11px); }
-  #blueprintCommands button { min-width: 47px; }
-  #blueprintCommands button kbd { display: none; }
-  #blueprintQuickbar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .buildings-grid { grid-template-columns: 1fr; }
-  .buildings-head { flex-wrap: wrap; }
-  #buildingsEconomy { order: 1; flex-basis: 100%; }
+  #blueprintQuickbar { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 
 .hud-right .overview {

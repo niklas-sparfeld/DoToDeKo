@@ -13,6 +13,7 @@ import { slowFactor } from './combat.js'
 import { mixedFightersForCapture } from './rifle-fillers.js'
 import { clearRangerPurchases } from './rifle-skills.js'
 import { isBuilderType } from './builders.js'
+import { clearBuilderCombat } from './builder-health.js'
 import {
   blankGreatwoodMask, greatwoodOpeningMask, setGreatwoodMaskBits, greatwoodSlotTotal,
   GREATWOOD_MIDPOINT, GREATWOOD_SUPPLIES, GREATWOOD_SIEGE, GREATWOOD_VERSION,
@@ -596,6 +597,7 @@ export function beginGreatwoodReveal(g) {
     if (Array.isArray(h.cool)) h.cool.fill(0)
     if (Array.isArray(h.itemCool)) h.itemCool.fill(0)
     if (!h.respawn) h.hp = heroStats(h).hp
+    clearBuilderCombat(h)
   }
   if (gw.rings) for (const ring of gw.rings) { ring.inside = [0, 0]; if (ring.progress === capture) ring.powered = true }
   pushNotice(g, { kind: 'bonus', text: 'The clearing is held · Watch the western muster', code: 'westernMuster' })

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { START } from './public/game.js'
+import { START, freshThreeWatches } from './public/game.js'
 import { act } from './tests/helpers.mjs'
 import { controls } from './tests/input.mjs'
 
@@ -47,24 +47,29 @@ test('bare terrain retains worker, off-map orders approach and placement checks 
   }
 })
 
-test('the selected builder goes straight to unlocked QWER towers and S stops placement', t => {
+test('the worker card routes E Rush, R Repair and YXCV simple towers while Q/W and Stop/Idle/Queue stay unbound', t => {
   const { app, calls, press } = controls(t)
   const slots = []
-  document.getElementById('towers').children = [...'qwer'].map((_, i) => ({
+  document.getElementById('towers').children = [...'yxcv'].map((_, i) => ({
     click() { slots.push(i) },
   }))
-  for (const key of 'bqwer') press(key)
-  assert.deepEqual(slots, [0, 1, 2, 3])
-  assert.ok(!app.menu)
-  press('a')
-  assert.equal(app.tool, 'repair')
-  press('s')
+  for (const key of 'ywx') press(key)
+  assert.deepEqual(slots, [0, 1])
   assert.equal(app.tool, null)
-  assert.deepEqual(calls.map(call => call[0]), ['stop'])
-  assert.ok(Number.isInteger(calls[0][2].seq))
+  for (const key of 'sdf') press(key)
+  assert.equal(app.tool, null)
+  assert.deepEqual(calls, [])
+  press('e')
+  assert.equal(app.tool, 'rush')
+  press('Escape')
+  press('r')
+  assert.equal(app.tool, 'repair')
   press('Escape')
   press('q')
-  assert.equal(slots.length, 4)
+  assert.equal(app.tool, null)
+  for (const key of 'cv') press(key)
+  assert.deepEqual(slots, [0, 1, 2, 3])
+  assert.ok(!app.menu)
 })
 
 test('marquee edge scrolling reprojects the start and selects across frames without pointer motion', t => {
@@ -86,14 +91,51 @@ test('builder tower shortcuts still fire programmatic button clicks while the cu
   assert.match(input, /syntheticEvents\.has\(event\) \|\| !isLocked\(\) \|\| !event\.isTrusted/)
 })
 
-test('D toggles the queue without changing the held Shift modifier', t => {
+test('the removed D queue shortcut leaves Shift as the queue modifier', t => {
   const { app, calls, click, press } = controls(t)
   press('d')
-  assert.equal(app.queueModifier, true)
+  assert.equal(app.queueModifier, undefined)
   click(320, { button: 2 })
-  assert.equal(calls.at(-1)[2].queue, true)
-  press('d')
-  assert.equal(app.queueModifier, false)
+  assert.equal(calls.at(-1)[2].queue, false)
   click(320, { button: 2, shiftKey: true })
   assert.equal(calls.at(-1)[2].queue, true)
+})
+
+test('trade keys A/S click the chosen trade towers and offer Choose trade while undecided', t => {
+  const { app, press } = controls(t)
+  const g = freshThreeWatches(11)
+  assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
+  g.hero = g.party[0]
+  app.g = g
+  assert.equal(act(g, { kind: 'trade', type: 'rigger' }), undefined)
+  const clicks = []
+  document.getElementById('tradeTowers').children = [
+    { dataset: { index: '4' }, click() { clicks.push('a') } },
+    { dataset: { index: '5' }, click() { clicks.push('s') } },
+  ]
+  press('a')
+  press('s')
+  assert.deepEqual(clicks, ['a', 's'])
+
+  const undecided = freshThreeWatches(12)
+  assert.equal(act(undecided, { kind: 'deploy', type: -1 }), undefined)
+  undecided.hero = undecided.party[0]
+  app.g = undecided
+  let opened = 0
+  document.getElementById('tradeTowers').children = [
+    { dataset: { chooseTrade: 'true' }, click() { opened++ } },
+  ]
+  press('a')
+  assert.equal(opened, 1)
+})
+
+test('builder letter shortcuts follow the printed key on QWERTZ layouts', t => {
+  const { app } = controls(t)
+  const slots = []
+  document.getElementById('towers').children = [...'yxcv'].map((_, i) => ({
+    click() { slots.push(i) },
+  }))
+  document.onkeydown({ key: 'y', code: 'KeyZ', preventDefault() {} })
+  assert.deepEqual(slots, [0])
+  assert.equal(app.tool, null)
 })

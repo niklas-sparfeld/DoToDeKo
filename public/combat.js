@@ -1,5 +1,6 @@
 import { aimPoint, exposed } from './attack-ray.js'
 import { enemy } from './config.js'
+import { markBuilderCombat } from './builder-health.js'
 import { x, y, W } from './world.js'
 export const vulnFactor = (u) => (u.vulnTicks > 0 ? 1 + (u.vuln ?? 0) / 100 : 1)
 export const slowFactor = (u) => (u.slowTicks > 0 ? 1 - Math.min(95, u.slow ?? 0) / 100 : 1)
@@ -27,7 +28,9 @@ export function damage(u, source, bonus, role, killer, scale = 1) {
 // structures and objective patrols still need direct hero intervention.
 export function characterDamage(g, h, u, source, bonus) {
   const support = h.type >= 0 && g.area !== 'ruins' && !u.task && !u.structure && !enemy(u).heroFinish
+  const before = u.hp
   damage(u, source, bonus, 'hero', { player: h.player, source: 'self' }, support ? 0.1 : 1)
+  if (u.hp < before) markBuilderCombat(h)
 }
 
 function immuneTo(u, kind) {

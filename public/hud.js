@@ -5,14 +5,14 @@ import {
   itemKind, itemTint, INVENTORY_SIZE,
 } from './config.js'
 import { lightHud } from './light-ui.js'
-import { areaName, pending, towerLimit, towerAllowed, availableTowerIndices } from './expedition.js'
+import { areaName, pending, towerAllowed, simpleTowerIndices, tradeTowerIndices, blueprintQuickbarSlots } from './expedition.js'
 import { towerDescription, skillLabel, skillInfo, towerCard, itemStats, itemCard } from './choices.js'
 import { towerInfo, renderTowerInfo } from './towerInfo.js'
 import { enemyInfo, renderEnemyInfo } from './enemyInfo.js'
 import { skillIcons, towerIcons, itemIcons, skillIconKey, itemIconKey, svgWrap } from './icons.js'
 import { renderStats, renderTip, statGrid, statChip } from './statView.js'
 import { basicStatPages, normalizeBasicStatPage } from './hero-stats.js'
-import { plannedBuilds, towerTotals, engineerRobotUsage } from './actions.js'
+import { plannedBuilds, towerTotals } from './actions.js'
 import { buildingCap, builtBuilds, partyBuildingCap } from './state.js'
 import { isAct1, act1Battlefield, act1TeamUsage, act1OldTower } from './act1.js'
 import { usesBuildingShares, buildingSlotUsage, slotUsageForScope } from './building-slots.js'
@@ -25,6 +25,7 @@ import { respawnTicks } from './camp-map.js'
 import { isGreatwood } from './greatwood-map.js'
 import { deathProgressTotal } from './greatwood.js'
 import { isThreeWatches } from './three-watches-map.js'
+import { tradeFor, tradeLocked, watchTrades } from './watch-trades.js'
 import { threeWatchesNextGrant, threeWatchesRemaining } from './three-watches.js'
 import { rookHudState } from './rook-ui.js'
 import { teamPurse } from './rifle-skills.js'
@@ -59,23 +60,13 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   const ended = () => app.g.phase === 'lost'
   let rookPhaseSeen = null
   $('ping').onclick = () => togglePing?.()
-  $('blueprintClear').onclick = () => app.blueprintActions?.clear()
-  $('blueprintBuildings').onclick = () => app.blueprintActions?.toggleMenu()
-  $('blueprintCopy').onclick = () => app.blueprintActions?.copy()
-  $('blueprintPaste').onclick = () => app.blueprintActions?.paste()
-  $('blueprintRotate').onclick = () => app.blueprintActions?.rotate()
-  $('blueprintFlipH').onclick = () => app.blueprintActions?.flipH()
-  $('blueprintFlipV').onclick = () => app.blueprintActions?.flipV()
-  $('blueprintUndo').onclick = () => app.blueprintActions?.undo()
-  $('blueprintRedo').onclick = () => app.blueprintActions?.redo()
-  $('blueprintRemoveGhosts').onclick = () => app.blueprintActions?.removeGhosts()
+  $('blueprintCopy').onclick = () => app.blueprintActions?.copyOrPaste()
   $('blueprintUpgradePlanner').onclick = () => app.blueprintActions?.upgradePlanner()
   $('blueprintDeconstruct').onclick = () => app.blueprintActions?.sellPlanner()
   $('plannerConfirmYes')?.addEventListener('click', () => app.blueprintActions?.confirmPlanner())
   $('plannerConfirmNo')?.addEventListener('click', () => app.blueprintActions?.cancelPlanner())
   $('focusTarget')?.addEventListener('click', () => app.focusActions?.target())
   $('clearFocus')?.addEventListener('click', () => app.focusActions?.clear())
-  $('buildingsClose').onclick = () => app.blueprintActions?.closeMenu()
   $('enemyClose').onclick = () => {
     app.enemyId = null
     if (app.selection.kind === SELECTION.INSPECT) app.selection = noneSelection()
@@ -90,7 +81,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   let inventoryViews = []
   let inventoryHeroKey = ''
   let blueprintKey = ''
-  let blueprintMenuKey = ''
   let blueprintPreviewKey = ''
   let workerPreviewKey = ''
   let buildsHovered = false
@@ -246,56 +236,99 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
 
   let towerBarKey = ''
   function towerButtonKey(g) {
+    const player = g?.hero?.player ?? app.seat
     return JSON.stringify([localeVersion(), isThreeWatches(g)
-      ? availableTowerIndices(g, app.seat) : 'ordinary'])
+      ? [tradeFor(g, player), tradeLocked(g, player), tradeTowerIndices(g, player), watchTrades(g).length]
+      : 'ordinary'])
   }
-  function towerButtons(indices = null) {
+  function emptyCommandButton(key) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.disabled = true
+    button.className = 'empty'
+    button.tabIndex = -1
+    button.setAttribute('aria-hidden', 'true')
+    const badge = document.createElement('kbd')
+    badge.textContent = key
+    button.append(badge)
+    return button
+  }
+  function appendTowerButton(host, index, key, slotKind, slot) {
+    const tower = rules.towers[index]
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.dataset.index = String(index)
+    if (slotKind) button.dataset[slotKind + 'Slot'] = String(slot)
+    button.dataset.description = towerDescription(index) + (key ? ' (' + key + ')' : '')
+    button.setAttribute('aria-label', button.dataset.description)
+    button.setAttribute('data-tower-index', String(index))
+    button.innerHTML =
+      '<svg viewBox="0 0 24 24" aria-hidden="true">' +
+      (towerIcons[tower.levels[0].slow ? 'frost' : tower.structure] ?? '') +
+      '</svg><kbd>' +
+      key +
+      '</kbd><small>' +
+      tower.levels[0].cost +
+      'g</small>'
+    button.style.color = tower.color
+    button.onclick = () => select(index)
+    button.onpointerenter = () => {
+      if (!button.disabled) showTip({ kind: 'tower', index })
+    }
+    button.onpointerleave = () => hideTip()
+    host.append(button)
+  }
+  function towerButtons() {
     const g = app.g
-    const list = indices ?? (g && isThreeWatches(g)
-      ? availableTowerIndices(g, app.seat)
-      : Array.from({ length: 4 }, (_, index) => index).slice(0, g ? towerLimit(g) : 4))
-    // Keep the four original QWER slots for every ordinary world.
-    const slots = g && isThreeWatches(g) ? list : Array.from(actionKeys).map((_, index) => index)
-    $('towers').replaceChildren()
-    slots.forEach((index, slot) => {
-      const tower = rules.towers[index]
-      const letter = actionKeys[slot]
-      const key = !isThreeWatches(g) && letter
-        ? (app.bindingLabel?.('builder', 'tower' + slot) ?? letter.toUpperCase())
-        : (slot < 4 ? (app.bindingLabel?.('builder', 'tower' + slot) ?? actionKeys[slot]?.toUpperCase() ?? '') : '•')
-      const button = document.createElement('button')
-      button.dataset.index = String(index)
-      if (!tower) {
-        button.disabled = true
-        button.className = 'empty'
-        button.innerHTML = '<kbd>' + key + '</kbd>'
-        $('towers').append(button)
-        return
+    const player = g?.hero?.player ?? app.seat
+    const simpleHost = $('towers')
+    if (simpleHost) {
+      simpleHost.replaceChildren()
+      const simple = simpleTowerIndices()
+      for (let slot = 0; slot < 4; slot++) {
+        const key = app.bindingLabel?.('builder', 'tower' + slot) ?? 'yxcv'[slot].toUpperCase()
+        const index = simple[slot]
+        if (index == null || !rules.towers[index]) simpleHost.append(emptyCommandButton(key))
+        else appendTowerButton(simpleHost, index, key, 'simple', slot)
       }
-      button.dataset.description = towerDescription(index) + (key && key !== '•' ? ' (' + key + ')' : '')
-      button.setAttribute('aria-label', button.dataset.description)
-      button.setAttribute('data-tower-index', String(index))
-      button.innerHTML =
-        '<svg viewBox="0 0 24 24">' +
-        (towerIcons[tower.levels[0].slow ? 'frost' : tower.structure] ?? '') +
-        '</svg><kbd>' +
-        key +
-        '</kbd><small>' +
-        tower.levels[0].cost +
-        'g</small>'
-      button.style.color = tower.color
-      button.onclick = () => select(index)
-      button.onpointerenter = () => {
-        if (!button.disabled) showTip({ kind: 'tower', index })
+    }
+    const tradeHost = $('tradeTowers')
+    if (tradeHost) {
+      tradeHost.replaceChildren()
+      const trades = g && isThreeWatches(g) ? watchTrades(g) : []
+      const chosen = g && isThreeWatches(g) ? tradeFor(g, player) : null
+      const locked = g && isThreeWatches(g) ? tradeLocked(g, player) : false
+      if (trades.length && !chosen && !locked) {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'choose-trade'
+        button.dataset.chooseTrade = 'true'
+        button.textContent = tr('commands.chooseTrade')
+        button.setAttribute('aria-label', tr('commands.chooseTrade'))
+        button.title = tr('commands.chooseTrade')
+        button.onclick = () => {
+          hideTip()
+          openDraft?.()
+        }
+        tradeHost.append(button)
+      } else {
+        const indices = chosen ? tradeTowerIndices(g, player) : []
+        for (let slot = 0; slot < 4; slot++) {
+          const key = slot < 2
+            ? (app.bindingLabel?.('builder', 'trade' + slot) ?? 'as'[slot].toUpperCase())
+            : 'df'[slot - 2].toUpperCase()
+          const index = indices[slot]
+          if (index == null || !rules.towers[index]) tradeHost.append(emptyCommandButton(key))
+          else appendTowerButton(tradeHost, index, key, 'trade', slot)
+        }
       }
-      button.onpointerleave = () => hideTip()
-      $('towers').append(button)
-    })
-    towerBarKey = towerButtonKey(g)
+    }
+    towerBarKey = g ? towerButtonKey(g) : ''
   }
 
   function refreshCatalog() {
     towerButtons()
+    if (app.g && isBlueprintType(app.g.hero?.type)) renderBlueprintQuickbar(app.g)
     $('hearts').textContent = '/' + rules.wave.hearts
     $('guide').replaceChildren()
     function guideRow(name, stats, note) {
@@ -925,28 +958,52 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const host = $('blueprintQuickbar')
     if (!host) return
     const hand = app.blueprint?.hand
-    const indices = isThreeWatches(g)
-      ? availableTowerIndices(g, g.hero?.player)
-      : Array.from({ length: Math.min(towerLimit(g), rules.towers.length, 9) }, (_, i) => i)
-    const key = JSON.stringify([localeVersion(), g.hero?.type, towerLimit(g), rules.towers, indices, hand?.kind, hand?.type])
+    const slots = blueprintQuickbarSlots(g, g.hero?.player ?? app.seat)
+    const key = JSON.stringify([localeVersion(), g.hero?.type, rules.towers, slots, hand?.kind, hand?.type])
     if (blueprintKey === key) return
     blueprintKey = key
     host.replaceChildren()
-    for (let slot = 0; slot < Math.min(indices.length, 9); slot++) {
-      const index = indices[slot]
+    for (const [slot, entry] of slots.entries()) {
+      const keyLabel = String(slot + 1)
+      if (!entry) {
+        host.append(emptyCommandButton(keyLabel))
+        continue
+      }
+      if (entry.kind === 'chooseTrade') {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'choose-trade'
+        button.dataset.chooseTrade = 'true'
+        button.dataset.slot = keyLabel
+        button.textContent = tr('commands.chooseTrade')
+        button.setAttribute('aria-label', tr('commands.chooseTrade'))
+        button.title = tr('commands.chooseTrade')
+        button.onclick = () => {
+          hideTip()
+          openDraft?.()
+        }
+        host.append(button)
+        continue
+      }
+      const index = entry.index
       const tower = rules.towers[index]
-      if (!tower) continue
+      if (!tower) {
+        host.append(emptyCommandButton(keyLabel))
+        continue
+      }
       const button = document.createElement('button')
       button.type = 'button'
       button.dataset.index = String(index)
-      button.style.color = tower.color
+      button.dataset.slot = keyLabel
+      button.dataset.description = towerDescription(index) + ' (' + keyLabel + ')'
+      button.setAttribute('aria-label', button.dataset.description)
       button.setAttribute('aria-pressed', String(hand?.kind === 'type' && hand.type === index))
-      button.setAttribute('aria-label', towerDescription(index) + ' (' + (slot + 1) + ')')
       button.title = towerDescription(index) + tr('hud.keySuffix', { key: slot + 1 })
+      button.style.color = tower.color
       button.innerHTML =
         '<svg viewBox="0 0 24 24" aria-hidden="true">' +
         (towerIcons[tower.levels[0].slow ? 'frost' : tower.structure] ?? '') +
-        '</svg><kbd>' + (slot + 1) + '</kbd><small>' + tower.levels[0].cost + 'g</small>'
+        '</svg><kbd>' + keyLabel + '</kbd><small>' + tower.levels[0].cost + 'g</small>'
       button.onclick = () => {
         hideTip()
         app.blueprintActions?.equip(index)
@@ -958,86 +1015,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       button.onfocus = () => showTip({ kind: 'tower', index })
       button.onblur = () => hideTip()
       host.append(button)
-    }
-  }
-
-  function renderBlueprintMenu(g) {
-    const menu = $('buildingsMenu')
-    if (!menu) return
-    const open = app.menu === 'buildings' && isBlueprintType(g.hero?.type) && g.hero.active
-    menu.hidden = !open
-    if (!open) { blueprintMenuKey = ''; return }
-    const h = g.hero
-    const limit = Math.min(towerLimit(g), rules.towers.length)
-    const towerIndices = isThreeWatches(g)
-      ? availableTowerIndices(g, h.player)
-      : Array.from({ length: limit }, (_, i) => i)
-    const usage = isAct1(g) ? act1TeamUsage(g) : null
-    const shares = usesBuildingShares(g) ? buildingSlotUsage(g) : null
-    const row = shares?.bySeat.get(h.player) ?? null
-    const cap = buildingCap(g, h.player)
-    const free = shares
-      ? Math.min(row?.free ?? 0, shares.team.free)
-      : usage ? usage.free : Math.max(0, cap - personalSlotsUsed(g, h))
-    const economy = shares
-      ? tr('hud.economyShares', {
-        gold: g.gold, you: row?.used ?? 0, youCap: row?.cap ?? 0,
-        team: shares.team.used, teamCap: shares.team.cap,
-      })
-      : tr('hud.economySlots', { gold: g.gold, free, cap: usage ? usage.cap : cap })
-    $('buildingsEconomy').textContent = economy
-    const objective = $('buildingsObjective')
-    objective.hidden = limit > 0 && free > 0
-    if (!limit) objective.textContent = tr('hud.investigateOutpost')
-    else if (shares && row && row.used >= row.cap) objective.textContent = tr('hud.yourSlotsFullHint')
-    else if (shares && shares.team.used >= shares.team.cap) objective.textContent = tr('hud.worldLimitHint')
-    else if (free <= 0) objective.textContent = tr('hud.allSlotsUsedHint')
-    const hand = app.blueprint?.hand
-    const key = JSON.stringify([localeVersion(), limit, towerIndices, rules.towers, hand?.kind, hand?.type])
-    if (blueprintMenuKey === key) return
-    blueprintMenuKey = key
-    const grid = $('buildingsGrid')
-    grid.replaceChildren()
-    if (!limit) {
-      const empty = document.createElement('p')
-      empty.className = 'empty'
-      empty.textContent = tr('hud.noPlansUnlocked')
-      grid.append(empty)
-      return
-    }
-    for (let slot = 0; slot < towerIndices.length; slot++) {
-      const index = towerIndices[slot]
-      const tower = rules.towers[index]
-      if (!tower) continue
-      const button = document.createElement('button')
-      button.type = 'button'
-      button.dataset.index = String(index)
-      button.style.setProperty('--tower-color', tower.color)
-      button.setAttribute('aria-pressed', String(hand?.kind === 'type' && hand.type === index))
-      button.setAttribute('aria-label', towerDescription(index) + (slot < 9 ? ' (' + (slot + 1) + ')' : ''))
-      button.title = towerDescription(index)
-      const icon = document.createElement('span')
-      icon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" style="color:' + tower.color + '">' +
-        (towerIcons[tower.levels[0].slow ? 'frost' : tower.structure] ?? '') + '</svg>'
-      const name = document.createElement('span')
-      name.textContent = content('tower', tower.id, 'name', tower.name)
-      const meta = document.createElement('small')
-      meta.textContent = tr('common.goldShort', { amount: tower.levels[0].cost })
-      button.append(icon, name, meta)
-      if (slot < 9) {
-        const badge = document.createElement('kbd')
-        badge.textContent = String(slot + 1)
-        button.append(badge)
-      }
-      button.onclick = () => {
-        hideTip()
-        app.blueprintActions?.equip(index)
-      }
-      button.onpointerenter = () => showTip({ kind: 'tower', index })
-      button.onpointerleave = () => hideTip()
-      button.onfocus = () => showTip({ kind: 'tower', index })
-      button.onblur = () => hideTip()
-      grid.append(button)
     }
   }
 
@@ -1216,14 +1193,14 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
 
   function refreshShortcutLabels() {
     const label = (role, id, fallback) => app.bindingLabel?.(role, id) ?? fallback
-    const setKey = (id, role, bindingId, fallback, text) => {
+    const setKey = (id, role, bindingId, fallback, keyText) => {
       const button = $(id)
       if (!button) return
       const key = label(role, bindingId, fallback)
       const badge = button.querySelector('kbd')
       if (badge) badge.textContent = key
-      if (text) {
-        const display = text + ' (' + key + ')'
+      if (keyText) {
+        const display = keyText(key)
         button.setAttribute('aria-label', display)
         button.title = display
       }
@@ -1235,11 +1212,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       workerButton.setAttribute('aria-label', labelText + ' (' + worker + ')')
       workerButton.title = labelText + ' (' + worker + ') · ' + tr('hud.clickCenter')
     }
-    setKey('idleWorker', 'builder', 'idleGrid', 'F', tr('commands.idleAria', { key: 'F' }))
-    setKey('cmdStop', 'builder', 'stop', 'S', tr('commands.stopAria', { key: 'S' }))
-    setKey('cmdRepair', 'builder', 'repair', 'A', tr('commands.repairAria', { key: 'A' }))
-    setKey('cmdRush', 'builder', 'rush', 'T', tr('commands.rushAria', { key: 'T' }))
-    setKey('queueModifier', 'builder', 'queueToggle', 'D', tr('commands.queueAria', { key: 'D' }))
+    setKey('cmdRepair', 'builder', 'repair', 'R', key => tr('commands.repairAria', { key }))
+    setKey('cmdRush', 'builder', 'rush', 'E', key => tr('commands.rushAria', { key }))
     const ping = $('ping')
     if (ping) {
       const key = label('common', 'ping', 'G')
@@ -1248,29 +1222,22 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       ping.setAttribute('aria-keyshortcuts', key + ' Alt+F')
     }
     const blueprintLabel = (id, fallback) => label('blueprint', id, fallback)
-    const setBlueprintKey = (id, bindingId, fallback, text, prefix = '') => {
+    const copyKey = 'Ctrl+' + blueprintLabel('copy', 'C')
+    const pasteKey = 'Ctrl+' + blueprintLabel('paste', 'V')
+    const copyButton = $('blueprintCopy')
+    if (copyButton) {
+      copyButton.title = tr('commands.copyPasteTitle', { copy: copyKey, paste: pasteKey })
+      copyButton.setAttribute('aria-label', tr('commands.copyPasteAria', { copy: copyKey, paste: pasteKey }))
+    }
+    const setBlueprintTool = (id, bindingId, fallback, prefix, titleKey, ariaKey) => {
       const button = $(id)
       if (!button) return
-      const key = blueprintLabel(bindingId, fallback)
-      const badge = button.querySelector('kbd')
-      if (badge) badge.textContent = prefix + key
-      const title = text + ' (' + prefix + key + ')'
-      button.title = title
-      button.setAttribute('aria-label', title)
+      const key = prefix + blueprintLabel(bindingId, fallback)
+      button.title = tr(titleKey, { key })
+      button.setAttribute('aria-label', tr(ariaKey, { key }))
     }
-    setBlueprintKey('blueprintBuildings', 'menu', 'E', tr('commands.buildingsTitle', { key: 'E' }))
-    setBlueprintKey('blueprintClear', 'pick', 'Q', tr('commands.clearTitle', { key: 'Q' }))
-    setBlueprintKey('blueprintCopy', 'copy', 'C', tr('commands.copyTitle', { key: 'C' }), 'Ctrl+')
-    setBlueprintKey('blueprintPaste', 'paste', 'V', tr('commands.pasteTitle', { key: 'V' }), 'Ctrl+')
-    setBlueprintKey('blueprintRotate', 'rotate', 'R', tr('commands.rotateTitle', { key: 'R' }))
-    setBlueprintKey('blueprintFlipH', 'flipH', 'H', tr('commands.flipHTitle', { key: 'H' }))
-    setBlueprintKey('blueprintFlipV', 'flipV', 'V', tr('commands.flipVTitle', { key: 'V' }))
-    setBlueprintKey('blueprintUndo', 'undo', 'Z', tr('commands.undoTitle', { key: 'Z' }), 'Ctrl+')
-    setBlueprintKey('blueprintRemoveGhosts', 'removeGhosts', 'D', tr('commands.removeGhostsTitle', { key: 'D' }), 'Ctrl+')
-    setBlueprintKey('blueprintUpgradePlanner', 'upgradePlanner', 'U', tr('commands.upgradeToolTitle', { key: 'U' }), 'Alt+')
-    setBlueprintKey('blueprintDeconstruct', 'sellPlanner', 'D', tr('commands.deconstructTitle', { key: 'D' }), 'Alt+')
-    const redo = $('blueprintRedo')
-    if (redo) redo.title = tr('commands.redoTitle', { key: 'Ctrl+Shift+' + blueprintLabel('undo', 'Z') })
+    setBlueprintTool('blueprintUpgradePlanner', 'upgradePlanner', 'U', 'Alt+', 'commands.upgradeToolTitle', 'commands.upgradeToolAria')
+    setBlueprintTool('blueprintDeconstruct', 'sellPlanner', 'D', 'Alt+', 'commands.deconstructTitle', 'commands.deconstructAria')
   }
 
   function update() {
@@ -1320,25 +1287,13 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const old = oldSelected.length > 0
     const mixedOld = old && oldSelected.length < placed.length
     $('workerButton').hidden = !builder
-    const idleButton = $('idleWorker')
-    if (idleButton) idleButton.hidden = blueprint
-    const idle = worker && !(g.hero.orders?.length || g.hero.destination || g.hero.target != null || g.hero.moving)
-    if (idleButton) idleButton.disabled = !idle
     $('workerCommands').hidden = !workerSelected
-    $('blueprintCommands').hidden = !blueprint
+    $('tradeTowers').hidden = !workerSelected
+    $('blueprintBar').hidden = !blueprint
     $('blueprintQuickbar').hidden = !blueprint
     if (!blueprint && ($('blueprintStatus'))) $('blueprintStatus').hidden = true
     if (!blueprint && ($('plannerConfirm'))) $('plannerConfirm').hidden = true
-    if (blueprint) {
-      renderBlueprintQuickbar(g)
-      const robots = $('blueprintRobots')
-      if (robots) {
-        const usage = engineerRobotUsage(g, g.hero?.player ?? app.seat)
-        robots.textContent = tr('commands.robots', { busy: usage.busy, total: usage.total })
-        robots.title = tr('hud.robotsTitle', { free: usage.free, total: usage.total })
-      }
-    }
-    renderBlueprintMenu(g)
+    if (blueprint) renderBlueprintQuickbar(g)
     updateBlueprintPreview()
     updateWorkerPreview()
     $('cmdRepair').disabled = noBuild || !g.allies?.some(u => u.structure)
@@ -1465,19 +1420,36 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         focusStatus.hidden = true
       }
     }
-    for (const [buttonIndex, button] of Array.from($('towers').children).entries()) {
-      const index = Number(button.dataset?.index ?? buttonIndex)
+    for (const host of [$('towers'), $('tradeTowers')]) {
+      for (const [buttonIndex, button] of Array.from(host?.children ?? []).entries()) {
+        if (button.dataset?.chooseTrade) {
+          button.disabled = !online || ended()
+          continue
+        }
+        if (button.dataset?.index == null) continue
+        const index = Number(button.dataset.index)
+        const unavailable = noBuild || !towerAllowed(g, index, g.hero?.player) || !rules.towers[index]
+        button.classList.toggle('unavailable', unavailable)
+        button.disabled = unavailable || ended()
+        button.setAttribute('aria-label', unavailable ? tr('hud.planUnavailable') : button.dataset.description)
+        button.setAttribute('aria-pressed', app.tool === 'build' && app.type === index)
+      }
+    }
+    for (const button of Array.from($('blueprintQuickbar')?.children ?? [])) {
+      if (button.dataset?.chooseTrade) {
+        button.disabled = !online || ended()
+        continue
+      }
+      if (button.dataset?.index == null) continue
+      const index = Number(button.dataset.index)
       const unavailable = noBuild || !towerAllowed(g, index, g.hero?.player) || !rules.towers[index]
       button.classList.toggle('unavailable', unavailable)
       button.disabled = unavailable || ended()
       button.setAttribute('aria-label', unavailable ? tr('hud.planUnavailable') : button.dataset.description)
-      button.setAttribute('aria-pressed', app.tool === 'build' && app.type === index)
+      button.setAttribute('aria-pressed', String(app.blueprint?.hand?.kind === 'type' && app.blueprint.hand.type === index))
     }
     for (const [id, active] of [
-      ['cmdStop', false],
       ['cmdRepair', app.tool === 'repair'], ['cmdRush', app.tool === 'rush' || !!app.rushArmed],
-      ['queueModifier', !!app.queueModifier],
-      ['blueprintBuildings', app.menu === 'buildings'],
     ]) {
       const button = $(id)
       if (!button) continue
@@ -1485,18 +1457,11 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       button.setAttribute('aria-pressed', String(active))
     }
     if (blueprint) {
-      const { hand, walk, copyBox, history, undo, redo, planner } = app.blueprint
-      const layout = hand?.kind === 'layout' && !walk && !copyBox
-      $('blueprintClear').hidden = !(hand || walk || copyBox)
-      $('blueprintCopy').hidden = copyBox || walk
-      $('blueprintPaste').hidden = !history.length || copyBox || walk
-      $('blueprintRotate').hidden = !layout
-      $('blueprintFlipH').hidden = !layout
-      $('blueprintFlipV').hidden = !layout
-      $('blueprintUndo').hidden = !undo
-      $('blueprintRedo').hidden = !redo
-      const removeGhosts = $('blueprintRemoveGhosts')
-      if (removeGhosts) removeGhosts.setAttribute('aria-pressed', String(planner === 'removeGhosts'))
+      const { copyBox, planner } = app.blueprint
+      const copyButton = $('blueprintCopy')
+      if (copyButton) {
+        copyButton.setAttribute('aria-pressed', String(!!copyBox))
+      }
       const upgradeTool = $('blueprintUpgradePlanner')
       if (upgradeTool) upgradeTool.setAttribute('aria-pressed', String(planner === 'upgrade'))
       const deconstruct = $('blueprintDeconstruct')
@@ -1507,12 +1472,27 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const maxHp = heroStats(h).hp
     const hp = h.active ? Math.max(0, Math.min(maxHp, h.hp ?? 0)) : 0
     const hpPercent = maxHp ? Math.round((hp / maxHp) * 100) : 0
+    const builderHero = isBuilderType(h.type)
+    const showBuilderHealth = builderHero && h.active && !h.respawn && hp > 0 && hp < maxHp
     $('vitals').hidden = !h.active
-    $('hpText').textContent = tr('common.hp', { hp, max: maxHp })
-    $('hpFill').style.width = hpPercent + '%'
-    $('hpFill').classList.toggle('low', hpPercent <= 30)
-    $('healthBar').setAttribute('aria-valuenow', hpPercent)
-    $('healthBar').setAttribute('aria-valuetext', tr('enemy.hpOf', { hp, max: maxHp }))
+    $('builderHealth').hidden = !showBuilderHealth
+    $('healthBar').hidden = !showBuilderHealth
+    if (builderHero) {
+      $('hpText').textContent = tr('common.hp', { hp, max: maxHp })
+      $('hpFill').style.width = hpPercent + '%'
+      $('hpFill').classList.toggle('low', hpPercent <= 30)
+      $('healthBar').setAttribute('aria-valuenow', hpPercent)
+      $('healthBar').setAttribute('aria-valuetext', tr('enemy.hpOf', { hp, max: maxHp }))
+    }
+    const heroHpTrack = $('heroHpTrack')
+    if (heroHpTrack) {
+      heroHpTrack.hidden = builderHero || !h.active
+      $('heroHpText').textContent = tr('common.hp', { hp, max: maxHp })
+      $('heroHpFill').style.width = hpPercent + '%'
+      $('heroHpFill').classList.toggle('low', hpPercent <= 30)
+      heroHpTrack.setAttribute('aria-valuenow', hpPercent)
+      heroHpTrack.setAttribute('aria-valuetext', tr('enemy.hpOf', { hp, max: maxHp }))
+    }
     const respawnHud = $('respawnHud')
     const down = h.active && h.respawn
     respawnHud.hidden = !down
@@ -1679,7 +1659,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     inventoryHeroKey = ''
     slotHudKey = ''
     blueprintKey = ''
-    blueprintMenuKey = ''
     blueprintPreviewKey = ''
     workerPreviewKey = ''
     refreshCatalog()

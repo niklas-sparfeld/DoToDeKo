@@ -251,7 +251,7 @@ test('raiders walk past heroes and builders, biting once per pass in reach', () 
       if (n === 0) assert.ok(u.p > before, 'the raider keeps moving while in reach')
     }
     assert.equal(hits, 1, 'only one bite during the pass')
-    assert.ok(h.hp < hp)
+    assert.ok(last < hp, 'the bite reduced health during the pass')
     assert.equal(u.struck, false, 'a later pass can bite again after leaving reach')
     assert.ok(u.i > START + 6, 'the raider walked past the defender')
   }

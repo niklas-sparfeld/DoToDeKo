@@ -72,7 +72,6 @@ const app = {
   get selected() { return this.selection.towers },
   enemyId: null,
   menu: null,
-  queueModifier: false,
   subgroupType: null,
   marquee: null,
   localOrder: null,
@@ -140,7 +139,6 @@ function resetView() {
   app.selection = createSelection()
   app.enemyId = null
   app.menu = null
-  app.queueModifier = false
   app.marquee = null
   app.localOrder = null
   app.suspend = false
@@ -212,14 +210,15 @@ function clearRunState() {
   $('campCard').hidden = true
   $('ticketBoard').hidden = true
   $('rookBar').hidden = true
+  $('builderHealth').hidden = true
   $('vitals').hidden = true
   $('fullscreen').hidden = true
   $('workerButton').hidden = true
   $('workerCommands').hidden = true
-  $('blueprintCommands').hidden = true
+  $('tradeTowers').hidden = true
+  $('blueprintBar').hidden = true
   $('blueprintQuickbar').hidden = true
   $('blueprintStatus').hidden = true
-  $('buildingsMenu').hidden = true
   $('towers').hidden = true
   $('tools').hidden = true
   $('actions').hidden = true
@@ -883,9 +882,8 @@ function render(now) {
       ? view.tile(...view.world(pointer.clientX, pointer.clientY), g)
       : null
     const i = drag ? null : pointerTile
-    const queueHeld = app.keys.has('queue') || (cursor?.queueKeyIsShift?.() && !!pointer?.shiftKey)
-    const queueHover = !app.hero && builderCommandFocusSelection(app.selection) &&
-      (queueHeld || app.queueModifier)
+    const queueHeld = app.keys.has('shift') || !!pointer?.shiftKey
+    const queueHover = !app.hero && builderCommandFocusSelection(app.selection) && queueHeld
     let blueprintPreview = null
     if (isBlueprintType(g.hero?.type) && !ended() && !buildingsOpen && app.blueprint) {
       const state = app.blueprint
@@ -1344,6 +1342,7 @@ cursor = createInput(app, {
   fit,
   togglePing,
   openMenu,
+  openDraft,
 })
 app.bindingLabel = (role, id) => cursor.bindingLabel(role, id)
 hud.setupSkillSlots()

@@ -5,6 +5,7 @@ import { rules, enemy, heroStats, heroSpeed, item, rankedSkill, xpForLevel, xpSc
 import { absorb, slowFactor } from './combat.js'
 import { cell } from './world.js'
 import { isBuilderType } from './builders.js'
+import { markBuilderCombat } from './builder-health.js'
 
 // Rook lanes with the bruiser kit. Skill numbers come from loadouts.json so
 // content edits stay authoritative; ranks unlock roughly every few levels.
@@ -124,7 +125,9 @@ function hurtTarget(g, u, target, attack, magic) {
     const stats = enemy(target)
     raw = (attack * (100 - (stats.armor ?? 0)) + magic * (100 - (stats.resist ?? 0))) / 100
   }
+  const before = target.hp
   target.hp = Math.max(0, target.hp - absorb(target, Math.max(1, Math.round(raw))))
+  if (target.player != null && target.hp < before) markBuilderCombat(target)
   if (target.player != null && !target.hp) {
     target.orders = []
     target.respawn = rules.wave.respawn

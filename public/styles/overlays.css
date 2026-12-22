@@ -330,21 +330,25 @@
 }
 .commands button.empty {
   opacity: 0.4;
+  cursor: default;
 }
 #actions small,
-#towers small {
+#towers small,
+#tradeTowers small {
   color: var(--gold);
   font: bold clamp(10px, 0.9vw, 13px) system-ui;
   text-shadow: 0 1px 2px black;
   margin: 0;
 }
 #actions svg,
-#towers svg {
+#towers svg,
+#tradeTowers svg {
   width: 58%;
   margin: 0 0 0 10%;
 }
 #actions small,
-#towers small {
+#towers small,
+#tradeTowers small {
   position: absolute;
   bottom: 0;
   right: 3px;
@@ -605,7 +609,7 @@
   .game-controls { padding: 3px 4px; gap: 3px; }
   #menuButton, #fullscreen, #startWave { padding: 3px 5px; font-size: 10px; }
 }
-.commands:has(#vitals[hidden]):has(#blueprintCommands[hidden]):has(#tools[hidden]):has(#towers[hidden]):has(#actions[hidden]) {
+.commands:has(#vitals[hidden]):has(#blueprintBar[hidden]):has(#tools[hidden]):has(#towers[hidden]):has(#tradeTowers[hidden]):has(#actions[hidden]) {
   display: none;
 }
 

@@ -142,7 +142,7 @@ dialog { max-height: 92dvh; }
     padding: 6px 8px;
     gap: 4px;
   }
-  .vitals-stats, #hpText, #xpLabel { display: none !important; }
+  .vitals-stats, #heroHpText, #xpLabel { display: none !important; }
   .vitals-label { font-size: 10px; }
   .health-track { height: 10px; }
   .xp-track { height: 5px; }

@@ -289,7 +289,8 @@
   text-transform: uppercase;
   color: #d4d7cb;
 }
-#hpText {
+#hpText,
+#heroHpText {
   color: #fff0cd;
   letter-spacing: 0;
   font-variant-numeric: tabular-nums;
@@ -302,15 +303,43 @@
   background: #10191d;
   box-shadow: inset 0 2px 4px #0008;
 }
-#hpFill {
+#hpFill,
+#heroHpFill {
   display: block;
   width: 100%;
   height: 100%;
   background: linear-gradient(#8cf2a8, #35a865);
   transition: width 0.12s linear;
 }
-#hpFill.low {
+#hpFill.low,
+#heroHpFill.low {
   background: linear-gradient(#ff9b73, #cf463f);
+}
+.builder-health {
+  width: min(300px, 78vw);
+  padding: 4px 6px 5px;
+  border: 1px solid var(--brass);
+  border-radius: 4px;
+  background: #0c1922e8;
+  box-shadow: 0 2px 8px #0007;
+  pointer-events: none;
+}
+.builder-health[hidden] {
+  display: none !important;
+}
+.builder-health .health-track {
+  position: relative;
+  height: 17px;
+}
+.builder-health #hpText {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: bold 11px/1 system-ui;
+  color: white;
+  text-shadow: 0 1px 2px black, 0 0 4px #000;
+  white-space: nowrap;
 }
 #level {
   color: var(--gold);
@@ -702,7 +731,7 @@ body > header:has(.wave-enemy:is(:hover, :focus-visible, .cursor-hover)) { z-ind
   align-items: center;
   margin-bottom: 5px;
 }
-.vitals > :not(#workerButton, #healthBar) { grid-column: 1 / -1; }
+.vitals > :not(#workerButton) { grid-column: 1 / -1; }
 #workerButton {
   display: grid;
   place-items: center;
@@ -717,8 +746,8 @@ body > header:has(.wave-enemy:is(:hover, :focus-visible, .cursor-hover)) { z-ind
 #workerButton svg { width: 19px; height: 19px; margin: 0; }
 #workerButton:is(:hover, .cursor-hover, :focus-visible) { background: #ffe4a317; }
 .commands:has(#tools:not([hidden])) .vitals { margin: 0 4px 0 0; }
-.vitals :is(#healthBar, #xpTrack) { position: relative; height: 19px; }
-.vitals :is(#hpText, #xpText) {
+.vitals :is(#heroHpTrack, #xpTrack) { position: relative; height: 19px; }
+.vitals :is(#heroHpText, #xpText) {
   position: absolute;
   inset: 0;
   display: grid;

@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { readCatalog, validate } from './catalog.mjs'
 import { configure, heroSpeed, partyHealthScale, rules } from './public/config.js'
-import { fresh, act as rawAct, step, snapshotState, restoreState, buildingCap } from './public/game.js'
+import { fresh, freshThreeWatches, act as rawAct, step, snapshotState, restoreState, buildingCap } from './public/game.js'
+import { createHud } from './public/hud.js'
 import { evaluateBlueprint, plannedBuilds, clearBlueprintJobs } from './public/actions.js'
 import { act1TeamUsage } from './public/act1.js'
 import { buildingSlotUsage } from './public/building-slots.js'
@@ -32,6 +33,61 @@ function blueprintGame(seed = 6) {
   g.countdown = 99999
   g.gold = 1000
   return g
+}
+
+function fakeHudDom(t) {
+  const html = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8')
+  const elements = new Map()
+  class Element extends EventTarget {
+    constructor(tag = 'div') {
+      super()
+      this.tagName = tag.toUpperCase()
+      this.children = []
+      this.dataset = {}
+      this.style = { setProperty() {} }
+      this.attributes = {}
+      this.className = ''
+      this.textContent = ''
+      this.innerHTML = ''
+      this.disabled = false
+      this.hidden = false
+      this.classList = { toggle() {}, add() {}, remove() {}, contains() { return false } }
+    }
+    setAttribute(name, value) { this.attributes[name] = String(value) }
+    getAttribute(name) { return this.attributes[name] ?? null }
+    append(...nodes) { this.children.push(...nodes) }
+    replaceChildren(...nodes) { this.children = [...nodes] }
+    querySelector() { return this.children[0] ?? null }
+    getBoundingClientRect() { return { left: 0, top: 0, width: 800, height: 600 } }
+  }
+  const document = Object.assign(new EventTarget(), {
+    getElementById(id) {
+      if (!html.includes(`id="${id}"`)) return null
+      if (!elements.has(id)) elements.set(id, Object.assign(new Element(), { id }))
+      return elements.get(id)
+    },
+    querySelector: () => null,
+    createElement: tag => new Element(tag),
+    createTextNode: text => ({ textContent: String(text) }),
+    elementFromPoint: () => elements.get('map') ?? null,
+  })
+  const window = new EventTarget()
+  for (const [key, value] of Object.entries({ document, window, Element, HTMLElement: Element })) {
+    const old = Object.getOwnPropertyDescriptor(globalThis, key)
+    Object.defineProperty(globalThis, key, { value, configurable: true })
+    t.after(() => old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key])
+  }
+  return { elements }
+}
+
+function blueprintHud(g, openDraft) {
+  const app = {
+    g, seat: 1, online: true, selection: { kind: 'none', towers: [], worker: null, inspectId: null },
+    keys: new Set(), arrows: new Set(),
+  }
+  const hud = createHud(app, { send() {}, toast() {}, openDraft })
+  hud.refreshCatalog()
+  return { app, hud }
 }
 
 test('blueprint patterns anchor at the nearest center tile and transform without wrapping', () => {
@@ -544,19 +600,37 @@ test('blueprint jobs save, restore, clean up with death/redeployment and skip pe
   assert.match(evaluateBlueprint(dead, { ...dead.party[0], respawn: 5 }, cells).error, /Blueprint builder required/)
 })
 
-test('blueprint UI exposes the Buildings menu, quickbar, clipboard and live controls', () => {
+test('blueprint UI exposes the icon bar, tools, status and live controls', () => {
   const html = readFileSync(root + 'public/index.html', 'utf8')
   const hud = readFileSync(root + 'public/hud.js', 'utf8')
   const input = readFileSync(root + 'public/input.js', 'utf8')
   const art = readFileSync(root + 'public/art.js', 'utf8')
-  for (const id of ['blueprintBuildings', 'blueprintQuickbar', 'blueprintStatus', 'buildingsMenu', 'buildingsGrid'])
+  const css = readFileSync(root + 'public/styles/commands.css', 'utf8')
+  for (const id of ['blueprintBar', 'blueprintQuickbar', 'blueprintTools', 'blueprintCopy',
+    'blueprintUpgradePlanner', 'blueprintDeconstruct', 'blueprintStatus', 'plannerConfirm'])
     assert.match(html, new RegExp('id="' + id + '"'))
+  for (const id of ['blueprintCommands', 'blueprintBuildings', 'blueprintClear', 'blueprintPaste',
+    'blueprintRemoveGhosts', 'blueprintRobots', 'buildingsMenu', 'buildingsGrid'])
+    assert.doesNotMatch(html, new RegExp('id="' + id + '"'))
+  const healthAt = html.indexOf('id="healthBar"')
+  const barAt = html.indexOf('id="blueprintBar"')
+  const xpAt = html.indexOf('id="xpTrack"')
+  assert.ok(healthAt > 0 && barAt > healthAt && barAt < xpAt, 'blueprint bar sits directly right of the health bar')
+  const tools = html.slice(html.indexOf('id="blueprintTools"'), html.indexOf('</div>', html.indexOf('id="blueprintTools"')))
+  assert.equal((tools.match(/<button\b/g) ?? []).length, 3, 'clipboard, upgrade and delete share one row')
+  assert.match(tools, /id="blueprintCopy"[\s\S]*class="blueprint-tool clipboard"/)
+  assert.match(tools, /id="blueprintUpgradePlanner"[\s\S]*class="blueprint-tool upgrade"/)
+  assert.match(tools, /id="blueprintDeconstruct"[\s\S]*class="blueprint-tool delete"/)
+  assert.match(css, /#blueprintQuickbar\s*\{[^}]*repeat\(6,\s*var\(--slot\)\)/s)
+  assert.match(css, /\.blueprint-tool\.clipboard\s*\{[^}]*linear-gradient\(#737d83/)
+  assert.match(css, /\.blueprint-tool\.upgrade\s*\{[^}]*linear-gradient\(#55b35e/)
+  assert.match(css, /\.blueprint-tool\.delete\s*\{[^}]*linear-gradient\(#d45248/)
   assert.doesNotMatch(html, /id="newRunBlueprint"/)
   for (const id of ['createRun', 'createRunForm', 'newRunWorlds'])
     assert.match(html, new RegExp('id="' + id + '"'))
   assert.match(html, /name="newRunMode"/)
   assert.match(hud, /renderBlueprintQuickbar/)
-  assert.match(hud, /renderBlueprintMenu/)
+  assert.doesNotMatch(hud, /renderBlueprintMenu/)
   assert.match(hud, /updateBlueprintPreview/)
   assert.match(input, /startBlueprintCopy/)
   assert.match(input, /blueprintWheel/)
@@ -568,11 +642,77 @@ test('blueprint UI exposes the Buildings menu, quickbar, clipboard and live cont
   assert.match(draft, /BUILDING|Buildings|Blueprint/)
 })
 
+test('blueprint quickbar always has six slots and reacts to the Watch trade choice', t => {
+  const { elements } = fakeHudDom(t)
+  const g = fresh({ mode: 'endless', world: 'mosswood-pass', seed: 6, blueprint: true })
+  assert.equal(act(g, { kind: 'deploy', type: -2 }), undefined)
+  g.hero = g.party[0]
+  blueprintHud(g)
+  let buttons = elements.get('blueprintQuickbar').children
+  assert.equal(buttons.length, 6)
+  assert.deepEqual(buttons.slice(0, 4).map(button => button.dataset.index), ['0', '1', '2', '3'])
+  assert.deepEqual(buttons.slice(0, 4).map(button => /<kbd>(\d+)<\/kbd>/.exec(button.innerHTML)?.[1]),
+    ['1', '2', '3', '4'])
+  assert.ok(buttons.slice(4).every(button => button.disabled && button.className === 'empty'))
+  assert.deepEqual(buttons.slice(4).map(button => button.children[0]?.textContent), ['5', '6'])
+
+  const tw = freshThreeWatches(11)
+  assert.equal(act(tw, { kind: 'deploy', type: -2 }), undefined)
+  tw.hero = tw.party[0]
+  let opened = 0
+  const { hud } = blueprintHud(tw, () => { opened++ })
+  buttons = elements.get('blueprintQuickbar').children
+  assert.equal(buttons.length, 6)
+  assert.equal(buttons[4].className, 'choose-trade')
+  assert.equal(buttons[4].dataset.chooseTrade, 'true')
+  assert.match(buttons[4].textContent, /choose trade/i)
+  buttons[4].onclick()
+  assert.equal(opened, 1)
+  assert.ok(buttons[5].disabled && buttons[5].className === 'empty')
+  assert.equal(buttons[5].children[0].textContent, '6')
+
+  assert.equal(act(tw, { kind: 'trade', type: 'rigger' }), undefined)
+  hud.refreshCatalog()
+  buttons = elements.get('blueprintQuickbar').children
+  assert.equal(buttons.length, 6)
+  assert.deepEqual(buttons.slice(4).map(button => button.dataset.index), ['4', '5'])
+  assert.match(buttons[4].dataset.description, /Briar Patch[\s\S]*\(5\)/)
+  assert.match(buttons[5].dataset.description, /Knot Post[\s\S]*\(6\)/)
+  assert.deepEqual(buttons.slice(4).map(button => /<kbd>(\d+)<\/kbd>/.exec(button.innerHTML)?.[1]),
+    ['5', '6'])
+})
+
+test('Blueprint number keys 1-6 map to fixed slots and 5 opens the trade choice while undecided', t => {
+  let opened = 0
+  const { app, press } = controls(t, { blueprint: true, openDraft: () => { opened++ } })
+  const g = freshThreeWatches(11)
+  assert.equal(act(g, { kind: 'deploy', type: -2 }), undefined)
+  g.hero = g.party[0]
+  app.g = g
+  press('5')
+  assert.equal(opened, 1)
+  assert.equal(app.blueprint.hand, null)
+  press('6')
+  assert.equal(app.blueprint.hand, null)
+  assert.equal(act(g, { kind: 'trade', type: 'rigger' }), undefined)
+  press('5')
+  assert.deepEqual(app.blueprint.hand, { kind: 'type', type: 4 })
+  press('6')
+  assert.deepEqual(app.blueprint.hand, { kind: 'type', type: 5 })
+  press('4')
+  assert.deepEqual(app.blueprint.hand, { kind: 'type', type: 3 })
+  press('7')
+  assert.deepEqual(app.blueprint.hand, { kind: 'type', type: 3 })
+  press('e')
+  assert.equal(app.menu, null)
+})
+
 test('blueprint pointer controls stamp, paint, copy, paste, transform, undo and walk', async t => {
   const { app, calls, click, press, move, window, map, pointer } = controls(t, { blueprint: true })
-  // E opens the menu with no towers/ghosts/history, quickbar equips directly.
+  // E is unbound; the fixed quickbar equips directly.
   press('e')
-  assert.equal(app.menu, 'buildings')
+  assert.ok(!app.menu)
+  assert.equal(app.blueprint.hand, null)
   app.blueprintActions.equip(0)
   assert.equal(app.menu, null)
   assert.deepEqual(app.blueprint.hand, { kind: 'type', type: 0 })
@@ -603,6 +743,8 @@ test('blueprint pointer controls stamp, paint, copy, paste, transform, undo and 
   assert.deepEqual(app.blueprint.hand, { kind: 'type', type: 1 })
   press('2')
   assert.deepEqual(app.blueprint.hand, { kind: 'type', type: 1 })
+  press('5')
+  assert.deepEqual(app.blueprint.hand, { kind: 'type', type: 1 }, 'empty trade slots do nothing')
 
   // Copy box captures standing towers and ghost plans, dedupes and holds the layout.
   app.g.towers = [{ id: 1, i: 1 * 31 + 4, type: 0, level: 2, hp: 10, max: 10, spent: 30, owner: 1 },
@@ -652,7 +794,6 @@ test('blueprint pointer controls stamp, paint, copy, paste, transform, undo and 
 
 test('Blueprint keeps turns, deduplicates backtracking and cancels HUD releases', t => {
   const { app, calls, press, map, pointer, window } = controls(t, { blueprint: true })
-  press('e')
   press('1')
   assert.equal(app.menu, null)
   const at = (col, row) => pointer(20 * col, { clientY: 20 * row })
@@ -792,9 +933,28 @@ test('Blueprint WASD steers relative to the camera without clearing the hand or 
   window.onblur()
   assert.deepEqual(direction(), { a: 0, b: 0 })
   press('a')
+  const walking = direction()
   press('e')
+  assert.deepEqual(direction(), walking, 'E is unbound and does not clear a held walk key')
+  assert.equal(app.menu, null)
+  release('a')
   assert.deepEqual(direction(), { a: 0, b: 0 })
-  assert.equal(app.menu, 'buildings')
+})
+
+test('Blueprint Copy/Paste button copies when holding or empty and pastes the latest layout after clearing', t => {
+  const { app, press, map, pointer } = controls(t, { blueprint: true })
+  app.g.towers = [{ id: 1, i: 1 * 31 + 4, type: 0, level: 0, hp: 10, max: 10, spent: 10, owner: 1 }]
+  app.blueprintActions.copyOrPaste()
+  assert.equal(app.blueprint.copyBox, true)
+  map.onpointerdown(pointer(70, { clientY: 10 }))
+  map.onpointerup(pointer(90, { clientY: 30 }))
+  assert.equal(app.blueprint.hand.kind, 'layout')
+  press('q')
+  assert.equal(app.blueprint.hand, null)
+  app.blueprintActions.copyOrPaste()
+  assert.equal(app.blueprint.hand.kind, 'layout', 'cleared hand pastes the latest layout')
+  app.blueprintActions.copyOrPaste()
+  assert.equal(app.blueprint.copyBox, true, 'holding a layout starts a new copy')
 })
 
 test('personal movement is speed-limited, expires, and yields back to construction on release', () => {

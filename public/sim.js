@@ -35,6 +35,7 @@ import { tickPings } from './ping.js'
 import { pushNotice } from './notices.js'
 import { pickAttackTarget } from './targeting.js'
 import { WORKER, isBuilderType, isBlueprintType, engineerRobotLimit } from './builders.js'
+import { markBuilderCombat, clearBuilderCombat, tickBuilderHealth } from './builder-health.js'
 import { towerSilenced, towerMoving, cancelTowerMove, cancelRushForTower } from './relocate.js'
 
 // Both builders approach the nearest reachable tile within construction range.
@@ -493,7 +494,10 @@ function walk(g) {
 
 function hitHero(g, h, u) {
   if (!h.active || h.respawn || !(h.hp > 0)) return
-  h.hp = Math.max(0, h.hp - absorb(h, bite(u, h, heroStats(h))))
+  const amount = bite(u, h, heroStats(h))
+  const dealt = absorb(h, amount)
+  h.hp = Math.max(0, h.hp - dealt)
+  if (amount > 0) markBuilderCombat(h)
   if (!h.hp) heroDown(g, h)
 }
 
@@ -678,6 +682,7 @@ export function step(g) {
   }
   tickPings(g)
   if (g.camp) return stepCamp(g)
+  tickBuilderHealth(g)
   const threeWatchesPlay = isThreeWatches(g)
   if (threeWatchesPlay && g.phase === 'play') {
     const advanced = tickThreeWatchesClock(g)
@@ -1004,6 +1009,7 @@ function completeGreatwoodSiege(g) {
     h.cool.fill(0)
     if (Array.isArray(h.itemCool)) h.itemCool.fill(0)
     if (!h.respawn) h.hp = heroStats(h).hp
+    clearBuilderCombat(h)
   }
   pushNotice(g, { kind: 'bonus', text: 'The Nexus falls · The Greatwood is secured', code: 'greatwoodNexus' })
 }
@@ -1086,6 +1092,7 @@ function hurtHeroByTower(g, h, stats) {
   const raw = (stats.attack ?? 0) * (100 - armor) / 100 + (stats.magic ?? 0)
   const dealt = Math.max(1, Math.round(raw * vulnFactor(h)))
   h.hp = Math.max(0, h.hp - absorb(h, dealt))
+  if (dealt > 0) markBuilderCombat(h)
   if (stats.slow && stats.slowTicks) {
     h.slow = Math.max(h.slow ?? 0, stats.slow)
     h.slowTicks = Math.max(h.slowTicks ?? 0, stats.slowTicks)

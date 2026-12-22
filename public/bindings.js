@@ -8,21 +8,18 @@ export const BINDING_GROUPS = [
     title: 'Builder commands',
     items: [
       { id: 'worker', label: 'Select builder', key: 'F1' },
-      { id: 'idleWorker', label: 'Find idle builder', key: 'F8' },
-      { id: 'tower0', label: 'Build Watchtower', key: 'KeyQ' },
-      { id: 'tower1', label: 'Build Ember', key: 'KeyW' },
-      { id: 'tower2', label: 'Build Spire', key: 'KeyE' },
-      { id: 'tower3', label: 'Build Frost', key: 'KeyR' },
-      { id: 'queueToggle', label: 'Toggle queue', key: 'KeyD' },
-      { id: 'idleGrid', label: 'Find idle builder (grid)', key: 'KeyF' },
-      { id: 'repair', label: 'Repair', key: 'KeyA' },
-      { id: 'rush', label: 'Rush construction', key: 'KeyT' },
+      { id: 'tower0', label: 'Build Watchtower', key: 'KeyY' },
+      { id: 'tower1', label: 'Build Ember', key: 'KeyX' },
+      { id: 'tower2', label: 'Build Spire', key: 'KeyC' },
+      { id: 'tower3', label: 'Build Frost', key: 'KeyV' },
+      { id: 'trade0', label: 'Build trade attack tower', key: 'KeyA' },
+      { id: 'trade1', label: 'Build trade aura tower', key: 'KeyS' },
+      { id: 'repair', label: 'Repair', key: 'KeyR' },
+      { id: 'rush', label: 'Rush construction', key: 'KeyE' },
       { id: 'relocate', label: 'Relocate tower', key: 'KeyX' },
-      { id: 'stop', label: 'Stop', key: 'KeyS' },
       { id: 'centerSelection', label: 'Center selection (Ctrl/Alt)', key: 'KeyC' },
       { id: 'alerts', label: 'Cycle recent alerts', key: 'Space' },
       { id: 'bases', label: 'Cycle keeps / bases', key: 'Backspace' },
-      { id: 'queue', label: 'Queue modifier', key: 'Shift' },
     ],
   },
   {
@@ -55,7 +52,6 @@ export const BINDING_GROUPS = [
     role: 'blueprint',
     title: 'Blueprint builder',
     items: [
-      { id: 'menu', label: 'Buildings menu', key: 'KeyE' },
       { id: 'pick', label: 'Pick tower type / clear hand', key: 'KeyQ' },
       { id: 'up', label: 'Walk up', key: 'KeyW' },
       { id: 'left', label: 'Walk left', key: 'KeyA' },
@@ -115,18 +111,31 @@ export function eventKeyCode(event) {
   return normalizeBindingCode(event.code || event.key || '')
 }
 
+// Old default builder keys migrate once when profiles still hold them.
+const LEGACY_BUILDER_KEYS = {
+  tower0: { KeyQ: 'KeyY' },
+  tower1: { KeyW: 'KeyX' },
+  tower2: { KeyE: 'KeyC' },
+  tower3: { KeyR: 'KeyV' },
+  repair: { KeyA: 'KeyR' },
+  rush: { KeyT: 'KeyE' },
+}
+
 export function normalizeBindings(data) {
   const base = defaultBindings()
   if (!data || typeof data !== 'object') return base
   for (const group of BINDING_GROUPS) {
     const stored = data[group.role]
     if (!stored || typeof stored !== 'object') continue
+    const legacyBuilder = group.role === 'builder' &&
+      !Object.hasOwn(stored, 'trade0') && !Object.hasOwn(stored, 'trade1')
     for (const item of group.items) {
       if (!Object.hasOwn(stored, item.id)) continue
       const value = stored[item.id]
-      // Older profiles saved the default Repair key even when only hero keys changed.
-      if (group.role === 'builder' && item.id === 'repair' && value === 'KeyR' && !Object.hasOwn(stored, 'tower3')) continue
-      if (typeof value === 'string') base[group.role][item.id] = normalizeBindingCode(value)
+      if (typeof value !== 'string') continue
+      const normalized = normalizeBindingCode(value)
+      const migrated = legacyBuilder ? LEGACY_BUILDER_KEYS[item.id]?.[normalized] : null
+      base[group.role][item.id] = migrated ?? normalized
     }
   }
   return base

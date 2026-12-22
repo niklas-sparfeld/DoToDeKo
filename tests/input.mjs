@@ -7,7 +7,7 @@ import { workerSelection, noneSelection } from '../public/selection.js'
 
 // Exercise the actual dispatchers together. Pure group and queue helpers
 // cannot catch shortcuts intercepted earlier in the event path.
-export function controls(t, { hero = false, blueprint = false, settings = {} } = {}) {
+export function controls(t, { hero = false, blueprint = false, settings = {}, openDraft } = {}) {
   const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8')
   const elements = new Map()
   class Element extends EventTarget {
@@ -58,7 +58,7 @@ export function controls(t, { hero = false, blueprint = false, settings = {} } =
     }
   }
   const { manageTowers } = createHud(app, { send })
-  const input = createInput(app, { view, update() {}, toast() {}, manageTowers, send })
+  const input = createInput(app, { view, update() {}, toast() {}, manageTowers, send, openDraft })
   function press(key, ctrlKey = false, shiftKey = false) {
     const code = /^\d$/.test(key) ? 'Digit' + key : key.length === 1 ? 'Key' + key.toUpperCase() : key
     document.onkeydown({ key, code, ctrlKey, shiftKey, preventDefault() {} })

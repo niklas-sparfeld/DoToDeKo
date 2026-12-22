@@ -3,6 +3,7 @@ import { areaAt, globalTile, sectorMap, W, H, y } from './world.js'
 import { BLUEPRINT, WORKER, isBuilderType } from './builders.js'
 import { isGreatwood } from './greatwood-map.js'
 import { isThreeWatches } from './three-watches-map.js'
+import { tradeFor, tradeLocked, watchTrades } from './watch-trades.js'
 import { content } from './i18n.js'
 
 export const RANGER = 'ranger'
@@ -89,6 +90,37 @@ export function towerAllowed(g, type, player) {
   const locked = !!g.threeWatches?.lockedTrades?.[String(player)]
   if (value === null || value === undefined) return !locked
   return value === def.trade
+}
+export function simpleTowerIndices() {
+  return (rules.towers ?? []).flatMap((tower, index) => tower.trade ? [] : [index])
+}
+export function tradeTowerIndices(g, player) {
+  if (!isThreeWatches(g)) return []
+  const value = g.threeWatches?.trades?.[String(player)] ?? null
+  if (!value) return []
+  return (rules.towers ?? []).flatMap((tower, index) => tower.trade === value ? [index] : [])
+}
+// Six fixed Blueprint quickbar slots: 1-4 ordinary towers, 5-6 the chosen
+// trade's attack and aura towers. Slot 5 offers the trade picker while the
+// choice is still open; unavailable slots stay empty.
+export function blueprintQuickbarSlots(g, player) {
+  const simple = simpleTowerIndices()
+  const slots = Array.from({ length: 6 }, (_, slot) => {
+    const index = simple[slot]
+    return slot < 4 && index != null && rules.towers?.[index]
+      ? { kind: 'tower', index } : null
+  })
+  if (!isThreeWatches(g)) return slots
+  if (watchTrades(g).length && !tradeFor(g, player) && !tradeLocked(g, player)) {
+    slots[4] = { kind: 'chooseTrade' }
+    return slots
+  }
+  const indices = tradeTowerIndices(g, player)
+  for (let slot = 0; slot < 2; slot++) {
+    const index = indices[slot]
+    if (index != null && rules.towers?.[index]) slots[4 + slot] = { kind: 'tower', index }
+  }
+  return slots
 }
 export function availableTowerIndices(g, player) {
   if (!isThreeWatches(g)) return Array.from({ length: towerLimit(g) }, (_, i) => i)

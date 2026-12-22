@@ -624,9 +624,10 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
       c.save()
       c.translate(a, b)
       c.scale(1 / z, 1 / z)
-      const barH = self ? 6 : 5
+      const showHealthBar = !isBuilderType(u.type) || (u.hp > 0 && u.hp < max)
+      const barH = showHealthBar ? (self ? 6 : 5) : 0
       if (!title) {
-        if (!u.arenaBoss) {
+        if (!u.arenaBoss && showHealthBar) {
           const width = 56
           healthBar(c, -width / 2, -barH, width, barH, u.hp / max, healthColor, { segments: 5 })
         }
@@ -659,7 +660,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
         c.fillStyle = self ? '#ffe49b' : '#efdcae'
         c.fillText(suffix, textX + titleW, textY + 0.5)
       }
-      healthBar(c, -width / 2, -barH, width, barH, u.hp / max, healthColor, { segments: 5 })
+      if (showHealthBar) healthBar(c, -width / 2, -barH, width, barH, u.hp / max, healthColor, { segments: 5 })
       c.restore()
     }
   })

@@ -1,10 +1,11 @@
 import { browserStorage } from './browser-storage.js'
 import { evaluateBlueprint, planPreview, plannedBuilds, preview, relocatePreview } from './actions.js'
-import { ruinFootprint, towerLimit, towerAllowed, availableTowerIndices } from './expedition.js'
+import { ruinFootprint, towerAllowed, simpleTowerIndices, blueprintQuickbarSlots } from './expedition.js'
 import { isAct1, act1TowerActive } from './act1.js'
 import { globalTile, worldCell, position, x, y, H, boardTiles, boardHeight, mapAt } from './world.js'
 import { isHidden } from './explore.js'
 import { isThreeWatches, THREE_WATCHES_ROADS } from './three-watches-map.js'
+import { tradeFor, tradeLocked } from './watch-trades.js'
 import { skill, skillId, rules } from './config.js'
 import { pickEnemy, localMinimapTransform, minimapFocus, resetMinimapView } from './camera.js'
 import { actionKeys } from './hud.js'
@@ -42,7 +43,7 @@ import { t, content, formatNumberFor } from './i18n.js'
 // Keyboard, pointer and minimap controls. Every action goes through the same
 // server-validated `send` path as the HUD buttons.
 export function createInput(app, api) {
-  const { view, send, update, deselect, selectItem, useItem, toast, focus, fit, togglePing, openMenu, reject } = api
+  const { view, send, update, deselect, selectItem, useItem, toast, focus, fit, togglePing, openMenu, openDraft, reject } = api
   function refused(message, detail) {
     toast(message)
     reject?.(message, detail)
@@ -365,6 +366,27 @@ export function createInput(app, api) {
   const heroActive = () => !!app.g && app.hero && app.g.hero?.active && !ended()
   const workerFocus = () => builderActive() && app.g.hero?.type === WORKER && app.selection?.kind === SELECTION.WORKER
   const defaultTool = () => app.hero ? 'move' : null
+  // Follow printed letters for builder letter commands (e.g. YXCV on QWERTZ),
+  // while still accepting rebinding to any physical key code.
+  function matchesCommandEvent(e, bcode, binding) {
+    if (!binding) return false
+    const normalized = normalizeBindingCode(binding)
+    const letter = typeof e?.key === 'string' && e.key.length === 1 ? e.key.toUpperCase() : ''
+    if (/^[A-Z]$/.test(letter) && /^Key[A-Z]$/.test(normalized))
+      return normalized === 'Key' + letter
+    return matchesBinding(bcode, binding)
+  }
+  function workerCommandKey(e, bcode) {
+    if (!workerFocus() || e.altKey || e.ctrlKey || e.metaKey) return false
+    for (let slot = 0; slot < 4; slot++) {
+      if (matchesCommandEvent(e, bcode, bindings.builder['tower' + slot])) return true
+    }
+    for (let slot = 0; slot < 2; slot++) {
+      if (matchesCommandEvent(e, bcode, bindings.builder['trade' + slot])) return true
+    }
+    return matchesCommandEvent(e, bcode, bindings.builder.repair) ||
+      matchesCommandEvent(e, bcode, bindings.builder.rush)
+  }
   function hasPending() {
     if (!app.g) return false
     if (app.menu) return true
@@ -657,26 +679,17 @@ export function createInput(app, api) {
     sendBlueprintWalk()
   }
 
-  function toggleBlueprintMenu() {
-    if (!blueprintActive() || ended()) return
-    if (app.menu === 'buildings') return closeBlueprintMenu()
-    cancelBlueprintDrag()
-    releaseBlueprintWalk()
-    app.blueprint.previousHand = app.blueprint.hand
-    app.blueprint.copyBox = false
-    app.blueprint.preview = null
-    app.marquee = null
-    app.menu = 'buildings'
-    update()
+  function openTradeChoice() {
+    if (typeof openDraft === 'function') openDraft()
+    else $('blueprintQuickbar')?.querySelector?.('[data-choose-trade]')?.click()
   }
 
-  function closeBlueprintMenu() {
-    if (!blueprintActive() || app.menu !== 'buildings') return
-    app.menu = null
-    app.blueprint.hand = app.blueprint.previousHand
-    app.blueprint.previousHand = null
-    app.blueprint.preview = null
-    update()
+  function equipBlueprintQuickbarSlot(g, slot) {
+    if (!Number.isInteger(slot) || slot < 1 || slot > 6) return
+    const entry = blueprintQuickbarSlots(g, g.hero?.player ?? app.seat)[slot - 1]
+    if (!entry) return
+    if (entry.kind === 'chooseTrade') openTradeChoice()
+    else if (entry.kind === 'tower') equipBlueprintType(entry.index)
   }
 
   function equipBlueprintType(index) {
@@ -733,6 +746,13 @@ export function createInput(app, api) {
     app.marquee = null
     update()
     toast(t('input.copyLayout'))
+  }
+
+  function copyOrPasteBlueprint() {
+    if (!blueprintActive() || ended()) return
+    const state = app.blueprint
+    if (state.history.length && !state.copyBox && state.hand?.kind !== 'layout') pasteBlueprintLatest()
+    else startBlueprintCopy()
   }
 
   function pasteBlueprintLatest() {
@@ -998,13 +1018,6 @@ export function createInput(app, api) {
     return browseBlueprintHistory(delta)
   }
 
-  function selectIdleWorker() {
-    const h = app.g?.hero
-    if (!h || h.type !== WORKER || !h.active || h.respawn) return
-    if (h.orders?.length || h.destination || h.target != null || h.moving) return toast(t('input.noIdleBuilder'))
-    chooseWorker(app.seat)
-    focusOwnWorker()
-  }
   function setPending(tool) {
     castHold = null
     app.tool = tool
@@ -1182,7 +1195,6 @@ export function createInput(app, api) {
         return
       }
     }
-    if (!hero && !blueprintActive() && matchesBinding(bcode, bindings.builder.queue)) app.keys.add('queue')
     const raw = e.key.toLowerCase()
     const code = /^Key([A-Z])$/.exec(e.code)?.[1]?.toLowerCase()
     if (e.altKey && !e.ctrlKey && !e.metaKey && (code === 'f' || raw === 'f' || raw === 'ƒ')) {
@@ -1207,7 +1219,7 @@ export function createInput(app, api) {
       }
       return
     }
-    if (cameraMods && matchesBinding(bcode, bindings.common.follow)) {
+    if (cameraMods && matchesBinding(bcode, bindings.common.follow) && !workerCommandKey(e, bcode)) {
       e.preventDefault()
       if (!e.repeat) toggleFollowLock()
       return
@@ -1225,11 +1237,6 @@ export function createInput(app, api) {
         else if (app.selection.kind === SELECTION.WORKER) focusOwnWorker()
         else chooseWorker(app.seat)
       }
-      return
-    }
-    if (!hero && !blueprintActive() && matchesBinding(bcode, bindings.builder.idleWorker)) {
-      e.preventDefault()
-      if (!e.repeat && builderActive() && !blueprintActive()) selectIdleWorker()
       return
     }
     const k = actionKeys.includes(raw) ? raw : actionKeys.includes(code) ? code : raw
@@ -1260,29 +1267,6 @@ export function createInput(app, api) {
     }
     if (!hero && blueprintActive()) {
       const state = app.blueprint
-      if (app.menu === 'buildings') {
-        const digit = digitFromEvent(e)
-        if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && digit && digit !== '0') {
-          e.preventDefault()
-          if (!e.repeat) {
-            const list = availableTowerIndices(g, g.hero?.player)
-            const type = list[Number(digit) - 1]
-            if (type != null) equipBlueprintType(type)
-          }
-          return
-        }
-        if (!e.repeat && matchesBinding(bcode, bindings.blueprint.menu)) {
-          e.preventDefault()
-          closeBlueprintMenu()
-          return
-        }
-        if (!e.repeat && e.key === 'Escape') {
-          e.preventDefault()
-          closeBlueprintMenu()
-          return
-        }
-        return
-      }
       if (e.altKey && !e.ctrlKey && !e.metaKey) {
         if (!e.shiftKey && matchesBinding(bcode, bindings.blueprint.upgradePlanner)) {
           e.preventDefault()
@@ -1327,19 +1311,10 @@ export function createInput(app, api) {
           return
         }
         if (!e.shiftKey) {
-          if (matchesBinding(bcode, bindings.blueprint.menu)) {
-            e.preventDefault()
-            if (!e.repeat) toggleBlueprintMenu()
-            return
-          }
           const digit = digitFromEvent(e)
-          if (digit != null && digit !== '0') {
+          if (digit != null && digit >= '1' && digit <= '6') {
             e.preventDefault()
-            if (!e.repeat) {
-              const list = availableTowerIndices(g, g.hero?.player)
-              const type = list[Number(digit) - 1]
-              if (type != null) equipBlueprintType(type)
-            }
+            if (!e.repeat) equipBlueprintQuickbarSlot(g, Number(digit))
             return
           }
           if (matchesBinding(bcode, bindings.blueprint.pick)) {
@@ -1526,26 +1501,32 @@ export function createInput(app, api) {
       return
     }
     if (workerFocus()) {
-      const tower = Array.from(actionKeys).findIndex((_, index) =>
-        matchesBinding(bcode, bindings.builder['tower' + index]))
+      const tower = Array.from({ length: 4 }, (_, index) => index).find(index =>
+        matchesCommandEvent(e, bcode, bindings.builder['tower' + index]))
       if (tower >= 0) {
         e.preventDefault()
-        if (tower < towerLimit(g)) $('towers').children[tower]?.click()
-      } else if (matchesBinding(bcode, bindings.builder.repair)) {
-        e.preventDefault()
-        armRepair()
-      } else if (matchesBinding(bcode, bindings.builder.rush)) {
-        e.preventDefault()
-        toggleRushCommand()
-      } else if (matchesBinding(bcode, bindings.builder.queueToggle)) {
-        e.preventDefault()
-        toggleQueue()
-      } else if (matchesBinding(bcode, bindings.builder.idleGrid)) {
-        e.preventDefault()
-        selectIdleWorker()
-      } else if (matchesBinding(bcode, bindings.builder.stop)) {
-        e.preventDefault()
-        stopBuilder()
+        const index = simpleTowerIndices()[tower]
+        if (towerAllowed(g, index, g.hero?.player)) {
+          const buttons = $('towers')?.children ?? []
+          buttons[tower]?.click()
+        }
+      } else {
+        const trade = Array.from({ length: 2 }, (_, index) => index).find(index =>
+          matchesCommandEvent(e, bcode, bindings.builder['trade' + index]))
+        if (trade >= 0) {
+          e.preventDefault()
+          const chosen = tradeFor(g, g.hero?.player)
+          const buttons = $('tradeTowers')?.children ?? []
+          if (chosen) buttons[trade]?.click()
+          else if (isThreeWatches(g) && !tradeLocked(g, g.hero?.player))
+            buttons[0]?.click()
+        } else if (matchesCommandEvent(e, bcode, bindings.builder.repair)) {
+          e.preventDefault()
+          armRepair()
+        } else if (matchesCommandEvent(e, bcode, bindings.builder.rush)) {
+          e.preventDefault()
+          toggleRushCommand()
+        }
       }
     }
   }
@@ -1580,10 +1561,7 @@ export function createInput(app, api) {
       }
     }
     if (app.hero && matchesBinding(bcode, bindings.hero.suspend)) stopSuspend()
-    if (matchesBinding(bcode, bindings.builder.queue)) app.keys.delete('queue')
-    if (app.shiftPlaced && workerFocus() && app.tool === 'build' &&
-        (matchesBinding(bcode, bindings.builder.queue) ||
-          (e.key === 'Shift' && normalizeBindingCode(bindings.builder.queue) === 'Shift'))) {
+    if (app.shiftPlaced && workerFocus() && app.tool === 'build' && e.key === 'Shift') {
       app.shiftPlaced = false
       app.tool = null
       app.menu = null
@@ -1614,11 +1592,9 @@ export function createInput(app, api) {
     if (blueprintWheel(e)) return
     view.zoom(view.z * Math.exp(-Math.max(-180, Math.min(180, e.deltaY)) * 0.0018), e.clientX, e.clientY)
   }
-  // Builder Shift queues; the visible Queue modifier helps browsers that
-  // reserve Shift-right-click. Hero commands never append.
+  // Builder Shift queues; hero commands never append.
   function queueOrder(e) {
-    const shiftQueues = normalizeBindingCode(bindings.builder.queue) === 'Shift' && !!e.shiftKey
-    return queueAllowed('builder', shiftQueues, app.queueModifier || app.keys.has('queue'))
+    return queueAllowed('builder', !!e.shiftKey, false)
   }
   let steer = null, steerTimer = 0, orderSeq = 0
   function sendOrder(kind, i, data = {}) {
@@ -1743,7 +1719,7 @@ export function createInput(app, api) {
       toast(t(queue ? 'input.rushArmedQueued' : 'input.rushArmedBuilder'))
     }
     if (queue) {
-      if (e.shiftKey || app.keys.has('queue')) app.shiftPlaced = true
+      app.shiftPlaced = true
     } else {
       app.tool = null
       app.menu = null
@@ -2859,7 +2835,6 @@ export function createInput(app, api) {
       focusOwnWorker()
     })
   }
-  $('idleWorker')?.addEventListener('click', () => selectIdleWorker())
   function armRepair() {
     if (workerFocus() && !$('cmdRepair').disabled) setPending('repair')
   }
@@ -2892,22 +2867,10 @@ export function createInput(app, api) {
     send('rush', null, { id: tower.id, queue: queueOrder(e) })
     update()
   }
-  function stopBuilder() {
-    if (!workerFocus()) return
-    setPending(null)
-    sendOrder('stop')
-  }
   $('cmdRepair')?.addEventListener('click', armRepair)
   $('cmdRush')?.addEventListener('click', toggleRushCommand)
   $('rushTower')?.addEventListener('click', rushSelectedTower)
   $('relocateTower')?.addEventListener('click', toggleRelocate)
-  $('cmdStop')?.addEventListener('click', stopBuilder)
-  function toggleQueue() {
-    if (!workerFocus()) return
-    app.queueModifier = !app.queueModifier
-    update()
-  }
-  $('queueModifier')?.addEventListener('click', toggleQueue)
   function sensitivityText(value) {
     return formatNumberFor(Number(value.toFixed(2))) + '×'
   }
@@ -2962,12 +2925,12 @@ export function createInput(app, api) {
     clear: clearFocusSelection,
   }
   app.blueprintActions = {
-    toggleMenu: toggleBlueprintMenu,
-    closeMenu: closeBlueprintMenu,
     equip: equipBlueprintType,
     clear: pickOrClearBlueprint,
     copy: startBlueprintCopy,
     paste: pasteBlueprintLatest,
+    copyOrPaste: copyOrPasteBlueprint,
+    chooseTrade: openTradeChoice,
     rotate: () => rotateBlueprintHand(1),
     flipH: () => mirrorBlueprintHand('x'),
     flipV: () => mirrorBlueprintHand('y'),
@@ -3040,7 +3003,6 @@ export function createInput(app, api) {
       app.onBindingsChanged?.()
       toast(t('input.bindingsReset'))
     },
-    queueKeyIsShift: () => normalizeBindingCode(bindings.builder.queue) === 'Shift',
     bindingLabel(role, id) {
       const value = bindings[role]?.[id]
       return value ? bindingLabel(value) : t('bindings.unbound')
