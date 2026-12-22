@@ -66,7 +66,8 @@ export function threeWatchesMap(seed = 0) {
   const pathMask = base.pathMask.slice()
   const unbuildable = new Uint8Array(total)
   const gladeMask = new Uint8Array(total)
-  const terrain = base.terrain.slice()
+  // The watch ground has no Greatwood terrain specials.
+  const terrain = new Array(total).fill(null)
   const elevation = base.elevation.slice()
   const flora = base.flora ? base.flora.slice() : null
 

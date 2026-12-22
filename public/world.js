@@ -834,9 +834,14 @@ function prepareGreatwoodTerrain(map) {
 
 let lastMapGame = null, lastMapCache = null
 export function mapAt(g, i) {
+  if (isForestBoard(g)) {
+    if (isThreeWatches(g)) return generateThreeWatchesMap(g.seed ?? 0)
+    const map = generateGreatwoodMap(g.seed ?? 0)
+    prepareGreatwoodTerrain(map)
+    return map
+  }
   const width = g.width ?? W
-  const greatwood = isForestBoard(g)
-  const size = width * (greatwood ? GREATWOOD_HEIGHT : FIELD_H)
+  const size = width * FIELD_H
   let cache = g === lastMapGame ? lastMapCache : gameMaps.get(g)
   if (!cache || cache.generation !== worldGeneration || cache.seed !== g.seed ||
       cache.mode !== g.mode || cache.area !== g.area || cache.depth !== g.depth ||
@@ -859,16 +864,6 @@ export function mapAt(g, i) {
   } else if (g !== lastMapGame) {
     lastMapGame = g
     lastMapCache = cache
-  }
-  if (greatwood) {
-    if (isThreeWatches(g)) {
-      const map = generateThreeWatchesMap(g.seed ?? 0)
-      if (map.terrain) map.terrain.fill(null)
-      return map
-    }
-    const map = generateGreatwoodMap(g.seed ?? 0)
-    prepareGreatwoodTerrain(map)
-    return map
   }
   let map = i >= 0 && i < size ? cache.byTile[i] : undefined
   if (map !== undefined) return map

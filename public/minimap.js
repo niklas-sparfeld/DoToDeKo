@@ -26,8 +26,8 @@ function box(c, a, b, w, h, color) {
   c.fillRect(Math.round(a), Math.round(b), Math.max(1, Math.round(w)), Math.max(1, Math.round(h)))
 }
 
-function terrainColor(g, i) {
-  if (treeAt(g, i)) return wooded
+function terrainColor(g, i, boardMap = null) {
+  if (boardMap ? boardMap.tree[i] : treeAt(g, i)) return wooded
   const area = areaOf(g, i)
   if (area === 'ruins') {
     const row = y(i, g.width)
@@ -324,8 +324,10 @@ export function minimap(canvas, g, focus = null, view = null) {
     huy = (uyPoint - ay) * 0.5 * expand
   const hvx = (vxPoint - ax) * 0.5 * expand,
     hvy = (vyPoint - ay) * 0.5 * expand
-  const extra = isForestBoard(g) ? 0 : forestMargin(g, region.depth)
+  const forest = isForestBoard(g)
+  const extra = forest ? 0 : forestMargin(g, region.depth)
   const rows = boardHeight(g)
+  const boardMap = forest ? mapAt(g, 0) : null
   for (let v = -extra; v < rows + extra; v++) for (let u = region.x; u < region.x + region.width; u++) {
     const i = fieldCell(u, v, g.width, rows)
     if (i == null || isHidden(g, i)) continue
@@ -336,8 +338,10 @@ export function minimap(canvas, g, focus = null, view = null) {
     c.lineTo(a + hux + hvx, b + huy + hvy)
     c.lineTo(a - hux + hvx, b - huy + hvy)
     c.closePath()
-    const dim = (isGreatwood(g) || isThreeWatches(g)) && !isVisible(g, i)
-    c.fillStyle = dim ? (treeAt(g, i) ? '#223328' : '#4b5938') : terrainColor(g, i)
+    const dim = forest && !isVisible(g, i)
+    c.fillStyle = dim
+      ? (boardMap.tree[i] ? '#223328' : '#4b5938')
+      : terrainColor(g, i, boardMap)
     c.fill()
   }
   if (extra) {

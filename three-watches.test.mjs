@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, act as rawAct, step, preview, snapshotState, restoreState, buildingCap } from './public/game.js'
-import { freshThreeWatches, enterThreeWatches, leaveThreeWatches, beginWave, checkpoints } from './public/state.js'
+import { freshThreeWatches, freshGreatwood, enterThreeWatches, leaveThreeWatches, beginWave, checkpoints } from './public/state.js'
 import { rules, waves } from './public/config.js'
 import {
   mapAt, buildableAt, boardTiles, sectorStart, sectorEnd, sectorOf, localTile,
@@ -165,6 +165,20 @@ test('Three Watches map validates six glades, restricted sites and separated roa
   assert.equal(isVisible(g, gladeTile), true)
   assert.equal(isHidden(g, gladeTile), false)
   assert.equal(isExplored(g, 1, gladeTile), true)
+})
+
+test('Three Watches does not inherit or rewrite Greatwood terrain specials', () => {
+  const greatwood = freshGreatwood(7)
+  assert.ok(mapAt(greatwood, 0).terrain.some(Boolean), 'Greatwood generated its special terrain')
+  const g = freshThreeWatches(7)
+  const map = mapAt(g, 0)
+  assert.equal(map.terrain.every(tile => tile === null), true)
+  const fill = map.terrain.fill
+  let fills = 0
+  map.terrain.fill = (...args) => { fills++; return fill.apply(map.terrain, args) }
+  for (const i of [0, 1, 3000, boardTiles(g) - 1]) assert.equal(mapAt(g, i), map)
+  assert.equal(fills, 0, 'map lookups do not rewrite the terrain')
+  map.terrain.fill = fill
 })
 
 test('Camp opens the new trail only from a recorded Greatwood victory and restores prior roles', () => {
