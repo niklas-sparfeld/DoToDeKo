@@ -30,6 +30,7 @@ import { routeFor, refreshRaiderRoute } from './public/pathing.js'
 import { impact, damage } from './public/combat.js'
 import { reach } from './tests/journey.mjs'
 import { assignRoles } from './companions.mjs'
+import { createBot } from './balance/bot.mjs'
 
 const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
 const deploy = (g, type = -1, player = 1) => assert.equal(act(g, { kind: 'deploy', type }, player), undefined)
@@ -342,6 +343,23 @@ test('Three Watches bots prefer missing trades and never add seats to fill one',
   assert.equal(tradeFor(solo, 1), null)
 })
 
+test('Three Watches bots build trade specialists and value local aura posts', () => {
+  const g = freshThreeWatches(29)
+  deploy(g, -1)
+  assert.equal(act(g, { kind: 'trade', type: 'bowyer' }), undefined)
+  g.gold = 2000
+  g.threeWatches.tuning.slots = 100
+  const bot = createBot({ towerWeights: [1, 1, 1], diversity: 0 }, { seat: 1, role: -1 })
+  for (let t = 0; t < 3000; t++) {
+    bot.act(g)
+    step(g)
+    if (t === 600) act(g, { kind: 'start' })
+  }
+  const ids = new Set(g.towers.map(t => rules.towers[t.type].id))
+  assert.ok(ids.has('skipping-bow'), 'builds the trade specialist')
+  assert.ok(ids.has('fletching-rack'), 'builds an aura for nearby towers')
+})
+
 test('Briar Patch hits a group for 8 magic, roots 15 ticks and respects plant immunity', () => {
   const g = freshThreeWatches(5)
   deploy(g, -1)
@@ -471,23 +489,42 @@ test('Thunder Bell hits the highest current HP enemy and breaks ties by normal p
   g.units = [a, b, ox]
   // Highest current HP is ox.
   fireWatchTower(g, tower)
-  assert.equal(g.units.find(u => u.id === ox.id).hp, 480 - 120)
+  assert.equal(g.units.find(u => u.id === ox.id).hp, 480 - 80)
   assert.equal(g.units.find(u => u.id === a.id).hp, 200)
   // Equal HP ties choose the first in normal targeting order.
   g.units = [a, b]
-  a.hp = b.hp = 100
+  a.hp = b.hp = 80
   tower.ready = 0
   fireWatchTower(g, tower)
   assert.equal(a.hp <= 0, true)
-  assert.equal(b.hp, 100)
+  assert.equal(b.hp, 80)
   // Focus mark breaks an otherwise equal tie.
   g.units = [a, b]
-  a.hp = b.hp = 100
+  a.hp = b.hp = 80
   tower.focusId = b.id
   tower.ready = 0
   fireWatchTower(g, tower)
   assert.equal(g.units.find(u => u.id === b.id).hp <= 0, true)
-  assert.equal(g.units.find(u => u.id === a.id).hp, 100)
+  assert.equal(g.units.find(u => u.id === a.id).hp, 80)
+})
+
+test('Three Watches difficulty scales enemy health relative to the raw Normal prototypes', () => {
+  const normal = rules.wave.difficulties.normal.health
+  for (const [difficulty, base] of [['easy', 14], ['normal', 14], ['hard', 14], ['easy', 480], ['normal', 480], ['hard', 480]]) {
+    const g = freshThreeWatches(5, difficulty)
+    deploy(g, -1)
+    act(g, { kind: 'start' })
+    const type = base === 14 ? 'skitter' : 'ox'
+    g.threeWatches.schedule = [{
+      at: g.threeWatches.combatTicks, type, road: 'north', wave: 0, immune: null,
+      leak: type === 'ox' ? 4 : 1, intervalTicks: 4, cycle: 0, order: 0, packet: 0,
+    }]
+    step(g)
+    const unit = g.units.find(u => u.type === type)
+    assert.ok(unit)
+    const expected = Math.max(1, Math.round(base * rules.wave.difficulties[difficulty].health / normal))
+    assert.equal(unit.max, expected)
+  }
 })
 
 test('ice immunity blocks Frost slow only; Frost still deals damage; plant snare/root only blocks hold', () => {
@@ -590,7 +627,7 @@ test('grant table, shared purse, leaks, solo schedule and wave timing match the 
   assert.equal(g.threeWatches.tuning.slots, 24)
   assert.equal(buildingCap(g, 1), 24)
   assert.equal(threeWatchesGrantTicks(g).length, 34)
-  assert.deepEqual(threeWatchesNextGrant(g), { at: 200, inTicks: 200, gold: 80, slots: 4 })
+  assert.deepEqual(threeWatchesNextGrant(g), { at: 200, inTicks: 200, gold: 18, slots: 4 })
   assert.equal(act(g, { kind: 'start' }), undefined)
   assert.equal(g.phase, 'play')
   // Start wave spawns at combat 0, and 45-second wave spacing.
@@ -603,7 +640,7 @@ test('grant table, shared purse, leaks, solo schedule and wave timing match the 
   // Advance to the 200-tick grant; no kill gold is paid.
   g.units = []
   for (let n = 0; n < 200; n++) step(g)
-  assert.equal(g.gold, 440)
+  assert.equal(g.gold, 378)
   assert.equal(g.threeWatches.tuning.slots, 28)
   assert.equal(g.threeWatches.nextGrant, 1)
   assert.equal(buildingSlotUsage(g).team.cap, 28)

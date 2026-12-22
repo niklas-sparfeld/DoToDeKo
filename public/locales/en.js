@@ -1816,7 +1816,7 @@ export default {
   "content.tower.fletching-rack.name": "Fletching Rack",
   "content.tower.fletching-rack.description": "Nearby allied attack towers fire 20% faster.",
   "content.tower.thunder-bell.name": "Thunder Bell",
-  "content.tower.thunder-bell.description": "Strikes the toughest enemy in reach with 120 magic damage from a bolt of lightning.",
+  "content.tower.thunder-bell.description": "Strikes the toughest enemy in reach with 80 magic damage from a bolt of lightning.",
   "content.tower.resonator.name": "Resonator",
   "content.tower.resonator.description": "Nearby allied attack towers deal 20% more damage.",
   "content.journal.three-watches.title": "The Three Watches",

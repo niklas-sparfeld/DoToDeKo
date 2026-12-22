@@ -42,7 +42,7 @@ Use ordinary range and visibility checks, with four tiles of base range. Use nor
 | --- | ---: | --- |
 | Briar Patch | 40 ticks | Deal 8 magic damage within 1.5 tiles of the target and root for 15 ticks. Plant immunity blocks only the hold. Overlapping holds refresh to the later expiry. |
 | Skipping Bow | 24 ticks | Deal 16 physical damage to the first target and up to four more distinct enemies. Jump to the nearest visible enemy within two tiles of the last hit. Resolve the chain in one tick. |
-| Thunder Bell | 50 ticks | Deal 120 magic damage to the enemy with the most current HP in range. Break ties by normal targeting priority. |
+| Thunder Bell | 50 ticks | Deal 80 magic damage to the enemy with the most current HP in range. Break ties by normal targeting priority. |
 
 Break equal jump distances by stable enemy ID. Frost timers keep running during a hold. Check that massed roots cannot stall a road indefinitely. If needed, shorten the hold first.
 
@@ -58,17 +58,19 @@ Full coverage of six compact clusters costs 18 sites and 360 gold. A long glade 
 
 ## Keep the purse ahead of the players
 
+Balance pass: the per-grant purse was lowered to 18 gold per ten seconds so the shared income matches a Foreman's travel and construction pace instead of banking unused gold, and Thunder Bell was lowered from 120 to 80 magic damage so it no longer outscales every ordinary plan. Run difficulty scales Three Watches health relative to Normal, which keeps the raw 14/480 prototype stats on Normal.
+
 Use a local clock at 20 Hz. Give 30 seconds to plan, then start eight waves 45 seconds apart even if stragglers remain. No ready checks between waves. Last wave starts at 5:15 of combat. Keep building through cleanup. Pause freezes all clocks.
 
 | Combat time | New shared gold | New team slots | Cumulative gold / slots |
 | --- | ---: | ---: | ---: |
 | Deployment | 360 | 24 | 360 / 24 |
-| Every 10 seconds from 10 through 90 | 80 × 9 | 4 × 9 | 1,080 / 60 |
-| Every 10 seconds from 100 through 180 | 80 × 9 | 4 × 9 | 1,800 / 96 |
-| Every 10 seconds from 190 through 270 | 80 × 9 | 4 × 9 | 2,520 / 132 |
-| Every 10 seconds from 280 through 340 | 80 × 7 | 4 × 7 | 3,080 / 160 |
+| Every 10 seconds from 10 through 90 | 18 × 9 | 4 × 9 | 522 / 60 |
+| Every 10 seconds from 100 through 180 | 18 × 9 | 4 × 9 | 684 / 96 |
+| Every 10 seconds from 190 through 270 | 18 × 9 | 4 × 9 | 846 / 132 |
+| Every 10 seconds from 280 through 340 | 18 × 7 | 4 × 7 | 972 / 160 |
 
-Replace bounty, supply and wave payouts here. A leak never cuts the next payment. Split the cumulative cap with the existing [seat rules](building-slots.md). Show the next grant, personal free and reserved slots and shared purse in the gold panel. At four seats each gets one fresh site every ten seconds. A pair gets two each. Four 20-gold plans can start per grant, or spend the difference from cheaper walls on upgrades. Check that real travel, construction and robot limits allow this pace.
+Replace bounty, supply and wave payouts here. A leak never cuts the next payment. Split the cumulative cap with the existing [seat rules](building-slots.md). Show the next grant, personal free and reserved slots and shared purse in the gold panel. At four seats each still receives a fresh slot every ten seconds and a pair gets two each, while the shared gold covers roughly one trade plan or watchtower per grant; upgrade costs and cheaper walls absorb the rest. Check that real travel, construction and robot limits allow this pace.
 
 For a lone seat start with two active roads per wave, omit the third listed road and halve each packet count rounded up. Keep the treasury and clocks for the first trial. Rotate road order as listed. Measure solo workload separately. If solo is overloaded, widen warnings before cutting income.
 

@@ -32,7 +32,7 @@
     {"cost":20,"attack":0,"magic":0,"range":4,"delay":40,"radius":0,"aura":{"kind":"delay","radius":3,"value":0.2}}
   ]},
   {"id":"thunder-bell","name":"Thunder Bell","description":"Strikes the toughest enemy in reach with lightning.","structure":"solid","color":"#e6d27a","trade":"bellfounder","role":"specialist","levels":[
-    {"cost":20,"attack":0,"magic":120,"range":4,"delay":50,"radius":0,"heaviest":true}
+    {"cost":20,"attack":0,"magic":80,"range":4,"delay":50,"radius":0,"heaviest":true}
   ]},
   {"id":"resonator","name":"Resonator","description":"Nearby towers hit harder.","structure":"solid","color":"#b486e0","trade":"bellfounder","role":"aura","levels":[
     {"cost":20,"attack":0,"magic":0,"range":4,"delay":40,"radius":0,"aura":{"kind":"damage","radius":3,"value":0.2}}

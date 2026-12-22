@@ -1816,7 +1816,7 @@ export default {
   "content.tower.fletching-rack.name": "Federgestell",
   "content.tower.fletching-rack.description": "Verbündete Angriffstürme in der Nähe feuern 20 % schneller.",
   "content.tower.thunder-bell.name": "Donnerglocke",
-  "content.tower.thunder-bell.description": "Trifft den zähesten Gegner in Reichweite mit 120 Magieschaden durch einen Blitz.",
+  "content.tower.thunder-bell.description": "Trifft den zähesten Gegner in Reichweite mit 80 Magieschaden durch einen Blitz.",
   "content.tower.resonator.name": "Resonator",
   "content.tower.resonator.description": "Verbündete Angriffstürme in der Nähe verursachen 20 % mehr Schaden.",
   "content.journal.three-watches.title": "Die Drei Wachen",

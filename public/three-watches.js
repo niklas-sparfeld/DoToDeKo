@@ -25,6 +25,14 @@ import {
 
 export const threeWatchesTuning = () => rules.wave.threeWatches ?? {}
 
+// Normal uses the raw prototype stats from the design (14 HP skitter, 480 HP
+// ox); other run difficulties scale relative to that Normal baseline.
+export function threeWatchesDifficultyScale(g) {
+  const normal = rules.wave.difficulties?.normal?.health ?? 1
+  const health = rules.wave.difficulties?.[g?.difficulty]?.health ?? normal
+  return health > 0 && normal > 0 ? health / normal : 1
+}
+
 export function threeWatchesWaves(g) {
   return g?.threeWatches?.waves ?? threeWatchesTuning().waves ?? []
 }
@@ -60,7 +68,7 @@ export function newThreeWatchesState(g, { completed = false } = {}) {
       grantFirstTick: tuning.grantFirstTick ?? 200,
       grantEveryTicks: tuning.grantEveryTicks ?? 200,
       grantLastTick: tuning.grantLastTick ?? 6800,
-      grantGold: tuning.grantGold ?? 80,
+      grantGold: tuning.grantGold ?? 18,
       grantSlots: tuning.grantSlots ?? 4,
       newPlanCost: tuning.newPlanCost ?? 20,
       newPlanBuildTicks: tuning.newPlanBuildTicks ?? 40,
@@ -217,7 +225,8 @@ function spawnThreeWatchesUnit(g, spawn) {
   const stats = rules.wave.enemies[spawn.type] ?? rules.wave.enemies.skitter
   const i = entryTile(g, spawn.road)
   const step = g.next?.[i] >= 0 ? g.next[i] : i
-  const hp = stats.hp ?? 14
+  const scale = threeWatchesDifficultyScale(g)
+  const hp = Math.max(1, Math.round((stats.hp ?? 14) * scale))
   const unit = {
     id: ++g.serial,
     type: spawn.type,
@@ -271,12 +280,12 @@ export function tickThreeWatchesClock(g) {
   const grants = threeWatchesGrantTicks(g)
   while ((tw.nextGrant ?? 0) < grants.length && tw.combatTicks >= grants[tw.nextGrant]) {
     tw.tuning.slots = (tw.tuning.slots ?? 0) + (tw.tuning.grantSlots ?? 4)
-    g.gold = (g.gold ?? 0) + (tw.tuning.grantGold ?? 80)
+    g.gold = (g.gold ?? 0) + (tw.tuning.grantGold ?? 18)
     tw.nextGrant++
     pushNotice(g, {
       kind: 'bonus',
-      text: 'Watch supplies · +' + (tw.tuning.grantGold ?? 80) + ' gold, +' + (tw.tuning.grantSlots ?? 4) + ' team slots',
-      code: 'watchSupply', params: { gold: tw.tuning.grantGold ?? 80, slots: tw.tuning.grantSlots ?? 4 },
+      text: 'Watch supplies · +' + (tw.tuning.grantGold ?? 18) + ' gold, +' + (tw.tuning.grantSlots ?? 4) + ' team slots',
+      code: 'watchSupply', params: { gold: tw.tuning.grantGold ?? 18, slots: tw.tuning.grantSlots ?? 4 },
     })
   }
   spawnScheduledThreeWatches(g)

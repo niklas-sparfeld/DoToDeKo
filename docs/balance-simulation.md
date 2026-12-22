@@ -383,6 +383,23 @@ For the concrete Act I result and world-by-world notes, see the
   the shared rifleman bot AI.
 
 
+## Three Watches dedicated runner
+
+The Three Watches is also outside the standard Journey matrices. Use
+`balance/three-watches.mjs` to replay its builder-only trade profiles with the
+shared bot. It runs the real wave packets, timed grants and local aura rules.
+
+```sh
+node balance/three-watches.mjs --seeds 1-4 --difficulty normal
+node balance/three-watches.mjs --seed 1 --profile mixed-rigger-bellfounder --json /tmp/watches.json
+```
+
+Profiles cover every solo trade, duplicate pair, mixed pair, three different
+trades and a fourth duplicate seat. Normal settings are calibrated so all
+profiles clear seeds 1–4 with pressure; mixed pairs retain more hearts than
+duplicate pairs and difficulty scales away from the raw Normal enemy stats.
+`three-watches-balance.test.mjs` keeps the seed-1 acceptance check fast.
+
 ## Greatwood dedicated runner
 
 The Greatwood patrol is not part of the standard Journey matrices. Use

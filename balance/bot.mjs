@@ -395,11 +395,71 @@ function waveThreat(g) {
   return total
 }
 
+function watchAuraSources(g) {
+  const radius = g.threeWatches?.tuning?.auraRadius ?? rules.wave.threeWatches?.auraRadius ?? 3
+  const sources = []
+  for (const t of g.towers ?? []) {
+    if (!t || t.fixed) continue
+    if (t.building > 0 || (t.hp != null && !(t.hp > 0))) continue
+    if (g.towerMove?.id === t.id && g.towerMove?.stage === 'carry') continue
+    const aura = rules.towers[t.type]?.levels?.[0]?.aura
+    if (!aura) continue
+    sources.push({
+      tile: t.i, kind: aura.kind, value: aura.value, radius,
+      col: t.i % g.width, row: Math.floor(t.i / g.width),
+    })
+  }
+  return sources
+}
+
+function mergeWatchBonus(bonus, aura) {
+  const next = { range: bonus?.range ?? 0, delayReduction: bonus?.delayReduction ?? 0, damage: bonus?.damage ?? 0 }
+  if (aura.kind === 'range') next.range = Math.max(next.range, aura.value)
+  else if (aura.kind === 'delay') next.delayReduction = Math.max(next.delayReduction, aura.value)
+  else if (aura.kind === 'damage') next.damage = Math.max(next.damage, aura.value)
+  if (next.range === (bonus?.range ?? 0) &&
+      next.delayReduction === (bonus?.delayReduction ?? 0) &&
+      next.damage === (bonus?.damage ?? 0)) return null
+  return next
+}
+
+function watchAuraBonusFrom(sources, tile, width = 155) {
+  const col = tile % width, row = Math.floor(tile / width)
+  let range = 0, delayReduction = 0, damage = 0
+  for (const source of sources) {
+    const radius = source.radius ?? 3
+    if (Math.hypot(col - source.col, row - source.row) > radius) continue
+    if (source.kind === 'range') range = Math.max(range, source.value)
+    else if (source.kind === 'delay') delayReduction = Math.max(delayReduction, source.value)
+    else if (source.kind === 'damage') damage = Math.max(damage, source.value)
+  }
+  return range || delayReduction || damage ? { range, delayReduction, damage } : null
+}
+
+function watchStatsWithAura(stats, bonus) {
+  if (!bonus) return stats
+  const factor = 1 + (bonus.damage ?? 0)
+  return {
+    ...stats,
+    attack: (stats.attack ?? 0) * factor,
+    magic: (stats.magic ?? 0) * factor,
+    range: (stats.range ?? 0) + (bonus.range ?? 0),
+    delay: bonus.delayReduction
+      ? Math.max(1, Math.ceil((stats.delay ?? 1) * (1 - bonus.delayReduction)))
+      : stats.delay,
+  }
+}
+
 function activeTowerEntries(g) {
   const entries = []
+  const watch = isThreeWatches(g)
+  const sources = watch ? watchAuraSources(g) : null
   for (const t of g.towers) {
     if (isAct1(g) && !act1TowerActive(g, t)) continue
-    entries.push({ tile: t.i, stats: towerStats(t), tower: t })
+    entries.push({
+      tile: t.i, stats: towerStats(t), tower: t, type: t.type,
+      ...(watch ? { auraBonus: watchAuraBonusFrom(sources, t.i, g.width) } : {}),
+    })
   }
   return entries
 }
@@ -469,6 +529,18 @@ function shotDamage(stats, type) {
   return raw > 0 ? Math.max(1, Math.round(raw)) : 0
 }
 
+function watchShotDamage(stats, type, defId) {
+  const shot = shotDamage(stats, type)
+  if (!(shot > 0)) return 0
+  // The Bell aims at the toughest enemy, so its huge bolt should not be
+  // valued as if it could delete a pack of skitters at full 120 damage each.
+  if (defId === 'thunder-bell' || stats.heaviest) {
+    const hp = Math.max(1, (type.hpTotal ?? type.count ?? 1) / Math.max(1, type.count ?? 1))
+    return Math.min(shot, hp)
+  }
+  return shot
+}
+
 // Effective damage one tower deals to each enemy group on this route. The
 // total firing-time budget is split across spawns by time spent in range and
 // capped per group when towers are combined, so overlapping coverage and
@@ -477,7 +549,11 @@ const breakdownScratch = { runs: [], intervals: [], pool: [] }
 
 function towerBreakdown(g, entry, model, profile) {
   const result = new Map()
-  const stats = entry.stats
+  const watch = isThreeWatches(g)
+  const defId = entry.type != null ? rules.towers[entry.type]?.id
+    : entry.tower ? rules.towers[entry.tower.type]?.id : null
+  let stats = entry.stats
+  if (watch && stats) stats = watchStatsWithAura(stats, entry.auraBonus)
   const P = model.P
   if (!(P > 0)) return result
   const tileRange = (stats.range ?? 0) + (specialCached(g, entry.tile)?.range ?? 0)
@@ -500,7 +576,8 @@ function towerBreakdown(g, entry, model, profile) {
   if (runStart >= 0) runs.push(runStart, runEnd)
   if (!covered) return result
   let totalDamage = 0
-  for (const type of profile.types) totalDamage += type.count * shotDamage(stats, type)
+  for (const type of profile.types)
+    totalDamage += type.count * watchShotDamage(stats, type, defId)
   const averageDamage = totalDamage / profile.count
   if (!(averageDamage > 0)) return result
   const intervals = breakdownScratch.intervals
@@ -582,8 +659,11 @@ function towerBreakdown(g, entry, model, profile) {
   if (openEnd > openStart) occupied += openEnd - openStart
   if (!(occupied > 0)) return result
   let hits = 1
-  if (stats.radius > 0 && P > 1) {
-    const density = pathDensity(model, stats.radius)
+  const bounceCap = stats.bounces > 0 ? 1 + Math.round(stats.bounces) : 0
+  const areaRadius = stats.radius > 0 ? stats.radius
+    : bounceCap > 0 ? stats.bounceRange ?? 2 : 0
+  if (areaRadius > 0 && P > 1) {
+    const density = pathDensity(model, areaRadius)
     let averageDensity = 0
     for (let r = 0; r < runs.length; r += 2)
       for (let k = runs[r]; k <= runs[r + 1]; k++) averageDensity += density[k]
@@ -591,10 +671,13 @@ function towerBreakdown(g, entry, model, profile) {
     const travelBase = model.prefixBase[P] * profile.invSpeed + model.prefixTurns[P]
     const pathLength = Math.max(1, P)
     const spacing = Math.max(0.35, profile.interval * (pathLength / Math.max(1, travelBase)))
-    hits = Math.max(1, Math.min(Math.min(profile.count, 5), averageDensity / spacing))
+    const cap = bounceCap > 0 ? Math.min(profile.count, bounceCap) : Math.min(profile.count, 5)
+    hits = Math.max(1, Math.min(cap, averageDensity / spacing))
   }
   const delay = Math.max(1, stats.delay ?? 1)
-  const totalOutput = averageDamage * hits * (occupied / delay) * 0.85
+  const rootBonus = stats.rootTicks > 0 || defId === 'briar-patch'
+    ? 1 + 1.5 * Math.min(1, (stats.rootTicks ?? 15) / delay) : 1
+  const totalOutput = averageDamage * hits * (occupied / delay) * 0.85 * rootBonus
   const rawByGroup = new Map()
   let sumRaw = 0
   for (const type of profile.types) {
@@ -606,7 +689,7 @@ function towerBreakdown(g, entry, model, profile) {
       inRange += (model.prefixBase[b + 1] - model.prefixBase[a]) * invSpeed +
         (model.prefixTurns[b + 1] - model.prefixTurns[a])
     }
-    const shot = shotDamage(stats, type)
+    const shot = watchShotDamage(stats, type, defId)
     const raw = type.count * (shot / delay) * inRange
     rawByGroup.set(type.id, (rawByGroup.get(type.id) ?? 0) + raw)
     sumRaw += raw
@@ -625,7 +708,7 @@ function towerBreakdown(g, entry, model, profile) {
       inRange += (model.prefixBase[b + 1] - model.prefixBase[a]) * invSpeed +
         (model.prefixTurns[b + 1] - model.prefixTurns[a])
     }
-    const shot = shotDamage(stats, extra.stats)
+    const shot = watchShotDamage(stats, extra.stats, defId)
     const raw = extra.count * (shot / delay) * inRange
     rawByGroup.set(extra.group, (rawByGroup.get(extra.group) ?? 0) + raw)
     sumRaw += raw
@@ -1895,7 +1978,7 @@ function threeWatchesBuildContext(g, entries = activeTowerEntries(g), next = g.n
     })
   }
   return {
-    items, entries, wave: g.wave,
+    items, entries, auras: watchAuraSources(g), wave: g.wave, width: g.width,
     totalPotential: items.reduce((sum, item) => sum + item.potential, 0),
   }
 }
@@ -1918,7 +2001,7 @@ function threeWatchesBuildChoices(g, h, policy, failed, context) {
   for (const t of g.towers) counts[t.type] = (counts[t.type] ?? 0) + 1
   let maxRange = 0
   for (const type of types) maxRange = Math.max(maxRange, rules.towers[type].levels[0].range ?? 0)
-  const reach = maxRange + 1.5
+  const reach = maxRange + 1.5 + (types.some(type => rules.towers[type]?.levels?.[0]?.aura) ? 3 : 0)
   const nearTiles = new Map()
   for (const item of context.items) {
     const near = new Set()
@@ -1943,16 +2026,63 @@ function threeWatchesBuildChoices(g, h, policy, failed, context) {
     nearTiles.set(item, list)
   }
   const choices = []
+  const auras = context.auras ?? []
   for (const type of types) {
     const base = rules.towers[type].levels[0]
     if (!base) continue
     const weight = (policy.towerWeights[type] ?? (type >= 4 ? 0.8 : 1)) /
       (1 + (policy.diversity ?? 0) * counts[type])
+    if (base.aura) {
+      const aura = base.aura
+      const radius = aura.radius ?? g.threeWatches?.tuning?.auraRadius ?? 3
+      const attackEntries = context.entries.filter(entry =>
+        (entry.stats.attack ?? 0) > 0 || (entry.stats.magic ?? 0) > 0)
+      if (!attackEntries.length) continue
+      for (const item of context.items) {
+        const gainByCoverage = new Map()
+        for (const tile of nearTiles.get(item) ?? []) {
+          if (blocked.has(tile) || allyTiles.has(tile)) continue
+          if (failed?.size && failed.has(tile + ':' + type)) continue
+          const col = tile % g.width, row = Math.floor(tile / g.width)
+          const affected = []
+          for (let idx = 0; idx < context.entries.length; idx++) {
+            const entry = context.entries[idx]
+            if (!((entry.stats.attack ?? 0) > 0 || (entry.stats.magic ?? 0) > 0)) continue
+            const ec = entry.tile % g.width, er = Math.floor(entry.tile / g.width)
+            if (Math.hypot(col - ec, row - er) > radius) continue
+            const merged = mergeWatchBonus(entry.auraBonus, aura, radius)
+            if (!merged) continue
+            affected.push([idx, merged.range, merged.delayReduction, merged.damage])
+          }
+          if (!affected.length) continue
+          const coverageKey = affected.map(a => a.join(':')).join('|')
+          let gain = gainByCoverage.get(coverageKey)
+          if (gain === undefined) {
+            const modified = item.breakdowns.slice()
+            for (const [idx, range, delayReduction, damage] of affected) {
+              const entry = context.entries[idx]
+              modified[idx] = towerBreakdown(g, {
+                ...entry, auraBonus: { range, delayReduction, damage },
+              }, item.model, item.profile)
+            }
+            gain = combinePotential(item.profile, modified) - item.potential
+            gainByCoverage.set(coverageKey, gain)
+          }
+          if (!(gain > 0)) continue
+          const efficiency = (gain * weight) / base.cost * (bias?.get(tile) ?? 1)
+          choices.push({ kind: 'build', i: tile, type, cost: base.cost, efficiency })
+        }
+      }
+      continue
+    }
     for (const item of context.items) {
       for (const tile of nearTiles.get(item) ?? []) {
         if (blocked.has(tile) || allyTiles.has(tile)) continue
         if (failed?.size && failed.has(tile + ':' + type)) continue
-        const entry = { tile, stats: base }
+        const entry = {
+          tile, stats: base, type,
+          auraBonus: watchAuraBonusFrom(auras, tile, g.width),
+        }
         const breakdown = towerBreakdown(g, entry, item.model, item.profile)
         const gain = combinePotential(item.profile, item.breakdowns, breakdown) - item.potential
         if (!(gain > 0)) continue
@@ -1988,7 +2118,7 @@ function threeWatchesUpgradeChoices(g, h, policy, failed, context) {
         breakdowns = item.breakdowns.slice()
         const index = context.entries.findIndex(entry => entry.tile === t.i)
         if (index >= 0)
-          breakdowns[index] = towerBreakdown(g, { tile: t.i, stats: next }, item.model, item.profile)
+          breakdowns[index] = towerBreakdown(g, { ...context.entries[index], stats: next }, item.model, item.profile)
       }
       gain += combinePotential(item.profile, breakdowns) - item.potential
     }
