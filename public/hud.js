@@ -19,7 +19,7 @@ import { usesBuildingShares, buildingSlotUsage, slotUsageForScope } from './buil
 import { areas, renderSpawnSites } from './draft.js'
 import { foundTreasures } from './explore.js'
 import { itemAt } from './inventory.js'
-import { characterKind, characterTitle, roleGlyphMarkup, playerColor, playerName } from './roster.js'
+import { playerColor, playerName } from './roster.js'
 import { pingColor } from './ping.js'
 import { respawnTicks } from './camp-map.js'
 import { isGreatwood } from './greatwood-map.js'
@@ -1507,28 +1507,10 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     }
     const isHero = Number.isInteger(h.type) && h.type >= 0
     const level = levelOf(h)
-    const team = ranger ? (h.team ? tr('common.red') : tr('common.teal')) : ''
     const stance = ranger && h.hp > 0 && !h.respawn
       ? [h.crouch && tr('hud.crouched'), h.slow && tr('stats.slow')].filter(Boolean).join(' · ') : ''
-    $('vitalsRole').hidden = !ranger
-    $('level').textContent = ranger ? tr('hud.teamRifleman', { team }) : ''
+    $('vitalsRole').hidden = !stance
     $('points').textContent = stance
-    const kind = h.active ? characterKind(h.type) : null
-    const roleGlyph = $('roleGlyph')
-    if (roleGlyph) {
-      const glyphKind = kind === 'crew' ? 'crew' : ''
-      if (roleGlyph.dataset.kind !== glyphKind) {
-        roleGlyph.dataset.kind = glyphKind
-        roleGlyph.className = 'role-glyph' + (kind === 'crew' ? ' crew' : '')
-        roleGlyph.innerHTML = roleGlyphMarkup(kind)
-      }
-      roleGlyph.hidden = !glyphKind
-      const roleName = characterTitle(h.type) || name
-      const tip = kind === 'crew' ? tr('hud.crewTip', { name: roleName }) : ''
-      roleGlyph.title = tip
-      roleGlyph.setAttribute('aria-label', tip)
-    }
-    $('level').title = kind === 'warden' ? tr('hud.sharedWarden', { name: characterTitle(h.type) }) : ''
     $('xpTrack').hidden = !isHero
     const showCombat = isHero && !!rules.loadouts.heroes[h.type]
     $('combatStats').hidden = !showCombat

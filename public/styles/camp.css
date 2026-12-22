@@ -14,7 +14,7 @@
 }
 #campOverlay[hidden] { display: none !important; }
 #camp.hurt { box-shadow: inset 0 0 90px #c82525 }
-body:has(#camp:not([hidden])) :is(#ruin, #inspect, #mapHover, #enemyInfo) { display: none !important; }
+body:has(#camp:not([hidden])) :is(#map, #ruin, #inspect, #mapHover, #enemyInfo) { display: none !important; }
 
 #campCard {
   position: fixed;

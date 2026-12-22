@@ -228,3 +228,34 @@ test('the HUD shows the top-centre health bar only while a builder is damaged or
   assert.equal(elements.get('builderHealth').hidden, true)
   assert.equal(elements.get('heroHpTrack').hidden, false)
 })
+
+test('the first-person health box drops the team Rifleman label and enlarges health info', t => {
+  const html = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8')
+  const vitalsStart = html.indexOf('<div class="vitals" id="vitals"')
+  const vitalsEnd = html.indexOf('<div id="workerCommands"', vitalsStart)
+  const vitals = html.slice(vitalsStart, vitalsEnd)
+  assert.doesNotMatch(vitals, /id="level"|id="roleGlyph"|role-glyph/)
+  const css = readFileSync(new URL('./public/styles/hud.css', import.meta.url), 'utf8')
+  assert.match(css, /body:has\(#camp:not\(\[hidden\]\)\) \.commands \.vitals\s*\{[^}]*min-width:\s*224px/s)
+  assert.match(css, /body:has\(#camp:not\(\[hidden\]\)\) \.vitals #heroHpTrack\s*\{[^}]*height:\s*24px/s)
+  assert.match(css, /body:has\(#camp:not\(\[hidden\]\)\) \.vitals #heroHpText\s*\{[^}]*font-size:\s*13px/s)
+
+  const elements = fakeDom(t)
+  const g = fresh('camp', 1, 7)
+  assert.equal(act(g, { kind: 'deploy', type: 'ranger' }, 1), undefined)
+  g.hero = g.party[0]
+  const app = { g, seat: 1, online: true, selection: noneSelection(), keys: new Set(), arrows: new Set() }
+  const hud = createHud(app, { send() {}, toast() {}, drafting() {} })
+  hud.refreshCatalog()
+  hud.update()
+  assert.equal(elements.get('vitalsRole').hidden, true)
+  assert.equal(elements.get('points').textContent, '')
+  assert.equal(elements.get('heroHpTrack').hidden, false)
+  assert.equal(elements.get('heroHpText').textContent, heroStats(g.hero).hp + ' / ' + heroStats(g.hero).hp + ' HP')
+
+  g.hero.crouch = true
+  g.hero.slow = true
+  hud.update()
+  assert.equal(elements.get('vitalsRole').hidden, false)
+  assert.equal(elements.get('points').textContent, 'Crouched · Slow')
+})

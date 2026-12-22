@@ -55,6 +55,16 @@ test('projected Rifleman health bars draw above visible teammates and enemies', 
   assert.match(client, /campOverlay\.hidden = false/)
 })
 
+test('first-person camp hides the stale overhead labels canvas', () => {
+  const css = readFileSync(root + 'public/styles/camp.css', 'utf8')
+  assert.match(
+    css,
+    /body:has\(#camp:not\(\[hidden\]\)\)\s*:is\([^)]*#map[^)]*\)\s*\{[^}]*display:\s*none\s*!important/s,
+  )
+  const html = readFileSync(root + 'public/index.html', 'utf8')
+  assert.ok(html.indexOf('<canvas id="map"') < html.indexOf('<section id="camp"'))
+})
+
 test('combat sound tracker plays every team shot, grenade throw and blast once', () => {
   const events = []
   const tracker = createCombatSoundTracker({
