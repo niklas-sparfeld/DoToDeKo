@@ -599,30 +599,32 @@
     </div>
     <p id="createRunStatus" class="lobby-status" hidden></p>
     <form id="createRunForm" class="create-run">
-      <fieldset class="mode-picker">
-        <legend data-i18n="lobby.modePicker">Game mode</legend>
-        <div class="mode-choices">
-          <label class="mode-choice">
-            <input type="radio" name="newRunMode" value="journey" checked />
-            <span class="mode-icon" aria-hidden="true"></span>
-            <span class="mode-copy"><strong data-i18n="lobby.journey">Journey</strong><small data-i18n="lobby.journeyDescription">Start a campaign at the selected world. Discover plans, meet the Wardens and retry each land from its last reveal.</small></span>
-          </label>
-          <label class="mode-choice">
-            <input type="radio" name="newRunMode" value="endless" />
-            <span class="mode-icon" aria-hidden="true"></span>
-            <span class="mode-copy"><strong data-i18n="lobby.endless">Endless</strong><small data-i18n="lobby.endlessDescription">Play the selected world on its own as waves and cycles escalate. Keep your towers, hearts and gold.</small></span>
-          </label>
+      <div class="create-scroll">
+        <div class="create-fields">
+          <label><span data-i18n="lobby.difficulty">Difficulty</span><select id="newRunDifficulty"></select></label>
+          <label><span data-i18n="lobby.nameOptional">Name (optional)</span><input id="newRunName" maxlength="48" autocomplete="off" placeholder="Sensible default if left blank" data-i18n-placeholder="lobby.namePlaceholder"></label>
         </div>
-      </fieldset>
-      <fieldset class="world-picker">
-        <legend><span data-i18n="lobby.worldPicker">World</span> <span id="newRunWorldSummary"></span></legend>
-        <div id="newRunWorlds" class="world-grid" role="radiogroup" aria-label="Worlds" data-i18n-aria-label="lobby.worlds"></div>
-      </fieldset>
-      <div class="create-fields">
-        <label><span data-i18n="lobby.difficulty">Difficulty</span><select id="newRunDifficulty"></select></label>
-        <label><span data-i18n="lobby.nameOptional">Name (optional)</span><input id="newRunName" maxlength="48" autocomplete="off" placeholder="Sensible default if left blank" data-i18n-placeholder="lobby.namePlaceholder"></label>
+        <fieldset class="mode-picker">
+          <legend data-i18n="lobby.modePicker">Game mode</legend>
+          <div class="mode-choices">
+            <label class="mode-choice">
+              <input type="radio" name="newRunMode" value="journey" checked />
+              <span class="mode-icon" aria-hidden="true"></span>
+              <span class="mode-copy"><strong data-i18n="lobby.journey">Journey</strong><small data-i18n="lobby.journeyDescription">Start a campaign at the selected world. Discover plans, meet the Wardens and retry each land from its last reveal.</small></span>
+            </label>
+            <label class="mode-choice">
+              <input type="radio" name="newRunMode" value="endless" />
+              <span class="mode-icon" aria-hidden="true"></span>
+              <span class="mode-copy"><strong data-i18n="lobby.endless">Endless</strong><small data-i18n="lobby.endlessDescription">Play the selected world on its own as waves and cycles escalate. Keep your towers, hearts and gold.</small></span>
+            </label>
+          </div>
+        </fieldset>
+        <fieldset class="world-picker">
+          <legend><span data-i18n="lobby.worldPicker">World</span> <span id="newRunWorldSummary"></span></legend>
+          <div id="newRunWorlds" class="world-grid" role="radiogroup" aria-label="Worlds" data-i18n-aria-label="lobby.worlds"></div>
+        </fieldset>
+        <small id="newRunHint" class="run-hint"></small>
       </div>
-      <small id="newRunHint" class="run-hint"></small>
       <footer class="create-foot">
         <button id="createRunCancel" type="button" class="plain" data-i18n="common.cancel">Cancel</button>
         <button id="createRunButton" type="submit" data-i18n="lobby.createAndOpen">Create &amp; open room</button>

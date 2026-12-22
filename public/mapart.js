@@ -905,7 +905,7 @@ function paintMapObject(object, cx, cy, g) {
 
 function renderBaseMap(g, t, ctx, width, height, scene) {
   const painter = createMapPainter(g, t, ctx, width, height, scene)
-  const cols = g.width
+  const cols = g.width, rows = boardHeight(g)
   let woodIndex = 0
   for (const i of scene.tiles) {
     const u = i % cols, v = y(i, cols)
@@ -913,7 +913,7 @@ function renderBaseMap(g, t, ctx, width, height, scene) {
     while (woodIndex < scene.woodOrder.length &&
            t.depth(scene.woodOrder[woodIndex].u, scene.woodOrder[woodIndex].v) <= depth)
       painter.drawOuter(scene.woodOrder[woodIndex++])
-    if (v < 0 || v >= H) continue
+    if (v < 0 || v >= rows) continue
     painter.drawGroundTile(i, u, v)
   }
   while (woodIndex < scene.woodOrder.length) painter.drawOuter(scene.woodOrder[woodIndex++])

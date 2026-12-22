@@ -176,20 +176,35 @@ button.plain {
   width: min(1120px, 96vw);
   max-width: min(1120px, 96vw);
   max-height: 92dvh;
-  overflow: auto;
+  overflow: hidden;
   padding: 22px;
 }
+#createRun[open] { display: flex; flex-direction: column; }
 .create-head {
   display: flex;
+  flex: none;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 10px;
 }
+#createRunStatus { flex: none; }
 .create-head small { color: var(--gold); font: bold 11px system-ui; letter-spacing: 1.8px; text-transform: uppercase; }
 .create-head h2 { margin: 2px 0 0; font: bold 28px Georgia, serif; }
 .icon-button { min-width: 34px; padding: 4px 10px !important; font: bold 22px/1 system-ui !important; }
-.create-run { margin: 0; }
+.create-run {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0;
+}
+.create-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding-right: 4px;
+}
 .mode-picker, .world-picker {
   min-width: 0;
   margin: 0 0 14px;
@@ -329,7 +344,7 @@ button.plain {
 .world-tag.builder { border-color: #8a6b3d; color: #ffe49b; }
 .world-tag.ranger { border-color: #8e4e4e; color: #ffb3a6; }
 .world-tag.heroes { border-color: #4e6f91; color: #b8dcff; }
-.create-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.create-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
 .create-fields label, #profileForm label {
   display: grid;
   gap: 4px;
@@ -348,7 +363,15 @@ button.plain {
 }
 .create-fields select, #profileForm select { cursor: pointer; }
 .run-hint { display: block; margin: 9px 0 12px; color: #c9dcd4; font: 12px system-ui; }
-.create-foot { display: flex; justify-content: flex-end; gap: 8px; }
+.create-foot {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px solid #5a503f;
+}
 .create-run .create-foot button { padding: 8px 14px !important; font-size: 14px !important; }
 .lobby-foot { display: flex; justify-content: flex-end; margin-top: 16px; }
 #profile { width: min(380px, 93vw); }

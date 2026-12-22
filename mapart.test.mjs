@@ -5,12 +5,13 @@ import { overviewBaseLayout, overviewBaseMatrix, renderWorldPreview, worldMap, w
 import { sectorTerrainMatches } from './public/scene.js'
 import { ruinFootprint } from './public/expedition.js'
 import { fresh } from './public/game.js'
-import { freshGreatwood } from './public/state.js'
+import { freshGreatwood, freshThreeWatches } from './public/state.js'
 import { rules } from './public/config.js'
 import { W, H, FIELD_H } from './public/world.js'
 
 function makeCanvas() {
   const counts = {}
+  const bounds = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity }
   const target = {
     fillStyle: '', strokeStyle: '', globalAlpha: 1, font: '', lineWidth: 1,
     textAlign: '', textBaseline: '', lineJoin: '', imageSmoothingEnabled: true,
@@ -26,6 +27,15 @@ function makeCanvas() {
       if (key === 'createRadialGradient' || key === 'createLinearGradient')
         return () => ({ addColorStop() {} })
       if (key === 'measureText') return text => ({ width: String(text).length * 6 })
+      if (key === 'moveTo' || key === 'lineTo') return (x, y) => {
+        counts[key] = (counts[key] ?? 0) + 1
+        if (Number.isFinite(x) && Number.isFinite(y)) {
+          bounds.minX = Math.min(bounds.minX, x)
+          bounds.maxX = Math.max(bounds.maxX, x)
+          bounds.minY = Math.min(bounds.minY, y)
+          bounds.maxY = Math.max(bounds.maxY, y)
+        }
+      }
       if (typeof key === 'string' && methods.has(key)) {
         return () => {
           counts[key] = (counts[key] ?? 0) + 1
@@ -42,6 +52,7 @@ function makeCanvas() {
     width: 0, height: 0, hidden: false,
     style: {},
     counts,
+    bounds,
     getContext: () => ctx,
   }
 }
@@ -228,6 +239,17 @@ test('world preview renders lo-fi overview snapshots for normal and Greatwood wo
     assert.equal(canvas.height, 360)
     assert.ok((canvas.counts.fillRect ?? 0) > 0)
     assert.ok((canvas.counts.fill ?? 0) > 100)
+  }
+})
+
+test('world preview draws the full board for large forest maps', () => {
+  for (const g of [freshGreatwood(7), freshThreeWatches(7, 'normal', 'endless')]) {
+    const canvas = makeCanvas()
+    renderWorldPreview(canvas, g, { width: 640, height: 360 })
+    assert.ok(canvas.bounds.minX < 64, 'map reaches the left margin')
+    assert.ok(canvas.bounds.maxX > 576, 'map reaches the right margin')
+    assert.ok(canvas.bounds.minY < 64, 'map reaches the top margin')
+    assert.ok(canvas.bounds.maxY > 300, 'map reaches the bottom margin')
   }
 })
 
