@@ -407,21 +407,23 @@
     <footer><button id="runs" data-i18n="deploy.leaveSwitch">Leave / switch run</button><button id="watch" data-i18n="deploy.watch">Watch</button></footer>
   </dialog>
   <dialog id="menu" aria-labelledby="menuTitle">
-    <h2 id="menuTitle" data-i18n="menu.title">Main menu</h2>
-    <p id="runInfo" data-run-only></p>
+    <div class="menu-banner">
+      <h2 id="menuTitle" data-i18n="menu.title">Main menu</h2>
+      <p id="runInfo" data-run-only></p>
+    </div>
     <div class="menu-list">
-      <button id="openBook" data-run-only hidden><span data-i18n="menu.journal">Expedition journal</span><small data-i18n="menu.journalHint">Read entries and review recovered building plans.</small></button>
-      <button id="replayIntro"><span data-i18n="menu.replayIntro">Opening story</span><small data-i18n="menu.replayIntroHint">Watch the illustrated prologue again.</small></button>
-      <button id="replayEnding" data-run-only hidden><span data-i18n="menu.replayEnding">Act I epilogue</span><small data-i18n="menu.replayEndingHint">Watch the return to Timberwatch again.</small></button>
-      <button id="replayGuide" data-run-only><span data-i18n="menu.replayGuide">Guided tips</span><small data-i18n="menu.replayGuideHint">Reset the first-five-lands hints and highlights.</small></button>
-      <button id="openKeybindings" hidden><span data-i18n="menu.keybindings">Keybindings</span><small data-i18n="menu.keybindingsHint">Rebind builder, hero, camera and interface shortcuts.</small></button>
-      <button id="openSettings" hidden><span data-i18n="menu.settings">Settings</span><small data-i18n="menu.settingsHint">Adjust camera panning, cursor speed and control preferences.</small></button>
-      <button id="openProfile"><span data-i18n="menu.profile">Player profile</span><small data-i18n="menu.profileHint">Change nickname and your character skin.</small></button>
-      <button id="pauseGame" data-run-only><span data-i18n="menu.pause">Pause</span><small data-i18n="menu.pauseHint">Freeze the countdown and combat for everyone.</small></button>
-      <button id="returnPatrol" data-run-only hidden><span data-i18n="menu.returnCamp">Return to Camp</span><small data-i18n="menu.returnCampHint">Save the patrol for the whole party and resume it later.</small></button>
-      <button id="restart" data-run-only><span data-i18n="menu.restart">Restart run</span><small data-i18n="menu.restartHint">Start this run over for everyone.</small></button>
-      <button id="newRun" data-run-only><span data-i18n="menu.newRun">Leave / switch run</span><small data-i18n="menu.newRunHint">Join a running run, continue another or create a new one.</small></button>
-      <button id="howTo"><span data-i18n="menu.howTo">How to play</span><small data-i18n="menu.howToHint">Controls, towers, heroes and items.</small></button>
+      <button id="openBook" data-run-only hidden><span data-i18n="menu.journal">Expedition journal</span><small data-i18n="menu.journalHint">Read entries and review recovered building plans.</small><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg></button>
+      <button id="replayIntro"><span data-i18n="menu.replayIntro">Opening story</span><small data-i18n="menu.replayIntroHint">Watch the illustrated prologue again.</small><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M10 8l6 4-6 4z"/></svg></button>
+      <button id="replayEnding" data-run-only hidden><span data-i18n="menu.replayEnding">Act I epilogue</span><small data-i18n="menu.replayEndingHint">Watch the return to Timberwatch again.</small><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 21V3q4-2 8 0t8 0v11q-4 2-8 0t-8 0"/></svg></button>
+      <button id="replayGuide" data-run-only><span data-i18n="menu.replayGuide">Guided tips</span><small data-i18n="menu.replayGuideHint">Reset the first-five-lands hints and highlights.</small><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9zM10 21h4"/></svg></button>
+      <button id="openKeybindings" hidden><span data-i18n="menu.keybindings">Keybindings</span><small data-i18n="menu.keybindingsHint">Rebind builder, hero, camera and interface shortcuts.</small><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5h20v14H2zM6 9h.2M10 9h.2M14 9h.2M18 9h.2M7 15h10"/></svg></button>
+      <button id="openSettings" hidden><span data-i18n="menu.settings">Settings</span><small data-i18n="menu.settingsHint">Adjust camera panning, cursor speed and control preferences.</small><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h11m4 0h3M3 18h4m4 0h10M7 4h4v4H7zM14 10h4v4h-4zM7 16h4v4H7z"/></svg></button>
+      <button id="openProfile"><span data-i18n="menu.profile">Player profile</span><small data-i18n="menu.profileHint">Change nickname and your character skin.</small><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0z"/></svg></button>
+      <button id="howTo"><span data-i18n="menu.howTo">How to play</span><small data-i18n="menu.howToHint">Controls, towers, heroes and items.</small><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 5 2l-2 2v1m0 3v.2"/></svg></button>
+      <button id="pauseGame" data-run-only><span data-i18n="menu.pause">Pause</span><small data-i18n="menu.pauseHint">Freeze the countdown and combat for everyone.</small><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h14M5 21h14M7 3v4l10 10v4M17 3v4L7 17v4"/></svg></button>
+      <button id="returnPatrol" data-run-only hidden><span data-i18n="menu.returnCamp">Return to Camp</span><small data-i18n="menu.returnCampHint">Save the patrol for the whole party and resume it later.</small><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 3l11 17H3L14 3M9 20l3-6 3 6"/></svg></button>
+      <button id="restart" data-run-only><span data-i18n="menu.restart">Restart run</span><small data-i18n="menu.restartHint">Start this run over for everyone.</small><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.5 8.5 0 1 1 2 8"/></svg></button>
+      <button id="newRun" data-run-only><span data-i18n="menu.newRun">Leave / switch run</span><small data-i18n="menu.newRunHint">Join a running run, continue another or create a new one.</small><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M11 4H4v16h7M9 12h12l-5-5m5 5-5 5"/></svg></button>
     </div>
     <form method="dialog"><button data-i18n="menu.close">Close</button></form>
   </dialog>
