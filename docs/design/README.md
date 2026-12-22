@@ -10,6 +10,7 @@
 
 - [Sound effects implementation plan](sound-effects.md) maps gameplay events to free sound libraries, mixing priorities and desktop multiplayer checks.
 
+- [The Three Watches](three-watches.md) follows Greatwood with a builder-only defense, three watch trades, local auras and mixed waves across six glades.
 - [Greatwood siege proposal](greatwood-siege.md) targets a 20-minute battle with 100 towers, a central flag fight, three long mazes and a wave 21 Nexus assault.
 - [The Greatwood implementation handoff](greatwood.md) proposes one 155 × 63 forest patrol combining shared fog, tower defense, Rifleman flags and roaming heroes. See [local verification](greatwood-verification.md) and the [AI and balance handoff](greatwood-balance.md).
 - [Foreman and Engineer implementation handoff](builder-specialization.md) proposes a growing fleet of two to four Engineer robots, area tools and Worker orders for focus fire, rush construction and relocation. Persistent blueprints and automatic upgrade queues are deferred.
