@@ -54,8 +54,12 @@ export function createInput(app, api) {
   const $ = (id) => document.getElementById(id)
   const map = $('map'),
     mini = $('mini'),
-    help = $('howToPlay'),
     draft = $('deploy')
+  const DIALOG_IDS = [
+    'languageChooser', 'howToPlay', 'roads', 'journal', 'storyIntro', 'deploy', 'menu',
+    'storyHelp', 'settings', 'defeat', 'room', 'lobby', 'createRun', 'profile',
+  ]
+  const anyDialogOpen = () => DIALOG_IDS.some(id => !!($(id)?.open))
   const ended = () => app.g.phase === 'lost'
   const softwareCursor = $('softwareCursor')
   const RELEASE_KEY_STORAGE = 'bramblewatch.cursor.releaseKey.v1'
@@ -1148,7 +1152,7 @@ export function createInput(app, api) {
       return
     }
     const g = app.g, hero = app.hero
-    if (!g || $('journal').open || $('roads').open || help.open || draft.open || $('lobby').open || $('menu').open || $('keybindings').open || $('settings').open || $('profile').open || $('defeat').open || $('storyIntro').open) return
+    if (!g || anyDialogOpen()) return
     if (g.hero.type === 'ranger') {
       if (hKey && !e.repeat) {
         e.preventDefault()
@@ -2555,7 +2559,7 @@ export function createInput(app, api) {
   }
   function requestConfine() {
     if (!overheadActive() || c.locked || c.pending || !confineSupported()) return
-    if (document.querySelector('dialog[open]') || isEditableTarget(document.activeElement)) return
+    if (anyDialogOpen() || isEditableTarget(document.activeElement)) return
     if (!map.requestPointerLock) return failConfine(t('input.confineUnsupported'))
     c.pending = true
     let result
@@ -2631,7 +2635,7 @@ export function createInput(app, api) {
     if (hadStats || hadBlueprint) update()
   }
   function lockAcquired() {
-    if (!overheadActive() || !confineSupported() || document.querySelector('dialog[open]')) {
+    if (!overheadActive() || !confineSupported() || anyDialogOpen()) {
       c.pending = false
       try { document.exitPointerLock?.() } catch {}
       return

@@ -13,6 +13,24 @@ function normalize(value) {
   return nickname ? { nickname, skin: normalizeSkin(value.skin) } : null
 }
 
+export function normalizeProfile(value) {
+  return normalize(value)
+}
+
+export function renderSkinOptions(select, selected = select?.value || DEFAULT_SKIN) {
+  if (!select) return
+  const chosen = normalizeSkin(selected)
+  select.replaceChildren()
+  for (const skin of SKINS) {
+    const option = document.createElement('option')
+    option.value = skin.id
+    option.textContent = t('profile.skin.' + skin.id, undefined, skin.name) + ' · ' +
+      t('profile.skin.' + skin.id + 'Hint', undefined, skin.hint)
+    select.append(option)
+  }
+  select.value = chosen
+}
+
 export function createProfile() {
   const dialog = $('profile')
   const form = $('profileForm')
@@ -26,16 +44,7 @@ export function createProfile() {
 
   function renderSkins() {
     if (!skinSelect) return
-    const selected = skinSelect.value || DEFAULT_SKIN
-    skinSelect.replaceChildren()
-    for (const skin of SKINS) {
-      const option = document.createElement('option')
-      option.value = skin.id
-      option.textContent = t('profile.skin.' + skin.id, undefined, skin.name) + ' · ' +
-        t('profile.skin.' + skin.id + 'Hint', undefined, skin.hint)
-      skinSelect.append(option)
-    }
-    skinSelect.value = selected
+    renderSkinOptions(skinSelect, skinSelect.value || DEFAULT_SKIN)
   }
   renderSkins()
 
@@ -51,6 +60,24 @@ export function createProfile() {
     } catch {
       return null
     }
+  }
+
+  function store(profile) {
+    const { nickname, skin } = profile
+    try {
+      localStorage.setItem(KEY, JSON.stringify({ nickname, skin }))
+      sessionProfile = null
+    } catch {
+      sessionProfile = { nickname, skin }
+    }
+    for (const listener of listeners) listener()
+  }
+
+  function save({ nickname: rawNickname, skin: rawSkin } = {}) {
+    const saved = normalize({ nickname: rawNickname, skin: rawSkin })
+    if (!saved) return null
+    store(saved)
+    return saved
   }
 
   function open({ optional = false, onDone = null } = {}) {
@@ -73,13 +100,7 @@ export function createProfile() {
       return
     }
     const skin = normalizeSkin(skinSelect?.value)
-    try {
-      localStorage.setItem(KEY, JSON.stringify({ nickname, skin }))
-      sessionProfile = null
-    } catch {
-      sessionProfile = { nickname, skin }
-    }
-    for (const listener of listeners) listener()
+    store({ nickname, skin })
     const callback = done
     done = null
     dialog.close()
@@ -100,6 +121,7 @@ export function createProfile() {
   return {
     current,
     open,
+    save,
     refreshLanguage,
     subscribe: listener => listeners.add(listener),
     nickname: () => current()?.nickname ?? '',

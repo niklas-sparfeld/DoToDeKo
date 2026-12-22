@@ -66,10 +66,10 @@ export function createDefeat(app, { send, openMenu }) {
     if (!active) {
       active = true
       render(g)
-      if (!dialog.open) dialog.showModal()
-      return
-    }
-    if (dialog.open) syncOnline()
+    } else syncOnline()
+    if (dialog.open) return
+    if (document.querySelector('dialog[open]')) return
+    dialog.showModal()
   }
 
   function reset() {

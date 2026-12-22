@@ -145,7 +145,7 @@ export const coachSteps = [
       c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 4 && c.discovered >= 4,
     target: discoveryTarget,
-    tip: 'Open the journal from the Menu to meet the Wardens.',
+    tip: 'Open the journal from Story & Help to meet the Wardens.',
   },
   {
     id: 'road-switch',

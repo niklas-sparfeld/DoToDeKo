@@ -96,7 +96,9 @@
     </div>
     <div class="panel game-controls">
       <button id="role" disabled title="Open deployment" data-i18n-title="hud.openDeployment"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4" fill="currentColor"/><path d="M4 21c.4-5 3.6-8 8-8s7.6 3 8 8z" fill="currentColor"/></svg></button>
+      <button id="journalButton" type="button" hidden aria-label="Expedition journal" title="Expedition journal" data-i18n-aria-label="hud.journal" data-i18n-title="hud.journal"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v16H4zM13 4h7v16h-7z" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
       <button id="fullscreen" hidden title="Toggle optional fullscreen" data-i18n-title="hud.toggleFullscreen" aria-label="Fullscreen" data-i18n-aria-label="hud.fullscreen"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+      <button id="help" type="button" aria-label="How to play" title="How to play" data-i18n-aria-label="hud.howToPlay" data-i18n-title="hud.howToPlay">?</button>
       <button id="menuButton" disabled aria-label="Menu" data-i18n-aria-label="hud.menu"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
     </div>
     <div class="top-right">
@@ -263,16 +265,16 @@
   </div>
   <div class="panel" id="toast" hidden></div>
   <div id="paused" hidden><strong data-i18n="hud.paused">Paused</strong><small data-i18n="hud.pausedHint">Game frozen for everyone · Open Menu to resume</small></div>
-  <dialog id="howToPlay">
-    <h2 data-i18n="help.title">How to play</h2>
+  <dialog id="howToPlay" aria-labelledby="helpTitle">
+    <h2 id="helpTitle" data-i18n="help.title">How to play</h2>
     <p data-i18n="help.controls">
-      Hold the middle mouse button and drag to rotate or tilt the world; hold Shift with it to pan the field. Drag the minimap, move to a screen edge or use arrow keys to pan. On desktop, clicking the battlefield captures the cursor for continuous edge scrolling with a software cursor. Esc (or the configured release key) releases it, and it unlocks for chat, menus and text entry; click the battlefield again to resume. Fullscreen is independent. Open Settings from the Menu to adjust cursor sensitivity, edge scroll speed and the release key. The minimap shows the whole area you are in and follows your character; scroll over it to zoom, drag the middle mouse button on it to rotate and tilt, or double-click it to reset. Page Up/Page Down zoom and holding Insert/Delete rotates temporarily; Y toggles persistent camera follow, hero F1 or Space centers while held and F2–F5 peeks at live teammates, builder Space cycles recent located pings and Backspace cycles revealed sector keeps, G arms a ping, Alt+click quick-pings an alert, Ctrl+click on open ground sends a caution ping, and O pins the stats dashboard. Scroll the battlefield all the way out to turn it into the voxel world overview map and back in to return; hover a world on the overview for its name. Scroll to zoom. Press
+      Hold the middle mouse button and drag to rotate or tilt the world; hold Shift with it to pan the field. Drag the minimap, move to a screen edge or use arrow keys to pan. On desktop, clicking the battlefield captures the cursor for continuous edge scrolling with a software cursor. Esc (or the configured release key) releases it, and it unlocks for chat, menus and text entry; click the battlefield again to resume. Fullscreen is independent. Open Settings from the Menu and choose Mouse &amp; Camera to adjust cursor sensitivity, edge scroll speed and the release key. The minimap shows the whole area you are in and follows your character; scroll over it to zoom, drag the middle mouse button on it to rotate and tilt, or double-click it to reset. Page Up/Page Down zoom and holding Insert/Delete rotates temporarily; Y toggles persistent camera follow, hero F1 or Space centers while held and F2–F5 peeks at live teammates, builder Space cycles recent located pings and Backspace cycles revealed sector keeps, G arms a ping, Alt+click quick-pings an alert, Ctrl+click on open ground sends a caution ping, and O pins the stats dashboard. Scroll the battlefield all the way out to turn it into the voxel world overview map and back in to return; hover a world on the overview for its name. Scroll to zoom. Press
       Escape to cancel targeting.
     </p>
     <p data-i18n="help.basics">
-      In a new Journey deploy as a builder and click the gold ruin marker to copy plans. Open the journal from the Menu. Heroes join on the Sunken Road. Against ordinary defense waves they deal 10% damage. Use stuns, slows and pulls to keep enemies in tower range. Open deployment with the role button to choose another role; the dialog closes from its button or H without changing anything.
+      In a new Journey deploy as a builder and click the gold ruin marker to copy plans. Open the journal from Story &amp; Help or its HUD button. Heroes join on the Sunken Road. Against ordinary defense waves they deal 10% damage. Use stuns, slows and pulls to keep enemies in tower range. Open deployment with the role button to choose another role; the dialog closes from its button or H without changing anything.
       Choosing a different character during planning switches immediately; during combat it kills your current character and starts the five-second respawn countdown once the new character is selected.
-      Right-click moves or attacks when the builder is selected; heroes always obey their own commands. Click an enemy to inspect its current and maximum health, armor type, resistances and avatar. Heroes hold Space or F1 to center. Press O to pin the read-only player stats dashboard: who is playing which character, who is alive or respawning, team tower use and queued reservations in new Journeys (or personal tower slots in older games), carried items and kills. Hold Tab for a quick look in any role. Builders cycle tower subgroups with Shift+Tab. On the deployment screen, the left column manages party slots, online players, AI companions and swap requests; the right column shows the characters available or unavailable to you. Waves and sieges start automatically when the countdown ends; press Start next wave now to begin early. Countdowns keep running while deployment or journal windows are open; only Pause in the Menu stops the game.
+      Right-click moves or attacks when the builder is selected; heroes always obey their own commands. Click an enemy to inspect its current and maximum health, armor type, resistances and avatar. Heroes hold Space or F1 to center. Press O to pin the read-only player stats dashboard: who is playing which character, who is alive or respawning, team tower use and queued reservations in new Journeys (or personal tower slots in older games), carried items and kills. Hold Tab for a quick look in any role. Builders cycle tower subgroups with Shift+Tab. On the deployment screen, the left column manages party slots, online players, AI companions and swap requests; the right column shows the characters available or unavailable to you. Waves and sieges start automatically when the countdown ends; press Start next wave now to begin early. Countdowns keep running while deployment or journal windows are open; only Pause for everyone in the Menu stops the game.
       Defend the Ravine from the ridges for four waves, then build a maze in Mosswood Pass and defend the Old Foundry. Copy plans in each to unlock upgrades.
       On the Sunken Road, escort teal creeps past the red towers. Break the towers in order, then destroy
       the red nexus to advance. Enemy deaths there grant shared gold; each siege pays full bounty up to a budget, then extra bounty is scaled down.
@@ -301,7 +303,7 @@
       Every defense blocks raiders. Players can cross Ember runes. Watchtowers and Spires block everyone.
     </p>
     <p data-i18n="help.heroes">
-      Open deployment with the role button and choose a new role; its close button or H closes it without changing anything. During combat, choosing a different character kills your current character and starts the five-second respawn countdown. Right-click ground to move or steer while held, a friendly to follow, or an enemy to chase and keep attacking it. Basic attacks wind up before release; moving before release cancels the hit, while moving after release keeps the damage and next attack time. Press A then click to attack-move, or Shift+right-click to do it immediately. S stops until the next order. The Menu lets you adjust targeting priority and bind optional hero commands. Press or hold Space or F1 to snap to or center on your hero; toggle persistent follow with Y, and hold F2–F5 to peek at live teammates in scoreboard order. Alt+click the field or minimap to quick-ping an alert, and Ctrl+click to send a caution ping. Press Q, W, E or R or choose a skill icon, then click the map to cast. The Menu sets each skill's cast mode: Normal aims, Quick casts on press, and Quick + indicator previews while held before committing on release; self-only skills fire immediately. Escape or right-click cancels targeting. Shift+Q/W/E/R quick casts at the cursor, replacing prior intent and walking into range when needed; Alt+Q/W/E/R self-casts when possible. Hold C to reveal detailed current stats such as health, attack interval and move speed; Ctrl+C cycles the basic stat strip. Hero skills also friendly-fire other heroes caught in their line, area or landing burst; builders and the caster are unaffected. Skill and item keys are rebindable from the Menu. Escape cancels targeting and closes the top overlay first, or opens the Menu when nothing else is open.
+      Open deployment with the role button and choose a new role; its close button or H closes it without changing anything. During combat, choosing a different character kills your current character and starts the five-second respawn countdown. Right-click ground to move or steer while held, a friendly to follow, or an enemy to chase and keep attacking it. Basic attacks wind up before release; moving before release cancels the hit, while moving after release keeps the damage and next attack time. Press A then click to attack-move, or Shift+right-click to do it immediately. S stops until the next order. Settings lets you adjust targeting priority under Hero controls and bind optional hero commands under Keybindings. Press or hold Space or F1 to snap to or center on your hero; toggle persistent follow with Y, and hold F2–F5 to peek at live teammates in scoreboard order. Alt+click the field or minimap to quick-ping an alert, and Ctrl+click to send a caution ping. Press Q, W, E or R or choose a skill icon, then click the map to cast. Hero controls sets each skill's cast mode: Normal aims, Quick casts on press, and Quick + indicator previews while held before committing on release; self-only skills fire immediately. Escape or right-click cancels targeting. Shift+Q/W/E/R quick casts at the cursor, replacing prior intent and walking into range when needed; Alt+Q/W/E/R self-casts when possible. Hold C to reveal detailed current stats such as health, attack interval and move speed; Ctrl+C cycles the basic stat strip. Hero skills also friendly-fire other heroes caught in their line, area or landing burst; builders and the caster are unaffected. Skill and item keys are rebindable from Settings under Keybindings. Escape cancels targeting and closes the top overlay first, or opens the Menu when nothing else is open.
       Each hero has a distinct kit: Rowan slows, vaults, snares and storms arrows; Vela pulls, blinks behind a shield, hexes and collapses stars;
       Bram hooks, shields nearby allies, leaps and shatters the ground. Stuns halt enemies and interrupt Rook's casts and recalls, pulls drag
       enemies toward the effect, hexes amplify damage taken and shields absorb it. Hover any skill to read its effects.
@@ -316,8 +318,8 @@
       Each hero carries a 2×2 pack of four items beside their skills, kept when the hero switches players, rests on the bench, redeploys or is saved. Every named hero starts with a signature item and can carry passives, active items such as the Rally Horn, and single-use consumables such as Warden’s Salve. Click a slot and press U or Use, or press 1, 2, 3 or 5 to use that slot directly. Drag an item out of the pack onto open ground to drop it at the cursor; if the spot is out of reach the hero walks into range first. Drag it onto another hero within two tiles to hand it over. Pressing Use on a passive item does nothing, active items have a cooldown, and consumables are spent. If the pack is full, a new item stays on the ground until a slot is freed. Armor reduces physical damage and resistance reduces magic damage.
     </p>
     <div id="guide"></div>
-    <p data-i18n="help.guidedTips">The first five lands show short guided tips that highlight the next thing to click. Dismiss a tip or skip them entirely; replay them from the Main menu with Guided tips.</p>
-    <p data-i18n="help.pause">Friends share gold. Pause in the Menu freezes the countdown and combat for everyone; building and planning controls stay available while paused.</p>
+    <p data-i18n="help.guidedTips">The first five lands show short guided tips that highlight the next thing to click. Dismiss a tip or skip them entirely; replay them from Story &amp; Help with Replay guided tips.</p>
+    <p data-i18n="help.pause">Friends share gold. Pause for everyone in the Menu freezes the countdown and combat for everyone; building and planning controls stay available while paused.</p>
     <p data-i18n="help.chat">Press Enter to chat with the lobby and every run. Enter sends, Esc cancels. Alt-click a learned skill to share its cooldown globally.</p>
     <form method="dialog"><button data-i18n="help.gotIt">Got it</button></form>
   </dialog>
@@ -406,97 +408,183 @@
     <p id="deployHint"></p>
     <footer><button id="runs" data-i18n="deploy.leaveSwitch">Leave / switch run</button><button id="watch" data-i18n="deploy.watch">Watch</button></footer>
   </dialog>
-  <dialog id="menu" aria-labelledby="menuTitle">
-    <div class="menu-banner">
-      <h2 id="menuTitle" data-i18n="menu.title">Main menu</h2>
-      <p id="runInfo" data-run-only></p>
+  <dialog id="menu" aria-label="Menu" data-i18n-aria-label="hud.menu">
+    <div class="menu-top">
+      <button id="menuClose" type="button" class="dialog-close" aria-label="Close" data-i18n-aria-label="common.close">×</button>
     </div>
-    <div class="menu-list">
-      <button id="openBook" data-run-only hidden><span data-i18n="menu.journal">Expedition journal</span><small data-i18n="menu.journalHint">Read entries and review recovered building plans.</small><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg></button>
-      <button id="replayIntro"><span data-i18n="menu.replayIntro">Opening story</span><small data-i18n="menu.replayIntroHint">Watch the illustrated prologue again.</small><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M10 8l6 4-6 4z"/></svg></button>
-      <button id="replayEnding" data-run-only hidden><span data-i18n="menu.replayEnding">Act I epilogue</span><small data-i18n="menu.replayEndingHint">Watch the return to Timberwatch again.</small><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 21V3q4-2 8 0t8 0v11q-4 2-8 0t-8 0"/></svg></button>
-      <button id="replayGuide" data-run-only><span data-i18n="menu.replayGuide">Guided tips</span><small data-i18n="menu.replayGuideHint">Reset the first-five-lands hints and highlights.</small><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9zM10 21h4"/></svg></button>
-      <button id="openKeybindings" hidden><span data-i18n="menu.keybindings">Keybindings</span><small data-i18n="menu.keybindingsHint">Rebind builder, hero, camera and interface shortcuts.</small><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5h20v14H2zM6 9h.2M10 9h.2M14 9h.2M18 9h.2M7 15h10"/></svg></button>
-      <button id="openSettings" hidden><span data-i18n="menu.settings">Settings</span><small data-i18n="menu.settingsHint">Adjust camera panning, cursor speed and control preferences.</small><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h11m4 0h3M3 18h4m4 0h10M7 4h4v4H7zM14 10h4v4h-4zM7 16h4v4H7z"/></svg></button>
-      <button id="openProfile"><span data-i18n="menu.profile">Player profile</span><small data-i18n="menu.profileHint">Change nickname and your character skin.</small><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0z"/></svg></button>
-      <button id="howTo"><span data-i18n="menu.howTo">How to play</span><small data-i18n="menu.howToHint">Controls, towers, heroes and items.</small><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 5 2l-2 2v1m0 3v.2"/></svg></button>
-      <button id="pauseGame" data-run-only><span data-i18n="menu.pause">Pause</span><small data-i18n="menu.pauseHint">Freeze the countdown and combat for everyone.</small><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h14M5 21h14M7 3v4l10 10v4M17 3v4L7 17v4"/></svg></button>
-      <button id="returnPatrol" data-run-only hidden><span data-i18n="menu.returnCamp">Return to Camp</span><small data-i18n="menu.returnCampHint">Save the patrol for the whole party and resume it later.</small><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 3l11 17H3L14 3M9 20l3-6 3 6"/></svg></button>
-      <button id="restart" data-run-only><span data-i18n="menu.restart">Restart run</span><small data-i18n="menu.restartHint">Start this run over for everyone.</small><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.5 8.5 0 1 1 2 8"/></svg></button>
-      <button id="newRun" data-run-only><span data-i18n="menu.newRun">Leave / switch run</span><small data-i18n="menu.newRunHint">Join a running run, continue another or create a new one.</small><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M11 4H4v16h7M9 12h12l-5-5m5 5-5 5"/></svg></button>
-    </div>
-    <form method="dialog"><button data-i18n="menu.close">Close</button></form>
-  </dialog>
-  <dialog id="keybindings" aria-labelledby="keybindingsTitle">
-    <div class="binding-head keybindings-head">
-      <div>
-        <h2 id="keybindingsTitle" data-i18n="keybindings.title">Keybindings</h2>
-        <small data-i18n="keybindings.hint">Click a binding, then press a key. Esc cancels.</small>
+    <nav class="menu-nav" aria-label="Menu navigation" data-i18n-aria-label="menu.navAria">
+      <button id="openStoryHelp" type="button" class="menu-nav-row">
+        <span data-i18n="menu.storyHelp">Story &amp; Help</span>
+        <span class="menu-chevron" aria-hidden="true">›</span>
+      </button>
+      <button id="openSettings" type="button" class="menu-nav-row">
+        <span data-i18n="menu.settings">Settings</span>
+        <span class="menu-chevron" aria-hidden="true">›</span>
+      </button>
+    </nav>
+    <hr class="menu-separator" aria-hidden="true" data-run-only>
+    <div class="menu-commands" data-run-only>
+      <button id="pauseGame" type="button" class="menu-command menu-pause" data-paused="false">
+        <svg class="menu-icon menu-pause-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg>
+        <svg class="menu-icon menu-resume-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg>
+        <span id="pauseLabel" data-i18n="menu.pause">Pause for everyone</span>
+      </button>
+      <button id="returnPatrol" type="button" class="menu-command" hidden>
+        <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 7H6v10h4M6 12h8a4 4 0 0 1 4 4v1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span data-i18n="menu.returnCamp">Return party to Camp</span>
+      </button>
+      <button id="newRun" type="button" class="menu-command">
+        <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 7h4v10h-4M18 12h-8a4 4 0 0 0-4 4v1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span data-i18n="menu.newRun">Leave / switch run</span>
+      </button>
+      <div class="menu-restart-group">
+        <button id="restart" type="button" class="menu-command menu-restart">
+          <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="menu-command-copy">
+            <span id="restartLabel" data-i18n="menu.restart">Restart run for everyone</span>
+            <small id="restartHint" hidden></small>
+          </span>
+        </button>
+        <div id="restartConfirm" class="restart-confirm" role="alert" hidden>
+          <p id="restartConfirmText" data-i18n="menu.restartConfirm">Restart this run for everyone?</p>
+          <div class="restart-confirm-actions">
+            <button id="restartCancel" type="button" class="plain" data-i18n="common.cancel">Cancel</button>
+            <button id="restartConfirmButton" type="button" class="danger" data-i18n="menu.restartConfirmAction">Restart</button>
+          </div>
+        </div>
       </div>
-      <button id="resetBindings" type="button" class="plain" data-i18n="keybindings.reset">Reset shown groups</button>
     </div>
-    <div id="bindingRows"></div>
-    <form method="dialog"><button data-i18n="menu.close">Close</button></form>
+  </dialog>
+  <dialog id="storyHelp" aria-labelledby="storyHelpTitle">
+    <header class="menu-view-head">
+      <button id="storyHelpBack" type="button" class="menu-back" aria-label="Back" data-i18n-aria-label="common.back">
+        <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span data-i18n="common.back">Back</span>
+      </button>
+      <h2 id="storyHelpTitle" data-i18n="menu.storyHelp">Story &amp; Help</h2>
+      <button id="storyHelpClose" type="button" class="dialog-close" aria-label="Close" data-i18n-aria-label="common.close">×</button>
+    </header>
+    <nav class="menu-nav" aria-label="Story and help" data-i18n-aria-label="menu.storyHelpAria">
+      <button id="openBook" type="button" class="menu-nav-row" data-run-only hidden>
+        <span data-i18n="menu.journal">Expedition journal</span>
+        <span class="menu-chevron" aria-hidden="true">›</span>
+      </button>
+      <button id="howTo" type="button" class="menu-nav-row">
+        <span data-i18n="menu.howTo">How to play</span>
+        <span class="menu-chevron" aria-hidden="true">›</span>
+      </button>
+      <button id="replayIntro" type="button" class="menu-nav-row">
+        <span data-i18n="menu.replayIntro">Opening story</span>
+        <span class="menu-chevron" aria-hidden="true">›</span>
+      </button>
+      <button id="replayEnding" type="button" class="menu-nav-row" data-run-only hidden>
+        <span data-i18n="menu.replayEnding">Act I epilogue</span>
+        <span class="menu-chevron" aria-hidden="true">›</span>
+      </button>
+    </nav>
+    <hr class="menu-separator" aria-hidden="true" data-run-only>
+    <div class="menu-commands" data-run-only>
+      <button id="replayGuide" type="button" class="menu-command menu-command-soft" data-run-only>
+        <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span data-i18n="menu.replayGuide">Replay guided tips</span>
+      </button>
+      <small class="menu-command-note" data-i18n="menu.replayGuideHint">Resets the early hints and highlights.</small>
+    </div>
   </dialog>
   <dialog id="settings" aria-labelledby="settingsTitle">
     <div class="settings-head">
-      <div>
-        <h2 id="settingsTitle">Settings</h2>
-        <small data-i18n="settings.hint">Changes apply immediately and are saved in this browser.</small>
-      </div>
+      <button id="settingsBack" type="button" class="menu-back" aria-label="Back" data-i18n-aria-label="common.back">
+        <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span data-i18n="common.back">Back</span>
+      </button>
+      <h2 id="settingsTitle" data-i18n="settings.title">Settings</h2>
+      <button id="settingsClose" type="button" class="dialog-close" aria-label="Close" data-i18n-aria-label="common.close">×</button>
+    </div>
+    <div id="settingsTabs" class="settings-tabs" role="tablist" aria-label="Settings sections" data-i18n-aria-label="settings.tabsAria">
+      <button id="settingsTabMouse" type="button" class="settings-tab" role="tab" aria-selected="true" aria-controls="settingsPanelMouse" tabindex="0" data-settings-tab="mouse"><span data-i18n="settings.tab.mouse">Mouse &amp; Camera</span></button>
+      <button id="settingsTabGeneral" type="button" class="settings-tab" role="tab" aria-selected="false" aria-controls="settingsPanelGeneral" tabindex="-1" data-settings-tab="general"><span data-i18n="settings.tab.general">General</span></button>
+      <button id="settingsTabHero" type="button" class="settings-tab" role="tab" aria-selected="false" aria-controls="settingsPanelHero" tabindex="-1" data-settings-tab="hero" hidden><span data-i18n="settings.tab.hero">Hero controls</span></button>
+      <button id="settingsTabKeys" type="button" class="settings-tab" role="tab" aria-selected="false" aria-controls="settingsPanelKeys" tabindex="-1" data-settings-tab="keys" hidden><span data-i18n="settings.tab.keys">Keybindings</span></button>
+      <button id="settingsTabProfile" type="button" class="settings-tab" role="tab" aria-selected="false" aria-controls="settingsPanelProfile" tabindex="-1" data-settings-tab="profile"><span data-i18n="settings.tab.profile">Player profile</span></button>
     </div>
     <div id="settingsBody">
-      <section id="languageSettings" class="settings-group" aria-label="Language / Sprache" data-i18n-aria-label="settings.languageAria">
-        <strong class="binding-title" data-i18n="settings.language">Language / Sprache</strong>
-        <div id="settingsLanguage" class="language-control" role="group" aria-label="Language / Sprache" data-i18n-aria-label="settings.languageAria"></div>
-      </section>
-      <section id="pointerSettings" class="settings-group" aria-label="Camera and cursor" data-i18n-aria-label="settings.camera">
-        <strong class="binding-title" data-i18n="settings.cameraTitle">Camera &amp; cursor</strong>
-        <label class="setting-row" for="cursorSensitivity">
-          <span class="setting-label"><span data-i18n="settings.cursorSensitivity">Cursor sensitivity</span> <output id="cursorSensitivityValue" for="cursorSensitivity">1×</output></span>
-          <input id="cursorSensitivity" type="range" min="0.25" max="4" step="0.05" value="1">
-          <small data-i18n="settings.cursorSensitivityHint">Adjust the confined cursor speed.</small>
-        </label>
-        <label class="setting-row" for="edgeSensitivity">
-          <span class="setting-label"><span data-i18n="settings.edgeSensitivity">Edge scroll speed</span> <output id="edgeSensitivityValue" for="edgeSensitivity">1×</output></span>
-          <input id="edgeSensitivity" type="range" min="0.25" max="4" step="0.05" value="1">
-          <small data-i18n="settings.edgeSensitivityHint">Camera pan speed at screen edges and with arrow keys.</small>
-        </label>
-        <button id="releaseKeyButton" type="button" class="setting-button">
-          <span id="releaseKeyLabel" data-i18n="settings.releaseKey">Cursor release key</span>
-          <small data-i18n="settings.releaseKeyHint">Choose the key that releases a confined cursor.</small>
-        </button>
-      </section>
-      <section id="soundSettings" class="settings-group" aria-label="Sound" data-i18n-aria-label="settings.sound">
-        <strong class="binding-title" data-i18n="settings.sound">Sound</strong>
-        <label class="setting-row setting-toggle" for="soundMuted">
-          <span class="setting-label"><span data-i18n="settings.muteAll">Mute all sound</span> <input id="soundMuted" type="checkbox"></span>
-          <small data-i18n="settings.muteAllHint">Silences gameplay and story audio. Stories also have their own sound toggle.</small>
-        </label>
-        <label class="setting-row" for="effectsVolume">
-          <span class="setting-label"><span data-i18n="settings.effectsVolume">Effects volume</span> <output id="effectsVolumeValue" for="effectsVolume">100%</output></span>
-          <input id="effectsVolume" type="range" min="0" max="1" step="0.05" value="1">
-          <small data-i18n="settings.effectsVolumeHint">Orders, construction, combat, warnings and puzzle bells.</small>
-        </label>
-        <label class="setting-row" for="ambienceVolume">
-          <span class="setting-label"><span data-i18n="settings.ambienceVolume">Ambience volume</span> <output id="ambienceVolumeValue" for="ambienceVolume">100%</output></span>
-          <input id="ambienceVolume" type="range" min="0" max="1" step="0.05" value="1">
-          <small data-i18n="settings.ambienceVolumeHint">Low outdoor beds, kept separate from story sound.</small>
-        </label>
-      </section>
-      <section id="gameplaySettings" class="settings-group" aria-label="Hero controls" data-i18n-aria-label="settings.heroControls" hidden>
-        <strong class="binding-title" data-i18n="settings.heroControls">Hero controls</strong>
-        <button id="cursorPriority" type="button" class="setting-button">
-          <span id="cursorPriorityLabel" data-i18n="settings.attackMovePriority">Attack-move priority</span>
-          <small data-i18n="settings.attackMovePriorityHint">Prefer targets near the clicked point instead of nearest to your hero.</small>
-        </button>
-        <section id="castSettings" aria-label="Skill cast modes" data-i18n-aria-label="settings.castModes">
-          <div class="binding-head"><strong data-i18n="settings.castModes">Skill cast modes</strong><small data-i18n="settings.castModesHint">Normal aims, Quick casts on press, Quick + indicator previews while held.</small></div>
-          <div id="castModeRows"></div>
+      <section id="settingsPanelMouse" class="settings-panel" role="tabpanel" aria-labelledby="settingsTabMouse" tabindex="0">
+        <p id="pointerOverheadNote" class="settings-note" data-i18n="settings.overheadOnly" hidden>Applies to overhead play only. First-person aim is unchanged.</p>
+        <small class="settings-autosave" data-i18n="settings.autoSave">Changes apply immediately and are saved in this browser.</small>
+        <section id="pointerSettings" class="settings-group" aria-label="Camera and cursor" data-i18n-aria-label="settings.camera">
+          <label class="setting-row" for="cursorSensitivity">
+            <span class="setting-label"><span data-i18n="settings.cursorSensitivity">Cursor sensitivity</span> <output id="cursorSensitivityValue" for="cursorSensitivity">1×</output></span>
+            <input id="cursorSensitivity" type="range" min="0.25" max="4" step="0.05" value="1">
+            <small data-i18n="settings.cursorSensitivityHint">Adjust the confined cursor speed.</small>
+          </label>
+          <label class="setting-row" for="edgeSensitivity">
+            <span class="setting-label"><span data-i18n="settings.edgeSensitivity">Edge scroll speed</span> <output id="edgeSensitivityValue" for="edgeSensitivity">1×</output></span>
+            <input id="edgeSensitivity" type="range" min="0.25" max="4" step="0.05" value="1">
+            <small data-i18n="settings.edgeSensitivityHint">Camera pan speed at screen edges and with arrow keys.</small>
+          </label>
+          <button id="releaseKeyButton" type="button" class="setting-button">
+            <span id="releaseKeyLabel" data-i18n="settings.releaseKey">Cursor release key</span>
+            <small data-i18n="settings.releaseKeyHint">Choose the key that releases a confined cursor.</small>
+          </button>
         </section>
       </section>
+      <section id="settingsPanelGeneral" class="settings-panel" role="tabpanel" aria-labelledby="settingsTabGeneral" tabindex="0" hidden>
+        <small class="settings-autosave" data-i18n="settings.autoSave">Changes apply immediately and are saved in this browser.</small>
+        <section id="languageSettings" class="settings-group" aria-label="Language / Sprache" data-i18n-aria-label="settings.languageAria">
+          <strong class="binding-title" data-i18n="settings.language">Language / Sprache</strong>
+          <div id="settingsLanguage" class="language-control" role="group" aria-label="Language / Sprache" data-i18n-aria-label="settings.languageAria"></div>
+        </section>
+        <section id="soundSettings" class="settings-group" aria-label="Sound" data-i18n-aria-label="settings.sound">
+          <strong class="binding-title" data-i18n="settings.sound">Sound</strong>
+          <label class="setting-row setting-toggle" for="soundMuted">
+            <span class="setting-label"><span data-i18n="settings.muteAll">Mute all sound</span> <input id="soundMuted" type="checkbox"></span>
+            <small data-i18n="settings.muteAllHint">Silences gameplay and story audio. Stories also have their own sound toggle.</small>
+          </label>
+          <label class="setting-row" for="effectsVolume">
+            <span class="setting-label"><span data-i18n="settings.effectsVolume">Effects volume</span> <output id="effectsVolumeValue" for="effectsVolume">100%</output></span>
+            <input id="effectsVolume" type="range" min="0" max="1" step="0.05" value="1">
+            <small data-i18n="settings.effectsVolumeHint">Orders, construction, combat, warnings and puzzle bells.</small>
+          </label>
+          <label class="setting-row" for="ambienceVolume">
+            <span class="setting-label"><span data-i18n="settings.ambienceVolume">Ambience volume</span> <output id="ambienceVolumeValue" for="ambienceVolume">100%</output></span>
+            <input id="ambienceVolume" type="range" min="0" max="1" step="0.05" value="1">
+            <small data-i18n="settings.ambienceVolumeHint">Low outdoor beds, kept separate from story sound.</small>
+          </label>
+        </section>
+      </section>
+      <section id="settingsPanelHero" class="settings-panel" role="tabpanel" aria-labelledby="settingsTabHero" tabindex="0" hidden>
+        <small class="settings-autosave" data-i18n="settings.autoSave">Changes apply immediately and are saved in this browser.</small>
+        <section id="gameplaySettings" class="settings-group" aria-label="Hero controls" data-i18n-aria-label="settings.heroControls">
+          <strong class="binding-title" data-i18n="settings.heroControls">Hero controls</strong>
+          <button id="cursorPriority" type="button" class="setting-button">
+            <span id="cursorPriorityLabel" data-i18n="settings.attackMovePriority">Attack-move priority</span>
+            <small data-i18n="settings.attackMovePriorityHint">Prefer targets near the clicked point instead of nearest to your hero.</small>
+          </button>
+          <section id="castSettings" aria-label="Skill cast modes" data-i18n-aria-label="settings.castModes">
+            <div class="binding-head"><strong data-i18n="settings.castModes">Skill cast modes</strong><small data-i18n="settings.castModesHint">Normal aims, Quick casts on press, Quick + indicator previews while held.</small></div>
+            <div id="castModeRows"></div>
+          </section>
+        </section>
+      </section>
+      <section id="settingsPanelKeys" class="settings-panel settings-keys-panel" role="tabpanel" aria-labelledby="settingsTabKeys" tabindex="0" hidden>
+        <div class="settings-keys-head">
+          <small data-i18n="keybindings.hint">Click a binding, then press a key. Esc cancels.</small>
+          <button id="resetBindings" type="button" class="plain" data-i18n="keybindings.reset">Reset shown groups</button>
+        </div>
+        <div id="bindingRows"></div>
+      </section>
+      <section id="settingsPanelProfile" class="settings-panel" role="tabpanel" aria-labelledby="settingsTabProfile" tabindex="0" hidden>
+        <form id="settingsProfileForm" class="settings-profile">
+          <p class="settings-note" data-i18n="profile.note">Stored only in this browser for now.</p>
+          <label><span data-i18n="profile.nickname">Nickname</span><input id="settingsNickname" maxlength="24" autocomplete="nickname" required></label>
+          <label><span data-i18n="profile.skin">Skin</span><select id="settingsSkin"></select></label>
+          <div class="profile-actions">
+            <button id="settingsProfileCancel" type="button" class="plain" data-i18n="common.cancel">Cancel</button>
+            <button id="settingsProfileSave" type="submit" data-i18n="common.save">Save</button>
+          </div>
+        </form>
+      </section>
     </div>
-    <form method="dialog"><button data-i18n="menu.close">Close</button></form>
   </dialog>
   <dialog id="defeat" aria-labelledby="defeatTitle" aria-describedby="defeatReason">
     <svg class="defeat-crest" viewBox="0 0 64 64" aria-hidden="true">

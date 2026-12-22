@@ -35,7 +35,7 @@ function sketch(page) {
     drawings[page-1] + '"/></g>'
 }
 
-export function createJournal(app, view, send, toast) {
+export function createJournal(app, view, send, toast, { onOpen = null, onClose = null } = {}) {
   const book = $('journal'), marker = $('ruin'), copy = $('copyPlan')
   let page, plans, requested
   function render() {
@@ -100,7 +100,10 @@ export function createJournal(app, view, send, toast) {
       })
     }
   }
-  function open() {
+  function open(source = 'auto') {
+    if (book.open) return
+    if (source === 'auto' && document.querySelector('dialog[open]')) return
+    onOpen?.(source)
     page = chapter(app.g)
     plans = false
     app.keys.clear()
@@ -109,12 +112,13 @@ export function createJournal(app, view, send, toast) {
     render()
     if (!book.open) book.showModal()
   }
-  $('openBook').onclick = () => { $('menu').close(); open() }
+  $('openBook').onclick = () => open('button')
   $('shutBook').onclick = () => book.close()
   $('older').onclick = () => { page--; render() }
   $('newer').onclick = () => { page++; render() }
   $('plansTab').onclick = () => { plans = true; render() }
   $('storyTab').onclick = () => { plans = false; render() }
+  book.addEventListener('close', () => onClose?.())
   function focusSite() {
     const g = app.g
     const offset = ruinFootprint(g, g.frontier).length === 4 ? 0.5 : 0
@@ -122,10 +126,11 @@ export function createJournal(app, view, send, toast) {
     view.guideTo(x(app.site, g.width) - offset, y(app.site, g.width) - offset,
       zoom, (offset ? 38 : 20) * Math.cos(view.tilt))
   }
-  marker.onclick = open
+  marker.onclick = () => open('marker')
   function update(previous) {
     const g = app.g
     $('openBook').hidden = !chapter(g)
+    $('journalButton').hidden = !chapter(g)
     const seeking = pending(g) && g.hero.active
     marker.hidden = !seeking
     app.site = seeking && g.frontier <= 3 ? ruinTile(g, g.frontier) : null
@@ -178,5 +183,5 @@ export function createJournal(app, view, send, toast) {
       if (entry) marker.textContent = t('journal.marker', { site: content('journal', entry.id, 'site', entry.site) })
     }
   }
-  return { update, position, refreshLanguage }
+  return { update, position, refreshLanguage, open, close: () => book.close(), isOpen: () => book.open }
 }

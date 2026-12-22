@@ -211,7 +211,7 @@ test('guided tips are wired into the page, menu, client and stylesheet', () => {
   const html = readFileSync(join(root, 'public/index.html'), 'utf8')
   assert.match(html, /href="\/styles\/coach\.css"/)
   assert.match(html, /id="replayGuide"/)
-  assert.match(html, /Guided tips/)
+  assert.match(html, /Replay guided tips/)
   const client = readFileSync(join(root, 'public/client.js'), 'utf8')
   assert.match(client, /from '\.\/coach\.js'/)
   assert.match(client, /createCoach\(app/)

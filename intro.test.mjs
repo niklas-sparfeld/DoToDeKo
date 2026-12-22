@@ -79,7 +79,7 @@ test('opening story is wired into the page, lobby, menu and static server', () =
   const room = readFileSync(join(root, 'public/room.js'), 'utf8')
   assert.match(room, /beforeStart\(\(\) => send\('startRun'\), latest\)/)
   const input = readFileSync(join(root, 'public/input.js'), 'utf8')
-  assert.match(input, /\$\('storyIntro'\)\.open/)
+  assert.match(input, /const anyDialogOpen = \(\) =>/)
   const server = readFileSync(join(root, 'server.mjs'), 'utf8')
   assert.match(server, /'\.webp': 'image\/webp'/)
   assert.match(server, /'\.mp3': 'audio\/mpeg'/)

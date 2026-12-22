@@ -16,7 +16,7 @@ import { plannedBuilds, towerTotals, engineerRobotUsage } from './actions.js'
 import { buildingCap, builtBuilds, partyBuildingCap } from './state.js'
 import { isAct1, act1Battlefield, act1TeamUsage, act1OldTower } from './act1.js'
 import { usesBuildingShares, buildingSlotUsage, slotUsageForScope } from './building-slots.js'
-import { modeNames, areas, renderSpawnSites } from './draft.js'
+import { areas, renderSpawnSites } from './draft.js'
 import { foundTreasures } from './explore.js'
 import { itemAt } from './inventory.js'
 import { characterKind, characterTitle, roleGlyphMarkup, playerColor, playerName } from './roster.js'
@@ -898,23 +898,27 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       const id = Object.keys(rules.exploration?.treasures ?? {}).find(key => rules.exploration.treasures[key] === entry)
       return id ? content('exploration', id, 'name', entry.name) : entry.name
     }).join(' · ')
-    $('runInfo').textContent = (g.run?.name ? g.run.name + ' · ' : '') +
-      modeNames[g.mode] + (g.mode === 'journey' ? ' · ' + tr('common.frontier') + ' ' + g.frontier : '') + ' · ' +
-      (areaName(g) ?? areas[g.area] ?? 'Mosswood Pass')
     $('restart').disabled = !online
-    const retry = ended() && (g.mode === 'journey' || isGreatwood(g) || isThreeWatches(g))
-    $('restart').firstChild.textContent = tr(retry ? 'menu.retryReveal' : 'menu.restart')
+    const isEnded = ended()
+    const retry = isEnded && (g.mode === 'journey' || isGreatwood(g) || isThreeWatches(g))
+    $('restartLabel').textContent = tr(retry ? 'menu.retryReveal' : 'menu.restart')
     const place = areaName(g) ?? areas[g.area] ?? 'Mosswood Pass'
-    $('restart').querySelector('small').textContent = retry
+    const restartHint = $('restartHint')
+    const hint = retry
       ? isGreatwood(g) || isThreeWatches(g)
         ? tr('hud.restoreWaveHint')
         : tr('hud.respawnKeepHint', { place })
       : tr('menu.restartHint')
+    restartHint.textContent = isEnded ? hint : ''
+    restartHint.hidden = !isEnded
     $('newRun').disabled = !online
+    const returnPatrol = $('returnPatrol')
+    returnPatrol.hidden = !(isGreatwood(g) || isThreeWatches(g)) || g.mode !== 'journey'
+    returnPatrol.disabled = !online
     const pause = $('pauseGame')
-    pause.disabled = !online || ended()
-    pause.firstChild.textContent = tr(g.paused ? 'menu.resume' : 'menu.pause')
-    pause.querySelector('small').textContent = tr(g.paused ? 'hud.resumeHint' : 'menu.pauseHint')
+    pause.disabled = !online || isEnded
+    pause.dataset.paused = String(!!g.paused)
+    $('pauseLabel').textContent = tr(g.paused ? 'menu.resume' : 'menu.pause')
   }
 
   function renderBlueprintQuickbar(g) {

@@ -57,6 +57,9 @@
 }
 body:has(#lobby[open]) > header,
 body:has(#lobby[open]) #menu [data-run-only],
+body.menu-from-lobby > header,
+body.menu-from-lobby #menu [data-run-only],
+body.menu-from-lobby #storyHelp [data-run-only],
 .lobby-foot:has(#logoutButton[hidden]) { display: none; }
 .lobby-head h2, #profile h2 { margin: 2px 0 0; font: bold 28px Georgia, serif; }
 .lobby-head small { color: var(--gold); font: bold 11px system-ui; letter-spacing: 1.8px; text-transform: uppercase; }

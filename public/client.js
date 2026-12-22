@@ -22,7 +22,7 @@ import { createHud } from './hud.js'
 import { createInput } from './input.js'
 import { createCamp } from './camp-client.js'
 import { createNet } from './net.js'
-import { createProfile } from './profile.js'
+import { createProfile, renderSkinOptions } from './profile.js'
 import { createChat } from './chat.js'
 import { createLobby } from './lobby.js'
 import { createOverview } from './overview.js'
@@ -100,6 +100,12 @@ let notices = null
 let coach = null
 let cursor = null
 let timer
+let menuReturnDefeat = false
+let menuReturnLobby = false
+let menuLaunchFocus = null
+let destinationOrigin = null
+let activeSettingsTab = 'mouse'
+let restartPending = null
 function toast(msg) {
   clearTimeout(timer)
   $('toast').hidden = false
@@ -179,6 +185,13 @@ view.z = Math.min(2.5, Math.max(1.35, innerWidth / 565))
 view.move(...view.center(START + Math.min(7, Math.floor(innerWidth / view.z / 74))))
 function clearRunState() {
   cursor?.clearTransient('reset')
+  cursor?.cancelBindingCapture?.()
+  resetRestartConfirm({ focus: false })
+  destinationOrigin = null
+  menuReturnDefeat = false
+  menuReturnLobby = false
+  menuLaunchFocus = null
+  document.body.classList.remove('menu-from-lobby')
   resetView()
   resetMinimapView(app.miniView)
   defeat?.reset()
@@ -211,15 +224,16 @@ function clearRunState() {
   $('tools').hidden = true
   $('actions').hidden = true
   $('selection').hidden = true
+  $('journalButton').hidden = true
   combatSounds.reset()
   soundTracker.reset()
   soundEffects.resetPlayback()
   soundEffects.setAmbience(null)
   intro?.close()
   coach?.reset()
-  for (const id of ['deploy', 'journal', 'keybindings', 'menu', 'roads', 'settings']) {
+  for (const id of ['deploy', 'journal', 'menu', 'roads', 'settings', 'storyHelp']) {
     const dialog = $(id)
-    if (dialog.open) dialog.close()
+    if (dialog?.open) dialog.close()
   }
   if (help.open) help.close()
   try {
@@ -244,6 +258,9 @@ function renderBindings() {
   const host = $('bindingRows')
   if (!host || !cursor) return
   const showOptional = host.querySelector('details')?.open
+  const focused = host.contains(document.activeElement) ? document.activeElement : null
+  const focusedRole = focused?.dataset?.role ?? null
+  const focusedId = focused?.dataset?.id ?? null
   host.replaceChildren()
   const role = bindingRole()
   for (const group of cursor.bindingGroups()) {
@@ -264,6 +281,8 @@ function renderBindings() {
       const row = document.createElement('button')
       row.type = 'button'
       row.className = 'binding-row'
+      row.dataset.role = group.role
+      row.dataset.id = item.id
       const label = document.createElement('span')
       label.textContent = t('bindings.item.' + item.id, undefined, item.label)
       const key = document.createElement('kbd')
@@ -279,10 +298,18 @@ function renderBindings() {
     if (optional.childElementCount > 1) section.append(optional)
     host.append(section)
   }
+  if (focusedRole && focusedId) {
+    const rows = [...host.querySelectorAll('.binding-row')]
+    const target = rows.find(row => row.dataset.role === focusedRole && row.dataset.id === focusedId)
+    target?.focus({ preventScroll: true })
+  }
 }
 function renderCastModes() {
   const host = $('castModeRows')
   if (!host || !cursor) return
+  const focusedIndex = host.contains(document.activeElement)
+    ? [...host.children].indexOf(document.activeElement)
+    : -1
   host.replaceChildren()
   for (const row of cursor.castModeRows()) {
     const button = document.createElement('button')
@@ -299,13 +326,24 @@ function renderCastModes() {
     }
     host.append(button)
   }
+  if (focusedIndex >= 0) host.children[focusedIndex]?.focus({ preventScroll: true })
 }
 app.onBindingsChanged = () => {
   hud?.refreshKeyLabels?.()
   coach?.update(true)
-  if ($('settings').open) renderCastModes()
-  if ($('keybindings').open) renderBindings()
+  if ($('settings').open) {
+    renderCastModes()
+    if (activeSettingsTab === 'keys') renderBindings()
+  }
 }
+const settingsTabs = {
+  mouse: { tab: 'settingsTabMouse', panel: 'settingsPanelMouse' },
+  general: { tab: 'settingsTabGeneral', panel: 'settingsPanelGeneral' },
+  hero: { tab: 'settingsTabHero', panel: 'settingsPanelHero' },
+  keys: { tab: 'settingsTabKeys', panel: 'settingsPanelKeys' },
+  profile: { tab: 'settingsTabProfile', panel: 'settingsPanelProfile' },
+}
+
 function refreshSettings() {
   if (!cursor) return
   $('settingsTitle').textContent = t('settings.title')
@@ -324,51 +362,301 @@ function refreshSettings() {
   $('ambienceVolume').value = String(audio.ambience)
   $('ambienceVolumeValue').textContent = t('settings.percent', { value: Math.round(audio.ambience * 100) })
 }
-function openMenu() {
-  if (!app.g && !lobby?.isOpen()) return
+function focusableElement(id) {
+  if (typeof id !== 'string' && !(id instanceof HTMLElement)) return null
+  const element = typeof id === 'string' ? $(id) : id
+  if (!(element instanceof HTMLElement)) return null
+  if (element.hidden || element.disabled || element.closest('[hidden]')) return null
+  if (!element.getClientRects?.().length) return null
+  return element
+}
+function firstFocusable(...ids) {
+  for (const id of ids) {
+    const element = focusableElement(id)
+    if (element) return element
+  }
+  return null
+}
+function focusSoon(element) {
+  if (!element || typeof element.focus !== 'function') return
+  try { element.focus({ preventScroll: true }) } catch { try { element.focus() } catch {} }
+}
+function releaseGameplayInput() {
   app.keys.clear()
+  app.arrows.clear()
+  app.pointer = null
   try {
     if (document.pointerLockElement) document.exitPointerLock()
   } catch {}
-  const overhead = app.g?.hero.type !== 'ranger'
-  $('openKeybindings').hidden = !overhead
-  $('openSettings').hidden = false
-  $('openProfile').hidden = false
-  if (!$('menu').open) $('menu').showModal()
 }
-function openProfile() {
-  app.keys.clear()
-  $('menu').close()
-  if (!app.g) return profile.open({ optional: true })
-  profile.open({
-    optional: true,
-    onDone: () => {
-      net.send('skin', null, { skin: profile.skin() })
-      toast(t('deploy.toast.skin', { name: t('profile.skin.' + profile.skin(), undefined, skinName(profile.skin())) }))
-    },
-  })
+
+function loadSettingsProfileForm() {
+  if (!profile) return
+  const nickname = $('settingsNickname')
+  if (nickname) nickname.value = profile.nickname()
+  const skin = $('settingsSkin')
+  if (skin) renderSkinOptions(skin, profile.skin())
 }
-function openKeybindings() {
-  if (app.g?.hero.type === 'ranger' || !cursor) return
-  app.keys.clear()
-  $('menu').close()
-  renderBindings()
-  const dialog = $('keybindings')
+function resetSettingsProfileForm() {
+  const nickname = $('settingsNickname')
+  const skin = $('settingsSkin')
+  if (!profile || !nickname || !skin) return
+  const active = document.activeElement
+  nickname.value = profile.nickname()
+  renderSkinOptions(skin, profile.skin())
+  if (active && ($('settingsPanelProfile')?.contains(active))) {
+    const next = focusableElement(nickname)
+    if (next) focusSoon(next)
+  }
+}
+function syncSettingsAvailability({ focusFallback = true } = {}) {
+  const ranger = app.g?.hero?.type === 'ranger'
+  const heroEligible = !!app.g && !!app.hero && !ranger
+  const keysEligible = !ranger && !!cursor
+  $('settingsTabHero').hidden = !heroEligible
+  $('settingsTabKeys').hidden = !keysEligible
+  $('pointerOverheadNote').hidden = !ranger
+  for (const [key, def] of Object.entries(settingsTabs)) {
+    if ($(def.tab).hidden) $(def.panel).hidden = true
+    if (key === 'hero' && !heroEligible) $(def.panel).hidden = true
+    if (key === 'keys' && !keysEligible) $(def.panel).hidden = true
+  }
+  const activeDef = settingsTabs[activeSettingsTab]
+  if (!activeDef || $(activeDef.tab).hidden) {
+    const settings = $('settings')
+    const focusWasInside = settings.open && settings.contains(document.activeElement)
+    if (activeSettingsTab === 'keys') cursor?.cancelBindingCapture?.()
+    selectSettingsTab('mouse', { focus: focusWasInside && focusFallback })
+    return true
+  }
+  return false
+}
+function refreshOpenSettingsForRole() {
+  if (!$('settings').open) return
+  cursor?.cancelBindingCapture?.()
+  syncSettingsAvailability()
+  refreshSettings()
+  if (activeSettingsTab === 'keys') renderBindings()
+  if (activeSettingsTab === 'hero') renderCastModes()
+}
+function selectSettingsTab(key, { focus = false } = {}) {
+  let target = key
+  if (!settingsTabs[target] || $(settingsTabs[target].tab).hidden) target = 'mouse'
+  const changed = activeSettingsTab !== target
+  if (changed && activeSettingsTab === 'profile') resetSettingsProfileForm()
+  if (changed && activeSettingsTab === 'keys') cursor?.cancelBindingCapture?.()
+  activeSettingsTab = target
+  for (const [name, def] of Object.entries(settingsTabs)) {
+    const selected = name === target
+    const tab = $(def.tab)
+    const panel = $(def.panel)
+    tab.setAttribute('aria-selected', String(selected))
+    tab.tabIndex = selected ? 0 : -1
+    panel.hidden = !selected || tab.hidden
+  }
+  if (changed && target === 'keys') renderBindings()
+  if (changed && target === 'hero') renderCastModes()
+  if (changed && target === 'profile') loadSettingsProfileForm()
+  refreshSettings()
+  const body = $('settingsBody')
+  if (changed && body) body.scrollTop = 0
+  if (focus) focusSoon($(settingsTabs[target].tab))
+}
+
+function showMenuDialog(focusId = 'openStoryHelp') {
+  hud?.refreshMenu?.()
+  const menu = $('menu')
+  if (!menu.open) menu.showModal()
+  focusSoon(firstFocusable(focusId, 'menuClose'))
+}
+function openStoryHelp(focusId = null) {
+  if (!app.g && !menuReturnLobby) return
+  releaseGameplayInput()
+  resetRestartConfirm({ focus: false })
+  if ($('menu').open) $('menu').close()
+  const dialog = $('storyHelp')
   if (!dialog.open) dialog.showModal()
+  focusSoon(firstFocusable(focusId, 'openBook', 'howTo', 'replayIntro', 'replayEnding', 'storyHelpBack'))
+}
+function backToMenu(focusId = 'openStoryHelp') {
+  if ($('storyHelp').open) $('storyHelp').close()
+  if ($('settings').open) {
+    cursor?.cancelBindingCapture?.()
+    $('settings').close()
+  }
+  if (!app.g && !menuReturnLobby) return
+  showMenuDialog(focusId)
+}
+function closeMenuStack({ focusReturn = true, reopenDefeat = true } = {}) {
+  cursor?.cancelBindingCapture?.()
+  resetRestartConfirm({ focus: false })
+  destinationOrigin = null
+  for (const id of ['storyHelp', 'settings', 'menu']) {
+    const dialog = $(id)
+    if (dialog.open) dialog.close()
+  }
+  const returnLobby = menuReturnLobby
+  const launchFocus = menuLaunchFocus
+  menuReturnLobby = false
+  menuReturnDefeat = false
+  document.body.classList.remove('menu-from-lobby')
+  menuLaunchFocus = null
+  if (returnLobby && !app.g) {
+    if (reopenDefeat) lobby?.open()
+    if (focusReturn) focusSoon(focusableElement('lobbyMenu'))
+    return
+  }
+  if (reopenDefeat && app.g) defeat?.update()
+  const modalOpen = !!document.querySelector('dialog[open]')
+  if (focusReturn && !modalOpen) {
+    const target = focusableElement(launchFocus) ?? focusableElement('menuButton')
+    if (target) focusSoon(target)
+    else if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur()
+  }
+}
+function openMenu() {
+  const fromLobby = !app.g && !!lobby?.isOpen()
+  if (!app.g && !fromLobby) return
+  releaseGameplayInput()
+  if ($('menu').open) {
+    focusSoon(firstFocusable('openStoryHelp', 'menuClose'))
+    return
+  }
+  const fromDefeat = !!app.g && $('defeat').open
+  menuLaunchFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+    ? document.activeElement : (fromLobby ? $('lobbyMenu') : $('menuButton'))
+  menuReturnDefeat = fromDefeat
+  menuReturnLobby = fromLobby
+  document.body.classList.toggle('menu-from-lobby', fromLobby)
+  if (fromDefeat) $('defeat').close()
+  if (fromLobby) lobby?.close()
+  for (const id of ['storyHelp', 'settings']) {
+    const dialog = $(id)
+    if (dialog.open) dialog.close()
+  }
+  destinationOrigin = null
+  resetRestartConfirm({ focus: false })
+  showMenuDialog('openStoryHelp')
 }
 function openSettings() {
   if (!cursor) return
-  app.keys.clear()
-  $('menu').close()
-  const ranger = app.g?.hero.type === 'ranger'
-  $('pointerSettings').hidden = ranger
-  $('castSettings').hidden = ranger
-  $('gameplaySettings').hidden = !app.hero || ranger
-  refreshSettings()
+  releaseGameplayInput()
+  if ($('menu').open) $('menu').close()
+  if ($('storyHelp').open) $('storyHelp').close()
+  destinationOrigin = null
+  resetRestartConfirm({ focus: false })
+  syncSettingsAvailability({ focusFallback: false })
+  selectSettingsTab('mouse')
   renderCastModes()
+  const skin = $('settingsSkin')
+  if (skin) renderSkinOptions(skin, profile.skin())
   const dialog = $('settings')
   if (!dialog.open) dialog.showModal()
+  focusSoon($('settingsTabMouse'))
 }
+function handleDestinationClosed() {
+  const origin = destinationOrigin
+  destinationOrigin = null
+  if (!origin) return
+  if (origin.view === 'storyHelp') {
+    if (app.g?.phase === 'lost') {
+      defeat?.update()
+      return
+    }
+    if (!app.g && !menuReturnLobby) return
+    if (document.querySelector('dialog[open]')) return
+    openStoryHelp(origin.focus)
+    return
+  }
+  if (!app.g) return
+  if (app.g.phase === 'lost') {
+    defeat?.update()
+    return
+  }
+  const target = origin.focus ? focusableElement(origin.focus) : null
+  if (target) focusSoon(target)
+  else if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur()
+}
+function openHowTo(origin = { view: 'play' }) {
+  releaseGameplayInput()
+  if ($('storyHelp').open) $('storyHelp').close()
+  if ($('menu').open) $('menu').close()
+  destinationOrigin = origin
+  const dialog = $('howToPlay')
+  if (!dialog.open) dialog.showModal()
+  focusSoon(dialog.querySelector('form button'))
+}
+function openStoryFromChooser({ ending = false, focusId }) {
+  releaseGameplayInput()
+  if ($('storyHelp').open) $('storyHelp').close()
+  if ($('menu').open) $('menu').close()
+  destinationOrigin = null
+  app.keys.clear()
+  intro.open({
+    ending,
+    onClose: () => {
+      if (app.g?.phase === 'lost') {
+        defeat?.update()
+        return
+      }
+      if (!app.g && !menuReturnLobby) return
+      if (document.querySelector('dialog[open]')) return
+      openStoryHelp(focusId)
+    },
+  })
+}
+
+function restartRunIdentity(g) {
+  if (!g) return ''
+  return [
+    g.run?.id ?? '', g.seed ?? '', g.mode ?? '', g.area ?? '', g.world ?? '',
+    g.frontier ?? '', g.depth ?? '', g.branch ?? '', g.outing ?? '',
+    g.phase ?? '', g.wave ?? '', g.discovered ?? '', g.cleared ? 1 : 0,
+  ].join('|')
+}
+function restartPayload(g) {
+  return {
+    mode: g.mode,
+    ...(g.mode === 'endless' || isGreatwood(g) || isThreeWatches(g)
+      ? { world: isThreeWatches(g) ? 'three-watches' : isGreatwood(g) ? 'greatwood' : g.world ?? g.area } : {}),
+  }
+}
+function resetRestartConfirm({ focus = true } = {}) {
+  restartPending = null
+  const confirm = $('restartConfirm')
+  const restart = $('restart')
+  if (confirm) confirm.hidden = true
+  if (restart) restart.hidden = false
+  if (focus && $('menu').open) focusSoon(restart)
+}
+function showRestartConfirm() {
+  if (!app.g || !app.online || ended() || restartPending) return
+  restartPending = { key: restartRunIdentity(app.g) }
+  $('restart').hidden = true
+  $('restartConfirm').hidden = false
+  focusSoon($('restartCancel'))
+}
+function cancelRestartIfChanged(snapshot) {
+  if (!restartPending) return
+  if (!snapshot || snapshot.phase === 'lost' ||
+      restartRunIdentity(snapshot) !== restartPending.key) {
+    resetRestartConfirm()
+  }
+}
+function confirmRestart() {
+  if (!app.g || !app.online || !restartPending || ended() ||
+      restartRunIdentity(app.g) !== restartPending.key) {
+    resetRestartConfirm()
+    return
+  }
+  const payload = restartPayload(app.g)
+  restartPending = null
+  $('restartConfirm').hidden = true
+  $('restart').hidden = false
+  closeMenuStack()
+  net.send('mode', null, payload)
+}
+
 function bindSettingSlider(id, outputId, apply, label) {
   const input = $(id), output = $(outputId)
   const sync = () => {
@@ -380,14 +668,94 @@ function bindSettingSlider(id, outputId, apply, label) {
 }
 $('menuButton').onclick = openMenu
 $('lobbyMenu').onclick = openMenu
-$('openKeybindings').onclick = openKeybindings
+$('menuClose').onclick = () => closeMenuStack()
+$('openStoryHelp').onclick = () => openStoryHelp()
 $('openSettings').onclick = openSettings
-$('openProfile').onclick = openProfile
-$('keybindings').addEventListener('close', () => cursor?.cancelBindingCapture?.())
+$('storyHelpBack').onclick = () => backToMenu('openStoryHelp')
+$('storyHelpClose').onclick = () => closeMenuStack()
+$('settingsBack').onclick = () => backToMenu('openSettings')
+$('settingsClose').onclick = () => closeMenuStack()
+$('menu').addEventListener('cancel', event => {
+  event.preventDefault()
+  if (restartPending) {
+    resetRestartConfirm()
+    return
+  }
+  closeMenuStack()
+})
+$('storyHelp').addEventListener('cancel', event => {
+  event.preventDefault()
+  backToMenu('openStoryHelp')
+})
+$('settings').addEventListener('cancel', event => {
+  event.preventDefault()
+  backToMenu('openSettings')
+})
 $('settings').addEventListener('close', () => {
+  cursor?.cancelBindingCapture?.()
+  resetSettingsProfileForm()
   const active = document.activeElement
   if (active instanceof HTMLElement && $('settings').contains(active)) active.blur()
 })
+for (const [key, def] of Object.entries(settingsTabs)) {
+  const tab = $(def.tab)
+  tab.addEventListener('click', () => {
+    if (!tab.hidden) selectSettingsTab(key)
+  })
+}
+$('settingsTabs').addEventListener('keydown', event => {
+  const tab = event.target instanceof Element ? event.target.closest('[role="tab"]') : null
+  if (!tab) return
+  const visible = Object.entries(settingsTabs)
+    .filter(([, def]) => !$(def.tab).hidden)
+    .map(([key]) => key)
+  const index = visible.indexOf(tab.dataset.settingsTab)
+  if (index < 0) return
+  let next = null
+  if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (index + 1) % visible.length
+  else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (index - 1 + visible.length) % visible.length
+  else if (event.key === 'Home') next = 0
+  else if (event.key === 'End') next = visible.length - 1
+  else return
+  event.preventDefault()
+  event.stopPropagation()
+  selectSettingsTab(visible[next], { focus: true })
+})
+$('howTo').onclick = () => openHowTo({ view: 'storyHelp', focus: 'howTo' })
+$('help').onclick = () => openHowTo({ view: 'play', focus: 'help' })
+help.addEventListener('close', () => handleDestinationClosed())
+$('replayIntro').onclick = () => openStoryFromChooser({ focusId: 'replayIntro' })
+$('replayEnding').onclick = () => openStoryFromChooser({ ending: true, focusId: 'replayEnding' })
+$('replayGuide').onclick = () => {
+  if (!app.g) return
+  closeMenuStack()
+  coach?.replay()
+  toast(t('deploy.toast.guidedReset'))
+}
+$('journalButton').onclick = () => {
+  if ($('journalButton').hidden || $('openBook').hidden) return
+  $('openBook').click()
+}
+$('settingsProfileForm').addEventListener('submit', event => {
+  event.preventDefault()
+  if (!profile) return
+  const saved = profile.save({
+    nickname: $('settingsNickname').value,
+    skin: $('settingsSkin').value,
+  })
+  if (!saved) {
+    $('settingsNickname').focus()
+    return
+  }
+  $('settingsNickname').value = saved.nickname
+  renderSkinOptions($('settingsSkin'), saved.skin)
+  net.send('skin', null, { skin: profile.skin() })
+  toast(t('deploy.toast.skin', { name: t('profile.skin.' + profile.skin(), undefined, skinName(profile.skin())) }))
+})
+$('settingsProfileCancel').onclick = () => {
+  resetSettingsProfileForm()
+  focusSoon($('settingsNickname'))
+}
 bindSettingSlider('cursorSensitivity', 'cursorSensitivityValue',
   value => cursor?.setSensitivity(value),
   () => cursor?.sensitivityLabel() ?? '')
@@ -404,9 +772,10 @@ $('soundMuted').onchange = (event) => {
   soundEffects.setMuted(event.target.checked)
 }
 $('releaseKeyButton').onclick = () => {
-  $('settings').close()
-  $('menu').close()
-  cursor?.bindNextReleaseKey()
+  if (!cursor) return
+  cursor.cancelBindingCapture?.()
+  closeMenuStack()
+  cursor.bindNextReleaseKey()
 }
 $('cursorPriority').onclick = () => {
   cursor?.cycleAttackMovePriority()
@@ -417,48 +786,28 @@ $('resetBindings').onclick = () => {
   renderBindings()
 }
 $('restart').onclick = () => {
-  if (!app.g) return
-  $('menu').close()
-  if (ended()) net.send('reset')
-  else net.send('mode', null, {
-    mode: app.g.mode,
-    ...(app.g.mode === 'endless' || isGreatwood(app.g) || isThreeWatches(app.g)
-      ? { world: isThreeWatches(app.g) ? 'three-watches' : isGreatwood(app.g) ? 'greatwood' : app.g.world ?? app.g.area } : {}),
-  })
+  if (!app.g || !app.online) return
+  if (ended()) {
+    closeMenuStack()
+    net.send('reset')
+    return
+  }
+  showRestartConfirm()
 }
+$('restartCancel').onclick = () => resetRestartConfirm()
+$('restartConfirmButton').onclick = confirmRestart
 $('newRun').onclick = () => {
-  $('menu').close()
+  closeMenuStack({ focusReturn: false, reopenDefeat: false })
   openRuns()
 }
-$('howTo').onclick = () => {
-  $('menu').close()
-  app.keys.clear()
-  help.showModal()
-}
-$('replayIntro').onclick = () => {
-  $('menu').close()
-  app.keys.clear()
-  intro.open()
-}
-$('replayEnding').onclick = () => {
-  $('menu').close()
-  app.keys.clear()
-  intro.open({ ending: true })
-}
-$('replayGuide').onclick = () => {
-  $('menu').close()
-  coach?.replay()
-  toast(t('deploy.toast.guidedReset'))
-}
-$('menu').addEventListener('close', () => {})
 $('runs').onclick = openRuns
 $('pauseGame').onclick = () => {
   if (!app.g || !app.online || ended()) return
   net.send('pause', null, { paused: !app.g.paused })
-  if ($('menu').open) $('menu').close()
 }
 $('returnPatrol').onclick = () => {
-  $('menu').close()
+  if (!app.g || !app.online) return
+  closeMenuStack()
   net.send('returnCamp')
 }
 $('startWave').onclick = () => {
@@ -657,9 +1006,8 @@ function render(now) {
 }
 function updateMapHover() {
   const g = app.g, pointer = app.pointer
-  if (!g || !pointer || (cursor && !cursor.overWorld()) || g.hero.type === 'ranger' || help.open || $('deploy').open || $('journal').open ||
-      $('menu').open || $('keybindings').open || $('settings').open || $('lobby').open || $('profile').open || $('defeat').open || $('storyIntro').open ||
-      view.overviewMix() < 1) {
+  if (!g || !pointer || (cursor && !cursor.overWorld()) || g.hero.type === 'ranger' ||
+      document.querySelector('dialog[open]') || view.overviewMix() < 1) {
     mapHover.hidden = true
     return
   }
@@ -706,10 +1054,12 @@ function handleSession() {
 }
 function handleSnapshot(snapshot) {
   if (snapshot.run?.active === false) {
+    cancelRestartIfChanged(snapshot)
     if (lobby?.isOpen()) lobby.close()
     room.update(snapshot)
     return
   }
+  cancelRestartIfChanged(snapshot)
   room?.close()
   if (lobby?.isOpen()) lobby.close()
   if (pendingCatalog) {
@@ -767,6 +1117,8 @@ function handleSnapshot(snapshot) {
         app.selection = noneSelection()
         app.enemyId = null
       }
+      if ($('settings').open && (!previous || previous.hero.type !== snapshot.hero.type ||
+          previous.hero.player !== mine?.player)) refreshOpenSettingsForRole()
       hud.update()
       if (journey && !snapshot.gates) playJourneyIntro(snapshot.mode)
       return
@@ -866,6 +1218,7 @@ function handleSnapshot(snapshot) {
     }
   }
   app.g = snapshot
+  if ($('settings').open && (roleChanged || !previous)) refreshOpenSettingsForRole()
   notices.update()
   if (centerOnJoin) {
     if (app.g.hero.active) recenter()
@@ -878,9 +1231,9 @@ function handleSnapshot(snapshot) {
     view.zoom(Math.min(view.z, view.w < 600 ? 1.4 : 1.7))
   }
   hud.update()
-  defeat?.update()
   overview?.update()
   journal.update(previous)
+  defeat?.update()
   if (journey && snapshot.gates) {
     if (previous?.seed === snapshot.seed && !previous.gates) intro.open({ ending: true })
   } else if (journey) playJourneyIntro(snapshot.mode)
@@ -889,6 +1242,7 @@ function handleSnapshot(snapshot) {
 function handleError() {
   app.online = false
   app.keys.clear()
+  resetRestartConfirm({ focus: false })
   cursor?.clearTransient('disconnect')
   room?.offline()
   if (!app.g) return
@@ -911,6 +1265,7 @@ function togglePing() {
   hud.update()
 }
 const profile = createProfile()
+renderSkinOptions($('settingsSkin'), profile.skin())
 createChat(app, profile)
 const net = createNet(app, {
   onWarning: (msg) => toast(translateServerMessage(msg)),
@@ -952,7 +1307,19 @@ room = createRoom(app, {
     if (snapshot?.gates || !playJourneyIntro(snapshot?.mode, go)) go()
   },
 })
-const journal = createJournal(app, view, net.send, toast)
+const journal = createJournal(app, view, net.send, toast, {
+  onOpen: (source) => {
+    const fromStoryHelp = source !== 'auto' && $('storyHelp').open
+    const launchFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+      ? document.activeElement : null
+    destinationOrigin = fromStoryHelp
+      ? { view: 'storyHelp', focus: 'openBook' }
+      : { view: 'play', focus: launchFocus }
+    if (fromStoryHelp) $('storyHelp').close()
+    releaseGameplayInput()
+  },
+  onClose: () => handleDestinationClosed(),
+})
 coach = createCoach(app, { toast })
 const camp = createCamp(app, net.send, { toast })
 const { draft, drafting, openDraft } = createDraft(app, {
@@ -990,8 +1357,17 @@ lobby = createLobby({
 renderLanguageButtons($('settingsLanguage'))
 function refreshLanguageUi() {
   refreshSettings()
-  if ($('keybindings').open && cursor) renderBindings()
-  if ($('settings').open && cursor) renderCastModes()
+  if ($('settings').open) {
+    syncSettingsAvailability()
+    if (activeSettingsTab === 'keys') renderBindings()
+    if (activeSettingsTab === 'hero') renderCastModes()
+  }
+  const skin = $('settingsSkin')
+  if (skin) {
+    const hadFocus = document.activeElement === skin
+    renderSkinOptions(skin, skin.value || profile.skin())
+    if (hadFocus) focusSoon(skin)
+  }
   lobby?.refreshLanguage?.()
   room?.refreshLanguage?.()
   profile.refreshLanguage?.()
