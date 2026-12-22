@@ -106,6 +106,14 @@ A deer path beyond the camp leads to a wide stretch of forest watched from three
 
 Past the courtyard's deer path, three worn iron rings stand in one open clearing at the meeting of three overgrown roads. Moss covers the triangle between them, and two staggered stands of trees keep any one post from watching all three. The party can walk the trails to scout the side glades, but the Wardens' old watch rings need living Riflemen to hold them teal and only red standard bearers turn them. Once two rings are held together the western roads open, the columns muster, and the fight moves out to the long bends and an enemy Nexus waiting behind three old foundations.
 
+## After the Greatwood · The Three Watches
+
+Once the Greatwood is secured, a fresh trail is marked beyond Camp. The [journal](../config/journal.json) adds one branch entry for the outing. The party finds three sets of tool marks on the same watch platform and learns to divide the six glades between three trades.
+
+### Day 39 · The Three Watches
+
+The new trail climbs to the same broad forest floor the party held the day before. Three sets of tool marks overlap on one split oak rail: a hook for pulling roots, a fine notch for feathers and a deep crescent where a heavy bell hung. The people who watched this wood before them made it a place for three hands, not one. The party returns to Camp after the watch, leaving the Greatwood's own patrol and checkpoint untouched.
+
 ## Questions still open
 
 After the return to Timberwatch, the party still has to learn the following.
@@ -125,3 +133,4 @@ Write in the expedition leader’s first person. Let the reader notice a physica
 Give a new feature a reason to exist here. What problem does the party face? What can they find, copy or learn from someone on the road? Put the practical instruction in the journal hint so the entry can stay in the leader’s voice.
 
 When a chapter answers an open question, record when the party learns the answer and update the question list. Keep proposed locations, buildings and twists in design notes until they become part of the story.
+- What were the three sets of tool marks on the old watch platform used for, and did the last Wardens leave them for one keeper or three?

@@ -13,7 +13,7 @@ import {
   isGreatwood, GREATWOOD_ENTRIES, GREATWOOD_MIDPOINT,
   GREATWOOD_SUPPLIES, GREATWOOD_SIEGE,
 } from './greatwood-map.js'
-import { boardHeight, mapAt } from './world.js'
+import { boardHeight, mapAt, isThreeWatches, isForestBoard } from './world.js'
 import { ink, gold, cream, mint, diamond, pingFlag } from './map-markers.js'
 
 const wooded = '#31533c',
@@ -51,7 +51,7 @@ function markerDiamond(c, a, b, color, r) {
 function inRegion(region, u, v, g = null) {
   if (!region) return true
   const rows = g ? boardHeight(g) : H
-  const extra = g && isGreatwood(g) ? 0 : WOODS
+  const extra = g && isForestBoard(g) ? 0 : WOODS
   return u >= region.x - 0.5 && u <= region.x + region.width - 0.5 && v >= -0.5 - extra && v <= rows - 0.5 + extra
 }
 
@@ -83,7 +83,7 @@ function drawMinimapMarkers(c, g, t) {
   const ringStart = g.mode === 'journey' ? sectorStart(g, ringDepth) : sectorStart(g)
   const ringEnd = g.mode === 'journey' ? sectorEnd(g, ringDepth) : sectorEnd(g)
   const ringRadius = Math.max(3.5, unit * 0.8)
-  const endpoints = isGreatwood(g)
+  const endpoints = isGreatwood(g) || isThreeWatches(g)
     ? [...GREATWOOD_ENTRIES.map(e => e.b * g.width + e.a), ringEnd]
     : [ringStart, ringEnd]
   for (const i of endpoints) {
@@ -324,7 +324,7 @@ export function minimap(canvas, g, focus = null, view = null) {
     huy = (uyPoint - ay) * 0.5 * expand
   const hvx = (vxPoint - ax) * 0.5 * expand,
     hvy = (vyPoint - ay) * 0.5 * expand
-  const extra = isGreatwood(g) ? 0 : forestMargin(g, region.depth)
+  const extra = isForestBoard(g) ? 0 : forestMargin(g, region.depth)
   const rows = boardHeight(g)
   for (let v = -extra; v < rows + extra; v++) for (let u = region.x; u < region.x + region.width; u++) {
     const i = fieldCell(u, v, g.width, rows)
@@ -336,7 +336,7 @@ export function minimap(canvas, g, focus = null, view = null) {
     c.lineTo(a + hux + hvx, b + huy + hvy)
     c.lineTo(a - hux + hvx, b - huy + hvy)
     c.closePath()
-    const dim = isGreatwood(g) && !isVisible(g, i)
+    const dim = (isGreatwood(g) || isThreeWatches(g)) && !isVisible(g, i)
     c.fillStyle = dim ? (treeAt(g, i) ? '#223328' : '#4b5938') : terrainColor(g, i)
     c.fill()
   }

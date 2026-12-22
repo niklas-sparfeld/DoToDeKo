@@ -6,6 +6,8 @@ import {
 import { rules, enemy, skill, range, itemTint, heroStats } from './config.js'
 import { isHidden, isVisible } from './explore.js'
 import { isGreatwood } from './greatwood-map.js'
+import { isThreeWatches } from './three-watches-map.js'
+import { towerAura, watchAuraCoverage } from './watch-trades.js'
 import { playerRoute } from './pathing.js'
 import { pointOpen } from './navigation.js'
 import { aimPoint, blastOrigin, circleRay, lineRay } from './attack-ray.js'
@@ -42,7 +44,7 @@ function clear(canvas) {
   c.clearRect(0, 0, canvas.width, canvas.height)
 }
 export function draw(canvas, g, hover, tool, next, view, showGrid, type, selected, inspectedId, cursor, selection = null, marquee = null, localOrder = null, blueprint = null) {
-  const mix = isGreatwood(g) ? 0 : view.overviewMix()
+  const mix = isGreatwood(g) || isThreeWatches(g) ? 0 : view.overviewMix()
   const worldOpacity = 1 - mix
   if (worldOpacity > 0) {
     render(
@@ -490,6 +492,19 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
       c.strokeStyle = cream
       c.lineWidth = 1
       c.stroke()
+    }
+    if (isThreeWatches(g) && tile != null) {
+      const shownType = towerHere ? towerHere.type : type
+      const aura = towerAura(shownType)
+      if (aura) {
+        ring([tx(tile), ty(tile)], aura.radius ?? 3, '#8fe6ff22', elev(tile))
+        c.strokeStyle = '#9fe8ffaa'
+        c.lineWidth = 1
+        c.stroke()
+        const covered = watchAuraCoverage(g, tile, shownType)
+        for (const affected of covered?.affected ?? [])
+          if (affected.tower?.i != null) highlight(affected.tower.i, affected.active ? '#69ffe044' : '#ffda8344')
+      }
     }
     highlight(tile, valid ? '#ffffcc66' : '#e4424255')
     c.strokeStyle = valid ? cream : '#ff6644'

@@ -17,12 +17,23 @@ export function towerStatChips(level, rangeValue = level.range) {
   const add = (icon, label, value, unit = '', note = '') => {
     if (value || note) stats.push({ key: label, icon, label, value, unit, note })
   }
+  if (level.aura) {
+    const aura = level.aura
+    if (aura.kind === 'range') add('range', tr('stats.auraRange'), '+' + aura.value)
+    else if (aura.kind === 'delay') add('delay', tr('stats.auraDelay'), Math.round(aura.value * 100), '%')
+    else if (aura.kind === 'damage') add('attack', tr('stats.auraDamage'), Math.round(aura.value * 100), '%')
+    if (aura.radius) add('radius', tr('stats.auraRadius'), aura.radius)
+    return stats
+  }
   add('attack', tr('stats.attack'), level.attack)
   add('magic', tr('stats.magic'), level.magic)
   add('range', tr('stats.range'), rangeValue)
   if (level.radius) add('radius', tr('stats.splashRadius'), level.radius)
   add('delay', tr('stats.attackInterval'), seconds(level.delay), 's')
   if (level.slow) add('slow', tr('stats.slow'), level.slow, '%', level.slowTicks ? seconds(level.slowTicks) + 's' : '')
+  if (level.rootTicks) add('slow', tr('stats.root'), seconds(level.rootTicks), 's')
+  if (level.bounces) add('attack', tr('stats.bounces'), level.bounces + 1)
+  if (level.heaviest) add('stats', tr('stats.heaviest'), tr('stats.toughest'))
   return stats
 }
 export function towerInfo(g, selected) {

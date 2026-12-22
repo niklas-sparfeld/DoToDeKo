@@ -3,7 +3,7 @@ import { t } from './i18n.js'
 import {
   H, W, x, y, cell, fieldCell, fieldMargin, forestMargin, fieldTile, position, hashSeed,
   treeAt, laneAt, specialAt, pads, elevationAt, areaOf, areaAt, regionX, sectorWidth, sectorMap, sectorEnd, START,
-  boardHeight, mapAt,
+  boardHeight, mapAt, isThreeWatches, isForestBoard,
 } from './world.js'
 import { rules, enemy, itemTint } from './config.js'
 import { plannedBuilds, ghostBlocked } from './actions.js'
@@ -16,6 +16,7 @@ import { isHidden, isVisible } from './explore.js'
 import {
   isGreatwood, GREATWOOD_KEEP, GREATWOOD_ENTRIES, GREATWOOD_RINGS,
 } from './greatwood-map.js'
+import { THREE_WATCHES_ROADS, THREE_WATCHES_KEEP } from './three-watches-map.js'
 import { SANS, fade, outlineText, SELF_GREEN } from './labels.js'
 import { controllerName } from './roster.js'
 import { ink, gold, cream, mint, diamond, pingFlag } from './map-markers.js'
@@ -370,7 +371,7 @@ function drawHero(cx, cy, z, self, { color: tint = null, ranger = false, scale =
 }
 
 function mapRegions(g) {
-  if (isGreatwood(g)) {
+  if (isForestBoard(g)) {
     return [{ depth: 1, x: 0, width: g.width, area: 'forest', current: true }]
   }
   if (g.mode === 'journey') {
@@ -402,7 +403,7 @@ function orderedTiles(g, t) {
   if (tileOrderKey === key && tileOrderValue?.length === count) return tileOrderValue
   const order = Array.from({ length: count }, (_, i) => i)
   const depths = new Float64Array(count)
-  const rowOf = i => isGreatwood(g) ? Math.floor(i / cols) : y(i, cols)
+  const rowOf = i => isForestBoard(g) ? Math.floor(i / cols) : y(i, cols)
   for (const i of order) depths[i] = t.depth(i % cols, rowOf(i))
   order.sort((a, b) => depths[a] - depths[b] || a - b)
   tileOrderKey = key
@@ -414,7 +415,7 @@ let woodsKey = '', woodsCells = null
 // Organic outer forest matching the 3D woodland: seeded clearings, gate roads,
 // pines around the Sunken Road and camp, and a wavy treeline fading into fog.
 export function surroundingWoods(g) {
-  if (isGreatwood(g)) return []
+  if (isForestBoard(g)) return []
   const key = [
     g.width, g.mode, g.area, g.frontier, g.seed, g.depth ?? 1,
     g.discovered ?? '', g.firstCamp ?? '', JSON.stringify(g.blocks ?? null),
@@ -637,7 +638,7 @@ function orthoTransform(layout) {
 
 function mapWorldKey(g) {
   return [
-    g.width, g.mode, g.area, g.frontier, g.seed, g.depth ?? 1,
+    g.width, g.mode, g.area, g.frontier, g.seed, g.depth ?? 1, g.branch ?? '', g.branchVersion ?? '',
     g.discovered ?? '', g.firstCamp ?? '', g.routeVersion ?? '',
     JSON.stringify(g.blocks ?? null), JSON.stringify(g.savedLanes ?? null),
   ].join('|')
@@ -654,7 +655,7 @@ function buildMapScene(g, t) {
       padTiles.push(i)
     }
   }
-  if (!isGreatwood(g)) {
+  if (!isForestBoard(g)) {
     for (const region of regions) {
       const tiles = ruinFootprint(g, region.depth)
       if (!tiles.length) continue
@@ -667,7 +668,10 @@ function buildMapScene(g, t) {
   }
   const objects = [], lanterns = []
   const add = (u, v, e, kind, data) => objects.push({ u, v, e, kind, ...data })
-  if (isGreatwood(g)) {
+  if (isThreeWatches(g)) {
+    add(THREE_WATCHES_KEEP.col, THREE_WATCHES_KEEP.row, 0, 'keep', {})
+    for (const road of THREE_WATCHES_ROADS) add(road.entry.a, road.entry.b, 0, 'portal', {})
+  } else if (isGreatwood(g)) {
     add(GREATWOOD_KEEP.col, GREATWOOD_KEEP.row, 0, 'keep', {})
     for (const entry of GREATWOOD_ENTRIES) add(entry.a, entry.b, 0, 'portal', {})
     for (const ring of g.greatwood?.rings ?? GREATWOOD_RINGS) add(ring.a, ring.b, 0, 'flag', {})
@@ -790,7 +794,7 @@ function createMapPainter(g, t, ctx, width, height, scene) {
       } else {
         color = shade('#7aa148', tone)
       }
-    } else if (isGreatwood(g)) {
+    } else if (isForestBoard(g)) {
       const map = mapAt(g, i)
       if (map.pathMask?.[i]) {
         color = shade('#b08a5a', tone)
@@ -798,6 +802,10 @@ function createMapPainter(g, t, ctx, width, height, scene) {
       } else if (map.trail?.[i]) {
         color = shade('#899b5b', tone)
         style = 'road'
+      } else if (isThreeWatches(g) && map.gladeMask?.[i]) {
+        color = shade('#9ab85a', tone)
+      } else if (isThreeWatches(g) && map.unbuildable?.[i]) {
+        color = shade('#5e7c40', tone)
       } else {
         color = shade('#779e46', tone)
       }
@@ -1135,7 +1143,7 @@ export function renderWorldPreview(canvas, g, options = {}) {
   const tilt = options.tilt ?? 50 * Math.PI / 180
   const flat = flatBasis(angle, tilt)
   const rows = boardHeight(g)
-  const pad = isGreatwood(g) ? 2 : Math.max(fieldMargin(g), 8) + 2
+  const pad = isForestBoard(g) ? 2 : Math.max(fieldMargin(g), 8) + 2
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
   for (const u of [-pad, g.width + pad]) for (const v of [-pad, rows + pad]) {
     const x = flat.fx0 + flat.fxU * u + flat.fxV * v
@@ -1324,7 +1332,7 @@ function drawDynamic(g, t) {
     else pushPosition(u, 'unit', { color: '#57ffdf', size: 0.18, height: 0.28 })
   }
   for (const u of g.units ?? []) {
-    if (isGreatwood(g)) {
+    if (isForestBoard(g)) {
       const [ua, ub] = position(u, cols)
       const tile = cell(ua, ub, cols)
       if (tile == null || !isVisible(g, tile)) continue

@@ -12,6 +12,7 @@ export { route, playerRoute } from './pathing.js'
 export {
   snapshotState, restoreState, fresh, location, depart, allowance, buildingCap, buildTime,
   builtBuilds, usedBuilds, modes, endlessAreas, endlessWorlds, endlessWorldName, resolveMode, worldDefFor,
+  freshThreeWatches, enterThreeWatches, leaveThreeWatches,
 } from './state.js'
 export { preview, evaluateBlueprint, towerTotals, act, aim, relocatePreview, engineerRobotUsage } from './actions.js'
 export { step } from './sim.js'

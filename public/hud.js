@@ -5,7 +5,7 @@ import {
   itemKind, itemTint, INVENTORY_SIZE,
 } from './config.js'
 import { lightHud } from './light-ui.js'
-import { areaName, pending, towerLimit } from './expedition.js'
+import { areaName, pending, towerLimit, towerAllowed, availableTowerIndices } from './expedition.js'
 import { towerDescription, skillLabel, skillInfo, towerCard, itemStats, itemCard } from './choices.js'
 import { towerInfo, renderTowerInfo } from './towerInfo.js'
 import { enemyInfo, renderEnemyInfo } from './enemyInfo.js'
@@ -24,6 +24,8 @@ import { pingColor } from './ping.js'
 import { respawnTicks, ticketStart } from './camp-map.js'
 import { isGreatwood } from './greatwood-map.js'
 import { deathProgressTotal } from './greatwood.js'
+import { isThreeWatches } from './three-watches-map.js'
+import { threeWatchesNextGrant } from './three-watches.js'
 import { createObjectiveHud } from './objective-hud.js'
 import { rookHudState } from './rook-ui.js'
 import { RIFLE_SKILLS, teamPurse } from './rifle-skills.js'
@@ -277,12 +279,23 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     }
   }
 
-  function towerButtons() {
+  let towerBarKey = ''
+  function towerButtons(indices = null) {
+    const g = app.g
+    const list = indices ?? (g && isThreeWatches(g)
+      ? availableTowerIndices(g, app.seat)
+      : Array.from({ length: 4 }, (_, index) => index).slice(0, g ? towerLimit(g) : 4))
+    // Keep the four original QWER slots for every ordinary world.
+    const slots = g && isThreeWatches(g) ? list : Array.from(actionKeys).map((_, index) => index)
     $('towers').replaceChildren()
-    Array.from(actionKeys).forEach((letter, index) => {
+    slots.forEach((index, slot) => {
       const tower = rules.towers[index]
+      const letter = actionKeys[slot]
+      const key = !isThreeWatches(g) && letter
+        ? (app.bindingLabel?.('builder', 'tower' + slot) ?? letter.toUpperCase())
+        : (slot < 4 ? (app.bindingLabel?.('builder', 'tower' + slot) ?? actionKeys[slot]?.toUpperCase() ?? '') : '•')
       const button = document.createElement('button')
-      const key = app.bindingLabel?.('builder', 'tower' + index) ?? letter.toUpperCase()
+      button.dataset.index = String(index)
       if (!tower) {
         button.disabled = true
         button.className = 'empty'
@@ -290,8 +303,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         $('towers').append(button)
         return
       }
-      button.dataset.description = towerDescription(index) + ' (' + key + ')'
+      button.dataset.description = towerDescription(index) + (key && key !== '•' ? ' (' + key + ')' : '')
       button.setAttribute('aria-label', button.dataset.description)
+      button.setAttribute('data-tower-index', String(index))
       button.innerHTML =
         '<svg viewBox="0 0 24 24">' +
         (towerIcons[tower.levels[0].slow ? 'frost' : tower.structure] ?? '') +
@@ -308,6 +322,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       button.onpointerleave = () => hideTip()
       $('towers').append(button)
     })
+    towerBarKey = JSON.stringify([localeVersion(), g && isThreeWatches(g)
+      ? [g.threeWatches?.trades?.[String(app.seat)], g.threeWatches?.lockedTrades?.[String(app.seat)]]
+      : g ? towerLimit(g) : 4, rules.towers, app.seat])
   }
 
   function refreshCatalog() {
@@ -386,7 +403,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (!app.g || ended() || app.hero) return
     if (app.selection.kind !== SELECTION.WORKER || app.g.hero?.type !== -1 || !app.g.hero.active) return
     if (isAct1(app.g) && !act1Battlefield(app.g)) return
-    if (index < towerLimit(app.g) && rules.towers[index]) {
+    if (towerAllowed(app.g, index, app.g.hero?.player) && rules.towers[index]) {
       app.type = index
       app.tool = 'build'
       app.menu = null
@@ -589,6 +606,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       return variant + parts.join(' & ')
     })()
     $('phase').textContent = ended() ? tr('defeat.title')
+      : isThreeWatches(g) ? content('world', 'three-watches', 'name', 'The Three Watches')
       : isGreatwood(g) ? content('world', 'greatwood', 'name', 'The Greatwood')
       : lane ? (g.light ? areaName(g) ?? tr('hud.sunkenRoad') : tr('hud.sunkenRoad'))
         : g.area === 'ravine' && g.wave === 0 ? areaName(g) ?? tr('hud.theRavine')
@@ -606,6 +624,15 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       else if (g.reviveAt > g.tick) threats.push(tr('hud.rookReturns', { seconds: Math.ceil((g.reviveAt - g.tick) / 20) }))
     } else if (g.area === 'ravine' && !playing && !ended()) {
       threats.push(tr('hud.defendRavine'))
+    } else if (isThreeWatches(g) && !ended()) {
+      if (g.threeWatches?.secured) threats.push(tr('hud.allWavesHeld', { count: waves(g).length }))
+      else if (g.phase === 'plan') threats.push(tr('light.threeWatchesPlan', { seconds: Math.ceil((g.countdown ?? 0) / 20) }))
+      else {
+        const grant = threeWatchesNextGrant(g)
+        if (grant) threats.push(tr('hud.nextGrant', {
+          seconds: Math.ceil(grant.inTicks / 20), gold: grant.gold, slots: grant.slots,
+        }))
+      }
     } else if (isGreatwood(g) && !ended()) {
       if (g.greatwood?.secured) threats.push(tr('hud.allWavesHeld', { count: waves(g).length }))
       else if (g.phase === 'plan') {
@@ -644,6 +671,10 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         const structures = towersLeft ? tr('objectives.towersLeft', { count: towersLeft }) : tr('objectives.nexusExposed')
         $('count').textContent =
           (planning ? tr('hud.siegeStartsIn', { seconds: timer, cue: cue ? ' · ' + cue : '' }) + ' · ' : '') + structures
+      } else if (planning && isThreeWatches(g)) {
+        const grant = threeWatchesNextGrant(g)
+        $('count').textContent = (cue ? cue + ' · ' : '') + label + ' · ' + tr('light.threeWatchesPlan', { seconds: Math.ceil((g.countdown ?? 0) / 20) }) +
+          (g.threeWatches?.secured ? ' · ' + tr('light.secured') : grant ? ' · ' + tr('hud.nextGrant', { seconds: Math.ceil(grant.inTicks / 20), gold: grant.gold, slots: grant.slots }) : '')
       } else if (planning && isGreatwood(g)) {
         $('count').textContent = (cue ? cue + ' · ' : '') + label + ' · ' + tr('hud.next', { incoming }) +
           (g.greatwood?.secured ? ' · ' + tr('light.secured') : ' · ' + tr('hud.readyPrepared'))
@@ -653,20 +684,22 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     }
     const start = $('startWave')
     const greatwood = isGreatwood(g)
+    const threeWatches = isThreeWatches(g)
     start.hidden = lane || !!g.camp
-    const canStart = app.online && g.phase === 'plan' && !(greatwood && g.greatwood?.secured)
+    const canStart = app.online && g.phase === 'plan' && !((greatwood && g.greatwood?.secured) || (threeWatches && g.threeWatches?.secured))
     start.disabled = !app.online || (!ended() && !canStart)
     start.title = ended()
-      ? g.mode === 'journey' || isGreatwood(g) ? tr('hud.retryWave') : tr('hud.startFreshRun')
-      : greatwood && g.greatwood?.secured ? tr('light.patrolSecuredTitle')
+      ? g.mode === 'journey' || isGreatwood(g) || isThreeWatches(g) ? tr('hud.retryWave') : tr('hud.startFreshRun')
+      : (greatwood && g.greatwood?.secured) || (threeWatches && g.threeWatches?.secured) ? tr('light.patrolSecuredTitle')
       : g.phase === 'play' ? tr('hud.waveInProgress')
-      : greatwood ? tr('light.readyTitle')
+      : greatwood || threeWatches ? tr('light.readyTitle')
       : tr('hud.skipCountdown')
     const startLabel = start.querySelector('.btn-label')
-    const startText = ended() ? tr('camp.playAgain') : greatwood ? tr(g.greatwood?.secured ? 'light.secured' : 'light.startWave') : tr('hud.startNextWave')
+    const secured = (greatwood && g.greatwood?.secured) || (threeWatches && g.threeWatches?.secured)
+    const startText = ended() ? tr('camp.playAgain') : greatwood || threeWatches ? tr(secured ? 'light.secured' : 'light.startWave') : tr('hud.startNextWave')
     if (startLabel) startLabel.textContent = startText
     else start.textContent = startText
-    if ((g.light || greatwood) && !ended()) lightHud(g, start, $('phase'), $('count'), $('threats'))
+    if ((g.light || greatwood || threeWatches) && !ended()) lightHud(g, start, $('phase'), $('count'), $('threats'))
   }
 
   function personalSlotsUsed(g, h) {
@@ -692,10 +725,19 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
 
   function renderSlotHud(g, usage, local) {
     const box = $('builds')
+    const watchGrant = isThreeWatches(g) ? threeWatchesNextGrant(g) : null
+    const watchSummary = isThreeWatches(g)
+      ? [watchGrant
+        ? tr('hud.nextGrant', {
+          seconds: Math.ceil(watchGrant.inTicks / 20), gold: watchGrant.gold, slots: watchGrant.slots,
+        })
+        : '', tr('hud.sharedPurse', { gold: g.gold ?? 0 })]
+      : []
     // Snapshots arrive at simulation frequency. Rebuild only when visible
     // slot data, ownership or player presentation changes.
     const key = JSON.stringify([localeVersion(), local, usage.team, usage.rows,
-      g.run?.roster?.map(p => [p.seat, playerName(p), playerColor(p)])])
+      g.run?.roster?.map(p => [p.seat, playerName(p), playerColor(p)]),
+      isThreeWatches(g) ? [g.gold, watchGrant?.inTicks, watchGrant?.at, g.threeWatches?.tuning?.slots] : null])
     if (key === slotHudKey) return
     slotHudKey = key
     const localRow = usage.bySeat.get(local) ??
@@ -717,6 +759,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const alerts = []
     if (youFull) alerts.push(tr('hud.yourSlotsFull'))
     if (teamFull) alerts.push(tr('hud.worldLimit'))
+    for (const text of watchSummary) if (text) alerts.push(text)
     const alert = $('buildsAlert')
     alert.hidden = !alerts.length
     alert.textContent = alerts.join(' · ')
@@ -880,11 +923,11 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       modeNames[g.mode] + (g.mode === 'journey' ? ' · ' + tr('common.frontier') + ' ' + g.frontier : '') + ' · ' +
       (areaName(g) ?? areas[g.area] ?? 'Mosswood Pass')
     $('restart').disabled = !online
-    const retry = ended() && (g.mode === 'journey' || isGreatwood(g))
+    const retry = ended() && (g.mode === 'journey' || isGreatwood(g) || isThreeWatches(g))
     $('restart').firstChild.textContent = tr(retry ? 'menu.retryReveal' : 'menu.restart')
     const place = areaName(g) ?? areas[g.area] ?? 'Mosswood Pass'
     $('restart').querySelector('small').textContent = retry
-      ? isGreatwood(g)
+      ? isGreatwood(g) || isThreeWatches(g)
         ? tr('hud.restoreWaveHint')
         : tr('hud.respawnKeepHint', { place })
       : tr('menu.restartHint')
@@ -899,12 +942,15 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const host = $('blueprintQuickbar')
     if (!host) return
     const hand = app.blueprint?.hand
-    const key = JSON.stringify([localeVersion(), g.hero?.type, towerLimit(g), rules.towers, hand?.kind, hand?.type])
+    const indices = isThreeWatches(g)
+      ? availableTowerIndices(g, g.hero?.player)
+      : Array.from({ length: Math.min(towerLimit(g), rules.towers.length, 9) }, (_, i) => i)
+    const key = JSON.stringify([localeVersion(), g.hero?.type, towerLimit(g), rules.towers, indices, hand?.kind, hand?.type])
     if (blueprintKey === key) return
     blueprintKey = key
     host.replaceChildren()
-    const limit = Math.min(towerLimit(g), rules.towers.length, 9)
-    for (let index = 0; index < limit; index++) {
+    for (let slot = 0; slot < Math.min(indices.length, 9); slot++) {
+      const index = indices[slot]
       const tower = rules.towers[index]
       if (!tower) continue
       const button = document.createElement('button')
@@ -912,12 +958,12 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       button.dataset.index = String(index)
       button.style.color = tower.color
       button.setAttribute('aria-pressed', String(hand?.kind === 'type' && hand.type === index))
-      button.setAttribute('aria-label', towerDescription(index) + ' (' + (index + 1) + ')')
-      button.title = towerDescription(index) + tr('hud.keySuffix', { key: index + 1 })
+      button.setAttribute('aria-label', towerDescription(index) + ' (' + (slot + 1) + ')')
+      button.title = towerDescription(index) + tr('hud.keySuffix', { key: slot + 1 })
       button.innerHTML =
         '<svg viewBox="0 0 24 24" aria-hidden="true">' +
         (towerIcons[tower.levels[0].slow ? 'frost' : tower.structure] ?? '') +
-        '</svg><kbd>' + (index + 1) + '</kbd><small>' + tower.levels[0].cost + 'g</small>'
+        '</svg><kbd>' + (slot + 1) + '</kbd><small>' + tower.levels[0].cost + 'g</small>'
       button.onclick = () => {
         hideTip()
         app.blueprintActions?.equip(index)
@@ -940,6 +986,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (!open) { blueprintMenuKey = ''; return }
     const h = g.hero
     const limit = Math.min(towerLimit(g), rules.towers.length)
+    const towerIndices = isThreeWatches(g)
+      ? availableTowerIndices(g, h.player)
+      : Array.from({ length: limit }, (_, i) => i)
     const usage = isAct1(g) ? act1TeamUsage(g) : null
     const shares = usesBuildingShares(g) ? buildingSlotUsage(g) : null
     const row = shares?.bySeat.get(h.player) ?? null
@@ -961,7 +1010,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     else if (shares && shares.team.used >= shares.team.cap) objective.textContent = tr('hud.worldLimitHint')
     else if (free <= 0) objective.textContent = tr('hud.allSlotsUsedHint')
     const hand = app.blueprint?.hand
-    const key = JSON.stringify([localeVersion(), limit, rules.towers, hand?.kind, hand?.type])
+    const key = JSON.stringify([localeVersion(), limit, towerIndices, rules.towers, hand?.kind, hand?.type])
     if (blueprintMenuKey === key) return
     blueprintMenuKey = key
     const grid = $('buildingsGrid')
@@ -973,7 +1022,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       grid.append(empty)
       return
     }
-    for (let index = 0; index < limit; index++) {
+    for (let slot = 0; slot < towerIndices.length; slot++) {
+      const index = towerIndices[slot]
       const tower = rules.towers[index]
       if (!tower) continue
       const button = document.createElement('button')
@@ -981,7 +1031,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       button.dataset.index = String(index)
       button.style.setProperty('--tower-color', tower.color)
       button.setAttribute('aria-pressed', String(hand?.kind === 'type' && hand.type === index))
-      button.setAttribute('aria-label', towerDescription(index) + (index < 9 ? ' (' + (index + 1) + ')' : ''))
+      button.setAttribute('aria-label', towerDescription(index) + (slot < 9 ? ' (' + (slot + 1) + ')' : ''))
       button.title = towerDescription(index)
       const icon = document.createElement('span')
       icon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" style="color:' + tower.color + '">' +
@@ -991,9 +1041,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       const meta = document.createElement('small')
       meta.textContent = tr('common.goldShort', { amount: tower.levels[0].cost })
       button.append(icon, name, meta)
-      if (index < 9) {
+      if (slot < 9) {
         const badge = document.createElement('kbd')
-        badge.textContent = String(index + 1)
+        badge.textContent = String(slot + 1)
         button.append(badge)
       }
       button.onclick = () => {
@@ -1091,7 +1141,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       blueprintPreviewKey = ''
       return
     }
-    const key = JSON.stringify([localeVersion(), preview?.error ?? '', preview?.kind ?? '',
+    const key = JSON.stringify([localeVersion(), preview?.error ?? '', preview?.warning ?? '', preview?.kind ?? '',
       preview?.cells?.map(c => [c.i, c.type, c.state, c.towerId]) ?? [],
       preview?.cost ?? 0, preview?.slots ?? 0, preview?.distant, preview?.robots ?? null,
       preview?.count ?? 0, preview?.sale ?? 0, preview?.loss ?? 0, preview?.shortfall ?? 0,
@@ -1157,6 +1207,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (count('robot')) parts.push(tr('hud.cellWaitingRobot', { count: count('robot') }))
     if (count('blocked')) parts.push(tr('hud.cellBlocked', { count: count('blocked') }))
     if (preview.distant) parts.push(tr('hud.walkTo', { distance: preview.distant }))
+    if (preview.warning) parts.push(reasonText(preview.warning, preview.warning))
     parts.push(tr('hud.goldNow', { cost: preview.cost, gold: g.gold }))
     parts.push(tr('hud.slots', { count: preview.slots }))
     host.textContent = parts.join(' · ')
@@ -1276,6 +1327,10 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     $('area').textContent = areaName(g) ?? areas[g.area] ?? tr('deploy.area.forest')
     $('route').hidden = g.mode !== 'journey' || ranger
     $('gold').textContent = ranger ? teamPurse(g, hero.team ?? 0) : g.gold
+    if (isThreeWatches(g)) {
+      const key = JSON.stringify([localeVersion(), app.seat, g.threeWatches?.trades?.[String(app.seat)], g.threeWatches?.lockedTrades?.[String(app.seat)], rules.towers])
+      if (key !== towerBarKey) towerButtons()
+    }
     updateBattle(g)
     if (ended()) app.tool = null
     if (ended() && app.selection.kind === SELECTION.TOWERS) app.selection = noneSelection()
@@ -1453,8 +1508,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         focusStatus.hidden = true
       }
     }
-    for (const [index, button] of Array.from($('towers').children).entries()) {
-      const unavailable = noBuild || index >= towerLimit(g) || !rules.towers[index]
+    for (const [buttonIndex, button] of Array.from($('towers').children).entries()) {
+      const index = Number(button.dataset?.index ?? buttonIndex)
+      const unavailable = noBuild || !towerAllowed(g, index, g.hero?.player) || !rules.towers[index]
       button.classList.toggle('unavailable', unavailable)
       button.disabled = unavailable || ended()
       button.setAttribute('aria-label', unavailable ? tr('hud.planUnavailable') : button.dataset.description)

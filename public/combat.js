@@ -30,6 +30,15 @@ export function characterDamage(g, h, u, source, bonus) {
   damage(u, source, bonus, 'hero', { player: h.player, source: 'self' }, support ? 0.1 : 1)
 }
 
+function immuneTo(u, kind) {
+  if (!u) return false
+  if (u.immune === kind || u.immunity === kind) return true
+  if (Array.isArray(u.immunities) && u.immunities.includes(kind)) return true
+  if (kind === 'ice' && u.iceImmune === true) return true
+  if (kind === 'plant' && u.plantImmune === true) return true
+  const stats = enemy(u)
+  return !!stats?.immunities?.includes(kind)
+}
 export function impact(g, target, source, width = g.width, killer) {
   const origin = source.radius && aimPoint(g, target)
   for (const u of g.units) {
@@ -39,8 +48,11 @@ export function impact(g, target, source, width = g.width, killer) {
     if (u === target || (source.radius && exposed(g, origin, u, source.radius))) {
       damage(u, source, undefined, undefined, killer)
       if (source.slow && source.slowTicks) {
-        u.slow = Math.max(u.slow ?? 0, source.slow)
-        u.slowTicks = Math.max(u.slowTicks ?? 0, source.slowTicks)
+        const slowKind = source.slowType ?? 'ice'
+        if (!immuneTo(u, slowKind)) {
+          u.slow = Math.max(u.slow ?? 0, source.slow)
+          u.slowTicks = Math.max(u.slowTicks ?? 0, source.slowTicks)
+        }
       }
     }
   }

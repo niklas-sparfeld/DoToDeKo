@@ -7,6 +7,11 @@ import {
   GREATWOOD_KEEP, GREATWOOD_ENTRIES, GREATWOOD_RINGS,
   isGreatwood, greatwoodMap as generateGreatwoodMap, validateGreatwoodMap,
 } from './greatwood-map.js'
+import {
+  THREE_WATCHES_ID, THREE_WATCHES_VERSION, THREE_WATCHES_ENTRIES,
+  isThreeWatches, THREE_WATCHES_KEEP, THREE_WATCHES_ROADS, THREE_WATCHES_WIDTH, THREE_WATCHES_HEIGHT,
+  cachedThreeWatchesMap as generateThreeWatchesMap,
+} from './three-watches-map.js'
 
 export const W = 31,
   H = 21,
@@ -17,10 +22,14 @@ export const W = 31,
 export {
   GREATWOOD_WIDTH, GREATWOOD_HEIGHT, GREATWOOD_VERSION, GREATWOOD_ID,
   GREATWOOD_KEEP, GREATWOOD_ENTRIES, GREATWOOD_RINGS, isGreatwood, validateGreatwoodMap,
+  THREE_WATCHES_ID, THREE_WATCHES_VERSION, THREE_WATCHES_ENTRIES, THREE_WATCHES_KEEP,
+  THREE_WATCHES_ROADS, isThreeWatches, THREE_WATCHES_WIDTH, THREE_WATCHES_HEIGHT,
 }
-export const boardHeight = g => isGreatwood(g) ? GREATWOOD_HEIGHT : H
+export const isForestBoard = g => isGreatwood(g) || isThreeWatches(g)
+export const boardHeight = g => isForestBoard(g) ? GREATWOOD_HEIGHT : H
 export const boardTiles = g => (g?.width ?? W) * boardHeight(g)
 export const greatwoodMap = seed => generateGreatwoodMap(seed)
+export const threeWatchesMap = seed => generateThreeWatchesMap(seed)
 
 // Special tile definitions are registered from the catalog before any map is queried.
 let terrainDefs = []
@@ -685,7 +694,7 @@ export function fieldCell(a, b, width = W, height) {
 }
 
 export function forestMargin(g, depth) {
-  if (isGreatwood(g)) return 0
+  if (isForestBoard(g)) return 0
   const journey = g.mode === 'journey'
   const d = journey ? depth : (g.depth ?? depth)
   const area = journey ? areaAt(d, g) : g.area
@@ -694,14 +703,14 @@ export function forestMargin(g, depth) {
 export const explorationMargin = forestMargin
 
 export function fieldMargin(g) {
-  if (isGreatwood(g)) return 0
+  if (isForestBoard(g)) return 0
   if (g.mode !== 'journey') return forestMargin(g, g.depth)
   for (let d = 1; d <= g.frontier; d++) if (forestMargin(g, d)) return WOODS
   return 0
 }
 
 export function fieldTile(g, i) {
-  if (isGreatwood(g)) return Number.isInteger(i) && i >= 0 && i < g.width * GREATWOOD_HEIGHT
+  if (isForestBoard(g)) return Number.isInteger(i) && i >= 0 && i < g.width * GREATWOOD_HEIGHT
   return Number.isInteger(i) && i >= 0 && i < g.width * FIELD_H &&
     (i < g.width * H || forestMargin(g, depthAt(g, i)) > 0)
 }
@@ -731,9 +740,9 @@ export const modelScale = (stats) => ((unitWidth * 32) / 19) * (stats.size ?? 1)
 // Each new frontier opens on the enemy side (the left), shifting earlier sectors right.
 // Blocks are ordered left to right. A wide camp occupies two blocks at one depth.
 export const regionX = (depth, frontier = 1, g) =>
-  isGreatwood(g) ? 0 : (g?.blocks ? g.blocks.indexOf(depth) : frontier - depth) * W
+  isForestBoard(g) ? 0 : (g?.blocks ? g.blocks.indexOf(depth) : frontier - depth) * W
 export const sectorWidth = (g, depth = g.frontier) =>
-  isGreatwood(g) ? g.width : g.blocks && g.blocks.indexOf(depth) !== g.blocks.lastIndexOf(depth) ? 2 * W : W
+  isForestBoard(g) ? g.width : g.blocks && g.blocks.indexOf(depth) !== g.blocks.lastIndexOf(depth) ? 2 * W : W
 export const areas = ['ravine', 'forest', 'ruins', 'camp']
 export function areaAt(depth, g) {
   if (g?.routeVersion && depth >= 6) return ['ravine', 'forest', 'ruins', 'forest', 'ravine'][depth - 6]
@@ -743,7 +752,7 @@ export function areaAt(depth, g) {
   return depth < first ? areas[((depth - first) % 3 + 3) % 3] : areas[(depth - first + 3) % 4]
 }
 export function sectorOf(g, i) {
-  if (isGreatwood(g)) return 1
+  if (isForestBoard(g)) return 1
   const width = g.width ?? W
   const block = Math.floor((i % width) / W)
   const blocks = g.blocks
@@ -751,20 +760,20 @@ export function sectorOf(g, i) {
   return blocks ? (blocks[block] ?? frontier - block) : frontier - block
 }
 export function localTile(g, i) {
-  if (isGreatwood(g)) return i
+  if (isForestBoard(g)) return i
   const width = g.width ?? W
   return Math.floor(i / width) * W + (i % width) % W
 }
 export function areaOf(g, i) {
-  if (isGreatwood(g)) return 'forest'
+  if (isForestBoard(g)) return 'forest'
   return g.mode === 'journey' ? areaAt(sectorOf(g, i), g) : g.area
 }
 export function depthAt(g, i) {
-  if (isGreatwood(g)) return 1
+  if (isForestBoard(g)) return 1
   return g.mode === 'journey' ? sectorOf(g, i) : g.depth ?? 1
 }
 export function globalTile(g, local, depth = 1) {
-  if (isGreatwood(g)) return local
+  if (isForestBoard(g)) return local
   const width = g.width ?? W
   const frontier = g.mode === 'journey' ? g.frontier : 1
   return Math.floor(local / W) * width + (local % W) + regionX(depth, frontier, g)
@@ -774,11 +783,13 @@ export const greatwoodKeepTile = g =>
 export const greatwoodEntryTile = (g, entry) =>
   entry.b * (g.width ?? GREATWOOD_WIDTH) + entry.a
 export const sectorStart = (g, depth = g.frontier) =>
-  isGreatwood(g)
-    ? greatwoodEntryTile(g, GREATWOOD_ENTRIES[1])
-    : 10 * (g.width ?? W) + regionX(depth, g.mode === 'journey' ? g.frontier : 1, g)
+  isThreeWatches(g)
+    ? greatwoodEntryTile(g, THREE_WATCHES_ENTRIES[1])
+    : isGreatwood(g)
+      ? greatwoodEntryTile(g, GREATWOOD_ENTRIES[1])
+      : 10 * (g.width ?? W) + regionX(depth, g.mode === 'journey' ? g.frontier : 1, g)
 export const sectorEnd = (g, depth = g.frontier) =>
-  isGreatwood(g)
+  isForestBoard(g)
     ? greatwoodKeepTile(g)
     : sectorStart(g, depth) + sectorWidth(g, depth) - 1
 
@@ -802,7 +813,7 @@ function prepareGreatwoodTerrain(map) {
   for (let i = 0; i < map.width * map.height; i++) {
     if (map.tree[i] || map.unbuildable[i] || map.pathMask[i]) continue
     const col = i % map.width, row = Math.floor(i / map.width)
-    if (map.rings.some(ring => Math.hypot(col - ring.a, row - ring.b) < 4)) continue
+    if ((map.rings ?? []).some(ring => Math.hypot(col - ring.a, row - ring.b) < 4)) continue
     if (clearing) {
       const u = (col - clearing.a) / clearing.rx, v = (row - clearing.b) / clearing.ry
       if (u * u + v * v <= 1.05) continue
@@ -824,7 +835,7 @@ function prepareGreatwoodTerrain(map) {
 let lastMapGame = null, lastMapCache = null
 export function mapAt(g, i) {
   const width = g.width ?? W
-  const greatwood = isGreatwood(g)
+  const greatwood = isForestBoard(g)
   const size = width * (greatwood ? GREATWOOD_HEIGHT : FIELD_H)
   let cache = g === lastMapGame ? lastMapCache : gameMaps.get(g)
   if (!cache || cache.generation !== worldGeneration || cache.seed !== g.seed ||
@@ -850,6 +861,11 @@ export function mapAt(g, i) {
     lastMapCache = cache
   }
   if (greatwood) {
+    if (isThreeWatches(g)) {
+      const map = generateThreeWatchesMap(g.seed ?? 0)
+      if (map.terrain) map.terrain.fill(null)
+      return map
+    }
     const map = generateGreatwoodMap(g.seed ?? 0)
     prepareGreatwoodTerrain(map)
     return map
@@ -867,7 +883,7 @@ export function treeAt(g, i) {
   return localTree(mapAt(g, i), localTile(g, i))
 }
 export function localTree(map, local) {
-  if (map.branch === GREATWOOD_ID) {
+  if (map.branch === GREATWOOD_ID || map.branch === THREE_WATCHES_ID) {
     return Number.isInteger(local) && local >= 0 && local < map.tree.length && !!map.tree[local]
   }
   return !!(local < W * H ? map.tree[local] : map.explore?.tree[local - W * H])
@@ -957,9 +973,10 @@ export function buildable(area, i, seed = 0, depth = 1) {
 }
 export function buildableAt(g, i) {
   if (!Number.isInteger(i) || i < 0 || i >= boardTiles(g) || treeAt(g, i)) return false
-  if (isGreatwood(g)) {
+  if (isForestBoard(g)) {
     const map = mapAt(g, i)
     if (map.unbuildable?.[i]) return false
+    if (isThreeWatches(g) && !map.gladeMask?.[i]) return false
     if (i === greatwoodKeepTile(g)) return false
     return true
   }
@@ -995,7 +1012,7 @@ export function elevation(area, i, width = W, seed = 0, depth = 1) {
 }
 export function elevationAt(g, i) {
   if (i == null || i < 0) return 0
-  if (isGreatwood(g)) return 0
+  if (isForestBoard(g)) return 0
   const area = areaOf(g, i)
   if (area !== 'ravine') return 0
   const local = localTile(g, i)

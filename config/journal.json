@@ -163,5 +163,17 @@
       "heroes",
       "ranger"
     ]
+  },
+  {
+    "id": "three-watches",
+    "title": "The Three Watches",
+    "day": 39,
+    "site": "The old watch platform",
+    "text": "The new trail beyond Camp climbed to the same broad forest floor we had held the day before. Three sets of tool marks overlapped on one split oak rail: a hook for pulling roots, a fine notch for feathers, and a deep crescent where a heavy bell had hung.\n\nWe had defended this wood with everything we carried. The people who watched it before us had made it a place for three hands, not one. By the time we left, three small towers stood in each of the six glades, and someone had already tied a fresh knot of cord on the trail post.",
+    "reward": "The Three Watches",
+    "hint": "Deploy as a builder with either style and choose a trade. Place Watchtower, Ember, Spire and Frost, plus your trade’s attack tower and aura. Each new trade plan costs 20 gold and one personal slot. Gold and slots arrive every ten seconds; keep building during the fight. Waves start every 45 seconds. Small leaks cost 1 heart, oxen cost 4.",
+    "characters": [
+      "builder"
+    ]
   }
 ]

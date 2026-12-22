@@ -5,7 +5,7 @@ import {
   towerStats, structure, range, buffTotal, attackTiming,
 } from './config.js'
 import { characterDamage, impact, near, absorb, slowFactor, vulnFactor } from './combat.js'
-import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt, boardTiles, boardHeight, isGreatwood, greatwoodEntryTile } from './world.js'
+import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt, boardTiles, boardHeight, isGreatwood, isThreeWatches, greatwoodEntryTile } from './world.js'
 import { fightLane } from './lane.js'
 import { walkRoute, closestGround, clearPath, stepLength, refreshRaiderRoute, towerAt } from './pathing.js'
 import { blueprintOrder, ghostBlocked, inBuildRange, preview, placeTower, castSkill, castOutOfRange, attackError, waitingError, dropItemAt, busyEngineerRobots, heroDown, relocatePreview } from './actions.js'
@@ -23,6 +23,11 @@ import {
   tickGreatwoodSupplies, tickGreatwoodTail, tickGreatwoodSiege, greatwoodPhase,
   greatwoodSiegeState,
 } from './greatwood.js'
+import {
+  tickThreeWatchesClock, finishThreeWatchesCombatTick, threeWatchesVictoryReady,
+  completeThreeWatches, fireWatchTower, fireOrdinaryWatchTower, tickRoots, rooted,
+} from './three-watches.js'
+import { isAuraTower } from './watch-trades.js'
 import { updateGroundItems, tickItemCooldowns, DROP_RANGE } from './inventory.js'
 import { beginWave, onward, saveCheckpoint, buildTime, completeRookArena } from './state.js'
 import { isAct1, act1TowerActive } from './act1.js'
@@ -656,6 +661,7 @@ function tickTimers(g) {
     if (h.vulnTicks > 0 && --h.vulnTicks <= 0) h.vuln = 0
   }
   tickItemCooldowns(g)
+  tickRoots(g)
   for (const side of [g.units, g.allies])
     for (const u of side) {
       if (u.stun > 0) u.stun--
@@ -672,6 +678,11 @@ export function step(g) {
   }
   tickPings(g)
   if (g.camp) return stepCamp(g)
+  const threeWatchesPlay = isThreeWatches(g)
+  if (threeWatchesPlay && g.phase === 'play') {
+    const advanced = tickThreeWatchesClock(g)
+    if (advanced) saveCheckpoint(g)
+  }
   for (const t of g.towers) if (t.building) t.building--
   walk(g)
   dispatchBlueprintJobs(g)
@@ -696,6 +707,12 @@ export function step(g) {
         }
       }
       if (changed) updateGreatwoodVision(g)
+      return
+    }
+    if (isThreeWatches(g)) {
+      if (g.threeWatches?.secured) return
+      if (g.countdown > 0) g.countdown--
+      if (!g.countdown) beginWave(g)
       return
     }
     for (const h of g.party) if (h.respawn > 0 && !--h.respawn) revive(g, h)
@@ -728,7 +745,7 @@ export function step(g) {
     spawnScheduledGreatwood(g)
   } else if (isRookArena(g)) {
     spawnRookStream(g)
-  } else {
+  } else if (!threeWatchesPlay) {
     const gap = g.light && g.depth === 7 && waveStep(g) === 3 && g.spawned >= 9 ? 80 : 0
     const elapsed = g.tick - g.waveStart - gap
     if (g.spawned < waveSize(g) && (!gap || elapsed >= 9 * wave.interval) && elapsed % wave.interval === 0) {
@@ -750,8 +767,10 @@ export function step(g) {
       u.moving = false
       continue
     }
-    if (u.pause) {
-      u.pause--
+    const paused = (u.pause ?? 0) > 0
+    if (paused) u.pause--
+    if (paused || (threeWatchesPlay && rooted(u))) {
+      u.moving = false
       continue
     }
     if (towerAt(g, u.to)) {
@@ -795,7 +814,10 @@ export function step(g) {
   g.units = g.units.filter((u) => {
     if (!u.reachedKeep) return true
     // A breach costs a heart on arrival, independent of sight or cover.
-    g.hp = Math.max(0, g.hp - 1)
+    const loss = isThreeWatches(g)
+      ? Math.max(1, u.leak ?? enemy(u)?.leak ?? (u.type === 'ox' ? 4 : 1))
+      : 1
+    g.hp = Math.max(0, g.hp - loss)
     for (const h of g.party) if (h.target === u.id) {
       h.target = null
       if (!h.attackMove && !h.patrol) halt(h)
@@ -807,7 +829,7 @@ export function step(g) {
   if (isGreatwood(g)) fireGreatwoodSiege(g)
   const down = new Set(g.party.filter((h) => h.respawn))
   const broken = []
-  for (const u of g.units) {
+  if (!threeWatchesPlay) for (const u of g.units) {
     if (u.hp <= 0 || u.structure) continue
     const target = engage(g, u)
     // A marcher bites once per pass through a defender's reach, then keeps
@@ -846,7 +868,7 @@ export function step(g) {
       })
     refreshRaiderRoute(g)
   }
-  for (const h of g.party) fight(g, h, down.has(h))
+  if (!threeWatchesPlay) for (const h of g.party) fight(g, h, down.has(h))
   if (isRookArena(g) && rookDefeated(g)) {
     completeRookArena(g)
     return
@@ -922,8 +944,20 @@ export function step(g) {
     completeRookArena(g)
     return
   }
+  if (threeWatchesPlay) {
+    finishThreeWatchesCombatTick(g)
+    if (g.phase === 'play') {
+      const advanced = tickThreeWatchesClock(g)
+      if (advanced) saveCheckpoint(g)
+    }
+  }
   if (g.hp <= 0) g.phase = 'lost'
-  else if (!isGreatwood(g) && !isRookArena(g) && g.spawned === waveSize(g) && !g.units.length) {
+  else if (threeWatchesPlay && threeWatchesVictoryReady(g)) {
+    completeThreeWatches(g)
+    saveCheckpoint(g)
+    return
+  } else if (!isGreatwood(g) && !isThreeWatches(g) && !isRookArena(g) &&
+      g.spawned === waveSize(g) && !g.units.length) {
     if (g.light && g.depth === 9 && !g.light.open) return
     if (g.mode === 'journey' && g.wave + 1 === waves(g).length) onward(g)
     else prepareNextWave(g)
@@ -1080,6 +1114,14 @@ function fireTowers(g) {
       if (!marked) delete t.focusId
     }
     if (t.building || t.ready > g.tick || towerSilenced(g, t)) continue
+    if (isThreeWatches(g)) {
+      if (isAuraTower(t.type)) continue
+      const typeId = rules.towers[t.type]?.id
+      if (typeId === 'briar-patch' || typeId === 'skipping-bow' || typeId === 'thunder-bell')
+        fireWatchTower(g, t)
+      else fireOrdinaryWatchTower(g, t, impact)
+      continue
+    }
     const tx = x(t.i, g.width), ty = y(t.i, g.width)
     const origin = muzzle(g, t)
     let ray

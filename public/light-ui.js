@@ -5,12 +5,16 @@ import {
   lampShutter, rimeBank,
 } from './light.js'
 import { roadRoute } from './pathing.js'
-import { regionX, x, y, position, elevationAt, cell, yardBarricades } from './world.js'
+import { regionX, x, y, position, elevationAt, cell, yardBarricades, mapAt } from './world.js'
 import { radius, capture } from './camp-map.js'
 import { chip } from './labels.js'
 import {
   isGreatwood, greatwoodWaves, greatwoodPhase, greatwoodOpeningStatus, greatwoodSiegeState,
 } from './greatwood.js'
+import { isThreeWatches, THREE_WATCHES_ROADS, threeWatchesUnlocked } from './three-watches-map.js'
+import {
+  threeWatchesNextTwo, threeWatchesNextGrant, threeWatchesWaves,
+} from './three-watches.js'
 import { isHidden, isVisible } from './explore.js'
 import { isRookArena, rookBriefing, ROOK_BRIEFING } from './rook.js'
 import { rookHudState, drawRookFloor } from './rook-ui.js'
@@ -70,6 +74,7 @@ function startLabel(start, text) {
 }
 
 export function lightHud(g, start, phase, count, threats) {
+  if (isThreeWatches(g)) return threeWatchesHud(g, start, phase, count, threats)
   if (isGreatwood(g)) return greatwoodHud(g, start, phase, count, threats)
   const l = g.light, plan = g.phase === 'plan', elapsed = plan ? 0 : g.tick - g.waveStart, w = waveStep(g)
   const reason = lightReady(g)
@@ -131,6 +136,44 @@ export function lightHud(g, start, phase, count, threats) {
   threats.textContent = g.paused ? tr('light.paused') : hint
 }
 
+
+function threeWatchesHud(g, start, phase, count, threats) {
+  const tw = g.threeWatches ?? {}
+  const plan = g.phase === 'plan'
+  const total = Math.max(1, threeWatchesWaves(g).length)
+  const secured = !!tw.secured
+  phase.textContent = content('world', 'three-watches', 'name', 'The Three Watches')
+  start.hidden = false
+  start.disabled ||= secured || g.phase !== 'plan'
+  startLabel(start, tr(secured ? 'light.secured' : 'light.startWave'))
+  start.title = secured ? tr('light.patrolSecuredTitle') : tr('light.readyTitle')
+  if (secured) {
+    count.textContent = tr('objectives.patrolSecured')
+    threats.textContent = g.paused ? tr('light.paused') : tr('light.threeWatchesSecure')
+    return
+  }
+  const grant = threeWatchesNextGrant(g)
+  const grantText = grant ? tr('hud.nextGrant', {
+    seconds: Math.ceil(grant.inTicks / 20), gold: grant.gold, slots: grant.slots,
+  }) : ''
+  const roads = THREE_WATCHES_ROADS.map(road => road.short).join(' · ')
+  if (plan) {
+    count.textContent = tr('hud.waveHold', { wave: g.wave + 1, total }) +
+      ' · ' + tr('light.threeWatchesPlan', { seconds: Math.ceil((g.countdown ?? 0) / 20) })
+    threats.textContent = g.paused ? tr('light.paused') : roads + ' · ' + grantText
+    return
+  }
+  const upcoming = threeWatchesNextTwo(g)
+  const current = (upcoming.current?.packets ?? []).map(packet =>
+    (THREE_WATCHES_ROADS.find(road => road.id === packet.road)?.short ?? packet.road) + ' ' + packet.count)
+  const next = (upcoming.next?.packets ?? []).map(packet =>
+    (THREE_WATCHES_ROADS.find(road => road.id === packet.road)?.short ?? packet.road) + ' ' + packet.count)
+  count.textContent = tr('hud.waveHold', { wave: g.wave + 1, total }) + ' · ' + grantText
+  threats.textContent = g.paused ? tr('light.paused')
+    : tr('light.threeWatchesScripts', {
+      current: current.join(', ') || '—', next: next.join(', ') || '—',
+    })
+}
 
 function greatwoodHud(g, start, phase, count, threats) {
   const plan = g.phase === 'plan'
@@ -243,11 +286,54 @@ export function scoutDialog(g, send) {
     : parked ? tr('light.greatwoodResumeNote')
       : tr('light.greatwoodNewNote', { waves: greatwoodWaves(g).length })
   dialog.append(greatwoodNote)
+  if (threeWatchesUnlocked(g)) {
+    const watchesParked = g.threeWatches?.parked
+    button(tr(watchesParked?.secured ? 'light.revisitThreeWatches'
+      : watchesParked ? 'light.resumeThreeWatches' : 'light.threeWatchesTrail'), () => {
+      send('departThreeWatches')
+    })
+    const watchesNote = document.createElement('p')
+    watchesNote.textContent = watchesParked?.secured
+      ? tr('light.threeWatchesSecuredNote')
+      : watchesParked ? tr('light.threeWatchesResumeNote')
+        : tr('light.threeWatchesNewNote', { waves: threeWatchesWaves(g).length })
+    dialog.append(watchesNote)
+  }
   button(tr('light.stayInCamp'), () => dialog.close())
   if (!dialog.open) dialog.showModal()
 }
 
+function drawThreeWatchesRoads(c, g, view, ring, z) {
+  if (!g.threeWatches) return
+  const map = mapAt(g, 0)
+  const gold = '#ffdb83'
+  for (const road of THREE_WATCHES_ROADS) {
+    const [u, v] = view.project(road.entry.a, road.entry.b, 0.8)
+    c.save()
+    c.translate(u, v)
+    const scale = Math.min(2, 1 / z)
+    c.scale(scale, scale)
+    chip(c, 0, -4, road.name, gold)
+    c.restore()
+  }
+  for (const glade of map.glades ?? []) {
+    const color = glade.kind === 'outer' ? '#ffdb83' : '#8fe6a0'
+    ring([glade.cx, glade.cy], Math.min(glade.rx, glade.ry), color + '18', 0)
+    c.strokeStyle = color + '66'
+    c.lineWidth = 1 / z
+    c.stroke()
+    const [u, v] = view.project(glade.cx, glade.cy - glade.ry + 0.4, 0.7)
+    c.save()
+    c.translate(u, v)
+    const scale = Math.min(1.7, 1 / z)
+    c.scale(scale, scale)
+    chip(c, 0, -4, glade.name, color)
+    c.restore()
+  }
+}
+
 export function drawLight(c, g, view, ring, z) {
+  if (isThreeWatches(g)) return drawThreeWatchesRoads(c, g, view, ring, z)
   if (isGreatwood(g)) return drawGreatwoodRings(c, g, view, ring, z)
   const l = g.light
   if (!l) return

@@ -1,9 +1,10 @@
 import { browserStorage } from './browser-storage.js'
 import { evaluateBlueprint, planPreview, plannedBuilds, preview, relocatePreview } from './actions.js'
-import { ruinFootprint, towerLimit } from './expedition.js'
+import { ruinFootprint, towerLimit, towerAllowed, availableTowerIndices } from './expedition.js'
 import { isAct1, act1TowerActive } from './act1.js'
-import { globalTile, worldCell, sectorStart, sectorEnd, position, x, y, H, boardTiles, boardHeight } from './world.js'
+import { globalTile, worldCell, sectorStart, sectorEnd, position, x, y, H, boardTiles, boardHeight, mapAt } from './world.js'
 import { isHidden } from './explore.js'
+import { isThreeWatches, THREE_WATCHES_ROADS } from './three-watches-map.js'
 import { skill, skillId, rules } from './config.js'
 import { pickEnemy, localMinimapTransform, minimapFocus, resetMinimapView } from './camera.js'
 import { actionKeys } from './hud.js'
@@ -692,7 +693,7 @@ export function createInput(app, api) {
   function equipBlueprintType(index) {
     if (!blueprintActive() || ended()) return
     const g = app.g
-    if (!Number.isInteger(index) || index < 0 || index >= towerLimit(g) || !rules.towers[index]) return
+    if (!Number.isInteger(index) || index < 0 || !rules.towers[index] || !towerAllowed(g, index, g.hero?.player)) return
     cancelBlueprintDrag()
     clearPlannerTool()
     const state = app.blueprint
@@ -726,7 +727,7 @@ export function createInput(app, api) {
     const tower = g.towers.find(t => t.i === tile && !t.fixed)
     const plan = plannedBuilds(g).find(p => p.i === tile)
     const type = tower?.type ?? plan?.type
-    if (!Number.isInteger(type) || type < 0 || type >= towerLimit(g) || !rules.towers[type]) return
+    if (!Number.isInteger(type) || type < 0 || !rules.towers[type] || !towerAllowed(g, type, g.hero?.player)) return
     state.hand = { kind: 'type', type }
     state.copyBox = false
     state.preview = null
@@ -1170,6 +1171,17 @@ export function createInput(app, api) {
       }
       return
     }
+    if (isThreeWatches(g) && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      const road = THREE_WATCHES_ROADS.find(item => bcode === item.shortcut || e.key === item.shortcut)
+      if (road) {
+        e.preventDefault()
+        const glade = mapAt(g, 0).glades?.find(site => site.id === road.id + '-outer')
+        if (glade) view.focus(glade.cx, glade.cy)
+        else view.focus(road.entry.a + 4, road.entry.b)
+        toast(t('input.roadCamera', { road: road.name }))
+        return
+      }
+    }
     if (blueprintActive() && !e.ctrlKey && !e.altKey && !e.metaKey && app.menu !== 'buildings') {
       const direction = ['up', 'left', 'down', 'right'].find(id => matchesBinding(bcode, bindings.blueprint[id]))
       if (direction) {
@@ -1263,7 +1275,11 @@ export function createInput(app, api) {
         const digit = digitFromEvent(e)
         if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && digit && digit !== '0') {
           e.preventDefault()
-          if (!e.repeat) equipBlueprintType(Number(digit) - 1)
+          if (!e.repeat) {
+            const list = availableTowerIndices(g, g.hero?.player)
+            const type = list[Number(digit) - 1]
+            if (type != null) equipBlueprintType(type)
+          }
           return
         }
         if (!e.repeat && matchesBinding(bcode, bindings.blueprint.menu)) {
@@ -1330,7 +1346,11 @@ export function createInput(app, api) {
           const digit = digitFromEvent(e)
           if (digit != null && digit !== '0') {
             e.preventDefault()
-            if (!e.repeat) equipBlueprintType(Number(digit) - 1)
+            if (!e.repeat) {
+              const list = availableTowerIndices(g, g.hero?.player)
+              const type = list[Number(digit) - 1]
+              if (type != null) equipBlueprintType(type)
+            }
             return
           }
           if (matchesBinding(bcode, bindings.blueprint.pick)) {

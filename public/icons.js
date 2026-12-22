@@ -163,5 +163,11 @@ export function enemyAvatarMarkup(unit, stats = {}) {
       '<path fill="#fff6c2" d="M12 9.8l1.1 1.9-1.1 2-1.1-2z"/>' +
       '<path fill="#e3b45e" d="M6.4 18.7h11.2v1.4H6.4z" opacity=".75"/>',
   }
-  return svgWrap(art[style])
+  const immuneKind = unit?.immune ?? unit?.immunity ?? (Array.isArray(unit?.immunities) ? unit.immunities[0] : null)
+  const immune = immuneKind === 'ice' || unit?.iceImmune === true
+    ? '<g aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M20.7 7L3.3 17" stroke="#9fe8ff" stroke-width="1.8" fill="none"/><path d="M9.2 4.2L12 6l2.8-1.8M9.2 19.8L12 18l2.8 1.8M4.2 9.2L6 12l-1.8 2.8M19.8 9.2L18 12l1.8 2.8" stroke="#9fe8ff" stroke-width="1.6" fill="none"/><path d="M14 8l5 3" stroke="#101920" stroke-width="2.6"/></g>'
+    : immuneKind === 'plant' || unit?.plantImmune === true
+      ? '<g aria-hidden="true"><path d="M4 19c4-1 6-4 8-8 2-4 5-6 8-7M8 14c2 1 4 1 6-1M11 10c1 2 3 3 5 3" stroke="#8ee06f" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M13 11l5 5" stroke="#101920" stroke-width="2.6"/></g>'
+      : ''
+  return svgWrap(art[style] + immune)
 }

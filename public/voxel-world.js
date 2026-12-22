@@ -1,5 +1,5 @@
 import { W, H, x, y, worldCell, fieldCell, localTree, localTile, mapAt, pads, hashSeed,
-  regionX, yardBarricadeAt, yardBarricadeRaised, yardBarricadeHeight, isGreatwood } from './world.js'
+  regionX, yardBarricadeAt, yardBarricadeRaised, yardBarricadeHeight, isGreatwood, isThreeWatches, isForestBoard } from './world.js'
 import { terrainBase, terrainGrid } from './terrain.js'
 import { treeModel, roadside, trailMarker, sunkenBoardwalk, sunkenPad } from './land-models.js'
 import { ruinVolume } from './ruin-volume.js'
@@ -49,7 +49,7 @@ const fence = compile(box => barricadeModel((color, y, z, w, h, d, angle) =>
 // models separately from their attachment lists so seams can change live.
 const sectors = new Map()
 function sector(g, map) {
-  const ruins = map.branch !== 'greatwood' && g.discovered != null && map.depth <= 3
+  const ruins = !isForestBoard(g) && g.discovered != null && map.depth <= 3
   let cache = sectors.get(map)
   if (!cache || cache.ruins !== ruins) {
     if (sectors.size >= 8) sectors.delete(sectors.keys().next().value)
@@ -97,7 +97,7 @@ export function roadsideAt(map, id) {
 function staticTile(map, cache, id) {
   if (cache.tiles[id]) return cache.tiles[id]
   const width = map.width ?? W
-  const col = x(id, width), row = map.branch === 'greatwood' ? Math.floor(id / width) : y(id, width), parts = []
+  const col = x(id, width), row = map.branch === 'greatwood' || map.branch === 'three-watches' ? Math.floor(id / width) : y(id, width), parts = []
   treesAt(map, cache, col, row, parts)
   const site = cache.footprint
   if (site.length && Math.abs(x(site[0])-col) <= 2 && Math.abs(y(site[0])-row) <= 2) {
@@ -112,7 +112,7 @@ function staticTile(map, cache, id) {
   }
   const props = roadsideAt(map, id)
   if (props) parts.push(...props)
-  if (map.area === 'ruins' && map.branch !== 'greatwood') {
+  if (map.area === 'ruins' && map.branch !== 'greatwood' && map.branch !== 'three-watches') {
     if (row >= 9 && row <= 11) {
       const walk = compile(box => sunkenBoardwalk(box, hashSeed(map.seed, 0x706c616e, col)), 3)
       const plank = walk.get((row - 10) * 3)
@@ -139,8 +139,8 @@ export function resolve(g, col, row, out, overlay) {
   const tile = staticTile(map, sector(g, map), id)
   for (const part of tile.parts) out.push(part)
   const width = g.width ?? W
-  const local = isGreatwood(g) ? col : col % W
-  if (isGreatwood(g)) {
+  const local = isForestBoard(g) ? col : col % W
+  if (isForestBoard(g)) {
     // Single continuous board: staticTile already gathered neighbouring woods.
   } else if (map.area === 'camp') {
     if (local === 0 || local === W - 1) {

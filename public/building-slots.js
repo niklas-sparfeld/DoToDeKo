@@ -3,15 +3,20 @@
 import { rules } from './config.js'
 import { sectorOf } from './world.js'
 import { isGreatwood, greatwoodSlotTotal } from './greatwood-map.js'
+import { isThreeWatches } from './three-watches-map.js'
 
 // Versioned rule flag on runs created after the split was introduced. Legacy
 // fields keep their original unrestricted or cumulative behavior.
 export const usesBuildingShares = g =>
   g?.buildingShares === 1 && g?.routeVersion === 1 && g?.act1Economy === 1 &&
-  (g.mode === 'journey' || isGreatwood(g))
+  (g.mode === 'journey' || isGreatwood(g) || isThreeWatches(g))
+
+const threeWatchesSlotTotal = g =>
+  Math.max(0, Number.isFinite(g?.threeWatches?.tuning?.slots)
+    ? g.threeWatches.tuning.slots : rules.wave.threeWatches?.slots ?? 24)
 
 const isAct1World = g =>
-  g?.mode === 'journey' && g?.act1Economy === 1 && !isGreatwood(g)
+  g?.mode === 'journey' && g?.act1Economy === 1 && !isGreatwood(g) && !isThreeWatches(g)
 
 const act1SlotsFor = g =>
   Number.isInteger(g?.frontier) && g.frontier >= 1 && g.frontier <= 10
@@ -24,6 +29,15 @@ const act1Battlefield = g =>
 
 export function buildingSlotScope(g) {
   if (!usesBuildingShares(g)) return null
+  if (isThreeWatches(g)) {
+    return {
+      kind: 'three-watches',
+      total: threeWatchesSlotTotal(g),
+      active: true,
+      towers: (g.towers ?? []).filter(t => t && !t.fixed),
+      local: () => true,
+    }
+  }
   if (isGreatwood(g)) {
     return {
       kind: 'greatwood',

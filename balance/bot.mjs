@@ -9,11 +9,13 @@ import { act, towerTotals } from '../public/actions.js'
 import { buildingCap, builtBuilds, buildTime } from '../public/state.js'
 import { isAct1, act1TowerActive, act1HasSlot, act1LocalTowers, act1TeamUsage } from '../public/act1.js'
 import { usesBuildingShares, hasBuildingSlot, buildingSlotUsage } from '../public/building-slots.js'
-import { availableCharacters, pending, ruinTile, towerLimit, levelLimit } from '../public/expedition.js'
+import { availableCharacters, pending, ruinTile, towerLimit, towerAllowed, levelLimit } from '../public/expedition.js'
 import { lightReady, siteApproach, waveStep, activeLightSite } from '../public/light.js'
 import { isRookArena, rookTuning } from '../public/rook.js'
 import { walkRoute, routeFor, closestGround } from '../public/pathing.js'
 import { isGreatwood, GREATWOOD_MIDPOINT } from '../public/greatwood-map.js'
+import { isThreeWatches, THREE_WATCHES_ENTRIES, THREE_WATCHES_ROADS } from '../public/three-watches-map.js'
+import { threeWatchesWavePackets } from '../public/three-watches.js'
 import { isVisible, isExplored } from '../public/explore.js'
 import { campOpen, topAt } from '../public/voxel-world.js'
 import { attackRay } from '../public/attack-ray.js'
@@ -107,6 +109,20 @@ function pathTiles(g, next = g.next) {
     return path
   }
   const start = sectorStart(g), end = sectorEnd(g)
+  if (isThreeWatches(g)) {
+    const path = []
+    const seen = new Set()
+    for (const entry of THREE_WATCHES_ENTRIES) {
+      let at = entry.b * g.width + entry.a
+      for (let n = 0; n < 2000 && at >= 0 && at < next.length && !seen.has(at); n++) {
+        seen.add(at)
+        if (at === end) break
+        path.push(at)
+        at = next[at]
+      }
+    }
+    return path
+  }
   // Lamp House waves leave at different shutters. The forward-most shutter is
   // shared by every wave, so plan the defense on that common approach instead
   // of stranding towers behind a later shutter.
@@ -143,6 +159,97 @@ function columnUnits(wave) {
   for (let n = 0; n < total; n++)
     list.push({ type: pattern[n % pattern.length], cycle: Math.floor(n / pattern.length) })
   return list
+}
+
+// Build a compact bot damage model for a list of Three Watches packets.
+// Packets arrive on several roads and with independent offsets; grouping by
+// enemy type keeps potential totals accurate while first/last spawn markers
+// preserve each pack's occupied window without expanding every unit.
+function threeWatchesPacketProfile(g, packets, interval = 4) {
+  if (!packets?.length) return null
+  const e = rules.wave.enemies
+  const sequence = [], types = new Map()
+  let total = 0
+  for (const packet of packets) {
+    const source = e[packet.type]
+    if (!source) continue
+    const stats = { group: packet.type, speed: source.speed || 0.04, armor: source.armor ?? 0, resist: source.resist ?? 0 }
+    const entry = types.get(packet.type) ?? { id: packet.type, ...stats, count: 0, hpTotal: 0 }
+    const hp = Math.max(1, source.hp ?? 1)
+    const count = Math.max(1, packet.count ?? 1)
+    const start = packet.startTick != null
+      ? packet.startTick - Math.max(0, Number(g.wave) || 0) * (rules.wave.threeWatches?.waveIntervalTicks ?? 900)
+      : Math.round((packet.at ?? 0) * 20)
+    const spawnAt = (n) => start + n * (packet.intervalTicks ?? 4)
+    sequence.push({ ...stats, spawn: spawnAt(0) })
+    if (count > 1) sequence.push({ ...stats, spawn: spawnAt(count - 1) })
+    entry.count += count
+    entry.hpTotal += hp * count
+    total += count
+    types.set(packet.type, entry)
+  }
+  if (!total) return null
+  sequence.sort((a, b) => a.spawn - b.spawn)
+  // Reuse the standard profile shape, then restore count-weighted speeds.
+  const profile = makeWaveProfile(sequence, types, [], interval)
+  profile.count = total
+  let invSpeed = 0, speed = 0
+  for (const type of types.values()) {
+    invSpeed += type.count / Math.max(0.001, type.speed)
+    speed += type.count * type.speed
+  }
+  profile.invSpeed = invSpeed / total
+  profile.speed = speed / total
+  return profile
+}
+
+function makeWaveProfile(sequence, types, extras, interval) {
+  let count = sequence.length || 1
+  let invSpeed = 0, speed = 0
+  for (const stats of sequence) { invSpeed += 1 / stats.speed; speed += stats.speed }
+  for (const extra of extras) count += extra.count
+  const list = [...types.values()]
+  const speeds = [], speedSlots = new Map()
+  for (const stats of sequence) {
+    let slot = speedSlots.get(stats.speed)
+    if (slot === undefined) {
+      slot = speeds.length
+      speeds.push(stats.speed)
+      speedSlots.set(stats.speed, slot)
+    }
+    stats.speedSlot = slot
+  }
+  return {
+    sequence, types: list, count, extras, speeds,
+    groups: new Map(list.map((type) => [type.id, type])),
+    interval: Math.max(1, interval ?? 20),
+    speed: speed / Math.max(1, sequence.length), invSpeed: invSpeed / Math.max(1, sequence.length),
+    armor: 0, resist: 0,
+  }
+}
+
+function threeWatchesRoadProfile(g, roadId, waveIndex = Math.max(0, Number(g.wave) || 0)) {
+  const packets = threeWatchesWavePackets(g, waveIndex)
+    .filter(packet => packet.road === roadId)
+  return threeWatchesPacketProfile(g, packets, rules.wave.threeWatches?.pack?.intervalTicks ?? 4)
+}
+
+function threeWatchesRoutePaths(g, next = g.next) {
+  const end = sectorEnd(g)
+  const routes = []
+  for (const road of THREE_WATCHES_ROADS) {
+    const entry = road.entry
+    let at = entry.b * g.width + entry.a
+    const seen = new Set(), path = []
+    for (let n = 0; n < 2000 && at >= 0 && at < next.length && !seen.has(at); n++) {
+      seen.add(at)
+      if (at === end) break
+      path.push(at)
+      at = next[at]
+    }
+    routes.push({ road, path })
+  }
+  return routes
 }
 
 function waveProfile(g) {
@@ -211,6 +318,11 @@ function waveProfile(g) {
     }
     return finish(sequence, types, [], tuning.streamInterval)
   }
+  if (isThreeWatches(g)) {
+    const packets = threeWatchesWavePackets(g, Math.max(0, Number(g.wave) || 0))
+    return threeWatchesPacketProfile(g, packets, rules.wave.threeWatches?.pack?.intervalTicks ?? 4) ??
+      finish([], new Map(), [], 4)
+  }
   const wave = currentWave(g)
   const scaling = waveScale(g, wave)
   const sequence = []
@@ -256,6 +368,12 @@ function waveProfile(g) {
 // formula as the simulation so economy decisions track catalog changes.
 function waveThreat(g) {
   if (g.area === 'ruins') return 0
+  if (isThreeWatches(g)) {
+    const profile = waveProfile(g)
+    let total = 0
+    for (const type of profile.types) total += type.hpTotal
+    return total
+  }
   if (isRookArena(g)) {
     const tuning = rookTuning(), scaling = difficultyStats(g).health ?? 1
     const cycle = ['runner', 'raider', 'runner', 'guard']
@@ -415,7 +533,7 @@ function towerBreakdown(g, entry, model, profile) {
   }
   for (let n = 0; n < profile.sequence.length; n++) {
     const type = profile.sequence[n]
-    const spawn = n * profile.interval
+    const spawn = type.spawn ?? n * profile.interval
     const base = bases[type.speedSlot]
     for (let r = 0; r < runs.length; r += 2) {
       const a = runs[r], b = runs[r + 1]
@@ -1634,7 +1752,7 @@ function greatwoodBuildChoices(g, h, policy, failed, context, state) {
   for (const type of types) {
     const base = rules.towers[type].levels[0]
     if (!base) continue
-    const weight = (policy.towerWeights[type] ?? 1) / (1 + (policy.diversity ?? 0) * counts[type])
+    const weight = (policy.towerWeights[type] ?? (watch && type >= 4 ? 0.8 : 1)) / (1 + (policy.diversity ?? 0) * counts[type])
     for (const tile of reachSet) {
       if (blocked.has(tile) || !buildableCached(g, tile) || !gwExplored(g, tile)) continue
       if (failed?.has && failed.has(tile + ':' + type)) continue
@@ -1759,6 +1877,198 @@ function gwNoteFallback(bot, g, reason) {
   bot.gwFallbackLast = key
   bot.gwFallbackReasons.push({ wave: g.wave, tick: g.tick, loopTick: bot.loopTick ?? 0, reason })
   if (bot.gwFallbackReasons.length > 20) bot.gwFallbackReasons.shift()
+}
+
+// Three Watches bots evaluate each road separately so a tower in one glade
+// covers only that road's packets. The shared route model above handles
+// single-lane worlds with much shorter paths.
+function threeWatchesBuildContext(g, entries = activeTowerEntries(g), next = g.next) {
+  const items = []
+  for (const { road, path } of threeWatchesRoutePaths(g, next)) {
+    if (!path.length) continue
+    const profile = threeWatchesRoadProfile(g, road.id)
+    if (!profile || !profile.count) continue
+    const model = buildRouteModel(g, path, profile, entries)
+    const breakdowns = entries.map(entry => towerBreakdown(g, entry, model, profile))
+    const potential = combinePotential(profile, breakdowns)
+    items.push({
+      road: road.id, path, pathSet: new Set(path), profile, model, breakdowns, potential,
+    })
+  }
+  return {
+    items, entries, wave: g.wave,
+    totalPotential: items.reduce((sum, item) => sum + item.potential, 0),
+  }
+}
+
+function threeWatchesBuildChoices(g, h, policy, failed, context) {
+  const canBuild = usesBuildingShares(g) ? hasBuildingSlot(g, h.player)
+    : builtBuilds(g, h.player) < buildingCap(g, h.player)
+  if (!canBuild) return []
+  const limit = towerLimit(g)
+  const types = rules.towers
+    .map((_, index) => index)
+    .filter(index => index < limit && towerAllowed(g, index, h.player) &&
+      (policy.towerWeights[index] ?? (index >= 4 ? 0.8 : 1)) > 0)
+  if (!types.length || !context.items.length) return []
+  const blocked = excludedTiles(g, h)
+  const bias = policy.companions && wallBias(g, policy.companions)
+  const allyTiles = new Set()
+  for (const u of g.allies) if (u.structure && u.i != null) allyTiles.add(u.i)
+  const counts = rules.towers.map(() => 0)
+  for (const t of g.towers) counts[t.type] = (counts[t.type] ?? 0) + 1
+  let maxRange = 0
+  for (const type of types) maxRange = Math.max(maxRange, rules.towers[type].levels[0].range ?? 0)
+  const reach = maxRange + 1.5
+  const nearTiles = new Map()
+  for (const item of context.items) {
+    const near = new Set()
+    for (const pt of item.path) {
+      const px = x(pt, g.width), py = y(pt, g.width)
+      const firstCol = Math.max(0, Math.floor(px - reach))
+      const lastCol = Math.min(g.width - 1, Math.ceil(px + reach))
+      const firstRow = Math.max(0, Math.floor(py - reach))
+      const lastRow = Math.min(boardHeight(g) - 1, Math.ceil(py + reach))
+      for (let row = firstRow; row <= lastRow; row++) {
+        for (let col = firstCol; col <= lastCol; col++) {
+          const tile = row * g.width + col
+          if (distance(col, row, px, py) <= reach && !item.pathSet.has(tile)) near.add(tile)
+        }
+      }
+    }
+    const list = []
+    for (const tile of near) {
+      if (!buildableCached(g, tile)) continue
+      list.push(tile)
+    }
+    nearTiles.set(item, list)
+  }
+  const choices = []
+  for (const type of types) {
+    const base = rules.towers[type].levels[0]
+    if (!base) continue
+    const weight = (policy.towerWeights[type] ?? (type >= 4 ? 0.8 : 1)) /
+      (1 + (policy.diversity ?? 0) * counts[type])
+    for (const item of context.items) {
+      for (const tile of nearTiles.get(item) ?? []) {
+        if (blocked.has(tile) || allyTiles.has(tile)) continue
+        if (failed?.size && failed.has(tile + ':' + type)) continue
+        const entry = { tile, stats: base }
+        const breakdown = towerBreakdown(g, entry, item.model, item.profile)
+        const gain = combinePotential(item.profile, item.breakdowns, breakdown) - item.potential
+        if (!(gain > 0)) continue
+        const efficiency = (gain * weight) / base.cost * (bias?.get(tile) ?? 1)
+        choices.push({ kind: 'build', i: tile, type, cost: base.cost, efficiency })
+      }
+    }
+  }
+  return choices
+}
+
+function threeWatchesUpgradeChoices(g, h, policy, failed, context) {
+  const choices = []
+  for (const t of g.towers) {
+    if (t.fixed) continue
+    if (policy.companions && !policy.companions.has(t.owner)) continue
+    if (failed?.size && failed.has('up:' + t.i)) continue
+    const def = rules.towers[t.type]
+    const next = def?.levels?.[t.level + 1]
+    if (!next || t.level + 1 >= levelLimit(g)) continue
+    const cost = towerTotals(g, [t]).cost
+    if (!(cost > 0)) continue
+    const current = towerStats(t)
+    let gain = 0
+    for (const item of context.items) {
+      let breakdowns
+      if ((next.slow ?? 0) !== (current.slow ?? 0)) {
+        const entries = context.entries.map(entry =>
+          entry.tile === t.i ? { ...entry, stats: next } : entry)
+        const model = buildRouteModel(g, item.path, item.profile, entries)
+        breakdowns = entries.map(entry => towerBreakdown(g, entry, model, item.profile))
+      } else {
+        breakdowns = item.breakdowns.slice()
+        const index = context.entries.findIndex(entry => entry.tile === t.i)
+        if (index >= 0)
+          breakdowns[index] = towerBreakdown(g, { tile: t.i, stats: next }, item.model, item.profile)
+      }
+      gain += combinePotential(item.profile, breakdowns) - item.potential
+    }
+    if (!(gain > 0)) continue
+    const weight = policy.towerWeights[t.type] ?? (t.type >= 4 ? 0.8 : 1)
+    const efficiency = (gain * weight * (policy.upgradeBias ?? 1)) / cost
+    choices.push({ kind: 'upgrade', i: t.i, type: t.type, level: t.level, cost, efficiency })
+  }
+  return choices
+}
+
+function threeWatchesBuilderAct(g, seat, policy, bot, h) {
+  const stateKey = macroStateKey(g, seat)
+  if (bot.macroKey === stateKey) return
+  let reserve = 0
+  if (policy.companions && g.party.some(p => p.type === -1 && !policy.companions.has(p.player))) {
+    if (!g.towers.some(t => t.owner && !policy.companions.has(t.owner))) return
+    reserve = rules.towers[0].levels[0].cost
+  }
+  bot.failed ??= new Set()
+  const structureKey = builderStructureKey(g, seat)
+  if (!bot.macroCache || bot.macroCache.key !== structureKey ||
+      bot.macroCache.failedSize !== bot.failed.size) {
+    const entries = activeTowerEntries(g)
+    const context = threeWatchesBuildContext(g, entries)
+    const choices = [
+      ...threeWatchesBuildChoices(g, h, policy, bot.failed, context),
+      ...threeWatchesUpgradeChoices(g, h, policy, bot.failed, context),
+    ].sort((a, b) => b.efficiency - a.efficiency)
+    let threat = 0
+    for (const item of context.items)
+      for (const type of item.profile.types) threat += type.hpTotal
+    bot.macroCache = {
+      key: structureKey, failedSize: bot.failed.size, choices,
+      threat, potential: context.totalPotential,
+    }
+  }
+  const cache = bot.macroCache
+  const margin = policy.defenseMargin ?? 0
+  const comfortable = margin > 0 && cache.threat > 0 &&
+    cache.potential >= cache.threat * margin
+  const bankCap = policy.bankCap ?? 0
+  if (comfortable && !(g.gold > bankCap)) {
+    bot.macroKey = stateKey
+    return
+  }
+  if (!(g.gold > 0)) {
+    bot.macroKey = stateKey
+    return
+  }
+  const availableGold = g.gold - reserve
+  let choice = null
+  for (const option of cache.choices) {
+    if (option.cost > availableGold) continue
+    const key = option.kind === 'build' ? option.i + ':' + option.type : 'up:' + option.i
+    if (bot.failed.has(key)) continue
+    choice = option
+    break
+  }
+  if (!choice) {
+    bot.macroKey = stateKey
+    return
+  }
+  bot.lightIdleKey = null
+  if (choice.kind === 'build') {
+    const error = act(g, { kind: 'build', i: choice.i, type: choice.type }, undefined, seat)
+    if (error) {
+      bot.failed.add(choice.i + ':' + choice.type)
+      bot.macroCache = null
+    }
+    bot.macroKey = null
+  } else {
+    const error = act(g, { kind: 'upgrade', i: choice.i }, undefined, seat)
+    if (error) {
+      bot.failed.add('up:' + choice.i)
+      bot.macroCache = null
+    }
+    bot.macroKey = null
+  }
 }
 
 function greatwoodBuilderAct(g, seat, policy, bot, h) {
@@ -1910,9 +2220,12 @@ function buildChoices(g, h, policy, profile, failed, context) {
   const canBuild = usesBuildingShares(g) ? hasBuildingSlot(g, h.player)
     : isAct1(g) ? act1HasSlot(g) : builtBuilds(g, h.player) < buildingCap(g, h.player)
   const limit = towerLimit(g)
+  const watch = isThreeWatches(g)
   const types = rules.towers
     .map((_, index) => index)
-    .filter((index) => index < limit && (policy.towerWeights[index] ?? 0) > 0)
+    .filter((index) => index < limit && (watch
+      ? towerAllowed(g, index, h.player) && (policy.towerWeights[index] ?? (index >= 4 ? 0.8 : 1)) > 0
+      : (policy.towerWeights[index] ?? 0) > 0))
   const choices = []
   if (!canBuild || !types.length) return choices
   const path = context.path
@@ -1920,7 +2233,7 @@ function buildChoices(g, h, policy, profile, failed, context) {
   const bias = policy.companions && wallBias(g, policy.companions)
   const sector = g.mode === 'journey' ? g.frontier : 1
   let sectorFirst = 0, sectorLast = g.width - 1
-  if (g.mode === 'journey' && !isGreatwood(g)) {
+  if (g.mode === 'journey' && !isGreatwood(g) && !isThreeWatches(g)) {
     sectorFirst = x(sectorStart(g, sector), g.width)
     sectorLast = sectorFirst + sectorWidth(g, sector) - 1
   }
@@ -1951,7 +2264,7 @@ function buildChoices(g, h, policy, profile, failed, context) {
   for (const type of types) {
     const base = rules.towers[type].levels[0]
     if (!base) continue
-    const weight = (policy.towerWeights[type] ?? 1) / (1 + (policy.diversity ?? 0) * counts[type])
+    const weight = (policy.towerWeights[type] ?? (watch && type >= 4 ? 0.8 : 1)) / (1 + (policy.diversity ?? 0) * counts[type])
     for (const tile of nearPath) {
       if (blocked.has(tile) || !buildableCached(g, tile)) continue
       if (isGreatwood(g) && !isExplored(g, 1, tile)) continue
@@ -2470,7 +2783,7 @@ function lightRangerAct(g, seat, h, bot, policy) {
 // sectors cannot fire on the current frontier, so reclaim them for the new
 // sector's defenses like a competent player would.
 function liquidateObsolete(g, seat, policy) {
-  if (policy.liquidateOld === false || g.mode !== 'journey' || g.phase !== 'plan' || g.camp || isGreatwood(g)) return
+  if (policy.liquidateOld === false || g.mode !== 'journey' || g.phase !== 'plan' || g.camp || isGreatwood(g) || isThreeWatches(g)) return
   if (isAct1(g)) return
   const h = g.party.find((p) => p.player === seat)
   if (!h || h.respawn) return
@@ -2539,8 +2852,11 @@ function cheapestSpend(g, h, policy) {
   const canBuild = usesBuildingShares(g) ? hasBuildingSlot(g, h.player)
     : isAct1(g) ? act1HasSlot(g) : builtBuilds(g, h.player) < buildingCap(g, h.player)
   if (canBuild) {
+    const watch = isThreeWatches(g)
     for (let type = 0; type < limit; type++) {
-      if (!((policy.towerWeights[type] ?? 0) > 0)) continue
+      const weight = policy.towerWeights[type] ?? (watch ? (type >= 4 ? 0.8 : 1) : 0)
+      if (!(weight > 0)) continue
+      if (watch && !towerAllowed(g, type, h.player)) continue
       const cost = rules.towers[type]?.levels[0]?.cost
       if (Number.isFinite(cost)) cheapest = Math.min(cheapest, cost)
     }
@@ -2684,7 +3000,7 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
     if (policy.companions && !isGreatwood(g) && g.party.some(p => p.type === -1 && !policy.companions.has(p.player))) {
       // Wait for a human layout and keep enough gold for their next tower.
       if (!g.towers.some(t => t.owner && !policy.companions.has(t.owner) &&
-          sectorOf(g, t.i) === (g.mode === 'journey' ? g.frontier : 1))) return
+          sectorOf(g, t.i) === (isThreeWatches(g) ? 1 : g.mode === 'journey' ? g.frontier : 1))) return
       reserve = rules.towers[0].levels[0].cost
     }
     // Repair damaged lane structures when standing in reach (Sunken Road).
@@ -2701,6 +3017,8 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
     }
     if (isGreatwood(g)) {
       greatwoodBuilderAct(g, seat, policy, bot, h)
+    } else if (isThreeWatches(g)) {
+      threeWatchesBuilderAct(g, seat, policy, bot, h)
     } else {
       const stateKey = macroStateKey(g, seat)
       if (bot.macroKey === stateKey) {

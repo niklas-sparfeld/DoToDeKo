@@ -107,9 +107,10 @@ progression when testing those mechanics.
 - **Catalog** — [Replay behavior](../config/README.md#validation-and-replay)
   spans runs. Validate disk input in `catalog.mjs` and inspect `config.js`
   for runtime indexing, scaling, inventory and progression.
-- **Browser assets** — The server discovers non-hidden JS, CSS and HTML at startup and versions
-  linked stylesheets and the JS entry. New modules need no allowlist.
-  Check the HTML replacements in `server.mjs` when changing entry tags. Stale clients reload.
+- **Browser assets** — The server discovers non-hidden JS, CSS and HTML at startup, refreshes the
+  set when the page or an unknown asset is requested, and versions linked stylesheets and the JS
+  entry. New modules need no allowlist. Check the HTML replacements in `server.mjs` when changing
+  entry tags. Stale clients reload.
 
 ## Browser checks
 

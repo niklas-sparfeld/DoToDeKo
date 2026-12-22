@@ -1,5 +1,6 @@
 import { boardHeight, fieldMargin, worldCell, x, y, sectorStart, sectorEnd, regionX, sectorWidth, W, START } from './world.js'
 import { isGreatwood } from './greatwood-map.js'
+import { isThreeWatches } from './three-watches-map.js'
 import { scoutDialog, bells } from './light-ui.js'
 import { planningFocus } from './camera-focus.js'
 import { createJournal } from './journal.js'
@@ -455,8 +456,8 @@ $('restart').onclick = () => {
   if (ended()) net.send('reset')
   else net.send('mode', null, {
     mode: app.g.mode,
-    ...(app.g.mode === 'endless' || isGreatwood(app.g)
-      ? { world: isGreatwood(app.g) ? 'greatwood' : app.g.world ?? app.g.area } : {}),
+    ...(app.g.mode === 'endless' || isGreatwood(app.g) || isThreeWatches(app.g)
+      ? { world: isThreeWatches(app.g) ? 'three-watches' : isGreatwood(app.g) ? 'greatwood' : app.g.world ?? app.g.area } : {}),
   })
 }
 $('newRun').onclick = () => {
@@ -495,7 +496,7 @@ $('returnPatrol').onclick = () => {
 }
 $('startWave').onclick = () => {
   if (!app.g || !app.online) return
-  if (app.g.gates && !isGreatwood(app.g)) {
+  if (app.g.gates && !isGreatwood(app.g) && !isThreeWatches(app.g)) {
     if (app.g.depth === 5 && !app.g.outing) return scoutDialog(app.g, net.send)
     return net.send('returnCamp')
   }
@@ -514,14 +515,14 @@ function journeyView() {
   c.fillRect(0, 0, strip.width, strip.height)
   c.fillStyle = '#b58d50'
   c.fillRect(0, 23, strip.width, 4)
-  if (!isGreatwood(g) && g.routeVersion && g.frontier >= 5) {
+  if (!isGreatwood(g) && !isThreeWatches(g) && g.routeVersion && g.frontier >= 5) {
     const camp = (regionX(5, g.frontier, g) + W) * span
     const flash = performance.now() < doorsFlashUntil && Math.floor(performance.now() / 250) % 2
     c.fillStyle = flash ? '#fff1aa' : g.gates ? '#67eed9' : '#887969'
     c.fillRect(camp - 2, 4, 4, 42)
     for (const y of [5, 45]) c.fillRect(camp - 6, y - 4, 12, 8)
   }
-  for (let d = 1; d <= (isGreatwood(g) ? 1 : g.frontier); d++) {
+  for (let d = 1; d <= (isGreatwood(g) || isThreeWatches(g) ? 1 : g.frontier); d++) {
     c.fillStyle = d === g.depth ? '#ffda83' : '#a5b88a'
     c.fillRect((regionX(d, g.frontier, g) + sectorWidth(g, d) / 2) * span - 4, 17, 8, 16)
   }
@@ -658,7 +659,9 @@ function render(now) {
       const next = app.tool === 'build' && i != null
         ? (queueHover ? planPreview(g, i, app.type, g.hero) : preview(g, i, app.type, g.hero))
         : null
-      const info = typeof next === 'string' ? reasonText(next, next) : i != null && !hero && g.area !== 'ruins' ? inspectTip(g, i) : null
+      const info = typeof next === 'string' ? reasonText(next, next)
+        : next?.warning ? reasonText(next.warning, next.warning)
+        : i != null && !hero && g.area !== 'ruins' ? inspectTip(g, i) : null
       $('inspect').hidden = !info
       if (info) renderInspect($('inspect'), info)
       cached = { g, i, tool: app.tool, type: app.type, queueHover, version: localeVersion(), next: Array.isArray(next) ? next : g.next }
@@ -787,9 +790,9 @@ function handleSnapshot(snapshot) {
     applyCatalog(data)
   }
   const journey = snapshot.mode === 'journey'
-  if (isGreatwood(snapshot) && $('roads').open) $('roads').close()
-  $('returnPatrol').hidden = !isGreatwood(snapshot) || snapshot.mode !== 'journey'
-  $('replayEnding').hidden = !snapshot.gates || isGreatwood(snapshot)
+  if ((isGreatwood(snapshot) || isThreeWatches(snapshot)) && $('roads').open) $('roads').close()
+  $('returnPatrol').hidden = !(isGreatwood(snapshot) || isThreeWatches(snapshot)) || snapshot.mode !== 'journey'
+  $('replayEnding').hidden = !snapshot.gates || isGreatwood(snapshot) || isThreeWatches(snapshot)
   view.setFrontier(snapshot.width / W, fieldMargin(snapshot), boardHeight(snapshot))
   const mine = snapshot.party.find(p => p.player === app.seat)
   if (mine?.skipped && mine.skipped !== app.g?.hero.skipped) {
@@ -881,6 +884,9 @@ function handleSnapshot(snapshot) {
       if (snapshot.greatwood?.phase === 'opening' && snapshot.hero?.i != null)
         focus(snapshot.hero.i, snapshot)
       else focus(sectorEnd(snapshot), snapshot)
+    } else if (isThreeWatches(snapshot)) {
+      focus(sectorEnd(snapshot), snapshot)
+      view.zoom(Math.min(1.7, Math.max(0.75, view.w / 1250)))
     }
     else focus(sectorStart(snapshot, snapshot.depth) + (snapshot.gates && snapshot.depth === 5 ? 31 : 20), snapshot)
   }
@@ -890,10 +896,10 @@ function handleSnapshot(snapshot) {
   }
   if (snapshot.light && snapshot.light.location !== 'rook' && previous?.phase === 'plan' && snapshot.phase === 'play') bells.stroke()
   if ($('roads').open) {
-    if (!snapshot.gates || snapshot.outing || isGreatwood(snapshot)) $('roads').close()
+    if (!snapshot.gates || snapshot.outing || isGreatwood(snapshot) || isThreeWatches(snapshot)) $('roads').close()
     else if (JSON.stringify(previous?.gates) !== JSON.stringify(snapshot.gates)) scoutDialog(snapshot, net.send)
   }
-  if (snapshot.gates && snapshot.depth === 5 && !isGreatwood(snapshot) && (snapshot.depth !== previous?.depth || snapshot.outing !== previous?.outing))
+  if (snapshot.gates && snapshot.depth === 5 && !isGreatwood(snapshot) && !isThreeWatches(snapshot) && (snapshot.depth !== previous?.depth || snapshot.outing !== previous?.outing))
     view.focus(regionX(5, snapshot.frontier, snapshot) + 31, snapshot.outing === 'west' ? 3 : snapshot.outing ? 17 : 10)
   if (snapshot.camp) {
     if (changed) {
@@ -911,7 +917,9 @@ function handleSnapshot(snapshot) {
     }))
   } else if (previous && previous.phase === 'play' && snapshot.phase === 'plan') {
     if (app.hero) app.tool = 'move'
-    toast(isGreatwood(snapshot)
+    toast(isThreeWatches(snapshot)
+      ? t(snapshot.threeWatches?.secured ? 'deploy.toast.threeWatchesSecured' : 'deploy.toast.greatwoodCleared')
+      : isGreatwood(snapshot)
       ? t(snapshot.greatwood?.secured ? 'deploy.toast.greatwoodSecured' : 'deploy.toast.greatwoodCleared')
       : snapshot.light
         ? t(snapshot.gates ? 'deploy.toast.roadsOpen' : 'deploy.toast.lightPlan')

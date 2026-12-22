@@ -5,6 +5,8 @@ import { availableCharacters, isHeroChoice } from './public/expedition.js'
 import { depart } from './public/state.js'
 import { WORKER, isBuilderType } from './public/builders.js'
 import { isGreatwood } from './public/greatwood-map.js'
+import { isThreeWatches } from './public/three-watches-map.js'
+import { tradeFor, tradeLocked, WATCH_TRADE_IDS } from './public/watch-trades.js'
 import { buildingSlotUsage } from './public/building-slots.js'
 import { isRookArena } from './public/rook.js'
 import { cancelRangerHold } from './public/rifle-skills.js'
@@ -70,7 +72,7 @@ function exchange(run, from, to) {
   cancelSwaps(run, from)
   cancelSwaps(run, to)
   if (run.bots.has(to)) run.bots.set(to, null)
-  if (isGreatwood(run.game)) assignRoles(run)
+  if (isGreatwood(run.game) || isThreeWatches(run.game)) assignRoles(run)
 }
 
 export function partyAction(run, seat, command) {
@@ -93,7 +95,7 @@ export function partyAction(run, seat, command) {
     if (!run.bots.delete(target)) return 'Choose an AI companion'
     run.names?.delete(target)
     depart(g, target)
-    if (isGreatwood(g)) assignRoles(run)
+    if (isGreatwood(g) || isThreeWatches(g)) assignRoles(run)
     return
   }
   if (g.camp || g.phase === 'lost') return 'Cannot swap right now'
@@ -292,6 +294,51 @@ function assignGreatwoodRoles(run, choices) {
   applyRolePlan(run, roles, g)
 }
 
+// All Three Watches seats are builders. Existing bot seats keep their builder
+// style; bots prefer missing trades and never add a seat just to fill one.
+function assignThreeWatchesRoles(run, choices) {
+  const g = run.game
+  const builderTypes = choices.filter(type => isBuilderType(type))
+  const builder = builderTypes.includes(WORKER) ? WORKER : builderTypes[0]
+  if (builder === undefined) return
+  const botSeats = [...run.bots.keys()].sort((a, b) => a - b)
+  const roles = new Map()
+  for (const seat of botSeats) {
+    const h = character(run, seat)
+    if (h && isBuilderType(h.type)) roles.set(seat, h.type)
+    else roles.set(seat, builder)
+  }
+  applyRolePlan(run, roles, g)
+  // Place builder bots first; preserve human choices and already locked picks.
+  for (const seat of botSeats) {
+    const h = character(run, seat)
+    if (!h || !isBuilderType(h.type)) continue
+    if (tradeLocked(g, seat)) continue
+    const current = tradeFor(g, seat)
+    // Keep a pick already stored on the seat (including a human's choice
+    // before takeover); only choose for seats without a trade.
+    if (current && WATCH_TRADE_IDS.includes(current)) continue
+    const counts = new Map(WATCH_TRADE_IDS.map(id => [id, 0]))
+    for (const member of g.party) {
+      if (!isBuilderType(member.type)) continue
+      const picked = tradeFor(g, member.player)
+      if (picked) counts.set(picked, (counts.get(picked) ?? 0) + 1)
+    }
+    const missing = WATCH_TRADE_IDS
+      .filter(id => (counts.get(id) ?? 0) === 0)
+      .sort((a, b) => WATCH_TRADE_IDS.indexOf(a) - WATCH_TRADE_IDS.indexOf(b))
+    let pick = missing[0]
+    if (!pick) {
+      const order = [...WATCH_TRADE_IDS].sort((a, b) =>
+        (counts.get(a) ?? 0) - (counts.get(b) ?? 0) ||
+        WATCH_TRADE_IDS.indexOf(a) - WATCH_TRADE_IDS.indexOf(b))
+      pick = order[0] ?? WATCH_TRADE_IDS[0]
+    }
+    const error = act(g, { kind: 'trade', type: pick }, undefined, seat)
+    if (error) run.bots.set(seat, null)
+  }
+}
+
 // Rook's arena wants one job of each kind whenever seats allow: a Builder for
 // the road, a Rifleman for the flags and a Warden for the boss.
 function assignRookRoles(run, choices) {
@@ -344,9 +391,10 @@ export function assignRoles(run) {
   const g = run.game
   if (!run.bots.size || g.camp || g.phase === 'lost') return
   const humans = g.party.filter(h => !run.bots.has(h.player))
-  if (!humans.length && !isGreatwood(g)) return
+  if (!humans.length && !isGreatwood(g) && !isThreeWatches(g)) return
   const choices = availableCharacters(g)
-  if (isRookArena(g) && !isGreatwood(g)) return assignRookRoles(run, choices)
+  if (isRookArena(g) && !isGreatwood(g) && !isThreeWatches(g)) return assignRookRoles(run, choices)
+  if (isThreeWatches(g)) return assignThreeWatchesRoles(run, choices)
   if (isGreatwood(g)) return assignGreatwoodRoles(run, choices)
   const builderAllowed = choices.includes(WORKER)
   const free = new Set(choices.filter(type => isHeroChoice(type) && rules.loadouts.heroes[type]))

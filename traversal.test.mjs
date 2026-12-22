@@ -8,6 +8,7 @@ import { validate } from './catalog.mjs'
 
 test('all defenses block raiders, but players can walk across runes', () => {
   for (const [type, tower] of rules.towers.entries()) {
+    if (tower.trade) continue
     const g = fresh('forest')
     const i = START + 26
     assert.equal(act(g, { kind: 'deploy', type: -1 }, undefined, 1), undefined)

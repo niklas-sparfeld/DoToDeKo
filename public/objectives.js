@@ -2,6 +2,8 @@ import { shutterGoal, winchTicks, waveStep, lampShutter } from './light.js'
 import { rules, waves, currentWave, waveComposition } from './config.js'
 import { capture, contested, flagOwner, controlledFlags, ticketStart, deathTicket } from './camp-map.js'
 import { isGreatwood, greatwoodMaskBit } from './greatwood-map.js'
+import { isThreeWatches } from './three-watches-map.js'
+import { threeWatchesNextGrant } from './three-watches.js'
 import { isRookArena, rookPhaseLabel, ROOK_BRIEFING } from './rook.js'
 import { t, content } from './i18n.js'
 
@@ -453,10 +455,33 @@ function greatwoodObjective(g) {
   }
 }
 
+function threeWatchesObjective(g) {
+  const tw = g.threeWatches ?? {}
+  const total = Math.max(1, waves(g).length)
+  const index = Math.min(total, Math.max(0, Number(g.wave) || 0) + 1)
+  const journal = rules.journal?.find?.(entry => entry.id === 'three-watches')
+  const grant = threeWatchesNextGrant(g)
+  const roads = ['north', 'middle', 'south'].map(id => t('objectives.direction.' + id, undefined, id))
+  const status = tw.secured ? t('objectives.patrolSecured')
+    : g.phase === 'plan'
+      ? t('objectives.planPrefix') + roads.join(' + ')
+      : t('objectives.waveOf', { wave: index, total }) +
+        (grant ? ' · ' + t('hud.nextGrant', { seconds: Math.ceil(grant.inTicks / 20), gold: grant.gold, slots: grant.slots }) : '')
+  return {
+    tone: tw.secured ? 'jade' : 'gold',
+    icon: 'tower',
+    title: content('world', 'three-watches', 'name', 'The Three Watches'),
+    detail: journal ? content('journal', journal.id, 'hint', journal.hint) : '',
+    status,
+    meter: { label: t('objectives.wavesCleared'), value: tw.secured ? total : Math.min(total, Math.max(0, index - 1)), max: total },
+  }
+}
+
 // Structured objective model for the deployment briefing. Pure so the client
 // can render every mode consistently and tests can cover each state transition.
 export function objectiveFor(g) {
   if (!g) return null
+  if (isThreeWatches(g)) return threeWatchesObjective(g)
   if (isGreatwood(g)) return greatwoodObjective(g)
   if (g.light) return lightObjective(g)
   const area = ['ravine', 'forest', 'ruins', 'camp'].includes(g.mode) ? g.mode : g.area

@@ -2,6 +2,7 @@
 import { configureWorld, hashSeed, seededRandom, specialAt } from './world.js'
 import { isBuilderType } from './builders.js'
 import { isGreatwood } from './greatwood-map.js'
+import { isThreeWatches } from './three-watches-map.js'
 export let rules, terrain
 let waveDecks = new Map()
 export function configure(config) {
@@ -124,11 +125,14 @@ function generatedWaves(g) {
   waveDecks.set(key, deck)
   return deck
 }
-export const waves = g => isGreatwood(g)
-  ? (g.greatwood?.waves ?? rules.wave.greatwood?.waves ?? [])
-  : (g?.light && columns[g.depth]) || (g ? generatedWaves(g) : rules.wave.forest)
+export const waves = g => isThreeWatches(g)
+  ? (g.threeWatches?.waves ?? rules.wave.threeWatches?.waves ?? [])
+  : isGreatwood(g)
+    ? (g.greatwood?.waves ?? rules.wave.greatwood?.waves ?? [])
+    : (g?.light && columns[g.depth]) || (g ? generatedWaves(g) : rules.wave.forest)
 export const currentWave = (g) => {
   const list = waves(g)
+  if (isThreeWatches(g)) return list[Math.min(list.length - 1, Math.max(0, Number(g.wave) || 0))]
   if (isGreatwood(g) && list.length >= 3 && g.wave >= list.length) {
     const over = g.wave - list.length
     return list[list.length - 3 + (over % 3)]
@@ -137,6 +141,19 @@ export const currentWave = (g) => {
 }
 export function waveSize(g) {
   const wave = currentWave(g)
+  if (isThreeWatches(g)) {
+    const tuning = g.threeWatches?.tuning ?? rules.wave.threeWatches ?? {}
+    const solo = g.threeWatches?.solo ?? ((g.party?.length ?? 0) <= 1)
+    const roads = [...new Set((wave?.packets ?? []).map(packet => packet.road))]
+    const active = new Set(solo ? roads.slice(0, 2) : roads)
+    let total = 0
+    for (const packet of wave?.packets ?? []) {
+      if (!active.has(packet.road)) continue
+      const count = tuning[packet.kind]?.count ?? 0
+      total += solo ? Math.ceil(count / 2) : count
+    }
+    return total
+  }
   if (Array.isArray(wave?.groups)) {
     let total = 0
     for (const group of wave.groups) {
@@ -151,7 +168,14 @@ export function waveSize(g) {
 }
 export function waveComposition(wave) {
   const counts = new Map()
-  if (Array.isArray(wave?.groups)) {
+  if (Array.isArray(wave?.packets)) {
+    const tuning = rules.wave.threeWatches ?? {}
+    for (const packet of wave.packets) {
+      const def = tuning[packet.kind]
+      if (!def) continue
+      counts.set(def.type, (counts.get(def.type) ?? 0) + def.count)
+    }
+  } else if (Array.isArray(wave?.groups)) {
     for (const group of wave.groups) {
       const pattern = group.pattern ?? ['raider']
       const total = pattern.length * (group.repeats ?? 1)
@@ -178,6 +202,7 @@ export function waveComposition(wave) {
 }
 export function waveSummary(wave) {
   if (!wave) return ''
+  if (Array.isArray(wave.packets)) return wave.name ?? ''
   const parts = waveComposition(wave).map(entry => entry.count + ' ' + entry.name)
   return (wave.variantName ? wave.variantName + ' · ' : '') + parts.join(' & ')
 }
@@ -295,6 +320,7 @@ export function waveScale(g, wave = currentWave(g)) {
   const chapter = staged && (legacy || stage <= 3)
     ? rules.journal[chapterIndex - 1]
     : null
+  if (isThreeWatches(g)) return { areaScale: 1, cycle: 0, healthScale: 1 }
   const area = areaOf(g)
   const greatwoodCycle = isGreatwood(g) &&
     waves(g).length > 0 && g.wave >= waves(g).length
@@ -608,9 +634,25 @@ export const enemy = (u) => u.structure
 export const structure = (t) => rules.towers[t.type].structure
 export const deckHeight = 15 / 32
 export const towerStats = (t) => rules.towers[t.type].levels[t.level]
+function watchAuraRange(t, g) {
+  if (!g || !t || !Array.isArray(g.towers)) return 0
+  const radius = g.threeWatches?.tuning?.auraRadius ?? rules.wave.threeWatches?.auraRadius ?? 3
+  const width = g.width ?? 155
+  const col = t.i % width, row = Math.floor(t.i / width)
+  let bonus = 0
+  for (const aura of g.towers ?? []) {
+    if (!aura || aura.building > 0 || (aura.hp != null && !(aura.hp > 0))) continue
+    if (g.towerMove?.id === aura.id && g.towerMove?.stage === 'carry') continue
+    const def = rules.towers[aura.type]?.levels?.[0]?.aura
+    if (!def || def.kind !== 'range') continue
+    const ac = aura.i % width, ar = Math.floor(aura.i / width)
+    if (Math.hypot(col - ac, row - ar) <= radius) { bonus = Math.max(bonus, def.value); break }
+  }
+  return bonus
+}
 export const range = (t, g) =>
   towerStats(t).range + (t.rangeBonus ?? (g ? specialAt(g, t.i)?.range : 0) ?? 0) +
-  (g ? buffTotal(g, 'range') : 0)
+  (g ? buffTotal(g, 'range') : 0) + watchAuraRange(t, g)
 export const refund = (g, t) => Math.floor(t.spent * (g.phase === 'plan' ? 1 : rules.wave.refund))
 
 export function gainXp(g, h, amount) {

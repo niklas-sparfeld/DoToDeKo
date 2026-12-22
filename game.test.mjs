@@ -50,8 +50,9 @@ test('Endless offers every campaign world with its map, roster and rules', () =>
   assert.deepEqual(worlds.map(world => world.name), [
     ...rules.journal.slice(0, 10).map(entry => entry.title),
     rules.journal[11].title,
+    rules.journal[12].title,
   ])
-  assert.equal(worlds.at(-1).id, 'greatwood')
+  assert.equal(worlds.at(-1).id, 'three-watches')
   for (const world of worlds) {
     const g = fresh('endless', 1, 7, 'normal', undefined, world.id)
     assert.equal(g.mode, 'endless', world.id)
@@ -64,13 +65,18 @@ test('Endless offers every campaign world with its map, roster and rules', () =>
     if (world.id === 'greatwood') {
       assert.equal(g.branch, 'greatwood')
       assert.deepEqual(availableCharacters(g), [-1, -2, 0, 1, 2, 'ranger'])
+    } else if (world.id === 'three-watches') {
+      assert.equal(g.branch, 'three-watches')
+      assert.equal(g.gold, rules.wave.threeWatches.gold)
+      assert.equal(g.hp, rules.wave.threeWatches.hearts)
+      assert.deepEqual(availableCharacters(g), [-1, -2])
     } else {
       if (world.depth <= 3) assert.deepEqual(availableCharacters(g), [-1, -2])
       if (world.depth === 4) assert.deepEqual(availableCharacters(g), [-1, -2, 0, 1, 2])
       if (world.depth === 5) assert.deepEqual(availableCharacters(g), ['ranger'])
       if (world.depth >= 6) assert.ok(availableCharacters(g).includes(0), world.id)
     }
-    if (world.depth >= 6 && world.id !== 'greatwood') {
+    if (world.depth >= 6 && world.id !== 'greatwood' && world.id !== 'three-watches') {
       assert.equal(g.light?.location, ['rime', 'yard', 'ferry', 'lamp', 'rook'][world.depth - 6])
       assert.ok(g.light.sites.length > 0)
     }

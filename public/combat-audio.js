@@ -456,15 +456,28 @@ export const combatAudio = {
     thump(c, out, { duration: 0.46, volume: 0.66, from: 92, to: 28, wave: 'sine' })
     return true
   },
-  towerShot({ kind = 'bolt', gain = 1, pan = 0 } = {}) {
+  towerShot({ kind = 'bolt', gain = 1, pan = 0, bounce = 0 } = {}) {
     const c = running()
     if (!c) return false
     const now = c.currentTime
-    if (lastTowerAt.has(kind) && now - lastTowerAt.get(kind) < 0.09) return false
-    lastTowerAt.set(kind, now)
+    const key = kind === 'bounce' ? 'bounce-' + bounce : kind
+    const gap = kind === 'thunder' ? 0.18 : kind === 'bounce' ? 0.02 : 0.09
+    if (lastTowerAt.has(key) && now - lastTowerAt.get(key) < gap) return false
+    lastTowerAt.set(key, now)
     const out = output(c, gain, pan)
     const jitter = 1 + (Math.random() - 0.5) * 0.12
-    if (kind === 'spire') {
+    if (kind === 'bounce') {
+      const pitch = (520 + 120 * bounce) * jitter
+      burst(c, out, { duration: 0.055, volume: 0.32, type: 'highpass', from: pitch * 1.8, to: pitch, q: 0.7, offset: Math.random() * 0.2 })
+      thump(c, out, { duration: 0.07, volume: 0.2, from: pitch, to: pitch * 0.72, wave: 'triangle' })
+    } else if (kind === 'thunder') {
+      thump(c, out, { duration: 0.42, volume: 0.5, from: 164 * jitter, to: 92, wave: 'sine' })
+      thump(c, out, { duration: 0.19, volume: 0.24, from: 328 * jitter, to: 210, wave: 'triangle' })
+      burst(c, out, { start: 0.01, duration: 0.09, volume: 0.38, type: 'highpass', from: 3600 * jitter, to: 900, q: 0.8, offset: Math.random() * 0.2 })
+    } else if (kind === 'roots') {
+      burst(c, out, { duration: 0.15, volume: 0.42, type: 'lowpass', from: 420 * jitter, to: 130, q: 0.9, offset: Math.random() * 0.2 })
+      thump(c, out, { duration: 0.12, volume: 0.3, from: 120 * jitter, to: 58, wave: 'triangle' })
+    } else if (kind === 'spire') {
       burst(c, out, { duration: 0.22, volume: 0.9, type: 'lowpass', from: 1100 * jitter, to: 170, q: 0.8, offset: Math.random() * 0.2 })
       thump(c, out, { duration: 0.25, volume: 0.62, from: 120 * jitter, to: 38, wave: 'triangle' })
     } else if (kind === 'ember') {
@@ -719,6 +732,7 @@ export function createCombatSoundTracker(audio = combatAudio, view) {
       const from = Array.isArray(shot.from) ? shot.from : shot.target
       audio.towerShot?.({
         kind: shot.effect,
+        bounce: shot.bounce ?? 0,
         gain: distanceGain(listener, from?.[0], from?.[1], false),
         pan: panFor(listener, from?.[0], from?.[1]),
       })

@@ -1,6 +1,6 @@
 import {
   cell, worldCell, fieldMargin, forestMargin, position, modelScale, elevation, elevationAt, areaOf, areaAt,
-  regionX, sectorOf, sectorWidth, W, H, x, y, isGreatwood, boardHeight,
+  regionX, sectorOf, sectorWidth, W, H, x, y, isGreatwood, isThreeWatches, isForestBoard, boardHeight,
 } from './world.js'
 import { enemy, heroStats } from './config.js'
 
@@ -422,7 +422,7 @@ export function resetMinimapView(view = {}) {
 // current frontier or any earlier sector the player walked back into.
 export function worldRegion(g, focus = null) {
   const cols = g.width ?? W
-  if (isGreatwood(g)) {
+  if (isForestBoard(g)) {
     return { x: 0, width: cols, depth: 1, area: 'forest', current: true }
   }
   if (g.mode !== 'journey') {
@@ -448,7 +448,7 @@ export function localMinimapTransform(g, canvasWidth, canvasHeight, focus = null
   const tilt = Number.isFinite(view?.tilt)
     ? Math.max(Math.PI / 9, Math.min(4 * Math.PI / 9, view.tilt))
     : minimapTilt
-  const greatwood = isGreatwood(g)
+  const greatwood = isForestBoard(g)
   const rows = boardHeight(g)
   const projectionView = greatwood
     ? projection(angle, tilt, null, g.width ?? W, rows)

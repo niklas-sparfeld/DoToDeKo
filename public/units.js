@@ -4,6 +4,7 @@ import { W, x, y, sectorEnd, elevationAt } from './world.js'
 import { pointOpen } from './navigation.js'
 import { walkRoute } from './pathing.js'
 import { isGreatwood } from './greatwood-map.js'
+import { isThreeWatches } from './three-watches-map.js'
 
 export const distance = (a, b, width = W) => Math.hypot(x(a, width) - x(b, width), y(a, width) - y(b, width))
 
@@ -57,7 +58,7 @@ function spawnOpen(g, h, i, paths) {
 }
 
 export function revive(g, h) {
-  if (g.gates && g.depth === 5 && !isGreatwood(g)) {
+  if (g.gates && g.depth === 5 && !isGreatwood(g) && !isThreeWatches(g)) {
     Object.assign(h, station(sectorEnd(g, 5) - 30, g.width), { hp: heroStats(h).hp })
     clearBuffs(h)
     return
@@ -72,7 +73,7 @@ export function revive(g, h) {
 
 export function retreatHero(g, h) {
   const [a, b] = Number.isFinite(h.a) ? [h.a, h.b] : [x(h.i, g.width), y(h.i, g.width)]
-  const depths = isGreatwood(g) ? [g.frontier] : g.mode === 'journey' ? Array.from({ length: g.frontier }, (_, n) => n + 1) : [g.frontier]
+  const depths = isGreatwood(g) || isThreeWatches(g) ? [g.frontier] : g.mode === 'journey' ? Array.from({ length: g.frontier }, (_, n) => n + 1) : [g.frontier]
   let site, nearest = Infinity
   for (const depth of depths) {
     const end = sectorEnd(g, depth), paths = walkRoute(g, end)

@@ -25,9 +25,17 @@ import {
   GREATWOOD_ENTRIES, GREATWOOD_KEEP, GREATWOOD_MASK_CHARS, greatwoodSlotTotal,
 } from './greatwood-map.js'
 import {
+  THREE_WATCHES_ID, THREE_WATCHES_VERSION, isThreeWatches, threeWatchesUnlocked,
+  greatwoodVictoryRecorded,
+} from './three-watches-map.js'
+import {
   newGreatwoodState, updateGreatwoodVision, prepareGreatwoodWave, greatwoodTuning,
   greatwoodSeat, keepSpawnTiles, ringSpawnTiles, greatwoodOpeningStartTiles,
 } from './greatwood.js'
+import {
+  newThreeWatchesState, threeWatchesTuning, threeWatchesWaves, threeWatchesSlotTotal,
+  prepareThreeWatchesCheckpoint, prepareThreeWatchesStart,
+} from './three-watches.js'
 import { hashSeed, boardHeight, boardTiles, greatwoodKeepTile, greatwoodEntryTile } from './world.js'
 
 // Only Journey and Endless are advertised as run-creation modes. Legacy camp
@@ -97,14 +105,17 @@ export function endlessWorldName(value) {
 }
 export function worldDefFor(g) {
   if (!g) return null
+  if (isThreeWatches(g)) return findWorld('three-watches')
   if (isGreatwood(g)) return findWorld('greatwood')
   if (g.mode === 'endless') {
     if (g.world) return findWorld(g.world)
     if (!g.routeVersion) return g.depth === 1 && g.area === 'ravine' ? findWorld('ravine') : null
-    return worldDefs().find(def => def.depth === g.depth && def.area === g.area && def.id !== 'greatwood') ?? null
+    return worldDefs().find(def => def.depth === g.depth && def.area === g.area &&
+      def.id !== 'greatwood' && def.id !== 'three-watches') ?? null
   }
   if (g.mode === 'journey' && Number.isInteger(g.frontier)) {
-    return worldDefs().find(def => def.depth === g.frontier && def.id !== 'greatwood') ?? null
+    return worldDefs().find(def => def.depth === g.frontier &&
+      def.id !== 'greatwood' && def.id !== 'three-watches') ?? null
   }
   if (g.mode === 'camp') return findWorld('timberwatch')
   return null
@@ -151,9 +162,9 @@ export function install(g, state) {
 export function saveCheckpoint(g) {
   for (const h of g.party) saveHeroProgress(g, h)
   const saved = structuredClone(g)
-  // Greatwood checkpoints hold only the battlefield wave start, never the
+  // Branch checkpoints hold only the battlefield wave start, never the
   // suspended Camp snapshot or recursive run containers.
-  if (isGreatwood(g)) {
+  if (isGreatwood(g) || isThreeWatches(g)) {
     delete saved.savedCamp
     delete saved.run
     delete saved.connections
@@ -252,9 +263,12 @@ function validGreatwoodMask(value) {
   return typeof value === 'string' && value.length === GREATWOOD_MASK_CHARS && /^[0-9a-f]+$/.test(value)
 }
 
-function validSavedCamp(camp) {
+function validSavedCamp(camp, allowedBranches = []) {
   if (!isRecord(camp)) return false
-  if (camp.savedCamp !== undefined || camp.branch !== undefined || camp.greatwood !== undefined) return false
+  if (camp.savedCamp !== undefined || camp.branch !== undefined) return false
+  for (const key of ['greatwood', 'threeWatches'])
+    if (camp[key] !== undefined &&
+        (!allowedBranches.includes(key) || !isRecord(camp[key]))) return false
   if (!Number.isInteger(camp.width) || camp.width < W || camp.width % W !== 0) return false
   if (!Number.isInteger(camp.seed) || camp.seed < 0 || camp.seed > 0xffffffff) return false
   if (!Array.isArray(camp.party) || !camp.party.every(isRecord)) return false
@@ -272,7 +286,7 @@ function validGreatwoodState(state) {
       state.frontier < 1 || state.frontier > 10) return false
   if (state.routeVersion !== 1) return false
   if (state.light !== undefined || state.camp !== undefined) return false
-  if (!validSavedCamp(state.savedCamp)) return false
+  if (!validSavedCamp(state.savedCamp, ['threeWatches'])) return false
   if (state.gates !== undefined && (!isRecord(state.gates) || !isRecord(state.gates.east) || !isRecord(state.gates.west))) return false
   const gw = state.greatwood
   if (!isRecord(gw) || gw.version !== GREATWOOD_VERSION) return false
@@ -325,10 +339,77 @@ function validGreatwoodState(state) {
   return true
 }
 
+function normalizeWatchTrades(raw) {
+  const out = {}
+  if (isRecord(raw)) {
+    for (const [key, value] of Object.entries(raw)) {
+      if (!/^[1-9][0-9]*$/.test(key)) continue
+      if (value === null || value === undefined) continue
+      if (['rigger', 'bowyer', 'bellfounder'].includes(value)) out[key] = value
+    }
+  }
+  return out
+}
+function normalizeWatchLocks(raw) {
+  const out = {}
+  if (isRecord(raw)) {
+    for (const [key, value] of Object.entries(raw)) {
+      if (!/^[1-9][0-9]*$/.test(key)) continue
+      if (typeof value === 'boolean') out[key] = value
+    }
+  }
+  return out
+}
+
+function validThreeWatchesState(state) {
+  if (state.branch !== THREE_WATCHES_ID || state.branchVersion !== THREE_WATCHES_VERSION) return false
+  if ((state.mode !== 'journey' && state.mode !== 'endless') ||
+      (state.mode === 'endless' && state.world !== THREE_WATCHES_ID) ||
+      state.area !== 'forest' || state.width !== GREATWOOD_WIDTH) return false
+  if (state.height !== undefined && state.height !== GREATWOOD_HEIGHT) return false
+  if (!Number.isInteger(state.depth) || state.depth < 1 || !Number.isInteger(state.frontier) ||
+      state.frontier < 1 || state.frontier > 10) return false
+  if (state.routeVersion !== 1) return false
+  if (state.light !== undefined || state.camp !== undefined) return false
+  if (!validSavedCamp(state.savedCamp, ['greatwood'])) return false
+  if (state.gates !== undefined && (!isRecord(state.gates) || !isRecord(state.gates.east) || !isRecord(state.gates.west))) return false
+  const tw = state.threeWatches
+  if (!isRecord(tw) || tw.version !== THREE_WATCHES_VERSION) return false
+  if (!validGreatwoodMask(tw.explored) || !validGreatwoodMask(tw.sight)) return false
+  if (tw.completed !== undefined && typeof tw.completed !== 'boolean') return false
+  if (tw.secured !== undefined && typeof tw.secured !== 'boolean') return false
+  if (tw.waveStarted !== undefined && typeof tw.waveStarted !== 'boolean') return false
+  if (tw.solo !== undefined && typeof tw.solo !== 'boolean') return false
+  if (!Number.isInteger(tw.combatTicks ?? 0) || (tw.combatTicks ?? 0) < 0) return false
+  if (!Number.isInteger(tw.nextGrant ?? 0) || (tw.nextGrant ?? 0) < 0) return false
+  if (tw.trades !== undefined && (!isRecord(tw.trades) ||
+      Object.entries(tw.trades).some(([key, value]) =>
+        !/^[1-9][0-9]*$/.test(key) || (value !== null && !['rigger', 'bowyer', 'bellfounder'].includes(value))))) return false
+  if (tw.lockedTrades !== undefined && (!isRecord(tw.lockedTrades) ||
+      Object.entries(tw.lockedTrades).some(([key, value]) => !/^[1-9][0-9]*$/.test(key) || typeof value !== 'boolean'))) return false
+  if (!Array.isArray(tw.waves) || tw.waves.length < 1 || tw.waves.length > 8) return false
+  if (!Array.isArray(tw.schedule) || !tw.schedule.every(item => isRecord(item) &&
+      Number.isFinite(item.at) && typeof item.type === 'string' &&
+      ['north', 'middle', 'south'].includes(item.road))) return false
+  if (tw.tuning !== undefined) {
+    if (!isRecord(tw.tuning)) return false
+    for (const key of ['gold', 'slots', 'hearts', 'planTicks', 'waveIntervalTicks',
+      'grantFirstTick', 'grantEveryTicks', 'grantLastTick', 'grantGold', 'grantSlots',
+      'newPlanCost', 'newPlanBuildTicks', 'auraRadius', 'rangeBonus', 'delayReduction',
+      'damageBonus', 'leakSmall', 'leakHeavy'])
+      if (!Number.isFinite(tw.tuning[key]) || tw.tuning[key] < 0) return false
+  }
+  return true
+}
+
 function storedGame(state) {
   if (!isRecord(state)) return false
   const branch = state.branch !== undefined
-  if (branch && !validGreatwoodState(state)) return false
+  if (branch && state.branch === GREATWOOD_ID) {
+    if (!validGreatwoodState(state)) return false
+  } else if (branch && state.branch === THREE_WATCHES_ID) {
+    if (!validThreeWatchesState(state)) return false
+  } else if (branch) return false
   const resolved = resolveMode(state.mode, state.area, state.world)
   if (!resolved) return false
   if (!branch && (resolved.world || state.world !== undefined)) {
@@ -549,7 +630,7 @@ function migrateLegacyRelics(g) {
 
 export const builtBuilds = (g, player) => usesBuildingShares(g)
   ? buildingSlotUsage(g)?.bySeat.get(player)?.built ?? 0
-  : isGreatwood(g)
+  : isGreatwood(g) || isThreeWatches(g)
     ? g.towers.filter(t => !t.fixed).length
     : isAct1(g)
       ? act1LocalTowers(g).filter(t => t.owner === player).length
@@ -688,6 +769,66 @@ function restoreGreatwoodWorld(world) {
   return world
 }
 
+function restoreThreeWatchesWorld(world) {
+  const saved = world.threeWatches ?? {}
+  const base = newThreeWatchesState(world, { completed: !!saved.completed })
+  world.mode = world.mode === 'endless' ? 'endless' : 'journey'
+  if (world.mode === 'endless') world.world = THREE_WATCHES_ID
+  else delete world.world
+  world.area = 'forest'
+  world.width = GREATWOOD_WIDTH
+  world.height = GREATWOOD_HEIGHT
+  world.branch = THREE_WATCHES_ID
+  world.branchVersion = THREE_WATCHES_VERSION
+  world.routeVersion = 1
+  delete world.light
+  delete world.camp
+  delete world.blocks
+  delete world.savedLanes
+  delete world.laneStart
+  delete world.outing
+  const tuning = { ...base.tuning, ...(isRecord(saved.tuning) ? saved.tuning : {}) }
+  if (!Array.isArray(tuning.trades) || !tuning.trades.length) tuning.trades = base.tuning.trades
+  world.threeWatches = {
+    ...base,
+    ...saved,
+    version: THREE_WATCHES_VERSION,
+    trades: normalizeWatchTrades(saved.trades),
+    lockedTrades: normalizeWatchLocks(saved.lockedTrades),
+    waves: Array.isArray(saved.waves) && saved.waves.length ? saved.waves : base.waves,
+    schedule: Array.isArray(saved.schedule) ? saved.schedule : [],
+    tuning,
+    explored: saved.explored ?? base.explored,
+    sight: saved.sight ?? base.sight,
+  }
+  world.party = Array.isArray(world.party) ? world.party : []
+  world.pings = Array.isArray(world.pings) ? world.pings.filter(p => validPing(p, world)) : []
+  if (!rules.wave.difficulties?.[world.difficulty]) world.difficulty = 'normal'
+  if (!Number.isFinite(world.reviveAt)) world.reviveAt = 0
+  clearLegacyBuilds(world)
+  migrateLegacyRelics(world)
+  const validSavedRoute = Array.isArray(world.next) &&
+    world.next.length === GREATWOOD_WIDTH * GREATWOOD_HEIGHT &&
+    world.next.every(value => Number.isInteger(value) && value >= -1 &&
+      value < GREATWOOD_WIDTH * GREATWOOD_HEIGHT)
+  const towerBefore = (world.towers ?? []).map(t => t?.i + ':' + t?.type).join(',')
+  sanitizeCatalogState(world)
+  const towerAfter = (world.towers ?? []).map(t => t?.i + ':' + t?.type).join(',')
+  normalizeBlueprintState(world)
+  normalizeMoveState(world)
+  normalizeExploration(world)
+  normalizeHeroProgress(world)
+  normalizeGroundItems(world)
+  ensureNotices(world)
+  if (heroesAvailable(world)) meetHeroes(world)
+  normalizeRangerSkills(world)
+  if (world.camp) reconcileCampRoster(world)
+  world.playerStats = normalizePlayerStats(world.playerStats)
+  if (!validSavedRoute || towerBefore !== towerAfter) refreshRaiderRoute(world)
+  else restoreWalkers(world)
+  return world
+}
+
 // Version 1 patrol saves are retired with their map and wave rules. Keep the
 // party, progression and suspended Camp, but restart the outing in the new
 // Greatwood from its opening clearing.
@@ -799,10 +940,15 @@ function resetWorld10(world) {
 
 function restoreWorld(saved) {
   const world = structuredClone(saved)
-  if (world.branch !== undefined) {
+  if (world.branch === GREATWOOD_ID) {
     if (!validGreatwoodState(world)) throw new Error('Unknown mode')
     return restoreGreatwoodWorld(world)
   }
+  if (world.branch === THREE_WATCHES_ID) {
+    if (!validThreeWatchesState(world)) throw new Error('Unknown mode')
+    return restoreThreeWatchesWorld(world)
+  }
+  if (world.branch !== undefined) throw new Error('Unknown mode')
   const resolved = resolveMode(world.mode, world.area, world.world)
   if (!resolved) throw new Error('Unknown mode')
   world.mode = resolved.mode
@@ -922,13 +1068,13 @@ export function restoreState(g, snapshot) {
     return true
   }
   if (!storedGame(snapshot.game)) return false
-  const greatwood = snapshot.game.branch !== undefined
+  const branch = snapshot.game.branch !== undefined
   let checkpointInput = snapshot.checkpoint
   if (snapshot.checkpoint != null) {
     if (!isRecord(snapshot.checkpoint)) return false
     if (isLegacyGreatwoodSave(snapshot.checkpoint)) checkpointInput = null
     else {
-      if (greatwood && snapshot.checkpoint.savedCamp === undefined) {
+      if (branch && snapshot.checkpoint.savedCamp === undefined) {
         checkpointInput = { ...snapshot.checkpoint, savedCamp: snapshot.game.savedCamp }
       }
       if (!storedGame(checkpointInput)) return false
@@ -941,7 +1087,7 @@ export function restoreState(g, snapshot) {
   try {
     world = restoreWorld(snapshot.game)
     checkpoint = checkpointInput ? restoreWorld(checkpointInput) : null
-    if (checkpoint && isGreatwood(checkpoint)) delete checkpoint.savedCamp
+    if (checkpoint && (isGreatwood(checkpoint) || isThreeWatches(checkpoint))) delete checkpoint.savedCamp
   } catch {
     return false
   }
@@ -953,9 +1099,9 @@ export function restoreState(g, snapshot) {
 }
 
 
-function campSnapshotWithoutBranch(g) {
+function campSnapshotWithoutBranch(g, branch = 'greatwood') {
   const snap = structuredClone(g)
-  delete snap.greatwood
+  delete snap[branch]
   delete snap.savedCamp
   delete snap.run
   delete snap.connections
@@ -1027,7 +1173,7 @@ function surfaceGround(g, a, b) {
 
 export function enterGreatwood(g, { seed, parked = null } = {}) {
   if (isGreatwood(g)) return g
-  const camp = campSnapshotWithoutBranch(g)
+  const camp = campSnapshotWithoutBranch(g, 'greatwood')
   const branchMeta = g.greatwood && typeof g.greatwood === 'object' ? g.greatwood : null
   const parkedGame = parked?.game && isGreatwood({ ...parked.game, branch: parked.game.branch ?? GREATWOOD_ID })
     ? parked.game : null
@@ -1161,6 +1307,169 @@ export function leaveGreatwood(g, { park = true } = {}) {
   return true
 }
 
+export function enterThreeWatches(g, { seed, parked = null } = {}) {
+  if (isThreeWatches(g)) return g
+  const camp = campSnapshotWithoutBranch(g, 'threeWatches')
+  const branchMeta = g.threeWatches && typeof g.threeWatches === 'object' ? g.threeWatches : null
+  const parkedGame = parked?.game && parked.game.branch === THREE_WATCHES_ID ? parked.game : null
+  const completed = !!((branchMeta && Number(branchMeta.version) === THREE_WATCHES_VERSION && branchMeta.completed) ||
+    parkedGame?.threeWatches?.secured)
+  if (parkedGame) {
+    const restored = structuredClone(parked.game)
+    install(g, restored)
+    g.branch = THREE_WATCHES_ID
+    g.branchVersion = THREE_WATCHES_VERSION
+    g.savedCamp = camp
+    if (parked.checkpoint) checkpoints.set(g, structuredClone(parked.checkpoint))
+    else checkpoints.delete(g)
+    const world = restoreThreeWatchesWorld(structuredClone(g))
+    install(g, world)
+    if (parked.checkpoint) checkpoints.set(g, structuredClone(parked.checkpoint))
+    return g
+  }
+  const campSeed = (camp.seed ?? 0) >>> 0
+  const chosenSeed = Number.isInteger(seed) ? seed >>> 0
+    : Number.isInteger(parked?.seed) ? parked.seed >>> 0
+      : hashSeed(campSeed, 0x7457)
+  const parent = camp
+  g.branch = THREE_WATCHES_ID
+  g.branchVersion = THREE_WATCHES_VERSION
+  g.mode = parent.mode === 'endless' ? 'endless' : 'journey'
+  if (g.mode === 'endless') g.world = THREE_WATCHES_ID
+  else delete g.world
+  g.area = 'forest'
+  g.width = GREATWOOD_WIDTH
+  g.height = GREATWOOD_HEIGHT
+  g.seed = chosenSeed
+  g.savedCamp = camp
+  delete g.light
+  delete g.camp
+  delete g.blocks
+  delete g.savedLanes
+  delete g.laneStart
+  delete g.outing
+  delete g.greatwood
+  g.depth = parent.depth
+  g.frontier = parent.frontier
+  g.routeVersion = 1
+  g.gates = parent.gates ? structuredClone(parent.gates) : g.gates
+  g.discovered = parent.discovered ?? g.discovered
+  g.firstCamp = parent.firstCamp ?? g.firstCamp
+  g.difficulty = parent.difficulty ?? g.difficulty ?? 'normal'
+  g.act1Economy = 1
+  g.buildingShares = 1
+  g.blueprint = true
+  g.threeWatches = newThreeWatchesState(g, { completed })
+  g.threeWatches.secured = false
+  g.threeWatches.completed = completed
+  g.gold = g.threeWatches.tuning.gold
+  g.hp = g.threeWatches.tuning.hearts
+  g.tick = 0
+  g.wave = 0
+  g.epoch = 0
+  g.spawned = 0
+  g.waveStart = 0
+  g.phase = 'plan'
+  g.paused = false
+  g.countdown = g.threeWatches.tuning.planTicks
+  g.reviveAt = 0
+  g.cleared = false
+  g.serial = 0
+  g.towerSerial = 0
+  g.itemSerial = 0
+  g.noticeSerial = 0
+  g.blueprintSerial = 0
+  g.blueprintBatchSerial = 0
+  g.blueprintRequests = []
+  g.blueprintJobs = []
+  g.towers = []
+  g.units = []
+  g.allies = []
+  g.shots = []
+  g.pings = []
+  g.notices = []
+  g.groundItems = []
+  g.towerMove = null
+  g.combatMoveUsed = false
+  g.worldScaling = undefined
+  g.relics = undefined
+  delete g.relics
+  g.exploration = {
+    explored: {},
+    found: Array.isArray(parent.exploration?.found) ? structuredClone(parent.exploration.found) : [],
+  }
+  g.heroProgress = parent.heroProgress && typeof parent.heroProgress === 'object'
+    ? structuredClone(parent.heroProgress) : {}
+  g.party = Array.isArray(parent.party) ? structuredClone(parent.party) : []
+  for (const h of g.party) {
+    h.active = h.active !== false
+    h.respawn = 0
+    if (!isBuilderType(h.type)) {
+      h.type = WORKER
+      delete h.inventory
+      delete h.itemCool
+      delete h.z
+      delete h.team
+      delete h.input
+      delete h.windup
+      h.cool = [0, 0, 0, 0]
+    }
+  }
+  g.next = Array(GREATWOOD_WIDTH * GREATWOOD_HEIGHT).fill(-1)
+  seatPartyAtKeep(g)
+  normalizeHeroProgress(g)
+  if (heroesAvailable(g)) meetHeroes(g)
+  normalizeRangerSkills(g)
+  refreshRaiderRoute(g)
+  saveCheckpoint(g)
+  return g
+}
+
+export function leaveThreeWatches(g, { park = true } = {}) {
+  if (!isThreeWatches(g) || !g.savedCamp) return false
+  const camp = structuredClone(g.savedCamp)
+  const active = structuredClone(g)
+  delete active.savedCamp
+  delete active.run
+  delete active.connections
+  const checkpoint = checkpoints.has(g) ? structuredClone(checkpoints.get(g)) : null
+  const completed = !!(g.threeWatches?.completed || g.threeWatches?.secured)
+  const secured = !!g.threeWatches?.secured
+  install(g, camp)
+  g.threeWatches = {
+    version: THREE_WATCHES_VERSION,
+    completed,
+    ...(park || secured ? { parked: { game: active, checkpoint, secured } } : {}),
+  }
+  checkpoints.delete(g)
+  return true
+}
+
+export function freshThreeWatches(seed = randomSeed(), difficulty = 'normal', mode = 'journey') {
+  const g = fresh('journey', 1, seed, difficulty)
+  g.discovered = 4
+  g.frontier = 10
+  g.depth = 5
+  g.area = 'camp'
+  g.phase = 'plan'
+  g.cleared = true
+  g.gates = { west: {}, east: {} }
+  g.light = { sites: [], location: 'timberwatch', deaths: [] }
+  g.gold = 0
+  g.towers = []
+  g.greatwood = { version: GREATWOOD_VERSION, completed: true }
+  if (mode === 'endless') {
+    g.mode = 'endless'
+    g.world = THREE_WATCHES_ID
+  }
+  return enterThreeWatches(g, { seed: seed >>> 0 })
+}
+
+export function beginThreeWatches(g) {
+  if (!isThreeWatches(g) || !g.threeWatches) return
+  prepareThreeWatchesStart(g)
+}
+
 export function freshGreatwood(seed = randomSeed(), difficulty = 'normal', mode = 'journey') {
   const g = fresh('journey', 1, seed, difficulty)
   // A compact, valid Day 37 Camp snapshot for the standalone branch fixture.
@@ -1187,6 +1496,11 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
     if (isRecord(mode)) return freshGreatwood(mode.seed ?? randomSeed(), mode.difficulty ?? 'normal', endless ? 'endless' : 'journey')
     return freshGreatwood(seed, difficulty)
   }
+  if (mode === 'three-watches' || (isRecord(mode) && mode.mode === 'three-watches')) {
+    const endless = isRecord(mode) && mode.mode === 'three-watches' && mode.endless === true
+    if (isRecord(mode)) return freshThreeWatches(mode.seed ?? randomSeed(), mode.difficulty ?? 'normal', endless ? 'endless' : 'journey')
+    return freshThreeWatches(seed, difficulty)
+  }
   if (isRecord(mode)) {
     const options = mode
     mode = options.mode ?? 'journey'
@@ -1203,6 +1517,7 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
   if (!rules.wave.difficulties?.[difficulty]) throw new Error('Unknown difficulty')
   mode = resolved.mode
   if (resolved.world === 'greatwood') return freshGreatwood(seed, difficulty, mode)
+  if (resolved.world === 'three-watches') return freshThreeWatches(seed, difficulty, mode)
   const blueprintDef = resolved.world ? findWorld(resolved.world)
     : mode === 'journey' ? findWorld('ravine')
       : legacyWorldForArea(resolved.area)
@@ -1397,7 +1712,7 @@ function remapTiles(g, oldWidth, newWidth) {
 }
 
 export function onward(g) {
-  if (isGreatwood(g)) return
+  if (isGreatwood(g) || isThreeWatches(g)) return
   cancelTowerMove(g)
   g.towerMove = null
   g.combatMoveUsed = false
@@ -1493,6 +1808,14 @@ export function beginWave(g) {
     saveCheckpoint(g)
     return
   }
+  if (isThreeWatches(g)) {
+    g.countdown = 0
+    g.waveStart = g.tick
+    g.phase = 'play'
+    beginThreeWatches(g)
+    saveCheckpoint(g)
+    return
+  }
   if (g.area === 'ruins') syncLaneScaling(g)
   g.countdown = 0
   if (g.light) {
@@ -1567,13 +1890,20 @@ function respawnLostParty(restored, lostParty) {
 export function restoreCheckpoint(g) {
   const saved = checkpoints.get(g)
   if (!saved) {
-    if (isGreatwood(g)) {
+    if (isGreatwood(g) || isThreeWatches(g)) {
       // No checkpoint yet: rebuild the wave start in place.
       g.units = []
       g.shots = []
       g.phase = 'plan'
       g.wave = 0
       g.spawned = 0
+      if (isThreeWatches(g)) {
+        g.threeWatches.schedule = []
+        g.threeWatches.waveStarted = false
+        g.threeWatches.combatTicks = 0
+        g.threeWatches.nextGrant = 0
+        g.countdown = g.threeWatches.tuning.planTicks ?? 600
+      }
       saveCheckpoint(g)
       return
     }
@@ -1583,12 +1913,16 @@ export function restoreCheckpoint(g) {
   }
   const present = new Set(g.party.map(p => p.player))
   const lostParty = g.party.map(p => ({ player: p.player, type: p.type }))
-  const savedCamp = isGreatwood(g) ? g.savedCamp : null
+  const savedCamp = isGreatwood(g) || isThreeWatches(g) ? g.savedCamp : null
   const restored = structuredClone(saved)
   if (isGreatwood(g)) {
     restored.savedCamp = structuredClone(savedCamp)
     restored.branch = GREATWOOD_ID
     restored.branchVersion = GREATWOOD_VERSION
+  } else if (isThreeWatches(g)) {
+    restored.savedCamp = structuredClone(savedCamp)
+    restored.branch = THREE_WATCHES_ID
+    restored.branchVersion = THREE_WATCHES_VERSION
   }
   const legacyLoot = restored.groundItems === undefined
   restored.party = restored.party.filter(p => present.has(p.player))
@@ -1611,11 +1945,13 @@ export function restoreCheckpoint(g) {
     restored.greatwood.rings = restored.greatwood.rings ?? newGreatwoodState(restored).rings
     refreshRaiderRoute(restored)
     updateGreatwoodVision(restored)
+  } else if (isThreeWatches(restored)) {
+    restored.threeWatches = { ...newThreeWatchesState(restored, { completed: !!restored.threeWatches?.completed }), ...(restored.threeWatches ?? {}) }
   } else if (!restored.camp) {
     respawnLostParty(restored, lostParty)
   }
   install(g, restored)
-  if (isGreatwood(g)) checkpoints.set(g, structuredClone(saved))
+  if (isGreatwood(g) || isThreeWatches(g)) checkpoints.set(g, structuredClone(saved))
 }
 
 // All players share one world. These helpers remain for callers that used
@@ -1624,7 +1960,7 @@ export const location = g => g
 export function retreat(g, player) {
   if (g.camp) return retreatRanger(g, player)
   const h = g.party.find(p => p.player === player)
-  if (!h || (isGreatwood(g) && h.respawn > 0)) return false
+  if (!h || ((isGreatwood(g) || isThreeWatches(g)) && h.respawn > 0)) return false
   if (h.type === 'ranger') cancelRangerHold(h)
   cancelTowerMove(g, player)
   retreatHero(g, h)
@@ -1651,6 +1987,7 @@ export function depart(g, player) {
 // Each world adds a party-wide slot budget when revealed. Worlds beyond the
 // configured Journey list (later endless cycles) repeat the final entry.
 export const partyBuildingCap = g => {
+  if (isThreeWatches(g)) return threeWatchesSlotTotal(g)
   if (isGreatwood(g)) return greatwoodSlotTotal(g)
   if (isAct1(g)) return act1SlotsFor(g)
   const slots = rules.wave.buildingSlots
@@ -1672,7 +2009,7 @@ function partyPlayers(g) {
 export function buildingCap(g, player) {
   if (usesBuildingShares(g)) return buildingShareCap(g, player)
   const total = partyBuildingCap(g)
-  if (isGreatwood(g) || isAct1(g)) return total
+  if (isGreatwood(g) || isThreeWatches(g) || isAct1(g)) return total
   const players = partyPlayers(g)
   const count = players.length || 1
   const base = Math.floor(total / count)
@@ -1684,3 +2021,6 @@ export function buildingCap(g, player) {
 // Older callers asked for the per-wave placement allowance; slots replaced it.
 export const allowance = buildingCap
 export const buildTime = g => Math.max(5, Math.round(rules.wave.buildTicks / (1 + buffTotal(g, 'build') * 0.5)))
+
+export { isThreeWatches, threeWatchesUnlocked } from './three-watches-map.js'
+export { threeWatchesSlotTotal, threeWatchesSchedule, threeWatchesWaves } from './three-watches.js'

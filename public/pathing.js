@@ -4,7 +4,7 @@ import { rules, structure } from './config.js'
 import {
   position, sectorStart, sectorOf, W, H, WOODS, END, x, y, fieldCell, fieldMargin, fieldTile, areaAt,
   mapAt, localTile, localTree, sectorEnd, yardBarricadeAt, worldRevision,
-  boardHeight, boardTiles, isGreatwood,
+  boardHeight, boardTiles, isGreatwood, isThreeWatches, isForestBoard,
 } from './world.js'
 
 let routeCost = new Float64Array(0)
@@ -22,7 +22,7 @@ function routeGeometry(g) {
       cache.branch !== g.branch || cache.branchVersion !== g.branchVersion ||
       cache.light !== g.light) {
     const width = g.width ?? W
-    const size = isGreatwood(g) ? boardTiles(g) : width * (H + 2 * WOODS)
+    const size = isForestBoard(g) ? boardTiles(g) : width * (H + 2 * WOODS)
     cache = {
       revision: worldRevision(), seed: g.seed, mode: g.mode, area: g.area, depth: g.depth,
       discovered: g.discovered, firstCamp: g.firstCamp, routeVersion: g.routeVersion,
@@ -43,7 +43,7 @@ function buildTileGeometry(g, cache, i) {
   const width = cache.width
   const map = mapAt(g, i)
   const local = localTile(g, i)
-  if (isGreatwood(g)) {
+  if (isForestBoard(g)) {
     const tree = localTree(map, local)
     const blocked = tree
     cache.boxes[i] = blocked ? null : []
@@ -113,7 +113,7 @@ function buildRoute(g, towers, goal, player, barricades, ignoreTowers = false, i
   cost[goal] = 0
   const geometry = routeGeometry(g)
   const openStatus = player ? geometry.playerOpen : geometry.raiderOpen
-  const outerStart = width * (isGreatwood(g) ? height : H)
+  const outerStart = width * (isForestBoard(g) ? height : H)
   function open(i) {
     if (i >= outerStart && (!fieldTile(g, i) || (player && !ignoreFog && isHidden(g, i)))) return false
     if (i < outerStart && player && !ignoreFog && isHidden(g, i)) return false
@@ -156,7 +156,7 @@ function buildRoute(g, towers, goal, player, barricades, ignoreTowers = false, i
     return next
   }
   for (let q = 0; q < queue.length; q++) {
-    const i = queue[q], col = x(i, width), row = isGreatwood(g) ? Math.floor(i / width) : y(i, width)
+    const i = queue[q], col = x(i, width), row = isForestBoard(g) ? Math.floor(i / width) : y(i, width)
     const left = col > 0 && open(i - 1)
     const right = col < width - 1 && open(i + 1)
     const above = row === 0 && margin ? next.length - width + col : i - width
@@ -217,7 +217,7 @@ export function refreshRaiderRoute(g, towers = g.towers, goal = sectorEnd(g)) {
   if (g.light?.location === 'yard') {
     g.light.breach = route.breach
     syncRouteUnits(g, route.next)
-  } else if (isGreatwood(g)) syncRouteUnits(g, route.next)
+  } else if (isForestBoard(g)) syncRouteUnits(g, route.next)
   return route
 }
 
@@ -258,7 +258,7 @@ function routeSignature(g, goal, towers, ignoreFog = false) {
   ].join('|')
 }
 
-export function walkRoute(g, goal = sectorEnd(g), towers = g.towers, ignoreFog = isGreatwood(g)) {
+export function walkRoute(g, goal = sectorEnd(g), towers = g.towers, ignoreFog = isForestBoard(g)) {
   let cache = routeCache.get(g)
   if (!cache || cache.rules !== rules) {
     routeCache.set(g, cache = new Map())

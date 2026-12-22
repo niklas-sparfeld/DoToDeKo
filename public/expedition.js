@@ -2,6 +2,7 @@ import { rules } from './config.js'
 import { areaAt, globalTile, sectorMap, W, H, y } from './world.js'
 import { BLUEPRINT, WORKER, isBuilderType } from './builders.js'
 import { isGreatwood } from './greatwood-map.js'
+import { isThreeWatches } from './three-watches-map.js'
 import { content } from './i18n.js'
 
 export const RANGER = 'ranger'
@@ -11,7 +12,7 @@ export const isHeroChoice = (type) => Number.isInteger(type) && type >= 0
 
 // Old journeys have no discovery counter and retain their original cycle and roster.
 export const chapter = g => g.discovered == null ? 0
-  : isGreatwood(g) || g.greatwood?.completed ? Math.min(12, rules.journal.length)
+  : isThreeWatches(g) || isGreatwood(g) || g.greatwood?.completed ? rules.journal.length
   : g.gates ? 11
   : Math.min(g.frontier, g.routeVersion ? 10 : 5)
 export const pending = g => g.discovered != null && g.discovered < Math.min(g.frontier, 4)
@@ -31,7 +32,10 @@ function expandCharacters(tokens) {
 // Endless worlds and camp practise the matching journal world.
 const practiceEntry = { ravine: 0, forest: 1, ruins: 3, camp: 4 }
 function worldEntry(g) {
-  if (isGreatwood(g)) return rules.journal.length - 1
+  if (isThreeWatches(g))
+    return rules.worlds?.find?.(world => world.id === 'three-watches')?.journal ?? rules.journal.length - 1
+  if (isGreatwood(g))
+    return rules.worlds?.find?.(world => world.id === 'greatwood')?.journal ?? Math.max(0, rules.journal.length - 2)
   if (g.mode === 'journey') {
     if (g.gates) return Math.min(10, rules.journal.length) - 1
     const frontier = Number.isInteger(g.frontier) ? g.frontier : 1
@@ -52,6 +56,7 @@ function withBlueprint(g, choices) {
   return next
 }
 export function availableCharacters(g) {
+  if (isThreeWatches(g)) return withBlueprint(g, [BUILDER])
   if (g.mode === 'journey' && g.discovered == null) {
     if (g.camp) return expandCharacters(rules.journal[4]?.characters)
     return withBlueprint(g, [BUILDER, ...heroTypes()])
@@ -71,11 +76,34 @@ export const heroesAvailable = g => availableCharacters(g).some(isHeroChoice)
 const learning = g => g.discovered != null && g.discovered < 4
 export function towerLimit(g) {
   if (learning(g)) return rules.journal[g.discovered - 1]?.towers ?? 0
-  return isGreatwood(g) || g.light || g.mode !== 'journey' ? rules.towers.length : Math.min(3, rules.towers.length)
+  if (isThreeWatches(g)) return rules.towers.length
+  const ordinary = (rules.towers ?? []).filter(tower => !tower.trade).length
+  return isGreatwood(g) || g.light || g.mode !== 'journey' ? ordinary : Math.min(3, ordinary)
+}
+export function towerAllowed(g, type, player) {
+  if (!Number.isInteger(type) || !rules.towers?.[type]) return false
+  if (!isThreeWatches(g)) return type < towerLimit(g)
+  const def = rules.towers[type]
+  if (!def.trade) return true
+  const value = g.threeWatches?.trades?.[String(player)] ?? null
+  const locked = !!g.threeWatches?.lockedTrades?.[String(player)]
+  if (value === null || value === undefined) return !locked
+  return value === def.trade
+}
+export function availableTowerIndices(g, player) {
+  if (!isThreeWatches(g)) return Array.from({ length: towerLimit(g) }, (_, i) => i)
+  const list = []
+  for (let type = 0; type < rules.towers.length; type++) {
+    if (!rules.towers[type].trade) { list.push(type); continue }
+    const value = g.threeWatches?.trades?.[String(player)] ?? null
+    if (value && rules.towers[type].trade === value) list.push(type)
+  }
+  return list
 }
 export const levelLimit = g => learning(g) ? rules.journal[g.discovered - 1]?.levels ?? 0 : Infinity
 export const areaName = g => {
   if (!g) return null
+  if (isThreeWatches(g)) return content('world', 'three-watches', 'name', 'The Three Watches')
   if (isGreatwood(g)) return content('world', 'greatwood', 'name', 'The Greatwood')
   const entryAt = index => {
     const entry = rules.journal[index]

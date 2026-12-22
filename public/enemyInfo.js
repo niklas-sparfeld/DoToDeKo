@@ -31,7 +31,14 @@ function statusTags(unit) {
   const tags = []
   if (unit.warded) tags.push({ icon: 'shield', text: t('enemy.tag.warded') })
   if (unit.stun > 0) tags.push({ icon: 'stun', text: t('enemy.tag.stunned') })
+  if (unit.rootTicks > 0) tags.push({ icon: 'stun', text: t('enemy.tag.rooted') })
   if (unit.slowTicks > 0) tags.push({ icon: 'slow', text: t('enemy.tag.slowed') })
+  const iceImmune = unit.immune === 'ice' || unit.immunity === 'ice' || unit.iceImmune === true ||
+    (Array.isArray(unit.immunities) && unit.immunities.includes('ice'))
+  const plantImmune = unit.immune === 'plant' || unit.immunity === 'plant' || unit.plantImmune === true ||
+    (Array.isArray(unit.immunities) && unit.immunities.includes('plant'))
+  if (iceImmune) tags.push({ icon: 'slow', text: t('enemy.tag.iceImmune') })
+  if (plantImmune) tags.push({ icon: 'pull', text: t('enemy.tag.plantImmune') })
   if (unit.vulnTicks > 0) tags.push({ icon: 'vuln', text: t('enemy.tag.marked') })
   if (unit.state === 'recall') tags.push({ icon: 'delay', text: t('enemy.tag.recalling') })
   else if (unit.state === 'retreat') tags.push({ text: t('enemy.tag.retreating') })

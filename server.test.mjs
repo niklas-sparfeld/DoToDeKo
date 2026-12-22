@@ -397,15 +397,15 @@ test('server creates Endless runs on the chosen world and keeps legacy aliases w
     assert.deepEqual(list.data.modes, ['journey', 'endless'])
     assert.deepEqual(list.data.worlds.map(world => world.id), [
       'ravine', 'mosswood-pass', 'old-foundry', 'sunken-road', 'timberwatch',
-      'rime-cut', 'halyards', 'ferry-bell', 'lamp-house', 'blind-end', 'greatwood',
+      'rime-cut', 'halyards', 'ferry-bell', 'lamp-house', 'blind-end', 'greatwood', 'three-watches',
     ])
     assert.deepEqual(
       list.data.worlds.map(world => world.name),
-      [...rules.journal.slice(0, 10).map(entry => entry.title), rules.journal[11].title],
+      [...rules.journal.slice(0, 10).map(entry => entry.title), rules.journal[11].title, rules.journal[12].title],
     )
     assert.deepEqual(
       list.data.worlds.map(world => [world.act, world.world]),
-      [[1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 7], [1, 8], [1, 9], [1, 10], [1, 11]],
+      [[1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 7], [1, 8], [1, 9], [1, 10], [1, 11], [1, 12]],
     )
     assert.equal(list.data.worlds.find(world => world.id === 'timberwatch').blueprint, false)
     assert.equal(list.data.worlds.find(world => world.id === 'greatwood').blueprint, true)
@@ -465,8 +465,8 @@ test('server starts Journey on the chosen world and applies world-config bluepri
     const { cookie } = await login(server.port)
     const catalog = await api(server.port, cookie, '/catalog')
     assert.equal(catalog.status, 200)
-    assert.equal(catalog.data.worlds.length, 11)
-    assert.equal(catalog.data.journal.length, 12)
+    assert.equal(catalog.data.worlds.length, 12)
+    assert.equal(catalog.data.journal.length, 13)
 
     const journey = await api(server.port, cookie, '/runs', {
       method: 'POST', body: { mode: 'journey', world: 'old-foundry', name: 'Foundry start' },
@@ -1524,6 +1524,40 @@ test('server versions static assets and reloads stale clients', async () => {
     assert.match(event, /event: reload/)
     assert.doesNotMatch(event, /event: seat/)
     assert.equal(savedRun(stateFile, run.id).serial, 0)
+  } finally {
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('server serves browser modules added after startup without a restart', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server
+  try {
+    copyProject(dir)
+    server = await startServer(stateFile, {}, ['--auth'], dir)
+    const { cookie } = await login(server.port)
+    const before = await fetch('http://127.0.0.1:' + server.port + '/', { headers: { Cookie: cookie } })
+    assert.equal(before.status, 200)
+    const beforeHtml = await before.text()
+    const beforeVersion = beforeHtml.match(/src="\/client\.js\?v=([a-z0-9]+)"/)?.[1]
+    assert.ok(beforeVersion)
+
+    writeFileSync(join(dir, 'public', 'new-module.js'), 'export const answer = 42\n')
+    const added = await fetch('http://127.0.0.1:' + server.port + '/new-module.js', {
+      headers: { Cookie: cookie },
+    })
+    assert.equal(added.status, 200)
+    assert.equal(added.headers.get('content-type'), 'text/javascript')
+    assert.equal(await added.text(), 'export const answer = 42\n')
+
+    const after = await fetch('http://127.0.0.1:' + server.port + '/', { headers: { Cookie: cookie } })
+    const afterHtml = await after.text()
+    const afterVersion = afterHtml.match(/src="\/client\.js\?v=([a-z0-9]+)"/)?.[1]
+    assert.ok(afterVersion)
+    assert.notEqual(afterVersion, beforeVersion)
+    assert.ok(afterHtml.includes('"/new-module.js":"/new-module.js?v=' + afterVersion + '"'))
   } finally {
     if (server) await stopServer(server)
     rmSync(dir, { recursive: true, force: true })

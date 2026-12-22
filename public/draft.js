@@ -7,6 +7,8 @@ import { itemIcons, itemIconKey, objectiveIcons, svgWrap, uiIcons } from './icon
 import { objectiveFor } from './objectives.js'
 import { BLUEPRINT, WORKER, builderColor } from './builders.js'
 import { isGreatwood } from './greatwood-map.js'
+import { isThreeWatches } from './three-watches-map.js'
+import { watchTrades, tradeFor, tradeLocked } from './watch-trades.js'
 import { deathProgressTotal, greatwoodSpawnOptions } from './greatwood.js'
 import { t, content, tn, localeVersion } from './i18n.js'
 
@@ -252,6 +254,7 @@ export function createDraft(app, { send, onDeploy }) {
         p.seat, p.name, p.online, p.bot, p.waiting, p.role, p.level, p.team, p.kind,
         p.dead, p.respawn, p.swapFrom,
       ]),
+      isThreeWatches(g) ? [g.threeWatches?.trades, g.threeWatches?.lockedTrades, watchTrades(g)] : null,
       rules.loadouts.heroes, choices, heroProgress,
     ])
     if (draftKey === key) return
@@ -539,6 +542,62 @@ export function createDraft(app, { send, onDeploy }) {
           kind: 'crew', name: crewStats.name, detail, color: crewStats.color, action, state,
           headRight: mark, owners, hint,
         }))
+      }
+    }
+    if (isThreeWatches(g)) {
+      const trades = watchTrades(g)
+      if (trades.length) {
+        const tradeCards = section('crew', t('draft.yourTrade'), 'tower',
+          manyMark(t('draft.yourTradeMany')),
+          t('draft.yourTradeGroup'))
+        const myTrade = tradeFor(g, app.seat)
+        const locked = tradeLocked(g, app.seat)
+        for (const trade of trades) {
+          const specialist = rules.towers.find(tower => tower.id === trade.specialist)
+          const aura = rules.towers.find(tower => tower.id === trade.aura)
+          const current = myTrade === trade.id
+          const owners = g.party.filter(p => tradeFor(g, p.player) === trade.id).map(p => p.player)
+          const specialistName = specialist
+            ? content('tower', specialist.id, 'name', specialist.name) : trade.specialist
+          const auraName = aura ? content('tower', aura.id, 'name', aura.name) : trade.aura
+          const name = content('trade', trade.id, 'name', trade.name)
+          const specialistDesc = specialist
+            ? content('tower', specialist.id, 'description', specialist.description ?? '') : ''
+          const auraDesc = aura
+            ? content('tower', aura.id, 'description', aura.description ?? '') : ''
+          const detail = specialistDesc || auraDesc
+            ? content('trade', trade.id, 'short', trade.shortLabel) + ' · ' +
+              specialistName + ': ' + specialistDesc + ' · ' +
+              auraName + ': ' + auraDesc
+            : t('draft.tradeDetail', {
+              label: content('trade', trade.id, 'short', trade.shortLabel),
+              specialist: specialistName, aura: auraName,
+            })
+          let action = null, state = '', mark, hint
+          if (current && locked) {
+            state = 'mine'
+            mark = actionMark('check', 'word you', t('draft.tradePicked', { name }), t('draft.picked'))
+            hint = t('draft.tradeLocked', { name })
+          } else if (locked) {
+            action = null
+            state = 'taken'
+            mark = actionMark('lock', 'word lock', t('draft.tradeLockedOther', { name }), t('draft.locked'))
+            hint = t('draft.tradeLockedOther', { name })
+          } else if (current) {
+            action = () => draft.close()
+            state = 'mine'
+            mark = actionMark('check', 'word you', t('draft.tradePicked', { name }), t('draft.picked'))
+            hint = t('draft.tradePicked', { name })
+          } else {
+            action = () => send('trade', null, { type: trade.id })
+            mark = actionMark('enter', 'word enter', t('draft.tradePick', { name }), t('draft.pick'))
+            hint = t('draft.tradePick', { name })
+          }
+          tradeCards.append(card({
+            kind: 'crew', name, detail, color: specialist?.color ?? '#ffda83', action, state,
+            headRight: mark, owners, hint,
+          }))
+        }
       }
     }
     if (g.camp) return

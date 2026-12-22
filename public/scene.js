@@ -18,7 +18,7 @@ import { clearing, yardCamp, rangerView } from './camp-scene.js'
 import { lightTrails, nightMist, terrainGround } from './land.js'
 import { coarseTerrain, terrainBytes, terrainLod, trimDetails, unpackMesh } from './terrain-lod.js'
 import {
-  isGreatwood, mapAt, elevationAt, fieldCell, cell, regionX, sectorWidth, areaAt, sectorOf, localTile,
+  isGreatwood, isThreeWatches, isForestBoard, mapAt, elevationAt, fieldCell, cell, regionX, sectorWidth, areaAt, sectorOf, localTile,
   sectorMap, modelScale, yardFires, yardBarricades, yardBarricadeHeight, yardBarricadeCrossing, yardBarricadeRaised,
   W,
   START,
@@ -370,7 +370,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
       scene.add(group)
     }
     syncBuildings(g, group, 1, g.towers)
-    const { explored, sight } = g.greatwood
+    const { explored, sight } = isThreeWatches(g) ? g.threeWatches : g.greatwood
     if (group.explored === explored && group.sight === sight && group.grid === showGrid) return
     const map = mapAt(g, 0)
     const size = 8
@@ -400,7 +400,9 @@ export function battlefield(canvas, { detailBudget } = {}) {
         if (isHidden(g, i)) continue
         const shade = isVisible(g, i) ? 1 : 0.32
         const box = batch.at(x, z)
-        const grass = map.unbuildable[i] ? '#aa905d' : map.pathMask[i] ? '#98a754' : '#779e46'
+        const grass = map.pathMask[i] ? '#98a754'
+          : isThreeWatches(g) ? (map.gladeMask?.[i] ? '#9ab85a' : '#5e7c40')
+            : map.unbuildable[i] ? '#aa905d' : '#779e46'
         box(0, 0, 0, unit, 0, unit, grass, shade * (0.9 + (i * 13 % 11) / 80))
         if (map.tree[i]) treeModel(map, i, [], (u, h, v, w, height, d, color, light = 1) =>
           box(u, h, v, w, height, d, color, shade * light))
@@ -421,7 +423,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
   }
 
   function sync(g, depths, showGrid, focus, scale, pov) {
-    const worldDepth = isGreatwood(g) ? g.branch : sectorMapDepth(g, 1)
+    const worldDepth = isForestBoard(g) ? g.branch : sectorMapDepth(g, 1)
     const reset = catalog !== rules || mode !== g.mode || seed !== g.seed ||
       mapDepthKey !== worldDepth || routeVersion !== g.routeVersion
     if (reset) {
@@ -447,7 +449,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
       routeVersion = g.routeVersion
       catalog = rules
     }
-    if (isGreatwood(g)) return syncPatrol(g, showGrid)
+    if (isForestBoard(g)) return syncPatrol(g, showGrid)
     const visible = new Set(depths)
     for (const [depth, group] of terrainGroups) {
       if (visible.has(depth)) continue
@@ -703,7 +705,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
     )
   }
   function depthAtX(g, a) {
-    if (isGreatwood(g) || g.mode !== 'journey') return 1
+    if (isForestBoard(g) || g.mode !== 'journey') return 1
     const block = Math.max(0, Math.min(g.width / W - 1, Math.floor((a + 0.5) / W)))
     return g.blocks?.[block] ?? g.frontier - block
   }
@@ -1197,10 +1199,10 @@ export function battlefield(canvas, { detailBudget } = {}) {
 
   function render(g, view, time, preview, showGrid, pov) {
     const center = pov ? depthAtX(g, pov.actor.a) : 0
-    const depths = isGreatwood(g) ? [] : pov ? [center - 1, center, center + 1].filter(d => d > 0 && d <= g.frontier) : visibleDepths(g, view)
+    const depths = isForestBoard(g) ? [] : pov ? [center - 1, center, center + 1].filter(d => d > 0 && d <= g.frontier) : visibleDepths(g, view)
     const focus = pov ? pov.actor.a : view.ground(view.a, view.b)[0]
     sync(g, depths, !!showGrid, focus, pixels * view.z, !!pov)
-    if (isGreatwood(g)) followLight(focus, pov ? pov.actor.b : view.ground(view.a, view.b)[1])
+    if (isForestBoard(g)) followLight(focus, pov ? pov.actor.b : view.ground(view.a, view.b)[1])
     else followLight(pov ? pov.actor.a : g.mode === 'journey' || g.camp ? view.ground(view.a, view.b)[0] : 15)
     count = 0
     const { w, h } = view
@@ -1208,7 +1210,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
     const rw = Math.round(w * scale),
       rh = Math.round(h * scale)
     if (canvas.width !== rw || canvas.height !== rh) renderer.setSize(rw, rh, false)
-    scene.background = paint(pov && !isGreatwood(g) ? '#ffdfae' : nightMist).color
+    scene.background = paint(pov && !isForestBoard(g) ? '#ffdfae' : nightMist).color
     const camera = perspective(pov, view, time) ?? top
     if (!pov) overhead(top, view)
     for (const depth of depths) if (sectorArea(g, depth) === 'camp')

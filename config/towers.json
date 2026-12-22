@@ -18,5 +18,23 @@
     {"cost":18,"attack":0,"magic":2,"range":3,"delay":30,"radius":1.3,"slow":30,"slowTicks":40},
     {"cost":12,"attack":0,"magic":2,"range":3,"delay":30,"radius":1.6,"slow":35,"slowTicks":40},
     {"cost":16,"attack":0,"magic":2,"range":3,"delay":30,"radius":1.9,"slow":40,"slowTicks":40}
+  ]},
+  {"id":"briar-patch","name":"Briar Patch","description":"Roots a group and holds it still.","structure":"rune","color":"#7dbb63","trade":"rigger","role":"specialist","levels":[
+    {"cost":20,"attack":0,"magic":8,"range":4,"delay":40,"radius":1.5,"rootTicks":15}
+  ]},
+  {"id":"knot-post","name":"Knot Post","description":"Nearby towers gain one extra tile of range.","structure":"deck","color":"#b78a5a","trade":"rigger","role":"aura","levels":[
+    {"cost":20,"attack":0,"magic":0,"range":4,"delay":40,"radius":0,"aura":{"kind":"range","radius":3,"value":1}}
+  ]},
+  {"id":"skipping-bow","name":"Skipping Bow","description":"Fires an arrow that bounces between enemies.","structure":"deck","color":"#4bb6d9","trade":"bowyer","role":"specialist","levels":[
+    {"cost":20,"attack":16,"magic":0,"range":4,"delay":24,"radius":0,"bounces":4,"bounceRange":2}
+  ]},
+  {"id":"fletching-rack","name":"Fletching Rack","description":"Nearby towers fire faster.","structure":"deck","color":"#d6a15a","trade":"bowyer","role":"aura","levels":[
+    {"cost":20,"attack":0,"magic":0,"range":4,"delay":40,"radius":0,"aura":{"kind":"delay","radius":3,"value":0.2}}
+  ]},
+  {"id":"thunder-bell","name":"Thunder Bell","description":"Strikes the toughest enemy in reach with lightning.","structure":"solid","color":"#e6d27a","trade":"bellfounder","role":"specialist","levels":[
+    {"cost":20,"attack":0,"magic":120,"range":4,"delay":50,"radius":0,"heaviest":true}
+  ]},
+  {"id":"resonator","name":"Resonator","description":"Nearby towers hit harder.","structure":"solid","color":"#b486e0","trade":"bellfounder","role":"aura","levels":[
+    {"cost":20,"attack":0,"magic":0,"range":4,"delay":40,"radius":0,"aura":{"kind":"damage","radius":3,"value":0.2}}
   ]}
 ]

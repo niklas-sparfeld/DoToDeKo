@@ -727,21 +727,27 @@ function collectFiles(dir, prefix = '/') {
   }
   return files
 }
-const files = { ...collectFiles(publicRoot), '/': join(publicRoot, 'index.html') }
-// Hash every browser asset so restarts and reloads never mix old client modules with new server state.
-const assets = (() => {
+let files, assets, importMap
+function refreshPublicFiles() {
+  const next = { ...collectFiles(publicRoot), '/': join(publicRoot, 'index.html') }
+  if (files && Object.keys(next).length === Object.keys(files).length &&
+      Object.keys(next).every(path => Object.hasOwn(files, path))) return false
+  files = next
+  // Hash every browser asset so restarts and reloads never mix old client modules with new server state.
   const hash = createHash('sha256')
   for (const path of Object.keys(files).sort()) {
     hash.update(path)
     hash.update(readFileSync(files[path]))
   }
-  return hash.digest('hex').slice(0, 12)
-})()
-const importMap = '<script type="importmap">' + JSON.stringify({
-  imports: Object.fromEntries(
-    Object.keys(files).filter(path => path.endsWith('.js')).map(path => [path, path + '?v=' + assets]),
-  ),
-}) + '</script>'
+  assets = hash.digest('hex').slice(0, 12)
+  importMap = '<script type="importmap">' + JSON.stringify({
+    imports: Object.fromEntries(
+      Object.keys(files).filter(path => path.endsWith('.js')).map(path => [path, path + '?v=' + assets]),
+    ),
+  }) + '</script>'
+  return true
+}
+refreshPublicFiles()
 const route = async (req, res) => {
   const reply = (status, msg) => {
     res.writeHead(status)
@@ -1111,7 +1117,7 @@ const route = async (req, res) => {
         return replyActionError(409, error)
       }
       if (['deploy', 'redeploy', 'reset', 'mode'].includes(kind)) cancelSwaps(run, session.seat)
-      if (management || ['deploy', 'discover', 'reset', 'departGreatwood'].includes(kind)) assignRoles(run)
+      if (management || ['deploy', 'discover', 'reset', 'departGreatwood', 'departThreeWatches', 'trade', 'chooseTrade', 'pickTrade'].includes(kind)) assignRoles(run)
       if (reloading) for (const client of run.sessions) sendCatalog(client.res)
       // Continuous controls and active-run move steering are reflected by the
       // next simulation tick; avoid a duplicate snapshot for every input.
@@ -1132,6 +1138,7 @@ const route = async (req, res) => {
       return replyActionError(400, 'Bad request')
     }
   }
+  if (url.pathname === '/' || !Object.hasOwn(files, url.pathname)) refreshPublicFiles()
   if (!Object.hasOwn(files, url.pathname)) return reply(404, 'Missing')
   const file = files[url.pathname]
   res.setHeader('Content-Type', types[extname(file)])

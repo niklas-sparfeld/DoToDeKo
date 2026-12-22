@@ -10,7 +10,7 @@ import {
   isNamedHero, itemAt, freeSlot, placeItem, takeItem, spawnGroundItem, removeGroundItem,
   ensureGroundItems, GIVE_RANGE, PICKUP_REACH, DROP_RANGE,
 } from './inventory.js'
-import { availableCharacters, isHeroChoice, heroesAvailable, towerLimit, levelLimit, pending, ruinTile } from './expedition.js'
+import { availableCharacters, isHeroChoice, heroesAvailable, towerLimit, towerAllowed, levelLimit, pending, ruinTile } from './expedition.js'
 import { blockedSite, lightReady } from './light.js'
 import { campAction, newCamp, rifleInput } from './camp.js'
 import { rangerSkill, resetRangerKit, clearPlayerRangerSkills, rangerControl, RANGER_CONTROL_KINDS, savePlayerInventory, restorePlayerInventory } from './rifle-skills.js'
@@ -19,7 +19,8 @@ import { absorb, characterDamage, near, vulnFactor } from './combat.js'
 import { recordDeath } from './camp-map.js'
 import {
   W, H, x, y, cell, worldCell, fieldCell, fieldTile, position, sectorStart, sectorEnd, specialAt, buildableAt, laneAt, sectorOf,
-  isGreatwood, GREATWOOD_ENTRIES, greatwoodEntryTile, boardTiles, boardHeight, mapAt,
+  isGreatwood, isThreeWatches, GREATWOOD_ENTRIES, greatwoodEntryTile, boardTiles, boardHeight, mapAt,
+  THREE_WATCHES_ENTRIES,
 } from './world.js'
 import { isAct1, act1Battlefield, act1TowerActive, act1TeamUsage, act1HasSlot } from './act1.js'
 import { usesBuildingShares, hasBuildingSlot } from './building-slots.js'
@@ -33,7 +34,8 @@ import { reap } from './rewards.js'
 import { addPing } from './ping.js'
 import {
   onward, resolveMode, checkpoints, install, saveCheckpoint, restoreCheckpoint, fresh, buildingCap, buildTime,
-  builtBuilds, beginWave, enterGreatwood, leaveGreatwood, completeRookArena,
+  builtBuilds, beginWave, enterGreatwood, leaveGreatwood, enterThreeWatches, leaveThreeWatches,
+  completeRookArena,
 } from './state.js'
 import { isRookArena, rookDefeated } from './rook.js'
 import {
@@ -41,6 +43,9 @@ import {
   greatwoodPhase, greatwoodOpeningStartTiles,
 } from './greatwood.js'
 import { GREATWOOD_MIDPOINT } from './greatwood-map.js'
+import { isThreeWatches as isThreeWatchesBranch, threeWatchesUnlocked } from './three-watches-map.js'
+import { threeWatchesPlacementError, threeWatchesPlacementWarning } from './three-watches.js'
+import { reserveWatchTrade, chooseWatchTrade, tradePlanError, towerTrade, watchAuraCoverage } from './watch-trades.js'
 
 export function busyEngineerRobots(g, player) {
   return (g.towers ?? []).filter(t => t && t.robot === true && t.owner === player && t.building > 0).length
@@ -256,7 +261,12 @@ export function preview(g, i, type = 0, builder, ignoreOrder) {
     : isAct1(g) ? !act1HasSlot(g, ignoreOrder)
     : builtBuilds(g, builder.player) >= buildingCap(g, builder.player)) return 'Building limit reached'
   if (!Number.isInteger(type) || !rules.towers[type]) return 'Unknown tower'
-  if (type >= towerLimit(g)) return 'Copy the building plans first'
+  if (!isThreeWatches(g) && type >= towerLimit(g)) return 'Copy the building plans first'
+  if (isThreeWatches(g)) {
+    if (!towerAllowed(g, type, builder.player)) return 'Copy the building plans first'
+    const tradeError = tradePlanError(g, builder.player, type)
+    if (tradeError) return tradeError
+  }
   const plans = plannedBuilds(g, ignoreOrder)
   if (g.towers.some((t) => t.i === i) || plans.some((o) => o.i === i) || moveDestination(g) === i)
     return 'Occupied tile'
@@ -265,15 +275,23 @@ export function preview(g, i, type = 0, builder, ignoreOrder) {
   if (crossing) return crossing
   const towers = [...g.towers, { i, type }]
   const next = routeFor(g, towers, sectorEnd(g), false)
-  if (isGreatwood(g)) {
+  if (isGreatwood(g) || isThreeWatches(g)) {
     const paths = walkRoute(g, sectorEnd(g), towers, true)
-    const blocked = greatwoodPlacementError(g, towers, paths, next)
+    const blocked = isThreeWatches(g)
+      ? threeWatchesPlacementError(g, towers, paths, next)
+      : greatwoodPlacementError(g, towers, paths, next)
     if (blocked) return blocked
     for (const h of g.party) if (h.active && !h.respawn) {
       if (h.type !== 'ranger' && Number.isFinite(h.a) && !pointOpen(g, paths, h.a, h.b))
         return heroStats(h).name + ' crossing'
       if (paths[h.i] < 0 || paths[h.to] < 0 || (h.destination && !pointOpen(g, paths, ...h.destination)))
         return 'Keep ' + heroStats(h).name + ' connected'
+    }
+    if (isThreeWatches(g)) {
+      const warning = threeWatchesPlacementWarning(g, i, type)
+      if (warning) Object.defineProperty(next, 'warning', { value: warning, enumerable: false, configurable: true })
+      const coverage = watchAuraCoverage(g, i, type)
+      if (coverage) Object.defineProperty(next, 'coverage', { value: coverage, enumerable: false, configurable: true })
     }
     return next
   }
@@ -311,21 +329,34 @@ export function planPreview(g, i, type = 0, builder) {
     if (builtBuilds(g, builder.player) + planned >= buildingCap(g, builder.player)) return 'Building limit reached'
   }
   if (!Number.isInteger(type) || !rules.towers[type]) return 'Unknown tower'
-  if (type >= towerLimit(g)) return 'Copy the building plans first'
+  if (!isThreeWatches(g) && type >= towerLimit(g)) return 'Copy the building plans first'
+  if (isThreeWatches(g)) {
+    if (!towerAllowed(g, type, builder.player)) return 'Copy the building plans first'
+    const tradeError = tradePlanError(g, builder.player, type)
+    if (tradeError) return tradeError
+  }
   if (g.towers.some((t) => t.i === i) || plans.some((o) => o.i === i) || moveDestination(g) === i)
     return 'Occupied tile'
   const reserved = new Set([...plans.map((o) => o.i), i])
   const towers = [...g.towers, ...plans.map((o) => ({ i: o.i, type: o.type })), { i, type }]
   const next = routeFor(g, towers, sectorEnd(g), false)
-  if (isGreatwood(g)) {
+  if (isGreatwood(g) || isThreeWatches(g)) {
     const paths = walkRoute(g, sectorEnd(g), towers, true)
-    const blocked = greatwoodPlacementError(g, towers, paths, next)
+    const blocked = isThreeWatches(g)
+      ? threeWatchesPlacementError(g, towers, paths, next)
+      : greatwoodPlacementError(g, towers, paths, next)
     if (blocked) return blocked
     for (const h of g.party) if (h.active && !h.respawn) {
       if (reserved.has(h.i) || reserved.has(h.to)) continue
       const goal = h.destination && fieldCell(...h.destination, g.width, boardHeight(g))
       if (paths[h.i] < 0 || paths[h.to] < 0 || (h.destination && !reserved.has(goal) && !pointOpen(g, paths, ...h.destination)))
         return 'Keep ' + heroStats(h).name + ' connected'
+    }
+    if (isThreeWatches(g)) {
+      const warning = threeWatchesPlacementWarning(g, i, type)
+      if (warning) Object.defineProperty(next, 'warning', { value: warning, enumerable: false, configurable: true })
+      const coverage = watchAuraCoverage(g, i, type)
+      if (coverage) Object.defineProperty(next, 'coverage', { value: coverage, enumerable: false, configurable: true })
     }
     return next
   }
@@ -389,8 +420,14 @@ export function evaluateBlueprint(g, h, rawCells) {
     if (landError) return blueprintError(result, landError, cell)
     if (!Number.isInteger(type) || !rules.towers[type])
       return blueprintError(result, 'Unknown tower', cell)
-    if (type >= towerLimit(g))
+    if (!isThreeWatches(g) && type >= towerLimit(g))
       return blueprintError(result, 'Copy the building plans first', cell)
+    if (isThreeWatches(g)) {
+      if (!towerAllowed(g, type, h.player))
+        return blueprintError(result, 'Copy the building plans first', cell)
+      const tradeError = tradePlanError(g, h.player, type)
+      if (tradeError) return blueprintError(result, tradeError, cell)
+    }
     const tower = g.towers.find(t => t.i === i)
     if (tower) {
       if (!tower.fixed && tower.type === type) { cell.state = 'same'; continue }
@@ -438,10 +475,12 @@ export function evaluateBlueprint(g, h, rawCells) {
     ...result.newCells.map(c => ({ i: c.i, type: c.type })),
   ]
   const next = routeFor(g, towers, sectorEnd(g), false)
-  if (isGreatwood(g)) {
+  if (isGreatwood(g) || isThreeWatches(g)) {
     const paths = walkRoute(g, sectorEnd(g), towers, true)
     reserved.delete(undefined)
-    const blocked = greatwoodPlacementError(g, towers, paths, next)
+    const blocked = isThreeWatches(g)
+      ? threeWatchesPlacementError(g, towers, paths, next)
+      : greatwoodPlacementError(g, towers, paths, next)
     if (blocked) {
       for (const cell of result.newCells) cell.state = 'blocked'
       return blueprintError(result, blocked)
@@ -453,8 +492,8 @@ export function evaluateBlueprint(g, h, rawCells) {
     for (const cell of result.newCells) cell.state = 'blocked'
     return blueprintError(result, 'Keep a path open')
   }
-  const paths = walkRoute(g, sectorEnd(g), towers, isGreatwood(g))
-  const blocked = isGreatwood(g) ? null : blockedSite(g, paths)
+  const paths = walkRoute(g, sectorEnd(g), towers, isGreatwood(g) || isThreeWatches(g))
+  const blocked = isGreatwood(g) || isThreeWatches(g) ? null : blockedSite(g, paths)
   if (blocked) {
     for (const cell of result.newCells) cell.state = 'blocked'
     return blueprintError(result, blocked)
@@ -496,6 +535,19 @@ export function evaluateBlueprint(g, h, rawCells) {
   result.robotWaiting = result.newCells.filter(cell => cell.state === 'robot').length
   result.goldWaiting = result.newCells.filter(cell => cell.state === 'waiting').length
   result.waiting = result.newCells.some(cell => cell.state === 'waiting' || cell.state === 'robot')
+  if (isThreeWatches(g)) {
+    const warning = result.newCells
+      .map(cell => threeWatchesPlacementWarning(g, cell.i, cell.type))
+      .find(Boolean)
+    if (warning) result.warning = warning
+    const coverage = result.newCells
+      .map(cell => {
+        const cov = watchAuraCoverage(g, cell.i, cell.type)
+        return cov ? { i: cell.i, type: cell.type, ...cov } : null
+      })
+      .filter(Boolean)
+    if (coverage.length) result.coverage = coverage
+  }
   return result
 }
 
@@ -604,9 +656,11 @@ export function relocatePreview(g, h, towerId, to, { arrival = false, pending = 
   result.routeLengthBefore = result.routeBefore.length
   result.routeLengthAfter = result.routeAfter.length
   result.routeChanged = result.routeBefore.join(',') !== result.routeAfter.join(',')
-  if (isGreatwood(g)) {
+  if (isGreatwood(g) || isThreeWatches(g)) {
     const paths = walkRoute(g, end, towersForRoute, true)
-    const blocked = greatwoodPlacementError(g, towersForRoute, paths, afterNext)
+    const blocked = isThreeWatches(g)
+      ? threeWatchesPlacementError(g, towersForRoute, paths, afterNext)
+      : greatwoodPlacementError(g, towersForRoute, paths, afterNext)
     if (blocked) return { ...result, error: blocked }
   } else if (afterNext[start] < 0 ||
       g.units.some(u => !u.task && !u.structure && Number.isInteger(u.i) &&
@@ -614,8 +668,8 @@ export function relocatePreview(g, h, towerId, to, { arrival = false, pending = 
         u.i !== to && u.to !== to)) {
     return { ...result, error: 'Keep a path open' }
   }
-  const paths = walkRoute(g, end, towersForRoute, isGreatwood(g))
-  const blocked = isGreatwood(g) ? null : blockedSite(g, paths)
+  const paths = walkRoute(g, end, towersForRoute, isGreatwood(g) || isThreeWatches(g))
+  const blocked = isGreatwood(g) || isThreeWatches(g) ? null : blockedSite(g, paths)
   if (blocked) return { ...result, error: blocked }
   const reserved = new Set(plans.map(p => p.i))
   for (const p of g.party) {
@@ -752,12 +806,12 @@ export function act(
     if (g.paused) for (const p of g.party) delete p.blueprintMove
     return
   }
-  if (isGreatwood(g) && kind === 'returnCamp') {
+  if ((isGreatwood(g) || isThreeWatches(g)) && kind === 'returnCamp') {
     if (g.mode === 'endless') return 'No camp in Endless'
-    if (leaveGreatwood(g)) saveCheckpoint(g)
+    if (isThreeWatches(g) ? leaveThreeWatches(g) : leaveGreatwood(g)) saveCheckpoint(g)
     return
   }
-  if (!isGreatwood(g) && g.gates && g.depth === 5 && !g.outing && g.area === 'camp') {
+  if (!isGreatwood(g) && !isThreeWatches(g) && g.gates && g.depth === 5 && !g.outing && g.area === 'camp') {
     if (kind === 'scout' && type === 'greatwood') {
       g.greatwood ??= { version: 2, completed: false }
       g.greatwood.scouted = true
@@ -766,6 +820,18 @@ export function act(
     if (['departGreatwood', 'greatwood', 'startGreatwood', 'scoutGreatwood', 'patrol'].includes(kind) ||
         kind === 'departGate' && type === 'greatwood') {
       enterGreatwood(g, { parked: g.greatwood?.parked })
+      return
+    }
+    const watchNames = ['three-watches', 'watches', 'threewatches', 'threeWatches', 'three_watches']
+    if (['departThreeWatches', 'scoutThreeWatches', 'startThreeWatches', ...watchNames].includes(kind) ||
+        ((kind === 'scout' || kind === 'departGate' || kind === 'departTrail') && watchNames.includes(type))) {
+      if (!threeWatchesUnlocked(g)) return 'Trail locked'
+      if (kind === 'scout' || kind === 'scoutThreeWatches') {
+        g.threeWatches ??= { version: 1, completed: false }
+        g.threeWatches.scouted = true
+        return
+      }
+      enterThreeWatches(g, { parked: g.threeWatches?.parked })
       return
     }
   }
@@ -793,7 +859,7 @@ export function act(
   }
   if (kind === 'start') {
     if (g.phase === 'lost') return 'Round over'
-    if (isGreatwood(g) && g.greatwood?.secured) return 'Patrol secured'
+    if ((isGreatwood(g) && g.greatwood?.secured) || (isThreeWatches(g) && g.threeWatches?.secured)) return 'Patrol secured'
     if (g.camp) return 'No wave to start'
     if (g.phase !== 'plan') return 'Wave already started'
     if (isGreatwood(g) && greatwoodPhase(g) === 'reveal' && (g.greatwood?.revealTicks ?? 0) > 0)
@@ -841,12 +907,17 @@ export function act(
   }
   if (g.phase === 'lost') {
     if (kind !== 'reset') return 'Round over'
-    if (g.mode === 'journey' || isGreatwood(g)) restoreCheckpoint(g)
+    if (g.mode === 'journey' || isGreatwood(g) || isThreeWatches(g)) restoreCheckpoint(g)
     else install(g, fresh(g.mode, 1, undefined, g.difficulty, g.area, g.world,
       { blueprint: g.blueprint === true }))
     return
   }
   if (kind === 'deploy') return deploy(g, player, type)
+  if (kind === 'trade' || kind === 'chooseTrade' || kind === 'pickTrade') {
+    if (!isThreeWatches(g)) return 'Action unavailable'
+    if (!Number.isInteger(player) || player <= 0) return 'Missing player'
+    return chooseWatchTrade(g, player, extra.trade ?? type ?? id)
+  }
   if (!h) return 'Deploy first'
   if (isGreatwood(g) && ['spawn', 'respawn', 'chooseSpawn', 'respawnAt', 'spawnAt'].includes(kind))
     return setGreatwoodSpawn(g, player, site ?? spawn ?? type ?? id)
@@ -917,6 +988,10 @@ export function act(
       if (key && g.blueprintRequests.includes(retryKey)) return
       const result = evaluateBlueprint(g, h, cells)
       if (result.error) return result.error
+      if (result.newCells.length) {
+        const tradeError = reserveWatchTrade(g, h.player, result.newCells.map(cell => cell.type))
+        if (tradeError) return tradeError
+      }
       if (receipt) receipt.cells = result.newCells.map(({ i, type }) => ({ i, type }))
       if (result.newCells.length) {
         g.blueprintSerial = Number.isInteger(g.blueprintSerial) ? g.blueprintSerial : 0
@@ -1236,10 +1311,14 @@ export function act(
   if (queue) {
     const planned = planPreview(g, i, type, h)
     if (typeof planned === 'string') return planned
+    const tradeError = reserveWatchTrade(g, h.player, type)
+    if (tradeError) return tradeError
     return enqueue(h, { kind, i, type, planned: true, ...(rush === true ? { rush: true } : {}) })
   }
   const next = preview(g, i, type, h)
   if (typeof next === 'string') return next
+  const tradeError = reserveWatchTrade(g, h.player, type)
+  if (tradeError) return tradeError
   cancelTowerMove(g, h.player)
   replaceOrders(h)
   if (!inBuildRange(g, h, i))
@@ -1578,7 +1657,10 @@ export function placeTower(g, h, i, type, next, { robot = false } = {}) {
     rangeBonus: special?.range ?? 0,
     ...(robot ? { robot: true } : {}),
   }
-  Object.assign(tower, { owner: h.player, epoch: g.epoch, building: buildTime(g) })
+  const buildTicks = isThreeWatches(g) && towerTrade(type)
+    ? (g.threeWatches?.tuning?.newPlanBuildTicks ?? 40)
+    : buildTime(g)
+  Object.assign(tower, { owner: h.player, epoch: g.epoch, building: buildTicks })
   g.towers.push(tower)
   g.gold -= spent
   g.next = next

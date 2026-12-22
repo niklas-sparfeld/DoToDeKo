@@ -130,5 +130,17 @@
     "description": "Patrol one wide forest with three roads, shared fog, forward rings and one team building budget.",
     "blueprint": true,
     "aliases": []
+  },
+  {
+    "id": "three-watches",
+    "name": "The Three Watches",
+    "act": 1,
+    "world": 12,
+    "area": "forest",
+    "depth": 5,
+    "journal": 12,
+    "description": "Return to the wide forest after the Greatwood is secured. Pick a Watch trade, share six glades and hold three roads with local auras.",
+    "blueprint": true,
+    "aliases": ["watches"]
   }
 ]
