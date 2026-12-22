@@ -138,7 +138,7 @@ test('wheel actions zoom by default while Shift pans and Alt orbits', () => {
 })
 
 test('edge scroll sensitivity scales camera pan speed within clamps', () => {
-  assert.ok(PAN_SPEED > 620, 'default edge panning is faster than the previous 620 px/s')
+  assert.equal(PAN_SPEED, 1430, 'default 1× matches the previous 1.3× speed (1100 × 1.3)')
   assert.equal(DEFAULT_EDGE_SENSITIVITY, 1)
   assert.equal(clampEdgeSensitivity(2), 2)
   assert.equal(clampEdgeSensitivity(Infinity), DEFAULT_EDGE_SENSITIVITY)

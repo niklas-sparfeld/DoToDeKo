@@ -1,7 +1,7 @@
 // Cursor position, edge scrolling and camera ownership helpers.
 // Keep these pure so camera behavior can be tested without a browser.
 export const EDGE_BAND = 10
-export const PAN_SPEED = 1100
+export const PAN_SPEED = 1430
 export const MAX_FRAME_MS = 50
 export const DEFAULT_SENSITIVITY = 1
 export const MIN_SENSITIVITY = 0.25

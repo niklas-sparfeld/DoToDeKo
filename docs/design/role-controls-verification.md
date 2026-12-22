@@ -83,7 +83,7 @@ follow [development.md](../development.md#browser-checks).
 | Detail | Current value / rule |
 |---|---|
 | Edge band | 10 CSS pixels |
-| Edge pan speed | 1100 projected px/s at default 1×, diagonals normalized, adjustable 0.25×–4× in Settings |
+| Edge pan speed | 1430 projected px/s at default 1×, diagonals normalized, adjustable 0.25×–4× in Settings |
 | Frame cap | 50 ms elapsed per frame |
 | Cursor sensitivity | 0.25×–4× slider in Settings, default 1× |
 | Cursor release key | Backquote by default, rebindable in Settings |

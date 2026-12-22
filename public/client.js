@@ -226,6 +226,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) persistCamera(performance.now(), true)
 })
 function clearRunState() {
+  persistCamera(performance.now(), true)
   cursor?.clearTransient('reset')
   cursor?.cancelBindingCapture?.()
   resetRestartConfirm({ focus: false })

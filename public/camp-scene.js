@@ -450,7 +450,9 @@ export function rangerView(scene, lit, effects) {
     // Melee strikes have no projectile or muzzle flash.
     for (const s of c.shots ?? []) {
       if (s.melee) continue
-      const age = Math.max(0, Math.min(2, c.time - s.time))
+      const age = Number.isFinite(c.time) && Number.isFinite(s.time)
+        ? Math.max(0, Math.min(2, c.time - s.time)) : 0
+      const stage = Math.min(2, Math.floor(age))
       const rawFrom = new T.Vector3(...s.from), rawTo = new T.Vector3(...s.to)
       const span = rawTo.clone().sub(rawFrom)
       const dist = span.length()
@@ -466,11 +468,11 @@ export function rangerView(scene, lit, effects) {
         const head = from.clone().addScaledVector(line, headFrac)
         const tail = from.clone().addScaledVector(line, Math.max(0, headFrac - trail / len))
         const fade = 1 - age * 0.18
-        streak(tail, head, glowMat[age], 0.06 * fade)
-        streak(tail, head, coreMat[age], 0.02 * fade)
-        cube(coreMat[age], head.x, head.y, head.z, 0.05 * fade)
+        streak(tail, head, glowMat[stage], 0.06 * fade)
+        streak(tail, head, coreMat[stage], 0.02 * fade)
+        cube(coreMat[stage], head.x, head.y, head.z, 0.05 * fade)
       }
-      if (age === 0) {
+      if (age < 1) {
         const m = from.clone().addScaledVector(dir, Math.min(len, 0.1))
         cube(flashMat, m.x, m.y, m.z, 0.16)
         streak(from, from.clone().addScaledVector(dir, Math.min(len, 0.5)), glowMat[0], 0.11)
@@ -479,7 +481,7 @@ export function rangerView(scene, lit, effects) {
           cube(flashMat, m.x + Math.cos(ang) * 0.1, m.y + Math.sin(ang) * 0.08, m.z + Math.sin(ang * 2) * 0.06, 0.055)
         }
       }
-      if (s.hit || (age <= 1 && s.blocked !== false)) {
+      if (s.hit || (age < 2 && s.blocked !== false)) {
         const mats = s.hit ? hotMat : dustMat
         const spread = (s.hit ? 0.13 : 0.08) * (0.6 + age * 0.55)
         const count = s.hit ? 6 : 4
@@ -487,7 +489,7 @@ export function rangerView(scene, lit, effects) {
           const ang = k * 2.399 + s.time * 1.7
           const r = spread * (0.55 + 0.45 * Math.sin(k * 2.1 + s.time) ** 2)
           const lift = Math.sin(k * 1.31 + rawTo.x) * 0.7
-          cube(mats[age], rawTo.x + Math.cos(ang) * r, rawTo.y + lift * r + (s.hit ? 0.02 : 0.05) + age * 0.025,
+          cube(mats[stage], rawTo.x + Math.cos(ang) * r, rawTo.y + lift * r + (s.hit ? 0.02 : 0.05) + age * 0.025,
             rawTo.z + Math.sin(ang) * r, (s.hit ? 0.065 : 0.055) * (1 - age * 0.22))
         }
       }

@@ -383,6 +383,25 @@ test('projectile travel precedes terrain-following impact and windups stay visib
   assert.equal(waves[0], waves[2])
 })
 
+test('fractional interpolated ticks advance projectile effects without resetting age', () => {
+  const heads = []
+  const mesh = () => ({ rotation: { set() {} }, scale: {} })
+  const draw = weaponEffects({
+    put: mesh,
+    beam(start, end) { heads.push(end.x) },
+    spark: mesh,
+    glow: color => color,
+  })
+  const g = { shots: [{ from: [1, 2], target: [8, 2], effect: 'ember', life: 4 }], tick: 4 }
+  draw(g, 1, () => 0)
+  const first = heads.at(-1)
+  heads.length = 0
+  g.tick = 4.5
+  draw(g, 1.02, () => 0)
+  assert.ok(heads.length > 0)
+  assert.ok(heads.at(-1) > first, 'projectile head keeps advancing between interpolated ticks')
+})
+
 test('Rifleman death poses recoil, topple, bounce and fade before disappearing', () => {
   assert.equal(deathPose(-1), null)
   assert.equal(deathPose(DEATH_TICKS), null)
@@ -425,6 +444,33 @@ test('dead Riflemen draw a falling body, dust and then vanish from the scene', (
   meshes.length = 0
   view.drawRifles([], { time: 5 + DEATH_TICKS, deaths: [death] }, null)
   assert.equal(meshes.length, 0)
+})
+
+test('fractional snapshot times keep tracer particles using valid materials', () => {
+  const mats = []
+  const effects = {
+    put(geo, mat, a, h, b, w, height, d) {
+      mats.push(mat)
+      return {
+        geo, mat, a, h, b, w, height, d,
+        rotation: { set() {} },
+        quaternion: { setFromUnitVectors() {} },
+      }
+    },
+    paint: color => color,
+    overlayPaint: color => color,
+    circle() {},
+    pixel: new BoxGeometry(),
+    ring: new RingGeometry(0.93, 1, 8),
+  }
+  const view = rangerView(new Scene(), new MeshLambertMaterial({ vertexColors: true }), effects)
+  const shot = { from: [1, 1, 1], to: [1, 1, -4], team: 0, time: 5, player: 1, hit: true, weapon: 'ak' }
+  for (const time of [5, 5.5, 6.25, 7]) {
+    mats.length = 0
+    view.drawRifles([], { time, shots: [shot] }, null)
+    assert.ok(mats.length > 0)
+    assert.ok(mats.every(material => material != null), 'age ' + (time - shot.time) + ' has a material')
+  }
 })
 
 test('knife strikes draw no projectile while gunshots still draw tracers', () => {

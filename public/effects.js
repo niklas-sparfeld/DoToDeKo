@@ -11,8 +11,9 @@ export function weaponEffects({ beam, spark, put, glow }) {
   const shards = new Set(['frost', 'earthshatter', 'leap', 'bulwark'])
   const white = '#fff9db'
   return function draw(g, time, ground) {
-    if (tick !== g.tick) {
-      tick = g.tick
+    const frameTick = Number.isFinite(g.tick) ? Math.floor(g.tick) : g.tick
+    if (tick !== frameTick) {
+      tick = frameTick
       start = time
     }
     const fraction = g.paused ? 0 : Math.min(0.99, (time - start) * 20)
