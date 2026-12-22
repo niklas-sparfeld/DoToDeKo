@@ -287,6 +287,16 @@ export function finishThreeWatchesCombatTick(g) {
   g.threeWatches.combatTicks = (g.threeWatches.combatTicks ?? 0) + 1
 }
 
+// Spawned is cumulative. Count active stragglers and this horn's pending arrivals.
+export function threeWatchesRemaining(g) {
+  let left = g.units.length
+  for (const spawn of g.threeWatches.schedule) {
+    if (spawn.wave > g.wave) break
+    left++
+  }
+  return left
+}
+
 export function threeWatchesVictoryReady(g) {
   if (g?.branch !== THREE_WATCHES_ID || !g.threeWatches?.waveStarted) return false
   return g.phase === 'play' && g.threeWatches.schedule.length === 0 &&

@@ -14,7 +14,7 @@ import {
 import {
   threeWatchesSchedule, threeWatchesScript, threeWatchesArrivalTicks,
   threeWatchesNextTwo, threeWatchesThreatened, threeWatchesPlacementWarning,
-  threeWatchesVictoryReady, threeWatchesNextGrant, threeWatchesGrantTicks,
+  threeWatchesRemaining, threeWatchesVictoryReady, threeWatchesNextGrant, threeWatchesGrantTicks,
   applyRoot, rooted, enemyImmune, tickRoots, fireWatchTower,
 } from './public/three-watches.js'
 import {
@@ -853,4 +853,19 @@ test('aura preview range is its coverage radius even beside a Knot Post', () => 
     assert.equal(range(site, g), watchAuraCoverage(g, site.i, type).radius)
   }
   assert.equal(range({ type: 0, level: 0, i: 101 }, g), rules.towers[0].levels[0].range + 1)
+})
+
+test('the wave counter includes survivors and pending arrivals without counting future horns', () => {
+  const g = freshThreeWatches(56)
+  deploy(g)
+  deploy(g, -1, 2)
+  assert.equal(act(g, { kind: 'start' }), undefined)
+  g.wave = 1
+  g.spawned = 36
+  g.threeWatches.schedule = g.threeWatches.schedule.filter(s => s.wave >= 1)
+  g.units = []
+  spawnEnemy(g, 'skitter', sectorEnd(g), { wave: 0 })
+  assert.equal(threeWatchesRemaining(g), 17)
+  g.threeWatches.schedule = g.threeWatches.schedule.filter(s => s.wave > 1)
+  assert.equal(threeWatchesRemaining(g), 1)
 })

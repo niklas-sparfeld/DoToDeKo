@@ -25,7 +25,7 @@ import { respawnTicks, ticketStart } from './camp-map.js'
 import { isGreatwood } from './greatwood-map.js'
 import { deathProgressTotal } from './greatwood.js'
 import { isThreeWatches } from './three-watches-map.js'
-import { threeWatchesNextGrant } from './three-watches.js'
+import { threeWatchesNextGrant, threeWatchesRemaining } from './three-watches.js'
 import { createObjectiveHud } from './objective-hud.js'
 import { rookHudState } from './rook-ui.js'
 import { RIFLE_SKILLS, teamPurse } from './rifle-skills.js'
@@ -658,7 +658,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
           : tr('hud.holdFlagsHint')
       } else $('threats').textContent = tr('hud.deployRiflemanFlags')
     } else $('threats').textContent = [...new Set(threats)].join('    /    ')
-    const left = waveSize(g) - g.spawned + g.units.length
+    const left = isThreeWatches(g) ? threeWatchesRemaining(g) : waveSize(g) - g.spawned + g.units.length
     const towersLeft = g.units.filter(u => u.structure === 'Tower').length
     const planning = g.phase === 'plan' && !g.cleared && !ended()
     const timer = Math.max(0, Math.ceil((g.countdown ?? 0) / 20))
