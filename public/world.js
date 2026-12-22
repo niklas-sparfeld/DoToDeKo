@@ -1,7 +1,9 @@
 import { yardHeight } from './cover-shapes.js'
 export { yardCover, yardHeight } from './cover-shapes.js'
 import { fixtureAt } from './light-models.js'
-import { ROOK_CENTER, ROOK_FLAGS, ROOK_CENTER_RESERVE, ROOK_FLAG_RESERVE, isRookRoad } from './rook-map.js'
+import {
+  ROOK_CENTER, ROOK_FLAGS, ROOK_TREES, ROOK_CENTER_RESERVE, ROOK_FLAG_RESERVE, isRookRoad,
+} from './rook-map.js'
 import {
   GREATWOOD_WIDTH, GREATWOOD_HEIGHT, GREATWOOD_VERSION, GREATWOOD_ID,
   GREATWOOD_KEEP, GREATWOOD_ENTRIES, GREATWOOD_RINGS,
@@ -619,8 +621,9 @@ export function sectorMap(seed, area, depth = 1, savedLane, routeVersion) {
   if (map.explore) growTrails(map)
   if (routeVersion && depth >= 6) {
     if (map.arena) {
-      // Rook's arena is one open, flat fighting ground around a single road.
+      // Rook holds the open, flat central arena; wooded flanks frame the flags.
       map.tree.fill(0)
+      for (const id of ROOK_TREES) map.tree[id] = 1
       map.terrain.fill(null)
     }
     // The surveyors cut permanent walks through these seeded groves.

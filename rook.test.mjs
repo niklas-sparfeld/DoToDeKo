@@ -2,13 +2,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, act, step, snapshotState, restoreState } from './public/game.js'
 import {
-  W, cell, x, y, buildableAt, treeAt, elevationAt, laneAt, sectorStart, sectorEnd, boardTiles,
+  W, cell, x, y, buildableAt, treeAt, elevationAt, laneAt, sectorStart, sectorEnd,
 } from './public/world.js'
 import { rules, waves } from './public/config.js'
 import {
   isRookArena, phaseFor, rookPhaseLabel, rookTuning,
-  ROOK_CENTER, ROOK_FLAGS, ROOK_BRIEFING, ROOK_ROAD,
+  ROOK_CENTER, ROOK_FLAGS, ROOK_BRIEFING, ROOK_ROAD, ROOK_TREES, ROOK_CENTER_RESERVE,
 } from './public/rook.js'
+import { hasLineOfSight } from './public/attack-ray.js'
+import { walkRoute } from './public/pathing.js'
 import { availableCharacters } from './public/expedition.js'
 import { checkpoints } from './public/state.js'
 import { enemy } from './public/config.js'
@@ -63,7 +65,7 @@ function forceAction(g, phase, stepIndex) {
   rook.nextAt = g.tick
 }
 
-test('World 10 is one open Rook arena with two flank flags and a bending road', () => {
+test('World 10 is a central Rook arena flanked by wooded rifle grounds and a bending road', () => {
   const g = reach(10, 7)
   assert.equal(isRookArena(g), true)
   assert.equal(g.light.location, 'rook')
@@ -84,12 +86,49 @@ test('World 10 is one open Rook arena with two flank flags and a bending road', 
   assert.equal(phaseFor(boss.hp, boss.max), 0)
   assert.equal(g.phase, 'plan')
   assert.equal(g.towers.some(t => t.fixed), false)
-  // Flat, open fighting ground with no trees or hazards.
-  for (let i = 0; i < boardTiles(g); i++) {
-    if (x(i, g.width) > 30) continue
-    assert.equal(treeAt(g, i), false)
-    assert.equal(elevationAt(g, i), 0)
+  // Flat ground: the centre stays open for Rook while trees cover the flanks.
+  let trees = 0, leftTrees = 0, rightTrees = 0
+  for (let row = 0; row < 21; row++) for (let col = 0; col < 31; col++) {
+    const tile = cell(col, row, g.width)
+    assert.equal(elevationAt(g, tile), 0)
+    if (!treeAt(g, tile)) continue
+    trees++
+    assert.equal(laneAt(g, tile), false, 'the road stays clear')
+    assert.ok(Math.hypot(col - ROOK_CENTER.a, row - ROOK_CENTER.b) >= ROOK_CENTER_RESERVE,
+      'central arena stays open')
+    for (const site of g.light.sites)
+      assert.ok(Math.hypot(col - site.a, row - site.b) > 2.4, 'flag capture ring stays clear')
+    if (col < ROOK_CENTER.a) leftTrees++
+    else if (col > ROOK_CENTER.a) rightTrees++
   }
+  assert.equal(trees, ROOK_TREES.length)
+  assert.ok(leftTrees >= 40 && rightTrees >= 40, 'both flanks are forested')
+  for (const site of g.light.sites) {
+    let cover = 0
+    for (const id of ROOK_TREES) {
+      const col = id % 31, row = Math.floor(id / 31)
+      const d = Math.hypot(col - site.a, row - site.b)
+      if (d >= 3 && d <= 5) cover++
+    }
+    assert.ok(cover >= 8, 'small forest around flag ' + site.name)
+  }
+  // Trees break open-field sightlines but leave each flag a lane to Rook and
+  // walkable routes to the road, spawns and centre.
+  assert.equal(hasLineOfSight(g, { a: 0, b: 10, z: 0.53 }, { a: 30, b: 10, z: 0.53 }), false,
+    'spawns cannot snipe across the arena')
+  assert.equal(hasLineOfSight(g,
+    { a: ROOK_FLAGS[0].a, b: ROOK_FLAGS[0].b, z: 0.53 },
+    { a: ROOK_FLAGS[1].a, b: ROOK_FLAGS[1].b, z: 0.53 }), false,
+    'flags screen their capturers from each other')
+  assert.equal(hasLineOfSight(g, { a: 2, b: 11, z: 0.53 }, { a: 4, b: 11, z: 0.53 }), false,
+    'a flank tree stops rifle fire')
+  for (const site of g.light.sites)
+    assert.equal(hasLineOfSight(g, { a: site.a, b: site.b, z: 1.05 },
+      { a: ROOK_CENTER.a, b: ROOK_CENTER.b, z: 0.31 }), true,
+    'flag post keeps its firing lane to centre')
+  const paths = walkRoute(g, cell(ROOK_CENTER.a, ROOK_CENTER.b, g.width), g.towers, true)
+  for (const [col, row] of [[0, 10], [30, 10], ...g.light.sites.map(s => [s.a, s.b])])
+    assert.ok(paths[cell(col, row, g.width)] >= 0, `route to ${col},${row}`)
   // A single connected road from the entrance around the edge to the keep.
   const start = sectorStart(g), end = sectorEnd(g)
   let at = start, guard = 0
@@ -122,6 +161,27 @@ test('World 10 is one open Rook arena with two flank flags and a bending road', 
   for (let n = 0; n < 300; n++) step(g)
   assert.equal(g.phase, 'plan')
   assert.equal(g.countdown, 0)
+})
+
+test('Riflemen fight around the flank cover instead of trading shots across open ground', () => {
+  const g = reach(10, 7)
+  assert.equal(play(g, { kind: 'deploy', type: 'ranger' }), undefined)
+  assert.equal(play(g, { kind: 'start' }), undefined)
+  quiet(g)
+  g.rook.nextAt = 1e9
+  g.light.fillers = []
+  const shots = new Map()
+  let shotTicks = 0
+  for (let n = 0; n < 500; n++) {
+    step(g)
+    if (g.light.shots.length) shotTicks++
+    for (const shot of g.light.shots) shots.set(JSON.stringify(shot), shot)
+  }
+  assert.ok(shotTicks > 0, 'both Rifleman sides engage')
+  assert.ok([...shots.values()].some(shot => shot.blocked), 'trees stop some rifle rounds')
+  assert.ok([...shots.values()].some(shot => shot.hit), 'Riflemen still trade fire through the cover')
+  assert.ok(g.light.sites.some(site => Math.abs(site.progress) === 60), 'flank flags are captured')
+  assert.equal(g.phase, 'play')
 })
 
 test('Rook phase I alternates a locked cleave projectile and a ground slam with a stuck window', () => {
@@ -387,15 +447,15 @@ test('the road sends a steady stream with a denser pack every 12 seconds; builde
   const plan = reach(10, 7)
   assert.equal(play(plan, { kind: 'deploy', type: -1 }), undefined)
   const builder = plan.party[0]
-  let buildTile = null
+  let buildTile = null, side = null
   for (let row = 2; row < 18 && buildTile == null; row++) for (let col = 2; col < 29; col++) {
     const tile = row * plan.width + col
-    if (buildableAt(plan, tile)) { buildTile = tile; break }
+    if (!buildableAt(plan, tile)) continue
+    const beside = [tile - plan.width, tile + plan.width].find(t =>
+      !treeAt(plan, t) && buildableAt(plan, t))
+    if (beside != null) { buildTile = tile; side = beside; break }
   }
-  assert.ok(buildTile != null)
-  const buildCol = x(buildTile, plan.width), buildRow = y(buildTile, plan.width)
-  const stand = row0 => row0 * plan.width + buildCol
-  const side = buildRow > 2 ? stand(buildRow - 1) : stand(buildRow + 1)
+  assert.ok(buildTile != null && side != null)
   Object.assign(builder, {
     i: side, to: side, a: x(side, plan.width), b: y(side, plan.width), destination: null, orders: [],
   })

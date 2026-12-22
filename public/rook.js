@@ -1,5 +1,5 @@
-// World 10 · Rook. A single open arena with one boss, a defended road and two
-// flanks where Riflemen fight for covering fire. All timings are 20 Hz ticks.
+// World 10 · Rook. A central open arena with one boss, a defended road and two
+// wooded flanks where Riflemen fight for covering fire. All timings are 20 Hz ticks.
 import {
   rules, heroStats, item, difficultyStats, difficultyAttack, partyHealthScale,
 } from './config.js'
@@ -12,11 +12,11 @@ import { pushNotice } from './notices.js'
 import { radius as flagRadius, capture as flagCapture, recordDeath } from './camp-map.js'
 
 import {
-  ROOK_CENTER, ROOK_FLAGS, ROOK_ROAD_POINTS, ROOK_ROAD, ROOK_ARENA,
+  ROOK_CENTER, ROOK_FLAGS, ROOK_ROAD_POINTS, ROOK_ROAD, ROOK_ARENA, ROOK_TREES,
   ROOK_CENTER_RESERVE, ROOK_FLAG_RESERVE, ROOK_BRIEFING,
 } from './rook-map.js'
 export {
-  ROOK_CENTER, ROOK_FLAGS, ROOK_ROAD_POINTS, ROOK_ROAD, ROOK_ARENA,
+  ROOK_CENTER, ROOK_FLAGS, ROOK_ROAD_POINTS, ROOK_ROAD, ROOK_ARENA, ROOK_TREES,
   ROOK_CENTER_RESERVE, ROOK_FLAG_RESERVE, ROOK_BRIEFING,
 }
 

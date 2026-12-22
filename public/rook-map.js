@@ -13,6 +13,37 @@ export const ROOK_CENTER_RESERVE = 4.8
 export const ROOK_FLAG_RESERVE = 2.55
 export const ROOK_BRIEFING = 'Kill Rook. Hold the road. Take the flags for covering fire.'
 
+// Wooded flanks frame the open central arena while leaving the road, spawns,
+// flag rings and firing lanes clear. Rows run north to south; '#' marks a tree.
+const ROOK_FOREST_ROWS = Object.freeze([
+  '..#.##.#.#...........#.#.##.#..',
+  '...#####...............#####...',
+  '..###.#.................#.###..',
+  '.#####.##.............##.#####.',
+  '.#.##...##...........##...##.#.',
+  '.##..##.##...........##.##..##.',
+  '.##.#.##...............##.#.##.',
+  '.#.#.#.#.#...........#.#.#.#.#.',
+  '...#.###...............###.#...',
+  '...##.##...............##.##...',
+  '...#.......................#...',
+  '...#.......................#...',
+  '...#.....#...........#.....#...',
+  '##.......###.......###.......##',
+  '##.#.....###.......###.......##',
+  '##.###.#####.......#####.###.##',
+  '#.............................#',
+  '######...................######',
+  '###.........................###',
+  '.#...........................#.',
+  '..###.#.#.#.#######.#.#.#.###..',
+])
+export const ROOK_TREES = Object.freeze(ROOK_FOREST_ROWS.flatMap((row, b) => {
+  const tiles = []
+  for (let a = 0; a < row.length; a++) if (row[a] === '#') tiles.push(b * 31 + a)
+  return tiles
+}))
+
 export function rookRoadTiles(width = 31) {
   const tiles = []
   let [a, b] = ROOK_ROAD_POINTS[0]
