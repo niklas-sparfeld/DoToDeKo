@@ -48,6 +48,7 @@ const configuredHost = (process.env.BRAMBLEWATCH_HOST ?? '').trim().toLowerCase(
 if (configuredHost) allowedHosts.add(configuredHost)
 const RETREAT_DELAY_MS = envDelay('BRAMBLEWATCH_RETREAT_MS', 5000)
 const RELEASE_DELAY_MS = envDelay('BRAMBLEWATCH_RELEASE_MS', 10000)
+const PRESENCE_AWAY_MS = RETREAT_DELAY_MS + RELEASE_DELAY_MS
 const HEARTBEAT_MS = envDelay('BRAMBLEWATCH_HEARTBEAT_MS', 15000)
 const STATE_VERSION = 4
 const stateFile = process.env.BRAMBLEWATCH_STATE ||
@@ -198,7 +199,8 @@ function keepAliveStream(res) {
 // One feed across the lobby and every run. Readers never occupy a game seat.
 const messages = []
 const readers = new Set()
-const present = new Map() // nickname -> open chat streams
+// nickname -> { count: open chat streams, away: pending offline timer }
+const presence = new Map()
 const historyLimit = 200
 function publish(kind, text, player = '', extra = {}) {
   const entry = {
@@ -828,18 +830,29 @@ const route = async (req, res) => {
     const name = cleanNickname(url.searchParams.get('name'))
     readers.add(res)
     if (name) {
-      const count = present.get(name) ?? 0
-      present.set(name, count + 1)
-      if (!count) publish('presence', 'joined', name, { code: 'joined' })
+      let entry = presence.get(name)
+      if (!entry) {
+        entry = { count: 0, away: null }
+        presence.set(name, entry)
+        publish('presence', 'joined', name, { code: 'joined' })
+      } else if (entry.away) {
+        clearTimeout(entry.away)
+        entry.away = null
+      }
+      entry.count++
     }
     res.on('close', () => {
       if (!readers.delete(res) || !name) return
-      const count = (present.get(name) ?? 1) - 1
-      if (count > 0) present.set(name, count)
-      else {
-        present.delete(name)
+      const entry = presence.get(name)
+      if (!entry || --entry.count > 0) return
+      // Keep a closed stream as away during the seat disconnect grace period so
+      // a reload or brief reconnect does not announce that the player left.
+      entry.away = setTimeout(() => {
+        if (presence.get(name) !== entry || entry.count > 0) return
+        presence.delete(name)
         publish('presence', 'left', name, { code: 'left' })
-      }
+      }, PRESENCE_AWAY_MS)
+      entry.away.unref?.()
     })
     return
   }

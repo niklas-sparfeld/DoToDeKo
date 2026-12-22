@@ -1660,6 +1660,8 @@ test('global history streams chat, run notices and validated skill info across r
 test('global chat announces named readers joining and leaving once per nickname', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
+  const awayMs = 400
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
   let server
   const streams = []
   async function subscribe(name) {
@@ -1687,7 +1689,9 @@ test('global chat announces named readers joining and leaving once per nickname'
   }
   let cookie
   try {
-    server = await startServer(stateFile)
+    server = await startServer(stateFile, {
+      BRAMBLEWATCH_RETREAT_MS: '150', BRAMBLEWATCH_RELEASE_MS: String(awayMs - 150),
+    })
     ;({ cookie } = await login(server.port))
     const observer = await subscribe()
     assert.deepEqual(await observer.next(), [])
@@ -1706,8 +1710,20 @@ test('global chat announces named readers joining and leaving once per nickname'
     assert.equal(bobJoined.player, 'Bob')
     assert.equal(bobJoined.text, 'joined')
     assert.deepEqual(await bob.next(), bobJoined)
-    await alice1.cancel()
+
+    // Closing one of two tabs keeps Alice online; a reload during the away
+    // grace reconnects without announcing a departure or a new arrival.
     await alice2.cancel()
+    await alice1.cancel()
+    await sleep(50)
+    const alice3 = await subscribe('Alice')
+    assert.deepEqual(await alice3.next(), [joined, bobJoined])
+    await sleep(awayMs + 100)
+    const check = await subscribe()
+    assert.deepEqual(await check.next(), [joined, bobJoined])
+    await check.cancel()
+
+    await alice3.cancel()
     const aliceLeft = await observer.next()
     assert.equal(aliceLeft.kind, 'presence')
     assert.equal(aliceLeft.player, 'Alice')
@@ -1717,6 +1733,18 @@ test('global chat announces named readers joining and leaving once per nickname'
     assert.equal(bobLeft.kind, 'presence')
     assert.equal(bobLeft.player, 'Bob')
     assert.equal(bobLeft.text, 'left')
+
+    const bob2 = await subscribe('Bob')
+    assert.deepEqual(await bob2.next(), [joined, bobJoined, aliceLeft, bobLeft])
+    const bobRejoined = await observer.next()
+    assert.equal(bobRejoined.kind, 'presence')
+    assert.equal(bobRejoined.player, 'Bob')
+    assert.equal(bobRejoined.text, 'joined')
+    await bob2.cancel()
+    const bobLeftAgain = await observer.next()
+    assert.equal(bobLeftAgain.kind, 'presence')
+    assert.equal(bobLeftAgain.player, 'Bob')
+    assert.equal(bobLeftAgain.text, 'left')
     observer.cancel()
     await stopServer(server)
     server = null
@@ -1724,6 +1752,8 @@ test('global chat announces named readers joining and leaving once per nickname'
       ['presence', 'Alice', 'joined'],
       ['presence', 'Bob', 'joined'],
       ['presence', 'Alice', 'left'],
+      ['presence', 'Bob', 'left'],
+      ['presence', 'Bob', 'joined'],
       ['presence', 'Bob', 'left'],
     ])
   } finally {
