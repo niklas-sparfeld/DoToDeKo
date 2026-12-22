@@ -5,7 +5,7 @@ const $ = id => document.getElementById(id)
 
 export function createChat(app, profile) {
   const panel = $('chat'), log = $('chatLog'), form = $('chatForm')
-  const input = $('chatInput'), button = $('chatOpen'), status = $('chatStatus'), closeButton = $('chatClose')
+  const input = $('chatInput'), button = $('chatOpen'), status = $('chatStatus')
   const hud = panel.parentElement
   let clock = new Intl.DateTimeFormat(getLanguage(), { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
   let entries = []
@@ -120,7 +120,6 @@ export function createChat(app, profile) {
   for (const dialog of document.querySelectorAll('dialog:not(#profile)'))
     observer.observe(dialog, { attributes: true, attributeFilter: ['open'] })
 
-  closeButton.onclick = () => close()
   button.onclick = () => {
     app.keys.clear()
     app.arrows.clear()

@@ -183,9 +183,9 @@ test('static markup translation keys all exist in both languages', () => {
   const html = readFileSync(join(root, 'public/index.html'), 'utf8')
   const keys = new Set()
   for (const match of html.matchAll(/data-i18n(?:-[a-z-]+)?="([^"]+)"/g)) keys.add(match[1])
-  const source = ['client.js', 'lobby.js', 'room.js', 'draft.js', 'hud.js', 'camp-client.js', 'objectives.js', 'light-ui.js', 'input.js', 'roster.js', 'choices.js', 'journal.js', 'intro.js']
+  const source = ['client.js', 'lobby.js', 'room.js', 'draft.js', 'hud.js', 'camp-client.js', 'light-ui.js', 'input.js', 'roster.js', 'choices.js', 'journal.js', 'intro.js']
     .map(file => readFileSync(join(root, 'public', file), 'utf8')).join('\n')
-  for (const match of source.matchAll(/(?:^|[^\w$])(?:t|tr)\('((?:settings|hud|menu|help|keybindings|commands|deploy|draft|roster|lobby|room|difficulty|defeat|journal|intro|camp|common|chat|enemy|rook|overview|coach|notices|objectiveHud|objectives|light|input|choices|tower|stats|heroStats|art|minimap|scene|itemDrag|character|bindings|error)\.[^']+)'/g)) {
+  for (const match of source.matchAll(/(?:^|[^\w$])(?:t|tr)\('((?:settings|hud|menu|help|keybindings|commands|deploy|draft|roster|lobby|room|difficulty|defeat|journal|intro|camp|common|chat|enemy|rook|overview|coach|notices|progress|light|input|choices|tower|stats|heroStats|art|minimap|scene|itemDrag|character|bindings|error)\.[^']+)'/g)) {
     keys.add(match[1])
   }
   for (const key of keys) {

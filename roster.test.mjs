@@ -1,4 +1,6 @@
 import test from 'node:test'
+import { resourceSlots } from './public/hud.js'
+import { fresh } from './public/game.js'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import {
@@ -25,11 +27,15 @@ test('the gold panel contains the personal and team building counters and seat d
   const html = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8')
   const panel = html.match(/^([ \t]*)<div class="panel resources"[^>]*>([\s\S]*?)^\1<\/div>/m)?.[2]
   assert.ok(panel)
-  for (const id of ['gold', 'builds', 'youCharges', 'charges', 'buildDots', 'buildsBreakdown']) {
+  for (const id of ['gold', 'hp', 'hearts', 'builds', 'buildsYou', 'buildsTeam', 'youCharges', 'charges', 'buildDots', 'buildsBreakdown']) {
     const attr = 'id="' + id + '"'
     assert.equal(html.split(attr).length - 1, 1, id)
     assert.ok(panel.includes(attr), id + ' belongs beside gold')
   }
+  assert.doesNotMatch(panel, /id="players"/)
+  assert.doesNotMatch(panel, /id="buildsTeam"[^>]*hidden/)
+  const hud = readFileSync(new URL('./public/hud.js', import.meta.url), 'utf8')
+  assert.doesNotMatch(hud, /\$\('buildsTeam'\)\.hidden\s*=/, 'keep the team counter visible in every building mode')
   assert.equal(slotSummary({ used: 3, cap: 7, queued: 1, team: { used: 5, cap: 20 } }), '3/7 · Team 5/20')
 })
 
@@ -78,4 +84,15 @@ test('roster member kind uses server metadata and falls back to the role name', 
   assert.equal(memberKind({ role: 'Rifleman' }), 'crew')
   assert.equal(memberKind({ role: 'Builder' }), 'crew')
   assert.equal(memberKind(null), null)
+})
+
+test('gold panel counts the whole team in Journey and Endless, including reservations from other seats', () => {
+  for (const g of [fresh('journey', 1, 7), fresh('endless', 1, 7, 'normal', 'forest')]) {
+    g.party = [{ player: 1, type: 0 }, { player: 2, type: -1, orders: [{ kind: 'build', planned: true, i: 18 }] }]
+    g.towers = [{ owner: 1, i: 17 }]
+    const slots = resourceSlots(g)
+    assert.equal(slots.scope.active, true)
+    assert.deepEqual(slots.rows.map(row => [row.used, row.cap]), [[1, 10], [1, 10]])
+    assert.deepEqual([slots.team.built, slots.team.reserved, slots.team.used, slots.team.cap], [1, 1, 2, 20])
+  }
 })

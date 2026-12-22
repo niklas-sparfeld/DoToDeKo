@@ -81,6 +81,12 @@ export function allocateShares(seats, total) {
 export function buildingSlotUsage(g, ignore = null) {
   const scope = buildingSlotScope(g)
   if (!scope) return null
+  return slotUsageForScope(g, scope, ignore)
+}
+
+// The HUD also shows the same breakdown for cumulative personal budgets.
+// Those saves still use their original placement rules.
+export function slotUsageForScope(g, scope, ignore = null) {
   const seats = deployedSeatList(g)
   const caps = allocateShares(seats, scope.total)
   const rows = seats.map(seat => ({

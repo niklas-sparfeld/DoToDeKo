@@ -2,7 +2,7 @@ import { browserStorage } from './browser-storage.js'
 import { evaluateBlueprint, planPreview, plannedBuilds, preview, relocatePreview } from './actions.js'
 import { ruinFootprint, towerLimit, towerAllowed, availableTowerIndices } from './expedition.js'
 import { isAct1, act1TowerActive } from './act1.js'
-import { globalTile, worldCell, sectorStart, sectorEnd, position, x, y, H, boardTiles, boardHeight, mapAt } from './world.js'
+import { globalTile, worldCell, position, x, y, H, boardTiles, boardHeight, mapAt } from './world.js'
 import { isHidden } from './explore.js'
 import { isThreeWatches, THREE_WATCHES_ROADS } from './three-watches-map.js'
 import { skill, skillId, rules } from './config.js'
@@ -54,8 +54,7 @@ export function createInput(app, api) {
   const $ = (id) => document.getElementById(id)
   const map = $('map'),
     mini = $('mini'),
-    strip = $('route'),
-    help = document.querySelector('dialog'),
+    help = $('howToPlay'),
     draft = $('deploy')
   const ended = () => app.g.phase === 'lost'
   const softwareCursor = $('softwareCursor')
@@ -63,7 +62,6 @@ export function createInput(app, api) {
   const SENSITIVITY_STORAGE = 'bramblewatch.cursor.sensitivity.v1'
   const EDGE_SENSITIVITY_STORAGE = 'bramblewatch.camera.edgeSensitivity.v1'
   const FOLLOW_STORAGE = 'bramblewatch.camera.follow.v1'
-  const viewLock = $('viewLock')
   const LOCK_POINTER_ID = 911
   const DRAG_SLOP = 5
   const syntheticEvents = new WeakSet()
@@ -132,18 +130,6 @@ export function createInput(app, api) {
   let alertIndex = -1
   let baseIndex = -1
   let alertHistory = createAlertHistory()
-  function setFollowButton() {
-    if (!viewLock) return
-    const key = bindings.common.follow ? bindingLabel(bindings.common.follow) : t('bindings.unbound')
-    const blueprint = blueprintActive()
-    const active = blueprint || followLocked
-    viewLock.textContent = active ? '◉' : '◎'
-    viewLock.setAttribute('aria-pressed', String(active))
-    viewLock.setAttribute('aria-label', t(blueprint ? 'input.lockedBlueprint' : active ? 'input.stopFollow' : 'hud.viewFollow'))
-    viewLock.title = blueprint
-      ? t('input.lockedBlueprintTitle')
-      : t(active ? 'input.stopFollowTitle' : 'input.followTitle') + ' (' + key + ')'
-  }
   function toggleFollowLock() {
     if (!overheadActive()) return
     if (blueprintActive()) {
@@ -154,7 +140,6 @@ export function createInput(app, api) {
     }
     followLocked = !followLocked
     writeSetting(FOLLOW_STORAGE, followLocked ? '1' : '')
-    setFollowButton()
     if (followLocked) {
       const point = app.g?.hero
       if (point && Number.isFinite(point.a) && Number.isFinite(point.b)) view.focus(point.a, point.b)
@@ -1511,7 +1496,7 @@ export function createInput(app, api) {
       return
     }
     // Builder keyboard commands.
-    if (e.key === 'Tab') {
+    if (e.key === 'Tab' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault()
       if (!e.repeat) cycleTowerSubgroup()
       return
@@ -1606,11 +1591,9 @@ export function createInput(app, api) {
   function clearPointers() {
     miniPan = null
     if (miniRotate) miniRotate = null
-    stripPointer = null
     app.pointer = app.drag = null
     app.pointerOverWorld = false
     app.minimapDrag = false
-    app.stripDrag = false
     app.marquee = null
     stopSteer()
   }
@@ -2165,7 +2148,7 @@ export function createInput(app, api) {
       return
     }
   }
-  let miniRotate = null, miniPan = null, stripPointer = null
+  let miniRotate = null, miniPan = null
   function miniPoint(e) {
     const r = mini.getBoundingClientRect()
     return [
@@ -2308,30 +2291,6 @@ export function createInput(app, api) {
     const [u, v] = t.toWorld(mx, my)
     view.focus(u, v)
   }
-  function panJourney(e) {
-    if (!app.g) return
-    const rect = strip.getBoundingClientRect()
-    const fraction = (e.clientX - rect.left) / rect.width
-    view.focus(fraction * (app.g.width - 1), 10)
-  }
-  strip.onpointerdown = e => {
-    capturePointer(strip, e.pointerId)
-    stripPointer = e.pointerId
-    app.stripDrag = true
-    panJourney(e)
-  }
-  strip.onpointermove = e => {
-    if (stripPointer === e.pointerId || strip.hasPointerCapture(e.pointerId)) panJourney(e)
-  }
-  const endStrip = e => {
-    if (stripPointer !== e.pointerId) return
-    stripPointer = null
-    app.stripDrag = false
-  }
-  strip.onpointerup = endStrip
-  strip.onpointercancel = endStrip
-  strip.onlostpointercapture = endStrip
-
   function capturePointer(el, id) {
     try { el.setPointerCapture?.(id) } catch {}
   }
@@ -2368,7 +2327,7 @@ export function createInput(app, api) {
   }
   function isActivatable(el) {
     if (!(el instanceof Element)) return false
-    return !!el.closest?.('button, a, input, select, textarea, label, [role="button"], .item-slot, #map, #mini, #route')
+    return !!el.closest?.('button, a, input, select, textarea, label, [role="button"], .item-slot, #map, #mini')
   }
   function isDisabled(el) {
     const control = el?.closest?.('button, input, select, textarea')
@@ -2720,7 +2679,7 @@ export function createInput(app, api) {
     }
     if (c.locked || lockedNow) lockLost(reason)
   }
-  const GAME_SURFACE_SELECTOR = '#map, #mini, #route, #overview, #world, #woods, #camp'
+  const GAME_SURFACE_SELECTOR = '#map, #mini, #overview, #world, #woods, #camp'
   document.addEventListener('contextmenu', event => {
     const target = event.target instanceof Element ? event.target : null
     if (target?.closest(GAME_SURFACE_SELECTOR)) event.preventDefault()
@@ -2824,7 +2783,6 @@ export function createInput(app, api) {
         bindings = assignBinding(bindings, c.bindBinding.role, c.bindBinding.id, code)
         writeBindings(browserStorage(), bindings)
         toast(t('input.keyBinding', { key: bindingLabel(normalizeBindingCode(code)) }))
-        setFollowButton()
         app.onBindingsChanged?.()
       }
       c.bindBinding = null
@@ -2946,25 +2904,6 @@ export function createInput(app, api) {
     update()
   }
   $('queueModifier')?.addEventListener('click', toggleQueue)
-  viewLock?.addEventListener('click', () => toggleFollowLock())
-  $('viewCenter')?.addEventListener('click', () => {
-    if (app.hero) focusOwnHero()
-    else if (blueprintActive()) focusOwnWorker()
-    else if (builderActive()) {
-      if (app.selection.kind !== SELECTION.WORKER) chooseWorker(app.seat)
-      focusOwnWorker()
-    }
-  })
-  $('viewStart')?.addEventListener('click', () => focus(sectorStart(app.g) + 15))
-  $('viewEnd')?.addEventListener('click', () => focus(sectorEnd(app.g)))
-  $('viewFit')?.addEventListener('click', () => fit())
-  $('viewZoomOut')?.addEventListener('click', () => view.zoom(view.z / 1.25))
-  $('viewZoomIn')?.addEventListener('click', () => view.zoom(view.z * 1.25))
-  $('viewGrid')?.addEventListener('click', () => { app.grid = !app.grid })
-  $('viewClear')?.addEventListener('click', () => {
-    if (cancelPending()) return
-    deselect()
-  })
   function sensitivityText(value) {
     return formatNumberFor(Number(value.toFixed(2))) + '×'
   }
@@ -2994,7 +2933,7 @@ export function createInput(app, api) {
     const edge = c.inside && c.fresh && !options.blocked ? edgeIntent(c.x, c.y, c.rect) : { x: 0, y: 0 }
     const intent = resolveCamera({
       blocked: !!options.blocked,
-      minimap: !!(app.minimapDrag || app.stripDrag),
+      minimap: !!app.minimapDrag,
       mmb: !!app.drag && app.drag.kind !== 'marquee' && !String(app.drag.kind ?? '').startsWith('blueprint-'),
       focus: !!options.focus,
       lock: !!options.lock,
@@ -3044,7 +2983,6 @@ export function createInput(app, api) {
       update()
     },
   }
-  setFollowButton()
   return {
     frame: frameCamera,
     focusTarget(seat) {
@@ -3056,7 +2994,6 @@ export function createInput(app, api) {
       })
     },
     followLocked: () => followLocked,
-    refreshCameraButtons: () => setFollowButton(),
     overWorld,
     isLocked: () => c.locked,
     requestConfine,
@@ -3096,7 +3033,6 @@ export function createInput(app, api) {
       bindings[role] = defaults[role]
       bindings.common = defaults.common
       writeBindings(browserStorage(), bindings)
-      setFollowButton()
       app.onBindingsChanged?.()
       toast(t('input.bindingsReset'))
     },

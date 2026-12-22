@@ -42,7 +42,7 @@
       <div class="purse">
         <span id="treasury" title="Shared gold" data-i18n-title="hud.sharedGold"><b class="coin"></b><em id="gold">80</em><small data-i18n="hud.gold">gold</small></span>
       </div>
-      <small id="players" title="O toggles stats · hold Tab as a hero" data-i18n-title="hud.playersTitle"><span data-i18n="hud.connecting">Connecting…</span></small>
+      <span title="Keep health" data-i18n-title="hud.keepHealth"><b>♥</b> <em id="hp">5</em><i id="hearts">/5</i></span>
       <section id="builds" class="builds-hud" hidden tabindex="0" aria-label="Building slots" data-i18n-aria-label="hud.buildingSlots">
         <div class="builds-counters">
           <svg class="slot-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="2"/></svg>
@@ -58,55 +58,54 @@
       </section>
     </div>
     <div class="panel wave">
-      <div><strong id="phase" data-i18n="hud.planning">Planning</strong><small id="count" data-i18n="hud.waitingForWave">Waiting for wave</small></div>
-      <button id="difficultyButton" type="button" hidden data-i18n="difficulty.defaultButton">Difficulty: Normal</button>
+      <div id="waveSummary"><strong id="phase" data-i18n="hud.planning">Planning</strong><small id="count" data-i18n="hud.waitingForWave">Waiting for wave</small><progress id="nexusHealth" aria-labelledby="count" hidden></progress><div id="waveEnemies"></div></div>
+      <section id="rookBar" class="rook-bar" hidden aria-label="Rook health" data-i18n-aria-label="rook.health">
+        <div class="rook-head">
+          <strong class="rook-name" data-i18n="rook.name">ROOK</strong>
+          <span id="rookPhase" class="rook-phase" data-i18n="rook.phase.0">Phase I</span>
+        </div>
+        <div id="rookTrack" class="rook-track" role="progressbar" aria-label="Rook health" data-i18n-aria-label="rook.health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+          <i id="rookFill" class="rook-fill"></i>
+          <span id="rookDivider1" class="rook-divider rook-divider-one" aria-hidden="true"></span>
+          <span id="rookDivider2" class="rook-divider rook-divider-two" aria-hidden="true"></span>
+        </div>
+      </section>
+      <section id="ticketBoard" class="ticket-board" hidden aria-label="Ticket countdown" data-i18n-aria-label="camp.ticketCountdownAria">
+        <div class="ticket-head">
+          <div class="ticket-team teal">
+            <span class="ticket-name" data-i18n="common.teal">Teal</span>
+            <b id="tealTickets">300</b>
+            <small id="tealDrain">—</small>
+          </div>
+          <div class="ticket-state">
+            <strong id="ticketLead" data-i18n="camp.tied">Level</strong>
+            <small id="ticketFlags" data-i18n="camp.flagsInitial">0–0 flags</small>
+          </div>
+          <div class="ticket-team red">
+            <small id="redDrain">—</small>
+            <b id="redTickets">300</b>
+            <span class="ticket-name" data-i18n="common.red">Red</span>
+          </div>
+        </div>
+        <div class="ticket-tracks">
+          <div id="tealTicketTrack" class="ticket-track teal" role="progressbar" aria-label="Teal tickets" data-i18n-aria-label="camp.tealTicketsAria" aria-valuemin="0" aria-valuemax="300" aria-valuenow="300"><i id="tealTicketFill"></i></div>
+          <div id="redTicketTrack" class="ticket-track red" role="progressbar" aria-label="Red tickets" data-i18n-aria-label="camp.redTicketsAria" aria-valuemin="0" aria-valuemax="300" aria-valuenow="300"><i id="redTicketFill"></i></div>
+        </div>
+      </section>
       <button id="startWave" disabled><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg><span class="btn-label" data-i18n="hud.startNextWave">Start next wave now</span></button>
     </div>
     <div class="panel stats">
-      <span title="Keep health" data-i18n-title="hud.keepHealth"><b>♥</b> <em id="hp">5</em><i id="hearts">/5</i></span
-      ><button id="role" disabled title="Open deployment" data-i18n-title="hud.openDeployment"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4" fill="currentColor"/><path d="M4 21c.4-5 3.6-8 8-8s7.6 3 8 8z" fill="currentColor"/></svg><span id="roleLabel" data-i18n="hud.playRowan">Play Rowan</span></button><button id="journalButton" hidden aria-label="Expedition journal" title="Expedition journal" data-i18n-aria-label="hud.journal" data-i18n-title="hud.journal"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v16H4zM13 4h7v16h-7z" fill="none" stroke="currentColor" stroke-width="2"/></svg></button><button id="fullscreen" hidden title="Toggle optional fullscreen" data-i18n-title="hud.toggleFullscreen" data-i18n="hud.fullscreen">Fullscreen</button><button id="soundMute" type="button" hidden aria-label="Mute sound" aria-pressed="false" title="Mute sound" data-i18n-aria-label="hud.muteSound" data-i18n-title="hud.muteSound"><span class="btn-label" data-i18n="hud.sound">Sound</span></button><button id="menuButton" disabled aria-label="Menu" data-i18n-aria-label="hud.menu"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span class="btn-label" data-i18n="hud.menu">Menu</span></button><button id="help" aria-label="How to play" data-i18n-aria-label="hud.howToPlay">?</button>
+      <button id="role" disabled title="Open deployment" data-i18n-title="hud.openDeployment"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4" fill="currentColor"/><path d="M4 21c.4-5 3.6-8 8-8s7.6 3 8 8z" fill="currentColor"/></svg></button>
+      <button id="fullscreen" hidden title="Toggle optional fullscreen" data-i18n-title="hud.toggleFullscreen" aria-label="Fullscreen" data-i18n-aria-label="hud.fullscreen"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+      <button id="menuButton" disabled aria-label="Menu" data-i18n-aria-label="hud.menu"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
     </div>
     <div class="top-right">
       <div id="notices" class="notices" role="log" aria-live="polite" aria-label="Game messages" data-i18n-aria-label="hud.gameMessages"></div>
     </div>
   </header>
   <div class="top-center">
-    <section id="rookBar" class="rook-bar" hidden aria-label="Rook health" data-i18n-aria-label="rook.health">
-      <div class="rook-head">
-        <strong class="rook-name" data-i18n="rook.name">ROOK</strong>
-        <span id="rookPhase" class="rook-phase" data-i18n="rook.phase.0">Phase I</span>
-      </div>
-      <div id="rookTrack" class="rook-track" role="progressbar" aria-label="Rook health" data-i18n-aria-label="rook.health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
-        <i id="rookFill" class="rook-fill"></i>
-        <span id="rookDivider1" class="rook-divider rook-divider-one" aria-hidden="true"></span>
-        <span id="rookDivider2" class="rook-divider rook-divider-two" aria-hidden="true"></span>
-      </div>
-    </section>
     <nav id="choices" aria-label="Loadout" data-i18n-aria-label="hud.loadout"></nav>
     <div id="threats"></div>
-    <section id="ticketBoard" class="panel ticket-board" hidden aria-label="Ticket countdown" data-i18n-aria-label="camp.ticketCountdownAria">
-      <div class="ticket-head">
-        <div class="ticket-team teal">
-          <span class="ticket-name" data-i18n="common.teal">Teal</span>
-          <b id="tealTickets">300</b>
-          <small id="tealDrain">—</small>
-        </div>
-        <div class="ticket-state">
-          <strong id="ticketLead" data-i18n="camp.tied">Level</strong>
-          <small id="ticketFlags" data-i18n="camp.flagsInitial">0–0 flags</small>
-        </div>
-        <div class="ticket-team red">
-          <small id="redDrain">—</small>
-          <b id="redTickets">300</b>
-          <span class="ticket-name" data-i18n="common.red">Red</span>
-        </div>
-      </div>
-      <div class="ticket-tracks">
-        <div id="tealTicketTrack" class="ticket-track teal" role="progressbar" aria-label="Teal tickets" data-i18n-aria-label="camp.tealTicketsAria" aria-valuemin="0" aria-valuemax="300" aria-valuenow="300"><i id="tealTicketFill"></i></div>
-        <div id="redTicketTrack" class="ticket-track red" role="progressbar" aria-label="Red tickets" data-i18n-aria-label="camp.redTicketsAria" aria-valuemin="0" aria-valuemax="300" aria-valuenow="300"><i id="redTicketFill"></i></div>
-      </div>
-    </section>
-    <div id="objectives" class="panel" hidden aria-label="Objectives" data-i18n-aria-label="hud.objectives"></div>
   </div>
   <aside id="rosterPanel" class="panel" aria-label="Player stats" data-i18n-aria-label="overview.statsTitle" hidden>
     <div class="players-head"><strong data-i18n="overview.statsTitle">Player stats</strong><span id="rosterCount"></span><button id="closeParty" aria-label="Close player stats" data-i18n-aria-label="overview.close">×</button></div>
@@ -117,40 +116,14 @@
   <div class="hud-left">
     <section id="chat" aria-label="Global chat" data-i18n-aria-label="chat.globalChat">
       <div id="chatLog" role="log" aria-label="Global messages" data-i18n-aria-label="chat.globalMessages"></div>
-      <button id="chatOpen" type="button" aria-keyshortcuts="Enter" aria-label="Global chat" data-i18n-aria-label="chat.globalChat"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span data-i18n="chat.chat">Chat</span><kbd>Enter</kbd></button>
+      <button id="chatOpen" type="button" aria-keyshortcuts="Enter" aria-label="Global chat" data-i18n-aria-label="chat.globalChat"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
       <form id="chatForm" hidden>
         <label for="chatInput" data-i18n="chat.all">All</label>
         <input id="chatInput" aria-label="Chat message" data-i18n-aria-label="chat.messageAria" autocomplete="off" maxlength="280" placeholder="Lobby and all runs" data-i18n-placeholder="chat.placeholder" />
-        <button type="submit" data-i18n="chat.send">Send</button>
-        <button id="chatClose" type="button" aria-label="Close chat" data-i18n-aria-label="chat.close">×</button>
+        <button type="submit" aria-label="Send" data-i18n-aria-label="chat.send"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3l20 9-20 9 3-8 10-1-10-1z" fill="currentColor"/></svg></button>
       </form>
       <div id="chatStatus" role="status"></div>
     </section>
-    <div class="panel vitals" id="vitals" hidden>
-      <div class="vitals-label">
-        <span class="vitals-role"><b id="level" data-i18n="hud.levelInitial">Lv 1</b><span id="roleGlyph" class="role-glyph" role="img" hidden></span><em id="points"></em></span>
-        <span id="hpText" data-i18n="hud.hpInitial">0 / 0 HP</span>
-      </div>
-      <div class="health-track" id="healthBar" role="progressbar" aria-label="Health" data-i18n-aria-label="hud.health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
-        <i id="hpFill"></i>
-      </div>
-      <div class="health-track xp-track" id="xpTrack" role="progressbar" aria-label="Experience" data-i18n-aria-label="hud.experience" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-        <i id="xpFill"></i>
-      </div>
-      <div class="vitals-label xp-label" id="xpLabel"><span data-i18n="hud.xp">XP</span><span id="xpText" data-i18n="hud.xpInitial">0 / 100 XP</span></div>
-      <div class="respawn-hud" id="respawnHud" hidden>
-        <div class="vitals-label">
-          <span id="respawnHudLabel"></span>
-          <strong id="respawnHudCount"></strong>
-        </div>
-        <div class="health-track respawn-hud-track" id="respawnHudTrack" role="progressbar" aria-label="Respawn countdown" data-i18n-aria-label="hud.respawnCountdown" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-          <i id="respawnHudFill"></i>
-        </div>
-      </div>
-      <div class="vitals-stats" id="combatStats" hidden aria-label="Hero combat stats" title="Hold C for detailed stats · Ctrl+C cycles basic stats" data-i18n-aria-label="hud.heroCombatStats" data-i18n-title="hud.heroCombatStatsTitle"></div>
-      <div class="vitals-stats advanced-stats" id="heroAdvancedStats" hidden aria-label="Detailed hero stats" data-i18n-aria-label="hud.detailedStats"></div>
-      <div class="buffs" id="buffs" hidden></div>
-    </div>
     <aside id="enemyInfo" class="panel enemy-info" aria-label="Enemy unit information" data-i18n-aria-label="enemy.infoAria" hidden>
       <div class="enemy-head">
         <span class="enemy-avatar" id="enemyAvatar" aria-hidden="true"></span>
@@ -172,6 +145,29 @@
       <div class="enemy-foot" id="enemyFoot" hidden></div>
     </aside>
     <section class="panel commands">
+      <div class="vitals" id="vitals" hidden>
+        <div class="vitals-label" id="vitalsRole">
+          <span class="vitals-role"><b id="level" data-i18n="hud.levelInitial">Lv 1</b><span id="roleGlyph" class="role-glyph" role="img" hidden></span><em id="points"></em></span>
+        </div>
+        <div class="health-track" id="healthBar" role="progressbar" aria-label="Health" data-i18n-aria-label="hud.health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+          <i id="hpFill"></i><span id="hpText" data-i18n="hud.hpInitial">0 / 0 HP</span>
+        </div>
+        <div class="health-track xp-track" id="xpTrack" role="progressbar" aria-label="Experience" data-i18n-aria-label="hud.experience" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <i id="xpFill"></i><span id="xpText" data-i18n="hud.xpInitial">0 / 100 XP</span>
+        </div>
+        <div class="respawn-hud" id="respawnHud" hidden>
+          <div class="vitals-label">
+            <span id="respawnHudLabel"></span>
+            <strong id="respawnHudCount"></strong>
+          </div>
+          <div class="health-track respawn-hud-track" id="respawnHudTrack" role="progressbar" aria-label="Respawn countdown" data-i18n-aria-label="hud.respawnCountdown" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <i id="respawnHudFill"></i>
+          </div>
+        </div>
+        <div class="vitals-stats" id="combatStats" hidden aria-label="Hero combat stats" title="Hold C for detailed stats · Ctrl+C cycles basic stats" data-i18n-aria-label="hud.heroCombatStats" data-i18n-title="hud.heroCombatStatsTitle"></div>
+        <div class="vitals-stats advanced-stats" id="heroAdvancedStats" hidden aria-label="Detailed hero stats" data-i18n-aria-label="hud.detailedStats"></div>
+        <div class="buffs" id="buffs" hidden></div>
+      </div>
       <div id="workerBar" hidden>
         <button id="workerButton" type="button" aria-label="Select builder" title="Select builder (F1) · click to center" data-i18n-aria-label="commands.selectBuilder" data-i18n-title="commands.selectBuilderTitle">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l7-7M9 6l9 9M13 4l3-1 5 5-1 3-7-7z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>
@@ -258,51 +254,35 @@
     <div id="tooltip" hidden></div>
   </div>
   <div class="hud-right">
-    <section id="objectiveChecklist" class="panel objective-checklist" aria-label="Objective checklist" data-i18n-aria-label="hud.objectiveChecklist" hidden></section>
     <section class="panel overview">
-      <div id="area" data-i18n="hud.areaInitial">Mosswood Pass</div>
-      <canvas id="route" width="480" height="50" hidden aria-label="Drag to pan across the journey" title="Drag to pan across the journey" data-i18n-aria-label="hud.routeAria" data-i18n-title="hud.routeAria"></canvas>
       <canvas id="mini" width="480" height="240" aria-label="Local map around you · drag to pan, scroll to zoom, middle-drag to rotate" title="Drag to look around · Scroll to zoom · Middle-drag to rotate and tilt · Double-click to reset" data-i18n-aria-label="hud.miniAria" data-i18n-title="hud.miniTitle"></canvas>
       <button id="ping" type="button" aria-keyshortcuts="G Alt+F" aria-label="Ping a location for your team" title="Ping a location for your team · G then click · Alt+click alert · Ctrl+click caution · Alt+F" data-i18n-aria-label="hud.pingAria" data-i18n-title="hud.pingTitle">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M5 3h2v18H5z" fill="#ffe6a3" />
           <path d="M8 4l11 3-11 4z" fill="currentColor" stroke="#102028" stroke-width="1.5" stroke-linejoin="round" />
         </svg>
-        <span data-i18n="hud.ping">Ping</span><kbd>G</kbd>
       </button>
-      <div id="viewControls" aria-label="Camera controls" data-i18n-aria-label="hud.cameraControls">
-        <button id="viewStart" type="button" title="Look toward the sector entrance" aria-label="Look toward the sector entrance" data-i18n-title="hud.viewStart" data-i18n-aria-label="hud.viewStart">‹</button>
-        <button id="viewFit" type="button" title="Fit the whole map" aria-label="Fit the whole map" data-i18n-title="hud.viewFit" data-i18n-aria-label="hud.viewFit">⤢</button>
-        <button id="viewEnd" type="button" title="Look toward the keep" aria-label="Look toward the keep" data-i18n-title="hud.viewEnd" data-i18n-aria-label="hud.viewEnd">›</button>
-        <button id="viewCenter" type="button" hidden title="Center on hero (F1 or Space)" aria-label="Center on hero (F1 or Space)" data-i18n-title="hud.viewCenter" data-i18n-aria-label="hud.viewCenter" aria-keyshortcuts="F1 Space">⌖</button>
-        <button id="viewLock" type="button" title="Follow your character (Y)" aria-label="Follow your character" data-i18n-title="hud.viewLock" data-i18n-aria-label="hud.viewFollow" aria-pressed="false">◎</button>
-        <button id="viewZoomOut" type="button" title="Zoom out" aria-label="Zoom out" data-i18n-title="hud.viewZoomOut" data-i18n-aria-label="hud.viewZoomOut">−</button>
-        <button id="viewZoomIn" type="button" title="Zoom in" aria-label="Zoom in" data-i18n-title="hud.viewZoomIn" data-i18n-aria-label="hud.viewZoomIn">+</button>
-        <button id="viewGrid" type="button" title="Toggle ground grid" aria-label="Toggle ground grid" data-i18n-title="hud.viewGrid" data-i18n-aria-label="hud.viewGrid">#</button>
-        <button id="viewClear" type="button" title="Clear inspection and selection" aria-label="Clear inspection and selection" data-i18n-title="hud.viewClear" data-i18n-aria-label="hud.viewClear">×</button>
-      </div>
     </section>
   </div>
   <div class="panel" id="toast" hidden></div>
   <div id="paused" hidden><strong data-i18n="hud.paused">Paused</strong><small data-i18n="hud.pausedHint">Game frozen for everyone · Open Menu to resume</small></div>
-  <dialog>
+  <dialog id="howToPlay">
     <h2 data-i18n="help.title">How to play</h2>
     <p data-i18n="help.controls">
-      Hold the middle mouse button and drag to rotate or tilt the world; hold Shift with it to pan the field. Drag the minimap, move to a screen edge or use arrow keys to pan. On desktop, clicking the battlefield captures the cursor for continuous edge scrolling with a software cursor. Esc (or the configured release key) releases it, and it unlocks for chat, menus and text entry; click the battlefield again to resume. Fullscreen is independent. Open Settings from the Menu to adjust cursor sensitivity, edge scroll speed and the release key. The minimap shows the whole area you are in and follows your character; scroll over it to zoom, drag the middle mouse button on it to rotate and tilt, or double-click it to reset. Page Up/Page Down zoom and holding Insert/Delete rotates temporarily; Y or the follow-lock button toggles persistent camera follow, hero F1 or Space centers while held and F2–F5 peeks at live teammates, builder Space cycles recent located pings and Backspace cycles revealed sector keeps, G arms a ping, Alt+click quick-pings an alert, Ctrl+click on open ground sends a caution ping, and O pins the stats dashboard. Scroll the battlefield all the way out to turn it into the voxel world overview map and back in to return; hover a world on the overview for its name. Scroll to zoom. Press
+      Hold the middle mouse button and drag to rotate or tilt the world; hold Shift with it to pan the field. Drag the minimap, move to a screen edge or use arrow keys to pan. On desktop, clicking the battlefield captures the cursor for continuous edge scrolling with a software cursor. Esc (or the configured release key) releases it, and it unlocks for chat, menus and text entry; click the battlefield again to resume. Fullscreen is independent. Open Settings from the Menu to adjust cursor sensitivity, edge scroll speed and the release key. The minimap shows the whole area you are in and follows your character; scroll over it to zoom, drag the middle mouse button on it to rotate and tilt, or double-click it to reset. Page Up/Page Down zoom and holding Insert/Delete rotates temporarily; Y toggles persistent camera follow, hero F1 or Space centers while held and F2–F5 peeks at live teammates, builder Space cycles recent located pings and Backspace cycles revealed sector keeps, G arms a ping, Alt+click quick-pings an alert, Ctrl+click on open ground sends a caution ping, and O pins the stats dashboard. Scroll the battlefield all the way out to turn it into the voxel world overview map and back in to return; hover a world on the overview for its name. Scroll to zoom. Press
       Escape to cancel targeting.
     </p>
     <p data-i18n="help.basics">
-      In a new Journey deploy as a builder and click the gold ruin marker to copy plans. Open the journal from its header button or the Menu. Heroes join on the Sunken Road. Against ordinary defense waves they deal 10% damage. Use stuns, slows and pulls to keep enemies in tower range. Open deployment with the role button to choose another role; the dialog closes from its button or H without changing anything.
+      In a new Journey deploy as a builder and click the gold ruin marker to copy plans. Open the journal from the Menu. Heroes join on the Sunken Road. Against ordinary defense waves they deal 10% damage. Use stuns, slows and pulls to keep enemies in tower range. Open deployment with the role button to choose another role; the dialog closes from its button or H without changing anything.
       Choosing a different character during planning switches immediately; during combat it kills your current character and starts the five-second respawn countdown once the new character is selected.
-      Right-click moves or attacks when the builder is selected; heroes always obey their own commands. Click an enemy to inspect its current and maximum health, armor type, resistances and avatar. Heroes hold Space or F1 to center or click the center button beside the minimap. Press O or click the player count to pin the read-only player stats dashboard: who is playing which character, who is alive or respawning, team tower use and queued reservations in new Journeys (or personal tower slots in older games), carried items and kills. Heroes can hold Tab for a quick look; builder Tab cycles tower subgroups. On the deployment screen, the left column manages party slots, online players, AI companions and swap requests; the right column shows the characters available or unavailable to you. Waves and sieges start automatically when the countdown ends; press Start next wave now to begin early. Countdowns keep running while deployment or journal windows are open; only Pause in the Menu stops the game.
+      Right-click moves or attacks when the builder is selected; heroes always obey their own commands. Click an enemy to inspect its current and maximum health, armor type, resistances and avatar. Heroes hold Space or F1 to center. Press O to pin the read-only player stats dashboard: who is playing which character, who is alive or respawning, team tower use and queued reservations in new Journeys (or personal tower slots in older games), carried items and kills. Hold Tab for a quick look in any role. Builders cycle tower subgroups with Shift+Tab. On the deployment screen, the left column manages party slots, online players, AI companions and swap requests; the right column shows the characters available or unavailable to you. Waves and sieges start automatically when the countdown ends; press Start next wave now to begin early. Countdowns keep running while deployment or journal windows are open; only Pause in the Menu stops the game.
       Defend the Ravine from the ridges for four waves, then build a maze in Mosswood Pass and defend the Old Foundry. Copy plans in each to unlock upgrades.
       On the Sunken Road, escort teal creeps past the red towers. Break the towers in order, then destroy
       the red nexus to advance. Enemy deaths there grant shared gold; each siege pays full bounty up to a budget, then extra bounty is scaled down.
       At the end of The last light, face Rook in one open arena: kill Rook. Hold the road. Take the flags for covering fire. Rook’s bar at the top centre has three equal phases; watch the floor lines and filling circles, sidestep his cleave, leave his slam circles, dodge his charges and punish his stuck weapon and long breath. Builders choke the road stream with towers, Rangers fight enemy squads for the two flags and their rifle posts, and zero boss HP immediately ends the fight and opens both refuge roads.
       Builders can use two gold pads and repair damaged friendly structures for 5 gold with right-click or Repair then click. Tower shots can hit friendly heroes in the firing line, and Ember and Frost blasts also damage and chill exposed friendly heroes in range.
       After the siege, deploy as a Rifleman at Timberwatch; the flag battle starts when the first Rifleman deploys. You start with a pistol (slot 2, one accurate shot per press) and knife (slot 3, short melee blocked by cover); press B at friendly spawn to open the shared-gold buy menu and buy an AK-47, AWP, Pumpgun, Flash or Explosive for the encounter. Slot 1 draws your primary; right-click scopes the AWP, R reloads (shotgun shells interrupt one by one), and the mouse wheel cycles owned items. Slot 4 holds a grenade ready while left click is held and throws it on release, returning to your last weapon; E is a shortcut to slot 4 and cycles Flash and Explosive when both are carried. The crosshair widens with movement and recoil: running is inaccurate, Shift slow walking is steadier, and holding C to crouch steadies both stance and recoil while lowering your eye line. Shots striking the head deal bonus damage, the body normal damage, and the legs reduced damage. Move with WASD, jump onto buildings with Space, and aim with the mouse or arrows. Deploying captures the mouse automatically; click the battlefield to recapture it after Escape releases it. Fullscreen is optional and enables keyboard lock where supported. Press H to return to deployment. Both teams start with 300 tickets. Each flag your team holds and is not contested drains 1 enemy ticket per second, and each death costs 1 ticket. Empty the enemy pool to win; if both run out together, the side holding more flags wins, with ties decided by the next flag lead. Flag fights keep at least 5v5 with AI Riflemen filling missing places. Only Riflemen capture flags here, at the timber yard, at the ferry and in Rook's arena. Press T to start a wave or siege in first person. Respawn in two seconds. The minimap shows teammates, enemies spotted by your team, recent deaths (×) and lost contact (?) at an enemy's last known position.
-      Pan across the world and right-click anywhere to walk there. The minimap shows your whole current world; click or drag it to look around, scroll to zoom, middle-drag to rotate and tilt, or double-click to reset. Scroll out past the whole world to zoom into the voxel overview of the journey and scroll back in to return. Drag the strip above
-      the minimap to look across the journey. The teal dot marks your position. Heroes hold Space to follow.
+      Pan across the world and right-click anywhere to walk there. The minimap shows your whole current world; click or drag it to look around, scroll to zoom, middle-drag to rotate and tilt, or double-click to reset. Scroll out past the whole world to zoom into the voxel overview of the journey and scroll back in to return. Heroes hold Space to follow.
       Press G (rebindable), Alt+F or the Ping button, then click the map or minimap, or Alt+click for an alert or Ctrl+click on open ground for a caution marker, to pulse a flag for your team for a few seconds; each player has their own ping colour. Pings stay visible when zoomed into the overview map, and in Timberwatch press Alt+F then click while aiming to ping on the ground in first person.
       The whole journey is one growing map with shared health and exploration finds; new land is revealed at each frontier. In a new Journey each land has its own local gold and a world building limit split evenly among deployed players. Gold is for that land; leaving cancels queued plans and keeps standing towers as completed garrisons. Old towers stay visible and block movement and sight, but stop firing, cannot be sold or upgraded and do not count against the next land. Role changes keep your seat's share and towers. Timberwatch is a ticket battle with no local gold; winning opens Rime Cut, the first funded stop after it. Caches found while no funded land is open wait as deferred finds for the next funded reveal.
       Hidden woodland trails above and below the lane stay under fog until someone walks close enough. They are not marked; send a builder or hero into the woods in Mosswood Pass, the Old Foundry or the Sunken Road to find items and permanent buffs. Found items lie on the ground where the glade opens; walk a hero over one to pick it up. Leave the defense at a time you can spare it.
@@ -310,7 +290,7 @@
     </p>
     <p data-i18n="help.slots">
       Choose Journey or Endless and any world. Journey starts its campaign at the selected world; Endless practices one area. Endless and older Journey saves add each world's configured building-slot budget to the party, split evenly among the players; unused slots carry over. A new Journey instead gives each land one world building limit (twenty on most lands, two on the Sunken Road and Ferry Bell, none at Timberwatch), split evenly among deployed seats in seat order with any remainder going to the first seats. Extra players never raise the world total, and each player can only place towers within their own share. Greatwood's three roads share one twenty-slot limit. The gold panel shows You and Team counts and a dot per slot grouped by seat; hover or focus it for names, built and reserved counts and remaining shares. Both counters include queued reservations. Every queued local build, including waiting ghosts and blueprint plans, reserves a slot until canceled, skipped or started, even while waiting for gold. Selling or losing a current tower frees its slot; upgrading and repairs use only gold. If a seat leaves, their towers still count against the team total and any excess over a share is shown honestly. Hide spending controls and the widget at Camp.
-      Your Builder (Foreman) starts selected; click its model, press F1 to select it, and click the worker button to select and center it. F8 finds an idle builder. Click or drag a box to select your worker or visible manageable towers. Shift toggles membership. Drag to the edge to scroll. Clicking bare ground keeps your selection. Ctrl-click or double-click gathers visible towers of that type, and Ctrl+C or Alt+C centers the current selection or inspection. Ctrl+0–9 stores a local worker or tower group, Shift+digit adds members, a digit recalls it and a double tap centers it; Tab cycles tower types in a mixed selection and Ctrl+Q/R scopes upgrade or sell to the displayed type. Space cycles up to eight recent located pings for the current area and Backspace cycles revealed sector keeps. With the builder selected, press Q for Watchtower, W for Ember, E for Spire or R for Frost as they unlock. Click to place. Hold Shift or toggle Queue (D) to keep placing and queue orders. F finds the idle builder. Right-click or Esc cancels targeting. S stops and clears queued orders. Right-click ground to move, a friendly to follow, an enemy to attack or a damaged allied structure to repair; both builders can repair from nearby. A then click also repairs. Towers take two seconds to activate. With towers selected, Q upgrades the selection, W arms Focus targeting and right-clicking a visible enemy focuses selected towers, E clears focus and R sells. Rush (T) targets a single funded unfinished tower, or arm it before placing one Worker tower so the new site is rushed immediately; the builder walks into range and works twice as fast while in range. On a single completed tower, Relocate (X) previews a legal destination with route and terrain changes; planning allows repeated moves and each combat wave allows one committed team move.
+      Your Builder (Foreman) starts selected; click its model, press F1 to select it, and click the worker button to select and center it. F8 finds an idle builder. Click or drag a box to select your worker or visible manageable towers. Shift toggles membership. Drag to the edge to scroll. Clicking bare ground keeps your selection. Ctrl-click or double-click gathers visible towers of that type, and Ctrl+C or Alt+C centers the current selection or inspection. Ctrl+0–9 stores a local worker or tower group, Shift+digit adds members, a digit recalls it and a double tap centers it; Shift+Tab cycles tower types in a mixed selection and Ctrl+Q/R scopes upgrade or sell to the displayed type. Space cycles up to eight recent located pings for the current area and Backspace cycles revealed sector keeps. With the builder selected, press Q for Watchtower, W for Ember, E for Spire or R for Frost as they unlock. Click to place. Hold Shift or toggle Queue (D) to keep placing and queue orders. F finds the idle builder. Right-click or Esc cancels targeting. S stops and clears queued orders. Right-click ground to move, a friendly to follow, an enemy to attack or a damaged allied structure to repair; both builders can repair from nearby. A then click also repairs. Towers take two seconds to activate. With towers selected, Q upgrades the selection, W arms Focus targeting and right-clicking a visible enemy focuses selected towers, E clears focus and R sells. Rush (T) targets a single funded unfinished tower, or arm it before placing one Worker tower so the new site is rushed immediately; the builder walks into range and works twice as fast while in range. On a single completed tower, Relocate (X) previews a legal destination with route and terrain changes; planning allows repeated moves and each combat wave allows one committed team move.
       Build quickly during the countdown or start the next wave when ready. Raiders pause at turns. Build staggered walls and leave a path open.
       Only the next wave is shown. Each world keeps the same wave sequence when you retry it from a checkpoint, so build against the warning.
       Swarm waves bring many fragile enemies for Ember and Frost; heavy waves bring a few tough ones for Spires and focused fire.
@@ -324,7 +304,7 @@
       Every defense blocks raiders. Players can cross Ember runes. Watchtowers and Spires block everyone.
     </p>
     <p data-i18n="help.heroes">
-      Open deployment with the role button and choose a new role; its close button or H closes it without changing anything. During combat, choosing a different character kills your current character and starts the five-second respawn countdown. Right-click ground to move or steer while held, a friendly to follow, or an enemy to chase and keep attacking it. Basic attacks wind up before release; moving before release cancels the hit, while moving after release keeps the damage and next attack time. Press A then click to attack-move, or Shift+right-click to do it immediately. S stops until the next order. The Menu lets you adjust targeting priority and bind optional hero commands. Press or hold Space or F1, or click the center button beside the minimap, to snap to or center on your hero; toggle persistent follow with Y or the camera lock button, and hold F2–F5 to peek at live teammates in scoreboard order. Alt+click the field or minimap to quick-ping an alert, and Ctrl+click to send a caution ping. Press Q, W, E or R or choose a skill icon, then click the map to cast. The Menu sets each skill's cast mode: Normal aims, Quick casts on press, and Quick + indicator previews while held before committing on release; self-only skills fire immediately. Escape or right-click cancels targeting. Shift+Q/W/E/R quick casts at the cursor, replacing prior intent and walking into range when needed; Alt+Q/W/E/R self-casts when possible. Hold C to reveal detailed current stats such as health, attack interval and move speed; Ctrl+C cycles the basic stat strip. Hero skills also friendly-fire other heroes caught in their line, area or landing burst; builders and the caster are unaffected. Skill and item keys are rebindable from the Menu. Escape cancels targeting and closes the top overlay first, or opens the Menu when nothing else is open. Use the camera buttons beside the minimap to jump, fit, zoom, toggle the grid and clear selection; Page Up/Page Down also zoom and holding Insert/Delete rotates temporarily.
+      Open deployment with the role button and choose a new role; its close button or H closes it without changing anything. During combat, choosing a different character kills your current character and starts the five-second respawn countdown. Right-click ground to move or steer while held, a friendly to follow, or an enemy to chase and keep attacking it. Basic attacks wind up before release; moving before release cancels the hit, while moving after release keeps the damage and next attack time. Press A then click to attack-move, or Shift+right-click to do it immediately. S stops until the next order. The Menu lets you adjust targeting priority and bind optional hero commands. Press or hold Space or F1 to snap to or center on your hero; toggle persistent follow with Y, and hold F2–F5 to peek at live teammates in scoreboard order. Alt+click the field or minimap to quick-ping an alert, and Ctrl+click to send a caution ping. Press Q, W, E or R or choose a skill icon, then click the map to cast. The Menu sets each skill's cast mode: Normal aims, Quick casts on press, and Quick + indicator previews while held before committing on release; self-only skills fire immediately. Escape or right-click cancels targeting. Shift+Q/W/E/R quick casts at the cursor, replacing prior intent and walking into range when needed; Alt+Q/W/E/R self-casts when possible. Hold C to reveal detailed current stats such as health, attack interval and move speed; Ctrl+C cycles the basic stat strip. Hero skills also friendly-fire other heroes caught in their line, area or landing burst; builders and the caster are unaffected. Skill and item keys are rebindable from the Menu. Escape cancels targeting and closes the top overlay first, or opens the Menu when nothing else is open.
       Each hero has a distinct kit: Rowan slows, vaults, snares and storms arrows; Vela pulls, blinks behind a shield, hexes and collapses stars;
       Bram hooks, shields nearby allies, leaps and shatters the ground. Stuns halt enemies and interrupt Rook's casts and recalls, pulls drag
       enemies toward the effect, hexes amplify damage taken and shields absorb it. Hover any skill to read its effects.
@@ -406,7 +386,6 @@
         <div id="chapter"></div>
         <h2 id="zone"></h2>
       </div>
-      <section id="objective" class="objective-card" aria-label="Current objective" data-i18n-aria-label="deploy.currentObjective" hidden></section>
     </div>
     <div id="respawn" hidden>
       <div class="respawn-copy"><span id="respawnLabel" data-i18n="deploy.respawningAs">Respawning as</span><strong id="respawnName"></strong></div>
@@ -539,12 +518,6 @@
     </button>
     <button id="defeatMenu" class="defeat-menu" type="button" data-i18n="defeat.mainMenu">Main menu</button>
   </dialog>
-  <dialog id="difficulty" aria-labelledby="difficultyTitle">
-    <small id="difficultyWhere" class="difficulty-where"></small>
-    <h2 id="difficultyTitle" data-i18n="difficulty.title">Choose difficulty</h2>
-    <p class="dialog-note" data-i18n="difficulty.note">Enemy health and damage scale with this choice. You can choose again at the start of each new world before its first wave.</p>
-    <div id="difficultyChoices" class="difficulty-choices" role="group" aria-label="Difficulty levels" data-i18n-aria-label="difficulty.levelsAria"></div>
-  </dialog>
   <dialog id="room" aria-labelledby="roomTitle">
     <div class="room-head">
       <div>
@@ -655,14 +628,14 @@
     <div id="reticle" aria-hidden="true"><i class="top"></i><i class="right"></i><i class="bottom"></i><i class="left"></i><i class="dot"></i></div>
     <div id="pointerHint" hidden data-i18n="camp.clickCapture">Click to capture mouse</div>
     <div id="hitmark" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-    <button id="weaponHud" type="button" title="R · Reload" aria-label="Reload weapon" data-i18n-title="camp.reloadTitle" data-i18n-aria-label="camp.reloadAria">
-      <span class="reload-glyph" aria-hidden="true">↻</span><kbd>R</kbd><strong id="weaponName">Pistol</strong><span><b id="ammoCount">12</b><small id="ammoMax">/12</small></span><em id="weaponState"></em>
-    </button>
+    <div id="weaponHud">
+      <strong id="weaponName">Pistol</strong><span><b id="ammoCount">12</b><small id="ammoMax">/12</small></span><em id="weaponState"></em>
+    </div>
     <div id="weaponSlots" aria-label="Rifleman equipment" data-i18n-aria-label="camp.equipment">
-      <button type="button" data-slot="1" title="1 · Primary" data-i18n-title="camp.slotTitle.1"><kbd>1</kbd><span class="slot-name">Empty</span><small class="slot-ammo"></small></button>
-      <button type="button" data-slot="2" title="2 · Pistol" data-i18n-title="camp.slotTitle.2"><kbd>2</kbd><span class="slot-name">Pistol</span><small class="slot-ammo"></small></button>
-      <button type="button" data-slot="3" title="3 · Knife" data-i18n-title="camp.slotTitle.3"><kbd>3</kbd><span class="slot-name">Knife</span><small class="slot-ammo"></small></button>
-      <button type="button" data-slot="4" title="4 / E · Grenades" data-i18n-title="camp.slotTitle.4"><kbd>4</kbd><span class="slot-name">Grenades</span><small class="slot-ammo"></small></button>
+      <button type="button" data-slot="1" title="1 · Primary" data-i18n-title="camp.slotTitle.1"><kbd>1</kbd><svg viewBox="0 0 40 26" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M1 11h7l4-3h16v2h10v2H26l-2 3h-5l2 5-4 1-2-6h-2l-2 6H8l1-7-8 3z"/></svg><span class="slot-name">Empty</span><small class="slot-ammo"></small></button>
+      <button type="button" data-slot="2" title="2 · Pistol" data-i18n-title="camp.slotTitle.2"><kbd>2</kbd><svg viewBox="0 0 40 26" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M7 6h27v6H21l-2 4h-5l-2 6H6l4-11H7zm8 6-1 3h4l1-3z"/></svg><span class="slot-name">Pistol</span><small class="slot-ammo"></small></button>
+      <button type="button" data-slot="3" title="3 · Knife" data-i18n-title="camp.slotTitle.3"><kbd>3</kbd><svg viewBox="0 0 40 26" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M2 17l11-6 2 4-11 6zm10-9 2-1 6 11-2 1zM16 9l21-7q-2 8-18 12z"/></svg><span class="slot-name">Knife</span><small class="slot-ammo"></small></button>
+      <button type="button" data-slot="4" title="4 / E · Grenades" data-i18n-title="camp.slotTitle.4"><kbd>4</kbd><svg viewBox="0 0 40 26" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M15 7h10l4 4v8l-4 4H15l-4-4v-8zM17 2h10l6 9h-3l-5-6h-8z"/></svg><span class="slot-name">Grenades</span><small class="slot-ammo"></small></button>
     </div>
     <div id="buyMenu" class="panel" hidden>
       <header><strong data-i18n="camp.store">Watch Store</strong><span id="buyGold">0g</span><button id="buyClose" type="button" title="Close (B / Esc)" data-i18n-title="camp.buyClose" data-i18n-aria-label="camp.buyClose">×</button></header>

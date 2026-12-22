@@ -60,16 +60,10 @@ test('a new Endless world can choose difficulty independently', () => {
   assert.equal(g.difficulty, 'brutal')
 })
 
-test('the client shows a difficulty chooser at each new world start', () => {
+test('difficulty is chosen once when creating a run', () => {
   const html = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8')
-  const client = readFileSync(new URL('./public/client.js', import.meta.url), 'utf8')
-  const module = readFileSync(new URL('./public/difficulty.js', import.meta.url), 'utf8')
-  assert.match(html, /id="difficulty"/)
-  assert.match(html, /id="difficultyChoices"/)
-  assert.match(html, /id="difficultyButton"/)
-  assert.match(client, /createDifficulty\(app, \{ send: net\.send \}\)/)
-  assert.match(module, /difficultyAvailable\(snapshot\)/)
-  assert.match(module, /snapshot\.mode, snapshot\.seed, snapshot\.area/)
+  assert.match(html, /id="newRunDifficulty"/)
+  assert.doesNotMatch(html, /id="difficulty(Button|Choices)?"/)
 })
 
 test('spawned enemies use the selected attack multiplier', () => {

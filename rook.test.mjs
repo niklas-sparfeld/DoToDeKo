@@ -9,7 +9,6 @@ import {
   isRookArena, phaseFor, rookPhaseLabel, rookTuning,
   ROOK_CENTER, ROOK_FLAGS, ROOK_BRIEFING, ROOK_ROAD,
 } from './public/rook.js'
-import { objectiveFor } from './public/objectives.js'
 import { availableCharacters } from './public/expedition.js'
 import { checkpoints } from './public/state.js'
 import { enemy } from './public/config.js'
@@ -119,10 +118,6 @@ test('World 10 is one open Rook arena with two flank flags and a bending road', 
   assert.equal(rules.journal[9].title, 'Rook')
   assert.equal(rules.journal[9].hint, ROOK_BRIEFING)
   assert.equal(ROOK_BRIEFING, 'Kill Rook. Hold the road. Take the flags for covering fire.')
-  const view = objectiveFor(g)
-  assert.equal(view.title, 'Kill Rook')
-  assert.equal(view.detail, ROOK_BRIEFING)
-  assert.equal(view.status, 'Prepare the arena')
   // One planning phase with no automatic countdown or waves.
   for (let n = 0; n < 300; n++) step(g)
   assert.equal(g.phase, 'plan')

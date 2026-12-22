@@ -147,11 +147,6 @@ small {
   display: block;
   margin-top: 3px;
 }
-#players {
-  color: #a7e8ba;
-  font-size: 12px;
-  margin: 0;
-}
 #rosterPanel {
   position: fixed;
   top: 50%;
@@ -400,10 +395,10 @@ em,
 i {
   font-style: normal;
 }
-.stats b {
+.resources > span b {
   color: #ff7760;
 }
-.stats i {
+.resources > span i {
   font-size: 15px;
   color: #c5b9a2;
 }

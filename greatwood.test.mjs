@@ -5,7 +5,6 @@ import { camera } from './public/camera.js'
 import { retreat, freshGreatwood, leaveGreatwood, enterGreatwood, checkpoints, buildingCap } from './public/state.js'
 import { buildingSlotUsage } from './public/building-slots.js'
 import { rules, waves, currentWave, waveSize } from './public/config.js'
-import { objectiveFor } from './public/objectives.js'
 import {
   W, H, FIELD_H, WOODS, x, y, cell, fieldCell, worldCell, localTile, sectorOf,
   mapAt, treeAt, buildableAt, sectorEnd, sectorStart, boardHeight, boardTiles,
@@ -348,7 +347,6 @@ test('Greatwood captures only living Riflemen and bearers with pre-existing arit
   for (let n = 0; n < 60; n++) step(g)
   assert.equal(ring.progress, 60)
   assert.equal(ring.powered, true)
-  assert.equal(objectiveFor(g).marks[0].state, 'teal')
   // all teal never ends the wave by itself
   for (const r of g.greatwood.rings) { r.progress = 60; r.powered = true; r.inside = [1, 0] }
   step(g)
@@ -700,17 +698,6 @@ test('Greatwood flat terrain and collision work across every board seam', () => 
     }
     assert.ok(col != null, 'open shot across seam ' + seam)
   }
-})
-
-test('Greatwood objectives show global ownership without coordinates and defeat reflects rings', () => {
-  const g = freshGreatwood(61)
-  const view = objectiveFor(g)
-  assert.equal(view.title, 'The Greatwood')
-  assert.equal(view.marks.length, 3)
-  assert.deepEqual(view.marks.map(m => m.state), ['pending', 'pending', 'pending'])
-  g.greatwood.rings[0].progress = -60
-  assert.equal(objectiveFor(g).marks[0].state, 'red')
-  g.phase = 'lost'
 })
 
 test('Greatwood Rifleman can select a spawn, survive idle retreat and resume a saved countdown', () => {

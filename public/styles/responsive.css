@@ -5,18 +5,6 @@
 }
 @media (max-width: 900px), (max-height: 490px) {
   :root { --hud-top: 72px; }
-  .objective-checklist { width: min(236px, 44vw); padding: 8px 9px 9px; }
-  .checklist-title { font-size: 13px; }
-  .checklist-icon { width: 26px; height: 26px; }
-  .checklist-icon svg { width: 16px; height: 16px; }
-}
-@media (max-width: 650px) {
-  .objective-checklist { width: min(46vw, 190px); padding: 7px 8px 8px; border-left-width: 3px; }
-  .checklist-icon { display: none; }
-  .checklist-title { font-size: 12px; }
-  .checklist-item { font-size: 10px; gap: 4px; }
-  .checklist-note { font-size: 8px; }
-  .checklist-status { font-size: 9px; }
 }
 @media (max-width: 650px) {
   :root {
@@ -114,14 +102,6 @@ dialog { max-height: 92dvh; }
   margin: 0;
   color: var(--gold);
 }
-#chatClose {
-  padding: 5px 8px !important;
-  color: #ffd3c7 !important;
-  background: #2a2023 !important;
-  border-color: #704c46 !important;
-  font: bold 16px/1 system-ui !important;
-}
-.reload-glyph { display: none; }
 .hud-left:has(#chatForm:not([hidden])) > #chat {
   bottom: calc(100% + 9px);
 }
@@ -187,10 +167,9 @@ dialog { max-height: 92dvh; }
 }
 
 @media (max-height: 520px) {
-  #mini, #route { width: min(28vw, 150px, 30vh); }
-  #area { display: none; }
+  #mini { width: min(28vw, 150px, 30vh); }
   .overview { padding: 6px; }
-  #mini, #route { margin-top: 4px; }
+  #mini { margin-top: 4px; }
   body:has(#camp:not([hidden])) .overview { --overview-width: min(38vw, 360px, 48vh); }
 }
 
@@ -212,9 +191,8 @@ dialog { max-height: 92dvh; }
     overflow: hidden;
   }
   .stats { min-height: 38px; padding: 4px 6px; gap: 5px; font-size: 14px; }
-  #area { display: none; }
   .overview { padding: 6px; font-size: 12px; }
-  #mini, #route { width: min(30vw, 140px); margin-top: 4px; }
+  #mini { width: min(30vw, 140px); margin-top: 4px; }
   .hud-left { min-width: 0; gap: 5px; }
   #chat { width: min(280px, calc(100vw - 10px)); }
   #chatLog { max-height: 5em; }
@@ -226,11 +204,10 @@ dialog { max-height: 92dvh; }
 }
 
 @media (max-width: 380px) {
-  #players { display: none; }
   #role { padding: 0 6px; font-size: 10px; }
-  #menuButton, #help { width: 40px; height: 40px; min-width: 40px; }
+  #menuButton { width: 40px; height: 40px; min-width: 40px; }
   .overview { padding: 5px; }
-  #mini, #route { width: min(25vw, 120px); }
+  #mini { width: min(25vw, 120px); }
 }
 
 /* Dialogs and forms on small screens. */
@@ -243,40 +220,6 @@ dialog { max-height: 92dvh; }
   #roster .deploy-card { padding: 8px; }
   #roster .card-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .create-run input, .create-run select, #profileForm input { padding: 10px; }
-}
-
-/* Timberwatch: drop Journey-only chrome on compact windows. */
-@media (max-width: 700px) {
-  body:has(#camp:not([hidden])) .resources { display: none; }
-  body:has(#camp:not([hidden])) .hud-right {
-    bottom: calc(var(--edge) + 120px);
-  }
-  body:has(#camp:not([hidden])) .objective-checklist { display: none !important; }
-  body:has(#camp:not([hidden])) .overview {
-    padding: 0;
-    border: 0;
-    background: none;
-    box-shadow: none;
-  }
-  body:has(#camp:not([hidden])) .overview :is(#area, #route, #mini) {
-    display: none !important;
-  }
-  body:has(#camp:not([hidden])) #ping {
-    margin-top: 0;
-    border: 2px solid #fff9;
-    background: #14273199;
-    box-shadow: none;
-  }
-  body:has(#camp:not([hidden])) #weaponHud kbd,
-  body:has(#camp:not([hidden])) #weaponHud strong {
-    display: none;
-  }
-  body:has(#camp:not([hidden])) #weaponHud .reload-glyph {
-    display: inline;
-    font: bold 20px/1 system-ui;
-    color: #ffe9ad;
-  }
-  body:has(#camp:not([hidden])) #weaponHud { padding: 6px 8px; }
 }
 
 #lobby, #room, #deploy, #journal, #defeat {
@@ -293,16 +236,10 @@ dialog { max-height: 92dvh; }
 /* Reserve both side panels before sizing the wave text and start button. */
 @media (min-width: 651px) {
   header {
-    grid-template-columns: fit-content(22%) minmax(0, 1fr) max-content;
+    grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
   }
   header .wave { min-width: 0; max-width: 100%; }
   header .wave > div { min-width: 0; }
-  #count {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
 }
 @media (min-width: 651px) and (max-width: 1350px) {
   header .stats { gap: 5px; padding: 5px; }

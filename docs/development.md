@@ -11,11 +11,11 @@ See [AGENTS.md](../AGENTS.md) for workflow and publishing.
 | Towers, queues, sales | actions, sim | state, towerInfo | journey-orders, traversal, game |
 | Movement and routes | pathing, navigation | world, voxel-world | navigation, traversal, journey |
 | Terrain and exploration | world, explore | land, terrain | worldgen, explore |
-| Journey and discoveries | state, expedition | journal, objectives | journey, expedition, objectives |
+| Journey and discoveries | state, expedition | journal | journey, expedition |
 | Opening story and Act I epilogue | intro, [lore](lore.md#opening-story) | index.html, client, lobby | intro, server |
 | Gameplay sound effects | sound-effects, combat-audio | [sound plan](design/sound-effects.md), [sources](audio-sources.md), net, client | sound-effects, camp-overlay, intro, last-light, server |
 | Saves and retries | state, `server.mjs` | defeat | journey-checkpoints, journey, server |
-| Last Light | light, light-ui | light-models | last-light, objectives |
+| Last Light | light, light-ui | light-models | last-light |
 | Sunken Road, Rook arena | lane, ai, rook, rook-map, rook-ui | config, pathing | lane, ai, rook, journey |
 | Timberwatch and Rifleman | camp, rifle, rifle-skills | camp-map, camp-client, camp-ai | camp, rifle, rifle-skills |
 | Shots, splash, cover | attack-ray, voxel-world | actions, sim, combat | attack-ray, collision, rifle-skills |
@@ -49,7 +49,7 @@ or narrow-viewport checks.
 | Notices, choices, guide, map overlays, menu | `overlays.css` |
 | Defeat and retry | `defeat.css` |
 | Opening story plates, captions, map and controls | `intro.css` |
-| Deployment, objectives, respawn and hero cards | `deploy.css` |
+| Deployment, respawn and hero cards | `deploy.css` |
 | Timberwatch and rifle controls | `camp.css` |
 | Ruins and journal | `journal.css` |
 | Chat preview and expanded chat | `chat.css` |

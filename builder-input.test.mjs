@@ -17,7 +17,7 @@ test('builder Ctrl-click gathers towers, Ctrl+digit stores and Ctrl+Q/R scope to
   press('Escape')
   press('1')
   assert.equal(app.selection.towers.length, 3)
-  press('Tab')
+  press('Tab', false, true)
   press('q', true)
   press('r', true)
   const selection = [[START + 12, 1, 0]]

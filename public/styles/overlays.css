@@ -349,15 +349,14 @@
   bottom: 0;
   right: 3px;
 }
-#menuButton, #fullscreen, #journalButton {
+#menuButton, #fullscreen {
   padding: 8px;
   color: #ffda84;
   font: bold 14px system-ui;
   white-space: nowrap;
 }
 #fullscreen { font-size: 13px; }
-#fullscreen[hidden], #journalButton[hidden] { display: none; }
-#journalButton svg { width: 18px; height: 18px; display: block; }
+#fullscreen[hidden] { display: none; }
 .menu-list button:not([hidden]) {
   display: block;
   width: 100%;
@@ -393,13 +392,11 @@
   .purse > span + span { padding-left: 8px; }
   .purse em { font-size: 19px; }
   .purse small { font-size: 9px; }
-  #players { font-size: 10px; }
   .wave { grid-area: wave; justify-self: stretch; width: 100%; }
   .stats { grid-area: stats; min-height: 38px; padding: 4px 8px; gap: 6px; }
   .wave { min-height: 38px; padding: 4px 8px; gap: 6px; }
   .wave small { display: inline; margin-left: 6px; font-size: 11px; }
-  #help { height: 28px; width: 28px; }
-  #menuButton, #fullscreen, #journalButton, #startWave { padding: 5px; font-size: 12px; }
+  #menuButton, #fullscreen, #startWave { padding: 5px; font-size: 12px; }
   .top-center { top: 92px; }
   .notices { top: 132px; max-width: min(220px, calc(100vw - 24px)); }
   .notice { padding: 4px 7px; font-size: 11px; }
@@ -423,10 +420,8 @@
   .purse em { font-size: 16px; }
   .purse small { font-size: 8px; letter-spacing: 0.02em; }
   .coin { width: 15px; height: 15px; border-width: 2px; }
-  #players { font-size: 9px; }
   .stats { padding: 4px 6px; gap: 4px; font-size: 13px; }
-  #help { width: 25px; height: 25px; }
-  #menuButton, #fullscreen, #journalButton, #startWave { padding: 4px; font-size: 11px; }
+  #menuButton, #fullscreen, #startWave { padding: 4px; font-size: 11px; }
 }
 @media (max-width: 340px) {
   .resources { padding: 4px; }
@@ -436,10 +431,9 @@
   .purse em { font-size: 15px; }
   .purse small { font-size: 7px; }
   .stats { padding: 3px 4px; gap: 3px; }
-  #menuButton, #fullscreen, #journalButton, #startWave { padding: 3px 5px; font-size: 10px; }
-  #help { width: 21px; height: 21px; }
+  #menuButton, #fullscreen, #startWave { padding: 3px 5px; font-size: 10px; }
 }
-.commands:has(#workerBar[hidden]):has(#blueprintCommands[hidden]):has(#tools[hidden]):has(#towers[hidden]):has(#actions[hidden]) {
+.commands:has(#vitals[hidden]):has(#workerBar[hidden]):has(#blueprintCommands[hidden]):has(#tools[hidden]):has(#towers[hidden]):has(#actions[hidden]) {
   display: none;
 }
 
@@ -606,9 +600,6 @@
   margin: 0;
   accent-color: #ffda83;
   cursor: pointer;
-}
-#soundMute[aria-pressed='true'] {
-  color: #ffbf9c;
 }
 .setting-button {
   display: block;

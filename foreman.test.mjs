@@ -552,7 +552,7 @@ test('Foreman focus, rush and relocate controls send the right actions', t => {
   app.selection = towerSelection(g.towers)
   click(enemyX, { clientY: enemyY, button: 2 })
   assert.deepEqual(calls.at(-1)[2].towers.map(t => t.id), [1, 2])
-  press('Tab')
+  press('Tab', false, true)
   click(enemyX, { clientY: enemyY, button: 2, ctrlKey: true })
   assert.deepEqual(calls.at(-1)[2].towers.map(t => t.id), [2])
   app.focusActions.clear()

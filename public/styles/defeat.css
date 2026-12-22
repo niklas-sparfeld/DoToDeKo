@@ -197,8 +197,7 @@
 @media (prefers-reduced-motion: reduce) {
   #defeat[open],
   #retry,
-  .notice,
-  .objective-track i {
+  .notice {
     animation: none;
     transition: none;
   }

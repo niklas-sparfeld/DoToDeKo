@@ -62,7 +62,6 @@
 #roads > button { width: 100%; padding: 9px; color: #ffdf97; }
 #roads::backdrop { background: #0c1525aa; }
 
-#players { cursor: pointer; pointer-events: auto; }
 #rosterPanel { pointer-events: auto; }
 #rosterPanel button { padding: 5px 9px; font: bold 11px system-ui; }
 #rosterPanel #closeParty { font-size: 16px; padding: 2px 8px; }

@@ -27,9 +27,8 @@ import { botMove } from '../public/camp-ai.js'
 import { isBuilderType } from '../public/builders.js'
 import { pointOpen } from '../public/navigation.js'
 import { radius as ringRadius, capture as ringCapture } from '../public/camp-map.js'
-import { greatwoodRingAt, greatwoodSpawnOptions, greatwoodSeat, ringKnown, ringFriendlyOwned, greatwoodPhase } from '../public/greatwood.js'
+import { greatwoodRingAt, greatwoodSpawnOptions, greatwoodSeat, ringKnown, ringFriendlyOwned, greatwoodPhase, greatwoodSiegeState } from '../public/greatwood.js'
 import { RIFLE } from '../public/rifle.js'
-import { objectiveFor } from '../public/objectives.js'
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
 const distance = (a, b, c, d) => Math.sqrt((a - c) * (a - c) + (b - d) * (b - d))
@@ -1204,7 +1203,7 @@ function gwRangerPlanOrPlay(g, seat, h, bot, policy) {
       })
       return true
     }
-    const goal = g.greatwood.siege?.active && objectiveFor(g).vulnerableTarget
+    const goal = g.greatwood.siege?.active && siegeTarget(g)
     if (goal) {
       gwRangerInput(g, seat, h, bot, { targetTile: worldCell(g, goal.a, goal.b) })
       return true
@@ -1317,7 +1316,7 @@ function gwHeroPlayAct(g, seat, h, bot, policy) {
     bot.gwTargetId = null
     if (g.phase === 'play') {
       if (greatwoodPhase(g) !== 'opening') {
-        const goal = g.greatwood.siege?.active && objectiveFor(g).vulnerableTarget
+        const goal = g.greatwood.siege?.active && siegeTarget(g)
         if (goal) {
           gwMoveHeroPoint(g, seat, h, bot, goal.a + 2.5, goal.b)
           return true
@@ -3200,4 +3199,9 @@ export function createBot(policyOverrides = {}, options = {}) {
     },
   }
   return bot
+}
+
+function siegeTarget(g) {
+  const { nexus, shielded, towers } = greatwoodSiegeState(g)
+  return nexus && !shielded ? nexus : towers[0]
 }

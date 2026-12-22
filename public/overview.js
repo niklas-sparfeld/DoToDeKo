@@ -21,14 +21,14 @@ export function clearOverviewState(state) {
 }
 
 // Read-only in-battle stats dashboard fed by run.roster from the latest
-// snapshot. Hold Tab for a quick glance as a hero; O or the player count pins it.
+// snapshot. Hold Tab for a quick glance; O pins it.
 export function createOverview(app, toast) {
   const panel = $('rosterPanel')
   const list = $('rosterList')
   const count = $('rosterCount')
   let lastKey
   let state = createOverviewState()
-  let incoming, subgroupTab = false
+  let incoming
 
   const modalOpen = () => !!document.querySelector('dialog[open]')
 
@@ -62,10 +62,6 @@ export function createOverview(app, toast) {
     update()
   }
   $('closeParty').onclick = hide
-  $('players').onclick = () => {
-    state = toggleOverviewPinned(state)
-    update()
-  }
   document.addEventListener('keydown', (e) => {
     const active = document.activeElement
     if (!app.g || modalOpen() || isEditableTarget(active)) return
@@ -79,12 +75,6 @@ export function createOverview(app, toast) {
     const mods = e.ctrlKey || e.altKey || e.metaKey || e.shiftKey
     // Keyboard navigation stays native while a focused HUD button has focus.
     if ((e.code === 'Tab' || e.key === 'Tab') && !mods && hasKeyboardFocus(active)) return
-    // Builder Tab belongs to tower subgroups; O pins the stats dashboard.
-    if ((e.code === 'Tab' || e.key === 'Tab') && !mods && !app.hero) {
-      subgroupTab = true
-      return
-    }
-    subgroupTab = false
     if ((e.code === 'KeyO' || e.key.toLowerCase() === 'o') && !mods) {
       e.preventDefault()
       if (e.repeat) return
@@ -98,20 +88,15 @@ export function createOverview(app, toast) {
     if ((e.code !== 'Tab' && e.key !== 'Tab') || mods) return
     e.preventDefault()
     if (e.repeat) return
-    if (!app.hero) return
+    e.stopImmediatePropagation()
     state = setOverviewHeld(state, true)
-    if (document.pointerLockElement) document.exitPointerLock()
     update()
   }, true)
   document.addEventListener('keyup', (e) => {
     if (e.code !== 'Tab' && e.key !== 'Tab') return
-    if (subgroupTab) {
-      subgroupTab = false
-      return
-    }
-    if (!app.hero || !state.holding) return
+    if (!state.holding) return
     e.preventDefault()
-    // Releasing a held Tab hides the glance unless O or the player count pinned it.
+    // Releasing a held Tab hides the glance unless O pinned it.
     state = setOverviewHeld(state, false)
     update()
   }, true)

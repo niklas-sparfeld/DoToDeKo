@@ -1,9 +1,7 @@
-import { capture, radius, flags, flagOwner, contested, controlledFlags, eyeOf, ticketStart } from './camp-map.js'
+import { controlledFlags, eyeOf, ticketStart } from './camp-map.js'
 import { drawCampMinimap } from './camp-minimap.js'
 import { pingColor } from './ping.js'
 import { boardHeight, fieldMargin, worldCell } from './world.js'
-import { isHidden, isVisible } from './explore.js'
-import { isGreatwood } from './greatwood-map.js'
 import { raycast } from './voxel-world.js'
 import { RIFLE, WEAPONS, ITEMS, SHOP_ITEMS, rifleSpread, isGrenade, ownedItems } from './rifle.js'
 import { shopState } from './rifle-skills.js'
@@ -34,17 +32,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
   const weaponSlots = $('weaponSlots')
   const buyMenu = $('buyMenu'), buyGold = $('buyGold'), buyList = $('buyList'), buyClose = $('buyClose'), buyHint = $('buyHint')
   const scopeVeil = $('scopeVeil'), flashVeil = $('flashVeil')
-  const objectivePanel = $('objectives')
   const ticketBoard = $('ticketBoard')
-  const markers = flags.map(flag => {
-    const marker = document.createElement('div')
-    const label = document.createElement('strong')
-    const status = document.createElement('span')
-    const bar = document.createElement('i')
-    marker.append(label, status, bar)
-    objectivePanel.append(marker)
-    return { label, status, bar }
-  })
   let lastInput, from, received, inputSeq = 0
   let jump = false, me, yaw = 0, pitch = 0, last = 0, sent = 0, fire = false, tap = false, reload = false
   let hurtUntil = 0, pingArmed = false
@@ -245,7 +233,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     } catch {}
   }
   function updateFullscreenButton() {
-    if (fullButton) fullButton.textContent = tr(document.fullscreenElement ? 'hud.exitFullscreen' : 'hud.fullscreen')
+    if (fullButton) fullButton.setAttribute('aria-label', fullButton.title = tr(document.fullscreenElement ? 'hud.exitFullscreen' : 'hud.fullscreen'))
   }
   async function enterFullscreen() {
     if (!document.fullscreenElement) {
@@ -432,10 +420,6 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     if (fire && e.buttons === 0) cancelHold()
     if (playing() && (document.pointerLockElement === canvas || fire)) look(e.movementX, e.movementY)
   })
-  if (weaponHud) weaponHud.onclick = e => {
-    e.preventDefault()
-    if (playing() && !buyOpen && me && !isGrenade(me.weapon) && me.weapon !== 'knife') reload = true
-  }
   if (weaponSlots) {
     weaponSlots.addEventListener('click', e => {
       const button = e.target instanceof Element ? e.target.closest('button[data-slot]') : null
@@ -462,7 +446,6 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     if (e.button === 0 && triggerHeld) releaseTrigger()
   })
 
-  const sites = () => app.g.camp?.flags ?? app.g.light?.sites ?? app.g.greatwood?.rings ?? []
   function updateSlots() {
     if (!weaponSlots) return
     const items = me ? ownedItems(me) : []
@@ -517,7 +500,6 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     if (panel.hidden) {
       release()
       if (document.fullscreenElement) document.exitFullscreen?.()?.catch?.(() => {})
-      if (objectivePanel) objectivePanel.hidden = true
       if (ticketBoard) ticketBoard.hidden = true
       $('campCard').hidden = true
       me = null
@@ -577,7 +559,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
           : tr('camp.noDrainTeal')
         $('ticketLead').textContent = over ? tr('camp.wins', { team: teamName(camp.winner) })
           : lead === 'even' ? tr('camp.tied')
-          : tr(lead === 'teal' ? 'objectives.tealLead' : 'objectives.redLead', { amount: Math.abs(values[0] - values[1]) })
+          : tr(lead === 'teal' ? 'progress.tealLead' : 'progress.redLead', { amount: Math.abs(values[0] - values[1]) })
         $('ticketFlags').textContent = tr('camp.flagsScore', { left: held[0], right: held[1] })
         const tealTrack = $('tealTicketTrack'), redTrack = $('redTicketTrack')
         const tealFill = $('tealTicketFill'), redFill = $('redTicketFill')
@@ -591,22 +573,6 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
         }
         ticketBoard.title = tr('camp.ticketTitle')
       }
-    }
-    const targets = sites()
-    markers.forEach(({ label }, i) => { label.parentElement.hidden = i >= targets.length })
-    for (const [i, flag] of targets.entries()) {
-      const { status, bar, label } = markers[i]
-      const owner = flagOwner(flag)
-      const hidden = isGreatwood(app.g) && !isVisible(app.g, worldCell(app.g, flag.a, flag.b))
-      const drain = camp && !over && owner !== null && !contested(flag)
-      status.textContent = hidden ? (owner === null ? tr('camp.flag.neutral') : teamName(owner))
-        : flag.inside && contested(flag) ? tr('camp.flag.contested')
-        : owner !== null ? teamName(owner) + (drain ? ' −1/s' : '')
-        : (flag.progress ? tr('camp.flag.capturing') : tr('camp.flag.neutral'))
-      if (!playing()) label.textContent = flag.id ?? flag.name
-      label.style.color = ['#51f8d6', '#ff8475'][owner] ?? '#ffedb5'
-      bar.style.background = flag.progress > 0 ? '#51f8d6' : '#ff8475'
-      bar.style.width = (hidden && owner === null ? 0 : Math.abs(flag.progress)) / capture * 100 + '%'
     }
     $('campCard').hidden = !over
     $('reticle').hidden = !playing()
@@ -623,7 +589,6 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
           : me?.weapon === 'knife' ? tr('camp.melee')
             : ammo === 0 ? tr('camp.weaponState.empty')
             : def && ammo <= Math.max(2, Math.ceil(def.magazine * 0.2)) ? tr('camp.weaponState.low') : ''
-      weaponHud.disabled = !playing()
       weaponHud.classList.toggle('reloading', reloading)
       weaponHud.classList.toggle('low', !reloading && !!def && ammo <= Math.max(2, Math.ceil(def.magazine * 0.2)))
       const label = me ? (itemName(me.weapon) || tr('camp.weaponFallback')) : tr('camp.weaponFallback')
@@ -697,17 +662,6 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     if (active) {
       const axis = (a, b) => Number(keys.has(a)) - Number(keys.has(b))
       look(axis('ArrowRight', 'ArrowLeft') * dt * 0.75, axis('ArrowDown', 'ArrowUp') * dt * 0.5)
-      for (const [i, flag] of sites().entries()) {
-        if (isGreatwood(app.g) && isHidden(app.g, worldCell(app.g, flag.a, flag.b))) {
-          markers[i].label.textContent = flag.name
-          continue
-        }
-        const dist = Math.hypot(me.a - flag.a, me.b - flag.b)
-        const angle = Math.atan2(flag.a - me.a, me.b - flag.b) - yaw
-        const arrow = '↑↗→↘↓↙←↖'[(Math.round(angle * 4 / Math.PI) + 32) % 8]
-        const flagLabel = flag.id ?? flag.name
-        markers[i].label.textContent = flagLabel + (dist <= radius ? tr('camp.here') : ' ' + arrow + ' ' + Math.ceil(dist))
-      }
       if (now - sent >= 47) {
         sent = now
         const input = {

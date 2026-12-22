@@ -24,7 +24,6 @@ import { createCamp } from './camp-client.js'
 import { createNet } from './net.js'
 import { createProfile } from './profile.js'
 import { createChat } from './chat.js'
-import { createDifficulty } from './difficulty.js'
 import { createLobby } from './lobby.js'
 import { createOverview } from './overview.js'
 import { createRoom } from './room.js'
@@ -56,12 +55,11 @@ window.addEventListener('pointerdown', blockWhileChoosingLanguage, true)
 window.addEventListener('click', blockWhileChoosingLanguage, true)
 const map = $('map'),
   mini = $('mini'),
-  strip = $('route'),
   strategicCanvas = $('overview'),
   worldCanvas = $('world'),
   campOverlay = $('campOverlay'),
   mapHover = $('mapHover'),
-  help = document.querySelector('dialog')
+  help = $('howToPlay')
 const view = camera(innerWidth, innerHeight)
 const app = {
   get guiding() { return view.isGuiding() },
@@ -101,7 +99,6 @@ let defeat = null
 let notices = null
 let coach = null
 let cursor = null
-let difficultyChooser = null
 let timer
 function toast(msg) {
   clearTimeout(timer)
@@ -153,7 +150,7 @@ function resetView() {
   app.arrows.clear()
   app.pointer = app.drag = null
   app.pointerOverWorld = false
-  app.minimapDrag = app.stripDrag = false
+  app.minimapDrag = false
   strategicCanvas.hidden = true
   worldCanvas.style.opacity = ''
   mapHover.hidden = true
@@ -181,7 +178,6 @@ view.rotate(-Math.PI / 6, 50 * Math.PI / 180)
 view.z = Math.min(2.5, Math.max(1.35, innerWidth / 565))
 view.move(...view.center(START + Math.min(7, Math.floor(innerWidth / view.z / 74))))
 function clearRunState() {
-  difficultyChooser?.close()
   cursor?.clearTransient('reset')
   resetView()
   resetMinimapView(app.miniView)
@@ -201,10 +197,10 @@ function clearRunState() {
   $('camp').hidden = true
   $('camp').classList.remove('playing')
   $('campCard').hidden = true
+  $('ticketBoard').hidden = true
+  $('rookBar').hidden = true
+  $('vitals').hidden = true
   $('fullscreen').hidden = true
-  $('objectives').hidden = true
-  $('objectiveChecklist').hidden = true
-  $('viewControls').hidden = true
   $('workerBar').hidden = true
   $('workerCommands').hidden = true
   $('blueprintCommands').hidden = true
@@ -215,8 +211,6 @@ function clearRunState() {
   $('tools').hidden = true
   $('actions').hidden = true
   $('selection').hidden = true
-  $('journalButton').hidden = true
-  $('soundMute').hidden = true
   combatSounds.reset()
   soundTracker.reset()
   soundEffects.resetPlayback()
@@ -242,14 +236,6 @@ function leaveToLobby(message = '') {
 function openRuns() {
   app.keys.clear()
   leaveToLobby()
-}
-$('help').onclick = () => {
-  app.keys.clear()
-  help.showModal()
-}
-$('journalButton').onclick = () => {
-  if ($('openBook').hidden) return
-  $('openBook').click()
 }
 function bindingRole() {
   return app.hero ? 'hero' : isBlueprintType(app.g?.hero?.type) ? 'blueprint' : 'builder'
@@ -320,20 +306,6 @@ app.onBindingsChanged = () => {
   if ($('settings').open) renderCastModes()
   if ($('keybindings').open) renderBindings()
 }
-function syncSoundMute() {
-  const button = $('soundMute')
-  if (!button) return
-  const muted = soundEffects.isMuted()
-  const signature = String(muted) + '|' + localeVersion()
-  if (button.dataset.muted === signature) return
-  button.dataset.muted = signature
-  button.setAttribute('aria-pressed', String(muted))
-  const labelKey = muted ? 'settings.unmuteSound' : 'settings.muteSound'
-  button.setAttribute('aria-label', t(labelKey))
-  button.title = t(labelKey)
-  const label = button.querySelector('.btn-label')
-  if (label) label.textContent = t(muted ? 'settings.soundOff' : 'settings.soundOn')
-}
 function refreshSettings() {
   if (!cursor) return
   $('settingsTitle').textContent = t('settings.title')
@@ -351,7 +323,6 @@ function refreshSettings() {
   $('effectsVolumeValue').textContent = t('settings.percent', { value: Math.round(audio.effects * 100) })
   $('ambienceVolume').value = String(audio.ambience)
   $('ambienceVolumeValue').textContent = t('settings.percent', { value: Math.round(audio.ambience * 100) })
-  syncSoundMute()
 }
 function openMenu() {
   if (!app.g) return
@@ -430,12 +401,6 @@ bindSettingSlider('ambienceVolume', 'ambienceVolumeValue',
   () => t('settings.percent', { value: Math.round(soundEffects.settings().ambience * 100) }))
 $('soundMuted').onchange = (event) => {
   soundEffects.setMuted(event.target.checked)
-  syncSoundMute()
-}
-$('soundMute').onclick = () => {
-  soundEffects.arm()
-  soundEffects.setMuted(!soundEffects.isMuted())
-  refreshSettings()
 }
 $('releaseKeyButton').onclick = () => {
   $('settings').close()
@@ -466,7 +431,8 @@ $('newRun').onclick = () => {
 }
 $('howTo').onclick = () => {
   $('menu').close()
-  $('help').click()
+  app.keys.clear()
+  help.showModal()
 }
 $('replayIntro').onclick = () => {
   $('menu').close()
@@ -507,43 +473,6 @@ $('startWave').onclick = () => {
 let centerOnJoin = false
 let previous = performance.now()
 let doorsFlashUntil = 0
-function journeyView() {
-  const g = app.g
-  const c = strip.getContext('2d')
-  const span = strip.width / g.width
-  c.fillStyle = '#12232c'
-  c.fillRect(0, 0, strip.width, strip.height)
-  c.fillStyle = '#b58d50'
-  c.fillRect(0, 23, strip.width, 4)
-  if (!isGreatwood(g) && !isThreeWatches(g) && g.routeVersion && g.frontier >= 5) {
-    const camp = (regionX(5, g.frontier, g) + W) * span
-    const flash = performance.now() < doorsFlashUntil && Math.floor(performance.now() / 250) % 2
-    c.fillStyle = flash ? '#fff1aa' : g.gates ? '#67eed9' : '#887969'
-    c.fillRect(camp - 2, 4, 4, 42)
-    for (const y of [5, 45]) c.fillRect(camp - 6, y - 4, 12, 8)
-  }
-  for (let d = 1; d <= (isGreatwood(g) || isThreeWatches(g) ? 1 : g.frontier); d++) {
-    c.fillStyle = d === g.depth ? '#ffda83' : '#a5b88a'
-    c.fillRect((regionX(d, g.frontier, g) + sectorWidth(g, d) / 2) * span - 4, 17, 8, 16)
-  }
-  let uMin = Infinity, uMax = -Infinity
-  for (const [px, py] of [[0, 0], [view.w, 0], [view.w, view.h], [0, view.h]]) {
-    const [u] = view.ground(...view.world(px, py))
-    uMin = Math.min(uMin, u)
-    uMax = Math.max(uMax, u)
-  }
-  const px = a => (a + 0.5) * span
-  const left = Math.max(0, px(uMin)), right = Math.min(strip.width, px(uMax))
-  c.strokeStyle = '#fff0cd'
-  c.lineWidth = 3
-  c.strokeRect(left, 5, Math.max(12, right - left), 40)
-  if (g.hero.active) {
-    c.fillStyle = '#49fbd3'
-    c.beginPath()
-    c.arc(px(g.hero.a), 25, 9, 0, 2 * Math.PI)
-    c.fill()
-  }
-}
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 function builderCommandFocusSelection(selection) {
   return selection?.kind === SELECTION.WORKER
@@ -587,7 +516,7 @@ function render(now) {
   const focus = g && !ended() ? cursor?.focusTarget?.(app.seat) : null
   const temporaryFocus = focus?.kind === 'peek' || focus?.kind === 'center'
   const persistentFocus = focus?.kind === 'follow'
-  if (focus && !modalOpen && !drag && !app.minimapDrag && !app.stripDrag)
+  if (focus && !modalOpen && !drag && !app.minimapDrag)
     view.focus(focus.a, focus.b)
   cursor?.frame(dt, {
     blocked: modalOpen || textEntry || buildingsOpen,
@@ -719,7 +648,6 @@ function render(now) {
         mini.height = 240
       }
       minimap(mini, g, minimapFocus(g, view), app.miniView)
-      if (!strip.hidden) journeyView()
       lastFrame = frame
     }
   }
@@ -777,7 +705,6 @@ function handleSession() {
 }
 function handleSnapshot(snapshot) {
   if (snapshot.run?.active === false) {
-    difficultyChooser?.close()
     if (lobby?.isOpen()) lobby.close()
     room.update(snapshot)
     return
@@ -801,8 +728,6 @@ function handleSnapshot(snapshot) {
   }
   snapshot.hero = mine ?? { active: false, respawn: 0, type: 0 }
   soundTracker.update(snapshot, { seat: app.seat })
-  $('soundMute').hidden = false
-  syncSoundMute()
   const previous = app.g
   if (isRoundStart(previous, snapshot)) combatAudio.roundStart()
   if (!previous || previous.hero.type !== snapshot.hero.type || previous.area !== snapshot.area) {
@@ -816,11 +741,8 @@ function handleSnapshot(snapshot) {
   if (snapshot.camp || previous?.camp || mine?.type === 'ranger' || previous?.hero.type === 'ranger') {
     if (!!previous?.camp !== !!snapshot.camp) resetView()
     app.g = snapshot
-    difficultyChooser?.update(snapshot)
     if (mine?.type === 'ranger') cursor?.release('ranger')
     if (previous && previous.hero.type !== snapshot.hero.type) cursor?.clearTransient('role')
-    if (!previous || previous.hero.type !== snapshot.hero.type || previous.hero.player !== mine?.player)
-      cursor?.refreshCameraButtons()
     notices.update()
     camp.update()
     overview?.update()
@@ -943,9 +865,6 @@ function handleSnapshot(snapshot) {
     }
   }
   app.g = snapshot
-  difficultyChooser?.update(snapshot)
-  if (!previous || previous.hero.type !== snapshot.hero.type || previous.hero.player !== mine?.player)
-    cursor?.refreshCameraButtons()
   notices.update()
   if (centerOnJoin) {
     if (app.g.hero.active) recenter()
@@ -1003,13 +922,11 @@ const net = createNet(app, {
   onAction: result => soundTracker.handleActionResult(result),
   toast,
 }, assets, () => profile.nickname(), () => profile.skin())
-difficultyChooser = createDifficulty(app, { send: net.send })
 const intro = createIntro({
   version: assets,
   masterMuted: soundEffects.isMuted,
   unmuteMaster() {
     soundEffects.setMuted(false)
-    syncSoundMute()
   },
 })
 if (typeof MutationObserver === 'function' && $('storyIntro')) {
@@ -1090,7 +1007,6 @@ function refreshLanguageUi() {
     hud?.refreshLanguage?.()
     journal?.refreshLanguage?.()
     defeat?.refreshLanguage?.()
-    difficultyChooser?.refreshLanguage?.()
     drafting()
     overview?.update()
   }

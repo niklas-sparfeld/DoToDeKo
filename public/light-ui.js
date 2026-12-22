@@ -1,5 +1,4 @@
 import { rules, waves, currentWave } from './config.js'
-import { rimeBriefing } from './objectives.js'
 import {
   winchTicks, lightReady, crankHeld, shutterGoal, yardTarget, poweredSignals, waveStep,
   lampShutter, rimeBank,
@@ -111,7 +110,12 @@ export function lightHud(g, start, phase, count, threats) {
     hint = g.outing ? roads[g.outing][1] + ' ' + tr('light.expeditionPreview')
       : tr(home ? 'light.scoutBothHint' : 'light.roadsOpenHint')
   } else if (g.depth === 6) {
-    hint = rimeBriefing(g).detail
+    const officer = g.units.find(u => u.task === 'officer')
+    const incoming = plan || officer?.warded || g.tick === g.waveStart && !officer && !l.notice
+    hint = !w ? tr('progress.rimeDefault')
+      : incoming ? tr('progress.rimeIncoming')
+      : officer ? tr('progress.rimeOfficer', { seconds: seconds(winchTicks - (officer.lift ?? 0)) })
+      : tr(l.notice === 'Bypass open' ? 'progress.rimeOpened' : 'progress.rimeStopped')
   } else if (g.depth === 7) {
     if (plan) count.textContent = tr('light.yardPlan.' + w)
     const target = plan ? yardTarget(l)?.name : l.target
@@ -130,7 +134,7 @@ export function lightHud(g, start, phase, count, threats) {
     const goal = shutterGoal(shutter)
     const guard = crankHeld(g) ? tr('light.crankBraced', { saves: 2 - (l.braced || 0) }) : tr('light.heroAtCrank')
     count.textContent = tr('light.waveShutter', { wave: g.wave + 1, total: waves(g).length, shutter: shutter + 1 })
-    hint = plan ? (l.notice ? (l.notice === 'Bypass open' ? tr('objectives.bypassOpen') : l.notice === 'Forced shutter · −1 heart' ? tr('light.forcedShutter') : reasonText(l.notice, l.notice)) + ' · ' : '') + tr('light.stopBeforeGold', { goal, guard })
+    hint = plan ? (l.notice ? (l.notice === 'Bypass open' ? tr('progress.bypassOpen') : l.notice === 'Forced shutter · −1 heart' ? tr('light.forcedShutter') : reasonText(l.notice, l.notice)) + ' · ' : '') + tr('light.stopBeforeGold', { goal, guard })
       : l.open ? tr('light.fireLit') : tr('light.stoppedOf', { stopped: l.lift || 0, goal, guard })
   }
   threats.textContent = g.paused ? tr('light.paused') : hint
@@ -148,7 +152,7 @@ function threeWatchesHud(g, start, phase, count, threats) {
   startLabel(start, tr(secured ? 'light.secured' : 'light.startWave'))
   start.title = secured ? tr('light.patrolSecuredTitle') : tr('light.readyTitle')
   if (secured) {
-    count.textContent = tr('objectives.patrolSecured')
+    count.textContent = tr('progress.patrolSecured')
     threats.textContent = g.paused ? tr('light.paused') : tr('light.threeWatchesSecure')
     return
   }
@@ -180,8 +184,8 @@ function greatwoodHud(g, start, phase, count, threats) {
   const current = currentWave(g)
   const total = Math.max(1, waves(g).length)
   const bands = [...new Set((current?.groups ?? []).map(group => group.band))]
-  const names = { north: tr('objectives.direction.north'), centre: tr('objectives.direction.centre'), south: tr('objectives.direction.south') }
-  const directions = bands.map(band => names[band] ?? band).join(' + ') || tr('objectives.direction.centre')
+  const names = { north: tr('progress.direction.north'), centre: tr('progress.direction.centre'), south: tr('progress.direction.south') }
+  const directions = bands.map(band => names[band] ?? band).join(' + ') || tr('progress.direction.centre')
   const stage = greatwoodPhase(g)
   const held = g.greatwood?.rings?.filter(ring => ring.progress === 60 && !(ring.inside?.[1] > 0)).length ?? 0
   const lost = g.greatwood?.rings?.filter(ring => ring.progress === -60).length ?? 0
@@ -194,7 +198,7 @@ function greatwoodHud(g, start, phase, count, threats) {
     : reveal ? tr('light.watchWesternMuster')
       : tr('light.readyTitle')
   if (g.greatwood?.secured) {
-    count.textContent = tr('objectives.patrolSecured')
+    count.textContent = tr('progress.patrolSecured')
     threats.textContent = g.paused ? tr('light.paused') : tr('light.greatwoodSecure')
     return
   }
@@ -215,7 +219,7 @@ function greatwoodHud(g, start, phase, count, threats) {
   } else {
     const siege = greatwoodSiegeState(g)
     const siegeText = siege?.started
-      ? tr('light.siegeText', { towers: siege.aliveTowers, state: tr(siege.shielded ? 'light.shieldUp' : 'objectives.nexusExposedShort') })
+      ? tr('light.siegeText', { towers: siege.aliveTowers, state: tr(siege.shielded ? 'light.shieldUp' : 'progress.nexusExposedShort') })
       : ''
     const windowText = g.greatwood?.windowTicks > 0
       ? tr('light.windowText', { seconds: Math.ceil(g.greatwood.windowTicks / 20) }) : ''
@@ -439,7 +443,7 @@ export function drawLight(c, g, view, ring, z) {
         const row = y(tile,g.width)
         rope(s.a,0,s.a,20,gold,false)
         rope(s.a,row-1,s.a,row+1,gold,true)
-        label(s.a,row,l.open ? tr('objectives.lit') : tr('objectives.stopCount', { count: shutterGoal(shutter) }),gold,0.8)
+        label(s.a,row,l.open ? tr('progress.lit') : tr('progress.stopCount', { count: shutterGoal(shutter) }),gold,0.8)
       }
       label(s.a,s.b,held ? tr('light.canvas.braced', { saves: 2 - (l.braced || 0) }) : tr('light.canvas.heroCrank'),color,4.15)
       continue

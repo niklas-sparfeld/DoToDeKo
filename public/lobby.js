@@ -2,7 +2,7 @@
 import { renderPlayerList } from './roster.js'
 import { skinName } from './skins.js'
 import { configure } from './config.js'
-import { svgWrap, objectiveIcons } from './icons.js'
+import { svgWrap, modeIcons } from './icons.js'
 import { renderWorldPreviewFor } from './world-previews.js'
 import { t, tn, content, localeVersion, getLanguage } from './i18n.js'
 import { reasonText } from './messages.js'
@@ -92,7 +92,7 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
   let previewQueue = []
   let previewTimer = null
 
-  for (const [value, icon] of [['journey', objectiveIcons.path], ['endless', objectiveIcons.compass]]) {
+  for (const [value, icon] of [['journey', modeIcons.path], ['endless', modeIcons.compass]]) {
     const input = createForm.querySelector('input[name="newRunMode"][value="' + value + '"]')
     const host = input?.closest('.mode-choice')?.querySelector('.mode-icon')
     if (host) host.innerHTML = svgWrap(icon)

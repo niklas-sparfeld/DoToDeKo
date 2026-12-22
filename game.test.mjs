@@ -1,5 +1,4 @@
 import { ruinTile, availableCharacters, areaName } from './public/expedition.js'
-import { objectiveFor } from './public/objectives.js'
 import { rules, waveSize, currentWave, waves, waveScale } from './public/config.js'
 const PRICE = rules.towers[0].levels[0].cost
 import test from 'node:test'
@@ -61,7 +60,6 @@ test('Endless offers every campaign world with its map, roster and rules', () =>
     assert.equal(g.depth, world.depth)
     assert.equal(g.routeVersion, 1)
     assert.equal(areaName(g), world.name)
-    assert.ok(objectiveFor(g), world.id)
     if (world.id === 'greatwood') {
       assert.equal(g.branch, 'greatwood')
       assert.deepEqual(availableCharacters(g), [-1, -2, 0, 1, 2, 'ranger'])

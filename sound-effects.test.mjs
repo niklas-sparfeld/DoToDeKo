@@ -520,11 +520,11 @@ test('client, bells, settings and mix implement the controllable desktop sound p
   assert.match(client, /soundEffects\.loadForArea\(/)
   assert.match(client, /bindSettingSlider\('effectsVolume'/)
   assert.match(client, /bindSettingSlider\('ambienceVolume'/)
-  assert.match(client, /\$\('soundMute'\)\.onclick/)
+  assert.match(client, /\$\('soundMuted'\)\.onchange/)
   assert.match(client, /combatSounds\.update\(g, app\.seat\)/)
 
   const html = readFileSync(join(root, 'public/index.html'), 'utf8')
-  assert.match(html, /id="soundMute"/)
+  assert.doesNotMatch(html, /id="soundMute"/)
   assert.match(html, /id="soundSettings"/)
   assert.match(html, /id="soundMuted" type="checkbox"/)
   assert.match(html, /id="effectsVolume" type="range"/)

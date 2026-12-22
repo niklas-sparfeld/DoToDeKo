@@ -54,6 +54,7 @@ and [deployment](infra/README.md#deploying-changes) for VM access.
   and network imports. Preserve `public/game.js` exports and prefer imports
   from owning modules. Keep entry and moving destinations connected to the
   keep, with `g.next` for raiders. Use `g.width` for world tile IDs.
+- HUD — Keep team building usage and capacity beside gold in every building world, including Endless. Preserve the personal share, seat dots and hover breakdown where applicable. Check both counters in a running game and keep the regression coverage in `roster.test.mjs`.
 - UI — Builder has a free camera, no unit or placement radius. Check desktop
   layouts, run voxel tests for projection/models and follow the
   [two-tab checks](docs/development.md#browser-checks) for multiplayer.

@@ -77,3 +77,14 @@
 #chatInput { flex: 1; min-width: 0; background: #122831; color: white; font: 16px system-ui; padding: 6px; border: 1px solid #587071 }
 #chatForm button { padding: 6px 10px; font: bold 14px system-ui }
 #chatStatus:not(:empty) { background: #251819; color: #ffb1a4; padding: 4px }
+
+#chat #chatOpen[hidden] { display: none; }
+#chat #chatOpen {
+  padding: 6px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  opacity: .7;
+}
+#chat #chatOpen:is(:hover, :focus-visible, .cursor-hover) { opacity: 1; background: #102129aa; }
+#chat #chatOpen svg, #chatForm button svg { width: 18px; height: 18px; display: block; margin: 0; }

@@ -41,23 +41,6 @@
   .room-foot button { flex: 1 1 auto; }
 }
 
-#difficulty {
-  width: min(540px, 95vw);
-  max-width: min(540px, 95vw);
-  max-height: 92dvh;
-  overflow: auto;
-  padding: 22px;
-}
-.difficulty-where { color: var(--gold); font: bold 11px system-ui; letter-spacing: 1.8px; text-transform: uppercase; }
-#difficultyTitle { margin: 2px 0 0; font: bold 28px Georgia, serif; }
-.difficulty-choices { display: grid; gap: 8px; margin-top: 12px; }
-.difficulty-choices button { display: grid; gap: 2px; padding: 10px 12px; text-align: left; }
-.difficulty-choices button[aria-pressed='true'] { outline: 2px solid var(--gold); filter: brightness(1.15); }
-.difficulty-choices strong { color: #fff0cd; font: bold 15px system-ui; }
-.difficulty-choices small { color: #cfe3dc; font: 600 12px system-ui; }
-#difficultyButton { padding: 6px 10px; font: bold 12px system-ui; white-space: nowrap; }
-#difficultyButton[hidden] { display: none !important; }
-
 #lobby {
   width: min(720px, 95vw);
   max-width: min(720px, 95vw);

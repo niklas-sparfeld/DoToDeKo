@@ -47,7 +47,7 @@ block new placements until both limits have room.
 ## Gold panel in the top-left HUD
 
 Keep the slot display inside the same resource panel as gold, beside the
-gold and player counts. Use the existing building icon, two visible used/limit counters and a strip of
+gold and keep health. Use the existing building icon, two visible used/limit counters and a strip of
 dots grouped by seat. Each dot represents one slot. Here seat 1 is local.
 
 ```text
