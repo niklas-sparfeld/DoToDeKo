@@ -586,7 +586,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   function updateBattle(g) {
     const playing = g.phase === 'play'
     const lane = g.area === 'ruins'
-    $('hearts').textContent = '/' + (lane ? rules.wave.lane.nexusHP : rules.wave.hearts)
+    const maxHealth = lane ? rules.wave.lane.nexusHP
+      : isThreeWatches(g) ? g.threeWatches.tuning.hearts : rules.wave.hearts
+    $('hearts').textContent = '/' + maxHealth
     $('hp').parentElement.title = tr(lane ? 'hud.alliedNexus' : 'hud.keepHealth')
     const bounty = g.area === 'ruins' ? laneGoldScale(g) : 1
     $('gold').parentElement.title = isAct1(g)
