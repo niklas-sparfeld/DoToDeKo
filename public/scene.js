@@ -1158,7 +1158,9 @@ export function battlefield(canvas, { detailBudget } = {}) {
     const viewerTeam = pov.actor.team ?? 0
     const bars = []
     for (const f of fighters) {
-      if (!f || f === pov.actor || !(f.hp > 0) || f.respawn) continue
+      if (!f || f === pov.actor ||
+          (Number.isInteger(f.player) && f.player === pov.actor.player && f.type === 'ranger') ||
+          !(f.hp > 0) || f.respawn) continue
       if (!(f.type === 'ranger' || f.task === 'bearer') || f.team == null) continue
       if (!Number.isFinite(f.a) || !Number.isFinite(f.b)) continue
       const base = Number.isFinite(f.z) ? f.z : 0
@@ -1198,12 +1200,12 @@ export function battlefield(canvas, { detailBudget } = {}) {
   return render
 
   function render(g, view, time, preview, showGrid, pov) {
-    const center = pov ? depthAtX(g, pov.actor.a) : 0
+    const center = pov ? depthAtX(g, pov.a) : 0
     const depths = isForestBoard(g) ? [] : pov ? [center - 1, center, center + 1].filter(d => d > 0 && d <= g.frontier) : visibleDepths(g, view)
-    const focus = pov ? pov.actor.a : view.ground(view.a, view.b)[0]
+    const focus = pov ? pov.a : view.ground(view.a, view.b)[0]
     sync(g, depths, !!showGrid, focus, pixels * view.z, !!pov)
-    if (isForestBoard(g)) followLight(focus, pov ? pov.actor.b : view.ground(view.a, view.b)[1])
-    else followLight(pov ? pov.actor.a : g.mode === 'journey' || g.camp ? view.ground(view.a, view.b)[0] : 15)
+    if (isForestBoard(g)) followLight(focus, pov ? pov.b : view.ground(view.a, view.b)[1])
+    else followLight(pov ? pov.a : g.mode === 'journey' || g.camp ? view.ground(view.a, view.b)[0] : 15)
     count = 0
     const { w, h } = view
     const scale = Math.min(1, Math.sqrt((software ? 380000 : 2400000) / (w * h)))

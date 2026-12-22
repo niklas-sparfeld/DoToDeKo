@@ -22,6 +22,7 @@ import { createHud } from './hud.js'
 import { createInput } from './input.js'
 import { createCamp } from './camp-client.js'
 import { createNet } from './net.js'
+import { createMotion } from './motion.js'
 import { createProfile, renderSkinOptions, normalizeProfile } from './profile.js'
 import { createChat } from './chat.js'
 import { createLobby } from './lobby.js'
@@ -91,6 +92,7 @@ const app = {
   relocateTowerId: null,
   relocatePreview: null,
 }
+const motion = createMotion()
 let lobby = null
 let room = null
 let overview = null
@@ -146,6 +148,7 @@ function resetView() {
   app.rushArmed = false
   app.relocateTowerId = null
   app.relocatePreview = null
+  motion.reset()
   resetBlueprintLocal(app.blueprint)
   $('tooltip').hidden = true
   $('inspect').hidden = true
@@ -860,15 +863,17 @@ function render(now) {
   view.advanceGuide(now, reducedMotion.matches)
   coach?.tick(now)
   const g = app.g, hero = app.hero, pointer = app.pointer, drag = app.drag
+  const motionFrame = g ? motion.frame(now) : null
+  const viewG = motionFrame?.game ?? g
   if (g) combatSounds.update(g, app.seat)
   if (g?.hero.type === 'ranger') {
-    const pov = camp.controls(now)
+    const pov = camp.controls(now, viewG?.hero)
     strategicCanvas.hidden = true
     worldCanvas.style.opacity = ''
     mapHover.hidden = true
     $('inspect').hidden = true
     if (campOverlay) campOverlay.hidden = false
-    const bars = renderWorld(g, view, now / 1000, null, false, pov)
+    const bars = renderWorld(viewG, view, now / 1000, null, false, pov)
     if (campOverlay) drawPlayerBars(campOverlay, bars, view.w, view.h)
     if (!g.camp && now - campMinimapAt > 100) {
       campMinimapAt = now
@@ -890,7 +895,7 @@ function render(now) {
   const activeElement = document.activeElement
   const textEntry = activeElement instanceof Element &&
     activeElement.matches('input, textarea, select, [contenteditable]')
-  const focus = g && !ended() ? cursor?.focusTarget?.(app.seat) : null
+  const focus = g && !ended() ? cursor?.focusTarget?.(app.seat, viewG) : null
   const temporaryFocus = focus?.kind === 'peek' || focus?.kind === 'center'
   const persistentFocus = focus?.kind === 'follow'
   if (focus && !modalOpen && !drag && !app.minimapDrag)
@@ -997,12 +1002,13 @@ function render(now) {
       app.miniView.zoom,
       app.miniView.panX,
       app.miniView.panY,
+      motionFrame?.active ? now : null,
       Math.floor(now / 60),
     ]
     if (frame.some((value, j) => value !== lastFrame?.[j])) {
       draw(
         map,
-        g,
+        viewG,
         i,
         app.tool,
         cached.next,
@@ -1023,7 +1029,7 @@ function render(now) {
         mini.width = 480
         mini.height = 240
       }
-      minimap(mini, g, minimapFocus(g, view), app.miniView)
+      minimap(mini, viewG, minimapFocus(viewG, view), app.miniView)
       lastFrame = frame
     }
   }
@@ -1069,6 +1075,7 @@ function handleCatalog(data) {
   pendingCatalog = data
 }
 function handleSession() {
+  motion.reset()
   resetView()
   cursor?.clearTransient('session')
   combatSounds.reset()
@@ -1080,6 +1087,7 @@ function handleSession() {
 }
 function handleSnapshot(snapshot) {
   if (snapshot.run?.active === false) {
+    motion.reset()
     cancelRestartIfChanged(snapshot)
     if (lobby?.isOpen()) lobby.close()
     room.update(snapshot)
@@ -1104,6 +1112,7 @@ function handleSnapshot(snapshot) {
     soundTracker.actionRejected('order', {}, mine.reason)
   }
   snapshot.hero = mine ?? { active: false, respawn: 0, type: 0 }
+  motion.push(snapshot, performance.now())
   soundTracker.update(snapshot, { seat: app.seat })
   const previous = app.g
   if (isRoundStart(previous, snapshot)) combatAudio.roundStart()

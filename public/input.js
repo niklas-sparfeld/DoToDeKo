@@ -2911,9 +2911,9 @@ export function createInput(app, api) {
   }
   return {
     frame: frameCamera,
-    focusTarget(seat) {
-      if (!app.g || !overheadActive()) return null
-      return resolveFocusTarget(app.g, seat ?? app.seat, {
+    focusTarget(seat, g = app.g) {
+      if (!g || !overheadActive()) return null
+      return resolveFocusTarget(g, seat ?? app.seat, {
         peeks: peekSlots,
         center: app.keys.has(' ') || app.keys.has('center'),
         follow: blueprintActive() || followLocked,

@@ -382,7 +382,9 @@ export function rangerView(scene, lit, effects) {
     // are enlarged so the stocky figures read clearly beside heroes and towers.
     const scale = pov ? 0.35 : 0.55
     for (const f of fighters) {
-      if (!f.hp || f === pov?.actor || (f.type !== 'ranger' && f.task !== 'bearer') || f.team == null) continue
+      if (!f.hp || f === pov?.actor ||
+          (Number.isInteger(f.player) && f.player === pov?.actor?.player && f.type === 'ranger') ||
+          (f.type !== 'ranger' && f.task !== 'bearer') || f.team == null) continue
       const mesh = manGeometry(f.team, skinForSeat(g, f.player))
       put(mesh, lit, f.a, f.z, f.b, scale, scale * (f.crouch ? 0.8 : 1), scale).rotation.y = -f.yaw
       if ((f.markTicks ?? 0) > 0 || (f.vulnTicks ?? 0) > 0) {

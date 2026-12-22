@@ -33,11 +33,12 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
   const buyMenu = $('buyMenu'), buyGold = $('buyGold'), buyList = $('buyList'), buyClose = $('buyClose'), buyHint = $('buyHint')
   const scopeVeil = $('scopeVeil'), flashVeil = $('flashVeil')
   const ticketBoard = $('ticketBoard')
-  let lastInput, from, received, inputSeq = 0
+  let lastInput, inputSeq = 0
   let jump = false, me, yaw = 0, pitch = 0, last = 0, sent = 0, fire = false, tap = false, reload = false
   let hurtUntil = 0, pingArmed = false
   let lastHit = null, lastClock = 0, pendingCapture = 0
   let triggerHeld = false, pressToken = 0, buyOpen = false, swapConfirm = null
+  let viewPos = null
   const modalOpen = () => !!document.querySelector('dialog[open]')
   const playing = () => !!(me?.hp && app.g && app.online && !app.g.paused &&
     app.g.camp?.winner == null && app.g.phase !== 'lost' && !modalOpen())
@@ -385,18 +386,19 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
   document.addEventListener('keyup', e => keys.delete(e.code))
   function pingPoint() {
     const g = app.g
+    const from = viewPos ?? me
     const da = Math.sin(yaw), db = -Math.cos(yaw)
     const slope = Math.tan(pitch)
-    const z = (me.z ?? 0) + eyeOf({ crouch: crouching() || me.crouch })
-    const hit = raycast(g, { a: me.a, b: me.b, z },
-      { a: me.a + da * 48, b: me.b + db * 48, z: z + slope * 48 })
+    const z = (from.z ?? 0) + eyeOf({ crouch: crouching() || me.crouch })
+    const hit = raycast(g, { a: from.a, b: from.b, z },
+      { a: from.a + da * 48, b: from.b + db * 48, z: z + slope * 48 })
     // Back off 0.01 tile at the edge of a trail so the
     // rounded ping stays on the playable side of the boundary.
     const d = Math.max(0, Math.min(1, hit) * 48 - 0.01)
-    const a = Math.max(0, Math.min(g.width - 1, me.a + da * d))
+    const a = Math.max(0, Math.min(g.width - 1, from.a + da * d))
     const margin = fieldMargin(g)
-    const b = Math.max(-margin, Math.min(boardHeight(g) - 1 + margin, me.b + db * d))
-    return worldCell(g, a, b) == null ? [me.a, me.b] : [a, b]
+    const b = Math.max(-margin, Math.min(boardHeight(g) - 1 + margin, from.b + db * d))
+    return worldCell(g, a, b) == null ? [from.a, from.b] : [a, b]
   }
   function placePing() {
     const [a, b] = pingPoint()
@@ -524,10 +526,6 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
       triggerHeld = false
       fire = tap = false
     }
-    if (me && me !== previous) {
-      from = previous?.hp && me.hp && !paused ? previous : me
-      received = performance.now()
-    }
     if (me && previous?.hp > me.hp) hurtUntil = performance.now() + 230
     const over = camp?.winner != null, journey = mode === 'journey'
     // Keep the mouse captured through Timberwatch's short respawn; modal-based
@@ -648,7 +646,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
       $('enlist').textContent = tr(journey ? (c.winner ? 'camp.retryBattle' : 'camp.continueRavine') : 'camp.playAgain')
     }
   }
-  function controls(now) {
+  function controls(now, actor = null) {
     const dt = Math.min(50, now - last)
     last = now
     tryCapture(now)
@@ -686,10 +684,16 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
         jump = tap = reload = false
       }
     }
-    // Interpolate server positions between 20 Hz snapshots. Mouse look stays immediate.
-    const blend = Math.max(0, Math.min(1, (now - received) / 50))
-    const pos = axis => from[axis] + (me[axis] - from[axis]) * blend
-    return { actor: me, yaw, pitch, a: pos('a'), b: pos('b'), z: pos('z'), crouch: crouch || me.crouch, slow }
+    // Positions arrive on the shared delayed snapshot timeline; mouse look stays immediate.
+    const tracked = actor && Number.isFinite(actor.a) && Number.isFinite(actor.b) ? actor : me
+    const a = Number.isFinite(tracked?.a) ? tracked.a : me?.a
+    const b = Number.isFinite(tracked?.b) ? tracked.b : me?.b
+    const z = Number.isFinite(tracked?.z) ? tracked.z : me?.z
+    if (Number.isFinite(a) && Number.isFinite(b)) viewPos = { a, b, z }
+    return {
+      actor: me ?? tracked, yaw, pitch, a, b, z,
+      crouch: crouch || me?.crouch, slow,
+    }
   }
   function refreshLanguage() {
     buildBuyRows()
