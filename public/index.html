@@ -408,19 +408,19 @@
   </dialog>
   <dialog id="menu" aria-labelledby="menuTitle">
     <h2 id="menuTitle" data-i18n="menu.title">Main menu</h2>
-    <p id="runInfo"></p>
+    <p id="runInfo" data-run-only></p>
     <div class="menu-list">
-      <button id="openBook" hidden><span data-i18n="menu.journal">Expedition journal</span><small data-i18n="menu.journalHint">Read entries and review recovered building plans.</small></button>
+      <button id="openBook" data-run-only hidden><span data-i18n="menu.journal">Expedition journal</span><small data-i18n="menu.journalHint">Read entries and review recovered building plans.</small></button>
       <button id="replayIntro"><span data-i18n="menu.replayIntro">Opening story</span><small data-i18n="menu.replayIntroHint">Watch the illustrated prologue again.</small></button>
-      <button id="replayEnding" hidden><span data-i18n="menu.replayEnding">Act I epilogue</span><small data-i18n="menu.replayEndingHint">Watch the return to Timberwatch again.</small></button>
-      <button id="replayGuide"><span data-i18n="menu.replayGuide">Guided tips</span><small data-i18n="menu.replayGuideHint">Reset the first-five-lands hints and highlights.</small></button>
+      <button id="replayEnding" data-run-only hidden><span data-i18n="menu.replayEnding">Act I epilogue</span><small data-i18n="menu.replayEndingHint">Watch the return to Timberwatch again.</small></button>
+      <button id="replayGuide" data-run-only><span data-i18n="menu.replayGuide">Guided tips</span><small data-i18n="menu.replayGuideHint">Reset the first-five-lands hints and highlights.</small></button>
       <button id="openKeybindings" hidden><span data-i18n="menu.keybindings">Keybindings</span><small data-i18n="menu.keybindingsHint">Rebind builder, hero, camera and interface shortcuts.</small></button>
       <button id="openSettings" hidden><span data-i18n="menu.settings">Settings</span><small data-i18n="menu.settingsHint">Adjust camera panning, cursor speed and control preferences.</small></button>
       <button id="openProfile"><span data-i18n="menu.profile">Player profile</span><small data-i18n="menu.profileHint">Change nickname and your character skin.</small></button>
-      <button id="pauseGame"><span data-i18n="menu.pause">Pause</span><small data-i18n="menu.pauseHint">Freeze the countdown and combat for everyone.</small></button>
-      <button id="returnPatrol" hidden><span data-i18n="menu.returnCamp">Return to Camp</span><small data-i18n="menu.returnCampHint">Save the patrol for the whole party and resume it later.</small></button>
-      <button id="restart"><span data-i18n="menu.restart">Restart run</span><small data-i18n="menu.restartHint">Start this run over for everyone.</small></button>
-      <button id="newRun"><span data-i18n="menu.newRun">Leave / switch run</span><small data-i18n="menu.newRunHint">Join a running run, continue another or create a new one.</small></button>
+      <button id="pauseGame" data-run-only><span data-i18n="menu.pause">Pause</span><small data-i18n="menu.pauseHint">Freeze the countdown and combat for everyone.</small></button>
+      <button id="returnPatrol" data-run-only hidden><span data-i18n="menu.returnCamp">Return to Camp</span><small data-i18n="menu.returnCampHint">Save the patrol for the whole party and resume it later.</small></button>
+      <button id="restart" data-run-only><span data-i18n="menu.restart">Restart run</span><small data-i18n="menu.restartHint">Start this run over for everyone.</small></button>
+      <button id="newRun" data-run-only><span data-i18n="menu.newRun">Leave / switch run</span><small data-i18n="menu.newRunHint">Join a running run, continue another or create a new one.</small></button>
       <button id="howTo"><span data-i18n="menu.howTo">How to play</span><small data-i18n="menu.howToHint">Controls, towers, heroes and items.</small></button>
     </div>
     <form method="dialog"><button data-i18n="menu.close">Close</button></form>
@@ -536,26 +536,21 @@
   <dialog id="lobby" aria-labelledby="lobbyTitle">
     <div class="lobby-head">
       <div><small data-i18n="lobby.brand">Bramblewatch</small><h2 id="lobbyTitle" data-i18n="lobby.title">Choose a run</h2></div>
-      <div class="lobby-tools">
-        <div id="lobbyLanguage" class="language-control" role="group" aria-label="Language / Sprache" data-i18n-aria-label="settings.language"></div>
-        <button id="watchIntro" type="button" class="plain" data-i18n="lobby.openStory">Opening story</button>
-        <button id="profileButton" type="button" class="plain">Player · Change</button>
-      </div>
+      <button id="lobbyMenu" type="button" class="plain" data-i18n="menu.title">Main menu</button>
     </div>
     <p id="lobbyStatus" class="lobby-status" hidden></p>
     <section class="lobby-section">
-      <h3 data-i18n="lobby.createNewRun">Create a new run</h3>
       <button id="openCreateRun" type="button" class="create-entry">
-        <span><strong data-i18n="lobby.newRun">New run</strong><small data-i18n="lobby.newRunHint">Pick Journey or Endless, then choose any world.</small></span>
+        <strong data-i18n="lobby.newRun">New run</strong>
         <span class="create-entry-mark" aria-hidden="true">＋</span>
       </button>
     </section>
     <section class="lobby-section">
-      <h3><span data-i18n="lobby.openNow">Open now</span> <small data-i18n="lobby.openNowHint">Join a game in progress or its waiting room</small></h3>
+      <h3 data-i18n="lobby.openNow">Open now</h3>
       <div id="runningRuns" class="run-list"></div>
     </section>
     <section class="lobby-section">
-      <h3><span data-i18n="lobby.savedRuns">Saved runs</span> <small data-i18n="lobby.savedRunsHint">Continue a stopped run · runs only simulate while someone is in them</small></h3>
+      <h3 data-i18n="lobby.savedRuns">Saved runs</h3>
       <div id="savedRuns" class="run-list"></div>
     </section>
     <footer class="lobby-foot">

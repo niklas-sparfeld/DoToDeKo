@@ -1,6 +1,5 @@
 // Run lobby: list running and saved runs, create, rename, delete and join them.
 import { renderPlayerList } from './roster.js'
-import { skinName } from './skins.js'
 import { configure } from './config.js'
 import { svgWrap, modeIcons } from './icons.js'
 import { renderWorldPreviewFor } from './world-previews.js'
@@ -59,7 +58,7 @@ function formatDuration(ms) {
   return t('lobby.duration.s', { s: seconds })
 }
 
-export function createLobby({ profile, onJoin, onIntro = null }) {
+export function createLobby({ profile, onJoin }) {
   const dialog = $('lobby')
   const runningList = $('runningRuns')
   const savedList = $('savedRuns')
@@ -77,7 +76,6 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
   const createHint = $('newRunHint')
   const nameInput = $('newRunName')
   const createButton = $('createRunButton')
-  const profileButton = $('profileButton')
   const logoutButton = $('logoutButton')
   let runs = []
   let authEnabled = false
@@ -134,14 +132,6 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
     const text = message ? reasonText(message, message) : ''
     createStatus.textContent = text
     createStatus.hidden = !text
-  }
-  function updateProfile() {
-    const skinId = profile.skin?.()
-    const skin = skinId ? t('profile.skin.' + skinId, undefined, skinName(skinId)) : ''
-    profileButton.textContent = t('profile.button', {
-      name: profile.nickname() || t('profile.unnamed'),
-      skin: skin ? t('profile.buttonSkin', { skin }) : '',
-    })
   }
   function startPolling() {
     if (poll) return
@@ -456,7 +446,6 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
     return card
   }
   function render() {
-    updateProfile()
     logoutButton.hidden = !authEnabled
     syncCreate()
     const running = runs.filter(run => run.players > 0)
@@ -552,9 +541,6 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
       render()
     }
   })
-  profileButton.onclick = () => profile.open({ optional: true, onDone: updateProfile })
-  $('watchIntro').hidden = !onIntro
-  $('watchIntro').onclick = () => onIntro?.()
   logoutButton.onclick = async () => {
     try {
       await fetch('/logout', { method: 'POST' })
@@ -569,7 +555,6 @@ export function createLobby({ profile, onJoin, onIntro = null }) {
     creating = false
     setStatus(message)
     setCreateStatus('')
-    updateProfile()
     render()
     if (!dialog.open) dialog.showModal()
     startPolling()

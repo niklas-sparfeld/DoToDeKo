@@ -325,21 +325,21 @@ function refreshSettings() {
   $('ambienceVolumeValue').textContent = t('settings.percent', { value: Math.round(audio.ambience * 100) })
 }
 function openMenu() {
-  if (!app.g) return
+  if (!app.g && !lobby?.isOpen()) return
   app.keys.clear()
   try {
     if (document.pointerLockElement) document.exitPointerLock()
   } catch {}
-  const overhead = app.g.hero.type !== 'ranger'
+  const overhead = app.g?.hero.type !== 'ranger'
   $('openKeybindings').hidden = !overhead
   $('openSettings').hidden = false
   $('openProfile').hidden = false
   if (!$('menu').open) $('menu').showModal()
 }
 function openProfile() {
-  if (!app.g) return
   app.keys.clear()
   $('menu').close()
+  if (!app.g) return profile.open({ optional: true })
   profile.open({
     optional: true,
     onDone: () => {
@@ -349,7 +349,7 @@ function openProfile() {
   })
 }
 function openKeybindings() {
-  if (!app.g || app.g.hero.type === 'ranger' || !cursor) return
+  if (app.g?.hero.type === 'ranger' || !cursor) return
   app.keys.clear()
   $('menu').close()
   renderBindings()
@@ -357,10 +357,10 @@ function openKeybindings() {
   if (!dialog.open) dialog.showModal()
 }
 function openSettings() {
-  if (!app.g || !cursor) return
+  if (!cursor) return
   app.keys.clear()
   $('menu').close()
-  const ranger = app.g.hero.type === 'ranger'
+  const ranger = app.g?.hero.type === 'ranger'
   $('pointerSettings').hidden = ranger
   $('castSettings').hidden = ranger
   $('gameplaySettings').hidden = !app.hero || ranger
@@ -379,6 +379,7 @@ function bindSettingSlider(id, outputId, apply, label) {
   input.addEventListener('change', sync)
 }
 $('menuButton').onclick = openMenu
+$('lobbyMenu').onclick = openMenu
 $('openKeybindings').onclick = openKeybindings
 $('openSettings').onclick = openSettings
 $('openProfile').onclick = openProfile
@@ -985,13 +986,8 @@ lobby = createLobby({
     clearRunState()
     net.connect(runId)
   },
-  onIntro: () => {
-    app.keys.clear()
-    intro.open()
-  },
 })
 renderLanguageButtons($('settingsLanguage'))
-renderLanguageButtons($('lobbyLanguage'))
 function refreshLanguageUi() {
   refreshSettings()
   if ($('keybindings').open && cursor) renderBindings()

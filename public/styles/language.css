@@ -54,6 +54,3 @@ html.language-pending body > :not(#languageChooser):not(script) {
 #settingsLanguage .language-choice {
   min-width: 92px;
 }
-#lobbyLanguage {
-  margin-right: 4px;
-}

@@ -115,7 +115,7 @@ test('the first-run chooser is static, native-language and gated before boot', (
   assert.match(html, /data-language="de" lang="de">Deutsch<\/button>/)
   const settings = html.slice(html.indexOf('<dialog id="settings"'), html.indexOf('</dialog>', html.indexOf('<dialog id="settings"')))
   assert.ok(settings.indexOf('id="languageSettings"') < settings.indexOf('id="pointerSettings"'))
-  assert.match(html, /id="lobbyLanguage"/)
+  assert.doesNotMatch(html, /id="lobbyLanguage"/)
   const css = readFileSync(join(root, 'public/styles/language.css'), 'utf8')
   assert.match(css, /html\.language-pending body > :not\(#languageChooser\)/)
   const client = readFileSync(join(root, 'public/client.js'), 'utf8')
