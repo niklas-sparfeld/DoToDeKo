@@ -32,7 +32,6 @@ import { teamPurse } from './rifle-skills.js'
 import { SELECTION, noneSelection } from './selection.js'
 import { BLUEPRINT, WORKER, builderName, isBlueprintType, isBuilderType } from './builders.js'
 import { t as tr, content, localeVersion } from './i18n.js'
-import { reasonText } from './messages.js'
 import { heroDisplayName, itemDisplayName, itemDisplayDescription, displayRole } from './roster.js'
 
 const $ = (id) => document.getElementById(id)
@@ -80,8 +79,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   let inventoryViews = []
   let inventoryHeroKey = ''
   let blueprintKey = ''
-  let blueprintPreviewKey = ''
-  let workerPreviewKey = ''
   let buildsHovered = false
   let buildsFocused = false
   let slotHudKey = ''
@@ -1017,146 +1014,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     }
   }
 
-  function blueprintHandText() {
-    if (app.blueprint?.copyBox || app.blueprint?.planner) return ''
-    const hand = app.blueprint?.hand
-    if (!hand) return ''
-    if (hand.kind === 'type') return tr('hud.blueprintPaintHint', {
-      name: content('tower', rules.towers[hand.type]?.id, 'name', rules.towers[hand.type]?.name ?? tr('content.structure.tower.name')),
-    })
-    return tr('hud.blueprintLayoutHint', { count: hand.pattern?.cells?.length ?? 0 })
-  }
-
-  function updateWorkerPreview(preview = app.relocatePreview) {
-    const host = $('workerStatus')
-    if (!host) return
-    const g = app.g
-    if (!g || app.hero || g.hero?.type !== WORKER || !g.hero.active || ended() || app.tool !== 'relocate') {
-      host.hidden = true
-      workerPreviewKey = ''
-      return
-    }
-    host.hidden = false
-    const key = JSON.stringify([localeVersion(), preview?.error ?? '', preview?.towerId, preview?.from, preview?.to,
-      preview?.routeChanged, preview?.routeLengthBefore, preview?.routeLengthAfter,
-      preview?.lostBonus, preview?.gainedBonus, preview?.oldBonus, preview?.newBonus,
-      preview?.oldTerrain, preview?.newTerrain, preview?.phase, preview?.combatMoveUsed,
-      preview?.combatMoveAvailable])
-    if (key === workerPreviewKey) return
-    workerPreviewKey = key
-    host.classList.toggle('error', !!preview?.error)
-    if (!preview) {
-      host.textContent = tr('hud.relocateStatus', {
-        moves: g.phase === 'play'
-          ? tr(g.combatMoveUsed ? 'hud.noCombatMoves' : 'hud.oneCombatMove')
-          : tr('hud.planningMoves'),
-      })
-      return
-    }
-    if (preview.error) {
-      host.textContent = reasonText(preview.error, preview.error)
-      return
-    }
-    const tower = g.towers.find(t => t.id === preview.towerId)
-    const parts = [
-      tr('hud.relocateTowerStatus', {
-        name: content('tower', rules.towers[tower?.type]?.id, 'name', rules.towers[tower?.type]?.name ?? tr('content.structure.tower.name')),
-        from: preview.from, to: preview.to,
-      }),
-      tr(preview.routeChanged ? 'hud.routeChanged' : 'hud.routeSame', {
-        before: preview.routeLengthBefore, after: preview.routeLengthAfter,
-      }),
-    ]
-    if (preview.lostBonus > 0) {
-      parts.push(tr('hud.terrainLost', {
-        old: preview.oldTerrain ?? tr('hud.terrainBonus'),
-        oldBonus: preview.oldBonus,
-        next: preview.newTerrain ?? tr('common.none'),
-        lost: preview.lostBonus,
-      }))
-    } else if (preview.gainedBonus > 0) {
-      parts.push(tr('hud.terrainGained', { bonus: preview.gainedBonus }))
-    } else if (preview.newBonus || preview.oldBonus) {
-      parts.push(tr('hud.terrainRange', { bonus: preview.newBonus }))
-    } else parts.push(tr('hud.noTerrainBonus'))
-    parts.push(preview.phase === 'play'
-      ? tr(preview.combatMoveUsed ? 'hud.combatMoveUsed' : 'hud.combatMoveOne')
-      : tr('hud.planningMoveAvailable'))
-    host.textContent = parts.join(' · ')
-  }
-
-  function updateBlueprintPreview(preview = app.blueprint?.preview) {
-    const host = $('blueprintStatus')
-    if (!host) return
-    const setStatus = text => {
-      host.textContent = text
-      host.hidden = !text
-    }
-    const g = app.g
-    if (!g || !isBlueprintType(g.hero?.type) || !g.hero.active || ended()) {
-      host.hidden = true
-      blueprintPreviewKey = ''
-      return
-    }
-    const key = JSON.stringify([localeVersion(), preview?.error ?? '', preview?.warning ?? '', preview?.kind ?? '',
-      preview?.cells?.map(c => [c.i, c.type, c.state, c.towerId]) ?? [],
-      preview?.cost ?? 0, preview?.slots ?? 0, preview?.distant, preview?.robots ?? null,
-      preview?.count ?? 0, preview?.sale ?? 0, preview?.loss ?? 0, preview?.shortfall ?? 0,
-      preview?.affordable ?? true, g.gold,
-      app.blueprint?.hand, app.blueprint?.planner,
-      blueprintHandText()])
-    if (key === blueprintPreviewKey) return
-    blueprintPreviewKey = key
-    host.hidden = false
-    if (preview?.kind === 'planner') {
-      host.classList.toggle('error', !!preview.error ||
-        (preview.planner === 'upgrade' && preview.count > 0 && !preview.affordable))
-      if (preview.error) {
-        host.textContent = reasonText(preview.error, preview.error)
-        return
-      }
-      if (!preview.count) {
-        setStatus(blueprintHandText())
-        return
-      }
-      if (preview.planner === 'removeGhosts') {
-        host.textContent = tr(preview.count === 1 ? 'hud.removeGhostOne' : 'hud.removeGhostMany', { count: preview.count })
-        return
-      }
-      if (preview.planner === 'upgrade') {
-        const parts = [tr(preview.count === 1 ? 'hud.upgradeOne' : 'hud.upgradeMany', { count: preview.count }),
-          tr('hud.costNow', { cost: preview.cost, gold: g.gold })]
-        if (!preview.affordable) parts.push(tr('error.needMoreGold', { amount: preview.shortfall }))
-        host.textContent = parts.join(' · ')
-        return
-      }
-      const parts = [tr(preview.count === 1 ? 'hud.sellOne' : 'hud.sellMany', { count: preview.count }),
-        tr('hud.refund', { amount: preview.sale }), tr('hud.lost', { amount: preview.loss })]
-      host.textContent = parts.join(' · ')
-      return
-    }
-    host.classList.toggle('error', !!preview?.error)
-    if (preview?.error) {
-      host.textContent = reasonText(preview.error, preview.error)
-      return
-    }
-    if (!preview?.cells?.length) {
-      setStatus(blueprintHandText())
-      return
-    }
-    const count = state => preview.cells.filter(cell => cell.state === state).length
-    const parts = [tr('hud.cellNew', { count: count('new') })]
-    if (count('same')) parts.push(tr('hud.cellSame', { count: count('same') }))
-    if (count('waiting')) parts.push(tr('hud.cellWaitingGold', { count: count('waiting') }))
-    if (count('robot')) parts.push(tr('hud.cellWaitingRobot', { count: count('robot') }))
-    if (count('blocked')) parts.push(tr('hud.cellBlocked', { count: count('blocked') }))
-    if (preview.distant) parts.push(tr('hud.walkTo', { distance: preview.distant }))
-    if (preview.warning) parts.push(reasonText(preview.warning, preview.warning))
-    parts.push(tr('hud.goldNow', { cost: preview.cost, gold: g.gold }))
-    parts.push(tr('hud.slots', { count: preview.slots }))
-    host.textContent = parts.join(' · ')
-  }
-
   function renderBasicStats(h, g) {
     const host = $('combatStats')
     if (!host) return
@@ -1262,10 +1119,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     $('tradeTowers').hidden = !workerSelected
     $('blueprintBar').hidden = !blueprint
     $('blueprintQuickbar').hidden = !blueprint
-    if (!blueprint && ($('blueprintStatus'))) $('blueprintStatus').hidden = true
     if (blueprint) renderBlueprintQuickbar(g)
-    updateBlueprintPreview()
-    updateWorkerPreview()
     $('cmdRepair').disabled = noBuild || !g.allies?.some(u => u.structure)
     $('tools').hidden = !hero
     $('towers').hidden = !workerSelected
@@ -1613,8 +1467,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     inventoryHeroKey = ''
     slotHudKey = ''
     blueprintKey = ''
-    blueprintPreviewKey = ''
-    workerPreviewKey = ''
     refreshCatalog()
     if (app.g) update()
   }
@@ -1622,6 +1474,5 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   return {
     setupSkillSlots, refreshCatalog, refreshKeyLabels, refreshMenu, refreshLanguage,
     manageTowers, select, deselect, selectItem, useItem: useSelectedItem, update,
-    updateBlueprintPreview, updateWorkerPreview,
   }
 }

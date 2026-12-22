@@ -518,21 +518,6 @@ dialog::backdrop {
   background: #e6a54338;
   box-shadow: inset 0 -2px var(--gold);
 }
-#blueprintStatus {
-  margin: 0 0 6px;
-  min-height: 2.7em;
-  color: #c9e9f1;
-  font: 600 10px/1.35 system-ui;
-}
-#blueprintStatus.error { color: #ff9b8a; }
-#workerStatus {
-  margin: 4px 0 0;
-  max-width: min(360px, 55vw);
-  color: #d8e9ef;
-  font: 600 10px/1.35 system-ui;
-}
-#workerStatus.error { color: #ff9b8a; }
-#workerStatus[hidden] { display: none !important; }
 .focus-status {
   margin: 4px 0 0;
   color: #ffe6a3;

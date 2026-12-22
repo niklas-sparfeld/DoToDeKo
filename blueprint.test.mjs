@@ -606,17 +606,18 @@ test('blueprint jobs save, restore, clean up with death/redeployment and skip pe
   assert.match(evaluateBlueprint(dead, { ...dead.party[0], respawn: 5 }, cells).error, /Blueprint builder required/)
 })
 
-test('blueprint UI exposes the icon bar, tools, status and live controls', () => {
+test('blueprint UI exposes the icon bar, tools and live controls without status labels', () => {
   const html = readFileSync(root + 'public/index.html', 'utf8')
   const hud = readFileSync(root + 'public/hud.js', 'utf8')
   const input = readFileSync(root + 'public/input.js', 'utf8')
   const art = readFileSync(root + 'public/art.js', 'utf8')
   const css = readFileSync(root + 'public/styles/commands.css', 'utf8')
   for (const id of ['blueprintBar', 'blueprintQuickbar', 'blueprintTools', 'blueprintCopy', 'blueprintPaste',
-    'blueprintUpgradePlanner', 'blueprintDeconstruct', 'blueprintStatus'])
+    'blueprintUpgradePlanner', 'blueprintDeconstruct'])
     assert.match(html, new RegExp('id="' + id + '"'))
   for (const id of ['blueprintCommands', 'blueprintBuildings', 'blueprintClear',
-    'blueprintRemoveGhosts', 'blueprintRobots', 'buildingsMenu', 'buildingsGrid', 'plannerConfirm'])
+    'blueprintRemoveGhosts', 'blueprintRobots', 'buildingsMenu', 'buildingsGrid', 'plannerConfirm',
+    'blueprintStatus', 'workerStatus'])
     assert.doesNotMatch(html, new RegExp('id="' + id + '"'))
   const healthAt = html.indexOf('id="healthBar"')
   const barAt = html.indexOf('id="blueprintBar"')
@@ -640,6 +641,8 @@ test('blueprint UI exposes the icon bar, tools, status and live controls', () =>
   assert.match(css, /#blueprintTools \.blueprint-tool\.delete\s*\{[^}]*color:\s*#ff857d/s)
   assert.doesNotMatch(css, /\.blueprint-tool\.(?:clipboard|upgrade|delete)\s*\{[^}]*linear-gradient/s)
   assert.doesNotMatch(hud, /blueprintWalkHint|copyDragBox|upgradeToolHint|deconstructToolHint/)
+  assert.doesNotMatch(hud, /updateBlueprintPreview|updateWorkerPreview|blueprintHandText|blueprintStatus|workerStatus/)
+  assert.doesNotMatch(css, /#(?:blueprintStatus|workerStatus)/)
   assert.doesNotMatch(input, /input\.copyLayout|input\.upgradeToolHint|input\.deconstructToolHint|input\.removeGhostsTool/)
   assert.match(art, /blueprint\?\.kind === 'planner'/)
   assert.match(art, /drawCopyBox\(g, view, box, palette\.frame\)/)
@@ -649,7 +652,6 @@ test('blueprint UI exposes the icon bar, tools, status and live controls', () =>
   assert.match(html, /name="newRunMode"/)
   assert.match(hud, /renderBlueprintQuickbar/)
   assert.doesNotMatch(hud, /renderBlueprintMenu/)
-  assert.match(hud, /updateBlueprintPreview/)
   assert.match(input, /startBlueprintCopy/)
   assert.match(input, /blueprintWheel/)
   assert.match(input, /finishBlueprintPointer/)
@@ -714,7 +716,6 @@ test('Blueprint tool hover texts show each modifier once', t => {
   assert.equal(elements.get('blueprintUpgradePlanner').getAttribute('aria-label'), 'Upgrade tool (Alt+U)')
   assert.equal(elements.get('blueprintDeconstruct').title, 'Delete towers · click or drag a box (Alt+D)')
   assert.equal(elements.get('blueprintDeconstruct').getAttribute('aria-label'), 'Delete tool (Alt+D)')
-  assert.equal(elements.get('blueprintStatus').hidden, true)
 })
 
 test('Blueprint number keys 1-6 map to fixed slots and 5 opens the trade choice while undecided', t => {
@@ -992,20 +993,12 @@ test('Blueprint Copy and Paste are separate buttons', t => {
   assert.equal(app.blueprintActions.copyOrPaste, undefined)
 })
 
-test('empty Blueprint hand and active tools hide the status instead of showing instructions', t => {
-  const { elements } = fakeHudDom(t)
-  const g = fresh({ mode: 'endless', world: 'mosswood-pass', seed: 6, blueprint: true })
-  assert.equal(act(g, { kind: 'deploy', type: -2 }), undefined)
-  g.hero = g.party[0]
-  const { app, hud } = blueprintHud(g)
-  app.blueprint = createBlueprintLocalState()
-  for (const state of [null, { copyBox: true }, { planner: 'upgrade' }, { planner: 'sell' }, { planner: 'removeGhosts' }]) {
-    Object.assign(app.blueprint, createBlueprintLocalState(), state)
-    hud.updateBlueprintPreview(null)
-    const status = elements.get('blueprintStatus')
-    assert.equal(status.textContent, '')
-    assert.equal(status.hidden, true)
-  }
+test('Blueprint command panel contains no explanatory status labels', () => {
+  const html = readFileSync(root + 'public/index.html', 'utf8')
+  const css = readFileSync(root + 'public/styles/commands.css', 'utf8')
+  assert.doesNotMatch(html, /id="(?:blueprintStatus|workerStatus|plannerConfirm)"/)
+  assert.doesNotMatch(html, /data-i18n="hud\.(?:blueprintLayoutHint|blueprintPaintHint|cell|sell|upgrade|removeGhost|goldNow|costNow|walkTo)/)
+  assert.doesNotMatch(css, /#(?:blueprintStatus|workerStatus)|\.planner-confirm/)
 })
 
 test('personal movement is speed-limited, expires, and yields back to construction on release', () => {

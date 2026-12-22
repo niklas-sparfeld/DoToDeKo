@@ -12,6 +12,13 @@ export const pixels = half * Math.SQRT2
 // Fade thresholds are multiples of the viewport-dependent tactical fit.
 // Keep the starting zoom (2) fully tactical even when the fit reaches 1.
 export const overviewZoomMin = 0.66
+export const CAMERA_VIEW_STORAGE = 'bramblewatch.camera.view.v1'
+export const MINIMAP_VIEW_STORAGE = 'bramblewatch.camera.minimap.v1'
+const CAMERA_TILT_MIN = Math.PI / 9
+const CAMERA_TILT_MAX = 4 * Math.PI / 9
+const CAMERA_ZOOM_MAX = 5
+const MINIMAP_ZOOM_MIN = 1
+const MINIMAP_ZOOM_MAX = 4
 const overviewFade = [1, 0.75]
 const markerFade = [1, 0.82]
 const labelFade = [0.82, 1]
@@ -416,6 +423,115 @@ export function resetMinimapView(view = {}) {
   view.panX = 0
   view.panY = 0
   return view
+}
+
+function finiteNumber(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+// Local identity for a board so a saved pan is only restored where those tile
+// and pixel coordinates still refer to the same place.
+export function cameraScope(g) {
+  if (!g || typeof g !== 'object') return ''
+  return [
+    g.run?.id ?? '', g.seed ?? '', g.mode ?? '', g.area ?? '', g.world ?? '',
+    g.width ?? '', g.frontier ?? '', g.depth ?? '', g.branch ?? '', g.outing ?? '',
+  ].join('|')
+}
+
+export function normalizeCameraView(data) {
+  if (!data || typeof data !== 'object') return null
+  const u = finiteNumber(data.u), v = finiteNumber(data.v), z = finiteNumber(data.z)
+  const angle = finiteNumber(data.angle), tilt = finiteNumber(data.tilt)
+  if (u == null || v == null || z == null || angle == null || tilt == null || z <= 0) return null
+  return {
+    scope: typeof data.scope === 'string' ? data.scope : '',
+    u, v, z, angle,
+    tilt: Math.max(CAMERA_TILT_MIN, Math.min(CAMERA_TILT_MAX, tilt)),
+  }
+}
+
+export function captureCameraView(view, scope = '') {
+  if (!view) return null
+  const [u, v] = view.ground(view.a, view.b)
+  return normalizeCameraView({ scope, u, v, z: view.z, angle: view.angle, tilt: view.tilt })
+}
+
+export function applyCameraView(view, data) {
+  const pose = normalizeCameraView(data)
+  if (!view || !pose) return false
+  view.rotate(pose.angle, pose.tilt)
+  view.focus(pose.u, pose.v)
+  const fit = view.tacticalFit()
+  view.z = Math.max(fit * overviewZoomMin, Math.min(CAMERA_ZOOM_MAX, pose.z))
+  return true
+}
+
+export function readCameraView(storage) {
+  if (!storage) return null
+  try {
+    const raw = storage.getItem(CAMERA_VIEW_STORAGE)
+    return raw ? normalizeCameraView(JSON.parse(raw)) : null
+  } catch {
+    return null
+  }
+}
+
+export function writeCameraView(storage, data) {
+  if (!storage) return false
+  const pose = normalizeCameraView(data)
+  if (!pose) return false
+  try {
+    const raw = JSON.stringify(pose)
+    if (storage.getItem(CAMERA_VIEW_STORAGE) === raw) return true
+    storage.setItem(CAMERA_VIEW_STORAGE, raw)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function normalizeMinimapView(data) {
+  const out = resetMinimapView()
+  if (!data || typeof data !== 'object') return out
+  const angle = finiteNumber(data.angle), tilt = finiteNumber(data.tilt), zoom = finiteNumber(data.zoom)
+  if (angle != null) out.angle = angle
+  if (tilt != null) out.tilt = Math.max(CAMERA_TILT_MIN, Math.min(CAMERA_TILT_MAX, tilt))
+  if (zoom != null) out.zoom = Math.max(MINIMAP_ZOOM_MIN, Math.min(MINIMAP_ZOOM_MAX, zoom))
+  if (out.zoom > MINIMAP_ZOOM_MIN) {
+    const panX = finiteNumber(data.panX), panY = finiteNumber(data.panY)
+    if (panX != null) out.panX = panX
+    if (panY != null) out.panY = panY
+  }
+  if (typeof data.regionKey === 'string' && data.regionKey) out.regionKey = data.regionKey
+  return out
+}
+
+export function captureMinimapView(view) {
+  return normalizeMinimapView(view)
+}
+
+export function readMinimapView(storage) {
+  if (!storage) return normalizeMinimapView()
+  try {
+    const raw = storage.getItem(MINIMAP_VIEW_STORAGE)
+    return raw ? normalizeMinimapView(JSON.parse(raw)) : normalizeMinimapView()
+  } catch {
+    return normalizeMinimapView()
+  }
+}
+
+export function writeMinimapView(storage, view) {
+  if (!storage) return false
+  const state = normalizeMinimapView(view)
+  try {
+    const raw = JSON.stringify(state)
+    if (storage.getItem(MINIMAP_VIEW_STORAGE) === raw) return true
+    storage.setItem(MINIMAP_VIEW_STORAGE, raw)
+    return true
+  } catch {
+    return false
+  }
 }
 
 // The revealed world block that contains the player; Journey worlds are the

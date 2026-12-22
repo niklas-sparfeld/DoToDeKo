@@ -15,7 +15,11 @@ import { drawPlayerBars } from './player-bars.js'
 import { combatAudio, createCombatSoundTracker, isRoundStart } from './combat-audio.js'
 import { soundEffects, createSoundEffectTracker } from './sound-effects.js'
 import { minimap } from './minimap.js'
-import { camera, minimapFocus, resetMinimapView, worldRegion } from './camera.js'
+import {
+  applyCameraView, camera, cameraScope, captureCameraView, captureMinimapView,
+  minimapFocus, readCameraView, readMinimapView, worldRegion, writeCameraView, writeMinimapView,
+} from './camera.js'
+import { browserStorage } from './browser-storage.js'
 import { areas, createDraft, modeNames } from './draft.js'
 import { createDefeat } from './defeat.js'
 import { createHud } from './hud.js'
@@ -62,6 +66,9 @@ const map = $('map'),
   mapHover = $('mapHover'),
   help = $('howToPlay')
 const view = camera(innerWidth, innerHeight)
+const cameraStorage = browserStorage()
+const storedCamera = readCameraView(cameraStorage)
+const storedMinimapView = readMinimapView(cameraStorage)
 const app = {
   get guiding() { return view.isGuiding() },
   g: undefined,
@@ -86,7 +93,7 @@ const app = {
   drag: null,
   keys: new Set(),
   arrows: new Set(),
-  miniView: resetMinimapView(),
+  miniView: storedMinimapView,
   blueprint: createBlueprintLocalState(),
   rushArmed: false,
   relocateTowerId: null,
@@ -184,6 +191,40 @@ window.addEventListener('resize', resize)
 view.rotate(-Math.PI / 6, 50 * Math.PI / 180)
 view.z = Math.min(2.5, Math.max(1.35, innerWidth / 565))
 view.move(...view.center(START + Math.min(7, Math.floor(innerWidth / view.z / 74))))
+let savedCamera = storedCamera
+let savedCameraKey = savedCamera ? JSON.stringify(savedCamera) : ''
+let savedMinimapKey = JSON.stringify(storedMinimapView)
+let lastCameraSave = -Infinity
+const CAMERA_SAVE_INTERVAL = 200
+function persistCamera(now = performance.now(), force = false) {
+  if (!force && now - lastCameraSave < CAMERA_SAVE_INTERVAL) return
+  lastCameraSave = now
+  if (app.g) {
+    const pose = captureCameraView(view, cameraScope(app.g))
+    const key = pose ? JSON.stringify(pose) : ''
+    if (pose && key !== savedCameraKey) {
+      savedCamera = pose
+      savedCameraKey = key
+      writeCameraView(cameraStorage, pose)
+    }
+  }
+  const minimapView = captureMinimapView(app.miniView)
+  const minimapKey = JSON.stringify(minimapView)
+  if (minimapKey !== savedMinimapKey) {
+    savedMinimapKey = minimapKey
+    writeMinimapView(cameraStorage, minimapView)
+  }
+}
+function restoreCamera(pose) {
+  if (!pose) return false
+  const applied = applyCameraView(view, pose)
+  if (applied) view.cancelGuide()
+  return applied
+}
+window.addEventListener('pagehide', () => persistCamera(performance.now(), true))
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) persistCamera(performance.now(), true)
+})
 function clearRunState() {
   cursor?.clearTransient('reset')
   cursor?.cancelBindingCapture?.()
@@ -194,7 +235,6 @@ function clearRunState() {
   menuLaunchFocus = null
   document.body.classList.remove('lobby-subview')
   resetView()
-  resetMinimapView(app.miniView)
   defeat?.reset()
   notices?.reset()
   app.g = undefined
@@ -220,7 +260,6 @@ function clearRunState() {
   $('tradeTowers').hidden = true
   $('blueprintBar').hidden = true
   $('blueprintQuickbar').hidden = true
-  $('blueprintStatus').hidden = true
   $('towers').hidden = true
   $('tools').hidden = true
   $('actions').hidden = true
@@ -861,6 +900,7 @@ function render(now) {
   const dt = Math.max(0, Math.min(50, now - previous))
   previous = now
   view.advanceGuide(now, reducedMotion.matches)
+  persistCamera(now)
   coach?.tick(now)
   const g = app.g, hero = app.hero, pointer = app.pointer, drag = app.drag
   const motionFrame = g ? motion.frame(now) : null
@@ -936,13 +976,11 @@ function render(now) {
           g, hand, drag, dragEnd, size, tile, copyBox,
           planner, preview: state.preview,
         }
-        hud?.updateBlueprintPreview?.(state.preview)
       }
       blueprintPreview = state.preview
     } else if (blueprintCache) {
       blueprintCache = null
       app.blueprint.preview = null
-      hud?.updateBlueprintPreview?.(null)
     }
     let relocatePreviewState = null
     if (!app.hero && g.hero?.type === WORKER && app.tool === 'relocate' &&
@@ -957,13 +995,11 @@ function render(now) {
           g, tower: app.relocateTowerId, tile, phase: g.phase,
           used: g.combatMoveUsed, move: g.towerMove,
         }
-        hud?.updateWorkerPreview?.(app.relocatePreview)
       }
       relocatePreviewState = app.relocatePreview
     } else if (relocateCache || app.relocatePreview) {
       relocateCache = null
       app.relocatePreview = null
-      hud?.updateWorkerPreview?.(null)
     }
     if (!cached || cached.i !== i || cached.g !== g || cached.tool !== app.tool || cached.type !== app.type || cached.queueHover !== queueHover || cached.version !== localeVersion()) {
       const next = app.tool === 'build' && i != null
@@ -1115,6 +1151,7 @@ function handleSnapshot(snapshot) {
   motion.push(snapshot, performance.now())
   soundTracker.update(snapshot, { seat: app.seat })
   const previous = app.g
+  const restored = !previous && savedCamera?.scope === cameraScope(snapshot) ? savedCamera : null
   if (isRoundStart(previous, snapshot)) combatAudio.roundStart()
   if (!previous || previous.hero.type !== snapshot.hero.type || previous.area !== snapshot.area) {
     soundEffects.loadForRole(snapshot.hero.type === 'ranger' ? 'ranger'
@@ -1155,6 +1192,7 @@ function handleSnapshot(snapshot) {
       if ($('settings').open && (!previous || previous.hero.type !== snapshot.hero.type ||
           previous.hero.player !== mine?.player)) refreshOpenSettingsForRole()
       hud.update()
+      restoreCamera(restored)
       if (journey && !snapshot.gates) playJourneyIntro(snapshot.mode)
       return
     }
@@ -1273,6 +1311,7 @@ function handleSnapshot(snapshot) {
     if (previous?.seed === snapshot.seed && !previous.gates) intro.open({ ending: true })
   } else if (journey) playJourneyIntro(snapshot.mode)
   coach?.update(true)
+  restoreCamera(restored)
 }
 function handleError() {
   app.online = false

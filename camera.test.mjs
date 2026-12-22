@@ -1,12 +1,24 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { W, H, START, END } from './public/game.js'
 import { regionX, WOODS, fieldCell } from './public/world.js'
 import {
   localView, center, surfaceCenter, tile, camera, width, height, project, ground, pickEnemy, heroPlates,
   minimapTransform, localMinimapTransform, minimapFocus, worldRegion, overviewMargin, minimapTilt,
-  overviewTransform, overviewZoomMin,
+  overviewTransform, overviewZoomMin, CAMERA_VIEW_STORAGE, MINIMAP_VIEW_STORAGE,
+  applyCameraView, cameraScope, captureCameraView, captureMinimapView, normalizeCameraView,
+  normalizeMinimapView, readCameraView, readMinimapView, writeCameraView, writeMinimapView,
 } from './public/camera.js'
+
+function memoryStorage(initial = {}) {
+  const data = new Map(Object.entries(initial))
+  return {
+    getItem: key => data.has(key) ? data.get(key) : null,
+    setItem: (key, value) => data.set(key, String(value)),
+    removeItem: key => data.delete(key),
+  }
+}
 
 test('all tile centers and inner diamond edges pick the right tile', () => {
   for (let i = 0; i < W * H; i++) {
@@ -343,6 +355,112 @@ test('forest camera follows and picks both outer trails at desktop sizes', () =>
       assert.ok(Math.hypot(u - 10, row - b) < 1e-8)
     }
   }
+})
+
+test('camera pose survives local storage with its scope, pan, rotation, tilt and zoom', () => {
+  const view = camera(1280, 800)
+  const g = {
+    run: { id: 'run-1' }, seed: 7, mode: 'journey', area: 'ravine', world: 2,
+    width: 3 * W, frontier: 3, depth: 3, branch: 'main', outing: null,
+  }
+  view.setFrontier(3)
+  view.focus(42.25, 12.5)
+  view.rotate(-0.72, 0.94)
+  view.zoom(1.63)
+  const scope = cameraScope(g)
+  const pose = captureCameraView(view, scope)
+  assert.equal(typeof scope, 'string')
+  assert.ok(scope.includes('run-1'))
+  const storage = memoryStorage()
+  assert.equal(writeCameraView(storage, pose), true)
+  assert.equal(storage.getItem(CAMERA_VIEW_STORAGE), JSON.stringify(pose))
+  assert.deepEqual(readCameraView(storage), pose)
+  const restored = camera(1280, 800)
+  restored.setFrontier(3)
+  assert.equal(applyCameraView(restored, readCameraView(storage)), true)
+  const [u, v] = restored.ground(restored.a, restored.b)
+  assert.ok(Math.hypot(u - 42.25, v - 12.5) < 1e-9)
+  assert.ok(Math.abs(restored.angle + 0.72) < 1e-12)
+  assert.ok(Math.abs(restored.tilt - 0.94) < 1e-12)
+  assert.ok(Math.abs(restored.z - 1.63) < 1e-12)
+  const captured = captureCameraView(restored, scope)
+  for (const key of ['u', 'v', 'z', 'angle', 'tilt'])
+    assert.ok(Math.abs(captured[key] - pose[key]) < 1e-9, key)
+})
+
+test('camera scope changes with the run and board but ignores live play state', () => {
+  const base = {
+    run: { id: 'run-1' }, seed: 7, mode: 'journey', area: 'ravine', world: 2,
+    width: 3 * W, frontier: 3, depth: 3, branch: 'main', outing: null, phase: 'plan', wave: 1,
+  }
+  assert.equal(cameraScope(base), cameraScope({ ...base, phase: 'play', wave: 5, hero: { a: 12 } }))
+  assert.notEqual(cameraScope(base), cameraScope({ ...base, run: { id: 'run-2' } }))
+  assert.notEqual(cameraScope(base), cameraScope({ ...base, area: 'forest' }))
+  assert.notEqual(cameraScope(base), cameraScope({ ...base, frontier: 4, width: 4 * W }))
+})
+
+test('camera storage ignores corrupt data and clamps restored tilt, zoom and focus', () => {
+  const storage = memoryStorage({ [CAMERA_VIEW_STORAGE]: '{bad json' })
+  assert.equal(readCameraView(storage), null)
+  storage.setItem(CAMERA_VIEW_STORAGE, JSON.stringify({ u: 'x', v: 1, z: 2, angle: 0, tilt: 1 }))
+  assert.equal(readCameraView(storage), null)
+  assert.equal(normalizeCameraView({ u: 1, v: 1, z: 0, angle: 0, tilt: 1 }), null)
+  const blocked = {
+    getItem() { throw new Error('blocked') },
+    setItem() { throw new Error('blocked') },
+  }
+  assert.equal(readCameraView(blocked), null)
+  assert.equal(writeCameraView(blocked, { u: 1, v: 1, z: 2, angle: 0, tilt: 1 }), false)
+  const view = camera(1280, 800)
+  view.setFrontier(1)
+  assert.equal(applyCameraView(view, { scope: 'x', u: 999, v: -999, z: 999, angle: 0.3, tilt: 99 }), true)
+  assert.ok(Math.abs(view.tilt - 4 * Math.PI / 9) < 1e-12)
+  assert.ok(Math.abs(view.z - 5) < 1e-12)
+  const [u, v] = view.ground(view.a, view.b)
+  assert.ok(u <= W - 1 + 1e-9 && u >= -1e-9)
+  assert.ok(v <= H - 1 + 1e-9 && v >= -1e-9)
+  assert.equal(applyCameraView(view, { u: 10, v: 10, z: 0.0001, angle: 0, tilt: 0 }), true)
+  assert.ok(Math.abs(view.tilt - Math.PI / 9) < 1e-12)
+  assert.ok(Math.abs(view.z - view.tacticalFit() * overviewZoomMin) < 1e-9)
+})
+
+test('minimap view persists rotation, tilt, zoom, pan and region identity locally', () => {
+  const storage = memoryStorage()
+  const saved = {
+    angle: -0.6, tilt: 0.95, zoom: 2, panX: 15, panY: -10, regionKey: 'forest|1|7|1|1|1|0|W',
+  }
+  assert.equal(writeMinimapView(storage, saved), true)
+  assert.equal(storage.getItem(MINIMAP_VIEW_STORAGE), JSON.stringify(saved))
+  assert.deepEqual(readMinimapView(storage), saved)
+  assert.deepEqual(captureMinimapView(saved), saved)
+  const empty = memoryStorage({ [MINIMAP_VIEW_STORAGE]: '{bad json' })
+  assert.deepEqual(readMinimapView(empty), {
+    angle: 0, tilt: minimapTilt, zoom: 1, panX: 0, panY: 0,
+  })
+  const blocked = {
+    getItem() { throw new Error('blocked') },
+    setItem() { throw new Error('blocked') },
+  }
+  assert.deepEqual(readMinimapView(blocked), {
+    angle: 0, tilt: minimapTilt, zoom: 1, panX: 0, panY: 0,
+  })
+  assert.equal(writeMinimapView(blocked, saved), false)
+  const clamped = normalizeMinimapView({ angle: 0.2, tilt: -5, zoom: 99, panX: 4, panY: 5, regionKey: 'x' })
+  assert.deepEqual(clamped, { angle: 0.2, tilt: Math.PI / 9, zoom: 4, panX: 4, panY: 5, regionKey: 'x' })
+  const flat = normalizeMinimapView({ angle: 0.2, tilt: 99, zoom: 0.1, panX: 4, panY: 5 })
+  assert.deepEqual(flat, { angle: 0.2, tilt: 4 * Math.PI / 9, zoom: 1, panX: 0, panY: 0 })
+})
+
+test('client restores and persists camera and minimap state locally', () => {
+  const source = readFileSync(new URL('./public/client.js', import.meta.url), 'utf8')
+  assert.match(source, /readCameraView\(cameraStorage\)/)
+  assert.match(source, /readMinimapView\(cameraStorage\)/)
+  assert.match(source, /let savedCamera = storedCamera/)
+  assert.match(source, /cameraScope\(snapshot\)/)
+  assert.match(source, /restoreCamera\(restored\)/)
+  assert.match(source, /writeCameraView\(cameraStorage, pose\)/)
+  assert.match(source, /writeMinimapView\(cameraStorage, minimapView\)/)
+  assert.match(source, /addEventListener\('pagehide'/)
 })
 
 test('guided focus eases the pan and zoom together and yields to manual controls', () => {
