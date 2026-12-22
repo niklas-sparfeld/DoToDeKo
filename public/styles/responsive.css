@@ -147,7 +147,6 @@ dialog { max-height: 92dvh; }
   .health-track { height: 10px; }
   .xp-track { height: 5px; }
   .buffs { margin-top: 0; }
-  #tools .skill-slot > button.learn { box-shadow: 0 0 0 2px #101920, 0 2px 5px #000a; }
   .enemy-info {
     width: min(240px, calc(100vw - 16px));
     gap: 4px;
@@ -190,7 +189,7 @@ dialog { max-height: 92dvh; }
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
-  .stats { min-height: 38px; padding: 4px 6px; gap: 5px; font-size: 14px; }
+  .game-controls { min-height: 38px; padding: 4px 6px; gap: 5px; font-size: 14px; }
   .overview { padding: 6px; font-size: 12px; }
   #mini { width: min(30vw, 140px); margin-top: 4px; }
   .hud-left { min-width: 0; gap: 5px; }
@@ -242,14 +241,13 @@ dialog { max-height: 92dvh; }
   header .wave > div { min-width: 0; }
 }
 @media (min-width: 651px) and (max-width: 1350px) {
-  header .stats { gap: 5px; padding: 5px; }
   header .wave { gap: 8px; padding: 4px 10px; }
   #startWave { padding: 6px 8px; font-size: 14px; }
 }
 @media (min-width: 651px) and (max-width: 1199px) {
   header { grid-template-columns: minmax(0, 1fr) auto; gap: 5px; }
   header .wave { grid-column: 1 / -1; grid-row: 2; min-height: 0; padding: 4px 10px; }
-  header .resources, header .stats { min-height: 50px; }
+  header .resources, header .game-controls { min-height: 50px; }
   :root { --hud-top: 132px; }
 }
 

@@ -201,7 +201,7 @@ function clearRunState() {
   $('rookBar').hidden = true
   $('vitals').hidden = true
   $('fullscreen').hidden = true
-  $('workerBar').hidden = true
+  $('workerButton').hidden = true
   $('workerCommands').hidden = true
   $('blueprintCommands').hidden = true
   $('blueprintQuickbar').hidden = true

@@ -388,7 +388,7 @@ body:has(#camp:not([hidden])) #toast { z-index: 8 }
 #reticle.scoped { opacity: .15; }
 
 /* Keep the centre of the first-person view clear. */
-body:has(#camp:not([hidden])) :is(.resources, .wave, .stats, .commands, #threats:not(:empty)) {
+body:has(#camp:not([hidden])) :is(.resources, .wave, .game-controls, .commands, #threats:not(:empty)) {
   background: #09171f88;
   border-color: #f9e3bb40;
   box-shadow: none;

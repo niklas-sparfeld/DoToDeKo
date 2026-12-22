@@ -1,26 +1,34 @@
-:is(#tools, #towers, #actions) {
+:is(#tools, #towers, #actions, #blueprintQuickbar, #workerCommands) {
   display: grid;
   grid-template-columns: repeat(4, var(--slot));
-  gap: 4px;
+  gap: 0;
 }
-:is(#tools, #towers, #actions) button {
-  height: var(--slot);
+:is(#tools, #towers, #actions, #blueprintQuickbar, #workerCommands) button:not(.learn) {
   position: relative;
+  height: var(--slot);
   padding: 0;
   display: grid;
   place-items: center;
-  background: radial-gradient(ellipse at 50% 70%, #404d4d, #162128 75%);
-  border-color: #726141;
-  box-shadow:
-    inset 0 0 5px black,
-    0 1px 1px #000;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
-:is(#tools, #towers, #actions) button[aria-pressed='true'] {
-  border: 2px solid #ffe88d;
-  background: radial-gradient(#9b733b, #473219);
-  box-shadow:
-    0 0 6px #ffcd5caa,
-    inset 0 0 7px #ffbf30aa;
+:is(#tools, #towers, #actions, #blueprintQuickbar, #workerCommands) > :not([hidden]) ~ :not([hidden])::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 1px;
+  background: #b58d5066;
+  pointer-events: none;
+}
+:is(#tools, #towers, #actions, #blueprintQuickbar, #workerCommands) button:not(.learn):enabled:is(:hover, .cursor-hover, :focus-visible),
+.item-slot:enabled:is(:hover, .cursor-hover, :focus-visible) {
+  background: #ffe4a317;
+}
+:is(#tools, #towers, #actions, #blueprintQuickbar, #workerCommands) button:not(.learn)[aria-pressed='true'] {
+  background: #e6a54338;
+  box-shadow: inset 0 -2px var(--gold);
 }
 kbd {
   position: absolute;
@@ -80,23 +88,21 @@ svg,
 }
 #tools .skill-slot > button.learn {
   position: absolute;
-  top: -7px;
-  right: -7px;
-  z-index: 1;
-  width: 22px;
-  height: 22px;
-  padding: 0;
+  top: -9px;
+  right: 3px;
+  z-index: 3;
+  min-width: 24px;
+  height: 21px;
+  padding: 0 4px;
   display: grid;
   place-items: center;
-  border: 1px solid #ffdb82;
-  border-radius: 50%;
+  border: 0;
+  border-radius: 12px;
   background: linear-gradient(#ffe49b, #e5ac4e);
   color: #35200d;
-  font: bold 17px/1 system-ui;
+  font: bold 13px/1 system-ui;
   text-shadow: none;
-  box-shadow:
-    0 0 0 2px #101920,
-    0 2px 5px #000a;
+  box-shadow: 0 2px 4px #0009;
 }
 #tools .skill-slot > button.learn[hidden] {
   display: none;
@@ -295,7 +301,7 @@ dialog::backdrop {
   .purse em {
     font-size: 22px;
   }
-  .stats {
+  .game-controls {
     gap: 7px;
     padding: 10px;
   }
@@ -325,7 +331,7 @@ dialog::backdrop {
     font-size: 9px;
   }
   .wave,
-  .stats {
+  .game-controls {
     font-size: 14px;
     min-height: 54px;
   }
@@ -396,44 +402,13 @@ dialog::backdrop {
 }
 
 #towers button.unavailable :is(svg, small) { visibility: hidden; }
-#towers button.unavailable { background: #10191d; border-color: #675a42; }
-#workerBar {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-bottom: 6px;
-}
-#workerBar button {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 8px;
-  color: #ffda83;
-  font: 700 11px system-ui;
-}
-#workerBar button svg { width: 18px; height: 18px; margin: 0; }
-#workerBar kbd { position: static; padding: 1px 4px; font-size: 9px; color: #d8c9aa; }
-#workerBar button:disabled { opacity: 0.5; }
 #idleWorker:not(:disabled) { color: #ffe6a3; }
-.command-row {
-  display: grid;
+#workerCommands {
   grid-template-columns: repeat(5, var(--slot));
-  gap: 4px;
-  margin-top: 4px;
+  border-top: 1px solid #b58d5066;
 }
-@media (max-width: 650px), (max-height: 490px) {
-  .command-row { gap: 2px; margin-top: 2px; }
-}
-.command-row button {
-  position: relative;
-  height: var(--slot);
-  padding: 0;
-  display: grid;
-  place-items: center;
-  background: radial-gradient(ellipse at 50% 70%, #404d4d, #162128 75%);
-  border-color: #726141;
-}
+#towers, #blueprintQuickbar { grid-template-columns: repeat(4, 1fr); }
+#towers button svg, #blueprintQuickbar button svg { max-width: calc(var(--slot) * .6); }
 .command-row button svg { width: 45%; height: 45%; margin: 0; }
 .command-row button span {
   position: absolute;
@@ -446,11 +421,6 @@ dialog::backdrop {
   pointer-events: none;
 }
 .command-row button kbd { top: 1px; left: 3px; font-size: 10px; }
-.command-row button[aria-pressed='true'] {
-  border: 2px solid #ffe88d;
-  background: radial-gradient(#9b733b, #473219);
-  box-shadow: 0 0 6px #ffcd5caa, inset 0 0 7px #ffbf30aa;
-}
 .commands:has(#blueprintCommands:not([hidden])) {
   width: min(386px, 55vw);
 }
@@ -459,11 +429,12 @@ dialog::backdrop {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 1px;
+  background: #5b7d8666;
   margin-bottom: 6px;
 }
 #blueprintCommands button {
-  flex: 1 0 auto;
+  flex: 1 0 28%;
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -473,8 +444,10 @@ dialog::backdrop {
   padding: 4px 2px;
   color: #d8f6ff;
   font: 700 10px system-ui;
-  background: radial-gradient(ellipse at 50% 70%, #2b4c59, #102029 78%);
-  border-color: #5b7d86;
+  background: #122831;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 #blueprintCommands button kbd {
   position: static;
@@ -483,11 +456,11 @@ dialog::backdrop {
   color: #b9e7f3;
 }
 #blueprintCommands button[aria-pressed='true'] {
-  border-color: #9ff1ff;
-  background: radial-gradient(#3b7485, #17323d);
-  box-shadow: 0 0 6px #7fe9ff88, inset 0 0 7px #7fe9ff66;
+  background: #265162;
+  box-shadow: inset 0 -2px #9ff1ff;
 }
 #blueprintRobots {
+  background: #17262d;
   flex-basis: 100%;
   display: block;
   padding: 2px 4px;
@@ -496,26 +469,7 @@ dialog::backdrop {
   text-align: center;
   letter-spacing: 0.02em;
 }
-#blueprintQuickbar {
-  display: grid;
-  grid-template-columns: repeat(4, var(--slot));
-  gap: 4px;
-  margin-bottom: 6px;
-}
-#blueprintQuickbar button {
-  position: relative;
-  height: var(--slot);
-  padding: 0;
-  display: grid;
-  place-items: center;
-  background: radial-gradient(ellipse at 50% 70%, #404d4d, #162128 75%);
-  border-color: #726141;
-}
-#blueprintQuickbar button[aria-pressed='true'] {
-  border: 2px solid #9ff1ff;
-  background: radial-gradient(#2d6574, #15303b);
-  box-shadow: 0 0 6px #7fe9ff88, inset 0 0 7px #7fe9ff55;
-}
+#blueprintQuickbar { margin-bottom: 6px; }
 #blueprintQuickbar button svg {
   width: 58%;
   margin: 0 0 0 10%;
@@ -626,9 +580,9 @@ dialog::backdrop {
 .hud-right .overview {
   position: relative;
   padding: 0;
-  background: none;
-  border: none;
-  box-shadow: none;
+  overflow: hidden;
+  border: 2px solid var(--brass);
+  box-shadow: 0 0 0 1px #151719, 0 6px 15px #10101670;
 }
 .overview #mini { display: block; margin: 0; outline: none; box-shadow: none; }
 .hud-right .overview #ping {

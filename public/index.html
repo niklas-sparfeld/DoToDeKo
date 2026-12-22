@@ -94,7 +94,7 @@
       </section>
       <button id="startWave" disabled><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg><span class="btn-label" data-i18n="hud.startNextWave">Start next wave now</span></button>
     </div>
-    <div class="panel stats">
+    <div class="panel game-controls">
       <button id="role" disabled title="Open deployment" data-i18n-title="hud.openDeployment"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4" fill="currentColor"/><path d="M4 21c.4-5 3.6-8 8-8s7.6 3 8 8z" fill="currentColor"/></svg></button>
       <button id="fullscreen" hidden title="Toggle optional fullscreen" data-i18n-title="hud.toggleFullscreen" aria-label="Fullscreen" data-i18n-aria-label="hud.fullscreen"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
       <button id="menuButton" disabled aria-label="Menu" data-i18n-aria-label="hud.menu"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
@@ -149,6 +149,9 @@
         <div class="vitals-label" id="vitalsRole">
           <span class="vitals-role"><b id="level" data-i18n="hud.levelInitial">Lv 1</b><span id="roleGlyph" class="role-glyph" role="img" hidden></span><em id="points"></em></span>
         </div>
+        <button id="workerButton" hidden type="button" aria-label="Select builder" title="Select builder (F1) · click to center" data-i18n-aria-label="commands.selectBuilder" data-i18n-title="commands.selectBuilderTitle">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l7-7M9 6l9 9M13 4l3-1 5 5-1 3-7-7z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>
+        </button>
         <div class="health-track" id="healthBar" role="progressbar" aria-label="Health" data-i18n-aria-label="hud.health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
           <i id="hpFill"></i><span id="hpText" data-i18n="hud.hpInitial">0 / 0 HP</span>
         </div>
@@ -167,12 +170,6 @@
         <div class="vitals-stats" id="combatStats" hidden aria-label="Hero combat stats" title="Hold C for detailed stats · Ctrl+C cycles basic stats" data-i18n-aria-label="hud.heroCombatStats" data-i18n-title="hud.heroCombatStatsTitle"></div>
         <div class="vitals-stats advanced-stats" id="heroAdvancedStats" hidden aria-label="Detailed hero stats" data-i18n-aria-label="hud.detailedStats"></div>
         <div class="buffs" id="buffs" hidden></div>
-      </div>
-      <div id="workerBar" hidden>
-        <button id="workerButton" type="button" aria-label="Select builder" title="Select builder (F1) · click to center" data-i18n-aria-label="commands.selectBuilder" data-i18n-title="commands.selectBuilderTitle">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l7-7M9 6l9 9M13 4l3-1 5 5-1 3-7-7z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>
-          <span id="workerLabel" data-i18n="commands.builder">Builder</span><kbd>F1</kbd>
-        </button>
       </div>
       <div id="towers" aria-label="Choose a tower" data-i18n-aria-label="hud.chooseTower"></div>
       <div id="workerCommands" class="command-row" hidden aria-label="Builder commands" data-i18n-aria-label="commands.builderCommands">

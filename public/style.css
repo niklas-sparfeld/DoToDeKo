@@ -96,7 +96,7 @@ header > * {
 }
 .resources,
 .wave,
-.stats {
+.game-controls {
   display: flex;
   align-items: center;
 }
@@ -385,7 +385,7 @@ body:has(#paused:not([hidden])) #woods {
 strong {
   color: var(--gold);
 }
-.stats {
+.game-controls {
   justify-self: end;
   padding: 9px 14px 9px 18px;
   gap: 17px;

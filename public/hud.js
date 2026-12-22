@@ -1227,8 +1227,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const worker = label('builder', 'worker', 'F1')
     const workerButton = $('workerButton')
     if (workerButton) {
-      const badge = workerButton.querySelector('kbd')
-      if (badge) badge.textContent = worker
       const labelText = tr(app.g?.hero?.type === BLUEPRINT ? 'commands.focusBlueprint' : 'commands.selectBuilder')
       workerButton.setAttribute('aria-label', labelText + ' (' + worker + ')')
       workerButton.title = labelText + ' (' + worker + ') · ' + tr('hud.clickCenter')
@@ -1317,10 +1315,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const oldSelected = act1 && placed.length ? placed.filter(t => act1OldTower(g, t)) : []
     const old = oldSelected.length > 0
     const mixedOld = old && oldSelected.length < placed.length
-    $('workerBar').hidden = !builder
-    $('workerLabel').textContent = builder ? characterTitle(g.hero?.type) : tr('commands.builder')
-    const workerButton = $('workerButton')
-    if (workerButton) workerButton.hidden = false
+    $('workerButton').hidden = !builder
     const idleButton = $('idleWorker')
     if (idleButton) idleButton.hidden = blueprint
     const idle = worker && !(g.hero.orders?.length || g.hero.destination || g.hero.target != null || g.hero.moving)
@@ -1539,11 +1534,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const team = ranger ? (h.team ? tr('common.red') : tr('common.teal')) : ''
     const stance = ranger && h.hp > 0 && !h.respawn
       ? [h.crouch && tr('hud.crouched'), h.slow && tr('stats.slow')].filter(Boolean).join(' · ') : ''
-    $('level').textContent = ranger ? tr('hud.teamRifleman', { team })
-      : isHero ? ''
-      : tr('character.builder')
+    $('vitalsRole').hidden = !ranger
+    $('level').textContent = ranger ? tr('hud.teamRifleman', { team }) : ''
     $('points').textContent = stance
-    $('vitalsRole').hidden = isHero
     const kind = h.active ? characterKind(h.type) : null
     const roleGlyph = $('roleGlyph')
     if (roleGlyph) {
