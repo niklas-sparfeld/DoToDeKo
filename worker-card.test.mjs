@@ -89,6 +89,16 @@ test('the worker card has the QWER action row, an empty ASDF trade row and a YXC
   assert.ok(trade.every(button => button.disabled && button.className === 'empty'))
 })
 
+test('the worker card has no builder jump button and borders separate the three rows', () => {
+  const html = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8')
+  const css = readFileSync(new URL('./public/styles/commands.css', import.meta.url), 'utf8')
+  assert.doesNotMatch(html, /id="workerButton"/)
+  assert.doesNotMatch(css, /#workerButton/)
+  assert.doesNotMatch(css, /\.command-row\s*\{[^}]*border-top/)
+  assert.doesNotMatch(css, /#workerCommands[^{]*\{[^}]*border-top/)
+  assert.match(css, /#tradeTowers,\s*#towers\s*\{[^}]*border-top:\s*1px solid #b58d5066/)
+})
+
 test('The Three Watches trade row blinks Choose trade until a trade is picked, then shows A/S towers', t => {
   const css = readFileSync(new URL('./public/styles/commands.css', import.meta.url), 'utf8')
   assert.match(css, /#tradeTowers \.choose-trade[\s\S]*?animation: trade-prompt-blink/)

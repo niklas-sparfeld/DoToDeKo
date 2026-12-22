@@ -408,8 +408,7 @@ dialog::backdrop {
   grid-template-columns: repeat(4, minmax(var(--slot), 1fr));
 }
 #towers button svg, #tradeTowers button svg, #blueprintQuickbar button svg { max-width: calc(var(--slot) * .6); }
-.command-row { border-top: 1px solid #b58d5066; }
-.command-row + .command-row { border-top: 0; }
+#tradeTowers, #towers { border-top: 1px solid #b58d5066; }
 .command-row button svg { width: 45%; height: 45%; margin: 0; }
 .command-row button span {
   position: absolute;
@@ -439,15 +438,12 @@ dialog::backdrop {
 }
 .commands:has(#blueprintBar:not([hidden])) #actions kbd { display: none; }
 .vitals:has(#blueprintBar:not([hidden])) {
-  grid-template-columns: 26px auto;
   align-items: center;
 }
 .vitals > #blueprintBar {
-  grid-column: 2;
   display: flex;
   align-items: center;
   align-self: center;
-  margin-left: 4px;
 }
 #blueprintQuickbar {
   grid-template-columns: repeat(6, var(--slot));

@@ -726,25 +726,6 @@ header .wave { gap: 12px; padding: 8px 13px; max-width: min(590px, 42vw); }
 body > header:has(.wave-enemy:is(:hover, :focus-visible, .cursor-hover)) { z-index: 8; }
 
 .commands .vitals { padding: 0; gap: 4px; min-width: 186px; }
-.vitals:has(#workerButton:not([hidden])) {
-  grid-template-columns: 26px 1fr;
-  align-items: center;
-  margin-bottom: 5px;
-}
-.vitals > :not(#workerButton) { grid-column: 1 / -1; }
-#workerButton {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  color: var(--gold);
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-#workerButton svg { width: 19px; height: 19px; margin: 0; }
-#workerButton:is(:hover, .cursor-hover, :focus-visible) { background: #ffe4a317; }
 .commands:has(#tools:not([hidden])) .vitals { margin: 0 4px 0 0; }
 .vitals :is(#heroHpTrack, #xpTrack) { position: relative; height: 19px; }
 .vitals :is(#heroHpText, #xpText) {

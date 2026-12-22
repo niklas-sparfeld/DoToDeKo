@@ -213,7 +213,6 @@ function clearRunState() {
   $('builderHealth').hidden = true
   $('vitals').hidden = true
   $('fullscreen').hidden = true
-  $('workerButton').hidden = true
   $('workerCommands').hidden = true
   $('tradeTowers').hidden = true
   $('blueprintBar').hidden = true

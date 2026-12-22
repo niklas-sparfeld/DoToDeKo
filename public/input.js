@@ -2826,15 +2826,6 @@ export function createInput(app, api) {
     for (const dialog of document.querySelectorAll('dialog'))
       observer.observe(dialog, { attributes: true, attributeFilter: ['open'] })
   }
-  const workerButton = $('workerButton')
-  if (workerButton) {
-    workerButton.addEventListener('click', () => {
-      if (!builderActive()) return
-      if (blueprintActive()) return focusOwnWorker()
-      if (app.selection.kind !== SELECTION.WORKER) chooseWorker(app.seat)
-      focusOwnWorker()
-    })
-  }
   function armRepair() {
     if (workerFocus() && !$('cmdRepair').disabled) setPending('repair')
   }

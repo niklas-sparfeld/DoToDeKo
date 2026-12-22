@@ -1205,13 +1205,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         button.title = display
       }
     }
-    const worker = label('builder', 'worker', 'F1')
-    const workerButton = $('workerButton')
-    if (workerButton) {
-      const labelText = tr(app.g?.hero?.type === BLUEPRINT ? 'commands.focusBlueprint' : 'commands.selectBuilder')
-      workerButton.setAttribute('aria-label', labelText + ' (' + worker + ')')
-      workerButton.title = labelText + ' (' + worker + ') · ' + tr('hud.clickCenter')
-    }
     setKey('cmdRepair', 'builder', 'repair', 'R', key => tr('commands.repairAria', { key }))
     setKey('cmdRush', 'builder', 'rush', 'E', key => tr('commands.rushAria', { key }))
     const ping = $('ping')
@@ -1286,7 +1279,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const oldSelected = act1 && placed.length ? placed.filter(t => act1OldTower(g, t)) : []
     const old = oldSelected.length > 0
     const mixedOld = old && oldSelected.length < placed.length
-    $('workerButton').hidden = !builder
     $('workerCommands').hidden = !workerSelected
     $('tradeTowers').hidden = !workerSelected
     $('blueprintBar').hidden = !blueprint
