@@ -22,7 +22,7 @@ import { createHud } from './hud.js'
 import { createInput } from './input.js'
 import { createCamp } from './camp-client.js'
 import { createNet } from './net.js'
-import { createProfile, renderSkinOptions } from './profile.js'
+import { createProfile, renderSkinOptions, normalizeProfile } from './profile.js'
 import { createChat } from './chat.js'
 import { createLobby } from './lobby.js'
 import { createOverview } from './overview.js'
@@ -189,7 +189,7 @@ function clearRunState() {
   menuReturnDefeat = false
   menuReturnLobby = false
   menuLaunchFocus = null
-  document.body.classList.remove('menu-from-lobby')
+  document.body.classList.remove('lobby-subview')
   resetView()
   resetMinimapView(app.miniView)
   defeat?.reset()
@@ -407,6 +407,24 @@ function resetSettingsProfileForm() {
     if (next) focusSoon(next)
   }
 }
+function saveSettingsProfile({ skinChanged = false, commit = true } = {}) {
+  if (!profile) return null
+  const nickname = $('settingsNickname')
+  const skin = $('settingsSkin')
+  const validNickname = normalizeProfile({ nickname: nickname?.value ?? '' })?.nickname
+  const saved = profile.save({
+    nickname: validNickname ?? profile.nickname(),
+    skin: skin?.value ?? profile.skin(),
+  })
+  if (!saved) return null
+  if (nickname && commit) nickname.value = saved.nickname
+  if (skinChanged && skin) renderSkinOptions(skin, saved.skin)
+  if (skinChanged) {
+    net.send('skin', null, { skin: profile.skin() })
+    toast(t('deploy.toast.skin', { name: t('profile.skin.' + profile.skin(), undefined, skinName(profile.skin())) }))
+  }
+  return saved
+}
 function syncSettingsAvailability({ focusFallback = true } = {}) {
   const ranger = app.g?.hero?.type === 'ranger'
   const heroEligible = !!app.g && !!app.hero && !ranger
@@ -467,6 +485,15 @@ function showMenuDialog(focusId = 'openStoryHelp') {
   if (!menu.open) menu.showModal()
   focusSoon(firstFocusable(focusId, 'menuClose'))
 }
+function openLobbySubview(launcherId, open) {
+  if (!lobby?.isOpen()) return
+  releaseGameplayInput()
+  menuReturnLobby = true
+  menuLaunchFocus = launcherId
+  document.body.classList.add('lobby-subview')
+  lobby.close()
+  open()
+}
 function openStoryHelp(focusId = null) {
   if (!app.g && !menuReturnLobby) return
   releaseGameplayInput()
@@ -482,7 +509,10 @@ function backToMenu(focusId = 'openStoryHelp') {
     cursor?.cancelBindingCapture?.()
     $('settings').close()
   }
-  if (!app.g && !menuReturnLobby) return
+  if (!app.g) {
+    if (menuReturnLobby) closeMenuStack()
+    return
+  }
   showMenuDialog(focusId)
 }
 function closeMenuStack({ focusReturn = true, reopenDefeat = true } = {}) {
@@ -497,11 +527,13 @@ function closeMenuStack({ focusReturn = true, reopenDefeat = true } = {}) {
   const launchFocus = menuLaunchFocus
   menuReturnLobby = false
   menuReturnDefeat = false
-  document.body.classList.remove('menu-from-lobby')
+  document.body.classList.remove('lobby-subview')
   menuLaunchFocus = null
   if (returnLobby && !app.g) {
-    if (reopenDefeat) lobby?.open()
-    if (focusReturn) focusSoon(focusableElement('lobbyMenu'))
+    if (reopenDefeat) {
+      lobby?.open()
+      if (focusReturn) focusSoon(focusableElement(launchFocus) ?? focusableElement('lobbyStory'))
+    }
     return
   }
   if (reopenDefeat && app.g) defeat?.update()
@@ -513,21 +545,19 @@ function closeMenuStack({ focusReturn = true, reopenDefeat = true } = {}) {
   }
 }
 function openMenu() {
-  const fromLobby = !app.g && !!lobby?.isOpen()
-  if (!app.g && !fromLobby) return
+  if (!app.g) return
   releaseGameplayInput()
   if ($('menu').open) {
     focusSoon(firstFocusable('openStoryHelp', 'menuClose'))
     return
   }
-  const fromDefeat = !!app.g && $('defeat').open
+  const fromDefeat = $('defeat').open
   menuLaunchFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
-    ? document.activeElement : (fromLobby ? $('lobbyMenu') : $('menuButton'))
+    ? document.activeElement : $('menuButton')
   menuReturnDefeat = fromDefeat
-  menuReturnLobby = fromLobby
-  document.body.classList.toggle('menu-from-lobby', fromLobby)
+  menuReturnLobby = false
+  document.body.classList.remove('lobby-subview')
   if (fromDefeat) $('defeat').close()
-  if (fromLobby) lobby?.close()
   for (const id of ['storyHelp', 'settings']) {
     const dialog = $(id)
     if (dialog.open) dialog.close()
@@ -665,7 +695,8 @@ function bindSettingSlider(id, outputId, apply, label) {
   input.addEventListener('change', sync)
 }
 $('menuButton').onclick = openMenu
-$('lobbyMenu').onclick = openMenu
+$('lobbyStory').onclick = () => openLobbySubview('lobbyStory', () => openStoryHelp())
+$('lobbySettings').onclick = () => openLobbySubview('lobbySettings', () => openSettings())
 $('menuClose').onclick = () => closeMenuStack()
 $('openStoryHelp').onclick = () => openStoryHelp()
 $('openSettings').onclick = openSettings
@@ -734,26 +765,24 @@ $('journalButton').onclick = () => {
   if ($('journalButton').hidden || $('openBook').hidden) return
   $('openBook').click()
 }
+$('settingsNickname').addEventListener('input', () => {
+  saveSettingsProfile({ commit: false })
+})
+$('settingsNickname').addEventListener('change', () => {
+  saveSettingsProfile()
+})
+$('settingsNickname').addEventListener('keydown', event => {
+  if (event.key !== 'Enter') return
+  event.preventDefault()
+  saveSettingsProfile()
+})
+$('settingsSkin').addEventListener('change', () => {
+  saveSettingsProfile({ skinChanged: true })
+})
 $('settingsProfileForm').addEventListener('submit', event => {
   event.preventDefault()
-  if (!profile) return
-  const saved = profile.save({
-    nickname: $('settingsNickname').value,
-    skin: $('settingsSkin').value,
-  })
-  if (!saved) {
-    $('settingsNickname').focus()
-    return
-  }
-  $('settingsNickname').value = saved.nickname
-  renderSkinOptions($('settingsSkin'), saved.skin)
-  net.send('skin', null, { skin: profile.skin() })
-  toast(t('deploy.toast.skin', { name: t('profile.skin.' + profile.skin(), undefined, skinName(profile.skin())) }))
+  saveSettingsProfile()
 })
-$('settingsProfileCancel').onclick = () => {
-  resetSettingsProfileForm()
-  focusSoon($('settingsNickname'))
-}
 bindSettingSlider('cursorSensitivity', 'cursorSensitivityValue',
   value => cursor?.setSensitivity(value),
   () => cursor?.sensitivityLabel() ?? '')

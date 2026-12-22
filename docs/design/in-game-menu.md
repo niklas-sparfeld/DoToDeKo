@@ -38,7 +38,7 @@ One dialog with persistent tabs. Open on Mouse & Camera so the missing controls 
 | General | Language, mute, effects and ambience. Keep the lobby language selector, HUD mute and story sound controls in sync with their existing preferences. |
 | Hero controls | Attack-move targeting and skill cast modes. Only show for eligible overhead heroes. |
 | Keybindings | Existing role-aware editor, capture, conflict feedback and resets. Preserve overhead-only availability. |
-| Player profile | Nickname and skin with explicit Save and Cancel. Reuse profile validation and skin notification. Cancel or leaving the tab discards unsaved edits. Keep mandatory first-use and lobby profile flows independent. |
+| Player profile | Nickname and skin save immediately like the other settings, with no Save or Cancel buttons. Reuse profile validation and skin notification. Keep mandatory first-use profile flow independent. |
 
 **Mouse diagnosis.** In public/client.js, openSettings hides pointerSettings for the internal ranger role (Rifleman). The sliders still exist in public/index.html. public/input.js scales the confined overhead cursor, while public/camp-client.js look uses aimScale() × 0.003. Keep the mouse tab visible for Rifleman and let players edit overhead preferences with a clear “Applies to overhead play only” note. Do not imply these change first-person aim. A separate aim slider would be a new input feature outside this restructuring.
 

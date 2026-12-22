@@ -60,7 +60,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   const ended = () => app.g.phase === 'lost'
   let rookPhaseSeen = null
   $('ping').onclick = () => togglePing?.()
-  $('blueprintCopy').onclick = () => app.blueprintActions?.copyOrPaste()
+  $('blueprintCopy').onclick = () => app.blueprintActions?.copy()
+  $('blueprintPaste').onclick = () => app.blueprintActions?.paste()
   $('blueprintUpgradePlanner').onclick = () => app.blueprintActions?.upgradePlanner()
   $('blueprintDeconstruct').onclick = () => app.blueprintActions?.sellPlanner()
   $('plannerConfirmYes')?.addEventListener('click', () => app.blueprintActions?.confirmPlanner())
@@ -1024,10 +1025,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (app.blueprint?.planner === 'upgrade') return tr('input.upgradeToolHint')
     if (app.blueprint?.planner === 'sell') return tr('input.deconstructToolHint')
     const hand = app.blueprint?.hand
-    if (!hand) return tr('hud.blueprintWalkHint', {
-      walk: ['up', 'left', 'down', 'right'].map(id => app.bindingLabel('blueprint', id)).join(''),
-      pick: app.bindingLabel('blueprint', 'pick'), copy: app.bindingLabel('blueprint', 'copy'),
-    })
+    if (!hand) return ''
     if (hand.kind === 'type') return tr('hud.blueprintPaintHint', {
       name: content('tower', rules.towers[hand.type]?.id, 'name', rules.towers[hand.type]?.name ?? tr('content.structure.tower.name')),
     })
@@ -1095,6 +1093,10 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   function updateBlueprintPreview(preview = app.blueprint?.preview) {
     const host = $('blueprintStatus')
     if (!host) return
+    const setStatus = text => {
+      host.textContent = text
+      host.hidden = !text
+    }
     const g = app.g
     if (!g || !isBlueprintType(g.hero?.type) || !g.hero.active || ended()) {
       host.hidden = true
@@ -1130,7 +1132,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         return
       }
       if (!preview.count) {
-        host.textContent = blueprintHandText()
+        setStatus(blueprintHandText())
         return
       }
       if (preview.planner === 'removeGhosts') {
@@ -1157,7 +1159,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       return
     }
     if (!preview?.cells?.length) {
-      host.textContent = blueprintHandText()
+      setStatus(blueprintHandText())
       return
     }
     const count = state => preview.cells.filter(cell => cell.state === state).length
@@ -1215,22 +1217,17 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       ping.setAttribute('aria-keyshortcuts', key + ' Alt+F')
     }
     const blueprintLabel = (id, fallback) => label('blueprint', id, fallback)
-    const copyKey = 'Ctrl+' + blueprintLabel('copy', 'C')
-    const pasteKey = 'Ctrl+' + blueprintLabel('paste', 'V')
-    const copyButton = $('blueprintCopy')
-    if (copyButton) {
-      copyButton.title = tr('commands.copyPasteTitle', { copy: copyKey, paste: pasteKey })
-      copyButton.setAttribute('aria-label', tr('commands.copyPasteAria', { copy: copyKey, paste: pasteKey }))
-    }
-    const setBlueprintTool = (id, bindingId, fallback, prefix, titleKey, ariaKey) => {
+    const setBlueprintTool = (id, bindingId, fallback, titleKey, ariaKey) => {
       const button = $(id)
       if (!button) return
-      const key = prefix + blueprintLabel(bindingId, fallback)
+      const key = blueprintLabel(bindingId, fallback)
       button.title = tr(titleKey, { key })
       button.setAttribute('aria-label', tr(ariaKey, { key }))
     }
-    setBlueprintTool('blueprintUpgradePlanner', 'upgradePlanner', 'U', 'Alt+', 'commands.upgradeToolTitle', 'commands.upgradeToolAria')
-    setBlueprintTool('blueprintDeconstruct', 'sellPlanner', 'D', 'Alt+', 'commands.deconstructTitle', 'commands.deconstructAria')
+    setBlueprintTool('blueprintCopy', 'copy', 'C', 'commands.copyTitle', 'commands.copyAria')
+    setBlueprintTool('blueprintPaste', 'paste', 'V', 'commands.pasteTitle', 'commands.pasteAria')
+    setBlueprintTool('blueprintUpgradePlanner', 'upgradePlanner', 'U', 'commands.upgradeToolTitle', 'commands.upgradeToolAria')
+    setBlueprintTool('blueprintDeconstruct', 'sellPlanner', 'D', 'commands.deconstructTitle', 'commands.deconstructAria')
   }
 
   function update() {
@@ -1454,6 +1451,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       if (copyButton) {
         copyButton.setAttribute('aria-pressed', String(!!copyBox))
       }
+      const pasteButton = $('blueprintPaste')
+      if (pasteButton) pasteButton.setAttribute('aria-pressed', 'false')
       const upgradeTool = $('blueprintUpgradePlanner')
       if (upgradeTool) upgradeTool.setAttribute('aria-pressed', String(planner === 'upgrade'))
       const deconstruct = $('blueprintDeconstruct')

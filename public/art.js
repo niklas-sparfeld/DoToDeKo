@@ -86,7 +86,7 @@ export function draw(canvas, g, hover, tool, next, view, showGrid, type, selecte
 }
 
 // Trace each edge at the height of its tile, including the steps between terraces.
-function drawCopyBox(g, view, box) {
+function drawCopyBox(g, view, box, accent = mint) {
   const { left, right, top, bottom, end } = box
   const { project, z } = view
   const edge = (col, row, dx, dy) => {
@@ -107,7 +107,7 @@ function drawCopyBox(g, view, box) {
   c.strokeStyle = '#091d29bc'
   c.stroke()
   c.lineWidth = 1.8 / z
-  c.strokeStyle = mint
+  c.strokeStyle = accent
   c.stroke()
 
   const [a, b] = view.surfaceCenter(end, g)
@@ -122,7 +122,7 @@ function drawCopyBox(g, view, box) {
   c.roundRect(x, y, width, 24, 5)
   c.fillStyle = '#091d29ef'
   c.fill()
-  c.strokeStyle = mint
+  c.strokeStyle = accent
   c.lineWidth = 1
   c.stroke()
   c.fillStyle = '#ebfff9'
@@ -344,17 +344,47 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
   if (blueprint?.kind === 'planner') {
     const kind = blueprint.planner
     const cells = blueprint.cells ?? []
+    const palette = kind === 'upgrade'
+      ? { empty: '#62e36d1f', cell: '#62e36d77', line: '#a8ff9d55', edge: '#d6ffd0', frame: '#8bff7f' }
+      : kind === 'sell'
+        ? { empty: '#ff55481f', cell: '#ff554877', line: '#ff8b7e55', edge: '#ffd0c8', frame: '#ff8b7e' }
+        : { empty: '#ff6b5c1a', cell: '#ff6b5c66', line: '#ff9b8a55', edge: '#ffd0c8', frame: '#ff8b7e' }
+    const start = blueprint.start, end = blueprint.end
+    let box = null
+    if ([start, end].every(i => Number.isInteger(i) && i >= 0 && i < boardTiles(g))) {
+      const colA = start % tw, rowA = Math.floor(start / tw)
+      const colB = end % tw, rowB = Math.floor(end / tw)
+      box = {
+        left: Math.min(colA, colB), right: Math.max(colA, colB),
+        top: Math.min(rowA, rowB), bottom: Math.max(rowA, rowB),
+        end,
+      }
+    }
+    const occupied = new Map(cells.map(cell => [cell.i, cell]))
     c.save()
     c.textAlign = 'center'
     c.textBaseline = 'middle'
     c.font = 'bold 11px system-ui'
     c.lineWidth = 1 / z
+    if (box) {
+      for (let row = box.top; row <= box.bottom; row++) {
+        for (let col = box.left; col <= box.right; col++) {
+          const i = row * tw + col, hasTower = occupied.has(i)
+          highlight(i, hasTower ? palette.cell : palette.empty)
+          c.strokeStyle = hasTower ? palette.edge : palette.line
+          c.stroke()
+        }
+      }
+      drawCopyBox(g, view, box, palette.frame)
+    }
     for (const cell of cells) {
       const stripe = kind === 'sell'
-      highlight(cell.i, kind === 'upgrade' ? '#62e36d55' : '#ff554855')
-      tilePath(cell.i)
-      c.strokeStyle = kind === 'upgrade' ? '#a8ff9d' : '#ff8b7e'
-      c.stroke()
+      if (!box) {
+        highlight(cell.i, palette.cell)
+        tilePath(cell.i)
+        c.strokeStyle = palette.edge
+        c.stroke()
+      }
       if (stripe) {
         const corners = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]
           .map(([du, dv]) => project(tx(cell.i) + du, ty(cell.i) + dv, elev(cell.i)))
@@ -375,7 +405,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
       c.fill()
       c.beginPath()
       c.arc(px, py, 6, 0, Math.PI * 2)
-      c.fillStyle = kind === 'upgrade' ? '#8bff7f' : kind === 'sell' ? '#ffb45e' : '#ff6b5c'
+      c.fillStyle = kind === 'upgrade' ? '#8bff7f' : kind === 'sell' ? '#ff857d' : '#ff6b5c'
       c.fill()
       c.fillStyle = ink
       c.fillText(kind === 'upgrade' ? '↑' : kind === 'sell' ? '$' : '×', px, py + 0.5)

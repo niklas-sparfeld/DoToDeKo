@@ -51,13 +51,15 @@ function fakeHudDom(t) {
       this.innerHTML = ''
       this.disabled = false
       this.hidden = false
+      this.parentElement = { title: '' }
       this.classList = { toggle() {}, add() {}, remove() {}, contains() { return false } }
     }
     setAttribute(name, value) { this.attributes[name] = String(value) }
     getAttribute(name) { return this.attributes[name] ?? null }
+    removeAttribute(name) { delete this.attributes[name] }
     append(...nodes) { this.children.push(...nodes) }
     replaceChildren(...nodes) { this.children = [...nodes] }
-    querySelector() { return this.children[0] ?? null }
+    querySelector() { return this.children[0] ?? new Element() }
     getBoundingClientRect() { return { left: 0, top: 0, width: 800, height: 600 } }
   }
   const document = Object.assign(new EventTarget(), {
@@ -84,8 +86,12 @@ function blueprintHud(g, openDraft) {
   const app = {
     g, seat: 1, online: true, selection: { kind: 'none', towers: [], worker: null, inspectId: null },
     keys: new Set(), arrows: new Set(),
+    bindingLabel: (role, id) => ({
+      copy: 'C', paste: 'V', upgradePlanner: 'U', sellPlanner: 'D',
+      pick: 'Q', up: 'W', left: 'A', down: 'S', right: 'D',
+    })[id] ?? '?',
   }
-  const hud = createHud(app, { send() {}, toast() {}, openDraft })
+  const hud = createHud(app, { send() {}, toast() {}, drafting() {}, openDraft })
   hud.refreshCatalog()
   return { app, hud }
 }
@@ -606,10 +612,10 @@ test('blueprint UI exposes the icon bar, tools, status and live controls', () =>
   const input = readFileSync(root + 'public/input.js', 'utf8')
   const art = readFileSync(root + 'public/art.js', 'utf8')
   const css = readFileSync(root + 'public/styles/commands.css', 'utf8')
-  for (const id of ['blueprintBar', 'blueprintQuickbar', 'blueprintTools', 'blueprintCopy',
+  for (const id of ['blueprintBar', 'blueprintQuickbar', 'blueprintTools', 'blueprintCopy', 'blueprintPaste',
     'blueprintUpgradePlanner', 'blueprintDeconstruct', 'blueprintStatus', 'plannerConfirm'])
     assert.match(html, new RegExp('id="' + id + '"'))
-  for (const id of ['blueprintCommands', 'blueprintBuildings', 'blueprintClear', 'blueprintPaste',
+  for (const id of ['blueprintCommands', 'blueprintBuildings', 'blueprintClear',
     'blueprintRemoveGhosts', 'blueprintRobots', 'buildingsMenu', 'buildingsGrid'])
     assert.doesNotMatch(html, new RegExp('id="' + id + '"'))
   const healthAt = html.indexOf('id="healthBar"')
@@ -617,14 +623,23 @@ test('blueprint UI exposes the icon bar, tools, status and live controls', () =>
   const xpAt = html.indexOf('id="xpTrack"')
   assert.ok(healthAt > 0 && barAt > healthAt && barAt < xpAt, 'blueprint bar sits directly right of the health bar')
   const tools = html.slice(html.indexOf('id="blueprintTools"'), html.indexOf('</div>', html.indexOf('id="blueprintTools"')))
-  assert.equal((tools.match(/<button\b/g) ?? []).length, 3, 'clipboard, upgrade and delete share one row')
-  assert.match(tools, /id="blueprintCopy"[\s\S]*class="blueprint-tool clipboard"/)
+  assert.equal((tools.match(/<button\b/g) ?? []).length, 4, 'copy, paste, upgrade and delete fill a 2x2 grid')
+  assert.deepEqual([...tools.matchAll(/id="(blueprint(?:Copy|Paste|UpgradePlanner|Deconstruct))"/g)].map(match => match[1]),
+    ['blueprintCopy', 'blueprintPaste', 'blueprintUpgradePlanner', 'blueprintDeconstruct'])
+  assert.match(tools, /id="blueprintCopy"[\s\S]*class="blueprint-tool clipboard copy"/)
+  assert.match(tools, /id="blueprintPaste"[\s\S]*class="blueprint-tool clipboard paste"/)
   assert.match(tools, /id="blueprintUpgradePlanner"[\s\S]*class="blueprint-tool upgrade"/)
   assert.match(tools, /id="blueprintDeconstruct"[\s\S]*class="blueprint-tool delete"/)
   assert.match(css, /#blueprintQuickbar\s*\{[^}]*repeat\(6,\s*var\(--slot\)\)/s)
+  assert.match(css, /#blueprintTools\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*var\(--item-size\)\)/s)
+  assert.match(css, /#blueprintTools\s*\{[^}]*grid-template-rows:\s*repeat\(2,\s*var\(--item-size\)\)/s)
+  assert.match(css, /#blueprintTools\s*\{[^}]*gap:\s*var\(--item-gap\)/s)
   assert.match(css, /\.blueprint-tool\.clipboard\s*\{[^}]*linear-gradient\(#737d83/)
   assert.match(css, /\.blueprint-tool\.upgrade\s*\{[^}]*linear-gradient\(#55b35e/)
   assert.match(css, /\.blueprint-tool\.delete\s*\{[^}]*linear-gradient\(#d45248/)
+  assert.doesNotMatch(hud, /blueprintWalkHint/)
+  assert.match(art, /blueprint\?\.kind === 'planner'/)
+  assert.match(art, /drawCopyBox\(g, view, box, palette\.frame\)/)
   assert.doesNotMatch(html, /id="newRunBlueprint"/)
   for (const id of ['createRun', 'createRunForm', 'newRunWorlds'])
     assert.match(html, new RegExp('id="' + id + '"'))
@@ -680,6 +695,23 @@ test('blueprint quickbar always has six slots and reacts to the Watch trade choi
   assert.match(buttons[5].dataset.description, /Knot Post[\s\S]*\(6\)/)
   assert.deepEqual(buttons.slice(4).map(button => /<kbd>(\d+)<\/kbd>/.exec(button.innerHTML)?.[1]),
     ['5', '6'])
+})
+
+test('Blueprint tool hover texts show each modifier once', t => {
+  const { elements } = fakeHudDom(t)
+  const g = fresh({ mode: 'endless', world: 'mosswood-pass', seed: 6, blueprint: true })
+  assert.equal(act(g, { kind: 'deploy', type: -2 }), undefined)
+  g.hero = g.party[0]
+  const { app, hud } = blueprintHud(g)
+  app.blueprint = createBlueprintLocalState()
+  hud.update()
+  assert.equal(elements.get('blueprintCopy').title, 'Copy a boxed layout (Ctrl+C)')
+  assert.equal(elements.get('blueprintPaste').title, 'Paste the latest copied layout (Ctrl+V)')
+  assert.equal(elements.get('blueprintUpgradePlanner').title, 'Upgrade eligible towers · click or drag a box (Alt+U)')
+  assert.equal(elements.get('blueprintUpgradePlanner').getAttribute('aria-label'), 'Upgrade tool (Alt+U)')
+  assert.equal(elements.get('blueprintDeconstruct').title, 'Delete towers · click or drag a box (Alt+D)')
+  assert.equal(elements.get('blueprintDeconstruct').getAttribute('aria-label'), 'Delete tool (Alt+D)')
+  assert.equal(elements.get('blueprintStatus').hidden, true)
 })
 
 test('Blueprint number keys 1-6 map to fixed slots and 5 opens the trade choice while undecided', t => {
@@ -941,20 +973,32 @@ test('Blueprint WASD steers relative to the camera without clearing the hand or 
   assert.deepEqual(direction(), { a: 0, b: 0 })
 })
 
-test('Blueprint Copy/Paste button copies when holding or empty and pastes the latest layout after clearing', t => {
+test('Blueprint Copy and Paste are separate buttons', t => {
   const { app, press, map, pointer } = controls(t, { blueprint: true })
   app.g.towers = [{ id: 1, i: 1 * 31 + 4, type: 0, level: 0, hp: 10, max: 10, spent: 10, owner: 1 }]
-  app.blueprintActions.copyOrPaste()
+  app.blueprintActions.copy()
   assert.equal(app.blueprint.copyBox, true)
   map.onpointerdown(pointer(70, { clientY: 10 }))
   map.onpointerup(pointer(90, { clientY: 30 }))
   assert.equal(app.blueprint.hand.kind, 'layout')
   press('q')
   assert.equal(app.blueprint.hand, null)
-  app.blueprintActions.copyOrPaste()
-  assert.equal(app.blueprint.hand.kind, 'layout', 'cleared hand pastes the latest layout')
-  app.blueprintActions.copyOrPaste()
-  assert.equal(app.blueprint.copyBox, true, 'holding a layout starts a new copy')
+  app.blueprintActions.paste()
+  assert.equal(app.blueprint.hand.kind, 'layout', 'Paste recalls the latest layout')
+  assert.equal(app.blueprint.copyBox, false)
+  assert.equal(app.blueprintActions.copyOrPaste, undefined)
+})
+
+test('empty Blueprint hand hides the status instead of showing control instructions', t => {
+  const { elements } = fakeHudDom(t)
+  const g = fresh({ mode: 'endless', world: 'mosswood-pass', seed: 6, blueprint: true })
+  assert.equal(act(g, { kind: 'deploy', type: -2 }), undefined)
+  g.hero = g.party[0]
+  const { hud } = blueprintHud(g)
+  hud.updateBlueprintPreview()
+  const status = elements.get('blueprintStatus')
+  assert.equal(status.textContent, '')
+  assert.equal(status.hidden, true)
 })
 
 test('personal movement is speed-limited, expires, and yields back to construction on release', () => {

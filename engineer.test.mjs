@@ -460,7 +460,7 @@ test('deployment dialog explains Foreman and Engineer choices and new shortcuts 
   assert.equal(bindings.builder.tower3, 'KeyV')
   assert.equal(bindings.builder.relocate, 'KeyX')
   assert.equal(bindings.blueprint.menu, undefined)
-  for (const id of ['blueprintCopy', 'blueprintUpgradePlanner', 'blueprintDeconstruct', 'plannerConfirm'])
+  for (const id of ['blueprintCopy', 'blueprintPaste', 'blueprintUpgradePlanner', 'blueprintDeconstruct', 'plannerConfirm'])
     assert.match(html, new RegExp('id="' + id + '"'))
   assert.doesNotMatch(html, /id="(?:blueprintBuildings|blueprintClear|blueprintRemoveGhosts|buildingsMenu)"/)
   assert.match(roster, /Excels at building large defenses/)

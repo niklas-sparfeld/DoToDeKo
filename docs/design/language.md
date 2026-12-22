@@ -21,7 +21,7 @@ exactly as entered.
    the key choose once too. Missing or invalid values prompt again. If storage
    is blocked, honor the choice in memory for this page and allow play.
 3. Put **Language / Sprache** first in Settings for every role. Open Settings
-   from the lobby’s Main menu to change language before joining.
+   directly from the lobby’s Settings button to change language before joining.
    Apply immediately, retaining focus, current dialog, unsent input, seat,
    selection and camera. Keep the current language in other open tabs until
    reload. A change must never trigger a reconnect or a shared pause.

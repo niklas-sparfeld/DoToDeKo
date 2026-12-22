@@ -6,7 +6,7 @@ Years later, lights move under the trees again. This time they are coming toward
 
 ## Opening story
 
-The illustrated prologue plays when a Journey first starts in this browser. Replay it from the lobby or main menu. Both stories are skippable and share a sound setting.
+The illustrated prologue plays when a Journey first starts in this browser. Replay it from Story in the lobby or Story & Help in the main menu. Both stories are skippable and share a sound setting.
 
 Grandmother lifts the expedition leader onto a chair to count the watchfires by tapping on the glass. When the child misses the smallest light, Grandmother reminds her that someone is up all night tending it. Even after the fires go dark, Grandmother can tap out the road from memory.
 

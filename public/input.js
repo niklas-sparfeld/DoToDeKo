@@ -748,13 +748,6 @@ export function createInput(app, api) {
     toast(t('input.copyLayout'))
   }
 
-  function copyOrPasteBlueprint() {
-    if (!blueprintActive() || ended()) return
-    const state = app.blueprint
-    if (state.history.length && !state.copyBox && state.hand?.kind !== 'layout') pasteBlueprintLatest()
-    else startBlueprintCopy()
-  }
-
   function pasteBlueprintLatest() {
     if (!blueprintActive() || ended()) return
     const state = app.blueprint
@@ -2926,7 +2919,6 @@ export function createInput(app, api) {
     clear: pickOrClearBlueprint,
     copy: startBlueprintCopy,
     paste: pasteBlueprintLatest,
-    copyOrPaste: copyOrPasteBlueprint,
     chooseTrade: openTradeChoice,
     rotate: () => rotateBlueprintHand(1),
     flipH: () => mirrorBlueprintHand('x'),

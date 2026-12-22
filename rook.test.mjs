@@ -73,15 +73,23 @@ test('World 10 is a central Rook arena flanked by wooded rifle grounds and a ben
   assert.equal(g.rook != null, true)
   assert.equal(g.light.sites.length, 2)
   assert.deepEqual(g.light.sites.map(s => s.name), ['A', 'B'])
-  for (const site of g.light.sites) {
+  assert.deepEqual(g.light.sites.map(s => [s.name, s.a, s.b]),
+    ROOK_FLAGS.map(f => [f.name, f.a, f.b]))
+  const spawnDistances = g.light.sites.map(site => [
+    Math.hypot(site.a, site.b - 10),
+    Math.hypot(site.a - 30, site.b - 10),
+  ])
+  for (const [index, site] of g.light.sites.entries()) {
     assert.ok(Math.hypot(site.a - ROOK_CENTER.a, site.b - ROOK_CENTER.b) <= 14,
       'flag within rifle range of centre')
-    assert.ok(Math.hypot(site.a - ROOK_CENTER.a, site.b - ROOK_CENTER.b) <= 6,
-      'flag flanks the central arena')
-    assert.ok(Math.min(Math.hypot(site.a, site.b - 10), Math.hypot(site.a - 30, site.b - 10)) >= 9,
-      'flag is away from both team spawns')
+    assert.ok((site.b - ROOK_CENTER.b) * (index ? 1 : -1) > 0,
+      'flags flank the central arena on opposite sides')
+    assert.ok(Math.abs(spawnDistances[index][0] - spawnDistances[index][1]) < 1e-9,
+      'each flag is equally far from both team spawns')
     assert.equal(laneAt(g, cell(site.a, site.b, g.width)), false)
   }
+  assert.ok(Math.abs(spawnDistances[0][0] - spawnDistances[1][0]) < 0.01,
+    'both flags are similarly far from each spawn')
   // The boss is already standing in the middle during planning.
   const boss = bossOf(g)
   assert.ok(boss)
@@ -122,7 +130,7 @@ test('World 10 is a central Rook arena flanked by wooded rifle grounds and a ben
     'spawns cannot snipe across the arena')
   assert.equal(hasLineOfSight(g, { a: 5, b: 12, z: 0.53 }, { a: 9, b: 12, z: 0.53 }), false,
     'trees behind the flag stop rifle fire')
-  assert.equal(hasLineOfSight(g, { a: 4, b: 10, z: 0.53 }, { a: 9, b: 10, z: 0.53 }), false,
+  assert.equal(hasLineOfSight(g, { a: 3, b: 10, z: 0.53 }, { a: 9, b: 10, z: 0.53 }), false,
     'a flank tree stops rifle fire')
   for (const site of g.light.sites)
     assert.equal(hasLineOfSight(g, { a: site.a, b: site.b, z: 1.05 },
@@ -661,7 +669,7 @@ test('old World 10 saves reset to the start of the Rook arena and keep earlier l
   assert.equal(restored.light.pins, undefined)
   assert.equal(restored.light.pinStart, undefined)
   assert.deepEqual(restored.light.sites.map(s => [s.name, s.a, s.b, s.progress, s.powered]), [
-    ['A', 10, 12, 0, false], ['B', 20, 12, 0, false],
+    ['A', 15, 4, 0, false], ['B', 15, 16, 0, false],
   ])
   assert.equal(restored.phase, 'plan')
   assert.equal(restored.wave, 0)

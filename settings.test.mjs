@@ -129,8 +129,8 @@ test('settings dialog has persistent tabs, visible mouse controls and distinct p
   assert.match(dialog, /id="settingsProfileForm"/)
   assert.match(dialog, /<input id="settingsNickname"[^>]*maxlength="24"/)
   assert.match(dialog, /<select id="settingsSkin"><\/select>/)
-  assert.match(dialog, /id="settingsProfileCancel"/)
-  assert.match(dialog, /id="settingsProfileSave"/)
+  assert.match(dialog, /id="settingsPanelProfile"[\s\S]*?data-i18n="settings\.autoSave"/)
+  assert.doesNotMatch(dialog, /id="settingsProfileCancel"|id="settingsProfileSave"/)
   assert.equal((dialog.match(/<dialog\b/g) ?? []).length, 1)
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1])
   assert.equal(ids.length, new Set(ids).size, 'no duplicate element ids')
@@ -146,6 +146,9 @@ test('settings dialog has persistent tabs, visible mouse controls and distinct p
 
   const client = read('public/client.js')
   assert.match(client, /\$\('openSettings'\)\.onclick = openSettings/)
+  assert.match(client, /\$\('lobbyStory'\)\.onclick = \(\) => openLobbySubview\('lobbyStory', \(\) => openStoryHelp\(\)\)/)
+  assert.match(client, /\$\('lobbySettings'\)\.onclick = \(\) => openLobbySubview\('lobbySettings', \(\) => openSettings\(\)\)/)
+  assert.match(client, /function openLobbySubview\(launcherId, open\)/)
   assert.match(client, /function openSettings\(\)/)
   assert.match(client, /selectSettingsTab\('mouse'\)/)
   assert.match(client, /bindSettingSlider\('cursorSensitivity'/)
@@ -166,8 +169,14 @@ test('settings dialog has persistent tabs, visible mouse controls and distinct p
   assert.match(client, /event\.key === 'End'/)
   assert.match(client, /tab\.tabIndex = selected \? 0 : -1/)
   assert.match(client, /if \(changed && activeSettingsTab === 'profile'\) resetSettingsProfileForm\(\)/)
+  assert.match(client, /function saveSettingsProfile\(/)
+  assert.match(client, /\$\('settingsNickname'\)\.addEventListener\('input'/)
+  assert.match(client, /\$\('settingsNickname'\)\.addEventListener\('change'/)
+  assert.match(client, /\$\('settingsSkin'\)\.addEventListener\('change'/)
+  assert.match(client, /\$\('settingsProfileForm'\)\.addEventListener\('submit'/)
   assert.match(client, /profile\.save\(/)
   assert.match(client, /renderSkinOptions\(\$\('settingsSkin'\)/)
+  assert.doesNotMatch(client, /settingsProfileCancel|settingsProfileSave/)
   assert.match(client, /focusSoon\(firstFocusable\(focusId, 'openBook', 'howTo', 'replayIntro', 'replayEnding', 'storyHelpBack'\)\)/)
 
   const input = read('public/input.js')
@@ -185,6 +194,7 @@ test('settings and menu copy is localized in English and German', () => {
     'menu.replayGuide', 'menu.replayGuideHint', 'common.back',
     'settings.tabsAria', 'settings.tab.mouse', 'settings.tab.general', 'settings.tab.hero',
     'settings.tab.keys', 'settings.tab.profile', 'settings.autoSave', 'settings.overheadOnly',
+    'lobby.story', 'lobby.settings',
   ]) {
     assert.equal(typeof en[key], 'string', 'English missing ' + key)
     assert.equal(typeof de[key], 'string', 'German missing ' + key)
