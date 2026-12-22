@@ -1165,7 +1165,13 @@ export function createInput(app, api) {
       return
     }
     const g = app.g, hero = app.hero
-    if (!g || anyDialogOpen()) return
+    if (!g) return
+    if (!e.altKey && !e.ctrlKey && !e.metaKey && matchesBinding(bcode, bindings.common.pause)) {
+      e.preventDefault()
+      if (!e.repeat && app.online && !ended()) send('pause', null, { paused: !g.paused })
+      return
+    }
+    if (anyDialogOpen()) return
     if (g.hero.type === 'ranger') {
       if (hKey && !e.repeat) {
         e.preventDefault()

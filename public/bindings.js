@@ -74,6 +74,7 @@ export const BINDING_GROUPS = [
     items: [
       { id: 'ping', label: 'Ping location', key: 'KeyG' },
       { id: 'follow', label: 'Toggle camera follow', key: 'KeyY' },
+      { id: 'pause', label: 'Pause / resume for everyone', key: 'KeyP' },
       { id: 'zoomIn', label: 'Zoom in', key: 'PageUp' },
       { id: 'zoomOut', label: 'Zoom out', key: 'PageDown' },
       { id: 'rotateLeft', label: 'Rotate view left (hold)', key: 'Insert' },

@@ -129,6 +129,18 @@ test('trade keys A/S click the chosen trade towers and offer Choose trade while 
   assert.equal(opened, 1)
 })
 
+test('P toggles shared pause and ignores offline or repeated keydowns', t => {
+  const { app, calls, press } = controls(t)
+  press('p')
+  assert.deepEqual(calls.at(-1), ['pause', null, { paused: true }])
+  app.g.paused = true
+  press('p')
+  assert.deepEqual(calls.at(-1), ['pause', null, { paused: false }])
+  app.online = false
+  press('p')
+  assert.equal(calls.filter(call => call[0] === 'pause').length, 2)
+})
+
 test('builder letter shortcuts follow the printed key on QWERTZ layouts', t => {
   const { app } = controls(t)
   const slots = []
