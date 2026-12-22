@@ -9,6 +9,7 @@ export const MAX_SENSITIVITY = 4
 export const DEFAULT_EDGE_SENSITIVITY = 1
 export const MIN_EDGE_SENSITIVITY = 0.25
 export const MAX_EDGE_SENSITIVITY = 4
+export const TRACKPAD_WHEEL_LIMIT = 60
 
 // Firefox suppresses non-primary mouse buttons while the pointer is locked,
 // so right-click ground orders cannot work in confined mode there.
@@ -94,6 +95,32 @@ export function panVector(
   if (!length || !ms) return { x: 0, y: 0 }
   const distance = (speed * clampEdgeSensitivity(sensitivity) * ms) / 1000 / length
   return { x: intent.x * distance, y: intent.y * distance }
+}
+
+export function wheelDelta(value, mode = 0) {
+  const n = Number(value)
+  if (!Number.isFinite(n)) return 0
+  return mode === 1 ? n * 16 : mode === 2 ? n * 300 : n
+}
+
+// Classify an overhead wheel sample. Fine pixel-mode scrolling (small or
+// fractional deltas, or any horizontal component) comes from a trackpad and
+// pans the field; discrete mouse-wheel events and pinch gestures zoom. Shift
+// also pans a wheel, and Alt turns any wheel into orbit/tilt.
+export function wheelCameraAction(event = {}) {
+  const rawX = Number(event.deltaX) || 0
+  const rawY = Number(event.deltaY) || 0
+  const mode = Number.isFinite(event.deltaMode) ? event.deltaMode : 0
+  const dx = wheelDelta(rawX, mode)
+  const dy = wheelDelta(rawY, mode)
+  if (event.ctrlKey) return { kind: 'zoom', dx: 0, dy: 0 }
+  if (event.altKey) return { kind: 'orbit', dx, dy }
+  const fine = mode === 0 && (
+    Math.abs(rawX) > 0 ||
+    (Math.abs(rawY) > 0 && (!Number.isInteger(rawY) || Math.abs(rawY) < TRACKPAD_WHEEL_LIMIT))
+  )
+  if (event.shiftKey || fine) return { kind: 'pan', dx, dy }
+  return { kind: 'zoom', dx: 0, dy: 0 }
 }
 
 // Move the camera once using its existing zoom conversion. screen.x/y are CSS

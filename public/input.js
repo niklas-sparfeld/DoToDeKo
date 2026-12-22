@@ -12,6 +12,7 @@ import { actionKeys } from './hud.js'
 import {
   DEFAULT_EDGE_SENSITIVITY, DEFAULT_SENSITIVITY, clampCursor, clampEdgeSensitivity, clampSensitivity,
   edgeIntent, inBounds, moveLogicalCursor, panCamera, resolveCamera, supportsPointerLockRightClick,
+  wheelCameraAction,
 } from './cursor.js'
 import {
   SELECTION, boxFromPoints, boxSelection, doubleClickTowerSelection, inspectSelection,
@@ -1004,7 +1005,7 @@ export function createInput(app, api) {
   }
 
   function blueprintWheel(e) {
-    if (!blueprintActive() || !e.shiftKey) return false
+    if (!blueprintActive() || !e.shiftKey || e.altKey) return false
     if (app.menu === 'buildings') return false
     if (!app.blueprint.history.length) return false
     const delta = e.deltaY < 0 ? -1 : 1
@@ -1585,10 +1586,24 @@ export function createInput(app, api) {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && typeof clearTransient === 'function') clearTransient('hidden')
   })
+  function applyCameraWheel(e) {
+    const action = wheelCameraAction(e)
+    if (action.kind === 'orbit') {
+      view.rotate(view.angle - action.dx * Math.PI / 600, view.tilt + action.dy * Math.PI / 900)
+      return true
+    }
+    if (action.kind === 'pan') {
+      if (action.dx || action.dy)
+        view.move(view.a + action.dx / view.z, view.b + action.dy / view.z)
+      return true
+    }
+    return false
+  }
   map.onwheel = (e) => {
     e.preventDefault()
     if (blueprintActive() && app.menu === 'buildings') return
     if (blueprintWheel(e)) return
+    if (applyCameraWheel(e)) return
     view.zoom(view.z * Math.exp(-Math.max(-180, Math.min(180, e.deltaY)) * 0.0018), e.clientX, e.clientY)
   }
   // Builder Shift queues; hero commands never append.
@@ -1917,6 +1932,20 @@ export function createInput(app, api) {
         startBlueprintPointer(e, g)
         return
       }
+      if (e.button === 0 && e.altKey && !e.ctrlKey && !e.metaKey &&
+          g && app.online && !ended()) {
+        e.preventDefault()
+        capturePointer(map, e.pointerId)
+        const rotate = e.shiftKey
+        app.drag = {
+          id: e.pointerId, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY,
+          point: view.ground(...view.world(e.clientX, e.clientY)), moved: false, button: e.button,
+          shift: e.shiftKey, kind: rotate ? 'rotate' : 'pan',
+          angle: rotate ? view.angle : null, tilt: rotate ? view.tilt : null,
+          ping: view.surfacePoint(...view.world(e.clientX, e.clientY), g),
+        }
+        return
+      }
       if (e.button === 0 && (e.altKey || e.ctrlKey) && !e.metaKey &&
           g && app.online && !ended()) {
         e.preventDefault()
@@ -1978,6 +2007,9 @@ export function createInput(app, api) {
       const dx = e.clientX - drag.x,
         dy = e.clientY - drag.y
       if (drag.kind === 'rotate') {
+        if (drag.ping && !drag.moved &&
+            Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) <= DRAG_SLOP)
+          return
         view.rotate(drag.angle - dx * Math.PI / 600, (drag.tilt ?? view.tilt) + dy * Math.PI / 900)
         drag.moved = true
         return
@@ -2077,7 +2109,11 @@ export function createInput(app, api) {
         finishBlueprintPointer(e, drag)
         return
       }
-      if (drag.kind === 'rotate' || drag.kind === 'pan') return
+      if (drag.kind === 'rotate' || drag.kind === 'pan') {
+        if (!drag.moved && drag.ping && g && !ended())
+          sendPingPoint(drag.ping, g, { kind: 'alert' })
+        return
+      }
       if (!g || ended()) return
       if (drag.moved) {
         if (drag.kind === 'marquee') finishMarquee(e, drag)
@@ -2241,6 +2277,13 @@ export function createInput(app, api) {
     e.preventDefault()
     if (blueprintWheel(e)) return
     const state = app.miniView
+    if (e.altKey && !e.ctrlKey) {
+      const action = wheelCameraAction(e)
+      state.angle = (Number.isFinite(state.angle) ? state.angle : 0) - action.dx * Math.PI / 600
+      state.tilt = Math.max(Math.PI / 9, Math.min(4 * Math.PI / 9,
+        (Number.isFinite(state.tilt) ? state.tilt : Math.asin(0.5)) + action.dy * Math.PI / 900))
+      return
+    }
     const focus = minimapFocus(app.g, view)
     const [mx, my] = miniPoint(e)
     const before = localMinimapTransform(app.g, mini.width, mini.height, focus, 8, state)
