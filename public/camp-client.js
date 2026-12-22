@@ -19,7 +19,7 @@ const clamp = n => Math.max(-1, Math.min(1, n))
 // Escape is deliberately left unlocked so users can always leave pointer lock/fullscreen.
 const lockedKeys = [
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyC', 'KeyF', 'KeyH', 'KeyE', 'KeyR', 'KeyB', 'Space', 'Tab',
-  'Digit1', 'Digit2', 'Digit3', 'Digit4',
+  'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5',
   'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
 ]
 
@@ -144,13 +144,17 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     if (!buyList) return
     buyList.replaceChildren()
     for (const item of SHOP_ITEMS) {
+      if (!item.price) continue // Pistol and knife are always carried.
       const button = document.createElement('button')
       button.type = 'button'
       button.className = 'buy-row'
       button.dataset.item = item.id
       const icon = document.createElement('span')
       icon.className = 'buy-icon'
-      icon.textContent = itemName(item.id).slice(0, 2).toUpperCase()
+      icon.setAttribute('aria-hidden', 'true')
+      const key = document.createElement('kbd')
+      key.textContent = String(buyList.children.length + 1)
+      button.setAttribute('aria-keyshortcuts', key.textContent)
       const name = document.createElement('span')
       name.className = 'buy-name'
       const title = document.createElement('strong')
@@ -159,7 +163,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
       name.append(title, note)
       const price = document.createElement('span')
       price.className = 'buy-price'
-      button.append(icon, name, price)
+      button.append(key, icon, name, price)
       button.onclick = e => {
         e.preventDefault()
         e.stopPropagation()
@@ -334,6 +338,11 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     if (e.code === 'KeyH') return
     if (!playing()) return
     if (buyOpen) {
+      if (!e.altKey && !e.shiftKey && /^(Digit|Numpad)[1-5]$/.test(e.code)) {
+        e.preventDefault()
+        if (!e.repeat) buyList?.children[Number(e.code.slice(-1)) - 1]?.click()
+        return
+      }
       if (e.code === 'KeyB' || (e.key ?? '').toLowerCase() === 'b' || e.code === 'Escape') {
         e.preventDefault()
         if (!e.repeat) closeBuy()

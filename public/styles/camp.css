@@ -304,66 +304,71 @@ body:has(#camp:not([hidden])) #toast { z-index: 8 }
   left: 50%;
   top: 50%;
   z-index: 9;
-  width: min(460px, 92vw);
+  width: 510px;
   transform: translate(-50%, -50%);
-  padding: 12px;
-  background: linear-gradient(#1d2b31, #0d181d);
-  border: 1px solid #b99255;
-  border-radius: 8px;
-  box-shadow: 0 8px 30px #000b;
+  padding: 18px;
+  background: radial-gradient(ellipse at top left, #264644, transparent 70%), #101c22;
+  border: 1px solid #c59c5c;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 4px #10191c99, 0 14px 48px #000b;
   pointer-events: auto;
 }
 #buyMenu[hidden] { display: none !important; }
-#buyMenu header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 6px;
-}
-#buyMenu header strong { font: bold 15px Georgia; color: #ffe9ad; letter-spacing: .5px; }
-#buyGold { margin-left: auto; font: bold 14px ui-monospace, monospace; color: #ffdf92; }
+.buy-heading, .buy-wallet { display: flex; align-items: center; gap: 12px; }
+.buy-heading strong { font: bold 22px Georgia; color: #ffe9ad; }
+.buy-wallet { margin-left: auto; font: 600 12px system-ui; color: #bdcfc9; gap: 6px; }
+#buyGold, .buy-price { font: bold 16px ui-monospace, monospace; color: #ffda82; }
 #buyClose {
-  padding: 1px 8px;
-  border: 1px solid #8d7648;
-  border-radius: 4px;
-  background: #17262c;
-  color: #ffe9ad;
-  cursor: pointer;
+  padding: 0;
+  width: 28px;
+  height: 28px;
+  font: 18px system-ui;
+  color: #dce8df;
+  border: 1px solid #59706e;
+  background: #122026;
 }
-#buyHint { margin: 0 0 8px; font: 500 11px/1.4 system-ui; color: #afc1bb; }
-#buyList { display: grid; gap: 5px; }
+#buyClose:hover { border-color: #ffda82; }
+#buyHint { margin: 8px 0 14px; font: 500 12px/1.5 system-ui; color: #cadad5; }
+#buyList { display: grid; gap: 6px; }
 .buy-row {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto;
+  grid-template-columns: 28px 104px 1fr auto;
   align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 7px 9px;
-  border: 1px solid #465a60;
-  border-radius: 5px;
-  background: #132229;
-  color: #e7dcc0;
+  gap: 12px;
+  padding: 10px 16px 10px 12px;
   text-align: left;
+  background: linear-gradient(105deg, #294147, #182b32);
+  border: 1px solid #416064;
+  border-radius: 6px;
+  color: #fff4d8;
+  box-shadow: none;
   cursor: pointer;
 }
-.buy-row:hover:not(:disabled) { border-color: #ffdf92; filter: brightness(1.1); }
-.buy-row:disabled { opacity: .5; cursor: default; }
-.buy-row .buy-icon {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 4px;
-  background: #0a1418;
-  color: #ffdf92;
-  font: bold 11px system-ui;
+.buy-row kbd {
+  position: static;
+  font: bold 15px/26px ui-monospace, monospace;
+  text-align: center;
+  border: 1px solid #8aaca7;
+  border-bottom-width: 3px;
+  border-radius: 5px;
+  background: #14262b;
 }
-.buy-row .buy-name { display: grid; gap: 1px; }
-.buy-row .buy-name strong { font: bold 12px system-ui; }
-.buy-row .buy-name small { font: 500 10px system-ui; color: #9cb0aa; }
-.buy-row .buy-price { font: bold 12px ui-monospace, monospace; color: #ffe3a3; }
-.buy-row.owned .buy-price { color: #6fe0ca; }
-.buy-row.confirm { border-color: #ff9d45; }
+.buy-row:hover:enabled, .buy-row:focus-visible { border-color: #ffda82; background: #345053; }
+.buy-row:hover:enabled kbd { background: #ffda82; color: #17272b; }
+.buy-row:disabled { cursor: default; background: #18272c; color: #bdcbc8; opacity: 1; }
+.buy-row:disabled :is(kbd, .buy-icon) { opacity: .55; }
+.buy-icon { height: 40px; background: url(armory.svg) no-repeat; filter: drop-shadow(0 3px 2px #0007); }
+.buy-row[data-item="awp"] .buy-icon { background-position-y: -40px; }
+.buy-row[data-item="pump"] .buy-icon { background-position-y: -80px; }
+.buy-row[data-item="flash"] { margin-top: 6px; }
+.buy-row[data-item="flash"] .buy-icon { background-position-y: -120px; }
+.buy-row[data-item="explosive"] .buy-icon { background-position-y: -160px; }
+.buy-name { display: grid; gap: 2px; }
+.buy-name strong { font: bold 15px system-ui; }
+.buy-name small { font: 500 12px system-ui; color: #b7ccc6; }
+.buy-row.owned :is(small, .buy-price) { color: #77dfc4; }
+.buy-row.confirm { border-color: #ffb15e; background: #493423; }
+.buy-row.confirm small { color: #ffd1a0; }
 #scopeVeil {
   position: absolute;
   inset: 0;
