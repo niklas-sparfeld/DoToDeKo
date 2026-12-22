@@ -136,6 +136,58 @@ test('Journey can start at any selected world and Greatwood runs in both modes',
   assert.equal(waveScale(endless).cycle, 1)
 })
 
+test('Journey starts at later branch worlds with predecessor worlds and a full Camp', () => {
+  const rook = fresh('journey', 1, 7, 'normal', undefined, 'blind-end')
+  assert.equal(rook.frontier, 10)
+  assert.equal(rook.width, 11 * W)
+  assert.equal(rook.blocks.length, 11)
+  assert.equal(act(rook, { kind: 'deploy', type: -1 }), undefined)
+  assert.equal(act(rook, { kind: 'start' }), undefined)
+  rook.units.find(u => u.arenaBoss).hp = 0
+  step(rook)
+  assert.ok(rook.gates)
+  assert.equal(act(rook, { kind: 'returnCamp' }), undefined)
+  assert.equal(rook.depth, 5)
+  assert.equal(rook.area, 'camp')
+  assert.equal(rook.width, 11 * W)
+  assert.equal(act(rook, { kind: 'departGreatwood' }), undefined)
+  assert.equal(rook.savedCamp.width, 11 * W)
+  assert.equal(rook.savedCamp.frontier, 10)
+  assert.equal(act(rook, { kind: 'returnCamp' }), undefined)
+  assert.equal(rook.width, 11 * W)
+  assert.equal(rook.depth, 5)
+  assert.equal(rook.area, 'camp')
+
+  for (const [id, completed] of [['greatwood', false], ['three-watches', true]]) {
+    const g = fresh('journey', 1, 7, 'normal', undefined, id)
+    assert.equal(g.branch, id)
+    assert.equal(g.savedCamp.width, 11 * W)
+    assert.equal(g.savedCamp.frontier, 10)
+    assert.equal(g.savedCamp.depth, 5)
+    assert.equal(g.savedCamp.area, 'camp')
+    assert.equal(g.savedCamp.blocks.length, 11)
+    assert.ok(g.savedCamp.gates)
+    assert.equal(g.savedCamp.greatwood?.completed === true, completed)
+    const saved = JSON.parse(JSON.stringify(snapshotState(g)))
+    const restored = {}
+    assert.equal(restoreState(restored, saved), true)
+    assert.equal(restored.branch, id)
+    assert.equal(act(g, { kind: 'returnCamp' }), undefined)
+    assert.equal(g.branch, undefined)
+    assert.equal(g.width, 11 * W)
+    assert.equal(g.frontier, 10)
+    assert.equal(g.depth, 5)
+    assert.equal(g.area, 'camp')
+    assert.equal(g.blocks.length, 11)
+    const campSaved = JSON.parse(JSON.stringify(snapshotState(g)))
+    const campRestored = {}
+    assert.equal(restoreState(campRestored, campSaved), true)
+    assert.equal(campRestored.width, 11 * W)
+    assert.equal(act(g, { kind: id === 'greatwood' ? 'departGreatwood' : 'departThreeWatches' }), undefined)
+    assert.equal(g.branch, id)
+  }
+})
+
 function run(g) {
   start(g)
   for (let n = 0; n < 2000 && g.phase === 'play'; n++) {

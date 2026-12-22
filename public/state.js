@@ -1490,6 +1490,22 @@ export function freshGreatwood(seed = randomSeed(), difficulty = 'normal', mode 
   return enterGreatwood(g, { seed: seed >>> 0 })
 }
 
+// A Journey started directly at a Camp branch still owns every earlier world
+// in its chapter. Build the full Act I route, finish Rook into the Day 37
+// Camp, and keep the saved Camp snapshot as the parent of the outing.
+function journeyCampBefore(worldId, seed, difficulty) {
+  const g = fresh('journey', 1, seed, difficulty, undefined, 'blind-end')
+  completeRookArena(g)
+  g.area = 'camp'
+  g.depth = 5
+  delete g.outing
+  g.light.location = 'timberwatch'
+  if (worldId === 'three-watches')
+    g.greatwood = { version: GREATWOOD_VERSION, completed: true }
+  saveCheckpoint(g)
+  return g
+}
+
 export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficulty = 'normal', area, world, extra = {}) {
   if (mode === 'greatwood' || (isRecord(mode) && mode.mode === 'greatwood')) {
     const endless = isRecord(mode) && mode.mode === 'greatwood' && mode.endless === true
@@ -1516,8 +1532,16 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
   if (!Number.isInteger(seed)) throw new Error('Invalid seed')
   if (!rules.wave.difficulties?.[difficulty]) throw new Error('Unknown difficulty')
   mode = resolved.mode
-  if (resolved.world === 'greatwood') return freshGreatwood(seed, difficulty, mode)
-  if (resolved.world === 'three-watches') return freshThreeWatches(seed, difficulty, mode)
+  if (resolved.world === 'greatwood') {
+    if (mode === 'journey')
+      return enterGreatwood(journeyCampBefore('greatwood', seed, difficulty), { seed: seed >>> 0 })
+    return freshGreatwood(seed, difficulty, mode)
+  }
+  if (resolved.world === 'three-watches') {
+    if (mode === 'journey')
+      return enterThreeWatches(journeyCampBefore('three-watches', seed, difficulty), { seed: seed >>> 0 })
+    return freshThreeWatches(seed, difficulty, mode)
+  }
   const blueprintDef = resolved.world ? findWorld(resolved.world)
     : mode === 'journey' ? findWorld('ravine')
       : legacyWorldForArea(resolved.area)
