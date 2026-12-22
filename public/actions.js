@@ -13,7 +13,7 @@ import {
 import { availableCharacters, isHeroChoice, heroesAvailable, towerLimit, towerAllowed, levelLimit, pending, ruinTile } from './expedition.js'
 import { blockedSite, lightReady } from './light.js'
 import { campAction, newCamp, rifleInput } from './camp.js'
-import { rangerSkill, resetRangerKit, clearPlayerRangerSkills, rangerControl, RANGER_CONTROL_KINDS, savePlayerInventory, restorePlayerInventory } from './rifle-skills.js'
+import { resetRangerKit, clearPlayerRangerSkills, rangerControl, RANGER_CONTROL_KINDS, savePlayerInventory, restorePlayerInventory } from './rifle-skills.js'
 import { adoptMixedFiller, reconcileMixedFillers } from './rifle-fillers.js'
 import { absorb, characterDamage, near, vulnFactor } from './combat.js'
 import { recordDeath } from './camp-map.js'
@@ -922,7 +922,6 @@ export function act(
   if (isGreatwood(g) && ['spawn', 'respawn', 'chooseSpawn', 'respawnAt', 'spawnAt'].includes(kind))
     return setGreatwoodSpawn(g, player, site ?? spawn ?? type ?? id)
   if (h.type === 'ranger' && kind !== 'redeploy') {
-    if (kind === 'rangerSkill') return rangerSkill(g, h, slot, yaw, pitch)
     if (RANGER_CONTROL_KINDS.has(String(kind ?? '').toLowerCase()) ||
         RANGER_CONTROL_KINDS.has(String(action ?? '').toLowerCase()))
       return rangerControl(g, h, { ...details, kind, type, slot, yaw, pitch })

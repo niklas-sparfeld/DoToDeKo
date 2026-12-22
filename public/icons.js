@@ -23,7 +23,6 @@ export const skillIcons = {
   shield: '<path fill="#9ad7ff" stroke="#fff" stroke-width="1.5" d="M12 1l8 3v7c0 5-4 8-8 11-4-3-8-6-8-11V4z"/><path fill="#2f5f8c" d="M12 5l5 2v4c0 3-2 5-5 7z"/>',
   star: '<circle cx="12" cy="12" r="9" fill="#1d1533" stroke="#c7a5ff" stroke-width="2"/><path fill="#fff" d="M12 5l1.8 5.2L19 12l-5.2 1.8L12 19l-1.8-5.2L5 12l5.2-1.8z"/>',
   shatter: '<circle cx="12" cy="12" r="3.4" fill="#fff3b0"/><path fill="#ff9858" d="M12 0l3 7-3-2-3 2zM12 24l3-7-3 2-3-2zM0 12l7-3-2 3 2 3zM24 12l-7-3 2 3-2 3z"/>',
-  mine: '<circle cx="12" cy="15" r="7.5" fill="#3a2f20" stroke="#ffd47a" stroke-width="2"/><circle cx="12" cy="15" r="3.2" fill="#80ffeb"/><path d="M5 6l3.2 3.2M19 6l-3.2 3.2M12 2v3.5" fill="none" stroke="#ffe5a8" stroke-width="2.2" stroke-linecap="round"/>',
   grenade: '<circle cx="11" cy="14" r="7" fill="#465363" stroke="#ffd47a" stroke-width="2"/><path d="M9 6.5h4l1 2.5H8z" fill="#ffd47a"/><path d="M13 4.5c2.1-.7 3.4.4 4 2.2" fill="none" stroke="#ffb86b" stroke-width="2.2" stroke-linecap="round"/><circle cx="17.5" cy="6" r="1.7" fill="#fff5b8"/><path d="M6.5 13.2c1.2-1.9 3-2.8 5-2.8" fill="none" stroke="#9fb2c6" stroke-width="1.5" stroke-linecap="round"/>',
 }
 // Ownership and action glyphs. Strokes/fills use currentColor so the same

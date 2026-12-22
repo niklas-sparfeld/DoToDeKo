@@ -5,10 +5,9 @@ import { boardHeight, fieldMargin, worldCell } from './world.js'
 import { isHidden, isVisible } from './explore.js'
 import { isGreatwood } from './greatwood-map.js'
 import { raycast } from './voxel-world.js'
-import { RIFLE, WEAPONS, ITEMS, SHOP_ITEMS, GRENADE_ITEMS, rifleSpread, isGrenade, ownedItems } from './rifle.js'
-import { shopState, teamPurse } from './rifle-skills.js'
-import { isNearFriendlySpawn } from './rifle-fillers.js'
-import { t as tr, content, localeVersion } from './i18n.js'
+import { RIFLE, WEAPONS, ITEMS, SHOP_ITEMS, rifleSpread, isGrenade, ownedItems } from './rifle.js'
+import { shopState } from './rifle-skills.js'
+import { t as tr, content } from './i18n.js'
 import { reasonText } from './messages.js'
 
 const $ = id => document.getElementById(id)
@@ -21,12 +20,12 @@ const clamp = n => Math.max(-1, Math.min(1, n))
 // Game keys captured by the Keyboard Lock API while in optional fullscreen (Chromium).
 // Escape is deliberately left unlocked so users can always leave pointer lock/fullscreen.
 const lockedKeys = [
-  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyC', 'KeyF', 'KeyH', 'KeyQ', 'KeyE', 'KeyR', 'KeyB', 'Space', 'Tab',
+  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyC', 'KeyF', 'KeyH', 'KeyE', 'KeyR', 'KeyB', 'Space', 'Tab',
   'Digit1', 'Digit2', 'Digit3', 'Digit4',
   'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
 ]
 
-export function createCamp(app, send, { toast = () => {}, reject = () => {} } = {}) {
+export function createCamp(app, send, { toast = () => {} } = {}) {
   const panel = $('camp'), canvas = $('woods'), keys = new Set()
   const minimap = $('mini'), hitmark = $('hitmark')
   const fullButton = $('fullscreen'), pingButton = $('ping'), reticle = $('reticle')
@@ -99,12 +98,6 @@ export function createCamp(app, send, { toast = () => {}, reject = () => {} } = 
     pointerHint.hidden = !playing() || pendingCapture || buyOpen ||
       document.pointerLockElement === canvas
   }
-  function castSkill(slot) {
-    if (!playing() || app.g.phase !== 'play' || !me) return
-    if (slot !== 0) return
-    if (!((me.mineCharges ?? 0) > 0)) return reject(tr('camp.noMineCharges'))
-    send('rangerSkill', null, { slot: 0, yaw, pitch })
-  }
   function sendControl(kind, data) {
     if (!me || !app.online) return
     send(kind, null, { ...data, yaw, pitch })
@@ -152,10 +145,6 @@ export function createCamp(app, send, { toast = () => {}, reject = () => {} } = 
   function toggleBuy() {
     if (!me || !playing()) return
     if (buyOpen) { closeBuy(); return }
-    if (!isNearFriendlySpawn(app.g, me)) {
-      toast(tr('error.returnToSpawnBuy'))
-      return
-    }
     cancelHold()
     buyOpen = true
     swapConfirm = null
@@ -357,7 +346,7 @@ export function createCamp(app, send, { toast = () => {}, reject = () => {} } = 
     if (e.code === 'KeyH') return
     if (!playing()) return
     if (buyOpen) {
-      if (e.code === 'KeyB' || e.code === 'Escape') {
+      if (e.code === 'KeyB' || (e.key ?? '').toLowerCase() === 'b' || e.code === 'Escape') {
         e.preventDefault()
         if (!e.repeat) closeBuy()
       }
@@ -368,14 +357,9 @@ export function createCamp(app, send, { toast = () => {}, reject = () => {} } = 
       if (!e.repeat) togglePing()
       return
     }
-    if (!e.altKey && !e.repeat && e.code === 'KeyB') {
+    if (!e.altKey && !e.repeat && (e.code === 'KeyB' || (e.key ?? '').toLowerCase() === 'b')) {
       e.preventDefault()
       toggleBuy()
-      return
-    }
-    if (!e.altKey && !e.repeat && e.code === 'KeyQ') {
-      e.preventDefault()
-      castSkill(0)
       return
     }
     if (!e.altKey && !e.repeat && e.code === 'KeyE') {
@@ -559,7 +543,7 @@ export function createCamp(app, send, { toast = () => {}, reject = () => {} } = 
     // respawns still release it so the deployment dialog stays usable.
     if (paused || over || !app.online || phase === 'lost' || (me?.respawn && !camp) || modalOpen()) release()
     if (!me?.hp) { clear(); closeBuy() }
-    if (!playing() || !me || !isNearFriendlySpawn(app.g, me)) closeBuy()
+    if (!playing() || !me) closeBuy()
     if (!playing() && pingArmed) {
       pingArmed = false
       syncPingUi()
@@ -752,5 +736,5 @@ export function createCamp(app, send, { toast = () => {}, reject = () => {} } = 
       update()
     }
   }
-  return { update, controls, togglePing, requestCapture, castSkill, refreshLanguage }
+  return { update, controls, togglePing, requestCapture, refreshLanguage }
 }

@@ -135,7 +135,6 @@ export function setupRook(g) {
   g.light.time ??= 0
   g.light.shots ??= []
   g.light.deaths ??= []
-  g.light.mines ??= []
   g.light.grenades ??= []
   g.light.grenadeBursts ??= []
   g.light.nextRifleId ??= 1
@@ -176,7 +175,6 @@ export function startRook(g) {
   g.light.time = 0
   g.light.shots = []
   g.light.deaths = []
-  g.light.mines = []
   g.light.grenades = []
   g.light.grenadeBursts = []
   g.light.nextRifleId = 1
@@ -190,7 +188,6 @@ export function normalizeRookState(g) {
   g.light.time ??= 0
   g.light.shots ??= []
   g.light.deaths ??= []
-  g.light.mines ??= []
   g.light.grenades ??= []
   g.light.grenadeBursts ??= []
   g.light.nextRifleId ??= 1
@@ -806,7 +803,6 @@ export function routRookArena(g) {
   g.shots = []
   if (g.light) {
     g.light.shots = []
-    g.light.mines = []
     g.light.grenades = []
     g.light.grenadeBursts = []
   }

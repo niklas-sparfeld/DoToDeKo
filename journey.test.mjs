@@ -330,6 +330,7 @@ test('fresh Journeys defend the Ravine, maze in Mosswood, defend the Foundry and
   assert.ok(play(g, { kind: 'deploy', type: -1 }))
   assert.ok(play(g, { kind: 'deploy', type: 0 }))
   assert.equal(play(g, { kind: 'deploy', type: 'ranger' }), undefined)
+  assert.equal(play(g, { kind: 'buy', item: 'ak' }), undefined)
   const f = g.party[0], c = g.camp
   for (let n = 0; n < 6000 && c.winner === null; n++) {
     const enemy = c.bots

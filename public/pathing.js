@@ -351,7 +351,7 @@ export function roadRoute(g) {
   return route
 }
 
-// Hero pulls follow the route toward a point. Trip Mines push toward
+// Hero pulls follow the route toward a point. Grenades push toward
 // the entrance. Neither can displace a marcher onto the keep tile.
 export function displaceMarcher(g, u, tiles, point) {
   const route = roadRoute(g)

@@ -427,6 +427,33 @@ test('dead Riflemen draw a falling body, dust and then vanish from the scene', (
   assert.equal(meshes.length, 0)
 })
 
+test('knife strikes draw no projectile while gunshots still draw tracers', () => {
+  const meshes = []
+  const effects = {
+    put(geo, mat, a, h, b, w, height, d) {
+      meshes.push({ geo, mat, a, h, b, w, height, d })
+      return {
+        rotation: { set() {} },
+        quaternion: { setFromUnitVectors() {} },
+      }
+    },
+    paint: color => color,
+    overlayPaint: color => color,
+    circle() {},
+    pixel: new BoxGeometry(),
+    ring: new RingGeometry(0.93, 1, 8),
+  }
+  const view = rangerView(new Scene(), new MeshLambertMaterial({ vertexColors: true }), effects)
+  const shot = { from: [1, 1, 1], to: [1, 1, -4], team: 0, time: 5, player: 1, hit: false, weapon: 'knife', melee: true }
+  view.drawRifles([], { time: 5, shots: [shot] }, null)
+  assert.equal(meshes.length, 0)
+  shot.melee = false
+  shot.weapon = 'ak'
+  shot.hit = true
+  view.drawRifles([], { time: 5, shots: [shot] }, null)
+  assert.ok(meshes.length > 0)
+})
+
 test('World 2 fades the real forest into the background and relights it in place', () => {
   const g = fresh('journey', 1, 42)
   onward(g)

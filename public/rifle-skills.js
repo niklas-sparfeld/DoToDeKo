@@ -18,16 +18,11 @@ import {
   mixedSideFighters, mixedFightersForCapture,
 } from './rifle-fillers.js'
 
-// The Rifleman's field kit. Both tools are deliberately target-agnostic: a
-// duelist in Timberwatch and a raider column on the road below obey the same
-// placement, arming, cooldown and blast rules.
+// The Rifleman's throwable kit. A duelist in Timberwatch and a raider column
+// on the road below obey the same fuse, bounce and blast rules.
 export const RIFLE_SKILLS = Object.freeze({
-  mine: Object.freeze({
-    slot: 0, name: 'Trip Mine', charges: 2, recharge: 240, arm: 12, life: 900,
-    radius: 0.65, damage: 20, push: 2,
-  }),
   grenade: Object.freeze({
-    slot: 1, name: 'Watch Grenade', cooldown: 360,
+    slot: 4, name: 'Watch Grenade',
     radius: 3.2, damage: 50, fuse: 40,
     speed: 0.56, gravity: 0.015,
     restitution: 0.3, friction: 0.55, bounce: 0.055, roll: 0.68, skin: 0.05,
@@ -36,7 +31,6 @@ export const RIFLE_SKILLS = Object.freeze({
   flash: GRENADE_ITEMS.flash,
   explosive: GRENADE_ITEMS.explosive,
 })
-const MINE = RIFLE_SKILLS.mine
 const GRENADE = RIFLE_SKILLS.grenade
 const MARK_VULN = 20
 export const SHOP_PRICES = Object.freeze(Object.fromEntries(SHOP_ITEMS.map(item => [item.id, item.price])))
@@ -50,21 +44,21 @@ export function rangerKey(h) {
 export function ensureRangerKit(h) {
   if (!h) return
   ensureRangerWeapon(h)
-  if (!Number.isInteger(h.mineCharges) || h.mineCharges < 0 || h.mineCharges > MINE.charges) h.mineCharges = MINE.charges
-  if (!Number.isInteger(h.mineCool) || h.mineCool < 0) h.mineCool = 0
   if (Object.hasOwn(h, 'flareCool')) delete h.flareCool
   if (Object.hasOwn(h, 'grenadeCool')) delete h.grenadeCool
-  if (h.mineCharges < MINE.charges && h.mineCool <= 0) h.mineCool = MINE.recharge
+  // Retired Trip Mine state never survives a restore.
+  if (Object.hasOwn(h, 'mineCharges')) delete h.mineCharges
+  if (Object.hasOwn(h, 'mineCool')) delete h.mineCool
 }
 
 export function resetRangerKit(h) {
   if (!h) return
   starterRangerWeapon(h)
   ensureRangerWeapon(h)
-  h.mineCharges = MINE.charges
-  h.mineCool = 0
   if (Object.hasOwn(h, 'flareCool')) delete h.flareCool
   if (Object.hasOwn(h, 'grenadeCool')) delete h.grenadeCool
+  if (Object.hasOwn(h, 'mineCharges')) delete h.mineCharges
+  if (Object.hasOwn(h, 'mineCool')) delete h.mineCool
 }
 
 export function refillRangerKit(h) {
@@ -94,13 +88,13 @@ function syncPurses(c) {
 export function rifleBattle(g) {
   const store = g.camp ?? g.light ?? g.greatwood?.rifle
   if (!store || typeof store !== 'object') return null
-  if (!Array.isArray(store.mines)) store.mines = []
   if (!Array.isArray(store.grenades)) store.grenades = []
   if (!Array.isArray(store.grenadeBursts)) store.grenadeBursts = []
   if (!Array.isArray(store.fillers)) store.fillers = []
   if (!Array.isArray(store.buyOrders)) store.buyOrders = []
   if (!store.saved || typeof store.saved !== 'object' || Array.isArray(store.saved)) store.saved = {}
-  // Drop transient flare shots from older saves.
+  // Drop retired mine and flare state from older saves.
+  delete store.mines
   delete store.flares
   delete store.flareBursts
   if (!Number.isInteger(store.nextRifleId) || store.nextRifleId < 1) store.nextRifleId = 1
@@ -127,20 +121,17 @@ export function normalizeRangerSkills(g) {
   reconcileMixedFillers(g)
 }
 
-// Leaving the Rifleman role removes only that player's deployed tools. The
-// actor's own cooldown state is reset when they pick up the rifle again.
+// Leaving the Rifleman role removes only that player's grenades in flight.
 export function clearPlayerRangerSkills(g, player) {
   if (!g || !Number.isInteger(player) || player <= 0) return
   const store = rifleBattle(g)
   if (!store) return
-  store.mines = store.mines.filter(m => m.player !== player)
   store.grenades = store.grenades.filter(f => f.player !== player)
 }
 
 function clearActorRangerSkills(g, key) {
   const store = rifleBattle(g)
   if (!store || !key) return
-  store.mines = store.mines.filter(m => m.key !== key)
   store.grenades = store.grenades.filter(f => f.key !== key)
 }
 
@@ -155,10 +146,6 @@ function actorActors(g) {
 
 function enemyPool(g, team) {
   return (team ?? 0) === 0 ? (g.units ?? []) : (g.allies ?? [])
-}
-
-function battleStore(g) {
-  return g.camp ?? g.light ?? g.greatwood?.rifle
 }
 
 function mixedHostiles(g, store, team) {
@@ -183,14 +170,6 @@ function isStructureOrGoal(u) {
   return !u || u.structure || u.locked || u.warded
 }
 
-function mineEligible(g, u, team) {
-  if (!u || !(u.hp > 0) || isStructureOrGoal(u)) return false
-  if (u.team != null && u.team === team) return false
-  if (u.task) return u.task === 'bearer'
-  if (u.type === 'champion' || u.crew) return false
-  return true
-}
-
 function blastEligible(g, u, team) {
   if (!u || !(u.hp > 0) || isStructureOrGoal(u)) return false
   if (u.team != null && u.team === team) return false
@@ -204,40 +183,6 @@ export function rifleDamage(base, target) {
 
 export function rangerShotDamage(g, target, base) {
   return rifleDamage(base, target)
-}
-
-function tooClose(g, h, team) {
-  if (g.camp) {
-    for (const f of campFighters(g)) {
-      if (!(f.hp > 0) || f.respawn || f.team === team) continue
-      if (Math.hypot(f.a - h.a, f.b - h.b) < 1) return true
-    }
-    return false
-  }
-  const store = battleStore(g)
-  for (const u of mixedHostiles(g, store, team)) {
-    if (!u || !(u.hp > 0) || u.structure) continue
-    const p = unitPos(u, g)
-    if (Math.hypot(p.a - h.a, p.b - h.b) < 1) return true
-  }
-  return false
-}
-
-function placeMine(g, h, store) {
-  if (h.grounded === false) return 'Land first'
-  ensureRangerKit(h)
-  if (!(h.mineCharges > 0)) return 'Trip Mine recharging'
-  const team = h.team ?? 0
-  if (tooClose(g, h, team)) return 'Too close to an enemy'
-  const key = rangerKey(h)
-  if (store.mines.filter(m => m.key === key).length >= MINE.charges) return 'Two mines already set'
-  h.mineCharges--
-  if (!(h.mineCool > 0)) h.mineCool = MINE.recharge
-  store.mines.push({
-    id: store.nextRifleId++, key, player: h.player ?? 0, team, slot: h.slot ?? 0,
-    a: h.a, b: h.b, z: Number.isFinite(h.z) ? h.z : 0,
-    arm: MINE.arm, life: MINE.life,
-  })
 }
 
 export function throwGrenade(g, h, kind, yaw, pitch) {
@@ -269,20 +214,6 @@ export function throwGrenade(g, h, kind, yaw, pitch) {
     h.lastWeapon === 'knife' || h.lastWeapon === h.primary) ? h.lastWeapon : h.primary ?? 'pistol'
   selectWeapon(h, last)
   return undefined
-}
-
-export function rangerSkill(g, h, slot, yaw, pitch) {
-  if (!h || h.type !== 'ranger') return 'Rifleman controls only'
-  if (g.camp?.winner != null) return 'Battle over'
-  if (g.phase !== 'play') return g.phase === 'lost' ? 'Round over' : 'Wait for the battle'
-  if (!(h.hp > 0) || h.respawn) return 'Deploy first'
-  if (!Number.isInteger(slot) || slot < 0 || slot > 1) return 'Invalid skill'
-  if (g.light && g.light.location && !['yard', 'ferry', 'rook'].includes(g.light.location)) return 'No flag battle'
-  const store = rifleBattle(g)
-  if (!store) return 'No battle'
-  // Slot 1 was the retired free Watch Grenade throw. E now selects slot 4.
-  if (slot !== 0) return 'Retired skill'
-  return placeMine(g, h, store)
 }
 
 function pushFighter(g, f, da, db, tiles) {
@@ -381,81 +312,6 @@ function hurtCampFighter(g, target, base, source) {
     actor: (source.team ? 'Red' : 'Teal') + ' ' + source.actor, victimPlayer: target.player, victim: 'Rifleman',
   })
   return true
-}
-
-function applyCampMine(g, mine, target) {
-  if (!hurtCampFighter(g, target, MINE.damage, {
-    player: mine.player, team: mine.team, source: 'mine', actor: 'Trip Mine',
-  })) pushFighter(g, target, target.a - mine.a, target.b - mine.b, MINE.push)
-}
-
-function applyMixedMine(g, store, mine, u) {
-  const killer = mine.player ? { player: mine.player, source: 'mine' } : undefined
-  const p = unitPos(u, g)
-  const da = p.a - mine.a, db = p.b - mine.b
-  if (u.filler || u.type === 'ranger') {
-    hurtMixedRifleTarget(g, store, u, MINE.damage, {
-      player: mine.player, source: 'mine', actor: 'Trip Mine', team: mine.team,
-    })
-    if (u.hp > 0) pushFighter(g, u, da, db, MINE.push)
-    return
-  }
-  damage(u, { attack: MINE.damage }, undefined, undefined, killer)
-  if (!(u.hp > 0)) return
-  if (u.task === 'bearer') pushOverhead(g, u, da, db, MINE.push)
-  else if (g.area === 'ruins') pushLaneBack(g, u, MINE.push)
-  else displaceMarcher(g, u, MINE.push)
-}
-
-// A pressure pan requires physical contact on the same side of cover.
-function mineContact(g, mine, u) {
-  return hasLineOfSight(g, { a: mine.a, b: mine.b, z: mine.z + 0.1 }, aimPoint(g, u))
-}
-
-function resolveCampMines(g, store) {
-  const fighters = campFighters(g)
-  const fired = new Set(), struck = new Set()
-  for (const mine of store.mines) {
-    if (mine.arm > 0) continue
-    let target = null, best = Infinity
-    for (const f of fighters) {
-      if (struck.has(f) || !(f.hp > 0) || f.respawn || f.team === mine.team) continue
-      const d = Math.hypot(f.a - mine.a, f.b - mine.b)
-      if (d > MINE.radius || d >= best) continue
-      if (!(f.z <= mine.z + 0.16 && f.z + heightOf(f) > mine.z)) continue
-      if (!mineContact(g, mine, f)) continue
-      target = f
-      best = d
-    }
-    if (!target) continue
-    fired.add(mine)
-    struck.add(target)
-    applyCampMine(g, mine, target)
-  }
-  if (fired.size) store.mines = store.mines.filter(m => !fired.has(m))
-}
-
-function resolveMixedMines(g, store) {
-  const fired = new Set(), struck = new Set()
-  for (const mine of store.mines) {
-    if (mine.arm > 0) continue
-    let target = null, best = Infinity
-    for (const u of mixedHostiles(g, store, mine.team)) {
-      if (!mineEligible(g, u, mine.team) || struck.has(u)) continue
-      const p = unitPos(u, g)
-      const d = Math.hypot(p.a - mine.a, p.b - mine.b)
-      if (d > MINE.radius || d >= best) continue
-      if (Math.abs(p.z - mine.z) > 0.35) continue
-      if (!mineContact(g, mine, u)) continue
-      target = u
-      best = d
-    }
-    if (!target) continue
-    fired.add(mine)
-    struck.add(target)
-    applyMixedMine(g, store, mine, target)
-  }
-  if (fired.size) store.mines = store.mines.filter(m => !fired.has(m))
 }
 
 const AXES = Object.freeze([
@@ -666,18 +522,7 @@ export function stepRifleSkills(g) {
   const store = rifleBattle(g)
   if (!store) return
   const actors = actorActors(g)
-  for (const h of actors) {
-    ensureRangerKit(h)
-    if (h.mineCool > 0) {
-      h.mineCool--
-      if (h.mineCool <= 0) {
-        if (h.mineCharges < MINE.charges) {
-          h.mineCharges++
-          h.mineCool = h.mineCharges < MINE.charges ? MINE.recharge : 0
-        } else h.mineCool = 0
-      }
-    }
-  }
+  for (const h of actors) ensureRangerKit(h)
   for (const burst of store.grenadeBursts) burst.life--
   store.grenadeBursts = store.grenadeBursts.filter(b => b.life > 0)
   if (g.camp) {
@@ -699,34 +544,10 @@ export function stepRifleSkills(g) {
     store.grenades = store.grenades.filter(f => !exploded.includes(f))
     for (const grenade of exploded) explodeGrenade(g, store, grenade)
   }
-  for (const mine of store.mines) {
-    if (mine.life > 0) mine.life--
-    if (mine.arm > 0) mine.arm--
-  }
-  store.mines = store.mines.filter(m => m.life > 0)
-  if (g.camp) resolveCampMines(g, store)
-  else resolveMixedMines(g, store)
 }
 
-// Bots use the same tools as people. They only target enemies they can see;
-// the caller passes a visible target's ground point (no hidden information).
-export function botPlaceMine(g, h) {
-  if (g.phase !== 'play' || g.camp?.winner != null || !h || h.type !== 'ranger') return
-  ensureRangerKit(h)
-  if (!(h.mineCharges > 0) || h.grounded === false) return
-  const store = rifleBattle(g)
-  if (!store) return
-  if (store.mines.filter(m => m.key === rangerKey(h)).length >= MINE.charges) return
-  if (tooClose(g, h, h.team ?? 0)) return
-  h.mineCharges--
-  if (!(h.mineCool > 0)) h.mineCool = MINE.recharge
-  store.mines.push({
-    id: store.nextRifleId++, key: rangerKey(h), player: h.player ?? 0, team: h.team ?? 0,
-    slot: h.slot ?? 0, a: h.a, b: h.b, z: Number.isFinite(h.z) ? h.z : 0,
-    arm: MINE.arm, life: MINE.life,
-  })
-}
-
+// Bots throw the same grenades as people. They only target enemies they can
+// see; the caller passes a visible target's ground point (no hidden information).
 export function botThrowGrenade(g, h, target) {
   if (g.phase !== 'play' || g.camp?.winner != null || !h || h.type !== 'ranger' || !target) return
   ensureRangerKit(h)
@@ -818,7 +639,7 @@ export function shopState(g, h) {
       swapFrom, swap: !!swapFrom, icon: item.id,
     }
   })
-  return { open: !baseReason && atSpawn, reason: baseReason, balance, team, items }
+  return { open: !context, reason: baseReason, balance, team, items }
 }
 
 function savedInventory(h) {
@@ -850,10 +671,7 @@ export function restorePlayerInventory(g, player, h) {
   h.grenades = { ...(snap.grenades ?? { flash: 0, explosive: 0 }) }
   h.weapon = snap.weapon && ITEMS[snap.weapon] ? snap.weapon : h.primary ?? 'pistol'
   h.lastWeapon = snap.lastWeapon && ITEMS[snap.lastWeapon] ? snap.lastWeapon : h.primary ?? 'pistol'
-  // A returning Rifleman starts with fresh mine charges; only paid guns and
-  // unspent grenades carry over.
-  h.mineCharges = MINE.charges
-  h.mineCool = 0
+  // A returning Rifleman keeps only paid guns and unspent grenades.
   h.reload = 0
   h.cooldown = 0
   h.recoil = 0
@@ -893,7 +711,6 @@ export function clearRangerPurchases(g) {
   store.fillers = []
   store.buyOrders = []
   store.grenades = []
-  store.mines = []
 }
 
 function recordBuyOrder(store, key, player, team) {

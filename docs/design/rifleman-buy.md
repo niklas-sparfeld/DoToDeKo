@@ -20,7 +20,7 @@ Extend public/rifle.js and the kit initialization in public/rifle-skills.js. Sto
 
 Carry one primary and one of each grenade. Keep the primary through respawns for this encounter, refill guns and retain only unspent grenades. Clear purchases at encounter end. Reconnect restores the same inventory. Migrate an existing in-progress AK user with their ammo intact. Apply starter gear on the next fresh encounter.
 
-Keep Q for Trip Mine. Make E a shortcut to slot 4 and retire the free cooldown throw for the new kit, including its server action. Reuse existing target eligibility and kill credit. Use voxel rays for every pellet and the knife. Switching cancels scope and unfinished reloads without granting ammo or skipping pump, bolt or fire delays.
+Trip Mine is retired with its skill action and skills strip; Riflemen use slot 4 grenades instead. Make E a shortcut to slot 4 and retire the free cooldown throw for the new kit, including its server action. Reuse existing target eligibility and kill credit. Use voxel rays for every pellet and the knife. Switching cancels scope and unfinished reloads without granting ammo or skipping pump, bolt or fire delays.
 
 ## 2. Buy from the shared pool
 

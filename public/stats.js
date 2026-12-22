@@ -31,15 +31,13 @@ function victimLabel(g, victim) {
 function killNotice(g, victim, killer, player, hero) {
   const source = killer.source === 'tower' ? 'tower'
     : killer.source === 'rifle' ? 'rifle'
-      : killer.source === 'mine' ? 'mine'
-        : killer.source === 'grenade' ? 'grenade' : 'hero'
+      : killer.source === 'grenade' ? 'grenade' : 'hero'
   const rangerKill = victim.type === 'ranger' || victim.task === 'bearer' && !!g.light
   const elite = hero && !rangerKill
   if (source === 'tower' && !elite) return
   const member = g.party?.find(h => h.player === player)
   let actor
   if (source === 'rifle') actor = ranger.name
-  else if (source === 'mine') actor = 'Trip Mine'
   else if (source === 'grenade') actor = 'Watch Grenade'
   else if (source === 'tower') actor = 'Tower'
   else if (Number.isInteger(member?.type) && member.type >= 0)

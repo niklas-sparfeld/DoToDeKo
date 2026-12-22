@@ -9,7 +9,6 @@ const TEAM_COLOR = ['#3ff2d4', '#ff6f60']
 const COLORS = {
   hero: '#ffda83',
   rifle: '#22e7ce',
-  mine: '#ffb463',
   grenade: '#ff9d45',
   tower: '#b7d8e5',
   elite: '#ffe49b',
@@ -34,7 +33,6 @@ function localizedName(name) {
   if (name === 'Tower') return t('content.structure.tower.name', undefined, name)
   if (name === 'Nexus') return t('content.structure.nexus.name', undefined, name)
   if (name === 'Hero') return t('character.hero', undefined, name)
-  if (name === 'Trip Mine') return content('rifle', 'trip-mine', 'name', name)
   if (name === 'Watch Grenade') return content('rifle', 'watch-grenade', 'name', name)
   const lower = String(name).toLowerCase()
   const enemy = ['raider', 'runner', 'champion', 'guard'].find(id =>
@@ -127,8 +125,8 @@ export function noticeView(notice, { roster, seat } = {}) {
   }
   if (notice.kind === 'kill') {
     const source = notice.source ?? 'hero'
-    const glyph = source === 'rifle' ? '◎' : source === 'mine' || source === 'grenade' ? '◉' : source === 'tower' ? '▣' : '✦'
-    let color = source === 'rifle' ? COLORS.rifle : source === 'mine' ? COLORS.mine : source === 'grenade' ? COLORS.grenade
+    const glyph = source === 'rifle' ? '◎' : source === 'grenade' ? '◉' : source === 'tower' ? '▣' : '✦'
+    let color = source === 'rifle' ? COLORS.rifle : source === 'grenade' ? COLORS.grenade
       : source === 'tower' ? COLORS.tower : COLORS.hero
     if (notice.elite) color = COLORS.elite
     if (!notice.player) color = COLORS.down
@@ -212,7 +210,7 @@ function noticeColor(notice) {
   if (notice.kind === 'kill') {
     if (notice.elite) return COLORS.elite
     if (!notice.player) return COLORS.down
-    return { rifle: COLORS.rifle, mine: COLORS.mine, grenade: COLORS.grenade, tower: COLORS.tower }[notice.source] ?? COLORS.hero
+    return { rifle: COLORS.rifle, grenade: COLORS.grenade, tower: COLORS.tower }[notice.source] ?? COLORS.hero
   }
   return COLORS.hero
 }

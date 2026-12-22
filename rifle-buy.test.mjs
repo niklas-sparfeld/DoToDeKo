@@ -7,7 +7,7 @@ import { cell, x, y } from './public/world.js'
 import { station } from './public/units.js'
 import { surface, rifleRadius, capture } from './public/camp-map.js'
 import { RIFLE, WEAPONS } from './public/rifle.js'
-import { RIFLE_SKILLS, teamPurse, shopState } from './public/rifle-skills.js'
+import { teamPurse, shopState } from './public/rifle-skills.js'
 import { reconcileMixedFillers } from './public/rifle-fillers.js'
 import { freshGreatwood, depart } from './public/state.js'
 import { greatwoodPhase } from './public/greatwood.js'
@@ -47,6 +47,9 @@ test('buy menu validates spawn, funds, swaps, stock, dedupes orders and debits t
   const [teal, red] = g.party
   place(g, teal, 20, 10)
   assert.equal(act(g, { kind: 'buy', item: 'ak' }, 1), 'Return to spawn to buy')
+  const away = shopState(g, teal)
+  assert.equal(away.open, true, 'the buy menu opens away from spawn with purchases disabled')
+  assert.equal(away.items.find(item => item.id === 'ak').disabled, 'Return to spawn to buy')
   place(g, teal, 56, 10)
   assert.equal(act(g, { kind: 'buy', item: 'ak', orderId: 'once' }, 1), undefined)
   assert.equal(teamPurse(g, 0), 315)

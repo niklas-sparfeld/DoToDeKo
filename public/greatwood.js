@@ -46,7 +46,7 @@ export function newGreatwoodState(g, { completed = false } = {}) {
     worldPlayTicks: 0,
     deaths: {},
     spawnPreference: {},
-    rifle: { time: 0, shots: [], deaths: [], nextRifleId: 1, mines: [], grenades: [], grenadeBursts: [] },
+    rifle: { time: 0, shots: [], deaths: [], nextRifleId: 1, grenades: [], grenadeBursts: [] },
     tuning: {
       respawn: tuning.respawn ?? rules.wave.respawn,
       slots: tuning.slots ?? 100,

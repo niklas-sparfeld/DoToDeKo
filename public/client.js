@@ -1036,13 +1036,13 @@ room = createRoom(app, {
 })
 const journal = createJournal(app, view, net.send, toast)
 coach = createCoach(app, { toast })
-const camp = createCamp(app, net.send, { toast, reject: rejectAudio })
+const camp = createCamp(app, net.send, { toast })
 const { draft, drafting, openDraft } = createDraft(app, {
   send: net.send,
   onDeploy: type => { if (type === 'ranger') camp.requestCapture() },
 })
 const itemDrag = createItemDrag({ app, view, send: net.send, toast })
-const hud = createHud(app, { send: net.send, toast, help, draft, drafting, openDraft, togglePing, itemDrag, rangerSkill: slot => camp.castSkill(slot), reject: rejectAudio })
+const hud = createHud(app, { send: net.send, toast, help, draft, drafting, openDraft, togglePing, itemDrag, reject: rejectAudio })
 defeat = createDefeat(app, { send: net.send, openMenu })
 cursor = createInput(app, {
   view,

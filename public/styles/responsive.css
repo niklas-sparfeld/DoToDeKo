@@ -249,7 +249,7 @@ dialog { max-height: 92dvh; }
 @media (max-width: 700px) {
   body:has(#camp:not([hidden])) .resources { display: none; }
   body:has(#camp:not([hidden])) .hud-right {
-    bottom: calc(var(--edge) + 64px);
+    bottom: calc(var(--edge) + 120px);
   }
   body:has(#camp:not([hidden])) .objective-checklist { display: none !important; }
   body:has(#camp:not([hidden])) .overview {

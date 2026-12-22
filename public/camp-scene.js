@@ -166,20 +166,34 @@ function rifle(box) {
   box(0, -0.39, -0.15, 0.085, 0.11, 0.13, bake)
 }
 
-// Compact first-person models for the other equipment slots.
+// Compact first-person models for the other equipment slots. Short weapons
+// include a blocky hand and sleeve so they read as held instead of floating
+// in front of the camera.
 function pistolModel(box) {
-  const steel = 0x3a4352, dark = 0x222932, wood = 0x5a3520
+  const steel = 0x3a4352, dark = 0x222932, wood = 0x5a3520,
+    skin = 0xd79a6c, sleeve = 0x33404c, cuff = 0x452b20
   box(0, 0.02, 0.08, 0.085, 0.09, 0.26, steel)
   box(0, 0.075, 0.06, 0.07, 0.04, 0.2, dark)
   box(0, -0.13, 0.16, 0.075, 0.2, 0.13, wood)
   box(0, 0.02, -0.12, 0.055, 0.055, 0.2, dark)
+  // Hand wrapped around the grip, cuff and sleeve trailing to bottom-right.
+  box(0, -0.145, 0.17, 0.135, 0.17, 0.16, skin)
+  box(-0.07, -0.105, 0.16, 0.045, 0.13, 0.15, skin)
+  box(0, -0.24, 0.31, 0.15, 0.17, 0.15, cuff)
+  box(0.055, -0.35, 0.56, 0.17, 0.19, 0.44, sleeve)
 }
 function knifeModel(box) {
-  const steel = 0x9aa8b6, edge = 0xd9e4ed, grip = 0x3a2b22, brass = 0xffbc53
+  const steel = 0x9aa8b6, edge = 0xd9e4ed, grip = 0x3a2b22, brass = 0xffbc53,
+    skin = 0xd79a6c, sleeve = 0x33404c, cuff = 0x452b20
   box(0, 0.02, 0.2, 0.07, 0.06, 0.26, grip)
   box(0, 0.02, 0.05, 0.12, 0.045, 0.05, brass)
   box(0, 0.02, -0.2, 0.065, 0.025, 0.44, steel)
   box(0.02, 0.02, -0.25, 0.02, 0.02, 0.34, edge)
+  // Hand clenched around the grip, cuff and sleeve trailing to bottom-right.
+  box(0, 0.015, 0.21, 0.13, 0.14, 0.17, skin)
+  box(-0.068, 0.05, 0.17, 0.05, 0.07, 0.12, skin)
+  box(0.02, -0.13, 0.36, 0.14, 0.16, 0.15, cuff)
+  box(0.075, -0.24, 0.6, 0.16, 0.18, 0.44, sleeve)
 }
 function pumpModel(box) {
   const wood = 0x6f4326, darkWood = 0x4f2e1c, steel = 0x333c49, dark = 0x1d232b
@@ -222,11 +236,16 @@ export function rangerView(scene, lit, effects) {
   }
   for (const mesh of Object.values(weapons)) {
     mesh.scale.setScalar(0.35)
-    mesh.rotation.y = 0.12
     mesh.visible = false
     camera.add(mesh)
   }
-  const weapon = weapons.ak
+  const poses = {
+    ak: { x: 0.078, y: -0.105, z: -0.37, pitch: -0.02, yaw: 0.12, roll: 0.025 },
+    awp: { x: 0.078, y: -0.105, z: -0.37, pitch: -0.02, yaw: 0.12, roll: 0.025 },
+    pump: { x: 0.078, y: -0.105, z: -0.37, pitch: -0.02, yaw: 0.12, roll: 0.025 },
+    pistol: { x: 0.105, y: -0.12, z: -0.34, pitch: -0.02, yaw: 0.16, roll: 0.015 },
+    knife: { x: 0.115, y: -0.13, z: -0.33, pitch: 0.12, yaw: 0.28, roll: -0.08 },
+  }
   scene.add(camera)
   const up = new T.Vector3(0, 1, 0)
   const glowMat = [0.4, 0.26, 0.14].map(opacity =>
@@ -279,15 +298,16 @@ export function rangerView(scene, lit, effects) {
     const reloadTotal = (WEAPONS[actor.weapon]?.reload ?? RIFLE.reload) || RIFLE.reload
     const reloadDip = reloadLeft > 0
       ? Math.min(1, (reloadTotal - reloadLeft) / 8, reloadLeft / 8) : 0
+    const pose = poses[actor.weapon] ?? poses.ak
     weapon.position.set(
-      0.078 + Math.sin(time * 1.7) * 0.0016 * settle,
-      -0.105 - (crouch ? 0.012 : 0) - reloadDip * 0.055 + Math.sin(3.2 * time) * 0.0018 * settle,
-      -0.37 + kick * 0.035 + reloadDip * 0.02,
+      pose.x + Math.sin(time * 1.7) * 0.0016 * settle,
+      pose.y - (crouch ? 0.012 : 0) - reloadDip * 0.055 + Math.sin(3.2 * time) * 0.0018 * settle,
+      pose.z + kick * 0.035 + reloadDip * 0.02,
     )
     weapon.rotation.set(
-      -0.02 + kick * 0.1 + reloadDip * 0.45,
-      0.12 - (crouch ? 0.015 : 0) + Math.sin(time * 1.7) * 0.006 * settle - reloadDip * 0.15,
-      (crouch ? -0.06 : 0.025) + Math.sin(3.2 * time) * 0.004 * settle + reloadDip * 0.3,
+      pose.pitch + kick * 0.1 + reloadDip * 0.45,
+      pose.yaw - (crouch ? 0.015 : 0) + Math.sin(time * 1.7) * 0.006 * settle - reloadDip * 0.15,
+      pose.roll + (crouch ? -0.085 : 0) + Math.sin(3.2 * time) * 0.004 * settle + reloadDip * 0.3,
     )
     return camera
   }
@@ -398,19 +418,7 @@ export function rangerView(scene, lit, effects) {
         }
       }
     }
-    // Field-kit mines and grenades share the same first-person and
-    // overhead rendering path.
-    for (const m of c.mines ?? []) {
-      const z = m.z ?? 0
-      const armed = (m.arm ?? 0) <= 0
-      put(pixel, paint(0x6f5230), m.a, z + 0.025, m.b, 0.26, 0.04, 0.26)
-      put(pixel, paint(0xb99050), m.a, z + 0.055, m.b, 0.16, 0.025, 0.16)
-      put(pixel, paint(armed ? 0x5cf5d8 : 0x3e6a63), m.a, z + 0.085, m.b, 0.075, 0.045, 0.075)
-      if (armed) {
-        const pulse = 0.34 + 0.04 * Math.sin((c.time ?? 0) * 0.45 + (m.id ?? 0))
-        put(ring, paint(0x51e8ce), m.a, z + 0.02, m.b, pulse, pulse, 1).rotation.x = -Math.PI / 2
-      }
-    }
+    // Grenades share the same first-person and overhead rendering path.
     for (const gr of c.grenades ?? []) {
       const z = (Number.isFinite(gr.z) ? gr.z : 0) + 0.09
       const team = colors[gr.team ?? 0]
@@ -437,7 +445,9 @@ export function rangerView(scene, lit, effects) {
       }
     }
     // Rifle tracers: bright core with a warm halo, flying from muzzle to impact.
+    // Melee strikes have no projectile or muzzle flash.
     for (const s of c.shots ?? []) {
+      if (s.melee) continue
       const age = Math.max(0, Math.min(2, c.time - s.time))
       const rawFrom = new T.Vector3(...s.from), rawTo = new T.Vector3(...s.to)
       const span = rawTo.clone().sub(rawFrom)

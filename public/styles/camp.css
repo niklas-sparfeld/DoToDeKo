@@ -167,6 +167,9 @@ body:has(#camp:not([hidden])) #ping {
   width: var(--overview-width);
   margin-top: 5px;
 }
+body:has(#camp:not([hidden])) .hud-right {
+  bottom: calc(var(--edge) + 120px);
+}
 #reticle {
   --gap: 5px;
   top: 50%;
@@ -293,8 +296,8 @@ body:has(#camp:not([hidden])) #toast { z-index: 8 }
 #weaponSlots {
   display: none;
   position: absolute;
-  left: 24px;
-  bottom: 24px;
+  right: 24px;
+  bottom: 92px;
   z-index: 7;
   gap: 6px;
   pointer-events: auto;

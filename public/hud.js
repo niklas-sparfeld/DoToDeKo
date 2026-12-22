@@ -28,7 +28,7 @@ import { isThreeWatches } from './three-watches-map.js'
 import { threeWatchesNextGrant, threeWatchesRemaining } from './three-watches.js'
 import { createObjectiveHud } from './objective-hud.js'
 import { rookHudState } from './rook-ui.js'
-import { RIFLE_SKILLS, teamPurse } from './rifle-skills.js'
+import { teamPurse } from './rifle-skills.js'
 import { SELECTION, noneSelection } from './selection.js'
 import { BLUEPRINT, WORKER, builderName, isBlueprintType, isBuilderType } from './builders.js'
 import { t as tr, content, tn, localeVersion } from './i18n.js'
@@ -36,12 +36,11 @@ import { reasonText } from './messages.js'
 import { heroDisplayName, itemDisplayName, itemDisplayDescription, displayRole } from './roster.js'
 
 const $ = (id) => document.getElementById(id)
-const modalOpen = () => !!document.querySelector('dialog[open]')
 
 export const actionKeys = 'qwer'
 
 // Builds and updates all in-game HUD controls from the latest snapshot.
-export function createHud(app, { send, toast, help, draft, drafting, openDraft, togglePing, itemDrag, rangerSkill, reject }) {
+export function createHud(app, { send, toast, help, draft, drafting, openDraft, togglePing, itemDrag, reject }) {
   function refused(message, detail) {
     toast(message)
     reject?.(message, detail)
@@ -171,7 +170,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       // Disabled cooldown buttons still support pointer events on the slot.
       wrap.onpointerdown = e => {
         if (e.button !== 0 || e.target.closest('.learn')) return
-        if (!e.altKey && button.disabled && app.g?.hero?.type !== 'ranger') {
+        if (!e.altKey && button.disabled) {
           const h = app.g?.hero
           if (h) {
             const base = skillDef(h, slot)
@@ -189,17 +188,13 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
           e.preventDefault()
           return
         }
-        if (!e.altKey || app.g?.hero?.type === 'ranger') return
+        if (!e.altKey) return
         e.preventDefault()
         $('tooltip').hidden = true
         send('skillInfo', null, { slot })
       }
       button.onclick = e => {
         if (e.altKey || button.disabled) return
-        if (app.g?.hero?.type === 'ranger') {
-          rangerSkill?.(0)
-          return
-        }
         const h = app.g?.hero
         const base = h ? skillDef(h, slot) : null
         if (base?.shape === 'self' && h.i != null) {
@@ -236,46 +231,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       }
       wrap.append(button, learn)
       $('tools').append(wrap)
-    }
-  }
-
-  function updateRangerSkills(g, h) {
-    const active = app.online && g.phase === 'play' && !g.paused && g.camp?.winner == null &&
-      h.hp > 0 && !h.respawn && !modalOpen()
-    for (let slot = 0; slot < actionKeys.length; slot++) {
-      const wrap = $('cast' + slot)?.parentElement
-      if (wrap) wrap.hidden = slot !== 0
-      const learn = $('learn' + slot)
-      if (learn) learn.hidden = true
-    }
-    const setIcon = (button, icon) => {
-      if (button.dataset.icon !== icon) {
-        button.querySelector('svg').innerHTML = skillIcons[icon] ?? skillIcons.burst
-        button.dataset.icon = icon
-      }
-    }
-    const mine = $('cast0'), grenade = $('cast2')
-    if (mine) {
-      setIcon(mine, 'mine')
-      const charges = h.mineCharges ?? 0, cool = h.mineCool ?? 0
-      const max = RIFLE_SKILLS.mine.charges
-      const cooling = charges < max && cool > 0
-      const sweep = cooling ? (1 - Math.min(1, cool / RIFLE_SKILLS.mine.recharge)) * 360 : 360
-      mine.disabled = !active || charges <= 0
-      mine.classList.toggle('cooling', cooling)
-      mine.classList.remove('locked', 'unlearned')
-      mine.style.setProperty('--cool-sweep', sweep.toFixed(1) + 'deg')
-      mine.querySelector('.rank').textContent = charges + '/' + max
-      mine.querySelector('.charge').textContent = cooling ? Math.ceil(cool / 20) : ''
-      mine.setAttribute('aria-pressed', 'false')
-      const mineName = content('rifle', 'trip-mine', 'name', RIFLE_SKILLS.mine.name)
-      mine.title = mineName + tr('hud.skillTitle', { key: 'Q', charges, max }) +
-        (cooling ? tr('hud.nextIn', { seconds: Math.ceil(cool / 20) }) : '')
-      mine.setAttribute('aria-label', tr('hud.skillAria', { name: mineName, key: 'Q' }))
-    }
-    if (grenade) {
-      grenade.disabled = true
-      grenade.setAttribute('aria-pressed', 'false')
     }
   }
 
@@ -1381,8 +1336,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     updateBlueprintPreview()
     updateWorkerPreview()
     $('cmdRepair').disabled = noBuild || !g.allies?.some(u => u.structure)
-    $('tools').hidden = !hero && !ranger
-    $('tools').classList.toggle('ranger', ranger)
+    $('tools').hidden = !hero
     $('towers').hidden = !workerSelected
     $('selection').hidden = ranger || !(placed.length || inspectedTower)
     $('selection').classList.toggle('readonly', !!inspectedTower && blueprint)
@@ -1663,8 +1617,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     }
     $('buffs').hidden = !effects.length
     if (effects.length) renderStats($('buffs'), effects, { inline: true, compact: true, focusable: false })
-    if (ranger) updateRangerSkills(g, h)
-    else if (hero) for (const [slot, fallbackKey] of [...'QWER'].entries()) {
+    if (hero) for (const [slot, fallbackKey] of [...'QWER'].entries()) {
       const key = app.bindingLabel?.('hero', 'cast' + slot) ?? fallbackKey
       const button = $('cast' + slot)
       button.parentElement.hidden = false
@@ -1705,7 +1658,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       learn.title = tr(rank ? 'hud.upgradeSkill' : 'hud.learnSkill', { name: baseName, key })
       learn.setAttribute('aria-label', tr(rank ? 'hud.upgradeSkillAria' : 'hud.learnSkillAria', { name: baseName, key }))
     }
-    $('tools').setAttribute('aria-label', ranger ? tr('hud.riflemanSkills') : tr('hud.characterCommands', { name }))
+    $('tools').setAttribute('aria-label', tr('hud.characterCommands', { name }))
     const roleButton = $('role')
     roleButton.disabled = !online || ended() || (!!g.camp && g.camp.winner != null)
     const roleText = !h.active ? tr('draft.deploy')

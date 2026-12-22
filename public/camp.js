@@ -1,5 +1,5 @@
 import { moveBody, topAt, campOpen } from './voxel-world.js'
-import { botMove, botSkills } from './camp-ai.js'
+import { botMove } from './camp-ai.js'
 import { cell, worldCell, isGreatwood, boardHeight, fieldCell, x, y } from './world.js'
 import { greatwoodDeath } from './greatwood.js'
 import { creditKill } from './stats.js'
@@ -14,7 +14,7 @@ import {
 } from './camp-map.js'
 import {
   ensureRangerKit, resetRangerKit, refillRangerKit, clearPlayerRangerSkills,
-  clearActorRangerSkills, rangerKey, rangerSkill, rangerShotDamage,
+  clearActorRangerSkills, rangerKey, rangerShotDamage,
   normalizeRangerSkills, stepRifleSkills, rangerControl, savePlayerInventory,
   restorePlayerInventory, throwGrenade, teamPurse, PURSE_PER_SLOT, TEAM_SLOTS,
 } from './rifle-skills.js'
@@ -145,7 +145,7 @@ export function newCamp(g) {
   const camp = {
     bots: [], time: 0, tickets: [ticketStart, ticketStart], bleed: [0, 0], winner: null, shots: [], intel: [], deaths: [],
     flags: flags.map(flag => ({ ...flag, progress: 0, inside: [0, 0] })),
-    mines: [], grenades: [], grenadeBursts: [], nextRifleId: 1, nextFillerId: 1,
+    grenades: [], grenadeBursts: [], nextRifleId: 1, nextFillerId: 1,
     saved: {}, buyOrders: [], nextBotId: 1,
     purses: [PURSE_PER_SLOT * TEAM_SLOTS, PURSE_PER_SLOT * TEAM_SLOTS],
     gold: [PURSE_PER_SLOT * TEAM_SLOTS, PURSE_PER_SLOT * TEAM_SLOTS],
@@ -282,7 +282,6 @@ export function campAction(g, player, kind, type, input, slot = 0, yaw, pitch, d
   }
   if (!f) return 'Deploy first'
   if (kind === 'redeploy') return releaseRanger(g, player)
-  if (kind === 'rangerSkill') return rangerSkill(g, f, slot, yaw ?? 0, pitch ?? 0)
   if (kind !== 'campInput') {
     return rangerControl(g, f, {
       ...details, kind, type, slot,
@@ -459,7 +458,7 @@ function shoot(g, fighters, f) {
 export function stepRifles(g) {
   reconcileMixedFillers(g)
   const l = g.light ?? (g.greatwood.rifle ??= {
-    time: 0, shots: [], deaths: [], nextRifleId: 1, mines: [], grenades: [],
+    time: 0, shots: [], deaths: [], nextRifleId: 1, grenades: [],
     grenadeBursts: [], fillers: [], nextFillerId: 1, saved: {}, buyOrders: [],
   })
   l.time = (l.time ?? 0) + 1
@@ -813,7 +812,6 @@ export function stepCamp(g) {
     if (wantsFire) shooting.push(f)
   }
   stepRifleSkills(g)
-  botSkills(g, fighters)
   for (const f of shooting) {
     if (!f.hp || f.respawn) continue
     shoot(g, fighters, f)
@@ -834,7 +832,7 @@ export function stepCamp(g) {
       c.bleed[1 - owner]++
     }
   }
-  // Every death costs its team one ticket, whether from rifle fire or a mine.
+  // Every death costs its team one ticket, whether from rifle fire or a grenade.
   for (const d of c.deaths) {
     if (d.time !== c.time) continue
     const team = d.team
