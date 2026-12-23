@@ -639,11 +639,12 @@ export const builtBuilds = (g, player) => usesBuildingShares(g)
 // Retained for callers that still use the old charge names.
 export const usedBuilds = builtBuilds
 
-export function snapshotState(g) {
+export function snapshotState(g, { clone = true } = {}) {
   for (const h of g.party) saveHeroProgress(g, h)
+  const checkpoint = checkpoints.has(g) ? checkpoints.get(g) : null
   return {
-    game: structuredClone(g),
-    checkpoint: checkpoints.has(g) ? structuredClone(checkpoints.get(g)) : null,
+    game: clone ? structuredClone(g) : g,
+    checkpoint: checkpoint == null ? null : clone ? structuredClone(checkpoint) : checkpoint,
   }
 }
 

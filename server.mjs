@@ -50,6 +50,7 @@ const RETREAT_DELAY_MS = envDelay('BRAMBLEWATCH_RETREAT_MS', 5000)
 const RELEASE_DELAY_MS = envDelay('BRAMBLEWATCH_RELEASE_MS', 10000)
 const PRESENCE_AWAY_MS = RETREAT_DELAY_MS + RELEASE_DELAY_MS
 const HEARTBEAT_MS = envDelay('BRAMBLEWATCH_HEARTBEAT_MS', 15000)
+const TICK_SAVE_MS = envDelay('BRAMBLEWATCH_TICK_SAVE_MS', 1000)
 const STATE_VERSION = 4
 const stateFile = process.env.BRAMBLEWATCH_STATE ||
   fileURLToPath(new URL('.bramblewatch-state.json', import.meta.url))
@@ -371,7 +372,7 @@ function writeState() {
     const saved = []
     for (const run of runs.values()) {
       syncSeats(run)
-      const { game, checkpoint } = snapshotState(run.game)
+      const { game, checkpoint } = snapshotState(run.game, { clone: false })
       saved.push({
         id: run.id,
         name: run.name,
@@ -546,16 +547,24 @@ function snapshotForWire(run) {
   const snapshot = { ...game, run: runInfo(run), players: run.sessions.size }
   if (Array.isArray(snapshot.party)) snapshot.party = snapshot.party.map(wireFighter)
   if (snapshot.camp) snapshot.camp = { ...snapshot.camp, bots: (snapshot.camp.bots ?? []).map(wireBot) }
+  // The suspended camp is only needed by the server to return to it later.
+  delete snapshot.savedCamp
+  for (const branch of ['greatwood', 'threeWatches']) {
+    const state = snapshot[branch]
+    if (!state || !Array.isArray(state.waves)) continue
+    if (JSON.stringify(state.waves) === JSON.stringify(rules.wave?.[branch]?.waves ?? null)) {
+      snapshot[branch] = { ...state }
+      delete snapshot[branch].waves
+    }
+  }
   return snapshot
 }
-// Snapshot fields are serialized once and diffed by top-level key. A session
-// that misses a patch (or was backpressured) receives a complete snapshot next.
+// Snapshot fields are serialized once and diffed by top-level key. Each session
+// tracks the fields it was last sent, so a backpressured stream coalesces its
+// changes into the next patch instead of receiving a full snapshot every tick.
 function broadcast(run) {
   syncSeats(run)
-  if (!run.sessions.size) {
-    run.wire = null
-    return
-  }
+  if (!run.sessions.size) return
   const snapshot = snapshotForWire(run)
   const fields = new Map()
   for (const [key, value] of Object.entries(snapshot)) {
@@ -563,35 +572,41 @@ function broadcast(run) {
     if (json !== undefined) fields.set(key, json)
   }
   const keys = [...fields.keys()]
-  const previous = run.wire
-  const sameKeys = !!previous && previous.size === fields.size &&
-    keys.every(key => previous.has(key))
-  if (!sameKeys) for (const session of run.sessions) session.needsFull = true
-  const changed = sameKeys ? keys.filter(key => fields.get(key) !== previous.get(key)) : []
-  let full = null, patch = null
+  let full = null
   const fullMessage = () => full ??= 'data: {' +
     keys.map(key => JSON.stringify(key) + ':' + fields.get(key)).join(',') + '}\n\n'
-  if (changed.length) patch = 'data: {"__patch":{' +
-    changed.map(key => JSON.stringify(key) + ':' + fields.get(key)).join(',') + '}}\n\n'
   for (const session of run.sessions) {
-    if (session.res.writableNeedDrain) {
-      session.needsFull = true
-      continue
+    if (session.res.writableNeedDrain) continue
+    const previous = session.wire
+    const sameKeys = !!previous && previous.size === fields.size &&
+      keys.every(key => previous.has(key))
+    let message
+    if (session.needsFull || !sameKeys) {
+      message = fullMessage()
+    } else {
+      const changed = keys.filter(key => fields.get(key) !== previous.get(key))
+      if (!changed.length) {
+        session.wire = fields
+        continue
+      }
+      message = 'data: {"__patch":{' +
+        changed.map(key => JSON.stringify(key) + ':' + fields.get(key)).join(',') + '}}\n\n'
     }
-    const message = session.needsFull ? fullMessage() : patch
-    if (!message) continue
-    session.needsFull = false
     try {
-      if (!session.res.write(message)) session.needsFull = true
+      session.res.write(message)
+      session.needsFull = false
+      session.wire = fields
     } catch {
       session.needsFull = true
+      session.wire = null
     }
   }
-  run.wire = fields
 }
 loadState()
+let lastTickSave = 0
 setInterval(() => {
   const now = Date.now()
+  let ticked = false
   for (const run of runs.values()) {
     const game = run.game
     if (!run.sessions.size || !run.active || game.paused || game.phase === 'lost' ||
@@ -602,6 +617,10 @@ setInterval(() => {
     run.playedMs += 50
     run.lastPlayedAt = now
     broadcast(run)
+    ticked = true
+  }
+  if (ticked && now - lastTickSave >= TICK_SAVE_MS) {
+    lastTickSave = now
     saveSoon()
   }
 }, 50)
@@ -1006,7 +1025,7 @@ const route = async (req, res) => {
       run.names.delete(seat)
       run.skins.delete(seat)
     }
-    const session = { token, run, seat, res, needsFull: true, controlSeq: {} }
+    const session = { token, run, seat, res, needsFull: true, wire: null, controlSeq: {} }
     connections.set(token, session)
     run.sessions.add(session)
     for (const old of placement.replace ?? []) {

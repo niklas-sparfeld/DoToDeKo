@@ -684,6 +684,32 @@ test('server streams compact patches and full snapshots for joining tabs', async
   }
 })
 
+test('large forest snapshots continue as patches instead of resending every tick', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, tab
+  try {
+    server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
+    const run = (await api(server.port, cookie, '/runs', {
+      method: 'POST', body: { mode: 'journey', world: 'greatwood', name: 'Forest patches' },
+    })).data
+    tab = await connect(server.port, { cookie, run: run.id })
+    assert.equal(tab.frames[0].patch, false)
+    assert.ok(tab.frames[0].bytes > 20000, 'forest full snapshots exceed the socket buffer threshold')
+    assert.equal(await action(server.port, tab, { kind: 'startRun' }), 204)
+    await waitFor(() => tab.frames.length >= 12)
+    const afterJoin = tab.frames.slice(1)
+    assert.ok(afterJoin.every(frame => frame.patch), 'forest updates should stay patches after the initial snapshot')
+    assert.ok(afterJoin.every(frame => frame.bytes < 50000), 'forest patches stay far smaller than full snapshots')
+    assert.ok(Array.isArray(tab.snapshot.next) && tab.snapshot.next.length > 10000)
+  } finally {
+    tab?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('server ignores stale sequenced controls but keeps unsequenced commands working', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')

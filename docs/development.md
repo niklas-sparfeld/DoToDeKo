@@ -96,7 +96,8 @@ progression when testing those mechanics.
 - **Runs** — `/runs` manages metadata, `/events?run=ID` streams seat, catalog
   and snapshots, `/action` accepts commands. Each connection receives a full
   snapshot first, then top-level `__patch` deltas merged by `net.js`; a
-  backpressured or reconnecting session gets a fresh full snapshot. Continuous
+  reconnecting session gets a fresh full snapshot, while a backpressured session
+  skips ticks and catches up with a coalesced patch once it drains. Continuous
   controls (`campInput`, `blueprintMove`) and movement orders carry a monotonic
   `seq` per channel so late packets cannot overwrite newer input. Bot seats are
   separate from connected sessions. Only occupied runs tick. `/messages` is
