@@ -5,6 +5,38 @@ import { reasonText } from './messages.js'
 const RUN_KEY = 'bramblewatch.run'
 const seatKey = (runId) => 'bramblewatch.seat.' + runId
 
+const WIRE_REPLACE = '__replace'
+const WIRE_ARRAY = '__array'
+const WIRE_STRING = '__string'
+function applyWireValue(current, patch) {
+  if (patch === null || typeof patch !== 'object') return patch
+  if (Object.hasOwn(patch, WIRE_REPLACE)) return patch[WIRE_REPLACE]
+  if (Object.hasOwn(patch, WIRE_STRING)) {
+    if (typeof current !== 'string') return ''
+    const chars = current.split('')
+    const edits = patch[WIRE_STRING]
+    for (let i = 0; i < edits.length; i += 2) chars[edits[i]] = edits[i + 1]
+    return chars.join('')
+  }
+  if (Object.hasOwn(patch, WIRE_ARRAY)) {
+    const spec = patch[WIRE_ARRAY]
+    const items = Array.isArray(current) ? current.slice() : []
+    if (Number.isInteger(spec.length)) items.length = spec.length
+    for (const [index, change] of Object.entries(spec.changes ?? {}))
+      items[Number(index)] = applyWireValue(items[Number(index)], change)
+    return items
+  }
+  const base = current !== null && typeof current === 'object' && !Array.isArray(current) ? current : {}
+  const next = { ...base }
+  for (const [key, value] of Object.entries(patch)) next[key] = applyWireValue(base[key], value)
+  return next
+}
+export function mergeWirePatch(snapshot, patch) {
+  const next = { ...snapshot }
+  for (const [key, value] of Object.entries(patch)) next[key] = applyWireValue(snapshot?.[key], value)
+  return next
+}
+
 export function createNet(app, handlers, version, nickname = () => '', skin = () => '') {
   let events, token, currentRun = null, checking = false, latest = null
   function getStorage(name) {
@@ -78,7 +110,7 @@ export function createNet(app, handlers, version, nickname = () => '', skin = ()
       const data = JSON.parse(e.data)
       if (data.__patch) {
         if (!latest) return
-        latest = { ...latest, ...data.__patch }
+        latest = mergeWirePatch(latest, data.__patch)
       } else latest = data
       handlers.onSnapshot(latest)
     }

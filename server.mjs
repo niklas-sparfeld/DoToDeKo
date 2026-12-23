@@ -50,7 +50,7 @@ const RETREAT_DELAY_MS = envDelay('BRAMBLEWATCH_RETREAT_MS', 5000)
 const RELEASE_DELAY_MS = envDelay('BRAMBLEWATCH_RELEASE_MS', 10000)
 const PRESENCE_AWAY_MS = RETREAT_DELAY_MS + RELEASE_DELAY_MS
 const HEARTBEAT_MS = envDelay('BRAMBLEWATCH_HEARTBEAT_MS', 15000)
-const TICK_SAVE_MS = envDelay('BRAMBLEWATCH_TICK_SAVE_MS', 1000)
+const TICK_SAVE_MS = envDelay('BRAMBLEWATCH_TICK_SAVE_MS', 2000)
 const STATE_VERSION = 4
 const stateFile = process.env.BRAMBLEWATCH_STATE ||
   fileURLToPath(new URL('.bramblewatch-state.json', import.meta.url))
@@ -366,34 +366,43 @@ function runInfo(run) {
     lastPlayedBy: run.lastPlayedBy,
   }
 }
+function invalidateRun(run) {
+  run.savedJson = null
+}
+function serializeRun(run, catalog) {
+  if (syncSeats(run)) run.savedJson = null
+  if (run.savedJson != null && run.savedCatalog === catalog) return run.savedJson
+  const { game, checkpoint } = snapshotState(run.game, { clone: false })
+  const saved = {
+    id: run.id,
+    name: run.name,
+    createdAt: run.createdAt,
+    lastPlayedAt: run.lastPlayedAt,
+    playedMs: run.playedMs,
+    createdBy: run.createdBy,
+    lastPlayedBy: run.lastPlayedBy,
+    catalog,
+    serial: run.serial,
+    active: run.active,
+    started: !!run.started,
+    bots: [...run.bots.keys()],
+    names: Object.fromEntries(run.names),
+    skins: Object.fromEntries(run.skins ?? []),
+    game,
+    checkpoint,
+  }
+  run.savedJson = JSON.stringify(saved)
+  run.savedCatalog = catalog
+  return run.savedJson
+}
 function writeState() {
   try {
     const catalog = catalogKey()
     const saved = []
-    for (const run of runs.values()) {
-      syncSeats(run)
-      const { game, checkpoint } = snapshotState(run.game, { clone: false })
-      saved.push({
-        id: run.id,
-        name: run.name,
-        createdAt: run.createdAt,
-        lastPlayedAt: run.lastPlayedAt,
-        playedMs: run.playedMs,
-        createdBy: run.createdBy,
-        lastPlayedBy: run.lastPlayedBy,
-        catalog,
-        serial: run.serial,
-        active: run.active,
-        started: !!run.started,
-        bots: [...run.bots.keys()],
-        names: Object.fromEntries(run.names),
-        skins: Object.fromEntries(run.skins ?? []),
-        game,
-        checkpoint,
-      })
-    }
+    for (const run of runs.values()) saved.push(serializeRun(run, catalog))
     const temporary = stateFile + '.tmp'
-    writeFileSync(temporary, JSON.stringify({ version: STATE_VERSION, runs: saved, messages }))
+    writeFileSync(temporary,
+      '{"version":' + STATE_VERSION + ',"runs":[' + saved.join(',') + '],"messages":' + JSON.stringify(messages) + '}')
     renameSync(temporary, stateFile)
   } catch (error) {
     console.warn('Could not save world state: ' + error.message)
@@ -544,7 +553,10 @@ function wireBot(fighter) {
 }
 function snapshotForWire(run) {
   const game = run.game
-  const snapshot = { ...game, run: runInfo(run), players: run.sessions.size }
+  const runWire = runInfo(run)
+  runWire.playedMs = Math.floor(runWire.playedMs / 1000) * 1000
+  runWire.lastPlayedAt = Math.floor(runWire.lastPlayedAt / 1000) * 1000
+  const snapshot = { ...game, run: runWire, players: run.sessions.size }
   if (Array.isArray(snapshot.party)) snapshot.party = snapshot.party.map(wireFighter)
   if (snapshot.camp) snapshot.camp = { ...snapshot.camp, bots: (snapshot.camp.bots ?? []).map(wireBot) }
   // The suspended camp is only needed by the server to return to it later.
@@ -559,46 +571,212 @@ function snapshotForWire(run) {
   }
   return snapshot
 }
-// Snapshot fields are serialized once and diffed by top-level key. Each session
-// tracks the fields it was last sent, so a backpressured stream coalesces its
+const WIRE_NONE = Symbol('no wire change')
+const WIRE_REPLACE = '__replace'
+const WIRE_ARRAY = '__array'
+const WIRE_STRING = '__string'
+function roundWireNumber(value) {
+  if (!Number.isFinite(value) || Number.isInteger(value) || Math.abs(value) >= 1e6) return value
+  const rounded = Math.round(value * 1000) / 1000
+  return rounded === 0 ? 0 : rounded
+}
+function deepWireClone(value) {
+  if (typeof value === 'number') return roundWireNumber(value)
+  if (value === null || typeof value !== 'object') return value
+  if (Array.isArray(value)) {
+    const out = new Array(value.length)
+    for (let i = 0; i < value.length; i++) out[i] = deepWireClone(value[i])
+    return out
+  }
+  const out = {}
+  for (const key of Object.keys(value)) out[key] = deepWireClone(value[key])
+  return out
+}
+function diffRouteArray(previous, current) {
+  if (!Array.isArray(previous) || !Array.isArray(current)) return { [WIRE_REPLACE]: deepWireClone(current) }
+  const common = Math.min(previous.length, current.length)
+  const changes = {}
+  let changed = previous.length !== current.length
+  for (let i = 0; i < common; i++) {
+    if (previous[i] !== current[i]) {
+      changes[i] = current[i]
+      changed = true
+    }
+  }
+  for (let i = common; i < current.length; i++) {
+    changes[i] = current[i]
+    changed = true
+  }
+  if (!changed) return WIRE_NONE
+  const spec = { length: current.length }
+  if (Object.keys(changes).length) spec.changes = changes
+  return { [WIRE_ARRAY]: spec }
+}
+function diffWireNode(previous, current) {
+  if (typeof current === 'number') {
+    const value = roundWireNumber(current)
+    return Object.is(value, previous) ? WIRE_NONE : { patch: value, next: value }
+  }
+  if (typeof current === 'string') {
+    if (previous === current) return WIRE_NONE
+    if (typeof previous === 'string' && previous.length === current.length && current.length >= 128) {
+      const edits = []
+      for (let i = 0; i < current.length; i++)
+        if (previous[i] !== current[i]) edits.push(i, current[i])
+      if (!edits.length) return WIRE_NONE
+      if (edits.length * 4 < current.length)
+        return { patch: { [WIRE_STRING]: edits }, next: current }
+    }
+    return { patch: current, next: current }
+  }
+  if (current === null || typeof current !== 'object')
+    return Object.is(current, previous) ? WIRE_NONE : { patch: current, next: current }
+  if (Array.isArray(current)) {
+    if (!Array.isArray(previous)) {
+      const value = deepWireClone(current)
+      return { patch: { [WIRE_REPLACE]: value }, next: value }
+    }
+    const common = Math.min(previous.length, current.length)
+    let changes = null
+    let nextList = null
+    let changed = previous.length !== current.length
+    for (let i = 0; i < common; i++) {
+      const diff = diffWireNode(previous[i], current[i])
+      if (diff === WIRE_NONE) continue
+      changed = true
+      changes ??= {}
+      nextList ??= previous.slice()
+      changes[i] = diff.patch
+      nextList[i] = diff.next
+    }
+    for (let i = common; i < current.length; i++) {
+      changed = true
+      changes ??= {}
+      nextList ??= previous.slice()
+      const value = deepWireClone(current[i])
+      changes[i] = value
+      nextList[i] = value
+    }
+    if (!changed) return WIRE_NONE
+    if (!nextList) nextList = previous.slice(0, current.length)
+    else if (nextList.length !== current.length) nextList.length = current.length
+    const spec = { length: current.length }
+    if (changes && Object.keys(changes).length) spec.changes = changes
+    return { patch: { [WIRE_ARRAY]: spec }, next: nextList }
+  }
+  if (previous === null || typeof previous !== 'object' || Array.isArray(previous)) {
+    const value = deepWireClone(current)
+    return { patch: { [WIRE_REPLACE]: value }, next: value }
+  }
+  const previousKeys = Object.keys(previous)
+  const currentKeys = Object.keys(current)
+  if (previousKeys.length !== currentKeys.length ||
+      !currentKeys.every(key => Object.hasOwn(previous, key))) {
+    const value = deepWireClone(current)
+    return { patch: { [WIRE_REPLACE]: value }, next: value }
+  }
+  let patch = null
+  let next = null
+  for (const key of currentKeys) {
+    const diff = diffWireNode(previous[key], current[key])
+    if (diff === WIRE_NONE) continue
+    patch ??= {}
+    next ??= { ...previous }
+    patch[key] = diff.patch
+    next[key] = diff.next
+  }
+  return patch ? { patch, next } : WIRE_NONE
+}
+function diffWireState(previous, current, keys) {
+  let patch = null
+  let next = null
+  for (const key of keys) {
+    const previousValue = previous[key]
+    const currentValue = current[key]
+    if (key === 'next') {
+      if (previousValue === currentValue) continue
+      const diff = diffRouteArray(previousValue, currentValue)
+      next ??= { ...previous }
+      next.next = Array.isArray(currentValue) ? currentValue : deepWireClone(currentValue)
+      if (diff !== WIRE_NONE) {
+        patch ??= {}
+        patch.next = diff
+      }
+      continue
+    }
+    const diff = diffWireNode(previousValue, currentValue)
+    if (diff === WIRE_NONE) continue
+    patch ??= {}
+    next ??= { ...previous }
+    patch[key] = diff.patch
+    next[key] = diff.next
+  }
+  return { patch, next: next ?? previous }
+}
+function fullWireState(snapshot) {
+  // The route table is replaced rather than edited in place, so keep its
+  // reference for cheap identity checks instead of cloning 60k numbers.
+  const rest = { ...snapshot }
+  delete rest.next
+  const state = deepWireClone(rest)
+  if (Object.hasOwn(snapshot, 'next')) state.next = snapshot.next
+  return state
+}
+// Snapshot fields are diffed recursively with structural sharing. Each session
+// keeps the last snapshot it was sent, so a backpressured stream coalesces its
 // changes into the next patch instead of receiving a full snapshot every tick.
 function broadcast(run) {
   syncSeats(run)
+  invalidateRun(run)
   if (!run.sessions.size) return
   const snapshot = snapshotForWire(run)
-  const fields = new Map()
-  for (const [key, value] of Object.entries(snapshot)) {
-    const json = JSON.stringify(value)
-    if (json !== undefined) fields.set(key, json)
-  }
-  const keys = [...fields.keys()]
+  const keys = Object.keys(snapshot)
   let full = null
-  const fullMessage = () => full ??= 'data: {' +
-    keys.map(key => JSON.stringify(key) + ':' + fields.get(key)).join(',') + '}\n\n'
+  let fullState = null
+  const getFullState = () => fullState ??= fullWireState(snapshot)
+  const fullMessage = () => full ??= 'data: ' + JSON.stringify(getFullState()) + '\n\n'
+  let cachedPrevious = null
+  let cachedResult = null
+  let cachedMessage
+  const loadDiff = previous => {
+    if (previous !== cachedPrevious) {
+      cachedPrevious = previous
+      cachedResult = diffWireState(previous, snapshot, keys)
+      cachedMessage = undefined
+    }
+    if (cachedMessage === undefined)
+      cachedMessage = cachedResult.patch
+        ? 'data: {"__patch":' + JSON.stringify(cachedResult.patch) + '}\n\n'
+        : null
+    return { result: cachedResult, message: cachedMessage }
+  }
   for (const session of run.sessions) {
     if (session.res.writableNeedDrain) continue
-    const previous = session.wire
-    const sameKeys = !!previous && previous.size === fields.size &&
-      keys.every(key => previous.has(key))
-    let message
+    const previous = session.wireState
+    const sameKeys = !!previous && Object.keys(previous).length === keys.length &&
+      keys.every(key => Object.hasOwn(previous, key))
     if (session.needsFull || !sameKeys) {
-      message = fullMessage()
-    } else {
-      const changed = keys.filter(key => fields.get(key) !== previous.get(key))
-      if (!changed.length) {
-        session.wire = fields
-        continue
+      try {
+        session.res.write(fullMessage())
+        session.needsFull = false
+        session.wireState = getFullState()
+      } catch {
+        session.needsFull = true
+        session.wireState = null
       }
-      message = 'data: {"__patch":{' +
-        changed.map(key => JSON.stringify(key) + ':' + fields.get(key)).join(',') + '}}\n\n'
+      continue
+    }
+    const { result, message } = loadDiff(previous)
+    if (!message) {
+      if (result.next !== previous) session.wireState = result.next
+      continue
     }
     try {
       session.res.write(message)
-      session.needsFull = false
-      session.wire = fields
+      session.wireState = result.next
     } catch {
       session.needsFull = true
-      session.wire = null
+      session.wireState = null
     }
   }
 }
@@ -1025,7 +1203,7 @@ const route = async (req, res) => {
       run.names.delete(seat)
       run.skins.delete(seat)
     }
-    const session = { token, run, seat, res, needsFull: true, wire: null, controlSeq: {} }
+    const session = { token, run, seat, res, needsFull: true, wireState: null, controlSeq: {} }
     connections.set(token, session)
     run.sessions.add(session)
     for (const old of placement.replace ?? []) {
@@ -1156,11 +1334,14 @@ const route = async (req, res) => {
       }
       if (['deploy', 'redeploy', 'reset', 'mode'].includes(kind)) cancelSwaps(run, session.seat)
       if (management || ['deploy', 'discover', 'reset', 'departGreatwood', 'departThreeWatches', 'trade', 'chooseTrade', 'pickTrade'].includes(kind)) assignRoles(run)
+      invalidateRun(run)
       if (reloading) for (const client of run.sessions) sendCatalog(client.res)
       // Continuous controls and active-run move steering are reflected by the
       // next simulation tick; avoid a duplicate snapshot for every input.
       if (kind === 'campInput' || kind === 'blueprintMove' ||
-          (kind === 'move' && run.active && !game.paused)) return reply(204, '')
+          (kind === 'move' && run.active && !game.paused)) {
+        return reply(204, '')
+      }
       const player = run.names.get(session.seat)
       if (player) run.lastPlayedBy = player
       run.lastPlayedAt = Date.now()

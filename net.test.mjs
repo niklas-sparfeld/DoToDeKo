@@ -58,6 +58,56 @@ test('net merges top-level snapshot patches and replaces on full snapshots', t =
   assert.equal(source.closed, true)
 })
 
+test('net applies nested object, array and string deltas', t => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'EventSource')
+  const created = []
+  globalThis.EventSource = class extends MockSource {
+    constructor(url) {
+      super(url)
+      created.push(this)
+    }
+  }
+  t.after(() => previous
+    ? Object.defineProperty(globalThis, 'EventSource', previous)
+    : delete globalThis.EventSource)
+  const snapshots = []
+  const app = { seat: null, online: false }
+  const net = createNet(app, {
+    onWarning() {}, onCatalog() {}, onSession() {}, onDeleted() {}, onError() {}, toast() {},
+    onSnapshot: snapshot => snapshots.push(snapshot),
+  }, 'v1')
+  net.connect('run-1')
+  const source = created[0]
+  const mask = '0'.repeat(240) + 'f'
+  source.onmessage({ data: JSON.stringify({
+    tick: 1,
+    party: [{ player: 1, a: 10, b: 20 }, { player: 2, a: 30, b: 40 }],
+    greatwood: { sight: mask, rings: [{ id: 'a', progress: 0 }, { id: 'b', progress: 0 }] },
+    towers: [{ i: 1, level: 0 }],
+  }) })
+  source.onmessage({ data: JSON.stringify({ __patch: {
+    party: { __array: { length: 2, changes: { 1: { a: 31 } } } },
+    greatwood: {
+      sight: { __string: [240, '0'] },
+      rings: { __array: { length: 2, changes: { 0: { progress: 60 } } } },
+    },
+    towers: { __array: { length: 2, changes: { 1: { i: 2, level: 1 } } } },
+  } }) })
+  assert.equal(snapshots.length, 2)
+  assert.deepEqual(snapshots[1].party, [{ player: 1, a: 10, b: 20 }, { player: 2, a: 31, b: 40 }])
+  assert.equal(snapshots[1].greatwood.sight, '0'.repeat(241))
+  assert.deepEqual(snapshots[1].greatwood.rings, [{ id: 'a', progress: 60 }, { id: 'b', progress: 0 }])
+  assert.deepEqual(snapshots[1].towers, [{ i: 1, level: 0 }, { i: 2, level: 1 }])
+  assert.equal(snapshots[1].party[0], snapshots[0].party[0], 'unchanged array entries keep their references')
+  source.onmessage({ data: JSON.stringify({ __patch: {
+    towers: { __array: { length: 1 } },
+    greatwood: { rings: { __array: { length: 1, changes: { 0: { __replace: { id: 'a', progress: 60 } } } } } },
+  } }) })
+  assert.deepEqual(snapshots[2].towers, [{ i: 1, level: 0 }])
+  assert.deepEqual(snapshots[2].greatwood.rings, [{ id: 'a', progress: 60 }])
+  net.disconnect()
+})
+
 test('net keeps seats across browser restarts and skips seats taken by another tab', t => {
   const previousEventSource = Object.getOwnPropertyDescriptor(globalThis, 'EventSource')
   const previousLocal = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')

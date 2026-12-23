@@ -33,8 +33,9 @@ export function syncSeats(run) {
     .filter(seat => Number.isInteger(seat) && seat > 0).sort((a, b) => a - b)
   const bots = [...run.bots.keys()]
     .filter(seat => Number.isInteger(seat) && seat > 0).sort((a, b) => a - b)
-  if (sameSeats(game.seats?.humans, humans) && sameSeats(game.seats?.bots, bots)) return
+  if (sameSeats(game.seats?.humans, humans) && sameSeats(game.seats?.bots, bots)) return false
   game.seats = { humans, bots }
+  return true
 }
 
 export function cancelSwaps(run, seat) {

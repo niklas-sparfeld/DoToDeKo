@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { START, W } from './public/game.js'
 import { heroStats, rules } from './public/config.js'
 import { x, y } from './public/world.js'
+import { mergeWirePatch } from './public/net.js'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const PASSWORD = 'test-password-123'
@@ -156,7 +157,7 @@ function connect(port, { cookie, run, seat, name }) {
               keys: Object.keys(frame.__patch ?? frame),
               bytes: data.length,
             })
-            state.snapshot = frame.__patch ? { ...state.snapshot, ...frame.__patch } : frame
+            state.snapshot = frame.__patch ? mergeWirePatch(state.snapshot, frame.__patch) : frame
           }
           if (!ready && state.seat != null && state.token && state.catalog && state.snapshot) {
             ready = true
@@ -701,7 +702,7 @@ test('large forest snapshots continue as patches instead of resending every tick
     await waitFor(() => tab.frames.length >= 12)
     const afterJoin = tab.frames.slice(1)
     assert.ok(afterJoin.every(frame => frame.patch), 'forest updates should stay patches after the initial snapshot')
-    assert.ok(afterJoin.every(frame => frame.bytes < 50000), 'forest patches stay far smaller than full snapshots')
+    assert.ok(afterJoin.every(frame => frame.bytes < 5000), 'forest patches stay tiny next to full snapshots')
     assert.ok(Array.isArray(tab.snapshot.next) && tab.snapshot.next.length > 10000)
   } finally {
     tab?.close()
