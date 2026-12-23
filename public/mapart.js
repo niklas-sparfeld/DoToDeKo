@@ -3,7 +3,7 @@ import { t } from './i18n.js'
 import {
   H, W, x, y, cell, fieldCell, fieldMargin, forestMargin, fieldTile, position, hashSeed,
   treeAt, laneAt, specialAt, pads, elevationAt, areaOf, areaAt, regionX, sectorWidth, sectorMap, sectorEnd, START,
-  boardHeight, mapAt, isThreeWatches, isForestBoard,
+  boardHeight, forestX, mapAt, isThreeWatches, isForestBoard,
 } from './world.js'
 import { rules, enemy, itemTint } from './config.js'
 import { plannedBuilds, ghostBlocked } from './actions.js'
@@ -511,7 +511,7 @@ function mapFitScale(g, view, flat, tilt) {
   const margin = fieldMargin(g)
   const surround = 4.5
   const projected = []
-  const limitU = cols - 0.5 + surround + margin, limitV = H - 0.5 + surround + margin
+  const limitU = cols - 0.5 + surround + margin, limitV = boardHeight(g) - 0.5 + surround + margin
   for (const u of [-0.5 - surround - margin, limitU])
     for (const v of [-0.5 - surround - margin, limitV])
       projected.push([
@@ -547,7 +547,7 @@ export function overviewBaseLayout(g, view, angle = view.angle, tilt = view.tilt
   let scale = fit * 1.25
   const pad = Math.max(fieldMargin(g), 8) + 2
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
-  for (const u of [-pad, g.width + pad]) for (const v of [-pad, H + pad]) {
+  for (const u of [-pad, g.width + pad]) for (const v of [-pad, boardHeight(g) + pad]) {
     const x = flat.fx0 + flat.fxU * u + flat.fxV * v
     const y = flat.fy0 + flat.fyU * u + flat.fyV * v
     if (x < minX) minX = x
@@ -669,11 +669,11 @@ function buildMapScene(g, t) {
   const objects = [], lanterns = []
   const add = (u, v, e, kind, data) => objects.push({ u, v, e, kind, ...data })
   if (isThreeWatches(g)) {
-    add(THREE_WATCHES_KEEP.col, THREE_WATCHES_KEEP.row, 0, 'keep', {})
-    for (const road of THREE_WATCHES_ROADS) add(road.entry.a, road.entry.b, 0, 'portal', {})
+    add(forestX(g) + THREE_WATCHES_KEEP.col, THREE_WATCHES_KEEP.row, 0, 'keep', {})
+    for (const road of THREE_WATCHES_ROADS) add(forestX(g) + road.entry.a, road.entry.b, 0, 'portal', {})
   } else if (isGreatwood(g)) {
-    add(GREATWOOD_KEEP.col, GREATWOOD_KEEP.row, 0, 'keep', {})
-    for (const entry of GREATWOOD_ENTRIES) add(entry.a, entry.b, 0, 'portal', {})
+    add(forestX(g) + GREATWOOD_KEEP.col, GREATWOOD_KEEP.row, 0, 'keep', {})
+    for (const entry of GREATWOOD_ENTRIES) add(forestX(g) + entry.a, entry.b, 0, 'portal', {})
     for (const ring of g.greatwood?.rings ?? GREATWOOD_RINGS) add(ring.a, ring.b, 0, 'flag', {})
     {
       const map = mapAt(g, 0)
@@ -1191,7 +1191,7 @@ export function worldMap(canvas, g, view) {
 
   // Soft drop shadow under the whole map slab.
   const corners = [
-    [-0.5, -0.5], [g.width - 0.5, -0.5], [g.width - 0.5, H - 0.5], [-0.5, H - 0.5],
+    [-0.5, -0.5], [g.width - 0.5, -0.5], [g.width - 0.5, boardHeight(g) - 0.5], [-0.5, boardHeight(g) - 0.5],
   ].map(([u, v]) => t.point(u, v))
   for (const [dy, shadow] of [[12, 0.16], [6, 0.22]]) {
     c.beginPath()

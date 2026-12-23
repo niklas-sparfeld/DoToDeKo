@@ -10,7 +10,6 @@ import {
   mapAt, treeAt, buildableAt, sectorEnd, sectorStart, boardHeight, boardTiles,
   greatwoodKeepTile, greatwoodEntryTile, isGreatwood,
   GREATWOOD_WIDTH, GREATWOOD_HEIGHT, GREATWOOD_VERSION, GREATWOOD_ENTRIES, GREATWOOD_RINGS,
-  GREATWOOD_CONNECTIONS, THREE_WATCHES_CONNECTIONS,
 } from './public/world.js'
 import {
   greatwoodMap, validateGreatwoodMap, greatwoodMaskBit, greatwoodMaskFromBytes,
@@ -577,7 +576,7 @@ test('Greatwood Camp gate action preserves West/East flags, saves the outing, pa
   const restored = {}
   assert.equal(restoreState(restored, saved), true)
   assert.equal(restored.branch, 'greatwood')
-  assert.equal(restored.width, 6 * W + GREATWOOD_WIDTH)
+  assert.equal(restored.width, 11 * W + 3)
   assert.equal(restored.continuation?.old?.width, 341)
   assert.equal(restored.greatwood.explored.length, 2442)
   assert.equal('savedCamp' in saved.checkpoint, false, 'checkpoint holds the battlefield only')
@@ -933,52 +932,57 @@ test('Rook opens a walk from Timberwatch to Greatwood and the Nexus extends it i
   reload()
   step(g)
   assert.equal(g.branch, 'greatwood')
-  assert.equal(g.width, 6 * W + GREATWOOD_WIDTH)
+  assert.equal(g.width, 11 * W + 3)
   assert.equal(g.continuation.old.width, 11 * W)
   assert.equal(sectorOf(g, g.party[0].i), 5)
-  const { east, west } = GREATWOOD_CONNECTIONS
-  const gate = east.b * g.width + east.a
-  assert.equal(sectorOf(g, gate + 1), 5)
+  const { camp, connections, midpoint } = mapAt(g, 0)
+  assert.equal(camp.a, 5 * W)
+  assert.equal(camp.b, GREATWOOD_HEIGHT + WOODS)
+  assert.equal(g.party[0].a, midpoint.a)
+  assert.equal(g.party[0].b, camp.b + 10)
+  const gate = connections.south.b * g.width + connections.south.a
+  assert.equal(sectorOf(g, gate + g.width), 5)
+  for (const entry of GREATWOOD_ENTRIES) assert.ok(g.next[greatwoodEntryTile(g, entry)] >= 0)
   assert.equal(treeAt(g, gate), false)
   assert.equal(isHidden(g, gate), false)
-  const clearing = GREATWOOD_MIDPOINT.b * g.width + GREATWOOD_MIDPOINT.a
+  const clearing = midpoint.b * g.width + midpoint.a
   const route = walkRoute(g, clearing)
   assert.ok(route[g.party[0].i] >= 0)
-  const rook = (east.b - FIELD_H - 2) * g.width + GREATWOOD_WIDTH + 4 * W + 15
+  const rook = (camp.b + 10) * g.width + 15
   assert.equal(sectorOf(g, rook), 10)
   assert.ok(route[rook] >= 0)
   assert.ok(act(g, { kind: 'start' }))
   reload()
   assert.equal(act(g, { kind: 'move', i: clearing }), undefined)
-  for (let n = 0; n < 800 && g.phase === 'plan'; n++) step(g)
+  for (let n = 0; n < 1800 && g.phase === 'plan'; n++) step(g)
   assert.equal(g.phase, 'play')
-  assert.ok(g.party[0].a <= GREATWOOD_MIDPOINT.a + 8)
-  const seed = g.seed, b = g.party[0].b
+  assert.ok(g.party[0].b <= midpoint.b + 8)
+  const seed = g.seed
   g.greatwood.phase = 'field'
   g.greatwood.siege.started = true
   g.units = []
   step(g)
   assert.equal(g.greatwood.secured, true)
-  const before = g.party[0].a
+  const before = g.party[0].a, b = g.party[0].b
   step(g)
   assert.equal(g.branch, 'three-watches')
   assert.equal(g.continuation.forests[0].seed, seed)
-  assert.equal(g.party[0].a, before + GREATWOOD_WIDTH)
-  assert.equal(g.party[0].b, b)
-  const entry = THREE_WATCHES_CONNECTIONS.east
-  assert.equal(entry.b, west.b)
-  assert.equal(entry.a + 1, west.a + GREATWOOD_WIDTH)
+  assert.equal(g.party[0].a, before)
+  assert.equal(g.party[0].b, b + GREATWOOD_HEIGHT)
+  const entry = mapAt(g, 0).connections.south
+  assert.equal(entry.a, connections.north.a)
+  assert.equal(entry.b + 1, connections.north.b + GREATWOOD_HEIGHT)
   reload()
   const countdown = g.countdown
   for (let n = 0; n < countdown + 1; n++) step(g)
   assert.equal(g.countdown, countdown)
-  assert.equal(act(g, { kind: 'move', i: entry.b * g.width + entry.a - 4 }), undefined)
-  for (let n = 0; n < 1000 && g.countdown === countdown; n++) step(g)
-  assert.ok(g.party[0].a < GREATWOOD_WIDTH)
+  assert.equal(act(g, { kind: 'move', i: (entry.b - 4) * g.width + entry.a }), undefined)
+  for (let n = 0; n < 1800 && g.countdown === countdown; n++) step(g)
+  assert.ok(g.party[0].b < GREATWOOD_HEIGHT)
   assert.equal(g.countdown, countdown - 1)
 })
 
-test('Rifleman can walk through the open west gate, and bots cannot trigger the fight alone', () => {
+test('Rifleman can walk through the open north gate, and bots cannot trigger the fight alone', () => {
   const g = reach(10, 7)
   assert.equal(act(g, { kind: 'deploy', type: 'ranger' }), undefined)
   assert.equal(act(g, { kind: 'deploy', type: -1 }, 2), undefined)
@@ -987,17 +991,53 @@ test('Rifleman can walk through the open west gate, and bots cannot trigger the 
   g.units.find(u => u.arenaBoss).hp = 0
   step(g)
   step(g)
-  const { a, b } = GREATWOOD_MIDPOINT
+  const { a, b } = mapAt(g, 0).midpoint
   assert.equal(act(g, { kind: 'move', i: b * g.width + a }, 2), undefined)
-  for (let n = 0; n < 400; n++) step(g)
-  assert.ok(Math.abs(g.party[1].a - a) < 1)
+  for (let n = 0; n < 1200; n++) step(g)
+  assert.ok(Math.hypot(g.party[1].a - a, g.party[1].b - b) < 1)
   assert.equal(g.phase, 'plan')
-  for (let n = 0; n < 240 && g.phase === 'plan'; n++) {
+  for (let n = 0; n < 210 && g.phase === 'plan'; n++) {
     assert.equal(act(g, { kind: 'campInput', input: {
-      forward: 1, right: 0, yaw: -Math.PI / 2, pitch: 0, fire: false,
+      forward: 1, right: 0, yaw: 0, pitch: 0, fire: false,
     } }), undefined)
     step(g)
   }
+  assert.ok(g.party[0].b < GREATWOOD_HEIGHT)
+  assert.equal(g.phase, 'plan')
+  const paths = walkRoute(g, b * g.width + a)
+  for (let n = 0; n < 1200 && g.phase === 'plan'; n++) {
+    const h = g.party[0], next = paths[h.i]
+    const yaw = Math.atan2(x(next, g.width) - h.a, h.b - y(next, g.width))
+    assert.equal(act(g, { kind: 'campInput', input: { forward: 1, right: 0, yaw, pitch: 0, fire: false } }), undefined)
+    step(g)
+  }
   assert.equal(g.phase, 'play')
-  assert.ok(g.party[0].a <= a + 8)
+})
+
+test('a folded post-Rook approach reloads at the north gate with its original forest and checkpoint', () => {
+  const g = reach(10, 7)
+  act(g, { kind: 'deploy', type: -1 })
+  act(g, { kind: 'start' })
+  g.units.find(u => u.arenaBoss).hp = 0
+  step(g)
+  step(g)
+  const saved = snapshotState(g)
+  for (const world of [saved.game, saved.checkpoint]) {
+    const c = world.continuation
+    for (const ring of world.greatwood.rings) ring.a -= c.left
+    Object.assign(c, { version: 1, left: GREATWOOD_WIDTH, yOffset: 67 })
+    c.old.fold = 5 * W
+    world.width = GREATWOOD_WIDTH + 6 * W
+    world.height = GREATWOOD_HEIGHT
+    world.next = Array(world.width * world.height).fill(-1)
+    const a = GREATWOOD_WIDTH + 5, b = 77, i = b * world.width + a
+    Object.assign(world.party[0], { a, b, i, to: i })
+  }
+  const restored = {}
+  assert.ok(restoreState(restored, saved))
+  assert.equal(restored.seed, g.seed)
+  assert.equal(restored.party[0].i, g.party[0].i)
+  assert.deepEqual(restored.greatwood.rings, g.greatwood.rings)
+  assert.equal(checkpoints.get(restored).width, g.width)
+  assert.equal(restored.continuation.version, 2)
 })

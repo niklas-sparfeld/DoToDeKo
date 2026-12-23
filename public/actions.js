@@ -129,7 +129,9 @@ function deploy(g, player, type) {
   if (isHeroChoice(type)) meetHeroes(g)
   if (g.continuation?.approach) {
     const { left, yOffset } = g.continuation
-    const tile = h.i ?? ((yOffset + 10) * g.width + left + 5)
+    const camp = mapAt(g, 0).camp
+    const tile = h.i ?? ((yOffset + 10) * g.width + (camp?.a ?? left) + 5)
+    if (type === 'ranger' && camp?.north) h.yaw = 0
     Object.assign(h, station(tile, g.width), { hp: heroStats(h).hp, respawn: 0 })
     reconcileMixedFillers(g)
     return
@@ -235,7 +237,7 @@ function greatwoodPlacementError(g, towers, paths, next) {
     const tile = greatwoodEntryTile(g, entry)
     if (!(route[tile] >= 0)) return 'Keep a path open'
   }
-  const mid = GREATWOOD_MIDPOINT.b * g.width + GREATWOOD_MIDPOINT.a
+  const mid = greatwoodEntryTile(g, GREATWOOD_MIDPOINT)
   if (!(route[mid] >= 0)) return 'Keep the clearing road open' 
   for (const u of g.units ?? []) {
     if (!(u.hp > 0) || u.task === 'bearer' || u.structure) continue
@@ -865,13 +867,13 @@ export function act(
     }
   }
   if (kind === 'start') {
-    if (g.continuation?.approach) return 'Follow the west road'
+    if (g.continuation?.approach) return g.continuation.version === 2 ? 'Follow the north road' : 'Follow the west road'
     if (g.phase === 'lost') return 'Round over'
     if ((isGreatwood(g) && g.greatwood?.secured) || (isThreeWatches(g) && g.threeWatches?.secured)) return 'Patrol secured'
     if (g.camp) return 'No wave to start'
     if (g.phase !== 'plan') return 'Wave already started'
     if (isGreatwood(g) && greatwoodPhase(g) === 'reveal' && (g.greatwood?.revealTicks ?? 0) > 0)
-      return 'Watch the western muster'
+      return 'Watch the northern muster'
     const error = g.light && lightReady(g)
     if (error) return error
     beginWave(g)

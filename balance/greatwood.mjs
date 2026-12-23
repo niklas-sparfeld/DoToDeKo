@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { execSync } from 'node:child_process'
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs'
 import { freshGreatwood, fresh, snapshotState, restoreState } from '../public/state.js'
-import { GREATWOOD_MIDPOINT } from '../public/greatwood-map.js'
+import { walkRoute } from '../public/pathing.js'
 import { act } from '../public/actions.js'
 import { step } from '../public/sim.js'
 import { rules, waves, currentWave, waveScale, waveSize, heroStats } from '../public/config.js'
@@ -262,7 +262,7 @@ function originBandForUnit(u, g) {
   const width = g.width
   const [ua, ub] = Number.isFinite(u.a) && Number.isFinite(u.b)
     ? [u.a, u.b] : [x(u.i, width), y(u.i, width)]
-  for (const entry of GREATWOOD_ENTRIES) {
+  for (const entry of mapAt(g, 0).entries) {
     const d = Math.hypot(ua - entry.a, ub - entry.b)
     if (d < bestD) { bestD = d; best = entry.id }
   }
@@ -424,7 +424,7 @@ function makeTelemetry(g, config) {
   function ensureCoveragePaths(g) {
     if (coveragePaths) return coveragePaths
     coveragePaths = []
-    const entries = GREATWOOD_ENTRIES
+    const entries = mapAt(g, 0).entries
     for (const entry of entries) {
       const start = entry.b * g.width + entry.a
       let at = start
@@ -1831,12 +1831,14 @@ export function runGreatwoodMatch(options = {}) {
       // Walk from Timberwatch before timing the encounter. The ordinary
       // host start command is unavailable until the party arrives.
       const h = g.party.find(p => p.player === hostSeat)
+      const { a, b } = mapAt(g, 0).midpoint
       if (h?.type === 'ranger') {
+        const next = walkRoute(g, b * g.width + a)[h.i]
+        const yaw = Math.atan2(x(next, g.width) - h.a, h.b - y(next, g.width))
         act(g, { kind: 'campInput', input: {
-          forward: 1, right: 0, yaw: -Math.PI / 2, pitch: 0, fire: false,
+          forward: 1, right: 0, yaw, pitch: 0, fire: false,
         } }, undefined, hostSeat)
       } else if (h && !h.destination && !h.orders?.length) {
-        const { a, b } = GREATWOOD_MIDPOINT
         act(g, { kind: 'move', i: b * g.width + a }, undefined, hostSeat)
       }
       if (run) playCompanions(run)

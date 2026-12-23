@@ -5,7 +5,7 @@ import {
   towerStats, structure, range, buffTotal, attackTiming,
 } from './config.js'
 import { characterDamage, impact, near, absorb, slowFactor, vulnFactor } from './combat.js'
-import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt, boardTiles, boardHeight, GREATWOOD_WIDTH, isGreatwood, isThreeWatches, greatwoodEntryTile } from './world.js'
+import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt, boardTiles, boardHeight, activeForestTile, isGreatwood, isThreeWatches, greatwoodEntryTile } from './world.js'
 import { GREATWOOD_MIDPOINT } from './greatwood-map.js'
 import { fightLane } from './lane.js'
 import { walkRoute, closestGround, clearPath, stepLength, refreshRaiderRoute, towerAt } from './pathing.js'
@@ -701,7 +701,7 @@ export function step(g) {
   if (g.continuation?.approach) {
     // Companions may scout ahead, but only a player starts the encounter.
     const arrived = g.party.some(h => h.active && !h.respawn && !g.seats?.bots?.includes(h.player) &&
-      (threeWatchesPlay ? h.a < GREATWOOD_WIDTH - .5 : Math.hypot(h.a - GREATWOOD_MIDPOINT.a, h.b - GREATWOOD_MIDPOINT.b) <= 8))
+      (threeWatchesPlay ? activeForestTile(g, h.i) : Math.hypot(h.a - x(greatwoodEntryTile(g, GREATWOOD_MIDPOINT), g.width), h.b - GREATWOOD_MIDPOINT.b) <= 8))
     if (!arrived) return
     delete g.continuation.approach
     if (threeWatchesPlay) saveCheckpoint(g)

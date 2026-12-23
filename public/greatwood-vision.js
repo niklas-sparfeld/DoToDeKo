@@ -107,7 +107,12 @@ export function updateGreatwoodVision(g) {
   // The opening shares live sight of the whole central clearing, including
   // the midpoint spawn and the first creeps leaving it.
   if (phase === 'opening') {
-    if (g.continuation) {
+    if (g.continuation?.version === 2) {
+      // Reveal the winding middle road all the way from Camp to the rings.
+      for (let b = 77; b < GREATWOOD_HEIGHT; b++)
+        for (let a = 24; a <= 38; a++)
+          sight[b * GREATWOOD_WIDTH + a] = 1
+    } else if (g.continuation) {
       for (let b = 75; b <= 79; b++)
         for (let a = 38; a < GREATWOOD_WIDTH; a++) sight[b * GREATWOOD_WIDTH + a] = 1
     }

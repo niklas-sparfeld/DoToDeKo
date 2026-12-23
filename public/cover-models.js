@@ -25,20 +25,25 @@ for (const [a, b] of [[9, 8], [14, 11], [18, 7], [21, 14], [25, 7], [28, 11], [3
 
 // Road dressing consumes the same seeded stream as palisade heights.
 // Keep the sequence identical even when compiling only the solid boxes.
-export function campModels(width, solid, detail = () => {}, westGate = false) {
-  if (westGate) {
+export function campModels(width, solid, detail = () => {}, gateSide = false) {
+  if (gateSide) {
+    // Turn the arch and its collision boxes together around the new gate.
+    const orient = draw => gateSide === 'north'
+      ? (x, y, z, w, h, d, color) => draw(5 + z - 10, y, x, d, h, w, color)
+      : draw
+    const post = orient(solid), trim = orient(detail)
     for (const side of [-1, 1]) {
       const z = 10 + 1.8 * side
-      solid(0, 0, z, .62, 3.2, .62, 0x825032)
-      solid(0, 0, z, .78, .52, .78, 0x696270)
-      solid(0, 2.75, z, .74, .22, .74, 0xffbc53)
-      solid(0, 3.32, z, .92, .35, .92, 0x963c32)
-      solid(0, 3.67, z, .6, .25, .6, 0xc96139)
-      solid(.39, 1.65, z, .18, .45, .26, 0xffcf63)
+      post(0, 0, z, .62, 3.2, .62, 0x825032)
+      post(0, 0, z, .78, .52, .78, 0x696270)
+      post(0, 2.75, z, .74, .22, .74, 0xffbc53)
+      post(0, 3.32, z, .92, .35, .92, 0x963c32)
+      post(0, 3.67, z, .6, .25, .6, 0xc96139)
+      post(.39, 1.65, z, .18, .45, .26, 0xffcf63)
     }
-    solid(0, 2.95, 10, .55, .38, 4.3, 0x593737)
-    solid(0, 2.56, 10, .38, .44, .48, 0xffbc53)
-    detail(0, .014, 10, .68, 0, 3, 0x66ffcd)
+    post(0, 2.95, 10, .55, .38, 4.3, 0x593737)
+    post(0, 2.56, 10, .38, .44, .48, 0xffbc53)
+    trim(0, .014, 10, .68, 0, 3, 0x66ffcd)
   }
   const rand = random(731)
   for (let a = 1; a < width - 1; a++) for (let b = 4; b <= 16; b++) {

@@ -49,7 +49,7 @@ const exact = new Map([
   ['No camp in Endless', 'noCampEndless'],
   ['No wave to start', 'noWaveStart'],
   ['Wave already started', 'waveStarted'],
-  ['Watch the western muster', 'westernMuster'],
+  ['Watch the northern muster', 'westernMuster'],
   ['Unknown world', 'unknownWorld'],
   ['Unknown mode', 'unknownMode'],
   ['Unknown difficulty', 'unknownDifficulty'],

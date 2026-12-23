@@ -21,7 +21,7 @@ import { campOpen, topAt } from '../public/voxel-world.js'
 import { attackRay } from '../public/attack-ray.js'
 import {
   W, H, x, y, cell, buildableAt, specialAt, sectorStart, sectorEnd, sectorWidth, sectorOf, position, globalTile, boardHeight,
-  greatwoodKeepTile, greatwoodEntryTile, GREATWOOD_ENTRIES, mapAt, worldCell, fieldTile, boardTiles,
+  forestX, greatwoodKeepTile, greatwoodEntryTile, GREATWOOD_ENTRIES, mapAt, worldCell, fieldTile, boardTiles,
 } from '../public/world.js'
 import { botMove } from '../public/camp-ai.js'
 import { isBuilderType } from '../public/builders.js'
@@ -112,7 +112,7 @@ function pathTiles(g, next = g.next) {
     const path = []
     const seen = new Set()
     for (const entry of THREE_WATCHES_ENTRIES) {
-      let at = entry.b * g.width + entry.a
+      let at = greatwoodEntryTile(g, entry)
       for (let n = 0; n < 2000 && at >= 0 && at < next.length && !seen.has(at); n++) {
         seen.add(at)
         if (at === end) break
@@ -238,7 +238,7 @@ function threeWatchesRoutePaths(g, next = g.next) {
   const routes = []
   for (const road of THREE_WATCHES_ROADS) {
     const entry = road.entry
-    let at = entry.b * g.width + entry.a
+    let at = greatwoodEntryTile(g, entry)
     const seen = new Set(), path = []
     for (let n = 0; n < 2000 && at >= 0 && at < next.length && !seen.has(at); n++) {
       seen.add(at)
@@ -837,7 +837,7 @@ function gwRingFor(g, band) {
 function gwRingTile(g, ring) { return ring.b * g.width + ring.a }
 
 export function greatwoodRegion(g, tile) {
-  const col = x(tile, g.width), row = y(tile, g.width)
+  const col = x(tile, g.width) - forestX(g), row = y(tile, g.width)
   if (row >= 124) return 'home'
   if (col >= 40) return 'north'
   if (col >= 21) return 'centre'
@@ -845,7 +845,7 @@ export function greatwoodRegion(g, tile) {
 }
 
 function gwHomeZone(g, tile) {
-  const col = x(tile, g.width), row = y(tile, g.width)
+  const col = x(tile, g.width) - forestX(g), row = y(tile, g.width)
   return row >= 118 || (row >= 108 && col >= 24 && col <= 38)
 }
 
@@ -908,9 +908,9 @@ function gwBandFrontierList(g, band, fallbackBand = null) {
   const cols = band ? (GW_BAND_COLS[band] ?? [1, GREATWOOD_WIDTH - 2]) : [1, GREATWOOD_WIDTH - 2]
   const centerBand = fallbackBand ?? band
   const centerCols = centerBand ? (GW_BAND_COLS[centerBand] ?? [1, GREATWOOD_WIDTH - 2]) : [1, GREATWOOD_WIDTH - 2]
-  const center = (centerCols[0] + centerCols[1]) / 2
+  const center = forestX(g) + (centerCols[0] + centerCols[1]) / 2
   const list = []
-  for (let col = cols[0]; col <= cols[1]; col++) {
+  for (let col = forestX(g) + cols[0]; col <= forestX(g) + cols[1]; col++) {
     for (let row = 1; row < boardHeight(g) - 1; row++) {
       const i = row * g.width + col
       if (!gwIsExploredCached(g, cache, i) || map.tree[i] || cache.towerSet.has(i)) continue
@@ -1073,7 +1073,7 @@ function gwInterceptPoint(g, h, bands, policy = {}) {
   const ring = gwDefensiveRing(g, h, bands)
   if (!ring || !ringKnown(g, ring)) return null
   const entry = GREATWOOD_ENTRIES.find(e => e.id === ring.band) ?? GREATWOOD_ENTRIES[0]
-  const dx = entry.a - ring.a, dy = entry.b - ring.b
+  const dx = forestX(g) + entry.a - ring.a, dy = entry.b - ring.b
   const len = Math.hypot(dx, dy)
   if (!(len > 0.01)) return null
   const distance = Math.min(20, len * 0.45)

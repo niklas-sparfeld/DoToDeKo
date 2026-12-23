@@ -36,7 +36,7 @@ import {
   newThreeWatchesState, threeWatchesTuning, threeWatchesWaves, threeWatchesSlotTotal,
   prepareThreeWatchesCheckpoint, prepareThreeWatchesStart,
 } from './three-watches.js'
-import { roadPoint, roadWidth, hashSeed, boardHeight, boardTiles, greatwoodKeepTile, greatwoodEntryTile } from './world.js'
+import { northWidth, roadRise, roadWidth, hashSeed, boardHeight, boardTiles, greatwoodKeepTile, greatwoodEntryTile } from './world.js'
 
 // Only Journey and Endless are advertised as run-creation modes. Legacy camp
 // saves and commands still resolve through resolveMode.
@@ -281,7 +281,7 @@ function validGreatwoodState(state) {
   if ((state.mode !== 'journey' && state.mode !== 'endless') ||
       (state.mode === 'endless' && state.world !== GREATWOOD_ID) ||
       state.area !== 'forest' || (state.width !== GREATWOOD_WIDTH && !validContinuation(state))) return false
-  if (state.height !== undefined && state.height !== GREATWOOD_HEIGHT) return false
+  if (state.height !== undefined && state.height !== boardHeight(state)) return false
   if (!Number.isInteger(state.depth) || state.depth < 1 || !Number.isInteger(state.frontier) ||
       state.frontier < 1 || state.frontier > 10) return false
   if (state.routeVersion !== 1) return false
@@ -295,7 +295,7 @@ function validGreatwoodState(state) {
   if (gw.completed !== undefined && typeof gw.completed !== 'boolean') return false
   if (gw.secured !== undefined && typeof gw.secured !== 'boolean') return false
   if (!Array.isArray(gw.rings) || gw.rings.length !== 3) return false
-  const tileCount = state.width * GREATWOOD_HEIGHT
+  const tileCount = boardTiles(state)
   for (const ring of gw.rings) {
     if (!isRecord(ring) || typeof ring.id !== 'string' || typeof ring.name !== 'string' ||
         typeof ring.band !== 'string') return false
@@ -366,7 +366,7 @@ function validThreeWatchesState(state) {
   if ((state.mode !== 'journey' && state.mode !== 'endless') ||
       (state.mode === 'endless' && state.world !== THREE_WATCHES_ID) ||
       state.area !== 'forest' || (state.width !== GREATWOOD_WIDTH && !validContinuation(state))) return false
-  if (state.height !== undefined && state.height !== GREATWOOD_HEIGHT) return false
+  if (state.height !== undefined && state.height !== boardHeight(state)) return false
   if (!Number.isInteger(state.depth) || state.depth < 1 || !Number.isInteger(state.frontier) ||
       state.frontier < 1 || state.frontier > 10) return false
   if (state.routeVersion !== 1) return false
@@ -421,7 +421,7 @@ function storedGame(state) {
   if (branch) {
     if (state.width !== GREATWOOD_WIDTH && !validContinuation(state)) return false
   } else if (!Number.isInteger(state.width) || state.width < W || state.width % W !== 0) return false
-  const tiles = state.width * (branch ? GREATWOOD_HEIGHT : H)
+  const tiles = state.width * (branch ? boardHeight(state) : H)
   if (![state.frontier, state.depth, state.tick, state.wave].every(Number.isInteger)) return false
   if (state.frontier < 1 || state.depth < 1 || state.tick < 0 || state.wave < 0) return false
   if (!Number.isFinite(state.gold) || !Number.isFinite(state.hp)) return false
@@ -722,8 +722,7 @@ function restoreGreatwoodWorld(world) {
   const continuous = validContinuation(world) ||
     (world.continuation !== undefined && isRecord(world.continuation) && isRecord(world.continuation.old))
   if (continuous) {
-    world.width = world.continuation.left + roadWidth(world.continuation.old)
-    world.height = GREATWOOD_HEIGHT
+    world.height = boardHeight(world)
   } else {
     world.width = GREATWOOD_WIDTH
     world.height = GREATWOOD_HEIGHT
@@ -788,8 +787,7 @@ function restoreThreeWatchesWorld(world) {
   const continuous = validContinuation(world) ||
     (world.continuation !== undefined && isRecord(world.continuation) && isRecord(world.continuation.old))
   if (continuous) {
-    world.width = world.continuation.left + roadWidth(world.continuation.old)
-    world.height = GREATWOOD_HEIGHT
+    world.height = boardHeight(world)
   } else {
     world.width = GREATWOOD_WIDTH
     world.height = GREATWOOD_HEIGHT
@@ -959,6 +957,7 @@ function restoreWorld(saved) {
   const world = structuredClone(saved)
   if (world.branch === GREATWOOD_ID) {
     if (!validGreatwoodState(world)) throw new Error('Unknown mode')
+    unfoldGreatwoodApproach(world)
     return restoreGreatwoodWorld(world)
   }
   if (world.branch === THREE_WATCHES_ID) {
@@ -1189,9 +1188,7 @@ function surfaceGround(g, a, b) {
 }
 
 function continuationOld(game) {
-  const fold = (game.blocks?.indexOf(5) ?? game.frontier - 5) * W
   return {
-    ...(fold > 0 && fold <= game.width / 2 ? { fold } : {}),
     width: game.width,
     seed: game.seed >>> 0,
     mode: game.mode,
@@ -1206,10 +1203,14 @@ function continuationOld(game) {
   }
 }
 
+// Align the south entrance with the muster point five tiles into Timberwatch.
+function northOrigin(old) {
+  return (old.blocks?.indexOf(5) ?? old.frontier - 5) * W + 5 - GREATWOOD_KEEP.col
+}
 function validContinuation(state) {
   const c = state?.continuation
-  if (!isRecord(c) || c.version !== 1 || !isRecord(c.old)) return false
-  if (!Number.isInteger(c.left) || c.left <= 0 || c.left % GREATWOOD_WIDTH !== 0) return false
+  if (!isRecord(c) || ![1, 2].includes(c.version) || !isRecord(c.old)) return false
+  if (!Number.isInteger(c.left) || c.left <= 0 || (c.version === 1 && c.left % GREATWOOD_WIDTH !== 0)) return false
   if (!Number.isInteger(c.yOffset) || c.yOffset < 0) return false
   const old = c.old
   if (!Number.isInteger(old.width) || old.width < W || old.width % W !== 0) return false
@@ -1223,25 +1224,57 @@ function validContinuation(state) {
     Number.isInteger(forest.seed))) return false
   if (old.fold != null && (!Number.isInteger(old.fold) || old.fold <= 0 ||
       old.fold % W || old.fold > old.width / 2)) return false
+  if (c.version === 2) {
+    const count = state.branch === THREE_WATCHES_ID ? 2 : 1
+    return !old.fold && c.left === northOrigin(old) && c.left + GREATWOOD_WIDTH <= old.width &&
+      c.yOffset === count * GREATWOOD_HEIGHT + WOODS && state.width === northWidth(old, count) &&
+      c.forests?.length === count - 1 && c.forests.every(f => f.top === GREATWOOD_HEIGHT &&
+        f.left === c.left && f.branch === GREATWOOD_ID)
+  }
   return state.width === c.left + roadWidth(old)
 }
 
-// A second forest shifts the entire existing board intact. Only the first
-// expansion needs to decode the old wrapped rows and fold the road.
-function remapToContinuation(g, old, left, yOffset) {
-  const oldWidth = g.width
-  const newWidth = left + (old ? roadWidth(old) : oldWidth)
-  function point(a, b) {
-    const [col, row] = old ? roadPoint(old, a, b) : [a, b]
-    return [col + left, row + yOffset]
+// A save made while walking out of Camp can still use the folded map.
+// Keep the seed, inventory and discoveries, and muster at the new gate.
+// Leave running battles and construction in their original coordinate space.
+function unfoldGreatwoodApproach(g) {
+  const c = g.continuation
+  if (c?.version !== 1 || !c.approach || !c.old.fold || g.wave || g.phase !== 'plan' ||
+      g.towers.some(t => !t.fixed) || g.blueprintJobs?.length || g.blueprintRequests?.length) return
+  const { fold, ...old } = c.old
+  const left = northOrigin(old), yOffset = GREATWOOD_HEIGHT + WOODS
+  const width = northWidth(old, 1)
+  remapPositions(g, width, false, (a, b) => {
+    if (a < c.left) return [a + left, b]
+    const col = a - c.left, row = b - c.yOffset
+    return row < -WOODS ? [fold - 1 - col, yOffset + row + roadRise] : [fold + col, yOffset + row]
+  })
+  g.continuation = { version: 2, left, yOffset, old, forests: [], approach: true }
+  g.width = width
+  g.height = boardHeight(g)
+  for (const ring of g.greatwood.rings) ring.a += left
+  for (const [index, h] of g.party.entries()) {
+    clearOrders(h)
+    const tile = (yOffset + 10 + [0, -1, 1][Math.floor(index / 3) % 3]) * width + fold + 5 - index % 3
+    Object.assign(h, station(tile, width))
+    if (h.type === 'ranger') Object.assign(h, { yaw: 0, input: null, z: 0, vz: 0, grounded: true })
   }
+  g.pings = []
+}
+
+// Only the first expansion needs to decode the old wrapped rows.
+function remapToContinuation(g, old, left, yOffset, newWidth) {
+  remapPositions(g, newWidth, !!old, (a, b) => [a + left, b + yOffset])
+}
+function remapPositions(g, newWidth, wrapped, point) {
+  const oldWidth = g.width
   function locate(u) {
     if (Number.isFinite(u.a) && Number.isFinite(u.b)) [u.a, u.b] = point(u.a, u.b)
   }
   const mapId = i => {
     if (!Number.isInteger(i) || i < 0) return i
     const row = Math.floor(i / oldWidth)
-    const [a, b] = point(i % oldWidth, old && row >= H + WOODS ? row - FIELD_H : row)
+    const [a, b] = point(i % oldWidth, wrapped && row >= H + WOODS ? row - FIELD_H : row)
     return b * newWidth + a
   }
   for (const t of g.towers ?? []) {
@@ -1300,9 +1333,10 @@ export function enterGreatwood(g, { seed, parked = null } = {}) {
   const parent = camp
   const continuous = camp.mode === 'journey' && camp.width > W && camp.frontier >= 10
   const oldMeta = continuous ? continuationOld(camp) : null
-  const left = continuous ? GREATWOOD_WIDTH : 0
-  const yOffset = 67
-  if (continuous) remapToContinuation(g, oldMeta, left, yOffset)
+  const left = continuous ? northOrigin(oldMeta) : 0
+  const yOffset = GREATWOOD_HEIGHT + WOODS
+  const width = continuous ? northWidth(oldMeta, 1) : GREATWOOD_WIDTH
+  if (continuous) remapToContinuation(g, oldMeta, 0, yOffset, width)
   // Keep the parent Journey's depth/frontier/routeVersion and gates untouched.
   g.branch = GREATWOOD_ID
   g.branchVersion = GREATWOOD_VERSION
@@ -1310,10 +1344,10 @@ export function enterGreatwood(g, { seed, parked = null } = {}) {
   if (g.mode === 'endless') g.world = GREATWOOD_ID
   else delete g.world
   g.area = 'forest'
-  g.width = continuous ? left + roadWidth(oldMeta) : GREATWOOD_WIDTH
-  g.height = GREATWOOD_HEIGHT
+  g.width = width
+  g.height = boardHeight(g)
   if (continuous) {
-    g.continuation = { version: 1, left, yOffset, old: oldMeta, forests: [] }
+    g.continuation = { version: 2, left, yOffset, old: oldMeta, forests: [] }
   } else delete g.continuation
   g.seed = chosenSeed
   g.savedCamp = camp
@@ -1409,7 +1443,7 @@ export function enterGreatwood(g, { seed, parked = null } = {}) {
       if (Array.isArray(h.itemCool)) h.itemCool.fill(0)
     }
   }
-  g.next = Array(g.width * GREATWOOD_HEIGHT).fill(-1)
+  g.next = Array(boardTiles(g)).fill(-1)
   if (!continuous) seatPartyAtOpening(g)
   normalizeHeroProgress(g)
   if (heroesAvailable(g)) meetHeroes(g)
@@ -1470,24 +1504,28 @@ export function enterThreeWatches(g, { seed, parked = null } = {}) {
   const parent = camp
   const continuous = camp.mode === 'journey' && camp.width > W && camp.frontier >= 10
   const oldMeta = expanding ? g.continuation.old : continuous ? continuationOld(camp) : null
-  const left = continuous ? 2 * GREATWOOD_WIDTH : 0
-  const yOffset = 67
+  const legacy = expanding && g.continuation.version === 1
+  const left = legacy ? 2 * GREATWOOD_WIDTH : continuous ? northOrigin(oldMeta) : 0
+  const yOffset = legacy ? 67 : 2 * GREATWOOD_HEIGHT + WOODS
+  const width = legacy ? left + roadWidth(oldMeta) : continuous ? northWidth(oldMeta, 2) : GREATWOOD_WIDTH
   const previousGreatwoodSeed = expanding ? g.seed : Number.isInteger(g.greatwood?.parked?.game?.seed)
     ? g.greatwood.parked.game.seed >>> 0 : hashSeed(campSeed, 0x6777)
-  if (expanding) remapToContinuation(g, null, GREATWOOD_WIDTH, 0)
-  else if (continuous) remapToContinuation(g, oldMeta, left, yOffset)
+  if (legacy) remapToContinuation(g, null, GREATWOOD_WIDTH, 0, width)
+  else if (expanding) remapToContinuation(g, null, 0, GREATWOOD_HEIGHT, width)
+  else if (continuous) remapToContinuation(g, oldMeta, 0, yOffset, width)
   g.branch = THREE_WATCHES_ID
   g.branchVersion = THREE_WATCHES_VERSION
   g.mode = parent.mode === 'endless' ? 'endless' : 'journey'
   if (g.mode === 'endless') g.world = THREE_WATCHES_ID
   else delete g.world
   g.area = 'forest'
-  g.width = continuous ? left + roadWidth(oldMeta) : GREATWOOD_WIDTH
-  g.height = GREATWOOD_HEIGHT
+  g.width = width
+  g.height = boardHeight(g)
   if (continuous) {
     g.continuation = {
-      version: 1, left, yOffset, old: oldMeta,
-      forests: [{ branch: GREATWOOD_ID, seed: previousGreatwoodSeed, left: GREATWOOD_WIDTH }],
+      version: legacy ? 1 : 2, left, yOffset, old: oldMeta,
+      forests: [{ branch: GREATWOOD_ID, seed: previousGreatwoodSeed,
+        ...(legacy ? { left: GREATWOOD_WIDTH } : { left, top: GREATWOOD_HEIGHT }) }],
     }
   } else delete g.continuation
   g.seed = chosenSeed
@@ -1591,7 +1629,7 @@ export function enterThreeWatches(g, { seed, parked = null } = {}) {
       h.target = null
     }
   }
-  g.next = Array(g.width * GREATWOOD_HEIGHT).fill(-1)
+  g.next = Array(boardTiles(g)).fill(-1)
   if (!continuous) seatPartyAtKeep(g)
   normalizeHeroProgress(g)
   if (heroesAvailable(g)) meetHeroes(g)
@@ -2000,7 +2038,7 @@ export function extendWest(g) {
       const tile = sectorStart(g, 5) + 5 - index % 3 + [0, -1, 1][Math.floor(index / 3) % 3] * g.width
       Object.assign(h, station(tile, g.width), { hp: heroStats(h).hp, respawn: 0 })
       if (h.type === 'ranger')
-        Object.assign(h, { input: null, yaw: -Math.PI / 2, pitch: 0, z: 0, vz: 0, grounded: true })
+        Object.assign(h, { input: null, yaw: 0, pitch: 0, z: 0, vz: 0, grounded: true })
     }
     const watches = g.threeWatches?.parked
     if (watches || (g.greatwood?.completed && !g.greatwood.parked))

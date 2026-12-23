@@ -100,15 +100,15 @@ Both roads meet in the courtyard. Here the expedition can keep watch for anyone 
 
 ## After Camp · The Greatwood
 
-A deer path beyond the camp leads to a wide stretch of forest watched from three old rings. The [journal](../config/journal.json) adds one branch entry for the outing. It reveals no new history: only the physical rings, the fog over the deep wood and the practical way to hold them.
+A deer path north of camp leads to a wide stretch of forest watched from three old rings. The [journal](../config/journal.json) adds one branch entry for the outing. It reveals no new history: only the physical rings, the fog over the deep wood and the practical way to hold them.
 
 ### Day 38 · The Greatwood
 
-Past the courtyard's deer path, three worn iron rings stand in one open clearing at the meeting of three overgrown roads. Moss covers the triangle between them, and two staggered stands of trees keep any one post from watching all three. The party can walk the trails to scout the side glades, but the Wardens' old watch rings need living Riflemen to hold them teal and only red standard bearers turn them. Once two rings are held together the western roads open, the columns muster, and the fight moves out to the long bends and an enemy Nexus waiting behind three old foundations.
+Past the courtyard's deer path, three worn iron rings stand in one open clearing at the meeting of three overgrown roads. Moss covers the triangle between them, and two staggered stands of trees keep any one post from watching all three. The party can walk the trails to scout the side glades, but the Wardens' old watch rings need living Riflemen to hold them teal and only red standard bearers turn them. Once two rings are held together the northern roads open, the columns muster, and the fight moves out to the long bends and an enemy Nexus waiting behind three old foundations.
 
 ## After the Greatwood · The Three Watches
 
-Once the Greatwood is secured, a fresh trail is marked beyond Camp. The [journal](../config/journal.json) adds one branch entry for the outing. The party finds three sets of tool marks on the same watch platform and learns to divide the six glades between three trades.
+Once the Greatwood is secured, the trail continues north from the Nexus. The [journal](../config/journal.json) adds one branch entry for the outing. The party finds three sets of tool marks on the same watch platform and learns to divide the six glades between three trades.
 
 ### Day 39 · The Three Watches
 

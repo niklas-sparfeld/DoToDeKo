@@ -76,8 +76,11 @@ export function lightHud(g, start, phase, count, threats) {
   if (g.continuation?.approach) {
     start.hidden = start.disabled = true
     phase.textContent = content('world', g.branch, 'name', g.branch)
-    count.textContent = '←'
-    threats.textContent = tr(isGreatwood(g) ? 'light.walkGreatwood' : 'light.walkWatches')
+    const north = g.continuation.version === 2
+    count.textContent = north ? '↑' : '←'
+    threats.textContent = north
+      ? tr(isGreatwood(g) ? 'light.walkGreatwood' : 'light.walkWatches')
+      : tr(isGreatwood(g) ? 'light.legacyWalkGreatwood' : 'light.legacyWalkWatches')
     return
   }
   if (isThreeWatches(g)) return threeWatchesHud(g, start, phase, count, threats)
@@ -268,7 +271,7 @@ function drawThreeWatchesRoads(c, g, view, ring, z) {
   const map = mapAt(g, 0)
   const gold = '#ffdb83'
   for (const road of THREE_WATCHES_ROADS) {
-    const [u, v] = view.project(road.entry.a, road.entry.b, 0.8)
+    const [u, v] = view.project(map.entries.find(e => e.id === road.id).a, road.entry.b, 0.8)
     c.save()
     c.translate(u, v)
     const scale = Math.min(2, 1 / z)

@@ -28,45 +28,50 @@ export {
   THREE_WATCHES_ROADS, THREE_WATCHES_CONNECTIONS, isThreeWatches, THREE_WATCHES_WIDTH, THREE_WATCHES_HEIGHT,
 }
 export const isForestBoard = g => isGreatwood(g) || isThreeWatches(g)
-export const boardHeight = g => isForestBoard(g) ? GREATWOOD_HEIGHT : H
+export const boardHeight = g => isForestBoard(g) ? forestHeight(g.width) : H
 export const boardTiles = g => (g?.width ?? W) * boardHeight(g)
 export const greatwoodMap = seed => generateGreatwoodMap(seed)
 export const threeWatchesMap = seed => generateThreeWatchesMap(seed)
 
-// Continuous Journey boards place the active forest at x = 0 and retain the
-// earlier Journey sectors to its right. Old-board widths are multiples of W,
-// which keeps the legacy row encoding distinct from forest board strides.
+// Width-only movement helpers must distinguish wrapped Journey rows, legacy
+// side-by-side forests (stride remainder 1/2), and northbound boards (3/4).
+export const northWidth = (old, count) => old.width + 2 + count
+function forestHeight(width) {
+  const count = width % W - 2
+  return count === 1 || count === 2 ? count * GREATWOOD_HEIGHT + FIELD_H : GREATWOOD_HEIGHT
+}
+export const forestX = g => g?.continuation?.version === 2 ? g.continuation.left : 0
 export const isForestWidth = width =>
   width === GREATWOOD_WIDTH || (Number.isInteger(width) && width > 0 && width % W !== 0)
 export const isContinuation = g => !!g?.continuation
 export const activeForestTile = (g, i) => {
   if (!isForestBoard(g)) return false
-  if (!Number.isInteger(i) || i < 0 || i >= g.width * GREATWOOD_HEIGHT) return false
+  if (!Number.isInteger(i) || i < 0 || i >= boardTiles(g)) return false
   const continuation = g.continuation
   if (!continuation) return true
-  return i % g.width < GREATWOOD_WIDTH
+  return greatwoodLocal(g, i) >= 0
 }
 export const greatwoodLocal = (g, i) => {
   if (!Number.isInteger(i) || i < 0 || i >= boardTiles(g)) return -1
   if (!g?.continuation) return i
-  const col = i % g.width, row = Math.floor(i / g.width)
-  if (col >= GREATWOOD_WIDTH || row >= GREATWOOD_HEIGHT) return -1
+  const col = i % g.width - forestX(g), row = Math.floor(i / g.width)
+  if (col < 0 || col >= GREATWOOD_WIDTH || row >= GREATWOOD_HEIGHT) return -1
   return row * GREATWOOD_WIDTH + col
 }
 export const greatwoodGlobal = (g, local) => {
   if (!Number.isInteger(local) || local < 0 || local >= GREATWOOD_WIDTH * GREATWOOD_HEIGHT) return -1
   if (!g?.continuation) return local
   const col = local % GREATWOOD_WIDTH, row = Math.floor(local / GREATWOOD_WIDTH)
-  return row * g.width + col
+  return row * g.width + col + forestX(g)
 }
 const continuationCache = new WeakMap()
-function copyForest(map, source, offset) {
+function copyForest(map, source, offset, top = 0) {
   const width = map.width
-  const total = width * GREATWOOD_HEIGHT
+  const total = width * map.height
   for (let b = 0; b < GREATWOOD_HEIGHT; b++) {
     for (let a = 0; a < GREATWOOD_WIDTH; a++) {
       const src = b * GREATWOOD_WIDTH + a
-      const dst = b * width + offset + a
+      const dst = (b + top) * width + offset + a
       if (dst < 0 || dst >= total) continue
       map.tree[dst] = source.tree?.[src] ? 1 : 0
       map.trail[dst] = source.trail?.[src] ? 1 : 0
@@ -80,15 +85,7 @@ function copyForest(map, source, offset) {
     }
   }
 }
-const rotateGlobal = (g, tile) => {
-  const continuation = g.continuation
-  if (!continuation) return tile
-  const col = tile % GREATWOOD_WIDTH, row = Math.floor(tile / GREATWOOD_WIDTH)
-  return row * g.width + col
-}
-// Fold the Last Light road back above Timberwatch. Its Rime Cut entrance
-// meets the north path and the west gate now directly borders Greatwood.
-// Older continuations have no fold and retain their original coordinates.
+// Version 1 saves retain the original folded road.
 export const roadRise = FIELD_H + 2
 export const roadWidth = old => old.width - (old.fold ?? 0)
 export function roadPoint(old, a, b) {
@@ -97,14 +94,17 @@ export function roadPoint(old, a, b) {
 }
 function buildContinuationMap(g) {
   const continuation = g.continuation
-  const left = continuation.left
-  const totalWidth = left + roadWidth(continuation.old)
-  const total = totalWidth * GREATWOOD_HEIGHT
+  const north = continuation.version === 2
+  const offset = forestX(g)
+  const left = north ? 0 : continuation.left
+  const totalWidth = g.width
+  const total = boardTiles(g)
+  const translate = site => ({ ...site, a: site.a + offset })
   const map = {
     branch: g.branch,
     version: g.branchVersion,
     width: totalWidth,
-    height: GREATWOOD_HEIGHT,
+    height: boardHeight(g),
     area: 'forest',
     depth: 1,
     seed: g.seed,
@@ -131,31 +131,33 @@ function buildContinuationMap(g) {
     oldMask: new Uint8Array(total),
   }
   const active = isThreeWatches(g) ? generateThreeWatchesMap(g.seed ?? 0) : generateGreatwoodMap(g.seed ?? 0)
-  copyForest(map, active, 0)
+  copyForest(map, active, offset)
   Object.assign(map, {
     branch: active.branch,
     version: active.version,
     seed: active.seed,
-    keep: active.keep ? { ...active.keep } : null,
-    entries: (active.entries ?? []).map(entry => ({ ...entry })),
-    rings: (active.rings ?? []).map(ring => ({ ...ring })),
-    ringList: Object.fromEntries((active.rings ?? []).map(ring => [ring.id, { ...ring }])),
-    midpoint: active.midpoint ? { ...active.midpoint } : null,
-    clearing: active.clearing ? { ...active.clearing } : null,
-    supplies: (active.supplies ?? []).map(site => ({ ...site })),
+    keep: active.keep ? { ...active.keep, col: active.keep.col + offset } : null,
+    entries: (active.entries ?? []).map(translate),
+    rings: (active.rings ?? []).map(translate),
+    ringList: Object.fromEntries((active.rings ?? []).map(ring => [ring.id, translate(ring)])),
+    midpoint: active.midpoint ? translate(active.midpoint) : null,
+    clearing: active.clearing ? translate(active.clearing) : null,
+    supplies: (active.supplies ?? []).map(translate),
     siege: active.siege ? {
-      nexus: { ...active.siege.nexus },
-      towers: active.siege.towers.map(site => ({ ...site })),
+      nexus: translate(active.siege.nexus),
+      towers: active.siege.towers.map(translate),
     } : null,
-    signs: (active.signs ?? []).map(site => ({ ...site })),
-    cover: (active.cover ?? []).map(site => ({ ...site })),
-    glades: (active.glades ?? []).map(glade => ({ ...glade })),
-    connections: active.connections ? {
+    signs: (active.signs ?? []).map(translate),
+    cover: (active.cover ?? []).map(translate),
+    glades: (active.glades ?? []).map(glade => ({ ...glade, cx: glade.cx + offset })),
+    connections: north ? {
+      south: { a: offset + GREATWOOD_KEEP.col, b: GREATWOOD_HEIGHT - 1 }, north: { a: offset + GREATWOOD_KEEP.col, b: 0 },
+    } : active.connections ? {
       east: { ...active.connections.east }, west: { ...active.connections.west },
     } : null,
   })
   const rotatePaths = source => Object.fromEntries(Object.entries(source ?? {}).map(([key, tiles]) =>
-    [key, (tiles ?? []).map(tile => rotateGlobal(g, tile))]))
+    [key, (tiles ?? []).map(tile => greatwoodGlobal(g, tile))]))
   map.paths = rotatePaths(active.paths)
   map.pathTiles = rotatePaths(active.pathTiles)
   // Completed earlier forests remain visible and walkable beside the active one.
@@ -165,10 +167,10 @@ function buildContinuationMap(g) {
     const source = forest.branch === 'three-watches'
       ? generateThreeWatchesMap(forest.seed)
       : generateGreatwoodMap(forest.seed)
-    copyForest(map, source, offset)
+    copyForest(map, source, offset, forest.top)
     for (let b = 0; b < GREATWOOD_HEIGHT; b++)
       for (let a = 0; a < GREATWOOD_WIDTH; a++)
-        map.oldMask[b * totalWidth + offset + a] = 1
+        map.oldMask[((forest.top ?? 0) + b) * totalWidth + offset + a] = 1
   }
 
   const old = continuation.old
@@ -185,7 +187,7 @@ function buildContinuationMap(g) {
     const [a, rise] = roadPoint(old, colOld, 0)
     for (let b = -WOODS; b < H + WOODS; b++) {
       const gy = b + yOffset + rise
-      if (gy < 0 || gy >= GREATWOOD_HEIGHT) continue
+      if (gy < 0 || gy >= map.height) continue
       const gx = left + a
       if (gx < 0 || gx >= totalWidth) continue
       const dst = gy * totalWidth + gx
@@ -203,7 +205,28 @@ function buildContinuationMap(g) {
       map.unbuildable[dst] = 1
     }
   }
-  if (old.fold) {
+  if (north) {
+    // Join the existing middle lane at its ends. Only defenders can use
+    // these short links, so the raider graph stays inside its own forest.
+    const gate = offset + GREATWOOD_KEEP.col
+    map.camp = { a: gate - 5, b: yOffset, width: 2 * W, north: true }
+    // Fill the ten rows between the forest and Camp with wooded banks.
+    for (let b = yOffset - WOODS; b < yOffset; b++) {
+      const radius = 30 - Math.floor((b - yOffset + WOODS) * 1.4)
+      map.oldMask.fill(1, b * totalWidth + gate - radius, b * totalWidth + gate + radius + 1)
+    }
+    function link(from, to) {
+      for (let b = from; b <= to; b++) for (let a = gate - 1; a <= gate + 1; a++) {
+        const i = b * totalWidth + a
+        if (map.tree[i] || b >= GREATWOOD_HEIGHT) map.trail[i] = 1
+        map.tree[i] = 0
+        map.pathMask[i] = map.unbuildable[i] = 1
+        if (b >= GREATWOOD_HEIGHT) map.oldMask[i] = 1
+      }
+    }
+    if (continuation.forests.length) link(GREATWOOD_HEIGHT - 5, GREATWOOD_HEIGHT + 3)
+    link(yOffset - WOODS - 5, yOffset + 11)
+  } else if (old.fold) {
     map.camp = { a: left, b: yOffset, width: 2 * W }
     const mid = yOffset + 10
     // Keep the north trail inside the Camp boundary. Leave a broad,
@@ -233,8 +256,7 @@ function continuationLayout(g) {
     const mask = new Uint8Array(map.width * map.height)
     for (let i = 0; i < mask.length; i++) {
       const col = i % map.width, row = Math.floor(i / map.width)
-      if (row >= GREATWOOD_HEIGHT) continue
-      if (col < GREATWOOD_WIDTH || map.oldMask[i]) mask[i] = 1
+      if ((row < GREATWOOD_HEIGHT && col >= forestX(g) && col < forestX(g) + GREATWOOD_WIDTH) || map.oldMask[i]) mask[i] = 1
     }
     cache = { continuation, generation: worldGeneration, seed: g.seed, branch: g.branch, map, mask }
     continuationCache.set(g, cache)
@@ -893,9 +915,9 @@ export const x = (i, width = W) => i % width,
 // board keeps rows 21..30 south and rows 31..40 for north (-10..-1).
 export function fieldCell(a, b, width = W, height) {
   const col = Math.floor(a + 0.5), row = Math.floor(b + 0.5)
-  const forest = height === GREATWOOD_HEIGHT || (height == null && isForestWidth(width))
+  const forest = height == null && isForestWidth(width)
   if (forest) {
-    if (col < 0 || col >= width || row < 0 || row >= GREATWOOD_HEIGHT) return null
+    if (col < 0 || col >= width || row < 0 || row >= forestHeight(width)) return null
     return row * width + col
   }
   if (height != null && height !== H) {
@@ -924,7 +946,7 @@ export function fieldMargin(g) {
 
 export function fieldTile(g, i) {
   if (isForestBoard(g)) {
-    if (!Number.isInteger(i) || i < 0 || i >= g.width * GREATWOOD_HEIGHT) return false
+    if (!Number.isInteger(i) || i < 0 || i >= boardTiles(g)) return false
     if (!g.continuation) return true
     return !!continuationLayout(g)?.mask[i]
   }
@@ -939,7 +961,7 @@ export function worldCell(g, a, b) {
 
 export function cell(a, b, width = W, height) {
   const col = Math.floor(a + 0.5), row = Math.floor(b + 0.5)
-  const h = height ?? (isForestWidth(width) ? GREATWOOD_HEIGHT : H)
+  const h = height ?? (isForestWidth(width) ? forestHeight(width) : H)
   return col < 0 || col >= width || row < 0 || row >= h ? null : row * width + col
 }
 export function position(u, width = W) {
@@ -971,7 +993,11 @@ export function areaAt(depth, g) {
 export function sectorOf(g, i) {
   if (isContinuation(g)) {
     const col = i % g.width
-    if (col < GREATWOOD_WIDTH) return 1
+    if (g.continuation.version === 2) {
+      if (Math.floor(i / g.width) < g.continuation.yOffset - WOODS) return 1
+      const { blocks, frontier } = g.continuation.old
+      return blocks?.[Math.floor(col / W)] ?? frontier - Math.floor(col / W)
+    }
     if (col < g.continuation.left) return 1
     const { old, left, yOffset } = g.continuation
     const oldCol = old.fold && Math.floor(i / g.width) < yOffset - WOODS
@@ -996,7 +1022,8 @@ export function localTile(g, i) {
 export function areaOf(g, i) {
   if (isContinuation(g)) {
     const col = i % g.width
-    if (col < g.continuation.left) return 'forest'
+    if (g.continuation.version === 2 ? Math.floor(i / g.width) < g.continuation.yOffset - WOODS
+      : col < g.continuation.left) return 'forest'
     return areaAt(sectorOf(g, i), g.continuation.old)
   }
   if (isForestBoard(g)) return 'forest'
@@ -1004,8 +1031,6 @@ export function areaOf(g, i) {
 }
 export function depthAt(g, i) {
   if (isContinuation(g)) {
-    const col = i % g.width
-    if (col < g.continuation.left) return 1
     return sectorOf(g, i)
   }
   if (isForestBoard(g)) return 1
@@ -1018,9 +1043,9 @@ export function globalTile(g, local, depth = 1) {
   return Math.floor(local / W) * width + (local % W) + regionX(depth, frontier, g)
 }
 export const greatwoodKeepTile = g =>
-  GREATWOOD_KEEP.row * (g.width ?? GREATWOOD_WIDTH) + GREATWOOD_KEEP.col
+  GREATWOOD_KEEP.row * (g.width ?? GREATWOOD_WIDTH) + GREATWOOD_KEEP.col + forestX(g)
 export const greatwoodEntryTile = (g, entry) =>
-  entry.b * (g.width ?? GREATWOOD_WIDTH) + entry.a
+  entry.b * (g.width ?? GREATWOOD_WIDTH) + entry.a + forestX(g)
 export const sectorStart = (g, depth = g.frontier) =>
   isThreeWatches(g)
     ? greatwoodEntryTile(g, THREE_WATCHES_ENTRIES[1])

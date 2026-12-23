@@ -70,7 +70,7 @@ export function staticTileObstacles(g, i, area, sector, localA, row, map, local)
   }
   const depth = g.mode === 'journey' ? sector : g.depth ?? sector
   const yard = g.routeVersion && depth === 7 && area === 'forest'
-  if ((area === 'camp' || yard) && !add(coverVolume(map?.camp?.width ?? sectorWidth(g, sector), yard, localA, row, !!map?.camp))) return null
+  if ((area === 'camp' || yard) && !add(coverVolume(map?.camp?.width ?? sectorWidth(g, sector), yard, localA, row, map?.camp?.north ? 'north' : !!map?.camp))) return null
   if (area === 'ruins' || g.light && depth >= 6) {
     const id = local ?? localTile(g, i)
     map ??= mapAt(g, i)

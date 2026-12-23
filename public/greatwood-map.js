@@ -5,7 +5,7 @@
 export const GREATWOOD_ID = 'greatwood'
 export const GREATWOOD_VERSION = 2
 // The patrol is authored on a 155 x 63 landscape grid and rotated a quarter
-// turn clockwise so it joins the Journey map as a tall westward slab.
+// turn clockwise so the keep is south of the clearing and the Nexus is north.
 export const GREATWOOD_WIDTH = 63
 export const GREATWOOD_HEIGHT = 155
 const SOURCE_WIDTH = 155
@@ -19,8 +19,7 @@ export const GREATWOOD_ENTRIES = Object.freeze([
 ])
 export const GREATWOOD_MIDPOINT = Object.freeze({ a: 31, b: 77 })
 export const GREATWOOD_CLEARING = Object.freeze({ a: 31, b: 77, rx: 8.5, ry: 12 })
-// The eastern path meets the Journey map at the old north gate. The western
-// path leaves toward the next forest from the old south gate.
+// Side gates retained for version 1 Journey saves.
 export const GREATWOOD_CONNECTIONS = Object.freeze({
   east: Object.freeze({ a: 62, b: 77 }),
   west: Object.freeze({ a: 0, b: 88 }),

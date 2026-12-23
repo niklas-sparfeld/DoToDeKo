@@ -1,7 +1,7 @@
 import {
   H, W, x, y, cell, fieldCell, forestMargin, WOODS, position, treeAt, laneAt,
   pads, areaOf, areaAt, globalTile, sectorStart, sectorEnd, sectorMap, yardBarricades,
-  fieldTile, isContinuation,
+  fieldTile, forestX, isContinuation,
 } from './world.js'
 import { t } from './i18n.js'
 import { rules, enemy, itemTint } from './config.js'
@@ -31,7 +31,7 @@ function terrainColor(g, i, boardMap = null) {
   if (boardMap ? boardMap.tree[i] : treeAt(g, i)) return wooded
   const area = areaOf(g, i)
   const col = x(i, g.width)
-  const row = y(i, g.width) - (isContinuation(g) && col >= g.continuation.left ? g.continuation.yOffset : 0)
+  const row = y(i, g.width) - (isContinuation(g) && (g.continuation.version === 2 || col >= g.continuation.left) ? g.continuation.yOffset : 0)
   if (area === 'ruins') {
     return row < 0 || row >= H ? meadow : ruinsEarth
   }
@@ -86,7 +86,7 @@ function drawMinimapMarkers(c, g, t) {
   const ringEnd = g.mode === 'journey' ? sectorEnd(g, ringDepth) : sectorEnd(g)
   const ringRadius = Math.max(3.5, unit * 0.8)
   const endpoints = isGreatwood(g) || isThreeWatches(g)
-    ? [...GREATWOOD_ENTRIES.map(e => e.b * g.width + e.a), ringEnd]
+    ? [...GREATWOOD_ENTRIES.map(e => e.b * g.width + e.a + forestX(g)), ringEnd]
     : [ringStart, ringEnd]
   for (const i of endpoints) {
     if (!tileIn(i) || isHidden(g, i)) continue
@@ -135,10 +135,10 @@ function drawMinimapMarkers(c, g, t) {
         c.restore()
       }
       if (phase === 'opening') {
-        arrow(GREATWOOD_MIDPOINT.a, GREATWOOD_MIDPOINT.b, '#ff806d', 1.05)
-        markerDiamond(c, ...tileCenter(GREATWOOD_MIDPOINT.b * g.width + GREATWOOD_MIDPOINT.a), '#ff5142', Math.max(3, unit * 0.7))
+        arrow((forestX(g) + GREATWOOD_MIDPOINT.a), GREATWOOD_MIDPOINT.b, '#ff806d', 1.05)
+        markerDiamond(c, ...tileCenter(GREATWOOD_MIDPOINT.b * g.width + (forestX(g) + GREATWOOD_MIDPOINT.a)), '#ff5142', Math.max(3, unit * 0.7))
       } else if (phase === 'reveal' || phase === 'field') {
-        for (const entry of GREATWOOD_ENTRIES) arrow(entry.a + 2, entry.b, '#bd53ff', 0.8)
+        for (const entry of GREATWOOD_ENTRIES) arrow(forestX(g) + entry.a + 2, entry.b, '#bd53ff', 0.8)
       }
       for (const [index, site] of (mapAt(g, 0).supplies ?? GREATWOOD_SUPPLIES).entries()) {
         const tile = site.b * g.width + site.a
@@ -332,7 +332,9 @@ export function minimap(canvas, g, focus = null, view = null) {
   const boardMap = forest ? mapAt(g, 0) : null
   for (let v = -extra; v < rows + extra; v++) for (let u = region.x; u < region.x + region.width; u++) {
     const i = fieldCell(u, v, g.width, rows)
-    if (i == null || !fieldTile(g, i) || isHidden(g, i)) continue
+    if (i == null || !fieldTile(g, i)) continue
+    const hidden = isHidden(g, i)
+    if (hidden && !boardMap?.camp?.north) continue
     const [a, b] = t.point(u, v)
     c.beginPath()
     c.moveTo(a - hux - hvx, b - huy - hvy)
@@ -341,7 +343,7 @@ export function minimap(canvas, g, focus = null, view = null) {
     c.lineTo(a - hux + hvx, b - huy + hvy)
     c.closePath()
     const dim = forest && !isVisible(g, i)
-    c.fillStyle = dim
+    c.fillStyle = hidden ? '#203e35' : dim
       ? (boardMap.tree[i] ? '#223328' : '#4b5938')
       : terrainColor(g, i, boardMap)
     c.fill()

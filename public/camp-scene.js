@@ -49,9 +49,9 @@ function drawFire(box, a, b) {
 }
 
 // Local sector geometry travels with the landscape when the frontier moves.
-export function clearing(width, westGate = false) {
+export function clearing(width, gateSide = false) {
   return geometry(box => {
-    campModels(width, box, box, westGate)
+    campModels(width, box, box, gateSide)
     for (const [a, b] of fires) {
       if (a >= width) continue
       drawFire(box, a, b)

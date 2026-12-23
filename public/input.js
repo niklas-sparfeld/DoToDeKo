@@ -1118,7 +1118,7 @@ export function createInput(app, api) {
         e.preventDefault()
         const glade = mapAt(g, 0).glades?.find(site => site.id === road.id + '-outer')
         if (glade) view.focus(glade.cx, glade.cy)
-        else view.focus(road.entry.a + 4, road.entry.b)
+        else view.focus(mapAt(g, 0).entries.find(e => e.id === road.id).a + 4, road.entry.b)
         toast(t('input.roadCamera', { road: road.name }))
         return
       }

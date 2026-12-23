@@ -18,7 +18,7 @@ import { clearing, yardCamp, rangerView } from './camp-scene.js'
 import { lightTrails, nightMist, terrainGround } from './land.js'
 import { coarseTerrain, terrainBytes, terrainLod, trimDetails, unpackMesh } from './terrain-lod.js'
 import {
-  isGreatwood, isThreeWatches, isForestBoard, mapAt, elevationAt, fieldCell, cell, regionX, sectorWidth, areaAt, areaOf, sectorOf, localTile, fieldTile, greatwoodLocal, isContinuation, GREATWOOD_WIDTH,
+  isGreatwood, isThreeWatches, isForestBoard, mapAt, elevationAt, fieldCell, cell, regionX, sectorWidth, areaAt, areaOf, sectorOf, localTile, fieldTile, forestX, isContinuation, GREATWOOD_WIDTH, GREATWOOD_HEIGHT,
   sectorMap, modelScale, yardFires, yardBarricades, yardBarricadeHeight, yardBarricadeCrossing, yardBarricadeRaised,
   W,
   START,
@@ -364,7 +364,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
       group.ghosts = new T.Group()
       group.add(group.forts, group.ghosts)
       const camp = mapAt(g, 0).camp
-      if (camp) fixed(group, clearing(camp.width, true), camp.a, camp.b)
+      if (camp) fixed(group, clearing(camp.width, camp.north ? 'north' : true), camp.a, camp.b)
       group.chunks = new Map()
       group.ground = () => 0
       terrainCache.set(1, group)
@@ -373,7 +373,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
     }
     syncBuildings(g, group, 1, g.towers)
     const { explored, sight } = isThreeWatches(g) ? g.threeWatches : g.greatwood
-    const composite = isContinuation(g)
+    const composite = isContinuation(g), origin = forestX(g)
     if (group.explored === explored && group.sight === sight && group.grid === showGrid &&
         group.width === g.width) return
     const map = mapAt(g, 0)
@@ -388,13 +388,12 @@ export function battlefield(canvas, { detailBudget } = {}) {
           const lo = (row * g.width + a) >> 2, hi = Math.ceil((row * g.width + endX) / 4)
           key += explored.slice(lo, hi) + sight.slice(lo, hi)
         } else {
-          if (a < GREATWOOD_WIDTH) {
-            const localStart = row * GREATWOOD_WIDTH + a
-            const localEnd = row * GREATWOOD_WIDTH + Math.min(endX, GREATWOOD_WIDTH)
+          if (a < origin + GREATWOOD_WIDTH && endX > origin && row < GREATWOOD_HEIGHT) {
+            const localStart = row * GREATWOOD_WIDTH + Math.max(0, a - origin)
+            const localEnd = row * GREATWOOD_WIDTH + Math.min(endX - origin, GREATWOOD_WIDTH)
             const lo = localStart >> 2, hi = Math.ceil(localEnd / 4)
             key += explored.slice(lo, hi) + sight.slice(lo, hi)
           }
-          if (endX > GREATWOOD_WIDTH) key += 'o'
         }
       }
       if (previous?.key === key) {
@@ -411,12 +410,24 @@ export function battlefield(canvas, { detailBudget } = {}) {
       const batch = new Batch(), lines = []
       for (let z = b; z < endY; z++) for (let x = a; x < endX; x++) {
         const i = z * g.width + x
-        if (!fieldTile(g, i) || isHidden(g, i)) continue
+        if (!fieldTile(g, i)) continue
+        if (isHidden(g, i)) {
+          // A continuous silhouette under fog, independent of hidden terrain.
+          if (map.camp?.north) {
+            const edge = Math.min(x - origin, origin + GREATWOOD_WIDTH - 1 - x, z, GREATWOOD_HEIGHT - 1 - z)
+            const ripple = Math.sin(z * .31 + x * .26) + Math.cos(z * .14 - x * .37)
+            const tone = Math.min(1, Math.max(.18, (edge + ripple + 1) / 7)) * (.8 + (i * 13 % 11) / 55)
+            batch.at(x, z)(0, 0, 0, unit, 0, unit, '#203e35', tone)
+          }
+          continue
+        }
         const shade = isVisible(g, i) ? 1 : 0.32
         const box = batch.at(x, z)
-        const oldRegion = composite && x >= GREATWOOD_WIDTH
+        const oldRegion = composite && map.oldMask[i]
         const area = oldRegion ? areaOf(g, i) : null
-        const grass = map.camp && z >= map.camp.b + 9 && z <= map.camp.b + 11 &&
+        const grass = map.camp?.north && Math.abs(x - map.camp.a - 5) <= 1 &&
+          z >= map.camp.b - 14 && z <= map.camp.b + 11 ? '#b68b60'
+          : map.camp && !map.camp.north && z >= map.camp.b + 9 && z <= map.camp.b + 11 &&
           x >= map.camp.a - 23 && x <= map.camp.a + 6 ? '#b68b60'
           : map.pathMask[i] ? '#98a754'
           : oldRegion ? (area === 'ruins' ? '#8f6e4a' : area === 'ravine' ? '#bb7551'
