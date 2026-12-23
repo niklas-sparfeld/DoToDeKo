@@ -1415,9 +1415,11 @@ app.bindingLabel = (role, id) => cursor.bindingLabel(role, id)
 hud.setupSkillSlots()
 lobby = createLobby({
   profile,
-  onJoin: (runId) => {
+  onJoin: (runId, run) => {
     clearRunState()
-    net.connect(runId)
+    net.connect(runId, {
+      takenSeats: (run?.roster ?? []).filter(member => member.online).map(member => member.seat),
+    })
   },
 })
 renderLanguageButtons($('settingsLanguage'))

@@ -85,7 +85,7 @@ export function skillInfo(h, slot = 0, key = 'QWER'[slot]) {
     statsCaption = t('choices.rank1Preview')
     stats = skillStats(rankedSkill(base, 1))
     if (locked) hints.push({ text: t('choices.unlocksAtLevel', { level: unlock }) })
-    else if (points > 0) hints.push({ keys: ['Ctrl+' + key, '+'], text: t('choices.learn') })
+    else if (points > 0) hints.push({ keys: ['+'], text: t('choices.learn') })
     else hints.push({ text: t('choices.noSkillPointsYet') })
   } else if (rank < max) {
     badge = t('choices.rankOf', { rank, max })
@@ -93,7 +93,7 @@ export function skillInfo(h, slot = 0, key = 'QWER'[slot]) {
     stats = withUpgrade(skillStats(rankedSkill(base, rank)), skillStats(rankedSkill(base, rank + 1)))
     const nextLevel = skillRankLevel(base, rank + 1)
     if (level < nextLevel) hints.push({ text: t('choices.rankUnlockLevel', { rank: rank + 1, level: nextLevel }) })
-    else if (points > 0) hints.push({ keys: ['Ctrl+' + key, '+'], text: t('choices.upgrade') })
+    else if (points > 0) hints.push({ keys: ['+'], text: t('choices.upgrade') })
     else hints.push({ text: t('choices.noSkillPointsYet') })
   } else {
     badge = t('choices.rankOf', { rank, max })

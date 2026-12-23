@@ -1892,6 +1892,40 @@ test('idle chat and run streams keep alive with SSE comments', async () => {
   }
 })
 
+test('a returning browser reclaims its named seat without duplicating it', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, tab, second
+  try {
+    server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
+    const run = await createRun(server.port, cookie)
+    tab = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
+    assert.equal(tab.seat, 1)
+    tab.close()
+    let roster
+    for (let n = 0; n < 100; n++) {
+      roster = (await listRuns(server.port, cookie)).find(item => item.id === run.id).roster
+      if (roster.find(player => player.seat === 1)?.online === false) break
+      await new Promise(resolve => setTimeout(resolve, 10))
+    }
+    assert.equal(roster.find(player => player.seat === 1)?.online, false)
+    tab = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
+    assert.equal(tab.seat, 1)
+    roster = (await listRuns(server.port, cookie)).find(item => item.id === run.id).roster
+    assert.deepEqual(roster.filter(player => player.name === 'Alice').map(player => [player.seat, player.online]), [
+      [1, true],
+    ])
+    second = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
+    assert.equal(second.seat, 2)
+  } finally {
+    tab?.close()
+    second?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('a reconnecting tab reclaims its remembered seat from a lingering stream', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')

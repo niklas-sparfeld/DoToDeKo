@@ -17,6 +17,13 @@ test('hero shortcuts ignore builder rebinds and Ctrl+C cycles both basic stat pa
   assert.equal(app.basicStatsPage, 0)
 })
 
+test('hero skill keys ignore Ctrl so browser shortcuts stay native', t => {
+  const { app, calls, press } = controls(t, { hero: true })
+  for (const key of 'qwer') press(key, true)
+  assert.deepEqual(calls, [])
+  assert.equal(app.tool, 'move')
+})
+
 test('hero defaults leave specialist commands unbound and reset only the visible groups', t => {
   const settings = { [BINDING_STORAGE]: { builder: { tower0: 'KeyN' }, common: { ping: 'KeyB' } } }
   const { app, calls, press, input } = controls(t, { hero: true, settings })

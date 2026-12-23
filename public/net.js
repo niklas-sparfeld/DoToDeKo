@@ -7,18 +7,35 @@ const seatKey = (runId) => 'bramblewatch.seat.' + runId
 
 export function createNet(app, handlers, version, nickname = () => '', skin = () => '') {
   let events, token, currentRun = null, checking = false, latest = null
-  function savedSeat(runId) {
+  function getStorage(name) {
     try {
-      const n = Number(sessionStorage.getItem(seatKey(runId)))
+      return globalThis[name] ?? null
+    } catch {
+      return null
+    }
+  }
+  function storedSeat(storage, runId) {
+    try {
+      const n = Number(storage?.getItem(seatKey(runId)))
       return Number.isInteger(n) && n > 0 ? n : null
     } catch {
       return null
     }
   }
+  function savedSeat(runId, taken = null) {
+    for (const name of ['sessionStorage', 'localStorage']) {
+      const seat = storedSeat(getStorage(name), runId)
+      if (seat && !taken?.has(seat)) return seat
+    }
+    return null
+  }
   function rememberSeat(runId, n) {
-    try {
-      sessionStorage.setItem(seatKey(runId), String(n))
-    } catch {}
+    for (const name of ['sessionStorage', 'localStorage']) {
+      const storage = getStorage(name)
+      try {
+        storage?.setItem(seatKey(runId), String(n))
+      } catch {}
+    }
   }
   function rememberRun(runId) {
     try {
@@ -95,7 +112,7 @@ export function createNet(app, handlers, version, nickname = () => '', skin = ()
         checking = false
       })
   }
-  function connect(runId) {
+  function connect(runId, { takenSeats = [] } = {}) {
     events?.close()
     events = null
     token = null
@@ -105,7 +122,7 @@ export function createNet(app, handlers, version, nickname = () => '', skin = ()
     app.online = false
     const query = new URLSearchParams()
     query.set('run', runId)
-    const id = savedSeat(runId)
+    const id = savedSeat(runId, new Set(takenSeats))
     if (id) query.set('seat', id)
     if (version) query.set('v', version)
     const name = nickname()

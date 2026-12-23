@@ -669,7 +669,7 @@ function startRoom(run, seat) {
   assignRoles(run)
   return
 }
-async function chooseSeat(run, requested) {
+async function chooseSeat(run, requested, nickname = '') {
   const usable = Number.isInteger(requested) && requested > 0 && requested <= run.serial && !run.bots.has(requested)
   if (usable && !seatTaken(run, requested)) return { seat: requested }
   if (usable) {
@@ -681,6 +681,12 @@ async function chooseSeat(run, requested) {
       if (!seatTaken(run, requested)) return { seat: requested }
     }
     return { seat: requested, replace: [...run.sessions].filter(session => session.seat === requested) }
+  }
+  if (nickname) {
+    for (const [seat, name] of run.names) {
+      if (name !== nickname || seat > run.serial || run.bots.has(seat) || seatTaken(run, seat)) continue
+      return { seat }
+    }
   }
   return { seat: ++run.serial }
 }
@@ -988,10 +994,10 @@ const route = async (req, res) => {
       if (url.searchParams.has('v')) return res.end()
     }
     const token = randomUUID()
-    const placement = await chooseSeat(run, Number(url.searchParams.get('seat')))
+    const nickname = cleanNickname(url.searchParams.get('name'))
+    const placement = await chooseSeat(run, Number(url.searchParams.get('seat')), nickname)
     if (res.destroyed) return
     const { seat } = placement
-    const nickname = cleanNickname(url.searchParams.get('name'))
     if (nickname) {
       run.names.set(seat, nickname)
       run.skins.set(seat, normalizeSkin(url.searchParams.get('skin') || DEFAULT_SKIN))

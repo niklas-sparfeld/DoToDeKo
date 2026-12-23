@@ -431,7 +431,7 @@ export function createLobby({ profile, onJoin }) {
     join.className = 'primary'
     join.textContent = t(running ? 'lobby.join' : 'lobby.continue')
     join.disabled = !!joining
-    join.onclick = () => joinRun(run.id)
+    join.onclick = () => joinRun(run)
     const rename = document.createElement('button')
     rename.textContent = t('lobby.rename')
     rename.disabled = !!joining
@@ -469,13 +469,14 @@ export function createLobby({ profile, onJoin }) {
       savedList.append(empty)
     }
   }
-  function joinRun(runId) {
+  function joinRun(run) {
     if (joining || creating) return
+    const runId = typeof run === 'string' ? run : run.id
     joining = runId
     if (createDialog.open) createDialog.close()
     setStatus(t('lobby.joining'))
     render()
-    onJoin(runId)
+    onJoin(runId, typeof run === 'string' ? null : run)
   }
   async function renameRun(run) {
     const input = window.prompt(t('lobby.renamePrompt'), run.name)
@@ -533,7 +534,7 @@ export function createLobby({ profile, onJoin }) {
       creating = false
       setStatus('')
       setCreateStatus('')
-      joinRun(run.id)
+      joinRun(run)
     } catch (error) {
       creating = false
       setStatus('')
