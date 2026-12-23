@@ -1442,8 +1442,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       learn.disabled = !canLearn
       if (canLearn) learn.textContent = '+' + h.points
       const baseName = content('skill', heroStats(h).skills?.[slot], 'name', base.name)
-      learn.title = tr(rank ? 'hud.upgradeSkill' : 'hud.learnSkill', { name: baseName })
-      learn.setAttribute('aria-label', tr(rank ? 'hud.upgradeSkillAria' : 'hud.learnSkillAria', { name: baseName }))
+      learn.title = tr(rank ? 'hud.upgradeSkill' : 'hud.learnSkill', { name: baseName, key })
+      learn.setAttribute('aria-label', tr(rank ? 'hud.upgradeSkillAria' : 'hud.learnSkillAria', { name: baseName, key }))
     }
     $('tools').setAttribute('aria-label', tr('hud.characterCommands', { name }))
     const roleButton = $('role')

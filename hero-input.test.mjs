@@ -17,10 +17,17 @@ test('hero shortcuts ignore builder rebinds and Ctrl+C cycles both basic stat pa
   assert.equal(app.basicStatsPage, 0)
 })
 
-test('hero skill keys ignore Ctrl so browser shortcuts stay native', t => {
+test('Ctrl+skill learns or upgrades without entering cast targeting', t => {
   const { app, calls, press } = controls(t, { hero: true })
-  for (const key of 'qwer') press(key, true)
-  assert.deepEqual(calls, [])
+  for (const key of 'qwer') {
+    assert.equal(press(key, true), true, 'Ctrl+key prevents the browser default')
+  }
+  assert.deepEqual(calls, [
+    ['learn', null, { slot: 0 }],
+    ['learn', null, { slot: 1 }],
+    ['learn', null, { slot: 2 }],
+    ['learn', null, { slot: 3 }],
+  ])
   assert.equal(app.tool, 'move')
 })
 

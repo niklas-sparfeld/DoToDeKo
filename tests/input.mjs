@@ -59,9 +59,11 @@ export function controls(t, { hero = false, blueprint = false, settings = {}, op
   }
   const { manageTowers } = createHud(app, { send })
   const input = createInput(app, { view, update() {}, toast() {}, manageTowers, send, openDraft })
-  function press(key, ctrlKey = false, shiftKey = false) {
+  function press(key, ctrlKey = false, shiftKey = false, altKey = false) {
     const code = /^\d$/.test(key) ? 'Digit' + key : key.length === 1 ? 'Key' + key.toUpperCase() : key
-    document.onkeydown({ key, code, ctrlKey, shiftKey, preventDefault() {} })
+    let prevented = false
+    document.onkeydown({ key, code, ctrlKey, shiftKey, altKey, preventDefault() { prevented = true } })
+    return prevented
   }
   function pointer(x, options = {}) {
     return { clientX: x, clientY: 200, pointerId: 1, pointerType: 'mouse', button: 0, preventDefault() {}, ...options }

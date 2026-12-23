@@ -51,9 +51,10 @@ export function castModeLabel(mode) {
   return CAST_MODE_LABELS[normalizeCastMode(mode)]
 }
 
-// Resolve a key press into the immediate client action. Shift quick-casts and
-// Alt self-casts. Other modifiers stay native so browser shortcuts still work.
-export function castPressAction(mode, { shape = 'circle', shift = false, alt = false } = {}) {
+// Resolve a key press into the immediate client action. Modifiers keep their
+// existing meaning: Shift quick-casts, Alt self-casts and Ctrl learns.
+export function castPressAction(mode, { shape = 'circle', shift = false, alt = false, ctrl = false } = {}) {
+  if (ctrl) return 'learn'
   if (alt) return 'self'
   if (shift) return 'quick'
   const resolved = normalizeCastMode(mode)

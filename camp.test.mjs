@@ -585,6 +585,16 @@ test('Rifleman crouches with C only so Ctrl+W cannot close the window', () => {
   assert.match(input, /const hKey = \(e\.key\.toLowerCase\(\) === 'h' \|\| e\.code === 'KeyH'\) && !e\.repeat && !e\.altKey && !e\.metaKey/)
 })
 
+test('fullscreen Keyboard Lock captures overhead hero skill keys in Chromium', () => {
+  const client = readFileSync(new URL('./public/camp-client.js', import.meta.url), 'utf8')
+  const start = client.indexOf('const lockedKeys = [')
+  const keys = client.slice(start, client.indexOf(']', start))
+  for (const key of ['KeyQ', 'KeyW', 'KeyE', 'KeyR']) assert.match(keys, new RegExp(`'${key}'`))
+  assert.doesNotMatch(client, /if \(app\.g\?\.hero\.type !== 'ranger'\) return/)
+  assert.match(client, /if \(document\.fullscreenElement\) lockKeyboard\(\)\s*else unlockKeyboard\(\)/)
+  assert.match(client, /if \(app\.g\?\.hero\?\.type === 'ranger'\) unlockKeyboard\(\)\s*else if \(document\.fullscreenElement\) lockKeyboard\(\)/)
+})
+
 test('releasing crouch under a low branch waits for standing clearance', () => {
   const g = battle(10), f = g.party[0]
   Object.assign(f, { a: 4.375, b: 1, z: 1 / 32, crouch: true })

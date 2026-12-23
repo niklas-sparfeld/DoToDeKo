@@ -39,6 +39,6 @@ test('cast press resolution preserves modifiers and self-only immediate casts', 
   assert.equal(castPressAction('quickIndicator', { shape: 'self' }), 'quick')
   assert.equal(castPressAction('normal', { shift: true }), 'quick')
   assert.equal(castPressAction('normal', { alt: true }), 'self')
-  assert.equal(castPressAction('quick', { ctrl: true }), 'quick', 'Ctrl stays native for browser shortcuts')
+  assert.equal(castPressAction('quick', { ctrl: true }), 'learn')
   assert.equal(castPressAction('bogus'), 'aim')
 })

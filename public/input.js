@@ -1061,8 +1061,9 @@ export function createInput(app, api) {
     const spell = skill(g.hero, slot)
     const mode = castModes[slot] ?? 'normal'
     const action = castPressAction(mode, {
-      shape: spell.shape, shift: !!e.shiftKey, alt: !!e.altKey,
+      shape: spell.shape, shift: !!e.shiftKey, alt: !!e.altKey, ctrl: !!e.ctrlKey,
     })
+    if (action === 'learn') return send('learn', null, { slot })
     if (action === 'self') return selfCast(slot)
     if (action === 'quick') return smartCast(slot)
     const error = heroCastError(slot)
@@ -1182,6 +1183,11 @@ export function createInput(app, api) {
     const heroSlot = hero
       ? [0, 1, 2, 3].findIndex(index => matchesBinding(bcode, bindings.hero['cast' + index]))
       : -1
+    if (hero && heroSlot >= 0 && e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault()
+      if (!e.repeat) beginHeroCast(heroSlot, bcode, e)
+      return
+    }
     if (hero && heroSlot >= 0 && e.altKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault()
       if (!e.repeat) beginHeroCast(heroSlot, bcode, e)

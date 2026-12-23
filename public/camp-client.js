@@ -18,8 +18,11 @@ const clamp = n => Math.max(-1, Math.min(1, n))
 // Game keys captured by the Keyboard Lock API while in optional fullscreen (Chromium).
 // Escape is deliberately left unlocked so users can always leave pointer lock/fullscreen.
 const lockedKeys = [
-  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyC', 'KeyF', 'KeyH', 'KeyE', 'KeyR', 'KeyB', 'Space', 'Tab',
-  'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5',
+  'KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyA', 'KeyS', 'KeyD', 'KeyC', 'KeyF', 'KeyG', 'KeyH',
+  'KeyJ', 'KeyP', 'KeyY', 'KeyX', 'KeyV', 'KeyB', 'KeyT', 'KeyU', 'KeyO', 'KeyZ',
+  'Space', 'Tab', 'Backspace',
+  'Digit0', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9',
+  'PageUp', 'PageDown', 'Insert', 'Delete',
   'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
 ]
 
@@ -231,7 +234,6 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     } catch {}
   }
   function lockKeyboard() {
-    if (app.g?.hero.type !== 'ranger') return
     if (!document.fullscreenElement || !navigator.keyboard?.lock) return
     try {
       Promise.resolve(navigator.keyboard.lock(lockedKeys)).catch(() => {})
@@ -310,14 +312,16 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     if (document.hidden) clear()
   })
   document.addEventListener('fullscreenchange', () => {
-    if (!document.fullscreenElement) unlockKeyboard()
+    if (document.fullscreenElement) lockKeyboard()
+    else unlockKeyboard()
     updateFullscreenButton()
   })
   document.addEventListener('pointerlockchange', () => {
     // Acquiring the lock must keep the click/stance keys; losing it should stop input.
     if (document.pointerLockElement !== canvas) {
       clear()
-      unlockKeyboard()
+      if (app.g?.hero?.type === 'ranger') unlockKeyboard()
+      else if (document.fullscreenElement) lockKeyboard()
     } else {
       // The click that captures the mouse must not turn into held fire.
       fire = tap = false
