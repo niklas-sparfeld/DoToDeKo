@@ -977,6 +977,55 @@ test('Blueprint WASD steers relative to the camera without clearing the hand or 
   assert.deepEqual(direction(), { a: 0, b: 0 })
 })
 
+test('Blueprint controls keep modal and editable precedence and cancel held input', t => {
+  const { app, calls, press, map, pointer, window } = controls(t, { blueprint: true })
+  press('1')
+  assert.deepEqual(app.blueprint.hand, { kind: 'type', type: 0 })
+  const dialog = document.getElementById('howToPlay')
+  dialog.open = true
+  press('c', true)
+  assert.equal(app.blueprint.copyBox, false, 'an open modal blocks Blueprint shortcuts')
+  dialog.open = false
+  press('w')
+  const walking = calls.length
+  assert.ok(calls.at(-1)[2].b < 0)
+  // A pointer gesture is canceled on pointercancel and window blur.
+  map.onpointerdown(pointer(80, { clientY: 20 }))
+  assert.equal(app.blueprint.drag.kind, 'blueprint-paint')
+  map.onpointercancel(pointer(80, { clientY: 20 }))
+  assert.equal(app.drag, null)
+  assert.equal(app.blueprint.drag, null)
+  assert.equal(calls.length, walking, 'canceling a paint drag does not send a batch')
+  document.getElementById('softwareCursor').classList = { remove() {} }
+  window.onblur()
+  assert.ok(calls.length > walking)
+  assert.equal(calls.at(-1)[2].a, 0)
+  assert.equal(calls.at(-1)[2].b, 0)
+})
+
+test('Blueprint role behavior and panel stay in blueprint-ui while input dispatches events', () => {
+  const input = readFileSync(root + 'public/input.js', 'utf8')
+  const hud = readFileSync(root + 'public/hud.js', 'utf8')
+  const ui = readFileSync(root + 'public/blueprint-ui.js', 'utf8')
+  assert.match(ui, /export function createBlueprintControls\(/)
+  assert.match(ui, /export function createBlueprintHud\(/)
+  for (const owner of [
+    'function commitBlueprintCells(', 'function executePlannerSelection(', 'function sendBlueprintWalk(',
+    'function startBlueprintPointer(', 'function finishBlueprintPointer(', 'function handleRightClick(',
+  ]) assert.ok(ui.includes(owner), 'owner implementation ' + owner)
+  assert.match(input, /import \{ createBlueprintControls \} from '\.\/blueprint-ui\.js'/)
+  assert.match(input, /const blueprint = createBlueprintControls\(app/)
+  for (const moved of [
+    'function commitBlueprintCells(', 'function executePlannerSelection(', 'function sendBlueprintWalk(',
+    'function startBlueprintPointer(', 'function finishBlueprintPointer(', 'function cancelBlueprintDrag(',
+    'function blueprintTileAt(',
+  ]) assert.equal(input.includes(moved), false, 'input no longer owns ' + moved)
+  assert.match(hud, /import \{ createBlueprintHud \} from '\.\/blueprint-ui\.js'/)
+  assert.match(hud, /const blueprintHud = createBlueprintHud\(/)
+  assert.doesNotMatch(hud, /blueprintQuickbarSlots/)
+  assert.match(ui, /blueprintQuickbarSlots/)
+})
+
 test('Blueprint Copy and Paste are separate buttons', t => {
   const { app, press, map, pointer } = controls(t, { blueprint: true })
   app.g.towers = [{ id: 1, i: 1 * 31 + 4, type: 0, level: 0, hp: 10, max: 10, spent: 10, owner: 1 }]

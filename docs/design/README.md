@@ -1,9 +1,5 @@
 # Future ideas and design notes
 
-## Active work
-
-- [Reduce development cost](development-cost/README.md) gives the order and individual implementation plans for preserving gameplay while simplifying maintenance.
-
 ## Standing design decisions
 
 - [Per-player building slots in each world](building-slots.md) requires an even split of each world’s team limit and both counters inside the gold panel. Implemented; older saves keep their previous rules.

@@ -5,7 +5,7 @@ import {
   itemKind, itemTint, INVENTORY_SIZE,
 } from './config.js'
 import { lightHud } from './light-ui.js'
-import { areaName, pending, towerAllowed, simpleTowerIndices, tradeTowerIndices, blueprintQuickbarSlots } from './expedition.js'
+import { areaName, pending, towerAllowed, simpleTowerIndices, tradeTowerIndices } from './expedition.js'
 import { towerDescription, skillLabel, skillInfo, towerCard, itemStats, itemCard } from './choices.js'
 import { towerInfo, renderTowerInfo } from './towerInfo.js'
 import { enemyInfo, renderEnemyInfo } from './enemyInfo.js'
@@ -29,6 +29,7 @@ import { tradeFor, tradeLocked, watchTrades } from './watch-trades.js'
 import { threeWatchesNextGrant, threeWatchesRemaining } from './three-watches.js'
 import { rookHudState } from './rook-ui.js'
 import { teamPurse } from './rifle-skills.js'
+import { createBlueprintHud } from './blueprint-ui.js'
 import { SELECTION, noneSelection } from './selection.js'
 import { BLUEPRINT, WORKER, builderName, isBlueprintType, isBuilderType } from './builders.js'
 import { t as tr, content } from './i18n.js'
@@ -59,10 +60,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   const ended = () => app.g.phase === 'lost'
   let rookPhaseSeen = null
   $('ping').onclick = () => togglePing?.()
-  $('blueprintCopy').onclick = () => app.blueprintActions?.copy()
-  $('blueprintPaste').onclick = () => app.blueprintActions?.paste()
-  $('blueprintUpgradePlanner').onclick = () => app.blueprintActions?.upgradePlanner()
-  $('blueprintDeconstruct').onclick = () => app.blueprintActions?.sellPlanner()
   $('focusTarget')?.addEventListener('click', () => app.focusActions?.target())
   $('clearFocus')?.addEventListener('click', () => app.focusActions?.clear())
   $('enemyClose').onclick = () => {
@@ -78,10 +75,12 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   let inventoryKey = ''
   let inventoryViews = []
   let inventoryHeroKey = ''
-  let blueprintKey = ''
   let buildsHovered = false
   let buildsFocused = false
   let slotHudKey = ''
+  const blueprintHud = createBlueprintHud(app, {
+    emptyButton: emptyCommandButton, showTip, hideTip, openDraft,
+  })
   const syncBuildsBreakdown = () => {
     const box = $('builds'), panel = $('buildsBreakdown')
     if (!box || !panel) return
@@ -951,67 +950,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   }
 
   function renderBlueprintQuickbar(g) {
-    const host = $('blueprintQuickbar')
-    if (!host) return
-    const hand = app.blueprint?.hand
-    const slots = blueprintQuickbarSlots(g, g.hero?.player ?? app.seat)
-    const key = JSON.stringify([g.hero?.type, rules.towers, slots, hand?.kind, hand?.type])
-    if (blueprintKey === key) return
-    blueprintKey = key
-    host.replaceChildren()
-    for (const [slot, entry] of slots.entries()) {
-      const keyLabel = String(slot + 1)
-      if (!entry) {
-        host.append(emptyCommandButton(keyLabel))
-        continue
-      }
-      if (entry.kind === 'chooseTrade') {
-        const button = document.createElement('button')
-        button.type = 'button'
-        button.className = 'choose-trade'
-        button.dataset.chooseTrade = 'true'
-        button.dataset.slot = keyLabel
-        button.textContent = tr('commands.chooseTrade')
-        button.setAttribute('aria-label', tr('commands.chooseTrade'))
-        button.title = tr('commands.chooseTrade')
-        button.onclick = () => {
-          hideTip()
-          openDraft?.()
-        }
-        host.append(button)
-        continue
-      }
-      const index = entry.index
-      const tower = rules.towers[index]
-      if (!tower) {
-        host.append(emptyCommandButton(keyLabel))
-        continue
-      }
-      const button = document.createElement('button')
-      button.type = 'button'
-      button.dataset.index = String(index)
-      button.dataset.slot = keyLabel
-      button.dataset.description = towerDescription(index) + ' (' + keyLabel + ')'
-      button.setAttribute('aria-label', button.dataset.description)
-      button.setAttribute('aria-pressed', String(hand?.kind === 'type' && hand.type === index))
-      button.title = towerDescription(index) + tr('hud.keySuffix', { key: slot + 1 })
-      button.style.color = tower.color
-      button.innerHTML =
-        '<svg viewBox="0 0 24 24" aria-hidden="true">' +
-        (towerIcons[tower.levels[0].slow ? 'frost' : tower.structure] ?? '') +
-        '</svg><kbd>' + keyLabel + '</kbd><small>' + tower.levels[0].cost + 'g</small>'
-      button.onclick = () => {
-        hideTip()
-        app.blueprintActions?.equip(index)
-      }
-      button.onpointerenter = () => {
-        if (!button.disabled) showTip({ kind: 'tower', index })
-      }
-      button.onpointerleave = () => hideTip()
-      button.onfocus = () => showTip({ kind: 'tower', index })
-      button.onblur = () => hideTip()
-      host.append(button)
-    }
+    blueprintHud.render(g)
   }
 
   function renderBasicStats(h, g) {
@@ -1055,18 +994,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       if (badge) badge.textContent = key
       ping.setAttribute('aria-keyshortcuts', key + ' Alt+F')
     }
-    const blueprintLabel = (id, fallback) => label('blueprint', id, fallback)
-    const setBlueprintTool = (id, bindingId, fallback, titleKey, ariaKey) => {
-      const button = $(id)
-      if (!button) return
-      const key = blueprintLabel(bindingId, fallback)
-      button.title = tr(titleKey, { key })
-      button.setAttribute('aria-label', tr(ariaKey, { key }))
-    }
-    setBlueprintTool('blueprintCopy', 'copy', 'C', 'commands.copyTitle', 'commands.copyAria')
-    setBlueprintTool('blueprintPaste', 'paste', 'V', 'commands.pasteTitle', 'commands.pasteAria')
-    setBlueprintTool('blueprintUpgradePlanner', 'upgradePlanner', 'U', 'commands.upgradeToolTitle', 'commands.upgradeToolAria')
-    setBlueprintTool('blueprintDeconstruct', 'sellPlanner', 'D', 'commands.deconstructTitle', 'commands.deconstructAria')
+    blueprintHud.refreshShortcutLabels(label)
   }
 
   function update() {
@@ -1259,19 +1187,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         button.setAttribute('aria-pressed', app.tool === 'build' && app.type === index)
       }
     }
-    for (const button of Array.from($('blueprintQuickbar')?.children ?? [])) {
-      if (button.dataset?.chooseTrade) {
-        button.disabled = !online || ended()
-        continue
-      }
-      if (button.dataset?.index == null) continue
-      const index = Number(button.dataset.index)
-      const unavailable = noBuild || !towerAllowed(g, index, g.hero?.player) || !rules.towers[index]
-      button.classList.toggle('unavailable', unavailable)
-      button.disabled = unavailable || ended()
-      button.setAttribute('aria-label', unavailable ? tr('hud.planUnavailable') : button.dataset.description)
-      button.setAttribute('aria-pressed', String(app.blueprint?.hand?.kind === 'type' && app.blueprint.hand.type === index))
-    }
+    blueprintHud.sync(g, { noBuild, online, blueprint })
     for (const [id, active] of [
       ['cmdRepair', app.tool === 'repair'], ['cmdRush', app.tool === 'rush' || !!app.rushArmed],
     ]) {
@@ -1279,19 +1195,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       if (!button) continue
       button.classList.toggle('active', active)
       button.setAttribute('aria-pressed', String(active))
-    }
-    if (blueprint) {
-      const { copyBox, planner } = app.blueprint
-      const copyButton = $('blueprintCopy')
-      if (copyButton) {
-        copyButton.setAttribute('aria-pressed', String(!!copyBox))
-      }
-      const pasteButton = $('blueprintPaste')
-      if (pasteButton) pasteButton.setAttribute('aria-pressed', 'false')
-      const upgradeTool = $('blueprintUpgradePlanner')
-      if (upgradeTool) upgradeTool.setAttribute('aria-pressed', String(planner === 'upgrade'))
-      const deconstruct = $('blueprintDeconstruct')
-      if (deconstruct) deconstruct.setAttribute('aria-pressed', String(planner === 'sell'))
     }
     const h = g.hero
     const name = heroDisplayName(h.type, heroStats(h).name)

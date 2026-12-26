@@ -102,6 +102,11 @@ progression when testing those mechanics.
   and slot accounting for Foreman previews, Engineer batches, relocation and
   execution. Keep command differences such as waiting ghosts, batch routes and
   relocation sources in `actions.js`.
+- **Blueprint role** — `blueprint-ui.js` owns Blueprint previews, clipboard and
+  layout history, planner controls, walking directives, pointer gestures and
+  quickbar/tool rendering. `input.js` keeps event registration and dispatch
+  precedence; `client.js` keeps preview caching and `hud.js` delegates panel
+  updates.
 - **Routes and cover** — `routeFor` computes paths, `walkRoute` handles
   walkers and `navigation.js` checks clearance. Combat sight uses
   `attack-ray.js` and `voxel-world.js`. Share geometry at 32 voxels per tile

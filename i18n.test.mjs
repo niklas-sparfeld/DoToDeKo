@@ -161,7 +161,7 @@ test('retired story, journal and intro keys are absent from the dictionary', () 
 })
 
 test('dynamic UI source keys exist in the German dictionary', () => {
-  const files = ['client.js', 'lobby.js', 'room.js', 'draft.js', 'hud.js', 'camp-client.js', 'light-ui.js', 'input.js', 'roster.js', 'choices.js', 'discovery.js', 'coach.js', 'notices.js']
+  const files = ['client.js', 'lobby.js', 'room.js', 'draft.js', 'hud.js', 'blueprint-ui.js', 'camp-client.js', 'light-ui.js', 'input.js', 'roster.js', 'choices.js', 'discovery.js', 'coach.js', 'notices.js']
   const source = files.map(file => readFileSync(join(root, 'public', file), 'utf8')).join('\n')
   const keys = new Set()
   for (const match of source.matchAll(/(?:^|[^\w$])(?:t|tr)\(\s*'([^']+)'/g)) keys.add(match[1])
