@@ -39,118 +39,18 @@ import {
 import { northWidth, roadRise, roadWidth, hashSeed, boardHeight, boardTiles, greatwoodKeepTile, greatwoodEntryTile } from './world.js'
 import { checkpoints, install, saveCheckpoint, snapshotState } from './checkpoints.js'
 export { checkpoints, install, saveCheckpoint, snapshotState } from './checkpoints.js'
-
-// Only Journey and Endless are advertised as run-creation modes. Legacy camp
-// saves and commands still resolve through resolveMode.
-export const modes = ['journey', 'endless']
-export const endlessAreas = ['ravine', 'forest', 'ruins']
-const legacyEndless = new Set(endlessAreas)
-const worldDefs = () => Array.isArray(rules.worlds) ? rules.worlds : []
-function worldTitle(def) {
-  return rules.progression?.[def.progressionIndex ?? def.depth - 1]?.title ?? def.name
-}
-function slug(value) {
-  return typeof value === 'string'
-    ? value.trim().toLowerCase().replace(/^the\s+/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-    : ''
-}
-function findWorld(value) {
-  const defs = worldDefs()
-  if (value == null) return null
-  if (typeof value === 'number' || /^\d+$/.test(String(value).trim())) {
-    const numeric = Number(value)
-    const byNumber = defs.find(def => def.world === numeric)
-    if (byNumber) return byNumber
-    const byDepth = defs.find(def => def.depth === numeric)
-    if (byDepth) return byDepth
-    if (numeric === 0) return defs.find(def => def.id === 'ravine') ?? defs[0] ?? null
-  }
-  const key = slug(value)
-  if (!key) return null
-  return defs.find(def => {
-    const title = worldTitle(def)
-    return def.id === key || slug(def.name) === key || (title && slug(title) === key) ||
-      def.aliases?.includes(key)
-  }) ?? null
-}
-function legacyWorldForArea(area) {
-  const id = area === 'forest' ? 'mosswood-pass'
-    : area === 'ruins' ? 'sunken-road'
-      : area === 'camp' ? 'timberwatch'
-        : area === 'ravine' ? 'ravine' : null
-  return id ? findWorld(id) : null
-}
-export function worldAllowsBlueprint(value) {
-  const def = typeof value === 'object' && value !== null
-    ? value : findWorld(value) ?? legacyWorldForArea(value)
-  return def?.blueprint === true
-}
-export function endlessWorlds() {
-  return worldDefs().map(def => {
-    const entry = rules.progression?.[def.progressionIndex ?? def.depth - 1]
-    return {
-      id: def.id,
-      name: worldTitle(def),
-      area: def.area,
-      depth: def.depth,
-      act: def.act,
-      world: def.world,
-      description: def.description,
-      blueprint: def.blueprint,
-      characters: Array.isArray(entry?.characters) ? entry.characters.slice() : [],
-    }
-  })
-}
-export function endlessWorldName(value) {
-  const def = findWorld(value)
-  return def ? worldTitle(def) : null
-}
-export function worldDefFor(g) {
-  if (!g) return null
-  if (isThreeWatches(g)) return findWorld('three-watches')
-  if (isGreatwood(g)) return findWorld('greatwood')
-  if (g.mode === 'endless') {
-    if (g.world) return findWorld(g.world)
-    if (!g.routeVersion) return g.depth === 1 && g.area === 'ravine' ? findWorld('ravine') : null
-    return worldDefs().find(def => def.depth === g.depth && def.area === g.area &&
-      def.id !== 'greatwood' && def.id !== 'three-watches') ?? null
-  }
-  if (g.mode === 'journey' && Number.isInteger(g.frontier)) {
-    return worldDefs().find(def => def.depth === g.frontier &&
-      def.id !== 'greatwood' && def.id !== 'three-watches') ?? null
-  }
-  if (g.mode === 'camp') return findWorld('timberwatch')
-  return null
-}
-// Resolve the general Endless mode and its chosen world. Older saves and
-// clients named area families or the world directly; keep accepting aliases.
-export function resolveMode(mode, area, world) {
-  if (legacyEndless.has(mode)) return { mode: 'endless', area: mode, world: null }
-  if (mode === 'endless') {
-    if (world != null) {
-      const def = findWorld(world)
-      if (def) return { mode, area: def.area, depth: def.depth, routeVersion: 1, world: def.id }
-      if (endlessAreas.includes(world)) return { mode, area: world, world: null }
-      return null
-    }
-    if (area != null) {
-      if (endlessAreas.includes(area)) return { mode, area, world: null }
-      const def = findWorld(area)
-      if (def) return { mode, area: def.area, depth: def.depth, routeVersion: 1, world: def.id }
-    }
-    return null
-  }
-  if (mode === 'journey') {
-    if (world != null) {
-      const def = findWorld(world)
-      if (!def) return null
-      return { mode, area: def.area, depth: def.depth, routeVersion: 1, world: def.id, startWorld: def.id }
-    }
-    return { mode, area, world: null }
-  }
-  if (mode === 'camp') return { mode, area: 'camp', world: null }
-  return null
-}
+import {
+  modes, endlessAreas, worldAllowsBlueprint, endlessWorlds, endlessWorldName,
+  worldDefFor, resolveMode, findWorld, legacyWorldForArea,
+} from './modes.js'
+export {
+  modes, endlessAreas, worldAllowsBlueprint, endlessWorlds, endlessWorldName,
+  worldDefFor, resolveMode,
+} from './modes.js'
+import {
+  continuationOld, northOrigin, validContinuation, remapToContinuation,
+  remapPositions, remapTiles,
+} from './continuation.js'
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const isTile = (value, max) => Number.isInteger(value) && value >= 0 && value < max
 
@@ -1167,53 +1067,6 @@ function surfaceGround(g, a, b) {
   return 0
 }
 
-function continuationOld(game) {
-  return {
-    width: game.width,
-    seed: game.seed >>> 0,
-    mode: game.mode,
-    frontier: game.frontier,
-    depth: game.depth,
-    area: game.area,
-    discovered: game.discovered ?? null,
-    firstCamp: game.firstCamp ?? null,
-    routeVersion: game.routeVersion ?? 0,
-    blocks: Array.isArray(game.blocks) ? [...game.blocks] : null,
-    savedLanes: game.savedLanes ? structuredClone(game.savedLanes) : null,
-  }
-}
-
-// Align the south entrance with the muster point five tiles into Timberwatch.
-function northOrigin(old) {
-  return (old.blocks?.indexOf(5) ?? old.frontier - 5) * W + 5 - GREATWOOD_KEEP.col
-}
-function validContinuation(state) {
-  const c = state?.continuation
-  if (!isRecord(c) || ![1, 2].includes(c.version) || !isRecord(c.old)) return false
-  if (!Number.isInteger(c.left) || c.left <= 0 || (c.version === 1 && c.left % GREATWOOD_WIDTH !== 0)) return false
-  if (!Number.isInteger(c.yOffset) || c.yOffset < 0) return false
-  const old = c.old
-  if (!Number.isInteger(old.width) || old.width < W || old.width % W !== 0) return false
-  if (!Number.isInteger(old.seed) || old.seed < 0 || old.seed > 0xffffffff) return false
-  if (!Number.isInteger(old.frontier) || old.frontier < 1) return false
-  if (old.blocks !== null && old.blocks !== undefined &&
-      (!Array.isArray(old.blocks) || !old.blocks.every(d => Number.isInteger(d) && d >= 1))) return false
-  if (!Array.isArray(c.forests ?? []) || !(c.forests ?? []).every(forest =>
-    isRecord(forest) && Number.isInteger(forest.left) && forest.left >= 0 &&
-    (forest.branch === GREATWOOD_ID || forest.branch === THREE_WATCHES_ID) &&
-    Number.isInteger(forest.seed))) return false
-  if (old.fold != null && (!Number.isInteger(old.fold) || old.fold <= 0 ||
-      old.fold % W || old.fold > old.width / 2)) return false
-  if (c.version === 2) {
-    const count = state.branch === THREE_WATCHES_ID ? 2 : 1
-    return !old.fold && c.left === northOrigin(old) && c.left + GREATWOOD_WIDTH <= old.width &&
-      c.yOffset === count * GREATWOOD_HEIGHT + WOODS && state.width === northWidth(old, count) &&
-      c.forests?.length === count - 1 && c.forests.every(f => f.top === GREATWOOD_HEIGHT &&
-        f.left === c.left && f.branch === GREATWOOD_ID)
-  }
-  return state.width === c.left + roadWidth(old)
-}
-
 // A save made while walking out of Camp can still use the folded map.
 // Keep the seed, inventory and discoveries, and muster at the new gate.
 // Leave running battles and construction in their original coordinate space.
@@ -1240,44 +1093,6 @@ function unfoldGreatwoodApproach(g) {
     if (h.type === 'ranger') Object.assign(h, { yaw: 0, input: null, z: 0, vz: 0, grounded: true })
   }
   g.pings = []
-}
-
-// Only the first expansion needs to decode the old wrapped rows.
-function remapToContinuation(g, old, left, yOffset, newWidth) {
-  remapPositions(g, newWidth, !!old, (a, b) => [a + left, b + yOffset])
-}
-function remapPositions(g, newWidth, wrapped, point) {
-  const oldWidth = g.width
-  function locate(u) {
-    if (Number.isFinite(u.a) && Number.isFinite(u.b)) [u.a, u.b] = point(u.a, u.b)
-  }
-  const mapId = i => {
-    if (!Number.isInteger(i) || i < 0) return i
-    const row = Math.floor(i / oldWidth)
-    const [a, b] = point(i % oldWidth, wrapped && row >= H + WOODS ? row - FIELD_H : row)
-    return b * newWidth + a
-  }
-  for (const t of g.towers ?? []) {
-    t.i = mapId(t.i)
-    t.fixed = true
-  }
-  for (const h of g.party ?? []) {
-    h.i = mapId(h.i)
-    h.to = mapId(h.to)
-    locate(h)
-  }
-  // Orders, attackers, projectiles and transient jobs expire on expansion.
-  for (const u of g.allies ?? []) {
-    if (!u.structure) continue
-    u.i = mapId(u.i)
-    if (u.to != null) u.to = mapId(u.to)
-    locate(u)
-  }
-  for (const item of g.groundItems ?? []) {
-    locate(item)
-    if (Number.isFinite(item.sourceA) && Number.isFinite(item.sourceB))
-      [item.sourceA, item.sourceB] = point(item.sourceA, item.sourceB)
-  }
 }
 
 export function enterGreatwood(g, { seed, parked = null } = {}) {
@@ -1894,58 +1709,6 @@ export function closeAct1Economy(g) {
   for (const h of g.party ?? []) clearOrders(h)
   g.blueprintJobs = []
   for (const t of g.towers ?? []) if (t.building) t.building = 0
-}
-
-function remapTiles(g, oldWidth, newWidth) {
-  const shiftX = newWidth - oldWidth
-  const map = i => {
-    if (i == null) return i
-    const col = i % oldWidth, row = Math.floor(i / oldWidth)
-    return row * newWidth + col + shiftX
-  }
-  const shift = point => {
-    if (point) point[0] += shiftX
-    return point
-  }
-  for (const t of g.towers) t.i = map(t.i)
-  for (const h of g.party) {
-    h.i = map(h.i)
-    h.to = map(h.to)
-    if (Number.isFinite(h.a)) h.a += shiftX
-    shift(h.destination)
-    if (h.attackMove) {
-      if (h.attackMove.i != null) h.attackMove.i = map(h.attackMove.i)
-      if (Number.isFinite(h.attackMove.a)) h.attackMove.a += shiftX
-    }
-    if (h.patrol) {
-      shift(h.patrol.from)
-      shift(h.patrol.to)
-    }
-    for (const o of h.orders ?? []) {
-      if (o.i != null) o.i = map(o.i)
-      if (o.goal != null) o.goal = map(o.goal)
-      if (Number.isInteger(o.to)) o.to = map(o.to)
-      if (Number.isFinite(o.a)) o.a += shiftX
-    }
-  }
-  for (const u of [...g.units, ...g.allies]) {
-    if (u.i != null) u.i = map(u.i)
-    if (u.to != null) u.to = map(u.to)
-    if (Number.isFinite(u.a)) u.a += shiftX
-  }
-  for (const s of g.shots) {
-    if (s.i != null) s.i = map(s.i)
-    shift(s.from)
-    shift(s.target)
-    shift(s.point)
-  }
-  for (const job of g.blueprintJobs ?? []) job.i = map(job.i)
-  if (g.towerMove) {
-    g.towerMove.from = map(g.towerMove.from)
-    g.towerMove.to = map(g.towerMove.to)
-  }
-  for (const p of g.pings ?? []) p.a += shiftX
-  remapGroundItems(g, shiftX)
 }
 
 export function onward(g) {
