@@ -11,7 +11,7 @@ See [AGENTS.md](../AGENTS.md) for workflow and publishing.
 | Content and balance | [JSON guide](../config/README.md), `catalog.mjs` | config, [simulation](balance-simulation.md) | content, game, balance |
 | Building slots in the gold panel | [Per-world split and HUD contract](design/building-slots.md), building-slots | state, act1, actions, hud, roster | act1, journey-orders, blueprint, greatwood |
 | HUD and inspection | hud, statView | [building-slots](design/building-slots.md), towerInfo, enemyInfo, draft, [German copy](../public/locales/de.js) | towerInfo, enemyInfo, roster, i18n |
-| Towers, queues, sales | actions, sim | state, towerInfo | journey-orders, traversal, game |
+| Towers, queues, sales | actions, construction, sim | state, towerInfo | blueprint, journey-orders, traversal, construction, game |
 | Movement and routes | pathing, navigation | world, voxel-world | navigation, traversal, journey |
 | Terrain and exploration | world, explore | land, terrain | worldgen, explore |
 | Journey and discoveries | state, expedition | discovery, [progression](../config/README.md#progression) | journey, expedition |
@@ -97,6 +97,11 @@ progression when testing those mechanics.
   `act(game, command, undefined, seat)` for simulation commands. Success
   mutates state, failure returns an error string. `sim.step` advances one tick
   and processes queued orders. Preserve the public `game.js` facade.
+- **Construction** — `construction.js` owns shared placement cell checks
+  (bounds, terrain, forest visibility and land restrictions), tower availability
+  and slot accounting for Foreman previews, Engineer batches, relocation and
+  execution. Keep command differences such as waiting ghosts, batch routes and
+  relocation sources in `actions.js`.
 - **Routes and cover** — `routeFor` computes paths, `walkRoute` handles
   walkers and `navigation.js` checks clearance. Combat sight uses
   `attack-ray.js` and `voxel-world.js`. Share geometry at 32 voxels per tile

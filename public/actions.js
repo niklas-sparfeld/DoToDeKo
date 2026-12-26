@@ -10,7 +10,7 @@ import {
   isNamedHero, itemAt, freeSlot, placeItem, takeItem, spawnGroundItem, removeGroundItem,
   ensureGroundItems, GIVE_RANGE, PICKUP_REACH, DROP_RANGE,
 } from './inventory.js'
-import { availableCharacters, isHeroChoice, heroesAvailable, towerLimit, towerAllowed, levelLimit, pending, ruinTile } from './expedition.js'
+import { availableCharacters, isHeroChoice, heroesAvailable, levelLimit, pending, ruinTile } from './expedition.js'
 import { blockedSite, lightReady } from './light.js'
 import { campAction, newCamp, rifleInput } from './camp.js'
 import { resetRangerKit, clearPlayerRangerSkills, rangerControl, RANGER_CONTROL_KINDS, savePlayerInventory, restorePlayerInventory } from './rifle-skills.js'
@@ -18,12 +18,11 @@ import { adoptMixedFiller, reconcileMixedFillers } from './rifle-fillers.js'
 import { absorb, characterDamage, near, vulnFactor } from './combat.js'
 import { recordDeath } from './camp-map.js'
 import {
-  W, H, x, y, cell, worldCell, fieldCell, fieldTile, position, sectorStart, sectorEnd, specialAt, buildableAt, laneAt, sectorOf,
+  W, H, x, y, cell, worldCell, fieldCell, fieldTile, position, sectorStart, sectorEnd, specialAt, sectorOf,
   isGreatwood, isThreeWatches, GREATWOOD_ENTRIES, greatwoodEntryTile, boardTiles, boardHeight, mapAt,
   THREE_WATCHES_ENTRIES,
 } from './world.js'
-import { isAct1, act1Battlefield, act1TowerActive, act1TeamUsage, act1HasSlot } from './act1.js'
-import { usesBuildingShares, hasBuildingSlot } from './building-slots.js'
+import { isAct1, act1Battlefield, act1TowerActive } from './act1.js'
 import { WORKER, isBlueprintType, isBuilderType, engineerRobotLimit } from './builders.js'
 import { clearBuilderCombat } from './builder-health.js'
 import { eligibleUpgradeTower, eligibleSaleTower, towerEntry } from './planners.js'
@@ -34,19 +33,25 @@ import { halt, clearOrders, replaceOrders, revive, station } from './units.js'
 import { reap } from './rewards.js'
 import { addPing } from './ping.js'
 import {
-  onward, resolveMode, checkpoints, install, saveCheckpoint, restoreCheckpoint, fresh, buildingCap, buildTime,
-  builtBuilds, beginWave, enterGreatwood, leaveGreatwood, enterThreeWatches, leaveThreeWatches,
+  onward, resolveMode, checkpoints, install, saveCheckpoint, restoreCheckpoint, fresh, buildTime,
+  beginWave, enterGreatwood, leaveGreatwood, enterThreeWatches, leaveThreeWatches,
   completeRookArena,
 } from './state.js'
 import { isRookArena, rookDefeated } from './rook.js'
 import {
-  greatwoodExplored, greatwoodSpawnOptions, setGreatwoodSpawn, greatwoodDeath, updateGreatwoodVision,
+  greatwoodSpawnOptions, setGreatwoodSpawn, greatwoodDeath, updateGreatwoodVision,
   greatwoodPhase, greatwoodOpeningStartTiles,
 } from './greatwood.js'
 import { GREATWOOD_MIDPOINT } from './greatwood-map.js'
 import { isThreeWatches as isThreeWatchesBranch, threeWatchesUnlocked } from './three-watches-map.js'
 import { threeWatchesPlacementError, threeWatchesPlacementWarning } from './three-watches.js'
-import { reserveWatchTrade, chooseWatchTrade, tradePlanError, towerTrade, watchAuraCoverage } from './watch-trades.js'
+import { reserveWatchTrade, chooseWatchTrade, towerTrade, watchAuraCoverage } from './watch-trades.js'
+import {
+  plannedBuilds, constructionBoundsError, constructionCellError, constructionLandError,
+  constructionTowerError, constructionSlotError,
+} from './construction.js'
+
+export { plannedBuilds, ravineHint } from './construction.js'
 
 export function busyEngineerRobots(g, player) {
   return (g.towers ?? []).filter(t => t && t.robot === true && t.owner === player && t.building > 0).length
@@ -168,22 +173,6 @@ function deploy(g, player, type) {
   reconcileMixedFillers(g)
 }
 
-export const ravineHint = 'Ravine floor · Build on the raised banks or grassy approaches'
-
-// Shift-queued building orders reserve a ghost tile until they are built or cleared.
-export function plannedBuilds(g, ignore) {
-  const list = []
-  for (const h of g.party)
-    for (const order of h.orders ?? [])
-      if (order.kind === 'build' && order.planned && order !== ignore)
-        list.push({ order, player: h.player, i: order.i, type: order.type })
-  for (const job of g.blueprintJobs ?? [])
-    if (job && job !== ignore && job.kind === 'blueprint' &&
-        Number.isInteger(job.i) && Number.isInteger(job.type))
-      list.push({ order: job, player: job.player, i: job.i, type: job.type })
-  return list
-}
-
 export function crossingError(g, i) {
   for (const u of g.units) {
     if (u.i === i || u.to === i || overlapsSite(u, i, g.width)) return 'Enemy crossing'
@@ -210,24 +199,8 @@ export function waitingError(error) {
   return error === 'Need more gold' || (typeof error === 'string' && error.endsWith(' crossing'))
 }
 
-function constructionLandError(g, i) {
-  if (!isAct1(g)) return null
-  if (!act1Battlefield(g)) return 'No construction in this land'
-  if (sectorOf(g, i) !== g.frontier) return 'Earlier lands keep their towers'
-  return null
-}
-
 export function inBuildRange(g, h, i) {
   return near(h, x(i, g.width), y(i, g.width), rules.wave.buildRange, g.width)
-}
-
-
-function greatwoodSlotUsed(g, ignore) {
-  return (g.towers ?? []).filter(t => !t.fixed).length + plannedBuilds(g, ignore).length
-}
-
-function greatwoodHasSlot(g, ignore) {
-  return greatwoodSlotUsed(g, ignore) < buildingCap(g, 0)
 }
 
 function greatwoodPlacementError(g, towers, paths, next) {
@@ -260,24 +233,13 @@ function greatwoodPlacementError(g, towers, paths, next) {
 }
 
 export function preview(g, i, type = 0, builder, ignoreOrder) {
-  if (!Number.isInteger(i) || i < 0 || i >= boardTiles(g) || !buildableAt(g, i))
-    return laneAt(g, i) ? ravineHint : 'No construction here'
-  if (isGreatwood(g) && !greatwoodExplored(g, i)) return 'Explore this ground first'
-  const landError = constructionLandError(g, i)
-  if (landError) return landError
+  const cellError = constructionCellError(g, i)
+  if (cellError) return cellError
   if (!isBuilderType(builder?.type) || builder.respawn) return 'Builder required'
-  if (usesBuildingShares(g)
-    ? !hasBuildingSlot(g, builder.player, 1, ignoreOrder)
-    : isGreatwood(g) ? !greatwoodHasSlot(g, ignoreOrder)
-    : isAct1(g) ? !act1HasSlot(g, ignoreOrder)
-    : builtBuilds(g, builder.player) >= buildingCap(g, builder.player)) return 'Building limit reached'
-  if (!Number.isInteger(type) || !rules.towers[type]) return 'Unknown tower'
-  if (!isThreeWatches(g) && type >= towerLimit(g)) return 'Unlock this tower first'
-  if (isThreeWatches(g)) {
-    if (!towerAllowed(g, type, builder.player)) return 'Unlock this tower first'
-    const tradeError = tradePlanError(g, builder.player, type)
-    if (tradeError) return tradeError
-  }
+  const slotError = constructionSlotError(g, builder.player, 1, { ignore: ignoreOrder, countPlans: false })
+  if (slotError) return slotError
+  const towerError = constructionTowerError(g, type, builder.player)
+  if (towerError) return towerError
   const plans = plannedBuilds(g, ignoreOrder)
   if (g.towers.some((t) => t.i === i) || plans.some((o) => o.i === i) || moveDestination(g) === i)
     return 'Occupied tile'
@@ -322,30 +284,14 @@ export function preview(g, i, type = 0, builder, ignoreOrder) {
 
 // Shift-queued plans skip gold and crossing checks: the ghost waits instead.
 export function planPreview(g, i, type = 0, builder) {
-  if (!Number.isInteger(i) || i < 0 || i >= boardTiles(g) || !buildableAt(g, i))
-    return laneAt(g, i) ? ravineHint : 'No construction here'
-  if (isGreatwood(g) && !greatwoodExplored(g, i)) return 'Explore this ground first'
-  const landError = constructionLandError(g, i)
-  if (landError) return landError
+  const cellError = constructionCellError(g, i)
+  if (cellError) return cellError
   if (!isBuilderType(builder?.type) || builder.respawn) return 'Builder required'
+  const slotError = constructionSlotError(g, builder.player)
+  if (slotError) return slotError
+  const towerError = constructionTowerError(g, type, builder.player)
+  if (towerError) return towerError
   const plans = plannedBuilds(g)
-  if (usesBuildingShares(g)) {
-    if (!hasBuildingSlot(g, builder.player)) return 'Building limit reached'
-  } else if (isGreatwood(g)) {
-    if (!greatwoodHasSlot(g)) return 'Building limit reached'
-  } else if (isAct1(g)) {
-    if (!act1HasSlot(g)) return 'Building limit reached'
-  } else {
-    const planned = plans.filter((o) => o.player === builder.player).length
-    if (builtBuilds(g, builder.player) + planned >= buildingCap(g, builder.player)) return 'Building limit reached'
-  }
-  if (!Number.isInteger(type) || !rules.towers[type]) return 'Unknown tower'
-  if (!isThreeWatches(g) && type >= towerLimit(g)) return 'Unlock this tower first'
-  if (isThreeWatches(g)) {
-    if (!towerAllowed(g, type, builder.player)) return 'Unlock this tower first'
-    const tradeError = tradePlanError(g, builder.player, type)
-    if (tradeError) return tradeError
-  }
   if (g.towers.some((t) => t.i === i) || plans.some((o) => o.i === i) || moveDestination(g) === i)
     return 'Occupied tile'
   const reserved = new Set([...plans.map((o) => o.i), i])
@@ -397,7 +343,7 @@ export function blueprintOrder(a, b) {
 }
 
 export function evaluateBlueprint(g, h, rawCells) {
-  const width = g.width, tiles = boardTiles(g)
+  const width = g.width
   const result = { error: null, cells: [], newCells: [], cost: 0, slots: 0, waiting: false }
   if (!isBlueprintType(h?.type) || h.respawn) return blueprintError(result, 'Blueprint builder required')
   if (!Array.isArray(rawCells) || !rawCells.length)
@@ -408,8 +354,8 @@ export function evaluateBlueprint(g, h, rawCells) {
   for (const raw of rawCells) {
     if (!raw || !Number.isInteger(raw.i) || !Number.isInteger(raw.type))
       return blueprintError(result, 'Invalid blueprint')
-    if (raw.i < 0 || raw.i >= tiles)
-      return blueprintError(result, 'No construction here')
+    const bounds = constructionBoundsError(g, raw.i)
+    if (bounds) return blueprintError(result, bounds)
     const previous = byTile.get(raw.i)
     if (previous) {
       if (previous.type !== raw.type) return blueprintError(result, 'Conflicting cells')
@@ -423,22 +369,10 @@ export function evaluateBlueprint(g, h, rawCells) {
   result.newCells = []
   for (const cell of result.cells) {
     const { i, type } = cell
-    if (!buildableAt(g, i))
-      return blueprintError(result, laneAt(g, i) ? ravineHint : 'No construction here', cell)
-    if (isGreatwood(g) && !greatwoodExplored(g, i))
-      return blueprintError(result, 'Explore this ground first', cell)
-    const landError = constructionLandError(g, i)
-    if (landError) return blueprintError(result, landError, cell)
-    if (!Number.isInteger(type) || !rules.towers[type])
-      return blueprintError(result, 'Unknown tower', cell)
-    if (!isThreeWatches(g) && type >= towerLimit(g))
-      return blueprintError(result, 'Unlock this tower first', cell)
-    if (isThreeWatches(g)) {
-      if (!towerAllowed(g, type, h.player))
-        return blueprintError(result, 'Unlock this tower first', cell)
-      const tradeError = tradePlanError(g, h.player, type)
-      if (tradeError) return blueprintError(result, tradeError, cell)
-    }
+    const cellError = constructionCellError(g, i)
+    if (cellError) return blueprintError(result, cellError, cell)
+    const towerError = constructionTowerError(g, type, h.player)
+    if (towerError) return blueprintError(result, towerError, cell)
     const tower = g.towers.find(t => t.i === i)
     if (tower) {
       if (!tower.fixed && tower.type === type) { cell.state = 'same'; continue }
@@ -456,28 +390,10 @@ export function evaluateBlueprint(g, h, rawCells) {
   result.cost = result.newCells.reduce((sum, cell) =>
     sum + (rules.towers[cell.type]?.levels?.[0]?.cost ?? 0), 0)
   if (!result.newCells.length) return result
-  if (usesBuildingShares(g)) {
-    if (!hasBuildingSlot(g, h.player, result.newCells.length)) {
-      for (const cell of result.newCells) cell.state = 'blocked'
-      return blueprintError(result, 'Building limit reached')
-    }
-  } else if (isGreatwood(g)) {
-    if (result.newCells.length + greatwoodSlotUsed(g) > buildingCap(g, 0)) {
-      for (const cell of result.newCells) cell.state = 'blocked'
-      return blueprintError(result, 'Building limit reached')
-    }
-  } else if (isAct1(g)) {
-    const usage = act1TeamUsage(g)
-    if (result.newCells.length > usage.free) {
-      for (const cell of result.newCells) cell.state = 'blocked'
-      return blueprintError(result, 'Building limit reached')
-    }
-  } else {
-    const planned = plans.filter(p => p.player === h.player).length
-    if (builtBuilds(g, h.player) + planned + result.newCells.length > buildingCap(g, h.player)) {
-      for (const cell of result.newCells) cell.state = 'blocked'
-      return blueprintError(result, 'Building limit reached')
-    }
+  const slotError = constructionSlotError(g, h.player, result.newCells.length)
+  if (slotError) {
+    for (const cell of result.newCells) cell.state = 'blocked'
+    return blueprintError(result, slotError)
   }
   const reserved = new Set([...plans.map(p => p.i), ...result.newCells.map(c => c.i)])
   const towers = [
@@ -641,12 +557,8 @@ export function relocatePreview(g, h, towerId, to, { arrival = false, pending = 
   if (g.phase === 'play' && g.combatMoveUsed)
     return { ...result, error: 'No combat moves left this wave' }
   if (tower.building > 0) return { ...result, error: 'Tower is still building' }
-  if (!Number.isInteger(to) || to < 0 || to >= boardTiles(g) || !buildableAt(g, to))
-    return { ...result, error: Number.isInteger(to) && laneAt(g, to) ? ravineHint : 'No construction here' }
-  if (isGreatwood(g) && !greatwoodExplored(g, to))
-    return { ...result, error: 'Explore this ground first' }
-  const landError = constructionLandError(g, to)
-  if (landError) return { ...result, error: landError }
+  const cellError = constructionCellError(g, to)
+  if (cellError) return { ...result, error: cellError }
   if (to === tower.i || g.towers.some(t => t !== tower && t.i === to))
     return { ...result, error: 'Occupied tile' }
   const plans = plannedBuilds(g)
@@ -1657,7 +1569,7 @@ export function castSkill(g, h, slot, target, selfCast = false) {
 }
 
 export function placeTower(g, h, i, type, next, { robot = false } = {}) {
-  if (isAct1(g) && (!act1Battlefield(g) || sectorOf(g, i) !== g.frontier)) return
+  if (constructionLandError(g, i)) return
   const spent = rules.towers[type].levels[0].cost
   const special = specialAt(g, i)
   const health = rules.wave.towerHealth
