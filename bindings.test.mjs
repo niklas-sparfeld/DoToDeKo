@@ -119,7 +119,7 @@ test('keybindings live in the overhead-only settings tab', () => {
   assert.match(client, /row\.dataset\.id = item\.id/)
   const input = readFileSync(join(root, 'public/input.js'), 'utf8')
   assert.match(input, /const anyDialogOpen = \(\) =>/)
-  assert.match(input, /c\.bindBinding/)
+  assert.match(input, /bindBinding = \{ role, id \}/)
   assert.match(input, /document\.pointerLockElement === map/)
 })
 

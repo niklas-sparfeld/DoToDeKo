@@ -37,7 +37,7 @@ For planned work on agent token costs, see the [six-batch plan](agent-cost/READM
 | HTTPS and DNS | `cert.mjs`, `internetbs.mjs` | [VM operations](../infra/README.md) | tls |
 | Notices, kills, callouts | notices, stats, ping | notice-feed, chat | notices, stats, ping |
 | German text | i18n, [locales](../public/locales/de.js) | messages, client, index | i18n, notices, server-runs, server-streams |
-| Input | input, builders, blueprint, blueprint-ui, cursor, selection, bindings, targeting, castmodes, groups, camera-focus, hero-stats, keyboard | client, hud, item-drag, overview, chat, sim | builder-input, hero-input, blueprint, cursor, selection, bindings, castmodes, groups, camera-focus, controls, lol-controls, camera |
+| Input | input, input-orders, input-hero, input-builder, input-pointer, builders, blueprint, blueprint-ui, cursor, selection, bindings, targeting, castmodes, groups, camera-focus, hero-stats, keyboard | client, hud, item-drag, overview, chat, sim | builder-input, hero-input, blueprint, cursor, selection, bindings, castmodes, groups, camera-focus, controls, lol-controls, camera |
 | Local minimap | minimap, camera | map-markers, camp-minimap | camera, ping |
 | World overview | mapart, camera | art, map-markers | camera, voxel, ping |
 | Scene and models | scene, voxels, voxel-models | land, camp-scene, light-models | voxel, collision, rook |

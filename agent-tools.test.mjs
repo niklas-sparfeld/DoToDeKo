@@ -22,8 +22,8 @@ function run(script, args, input = undefined) {
 
 test('context outlines nested functions, exported constants and multiline declarations', () => {
   const inputOutline = outlineDeclarations('public/input.js', readFileSync(join(root, 'public/input.js'), 'utf8'))
-  const nested = inputOutline.find((item) => item.name === 'beginHeroCast')
-  assert.ok(nested, 'finds nested beginHeroCast')
+  const nested = inputOutline.find((item) => item.name === 'cancelPending')
+  assert.ok(nested, 'finds nested cancelPending')
   assert.equal(nested.kind, 'function')
   assert.ok(nested.indent > 0, 'nested functions are indented')
   assert.ok(nested.endLine > nested.startLine)
@@ -60,9 +60,9 @@ test('context outlines nested functions, exported constants and multiline declar
 })
 
 test('context CLI reports symbols, forest test families, limits and unknown names', () => {
-  const nested = run(contextCli, ['symbol', 'beginHeroCast'])
+  const nested = run(contextCli, ['symbol', 'beginCast'])
   assert.equal(nested.status, 0, nested.stderr)
-  assert.match(nested.stdout, /public\/input\.js:\d+-\d+ function beginHeroCast/)
+  assert.match(nested.stdout, /public\/input-hero\.js:\d+-\d+ function beginCast/)
 
   const greatwood = run(contextCli, ['symbol', 'enterGreatwood'])
   assert.equal(greatwood.status, 0, greatwood.stderr)

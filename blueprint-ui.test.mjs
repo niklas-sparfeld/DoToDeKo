@@ -445,7 +445,7 @@ test('Blueprint role behavior and panel stay in blueprint-ui while input dispatc
     'function startBlueprintPointer(', 'function finishBlueprintPointer(', 'function handleRightClick(',
   ]) assert.ok(ui.includes(owner), 'owner implementation ' + owner)
   assert.match(input, /import \{ createBlueprintControls \} from '\.\/blueprint-ui\.js'/)
-  assert.match(input, /const blueprint = createBlueprintControls\(app/)
+  assert.match(input, /blueprint = createBlueprintControls\(app/)
   for (const moved of [
     'function commitBlueprintCells(', 'function executePlannerSelection(', 'function sendBlueprintWalk(',
     'function startBlueprintPointer(', 'function finishBlueprintPointer(', 'function cancelBlueprintDrag(',

@@ -1,21 +1,16 @@
 import { browserStorage } from './browser-storage.js'
-import { planPreview, preview, relocatePreview } from './actions.js'
-import { ruinFootprint, towerAllowed, simpleTowerIndices } from './expedition.js'
-import { isAct1, act1TowerActive } from './act1.js'
+import { ruinFootprint } from './expedition.js'
 import { globalTile, worldCell, position, x, y, boardHeight, mapAt } from './world.js'
 import { isThreeWatches, THREE_WATCHES_ROADS } from './three-watches-map.js'
-import { tradeFor, tradeLocked } from './watch-trades.js'
-import { skill, skillId, rules } from './config.js'
 import { pickEnemy, localMinimapTransform, minimapFocus, resetMinimapView } from './camera.js'
 import { actionKeys } from './hud.js'
 import {
-  DEFAULT_EDGE_SENSITIVITY, DEFAULT_SENSITIVITY, clampCursor, clampEdgeSensitivity, clampSensitivity,
-  edgeIntent, inBounds, moveLogicalCursor, panCamera, resolveCamera, supportsPointerLockRightClick,
-  wheelCameraAction,
+  DEFAULT_EDGE_SENSITIVITY, DEFAULT_SENSITIVITY, clampEdgeSensitivity, clampSensitivity,
+  edgeIntent, resolveCamera, panCamera, wheelCameraAction,
 } from './cursor.js'
 import {
   SELECTION, boxFromPoints, boxSelection, doubleClickTowerSelection, inspectSelection,
-  noneSelection, queueAllowed, screenPoint, towerInspectSelection, towerSelection, towersInBox, workerInBox,
+  noneSelection, screenPoint, towerInspectSelection, towerSelection, towersInBox, workerInBox,
   workerSelection,
 } from './selection.js'
 import {
@@ -23,18 +18,19 @@ import {
   normalizeBindingCode, readBindings, writeBindings,
 } from './bindings.js'
 import {
-  castModeLabel, castPressAction, cycleCastMode, readCastModes, writeCastModes,
+  castModeLabel, cycleCastMode, readCastModes, writeCastModes,
 } from './castmodes.js'
-import {
-  createGroups, cycleSubgroup, resolveGroup, storeGroup, towerTypes,
-} from './groups.js'
 import { baseStops, createAlertHistory, resolveFocusTarget, scopeAlerts, trackPingAlerts } from './camera-focus.js'
 import { basicStatPages, nextBasicStatPage, normalizeBasicStatPage } from './hero-stats.js'
 import { hasKeyboardFocus, isEditableTarget } from './keyboard.js'
 import { WORKER, isBuilderType } from './builders.js'
 import { createBlueprintLocalState, resetBlueprintLocal } from './blueprint.js'
 import { createBlueprintControls } from './blueprint-ui.js'
-import { t, content, formatNumberFor } from './i18n.js'
+import { createPointerConfinement } from './input-pointer.js'
+import { createOrderChannel } from './input-orders.js'
+import { createHeroControls } from './input-hero.js'
+import { createBuilderControls } from './input-builder.js'
+import { t, formatNumberFor } from './i18n.js'
 
 // Keyboard, pointer and minimap controls. Every action goes through the same
 // server-validated `send` path as the HUD buttons.
@@ -63,11 +59,8 @@ export function createInput(app, api) {
   const SENSITIVITY_STORAGE = 'bramblewatch.cursor.sensitivity.v1'
   const EDGE_SENSITIVITY_STORAGE = 'bramblewatch.camera.edgeSensitivity.v1'
   const FOLLOW_STORAGE = 'bramblewatch.camera.follow.v1'
-  const LOCK_POINTER_ID = 911
   const DRAG_SLOP = 5
-  const syntheticEvents = new WeakSet()
   const overheadActive = () => !!app.g && app.g.hero?.type !== 'ranger'
-  const confineSupported = () => supportsPointerLockRightClick(navigator.userAgent)
   function readSetting(key, fallback) {
     try { return localStorage.getItem(key) ?? fallback } catch { return fallback }
   }
@@ -104,29 +97,15 @@ export function createInput(app, api) {
     hoverChain: [],
     press: null,
     lastClick: null,
-    bindRelease: false,
-    bindBinding: null,
   }
-  function elementAt(x, y) {
-    const el = document.elementFromPoint(x, y)
-    return el instanceof Element ? el : null
-  }
-  function overWorld() {
-    if (!c.inside || !app.pointer) return false
-    const el = elementAt(c.x, c.y)
-    return !!el && el.id === 'map'
-  }
+  let bindRelease = false
+  let bindBinding = null
   const PRIORITY_STORAGE = 'bramblewatch.attackMovePriority.v1'
   let bindings = readBindings(browserStorage())
   let castModes = readCastModes(browserStorage())
   let attackMovePriority = readSetting(PRIORITY_STORAGE, '') === 'cursor'
   const priorityPayload = () => attackMovePriority ? { priority: 'cursor' } : {}
-  let groups = createGroups()
-  let groupsKey = ''
-  let lastGroupTap = { digit: null, at: 0 }
-  let castHold = null
   let rotateHold = null
-  let peekSlots = []
   let followLocked = readSetting(FOLLOW_STORAGE, '') === '1'
   let alertIndex = -1
   let baseIndex = -1
@@ -151,177 +130,9 @@ export function createInput(app, api) {
     const g = app.g
     return g ? [g.seed ?? '', g.mode, g.area, g.world ?? '', g.frontier ?? ''].join('|') : ''
   }
-  function ensureGroups() {
-    const key = groupsScopeKey()
-    if (key === groupsKey) return
-    groupsKey = key
-    groups = createGroups()
-    lastGroupTap = { digit: null, at: 0 }
-  }
   function digitFromEvent(e) {
     const match = /^(?:Digit|Numpad)([0-9])$/.exec(e.code || '') || /^([0-9])$/.exec(e.key || '')
     return match ? match[1] : null
-  }
-  function activeTowerType() {
-    const towers = app.selection?.kind === SELECTION.TOWERS ? app.selection.towers : []
-    const types = towerTypes(towers)
-    if (!types.length) return null
-    if (!types.includes(app.subgroupType)) app.subgroupType = types[0]
-    return app.subgroupType
-  }
-  function cycleTowerSubgroup() {
-    const towers = app.selection?.kind === SELECTION.TOWERS ? app.selection.towers : []
-    if (towerTypes(towers).length < 2) return
-    const current = activeTowerType()
-    const next = cycleSubgroup(towers, current)
-    app.subgroupType = next
-    toast(t('input.subgroup', { name: content('tower', rules.towers[next]?.id, 'name', rules.towers[next]?.name ?? t('content.structure.tower.name')) }))
-    update()
-  }
-  function selectedFocusTowers(scope = false) {
-    const towers = app.selection?.kind === SELECTION.TOWERS ? app.selection.towers : []
-    const type = scope ? activeTowerType() : null
-    return type == null ? towers : towers.filter(t => t.type === type)
-  }
-  function focusTowerEntries(towers) {
-    return towers.map(t => ({ id: t.id, i: t.i, type: t.type, level: t.level ?? 0 }))
-  }
-  function sendFocus(targetId = null, scope = false) {
-    const g = app.g
-    if (!g || !app.online || ended() || g.hero?.type !== WORKER) return false
-    const towers = selectedFocusTowers(scope)
-    if (!towers.length) return false
-    const payload = { towers: focusTowerEntries(towers) }
-    if (targetId == null) payload.clear = true
-    else payload.target = targetId
-    send('focus', null, payload)
-    update()
-    return true
-  }
-  function armFocusTargeting() {
-    const g = app.g
-    if (!g || !app.online || ended() || g.hero?.type !== WORKER ||
-        app.selection?.kind !== SELECTION.TOWERS || !selectedFocusTowers().length) return
-    if (app.tool === 'focus') {
-      app.tool = null
-      update()
-      return
-    }
-    app.tool = 'focus'
-    app.menu = null
-    app.shiftPlaced = false
-    update()
-    toast(t('input.focusFire'))
-  }
-  function clearFocusSelection(scope = false) {
-    const g = app.g
-    if (!g || !app.online || ended() || g.hero?.type !== WORKER) return
-    if (!sendFocus(null, scope)) return
-    toast(t('input.focusCleared'))
-  }
-  function resetRelocateState() {
-    app.relocateTowerId = null
-    app.relocatePreview = null
-  }
-  function toggleRelocate() {
-    const g = app.g
-    if (!g || !app.online || ended() || g.hero?.type !== WORKER) return
-    const towers = app.selection?.kind === SELECTION.TOWERS ? app.selection.towers : []
-    if (towers.length !== 1) return toast(t('input.selectOneCompleted'))
-    const tower = g.towers.find(t => t.id === towers[0].id)
-    if (!tower) return toast(t('error.chooseTower'))
-    if (tower.fixed) return toast(t('error.fixedDevice'))
-    if (tower.building > 0) return toast(t('error.towerStillBuilding'))
-    if (isAct1(g) && !act1TowerActive(g, tower)) return toast(t('error.earlierGuard'))
-    if (g.towerMove) return toast(t('error.towerMoveInProgress'))
-    if (g.phase === 'play' && g.combatMoveUsed) return toast(t('error.noCombatMoves'))
-    if (app.tool === 'relocate') {
-      app.tool = null
-      resetRelocateState()
-      update()
-      return
-    }
-    app.tool = 'relocate'
-    app.relocateTowerId = tower.id
-    app.relocatePreview = null
-    app.menu = null
-    app.shiftPlaced = false
-    app.marquee = null
-    update()
-    toast(t('input.relocateChoose'))
-  }
-  function sendRelocate(g, towerId, tile) {
-    send('relocate', null, { id: towerId, i: tile })
-    app.tool = null
-    resetRelocateState()
-    app.marquee = null
-    update()
-    toast(t('input.movingTower'))
-  }
-  function executeRelocateAt(g, tile) {
-    if (!g || !app.online || ended()) return
-    if (!Number.isInteger(app.relocateTowerId) || !Number.isInteger(tile)) {
-      return toast(t('input.chooseLegalDestination'))
-    }
-    const preview = relocatePreview(g, g.hero, app.relocateTowerId, tile)
-    if (preview.error) {
-      app.relocatePreview = preview
-      update()
-      toast(preview.error)
-      return
-    }
-    sendRelocate(g, app.relocateTowerId, tile)
-  }
-  function assignGroupSelection(digit, add) {
-    ensureGroups()
-    const result = storeGroup(groups, digit, app.selection, { seat: app.seat, add })
-    if (!result.changed) return toast(t('input.selectBuilderOrTowers'))
-    groups = result.groups
-    toast(t(add ? 'input.groupUpdated' : 'input.groupStored', { digit }))
-  }
-  function recallGroupSelection(digit) {
-    ensureGroups()
-    const members = resolveGroup(groups[digit], app.g, app.seat)
-    if (!members) return toast(t('input.groupEmpty', { digit }))
-    if (members.worker != null) chooseWorker(app.seat)
-    else applySelection(towerSelection(members.towers))
-    const now = performance.now()
-    const double = lastGroupTap.digit === digit && now - lastGroupTap.at <= 350
-    lastGroupTap = { digit, at: now }
-    if (!double) return
-    if (members.worker != null) focusOwnWorker()
-    else if (members.towers.length) focus(members.towers[0].i)
-  }
-  function runTowerAction(slot, scope = false) {
-    if (slot === 1) return armFocusTargeting()
-    if (slot === 2) return clearFocusSelection(scope)
-    const kind = slot === 0 ? 'upgrade' : slot === 3 ? 'sell' : null
-    if (!kind) return
-    const type = scope ? activeTowerType() : null
-    if (scope && type == null) return
-    api.manageTowers(kind, type)
-  }
-  function centerSelection() {
-    const g = app.g
-    if (!g) return
-    const selection = app.selection
-    if (selection.kind === SELECTION.WORKER) return focusOwnWorker()
-    if (selection.kind === SELECTION.TOWERS && selection.towers.length) {
-      const type = activeTowerType()
-      const scoped = selection.towers.filter(tower => type == null || tower.type === type)
-      const list = scoped.length ? scoped : selection.towers
-      const u = list.reduce((sum, tower) => sum + x(tower.i, g.width), 0) / list.length
-      const v = list.reduce((sum, tower) => sum + y(tower.i, g.width), 0) / list.length
-      view.focus(u, v)
-      return
-    }
-    if (selection.kind === SELECTION.INSPECT) {
-      const unit = g.units?.find(u => u.id === selection.inspectId)
-      if (unit) {
-        const [a, b] = position(unit, g.width)
-        view.focus(a, b)
-      }
-    }
   }
   function trackRecentAlerts() {
     if (!app.g) return
@@ -343,50 +154,33 @@ export function createInput(app, api) {
     baseIndex = (baseIndex + 1) % stops.length
     focus(stops[baseIndex].tile)
   }
-  function updatePointerSnapshot(e) {
-    if (!c.inside) {
-      app.pointer = null
-      app.pointerOverWorld = false
-      return
-    }
-    app.pointer = {
-      clientX: c.x, clientY: c.y, pointerType: 'mouse',
-      button: e?.button ?? 0, buttons: e?.buttons ?? 0,
-      shiftKey: !!e?.shiftKey, ctrlKey: !!e?.ctrlKey, altKey: !!e?.altKey, metaKey: !!e?.metaKey,
-    }
-    app.pointerOverWorld = overWorld()
-  }
-
-  const builderActive = () => !!app.g && isBuilderType(app.g.hero?.type) && app.g.hero.active && !ended()
-  const blueprint = createBlueprintControls(app, {
-    view, send, update, toast, refused, openDraft, overWorld, elementAt, map,
-    capturePointer, repair: executeRepair, stopSteer,
+  let channel, builderControls, heroControls, blueprint
+  const overWorld = () => pointer.overWorld()
+  const pointer = createPointerConfinement(app, {
+    map, view, softwareCursor, state: c, measureRect, overheadActive, anyDialogOpen, clearTransient,
+    stopSteer: () => channel.stopSteer(),
+    updateSteerFromPointer: (px, py) => channel.updateSteerFromPointer(px, py),
+    isEditableTarget, toast, cancelBlueprintDrag: () => blueprint.cancelBlueprintDrag(),
+  })
+  channel = createOrderChannel(app, { view, send, toast, overWorld })
+  builderControls = createBuilderControls(app, {
+    view, send, update, toast, refused, ended, overWorld, priorityPayload,
+    scopeKey: groupsScopeKey, bindings: () => bindings, channel,
+    focus, focusWorker: () => focusOwnWorker(), chooseWorker, applySelection,
+    manageTowers: api.manageTowers,
+  })
+  builderControls.setPendingHandler(setPending)
+  heroControls = createHeroControls(app, {
+    view, send, update, toast, refused, overWorld, ended, priorityPayload,
+    castMode: slot => castModes[slot] ?? 'normal', bindings: () => bindings, channel,
+  })
+  heroControls.setCancelPending(cancelPending)
+  blueprint = createBlueprintControls(app, {
+    view, send, update, toast, refused, openDraft, overWorld, elementAt: pointer.elementAt, map,
+    capturePointer, repair: builderControls.executeRepair, stopSteer: channel.stopSteer,
   })
   const blueprintActive = blueprint.active
-  const heroActive = () => !!app.g && app.hero && app.g.hero?.active && !ended()
-  const workerFocus = () => builderActive() && app.g.hero?.type === WORKER && app.selection?.kind === SELECTION.WORKER
   const defaultTool = () => app.hero ? 'move' : null
-  // Follow printed letters for builder letter commands (e.g. YXCV on QWERTZ),
-  // while still accepting rebinding to any physical key code.
-  function matchesCommandEvent(e, bcode, binding) {
-    if (!binding) return false
-    const normalized = normalizeBindingCode(binding)
-    const letter = typeof e?.key === 'string' && e.key.length === 1 ? e.key.toUpperCase() : ''
-    if (/^[A-Z]$/.test(letter) && /^Key[A-Z]$/.test(normalized))
-      return normalized === 'Key' + letter
-    return matchesBinding(bcode, binding)
-  }
-  function workerCommandKey(e, bcode) {
-    if (!workerFocus() || e.altKey || e.ctrlKey || e.metaKey) return false
-    for (let slot = 0; slot < 4; slot++) {
-      if (matchesCommandEvent(e, bcode, bindings.builder['tower' + slot])) return true
-    }
-    for (let slot = 0; slot < 2; slot++) {
-      if (matchesCommandEvent(e, bcode, bindings.builder['trade' + slot])) return true
-    }
-    return matchesCommandEvent(e, bcode, bindings.builder.repair) ||
-      matchesCommandEvent(e, bcode, bindings.builder.rush)
-  }
   function hasPending() {
     if (!app.g) return false
     if (app.menu) return true
@@ -396,9 +190,9 @@ export function createInput(app, api) {
     app.selection = next
     app.enemyId = next.kind === SELECTION.INSPECT ? next.inspectId : null
     app.subgroupType = next.kind === SELECTION.TOWERS ? next.towers[0]?.type ?? null : null
-    castHold = null
+    heroControls.clearCast()
     app.rushArmed = false
-    resetRelocateState()
+    builderControls.resetRelocateState()
     app.tool = defaultTool()
     app.menu = null
     app.shiftPlaced = false
@@ -428,7 +222,7 @@ export function createInput(app, api) {
     applySelection(noneSelection())
   }
   function cancelPending() {
-    castHold = null
+    heroControls.clearCast()
     app.rushArmed = false
     if (app.menu) {
       app.menu = null
@@ -438,7 +232,7 @@ export function createInput(app, api) {
       return true
     }
     if (app.tool != null && (app.hero ? app.tool !== 'move' : true)) {
-      if (app.tool === 'relocate') resetRelocateState()
+      if (app.tool === 'relocate') builderControls.resetRelocateState()
       app.tool = defaultTool()
       app.shiftPlaced = false
       update()
@@ -469,138 +263,12 @@ export function createInput(app, api) {
     update()
   }
   function setPending(tool) {
-    castHold = null
+    heroControls.clearCast()
     app.tool = tool
     app.menu = null
     app.shiftPlaced = false
     update()
   }
-  let suspendHeld = false, suspendTimer = 0
-  function startSuspend() {
-    if (!heroActive() || suspendHeld) return
-    if (!Number.isInteger(app.g.hero.type) || app.g.hero.type < 0) return
-    stopSteer()
-    suspendHeld = true
-    app.suspend = true
-    app.keys.add('j')
-    send('suspend', null, { suspended: true, ticks: 20 })
-    clearInterval(suspendTimer)
-    suspendTimer = setInterval(() => {
-      if (suspendHeld && app.g && app.online) send('suspend', null, { suspended: true, ticks: 20 })
-      else stopSuspend()
-    }, 500)
-  }
-  function stopSuspend() {
-    const was = suspendHeld || app.suspend
-    suspendHeld = false
-    app.suspend = false
-    app.keys.delete('j')
-    clearInterval(suspendTimer)
-    suspendTimer = 0
-    if (was && app.hero && app.g && app.online) send('suspend', null, { suspended: false })
-  }
-  function heroStop() {
-    stopSteer()
-    castHold = null
-    app.localOrder = null
-    sendOrder('stop')
-    app.tool = 'move'
-    app.menu = null
-    app.shiftPlaced = false
-    update()
-  }
-  function heroOneStepAttackMove() {
-    const g = app.g
-    if (!g || !app.hero || ended() || !app.online) return
-    if (!app.pointer || !overWorld()) return toast(t('input.pointAttackMove'))
-    const world = view.world(app.pointer.clientX, app.pointer.clientY)
-    const point = view.surfacePoint(...world, g)
-    const i = worldCell(g, ...point)
-    if (i == null) return toast(t('error.chooseOpenGround'))
-    const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
-    if (unit) {
-      sendOrder('attack', null, { id: unit.id, queue: false })
-      markLocalOrder('attack', position(unit, g.width))
-    } else {
-      sendOrder('attackMove', i, { a: point[0], b: point[1], nearest: true, queue: false, ...priorityPayload() })
-      markLocalOrder('move', point)
-    }
-    app.tool = 'move'
-    app.menu = null
-    app.shiftPlaced = false
-    update()
-  }
-  function heroPoint() {
-    const i = worldCell(app.g, app.g.hero.a, app.g.hero.b)
-    return { i, a: app.g.hero.a, b: app.g.hero.b }
-  }
-  function commitCast(i, data) {
-    stopSteer()
-    cancelPending()
-    send('cast', i, data)
-  }
-  function smartCast(slot) {
-    const g = app.g
-    if (!g || !app.hero || ended() || !app.online) return
-    const error = heroCastError(slot)
-    if (error) return refused(error, { kind: 'cast' })
-    const spell = skill(g.hero, slot)
-    if (spell.shape === 'self') {
-      const point = heroPoint()
-      if (point.i != null) commitCast(point.i, { a: point.a, b: point.b, slot })
-      return
-    }
-    if (!app.pointer || !overWorld()) return refused(t('input.pointCast'), { kind: 'cast' })
-    const point = view.surfacePoint(...view.world(app.pointer.clientX, app.pointer.clientY), g)
-    const i = worldCell(g, ...point)
-    if (i == null) return refused(t('input.pointCast'), { kind: 'cast' })
-    const far = spell.shape !== 'line' &&
-      Math.hypot(point[0] - g.hero.a, point[1] - g.hero.b) > spell.range
-    commitCast(i, { a: point[0], b: point[1], slot, queue: false, approach: far })
-  }
-  function heroCastError(slot) {
-    const button = $('cast' + slot)
-    if (!button || !button.disabled) return ''
-    if (button.classList.contains('cooling')) return t('error.skillOnCooldown')
-    if (button.classList.contains('unlearned')) {
-      const spell = app.g?.hero ? skill(app.g.hero, slot) : null
-      return t('error.learnFirst', { name: spell?.name ? content('skill', skillId(app.g.hero, slot), 'name', spell.name) : t('input.thatSkill') })
-    }
-    if (button.classList.contains('locked')) {
-      const spell = app.g?.hero ? skill(app.g.hero, slot) : null
-      return spell?.name ? t('input.skillLockedName', { name: content('skill', skillId(app.g.hero, slot), 'name', spell.name) }) : t('input.skillLocked')
-    }
-    return t('error.skillUnavailable')
-  }
-  function beginHeroCast(slot, bcode, e) {
-    const g = app.g
-    if (!g || !app.hero || ended() || !app.online) return
-    const spell = skill(g.hero, slot)
-    const mode = castModes[slot] ?? 'normal'
-    const action = castPressAction(mode, {
-      shape: spell.shape, shift: !!e.shiftKey, alt: !!e.altKey, ctrl: !!e.ctrlKey,
-    })
-    if (action === 'learn') return send('learn', null, { slot })
-    if (action === 'self') return selfCast(slot)
-    if (action === 'quick') return smartCast(slot)
-    const error = heroCastError(slot)
-    if (error) return refused(error, { kind: 'cast' })
-    castHold = action === 'hold' ? { slot, code: bcode } : null
-    app.tool = slot
-    app.menu = null
-    app.shiftPlaced = false
-    update()
-  }
-  function selfCast(slot) {
-    const g = app.g
-    if (!g || !app.hero || ended() || !app.online) return
-    const error = heroCastError(slot)
-    if (error) return refused(error, { kind: 'cast' })
-    const point = heroPoint()
-    if (point.i == null) return
-    commitCast(point.i, { a: point.a, b: point.b, slot, self: true })
-  }
-
   document.onkeydown = (e) => {
     if (isEditableTarget(e.target)) return
     if (hasKeyboardFocus(e.target) &&
@@ -674,7 +342,7 @@ export function createInput(app, api) {
       }
       return
     }
-    if (cameraMods && matchesBinding(bcode, bindings.common.follow) && !workerCommandKey(e, bcode)) {
+    if (cameraMods && matchesBinding(bcode, bindings.common.follow) && !builderControls.workerCommandKey(e, bcode)) {
       e.preventDefault()
       if (!e.repeat) toggleFollowLock()
       return
@@ -687,7 +355,7 @@ export function createInput(app, api) {
     }
     if (!hero && matchesBinding(bcode, bindings.builder.worker)) {
       e.preventDefault()
-      if (!e.repeat && builderActive()) {
+      if (!e.repeat && builderControls.builderActive()) {
         if (blueprintActive()) focusOwnWorker()
         else if (app.selection.kind === SELECTION.WORKER) focusOwnWorker()
         else chooseWorker(app.seat)
@@ -701,17 +369,17 @@ export function createInput(app, api) {
       : -1
     if (hero && heroSlot >= 0 && e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault()
-      if (!e.repeat) beginHeroCast(heroSlot, bcode, e)
+      if (!e.repeat) heroControls.beginCast(heroSlot, bcode, e)
       return
     }
     if (hero && heroSlot >= 0 && e.altKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault()
-      if (!e.repeat) beginHeroCast(heroSlot, bcode, e)
+      if (!e.repeat) heroControls.beginCast(heroSlot, bcode, e)
       return
     }
     if (hero && heroSlot >= 0 && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault()
-      if (!e.repeat) beginHeroCast(heroSlot, bcode, e)
+      if (!e.repeat) heroControls.beginCast(heroSlot, bcode, e)
       return
     }
     if (hero && e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey &&
@@ -798,7 +466,7 @@ export function createInput(app, api) {
     if (!hero && (e.ctrlKey || e.altKey) && !e.metaKey &&
         matchesBinding(bcode, bindings.builder.centerSelection)) {
       e.preventDefault()
-      if (!e.repeat) centerSelection()
+      if (!e.repeat) builderControls.centerSelection()
       return
     }
     if (!hero && !e.altKey && !e.metaKey) {
@@ -815,17 +483,17 @@ export function createInput(app, api) {
       const digit = digitFromEvent(e)
       if (!blueprintActive() && digit != null && (e.ctrlKey || e.shiftKey)) {
         e.preventDefault()
-        if (!e.repeat) assignGroupSelection(digit, e.shiftKey)
+        if (!e.repeat) builderControls.assignGroupSelection(digit, e.shiftKey)
         return
       }
       if (!blueprintActive() && !e.ctrlKey && !e.shiftKey && digit != null) {
         e.preventDefault()
-        if (!e.repeat) recallGroupSelection(digit)
+        if (!e.repeat) builderControls.recallGroupSelection(digit)
         return
       }
       if (e.ctrlKey && !e.shiftKey && app.selection.kind === SELECTION.TOWERS && (slot === 0 || slot === 2 || slot === 3)) {
         e.preventDefault()
-        if (!e.repeat) runTowerAction(slot, true)
+        if (!e.repeat) builderControls.runTowerAction(slot, true)
         return
       }
     }
@@ -835,7 +503,7 @@ export function createInput(app, api) {
         matchesBinding(bcode, bindings.hero['ally' + (index + 1)]))
       if (allySlot >= 0) {
         e.preventDefault()
-        if (!peekSlots.includes(allySlot)) peekSlots.push(allySlot)
+        heroControls.pressAlly(allySlot)
         return
       }
     }
@@ -867,7 +535,7 @@ export function createInput(app, api) {
       }
       if (matchesBinding(bcode, bindings.hero.attackMoveStep)) {
         e.preventDefault()
-        if (!e.repeat) heroOneStepAttackMove()
+        if (!e.repeat) heroControls.oneStepAttackMove()
         return
       }
       if (matchesBinding(bcode, bindings.hero.attackOnly)) {
@@ -885,11 +553,11 @@ export function createInput(app, api) {
       }
       if (matchesBinding(bcode, bindings.hero.stop)) {
         e.preventDefault()
-        if (!e.repeat) heroStop()
+        if (!e.repeat) heroControls.stop()
         return
       }
       if (matchesBinding(bcode, bindings.hero.suspend)) {
-        if (!e.repeat) startSuspend()
+        if (!e.repeat) heroControls.startSuspend()
         return
       }
       if (e.key === ' ') {
@@ -909,7 +577,7 @@ export function createInput(app, api) {
         return openMenu?.()
       }
       if (heroSlot >= 0) {
-        beginHeroCast(heroSlot, bcode, e)
+        heroControls.beginCast(heroSlot, bcode, e)
         return
       }
       return
@@ -917,7 +585,7 @@ export function createInput(app, api) {
     // Builder keyboard commands.
     if (e.key === 'Tab' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault()
-      if (!e.repeat) cycleTowerSubgroup()
+      if (!e.repeat) builderControls.cycleTowerSubgroup()
       return
     }
     if (e.key.startsWith('Arrow')) {
@@ -931,77 +599,31 @@ export function createInput(app, api) {
       return openMenu?.()
     }
     if (!blueprintActive() && app.selection.kind === SELECTION.TOWERS && slot >= 0) {
-      runTowerAction(slot)
+      builderControls.runTowerAction(slot)
       return
     }
     if (!blueprintActive() && app.g?.hero?.type === WORKER && app.selection.kind === SELECTION.TOWERS &&
         matchesBinding(bcode, bindings.builder.relocate)) {
       e.preventDefault()
-      toggleRelocate()
+      builderControls.toggleRelocate()
       return
     }
-    if (workerFocus()) {
-      const tower = Array.from({ length: 4 }, (_, index) => index).find(index =>
-        matchesCommandEvent(e, bcode, bindings.builder['tower' + index]))
-      if (tower >= 0) {
-        e.preventDefault()
-        const index = simpleTowerIndices()[tower]
-        if (towerAllowed(g, index, g.hero?.player)) {
-          const buttons = $('towers')?.children ?? []
-          buttons[tower]?.click()
-        }
-      } else {
-        const trade = Array.from({ length: 2 }, (_, index) => index).find(index =>
-          matchesCommandEvent(e, bcode, bindings.builder['trade' + index]))
-        if (trade >= 0) {
-          e.preventDefault()
-          const chosen = tradeFor(g, g.hero?.player)
-          const buttons = $('tradeTowers')?.children ?? []
-          if (chosen) buttons[trade]?.click()
-          else if (isThreeWatches(g) && !tradeLocked(g, g.hero?.player))
-            buttons[0]?.click()
-        } else if (matchesCommandEvent(e, bcode, bindings.builder.repair)) {
-          e.preventDefault()
-          armRepair()
-        } else if (matchesCommandEvent(e, bcode, bindings.builder.rush)) {
-          e.preventDefault()
-          toggleRushCommand()
-        }
-      }
+    if (builderControls.workerFocus()) {
+      builderControls.handleWorkerKey(e, bcode, g)
     }
   }
   document.onkeyup = (e) => {
     const bcode = eventKeyCode(e)
     blueprint.releaseWalkKey(bcode)
-    if (app.hero) {
-      if (matchesBinding(bcode, bindings.hero.center)) app.keys.delete('center')
-      const allySlot = [0, 1, 2, 3].findIndex(index =>
-        matchesBinding(bcode, bindings.hero['ally' + (index + 1)]))
-      if (allySlot >= 0) peekSlots = peekSlots.filter(slot => slot !== allySlot)
-      if (matchesBinding(bcode, bindings.hero.stats) && app.statsHeld) {
-        app.statsHeld = false
-        update()
-      }
-    }
+    heroControls.releaseHeroKeys(bcode)
     if (rotateHold && (matchesBinding(bcode, bindings.common.rotateLeft) ||
         matchesBinding(bcode, bindings.common.rotateRight))) {
       view.rotate(rotateHold.base)
       rotateHold = null
       return
     }
-    if (castHold && matchesBinding(bcode, bindings.hero['cast' + castHold.slot])) {
-      const hold = castHold
-      castHold = null
-      if (app.tool === hold.slot) {
-        app.tool = 'move'
-        app.menu = null
-        app.shiftPlaced = false
-        update()
-        smartCast(hold.slot)
-      }
-    }
-    if (app.hero && matchesBinding(bcode, bindings.hero.suspend)) stopSuspend()
-    if (app.shiftPlaced && workerFocus() && app.tool === 'build' && e.key === 'Shift') {
+    heroControls.releaseCastAndSuspend(bcode)
+    if (app.shiftPlaced && builderControls.workerFocus() && app.tool === 'build' && e.key === 'Shift') {
       app.shiftPlaced = false
       app.tool = null
       app.menu = null
@@ -1017,7 +639,7 @@ export function createInput(app, api) {
     app.pointerOverWorld = false
     app.minimapDrag = false
     app.marquee = null
-    stopSteer()
+    channel.stopSteer()
   }
   window.onblur = () => {
     if (typeof clearTransient === 'function') clearTransient('blur')
@@ -1046,260 +668,11 @@ export function createInput(app, api) {
     if (applyCameraWheel(e)) return
     view.zoom(view.z * Math.exp(-Math.max(-180, Math.min(180, e.deltaY)) * 0.0018), e.clientX, e.clientY)
   }
-  // Builder Shift queues; hero commands never append.
-  function queueOrder(e) {
-    return queueAllowed('builder', !!e.shiftKey, false)
-  }
-  let steer = null, steerTimer = 0, orderSeq = 0
-  function sendOrder(kind, i, data = {}) {
-    return data.queue ? send(kind, i, data) : send(kind, i, { ...data, seq: ++orderSeq })
-  }
-  function markLocalOrder(kind, point) {
-    if (!point) return
-    app.localOrder = { kind, a: point[0], b: point[1], until: performance.now() + 900 }
-  }
-  function stopSteer() {
-    steer = null
-    clearTimeout(steerTimer)
-    steerTimer = 0
-  }
-  function startSteer(point, i) {
-    if (!app.hero) return
-    stopSteer()
-    steer = { a: point[0], b: point[1], i, at: performance.now() }
-  }
-  function flushSteer() {
-    clearTimeout(steerTimer)
-    steerTimer = 0
-    if (!steer || !app.hero || ended() || !app.online || !overWorld()) {
-      stopSteer()
-      return
-    }
-    const now = performance.now()
-    const wait = 75 - (now - steer.at)
-    if (wait > 0) {
-      steerTimer = setTimeout(flushSteer, wait)
-      return
-    }
-    steer.at = now
-    markLocalOrder('move', [steer.a, steer.b])
-    send('move', steer.i, { a: steer.a, b: steer.b, nearest: true, queue: false, seq: ++orderSeq }, { continuous: true })
-  }
-  function sendFollow(target, queue = false) {
-    if (!target) return
-    const follow = target.kind === 'party' ? { player: target.player } : { id: target.id }
-    sendOrder('follow', null, { follow, queue })
-  }
-  function friendlyAtScreen(g, clientX, clientY) {
-    let best = null, bestDistance = Math.max(25, 17 * view.z)
-    for (const p of g.party ?? []) {
-      if (p.player === app.seat || !p.active || p.respawn || !(p.hp > 0) || !Number.isFinite(p.a)) continue
-      const point = screenPoint(view, p.a, p.b, 0.45)
-      const d = Math.hypot(clientX - point[0], clientY - point[1])
-      if (d < bestDistance) { bestDistance = d; best = { kind: 'party', player: p.player } }
-    }
-    for (const u of g.allies ?? []) {
-      if (!(u.hp > 0)) continue
-      const [a, b] = position(u, g.width)
-      const point = screenPoint(view, a, b, u.structure ? 0.8 : 0.45)
-      const d = Math.hypot(clientX - point[0], clientY - point[1])
-      if (d < bestDistance) { bestDistance = d; best = { kind: 'ally', id: u.id } }
-    }
-    return best
-  }
-  function friendlyAtWorld(g, point) {
-    let best = null, bestDistance = 1.05
-    for (const p of g.party ?? []) {
-      if (p.player === app.seat || !p.active || p.respawn || !(p.hp > 0)) continue
-      const d = Math.hypot(p.a - point[0], p.b - point[1])
-      if (d < bestDistance) { bestDistance = d; best = { kind: 'party', player: p.player } }
-    }
-    for (const u of g.allies ?? []) {
-      if (!(u.hp > 0)) continue
-      const [a, b] = position(u, g.width)
-      const d = Math.hypot(a - point[0], b - point[1])
-      if (d < bestDistance) { bestDistance = d; best = { kind: 'ally', id: u.id } }
-    }
-    return best
-  }
-  function updateSteerFromPointer(x, y) {
-    if (!steer) return
-    if (!app.hero || ended() || !app.online || !overWorld()) {
-      stopSteer()
-      return
-    }
-    const g = app.g
-    if (!g) return stopSteer()
-    const world = view.world(x, y)
-    const point = view.surfacePoint(...world, g)
-    const i = worldCell(g, ...point)
-    if (i == null) return
-    if (Math.hypot(point[0] - steer.a, point[1] - steer.b) < 0.55) return
-    steer.a = point[0]
-    steer.b = point[1]
-    steer.i = i
-    flushSteer()
-  }
-  function nearestUnitAtWorld(g, point) {
-    let best = null, bestDistance = 0.85
-    for (const u of g.units) {
-      if (!(u.hp > 0)) continue
-      const [a, b] = position(u, g.width)
-      const d = Math.hypot(a - point[0], b - point[1])
-      if (d < bestDistance) {
-        bestDistance = d
-        best = u
-      }
-    }
-    return best
-  }
-  function clickHitsWorker(e, g) {
-    const h = g?.hero
-    if (!h || !isBuilderType(h.type) || !h.active || h.respawn || !Number.isFinite(h.a)) return false
-    const point = screenPoint(view, h.a, h.b, 0.45)
-    return Math.hypot(e.clientX - point[0], e.clientY - point[1]) <= Math.max(18, 12 * view.z)
-  }
-  function placeBuildAt(e, g, i) {
-    const queue = queueOrder(e)
-    const armed = !!app.rushArmed
-    const next = queue ? planPreview(g, i, app.type, g.hero) : preview(g, i, app.type, g.hero)
-    if (typeof next === 'string') {
-      refused(next, { kind: 'build', queue })
-      return false
-    }
-    send('build', i, { type: app.type, queue, ...(armed ? { rush: true } : {}) })
-    if (armed) {
-      app.rushArmed = false
-      toast(t(queue ? 'input.rushArmedQueued' : 'input.rushArmedBuilder'))
-    }
-    if (queue) {
-      app.shiftPlaced = true
-    } else {
-      app.tool = null
-      app.menu = null
-      app.shiftPlaced = false
-    }
-    update()
-    return true
-  }
-  function executeRepair(g, i) {
-    const ally = g.allies.find(u => u.structure && u.i === i)
-    if (!ally || !ally.structure) return refused(t('error.chooseDamagedAlly'), { kind: 'repair' })
-    if (ally.hp >= ally.max) return refused(t('input.structureNotDamaged'), { kind: 'repair' })
-    sendOrder('repair', null, { id: ally.id })
-    app.tool = null
-    app.menu = null
-    app.shiftPlaced = false
-    update()
-    return true
-  }
-  function executeRushAt(e, g, i) {
-    const tower = g.towers?.find(t => t.i === i)
-    if (!tower || !(tower.building > 0) || tower.fixed ||
-        (isAct1(g) && !act1TowerActive(g, tower))) {
-      refused(t('error.chooseUnfinishedTower'), { kind: 'rush' })
-      return false
-    }
-    send('rush', null, { id: tower.id, queue: queueOrder(e) })
-    app.tool = null
-    app.menu = null
-    app.shiftPlaced = false
-    update()
-    return true
-  }
-  function executeBuilderPending(e, g, i) {
-    if (app.tool === 'build') return placeBuildAt(e, g, i)
-    if (app.tool === 'repair') return executeRepair(g, i)
-    if (app.tool === 'rush') return executeRushAt(e, g, i)
-  }
-  function executeHeroPending(e, g, point, i, world, unit, { mini = false } = {}) {
-    if (app.tool === 'attackOnly') {
-      const target = unit ?? (mini ? nearestUnitAtWorld(g, point)
-        : pickEnemy(g.units, world, view.z, g.party, g, view))
-      if (target) sendOrder('attack', null, { id: target.id, queue: false })
-      app.tool = 'move'
-      app.menu = null
-      update()
-      return true
-    }
-    if (app.tool === 'attackMove') {
-      const target = unit ?? (mini ? nearestUnitAtWorld(g, point) : pickEnemy(g.units, world, view.z, g.party, g, view))
-      if (target) sendOrder('attack', null, { id: target.id, queue: false })
-      else if (i != null) sendOrder('attackMove', i, { a: point[0], b: point[1], nearest: true, queue: false, ...priorityPayload() })
-      app.tool = 'move'
-      app.menu = null
-      update()
-      return true
-    }
-    if (Number.isInteger(app.tool)) {
-      // Only keyup may commit an indicator cast. A map click is consumed.
-      if (castHold?.slot === app.tool) return true
-      if (i == null) return false
-      commitCast(i, { a: point[0], b: point[1], slot: app.tool, queue: false })
-      return true
-    }
-    return false
-  }
   function rightClickWorld(point, i, e, { mini = false, world = null } = {}) {
-    const g = app.g, hero = app.hero
+    const g = app.g
     if (!g || ended() || !app.online) return false
-    if (hero) {
-      const unit = mini ? nearestUnitAtWorld(g, point) : pickEnemy(g.units, world, view.z, g.party, g, view)
-      const friendly = !unit && !e.shiftKey
-        ? (mini ? friendlyAtWorld(g, point) : friendlyAtScreen(g, e.clientX, e.clientY))
-        : null
-      if (e.shiftKey) {
-        if (unit) { sendOrder('attack', null, { id: unit.id, queue: false }); markLocalOrder('attack', position(unit, g.width)) }
-        else if (i != null) { sendOrder('attackMove', i, { a: point[0], b: point[1], nearest: true, queue: false, ...priorityPayload() }); markLocalOrder('move', point) }
-      } else if (unit) { sendOrder('attack', null, { id: unit.id, queue: false }); markLocalOrder('attack', position(unit, g.width)) }
-      else if (friendly) { sendFollow(friendly, false); markLocalOrder('follow', point) }
-      else if (i != null) { sendOrder('move', i, { a: point[0], b: point[1], nearest: true, queue: false }); markLocalOrder('move', point) }
-      app.tool = 'move'
-      app.menu = null
-      app.shiftPlaced = false
-      update()
-      return unit ? 'attack' : friendly ? 'follow' : i != null ? 'move' : false
-    }
-    if (app.g.hero?.type === WORKER && app.selection?.kind === SELECTION.TOWERS) {
-      const towerUnit = mini ? nearestUnitAtWorld(g, point) : pickEnemy(g.units, world, view.z, g.party, g, view)
-      if (!towerUnit) return false
-      sendFocus(towerUnit.id, e.ctrlKey)
-      return 'focus'
-    }
-    if (!workerFocus()) return false
-    const queue = queueOrder(e)
-    const unit = mini ? nearestUnitAtWorld(g, point) : pickEnemy(g.units, world, view.z, g.party, g, view)
-    const friendly = !unit
-      ? (mini ? friendlyAtWorld(g, point) : friendlyAtScreen(g, e.clientX, e.clientY))
-      : null
-    const ally = g.allies?.find(u => u.structure && (mini ? (() => {
-      const [a, b] = position(u, g.width)
-      return Math.hypot(a - point[0], b - point[1]) < 0.9
-    })() : u.i === i))
-    if (unit) { sendOrder('attack', null, { id: unit.id, queue }); markLocalOrder('attack', position(unit, g.width)) }
-    else if (ally && ally.hp < ally.max) { sendOrder('repair', null, { id: ally.id }); markLocalOrder('repair', point) }
-    else if (friendly) { sendFollow(friendly, queue); markLocalOrder('follow', point) }
-    else if (i != null || !mini) { sendOrder('move', i, { a: point[0], b: point[1], nearest: true, queue }); markLocalOrder('move', point) }
-    app.tool = null
-    app.menu = null
-    app.shiftPlaced = false
-    update()
-    return unit ? 'attack' : (ally && ally.hp < ally.max) ? 'repair' : friendly ? 'follow' : (i != null || !mini) ? 'move' : false
-  }
-  function sendPingPoint(point, g = app.g, { requireCell = true, kind = 'alert' } = {}) {
-    if (!g || ended() || !app.online) return false
-    if (!Number.isFinite(point?.[0]) || !Number.isFinite(point?.[1])) return false
-    const i = worldCell(g, ...point)
-    if (requireCell && i == null) {
-      toast(t('input.pingInside'))
-      return false
-    }
-    send('ping', null, {
-      a: Math.max(0, Math.min(g.width - 1, point[0])),
-      b: Math.max(-view.margin, Math.min(boardHeight(g) - 1 + view.margin, point[1])),
-      ...(kind === 'caution' ? { pingKind: 'caution' } : {}),
-    })
-    return true
+    if (app.hero) return heroControls.rightClickWorld(point, i, e, { mini, world })
+    return builderControls.rightClickWorld(point, i, e, { mini, world })
   }
   function handleRightClick(e) {
     const g = app.g
@@ -1310,15 +683,15 @@ export function createInput(app, api) {
     }
     if (hasPending()) {
       cancelPending()
-      stopSteer()
+      channel.stopSteer()
       return
     }
     const world = view.world(e.clientX, e.clientY)
     const point = view.surfacePoint(...world, g)
     const i = worldCell(g, ...point)
     const result = rightClickWorld(point, i, e, { world })
-    if (app.hero && result === 'move' && !e.shiftKey) startSteer(point, i)
-    else stopSteer()
+    if (app.hero && result === 'move' && !e.shiftKey) channel.startSteer(point, i)
+    else channel.stopSteer()
   }
   map.onpointerdown = (e) => {
     view.cancelGuide()
@@ -1372,7 +745,7 @@ export function createInput(app, api) {
             return
           }
         }
-        sendPingPoint(point, g, {
+        channel.sendPingPoint(point, g, {
           kind: e.ctrlKey ? 'caution' : 'alert',
         })
         return
@@ -1444,7 +817,7 @@ export function createInput(app, api) {
     const point = view.surfacePoint(...world, g)
     const i = worldCell(g, ...point)
     if (app.tool === 'ping') {
-      if (!sendPingPoint(point, g, { kind: e.ctrlKey ? 'caution' : 'alert' })) return
+      if (!channel.sendPingPoint(point, g, { kind: e.ctrlKey ? 'caution' : 'alert' })) return
       app.tool = hero ? 'move' : null
       update()
       return
@@ -1455,27 +828,27 @@ export function createInput(app, api) {
     }
     const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
     if (hero) {
-      if (executeHeroPending(e, g, point, i, world, unit)) return
+      if (heroControls.executePending(e, g, point, i, world, unit)) return
       if (unit) return chooseInspect(unit.id)
       if (app.enemyId != null && app.selection.kind === SELECTION.INSPECT) return chooseNone()
       return
     }
     if (app.tool === 'relocate') {
-      executeRelocateAt(g, i)
+      builderControls.executeRelocateAt(g, i)
       return
     }
     if (app.tool === 'focus') {
       if (!unit) return toast(t('input.chooseVisibleEnemy'))
-      sendFocus(unit.id)
+      builderControls.sendFocus(unit.id)
       app.tool = null
       update()
       return
     }
     if (app.tool === 'build' || app.tool === 'repair' || app.tool === 'rush') {
-      executeBuilderPending(e, g, i)
+      builderControls.executePending(e, g, i)
       return
     }
-    if (clickHitsWorker(e, g)) return blueprintActive() ? focusOwnWorker() : chooseWorker(app.seat)
+    if (channel.clickHitsWorker(e, g)) return blueprintActive() ? focusOwnWorker() : chooseWorker(app.seat)
     if (unit) return chooseInspect(unit.id)
     const tower = g.towers.find((t) => t.i === i)
     if (tower) {
@@ -1494,7 +867,7 @@ export function createInput(app, api) {
     const g = app.g
     if (!g || app.hero || ended() || blueprintActive()) return
     const box = marqueeBox(drag, e.clientX, e.clientY)
-    const ownWorker = app.g.hero?.type === WORKER && builderActive() && workerInBox(g.hero, box, view)
+    const ownWorker = app.g.hero?.type === WORKER && builderControls.builderActive() && workerInBox(g.hero, box, view)
     const towers = towersInBox(g, box, view)
     const next = boxSelection(app.selection, {
       worker: ownWorker ? app.seat : false,
@@ -1516,7 +889,7 @@ export function createInput(app, api) {
       }
       if (drag.kind === 'rotate' || drag.kind === 'pan') {
         if (!drag.moved && drag.ping && g && !ended())
-          sendPingPoint(drag.ping, g, { kind: 'alert' })
+          channel.sendPingPoint(drag.ping, g, { kind: 'alert' })
         return
       }
       if (!g || ended()) return
@@ -1580,7 +953,7 @@ export function createInput(app, api) {
     const [mx, my] = miniPoint(e)
     const t = localMinimapTransform(app.g, mini.width, mini.height, minimapFocus(app.g, view), 8, app.miniView)
     const [u, v] = t.toWorld(mx, my)
-    sendPingPoint([u, v], app.g, {
+    channel.sendPingPoint([u, v], app.g, {
       requireCell: false,
       kind: e.ctrlKey ? 'caution' : 'alert',
     })
@@ -1596,7 +969,7 @@ export function createInput(app, api) {
           cancelPending()
           return
         }
-        if (!workerFocus() && !app.hero) return
+        if (!builderControls.workerFocus() && !app.hero) return
         const [mx, my] = miniPoint(e)
         const t = localMinimapTransform(app.g, mini.width, mini.height, minimapFocus(app.g, view), 8, app.miniView)
         const [u, v] = t.toWorld(mx, my)
@@ -1624,7 +997,7 @@ export function createInput(app, api) {
         const [mx, my] = miniPoint(e)
         const t = localMinimapTransform(app.g, mini.width, mini.height, minimapFocus(app.g, view), 8, app.miniView)
         const [u, v] = t.toWorld(mx, my)
-        sendPingPoint([u, v], app.g, {
+        channel.sendPingPoint([u, v], app.g, {
           requireCell: false,
           kind: e.ctrlKey ? 'caution' : 'alert',
         })
@@ -1721,284 +1094,16 @@ export function createInput(app, api) {
   function capturePointer(el, id) {
     try { el.setPointerCapture?.(id) } catch {}
   }
-  function eventInit(e, extra = {}) {
-    return {
-      clientX: c.x, clientY: c.y, screenX: c.x, screenY: c.y,
-      button: e?.button ?? 0, buttons: e?.buttons ?? 0,
-      shiftKey: !!e?.shiftKey, ctrlKey: !!e?.ctrlKey, altKey: !!e?.altKey, metaKey: !!e?.metaKey,
-      ...extra,
-    }
-  }
-  function pointerEvent(type, init, extra = {}) {
-    const options = {
-      bubbles: true, cancelable: true, composed: true, view: window,
-      pointerId: LOCK_POINTER_ID, pointerType: 'mouse', isPrimary: true,
-      ...init, ...extra,
-    }
-    let event
-    if (typeof PointerEvent === 'function') event = new PointerEvent(type, options)
-    else {
-      event = new MouseEvent(type, options)
-      for (const [key, value] of Object.entries({ pointerId: LOCK_POINTER_ID, pointerType: 'mouse', isPrimary: true }))
-        if (!(key in event)) try { Object.defineProperty(event, key, { value }) } catch {}
-    }
-    syntheticEvents.add(event)
-    return event
-  }
-  function commonAncestor(a, b) {
-    if (!a || !b) return null
-    const seen = new Set()
-    for (let el = a; el; el = el.parentElement) seen.add(el)
-    for (let el = b; el; el = el.parentElement) if (seen.has(el)) return el
-    return null
-  }
-  function isActivatable(el) {
-    if (!(el instanceof Element)) return false
-    return !!el.closest?.('button, a, input, select, textarea, label, [role="button"], .item-slot, #map, #mini')
-  }
-  function isDisabled(el) {
-    const control = el?.closest?.('button, input, select, textarea')
-    return !!control?.disabled
-  }
-  function setHover(target) {
-    if (target === c.hover) return
-    const old = c.hover
-    for (const el of c.hoverChain) el.classList.remove('cursor-hover')
-    const chain = []
-    for (let el = target; el && el !== document.body && el !== document.documentElement; el = el.parentElement)
-      chain.push(el)
-    for (const el of chain) el.classList.add('cursor-hover')
-    c.hoverChain = chain
-    c.hover = target
-    const common = commonAncestor(old, target)
-    const init = eventInit(null)
-    if (old?.isConnected) {
-      const leaving = []
-      for (let el = old; el && el !== common; el = el.parentElement) leaving.push(el)
-      for (const el of leaving)
-        el.dispatchEvent(pointerEvent('pointerleave', init, { bubbles: false, relatedTarget: target }))
-      old.dispatchEvent(pointerEvent('pointerout', init, { relatedTarget: target }))
-    }
-    if (target?.isConnected) {
-      target.dispatchEvent(pointerEvent('pointerover', init, { relatedTarget: old }))
-      const entering = []
-      for (let el = target; el && el !== common; el = el.parentElement) entering.push(el)
-      for (const el of entering.reverse())
-        el.dispatchEvent(pointerEvent('pointerenter', init, { bubbles: false, relatedTarget: old }))
-    }
-  }
-  function clearHover() {
-    if (c.hover) setHover(null)
-  }
-  function updateSoftwareCursor(intent = c.edgeIntent) {
-    if (!softwareCursor) return
-    if (!c.locked) {
-      softwareCursor.hidden = true
-      softwareCursor.classList.remove('pan-left', 'pan-right', 'pan-up', 'pan-down')
-      return
-    }
-    softwareCursor.hidden = false
-    if (c.x != null) softwareCursor.style.transform = `translate3d(${c.x}px, ${c.y}px, 0)`
-    softwareCursor.classList.toggle('pan-left', intent.x < 0)
-    softwareCursor.classList.toggle('pan-right', intent.x > 0)
-    softwareCursor.classList.toggle('pan-up', intent.y < 0)
-    softwareCursor.classList.toggle('pan-down', intent.y > 0)
-  }
-  function seedCursor() {
-    c.rect = measureRect()
-    const seed = c.lastValid && inBounds(c.lastValid.x, c.lastValid.y, c.rect)
-      ? c.lastValid
-      : { x: (c.rect.left + c.rect.right) / 2, y: (c.rect.top + c.rect.bottom) / 2 }
-    const point = clampCursor(seed.x, seed.y, c.rect)
-    c.x = point.x
-    c.y = point.y
-    c.inside = true
-    c.lastValid = { ...point }
-  }
-  function reconfigure() {
-    c.rect = measureRect()
-    if (c.x != null) {
-      const point = clampCursor(c.x, c.y, c.rect)
-      c.x = point.x
-      c.y = point.y
-      if (c.inside) c.lastValid = { ...point }
-    }
-    c.fresh = false
-    if (c.locked) {
-      updatePointerSnapshot(null)
-      updateSoftwareCursor(c.edgeIntent)
-      const hit = elementAt(c.x, c.y)
-      if (hit !== c.hover) setHover(hit)
-    }
-  }
-  function leaveViewport() {
-    c.inside = false
-    c.fresh = false
-    stopSteer()
-    cancelLockedPress()
-    if (app.drag && String(app.drag.kind ?? '').startsWith('blueprint-')) blueprint.cancelBlueprintDrag()
-    if (c.hover) clearHover()
-    app.pointer = null
-    app.pointerOverWorld = false
-    app.drag = app.marquee = null
-    if (c.locked) updateSoftwareCursor(c.edgeIntent)
-  }
-  function updateNativePointer(e) {
-    if (e.pointerType !== undefined && e.pointerType !== 'mouse') return
-    const x = e.clientX, y = e.clientY
-    if (!inBounds(x, y, c.rect)) {
-      leaveViewport()
-      return
-    }
-    c.inside = true
-    c.x = x
-    c.y = y
-    c.fresh = true
-    c.lastValid = { x, y }
-    updatePointerSnapshot(e)
-  }
-  function cancelLockedPress() {
-    const press = c.press
-    c.press = null
-    if (!press?.target?.isConnected) return
-    press.target.dispatchEvent(pointerEvent('pointercancel', eventInit(null, { button: press.button })))
-  }
-  function handleLockedMove(e) {
-    if (!overheadActive()) {
-      releaseConfine('role')
-      return
-    }
-    if (c.x == null) seedCursor()
-    const point = moveLogicalCursor({ x: c.x, y: c.y }, e.movementX || 0, e.movementY || 0, c.rect, c.sensitivity)
-    c.x = point.x
-    c.y = point.y
-    c.inside = true
-    c.fresh = true
-    c.lastValid = { ...point }
-    updatePointerSnapshot(e)
-    updateSteerFromPointer(c.x, c.y)
-    const hit = elementAt(c.x, c.y)
-    if (!c.press) setHover(hit)
-    const target = c.press?.target?.isConnected ? c.press.target : hit
-    if (target) {
-      const event = pointerEvent('pointermove', eventInit(e))
-      target.dispatchEvent(event)
-    }
-    if (c.locked) updateSoftwareCursor(c.edgeIntent)
-  }
-  function handleLockedDown(e) {
-    if (!overheadActive()) {
-      releaseConfine('role')
-      return
-    }
-    if (c.press) cancelLockedPress()
-    updatePointerSnapshot(e)
-    const hit = elementAt(c.x, c.y) || map
-    c.press = { button: e.button, target: hit, buttons: e.buttons }
-    setHover(elementAt(c.x, c.y))
-    hit.dispatchEvent(pointerEvent('pointerdown', eventInit(e, { button: e.button })))
-  }
-  function dispatchLockedClick(target, source) {
-    const now = performance.now()
-    const last = c.lastClick
-    const double = !!last && last.target === target && now - last.time <= 350 &&
-      Math.hypot(c.x - last.x, c.y - last.y) <= 8
-    const detail = double ? 2 : 1
-    const init = { ...eventInit(source, { button: 0 }), detail, bubbles: true, cancelable: true, composed: true, view: window }
-    const click = new MouseEvent('click', init)
-    syntheticEvents.add(click)
-    target.dispatchEvent(click)
-    if (double) {
-      const dblclick = new MouseEvent('dblclick', { ...init, detail: 2 })
-      syntheticEvents.add(dblclick)
-      target.dispatchEvent(dblclick)
-      c.lastClick = null
-    } else c.lastClick = { target, time: now, x: c.x, y: c.y }
-  }
-  function handleLockedUp(e) {
-    if (!overheadActive()) {
-      releaseConfine('role')
-      return
-    }
-    const press = c.press
-    c.press = null
-    updatePointerSnapshot(e)
-    const upHit = elementAt(c.x, c.y)
-    const target = press?.target?.isConnected ? press.target : upHit
-    if (press && e.button === press.button && target) {
-      const up = pointerEvent('pointerup', eventInit(e, { button: e.button }))
-      target.dispatchEvent(up)
-      if (e.button === 0 && !up.defaultPrevented && press.target?.isConnected && upHit) {
-        let clickTarget = null
-        if (press.target === upHit) clickTarget = upHit
-        else if (press.target.contains?.(upHit)) clickTarget = press.target
-        else if (upHit.contains?.(press.target)) clickTarget = upHit
-        else {
-          const common = commonAncestor(press.target, upHit)
-          if (common && isActivatable(common)) clickTarget = common
-        }
-        if (clickTarget && !isDisabled(clickTarget)) dispatchLockedClick(clickTarget, e)
-      }
-    }
-    if (c.locked) setHover(elementAt(c.x, c.y))
-  }
-  function scrollAt(target, deltaY) {
-    for (let el = target; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
-      if (!(el instanceof HTMLElement)) continue
-      const style = getComputedStyle(el)
-      if (/(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight) {
-        el.scrollTop += deltaY
-        return
-      }
-    }
-  }
-  function routeLockedWheel(e) {
-    const hit = elementAt(c.x, c.y)
-    if (!hit) return
-    const init = {
-      deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode,
-      clientX: c.x, clientY: c.y, screenX: c.x, screenY: c.y,
-      shiftKey: !!e.shiftKey, ctrlKey: !!e.ctrlKey, altKey: !!e.altKey, metaKey: !!e.metaKey,
-      bubbles: true, cancelable: true, composed: true, view: window,
-    }
-    const event = typeof WheelEvent === 'function' ? new WheelEvent('wheel', init) : new MouseEvent('wheel', init)
-    syntheticEvents.add(event)
-    hit.dispatchEvent(event)
-    if (!event.defaultPrevented) scrollAt(hit, e.deltaY)
-  }
-  function keyLabel(code) {
-    if (code === 'Backquote') return '`'
-    if (code.startsWith('Key')) return code.slice(3)
-    if (code.startsWith('Digit')) return code.slice(5)
-    return code.replace(/^Numpad/, 'Num ')
-  }
-  function failConfine(message) {
-    if (c.locked) return
-    c.pending = false
-    const text = message || t('input.confineNotAllowed')
-    if (c.failure === text) return
-    c.failure = text
-    toast(t('input.usingNativeCursor', { text }))
-  }
-  function requestConfine() {
-    if (!overheadActive() || c.locked || c.pending || !confineSupported()) return
-    if (anyDialogOpen() || isEditableTarget(document.activeElement)) return
-    if (!map.requestPointerLock) return failConfine(t('input.confineUnsupported'))
-    c.pending = true
-    let result
-    try { result = map.requestPointerLock() } catch (error) { failConfine(error?.message); return }
-    if (result && typeof result.then === 'function') result.catch?.(error => failConfine(error?.message))
-  }
   function clearTargeting() {
-    castHold = null
-    stopSuspend()
-    stopSteer()
+    heroControls.clearCast()
+    heroControls.stopSuspend()
+    channel.stopSteer()
     app.menu = null
     app.shiftPlaced = false
     app.marquee = null
     app.localOrder = null
     if (app.tool != null && (app.hero ? app.tool !== 'move' : true)) {
-      if (app.tool === 'relocate') resetRelocateState()
+      if (app.tool === 'relocate') builderControls.resetRelocateState()
       app.tool = app.hero ? 'move' : null
       update?.()
     }
@@ -2013,12 +1118,10 @@ export function createInput(app, api) {
       view.rotate(rotateHold.base)
       rotateHold = null
     }
-    castHold = null
-    peekSlots = []
+    heroControls.clearCast()
+    heroControls.clearPeeks()
     if (reason === 'reset') {
-      groups = createGroups()
-      groupsKey = ''
-      lastGroupTap = { digit: null, at: 0 }
+      builderControls.resetGroups()
       alertIndex = -1
       baseIndex = -1
       alertHistory = createAlertHistory()
@@ -2041,69 +1144,15 @@ export function createInput(app, api) {
       app.blueprint.preview = null
     }
     app.subgroupType = null
-    resetRelocateState()
+    builderControls.resetRelocateState()
     app.rushArmed = false
     app.keys.clear()
     app.arrows.clear()
     clearPointers()
-    c.press = null
-    c.lastClick = null
-    c.fresh = false
-    c.inside = false
-    c.edgeIntent = { x: 0, y: 0 }
-    if (c.hover) clearHover()
+    pointer.resetTransientPointer()
     clearTargeting()
-    updateSoftwareCursor({ x: 0, y: 0 })
+    pointer.updateSoftwareCursor({ x: 0, y: 0 })
     if (hadStats || hadBlueprint) update()
-  }
-  function lockAcquired() {
-    if (!overheadActive() || !confineSupported() || anyDialogOpen()) {
-      c.pending = false
-      try { document.exitPointerLock?.() } catch {}
-      return
-    }
-    if (c.locked) return
-    c.locked = true
-    c.pending = false
-    c.failure = ''
-    c.press = null
-    c.lastClick = null
-    c.edgeIntent = { x: 0, y: 0 }
-    c.fresh = false
-    if (c.hover) clearHover()
-    seedCursor()
-    updatePointerSnapshot(null)
-    document.body.classList.add('cursor-confined')
-    updateSoftwareCursor(c.edgeIntent)
-  }
-  function lockLost(reason = 'lock') {
-    const wasLocked = c.locked
-    c.locked = false
-    c.mode = 'native'
-    c.pending = false
-    c.fresh = false
-    c.inside = false
-    c.edgeIntent = { x: 0, y: 0 }
-    c.press = null
-    c.lastClick = null
-    if (c.hover) clearHover()
-    document.body.classList.remove('cursor-confined')
-    updateSoftwareCursor({ x: 0, y: 0 })
-    if (wasLocked) {
-      clearTransient(reason)
-      app.pointer = null
-      app.pointerOverWorld = false
-    }
-  }
-  function releaseConfine(reason = 'release', event) {
-    event?.preventDefault?.()
-    event?.stopPropagation?.()
-    c.pending = false
-    const lockedNow = document.pointerLockElement === map
-    if (lockedNow) {
-      try { document.exitPointerLock() } catch {}
-    }
-    if (c.locked || lockedNow) lockLost(reason)
   }
   const GAME_SURFACE_SELECTOR = '#map, #mini, #overview, #world, #woods, #camp'
   document.addEventListener('contextmenu', event => {
@@ -2111,12 +1160,9 @@ export function createInput(app, api) {
     if (target?.closest(GAME_SURFACE_SELECTOR)) event.preventDefault()
   }, true)
 
-  function isLocked() {
-    return document.pointerLockElement === map
-  }
   window.addEventListener('pointermove', event => {
-    if (syntheticEvents.has(event)) return
-    if (isLocked()) {
+    if (pointer.isSynthetic(event)) return
+    if (pointer.isLocked()) {
       // Firefox stops emitting compatibility mousemove while a button is held
       // if pointerdown/pointermove is canceled, so keep native defaults intact.
       event.stopImmediatePropagation?.()
@@ -2124,190 +1170,146 @@ export function createInput(app, api) {
     }
     if (app.g?.hero.type === 'ranger') return
     if (event.pointerType === 'mouse') {
-      updateNativePointer(event)
-      updateSteerFromPointer(c.x, c.y)
+      pointer.updateNativePointer(event)
+      channel.updateSteerFromPointer(c.x, c.y)
     }
   }, true)
   window.addEventListener('mousemove', event => {
-    if (syntheticEvents.has(event)) return
-    if (!isLocked()) return
+    if (pointer.isSynthetic(event)) return
+    if (!pointer.isLocked()) return
     event.preventDefault?.()
     event.stopImmediatePropagation?.()
-    handleLockedMove(event)
+    pointer.handleLockedMove(event)
   }, true)
   window.addEventListener('pointerdown', event => {
-    if (syntheticEvents.has(event)) return
-    if (isLocked()) {
+    if (pointer.isSynthetic(event)) return
+    if (pointer.isLocked()) {
       event.stopImmediatePropagation?.()
-      handleLockedDown(event)
+      pointer.handleLockedDown(event)
       return
     }
     if (app.g?.hero.type === 'ranger') return
     if (event.pointerType === 'mouse') {
-      updateNativePointer(event)
-      updateSteerFromPointer(c.x, c.y)
+      pointer.updateNativePointer(event)
+      channel.updateSteerFromPointer(c.x, c.y)
     }
   }, true)
   window.addEventListener('pointerup', event => {
-    if (syntheticEvents.has(event)) return
-    if (!isLocked()) {
-      if (event.pointerType === 'mouse' && event.button === 2) stopSteer()
+    if (pointer.isSynthetic(event)) return
+    if (!pointer.isLocked()) {
+      if (event.pointerType === 'mouse' && event.button === 2) channel.stopSteer()
       return
     }
     event.stopImmediatePropagation?.()
-    handleLockedUp(event)
-    if (event.button === 2) stopSteer()
+    pointer.handleLockedUp(event)
+    if (event.button === 2) channel.stopSteer()
   }, true)
   window.addEventListener('pointercancel', event => {
-    if (syntheticEvents.has(event)) return
-    if (!isLocked()) {
-      stopSteer()
+    if (pointer.isSynthetic(event)) return
+    if (!pointer.isLocked()) {
+      channel.stopSteer()
       return
     }
     event.stopImmediatePropagation?.()
-    stopSteer()
-    cancelLockedPress()
-    if (c.locked) setHover(elementAt(c.x, c.y))
+    channel.stopSteer()
+    pointer.cancelLockedPress()
+    if (c.locked) pointer.setHover(pointer.elementAt(c.x, c.y))
   }, true)
   window.addEventListener('pointerup', event => {
-    if (syntheticEvents.has(event) || isLocked()) return
+    if (pointer.isSynthetic(event) || pointer.isLocked()) return
     if (event.pointerType !== 'mouse' || event.button !== 0) return
     const target = event.target instanceof Element ? event.target : null
     if (!target?.closest(GAME_SURFACE_SELECTOR)) return
-    requestConfine()
+    pointer.requestConfine()
   })
   window.addEventListener('click', event => {
     // Keep suppressing native clicks delivered to the locked map element, but
     // allow programmatic button clicks that drive gameplay shortcuts.
-    if (syntheticEvents.has(event) || !isLocked() || !event.isTrusted) return
+    if (pointer.isSynthetic(event) || !pointer.isLocked() || !event.isTrusted) return
     event.preventDefault?.()
     event.stopImmediatePropagation?.()
   }, true)
   window.addEventListener('dblclick', event => {
-    if (syntheticEvents.has(event) || !isLocked()) return
+    if (pointer.isSynthetic(event) || !pointer.isLocked()) return
     event.preventDefault?.()
     event.stopImmediatePropagation?.()
   }, true)
   window.addEventListener('wheel', event => {
-    if (syntheticEvents.has(event) || !isLocked()) return
+    if (pointer.isSynthetic(event) || !pointer.isLocked()) return
     event.preventDefault?.()
     event.stopImmediatePropagation?.()
-    routeLockedWheel(event)
+    pointer.routeLockedWheel(event)
   }, { capture: true, passive: false })
   window.addEventListener('pointerout', event => {
-    if (syntheticEvents.has(event) || isLocked() || event.pointerType !== 'mouse') return
-    if (!event.relatedTarget) leaveViewport()
+    if (pointer.isSynthetic(event) || pointer.isLocked() || event.pointerType !== 'mouse') return
+    if (!event.relatedTarget) pointer.leaveViewport()
   }, true)
   window.addEventListener('keydown', event => {
-    if (syntheticEvents.has(event)) return
-    if (c.bindBinding) {
+    if (pointer.isSynthetic(event)) return
+    if (bindBinding) {
       event.preventDefault?.()
       event.stopImmediatePropagation?.()
       if (event.repeat) return
       if (event.code !== 'Escape' && event.key !== 'Escape') {
         const code = eventKeyCode(event)
-        bindings = assignBinding(bindings, c.bindBinding.role, c.bindBinding.id, code)
+        bindings = assignBinding(bindings, bindBinding.role, bindBinding.id, code)
         writeBindings(browserStorage(), bindings)
         toast(t('input.keyBinding', { key: bindingLabel(normalizeBindingCode(code)) }))
         app.onBindingsChanged?.()
       }
-      c.bindBinding = null
+      bindBinding = null
       return
     }
-    if (c.bindRelease) {
+    if (bindRelease) {
       event.preventDefault?.()
       event.stopImmediatePropagation?.()
       if (event.repeat) return
       if (event.code !== 'Escape') {
         c.releaseKey = event.code
         writeSetting(RELEASE_KEY_STORAGE, event.code)
-        toast(t('input.cursorReleaseKey', { key: keyLabel(event.code) }))
+        toast(t('input.cursorReleaseKey', { key: pointer.keyLabel(event.code) }))
       }
-      c.bindRelease = false
+      bindRelease = false
       return
     }
-    if (!isLocked() || event.repeat) return
+    if (!pointer.isLocked() || event.repeat) return
     if (event.code === 'Escape' || event.key === 'Escape') {
       event.preventDefault?.()
       event.stopImmediatePropagation?.()
-      releaseConfine('escape')
+      pointer.releaseConfine('escape')
       return
     }
     if (event.code === c.releaseKey || (c.releaseKey === 'Backquote' && event.key === '`')) {
       event.preventDefault?.()
       event.stopImmediatePropagation?.()
-      releaseConfine('key')
+      pointer.releaseConfine('key')
     }
   }, true)
   document.addEventListener('pointerlockchange', () => {
-    if (document.pointerLockElement === map) lockAcquired()
-    else if (c.locked) lockLost('lock')
+    if (document.pointerLockElement === map) pointer.lockAcquired()
+    else if (c.locked) pointer.lockLost('lock')
   })
-  document.addEventListener('pointerlockerror', () => failConfine('Cursor confinement was not allowed'))
+  document.addEventListener('pointerlockerror', () => pointer.failConfine('Cursor confinement was not allowed'))
   document.addEventListener('focusin', event => {
     if (!isEditableTarget(event.target)) return
-    if (c.locked) releaseConfine('text')
+    if (c.locked) pointer.releaseConfine('text')
     else clearTransient('text')
   })
-  window.addEventListener('resize', reconfigure)
-  document.addEventListener('fullscreenchange', reconfigure)
-  let dprQuery = null
-  const watchDpr = () => {
-    try {
-      dprQuery?.removeEventListener?.('change', onDpr)
-      dprQuery = matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`)
-      dprQuery.addEventListener?.('change', onDpr, { once: true })
-    } catch {}
-  }
-  const onDpr = () => { reconfigure(); watchDpr() }
-  watchDpr()
+  window.addEventListener('resize', pointer.reconfigure)
+  document.addEventListener('fullscreenchange', pointer.reconfigure)
+  pointer.watchDpr()
   if (typeof MutationObserver === 'function') {
     const observer = new MutationObserver(changes => {
       for (const change of changes) {
         if (!(change.target instanceof HTMLDialogElement) || !change.target.open) continue
-        if (c.locked) releaseConfine('dialog')
+        if (c.locked) pointer.releaseConfine('dialog')
         else clearTransient('modal')
       }
     })
     for (const dialog of document.querySelectorAll('dialog'))
       observer.observe(dialog, { attributes: true, attributeFilter: ['open'] })
   }
-  function armRepair() {
-    if (workerFocus() && !$('cmdRepair').disabled) setPending('repair')
-  }
-  function toggleRushCommand() {
-    if (!workerFocus()) return
-    if (app.tool === 'build' || app.rushArmed) {
-      app.rushArmed = !app.rushArmed
-      update()
-      toast(t(app.rushArmed ? 'input.rushArmedNext' : 'input.rushDisarmed'))
-      return
-    }
-    if (app.tool === 'rush') {
-      app.tool = null
-      update()
-      return
-    }
-    app.tool = 'rush'
-    app.menu = null
-    app.shiftPlaced = false
-    update()
-    toast(t('input.rushChoose'))
-  }
-  function rushSelectedTower(e) {
-    const g = app.g
-    if (!g || !app.online || ended() || g.hero?.type !== WORKER) return
-    const towers = app.selection?.kind === SELECTION.TOWERS ? app.selection.towers : []
-    if (towers.length !== 1) return
-    const tower = g.towers.find(t => t.id === towers[0].id)
-    if (!tower) return
-    send('rush', null, { id: tower.id, queue: queueOrder(e) })
-    update()
-  }
-  $('cmdRepair')?.addEventListener('click', armRepair)
-  $('cmdRush')?.addEventListener('click', toggleRushCommand)
-  $('rushTower')?.addEventListener('click', rushSelectedTower)
-  $('relocateTower')?.addEventListener('click', toggleRelocate)
+  builderControls.bindButtons()
   function sensitivityText(value) {
     return formatNumberFor(Number(value.toFixed(2))) + '×'
   }
@@ -2345,7 +1347,7 @@ export function createInput(app, api) {
         ? { x: intent.x, y: intent.y } : { x: 0, y: 0 }
       if (visual.x !== c.edgeIntent.x || visual.y !== c.edgeIntent.y) {
         c.edgeIntent = visual
-        updateSoftwareCursor(visual)
+        pointer.updateSoftwareCursor(visual)
       }
     }
     const moved = panCamera(view, intent, dtMs, { sensitivity: c.edgeSensitivity })
@@ -2354,8 +1356,8 @@ export function createInput(app, api) {
     return { ...intent, moved }
   }
   app.focusActions = {
-    target: armFocusTargeting,
-    clear: clearFocusSelection,
+    target: builderControls.armFocusTargeting,
+    clear: builderControls.clearFocusSelection,
   }
   app.blueprintActions = blueprint.actions
   return {
@@ -2363,7 +1365,7 @@ export function createInput(app, api) {
     focusTarget(seat, g = app.g) {
       if (!g || !overheadActive()) return null
       return resolveFocusTarget(g, seat ?? app.seat, {
-        peeks: peekSlots,
+        peeks: heroControls.peeks(),
         center: app.keys.has(' ') || app.keys.has('center'),
         follow: blueprintActive() || followLocked,
       })
@@ -2371,8 +1373,8 @@ export function createInput(app, api) {
     followLocked: () => followLocked,
     overWorld,
     isLocked: () => c.locked,
-    requestConfine,
-    release: releaseConfine,
+    requestConfine: pointer.requestConfine,
+    release: pointer.releaseConfine,
     clearTransient,
     sensitivity: () => c.sensitivity,
     setSensitivity,
@@ -2381,8 +1383,8 @@ export function createInput(app, api) {
     setEdgeSensitivity,
     edgeSensitivityLabel,
     bindNextReleaseKey() {
-      c.bindBinding = null
-      c.bindRelease = true
+      bindBinding = null
+      bindRelease = true
       toast(t('input.pressReleaseKey'))
     },
     bindingGroups() {
@@ -2396,12 +1398,12 @@ export function createInput(app, api) {
       }))
     },
     beginBindingCapture(role, id) {
-      c.bindRelease = false
-      c.bindBinding = { role, id }
+      bindRelease = false
+      bindBinding = { role, id }
       toast(t('input.pressKey'))
     },
     cancelBindingCapture() {
-      c.bindBinding = null
+      bindBinding = null
     },
     resetBindings(role) {
       const defaults = defaultBindings()
@@ -2437,6 +1439,6 @@ export function createInput(app, api) {
       writeSetting(PRIORITY_STORAGE, attackMovePriority ? 'cursor' : '')
       return attackMovePriority
     },
-    releaseKeyLabel: () => keyLabel(c.releaseKey),
+    releaseKeyLabel: () => pointer.keyLabel(c.releaseKey),
   }
 }

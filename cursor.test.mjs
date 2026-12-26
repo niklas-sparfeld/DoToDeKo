@@ -32,9 +32,12 @@ test('Firefox stays on the native cursor because pointer lock drops right-click 
   assert.equal(supportsPointerLockRightClick('Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/140.0 Safari/537.36'), true)
   assert.equal(supportsPointerLockRightClick(''), true)
   const input = readFileSync(join(root, 'public/input.js'), 'utf8')
-  assert.match(input, /const confineSupported = \(\) => supportsPointerLockRightClick\(navigator\.userAgent\)/)
-  assert.match(input, /function requestConfine\(\) \{[\s\S]*?!confineSupported\(\)/)
-  assert.match(input, /function lockAcquired\(\) \{[\s\S]*?!confineSupported\(\)[\s\S]*?exitPointerLock/)
+  const pointer = readFileSync(join(root, 'public/input-pointer.js'), 'utf8')
+  assert.match(pointer, /supportsPointerLockRightClick\(navigator\.userAgent\)/)
+  assert.match(pointer, /function requestConfine\(\) \{[\s\S]*?supportsPointerLockRightClick\(navigator\.userAgent\)/)
+  assert.match(pointer, /function lockAcquired\(\) \{[\s\S]*?supportsPointerLockRightClick\(navigator\.userAgent\)[\s\S]*?exitPointerLock/)
+  assert.match(input, /pointer\.requestConfine/)
+  assert.match(input, /pointer\.lockAcquired/)
 })
 
 test('locked pointer handlers keep Firefox compatibility mouse movement alive', () => {
