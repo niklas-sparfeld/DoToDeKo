@@ -278,7 +278,7 @@ test('trade choices allow duplicates, gate specialist plans and survive role cha
   assert.equal(towerAllowed(g, rack, 1), false)
   const site = findSite(g, 1, patch)
   stand(g, 1, site + 1)
-  assert.equal(act(g, { kind: 'build', i: site, type: bridge }), 'Copy the building plans first')
+  assert.equal(act(g, { kind: 'build', i: site, type: bridge }), 'Unlock this tower first')
   // Switching maker style keeps the seat trade and existing tower.
   assert.equal(act(g, { kind: 'redeploy' }), undefined)
   assert.equal(act(g, { kind: 'deploy', type: -2 }), undefined)
@@ -291,7 +291,7 @@ test('trade choices allow duplicates, gate specialist plans and survive role cha
   // Blueprint from another seat rejects a mismatched specialist / copied layout.
   deploy(g, -2, 2)
   const h2 = stand(g, 2, site + 110)
-  assert.match(evaluateBlueprint(g, h2, [{ i: site, type: bridge }]).error, /Copy|Trade/)
+  assert.match(evaluateBlueprint(g, h2, [{ i: site, type: bridge }]).error, /Unlock|Trade/)
   // Existing structures continue even if the owner leaves.
   const leaving = g.party.find(h => h.player === 1)
   g.party = g.party.filter(h => h !== leaving)

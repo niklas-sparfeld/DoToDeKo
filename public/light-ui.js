@@ -30,9 +30,9 @@ const roads = {
   get west() { return [tr(roadKeys.west[0]), tr(roadKeys.west[1])] },
   get east() { return [tr(roadKeys.east[0]), tr(roadKeys.east[1])] },
 }
-function journalText(index, field) {
-  const entry = rules.journal[index]
-  return entry ? content('journal', entry.id, field, entry[field]) : ''
+function progressionText(index, field) {
+  const entry = rules.progression[index]
+  return entry ? content('progression', entry.id, field, entry[field]) : ''
 }
 function waveLabel(wave) {
   if (!wave) return ''
@@ -91,9 +91,9 @@ export function lightHud(g, start, phase, count, threats) {
   start.disabled ||= !!reason && !g.gates
   startLabel(start, tr('light.ready'))
   start.title = reason ? reasonText(reason) : tr('light.readyTitle')
-  phase.textContent = journalText(g.depth - 1, 'title')
+  phase.textContent = progressionText(g.depth - 1, 'title')
   count.textContent = plan ? tr('light.planHint') : waveLabel(currentWave(g))
-  let hint = journalText(g.depth - 1, 'hint')
+  let hint = progressionText(g.depth - 1, 'hint')
   if (isRookArena(g) && !g.gates) {
     const state = rookHudState(g)
     const done = !!g.rook?.defeated || !state
@@ -101,7 +101,7 @@ export function lightHud(g, start, phase, count, threats) {
     start.disabled ||= !!reason || done
     startLabel(start, tr('light.ready'))
     start.title = reason ? reasonText(reason) : (done ? tr('light.rookDown') : tr('light.rookReadyTitle'))
-    phase.textContent = journalText(g.depth - 1, 'title')
+    phase.textContent = progressionText(g.depth - 1, 'title')
     if (done) {
       count.textContent = tr('light.rookDown')
       hint = briefingText(rookBriefing(g))

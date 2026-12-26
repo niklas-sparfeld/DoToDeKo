@@ -131,7 +131,7 @@ test('the English and German dictionaries cover every authored catalog field', (
   const worlds = readJson('worlds')
   const towers = readJson('towers')
   const loadouts = readJson('loadouts')
-  const journal = readJson('journal')
+  const progression = readJson('progression')
   const exploration = readJson('exploration')
   const wave = readJson('wave')
   const expected = []
@@ -156,10 +156,11 @@ test('the English and German dictionaries cover every authored catalog field', (
     expected.push(`content.item.${item.id}.name`)
     if (item.description !== undefined) expected.push(`content.item.${item.id}.description`)
   }
-  for (const entry of journal) {
-    for (const field of ['title', 'site', 'text', 'reward', 'hint']) {
-      expected.push(`content.journal.${entry.id}.${field}`)
-    }
+  for (const [index, entry] of progression.entries()) {
+    const fields = ['title', 'hint']
+    if (index < 3) fields.push('site')
+    if (index < 4) fields.push('reward')
+    for (const field of fields) expected.push(`content.progression.${entry.id}.${field}`)
   }
   for (const [id, treasure] of Object.entries(exploration.treasures)) {
     expected.push(`content.exploration.${id}.name`, `content.exploration.${id}.text`)
@@ -180,13 +181,25 @@ test('the English and German dictionaries cover every authored catalog field', (
   }
 })
 
+test('retired story, journal and intro keys are absent from both dictionaries', () => {
+  const retired = /^(journal\.|intro\.|content\.journal\.|content\.story\.|content\.storyLine\.)/
+  for (const dict of [en, de]) {
+    assert.deepEqual(Object.keys(dict).filter(key => retired.test(key)), [])
+  }
+  for (const key of ['menu.storyHelp', 'menu.journal', 'menu.replayIntro', 'menu.replayEnding',
+    'hud.journal', 'hud.openJournal', 'bindings.journal', 'lobby.story', 'lobby.openStory']) {
+    assert.equal(Object.hasOwn(en, key), false, 'retired English key ' + key)
+    assert.equal(Object.hasOwn(de, key), false, 'retired German key ' + key)
+  }
+})
+
 test('static markup translation keys all exist in both languages', () => {
   const html = readFileSync(join(root, 'public/index.html'), 'utf8')
   const keys = new Set()
   for (const match of html.matchAll(/data-i18n(?:-[a-z-]+)?="([^"]+)"/g)) keys.add(match[1])
-  const source = ['client.js', 'lobby.js', 'room.js', 'draft.js', 'hud.js', 'camp-client.js', 'light-ui.js', 'input.js', 'roster.js', 'choices.js', 'journal.js', 'intro.js']
+  const source = ['client.js', 'lobby.js', 'room.js', 'draft.js', 'hud.js', 'camp-client.js', 'light-ui.js', 'input.js', 'roster.js', 'choices.js', 'discovery.js', 'coach.js']
     .map(file => readFileSync(join(root, 'public', file), 'utf8')).join('\n')
-  for (const match of source.matchAll(/(?:^|[^\w$])(?:t|tr)\('((?:settings|hud|menu|help|keybindings|commands|deploy|draft|roster|lobby|room|difficulty|defeat|journal|intro|camp|common|chat|enemy|rook|overview|coach|notices|progress|light|input|choices|tower|stats|heroStats|art|minimap|scene|itemDrag|character|bindings|error)\.[^']+)'/g)) {
+  for (const match of source.matchAll(/(?:^|[^\w$])(?:t|tr)\('((?:settings|hud|menu|help|keybindings|commands|deploy|draft|roster|lobby|room|difficulty|defeat|discovery|camp|common|chat|enemy|rook|overview|coach|notices|progress|light|input|choices|tower|stats|heroStats|art|minimap|scene|itemDrag|character|bindings|error)\.[^']+)'/g)) {
     keys.add(match[1])
   }
   for (const key of keys) {

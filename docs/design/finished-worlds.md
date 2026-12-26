@@ -1,6 +1,6 @@
 # Different economies for different Acts
 
-Future design sketches. [Campaign structure](acts.md) explains how roads leave Camp. [Act I](act-i-economy.md) establishes the first rule players learn. Its evidence is [below](#what-the-opening-experiment-showed). None of the later road assignments is committed.
+Future design sketches. [Act I](act-i-economy.md) establishes the first rule players learn and defines the route from the Ravine to Rook at The Blind End; the [contributing guide](../contributing.md) covers how independent roads leave Camp. Its evidence is [below](#what-the-opening-experiment-showed). None of the later road assignments is committed.
 
 ## What should the player be thinking about?
 

@@ -113,17 +113,17 @@ test('wave scaling helper matches catalog cycles, Journey chapters and difficult
   })
   const journey = fresh('journey', 1, 6)
   assert.deepEqual(rounded(journey), {
-    areaScale: rules.journal[0].scale,
+    areaScale: rules.progression[0].scale,
     cycle: 0,
-    healthScale: near(rules.journal[0].scale * rules.wave.areaHealth.ravine * rules.wave.difficulties.normal.health),
+    healthScale: near(rules.progression[0].scale * rules.wave.areaHealth.ravine * rules.wave.difficulties.normal.health),
   })
   journey.frontier = 3
   journey.wave = 2
   const wave = { ...rules.wave.forest[2], minionScale: 0.5 }
   assert.deepEqual(rounded(journey, wave), {
-    areaScale: 0.5 * rules.journal[2].scale,
+    areaScale: 0.5 * rules.progression[2].scale,
     cycle: 0,
-    healthScale: near(0.5 * rules.journal[2].scale * rules.wave.areaHealth.ravine * rules.wave.difficulties.normal.health),
+    healthScale: near(0.5 * rules.progression[2].scale * rules.wave.areaHealth.ravine * rules.wave.difficulties.normal.health),
   })
   const easy = fresh('forest', 1, 6, 'easy')
   easy.wave = 4

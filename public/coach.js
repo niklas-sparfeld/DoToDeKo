@@ -37,7 +37,6 @@ export function coachContext(g, options = {}) {
     camp: !!g?.camp,
     campWinner: g?.camp?.winner ?? null,
     deployOpen: !!options.deployOpen,
-    journalOpen: !!options.journalOpen,
     selectedLocal: g ? selectedLocalTower(g, options.selected) : false,
     localTowers: towers,
     localLevel: levels.length ? Math.max(...levels) : -1,
@@ -46,7 +45,8 @@ export function coachContext(g, options = {}) {
 }
 
 function discoveryTarget(ctx) {
-  return ctx.journalOpen ? '#journal #copyPlan' : '#ruin'
+  if (ctx.frontier <= 3) return '#ruin'
+  return ctx.deployOpen ? '#deployUnlockHeroes' : '#ruin'
 }
 
 const towerBar = c => c.hero?.type === -2 ? '#blueprintQuickbar' : '#towers'
@@ -145,7 +145,7 @@ export const coachSteps = [
       c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 4 && c.discovered >= 4,
     target: discoveryTarget,
-    tip: 'Open the journal from Story & Help to meet the Wardens.',
+    tip: 'Use Unlock heroes, then open deployment and choose a hero.',
   },
   {
     id: 'road-switch',
@@ -370,14 +370,13 @@ export function createCoach(app, { toast = () => {} } = {}) {
       return
     }
     const deployOpen = !!document.getElementById('deploy')?.open
-    const journalOpen = !!document.getElementById('journal')?.open
     const keys = {
       tower: app.bindingLabel?.('builder', 'tower0') ?? 'Q',
       attackMove: app.bindingLabel?.('hero', 'attackMove') ?? 'A',
       stop: app.bindingLabel?.('hero', 'stop') ?? 'S',
       cast0: app.bindingLabel?.('hero', 'cast0') ?? 'Q',
     }
-    const ctx = coachContext(g, { deployOpen, journalOpen, selected: app.selected, keys })
+    const ctx = coachContext(g, { deployOpen, selected: app.selected, keys })
     const next = coachStepFor(ctx, progress)
     if (next.done.length !== progress.done.length) {
       progress.done = next.done
@@ -392,13 +391,13 @@ export function createCoach(app, { toast = () => {} } = {}) {
     }
     const target = view.target && document.querySelector(view.target)
     const owner = target?.closest('dialog[open]')
-    // Deployment and the journal already explain their actions. Accent the
-    // real control so the cue scrolls with it and never covers the text.
+    // Accent a real control inside an existing dialog so the cue never covers
+    // dialog text. Other dialog states simply hide the card.
     if (document.querySelector('dialog[open]') || app.guiding ||
         (view.target === '#towers' && app.tool === 'build') ||
         (view.target === '#blueprintQuickbar' && app.blueprint?.hand) ||
         (view.target && !target?.getClientRects().length)) {
-      const actionable = owner && !target.disabled && (owner.id !== 'journal' || target.textContent !== t('deploy.close'))
+      const actionable = owner && !target.disabled
       hide(actionable ? target : null)
       activeId = null
       active = null
@@ -477,7 +476,6 @@ export function createCoach(app, { toast = () => {} } = {}) {
     if (active) {
       active.tip = tipFor(coachSteps.find(step => step.id === active.id), coachContext(app.g, {
         deployOpen: !!document.getElementById('deploy')?.open,
-        journalOpen: !!document.getElementById('journal')?.open,
         selected: app.selected,
         keys: {
           tower: app.bindingLabel?.('builder', 'tower0') ?? 'Q',

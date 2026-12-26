@@ -45,7 +45,7 @@ export const endlessAreas = ['ravine', 'forest', 'ruins']
 const legacyEndless = new Set(endlessAreas)
 const worldDefs = () => Array.isArray(rules.worlds) ? rules.worlds : []
 function worldTitle(def) {
-  return rules.journal?.[def.journal ?? def.depth - 1]?.title ?? def.name
+  return rules.progression?.[def.progressionIndex ?? def.depth - 1]?.title ?? def.name
 }
 function slug(value) {
   return typeof value === 'string'
@@ -85,7 +85,7 @@ export function worldAllowsBlueprint(value) {
 }
 export function endlessWorlds() {
   return worldDefs().map(def => {
-    const entry = rules.journal?.[def.journal ?? def.depth - 1]
+    const entry = rules.progression?.[def.progressionIndex ?? def.depth - 1]
     return {
       id: def.id,
       name: worldTitle(def),
@@ -1686,7 +1686,7 @@ export function beginThreeWatches(g) {
 
 export function freshGreatwood(seed = randomSeed(), difficulty = 'normal', mode = 'journey') {
   const g = fresh('journey', 1, seed, difficulty)
-  // A compact, valid Day 37 Camp snapshot for the standalone branch fixture.
+  // A compact, valid Camp snapshot for the standalone branch fixture.
   g.discovered = 4
   g.frontier = 10
   g.depth = 5
@@ -1704,9 +1704,9 @@ export function freshGreatwood(seed = randomSeed(), difficulty = 'normal', mode 
   return enterGreatwood(g, { seed: seed >>> 0 })
 }
 
-// A Journey started directly at a Camp branch still owns every earlier world
-// in its chapter. Build the full Act I route, finish Rook into the Day 37
-// Camp, and keep the saved Camp snapshot as the parent of the outing.
+// A Journey started directly at a Camp branch still owns every earlier
+// world on the route. Build the full Act I route, finish Rook into Camp, and
+// keep the saved Camp snapshot as the parent of the outing.
 function journeyCampBefore(worldId, seed, difficulty) {
   const g = fresh('journey', 1, seed, difficulty, undefined, 'blind-end')
   completeRookArena(g)
@@ -1854,12 +1854,12 @@ function initializeAct1(g, { notice = false } = {}) {
   if (notice) {
     const previous = g.frontier - 1
     const towers = g.towers.filter(t => !t.fixed && sectorOf(g, t.i) === previous).length
-    const previousTitle = rules.journal?.[previous - 1]?.title ?? 'the last land'
-    const title = rules.journal?.[index]?.title ?? 'This land'
+    const previousTitle = rules.progression?.[previous - 1]?.title ?? 'the last land'
+    const title = rules.progression?.[index]?.title ?? 'This land'
     let text = towerHandover(towers, previousTitle) + ' '
     if (base > 0) text += title + ' supplies ' + base + ' gold.'
     else if (g.area === 'camp' || g.frontier === 5) {
-      const next = rules.journal?.[5]?.title ?? 'Rime Cut'
+      const next = rules.progression?.[5]?.title ?? 'Rime Cut'
       const nextGold = rules.wave.act1Gold?.[5] ?? 0
       text += title + ' is a ticket battle with no local gold. ' + next + ' opens after victory with ' + nextGold + ' gold.'
     } else text += title + ' supplies no gold.'
@@ -1867,10 +1867,10 @@ function initializeAct1(g, { notice = false } = {}) {
       kind: 'handover', text,
       code: 'handover',
       params: {
-        towers, previousTitle, title, gold: base, next: rules.journal?.[5]?.title ?? 'Rime Cut',
-        previousId: rules.journal?.[previous - 1]?.id ?? null,
-        currentId: rules.journal?.[index]?.id ?? null,
-        nextId: rules.journal?.[5]?.id ?? 'rime-cut',
+        towers, previousTitle, title, gold: base, next: rules.progression?.[5]?.title ?? 'Rime Cut',
+        previousId: rules.progression?.[previous - 1]?.id ?? null,
+        currentId: rules.progression?.[index]?.id ?? null,
+        nextId: rules.progression?.[5]?.id ?? 'rime-cut',
         nextGold: rules.wave.act1Gold?.[5] ?? 0,
         ticketBattle: g.area === 'camp' || g.frontier === 5,
       },

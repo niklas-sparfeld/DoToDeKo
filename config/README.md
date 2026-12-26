@@ -1,10 +1,10 @@
 # Content edits
 
-[Journal](#journal) · [Worlds](#worlds) · [Towers](#towers) · [Waves](#waves) · [Scaling](#scaling) ·
+[Progression](#progression) · [Worlds](#worlds) · [Towers](#towers) · [Waves](#waves) · [Scaling](#scaling) ·
 [Construction](#construction) · [Sunken Road](#sunken-road) · [Heroes](#heroes) ·
 [Skills](#skills) · [Items](#items) · [Exploration](#exploration) · [Terrain](#terrain)
 
-## Validation and replay
+## Validation and reload
 
 Edit plain JSON. From the root run `node catalog.mjs`, then `node --test`.
 On the host prefix commands with `mise x node@24.20.0 --`.
@@ -16,7 +16,7 @@ The server validates all seven files together at startup and when a lost run
 chooses **Play again**. Invalid startup data prevents startup. A rejected
 reload keeps the previous catalog. No restart is needed for valid JSON edits.
 The server shares rules across runs. It sends the refreshed catalog to players
-in the replaying run and to new connections. Already connected players in
+in the restarted run and to new connections. Already connected players in
 other runs should reconnect to receive it. There is no client write API.
 
 - File order selects defaults and hotkeys. Names are display text. Use six-digit hex colors.
@@ -26,26 +26,33 @@ other runs should reconnect to receive it. There is no client write API.
   across the shoulders. Size 2 doubles that width while keeping single-tile paths.
 - See [catalog.mjs](../catalog.mjs) for validation. New mechanics need simulation code and tests.
 
-## Journal
+## Progression
 
-[journal.json](journal.json) has eleven entries in story order. Keep `title`,
-`day`, `site`, `text`, `reward` and `hint` aligned with [lore](../docs/lore.md).
+[progression.json](progression.json) has thirteen entries in route order and is
+served as `rules.progression`; localized titles, hints and rewards live under
+`content.progression` in both locales. Keep the exact IDs, titles, characters
+and pacing values aligned with the route.
 
 - `characters` allows combinations of `builder`, `ranger` (first-person Rifleman)
   and `heroes` (the loadouts roster). Practice uses the matching world's choices.
 - Entries 1–3 are builder-only. Set available tower types with `towers`, maximum
   level with `levels` and enemy HP and attack multiplier with `scale`.
-- Entry 4 unlocks heroes after copying the discovery. Entry 5 introduces Timberwatch.
+- Entry 4 unlocks heroes after the Sunken Road discovery. Entry 5 introduces Timberwatch.
 - Entries 6–10 accompany The last light. Entry 11 unlocks when Rook falls.
   New Journeys return to Timberwatch after ten lands. Unversioned saves keep their cycle.
+- Keep `site`, `reward` and short `hint` text only where a discovery prompt or
+  other consumer displays them. Validate only fields used by the game, and
+  preserve the difference between absent and empty fields.
 
 ## Worlds
 
 [worlds.json](worlds.json) lists every playable world in run-dialog order with its
-`id`, `name` (matching its journal entry), `act`, `world` number, `area`, `depth`,
-`journal` index, short `description`, `aliases` and `blueprint` flag. Keep all
-worlds present for both Journey and Endless. `blueprint` enables the Blueprint
-builder variant in that world's deployment; Timberwatch is Rifleman-only.
+`id`, `name` (matching its progression row), `act`, `world` number, `area`, `depth`,
+`progressionIndex`, short `description`, `aliases` and `blueprint` flag. Keep all
+worlds present for both Journey and Endless. `progressionIndex` is the zero-based
+index into `progression.json`; never substitute the UI world number. `blueprint`
+enables the Blueprint builder variant in that world's deployment; Timberwatch is
+Rifleman-only.
 
 ## Towers
 

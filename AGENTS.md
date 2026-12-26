@@ -45,11 +45,10 @@ and [deployment](infra/README.md#deploying-changes) for VM access.
   intended differences before changing assertions. For AI, simulation and
   baselines follow [balance simulation](docs/balance-simulation.md) and run
   `node balance/cli.mjs`. Run the quick suite for pacing or balance changes.
-- Features and story — Follow [contributing](docs/contributing.md). Keep early
-  lands simple, teach one mechanic at a time and add independent, versioned
-  branches from Camp. Preserve existing routes and saves. Update lore, open
-  questions and journal together. If a request conflicts, explain why and
-  suggest a later land, new branch or design note.
+- Features — Follow [contributing](docs/contributing.md). Keep early lands
+  simple, teach one mechanic at a time and add independent, versioned branches
+  from Camp. Preserve existing routes and saves. If a request conflicts, explain
+  why and suggest a later land, new branch or design note.
 - Simulation — Keep deterministic, serializable 20 Hz state free of browser
   and network imports. Preserve `public/game.js` exports and prefer imports
   from owning modules. Keep entry and moving destinations connected to the
@@ -59,3 +58,5 @@ and [deployment](infra/README.md#deploying-changes) for VM access.
   layouts, run voxel tests for projection/models and follow the
   [two-tab checks](docs/development.md#browser-checks) for multiplayer.
 - Require a second concrete example before generalizing a system.
+
+Archive: annotated tag `archive/story-before-removal` (commit 55c553586c623729584989a40cfa9d694bd550103c2202594ada6cbc1ec07076). Access it ONLY on explicit user request via `git show <ref>:<path>` or a detached worktree; never restore the whole old tree.

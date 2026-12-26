@@ -88,7 +88,8 @@ the seat share. Preserve earlier saves, retries and cumulative modes.
   Exclude upgrades, repairs, fixed devices, lane structures and old garrisons.
 - Feed the same counts to [refreshBuilds](../../public/hud.js), the
   [roster](../../public/roster.js), placement feedback and help text. Update
-  [journal guidance](../../config/journal.json) with the implementation.
+  [progression guidance](../../config/README.md#progression) and
+  [progression.json](../../config/progression.json) with the implementation.
 - Add permanent tests alongside act1.test.mjs, journey-orders.test.mjs,
   blueprint.test.mjs and Greatwood coverage. Keep the old unrestricted-pool
   assertions on old-version fixtures. Prove 7/7 blocks an eighth order at

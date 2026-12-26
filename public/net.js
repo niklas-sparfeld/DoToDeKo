@@ -185,11 +185,11 @@ export function createNet(app, handlers, version, nickname = () => '', skin = ()
     app.online = false
     if (forget) rememberRun(null)
   }
-  async function send(kind, i, data = {}, { continuous = false } = {}) {
-    if (!app.online || !token) return
+  async function send(kind, i, data = {}, { continuous = false, result = false } = {}) {
+    if (!app.online || !token) return result ? { ok: false, kind, i, data, error: 'Offline' } : undefined
     const session = token
-    const report = result => {
-      if (!continuous && session === token && app.online) handlers.onAction?.(result)
+    const report = outcome => {
+      if (!continuous && session === token && app.online) handlers.onAction?.(outcome)
     }
     try {
       const response = await fetch('/action', {
@@ -205,20 +205,24 @@ export function createNet(app, handlers, version, nickname = () => '', skin = ()
         const code = payload?.code ?? null
         const params = payload?.params ?? null
         handlers.toast(reasonText(payload && typeof payload === 'object' ? payload : error, error))
-        report({
+        const outcome = {
           ok: false, kind, i, data, error,
           ...(code ? { code, params } : {}),
-        })
-        return
+        }
+        report(outcome)
+        return result ? outcome : undefined
       }
       if (data.receipt) {
         const receipt = await response.json()
         report({ ok: true, kind, i, data, receipt })
         return receipt
       }
-      report({ ok: true, kind, i, data })
+      const outcome = { ok: true, kind, i, data }
+      report(outcome)
+      return result ? outcome : undefined
     } catch {
       handlers.toast(t('deploy.toast.connectionInterrupted'))
+      return result ? { ok: false, kind, i, data, error: 'connection' } : undefined
     }
   }
   return {

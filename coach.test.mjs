@@ -46,7 +46,7 @@ test('the first land teaches deployment, ruins, building and starting the wave',
   assert.equal(next.def.id, 'ravine-discovery')
   assert.equal(next.view.target, '#ruin')
   assert.match(next.view.tip, /outpost.*plans/i)
-  assert.equal(current(g, { journalOpen: true }).view.target, '#journal #copyPlan')
+  assert.equal(current(g, { journalOpen: true }).view.target, '#ruin')
 
   discover(g)
   next = current(g)
@@ -74,7 +74,7 @@ test('Mosswood Pass and the Old Foundry teach local gold and level II and III up
   assert.equal(next.def.id, 'forest-discovery')
   assert.equal(next.view.target, '#ruin')
   assert.match(next.view.tip, /observatory/i)
-  assert.equal(current(g, { journalOpen: true }).view.target, '#journal #copyPlan')
+  assert.equal(current(g, { journalOpen: true }).view.target, '#ruin')
 
   discover(g)
   next = current(g)
@@ -120,11 +120,14 @@ test('the Sunken Road makes switching to a Warden explicit and teaches hero cont
   assert.equal(g.frontier, 4)
   assert.equal(g.discovered, 3)
 
-  let next = current(g, { journalOpen: true })
+  let next = current(g, { deployOpen: false })
   assert.equal(next.def.id, 'road-meet')
-  assert.equal(next.view.target, '#journal #copyPlan')
-  assert.match(next.view.tip, /meet the Wardens/i)
-  assert.match(current(g, { journalOpen: false }).view.tip, /journal/i)
+  assert.equal(next.view.target, '#ruin')
+  assert.match(next.view.tip, /Unlock heroes/i)
+  assert.match(next.view.tip, /deployment.*hero/i)
+  next = current(g, { deployOpen: true })
+  assert.equal(next.def.id, 'road-meet')
+  assert.equal(next.view.target, '#deployUnlockHeroes')
 
   discover(g)
   assert.equal(g.discovered, 4)

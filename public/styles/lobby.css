@@ -57,7 +57,7 @@
 }
 body:has(#lobby[open]) > header,
 body.lobby-subview > header,
-body.lobby-subview #storyHelp [data-run-only],
+body.lobby-subview #howToPlay [data-run-only],
 .lobby-foot:has(#logoutButton[hidden]) { display: none; }
 .lobby-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .lobby-tool {

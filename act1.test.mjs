@@ -70,7 +70,7 @@ test('Act I tables validate and fresh Journeys start with the local flag and bud
   assert.equal(buildingCap(g, 1), 0, 'no deployed seats accept no builds')
   assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
   assert.equal(buildingCap(g, 1), nextSlots(1))
-  assert.equal(act(g, { kind: 'deploy', type: 0 }, undefined, 2), 'Meet the Wardens first')
+  assert.equal(act(g, { kind: 'deploy', type: 0 }, undefined, 2), 'Unlock heroes first')
 })
 
 test('every Act I frontier opens the catalog base regardless of old gold or sales', () => {

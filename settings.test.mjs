@@ -19,7 +19,8 @@ test('main menu is compact, icon-led and omits heading, summary and helper parag
   assert.doesNotMatch(menu, /<small[^>]*data-i18n="menu\.(pause|newRun|returnCamp|howTo)Hint"/)
   assert.doesNotMatch(menu, /<form/)
   assert.match(menu, /id="menuClose"/)
-  assert.match(menu, /id="openStoryHelp"/)
+  assert.match(menu, /id="openHowTo"/)
+  assert.match(menu, /data-i18n="menu\.howTo">How to play<\/span>/)
   assert.match(menu, /id="openSettings"/)
   assert.match(menu, /class="menu-chevron"[^>]*>›<\/span>/)
   assert.match(menu, /id="pauseGame"[^>]*>[\s\S]*?<svg[\s\S]*?id="pauseLabel"/)
@@ -33,12 +34,12 @@ test('main menu is compact, icon-led and omits heading, summary and helper parag
 
   const css = read('public/styles/overlays.css')
   assert.doesNotMatch(css, /#runInfo|\.menu-list/)
-  assert.match(css, /#menu \[hidden\], #storyHelp \[hidden\], #settings \[hidden\][^{]*\{[^}]*display:\s*none\s*!important/s)
+  assert.match(css, /#menu \[hidden\], #settings \[hidden\][^{]*\{[^}]*display:\s*none\s*!important/s)
   assert.match(css, /\.menu-nav-row\s*\{[^}]*justify-content:\s*space-between/s)
   assert.match(css, /\.menu-command\s*\{[^}]*display:\s*flex/s)
   assert.match(css, /\.menu-restart\s*\{[^}]*border-color:\s*#a5564f/s)
   assert.match(css, /\.restart-confirm\s*\{[^}]*border-left:\s*4px solid #ff8f7f/s)
-  assert.match(css, /#menu :focus-visible, #storyHelp :focus-visible, #settings :focus-visible/)
+  assert.match(css, /#menu :focus-visible, #settings :focus-visible/)
 
   const hud = read('public/hud.js')
   assert.doesNotMatch(hud, /runInfo/)
@@ -64,33 +65,31 @@ test('main menu is compact, icon-led and omits heading, summary and helper parag
   assert.match(client, /function restartPayload\(g\)[\s\S]*?world: isThreeWatches\(g\) \? 'three-watches' : isGreatwood\(g\) \? 'greatwood' : g\.world \?\? g\.area/)
 })
 
-test('story and help chooser keeps destinations direct and resets guided tips to play', () => {
+test('menu and lobby route directly to How to Play and keep guided tips replay there', () => {
   const html = read('public/index.html')
-  const start = html.indexOf('<dialog id="storyHelp"')
-  assert.ok(start > 0)
-  const chooser = html.slice(start, html.indexOf('</dialog>', start))
-  assert.match(chooser, /id="openBook"[^>]*hidden/)
-  assert.match(chooser, /id="howTo"/)
-  assert.match(chooser, /id="replayIntro"/)
-  assert.match(chooser, /id="replayEnding"[^>]*hidden/)
-  assert.match(chooser, /id="replayGuide"/)
-  assert.match(chooser, /data-i18n="menu\.replayGuideHint"/)
-  assert.match(chooser, /class="menu-separator"/)
-  assert.match(chooser, /id="storyHelpBack"/)
-  assert.match(chooser, /id="storyHelpClose"/)
-  assert.match(html, /id="journalButton"/)
+  assert.doesNotMatch(html, /id="storyHelp"|id="openBook"|id="replayIntro"|id="replayEnding"|id="journalButton"/)
+  const helpStart = html.indexOf('<dialog id="howToPlay"')
+  assert.ok(helpStart > 0)
+  const help = html.slice(helpStart, html.indexOf('</dialog>', helpStart))
+  assert.match(help, /id="replayGuide"[^>]*>/)
+  assert.match(help, /data-i18n="menu\.replayGuide"/)
+  assert.match(help, /data-i18n="menu\.replayGuideHint"/)
+  assert.match(help, /data-run-only/)
+  assert.match(help, /id="helpTitle"/)
+  assert.match(html, /id="lobbyHelp"[\s\S]*?data-i18n="lobby\.help">How to play<\/span>/)
   assert.match(html, /id="help"[^>]*data-i18n-aria-label="hud\.howToPlay"[^>]*>\?<\/button>/)
+  assert.match(html, /id="deployUnlockHeroes"[^>]*hidden/)
 
   const client = read('public/client.js')
-  assert.match(client, /\$\('storyHelpBack'\)\.onclick = \(\) => backToMenu\('openStoryHelp'\)/)
-  assert.match(client, /\$\('storyHelpClose'\)\.onclick = \(\) => closeMenuStack\(\)/)
-  assert.match(client, /\$\('replayGuide'\)\.onclick = \(\) => \{[\s\S]*?closeMenuStack\(\)[\s\S]*?coach\?\.replay\(\)[\s\S]*?toast\(t\('deploy\.toast\.guidedReset'\)\)/)
-  assert.match(client, /\$\('howTo'\)\.onclick = \(\) => openHowTo\(\{ view: 'storyHelp', focus: 'howTo' \}\)/)
+  assert.match(client, /\$\('lobbyHelp'\)\.onclick = \(\) => openLobbySubview\('lobbyHelp', \(\) => openHowTo\(\{ view: 'lobby', focus: 'lobbyHelp' \}\)\)/)
+  assert.match(client, /\$\('openHowTo'\)\.onclick = \(\) => openHowTo\(\{ view: 'menu', focus: 'openHowTo' \}\)/)
   assert.match(client, /\$\('help'\)\.onclick = \(\) => openHowTo\(\{ view: 'play', focus: 'help' \}\)/)
+  assert.match(client, /\$\('replayGuide'\)\.onclick = \(\) => \{[\s\S]*?coach\?\.replay\(\)[\s\S]*?toast\(t\('deploy\.toast\.guidedReset'\)\)/)
   assert.match(client, /function handleDestinationClosed\(\)/)
-  assert.match(client, /destinationOrigin = fromStoryHelp/)
-  assert.ok(client.indexOf("if (fromStoryHelp) $('storyHelp').close()") > 0)
-  assert.match(client, /onClose: \(\) => handleDestinationClosed\(\)/)
+  assert.match(client, /origin\.view === 'menu'/)
+  assert.match(client, /origin\.view === 'lobby'/)
+  assert.match(client, /help\.addEventListener\('close', \(\) => handleDestinationClosed\(\)\)/)
+  assert.doesNotMatch(client, /openStoryHelp|storyHelp|lobbyStory|replayIntro|replayEnding/)
 })
 
 test('settings dialog has persistent tabs, visible mouse controls and distinct profile fields', () => {
@@ -146,7 +145,7 @@ test('settings dialog has persistent tabs, visible mouse controls and distinct p
 
   const client = read('public/client.js')
   assert.match(client, /\$\('openSettings'\)\.onclick = openSettings/)
-  assert.match(client, /\$\('lobbyStory'\)\.onclick = \(\) => openLobbySubview\('lobbyStory', \(\) => openStoryHelp\(\)\)/)
+  assert.match(client, /\$\('lobbyHelp'\)\.onclick = \(\) => openLobbySubview\('lobbyHelp', \(\) => openHowTo\(\{ view: 'lobby', focus: 'lobbyHelp' \}\)\)/)
   assert.match(client, /\$\('lobbySettings'\)\.onclick = \(\) => openLobbySubview\('lobbySettings', \(\) => openSettings\(\)\)/)
   assert.match(client, /function openLobbySubview\(launcherId, open\)/)
   assert.match(client, /function openSettings\(\)/)
@@ -177,7 +176,7 @@ test('settings dialog has persistent tabs, visible mouse controls and distinct p
   assert.match(client, /profile\.save\(/)
   assert.match(client, /renderSkinOptions\(\$\('settingsSkin'\)/)
   assert.doesNotMatch(client, /settingsProfileCancel|settingsProfileSave/)
-  assert.match(client, /focusSoon\(firstFocusable\(focusId, 'openBook', 'howTo', 'replayIntro', 'replayEnding', 'storyHelpBack'\)\)/)
+  assert.match(client, /focusSoon\(firstFocusable\(focusId, 'menuClose'\)\)/)
 
   const input = read('public/input.js')
   assert.match(input, /const anyDialogOpen = \(\) =>/)
@@ -189,24 +188,28 @@ test('settings dialog has persistent tabs, visible mouse controls and distinct p
 
 test('settings and menu copy is localized in English and German', () => {
   for (const key of [
-    'menu.storyHelp', 'menu.navAria', 'menu.storyHelpAria', 'menu.pause', 'menu.resume',
+    'menu.howTo', 'menu.navAria', 'menu.pause', 'menu.resume',
     'menu.returnCamp', 'menu.restart', 'menu.restartConfirm', 'menu.restartConfirmAction',
     'menu.replayGuide', 'menu.replayGuideHint', 'common.back',
     'settings.tabsAria', 'settings.tab.mouse', 'settings.tab.general', 'settings.tab.hero',
     'settings.tab.keys', 'settings.tab.profile', 'settings.autoSave', 'settings.overheadOnly',
-    'lobby.story', 'lobby.settings',
+    'lobby.help', 'lobby.settings', 'discovery.unlockHeroes',
   ]) {
     assert.equal(typeof en[key], 'string', 'English missing ' + key)
     assert.equal(typeof de[key], 'string', 'German missing ' + key)
   }
-  assert.equal(en['menu.storyHelp'], 'Story & Help')
+  assert.equal(en['menu.howTo'], 'How to play')
+  assert.equal(en['lobby.help'], 'How to play')
+  assert.equal(en['discovery.unlockHeroes'], 'Unlock heroes')
   assert.equal(en['settings.tab.mouse'], 'Mouse & Camera')
   assert.match(de['settings.tab.mouse'], /Maus/)
   assert.match(en['settings.overheadOnly'], /overhead play only/i)
   assert.match(de['settings.tab.profile'], /profil/i)
   assert.match(en['menu.replayGuide'], /Replay guided tips/)
   assert.match(de['menu.restartConfirm'], /Run/)
-  assert.match(de['help.guidedTips'], /Story & Hilfe/)
+  assert.match(de['help.guidedTips'], /So wird gespielt/)
+  assert.doesNotMatch(en['settings.muteAllHint'], /story/i)
+  assert.doesNotMatch(de['settings.ambienceVolumeHint'], /Geschichte/i)
   assert.match(en['help.guidedTips'], /Replay guided tips/)
   assert.match(en['help.heroes'], /Keybindings/)
   assert.match(de['help.heroes'], /Tastenbelegung/)

@@ -11,9 +11,8 @@ See [AGENTS.md](../AGENTS.md) for workflow and publishing.
 | Towers, queues, sales | actions, sim | state, towerInfo | journey-orders, traversal, game |
 | Movement and routes | pathing, navigation | world, voxel-world | navigation, traversal, journey |
 | Terrain and exploration | world, explore | land, terrain | worldgen, explore |
-| Journey and discoveries | state, expedition | journal | journey, expedition |
-| Opening story and Act I epilogue | intro, [lore](lore.md#opening-story) | index.html, client, lobby | intro, server |
-| Gameplay sound effects | sound-effects, combat-audio | [sound plan](design/sound-effects.md), [sources](audio-sources.md), net, client | sound-effects, camp-overlay, intro, last-light, server |
+| Journey and discoveries | state, expedition | discovery, [progression](../config/README.md#progression) | journey, expedition |
+| Gameplay sound effects | sound-effects, combat-audio | [sound plan](design/sound-effects.md), [sources](audio-sources.md), net, client | sound-effects, camp-overlay, last-light, server |
 | Saves and retries | state, `server.mjs` | defeat | journey-checkpoints, journey, server |
 | Last Light | light, light-ui | light-models | last-light |
 | Sunken Road, Rook arena | lane, ai, rook, rook-map, rook-ui | config, pathing | lane, ai, rook, journey |
@@ -48,10 +47,8 @@ or narrow-viewport checks.
 | Tool grid, skills, minimap, tooltips | `commands.css` |
 | Notices, choices, guide, map overlays, menu | `overlays.css` |
 | Defeat and retry | `defeat.css` |
-| Opening story plates, captions, map and controls | `intro.css` |
 | Deployment, respawn and hero cards | `deploy.css` |
 | Timberwatch and rifle controls | `camp.css` |
-| Ruins and journal | `journal.css` |
 | Chat preview and expanded chat | `chat.css` |
 | Waiting room, run list and profile | `lobby.css` |
 | Tower selection, roads and party controls | `selection.css` |
@@ -106,9 +103,12 @@ progression when testing those mechanics.
 - **Persistence** — `state.js` owns checkpoints, snapshot validation, migration
   and restore. `server.mjs` persists multiple runs with `saveSoon` and `saveNow`.
   Check old saves as well as a fresh run when adding fields or route versions.
-- **Catalog** — [Replay behavior](../config/README.md#validation-and-replay)
+- **Catalog** — [Validation and reload](../config/README.md#validation-and-reload)
   spans runs. Validate disk input in `catalog.mjs` and inspect `config.js`
   for runtime indexing, scaling, inventory and progression.
+- **Discovery** — `public/discovery.js` owns the gold ruin marker, projection,
+  camera guidance and unlock prompts, driven by `rules.progression` and
+  localized copy under `content.progression`.
 - **Browser assets** — The server discovers non-hidden JS, CSS and HTML at startup, refreshes the
   set when the page or an unknown asset is requested, and versions linked stylesheets and the JS
   entry. New modules need no allowlist. Check the HTML replacements in `server.mjs` when changing
@@ -120,21 +120,4 @@ Desktop browsers only; mobile, touch and narrow-layout checks are out of scope.
 Use an isolated loopback server for debugging. Check desktop layouts. For
 multiplayer changes open two tabs in one run, build from both, check shared
 gold, select the same tower, upgrade and sell, start, exercise H and P handoffs,
-disconnect and replay.
-
-## Story narration
-
-The browser mixes separate MP3s on the scene timeline. Only authors changing
-dialogue need the optional renderer. Download `kokoro-v1.0.onnx` and
-`voices-v1.0.bin` from the [Kokoro ONNX release](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0)
-to a directory outside the checkout. Edit the caption in `public/intro.js`,
-then render the changed lines by filename from the repository root.
-
-```sh
-mise x node@24.20.0 uv@0.12.24 ffmpeg@8.1.2 -- uv run tools/story-voice.py ~/kokoro /tmp/story voice-1-1.mp3
-```
-
-Listen before copying the MP3 into `public/audio/intro/`. Use the printed
-duration (including 50 ms padding) to update the line. Shift later starts,
-effects, title and scene end as needed, including ambience end times.
-Run the intro tests and replay the scene to check pacing.
+disconnect and reconnect.

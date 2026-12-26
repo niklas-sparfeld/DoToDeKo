@@ -69,7 +69,7 @@ function deploy(g, player, type) {
   if (type !== 'ranger' && (!Number.isInteger(type) || (!isBuilderType(type) && !rules.loadouts.heroes[type]))) return 'Unknown character'
   const choices = availableCharacters(g)
   if (!choices.includes(type))
-    return isHeroChoice(type) && !choices.some(isHeroChoice) ? 'Meet the Wardens first' : 'Choose an available character'
+    return isHeroChoice(type) && !choices.some(isHeroChoice) ? 'Unlock heroes first' : 'Choose an available character'
   let h = g.party.find(p => p.player === player)
   const alive = !!h && !h.respawn
   if (alive && h.type === type) return 'Redeploy first'
@@ -272,9 +272,9 @@ export function preview(g, i, type = 0, builder, ignoreOrder) {
     : isAct1(g) ? !act1HasSlot(g, ignoreOrder)
     : builtBuilds(g, builder.player) >= buildingCap(g, builder.player)) return 'Building limit reached'
   if (!Number.isInteger(type) || !rules.towers[type]) return 'Unknown tower'
-  if (!isThreeWatches(g) && type >= towerLimit(g)) return 'Copy the building plans first'
+  if (!isThreeWatches(g) && type >= towerLimit(g)) return 'Unlock this tower first'
   if (isThreeWatches(g)) {
-    if (!towerAllowed(g, type, builder.player)) return 'Copy the building plans first'
+    if (!towerAllowed(g, type, builder.player)) return 'Unlock this tower first'
     const tradeError = tradePlanError(g, builder.player, type)
     if (tradeError) return tradeError
   }
@@ -340,9 +340,9 @@ export function planPreview(g, i, type = 0, builder) {
     if (builtBuilds(g, builder.player) + planned >= buildingCap(g, builder.player)) return 'Building limit reached'
   }
   if (!Number.isInteger(type) || !rules.towers[type]) return 'Unknown tower'
-  if (!isThreeWatches(g) && type >= towerLimit(g)) return 'Copy the building plans first'
+  if (!isThreeWatches(g) && type >= towerLimit(g)) return 'Unlock this tower first'
   if (isThreeWatches(g)) {
-    if (!towerAllowed(g, type, builder.player)) return 'Copy the building plans first'
+    if (!towerAllowed(g, type, builder.player)) return 'Unlock this tower first'
     const tradeError = tradePlanError(g, builder.player, type)
     if (tradeError) return tradeError
   }
@@ -432,10 +432,10 @@ export function evaluateBlueprint(g, h, rawCells) {
     if (!Number.isInteger(type) || !rules.towers[type])
       return blueprintError(result, 'Unknown tower', cell)
     if (!isThreeWatches(g) && type >= towerLimit(g))
-      return blueprintError(result, 'Copy the building plans first', cell)
+      return blueprintError(result, 'Unlock this tower first', cell)
     if (isThreeWatches(g)) {
       if (!towerAllowed(g, type, h.player))
-        return blueprintError(result, 'Copy the building plans first', cell)
+        return blueprintError(result, 'Unlock this tower first', cell)
       const tradeError = tradePlanError(g, h.player, type)
       if (tradeError) return blueprintError(result, tradeError, cell)
     }
@@ -940,8 +940,8 @@ export function act(
     return rifleInput(h, input, g.light?.time ?? g.greatwood?.rifle?.time ?? 0, g)
   }
   if (kind === 'discover') {
-    if (!pending(g) || slot !== g.frontier ||
-        (slot <= 3 && i !== ruinTile(g, slot))) return 'No discovery here'
+    if (!pending(g) || !Number.isInteger(slot) || slot !== g.frontier || slot < 1 || slot > 4 ||
+        (slot <= 3 ? i !== ruinTile(g, slot) : i != null)) return 'No discovery here'
     g.discovered = slot
     const checkpoint = checkpoints.get(g)
     if (checkpoint) checkpoint.discovered = slot

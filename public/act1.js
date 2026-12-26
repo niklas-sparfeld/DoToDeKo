@@ -80,9 +80,9 @@ export function act1HasSlot(g, ignore, player) {
 
 export function act1LandTitle(g, i) {
   const depth = sectorOf(g, i)
-  const entry = rules.journal?.[depth - 1]
+  const entry = rules.progression?.[depth - 1]
   return entry
-    ? content('journal', entry.id, 'title', entry.title)
+    ? content('progression', entry.id, 'title', entry.title)
     : t('act1.theWatch')
 }
 

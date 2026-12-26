@@ -80,7 +80,6 @@ export const BINDING_GROUPS = [
       { id: 'rotateLeft', label: 'Rotate view left (hold)', key: 'Insert' },
       { id: 'rotateRight', label: 'Rotate view right (hold)', key: 'Delete' },
       { id: 'deployment', label: 'Open deployment', key: '' },
-      { id: 'journal', label: 'Expedition journal', key: '' },
     ],
   },
 ]

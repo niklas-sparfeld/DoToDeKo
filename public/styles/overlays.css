@@ -353,44 +353,43 @@
   bottom: 0;
   right: 3px;
 }
-#menuButton, #fullscreen, #journalButton, #help {
+#menuButton, #fullscreen, #help {
   padding: 8px;
   color: #ffda84;
   font: bold 14px system-ui;
   white-space: nowrap;
 }
 #fullscreen { font-size: 13px; }
-#fullscreen[hidden], #journalButton[hidden] { display: none; }
-#menuButton, #journalButton, #help {
+#fullscreen[hidden] { display: none; }
+#menuButton, #help {
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
-#journalButton .btn-icon { width: 17px; height: 17px; }
 #help { width: 36px; height: 36px; padding: 0; font: bold 18px system-ui; }
-#menu, #storyHelp {
+#menu {
   --menu-width: min(400px, 92vw);
   width: var(--menu-width);
   max-width: var(--menu-width);
   padding: 14px 22px 22px;
 }
-#menu, #storyHelp, #settings {
+#menu, #settings {
   background: linear-gradient(145deg, #203735, #0f1c21 66%);
   border: 1px solid #ad8953;
   border-radius: 14px;
   box-shadow: inset 0 0 0 4px #0e1b1b66, 0 20px 70px #000b;
 }
-:is(#menu, #storyHelp) > #chat:has(#chatForm[hidden]) {
+#menu > #chat:has(#chatForm[hidden]) {
   max-width: max(150px, calc((100vw - var(--menu-width)) / 2 - var(--edge) - 10px));
 }
 #settings > #chat:has(#chatForm[hidden]) { max-width: min(390px, 50vw - 380px); }
-#menu::backdrop, #storyHelp::backdrop, #settings::backdrop { background: #060e15ad; }
-#menu[open], #storyHelp[open] {
+#menu::backdrop, #settings::backdrop { background: #060e15ad; }
+#menu[open] {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
-#menu [hidden], #storyHelp [hidden], #settings [hidden] {
+#menu [hidden], #settings [hidden] {
   display: none !important;
 }
 .menu-top { display: flex; justify-content: flex-end; margin: -4px -4px 0 0; }
@@ -553,7 +552,7 @@
   background: linear-gradient(#ffb3a2, #e36d5b);
   border-color: #ffb3a2;
 }
-#menu :focus-visible, #storyHelp :focus-visible, #settings :focus-visible {
+#menu :focus-visible, #settings :focus-visible {
   outline: 2px solid #ffe699;
   outline-offset: 2px;
 }

@@ -3,8 +3,7 @@ import { isGreatwood } from './greatwood-map.js'
 import { isThreeWatches } from './three-watches-map.js'
 import { bells } from './light-ui.js'
 import { planningFocus } from './camera-focus.js'
-import { createJournal } from './journal.js'
-import { createIntro } from './intro.js'
+import { createDiscovery } from './discovery.js'
 import { areaName } from './expedition.js'
 import { configure, rules } from './config.js'
 import { inspectTip } from './choices.js'
@@ -102,6 +101,7 @@ const app = {
 const motion = createMotion()
 let lobby = null
 let room = null
+let discovery = null
 let overview = null
 let defeat = null
 let notices = null
@@ -265,14 +265,13 @@ function clearRunState() {
   $('tools').hidden = true
   $('actions').hidden = true
   $('selection').hidden = true
-  $('journalButton').hidden = true
   combatSounds.reset()
   soundTracker.reset()
   soundEffects.resetPlayback()
   soundEffects.setAmbience(null)
-  intro?.close()
+  discovery?.reset()
   coach?.reset()
-  for (const id of ['deploy', 'journal', 'menu', 'settings', 'storyHelp']) {
+  for (const id of ['deploy', 'discovery', 'menu', 'settings']) {
     const dialog = $(id)
     if (dialog?.open) dialog.close()
   }
@@ -522,7 +521,7 @@ function selectSettingsTab(key, { focus = false } = {}) {
   if (focus) focusSoon($(settingsTabs[target].tab))
 }
 
-function showMenuDialog(focusId = 'openStoryHelp') {
+function showMenuDialog(focusId = 'openHowTo') {
   hud?.refreshMenu?.()
   const menu = $('menu')
   if (!menu.open) menu.showModal()
@@ -537,17 +536,8 @@ function openLobbySubview(launcherId, open) {
   lobby.close()
   open()
 }
-function openStoryHelp(focusId = null) {
-  if (!app.g && !menuReturnLobby) return
-  releaseGameplayInput()
-  resetRestartConfirm({ focus: false })
-  if ($('menu').open) $('menu').close()
-  const dialog = $('storyHelp')
-  if (!dialog.open) dialog.showModal()
-  focusSoon(firstFocusable(focusId, 'openBook', 'howTo', 'replayIntro', 'replayEnding', 'storyHelpBack'))
-}
-function backToMenu(focusId = 'openStoryHelp') {
-  if ($('storyHelp').open) $('storyHelp').close()
+function backToMenu(focusId = 'openHowTo') {
+  if ($('howToPlay').open) $('howToPlay').close()
   if ($('settings').open) {
     cursor?.cancelBindingCapture?.()
     $('settings').close()
@@ -562,7 +552,7 @@ function closeMenuStack({ focusReturn = true, reopenDefeat = true } = {}) {
   cursor?.cancelBindingCapture?.()
   resetRestartConfirm({ focus: false })
   destinationOrigin = null
-  for (const id of ['storyHelp', 'settings', 'menu']) {
+  for (const id of ['howToPlay', 'settings', 'menu']) {
     const dialog = $(id)
     if (dialog.open) dialog.close()
   }
@@ -575,7 +565,7 @@ function closeMenuStack({ focusReturn = true, reopenDefeat = true } = {}) {
   if (returnLobby && !app.g) {
     if (reopenDefeat) {
       lobby?.open()
-      if (focusReturn) focusSoon(focusableElement(launchFocus) ?? focusableElement('lobbyStory'))
+      if (focusReturn) focusSoon(focusableElement(launchFocus) ?? focusableElement('lobbyHelp'))
     }
     return
   }
@@ -591,7 +581,7 @@ function openMenu() {
   if (!app.g) return
   releaseGameplayInput()
   if ($('menu').open) {
-    focusSoon(firstFocusable('openStoryHelp', 'menuClose'))
+    focusSoon(firstFocusable('openHowTo', 'menuClose'))
     return
   }
   const fromDefeat = $('defeat').open
@@ -600,21 +590,21 @@ function openMenu() {
   menuReturnDefeat = fromDefeat
   menuReturnLobby = false
   document.body.classList.remove('lobby-subview')
+  destinationOrigin = null
   if (fromDefeat) $('defeat').close()
-  for (const id of ['storyHelp', 'settings']) {
+  for (const id of ['howToPlay', 'settings']) {
     const dialog = $(id)
     if (dialog.open) dialog.close()
   }
-  destinationOrigin = null
   resetRestartConfirm({ focus: false })
-  showMenuDialog('openStoryHelp')
+  showMenuDialog('openHowTo')
 }
 function openSettings() {
   if (!cursor) return
   releaseGameplayInput()
-  if ($('menu').open) $('menu').close()
-  if ($('storyHelp').open) $('storyHelp').close()
   destinationOrigin = null
+  if ($('menu').open) $('menu').close()
+  if ($('howToPlay').open) $('howToPlay').close()
   resetRestartConfirm({ focus: false })
   syncSettingsAvailability({ focusFallback: false })
   selectSettingsTab('mouse')
@@ -629,14 +619,17 @@ function handleDestinationClosed() {
   const origin = destinationOrigin
   destinationOrigin = null
   if (!origin) return
-  if (origin.view === 'storyHelp') {
+  if (origin.view === 'menu') {
     if (app.g?.phase === 'lost') {
       defeat?.update()
       return
     }
-    if (!app.g && !menuReturnLobby) return
-    if (document.querySelector('dialog[open]')) return
-    openStoryHelp(origin.focus)
+    if (!app.g || document.querySelector('dialog[open]')) return
+    showMenuDialog(origin.focus ?? 'openHowTo')
+    return
+  }
+  if (origin.view === 'lobby') {
+    if (!app.g && menuReturnLobby) closeMenuStack({ focusReturn: true })
     return
   }
   if (!app.g) return
@@ -650,31 +643,12 @@ function handleDestinationClosed() {
 }
 function openHowTo(origin = { view: 'play' }) {
   releaseGameplayInput()
-  if ($('storyHelp').open) $('storyHelp').close()
   if ($('menu').open) $('menu').close()
+  if ($('settings').open) $('settings').close()
   destinationOrigin = origin
   const dialog = $('howToPlay')
   if (!dialog.open) dialog.showModal()
   focusSoon(dialog.querySelector('form button'))
-}
-function openStoryFromChooser({ ending = false, focusId }) {
-  releaseGameplayInput()
-  if ($('storyHelp').open) $('storyHelp').close()
-  if ($('menu').open) $('menu').close()
-  destinationOrigin = null
-  app.keys.clear()
-  intro.open({
-    ending,
-    onClose: () => {
-      if (app.g?.phase === 'lost') {
-        defeat?.update()
-        return
-      }
-      if (!app.g && !menuReturnLobby) return
-      if (document.querySelector('dialog[open]')) return
-      openStoryHelp(focusId)
-    },
-  })
 }
 
 function restartRunIdentity(g) {
@@ -738,13 +712,11 @@ function bindSettingSlider(id, outputId, apply, label) {
   input.addEventListener('change', sync)
 }
 $('menuButton').onclick = openMenu
-$('lobbyStory').onclick = () => openLobbySubview('lobbyStory', () => openStoryHelp())
+$('lobbyHelp').onclick = () => openLobbySubview('lobbyHelp', () => openHowTo({ view: 'lobby', focus: 'lobbyHelp' }))
 $('lobbySettings').onclick = () => openLobbySubview('lobbySettings', () => openSettings())
 $('menuClose').onclick = () => closeMenuStack()
-$('openStoryHelp').onclick = () => openStoryHelp()
+$('openHowTo').onclick = () => openHowTo({ view: 'menu', focus: 'openHowTo' })
 $('openSettings').onclick = openSettings
-$('storyHelpBack').onclick = () => backToMenu('openStoryHelp')
-$('storyHelpClose').onclick = () => closeMenuStack()
 $('settingsBack').onclick = () => backToMenu('openSettings')
 $('settingsClose').onclick = () => closeMenuStack()
 $('menu').addEventListener('cancel', event => {
@@ -754,10 +726,6 @@ $('menu').addEventListener('cancel', event => {
     return
   }
   closeMenuStack()
-})
-$('storyHelp').addEventListener('cancel', event => {
-  event.preventDefault()
-  backToMenu('openStoryHelp')
 })
 $('settings').addEventListener('cancel', event => {
   event.preventDefault()
@@ -793,20 +761,15 @@ $('settingsTabs').addEventListener('keydown', event => {
   event.stopPropagation()
   selectSettingsTab(visible[next], { focus: true })
 })
-$('howTo').onclick = () => openHowTo({ view: 'storyHelp', focus: 'howTo' })
 $('help').onclick = () => openHowTo({ view: 'play', focus: 'help' })
 help.addEventListener('close', () => handleDestinationClosed())
-$('replayIntro').onclick = () => openStoryFromChooser({ focusId: 'replayIntro' })
-$('replayEnding').onclick = () => openStoryFromChooser({ ending: true, focusId: 'replayEnding' })
 $('replayGuide').onclick = () => {
   if (!app.g) return
+  destinationOrigin = null
+  if ($('howToPlay').open) $('howToPlay').close()
   closeMenuStack()
   coach?.replay()
   toast(t('deploy.toast.guidedReset'))
-}
-$('journalButton').onclick = () => {
-  if ($('journalButton').hidden || $('openBook').hidden) return
-  $('openBook').click()
 }
 $('settingsNickname').addEventListener('input', () => {
   saveSettingsProfile({ commit: false })
@@ -1058,7 +1021,7 @@ function render(now) {
         blueprintPreview ??
           (relocatePreviewState ? { kind: 'relocate', relocate: relocatePreviewState } : null),
       )
-      journal.position()
+      discovery?.position()
       if (mini.width !== 480 || mini.height !== 240) {
         mini.width = 480
         mini.height = 240
@@ -1084,8 +1047,8 @@ function updateMapHover() {
     return
   }
   const region = worldRegion(g, [u, v])
-  const entry = g.routeVersion ? rules.journal[region.depth - 1] : null
-  const name = entry ? content('journal', entry.id, 'title', entry.title) : areas[region.area] ?? region.area
+  const entry = g.routeVersion ? rules.progression[region.depth - 1] : null
+  const name = entry ? content('progression', entry.id, 'title', entry.title) : areas[region.area] ?? region.area
   const text = g.mode === 'journey'
     ? t('deploy.mapHover.journey', { depth: region.depth, name })
     : g.mode === 'endless' && g.area
@@ -1115,6 +1078,7 @@ function handleSession() {
   combatSounds.reset()
   soundTracker.reset()
   soundEffects.resetPlayback()
+  discovery?.reset()
   app.hero = centerOnJoin = false
   app.tool = null
   app.selection = noneSelection()
@@ -1137,7 +1101,6 @@ function handleSnapshot(snapshot) {
   }
   const journey = snapshot.mode === 'journey'
   $('returnPatrol').hidden = !!snapshot.continuation || !(isGreatwood(snapshot) || isThreeWatches(snapshot)) || snapshot.mode !== 'journey'
-  $('replayEnding').hidden = !snapshot.gates || snapshot.mode !== 'journey'
   view.setFrontier(snapshot.width / W, fieldMargin(snapshot), boardHeight(snapshot))
   const mine = snapshot.party.find(p => p.player === app.seat)
   if (mine?.skipped && mine.skipped !== app.g?.hero.skipped) {
@@ -1190,7 +1153,6 @@ function handleSnapshot(snapshot) {
           previous.hero.player !== mine?.player)) refreshOpenSettingsForRole()
       hud.update()
       restoreCamera(restored)
-      if (journey && !snapshot.gates) playJourneyIntro(snapshot.mode)
       return
     }
   }
@@ -1298,9 +1260,8 @@ function handleSnapshot(snapshot) {
   }
   hud.update()
   overview?.update()
-  journal.update(previous)
+  discovery?.update(previous)
   defeat?.update()
-  if (journey && !snapshot.gates) playJourneyIntro(snapshot.mode)
   coach?.update(true)
   restoreCamera(restored)
 }
@@ -1343,48 +1304,10 @@ const net = createNet(app, {
   onAction: result => soundTracker.handleActionResult(result),
   toast,
 }, assets, () => profile.nickname(), () => profile.skin())
-const intro = createIntro({
-  version: assets,
-  masterMuted: soundEffects.isMuted,
-  unmuteMaster() {
-    soundEffects.setMuted(false)
-  },
-})
-if (typeof MutationObserver === 'function' && $('storyIntro')) {
-  const storyDialog = $('storyIntro')
-  const syncStoryAudio = () => soundEffects.yieldToStory(storyDialog.open)
-  new MutationObserver(syncStoryAudio).observe(storyDialog, { attributes: true, attributeFilter: ['open'] })
-  syncStoryAudio()
-}
-function playJourneyIntro(mode, onClose = null) {
-  if (mode !== 'journey' || intro.isOpen() || intro.seen()) return false
-  app.keys.clear()
-  intro.open(onClose ? { onClose } : {})
-  return true
-}
 overview = createOverview(app, toast)
 notices = createNoticeFeed(app)
-room = createRoom(app, {
-  send: net.send,
-  onLeave: openRuns,
-  beforeStart: (start, snapshot) => {
-    const go = () => { if (!app.g) start() }
-    if (snapshot?.gates || !playJourneyIntro(snapshot?.mode, go)) go()
-  },
-})
-const journal = createJournal(app, view, net.send, toast, {
-  onOpen: (source) => {
-    const fromStoryHelp = source !== 'auto' && $('storyHelp').open
-    const launchFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
-      ? document.activeElement : null
-    destinationOrigin = fromStoryHelp
-      ? { view: 'storyHelp', focus: 'openBook' }
-      : { view: 'play', focus: launchFocus }
-    if (fromStoryHelp) $('storyHelp').close()
-    releaseGameplayInput()
-  },
-  onClose: () => handleDestinationClosed(),
-})
+room = createRoom(app, { send: net.send, onLeave: openRuns })
+discovery = createDiscovery(app, view, net.send, toast, { onOpen: releaseGameplayInput })
 coach = createCoach(app, { toast })
 const camp = createCamp(app, net.send, { toast })
 const { draft, drafting, openDraft } = createDraft(app, {
@@ -1440,12 +1363,11 @@ function refreshLanguageUi() {
   room?.refreshLanguage?.()
   profile.refreshLanguage?.()
   notices?.update()
-  intro?.refreshLanguage?.()
   coach?.refreshLanguage?.()
   camp?.refreshLanguage?.()
   if (app.g) {
     hud?.refreshLanguage?.()
-    journal?.refreshLanguage?.()
+    discovery?.refreshLanguage?.()
     defeat?.refreshLanguage?.()
     drafting()
     overview?.update()

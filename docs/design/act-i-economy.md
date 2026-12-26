@@ -2,13 +2,13 @@
 
 > **Building slots update.** For future runs, [per-player building slots](building-slots.md) supersedes the unrestricted pool below. Keep the world total, split it evenly among players and show both limits inside the gold panel. Implemented for new runs (`buildingShares: 1`); older saves keep their previous rules.
 
-**Implementation handoff · new Journey runs only.** Read [AGENTS.md](../../AGENTS.md) and [the development index](../development.md) first. The rules below are the implementation target. The amounts are first-pass tuning values; the live rebalanced Act I budgets and per-world findings are in [wave.json](../../config/wave.json) and the [Act I balancing record](act-i-balance.md). [Opening experiments](finished-worlds.md#what-the-opening-experiment-showed) tested only the first three gold amounts. [Campaign structure](acts.md) defines the story boundary.
+**Implementation handoff · new Journey runs only.** Read [AGENTS.md](../../AGENTS.md) and [the development index](../development.md) first. The rules below are the implementation target. The amounts are first-pass tuning values; the live rebalanced Act I budgets and per-world findings are in [wave.json](../../config/wave.json) and the [Act I balancing record](act-i-balance.md). [Opening experiments](finished-worlds.md#what-the-opening-experiment-showed) tested only the first three gold amounts.
 
 ## Player outcome
 
 Spend everything saving the Ravine or keep every coin. Either way, Mosswood opens with 120 shared gold before bonuses and twenty free team slots. Every surviving Ravine tower is still there to inspect. Selling before departure cannot improve the next opening. Nobody has to visit the old map to recover money or capacity.
 
-Act I starts in the Ravine and ends when the party defeats Rook at The Blind End. Timberwatch's ticket battle is world 5. Returning there after the boss opens the Camp hub. Preserve both gates, scouting and visits. Do not implement future Acts, new currencies, chapter UI, changes to boss mechanics or a general rules engine.
+Act I starts in the Ravine and ends when the party defeats Rook at The Blind End. Timberwatch's ticket battle is world 5. Returning there after the boss opens the Camp hub. Preserve both gates, scouting and visits. Do not implement future Acts, new currencies, changes to boss mechanics or a general rules engine.
 
 ## 1. Add the data and isolate the save change
 
@@ -57,7 +57,7 @@ Before the first purchase show “Gold is for this land. Your towers stay here. 
 
 Show team usage and reservations consistently in [hud.js](../../public/hud.js), the [server roster](../../server.mjs) and [Tab dashboard](../../public/roster.js). Example “Team towers 12/20 · 2 queued” means six available. Keep individual kills and ownership. Hide spending controls at Camp. Retain the old personal wording on legacy games.
 
-On an old tower show “Guarding the Ravine”, builder, type and level. Remove sale, upgrade and attack previews. Keep the actual layout visible. Mark secured lands with a lit watchfire on the overview. Mixed selections must explain why management is unavailable. Update README rules, in-game help and relevant journal hints together. Reconcile the older [lore](../lore.md) sentence about using discoveries on earlier defenses with this handover when implementing. Keep journal voice, dates and unlock columns. Add no new plot event.
+On an old tower show “Guarding the Ravine”, builder, type and level. Remove sale, upgrade and attack previews. Keep the actual layout visible. Mark secured lands with a lit watchfire on the overview. Mixed selections must explain why management is unavailable. Update README rules, in-game help and relevant progression hints together. Reconcile the older guidance about using discoveries on earlier defenses with this handover when implementing. Keep the progression unlocks and pacing columns. Add no new mechanics.
 
 ## 5. Verify before publishing
 

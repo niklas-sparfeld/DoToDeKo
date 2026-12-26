@@ -402,7 +402,7 @@ test('server creates Endless runs on the chosen world and keeps legacy aliases w
     ])
     assert.deepEqual(
       list.data.worlds.map(world => world.name),
-      [...rules.journal.slice(0, 10).map(entry => entry.title), rules.journal[11].title, rules.journal[12].title],
+      [...rules.progression.slice(0, 10).map(entry => entry.title), rules.progression[11].title, rules.progression[12].title],
     )
     assert.deepEqual(
       list.data.worlds.map(world => [world.act, world.world]),
@@ -467,7 +467,7 @@ test('server starts Journey on the chosen world and applies world-config bluepri
     const catalog = await api(server.port, cookie, '/catalog')
     assert.equal(catalog.status, 200)
     assert.equal(catalog.data.worlds.length, 12)
-    assert.equal(catalog.data.journal.length, 13)
+    assert.equal(catalog.data.progression.length, 13)
 
     const journey = await api(server.port, cookie, '/runs', {
       method: 'POST', body: { mode: 'journey', world: 'old-foundry', name: 'Foundry start' },
@@ -1517,18 +1517,23 @@ test('server versions static assets and reloads stale clients', async () => {
     assert.equal(asset.status, 200)
     assert.equal(asset.headers.get('cache-control'), 'no-store')
     await asset.text()
-    const plate = await fetch('http://127.0.0.1:' + server.port + '/intro/plate-1.webp?v=' + match[1], {
+    const image = await fetch('http://127.0.0.1:' + server.port + '/styles/armory.svg?v=' + match[1], {
       headers: { Cookie: cookie },
     })
-    assert.equal(plate.status, 200)
-    assert.equal(plate.headers.get('content-type'), 'image/webp')
-    assert.equal(Buffer.from(await plate.arrayBuffer()).toString('ascii', 8, 12), 'WEBP')
-    const cue = await fetch('http://127.0.0.1:' + server.port + '/audio/intro/music.mp3?v=' + match[1], {
+    assert.equal(image.status, 200)
+    assert.equal(image.headers.get('cache-control'), 'no-store')
+    assert.equal(image.headers.get('content-type'), 'image/svg+xml')
+    const svg = await image.text()
+    assert.match(svg, /^<svg/)
+    const cue = await fetch('http://127.0.0.1:' + server.port + '/audio/sfx/peg-a.mp3?v=' + match[1], {
       headers: { Cookie: cookie },
     })
     assert.equal(cue.status, 200)
+    assert.equal(cue.headers.get('cache-control'), 'no-store')
     assert.equal(cue.headers.get('content-type'), 'audio/mpeg')
-    await cue.arrayBuffer()
+    const bytes = Buffer.from(await cue.arrayBuffer())
+    assert.ok(bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33 ||
+      bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0, 'surviving MP3 fixture looks like MP3')
 
     const event = await new Promise((resolve, reject) => {
       const req = http.get({

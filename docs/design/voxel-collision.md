@@ -403,7 +403,7 @@ values or balance baselines changed.
   meshes and invalidate navigation/ray caches without changing this collision
   API. Do not add speculative destruction state now.
 - **Documentation**: update README controls/description only where visible
-  behavior changes (e.g. cover and rifle obstruction wording). No lore/journal
+  behavior changes (e.g. cover and rifle obstruction wording). No progression
   changes are needed because this adds no content.
 
 ## Main touchpoints

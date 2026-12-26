@@ -150,7 +150,7 @@ test('Journey Blueprint respects discovery, reserves shared slots and resumes sa
   assert.equal(act(g, { kind: 'deploy', type: -2 }), undefined)
   assert.equal(act(g, { kind: 'deploy', type: -1 }, 2), undefined)
   const site = Array.from({ length: g.width * H }, (_, i) => i).find(i => buildableAt(g, i))
-  assert.equal(act(g, { kind: 'blueprint', cells: cellsOf([site]) }), 'Copy the building plans first')
+  assert.equal(act(g, { kind: 'blueprint', cells: cellsOf([site]) }), 'Unlock this tower first')
   assert.equal(act(g, { kind: 'discover', slot: 1, i: ruinTile(g, 1) }), undefined)
   const cells = []
   for (let i = 0; i < g.width * H && cells.length < 2; i++) {
@@ -343,7 +343,7 @@ test('blueprint batches reserve atomically, dedupe retries and ignore identical 
   assert.match(act(g, {
     kind: 'blueprint', requestId: 'locked-type', epoch: g.epoch, land: g.depth,
     cells: [{ i: ROW6[2], type: 4 }],
-  }), /No construction here|Unknown tower|Copy the building plans first/)
+  }), /No construction here|Unknown tower|Unlock this tower first/)
   const worker = fresh({ mode: 'endless', world: 'mosswood-pass', seed: 6 })
   assert.equal(worker.blueprint, true, 'the world config enables Blueprint automatically')
   worker.blueprint = false

@@ -12,10 +12,9 @@
   <link rel="stylesheet" href="/styles/defeat.css" />
   <link rel="stylesheet" href="/styles/deploy.css" />
   <link rel="stylesheet" href="/styles/camp.css" />
-  <link rel="stylesheet" href="/styles/journal.css" />
+  <link rel="stylesheet" href="/styles/discovery.css" />
   <link rel="stylesheet" href="/styles/chat.css" />
   <link rel="stylesheet" href="/styles/lobby.css" />
-  <link rel="stylesheet" href="/styles/intro.css" />
   <link rel="stylesheet" href="/styles/selection.css" />
   <link rel="stylesheet" href="/styles/coach.css" />
   <link rel="stylesheet" href="/styles/rook.css" />
@@ -96,7 +95,6 @@
     </div>
     <div class="panel game-controls">
       <button id="role" disabled title="Open deployment" data-i18n-title="hud.openDeployment"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4" fill="currentColor"/><path d="M4 21c.4-5 3.6-8 8-8s7.6 3 8 8z" fill="currentColor"/></svg></button>
-      <button id="journalButton" type="button" hidden aria-label="Expedition journal" title="Expedition journal" data-i18n-aria-label="hud.journal" data-i18n-title="hud.journal"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v16H4zM13 4h7v16h-7z" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
       <button id="fullscreen" hidden title="Toggle optional fullscreen" data-i18n-title="hud.toggleFullscreen" aria-label="Fullscreen" data-i18n-aria-label="hud.fullscreen"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
       <button id="help" type="button" aria-label="How to play" title="How to play" data-i18n-aria-label="hud.howToPlay" data-i18n-title="hud.howToPlay">?</button>
       <button id="menuButton" disabled aria-label="Menu" data-i18n-aria-label="hud.menu"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
@@ -255,10 +253,10 @@
       Escape to cancel targeting. Your camera pan, rotation, tilt and zoom, plus the minimap view, are saved in this browser.
     </p>
     <p data-i18n="help.basics">
-      In a new Journey deploy as a builder and click the gold ruin marker to copy plans. Open the journal from Story &amp; Help or its HUD button. Heroes join on the Sunken Road. Against ordinary defense waves they deal 10% damage. Use stuns, slows and pulls to keep enemies in tower range. Open deployment with the role button to choose another role; the dialog closes from its button or H without changing anything.
+      In a new Journey deploy as a builder and click the gold ruin marker to unlock Watchtower and Ember; select one of them and place it on open ground. Heroes join after you unlock them on the Sunken Road. Against ordinary defense waves they deal 10% damage. Use stuns, slows and pulls to keep enemies in tower range. Open deployment with the role button to choose another role; the dialog closes from its button or H without changing anything.
       Choosing a different character during planning switches immediately; during combat it kills your current character and starts the five-second respawn countdown once the new character is selected.
-      Right-click moves or attacks when the builder is selected; heroes always obey their own commands. Click an enemy to inspect its current and maximum health, armor type, resistances and avatar. Heroes hold Space or F1 to center. Press O to pin the read-only player stats dashboard: who is playing which character, who is alive or respawning, team tower use and queued reservations in new Journeys (or personal tower slots in older games), carried items and kills. Hold Tab for a quick look in any role. Builders cycle tower subgroups with Shift+Tab. On the deployment screen, the left column manages party slots, online players, AI companions and swap requests; the right column shows the characters available or unavailable to you. Waves and sieges start automatically when the countdown ends; press Start next wave now to begin early. Countdowns keep running while deployment or journal windows are open; only Pause for everyone in the Menu stops the game.
-      Defend the Ravine from the ridges for four waves, then build a maze in Mosswood Pass and defend the Old Foundry. Copy plans in each to unlock upgrades.
+      Right-click moves or attacks when the builder is selected; heroes always obey their own commands. Click an enemy to inspect its current and maximum health, armor type, resistances and avatar. Heroes hold Space or F1 to center. Press O to pin the read-only player stats dashboard: who is playing which character, who is alive or respawning, team tower use and queued reservations in new Journeys (or personal tower slots in older games), carried items and kills. Hold Tab for a quick look in any role. Builders cycle tower subgroups with Shift+Tab. On the deployment screen, the left column manages party slots, online players, AI companions and swap requests; the right column shows the characters available or unavailable to you. Waves and sieges start automatically when the countdown ends; press Start next wave now to begin early. Countdowns keep running while deployment or discovery dialogs are open; only Pause for everyone in the Menu stops the game.
+      Defend the Ravine from the ridges for four waves, then build a maze in Mosswood Pass and defend the Old Foundry. Unlock Spire and level II upgrades in Mosswood Pass and level III upgrades in the Old Foundry.
       On the Sunken Road, escort teal creeps past the red towers. Break the towers in order, then destroy
       the red nexus to advance. Enemy deaths there grant shared gold; each siege pays full bounty up to a budget, then extra bounty is scaled down.
       At the end of The last light, face Rook in one open arena: kill Rook. Hold the road. Take the flags for covering fire. Rook’s bar at the top centre has three equal phases; watch the floor lines and filling circles, sidestep his cleave, leave his slam circles, dodge his charges and punish his stuck weapon and long breath. Builders choke the road stream with towers, Rangers fight enemy squads for the two flags and their rifle posts, and zero boss HP immediately ends the fight and opens both refuge roads.
@@ -300,65 +298,23 @@
       Each hero carries a 2×2 pack of four items beside their skills, kept when the hero switches players, rests on the bench, redeploys or is saved. Every named hero starts with a signature item and can carry passives, active items such as the Rally Horn, and single-use consumables such as Warden’s Salve. Click a slot and press U or Use, or press 1, 2, 3 or 5 to use that slot directly. Drag an item out of the pack onto open ground to drop it at the cursor; if the spot is out of reach the hero walks into range first. Drag it onto another hero within two tiles to hand it over. Pressing Use on a passive item does nothing, active items have a cooldown, and consumables are spent. If the pack is full, a new item stays on the ground until a slot is freed. Armor reduces physical damage and resistance reduces magic damage.
     </p>
     <div id="guide"></div>
-    <p data-i18n="help.guidedTips">The first five lands show short guided tips that highlight the next thing to click. Dismiss a tip or skip them entirely; replay them from Story &amp; Help with Replay guided tips.</p>
+    <p data-i18n="help.guidedTips">The first five lands show short guided tips that highlight the next thing to click. Dismiss a tip or skip them entirely; replay them from How to Play with Replay guided tips.</p>
     <p data-i18n="help.pause">Friends share gold. Pause for everyone in the Menu freezes the countdown and combat for everyone; building and planning controls stay available while paused.</p>
     <p data-i18n="help.chat">Press Enter to chat with the lobby and every run. Enter sends, Esc cancels. Alt-click a learned skill to share its cooldown globally.</p>
+    <div id="helpActions" class="menu-commands" data-run-only>
+      <hr class="menu-separator" aria-hidden="true">
+      <button id="replayGuide" type="button" class="menu-command menu-command-soft">
+        <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span data-i18n="menu.replayGuide">Replay guided tips</span>
+      </button>
+      <small class="menu-command-note" data-i18n="menu.replayGuideHint">Resets the early hints and highlights.</small>
+    </div>
     <form method="dialog"><button data-i18n="help.gotIt">Got it</button></form>
   </dialog>
-  <dialog id="journal" aria-labelledby="entryTitle">
-    <div class="binding"><button id="storyTab" data-i18n="journal.title">Journal</button><button id="plansTab" data-i18n="journal.plans">Plans</button><button id="shutBook" aria-label="Close journal" data-i18n-aria-label="journal.close">×</button></div>
-    <div id="entry">
-      <small id="entryDate"></small>
-      <h2 id="entryTitle"></h2>
-      <svg id="etching" viewBox="0 0 300 88" aria-hidden="true"></svg>
-      <p id="entryText"></p>
-      <div id="finding"><strong id="entryReward"></strong><div id="entryHint"></div></div>
-    </div>
-    <div id="planList" hidden></div>
-    <div class="binding"><button id="older" aria-label="Previous page" data-i18n-aria-label="journal.previous">‹</button><button id="copyPlan"></button><button id="newer" aria-label="Next page" data-i18n-aria-label="journal.next">›</button></div>
-  </dialog>
-  <dialog id="storyIntro" class="story-intro" aria-label="Opening story" data-i18n-aria-label="intro.openingStory">
-    <div class="intro-stage">
-      <div id="introPlates" class="intro-plates" aria-hidden="true"></div>
-      <div id="introMap" class="intro-map" hidden aria-hidden="true">
-        <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid meet">
-          <path class="intro-route intro-route-shadow" pathLength="1" d="M48 677 Q88 636 154 621 T252 555 C332 540 338 464 436 437 C526 422 556 553 672 542 S766 507 847 505 C976 497 987 658 1118 650 Q1180 643 1214 609 C1266 557 1353 531 1337 452 S1300 336 1398 273"/>
-          <path class="intro-route intro-route-ink" pathLength="1" d="M48 677 Q88 636 154 621 T252 555 C332 540 338 464 436 437 C526 422 556 553 672 542 S766 507 847 505 C976 497 987 658 1118 650 Q1180 643 1214 609 C1266 557 1353 531 1337 452 S1300 336 1398 273"/>
-          <g class="intro-pin" data-show="4.2"><circle class="pin-ring" cx="252" cy="555" r="18"/><circle class="pin-dot" cx="252" cy="555" r="7"/><text x="236" y="644" data-i18n="content.world.ravine.name">The Ravine</text></g>
-          <g class="intro-pin" data-show="5.35"><circle class="pin-ring" cx="436" cy="437" r="18"/><circle class="pin-dot" cx="436" cy="437" r="7"/><text x="436" y="288" data-i18n="content.world.mosswood-pass.name">Mosswood Pass</text></g>
-          <g class="intro-pin" data-show="6.55"><circle class="pin-ring" cx="847" cy="505" r="18"/><circle class="pin-dot" cx="847" cy="505" r="7"/><text x="830" y="231" data-i18n="content.world.old-foundry.shortName">Old Foundry</text></g>
-          <g class="intro-pin" data-show="7.95"><circle class="pin-ring" cx="1214" cy="609" r="18"/><circle class="pin-dot" cx="1214" cy="609" r="7"/><text x="1136" y="527" data-i18n="content.world.sunken-road.shortName">Sunken Road</text></g>
-          <g class="intro-pin" data-show="9.25"><circle class="pin-ring" cx="1398" cy="273" r="18"/><circle class="pin-dot" cx="1398" cy="273" r="7"/><text x="1184" y="246" data-i18n="content.world.timberwatch.name">Timberwatch</text></g>
-        </svg>
-      </div>
-      <div class="intro-shade" aria-hidden="true"></div>
-      <div class="intro-grain" aria-hidden="true"></div>
-      <header class="intro-top">
-        <div class="intro-brand"><span>Bramblewatch</span><small id="storyLabel" data-i18n="intro.openingStory">Opening story</small></div>
-        <div class="intro-controls">
-          <button id="introSound" type="button" aria-pressed="true" title="Toggle opening sound" data-i18n-title="intro.soundToggle" data-i18n="intro.soundOn">Sound on</button>
-          <button id="introSkip" type="button"><span id="skipLabel" data-i18n="intro.skipIntro">Skip intro</span> <kbd>Esc</kbd></button>
-        </div>
-      </header>
-      <div id="introTitleCard" class="intro-title" hidden>
-        <small data-i18n="intro.forgottenWatch">The Forgotten Watch</small>
-        <h2 id="introTitle">Bramblewatch</h2>
-      </div>
-      <div id="introCaptionWrap" class="intro-caption-wrap" aria-live="polite">
-        <p id="introCaption" class="intro-caption"></p>
-      </div>
-      <div id="introEnd" class="intro-end" hidden>
-        <p id="storyPrompt"></p>
-        <div class="intro-end-actions">
-          <button id="introBegin" type="button" data-i18n="intro.beginWatch">Begin the watch</button>
-          <button id="introReplay" type="button" class="plain" data-i18n="intro.watchAgain">Watch again</button>
-        </div>
-      </div>
-      <footer class="intro-foot">
-        <small id="introSceneLabel" class="intro-scene-label"></small>
-        <div id="introProgress" class="intro-progress" role="progressbar" aria-label="Opening story progress" data-i18n-aria-label="intro.progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="introProgressBar"></i></div>
-      </footer>
-    </div>
+  <dialog id="discovery" aria-labelledby="discoveryTitle">
+    <h2 id="discoveryTitle"></h2>
+    <p id="discoveryHint"></p>
+    <footer class="discovery-actions"><button id="discoveryGotIt" type="button" data-i18n="discovery.gotIt">Got it</button></footer>
   </dialog>
   <dialog id="deploy" aria-labelledby="zone">
     <div class="deploy-head">
@@ -387,15 +343,15 @@
       </section>
     </div>
     <p id="deployHint"></p>
-    <footer><button id="runs" data-i18n="deploy.leaveSwitch">Leave / switch run</button><button id="watch" data-i18n="deploy.watch">Watch</button></footer>
+    <footer><button id="deployUnlockHeroes" type="button" hidden data-i18n="discovery.unlockHeroes">Unlock heroes</button><button id="runs" data-i18n="deploy.leaveSwitch">Leave / switch run</button><button id="watch" data-i18n="deploy.watch">Watch</button></footer>
   </dialog>
   <dialog id="menu" aria-label="Menu" data-i18n-aria-label="hud.menu">
     <div class="menu-top">
       <button id="menuClose" type="button" class="dialog-close" aria-label="Close" data-i18n-aria-label="common.close">×</button>
     </div>
     <nav class="menu-nav" aria-label="Menu navigation" data-i18n-aria-label="menu.navAria">
-      <button id="openStoryHelp" type="button" class="menu-nav-row">
-        <span data-i18n="menu.storyHelp">Story &amp; Help</span>
+      <button id="openHowTo" type="button" class="menu-nav-row">
+        <span data-i18n="menu.howTo">How to play</span>
         <span class="menu-chevron" aria-hidden="true">›</span>
       </button>
       <button id="openSettings" type="button" class="menu-nav-row">
@@ -434,42 +390,6 @@
           </div>
         </div>
       </div>
-    </div>
-  </dialog>
-  <dialog id="storyHelp" aria-labelledby="storyHelpTitle">
-    <div class="menu-view-head">
-      <button id="storyHelpBack" type="button" class="menu-back" aria-label="Back" data-i18n-aria-label="common.back">
-        <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span data-i18n="common.back">Back</span>
-      </button>
-      <h2 id="storyHelpTitle" data-i18n="menu.storyHelp">Story &amp; Help</h2>
-      <button id="storyHelpClose" type="button" class="dialog-close" aria-label="Close" data-i18n-aria-label="common.close">×</button>
-    </div>
-    <nav class="menu-nav" aria-label="Story and help" data-i18n-aria-label="menu.storyHelpAria">
-      <button id="openBook" type="button" class="menu-nav-row" data-run-only hidden>
-        <span data-i18n="menu.journal">Expedition journal</span>
-        <span class="menu-chevron" aria-hidden="true">›</span>
-      </button>
-      <button id="howTo" type="button" class="menu-nav-row">
-        <span data-i18n="menu.howTo">How to play</span>
-        <span class="menu-chevron" aria-hidden="true">›</span>
-      </button>
-      <button id="replayIntro" type="button" class="menu-nav-row">
-        <span data-i18n="menu.replayIntro">Opening story</span>
-        <span class="menu-chevron" aria-hidden="true">›</span>
-      </button>
-      <button id="replayEnding" type="button" class="menu-nav-row" data-run-only hidden>
-        <span data-i18n="menu.replayEnding">Act I epilogue</span>
-        <span class="menu-chevron" aria-hidden="true">›</span>
-      </button>
-    </nav>
-    <hr class="menu-separator" aria-hidden="true" data-run-only>
-    <div class="menu-commands" data-run-only>
-      <button id="replayGuide" type="button" class="menu-command menu-command-soft" data-run-only>
-        <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span data-i18n="menu.replayGuide">Replay guided tips</span>
-      </button>
-      <small class="menu-command-note" data-i18n="menu.replayGuideHint">Resets the early hints and highlights.</small>
     </div>
   </dialog>
   <dialog id="settings" aria-labelledby="settingsTitle">
@@ -519,7 +439,7 @@
           <strong class="binding-title" data-i18n="settings.sound">Sound</strong>
           <label class="setting-row setting-toggle" for="soundMuted">
             <span class="setting-label"><span data-i18n="settings.muteAll">Mute all sound</span> <input id="soundMuted" type="checkbox"></span>
-            <small data-i18n="settings.muteAllHint">Silences gameplay and story audio. Stories also have their own sound toggle.</small>
+            <small data-i18n="settings.muteAllHint">Silences gameplay audio.</small>
           </label>
           <label class="setting-row" for="effectsVolume">
             <span class="setting-label"><span data-i18n="settings.effectsVolume">Effects volume</span> <output id="effectsVolumeValue" for="effectsVolume">100%</output></span>
@@ -529,7 +449,7 @@
           <label class="setting-row" for="ambienceVolume">
             <span class="setting-label"><span data-i18n="settings.ambienceVolume">Ambience volume</span> <output id="ambienceVolumeValue" for="ambienceVolume">100%</output></span>
             <input id="ambienceVolume" type="range" min="0" max="1" step="0.05" value="1">
-            <small data-i18n="settings.ambienceVolumeHint">Low outdoor beds, kept separate from story sound.</small>
+            <small data-i18n="settings.ambienceVolumeHint">Low outdoor beds.</small>
           </label>
         </section>
       </section>
@@ -605,9 +525,9 @@
     <div class="lobby-head">
       <div><small data-i18n="lobby.brand">Bramblewatch</small><h2 id="lobbyTitle" data-i18n="lobby.title">Choose a run</h2></div>
       <div class="lobby-tools">
-        <button id="lobbyStory" type="button" class="plain lobby-tool">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5C6.8 4 9.4 4 12 5.8V19c-2.6-1.8-5.2-1.8-8-.3zM20 5.5C17.2 4 14.6 4 12 5.8V19c2.6-1.8 5.2-1.8 8-.3z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
-          <span data-i18n="lobby.story">Story</span>
+        <button id="lobbyHelp" type="button" class="plain lobby-tool">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M9.4 9.2a2.7 2.7 0 1 1 4.2 2.2c-1 .7-1.6 1.2-1.6 2.3M12 17.1v.1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+          <span data-i18n="lobby.help">How to play</span>
         </button>
         <button id="lobbySettings" type="button" class="plain lobby-tool">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>

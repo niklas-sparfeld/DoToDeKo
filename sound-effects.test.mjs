@@ -287,10 +287,6 @@ test('hidden tabs stop loops, discard pending voices and resume only the current
   assert.deepEqual(audio.events.filter(([kind]) => kind === 'ambience').map(([, kind]) => kind), ['wind', 'wind'],
     'only the current bed resumes')
   assert.equal(audio.events.filter(([kind]) => kind === 'clip').length, 1, 'no pending cue is replayed')
-  engine.yieldToStory(true)
-  assert.equal(audio.events.at(-1)[0], 'stopAmbience')
-  engine.yieldToStory(false)
-  assert.deepEqual(audio.events.at(-1), ['ambience', 'wind'])
   engine.setMuted(true)
   assert.equal(engine.play('peg'), false)
 })
@@ -515,7 +511,7 @@ test('client, bells, settings and mix implement the controllable desktop sound p
   assert.match(client, /onAction: result => soundTracker\.handleActionResult\(result\)/)
   assert.match(client, /soundEffects\.setHidden\(document\.hidden\)/)
   assert.match(client, /soundEffects\.setAmbience\(ambience\)/)
-  assert.match(client, /soundEffects\.yieldToStory/)
+  assert.doesNotMatch(client, /yieldToStory/)
   assert.match(client, /soundEffects\.loadForRole\(/)
   assert.match(client, /soundEffects\.loadForArea\(/)
   assert.match(client, /bindSettingSlider\('effectsVolume'/)
@@ -549,7 +545,7 @@ test('client, bells, settings and mix implement the controllable desktop sound p
   assert.match(audio, /lostHeart/)
 })
 
-test('repeated input leaves ambience running and story suppression survives a tab switch', () => {
+test('repeated input leaves ambience running and visibility suppression survives a tab switch', () => {
   const { engine, audio } = makeEngine()
   engine.arm()
   engine.setAmbience('wind')
@@ -557,14 +553,11 @@ test('repeated input leaves ambience running and story suppression survives a ta
   engine.arm()
   const starts = () => audio.events.filter(([kind]) => kind === 'ambience').length
   assert.equal(starts(), 1)
-  engine.yieldToStory(true)
   engine.setHidden(true)
-  engine.setHidden(false)
-  engine.arm()
   assert.equal(audio.isHidden(), true)
   assert.equal(engine.play('peg'), false)
-  assert.equal(starts(), 1)
-  engine.yieldToStory(false)
+  engine.setHidden(false)
+  engine.arm()
   assert.equal(audio.isHidden(), false)
   assert.equal(starts(), 2)
   assert.equal(engine.play('peg'), true)

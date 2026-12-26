@@ -96,8 +96,18 @@ test('reject invalid stats, fields, references and overlapping tiles before inst
     (c) => (c.worlds[0].description = ''),
     (c) => (c.worlds[1].id = c.worlds[0].id),
     (c) => (c.worlds[0].name = 'Wrong title'),
-    (c) => (c.worlds[0].journal = 99),
+    (c) => (c.worlds[0].progressionIndex = 99),
     (c) => (c.worlds[0].area = 'lava'),
+    (c) => (c.worlds[0].journal = 0),
+    (c) => (c.progression[0].day = 1),
+    (c) => (c.progression[0].text = 'Story prose'),
+    (c) => (c.progression[0].site = ''),
+    (c) => (c.progression[0].hint = ''),
+    (c) => (c.progression[4].site = 'Unused site'),
+    (c) => (c.progression[4].reward = 'Unused reward'),
+    (c) => delete c.progression[0].towers,
+    (c) => (c.progression[3].towers = 2),
+    (c) => (c.progression[0].characters = []),
   ]) {
     const candidate = structuredClone(rules)
     change(candidate)

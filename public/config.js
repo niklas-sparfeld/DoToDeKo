@@ -310,7 +310,7 @@ export function partyHealthScale(g) {
   return livePartyHealthScale(g)
 }
 // Enemy scaling for the active wave. Shared by the simulation and balance
-// bots so catalog/journal/cycle/difficulty/party changes cannot drift between them.
+// bots so catalog/progression/cycle/difficulty/party changes cannot drift between them.
 export function waveScale(g, wave = currentWave(g)) {
   const journey = g.mode === 'journey'
   const staged = journey || (g.mode === 'endless' && !!g.routeVersion)
@@ -318,7 +318,7 @@ export function waveScale(g, wave = currentWave(g)) {
   const legacy = journey && g.discovered == null
   const chapterIndex = staged ? Math.min(Math.max(1, stage), 3) : 0
   const chapter = staged && (legacy || stage <= 3)
-    ? rules.journal[chapterIndex - 1]
+    ? rules.progression[chapterIndex - 1]
     : null
   if (isThreeWatches(g)) return { areaScale: 1, cycle: 0, healthScale: 1 }
   const area = areaOf(g)

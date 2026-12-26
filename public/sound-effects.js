@@ -200,7 +200,6 @@ export function createSoundEngine(options = {}) {
   }
   let armed = false
   let hidden = false
-  let storyYielding = false
   let ambientKind = null
   let ambienceStarted = false
   let preloaded = false
@@ -345,7 +344,7 @@ export function createSoundEngine(options = {}) {
         const cues = [...new Set([...SOUND_SETS.initial, ...queuedCues])]
         void Promise.resolve().then(() => preload(cues)).catch(() => {})
       }
-      if (!ambienceStarted && ambientKind && !hidden && !storyYielding && !settings.muted) {
+      if (!ambienceStarted && ambientKind && !hidden && !settings.muted) {
         ambienceStarted = !!audio.startAmbience?.(ambientKind)
       }
     }
@@ -400,7 +399,7 @@ export function createSoundEngine(options = {}) {
     if (disposed) return false
     const def = cueTable[name]
     if (!def) return false
-    if (hidden || storyYielding || settings.muted || !armed) {
+    if (hidden || settings.muted || !armed) {
       stats.suppressed++
       return false
     }
@@ -456,7 +455,7 @@ export function createSoundEngine(options = {}) {
       if (settings.muted) {
         ambienceStarted = false
         audio.stopAmbience?.()
-      } else if (ambientKind && !hidden && !storyYielding) {
+      } else if (ambientKind && !hidden) {
         ambienceStarted = !!audio.startAmbience?.(ambientKind)
       }
     }
@@ -487,34 +486,27 @@ export function createSoundEngine(options = {}) {
     lastPlayed.clear()
     ambienceStarted = false
     // Combat synthesis and Last Light use this same gameplay context.
-    audio.setHidden?.(hidden || storyYielding)
-    if (hidden || storyYielding) audio.stopAmbience?.()
+    audio.setHidden?.(hidden)
+    if (hidden) audio.stopAmbience?.()
     else if (armed && ambientKind && !settings.muted) setAmbience(ambientKind)
   }
 
   function setAmbience(kind) {
     const next = kind || null
     if (next === ambientKind) {
-      if (next && !ambienceStarted && !hidden && !storyYielding && !settings.muted) {
+      if (next && !ambienceStarted && !hidden && !settings.muted) {
         ambienceStarted = !!audio.startAmbience?.(next)
       }
       return ambienceStarted
     }
     ambientKind = next
-    if (!ambientKind || hidden || storyYielding || settings.muted) {
+    if (!ambientKind || hidden || settings.muted) {
       ambienceStarted = false
       audio.stopAmbience?.()
       return false
     }
     ambienceStarted = !!audio.startAmbience?.(ambientKind)
     return ambienceStarted
-  }
-
-  function yieldToStory(active) {
-    const next = !!active
-    if (storyYielding === next) return
-    storyYielding = next
-    syncPlayback()
   }
 
   function resetPlayback({ ambience = true } = {}) {
@@ -525,7 +517,7 @@ export function createSoundEngine(options = {}) {
     ambienceStarted = false
     if (ambience) {
       audio.stopAmbience?.()
-      if (ambientKind && !hidden && !storyYielding && !settings.muted) {
+      if (ambientKind && !hidden && !settings.muted) {
         ambienceStarted = !!audio.startAmbience?.(ambientKind)
       }
     }
@@ -554,7 +546,6 @@ export function createSoundEngine(options = {}) {
     setHidden,
     setAmbience,
     stopAmbience() { return setAmbience(null) },
-    yieldToStory,
     resetPlayback,
     settings: () => ({ ...settings }),
     isMuted: () => settings.muted,

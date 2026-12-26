@@ -80,7 +80,7 @@ The eras below identify the examples being discussed, including early access and
 
 ## Modes and campaign branches
 
-Keep the teaching sequence through the Ravine, Mosswood Pass, Old Foundry, Sunken Road and Timberwatch intact. [The last light](last-light.md) stays playable. A new road from Camp would have independent progress and a save version, with one new lesson per land. Standalone modes can test an idea before it needs a story. Follow the [contributing guide](../contributing.md) when moving from proposal to playable content.
+Keep the teaching sequence through the Ravine, Mosswood Pass, Old Foundry, Sunken Road and Timberwatch intact. [The last light](last-light.md) stays playable. A new road from Camp would have independent progress and a save version, with one new lesson per land. Standalone modes can test an idea before it enters a route. Follow the [contributing guide](../contributing.md) when moving from proposal to playable content.
 
 | Possible road from Camp | First lesson | Later combination |
 | --- | --- | --- |
@@ -175,7 +175,7 @@ Separate a structure from its weapon. A recovered rune could move between a pede
 | Stone + Storm | Chain lightning stuns |
 | Light + Fire | Burning projectiles reveal hidden enemies |
 
-A different approach is to combine recovered knowledge. Engineering manuscripts unlock a ballista, a druid sanctuary teaches thorn hedges and fire lore unlocks a furnace. Engineering with fire gives a flame cannon, nature with engineering a living barricade and nature with fire an explosive seed launcher. A rescued frost mage could teach another pattern. Keep each discovery useful alone. Reserve combinations across roads for later agreed crossovers.
+A different approach is to combine recovered knowledge. Engineering manuscripts unlock a ballista, a druid sanctuary teaches thorn hedges and fire knowledge unlocks a furnace. Engineering with fire gives a flame cannon, nature with engineering a living barricade and nature with fire an explosive seed launcher. A rescued frost mage could teach another pattern. Keep each discovery useful alone. Reserve combinations across roads for later agreed crossovers.
 
 ### Support towers
 
@@ -425,13 +425,11 @@ Give construction materials and projectiles distinct sounds. Ring a completion b
 
 ### Expedition bestiary
 
-A sighting reveals appearance, a first kill reveals statistics, repeated encounters reveal weaknesses and a special meeting could add lore. An illustrative entry for the design discussion follows.
+A sighting reveals appearance, a first kill reveals statistics and repeated encounters reveal weaknesses. An illustrative entry for the design discussion follows.
 
 > **The Bramble Guard** · First seen at Mosswood Pass · 47 observed · 45 defeated
 >
 > Heavy armor. Slow movement. Vulnerable to magic.
->
-> I watched one carry half a fallen tree as a shield. Bram insists it was the smaller half.
 
 ### Names, scars and growth
 
@@ -441,7 +439,7 @@ Show veteran banners, cracked walls, fresh repair timber, scaffolding, restored 
 
 ### A history for each party
 
-Keep generated events separate from authored journal discoveries. A fictional example shows the level of detail.
+Keep generated events separate from progression unlocks. A fictional example shows the level of detail.
 
 | Day | Event |
 | ---: | --- |

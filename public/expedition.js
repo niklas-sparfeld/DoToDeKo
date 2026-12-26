@@ -12,10 +12,6 @@ export { BLUEPRINT }
 export const isHeroChoice = (type) => Number.isInteger(type) && type >= 0
 
 // Old journeys have no discovery counter and retain their original cycle and roster.
-export const chapter = g => g.discovered == null ? 0
-  : isThreeWatches(g) || isGreatwood(g) || g.greatwood?.completed ? rules.journal.length
-  : g.gates ? 11
-  : Math.min(g.frontier, g.routeVersion ? 10 : 5)
 export const pending = g => g.discovered != null && g.discovered < Math.min(g.frontier, 4)
 
 const heroTypes = () => rules.loadouts.heroes.map((_, index) => index)
@@ -30,24 +26,24 @@ function expandCharacters(tokens) {
   return choices
 }
 
-// Endless worlds and camp practise the matching journal world.
+// Endless worlds and camp practise the matching progression world.
 const practiceEntry = { ravine: 0, forest: 1, ruins: 3, camp: 4 }
 function worldEntry(g) {
   if (isThreeWatches(g))
-    return rules.worlds?.find?.(world => world.id === 'three-watches')?.journal ?? rules.journal.length - 1
+    return rules.worlds?.find?.(world => world.id === 'three-watches')?.progressionIndex ?? rules.progression.length - 1
   if (isGreatwood(g))
-    return rules.worlds?.find?.(world => world.id === 'greatwood')?.journal ?? Math.max(0, rules.journal.length - 2)
+    return rules.worlds?.find?.(world => world.id === 'greatwood')?.progressionIndex ?? Math.max(0, rules.progression.length - 2)
   if (g.mode === 'journey') {
-    if (g.gates) return Math.min(10, rules.journal.length) - 1
+    if (g.gates) return Math.min(10, rules.progression.length) - 1
     const frontier = Number.isInteger(g.frontier) ? g.frontier : 1
-    return Math.min(Math.max(1, frontier), rules.journal.length) - 1
+    return Math.min(Math.max(1, frontier), rules.progression.length) - 1
   }
   if (g.mode === 'endless' && g.routeVersion && Number.isInteger(g.depth))
-    return Math.min(Math.max(1, g.depth), rules.journal.length) - 1
+    return Math.min(Math.max(1, g.depth), rules.progression.length) - 1
   return practiceEntry[g.area] ?? practiceEntry[g.mode] ?? null
 }
 
-// Character choices are resolved per world from the journal's `characters`
+// Character choices are resolved per world from the progression `characters`
 // list. "builder" is type -1, "ranger" is the first-person Rifleman, and
 // "heroes" expands to every hero in loadouts.json.
 function withBlueprint(g, choices) {
@@ -59,13 +55,13 @@ function withBlueprint(g, choices) {
 export function availableCharacters(g) {
   if (isThreeWatches(g)) return withBlueprint(g, [BUILDER])
   if (g.mode === 'journey' && g.discovered == null) {
-    if (g.camp) return expandCharacters(rules.journal[4]?.characters)
+    if (g.camp) return expandCharacters(rules.progression[4]?.characters)
     return withBlueprint(g, [BUILDER, ...heroTypes()])
   }
-  if (g.camp) return expandCharacters(rules.journal[4]?.characters)
+  if (g.camp) return expandCharacters(rules.progression[4]?.characters)
   const entry = worldEntry(g)
   const choices = entry == null ? [BUILDER, ...heroTypes()]
-    : expandCharacters(rules.journal[entry]?.characters)
+    : expandCharacters(rules.progression[entry]?.characters)
   // Heroes join during the Sunken Road discovery in new Journeys.
   if (g.mode === 'journey' && g.discovered != null && g.discovered < 4)
     return withBlueprint(g, choices.filter(type => !isHeroChoice(type)))
@@ -76,7 +72,7 @@ export const heroesAvailable = g => availableCharacters(g).some(isHeroChoice)
 
 const learning = g => g.discovered != null && g.discovered < 4
 export function towerLimit(g) {
-  if (learning(g)) return rules.journal[g.discovered - 1]?.towers ?? 0
+  if (learning(g)) return rules.progression[g.discovered - 1]?.towers ?? 0
   if (isThreeWatches(g)) return rules.towers.length
   const ordinary = (rules.towers ?? []).filter(tower => !tower.trade).length
   return isGreatwood(g) || g.light || g.mode !== 'journey' ? ordinary : Math.min(3, ordinary)
@@ -132,14 +128,14 @@ export function availableTowerIndices(g, player) {
   }
   return list
 }
-export const levelLimit = g => learning(g) ? rules.journal[g.discovered - 1]?.levels ?? 0 : Infinity
+export const levelLimit = g => learning(g) ? rules.progression[g.discovered - 1]?.levels ?? 0 : Infinity
 export const areaName = g => {
   if (!g) return null
   if (isThreeWatches(g)) return content('world', 'three-watches', 'name', 'The Three Watches')
   if (isGreatwood(g)) return content('world', 'greatwood', 'name', 'The Greatwood')
   const entryAt = index => {
-    const entry = rules.journal[index]
-    return entry ? content('journal', entry.id, 'title', entry.title) : null
+    const entry = rules.progression[index]
+    return entry ? content('progression', entry.id, 'title', entry.title) : null
   }
   if (g.mode === 'endless' && g.world) return entryAt(g.depth - 1)
   if (g.light) return entryAt(g.depth - 1)

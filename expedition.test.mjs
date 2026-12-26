@@ -12,7 +12,7 @@ test('early practice worlds are builder-only and hide heroes', () => {
     const g = fresh(mode, 1, 1)
     assert.deepEqual(availableCharacters(g), [-1, -2])
     assert.equal(act(g, { kind: 'deploy', type: -1 }, 1), undefined)
-    assert.equal(act(g, { kind: 'deploy', type: 0 }, 2), 'Meet the Wardens first')
+    assert.equal(act(g, { kind: 'deploy', type: 0 }, 2), 'Unlock heroes first')
   }
 })
 
@@ -43,7 +43,7 @@ test('new Journeys unlock Wardens at the Sunken Road discovery and switch to Rif
   }
   assert.equal(g.frontier, 4)
   assert.deepEqual(availableCharacters(g), [-1, -2])
-  assert.equal(act(g, { kind: 'deploy', type: 0 }, 2), 'Meet the Wardens first')
+  assert.equal(act(g, { kind: 'deploy', type: 0 }, 2), 'Unlock heroes first')
   assert.equal(act(g, { kind: 'discover', slot: 4, i: null }), undefined)
   assert.deepEqual(availableCharacters(g), [-1, -2, 0, 1, 2])
 
@@ -65,7 +65,7 @@ test('legacy Journeys keep their full roster and world choices are catalog-drive
 
   const original = rules
   const c = structuredClone(original)
-  c.journal[1].characters = ['ranger', 'builder']
+  c.progression[1].characters = ['ranger', 'builder']
   validate(c)
   try {
     configure(c)
@@ -77,6 +77,6 @@ test('legacy Journeys keep their full roster and world choices are catalog-drive
     configure(original)
   }
   const bad = structuredClone(original)
-  bad.journal[0].characters = ['wizard']
+  bad.progression[0].characters = ['wizard']
   assert.throws(() => validate(bad))
 })

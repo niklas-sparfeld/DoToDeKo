@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 // Only read at startup and round boundaries. A failed read never installs partial data.
 export function readCatalog() {
   const config = {}
-  for (const key of ['towers', 'terrain', 'wave', 'loadouts', 'journal', 'exploration', 'worlds']) {
+  for (const key of ['towers', 'terrain', 'wave', 'loadouts', 'progression', 'exploration', 'worlds']) {
     try {
       config[key] = JSON.parse(
         readFileSync(new URL('./config/' + key + '.json', import.meta.url), 'utf8'),
@@ -35,7 +35,7 @@ function check(path, obj, schema) {
 export function validate(config) {
   check('config', config, {
     towers: (v) => list(v, 10),
-    journal: v => list(v, 13) && v.length === 13,
+    progression: v => list(v, 13) && v.length === 13,
     terrain: Array.isArray,
     wave: record,
     loadouts: record,
@@ -47,10 +47,13 @@ export function validate(config) {
   const character = (v) => ['builder', 'ranger', 'heroes'].includes(v)
   const characters = v => Array.isArray(v) && v.length > 0 && new Set(v).size === v.length && v.every(character)
   const contentId = (v) => typeof v === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v) && v.length <= 32
-  config.journal.forEach((entry, i) => {
-    check('journal ' + i, entry, {
+  config.progression.forEach((entry, i) => {
+    check('progression ' + i, entry, {
       id: contentId,
-      title: name, site: name, day: positive, text: prose, hint: prose, reward: prose,
+      title: name,
+      ...(i < 3 ? { site: name } : {}),
+      ...(i < 4 ? { reward: prose } : {}),
+      hint: prose,
       characters,
       ...(i < 3 ? { towers: number(1, 4, true), levels: number(1, 9, true), scale: number(0.01, 1) } : {}),
     })
@@ -64,7 +67,7 @@ export function validate(config) {
       world: positive,
       area: (v) => ['ravine', 'forest', 'ruins', 'camp'].includes(v),
       depth: positive,
-      journal: (v) => Number.isInteger(v) && v >= 0 && v < config.journal.length,
+      progressionIndex: (v) => Number.isInteger(v) && v >= 0 && v < config.progression.length,
       description: (v) => typeof v === 'string' && v.length > 0 && v.length <= 240,
       blueprint: (v) => typeof v === 'boolean',
       aliases: (v) => v === undefined ||
@@ -75,8 +78,8 @@ export function validate(config) {
     const key = world.act + ':' + world.world
     if (worldNumbers.has(key)) throw Error('Duplicate world number ' + key)
     worldNumbers.add(key)
-    if (world.name !== config.journal[world.journal].title)
-      throw Error('World ' + world.id + ' name must match its journal title')
+    if (world.name !== config.progression[world.progressionIndex].title)
+      throw Error('World ' + world.id + ' name must match its progression title')
   })
   const body = { hp: positive, armor: percent, speed: number(0.001, 0.5) }
   const hit = { attack: int, magic: int, delay: positive, range: number(0.1, 100) }

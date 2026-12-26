@@ -92,7 +92,7 @@ lock loss, blur, dialog or role change. No commands through HUD.
   per cell. A build timer and ordinary gold and slots still apply. No robot
   inventory, travel, recharge, radius, concurrency cap or head-of-line wait.
   A short local construction effect may signal starts without simulating
-  individual robots. Do not add a resource economy or machinery to the lore.
+  individual robots. Do not add a resource economy or machinery.
 
 ## Implementation boundary
 

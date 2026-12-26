@@ -4,9 +4,8 @@ Implementation plan · implemented · desktop
 
 Let two friends share a run while each reads the game in their own language.
 Offer **English** and **Deutsch**. Translate visible game text and accessible
-labels, including story captions. Keep sound, narration, timing, input bindings
-and game rules unchanged. Leave player names, custom run names and typed chat
-exactly as entered.
+labels. Keep sound, timing, input bindings and game rules unchanged. Leave
+player names, custom run names and typed chat exactly as entered.
 
 ## Player experience
 
@@ -39,7 +38,8 @@ Flag English strings serving both purposes before replacing any.
 Agree on a short glossary with German players. Start with informal **du**,
 **Einstellungen** for Settings, **Welle** for Wave and **Turm** for Tower.
 Keep Bramblewatch and character names consistent. Decide place names once for
-the intro map, objectives and journal. Review compact button wording in context.
+objectives, world descriptions and navigation labels. Review compact button
+wording in context.
 
 ### 2. Build one complete path through startup and Settings
 
@@ -69,12 +69,11 @@ deployment and roster first, then HUD, build and upgrade previews, hints,
 objectives, pings, results and reconnect states. Exercise Builder, hero and
 Rifleman views. Keep actual shortcut labels supplied by the binding system.
 
-For towers, loadouts, worlds and journal entries in `config/`, look up German
-display fields by stable content ID and field at render time. Add explicit IDs
-where needed. Avoid array positions and English prose as keys. Preserve the
-canonical catalog and save identifiers. Include intro and ending captions
-and `public/intro.js` map labels in the same review. Fit captions within the
-existing scene time. Leave the narration pipeline alone.
+For towers, loadouts, worlds and progression entries in `config/`, look up
+German display fields by stable content ID and field at render time. Add
+explicit IDs where needed. Avoid array positions and English prose as keys.
+Preserve the canonical catalog and save identifiers. Keep short localized
+instructions within the available UI space.
 
 ### 4. Handle shared messages at the receiving client
 
@@ -94,11 +93,11 @@ player prose. Keep locale out of simulation, snapshots and shared run state.
 - Check fresh and existing profiles, invalid storage, keyboard-only selection,
   reload, remembered seats and reconnect. Verify the prompt appears only when
   needed and resume runs once. Switch twice while playing and check for stale
-  labels, lost focus, reset controls or repeated story playback.
+  labels, lost focus or reset controls.
 - Review both languages at 1280×720 and 1920×1080 with a German speaker.
   Check umlauts and ß, wrapping, clipped tooltips, HUD counters, map labels,
   captions and accessible names. Shorten copy before shrinking type.
 - Run the [two-tab checks](../development.md#browser-checks) with independent
   browser profiles, one per language. Verify identical gold, tower actions
   and outcomes, localized callouts and errors, and unchanged typed chat.
-  Replay a pre-translation save and confirm old messages remain readable.
+  Load a pre-translation save and confirm old messages remain readable.

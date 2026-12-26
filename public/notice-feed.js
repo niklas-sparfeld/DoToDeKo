@@ -180,13 +180,13 @@ function codedNotice(notice) {
   if (notice.code === 'handover') {
     const count = Number(p.towers) || 0
     const previous = p.previousId
-      ? content('journal', p.previousId, 'title', p.previousTitle ?? '')
+      ? content('progression', p.previousId, 'title', p.previousTitle ?? '')
       : (p.previousTitle ?? '')
     const title = p.currentId
-      ? content('journal', p.currentId, 'title', p.title ?? '')
+      ? content('progression', p.currentId, 'title', p.title ?? '')
       : (p.title ?? '')
     const next = p.nextId
-      ? content('journal', p.nextId, 'title', p.next ?? '')
+      ? content('progression', p.nextId, 'title', p.next ?? '')
       : (p.next ?? '')
     const guards = t(count === 1 ? 'notice.handover.towerOne' : 'notice.handover.towerMany', { count })
     const previousName = /^The /.test(previous)

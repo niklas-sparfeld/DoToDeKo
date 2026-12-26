@@ -57,8 +57,8 @@ export function createInput(app, api) {
     mini = $('mini'),
     draft = $('deploy')
   const DIALOG_IDS = [
-    'languageChooser', 'howToPlay', 'journal', 'storyIntro', 'deploy', 'menu',
-    'storyHelp', 'settings', 'defeat', 'room', 'lobby', 'createRun', 'profile',
+    'languageChooser', 'howToPlay', 'discovery', 'deploy', 'menu',
+    'settings', 'defeat', 'room', 'lobby', 'createRun', 'profile',
   ]
   const anyDialogOpen = () => DIALOG_IDS.some(id => !!($(id)?.open))
   const ended = () => app.g.phase === 'lost'
@@ -1340,11 +1340,6 @@ export function createInput(app, api) {
     if (!e.repeat && matchesBinding(bcode, bindings.common.deployment)) {
       e.preventDefault()
       $('role').click()
-      return
-    }
-    if (!e.repeat && matchesBinding(bcode, bindings.common.journal)) {
-      e.preventDefault()
-      if (!$('openBook').hidden) $('openBook').click()
       return
     }
     if (hero) {

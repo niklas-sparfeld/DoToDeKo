@@ -682,7 +682,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     count.removeAttribute('title')
     if (lane) {
       const structures = towersLeft ? tr('progress.towersLeft', { count: towersLeft }) : tr('progress.nexusExposed')
-      const cue = pending(g) ? tr(g.hero.active ? 'hud.openJournal' : 'hud.openDeployment') : ''
+      const cue = pending(g) ? tr(g.hero.active ? (g.frontier <= 3 ? 'hud.openDiscovery' : 'discovery.unlockHeroes') : 'hud.openDeployment') : ''
       count.textContent = (planning ? tr('hud.siegeStartsIn', { seconds: timer, cue: cue ? ' · ' + cue : '' }) + ' · ' : '') + structures
     } else if (!g.light && !g.camp && !isGreatwood(g) && !isThreeWatches(g)) {
       const left = waveSize(g) - g.spawned + g.units.length

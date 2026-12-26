@@ -1,0 +1,53 @@
+#discovery [hidden], #deployUnlockHeroes[hidden] { display: none !important }
+#ruin {
+  position: fixed;
+  z-index: 5;
+  transform: translate(-50%, -100%);
+  border: 2px solid #f1bd61;
+  border-radius: 6px;
+  padding: 9px 13px;
+  font: bold 15px Georgia, serif;
+  color: #ffe091;
+  background: #23322c;
+  box-shadow: 0 2px 6px #101714aa, 0 0 22px #ffc64299;
+}
+#ruin:disabled { opacity: .72; cursor: progress }
+#ruin::after {
+  content: '';
+  position: absolute;
+  left: calc(50% - 7px);
+  top: 100%;
+  border: 7px solid transparent;
+  border-top-color: #f1bd61;
+}
+#discovery {
+  width: min(430px, 92vw);
+  padding: 24px;
+  color: #442e1c;
+  text-shadow: none;
+  background: radial-gradient(ellipse at 48% 42%, #fff5d8, #f3deb1 72%, #d2ae76);
+  box-shadow: inset 0 0 0 6px #80502e, inset 0 0 0 8px #f7dd9a, inset 0 0 28px #885e31, 0 14px 60px #130e08a6;
+  font: 16px/1.5 Georgia, serif;
+  text-align: center;
+}
+#discoveryTitle { margin: 0 0 10px; font: bold 25px Georgia, serif; color: #422910 }
+#discoveryHint { margin: 0 0 18px; text-align: center }
+.discovery-actions { display: flex; justify-content: center }
+#discoveryGotIt {
+  min-width: 120px;
+  padding: 10px 22px;
+  color: #ffebba;
+  background: #2e5144;
+  border: 2px solid #8a6935;
+  font: bold 15px Georgia, serif;
+}
+#discoveryGotIt:hover, #discoveryGotIt:focus-visible { background: #416556 }
+#deploy footer { gap: 8px }
+#deployUnlockHeroes {
+  color: #35200d;
+  text-shadow: 0 1px #fff3;
+  background: linear-gradient(#ffe49b, #e5ac4e);
+  border-color: #ffdb82;
+}
+#helpActions { margin-top: 12px }
+#howToPlay .menu-commands button { color: #e4eee6 }

@@ -10,8 +10,6 @@
 
 ## Research and proposals
 
-- [Remove story](remove-story.md) is a pending implementation handoff for preserving gameplay unlocks and archiving narrative material.
-
 - [English and German text](language.md) covers the implemented first-start chooser, live language controls, bundled dictionaries, catalog translation coverage and mixed-language multiplayer checks.
 
 - [Sound effects implementation plan](sound-effects.md) maps gameplay events to free sound libraries, mixing priorities and desktop multiplayer checks.
@@ -23,7 +21,6 @@
 - [Blueprint Builder](blueprint-builder.md) offers freehand painting and reusable layouts in worlds whose config enables builders. Personal robots work within the builder’s construction range. See [local verification notes](blueprint-builder-verification.md).
 - [Overhead controls implementation handoff](role-controls.md) compares Warcraft III worker and League Click-to-Move controls and proposes camera, selection, order and verification changes. Local implementation notes and the remaining native comparison checklist are in [role-controls-verification.md](role-controls-verification.md).
 - [Tower defense competitor research](tower-defense-research.md) compares 27 games and collects ideas from whole campaigns to individual UI details. Start with the [playtest priorities](tower-defense-research.md#playtest-priorities) for a shortlist.
-- [Chapters, Acts and Camp](acts.md) defines the first boss boundary and sketches how independent roads fit into larger stories.
 - [Act I implementation handoff](act-i-economy.md) specifies local gold, garrisons, team slots, save compatibility and verification.
 - [Act I balancing record](act-i-balance.md) records the tuned local budgets, difficulty and party-scaling findings, and world-specific behavior across all ten frontier lands.
 - [Economies for future Acts](finished-worlds.md) compares four later expeditions and preserves the opening budget experiment.
@@ -44,4 +41,4 @@
 - [Inventory and ground items](inventory.md) records the 2×2 per-hero inventory, drag-and-drop ground piles/handover, 3D ground-item presentation and active/consumable hooks.
 - [The last light](last-light.md) covers the route beyond Timberwatch and ideas for what comes next.
 
-Add proposals here with a short description and status. Follow the [contributing guide](../contributing.md) when developing an idea. The [lore](../lore.md) and [expedition journal](../../config/journal.json) record what the party has actually discovered.
+Add proposals here with a short description and status. Follow the [contributing guide](../contributing.md) when developing an idea. The [progression data](../../config/progression.json) records route pacing and unlocks; the [progression guide](../../config/README.md#progression) explains its fields.

@@ -47,9 +47,9 @@ test('Endless chooses a world and rejects unknown worlds without resetting play'
 test('Endless offers every campaign world with its map, roster and rules', () => {
   const worlds = endlessWorlds()
   assert.deepEqual(worlds.map(world => world.name), [
-    ...rules.journal.slice(0, 10).map(entry => entry.title),
-    rules.journal[11].title,
-    rules.journal[12].title,
+    ...rules.progression.slice(0, 10).map(entry => entry.title),
+    rules.progression[11].title,
+    rules.progression[12].title,
   ])
   assert.equal(worlds.at(-1).id, 'three-watches')
   for (const world of worlds) {

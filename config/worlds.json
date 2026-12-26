@@ -6,7 +6,7 @@
     "world": 1,
     "area": "ravine",
     "depth": 1,
-    "journal": 0,
+    "progressionIndex": 0,
     "description": "Hold the bend below the old outpost. Learn the maze with Watchtower and Ember while raiders come down the ravine.",
     "blueprint": true,
     "aliases": []
@@ -18,10 +18,12 @@
     "world": 2,
     "area": "forest",
     "depth": 2,
-    "journal": 1,
-    "description": "Carry the watch into the misted woods. Unlock the Spire, level II upgrades and hidden side trails.",
+    "progressionIndex": 1,
+    "description": "Enter the misted woods. Unlock the Spire, level II upgrades and hidden side trails.",
     "blueprint": true,
-    "aliases": ["mosswood"]
+    "aliases": [
+      "mosswood"
+    ]
   },
   {
     "id": "old-foundry",
@@ -30,10 +32,12 @@
     "world": 3,
     "area": "ravine",
     "depth": 3,
-    "journal": 2,
-    "description": "Defend the wooded ridge and the ivy-covered forge. Unlock level III upgrades and find three names.",
+    "progressionIndex": 2,
+    "description": "Defend the wooded ridge and the ivy-covered forge. Unlock level III upgrades.",
     "blueprint": true,
-    "aliases": ["foundry"]
+    "aliases": [
+      "foundry"
+    ]
   },
   {
     "id": "sunken-road",
@@ -42,8 +46,8 @@
     "world": 4,
     "area": "ruins",
     "depth": 4,
-    "journal": 3,
-    "description": "March beside the last Wardens, escort your creeps and break the red nexus on the road.",
+    "progressionIndex": 3,
+    "description": "March beside the Wardens, escort your creeps and break the red nexus on the road.",
     "blueprint": true,
     "aliases": []
   },
@@ -54,10 +58,12 @@
     "world": 5,
     "area": "camp",
     "depth": 5,
-    "journal": 4,
+    "progressionIndex": 4,
     "description": "Take up a rifle in first person and fight over three flags in a ticket battle at the courtyard.",
     "blueprint": false,
-    "aliases": ["camp"]
+    "aliases": [
+      "camp"
+    ]
   },
   {
     "id": "rime-cut",
@@ -66,10 +72,12 @@
     "world": 6,
     "area": "ravine",
     "depth": 6,
-    "journal": 5,
+    "progressionIndex": 5,
     "description": "Unlock Frost and hold the spring. Break the shielded officer at the winch before runners slip through.",
     "blueprint": true,
-    "aliases": ["rime"]
+    "aliases": [
+      "rime"
+    ]
   },
   {
     "id": "halyards",
@@ -78,7 +86,7 @@
     "world": 7,
     "area": "forest",
     "depth": 7,
-    "journal": 6,
+    "progressionIndex": 6,
     "description": "Raise timber barricades with Rifleman flags and keep a road open through the yard.",
     "blueprint": true,
     "aliases": []
@@ -90,10 +98,12 @@
     "world": 8,
     "area": "ruins",
     "depth": 8,
-    "journal": 7,
+    "progressionIndex": 7,
     "description": "Hold the ferry flag to call gun crews, then cross the water and destroy the red nexus.",
     "blueprint": true,
-    "aliases": ["ferry"]
+    "aliases": [
+      "ferry"
+    ]
   },
   {
     "id": "lamp-house",
@@ -102,10 +112,12 @@
     "world": 9,
     "area": "forest",
     "depth": 9,
-    "journal": 8,
+    "progressionIndex": 8,
     "description": "Keep runners off the three shutters and brace the crank to keep the refuge fires lit.",
     "blueprint": true,
-    "aliases": ["lamp"]
+    "aliases": [
+      "lamp"
+    ]
   },
   {
     "id": "blind-end",
@@ -114,10 +126,12 @@
     "world": 10,
     "area": "ravine",
     "depth": 10,
-    "journal": 9,
+    "progressionIndex": 9,
     "description": "Kill Rook in the open arena. Hold the road, take the two flags for covering fire, and break his three phases.",
     "blueprint": true,
-    "aliases": ["rook"]
+    "aliases": [
+      "rook"
+    ]
   },
   {
     "id": "greatwood",
@@ -126,7 +140,7 @@
     "world": 11,
     "area": "forest",
     "depth": 5,
-    "journal": 11,
+    "progressionIndex": 11,
     "description": "Patrol one wide forest with three roads, shared fog, forward rings and one team building budget.",
     "blueprint": true,
     "aliases": []
@@ -138,9 +152,11 @@
     "world": 12,
     "area": "forest",
     "depth": 5,
-    "journal": 12,
+    "progressionIndex": 12,
     "description": "Return to the wide forest after the Greatwood is secured. Pick a Watch trade, share six glades and hold three roads with local auras.",
     "blueprint": true,
-    "aliases": ["watches"]
+    "aliases": [
+      "watches"
+    ]
   }
 ]

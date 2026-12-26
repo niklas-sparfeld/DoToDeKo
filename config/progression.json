@@ -1,0 +1,134 @@
+[
+  {
+    "id": "ravine",
+    "title": "The Ravine",
+    "site": "Abandoned outpost",
+    "reward": "Watchtower & Ember",
+    "hint": "Select a tower and place it on open ground.",
+    "towers": 2,
+    "levels": 1,
+    "scale": 0.1,
+    "characters": [
+      "builder"
+    ]
+  },
+  {
+    "id": "mosswood-pass",
+    "title": "Mosswood Pass",
+    "site": "Fallen observatory",
+    "reward": "Spire & level II upgrades",
+    "hint": "Select one of your towers in this land, then click Upgrade. It costs gold and uses the same building slot. You can also build Spires.",
+    "towers": 3,
+    "levels": 2,
+    "scale": 0.18,
+    "characters": [
+      "builder"
+    ]
+  },
+  {
+    "id": "old-foundry",
+    "title": "The Old Foundry",
+    "site": "Ivy-covered forge",
+    "reward": "Level III upgrades",
+    "hint": "Select a level II tower and choose Upgrade to reach level III.",
+    "towers": 3,
+    "levels": 3,
+    "scale": 0.24,
+    "characters": [
+      "builder"
+    ]
+  },
+  {
+    "id": "sunken-road",
+    "title": "The Sunken Road",
+    "reward": "Rowan, Vela & Bram",
+    "hint": "Open deployment and choose a hero.",
+    "characters": [
+      "builder",
+      "heroes"
+    ]
+  },
+  {
+    "id": "timberwatch",
+    "title": "Timberwatch",
+    "hint": "Join teal. Each flag you hold drains 1 enemy ticket per second, and each death costs 1. Empty the enemy pool of 300 tickets to win. Timberwatch is a ticket battle with no local gold; winning opens Rime Cut and its fresh budget.",
+    "characters": [
+      "ranger"
+    ]
+  },
+  {
+    "id": "rime-cut",
+    "title": "Rime Cut",
+    "hint": "Pair Frost with Ember at the bend. Wait at the winch with a hero. When the shields drop, kill the officer within six seconds or six runners slip through. Rime Cut brings its own gold and a fresh building limit split among deployed players; earlier towers stay behind as garrisons.",
+    "characters": [
+      "builder",
+      "heroes"
+    ]
+  },
+  {
+    "id": "halyards",
+    "title": "The Halyards",
+    "hint": "Only Riflemen raise flags in the wooded camps. Each flag lifts a low wooden barricade that shuts a raider shortcut but lets defenders cross. Leave a road open: if barricades and towers seal every route, raiders smash the blocking tower. Stop red Riflemen taking all three. Clear the waves to win.",
+    "characters": [
+      "builder",
+      "heroes",
+      "ranger"
+    ]
+  },
+  {
+    "id": "ferry-bell",
+    "title": "The Ferry Bell",
+    "hint": "Use a Rifleman to raise the ferry flag for the crew. Lose it to red and you lose the battle. Destroy the red nexus to win.",
+    "characters": [
+      "builder",
+      "heroes",
+      "ranger"
+    ]
+  },
+  {
+    "id": "lamp-house",
+    "title": "The Lamp House",
+    "hint": "Build between the portal and the gold line. Stop 5, then 6, then 7 of 8 runners. A hero at the crank saves the first two that slip through. Fall short and forcing the shutter costs one heart.",
+    "characters": [
+      "builder",
+      "heroes"
+    ]
+  },
+  {
+    "id": "blind-end",
+    "title": "Rook",
+    "hint": "Kill Rook. Hold the road. Take the flags for covering fire.",
+    "characters": [
+      "builder",
+      "heroes",
+      "ranger"
+    ]
+  },
+  {
+    "id": "timberwatch-roads",
+    "title": "Timberwatch",
+    "hint": "Return to Timberwatch. Scout either gate. The other stays open.",
+    "characters": [
+      "builder",
+      "heroes"
+    ]
+  },
+  {
+    "id": "greatwood",
+    "title": "The Greatwood",
+    "hint": "Fight the clearing first: hold two rings together for eight seconds, then watch the six-second northern muster. Defend three long mazes from wave 3. Secure the two trail crates for +4 slots each. At wave 21 destroy any two siege towers to drop the Nexus shield, then destroy the Nexus while the keep stands.",
+    "characters": [
+      "builder",
+      "heroes",
+      "ranger"
+    ]
+  },
+  {
+    "id": "three-watches",
+    "title": "The Three Watches",
+    "hint": "Deploy as a builder with either style and choose a trade. Place Watchtower, Ember, Spire and Frost, plus your trade’s attack tower and aura. Each new trade plan costs 20 gold and one personal slot. Gold and slots arrive every ten seconds; keep building during the fight. Waves start every 45 seconds. Small leaks cost 1 heart, oxen cost 4.",
+    "characters": [
+      "builder"
+    ]
+  }
+]

@@ -66,8 +66,6 @@ The first playable pass is available to every Rifleman in Timberwatch, its pract
 
 1. **Teach it in a new branch from Camp.** A Warden watch-post or gatehouse outing finds the kit and teaches the mine on a flag approach, then the grenade over a short defended road. Teach one tool before combining them.
 2. **Unlock for Riflemen after the find.** The trunk (Sunken Road → Timberwatch → The last light) stays beatable without it, and the new branch requires no other branch's reward.
-3. **Lore hook.** Warden watch posts kept a brass pressure pan to wake a dark bend and a sealed pitch flask to break a road blockage. Both are old watchcraft copied into the pack, compact and volatile rather than modern ordnance. Keep proposed journal and lore text in this note until a branch or discovery makes it playable in the story.
-
 ## Bots and multiplayer
 
 Red and teal bots should have the same kit humans do, or a human on one team has an unfair advantage in a split match. Start with a simple, readable policy:
@@ -104,4 +102,4 @@ Red and teal bots should have the same kit humans do, or a human on one team has
 - Does the kit still read as one Rifleman identity rather than two disconnected gadgets? The test is whether players use both tools for the same job: delay a push, then bounce a grenade into the delayed target.
 - Would a third skill earn its slot? A candidate is **X · Stand the Watch**: for 6s, nearby Riflemen fire faster and nearby teal towers fire faster, on a long cooldown. It works in both arenas, but it adds aura math and tower balance. Do not add it until the two-tool kit is stable and tests show a missing teamfight moment.
 
-**Status:** playable first pass in all current Rifleman scenes; no journal or catalog changes yet. All numbers remain tuning hypotheses.
+**Status:** playable first pass in all current Rifleman scenes; no progression or catalog changes yet. All numbers remain tuning hypotheses.

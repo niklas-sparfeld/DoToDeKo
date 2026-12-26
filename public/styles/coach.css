@@ -48,7 +48,7 @@
 }
 .coach-card .coach-next:hover, .coach-card .coach-next.cursor-hover { background: #ffe6af }
 
-#deploy::backdrop, #journal::backdrop {
+#deploy::backdrop, #discovery::backdrop {
   background: #080e1570;
   animation: coach-backdrop 440ms ease-out;
 }
@@ -56,5 +56,5 @@
   from { background: transparent }
 }
 @media (prefers-reduced-motion: reduce) {
-  .coach-spot, #deploy::backdrop, #journal::backdrop { animation: none }
+  .coach-spot, #deploy::backdrop, #discovery::backdrop { animation: none }
 }

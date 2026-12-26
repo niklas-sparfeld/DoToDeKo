@@ -8,7 +8,7 @@ The entire briefing fits on one line.
 
 ## One arena, one fight
 
-Rook is already standing in the middle when you arrive. Use the familiar Sunken Road fighter at roughly three times his usual height, with jagged black armour, a narrow red visor and an oversized weapon. No introduction or explanation needed.
+Rook is already standing in the middle when you arrive. Use the familiar Sunken Road fighter at roughly three times his usual height, with jagged black armour, a narrow red visor and an oversized weapon. No tutorial or extra explanation needed.
 
 A single road bends around the edge of an open fighting ground toward the keep. Put the two flags on the north and south sides of the arena centre, within rifle range, in small woods with cover and winding trails so the Rifleman fight happens there instead of across an empty field. Both flags sit far from either team's spawn at the same distance, so both teams must contest both. Leave room to dodge in every direction and keep each flag's firing lane to the centre clear. Give the team one chance to build before starting. From the first attack to the killing blow, everything runs at once.
 

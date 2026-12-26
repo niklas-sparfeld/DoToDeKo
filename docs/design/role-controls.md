@@ -148,7 +148,7 @@ Use classic mnemonic commands. Reforged grids and custom maps can differ.
 | S stops, H holds ground while attacking in reach, P patrols out and back engaging on the route. | Stop clears route, target and queued plans, never demolishes started work. Hold never chases. Patrol resumes the interrupted leg after combat. Keep these distinct from non-aggressive move and from hero Stop. |
 | B opens construction, building key chooses blueprint, LMB places. Shift queues waypoints and repeated structures. Esc backs out of commands. | B → Q/W/E for unlocked Watchtower/Ember/Spire, using our icons and costs. Valid ordinary placement returns to worker. Shift at confirmation appends and leaves ghost active. Release Shift ends repeated placement after a successful queued click. Invalid site keeps preview and explains failure. RMB/Esc cancel targeting without walking or clearing earlier plans. Esc in build menu returns to worker. |
 | Selection determines the command card. Buildings can have production, rally and research commands. | Tower card retains Q upgrade and R sell with total, level, deltas and old-garrison restrictions. RMB with towers, enemy, inspection or none selected never orders the worker. No rally, production, militia, upkeep, hero inventory or race-specific economy. |
-| Enter chats, Shift/Ctrl+Enter address all/allies. F9–F12 open quests, menu, allies and chat. Alt+click signals a location. | Keep one party channel and Alt+click callouts. Expose journal, menu, roster and chat through visible controls. Leave OS/menu, save/load, sound and screenshot shortcuts to the browser or existing UI. |
+| Enter chats, Shift/Ctrl+Enter address all/allies. F9–F12 open quests, menu, allies and chat. Alt+click signals a location. | Keep one party channel and Alt+click callouts. Expose menu, roster and chat through visible controls. Leave OS/menu, save/load, sound and screenshot shortcuts to the browser or existing UI. |
 
 Represent command selection explicitly as worker, towers, inspect or none.
 Keep pending target/menu separate. An empty tower list currently doubles as
@@ -169,7 +169,7 @@ and the community-maintained [Click-to-Move bindings](https://wiki.leagueoflegen
 [basic attack rules](https://wiki.leagueoflegends.com/en-us/Basic_attack)
 and [settings](https://wiki.leagueoflegends.com/en-us/Settings).
 Use the current Click-to-Move table where older guides differ, especially
-**J for held position**. Exclude WASD, spectator, replay and shop-only inputs.
+**J for held position**. Exclude WASD, spectator and shop-only inputs.
 
 | League behavior | Bramblewatch decision |
 |---|---|
@@ -190,8 +190,8 @@ Use the current Click-to-Move table where older guides differ, especially
   touch and pause. An out-of-range approach cast must replace prior intent,
   walk into range and revalidate once, without appending behind a chase.
   Inspect `smartCast`, `castOutOfRange` and the paused path together.
-- Move deployed H role management and hero J journal to visible buttons
-  with remappable shortcuts, retain watcher H and dialog close bindings.
+- Move deployed H role management to visible buttons with remappable
+  shortcuts, retain watcher H and dialog close bindings.
   Move hero S/D/F viewpoints, Y/X zoom, C grid and V clear to camera/menu
   buttons. Preserve Alt+F only where unbound. Builder Tab uses subgroups,
   O pins stats. Update [README](../../README.md), help, prompts, tooltips,

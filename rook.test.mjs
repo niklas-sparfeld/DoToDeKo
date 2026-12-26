@@ -164,8 +164,8 @@ test('World 10 is a central Rook arena flanked by wooded rifle grounds and a ben
   assert.ok(buildable > 200, 'plenty of room for a working choke')
   // Campaign entrance and ranger role remain, with the one-line briefing.
   assert.deepEqual(availableCharacters(g), [-1, -2, 0, 1, 2, 'ranger'])
-  assert.equal(rules.journal[9].title, 'Rook')
-  assert.equal(rules.journal[9].hint, ROOK_BRIEFING)
+  assert.equal(rules.progression[9].title, 'Rook')
+  assert.equal(rules.progression[9].hint, ROOK_BRIEFING)
   assert.equal(ROOK_BRIEFING, 'Kill Rook. Hold the road. Take the flags for covering fire.')
   // One planning phase with no automatic countdown or waves.
   for (let n = 0; n < 300; n++) step(g)
