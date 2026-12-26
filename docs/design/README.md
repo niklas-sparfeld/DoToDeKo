@@ -6,6 +6,8 @@
 
 ## Research and proposals
 
+- [Remove story](remove-story.md) is a pending implementation handoff for preserving gameplay unlocks and archiving narrative material.
+
 - [English and German text](language.md) covers the implemented first-start chooser, live language controls, bundled dictionaries, catalog translation coverage and mixed-language multiplayer checks.
 
 - [Sound effects implementation plan](sound-effects.md) maps gameplay events to free sound libraries, mixing priorities and desktop multiplayer checks.
