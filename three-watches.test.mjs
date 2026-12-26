@@ -1,38 +1,22 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fresh, act as rawAct, step, preview, snapshotState, restoreState, buildingCap } from './public/game.js'
-import { freshThreeWatches, freshGreatwood, enterThreeWatches, leaveThreeWatches, beginWave, checkpoints } from './public/state.js'
+import { act as rawAct, step, preview, buildingCap } from './public/game.js'
+import { freshThreeWatches } from './public/state.js'
 import { rules, waves, range } from './public/config.js'
-import {
-  mapAt, buildableAt, boardTiles, sectorStart, sectorEnd, sectorOf, localTile,
-  x, y, greatwoodEntryTile, isThreeWatches, THREE_WATCHES_ROADS, THREE_WATCHES_ENTRIES,
-  THREE_WATCHES_KEEP, THREE_WATCHES_WIDTH, THREE_WATCHES_HEIGHT,
-} from './public/world.js'
-import {
-  threeWatchesMap, validateThreeWatchesMap, threeWatchesUnlocked,
-} from './public/three-watches-map.js'
-import {
-  threeWatchesSchedule, threeWatchesScript, threeWatchesArrivalTicks,
-  threeWatchesNextTwo, threeWatchesThreatened, threeWatchesPlacementWarning,
-  threeWatchesRemaining, threeWatchesVictoryReady, threeWatchesNextGrant, threeWatchesGrantTicks,
-  applyRoot, rooted, enemyImmune, tickRoots, fireWatchTower,
-} from './public/three-watches.js'
-import {
-  watchTrades, tradeFor, tradeLocked,
-  deriveWatchAuras, watchAuraCoverage, towerDelayWithAura, towerDamageWithAura,
-  towerAuraBonus,
-} from './public/watch-trades.js'
-import { towerAllowed, availableTowerIndices, availableCharacters } from './public/expedition.js'
+import { mapAt, buildableAt, boardTiles, sectorEnd, x, y, greatwoodEntryTile, THREE_WATCHES_ROADS, THREE_WATCHES_ENTRIES } from './public/world.js'
+import { threeWatchesSchedule, threeWatchesScript, threeWatchesArrivalTicks, threeWatchesNextTwo, threeWatchesThreatened, threeWatchesPlacementWarning, threeWatchesRemaining, threeWatchesNextGrant, threeWatchesGrantTicks, applyRoot, rooted, fireWatchTower } from './public/three-watches.js'
+import { watchTrades, tradeFor, tradeLocked, watchAuraCoverage, towerDelayWithAura, towerDamageWithAura, towerAuraBonus } from './public/watch-trades.js'
+import { towerAllowed, availableTowerIndices } from './public/expedition.js'
 import { evaluateBlueprint } from './public/actions.js'
 import { buildingSlotUsage } from './public/building-slots.js'
-import { isVisible, isHidden, isExplored } from './public/explore.js'
-import { routeFor, refreshRaiderRoute } from './public/pathing.js'
+import { routeFor } from './public/pathing.js'
 import { impact, damage } from './public/combat.js'
 import { reach } from './tests/journey.mjs'
 import { assignRoles } from './companions.mjs'
 import { createBot } from './balance/bot.mjs'
 
 const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
+
 const deploy = (g, type = -1, player = 1) => assert.equal(act(g, { kind: 'deploy', type }, player), undefined)
 
 function stand(g, player, tile) {
@@ -129,137 +113,7 @@ function spawnEnemy(g, type, tile, extra = {}) {
   return u
 }
 
-test('Three Watches map validates six glades, restricted sites and separated roads for 100 seeds', () => {
-  for (let seed = 0; seed < 100; seed++) {
-    const map = threeWatchesMap(seed)
-    assert.equal(validateThreeWatchesMap(map), true, 'seed ' + seed)
-    assert.equal(map.branch, 'three-watches')
-    assert.equal(map.glades.length, 6)
-    const byBand = new Map()
-    for (const glade of map.glades) {
-      byBand.set(glade.band, (byBand.get(glade.band) ?? 0) + 1)
-      let buildable = 0
-      for (const tile of gladeTiles(map, glade.id)) {
-        if (!map.tree[tile] && !map.unbuildable[tile]) buildable++
-      }
-      assert.ok(buildable >= 6, `usable glade ${glade.id} seed ${seed}`)
-    }
-    assert.deepEqual([...byBand.values()], [2, 2, 2])
-    assert.deepEqual(THREE_WATCHES_ROADS.map(road => road.name), ['North road', 'Middle road', 'South road'])
-    assert.equal(new Set(THREE_WATCHES_ROADS.map(road => road.shortcut)).size, 3)
-  }
-  const g = freshThreeWatches(7)
-  assert.equal(g.width, THREE_WATCHES_WIDTH)
-  assert.equal(g.height, THREE_WATCHES_HEIGHT)
-  assert.equal(sectorOf(g, 1), 1)
-  assert.equal(localTile(g, 100), 100)
-  assert.equal(sectorEnd(g), THREE_WATCHES_KEEP.row * g.width + THREE_WATCHES_KEEP.col)
-  for (const road of THREE_WATCHES_ROADS) {
-    const entry = greatwoodEntryTile(g, road.entry)
-    assert.ok(g.next[entry] >= 0, road.id + ' entry connected')
-  }
-  const outside = [...Array(boardTiles(g)).keys()].find(i =>
-    !mapAt(g, 0).gladeMask[i] && !mapAt(g, 0).tree[i])
-  assert.equal(buildableAt(g, outside), false, 'open ground outside the six glades is not buildable')
-  const gladeTile = [...Array(boardTiles(g)).keys()].find(i => buildableAt(g, i))
-  assert.ok(gladeTile != null)
-  assert.equal(isVisible(g, gladeTile), true)
-  assert.equal(isHidden(g, gladeTile), false)
-  assert.equal(isExplored(g, 1, gladeTile), true)
-})
-
-test('Three Watches does not inherit or rewrite Greatwood terrain specials', () => {
-  const greatwood = freshGreatwood(7)
-  assert.ok(mapAt(greatwood, 0).terrain.some(Boolean), 'Greatwood generated its special terrain')
-  const g = freshThreeWatches(7)
-  const map = mapAt(g, 0)
-  assert.equal(map.terrain.every(tile => tile === null), true)
-  const fill = map.terrain.fill
-  let fills = 0
-  map.terrain.fill = (...args) => { fills++; return fill.apply(map.terrain, args) }
-  for (const i of [0, 1, 3000, boardTiles(g) - 1]) assert.equal(mapAt(g, i), map)
-  assert.equal(fills, 0, 'map lookups do not rewrite the terrain')
-  map.terrain.fill = fill
-})
-
-test('Camp opens the new trail only from a recorded Greatwood victory and restores prior roles', () => {
-  const camp = reach(10, 7)
-  camp.gates = { west: { scouted: true, visited: true }, east: { scouted: true } }
-  camp.cleared = true
-  camp.phase = 'plan'
-  camp.area = 'camp'
-  camp.depth = 5
-  camp.light.location = 'timberwatch'
-  assert.equal(act(camp, { kind: 'deploy', type: -1 }, 1), undefined)
-  assert.equal(act(camp, { kind: 'deploy', type: 0 }, 2), undefined)
-  assert.equal(act(camp, { kind: 'deploy', type: 1 }, 3), undefined)
-  // Visiting or scouting the Greatwood is not a victory.
-  camp.greatwood = { version: 2, completed: false, scouted: true }
-  assert.equal(threeWatchesUnlocked(camp), false)
-  assert.equal(act(camp, { kind: 'departThreeWatches' }), 'Trail locked')
-  // A recorded completion unlocks it.
-  camp.greatwood.completed = true
-  assert.equal(threeWatchesUnlocked(camp), true)
-  const campRoles = camp.party.map(h => [h.player, h.type])
-  assert.equal(act(camp, { kind: 'departThreeWatches' }), undefined)
-  assert.equal(isThreeWatches(camp), true)
-  assert.equal(camp.gold, 360)
-  assert.equal(camp.hp, 24)
-  assert.equal(camp.countdown, 600)
-  assert.equal(camp.seed, freshThreeWatches(1).seed === camp.seed ? camp.seed : camp.seed)
-  assert.deepEqual(camp.party.map(h => h.type).every(type => type === -1 || type === -2), true)
-  assert.deepEqual(availableCharacters(camp), [-1, -2])
-  assert.equal(camp.greatwood, undefined)
-  // Return to Camp restores hero/worker roles and the saved Camp fields.
-  assert.equal(act(camp, { kind: 'returnCamp' }), undefined)
-  assert.equal(camp.branch, undefined)
-  assert.equal(camp.area, 'camp')
-  assert.deepEqual(camp.party.map(h => [h.player, h.type]), campRoles)
-  assert.equal(camp.greatwood.completed, true)
-  assert.equal(camp.threeWatches.parked.game.branch, 'three-watches')
-  const saved = JSON.parse(JSON.stringify(snapshotState(camp)))
-  const restored = {}
-  assert.equal(restoreState(restored, saved), true)
-  assert.equal(act(restored, { kind: 'departThreeWatches' }), undefined)
-  assert.equal(restored.branch, 'three-watches')
-})
-
-test('three-watches seed is fresh from Greatwood and retry keeps it and locked trades', () => {
-  const camp = reach(10, 7)
-  camp.gates = { west: {}, east: {} }
-  camp.cleared = true
-  camp.phase = 'plan'
-  camp.area = 'camp'
-  camp.depth = 5
-  camp.light.location = 'timberwatch'
-  camp.greatwood = { version: 2, completed: true }
-  assert.equal(act(camp, { kind: 'deploy', type: -1 }), undefined)
-  assert.equal(act(camp, { kind: 'departGreatwood' }), undefined)
-  const greatwoodSeed = camp.seed
-  assert.equal(act(camp, { kind: 'returnCamp' }), undefined)
-  assert.equal(act(camp, { kind: 'departThreeWatches' }), undefined)
-  assert.notEqual(camp.seed, greatwoodSeed)
-  const firstSeed = camp.seed
-  assert.equal(act(camp, { kind: 'trade', type: 'bowyer' }), undefined)
-  // Lock on first specialist reservation; the pick survives retry.
-  const site = findSite(camp, 1, rules.towers.findIndex(t => t.id === 'skipping-bow'))
-  assert.notEqual(site, null)
-  stand(camp, 1, findStand(camp, 1, site, rules.towers.findIndex(t => t.id === 'skipping-bow')))
-  assert.equal(act(camp, { kind: 'build', i: site, type: rules.towers.findIndex(t => t.id === 'skipping-bow') }), undefined)
-  assert.equal(tradeLocked(camp, 1), true)
-  assert.equal(act(camp, { kind: 'trade', type: 'rigger' }), 'Trade locked')
-  assert.equal(act(camp, { kind: 'start' }), undefined)
-  assert.equal(camp.phase, 'play')
-  // Simulate a loss and retry from the wave-start checkpoint.
-  camp.hp = 0
-  step(camp)
-  assert.equal(camp.phase, 'lost')
-  assert.equal(act(camp, { kind: 'reset' }), undefined)
-  assert.equal(camp.phase, 'play')
-  assert.equal(camp.seed, firstSeed)
-  assert.equal(tradeFor(camp, 1), 'bowyer')
-  assert.equal(tradeLocked(camp, 1), true)
-})
+function rngPlacement() { return false }
 
 test('trade choices allow duplicates, gate specialist plans and survive role changes', () => {
   const g = freshThreeWatches(11)
@@ -741,7 +595,6 @@ test('full wave scripts match the packet table and arrival estimates update with
   assert.ok(Array.isArray(threeWatchesThreatened(g)))
   assert.equal(mapAt(g, 0).glades.length, 6)
 })
-function rngPlacement() { return false }
 
 test('placement validation keeps all entries, moving enemies and glade restriction intact', () => {
   const g = freshThreeWatches(31)
@@ -782,72 +635,6 @@ test('placement validation keeps all entries, moving enemies and glade restricti
   assert.equal(threeWatchesPlacementWarning(g, site, aura), 'No allied tower in reach')
 })
 
-test('Deterministic restore matches uninterrupted play across a grant and a lightning strike', () => {
-  function setup() {
-    const g = freshThreeWatches(41)
-    deploy(g, -1)
-    act(g, { kind: 'trade', type: 'bellfounder' })
-    const bell = rules.towers.findIndex(t => t.id === 'thunder-bell')
-    const tile = build(g, 1, bell)
-    finishConstruction(g)
-    act(g, { kind: 'start' })
-    // Advance just before the first grant (200) and set up an enemy in view.
-    for (let n = 0; n < 195; n++) step(g)
-    g.threeWatches.schedule = [...g.threeWatches.schedule]
-    const road = nearestRoad(g, tile)
-    const ox = spawnEnemy(g, 'ox', road, { a: x(road, g.width), b: y(road, g.width) })
-    g.towers[0].ready = g.tick
-    return { g, ox }
-  }
-  const { g } = setup()
-  const snapshot = JSON.parse(JSON.stringify(snapshotState(g)))
-  const uninterrupted = structuredClone(g)
-  for (let n = 0; n < 10; n++) {
-    step(g)
-    step(uninterrupted)
-  }
-  const restored = freshThreeWatches(99)
-  assert.equal(restoreState(restored, snapshot), true)
-  for (let n = 0; n < 10; n++) step(restored)
-  const pick = state => ({
-    tick: state.tick, combat: state.threeWatches.combatTicks, nextGrant: state.threeWatches.nextGrant,
-    gold: state.gold, slots: state.threeWatches.tuning.slots, hp: state.hp,
-    wave: state.wave, schedule: state.threeWatches.schedule,
-    towers: state.towers, units: state.units, shots: state.shots,
-    trades: state.threeWatches.trades, locks: state.threeWatches.lockedTrades,
-  })
-  assert.deepEqual(pick(g), pick(uninterrupted))
-  assert.deepEqual(pick(restored), pick(uninterrupted))
-  assert.equal(restored.gold, uninterrupted.gold)
-  assert.equal(restored.threeWatches.nextGrant, uninterrupted.threeWatches.nextGrant)
-})
-
-test('retry restores the current wave checkpoint and keeps seat history and trades', () => {
-  const g = freshThreeWatches(51)
-  deploy(g, -1, 1)
-  deploy(g, -1, 2)
-  act(g, { kind: 'trade', type: 'rigger' }, 1)
-  act(g, { kind: 'trade', type: 'bowyer' }, 2)
-  assert.equal(act(g, { kind: 'start' }), undefined)
-  for (let n = 0; n < 950; n++) step(g)
-  assert.equal(g.wave, 1, 'second wave horn reached after 45s')
-  const before = JSON.parse(JSON.stringify(snapshotState(g))).checkpoint
-  // Lose later in wave 2.
-  g.hp = 0
-  step(g)
-  assert.equal(g.phase, 'lost')
-  assert.equal(act(g, { kind: 'reset' }), undefined)
-  assert.equal(g.wave, before.wave)
-  assert.equal(g.threeWatches.combatTicks, before.threeWatches.combatTicks)
-  assert.equal(g.seed, 51)
-  assert.equal(tradeFor(g, 1), 'rigger')
-  assert.equal(tradeFor(g, 2), 'bowyer')
-  assert.equal(tradeLocked(g, 1), true)
-  assert.equal(g.threeWatches.schedule.length, before.threeWatches.schedule.length)
-  const savedCheckpoint = snapshotState(g).checkpoint
-  assert.equal('savedCamp' in savedCheckpoint, false, 'checkpoint contains battlefield state only')
-})
-
 test('the horn fills missing trades without changing explicit picks or leaving locked empty seats', () => {
   const g = freshThreeWatches(52)
   for (const seat of [3, 2, 1, 4]) deploy(g, -1, seat)
@@ -859,23 +646,6 @@ test('the horn fills missing trades without changing explicit picks or leaving l
     assert.ok(tradeLocked(g, seat))
     assert.equal(availableTowerIndices(g, seat).length, 6)
   }
-})
-
-test('a lethal leak on the next horn keeps the last playable checkpoint', () => {
-  const g = freshThreeWatches(53)
-  deploy(g)
-  assert.equal(act(g, { kind: 'start' }), undefined)
-  g.hp = 1
-  g.threeWatches.combatTicks = g.threeWatches.tuning.waveIntervalTicks - 1
-  g.threeWatches.schedule = g.threeWatches.schedule.filter(s => s.wave > 0)
-  spawnEnemy(g, 'ox', sectorEnd(g))
-  step(g)
-  assert.equal(g.phase, 'lost')
-  assert.equal(act(g, { kind: 'reset' }), undefined)
-  assert.ok(g.hp > 0)
-  assert.equal(g.wave, 0)
-  step(g)
-  assert.equal(g.phase, 'play')
 })
 
 test('aura inspection excludes its own effect and includes both kinds of queued plans', () => {

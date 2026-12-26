@@ -18,18 +18,18 @@ For planned work on agent token costs, see the [six-batch plan](agent-cost/READM
 | Terrain and exploration | world, explore | land, terrain | worldgen, explore |
 | Endless starts, repeats and retries | state, config | expedition, act1, scene | endless, voxel, roster |
 | Journey and discoveries | state, expedition | discovery, [progression](../config/README.md#progression) | journey, expedition |
-| Greatwood forest | greatwood-map, greatwood, greatwood-vision | state, world, explore, sim | greatwood, greatwood-balance, game, journey-checkpoints |
-| Three Watches forest | three-watches-map, three-watches, watch-trades | state, world, blueprint, explore | three-watches, three-watches-balance, game, journey-checkpoints |
+| Greatwood forest | greatwood-map, greatwood, greatwood-vision | state, world, explore, sim | greatwood, greatwood-map, greatwood-lifecycle, greatwood-balance, game, journey-checkpoints |
+| Three Watches forest | three-watches-map, three-watches, watch-trades | state, world, blueprint, explore | three-watches, three-watches-map, three-watches-lifecycle, three-watches-balance, game, journey-checkpoints |
 | Gameplay sound effects | sound-effects, combat-audio | [sound plan](design/sound-effects.md), [sources](audio-sources.md), net, client | sound-effects, camp-overlay, last-light, server, server-runs |
 | Saves and retries | state, `server.mjs` | defeat | journey-checkpoints, journey, server-persistence, server-runs |
 | Last Light | light, light-ui | light-models | last-light |
 | Sunken Road, Rook arena | lane, ai, rook, rook-map, rook-ui | config, pathing | lane, ai, rook, journey |
 | Timberwatch and Rifleman | camp, rifle, rifle-skills | camp-map, camp-client, camp-ai | camp, camp-overlay, rifle, rifle-skills |
 | Shots, splash, cover, friendly fire | combat, attack-ray, voxel-world | actions, sim | attack-ray, hero, collision, rifle-skills |
-| Heroes, XP, equipment | config, units, inventory | actions, rewards, choices | hero, kits, inventory |
-| Hero shortcuts and casts | input, castmodes, bindings, hero-stats | actions, units, config, hud | hero, hero-input, castmodes, bindings, controls, lol-controls |
+| Heroes, XP, equipment | config, units, inventory | actions, rewards, choices | hero, hero-movement, kits, inventory |
+| Hero shortcuts and casts | input, castmodes, bindings, hero-stats | actions, units, config, hud | hero, hero-movement, hero-input, castmodes, bindings, controls, lol-controls |
 | Foreman orders | actions, construction, builders, selection, groups, targeting, relocate | state, sim, input | foreman, builder-input, groups, selection, towerInfo, journey-orders, journey-checkpoints |
-| Engineer tools | blueprint, blueprint-ui, planners, builders, construction | actions, input, selection, hud, state | engineer, blueprint, builder-input, construction, selection, journey-orders, server-runs |
+| Engineer tools | blueprint, blueprint-ui, planners, builders, construction | actions, input, selection, hud, state | engineer, blueprint, blueprint-ui, builder-input, construction, selection, journey-orders, server-runs |
 | Pointer lock and cursor | cursor, input | client, camp-client, overview, draft, chat, bindings | cursor, bindings, settings, camp-overlay |
 | Combat feel | sim, config | actions, units, lane | combat-feel, controls, attack-ray |
 | Live companions and swaps | `companions.mjs`, `balance/bot.mjs` | room, overview, roster | companions, roster, server-runs |
