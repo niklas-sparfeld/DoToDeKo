@@ -124,11 +124,10 @@ hidden forest trails, so the baselines measure play without exploration finds. S
 Mosswood Pass and Ravine (including Endless on those worlds) are early builder-only
 worlds, so the `3p`, `4p` and `5p` suites are all-builder parties of those
 sizes defending four waves with rotated skill/item profiles. The normal baselines
-are calibrated so that hard difficulty is barely winnable (50–75% of committed
-seeds) with lower remaining hearts, while:
+are calibrated so that hard difficulty is barely winnable with lower remaining
+hearts, while:
 
-- all three, four or five builders win, with pressure along the way (normal
-  forest and ravine averages sit between 4.0 and 5.0);
+- all three, four or five builders win, with pressure along the way;
 - a solo builder still cannot clear even wave 1 at the unscaled one-player
   curve;
 - builders who spend every coin immediately still win together, ending near
@@ -137,17 +136,18 @@ seeds) with lower remaining hearts, while:
   the original three-player builder-plus-two-Wardens curve while scaling four
   and five active characters to the same pressure.
 
-Difficulty is a simple enemy-health multiplier in `config/wave.json`:
-`easy = 0.8`, `normal = 1`, `hard = 1.4`. Gold rewards do not scale with
-difficulty, so Easy is more forgiving and Hard forces tighter builds and hero
-play. `areaHealth` in `wave.json` applies a small per-area correction so the
-seeded forest and ravine layouts share one accessible curve. `partyHealth`
-maps each party shape (`builder` when every active character is a builder,
-`heroes` when any Warden is active) and player count to an enemy-health
-multiplier; optional `partyAreaHealth` adds a per-area correction for that
-shape, and `partyWeights` weights human and AI seats (`human = 1`, `bot = 0.5`).
-Counts between configured keys interpolate. This lookup lives in the shared
-`partyHealthScale` helper used by waves, the Sunken Road, Rook and Last Light.
+Difficulty is an enemy health and optional attack multiplier per level in
+`config/wave.json`. Gold rewards do not scale with difficulty, so Easy is more
+forgiving and Hard forces tighter builds and hero play. `areaHealth` in
+`wave.json` applies a small per-area correction so the seeded forest and ravine
+layouts share one accessible curve. `partyHealth` maps each party shape
+(`builder` when every active character is a builder, `heroes` when any Warden
+is active) and player count to an enemy-health multiplier; optional
+`partyAreaHealth` adds a per-area correction for that shape, and
+`partyWeights` weights human and AI seats. Counts between configured keys
+interpolate. This lookup lives in the shared `partyHealthScale` helper used by
+waves, the Sunken Road, Rook and Last Light. Current values live in
+`config/wave.json` and the committed baselines.
 
 The server mirrors connected human seats and AI companions into the world; the
 active deployed roster is locked when each world's first wave begins and stays
@@ -158,14 +158,13 @@ the committed baselines stay comparable. Difficulty is stored on the run and
 visible in the lobby; the game scales wave, lane, Rook and Last Light enemy
 health by it.
 
-The normal party baselines finish four waves with 100% wins and mean hearts
-4.0–5.0 across all party sizes and maps; Easy finishes with 5.0 mean hearts.
-Hard is calibrated to be barely winnable, dropping to 50–75% wins with only
-2.5–3.5 mean hearts. Act I Journey normal campaigns complete every frontier
-with pressure, while hard clears roughly a third to half of seeds and depends
-on route and heart luck. `balance.test.mjs` enforces the party-size, solo,
-spender, helper, roster-weighting and per-world lock invariants; the committed
-baselines are refreshed with both the improved bot and the Act I budgets.
+The committed party baselines, difficulty curves and `balance.test.mjs` own the
+current win rates, hearts and invariants. In general, normal party
+configurations should clear consistently with pressure, Easy should be more
+forgiving, solo builders should still feel the early-world wall, and Hard
+should be barely winnable with losses spread across real pressure points
+rather than one fixed wall. Act I Journey normal campaigns should complete
+every frontier with pressure while hard depends on route and heart luck.
 
 Seeds are deterministic and fixed (`1..N` by default) so two runs against the
 same catalog are bit-for-bit identical, including all metrics. Parallel worker
@@ -266,7 +265,7 @@ actually rising.
 5. Periodically run the long-horizon suite:
    `node balance/cli.mjs --suite long --workers 8`.
 
-Because the catalog hash is derived from all five JSON files, history entries
+Because the catalog hash is derived from the config files, history entries
 immediately show which config revision produced which balance point.
 
 ## Balancing learnings
@@ -281,12 +280,11 @@ immediately show which config revision produced which balance point.
   or overkill-blind estimates.
 - **Tune normal and hard with different levers.** Shared per-world gold is
   discrete: one coin can cross a tower cost and flip several seeds, and the
-  same budget must serve easy, normal and hard. Keep normal budgets high enough
-  for reliable clears across heroes and seeds, then use the global difficulty
-  health multiplier (`easy 0.8`, `normal 1`, `hard 1.4`) to make hard barely
-  winnable. Hard targets are not "all seeds win": measure win rate over the
-  seed set and check that losses are spread across real pressure points rather
-  than a single wall.
+  same budget must serve every difficulty. Keep normal budgets high enough for
+  reliable clears across heroes and seeds, then use the global difficulty
+  health multiplier to make hard barely winnable. Hard targets are not "all
+  seeds win": measure win rate over the seed set and check that losses are
+  spread across real pressure points rather than a single wall.
 - **Use the economy where it is expressive.** For defense worlds, local gold
   changes coverage and upgrade depth. For objective worlds, the useful lever is
   often the mechanic itself: Rime's winch/bypass and Rook's arena stream/flags/phases
@@ -301,11 +299,11 @@ immediately show which config revision produced which balance point.
   per-area heart loss and failures.
 - **Party scaling is nonlinear and seed-dependent.** More builders add action
   throughput, not extra shared gold or slots, so increasing health scaling is
-  a steep lever. The 3 / 4 / 5 builder curve needed slightly different values
-  (`0.40 / 0.43 / 0.42`) and the ravine party-area correction had to drop from
-  `1.12` to `0.8` to make forest and ravine hard comparable. Always test both
-  maps and the spend-all profile at committed seeds because tower cost
-  thresholds make adjacent seeds swing between 4/4 and 2/4 wins.
+  a steep lever. The 3 / 4 / 5 builder curve may need slightly different values,
+  and the ravine party-area correction may need separate tuning from forest, to
+  keep both maps' hard curves comparable. Always test both maps and the
+  spend-all profile at committed seeds because tower cost thresholds make
+  adjacent seeds swing sharply.
 - **Bot gaps are balance findings.** Several apparent world walls were missing
   AI capabilities: light worlds need an explicit `start` action; solo Journey
   needs planning-phase builder↔hero/ranger role switches; heroes must

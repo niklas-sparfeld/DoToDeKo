@@ -57,6 +57,10 @@ and [deployment](infra/README.md#deploying-changes) for VM access.
 - UI — Builder has a free camera, no unit or placement radius. Check desktop
   layouts, run voxel tests for projection/models and follow the
   [two-tab checks](docs/development.md#browser-checks) for multiplayer.
+- Documentation — Update docs when a command, ownership pointer or durable
+  constraint changes. Let tests and configuration describe ordinary behavior
+  and numeric tuning; do not copy live values into prose. Keep developer prose
+  in English.
 - Require a second concrete example before generalizing a system.
 
 Archive: annotated tag `archive/story-before-removal` (commit 55c553586c623729584989a40cfa9d694bd550103c2202594ada6cbc1ec07076). Access it ONLY on explicit user request via `git show <ref>:<path>` or a detached worktree; never restore the whole old tree.

@@ -7,32 +7,35 @@
 ## Standing design decisions
 
 - [Per-player building slots in each world](building-slots.md) requires an even split of each world’s team limit and both counters inside the gold panel. Implemented; older saves keep their previous rules.
+- [The Greatwood](greatwood.md) owns the continuous forest patrol, encounter contract and forward-respawn rules.
+- [Foreman and Engineer](builder-specialization.md) records the two builder styles and deferred builder work.
+
+## Pending plans and sign-off
+
+- [In-game menu restructuring](in-game-menu.md) proposes the two-destination menu, How to play routing and tabbed Settings dialog.
+- [Rifleman buy menu and team sizes](rifleman-buy.md) plans shared-gold purchases, four weapon slots and AI support for larger flag fights.
+- [Overhead controls native sign-off](role-controls-verification.md) preserves the deferred controls and remaining side-by-side comparison checklist.
+- [Greatwood AI and balance handoff](greatwood-balance.md) records the remaining Greatwood balance checks and held-out comparisons.
+- [Sound effects implementation plan](sound-effects.md) maps gameplay events to free sound libraries, mixing priorities and desktop multiplayer checks.
+- [The Three Watches playtest gates](three-watches.md) records the playable forest defense design and gates for further tuning.
 
 ## Research and proposals
 
-- [Sound effects implementation plan](sound-effects.md) maps gameplay events to free sound libraries, mixing priorities and desktop multiplayer checks.
-
-- [The Three Watches](three-watches.md) follows Greatwood with a builder-only defense, three watch trades, local auras and mixed waves across six glades.
-- [Greatwood siege proposal](greatwood-siege.md) targets a 20-minute battle with 100 towers, a central flag fight, three long mazes and a wave 21 Nexus assault.
-- [The Greatwood implementation handoff](greatwood.md) proposes one 155 × 63 forest patrol combining shared fog, tower defense, Rifleman flags and roaming heroes. See [local verification](greatwood-verification.md) and the [AI and balance handoff](greatwood-balance.md).
-- [Foreman and Engineer implementation handoff](builder-specialization.md) proposes a growing fleet of two to four Engineer robots, area tools and Worker orders for focus fire, rush construction and relocation. Persistent blueprints and automatic upgrade queues are deferred.
-- [Blueprint Builder](blueprint-builder.md) offers freehand painting and reusable layouts in worlds whose config enables builders. Personal robots work within the builder’s construction range. See [local verification notes](blueprint-builder-verification.md).
-- [Overhead controls implementation handoff](role-controls.md) compares Warcraft III worker and League Click-to-Move controls and proposes camera, selection, order and verification changes. Local implementation notes and the remaining native comparison checklist are in [role-controls-verification.md](role-controls-verification.md).
+- [The Greatwood siege proposal](greatwood-siege.md) targets a long final battle with a central flag fight, long mazes and a Nexus assault.
 - [Tower defense competitor research](tower-defense-research.md) compares 27 games and collects ideas from whole campaigns to individual UI details. Start with the [playtest priorities](tower-defense-research.md#playtest-priorities) for a shortlist.
-- [Act I implementation handoff](act-i-economy.md) specifies local gold, garrisons, team slots, save compatibility and verification.
-- [Act I balancing record](act-i-balance.md) records the tuned local budgets, difficulty and party-scaling findings, and world-specific behavior across all ten frontier lands.
 - [Economies for future Acts](finished-worlds.md) compares four later expeditions and preserves the opening budget experiment.
 - [Keep in world 1 and resource abundance](keep-in-world-1.md) explores carrying leaks back through earlier defenses and balancing the growing economy.
-- [Watch trades](watch-trades.md) proposes three builder specializations for The Three Watches. Each adds an automatic attack tower and a local aura tower.
+- [Watch trades](watch-trades.md) describes the three builder specializations used by The Three Watches, each adding an automatic attack tower and a local aura tower.
+- [Shelved road-shape experiments](shelved/road-shapes.md) preserves the Trip Drum, Bank of Bows and Answering Bell experiments outside the current Watch trades.
 
-## Shelved ideas for the future
+## Balance records and evidence
 
-- [Towers that depend on road shapes](shelved/road-shapes.md) preserves the Trip Drum, Bank of Bows and Answering Bell experiments. These are outside the current Watch trades proposal.
+- [Act I balancing record](act-i-balance.md) records the measured local budgets, difficulty and party-scaling findings, and world-specific behavior across the Act I frontier lands.
+- [The Greatwood verification and balance evidence](greatwood-verification.md) preserves the historical Greatwood checks, rebalancing pass and comparison setup.
 
 ## Playable designs and their history
 
 - [Voxel-authoritative collision and projectiles](voxel-collision.md) covers playable Rifleman collision and sight against terrain, trees, towers, cover and lane landmarks, overhead navigation and placement, and cover checks for attacks and skills.
-- [Rifleman buy menu and team sizes](rifleman-buy.md) plans shared-gold purchases, four weapon slots and AI support for 5v5 and larger flag fights.
 - [Rifleman weapon](rifleman-weapon.md) covers the playable AK-47 pass: automatic fire, magazine reload, recoil and movement/stance accuracy, dynamic crosshair and head/body/leg hit zones.
 - [Rifleman skills](rifleman-skills.md) covers the playable two-tool field kit (Trip Mine and Watch Grenade) for first-person flag duels and against tower-defense waves, with balance, bot and gating questions.
 - [Exploration and hidden forest trails](exploration.md) records the first playable pass on forest paths and caches.

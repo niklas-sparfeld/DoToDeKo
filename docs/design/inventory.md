@@ -44,25 +44,25 @@ The first pass has to prove three things before adding more kinds of loot:
   now spawns one physical pile at the glade instead of unlocking the item for
   everyone. Each treasure item is still unique in a run. Buffs and gold behave
   as before.
-- **Picking up.** A living named hero walking within 0.75 tiles of a pile
-  automatically puts it in the first empty slot. A full inventory leaves the
-  pile untouched on the ground. The `pickup` action can also claim a pile
-  within 1.5 tiles explicitly.
+- **Picking up.** A living named hero walking close to a pile automatically
+  puts it in the first empty slot. A full inventory leaves the pile untouched
+  on the ground. The `pickup` action can also claim a nearby pile explicitly.
 - **Dropping.** `drop` takes a slot and an open-ground target point. It frees
-  the slot and puts the pile at the cursor point. Within 3 tiles the drop is
-  immediate; beyond 3 tiles the hero queues a drop order, walks into range via
-  the normal route, and drops at the same cursor point. Blocked or
-  disconnected ground is rejected. Calling `drop` without a target keeps the
-  legacy feet drop. The pile ignores that player until they move more than
-  1.25 tiles away, so it does not immediately snap back into the slot they
-  just emptied. Other heroes can still claim it at once. Explicit `pickup` by
-  the dropper also works.
+  the slot and puts the pile at the cursor point. Within the immediate drop
+  range the drop is instant; farther away the hero queues a drop order, walks
+  into range via the normal route, and drops at the same cursor point. Blocked
+  or disconnected ground is rejected. Calling `drop` without a target keeps
+  the legacy feet drop. The pile ignores that player until they move away, so
+  it does not immediately snap back into the slot they just emptied. Other
+  heroes can still claim it at once. Explicit `pickup` by the dropper also
+  works.
 - **Handover.** `give` moves an item straight into a living named hero's first
-  empty slot when both heroes are within 2 tiles. If the recipient's inventory
-  is full or they are too far away, nothing moves. Direct handover is the
-  "better than WC3" path for teammates standing together; dropping remains
-  the universal fallback for passing an item across the map or leaving it for
-  a hero who has not deployed yet.
+  empty slot when both heroes are within handover range. If the recipient's
+  inventory is full or they are too far away, nothing moves. Direct handover
+  is the "better than WC3" path for teammates standing together; dropping
+  remains the universal fallback for passing an item across the map or leaving
+  it for a hero who has not deployed yet. Live ranges live in
+  `public/inventory.js` and the inventory tests.
 - **Use.** `useItem` (also accepts `use`) works in planning and combat, as do
   drop, pickup and give. Active items reject use while cooling down;
   consumables that only heal reject use at full health and are not spent.

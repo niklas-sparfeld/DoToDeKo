@@ -1,8 +1,8 @@
 # Content edits
 
 [Progression](#progression) · [Worlds](#worlds) · [Towers](#towers) · [Waves](#waves) · [Scaling](#scaling) ·
-[Construction](#construction) · [Sunken Road](#sunken-road) · [Heroes](#heroes) ·
-[Skills](#skills) · [Items](#items) · [Exploration](#exploration) · [Terrain](#terrain)
+[Construction](#construction) · [Sunken Road](#sunken-road) · [World 10 · Rook](#world-10--rook) ·
+[Heroes](#heroes) · [Skills](#skills) · [Items](#items) · [Exploration](#exploration) · [Terrain](#terrain)
 
 ## Validation and reload
 
@@ -11,6 +11,8 @@ On the host prefix commands with `mise x node@24.20.0 --`.
 Review intentional price, stat and winning-layout changes before updating tests.
 For balance or pacing run `node balance/cli.mjs --suite quick`.
 See [balance simulation](../docs/balance-simulation.md) and [contributing](../docs/contributing.md).
+Live tuning values live in this directory and the committed balance baselines;
+the guides below describe fields and behavior, not current numbers.
 
 The server validates all seven files together at startup and when a lost run
 chooses **Play again**. Invalid startup data prevents startup. A rejected
@@ -28,18 +30,17 @@ other runs should reconnect to receive it. There is no client write API.
 
 ## Progression
 
-[progression.json](progression.json) has thirteen entries in route order and is
-served as `rules.progression`; localized titles, hints and rewards live under
-`content.progression` in the German dictionary (`public/locales/de.js`). Keep the exact IDs, titles, characters
-and pacing values aligned with the route.
+[progression.json](progression.json) is served as `rules.progression` in route
+order; localized titles, hints and rewards live under `content.progression` in
+the German dictionary (`public/locales/de.js`). Keep IDs, titles, characters and
+pacing aligned with [worlds.json](worlds.json) and the route.
 
 - `characters` allows combinations of `builder`, `ranger` (first-person Rifleman)
   and `heroes` (the loadouts roster). Practice uses the matching world's choices.
-- Entries 1–3 are builder-only. Set available tower types with `towers`, maximum
-  level with `levels` and enemy HP and attack multiplier with `scale`.
-- Entry 4 unlocks heroes after the Sunken Road discovery. Entry 5 introduces Timberwatch.
-- Entries 6–10 accompany The last light. Entry 11 unlocks when Rook falls.
-  New Journeys return to Timberwatch after ten lands. Unversioned saves keep their cycle.
+- `towers`, `levels` and `scale` set available tower types, maximum level and
+  enemy HP and attack multiplier for builder-only entries.
+- Entries in route order unlock characters, worlds and modifiers; new Journeys
+  return to Timberwatch after the Act I route. Unversioned saves keep their cycle.
 - Keep `site`, `reward` and short `hint` text only where a discovery prompt or
   other consumer displays them. Validate only fields used by the game, and
   preserve the difference between absent and empty fields.
@@ -51,18 +52,21 @@ and pacing values aligned with the route.
 `progressionIndex`, short `description`, `aliases` and `blueprint` flag. Keep all
 worlds present for both Journey and Endless. `progressionIndex` is the zero-based
 index into `progression.json`; never substitute the UI world number. `blueprint`
-enables the Blueprint builder variant in that world's deployment; Timberwatch is
-Rifleman-only.
+enables the Blueprint builder variant in that world's deployment; Rifleman-only
+worlds disable it.
 
 ## Towers
 
-[towers.json](towers.json) holds up to four towers in QWER order.
+[towers.json](towers.json) holds up to four ordinary towers in QWER order plus
+optional trade towers.
 Copy a tower and its `levels` (up to nine). Optional `description` is hover text, up to 160 characters.
 
 - `structure` selects model and traversal. Use `rune` for walkable ground,
   `deck` for a raised tower or `solid` for full cover. All block raiders.
 - Each level's `cost` is incremental. Zero `radius` hits one enemy, positive values add splash.
 - Frost sets `slow` in percent and `slowTicks` per level.
+- Optional trade fields `trade` and `role` define Watch trade plans; `bounces`,
+  `bounceRange`, `heaviest`, `rootTicks` and `aura` select their effects.
 
 To try a faster fourth tower, replace Frost with a Watchtower copy, rename and
 recolor it, then reduce each level's `delay`. The menu, hotkey, upgrade path,
@@ -92,19 +96,19 @@ and [the lane](#sunken-road). Set initial `gold`, keep `hearts`, `turnPause` and
 In [wave.json](wave.json), health scaling affects defense waves, Sunken Road
 units including Rook, and Last Light patrols. Gold rewards stay fixed.
 
-- `difficulties` maps names to `health` and optional `attack` multipliers such as `{"health": 0.9, "attack": 0.9}`.
-  Defaults are easy 0.8, normal 1 and hard 1.4. `normal` is required and is the default.
-- Optional `areaHealth` corrects HP by area (forest, ravine, ruins, camp).
+- `difficulties` maps names to `health` and optional `attack` multipliers.
+  `normal` is required and is the default.
+- Optional `areaHealth` corrects HP by area.
 - `partyHealth` maps party shape (`builder` for all builders, `heroes` with any
-  Warden) and counts such as `"3"`, `"4"` and `"5"` to HP multipliers.
-  Intermediate counts interpolate. Counts below the smallest key stay unscaled.
-- `partyWeights` counts a human as 1 and a bot as 0.5 by default.
-  Optional `partyAreaHealth` adjusts a shape by area. Scaling locks to the
-  deployed roster at the first wave and is recomputed next world.
+  Warden) and counts to HP multipliers. Intermediate counts interpolate. Counts
+  below the smallest key stay unscaled.
+- `partyWeights` weights human and AI seats. Optional `partyAreaHealth` adjusts
+  a shape by area. Scaling locks to the deployed roster at the first wave and
+  is recomputed next world.
 
 ## Construction
 
-In [wave.json](wave.json) for Journey and endless:
+In [wave.json](wave.json) for Journey and Endless:
 
 - `buildingSlots` has 10–32 non-negative integers, first positive. For legacy
   Journeys, Endless and practice it is the cumulative party budget: each reveal
@@ -113,17 +117,19 @@ In [wave.json](wave.json) for Journey and endless:
   lower seats, carry across worlds and are returned to their owner on sale.
 - `act1Gold` and `act1Slots` are each exactly ten nonnegative integers in
   frontier order for new Journey runs (`act1Economy: 1`). They are totals per
-  world: each land replaces the treasury with its own `act1Gold`, adds the
-  recurring Prospector bonus and deferred cache finds once, and splits its
-  `act1Slots` limit evenly among deployed player seats in ascending seat order
-  with the remainder to the first seats (`buildingShares: 1`). Each seat can
-  only place within its own share, and both the seat share and world total must
-  have room. Greatwood splits `greatwood.slots` the same way across its three
-  roads. Queued local build orders, waiting ghosts and blueprint jobs reserve a
-  slot until canceled, skipped or started; completion replaces the reservation
-  once, and sale or destruction releases it. Old towers, fixed devices, lane
-  structures, upgrades and repairs do not use slots. Timberwatch has zero gold
-  and slots; the first land after it is Rime Cut.
+  world: entering a land replaces the treasury once with its base plus recurring
+  Prospector bonus and any deferred cache find, and splits its slot limit evenly
+  among deployed player seats in ascending seat order with the remainder to the
+  first seats (`buildingShares: 1`). Each seat can only place within its own
+  share, and both the seat share and world total must have room. Greatwood
+  splits `greatwood.slots` the same way across its three roads. Leaving a land
+  cancels pending orders and turns paid, unfinished towers into completed
+  garrisons; old towers still block movement and sight but stop firing and do
+  not count against the next land's slots. Queued local build orders, waiting
+  ghosts and blueprint jobs reserve a slot until canceled, skipped or started;
+  completion replaces the reservation once, and sale or destruction releases it.
+  Old towers, fixed devices, lane structures, upgrades and repairs do not use
+  slots. Ticket-battle worlds use zero gold and slots.
 - `buildTicks` sets construction delay. `buildRange` sets distance for construction,
   repairs, sales and upgrades by characters.
 - `refund` is the fraction of total investment returned in combat, rounded down.
@@ -156,7 +162,7 @@ for models, defenses, `xp` and `reward`.
 - `chargeSpeed`, `chargeWidth`, `chargeDamage`, `chargeLockTicks` and `chargeRecoverTicks` control the phase II and III charge path and landing.
 - `walkSpeed` and `walkRadius` control how Rook paces around the open arena centre between attacks; his locked attacks are thrown from where he stops.
 - `startDelay` delays the first attack; `postDamage`, `postInterval` and `postRange` control rifle posts on held flags.
-- `streamInterval`, `streamHealth`, `packInterval` (12 seconds = 240 ticks) and `packSize` control the road stream and its denser pack.
+- `streamInterval`, `streamHealth`, `packInterval` and `packSize` control the road stream and its denser pack.
 - `squadStart`, `squadInterval`, `squadSize`, `squadHP`, `squadSpeed` and `maxSquads` control the alternating enemy Rifleman squads.
 
 ## Heroes
@@ -169,8 +175,8 @@ attack and no skills. Builder and hero deployment `description` is optional (160
   nonzero item indices when first met.
 - Under `leveling`, next-level XP is `xpBase + (level - 1) * xpStep`.
   `xpRange` is in tiles.
-- Expected level is revealed hero areas times `levelsPerArea`. The first
-  three builder frontiers do not count. Sunken Road expects level 4.
+- Expected level is revealed hero areas times `levelsPerArea`; builder-only
+  frontiers before the first hero land do not count.
 - There is no hard cap. From the expected level onward, extra levels repeatedly
   multiply kill XP by `overLevelScale` down to `minXpScale`.
 - `benchXpShare` awards each undeployed expedition hero a share once when
@@ -179,8 +185,8 @@ attack and no skills. Builder and hero deployment `description` is optional (160
 ## Skills
 
 Each [loadouts.json](loadouts.json) skill sets `maxRank` and `unlockLevel`.
-Optional `rankLevelStep` spaces ranks. Ultimates use 6 for both level fields,
-unlocking at levels 6, 12 and 18.
+Optional `rankLevelStep` spaces ranks. Ultimate entries set the same fields;
+their values live in `loadouts.json`.
 
 - `shape` is `line`, `circle`, `self` or `dash` (leap to a reachable point).
   Line `radius` is half-width.
@@ -218,11 +224,10 @@ by ID. Optional `weight` (0.1–10, default 1) controls relative likelihood.
 - `kind: "item"` references a positive item index and drops once per treasure at the glade while heroes are available. Worlds before heroes roll buffs or gold instead.
 - `kind: "gold"` requires a positive `gold` amount.
 
-Mosswood and later forests, later ravines such as the Foundry and the Sunken
-Road add ten mist rows beyond each long edge of the visible 31 × 21 board.
-Opening Ravine, Timberwatch and scripted Last Light sites omit them.
-Living party members see the first tree or structure and remember surveyed tiles.
-Two seeded paths lead to glades. The cache is chosen and announced on arrival.
+Wooded and later ravine sectors add mist rows beyond each long edge of the
+visible board; opening and scripted sites omit them. Living party members see
+the first tree or structure and remember surveyed tiles. Seeded paths lead to
+glades. The cache is chosen and announced on arrival.
 
 ## Terrain
 

@@ -6,8 +6,11 @@ See [AGENTS.md](../AGENTS.md) for workflow and publishing.
 
 | Change | Start here | Related | Focused tests |
 |---|---|---|---|
+| Tower cost or stats | [towers.json](../config/towers.json), [towers guide](../config/README.md#towers) | config, content, `balance/` | content, game, balance |
+| World name, objective or hint | [worlds.json](../config/worlds.json), [progression.json](../config/progression.json), [progression guide](../config/README.md#progression) | German copy in [locales/de.js](../public/locales/de.js), discovery, expedition | content, discovery, i18n, journey |
 | Content and balance | [JSON guide](../config/README.md), `catalog.mjs` | config, [simulation](balance-simulation.md) | content, game, balance |
 | Building slots in the gold panel | [Per-world split and HUD contract](design/building-slots.md), building-slots | state, act1, actions, hud, roster | act1, journey-orders, blueprint, greatwood |
+| HUD and inspection | hud, statView | [building-slots](design/building-slots.md), towerInfo, enemyInfo, draft, [German copy](../public/locales/de.js) | towerInfo, enemyInfo, roster, i18n |
 | Towers, queues, sales | actions, sim | state, towerInfo | journey-orders, traversal, game |
 | Movement and routes | pathing, navigation | world, voxel-world | navigation, traversal, journey |
 | Terrain and exploration | world, explore | land, terrain | worldgen, explore |
@@ -23,7 +26,6 @@ See [AGENTS.md](../AGENTS.md) for workflow and publishing.
 | Live companions and swaps | `companions.mjs`, `balance/bot.mjs` | room, overview, roster | companions, roster, server |
 | Runs, sessions and chat | `server.mjs`, net | lobby, profile, chat | server |
 | HTTPS and DNS | `cert.mjs`, `internetbs.mjs` | [VM operations](../infra/README.md) | tls |
-| HUD and inspection | hud, statView | towerInfo, enemyInfo, draft | towerInfo, enemyInfo |
 | Notices, kills, callouts | notices, stats, ping | notice-feed, chat | notices, stats, ping |
 | German text | i18n, [locales](../public/locales/de.js) | messages, client, index | i18n, notices, server |
 | Input | input, builders, blueprint, blueprint-ui, cursor, selection, bindings, targeting, castmodes, groups, camera-focus, hero-stats, keyboard | client, hud, item-drag, overview, chat, sim | builder-input, hero-input, blueprint, cursor, selection, bindings, castmodes, groups, camera-focus, controls, lol-controls, camera |
@@ -68,7 +70,9 @@ node --test --test-name-pattern='edited catalog' server.test.mjs
 
 Run the full suite before publishing. `node --test --test-reporter=dot` keeps
 successful output short. Rerun a failing file without the reporter for details.
-For content, validate with `node catalog.mjs` first.
+For content, validate with `node catalog.mjs` first. Intentional balance changes
+refresh affected baselines as described in
+[balance simulation](balance-simulation.md#regular-balancing-workflow).
 
 Reuse [common fixtures](../tests/helpers.mjs) for seat-aware commands, inventory,
 deployment and legacy hero arenas. [Journey fixtures](../tests/journey.mjs)
@@ -78,6 +82,12 @@ progression when testing those mechanics.
 
 ## Contracts
 
+- **Owners** — This index maps tasks to sources, tests and contracts.
+  [config/README.md](../config/README.md) owns content fields,
+  [balance-simulation.md](balance-simulation.md) owns the balance workflow,
+  [infra/README.md](../infra/README.md) owns VM operations and
+  [building-slots.md](design/building-slots.md) owns the per-player slot and gold
+  panel contract. Keep pointers here when ownership moves.
 - **Tiles** — `W` is a sector width. Use `row * g.width + column` in the
   continuous world. Convert with `localTile` and `globalTile` in `world.js`.
   Revealing land shifts old IDs and positions. Check `remapTiles` in `state.js`
