@@ -63,7 +63,9 @@ Workflow, platform scope, checks and publishing live in
 - Check how a change plays with the unlocks available at that land. Do not make
   earlier lands harder or new lands trivial by leaning on late-game tools.
 - Preserve old saves: version new routes and keep older routes, endless
-  Journeys and standalone modes working.
+  Journeys and standalone modes working. Keep the current save envelope and one
+  predecessor converter; normalize older game shapes on load instead of adding
+  per-version readers.
 - Validate content with `node catalog.mjs`, run the focused tests and full
   suite, and follow [balance simulation](balance-simulation.md) for pacing or
   balance changes.

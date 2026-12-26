@@ -111,9 +111,17 @@ progression when testing those mechanics.
   `seq` per channel so late packets cannot overwrite newer input. Bot seats are
   separate from connected sessions. Only occupied runs tick. `/messages` is
   global chat.
-- **Persistence** — `state.js` owns checkpoints, snapshot validation, migration
-  and restore. `server.mjs` persists multiple runs with `saveSoon` and `saveNow`.
-  Check old saves as well as a fresh run when adding fields or route versions.
+- **Persistence** — `state.js` owns checkpoints, snapshot validation, game-shape
+  normalization and restore. `server.mjs` persists multiple runs with `saveSoon`
+  and `saveNow`. Format 4 loads directly; only predecessor format 3 converts on
+  load, after validating every run and checkpoint, preserving an untouched
+  `.v3.bak` first and atomically replacing the file. Corrupt, older, future or
+  partially invalid files stop startup with a diagnostic and are never
+  overwritten or replaced by a fresh run. Bump `STATE_VERSION` only for a
+  breaking envelope change; then replace the single predecessor converter and
+  its fixture family. Keep catalog reloads, route identifiers and network
+  versions independent. Check supported old payload shapes as well as a fresh
+  run when adding fields or route versions.
 - **Catalog** — [Validation and reload](../config/README.md#validation-and-reload)
   spans runs. Validate disk input in `catalog.mjs` and inspect `config.js`
   for runtime indexing, scaling, inventory and progression.

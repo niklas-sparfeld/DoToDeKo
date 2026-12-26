@@ -109,6 +109,8 @@ To back up the authoritative state (the host `.bramblewatch-state.json` is now o
 limactl copy bramblewatch:/srv/bramblewatch/data/state.json .bramblewatch-state.json
 ```
 
+The server loads current state directly and migrates only the immediately preceding format. Before a format migration it writes the untouched original beside the state file as `<stateFile>.v3.bak` (for example `/srv/bramblewatch/data/state.json.v3.bak`), then atomically replaces the state file. Corrupt, older, future or partially invalid files stop startup with a diagnostic and are never overwritten or replaced by a fresh run. Check `journalctl -u bramblewatch`, then move the rejected file aside or restore its backup before restarting the service.
+
 To rebuild, remove the instance (`limactl delete --force bramblewatch`), recreate it, and rerun `infra/setup-vm.sh`.
 
 ## Isolation notes

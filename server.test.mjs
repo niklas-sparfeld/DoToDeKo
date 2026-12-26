@@ -4,15 +4,16 @@ import { createHash } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import http from 'node:http'
 import net from 'node:net'
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { START, W } from './public/game.js'
+import { START, W, act as simAct, snapshotState } from './public/game.js'
 import { heroStats, rules } from './public/config.js'
 import { x, y } from './public/world.js'
 import { mergeWirePatch } from './public/net.js'
 import { content } from './public/i18n.js'
+import { reach } from './tests/journey.mjs'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const PASSWORD = 'test-password-123'
@@ -207,6 +208,46 @@ function readState(stateFile) {
 }
 function savedRun(stateFile, runId) {
   return readState(stateFile).runs.find(run => run.id === runId)
+}
+function predecessorState(run, overrides = {}) {
+  return {
+    version: 3,
+    catalog: run.catalog,
+    serial: run.serial,
+    game: run.game,
+    checkpoint: run.checkpoint,
+    ...overrides,
+  }
+}
+const predecessorBackup = stateFile => stateFile + '.v3.bak'
+async function expectStartupRejected(stateFile, pattern) {
+  let started = null
+  let failure = null
+  try {
+    started = await startServer(stateFile)
+  } catch (error) {
+    failure = error
+  }
+  if (started) await stopServer(started)
+  assert.ok(failure, 'server should reject the saved world')
+  assert.match(failure.message, pattern)
+  return failure
+}
+async function readHistory(port, cookie) {
+  const response = await fetch('http://127.0.0.1:' + port + '/messages', { headers: { Cookie: cookie } })
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buffer = ''
+  try {
+    while (!buffer.includes('\n\n')) {
+      const { value, done } = await reader.read()
+      assert.ok(!done)
+      buffer += value
+    }
+  } finally {
+    reader.cancel().catch(() => {})
+  }
+  const block = buffer.slice(0, buffer.indexOf('\n\n'))
+  return JSON.parse(block.split('\n').filter(line => line.startsWith('data: ')).map(line => line.slice(6)).join(''))
 }
 async function waitFor(check, message = 'Timed out waiting for condition') {
   for (let n = 0; n < 500; n++) {
@@ -934,7 +975,7 @@ test('server keeps runs independent and supports listing, renaming and deleting'
   }
 })
 
-test('server persists multiple runs independently across restarts and migrates old saves', async () => {
+test('server persists multiple runs independently across restarts and migrates format 3 with a backup', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server, tabA, tabB
@@ -971,25 +1012,310 @@ test('server persists multiple runs independently across restarts and migrates o
     tabB.close()
     await stopServer(server)
 
-    // Convert the file to the old single-run format and verify migration.
-    const saved = savedRun(stateFile, alpha.id)
-    writeFileSync(stateFile, JSON.stringify({
-      version: 3, catalog: saved.catalog, serial: saved.serial,
-      game: saved.game, checkpoint: saved.checkpoint,
-    }))
+    // Convert the file to the predecessor single-run format and verify migration.
+    const predecessor = predecessorState(savedRun(stateFile, alpha.id))
+    const raw = JSON.stringify(predecessor, null, 2) + '\n'
+    const backupFile = predecessorBackup(stateFile)
+    writeFileSync(stateFile, raw)
     server = await startServer(stateFile)
     const migrated = await listRuns(server.port, cookie)
     assert.equal(migrated.length, 1)
     assert.equal(migrated[0].mode, 'endless')
     assert.equal(migrated[0].area, 'forest')
     assert.equal(migrated[0].name, 'Endlos · Mosswood-Pass')
+    assert.equal(readFileSync(backupFile, 'utf8'), raw, 'migration preserves the original bytes')
+    const converted = readState(stateFile)
+    assert.equal(converted.version, 4)
+    assert.equal(converted.runs.length, 1)
+    assert.deepEqual(converted.messages, [])
+    assert.deepEqual(readdirSync(dir).filter(name => name.endsWith('.bak')), ['world.json.v3.bak'])
     tabA = await connect(server.port, { cookie, run: migrated[0].id })
+    assert.equal(tabA.snapshot.mode, 'endless')
+    assert.equal(tabA.snapshot.area, 'forest')
+    assert.ok(tabA.snapshot.party.some(p => p.player === 1))
+    tabA.close()
+    await stopServer(server)
+
+    // A second restart loads the current format directly without rewriting or reconverting it.
+    const currentBytes = readFileSync(stateFile)
+    const backupBytes = readFileSync(backupFile)
+    server = await startServer(stateFile)
+    const again = await listRuns(server.port, cookie)
+    assert.equal(again.length, 1)
+    assert.equal(again[0].id, migrated[0].id)
+    assert.equal(readFileSync(backupFile).equals(backupBytes), true, 'backup stays untouched')
+    assert.equal(readFileSync(stateFile).equals(currentBytes), true, 'current file loads without rewriting')
+    tabA = await connect(server.port, { cookie, run: migrated[0].id, seat: 1 })
     assert.equal(tabA.snapshot.mode, 'endless')
     assert.equal(tabA.snapshot.area, 'forest')
     assert.ok(tabA.snapshot.party.some(p => p.player === 1))
   } finally {
     tabA?.close()
     tabB?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('server loads active and stopped current runs with bots, chat and Endless directly', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, activeTab, stoppedTab
+  try {
+    server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
+    const active = await createRun(server.port, cookie, 'endless', 'Running', 'forest')
+    const stopped = await createRun(server.port, cookie, 'journey', 'Waiting')
+    activeTab = await connect(server.port, { cookie, run: active.id, seat: 1, name: 'Alice' })
+    assert.equal(await action(server.port, activeTab, { kind: 'deploy', type: -1 }), 204)
+    assert.equal(await action(server.port, activeTab, { kind: 'addBot' }), 204)
+    assert.equal((await api(server.port, cookie, '/messages', {
+      method: 'POST', body: { kind: 'chat', player: 'Alice', text: 'Hello after restart' },
+    })).status, 204)
+    await beginRun(server.port, activeTab)
+    assert.equal(activeTab.snapshot.run.active, true)
+    assert.equal(activeTab.snapshot.run.roster.find(p => p.seat === 2)?.bot, true)
+
+    stoppedTab = await connect(server.port, { cookie, run: stopped.id, seat: 1, name: 'Bob' })
+    assert.equal(await action(server.port, stoppedTab, { kind: 'deploy', type: -1 }), 204)
+    await beginRun(server.port, stoppedTab)
+    stoppedTab.close()
+    await waitFor(() => savedRun(stateFile, stopped.id)?.active === false)
+    await stopServer(server)
+    activeTab.close()
+
+    const raw = readFileSync(stateFile)
+    const saved = JSON.parse(raw.toString('utf8'))
+    assert.equal(saved.version, 4)
+    assert.equal(saved.runs.length, 2)
+    const savedActive = saved.runs.find(run => run.id === active.id)
+    const savedStopped = saved.runs.find(run => run.id === stopped.id)
+    assert.equal(savedActive.active, true)
+    assert.deepEqual(savedActive.bots, [2])
+    assert.equal(savedActive.game.mode, 'endless')
+    assert.equal(savedActive.game.area, 'forest')
+    assert.equal(savedStopped.active, false)
+    assert.equal(savedStopped.started, true)
+    assert.ok(saved.messages.some(m => m.kind === 'chat' && m.player === 'Alice' && m.text === 'Hello after restart'))
+
+    server = await startServer(stateFile)
+    const listed = await listRuns(server.port, cookie)
+    assert.equal(listed.length, 2)
+    assert.equal(listed.find(run => run.id === active.id).active, true)
+    assert.equal(listed.find(run => run.id === stopped.id).active, false)
+    assert.equal(readFileSync(stateFile).equals(raw), true, 'current format loads without rewriting')
+    const history = await readHistory(server.port, cookie)
+    assert.ok(history.some(m => m.kind === 'chat' && m.text === 'Hello after restart'))
+    activeTab = await connect(server.port, { cookie, run: active.id, seat: 1, name: 'Alice' })
+    assert.equal(activeTab.snapshot.mode, 'endless')
+    assert.equal(activeTab.snapshot.area, 'forest')
+    assert.equal(activeTab.snapshot.run.active, true)
+    assert.ok(activeTab.snapshot.party.some(p => p.player === 1))
+    assert.equal(activeTab.snapshot.run.roster.find(p => p.seat === 2)?.bot, true)
+    stoppedTab = await connect(server.port, { cookie, run: stopped.id, seat: 1, name: 'Bob' })
+    assert.equal(stoppedTab.snapshot.run.active, false)
+    assert.equal(stoppedTab.snapshot.run.started, true)
+    assert.ok(stoppedTab.snapshot.party.some(p => p.player === 1))
+    await stopServer(server)
+    activeTab.close()
+    stoppedTab.close()
+
+    server = await startServer(stateFile)
+    activeTab = await connect(server.port, { cookie, run: active.id, seat: 1, name: 'Alice' })
+    assert.equal(activeTab.snapshot.mode, 'endless')
+    assert.ok(activeTab.snapshot.party.some(p => p.player === 1))
+    assert.equal(activeTab.snapshot.run.roster.find(p => p.seat === 2)?.bot, true)
+    assert.ok(readState(stateFile).messages.some(m => m.kind === 'chat' && m.text === 'Hello after restart'))
+  } finally {
+    activeTab?.close()
+    stoppedTab?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('server migrates a format 3 checkpoint and retries after conversion', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, tab
+  try {
+    server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
+    const run = await createRun(server.port, cookie, 'journey', 'Retry')
+    tab = await connect(server.port, { cookie, run: run.id })
+    assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
+    await stopServer(server)
+    tab.close()
+    const saved = savedRun(stateFile, run.id)
+    saved.game.phase = 'lost'
+    const predecessor = predecessorState(saved)
+    const raw = JSON.stringify(predecessor) + '\n'
+    writeFileSync(stateFile, raw)
+
+    server = await startServer(stateFile)
+    const migrated = await listRuns(server.port, cookie)
+    assert.equal(migrated.length, 1)
+    assert.equal(migrated[0].mode, 'journey')
+    assert.equal(migrated[0].phase, 'lost')
+    assert.equal(readFileSync(predecessorBackup(stateFile), 'utf8'), raw)
+    tab = await connect(server.port, { cookie, run: migrated[0].id, seat: 1 })
+    assert.equal(await action(server.port, tab, { kind: 'reset' }), 204)
+    await waitFor(() => tab.snapshot.phase !== 'lost')
+    assert.ok(tab.snapshot.party.some(p => p.player === 1))
+  } finally {
+    tab?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('server rejects older, future and partially unconvertible state files without changing them', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  try {
+    const cases = [
+      ['older version', JSON.stringify({ version: 2, catalog: 'old', serial: 0, game: {}, checkpoint: null }), /unsupported older format version 2/],
+      ['future version', JSON.stringify({ version: 5, runs: [], messages: [] }), /future format version 5/],
+      ['missing version', JSON.stringify({ runs: [], messages: [] }), /missing format version/],
+      ['missing runs', JSON.stringify({ version: 4, messages: [] }), /no runs list/],
+    ]
+    for (const [, raw, pattern] of cases) {
+      writeFileSync(stateFile, raw)
+      await expectStartupRejected(stateFile, pattern)
+      assert.equal(readFileSync(stateFile, 'utf8'), raw)
+      assert.equal(existsSync(predecessorBackup(stateFile)), false)
+    }
+
+    rmSync(stateFile, { force: true })
+    let source
+    {
+      let server = await startServer(stateFile)
+      const { cookie } = await login(server.port)
+      const run = await createRun(server.port, cookie, 'journey')
+      const tab = await connect(server.port, { cookie, run: run.id })
+      await action(server.port, tab, { kind: 'deploy', type: -1 })
+      await stopServer(server)
+      tab.close()
+      source = savedRun(stateFile, run.id)
+    }
+    const badRun = JSON.parse(JSON.stringify({ version: 4, runs: [{ ...source, id: 'bad-run' }], messages: [] }))
+    badRun.runs[0].game.party = [null]
+    badRun.runs.push({ ...JSON.parse(JSON.stringify(source)), id: 'good-run' })
+    let raw = JSON.stringify(badRun, null, 2)
+    writeFileSync(stateFile, raw)
+    await expectStartupRejected(stateFile, /Saved run 1 \(bad-run\).*invalid/)
+    assert.equal(readFileSync(stateFile, 'utf8'), raw)
+    assert.equal(existsSync(predecessorBackup(stateFile)), false)
+
+    const badCheckpoint = JSON.parse(JSON.stringify({
+      version: 3, catalog: source.catalog, serial: source.serial,
+      game: source.game, checkpoint: { ...source.game, party: [null] },
+    }))
+    raw = JSON.stringify(badCheckpoint)
+    writeFileSync(stateFile, raw)
+    await expectStartupRejected(stateFile, /Format 3 saved world is invalid/)
+    assert.equal(readFileSync(stateFile, 'utf8'), raw)
+    assert.equal(existsSync(predecessorBackup(stateFile)), false)
+
+    const duplicate = JSON.parse(JSON.stringify({ version: 4, runs: [source, source], messages: [] }))
+    raw = JSON.stringify(duplicate)
+    writeFileSync(stateFile, raw)
+    await expectStartupRejected(stateFile, /duplicates another run id/)
+    assert.equal(readFileSync(stateFile, 'utf8'), raw)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('server validates parked branch games and checkpoints inside a current run', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server
+  try {
+    const camp = reach(10, 7)
+    camp.gates = { west: { scouted: true, visited: true }, east: { scouted: true } }
+    camp.cleared = true
+    camp.phase = 'plan'
+    camp.area = 'camp'
+    camp.depth = 5
+    camp.light.location = 'timberwatch'
+    assert.equal(simAct(camp, { kind: 'deploy', type: -1 }, undefined, 1), undefined)
+    assert.equal(simAct(camp, { kind: 'departGreatwood' }, undefined, 1), undefined)
+    assert.equal(simAct(camp, { kind: 'returnCamp' }, undefined, 1), undefined)
+    assert.ok(camp.greatwood.parked.game)
+    assert.ok(camp.greatwood.parked.checkpoint)
+    const now = Date.now()
+    const run = {
+      id: 'nested-branch', name: 'Nested branch', createdAt: now, lastPlayedAt: now, playedMs: 0,
+      catalog: 'old-catalog', serial: 1, active: false, started: true, bots: [], names: {}, skins: {},
+      ...JSON.parse(JSON.stringify(snapshotState(camp))),
+    }
+    const raw = JSON.stringify({ version: 4, runs: [run], messages: [] })
+    writeFileSync(stateFile, raw)
+    server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
+    const listed = await listRuns(server.port, cookie)
+    assert.equal(listed.length, 1)
+    assert.equal(listed[0].id, 'nested-branch')
+    await stopServer(server)
+    server = null
+
+    const broken = JSON.parse(readFileSync(stateFile, 'utf8'))
+    broken.runs[0].game.greatwood.parked.checkpoint.party = [null]
+    const brokenRaw = JSON.stringify(broken)
+    writeFileSync(stateFile, brokenRaw)
+    await expectStartupRejected(stateFile, /greatwood\.parked.*invalid/)
+    assert.equal(readFileSync(stateFile, 'utf8'), brokenRaw)
+  } finally {
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('server preserves state on failed writes and refuses to replace a rejected migration', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, tab
+  try {
+    server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
+    const run = await createRun(server.port, cookie, 'journey', 'Safe')
+    tab = await connect(server.port, { cookie, run: run.id })
+    assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
+    await stopServer(server)
+    tab.close()
+    const before = readFileSync(stateFile)
+
+    chmodSync(dir, 0o555)
+    try {
+      server = await startServer(stateFile)
+      const newTab = await connect(server.port, { cookie, run: run.id, seat: 1 })
+      assert.equal(newTab.snapshot.run.name, 'Safe')
+      await action(server.port, newTab, { kind: 'deploy', type: -1 })
+      await new Promise(resolve => setTimeout(resolve, 50))
+      assert.equal(readFileSync(stateFile).equals(before), true, 'failed autosave leaves the file intact')
+      newTab.close()
+      await stopServer(server)
+      server = null
+      assert.equal(readFileSync(stateFile).equals(before), true)
+    } finally {
+      chmodSync(dir, 0o755)
+    }
+
+    const predecessor = predecessorState(savedRun(stateFile, run.id))
+    const raw = JSON.stringify(predecessor) + '\n'
+    writeFileSync(stateFile, raw)
+    chmodSync(dir, 0o555)
+    try {
+      await expectStartupRejected(stateFile, /EACCES|permission denied|Could not|backup/i)
+      assert.equal(readFileSync(stateFile, 'utf8'), raw)
+      assert.equal(existsSync(predecessorBackup(stateFile)), false)
+      assert.equal(readdirSync(dir).some(name => name.endsWith('.tmp') || name.endsWith('.bak')), false)
+    } finally {
+      chmodSync(dir, 0o755)
+    }
+  } finally {
+    tab?.close()
     if (server) await stopServer(server)
     rmSync(dir, { recursive: true, force: true })
   }
@@ -1380,7 +1706,7 @@ test('server restores parked characters into the waiting room until someone star
   }
 })
 
-test('server rejects structurally invalid saved runs without crashing', async () => {
+test('server rejects structurally invalid saved runs without overwriting state', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server, tab
@@ -1396,14 +1722,11 @@ test('server rejects structurally invalid saved runs without crashing', async ()
     const saved = state.runs.find(item => item.id === run.id)
     saved.game.party = [null]
     saved.game.towers = [null]
-    writeFileSync(stateFile, JSON.stringify(state))
-    server = await startServer(stateFile)
-    tab = await connect(server.port, { cookie, run: run.id })
-    assert.equal(tab.seat, 1)
-    assert.equal(tab.snapshot.mode, 'journey')
-    assert.equal(tab.snapshot.frontier, 1)
-    assert.equal(tab.snapshot.gold, rules.wave.act1Gold[0])
-    assert.equal(tab.snapshot.party.length, 0)
+    const raw = JSON.stringify(state, null, 2)
+    writeFileSync(stateFile, raw)
+    await expectStartupRejected(stateFile, /Saved run 1 .*invalid/)
+    assert.equal(readFileSync(stateFile, 'utf8'), raw)
+    assert.equal(existsSync(predecessorBackup(stateFile)), false)
   } finally {
     tab?.close()
     if (server) await stopServer(server)
@@ -1600,23 +1923,15 @@ test('server serves browser modules added after startup without a restart', asyn
   }
 })
 
-test('server ignores invalid saved files and can start a fresh run', async () => {
+test('server rejects corrupt saved files without overwriting them', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
-  let server, tab
   try {
     writeFileSync(stateFile, '{broken')
-    server = await startServer(stateFile)
-    const { cookie } = await login(server.port)
-    assert.deepEqual(await listRuns(server.port, cookie), [])
-    const run = await createRun(server.port, cookie)
-    tab = await connect(server.port, { cookie, run: run.id })
-    assert.equal(tab.snapshot.mode, 'journey')
-    assert.equal(tab.snapshot.frontier, 1)
-    assert.equal(tab.snapshot.gold, rules.wave.act1Gold[0])
+    await expectStartupRejected(stateFile, /corrupt: invalid JSON/)
+    assert.equal(readFileSync(stateFile, 'utf8'), '{broken')
+    assert.equal(existsSync(predecessorBackup(stateFile)), false)
   } finally {
-    tab?.close()
-    if (server) await stopServer(server)
     rmSync(dir, { recursive: true, force: true })
   }
 })

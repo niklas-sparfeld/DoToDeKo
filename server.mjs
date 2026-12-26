@@ -6,7 +6,7 @@ import { createServer as createHttpServer } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
 import { isIP } from 'node:net'
 import { loadEnvFile, prepareTls } from './cert.mjs'
-import { readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -53,6 +53,7 @@ const PRESENCE_AWAY_MS = RETREAT_DELAY_MS + RELEASE_DELAY_MS
 const HEARTBEAT_MS = envDelay('BRAMBLEWATCH_HEARTBEAT_MS', 15000)
 const TICK_SAVE_MS = envDelay('BRAMBLEWATCH_TICK_SAVE_MS', 2000)
 const STATE_VERSION = 4
+const PREVIOUS_STATE_VERSION = 3
 const stateFile = process.env.BRAMBLEWATCH_STATE ||
   fileURLToPath(new URL('.bramblewatch-state.json', import.meta.url))
 // Catalog edits reconcile through restoreState instead of invalidating saved worlds.
@@ -408,15 +409,23 @@ function serializeRun(run, catalog) {
   run.savedCatalog = catalog
   return run.savedJson
 }
+function writeStateText(file, data) {
+  const temporary = file + '.tmp'
+  try {
+    writeFileSync(temporary, data)
+    renameSync(temporary, file)
+  } catch (error) {
+    try { rmSync(temporary, { force: true }) } catch {}
+    throw error
+  }
+}
 function writeState() {
   try {
     const catalog = catalogKey()
     const saved = []
     for (const run of runs.values()) saved.push(serializeRun(run, catalog))
-    const temporary = stateFile + '.tmp'
-    writeFileSync(temporary,
+    writeStateText(stateFile,
       '{"version":' + STATE_VERSION + ',"runs":[' + saved.join(',') + '],"messages":' + JSON.stringify(messages) + '}')
-    renameSync(temporary, stateFile)
   } catch (error) {
     console.warn('Could not save world state: ' + error.message)
   }
@@ -446,35 +455,82 @@ function serialFor(game, savedSerial) {
     if (Number.isInteger(id) && id > serial) serial = id
   return serial
 }
-function restoreRun(saved) {
-  const savedMode = saved?.game?.mode
-  const savedArea = saved?.game?.area
-  const savedWorld = saved?.game?.world
-  const resolved = resolveMode(savedMode, savedArea, savedWorld) ?? { mode: 'journey', area: undefined }
-  const { mode, area, world } = resolved
-  const now = Date.now()
-  let game
-  let restored = false
-  if (saved?.game) {
-    try {
-      game = fresh(mode, 1, undefined, 'normal', area, world)
-      restored = restoreState(game, { game: saved.game, checkpoint: saved.checkpoint })
-      if (!restored) console.warn('Saved run is invalid; starting fresh')
-    } catch (error) {
-      console.warn('Saved run could not be restored; starting fresh: ' + error.message)
+const isPlainRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
+
+function validateParkedBranches(state, label, depth = 0) {
+  if (!isPlainRecord(state) || depth > 16) return
+  const branch = state.branch === 'greatwood' || state.branch === 'three-watches'
+  const containers = branch
+    ? (isPlainRecord(state.savedCamp) ? [state.savedCamp] : [])
+    : [state, ...(isPlainRecord(state.camp) ? [state.camp] : [])]
+  for (const container of containers) {
+    for (const key of ['greatwood', 'threeWatches']) {
+      const meta = container[key]
+      if (!isPlainRecord(meta) || meta.parked === undefined) continue
+      const parked = meta.parked
+      const parkedLabel = label + ' ' + key + '.parked'
+      if (!isPlainRecord(parked) || !isPlainRecord(parked.game))
+        throw new Error(parkedLabel + ' has no saved game')
+      if (parked.checkpoint != null && !isPlainRecord(parked.checkpoint))
+        throw new Error(parkedLabel + ' has an invalid checkpoint')
+      const camp = { ...container }
+      delete camp[key]
+      const candidate = { ...parked.game, savedCamp: camp }
+      const resolved = resolveMode(candidate.mode, candidate.area, candidate.world)
+      if (!resolved) throw new Error(parkedLabel + ' has an unknown mode or world')
+      let target
+      try {
+        target = fresh(resolved.mode, 1, undefined, 'normal', resolved.area, resolved.world)
+      } catch (error) {
+        throw new Error(parkedLabel + ' could not be instantiated: ' + error.message)
+      }
+      let restored = false
+      try {
+        restored = restoreState(target, { game: candidate, checkpoint: parked.checkpoint ?? null })
+      } catch (error) {
+        throw new Error(parkedLabel + ' could not be restored: ' + error.message)
+      }
+      if (!restored) throw new Error(parkedLabel + ' is invalid or has an invalid checkpoint')
+      validateParkedBranches(candidate, parkedLabel, depth + 1)
+      if (parked.checkpoint) validateParkedBranches(parked.checkpoint, parkedLabel + ' checkpoint', depth + 1)
     }
   }
-  if (!restored) game = fresh(mode, 1, undefined, 'normal', area, world)
-  let id = typeof saved?.id === 'string' && saved.id ? saved.id : randomUUID()
-  if (runs.has(id)) id = randomUUID()
-  const name = cleanName(saved?.name) || defaultName(mode, area, world)
-  const createdAt = Number.isFinite(saved?.createdAt) ? saved.createdAt : now
-  const lastPlayedAt = Number.isFinite(saved?.lastPlayedAt) ? saved.lastPlayedAt : createdAt
-  const playedMs = Number.isFinite(saved?.playedMs) && saved.playedMs >= 0
+}
+
+function prepareRun(saved, label = 'Saved run') {
+  if (!isPlainRecord(saved)) throw new Error(label + ' is not a run object')
+  if (typeof saved.id !== 'string' || !saved.id.trim()) throw new Error(label + ' has no run id')
+  if (!isPlainRecord(saved.game)) throw new Error(label + ' has no saved game')
+  if (saved.checkpoint != null && !isPlainRecord(saved.checkpoint))
+    throw new Error(label + ' has an invalid checkpoint')
+  const savedGame = saved.game
+  const resolved = resolveMode(savedGame.mode, savedGame.area, savedGame.world)
+  if (!resolved) throw new Error(label + ' has an unknown mode or world')
+  const { mode, area, world } = resolved
+  let game
+  try {
+    game = fresh(mode, 1, undefined, 'normal', area, world)
+  } catch (error) {
+    throw new Error(label + ' could not be instantiated: ' + error.message)
+  }
+  let restored = false
+  try {
+    restored = restoreState(game, { game: savedGame, checkpoint: saved.checkpoint ?? null })
+  } catch (error) {
+    throw new Error(label + ' could not be restored: ' + error.message)
+  }
+  if (!restored) throw new Error(label + ' is invalid or has an invalid checkpoint')
+  validateParkedBranches(savedGame, label + ' game')
+  if (saved.checkpoint) validateParkedBranches(saved.checkpoint, label + ' checkpoint')
+  const now = Date.now()
+  const name = cleanName(saved.name) || defaultName(mode, area, world)
+  const createdAt = Number.isFinite(saved.createdAt) ? saved.createdAt : now
+  const lastPlayedAt = Number.isFinite(saved.lastPlayedAt) ? saved.lastPlayedAt : createdAt
+  const playedMs = Number.isFinite(saved.playedMs) && saved.playedMs >= 0
     ? saved.playedMs
     : Math.max(0, (game.tick ?? 0) * 50)
   const names = new Map()
-  if (saved?.names && typeof saved.names === 'object' && !Array.isArray(saved.names)) {
+  if (isPlainRecord(saved.names)) {
     for (const [key, value] of Object.entries(saved.names)) {
       const seat = Number(key)
       const nickname = cleanNickname(value)
@@ -482,22 +538,23 @@ function restoreRun(saved) {
     }
   }
   const skins = new Map()
-  if (saved?.skins && typeof saved.skins === 'object' && !Array.isArray(saved.skins)) {
+  if (isPlainRecord(saved.skins)) {
     for (const [key, value] of Object.entries(saved.skins)) {
       const seat = Number(key)
       if (Number.isInteger(seat) && seat > 0 && typeof value === 'string') skins.set(seat, normalizeSkin(value))
     }
   }
-  const createdBy = cleanNickname(saved?.createdBy)
-  const lastPlayedBy = cleanNickname(saved?.lastPlayedBy)
-  const started = typeof saved?.started === 'boolean'
+  const createdBy = cleanNickname(saved.createdBy)
+  const lastPlayedBy = cleanNickname(saved.lastPlayedBy)
+  const started = typeof saved.started === 'boolean'
     ? saved.started
-    : saved?.active === true || (saved?.playedMs ?? 0) > 0 || game.tick > 0 || game.wave > 0
+    : saved.active === true || (saved.playedMs ?? 0) > 0 || game.tick > 0 || game.wave > 0
   const run = {
-    id, name, createdAt, lastPlayedAt, playedMs, createdBy, lastPlayedBy, game,
-    serial: restored ? serialFor(game, saved.serial) : 0,
+    id: saved.id,
+    name, createdAt, lastPlayedAt, playedMs, createdBy, lastPlayedBy, game,
+    serial: serialFor(game, saved.serial),
     // The tick loop waits for a connection even when a live run was interrupted.
-    active: restored && saved.active === true,
+    active: saved.active === true,
     started,
     ready: new Set(),
     names,
@@ -505,48 +562,146 @@ function restoreRun(saved) {
     sessions: new Set(),
     idle: new Map(),
   }
-  initParty(run, restored && saved.bots)
+  initParty(run, saved.bots)
   syncSeats(run)
-  runs.set(id, run)
   return run
 }
-let migrated = false
+
+function migrateV3State(saved) {
+  if (!isPlainRecord(saved) || !isPlainRecord(saved.game))
+    throw new Error('Format 3 saved world has no game')
+  if (saved.checkpoint != null && !isPlainRecord(saved.checkpoint))
+    throw new Error('Format 3 saved world has an invalid checkpoint')
+  const resolved = resolveMode(saved.game.mode, saved.game.area, saved.game.world)
+  if (!resolved) throw new Error('Format 3 saved world has an unknown mode or world')
+  const { mode, area, world } = resolved
+  let base
+  try {
+    base = fresh(mode, 1, undefined, 'normal', area, world)
+  } catch (error) {
+    throw new Error('Format 3 saved world could not be instantiated: ' + error.message)
+  }
+  let restored = false
+  try {
+    restored = restoreState(base, { game: saved.game, checkpoint: saved.checkpoint ?? null })
+  } catch (error) {
+    throw new Error('Format 3 saved world could not be restored: ' + error.message)
+  }
+  if (!restored) throw new Error('Format 3 saved world is invalid or has an invalid checkpoint')
+  const { game, checkpoint } = snapshotState(base)
+  const now = Date.now()
+  const playedMs = Math.max(0, (saved.game.tick ?? 0) * 50)
+  return {
+    id: randomUUID(),
+    name: defaultName(mode, area, world),
+    createdAt: now,
+    lastPlayedAt: now,
+    playedMs,
+    createdBy: '',
+    lastPlayedBy: '',
+    catalog: catalogKey(),
+    serial: serialFor(game, saved.serial),
+    active: false,
+    started: playedMs > 0 || game.tick > 0 || game.wave > 0,
+    bots: [],
+    names: {},
+    skins: {},
+    game,
+    checkpoint,
+  }
+}
+
+function preserveMigrationBackup(raw) {
+  const backupFile = stateFile + '.v' + PREVIOUS_STATE_VERSION + '.bak'
+  let existing = null
+  try {
+    existing = readFileSync(backupFile)
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+  }
+  if (existing) {
+    if (!existing.equals(raw))
+      throw new Error('Migration backup already exists with different contents: ' + backupFile)
+    return backupFile
+  }
+  writeStateText(backupFile, raw)
+  return backupFile
+}
+
+function loadCurrentState(saved) {
+  if (!Array.isArray(saved.runs)) throw new Error('Saved world has no runs list')
+  if (saved.messages !== undefined && !Array.isArray(saved.messages))
+    throw new Error('Saved world has an invalid messages list')
+  const prepared = []
+  const ids = new Set()
+  for (const [index, entry] of saved.runs.entries()) {
+    const label = 'Saved run ' + (index + 1) +
+      (isPlainRecord(entry) && typeof entry.id === 'string' && entry.id ? ' (' + entry.id + ')' : '')
+    const run = prepareRun(entry, label)
+    if (ids.has(run.id)) throw new Error(label + ' duplicates another run id')
+    ids.add(run.id)
+    prepared.push(run)
+  }
+  const restoredMessages = []
+  if (Array.isArray(saved.messages)) {
+    for (const m of saved.messages.slice(-historyLimit)) {
+      if (['chat', 'system', 'info', 'presence'].includes(m?.kind) && Number.isFinite(m.at) &&
+          typeof m.text === 'string' && typeof m.player === 'string') restoredMessages.push(m)
+    }
+  }
+  for (const run of prepared) runs.set(run.id, run)
+  for (const m of restoredMessages) messages.push(m)
+  return prepared.length
+}
+
 function loadState() {
+  let raw
+  try {
+    raw = readFileSync(stateFile)
+  } catch (error) {
+    if (error.code === 'ENOENT') return
+    throw new Error('Could not read saved world ' + stateFile + ': ' + error.message)
+  }
   let saved
   try {
-    saved = JSON.parse(readFileSync(stateFile, 'utf8'))
+    saved = JSON.parse(raw.toString('utf8'))
   } catch (error) {
-    if (error.code !== 'ENOENT') console.warn('Could not read saved world: ' + error.message)
+    throw new Error('Saved world ' + stateFile + ' is corrupt: invalid JSON (' + error.message + ')')
+  }
+  if (!isPlainRecord(saved))
+    throw new Error('Saved world ' + stateFile + ' is corrupt: expected a JSON object')
+  if (!Number.isInteger(saved.version))
+    throw new Error('Saved world ' + stateFile + ' is corrupt: missing format version')
+  if (saved.version > STATE_VERSION)
+    throw new Error('Saved world ' + stateFile + ' uses future format version ' + saved.version +
+      '; this server supports format ' + STATE_VERSION + '. Move or restore the file before restarting.')
+  if (saved.version < PREVIOUS_STATE_VERSION)
+    throw new Error('Saved world ' + stateFile + ' uses unsupported older format version ' + saved.version +
+      '; only format ' + PREVIOUS_STATE_VERSION + ' can be migrated to ' + STATE_VERSION +
+      '. Move or restore the file before restarting.')
+  if (saved.version === STATE_VERSION) {
+    const count = loadCurrentState(saved)
+    if (count) console.log('Restored ' + count + ' run' + (count === 1 ? '' : 's') + ' from ' + stateFile)
     return
   }
-  if (saved?.version === STATE_VERSION && Array.isArray(saved.runs)) {
-    if (Array.isArray(saved.messages)) {
-      for (const m of saved.messages.slice(-historyLimit)) {
-        if (['chat', 'system', 'info', 'presence'].includes(m?.kind) && Number.isFinite(m.at) &&
-            typeof m.text === 'string' && typeof m.player === 'string') messages.push(m)
-      }
-    }
-    for (const entry of saved.runs) if (entry && typeof entry === 'object') restoreRun(entry)
-  } else if (saved?.version === 3 && saved.game) {
-    migrated = true
-    const resolved = resolveMode(saved.game.mode, saved.game.area, saved.game.world) ??
-      { mode: 'journey', area: undefined }
-    restoreRun({
-      name: defaultName(resolved.mode, resolved.area, resolved.world),
-      createdAt: Date.now(),
-      lastPlayedAt: Date.now(),
-      playedMs: Math.max(0, (saved.game.tick ?? 0) * 50),
-      catalog: saved.catalog,
-      serial: saved.serial,
-      game: saved.game,
-      checkpoint: saved.checkpoint,
-    })
-  } else {
-    console.warn('Saved world does not match this version; starting fresh')
-    return
-  }
-  if (runs.size) console.log('Restored ' + runs.size + ' run' + (runs.size === 1 ? '' : 's') + ' from ' + stateFile)
-  if (migrated) saveNow()
+  if (saved.version !== PREVIOUS_STATE_VERSION)
+    throw new Error('Saved world ' + stateFile + ' uses unsupported format version ' + saved.version +
+      '; this server supports format ' + STATE_VERSION + ' and ' + PREVIOUS_STATE_VERSION + '.')
+  const converted = migrateV3State(saved)
+  const run = prepareRun(converted, 'Migrated run')
+  const body = JSON.stringify({ version: STATE_VERSION, runs: [converted], messages: [] })
+  const backupFile = preserveMigrationBackup(raw)
+  writeStateText(stateFile, body)
+  runs.set(run.id, run)
+  console.log('Restored 1 run from ' + stateFile + ' (migrated format ' + PREVIOUS_STATE_VERSION +
+    ' to ' + STATE_VERSION + ', backup at ' + backupFile + ')')
+}
+
+try {
+  loadState()
+} catch (error) {
+  console.error('Saved world rejected: ' + error.message)
+  process.exit(1)
 }
 const CAMP_BOT_WIRE = [
   'team', 'slot', 'type', 'active', 'a', 'b', 'z', 'hp', 'respawn',
@@ -793,7 +948,6 @@ function broadcast(run) {
     }
   }
 }
-loadState()
 let lastTickSave = 0
 setInterval(() => {
   const now = Date.now()

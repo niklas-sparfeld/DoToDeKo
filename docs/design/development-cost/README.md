@@ -7,7 +7,7 @@ Give an implementer **one linked plan** and the repository instructions. Each pl
 | 1 | Remove story — complete | Done | World changes need no narrative prose. |
 | 2 | Ship German only — complete | Done | A UI change needs one language. |
 | 3 | Trim developer documentation — complete | Done | A routine change needs fewer files read and edited. |
-| 4 | [Keep one save migration](saves.md) | Can start independently | A breaking change handles one predecessor. |
+| 4 | Keep one save migration — complete | Done | A breaking change handles one predecessor. |
 | 5 | [Share construction rules](construction.md) | Can start independently | A new placement rule applies to both builders. |
 | 6 | [Reuse Journey in Endless](endless.md) | Save and construction changes land | A playable world needs one implementation. |
 | 7 | [Share friendly-fire calculations](friendly-fire.md) | Coordinate edits to actions and simulation with construction | A damage change needs one calculation. |
