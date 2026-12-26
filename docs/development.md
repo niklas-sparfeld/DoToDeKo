@@ -3,6 +3,7 @@
 Start with the row for your change. Source names without extensions mean
 `public/<name>.js`. Test names mean `<name>.test.mjs` at the repository root.
 See [AGENTS.md](../AGENTS.md) for workflow and publishing.
+For planned work on agent token costs, see the [six-batch plan](agent-cost/README.md).
 
 | Change | Start here | Related | Focused tests |
 |---|---|---|---|
