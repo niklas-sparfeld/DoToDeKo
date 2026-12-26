@@ -16,7 +16,7 @@
     "id": "mosswood-pass",
     "title": "Mosswood Pass",
     "site": "Fallen observatory",
-    "reward": "Spire & level II upgrades",
+    "reward": "Spire and level II",
     "hint": "Select one of your towers in this land, then click Upgrade. It costs gold and uses the same building slot. You can also build Spires.",
     "towers": 3,
     "levels": 2,

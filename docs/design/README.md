@@ -10,8 +10,6 @@
 
 ## Research and proposals
 
-- [English and German text](language.md) covers the implemented first-start chooser, live language controls, bundled dictionaries, catalog translation coverage and mixed-language multiplayer checks.
-
 - [Sound effects implementation plan](sound-effects.md) maps gameplay events to free sound libraries, mixing priorities and desktop multiplayer checks.
 
 - [The Three Watches](three-watches.md) follows Greatwood with a builder-only defense, three watch trades, local auras and mixed waves across six glades.

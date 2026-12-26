@@ -30,7 +30,7 @@ other runs should reconnect to receive it. There is no client write API.
 
 [progression.json](progression.json) has thirteen entries in route order and is
 served as `rules.progression`; localized titles, hints and rewards live under
-`content.progression` in both locales. Keep the exact IDs, titles, characters
+`content.progression` in the German dictionary (`public/locales/de.js`). Keep the exact IDs, titles, characters
 and pacing values aligned with the route.
 
 - `characters` allows combinations of `builder`, `ranger` (first-person Rifleman)

@@ -940,6 +940,7 @@ export function act(
     return rifleInput(h, input, g.light?.time ?? g.greatwood?.rifle?.time ?? 0, g)
   }
   if (kind === 'discover') {
+    if (!h.active || h.respawn) return 'Deploy first'
     if (!pending(g) || !Number.isInteger(slot) || slot !== g.frontier || slot < 1 || slot > 4 ||
         (slot <= 3 ? i !== ruinTile(g, slot) : i != null)) return 'No discovery here'
     g.discovered = slot

@@ -7,6 +7,7 @@ import {
   fresh, step, START, END, W, buildingCap, builtBuilds, buildTime, restoreState, snapshotState, endlessWorlds,
 } from './public/game.js'
 import { cell, x, y } from './public/world.js'
+import { content } from './public/i18n.js'
 import { onward } from './public/state.js'
 import { act, start, deployAt, heroWorld, slots } from './tests/helpers.mjs'
 
@@ -59,7 +60,7 @@ test('Endless offers every campaign world with its map, roster and rules', () =>
     assert.equal(g.area, world.area)
     assert.equal(g.depth, world.depth)
     assert.equal(g.routeVersion, 1)
-    assert.equal(areaName(g), world.name)
+    assert.equal(areaName(g), content('world', world.id, 'name', world.name))
     if (world.id === 'greatwood') {
       assert.equal(g.branch, 'greatwood')
       assert.deepEqual(availableCharacters(g), [-1, -2, 0, 1, 2, 'ranger'])
@@ -100,7 +101,7 @@ test('Journey can start at any selected world and Greatwood runs in both modes',
   assert.equal(foundry.difficulty, 'hard')
   assert.equal(foundry.discovered, 4)
   assert.equal(foundry.blueprint, true)
-  assert.equal(areaName(foundry), 'The Old Foundry')
+  assert.equal(areaName(foundry), 'Die Alte Gießerei')
   const timberwatch = fresh('journey', 1, 7, 'normal', undefined, 'timberwatch')
   assert.equal(timberwatch.frontier, 5)
   assert.ok(timberwatch.camp)
@@ -108,7 +109,7 @@ test('Journey can start at any selected world and Greatwood runs in both modes',
   const greatwood = fresh('journey', 1, 7, 'normal', undefined, 'greatwood')
   assert.equal(greatwood.branch, 'greatwood')
   assert.equal(greatwood.mode, 'journey')
-  assert.equal(areaName(greatwood), 'The Greatwood')
+  assert.equal(areaName(greatwood), 'Die Greatwood')
 
   const endless = fresh('endless', 1, 7, 'normal', undefined, 'greatwood')
   assert.equal(endless.branch, 'greatwood')

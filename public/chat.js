@@ -1,5 +1,5 @@
 import { isButtonLike, isEditableTarget } from './keyboard.js'
-import { t, getLanguage, onLanguageChange, content } from './i18n.js'
+import { t, content, LANGUAGE } from './i18n.js'
 
 const $ = id => document.getElementById(id)
 
@@ -7,7 +7,7 @@ export function createChat(app, profile) {
   const panel = $('chat'), log = $('chatLog'), form = $('chatForm')
   const input = $('chatInput'), button = $('chatOpen'), status = $('chatStatus')
   const hud = panel.parentElement
-  let clock = new Intl.DateTimeFormat(getLanguage(), { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+  const clock = new Intl.DateTimeFormat(LANGUAGE, { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
   let entries = []
   const bottom = () => { log.scrollTop = log.scrollHeight }
   let fade
@@ -34,7 +34,7 @@ export function createChat(app, profile) {
     row.className = entry.kind
     const time = document.createElement('time')
     time.textContent = clock.format(entry.at)
-    time.title = new Date(entry.at).toLocaleString(getLanguage())
+    time.title = new Date(entry.at).toLocaleString(LANGUAGE)
     const author = document.createElement('b')
     author.textContent = entry.kind === 'system' ? t('chat.system') : entry.player
     const text = messageText(entry)
@@ -46,13 +46,6 @@ export function createChat(app, profile) {
     if (remember) entries.push(entry)
     log.append(renderEntry(entry))
   }
-  function rerender() {
-    clock = new Intl.DateTimeFormat(getLanguage(), { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
-    log.replaceChildren(...entries.map(renderEntry))
-    status.textContent = status.dataset.key ? t(status.dataset.key) : ''
-    bottom()
-  }
-  onLanguageChange(rerender)
 
   let stream, presenceName
   function connect() {

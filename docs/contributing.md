@@ -29,7 +29,7 @@ not require mobile or narrow-layout checks.
 ## Instructions and text
 
 - Gate features with mechanical unlocks in progression data rather than narrative checks.
-- Where players need guidance, use short practical instructions localized in both English and German. Do not add narrative or fictional prose.
+- Where players need guidance, use short practical instructions in German. Do not add narrative or fictional prose.
 
 ## Mechanics and content
 
@@ -42,7 +42,7 @@ not require mobile or narrow-layout checks.
 ## Checklist for content changes
 
 - [ ] It sits at the right point in progression: one new thing, introduced before it is combined.
-- [ ] Unlocks and pacing live in progression data; any needed instructions are short and localized in both languages.
+- [ ] Unlocks and pacing live in progression data; any needed instructions are short and in German.
 - [ ] It adds or extends a branch from Camp without overwriting other branches, and no branch requires another branch's reward.
 - [ ] Old routes, saves and tests still pass; balance changes are reviewed.
 - [ ] Anything that does not fit yet lives in `docs/design/` as a proposal.

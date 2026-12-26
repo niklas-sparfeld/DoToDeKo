@@ -4,7 +4,6 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { normalizeProfile } from './public/profile.js'
-import en from './public/locales/en.js'
 import de from './public/locales/de.js'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
@@ -14,13 +13,13 @@ test('main menu is compact, icon-led and omits heading, summary and helper parag
   const html = read('public/index.html')
   const menuStart = html.indexOf('<dialog id="menu"')
   const menu = html.slice(menuStart, html.indexOf('</dialog>', menuStart))
-  assert.match(menu, /aria-label="Menu" data-i18n-aria-label="hud\.menu"/)
+  assert.match(menu, /aria-label="Menü"/)
   assert.doesNotMatch(menu, /<h2|menuTitle|runInfo/)
-  assert.doesNotMatch(menu, /<small[^>]*data-i18n="menu\.(pause|newRun|returnCamp|howTo)Hint"/)
+  assert.doesNotMatch(menu, /data-i18n/)
   assert.doesNotMatch(menu, /<form/)
   assert.match(menu, /id="menuClose"/)
   assert.match(menu, /id="openHowTo"/)
-  assert.match(menu, /data-i18n="menu\.howTo">How to play<\/span>/)
+  assert.match(menu, /id="openHowTo"[^>]*>[\s\S]*?<span>So wird gespielt<\/span>/)
   assert.match(menu, /id="openSettings"/)
   assert.match(menu, /class="menu-chevron"[^>]*>›<\/span>/)
   assert.match(menu, /id="pauseGame"[^>]*>[\s\S]*?<svg[\s\S]*?id="pauseLabel"/)
@@ -28,8 +27,8 @@ test('main menu is compact, icon-led and omits heading, summary and helper parag
   assert.match(menu, /id="newRun"/)
   assert.match(menu, /id="restart"[\s\S]*?<svg[\s\S]*?id="restartLabel"[\s\S]*?id="restartHint"/)
   assert.match(menu, /id="restartConfirm"[^>]*hidden/)
-  assert.match(menu, /id="restartCancel"[\s\S]*?data-i18n="common\.cancel"/)
-  assert.match(menu, /id="restartConfirmButton"[\s\S]*?data-i18n="menu\.restartConfirmAction"/)
+  assert.match(menu, /id="restartCancel"[\s\S]*?>Abbrechen<\/button>/)
+  assert.match(menu, /id="restartConfirmButton"[\s\S]*?>Neu starten<\/button>/)
   assert.match(menu, /menu-command menu-restart"/)
 
   const css = read('public/styles/overlays.css')
@@ -72,12 +71,12 @@ test('menu and lobby route directly to How to Play and keep guided tips replay t
   assert.ok(helpStart > 0)
   const help = html.slice(helpStart, html.indexOf('</dialog>', helpStart))
   assert.match(help, /id="replayGuide"[^>]*>/)
-  assert.match(help, /data-i18n="menu\.replayGuide"/)
-  assert.match(help, /data-i18n="menu\.replayGuideHint"/)
+  assert.match(help, /Tutorial-Tipps wiederholen/)
+  assert.match(help, /Setzt die frühen Hinweise und Markierungen zurück\./)
   assert.match(help, /data-run-only/)
   assert.match(help, /id="helpTitle"/)
-  assert.match(html, /id="lobbyHelp"[\s\S]*?data-i18n="lobby\.help">How to play<\/span>/)
-  assert.match(html, /id="help"[^>]*data-i18n-aria-label="hud\.howToPlay"[^>]*>\?<\/button>/)
+  assert.match(html, /id="lobbyHelp"[\s\S]*?<span>So wird gespielt<\/span>/)
+  assert.match(html, /id="help"[^>]*aria-label="So wird gespielt"[^>]*>\?<\/button>/)
   assert.match(html, /id="deployUnlockHeroes"[^>]*hidden/)
 
   const client = read('public/client.js')
@@ -98,7 +97,7 @@ test('settings dialog has persistent tabs, visible mouse controls and distinct p
   assert.ok(dialogStart > 0)
   const dialog = html.slice(dialogStart, html.indexOf('</dialog>', dialogStart))
   assert.match(dialog, /aria-labelledby="settingsTitle"/)
-  assert.match(dialog, /id="settingsTitle"[^>]*>Settings<\/h2>/)
+  assert.match(dialog, /id="settingsTitle"[^>]*>Einstellungen<\/h2>/)
   assert.match(dialog, /id="settingsTabs"[^>]*role="tablist"/)
   assert.match(dialog, /id="settingsTabMouse"[^>]*role="tab"[^>]*aria-selected="true"[^>]*aria-controls="settingsPanelMouse"[^>]*tabindex="0"/)
   assert.match(dialog, /id="settingsTabGeneral"[^>]*role="tab"[^>]*aria-selected="false"[^>]*tabindex="-1"/)
@@ -110,8 +109,8 @@ test('settings dialog has persistent tabs, visible mouse controls and distinct p
   assert.match(dialog, /id="settingsPanelHero"[^>]*role="tabpanel"[^>]*hidden/)
   assert.match(dialog, /id="settingsPanelKeys"[^>]*role="tabpanel"[^>]*hidden/)
   assert.match(dialog, /id="settingsPanelProfile"[^>]*role="tabpanel"[^>]*hidden/)
-  assert.ok(dialog.indexOf('id="pointerSettings"') < dialog.indexOf('id="languageSettings"'))
-  assert.match(dialog, /id="pointerOverheadNote"[^>]*data-i18n="settings\.overheadOnly"[^>]*hidden/)
+  assert.ok(dialog.indexOf('id="pointerSettings"') < dialog.indexOf('id="soundSettings"'))
+  assert.match(dialog, /id="pointerOverheadNote"[^>]*hidden/)
   assert.match(dialog, /<input id="cursorSensitivity" type="range" min="0\.25" max="4" step="0\.05" value="1">/)
   assert.match(dialog, /<input id="edgeSensitivity" type="range" min="0\.25" max="4" step="0\.05" value="1">/)
   assert.match(dialog, /id="cursorSensitivityValue"/)
@@ -119,7 +118,7 @@ test('settings dialog has persistent tabs, visible mouse controls and distinct p
   assert.match(dialog, /id="releaseKeyButton"/)
   assert.match(dialog, /id="soundSettings"/)
   assert.match(dialog, /id="soundMuted" type="checkbox"/)
-  assert.match(dialog, /id="languageSettings"/)
+  assert.doesNotMatch(dialog, /id="languageSettings"|id="settingsLanguage"|data-i18n/)
   assert.match(dialog, /id="gameplaySettings"/)
   assert.match(dialog, /id="cursorPriority"/)
   assert.match(dialog, /id="castSettings"/)
@@ -128,7 +127,8 @@ test('settings dialog has persistent tabs, visible mouse controls and distinct p
   assert.match(dialog, /id="settingsProfileForm"/)
   assert.match(dialog, /<input id="settingsNickname"[^>]*maxlength="24"/)
   assert.match(dialog, /<select id="settingsSkin"><\/select>/)
-  assert.match(dialog, /id="settingsPanelProfile"[\s\S]*?data-i18n="settings\.autoSave"/)
+  assert.match(dialog, /id="settingsPanelProfile"[\s\S]*?Änderungen gelten sofort/)
+  assert.match(dialog, /id="soundSettings"[\s\S]*?Schaltet den Spielton stumm\./)
   assert.doesNotMatch(dialog, /id="settingsProfileCancel"|id="settingsProfileSave"/)
   assert.equal((dialog.match(/<dialog\b/g) ?? []).length, 1)
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1])
@@ -186,33 +186,28 @@ test('settings dialog has persistent tabs, visible mouse controls and distinct p
   assert.match(input, /setEdgeSensitivity/)
 })
 
-test('settings and menu copy is localized in English and German', () => {
-  for (const key of [
-    'menu.howTo', 'menu.navAria', 'menu.pause', 'menu.resume',
-    'menu.returnCamp', 'menu.restart', 'menu.restartConfirm', 'menu.restartConfirmAction',
-    'menu.replayGuide', 'menu.replayGuideHint', 'common.back',
-    'settings.tabsAria', 'settings.tab.mouse', 'settings.tab.general', 'settings.tab.hero',
-    'settings.tab.keys', 'settings.tab.profile', 'settings.autoSave', 'settings.overheadOnly',
-    'lobby.help', 'lobby.settings', 'discovery.unlockHeroes',
+test('settings and menu copy is German with shared dynamic strings in the dictionary', () => {
+  const html = read('public/index.html')
+  for (const text of [
+    'So wird gespielt', 'Einstellungen', 'Maus &amp; Kamera', 'Spielerprofil',
+    'Änderungen gelten sofort und werden in diesem Browser gespeichert.',
+    'Gilt nur für die Draufsicht. Das Zielen in der Ego-Perspektive bleibt unverändert.',
+    'Schaltet den Spielton stumm.', 'Tutorial-Tipps wiederholen',
+    'Setzt die frühen Hinweise und Markierungen zurück.', 'Verstanden', 'Helden freischalten',
   ]) {
-    assert.equal(typeof en[key], 'string', 'English missing ' + key)
-    assert.equal(typeof de[key], 'string', 'German missing ' + key)
+    assert.ok(html.includes(text), 'static German copy missing: ' + text)
   }
-  assert.equal(en['menu.howTo'], 'How to play')
-  assert.equal(en['lobby.help'], 'How to play')
-  assert.equal(en['discovery.unlockHeroes'], 'Unlock heroes')
-  assert.equal(en['settings.tab.mouse'], 'Mouse & Camera')
-  assert.match(de['settings.tab.mouse'], /Maus/)
-  assert.match(en['settings.overheadOnly'], /overhead play only/i)
-  assert.match(de['settings.tab.profile'], /profil/i)
-  assert.match(en['menu.replayGuide'], /Replay guided tips/)
-  assert.match(de['menu.restartConfirm'], /Run/)
-  assert.match(de['help.guidedTips'], /So wird gespielt/)
-  assert.doesNotMatch(en['settings.muteAllHint'], /story/i)
-  assert.doesNotMatch(de['settings.ambienceVolumeHint'], /Geschichte/i)
-  assert.match(en['help.guidedTips'], /Replay guided tips/)
-  assert.match(en['help.heroes'], /Keybindings/)
-  assert.match(de['help.heroes'], /Tastenbelegung/)
+  for (const key of [
+    'menu.pause', 'menu.resume', 'menu.restart', 'menu.restartHint',
+    'menu.retryReveal', 'discovery.unlockHeroes', 'settings.title',
+  ]) {
+    assert.equal(typeof de[key], 'string', 'German dynamic key missing ' + key)
+  }
+  assert.equal(de['menu.pause'], 'Für alle pausieren')
+  assert.equal(de['menu.resume'], 'Für alle fortsetzen')
+  assert.equal(de['discovery.unlockHeroes'], 'Helden freischalten')
+  assert.match(de['menu.restartHint'], /Run/)
+  assert.doesNotMatch(de['ambienceVolumeHint'] ?? '', /Geschichte/i)
 })
 
 test('profile validation trims nicknames and normalizes skins', () => {

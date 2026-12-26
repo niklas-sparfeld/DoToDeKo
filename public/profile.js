@@ -48,11 +48,6 @@ export function createProfile() {
   }
   renderSkins()
 
-  function refreshLanguage() {
-    renderSkins()
-    if (dialog.open) title.textContent = t(current() ? 'profile.titleEdit' : 'profile.titleChoose')
-  }
-
   function current() {
     if (sessionProfile) return sessionProfile
     try {
@@ -122,7 +117,6 @@ export function createProfile() {
     current,
     open,
     save,
-    refreshLanguage,
     subscribe: listener => listeners.add(listener),
     nickname: () => current()?.nickname ?? '',
     skin: () => current()?.skin ?? DEFAULT_SKIN,

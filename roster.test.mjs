@@ -9,18 +9,18 @@ import {
 } from './public/roster.js'
 
 test('roster status labels dead players with their respawn countdown or pending choice', () => {
-  assert.deepEqual(playerState({ dead: true, respawn: 5, online: true }), ['Dead · 5s', 'down'])
-  assert.deepEqual(playerState({ dead: true, respawn: 0, online: true }), ['Dead · choosing', 'down'])
-  assert.deepEqual(playerState({ dead: false, respawn: 0, online: true, ready: true }), ['Ready', 'ready'])
-  assert.deepEqual(playerState({ dead: false, respawn: 0, online: false }), ['Away', 'away'])
+  assert.deepEqual(playerState({ dead: true, respawn: 5, online: true }), ['Besiegt · 5s', 'down'])
+  assert.deepEqual(playerState({ dead: true, respawn: 0, online: true }), ['Besiegt · Auswahl', 'down'])
+  assert.deepEqual(playerState({ dead: false, respawn: 0, online: true, ready: true }), ['Bereit', 'ready'])
+  assert.deepEqual(playerState({ dead: false, respawn: 0, online: false }), ['Abwesend', 'away'])
 })
 
 test('battle dashboard status labels alive, respawning, downed and undeployed players', () => {
-  assert.deepEqual(battleState({ deployed: true, online: true, dead: false, respawn: 0, role: 'Rowan' }), ['Alive', 'alive'])
-  assert.deepEqual(battleState({ deployed: true, online: true, dead: true, respawn: 4, role: 'Rowan' }), ['Respawning · 4s', 'down'])
-  assert.deepEqual(battleState({ deployed: true, online: true, dead: true, respawn: 0, role: 'Rowan' }), ['Dead · choosing', 'down'])
-  assert.deepEqual(battleState({ deployed: false, online: true, dead: false, respawn: 0, role: 'Watching' }), ['Not deployed', 'away'])
-  assert.deepEqual(battleState({ deployed: false, online: true, dead: false, respawn: 0, waiting: true }), ['Waiting', 'away'])
+  assert.deepEqual(battleState({ deployed: true, online: true, dead: false, respawn: 0, role: 'Rowan' }), ['Lebendig', 'alive'])
+  assert.deepEqual(battleState({ deployed: true, online: true, dead: true, respawn: 4, role: 'Rowan' }), ['Respawn · 4s', 'down'])
+  assert.deepEqual(battleState({ deployed: true, online: true, dead: true, respawn: 0, role: 'Rowan' }), ['Besiegt · Auswahl', 'down'])
+  assert.deepEqual(battleState({ deployed: false, online: true, dead: false, respawn: 0, role: 'Watching' }), ['Nicht eingesetzt', 'away'])
+  assert.deepEqual(battleState({ deployed: false, online: true, dead: false, respawn: 0, waiting: true }), ['Wartet', 'away'])
 })
 
 test('the gold panel contains the personal and team building counters and seat dots', () => {
@@ -59,10 +59,10 @@ test('controller labels resolve player names, AI seats and fallbacks', () => {
     { seat: 3, name: 'AI 3', bot: true },
   ]
   assert.equal(controllerName(roster, 1), 'Mira')
-  assert.equal(controllerName(roster, 2), 'Player 2')
+  assert.equal(controllerName(roster, 2), 'Spieler 2')
   assert.equal(controllerName(roster, 3), 'AI 3')
-  assert.equal(controllerName(roster, 9), 'Player 9')
-  assert.equal(controllerName(undefined, 1), 'Player 1')
+  assert.equal(controllerName(roster, 9), 'Spieler 9')
+  assert.equal(controllerName(undefined, 1), 'Spieler 1')
   assert.equal(controllerName(roster, null), '')
 })
 
@@ -71,8 +71,8 @@ test('personal crew and shared Wardens get distinct kinds and titles', () => {
   assert.equal(characterKind('ranger'), 'crew')
   assert.equal(characterKind(0), 'warden')
   assert.equal(characterKind(undefined), null)
-  assert.equal(characterTitle(-1), 'Builder')
-  assert.equal(characterTitle('ranger'), 'Rifleman')
+  assert.equal(characterTitle(-1), 'Baumeister')
+  assert.equal(characterTitle('ranger'), 'Schütze')
   assert.equal(characterTitle(0), 'Rowan')
 })
 

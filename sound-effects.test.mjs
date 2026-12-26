@@ -485,12 +485,12 @@ test('net reports discrete action success and rejection while preserving receipt
   assert.equal(await net.send('build', 9, { queue: false }), undefined)
   assert.equal(actions[2].ok, false)
   assert.equal(actions[2].error, 'Need more gold')
-  assert.deepEqual(toasts, ['Need more gold'])
+  assert.deepEqual(toasts, ['Gold fehlt'])
 
   responses.push({ network: true })
   assert.equal(await net.send('build', 10, { queue: false }), undefined)
   assert.equal(actions.length, 3, 'transport failures stay silent to the sound layer')
-  assert.equal(toasts.at(-1), 'Connection interrupted')
+  assert.equal(toasts.at(-1), 'Verbindung unterbrochen')
 
   responses.push({ ok: true }, { ok: true })
   await net.send('move', 8, { seq: 2 }, { continuous: true })

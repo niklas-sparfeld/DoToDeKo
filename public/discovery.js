@@ -24,7 +24,7 @@ export const discoveryAction = (g, slot = discoverySlot(g)) => {
 }
 
 export const discoveryReady = (g, hero = g?.hero) =>
-  !!g && g.phase !== 'lost' && !!hero?.active && discoverySlot(g) != null
+  !!g && g.phase !== 'lost' && !!hero?.active && !hero.respawn && discoverySlot(g) != null
 
 export function discoveryCopy(slot) {
   const entry = rules.progression?.[slot - 1]
@@ -273,11 +273,6 @@ export function createDiscovery(app, view, send, toast, { onOpen = null, onClose
     marker.style.top = Math.max(160, Math.min(view.h - 125, top)) + 'px'
   }
 
-  function refreshLanguage() {
-    sync()
-    if (dialog.open && openSlot) renderResult(openSlot)
-  }
-
   function reset() {
     clearPending()
     openSlot = null
@@ -316,7 +311,6 @@ export function createDiscovery(app, view, send, toast, { onOpen = null, onClose
   return {
     update,
     position,
-    refreshLanguage,
     reset,
     requestDiscovery,
     sync,

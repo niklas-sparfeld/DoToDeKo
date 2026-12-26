@@ -699,13 +699,5 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
       crouch: crouch || me?.crouch, slow,
     }
   }
-  function refreshLanguage() {
-    buildBuyRows()
-    if (me) {
-      updateSlots()
-      if (buyOpen) renderBuy()
-      update()
-    }
-  }
-  return { update, controls, togglePing, requestCapture, refreshLanguage }
+  return { update, controls, togglePing, requestCapture }
 }

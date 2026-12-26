@@ -9,7 +9,7 @@ import { isGreatwood } from './greatwood-map.js'
 import { isThreeWatches } from './three-watches-map.js'
 import { watchTrades, tradeFor, tradeLocked } from './watch-trades.js'
 import { deathProgressTotal, greatwoodSpawnOptions } from './greatwood.js'
-import { t, content, tn, localeVersion } from './i18n.js'
+import { t, content, tn } from './i18n.js'
 
 const $ = (id) => document.getElementById(id)
 
@@ -127,7 +127,6 @@ export function createDraft(app, { send, onDeploy }) {
       return [active?.level, active?.inventory, saved?.level, saved?.inventory]
     })
     const key = JSON.stringify([
-      localeVersion(),
       app.seat, app.online, g.mode, g.discovered, g.frontier, g.area, !!g.camp,
       rangerRoom, g.camp?.winner ?? null, h.active, h.type, down, !!wait,
       g.party.map(p => [p.player, p.type]),

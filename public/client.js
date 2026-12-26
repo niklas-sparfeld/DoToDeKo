@@ -39,24 +39,11 @@ import { BLUEPRINT, WORKER, isBlueprintType, isBuilderType } from './builders.js
 import { createBlueprintLocalState, resetBlueprintLocal } from './blueprint.js'
 import { blueprintPreviewFor, extendStroke } from './blueprint-ui.js'
 import { skinName } from './skins.js'
-import { t, changeLanguage, onLanguageChange, applyTranslations, content, localeVersion, missingPlaceholders } from './i18n.js'
-import { renderLanguageButtons, setupLanguageGate, restoreLanguage } from './language-ui.js'
+import { t, content } from './i18n.js'
 import { reasonText, translateServerMessage } from './messages.js'
 
 const assets = new URL(import.meta.url).searchParams.get('v')
 const $ = (id) => document.getElementById(id)
-let languageReady = false
-let languageGate = null
-function blockWhileChoosingLanguage(event) {
-  if (languageReady) return
-  const gate = $('languageChooser')
-  if (gate?.contains(event.target)) return
-  event.preventDefault()
-  event.stopImmediatePropagation()
-}
-window.addEventListener('keydown', blockWhileChoosingLanguage, true)
-window.addEventListener('pointerdown', blockWhileChoosingLanguage, true)
-window.addEventListener('click', blockWhileChoosingLanguage, true)
 const map = $('map'),
   mini = $('mini'),
   strategicCanvas = $('overview'),
@@ -962,7 +949,7 @@ function render(now) {
       relocateCache = null
       app.relocatePreview = null
     }
-    if (!cached || cached.i !== i || cached.g !== g || cached.tool !== app.tool || cached.type !== app.type || cached.queueHover !== queueHover || cached.version !== localeVersion()) {
+    if (!cached || cached.i !== i || cached.g !== g || cached.tool !== app.tool || cached.type !== app.type || cached.queueHover !== queueHover) {
       const next = app.tool === 'build' && i != null
         ? (queueHover ? planPreview(g, i, app.type, g.hero) : preview(g, i, app.type, g.hero))
         : null
@@ -971,11 +958,10 @@ function render(now) {
         : i != null && !hero && g.area !== 'ruins' ? inspectTip(g, i) : null
       $('inspect').hidden = !info
       if (info) renderInspect($('inspect'), info)
-      cached = { g, i, tool: app.tool, type: app.type, queueHover, version: localeVersion(), next: Array.isArray(next) ? next : g.next }
+      cached = { g, i, tool: app.tool, type: app.type, queueHover, next: Array.isArray(next) ? next : g.next }
     }
     // Throttle ambient animation while the overhead camera is still.
     const frame = [
-      localeVersion(),
       cached,
       hero && pointer && overWorld,
       app.selection.kind,
@@ -1345,35 +1331,6 @@ lobby = createLobby({
     })
   },
 })
-renderLanguageButtons($('settingsLanguage'))
-function refreshLanguageUi() {
-  refreshSettings()
-  if ($('settings').open) {
-    syncSettingsAvailability()
-    if (activeSettingsTab === 'keys') renderBindings()
-    if (activeSettingsTab === 'hero') renderCastModes()
-  }
-  const skin = $('settingsSkin')
-  if (skin) {
-    const hadFocus = document.activeElement === skin
-    renderSkinOptions(skin, skin.value || profile.skin())
-    if (hadFocus) focusSoon(skin)
-  }
-  lobby?.refreshLanguage?.()
-  room?.refreshLanguage?.()
-  profile.refreshLanguage?.()
-  notices?.update()
-  coach?.refreshLanguage?.()
-  camp?.refreshLanguage?.()
-  if (app.g) {
-    hud?.refreshLanguage?.()
-    discovery?.refreshLanguage?.()
-    defeat?.refreshLanguage?.()
-    drafting()
-    overview?.update()
-  }
-}
-onLanguageChange(refreshLanguageUi)
 function boot() {
   const start = () => {
     if (!net.resume()) lobby.open()
@@ -1382,15 +1339,4 @@ function boot() {
   else start()
 }
 requestAnimationFrame(render)
-if (restoreLanguage()) {
-  languageReady = true
-  boot()
-} else {
-  languageGate = setupLanguageGate($('languageChooser'), {
-    onReady: () => {
-      languageReady = true
-      boot()
-    },
-  })
-  languageGate.open()
-}
+boot()

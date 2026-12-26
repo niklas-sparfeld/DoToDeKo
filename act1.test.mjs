@@ -405,7 +405,7 @@ test('Act I bots keep old garrisons and roster summaries show shared team usage'
   const bot = createBot({ liquidateOld: true, bankCap: 0 }, { seat: 1 })
   bot.act(g)
   assert.ok(g.towers.some(t => t.i === oldI), 'bot did not sell the garrison')
-  assert.equal(slotSummary({ used: 12, cap: 20, queued: 2 }), '12/20 · 2 queued')
+  assert.equal(slotSummary({ used: 12, cap: 20, queued: 2 }), '12/20 · 2 eingereiht')
   assert.equal(slotSummary({ used: 2, cap: 5 }), '2 / 5')
 })
 

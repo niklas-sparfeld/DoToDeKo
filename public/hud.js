@@ -31,7 +31,7 @@ import { rookHudState } from './rook-ui.js'
 import { teamPurse } from './rifle-skills.js'
 import { SELECTION, noneSelection } from './selection.js'
 import { BLUEPRINT, WORKER, builderName, isBlueprintType, isBuilderType } from './builders.js'
-import { t as tr, content, localeVersion } from './i18n.js'
+import { t as tr, content } from './i18n.js'
 import { heroDisplayName, itemDisplayName, itemDisplayDescription, displayRole } from './roster.js'
 
 const $ = (id) => document.getElementById(id)
@@ -233,7 +233,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   let towerBarKey = ''
   function towerButtonKey(g) {
     const player = g?.hero?.player ?? app.seat
-    return JSON.stringify([localeVersion(), isThreeWatches(g)
+    return JSON.stringify([isThreeWatches(g)
       ? [tradeFor(g, player), tradeLocked(g, player), tradeTowerIndices(g, player), watchTrades(g).length]
       : 'ordinary'])
   }
@@ -457,7 +457,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       app.bindingLabel?.('hero', 'item' + slot) ?? ['1', '2', '3', '5'][slot]).join(',')
     const useKeyLabel = app.bindingLabel?.('hero', 'useItem') ?? 'U'
     const key = JSON.stringify([
-      localeVersion(), rules.loadouts.items, inv, selectedItem, online, alive, h.type,
+      rules.loadouts.items, inv, selectedItem, online, alive, h.type,
       h.itemCool?.map((n) => n > 0 ? 1 : 0) ?? [], itemKeys, useKeyLabel,
     ])
     if (key !== inventoryKey) {
@@ -584,7 +584,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   let compositionKey
   function showWaveEnemies(wave) {
     const entries = wave ? waveComposition(wave) : []
-    const key = JSON.stringify([localeVersion(), wave?.variant, entries])
+    const key = JSON.stringify([wave?.variant, entries])
     if (key === compositionKey) return
     compositionKey = key
     const row = $('waveEnemies')
@@ -760,7 +760,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       : []
     // Snapshots arrive at simulation frequency. Rebuild only when visible
     // slot data, ownership or player presentation changes.
-    const key = JSON.stringify([localeVersion(), local, usage.team, usage.rows,
+    const key = JSON.stringify([local, usage.team, usage.rows,
       g.run?.roster?.map(p => [p.seat, playerName(p), playerColor(p)]),
       isThreeWatches(g) ? [g.gold, watchGrant?.inTicks, watchGrant?.at, g.threeWatches?.tuning?.slots] : null])
     if (key === slotHudKey) return
@@ -955,7 +955,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (!host) return
     const hand = app.blueprint?.hand
     const slots = blueprintQuickbarSlots(g, g.hero?.player ?? app.seat)
-    const key = JSON.stringify([localeVersion(), g.hero?.type, rules.towers, slots, hand?.kind, hand?.type])
+    const key = JSON.stringify([g.hero?.type, rules.towers, slots, hand?.kind, hand?.type])
     if (blueprintKey === key) return
     blueprintKey = key
     host.replaceChildren()
@@ -1022,7 +1022,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const index = normalizeBasicStatPage(app.basicStatsPage, pages.length)
     app.basicStatsPage = index
     const page = pages[index]
-    const key = JSON.stringify([localeVersion(), index, page.stats])
+    const key = JSON.stringify([index, page.stats])
     if (host.dataset.basicKey !== key) {
       host.dataset.basicKey = key
       host.replaceChildren(...page.stats.map(stat => statChip(stat, { focusable: false })))
@@ -1462,17 +1462,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (app.g) update()
   }
 
-  function refreshLanguage() {
-    inventoryKey = ''
-    inventoryHeroKey = ''
-    slotHudKey = ''
-    blueprintKey = ''
-    refreshCatalog()
-    if (app.g) update()
-  }
-
   return {
-    setupSkillSlots, refreshCatalog, refreshKeyLabels, refreshMenu, refreshLanguage,
+    setupSkillSlots, refreshCatalog, refreshKeyLabels, refreshMenu,
     manageTowers, select, deselect, selectItem, useItem: useSelectedItem, update,
   }
 }

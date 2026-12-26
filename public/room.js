@@ -1,7 +1,7 @@
 // Pre-run waiting room: reserve or fill seats with players and AI, then start.
 import { renderPlayerList, rosterKey, playerName, displayRole } from './roster.js'
 import { modeNames, areas } from './draft.js'
-import { t, tn, localeVersion, content } from './i18n.js'
+import { t, tn, content } from './i18n.js'
 
 const $ = (id) => document.getElementById(id)
 
@@ -105,7 +105,7 @@ export function createRoom(app, { send, onLeave, beforeStart = null }) {
     }
     if (!dialog.open) dialog.showModal()
     const key = rosterKey(run.roster ?? [], app.seat, app.online, snapshot.world) +
-      JSON.stringify([localeVersion(), run.id, run.name, run.mode, run.area, run.worldId, run.worldName, run.difficulty, run.frontier, run.started, snapshot.world])
+      JSON.stringify([run.id, run.name, run.mode, run.area, run.worldId, run.worldName, run.difficulty, run.frontier, run.started, snapshot.world])
     if (key === lastKey) return
     lastKey = key
     render(snapshot)
@@ -121,9 +121,5 @@ export function createRoom(app, { send, onLeave, beforeStart = null }) {
   }
   dialog.addEventListener('cancel', (event) => event.preventDefault())
   leaveButton.onclick = () => onLeave()
-  function refreshLanguage() {
-    lastKey = undefined
-    if (latest && dialog.open) render(latest)
-  }
-  return { update, offline, close, refreshLanguage, isOpen: () => dialog.open }
+  return { update, offline, close, isOpen: () => dialog.open }
 }

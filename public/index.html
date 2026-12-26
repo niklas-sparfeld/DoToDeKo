@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="language-pending">
+<html lang="de">
   <meta charset="utf-8" />
   <title>Bramblewatch</title>
   <link rel="icon" href="data:," />
@@ -19,34 +19,26 @@
   <link rel="stylesheet" href="/styles/coach.css" />
   <link rel="stylesheet" href="/styles/rook.css" />
   <link rel="stylesheet" href="/styles/responsive.css" />
-  <link rel="stylesheet" href="/styles/language.css" />
-  <dialog id="languageChooser" class="language-chooser" aria-labelledby="languageChooserTitle">
-    <h2 id="languageChooserTitle">Language / Sprache</h2>
-    <div class="language-choices">
-      <button type="button" data-language="en" lang="en">English</button>
-      <button type="button" data-language="de" lang="de">Deutsch</button>
-    </div>
-  </dialog>
   <canvas id="overview" aria-hidden="true" hidden></canvas>
   <canvas id="overviewBase" aria-hidden="true" hidden></canvas>
   <canvas id="world" aria-hidden="true"></canvas>
-  <canvas id="map" aria-label="Journey battlefield" data-i18n-aria-label="hud.mapAria"></canvas>
+  <canvas id="map" aria-label="Reiseschlachtfeld"></canvas>
   <div id="softwareCursor" aria-hidden="true" hidden>
     <svg viewBox="0 0 24 24" width="24" height="24"><path d="M3 2l17 8-7 2-3 8z" fill="#fff7d6" stroke="#071016" stroke-width="2.4" stroke-linejoin="round"/><circle cx="11" cy="11" r="1.6" fill="#ffb84d"/></svg>
     <i class="pan left">‹</i><i class="pan right">›</i><i class="pan up">⌃</i><i class="pan down">⌄</i>
   </div>
   <button id="ruin" hidden></button>
   <header>
-    <div class="panel resources" aria-label="Resources" data-i18n-aria-label="hud.resources">
+    <div class="panel resources" aria-label="Ressourcen">
       <div class="purse">
-        <span id="treasury" title="Shared gold" data-i18n-title="hud.sharedGold"><b class="coin"></b><em id="gold">80</em><small data-i18n="hud.gold">gold</small></span>
+        <span id="treasury" title="Gemeinsames Gold"><b class="coin"></b><em id="gold">80</em><small>Gold</small></span>
       </div>
-      <span title="Keep health" data-i18n-title="hud.keepHealth"><b>♥</b> <em id="hp">5</em><i id="hearts">/5</i></span>
-      <section id="builds" class="builds-hud" hidden tabindex="0" aria-label="Building slots" data-i18n-aria-label="hud.buildingSlots">
+      <span title="Leben der Festung"><b>♥</b> <em id="hp">5</em><i id="hearts">/5</i></span>
+      <section id="builds" class="builds-hud" hidden tabindex="0" aria-label="Bauplätze">
         <div class="builds-counters">
           <svg class="slot-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="2"/></svg>
-          <span id="buildsYou" class="builds-counter"><small data-i18n="common.you">You</small><em id="youCharges">0/0</em></span>
-          <span id="buildsTeam" class="builds-counter"><small data-i18n="common.team">Team</small><em id="charges">0/0</em></span>
+          <span id="buildsYou" class="builds-counter"><small>Du</small><em id="youCharges">0/0</em></span>
+          <span id="buildsTeam" class="builds-counter"><small>Team</small><em id="charges">0/0</em></span>
         </div>
         <div id="buildStrips" class="builds-strips" aria-hidden="true">
           <div id="buildDots" class="builds-dots"></div>
@@ -57,79 +49,79 @@
       </section>
     </div>
     <div class="panel wave">
-      <div id="waveSummary"><strong id="phase" data-i18n="hud.planning">Planning</strong><small id="count" data-i18n="hud.waitingForWave">Waiting for wave</small><progress id="nexusHealth" aria-labelledby="count" hidden></progress><div id="waveEnemies"></div></div>
-      <section id="rookBar" class="rook-bar" hidden aria-label="Rook health" data-i18n-aria-label="rook.health">
+      <div id="waveSummary"><strong id="phase">Planung</strong><small id="count">Warte auf Welle</small><progress id="nexusHealth" aria-labelledby="count" hidden></progress><div id="waveEnemies"></div></div>
+      <section id="rookBar" class="rook-bar" hidden aria-label="Rooks Gesundheit">
         <div class="rook-head">
-          <strong class="rook-name" data-i18n="rook.name">ROOK</strong>
-          <span id="rookPhase" class="rook-phase" data-i18n="rook.phase.0">Phase I</span>
+          <strong class="rook-name">ROOK</strong>
+          <span id="rookPhase" class="rook-phase">Phase I</span>
         </div>
-        <div id="rookTrack" class="rook-track" role="progressbar" aria-label="Rook health" data-i18n-aria-label="rook.health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+        <div id="rookTrack" class="rook-track" role="progressbar" aria-label="Rooks Gesundheit" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
           <i id="rookFill" class="rook-fill"></i>
           <span id="rookDivider1" class="rook-divider rook-divider-one" aria-hidden="true"></span>
           <span id="rookDivider2" class="rook-divider rook-divider-two" aria-hidden="true"></span>
         </div>
       </section>
-      <section id="ticketBoard" class="ticket-board" hidden aria-label="Ticket countdown" data-i18n-aria-label="camp.ticketCountdownAria">
+      <section id="ticketBoard" class="ticket-board" hidden aria-label="Ticket-Countdown">
         <div class="ticket-head">
           <div class="ticket-team teal">
-            <span class="ticket-name" data-i18n="common.teal">Teal</span>
+            <span class="ticket-name">Türkis</span>
             <b id="tealTickets">300</b>
             <small id="tealDrain">—</small>
           </div>
           <div class="ticket-state">
-            <strong id="ticketLead" data-i18n="camp.tied">Level</strong>
-            <small id="ticketFlags" data-i18n="camp.flagsInitial">0–0 flags</small>
+            <strong id="ticketLead">Gleichstand</strong>
+            <small id="ticketFlags">0–0 Flaggen</small>
           </div>
           <div class="ticket-team red">
             <small id="redDrain">—</small>
             <b id="redTickets">300</b>
-            <span class="ticket-name" data-i18n="common.red">Red</span>
+            <span class="ticket-name">Rot</span>
           </div>
         </div>
         <div class="ticket-tracks">
-          <div id="tealTicketTrack" class="ticket-track teal" role="progressbar" aria-label="Teal tickets" data-i18n-aria-label="camp.tealTicketsAria" aria-valuemin="0" aria-valuemax="300" aria-valuenow="300"><i id="tealTicketFill"></i></div>
-          <div id="redTicketTrack" class="ticket-track red" role="progressbar" aria-label="Red tickets" data-i18n-aria-label="camp.redTicketsAria" aria-valuemin="0" aria-valuemax="300" aria-valuenow="300"><i id="redTicketFill"></i></div>
+          <div id="tealTicketTrack" class="ticket-track teal" role="progressbar" aria-label="Türkise Tickets" aria-valuemin="0" aria-valuemax="300" aria-valuenow="300"><i id="tealTicketFill"></i></div>
+          <div id="redTicketTrack" class="ticket-track red" role="progressbar" aria-label="Rote Tickets" aria-valuemin="0" aria-valuemax="300" aria-valuenow="300"><i id="redTicketFill"></i></div>
         </div>
       </section>
-      <button id="startWave" disabled><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg><span class="btn-label" data-i18n="hud.startNextWave">Start next wave now</span></button>
+      <button id="startWave" disabled><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg><span class="btn-label">Nächste Welle jetzt starten</span></button>
     </div>
     <div class="panel game-controls">
-      <button id="role" disabled title="Open deployment" data-i18n-title="hud.openDeployment"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4" fill="currentColor"/><path d="M4 21c.4-5 3.6-8 8-8s7.6 3 8 8z" fill="currentColor"/></svg></button>
-      <button id="fullscreen" hidden title="Toggle optional fullscreen" data-i18n-title="hud.toggleFullscreen" aria-label="Fullscreen" data-i18n-aria-label="hud.fullscreen"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
-      <button id="help" type="button" aria-label="How to play" title="How to play" data-i18n-aria-label="hud.howToPlay" data-i18n-title="hud.howToPlay">?</button>
-      <button id="menuButton" disabled aria-label="Menu" data-i18n-aria-label="hud.menu"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
+      <button id="role" disabled title="Charakter wählen"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4" fill="currentColor"/><path d="M4 21c.4-5 3.6-8 8-8s7.6 3 8 8z" fill="currentColor"/></svg></button>
+      <button id="fullscreen" hidden title="Optionales Vollbild umschalten" aria-label="Vollbild"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+      <button id="help" type="button" aria-label="So wird gespielt" title="So wird gespielt">?</button>
+      <button id="menuButton" disabled aria-label="Menü"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
     </div>
     <div class="top-right">
-      <div id="notices" class="notices" role="log" aria-live="polite" aria-label="Game messages" data-i18n-aria-label="hud.gameMessages"></div>
+      <div id="notices" class="notices" role="log" aria-live="polite" aria-label="Spielmeldungen"></div>
     </div>
   </header>
   <div class="top-center">
     <div id="builderHealth" class="builder-health" hidden>
-      <div class="health-track" id="healthBar" role="progressbar" aria-label="Health" data-i18n-aria-label="hud.health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
-        <i id="hpFill"></i><span id="hpText" data-i18n="hud.hpInitial">0 / 0 HP</span>
+      <div class="health-track" id="healthBar" role="progressbar" aria-label="Leben" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+        <i id="hpFill"></i><span id="hpText">0 / 0 HP</span>
       </div>
     </div>
-    <nav id="choices" aria-label="Loadout" data-i18n-aria-label="hud.loadout"></nav>
+    <nav id="choices" aria-label="Ausrüstung"></nav>
     <div id="threats"></div>
   </div>
-  <aside id="rosterPanel" class="panel" aria-label="Player stats" data-i18n-aria-label="overview.statsTitle" hidden>
-    <div class="players-head"><strong data-i18n="overview.statsTitle">Player stats</strong><span id="rosterCount"></span><button id="closeParty" aria-label="Close player stats" data-i18n-aria-label="overview.close">×</button></div>
+  <aside id="rosterPanel" class="panel" aria-label="Spielerstatistiken" hidden>
+    <div class="players-head"><strong>Spielerstatistiken</strong><span id="rosterCount"></span><button id="closeParty" aria-label="Spielerstatistiken schließen">×</button></div>
     <ul id="rosterList" class="player-list"></ul>
   </aside>
   <div id="inspect" hidden></div>
   <div id="mapHover" class="map-hover" hidden></div>
   <div class="hud-left">
-    <section id="chat" aria-label="Global chat" data-i18n-aria-label="chat.globalChat">
-      <div id="chatLog" role="log" aria-label="Global messages" data-i18n-aria-label="chat.globalMessages"></div>
-      <button id="chatOpen" type="button" aria-keyshortcuts="Enter" aria-label="Global chat" data-i18n-aria-label="chat.globalChat"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+    <section id="chat" aria-label="Globaler Chat">
+      <div id="chatLog" role="log" aria-label="Globale Nachrichten"></div>
+      <button id="chatOpen" type="button" aria-keyshortcuts="Enter" aria-label="Globaler Chat"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
       <form id="chatForm" hidden>
-        <label for="chatInput" data-i18n="chat.all">All</label>
-        <input id="chatInput" aria-label="Chat message" data-i18n-aria-label="chat.messageAria" autocomplete="off" maxlength="280" placeholder="Lobby and all runs" data-i18n-placeholder="chat.placeholder" />
-        <button type="submit" aria-label="Send" data-i18n-aria-label="chat.send"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3l20 9-20 9 3-8 10-1-10-1z" fill="currentColor"/></svg></button>
+        <label for="chatInput">Alle</label>
+        <input id="chatInput" aria-label="Chatnachricht" autocomplete="off" maxlength="280" placeholder="Lobby und alle Runs" />
+        <button type="submit" aria-label="Senden"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3l20 9-20 9 3-8 10-1-10-1z" fill="currentColor"/></svg></button>
       </form>
       <div id="chatStatus" role="status"></div>
     </section>
-    <aside id="enemyInfo" class="panel enemy-info" aria-label="Enemy unit information" data-i18n-aria-label="enemy.infoAria" hidden>
+    <aside id="enemyInfo" class="panel enemy-info" aria-label="Informationen zur feindlichen Einheit" hidden>
       <div class="enemy-head">
         <span class="enemy-avatar" id="enemyAvatar" aria-hidden="true"></span>
         <div class="enemy-ident">
@@ -139,10 +131,10 @@
           </div>
           <small id="enemySubtitle"></small>
         </div>
-        <button class="enemy-close" id="enemyClose" type="button" aria-label="Close enemy info" title="Close enemy info" data-i18n-aria-label="enemy.close" data-i18n-title="enemy.close">×</button>
+        <button class="enemy-close" id="enemyClose" type="button" aria-label="Gegnerinformationen schließen" title="Gegnerinformationen schließen">×</button>
       </div>
       <div class="vitals-label enemy-hp-row"><span id="enemyHpText">0 / 0 HP</span></div>
-      <div class="health-track enemy-health" id="enemyHealth" role="progressbar" aria-label="Enemy health" data-i18n-aria-label="enemy.healthAria" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+      <div class="health-track enemy-health" id="enemyHealth" role="progressbar" aria-label="Gegner-HP" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
         <i id="enemyHpFill"></i>
       </div>
       <div id="enemyStats"></div>
@@ -154,73 +146,73 @@
         <div class="vitals-label" id="vitalsRole">
           <em id="points"></em>
         </div>
-        <div class="health-track" id="heroHpTrack" role="progressbar" aria-label="Health" data-i18n-aria-label="hud.health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
-          <i id="heroHpFill"></i><span id="heroHpText" data-i18n="hud.hpInitial">0 / 0 HP</span>
+        <div class="health-track" id="heroHpTrack" role="progressbar" aria-label="Leben" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+          <i id="heroHpFill"></i><span id="heroHpText">0 / 0 HP</span>
         </div>
-        <div id="blueprintBar" class="blueprint-bar" role="group" aria-label="Blueprint building bar" data-i18n-aria-label="commands.blueprintBar" hidden>
-          <div id="blueprintQuickbar" role="group" aria-label="Building quickbar" data-i18n-aria-label="commands.quickbar"></div>
-          <div id="blueprintTools" role="group" aria-label="Blueprint tools" data-i18n-aria-label="commands.blueprintTools">
-            <button id="blueprintCopy" type="button" class="blueprint-tool clipboard copy" aria-label="Copy layout (Ctrl+C)" title="Copy a boxed layout (Ctrl+C)" data-i18n-aria-label="commands.copyAria" data-i18n-title="commands.copyTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 16V5a1 1 0 0 1 1-1h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-            <button id="blueprintPaste" type="button" class="blueprint-tool clipboard paste" aria-label="Paste latest layout (Ctrl+V)" title="Paste the latest copied layout (Ctrl+V)" data-i18n-aria-label="commands.pasteAria" data-i18n-title="commands.pasteTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="12" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 4V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1M9 11h6M9 15h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-            <button id="blueprintUpgradePlanner" type="button" class="blueprint-tool upgrade" aria-pressed="false" aria-label="Upgrade tool (Alt+U)" title="Upgrade eligible towers · click or drag a box (Alt+U)" data-i18n-aria-label="commands.upgradeToolAria" data-i18n-title="commands.upgradeToolTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 16V8m0 0-3.5 3.5M12 8l3.5 3.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-            <button id="blueprintDeconstruct" type="button" class="blueprint-tool delete" aria-pressed="false" aria-label="Delete towers (Alt+D)" title="Delete towers · click or drag a box (Alt+D)" data-i18n-aria-label="commands.deconstructAria" data-i18n-title="commands.deconstructTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+        <div id="blueprintBar" class="blueprint-bar" role="group" aria-label="Bauplan-Leiste" hidden>
+          <div id="blueprintQuickbar" role="group" aria-label="Gebäude-Schnellleiste"></div>
+          <div id="blueprintTools" role="group" aria-label="Bauplan-Werkzeuge">
+            <button id="blueprintCopy" type="button" class="blueprint-tool clipboard copy" aria-label="Layout kopieren (Strg+C)" title="Rechteckiges Layout kopieren (Strg+C)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 16V5a1 1 0 0 1 1-1h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+            <button id="blueprintPaste" type="button" class="blueprint-tool clipboard paste" aria-label="Letztes Layout einfügen (Strg+V)" title="Zuletzt kopiertes Layout einfügen (Strg+V)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="12" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 4V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1M9 11h6M9 15h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+            <button id="blueprintUpgradePlanner" type="button" class="blueprint-tool upgrade" aria-pressed="false" aria-label="Upgrade-Tool (Alt+U)" title="Türme aufwerten · klicken oder Rahmen ziehen (Alt+U)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 16V8m0 0-3.5 3.5M12 8l3.5 3.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <button id="blueprintDeconstruct" type="button" class="blueprint-tool delete" aria-pressed="false" aria-label="Löschen (Alt+D)" title="Türme löschen · klicken oder Rahmen ziehen (Alt+D)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
           </div>
         </div>
-        <div class="health-track xp-track" id="xpTrack" role="progressbar" aria-label="Experience" data-i18n-aria-label="hud.experience" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-          <i id="xpFill"></i><span id="xpText" data-i18n="hud.xpInitial">0 / 100 XP</span>
+        <div class="health-track xp-track" id="xpTrack" role="progressbar" aria-label="Erfahrung" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <i id="xpFill"></i><span id="xpText">0 / 100 XP</span>
         </div>
         <div class="respawn-hud" id="respawnHud" hidden>
           <div class="vitals-label">
             <span id="respawnHudLabel"></span>
             <strong id="respawnHudCount"></strong>
           </div>
-          <div class="health-track respawn-hud-track" id="respawnHudTrack" role="progressbar" aria-label="Respawn countdown" data-i18n-aria-label="hud.respawnCountdown" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="health-track respawn-hud-track" id="respawnHudTrack" role="progressbar" aria-label="Respawn-Timer" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
             <i id="respawnHudFill"></i>
           </div>
         </div>
-        <div class="vitals-stats" id="combatStats" hidden aria-label="Hero combat stats" title="Hold C for detailed stats · Ctrl+C cycles basic stats" data-i18n-aria-label="hud.heroCombatStats" data-i18n-title="hud.heroCombatStatsTitle"></div>
-        <div class="vitals-stats advanced-stats" id="heroAdvancedStats" hidden aria-label="Detailed hero stats" data-i18n-aria-label="hud.detailedStats"></div>
+        <div class="vitals-stats" id="combatStats" hidden aria-label="Heldenkampfwerte" title="C halten für Detailwerte · Strg+C wechselt Basiswerte"></div>
+        <div class="vitals-stats advanced-stats" id="heroAdvancedStats" hidden aria-label="Detaillierte Heldenwerte"></div>
         <div class="buffs" id="buffs" hidden></div>
       </div>
-      <div id="workerCommands" class="command-row" hidden aria-label="Builder commands" data-i18n-aria-label="commands.builderCommands">
+      <div id="workerCommands" class="command-row" hidden aria-label="Baumeisterbefehle">
         <button type="button" class="empty" disabled tabindex="-1" aria-hidden="true"><kbd>Q</kbd></button>
         <button type="button" class="empty" disabled tabindex="-1" aria-hidden="true"><kbd>W</kbd></button>
-        <button id="cmdRush" type="button" aria-pressed="false" aria-label="Rush construction (E)" data-i18n-aria-label="commands.rushAria"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19l8-8M11 4l8 8M14 3l7 7-2 2-7-7zM6 16l3 3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><kbd>E</kbd><span data-i18n="commands.rush">Rush</span></button>
-        <button id="cmdRepair" type="button" aria-label="Repair (R)" data-i18n-aria-label="commands.repairAria"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5l5 5-2 2-5-5zM4 20l7-7m0 0l3 3M12 13l-2 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><kbd>R</kbd><span data-i18n="commands.repair">Repair</span></button>
+        <button id="cmdRush" type="button" aria-pressed="false" aria-label="Bau beschleunigen (E)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19l8-8M11 4l8 8M14 3l7 7-2 2-7-7zM6 16l3 3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><kbd>E</kbd><span>Beschleunigen</span></button>
+        <button id="cmdRepair" type="button" aria-label="Reparieren (R)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5l5 5-2 2-5-5zM4 20l7-7m0 0l3 3M12 13l-2 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><kbd>R</kbd><span>Reparieren</span></button>
       </div>
-      <div id="tradeTowers" class="command-row" role="group" aria-label="Trade towers" data-i18n-aria-label="commands.tradeTowers" hidden></div>
-      <div id="towers" aria-label="Simple towers" data-i18n-aria-label="commands.simpleTowers"></div>
+      <div id="tradeTowers" class="command-row" role="group" aria-label="Berufstürme" hidden></div>
+      <div id="towers" aria-label="Einfache Türme"></div>
       <div id="tools" hidden></div>
-      <section class="inventory" id="inventory" hidden aria-label="Hero inventory" data-i18n-aria-label="commands.heroInventory">
-        <div id="itemSlots" class="item-slots" role="group" aria-label="Item slots" data-i18n-aria-label="commands.itemSlots"></div>
+      <section class="inventory" id="inventory" hidden aria-label="Heldeninventar">
+        <div id="itemSlots" class="item-slots" role="group" aria-label="Item-Slots"></div>
         <div id="itemActions" class="item-actions" hidden></div>
       </section>
-      <aside id="selection" aria-label="Tower info" data-i18n-aria-label="commands.towerInfo" hidden>
+      <aside id="selection" aria-label="Turminformationen" hidden>
         <div id="towerInfo"></div>
         <div id="upgradeHint"></div>
-        <button id="rushTower" type="button" hidden data-i18n="commands.rushConstruction">Rush construction</button>
-        <button id="relocateTower" type="button" hidden data-i18n="commands.relocate">Relocate</button>
+        <button id="rushTower" type="button" hidden>Bau beschleunigen</button>
+        <button id="relocateTower" type="button" hidden>Versetzen</button>
       </aside>
-      <div id="actions" aria-label="Selected towers" data-i18n-aria-label="commands.selectedTowers" hidden>
-        <button id="upgrade" aria-describedby="towerInfo upgradeHint" aria-label="Upgrade (Q)" data-i18n-aria-label="commands.upgradeAria">
+      <div id="actions" aria-label="Ausgewählte Türme" hidden>
+        <button id="upgrade" aria-describedby="towerInfo upgradeHint" aria-label="Verbessern (Q)">
           <kbd>Q</kbd
           ><svg viewBox="0 0 24 24" fill="#b9dd83">
             <path d="M2 10L12 1L22 10V16L12 7L2 16ZM2 18L12 9L22 18V24L12 15L2 24Z" /></svg
           ><small id="price"></small>
         </button>
-        <button id="focusTarget" aria-label="Focus fire (W)" title="Focus fire · Choose a visible enemy (W)" data-i18n-aria-label="commands.focusFire" data-i18n-title="commands.focusFireTitle">
+        <button id="focusTarget" aria-label="Fokusfeuer (W)" title="Fokusfeuer · sichtbaren Gegner wählen (W)">
           <kbd>W</kbd
           ><svg viewBox="0 0 24 24" fill="none" stroke="#ffd46b" stroke-width="2">
             <circle cx="12" cy="12" r="7" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4" /></svg
-          ><small data-i18n="commands.focus">Focus</small>
+          ><small>Fokus</small>
         </button>
-        <button id="clearFocus" aria-label="Clear focus (E)" title="Clear focus orders (E)" data-i18n-aria-label="commands.clearFocus" data-i18n-title="commands.clearFocusTitle">
+        <button id="clearFocus" aria-label="Fokus löschen (E)" title="Fokusbefehle löschen (E)">
           <kbd>E</kbd
           ><svg viewBox="0 0 24 24" fill="none" stroke="#ffb08a" stroke-width="2">
             <circle cx="12" cy="12" r="7" /><path d="M8 8l8 8M16 8l-8 8" /></svg
-          ><small data-i18n="commands.clear">Clear</small>
+          ><small>Leeren</small>
         </button>
-        <button id="sell" aria-label="Sell (R)" data-i18n-aria-label="commands.sellAria">
+        <button id="sell" aria-label="Verkaufen (R)">
           <kbd>R</kbd
           ><svg viewBox="0 0 24 24" fill="#f3bd55" stroke="#96582f" stroke-width="1.5">
             <rect x="3" y="7" width="17" height="13" rx="4" />
@@ -235,8 +227,8 @@
   </div>
   <div class="hud-right">
     <section class="panel overview">
-      <canvas id="mini" width="480" height="240" aria-label="Local map around you · drag to pan, scroll to zoom, middle-drag or Alt+scroll to rotate" title="Drag to look around · Scroll or pinch to zoom · Middle-drag or Alt+scroll to rotate and tilt · Double-click to reset" data-i18n-aria-label="hud.miniAria" data-i18n-title="hud.miniTitle"></canvas>
-      <button id="ping" type="button" aria-keyshortcuts="G Alt+F" aria-label="Ping a location for your team" title="Ping a location for your team · G then click · Alt+click alert · Ctrl+click caution · Alt+F" data-i18n-aria-label="hud.pingAria" data-i18n-title="hud.pingTitle">
+      <canvas id="mini" width="480" height="240" aria-label="Lokale Karte um dich · ziehen zum Verschieben, scrollen zum Zoomen, mittlere Maustaste oder Alt+Scrollen zum Drehen" title="Ziehen zum Umsehen · Scrollen oder Pinch zum Zoomen · Mittlere Maustaste oder Alt+Scrollen zum Drehen und Neigen · Doppelklick zum Zurücksetzen"></canvas>
+      <button id="ping" type="button" aria-keyshortcuts="G Alt+F" aria-label="Ort für dein Team pingen" title="Ort für dein Team pingen · G dann klicken · Alt+Klick Alarm · Strg+Klick Vorsicht · Alt+F">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M5 3h2v18H5z" fill="#ffe6a3" />
           <path d="M8 4l11 3-11 4z" fill="currentColor" stroke="#102028" stroke-width="1.5" stroke-linejoin="round" />
@@ -245,76 +237,35 @@
     </section>
   </div>
   <div class="panel" id="toast" hidden></div>
-  <div id="paused" hidden><strong data-i18n="hud.paused">Paused</strong><small data-i18n="hud.pausedHint">Game frozen for everyone · Open Menu to resume</small></div>
+  <div id="paused" hidden><strong>Pausiert</strong><small>Spiel für alle eingefroren · P drücken oder Menü öffnen zum Fortsetzen</small></div>
   <dialog id="howToPlay" aria-labelledby="helpTitle">
-    <h2 id="helpTitle" data-i18n="help.title">How to play</h2>
-    <p data-i18n="help.controls">
-      Hold the middle mouse button and drag to rotate or tilt the world; hold Shift with it to pan the field. On a trackpad, Option/Alt+drag pans and Option/Alt+Shift+drag rotates and tilts; two-finger scrolling and pinch zoom, Option/Alt+scroll rotates and tilts, and Shift+scroll pans. Alt+click still pings when released without dragging. Drag the minimap, move to a screen edge or use arrow keys to pan. On desktop, clicking the battlefield captures the cursor for continuous edge scrolling with a software cursor. Esc (or the configured release key) releases it, and it unlocks for chat, menus and text entry; click the battlefield again to resume. Fullscreen is independent. Open Settings from the Menu and choose Mouse &amp; Camera to adjust cursor sensitivity, edge scroll speed and the release key. The minimap shows the whole area you are in and follows your character; scroll over it to zoom, drag the middle mouse button or Alt+scroll to rotate and tilt, or double-click it to reset. Page Up/Page Down zoom and holding Insert/Delete rotates temporarily; Y toggles persistent camera follow, hero F1 or Space centers while held and F2–F5 peeks at live teammates, builder Space cycles recent located pings and Backspace cycles revealed sector keeps, G arms a ping, Alt+click quick-pings an alert, Ctrl+click on open ground sends a caution ping, and O pins the stats dashboard. Scroll the battlefield all the way out to turn it into the voxel world overview map and back in to return; hover a world on the overview for its name. Scroll to zoom. Press
-      Escape to cancel targeting. Your camera pan, rotation, tilt and zoom, plus the minimap view, are saved in this browser.
-    </p>
-    <p data-i18n="help.basics">
-      In a new Journey deploy as a builder and click the gold ruin marker to unlock Watchtower and Ember; select one of them and place it on open ground. Heroes join after you unlock them on the Sunken Road. Against ordinary defense waves they deal 10% damage. Use stuns, slows and pulls to keep enemies in tower range. Open deployment with the role button to choose another role; the dialog closes from its button or H without changing anything.
-      Choosing a different character during planning switches immediately; during combat it kills your current character and starts the five-second respawn countdown once the new character is selected.
-      Right-click moves or attacks when the builder is selected; heroes always obey their own commands. Click an enemy to inspect its current and maximum health, armor type, resistances and avatar. Heroes hold Space or F1 to center. Press O to pin the read-only player stats dashboard: who is playing which character, who is alive or respawning, team tower use and queued reservations in new Journeys (or personal tower slots in older games), carried items and kills. Hold Tab for a quick look in any role. Builders cycle tower subgroups with Shift+Tab. On the deployment screen, the left column manages party slots, online players, AI companions and swap requests; the right column shows the characters available or unavailable to you. Waves and sieges start automatically when the countdown ends; press Start next wave now to begin early. Countdowns keep running while deployment or discovery dialogs are open; only Pause for everyone in the Menu stops the game.
-      Defend the Ravine from the ridges for four waves, then build a maze in Mosswood Pass and defend the Old Foundry. Unlock Spire and level II upgrades in Mosswood Pass and level III upgrades in the Old Foundry.
-      On the Sunken Road, escort teal creeps past the red towers. Break the towers in order, then destroy
-      the red nexus to advance. Enemy deaths there grant shared gold; each siege pays full bounty up to a budget, then extra bounty is scaled down.
-      At the end of The last light, face Rook in one open arena: kill Rook. Hold the road. Take the flags for covering fire. Rook’s bar at the top centre has three equal phases; watch the floor lines and filling circles, sidestep his cleave, leave his slam circles, dodge his charges and punish his stuck weapon and long breath. Builders choke the road stream with towers, Rangers fight enemy squads for the two flags and their rifle posts, and zero boss HP immediately ends the fight and opens both refuge roads.
-      Builders can use two gold pads and repair damaged friendly structures for 5 gold with right-click or Repair then click. Tower shots can hit friendly heroes in the firing line, and Ember and Frost blasts also damage and chill exposed friendly heroes in range.
-      After the siege, deploy as a Rifleman at Timberwatch; the flag battle starts when the first Rifleman deploys. You start with a pistol (slot 2, one accurate shot per press) and knife (slot 3, short melee blocked by cover); press B at friendly spawn to open the shared-gold buy menu and buy an AK-47, AWP, Pumpgun, Flash or Explosive for the encounter. Slot 1 draws your primary; right-click scopes the AWP, R reloads (shotgun shells interrupt one by one), and the mouse wheel cycles owned items. Slot 4 holds a grenade ready while left click is held and throws it on release, returning to your last weapon; E is a shortcut to slot 4 and cycles Flash and Explosive when both are carried. The crosshair widens with movement and recoil: running is inaccurate, Shift slow walking is steadier, and holding C to crouch steadies both stance and recoil while lowering your eye line. Shots striking the head deal bonus damage, the body normal damage, and the legs reduced damage. Move with WASD, jump onto buildings with Space, and aim with the mouse or arrows. Deploying captures the mouse automatically; click the battlefield to recapture it after Escape releases it. Fullscreen is optional and enables keyboard lock where supported. Press H to return to deployment. Both teams start with 300 tickets. Each flag your team holds and is not contested drains 1 enemy ticket per second, and each death costs 1 ticket. Empty the enemy pool to win; if both run out together, the side holding more flags wins, with ties decided by the next flag lead. Flag fights keep at least 5v5 with AI Riflemen filling missing places. Only Riflemen capture flags here, at the timber yard, at the ferry and in Rook's arena. Press T to start a wave or siege in first person. Respawn in two seconds. The minimap shows teammates, enemies spotted by your team, recent deaths (×) and lost contact (?) at an enemy's last known position.
-      Pan across the world and right-click anywhere to walk there. The minimap shows your whole current world; click or drag it to look around, scroll or pinch to zoom, middle-drag or Alt+scroll to rotate and tilt, or double-click to reset. Scroll out past the whole world to zoom into the voxel overview of the journey and scroll back in to return. Heroes hold Space to follow.
-      Press G (rebindable), Alt+F or the Ping button, then click the map or minimap, or Alt+click for an alert or Ctrl+click on open ground for a caution marker, to pulse a flag for your team for a few seconds; each player has their own ping colour. Pings stay visible when zoomed into the overview map, and in Timberwatch press Alt+F then click while aiming to ping on the ground in first person.
-      The whole journey is one growing map with shared health and exploration finds; new land is revealed at each frontier. In a new Journey each land has its own local gold and a world building limit split evenly among deployed players. Gold is for that land; leaving cancels queued plans and keeps standing towers as completed garrisons. Old towers stay visible and block movement and sight, but stop firing, cannot be sold or upgraded and do not count against the next land. Role changes keep your seat's share and towers. Timberwatch is a ticket battle with no local gold; winning opens Rime Cut, the first funded stop after it. Caches found while no funded land is open wait as deferred finds for the next funded reveal.
-      Hidden woodland trails above and below the lane stay under fog until someone walks close enough. They are not marked; send a builder or hero into the woods in Mosswood Pass, the Old Foundry or the Sunken Road to find items and permanent buffs. Found items lie on the ground where the glade opens; walk a hero over one to pick it up. Leave the defense at a time you can spare it.
-      If the run is lost, Play again restores the last area reveal with the progress saved then, and respawns present players at the lost world's keep as their current characters. In the Greatwood, retry restores the start of the current wave.
-    </p>
-    <p data-i18n="help.slots">
-      Choose Journey or Endless and any world. Journey starts its campaign at the selected world; Endless practices one area. Endless and older Journey saves add each world's configured building-slot budget to the party, split evenly among the players; unused slots carry over. A new Journey instead gives each land one world building limit (twenty on most lands, two on the Sunken Road and Ferry Bell, none at Timberwatch), split evenly among deployed seats in seat order with any remainder going to the first seats. Extra players never raise the world total, and each player can only place towers within their own share. Greatwood's three roads share one twenty-slot limit. The gold panel shows You and Team counts and a dot per slot grouped by seat; hover or focus it for names, built and reserved counts and remaining shares. Both counters include queued reservations. Every queued local build, including waiting ghosts and blueprint plans, reserves a slot until canceled, skipped or started, even while waiting for gold. Selling or losing a current tower frees its slot; upgrading and repairs use only gold. If a seat leaves, their towers still count against the team total and any excess over a share is shown honestly. Hide spending controls and the widget at Camp.
-      Your Builder (Foreman) starts selected; click its model or press F1 to select it, then press F1 again or Ctrl+C to center it. Click or drag a box to select your worker or visible manageable towers. Shift toggles membership. Drag to the edge to scroll. Clicking bare ground keeps your selection. Ctrl-click or double-click gathers visible towers of that type, and Ctrl+C or Alt+C centers the current selection or inspection. Ctrl+0–9 stores a local worker or tower group, Shift+digit adds members, a digit recalls it and a double tap centers it; Shift+Tab cycles tower types in a mixed selection and Ctrl+Q/R scopes upgrade or sell to the displayed type. Space cycles up to eight recent located pings for the current area and Backspace cycles revealed sector keeps. With the builder selected, the command card has Rush (E), Repair (R), trade towers on A and S in The Three Watches and simple towers on Y, X, C and V: Watchtower, Ember, Spire and Frost as they unlock. Click a tower or its key and click to place. Hold Shift to keep placing and queue orders. Right-click or Esc cancels targeting. Right-click ground to move, a friendly to follow, an enemy to attack or a damaged allied structure to repair; both builders can repair from nearby. R then click also repairs. Towers take two seconds to activate. With towers selected, Q upgrades the selection, W arms Focus targeting and right-clicking a visible enemy focuses selected towers, E clears focus and R sells. Rush (E) targets a single funded unfinished tower, or arm it before placing one Worker tower so the new site is rushed immediately; the builder walks into range and works twice as fast while in range. On a single completed tower, Relocate (X) previews a legal destination with route and terrain changes; planning allows repeated moves and each combat wave allows one committed team move.
-      Build quickly during the countdown or start the next wave when ready. Raiders pause at turns. Build staggered walls and leave a path open.
-      Only the next wave is shown. Each world keeps the same wave sequence when you retry it from a checkpoint, so build against the warning.
-      Swarm waves bring many fragile enemies for Ember and Frost; heavy waves bring a few tough ones for Spires and focused fire.
-      Hero and tower attacks deal either physical damage (reduced by armor) or magic damage (reduced by resistance). Rowan and Bram deal physical damage; Vela deals magic damage. Aqua bogs slow enemies. Gold highlands extend tower range.
-    </p>
-    <p data-i18n="help.blueprint">
-      Worlds that allow builders offer Blueprint (Engineer) alongside Builder (Foreman) in deployment; Timberwatch is Rifleman-only. Pick a tower and drag to paint. Your builder walks into range and a fleet of construction robots builds nearby towers in parallel: two robots at first, a third at the Old Foundry and a fourth at Rime Cut and later. The six-slot icon row sits directly right of the health bar: 1–4 or clicks equip the ordinary towers, 5–6 stay empty until a Watch trade is available in The Three Watches, slot 5 opens the trade choice while undecided, and 5–6 then equip your trade's attack and aura towers. Q clears the hand or picks the type under the cursor and E is unbound. Grey Copy and Paste buttons copy a boxed layout and paste the latest one, green Upgrade equips the Upgrade tool and red Delete equips the Delete tool; Ctrl+C copies a boxed layout of towers and accepted ghosts. Ctrl+V recalls the latest layout, Shift+wheel browses the last 20 copied layouts, R and Shift+R rotate, H and V flip, and Ctrl+Z cancels remaining unstarted ghosts from the last placement while Ctrl+Shift+Z redoes canceled cells. Ctrl+D equips Remove ghosts: click one ghost or drag a box of your own pending plans, then release to cancel them without touching started sites. Alt+U or the green button equips the Upgrade tool and Alt+D or the red button equips the Delete tool; click a tower or drag a box to preview totals, upgrade each eligible tower once if the team can afford the whole batch, or sell the selected towers immediately. LMB stamps or drags a row with a single type, RMB removes your own pending ghost. With an empty hand, click a tower for read-only inspection and right-click a nearby damaged allied structure to repair it. Hold WASD to walk while carrying a tower or layout; in Blueprint mode the camera stays locked on and follows your builder. Layout previews mark new, identical, waiting-for-gold, waiting-for-robot and blocked cells with symbols and colors. Conflicting or invalid stamps fail whole; identical overlap costs nothing. Choose your builder style before the wave. In Journey you can leave Blueprint for a combat role during a wave. Hover a tower choice for details. Click a tower to select it as the standard builder; Shift-click adds or removes one, double-click selects visible towers of that type, and the Engineer instead opens read-only inspection. Any builder can manage the current land's towers from anywhere. The standard builder uses the upgrade and sell buttons (Q and R); the Engineer uses the Upgrade and Delete tools so a solo Engineer can always upgrade towers or free occupied slots. Upgrading skips maxed and locked towers. Selling removes the selection and frees its world slot (split evenly among deployed seats in new Journeys and Greatwood, shared in older Act I saves, or returned to its owner in older cumulative games). Sales refund the full cost during planning and less in combat. Towers left in earlier lands show their builder, type, level and which land they guard; sale, upgrade and attack previews are removed, and a mixed selection explains why management is unavailable.
-    </p>
-    <p data-i18n="help.towers">
-      Every defense blocks raiders. Players can cross Ember runes. Watchtowers and Spires block everyone.
-    </p>
-    <p data-i18n="help.heroes">
-      Open deployment with the role button and choose a new role; its close button or H closes it without changing anything. During combat, choosing a different character kills your current character and starts the five-second respawn countdown. Right-click ground to move or steer while held, a friendly to follow, or an enemy to chase and keep attacking it. Basic attacks wind up before release; moving before release cancels the hit, while moving after release keeps the damage and next attack time. Press A then click to attack-move, or Shift+right-click to do it immediately. S stops until the next order. Settings lets you adjust targeting priority under Hero controls and bind optional hero commands under Keybindings. Press or hold Space or F1 to snap to or center on your hero; toggle persistent follow with Y, and hold F2–F5 to peek at live teammates in scoreboard order. Alt+click the field or minimap to quick-ping an alert, and Ctrl+click to send a caution ping. Press Q, W, E or R or choose a skill icon, then click the map to cast. Hero controls sets each skill's cast mode: Normal aims, Quick casts on press, and Quick + indicator previews while held before committing on release; self-only skills fire immediately. Escape or right-click cancels targeting. Shift+Q/W/E/R quick casts at the cursor, replacing prior intent and walking into range when needed; Alt+Q/W/E/R self-casts when possible. Hold C to reveal detailed current stats such as health, attack interval and move speed; Ctrl+C cycles the basic stat strip. Hero skills also friendly-fire other heroes caught in their line, area or landing burst; builders and the caster are unaffected. Skill and item keys are rebindable from Settings under Keybindings. Escape cancels targeting and closes the top overlay first, or opens the Menu when nothing else is open.
-      Each hero has a distinct kit: Rowan slows, vaults, snares and storms arrows; Vela pulls, blinks behind a shield, hexes and collapses stars;
-      Bram hooks, shields nearby allies, leaps and shatters the ground. Stuns halt enemies and interrupt Rook's casts and recalls, pulls drag
-      enemies toward the effect, hexes amplify damage taken and shields absorb it. Hover any skill to read its effects.
-      On the Sunken Road, Rook lanes back: dodge his red skill windups, punish his retreats and recalls, and do not dive him under his tower without creeps.
-    </p>
-    <p data-i18n="help.xp">
-      Heroes earn XP from nearby enemy deaths, gain stats on each level and receive a skill point. Learn or upgrade skills with Ctrl+Q/W/E/R
-      or the + button on each skill. In fullscreen Chromium, Keyboard Lock lets Ctrl+W reach the game; Firefox reserves Ctrl+W, so use the + button there. The ultimate unlocks at level 6 and gains another rank every 6 levels. Each area expects four more levels,
-      starting with level 4 on the first Sunken Road; once you out-level the current area, kill XP drops sharply per extra level but never becomes zero. Rook uses the same XP scaling. Active shields and buffs appear under your health bar.
-    </p>
-    <p data-i18n="help.items">
-      Each hero carries a 2×2 pack of four items beside their skills, kept when the hero switches players, rests on the bench, redeploys or is saved. Every named hero starts with a signature item and can carry passives, active items such as the Rally Horn, and single-use consumables such as Warden’s Salve. Click a slot and press U or Use, or press 1, 2, 3 or 5 to use that slot directly. Drag an item out of the pack onto open ground to drop it at the cursor; if the spot is out of reach the hero walks into range first. Drag it onto another hero within two tiles to hand it over. Pressing Use on a passive item does nothing, active items have a cooldown, and consumables are spent. If the pack is full, a new item stays on the ground until a slot is freed. Armor reduces physical damage and resistance reduces magic damage.
-    </p>
+    <h2 id="helpTitle">So wird gespielt</h2>
+    <p>Halte die mittlere Maustaste und ziehe, um die Kamera zu drehen und zu neigen. Mit Umschalt verschiebst du die Ansicht. Auf dem Trackpad verschiebst du die Ansicht mit Alt+Ziehen und drehst bzw. neigst sie mit Alt+Umschalt+Ziehen; mit zwei Fingern scrollst du zum Zoomen, mit Alt+Scrollen drehst und neigst du, mit Umschalt+Scrollen verschiebst du die Ansicht, und Pinch zoomt. Alt+Klick pingt weiterhin, wenn du beim Loslassen nicht gezogen hast. Das geht auch mit den Pfeiltasten, am Bildschirmrand oder per Drag auf der Minimap. Ein Klick ins Spiel bindet die Maus ans Fenster. Esc gibt sie frei, ebenso Chat, Menüs und Textfelder. Vollbild ist davon unabhängig. Empfindlichkeit, Scrolltempo und die Taste zum Freigeben findest du in den Einstellungen unter „Maus &amp; Kamera“. Zoome mit dem Mausrad oder Bild auf/ab. Halte Einfg oder Entf zum Drehen. Auf der Minimap kannst du ebenfalls zoomen und mit der mittleren Maustaste oder Alt+Scrollen drehen. Ein Doppelklick setzt die Ansicht zurück. Zoom ganz raus, um die Weltkarte zu sehen. Zeige auf eine Welt, um ihren Namen zu sehen. Y schaltet die Kameraverfolgung um. Als Held hältst du Leertaste oder F1 für deinen Charakter und F2–F5 für Verbündete. Als Baumeister springst du mit Leertaste durch die letzten Pings und mit Rücktaste durch die Festungen. Mit G und Klick setzt du einen Ping, Alt+Klick schlägt Alarm, Strg+Klick auf freien Boden warnt dein Team. O blendet die Statistik ein und aus. Esc bricht die Zielauswahl ab. Kameraposition, Drehung, Neigung, Zoom und die Minimap-Ansicht werden in diesem Browser gespeichert.</p>
+    <p>Starte als Baumeister. Klicke auf die goldene Markierung an der Ruine, um Wachturm und Glut freizuschalten; wähle einen davon und platziere ihn auf freiem Boden. Halte in der Schlucht vier Wellen lang die Stellung. Bau am Mosswood-Pass ein Labyrinth und verteidige danach die Alte Gießerei. Schalte am Mosswood-Pass Turmspitze und Upgrades auf Stufe II frei, in der Alten Gießerei Upgrades auf Stufe III. Auf der Versunkenen Straße kannst du nach dem Freischalten Helden spielen. Gegen normale Wellen machen sie nur 10 % Schaden. Nutze Stuns, Slows und Pulls, um Gegner in Turmreichweite zu halten. Klicke auf Gegner, um HP, Rüstung und Resistenzen zu sehen. Mit H öffnest und schließt du die Charakterauswahl. Links siehst du dein Team, Bots und Tauschanfragen, rechts die verfügbaren Charaktere. In der Planungsphase wechselst du sofort. Im Kampf stirbt dein Charakter beim Wechsel. Sobald du einen neuen gewählt hast, dauert der Respawn fünf Sekunden. O öffnet die Statistik mit Rollen, Respawns, Bauplätzen, Reservierungen, Items und Kills. Halte Tab für einen kurzen Blick auf die Statistik. Beim Baumeister wechselt Umschalt+Tab den Turmtyp in der Auswahl. Wellen und Belagerungen starten nach dem Countdown. Du kannst die nächste Welle auch früher starten. Der Countdown läuft in der Charakterauswahl und in Entdeckungsdialogen weiter. Nur „Für alle pausieren“ (standardmäßig P oder im Menü) stoppt ihn. Auf der Versunkenen Straße begleitest du eure Minions. Zerstöre zuerst die roten Türme, dann den Nexus. Kills bringen dem Team Gold. Ab einem Limit pro Belagerung gibt es weniger Gold pro Kill. In Timberwatch startet der Kampf, sobald der erste Schütze spawnt. Bots füllen beide Teams auf mindestens fünf Spieler auf. Jedes Team startet mit 300 Tickets. Jede eurer unumkämpften Flaggen kostet den Gegner 1 Ticket pro Sekunde. Jeder Tod kostet dein Team 1 Ticket. Wer zuerst bei null ist, verliert. Sind beide Teams gleichzeitig bei null, gewinnt das Team mit mehr Flaggen. Bei Gleichstand entscheidet die nächste Führung. Als Schütze bewegst du dich mit WASD und zielst mit der Maus oder den Pfeiltasten. Mit Leertaste springst du auf Gebäude. Du startest mit Pistole (2) und Messer (3). Die Pistole feuert einmal pro Klick. Das Messer trifft nur aus der Nähe und nicht durch Deckung. Öffne am eigenen Spawn mit B das Kaufmenü. Mit Teamgold kaufst du AK-47, AWP, Pumpgun, Flashbang oder HE-Granate für diesen Kampf. 1 zieht die Hauptwaffe, Rechtsklick zoomt mit der AWP. Mit R lädst du nach. Bei der Pumpgun kannst du nach jeder Patrone abbrechen. Das Mausrad wechselt die Ausrüstung. Mit 4 oder E wählst du die Granate. E wechselt auch zwischen beiden Typen. Halte die linke Maustaste zum Ausholen und lass zum Werfen los. Danach hast du wieder die vorige Waffe in der Hand. Bewegung und Rückstoß vergrößern das Fadenkreuz. Mit Umschalt gehst du langsamer und zielst genauer. Mit C duckst du dich und reduzierst den Rückstoß. Kopftreffer machen mehr Schaden, Beintreffer weniger. Beim Spawn ist die Maus ans Spiel gebunden. Esc gibt sie frei, ein Klick ins Spiel bindet sie wieder. Auf der Minimap siehst du dein Team, gesichtete Gegner, letzte Todesfälle (×) und die letzte bekannte Position verschwundener Gegner (?). Mit G oder Alt+F und Klick auf Karte oder Minimap pingst du für dein Team. In der Egoansicht nutzt du Alt+F und klickst auf den Boden. Jeder hat eine eigene Pingfarbe. Pings bleiben auch auf der Weltkarte sichtbar. Am Ende von „Das letzte Licht“ kämpft ihr gegen Rook. Erobert die Flaggen für Deckungsfeuer. Baumeister halten die Straße mit Türmen und nutzen die beiden Goldplattformen. Schützen kämpfen um die Flaggen und die Schützenstellungen. Rook hat drei Phasen. Achte auf Linien und Kreise am Boden. Weiche seinen Hieben und Anstürmen aus. Greif an, wenn seine Waffe feststeckt oder er Luft holen muss. Bei null Boss-HP öffnen sich beide Wege. Beide Baumeister können verbündete Gebäude für 5 Gold reparieren. Vorsicht vor Friendly Fire! Turmschüsse treffen auch verbündete Helden. Glut und Frost können sie im Radius ihrer Explosion erwischen. Auf der Reise teilt ihr euch Leben und Funde. Jedes neue Gebiet hat eigenes Gold und eigene Bauplätze. Beim Weiterziehen verfallen offene Aufträge. Alte Türme blockieren weiter Wege und Sicht, schießen aber nicht mehr. Ihr könnt sie weder verkaufen noch verbessern. Sie belegen im neuen Gebiet keine Plätze. Beim Rollenwechsel behältst du Türme und Bauplätze. Timberwatch hat kein eigenes Gebietsbudget. Funde aus solchen Abschnitten werden im nächsten Gebiet mit eigenem Gold gutgeschrieben. Nach Timberwatch ist das Rime Cut. Erkunde am Mosswood-Pass, in der Alten Gießerei und auf der Versunkenen Straße den Wald auf beiden Seiten des Wegs. Versteckte Pfade tauchen erst aus dem Nebel auf, wenn ein Held oder Baumeister nahe genug ist. Dort findest du dauerhafte Buffs und Items. Lauf mit einem Helden darüber, um sie aufzuheben. Bei einer Niederlage startet ihr am letzten Gebietscheckpoint mit euren aktuellen Charakteren an der Festung. In Greatwood beginnt ihr die aktuelle Welle von vorn. In Die Drei Wachen ist jeder Platz ein Baumeister mit einem der beiden Stile und einem gesperrten Wachberuf; baue in den sechs Lichtungen und nutze die beiden Berufspläne sowie lokale Auren. F6, F7 und F9 richten die Nord-, Mittel- und Südstraße aus.</p>
+    <p>In der Reise spielst du die Kampagne ab der gewählten Welt. Im Endlosmodus bleibst du in einer Welt. Neue Reisen haben meist 20 Bauplätze pro Gebiet. Auf der Versunkenen Straße und an der Fährglocke sind es zwei, in Timberwatch keine. In Greatwood teilen sich alle drei Straßen 20 Plätze. Das Team teilt die Plätze gleichmäßig unter allen aktiven Spielern auf. Die ersten Spieler in der Liste bekommen übrige Plätze. Mehr Spieler erhöhen das Limit nicht. Im Endlosmodus und in älteren Spielständen mit fortlaufendem Baulimit kommen die Plätze jeder Welt dazu. Unbenutzte Plätze bleiben erhalten. Neben dem Gold siehst du deine Bauplätze und die des Teams. Zeige auf die Punkte, um zu sehen, wer wie viele Plätze belegt, reserviert oder frei hat. Auch geplante Türme reservieren einen Platz, selbst wenn noch Gold fehlt. Stornierte und übersprungene Aufträge geben den Platz frei. Beim Baustart zählt der Turm statt der Reservierung. Verkaufte oder zerstörte Türme geben ihren Platz wieder frei. Upgrades und Reparaturen kosten nur Gold. Verlässt jemand das Spiel, zählen seine Türme weiter zum Teamlimit. Dein Baumeister ist anfangs ausgewählt. Klicke ihn an oder drücke F1. Drücke F1 erneut oder Strg+C, um die Kamera auf ihn zu zentrieren. Klicke auf Einheiten oder ziehe einen Auswahlrahmen. Mit Umschalt fügst du Einheiten hinzu oder entfernst sie. Ein Klick auf freien Boden behält die Auswahl. Strg+Klick oder Doppelklick wählt alle sichtbaren Türme desselben Typs. Strg+C oder Alt+C zentriert die Auswahl. Strg+0–9 speichert Gruppen, Umschalt+Ziffer fügt Einheiten hinzu. Drücke die Ziffer einmal zum Auswählen und zweimal zum Zentrieren. Umschalt+Tab wechselt zwischen Turmtypen. Strg+Q oder Strg+R verbessert oder verkauft nur den angezeigten Typ. Leertaste springt durch die letzten acht Pings im Gebiet, Rücktaste durch die Festungen. Mit dem Baumeister zeigt die Befehlskarte Beschleunigen (E), Reparieren (R), in Die Drei Wachen die Berufstürme auf A und S sowie die einfachen Türme auf Y, X, C und V: Wachturm, Glut, Turmspitze und Frostturm. Wähle einen Turm oder seine Taste und klicke zum Bauen. Halte Umschalt, um weiter zu platzieren und Aufträge anzuhängen. Rechtsklick oder Esc bricht die Zielauswahl ab. Mit Rechtsklick schickst du ihn an eine Stelle, lässt ihn Verbündeten folgen oder Gegner angreifen. Rechtsklick auf ein beschädigtes Gebäude oder R und Klick startet die Reparatur aus der Nähe. Türme brauchen zwei Sekunden, bis sie aktiv sind. Bei ausgewählten Türmen startet Q ein Upgrade. Mit W und Klick oder per Rechtsklick fokussierst du einen sichtbaren Gegner. E hebt den Fokus auf, R verkauft. Drücke E und wähle eine bezahlte Baustelle oder drücke E vor dem Platzieren. Dein Baumeister läuft hin und baut doppelt so schnell, solange er in Reichweite bleibt. Mit X versetzt du einen einzelnen fertigen Turm. Die Vorschau zeigt Änderungen an Weg und Gelände. In der Planung kannst du beliebig oft versetzen, im Kampf nur einmal pro Team und Welle. Räuber bremsen in Kurven. Bau versetzte Mauern und lass immer einen Weg frei. Du siehst nur die nächste Welle. Ab dem Checkpoint bleibt die Reihenfolge gleich. Glut und Frost treffen ganze Gruppen, Turmspitzen und Fokusfeuer helfen gegen zähe Gegner. Rüstung senkt physischen Schaden, Magieresistenz senkt Magieschaden. Rowan und Bram machen physischen Schaden, Vela Magieschaden. Türkise Sümpfe bremsen Gegner. Goldene Anhöhen erhöhen die Turmreichweite.</p>
+    <p>Wo du bauen kannst, hast du die Wahl zwischen Baumeister (Vorarbeiter) und Bauplan (Ingenieur). In Timberwatch spielen alle Schützen. Wähle deinen Baustil vor der Welle. Auf der Reise kannst du als Ingenieur auch während der Welle in eine Kampfrolle wechseln. Wähle einen Turm und ziehe mit gedrückter linker Maustaste eine Reihe. Dein Ingenieur läuft hin und seine Roboter bauen mehrere Türme gleichzeitig. Du startest mit zwei Robotern. In der Alten Gießerei kommt der dritte dazu, ab Rime Cut der vierte. Mit WASD bewegst du dich auch beim Planen. Die Kamera folgt dir. Die Schnellleiste mit sechs Symbolen sitzt direkt rechts neben dem Lebensbalken: 1–4 oder Klicks wählen die einfachen Türme, 5–6 bleiben leer, bis in Die Drei Wachen ein Wachberuf verfügbar ist, Feld 5 öffnet die Berufswahl, solange keine gewählt ist, danach belegen 5–6 Angriffs- und Aura-Turm des Berufs. Q hebt die Auswahl auf oder übernimmt den Turmtyp unter dem Cursor, E ist nicht belegt. Graue Kopieren- und Einfügen-Schaltflächen kopieren ein Rechteck und fügen das letzte Layout ein, grün Verbessern wählt das Upgrade-Tool und rot Löschen das Löschwerkzeug; Strg+C kopiert Türme und Bauaufträge im markierten Bereich. Strg+V holt das letzte Layout. Mit Umschalt+Mausrad wechselst du zwischen den letzten 20 Kopien. R dreht das Layout, Umschalt+R dreht zurück. H und V spiegeln es. Farben und Symbole markieren neue, identische und blockierte Felder sowie Aufträge, die auf Gold oder Roboter warten. Identische Türme kosten nichts extra. Ein ungültiges Feld blockiert das ganze Layout. Linksklick platziert es. Rechtsklick storniert einen eigenen offenen Auftrag. Strg+Z nimmt die letzte Platzierung zurück, soweit der Bau noch nicht begonnen hat. Strg+Umschalt+Z stellt diese Aufträge wieder her. Mit Strg+D und Klick oder Auswahlrahmen stornierst du offene Aufträge. Laufende Baustellen bleiben erhalten. Ohne Bauauswahl zeigt ein Klick die Turmwerte. Rechtsklick repariert ein beschädigtes verbündetes Gebäude in der Nähe. Beide Baumeister können Türme im aktuellen Gebiet von überall verwalten. Als Vorarbeiter nutzt du Q für Upgrades und R zum Verkaufen. Als Ingenieur wählst du mit Alt+U oder der grünen Schaltfläche das Upgrade-Tool und mit Alt+D oder der roten Schaltfläche das Löschwerkzeug. Klicke einen Turm an oder ziehe einen Rahmen, um die Gesamtkosten zu sehen. Wenn das Team genug Gold hat, steigen alle geeigneten Türme um eine Stufe. Gesperrte Türme und Türme auf Maximalstufe werden übersprungen. Verkäufe werden beim Loslassen sofort ausgeführt. Beim Verkauf wird der Bauplatz wieder frei. In der Planung bekommst du den vollen Preis zurück, im Kampf weniger. Bei Türmen in früheren Gebieten siehst du noch Typ, Stufe, Baumeister und Standort. Du kannst sie nicht mehr verwalten.</p>
+    <p>Jede Verteidigung blockiert Räuber. Spieler können Glut-Runen überqueren. Wachtürme und Turmspitzen blockieren alle.</p>
+    <p>H öffnet und schließt die Charakterauswahl. Ein Wechsel im Kampf kostet dich dein Leben und fünf Sekunden bis zum Respawn. Rechtsklick bewegt deinen Helden. Halte die Taste zum Steuern gedrückt. Rechtsklick auf Verbündete lässt dich folgen, Rechtsklick auf Gegner lässt dich verfolgen und angreifen. Bewegst du dich beim Ausholen, brichst du den Autoattack ab. Nach dem Auslösen kannst du sofort weiterlaufen, ohne Schaden oder Angriffstempo zu verlieren. Für Attack Move drückst du A und klickst oder nutzt direkt Umschalt+Rechtsklick. S stoppt deinen Helden bis zum nächsten Befehl. Die Zielpriorität findest du in den Einstellungen unter „Heldensteuerung“. Leertaste oder F1 zentriert die Kamera auf dich. Halten lässt sie dir folgen, Y schaltet die Verfolgung dauerhaft um. F2–F5 zeigt dir lebende Verbündete in der Reihenfolge der Statistik. Alt+Klick pingt Alarm, Strg+Klick warnt dein Team. Drücke Q, W, E oder R oder klicke einen Skill an und wähle dein Ziel. Den Cast-Modus für jeden Skill stellst du unter „Heldensteuerung“ ein. Normal erfordert einen Klick. Quickcast löst beim Drücken aus, Quickcast mit Vorschau beim Loslassen. Skills, die nur auf dich wirken, lösen sofort aus. Esc oder Rechtsklick bricht das Zielen ab. Umschalt+Q/W/E/R ersetzt den aktuellen Befehl durch einen Quickcast am Cursor. Dein Held läuft bei Bedarf in Reichweite. Alt+Q/W/E/R wirkt den Skill auf dich selbst, falls möglich. Halte C für aktuelle Werte wie HP, Angriffstempo und Lauftempo. Strg+C blendet die Basiswerte ein oder aus. Skills treffen auch andere Helden im Zielgebiet, selbst beim Landen. Du selbst und Baumeister bleiben verschont. Hotkeys für Skills und Items kannst du in den Einstellungen unter „Tastenbelegung“ ändern. Esc schließt das oberste Fenster oder öffnet das Menü. Rowan bremst und fesselt Gegner, springt und lässt Pfeile regnen. Vela zieht Gegner heran, teleportiert sich mit einem Schild, verflucht Ziele und lässt Sterne kollabieren. Bram zieht Gegner mit seinem Haken heran, schützt Verbündete, springt und schlägt auf den Boden. Stuns stoppen Gegner und unterbrechen Rooks Skills und seinen Rückruf. Flüche erhöhen den erlittenen Schaden, Schilde fangen ihn ab. Zeige auf einen Skill, um seine Wirkung zu sehen. Weiche auf der Versunkenen Straße den roten Markierungen aus. Greif an, wenn Rook sich zurückzieht oder zurückruft. Geh ohne Minions nicht unter seinen Turm.</p>
+    <p>Wenn Gegner in deiner Nähe sterben, bekommst du XP. Mit jedem Level steigen deine Werte und du bekommst einen Skillpunkt. Mit Strg+Q/W/E/R oder dem Plus am Skill lernst oder verbesserst du ihn. Im Vollbild von Chromium erreicht Strg+W dank Keyboard Lock das Spiel; Firefox reserviert Strg+W, nutze dort das Plus. Deine Ulti ist ab Level 6 verfügbar. Alle sechs Level kannst du sie erneut skillen. Auf der ersten Versunkenen Straße liegt das empfohlene Level bei 4. Pro Gebiet steigt es um vier. Über diesem Level bekommst du mit jedem weiteren Level deutlich weniger XP, aber immer noch etwas. Das gilt auch für Rook. Schilde und Buffs siehst du unter deinem HP-Balken.</p>
+    <p>Jeder Held hat vier Item-Slots. Das Inventar bleibt beim Helden, auch beim Spielerwechsel, auf der Bank, nach dem Respawn und beim Laden eines Spielstands. Jeder benannte Held startet mit einem eigenen Item. Passive Items wirken automatisch. Aktive Items wie das Sammelhorn haben einen Cooldown. Die Wächter-Salbe kannst du nur einmal benutzen. Wähle ein Item und drücke U oder klicke auf „Benutzen“. Mit 1, 2, 3 oder 5 benutzt du den jeweiligen Slot direkt. Ziehe ein Item auf den Boden, um es abzulegen. Dein Held läuft bei Bedarf in Reichweite. Ziehe es auf einen anderen Helden, um es ihm zu geben. Er darf höchstens zwei Felder entfernt sein. Ist dein Inventar voll, bleiben neue Items liegen. Rüstung reduziert physischen Schaden, Magieresistenz reduziert Magieschaden.</p>
     <div id="guide"></div>
-    <p data-i18n="help.guidedTips">The first five lands show short guided tips that highlight the next thing to click. Dismiss a tip or skip them entirely; replay them from How to Play with Replay guided tips.</p>
-    <p data-i18n="help.pause">Friends share gold. Pause for everyone in the Menu freezes the countdown and combat for everyone; building and planning controls stay available while paused.</p>
-    <p data-i18n="help.chat">Press Enter to chat with the lobby and every run. Enter sends, Esc cancels. Alt-click a learned skill to share its cooldown globally.</p>
+    <p>In den ersten fünf Gebieten zeigen dir kurze Tipps, wo du klicken kannst. Du kannst einzelne Tipps schließen oder alle überspringen. Unter „So wird gespielt“ kannst du sie mit „Tutorial-Tipps wiederholen“ zurücksetzen.</p>
+    <p>Ihr teilt euch das Gold. „Für alle pausieren“ friert Kampf und Countdown für alle ein (standardmäßig mit P oder im Menü). Ihr könnt weiter planen und bauen.</p>
+    <p>Enter öffnet den globalen Chat und sendet deine Nachricht. Esc bricht ab. Mit Alt+Klick auf einen erlernten Skill postest du seinen Cooldown im globalen Chat.</p>
     <div id="helpActions" class="menu-commands" data-run-only>
       <hr class="menu-separator" aria-hidden="true">
       <button id="replayGuide" type="button" class="menu-command menu-command-soft">
         <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span data-i18n="menu.replayGuide">Replay guided tips</span>
+        <span>Tutorial-Tipps wiederholen</span>
       </button>
-      <small class="menu-command-note" data-i18n="menu.replayGuideHint">Resets the early hints and highlights.</small>
+      <small class="menu-command-note">Setzt die frühen Hinweise und Markierungen zurück.</small>
     </div>
-    <form method="dialog"><button data-i18n="help.gotIt">Got it</button></form>
+    <form method="dialog"><button>Verstanden</button></form>
   </dialog>
   <dialog id="discovery" aria-labelledby="discoveryTitle">
     <h2 id="discoveryTitle"></h2>
     <p id="discoveryHint"></p>
-    <footer class="discovery-actions"><button id="discoveryGotIt" type="button" data-i18n="discovery.gotIt">Got it</button></footer>
+    <footer class="discovery-actions"><button id="discoveryGotIt" type="button">Verstanden</button></footer>
   </dialog>
   <dialog id="deploy" aria-labelledby="zone">
     <div class="deploy-head">
@@ -324,38 +275,38 @@
       </div>
     </div>
     <div id="respawn" hidden>
-      <div class="respawn-copy"><span id="respawnLabel" data-i18n="deploy.respawningAs">Respawning as</span><strong id="respawnName"></strong></div>
+      <div class="respawn-copy"><span id="respawnLabel">Respawn als</span><strong id="respawnName"></strong></div>
       <strong id="respawnCount" role="timer"></strong>
-      <div id="respawnTrack" class="respawn-track" role="progressbar" aria-label="Respawn countdown" data-i18n-aria-label="hud.respawnCountdown" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div id="respawnTrack" class="respawn-track" role="progressbar" aria-label="Respawn-Timer" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
         <i id="respawnFill"></i>
       </div>
     </div>
     <div class="deploy-columns">
-      <section class="deploy-panel deploy-party-panel" aria-label="Party" data-i18n-aria-label="deploy.party">
-        <div class="deploy-panel-head"><strong data-i18n="deploy.party">Party</strong><span id="deployRosterCount"></span></div>
+      <section class="deploy-panel deploy-party-panel" aria-label="Gruppe">
+        <div class="deploy-panel-head"><strong>Gruppe</strong><span id="deployRosterCount"></span></div>
         <div id="deploySwap" class="deploy-swap" hidden></div>
-        <ul id="deployRosterList" class="player-list room-slots deploy-roster-slots" aria-label="Party slots" data-i18n-aria-label="deploy.partySlots"></ul>
+        <ul id="deployRosterList" class="player-list room-slots deploy-roster-slots" aria-label="Gruppenplätze"></ul>
       </section>
-      <section class="deploy-panel deploy-pool-panel" aria-label="Character pool" data-i18n-aria-label="deploy.characterPool">
-        <div class="deploy-panel-head"><strong data-i18n="deploy.characterPool">Character pool</strong><span id="deployPoolCount"></span></div>
+      <section class="deploy-panel deploy-pool-panel" aria-label="Charakterpool">
+        <div class="deploy-panel-head"><strong>Charakterpool</strong><span id="deployPoolCount"></span></div>
         <p id="deployPoolHint" class="deploy-pool-hint"></p>
         <div id="roster"></div>
       </section>
     </div>
     <p id="deployHint"></p>
-    <footer><button id="deployUnlockHeroes" type="button" hidden data-i18n="discovery.unlockHeroes">Unlock heroes</button><button id="runs" data-i18n="deploy.leaveSwitch">Leave / switch run</button><button id="watch" data-i18n="deploy.watch">Watch</button></footer>
+    <footer><button id="deployUnlockHeroes" type="button" hidden>Helden freischalten</button><button id="runs">Run verlassen / wechseln</button><button id="watch">Zuschauen</button></footer>
   </dialog>
-  <dialog id="menu" aria-label="Menu" data-i18n-aria-label="hud.menu">
+  <dialog id="menu" aria-label="Menü">
     <div class="menu-top">
-      <button id="menuClose" type="button" class="dialog-close" aria-label="Close" data-i18n-aria-label="common.close">×</button>
+      <button id="menuClose" type="button" class="dialog-close" aria-label="Schließen">×</button>
     </div>
-    <nav class="menu-nav" aria-label="Menu navigation" data-i18n-aria-label="menu.navAria">
+    <nav class="menu-nav" aria-label="Menü-Navigation">
       <button id="openHowTo" type="button" class="menu-nav-row">
-        <span data-i18n="menu.howTo">How to play</span>
+        <span>So wird gespielt</span>
         <span class="menu-chevron" aria-hidden="true">›</span>
       </button>
       <button id="openSettings" type="button" class="menu-nav-row">
-        <span data-i18n="menu.settings">Settings</span>
+        <span>Einstellungen</span>
         <span class="menu-chevron" aria-hidden="true">›</span>
       </button>
     </nav>
@@ -364,29 +315,29 @@
       <button id="pauseGame" type="button" class="menu-command menu-pause" data-paused="false">
         <svg class="menu-icon menu-pause-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg>
         <svg class="menu-icon menu-resume-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg>
-        <span id="pauseLabel" data-i18n="menu.pause">Pause for everyone</span>
+        <span id="pauseLabel">Für alle pausieren</span>
       </button>
       <button id="returnPatrol" type="button" class="menu-command" hidden>
         <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 7H6v10h4M6 12h8a4 4 0 0 1 4 4v1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span data-i18n="menu.returnCamp">Return party to Camp</span>
+        <span>Gruppe ins Lager zurückbringen</span>
       </button>
       <button id="newRun" type="button" class="menu-command">
         <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 7h4v10h-4M18 12h-8a4 4 0 0 0-4 4v1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span data-i18n="menu.newRun">Leave / switch run</span>
+        <span>Run verlassen / wechseln</span>
       </button>
       <div class="menu-restart-group">
         <button id="restart" type="button" class="menu-command menu-restart">
           <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span class="menu-command-copy">
-            <span id="restartLabel" data-i18n="menu.restart">Restart run for everyone</span>
+            <span id="restartLabel">Run für alle neu starten</span>
             <small id="restartHint" hidden></small>
           </span>
         </button>
         <div id="restartConfirm" class="restart-confirm" role="alert" hidden>
-          <p id="restartConfirmText" data-i18n="menu.restartConfirm">Restart this run for everyone?</p>
+          <p id="restartConfirmText">Diesen Run für alle neu starten?</p>
           <div class="restart-confirm-actions">
-            <button id="restartCancel" type="button" class="plain" data-i18n="common.cancel">Cancel</button>
-            <button id="restartConfirmButton" type="button" class="danger" data-i18n="menu.restartConfirmAction">Restart</button>
+            <button id="restartCancel" type="button" class="plain">Abbrechen</button>
+            <button id="restartConfirmButton" type="button" class="danger">Neu starten</button>
           </div>
         </div>
       </div>
@@ -394,92 +345,88 @@
   </dialog>
   <dialog id="settings" aria-labelledby="settingsTitle">
     <div class="settings-head">
-      <button id="settingsBack" type="button" class="menu-back" aria-label="Back" data-i18n-aria-label="common.back">
+      <button id="settingsBack" type="button" class="menu-back" aria-label="Zurück">
         <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span data-i18n="common.back">Back</span>
+        <span>Zurück</span>
       </button>
-      <h2 id="settingsTitle" data-i18n="settings.title">Settings</h2>
-      <button id="settingsClose" type="button" class="dialog-close" aria-label="Close" data-i18n-aria-label="common.close">×</button>
+      <h2 id="settingsTitle">Einstellungen</h2>
+      <button id="settingsClose" type="button" class="dialog-close" aria-label="Schließen">×</button>
     </div>
-    <div id="settingsTabs" class="settings-tabs" role="tablist" aria-label="Settings sections" data-i18n-aria-label="settings.tabsAria">
-      <button id="settingsTabMouse" type="button" class="settings-tab" role="tab" aria-selected="true" aria-controls="settingsPanelMouse" tabindex="0" data-settings-tab="mouse"><span data-i18n="settings.tab.mouse">Mouse &amp; Camera</span></button>
-      <button id="settingsTabGeneral" type="button" class="settings-tab" role="tab" aria-selected="false" aria-controls="settingsPanelGeneral" tabindex="-1" data-settings-tab="general"><span data-i18n="settings.tab.general">General</span></button>
-      <button id="settingsTabHero" type="button" class="settings-tab" role="tab" aria-selected="false" aria-controls="settingsPanelHero" tabindex="-1" data-settings-tab="hero" hidden><span data-i18n="settings.tab.hero">Hero controls</span></button>
-      <button id="settingsTabKeys" type="button" class="settings-tab" role="tab" aria-selected="false" aria-controls="settingsPanelKeys" tabindex="-1" data-settings-tab="keys" hidden><span data-i18n="settings.tab.keys">Keybindings</span></button>
-      <button id="settingsTabProfile" type="button" class="settings-tab" role="tab" aria-selected="false" aria-controls="settingsPanelProfile" tabindex="-1" data-settings-tab="profile"><span data-i18n="settings.tab.profile">Player profile</span></button>
+    <div id="settingsTabs" class="settings-tabs" role="tablist" aria-label="Einstellungsbereiche">
+      <button id="settingsTabMouse" type="button" class="settings-tab" role="tab" aria-selected="true" aria-controls="settingsPanelMouse" tabindex="0" data-settings-tab="mouse"><span>Maus &amp; Kamera</span></button>
+      <button id="settingsTabGeneral" type="button" class="settings-tab" role="tab" aria-selected="false" aria-controls="settingsPanelGeneral" tabindex="-1" data-settings-tab="general"><span>Allgemein</span></button>
+      <button id="settingsTabHero" type="button" class="settings-tab" role="tab" aria-selected="false" aria-controls="settingsPanelHero" tabindex="-1" data-settings-tab="hero" hidden><span>Heldensteuerung</span></button>
+      <button id="settingsTabKeys" type="button" class="settings-tab" role="tab" aria-selected="false" aria-controls="settingsPanelKeys" tabindex="-1" data-settings-tab="keys" hidden><span>Tastenbelegung</span></button>
+      <button id="settingsTabProfile" type="button" class="settings-tab" role="tab" aria-selected="false" aria-controls="settingsPanelProfile" tabindex="-1" data-settings-tab="profile"><span>Spielerprofil</span></button>
     </div>
     <div id="settingsBody">
       <section id="settingsPanelMouse" class="settings-panel" role="tabpanel" aria-labelledby="settingsTabMouse" tabindex="0">
-        <p id="pointerOverheadNote" class="settings-note" data-i18n="settings.overheadOnly" hidden>Applies to overhead play only. First-person aim is unchanged.</p>
-        <small class="settings-autosave" data-i18n="settings.autoSave">Changes apply immediately and are saved in this browser.</small>
-        <section id="pointerSettings" class="settings-group" aria-label="Camera and cursor" data-i18n-aria-label="settings.camera">
+        <p id="pointerOverheadNote" class="settings-note" hidden>Gilt nur für die Draufsicht. Das Zielen in der Ego-Perspektive bleibt unverändert.</p>
+        <small class="settings-autosave">Änderungen gelten sofort und werden in diesem Browser gespeichert.</small>
+        <section id="pointerSettings" class="settings-group" aria-label="Kamera und Cursor">
           <label class="setting-row" for="cursorSensitivity">
-            <span class="setting-label"><span data-i18n="settings.cursorSensitivity">Cursor sensitivity</span> <output id="cursorSensitivityValue" for="cursorSensitivity">1×</output></span>
+            <span class="setting-label"><span>Cursorempfindlichkeit</span> <output id="cursorSensitivityValue" for="cursorSensitivity">1×</output></span>
             <input id="cursorSensitivity" type="range" min="0.25" max="4" step="0.05" value="1">
-            <small data-i18n="settings.cursorSensitivityHint">Adjust the confined cursor speed.</small>
+            <small>Geschwindigkeit des Cursors im Spielfeld anpassen.</small>
           </label>
           <label class="setting-row" for="edgeSensitivity">
-            <span class="setting-label"><span data-i18n="settings.edgeSensitivity">Edge scroll speed</span> <output id="edgeSensitivityValue" for="edgeSensitivity">1×</output></span>
+            <span class="setting-label"><span>Randscrollgeschwindigkeit</span> <output id="edgeSensitivityValue" for="edgeSensitivity">1×</output></span>
             <input id="edgeSensitivity" type="range" min="0.25" max="4" step="0.05" value="1">
-            <small data-i18n="settings.edgeSensitivityHint">Camera pan speed at screen edges and with arrow keys.</small>
+            <small>Tempo beim Scrollen am Bildschirmrand und mit den Pfeiltasten.</small>
           </label>
           <button id="releaseKeyButton" type="button" class="setting-button">
-            <span id="releaseKeyLabel" data-i18n="settings.releaseKey">Cursor release key</span>
-            <small data-i18n="settings.releaseKeyHint">Choose the key that releases a confined cursor.</small>
+            <span id="releaseKeyLabel">Cursor freigeben</span>
+            <small>Wähle die Taste, mit der du den Cursor aus dem Spielfeld löst.</small>
           </button>
         </section>
       </section>
       <section id="settingsPanelGeneral" class="settings-panel" role="tabpanel" aria-labelledby="settingsTabGeneral" tabindex="0" hidden>
-        <small class="settings-autosave" data-i18n="settings.autoSave">Changes apply immediately and are saved in this browser.</small>
-        <section id="languageSettings" class="settings-group" aria-label="Language / Sprache" data-i18n-aria-label="settings.languageAria">
-          <strong class="binding-title" data-i18n="settings.language">Language / Sprache</strong>
-          <div id="settingsLanguage" class="language-control" role="group" aria-label="Language / Sprache" data-i18n-aria-label="settings.languageAria"></div>
-        </section>
-        <section id="soundSettings" class="settings-group" aria-label="Sound" data-i18n-aria-label="settings.sound">
-          <strong class="binding-title" data-i18n="settings.sound">Sound</strong>
+        <small class="settings-autosave">Änderungen gelten sofort und werden in diesem Browser gespeichert.</small>
+        <section id="soundSettings" class="settings-group" aria-label="Ton">
+          <strong class="binding-title">Ton</strong>
           <label class="setting-row setting-toggle" for="soundMuted">
-            <span class="setting-label"><span data-i18n="settings.muteAll">Mute all sound</span> <input id="soundMuted" type="checkbox"></span>
-            <small data-i18n="settings.muteAllHint">Silences gameplay audio.</small>
+            <span class="setting-label"><span>Gesamten Ton stummschalten</span> <input id="soundMuted" type="checkbox"></span>
+            <small>Schaltet den Spielton stumm.</small>
           </label>
           <label class="setting-row" for="effectsVolume">
-            <span class="setting-label"><span data-i18n="settings.effectsVolume">Effects volume</span> <output id="effectsVolumeValue" for="effectsVolume">100%</output></span>
+            <span class="setting-label"><span>Effektlautstärke</span> <output id="effectsVolumeValue" for="effectsVolume">100%</output></span>
             <input id="effectsVolume" type="range" min="0" max="1" step="0.05" value="1">
-            <small data-i18n="settings.effectsVolumeHint">Orders, construction, combat, warnings and puzzle bells.</small>
+            <small>Befehle, Bau, Kampf, Warnungen und Rätselglocken.</small>
           </label>
           <label class="setting-row" for="ambienceVolume">
-            <span class="setting-label"><span data-i18n="settings.ambienceVolume">Ambience volume</span> <output id="ambienceVolumeValue" for="ambienceVolume">100%</output></span>
+            <span class="setting-label"><span>Umgebungslautstärke</span> <output id="ambienceVolumeValue" for="ambienceVolume">100%</output></span>
             <input id="ambienceVolume" type="range" min="0" max="1" step="0.05" value="1">
-            <small data-i18n="settings.ambienceVolumeHint">Low outdoor beds.</small>
+            <small>Leise Außenatmosphäre.</small>
           </label>
         </section>
       </section>
       <section id="settingsPanelHero" class="settings-panel" role="tabpanel" aria-labelledby="settingsTabHero" tabindex="0" hidden>
-        <small class="settings-autosave" data-i18n="settings.autoSave">Changes apply immediately and are saved in this browser.</small>
-        <section id="gameplaySettings" class="settings-group" aria-label="Hero controls" data-i18n-aria-label="settings.heroControls">
-          <strong class="binding-title" data-i18n="settings.heroControls">Hero controls</strong>
+        <small class="settings-autosave">Änderungen gelten sofort und werden in diesem Browser gespeichert.</small>
+        <section id="gameplaySettings" class="settings-group" aria-label="Heldensteuerung">
+          <strong class="binding-title">Heldensteuerung</strong>
           <button id="cursorPriority" type="button" class="setting-button">
-            <span id="cursorPriorityLabel" data-i18n="settings.attackMovePriority">Attack-move priority</span>
-            <small data-i18n="settings.attackMovePriorityHint">Prefer targets near the clicked point instead of nearest to your hero.</small>
+            <span id="cursorPriorityLabel">Zielpriorität beim Attack Move</span>
+            <small>Wähle, ob dein Held zuerst Gegner in deiner Nähe oder am Cursor angreift.</small>
           </button>
-          <section id="castSettings" aria-label="Skill cast modes" data-i18n-aria-label="settings.castModes">
-            <div class="binding-head"><strong data-i18n="settings.castModes">Skill cast modes</strong><small data-i18n="settings.castModesHint">Normal aims, Quick casts on press, Quick + indicator previews while held.</small></div>
+          <section id="castSettings" aria-label="Cast-Modus">
+            <div class="binding-head"><strong>Cast-Modus</strong><small>Normal mit Klick bestätigen. Bei Quickcast reicht ein Tastendruck. Mit Vorschau zielst du beim Halten und castest beim Loslassen.</small></div>
             <div id="castModeRows"></div>
           </section>
         </section>
       </section>
       <section id="settingsPanelKeys" class="settings-panel settings-keys-panel" role="tabpanel" aria-labelledby="settingsTabKeys" tabindex="0" hidden>
         <div class="settings-keys-head">
-          <small data-i18n="keybindings.hint">Click a binding, then press a key. Esc cancels.</small>
-          <button id="resetBindings" type="button" class="plain" data-i18n="keybindings.reset">Reset shown groups</button>
+          <small>Belegung anklicken und dann eine Taste drücken. Esc bricht ab.</small>
+          <button id="resetBindings" type="button" class="plain">Angezeigte Gruppen zurücksetzen</button>
         </div>
         <div id="bindingRows"></div>
       </section>
       <section id="settingsPanelProfile" class="settings-panel" role="tabpanel" aria-labelledby="settingsTabProfile" tabindex="0" hidden>
         <form id="settingsProfileForm" class="settings-profile">
-          <small class="settings-autosave" data-i18n="settings.autoSave">Changes apply immediately and are saved in this browser.</small>
-          <p class="settings-note" data-i18n="profile.note">Stored only in this browser for now.</p>
-          <label><span data-i18n="profile.nickname">Nickname</span><input id="settingsNickname" maxlength="24" autocomplete="nickname" required></label>
-          <label><span data-i18n="profile.skin">Skin</span><select id="settingsSkin"></select></label>
+          <small class="settings-autosave">Änderungen gelten sofort und werden in diesem Browser gespeichert.</small>
+          <p class="settings-note">Vorerst nur in diesem Browser gespeichert.</p>
+          <label><span>Nickname</span><input id="settingsNickname" maxlength="24" autocomplete="nickname" required></label>
+          <label><span>Skin</span><select id="settingsSkin"></select></label>
         </form>
       </section>
     </div>
@@ -491,144 +438,144 @@
       <path d="M32 15l-7 10 10 6-8 13" fill="none" stroke="#ffe3a3" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
     </svg>
     <small id="defeatWhere" class="defeat-where"></small>
-    <h2 id="defeatTitle" data-i18n="defeat.title">Defeat</h2>
+    <h2 id="defeatTitle">Niederlage</h2>
     <p id="defeatReason" class="defeat-reason"></p>
     <div class="defeat-stats">
-      <div><small data-i18n="defeat.location">Location</small><b id="defeatPlace"></b></div>
-      <div><small data-i18n="defeat.reached">Reached</small><b id="defeatReached"></b></div>
+      <div><small>Ort</small><b id="defeatPlace"></b></div>
+      <div><small>Erreicht</small><b id="defeatReached"></b></div>
     </div>
     <button id="retry" class="defeat-retry" type="button">
-      <span data-i18n="common.retry">Retry</span>
+      <span>Erneut versuchen</span>
       <small id="retryHint"></small>
     </button>
-    <button id="defeatMenu" class="defeat-menu" type="button" data-i18n="defeat.mainMenu">Main menu</button>
+    <button id="defeatMenu" class="defeat-menu" type="button">Hauptmenü</button>
   </dialog>
   <dialog id="room" aria-labelledby="roomTitle">
     <div class="room-head">
       <div>
-        <small data-i18n="room.titleSmall">Waiting room</small>
+        <small>Lobby</small>
         <h2 id="roomTitle"></h2>
         <p id="roomMeta"></p>
       </div>
       <span id="roomBadge" class="run-badge idle"></span>
     </div>
-    <p class="dialog-note" data-i18n="room.note">Players can join before the run starts. Add AI to open seats, or let AI fill in for someone who has not arrived.</p>
-    <ul id="roomSlots" class="player-list room-slots" aria-label="Room slots" data-i18n-aria-label="room.slotsAria"></ul>
+    <p class="dialog-note">Lade vor dem Start weitere Spieler ein. Bots können freie Plätze füllen oder für fehlende Mitspieler einspringen.</p>
+    <ul id="roomSlots" class="player-list room-slots" aria-label="Spielerplätze"></ul>
     <p id="roomHint" class="room-hint"></p>
     <footer class="room-foot">
-      <button id="roomLeave" type="button" class="plain" data-i18n="room.back">Back to runs</button>
-      <button id="roomReady" type="button" data-i18n="room.ready">I am ready</button>
-      <button id="roomStart" type="button" class="primary" data-i18n="room.startRun">Start run</button>
+      <button id="roomLeave" type="button" class="plain">Zurück zu den Runs</button>
+      <button id="roomReady" type="button">Ich bin bereit</button>
+      <button id="roomStart" type="button" class="primary">Run starten</button>
     </footer>
   </dialog>
   <dialog id="lobby" aria-labelledby="lobbyTitle">
     <div class="lobby-head">
-      <div><small data-i18n="lobby.brand">Bramblewatch</small><h2 id="lobbyTitle" data-i18n="lobby.title">Choose a run</h2></div>
+      <div><small>Bramblewatch</small><h2 id="lobbyTitle">Run wählen</h2></div>
       <div class="lobby-tools">
         <button id="lobbyHelp" type="button" class="plain lobby-tool">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M9.4 9.2a2.7 2.7 0 1 1 4.2 2.2c-1 .7-1.6 1.2-1.6 2.3M12 17.1v.1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
-          <span data-i18n="lobby.help">How to play</span>
+          <span>So wird gespielt</span>
         </button>
         <button id="lobbySettings" type="button" class="plain lobby-tool">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span data-i18n="lobby.settings">Settings</span>
+          <span>Einstellungen</span>
         </button>
       </div>
     </div>
     <p id="lobbyStatus" class="lobby-status" hidden></p>
     <section class="lobby-section">
       <button id="openCreateRun" type="button" class="create-entry">
-        <strong data-i18n="lobby.newRun">New run</strong>
+        <strong>Neuer Run</strong>
         <span class="create-entry-mark" aria-hidden="true">＋</span>
       </button>
     </section>
     <section class="lobby-section">
-      <h3 data-i18n="lobby.openNow">Open now</h3>
+      <h3>Jetzt offen</h3>
       <div id="runningRuns" class="run-list"></div>
     </section>
     <section class="lobby-section">
-      <h3 data-i18n="lobby.savedRuns">Saved runs</h3>
+      <h3>Gespeicherte Runs</h3>
       <div id="savedRuns" class="run-list"></div>
     </section>
     <footer class="lobby-foot">
-      <button id="logoutButton" type="button" class="plain" hidden data-i18n="lobby.logout">Log out</button>
+      <button id="logoutButton" type="button" class="plain" hidden>Abmelden</button>
     </footer>
   </dialog>
   <dialog id="createRun" aria-labelledby="createRunTitle">
     <div class="create-head">
-      <div><small data-i18n="lobby.newRunSmall">New run</small><h2 id="createRunTitle" data-i18n="lobby.createTitle">Create a new run</h2></div>
-      <button id="closeCreateRun" type="button" class="plain icon-button" aria-label="Close" data-i18n-aria-label="common.close">×</button>
+      <div><small>Neuer Run</small><h2 id="createRunTitle">Neuen Run erstellen</h2></div>
+      <button id="closeCreateRun" type="button" class="plain icon-button" aria-label="Schließen">×</button>
     </div>
     <p id="createRunStatus" class="lobby-status" hidden></p>
     <form id="createRunForm" class="create-run">
       <div class="create-scroll">
         <div class="create-fields">
-          <label><span data-i18n="lobby.difficulty">Difficulty</span><select id="newRunDifficulty"></select></label>
-          <label><span data-i18n="lobby.nameOptional">Name (optional)</span><input id="newRunName" maxlength="48" autocomplete="off" placeholder="Sensible default if left blank" data-i18n-placeholder="lobby.namePlaceholder"></label>
+          <label><span>Schwierigkeit</span><select id="newRunDifficulty"></select></label>
+          <label><span>Name (optional)</span><input id="newRunName" maxlength="48" autocomplete="off" placeholder="Leer lassen für einen automatisch vergebenen Namen"></label>
         </div>
         <fieldset class="mode-picker">
-          <legend data-i18n="lobby.modePicker">Game mode</legend>
+          <legend>Spielmodus</legend>
           <div class="mode-choices">
             <label class="mode-choice">
               <input type="radio" name="newRunMode" value="journey" checked />
               <span class="mode-icon" aria-hidden="true"></span>
-              <span class="mode-copy"><strong data-i18n="lobby.journey">Journey</strong><small data-i18n="lobby.journeyDescription">Start a campaign at the selected world. Discover plans, meet the Wardens and retry each land from its last reveal.</small></span>
+              <span class="mode-copy"><strong>Reise</strong><small>Starte in der Welt deiner Wahl. Schalte Türme, Upgrades und Helden frei. Bei einer Niederlage geht es am letzten Checkpoint weiter.</small></span>
             </label>
             <label class="mode-choice">
               <input type="radio" name="newRunMode" value="endless" />
               <span class="mode-icon" aria-hidden="true"></span>
-              <span class="mode-copy"><strong data-i18n="lobby.endless">Endless</strong><small data-i18n="lobby.endlessDescription">Play the selected world on its own as waves and cycles escalate. Keep your towers, hearts and gold.</small></span>
+              <span class="mode-copy"><strong>Endlos</strong><small>Wie lange hältst du in einer Welt durch? Die Wellen werden immer härter. Türme, Herzen und Gold behältst du.</small></span>
             </label>
           </div>
         </fieldset>
         <fieldset class="world-picker">
-          <legend><span data-i18n="lobby.worldPicker">World</span> <span id="newRunWorldSummary"></span></legend>
-          <div id="newRunWorlds" class="world-grid" role="radiogroup" aria-label="Worlds" data-i18n-aria-label="lobby.worlds"></div>
+          <legend><span>Welt</span> <span id="newRunWorldSummary"></span></legend>
+          <div id="newRunWorlds" class="world-grid" role="radiogroup" aria-label="Welten"></div>
         </fieldset>
         <small id="newRunHint" class="run-hint"></small>
       </div>
       <footer class="create-foot">
-        <button id="createRunCancel" type="button" class="plain" data-i18n="common.cancel">Cancel</button>
-        <button id="createRunButton" type="submit" data-i18n="lobby.createAndOpen">Create &amp; open room</button>
+        <button id="createRunCancel" type="button" class="plain">Abbrechen</button>
+        <button id="createRunButton" type="submit">Lobby erstellen</button>
       </footer>
     </form>
   </dialog>
   <dialog id="profile" aria-labelledby="profileTitle">
-    <h2 id="profileTitle">Choose your profile</h2>
-    <p class="dialog-note" data-i18n="profile.note">Stored only in this browser for now.</p>
+    <h2 id="profileTitle">Profil wählen</h2>
+    <p class="dialog-note">Vorerst nur in diesem Browser gespeichert.</p>
     <form id="profileForm">
-      <label><span data-i18n="profile.nickname">Nickname</span><input id="nickname" maxlength="24" autocomplete="nickname" required></label>
-      <label><span data-i18n="profile.skin">Skin</span><select id="skin"></select></label>
+      <label><span>Nickname</span><input id="nickname" maxlength="24" autocomplete="nickname" required></label>
+      <label><span>Skin</span><select id="skin"></select></label>
       <div class="profile-actions">
-        <button id="profileCancel" type="button" class="plain" hidden data-i18n="common.cancel">Cancel</button>
-        <button type="submit" data-i18n="common.save">Save</button>
+        <button id="profileCancel" type="button" class="plain" hidden>Abbrechen</button>
+        <button type="submit">Speichern</button>
       </div>
     </form>
   </dialog>
   <div id="campCard" class="panel" hidden>
-    <small data-i18n="camp.cardTitle">5 VS 5　 /　 TICKET COUNTDOWN</small>
+    <small>5 GEGEN 5　 /　 TICKET-COUNTDOWN</small>
     <h2 id="campTitle"></h2>
     <p id="orders"></p>
     <button id="enlist"></button>
   </div>
   <section id="camp" hidden>
-    <div id="woods" aria-label="Timberwatch battlefield" data-i18n-aria-label="camp.battlefield"></div>
+    <div id="woods" aria-label="Schlachtfeld Timberwatch"></div>
     <canvas id="campOverlay" aria-hidden="true" hidden></canvas>
     <div id="reticle" aria-hidden="true"><i class="top"></i><i class="right"></i><i class="bottom"></i><i class="left"></i><i class="dot"></i></div>
-    <div id="pointerHint" hidden data-i18n="camp.clickCapture">Click to capture mouse</div>
+    <div id="pointerHint" hidden>Klicken, um die Maus im Spiel zu sperren</div>
     <div id="hitmark" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     <div id="weaponHud">
-      <strong id="weaponName">Pistol</strong><span><b id="ammoCount">12</b><small id="ammoMax">/12</small></span><em id="weaponState"></em>
+      <strong id="weaponName">Pistole</strong><span><b id="ammoCount">12</b><small id="ammoMax">/12</small></span><em id="weaponState"></em>
     </div>
-    <div id="weaponSlots" aria-label="Rifleman equipment" data-i18n-aria-label="camp.equipment">
-      <button type="button" data-slot="1" title="1 · Primary" data-i18n-title="camp.slotTitle.1"><kbd>1</kbd><svg viewBox="0 0 40 26" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M1 11h7l4-3h16v2h10v2H26l-2 3h-5l2 5-4 1-2-6h-2l-2 6H8l1-7-8 3z"/></svg><span class="slot-name">Empty</span><small class="slot-ammo"></small></button>
-      <button type="button" data-slot="2" title="2 · Pistol" data-i18n-title="camp.slotTitle.2"><kbd>2</kbd><svg viewBox="0 0 40 26" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M7 6h27v6H21l-2 4h-5l-2 6H6l4-11H7zm8 6-1 3h4l1-3z"/></svg><span class="slot-name">Pistol</span><small class="slot-ammo"></small></button>
-      <button type="button" data-slot="3" title="3 · Knife" data-i18n-title="camp.slotTitle.3"><kbd>3</kbd><svg viewBox="0 0 40 26" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M2 17l11-6 2 4-11 6zm10-9 2-1 6 11-2 1zM16 9l21-7q-2 8-18 12z"/></svg><span class="slot-name">Knife</span><small class="slot-ammo"></small></button>
-      <button type="button" data-slot="4" title="4 / E · Grenades" data-i18n-title="camp.slotTitle.4"><kbd>4</kbd><svg viewBox="0 0 40 26" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M15 7h10l4 4v8l-4 4H15l-4-4v-8zM17 2h10l6 9h-3l-5-6h-8z"/></svg><span class="slot-name">Grenades</span><small class="slot-ammo"></small></button>
+    <div id="weaponSlots" aria-label="Schützenausrüstung">
+      <button type="button" data-slot="1" title="1 · Hauptwaffe"><kbd>1</kbd><svg viewBox="0 0 40 26" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M1 11h7l4-3h16v2h10v2H26l-2 3h-5l2 5-4 1-2-6h-2l-2 6H8l1-7-8 3z"/></svg><span class="slot-name">Leer</span><small class="slot-ammo"></small></button>
+      <button type="button" data-slot="2" title="2 · Pistole"><kbd>2</kbd><svg viewBox="0 0 40 26" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M7 6h27v6H21l-2 4h-5l-2 6H6l4-11H7zm8 6-1 3h4l1-3z"/></svg><span class="slot-name">Pistole</span><small class="slot-ammo"></small></button>
+      <button type="button" data-slot="3" title="3 · Messer"><kbd>3</kbd><svg viewBox="0 0 40 26" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M2 17l11-6 2 4-11 6zm10-9 2-1 6 11-2 1zM16 9l21-7q-2 8-18 12z"/></svg><span class="slot-name">Messer</span><small class="slot-ammo"></small></button>
+      <button type="button" data-slot="4" title="4 / E · Granaten"><kbd>4</kbd><svg viewBox="0 0 40 26" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M15 7h10l4 4v8l-4 4H15l-4-4v-8zM17 2h10l6 9h-3l-5-6h-8z"/></svg><span class="slot-name">Granaten</span><small class="slot-ammo"></small></button>
     </div>
     <div id="buyMenu" class="panel" hidden>
-      <div class="buy-heading"><strong data-i18n="camp.store">Watch Store</strong><span class="buy-wallet"><span data-i18n="hud.sharedGold">Shared gold</span> <b id="buyGold">0g</b></span><button id="buyClose" type="button" title="Close (B / Esc)" data-i18n-title="camp.buyClose" data-i18n-aria-label="camp.buyClose">×</button></div>
-      <p id="buyHint" data-i18n="camp.buyHint">At spawn, click or press 1–5 to buy. No refunds on swaps.</p>
+      <div class="buy-heading"><strong>Kaufmenü</strong><span class="buy-wallet"><span>Gemeinsames Gold</span> <b id="buyGold">0g</b></span><button id="buyClose" type="button" title="Schließen (B / Esc)" aria-label="Schließen (B / Esc)">×</button></div>
+      <p id="buyHint">Am Spawn klicken oder 1–5 drücken. Kein Gold zurück beim Wechsel.</p>
       <div id="buyList"></div>
     </div>
     <div id="scopeVeil" hidden aria-hidden="true"></div>

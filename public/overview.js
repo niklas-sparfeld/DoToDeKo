@@ -1,6 +1,6 @@
 import { renderPlayerDashboard, rosterKey, playerName } from './roster.js'
 import { hasKeyboardFocus, isEditableTarget } from './keyboard.js'
-import { t, tn, localeVersion } from './i18n.js'
+import { t, tn } from './i18n.js'
 
 const $ = (id) => document.getElementById(id)
 
@@ -46,7 +46,7 @@ export function createOverview(app, toast) {
       return
     }
     const world = g.run?.world ?? 1
-    const key = rosterKey(roster, app.seat, app.online, world) + '|' + localeVersion()
+    const key = rosterKey(roster, app.seat, app.online, world)
     panel.hidden = false
     panel.classList.toggle('offline', !app.online)
     if (key === lastKey) return

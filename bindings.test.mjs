@@ -107,7 +107,7 @@ test('keybindings live in the overhead-only settings tab', () => {
   assert.match(dialog, /id="settingsPanelKeys"[^>]*aria-labelledby="settingsTabKeys"/)
   assert.match(dialog, /id="bindingRows"/)
   assert.match(dialog, /id="resetBindings"/)
-  assert.match(dialog, /data-i18n="keybindings\.hint"/)
+  assert.match(dialog, /Belegung anklicken und dann eine Taste drücken\. Esc bricht ab\./)
   const css = readFileSync(join(root, 'public/styles/overlays.css'), 'utf8')
   assert.match(css, /#settings\s*\{[^}]*width:\s*min\(700px, 94vw\)/s)
   assert.match(css, /#bindingRows\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit/s)

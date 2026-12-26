@@ -12,6 +12,7 @@ import { START, W } from './public/game.js'
 import { heroStats, rules } from './public/config.js'
 import { x, y } from './public/world.js'
 import { mergeWirePatch } from './public/net.js'
+import { content } from './public/i18n.js'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const PASSWORD = 'test-password-123'
@@ -402,7 +403,10 @@ test('server creates Endless runs on the chosen world and keeps legacy aliases w
     ])
     assert.deepEqual(
       list.data.worlds.map(world => world.name),
-      [...rules.progression.slice(0, 10).map(entry => entry.title), rules.progression[11].title, rules.progression[12].title],
+      [
+        'ravine', 'mosswood-pass', 'old-foundry', 'sunken-road', 'timberwatch',
+        'rime-cut', 'halyards', 'ferry-bell', 'lamp-house', 'blind-end', 'greatwood', 'three-watches',
+      ].map(id => content('world', id, 'name')),
     )
     assert.deepEqual(
       list.data.worlds.map(world => [world.act, world.world]),
@@ -421,7 +425,7 @@ test('server creates Endless runs on the chosen world and keeps legacy aliases w
       assert.equal(run.worldId, world.id)
       assert.equal(run.area, world.area)
       assert.equal(run.depth, world.depth)
-      assert.match(run.name, /^Endless · /)
+      assert.match(run.name, /^Endlos · /)
     }
     assert.equal((await api(server.port, cookie, '/runs', {
       method: 'POST', body: { mode: 'endless' },
@@ -475,7 +479,7 @@ test('server starts Journey on the chosen world and applies world-config bluepri
     assert.equal(journey.status, 201, journey.text)
     assert.equal(journey.data.mode, 'journey')
     assert.equal(journey.data.worldId, 'old-foundry')
-    assert.equal(journey.data.worldName, 'The Old Foundry')
+    assert.equal(journey.data.worldName, 'Die Alte Gießerei')
     assert.equal(journey.data.blueprint, true)
     tab = await connect(server.port, { cookie, run: journey.data.id })
     assert.equal(tab.snapshot.mode, 'journey')
@@ -489,8 +493,8 @@ test('server starts Journey on the chosen world and applies world-config bluepri
     })
     assert.equal(greatwood.status, 201, greatwood.text)
     assert.equal(greatwood.data.worldId, 'greatwood')
-    assert.equal(greatwood.data.worldName, 'The Greatwood')
-    assert.equal(greatwood.data.name, 'Journey · The Greatwood')
+    assert.equal(greatwood.data.worldName, 'Die Greatwood')
+    assert.equal(greatwood.data.name, 'Reise · Die Greatwood')
 
     const endlessGreatwood = await api(server.port, cookie, '/runs', {
       method: 'POST', body: { mode: 'endless', world: 'greatwood' },
@@ -579,12 +583,12 @@ test('server persists a run and its tab seats across restarts', async () => {
     server = await startServer(stateFile)
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie)
-    assert.equal(run.name, 'Journey')
+    assert.equal(run.name, 'Reise')
     assert.ok(Number.isFinite(run.createdAt) && Number.isFinite(run.lastPlayedAt))
     tab1 = await connect(server.port, { cookie, run: run.id })
     assert.equal(tab1.seat, 1)
     assert.equal(tab1.snapshot.mode, 'journey')
-    assert.equal(tab1.snapshot.run.name, 'Journey')
+    assert.equal(tab1.snapshot.run.name, 'Reise')
     assert.ok(Number.isInteger(tab1.snapshot.seed))
     assert.equal(await action(server.port, tab1, { kind: 'mode', mode: 'endless', area: 'forest' }), 204)
     assert.equal(await action(server.port, tab1, { kind: 'deploy', type: -1 }), 204)
@@ -869,9 +873,9 @@ test('server keeps runs independent and supports listing, renaming and deleting'
     const run1 = await createRun(server.port, cookie, 'journey')
     const run2 = await createRun(server.port, cookie, 'endless', undefined, 'forest')
     const run3 = await createRun(server.port, cookie, 'journey')
-    assert.equal(run1.name, 'Journey')
-    assert.equal(run3.name, 'Journey 2')
-    assert.equal(run2.name, 'Endless · Mosswood Pass')
+    assert.equal(run1.name, 'Reise')
+    assert.equal(run3.name, 'Reise 2')
+    assert.equal(run2.name, 'Endlos · Mosswood-Pass')
     const listed = await listRuns(server.port, cookie)
     assert.equal(listed.length, 3)
     for (const run of listed) {
@@ -978,7 +982,7 @@ test('server persists multiple runs independently across restarts and migrates o
     assert.equal(migrated.length, 1)
     assert.equal(migrated[0].mode, 'endless')
     assert.equal(migrated[0].area, 'forest')
-    assert.equal(migrated[0].name, 'Endless · Mosswood Pass')
+    assert.equal(migrated[0].name, 'Endlos · Mosswood-Pass')
     tabA = await connect(server.port, { cookie, run: migrated[0].id })
     assert.equal(tabA.snapshot.mode, 'endless')
     assert.equal(tabA.snapshot.area, 'forest')

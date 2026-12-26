@@ -83,7 +83,7 @@ test('completed League controls are wired without global context-menu capture', 
   assert.match(client, /openMenu,/)
   assert.doesNotMatch(html, /id="viewCenter"/)
   assert.match(hud, /renderBasicStats/)
-  assert.match(html, /Ctrl\+C cycles/)
+  assert.match(html, /Strg\+C/)
   assert.match(overview, /setOverviewHeld/)
   assert.match(overview, /stopImmediatePropagation/)
   assert.match(readme, /Ctrl\+C\*\* cycles/)

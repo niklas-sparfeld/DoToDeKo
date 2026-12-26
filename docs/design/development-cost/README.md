@@ -5,7 +5,7 @@ Give an implementer **one linked plan** and the repository instructions. Each pl
 | Order | Plan | Start when | What gets cheaper |
 | --- | --- | --- | --- |
 | 1 | Remove story — complete | Done | World changes need no narrative prose. |
-| 2 | [Ship German only](german.md) | Story removal complete | A UI change needs one language. |
+| 2 | Ship German only — complete | Done | A UI change needs one language. |
 | 3 | [Trim developer documentation](docs.md) | German UI lands | A routine change needs fewer files read and edited. |
 | 4 | [Keep one save migration](saves.md) | Can start independently | A breaking change handles one predecessor. |
 | 5 | [Share construction rules](construction.md) | Can start independently | A new placement rule applies to both builders. |

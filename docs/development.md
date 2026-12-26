@@ -25,7 +25,7 @@ See [AGENTS.md](../AGENTS.md) for workflow and publishing.
 | HTTPS and DNS | `cert.mjs`, `internetbs.mjs` | [VM operations](../infra/README.md) | tls |
 | HUD and inspection | hud, statView | towerInfo, enemyInfo, draft | towerInfo, enemyInfo |
 | Notices, kills, callouts | notices, stats, ping | notice-feed, chat | notices, stats, ping |
-| English and German text | i18n, language-ui, [locales](../public/locales/en.js) | messages, [language plan](design/language.md), client, index | i18n, notices, server |
+| German text | i18n, [locales](../public/locales/de.js) | messages, client, index | i18n, notices, server |
 | Input | input, builders, blueprint, blueprint-ui, cursor, selection, bindings, targeting, castmodes, groups, camera-focus, hero-stats, keyboard | client, hud, item-drag, overview, chat, sim | builder-input, hero-input, blueprint, cursor, selection, bindings, castmodes, groups, camera-focus, controls, lol-controls, camera |
 | Local minimap | minimap, camera | map-markers, camp-minimap | camera, ping |
 | World overview | mapart, camera | art, map-markers | camera, voxel, ping |
@@ -48,6 +48,7 @@ or narrow-viewport checks.
 | Notices, choices, guide, map overlays, menu | `overlays.css` |
 | Defeat and retry | `defeat.css` |
 | Deployment, respawn and hero cards | `deploy.css` |
+| Discovery marker, unlock prompt and Unlock heroes button | `discovery.css` |
 | Timberwatch and rifle controls | `camp.css` |
 | Chat preview and expanded chat | `chat.css` |
 | Waiting room, run list and profile | `lobby.css` |

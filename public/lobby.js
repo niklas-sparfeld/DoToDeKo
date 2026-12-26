@@ -3,7 +3,7 @@ import { renderPlayerList } from './roster.js'
 import { configure } from './config.js'
 import { svgWrap, modeIcons } from './icons.js'
 import { renderWorldPreviewFor } from './world-previews.js'
-import { t, tn, content, localeVersion, getLanguage } from './i18n.js'
+import { t, tn, content, LANGUAGE } from './i18n.js'
 import { reasonText } from './messages.js'
 import { areas } from './draft.js'
 
@@ -40,7 +40,7 @@ function worldCharacters(world) {
 
 function formatDate(ms) {
   try {
-    return new Date(ms).toLocaleString(getLanguage(), {
+    return new Date(ms).toLocaleString(LANGUAGE, {
       year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
     })
   } catch {
@@ -211,7 +211,7 @@ export function createLobby({ profile, onJoin }) {
 
   function renderWorlds(list) {
     const clean = list.filter(world => world?.id)
-    const key = JSON.stringify([localeVersion(), clean])
+    const key = JSON.stringify(clean)
     if (key === worldsKey) return
     const previous = selectedWorldId()
     worlds = clean
@@ -573,18 +573,9 @@ export function createLobby({ profile, onJoin }) {
     setCreateStatus('')
     if (dialog.open) dialog.close()
   }
-  function refreshLanguage() {
-    worldsKey = ''
-    if (!dialog.open && !createDialog.open) return
-    renderDifficulties()
-    renderWorlds(worlds)
-    render()
-    if (createDialog.open) syncCreate()
-  }
   return {
     open,
     close,
-    refreshLanguage,
     fail(message) {
       if (!dialog.open) return
       stopJoin()

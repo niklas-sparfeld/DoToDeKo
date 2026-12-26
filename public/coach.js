@@ -67,7 +67,7 @@ export const coachSteps = [
       c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 1 && c.discovered >= 1,
     target: discoveryTarget,
-    tip: 'Open the abandoned outpost to find your first tower plans.',
+    tip: 'Click the gold marker at the abandoned outpost to unlock Watchtower and Ember.',
   },
   {
     id: 'ravine-build',
@@ -469,25 +469,5 @@ export function createCoach(app, { toast = () => {} } = {}) {
     toast(t('coach.copyFirst'))
   }, true)
 
-  function refreshLanguage() {
-    card.setAttribute('aria-label', t('coach.guidedTip'))
-    card.querySelector('.coach-skip').textContent = t('coach.skipAll')
-    card.querySelector('.coach-next').textContent = t('coach.gotIt')
-    if (active) {
-      active.tip = tipFor(coachSteps.find(step => step.id === active.id), coachContext(app.g, {
-        deployOpen: !!document.getElementById('deploy')?.open,
-        selected: app.selected,
-        keys: {
-          tower: app.bindingLabel?.('builder', 'tower0') ?? 'Q',
-          attackMove: app.bindingLabel?.('hero', 'attackMove') ?? 'A',
-          stop: app.bindingLabel?.('hero', 'stop') ?? 'S',
-          cast0: app.bindingLabel?.('hero', 'cast0') ?? 'Q',
-        },
-      }))
-      card.querySelector('p').textContent = active.tip
-    }
-    update(true, performance.now())
-  }
-
-  return { update, tick, reset, replay, refresh, skipAll, refreshLanguage }
+  return { update, tick, reset, replay, refresh, skipAll }
 }

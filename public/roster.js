@@ -73,7 +73,8 @@ export function roleGlyphMarkup(kind) {
 export function memberKind(member) {
   if (!member) return null
   if (member.kind === 'crew' || member.kind === 'warden') return member.kind
-  if (member.role === characterTitle(WORKER) || member.role === characterTitle(BLUEPRINT) || member.role === ranger.name) return 'crew'
+  if (member.role === 'Builder' || member.role === 'Blueprint' || member.role === ranger.name ||
+      member.role === characterTitle(WORKER) || member.role === characterTitle(BLUEPRINT)) return 'crew'
   if (member.role && member.role !== 'Watching') return 'warden'
   return null
 }

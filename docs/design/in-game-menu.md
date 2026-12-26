@@ -1,6 +1,6 @@
 # In-game menu restructuring
 
-Implementation handoff · Desktop · English and German · Proposed UI only
+Implementation handoff · Desktop · German · Proposed UI only
 
 ## First screen
 
@@ -46,14 +46,14 @@ Limit immediate-save copy to preferences that actually auto-save. Changing langu
 
 ## Implementation order
 
-1. Update public/index.html and public/styles/overlays.css. Remove #runInfo, its CSS and the write in public/hud.js together. Remove unused locale keys after checking references. Keep dynamic pause and retry rendering working when adding icons by targeting explicit text spans instead of firstChild. Preserve button IDs used by HUD state updates and shortcuts.
+1. Update public/index.html and public/styles/overlays.css. Remove #runInfo, its CSS and the write in public/hud.js together. Remove unused German dictionary keys after checking references. Keep dynamic pause and retry rendering working when adding icons by targeting explicit text spans instead of firstChild. Preserve button IDs used by HUD state updates and shortcuts.
 2. Wire How to play and commands in public/client.js. Track where a view opened. Escape or Back returns one level and restores launcher focus, direct HUD launches return to play. Preserve binding capture precedence. Close exits the menu stack. Keep one modal active, clear held inputs, release pointer lock and suppress gameplay shortcuts throughout transitions.
-3. Move existing settings, bindings and optional profile UI into panels without duplicate IDs, listeners or nested forms. Audit dialog-open checks and close handlers. Use tablist, associated tabs and panels, arrow keys, Home/End and a single tab stop for the selected tab. Keep hidden panels out of focus order. Update public/locales/en.js and de.js together, including old help paths to tips and keybindings.
+3. Move existing settings, bindings and optional profile UI into panels without duplicate IDs, listeners or nested forms. Audit dialog-open checks and close handlers. Use tablist, associated tabs and panels, arrow keys, Home/End and a single tab stop for the selected tab. Keep hidden panels out of focus order. Put simple static labels beside their UI and shared dynamic copy in public/locales/de.js, including old help paths to tips and keybindings.
 4. Keep simulation, networking, save format and preference keys unchanged. Update settings.test.mjs structural assertions for intentional moves and add regression coverage for role visibility, localized labels, cancel versus confirm, retry and back navigation.
 
 ## Acceptance checks
 
 - Run settings, controls, lol-controls and i18n tests, then the full Node 24 suite per AGENTS.md.
-- At 1280×720 and 1920×1080 in both languages verify no clipping, clear focus, keyboard-only navigation, correct scroll containment and no visible heading or summary. Check builder, hero and Rifleman, including changing roles, reopening after reload, slider effects, profile Save/Cancel and key capture without firing gameplay commands.
+- At 1280×720 and 1920×1080 verify no clipping, clear focus, keyboard-only navigation, correct scroll containment and no visible heading or summary. Check builder, hero and Rifleman, including changing roles, reopening after reload, slider effects, profile Save/Cancel and key capture without firing gameplay commands.
 - Check discovery prompts, How to play, HUD shortcuts, tip reset and pointer recapture. Verify an ordinary run, both patrols, offline state and defeat/retry.
 - Follow docs/development.md two-tab checks. Verify time advances while browsing, shared pause updates the other open menu, leaving affects only one player, and canceling restart sends nothing. Confirm restart and patrol return only in disposable runs.

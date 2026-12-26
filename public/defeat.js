@@ -83,9 +83,5 @@ export function createDefeat(app, { send, openMenu }) {
   }
   menu.onclick = () => openMenu()
 
-  function refreshLanguage() {
-    if (active && app.g) render(app.g)
-  }
-
-  return { update, reset, refreshLanguage }
+  return { update, reset }
 }

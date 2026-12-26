@@ -257,5 +257,5 @@ test('the first-person health box drops the team Rifleman label and enlarges hea
   g.hero.slow = true
   hud.update()
   assert.equal(elements.get('vitalsRole').hidden, false)
-  assert.equal(elements.get('points').textContent, 'Crouched · Slow')
+  assert.equal(elements.get('points').textContent, 'Geduckt · Slow')
 })

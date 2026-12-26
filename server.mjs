@@ -22,6 +22,7 @@ import { cancelPlayerHold } from './public/rifle-skills.js'
 import { usesBuildingShares, buildingSlotUsage } from './public/building-slots.js'
 import { builderColor, builderName, isBuilderType } from './public/builders.js'
 import { DEFAULT_SKIN, normalizeSkin } from './public/skins.js'
+import { content, t } from './public/i18n.js'
 const envDelay = (name, fallback) => {
   const value = Number(process.env[name])
   return Number.isFinite(value) && value >= 0 ? value : fallback
@@ -229,14 +230,24 @@ const INPUT_CHANNELS = {
 }
 const commandChannel = kind => INPUT_CHANNELS[kind] ?? null
 const modeLabels = {
-  journey: 'Journey', endless: 'Endless', camp: 'Timberwatch',
+  journey: t('lobby.journey'), endless: t('lobby.endless'), camp: t('lobby.timberwatch'),
 }
 const legacyWorldLabels = {
-  ravine: 'The Ravine', forest: 'Mosswood Pass', ruins: 'The Sunken Road',
+  ravine: content('world', 'ravine', 'name', 'The Ravine'),
+  forest: content('world', 'mosswood-pass', 'name', 'Mosswood Pass'),
+  ruins: content('world', 'sunken-road', 'name', 'The Sunken Road'),
 }
 function worldLabelFor(game) {
   const def = worldDefFor(game)
-  return def ? endlessWorldName(def.id) : legacyWorldLabels[game.area] ?? null
+  if (def) return content('world', def.id, 'name', endlessWorldName(def.id))
+  return legacyWorldLabels[game.area] ?? null
+}
+function worldListForApi() {
+  return endlessWorlds().map(world => ({
+    ...world,
+    name: content('world', world.id, 'name', world.name),
+    description: content('world', world.id, 'description', world.description ?? ''),
+  }))
 }
 function cleanText(value, max) {
   if (typeof value !== 'string') return ''
@@ -251,7 +262,9 @@ function cleanNickname(value) {
 function defaultName(mode, area, world) {
   let base = modeLabels[mode] ?? 'Run'
   if (mode === 'endless' || mode === 'journey') {
-    const label = world ? endlessWorldName(world) : mode === 'endless' ? legacyWorldLabels[area] ?? endlessWorldName(area) : null
+    const label = world
+      ? content('world', world, 'name', endlessWorldName(world))
+      : mode === 'endless' ? legacyWorldLabels[area] ?? content('world', area, 'name', endlessWorldName(area)) : null
     if (label) base += ' · ' + label
   }
   const names = new Set([...runs.values()].map(run => run.name))
@@ -1079,7 +1092,7 @@ const route = async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
     res.end(JSON.stringify({
       runs: list, auth: AUTH_ENABLED, difficulties: rules.wave.difficulties,
-      modes, worlds: endlessWorlds(),
+      modes, worlds: worldListForApi(),
     }))
     return
   }
