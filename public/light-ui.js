@@ -15,6 +15,7 @@ import {
   threeWatchesNextTwo, threeWatchesNextGrant, threeWatchesWaves,
 } from './three-watches.js'
 import { isHidden, isVisible } from './explore.js'
+import { areaName } from './expedition.js'
 import { isRookArena, rookBriefing, ROOK_BRIEFING } from './rook.js'
 import { rookHudState, drawRookFloor } from './rook-ui.js'
 import { combatAudio } from './combat-audio.js'
@@ -75,7 +76,7 @@ function startLabel(start, text) {
 export function lightHud(g, start, phase, count, threats) {
   if (g.continuation?.approach) {
     start.hidden = start.disabled = true
-    phase.textContent = content('world', g.branch, 'name', g.branch)
+    phase.textContent = areaName(g) ?? content('world', g.branch, 'name', g.branch)
     const north = g.continuation.version === 2
     count.textContent = north ? '↑' : '←'
     threats.textContent = north
@@ -153,7 +154,7 @@ function threeWatchesHud(g, start, phase, count, threats) {
   const plan = g.phase === 'plan'
   const total = Math.max(1, threeWatchesWaves(g).length)
   const secured = !!tw.secured
-  phase.textContent = content('world', 'three-watches', 'name', 'The Three Watches')
+  phase.textContent = areaName(g)
   start.hidden = false
   start.disabled ||= secured || g.phase !== 'plan'
   startLabel(start, tr(secured ? 'light.secured' : 'light.startWave'))
@@ -196,7 +197,7 @@ function greatwoodHud(g, start, phase, count, threats) {
   const stage = greatwoodPhase(g)
   const held = g.greatwood?.rings?.filter(ring => ring.progress === 60 && !(ring.inside?.[1] > 0)).length ?? 0
   const lost = g.greatwood?.rings?.filter(ring => ring.progress === -60).length ?? 0
-  phase.textContent = content('world', 'greatwood', 'name', 'The Greatwood')
+  phase.textContent = areaName(g)
   start.hidden = false
   const reveal = stage === 'reveal' && (g.greatwood?.revealTicks ?? 0) > 0
   start.disabled ||= !!g.greatwood?.secured || g.phase !== 'plan' || reveal

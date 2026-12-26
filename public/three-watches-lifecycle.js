@@ -6,6 +6,7 @@ import {
 import { GREATWOOD_ID, GREATWOOD_VERSION, GREATWOOD_WIDTH, GREATWOOD_HEIGHT } from './greatwood-map.js'
 import { THREE_WATCHES_ID, THREE_WATCHES_VERSION } from './three-watches-map.js'
 import { newThreeWatchesState, prepareThreeWatchesStart } from './three-watches.js'
+import { WATCH_TRADE_IDS } from './watch-trades.js'
 import { keepSpawnTiles } from './greatwood.js'
 import { normalizeExploration } from './explore.js'
 import { normalizeGroundItems } from './inventory.js'
@@ -34,7 +35,7 @@ function normalizeWatchTrades(raw) {
     for (const [key, value] of Object.entries(raw)) {
       if (!/^[1-9][0-9]*$/.test(key)) continue
       if (value === null || value === undefined) continue
-      if (['rigger', 'bowyer', 'bellfounder'].includes(value)) out[key] = value
+      if (WATCH_TRADE_IDS.includes(value)) out[key] = value
     }
   }
   return out

@@ -1,5 +1,5 @@
 import { saveHeroProgress } from './config.js'
-import { isGreatwood, isThreeWatches } from './world.js'
+import { isForestBoard } from './world.js'
 
 // Journey checkpoints live outside the serialized state. Each area reveal saves
 // one; a loss restores its world, then respawns present seats at that world's
@@ -16,7 +16,7 @@ export function saveCheckpoint(g) {
   const saved = structuredClone(g)
   // Branch checkpoints hold only the battlefield wave start, never the
   // suspended Camp snapshot or recursive run containers.
-  if (isGreatwood(g) || isThreeWatches(g)) {
+  if (isForestBoard(g)) {
     delete saved.savedCamp
     delete saved.run
     delete saved.connections

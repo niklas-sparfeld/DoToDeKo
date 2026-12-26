@@ -2,7 +2,7 @@ import { areaName } from './expedition.js'
 import { modeNames, areas } from './draft.js'
 import { waves } from './config.js'
 import { isGreatwood } from './greatwood-map.js'
-import { t, content } from './i18n.js'
+import { t } from './i18n.js'
 
 const $ = (id) => document.getElementById(id)
 
@@ -19,10 +19,9 @@ export function createDefeat(app, { send, openMenu }) {
     const journey = g.mode === 'journey'
     const lane = g.area === 'ruins'
     const greatwood = isGreatwood(g)
-    const greatwoodName = content('world', 'greatwood', 'name', 'The Greatwood')
-    const place = greatwood ? greatwoodName : areaName(g) ?? areas[g.area] ?? areas.forest
+    const place = areaName(g) ?? areas[g.area] ?? areas.forest
     $('defeatWhere').textContent = greatwood
-      ? t('defeat.where.place', { mode: modeNames[g.mode], place: greatwoodName })
+      ? t('defeat.where.place', { mode: modeNames[g.mode], place })
       : journey
         ? t('defeat.where.frontier', { mode: modeNames[g.mode], frontier: g.frontier })
         : g.mode === 'endless' ? t('defeat.where.place', { mode: modeNames[g.mode], place }) : modeNames[g.mode]

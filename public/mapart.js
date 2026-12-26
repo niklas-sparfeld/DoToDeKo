@@ -3,7 +3,7 @@ import { t } from './i18n.js'
 import {
   H, W, x, y, cell, fieldCell, fieldMargin, forestMargin, fieldTile, position, hashSeed,
   treeAt, laneAt, specialAt, pads, elevationAt, areaOf, areaAt, regionX, sectorWidth, sectorMap, sectorEnd, START,
-  boardHeight, forestX, mapAt, isThreeWatches, isForestBoard,
+  boardHeight, forestX, mapAt, isThreeWatches, isForestBoard, boardRow,
 } from './world.js'
 import { rules, enemy, itemTint } from './config.js'
 import { plannedBuilds, ghostBlocked } from './actions.js'
@@ -403,7 +403,7 @@ function orderedTiles(g, t) {
   if (tileOrderKey === key && tileOrderValue?.length === count) return tileOrderValue
   const order = Array.from({ length: count }, (_, i) => i)
   const depths = new Float64Array(count)
-  const rowOf = i => isForestBoard(g) ? Math.floor(i / cols) : y(i, cols)
+  const rowOf = i => boardRow(g, i)
   for (const i of order) depths[i] = t.depth(i % cols, rowOf(i))
   order.sort((a, b) => depths[a] - depths[b] || a - b)
   tileOrderKey = key
@@ -722,7 +722,7 @@ function buildMapScene(g, t) {
   for (const i of orderedTiles(g, t)) {
     if (!fieldTile(g, i)) continue
     tiles.push(i)
-    const v = isGreatwood(g) ? Math.floor(i / cols) : y(i, cols)
+    const v = boardRow(g, i)
     if (v < 0 || v >= rows) outerTiles.push(i)
   }
   const woodOrder = surroundingWoods(g).slice().sort((a, b) =>

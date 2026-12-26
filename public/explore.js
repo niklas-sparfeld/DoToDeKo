@@ -31,14 +31,19 @@ function validExploredString(value, length = CHARS) {
   return typeof value === 'string' && value.length === length && /^[0-9a-f]+$/.test(value)
 }
 
+function forestMask(g, key) {
+  return isThreeWatches(g) ? g.threeWatches?.[key] : g.greatwood?.[key]
+}
+
+function forestBit(g, i, key) {
+  const local = greatwoodLocal(g, i)
+  return local >= 0 && greatwoodMaskBit(forestMask(g, key), local)
+}
+
 export function isExplored(g, depth, local) {
-  if (isThreeWatches(g) || isGreatwood(g)) {
+  if (isForestBoard(g)) {
     if (isContinuation(g) && !activeForestTile(g, local)) return true
-    const maskTile = greatwoodLocal(g, local)
-    if (maskTile < 0) return false
-    return isThreeWatches(g)
-      ? greatwoodMaskBit(g.threeWatches?.explored, maskTile)
-      : greatwoodMaskBit(g.greatwood?.explored, maskTile)
+    return forestBit(g, local, 'explored')
   }
   if (!Number.isInteger(local) || local < 0 || local >= TILES) return false
   if (local < W * H) return true
@@ -84,8 +89,10 @@ function visible(cx, cy, a, b, blocked) {
 }
 
 export function revealAround(g, depth, local, radius) {
-  if (isThreeWatches(g)) return
-  if (isGreatwood(g)) { updateGreatwoodVision(g); return }
+  if (isForestBoard(g)) {
+    if (isGreatwood(g)) updateGreatwoodVision(g)
+    return
+  }
   const cx = x(local), cy = y(local)
   if (cy - radius > -1 && cy + radius < H) return
   const map = mapAtDepth(g, depth)
@@ -110,37 +117,28 @@ export function revealAround(g, depth, local, radius) {
 
 export function isHidden(g, i) {
   if (isContinuation(g) && isForestBoard(g) && !activeForestTile(g, i)) return false
-  if (isThreeWatches(g)) return !isExplored(g, 1, i)
-  if (isGreatwood(g)) return !isExplored(g, 1, i)
+  if (isForestBoard(g)) return !isExplored(g, 1, i)
   return i >= g.width * H && fieldTile(g, i) && !isExplored(g, depthAt(g, i), localTile(g, i))
 }
-// Current sight is separate from persistent discovery. Greatwood hides live
-// targets beyond the derived sight mask; older boards retain their behavior.
+// Current sight is separate from persistent discovery. Forest branches hide
+// live targets beyond their derived sight mask; older boards retain their
+// discovery-based behavior.
 export function isVisible(g, i) {
   if (isContinuation(g) && isForestBoard(g) && !activeForestTile(g, i)) return true
-  if (isThreeWatches(g)) {
-    const local = greatwoodLocal(g, i)
-    return local >= 0 && greatwoodMaskBit(g.threeWatches?.sight, local)
-  }
-  if (isGreatwood(g)) {
-    const local = greatwoodLocal(g, i)
-    return local >= 0 && greatwoodMaskBit(g.greatwood?.sight, local)
-  }
+  if (isForestBoard(g)) return forestBit(g, i, 'sight')
   return !isHidden(g, i)
 }
 
+function revealedCount(mask) {
+  let count = 0
+  for (let i = 0; i < GREATWOOD_TILES; i++) if (greatwoodMaskBit(mask, i)) count++
+  return count
+}
+
 export function revealedTiles(g) {
-  if (isThreeWatches(g)) {
-    let count = 0
-    for (let i = 0; i < GREATWOOD_TILES; i++) if (greatwoodMaskBit(g.threeWatches?.explored, i)) count++
-    return count
-  }
+  if (isThreeWatches(g)) return revealedCount(g.threeWatches?.explored)
   const exp = ensureExploration(g)
-  if (isGreatwood(g)) {
-    let count = 0
-    for (let i = 0; i < GREATWOOD_TILES; i++) if (greatwoodMaskBit(g.greatwood?.explored, i)) count++
-    return count
-  }
+  if (isGreatwood(g)) return revealedCount(g.greatwood?.explored)
   return Object.keys(exp.explored).length
 }
 
@@ -226,8 +224,10 @@ function checkDiscoveries(g, h, depth, map) {
 // Called once per simulation tick. Living members of the party push back
 // the fog, and walking into a hidden glade uncovers its cache.
 export function updateExploration(g) {
-  if (isThreeWatches(g)) return
-  if (isGreatwood(g)) { updateGreatwoodVision(g); return }
+  if (isForestBoard(g)) {
+    if (isGreatwood(g)) updateGreatwoodVision(g)
+    return
+  }
   if (g.mode === 'camp') return
   ensureExploration(g)
   if (!rules.exploration) return

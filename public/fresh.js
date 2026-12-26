@@ -3,7 +3,7 @@ import { emptyExploration, ensureExploration } from './explore.js'
 import { newCamp } from './camp.js'
 import { setupLight } from './light.js'
 import { setupLane } from './lane.js'
-import { W, H, randomSeed, areaAt, sectorOf, isGreatwood, isThreeWatches } from './world.js'
+import { W, H, randomSeed, areaAt, sectorOf, isForestBoard } from './world.js'
 import { refreshRaiderRoute } from './pathing.js'
 import { clearOrders, clearStatus, clearBuffs } from './units.js'
 import { pushNotice } from './notices.js'
@@ -174,7 +174,7 @@ export function closeAct1Economy(g) {
 }
 
 export function onward(g) {
-  if (isGreatwood(g) || isThreeWatches(g)) return
+  if (isForestBoard(g)) return
   cancelTowerMove(g)
   g.towerMove = null
   g.combatMoveUsed = false

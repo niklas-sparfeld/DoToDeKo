@@ -1,7 +1,7 @@
 import { drawLanterns } from './fog.js'
 import { t, content } from './i18n.js'
 import {
-  boardTiles, fieldCell, modelScale, elevationAt, sectorEnd, x, y, position,
+  boardTiles, fieldCell, modelScale, elevationAt, sectorEnd, x, y, position, isForestBoard,
 } from './world.js'
 import { rules, enemy, skill, range, itemTint, heroStats } from './config.js'
 import { isHidden, isVisible } from './explore.js'
@@ -44,7 +44,7 @@ function clear(canvas) {
   c.clearRect(0, 0, canvas.width, canvas.height)
 }
 export function draw(canvas, g, hover, tool, next, view, showGrid, type, selected, inspectedId, cursor, selection = null, marquee = null, localOrder = null, blueprint = null) {
-  const mix = isGreatwood(g) || isThreeWatches(g) ? 0 : view.overviewMix()
+  const mix = isForestBoard(g) ? 0 : view.overviewMix()
   const worldOpacity = 1 - mix
   if (worldOpacity > 0) {
     render(
@@ -461,7 +461,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     const hovered = playingHero && tool === 'move' && cursor &&
       pickEnemy(g.units, cursor, z, g.party, g, view)
     for (const u of g.units) {
-      if (isGreatwood(g) && !isVisible(g, u.i)) continue
+      if (isForestBoard(g) && !isVisible(g, u.i)) continue
       const selected = inspected && u.id === inspected.id
       if (u !== hovered && !selected && u.id !== hro.target) continue
       ring(pointOf(u), 13 * modelScale(enemy(u)) / pixels, '#ff493b88', elev(u.i))
@@ -490,7 +490,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     c.font = 'bold 11px system-ui'
     for (const [id, count] of focusCounts) {
       const u = g.units.find(unit => unit.id === id && unit.hp > 0)
-      if (!u || (isGreatwood(g) && !isVisible(g, u.i))) continue
+      if (!u || (isForestBoard(g) && !isVisible(g, u.i))) continue
       const point = pointOf(u)
       ring(point, 9 * modelScale(enemy(u)) / pixels + 0.15, '#ffda8333', elev(u.i))
       c.strokeStyle = '#ffe6a3'
@@ -600,7 +600,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     }
     for (const u of g.units) {
       const stats = enemy(u)
-      if (isGreatwood(g) && !isVisible(g, u.i)) continue
+      if (isForestBoard(g) && !isVisible(g, u.i)) continue
       if (!stats.heroFinish && !u.structure)
         bar(pointOf(u), u.z ?? elev(u.i), 1.16 * modelScale(stats), u.hp / u.max, stats.color)
     }

@@ -21,6 +21,25 @@ export function towerTrade(type) {
   return rules.towers?.[type]?.trade ?? null
 }
 
+// Trade towers stay explicit: an unlocked seat may use any trade until it
+// reserves one, while a locked or chosen plan admits only matching posts.
+export function tradeTowerAllowed(g, player, type) {
+  if (!isThreeWatches(g)) return true
+  const trade = towerTrade(type)
+  if (!trade) return true
+  const value = g?.threeWatches?.trades?.[String(player)] ?? null
+  const locked = tradeLocked(g, player)
+  if (value == null) return !locked
+  return value === trade
+}
+
+export function tradeTowerIndices(g, player) {
+  if (!isThreeWatches(g)) return []
+  const value = g?.threeWatches?.trades?.[String(player)] ?? null
+  if (!value) return []
+  return (rules.towers ?? []).flatMap((tower, index) => tower.trade === value ? [index] : [])
+}
+
 export function towerAura(type) {
   return rules.towers?.[type]?.levels?.[0]?.aura ?? null
 }

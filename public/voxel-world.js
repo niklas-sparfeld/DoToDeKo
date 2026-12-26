@@ -1,5 +1,5 @@
 import { W, H, x, y, worldCell, fieldCell, localTree, localTile, mapAt, pads, hashSeed,
-  regionX, yardBarricadeAt, yardBarricadeRaised, yardBarricadeHeight, isGreatwood, isThreeWatches, isForestBoard } from './world.js'
+  regionX, yardBarricadeAt, yardBarricadeRaised, yardBarricadeHeight, isGreatwood, isThreeWatches, isForestBoard, isForestMap } from './world.js'
 import { terrainBase, terrainGrid } from './terrain.js'
 import { treeModel, roadside, trailMarker, sunkenBoardwalk, sunkenPad } from './land-models.js'
 import { ruinVolume } from './ruin-volume.js'
@@ -97,7 +97,7 @@ export function roadsideAt(map, id) {
 function staticTile(map, cache, id) {
   if (cache.tiles[id]) return cache.tiles[id]
   const width = map.width ?? W
-  const col = x(id, width), row = map.branch === 'greatwood' || map.branch === 'three-watches' ? Math.floor(id / width) : y(id, width), parts = []
+  const col = x(id, width), row = isForestMap(map) ? Math.floor(id / width) : y(id, width), parts = []
   treesAt(map, cache, col, row, parts)
   const site = cache.footprint
   if (site.length && Math.abs(x(site[0])-col) <= 2 && Math.abs(y(site[0])-row) <= 2) {
@@ -112,7 +112,7 @@ function staticTile(map, cache, id) {
   }
   const props = roadsideAt(map, id)
   if (props) parts.push(...props)
-  if (map.area === 'ruins' && map.branch !== 'greatwood' && map.branch !== 'three-watches') {
+  if (map.area === 'ruins' && !isForestMap(map)) {
     if (row >= 9 && row <= 11) {
       const walk = compile(box => sunkenBoardwalk(box, hashSeed(map.seed, 0x706c616e, col)), 3)
       const plank = walk.get((row - 10) * 3)

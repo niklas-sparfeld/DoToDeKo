@@ -1,11 +1,12 @@
 import { rules } from './config.js'
-import { isGreatwood, isThreeWatches } from './world.js'
+import { isGreatwood, isThreeWatches, GREATWOOD_ID, THREE_WATCHES_ID } from './world.js'
 
 // Only Journey and Endless are advertised as run-creation modes. Legacy camp
 // saves and commands still resolve through resolveMode.
 export const modes = ['journey', 'endless']
 export const endlessAreas = ['ravine', 'forest', 'ruins']
 const legacyEndless = new Set(endlessAreas)
+const practiceEntry = { ravine: 0, forest: 1, ruins: 3, camp: 4 }
 const worldDefs = () => Array.isArray(rules.worlds) ? rules.worlds : []
 function worldTitle(def) {
   return rules.progression?.[def.progressionIndex ?? def.depth - 1]?.title ?? def.name
@@ -68,20 +69,38 @@ export function endlessWorldName(value) {
 }
 export function worldDefFor(g) {
   if (!g) return null
-  if (isThreeWatches(g)) return findWorld('three-watches')
-  if (isGreatwood(g)) return findWorld('greatwood')
+  if (isThreeWatches(g)) return findWorld(THREE_WATCHES_ID)
+  if (isGreatwood(g)) return findWorld(GREATWOOD_ID)
   if (g.mode === 'endless') {
     if (g.world) return findWorld(g.world)
     if (!g.routeVersion) return g.depth === 1 && g.area === 'ravine' ? findWorld('ravine') : null
     return worldDefs().find(def => def.depth === g.depth && def.area === g.area &&
-      def.id !== 'greatwood' && def.id !== 'three-watches') ?? null
+      def.id !== GREATWOOD_ID && def.id !== THREE_WATCHES_ID) ?? null
   }
   if (g.mode === 'journey' && Number.isInteger(g.frontier)) {
     return worldDefs().find(def => def.depth === g.frontier &&
-      def.id !== 'greatwood' && def.id !== 'three-watches') ?? null
+      def.id !== GREATWOOD_ID && def.id !== THREE_WATCHES_ID) ?? null
   }
   if (g.mode === 'camp') return findWorld('timberwatch')
   return null
+}
+
+// Progression row for the game's current world. Branch worlds use their
+// catalog progressionIndex; legacy and practice modes keep their own rows.
+export function worldProgressionIndex(g) {
+  if (!g) return null
+  if (isThreeWatches(g))
+    return findWorld(THREE_WATCHES_ID)?.progressionIndex ?? rules.progression.length - 1
+  if (isGreatwood(g))
+    return findWorld(GREATWOOD_ID)?.progressionIndex ?? Math.max(0, rules.progression.length - 2)
+  if (g.mode === 'journey') {
+    if (g.gates) return Math.min(10, rules.progression.length) - 1
+    const frontier = Number.isInteger(g.frontier) ? g.frontier : 1
+    return Math.min(Math.max(1, frontier), rules.progression.length) - 1
+  }
+  if (g.mode === 'endless' && g.routeVersion && Number.isInteger(g.depth))
+    return Math.min(Math.max(1, g.depth), rules.progression.length) - 1
+  return practiceEntry[g.area] ?? practiceEntry[g.mode] ?? null
 }
 // Resolve the general Endless mode and its chosen world. Older saves and
 // clients named area families or the world directly; keep accepting aliases.

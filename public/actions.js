@@ -19,7 +19,7 @@ import { characterDamage, hurtHero, applySlow, applyVulnerability, friendlyHeroe
 import { recordDeath } from './camp-map.js'
 import {
   W, H, x, y, cell, worldCell, fieldCell, fieldTile, position, sectorStart, sectorEnd, specialAt, sectorOf,
-  isGreatwood, isThreeWatches, GREATWOOD_ENTRIES, greatwoodEntryTile, boardTiles, boardHeight, mapAt,
+  isGreatwood, isThreeWatches, isForestBoard, GREATWOOD_ENTRIES, greatwoodEntryTile, boardTiles, boardHeight, mapAt,
   THREE_WATCHES_ENTRIES,
 } from './world.js'
 import { isAct1, act1Battlefield, act1TowerActive } from './act1.js'
@@ -79,7 +79,7 @@ function deploy(g, player, type) {
   const alive = !!h && !h.respawn
   if (alive && h.type === type) return 'Redeploy first'
   // Journey objectives can require leaving construction for a combat role.
-  const leavingForCombat = (g.mode === 'journey' || isGreatwood(g) ||
+  const leavingForCombat = (g.mode === 'journey' || isForestBoard(g) ||
     (g.mode === 'endless' && g.act1Economy === 1)) && !isBuilderType(type)
   if (g.phase === 'play' && h && h.type !== type && !leavingForCombat &&
       (isBlueprintType(h.type) || isBlueprintType(type)))
@@ -249,7 +249,7 @@ export function preview(g, i, type = 0, builder, ignoreOrder) {
   if (crossing) return crossing
   const towers = [...g.towers, { i, type }]
   const next = routeFor(g, towers, sectorEnd(g), false)
-  if (isGreatwood(g) || isThreeWatches(g)) {
+  if (isForestBoard(g)) {
     const paths = walkRoute(g, sectorEnd(g), towers, true)
     const blocked = isThreeWatches(g)
       ? threeWatchesPlacementError(g, towers, paths, next)
@@ -298,7 +298,7 @@ export function planPreview(g, i, type = 0, builder) {
   const reserved = new Set([...plans.map((o) => o.i), i])
   const towers = [...g.towers, ...plans.map((o) => ({ i: o.i, type: o.type })), { i, type }]
   const next = routeFor(g, towers, sectorEnd(g), false)
-  if (isGreatwood(g) || isThreeWatches(g)) {
+  if (isForestBoard(g)) {
     const paths = walkRoute(g, sectorEnd(g), towers, true)
     const blocked = isThreeWatches(g)
       ? threeWatchesPlacementError(g, towers, paths, next)
@@ -403,7 +403,7 @@ export function evaluateBlueprint(g, h, rawCells) {
     ...result.newCells.map(c => ({ i: c.i, type: c.type })),
   ]
   const next = routeFor(g, towers, sectorEnd(g), false)
-  if (isGreatwood(g) || isThreeWatches(g)) {
+  if (isForestBoard(g)) {
     const paths = walkRoute(g, sectorEnd(g), towers, true)
     reserved.delete(undefined)
     const blocked = isThreeWatches(g)
@@ -420,8 +420,8 @@ export function evaluateBlueprint(g, h, rawCells) {
     for (const cell of result.newCells) cell.state = 'blocked'
     return blueprintError(result, 'Keep a path open')
   }
-  const paths = walkRoute(g, sectorEnd(g), towers, isGreatwood(g) || isThreeWatches(g))
-  const blocked = isGreatwood(g) || isThreeWatches(g) ? null : blockedSite(g, paths)
+  const paths = walkRoute(g, sectorEnd(g), towers, isForestBoard(g))
+  const blocked = isForestBoard(g) ? null : blockedSite(g, paths)
   if (blocked) {
     for (const cell of result.newCells) cell.state = 'blocked'
     return blueprintError(result, blocked)
@@ -580,7 +580,7 @@ export function relocatePreview(g, h, towerId, to, { arrival = false, pending = 
   result.routeLengthBefore = result.routeBefore.length
   result.routeLengthAfter = result.routeAfter.length
   result.routeChanged = result.routeBefore.join(',') !== result.routeAfter.join(',')
-  if (isGreatwood(g) || isThreeWatches(g)) {
+  if (isForestBoard(g)) {
     const paths = walkRoute(g, end, towersForRoute, true)
     const blocked = isThreeWatches(g)
       ? threeWatchesPlacementError(g, towersForRoute, paths, afterNext)
@@ -592,8 +592,8 @@ export function relocatePreview(g, h, towerId, to, { arrival = false, pending = 
         u.i !== to && u.to !== to)) {
     return { ...result, error: 'Keep a path open' }
   }
-  const paths = walkRoute(g, end, towersForRoute, isGreatwood(g) || isThreeWatches(g))
-  const blocked = isGreatwood(g) || isThreeWatches(g) ? null : blockedSite(g, paths)
+  const paths = walkRoute(g, end, towersForRoute, isForestBoard(g))
+  const blocked = isForestBoard(g) ? null : blockedSite(g, paths)
   if (blocked) return { ...result, error: blocked }
   const reserved = new Set(plans.map(p => p.i))
   for (const p of g.party) {
@@ -728,12 +728,12 @@ export function act(
     if (g.paused) for (const p of g.party) delete p.blueprintMove
     return
   }
-  if ((isGreatwood(g) || isThreeWatches(g)) && kind === 'returnCamp') {
+  if (isForestBoard(g) && kind === 'returnCamp') {
     if (g.mode === 'endless') return 'No camp in Endless'
     if (isThreeWatches(g) ? leaveThreeWatches(g) : leaveGreatwood(g)) saveCheckpoint(g)
     return
   }
-  if (!isGreatwood(g) && !isThreeWatches(g) && g.gates && g.depth === 5 && !g.outing && g.area === 'camp') {
+  if (!isForestBoard(g) && g.gates && g.depth === 5 && !g.outing && g.area === 'camp') {
     if (kind === 'scout' && type === 'greatwood') {
       g.greatwood ??= { version: 2, completed: false }
       g.greatwood.scouted = true
@@ -782,7 +782,7 @@ export function act(
   if (kind === 'start') {
     if (g.continuation?.approach) return g.continuation.version === 2 ? 'Follow the north road' : 'Follow the west road'
     if (g.phase === 'lost') return 'Round over'
-    if ((isGreatwood(g) && g.greatwood?.secured) || (isThreeWatches(g) && g.threeWatches?.secured)) return 'Patrol secured'
+    if (isForestBoard(g) && (g.greatwood?.secured || g.threeWatches?.secured)) return 'Patrol secured'
     if (g.camp) return 'No wave to start'
     if (g.phase !== 'plan') return 'Wave already started'
     if (isGreatwood(g) && greatwoodPhase(g) === 'reveal' && (g.greatwood?.revealTicks ?? 0) > 0)
@@ -830,7 +830,7 @@ export function act(
   }
   if (g.phase === 'lost') {
     if (kind !== 'reset') return 'Round over'
-    if (g.mode === 'journey' || isGreatwood(g) || isThreeWatches(g)) restoreCheckpoint(g)
+    if (g.mode === 'journey' || isForestBoard(g)) restoreCheckpoint(g)
     else install(g, fresh(g.mode, 1, undefined, g.difficulty, g.area, g.world,
       { blueprint: g.blueprint === true }))
     return
@@ -1256,7 +1256,7 @@ export function act(
 export function attackError(g, id) {
   const target = g.units.find(u => u.id === id)
   if (!Number.isInteger(id) || !target) return 'Target gone'
-  if (isGreatwood(g) && !isVisible(g, target.i)) return 'Target hidden'
+  if (isForestBoard(g) && !isVisible(g, target.i)) return 'Target hidden'
   if (target.locked) return 'Destroy the outer tower first'
   if (isGreatwood(g) && target.structure === 'Nexus' && target.siege) {
     const towers = (g.units ?? []).filter(u => u.structure === 'Tower' && u.siege && u.hp > 0).length

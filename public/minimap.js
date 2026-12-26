@@ -14,7 +14,7 @@ import {
   isGreatwood, GREATWOOD_ENTRIES, GREATWOOD_MIDPOINT,
   GREATWOOD_SUPPLIES, GREATWOOD_SIEGE,
 } from './greatwood-map.js'
-import { boardHeight, mapAt, isThreeWatches, isForestBoard } from './world.js'
+import { boardHeight, mapAt, isForestBoard } from './world.js'
 import { ink, gold, cream, mint, diamond, pingFlag } from './map-markers.js'
 
 const wooded = '#31533c',
@@ -85,7 +85,7 @@ function drawMinimapMarkers(c, g, t) {
   const ringStart = g.mode === 'journey' ? sectorStart(g, ringDepth) : sectorStart(g)
   const ringEnd = g.mode === 'journey' ? sectorEnd(g, ringDepth) : sectorEnd(g)
   const ringRadius = Math.max(3.5, unit * 0.8)
-  const endpoints = isGreatwood(g) || isThreeWatches(g)
+  const endpoints = isForestBoard(g)
     ? [...GREATWOOD_ENTRIES.map(e => e.b * g.width + e.a + forestX(g)), ringEnd]
     : [ringStart, ringEnd]
   for (const i of endpoints) {
@@ -236,7 +236,7 @@ function drawMinimapMarkers(c, g, t) {
   for (const u of g.units) {
     if (u.structure || !posIn(u)) continue
     const i = cell(...position(u, g.width), g.width)
-    if (isGreatwood(g) ? !isVisible(g, i) : isHidden(g, i)) continue
+    if (!isVisible(g, i)) continue
     const [a, b] = pointOf(u)
     markerBox(c, a, b, unit * 1.5, enemy(u).color)
   }
@@ -244,7 +244,7 @@ function drawMinimapMarkers(c, g, t) {
     if (!inRegion(region, pile.a, pile.b, g)) continue
     const entry = rules.loadouts.items[pile.item]
     const i = fieldCell(pile.a, pile.b, g.width)
-    if (!entry || i == null || (isGreatwood(g) ? !isVisible(g, i) : isHidden(g, i))) continue
+    if (!entry || i == null || !isVisible(g, i)) continue
     const [a, b] = t.point(pile.a, pile.b)
     markerDiamond(c, a, b, itemTint(entry), Math.max(2.5, unit * 0.55))
   }
@@ -276,7 +276,7 @@ function drawMinimapMarkers(c, g, t) {
   }
   for (const u of g.units) if (enemy(u).heroFinish && posIn(u)) {
     const i = cell(...position(u, g.width), g.width)
-    if (isGreatwood(g) ? !isVisible(g, i) : isHidden(g, i)) continue
+    if (!isVisible(g, i)) continue
     const [a, b] = pointOf(u)
     diamond(c, a, b, ink, Math.max(4, unit * 1.9))
     diamond(c, a, b, enemy(u).color, Math.max(3, unit * 1.45))
@@ -284,7 +284,7 @@ function drawMinimapMarkers(c, g, t) {
   const now = performance.now() / 1000
   for (const p of g.pings ?? []) {
     if (!inRegion(region, p.a, p.b, g)) continue
-    if (isGreatwood(g)) {
+    if (isForestBoard(g)) {
       const i = fieldCell(p.a, p.b, g.width)
       if (i == null || !isVisible(g, i)) continue
     }

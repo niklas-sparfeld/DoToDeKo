@@ -22,8 +22,7 @@ import {
 export { isGreatwood }
 
 export const greatwoodTuning = () => rules.wave.greatwood ?? {}
-export const greatwoodWaves = g =>
-  g?.greatwood?.waves ?? greatwoodTuning().waves ?? []
+export const greatwoodWaves = waves
 
 export function newGreatwoodState(g, { completed = false } = {}) {
   const tuning = greatwoodTuning()

@@ -3,30 +3,18 @@
 // Journey and world-selected Endless; legacy games keep cumulative rules.
 import { rules } from './config.js'
 import { sectorOf } from './world.js'
-import { isGreatwood } from './greatwood-map.js'
-import { isThreeWatches } from './three-watches-map.js'
-import { usesBuildingShares, buildingSlotUsage, hasBuildingSlot } from './building-slots.js'
+import {
+  isAct1, act1SlotsFor, act1Battlefield,
+  usesBuildingShares, buildingSlotUsage, hasBuildingSlot,
+} from './building-slots.js'
 import { t, content } from './i18n.js'
 
-export const isAct1 = g =>
-  (g?.mode === 'journey' || g?.mode === 'endless') &&
-  g?.act1Economy === 1 && !isGreatwood(g) && !isThreeWatches(g)
+export { isAct1, act1SlotsFor, act1Battlefield }
 
 export const act1GoldFor = g =>
   Number.isInteger(g?.frontier) && g.frontier >= 1 && g.frontier <= 10
     ? rules.wave.act1Gold?.[g.frontier - 1] ?? 0
     : 0
-
-export const act1SlotsFor = g =>
-  Number.isInteger(g?.frontier) && g.frontier >= 1 && g.frontier <= 10
-    ? rules.wave.act1Slots?.[g.frontier - 1] ?? 0
-    : 0
-
-// A funded battlefield is the current construction world before the gates
-// open. Timberwatch is a ticket battle and Camp has no local construction.
-export const act1Battlefield = g =>
-  isAct1(g) && !g.gates && !g.camp && g.area !== 'camp' &&
-  g.frontier >= 1 && g.frontier <= 10 && g.frontier !== 5
 
 export const act1Funded = g => act1Battlefield(g) && act1GoldFor(g) > 0
 

@@ -1,5 +1,5 @@
 import { campFlatTile } from './cover-models.js'
-import { W, H, WOODS, START, END, x, y, yardClearing, localTree, seededRandom, hashSeed } from './world.js'
+import { W, H, WOODS, START, END, x, y, yardClearing, localTree, seededRandom, hashSeed, isForestMap } from './world.js'
 
 // Every sector has a ground theme. The playable lane keeps the original
 // domain-warped meadow hills, ruins get a lower, hummocky forest floor and a
@@ -231,7 +231,7 @@ export function flatGround(map, col, row) {
 // Wooded tiles have a single level foundation. Open terrain adds the grid
 // to the bank, except on cleared ground, tower beds and gate tiles.
 export function terrainBase(map, id) {
-  if (map.branch === 'greatwood' || map.branch === 'three-watches') return 0
+  if (isForestMap(map)) return 0
   const bank = (map.elevation[id] ?? 0) * 8
   if (!localTree(map, id)) return bank
   const col = x(id), row = y(id)
@@ -241,7 +241,7 @@ export function terrainBase(map, id) {
 }
 
 export function terrainGrid(map, id) {
-  if (map.branch === 'greatwood' || map.branch === 'three-watches') return null
+  if (isForestMap(map)) return null
   if (id === START || id === END || localTree(map, id) || flatGround(map, x(id), y(id))) return null
   return landForMap(map).tileGrid(groundTheme(map.area), x(id), y(id))
 }

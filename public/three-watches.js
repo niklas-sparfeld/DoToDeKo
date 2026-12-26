@@ -5,7 +5,7 @@ import {
 } from './config.js'
 import {
   x, y, position, boardTiles, sectorEnd, mapAt, worldCell,
-  greatwoodKeepTile, greatwoodEntryTile,
+  greatwoodKeepTile, greatwoodEntryTile, isThreeWatches,
   THREE_WATCHES_ID, THREE_WATCHES_VERSION, THREE_WATCHES_ROADS, THREE_WATCHES_ENTRIES,
 } from './world.js'
 import { pushNotice } from './notices.js'
@@ -14,6 +14,7 @@ import { attackRay, endpoints, muzzle, aimPoint } from './attack-ray.js'
 import { damage } from './combat.js'
 import { isVisible } from './explore.js'
 import { clearBuilderCombat } from './builder-health.js'
+import { threeWatchesSlotTotal } from './building-slots.js'
 import {
   tradeFor, tradeLocked, lockWatchTrades, watchTrades, towerTrade,
   towerDelayWithAura, towerDamageWithAura, towerAuraBonus, isAuraTower,
@@ -33,9 +34,7 @@ export function threeWatchesDifficultyScale(g) {
   return health > 0 && normal > 0 ? health / normal : 1
 }
 
-export function threeWatchesWaves(g) {
-  return g?.threeWatches?.waves ?? threeWatchesTuning().waves ?? []
-}
+export const threeWatchesWaves = waves
 
 function fullMask() {
   return 'f'.repeat(GREATWOOD_MASK_CHARS)
@@ -85,15 +84,8 @@ export function newThreeWatchesState(g, { completed = false } = {}) {
   }
 }
 
-export const threeWatchesSlotTotal = g =>
-  g?.threeWatches?.tuning?.slots != null
-    ? Math.max(0, Number(g.threeWatches.tuning.slots) + 0)
-    : threeWatchesTuning().slots ?? 24
-
-export function threeWatchesSlots(g) {
-  return Math.max(0, Number.isFinite(g?.threeWatches?.tuning?.slots)
-    ? g.threeWatches.tuning.slots : threeWatchesTuning().slots ?? 24)
-}
+export { threeWatchesSlotTotal }
+export const threeWatchesSlots = threeWatchesSlotTotal
 
 export function threeWatchesGrantTicks(g) {
   const tuning = g?.threeWatches?.tuning ?? threeWatchesTuning()
@@ -191,7 +183,7 @@ export function threeWatchesSchedule(g, { solo = threeWatchesIsSolo(g) } = {}) {
 }
 
 export function prepareThreeWatchesStart(g) {
-  if (g?.branch !== THREE_WATCHES_ID) return
+  if (!isThreeWatches(g)) return
   const tw = g.threeWatches
   const tuning = tw.tuning
   lockWatchTrades(g)
@@ -245,7 +237,7 @@ function spawnThreeWatchesUnit(g, spawn) {
 }
 
 export function spawnScheduledThreeWatches(g) {
-  if (g?.branch !== THREE_WATCHES_ID || g.phase !== 'play' || !g.threeWatches?.waveStarted) return 0
+  if (!isThreeWatches(g) || g.phase !== 'play' || !g.threeWatches?.waveStarted) return 0
   const tw = g.threeWatches
   const schedule = tw.schedule ?? []
   let spawned = 0
@@ -260,7 +252,7 @@ export function spawnScheduledThreeWatches(g) {
 // Returns whether a new wave horn happened (for checkpointing in the caller).
 export function tickThreeWatchesClock(g) {
   const tw = g?.threeWatches
-  if (!tw || g.branch !== THREE_WATCHES_ID || g.phase !== 'play' || !tw.waveStarted) return false
+  if (!tw || !isThreeWatches(g) || g.phase !== 'play' || !tw.waveStarted) return false
   const list = threeWatchesWaves(g)
   const interval = Math.max(1, tw.tuning.waveIntervalTicks ?? 900)
   const targetWave = Math.min(Math.max(0, list.length - 1), Math.floor((tw.combatTicks ?? 0) / interval))
@@ -293,7 +285,7 @@ export function tickThreeWatchesClock(g) {
 }
 
 export function finishThreeWatchesCombatTick(g) {
-  if (g?.branch !== THREE_WATCHES_ID || !g.threeWatches) return
+  if (!isThreeWatches(g) || !g.threeWatches) return
   g.threeWatches.combatTicks = (g.threeWatches.combatTicks ?? 0) + 1
 }
 
@@ -308,7 +300,7 @@ export function threeWatchesRemaining(g) {
 }
 
 export function threeWatchesVictoryReady(g) {
-  if (g?.branch !== THREE_WATCHES_ID || !g.threeWatches?.waveStarted) return false
+  if (!isThreeWatches(g) || !g.threeWatches?.waveStarted) return false
   return g.phase === 'play' && g.threeWatches.schedule.length === 0 &&
     (g.units ?? []).length === 0 && g.hp > 0
 }
@@ -339,7 +331,7 @@ export function completeThreeWatches(g) {
 // ---------- placement validation ----------
 
 export function threeWatchesPlacementError(g, towers, paths, next) {
-  if (g?.branch !== THREE_WATCHES_ID) return null
+  if (!isThreeWatches(g)) return null
   const route = next ?? null
   const checkRoute = route
   if (checkRoute) {
@@ -373,7 +365,7 @@ export function threeWatchesPlacementError(g, towers, paths, next) {
 // ---------- timing / scripts / warnings ----------
 
 export function threeWatchesArrivalTicks(g, roadOrPacket, type = null) {
-  if (g?.branch !== THREE_WATCHES_ID) return Infinity
+  if (!isThreeWatches(g)) return Infinity
   const roadId = typeof roadOrPacket === 'string' ? roadOrPacket : roadOrPacket?.road ?? 'middle'
   const enemyType = type ?? roadOrPacket?.type ?? 'skitter'
   const stats = rules.wave.enemies[enemyType] ?? rules.wave.enemies.skitter
@@ -447,7 +439,7 @@ export function threeWatchesThreatened(g, leadTicks = 300) {
 }
 
 export function threeWatchesPlacementWarning(g, tile, type) {
-  if (g?.branch !== THREE_WATCHES_ID || !Number.isInteger(tile)) return null
+  if (!isThreeWatches(g) || !Number.isInteger(tile)) return null
   const def = rules.towers[type]
   if (!def) return null
   const width = g.width ?? 155

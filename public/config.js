@@ -1,5 +1,5 @@
 // The server sends a complete, validated catalog before the first snapshot of each round.
-import { configureWorld, hashSeed, seededRandom, specialAt } from './world.js'
+import { configureWorld, hashSeed, seededRandom, specialAt, isForestBoard } from './world.js'
 import { isBuilderType } from './builders.js'
 import { isGreatwood } from './greatwood-map.js'
 import { isThreeWatches } from './three-watches-map.js'
@@ -72,7 +72,7 @@ const columns = {
 // current wave is exposed in the HUD, but retries replay the same warnings.
 const sharedEndless = g =>
   g?.mode === 'endless' && g?.act1Economy === 1 &&
-  !isGreatwood(g) && !isThreeWatches(g)
+  !isForestBoard(g)
 function generatedWaves(g) {
   const base = rules.wave.forest
   const styles = rules.wave.styles ?? []

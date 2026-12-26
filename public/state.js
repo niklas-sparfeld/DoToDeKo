@@ -8,7 +8,7 @@ import { reconcileMixedFillers } from './rifle-fillers.js'
 import { setupLight, startLight, syncYardRoute } from './light.js'
 import { isRookArena, normalizeRookState, routRookArena } from './rook.js'
 import { syncLaneScaling } from './lane.js'
-import { W, randomSeed, sectorStart, sectorOf } from './world.js'
+import { W, randomSeed, sectorStart, sectorOf, isForestBoard } from './world.js'
 import { refreshRaiderRoute } from './pathing.js'
 import { clearOrders, clearStatus, clearBuffs, retreatHero, station, revive } from './units.js'
 import { worldNumber, normalizePlayerStats } from './stats.js'
@@ -16,13 +16,13 @@ import { validPing } from './ping.js'
 import { ensureNotices } from './notices.js'
 import { characterAvailable, heroesAvailable, isHeroChoice } from './expedition.js'
 import { isAct1, act1SlotsFor, act1LocalTowers } from './act1.js'
-import { usesBuildingShares, buildingShareCap, buildingSlotUsage } from './building-slots.js'
+import { usesBuildingShares, buildingShareCap, buildingSlotUsage, threeWatchesSlotTotal } from './building-slots.js'
 import { WORKER } from './builders.js'
 import { cancelTowerMove } from './relocate.js'
 import { isGreatwood, GREATWOOD_ID, GREATWOOD_VERSION, greatwoodSlotTotal } from './greatwood-map.js'
 import { THREE_WATCHES_ID, THREE_WATCHES_VERSION, isThreeWatches } from './three-watches-map.js'
 import { newGreatwoodState, updateGreatwoodVision, prepareGreatwoodWave } from './greatwood.js'
-import { newThreeWatchesState, threeWatchesSlotTotal } from './three-watches.js'
+import { newThreeWatchesState } from './three-watches.js'
 import { checkpoints, install, saveCheckpoint } from './checkpoints.js'
 export { checkpoints, install, saveCheckpoint, snapshotState } from './checkpoints.js'
 import { endlessAreas, resolveMode } from './modes.js'
@@ -52,7 +52,7 @@ export {
 
 export const builtBuilds = (g, player) => usesBuildingShares(g)
   ? buildingSlotUsage(g)?.bySeat.get(player)?.built ?? 0
-  : isGreatwood(g) || isThreeWatches(g)
+  : isForestBoard(g)
     ? g.towers.filter(t => !t.fixed).length
     : isAct1(g)
       ? act1LocalTowers(g).filter(t => t.owner === player).length
@@ -250,7 +250,7 @@ export function restoreState(g, snapshot) {
   try {
     world = restoreWorld(snapshot.game)
     checkpoint = checkpointInput ? restoreWorld(checkpointInput) : null
-    if (checkpoint && (isGreatwood(checkpoint) || isThreeWatches(checkpoint))) delete checkpoint.savedCamp
+    if (checkpoint && isForestBoard(checkpoint)) delete checkpoint.savedCamp
   } catch {
     return false
   }
@@ -272,20 +272,20 @@ function journeyCampBefore(worldId, seed, difficulty) {
   g.depth = 5
   delete g.outing
   g.light.location = 'timberwatch'
-  if (worldId === 'three-watches')
+  if (worldId === THREE_WATCHES_ID)
     g.greatwood = { version: GREATWOOD_VERSION, completed: true }
   saveCheckpoint(g)
   return g
 }
 
 export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficulty = 'normal', area, world, extra = {}) {
-  if (mode === 'greatwood' || (isRecord(mode) && mode.mode === 'greatwood')) {
-    const endless = isRecord(mode) && mode.mode === 'greatwood' && mode.endless === true
+  if (mode === GREATWOOD_ID || (isRecord(mode) && mode.mode === GREATWOOD_ID)) {
+    const endless = isRecord(mode) && mode.mode === GREATWOOD_ID && mode.endless === true
     if (isRecord(mode)) return freshGreatwood(mode.seed ?? randomSeed(), mode.difficulty ?? 'normal', endless ? 'endless' : 'journey')
     return freshGreatwood(seed, difficulty)
   }
-  if (mode === 'three-watches' || (isRecord(mode) && mode.mode === 'three-watches')) {
-    const endless = isRecord(mode) && mode.mode === 'three-watches' && mode.endless === true
+  if (mode === THREE_WATCHES_ID || (isRecord(mode) && mode.mode === THREE_WATCHES_ID)) {
+    const endless = isRecord(mode) && mode.mode === THREE_WATCHES_ID && mode.endless === true
     if (isRecord(mode)) return freshThreeWatches(mode.seed ?? randomSeed(), mode.difficulty ?? 'normal', endless ? 'endless' : 'journey')
     return freshThreeWatches(seed, difficulty)
   }
@@ -304,14 +304,14 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
   if (!Number.isInteger(seed)) throw new Error('Invalid seed')
   if (!rules.wave.difficulties?.[difficulty]) throw new Error('Unknown difficulty')
   mode = resolved.mode
-  if (resolved.world === 'greatwood') {
+  if (resolved.world === GREATWOOD_ID) {
     if (mode === 'journey')
-      return enterGreatwood(journeyCampBefore('greatwood', seed, difficulty), { seed: seed >>> 0 })
+      return enterGreatwood(journeyCampBefore(GREATWOOD_ID, seed, difficulty), { seed: seed >>> 0 })
     return freshGreatwood(seed, difficulty, mode)
   }
-  if (resolved.world === 'three-watches') {
+  if (resolved.world === THREE_WATCHES_ID) {
     if (mode === 'journey')
-      return enterThreeWatches(journeyCampBefore('three-watches', seed, difficulty), { seed: seed >>> 0 })
+      return enterThreeWatches(journeyCampBefore(THREE_WATCHES_ID, seed, difficulty), { seed: seed >>> 0 })
     return freshThreeWatches(seed, difficulty, mode)
   }
   return freshBase(mode, depth, seed, difficulty, resolved.area, resolved.world, extra)
@@ -459,7 +459,7 @@ function respawnLostParty(restored, lostParty) {
 export function restoreCheckpoint(g) {
   const saved = checkpoints.get(g)
   if (!saved) {
-    if (isGreatwood(g) || isThreeWatches(g)) {
+    if (isForestBoard(g)) {
       // No checkpoint yet: rebuild the wave start in place.
       g.units = []
       g.shots = []
@@ -482,7 +482,7 @@ export function restoreCheckpoint(g) {
   }
   const present = new Set(g.party.map(p => p.player))
   const lostParty = g.party.map(p => ({ player: p.player, type: p.type }))
-  const savedCamp = isGreatwood(g) || isThreeWatches(g) ? g.savedCamp : null
+  const savedCamp = isForestBoard(g) ? g.savedCamp : null
   const restored = structuredClone(saved)
   if (isGreatwood(g)) {
     restored.savedCamp = structuredClone(savedCamp)
@@ -520,7 +520,7 @@ export function restoreCheckpoint(g) {
     respawnLostParty(restored, lostParty)
   }
   install(g, restored)
-  if (isGreatwood(g) || isThreeWatches(g)) checkpoints.set(g, structuredClone(saved))
+  if (isForestBoard(g)) checkpoints.set(g, structuredClone(saved))
 }
 
 // All players share one world. These helpers remain for callers that used
@@ -529,7 +529,7 @@ export const location = g => g
 export function retreat(g, player) {
   if (g.camp) return retreatRanger(g, player)
   const h = g.party.find(p => p.player === player)
-  if (!h || ((isGreatwood(g) || isThreeWatches(g)) && h.respawn > 0)) return false
+  if (!h || (isForestBoard(g) && h.respawn > 0)) return false
   if (h.type === 'ranger') cancelRangerHold(h)
   cancelTowerMove(g, player)
   retreatHero(g, h)
@@ -578,7 +578,7 @@ function partyPlayers(g) {
 export function buildingCap(g, player) {
   if (usesBuildingShares(g)) return buildingShareCap(g, player)
   const total = partyBuildingCap(g)
-  if (isGreatwood(g) || isThreeWatches(g) || isAct1(g)) return total
+  if (isForestBoard(g) || isAct1(g)) return total
   const players = partyPlayers(g)
   const count = players.length || 1
   const base = Math.floor(total / count)

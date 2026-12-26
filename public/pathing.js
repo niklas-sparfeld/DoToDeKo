@@ -4,7 +4,7 @@ import { rules, structure } from './config.js'
 import {
   position, sectorStart, sectorOf, W, H, WOODS, END, x, y, fieldCell, fieldMargin, fieldTile, areaAt,
   mapAt, localTile, localTree, sectorEnd, yardBarricadeAt, worldRevision,
-  boardHeight, boardTiles, isGreatwood, isThreeWatches, isForestBoard,
+  boardHeight, boardTiles, boardRow, isGreatwood, isThreeWatches, isForestBoard,
 } from './world.js'
 
 let routeCost = new Float64Array(0)
@@ -160,7 +160,7 @@ function buildRoute(g, towers, goal, player, barricades, ignoreTowers = false, i
     return next
   }
   for (let q = 0; q < queue.length; q++) {
-    const i = queue[q], col = x(i, width), row = isForestBoard(g) ? Math.floor(i / width) : y(i, width)
+    const i = queue[q], col = x(i, width), row = boardRow(g, i)
     const left = col > 0 && open(i - 1)
     const right = col < width - 1 && open(i + 1)
     const above = row === 0 && margin ? next.length - width + col : i - width

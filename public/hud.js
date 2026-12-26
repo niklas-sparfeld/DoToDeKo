@@ -5,6 +5,7 @@ import {
   itemKind, itemTint, INVENTORY_SIZE,
 } from './config.js'
 import { lightHud } from './light-ui.js'
+import { isForestBoard } from './world.js'
 import { areaName, pending, towerAllowed, simpleTowerIndices, tradeTowerIndices } from './expedition.js'
 import { towerDescription, skillLabel, skillInfo, towerCard, itemStats, itemCard } from './choices.js'
 import { towerInfo, renderTowerInfo } from './towerInfo.js'
@@ -41,7 +42,7 @@ const $ = (id) => document.getElementById(id)
 // show both counters, including Endless and older cumulative saves.
 export function resourceSlots(g) {
   if (usesBuildingShares(g)) return buildingSlotUsage(g)
-  if (isGreatwood(g) || isThreeWatches(g) || isAct1(g) || g.camp) return null
+  if (isForestBoard(g) || isAct1(g) || g.camp) return null
   return slotUsageForScope(g, {
     active: true, total: partyBuildingCap(g),
     towers: g.towers.filter(t => t.owner > 0),
@@ -625,8 +626,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     $('hp').textContent = lane ? nexus?.hp ?? 0 : g.hp
     const wave = currentWave(g)
     $('phase').textContent = ended() ? tr('defeat.title')
-      : isThreeWatches(g) ? content('world', 'three-watches', 'name', 'The Three Watches')
-      : isGreatwood(g) ? content('world', 'greatwood', 'name', 'The Greatwood')
+      : isForestBoard(g) ? areaName(g)
       : lane ? (g.light ? areaName(g) ?? tr('hud.sunkenRoad') : tr('hud.sunkenRoad'))
         : g.area === 'ravine' && g.wave === 0 ? areaName(g) ?? tr('hud.theRavine')
         : (wave.id ? tr('content.wave.' + wave.id + '.name', undefined, wave.name) : wave.name)
@@ -683,7 +683,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       const structures = towersLeft ? tr('progress.towersLeft', { count: towersLeft }) : tr('progress.nexusExposed')
       const cue = pending(g) ? tr(g.hero.active ? (g.frontier <= 3 ? 'hud.openDiscovery' : 'discovery.unlockHeroes') : 'hud.openDeployment') : ''
       count.textContent = (planning ? tr('hud.siegeStartsIn', { seconds: timer, cue: cue ? ' · ' + cue : '' }) + ' · ' : '') + structures
-    } else if (!g.light && !g.camp && !isGreatwood(g) && !isThreeWatches(g)) {
+    } else if (!g.light && !g.camp && !isForestBoard(g)) {
       const left = waveSize(g) - g.spawned + g.units.length
       count.textContent = '⚑ ' + (g.wave + 1) + (endlessWaves ? '' : '/' + waves(g).length) +
         (planning ? '   ◷ ' + timer + 's' : '   ⚔ ' + left)
@@ -700,7 +700,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const canStart = app.online && g.phase === 'plan' && !((greatwood && g.greatwood?.secured) || (threeWatches && g.threeWatches?.secured))
     start.disabled = !app.online || (!ended() && !canStart)
     start.title = ended()
-      ? g.mode === 'journey' || isGreatwood(g) || isThreeWatches(g) ? tr('hud.retryWave') : tr('hud.startFreshRun')
+      ? g.mode === 'journey' || isForestBoard(g) ? tr('hud.retryWave') : tr('hud.startFreshRun')
       : (greatwood && g.greatwood?.secured) || (threeWatches && g.threeWatches?.secured) ? tr('light.patrolSecuredTitle')
       : g.phase === 'play' ? tr('hud.waveInProgress')
       : greatwood || threeWatches ? tr('light.readyTitle')
@@ -876,7 +876,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     }
     slotHudKey = ''
     $('buildsTeam').classList.remove('full')
-    if (isGreatwood(g) || isThreeWatches(g)) {
+    if (isForestBoard(g)) {
       const cap = buildingCap(g, 0)
       const used = builtBuilds(g, 0)
       const queued = plannedBuilds(g).length
@@ -928,12 +928,12 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     }).join(' · ')
     $('restart').disabled = !online
     const isEnded = ended()
-    const retry = isEnded && (g.mode === 'journey' || isGreatwood(g) || isThreeWatches(g))
+    const retry = isEnded && (g.mode === 'journey' || isForestBoard(g))
     $('restartLabel').textContent = tr(retry ? 'menu.retryReveal' : 'menu.restart')
     const place = areaName(g) ?? areas[g.area] ?? 'Mosswood Pass'
     const restartHint = $('restartHint')
     const hint = retry
-      ? isGreatwood(g) || isThreeWatches(g)
+      ? isForestBoard(g)
         ? tr('hud.restoreWaveHint')
         : tr('hud.respawnKeepHint', { place })
       : tr('menu.restartHint')
@@ -941,7 +941,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     restartHint.hidden = !isEnded
     $('newRun').disabled = !online
     const returnPatrol = $('returnPatrol')
-    returnPatrol.hidden = !!g.continuation || !(isGreatwood(g) || isThreeWatches(g)) || g.mode !== 'journey'
+    returnPatrol.hidden = !!g.continuation || !isForestBoard(g) || g.mode !== 'journey'
     returnPatrol.disabled = !online
     const pause = $('pauseGame')
     pause.disabled = !online || isEnded

@@ -1,4 +1,4 @@
-import { boardHeight, fieldMargin, worldCell, x, y, sectorStart, sectorEnd, regionX, sectorWidth, W, START } from './world.js'
+import { boardHeight, fieldMargin, worldCell, x, y, sectorStart, sectorEnd, regionX, sectorWidth, W, START, isForestBoard } from './world.js'
 import { isGreatwood } from './greatwood-map.js'
 import { isThreeWatches } from './three-watches-map.js'
 import { bells } from './light-ui.js'
@@ -649,8 +649,8 @@ function restartRunIdentity(g) {
 function restartPayload(g) {
   return {
     mode: g.mode,
-    ...(g.mode === 'endless' || isGreatwood(g) || isThreeWatches(g)
-      ? { world: isThreeWatches(g) ? 'three-watches' : isGreatwood(g) ? 'greatwood' : g.world ?? g.area } : {}),
+    ...(g.mode === 'endless' || isForestBoard(g)
+      ? { world: isForestBoard(g) ? g.branch : g.world ?? g.area } : {}),
   }
 }
 function resetRestartConfirm({ focus = true } = {}) {
@@ -1086,7 +1086,7 @@ function handleSnapshot(snapshot) {
     applyCatalog(data)
   }
   const journey = snapshot.mode === 'journey'
-  $('returnPatrol').hidden = !!snapshot.continuation || !(isGreatwood(snapshot) || isThreeWatches(snapshot)) || snapshot.mode !== 'journey'
+  $('returnPatrol').hidden = !!snapshot.continuation || !isForestBoard(snapshot) || snapshot.mode !== 'journey'
   view.setFrontier(snapshot.width / W, fieldMargin(snapshot), boardHeight(snapshot))
   const mine = snapshot.party.find(p => p.player === app.seat)
   if (mine?.skipped && mine.skipped !== app.g?.hero.skipped) {

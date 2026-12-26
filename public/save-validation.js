@@ -11,6 +11,7 @@ import { isBuilderType } from './builders.js'
 import { characterAvailable } from './expedition.js'
 import { resolveMode, findWorld } from './modes.js'
 import { validContinuation } from './continuation.js'
+import { WATCH_TRADE_IDS } from './watch-trades.js'
 
 export const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 export const isTile = (value, max) => Number.isInteger(value) && value >= 0 && value < max
@@ -203,7 +204,7 @@ export function validThreeWatchesState(state) {
   if (!Number.isInteger(tw.nextGrant ?? 0) || (tw.nextGrant ?? 0) < 0) return false
   if (tw.trades !== undefined && (!isRecord(tw.trades) ||
       Object.entries(tw.trades).some(([key, value]) =>
-        !/^[1-9][0-9]*$/.test(key) || (value !== null && !['rigger', 'bowyer', 'bellfounder'].includes(value))))) return false
+        !/^[1-9][0-9]*$/.test(key) || (value !== null && !WATCH_TRADE_IDS.includes(value))))) return false
   if (tw.lockedTrades !== undefined && (!isRecord(tw.lockedTrades) ||
       Object.entries(tw.lockedTrades).some(([key, value]) => !/^[1-9][0-9]*$/.test(key) || typeof value !== 'boolean'))) return false
   if (!Array.isArray(tw.waves) || tw.waves.length < 1 || tw.waves.length > 8) return false

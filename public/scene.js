@@ -1097,7 +1097,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
     rookArena(g, time)
     drawGroundItems(g, time)
     if (flagBattle(g)) drawRifles([...g.party, ...g.units, ...(g.light?.fillers ?? [])], g.light, pov, g)
-    const enemies = isGreatwood(g) ? g.units.filter(u => isVisible(g, u.i)) : g.units
+    const enemies = isForestBoard(g) ? g.units.filter(u => isVisible(g, u.i)) : g.units
     if (isGreatwood(g)) {
       drawRifles([...g.party, ...enemies, ...(g.greatwood.rifle?.fillers ?? [])], g.greatwood.rifle, pov, g)
       {
@@ -1181,7 +1181,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
     if (!pov?.actor) return []
     const fighters = g.camp ? [...g.party, ...(g.camp.bots ?? [])]
       : flagBattle(g) ? [...g.party, ...g.units]
-        : isGreatwood(g) ? [...g.party, ...g.units.filter(u => isVisible(g, u.i))]
+        : isForestBoard(g) ? [...g.party, ...g.units.filter(u => isVisible(g, u.i))]
           : []
     camera.updateMatrixWorld()
     camera.getWorldDirection(barForward)

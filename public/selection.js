@@ -1,10 +1,9 @@
 // Local command selection and projected hit-box helpers. Selection is local UI
 // state and never grants authority over another player's character.
-import { x, y } from './world.js'
+import { x, y, isForestBoard } from './world.js'
 import { isAct1, act1Battlefield, act1OldTower } from './act1.js'
 import { WORKER } from './builders.js'
 import { isVisible } from './explore.js'
-import { isGreatwood } from './greatwood-map.js'
 
 export const SELECTION = Object.freeze({
   WORKER: 'worker',
@@ -63,7 +62,7 @@ export function reconcileSelection(selection, g, seat) {
   }
   if (selection.kind === SELECTION.INSPECT) {
     const unit = g.units?.find(u => u.id === selection.inspectId && u.hp > 0)
-    const seen = unit && (!isGreatwood(g) || isVisible(g, unit.i))
+    const seen = unit && (!isForestBoard(g) || isVisible(g, unit.i))
     return seen ? inspectSelection(selection.inspectId) : noneSelection()
   }
   if (selection.kind === SELECTION.TOWER_INSPECT) {

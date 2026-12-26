@@ -28,6 +28,7 @@ export {
   THREE_WATCHES_ROADS, THREE_WATCHES_CONNECTIONS, isThreeWatches, THREE_WATCHES_WIDTH, THREE_WATCHES_HEIGHT,
 }
 export const isForestBoard = g => isGreatwood(g) || isThreeWatches(g)
+export const isForestMap = map => map?.branch === GREATWOOD_ID || map?.branch === THREE_WATCHES_ID
 export const boardHeight = g => isForestBoard(g) ? forestHeight(g.width) : H
 export const boardTiles = g => (g?.width ?? W) * boardHeight(g)
 export const greatwoodMap = seed => generateGreatwoodMap(seed)
@@ -164,7 +165,7 @@ function buildContinuationMap(g) {
   for (const forest of continuation.forests ?? []) {
     const offset = forest.left
     if (!Number.isInteger(offset) || offset < 0) continue
-    const source = forest.branch === 'three-watches'
+    const source = forest.branch === THREE_WATCHES_ID
       ? generateThreeWatchesMap(forest.seed)
       : generateGreatwoodMap(forest.seed)
     copyForest(map, source, offset, forest.top)
@@ -910,6 +911,9 @@ export const x = (i, width = W) => i % width,
     if (height != null && height !== H) return row
     return row >= H + WOODS ? row - FIELD_H : row
   }
+// Plain row-major rows for forest boards; wrapped Journey rows use y().
+export const boardRow = (g, i) =>
+  isForestBoard(g) ? Math.floor(i / (g.width ?? W)) : y(i, g.width ?? W)
 
 // Forest boards use plain row-major IDs on a tall 63 x 155 grid. Every older
 // board keeps rows 21..30 south and rows 31..40 for north (-10..-1).
@@ -1143,7 +1147,7 @@ export function treeAt(g, i) {
   return localTree(mapAt(g, i), localTile(g, i))
 }
 export function localTree(map, local) {
-  if (map.branch === GREATWOOD_ID || map.branch === THREE_WATCHES_ID) {
+  if (isForestMap(map)) {
     return Number.isInteger(local) && local >= 0 && local < map.tree.length && !!map.tree[local]
   }
   return !!(local < W * H ? map.tree[local] : map.explore?.tree[local - W * H])

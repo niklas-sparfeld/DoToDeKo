@@ -1,7 +1,7 @@
 // Per-player building slots in each new-version world. Act I and Greatwood
 // share one configured world total split evenly among deployed seats.
 import { rules } from './config.js'
-import { sectorOf } from './world.js'
+import { sectorOf, isForestBoard } from './world.js'
 import { isGreatwood, greatwoodSlotTotal } from './greatwood-map.js'
 import { isThreeWatches } from './three-watches-map.js'
 
@@ -9,24 +9,27 @@ import { isThreeWatches } from './three-watches-map.js'
 // fields keep their original unrestricted or cumulative behavior.
 export const usesBuildingShares = g =>
   g?.buildingShares === 1 && g?.routeVersion === 1 && g?.act1Economy === 1 &&
-  (g.mode === 'journey' || g.mode === 'endless' || isGreatwood(g) || isThreeWatches(g))
+  (g.mode === 'journey' || g.mode === 'endless' || isForestBoard(g))
 
-const threeWatchesSlotTotal = g =>
-  Math.max(0, Number.isFinite(g?.threeWatches?.tuning?.slots)
-    ? g.threeWatches.tuning.slots : rules.wave.threeWatches?.slots ?? 24)
-
-const isAct1World = g =>
+// Act I's local economy and slot budget are shared by act1.js and this module;
+// keep their single definition here so slot scope cannot drift.
+export const isAct1 = g =>
   (g?.mode === 'journey' || g?.mode === 'endless') &&
-  g?.act1Economy === 1 && !isGreatwood(g) && !isThreeWatches(g)
+  g?.act1Economy === 1 && !isForestBoard(g)
 
-const act1SlotsFor = g =>
+export const act1SlotsFor = g =>
   Number.isInteger(g?.frontier) && g.frontier >= 1 && g.frontier <= 10
     ? rules.wave.act1Slots?.[g.frontier - 1] ?? 0
     : 0
 
-const act1Battlefield = g =>
-  isAct1World(g) && !g.gates && !g.camp && g.area !== 'camp' &&
+export const act1Battlefield = g =>
+  isAct1(g) && !g.gates && !g.camp && g.area !== 'camp' &&
   g.frontier >= 1 && g.frontier <= 10 && g.frontier !== 5
+
+export const threeWatchesSlotTotal = g =>
+  Math.max(0, Number.isFinite(g?.threeWatches?.tuning?.slots)
+    ? g.threeWatches.tuning.slots
+    : rules.wave.threeWatches?.slots ?? 24)
 
 export function buildingSlotScope(g) {
   if (!usesBuildingShares(g)) return null
@@ -48,7 +51,7 @@ export function buildingSlotScope(g) {
       local: () => true,
     }
   }
-  if (!isAct1World(g)) return null
+  if (!isAct1(g)) return null
   const active = act1Battlefield(g)
   return {
     kind: 'act1',

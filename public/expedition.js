@@ -1,9 +1,12 @@
 import { rules } from './config.js'
-import { areaAt, globalTile, sectorMap, W, H, y } from './world.js'
+import { areaAt, globalTile, sectorMap, W, H, y, isForestBoard } from './world.js'
 import { BLUEPRINT, WORKER, isBuilderType } from './builders.js'
 import { isGreatwood } from './greatwood-map.js'
 import { isThreeWatches } from './three-watches-map.js'
-import { tradeFor, tradeLocked, watchTrades } from './watch-trades.js'
+import {
+  ordinaryTowerCount, tradeFor, tradeLocked, tradeTowerAllowed, tradeTowerIndices, watchTrades,
+} from './watch-trades.js'
+import { worldDefFor, worldProgressionIndex } from './modes.js'
 import { content } from './i18n.js'
 
 export const RANGER = 'ranger'
@@ -26,23 +29,6 @@ function expandCharacters(tokens) {
   return choices
 }
 
-// Endless worlds and camp practise the matching progression world.
-const practiceEntry = { ravine: 0, forest: 1, ruins: 3, camp: 4 }
-function worldEntry(g) {
-  if (isThreeWatches(g))
-    return rules.worlds?.find?.(world => world.id === 'three-watches')?.progressionIndex ?? rules.progression.length - 1
-  if (isGreatwood(g))
-    return rules.worlds?.find?.(world => world.id === 'greatwood')?.progressionIndex ?? Math.max(0, rules.progression.length - 2)
-  if (g.mode === 'journey') {
-    if (g.gates) return Math.min(10, rules.progression.length) - 1
-    const frontier = Number.isInteger(g.frontier) ? g.frontier : 1
-    return Math.min(Math.max(1, frontier), rules.progression.length) - 1
-  }
-  if (g.mode === 'endless' && g.routeVersion && Number.isInteger(g.depth))
-    return Math.min(Math.max(1, g.depth), rules.progression.length) - 1
-  return practiceEntry[g.area] ?? practiceEntry[g.mode] ?? null
-}
-
 // Character choices are resolved per world from the progression `characters`
 // list. "builder" is type -1, "ranger" is the first-person Rifleman, and
 // "heroes" expands to every hero in loadouts.json.
@@ -59,7 +45,7 @@ export function availableCharacters(g) {
     return withBlueprint(g, [BUILDER, ...heroTypes()])
   }
   if (g.camp) return expandCharacters(rules.progression[4]?.characters)
-  const entry = worldEntry(g)
+  const entry = worldProgressionIndex(g)
   const choices = entry == null ? [BUILDER, ...heroTypes()]
     : expandCharacters(rules.progression[entry]?.characters)
   // Heroes join during the Sunken Road discovery in new Journeys.
@@ -74,29 +60,19 @@ const learning = g => g.discovered != null && g.discovered < 4
 export function towerLimit(g) {
   if (learning(g)) return rules.progression[g.discovered - 1]?.towers ?? 0
   if (isThreeWatches(g)) return rules.towers.length
-  const ordinary = (rules.towers ?? []).filter(tower => !tower.trade).length
+  const ordinary = ordinaryTowerCount()
   const legacyEndless = g?.mode !== 'journey' && !(g?.mode === 'endless' && g?.act1Economy === 1)
-  return isGreatwood(g) || g.light || legacyEndless ? ordinary : Math.min(3, ordinary)
+  return isForestBoard(g) || g.light || legacyEndless ? ordinary : Math.min(3, ordinary)
 }
 export function towerAllowed(g, type, player) {
   if (!Number.isInteger(type) || !rules.towers?.[type]) return false
   if (!isThreeWatches(g)) return type < towerLimit(g)
-  const def = rules.towers[type]
-  if (!def.trade) return true
-  const value = g.threeWatches?.trades?.[String(player)] ?? null
-  const locked = !!g.threeWatches?.lockedTrades?.[String(player)]
-  if (value === null || value === undefined) return !locked
-  return value === def.trade
+  return tradeTowerAllowed(g, player, type)
 }
 export function simpleTowerIndices() {
   return (rules.towers ?? []).flatMap((tower, index) => tower.trade ? [] : [index])
 }
-export function tradeTowerIndices(g, player) {
-  if (!isThreeWatches(g)) return []
-  const value = g.threeWatches?.trades?.[String(player)] ?? null
-  if (!value) return []
-  return (rules.towers ?? []).flatMap((tower, index) => tower.trade === value ? [index] : [])
-}
+export { tradeTowerIndices }
 // Six fixed Blueprint quickbar slots: 1-4 ordinary towers, 5-6 the chosen
 // trade's attack and aura towers. Slot 5 offers the trade picker while the
 // choice is still open; unavailable slots stay empty.
@@ -121,17 +97,15 @@ export function blueprintQuickbarSlots(g, player) {
 }
 export function availableTowerIndices(g, player) {
   if (!isThreeWatches(g)) return Array.from({ length: towerLimit(g) }, (_, i) => i)
-  const list = []
-  for (let type = 0; type < rules.towers.length; type++) {
-    if (!rules.towers[type].trade) { list.push(type); continue }
-    const value = g.threeWatches?.trades?.[String(player)] ?? null
-    if (value && rules.towers[type].trade === value) list.push(type)
-  }
-  return list
+  const chosen = new Set(tradeTowerIndices(g, player))
+  return (rules.towers ?? []).flatMap((tower, index) =>
+    !tower.trade || chosen.has(index) ? [index] : [])
 }
 export const levelLimit = g => learning(g) ? rules.progression[g.discovered - 1]?.levels ?? 0 : Infinity
 export const areaName = g => {
   if (!g) return null
+  const forestDef = isForestBoard(g) ? worldDefFor(g) : null
+  if (forestDef) return content('world', forestDef.id, 'name', forestDef.name)
   if (isThreeWatches(g)) return content('world', 'three-watches', 'name', 'The Three Watches')
   if (isGreatwood(g)) return content('world', 'greatwood', 'name', 'The Greatwood')
   const entryAt = index => {

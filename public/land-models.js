@@ -1,8 +1,8 @@
-import { W, H, x, y, seededRandom, hashSeed } from './world.js'
+import { W, H, x, y, seededRandom, hashSeed, isForestMap } from './world.js'
 import { terrainBase, landForMap, groundTheme } from './terrain.js'
 
 const mapCol = (map, id) => x(id, map.width ?? W)
-const mapRow = (map, id) => map.branch === 'greatwood' ? Math.floor(id / (map.width ?? W)) : y(id, map.width ?? W)
+const mapRow = (map, id) => isForestMap(map) ? Math.floor(id / (map.width ?? W)) : y(id, map.width ?? W)
 const mapTileCount = map => (map.width ?? W) * (map.height ?? H)
 
 const sunkenPlanks = ['#a87744', '#9b6b3c', '#b5834d', '#8e6137']
