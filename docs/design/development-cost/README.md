@@ -10,7 +10,7 @@ Give an implementer **one linked plan** and the repository instructions. Each pl
 | 4 | Keep one save migration — complete | Done | A breaking change handles one predecessor. |
 | 5 | Share construction rules — complete | Done | A new placement rule applies to both builders. |
 | 6 | [Reuse Journey in Endless](endless.md) | Save and construction changes land | A playable world needs one implementation. |
-| 7 | [Share friendly-fire calculations](friendly-fire.md) | Coordinate edits to actions and simulation with construction | A damage change needs one calculation. |
+| 7 | Share friendly-fire calculations — complete | Done | A damage change needs one calculation. |
 | 8 | [Isolate controls and HUD](controls.md) | Next relevant feature after German UI lands | A role change stays local. |
 
 Keep both builders, first-person Rifleman, cursor confinement and edge scrolling, friendly fire, exploration, items, multiplayer, the continuous world and Endless playtesting. Keep difficulty and balance unchanged. No general engine rewrite.

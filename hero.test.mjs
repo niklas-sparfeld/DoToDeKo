@@ -6,7 +6,7 @@ import {
 import { cell, treeAt, x, y } from './public/world.js'
 import { station } from './public/units.js'
 import {
-  rules, heroStats, skill, skillRank, item, xpForLevel, gainXp, awardXp, xpScale, expectedLevel, areasRevealed, waveSize,
+  rules, heroStats, heroArmor, skill, skillRank, item, xpForLevel, gainXp, awardXp, xpScale, expectedLevel, areasRevealed, waveSize,
 } from './public/config.js'
 import { ruinTile } from './public/expedition.js'
 import { characterDamage, impact } from './public/combat.js'
@@ -427,6 +427,164 @@ test('hero skills friendly-fire other heroes but never builders or the caster', 
   assert.equal(ally.slow, nova.slow)
   assert.equal(worker.hp, workerHp)
   assert.equal(caster.hp, heroStats(caster).hp)
+})
+
+test('friendly hero damage uses mitigation, shields and existing vulnerability before status updates', () => {
+  const g = heroWorld('ravine', 1)
+  assert.equal(act(g, { kind: 'deploy', type: 1 }, 1), undefined)
+  assert.equal(act(g, { kind: 'deploy', type: 2 }, 2), undefined)
+  assert.equal(act(g, { kind: 'deploy', type: -1 }, 3), undefined)
+  assert.equal(act(g, { kind: 'deploy', type: 0 }, 4), undefined)
+  const caster = g.party.find(p => p.player === 1)
+  const ally = g.party.find(p => p.player === 2)
+  const builder = g.party.find(p => p.player === 3)
+  const inactive = g.party.find(p => p.player === 4)
+  const put = (h, a, b) => Object.assign(h, station(cell(a, b, g.width), g.width), { a, b })
+  put(caster, 12, 10)
+  put(ally, 13, 10)
+  put(builder, 13.4, 10)
+  put(inactive, 13.2, 10.2)
+  inactive.active = false
+  ally.shield = 10
+  ally.shieldTicks = 20
+  ally.vuln = 50
+  ally.vulnTicks = 10
+  ally.slow = 40
+  ally.slowTicks = 100
+  const builderHp = builder.hp, inactiveHp = inactive.hp
+  const runner = { ...station(cell(13.6, 10.2, g.width), g.width), type: 'runner', id: 902, hp: 100, max: 100, pause: 1e9 }
+  start(g)
+  g.spawned = waveSize(g)
+  g.units = [runner]
+  const hex = skill(caster, 2)
+  assert.equal(act(g, { kind: 'learn', slot: 2 }, 1), undefined)
+  assert.equal(act(g, { kind: 'cast', slot: 2, i: cell(13, 10, g.width), a: 13, b: 10 }, 1), undefined)
+  const magic = hex.magic + item(caster).magic
+  const resist = Math.min(95, (heroStats(ally).resist ?? 0) + (item(ally).resist ?? 0))
+  const dealt = Math.max(1, Math.round(magic * (100 - resist) / 100 * 1.5))
+  assert.equal(dealt, 41)
+  assert.equal(ally.shield, 0)
+  assert.equal(ally.shieldTicks, 0)
+  assert.equal(ally.hp, heroStats(ally).hp - (dealt - 10))
+  assert.equal(ally.slow, 40)
+  assert.equal(ally.slowTicks, 100)
+  assert.equal(ally.vuln, 50)
+  assert.equal(ally.vulnTicks, hex.vulnTicks)
+  assert.equal(builder.hp, builderHp)
+  assert.equal(inactive.hp, inactiveHp)
+  assert.equal(caster.hp, heroStats(caster).hp)
+  assert.equal(runner.hp, 100 - Math.max(1, Math.round(magic * (100 - 30) / 100 * 0.1)))
+  assert.equal(runner.slow, hex.slow)
+  assert.equal(runner.vuln, hex.vuln)
+})
+
+test('hero skills hit each friendly target in lines and landing bursts once', () => {
+  const g = heroWorld('ravine', 1)
+  assert.equal(act(g, { kind: 'deploy', type: 0 }, 1), undefined)
+  assert.equal(act(g, { kind: 'deploy', type: 1 }, 2), undefined)
+  assert.equal(act(g, { kind: 'deploy', type: 2 }, 3), undefined)
+  assert.equal(act(g, { kind: 'deploy', type: -1 }, 4), undefined)
+  const rowan = g.party.find(p => p.player === 1)
+  const vela = g.party.find(p => p.player === 2)
+  const bram = g.party.find(p => p.player === 3)
+  const builder = g.party.find(p => p.player === 4)
+  const put = (h, a, b) => Object.assign(h, station(cell(a, b, g.width), g.width), { a, b })
+  put(rowan, 10, 10)
+  put(vela, 12, 10)
+  put(builder, 12.5, 10)
+  put(bram, 13, 10)
+  start(g)
+  g.spawned = waveSize(g)
+  const enemy = { ...put({}, 16, 10), type: 'raider', id: 901, hp: 100, max: 100, pause: 1e9 }
+  g.units = [enemy]
+  assert.equal(act(g, { kind: 'learn', slot: 0 }, 1), undefined)
+  assert.equal(act(g, { kind: 'cast', slot: 0, i: cell(16, 10, g.width), a: 16, b: 10 }, 1), undefined)
+  const pin = skill(rowan, 0)
+  const attack = pin.attack + item(rowan).attack
+  for (const ally of [vela, bram]) {
+    const expected = Math.max(1, Math.round(attack * (100 - heroArmor(ally)) / 100))
+    assert.equal(ally.hp, heroStats(ally).hp - expected)
+    assert.equal(ally.slow, pin.slow)
+    assert.equal(ally.slowTicks, Math.round(pin.slowTicks))
+  }
+  assert.equal(builder.hp, heroStats(builder).hp)
+  assert.equal(rowan.hp, heroStats(rowan).hp)
+  assert.ok(enemy.hp < 100)
+
+  const d = heroWorld('ravine', 1)
+  assert.equal(act(d, { kind: 'deploy', type: 2 }, 1), undefined)
+  assert.equal(act(d, { kind: 'deploy', type: 0 }, 2), undefined)
+  assert.equal(act(d, { kind: 'deploy', type: 1 }, 3), undefined)
+  assert.equal(act(d, { kind: 'deploy', type: -1 }, 4), undefined)
+  const leaper = d.party.find(p => p.player === 1)
+  const ally = d.party.find(p => p.player === 2)
+  const inactive = d.party.find(p => p.player === 3)
+  const worker = d.party.find(p => p.player === 4)
+  put(leaper, 8, 10)
+  put(ally, 11, 10)
+  put(inactive, 10.5, 10.5)
+  put(worker, 10.8, 10.2)
+  inactive.active = false
+  start(d)
+  d.spawned = waveSize(d)
+  assert.equal(act(d, { kind: 'learn', slot: 2 }, 1), undefined)
+  const leap = skill(leaper, 2)
+  assert.equal(act(d, { kind: 'cast', slot: 2, i: cell(10, 10, d.width), a: 10, b: 10 }, 1), undefined)
+  const dealt = Math.max(1, Math.round(leap.attack * (100 - heroArmor(ally)) / 100))
+  assert.equal(ally.hp, heroStats(ally).hp - dealt)
+  assert.equal(ally.stun, undefined)
+  assert.equal(worker.hp, heroStats(worker).hp)
+  assert.equal(inactive.hp, heroStats(inactive).hp)
+  assert.equal(leaper.hp, heroStats(leaper).hp)
+})
+
+test('friendly hero area bursts respect cover and do not stun allies', () => {
+  const g = heroWorld('forest', 7)
+  assert.equal(act(g, { kind: 'deploy', type: 0 }, 1), undefined)
+  assert.equal(act(g, { kind: 'deploy', type: 1 }, 2), undefined)
+  assert.equal(act(g, { kind: 'deploy', type: 2 }, 3), undefined)
+  const rowan = g.party.find(p => p.player === 1)
+  const visible = g.party.find(p => p.player === 2)
+  const hidden = g.party.find(p => p.player === 3)
+  const put = (h, i) => Object.assign(h, station(i, g.width))
+  put(rowan, cell(8, 10, g.width))
+  put(visible, cell(9, 10, g.width))
+  put(hidden, cell(11, 10, g.width))
+  g.towers.push({ i: cell(10, 10, g.width), type: 2, level: 0, ready: 10000, spent: 14 })
+  start(g)
+  g.spawned = waveSize(g)
+  assert.equal(act(g, { kind: 'learn', slot: 2 }, 1), undefined)
+  assert.equal(act(g, { kind: 'cast', slot: 2, i: cell(11, 10, g.width), a: 11, b: 10 }, 1), undefined)
+  assert.ok(visible.hp < heroStats(visible).hp)
+  assert.ok(visible.slow > 0)
+  assert.equal(visible.stun, undefined)
+  assert.equal(hidden.hp, heroStats(hidden).hp)
+  assert.equal(hidden.slow ?? 0, 0)
+  assert.equal(rowan.hp, heroStats(rowan).hp)
+})
+
+test('lethal friendly fire starts respawn without applying new statuses and clears them on revive', () => {
+  const g = heroWorld('ravine', 1)
+  assert.equal(act(g, { kind: 'deploy', type: 1 }, 1), undefined)
+  assert.equal(act(g, { kind: 'deploy', type: 0 }, 2), undefined)
+  const [caster, ally] = g.party
+  Object.assign(caster, station(cell(12, 10, g.width), g.width))
+  Object.assign(ally, station(cell(13, 10, g.width), g.width))
+  start(g)
+  g.spawned = waveSize(g)
+  g.units = [{ ...station(cell(30, 10, g.width), g.width), type: 'raider', id: 903, hp: 1000, max: 1000, pause: 1e9 }]
+  assert.equal(act(g, { kind: 'learn', slot: 2 }, 1), undefined)
+  ally.hp = 1
+  assert.equal(act(g, { kind: 'cast', slot: 2, i: ally.i, a: ally.a, b: ally.b }, 1), undefined)
+  assert.equal(ally.hp, 0)
+  assert.equal(ally.respawn, rules.wave.respawn)
+  assert.equal(ally.slowTicks ?? 0, 0)
+  assert.equal(ally.vulnTicks ?? 0, 0)
+  for (let n = 0; n < rules.wave.respawn; n++) step(g)
+  assert.equal(ally.respawn, 0)
+  assert.equal(ally.hp, heroStats(ally).hp)
+  assert.equal(ally.slowTicks, 0)
+  assert.equal(ally.vulnTicks, 0)
 })
 
 test('hero progress and inventory are shared per character across seats, roles and departures', () => {

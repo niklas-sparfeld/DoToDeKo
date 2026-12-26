@@ -15,7 +15,7 @@ import { blockedSite, lightReady } from './light.js'
 import { campAction, newCamp, rifleInput } from './camp.js'
 import { resetRangerKit, clearPlayerRangerSkills, rangerControl, RANGER_CONTROL_KINDS, savePlayerInventory, restorePlayerInventory } from './rifle-skills.js'
 import { adoptMixedFiller, reconcileMixedFillers } from './rifle-fillers.js'
-import { absorb, characterDamage, near, vulnFactor } from './combat.js'
+import { characterDamage, hurtHero, applySlow, applyVulnerability, friendlyHeroes, near } from './combat.js'
 import { recordDeath } from './camp-map.js'
 import {
   W, H, x, y, cell, worldCell, fieldCell, fieldTile, position, sectorStart, sectorEnd, specialAt, sectorOf,
@@ -1405,28 +1405,13 @@ export function heroDown(g, h) {
 
 function hurtFriendlyHero(g, caster, target, spell, bonus) {
   if (target === caster || !isNamedHero(target) || !target.active || target.respawn || !(target.hp > 0)) return
-  if (spell.attack || spell.magic) {
-    const stats = heroStats(target), gear = item(target)
-    const armor = Math.min(95, (stats.armor ?? 0) + (gear.armor ?? 0))
-    const resist = Math.min(95, (stats.resist ?? 0) + (gear.resist ?? 0))
-    const attack = spell.attack ? spell.attack + (bonus?.attack ?? 0) : 0
-    const magic = spell.magic ? spell.magic + (bonus?.magic ?? 0) : 0
-    const raw = (attack * (100 - armor) + magic * (100 - resist)) / 100
-    const dealt = Math.max(1, Math.round(raw * vulnFactor(target)))
-    target.hp = Math.max(0, target.hp - absorb(target, dealt))
-  }
+  if (spell.attack || spell.magic) hurtHero(target, spell, bonus)
   if (!(target.hp > 0)) {
     heroDown(g, target)
     return
   }
-  if (spell.slow > 0 && spell.slowTicks > 0) {
-    target.slow = Math.max((target.slowTicks ?? 0) > 0 ? target.slow ?? 0 : 0, spell.slow)
-    target.slowTicks = Math.max(target.slowTicks ?? 0, Math.round(spell.slowTicks))
-  }
-  if (spell.vuln > 0 && spell.vulnTicks > 0) {
-    target.vuln = Math.max((target.vulnTicks ?? 0) > 0 ? target.vuln ?? 0 : 0, spell.vuln)
-    target.vulnTicks = Math.max(target.vulnTicks ?? 0, Math.round(spell.vulnTicks))
-  }
+  applySlow(target, spell)
+  applyVulnerability(target, spell)
 }
 
 // Hero skills can catch other friendly heroes in their area, line or landing
@@ -1437,10 +1422,6 @@ function applyFriendlyHits(g, caster, spell, hits) {
   for (const target of hits) hurtFriendlyHero(g, caster, target, spell, bonus)
 }
 
-function friendlyHeroes(g, caster) {
-  return (g.party ?? []).filter(p => p !== caster && isNamedHero(p) && p.active && !p.respawn && p.hp > 0)
-}
-
 function applyHits(g, h, spell, hits, center) {
   const bonus = item(h)
   for (const u of hits) {
@@ -1449,15 +1430,9 @@ function applyHits(g, h, spell, hits, center) {
     if (!(u.hp > 0)) continue
     if (!u.structure && !u.arenaBoss) {
       if (spell.stun > 0) u.stun = Math.max(u.stun ?? 0, Math.round(spell.stun))
-      if (spell.slow > 0 && spell.slowTicks > 0) {
-        u.slow = Math.max((u.slowTicks ?? 0) > 0 ? u.slow ?? 0 : 0, spell.slow)
-        u.slowTicks = Math.max(u.slowTicks ?? 0, Math.round(spell.slowTicks))
-      }
+      applySlow(u, spell)
     }
-    if (spell.vuln > 0 && spell.vulnTicks > 0) {
-      u.vuln = Math.max((u.vulnTicks ?? 0) > 0 ? u.vuln ?? 0 : 0, spell.vuln)
-      u.vulnTicks = Math.max(u.vulnTicks ?? 0, Math.round(spell.vulnTicks))
-    }
+    applyVulnerability(u, spell)
   }
   if (spell.pull > 0)
     for (const u of hits) if (!u.task && !u.structure && !u.locked && u.hp > 0) pullTarget(g, u, center, spell.pull)

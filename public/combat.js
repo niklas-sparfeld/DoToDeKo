@@ -1,5 +1,6 @@
 import { aimPoint, exposed } from './attack-ray.js'
-import { enemy } from './config.js'
+import { enemy, heroStats, item } from './config.js'
+import { isNamedHero } from './inventory.js'
 import { markBuilderCombat } from './builder-health.js'
 import { x, y, W } from './world.js'
 export const vulnFactor = (u) => (u.vulnTicks > 0 ? 1 + (u.vuln ?? 0) / 100 : 1)
@@ -12,18 +13,48 @@ export function absorb(target, amount) {
   if (!target.shield) target.shieldTicks = 0
   return amount - used
 }
+function mitigated(source, bonus, armor, resist) {
+  const attack = source.attack ? source.attack + (bonus?.attack ?? 0) : 0
+  const magic = source.magic ? source.magic + (bonus?.magic ?? 0) : 0
+  return (attack * (100 - armor) + magic * (100 - resist)) / 100
+}
 // Armor and resistance are percentages. Equipment augments matching damage only.
 export function damage(u, source, bonus, role, killer, scale = 1) {
   if (u.locked || u.warded) return
   const { armor, resist, heroFinish } = enemy(u)
-  const attack = source.attack ? source.attack + (bonus?.attack ?? 0) : 0
-  const magic = source.magic ? source.magic + (bonus?.magic ?? 0) : 0
-  const raw = ((attack * (100 - armor) + magic * (100 - resist)) / 100) * vulnFactor(u)
+  const raw = mitigated(source, bonus, armor, resist) * vulnFactor(u)
   const floor = heroFinish && role !== 'hero' ? 1 : 0
   const before = u.hp
   if (u.hp > floor) u.hp = Math.max(floor, u.hp - Math.max(1, Math.round(raw * scale)))
   if (before > 0 && u.hp <= 0 && killer) u.killedBy = killer
 }
+// Named heroes use the same mitigation formula as enemies, then spend shields.
+// Callers own death, attribution and status application.
+export function heroDamage(target, source, bonus) {
+  const stats = heroStats(target), gear = item(target)
+  const armor = Math.min(95, (stats.armor ?? 0) + (gear.armor ?? 0))
+  const resist = Math.min(95, (stats.resist ?? 0) + (gear.resist ?? 0))
+  return Math.max(1, Math.round(mitigated(source, bonus, armor, resist) * vulnFactor(target)))
+}
+export function hurtHero(target, source, bonus) {
+  const dealt = heroDamage(target, source, bonus)
+  target.hp = Math.max(0, target.hp - absorb(target, dealt))
+  return dealt
+}
+export function applySlow(target, source) {
+  if (!(source.slow > 0 && source.slowTicks > 0)) return
+  target.slow = Math.max((target.slowTicks ?? 0) > 0 ? target.slow ?? 0 : 0, source.slow)
+  target.slowTicks = Math.max(target.slowTicks ?? 0, Math.round(source.slowTicks))
+}
+export function applyVulnerability(target, source) {
+  if (!(source.vuln > 0 && source.vulnTicks > 0)) return
+  target.vuln = Math.max((target.vulnTicks ?? 0) > 0 ? target.vuln ?? 0 : 0, source.vuln)
+  target.vulnTicks = Math.max(target.vulnTicks ?? 0, Math.round(source.vulnTicks))
+}
+export function friendlyHeroes(g, caster = null) {
+  return (g.party ?? []).filter(p => p !== caster && isNamedHero(p) && p.active && !p.respawn && p.hp > 0)
+}
+
 // Only marching defense waves take reduced Warden damage. Lane troops,
 // structures and objective patrols still need direct hero intervention.
 export function characterDamage(g, h, u, source, bonus) {

@@ -97,6 +97,69 @@ test('friendly tower fire respects shields and can down a hero', () => {
   assert.ok(victim.respawn > 0, 'friendly fire starts the normal respawn countdown')
 })
 
+test('friendly tower fire applies armor, shields and vulnerability only to active named heroes', () => {
+  const g = arena(2)
+  assert.equal(act(g, { kind: 'deploy', type: -1 }, 2), undefined)
+  assert.equal(act(g, { kind: 'deploy', type: 1 }, 3), undefined)
+  const hero = g.party.find(p => p.player === 1)
+  const builder = g.party.find(p => p.player === 2)
+  const inactive = g.party.find(p => p.player === 3)
+  inactive.active = false
+  for (const h of [builder, inactive]) Object.assign(h, station(cell(8, 10, g.width), g.width))
+  hero.shield = 1
+  hero.shieldTicks = 20
+  hero.vuln = 25
+  hero.vulnTicks = 20
+  const armor = heroArmor(hero)
+  assert.equal(armor, 50)
+  const stats = rules.towers[0].levels[0]
+  g.towers.push(tower(9, 0))
+  target(g, 7).stun = 10
+  const hp = hero.hp, builderHp = builder.hp, inactiveHp = inactive.hp
+  step(g)
+  const dealt = Math.max(1, Math.round(stats.attack * (100 - armor) / 100 * 1.25))
+  assert.equal(dealt, 2)
+  assert.equal(hero.shield, 0)
+  assert.equal(hero.hp, hp - (dealt - 1))
+  assert.equal(hero.vulnTicks, 19)
+  assert.equal(builder.hp, builderHp)
+  assert.equal(inactive.hp, inactiveHp)
+})
+
+test('friendly blasts behind cover stay safe and Frost line hits chill for the tower duration', () => {
+  for (const type of [1, 3]) {
+    const g = arena(0)
+    assert.equal(act(g, { kind: 'deploy', type: 2 }, 2), undefined)
+    const visible = g.party.find(p => p.player === 1)
+    const hidden = g.party.find(p => p.player === 2)
+    g.towers.push({ ...tower(7, type), level: 1 })
+    const stats = rules.towers[type].levels[1]
+    Object.assign(visible, station(cell(8.5, 10, g.width), g.width), { a: 8.5, b: 10 })
+    Object.assign(hidden, station(cell(10.75, 10, g.width), g.width), { a: 10.75, b: 10 })
+    target(g, 9.25).stun = 10
+    const hiddenHp = hidden.hp
+    step(g)
+    const expected = Math.max(1, Math.round(stats.magic * (100 - heroArmor(visible)) / 100))
+    assert.equal(visible.hp, heroStats(visible).hp - expected)
+    if (type === 3) {
+      assert.equal(visible.slow, stats.slow)
+      assert.equal(visible.slowTicks, stats.slowTicks - 1)
+    }
+    assert.equal(hidden.hp, hiddenHp)
+    assert.equal(hidden.slow ?? 0, 0)
+    assert.equal(hidden.slowTicks ?? 0, 0)
+  }
+
+  const g = arena()
+  const hero = g.party[0]
+  const stats = rules.towers[3].levels[0]
+  g.towers.push(tower(9, 3))
+  target(g, 7).stun = 10
+  step(g)
+  assert.equal(hero.slow, stats.slow)
+  assert.equal(hero.slowTicks, stats.slowTicks - 1)
+})
+
 test('Ember and Frost blasts also hit exposed friendly heroes and chill them', () => {
   for (const type of [1, 3]) {
     const g = arena()

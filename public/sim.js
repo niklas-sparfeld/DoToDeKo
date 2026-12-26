@@ -1,10 +1,10 @@
 import { attackRay, aimPoint, endpoints, exposed, muzzle } from './attack-ray.js'
 import { pointOpen, slide, overlapsSite, reachablePoint } from './navigation.js'
 import {
-  rules, currentWave, waves, waveSize, waveScale, difficultyAttack, heroStats, heroSpeed, heroArmor, skill, enemy, item,
+  rules, currentWave, waves, waveSize, waveScale, difficultyAttack, heroStats, heroSpeed, skill, enemy, item,
   towerStats, structure, range, buffTotal, attackTiming,
 } from './config.js'
-import { characterDamage, impact, near, absorb, slowFactor, vulnFactor } from './combat.js'
+import { characterDamage, impact, near, absorb, slowFactor, hurtHero, applySlow, friendlyHeroes } from './combat.js'
 import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt, boardTiles, boardHeight, activeForestTile, isGreatwood, isThreeWatches, greatwoodEntryTile } from './world.js'
 import { GREATWOOD_MIDPOINT } from './greatwood-map.js'
 import { fightLane } from './lane.js'
@@ -1100,15 +1100,9 @@ function segmentHit(px, py, from, to, radius) {
 
 function hurtHeroByTower(g, h, stats) {
   if (!h.active || h.respawn || !(h.hp > 0)) return
-  const armor = heroArmor(h)
-  const raw = (stats.attack ?? 0) * (100 - armor) / 100 + (stats.magic ?? 0)
-  const dealt = Math.max(1, Math.round(raw * vulnFactor(h)))
-  h.hp = Math.max(0, h.hp - absorb(h, dealt))
+  const dealt = hurtHero(h, stats)
   if (dealt > 0) markBuilderCombat(h)
-  if (stats.slow && stats.slowTicks) {
-    h.slow = Math.max(h.slow ?? 0, stats.slow)
-    h.slowTicks = Math.max(h.slowTicks ?? 0, stats.slowTicks)
-  }
+  applySlow(h, stats)
   if (!h.hp) heroDown(g, h)
 }
 
@@ -1116,8 +1110,7 @@ function hurtHeroByTower(g, h, stats) {
 // on the firing line or in an Ember/Frost blast takes the same tower damage.
 function towerFriendlyFire(g, target, stats, ray) {
   const origin = stats.radius ? aimPoint(g, target) : null
-  for (const h of g.party) {
-    if (!Number.isInteger(h.type) || h.type < 0 || !h.active || h.respawn || !(h.hp > 0)) continue
+  for (const h of friendlyHeroes(g)) {
     const caught = (stats.radius && exposed(g, origin, h, stats.radius)) ||
       segmentHit(...position(h, g.width), ray.from, ray.end, 0.35)
     if (caught) hurtHeroByTower(g, h, stats)
