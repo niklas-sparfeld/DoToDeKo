@@ -1,0 +1,10 @@
+# Keep one save migration
+
+Follow AGENTS.md. Scope this to persistence and obsolete compatibility paths. Preserve deployment resume, rooms, remembered seats, AI, chat, checkpoints, retries and every supported live world. Use isolated synthetic state for tests.
+
+1. Inspect server.mjs (STATE_VERSION, loadState, restoreRun, writeState) and public/state.js (snapshotState, restoreState). At planning time the file format is v4 with a v3 reader. Confirm the current version on main. Inventory actual run shapes accepted inside that envelope, including nested branches and checkpoints. A file version alone cannot identify old game rules.
+2. Load current files directly. Migrate only the immediately preceding format to current on load, including stopped runs. Bump only for a breaking change. On the next bump replace the prior converter. Keep catalog reloads, gameplay route identifiers and network versions independent. Preserve any older logic still needed to read supported payloads until those shapes are normalized.
+3. Validate all converted runs and checkpoints before replacing the file. Preserve an untouched backup before migration and use atomic replacement. Never turn a failed restore into a fresh run under the same ID. Reject older, future, corrupt or partially unconvertible files with a clear diagnostic and prevent startup or autosave from overwriting them. Document recovery briefly in the operations guide.
+4. Retire unreachable historical branches and fixtures only after proving current and predecessor inputs still work. Update stale compatibility instructions. Keep public/game.js exports stable.
+
+Exercise server, journey, journey-checkpoints, act1, greatwood and three-watches tests. Include a mixed active/stopped file, bots, chat, Endless, retry after conversion, reconnect after a second restart and failed writes. Verify backup bytes, no repeated conversion and unchanged originals on rejection. Follow desktop two-tab resume checks and full verification in AGENTS.md. A future format bump should need one converter with one predecessor fixture family.
