@@ -28,7 +28,7 @@ test('context outlines nested functions, exported constants and multiline declar
   assert.ok(nested.indent > 0, 'nested functions are indented')
   assert.ok(nested.endLine > nested.startLine)
 
-  const greatwood = symbolInFile('enterGreatwood', 'public/state.js')
+  const greatwood = symbolInFile('enterGreatwood', 'public/greatwood-lifecycle.js')
   assert.equal(greatwood.length, 1)
   assert.equal(greatwood[0].uncertain, false)
   const lines = greatwood[0].text.split(/\r?\n/)
@@ -66,7 +66,7 @@ test('context CLI reports symbols, forest test families, limits and unknown name
 
   const greatwood = run(contextCli, ['symbol', 'enterGreatwood'])
   assert.equal(greatwood.status, 0, greatwood.stderr)
-  assert.match(greatwood.stdout, /public\/state\.js:\d+-\d+ function enterGreatwood/)
+  assert.match(greatwood.stdout, /public\/greatwood-lifecycle\.js:\d+-\d+ function enterGreatwood/)
   assert.match(greatwood.stdout, /^\s*\d+: export function enterGreatwood/m)
 
   const greatwoodTests = lookupTestsForPath('public/greatwood.js')
