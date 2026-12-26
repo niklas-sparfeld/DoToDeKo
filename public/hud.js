@@ -35,20 +35,14 @@ import { SELECTION, noneSelection } from './selection.js'
 import { BLUEPRINT, WORKER, builderName, isBlueprintType, isBuilderType } from './builders.js'
 import { t as tr, content } from './i18n.js'
 import { heroDisplayName, itemDisplayName, itemDisplayDescription, displayRole } from './roster.js'
+import { createBuildsHud, resourceSlots } from './hud-builds.js'
+import { createInventoryHud } from './hud-inventory.js'
+import { createStatusHud } from './hud-status.js'
+import { createConstructionHud } from './hud-construction.js'
+
+export { resourceSlots }
 
 const $ = (id) => document.getElementById(id)
-
-// A shared legacy pool has no personal share. All other building worlds
-// show both counters, including Endless and older cumulative saves.
-export function resourceSlots(g) {
-  if (usesBuildingShares(g)) return buildingSlotUsage(g)
-  if (isForestBoard(g) || isAct1(g) || g.camp) return null
-  return slotUsageForScope(g, {
-    active: true, total: partyBuildingCap(g),
-    towers: g.towers.filter(t => t.owner > 0),
-    local: () => true,
-  })
-}
 
 export const actionKeys = 'qwer'
 
@@ -69,18 +63,15 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     update()
   }
   let tip = null
-  let selectedItem = null
   let lastLearn = { key: '', at: 0 }
-  let lastUse = { key: '', at: 0 }
   let lastSelfCast = { key: '', at: 0 }
-  let inventoryKey = ''
-  let inventoryViews = []
-  let inventoryHeroKey = ''
   let buildsHovered = false
   let buildsFocused = false
-  let slotHudKey = ''
+  const constructionHud = createConstructionHud(app, {
+    showTip, hideTip, openDraft, select, renderBlueprintQuickbar,
+  })
   const blueprintHud = createBlueprintHud(app, {
-    emptyButton: emptyCommandButton, showTip, hideTip, openDraft,
+    emptyButton: constructionHud.emptyCommandButton, showTip, hideTip, openDraft,
   })
   const syncBuildsBreakdown = () => {
     const box = $('builds'), panel = $('buildsBreakdown')
@@ -94,6 +85,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     panel.hidden = !open
     box.classList.toggle('expanded', open)
   }
+  const buildsHud = createBuildsHud(app, { syncBuildsBreakdown })
+  const inventoryHud = createInventoryHud(app, { send, refused, update, itemDrag, showTip, hideTip })
+  const statusHud = createStatusHud(app)
   const buildsBox = $('builds')
   if (buildsBox) {
     buildsBox.addEventListener('pointerenter', () => {
@@ -230,135 +224,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     }
   }
 
-  let towerBarKey = ''
-  function towerButtonKey(g) {
-    const player = g?.hero?.player ?? app.seat
-    return JSON.stringify([isThreeWatches(g)
-      ? [tradeFor(g, player), tradeLocked(g, player), tradeTowerIndices(g, player), watchTrades(g).length]
-      : 'ordinary'])
-  }
-  function emptyCommandButton(key) {
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.disabled = true
-    button.className = 'empty'
-    button.tabIndex = -1
-    button.setAttribute('aria-hidden', 'true')
-    const badge = document.createElement('kbd')
-    badge.textContent = key
-    button.append(badge)
-    return button
-  }
-  function appendTowerButton(host, index, key, slotKind, slot) {
-    const tower = rules.towers[index]
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.dataset.index = String(index)
-    if (slotKind) button.dataset[slotKind + 'Slot'] = String(slot)
-    button.dataset.description = towerDescription(index) + (key ? ' (' + key + ')' : '')
-    button.setAttribute('aria-label', button.dataset.description)
-    button.setAttribute('data-tower-index', String(index))
-    button.innerHTML =
-      '<svg viewBox="0 0 24 24" aria-hidden="true">' +
-      (towerIcons[tower.levels[0].slow ? 'frost' : tower.structure] ?? '') +
-      '</svg><kbd>' +
-      key +
-      '</kbd><small>' +
-      tower.levels[0].cost +
-      'g</small>'
-    button.style.color = tower.color
-    button.onclick = () => select(index)
-    button.onpointerenter = () => {
-      if (!button.disabled) showTip({ kind: 'tower', index })
-    }
-    button.onpointerleave = () => hideTip()
-    host.append(button)
-  }
-  function towerButtons() {
-    const g = app.g
-    const player = g?.hero?.player ?? app.seat
-    const simpleHost = $('towers')
-    if (simpleHost) {
-      simpleHost.replaceChildren()
-      const simple = simpleTowerIndices()
-      for (let slot = 0; slot < 4; slot++) {
-        const key = app.bindingLabel?.('builder', 'tower' + slot) ?? 'yxcv'[slot].toUpperCase()
-        const index = simple[slot]
-        if (index == null || !rules.towers[index]) simpleHost.append(emptyCommandButton(key))
-        else appendTowerButton(simpleHost, index, key, 'simple', slot)
-      }
-    }
-    const tradeHost = $('tradeTowers')
-    if (tradeHost) {
-      tradeHost.replaceChildren()
-      const trades = g && isThreeWatches(g) ? watchTrades(g) : []
-      const chosen = g && isThreeWatches(g) ? tradeFor(g, player) : null
-      const locked = g && isThreeWatches(g) ? tradeLocked(g, player) : false
-      if (trades.length && !chosen && !locked) {
-        const button = document.createElement('button')
-        button.type = 'button'
-        button.className = 'choose-trade'
-        button.dataset.chooseTrade = 'true'
-        button.textContent = tr('commands.chooseTrade')
-        button.setAttribute('aria-label', tr('commands.chooseTrade'))
-        button.title = tr('commands.chooseTrade')
-        button.onclick = () => {
-          hideTip()
-          openDraft?.()
-        }
-        tradeHost.append(button)
-      } else {
-        const indices = chosen ? tradeTowerIndices(g, player) : []
-        for (let slot = 0; slot < 4; slot++) {
-          const key = slot < 2
-            ? (app.bindingLabel?.('builder', 'trade' + slot) ?? 'as'[slot].toUpperCase())
-            : 'df'[slot - 2].toUpperCase()
-          const index = indices[slot]
-          if (index == null || !rules.towers[index]) tradeHost.append(emptyCommandButton(key))
-          else appendTowerButton(tradeHost, index, key, 'trade', slot)
-        }
-      }
-    }
-    towerBarKey = g ? towerButtonKey(g) : ''
-  }
-
-  function refreshCatalog() {
-    towerButtons()
-    if (app.g && isBlueprintType(app.g.hero?.type)) renderBlueprintQuickbar(app.g)
-    $('hearts').textContent = '/' + rules.wave.hearts
-    $('guide').replaceChildren()
-    function guideRow(name, stats, note) {
-      const row = document.createElement('div')
-      row.className = 'guide-row'
-      if (name) {
-        const title = document.createElement('strong')
-        title.textContent = name
-        row.append(title)
-      }
-      if (stats?.length) row.append(statGrid(stats, { inline: true, compact: true, focusable: false }))
-      if (note) {
-        const small = document.createElement('small')
-        small.textContent = note
-        row.append(small)
-      }
-      $('guide').append(row)
-    }
-    for (const [index, entry] of rules.loadouts.items.entries()) {
-      if (index === 0 || entry.secret) continue
-      guideRow(itemDisplayName(entry), itemStats(entry), itemDisplayDescription(entry))
-    }
-    for (const [enemyId, u] of Object.entries(rules.wave.enemies)) {
-      const shown = u === rules.wave.enemies.champion
-        ? { ...u, hp: rules.wave.lane.championHP, attack: rules.wave.lane.championAttack }
-        : u
-      guideRow(content('enemy', enemyId, 'name', shown.name), enemyStats(shown))
-    }
-    for (const style of rules.wave.styles ?? []) {
-      guideRow(tr('hud.styleWaves', { name: content('style', style.id, 'name', style.name) }), [],
-        content('style', style.id, 'hint', style.hint ?? ''))
-    }
-  }
-
   function deselect() {
     app.selection = noneSelection()
     app.enemyId = null
@@ -401,525 +266,10 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     }
     update()
   }
-  function inventoryVisible(g) {
-    const h = g.hero
-    return !!h && h.active && Number.isInteger(h.type) && h.type >= 0 && !!rules.loadouts.heroes[h.type]
-  }
-
-  function selectItem(slot) {
-    if (!app.g) return
-    const h = app.g.hero
-    if (!Number.isInteger(slot) || slot < 0 || slot >= INVENTORY_SIZE) return
-    if (!inventoryVisible(app.g) || !itemAt(h, slot)) return
-    selectedItem = slot
-    update()
-  }
-
-  function useSelectedItem(slotArg) {
-    if (!app.g || !app.online) return
-    const slot = Number.isInteger(slotArg) ? slotArg : selectedItem
-    if (slot == null || !Number.isInteger(slot) || slot < 0 || slot >= INVENTORY_SIZE) return
-    const h = app.g.hero
-    if (!inventoryVisible(app.g) || h.respawn) return
-    const entry = itemAt(h, slot)
-    if (!entry) return
-    const kind = itemKind(entry)
-    if (kind === 'passive') return refused(tr('error.itemPassive'), { kind: 'use' })
-    if (kind === 'active' && (h.itemCool?.[slot] ?? 0) > 0) return refused(tr('error.itemCooldown'), { kind: 'use' })
-    const now = performance.now()
-    const key = String(h.player ?? 0) + ':' + slot + ':' + h.inventory?.[slot]
-    if (lastUse.key === key && now - lastUse.at < 300) return
-    lastUse = { key, at: now }
-    selectedItem = slot
-    send('useItem', null, { slot })
-  }
-
-  function refreshInventory(g, online) {
-    const panel = $('inventory')
-    const show = inventoryVisible(g)
-    panel.hidden = !show
-    if (!show) {
-      selectedItem = null
-      inventoryKey = ''
-      inventoryViews = []
-      return
-    }
-    const h = g.hero
-    const heroKey = (h.player ?? 0) + ':' + h.type
-    if (heroKey !== inventoryHeroKey) {
-      inventoryHeroKey = heroKey
-      selectedItem = null
-    }
-    const inv = Array.isArray(h.inventory) ? h.inventory : []
-    if (selectedItem != null && !(Number.isInteger(inv[selectedItem]) && inv[selectedItem] > 0)) selectedItem = null
-    const alive = h.active && !h.respawn && !ended()
-    const itemKeys = [0, 1, 2, 3].map(slot =>
-      app.bindingLabel?.('hero', 'item' + slot) ?? ['1', '2', '3', '5'][slot]).join(',')
-    const useKeyLabel = app.bindingLabel?.('hero', 'useItem') ?? 'U'
-    const key = JSON.stringify([
-      rules.loadouts.items, inv, selectedItem, online, alive, h.type,
-      h.itemCool?.map((n) => n > 0 ? 1 : 0) ?? [], itemKeys, useKeyLabel,
-    ])
-    if (key !== inventoryKey) {
-      inventoryKey = key
-      const slots = $('itemSlots')
-      slots.replaceChildren()
-      const views = []
-      for (let slot = 0; slot < INVENTORY_SIZE; slot++) {
-        const entry = itemAt(h, slot)
-        const button = document.createElement('button')
-        button.type = 'button'
-        button.className = 'item-slot' + (entry ? '' : ' empty')
-        button.dataset.slot = String(slot)
-        button.dataset.key = String(slot + 1)
-        const keyLabel = app.bindingLabel?.('hero', 'item' + slot) ?? ['1', '2', '3', '5'][slot]
-        button.setAttribute('aria-pressed', String(selectedItem === slot))
-        if (entry) {
-          button.style.setProperty('--item-color', itemTint(entry))
-          button.setAttribute('aria-label', tr('hud.itemSlotAria', {
-            slot: slot + 1, key: keyLabel, name: itemDisplayName(entry),
-            kind: tr('choices.' + (itemKind(entry) === 'active' ? 'active' : itemKind(entry) === 'consumable' ? 'singleUse' : 'passive')),
-          }))
-          const icon = document.createElement('span')
-          icon.className = 'item-icon'
-          icon.innerHTML = svgWrap(itemIcons[itemIconKey(entry)])
-          const cool = document.createElement('span')
-          cool.className = 'item-cool'
-          button.append(icon, cool)
-          button.onpointerdown = (event) => {
-            itemDrag?.start(slot, event, button)
-          }
-          button.onclick = () => {
-            if (itemDrag?.consumeClick?.()) return
-            selectItem(slot)
-          }
-          button.onpointerenter = () => showTip({ kind: 'item', slot })
-          button.onpointerleave = () => hideTip()
-        } else {
-          button.disabled = true
-          button.setAttribute('aria-label', tr('hud.itemSlotEmptyAria', { slot: slot + 1, key: keyLabel }))
-        }
-        const keyBadge = document.createElement('kbd')
-        keyBadge.className = 'item-key'
-        keyBadge.textContent = keyLabel
-        button.append(keyBadge)
-        slots.append(button)
-        views.push({ button, cool: button.querySelector('.item-cool'), entry })
-      }
-      inventoryViews = views
-      const actions = $('itemActions')
-      actions.replaceChildren()
-      const entry = selectedItem != null ? itemAt(h, selectedItem) : null
-      const kind = entry ? itemKind(entry) : null
-      const usable = !!entry && kind !== 'passive'
-      actions.hidden = !usable
-      if (usable) {
-        const use = document.createElement('button')
-        use.type = 'button'
-        use.className = 'item-use'
-        use.append(document.createTextNode(tr('hud.useItem', { name: itemDisplayName(entry) }) + ' '))
-        const useKey = document.createElement('kbd')
-        useKey.textContent = useKeyLabel
-        use.append(useKey)
-        use.disabled = !online || !alive || (kind === 'active' && (h.itemCool?.[selectedItem] ?? 0) > 0)
-        use.onclick = useSelectedItem
-        use.onpointerenter = () => showTip({ kind: 'item', slot: selectedItem })
-        use.onpointerleave = () => hideTip()
-        actions.append(use)
-      }
-    }
-    for (const view of inventoryViews) {
-      if (!view.cool) continue
-      const slot = Number(view.button.dataset.slot)
-      const cool = view.entry && itemKind(view.entry) === 'active' ? Math.max(0, h.itemCool?.[slot] ?? 0) : 0
-      const total = view.entry && itemKind(view.entry) === 'active' ? view.entry.delay : 0
-      const sweep = total > 0 ? (1 - Math.min(1, cool / total)) * 360 : 360
-      view.button.style.setProperty('--cool-sweep', sweep.toFixed(1) + 'deg')
-      view.cool.textContent = cool > 0 ? tr('common.seconds', { count: Math.ceil(cool / 20) }) : ''
-      view.button.classList.toggle('cooling', cool > 0)
-    }
-  }
-
-  function updateRookBar(g) {
-    const bar = $('rookBar')
-    if (!bar) return
-    const state = rookHudState(g)
-    if (!state?.active) {
-      bar.hidden = true
-      rookPhaseSeen = null
-      return
-    }
-    bar.hidden = false
-    bar.dataset.phase = String(state.phase)
-    $('rookPhase').textContent = tr('rook.phase.' + Math.min(2, state.phase))
-    const fill = $('rookFill'), track = $('rookTrack')
-    fill.style.width = (state.ratio * 100).toFixed(1) + '%'
-    track.setAttribute('aria-valuenow', String(Math.round(state.ratio * 100)))
-    track.setAttribute('aria-valuetext', tr('hud.rookAria', { hp: Math.round(state.hp), max: state.max, phase: tr('rook.phase.' + Math.min(2, state.phase)) }))
-    if (rookPhaseSeen != null && state.phase > rookPhaseSeen) {
-      for (let phase = rookPhaseSeen; phase < state.phase; phase++) {
-        // The bar drains from full at the right: Phase I -> II breaks the ⅔
-        // divider, Phase II -> III breaks the ⅓ divider.
-        const divider = $(phase === 0 ? 'rookDivider2' : 'rookDivider1')
-        if (!divider) continue
-        divider.classList.remove('flash')
-        void divider.offsetWidth
-        divider.classList.add('flash')
-      }
-    }
-    rookPhaseSeen = state.phase
-  }
-
-  function enemyStats(u) {
-    return [
-      { icon: 'hp', label: tr('stats.baseHealth'), value: u.hp },
-      { icon: 'attack', label: tr('stats.attack'), value: u.attack },
-      { icon: 'armor', label: tr('stats.armor'), value: u.armor ?? 0, unit: '%' },
-      { icon: 'resist', label: tr('stats.resistance'), value: u.resist ?? 0, unit: '%' },
-      { icon: 'gold', label: tr('stats.reward'), value: u.reward },
-      { icon: 'xp', label: tr('stats.xp'), value: u.xp },
-    ]
-  }
-
-  let compositionKey
-  function showWaveEnemies(wave) {
-    const entries = wave ? waveComposition(wave) : []
-    const key = JSON.stringify([wave?.variant, entries])
-    if (key === compositionKey) return
-    compositionKey = key
-    const row = $('waveEnemies')
-    row.replaceChildren()
-    if (wave?.variantName && entries.length) row.append(content('style', wave.variant, 'name', wave.variantName))
-    for (const { type, name, count } of entries) {
-      const enemy = rules.wave.enemies[type]
-      const chip = document.createElement('span')
-      chip.className = 'wave-enemy'
-      chip.tabIndex = 0
-      chip.textContent = count + ' ' + content('enemy', type, 'name', name)
-      row.append(chip)
-      if (!enemy) continue
-      const tip = document.createElement('span')
-      tip.className = 'wave-tip'
-      tip.setAttribute('role', 'tooltip')
-      const heading = document.createElement('strong')
-      heading.textContent = chip.textContent
-      tip.append(heading, statGrid(enemyStats(enemy), { compact: true, focusable: false }))
-      chip.append(tip)
-    }
-  }
-
-  function updateBattle(g) {
-    const playing = g.phase === 'play'
-    const lane = g.area === 'ruins'
-    const maxHealth = lane ? rules.wave.lane.nexusHP
-      : isThreeWatches(g) ? g.threeWatches.tuning.hearts : rules.wave.hearts
-    $('hearts').textContent = '/' + maxHealth
-    $('hp').parentElement.title = tr(lane ? 'hud.alliedNexus' : 'hud.keepHealth')
-    const bounty = g.area === 'ruins' ? laneGoldScale(g) : 1
-    $('gold').parentElement.title = isAct1(g)
-      ? tr('hud.goldLand')
-      : bounty < 1
-        ? tr('hud.goldBounty', { percent: Math.round(bounty * 100) })
-        : tr('hud.sharedGold')
-    const sector = Number.isInteger(g.frontier) ? g.frontier : 1
-    const nexus = g.allies.find(u => u.structure === 'Nexus' && u.sector === sector)
-    $('hp').textContent = lane ? nexus?.hp ?? 0 : g.hp
-    const wave = currentWave(g)
-    $('phase').textContent = ended() ? tr('defeat.title')
-      : isForestBoard(g) ? areaName(g)
-      : lane ? (g.light ? areaName(g) ?? tr('hud.sunkenRoad') : tr('hud.sunkenRoad'))
-        : g.area === 'ravine' && g.wave === 0 ? areaName(g) ?? tr('hud.theRavine')
-        : (wave.id ? tr('content.wave.' + wave.id + '.name', undefined, wave.name) : wave.name)
-    if (g.camp) $('phase').textContent = content('world', 'timberwatch', 'name', 'Timberwatch')
-    const threats = []
-    const rook = g.units.find(u => u.type === 'champion' && u.hp > 0)
-    if (g.paused) threats.push(tr('light.paused'))
-    else if (lane && !ended()) {
-      if (!g.party.length && !g.hero.active) threats.push(tr('hud.waitingDeploy'))
-      else if (!playing) threats.push(tr('hud.escortHint'))
-      else if (rook?.state === 'recall') threats.push(tr('hud.rookRecalling'))
-      else if (rook?.state === 'retreat') threats.push(tr('hud.rookRetreating'))
-      else if (g.units.some(u => u.type === 'guard')) threats.push(tr('hud.armoredVanguard'))
-      else if (g.reviveAt > g.tick) threats.push(tr('hud.rookReturns', { seconds: Math.ceil((g.reviveAt - g.tick) / 20) }))
-    } else if (g.area === 'ravine' && !playing && !ended()) {
-      threats.push(tr('hud.defendRavine'))
-    } else if (isThreeWatches(g) && !ended()) {
-      if (g.threeWatches?.secured) threats.push(tr('hud.allWavesHeld', { count: waves(g).length }))
-      else if (g.phase === 'plan') threats.push(tr('light.threeWatchesPlan', { seconds: Math.ceil((g.countdown ?? 0) / 20) }))
-      else {
-        const grant = threeWatchesNextGrant(g)
-        if (grant) threats.push(tr('hud.nextGrant', {
-          seconds: Math.ceil(grant.inTicks / 20), gold: grant.gold, slots: grant.slots,
-        }))
-      }
-    } else if (isGreatwood(g) && !ended()) {
-      if (g.greatwood?.secured) threats.push(tr('hud.allWavesHeld', { count: waves(g).length }))
-      else if (g.phase === 'plan') {
-        const bands = [...new Set((wave.groups ?? []).map(group => group.band))]
-        const names = { north: tr('progress.direction.north'), centre: tr('progress.direction.centre'), south: tr('progress.direction.south') }
-        threats.push(tr('hud.planFreeNext', { directions: bands.map(b => names[b] ?? b).join(' + ') }))
-      } else {
-        const held = g.greatwood?.rings?.filter(ring => ring.progress === 60 && !(ring.inside?.[1] > 0)).length ?? 0
-        threats.push(tr('hud.holdRingsRiflemen', { count: held }))
-      }
-    } else if (g.area === 'forest' && !playing && !ended()) {
-      threats.push(g.mode === 'journey' ? tr('hud.defendKeepPortal', { count: waves(g).length }) : tr('hud.endlessPath'))
-    }
-    if (g.camp) {
-      if (g.camp.winner != null) $('threats').textContent = ''
-      else if (g.hero.type === 'ranger') {
-        $('threats').textContent = g.hero.respawn
-          ? tr('hud.respawningIn', { seconds: Math.ceil(g.hero.respawn / 20) })
-          : tr('hud.holdFlagsHint')
-      } else $('threats').textContent = tr('hud.deployRiflemanFlags')
-    } else $('threats').textContent = [...new Set(threats)].join('    /    ')
-    const towersLeft = g.units.filter(u => u.structure === 'Tower').length
-    const planning = g.phase === 'plan' && !g.cleared && !ended()
-    const timer = Math.max(0, Math.ceil((g.countdown ?? 0) / 20))
-    const endlessWaves = g.mode === 'endless' && (g.area === 'forest' || g.area === 'ravine')
-    const count = $('count')
-    count.removeAttribute('title')
-    if (lane) {
-      const structures = towersLeft ? tr('progress.towersLeft', { count: towersLeft }) : tr('progress.nexusExposed')
-      const cue = pending(g) ? tr(g.hero.active ? (g.frontier <= 3 ? 'hud.openDiscovery' : 'discovery.unlockHeroes') : 'hud.openDeployment') : ''
-      count.textContent = (planning ? tr('hud.siegeStartsIn', { seconds: timer, cue: cue ? ' · ' + cue : '' }) + ' · ' : '') + structures
-    } else if (!g.light && !g.camp && !isForestBoard(g)) {
-      const left = waveSize(g) - g.spawned + g.units.length
-      count.textContent = '⚑ ' + (g.wave + 1) + (endlessWaves ? '' : '/' + waves(g).length) +
-        (planning ? '   ◷ ' + timer + 's' : '   ⚔ ' + left)
-      count.title = tr('progress.wave') + ' ' + (g.wave + 1) + ' · ' +
-        (planning ? tr('common.seconds', { count: timer }) : tr('progress.leftCount', { count: left }))
-    } else count.textContent = ''
-    const showComposition = !g.camp && !g.gates && g.light?.location !== 'rook' &&
-      (!lane || g.depth === 8) && !g.greatwood?.secured && !g.threeWatches?.secured
-    showWaveEnemies(showComposition ? wave : null)
-    const start = $('startWave')
-    const greatwood = isGreatwood(g)
-    const threeWatches = isThreeWatches(g)
-    start.hidden = lane || !!g.camp
-    const canStart = app.online && g.phase === 'plan' && !((greatwood && g.greatwood?.secured) || (threeWatches && g.threeWatches?.secured))
-    start.disabled = !app.online || (!ended() && !canStart)
-    start.title = ended()
-      ? g.mode === 'journey' || isForestBoard(g) ? tr('hud.retryWave') : tr('hud.startFreshRun')
-      : (greatwood && g.greatwood?.secured) || (threeWatches && g.threeWatches?.secured) ? tr('light.patrolSecuredTitle')
-      : g.phase === 'play' ? tr('hud.waveInProgress')
-      : greatwood || threeWatches ? tr('light.readyTitle')
-      : tr('hud.skipCountdown')
-    const startLabel = start.querySelector('.btn-label')
-    const secured = (greatwood && g.greatwood?.secured) || (threeWatches && g.threeWatches?.secured)
-    const startText = ended() ? tr('camp.playAgain') : greatwood || threeWatches ? tr(secured ? 'light.secured' : 'light.startWave') : tr('hud.startNextWave')
-    startLabel.textContent = startText
-    if ((g.light || greatwood || threeWatches) && !ended()) lightHud(g, start, $('phase'), count, $('threats'))
-    start.setAttribute('aria-label', startLabel.textContent)
-    if (threeWatches && playing) count.append(' · ⚔ ' + threeWatchesRemaining(g))
-    if (playing) start.hidden = true
-    const target = playing && (lane || g.greatwood?.siege?.active)
-      ? g.units.find(u => u.structure === 'Nexus' && !u.locked && !u.warded && u.hp > 0)
-      : null
-    const health = $('nexusHealth')
-    health.hidden = !target
-    if (target) {
-      health.max = target.max
-      health.value = target.hp
-      count.textContent = tr('progress.nexusExposed') + ' · ' + Math.ceil(target.hp) + '/' + target.max
-      $('waveEnemies').hidden = true
-    } else $('waveEnemies').hidden = false
-  }
-
-  function personalSlotsUsed(g, h) {
-    const queued = isBlueprintType(h.type) ? plannedBuilds(g).filter(p => p.player === h.player).length : 0
-    return builtBuilds(g, h.player) + queued
-  }
-
-  function seatLabel(g, seat, local) {
-    const member = Array.isArray(g.run?.roster) ? g.run.roster.find(p => p.seat === seat) : null
-    const raw = member ? playerName(member) : tr('roster.playerSeat', { seat })
-    if (seat === local) {
-      const baseSeat = tr('roster.playerSeat', { seat })
-      return raw && raw !== baseSeat ? tr('hud.youName', { name: raw }) : tr('common.you')
-    }
-    return raw
-  }
-  function seatColor(g, seat, index) {
-    const member = Array.isArray(g.run?.roster) ? g.run.roster.find(p => p.seat === seat) : null
-    if (member) return playerColor(member)
-    const colors = ['#51f8d6', '#ff8475', '#ffda83', '#9ff1ff', '#a7e8ba', '#d9acff']
-    return colors[index % colors.length]
-  }
-
-  function renderSlotHud(g, usage, local) {
-    const box = $('builds')
-    const watchGrant = isThreeWatches(g) ? threeWatchesNextGrant(g) : null
-    const watchSummary = isThreeWatches(g)
-      ? [watchGrant
-        ? tr('hud.nextGrant', {
-          seconds: Math.ceil(watchGrant.inTicks / 20), gold: watchGrant.gold, slots: watchGrant.slots,
-        })
-        : '', tr('hud.sharedPurse', { gold: g.gold ?? 0 })]
-      : []
-    // Snapshots arrive at simulation frequency. Rebuild only when visible
-    // slot data, ownership or player presentation changes.
-    const key = JSON.stringify([local, usage.team, usage.rows,
-      g.run?.roster?.map(p => [p.seat, playerName(p), playerColor(p)]),
-      isThreeWatches(g) ? [g.gold, watchGrant?.inTicks, watchGrant?.at, g.threeWatches?.tuning?.slots] : null])
-    if (key === slotHudKey) return
-    slotHudKey = key
-    const localRow = usage.bySeat.get(local) ??
-      { seat: local, cap: 0, built: 0, reserved: 0, used: 0, free: 0, excess: 0 }
-    const team = usage.team
-    const youFull = usage.bySeat.has(local) && localRow.used >= localRow.cap
-    const teamFull = team.used >= team.cap
-    const counts = (row) => row.used + '/' + row.cap
-    $('youCharges').textContent = counts(localRow)
-    $('charges').textContent = counts(team)
-    $('buildsYou').classList.toggle('full', youFull)
-    $('buildsTeam').classList.toggle('full', teamFull)
-    $('buildsYou').hidden = !usage.seats.length
-    // Long Endless games can accumulate thousands of slots. Keep their counters and breakdown.
-    const showDots = usage.seats.length > 0 && usage.total <= 48
-    $('buildStrips').hidden = !showDots
-    box.classList.remove('legacy')
-    box.classList.toggle('you-full', youFull)
-    box.classList.toggle('team-full', teamFull)
-    const alerts = []
-    if (youFull) alerts.push(tr('hud.yourSlotsFull'))
-    if (teamFull) alerts.push(tr('hud.worldLimit'))
-    for (const text of watchSummary) if (text) alerts.push(text)
-    const alert = $('buildsAlert')
-    alert.hidden = !alerts.length
-    alert.textContent = alerts.join(' · ')
-
-    const dots = $('buildDots'), breakdown = $('buildsBreakdown')
-    dots.replaceChildren()
-    breakdown.replaceChildren(alert)
-    const summary = []
-    const rows = usage.rows.map((row, index) => ({ row, index }))
-    if (!rows.some(({ row }) => row.seat === local) && usage.bySeat.size) rows.push({ row: localRow, index: -1 })
-    for (const { row, index } of rows) {
-      const localSeat = row.seat === local
-      const color = seatColor(g, row.seat, Math.max(0, index))
-      const name = seatLabel(g, row.seat, local)
-      const group = document.createElement('span')
-      group.className = 'builds-seat-group' + (localSeat ? ' local' : '')
-      group.style.setProperty('--seat-color', color)
-      group.dataset.seat = String(row.seat)
-      group.dataset.remaining = String(row.free)
-      group.title = tr('hud.slotsRemaining', { name, count: row.free })
-      const freeLabel = document.createElement('em')
-      freeLabel.className = 'builds-seat-free'
-      freeLabel.textContent = tr('common.free', { count: row.free })
-      group.append(freeLabel)
-      const dotCount = showDots ? Math.max(row.cap, row.used) : 0
-      for (let n = 0; n < dotCount; n++) {
-        const dot = document.createElement('i')
-        dot.className = 'builds-dot ' + (n < row.built ? 'built'
-          : n < row.used ? 'reserved' : 'free') + (n >= row.cap ? ' excess' : '')
-        group.append(dot)
-      }
-      dots.append(group)
-
-      const line = document.createElement('div')
-      line.className = 'builds-breakdown-row' + (localSeat ? ' local' : '') + (row.excess ? ' excess' : '')
-      line.style.setProperty('--seat-color', color)
-      const title = document.createElement('b')
-      title.textContent = name
-      const count = document.createElement('em')
-      count.textContent = counts(row)
-      const detail = document.createElement('small')
-      detail.textContent = tr('hud.slotBreakdown', {
-        built: row.built, reserved: row.reserved, free: row.free,
-        excess: row.excess ? ' · ' + tr('hud.overLimit', { count: row.excess }) : '',
-      })
-      line.append(title, count, detail)
-      breakdown.append(line)
-      summary.push(name + ' ' + counts(row) + ' (' + detail.textContent + ')')
-    }
-    const teamLine = document.createElement('div')
-    teamLine.className = 'builds-breakdown-row team' + (teamFull ? ' full' : '')
-    const teamTitle = document.createElement('b')
-    teamTitle.textContent = tr('hud.teamTotal')
-    const teamCount = document.createElement('em')
-    teamCount.textContent = counts(team)
-    const teamDetail = document.createElement('small')
-    teamDetail.textContent = tr('hud.slotBreakdown', {
-      built: team.built, reserved: team.reserved, free: team.free,
-      excess: team.excess ? ' · ' + tr('hud.overLimit', { count: team.excess }) : '',
-    })
-    teamLine.append(teamTitle, teamCount, teamDetail)
-    breakdown.append(teamLine)
-    const text = tr('hud.slotsA11y', {
-      you: counts(localRow), built: localRow.built, reserved: localRow.reserved,
-      free: localRow.free, excess: localRow.excess ? ', ' + tr('hud.overLimitPlain', { count: localRow.excess }) : '',
-      team: counts(team), teamBuilt: team.built, teamReserved: team.reserved,
-      teamFree: team.free, teamExcess: team.excess ? ', ' + tr('hud.overLimitPlain', { count: team.excess }) : '',
-      summary: summary.join('; '), teamDetail: teamDetail.textContent,
-    })
-    box.setAttribute('aria-label', text)
-    box.removeAttribute('title')
-    $('buildsA11y').textContent = text
-    syncBuildsBreakdown()
-  }
-
-  function refreshBuilds(g) {
-    const box = $('builds')
-    if (!box) return
-    const usage = resourceSlots(g)
-    if (usage) {
-      if (!usage.scope.active || !usage.total) {
-        box.hidden = true
-        return
-      }
-      box.hidden = false
-      const local = Number.isInteger(app.seat) ? app.seat : g.hero?.player ?? 1
-      renderSlotHud(g, usage, local)
-      return
-    }
-    slotHudKey = ''
-    $('buildsTeam').classList.remove('full')
-    if (isForestBoard(g)) {
-      const cap = buildingCap(g, 0)
-      const used = builtBuilds(g, 0)
-      const queued = plannedBuilds(g).length
-      box.hidden = !!g.camp
-      if (box.hidden) return
-      box.classList.add('legacy')
-      box.classList.remove('you-full', 'team-full')
-      $('buildsYou').hidden = true
-      $('buildStrips').hidden = true
-      $('buildsBreakdown').hidden = true
-      $('buildsAlert').hidden = true
-      const count = used + '/' + cap + (queued ? ' · ' + tr('roster.queuedCount', { count: queued }) : '')
-      $('charges').textContent = count
-      box.title = tr('hud.teamTowersAvailable', { count, free: Math.max(0, cap - used - queued) })
-      box.setAttribute('aria-label', box.title)
-      $('buildsA11y').textContent = box.title
-      return
-    }
-    if (isAct1(g)) {
-      const active = act1Battlefield(g)
-      box.hidden = !active
-      if (!active) return
-      box.classList.add('legacy')
-      box.classList.remove('you-full', 'team-full')
-      $('buildsYou').hidden = true
-      $('buildStrips').hidden = true
-      $('buildsBreakdown').hidden = true
-      $('buildsAlert').hidden = true
-      const usage = act1TeamUsage(g)
-      const count = usage.used + '/' + usage.cap + (usage.queued ? ' · ' + tr('roster.queuedCount', { count: usage.queued }) : '')
-      $('charges').textContent = count
-      box.title = tr('hud.teamTowersAvailable', { count, free: usage.free }) + tr('hud.sharedPoolHint')
-      box.setAttribute('aria-label', box.title)
-      $('buildsA11y').textContent = box.title
-      return
-    }
-    box.hidden = true
-  }
-
   function refreshMenu() {
     if (!app.g) return
     const g = app.g, online = app.online
-    refreshBuilds(g)
+    buildsHud.refreshBuilds(g)
     $('paused').hidden = !g.paused
     $('menuButton').disabled = !online
     $('menuButton').title = foundTreasures(g).map(entry => {
@@ -1001,7 +351,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (!app.g) return
     refreshShortcutLabels()
     const g = app.g, hero = app.hero, online = app.online
-    updateRookBar(g)
+    statusHud.updateRookBar(g)
     const ranger = g.hero.type === 'ranger'
     if (ranger || ended()) app.enemyId = null
     if (app.enemyId != null && !g.units.some((u) => u.id === app.enemyId && u.hp > 0)) {
@@ -1014,13 +364,13 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (enemy) renderEnemyInfo($('enemyInfo'), enemy)
     else delete $('enemyInfo').dataset.enemyKey
     if (ranger) hideTip()
-    refreshInventory(g, online)
+    inventoryHud.refreshInventory(g, online)
     const playing = g.phase === 'play'
     drafting()
     refreshMenu()
     $('gold').textContent = ranger ? teamPurse(g, g.hero.team ?? 0) : g.gold
-    if (towerButtonKey(g) !== towerBarKey) towerButtons()
-    updateBattle(g)
+    if (constructionHud.towerButtonKey(g) !== constructionHud.key()) constructionHud.towerButtons()
+    statusHud.updateBattle(g)
     if (ended()) app.tool = null
     if (ended() && app.selection.kind === SELECTION.TOWERS) app.selection = noneSelection()
     if (!ranger && hero && app.selection.kind === SELECTION.WORKER) app.selection = noneSelection()
@@ -1361,12 +711,13 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   }
 
   function refreshKeyLabels() {
-    towerButtons()
+    constructionHud.towerButtons()
     if (app.g) update()
   }
 
   return {
-    setupSkillSlots, refreshCatalog, refreshKeyLabels, refreshMenu,
-    manageTowers, select, deselect, selectItem, useItem: useSelectedItem, update,
+    setupSkillSlots, refreshCatalog: constructionHud.refreshCatalog, refreshKeyLabels, refreshMenu,
+    manageTowers, select, deselect, selectItem: inventoryHud.selectItem,
+    useItem: inventoryHud.useSelectedItem, update,
   }
 }
