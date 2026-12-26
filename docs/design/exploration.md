@@ -56,7 +56,7 @@ about timing and attention, not another mandatory fight.
 - `public/explore.js`: fog bitsets, vision reveals, cache selection, buffs and
   item unlocking, legacy relic migration.
 - `public/sim.js`: one exploration update per tick after walking.
-- `public/state.js`: checkpoint/save validation and old-save migration.
+- `public/checkpoints.js`, `public/save-validation.js`, `public/save-normalize.js`: checkpoint storage, save validation and old-save normalization; `public/state.js` orchestrates snapshot restore.
 - `public/art.js`, `public/mapart.js`: fog canopies and hidden minimap tiles.
 - `config/exploration.json`: tune sight radius, buffs and hidden items.
 - Tests: `explore.test.mjs`, `worldgen.test.mjs`, `content.test.mjs`.

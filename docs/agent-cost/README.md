@@ -1,6 +1,6 @@
 # Reducing the cost of changing Bramblewatch
 
-Status — Batches 1–2 implemented ([tools result](01-tools-result.md), [tests result](02-tests-result.md)); Batches 3–6 are proposed. Keep every reachable feature. The goal is for an agent to find, edit and verify one feature or world without loading unrelated implementation details.
+Status — Batches 1–3 implemented ([tools result](01-tools-result.md), [tests result](02-tests-result.md), [lifecycle result](03-lifecycle-result.md)); Batches 4–6 are proposed. Keep every reachable feature. The goal is for an agent to find, edit and verify one feature or world without loading unrelated implementation details.
 
 ## Execution order
 

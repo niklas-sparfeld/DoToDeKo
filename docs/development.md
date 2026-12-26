@@ -18,10 +18,10 @@ For planned work on agent token costs, see the [six-batch plan](agent-cost/READM
 | Terrain and exploration | world, explore | land, terrain | worldgen, explore |
 | Endless starts, repeats and retries | state, config | expedition, act1, scene | endless, voxel, roster |
 | Journey and discoveries | state, expedition | discovery, [progression](../config/README.md#progression) | journey, expedition |
-| Greatwood forest | greatwood-map, greatwood, greatwood-vision | state, world, explore, sim | greatwood, greatwood-map, greatwood-lifecycle, greatwood-balance, game, journey-checkpoints, forest-lifecycle |
-| Three Watches forest | three-watches-map, three-watches, watch-trades | state, world, blueprint, explore | three-watches, three-watches-map, three-watches-lifecycle, three-watches-balance, game, journey-checkpoints, forest-lifecycle |
+| Greatwood forest | greatwood-map, greatwood-lifecycle, greatwood, greatwood-vision | state, world, explore, sim | greatwood, greatwood-map, greatwood-lifecycle, greatwood-balance, game, journey-checkpoints, forest-lifecycle |
+| Three Watches forest | three-watches-map, three-watches-lifecycle, three-watches, watch-trades | state, world, blueprint, explore | three-watches, three-watches-map, three-watches-lifecycle, three-watches-balance, game, journey-checkpoints, forest-lifecycle |
 | Gameplay sound effects | sound-effects, combat-audio | [sound plan](design/sound-effects.md), [sources](audio-sources.md), net, client | sound-effects, camp-overlay, last-light, server, server-runs |
-| Saves and retries | state, `server.mjs` | defeat | journey-checkpoints, journey, server-persistence, server-runs |
+| Saves and retries | checkpoints, save-validation, save-normalize, state, `server.mjs` | continuation, fresh, greatwood-lifecycle, three-watches-lifecycle, forest-state, defeat | journey-checkpoints, journey, server-persistence, server-runs |
 | Last Light | light, light-ui | light-models | last-light |
 | Sunken Road, Rook arena | lane, ai, rook, rook-map, rook-ui | config, pathing | lane, ai, rook, journey |
 | Timberwatch and Rifleman | camp, rifle, rifle-skills | camp-map, camp-client, camp-ai | camp, camp-overlay, rifle, rifle-skills |
@@ -148,8 +148,9 @@ reuse [hero fixtures](../tests/hero.mjs).
   panel contract. Keep pointers here when ownership moves.
 - **Tiles** — `W` is a sector width. Use `row * g.width + column` in the
   continuous world. Convert with `localTile` and `globalTile` in `world.js`.
-  Revealing land shifts old IDs and positions. Check `remapTiles` in `state.js`
-  when adding stored coordinates. Keep earlier sectors accessible.
+  Revealing land shifts old IDs and positions. Check `remapTiles` in
+  `continuation.js` when adding stored coordinates. Keep earlier sectors
+  accessible.
 - **Commands** — `client.js` owns `app` and receives snapshots via `net.js`.
   Clients preview. The server validates the session token and calls
   `act(game, command, undefined, seat)` for simulation commands. Success
@@ -179,17 +180,25 @@ reuse [hero fixtures](../tests/hero.mjs).
   `seq` per channel so late packets cannot overwrite newer input. Bot seats are
   separate from connected sessions. Only occupied runs tick. `/messages` is
   global chat.
-- **Persistence** — `state.js` owns checkpoints, snapshot validation, game-shape
-  normalization and restore. `server.mjs` persists multiple runs with `saveSoon`
-  and `saveNow`. Format 4 loads directly; only predecessor format 3 converts on
-  load, after validating every run and checkpoint, preserving an untouched
-  `.v3.bak` first and atomically replacing the file. Corrupt, older, future or
-  partially invalid files stop startup with a diagnostic and are never
-  overwritten or replaced by a fresh run. Bump `STATE_VERSION` only for a
-  breaking envelope change; then replace the single predecessor converter and
-  its fixture family. Keep catalog reloads, route identifiers and network
-  versions independent. Check supported old payload shapes as well as a fresh
-  run when adding fields or route versions.
+- **Persistence** — `checkpoints.js` owns the shared checkpoint map,
+  installation, `saveCheckpoint` and `snapshotState`; `save-validation.js` owns
+  `storedGame` and the branch validators; `save-normalize.js` owns restoration
+  normalization and legacy conversions; `state.js` keeps run orchestration,
+  checkpoint replay and the public facade. `modes.js` owns mode and world lookup;
+  `fresh.js` owns base run construction and onward progression;
+  `continuation.js` owns northward expansion and coordinate remapping.
+  `greatwood-lifecycle.js` and `three-watches-lifecycle.js` own each forest's
+  restore, entry, departure and fresh setup, sharing only parking and parked-game
+  installation in `forest-state.js`; keep their encounter state shapes separate.
+  `server.mjs` persists multiple runs with `saveSoon` and `saveNow`. Format 4
+  loads directly; only predecessor format 3 converts on load, after validating
+  every run and checkpoint, preserving an untouched `.v3.bak` first and
+  atomically replacing the file. Corrupt, older, future or partially invalid
+  files stop startup with a diagnostic and are never overwritten or replaced by
+  a fresh run. Bump `STATE_VERSION` only for a breaking envelope change; then
+  replace the single predecessor converter and its fixture family. Keep catalog
+  reloads, route identifiers and network versions independent. Check supported
+  old payload shapes as well as a fresh run when adding fields or route versions.
 - **Catalog** — [Validation and reload](../config/README.md#validation-and-reload)
   spans runs. Validate disk input in `catalog.mjs` and inspect `config.js`
   for runtime indexing, scaling, inventory and progression.

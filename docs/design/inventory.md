@@ -153,7 +153,7 @@ model for every item.
 - `public/explore.js`: item treasures spawn a pile at the glade.
 - `public/actions.js`: `useItem`/`use`, `drop`, `pickup` and `give`.
 - `public/sim.js`: ground pickup step and cooldown ticks.
-- `public/state.js`: save validation, checkpoint/restore, Journey remapping
+- `public/save-validation.js`, `public/save-normalize.js`, `public/checkpoints.js`, `public/continuation.js`: save validation, normalization, checkpoint storage and Journey remapping; `public/state.js` orchestrates restore
   and legacy loot migration.
 - `public/hud.js`, `public/item-drag.js`, `public/choices.js`, `public/icons.js`,
   `public/input.js`, `public/index.html`, `public/style.css`: compact 2x2 grid
