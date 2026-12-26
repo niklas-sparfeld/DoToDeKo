@@ -2,12 +2,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Vector3, Scene, MeshLambertMaterial, BoxGeometry, RingGeometry } from './public/vendor/three.module.min.js'
 import { camera } from './public/camera.js'
-import { overhead, sectorMapDepth } from './public/scene.js'
+import { overhead, renderSector, sectorMapDepth } from './public/scene.js'
 import { fresh, step } from './public/game.js'
 import { trailLight } from './public/fog.js'
 import { revealAround } from './public/explore.js'
 import { onward } from './public/state.js'
-import { modelScale, W, H, x, y, START, elevation, sectorMap } from './public/world.js'
+import { modelScale, W, H, x, y, START, elevation, regionX, sectorWidth, sectorMap } from './public/world.js'
 import { weaponEffects } from './public/effects.js'
 import { ruinFootprint, ruinSite } from './public/expedition.js'
 import { ruinGeometry } from './public/ruins.js'
@@ -236,6 +236,18 @@ test('camp, Sunken Road and outer trails reuse themed organic ground', () => {
     }
   }
   assert.ok(trailRelief, 'explorable forest bands rise with organic ground')
+})
+
+test('isolated towers, ghosts and both halves of Timberwatch render at the board origin', () => {
+  for (const id of ['mosswood-pass', 'timberwatch', 'rime-cut']) {
+    const g = fresh('endless', 1, 42, 'normal', undefined, id)
+    for (const i of [0, g.width - 1]) {
+      const depth = renderSector(g, i)
+      assert.equal(depth, g.frontier)
+      assert.equal(regionX(depth, g.frontier, g), 0)
+      assert.equal(sectorWidth(g, depth), g.width)
+    }
+  }
 })
 
 test('non-Journey render depth matches the sector depth simulated by the run', () => {

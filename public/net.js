@@ -97,7 +97,7 @@ export function createNet(app, handlers, version, nickname = () => '', skin = ()
     source.addEventListener('deleted', () => {
       if (source !== events) return
       disconnect()
-      handlers.onDeleted?.('That run was deleted.')
+      handlers.onDeleted?.(t('deploy.toast.runDeleted'))
     })
     source.addEventListener('replaced', () => {
       if (source !== events) return

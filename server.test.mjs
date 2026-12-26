@@ -8,7 +8,7 @@ import { chmodSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { START, W, act as simAct, snapshotState } from './public/game.js'
+import { START, W, fresh, act as simAct, snapshotState } from './public/game.js'
 import { heroStats, rules } from './public/config.js'
 import { x, y } from './public/world.js'
 import { mergeWirePatch } from './public/net.js'
@@ -608,6 +608,10 @@ test('server batches player commands even when simulation ticks are paused', asy
     assert.deepEqual(await Promise.all([deploy(a), deploy(b)]), [204, 204])
     assert.equal(savedGame().party.length, 0)
     await waitFor(() => savedGame().party.length === 2)
+    for (const tab of [a, b]) {
+      await waitFor(() => tab.snapshot.party.length === 2)
+      assert.deepEqual(tab.snapshot.party.map(h => h.orders), [[], []])
+    }
   } finally {
     a?.close()
     b?.close()
@@ -1173,7 +1177,13 @@ test('server rejects older, future and partially unconvertible state files witho
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   try {
+    const branch = snapshotState(fresh('journey', 1, 42, 'normal', undefined, 'greatwood'))
+    const badBranch = (game, checkpoint) => JSON.stringify({ version: 3, game, checkpoint })
     const cases = [
+      ['missing battlefield', badBranch({ ...branch.game, greatwood: null }), /invalid/],
+      ['future branch', badBranch({ ...branch.game, branchVersion: 3 }), /invalid/],
+      ['future checkpoint', badBranch(branch.game, { ...branch.checkpoint, branchVersion: 3 }), /invalid/],
+      ['wrong checkpoint', badBranch(branch.game, snapshotState(fresh()).game), /invalid/],
       ['older version', JSON.stringify({ version: 2, catalog: 'old', serial: 0, game: {}, checkpoint: null }), /unsupported older format version 2/],
       ['future version', JSON.stringify({ version: 5, runs: [], messages: [] }), /future format version 5/],
       ['missing version', JSON.stringify({ runs: [], messages: [] }), /missing format version/],

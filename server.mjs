@@ -458,7 +458,7 @@ function serialFor(game, savedSerial) {
 const isPlainRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 
 function validateParkedBranches(state, label, depth = 0) {
-  if (!isPlainRecord(state) || depth > 16) return
+  if (depth > 16) throw new Error(label + ' exceeds parked branch nesting limit')
   const branch = state.branch === 'greatwood' || state.branch === 'three-watches'
   const containers = branch
     ? (isPlainRecord(state.savedCamp) ? [state.savedCamp] : [])
@@ -471,6 +471,8 @@ function validateParkedBranches(state, label, depth = 0) {
       const parkedLabel = label + ' ' + key + '.parked'
       if (!isPlainRecord(parked) || !isPlainRecord(parked.game))
         throw new Error(parkedLabel + ' has no saved game')
+      if (parked.game.branch !== (key === 'greatwood' ? 'greatwood' : 'three-watches'))
+        throw new Error(parkedLabel + ' has the wrong branch')
       if (parked.checkpoint != null && !isPlainRecord(parked.checkpoint))
         throw new Error(parkedLabel + ' has an invalid checkpoint')
       const camp = { ...container }
@@ -822,7 +824,9 @@ function diffWireNode(previous, current) {
       changes ??= {}
       nextList ??= previous.slice()
       const value = deepWireClone(current[i])
-      changes[i] = value
+      // New elements are full values, not recursive patches. In particular
+      // a newly deployed player's orders must stay an array on the client.
+      changes[i] = { [WIRE_REPLACE]: value }
       nextList[i] = value
     }
     if (!changed) return WIRE_NONE

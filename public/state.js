@@ -421,6 +421,9 @@ function storedGame(state) {
   if (branch) {
     if (state.width !== GREATWOOD_WIDTH && !validContinuation(state)) return false
   } else if (!Number.isInteger(state.width) || state.width < W || state.width % W !== 0) return false
+  if (!['plan', 'play', 'lost'].includes(state.phase)) return false
+  if (!branch && state.mode === 'endless' && state.act1Economy === 1 &&
+      state.frontier !== state.depth) return false
   const tiles = state.width * (branch ? boardHeight(state) : H)
   if (![state.frontier, state.depth, state.tick, state.wave].every(Number.isInteger)) return false
   if (state.frontier < 1 || state.depth < 1 || state.tick < 0 || state.wave < 0) return false
@@ -850,8 +853,11 @@ function restoreThreeWatchesWorld(world) {
 // Greatwood from its opening clearing.
 function isLegacyGreatwoodSave(state) {
   if (!isRecord(state) || state.branch !== GREATWOOD_ID) return false
-  return state.branchVersion !== GREATWOOD_VERSION ||
-    !isRecord(state.greatwood) || state.greatwood.version !== GREATWOOD_VERSION
+  return state.branchVersion === 1 && state.greatwood?.version === 1 &&
+    ['journey', 'endless'].includes(state.mode) && state.area === 'forest' &&
+    Number.isInteger(state.seed) && state.seed >= 0 && state.seed <= 0xffffffff &&
+    Array.isArray(state.party) && state.party.every(h => h?.type === 'ranger'
+      ? Number.isInteger(h.player) && h.player > 0 : validParty(h, state))
 }
 
 function replaceLegacyGreatwoodWorld(saved) {
@@ -859,7 +865,7 @@ function replaceLegacyGreatwoodWorld(saved) {
   const difficulty = rules.wave.difficulties?.[saved.difficulty] ? saved.difficulty : 'normal'
   const seed = Number.isInteger(saved.seed) ? saved.seed >>> 0 : 0
   const world = freshGreatwood(seed, difficulty, mode)
-  if (isRecord(saved.savedCamp) && validSavedCamp(saved.savedCamp))
+  if (isRecord(saved.savedCamp) && validSavedCamp(saved.savedCamp, ['threeWatches']))
     world.savedCamp = structuredClone(saved.savedCamp)
   world.branch = GREATWOOD_ID
   world.branchVersion = GREATWOOD_VERSION
@@ -1074,7 +1080,13 @@ function restoreWalkers(g) {
 
 export function restoreState(g, snapshot) {
   if (!isRecord(snapshot?.game)) return false
-  if (isLegacyGreatwoodSave(snapshot.game)) {
+  const { game, checkpoint: saved } = snapshot
+  if (saved != null && (!isRecord(saved) || saved.mode !== game.mode ||
+      saved.branch !== game.branch || saved.world !== game.world ||
+      saved.seed !== game.seed)) return false
+  if (isLegacyGreatwoodSave(game)) {
+    if (!validSavedCamp(game.savedCamp, ['threeWatches']) ||
+        (saved != null && !isLegacyGreatwoodSave(saved))) return false
     let world
     try {
       world = replaceLegacyGreatwoodWorld(snapshot.game)
@@ -1090,14 +1102,9 @@ export function restoreState(g, snapshot) {
   const branch = snapshot.game.branch !== undefined
   let checkpointInput = snapshot.checkpoint
   if (snapshot.checkpoint != null) {
-    if (!isRecord(snapshot.checkpoint)) return false
-    if (isLegacyGreatwoodSave(snapshot.checkpoint)) checkpointInput = null
-    else {
-      if (branch && snapshot.checkpoint.savedCamp === undefined) {
-        checkpointInput = { ...snapshot.checkpoint, savedCamp: snapshot.game.savedCamp }
-      }
-      if (!storedGame(checkpointInput)) return false
-    }
+    if (branch && saved.savedCamp === undefined)
+      checkpointInput = { ...saved, savedCamp: game.savedCamp }
+    if (!storedGame(checkpointInput)) return false
   }
   if (snapshot.checkpoint != null &&
       (snapshot.game.act1Economy !== snapshot.checkpoint.act1Economy ||
@@ -1840,7 +1847,7 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
   refreshRaiderRoute(g)
   if (heroesAvailable(g)) meetHeroes(g)
   if (mode === 'journey') {
-    if (startDepth > 1 || resolved.startWorld) g.discovered = 4
+    if (startDepth > 1) g.discovered = 4
     while (g.frontier < startDepth) onward(g)
     saveCheckpoint(g)
   }

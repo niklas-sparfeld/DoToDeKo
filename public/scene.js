@@ -59,8 +59,9 @@ const shade = new T.MeshBasicMaterial({
   opacity: 0.32,
   depthWrite: false,
 })
-// Non-Journey worlds generate one sector per run at g.depth, while their scene
-// still uses a single render depth key (1).
+// Isolated worlds have one render sector at their frontier. Legacy practice
+// can advance the map depth while retaining its original frontier.
+export const renderSector = (g, i) => isForestBoard(g) ? 1 : sectorOf(g, i)
 export const sectorMapDepth = (g, depth = g.frontier) => g.mode === 'journey' ? depth : g.depth ?? 1
 
 function sameLane(a, b) {
@@ -222,7 +223,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
   let lastFrame = 0
   let catalog, mode, seed, mapDepthKey, routeVersion
   const sectorArea = (g, depth) => g.mode === 'journey' ? areaAt(depth, g) : g.area
-  const towerDepth = (g, t) => g.mode === 'journey' ? sectorOf(g, t.i) : 1
+  const towerDepth = (g, t) => renderSector(g, t.i)
   const localIndex = (g, i, depth) =>
     y(i, g.width) * W + (x(i, g.width) - regionX(depth, g.frontier, g))
 
@@ -306,7 +307,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
   }
 
   function visibleDepths(g, view) {
-    if (g.mode !== 'journey' || g.frontier <= 1) return [1]
+    if (g.mode !== 'journey' || g.frontier <= 1) return [g.frontier]
     let minU = Infinity, maxU = -Infinity
     for (const px of [0, view.w]) for (const py of [0, view.h]) {
       const [u] = view.ground(...view.world(px, py))
@@ -616,7 +617,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
         details.delete(detailSlot)
         details.set(detailSlot, detail)
         detail.entrance.visible = depth === g.frontier
-        detail.exit.visible = depth === 1
+        detail.exit.visible = g.mode !== 'journey' || depth === 1
       } else detail = null
       if (group.detail !== detail) {
         group.detail?.removeFromParent()
@@ -736,9 +737,8 @@ export function battlefield(canvas, { detailBudget } = {}) {
     )
   }
   function depthAtX(g, a) {
-    if (isForestBoard(g) || g.mode !== 'journey') return 1
     const block = Math.max(0, Math.min(g.width / W - 1, Math.floor((a + 0.5) / W)))
-    return g.blocks?.[block] ?? g.frontier - block
+    return renderSector(g, block * W)
   }
   function character(u, ally, time, g, escort = false) {
     const stats = ally ? heroStats(u) : enemy(u)
@@ -996,7 +996,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
     const block = (color, ...args) => put(pixel, paint(color), ...args)
     const journey = g.mode === 'journey'
     const stage = journey ? g.frontier : g.depth ?? 1
-    const groupKey = journey ? g.frontier : 1
+    const groupKey = g.frontier
     if (stage === 9 && terrainGroups.has(groupKey)) lampHouse(g, time, journey ? regionX(9, g.frontier, g) : 0)
     if (!terrainGroups.has(groupKey)) return
     if (g.depth === 6) {
@@ -1232,7 +1232,9 @@ export function battlefield(canvas, { detailBudget } = {}) {
 
   function render(g, view, time, preview, showGrid, pov) {
     const center = pov ? depthAtX(g, pov.a) : 0
-    const depths = isForestBoard(g) ? [] : pov ? [center - 1, center, center + 1].filter(d => d > 0 && d <= g.frontier) : visibleDepths(g, view)
+    const depths = isForestBoard(g) ? [] : pov && g.mode === 'journey'
+      ? [center - 1, center, center + 1].filter(d => d > 0 && d <= g.frontier)
+      : visibleDepths(g, view)
     const focus = pov ? pov.a : view.ground(view.a, view.b)[0]
     sync(g, depths, !!showGrid, focus, pixels * view.z, !!pov)
     if (isForestBoard(g)) followLight(focus, pov ? pov.b : view.ground(view.a, view.b)[1])
