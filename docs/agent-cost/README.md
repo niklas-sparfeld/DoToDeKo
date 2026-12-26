@@ -1,6 +1,6 @@
 # Reducing the cost of changing Bramblewatch
 
-Status — Batch 1 implemented ([result](01-tools-result.md)); Batches 2–6 are proposed. Keep every reachable feature. The goal is for an agent to find, edit and verify one feature or world without loading unrelated implementation details.
+Status — Batches 1–2 implemented ([tools result](01-tools-result.md), [tests result](02-tests-result.md)); Batches 3–6 are proposed. Keep every reachable feature. The goal is for an agent to find, edit and verify one feature or world without loading unrelated implementation details.
 
 ## Execution order
 
@@ -9,7 +9,7 @@ Read [workflow](../../AGENTS.md), the relevant [development index](../developmen
 | Order | Plan | What the next batch can rely on |
 |---|---|---|
 | 1 | [Compact verification and navigation](01-tools.md) ([result](01-tools-result.md)) | Reproducible measurements, small successful logs and targeted reads |
-| 2 | [Tests and fixtures](02-tests.md) | Independently runnable behavior tests, including forest lifecycle coverage |
+| 2 | [Tests and fixtures](02-tests.md) ([result](02-tests-result.md)) | Independently runnable behavior tests, including forest lifecycle coverage |
 | 3 | [World state and persistence](03-lifecycle.md) | Explicit ownership of checkpoints, restoration and branch transitions |
 | 4 | [World integration](04-worlds.md) | One path to find world rules, tick order and presentation |
 | 5 | [Controls, commands and presentation](05-features.md) | Feature edits can stay within the relevant role or command family |

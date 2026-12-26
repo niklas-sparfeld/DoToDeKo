@@ -73,7 +73,7 @@ From the root, run relevant files while editing. On the host prefix each
 ```sh
 node --test attack-ray.test.mjs collision.test.mjs rifle-skills.test.mjs
 node --test journey*.test.mjs expedition.test.mjs last-light.test.mjs lane.test.mjs
-node --test companions.test.mjs roster.test.mjs server-runs.test.mjs
+node --test companions.test.mjs roster.test.mjs server*.test.mjs
 node --test --test-name-pattern='edited catalog' server-catalog.test.mjs
 ```
 
