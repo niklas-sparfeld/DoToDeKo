@@ -1,7 +1,8 @@
 # Batch 1 result — compact verification and navigation
 
-Date: 2026-12-26. Base revision: `99783a6`. No installation or new runtime
-dependency was added; Node 24 and the host/VM split stay unchanged.
+Date: 2026-12-26. Base revision: `99783a6`. Result commit: `8d196bd`. No
+installation or new runtime dependency was added; Node 24 and the host/VM split
+stay unchanged.
 
 ## What landed
 
@@ -103,6 +104,10 @@ deploy checks remain in place.
 - Optional import summaries and `impact` were not added: the measured placement
   and world tasks already fit in the targeted lookups above, and an extra
   changed-path graph did not reduce the read set.
+- The running VM's `/usr/local/bin/bramble-deploy` is a root-installed copy
+  from `infra/provision.sh`; the repository script is aligned, and a VM that
+  still has the earlier copy needs re-provisioning to print the quiet deploy
+  check output. Deploy sequencing is unchanged either way.
 
 Batch 2 receives the measurement procedure, command examples and these
 limitations in [02-tests.md](02-tests.md#inputs-from-batch-1).
