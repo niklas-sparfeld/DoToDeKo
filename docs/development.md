@@ -20,8 +20,8 @@ For planned work on agent token costs, see the [six-batch plan](agent-cost/READM
 | Journey and discoveries | state, expedition | discovery, [progression](../config/README.md#progression) | journey, expedition |
 | Greatwood forest | greatwood-map, greatwood, greatwood-vision | state, world, explore, sim | greatwood, greatwood-balance, game, journey-checkpoints |
 | Three Watches forest | three-watches-map, three-watches, watch-trades | state, world, blueprint, explore | three-watches, three-watches-balance, game, journey-checkpoints |
-| Gameplay sound effects | sound-effects, combat-audio | [sound plan](design/sound-effects.md), [sources](audio-sources.md), net, client | sound-effects, camp-overlay, last-light, server |
-| Saves and retries | state, `server.mjs` | defeat | journey-checkpoints, journey, server |
+| Gameplay sound effects | sound-effects, combat-audio | [sound plan](design/sound-effects.md), [sources](audio-sources.md), net, client | sound-effects, camp-overlay, last-light, server, server-runs |
+| Saves and retries | state, `server.mjs` | defeat | journey-checkpoints, journey, server-persistence, server-runs |
 | Last Light | light, light-ui | light-models | last-light |
 | Sunken Road, Rook arena | lane, ai, rook, rook-map, rook-ui | config, pathing | lane, ai, rook, journey |
 | Timberwatch and Rifleman | camp, rifle, rifle-skills | camp-map, camp-client, camp-ai | camp, camp-overlay, rifle, rifle-skills |
@@ -29,14 +29,14 @@ For planned work on agent token costs, see the [six-batch plan](agent-cost/READM
 | Heroes, XP, equipment | config, units, inventory | actions, rewards, choices | hero, kits, inventory |
 | Hero shortcuts and casts | input, castmodes, bindings, hero-stats | actions, units, config, hud | hero, hero-input, castmodes, bindings, controls, lol-controls |
 | Foreman orders | actions, construction, builders, selection, groups, targeting, relocate | state, sim, input | foreman, builder-input, groups, selection, towerInfo, journey-orders, journey-checkpoints |
-| Engineer tools | blueprint, blueprint-ui, planners, builders, construction | actions, input, selection, hud, state | engineer, blueprint, builder-input, construction, selection, journey-orders, server |
+| Engineer tools | blueprint, blueprint-ui, planners, builders, construction | actions, input, selection, hud, state | engineer, blueprint, builder-input, construction, selection, journey-orders, server-runs |
 | Pointer lock and cursor | cursor, input | client, camp-client, overview, draft, chat, bindings | cursor, bindings, settings, camp-overlay |
 | Combat feel | sim, config | actions, units, lane | combat-feel, controls, attack-ray |
-| Live companions and swaps | `companions.mjs`, `balance/bot.mjs` | room, overview, roster | companions, roster, server |
-| Runs, sessions and chat | `server.mjs`, net | lobby, profile, chat | server |
+| Live companions and swaps | `companions.mjs`, `balance/bot.mjs` | room, overview, roster | companions, roster, server-runs |
+| Runs, sessions and chat | `server.mjs`, net | lobby, profile, chat | server, server-runs, server-persistence, server-streams, server-catalog |
 | HTTPS and DNS | `cert.mjs`, `internetbs.mjs` | [VM operations](../infra/README.md) | tls |
 | Notices, kills, callouts | notices, stats, ping | notice-feed, chat | notices, stats, ping |
-| German text | i18n, [locales](../public/locales/de.js) | messages, client, index | i18n, notices, server |
+| German text | i18n, [locales](../public/locales/de.js) | messages, client, index | i18n, notices, server-runs, server-streams |
 | Input | input, builders, blueprint, blueprint-ui, cursor, selection, bindings, targeting, castmodes, groups, camera-focus, hero-stats, keyboard | client, hud, item-drag, overview, chat, sim | builder-input, hero-input, blueprint, cursor, selection, bindings, castmodes, groups, camera-focus, controls, lol-controls, camera |
 | Local minimap | minimap, camera | map-markers, camp-minimap | camera, ping |
 | World overview | mapart, camera | art, map-markers | camera, voxel, ping |
@@ -73,8 +73,8 @@ From the root, run relevant files while editing. On the host prefix each
 ```sh
 node --test attack-ray.test.mjs collision.test.mjs rifle-skills.test.mjs
 node --test journey*.test.mjs expedition.test.mjs last-light.test.mjs lane.test.mjs
-node --test companions.test.mjs roster.test.mjs server.test.mjs
-node --test --test-name-pattern='edited catalog' server.test.mjs
+node --test companions.test.mjs roster.test.mjs server-runs.test.mjs
+node --test --test-name-pattern='edited catalog' server-catalog.test.mjs
 ```
 
 Run the full suite before publishing with `node tools/check.mjs`. It prints
