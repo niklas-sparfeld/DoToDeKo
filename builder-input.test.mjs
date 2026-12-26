@@ -1,6 +1,5 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { START, freshThreeWatches } from './public/game.js'
 import { act } from './tests/helpers.mjs'
 import { controls } from './tests/input.mjs'
@@ -86,9 +85,34 @@ test('marquee edge scrolling reprojects the start and selects across frames with
   assert.equal(app.selection.towers[0]?.id, 1)
 })
 
-test('builder tower shortcuts still fire programmatic button clicks while the cursor is confined', () => {
-  const input = readFileSync(new URL('./public/input.js', import.meta.url), 'utf8')
-  assert.match(input, /syntheticEvents\.has\(event\) \|\| !isLocked\(\) \|\| !event\.isTrusted/)
+test('builder tower shortcuts still fire programmatic button clicks while the cursor is confined', t => {
+  const { map, window, press } = controls(t)
+  const doc = globalThis.document
+  const previousLock = Object.getOwnPropertyDescriptor(doc, 'pointerLockElement')
+  Object.defineProperty(doc, 'pointerLockElement', { value: map, configurable: true })
+  t.after(() => previousLock
+    ? Object.defineProperty(doc, 'pointerLockElement', previousLock)
+    : delete doc.pointerLockElement)
+  const slots = []
+  document.getElementById('towers').children = [...'yxcv'].map((_, i) => ({
+    click() { slots.push(i) },
+  }))
+  press('y')
+  assert.deepEqual(slots, [0], 'shortcut invokes its tower button while confined')
+
+  let clicks = 0
+  const listener = () => { clicks++ }
+  window.addEventListener('click', listener)
+  t.after(() => window.removeEventListener('click', listener))
+  const programmatic = new Event('click', { bubbles: true, cancelable: true })
+  window.dispatchEvent(programmatic)
+  assert.equal(programmatic.defaultPrevented, false)
+  assert.equal(clicks, 1, 'programmatic clicks are not swallowed while confined')
+  const native = new Event('click', { bubbles: true, cancelable: true })
+  Object.defineProperty(native, 'isTrusted', { value: true })
+  window.dispatchEvent(native)
+  assert.equal(native.defaultPrevented, true)
+  assert.equal(clicks, 1, 'native battlefield clicks stay suppressed while confined')
 })
 
 test('the removed D queue shortcut leaves Shift as the queue modifier', t => {

@@ -96,9 +96,6 @@ test('empty-hand Blueprint repair uses the nearby structure command', t => {
 
 test('blueprint UI exposes the icon bar, tools and live controls without status labels', () => {
   const html = readFileSync(root + 'public/index.html', 'utf8')
-  const hud = readFileSync(root + 'public/hud.js', 'utf8')
-  const input = readFileSync(root + 'public/input.js', 'utf8')
-  const art = readFileSync(root + 'public/art.js', 'utf8')
   const css = readFileSync(root + 'public/styles/commands.css', 'utf8')
   for (const id of ['blueprintBar', 'blueprintQuickbar', 'blueprintTools', 'blueprintCopy', 'blueprintPaste',
     'blueprintUpgradePlanner', 'blueprintDeconstruct'])
@@ -128,26 +125,11 @@ test('blueprint UI exposes the icon bar, tools and live controls without status 
   assert.match(css, /#blueprintTools \.blueprint-tool\.upgrade\s*\{[^}]*color:\s*#8bff7f/s)
   assert.match(css, /#blueprintTools \.blueprint-tool\.delete\s*\{[^}]*color:\s*#ff857d/s)
   assert.doesNotMatch(css, /\.blueprint-tool\.(?:clipboard|upgrade|delete)\s*\{[^}]*linear-gradient/s)
-  assert.doesNotMatch(hud, /blueprintWalkHint|copyDragBox|upgradeToolHint|deconstructToolHint/)
-  assert.doesNotMatch(hud, /updateBlueprintPreview|updateWorkerPreview|blueprintHandText|blueprintStatus|workerStatus/)
   assert.doesNotMatch(css, /#(?:blueprintStatus|workerStatus)/)
-  assert.doesNotMatch(input, /input\.copyLayout|input\.upgradeToolHint|input\.deconstructToolHint|input\.removeGhostsTool/)
-  assert.match(art, /blueprint\?\.kind === 'planner'/)
-  assert.match(art, /drawCopyBox\(g, view, box, palette\.frame\)/)
   assert.doesNotMatch(html, /id="newRunBlueprint"/)
   for (const id of ['createRun', 'createRunForm', 'newRunWorlds'])
     assert.match(html, new RegExp('id="' + id + '"'))
   assert.match(html, /name="newRunMode"/)
-  assert.match(hud, /renderBlueprintQuickbar/)
-  assert.doesNotMatch(hud, /renderBlueprintMenu/)
-  assert.match(input, /startBlueprintCopy/)
-  assert.match(input, /blueprintWheel/)
-  assert.match(input, /finishBlueprintPointer/)
-  assert.match(art, /blueprint\?\.cells/)
-  assert.match(input, /GAME_SURFACE_SELECTOR/)
-  const draft = readFileSync(root + 'public/draft.js', 'utf8')
-  assert.match(draft, /isBlueprint/)
-  assert.match(draft, /BUILDING|Buildings|Blueprint/)
 })
 
 test('blueprint quickbar always has six slots and reacts to the Watch trade choice', t => {

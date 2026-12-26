@@ -1,6 +1,8 @@
 import test from 'node:test'
-import { resourceSlots } from './public/hud.js'
+import { createHud, resourceSlots } from './public/hud.js'
 import { fresh } from './public/game.js'
+import { act } from './tests/helpers.mjs'
+import { noneSelection } from './public/selection.js'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import {
@@ -34,9 +36,79 @@ test('the gold panel contains the personal and team building counters and seat d
   }
   assert.doesNotMatch(panel, /id="players"/)
   assert.doesNotMatch(panel, /id="buildsTeam"[^>]*hidden/)
-  const hud = readFileSync(new URL('./public/hud.js', import.meta.url), 'utf8')
-  assert.doesNotMatch(hud, /\$\('buildsTeam'\)\.hidden\s*=/, 'keep the team counter visible in every building mode')
   assert.equal(slotSummary({ used: 3, cap: 7, queued: 1, team: { used: 5, cap: 20 } }), '3/7 · Team 5/20')
+})
+
+function fakeDom(t) {
+  const html = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8')
+  const elements = new Map()
+  class Element extends EventTarget {
+    constructor(tag = 'div') {
+      super()
+      this.tagName = tag.toUpperCase()
+      this.children = []
+      this.dataset = {}
+      this.style = { setProperty() {} }
+      this.attributes = {}
+      this.className = ''
+      this.textContent = ''
+      this.innerHTML = ''
+      this.disabled = false
+      this.hidden = false
+      this.parentElement = { title: '' }
+      this.classList = { toggle() {}, add() {}, remove() {}, contains() { return false } }
+    }
+    setAttribute(name, value) { this.attributes[name] = String(value) }
+    getAttribute(name) { return this.attributes[name] ?? null }
+    removeAttribute(name) { delete this.attributes[name] }
+    append(...nodes) { this.children.push(...nodes) }
+    replaceChildren(...nodes) { this.children = [...nodes] }
+    querySelector() { return this.children[0] ?? new Element() }
+    querySelectorAll() { return [] }
+    closest() { return null }
+    getBoundingClientRect() { return { left: 0, top: 0, width: 800, height: 600 } }
+  }
+  const document = Object.assign(new EventTarget(), {
+    getElementById(id) {
+      if (!html.includes(`id="${id}"`)) return null
+      if (!elements.has(id)) elements.set(id, Object.assign(new Element(), { id }))
+      return elements.get(id)
+    },
+    querySelector: () => null,
+    createElement: tag => new Element(tag),
+    createTextNode: text => ({ textContent: String(text) }),
+    elementFromPoint: () => elements.get('map') ?? null,
+  })
+  const window = new EventTarget()
+  for (const [key, value] of Object.entries({ document, window, Element, HTMLElement: Element })) {
+    const old = Object.getOwnPropertyDescriptor(globalThis, key)
+    Object.defineProperty(globalThis, key, { value, configurable: true })
+    t.after(() => old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key])
+  }
+  return { elements }
+}
+
+test('team building counter stays visible in every shared building mode', t => {
+  const { elements } = fakeDom(t)
+  const worlds = [
+    fresh('journey', 1, 7),
+    fresh('endless', 1, 7, 'normal', 'forest'),
+    fresh('journey', 1, 7, 'normal', undefined, 'greatwood'),
+    fresh('endless', 1, 7, 'normal', undefined, 'greatwood'),
+    fresh('journey', 1, 7, 'normal', undefined, 'three-watches'),
+    fresh('endless', 1, 7, 'normal', undefined, 'three-watches'),
+  ]
+  for (const g of worlds) {
+    assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
+    g.hero = g.party[0]
+    const app = {
+      g, seat: 1, online: true, selection: noneSelection(), keys: new Set(), arrows: new Set(),
+    }
+    const hud = createHud(app, { send() {}, toast() {}, drafting() {} })
+    hud.refreshCatalog()
+    hud.update()
+    assert.equal(elements.get('buildsTeam').hidden, false, `${g.mode} ${g.branch ?? g.area}`)
+  }
 })
 
 test('dashboard summarizes tower slots and normalized Warden items', () => {
