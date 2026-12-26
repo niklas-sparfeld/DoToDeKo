@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { step, snapshotState, restoreState } from './public/game.js'
+import { checkpoints } from './public/state.js'
 import { availableCharacters } from './public/expedition.js'
 import { buildingSlotUsage } from './public/building-slots.js'
 import {
@@ -156,6 +157,7 @@ test('both forests park and resume outings while preserving Camp fields and coor
     assert.equal(parked.game.hp, 7)
     assert.equal('savedCamp' in parked.game, false)
     assert.equal('savedCamp' in parked.checkpoint, false)
+    const parkedBefore = JSON.stringify(parked)
     const restored = {}
     assert.equal(restoreState(restored, JSON.parse(JSON.stringify(snapshotState(g)))), true)
     assert.equal(play(restored, { kind: spec.depart }), undefined)
@@ -170,6 +172,11 @@ test('both forests park and resume outings while preserving Camp fields and coor
     assert.deepEqual(seatCaps(restored), active.caps)
     branchEntriesConnected(restored)
     assertCoordinatesContinuous(restored)
+    restored.gold = 1234
+    restored.hp = 1
+    restored.party[0].a += 5
+    checkpoints.get(restored).gold = 4321
+    assert.equal(JSON.stringify(parked), parkedBefore, spec.id + ' resume owns independent clones')
   }
 })
 

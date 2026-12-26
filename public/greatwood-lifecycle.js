@@ -23,8 +23,9 @@ import {
   clearLegacyBuilds, migrateLegacyRelics, sanitizeCatalogState, normalizeBlueprintState,
   normalizeMoveState, restoreWalkers,
 } from './save-normalize.js'
-import { checkpoints, install, saveCheckpoint } from './checkpoints.js'
+import { saveCheckpoint } from './checkpoints.js'
 import { freshBase } from './fresh.js'
+import { campSnapshotWithoutBranch, installParkedForest, parkForestBranch } from './forest-state.js'
 
 export function restoreGreatwoodWorld(world) {
   const saved = world.greatwood ?? {}
@@ -149,15 +150,6 @@ export function replaceLegacyGreatwoodWorld(saved) {
   return world
 }
 
-function campSnapshotWithoutBranch(g, branch = 'greatwood') {
-  const snap = structuredClone(g)
-  delete snap[branch]
-  delete snap.savedCamp
-  delete snap.run
-  delete snap.connections
-  return snap
-}
-
 function seatPartyAtOpening(g) {
   const used = new Set()
   const party = [...(g.party ?? [])]
@@ -230,18 +222,12 @@ export function enterGreatwood(g, { seed, parked = null } = {}) {
   const completed = !!((branchMeta && Number(branchMeta.version) === GREATWOOD_VERSION && branchMeta.completed) ||
     parkedGame?.greatwood?.secured)
   if (parkedGame) {
-    const restored = structuredClone(parked.game)
-    install(g, restored)
-    g.branch = GREATWOOD_ID
-    g.branchVersion = GREATWOOD_VERSION
-    g.savedCamp = camp
-    if (parked.checkpoint) checkpoints.set(g, structuredClone(parked.checkpoint))
-    else checkpoints.delete(g)
-    // Normalize the active battlefield without discarding its parked state.
-    const world = restoreGreatwoodWorld(structuredClone(g))
-    install(g, world)
-    // restoreGreatwoodWorld normalized deep clones; refresh live checkpoint map separately.
-    if (parked.checkpoint) checkpoints.set(g, structuredClone(parked.checkpoint))
+    installParkedForest(g, parked, {
+      branch: GREATWOOD_ID,
+      branchVersion: GREATWOOD_VERSION,
+      savedCamp: camp,
+      restoreWorld: restoreGreatwoodWorld,
+    })
     if (heroesAvailable(g)) meetHeroes(g)
     return g
   }
@@ -381,22 +367,7 @@ export function enterGreatwood(g, { seed, parked = null } = {}) {
 
 export function leaveGreatwood(g, { park = true } = {}) {
   if (!isGreatwood(g) || !g.savedCamp) return false
-  const camp = structuredClone(g.savedCamp)
-  const active = structuredClone(g)
-  delete active.savedCamp
-  delete active.run
-  delete active.connections
-  const checkpoint = checkpoints.has(g) ? structuredClone(checkpoints.get(g)) : null
-  const completed = !!(g.greatwood?.completed || g.greatwood?.secured)
-  const secured = !!g.greatwood?.secured
-  install(g, camp)
-  g.greatwood = {
-    version: GREATWOOD_VERSION,
-    completed,
-    ...(park || secured ? { parked: { game: active, checkpoint, secured } } : {}),
-  }
-  checkpoints.delete(g)
-  return true
+  return parkForestBranch(g, 'greatwood', GREATWOOD_VERSION, park)
 }
 
 export function freshGreatwood(seed = randomSeed(), difficulty = 'normal', mode = 'journey') {

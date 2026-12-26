@@ -24,8 +24,9 @@ import {
   normalizeMoveState, restoreWalkers,
 } from './save-normalize.js'
 import { validContinuation, continuationOld, northOrigin, remapToContinuation } from './continuation.js'
-import { checkpoints, install, saveCheckpoint } from './checkpoints.js'
+import { saveCheckpoint } from './checkpoints.js'
 import { freshBase } from './fresh.js'
+import { campSnapshotWithoutBranch, installParkedForest, parkForestBranch } from './forest-state.js'
 
 function normalizeWatchTrades(raw) {
   const out = {}
@@ -116,15 +117,6 @@ export function restoreThreeWatchesWorld(world) {
   return world
 }
 
-function campSnapshotWithoutBranch(g, branch = 'greatwood') {
-  const snap = structuredClone(g)
-  delete snap[branch]
-  delete snap.savedCamp
-  delete snap.run
-  delete snap.connections
-  return snap
-}
-
 function surfaceGround(g, a, b) {
   // All forest terrain is level; grounded Ranger kits stand at zero.
   return 0
@@ -169,16 +161,12 @@ export function enterThreeWatches(g, { seed, parked = null } = {}) {
   const completed = !!((branchMeta && Number(branchMeta.version) === THREE_WATCHES_VERSION && branchMeta.completed) ||
     parkedGame?.threeWatches?.secured)
   if (parkedGame) {
-    const restored = structuredClone(parked.game)
-    install(g, restored)
-    g.branch = THREE_WATCHES_ID
-    g.branchVersion = THREE_WATCHES_VERSION
-    g.savedCamp = camp
-    if (parked.checkpoint) checkpoints.set(g, structuredClone(parked.checkpoint))
-    else checkpoints.delete(g)
-    const world = restoreThreeWatchesWorld(structuredClone(g))
-    install(g, world)
-    if (parked.checkpoint) checkpoints.set(g, structuredClone(parked.checkpoint))
+    installParkedForest(g, parked, {
+      branch: THREE_WATCHES_ID,
+      branchVersion: THREE_WATCHES_VERSION,
+      savedCamp: camp,
+      restoreWorld: restoreThreeWatchesWorld,
+    })
     return g
   }
   const campSeed = (camp.seed ?? 0) >>> 0
@@ -329,22 +317,7 @@ export function enterThreeWatches(g, { seed, parked = null } = {}) {
 
 export function leaveThreeWatches(g, { park = true } = {}) {
   if (!isThreeWatches(g) || !g.savedCamp) return false
-  const camp = structuredClone(g.savedCamp)
-  const active = structuredClone(g)
-  delete active.savedCamp
-  delete active.run
-  delete active.connections
-  const checkpoint = checkpoints.has(g) ? structuredClone(checkpoints.get(g)) : null
-  const completed = !!(g.threeWatches?.completed || g.threeWatches?.secured)
-  const secured = !!g.threeWatches?.secured
-  install(g, camp)
-  g.threeWatches = {
-    version: THREE_WATCHES_VERSION,
-    completed,
-    ...(park || secured ? { parked: { game: active, checkpoint, secured } } : {}),
-  }
-  checkpoints.delete(g)
-  return true
+  return parkForestBranch(g, 'threeWatches', THREE_WATCHES_VERSION, park)
 }
 
 export function freshThreeWatches(seed = randomSeed(), difficulty = 'normal', mode = 'journey') {

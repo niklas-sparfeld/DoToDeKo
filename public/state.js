@@ -1,59 +1,37 @@
-import { rules, heroStats, saveHeroProgress, loadHeroProgress, normalizeHeroProgress, meetHeroes, lockWorldScaling, buffTotal, normalizeInventory } from './config.js'
-import { validGroundItems, normalizeGroundItems, remapGroundItems, spawnGroundItem } from './inventory.js'
-import { emptyExploration, ensureExploration, validExploration, normalizeExploration } from './explore.js'
+import { rules, heroStats, saveHeroProgress, loadHeroProgress, normalizeHeroProgress, meetHeroes, lockWorldScaling, buffTotal } from './config.js'
+import { normalizeGroundItems } from './inventory.js'
+import { normalizeExploration } from './explore.js'
 import { newCamp, releaseRanger, retreatRanger, reconcileCampRoster } from './camp.js'
 import { ticketStart, bleedTicks } from './camp-map.js'
 import { normalizeRangerSkills, clearPlayerRangerSkills, resetRangerKit, savePlayerInventory, cancelRangerHold } from './rifle-skills.js'
 import { reconcileMixedFillers } from './rifle-fillers.js'
 import { setupLight, startLight, syncYardRoute } from './light.js'
-import { isRookArena, normalizeRookState, rookDefeated, routRookArena } from './rook.js'
-import { setupLane, syncLaneScaling } from './lane.js'
-import { W, H, WOODS, FIELD_H, x, y, randomSeed, areaAt, sectorStart, sectorEnd, localTile, sectorOf, lanePath, fieldCell } from './world.js'
-import { refreshRaiderRoute, walkRoute, closestGround } from './pathing.js'
-import { pointOpen } from './navigation.js'
-import { halt, clearOrders, clearStatus, clearBuffs, retreatHero, station, revive } from './units.js'
+import { isRookArena, normalizeRookState, routRookArena } from './rook.js'
+import { syncLaneScaling } from './lane.js'
+import { W, randomSeed, sectorStart, sectorOf } from './world.js'
+import { refreshRaiderRoute } from './pathing.js'
+import { clearOrders, clearStatus, clearBuffs, retreatHero, station, revive } from './units.js'
 import { worldNumber, normalizePlayerStats } from './stats.js'
 import { validPing } from './ping.js'
-import { ensureNotices, pushNotice } from './notices.js'
+import { ensureNotices } from './notices.js'
 import { characterAvailable, heroesAvailable, isHeroChoice } from './expedition.js'
 import { isAct1, act1SlotsFor, act1LocalTowers } from './act1.js'
 import { usesBuildingShares, buildingShareCap, buildingSlotUsage } from './building-slots.js'
-import { BLUEPRINT, WORKER, isBuilderType } from './builders.js'
+import { WORKER } from './builders.js'
 import { cancelTowerMove } from './relocate.js'
-import {
-  isGreatwood, GREATWOOD_ID, GREATWOOD_VERSION, GREATWOOD_WIDTH, GREATWOOD_HEIGHT,
-  GREATWOOD_ENTRIES, GREATWOOD_KEEP, GREATWOOD_MASK_CHARS, greatwoodSlotTotal,
-} from './greatwood-map.js'
-import {
-  THREE_WATCHES_ID, THREE_WATCHES_VERSION, isThreeWatches, threeWatchesUnlocked,
-  greatwoodVictoryRecorded,
-} from './three-watches-map.js'
-import {
-  newGreatwoodState, updateGreatwoodVision, prepareGreatwoodWave, greatwoodTuning,
-  greatwoodSeat, keepSpawnTiles, ringSpawnTiles, greatwoodOpeningStartTiles,
-} from './greatwood.js'
-import {
-  newThreeWatchesState, threeWatchesTuning, threeWatchesWaves, threeWatchesSlotTotal,
-  prepareThreeWatchesCheckpoint, prepareThreeWatchesStart,
-} from './three-watches.js'
-import { northWidth, roadRise, roadWidth, hashSeed, boardHeight, boardTiles, greatwoodKeepTile, greatwoodEntryTile } from './world.js'
-import { checkpoints, install, saveCheckpoint, snapshotState } from './checkpoints.js'
+import { isGreatwood, GREATWOOD_ID, GREATWOOD_VERSION, greatwoodSlotTotal } from './greatwood-map.js'
+import { THREE_WATCHES_ID, THREE_WATCHES_VERSION, isThreeWatches } from './three-watches-map.js'
+import { newGreatwoodState, updateGreatwoodVision, prepareGreatwoodWave } from './greatwood.js'
+import { newThreeWatchesState, threeWatchesSlotTotal } from './three-watches.js'
+import { checkpoints, install, saveCheckpoint } from './checkpoints.js'
 export { checkpoints, install, saveCheckpoint, snapshotState } from './checkpoints.js'
-import {
-  modes, endlessAreas, worldAllowsBlueprint, endlessWorlds, endlessWorldName,
-  worldDefFor, resolveMode, findWorld, legacyWorldForArea,
-} from './modes.js'
+import { endlessAreas, resolveMode } from './modes.js'
 export {
   modes, endlessAreas, worldAllowsBlueprint, endlessWorlds, endlessWorldName,
   worldDefFor, resolveMode,
 } from './modes.js'
-import {
-  continuationOld, northOrigin, validContinuation, remapToContinuation,
-  remapPositions, remapTiles,
-} from './continuation.js'
-import {
-  isRecord, storedGame, validParty, validSavedCamp, validGreatwoodState, validThreeWatchesState,
-} from './save-validation.js'
+import { remapTiles } from './continuation.js'
+import { isRecord, storedGame, validSavedCamp, validGreatwoodState, validThreeWatchesState } from './save-validation.js'
 import {
   sanitizeCatalogState, normalizeBlueprintState, clearLegacyBuilds, migrateLegacyRelics,
   restoreRavines, migrateLegacyLoot, normalizeMoveState, restoreWalkers,
@@ -62,12 +40,11 @@ import { freshBase, onward, initializeAct1, closeAct1Economy } from './fresh.js'
 export { onward, closeAct1Economy } from './fresh.js'
 import {
   restoreGreatwoodWorld, unfoldGreatwoodApproach, isLegacyGreatwoodSave,
-  replaceLegacyGreatwoodWorld, enterGreatwood, leaveGreatwood, freshGreatwood,
+  replaceLegacyGreatwoodWorld, enterGreatwood, freshGreatwood,
 } from './greatwood-lifecycle.js'
 export { enterGreatwood, leaveGreatwood, freshGreatwood } from './greatwood-lifecycle.js'
 import {
-  restoreThreeWatchesWorld, enterThreeWatches, leaveThreeWatches,
-  freshThreeWatches, beginThreeWatches,
+  restoreThreeWatchesWorld, enterThreeWatches, freshThreeWatches, beginThreeWatches,
 } from './three-watches-lifecycle.js'
 export {
   enterThreeWatches, leaveThreeWatches, freshThreeWatches, beginThreeWatches,
