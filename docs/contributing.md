@@ -67,5 +67,5 @@ Workflow, platform scope, checks and publishing live in
   predecessor converter; normalize older game shapes on load instead of adding
   per-version readers.
 - Validate content with `node catalog.mjs`, run the focused tests and full
-  suite, and follow [balance simulation](balance-simulation.md) for pacing or
-  balance changes.
+  suite with `node tools/check.mjs`, and follow
+  [balance simulation](balance-simulation.md) for pacing or balance changes.

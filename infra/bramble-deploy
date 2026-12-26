@@ -18,8 +18,8 @@ if [ -n "$(git status --porcelain)" ]; then
   echo "==> node catalog.mjs"
   /usr/bin/node catalog.mjs
 
-  echo "==> node --test"
-  /usr/bin/node --test
+  echo "==> node tools/check.mjs"
+  /usr/bin/node tools/check.mjs
 
   git add -A
   git commit -m "$message"
@@ -51,7 +51,7 @@ fi
 if [ "$ahead" -gt 0 ]; then
   echo "==> validating before push"
   /usr/bin/node catalog.mjs
-  /usr/bin/node --test
+  /usr/bin/node tools/check.mjs
 
   echo "==> pushing origin/main"
   git push origin main

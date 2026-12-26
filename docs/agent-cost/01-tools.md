@@ -1,5 +1,7 @@
 # 1. Compact verification and navigation
 
+Implemented result: [01-tools-result.md](01-tools-result.md).
+
 Start from the [umbrella measurements](README.md#comparable-measurements). Capture the baseline before changing instructions or command output. Keep Node 24, zero installation and the current host and VM split.
 
 ## Steps

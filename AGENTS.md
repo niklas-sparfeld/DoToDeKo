@@ -2,7 +2,8 @@
 
 Node 24, no install. Work from the repository root. Read only the files needed.
 Use the [development index](docs/development.md) for task → source → tests,
-simulation contracts and verification. Skip `public/vendor/`.
+context/check examples, simulation contracts and verification. Skip
+`public/vendor/`.
 
 ## Platform scope — desktop only
 
@@ -22,11 +23,11 @@ by preserving both sides' intent. Publish finished, verified work immediately.
 - **Host or other development checkout** — Always create a separate branch and
   git worktree. Never edit the main checkout directly. Prefix Node commands
   with `mise x node@24.20.0 --`. Refresh long-running branches from main.
-  Rebase onto current main, run `mise x node@24.20.0 -- node --test`, then
+  Rebase onto current main, run `mise x node@24.20.0 -- node tools/check.mjs`, then
   fast-forward main and push `origin main`. Only publish passing changes.
   The VM syncs within about a minute. For immediate sync use `bash infra/vm-deploy.sh`.
 - **Inside the Lima VM** (`/srv/bramblewatch/app`) — Edit this shared deployed
-  checkout in place, avoiding overlapping work. Use `node --test` directly.
+  checkout in place, avoiding overlapping work. Use `node tools/check.mjs` directly.
   Finish with `bramble-deploy "message"` for validation, commit, rebase, retest,
   push and restart. Resolve conflicts, stage, `git rebase --continue` and rerun
   the helper. Dirty or ahead checkouts pause sync. Never manually pull/reset,
@@ -41,7 +42,7 @@ and [deployment](infra/README.md#deploying-changes) for VM access.
 ## Changes
 
 - Content and balance — Start with [content edits](config/README.md), edit
-  only relevant JSON, run `node catalog.mjs` and the full suite. Review
+  only relevant JSON, run `node catalog.mjs` and `node tools/check.mjs`. Review
   intended differences before changing assertions. For AI, simulation and
   baselines follow [balance simulation](docs/balance-simulation.md) and run
   `node balance/cli.mjs`. Run the quick suite for pacing or balance changes.

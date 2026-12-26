@@ -1,0 +1,151 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import {
+  analyzeJavaScript, lookupTestsForPath, outlineDeclarations, symbolInFile, worldDetails,
+} from './tools/lib.mjs'
+
+const root = fileURLToPath(new URL('.', import.meta.url))
+const node = process.execPath
+const contextCli = join(root, 'tools/context.mjs')
+const checkCli = join(root, 'tools/check.mjs')
+
+function run(script, args, input = undefined) {
+  return spawnSync(node, [script, ...args], {
+    cwd: root, encoding: 'utf8', input, maxBuffer: 32 * 1024 * 1024,
+  })
+}
+
+test('context outlines nested functions, exported constants and multiline declarations', () => {
+  const inputOutline = outlineDeclarations('public/input.js', readFileSync(join(root, 'public/input.js'), 'utf8'))
+  const nested = inputOutline.find((item) => item.name === 'beginHeroCast')
+  assert.ok(nested, 'finds nested beginHeroCast')
+  assert.equal(nested.kind, 'function')
+  assert.ok(nested.indent > 0, 'nested functions are indented')
+  assert.ok(nested.endLine > nested.startLine)
+
+  const greatwood = symbolInFile('enterGreatwood', 'public/state.js')
+  assert.equal(greatwood.length, 1)
+  assert.equal(greatwood[0].uncertain, false)
+  const lines = greatwood[0].text.split(/\r?\n/)
+  assert.match(lines[greatwood[0].startLine - 1], /export function enterGreatwood/)
+  assert.equal(lines[greatwood[0].endLine - 1].trim(), '}')
+
+  const sample = [
+    'export function multiline(',
+    '  a,',
+    '  { b = 1 } = {},',
+    ') {',
+    '  return a + b',
+    '}',
+    'export const table = {',
+    '  a: 1,',
+    '}',
+    'const broken = () => {',
+  ].join('\n')
+  const analysis = analyzeJavaScript(sample, 'sample.js')
+  const fn = analysis.declarations.find((item) => item.name === 'multiline')
+  assert.equal(fn.startLine, 1)
+  assert.equal(fn.endLine, 6)
+  assert.equal(fn.uncertain, false)
+  const table = analysis.declarations.find((item) => item.name === 'table')
+  assert.equal(table.startLine, 7)
+  assert.equal(table.endLine, 9)
+  const broken = analysis.declarations.find((item) => item.name === 'broken')
+  assert.equal(broken.uncertain, true)
+})
+
+test('context CLI reports symbols, forest test families, limits and unknown names', () => {
+  const nested = run(contextCli, ['symbol', 'beginHeroCast'])
+  assert.equal(nested.status, 0, nested.stderr)
+  assert.match(nested.stdout, /public\/input\.js:\d+-\d+ function beginHeroCast/)
+
+  const greatwood = run(contextCli, ['symbol', 'enterGreatwood'])
+  assert.equal(greatwood.status, 0, greatwood.stderr)
+  assert.match(greatwood.stdout, /public\/state\.js:\d+-\d+ function enterGreatwood/)
+  assert.match(greatwood.stdout, /^\s*\d+: export function enterGreatwood/m)
+
+  const greatwoodTests = lookupTestsForPath('public/greatwood.js')
+  assert.ok(greatwoodTests.direct.some((item) => item.file === 'greatwood.test.mjs'))
+  assert.ok(greatwoodTests.direct.some((item) => item.file === 'greatwood-balance.test.mjs'))
+  const watchesTests = lookupTestsForPath('public/three-watches.js')
+  assert.ok(watchesTests.direct.some((item) => item.file === 'three-watches.test.mjs'))
+  assert.ok(watchesTests.direct.some((item) => item.file === 'three-watches-balance.test.mjs'))
+
+  const world = worldDetails('greatwood')
+  assert.equal(world.world.id, 'greatwood')
+  assert.ok(world.rows.some((row) => row.heading === 'Greatwood forest'))
+  assert.ok(world.tests.includes('greatwood.test.mjs'))
+
+  const limited = run(contextCli, ['outline', 'public/state.js', '--limit', '3'])
+  assert.equal(limited.status, 0)
+  assert.match(limited.stdout, /truncated: showing 3 of \d+ declarations/)
+  assert.match(limited.stdout, /--limit N or --full/)
+
+  const clippedSymbol = run(contextCli, ['symbol', 'createInput', '--lines', '3'])
+  assert.equal(clippedSymbol.status, 0)
+  assert.match(clippedSymbol.stdout, /truncated: symbol lines/)
+
+  const ambiguous = run(contextCli, ['symbol', 'stand'])
+  assert.notEqual(ambiguous.status, 0)
+  assert.match(ambiguous.stdout, /ambiguous: \d+ declarations named "stand"/)
+
+  const missing = run(contextCli, ['symbol', 'noSuchSymbolName'])
+  assert.notEqual(missing.status, 0)
+  assert.match(missing.stderr, /No declaration named/)
+  const missingTests = run(contextCli, ['tests', 'public/no-such-file.js'])
+  assert.notEqual(missingTests.status, 0)
+  assert.match(missingTests.stderr, /Unknown path/)
+})
+
+test('check wrapper preserves success, failure, invalid and empty outcomes', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramble-tools-test-'))
+  try {
+    const pass = join(dir, 'pass.test.mjs')
+    writeFileSync(pass, "import test from 'node:test'\ntest('passes', () => {})\n")
+    const ok = run(checkCli, [pass])
+    assert.equal(ok.status, 0, ok.stderr)
+    assert.match(ok.stdout, /tests ok: 1 total, 1 passed, 0 failed/)
+
+    const fail = join(dir, 'fail.test.mjs')
+    writeFileSync(fail, [
+      "import test from 'node:test'",
+      "import assert from 'node:assert/strict'",
+      "test('deliberate failure', () => assert.equal(1, 2))",
+      '',
+    ].join('\n'))
+    const failed = run(checkCli, [fail])
+    assert.equal(failed.status, 1)
+    assert.match(failed.stdout, /tests failed: 1 total, 0 passed, 1 failed/)
+    assert.match(failed.stdout, /AssertionError/)
+    const logMatch = failed.stdout.match(/full log: (.+)/)
+    assert.ok(logMatch, 'failure exposes a full local log path')
+    assert.match(readFileSync(logMatch[1].trim(), 'utf8'), /AssertionError/)
+
+    const broken = join(dir, 'broken.test.mjs')
+    writeFileSync(broken, 'import test from "node:test"\nthis is not valid js\n')
+    const crashed = run(checkCli, [broken])
+    assert.equal(crashed.status, 1)
+    assert.match(crashed.stdout, /tests failed:/)
+    assert.match(crashed.stdout, /SyntaxError/)
+    assert.match(crashed.stdout, /full log: /)
+
+    const invalid = run(checkCli, ['--no-such-option'])
+    assert.notEqual(invalid.status, 0)
+    assert.match(invalid.stderr, /Unknown option/)
+    const unknown = run(checkCli, ['public/no-such-file.js'])
+    assert.notEqual(unknown.status, 0)
+    assert.match(unknown.stderr, /unknown path/)
+    const unmapped = join(dir, 'unmapped.txt')
+    writeFileSync(unmapped, 'not a test target\n')
+    const empty = run(checkCli, [unmapped])
+    assert.notEqual(empty.status, 0)
+    assert.match(empty.stderr, /no mapped tests/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

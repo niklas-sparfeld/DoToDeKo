@@ -29,7 +29,7 @@ interfaces, so use it only on a trusted network. Anyone with the password is
 authenticated and may do everything in every run; there are no separate
 accounts, private rooms or run admins.
 
-Run `node --test` for deterministic rules and balance checks.
+Run `node tools/check.mjs` for deterministic rules and balance checks.
 
 ### Internet play over HTTPS
 

@@ -45,7 +45,7 @@ bramble-deploy "Describe the change"
 limactl shell bramblewatch sudo -u bramble -H bash -lc 'cd /srv/bramblewatch/app && bramble-deploy "Describe the change"'
 ```
 
-`bramble-deploy` runs `node catalog.mjs` and `node --test`, commits any changes, rebases onto `origin/main`, retests, pushes `main`, and restarts `bramblewatch.service`. On clean `main` it also pushes existing local commits ahead of `origin/main`. If a rebase conflicts, resolve and stage the files, run `git rebase --continue`, then run `bramble-deploy` again.
+`bramble-deploy` runs `node catalog.mjs` and `node tools/check.mjs`, commits any changes, rebases onto `origin/main`, retests, pushes `main`, and restarts `bramblewatch.service`. On clean `main` it also pushes existing local commits ahead of `origin/main`. If a rebase conflicts, resolve and stage the files, run `git rebase --continue`, then run `bramble-deploy` again.
 
 `bramblewatch-sync`, `bramble-deploy`, and `vm-deploy.sh` coordinate through the shared deploy lock `/srv/bramblewatch/data/deploy.lock`. Auto-sync never pushes; only `bramble-deploy` or a host push updates `origin/main`. Concurrent host pushes can still race with a VM push — rerun `bramble-deploy` to rebase again, or `git pull --ff-only`/`vm-deploy.sh` after a host push.
 

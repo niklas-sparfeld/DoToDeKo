@@ -2,6 +2,20 @@
 
 Use [Batch 1](01-tools.md) to inventory tests and their callers. Establish regression coverage before moving production code. Keep the existing root test naming convention.
 
+## Inputs from Batch 1
+
+The [Batch 1 result](01-tools-result.md) records baseline and after output
+bytes. Measure verification with the same command in a temporary log:
+`node tools/check.mjs` (full suite) or a focused selection, and compare its
+printed totals with the raw `node --test` summary. Use
+`node tools/context.mjs tests <path>` and `testsReferencingPath` in
+`tools/lib.mjs` to inventory callers; update `docs/development.md` test tokens
+when files move and `node tools/check.mjs --changed` will follow them. Known
+limitations: the context scanner is a lexical heuristic (unusual syntax falls
+back to numbered context with an explicit uncertain marker), index rows are
+hand-maintained, and live inferred tests/references can be broader than a
+feature's direct row.
+
 ## Steps
 
 1. Capture the full test name list with multiplicities, outcomes and focused commands. Find references to filenames in docs, tooling and test scripts. Identify shared mutable catalog state, timers, environment variables, ports and temporary directories before moving tests across Node processes.

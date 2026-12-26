@@ -11,19 +11,26 @@ For planned work on agent token costs, see the [six-batch plan](agent-cost/READM
 | World name, objective or hint | [worlds.json](../config/worlds.json), [progression.json](../config/progression.json), [progression guide](../config/README.md#progression) | German copy in [locales/de.js](../public/locales/de.js), discovery, expedition | content, discovery, i18n, journey |
 | Content and balance | [JSON guide](../config/README.md), `catalog.mjs` | config, [simulation](balance-simulation.md) | content, game, balance |
 | Building slots in the gold panel | [Per-world split and HUD contract](design/building-slots.md), building-slots | state, act1, actions, hud, roster | act1, journey-orders, blueprint, greatwood |
+| Placement rules and shared construction | construction, actions, blueprint-ui, builders, planners, building-slots | state, sim, expedition, input | construction, builder-input, blueprint, foreman, engineer, journey-orders, roster |
 | HUD and inspection | hud, statView | [building-slots](design/building-slots.md), towerInfo, enemyInfo, draft, [German copy](../public/locales/de.js) | towerInfo, enemyInfo, roster, i18n |
 | Towers, queues, sales | actions, construction, sim | state, towerInfo | blueprint, journey-orders, traversal, construction, game |
 | Movement and routes | pathing, navigation | world, voxel-world | navigation, traversal, journey |
 | Terrain and exploration | world, explore | land, terrain | worldgen, explore |
 | Endless starts, repeats and retries | state, config | expedition, act1, scene | endless, voxel, roster |
 | Journey and discoveries | state, expedition | discovery, [progression](../config/README.md#progression) | journey, expedition |
+| Greatwood forest | greatwood-map, greatwood, greatwood-vision | state, world, explore, sim | greatwood, greatwood-balance, game, journey-checkpoints |
+| Three Watches forest | three-watches-map, three-watches, watch-trades | state, world, blueprint, explore | three-watches, three-watches-balance, game, journey-checkpoints |
 | Gameplay sound effects | sound-effects, combat-audio | [sound plan](design/sound-effects.md), [sources](audio-sources.md), net, client | sound-effects, camp-overlay, last-light, server |
 | Saves and retries | state, `server.mjs` | defeat | journey-checkpoints, journey, server |
 | Last Light | light, light-ui | light-models | last-light |
 | Sunken Road, Rook arena | lane, ai, rook, rook-map, rook-ui | config, pathing | lane, ai, rook, journey |
-| Timberwatch and Rifleman | camp, rifle, rifle-skills | camp-map, camp-client, camp-ai | camp, rifle, rifle-skills |
+| Timberwatch and Rifleman | camp, rifle, rifle-skills | camp-map, camp-client, camp-ai | camp, camp-overlay, rifle, rifle-skills |
 | Shots, splash, cover, friendly fire | combat, attack-ray, voxel-world | actions, sim | attack-ray, hero, collision, rifle-skills |
 | Heroes, XP, equipment | config, units, inventory | actions, rewards, choices | hero, kits, inventory |
+| Hero shortcuts and casts | input, castmodes, bindings, hero-stats | actions, units, config, hud | hero, hero-input, castmodes, bindings, controls, lol-controls |
+| Foreman orders | actions, construction, builders, selection, groups, targeting, relocate | state, sim, input | foreman, builder-input, groups, selection, towerInfo, journey-orders, journey-checkpoints |
+| Engineer tools | blueprint, blueprint-ui, planners, builders, construction | actions, input, selection, hud, state | engineer, blueprint, builder-input, construction, selection, journey-orders, server |
+| Pointer lock and cursor | cursor, input | client, camp-client, overview, draft, chat, bindings | cursor, bindings, settings, camp-overlay |
 | Combat feel | sim, config | actions, units, lane | combat-feel, controls, attack-ray |
 | Live companions and swaps | `companions.mjs`, `balance/bot.mjs` | room, overview, roster | companions, roster, server |
 | Runs, sessions and chat | `server.mjs`, net | lobby, profile, chat | server |
@@ -70,11 +77,55 @@ node --test companions.test.mjs roster.test.mjs server.test.mjs
 node --test --test-name-pattern='edited catalog' server.test.mjs
 ```
 
-Run the full suite before publishing. `node --test --test-reporter=dot` keeps
-successful output short. Rerun a failing file without the reporter for details.
-For content, validate with `node catalog.mjs` first. Intentional balance changes
-refresh affected baselines as described in
+Run the full suite before publishing with `node tools/check.mjs`. It prints
+totals and elapsed time for success; a failure keeps bounded details and writes
+the full log locally with a path to rerun or inspect. It preserves Node's exit
+status, signals and stderr, and refuses an empty focused selection. Raw
+`node --test` remains available; `--test-reporter=dot` is also compact for a
+direct successful run. For content, validate with `node catalog.mjs` first;
+`node tools/check.mjs catalog` and `node tools/check.mjs balance ...` summarize
+long catalog and balance output while keeping regression status and diagnostics.
+Intentional balance changes refresh affected baselines as described in
 [balance simulation](balance-simulation.md#regular-balancing-workflow).
+
+### Finding code and focused checks
+
+Use the read-only context tool before opening whole files. It scans project
+sources, tests, configuration and docs; vendor files, audio, secrets, generated
+baselines/reports and runtime data are skipped. Its JavaScript scanner is a
+small lexical heuristic, not a full parser: unfamiliar syntax or unusual
+multiline expressions may be reported as an uncertain boundary with numbered
+context. Truncation is always explicit and gives a way to narrow or expand.
+
+```sh
+node tools/context.mjs outline public/state.js
+node tools/context.mjs symbol enterGreatwood
+node tools/context.mjs symbol beginHeroCast
+node tools/context.mjs refs beginHeroCast --file public/input.js
+node tools/context.mjs world greatwood
+node tools/context.mjs feature "hero cast"
+node tools/context.mjs tests public/greatwood.js
+```
+
+`outline` shows nested functions and top-level declarations with line ranges;
+`symbol` reports duplicates and supports `--lines N`/`--full`. `refs` defaults
+to 100 lines and supports `--limit N`, `--full`, `--file <path>` and `-i`.
+`world`, `feature` and `tests` reuse the development index rows below plus live
+source/import references; inferred relationships are labelled. Focused runs
+print their selected test files and explain unknown or unmapped paths:
+
+```sh
+node tools/check.mjs public/greatwood.js
+node tools/check.mjs --feature "pointer lock"
+node tools/check.mjs --world three-watches
+node tools/check.mjs --changed
+node tools/check.mjs catalog
+node tools/check.mjs balance --suite quick --no-history
+```
+
+Use `--full` for a complete successful child log or `--log <path>` to keep one.
+Use the index rows below as the single source of feature and test mappings; keep
+their test tokens and source names current.
 
 Reuse [common fixtures](../tests/helpers.mjs) for seat-aware commands, inventory,
 deployment and legacy hero arenas. [Journey fixtures](../tests/journey.mjs)

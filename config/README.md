@@ -6,7 +6,7 @@
 
 ## Validation and reload
 
-Edit plain JSON. From the root run `node catalog.mjs`, then `node --test`.
+Edit plain JSON. From the root run `node catalog.mjs`, then `node tools/check.mjs`.
 On the host prefix commands with `mise x node@24.20.0 --`.
 Review intentional price, stat and winning-layout changes before updating tests.
 For balance or pacing run `node balance/cli.mjs --suite quick`.
