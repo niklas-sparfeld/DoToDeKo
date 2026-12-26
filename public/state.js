@@ -37,6 +37,8 @@ import {
   prepareThreeWatchesCheckpoint, prepareThreeWatchesStart,
 } from './three-watches.js'
 import { northWidth, roadRise, roadWidth, hashSeed, boardHeight, boardTiles, greatwoodKeepTile, greatwoodEntryTile } from './world.js'
+import { checkpoints, install, saveCheckpoint, snapshotState } from './checkpoints.js'
+export { checkpoints, install, saveCheckpoint, snapshotState } from './checkpoints.js'
 
 // Only Journey and Endless are advertised as run-creation modes. Legacy camp
 // saves and commands still resolve through resolveMode.
@@ -149,29 +151,6 @@ export function resolveMode(mode, area, world) {
   if (mode === 'camp') return { mode, area: 'camp', world: null }
   return null
 }
-// Journey checkpoints live outside the serialized state. Each area reveal saves
-// one; a loss restores its world, then respawns present seats at that world's
-// keep as the characters they had when defeated.
-export const checkpoints = new WeakMap()
-
-export function install(g, state) {
-  for (const key of Object.keys(g)) delete g[key]
-  Object.assign(g, state)
-}
-
-export function saveCheckpoint(g) {
-  for (const h of g.party) saveHeroProgress(g, h)
-  const saved = structuredClone(g)
-  // Branch checkpoints hold only the battlefield wave start, never the
-  // suspended Camp snapshot or recursive run containers.
-  if (isGreatwood(g) || isThreeWatches(g)) {
-    delete saved.savedCamp
-    delete saved.run
-    delete saved.connections
-  }
-  checkpoints.set(g, saved)
-}
-
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const isTile = (value, max) => Number.isInteger(value) && value >= 0 && value < max
 
@@ -642,15 +621,6 @@ export const builtBuilds = (g, player) => usesBuildingShares(g)
 
 // Retained for callers that still use the old charge names.
 export const usedBuilds = builtBuilds
-
-export function snapshotState(g, { clone = true } = {}) {
-  for (const h of g.party) saveHeroProgress(g, h)
-  const checkpoint = checkpoints.has(g) ? checkpoints.get(g) : null
-  return {
-    game: clone ? structuredClone(g) : g,
-    checkpoint: checkpoint == null ? null : clone ? structuredClone(checkpoint) : checkpoint,
-  }
-}
 
 // A saved road may predate the wider bends. Preserve it under existing
 // defenses and moving raiders, including in sectors behind the frontier.
