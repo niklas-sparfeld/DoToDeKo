@@ -1,14 +1,18 @@
 // Shared placement rules for both builders. Foreman previews, Engineer batch
 // previews, relocation and execution all validate cells, tower availability and
 // building slots through these helpers. Previews never mutate state.
-import { rules } from './config.js'
-import { boardTiles, buildableAt, laneAt, sectorOf, isGreatwood, isThreeWatches } from './world.js'
+import { rules, heroStats } from './config.js'
+import { boardTiles, buildableAt, laneAt, sectorOf, isGreatwood, isThreeWatches, x, y, sectorEnd, GREATWOOD_ENTRIES, greatwoodEntryTile, mapAt } from './world.js'
 import { isAct1, act1Battlefield, act1TeamUsage } from './act1.js'
 import { usesBuildingShares, hasBuildingSlot } from './building-slots.js'
 import { builtBuilds, buildingCap } from './state.js'
 import { towerAllowed } from './expedition.js'
 import { tradePlanError } from './watch-trades.js'
+import { overlapsSite } from './navigation.js'
+import { stepLength, routeFor, walkRoute } from './pathing.js'
+import { GREATWOOD_MIDPOINT } from './greatwood-map.js'
 import { greatwoodExplored } from './greatwood-vision.js'
+import { near } from './combat.js'
 
 export const ravineHint = 'Ravine floor · Build on the raised banks or grassy approaches'
 
@@ -72,4 +76,63 @@ export function constructionSlotError(g, player, count = 1, { ignore = null, cou
     ? plannedBuilds(g, ignore).filter(o => o.player === player).length : 0
   return builtBuilds(g, player) + planned + count > buildingCap(g, player)
     ? 'Building limit reached' : null
+}
+
+export function crossingError(g, i) {
+  for (const u of g.units) {
+    if (u.i === i || u.to === i || overlapsSite(u, i, g.width)) return 'Enemy crossing'
+    if (stepLength(u.i, u.to, g.width) > 1) {
+      const side = Math.sign(u.to - u.i) * g.width
+      if (i === u.i + side || i === u.to - side) return 'Enemy crossing'
+    }
+  }
+  for (const u of g.allies ?? [])
+    if (!u.structure && (u.i === i || u.to === i || overlapsSite(u, i, g.width))) return 'Ally crossing'
+  for (const h of g.party)
+    if (h.active && !h.respawn && (i === h.i || i === h.to || overlapsSite(h, i, g.width))) return heroStats(h).name + ' crossing'
+  return
+}
+
+// A ghost turns red while its cost exceeds the treasury or a unit still stands on it.
+export function ghostBlocked(g, order) {
+  const tower = rules.towers[order?.type]
+  if (!tower) return true
+  return g.gold < tower.levels[0].cost || !!crossingError(g, order.i)
+}
+
+export function waitingError(error) {
+  return error === 'Need more gold' || (typeof error === 'string' && error.endsWith(' crossing'))
+}
+
+export function inBuildRange(g, h, i) {
+  return near(h, x(i, g.width), y(i, g.width), rules.wave.buildRange, g.width)
+}
+
+export function greatwoodPlacementError(g, towers, paths, next) {
+  if (!isGreatwood(g)) return null
+  const route = next ?? routeFor(g, towers, sectorEnd(g), false)
+  for (const entry of GREATWOOD_ENTRIES) {
+    const tile = greatwoodEntryTile(g, entry)
+    if (!(route[tile] >= 0)) return 'Keep a path open'
+  }
+  const mid = greatwoodEntryTile(g, GREATWOOD_MIDPOINT)
+  if (!(route[mid] >= 0)) return 'Keep the clearing road open'
+  for (const u of g.units ?? []) {
+    if (!(u.hp > 0) || u.task === 'bearer' || u.structure) continue
+    if (Number.isInteger(u.i) && !(route[u.i] >= 0)) return 'Keep a path open'
+    if (Number.isInteger(u.to) && u.to !== u.i && !(route[u.to] >= 0)) return 'Keep a path open'
+  }
+  const walk = paths ?? walkRoute(g, sectorEnd(g), towers, true)
+  for (const ring of g.greatwood?.rings ?? []) {
+    const tile = ring.b * g.width + ring.a
+    if (!(route[tile] >= 0) || !(walk[tile] >= 0)) return 'Keep ' + ring.name + ' reachable'
+  }
+  {
+    const map = mapAt(g, 0)
+    for (const supply of map.supplies ?? []) {
+      const tile = supply.b * g.width + supply.a
+      if (!(walk[tile] >= 0)) return 'Keep ' + supply.name + ' reachable'
+    }
+  }
+  return null
 }
