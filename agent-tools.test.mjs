@@ -70,7 +70,7 @@ test('context CLI reports symbols, forest test families, limits and unknown name
   assert.match(greatwood.stdout, /^\s*\d+: export function enterGreatwood/m)
 
   const greatwoodTests = lookupTestsForPath('public/greatwood.js')
-  for (const file of ['greatwood.test.mjs', 'greatwood-map.test.mjs', 'greatwood-lifecycle.test.mjs', 'greatwood-balance.test.mjs'])
+  for (const file of ['greatwood.test.mjs', 'greatwood-map.test.mjs', 'greatwood-lifecycle.test.mjs', 'greatwood-balance.test.mjs', 'forest-lifecycle.test.mjs'])
     assert.ok(greatwoodTests.direct.some((item) => item.file === file), file)
   const watchesTests = lookupTestsForPath('public/three-watches.js')
   for (const file of ['three-watches.test.mjs', 'three-watches-map.test.mjs', 'three-watches-lifecycle.test.mjs', 'three-watches-balance.test.mjs'])

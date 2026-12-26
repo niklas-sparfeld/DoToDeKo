@@ -18,8 +18,8 @@ For planned work on agent token costs, see the [six-batch plan](agent-cost/READM
 | Terrain and exploration | world, explore | land, terrain | worldgen, explore |
 | Endless starts, repeats and retries | state, config | expedition, act1, scene | endless, voxel, roster |
 | Journey and discoveries | state, expedition | discovery, [progression](../config/README.md#progression) | journey, expedition |
-| Greatwood forest | greatwood-map, greatwood, greatwood-vision | state, world, explore, sim | greatwood, greatwood-map, greatwood-lifecycle, greatwood-balance, game, journey-checkpoints |
-| Three Watches forest | three-watches-map, three-watches, watch-trades | state, world, blueprint, explore | three-watches, three-watches-map, three-watches-lifecycle, three-watches-balance, game, journey-checkpoints |
+| Greatwood forest | greatwood-map, greatwood, greatwood-vision | state, world, explore, sim | greatwood, greatwood-map, greatwood-lifecycle, greatwood-balance, game, journey-checkpoints, forest-lifecycle |
+| Three Watches forest | three-watches-map, three-watches, watch-trades | state, world, blueprint, explore | three-watches, three-watches-map, three-watches-lifecycle, three-watches-balance, game, journey-checkpoints, forest-lifecycle |
 | Gameplay sound effects | sound-effects, combat-audio | [sound plan](design/sound-effects.md), [sources](audio-sources.md), net, client | sound-effects, camp-overlay, last-light, server, server-runs |
 | Saves and retries | state, `server.mjs` | defeat | journey-checkpoints, journey, server-persistence, server-runs |
 | Last Light | light, light-ui | light-models | last-light |
@@ -130,8 +130,13 @@ their test tokens and source names current.
 Reuse [common fixtures](../tests/helpers.mjs) for seat-aware commands, inventory,
 deployment and legacy hero arenas. [Journey fixtures](../tests/journey.mjs)
 include `forestSave` for pre-Ravine saves and `reach(depth, seed)` for isolated
-late encounters. The latter skips unlocks and camp victories. Exercise real
-progression when testing those mechanics.
+late encounters. `reach` skips unlocks and Camp victories; exercise real
+progression or the [forest fixtures](../tests/forest.mjs) when testing those
+gates. The forest module separates direct `freshEncounter` setups from
+`legalCamp` / `campDeparture` and records Greatwood victories through the real
+siege completion before opening the Three Watches trail. Three Watches tests
+also reuse [their fixture helpers](../tests/three-watches.mjs), and hero tests
+reuse [hero fixtures](../tests/hero.mjs).
 
 ## Contracts
 

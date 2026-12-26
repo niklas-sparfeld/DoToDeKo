@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { START, fresh, act as simAct, snapshotState } from './public/game.js'
 import { startServer, stopServer, login, api, createRun, listRuns, connect, action, beginRun, readState, savedRun, predecessorState, predecessorBackup, expectStartupRejected, readHistory, waitFor } from './tests/server.mjs'
-import { reach } from './tests/journey.mjs'
+import { campDeparture } from './tests/forest.mjs'
 
 test('server persists a run and its tab seats across restarts', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
@@ -320,15 +320,7 @@ test('server validates parked branch games and checkpoints inside a current run'
   const stateFile = join(dir, 'world.json')
   let server
   try {
-    const camp = reach(10, 7)
-    camp.gates = { west: { scouted: true, visited: true }, east: { scouted: true } }
-    camp.cleared = true
-    camp.phase = 'plan'
-    camp.area = 'camp'
-    camp.depth = 5
-    camp.light.location = 'timberwatch'
-    assert.equal(simAct(camp, { kind: 'deploy', type: -1 }, undefined, 1), undefined)
-    assert.equal(simAct(camp, { kind: 'departGreatwood' }, undefined, 1), undefined)
+    const camp = campDeparture('greatwood', { seed: 7, difficulty: 'normal', roles: [[1, -1]] })
     assert.equal(simAct(camp, { kind: 'returnCamp' }, undefined, 1), undefined)
     assert.ok(camp.greatwood.parked.game)
     assert.ok(camp.greatwood.parked.checkpoint)

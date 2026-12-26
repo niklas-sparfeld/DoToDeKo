@@ -8,130 +8,34 @@ import { threeWatchesUnlocked } from './public/three-watches-map.js'
 import { tradeFor, tradeLocked } from './public/watch-trades.js'
 import { availableCharacters } from './public/expedition.js'
 import { reach } from './tests/journey.mjs'
-
-const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
-
-const deploy = (g, type = -1, player = 1) => assert.equal(act(g, { kind: 'deploy', type }, player), undefined)
-
-function stand(g, player, tile) {
-  const h = g.party.find(p => p.player === player)
-  Object.assign(h, { i: tile, to: tile, a: x(tile, g.width), b: y(tile, g.width), destination: null })
-  return h
-}
-
-function gladeTiles(source, id) {
-  const map = source.glades ? source : mapAt(source, 0)
-  const glade = map.glades.find(item => item.id === id)
-  const width = map.width
-  const tiles = []
-  for (let b = Math.floor(glade.cy - glade.ry); b <= Math.ceil(glade.cy + glade.ry); b++)
-    for (let a = Math.floor(glade.cx - glade.rx); a <= Math.ceil(glade.cx + glade.rx); a++) {
-      const u = (a - glade.cx) / glade.rx, v = (b - glade.cy) / glade.ry
-      if (u * u + v * v <= 1) tiles.push(b * width + a)
-    }
-  return tiles
-}
-
-function findSite(g, player, type, { skip = [], kind = null, road = true } = {}) {
-  const h = g.party.find(p => p.player === player)
-  const map = mapAt(g, 0)
-  const pathTiles = []
-  for (let i = 0; i < boardTiles(g); i++) if (map.pathMask[i] && !map.tree[i]) pathTiles.push(i)
-  for (const glade of map.glades) {
-    if (kind && glade.kind !== kind) continue
-    for (const tile of gladeTiles(g, glade.id)) {
-      if (skip.includes(tile) || !buildableAt(g, tile)) continue
-      if (road && !pathTiles.some(j => Math.hypot(x(tile, g.width) - x(j, g.width), y(tile, g.width) - y(j, g.width)) <= 4))
-        continue
-      for (const [da, db] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
-        const standTile = tile + db * g.width + da
-        if (standTile < 0 || standTile >= boardTiles(g) || map.tree[standTile] || map.pathMask[standTile]) continue
-        const saved = { a: h.a, b: h.b, i: h.i, to: h.to }
-        Object.assign(h, { a: x(standTile, g.width), b: y(standTile, g.width), i: standTile, to: standTile })
-        const ok = typeof preview(g, tile, type, h) !== 'string'
-        Object.assign(h, saved)
-        if (ok) return tile
-      }
-    }
-  }
-  return null
-}
-
-function nearestRoad(g, site) {
-  const map = mapAt(g, 0)
-  let best = null, bestD = Infinity
-  for (let i = 0; i < boardTiles(g); i++) {
-    if (!map.pathMask[i] || map.tree[i]) continue
-    const d = Math.hypot(x(i, g.width) - x(site, g.width), y(i, g.width) - y(site, g.width))
-    if (d < bestD) { bestD = d; best = i }
-  }
-  return best
-}
-
-function findStand(g, player, tile, type) {
-  const map = mapAt(g, 0)
-  const h = g.party.find(p => p.player === player)
-  for (const [da, db] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
-    const standTile = tile + db * g.width + da
-    if (standTile < 0 || standTile >= boardTiles(g) || map.tree[standTile] || map.pathMask[standTile]) continue
-    const saved = { a: h.a, b: h.b, i: h.i, to: h.to }
-    Object.assign(h, { a: x(standTile, g.width), b: y(standTile, g.width), i: standTile, to: standTile })
-    const ok = typeof preview(g, tile, type, h) !== 'string'
-    Object.assign(h, saved)
-    if (ok) return standTile
-  }
-  return tile + 1
-}
-
-function build(g, player, type, opts = {}) {
-  const tile = findSite(g, player, type, opts)
-  assert.notEqual(tile, null, 'legal site for tower type ' + type)
-  const standTile = findStand(g, player, tile, type)
-  stand(g, player, standTile)
-  const error = act(g, { kind: 'build', i: tile, type }, player)
-  assert.equal(error, undefined, String(error))
-  return tile
-}
-
-function finishConstruction(g) {
-  for (let n = 0; n < 80; n++) step(g)
-}
-
-function spawnEnemy(g, type, tile, extra = {}) {
-  const stats = rules.wave.enemies[type]
-  const u = {
-    id: ++g.serial, type, i: tile, to: tile, p: 0, hp: stats.hp, max: stats.hp,
-    attack: stats.attack, leak: stats.leak ?? 1, ...extra,
-  }
-  g.units.push(u)
-  return u
-}
+import { legalCamp, secureGreatwood, winGreatwood } from './tests/forest.mjs'
+import { act, deploy, stand, gladeTiles, findSite, nearestRoad, findStand, build, finishConstruction, spawnEnemy } from './tests/three-watches.mjs'
 
 test('Camp opens the new trail only from a recorded Greatwood victory and restores prior roles', () => {
-  const camp = reach(10, 7)
-  camp.gates = { west: { scouted: true, visited: true }, east: { scouted: true } }
-  camp.cleared = true
-  camp.phase = 'plan'
-  camp.area = 'camp'
-  camp.depth = 5
-  camp.light.location = 'timberwatch'
-  assert.equal(act(camp, { kind: 'deploy', type: -1 }, 1), undefined)
-  assert.equal(act(camp, { kind: 'deploy', type: 0 }, 2), undefined)
-  assert.equal(act(camp, { kind: 'deploy', type: 1 }, 3), undefined)
+  const camp = legalCamp({
+    seed: 7,
+    difficulty: 'normal',
+    gates: { west: { scouted: true, visited: true }, east: { scouted: true } },
+    roles: [[1, -1], [2, 0], [3, 1]],
+  })
   // Visiting or scouting the Greatwood is not a victory.
-  camp.greatwood = { version: 2, completed: false, scouted: true }
+  assert.equal(act(camp, { kind: 'scout', type: 'greatwood' }), undefined)
   assert.equal(threeWatchesUnlocked(camp), false)
   assert.equal(act(camp, { kind: 'departThreeWatches' }), 'Trail locked')
-  // A recorded completion unlocks it.
-  camp.greatwood.completed = true
-  assert.equal(threeWatchesUnlocked(camp), true)
   const campRoles = camp.party.map(h => [h.player, h.type])
+  // Winning the Greatwood through its siege and returning to Camp unlocks it.
+  assert.equal(act(camp, { kind: 'departGreatwood' }), undefined)
+  secureGreatwood(camp)
+  assert.equal(act(camp, { kind: 'returnCamp' }), undefined)
+  assert.equal(camp.area, 'camp')
+  assert.deepEqual(camp.party.map(h => [h.player, h.type]), campRoles)
+  assert.equal(threeWatchesUnlocked(camp), true)
   assert.equal(act(camp, { kind: 'departThreeWatches' }), undefined)
   assert.equal(isThreeWatches(camp), true)
   assert.equal(camp.gold, 360)
   assert.equal(camp.hp, 24)
   assert.equal(camp.countdown, 600)
-  assert.equal(camp.seed, freshThreeWatches(1).seed === camp.seed ? camp.seed : camp.seed)
+  assert.ok(Number.isInteger(camp.seed) && camp.seed >= 0)
   assert.deepEqual(camp.party.map(h => h.type).every(type => type === -1 || type === -2), true)
   assert.deepEqual(availableCharacters(camp), [-1, -2])
   assert.equal(camp.greatwood, undefined)
@@ -150,15 +54,8 @@ test('Camp opens the new trail only from a recorded Greatwood victory and restor
 })
 
 test('three-watches seed is fresh from Greatwood and retry keeps it and locked trades', () => {
-  const camp = reach(10, 7)
-  camp.gates = { west: {}, east: {} }
-  camp.cleared = true
-  camp.phase = 'plan'
-  camp.area = 'camp'
-  camp.depth = 5
-  camp.light.location = 'timberwatch'
-  camp.greatwood = { version: 2, completed: true }
-  assert.equal(act(camp, { kind: 'deploy', type: -1 }), undefined)
+  const camp = legalCamp({ seed: 7, difficulty: 'normal', roles: [[1, -1]] })
+  winGreatwood(camp)
   assert.equal(act(camp, { kind: 'departGreatwood' }), undefined)
   const greatwoodSeed = camp.seed
   assert.equal(act(camp, { kind: 'returnCamp' }), undefined)

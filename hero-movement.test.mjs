@@ -4,14 +4,7 @@ import { step, START, W, playerRoute } from './public/game.js'
 import { treeAt, x, y } from './public/world.js'
 import { skill, waveSize } from './public/config.js'
 import { act, start, deployAt, heroWorld } from './tests/helpers.mjs'
-
-function party(type = 0, offset = 6) {
-  return deployAt(heroWorld('ravine'), type, offset)
-}
-
-function enemy(i, hp = 20) {
-  return { i, to: i + 1, p: 0, hp, max: hp }
-}
+import { party, enemy } from './tests/hero.mjs'
 
 test('walk around a new tower while planning, protect current edge', () => {
   const g = deployAt(heroWorld('forest'), 0)

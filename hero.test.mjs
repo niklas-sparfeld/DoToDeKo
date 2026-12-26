@@ -8,14 +8,7 @@ import { ruinTile } from './public/expedition.js'
 import { characterDamage, impact } from './public/combat.js'
 import { onward } from './public/state.js'
 import { act, start, deployAt, heroWorld, slots } from './tests/helpers.mjs'
-
-function party(type = 0, offset = 6) {
-  return deployAt(heroWorld('ravine'), type, offset)
-}
-
-function enemy(i, hp = 20) {
-  return { i, to: i + 1, p: 0, hp, max: hp }
-}
+import { party, enemy } from './tests/hero.mjs'
 
 test('only the deployed player can act and skills respect cooldowns', () => {
   const g = party()

@@ -9,19 +9,18 @@ import { greatwoodDeath, greatwoodSeat } from './public/greatwood.js'
 import { isVisible, isHidden } from './public/explore.js'
 import { walkRoute } from './public/pathing.js'
 import { reach } from './tests/journey.mjs'
+import { legalCamp, secureGreatwood } from './tests/forest.mjs'
 
 const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
 
 test('Greatwood Camp gate action preserves West/East flags, saves the outing, parks/resumes and secures the field', () => {
-  const camp = reach(10, 7)
-  camp.gates = { west: { scouted: true, visited: true }, east: { scouted: true } }
-  camp.cleared = true
-  camp.phase = 'plan'
-  camp.area = 'camp'
-  camp.depth = 5
-  camp.light.location = 'timberwatch'
+  const camp = legalCamp({
+    seed: 7,
+    difficulty: 'normal',
+    gates: { west: { scouted: true, visited: true }, east: { scouted: true } },
+    roles: [[1, -1]],
+  })
   camp.gold = 456
-  assert.equal(act(camp, { kind: 'deploy', type: -1 }), undefined)
   assert.equal(act(camp, { kind: 'departGreatwood' }), undefined)
   assert.equal(isGreatwood(camp), true)
   assert.equal(camp.frontier, 10)
@@ -58,9 +57,8 @@ test('Greatwood Camp gate action preserves West/East flags, saves the outing, pa
   assert.equal(campRestored.gold, 275)
   assert.equal(campRestored.towers.length, 1)
   // win and revisit retains secured field without exporting local gold
-  campRestored.greatwood.secured = true
-  campRestored.greatwood.completed = true
   campRestored.gold = 999
+  secureGreatwood(campRestored)
   assert.equal(act(campRestored, { kind: 'returnCamp' }), undefined)
   assert.equal(campRestored.gold, 456)
   assert.equal(campRestored.greatwood.completed, true)
