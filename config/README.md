@@ -53,7 +53,10 @@ pacing aligned with [worlds.json](worlds.json) and the route.
 worlds present for both Journey and Endless. `progressionIndex` is the zero-based
 index into `progression.json`; never substitute the UI world number. `blueprint`
 enables the Blueprint builder variant in that world's deployment; Rifleman-only
-worlds disable it.
+worlds disable it. World-selected Endless uses the same isolated world setup,
+roster, unlocks, local budget, building shares, AI and objectives as Journey
+entering that world; mode differences remain at entry and completion. Legacy
+area aliases and older saves keep their previous cumulative rules.
 
 ## Towers
 
@@ -108,17 +111,19 @@ units including Rook, and Last Light patrols. Gold rewards stay fixed.
 
 ## Construction
 
-In [wave.json](wave.json) for Journey and Endless:
+In [wave.json](wave.json) for Journey and world-selected Endless:
 
 - `buildingSlots` has 10–32 non-negative integers, first positive. For legacy
-  Journeys, Endless and practice it is the cumulative party budget: each reveal
-  adds that many slots, the first ten cover Journey frontiers, and the last
-  repeats in later endless cycles. Legacy slots split evenly with remainder to
-  lower seats, carry across worlds and are returned to their owner on sale.
+  Journeys, legacy Endless area aliases, old saves and practice it is the
+  cumulative party budget: each reveal adds that many slots, the first ten cover
+  Journey frontiers, and the last repeats in later endless cycles. Legacy slots
+  split evenly with remainder to lower seats, carry across worlds and are
+  returned to their owner on sale.
 - `act1Gold` and `act1Slots` are each exactly ten nonnegative integers in
-  frontier order for new Journey runs (`act1Economy: 1`). They are totals per
-  world: entering a land replaces the treasury once with its base plus recurring
-  Prospector bonus and any deferred cache find, and splits its slot limit evenly
+  frontier order for new Journey runs and world-selected Endless
+  (`act1Economy: 1`). They are totals per world: entering a land replaces the
+  treasury once with its base plus recurring Prospector bonus and any deferred
+  cache find, and splits its slot limit evenly
   among deployed player seats in ascending seat order with the remainder to the
   first seats (`buildingShares: 1`). Each seat can only place within its own
   share, and both the seat share and world total must have room. Greatwood

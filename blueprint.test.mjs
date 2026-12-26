@@ -303,7 +303,7 @@ test('blueprint batches reserve atomically, dedupe retries and ignore identical 
   }), undefined)
   assert.equal(g.blueprintJobs.length, 6)
   assert.equal(g.gold, 1000, 'ghosts reserve slots without spending immediately')
-  assert.equal(act1TeamUsage(g).queued, 0, 'practice slots use the personal building budget')
+  assert.equal(act1TeamUsage(g).queued, 6, 'Endless world entries reserve shared building slots')
   assert.equal(plannedBuilds(g).length, 6)
   assert.equal(act(g, {
     kind: 'blueprint', requestId: 'batch-1', epoch: g.epoch, land: g.depth, cells,

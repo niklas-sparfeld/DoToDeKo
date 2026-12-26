@@ -9,14 +9,15 @@ import { isThreeWatches } from './three-watches-map.js'
 // fields keep their original unrestricted or cumulative behavior.
 export const usesBuildingShares = g =>
   g?.buildingShares === 1 && g?.routeVersion === 1 && g?.act1Economy === 1 &&
-  (g.mode === 'journey' || isGreatwood(g) || isThreeWatches(g))
+  (g.mode === 'journey' || g.mode === 'endless' || isGreatwood(g) || isThreeWatches(g))
 
 const threeWatchesSlotTotal = g =>
   Math.max(0, Number.isFinite(g?.threeWatches?.tuning?.slots)
     ? g.threeWatches.tuning.slots : rules.wave.threeWatches?.slots ?? 24)
 
 const isAct1World = g =>
-  g?.mode === 'journey' && g?.act1Economy === 1 && !isGreatwood(g) && !isThreeWatches(g)
+  (g?.mode === 'journey' || g?.mode === 'endless') &&
+  g?.act1Economy === 1 && !isGreatwood(g) && !isThreeWatches(g)
 
 const act1SlotsFor = g =>
   Number.isInteger(g?.frontier) && g.frontier >= 1 && g.frontier <= 10

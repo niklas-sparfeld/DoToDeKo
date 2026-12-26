@@ -83,7 +83,7 @@ export function spawnChampion(g) {
   const a = 2.4, b = 10, i = cell(a, b, g.width)
   const u = {
     a, b, i, to: i, type: 'champion', id: ++g.serial,
-    sector: g.mode === 'journey' ? g.frontier : 1,
+    sector: Number.isInteger(g.frontier) ? g.frontier : 1,
     level, max, hp: max, attack: championAttack(level, g), ready: 0,
     skillReady: [0, 0, 0, 0], cast: null, state: 'lane', recallAt: 0, recallHp: 0,
     safeTicks: 0, side: g.serial % 2 ? 1 : -1, facing: 0, moving: false,

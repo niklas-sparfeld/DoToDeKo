@@ -75,7 +75,8 @@ export function towerLimit(g) {
   if (learning(g)) return rules.progression[g.discovered - 1]?.towers ?? 0
   if (isThreeWatches(g)) return rules.towers.length
   const ordinary = (rules.towers ?? []).filter(tower => !tower.trade).length
-  return isGreatwood(g) || g.light || g.mode !== 'journey' ? ordinary : Math.min(3, ordinary)
+  const legacyEndless = g?.mode !== 'journey' && !(g?.mode === 'endless' && g?.act1Economy === 1)
+  return isGreatwood(g) || g.light || legacyEndless ? ordinary : Math.min(3, ordinary)
 }
 export function towerAllowed(g, type, player) {
   if (!Number.isInteger(type) || !rules.towers?.[type]) return false

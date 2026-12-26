@@ -1011,7 +1011,7 @@ export function sectorOf(g, i) {
   const width = g.width ?? W
   const block = Math.floor((i % width) / W)
   const blocks = g.blocks
-  const frontier = g.mode === 'journey' ? g.frontier : 1
+  const frontier = Number.isInteger(g.frontier) ? g.frontier : 1
   return blocks ? (blocks[block] ?? frontier - block) : frontier - block
 }
 export function localTile(g, i) {
@@ -1039,7 +1039,7 @@ export function depthAt(g, i) {
 export function globalTile(g, local, depth = 1) {
   if (isForestBoard(g)) return local
   const width = g.width ?? W
-  const frontier = g.mode === 'journey' ? g.frontier : 1
+  const frontier = Number.isInteger(g.frontier) ? g.frontier : 1
   return Math.floor(local / W) * width + (local % W) + regionX(depth, frontier, g)
 }
 export const greatwoodKeepTile = g =>
@@ -1051,7 +1051,7 @@ export const sectorStart = (g, depth = g.frontier) =>
     ? greatwoodEntryTile(g, THREE_WATCHES_ENTRIES[1])
     : isGreatwood(g)
       ? greatwoodEntryTile(g, GREATWOOD_ENTRIES[1])
-      : 10 * (g.width ?? W) + regionX(depth, g.mode === 'journey' ? g.frontier : 1, g)
+      : 10 * (g.width ?? W) + regionX(depth, Number.isInteger(g.frontier) ? g.frontier : 1, g)
 export const sectorEnd = (g, depth = g.frontier) =>
   isForestBoard(g)
     ? greatwoodKeepTile(g)

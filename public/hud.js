@@ -621,7 +621,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       : bounty < 1
         ? tr('hud.goldBounty', { percent: Math.round(bounty * 100) })
         : tr('hud.sharedGold')
-    const sector = g.mode === 'journey' ? g.frontier : 1
+    const sector = Number.isInteger(g.frontier) ? g.frontier : 1
     const nexus = g.allies.find(u => u.structure === 'Nexus' && u.sector === sector)
     $('hp').textContent = lane ? nexus?.hp ?? 0 : g.hp
     const wave = currentWave(g)

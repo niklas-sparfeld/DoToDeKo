@@ -750,7 +750,7 @@ export function step(g) {
       if (flagBattle(g)) stepRifleSkills(g)
       tickTimers(g)
     }
-    const sector = g.mode === 'journey' ? g.frontier : 1
+    const sector = Number.isInteger(g.frontier) ? g.frontier : 1
     if (g.phase === 'lost' || !g.allies.some(u => u.structure === 'Nexus' && u.sector === sector))
       g.phase = 'lost'
     else if (g.cleared) onward(g)

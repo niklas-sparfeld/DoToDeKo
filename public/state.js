@@ -450,7 +450,8 @@ function storedGame(state) {
   const stage = state.mode === 'journey' ? state.frontier : state.depth
   if (state.routeVersion !== undefined &&
       (state.routeVersion !== 1 || (state.mode === 'journey' ? state.frontier > 10 : !state.world))) return false
-  const sharedEconomy = state.mode === 'journey' || branch
+  const sharedEconomy = state.mode === 'journey' || branch ||
+    (state.mode === 'endless' && state.routeVersion === 1 && !!state.world)
   if (state.act1Economy !== undefined &&
       (state.act1Economy !== 1 || !sharedEconomy || state.routeVersion !== 1 ||
        state.frontier > 10)) return false
@@ -902,6 +903,7 @@ function replaceLegacyGreatwoodWorld(saved) {
 function isLegacyWorld10(world) {
   if (world.branch !== undefined || world.routeVersion !== 1 || world.depth !== 10) return false
   if (world.mode === 'journey' && world.frontier !== 10) return false
+  if (world.mode === 'endless' && world.act1Economy === 1 && world.frontier !== 10) return false
   return !isRookArena(world)
 }
 
@@ -909,7 +911,8 @@ function isLegacyWorld10(world) {
 // lands, exploration, hero progress and the deployed party carry over.
 function resetWorld10(world) {
   const journey = world.mode === 'journey'
-  const currentSector = i => !journey
+  const isolated = world.mode === 'endless'
+  const currentSector = i => isolated
     ? true
     : !Number.isInteger(i) || sectorOf(world, i) === world.frontier
   world.towers = journey ? (world.towers ?? []).filter(t => !currentSector(t.i)) : []
@@ -1368,6 +1371,10 @@ export function enterGreatwood(g, { seed, parked = null } = {}) {
   g.discovered = parent.discovered ?? g.discovered
   g.firstCamp = parent.firstCamp ?? g.firstCamp
   g.difficulty = parent.difficulty ?? g.difficulty ?? 'normal'
+  if (!Number.isInteger(g.aiLevel)) g.aiLevel = 1
+  if (!Number.isFinite(g.aiXp)) g.aiXp = 0
+  if (!Number.isFinite(g.laneGold)) g.laneGold = 0
+  if (!Number.isFinite(g.laneStart)) g.laneStart = 0
   g.act1Economy = 1
   g.buildingShares = 1
   g.blueprint = true
@@ -1544,6 +1551,10 @@ export function enterThreeWatches(g, { seed, parked = null } = {}) {
   g.discovered = parent.discovered ?? g.discovered
   g.firstCamp = parent.firstCamp ?? g.firstCamp
   g.difficulty = parent.difficulty ?? g.difficulty ?? 'normal'
+  if (!Number.isInteger(g.aiLevel)) g.aiLevel = 1
+  if (!Number.isFinite(g.aiXp)) g.aiXp = 0
+  if (!Number.isFinite(g.laneGold)) g.laneGold = 0
+  if (!Number.isFinite(g.laneStart)) g.laneStart = 0
   g.act1Economy = 1
   g.buildingShares = 1
   g.blueprint = true
@@ -1761,13 +1772,17 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
       : legacyWorldForArea(resolved.area)
   const blueprint = mode !== 'camp' && resolved.area !== 'camp' && blueprintDef?.blueprint === true
   const startDepth = mode === 'journey' && resolved.startWorld ? findWorld(resolved.startWorld)?.depth ?? 1 : 1
+  const selectedEndless = mode === 'endless' && !!resolved.world
   area = mode === 'journey' ? areaAt(1) : resolved.area
   if (resolved.world && mode === 'endless') depth = resolved.depth
   const routeVersion = mode === 'journey' || resolved.world ? 1 : undefined
   const g = {
-    mode, area, depth: mode === 'journey' ? 1 : depth, frontier: 1, width: W,
+    mode, area,
+    depth: mode === 'journey' ? 1 : depth,
+    frontier: selectedEndless ? depth : 1,
+    width: W,
     difficulty,
-    ...(mode === 'journey' ? { discovered: 0 } : {}),
+    ...(mode === 'journey' ? { discovered: 0 } : selectedEndless ? { discovered: 4 } : {}),
     ...(blueprint ? { blueprint: true } : {}),
     ...(mode === 'endless' && resolved.world ? { world: resolved.world } : {}),
     ...(routeVersion ? { routeVersion } : {}),
@@ -1800,26 +1815,33 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
     towerMove: null,
     combatMoveUsed: false,
   }
-  if (mode === 'journey') {
+  if (mode === 'journey' || selectedEndless) {
     g.firstCamp = 5
     g.act1Economy = 1
     g.buildingShares = 1
   }
   if (area === 'camp') {
-    g.blocks = [1, 1]
+    g.blocks = selectedEndless ? [depth, depth] : [1, 1]
     g.width = 2 * W
     g.camp = newCamp(g)
   }
   if (area === 'ruins') setupLane(g)
   if (routeVersion && depth >= 6 && !g.camp) setupLight(g, { preserveGold: isAct1(g) })
   if (isAct1(g)) initializeAct1(g)
+  if (selectedEndless) {
+    g.epoch = depth - 1
+    if (depth >= 4 && area !== 'ruins') {
+      g.aiLevel = 1
+      g.aiXp = 0
+      g.laneGold = 0
+      g.laneStart = 0
+    }
+  }
   refreshRaiderRoute(g)
   if (heroesAvailable(g)) meetHeroes(g)
   if (mode === 'journey') {
-    if (startDepth > 1) {
-      g.discovered = 4
-      while (g.frontier < startDepth) onward(g)
-    }
+    if (startDepth > 1 || resolved.startWorld) g.discovered = 4
+    while (g.frontier < startDepth) onward(g)
     saveCheckpoint(g)
   }
   return g

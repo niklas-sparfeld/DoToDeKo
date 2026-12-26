@@ -70,13 +70,17 @@ const columns = {
 }
 // Each world gets its own fixed deck derived from the run seed. Only the
 // current wave is exposed in the HUD, but retries replay the same warnings.
+const sharedEndless = g =>
+  g?.mode === 'endless' && g?.act1Economy === 1 &&
+  !isGreatwood(g) && !isThreeWatches(g)
 function generatedWaves(g) {
   const base = rules.wave.forest
   const styles = rules.wave.styles ?? []
   if (!Array.isArray(base) || !base.length || !styles.length) return base
   const world = worldNumber(g)
   const key = [
-    g.seed >>> 0, world, areaCodes[areaOf(g)] ?? 0, g.mode === 'journey' ? 1 : 0,
+    g.seed >>> 0, world, areaCodes[areaOf(g)] ?? 0,
+    g.mode === 'journey' || sharedEndless(g) ? 1 : 0,
   ].join('|')
   const cached = waveDecks.get(key)
   if (cached) return cached
@@ -223,14 +227,20 @@ export const difficultyAvailable = (g) =>
 // modes play in world 1.
 export function worldNumber(g) {
   if (g.mode === 'journey') return Math.max(1, g.frontier ?? 1)
-  if (isGreatwood(g))
-    return 1 + Math.floor((g.wave ?? 0) / Math.max(1, waves(g).length || 1))
+  if (isGreatwood(g)) {
+    const base = g.act1Economy === 1 ? Math.max(1, g.frontier ?? 1) : 1
+    return base + Math.floor((g.wave ?? 0) / Math.max(1, waves(g).length || 1))
+  }
+  if (isThreeWatches(g)) return g.act1Economy === 1 ? Math.max(1, g.frontier ?? 1) : 1
   const area = areaOf(g)
   const total = g?.light
     ? (columns[g.depth]?.length ?? rules.wave.forest.length)
     : rules.wave.forest.length
-  if (isEndless(g) && (area === 'forest' || area === 'ravine'))
-    return 1 + Math.floor((g.wave ?? 0) / Math.max(1, total || 1))
+  if (isEndless(g) && (area === 'forest' || area === 'ravine')) {
+    const base = sharedEndless(g) ? Math.max(1, g.depth ?? 1) : 1
+    return base + Math.floor((g.wave ?? 0) / Math.max(1, total || 1))
+  }
+  if (sharedEndless(g)) return Math.max(1, g.depth ?? 1)
   return 1
 }
 // Active seats come from the server roster when present; headless simulations

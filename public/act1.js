@@ -1,6 +1,6 @@
 // Act I local-economy helpers shared by simulation, UI, server and bots.
-// Every rule here is gated on the serialized Journey flag; legacy games keep
-// their old cumulative treasury and personal slots.
+// Every rule here is gated on the serialized local-economy flag, used by both
+// Journey and world-selected Endless; legacy games keep cumulative rules.
 import { rules } from './config.js'
 import { sectorOf } from './world.js'
 import { isGreatwood } from './greatwood-map.js'
@@ -8,7 +8,9 @@ import { isThreeWatches } from './three-watches-map.js'
 import { usesBuildingShares, buildingSlotUsage, hasBuildingSlot } from './building-slots.js'
 import { t, content } from './i18n.js'
 
-export const isAct1 = g => g?.mode === 'journey' && g?.act1Economy === 1 && !isGreatwood(g) && !isThreeWatches(g)
+export const isAct1 = g =>
+  (g?.mode === 'journey' || g?.mode === 'endless') &&
+  g?.act1Economy === 1 && !isGreatwood(g) && !isThreeWatches(g)
 
 export const act1GoldFor = g =>
   Number.isInteger(g?.frontier) && g.frontier >= 1 && g.frontier <= 10

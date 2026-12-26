@@ -79,7 +79,8 @@ function deploy(g, player, type) {
   const alive = !!h && !h.respawn
   if (alive && h.type === type) return 'Redeploy first'
   // Journey objectives can require leaving construction for a combat role.
-  const leavingForCombat = (g.mode === 'journey' || isGreatwood(g)) && !isBuilderType(type)
+  const leavingForCombat = (g.mode === 'journey' || isGreatwood(g) ||
+    (g.mode === 'endless' && g.act1Economy === 1)) && !isBuilderType(type)
   if (g.phase === 'play' && h && h.type !== type && !leavingForCombat &&
       (isBlueprintType(h.type) || isBlueprintType(type)))
     return 'Builder choice is locked during a wave'

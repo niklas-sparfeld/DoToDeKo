@@ -15,7 +15,7 @@ import { markBuilderCombat } from './builder-health.js'
 
 function fighter(g, a, b, hp, type = 'raider') {
   const i = cell(a, b, g.width)
-  return { a, b, i, to: i, type, max: hp, hp, ready: 0, sector: g.mode === 'journey' ? g.frontier : 1 }
+  return { a, b, i, to: i, type, max: hp, hp, ready: 0, sector: Number.isInteger(g.frontier) ? g.frontier : 1 }
 }
 
 export const laneElapsed = g => g.tick - (g.laneStart ?? 0)
