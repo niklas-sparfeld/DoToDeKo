@@ -453,14 +453,17 @@ test('minimap view persists rotation, tilt, zoom, pan and region identity locall
 
 test('client restores and persists camera and minimap state locally', () => {
   const source = readFileSync(new URL('./public/client.js', import.meta.url), 'utf8')
-  assert.match(source, /readCameraView\(cameraStorage\)/)
+  const owner = readFileSync(new URL('./public/client-camera.js', import.meta.url), 'utf8')
+  assert.match(source, /createCameraPersistence\(\{ view, app, storage: cameraStorage \}\)/)
   assert.match(source, /readMinimapView\(cameraStorage\)/)
-  assert.match(source, /let savedCamera = storedCamera/)
-  assert.match(source, /cameraScope\(snapshot\)/)
+  assert.match(source, /cameraPersistence\.savedCamera\(\)\?\.scope === cameraScope\(snapshot\)/)
   assert.match(source, /restoreCamera\(restored\)/)
-  assert.match(source, /writeCameraView\(cameraStorage, pose\)/)
-  assert.match(source, /writeMinimapView\(cameraStorage, minimapView\)/)
   assert.match(source, /addEventListener\('pagehide'/)
+  assert.match(owner, /readCameraView\(storage\)/)
+  assert.match(owner, /readMinimapView\(storage\)/)
+  assert.match(owner, /let savedCamera = storedCamera/)
+  assert.match(owner, /writeCameraView\(storage, pose\)/)
+  assert.match(owner, /writeMinimapView\(storage, minimapView\)/)
 })
 
 test('guided focus eases the pan and zoom together and yields to manual controls', () => {

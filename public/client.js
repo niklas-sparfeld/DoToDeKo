@@ -22,6 +22,9 @@ import { browserStorage } from './browser-storage.js'
 import { areas, createDraft, modeNames } from './draft.js'
 import { createDefeat } from './defeat.js'
 import { createHud } from './hud.js'
+import { createCameraPersistence } from './client-camera.js'
+import { createSettingsUi, settingsTabs } from './client-settings.js'
+import { createRestartController } from './client-runs.js'
 import { createInput } from './input.js'
 import { createCamp } from './camp-client.js'
 import { createNet } from './net.js'
@@ -53,7 +56,6 @@ const map = $('map'),
   help = $('howToPlay')
 const view = camera(innerWidth, innerHeight)
 const cameraStorage = browserStorage()
-const storedCamera = readCameraView(cameraStorage)
 const storedMinimapView = readMinimapView(cameraStorage)
 const app = {
   get guiding() { return view.isGuiding() },
@@ -85,6 +87,19 @@ const app = {
   relocateTowerId: null,
   relocatePreview: null,
 }
+const cameraPersistence = createCameraPersistence({ view, app, storage: cameraStorage })
+const { persistCamera, restoreCamera } = cameraPersistence
+const settingsUi = createSettingsUi(app, {
+  getCursor: () => cursor,
+  getProfile: () => profile,
+  getNet: () => net,
+  toast, focusableElement, focusSoon,
+})
+app.onBindingsChanged = () => {
+  hud?.refreshKeyLabels?.()
+  coach?.update(true)
+  settingsUi.refreshForBindingsChange()
+}
 const motion = createMotion()
 let lobby = null
 let room = null
@@ -99,8 +114,6 @@ let menuReturnDefeat = false
 let menuReturnLobby = false
 let menuLaunchFocus = null
 let destinationOrigin = null
-let activeSettingsTab = 'mouse'
-let restartPending = null
 function toast(msg) {
   clearTimeout(timer)
   $('toast').hidden = false
@@ -178,36 +191,6 @@ window.addEventListener('resize', resize)
 view.rotate(-Math.PI / 6, 50 * Math.PI / 180)
 view.z = Math.min(2.5, Math.max(1.35, innerWidth / 565))
 view.move(...view.center(START + Math.min(7, Math.floor(innerWidth / view.z / 74))))
-let savedCamera = storedCamera
-let savedCameraKey = savedCamera ? JSON.stringify(savedCamera) : ''
-let savedMinimapKey = JSON.stringify(storedMinimapView)
-let lastCameraSave = -Infinity
-const CAMERA_SAVE_INTERVAL = 200
-function persistCamera(now = performance.now(), force = false) {
-  if (!force && now - lastCameraSave < CAMERA_SAVE_INTERVAL) return
-  lastCameraSave = now
-  if (app.g) {
-    const pose = captureCameraView(view, cameraScope(app.g))
-    const key = pose ? JSON.stringify(pose) : ''
-    if (pose && key !== savedCameraKey) {
-      savedCamera = pose
-      savedCameraKey = key
-      writeCameraView(cameraStorage, pose)
-    }
-  }
-  const minimapView = captureMinimapView(app.miniView)
-  const minimapKey = JSON.stringify(minimapView)
-  if (minimapKey !== savedMinimapKey) {
-    savedMinimapKey = minimapKey
-    writeMinimapView(cameraStorage, minimapView)
-  }
-}
-function restoreCamera(pose) {
-  if (!pose) return false
-  const applied = applyCameraView(view, pose)
-  if (applied) view.cancelGuide()
-  return applied
-}
 window.addEventListener('pagehide', () => persistCamera(performance.now(), true))
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) persistCamera(performance.now(), true)
@@ -278,236 +261,6 @@ function openRuns() {
   app.keys.clear()
   leaveToLobby()
 }
-function bindingRole() {
-  return app.hero ? 'hero' : isBlueprintType(app.g?.hero?.type) ? 'blueprint' : 'builder'
-}
-function renderBindings() {
-  const host = $('bindingRows')
-  if (!host || !cursor) return
-  const showOptional = host.querySelector('details')?.open
-  const focused = host.contains(document.activeElement) ? document.activeElement : null
-  const focusedRole = focused?.dataset?.role ?? null
-  const focusedId = focused?.dataset?.id ?? null
-  host.replaceChildren()
-  const role = bindingRole()
-  for (const group of cursor.bindingGroups()) {
-    if (group.role !== role && group.role !== 'common') continue
-    const section = document.createElement('section')
-    section.className = 'binding-group'
-    section.dataset.role = group.role
-    const title = document.createElement('strong')
-    title.className = 'binding-title'
-    title.textContent = t('bindings.group.' + group.role, undefined, group.title)
-    section.append(title)
-    const optional = document.createElement('details')
-    optional.open = !!showOptional
-    const summary = document.createElement('summary')
-    summary.textContent = t('keybindings.optional')
-    optional.append(summary)
-    for (const item of group.items) {
-      const row = document.createElement('button')
-      row.type = 'button'
-      row.className = 'binding-row'
-      row.dataset.role = group.role
-      row.dataset.id = item.id
-      const label = document.createElement('span')
-      label.textContent = t('bindings.item.' + item.id, undefined, item.label)
-      const key = document.createElement('kbd')
-      key.textContent = item.keyLabel
-      row.append(label, key)
-      row.onclick = () => {
-        key.textContent = t('keybindings.pressKey')
-        cursor.beginBindingCapture(group.role, item.id)
-      }
-      if (item.optional) optional.append(row)
-      else section.append(row)
-    }
-    if (optional.childElementCount > 1) section.append(optional)
-    host.append(section)
-  }
-  if (focusedRole && focusedId) {
-    const rows = [...host.querySelectorAll('.binding-row')]
-    const target = rows.find(row => row.dataset.role === focusedRole && row.dataset.id === focusedId)
-    target?.focus({ preventScroll: true })
-  }
-}
-function renderCastModes() {
-  const host = $('castModeRows')
-  if (!host || !cursor) return
-  const focusedIndex = host.contains(document.activeElement)
-    ? [...host.children].indexOf(document.activeElement)
-    : -1
-  host.replaceChildren()
-  for (const row of cursor.castModeRows()) {
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.className = 'binding-row'
-    const label = document.createElement('span')
-    label.textContent = t('keybindings.skillSlot', { slot: row.slot + 1, key: row.keyLabel })
-    const mode = document.createElement('kbd')
-    mode.textContent = t('settings.castMode.' + row.mode, undefined, row.modeLabel)
-    button.append(label, mode)
-    button.onclick = () => {
-      cursor.cycleCastMode(row.slot)
-      renderCastModes()
-    }
-    host.append(button)
-  }
-  if (focusedIndex >= 0) host.children[focusedIndex]?.focus({ preventScroll: true })
-}
-app.onBindingsChanged = () => {
-  hud?.refreshKeyLabels?.()
-  coach?.update(true)
-  if ($('settings').open) {
-    renderCastModes()
-    if (activeSettingsTab === 'keys') renderBindings()
-  }
-}
-const settingsTabs = {
-  mouse: { tab: 'settingsTabMouse', panel: 'settingsPanelMouse' },
-  general: { tab: 'settingsTabGeneral', panel: 'settingsPanelGeneral' },
-  hero: { tab: 'settingsTabHero', panel: 'settingsPanelHero' },
-  keys: { tab: 'settingsTabKeys', panel: 'settingsPanelKeys' },
-  profile: { tab: 'settingsTabProfile', panel: 'settingsPanelProfile' },
-}
-
-function refreshSettings() {
-  if (!cursor) return
-  $('settingsTitle').textContent = t('settings.title')
-  $('cursorSensitivity').value = String(cursor.sensitivity())
-  $('cursorSensitivityValue').textContent = cursor.sensitivityLabel()
-  $('edgeSensitivity').value = String(cursor.edgeSensitivity())
-  $('edgeSensitivityValue').textContent = cursor.edgeSensitivityLabel()
-  $('releaseKeyLabel').textContent = t('settings.releaseKeyValue', { key: cursor.releaseKeyLabel() })
-  $('cursorPriorityLabel').textContent = t('settings.attackMovePriorityValue', {
-    value: t(cursor.attackMovePriority() ? 'settings.cursorNearby' : 'settings.nearestToHero'),
-  })
-  const audio = soundEffects.settings()
-  $('soundMuted').checked = audio.muted
-  $('effectsVolume').value = String(audio.effects)
-  $('effectsVolumeValue').textContent = t('settings.percent', { value: Math.round(audio.effects * 100) })
-  $('ambienceVolume').value = String(audio.ambience)
-  $('ambienceVolumeValue').textContent = t('settings.percent', { value: Math.round(audio.ambience * 100) })
-}
-function focusableElement(id) {
-  if (typeof id !== 'string' && !(id instanceof HTMLElement)) return null
-  const element = typeof id === 'string' ? $(id) : id
-  if (!(element instanceof HTMLElement)) return null
-  if (element.hidden || element.disabled || element.closest('[hidden]')) return null
-  if (!element.getClientRects?.().length) return null
-  return element
-}
-function firstFocusable(...ids) {
-  for (const id of ids) {
-    const element = focusableElement(id)
-    if (element) return element
-  }
-  return null
-}
-function focusSoon(element) {
-  if (!element || typeof element.focus !== 'function') return
-  try { element.focus({ preventScroll: true }) } catch { try { element.focus() } catch {} }
-}
-function releaseGameplayInput() {
-  app.keys.clear()
-  app.arrows.clear()
-  app.pointer = null
-  try {
-    if (document.pointerLockElement) document.exitPointerLock()
-  } catch {}
-}
-
-function loadSettingsProfileForm() {
-  if (!profile) return
-  const nickname = $('settingsNickname')
-  if (nickname) nickname.value = profile.nickname()
-  const skin = $('settingsSkin')
-  if (skin) renderSkinOptions(skin, profile.skin())
-}
-function resetSettingsProfileForm() {
-  const nickname = $('settingsNickname')
-  const skin = $('settingsSkin')
-  if (!profile || !nickname || !skin) return
-  const active = document.activeElement
-  nickname.value = profile.nickname()
-  renderSkinOptions(skin, profile.skin())
-  if (active && ($('settingsPanelProfile')?.contains(active))) {
-    const next = focusableElement(nickname)
-    if (next) focusSoon(next)
-  }
-}
-function saveSettingsProfile({ skinChanged = false, commit = true } = {}) {
-  if (!profile) return null
-  const nickname = $('settingsNickname')
-  const skin = $('settingsSkin')
-  const validNickname = normalizeProfile({ nickname: nickname?.value ?? '' })?.nickname
-  const saved = profile.save({
-    nickname: validNickname ?? profile.nickname(),
-    skin: skin?.value ?? profile.skin(),
-  })
-  if (!saved) return null
-  if (nickname && commit) nickname.value = saved.nickname
-  if (skinChanged && skin) renderSkinOptions(skin, saved.skin)
-  if (skinChanged) {
-    net.send('skin', null, { skin: profile.skin() })
-    toast(t('deploy.toast.skin', { name: t('profile.skin.' + profile.skin(), undefined, skinName(profile.skin())) }))
-  }
-  return saved
-}
-function syncSettingsAvailability({ focusFallback = true } = {}) {
-  const ranger = app.g?.hero?.type === 'ranger'
-  const heroEligible = !!app.g && !!app.hero && !ranger
-  const keysEligible = !ranger && !!cursor
-  $('settingsTabHero').hidden = !heroEligible
-  $('settingsTabKeys').hidden = !keysEligible
-  $('pointerOverheadNote').hidden = !ranger
-  for (const [key, def] of Object.entries(settingsTabs)) {
-    if ($(def.tab).hidden) $(def.panel).hidden = true
-    if (key === 'hero' && !heroEligible) $(def.panel).hidden = true
-    if (key === 'keys' && !keysEligible) $(def.panel).hidden = true
-  }
-  const activeDef = settingsTabs[activeSettingsTab]
-  if (!activeDef || $(activeDef.tab).hidden) {
-    const settings = $('settings')
-    const focusWasInside = settings.open && settings.contains(document.activeElement)
-    if (activeSettingsTab === 'keys') cursor?.cancelBindingCapture?.()
-    selectSettingsTab('mouse', { focus: focusWasInside && focusFallback })
-    return true
-  }
-  return false
-}
-function refreshOpenSettingsForRole() {
-  if (!$('settings').open) return
-  cursor?.cancelBindingCapture?.()
-  syncSettingsAvailability()
-  refreshSettings()
-  if (activeSettingsTab === 'keys') renderBindings()
-  if (activeSettingsTab === 'hero') renderCastModes()
-}
-function selectSettingsTab(key, { focus = false } = {}) {
-  let target = key
-  if (!settingsTabs[target] || $(settingsTabs[target].tab).hidden) target = 'mouse'
-  const changed = activeSettingsTab !== target
-  if (changed && activeSettingsTab === 'profile') resetSettingsProfileForm()
-  if (changed && activeSettingsTab === 'keys') cursor?.cancelBindingCapture?.()
-  activeSettingsTab = target
-  for (const [name, def] of Object.entries(settingsTabs)) {
-    const selected = name === target
-    const tab = $(def.tab)
-    const panel = $(def.panel)
-    tab.setAttribute('aria-selected', String(selected))
-    tab.tabIndex = selected ? 0 : -1
-    panel.hidden = !selected || tab.hidden
-  }
-  if (changed && target === 'keys') renderBindings()
-  if (changed && target === 'hero') renderCastModes()
-  if (changed && target === 'profile') loadSettingsProfileForm()
-  refreshSettings()
-  const body = $('settingsBody')
-  if (changed && body) body.scrollTop = 0
-  if (focus) focusSoon($(settingsTabs[target].tab))
-}
-
 function showMenuDialog(focusId = 'openHowTo') {
   hud?.refreshMenu?.()
   const menu = $('menu')
@@ -593,9 +346,9 @@ function openSettings() {
   if ($('menu').open) $('menu').close()
   if ($('howToPlay').open) $('howToPlay').close()
   resetRestartConfirm({ focus: false })
-  syncSettingsAvailability({ focusFallback: false })
-  selectSettingsTab('mouse')
-  renderCastModes()
+  settingsUi.syncSettingsAvailability({ focusFallback: false })
+  settingsUi.selectSettingsTab('mouse')
+  settingsUi.renderCastModes()
   const skin = $('settingsSkin')
   if (skin) renderSkinOptions(skin, profile.skin())
   const dialog = $('settings')
@@ -638,57 +391,6 @@ function openHowTo(origin = { view: 'play' }) {
   focusSoon(dialog.querySelector('form button'))
 }
 
-function restartRunIdentity(g) {
-  if (!g) return ''
-  return [
-    g.run?.id ?? '', g.seed ?? '', g.mode ?? '', g.area ?? '', g.world ?? '',
-    g.frontier ?? '', g.depth ?? '', g.branch ?? '', g.outing ?? '',
-    g.phase ?? '', g.wave ?? '', g.discovered ?? '', g.cleared ? 1 : 0,
-  ].join('|')
-}
-function restartPayload(g) {
-  return {
-    mode: g.mode,
-    ...(g.mode === 'endless' || isForestBoard(g)
-      ? { world: isForestBoard(g) ? g.branch : g.world ?? g.area } : {}),
-  }
-}
-function resetRestartConfirm({ focus = true } = {}) {
-  restartPending = null
-  const confirm = $('restartConfirm')
-  const restart = $('restart')
-  if (confirm) confirm.hidden = true
-  if (restart) restart.hidden = false
-  if (focus && $('menu').open) focusSoon(restart)
-}
-function showRestartConfirm() {
-  if (!app.g || !app.online || ended() || restartPending) return
-  restartPending = { key: restartRunIdentity(app.g) }
-  $('restart').hidden = true
-  $('restartConfirm').hidden = false
-  focusSoon($('restartCancel'))
-}
-function cancelRestartIfChanged(snapshot) {
-  if (!restartPending) return
-  if (!snapshot || snapshot.phase === 'lost' ||
-      restartRunIdentity(snapshot) !== restartPending.key) {
-    resetRestartConfirm()
-  }
-}
-function confirmRestart() {
-  if (!app.g || !app.online || !restartPending || ended() ||
-      restartRunIdentity(app.g) !== restartPending.key) {
-    resetRestartConfirm()
-    return
-  }
-  const payload = restartPayload(app.g)
-  restartPending = null
-  $('restartConfirm').hidden = true
-  $('restart').hidden = false
-  closeMenuStack()
-  net.send('mode', null, payload)
-}
-
 function bindSettingSlider(id, outputId, apply, label) {
   const input = $(id), output = $(outputId)
   const sync = () => {
@@ -708,7 +410,7 @@ $('settingsBack').onclick = () => backToMenu('openSettings')
 $('settingsClose').onclick = () => closeMenuStack()
 $('menu').addEventListener('cancel', event => {
   event.preventDefault()
-  if (restartPending) {
+  if (restartController.isPending()) {
     resetRestartConfirm()
     return
   }
@@ -720,14 +422,14 @@ $('settings').addEventListener('cancel', event => {
 })
 $('settings').addEventListener('close', () => {
   cursor?.cancelBindingCapture?.()
-  resetSettingsProfileForm()
+  settingsUi.resetSettingsProfileForm()
   const active = document.activeElement
   if (active instanceof HTMLElement && $('settings').contains(active)) active.blur()
 })
 for (const [key, def] of Object.entries(settingsTabs)) {
   const tab = $(def.tab)
   tab.addEventListener('click', () => {
-    if (!tab.hidden) selectSettingsTab(key)
+    if (!tab.hidden) settingsUi.selectSettingsTab(key)
   })
 }
 $('settingsTabs').addEventListener('keydown', event => {
@@ -746,7 +448,7 @@ $('settingsTabs').addEventListener('keydown', event => {
   else return
   event.preventDefault()
   event.stopPropagation()
-  selectSettingsTab(visible[next], { focus: true })
+  settingsUi.selectSettingsTab(visible[next], { focus: true })
 })
 $('help').onclick = () => openHowTo({ view: 'play', focus: 'help' })
 help.addEventListener('close', () => handleDestinationClosed())
@@ -759,22 +461,22 @@ $('replayGuide').onclick = () => {
   toast(t('deploy.toast.guidedReset'))
 }
 $('settingsNickname').addEventListener('input', () => {
-  saveSettingsProfile({ commit: false })
+  settingsUi.saveSettingsProfile({ commit: false })
 })
 $('settingsNickname').addEventListener('change', () => {
-  saveSettingsProfile()
+  settingsUi.saveSettingsProfile()
 })
 $('settingsNickname').addEventListener('keydown', event => {
   if (event.key !== 'Enter') return
   event.preventDefault()
-  saveSettingsProfile()
+  settingsUi.saveSettingsProfile()
 })
 $('settingsSkin').addEventListener('change', () => {
-  saveSettingsProfile({ skinChanged: true })
+  settingsUi.saveSettingsProfile({ skinChanged: true })
 })
 $('settingsProfileForm').addEventListener('submit', event => {
   event.preventDefault()
-  saveSettingsProfile()
+  settingsUi.saveSettingsProfile()
 })
 bindSettingSlider('cursorSensitivity', 'cursorSensitivityValue',
   value => cursor?.setSensitivity(value),
@@ -799,11 +501,11 @@ $('releaseKeyButton').onclick = () => {
 }
 $('cursorPriority').onclick = () => {
   cursor?.cycleAttackMovePriority()
-  refreshSettings()
+  settingsUi.refreshSettings()
 }
 $('resetBindings').onclick = () => {
-  cursor?.resetBindings(bindingRole())
-  renderBindings()
+  cursor?.resetBindings(settingsUi.bindingRole())
+  settingsUi.renderBindings()
 }
 $('restart').onclick = () => {
   if (!app.g || !app.online) return
@@ -1097,7 +799,7 @@ function handleSnapshot(snapshot) {
   motion.push(snapshot, performance.now())
   soundTracker.update(snapshot, { seat: app.seat })
   const previous = app.g
-  const restored = !previous && savedCamera?.scope === cameraScope(snapshot) ? savedCamera : null
+  const restored = !previous && cameraPersistence.savedCamera()?.scope === cameraScope(snapshot) ? cameraPersistence.savedCamera() : null
   if (isRoundStart(previous, snapshot)) combatAudio.roundStart()
   if (!previous || previous.hero.type !== snapshot.hero.type || previous.area !== snapshot.area) {
     soundEffects.loadForRole(snapshot.hero.type === 'ranger' ? 'ranger'
@@ -1136,7 +838,7 @@ function handleSnapshot(snapshot) {
         app.enemyId = null
       }
       if ($('settings').open && (!previous || previous.hero.type !== snapshot.hero.type ||
-          previous.hero.player !== mine?.player)) refreshOpenSettingsForRole()
+          previous.hero.player !== mine?.player)) settingsUi.refreshOpenSettingsForRole()
       hud.update()
       restoreCamera(restored)
       return
@@ -1232,7 +934,7 @@ function handleSnapshot(snapshot) {
     }
   }
   app.g = snapshot
-  if ($('settings').open && (roleChanged || !previous)) refreshOpenSettingsForRole()
+  if ($('settings').open && (roleChanged || !previous)) settingsUi.refreshOpenSettingsForRole()
   notices.update()
   if (centerOnJoin) {
     if (app.g.hero.active) recenter()
@@ -1290,6 +992,8 @@ const net = createNet(app, {
   onAction: result => soundTracker.handleActionResult(result),
   toast,
 }, assets, () => profile.nickname(), () => profile.skin())
+const restartController = createRestartController({ app, net, ended, closeMenuStack, focusSoon })
+const { resetRestartConfirm, showRestartConfirm, cancelRestartIfChanged, confirmRestart } = restartController
 overview = createOverview(app, toast)
 notices = createNoticeFeed(app)
 room = createRoom(app, { send: net.send, onLeave: openRuns })
