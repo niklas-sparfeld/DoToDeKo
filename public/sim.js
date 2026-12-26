@@ -5,7 +5,7 @@ import {
   towerStats, structure, range, buffTotal, attackTiming,
 } from './config.js'
 import { characterDamage, impact, near, absorb, slowFactor, hurtHeroWithTower, applySlow, friendlyHeroes } from './combat.js'
-import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt, boardTiles, boardHeight, activeForestTile, isGreatwood, isThreeWatches, greatwoodEntryTile } from './world.js'
+import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt, boardTiles, boardHeight, activeForestTile, isForestBoard, isGreatwood, isThreeWatches, greatwoodEntryTile } from './world.js'
 import { GREATWOOD_MIDPOINT } from './greatwood-map.js'
 import { fightLane } from './lane.js'
 import { walkRoute, closestGround, clearPath, stepLength, refreshRaiderRoute, towerAt } from './pathing.js'
@@ -567,7 +567,7 @@ function fight(g, h, down = h.respawn > 0) {
       if (u.hp <= 0) continue
       const [px, py] = position(u, g.width)
       const d = Math.hypot(px - a, py - b)
-      if (isGreatwood(g) && !isVisible(g, u.i)) continue
+      if (isForestBoard(g) && !isVisible(g, u.i)) continue
       if (h.target != null && u.id === h.target && d <= heroStats(h).range) target = u
     }
   }
@@ -677,19 +677,13 @@ function tickTimers(g) {
 
 export function step(g) {
   if (g.paused || g.phase === 'lost') return
-  if (isRookArena(g) && g.phase === 'play' && rookDefeated(g)) {
-    completeRookArena(g)
-    return
-  }
+  if (finishDefeatedRook(g, true)) return
   if (extendWest(g)) return
   tickPings(g)
   if (g.camp) return stepCamp(g)
   tickBuilderHealth(g)
   const threeWatchesPlay = isThreeWatches(g)
-  if (threeWatchesPlay && g.phase === 'play') {
-    const advanced = tickThreeWatchesClock(g)
-    if (advanced) saveCheckpoint(g)
-  }
+  tickThreeWatchesOpenClock(g, threeWatchesPlay)
   for (const t of g.towers) if (t.building) t.building--
   walk(g)
   dispatchBlueprintJobs(g)
@@ -698,66 +692,103 @@ export function step(g) {
   if (flagBattle(g) || isGreatwood(g)) stepRifles(g)
   updateExploration(g)
   updateGroundItems(g)
-  if (g.continuation?.approach) {
-    // Companions may scout ahead, but only a player starts the encounter.
-    const arrived = g.party.some(h => h.active && !h.respawn && !g.seats?.bots?.includes(h.player) &&
-      (threeWatchesPlay ? activeForestTile(g, h.i) : Math.hypot(h.a - x(greatwoodEntryTile(g, GREATWOOD_MIDPOINT), g.width), h.b - GREATWOOD_MIDPOINT.b) <= 8))
-    if (!arrived) return
-    delete g.continuation.approach
-    if (threeWatchesPlay) saveCheckpoint(g)
-    else beginWave(g)
-    return
-  }
-  if (g.phase === 'plan') {
-    if (isGreatwood(g)) {
-      let changed = tickGreatwoodRespawns(g)
-      if (tickGreatwoodReveal(g)) {
-        if (g.greatwood.revealDone) beginWave(g)
-        return
-      }
-      const gw = g.greatwood
-      if (gw.phase === 'field' && gw.windowTicks > 0) {
-        g.countdown = --gw.windowTicks
-        if (!gw.windowTicks) {
-          beginWave(g)
-          return
-        }
-      }
-      if (changed) updateGreatwoodVision(g)
-      return
-    }
-    if (isThreeWatches(g)) {
-      if (g.threeWatches?.secured) return
-      if (g.countdown > 0) g.countdown--
-      if (!g.countdown) beginWave(g)
-      return
-    }
-    for (const h of g.party) if (h.respawn > 0 && !--h.respawn) revive(g, h)
-    if (g.light) return captureLight(g)
-    if (g.countdown > 0) g.countdown--
-    if (!g.countdown) beginWave(g)
-    return
-  }
+  if (stepApproach(g, threeWatchesPlay)) return
+  if (g.phase === 'plan') return tickPlanPhase(g)
   const greatwoodPlay = isGreatwood(g)
   g.shots = g.shots.filter((s) => --s.life > 0)
-  if (g.area === 'ruins') {
-    if (!g.cleared) {
-      fireTowers(g)
-      for (const h of g.party) fight(g, h)
-      if (g.light) captureLight(g)
-      if (g.phase === 'lost') return
-      fightLane(g)
-      if (flagBattle(g)) stepRifleSkills(g)
-      tickTimers(g)
-    }
-    const sector = Number.isInteger(g.frontier) ? g.frontier : 1
-    if (g.phase === 'lost' || !g.allies.some(u => u.structure === 'Nexus' && u.sector === sector))
-      g.phase = 'lost'
-    else if (g.cleared) onward(g)
-    return
-  }
+  if (g.area === 'ruins') return stepRuins(g)
   const wave = currentWave(g)
   const start = sectorStart(g), end = sectorEnd(g)
+  spawnWave(g, wave, start, threeWatchesPlay)
+  moveRaiders(g, end, threeWatchesPlay)
+  resolveBreaches(g)
+  if (flagBattle(g) || isGreatwood(g)) stepRifleSkills(g)
+  fireTowers(g)
+  if (isGreatwood(g)) fireGreatwoodSiege(g)
+  const down = new Set(g.party.filter((h) => h.respawn))
+  const broken = raiderAttacks(g, threeWatchesPlay)
+  destroyBrokenTowers(g, broken)
+  if (!threeWatchesPlay) for (const h of g.party) fight(g, h, down.has(h))
+  if (finishDefeatedRook(g)) return
+  reap(g)
+  tickTimers(g)
+  if (finishDefeatedRook(g)) return
+  if (stepLight(g)) return
+  if (stepRookEncounter(g)) return
+  if (isGreatwood(g) && stepGreatwoodEnd(g, greatwoodPlay, broken)) return
+  g.tick++
+  if (finishDefeatedRook(g, true)) return
+  stepThreeWatchesCombatEnd(g, threeWatchesPlay)
+  concludeTick(g, threeWatchesPlay, greatwoodPlay)
+}
+
+function tickThreeWatchesOpenClock(g, threeWatchesPlay) {
+  if (!threeWatchesPlay || g.phase !== 'play') return
+  const advanced = tickThreeWatchesClock(g)
+  if (advanced) saveCheckpoint(g)
+}
+
+// Companions may scout ahead, but only a player starts the encounter.
+function stepApproach(g, threeWatchesPlay) {
+  if (!g.continuation?.approach) return false
+  const arrived = g.party.some(h => h.active && !h.respawn && !g.seats?.bots?.includes(h.player) &&
+    (threeWatchesPlay ? activeForestTile(g, h.i) : Math.hypot(h.a - x(greatwoodEntryTile(g, GREATWOOD_MIDPOINT), g.width), h.b - GREATWOOD_MIDPOINT.b) <= 8))
+  if (!arrived) return true
+  delete g.continuation.approach
+  if (threeWatchesPlay) saveCheckpoint(g)
+  else beginWave(g)
+  return true
+}
+
+function tickPlanPhase(g) {
+  if (isGreatwood(g)) return tickGreatwoodPlan(g)
+  if (isThreeWatches(g)) return tickThreeWatchesPlan(g)
+  for (const h of g.party) if (h.respawn > 0 && !--h.respawn) revive(g, h)
+  if (g.light) return captureLight(g)
+  if (g.countdown > 0) g.countdown--
+  if (!g.countdown) beginWave(g)
+}
+
+function tickGreatwoodPlan(g) {
+  let changed = tickGreatwoodRespawns(g)
+  if (tickGreatwoodReveal(g)) {
+    if (g.greatwood.revealDone) beginWave(g)
+    return
+  }
+  const gw = g.greatwood
+  if (gw.phase === 'field' && gw.windowTicks > 0) {
+    g.countdown = --gw.windowTicks
+    if (!gw.windowTicks) {
+      beginWave(g)
+      return
+    }
+  }
+  if (changed) updateGreatwoodVision(g)
+}
+
+function tickThreeWatchesPlan(g) {
+  if (g.threeWatches?.secured) return
+  if (g.countdown > 0) g.countdown--
+  if (!g.countdown) beginWave(g)
+}
+
+function stepRuins(g) {
+  if (!g.cleared) {
+    fireTowers(g)
+    for (const h of g.party) fight(g, h)
+    if (g.light) captureLight(g)
+    if (g.phase === 'lost') return
+    fightLane(g)
+    if (flagBattle(g)) stepRifleSkills(g)
+    tickTimers(g)
+  }
+  const sector = Number.isInteger(g.frontier) ? g.frontier : 1
+  if (g.phase === 'lost' || !g.allies.some(u => u.structure === 'Nexus' && u.sector === sector))
+    g.phase = 'lost'
+  else if (g.cleared) onward(g)
+}
+
+function spawnWave(g, wave, start, threeWatchesPlay) {
   if (isGreatwood(g)) {
     spawnScheduledGreatwood(g)
   } else if (isRookArena(g)) {
@@ -778,6 +809,9 @@ export function step(g) {
       g.spawned++
     }
   }
+}
+
+function moveRaiders(g, end, threeWatchesPlay) {
   for (const u of g.units) {
     if (u.task || u.structure) continue
     if (u.stun > 0) {
@@ -828,6 +862,9 @@ export function step(g) {
       u.moving = !(u.to === u.i && towerAt(g, g.next[u.i]))
     }
   }
+}
+
+function resolveBreaches(g) {
   g.units = g.units.filter((u) => {
     if (!u.reachedKeep) return true
     // A breach costs a heart on arrival, independent of sight or cover.
@@ -841,12 +878,12 @@ export function step(g) {
     }
     return false
   })
-  if (flagBattle(g) || isGreatwood(g)) stepRifleSkills(g)
-  fireTowers(g)
-  if (isGreatwood(g)) fireGreatwoodSiege(g)
-  const down = new Set(g.party.filter((h) => h.respawn))
+}
+
+function raiderAttacks(g, threeWatchesPlay) {
   const broken = []
-  if (!threeWatchesPlay) for (const u of g.units) {
+  if (threeWatchesPlay) return broken
+  for (const u of g.units) {
     if (u.hp <= 0 || u.structure) continue
     const target = engage(g, u)
     // A marcher bites once per pass through a defender's reach, then keeps
@@ -870,110 +907,115 @@ export function step(g) {
     u.bite = g.tick + 20
     if (broke) broken.push(tower)
   }
-  if (broken.length) {
-    const gone = new Set(broken)
-    for (const t of broken) {
-      if (g.towerMove?.id === t.id) cancelTowerMove(g)
-      cancelRushForTower(g, t.id)
-    }
-    g.towers = g.towers.filter(t => !gone.has(t))
-    for (const t of broken)
-      pushNotice(g, {
-        kind: 'structure', team: 0, structure: rules.towers[t.type]?.name ?? 'Tower',
-        code: 'structureDestroyed',
-        params: { team: 0, structureId: rules.towers[t.type]?.id ?? null },
-      })
-    refreshRaiderRoute(g)
+  return broken
+}
+
+function destroyBrokenTowers(g, broken) {
+  if (!broken.length) return
+  const gone = new Set(broken)
+  for (const t of broken) {
+    if (g.towerMove?.id === t.id) cancelTowerMove(g)
+    cancelRushForTower(g, t.id)
   }
-  if (!threeWatchesPlay) for (const h of g.party) fight(g, h, down.has(h))
-  if (isRookArena(g) && rookDefeated(g)) {
-    completeRookArena(g)
-    return
+  g.towers = g.towers.filter(t => !gone.has(t))
+  for (const t of broken)
+    pushNotice(g, {
+      kind: 'structure', team: 0, structure: rules.towers[t.type]?.name ?? 'Tower',
+      code: 'structureDestroyed',
+      params: { team: 0, structureId: rules.towers[t.type]?.id ?? null },
+    })
+  refreshRaiderRoute(g)
+}
+
+function finishDefeatedRook(g, requirePlay = false) {
+  if (!isRookArena(g) || (requirePlay && g.phase !== 'play') || !rookDefeated(g)) return false
+  completeRookArena(g)
+  return true
+}
+
+function stepLight(g) {
+  if (!g.light) return false
+  captureLight(g)
+  if (g.phase === 'lost') return true
+  resolveLight(g)
+  return false
+}
+
+function stepRookEncounter(g) {
+  if (!isRookArena(g)) return false
+  stepRook(g)
+  return finishDefeatedRook(g)
+}
+
+function stepGreatwoodEnd(g, greatwoodPlay, broken) {
+  captureGreatwood(g)
+  const gw = g.greatwood
+  tickGreatwoodOpening(g)
+  tickGreatwoodSupplies(g)
+  tickGreatwoodTail(g)
+  const revived = tickGreatwoodRespawns(g)
+  if (revived || broken.length) updateGreatwoodVision(g)
+  if (g.hp <= 0 || (greatwoodPhase(g) === 'opening' && allRingsLost(g))) {
+    g.phase = 'lost'
+    if (greatwoodPlay) g.greatwood.worldPlayTicks++
+    return true
   }
-  reap(g)
-  tickTimers(g)
-  if (isRookArena(g) && rookDefeated(g)) {
-    completeRookArena(g)
-    return
+  const siege = tickGreatwoodSiege(g)
+  if (siege?.victory && g.hp > 0) {
+    completeGreatwoodSiege(g)
+    if (greatwoodPlay) g.greatwood.worldPlayTicks++
+    g.tick++
+    saveCheckpoint(g)
+    return true
   }
-  if (g.light) {
-    captureLight(g)
-    if (g.phase === 'lost') return
-    resolveLight(g)
-  }
-  if (isRookArena(g)) {
-    stepRook(g)
-    if (rookDefeated(g)) {
-      completeRookArena(g)
-      return
-    }
-  }
-  if (isGreatwood(g)) {
-    captureGreatwood(g)
-    const gw = g.greatwood
-    tickGreatwoodOpening(g)
-    tickGreatwoodSupplies(g)
-    tickGreatwoodTail(g)
-    const revived = tickGreatwoodRespawns(g)
-    if (revived || broken.length) updateGreatwoodVision(g)
-    if (g.hp <= 0 || (greatwoodPhase(g) === 'opening' && allRingsLost(g))) {
-      g.phase = 'lost'
-      if (greatwoodPlay) g.greatwood.worldPlayTicks++
-      return
-    }
-    const siege = tickGreatwoodSiege(g)
-    if (siege?.victory && g.hp > 0) {
-      completeGreatwoodSiege(g)
-      if (greatwoodPlay) g.greatwood.worldPlayTicks++
-      g.tick++
-      saveCheckpoint(g)
-      return
-    }
-    if (gw.phase === 'opening') {
-      if (gw.openingReinforcing) {
+  if (gw.phase === 'opening') {
+    if (gw.openingReinforcing) {
+      if (gw.holdBanked) {
+        beginGreatwoodReveal(g)
+        if (greatwoodPlay) g.greatwood.worldPlayTicks++
+        g.tick++
+        return true
+      }
+    } else if (greatwoodWaveReady(g)) {
+      if (g.wave === 0) {
+        advanceGreatwoodColumn(g)
+        return true
+      }
+      if (g.wave === 1) {
         if (gw.holdBanked) {
           beginGreatwoodReveal(g)
           if (greatwoodPlay) g.greatwood.worldPlayTicks++
           g.tick++
-          return
+          return true
         }
-      } else if (greatwoodWaveReady(g)) {
-        if (g.wave === 0) return advanceGreatwoodColumn(g)
-        if (g.wave === 1) {
-          if (gw.holdBanked) {
-            beginGreatwoodReveal(g)
-            if (greatwoodPlay) g.greatwood.worldPlayTicks++
-            g.tick++
-            return
-          }
-          // Both opening packs are spent without a banked hold: keep the
-          // clearing fight live with small, reward-free reinforcement packs.
-          gw.openingReinforcing = true
-          gw.reinforcementAt = g.tick + (gw.tuning?.reinforcementInterval ?? 300)
-        }
+        // Both opening packs are spent without a banked hold: keep the
+        // clearing fight live with small, reward-free reinforcement packs.
+        gw.openingReinforcing = true
+        gw.reinforcementAt = g.tick + (gw.tuning?.reinforcementInterval ?? 300)
       }
-    } else if (gw.phase === 'field' && greatwoodWaveReady(g)) {
-      return advanceGreatwoodColumn(g)
     }
+  } else if (gw.phase === 'field' && greatwoodWaveReady(g)) {
+    advanceGreatwoodColumn(g)
+    return true
   }
-  g.tick++
-  if (isRookArena(g) && g.phase === 'play' && rookDefeated(g)) {
-    completeRookArena(g)
-    return
-  }
-  if (threeWatchesPlay && g.hp > 0) {
-    finishThreeWatchesCombatTick(g)
-    if (g.phase === 'play') {
-      const advanced = tickThreeWatchesClock(g)
-      if (advanced) saveCheckpoint(g)
-    }
-  }
+  return false
+}
+
+function stepThreeWatchesCombatEnd(g, threeWatchesPlay) {
+  if (!threeWatchesPlay || !(g.hp > 0)) return
+  finishThreeWatchesCombatTick(g)
+  if (g.phase !== 'play') return
+  const advanced = tickThreeWatchesClock(g)
+  if (advanced) saveCheckpoint(g)
+}
+
+function concludeTick(g, threeWatchesPlay, greatwoodPlay) {
   if (g.hp <= 0) g.phase = 'lost'
   else if (threeWatchesPlay && threeWatchesVictoryReady(g)) {
     completeThreeWatches(g)
     saveCheckpoint(g)
     return
-  } else if (!isGreatwood(g) && !isThreeWatches(g) && !isRookArena(g) &&
+  } else if (!isForestBoard(g) && !isRookArena(g) &&
       g.spawned === waveSize(g) && !g.units.length) {
     if (g.light && g.depth === 9 && !g.light.open) return
     if (g.mode === 'journey' && g.wave + 1 === waves(g).length) onward(g)
@@ -1143,7 +1185,7 @@ function fireTowers(g) {
     const eligible = u => u.task !== 'officer' && !u.warded && !u.locked &&
       !u.structure && !u.arenaBoss && !(isRookArena(g) && u.task === 'bearer') &&
       u.hp > (enemy(u).heroFinish ? 1 : 0) &&
-      (!isGreatwood(g) || isVisible(g, u.i)) &&
+      (!isForestBoard(g) || isVisible(g, u.i)) &&
       near(u, tx, ty, range(t, g), g.width) &&
       (ray = attackRay(g, t, u, origin)).clear
     let u = null
