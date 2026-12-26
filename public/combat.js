@@ -1,5 +1,5 @@
 import { aimPoint, exposed } from './attack-ray.js'
-import { enemy, heroStats, item } from './config.js'
+import { enemy, heroArmor, heroStats, item } from './config.js'
 import { isNamedHero } from './inventory.js'
 import { markBuilderCombat } from './builder-health.js'
 import { x, y, W } from './world.js'
@@ -28,16 +28,18 @@ export function damage(u, source, bonus, role, killer, scale = 1) {
   if (u.hp > floor) u.hp = Math.max(floor, u.hp - Math.max(1, Math.round(raw * scale)))
   if (before > 0 && u.hp <= 0 && killer) u.killedBy = killer
 }
-// Named heroes use the same mitigation formula as enemies, then spend shields.
-// Callers own death, attribution and status application.
-export function heroDamage(target, source, bonus) {
-  const stats = heroStats(target), gear = item(target)
-  const armor = Math.min(95, (stats.armor ?? 0) + (gear.armor ?? 0))
-  const resist = Math.min(95, (stats.resist ?? 0) + (gear.resist ?? 0))
-  return Math.max(1, Math.round(mitigated(source, bonus, armor, resist) * vulnFactor(target)))
-}
+// Tower magic bypasses resistance. Hero spells use both defenses.
+// Both apply vulnerability before rounding and spending shields.
 export function hurtHero(target, source, bonus) {
-  const dealt = heroDamage(target, source, bonus)
+  const resist = Math.min(95, (heroStats(target).resist ?? 0) + (item(target).resist ?? 0))
+  return applyHeroDamage(target, mitigated(source, bonus, heroArmor(target), resist))
+}
+export function hurtHeroWithTower(target, source) {
+  const raw = (source.attack ?? 0) * (100 - heroArmor(target)) / 100 + (source.magic ?? 0)
+  return applyHeroDamage(target, raw)
+}
+function applyHeroDamage(target, raw) {
+  const dealt = Math.max(1, Math.round(raw * vulnFactor(target)))
   target.hp = Math.max(0, target.hp - absorb(target, dealt))
   return dealt
 }

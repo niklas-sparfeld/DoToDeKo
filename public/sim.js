@@ -4,7 +4,7 @@ import {
   rules, currentWave, waves, waveSize, waveScale, difficultyAttack, heroStats, heroSpeed, skill, enemy, item,
   towerStats, structure, range, buffTotal, attackTiming,
 } from './config.js'
-import { characterDamage, impact, near, absorb, slowFactor, hurtHero, applySlow, friendlyHeroes } from './combat.js'
+import { characterDamage, impact, near, absorb, slowFactor, hurtHeroWithTower, applySlow, friendlyHeroes } from './combat.js'
 import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt, boardTiles, boardHeight, activeForestTile, isGreatwood, isThreeWatches, greatwoodEntryTile } from './world.js'
 import { GREATWOOD_MIDPOINT } from './greatwood-map.js'
 import { fightLane } from './lane.js'
@@ -1100,7 +1100,7 @@ function segmentHit(px, py, from, to, radius) {
 
 function hurtHeroByTower(g, h, stats) {
   if (!h.active || h.respawn || !(h.hp > 0)) return
-  const dealt = hurtHero(h, stats)
+  const dealt = hurtHeroWithTower(h, stats)
   if (dealt > 0) markBuilderCombat(h)
   applySlow(h, stats)
   if (!h.hp) heroDown(g, h)

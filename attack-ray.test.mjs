@@ -6,7 +6,7 @@ import { attackRay, endpoints } from './public/attack-ray.js'
 import { controlChampion, spawnChampion } from './public/ai.js'
 import { station } from './public/units.js'
 import { rules, waveSize, heroStats, heroArmor, heroSpeed } from './public/config.js'
-import { impact } from './public/combat.js'
+import { hurtHero, impact } from './public/combat.js'
 import { cell } from './public/world.js'
 import { weaponEffects } from './public/effects.js'
 
@@ -126,6 +126,23 @@ test('friendly tower fire applies armor, shields and vulnerability only to activ
   assert.equal(inactive.hp, inactiveHp)
 })
 
+test('tower magic bypasses resistance while friendly spells use it', () => {
+  const g = arena()
+  const hero = g.party[0], original = rules.loadouts.heroes[hero.type]
+  rules.loadouts.heroes[hero.type] = { ...original, resist: 75 }
+  try {
+    const stats = rules.towers[1].levels[1]
+    g.towers.push({ ...tower(9, 1), level: 1 })
+    target(g, 7).stun = 10
+    const hp = hero.hp
+    step(g)
+    assert.equal(hp - hero.hp, stats.magic)
+    assert.equal(hurtHero(hero, stats), Math.max(1, Math.round(stats.magic / 4)))
+  } finally {
+    rules.loadouts.heroes[hero.type] = original
+  }
+})
+
 test('friendly blasts behind cover stay safe and Frost line hits chill for the tower duration', () => {
   for (const type of [1, 3]) {
     const g = arena(0)
@@ -139,7 +156,7 @@ test('friendly blasts behind cover stay safe and Frost line hits chill for the t
     target(g, 9.25).stun = 10
     const hiddenHp = hidden.hp
     step(g)
-    const expected = Math.max(1, Math.round(stats.magic * (100 - heroArmor(visible)) / 100))
+    const expected = Math.max(1, Math.round(stats.magic))
     assert.equal(visible.hp, heroStats(visible).hp - expected)
     if (type === 3) {
       assert.equal(visible.slow, stats.slow)
@@ -170,7 +187,7 @@ test('Ember and Frost blasts also hit exposed friendly heroes and chill them', (
     Object.assign(hero, { a: 9.8, b: 10.9, i: cell(9.8, 10.9, g.width), to: cell(9.8, 10.9, g.width) })
     target(g, 9, 10).stun = 10
     step(g)
-    const expected = Math.max(1, Math.round(stats.magic * (100 - (heroStats(hero).resist ?? 0)) / 100))
+    const expected = Math.max(1, Math.round(stats.magic))
     assert.equal(hero.hp, start - expected)
     if (type === 3) {
       assert.equal(hero.slow, stats.slow)

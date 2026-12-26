@@ -14,13 +14,14 @@ See [AGENTS.md](../AGENTS.md) for workflow and publishing.
 | Towers, queues, sales | actions, construction, sim | state, towerInfo | blueprint, journey-orders, traversal, construction, game |
 | Movement and routes | pathing, navigation | world, voxel-world | navigation, traversal, journey |
 | Terrain and exploration | world, explore | land, terrain | worldgen, explore |
+| Endless starts, repeats and retries | state, config | expedition, act1, scene | endless, voxel, roster |
 | Journey and discoveries | state, expedition | discovery, [progression](../config/README.md#progression) | journey, expedition |
 | Gameplay sound effects | sound-effects, combat-audio | [sound plan](design/sound-effects.md), [sources](audio-sources.md), net, client | sound-effects, camp-overlay, last-light, server |
 | Saves and retries | state, `server.mjs` | defeat | journey-checkpoints, journey, server |
 | Last Light | light, light-ui | light-models | last-light |
 | Sunken Road, Rook arena | lane, ai, rook, rook-map, rook-ui | config, pathing | lane, ai, rook, journey |
 | Timberwatch and Rifleman | camp, rifle, rifle-skills | camp-map, camp-client, camp-ai | camp, rifle, rifle-skills |
-| Shots, splash, cover | attack-ray, voxel-world | actions, sim, combat | attack-ray, collision, rifle-skills |
+| Shots, splash, cover, friendly fire | combat, attack-ray, voxel-world | actions, sim | attack-ray, hero, collision, rifle-skills |
 | Heroes, XP, equipment | config, units, inventory | actions, rewards, choices | hero, kits, inventory |
 | Combat feel | sim, config | actions, units, lane | combat-feel, controls, attack-ray |
 | Live companions and swaps | `companions.mjs`, `balance/bot.mjs` | room, overview, roster | companions, roster, server |
