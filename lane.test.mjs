@@ -237,6 +237,7 @@ test('ruins kills fund the ravine and lane bounty soft-caps after its budget', (
   for (let n = 0; n < 3; n++) kill('guard')
   assert.equal(g.gold, guard * 3)
   assert.equal(g.laneGold, guard * 3)
+  assert.equal(g.personalGold[h.player], guard * 3 / 2)
   const lane = rules.wave.lane
   g.laneGold = lane.goldBudget
   const before = g.gold
@@ -247,6 +248,7 @@ test('ruins kills fund the ravine and lane bounty soft-caps after its budget', (
   kill('champion')
   assert.equal(g.gold - floored, Math.max(1, Math.round(rules.wave.enemies.champion.reward * lane.minGoldScale)))
 
+  delete g.personalGold
   g.gold = guard * 3
   g.cleared = true
   step(g)

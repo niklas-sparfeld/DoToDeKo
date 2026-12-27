@@ -1,5 +1,6 @@
 // Pure Engineer planner targeting, quotes and eligibility shared by the
 // browser preview and server-side atomic validation.
+import { availableGold } from './gold.js'
 import { boardTiles } from './world.js'
 import { rules, refund } from './config.js'
 import { levelLimit } from './expedition.js'
@@ -59,7 +60,7 @@ export function plannerTowersInBox(g, kind, start, end) {
   return out
 }
 
-export function quoteUpgrade(g, towers) {
+export function quoteUpgrade(g, towers, player = g?.hero?.player) {
   const eligible = (towers ?? []).filter(t => eligibleUpgradeTower(g, t))
   const entries = towerEntries(eligible)
   const cost = eligible.reduce((sum, t) => {
@@ -71,8 +72,8 @@ export function quoteUpgrade(g, towers) {
     entries,
     count: entries.length,
     cost,
-    shortfall: Math.max(0, cost - (g?.gold ?? 0)),
-    affordable: (g?.gold ?? 0) >= cost,
+    shortfall: Math.max(0, cost - availableGold(g, player)),
+    affordable: availableGold(g, player) >= cost,
   }
 }
 

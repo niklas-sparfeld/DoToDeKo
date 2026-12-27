@@ -1,6 +1,7 @@
 // Shared placement rules for both builders. Foreman previews, Engineer batch
 // previews, relocation and execution all validate cells, tower availability and
 // building slots through these helpers. Previews never mutate state.
+import { availableGold } from './gold.js'
 import { rules, heroStats } from './config.js'
 import { boardTiles, buildableAt, laneAt, sectorOf, isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, x, y, sectorEnd, GREATWOOD_ENTRIES, FORKED_PATH_ENTRIES, greatwoodEntryTile, mapAt } from './world.js'
 import { isAct1, act1Battlefield, act1TeamUsage } from './act1.js'
@@ -97,7 +98,8 @@ export function crossingError(g, i) {
 export function ghostBlocked(g, order) {
   const tower = rules.towers[order?.type]
   if (!tower) return true
-  return g.gold < tower.levels[0].cost || !!crossingError(g, order.i)
+  const player = order.player ?? g.party.find(h => h.orders?.includes(order))?.player
+  return availableGold(g, player) < tower.levels[0].cost || !!crossingError(g, order.i)
 }
 
 export function waitingError(error) {

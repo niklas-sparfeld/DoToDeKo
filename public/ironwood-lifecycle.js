@@ -414,6 +414,7 @@ export function enterIronwood(g, { seed, parked = null } = {}) {
   g.ironwood = newIronwoodState(g, { completed })
   g.ironwood.secured = false
   g.ironwood.completed = completed
+  delete g.personalGold
   g.gold = g.ironwood.tuning.gold
   g.hp = g.ironwood.tuning.hearts
   g.tick = 0
@@ -494,6 +495,7 @@ export function freshIronwood(seed = randomSeed(), difficulty = 'normal', mode =
   g.cleared = true
   g.gates = { west: {}, east: {} }
   g.light = { sites: [], location: 'timberwatch', deaths: [] }
+  delete g.personalGold
   g.gold = 0
   g.towers = []
   g.greatwood = { version: GREATWOOD_VERSION, completed: true }

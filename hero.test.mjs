@@ -171,6 +171,7 @@ test('nearby kills grant XP, levels, stat growth and a skill point', () => {
   assert.equal(act(g, { kind: 'cast', slot: 0, i: h.i + 1, a: 7, b: 10 }), undefined)
   assert.equal(g.units.length, 0)
   assert.equal(g.gold, rules.wave.gold + rules.wave.enemies.raider.reward)
+  assert.equal(g.personalGold[h.player], rules.wave.enemies.raider.reward / 2)
   assert.equal(h.level, 2)
   assert.equal(h.xp, 0)
   assert.equal(h.points, 1)

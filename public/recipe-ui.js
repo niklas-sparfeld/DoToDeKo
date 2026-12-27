@@ -1,3 +1,4 @@
+import { availableGold } from './gold.js'
 import { ironwoodRecipes, ironwoodRecipePreview, recipeState } from './ironwood.js'
 import { controllerName } from './roster.js'
 import { rules } from './config.js'
@@ -47,7 +48,7 @@ export function createRecipeHud(app, send, update) {
     const weapons = state.weapons.filter(w => w.owners.includes(mine))
     const trade = tradeFor(g, mine)
     const key = JSON.stringify([g.branch, g.phase, mine, trade, recipe, anchor, app.online, app.tool, requests, plans,
-      weapons.map(w => w.id), ownMark && [g.gold, g.seats, state.tuning.slots, g.towers.map(t => [t.i, t.type, t.weapon, t.owner]),
+      weapons.map(w => w.id), ownMark && [availableGold(g, mine), g.seats, state.tuning.slots, g.towers.map(t => [t.i, t.type, t.weapon, t.owner]),
         g.party.map(h => h.orders?.map(o => o.i)), g.blueprintJobs?.map(j => j.i)]])
     if (key === signature) return
     signature = key

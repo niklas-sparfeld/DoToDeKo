@@ -118,6 +118,7 @@ export function initializeAct1(g, { notice = false } = {}) {
   for (const t of g.towers ?? []) if (t.building) t.building = 0
   const index = g.frontier - 1
   const base = rules.wave.act1Gold?.[index] ?? 0
+  delete g.personalGold
   g.gold = base
   let bonus = 0
   let deferred = 0
@@ -164,6 +165,7 @@ export function initializeAct1(g, { notice = false } = {}) {
 
 export function closeAct1Economy(g) {
   if (!isAct1(g)) return
+  delete g.personalGold
   g.gold = 0
   cancelTowerMove(g)
   g.towerMove = null

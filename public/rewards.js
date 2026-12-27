@@ -1,3 +1,4 @@
+import { awardBounty } from './gold.js'
 import { rules, enemy, awardXp } from './config.js'
 import { cleanLane } from './lane.js'
 import { position, isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm } from './world.js'
@@ -36,7 +37,7 @@ export function reap(g) {
     }
     if (paid) {
       creditKill(g, u, u.killedBy)
-      g.gold += stats.reward
+      awardBounty(g, stats.reward, u.structure ? null : u.killedBy?.player)
       if (!u.structure && stats.xp) {
         const [a, b] = position(u, g.width)
         awardXp(g, stats.xp, a, b)

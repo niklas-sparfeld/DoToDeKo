@@ -226,6 +226,7 @@ export function enterThreeWatches(g, { seed, parked = null } = {}) {
   g.threeWatches = newThreeWatchesState(g, { completed })
   g.threeWatches.secured = false
   g.threeWatches.completed = completed
+  delete g.personalGold
   g.gold = g.threeWatches.tuning.gold
   g.hp = g.threeWatches.tuning.hearts
   g.tick = 0
@@ -330,6 +331,7 @@ export function freshThreeWatches(seed = randomSeed(), difficulty = 'normal', mo
   g.cleared = true
   g.gates = { west: {}, east: {} }
   g.light = { sites: [], location: 'timberwatch', deaths: [] }
+  delete g.personalGold
   g.gold = 0
   g.towers = []
   g.greatwood = { version: GREATWOOD_VERSION, completed: true }

@@ -280,6 +280,7 @@ export function enterGreatwood(g, { seed, parked = null } = {}) {
   g.act1Economy = 1
   g.buildingShares = 1
   g.blueprint = true
+  delete g.personalGold
   g.gold = tuning.gold ?? 380
   g.hp = rules.wave.hearts
   g.tick = 0
@@ -380,6 +381,7 @@ export function freshGreatwood(seed = randomSeed(), difficulty = 'normal', mode 
   g.cleared = true
   g.gates = { west: {}, east: {} }
   g.light = { sites: [], location: 'timberwatch', deaths: [] }
+  delete g.personalGold
   g.gold = 0
   g.towers = []
   if (mode === 'endless') {

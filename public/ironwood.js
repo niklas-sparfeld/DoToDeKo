@@ -1,5 +1,6 @@
 // World 14 · The Ironwood simulation module: wide forest waves, two-trade
 // weapons, shield fields, broodmothers, colossi and shared recipe proposals.
+import { availableGold, spendGold } from './gold.js'
 import { rules, enemy, towerStats, range, heroStats } from './config.js'
 import {
   x, y, position, boardTiles, boardHeight, sectorEnd, mapAt, worldCell, buildableAt,
@@ -771,8 +772,8 @@ export function ironwoodRecipePreview(g, recipeId, anchor, player = null) {
     recipe: recipe.id, name: recipe.name, tiles, center: [centerA, centerB],
     existing, missing, owners, invalid, overlap: invalid.length > 0,
     possibleRecipes, lostAuras: [...new Map(lostAuras.map(entry => [entry.tile + ':' + entry.kind, entry])).values()],
-    reach, cost, fee, missingCost, additionalGold: cost, goldNeeded: Math.max(0, cost - (g.gold ?? 0)),
-    affordable: (g.gold ?? 0) >= cost, shortfall: Math.max(0, cost - (g.gold ?? 0)),
+    reach, cost, fee, missingCost, additionalGold: cost, goldNeeded: Math.max(0, cost - availableGold(g, player)),
+    affordable: availableGold(g, player) >= cost, shortfall: Math.max(0, cost - availableGold(g, player)),
     slots: missing.length, usingRecipePlan,
     missingPieces: missing, lostAuraCoverage: [...new Map(lostAuras.map(entry => [entry.tile + ':' + entry.kind, entry])).values()],
     overlappingSquares: [...new Set(tiles.flatMap(tile => {
@@ -785,7 +786,7 @@ export function ironwoodRecipePreview(g, recipeId, anchor, player = null) {
   }
 }
 
-export function formIronwoodWeapon(g, recipeId, tiles, { feePaid = false } = {}) {
+export function formIronwoodWeapon(g, recipeId, tiles, { feePaid = false, player } = {}) {
   const state = recipeState(g)
   if (!isRecipeWorld(g) || !state) return 'Action unavailable'
   const recipe = ironwoodRecipe(recipeId, g)
@@ -804,10 +805,7 @@ export function formIronwoodWeapon(g, recipeId, tiles, { feePaid = false } = {})
   if (!recipeForComponentSet(defs, g) || recipeForComponentSet(defs, g).id !== recipe.id)
     return 'Wrong tower in square'
   const fee = ironwoodWeaponFee(g)
-  if (!feePaid) {
-    if (g.gold < fee) return 'Need more gold'
-    g.gold -= fee
-  }
+  if (!feePaid && !spendGold(g, player, fee)) return 'Need more gold'
   const width = g.width
   const center = [
     (towers.reduce((sum, tower) => sum + (tower.i % width), 0)) / 4,

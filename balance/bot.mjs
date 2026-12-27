@@ -1,6 +1,7 @@
 // Headless AI players for balance runs. Bots only observe game state and issue
 // ordinary validated `act` commands (never mutate `g` directly), so they play
 // through the same rules as browser clients and the server.
+import { availableGold } from '../public/gold.js'
 import {
   rules, skill, skillDef, skillRank, skillRankLimit, towerStats, currentWave, waveScale,
   heroStats, difficultyStats,
@@ -2214,7 +2215,7 @@ function tryIronwoodRecipe(g, seat, policy, bot, h) {
   if ((state.recipePlans?.length ?? 0) > 0 || (state.proposals?.length ?? 0) > 0) return false
   const activeSeats = Math.max(1, new Set((g.party ?? []).map(p => p.player)).size)
   if ((state.weapons?.length ?? 0) + (state.recipePlans?.length ?? 0) >= activeSeats) return false
-  const key = builderStructureKey(g, seat) + ':' + (g.gold ?? 0) + ':' + (state.weapons?.length ?? 0)
+  const key = builderStructureKey(g, seat) + ':' + availableGold(g, seat) + ':' + (state.weapons?.length ?? 0)
   if (bot.ironwoodRecipeKey === key) return false
   bot.ironwoodRecipeKey = key
   const recipes = ironwoodRecipes(g)
@@ -2251,7 +2252,7 @@ function tryIronwoodRecipe(g, seat, policy, bot, h) {
         if (bot.failed?.has('recipe:' + recipe.id + ':' + anchor)) continue
         const preview = ironwoodRecipePreview(g, recipe.id, anchor, seat)
         if (!preview || preview.error || preview.invalid?.length || !preview.missing.length) continue
-        if (preview.usingRecipePlan || g.gold < preview.cost) continue
+        if (preview.usingRecipePlan || availableGold(g, seat) < preview.cost) continue
         if (!hasBuildingSlot(g, seat, preview.missing.length)) continue
         const error = act(g, { kind: 'buildRecipe', recipe: recipe.id, i: anchor }, undefined, seat)
         if (!error) return true
@@ -2299,18 +2300,18 @@ function threeWatchesBuilderAct(g, seat, policy, bot, h) {
   const comfortable = margin > 0 && cache.threat > 0 &&
     cache.potential >= cache.threat * margin
   const bankCap = policy.bankCap ?? 0
-  if (comfortable && !(g.gold > bankCap)) {
+  if (comfortable && !(availableGold(g, seat) > bankCap)) {
     bot.macroKey = stateKey
     return
   }
-  if (!(g.gold > 0)) {
+  if (!(availableGold(g, seat) > 0)) {
     bot.macroKey = stateKey
     return
   }
-  const availableGold = g.gold - reserve
+  const budgetGold = availableGold(g, seat) - reserve
   let choice = null
   for (const option of cache.choices) {
-    if (option.cost > availableGold) continue
+    if (option.cost > budgetGold) continue
     const key = option.kind === 'build' ? option.i + ':' + option.type
       : 'up:' + option.i + (option.branch ? ':' + option.branch : '')
     if (bot.failed.has(key)) continue
@@ -2342,8 +2343,8 @@ function threeWatchesBuilderAct(g, seat, policy, bot, h) {
 function greatwoodBuilderAct(g, seat, policy, bot, h) {
   const stateKey = macroStateKey(g, seat)
   if (bot.macroKey === stateKey) return
-  const availableGold = g.gold - gwPendingCost(g)
-  if (availableGold <= 0 || availableGold < cheapestSpend(g, h, policy)) return
+  const budgetGold = availableGold(g, seat) - gwPendingCost(g)
+  if (budgetGold <= 0 || budgetGold < cheapestSpend(g, h, policy)) return
   // A full seat spending every payout on upgrades can starve the next
   // Builder before a single tower from their share is placed.
   if (greatwoodPhase(g) === 'field' && usesBuildingShares(g)) {
@@ -2451,10 +2452,10 @@ function greatwoodBuilderAct(g, seat, policy, bot, h) {
     }
   }
   const cache = bot.macroCache
-  if (!(availableGold > 0)) return
+  if (!(budgetGold > 0)) return
   const loopTick = bot.loopTick ?? 0
   for (const option of cache.choices) {
-    if (option.cost > availableGold) continue
+    if (option.cost > budgetGold) continue
     const key = option.kind === 'build' ? option.i + ':' + option.type : 'up:' + option.i
     if (bot.failed.has(key)) continue
     if (bot.gwCooldown?.has(key) && bot.gwCooldown.get(key) > loopTick) continue
@@ -3098,7 +3099,7 @@ function macroStateKey(g, seat) {
     : ''
   return [
     g.phase, g.wave, g.epoch, g.frontier, g.discovered, g.area,
-    isGreatwood(g) ? '' : g.gold,
+    isGreatwood(g) ? '' : availableGold(g, seat),
     seat, builtBuilds(g, seat), buildingCap(g, seat), sectorEnd(g),
     usage ? [usage.used, usage.queued, usage.cap].join(':') : '',
     buildingShareSignature(g, seat),
@@ -3156,9 +3157,9 @@ function roleForWorld(g, policy, forced, bot, h, seat) {
       if (g.area === 'ruins' && h.type === -1 && !h.respawn) {
         const busy = (h.orders?.length ?? 0) > 0 || !!h.destination
         if (busy) return -1
-        if (g.gold > 0 && canBuild) {
+        if (availableGold(g, seat) > 0 && canBuild) {
           const idle = bot.lightIdleKey === macroStateKey(g, seat)
-          if (!idle && cheapestSpend(g, h, policy) <= g.gold) return -1
+          if (!idle && cheapestSpend(g, h, policy) <= availableGold(g, seat)) return -1
         }
       } else return h.type
     }
@@ -3166,9 +3167,9 @@ function roleForWorld(g, policy, forced, bot, h, seat) {
       const busy = h?.type === -1 && !h.respawn &&
         ((h.orders?.length ?? 0) > 0 || !!h.destination)
       if (busy) return -1
-      if (canBuild && g.gold > 0) {
+      if (canBuild && availableGold(g, seat) > 0) {
         const idle = bot.lightIdleKey === macroStateKey(g, seat)
-        if (!idle && cheapestSpend(g, h ?? { player: seat }, policy) <= g.gold) return -1
+        if (!idle && cheapestSpend(g, h ?? { player: seat }, policy) <= availableGold(g, seat)) return -1
       }
       if (wantsRanger) return 'ranger'
       if (wantsHero && heroes.length) {
@@ -3208,7 +3209,7 @@ function maybeStartLight(g, seat, role, h, bot, policy) {
   }
   if (role === -1) {
     if ((h.orders?.length ?? 0) > 0 || h.destination) return
-    if (g.gold > 0 && bot.lightIdleKey !== macroStateKey(g, seat)) return
+    if (availableGold(g, seat) > 0 && bot.lightIdleKey !== macroStateKey(g, seat)) return
     const wantsHero = g.area === 'ruins' || [6, 9, 10].includes(g.depth)
     if (wantsHero && availableCharacters(g).some((type) => Number.isInteger(type) && type >= 0)) return
   }
@@ -3276,7 +3277,7 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
       reserve = rules.towers[0].levels[0].cost
     }
     // Repair damaged lane structures when standing in reach (Sunken Road).
-    if (g.area === 'ruins' && g.gold >= 5 + reserve) {
+    if (g.area === 'ruins' && availableGold(g, seat) >= 5 + reserve) {
       const damaged = g.allies
         .filter((u) => u.structure && u.hp > 0 && u.hp < u.max &&
           (!isAct1(g) || Number.isInteger(u.i) && sectorOf(g, u.i) === g.frontier) &&
@@ -3323,22 +3324,22 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
       const bankCap = policy.bankCap ?? 0
       // Default bots spend every available coin. Optional defenseMargin/bankCap
       // thresholds preserve the older cautious-saving policy experiments.
-      if (comfortable && !(g.gold > bankCap)) {
+      if (comfortable && !(availableGold(g, seat) > bankCap)) {
         bot.macroKey = stateKey
         if (g.light && g.phase === 'plan') bot.lightIdleKey = stateKey
         maybeStartLight(g, seat, role, h, bot, policy)
         return
       }
-      if (!(g.gold > 0)) {
+      if (!(availableGold(g, seat) > 0)) {
         bot.macroKey = stateKey
         if (g.light && g.phase === 'plan') bot.lightIdleKey = stateKey
         maybeStartLight(g, seat, role, h, bot, policy)
         return
       }
-      const availableGold = g.gold - reserve
+      const budgetGold = availableGold(g, seat) - reserve
       let choice = null
       for (const option of cache.choices) {
-        if (option.cost > availableGold) continue
+        if (option.cost > budgetGold) continue
         const key = option.kind === 'build' ? option.i + ':' + option.type : 'up:' + option.i
         if (bot.failed.has(key)) continue
         choice = option
@@ -3430,7 +3431,7 @@ function approveIronwoodProposals(g, seat) {
     if (!proposal.owners?.includes(seat) || proposal.approved?.includes(seat) || proposal.declined?.includes(seat)) continue
     if (proposal.phase !== g.phase) continue
     if (proposal.kind === 'dismantle' && g.phase !== 'plan') continue
-    if (proposal.kind === 'combine' && !((g.gold ?? 0) >= (proposal.cost ?? 0))) continue
+    if (proposal.kind === 'combine' && availableGold(g, proposal.player) < (proposal.cost ?? 0)) continue
     if (!act(g, { kind: 'accept', id: proposal.id }, undefined, seat)) return true
   }
   return false
@@ -3465,10 +3466,10 @@ function gatheringStormBotAct(g, seat, policy, bot) {
     if (!error) return
   }
   if ((h.orders?.length ?? 0) > 0 || h.destination) return
-  const before = builderStructureKey(g, seat) + ':' + (g.gold ?? 0) + ':' + (state.recipePlans?.length ?? 0) +
+  const before = builderStructureKey(g, seat) + ':' + availableGold(g, seat) + ':' + (state.recipePlans?.length ?? 0) +
     ':' + (state.weapons?.length ?? 0) + ':' + (state.proposals?.length ?? 0)
   threeWatchesBuilderAct(g, seat, policy, bot, h)
-  const after = builderStructureKey(g, seat) + ':' + (g.gold ?? 0) + ':' + (state.recipePlans?.length ?? 0) +
+  const after = builderStructureKey(g, seat) + ':' + availableGold(g, seat) + ':' + (state.recipePlans?.length ?? 0) +
     ':' + (state.weapons?.length ?? 0) + ':' + (state.proposals?.length ?? 0)
   if (after !== before) return
   if ((h.orders?.length ?? 0) > 0 || h.destination) return
@@ -3491,7 +3492,7 @@ export function createBot(policyOverrides = {}, options = {}) {
       const scope = g.frontier + ':' + g.epoch + ':' + g.discovered +
         (isGreatwood(g)
           ? ':' + (g.greatwood?.explored ?? '') + ':' + gwReservationSignature(g) +
-            ':' + (g.towers?.length ?? 0) + ':' + g.gold
+            ':' + (g.towers?.length ?? 0) + ':' + availableGold(g, seat)
           : '')
       if (bot.failedScope !== scope) {
         bot.failed.clear()

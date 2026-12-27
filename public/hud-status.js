@@ -111,11 +111,12 @@ export function createStatusHud(app) {
     $('hearts').textContent = '/' + maxHealth
     $('hp').parentElement.title = tr(lane ? 'hud.alliedNexus' : 'hud.keepHealth')
     const bounty = g.area === 'ruins' ? laneGoldScale(g) : 1
-    $('gold').parentElement.title = isAct1(g)
-      ? tr('hud.goldLand')
-      : bounty < 1
-        ? tr('hud.goldBounty', { percent: Math.round(bounty * 100) })
-        : tr('hud.sharedGold')
+    const goldHint = g.camp ? tr('hud.sharedGold') : [
+      tr('hud.goldSplit'),
+      isAct1(g) && tr('hud.goldLand'),
+      bounty < 1 && tr('hud.goldBounty', { percent: Math.round(bounty * 100) }),
+    ].filter(Boolean).join('\n')
+    $('goldSplit').title = $('gold').parentElement.title = goldHint
     const sector = Number.isInteger(g.frontier) ? g.frontier : 1
     const nexus = g.allies.find(u => u.structure === 'Nexus' && u.sector === sector)
     $('hp').textContent = lane ? nexus?.hp ?? 0 : g.hp

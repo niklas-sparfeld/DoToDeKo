@@ -29,7 +29,7 @@ test('the gold panel contains the personal and team building counters and seat d
   const html = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8')
   const panel = html.match(/^([ \t]*)<div class="panel resources"[^>]*>([\s\S]*?)^\1<\/div>/m)?.[2]
   assert.ok(panel)
-  for (const id of ['gold', 'hp', 'hearts', 'builds', 'buildsYou', 'buildsTeam', 'youCharges', 'charges', 'buildDots', 'buildsBreakdown']) {
+  for (const id of ['gold', 'ownGold', 'teamGold', 'hp', 'hearts', 'builds', 'buildsYou', 'buildsTeam', 'youCharges', 'charges', 'buildDots', 'buildsBreakdown']) {
     const attr = 'id="' + id + '"'
     assert.equal(html.split(attr).length - 1, 1, id)
     assert.ok(panel.includes(attr), id + ' belongs beside gold')
@@ -101,12 +101,16 @@ test('team building counter stays visible in every shared building mode', t => {
   for (const g of worlds) {
     assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
     g.hero = g.party[0]
+    g.personalGold = { 1: 3.5, 2: 5 }
     const app = {
       g, seat: 1, online: true, selection: noneSelection(), keys: new Set(), arrows: new Set(),
     }
     const hud = createHud(app, { send() {}, toast() {}, drafting() {} })
     hud.refreshCatalog()
     hud.update()
+    assert.equal(Number(elements.get('gold').textContent), g.gold - 5)
+    assert.equal(Number(elements.get('ownGold').textContent), 3.5)
+    assert.equal(Number(elements.get('teamGold').textContent), g.gold - 8.5)
     assert.equal(elements.get('resourcePanel').hidden, false)
     assert.equal(elements.get('buildsTeam').hidden, false, `${g.mode} ${g.branch ?? g.area}`)
   }

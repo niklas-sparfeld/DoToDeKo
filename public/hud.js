@@ -1,3 +1,4 @@
+import { availableGold, personalGold, sharedGold } from './gold.js'
 import {
   rules, waves, currentWave, waveSize, waveComposition, heroStats, heroAttackDamage, heroArmor,
   skill, skillDef, skillRank, skillRankLevel, levelOf, xpForLevel, xpScale, expectedLevel, laneGoldScale,
@@ -255,7 +256,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     if (isAct1(g) && (!act1Battlefield(g) || towers.some(t => act1OldTower(g, t)))) return
     if (kind === 'upgrade') {
       const { cost } = towerTotals(g, towers)
-      if (!cost || cost > g.gold) return
+      if (!cost || cost > availableGold(g, app.seat)) return
     }
     const key = kind + ':' + towers.map(t => [t.id ?? t.i, t.i, t.type, t.level].join(',')).join('|')
     const now = performance.now()
@@ -490,7 +491,11 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const playing = g.phase === 'play'
     drafting()
     refreshMenu()
-    $('gold').textContent = ranger ? teamPurse(g, g.hero.team ?? 0) : g.gold
+    const wallet = availableGold(g, app.seat)
+    $('gold').textContent = ranger ? teamPurse(g, g.hero.team ?? 0, app.seat) : wallet
+    $('goldSplit').hidden = !!g.camp
+    $('ownGold').textContent = personalGold(g, app.seat)
+    $('teamGold').textContent = sharedGold(g)
     if (constructionHud.towerButtonKey(g) !== constructionHud.key()) constructionHud.towerButtons()
     statusHud.updateBattle(g)
     if (ended()) app.tool = null
@@ -539,7 +544,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       const fixed = placed.some(t => t.fixed)
       const locked = old || noBuild
       const { cost, sale } = locked && !mixedOld ? { cost: 0, sale: 0 } : towerTotals(g, placed)
-      $('upgrade').disabled = locked || fixed || !cost || !online || g.gold < cost
+      $('upgrade').disabled = locked || fixed || !cost || !online || wallet < cost
       const capped = placed.every(t => !rules.towers[t.type].levels[t.level + 1])
       const branchChoice = (isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) && placed.some(t => !t.branch &&
         (t.level ?? 0) + 1 === rules.towers[t.type].levels.length &&
@@ -565,7 +570,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         : noBuild ? tr('hud.noBuildLand')
         : fixed ? tr('choices.fixedDevice')
         : branchChoice ? tr('hud.chooseSpecializationHint')
-        : g.gold < cost ? tr('error.needMoreGold', { amount: cost - g.gold })
+        : wallet < cost ? tr('error.needMoreGold', { amount: cost - wallet })
         : cycleHint
       $('sell').title = fixed ? tr('choices.fixedDevice')
         : old ? tr('error.earlierGuard')

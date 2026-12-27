@@ -69,7 +69,7 @@ export function cleanLane(g) {
         const stats = enemy(u)
         const [a, b] = position(u, g.width)
         awardXp(g, stats.xp ?? 0, a, b)
-        awardLaneGold(g, stats.reward ?? 0)
+        awardLaneGold(g, stats.reward ?? 0, u.killedBy?.player)
       }
       if (side === g.allies && !u.structure && !u.crew) {
         const [a, b] = position(u, g.width)

@@ -1,6 +1,7 @@
 // Construction command family: Foreman build/repair/rush/relocate previews and
 // execution, tower upgrade/sale quotes and Engineer Focus Fire. act stays the
 // public dispatcher; placement rules live in construction.js.
+import { availableGold, spendGold } from './gold.js'
 import { rules, heroStats, refund } from './config.js'
 import { levelLimit } from './expedition.js'
 import {
@@ -47,7 +48,7 @@ export function preview(g, i, type = 0, builder, ignoreOrder) {
   const plans = plannedBuilds(g, ignoreOrder)
   if (g.towers.some((t) => t.i === i) || plans.some((o) => o.i === i) || moveDestination(g) === i)
     return 'Occupied tile'
-  if (!prepaid && g.gold < rules.towers[type].levels[0].cost) return 'Need more gold'
+  if (!prepaid && availableGold(g, builder.player) < rules.towers[type].levels[0].cost) return 'Need more gold'
   const crossing = crossingError(g, i)
   if (crossing) return crossing
   const towers = [...g.towers, { i, type }]
@@ -315,7 +316,7 @@ function manage(g, kind, i, selection, details = {}, h = null) {
     details.amount !== undefined || details.loss !== undefined ||
     details.phase !== undefined
   if (details.phase !== undefined && details.phase !== g.phase) return 'Phase changed'
-  // Compare the displayed types and levels before spending shared gold.
+  // Compare the displayed types and levels before spending gold.
   let entries = []
   if (Array.isArray(details.towers)) {
     if (!details.towers.length || details.towers.length > g.towers.length) return 'Choose a tower'
@@ -385,8 +386,7 @@ function manage(g, kind, i, selection, details = {}, h = null) {
       cost += branch.cost
     }
     if (details.amount !== undefined && details.amount !== cost) return 'Price changed'
-    if (g.gold < cost) return 'Need more gold'
-    g.gold -= cost
+    if (!spendGold(g, h.player, cost)) return 'Need more gold'
     for (const t of towers) {
       const branch = rules.towers[t.type].branches.find(item => item.id === requestedBranch)
       t.spent += branch.cost
@@ -415,8 +415,7 @@ function manage(g, kind, i, selection, details = {}, h = null) {
     return 'Maximum level'
   }
   if (details.amount !== undefined && details.amount !== cost) return 'Price changed'
-  if (g.gold < cost) return 'Need more gold'
-  g.gold -= cost
+  if (!spendGold(g, h.player, cost)) return 'Need more gold'
   for (const t of towers) {
     const next = rules.towers[t.type].levels[(t.level ?? 0) + 1]
     if (!next || (t.level ?? 0) + 1 >= levelLimit(g)) continue
@@ -447,6 +446,7 @@ export function placeTower(g, h, i, type, next, {
 } = {}) {
   if (constructionLandError(g, i)) return
   const spent = Number.isFinite(paidCost) ? paidCost : rules.towers[type].levels[0].cost
+  if (!prepaid && !spendGold(g, h.player, spent)) return
   const special = specialAt(g, i)
   const health = rules.wave.towerHealth
   const tower = {
@@ -465,7 +465,6 @@ export function placeTower(g, h, i, type, next, {
     : buildTime(g)
   Object.assign(tower, { owner: h.player, epoch: g.epoch, building: buildTicks })
   g.towers.push(tower)
-  if (!prepaid) g.gold -= spent
   g.next = next
   if (isRecipeWorld(g)) cleanupIronwoodProposals(g)
   return tower
@@ -480,10 +479,9 @@ export function runWorkerCommand(g, command, h) {
     if (isAct1(g) && (!act1Battlefield(g) || !Number.isInteger(target.i) || sectorOf(g, target.i) !== g.frontier))
       return 'Structures in earlier lands stay on guard'
     if (!near(target, h.a, h.b, rules.wave.buildRange, g.width)) return 'Move closer to repair'
-    if (g.gold < 5) return 'Need 5 gold'
+    if (!spendGold(g, h.player, 5)) return 'Need 5 gold'
     cancelTowerMove(g, h.player)
     if (h.rush != null) cancelRushForTower(g, h.rush)
-    g.gold -= 5
     target.hp = Math.min(target.max, target.hp + 35)
     return
   }

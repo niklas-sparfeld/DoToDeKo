@@ -1,4 +1,5 @@
 // The server sends a complete, validated catalog before the first snapshot of each round.
+import { awardBounty } from './gold.js'
 import { configureWorld, hashSeed, seededRandom, specialAt, isForestBoard } from './world.js'
 import { isBuilderType } from './builders.js'
 import { isGreatwood } from './greatwood-map.js'
@@ -756,9 +757,9 @@ export function laneGoldScale(g) {
   const excess = Math.floor((g.laneGold ?? 0) / budget)
   return Math.max(l.minGoldScale ?? 0.05, Math.pow(l.overGoldScale ?? 0.4, excess))
 }
-export function awardLaneGold(g, amount) {
+export function awardLaneGold(g, amount, player) {
   if (!(amount > 0)) return
-  g.gold += Math.max(1, Math.round(amount * laneGoldScale(g)))
+  awardBounty(g, Math.max(1, Math.round(amount * laneGoldScale(g))), player)
   g.laneGold = (g.laneGold ?? 0) + amount
 }
 

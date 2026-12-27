@@ -79,12 +79,15 @@ test('buy menu validates spawn, funds, swaps, stock, dedupes orders and debits t
 test('Journey purchases debit shared g.gold and returning owners keep paid gear without bot transfers', () => {
   const g = reach(7)
   g.gold = 500
+  g.personalGold = { 1: 420, 2: 35 }
   assert.equal(act(g, { kind: 'deploy', type: 'ranger' }, 2), undefined)
   const ranger = g.party.find(p => p.player === 2)
   assert.equal(act(g, { kind: 'buy', item: 'ak' }, 2), 'Wait for the battle')
   assert.equal(act(g, { kind: 'start' }, 1), undefined)
   assert.equal(act(g, { kind: 'buy', item: 'ak' }, 2), undefined)
   assert.equal(g.gold, 440)
+  assert.deepEqual(g.personalGold, { 1: 420, 2: 0 })
+  assert.equal(shopState(g, ranger).balance, 20)
   assert.equal(ranger.primary, 'ak')
   // A bot with a free preset never hands it to a human replacing it.
   const c = battle(2)

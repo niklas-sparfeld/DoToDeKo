@@ -1,6 +1,7 @@
 // Engineer Blueprint command family: batch placement/removal/cancellation and
 // held blueprint movement. Public entry remains act; batch validation lives
 // here beside the command so callers can inspect accepted cells and retries.
+import { availableGold, spendGold } from './gold.js'
 import { rules, heroStats } from './config.js'
 import {
   isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, isForestBoard, sectorStart, sectorEnd, fieldCell, boardHeight,
@@ -132,7 +133,7 @@ export function evaluateBlueprint(g, h, rawCells) {
   result.distant = result.newCells.filter(cell => !inBuildRange(g, h, cell.i)).length
   const usage = engineerRobotUsage(g, h.player)
   result.robots = usage
-  let budget = g.gold
+  const budget = { gold: g.gold, personalGold: { ...g.personalGold } }
   // Mirror dispatch order. Only sites that can start now compete for shared gold.
   const fleets = new Map([[h.player, { owner: h, free: usage.free }]])
   for (const cell of [...(g.blueprintJobs ?? []), ...result.newCells].sort(blueprintOrder)) {
@@ -145,13 +146,13 @@ export function evaluateBlueprint(g, h, rawCells) {
     }
     const fleet = fleets.get(player)
     const price = rules.towers[cell.type].levels[0].cost
-    if (budget < price || crossingError(g, cell.i)) {
+    if (availableGold(budget, player) < price || crossingError(g, cell.i)) {
       if (fresh) cell.state = 'waiting'
     } else if (!fleet.free) {
       if (fresh) cell.state = 'robot'
     } else if (inBuildRange(g, fleet.owner, cell.i)) {
       fleet.free--
-      budget -= price
+      spendGold(budget, player, price)
     }
   }
   result.robotWaiting = result.newCells.filter(cell => cell.state === 'robot').length

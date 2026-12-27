@@ -204,7 +204,7 @@ const exact = new Map([
 ])
 
 const patterns = [
-  [/^Need (\d+) more gold$/, 'needMoreGold', m => ({ amount: Number(m[1]) })],
+  [/^Need (\d+(?:\.5)?) more gold$/, 'needMoreGold', m => ({ amount: Number(m[1]) })],
   [/^Keep (.+) reachable$/, 'keepReachable', m => ({ name: m[1] })],
   [/^Keep (.+) connected$/, 'keepConnected', m => ({ name: m[1] })],
   [/^(.+) unlocks at level (\d+)$/, 'unlockLevel', m => ({ name: m[1], level: Number(m[2]) })],

@@ -129,6 +129,14 @@ header > * {
   color: var(--gold);
   font-style: normal;
 }
+#goldSplit {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 3px 7px;
+  font-variant-numeric: tabular-nums;
+}
+#goldSplit em { font-size: 15px; text-align: right; }
+#goldSplit[hidden] { display: none; }
 .purse small {
   margin: 0;
   font: bold 11px/1 system-ui;

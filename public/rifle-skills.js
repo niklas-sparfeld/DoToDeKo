@@ -1,3 +1,4 @@
+import { availableGold, spendGold } from './gold.js'
 import { aimPoint, hasLineOfSight } from './attack-ray.js'
 import { damage } from './combat.js'
 import { creditKill } from './stats.js'
@@ -597,20 +598,20 @@ export function botThrowGrenade(g, h, target) {
 
 // Team economy -----------------------------------------------------------------
 
-export function teamPurse(g, team = 0) {
+export function teamPurse(g, team = 0, player) {
   if (!g) return 0
   // Timberwatch has no building budget, including in Journey.
   if (g.camp) {
     syncPurses(g.camp)
     return g.camp.purses[team === 1 ? 1 : 0] ?? 0
   }
-  return (team ?? 0) === 0 && Number.isFinite(g.gold) ? Math.max(0, g.gold) : 0
+  return (team ?? 0) === 0 && Number.isFinite(g.gold) ? availableGold(g, player) : 0
 }
 
 export const teamGold = teamPurse
 export const purseOf = teamPurse
 
-function debitTeam(g, team, cost) {
+function debitTeam(g, team, cost, player) {
   if (!(cost > 0)) return true
   if (g.camp) {
     syncPurses(g.camp)
@@ -620,9 +621,7 @@ function debitTeam(g, team, cost) {
     syncPurses(g.camp)
     return true
   }
-  if ((team ?? 0) !== 0 || !(g.gold >= cost)) return false
-  g.gold -= cost
-  return true
+  return (team ?? 0) === 0 && spendGold(g, player, cost)
 }
 
 function rangerContext(g, h) {
@@ -639,7 +638,7 @@ export function shopState(g, h) {
     return { open: false, reason: 'No supply economy', balance: 0, team: h?.team ?? 0, items: [] }
   const context = rangerContext(g, h)
   const team = h?.team ?? 0
-  const balance = teamPurse(g, team)
+  const balance = teamPurse(g, team, h?.player)
   const atSpawn = !context && isNearFriendlySpawn(g, h)
   const baseReason = context ?? (!atSpawn ? 'Return to spawn to buy' : null)
   ensureRangerWeapon(h, launcherOptions(g))
@@ -795,7 +794,7 @@ export function buyItem(g, h, rawId, { swap = false, from = null, orderId = null
   }
   if (!error) {
     const team = h.team ?? 0
-    const balance = teamPurse(g, team)
+    const balance = teamPurse(g, team, h.player)
     if (balance < item.price) error = 'Need ' + (item.price - balance) + ' more gold'
   }
   if (error) {
@@ -803,8 +802,8 @@ export function buyItem(g, h, rawId, { swap = false, from = null, orderId = null
     return error
   }
   const team = h.team ?? 0
-  if (!debitTeam(g, team, item.price)) {
-    const balance = teamPurse(g, team)
+  if (!debitTeam(g, team, item.price, h.player)) {
+    const balance = teamPurse(g, team, h.player)
     error = 'Need ' + (item.price - balance) + ' more gold'
     if (key) rememberBuyOrder(store, key, h.player ?? 0, team, error)
     return error

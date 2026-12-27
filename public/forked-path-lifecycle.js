@@ -219,6 +219,7 @@ export function enterForkedPath(g, { seed, parked = null } = {}) {
   g.forkedPath = newForkedPathState(g, { completed })
   g.forkedPath.secured = false
   g.forkedPath.completed = completed
+  delete g.personalGold
   g.gold = g.forkedPath.tuning.gold
   g.hp = g.forkedPath.tuning.hearts
   g.tick = 0
@@ -299,6 +300,7 @@ export function freshForkedPath(seed = randomSeed(), difficulty = 'normal', mode
   g.cleared = true
   g.gates = { west: {}, east: {} }
   g.light = { sites: [], location: 'timberwatch', deaths: [] }
+  delete g.personalGold
   g.gold = 0
   g.towers = []
   g.greatwood = { version: GREATWOOD_VERSION, completed: true }

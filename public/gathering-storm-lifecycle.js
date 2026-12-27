@@ -542,6 +542,7 @@ export function enterGatheringStorm(g, { seed, parked = null } = {}) {
   g.gatheringStorm = newGatheringStormState(g, { completed })
   g.gatheringStorm.secured = false
   g.gatheringStorm.completed = completed
+  delete g.personalGold
   g.gold = g.gatheringStorm.tuning.gold
   g.hp = g.gatheringStorm.tuning.hearts
   g.tick = 0
@@ -622,6 +623,7 @@ export function freshGatheringStorm(seed = randomSeed(), difficulty = 'normal', 
   g.cleared = true
   g.gates = { west: {}, east: {} }
   g.light = { sites: [], location: 'timberwatch', deaths: [] }
+  delete g.personalGold
   g.gold = 0
   g.towers = []
   g.greatwood = { version: 2, completed: true }

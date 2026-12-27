@@ -1,5 +1,6 @@
 // German command, HUD, role, enemy, camp, Rook and discovery copy.
 export default {
+  "hud.goldSplit": "Die Hälfte des Kopfgelds für deine Kills und Turmkills geht an dich, die andere ans Team. Du zahlst zuerst mit eigenem Gold.",
   "hud.sharedGold": "Gemeinsames Gold",
   "hud.connecting": "Verbinde…",
   "hud.startNextWave": "Nächste Welle jetzt starten",
@@ -528,7 +529,7 @@ export default {
   "hud.endlessPath": "Endlos · Halte einen Weg offen",
   "hud.escortHint": "Begleite die türkisen Minions · Rechtsklick auf die roten Türme, dann auf den Nexus",
   "hud.focusStatus": "Fokus · {name} · {count} von {total} ausgewählten Türmen{others}",
-  "hud.goldBounty": "Gemeinsames Gold · Kopfgeld in Ruinen bei {percent} %",
+  "hud.goldBounty": "Kopfgeld in Ruinen bei {percent} %",
   "hud.goldLand": "Gold für dieses Land · Türme bleiben stehen, wo sie stehen",
   "hud.goldNow": "Gold {cost} ({gold} jetzt)",
   "hud.holdFlagsHint": "Halte Flaggen, um Gegnertickets abzuziehen · Jeder Tod kostet 1 Ticket",

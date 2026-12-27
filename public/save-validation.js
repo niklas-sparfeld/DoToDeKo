@@ -1,3 +1,4 @@
+import { sharedGold } from './gold.js'
 import { rules } from './config.js'
 import {
   W, H, boardHeight, boardTiles, GREATWOOD_WIDTH, GREATWOOD_HEIGHT,
@@ -486,6 +487,11 @@ export function storedGame(state) {
   const tiles = state.width * (branch ? boardHeight(state) : H)
   if (![state.frontier, state.depth, state.tick, state.wave].every(Number.isInteger)) return false
   if (state.frontier < 1 || state.depth < 1 || state.tick < 0 || state.wave < 0) return false
+  if (state.personalGold !== undefined && (!isRecord(state.personalGold) ||
+      !Object.entries(state.personalGold).every(([seat, amount]) =>
+        /^[1-9]\d*$/.test(seat) && Number.isSafeInteger(Number(seat)) &&
+        Number.isFinite(amount) && amount >= 0 && Number.isSafeInteger(amount * 2)) ||
+      sharedGold(state) < 0)) return false
   if (!Number.isFinite(state.gold) || !Number.isFinite(state.hp)) return false
   if (state.difficulty !== undefined && !rules.wave.difficulties?.[state.difficulty]) return false
   if (!Number.isFinite(state.countdown)) return false

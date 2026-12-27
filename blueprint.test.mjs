@@ -597,3 +597,18 @@ test('personal movement is speed-limited, expires, and yields back to constructi
   act(worker, { kind: 'deploy', type: -1 })
   assert.equal(act(worker, { kind: 'blueprintMove', a: 1, b: 0 }), 'Blueprint builder required')
 })
+
+test('Engineer previews and dispatch cannot use another seat’s personal gold', () => {
+  const g = blueprintGame()
+  standNearRow(g)
+  const price = rules.towers[0].levels[0].cost
+  g.gold = 2 * price
+  g.personalGold = { 1: price / 2, 2: price }
+  const cells = cellsOf(ROW6.slice(0, 2))
+  assert.deepEqual(evaluateBlueprint(g, g.party[0], cells).cells.map(c => c.state), ['new', 'waiting'])
+  assert.equal(act(g, { kind: 'blueprint', cells }), undefined)
+  step(g)
+  assert.equal(g.towers.length, 1)
+  assert.equal(g.gold, price)
+  assert.deepEqual(g.personalGold, { 1: 0, 2: price })
+})

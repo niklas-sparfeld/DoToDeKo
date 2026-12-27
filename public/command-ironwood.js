@@ -1,5 +1,6 @@
 // World 14 · Ironwood recipe, weapon and square-mark commands. Shared squares
 // require every affected builder's agreement before gold is spent.
+import { availableGold, spendGold } from './gold.js'
 import { rules } from './config.js'
 import { pushNotice } from './notices.js'
 import { sectorEnd } from './world.js'
@@ -117,19 +118,16 @@ function commitCombineNow(g, proposal, preview, recipe) {
   if (!sameOwners(fresh.owners, proposal.owners)) return 'Selection changed'
   const slotError = constructionSlotError(g, proposal.player, fresh.missing.length)
   if (slotError) return slotError
-  if (g.gold < fresh.cost) return 'Need more gold'
+  if (availableGold(g, proposal.player) < fresh.cost) return 'Need more gold'
   const waiting = fresh.existing.some(entry =>
     (entry.tower && entry.building > 0) || entry.planned)
   if (!fresh.missing.length && !waiting) {
-    const error = formIronwoodWeapon(g, recipe.id, proposal.tiles)
+    const error = formIronwoodWeapon(g, recipe.id, proposal.tiles, { player: proposal.player })
     return error ?? undefined
   }
-  g.gold -= fresh.cost
   const error = startRecipeOrder(g, fresh, recipe, proposal.player)
-  if (error) {
-    g.gold += fresh.cost
-    return error
-  }
+  if (error) return error
+  spendGold(g, proposal.player, fresh.cost)
   const plan = recipeState(g).recipePlans.at(-1)
   plan.proposalId = proposal.id
   recipeState(g).marks = (recipeState(g).marks ?? []).filter(mark =>
@@ -158,7 +156,7 @@ function proposeCombine(g, command, h, player) {
   if (preview.usingRecipePlan) return 'Recipe already ordered'
   const slotError = constructionSlotError(g, player, preview.missing.length)
   if (slotError) return slotError
-  if (g.gold < preview.cost) return 'Need more gold'
+  if (availableGold(g, player) < preview.cost) return 'Need more gold'
   const previewTowers = [
     ...g.towers,
     ...preview.missing.map(entry => ({ i: entry.i, type: entry.type })),

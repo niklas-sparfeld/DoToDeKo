@@ -1,6 +1,7 @@
 // Gold-panel building counters: personal/team slot usage, seat dots, hover
 // breakdown and the legacy forest/battlefield pool displays. createHud keeps
 // panel visibility ordering and the shared builds-breakdown hover state.
+import { sharedGold } from './gold.js'
 import { isForestBoard } from './world.js'
 import { plannedBuilds } from './actions.js'
 import { buildingCap, builtBuilds, partyBuildingCap } from './state.js'
@@ -60,14 +61,14 @@ export function createBuildsHud(app, { syncBuildsBreakdown }) {
         ? tr('hud.nextGrant', {
           seconds: Math.ceil(watchGrant.inTicks / 20), gold: watchGrant.gold, slots: watchGrant.slots,
         })
-        : '', tr('hud.sharedPurse', { gold: g.gold ?? 0 })]
+        : '', tr('hud.sharedPurse', { gold: sharedGold(g) })]
       : []
     // Snapshots arrive at simulation frequency. Rebuild only when visible
     // slot data, ownership or player presentation changes.
     const key = JSON.stringify([local, usage.team, usage.rows,
       g.run?.roster?.map(p => [p.seat, playerName(p), playerColor(p)]),
       isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)
-        ? [g.gold, watchGrant?.inTicks, watchGrant?.at, (g.threeWatches ?? g.forkedPath ?? g.ironwood ?? g.gatheringStorm)?.tuning?.slots] : null])
+        ? [sharedGold(g), watchGrant?.inTicks, watchGrant?.at, (g.threeWatches ?? g.forkedPath ?? g.ironwood ?? g.gatheringStorm)?.tuning?.slots] : null])
     if (key === slotHudKey) return
     slotHudKey = key
     const localRow = usage.bySeat.get(local) ??
