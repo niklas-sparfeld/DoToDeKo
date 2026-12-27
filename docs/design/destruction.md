@@ -11,7 +11,7 @@ away. A second player sees the same holes and can follow through them.
 | World | Rifleman equipment | Environment |
 | --- | --- | --- |
 | All existing Journey and Endless worlds, legacy runs and saves | Unchanged, no launcher | No new voxel or ground damage. Preserve existing actor, objective and structure damage |
-| Sprengplatz | Launcher, pistol and replenishing explosive grenade | Destructible rigid scenery. Test tile damage separately |
+| Sprengplatz | Launcher, pistol and replenishing explosive grenade | Destructible rigid scenery. Test elevation changes separately |
 | Future worlds explicitly opting in | Enable the launcher and destructive HE grenades only where authored | Reuse the proven rules. Ground damage requires its own opt-in |
 
 Only Rifleman-fired rockets and Rifleman explosive grenades may edit the world.
@@ -183,33 +183,96 @@ Remove them with the surface. No damage ticks, propagation or saved fire state.
   Server restart and reconnect restore exact holes. Explicit playground reset
   advances the layout generation so stale patches cannot restore old damage.
 
-## Optional ground damage in two steps
+## Terrain experiment · height changes and movement classes
 
-Keep the collision floor flat. A crater is a visible scar with a whole-tile
-movement effect. A trench is a line of adjacent scarred tiles. Neither grants
-cover or changes elevation, sight, projectile paths or foundation support.
+Use the same rule for a natural ledge, a step at a doorway and a crater rim.
+**Passability belongs to a crossing in a direction for a particular unit.**
+A deep trench can be easy to walk along, impossible to climb out of at one
+end and accessible by a staircase at the other. Flat ground inside it costs
+normal movement. Store heights, never slow or blocked flags on a tile.
 
-1. **Slow first.** For an eligible blast reaching exposed ground, accumulate
-   bounded integer damage per tile using g.width. Count each tile once per
-   impact, with distance falloff and cover checks. Ignore airbursts outside
-   ground reach, protected lanes, spawn and foundation tiles. At the first
-   threshold draw churned earth and apply one speed multiplier while the
-   Rifleman's center is on that tile. No stacking or permanent slowdown.
-   Persist the capped value and derive the state on load.
-2. **Block only after movement tests.** At the second threshold show a clearly
-   broken lip and mark the entire tile impassable. Check swept body radius in
-   moveBody and forced movement, including diagonal corners and jumps. Keep
-   rays unobstructed. Cap damage below blocking if occupied or if the staged
-   change cuts any player's return path to spawn. Resolve simultaneous tiles
-   in stable ID order against all accepted changes. Leave blocking disabled
-   if the clearance-aware return check is too costly or unreliable.
+### Shared rule
 
-Use a separate terrain permission with off, slow and blocking stages. A future
-world with overhead units must also teach navigation and pathing about costs
-and blocked edges, invalidate cached routes and previews, and preserve keep
-connectivity from every entry, live walker and moving destination via g.next.
-Apply those route checks to structural breaches too. Keep this integration
-outside the playground milestone.
+Start with two concrete consumers, the Rifleman in the range and the overhead
+walker in navigation tests. Define a movement profile per class. A unit can
+select a different profile by ID when authored. Keep the resolved profile
+stable for a movement segment. Use existing body radius, height and stance
+for clearance. Add four nonnegative integer parameters with the following
+meaning.
+
+| Field | Meaning |
+| --- | --- |
+| maxUp | Largest single rise the unit can walk up, in voxels |
+| maxDown | Largest single drop the unit can walk down, in voxels |
+| upCost | Extra movement distance per voxel climbed, in thousandths of a tile |
+| downCost | Extra movement distance per voxel descended, in the same units |
+
+In a pure helper shared by navigation and movement, take the signed difference
+between successive supported floor heights in integer voxels. For positive
+differences use maxUp and upCost, for negative use maxDown and downCost.
+Reject a magnitude **greater** than the relevant limit. Otherwise charge
+absolute magnitude times directional cost **once** in addition to horizontal
+distance. Flat steps add zero. Do not treat small rises as one large cliff
+or cancel a rise against the next drop.
+
+Illustrative fixture only. With maxUp 4, maxDown 6, upCost 100 and downCost
+50, a one-tile crossing up four costs 1,400 instead of 1,000. Coming back
+costs 1,200. A five-voxel ledge permits descent only. A second class with
+maxUp 6 can climb it. Two three-voxel stairs are walkable for both if each
+landing supports the body. Tune the range separately from these test values.
+
+### Movement and path agreement
+
+- In public/voxel-world.js and camp.js use the same profile for grounded
+  step reach and downward snapping. Today moveBody and the landing check
+  have separate thresholds. Sweep the actual footprint and check ceilings
+  before accepting a new support height. Compare successive contact heights,
+  including intermediate surfaces, even if a tick crosses several boundaries.
+  Count one transition when the support changes, never per foot sample, axis
+  probe, failed move or frame spent touching a ledge.
+- Spend horizontal movement budget plus the step cost. For continuous input
+  consume remaining budget on a successful crossing and carry any unpaid
+  distance into subsequent ticks before further horizontal travel. Persist
+  that remainder for replay and reconnect. Pay it down even if input stops.
+  Do not freeze gravity or accumulate credit while idle. Block only the
+  offending direction and allow sliding. Jumping uses existing airborne
+  clearance and landing rules. A walk limit is not an invisible wall in
+  midair. Forced falls when support disappears still use gravity.
+- For public/navigation.js and pathing.js use the same ordered transitions
+  for swept edges, route previews, shortcuts and actual travel. Add their
+  cost to the existing integer cardinal or diagonal distance. In buildRoute,
+  visit(i, n, length) expands backwards from the goal, so evaluate **n → i**.
+  Check both sides of diagonal corners for legal clearance without charging
+  both alternative paths. Key cached routes and obstacle projections by
+  relevant profile and geometry revision. Invalidate affected neighbors too.
+  Verify that a longer flat detour wins when it takes less time.
+- Keep existing worlds on their current movement behavior. An authored world
+  can enable step costs independently of excavation. In future TD worlds
+  keep g.next for the default raider profile and derive separate routes only
+  for distinct movement profiles in use. Validate every required entry,
+  walker and moving destination to the keep for its own class before edits
+  or construction. Do not change global walker clearance for the experiment.
+
+### Creating the steps
+
+Start on a level range with one bounded integer depth per tile using g.width.
+A Rifleman rocket or HE burst reaching exposed ground lowers the center
+more than the rim. Repeated hits deepen it to a cap. Adjacent depressions
+form trenches. Protect spawn, the return lane and foundations. Leave authored
+rigid anchors fixed. No soil overhangs or undermining.
+
+Compose the depth with the ground sampled by terrainBase and terrainGrid.
+Use the same edited surface for rendered tops and sides, topAt, traceGround,
+grenade contact, aiming and feet. Persist sparse depth changes with the other
+edits. This introduces real elevation and potentially cover. Test the rule
+on authored steps before implementing excavation.
+
+Prevent one-way traps. Test candidate cuts as a batch with the Rifleman's
+directed walking graph, without relying on jumps. Every reachable floor must
+retain a walk back to spawn, including current player positions. A voluntary
+jump must also have a safe landing exit on the range. Protect occupied ground
+and reject unsafe cuts while preserving independent rigid damage. Start with
+shallow cuts, then enable steeper rims once return paths are verified.
 
 ## Delivery and acceptance
 
@@ -227,11 +290,16 @@ outside the playground milestone.
    cuts in reversed order, anchor loss, correct HP and a player on a falling
    floor. Verify both clients agree after restart and no damage leaks between
    runs. Reject launcher equip, buy and fire in every existing world.
-4. **Terrain experiment.** Only after the rigid tests pass, demonstrate slow,
-   recovery on exit, connected scars, then optional blocking. Verify spawn,
-   foundations, occupied tiles, a simultaneous ring of blasts, diagonal escape,
-   unchanged ray heights, restart and shared reset. Slow alone is a valid
-   stopping point if blocking fails its safety checks.
+4. **Authored steps.** Test both classes at, below and above each limit,
+   asymmetric costs, a narrow ridge, stairs, diagonal corners, headroom,
+   jumping, sliding, saved movement debt and a faster detour. Compare planned
+   and measured travel time within one simulation tick. Verify legacy movement
+   in navigation, traversal, camp and journey tests.
+5. **Excavation.** Show an HE crater and a connected trench with a gradual
+   exit and a steep side. Verify level travel along the bottom, ray contact,
+   shared rendering, protected foundations, simultaneous cuts, no trapped
+   players, restart and reset. Keep excavation optional if safety or performance
+   checks fail.
 
 Add a repeatable headless destruction benchmark alongside collision-bench.mjs.
 At each gate compare intact, typical, sustained and worst legal loads on the

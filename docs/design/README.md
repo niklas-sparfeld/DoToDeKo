@@ -8,7 +8,7 @@
 
 ## Pending plans and sign-off
 
-- [Destructible worlds](destruction.md) plans the Endless Sprengplatz for Rifleman rockets, explosive grenades, voxel collapse and optional tile damage.
+- [Destructible worlds](destruction.md) plans the Endless Sprengplatz for Rifleman rockets, explosive grenades, voxel collapse and class-specific movement over uneven ground.
 
 - [Deep Wood quintology](deep-wood.md) covers Worlds 11–15, from the Greatwood and the Three Watches through tower specializations and combined weapons to the Gathering Storm.
 
