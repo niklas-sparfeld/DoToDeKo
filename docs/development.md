@@ -4,6 +4,7 @@ Start with the row for your change. Source names without extensions mean
 `public/<name>.js`. Test names mean `<name>.test.mjs` at the repository root.
 See [AGENTS.md](../AGENTS.md) for workflow and publishing.
 For planned work on agent token costs, see the [six-batch plan](agent-cost/README.md).
+For adding a world or Camp road, start with [add-world.md](add-world.md).
 
 | Change | Start here | Related | Focused tests |
 |---|---|---|---|
@@ -148,9 +149,10 @@ reuse [hero fixtures](../tests/hero.mjs).
   panel contract. Keep pointers here when ownership moves.
 - **Tiles** — `W` is a sector width. Use `row * g.width + column` in the
   continuous world. Convert with `localTile` and `globalTile` in `world.js`.
-  Revealing land shifts old IDs and positions. Check `remapTiles` in
-  `continuation.js` when adding stored coordinates. Keep earlier sectors
-  accessible.
+  Forest graphs use `isForestBoard`/`isForestMap` and `boardRow`; keep branch
+  predicates versioned in `greatwood-map.js`/`three-watches-map.js`. Revealing
+  land shifts old IDs and positions. Check `remapTiles` in `continuation.js`
+  when adding stored coordinates. Keep earlier sectors accessible.
 - **Commands** — `client.js` owns `app` and receives snapshots via `net.js`.
   Clients preview. The server validates the session token and calls
   `act(game, command, undefined, seat)` for simulation commands. Success
@@ -188,12 +190,17 @@ reuse [hero fixtures](../tests/hero.mjs).
   installation, `saveCheckpoint` and `snapshotState`; `save-validation.js` owns
   `storedGame` and the branch validators; `save-normalize.js` owns restoration
   normalization and legacy conversions; `state.js` keeps run orchestration,
-  checkpoint replay and the public facade. `modes.js` owns mode and world lookup;
-  `fresh.js` owns base run construction and onward progression;
+  checkpoint replay and the public facade. `modes.js` owns mode, world and
+  progression-row lookup; `fresh.js` owns base run construction and onward
+  progression;
   `continuation.js` owns northward expansion and coordinate remapping.
   `greatwood-lifecycle.js` and `three-watches-lifecycle.js` own each forest's
   restore, entry, departure and fresh setup, sharing only parking and parked-game
   installation in `forest-state.js`; keep their encounter state shapes separate.
+  `expedition.js` owns character and tower availability, `watch-trades.js` owns
+  trade restrictions, `building-slots.js` owns slot scope/totals and
+  `explore.js` owns shared forest visibility masks. New worlds follow
+  [add-world.md](add-world.md).
   `server.mjs` persists multiple runs with `saveSoon` and `saveNow`. Format 4
   loads directly; only predecessor format 3 converts on load, after validating
   every run and checkpoint, preserving an untouched `.v3.bak` first and

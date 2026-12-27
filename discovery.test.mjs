@@ -7,6 +7,7 @@ import { fresh } from './public/game.js'
 import { rules } from './public/config.js'
 import { onward, checkpoints } from './public/state.js'
 import { availableCharacters, ruinTile, levelLimit, towerLimit } from './public/expedition.js'
+import { worldProgressionIndex } from './public/modes.js'
 import {
   discoveryAction, discoveryCopy, discoveryReady, discoverySlot,
 } from './public/discovery.js'
@@ -72,6 +73,25 @@ test('progression keeps the ordered campaign fields and world picker indexes', (
   assert.equal(rules.worlds.find(world => world.id === 'blind-end').progressionIndex, 9)
   assert.equal(rules.worlds.find(world => world.id === 'blind-end').world, 10)
   assert.equal(rules.worlds.some(world => world.id === 'timberwatch-roads'), false)
+})
+
+test('world progression lookup keeps branch worlds and legacy practice rows aligned', () => {
+  for (const id of ['greatwood', 'three-watches']) {
+    const world = rules.worlds.find(entry => entry.id === id)
+    const g = fresh('endless', 1, 7, 'normal', undefined, id)
+    assert.equal(worldProgressionIndex(g), world.progressionIndex)
+  }
+  for (const [area, index] of [['ravine', 0], ['forest', 1], ['ruins', 3], ['camp', 4]]) {
+    const g = fresh(area, 1, 7)
+    assert.equal(worldProgressionIndex(g), index, area + ' practice row')
+  }
+  const journey = fresh('journey', 1, 7)
+  assert.equal(worldProgressionIndex(journey), 0)
+  journey.frontier = 3
+  assert.equal(worldProgressionIndex(journey), 2)
+  journey.frontier = 10
+  journey.gates = {}
+  assert.equal(worldProgressionIndex(journey), 9)
 })
 
 test('discovery helpers address the four unlock slots and preserve their copy', () => {
