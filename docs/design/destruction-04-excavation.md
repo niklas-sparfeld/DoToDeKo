@@ -15,7 +15,8 @@ must retain their original surface, movement and weapons.
   them. Trace from actual player positions beside walls.
 - The range warms directed solid crossings during setup. Cache each edge
   only for the same structure state, movement profile, local owner revisions
-  and relief. Only flat, unobstructed tiles use the direct height comparison.
+  and relief. Open soil needs no sweep when the movement profile can cross
+  the full depth range. Stricter profiles still trace uneven terrain.
 - Keep depth in voxels through `terrainBase`. Convert to world units once
   for collision. `install` must replace the non-enumerable ground lookup
   together with the rigid state, including when restoring into a live game.

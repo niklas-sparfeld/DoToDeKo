@@ -222,11 +222,17 @@ export function validateRangeTerrainExits(g, profile = RANGE_MOVEMENT_PROFILE) {
   }
   const rigid = rangeStaticVolume(g.range.version)
   const owners = g.structureState?.tileOwners
+  // If every possible soil transition is climbable, only solid crossings
+  // need a body sweep. Keep relief in their stamps for the neighbouring tiles.
+  const freeSoil = profile.maxUp >= MAX_RANGE_DEPTH && profile.maxDown >= MAX_RANGE_DEPTH
+  const solid = new Uint8Array(tiles)
   const signature = new Array(tiles)
   for (let i = 0; i < tiles; i++) {
     const list = owners?.get(x(i, width) + ',' + y(i, width))
     const soil = g.rangeGroundState?.relief.get(i)
-    if (list || rigid.has(i) || soil) signature[i] = (soil?.code ?? '') + 'r' + floorVoxel[i] + ':' + (list?.map(o => o.revision).join(',') ?? '')
+    if (list || rigid.has(i)) solid[i] = 1
+    if (solid[i] || soil) signature[i] = (soil?.code ?? '') + 'r' + floorVoxel[i] +
+      ':' + (list?.map(o => o.revision).join(',') ?? '')
   }
   let cache = sweeps.get(g.structureState)
   const key = profileSignature(profile)
@@ -239,6 +245,7 @@ export function validateRangeTerrainExits(g, profile = RANGE_MOVEMENT_PROFILE) {
     const diagonal = dc && dr
     const a = from + dc, b = from + dr * width
     if (diagonal && (!open(a) || !open(b))) return false
+    if (freeSoil && !solid[from] && !solid[to] && !solid[a] && !solid[b]) return true
     if (!signature[from] && !signature[to] && !signature[a] && !signature[b]) {
       const start = floorVoxel[from], end = floorVoxel[to]
       const middle = Math.max(start, end, floorVoxel[a], floorVoxel[b])
