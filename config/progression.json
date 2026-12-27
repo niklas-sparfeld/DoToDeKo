@@ -130,5 +130,13 @@
     "characters": [
       "builder"
     ]
+  },
+  {
+    "id": "forked-path",
+    "title": "The Forked Path",
+    "hint": "Deploy as a builder and choose a Watch trade. Bring a level III tower to IV and pick one of its two specializations; the choice lasts until sale. Set each aimed tower to First, Strongest, Weakest or Support. Splitters break into fast runners, plated guards shrug off small physical hits, and healers pulse nearby wounded allies. Hold the straight and both long roads.",
+    "characters": [
+      "builder"
+    ]
   }
 ]

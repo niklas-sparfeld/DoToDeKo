@@ -40,6 +40,11 @@ function statusTags(unit) {
   if (iceImmune) tags.push({ icon: 'slow', text: t('enemy.tag.iceImmune') })
   if (plantImmune) tags.push({ icon: 'pull', text: t('enemy.tag.plantImmune') })
   if (unit.vulnTicks > 0) tags.push({ icon: 'vuln', text: t('enemy.tag.marked') })
+  if (unit.stun > 0 && (unit.frostLockTick != null || unit.freezeLockTick != null))
+    tags.push({ icon: 'slow', text: t('enemy.tag.frozen') })
+  if (unit.plateBlocked > 0) tags.push({ icon: 'armor', text: t('enemy.tag.plated', { amount: unit.plateBlocked }) })
+  if (unit.healedTick != null && unit.healedTick > 0)
+    tags.push({ icon: 'heal', text: t('enemy.tag.healed') })
   if (unit.state === 'recall') tags.push({ icon: 'delay', text: t('enemy.tag.recalling') })
   else if (unit.state === 'retreat') tags.push({ text: t('enemy.tag.retreating') })
   return tags
@@ -94,6 +99,15 @@ export function enemyInfo(g, unit) {
       value: resist,
       suffix: magicLabel ? ' · ' + magicLabel : '',
     }),
+  })
+  if (!structure && stats.plate > 0) chips.push({
+    key: 'plate', icon: 'armor', label: t('enemy.stat.plate'), value: stats.plate,
+    title: t('enemy.stat.plateTitle', { value: stats.plate }),
+  })
+  if (!structure && stats.heal?.amount > 0) chips.push({
+    key: 'heal', icon: 'heal', label: t('enemy.stat.heal'), value: stats.heal.amount,
+    note: t('stats.healRange', { radius: stats.heal.radius }),
+    title: t('enemy.stat.healTitle', { value: stats.heal.amount }),
   })
   if (!structure && !laneCreep && stats.speed > 0) {
     const speed = +(stats.speed * 20).toFixed(1)

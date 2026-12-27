@@ -3,7 +3,7 @@
 // here beside the command so callers can inspect accepted cells and retries.
 import { rules, heroStats } from './config.js'
 import {
-  isGreatwood, isThreeWatches, isForestBoard, sectorStart, sectorEnd, fieldCell, boardHeight,
+  isGreatwood, isThreeWatches, isForkedPath, isForestBoard, sectorStart, sectorEnd, fieldCell, boardHeight,
 } from './world.js'
 import { isBlueprintType } from './builders.js'
 import { MAX_BLUEPRINT_CELLS } from './blueprint.js'
@@ -15,6 +15,7 @@ import { routeFor, walkRoute } from './pathing.js'
 import { pointOpen } from './navigation.js'
 import { blockedSite } from './light.js'
 import { threeWatchesPlacementError, threeWatchesPlacementWarning } from './three-watches.js'
+import { forkedPathPlacementError, forkedPathPlacementWarning, forkedPathRoutePreview } from './forked-path.js'
 import { reserveWatchTrade, watchAuraCoverage } from './watch-trades.js'
 import { engineerRobotUsage } from './blueprint-jobs.js'
 import { moveDestination } from './relocate.js'
@@ -98,7 +99,9 @@ export function evaluateBlueprint(g, h, rawCells) {
     reserved.delete(undefined)
     const blocked = isThreeWatches(g)
       ? threeWatchesPlacementError(g, towers, paths, next)
-      : greatwoodPlacementError(g, towers, paths, next)
+      : isForkedPath(g)
+        ? forkedPathPlacementError(g, towers, paths, next)
+        : greatwoodPlacementError(g, towers, paths, next)
     if (blocked) {
       for (const cell of result.newCells) cell.state = 'blocked'
       return blueprintError(result, blocked)
@@ -153,9 +156,11 @@ export function evaluateBlueprint(g, h, rawCells) {
   result.robotWaiting = result.newCells.filter(cell => cell.state === 'robot').length
   result.goldWaiting = result.newCells.filter(cell => cell.state === 'waiting').length
   result.waiting = result.newCells.some(cell => cell.state === 'waiting' || cell.state === 'robot')
-  if (isThreeWatches(g)) {
+  if (isThreeWatches(g) || isForkedPath(g)) {
     const warning = result.newCells
-      .map(cell => threeWatchesPlacementWarning(g, cell.i, cell.type))
+      .map(cell => isForkedPath(g)
+        ? forkedPathPlacementWarning(g, cell.i, cell.type)
+        : threeWatchesPlacementWarning(g, cell.i, cell.type))
       .find(Boolean)
     if (warning) result.warning = warning
     const coverage = result.newCells
@@ -165,6 +170,15 @@ export function evaluateBlueprint(g, h, rawCells) {
       })
       .filter(Boolean)
     if (coverage.length) result.coverage = coverage
+    if (isForkedPath(g) && result.newCells.length) {
+      const first = result.newCells[0]
+      const preview = forkedPathRoutePreview(g, next, first.i, first.type)
+      if (preview) {
+        Object.defineProperty(result, 'routePreview', { value: preview, enumerable: false, configurable: true })
+        Object.defineProperty(result, 'routes', { value: preview.routes, enumerable: false, configurable: true })
+        Object.defineProperty(result, 'covered', { value: preview.covered, enumerable: false, configurable: true })
+      }
+    }
   }
   return result
 }

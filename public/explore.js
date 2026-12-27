@@ -4,10 +4,9 @@ import { heroesAvailable } from './expedition.js'
 import { spawnGroundItem } from './inventory.js'
 import {
   W, H, FIELD_H, WOODS, fieldCell, fieldTile, localTree, regionX, x, y, localTile, depthAt, areaAt, sectorMap, mapAt, hashSeed, seededRandom,
-  greatwoodLocal, activeForestTile, isContinuation, isForestBoard,
+  greatwoodLocal, activeForestTile, isContinuation, isForestBoard, watchBranchState,
 } from './world.js'
 import { isGreatwood, greatwoodMaskBit, GREATWOOD_TILES } from './greatwood-map.js'
-import { isThreeWatches } from './three-watches-map.js'
 import { updateGreatwoodVision } from './greatwood-vision.js'
 
 const TILES = W * FIELD_H
@@ -32,7 +31,9 @@ function validExploredString(value, length = CHARS) {
 }
 
 function forestMask(g, key) {
-  return isThreeWatches(g) ? g.threeWatches?.[key] : g.greatwood?.[key]
+  return g?.branch === 'greatwood' ? g.greatwood?.[key]
+    : g?.branch === 'three-watches' || g?.branch === 'forked-path' ? watchBranchState(g)?.[key]
+      : undefined
 }
 
 function forestBit(g, i, key) {
@@ -136,7 +137,8 @@ function revealedCount(mask) {
 }
 
 export function revealedTiles(g) {
-  if (isThreeWatches(g)) return revealedCount(g.threeWatches?.explored)
+  if (g?.branch === 'three-watches' || g?.branch === 'forked-path')
+    return revealedCount(watchBranchState(g)?.explored)
   const exp = ensureExploration(g)
   if (isGreatwood(g)) return revealedCount(g.greatwood?.explored)
   return Object.keys(exp.explored).length

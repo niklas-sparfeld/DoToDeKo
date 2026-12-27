@@ -26,6 +26,8 @@ import { respawnTicks } from './camp-map.js'
 import { isGreatwood } from './greatwood-map.js'
 import { deathProgressTotal } from './greatwood.js'
 import { isThreeWatches } from './three-watches-map.js'
+import { isForkedPath } from './forked-path-map.js'
+import { TOWER_PRIORITIES, towerAimed, towerPriority } from './tower-targeting.js'
 import { tradeFor, tradeLocked, watchTrades } from './watch-trades.js'
 import { threeWatchesNextGrant, threeWatchesRemaining } from './three-watches.js'
 import { rookHudState } from './rook-ui.js'
@@ -347,6 +349,106 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     blueprintHud.refreshShortcutLabels(label)
   }
 
+  let branchKey = ''
+  let priorityKey = ''
+  function renderBranchChoices(g, towers, online, ended) {
+    const host = $('branchChoices')
+    if (!host) return
+    const eligible = isForkedPath(g) && towers.length
+      ? towers.filter(t => !t.fixed && !t.branch && rules.towers[t.type]?.branches?.length &&
+          (t.level ?? 0) + 1 === rules.towers[t.type].levels.length)
+      : []
+    if (!eligible.length) {
+      host.hidden = true
+      branchKey = ''
+      return
+    }
+    const type = eligible[0].type
+    const same = eligible.every(t => t.type === type)
+    const def = rules.towers[type]
+    const key = JSON.stringify([eligible.length, same ? type : 'mixed',
+      eligible.map(t => [t.id ?? t.i, t.level]), online, ended])
+    host.hidden = false
+    if (key === branchKey) return
+    branchKey = key
+    host.replaceChildren()
+    if (!same) return
+    for (const branch of def.branches ?? []) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'branch-choice'
+      button.dataset.branch = branch.id
+      button.disabled = !online || ended
+      const name = content('branch', branch.id, 'name', branch.name)
+      const desc = content('branch', branch.id, 'description', branch.description ?? '')
+      const cost = branch.cost * eligible.length
+      button.title = desc
+      button.textContent = name + ' · ' + tr('common.goldShort', { amount: cost }) + ' — ' + desc
+      button.setAttribute('aria-label', tr('tower.branchChoiceAria', {
+        name, cost, description: desc,
+      }))
+      button.onclick = () => {
+        if (!app.online || ended()) return
+        const payload = {
+          selection: eligible.map(t => [t.i, t.type, t.level]),
+          branch: branch.id,
+        }
+        if (isBlueprintType(app.g.hero?.type)) {
+          Object.assign(payload, {
+            planner: true,
+            phase: app.g.phase,
+            amount: cost,
+            towers: eligible.map(t => ({ id: t.id, i: t.i, type: t.type, level: t.level })),
+          })
+        }
+        send('upgrade', null, payload)
+      }
+      host.append(button)
+    }
+  }
+
+  function renderTargetPriorities(g, towers, online, ended) {
+    const host = $('towerPriorities')
+    if (!host) return
+    const aimed = isForkedPath(g) ? towers.filter(t => towerAimed(g, t)) : []
+    if (!aimed.length) {
+      host.hidden = true
+      priorityKey = ''
+      return
+    }
+    const current = aimed.every(t => towerPriority(t) === towerPriority(aimed[0]))
+      ? towerPriority(aimed[0]) : null
+    const key = JSON.stringify([current, aimed.length, online, ended,
+      aimed.map(t => [t.id ?? t.i, t.i, t.branch ?? ''])])
+    host.hidden = false
+    if (key === priorityKey) return
+    priorityKey = key
+    host.replaceChildren()
+    for (const priority of TOWER_PRIORITIES) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'priority-choice' + (current === priority ? ' active' : '')
+      button.dataset.priority = priority
+      button.disabled = !online || ended
+      button.setAttribute('aria-pressed', String(current === priority))
+      const label = tr('tower.priority.' + priority)
+      const title = tr('tower.priorityTitle.' + priority)
+      button.textContent = label
+      button.title = title
+      button.setAttribute('aria-label', title)
+      button.onclick = () => {
+        if (!app.online || ended()) return
+        send('priority', null, {
+          towers: aimed.map(t => ({
+            id: t.id, i: t.i, type: t.type, level: t.level, branch: t.branch ?? null,
+          })),
+          priority,
+        })
+      }
+      host.append(button)
+    }
+  }
+
   function update() {
     if (!app.g) return
     refreshShortcutLabels()
@@ -419,7 +521,13 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       const { cost, sale } = locked && !mixedOld ? { cost: 0, sale: 0 } : towerTotals(g, placed)
       $('upgrade').disabled = locked || fixed || !cost || !online || g.gold < cost
       const capped = placed.every(t => !rules.towers[t.type].levels[t.level + 1])
-      const price = locked ? '' : cost ? tr('common.goldShort', { amount: cost }) : capped ? tr('tower.max') : tr('tower.locked')
+      const branchChoice = isForkedPath(g) && placed.some(t => !t.branch &&
+        (t.level ?? 0) + 1 === rules.towers[t.type].levels.length &&
+        rules.towers[t.type]?.branches?.length)
+      const price = locked ? ''
+        : cost ? tr('common.goldShort', { amount: cost })
+          : branchChoice ? tr('tower.specialize')
+            : capped ? tr('tower.max') : tr('tower.locked')
       $('price').textContent = price
       $('upgrade').setAttribute('aria-label', tr(blueprint ? 'commands.upgradeTool' : 'commands.upgradeAria', { key: 'Q' }) + ' · ' + price)
       $('sell').setAttribute('aria-label', blueprint ? tr('commands.sellLabel') : tr('commands.sellAria', { key: 'R' }))
@@ -436,6 +544,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         : old ? ''
         : noBuild ? tr('hud.noBuildLand')
         : fixed ? tr('choices.fixedDevice')
+        : branchChoice ? tr('hud.chooseSpecializationHint')
         : g.gold < cost ? tr('error.needMoreGold', { amount: cost - g.gold })
         : cycleHint
       $('sell').title = fixed ? tr('choices.fixedDevice')
@@ -447,6 +556,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         ? tr('hud.readonlyFixed')
         : tr('hud.readonlyManage')
     }
+    renderBranchChoices(g, placed, online, ended())
+    renderTargetPriorities(g, placed, online, ended())
     const relocateButton = $('relocateTower')
     if (relocateButton) {
       const single = worker && placed.length === 1 ? placed[0] : null

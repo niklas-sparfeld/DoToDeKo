@@ -158,5 +158,20 @@
     "aliases": [
       "watches"
     ]
+  },
+  {
+    "id": "forked-path",
+    "name": "The Forked Path",
+    "act": 1,
+    "world": 13,
+    "area": "forest",
+    "depth": 5,
+    "progressionIndex": 13,
+    "description": "Return beyond the watches to broad open clearings. Choose one level IV specialization for each tower, aim its fire and hold a straight and two long roads against splitters, plated guards and healers.",
+    "blueprint": true,
+    "aliases": [
+      "fork",
+      "forked"
+    ]
   }
 ]

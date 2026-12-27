@@ -55,3 +55,13 @@
 #rosterPanel button { padding: 5px 9px; font: bold 11px system-ui; }
 #rosterPanel #closeParty { font-size: 16px; padding: 2px 8px; }
 .player-list .party-vacancy { justify-content: space-between; color: #a9c1bb; border-left-style: dashed; }
+
+.branch-choices, .tower-priorities { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.branch-choices[hidden], .tower-priorities[hidden] { display: none; }
+.branch-choice, .priority-choice {
+  padding: 4px 7px; border: 1px solid #4d6c78; border-radius: 5px;
+  background: #10212b; color: #eaf5ff; font: 700 11px system-ui; cursor: pointer;
+}
+.branch-choice:hover:not(:disabled), .priority-choice:hover:not(:disabled) { border-color: var(--gold); color: var(--gold); }
+.priority-choice.active { border-color: #a8ff9d; color: #c9ffc1; background: #173326; }
+.branch-choice:disabled, .priority-choice:disabled { opacity: .45; cursor: default; }

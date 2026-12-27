@@ -1,5 +1,5 @@
 import { W, H, x, y, worldCell, fieldCell, localTree, localTile, mapAt, pads, hashSeed,
-  regionX, yardBarricadeAt, yardBarricadeRaised, yardBarricadeHeight, isGreatwood, isThreeWatches, isForestBoard, isForestMap } from './world.js'
+  regionX, yardBarricadeAt, yardBarricadeRaised, yardBarricadeHeight, isGreatwood, isThreeWatches, isForkedPath, isForestBoard, isForestMap } from './world.js'
 import { terrainBase, terrainGrid } from './terrain.js'
 import { treeModel, roadside, trailMarker, sunkenBoardwalk, sunkenPad } from './land-models.js'
 import { ruinVolume } from './ruin-volume.js'
@@ -14,11 +14,11 @@ const towers = new WeakMap(), clearings = new Map()
 export function towerVolume(t) {
   const model = rules.towers[t.type]
   if (!towers.has(model)) towers.set(model, new Map())
-  const cache = towers.get(model), key = (t.level ?? 0) * 2 + Number(!!t.building)
+  const cache = towers.get(model), key = (t.level ?? 0) * 2 + Number(!!t.building) + '/' + (t.branch ?? '')
   if (!cache.has(key)) {
     const scale = towerScale(t)
     cache.set(key, compile(box => tower((x, y, z, w, h, d, color) =>
-      box(x, y * scale, z, w, h * scale, d, color), model, t.level ?? 0)).get(0))
+      box(x, y * scale, z, w, h * scale, d, color), model, t.level ?? 0, t.branch ?? null)).get(0))
   }
   return cache.get(key)
 }

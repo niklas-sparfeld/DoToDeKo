@@ -63,17 +63,19 @@ test('server creates Endless runs on the chosen world and keeps legacy aliases w
     assert.deepEqual(list.data.worlds.map(world => world.id), [
       'ravine', 'mosswood-pass', 'old-foundry', 'sunken-road', 'timberwatch',
       'rime-cut', 'halyards', 'ferry-bell', 'lamp-house', 'blind-end', 'greatwood', 'three-watches',
+      'forked-path',
     ])
     assert.deepEqual(
       list.data.worlds.map(world => world.name),
       [
         'ravine', 'mosswood-pass', 'old-foundry', 'sunken-road', 'timberwatch',
         'rime-cut', 'halyards', 'ferry-bell', 'lamp-house', 'blind-end', 'greatwood', 'three-watches',
+        'forked-path',
       ].map(id => content('world', id, 'name')),
     )
     assert.deepEqual(
       list.data.worlds.map(world => [world.act, world.world]),
-      [[1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 7], [1, 8], [1, 9], [1, 10], [1, 11], [1, 12]],
+      [[1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 7], [1, 8], [1, 9], [1, 10], [1, 11], [1, 12], [1, 13]],
     )
     assert.equal(list.data.worlds.find(world => world.id === 'timberwatch').blueprint, false)
     assert.equal(list.data.worlds.find(world => world.id === 'greatwood').blueprint, true)
@@ -133,8 +135,8 @@ test('server starts Journey on the chosen world and applies world-config bluepri
     const { cookie } = await login(server.port)
     const catalog = await api(server.port, cookie, '/catalog')
     assert.equal(catalog.status, 200)
-    assert.equal(catalog.data.worlds.length, 12)
-    assert.equal(catalog.data.progression.length, 13)
+    assert.equal(catalog.data.worlds.length, 13)
+    assert.equal(catalog.data.progression.length, 14)
 
     const journey = await api(server.port, cookie, '/runs', {
       method: 'POST', body: { mode: 'journey', world: 'old-foundry', name: 'Foundry start' },

@@ -1,6 +1,7 @@
 import { boardHeight, fieldMargin, worldCell, x, y, sectorStart, sectorEnd, regionX, sectorWidth, W, START, isForestBoard } from './world.js'
 import { isGreatwood } from './greatwood-map.js'
 import { isThreeWatches } from './three-watches-map.js'
+import { isForkedPath } from './forked-path-map.js'
 import { bells } from './light-ui.js'
 import { planningFocus } from './camera-focus.js'
 import { createDiscovery } from './discovery.js'
@@ -908,7 +909,7 @@ function handleSnapshot(snapshot) {
       if (snapshot.greatwood?.phase === 'opening' && snapshot.hero?.i != null)
         focus(snapshot.hero.i, snapshot)
       else focus(sectorEnd(snapshot), snapshot)
-    } else if (isThreeWatches(snapshot)) {
+    } else if (isThreeWatches(snapshot) || isForkedPath(snapshot)) {
       focus(sectorEnd(snapshot), snapshot)
       view.zoom(Math.min(1.7, Math.max(0.75, view.w / 1250)))
     }
@@ -937,6 +938,8 @@ function handleSnapshot(snapshot) {
     if (app.hero) app.tool = 'move'
     toast(isThreeWatches(snapshot)
       ? t(snapshot.threeWatches?.secured ? 'deploy.toast.threeWatchesSecured' : 'deploy.toast.greatwoodCleared')
+      : isForkedPath(snapshot)
+      ? t(snapshot.forkedPath?.secured ? 'deploy.toast.forkedPathSecured' : 'deploy.toast.greatwoodCleared')
       : isGreatwood(snapshot)
       ? t(snapshot.greatwood?.secured ? 'deploy.toast.greatwoodSecured' : 'deploy.toast.greatwoodCleared')
       : snapshot.light

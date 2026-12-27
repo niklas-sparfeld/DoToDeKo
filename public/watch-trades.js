@@ -2,11 +2,15 @@
 // serializable-state helpers shared by simulation, actions, bots and UI.
 import { rules } from './config.js'
 import { isThreeWatches } from './three-watches-map.js'
+import { isForkedPath } from './forked-path-map.js'
+
+export const isWatchWorld = g => isThreeWatches(g) || isForkedPath(g)
+export const watchTradeState = g => isThreeWatches(g) ? g?.threeWatches : isForkedPath(g) ? g?.forkedPath : null
 
 export const WATCH_TRADE_IDS = Object.freeze(['rigger', 'bowyer', 'bellfounder'])
 
 export function watchTrades(g) {
-  return g?.threeWatches?.tuning?.trades ?? rules.wave.threeWatches?.trades ?? []
+  return watchTradeState(g)?.tuning?.trades ?? rules.wave.threeWatches?.trades ?? []
 }
 
 export function watchTrade(id) {
@@ -24,18 +28,18 @@ export function towerTrade(type) {
 // Trade towers stay explicit: an unlocked seat may use any trade until it
 // reserves one, while a locked or chosen plan admits only matching posts.
 export function tradeTowerAllowed(g, player, type) {
-  if (!isThreeWatches(g)) return true
+  if (!isWatchWorld(g)) return true
   const trade = towerTrade(type)
   if (!trade) return true
-  const value = g?.threeWatches?.trades?.[String(player)] ?? null
+  const value = watchTradeState(g)?.trades?.[String(player)] ?? null
   const locked = tradeLocked(g, player)
   if (value == null) return !locked
   return value === trade
 }
 
 export function tradeTowerIndices(g, player) {
-  if (!isThreeWatches(g)) return []
-  const value = g?.threeWatches?.trades?.[String(player)] ?? null
+  if (!isWatchWorld(g)) return []
+  const value = watchTradeState(g)?.trades?.[String(player)] ?? null
   if (!value) return []
   return (rules.towers ?? []).flatMap((tower, index) => tower.trade === value ? [index] : [])
 }
@@ -55,17 +59,18 @@ export function isAttackTower(type) {
 }
 
 export function tradeFor(g, seat) {
-  if (!isThreeWatches(g) || !g.threeWatches) return null
-  const value = g.threeWatches.trades?.[String(seat)]
+  const state = watchTradeState(g)
+  if (!state) return null
+  const value = state.trades?.[String(seat)]
   return WATCH_TRADE_IDS.includes(value) ? value : null
 }
 
 export function tradeLocked(g, seat) {
-  return !!g?.threeWatches?.lockedTrades?.[String(seat)]
+  return !!watchTradeState(g)?.lockedTrades?.[String(seat)]
 }
 
 export function tradePlanError(g, player, type) {
-  if (!isThreeWatches(g)) return null
+  if (!isWatchWorld(g)) return null
   const trade = towerTrade(type)
   if (!trade) return null
   const chosen = tradeFor(g, player)
@@ -80,7 +85,8 @@ export function tradePlanError(g, player, type) {
 // Lock a seat's trade on the first specialist reservation (or aura plan). A
 // seat with no prior pick adopts the matching trade.
 export function reserveWatchTrade(g, player, types) {
-  if (!isThreeWatches(g) || !g.threeWatches) return null
+  const state = watchTradeState(g)
+  if (!state) return null
   const trades = [...new Set((Array.isArray(types) ? types : [types])
     .map(type => towerTrade(type)).filter(Boolean))]
   if (!trades.length) return null
@@ -92,21 +98,23 @@ export function reserveWatchTrade(g, player, types) {
     return null
   }
   if (chosen && chosen !== trade) return 'Trade does not match this plan'
-  g.threeWatches.trades[String(player)] = trade
-  g.threeWatches.lockedTrades[String(player)] = true
+  state.trades[String(player)] = trade
+  state.lockedTrades[String(player)] = true
   return null
 }
 
 export function chooseWatchTrade(g, player, id) {
-  if (!isThreeWatches(g) || !g.threeWatches) return 'Action unavailable'
+  const state = watchTradeState(g)
+  if (!state) return 'Action unavailable'
   if (!WATCH_TRADE_IDS.includes(id)) return 'Unknown trade'
   if (tradeLocked(g, player)) return 'Trade locked'
-  g.threeWatches.trades[String(player)] = id
+  state.trades[String(player)] = id
   return undefined
 }
 
 export function lockWatchTrades(g) {
-  if (!isThreeWatches(g) || !g.threeWatches) return
+  const state = watchTradeState(g)
+  if (!state) return
   const seats = new Set()
   for (const h of g.party ?? [])
     if (Number.isInteger(h?.player) && h.player > 0) seats.add(h.player)
@@ -119,10 +127,10 @@ export function lockWatchTrades(g) {
   for (const seat of [...seats].sort((a, b) => a - b)) {
     if (!tradeFor(g, seat)) {
       const pick = WATCH_TRADE_IDS.reduce((a, b) => counts.get(a) <= counts.get(b) ? a : b)
-      g.threeWatches.trades[seat] = pick
+      state.trades[seat] = pick
       counts.set(pick, counts.get(pick) + 1)
     }
-    g.threeWatches.lockedTrades[seat] = true
+    state.lockedTrades[seat] = true
   }
 }
 
@@ -140,7 +148,8 @@ function auraActive(g, tower) {
 export function deriveWatchAuras(g, excludeTile = null) {
   const bonuses = new Map()
   if (!g || !Array.isArray(g.towers)) return bonuses
-  const radius = g.threeWatches?.tuning?.auraRadius ?? rules.wave.threeWatches?.auraRadius ?? 3
+  const radius = watchTradeState(g)?.tuning?.auraRadius ??
+    rules.wave.threeWatches?.auraRadius ?? rules.wave.forkedPath?.auraRadius ?? 3
   const width = g.width ?? 155
   const auras = []
   for (const tower of g.towers) {
@@ -197,7 +206,7 @@ export function watchAuraCoverage(g, tile, type) {
   if (!aura || !Number.isInteger(tile)) return null
   const width = g.width ?? 155
   const col = tile % width, row = Math.floor(tile / width)
-  const radius = aura.radius ?? g.threeWatches?.tuning?.auraRadius ?? 3
+  const radius = aura.radius ?? watchTradeState(g)?.tuning?.auraRadius ?? 3
   const active = [], planned = []
   for (const tower of g.towers ?? []) {
     if (!tower || !isAttackTower(tower.type) || tower.fixed) continue

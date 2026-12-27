@@ -1,40 +1,381 @@
 [
-  {"id":"watchtower","name":"Watchtower","description":"Fires rapid physical shots at one enemy.","structure":"deck","color":"#ac4932","levels":[
-    {"cost":10,"attack":3,"magic":0,"range":3.2,"delay":12,"radius":0},
-    {"cost":8,"attack":5,"magic":0,"range":3.7,"delay":11,"radius":0},
-    {"cost":12,"attack":8,"magic":0,"range":4.2,"delay":10,"radius":0}
-  ]},
-  {"id":"ember","name":"Ember","description":"Burns groups with a burst of magic on impact.","structure":"rune","color":"#e89a40","levels":[
-    {"cost":16,"attack":0,"magic":8,"range":2.7,"delay":30,"radius":1.6},
-    {"cost":12,"attack":0,"magic":13,"range":3,"delay":28,"radius":1.9},
-    {"cost":16,"attack":0,"magic":19,"range":3.3,"delay":26,"radius":2.2}
-  ]},
-  {"id":"spire","name":"Spire","description":"Hits one enemy hard from long range. Fires slowly.","structure":"solid","color":"#74b9ce","levels":[
-    {"cost":14,"attack":13,"magic":0,"range":5.3,"delay":38,"radius":0},
-    {"cost":10,"attack":22,"magic":0,"range":5.7,"delay":37,"radius":0},
-    {"cost":14,"attack":31,"magic":0,"range":6.2,"delay":34,"radius":0}
-  ]},
-  {"id":"frost","name":"Frost","description":"Sprays ice for two seconds of slow. Strongest chill wins.","structure":"rune","color":"#9deaff","levels":[
-    {"cost":18,"attack":0,"magic":2,"range":3,"delay":30,"radius":1.3,"slow":30,"slowTicks":40},
-    {"cost":12,"attack":0,"magic":2,"range":3,"delay":30,"radius":1.6,"slow":35,"slowTicks":40},
-    {"cost":16,"attack":0,"magic":2,"range":3,"delay":30,"radius":1.9,"slow":40,"slowTicks":40}
-  ]},
-  {"id":"briar-patch","name":"Briar Patch","description":"Roots a group and holds it still.","structure":"rune","color":"#7dbb63","trade":"rigger","role":"specialist","levels":[
-    {"cost":20,"attack":0,"magic":8,"range":4,"delay":40,"radius":1.5,"rootTicks":15}
-  ]},
-  {"id":"knot-post","name":"Knot Post","description":"Nearby towers gain one extra tile of range.","structure":"deck","color":"#b78a5a","trade":"rigger","role":"aura","levels":[
-    {"cost":20,"attack":0,"magic":0,"range":4,"delay":40,"radius":0,"aura":{"kind":"range","radius":3,"value":1}}
-  ]},
-  {"id":"skipping-bow","name":"Skipping Bow","description":"Fires an arrow that bounces between enemies.","structure":"deck","color":"#4bb6d9","trade":"bowyer","role":"specialist","levels":[
-    {"cost":20,"attack":16,"magic":0,"range":4,"delay":24,"radius":0,"bounces":4,"bounceRange":2}
-  ]},
-  {"id":"fletching-rack","name":"Fletching Rack","description":"Nearby towers fire faster.","structure":"deck","color":"#d6a15a","trade":"bowyer","role":"aura","levels":[
-    {"cost":20,"attack":0,"magic":0,"range":4,"delay":40,"radius":0,"aura":{"kind":"delay","radius":3,"value":0.2}}
-  ]},
-  {"id":"thunder-bell","name":"Thunder Bell","description":"Strikes the toughest enemy in reach with lightning.","structure":"solid","color":"#e6d27a","trade":"bellfounder","role":"specialist","levels":[
-    {"cost":20,"attack":0,"magic":80,"range":4,"delay":50,"radius":0,"heaviest":true}
-  ]},
-  {"id":"resonator","name":"Resonator","description":"Nearby towers hit harder.","structure":"solid","color":"#b486e0","trade":"bellfounder","role":"aura","levels":[
-    {"cost":20,"attack":0,"magic":0,"range":4,"delay":40,"radius":0,"aura":{"kind":"damage","radius":3,"value":0.2}}
-  ]}
+  {
+    "id": "watchtower",
+    "name": "Watchtower",
+    "description": "Fires rapid physical shots at one enemy.",
+    "structure": "deck",
+    "color": "#ac4932",
+    "levels": [
+      {
+        "cost": 10,
+        "attack": 3,
+        "magic": 0,
+        "range": 3.2,
+        "delay": 12,
+        "radius": 0
+      },
+      {
+        "cost": 8,
+        "attack": 5,
+        "magic": 0,
+        "range": 3.7,
+        "delay": 11,
+        "radius": 0
+      },
+      {
+        "cost": 12,
+        "attack": 8,
+        "magic": 0,
+        "range": 4.2,
+        "delay": 10,
+        "radius": 0
+      }
+    ],
+    "branches": [
+      {
+        "id": "repeater",
+        "name": "Repeater",
+        "description": "Fires very rapidly at one target.",
+        "cost": 40,
+        "attack": 6,
+        "magic": 0,
+        "range": 4.4,
+        "delay": 4,
+        "radius": 0
+      },
+      {
+        "id": "volley",
+        "name": "Volley Tower",
+        "description": "Fires at several distinct targets at once.",
+        "cost": 44,
+        "attack": 9,
+        "magic": 0,
+        "range": 4.4,
+        "delay": 15,
+        "radius": 0,
+        "shots": 4
+      }
+    ]
+  },
+  {
+    "id": "ember",
+    "name": "Ember",
+    "description": "Burns groups with a burst of magic on impact.",
+    "structure": "rune",
+    "color": "#e89a40",
+    "levels": [
+      {
+        "cost": 16,
+        "attack": 0,
+        "magic": 8,
+        "range": 2.7,
+        "delay": 30,
+        "radius": 1.6
+      },
+      {
+        "cost": 12,
+        "attack": 0,
+        "magic": 13,
+        "range": 3,
+        "delay": 28,
+        "radius": 1.9
+      },
+      {
+        "cost": 16,
+        "attack": 0,
+        "magic": 19,
+        "range": 3.3,
+        "delay": 26,
+        "radius": 2.2
+      }
+    ],
+    "branches": [
+      {
+        "id": "inferno",
+        "name": "Inferno",
+        "description": "Leaves burning ground at impact.",
+        "cost": 48,
+        "attack": 0,
+        "magic": 14,
+        "range": 3.5,
+        "delay": 32,
+        "radius": 1.9,
+        "ground": {
+          "magic": 6,
+          "radius": 1.9,
+          "ticks": 100,
+          "intervalTicks": 10
+        }
+      },
+      {
+        "id": "mortar",
+        "name": "Mortar",
+        "description": "Fires slowly with a large blast.",
+        "cost": 52,
+        "attack": 0,
+        "magic": 42,
+        "range": 4.8,
+        "delay": 72,
+        "radius": 3.2
+      }
+    ]
+  },
+  {
+    "id": "spire",
+    "name": "Spire",
+    "description": "Hits one enemy hard from long range. Fires slowly.",
+    "structure": "solid",
+    "color": "#74b9ce",
+    "levels": [
+      {
+        "cost": 14,
+        "attack": 13,
+        "magic": 0,
+        "range": 5.3,
+        "delay": 38,
+        "radius": 0
+      },
+      {
+        "cost": 10,
+        "attack": 22,
+        "magic": 0,
+        "range": 5.7,
+        "delay": 37,
+        "radius": 0
+      },
+      {
+        "cost": 14,
+        "attack": 31,
+        "magic": 0,
+        "range": 6.2,
+        "delay": 34,
+        "radius": 0
+      }
+    ],
+    "branches": [
+      {
+        "id": "sharpshooter",
+        "name": "Sharpshooter",
+        "description": "Delivers very heavy single hits at extreme range.",
+        "cost": 54,
+        "attack": 95,
+        "magic": 0,
+        "range": 10,
+        "delay": 60,
+        "radius": 0
+      },
+      {
+        "id": "ballista",
+        "name": "Ballista",
+        "description": "Pierces a line through the selected target.",
+        "cost": 50,
+        "attack": 38,
+        "magic": 0,
+        "range": 7.5,
+        "delay": 42,
+        "radius": 0,
+        "pierce": true,
+        "pierceWidth": 0.45
+      }
+    ]
+  },
+  {
+    "id": "frost",
+    "name": "Frost",
+    "description": "Sprays ice for two seconds of slow. Strongest chill wins.",
+    "structure": "rune",
+    "color": "#9deaff",
+    "levels": [
+      {
+        "cost": 18,
+        "attack": 0,
+        "magic": 2,
+        "range": 3,
+        "delay": 30,
+        "radius": 1.3,
+        "slow": 30,
+        "slowTicks": 40
+      },
+      {
+        "cost": 12,
+        "attack": 0,
+        "magic": 2,
+        "range": 3,
+        "delay": 30,
+        "radius": 1.6,
+        "slow": 35,
+        "slowTicks": 40
+      },
+      {
+        "cost": 16,
+        "attack": 0,
+        "magic": 2,
+        "range": 3,
+        "delay": 30,
+        "radius": 1.9,
+        "slow": 40,
+        "slowTicks": 40
+      }
+    ],
+    "branches": [
+      {
+        "id": "deep-freeze",
+        "name": "Deep Freeze",
+        "description": "Periodically stops a group completely.",
+        "cost": 46,
+        "attack": 0,
+        "magic": 3,
+        "range": 3.4,
+        "delay": 90,
+        "radius": 2.4,
+        "freezeTicks": 45,
+        "freezeLockTicks": 180
+      },
+      {
+        "id": "winterstorm",
+        "name": "Winterstorm",
+        "description": "Continuously slows enemies inside its radius.",
+        "cost": 48,
+        "attack": 0,
+        "magic": 0,
+        "range": 4.2,
+        "delay": 20,
+        "radius": 0,
+        "continuousSlow": 55
+      }
+    ]
+  },
+  {
+    "id": "briar-patch",
+    "name": "Briar Patch",
+    "description": "Roots a group and holds it still.",
+    "structure": "rune",
+    "color": "#7dbb63",
+    "trade": "rigger",
+    "role": "specialist",
+    "levels": [
+      {
+        "cost": 20,
+        "attack": 0,
+        "magic": 8,
+        "range": 4,
+        "delay": 40,
+        "radius": 1.5,
+        "rootTicks": 15
+      }
+    ]
+  },
+  {
+    "id": "knot-post",
+    "name": "Knot Post",
+    "description": "Nearby towers gain one extra tile of range.",
+    "structure": "deck",
+    "color": "#b78a5a",
+    "trade": "rigger",
+    "role": "aura",
+    "levels": [
+      {
+        "cost": 20,
+        "attack": 0,
+        "magic": 0,
+        "range": 4,
+        "delay": 40,
+        "radius": 0,
+        "aura": {
+          "kind": "range",
+          "radius": 3,
+          "value": 1
+        }
+      }
+    ]
+  },
+  {
+    "id": "skipping-bow",
+    "name": "Skipping Bow",
+    "description": "Fires an arrow that bounces between enemies.",
+    "structure": "deck",
+    "color": "#4bb6d9",
+    "trade": "bowyer",
+    "role": "specialist",
+    "levels": [
+      {
+        "cost": 20,
+        "attack": 16,
+        "magic": 0,
+        "range": 4,
+        "delay": 24,
+        "radius": 0,
+        "bounces": 4,
+        "bounceRange": 2
+      }
+    ]
+  },
+  {
+    "id": "fletching-rack",
+    "name": "Fletching Rack",
+    "description": "Nearby towers fire faster.",
+    "structure": "deck",
+    "color": "#d6a15a",
+    "trade": "bowyer",
+    "role": "aura",
+    "levels": [
+      {
+        "cost": 20,
+        "attack": 0,
+        "magic": 0,
+        "range": 4,
+        "delay": 40,
+        "radius": 0,
+        "aura": {
+          "kind": "delay",
+          "radius": 3,
+          "value": 0.2
+        }
+      }
+    ]
+  },
+  {
+    "id": "thunder-bell",
+    "name": "Thunder Bell",
+    "description": "Strikes the toughest enemy in reach with lightning.",
+    "structure": "solid",
+    "color": "#e6d27a",
+    "trade": "bellfounder",
+    "role": "specialist",
+    "levels": [
+      {
+        "cost": 20,
+        "attack": 0,
+        "magic": 80,
+        "range": 4,
+        "delay": 50,
+        "radius": 0,
+        "heaviest": true
+      }
+    ]
+  },
+  {
+    "id": "resonator",
+    "name": "Resonator",
+    "description": "Nearby towers hit harder.",
+    "structure": "solid",
+    "color": "#b486e0",
+    "trade": "bellfounder",
+    "role": "aura",
+    "levels": [
+      {
+        "cost": 20,
+        "attack": 0,
+        "magic": 0,
+        "range": 4,
+        "delay": 40,
+        "radius": 0,
+        "aura": {
+          "kind": "damage",
+          "radius": 3,
+          "value": 0.2
+        }
+      }
+    ]
+  }
 ]

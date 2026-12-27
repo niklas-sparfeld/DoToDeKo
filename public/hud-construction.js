@@ -6,8 +6,9 @@ import { simpleTowerIndices, tradeTowerIndices } from './expedition.js'
 import { towerDescription, itemStats } from './choices.js'
 import { towerIcons } from './icons.js'
 import { statGrid } from './statView.js'
+import { isForkedPath } from './forked-path-map.js'
 import { isThreeWatches } from './three-watches-map.js'
-import { tradeFor, tradeLocked, watchTrades } from './watch-trades.js'
+import { tradeFor, tradeLocked, watchTrades, isWatchWorld } from './watch-trades.js'
 import { isBlueprintType } from './builders.js'
 import { itemDisplayName, itemDisplayDescription } from './roster.js'
 import { enemyStats } from './hud-status.js'
@@ -22,7 +23,7 @@ export function createConstructionHud(app, {
 
   function towerButtonKey(g) {
     const player = g?.hero?.player ?? app.seat
-    return JSON.stringify([isThreeWatches(g)
+    return JSON.stringify([isWatchWorld(g)
       ? [tradeFor(g, player), tradeLocked(g, player), tradeTowerIndices(g, player), watchTrades(g).length]
       : 'ordinary'])
   }
@@ -83,9 +84,9 @@ export function createConstructionHud(app, {
     const tradeHost = $('tradeTowers')
     if (tradeHost) {
       tradeHost.replaceChildren()
-      const trades = g && isThreeWatches(g) ? watchTrades(g) : []
-      const chosen = g && isThreeWatches(g) ? tradeFor(g, player) : null
-      const locked = g && isThreeWatches(g) ? tradeLocked(g, player) : false
+      const trades = g && isWatchWorld(g) ? watchTrades(g) : []
+      const chosen = g && isWatchWorld(g) ? tradeFor(g, player) : null
+      const locked = g && isWatchWorld(g) ? tradeLocked(g, player) : false
       if (trades.length && !chosen && !locked) {
         const button = document.createElement('button')
         button.type = 'button'

@@ -2,7 +2,7 @@
 // previews, relocation and execution all validate cells, tower availability and
 // building slots through these helpers. Previews never mutate state.
 import { rules, heroStats } from './config.js'
-import { boardTiles, buildableAt, laneAt, sectorOf, isGreatwood, isThreeWatches, x, y, sectorEnd, GREATWOOD_ENTRIES, greatwoodEntryTile, mapAt } from './world.js'
+import { boardTiles, buildableAt, laneAt, sectorOf, isGreatwood, isThreeWatches, isForkedPath, x, y, sectorEnd, GREATWOOD_ENTRIES, FORKED_PATH_ENTRIES, greatwoodEntryTile, mapAt } from './world.js'
 import { isAct1, act1Battlefield, act1TeamUsage } from './act1.js'
 import { usesBuildingShares, hasBuildingSlot } from './building-slots.js'
 import { builtBuilds, buildingCap } from './state.js'
@@ -53,7 +53,7 @@ export function constructionCellError(g, i) {
 export function constructionTowerError(g, type, player) {
   if (!Number.isInteger(type) || !rules.towers?.[type]) return 'Unknown tower'
   if (!towerAllowed(g, type, player)) return 'Unlock this tower first'
-  return isThreeWatches(g) ? tradePlanError(g, player, type) : null
+  return isThreeWatches(g) || isForkedPath(g) ? tradePlanError(g, player, type) : null
 }
 
 export function greatwoodSlotUsed(g, ignore) {

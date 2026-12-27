@@ -1,7 +1,8 @@
 import { rules } from './config.js'
 import {
   W, H, boardHeight, boardTiles, GREATWOOD_WIDTH, GREATWOOD_HEIGHT,
-  GREATWOOD_ID, GREATWOOD_VERSION, THREE_WATCHES_ID, THREE_WATCHES_VERSION, isGreatwood,
+  GREATWOOD_ID, GREATWOOD_VERSION, THREE_WATCHES_ID, THREE_WATCHES_VERSION,
+  FORKED_PATH_ID, FORKED_PATH_VERSION, isGreatwood,
 } from './world.js'
 import { GREATWOOD_MASK_CHARS } from './greatwood-map.js'
 import { validGroundItems } from './inventory.js'
@@ -29,6 +30,13 @@ function validTower(t, tiles) {
   if (t.id !== undefined && (!Number.isInteger(t.id) || t.id <= 0)) return false
   if (t.robot !== undefined && typeof t.robot !== 'boolean') return false
   if (t.focusId !== undefined && !Number.isInteger(t.focusId)) return false
+  if (t.branch !== undefined) {
+    if (typeof t.branch !== 'string' || !Number.isInteger(t.type)) return false
+    const def = rules.towers[t.type]
+    if (!def?.branches?.some(branch => branch.id === t.branch)) return false
+  }
+  if (t.priority !== undefined &&
+      !['first', 'strongest', 'weakest', 'support'].includes(t.priority)) return false
   return true
 }
 
@@ -107,7 +115,7 @@ function validGreatwoodMask(value) {
 export function validSavedCamp(camp, allowedBranches = []) {
   if (!isRecord(camp)) return false
   if (camp.savedCamp !== undefined || camp.branch !== undefined) return false
-  for (const key of ['greatwood', 'threeWatches'])
+  for (const key of ['greatwood', 'threeWatches', 'forkedPath'])
     if (camp[key] !== undefined &&
         (!allowedBranches.includes(key) || !isRecord(camp[key]))) return false
   if (!Number.isInteger(camp.width) || camp.width < W || camp.width % W !== 0) return false
@@ -127,7 +135,7 @@ export function validGreatwoodState(state) {
       state.frontier < 1 || state.frontier > 10) return false
   if (state.routeVersion !== 1) return false
   if (state.light !== undefined || state.camp !== undefined) return false
-  if (!validSavedCamp(state.savedCamp, ['threeWatches'])) return false
+  if (!validSavedCamp(state.savedCamp, ['threeWatches', 'forkedPath'])) return false
   if (state.gates !== undefined && (!isRecord(state.gates) || !isRecord(state.gates.east) || !isRecord(state.gates.west))) return false
   const gw = state.greatwood
   if (!isRecord(gw) || gw.version !== GREATWOOD_VERSION) return false
@@ -191,7 +199,7 @@ export function validThreeWatchesState(state) {
       state.frontier < 1 || state.frontier > 10) return false
   if (state.routeVersion !== 1) return false
   if (state.light !== undefined || state.camp !== undefined) return false
-  if (!validSavedCamp(state.savedCamp, ['greatwood'])) return false
+  if (!validSavedCamp(state.savedCamp, ['greatwood', 'forkedPath'])) return false
   if (state.gates !== undefined && (!isRecord(state.gates) || !isRecord(state.gates.east) || !isRecord(state.gates.west))) return false
   const tw = state.threeWatches
   if (!isRecord(tw) || tw.version !== THREE_WATCHES_VERSION) return false
@@ -222,6 +230,52 @@ export function validThreeWatchesState(state) {
   return true
 }
 
+
+export function validForkedPathState(state) {
+  if (state.branch !== FORKED_PATH_ID || state.branchVersion !== FORKED_PATH_VERSION) return false
+  if ((state.mode !== 'journey' && state.mode !== 'endless') ||
+      (state.mode === 'endless' && state.world !== FORKED_PATH_ID) ||
+      state.area !== 'forest' || (state.width !== GREATWOOD_WIDTH && !validContinuation(state))) return false
+  if (state.height !== undefined && state.height !== boardHeight(state)) return false
+  if (!Number.isInteger(state.depth) || state.depth < 1 || !Number.isInteger(state.frontier) ||
+      state.frontier < 1 || state.frontier > 10) return false
+  if (state.routeVersion !== 1) return false
+  if (state.light !== undefined || state.camp !== undefined) return false
+  if (!validSavedCamp(state.savedCamp, ['greatwood', 'threeWatches'])) return false
+  if (state.gates !== undefined && (!isRecord(state.gates) || !isRecord(state.gates.east) || !isRecord(state.gates.west))) return false
+  const fp = state.forkedPath
+  if (!isRecord(fp) || fp.version !== FORKED_PATH_VERSION) return false
+  if (!validGreatwoodMask(fp.explored) || !validGreatwoodMask(fp.sight)) return false
+  if (fp.completed !== undefined && typeof fp.completed !== 'boolean') return false
+  if (fp.secured !== undefined && typeof fp.secured !== 'boolean') return false
+  if (fp.waveStarted !== undefined && typeof fp.waveStarted !== 'boolean') return false
+  if (!Number.isInteger(fp.combatTicks ?? 0) || (fp.combatTicks ?? 0) < 0) return false
+  if (!Number.isInteger(fp.nextGrant ?? 0) || (fp.nextGrant ?? 0) < 0) return false
+  if (!Number.isInteger(fp.fieldSerial ?? 0) || (fp.fieldSerial ?? 0) < 0) return false
+  if (fp.trades !== undefined && (!isRecord(fp.trades) ||
+      Object.entries(fp.trades).some(([key, value]) =>
+        !/^[1-9][0-9]*$/.test(key) || (value !== null && !WATCH_TRADE_IDS.includes(value))))) return false
+  if (fp.lockedTrades !== undefined && (!isRecord(fp.lockedTrades) ||
+      Object.entries(fp.lockedTrades).some(([key, value]) => !/^[1-9][0-9]*$/.test(key) || typeof value !== 'boolean'))) return false
+  if (!Array.isArray(fp.waves) || fp.waves.length < 1 || fp.waves.length > 8) return false
+  if (!Array.isArray(fp.schedule) || !fp.schedule.every(item => isRecord(item) &&
+      Number.isFinite(item.at) && typeof item.type === 'string' &&
+      ['north', 'middle', 'south'].includes(item.road))) return false
+  if (fp.burnFields !== undefined && (!Array.isArray(fp.burnFields) || !fp.burnFields.every(field =>
+      isRecord(field) && Number.isFinite(field.a) && Number.isFinite(field.b) &&
+      Number.isFinite(field.radius) && Number.isFinite(field.magic) &&
+      Number.isInteger(field.ticks) && Number.isInteger(field.intervalTicks)))) return false
+  if (fp.tuning !== undefined) {
+    if (!isRecord(fp.tuning)) return false
+    for (const key of ['gold', 'slots', 'hearts', 'planTicks', 'waveIntervalTicks',
+      'grantFirstTick', 'grantEveryTicks', 'grantLastTick', 'grantGold', 'grantSlots',
+      'newPlanCost', 'newPlanBuildTicks', 'auraRadius', 'rangeBonus', 'delayReduction',
+      'damageBonus', 'leakSmall', 'leakHeavy'])
+      if (!Number.isFinite(fp.tuning[key]) || fp.tuning[key] < 0) return false
+  }
+  return true
+}
+
 export function storedGame(state) {
   if (!isRecord(state)) return false
   const branch = state.branch !== undefined
@@ -229,6 +283,8 @@ export function storedGame(state) {
     if (!validGreatwoodState(state)) return false
   } else if (branch && state.branch === THREE_WATCHES_ID) {
     if (!validThreeWatchesState(state)) return false
+  } else if (branch && state.branch === FORKED_PATH_ID) {
+    if (!validForkedPathState(state)) return false
   } else if (branch) return false
   const resolved = resolveMode(state.mode, state.area, state.world)
   if (!resolved) return false

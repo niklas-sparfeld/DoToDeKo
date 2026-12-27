@@ -11,7 +11,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 |---|---|---|---|
 | Tower cost or stats | [towers.json](../config/towers.json), [towers guide](../config/README.md#towers) | config, content, `balance/` | content, game, balance |
 | World name, objective or hint | [worlds.json](../config/worlds.json), [progression.json](../config/progression.json), [progression guide](../config/README.md#progression) | German copy in [locales/de/content.js](../public/locales/de/content.js), discovery, expedition | content, discovery, i18n, journey |
-| Forest waves and timing | [wave.json](../config/wave.json), [waves guide](../config/README.md#waves), greatwood, three-watches | config, sim, `catalog.mjs` | content, game, balance, greatwood, greatwood-balance, three-watches, three-watches-balance |
+| Forest waves and timing | [wave.json](../config/wave.json), [waves guide](../config/README.md#waves), greatwood, three-watches, forked-path | config, sim, `catalog.mjs` | content, game, balance, greatwood, greatwood-balance, three-watches, three-watches-balance, forked-path, forked-path-balance |
 | Content and balance | [JSON guide](../config/README.md), `catalog.mjs` | config, [simulation](balance-simulation.md) | content, game, balance |
 | Building slots in the gold panel | [Per-world split and HUD contract](design/building-slots.md), building-slots | state, act1, actions, hud, hud-builds, roster | act1, journey-orders, blueprint, greatwood |
 | Placement rules and shared construction | construction, command-construction, command-blueprint, blueprint-ui, builders, planners, building-slots | state, sim, expedition, input-builder, input-orders | construction, builder-input, blueprint, blueprint-ui, foreman, engineer, journey-orders, roster |
@@ -23,8 +23,9 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Journey and discoveries | state, expedition | discovery, [progression](../config/README.md#progression) | journey, expedition |
 | Greatwood forest | greatwood-map, greatwood-lifecycle, greatwood, greatwood-vision | state, world, explore, sim | greatwood, greatwood-map, greatwood-lifecycle, greatwood-balance, game, journey-checkpoints, forest-lifecycle |
 | Three Watches forest | three-watches-map, three-watches-lifecycle, three-watches, watch-trades | state, world, blueprint, explore | three-watches, three-watches-map, three-watches-lifecycle, three-watches-balance, game, journey-checkpoints, forest-lifecycle |
+| Forked Path forest | forked-path-map, forked-path-lifecycle, forked-path, tower-targeting | watch-trades, command-construction, combat, sim, explore, state, save-validation | forked-path, forked-path-map, forked-path-lifecycle, forked-path-balance, three-watches, construction, game, towerInfo, enemyInfo, voxel, i18n, forest-lifecycle |
 | Gameplay sound effects | sound-effects, combat-audio | [sound plan](design/sound-effects.md), [sources](audio-sources.md), net, client | sound-effects, camp-overlay, last-light, server, server-runs |
-| Saves and retries | checkpoints, save-validation, save-normalize, state, `server.mjs` | continuation, fresh, greatwood-lifecycle, three-watches-lifecycle, forest-state, defeat | journey-checkpoints, journey, server-persistence, server-runs |
+| Saves and retries | checkpoints, save-validation, save-normalize, state, `server.mjs` | continuation, fresh, greatwood-lifecycle, three-watches-lifecycle, forked-path-lifecycle, forest-state, defeat | journey-checkpoints, journey, server-persistence, server-runs, forked-path-lifecycle |
 | Last Light | light, light-ui | light-models | last-light |
 | Sunken Road, Rook arena | lane, ai, rook, rook-map, rook-ui | config, pathing | lane, ai, rook, journey |
 | Timberwatch and Rifleman | camp, rifle, rifle-skills | camp-map, camp-client, camp-ai | camp, camp-overlay, rifle, rifle-skills |
@@ -155,7 +156,7 @@ reuse [hero fixtures](../tests/hero.mjs).
 - **Tiles** — `W` is a sector width. Use `row * g.width + column` in the
   continuous world. Convert with `localTile` and `globalTile` in `world.js`.
   Forest graphs use `isForestBoard`/`isForestMap` and `boardRow`; keep branch
-  predicates versioned in `greatwood-map.js`/`three-watches-map.js`. Revealing
+  predicates versioned in `greatwood-map.js`/`three-watches-map.js`/`forked-path-map.js`. Revealing
   land shifts old IDs and positions. Check `remapTiles` in `continuation.js`
   when adding stored coordinates. Keep earlier sectors accessible.
 - **Commands** — `client.js` owns `app` and receives snapshots via `net.js`.
@@ -199,8 +200,8 @@ reuse [hero fixtures](../tests/hero.mjs).
   progression-row lookup; `fresh.js` owns base run construction and onward
   progression;
   `continuation.js` owns northward expansion and coordinate remapping.
-  `greatwood-lifecycle.js` and `three-watches-lifecycle.js` own each forest's
-  restore, entry, departure and fresh setup, sharing only parking and parked-game
+  `greatwood-lifecycle.js`, `three-watches-lifecycle.js` and
+  `forked-path-lifecycle.js` own each forest's restore, entry, departure and fresh setup, sharing only parking and parked-game
   installation in `forest-state.js`; keep their encounter state shapes separate.
   `expedition.js` owns character and tower availability, `watch-trades.js` owns
   trade restrictions, `building-slots.js` owns slot scope/totals and

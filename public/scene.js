@@ -18,7 +18,7 @@ import { clearing, yardCamp, rangerView } from './camp-scene.js'
 import { lightTrails, nightMist, terrainGround } from './land.js'
 import { coarseTerrain, terrainBytes, terrainLod, trimDetails, unpackMesh } from './terrain-lod.js'
 import {
-  isGreatwood, isThreeWatches, isForestBoard, mapAt, elevationAt, fieldCell, cell, regionX, sectorWidth, areaAt, areaOf, sectorOf, localTile, fieldTile, forestX, isContinuation, GREATWOOD_WIDTH, GREATWOOD_HEIGHT,
+  isGreatwood, isThreeWatches, isForkedPath, isForestBoard, mapAt, elevationAt, fieldCell, cell, regionX, sectorWidth, areaAt, areaOf, sectorOf, localTile, fieldTile, forestX, isContinuation, GREATWOOD_WIDTH, GREATWOOD_HEIGHT,
   sectorMap, modelScale, yardFires, yardBarricades, yardBarricadeHeight, yardBarricadeCrossing, yardBarricadeRaised,
   W,
   START,
@@ -185,8 +185,8 @@ export function battlefield(canvas, { detailBudget } = {}) {
     parent.add(mesh)
     return mesh
   }
-  const fort = (type, level) =>
-    model('tower' + type + '/' + level, (b) => tower(b, rules.towers[type], level))
+  const fort = (type, level, branch = null) =>
+    model('tower' + type + '/' + level + '/' + (branch ?? ''), (b) => tower(b, rules.towers[type], level, branch))
   const gridMaterial = new T.LineBasicMaterial({ color: 0x154426, transparent: true, opacity: 0.25 })
   const terrainGroups = new Map()
   const terrainCache = new Map()
@@ -327,11 +327,11 @@ export function battlefield(canvas, { detailBudget } = {}) {
   }
 
   function syncBuildings(g, group, depth, towers) {
-    const layout = towers.map(t => `${t.i}/${t.level}/${t.type}/${!!t.building}`).join('/')
+    const layout = towers.map(t => `${t.i}/${t.level}/${t.type}/${t.branch ?? ''}/${!!t.building}`).join('/')
     if (layout !== group.layout) {
       group.forts.clear()
       for (const t of towers) {
-        const mesh = fixed(group.forts, fort(t.type, t.level), x(t.i, g.width) - regionX(depth, g.frontier, g), y(t.i, g.width))
+        const mesh = fixed(group.forts, fort(t.type, t.level, t.branch), x(t.i, g.width) - regionX(depth, g.frontier, g), y(t.i, g.width))
         mesh.position.y = elevationAt(g, t.i)
         mesh.scale.y = towerScale(t)
       }
@@ -373,7 +373,8 @@ export function battlefield(canvas, { detailBudget } = {}) {
       scene.add(group)
     }
     syncBuildings(g, group, 1, g.towers)
-    const { explored, sight } = isThreeWatches(g) ? g.threeWatches : g.greatwood
+    const { explored, sight } = isThreeWatches(g) ? g.threeWatches
+      : isForkedPath(g) ? g.forkedPath : g.greatwood
     const composite = isContinuation(g), origin = forestX(g)
     if (group.explored === explored && group.sight === sight && group.grid === showGrid &&
         group.width === g.width) return
@@ -433,7 +434,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
           : map.pathMask[i] ? '#98a754'
           : oldRegion ? (area === 'ruins' ? '#8f6e4a' : area === 'ravine' ? '#bb7551'
             : area === 'camp' ? '#7aa148' : '#779e46')
-          : isThreeWatches(g) ? (map.gladeMask?.[i] ? '#9ab85a' : '#5e7c40')
+          : (isThreeWatches(g) || isForkedPath(g)) ? (map.gladeMask?.[i] ? '#9ab85a' : '#5e7c40')
             : map.unbuildable[i] ? '#aa905d' : '#779e46'
         box(0, 0, 0, unit, 0, unit, grass, shade * (0.9 + (i * 13 % 11) / 80))
         if (map.tree[i]) treeModel(map, i, [], (u, h, v, w, height, d, color, light = 1) =>

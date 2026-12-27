@@ -6,6 +6,7 @@ import { depart } from './public/state.js'
 import { WORKER, isBuilderType } from './public/builders.js'
 import { isGreatwood } from './public/greatwood-map.js'
 import { isThreeWatches } from './public/three-watches-map.js'
+import { isForkedPath } from './public/forked-path-map.js'
 import { tradeFor, tradeLocked, WATCH_TRADE_IDS } from './public/watch-trades.js'
 import { buildingSlotUsage } from './public/building-slots.js'
 import { isRookArena } from './public/rook.js'
@@ -73,7 +74,7 @@ function exchange(run, from, to) {
   cancelSwaps(run, from)
   cancelSwaps(run, to)
   if (run.bots.has(to)) run.bots.set(to, null)
-  if (isGreatwood(run.game) || isThreeWatches(run.game)) assignRoles(run)
+  if (isGreatwood(run.game) || isThreeWatches(run.game) || isForkedPath(run.game)) assignRoles(run)
 }
 
 export function partyAction(run, seat, command) {
@@ -96,7 +97,7 @@ export function partyAction(run, seat, command) {
     if (!run.bots.delete(target)) return 'Choose an AI companion'
     run.names?.delete(target)
     depart(g, target)
-    if (isGreatwood(g) || isThreeWatches(g)) assignRoles(run)
+    if (isGreatwood(g) || isThreeWatches(g) || isForkedPath(g)) assignRoles(run)
     return
   }
   if (g.camp || g.phase === 'lost') return 'Cannot swap right now'
@@ -392,10 +393,10 @@ export function assignRoles(run) {
   const g = run.game
   if (!run.bots.size || g.camp || g.phase === 'lost') return
   const humans = g.party.filter(h => !run.bots.has(h.player))
-  if (!humans.length && !isGreatwood(g) && !isThreeWatches(g)) return
+  if (!humans.length && !isGreatwood(g) && !isThreeWatches(g) && !isForkedPath(g)) return
   const choices = availableCharacters(g)
-  if (isRookArena(g) && !isGreatwood(g) && !isThreeWatches(g)) return assignRookRoles(run, choices)
-  if (isThreeWatches(g)) return assignThreeWatchesRoles(run, choices)
+  if (isRookArena(g) && !isGreatwood(g) && !isThreeWatches(g) && !isForkedPath(g)) return assignRookRoles(run, choices)
+  if (isThreeWatches(g) || isForkedPath(g)) return assignThreeWatchesRoles(run, choices)
   if (isGreatwood(g)) return assignGreatwoodRoles(run, choices)
   const builderAllowed = choices.includes(WORKER)
   const free = new Set(choices.filter(type => isHeroChoice(type) && rules.loadouts.heroes[type]))

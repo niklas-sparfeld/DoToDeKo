@@ -5,13 +5,14 @@ import {
 } from './config.js'
 import {
   x, y, position, boardTiles, sectorEnd, mapAt, worldCell,
-  greatwoodKeepTile, greatwoodEntryTile, isThreeWatches,
+  greatwoodKeepTile, greatwoodEntryTile, isThreeWatches, isForkedPath,
   THREE_WATCHES_ID, THREE_WATCHES_VERSION, THREE_WATCHES_ROADS, THREE_WATCHES_ENTRIES,
 } from './world.js'
 import { pushNotice } from './notices.js'
 import { stepLength } from './pathing.js'
 import { attackRay, endpoints, muzzle, aimPoint } from './attack-ray.js'
 import { damage } from './combat.js'
+import { chooseTowerCandidate, towerPriority } from './tower-targeting.js'
 import { isVisible } from './explore.js'
 import { clearBuilderCombat } from './builder-health.js'
 import { threeWatchesSlotTotal } from './building-slots.js'
@@ -539,12 +540,20 @@ function eligibleRay(g, tower, u, tx, ty, origin, reach) {
 }
 
 function normalTarget(g, tower, tx, ty, origin, reach) {
-  if (tower.focusId != null) {
-    const marked = g.units.find(u => u.id === tower.focusId && u.hp > 0)
-    if (marked) {
-      const ray = eligibleRay(g, tower, marked, tx, ty, origin, reach)
-      if (ray) return { target: marked, ray }
+  const focused = tower.focusId != null
+    ? g.units.find(u => u.id === tower.focusId && u.hp > 0) : null
+  if (focused) {
+    const ray = eligibleRay(g, tower, focused, tx, ty, origin, reach)
+    if (ray) return { target: focused, ray }
+  }
+  if (isForkedPath(g)) {
+    const candidates = []
+    for (const u of g.units) {
+      if (tower.focusId != null && u.id === tower.focusId) continue
+      const ray = eligibleRay(g, tower, u, tx, ty, origin, reach)
+      if (ray) candidates.push({ target: u, ray })
     }
+    return chooseTowerCandidate(g, tower, candidates)
   }
   for (const u of g.units) {
     if (tower.focusId != null && u.id === tower.focusId) continue
@@ -564,6 +573,7 @@ function heaviestTarget(g, tower, tx, ty, origin, reach) {
     if ((u.hp ?? 0) > bestHp) bestHp = u.hp ?? 0
   }
   if (!candidates.length) return null
+  if (isForkedPath(g)) return chooseTowerCandidate(g, tower, candidates, { priority: towerPriority(tower) })
   const tied = candidates.filter(candidate => candidate.target.hp === bestHp)
   if (tower.focusId != null) {
     const focused = tied.find(candidate => candidate.target.id === tower.focusId)

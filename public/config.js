@@ -3,6 +3,7 @@ import { configureWorld, hashSeed, seededRandom, specialAt, isForestBoard } from
 import { isBuilderType } from './builders.js'
 import { isGreatwood } from './greatwood-map.js'
 import { isThreeWatches } from './three-watches-map.js'
+import { isForkedPath } from './forked-path-map.js'
 export let rules, terrain
 let waveDecks = new Map()
 export function configure(config) {
@@ -131,12 +132,14 @@ function generatedWaves(g) {
 }
 export const waves = g => isThreeWatches(g)
   ? (g.threeWatches?.waves ?? rules.wave.threeWatches?.waves ?? [])
-  : isGreatwood(g)
-    ? (g.greatwood?.waves ?? rules.wave.greatwood?.waves ?? [])
-    : (g?.light && columns[g.depth]) || (g ? generatedWaves(g) : rules.wave.forest)
+  : isForkedPath(g)
+    ? (g.forkedPath?.waves ?? rules.wave.forkedPath?.waves ?? [])
+    : isGreatwood(g)
+      ? (g.greatwood?.waves ?? rules.wave.greatwood?.waves ?? [])
+      : (g?.light && columns[g.depth]) || (g ? generatedWaves(g) : rules.wave.forest)
 export const currentWave = (g) => {
   const list = waves(g)
-  if (isThreeWatches(g)) return list[Math.min(list.length - 1, Math.max(0, Number(g.wave) || 0))]
+  if (isThreeWatches(g) || isForkedPath(g)) return list[Math.min(list.length - 1, Math.max(0, Number(g.wave) || 0))]
   if (isGreatwood(g) && list.length >= 3 && g.wave >= list.length) {
     const over = g.wave - list.length
     return list[list.length - 3 + (over % 3)]
@@ -145,6 +148,11 @@ export const currentWave = (g) => {
 }
 export function waveSize(g) {
   const wave = currentWave(g)
+  if (isForkedPath(g)) {
+    let total = 0
+    for (const packet of wave?.packets ?? []) total += packet.count ?? 0
+    return total
+  }
   if (isThreeWatches(g)) {
     const tuning = g.threeWatches?.tuning ?? rules.wave.threeWatches ?? {}
     const solo = g.threeWatches?.solo ?? ((g.party?.length ?? 0) <= 1)
@@ -172,7 +180,12 @@ export function waveSize(g) {
 }
 export function waveComposition(wave) {
   const counts = new Map()
-  if (Array.isArray(wave?.packets)) {
+  if (Array.isArray(wave?.packets) && wave.packets.some(packet => typeof packet.type === 'string')) {
+    for (const packet of wave.packets) {
+      if (!packet.type) continue
+      counts.set(packet.type, (counts.get(packet.type) ?? 0) + (packet.count ?? 0))
+    }
+  } else if (Array.isArray(wave?.packets)) {
     const tuning = rules.wave.threeWatches ?? {}
     for (const packet of wave.packets) {
       const def = tuning[packet.kind]
@@ -231,7 +244,7 @@ export function worldNumber(g) {
     const base = g.act1Economy === 1 ? Math.max(1, g.frontier ?? 1) : 1
     return base + Math.floor((g.wave ?? 0) / Math.max(1, waves(g).length || 1))
   }
-  if (isThreeWatches(g)) return g.act1Economy === 1 ? Math.max(1, g.frontier ?? 1) : 1
+  if (isThreeWatches(g) || isForkedPath(g)) return g.act1Economy === 1 ? Math.max(1, g.frontier ?? 1) : 1
   const area = areaOf(g)
   const total = g?.light
     ? (columns[g.depth]?.length ?? rules.wave.forest.length)
@@ -330,7 +343,7 @@ export function waveScale(g, wave = currentWave(g)) {
   const chapter = staged && (legacy || stage <= 3)
     ? rules.progression[chapterIndex - 1]
     : null
-  if (isThreeWatches(g)) return { areaScale: 1, cycle: 0, healthScale: 1 }
+  if (isThreeWatches(g) || isForkedPath(g)) return { areaScale: 1, cycle: 0, healthScale: 1 }
   const area = areaOf(g)
   const greatwoodCycle = isGreatwood(g) &&
     waves(g).length > 0 && g.wave >= waves(g).length
@@ -643,10 +656,18 @@ export const enemy = (u) => u.structure
       : rules.wave.enemies[u.type ?? rules.wave.forest[0].pattern[0]]
 export const structure = (t) => rules.towers[t.type].structure
 export const deckHeight = 15 / 32
-export const towerStats = (t) => rules.towers[t.type].levels[t.level]
+export const towerStats = (t) => {
+  const def = rules.towers[t.type]
+  if (t.branch) {
+    const branch = def?.branches?.find(entry => entry.id === t.branch)
+    if (branch) return branch
+  }
+  return def.levels[t.level]
+}
 function watchAuraRange(t, g) {
-  if (!g?.threeWatches || !t || !Array.isArray(g.towers)) return 0
-  const radius = g.threeWatches?.tuning?.auraRadius ?? rules.wave.threeWatches?.auraRadius ?? 3
+  if (!(g?.threeWatches || g?.forkedPath) || !t || !Array.isArray(g.towers)) return 0
+  const radius = g.threeWatches?.tuning?.auraRadius ?? g.forkedPath?.tuning?.auraRadius ??
+    rules.wave.threeWatches?.auraRadius ?? rules.wave.forkedPath?.auraRadius ?? 3
   const width = g.width ?? 155
   const col = t.i % width, row = Math.floor(t.i / width)
   let bonus = 0

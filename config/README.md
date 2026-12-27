@@ -170,6 +170,24 @@ for models, defenses, `xp` and `reward`.
 - `streamInterval`, `streamHealth`, `packInterval` and `packSize` control the road stream and its denser pack.
 - `squadStart`, `squadInterval`, `squadSize`, `squadHP`, `squadSpeed` and `maxSquads` control the alternating enemy Rifleman squads.
 
+## World 13 · The Forked Path
+
+`wave.forkedPath` tunes the open clearings after The Three Watches with the
+same timed gold and slot grants, plan delay, hearts and wave interval fields.
+Its packets name their enemy `type`, `count`, `intervalTicks`, `leak`, road and
+arrival second directly.
+
+- Ordinary towers carry `branches` (two explicit level IV choices each) with
+  `cost`, combat stats, an optional `description`, and effect keys such as
+  `shots`, `pierce`/`pierceWidth`, `ground`, `freezeTicks`/`freezeLockTicks`
+  or `continuousSlow`. Branch upgrades are exclusive and last until sale.
+- Aimed attack towers store `priority` as `first`, `strongest`, `weakest` or
+  `support`; `support` prefers support enemies and otherwise falls back to
+  `first`. Ties resolve by remaining route then stable enemy ID.
+- Enemies may set `split` (`type`, `count`), `plate` (flat physical reduction
+  per hit with a positive damage floor) and `heal` (`amount`, `radius`,
+  `intervalTicks`).
+
 ## Heroes
 
 [loadouts.json](loadouts.json) supports up to nine heroes. Builder has a basic

@@ -6,8 +6,7 @@ import { pingColor } from './ping.js'
 import { itemIcons, itemIconKey, svgWrap, uiIcons } from './icons.js'
 import { BLUEPRINT, WORKER, builderColor } from './builders.js'
 import { isGreatwood } from './greatwood-map.js'
-import { isThreeWatches } from './three-watches-map.js'
-import { watchTrades, tradeFor, tradeLocked } from './watch-trades.js'
+import { watchTrades, tradeFor, tradeLocked, isWatchWorld, watchTradeState } from './watch-trades.js'
 import { deathProgressTotal, greatwoodSpawnOptions } from './greatwood.js'
 import { t, content, tn } from './i18n.js'
 
@@ -134,7 +133,7 @@ export function createDraft(app, { send, onDeploy }) {
         p.seat, p.name, p.online, p.bot, p.waiting, p.role, p.level, p.team, p.kind,
         p.dead, p.respawn, p.swapFrom,
       ]),
-      isThreeWatches(g) ? [g.threeWatches?.trades, g.threeWatches?.lockedTrades, watchTrades(g)] : null,
+      isWatchWorld(g) ? [watchTradeState(g)?.trades, watchTradeState(g)?.lockedTrades, watchTrades(g)] : null,
       rules.loadouts.heroes, choices, heroProgress,
     ])
     if (draftKey === key) return
@@ -424,7 +423,7 @@ export function createDraft(app, { send, onDeploy }) {
         }))
       }
     }
-    if (isThreeWatches(g)) {
+    if (isWatchWorld(g)) {
       const trades = watchTrades(g)
       if (trades.length) {
         const tradeCards = section('crew', t('draft.yourTrade'), 'tower',

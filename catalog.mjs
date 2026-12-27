@@ -35,7 +35,7 @@ function check(path, obj, schema) {
 export function validate(config) {
   check('config', config, {
     towers: (v) => list(v, 10),
-    progression: v => list(v, 13) && v.length === 13,
+    progression: v => list(v, 16) && v.length === 14,
     terrain: Array.isArray,
     wave: record,
     loadouts: record,
@@ -84,6 +84,20 @@ export function validate(config) {
   const body = { hp: positive, armor: percent, speed: number(0.001, 0.5) }
   const hit = { attack: int, magic: int, delay: positive, range: number(0.1, 100) }
   const radius = number(0, 100)
+  const branchEffect = {
+    shots: v => v === undefined || number(1, 8, true)(v),
+    pierce: v => v === undefined || typeof v === 'boolean',
+    pierceWidth: v => v === undefined || number(0.01, 10)(v),
+    ground: v => {
+      if (v === undefined) return true
+      if (!record(v) || Object.keys(v).some(k => !['magic', 'radius', 'ticks', 'intervalTicks'].includes(k))) return false
+      return number(0, 1000)(v.magic) && number(0.1, 10)(v.radius) &&
+        positive(v.ticks) && positive(v.intervalTicks)
+    },
+    freezeTicks: v => v === undefined || positive(v),
+    freezeLockTicks: v => v === undefined || positive(v),
+    continuousSlow: v => v === undefined || percent(v),
+  }
   towers.forEach((t, i) => {
     check('tower ' + i, t, {
       id: contentId,
@@ -94,6 +108,29 @@ export function validate(config) {
       levels: (v) => list(v, 9),
       trade: v => v === undefined || ['rigger', 'bowyer', 'bellfounder'].includes(v),
       role: v => v === undefined || ['specialist', 'aura'].includes(v),
+      branches: v => {
+        if (v === undefined) return true
+        if (t.trade !== undefined || !Array.isArray(v) || v.length !== 2) return false
+        const ids = new Set()
+        for (const branch of v) {
+          if (!record(branch) || ids.has(branch.id)) return false
+          try {
+            check('tower ' + i + ' branch', branch, {
+              id: contentId, name, ...hit, cost: positive, radius,
+              description: (d) => d === undefined || (typeof d === 'string' && d.length <= 160),
+              slow: d => d === undefined || percent(d),
+              slowTicks: d => d === undefined || positive(d),
+              rootTicks: d => d === undefined || positive(d),
+              bounces: d => d === undefined || int(d),
+              bounceRange: d => d === undefined || number(0.1, 100)(d),
+              heaviest: d => d === undefined || typeof d === 'boolean',
+              ...branchEffect,
+            })
+          } catch { return false }
+          ids.add(branch.id)
+        }
+        return ids.size === 2
+      },
     })
     t.levels.forEach((s, j) =>
       check('tower ' + i + ' level ' + j, s, { ...hit, cost: positive, radius,
@@ -312,6 +349,42 @@ export function validate(config) {
       }
       return true
     },
+    forkedPath: (v) => {
+      if (!record(v)) return false
+      const allowed = [
+        'version', 'gold', 'slots', 'hearts', 'planTicks', 'waveIntervalTicks',
+        'grantFirstTick', 'grantEveryTicks', 'grantLastTick', 'grantGold', 'grantSlots',
+        'newPlanCost', 'newPlanBuildTicks', 'auraRadius', 'rangeBonus', 'delayReduction',
+        'damageBonus', 'leakSmall', 'leakHeavy', 'waves',
+      ]
+      if (Object.keys(v).some(key => !allowed.includes(key))) return false
+      if (v.version !== 1) return false
+      if (!int(v.gold)) return false
+      for (const key of ['slots', 'hearts', 'planTicks', 'waveIntervalTicks',
+        'grantFirstTick', 'grantEveryTicks', 'grantLastTick', 'grantGold', 'grantSlots',
+        'newPlanCost', 'newPlanBuildTicks', 'auraRadius', 'leakSmall', 'leakHeavy'])
+        if (!positive(v[key])) return false
+      for (const key of ['rangeBonus', 'delayReduction', 'damageBonus'])
+        if (!number(0, 10)(v[key])) return false
+      if (!v.grantEveryTicks > 0 || !v.grantFirstTick > 0 || v.grantLastTick < v.grantFirstTick) return false
+      if (!Array.isArray(v.waves) || v.waves.length !== 8) return false
+      for (const wave of v.waves) {
+        if (!record(wave) || Object.keys(wave).some(k => !['id', 'name', 'packets'].includes(k))) return false
+        if (typeof wave.id !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(wave.id)) return false
+        if (typeof wave.name !== 'string' || !wave.name.trim() || wave.name.length > 24) return false
+        if (!Array.isArray(wave.packets) || !wave.packets.length || wave.packets.length > 24) return false
+        for (const packet of wave.packets) {
+          if (!record(packet) || Object.keys(packet).some(k =>
+            !['road', 'at', 'type', 'count', 'intervalTicks', 'leak'].includes(k))) return false
+          if (!['north', 'middle', 'south'].includes(packet.road)) return false
+          if (!int(packet.at) || !positive(packet.count) || !positive(packet.intervalTicks)) return false
+          if (packet.leak !== undefined && !positive(packet.leak)) return false
+          if (typeof packet.type !== 'string' || !Object.hasOwn(config.wave.enemies, packet.type) ||
+              config.wave.enemies[packet.type].heroFinish) return false
+        }
+      }
+      return true
+    },
   })
   for (const [id, e] of Object.entries(wave.enemies)) {
     check('enemy ' + id, e, {
@@ -327,6 +400,18 @@ export function validate(config) {
       immunities: (v) => v === undefined || (Array.isArray(v) && v.length > 0 && new Set(v).size === v.length &&
         v.every(kind => ['ice', 'plant'].includes(kind))),
       heroFinish: (v) => v === undefined || typeof v === 'boolean',
+      plate: (v) => v === undefined || int(v),
+      split: (v) => {
+        if (v === undefined) return true
+        if (!record(v) || Object.keys(v).some(k => !['type', 'count'].includes(k))) return false
+        return typeof v.type === 'string' && Object.hasOwn(config.wave.enemies, v.type) &&
+          v.type !== id && number(1, 12, true)(v.count)
+      },
+      heal: (v) => {
+        if (v === undefined) return true
+        if (!record(v) || Object.keys(v).some(k => !['amount', 'radius', 'intervalTicks'].includes(k))) return false
+        return positive(v.amount) && number(0.1, 20)(v.radius) && positive(v.intervalTicks)
+      },
     })
   }
   check('lane', wave.lane, {

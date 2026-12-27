@@ -202,10 +202,62 @@ function spire(b, color, rank) {
     b(0, crystalBase + rise + i * crystalStep(rank), 0, w, crystalStep(rank), w, color, 0.72 + i * 0.29)
   }
 }
-export function tower(b, { structure, color, levels }, level) {
+function branchTrim(b, structure, color, branch, level) {
+  if (!branch) return
+  const h = deckHeight * unit
+  if (structure === 'deck') {
+    if (branch === 'repeater') {
+      b(-12, h + 9, -4, 5, 6, 5, color)
+      b(12, h + 9, -4, 5, 6, 5, color)
+      b(0, h + 10, 0, 3, 5, 16, '#e8c37b')
+    } else if (branch === 'volley') {
+      for (const x of [-10, 0, 10]) {
+        b(x, h + 8, 2, 4, 5, 10, '#e8c37b')
+        b(x, h + 13, 6, 2, 3, 3, color)
+      }
+    }
+  } else if (structure === 'rune') {
+    if (branch === 'inferno') {
+      for (const [x, z] of [[-12, -12], [12, -12], [-12, 12], [12, 12]]) {
+        b(x, 2, z, 4, 12, 4, '#bd4b22')
+        b(x, 14, z, 2, 4, 2, '#ffb246')
+      }
+    } else if (branch === 'mortar') {
+      b(0, 12, 0, 20, 10, 20, '#4c5763')
+      b(0, 22, 0, 12, 7, 12, '#2b3138')
+      b(0, 29, 0, 8, 4, 8, '#ffb246')
+    } else if (branch === 'deep-freeze') {
+      for (const s of [-1, 1]) {
+        b(s * 13, 2, 0, 3, 30, 5, '#b8f5ff')
+        b(0, 2, s * 13, 5, 30, 3, '#8fe6ff')
+      }
+      b(0, 32, 0, 10, 5, 10, '#e8ffff')
+    } else if (branch === 'winterstorm') {
+      for (const s of [-1, 1]) {
+        b(s * 12, 1, 0, 4, 24, 4, '#76d9ff')
+        b(0, 1, s * 12, 4, 24, 4, '#76d9ff')
+      }
+      b(0, 25, 0, 16, 4, 16, '#c8f7ff')
+    }
+  } else if (structure === 'solid') {
+    if (branch === 'sharpshooter') {
+      b(0, 44 + Math.min(level, 2) * 4, 0, 2, 28, 2, '#f3db9a')
+      b(0, 68 + Math.min(level, 2) * 4, 0, 8, 2, 8, '#f3db9a')
+    } else if (branch === 'ballista') {
+      for (const s of [-1, 1]) {
+        b(s * 9, 16, 0, 3, 18, 3, '#c9d8e6')
+        b(0, 28, s * 9, 3, 18, 3, '#c9d8e6')
+      }
+      b(0, 34, 0, 26, 2, 4, '#d8b070')
+      b(0, 36, 0, 4, 2, 26, '#d8b070')
+    }
+  }
+}
+export function tower(b, { structure, color, levels }, level, branch = null) {
   if (structure === 'deck') deck(b, color, level)
-  else if (structure === 'rune') hearth(b, color, Math.min(level, 2), levels?.[level]?.slow > 0)
+  else if (structure === 'rune') hearth(b, color, Math.min(level, 2), levels?.[level]?.slow > 0 || branch === 'deep-freeze' || branch === 'winterstorm')
   else spire(b, color, Math.min(level, 2))
+  branchTrim(b, structure, color, branch, level)
 }
 export function gate(b, keep) {
   if (keep) {

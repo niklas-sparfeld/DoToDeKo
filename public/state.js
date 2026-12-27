@@ -16,13 +16,15 @@ import { validPing } from './ping.js'
 import { ensureNotices } from './notices.js'
 import { characterAvailable, heroesAvailable, isHeroChoice } from './expedition.js'
 import { isAct1, act1SlotsFor, act1LocalTowers } from './act1.js'
-import { usesBuildingShares, buildingShareCap, buildingSlotUsage, threeWatchesSlotTotal } from './building-slots.js'
+import { usesBuildingShares, buildingShareCap, buildingSlotUsage, threeWatchesSlotTotal, forkedPathSlotTotal } from './building-slots.js'
 import { WORKER } from './builders.js'
 import { cancelTowerMove } from './relocate.js'
 import { isGreatwood, GREATWOOD_ID, GREATWOOD_VERSION, greatwoodSlotTotal } from './greatwood-map.js'
 import { THREE_WATCHES_ID, THREE_WATCHES_VERSION, isThreeWatches } from './three-watches-map.js'
+import { FORKED_PATH_ID, FORKED_PATH_VERSION, isForkedPath } from './forked-path-map.js'
 import { newGreatwoodState, updateGreatwoodVision, prepareGreatwoodWave } from './greatwood.js'
 import { newThreeWatchesState } from './three-watches.js'
+import { newForkedPathState } from './forked-path.js'
 import { checkpoints, install, saveCheckpoint } from './checkpoints.js'
 export { checkpoints, install, saveCheckpoint, snapshotState } from './checkpoints.js'
 import { endlessAreas, resolveMode } from './modes.js'
@@ -31,7 +33,7 @@ export {
   worldDefFor, resolveMode,
 } from './modes.js'
 import { remapTiles } from './continuation.js'
-import { isRecord, storedGame, validSavedCamp, validGreatwoodState, validThreeWatchesState } from './save-validation.js'
+import { isRecord, storedGame, validSavedCamp, validGreatwoodState, validThreeWatchesState, validForkedPathState } from './save-validation.js'
 import {
   sanitizeCatalogState, normalizeBlueprintState, clearLegacyBuilds, migrateLegacyRelics,
   restoreRavines, migrateLegacyLoot, normalizeMoveState, restoreWalkers,
@@ -49,6 +51,12 @@ import {
 export {
   enterThreeWatches, leaveThreeWatches, freshThreeWatches, beginThreeWatches,
 } from './three-watches-lifecycle.js'
+import {
+  restoreForkedPathWorld, enterForkedPath, freshForkedPath, beginForkedPath,
+} from './forked-path-lifecycle.js'
+export {
+  enterForkedPath, leaveForkedPath, freshForkedPath, beginForkedPath,
+} from './forked-path-lifecycle.js'
 
 export const builtBuilds = (g, player) => usesBuildingShares(g)
   ? buildingSlotUsage(g)?.bySeat.get(player)?.built ?? 0
@@ -127,6 +135,10 @@ function restoreWorld(saved) {
   if (world.branch === THREE_WATCHES_ID) {
     if (!validThreeWatchesState(world)) throw new Error('Unknown mode')
     return restoreThreeWatchesWorld(world)
+  }
+  if (world.branch === FORKED_PATH_ID) {
+    if (!validForkedPathState(world)) throw new Error('Unknown mode')
+    return restoreForkedPathWorld(world)
   }
   if (world.branch !== undefined) throw new Error('Unknown mode')
   const resolved = resolveMode(world.mode, world.area, world.world)
@@ -222,7 +234,7 @@ export function restoreState(g, snapshot) {
       saved.branch !== game.branch || saved.world !== game.world ||
       saved.seed !== game.seed)) return false
   if (isLegacyGreatwoodSave(game)) {
-    if (!validSavedCamp(game.savedCamp, ['threeWatches']) ||
+    if (!validSavedCamp(game.savedCamp, ['threeWatches', 'forkedPath']) ||
         (saved != null && !isLegacyGreatwoodSave(saved))) return false
     let world
     try {
@@ -274,6 +286,10 @@ function journeyCampBefore(worldId, seed, difficulty) {
   g.light.location = 'timberwatch'
   if (worldId === THREE_WATCHES_ID)
     g.greatwood = { version: GREATWOOD_VERSION, completed: true }
+  if (worldId === FORKED_PATH_ID) {
+    g.greatwood = { version: GREATWOOD_VERSION, completed: true }
+    g.threeWatches = { version: THREE_WATCHES_VERSION, completed: true }
+  }
   saveCheckpoint(g)
   return g
 }
@@ -288,6 +304,11 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
     const endless = isRecord(mode) && mode.mode === THREE_WATCHES_ID && mode.endless === true
     if (isRecord(mode)) return freshThreeWatches(mode.seed ?? randomSeed(), mode.difficulty ?? 'normal', endless ? 'endless' : 'journey')
     return freshThreeWatches(seed, difficulty)
+  }
+  if (mode === FORKED_PATH_ID || (isRecord(mode) && mode.mode === FORKED_PATH_ID)) {
+    const endless = isRecord(mode) && mode.mode === FORKED_PATH_ID && mode.endless === true
+    if (isRecord(mode)) return freshForkedPath(mode.seed ?? randomSeed(), mode.difficulty ?? 'normal', endless ? 'endless' : 'journey')
+    return freshForkedPath(seed, difficulty)
   }
   if (isRecord(mode)) {
     const options = mode
@@ -314,6 +335,11 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
       return enterThreeWatches(journeyCampBefore(THREE_WATCHES_ID, seed, difficulty), { seed: seed >>> 0 })
     return freshThreeWatches(seed, difficulty, mode)
   }
+  if (resolved.world === FORKED_PATH_ID) {
+    if (mode === 'journey')
+      return enterForkedPath(journeyCampBefore(FORKED_PATH_ID, seed, difficulty), { seed: seed >>> 0 })
+    return freshForkedPath(seed, difficulty, mode)
+  }
   return freshBase(mode, depth, seed, difficulty, resolved.area, resolved.world, extra)
 }
 
@@ -321,7 +347,7 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
 // The Rook victory checkpoint remains a valid Act I save in its own right.
 export function extendWest(g) {
   if (g.mode !== 'journey' || !g.gates || g.frontier !== 10 || g.phase !== 'plan') return false
-  if (isThreeWatches(g)) return false
+  if (isThreeWatches(g) || isForkedPath(g)) return false
   if (isGreatwood(g)) {
     if (!g.continuation || !g.greatwood.secured || !g.savedCamp) return false
     enterThreeWatches(g, { parked: g.savedCamp.threeWatches?.parked })
@@ -343,7 +369,7 @@ export function extendWest(g) {
       enterThreeWatches(g, { parked: watches })
     else enterGreatwood(g, { parked: g.greatwood?.parked })
   }
-  if (g.continuation && !g.wave && g.phase === 'plan' && !g.greatwood?.secured && !g.threeWatches?.secured) {
+  if (g.continuation && !g.wave && g.phase === 'plan' && !g.greatwood?.secured && !g.threeWatches?.secured && !g.forkedPath?.secured) {
     g.continuation.approach = true
     saveCheckpoint(g)
   }
@@ -382,6 +408,14 @@ export function beginWave(g) {
     g.waveStart = g.tick
     g.phase = 'play'
     beginThreeWatches(g)
+    saveCheckpoint(g)
+    return
+  }
+  if (isForkedPath(g)) {
+    g.countdown = 0
+    g.waveStart = g.tick
+    g.phase = 'play'
+    beginForkedPath(g)
     saveCheckpoint(g)
     return
   }
@@ -472,6 +506,13 @@ export function restoreCheckpoint(g) {
         g.threeWatches.combatTicks = 0
         g.threeWatches.nextGrant = 0
         g.countdown = g.threeWatches.tuning.planTicks ?? 600
+      } else if (isForkedPath(g)) {
+        g.forkedPath.schedule = []
+        g.forkedPath.waveStarted = false
+        g.forkedPath.combatTicks = 0
+        g.forkedPath.nextGrant = 0
+        g.forkedPath.burnFields = []
+        g.countdown = g.forkedPath.tuning.planTicks ?? 600
       }
       saveCheckpoint(g)
       return
@@ -492,6 +533,10 @@ export function restoreCheckpoint(g) {
     restored.savedCamp = structuredClone(savedCamp)
     restored.branch = THREE_WATCHES_ID
     restored.branchVersion = THREE_WATCHES_VERSION
+  } else if (isForkedPath(g)) {
+    restored.savedCamp = structuredClone(savedCamp)
+    restored.branch = FORKED_PATH_ID
+    restored.branchVersion = FORKED_PATH_VERSION
   }
   const legacyLoot = restored.groundItems === undefined
   restored.party = restored.party.filter(p => present.has(p.player))
@@ -516,6 +561,8 @@ export function restoreCheckpoint(g) {
     updateGreatwoodVision(restored)
   } else if (isThreeWatches(restored)) {
     restored.threeWatches = { ...newThreeWatchesState(restored, { completed: !!restored.threeWatches?.completed }), ...(restored.threeWatches ?? {}) }
+  } else if (isForkedPath(restored)) {
+    restored.forkedPath = { ...newForkedPathState(restored, { completed: !!restored.forkedPath?.completed }), ...(restored.forkedPath ?? {}) }
   } else if (!restored.camp) {
     respawnLostParty(restored, lostParty)
   }
@@ -557,6 +604,7 @@ export function depart(g, player) {
 // configured Journey list (later endless cycles) repeat the final entry.
 export const partyBuildingCap = g => {
   if (isThreeWatches(g)) return threeWatchesSlotTotal(g)
+  if (isForkedPath(g)) return forkedPathSlotTotal(g)
   if (isGreatwood(g)) return greatwoodSlotTotal(g)
   if (isAct1(g)) return act1SlotsFor(g)
   const slots = rules.wave.buildingSlots
@@ -592,4 +640,6 @@ export const allowance = buildingCap
 export const buildTime = g => Math.max(5, Math.round(rules.wave.buildTicks / (1 + buffTotal(g, 'build') * 0.5)))
 
 export { isThreeWatches, threeWatchesUnlocked } from './three-watches-map.js'
+export { isForkedPath, forkedPathUnlocked } from './forked-path-map.js'
 export { threeWatchesSlotTotal, threeWatchesSchedule, threeWatchesWaves } from './three-watches.js'
+export { forkedPathSlotTotal, forkedPathSchedule, forkedPathWaves } from './forked-path.js'

@@ -3,12 +3,16 @@ import { levelLimit } from './expedition.js'
 import { towerIcons as defaultTowerIcons } from './icons.js'
 import { statGrid } from './statView.js'
 import { isAct1, act1OldTower, act1GuardingLabel } from './act1.js'
+import { isForkedPath } from './forked-path-map.js'
 import { controllerName } from './roster.js'
 import { t as tr, content } from './i18n.js'
 
 export function upgradeLabel(g, t) {
-  const next = rules.towers[t.type].levels[t.level + 1]
-  if (!next) return tr('tower.maxLevel')
+  const def = rules.towers[t.type]
+  const next = def.levels[t.level + 1]
+  if (isForkedPath(g) && !t.branch && !next && def.branches?.length)
+    return tr('tower.chooseSpecialization')
+  if (t.branch || !next) return tr('tower.maxLevel')
   return t.level + 1 < levelLimit(g) ? tr('tower.upgradeCost', { cost: next.cost }) : tr('tower.nextLevelLocked')
 }
 const seconds = ticks => +(ticks / 20).toFixed(2)
@@ -34,6 +38,12 @@ export function towerStatChips(level, rangeValue = level.range) {
   if (level.rootTicks) add('slow', tr('stats.root'), seconds(level.rootTicks), 's')
   if (level.bounces) add('attack', tr('stats.bounces'), level.bounces + 1)
   if (level.heaviest) add('stats', tr('stats.heaviest'), tr('stats.toughest'))
+  if (level.shots) add('attack', tr('stats.shots'), level.shots)
+  if (level.pierce) add('range', tr('stats.pierce'), tr('stats.pierceLine'))
+  if (level.ground) add('magic', tr('stats.groundFire'), level.ground.magic, '', seconds(level.ground.ticks))
+  if (level.freezeTicks) add('slow', tr('stats.freeze'), seconds(level.freezeTicks), 's',
+    level.freezeLockTicks ? seconds(level.freezeLockTicks) + 's' : '')
+  if (level.continuousSlow) add('slow', tr('stats.continuousSlow'), level.continuousSlow, '%')
   return stats
 }
 export function towerInfo(g, selected) {
@@ -44,14 +54,18 @@ export function towerInfo(g, selected) {
     const guarding = retired ? act1GuardingLabel(g, t) : undefined
     const builder = retired && Number.isInteger(t.owner)
       ? controllerName(g.run?.roster, t.owner) : retired ? tr('character.builder') : undefined
-    const key = [t.type, t.level, distance(t), guarding ?? '', builder ?? ''].join('/')
+    const key = [t.type, t.level, t.branch ?? '', t.priority ?? '', distance(t), guarding ?? '', builder ?? ''].join('/')
     if (groups.has(key)) {
       groups.get(key).count++
       continue
     }
     const tower = rules.towers[t.type]
+    const branch = t.branch ? tower.branches?.find(item => item.id === t.branch) : null
     const current = towerStats(t)
-    const next = !retired && t.level + 1 < levelLimit(g) ? tower.levels[t.level + 1] : null
+    const branchChoice = isForkedPath(g) && !t.branch && !tower.levels[t.level + 1] && tower.branches?.length
+    const next = !retired && !branch && !branchChoice && t.level + 1 < levelLimit(g)
+      ? tower.levels[t.level + 1] : null
+    const branchName = branch ? content('branch', branch.id, 'name', branch.name) : null
     const currentStats = towerStatChips(current, distance(t))
     const nextStats = next ? towerStatChips(next, distance({ ...t, level: t.level + 1 })) : []
     const stats = currentStats.map(stat => {
@@ -64,10 +78,16 @@ export function towerInfo(g, selected) {
       }
       return entry
     })
+    const baseName = content('tower', tower.id, 'name', tower.name)
     groups.set(key, {
-      name: content('tower', tower.id, 'name', tower.name), structure: tower.structure, icon: tower.levels[0].slow ? 'frost' : tower.structure,
+      name: branchName ? baseName + ' · ' + branchName : baseName,
+      structure: tower.structure, icon: tower.levels[0].slow ? 'frost' : tower.structure,
       color: tower.color, count: 1,
-      level: t.level + 1, cost: next?.cost, status: retroStatus(g, t, retired, guarding), stats,
+      level: branch ? tower.levels.length + 1 : t.level + 1,
+      cost: branchChoice ? undefined : next?.cost,
+      status: retroStatus(g, t, retired, guarding), stats,
+      ...(t.branch ? { branch: t.branch } : {}),
+      ...(t.priority ? { priority: t.priority } : {}),
       ...(retired ? { guarding, builder } : {}),
     })
   }
@@ -75,7 +95,11 @@ export function towerInfo(g, selected) {
 }
 
 function retroStatus(g, t, retired, guarding) {
-  return retired ? guarding : upgradeLabel(g, t)
+  if (retired) return guarding
+  const def = rules.towers[t.type]
+  if (isForkedPath(g) && !t.branch && !def.levels[t.level + 1] && def.branches?.length)
+    return tr('tower.chooseSpecialization')
+  return upgradeLabel(g, t)
 }
 
 export function renderTowerInfo(panel, groups, towerIcons = defaultTowerIcons) {
@@ -105,7 +129,10 @@ export function renderTowerInfo(panel, groups, towerIcons = defaultTowerIcons) {
       const builder = add(row, 'div', tr('choices.builderRole', { builder: group.builder }))
       builder.className = 'tower-builder'
     } else {
-      add(title, 'small', group.cost ? '↑' + group.cost + 'g' : group.status === tr('tower.maxLevel') ? tr('tower.max') : tr('tower.locked')).title = group.status
+      add(title, 'small', group.cost ? '↑' + group.cost + 'g'
+        : group.status === tr('tower.maxLevel') ? tr('tower.max')
+        : group.status === tr('tower.chooseSpecialization') ? tr('tower.specialize')
+        : tr('tower.locked')).title = group.status
     }
     row.append(statGrid(group.stats))
   }

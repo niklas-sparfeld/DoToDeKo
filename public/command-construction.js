@@ -4,7 +4,7 @@
 import { rules, heroStats, refund } from './config.js'
 import { levelLimit } from './expedition.js'
 import {
-  isGreatwood, isThreeWatches, isForestBoard, boardTiles, specialAt, sectorStart, sectorEnd,
+  isGreatwood, isThreeWatches, isForkedPath, isForestBoard, boardTiles, specialAt, sectorStart, sectorEnd,
   sectorOf, fieldCell, boardHeight, x, y,
 } from './world.js'
 import { isAct1, act1Battlefield, act1TowerActive } from './act1.js'
@@ -23,6 +23,8 @@ import {
   constructionLandError, crossingError, inBuildRange, greatwoodPlacementError,
 } from './construction.js'
 import { threeWatchesPlacementError, threeWatchesPlacementWarning } from './three-watches.js'
+import { forkedPathPlacementError, forkedPathPlacementWarning, forkedPathRoutePreview } from './forked-path.js'
+import { TOWER_PRIORITIES, towerAimed, towerPriority } from './tower-targeting.js'
 import { reserveWatchTrade, towerTrade, watchAuraCoverage } from './watch-trades.js'
 import { buildTime } from './state.js'
 import { replaceOrders } from './units.js'
@@ -48,7 +50,9 @@ export function preview(g, i, type = 0, builder, ignoreOrder) {
     const paths = walkRoute(g, sectorEnd(g), towers, true)
     const blocked = isThreeWatches(g)
       ? threeWatchesPlacementError(g, towers, paths, next)
-      : greatwoodPlacementError(g, towers, paths, next)
+      : isForkedPath(g)
+        ? forkedPathPlacementError(g, towers, paths, next)
+        : greatwoodPlacementError(g, towers, paths, next)
     if (blocked) return blocked
     for (const h of g.party) if (h.active && !h.respawn) {
       if (h.type !== 'ranger' && Number.isFinite(h.a) && !pointOpen(g, paths, h.a, h.b))
@@ -56,11 +60,21 @@ export function preview(g, i, type = 0, builder, ignoreOrder) {
       if (paths[h.i] < 0 || paths[h.to] < 0 || (h.destination && !pointOpen(g, paths, ...h.destination)))
         return 'Keep ' + heroStats(h).name + ' connected'
     }
-    if (isThreeWatches(g)) {
-      const warning = threeWatchesPlacementWarning(g, i, type)
+    if (isThreeWatches(g) || isForkedPath(g)) {
+      const warning = isForkedPath(g)
+        ? forkedPathPlacementWarning(g, i, type)
+        : threeWatchesPlacementWarning(g, i, type)
       if (warning) Object.defineProperty(next, 'warning', { value: warning, enumerable: false, configurable: true })
       const coverage = watchAuraCoverage(g, i, type)
       if (coverage) Object.defineProperty(next, 'coverage', { value: coverage, enumerable: false, configurable: true })
+      if (isForkedPath(g)) {
+        const routePreview = forkedPathRoutePreview(g, next, i, type)
+        if (routePreview) {
+          Object.defineProperty(next, 'routePreview', { value: routePreview, enumerable: false, configurable: true })
+          Object.defineProperty(next, 'routes', { value: routePreview.routes, enumerable: false, configurable: true })
+          Object.defineProperty(next, 'covered', { value: routePreview.covered, enumerable: false, configurable: true })
+        }
+      }
     }
     return next
   }
@@ -97,7 +111,9 @@ export function planPreview(g, i, type = 0, builder) {
     const paths = walkRoute(g, sectorEnd(g), towers, true)
     const blocked = isThreeWatches(g)
       ? threeWatchesPlacementError(g, towers, paths, next)
-      : greatwoodPlacementError(g, towers, paths, next)
+      : isForkedPath(g)
+        ? forkedPathPlacementError(g, towers, paths, next)
+        : greatwoodPlacementError(g, towers, paths, next)
     if (blocked) return blocked
     for (const h of g.party) if (h.active && !h.respawn) {
       if (reserved.has(h.i) || reserved.has(h.to)) continue
@@ -105,11 +121,21 @@ export function planPreview(g, i, type = 0, builder) {
       if (paths[h.i] < 0 || paths[h.to] < 0 || (h.destination && !reserved.has(goal) && !pointOpen(g, paths, ...h.destination)))
         return 'Keep ' + heroStats(h).name + ' connected'
     }
-    if (isThreeWatches(g)) {
-      const warning = threeWatchesPlacementWarning(g, i, type)
+    if (isThreeWatches(g) || isForkedPath(g)) {
+      const warning = isForkedPath(g)
+        ? forkedPathPlacementWarning(g, i, type)
+        : threeWatchesPlacementWarning(g, i, type)
       if (warning) Object.defineProperty(next, 'warning', { value: warning, enumerable: false, configurable: true })
       const coverage = watchAuraCoverage(g, i, type)
       if (coverage) Object.defineProperty(next, 'coverage', { value: coverage, enumerable: false, configurable: true })
+      if (isForkedPath(g)) {
+        const routePreview = forkedPathRoutePreview(g, next, i, type)
+        if (routePreview) {
+          Object.defineProperty(next, 'routePreview', { value: routePreview, enumerable: false, configurable: true })
+          Object.defineProperty(next, 'routes', { value: routePreview.routes, enumerable: false, configurable: true })
+          Object.defineProperty(next, 'covered', { value: routePreview.covered, enumerable: false, configurable: true })
+        }
+      }
     }
     return next
   }
@@ -130,7 +156,13 @@ export function towerTotals(g, towers) {
   let cost = 0,
     sale = 0
   for (const t of towers) {
-    if (t.level + 1 < levelLimit(g)) cost += rules.towers[t.type].levels[t.level + 1]?.cost ?? 0
+    if (t.level + 1 < levelLimit(g)) {
+      const next = rules.towers[t.type].levels[t.level + 1]
+      if (next) cost += next.cost ?? 0
+    } else if (isForkedPath(g) && !t.branch && rules.towers[t.type]?.branches?.length &&
+        t.level + 1 === rules.towers[t.type].levels.length) {
+      // A specialization requires an explicit branch choice.
+    }
     sale += refund(g, t)
   }
   return { cost, sale }
@@ -231,7 +263,9 @@ export function relocatePreview(g, h, towerId, to, { arrival = false, pending = 
     const paths = walkRoute(g, end, towersForRoute, true)
     const blocked = isThreeWatches(g)
       ? threeWatchesPlacementError(g, towersForRoute, paths, afterNext)
-      : greatwoodPlacementError(g, towersForRoute, paths, afterNext)
+      : isForkedPath(g)
+        ? forkedPathPlacementError(g, towersForRoute, paths, afterNext)
+        : greatwoodPlacementError(g, towersForRoute, paths, afterNext)
     if (blocked) return { ...result, error: blocked }
   } else if (afterNext[start] < 0 ||
       g.units.some(u => !u.task && !u.structure && Number.isInteger(u.i) &&
@@ -257,10 +291,19 @@ export function relocatePreview(g, h, towerId, to, { arrival = false, pending = 
     if (!reachableBuildSite(g, h, to))
       return { ...result, error: 'No route to destination' }
   }
+  if (isForkedPath(g)) {
+    const preview = forkedPathRoutePreview(g, afterNext, to, tower.type, { ...tower, i: to })
+    if (preview) {
+      Object.defineProperty(result, 'routesAfter', { value: preview.routes, enumerable: false, configurable: true })
+      Object.defineProperty(result, 'coveredAfter', { value: preview.covered, enumerable: false, configurable: true })
+      Object.defineProperty(result, 'routePreview', { value: preview, enumerable: false, configurable: true })
+    }
+  }
   return result
 }
 
 function manage(g, kind, i, selection, details = {}) {
+  const requestedBranch = details.branch ?? null
   const strict = details.planner === true || details.towers !== undefined ||
     details.amount !== undefined || details.loss !== undefined ||
     details.phase !== undefined
@@ -273,7 +316,7 @@ function manage(g, kind, i, selection, details = {}) {
       if (!raw || typeof raw !== 'object' || Array.isArray(raw) ||
           !Number.isInteger(raw.i) || !Number.isInteger(raw.type) || !Number.isInteger(raw.level))
         return 'Invalid selection'
-      entries.push({ id: raw.id, i: raw.i, type: raw.type, level: raw.level })
+      entries.push({ id: raw.id, i: raw.i, type: raw.type, level: raw.level, branch: raw.branch })
     }
   } else {
     if (selection === undefined) {
@@ -284,8 +327,8 @@ function manage(g, kind, i, selection, details = {}) {
     if (!Array.isArray(selection) || !selection.length || selection.length > g.towers.length)
       return 'Choose a tower'
     for (const entry of selection) {
-      if (!Array.isArray(entry) || entry.length !== 3) return 'Invalid selection'
-      entries.push({ i: entry[0], type: entry[1], level: entry[2] })
+      if (!Array.isArray(entry) || entry.length < 3 || entry.length > 4) return 'Invalid selection'
+      entries.push({ i: entry[0], type: entry[1], level: entry[2], ...(entry.length === 4 ? { branch: entry[3] } : {}) })
     }
   }
   const remaining = new Map(g.towers.map((t) => [t.i, t]))
@@ -293,23 +336,53 @@ function manage(g, kind, i, selection, details = {}) {
   const seen = new Set()
   const towers = []
   for (const entry of entries) {
-    const { id, i: tile, type, level } = entry
+    const { id, i: tile, type, level, branch } = entry
     const t = id !== undefined ? byId.get(id) : remaining.get(tile)
     if (!t || t.i !== tile || t.type !== type || (t.level ?? 0) !== (level ?? 0)) return 'Selection changed'
+    if (branch !== undefined && (t.branch ?? null) !== branch) return 'Selection changed'
     if (seen.has(t)) return 'Selection changed'
     if (isAct1(g) && !act1TowerActive(g, t)) return 'Towers in earlier lands stay on guard'
     if (t.fixed) return 'Fixed device'
     if (towerMoving(g, t)) return 'Tower is relocating'
     if (strict) {
       if (kind === 'upgrade' && !eligibleUpgradeTower(g, t)) {
-        const next = rules.towers[t.type].levels[(t.level ?? 0) + 1]
-        return !next ? 'Maximum level' : 'Next level locked'
+        const def = rules.towers[t.type]
+        const next = def.levels[(t.level ?? 0) + 1]
+        if (!next) {
+          if (isForkedPath(g) && !t.branch && def.branches?.length) {
+            if (!requestedBranch) return 'Choose specialization'
+          } else return 'Maximum level'
+        } else if (!(isForkedPath(g) && requestedBranch) || (t.level ?? 0) + 1 < def.levels.length) {
+          return 'Next level locked'
+        }
       }
       if (kind === 'sell' && !eligibleSaleTower(g, t)) return 'Selection changed'
     }
     seen.add(t)
     remaining.delete(tile)
     towers.push(t)
+  }
+  const branchUpgrade = requestedBranch != null
+  if (kind === 'upgrade' && branchUpgrade) {
+    if (!isForkedPath(g)) return 'Unknown specialization'
+    let cost = 0
+    for (const t of towers) {
+      const def = rules.towers[t.type]
+      const branch = def?.branches?.find(item => item.id === requestedBranch)
+      if (!branch) return 'Unknown specialization'
+      if (t.branch) return 'Maximum level'
+      if ((t.level ?? 0) + 1 < def.levels.length) return 'Next level locked'
+      cost += branch.cost
+    }
+    if (details.amount !== undefined && details.amount !== cost) return 'Price changed'
+    if (g.gold < cost) return 'Need more gold'
+    g.gold -= cost
+    for (const t of towers) {
+      const branch = rules.towers[t.type].branches.find(item => item.id === requestedBranch)
+      t.spent += branch.cost
+      t.branch = requestedBranch
+    }
+    return
   }
   const { cost, sale } = towerTotals(g, towers)
   const invested = towers.reduce((sum, t) => sum + (Number.isFinite(t.spent) ? t.spent : 0), 0)
@@ -324,7 +397,12 @@ function manage(g, kind, i, selection, details = {}) {
     return
   }
   if (kind !== 'upgrade') return 'Action unavailable'
-  if (!cost) return 'Maximum level'
+  if (!cost) {
+    if (isForkedPath(g) && towers.some(t => !t.branch &&
+        rules.towers[t.type]?.branches?.length &&
+        (t.level ?? 0) + 1 === rules.towers[t.type].levels.length)) return 'Choose specialization'
+    return 'Maximum level'
+  }
   if (details.amount !== undefined && details.amount !== cost) return 'Price changed'
   if (g.gold < cost) return 'Need more gold'
   g.gold -= cost
@@ -363,8 +441,10 @@ export function placeTower(g, h, i, type, next, { robot = false } = {}) {
     rangeBonus: special?.range ?? 0,
     ...(robot ? { robot: true } : {}),
   }
-  const buildTicks = isThreeWatches(g) && towerTrade(type)
-    ? (g.threeWatches?.tuning?.newPlanBuildTicks ?? 40)
+  const watchTuning = isThreeWatches(g) ? g.threeWatches?.tuning
+    : isForkedPath(g) ? g.forkedPath?.tuning : null
+  const buildTicks = (isThreeWatches(g) || isForkedPath(g)) && towerTrade(type)
+    ? (watchTuning?.newPlanBuildTicks ?? 40)
     : buildTime(g)
   Object.assign(tower, { owner: h.player, epoch: g.epoch, building: buildTicks })
   g.towers.push(tower)
@@ -412,6 +492,62 @@ export function runWorkerCommand(g, command, h) {
     replaceOrders(h)
     h.orders.push({ kind: 'rush', id: towerId })
     h.rush = towerId
+    return
+  }
+  if (['priority', 'targetPriority', 'targeting', 'setPriority', 'choosePriority', 'towerPriority', 'setTargetPriority', 'aimPriority'].includes(kind)) {
+    if (!isForkedPath(g)) return 'Action unavailable'
+    if (!isBuilderType(h.type)) return 'Builder required'
+    const priority = command.priority ?? command.targetPriority ?? command.targeting ??
+      command.value ?? (typeof command.type === 'string' ? command.type : undefined)
+    if (!TOWER_PRIORITIES.includes(priority)) return 'Unknown priority'
+    const rawEntries = []
+    if (Array.isArray(command.towers)) {
+      if (!command.towers.length || command.towers.length > g.towers.length) return 'Choose a tower'
+      for (const raw of command.towers) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw) ||
+            !Number.isInteger(raw.i) || !Number.isInteger(raw.type) || !Number.isInteger(raw.level))
+          return 'Invalid selection'
+        rawEntries.push({ id: raw.id, i: raw.i, type: raw.type, level: raw.level, branch: raw.branch })
+      }
+    } else if (Array.isArray(command.selection)) {
+      const idList = Array.isArray(command.towerIds) ? command.towerIds
+        : Array.isArray(command.ids) ? command.ids : []
+      if (!command.selection.length || command.selection.length > g.towers.length ||
+          (idList.length && idList.length !== command.selection.length)) return 'Choose a tower'
+      for (const [n, entry] of command.selection.entries()) {
+        if (!Array.isArray(entry) || entry.length < 3 || entry.length > 4) return 'Invalid selection'
+        rawEntries.push({ id: idList[n], i: entry[0], type: entry[1], level: entry[2],
+          ...(entry.length === 4 ? { branch: entry[3] } : {}) })
+      }
+    } else if (Array.isArray(command.towerIds) || Array.isArray(command.ids)) {
+      const idList = Array.isArray(command.towerIds) ? command.towerIds : command.ids
+      if (!idList.length || idList.length > g.towers.length) return 'Choose a tower'
+      for (const towerId of idList) {
+        const t = g.towers.find(candidate => candidate.id === towerId)
+        if (!t) return 'Selection changed'
+        rawEntries.push(towerEntry(t))
+      }
+    } else if (Number.isInteger(command.i)) {
+      const t = g.towers.find(candidate => candidate.i === command.i)
+      if (!t) return 'Choose a tower'
+      rawEntries.push(towerEntry(t))
+    } else return 'Choose a tower'
+    const byId = new Map(g.towers.filter(t => Number.isInteger(t.id)).map(t => [t.id, t]))
+    const seen = new Set()
+    const selected = []
+    for (const entry of rawEntries) {
+      const t = entry.id != null ? byId.get(entry.id)
+        : g.towers.find(candidate => candidate.i === entry.i)
+      if (!t || t.i !== entry.i || t.type !== entry.type || (t.level ?? 0) !== entry.level) return 'Selection changed'
+      if (entry.branch !== undefined && (t.branch ?? null) !== entry.branch) return 'Selection changed'
+      if (seen.has(t)) continue
+      if (t.fixed || towerMoving(g, t)) return 'Action unavailable'
+      if (!towerAimed(g, t)) return 'Action unavailable'
+      seen.add(t)
+      selected.push(t)
+    }
+    if (!selected.length) return 'Choose a tower'
+    for (const t of selected) t.priority = priority
     return
   }
   if (kind === 'focus' || kind === 'focusFire' || kind === 'clearFocus') {
@@ -485,12 +621,13 @@ export function runTowerUpgradeCommand(g, command, h) {
   const { kind } = command
   if (kind !== 'upgrade' && kind !== 'sell') return UNHANDLED
   const { i, selection, towers, amount, loss, phase, planner } = command
+  const branch = command.branch ?? command.specialization ?? command.upgradeBranch ?? command.branchId ?? null
   // Engineers must submit the displayed quote, even for one tower.
   if (isBlueprintType(h.type) && (planner !== true || !Array.isArray(towers) ||
       towers.some(t => !Number.isInteger(t?.id)) || phase == null ||
       !Number.isFinite(amount) || (kind === 'sell' && !Number.isFinite(loss))))
     return 'Use the tower planner'
-  return manage(g, kind, i, selection, { towers, amount, loss, phase, planner })
+  return manage(g, kind, i, selection, { towers, amount, loss, phase, planner, branch })
 }
 
 // Build command runs after hero movement/casting handling.

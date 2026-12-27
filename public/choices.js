@@ -194,8 +194,11 @@ export function inspectTip(g, i) {
         foot: [{ text: guarding }, { text: t('choices.builderRole', { builder }) }],
       }
     }
+    const branch = towerHit.branch ? tower.branches?.find(item => item.id === towerHit.branch) : null
+    const branchName = branch ? content('branch', branch.id, 'name', branch.name) : ''
+    const level = branch ? tower.levels.length + 1 : towerHit.level + 1
     return {
-      title: towerTitle(tower) + ' ' + t('common.lvCompact', { level: towerHit.level + 1 }),
+      title: towerTitle(tower) + (branchName ? ' · ' + branchName : '') + ' ' + t('common.lvCompact', { level }),
       color: tower.color,
       iconArt: towerIcons[base.slow ? 'frost' : tower.structure],
       stats: towerStatChips(towerStats(towerHit), +range(towerHit, g).toFixed(2)),

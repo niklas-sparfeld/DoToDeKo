@@ -253,4 +253,10 @@ export default {
   "error.noAlliedTowerInReach": "Kein verbündeter Turm in Reichweite",
   "error.unlockHeroesFirst": "Schalte zuerst Helden frei",
   "error.unlockTowerFirst": "Schalte zuerst diesen Turm frei",
+  "error.chooseSpecialization": "Wähle eine Spezialisierung",
+  "error.unknownSpecialization": "Unbekannte Spezialisierung",
+  "error.unknownPriority": "Unbekannte Zielpriorität",
+  "notice.forkedPathHeld": "Der Gabelpfad wird gehalten",
+  "notice.watchSupply": "Wachlieferung · +{gold} Gold, +{slots} Teamplätze",
+  "notice.waveBegins": "Welle {wave} beginnt{name}"
 }

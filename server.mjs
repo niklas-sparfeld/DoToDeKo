@@ -459,19 +459,19 @@ const isPlainRecord = value => value !== null && typeof value === 'object' && !A
 
 function validateParkedBranches(state, label, depth = 0) {
   if (depth > 16) throw new Error(label + ' exceeds parked branch nesting limit')
-  const branch = state.branch === 'greatwood' || state.branch === 'three-watches'
+  const branch = state.branch === 'greatwood' || state.branch === 'three-watches' || state.branch === 'forked-path'
   const containers = branch
     ? (isPlainRecord(state.savedCamp) ? [state.savedCamp] : [])
     : [state, ...(isPlainRecord(state.camp) ? [state.camp] : [])]
   for (const container of containers) {
-    for (const key of ['greatwood', 'threeWatches']) {
+    for (const key of ['greatwood', 'threeWatches', 'forkedPath']) {
       const meta = container[key]
       if (!isPlainRecord(meta) || meta.parked === undefined) continue
       const parked = meta.parked
       const parkedLabel = label + ' ' + key + '.parked'
       if (!isPlainRecord(parked) || !isPlainRecord(parked.game))
         throw new Error(parkedLabel + ' has no saved game')
-      if (parked.game.branch !== (key === 'greatwood' ? 'greatwood' : 'three-watches'))
+      if (parked.game.branch !== (key === 'greatwood' ? 'greatwood' : key === 'threeWatches' ? 'three-watches' : 'forked-path'))
         throw new Error(parkedLabel + ' has the wrong branch')
       if (parked.checkpoint != null && !isPlainRecord(parked.checkpoint))
         throw new Error(parkedLabel + ' has an invalid checkpoint')
@@ -731,7 +731,7 @@ function snapshotForWire(run) {
   if (snapshot.camp) snapshot.camp = { ...snapshot.camp, bots: (snapshot.camp.bots ?? []).map(wireBot) }
   // The suspended camp is only needed by the server to return to it later.
   delete snapshot.savedCamp
-  for (const branch of ['greatwood', 'threeWatches']) {
+  for (const branch of ['greatwood', 'threeWatches', 'forkedPath']) {
     const state = snapshot[branch]
     if (!state || !Array.isArray(state.waves)) continue
     if (JSON.stringify(state.waves) === JSON.stringify(rules.wave?.[branch]?.waves ?? null)) {
@@ -1504,7 +1504,7 @@ const route = async (req, res) => {
         return replyActionError(409, error)
       }
       if (['deploy', 'redeploy', 'reset', 'mode'].includes(kind)) cancelSwaps(run, session.seat)
-      if (management || ['deploy', 'discover', 'reset', 'departGreatwood', 'departThreeWatches', 'trade', 'chooseTrade', 'pickTrade'].includes(kind)) assignRoles(run)
+      if (management || ['deploy', 'discover', 'reset', 'departGreatwood', 'departThreeWatches', 'departForkedPath', 'scoutForkedPath', 'startForkedPath', 'forked-path', 'fork', 'trade', 'chooseTrade', 'pickTrade'].includes(kind)) assignRoles(run)
       invalidateRun(run)
       if (reloading) for (const client of run.sessions) sendCatalog(client.res)
       // Continuous controls and active-run move steering are reflected by the

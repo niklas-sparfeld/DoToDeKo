@@ -3,7 +3,7 @@ import { t } from './i18n.js'
 import {
   H, W, x, y, cell, fieldCell, fieldMargin, forestMargin, fieldTile, position, hashSeed,
   treeAt, laneAt, specialAt, pads, elevationAt, areaOf, areaAt, regionX, sectorWidth, sectorMap, sectorEnd, START,
-  boardHeight, forestX, mapAt, isThreeWatches, isForestBoard, boardRow,
+  boardHeight, forestX, mapAt, isThreeWatches, isForkedPath, isForestBoard, boardRow,
 } from './world.js'
 import { rules, enemy, itemTint } from './config.js'
 import { plannedBuilds, ghostBlocked } from './actions.js'
@@ -17,6 +17,7 @@ import {
   isGreatwood, GREATWOOD_KEEP, GREATWOOD_ENTRIES, GREATWOOD_RINGS,
 } from './greatwood-map.js'
 import { THREE_WATCHES_ROADS, THREE_WATCHES_KEEP } from './three-watches-map.js'
+import { FORKED_PATH_ROADS, FORKED_PATH_KEEP } from './forked-path-map.js'
 import { SANS, fade, outlineText, SELF_GREEN } from './labels.js'
 import { controllerName } from './roster.js'
 import { ink, gold, cream, mint, diamond, pingFlag } from './map-markers.js'
@@ -671,6 +672,9 @@ function buildMapScene(g, t) {
   if (isThreeWatches(g)) {
     add(forestX(g) + THREE_WATCHES_KEEP.col, THREE_WATCHES_KEEP.row, 0, 'keep', {})
     for (const road of THREE_WATCHES_ROADS) add(forestX(g) + road.entry.a, road.entry.b, 0, 'portal', {})
+  } else if (isForkedPath(g)) {
+    add(forestX(g) + FORKED_PATH_KEEP.col, FORKED_PATH_KEEP.row, 0, 'keep', {})
+    for (const road of FORKED_PATH_ROADS) add(forestX(g) + road.entry.a, road.entry.b, 0, 'portal', {})
   } else if (isGreatwood(g)) {
     add(forestX(g) + GREATWOOD_KEEP.col, GREATWOOD_KEEP.row, 0, 'keep', {})
     for (const entry of GREATWOOD_ENTRIES) add(forestX(g) + entry.a, entry.b, 0, 'portal', {})
@@ -802,9 +806,9 @@ function createMapPainter(g, t, ctx, width, height, scene) {
       } else if (map.trail?.[i]) {
         color = shade('#899b5b', tone)
         style = 'road'
-      } else if (isThreeWatches(g) && map.gladeMask?.[i]) {
+      } else if ((isThreeWatches(g) || isForkedPath(g)) && map.gladeMask?.[i]) {
         color = shade('#9ab85a', tone)
-      } else if (isThreeWatches(g) && map.unbuildable?.[i]) {
+      } else if ((isThreeWatches(g) || isForkedPath(g)) && map.unbuildable?.[i]) {
         color = shade('#5e7c40', tone)
       } else {
         color = shade('#779e46', tone)

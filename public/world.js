@@ -14,6 +14,11 @@ import {
   isThreeWatches, THREE_WATCHES_KEEP, THREE_WATCHES_ROADS, THREE_WATCHES_WIDTH, THREE_WATCHES_HEIGHT,
   cachedThreeWatchesMap as generateThreeWatchesMap,
 } from './three-watches-map.js'
+import {
+  FORKED_PATH_ID, FORKED_PATH_VERSION, FORKED_PATH_ENTRIES, FORKED_PATH_CONNECTIONS,
+  FORKED_PATH_KEEP, FORKED_PATH_ROADS, FORKED_PATH_WIDTH, FORKED_PATH_HEIGHT,
+  isForkedPath, cachedForkedPathMap as generateForkedPathMap,
+} from './forked-path-map.js'
 
 export const W = 31,
   H = 21,
@@ -26,13 +31,19 @@ export {
   GREATWOOD_KEEP, GREATWOOD_ENTRIES, GREATWOOD_RINGS, GREATWOOD_CONNECTIONS, isGreatwood, validateGreatwoodMap,
   THREE_WATCHES_ID, THREE_WATCHES_VERSION, THREE_WATCHES_ENTRIES, THREE_WATCHES_KEEP,
   THREE_WATCHES_ROADS, THREE_WATCHES_CONNECTIONS, isThreeWatches, THREE_WATCHES_WIDTH, THREE_WATCHES_HEIGHT,
+  FORKED_PATH_ID, FORKED_PATH_VERSION, FORKED_PATH_ENTRIES, FORKED_PATH_KEEP,
+  FORKED_PATH_ROADS, FORKED_PATH_CONNECTIONS, isForkedPath, FORKED_PATH_WIDTH, FORKED_PATH_HEIGHT,
 }
-export const isForestBoard = g => isGreatwood(g) || isThreeWatches(g)
-export const isForestMap = map => map?.branch === GREATWOOD_ID || map?.branch === THREE_WATCHES_ID
+export const isWatchBranch = g => isThreeWatches(g) || isForkedPath(g)
+export const watchBranchState = g => isThreeWatches(g) ? g?.threeWatches : isForkedPath(g) ? g?.forkedPath : null
+export const isForestBoard = g => isGreatwood(g) || isWatchBranch(g)
+export const isForestMap = map => map?.branch === GREATWOOD_ID ||
+  map?.branch === THREE_WATCHES_ID || map?.branch === FORKED_PATH_ID
 export const boardHeight = g => isForestBoard(g) ? forestHeight(g.width) : H
 export const boardTiles = g => (g?.width ?? W) * boardHeight(g)
 export const greatwoodMap = seed => generateGreatwoodMap(seed)
 export const threeWatchesMap = seed => generateThreeWatchesMap(seed)
+export const forkedPathMap = seed => generateForkedPathMap(seed)
 
 // Width-only movement helpers must distinguish wrapped Journey rows, legacy
 // side-by-side forests (stride remainder 1/2), and northbound boards (3/4).
@@ -131,7 +142,9 @@ function buildContinuationMap(g) {
     pathTiles: {},
     oldMask: new Uint8Array(total),
   }
-  const active = isThreeWatches(g) ? generateThreeWatchesMap(g.seed ?? 0) : generateGreatwoodMap(g.seed ?? 0)
+  const active = isThreeWatches(g) ? generateThreeWatchesMap(g.seed ?? 0)
+    : isForkedPath(g) ? generateForkedPathMap(g.seed ?? 0)
+      : generateGreatwoodMap(g.seed ?? 0)
   copyForest(map, active, offset)
   Object.assign(map, {
     branch: active.branch,
@@ -167,7 +180,8 @@ function buildContinuationMap(g) {
     if (!Number.isInteger(offset) || offset < 0) continue
     const source = forest.branch === THREE_WATCHES_ID
       ? generateThreeWatchesMap(forest.seed)
-      : generateGreatwoodMap(forest.seed)
+      : forest.branch === FORKED_PATH_ID ? generateForkedPathMap(forest.seed)
+        : generateGreatwoodMap(forest.seed)
     copyForest(map, source, offset, forest.top)
     for (let b = 0; b < GREATWOOD_HEIGHT; b++)
       for (let a = 0; a < GREATWOOD_WIDTH; a++)
@@ -1053,9 +1067,11 @@ export const greatwoodEntryTile = (g, entry) =>
 export const sectorStart = (g, depth = g.frontier) =>
   isThreeWatches(g)
     ? greatwoodEntryTile(g, THREE_WATCHES_ENTRIES[1])
-    : isGreatwood(g)
-      ? greatwoodEntryTile(g, GREATWOOD_ENTRIES[1])
-      : 10 * (g.width ?? W) + regionX(depth, Number.isInteger(g.frontier) ? g.frontier : 1, g)
+    : isForkedPath(g)
+      ? greatwoodEntryTile(g, FORKED_PATH_ENTRIES[1])
+      : isGreatwood(g)
+        ? greatwoodEntryTile(g, GREATWOOD_ENTRIES[1])
+        : 10 * (g.width ?? W) + regionX(depth, Number.isInteger(g.frontier) ? g.frontier : 1, g)
 export const sectorEnd = (g, depth = g.frontier) =>
   isForestBoard(g)
     ? greatwoodKeepTile(g)
@@ -1105,6 +1121,7 @@ export function mapAt(g, i) {
   if (isForestBoard(g)) {
     if (g.continuation) return continuationLayout(g).map
     if (isThreeWatches(g)) return generateThreeWatchesMap(g.seed ?? 0)
+    if (isForkedPath(g)) return generateForkedPathMap(g.seed ?? 0)
     const map = generateGreatwoodMap(g.seed ?? 0)
     prepareGreatwoodTerrain(map)
     return map
@@ -1241,7 +1258,7 @@ export function buildableAt(g, i) {
     if (!activeForestTile(g, i)) return false
     const map = mapAt(g, i)
     if (map.unbuildable?.[i]) return false
-    if (isThreeWatches(g) && !map.gladeMask?.[i]) return false
+    if (isWatchBranch(g) && !map.gladeMask?.[i]) return false
     if (i === greatwoodKeepTile(g)) return false
     return true
   }

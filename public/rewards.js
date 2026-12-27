@@ -1,14 +1,20 @@
 import { rules, enemy, awardXp } from './config.js'
 import { cleanLane } from './lane.js'
-import { position, isGreatwood, isThreeWatches } from './world.js'
+import { position, isGreatwood, isThreeWatches, isForkedPath } from './world.js'
 import { greatwoodBearerDefeated } from './greatwood.js'
 import { halt } from './units.js'
 import { creditKill } from './stats.js'
 import { recordDeath } from './camp-map.js'
+import { spawnSplitOnDeath } from './forked-path.js'
 
 // Remove dead units and pay out their gold and hero XP.
 export function reap(g) {
   if (g.area === 'ruins') return cleanLane(g)
+  if (isForkedPath(g)) {
+    for (const u of [...g.units]) {
+      if (!(u.hp > 0)) spawnSplitOnDeath(g, u)
+    }
+  }
   g.units = g.units.filter((u) => {
     if (u.hp > 0) return true
     if (g.light && u.task === 'bearer')
@@ -18,7 +24,7 @@ export function reap(g) {
       if (!h.attackMove && !h.patrol) halt(h)
     }
     if (u.task === 'bearer') greatwoodBearerDefeated(g, u)
-    if (isThreeWatches(g)) return false
+    if (isThreeWatches(g) || isForkedPath(g)) return false
     if (u.unpaid) return false
     const stats = enemy(u)
     let paid = true

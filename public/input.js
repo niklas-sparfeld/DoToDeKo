@@ -2,6 +2,7 @@ import { browserStorage } from './browser-storage.js'
 import { ruinFootprint } from './expedition.js'
 import { globalTile, worldCell, position, x, y, boardHeight, mapAt } from './world.js'
 import { isThreeWatches, THREE_WATCHES_ROADS } from './three-watches-map.js'
+import { isForkedPath, FORKED_PATH_ROADS } from './forked-path-map.js'
 import { pickEnemy, localMinimapTransform, minimapFocus, resetMinimapView } from './camera.js'
 import { actionKeys } from './hud.js'
 import {
@@ -297,11 +298,13 @@ export function createInput(app, api) {
       }
       return
     }
-    if (isThreeWatches(g) && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
-      const road = THREE_WATCHES_ROADS.find(item => bcode === item.shortcut || e.key === item.shortcut)
+    if ((isThreeWatches(g) || isForkedPath(g)) && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      const roads = isForkedPath(g) ? FORKED_PATH_ROADS : THREE_WATCHES_ROADS
+      const road = roads.find(item => bcode === item.shortcut || e.key === item.shortcut)
       if (road) {
         e.preventDefault()
-        const glade = mapAt(g, 0).glades?.find(site => site.id === road.id + '-outer')
+        const glade = mapAt(g, 0).glades?.find(site =>
+          site.id === (isForkedPath(g) ? road.id + '-straight' : road.id + '-outer'))
         if (glade) view.focus(glade.cx, glade.cy)
         else view.focus(mapAt(g, 0).entries.find(e => e.id === road.id).a + 4, road.entry.b)
         toast(t('input.roadCamera', { road: road.name }))

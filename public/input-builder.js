@@ -5,8 +5,9 @@ import { planPreview, preview, relocatePreview } from './actions.js'
 import { simpleTowerIndices, towerAllowed } from './expedition.js'
 import { isAct1, act1TowerActive } from './act1.js'
 import { position } from './world.js'
+import { isForkedPath } from './forked-path-map.js'
 import { isThreeWatches } from './three-watches-map.js'
-import { tradeFor, tradeLocked } from './watch-trades.js'
+import { tradeFor, tradeLocked, isWatchWorld } from './watch-trades.js'
 import { rules } from './config.js'
 import { pickEnemy } from './camera.js'
 import { SELECTION, towerSelection } from './selection.js'
@@ -366,7 +367,7 @@ export function createBuilderControls(app, {
       const chosen = tradeFor(g, g.hero?.player)
       const buttons = $('tradeTowers')?.children ?? []
       if (chosen) buttons[trade]?.click()
-      else if (isThreeWatches(g) && !tradeLocked(g, g.hero?.player))
+      else if (isWatchWorld(g) && !tradeLocked(g, g.hero?.player))
         buttons[0]?.click()
     } else if (matchesCommandEvent(e, bcode, keys.builder.repair)) {
       e.preventDefault()

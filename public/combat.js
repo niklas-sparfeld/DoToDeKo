@@ -21,11 +21,23 @@ function mitigated(source, bonus, armor, resist) {
 // Armor and resistance are percentages. Equipment augments matching damage only.
 export function damage(u, source, bonus, role, killer, scale = 1) {
   if (u.locked || u.warded) return
-  const { armor, resist, heroFinish } = enemy(u)
-  const raw = mitigated(source, bonus, armor, resist) * vulnFactor(u)
+  const stats = enemy(u)
+  const { armor, resist, heroFinish } = stats
+  const attack = source.attack ? source.attack + (bonus?.attack ?? 0) : 0
+  const magic = source.magic ? source.magic + (bonus?.magic ?? 0) : 0
+  let physical = attack * (100 - armor) / 100
+  const plate = Math.max(0, Number(stats.plate) || 0)
+  let blocked = 0
+  if (plate > 0 && physical > 0) {
+    const after = Math.max(0, physical - plate)
+    blocked = physical - after
+    physical = after
+  }
+  const raw = (physical + magic * (100 - resist) / 100) * vulnFactor(u)
   const floor = heroFinish && role !== 'hero' ? 1 : 0
   const before = u.hp
   if (u.hp > floor) u.hp = Math.max(floor, u.hp - Math.max(1, Math.round(raw * scale)))
+  if (plate > 0 && before > 0 && u.hp < before) u.plateBlocked = Math.round(blocked)
   if (before > 0 && u.hp <= 0 && killer) u.killedBy = killer
 }
 // Tower magic bypasses resistance. Hero spells use both defenses.

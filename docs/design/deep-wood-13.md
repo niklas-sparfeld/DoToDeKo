@@ -1,6 +1,6 @@
 # World 13 · The Forked Path
 
-[Trilogy and release checks](deep-wood.md) · Requires a Three Watches win ·
+Implemented playable outing after The Three Watches · [Trilogy and release checks](deep-wood.md) · Requires a Three Watches win ·
 [Next world](deep-wood-14.md)
 
 **Decision:** Which attack belongs on this stretch of road? Let players

@@ -29,10 +29,24 @@ export function sanitizeCatalogState(g) {
       }
       const levels = rules.towers[t.type].levels
       const previous = t.level
+      let branchDropped = false
       if (!Number.isInteger(t.level) || t.level < 0) t.level = 0
       if (t.level >= levels.length) t.level = levels.length - 1
-      if (previous !== t.level || !Number.isFinite(t.spent))
-        t.spent = levels.slice(0, t.level + 1).reduce((sum, level) => sum + level.cost, 0)
+      const branches = rules.towers[t.type].branches
+      if (t.branch !== undefined) {
+        const branch = branches?.find(entry => entry.id === t.branch)
+        if (!branch || t.level + 1 < levels.length) {
+          delete t.branch
+          branchDropped = true
+        } else t.level = levels.length - 1
+      }
+      if (t.priority !== undefined && !['first', 'strongest', 'weakest', 'support'].includes(t.priority))
+        delete t.priority
+      if (previous !== t.level || branchDropped || !Number.isFinite(t.spent)) {
+        const branch = t.branch && branches?.find(entry => entry.id === t.branch)
+        t.spent = levels.slice(0, t.level + 1).reduce((sum, level) => sum + level.cost, 0) +
+          (branch?.cost ?? 0)
+      }
       if (!Number.isInteger(t.owner) || t.owner <= 0) delete t.owner
       if (!Number.isInteger(t.id) || t.id <= 0) t.id = ++g.towerSerial
       else if (t.id > g.towerSerial) g.towerSerial = t.id

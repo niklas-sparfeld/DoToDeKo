@@ -7,7 +7,9 @@ import { rules, enemy, skill, range, itemTint, heroStats } from './config.js'
 import { isHidden, isVisible } from './explore.js'
 import { isGreatwood } from './greatwood-map.js'
 import { isThreeWatches } from './three-watches-map.js'
-import { towerAura, watchAuraCoverage } from './watch-trades.js'
+import { isForkedPath } from './forked-path-map.js'
+import { forkedPathRoutes } from './forked-path.js'
+import { towerAura, watchAuraCoverage, isWatchWorld } from './watch-trades.js'
 import { playerRoute } from './pathing.js'
 import { pointOpen } from './navigation.js'
 import { aimPoint, blastOrigin, circleRay, lineRay } from './attack-ray.js'
@@ -176,6 +178,25 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     c.globalAlpha = previous
   }
   drawLight(c, g, view, ring, z)
+  if (isForkedPath(g) && (g.forkedPath?.burnFields ?? []).length) {
+    for (const field of g.forkedPath.burnFields) {
+      ring([field.a, field.b], field.radius, '#ff9a3d22', elev(worldCell(g, field.a, field.b) ?? 0))
+      c.strokeStyle = '#ffb36b88'
+      c.lineWidth = 1 / z
+      c.stroke()
+    }
+  }
+  if (isForkedPath(g) && next && next !== g.next) {
+    const preview = next.routePreview
+    const routes = preview?.routes ?? forkedPathRoutes(g, next)
+    const covered = new Set(preview?.covered ?? next.covered ?? [])
+    for (const route of routes) {
+      for (const i of route.path) {
+        if (covered.has(i)) highlight(i, '#8fffe055')
+        else highlight(i, '#7fe9ff1c')
+      }
+    }
+  }
   const playingHero = Number.isInteger(tool) || tool === 'move' || tool === 'attackMove' || tool === 'attackOnly'
   if (hro.active && !hro.respawn && (isBuilderType(hro.type) || (playingHero && hro.orders.length))) {
     const orders = [...hro.orders]
@@ -322,7 +343,13 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
       c.strokeStyle = p.error ? '#ff8b7e' : '#a8ff9d'
       c.stroke()
     }
-    for (const i of p.routeAfter ?? []) {
+    const covered = new Set(p.coveredAfter ?? [])
+    if (Array.isArray(p.routesAfter)) {
+      for (const route of p.routesAfter) for (const i of route.path) {
+        if (i === p.to || i === p.from) continue
+        highlight(i, covered.has(i) ? '#8fffe04a' : '#7fe9ff1f')
+      }
+    } else for (const i of p.routeAfter ?? []) {
       if (i === p.to || i === p.from) continue
       highlight(i, '#7fe9ff1f')
     }
@@ -440,6 +467,12 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
       c.fillStyle = ink
       c.fillText(symbol, px, py + 0.5)
     }
+    if (blueprint.routes) {
+      const covered = new Set(blueprint.covered ?? [])
+      for (const route of blueprint.routes) for (const i of route.path) {
+        highlight(i, covered.has(i) ? '#8fffe04a' : '#7fe9ff1f')
+      }
+    }
     if (!blueprint.error) {
       const anchor = blueprint.cells.find(cell => cell.state !== 'same') ?? blueprint.cells[0]
       ring(pointOf({ i: anchor.i, a: tx(anchor.i), b: ty(anchor.i) }), range({ type: anchor.type, level: 0, i: anchor.i }, g), '#ffec9828', elev(anchor.i))
@@ -518,7 +551,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
   if (towerHere || (hover != null && tool === 'build')) {
     const valid = towerHere || next !== g.next
     const shownType = towerHere ? towerHere.type : type
-    const aura = isThreeWatches(g) && towerAura(shownType)
+    const aura = isWatchWorld(g) && towerAura(shownType)
     if (valid && !oldTower && !aura) {
       ring([tx(tile), ty(tile)], range(towerHere || { type, level: 0, i: tile }, g), '#ffec982e', elev(tile))
       c.strokeStyle = cream
@@ -534,6 +567,27 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
       for (const { tower, active } of covered?.affected ?? []) {
         const duplicate = covered.redundant.includes(tower)
         highlight(tower.i, !active ? '#ffda8344' : duplicate ? '#bcbcc644' : '#69ffe044')
+      }
+    }
+    if (isForkedPath(g) && towerHere?.branch === 'ballista') {
+      const reach = range(towerHere, g)
+      const marked = towerHere.focusId != null
+        ? g.units.find(u => u.id === towerHere.focusId && u.hp > 0) : null
+      const target = marked ?? g.units
+        .filter(u => u.hp > 0 && !u.structure && isVisible(g, u.i))
+        .find(u => Math.hypot(tx(u.i) - tx(towerHere.i), ty(u.i) - ty(towerHere.i)) <= reach)
+      if (target) {
+        const dx = tx(target.i) - tx(towerHere.i), dy = ty(target.i) - ty(towerHere.i)
+        const len = Math.hypot(dx, dy) || 1
+        const ux = dx / len, uy = dy / len
+        c.beginPath()
+        c.moveTo(...project(tx(towerHere.i), ty(towerHere.i), elev(towerHere.i) + 0.25))
+        c.lineTo(...project(tx(towerHere.i) + ux * reach, ty(towerHere.i) + uy * reach, elev(towerHere.i) + 0.25))
+        c.strokeStyle = '#9ff1ffaa'
+        c.lineWidth = 1.4 / z
+        c.setLineDash([5 / z, 4 / z])
+        c.stroke()
+        c.setLineDash([])
       }
     }
     highlight(tile, valid ? '#ffffcc66' : '#e4424255')

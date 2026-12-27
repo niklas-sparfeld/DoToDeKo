@@ -11,7 +11,7 @@ import { resetRangerKit, clearPlayerRangerSkills, savePlayerInventory, restorePl
 import { adoptMixedFiller, reconcileMixedFillers } from './rifle-fillers.js'
 import { clearBuilderCombat } from './builder-health.js'
 import {
-  W, isForestBoard, isGreatwood, isThreeWatches, x, y, worldCell, sectorStart, sectorEnd, mapAt,
+  W, isForestBoard, isGreatwood, isThreeWatches, isForkedPath, x, y, worldCell, sectorStart, sectorEnd, mapAt,
 } from './world.js'
 import { WORKER, isBlueprintType, isBuilderType } from './builders.js'
 import { clearOrders, halt, station, revive } from './units.js'
@@ -19,10 +19,12 @@ import { cancelTowerMove } from './relocate.js'
 import {
   onward, resolveMode, checkpoints, install, saveCheckpoint, restoreCheckpoint, fresh,
   beginWave, enterGreatwood, leaveGreatwood, enterThreeWatches, leaveThreeWatches,
+  enterForkedPath, leaveForkedPath,
 } from './state.js'
 import { greatwoodDeath, updateGreatwoodVision, greatwoodPhase, greatwoodOpeningStartTiles } from './greatwood.js'
 import { threeWatchesUnlocked } from './three-watches-map.js'
-import { chooseWatchTrade } from './watch-trades.js'
+import { forkedPathUnlocked } from './forked-path-map.js'
+import { chooseWatchTrade, isWatchWorld } from './watch-trades.js'
 import { addPing } from './ping.js'
 import { clearBlueprintJobs } from './blueprint-jobs.js'
 import { UNHANDLED, commandDetails } from './command-utils.js'
@@ -153,7 +155,8 @@ export function runWorldCommand(g, command, player, receipt) {
   }
   if (isForestBoard(g) && kind === 'returnCamp') {
     if (g.mode === 'endless') return 'No camp in Endless'
-    if (isThreeWatches(g) ? leaveThreeWatches(g) : leaveGreatwood(g)) saveCheckpoint(g)
+    if ((isThreeWatches(g) ? leaveThreeWatches(g)
+      : isForkedPath(g) ? leaveForkedPath(g) : leaveGreatwood(g))) saveCheckpoint(g)
     return
   }
   if (!isForestBoard(g) && g.gates && g.depth === 5 && !g.outing && g.area === 'camp') {
@@ -177,6 +180,18 @@ export function runWorldCommand(g, command, player, receipt) {
         return
       }
       enterThreeWatches(g, { parked: g.threeWatches?.parked })
+      return
+    }
+    const forkNames = ['forked-path', 'fork', 'forked', 'forkedpath', 'forkedPath', 'forked_path']
+    if (['departForkedPath', 'scoutForkedPath', 'startForkedPath', ...forkNames].includes(kind) ||
+        ((kind === 'scout' || kind === 'departGate' || kind === 'departTrail') && forkNames.includes(type))) {
+      if (!forkedPathUnlocked(g)) return 'Trail locked'
+      if (kind === 'scout' || kind === 'scoutForkedPath') {
+        g.forkedPath ??= { version: 1, completed: false }
+        g.forkedPath.scouted = true
+        return
+      }
+      enterForkedPath(g, { parked: g.forkedPath?.parked })
       return
     }
   }
@@ -205,7 +220,7 @@ export function runWorldCommand(g, command, player, receipt) {
   if (kind === 'start') {
     if (g.continuation?.approach) return g.continuation.version === 2 ? 'Follow the north road' : 'Follow the west road'
     if (g.phase === 'lost') return 'Round over'
-    if (isForestBoard(g) && (g.greatwood?.secured || g.threeWatches?.secured)) return 'Patrol secured'
+    if (isForestBoard(g) && (g.greatwood?.secured || g.threeWatches?.secured || g.forkedPath?.secured)) return 'Patrol secured'
     if (g.camp) return 'No wave to start'
     if (g.phase !== 'plan') return 'Wave already started'
     if (isGreatwood(g) && greatwoodPhase(g) === 'reveal' && (g.greatwood?.revealTicks ?? 0) > 0)
@@ -260,7 +275,7 @@ export function runWorldCommand(g, command, player, receipt) {
   }
   if (kind === 'deploy') return deploy(g, player, type)
   if (kind === 'trade' || kind === 'chooseTrade' || kind === 'pickTrade') {
-    if (!isThreeWatches(g)) return 'Action unavailable'
+    if (!isWatchWorld(g)) return 'Action unavailable'
     if (!Number.isInteger(player) || player <= 0) return 'Missing player'
     return chooseWatchTrade(g, player, command.trade ?? type ?? id)
   }
