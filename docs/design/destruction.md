@@ -1,32 +1,78 @@
 # Destructible worlds
 
-Proposal for a separately versioned expedition from Camp. No changes to existing
-lands, saves or weapon balance. Build on [voxel collision](voxel-collision.md).
-The first playable test is a locked firing lane. Punch a sight slit, fire through
-it, cut the remaining pier and advance through the fallen span. Repeat by
-felling a tree across the sector seam. Eventually two crews should be able to
-make different roads to the same objective with the ammunition they brought.
+Implementation plan · [Voxel collision](voxel-collision.md) is the baseline.
+Deliver **Endless → Sprengplatz** as a permanent, directly selectable technical
+playground. A Rifleman can blow a slit in a wall, shoot through it, widen it
+until they can walk through, then sever a tree trunk and watch the crown fall
+away. A second player sees the same holes and can follow through them.
 
-## How far to take it
+## Scope and rollout
 
-| Target | Decision | Hard part |
+| World | Rifleman equipment | Environment |
 | --- | --- | --- |
-| Real holes anywhere in rigid scenery | Prototype at full collision resolution now | Give every solid an owner and draw the exposed interior |
-| Trees, walls, buildings, bridges, parked vehicles | Share one damage and support rule after proving wall and tree | Roots, cross-tile parts, load-bearing materials |
-| Shells, rockets, grenades and ramming | Same impact contract, distinct shapes | Occlusion, penetration and simultaneous impacts |
-| Craters, trenches, ramps, earthen berms | Ship a bounded height field in the expedition | Movement, foundations and route guarantees |
-| Moving destructible tanks | Feasible next experiment on that surface | Rotated local grids, swept hulls and track contact |
-| Tunnels, caves, stacked roads, buried bunkers | Separate engine milestone | Multiple floors per column, 3D navigation, picking, camera and AI |
-| Persistent falling buildings or simulated rubble piles | Defer | Moving contacts, settling, determinism and replication cost |
+| All existing Journey and Endless worlds, legacy runs and saves | Unchanged, no launcher | No new voxel or ground damage. Preserve existing actor, objective and structure damage |
+| Sprengplatz | Launcher, pistol and replenishing explosive grenade | Destructible rigid scenery. Test tile damage separately |
+| Future worlds explicitly opting in | Enable the launcher and destructive HE grenades only where authored | Reuse the proven rules. Ground damage requires its own opt-in |
 
-Aim for a finite battlefield where the **absence of matter** is authoritative.
-Falling pieces can look physical locally and vanish on landing. A genuine
-bridge deck, a wreck that blocks a road or a player-built ramp must instead
-have explicit server geometry. Keep actors on their existing body and health
-rules. Smoke, grass, labels and loose particles have no structural role.
-Mark protected spawn pads, map limits and mission anchors distinctly in art
-and aim feedback. Everything else rigid in this branch should eventually be
-fair game, including friendly fortifications under the mode's friendly-fire rules.
+Only Rifleman-fired rockets and Rifleman explosive grenades may edit the world.
+No vehicle work, including damage models. Exclude mortars, other classes,
+bridges, undermining, spreading fire, tunneling, physical collapse, persistent
+rubble and repairs. No campaign content, progression or balance work here.
+
+Treat missing permission as infinite environmental durability. Implement it
+as an early return before allocating edit state. Never serialize Infinity.
+Resolve the capability from the server's versioned world definition, never
+a depth threshold, client flag or the presence of a grenade. Default off on
+unknown or missing definitions. Gate launcher availability at loadout, shop,
+selection, restore and fire, including forged commands. Keep existing weapon
+lists, bot choices and inventories unchanged outside eligible worlds.
+Future adoption needs a named new world, explicit permissions, equipment
+access and route checks. No existing world is scheduled for conversion.
+
+## The playground
+
+- Append a dedicated non-numbered entry to the Endless list in public/modes.js
+  and server.mjs (worldListForApi). Accept the exact ID `sprengplatz` only
+  with Endless in resolveMode. Handle its label and selection in public/lobby.js
+  and German locales. Keep Journey's world catalog, numeric lookup, progression
+  indices, existing default selection and unlocks intact.
+- In public/state.js route that ID to a small fixed, separately versioned map.
+  Reuse first-person Rifleman controls, movement, camera and projectile stepping
+  from camp and rifle-skills. Bypass flag logic, rounds, waves, bots, builders,
+  purchases, rewards, difficulty scaling and win conditions. Spawn directly
+  as Rifleman, alone or with other players. Allow unlimited practice via normal
+  reload and automatic grenade refill after cooldown. No supply economy.
+- Provide a protected spawn strip facing a timber wall and identical control
+  wall, a stone building with two supports and a walkable interior, trees
+  including a boundary-crossing crown, and open ground for repeated blasts.
+  Keep a clear return lane. Mark immutable boundaries and protected ground.
+  Include a target behind the wall to verify line of fire.
+- Keep the map open indefinitely. Reuse run restart for a shared reset to the
+  same pristine layout, clearing edits, in-flight ordnance and effects and
+  respawning all players. Retain normal run permissions. Rejoining alone never
+  resets the map. No writes to Journey checkpoints, inventory or treasury.
+
+## Rifleman impacts
+
+Use public/rifle.js for a world-gated primary launcher, existing slot switching,
+reload and ammunition. Keep the pistol for testing holes. Add a visible rocket,
+impact effect, weapon icon and German name in the Rifleman views. Use the
+existing input sequence and validate shooter, weapon, cooldown and ammo at
+launch. Store authoritative source role, weapon and owner on each projectile.
+Do not infer provenance from the currently equipped weapon at detonation.
+
+| Source | Resolution |
+| --- | --- |
+| Explosive grenade | In public/rifle-skills.js queue one bounded radial edit at explodeGrenade after the flash return and before the camp/other split. Preserve fuse, trajectory, actor splash and team rules |
+| Rocket launcher | Fire one straight projectile, sweep muzzle to first obstruction and each 20 Hz segment via voxel-world. Detonate once on contact with a concentrated, deeper burst along travel. Expire harmlessly out of bounds or at range |
+| Pistol, rifle, knife, flash and every other source | Query surviving geometry as usual. Never queue structural or terrain edits |
+
+Extend the ray query behind attack-ray to return first cell, face, stable
+owner and local coordinates for scenery while preserving fraction and tie
+behavior. Use the near side of the impact for blast exposure. A wall must
+shield its far side. Repeated hits can deepen a breach. No separate penetration
+or ricochet system. Only authoritative impacts enqueue edits, never visual
+events, duplicate inputs or replayed network effects.
 
 ## Evidence and limits
 
@@ -62,42 +108,31 @@ networking and graphics. Do not extrapolate to a whole forest or the VM.
    batches into addressable objects. A tree has one owner across all nine
    possible tiles. Index world tiles with g.width and keep local coordinates
    stable across frontier shifts.
-2. **Authorize an impact.** Default every weapon to zero structural and ground
-   damage. Check mode, team, ownership and weapon on the server. Extend the
-   voxel-world ray query behind attack-ray to return first cell, face, stable
-   instance ID and local coordinates including static scenery. Preserve current
-   fraction and tie behavior. Sweep fast projectiles between ticks. Use a
-   bounded radial burst for grenades, a steep burst with soil excavation for
-   mortars, a narrow penetrating channel then burst for rockets or AP shells,
-   and a swept contact strip for a ram. Deduct penetration energy by material
-   along the channel. Stop at exhausted energy. Limit ram work by speed lost
-   and charge the vehicle too so resting contact cannot mine a wall.
-3. **Resolve a tick.** Collect impacts against the tick's starting solids.
+2. **Resolve a tick.** Collect impacts against the tick's starting solids.
    Enumerate clipped integer bounds, use squared distance and integer falloff.
    For a burst, test shielding along the path from the near side of impact,
    charging intervening material against energy. Bound radius and sample work.
    Apply armor per hit, then material vulnerability with fixed-point rounding.
    Sum residual damage by owner and cell, clamp to remaining durability. A
    cell at zero disappears. Ordinary bullets can use the hole next tick.
-   Only a penetrating shot uses its own newly cut channel immediately. Resolve
-   actor splash against the same starting cover once. Never also apply generic
-   combat.impact HP loss to the structure.
-4. **Drop disconnected matter.** After all cuts, flood face neighbors from
-   surviving foundation contacts across the entire owner. Feet on soil,
-   trunk roots, bridge abutments and chassis mounts define anchors. Only
+   Resolve actor splash against the same starting cover once. Never also
+   apply generic combat.impact HP loss to the structure.
+3. **Drop disconnected matter.** After all cuts, flood face neighbors from
+   surviving foundation contacts across the entire owner. Fixed building feet and
+   trunk roots define anchors independently of ground damage. Only
    structural cells carry load. Leaves and trim follow attached wood or stone
    and cannot hold it up. No diagonal glue or incidental support from adjacent
    owners. Remove unreachable cells immediately, even across seams. One thin
-   connected strut can hold a roof in this version. Add strength limits only
-   if that produces bad play. Bound authored component size and concurrent
+   connected strut can hold a roof. Bound authored component size and concurrent
    blasts before admitting a scenario. Avoid a world-wide support graph.
-5. **Commit once.** Update health, functionality, death, kill credit, rewards,
-   occupancy, dirty neighbors and routes together in stable ID order before
-   subsequent movement. Attribute collapse to the largest direct contribution
-   that tick with stable attacker ID ties. Emit bounded visual events. No
-   second damage pulse, loot or solid debris from detached cells.
+4. **Commit once.** Update health, occupancy, dirty neighbors and movement
+   queries in stable owner order before subsequent movement. If a player was
+   standing on removed cells, let normal movement settle them onto surviving
+   ground. Animate detached groups with a short downward drop and fade on
+   clients. Cap fragments, skip distant effects and discard late effects.
+   Collision disappears immediately. No debris damage or persistent solids.
 
-### Health, appearance and repair
+### Health and appearance
 
 Use **one derived health bar**. For cell i let w be its share weight, d its
 remaining durability and D its intact durability. Integrity is the sum of
@@ -112,22 +147,12 @@ block of the same size must be tested separately.
 For 1,000 initial units, a shot removing 80 and cracking another 20 units
 leaves 90%. If the cut detaches 350 **remaining** units, the result is 55%.
 Count the full abandoned share once. A severed trunk can therefore destroy a
-healthy crown. No extra percentage penalty. A missing gun disables firing
-even with a healthy hull. Use explicit functional mounts and target surviving
-solids instead of firing from or aiming at empty model centers.
+healthy crown. No extra percentage penalty.
 
 Damage stays at the hit. Tint, chip and crack partially damaged faces, expose
-fresh inner material and show the actual silhouette loss. No random deletions
-to match a rounded percentage. Use localized sparks, embers and short visual
-flames first. Reserve sustained fire for a later explicit incendiary weapon
-with capped deterministic burn ticks, extinguishing and the same damage path.
-No passive spread. Never infer simulation damage from particles.
-
-Start with fixed models. Later repair cracks first, then replace missing cells
-from supported edges outward for a cost. Recheck occupancy and routes before
-adding solids. Refuse upgrades while damaged until a mapping exists. Sale or
-replacement retires the instance ID and its edits. Destruction frees the
-building slot exactly once. Preserve personal and team HUD accounting.
+fresh inner material and show the actual silhouette loss. Use short localized
+flames and embers on badly damaged surviving faces as a purely visual cue.
+Remove them with the surface. No damage ticks, propagation or saved fire state.
 
 ## Make the hole real on both clients
 
@@ -144,80 +169,71 @@ building slot exactly once. Preserve personal and team HUD accounting.
   fractional boxes. Suppress stale meshes, dispose replaced buffers and bound
   fragment counts. Lower cosmetic detail first. Never approximate collision
   with the rendered debris.
-- Persist only versioned edits keyed by branch, stable instance generation,
+- Persist only versioned edits keyed by world, stable instance generation,
   blueprint revision and chunk. Use sorted cell runs for sparse removals,
   packed masks when smaller and sparse partial durability. Bound worst-case
   fragmentation with a dense packed fallback. A fully gone static object
   needs a tombstone. Rebuild support, meshes and caches from validated data.
   Pin blueprint versions for active saves. Reject mismatches explicitly until
-  migrated. Old branches need no edit fields.
+  migrated. Existing worlds need no edit fields.
 - Wire through checkpoints, save-validation, save-normalize and server snapshots.
   Use immutable changed chunks with revisions for existing SSE patches in net.
   Full joins and coalesced updates carry current state even after missed effects.
   Validate bounds, owner, revision, durability and maximum decoded size.
-  Retry restores the checkpoint including its exact holes. Compare server and
-  two desktop clients after reconnect, restart and retry.
+  Server restart and reconnect restore exact holes. Explicit playground reset
+  advances the layout generation so stale patches cannot restore old damage.
 
-## Ground and vehicles
+## Optional ground damage in two steps
 
-First store signed height changes in touched terrainGrid columns down to a
-visible bedrock floor. Cut a bowl with a graded rim. Update exposed sides,
-traceGround, elevation queries, fog and picking, build slope, spawn clearance
-and support under every footing. No overhangs in soil. A bridge remains an
-independent object. A shallow rut can be harmless, a steep lip can stop a tank
-and a narrow crossing can carry infantry alone.
+Keep the collision floor flat. A crater is a visible scar with a whole-tile
+movement effect. A trench is a line of adjacent scarred tiles. Neither grants
+cover or changes elevation, sight, projectile paths or foundation support.
 
-Replace navigation's assumption that the surface is always walkable. Derive
-edges from swept footprint, step up/down, headroom and slope. Tanks additionally
-need track contact, belly clearance, width and turning room. Invalidate edges
-out to the largest footprint and rebuild affected paths once per tick. Test
-diagonals, both sides of seams, moving destinations and occupied ground.
-Drop bodies to the new floor, apply a deterministic fall rule and recover
-stranded vehicles at a valid team pad. Bots must see the same graph and have
-a way to breach, fill or recover. Show aim previews for likely breaches and
-grade failures using only revealed information.
+1. **Slow first.** For an eligible blast reaching exposed ground, accumulate
+   bounded integer damage per tile using g.width. Count each tile once per
+   impact, with distance falloff and cover checks. Ignore airbursts outside
+   ground reach, protected lanes, spawn and foundation tiles. At the first
+   threshold draw churned earth and apply one speed multiplier while the
+   Rifleman's center is on that tile. No stacking or permanent slowdown.
+   Persist the capped value and derive the state on load.
+2. **Block only after movement tests.** At the second threshold show a clearly
+   broken lip and mark the entire tile impassable. Check swept body radius in
+   moveBody and forced movement, including diagonal corners and jumps. Keep
+   rays unobstructed. Cap damage below blocking if occupied or if the staged
+   change cuts any player's return path to spawn. Resolve simultaneous tiles
+   in stable ID order against all accepted changes. Leave blocking disabled
+   if the clearance-aware return check is too costly or unreliable.
 
-Start in a free arena with protected spawns, a way to reset and no required
-raider route. Let players deliberately cut roads and restore them with fill
-or bridging. Before any TD adoption, stage the entire edit including support
-loss and check every entry, live walker and moving destination against the
-keep with g.next rebuilt. Reject unsafe terrain changes atomically and show
-why. Preserve existing build and route invariants. Keep unrestricted siege
-in its own mode if this protection spoils it.
+Use a separate terrain permission with off, slow and blocking stages. A future
+world with overhead units must also teach navigation and pathing about costs
+and blocked edges, invalidate cached routes and previews, and preserve keep
+connectivity from every entry, live walker and moving destination via g.next.
+Apply those route checks to structural breaches too. Keep this integration
+outside the playground milestone.
 
-For moving tanks transform impacts into quantized hull-local space and
-broad-phase with a swept hull. Model turret and tracks as mounted components.
-A disabled track limits turning, a lost turret stops fire, and a penetrated
-ammo rack can trigger one bounded secondary blast next tick. Separate crew
-survival from hull integrity. Test a stalled tank as recoverable cover before
-adding towing, salvage or persistent wrecks.
+## Delivery and acceptance
 
-## Delivery gates
+1. **Selectable range.** Implement the Endless entry, spawn, reset and save
+   isolation first. Test modes, endless, server-runs, server-persistence and
+   rifle. Open two desktop tabs, start without Journey progress, join directly
+   and verify no round ends or automatic world transitions.
+2. **First real breach.** Use HE on the timber wall. Prove a cracked cell,
+   open sight line, blocked body, then a walkable breach. Verify the untouched
+   twin, flash and pistol controls, no edits in existing worlds, reconnect
+   and reset. Cover rifle-skills, collision, attack-ray, traversal and voxel.
+3. **Launcher and rigid scenery.** Add rocket sweeps, material resistance,
+   building and seam tree, support loss, falling visuals and damage flames.
+   Test high-speed shots, switched weapons, duplicate input, simultaneous
+   cuts in reversed order, anchor loss, correct HP and a player on a falling
+   floor. Verify both clients agree after restart and no damage leaks between
+   runs. Reject launcher equip, buy and fire in every existing world.
+4. **Terrain experiment.** Only after the rigid tests pass, demonstrate slow,
+   recovery on exit, connected scars, then optional blocking. Verify spawn,
+   foundations, occupied tiles, a simultaneous ring of blasts, diagonal escape,
+   unchanged ray heights, restart and shared reset. Slow alone is a valid
+   stopping point if blocking fails its safety checks.
 
-1. **Headless proof.** One authored wall and one seeded seam tree, one burst
-   and an ordinary control shot. Assert untouched twins, local cracks, a
-   through-ray, a blocked body, then passage, root loss, no double damage,
-   order-independent simultaneous hits, identical replay and save round trip.
-   Extend collision, attack-ray, navigation and traversal tests. Record a
-   repeatable destruction benchmark before broader integration.
-2. **Playable breach.** Separate Camp sandbox with a safe practice wall,
-   capped grenades, one mortar and two desktop clients. Aim through a hole,
-   cut a pier, cross, reconnect and retry. Check voxel, server-persistence,
-   server-runs, roster and bot behavior. Verify both building counters live
-   where building is enabled. Keep German player copy and keyboard/mouse input.
-3. **Earthworks.** Add excavation and fill together. Demonstrate a passable
-   ramp, impassable ditch, undermined foundation, restored crossing and no
-   embedded actors. Test a maximal simultaneous volley across a boundary.
-4. **Tank battle.** Add one chassis, AP versus explosive rounds, rockets and
-   ramming. Compare flanking, cutting through and going around. Playtest
-   whether a crew can recover from losing mobility and whether the cheaper
-   winning strategy is always flattening the map. Tune ammo, time and repair
-   economy before adding more vehicles.
-5. **Only after evidence.** Try pre-authored underground galleries before
-   arbitrary tunneling. Try weak joints and breakable spans before stress
-   simulation. Try a scripted directional tree fall with a validated log
-   footprint before general rigid-body physics.
-
+Add a repeatable headless destruction benchmark alongside collision-bench.mjs.
 At each gate compare intact, typical, sustained and worst legal loads on the
 target VM and desktop. Include concurrent runs, cold loads, repeated cuts,
 fragmented saves, full reconnect bytes, patch bytes/second, retained memory,
@@ -227,5 +243,5 @@ without backlog, and 60 fps on the reference desktop during normal combat.
 Set explicit arena caps from measured worst cases before shipping. If over
 budget, first limit simultaneous ordnance, editable extent and component size,
 then test coarser structural cells. Never silently discard accepted hits or
-use wall-clock cutoffs in the simulation. Run the repository checks and the
-balance quick suite for gameplay changes before opening a gate.
+use wall-clock cutoffs in the simulation. Run the repository checks at each stage. Run the balance quick suite
+if any changes affect pacing or balance.

@@ -8,6 +8,8 @@
 
 ## Pending plans and sign-off
 
+- [Destructible worlds](destruction.md) plans the Endless Sprengplatz for Rifleman rockets, explosive grenades, voxel collapse and optional tile damage.
+
 - [Deep Wood quintology](deep-wood.md) covers Worlds 11–15, from the Greatwood and the Three Watches through tower specializations and combined weapons to the Gathering Storm.
 
 - [In-game menu restructuring](in-game-menu.md) proposes the two-destination menu, How to play routing and tabbed Settings dialog.
@@ -18,8 +20,6 @@
 - [The Three Watches playtest gates](three-watches.md) records the playable forest defense design and gates for further tuning.
 
 ## Research and proposals
-
-- [Destructible worlds](destruction.md) plans structural damage, collapse, editable terrain and a tank battle experiment.
 
 - [The Greatwood siege proposal](greatwood-siege.md) targets a long final battle with a central flag fight, long mazes and a Nexus assault.
 - [Tower defense competitor research](tower-defense-research.md) compares 27 games and collects ideas from whole campaigns to individual UI details. Start with the [playtest priorities](tower-defense-research.md#playtest-priorities) for a shortlist.
