@@ -5,6 +5,7 @@ import { statGrid } from './statView.js'
 import { isAct1, act1OldTower, act1GuardingLabel } from './act1.js'
 import { isForkedPath } from './forked-path-map.js'
 import { isIronwood } from './ironwood-map.js'
+import { isGatheringStorm } from './gathering-storm-map.js'
 import { ironwoodRecipe, ironwoodTowerInWeapon } from './ironwood.js'
 import { controllerName } from './roster.js'
 import { t as tr, content } from './i18n.js'
@@ -12,7 +13,7 @@ import { t as tr, content } from './i18n.js'
 export function upgradeLabel(g, t) {
   const def = rules.towers[t.type]
   const next = def.levels[t.level + 1]
-  if ((isForkedPath(g) || isIronwood(g)) && !t.branch && !next && def.branches?.length)
+  if ((isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) && !t.branch && !next && def.branches?.length)
     return tr('tower.chooseSpecialization')
   if (t.branch || !next) return tr('tower.maxLevel')
   return t.level + 1 < levelLimit(g) ? tr('tower.upgradeCost', { cost: next.cost }) : tr('tower.nextLevelLocked')
@@ -56,7 +57,7 @@ export function towerInfo(g, selected) {
     const guarding = retired ? act1GuardingLabel(g, t) : undefined
     const builder = retired && Number.isInteger(t.owner)
       ? controllerName(g.run?.roster, t.owner) : retired ? tr('character.builder') : undefined
-    const weapon = isIronwood(g) ? ironwoodTowerInWeapon(g, t) : null
+    const weapon = (isIronwood(g) || isGatheringStorm(g)) ? ironwoodTowerInWeapon(g, t) : null
     const weaponRecipe = weapon ? ironwoodRecipe(weapon.recipe, g) : null
     const key = [t.type, t.level, t.branch ?? '', t.priority ?? '', distance(t), guarding ?? '', builder ?? '', weapon?.id ?? ''].join('/')
     if (groups.has(key)) {
@@ -66,7 +67,7 @@ export function towerInfo(g, selected) {
     const tower = rules.towers[t.type]
     const branch = t.branch ? tower.branches?.find(item => item.id === t.branch) : null
     const current = towerStats(t)
-    const branchChoice = (isForkedPath(g) || isIronwood(g)) && !t.branch && !tower.levels[t.level + 1] && tower.branches?.length
+    const branchChoice = (isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) && !t.branch && !tower.levels[t.level + 1] && tower.branches?.length
     const next = !retired && !branch && !branchChoice && t.level + 1 < levelLimit(g)
       ? tower.levels[t.level + 1] : null
     const branchName = branch ? content('branch', branch.id, 'name', branch.name) : null
@@ -104,7 +105,7 @@ export function towerInfo(g, selected) {
 function retroStatus(g, t, retired, guarding) {
   if (retired) return guarding
   const def = rules.towers[t.type]
-  if ((isForkedPath(g) || isIronwood(g)) && !t.branch && !def.levels[t.level + 1] && def.branches?.length)
+  if ((isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) && !t.branch && !def.levels[t.level + 1] && def.branches?.length)
     return tr('tower.chooseSpecialization')
   return upgradeLabel(g, t)
 }

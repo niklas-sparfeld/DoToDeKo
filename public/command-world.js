@@ -11,7 +11,7 @@ import { resetRangerKit, clearPlayerRangerSkills, savePlayerInventory, restorePl
 import { adoptMixedFiller, reconcileMixedFillers } from './rifle-fillers.js'
 import { clearBuilderCombat } from './builder-health.js'
 import {
-  W, isForestBoard, isGreatwood, isThreeWatches, isForkedPath, isIronwood, x, y, worldCell, sectorStart, sectorEnd, mapAt,
+  W, isForestBoard, isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, x, y, worldCell, sectorStart, sectorEnd, mapAt,
 } from './world.js'
 import { WORKER, isBlueprintType, isBuilderType } from './builders.js'
 import { clearOrders, halt, station, revive } from './units.js'
@@ -19,12 +19,14 @@ import { cancelTowerMove } from './relocate.js'
 import {
   onward, resolveMode, checkpoints, install, saveCheckpoint, restoreCheckpoint, fresh,
   beginWave, enterGreatwood, leaveGreatwood, enterThreeWatches, leaveThreeWatches,
-  enterForkedPath, leaveForkedPath, enterIronwood, leaveIronwood,
+  enterForkedPath, leaveForkedPath, enterIronwood, leaveIronwood, enterGatheringStorm, leaveGatheringStorm,
 } from './state.js'
 import { greatwoodDeath, updateGreatwoodVision, greatwoodPhase, greatwoodOpeningStartTiles } from './greatwood.js'
 import { threeWatchesUnlocked } from './three-watches-map.js'
 import { forkedPathUnlocked } from './forked-path-map.js'
 import { ironwoodUnlocked, IRONWOOD_VERSION } from './ironwood-map.js'
+import { gatheringStormUnlocked, GATHERING_STORM_VERSION } from './gathering-storm-map.js'
+import { markGatheringStormReady } from './command-gathering-storm.js'
 import { cleanupIronwoodProposals } from './ironwood.js'
 import { chooseWatchTrade, isWatchWorld } from './watch-trades.js'
 import { addPing } from './ping.js'
@@ -159,7 +161,8 @@ export function runWorldCommand(g, command, player, receipt) {
     if (g.mode === 'endless') return 'No camp in Endless'
     if ((isThreeWatches(g) ? leaveThreeWatches(g)
       : isForkedPath(g) ? leaveForkedPath(g)
-        : isIronwood(g) ? leaveIronwood(g) : leaveGreatwood(g))) saveCheckpoint(g)
+        : isIronwood(g) ? leaveIronwood(g)
+          : isGatheringStorm(g) ? leaveGatheringStorm(g) : leaveGreatwood(g))) saveCheckpoint(g)
     return
   }
   if (!isForestBoard(g) && g.gates && g.depth === 5 && !g.outing && g.area === 'camp') {
@@ -209,6 +212,18 @@ export function runWorldCommand(g, command, player, receipt) {
       enterIronwood(g, { parked: g.ironwood?.parked })
       return
     }
+    const stormNames = ['gathering-storm', 'storm', 'gather', 'gathering', 'gatheringStorm', 'gathering_storm']
+    if (['departGatheringStorm', 'scoutGatheringStorm', 'startGatheringStorm', ...stormNames].includes(kind) ||
+        ((kind === 'scout' || kind === 'departGate' || kind === 'departTrail') && stormNames.includes(type))) {
+      if (!gatheringStormUnlocked(g)) return 'Trail locked'
+      if (kind === 'scout' || kind === 'scoutGatheringStorm') {
+        g.gatheringStorm ??= { version: GATHERING_STORM_VERSION, completed: false }
+        g.gatheringStorm.scouted = true
+        return
+      }
+      enterGatheringStorm(g, { parked: g.gatheringStorm?.parked })
+      return
+    }
   }
   if (g.gates && kind === 'returnCamp' && (g.depth !== 5 || g.outing)) {
     g.area = 'camp'
@@ -235,7 +250,8 @@ export function runWorldCommand(g, command, player, receipt) {
   if (kind === 'start') {
     if (g.continuation?.approach) return g.continuation.version === 2 ? 'Follow the north road' : 'Follow the west road'
     if (g.phase === 'lost') return 'Round over'
-    if (isForestBoard(g) && (g.greatwood?.secured || g.threeWatches?.secured || g.forkedPath?.secured || g.ironwood?.secured)) return 'Patrol secured'
+    if (isGatheringStorm(g)) return markGatheringStormReady(g, player, true)
+    if (isForestBoard(g) && (g.greatwood?.secured || g.threeWatches?.secured || g.forkedPath?.secured || g.ironwood?.secured || g.gatheringStorm?.secured)) return 'Patrol secured'
     if (g.camp) return 'No wave to start'
     if (g.phase !== 'plan') return 'Wave already started'
     if (isGreatwood(g) && greatwoodPhase(g) === 'reveal' && (g.greatwood?.revealTicks ?? 0) > 0)
@@ -290,7 +306,7 @@ export function runWorldCommand(g, command, player, receipt) {
   }
   if (kind === 'deploy') {
     const result = deploy(g, player, type)
-    if (!result && isIronwood(g)) cleanupIronwoodProposals(g)
+    if (!result && (isIronwood(g) || isGatheringStorm(g))) cleanupIronwoodProposals(g)
     return result
   }
   if (kind === 'trade' || kind === 'chooseTrade' || kind === 'pickTrade') {

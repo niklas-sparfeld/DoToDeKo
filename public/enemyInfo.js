@@ -81,7 +81,7 @@ export function enemyInfo(g, unit) {
     : [armorName, magicLabel].filter(Boolean).join(' · ')
   const badge = structure
     ? unit.locked ? t('enemy.badge.locked') : ''
-    : stats.heroFinish ? t('enemy.badge.boss') : taskBadge(unit.task)
+    : stats.heroFinish || stats.boss ? t('enemy.badge.boss') : taskBadge(unit.task)
   const chips = []
   if (attack > 0) chips.push({
     key: 'attack', icon: 'attack', label: t('enemy.stat.attack'), value: Math.round(attack),

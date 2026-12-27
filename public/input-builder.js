@@ -7,6 +7,7 @@ import { isAct1, act1TowerActive } from './act1.js'
 import { position } from './world.js'
 import { isForkedPath } from './forked-path-map.js'
 import { isIronwood } from './ironwood-map.js'
+import { isGatheringStorm } from './gathering-storm-map.js'
 import { isThreeWatches } from './three-watches-map.js'
 import { tradeFor, tradeLocked, isWatchWorld } from './watch-trades.js'
 import { rules } from './config.js'
@@ -114,7 +115,7 @@ export function createBuilderControls(app, {
     const tower = g.towers.find(t => t.id === towers[0].id)
     if (!tower) return toast(t('error.chooseTower'))
     if (tower.fixed) return toast(t('error.fixedDevice'))
-    if (isIronwood(g) && tower.weapon != null) return toast(t('error.combinedWeapon'))
+    if ((isIronwood(g) || isGatheringStorm(g)) && tower.weapon != null) return toast(t('error.combinedWeapon'))
     if (tower.building > 0) return toast(t('error.towerStillBuilding'))
     if (isAct1(g) && !act1TowerActive(g, tower)) return toast(t('error.earlierGuard'))
     if (g.towerMove) return toast(t('error.towerMoveInProgress'))

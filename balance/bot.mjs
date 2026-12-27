@@ -17,9 +17,10 @@ import { isGreatwood, GREATWOOD_MIDPOINT, GREATWOOD_WIDTH } from '../public/grea
 import { isThreeWatches, THREE_WATCHES_ENTRIES, THREE_WATCHES_ROADS } from '../public/three-watches-map.js'
 import { isForkedPath, FORKED_PATH_ENTRIES, FORKED_PATH_ROADS } from '../public/forked-path-map.js'
 import { isIronwood, IRONWOOD_ENTRIES, IRONWOOD_ROADS } from '../public/ironwood-map.js'
+import { isGatheringStorm, GATHERING_STORM_ENTRIES, GATHERING_STORM_ROADS } from '../public/gathering-storm-map.js'
 import { threeWatchesWavePackets } from '../public/three-watches.js'
 import { forkedPathWavePackets } from '../public/forked-path.js'
-import { ironwoodWavePackets, ironwoodRecipe, ironwoodRecipes, ironwoodRecipePreview, ironwoodSquareTiles, cleanupIronwoodProposals } from '../public/ironwood.js'
+import { ironwoodWavePackets, ironwoodRecipe, ironwoodRecipes, ironwoodRecipePreview, ironwoodSquareTiles, cleanupIronwoodProposals, isRecipeWorld, recipeState } from '../public/ironwood.js'
 import { tradeFor } from '../public/watch-trades.js'
 import { isVisible, isExplored } from '../public/explore.js'
 import { campOpen, topAt } from '../public/voxel-world.js'
@@ -113,10 +114,10 @@ function pathTiles(g, next = g.next) {
     return path
   }
   const start = sectorStart(g), end = sectorEnd(g)
-  if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g)) {
+  if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) {
     const path = []
     const seen = new Set()
-    for (const entry of (isIronwood(g) ? IRONWOOD_ENTRIES : isForkedPath(g) ? FORKED_PATH_ENTRIES : THREE_WATCHES_ENTRIES)) {
+    for (const entry of (isGatheringStorm(g) ? GATHERING_STORM_ENTRIES : isIronwood(g) ? IRONWOOD_ENTRIES : isForkedPath(g) ? FORKED_PATH_ENTRIES : THREE_WATCHES_ENTRIES)) {
       let at = greatwoodEntryTile(g, entry)
       for (let n = 0; n < 2000 && at >= 0 && at < next.length && !seen.has(at); n++) {
         seen.add(at)
@@ -163,6 +164,40 @@ function columnUnits(wave) {
   for (let n = 0; n < total; n++)
     list.push({ type: pattern[n % pattern.length], cycle: Math.floor(n / pattern.length) })
   return list
+}
+
+// Public World 15 army view only: bots never read the hidden schedule.
+function gatheringStormArmyPackets(g) {
+  const state = g?.gatheringStorm
+  if (!state) return []
+  const gap = Math.max(1, Math.round(state.tuning?.releaseUnitGap ?? 5))
+  const groupGap = Math.max(0, Math.round(state.tuning?.releaseGroupGap ?? 8))
+  const packets = []
+  const cursors = new Map(GATHERING_STORM_ROADS.map(road => [road.id, 0]))
+  const groups = [...(state.army ?? [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id - b.id)
+  const knownByRoad = new Map(GATHERING_STORM_ROADS.map(road => [road.id, 0]))
+  for (const group of groups) {
+    const road = group.road ?? group.entry
+    if (!['left', 'center', 'right'].includes(road)) continue
+    const start = cursors.get(road) ?? 0
+    cursors.set(road, start + group.count * gap + groupGap)
+    knownByRoad.set(road, (knownByRoad.get(road) ?? 0) + group.count)
+    packets.push({
+      road, type: group.type, count: group.count,
+      intervalTicks: gap, at: start / 20, leak: rules.wave.enemies?.[group.type]?.leak ?? 1,
+    })
+  }
+  // Public map coverage: every approach can receive secret additions, so keep
+  // at least a small ordinary infantry reserve on an otherwise empty road.
+  for (const road of GATHERING_STORM_ROADS) {
+    const missing = Math.max(0, 4 - (knownByRoad.get(road.id) ?? 0))
+    if (!missing) continue
+    packets.push({
+      road: road.id, type: 'raider', count: missing,
+      intervalTicks: gap, at: 0, leak: rules.wave.enemies?.raider?.leak ?? 1,
+    })
+  }
+  return packets
 }
 
 // Build a compact bot damage model for a list of Three Watches packets.
@@ -238,10 +273,11 @@ function makeWaveProfile(sequence, types, extras, interval) {
 }
 
 function threeWatchesRoadProfile(g, roadId, waveIndex = Math.max(0, Number(g.wave) || 0)) {
-  const fork = isForkedPath(g) || isIronwood(g)
-  const packets = (isIronwood(g) ? ironwoodWavePackets(g, waveIndex)
-    : isForkedPath(g) ? forkedPathWavePackets(g, waveIndex)
-      : threeWatchesWavePackets(g, waveIndex))
+  const fork = isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)
+  const packets = (isGatheringStorm(g) ? gatheringStormArmyPackets(g)
+    : isIronwood(g) ? ironwoodWavePackets(g, waveIndex)
+      : isForkedPath(g) ? forkedPathWavePackets(g, waveIndex)
+        : threeWatchesWavePackets(g, waveIndex))
     .filter(packet => packet.road === roadId)
   return threeWatchesPacketProfile(g, packets,
     fork ? 24 : (rules.wave.threeWatches?.pack?.intervalTicks ?? 4))
@@ -250,7 +286,7 @@ function threeWatchesRoadProfile(g, roadId, waveIndex = Math.max(0, Number(g.wav
 function threeWatchesRoutePaths(g, next = g.next) {
   const end = sectorEnd(g)
   const routes = []
-  const roads = isIronwood(g) ? IRONWOOD_ROADS : isForkedPath(g) ? FORKED_PATH_ROADS : THREE_WATCHES_ROADS
+  const roads = isGatheringStorm(g) ? GATHERING_STORM_ROADS : isIronwood(g) ? IRONWOOD_ROADS : isForkedPath(g) ? FORKED_PATH_ROADS : THREE_WATCHES_ROADS
   for (const road of roads) {
     const entry = road.entry
     let at = greatwoodEntryTile(g, entry)
@@ -332,6 +368,9 @@ function waveProfile(g) {
     }
     return finish(sequence, types, [], tuning.streamInterval)
   }
+  if (isGatheringStorm(g)) {
+    return threeWatchesPacketProfile(g, gatheringStormArmyPackets(g), 24) ?? finish([], new Map(), [], 4)
+  }
   if (isIronwood(g)) {
     const packets = ironwoodWavePackets(g, Math.max(0, Number(g.wave) || 0))
     return threeWatchesPacketProfile(g, packets, 24) ?? finish([], new Map(), [], 4)
@@ -390,7 +429,7 @@ function waveProfile(g) {
 // formula as the simulation so economy decisions track catalog changes.
 function waveThreat(g) {
   if (g.area === 'ruins') return 0
-  if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g)) {
+  if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) {
     const profile = waveProfile(g)
     let total = 0
     for (const type of profile.types) total += type.hpTotal
@@ -419,12 +458,12 @@ function waveThreat(g) {
 }
 
 function watchAuraSources(g) {
-  const radius = (g.threeWatches ?? g.forkedPath ?? g.ironwood)?.tuning?.auraRadius ??
-    rules.wave.threeWatches?.auraRadius ?? rules.wave.forkedPath?.auraRadius ?? rules.wave.ironwood?.auraRadius ?? 3
+  const radius = (g.threeWatches ?? g.forkedPath ?? g.ironwood ?? g.gatheringStorm)?.tuning?.auraRadius ??
+    rules.wave.threeWatches?.auraRadius ?? rules.wave.forkedPath?.auraRadius ?? rules.wave.ironwood?.auraRadius ?? rules.wave.gatheringStorm?.auraRadius ?? 3
   const sources = []
   for (const t of g.towers ?? []) {
     if (!t || t.fixed) continue
-    if (isIronwood(g) && (t.weapon != null || t.borrowed)) continue
+    if (isRecipeWorld(g) && (t.weapon != null || t.borrowed)) continue
     if (t.building > 0 || (t.hp != null && !(t.hp > 0))) continue
     if (g.towerMove?.id === t.id && g.towerMove?.stage === 'carry') continue
     const aura = rules.towers[t.type]?.levels?.[0]?.aura
@@ -477,12 +516,12 @@ function watchStatsWithAura(stats, bonus) {
 
 function activeTowerEntries(g) {
   const entries = []
-  const watch = isThreeWatches(g) || isForkedPath(g) || isIronwood(g)
+  const watch = isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)
   const sources = watch ? watchAuraSources(g) : null
   for (const t of g.towers) {
     if (isAct1(g) && !act1TowerActive(g, t)) continue
-    if (isIronwood(g) && (t.weapon != null || t.borrowed)) continue
-    if (isIronwood(g) && !(t.weapon != null) && rules.towers[t.type]?.role === 'aura') {
+    if (isRecipeWorld(g) && (t.weapon != null || t.borrowed)) continue
+    if (recipeState(g) && !(t.weapon != null) && rules.towers[t.type]?.role === 'aura') {
       // Aura towers do not deal damage; keep them out of attack entries.
       if (!(towerStats(t).aura)) {} else continue
     }
@@ -579,7 +618,7 @@ const breakdownScratch = { runs: [], intervals: [], pool: [] }
 
 function towerBreakdown(g, entry, model, profile) {
   const result = new Map()
-  const watch = isThreeWatches(g) || isForkedPath(g) || isIronwood(g)
+  const watch = isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)
   const defId = entry.type != null ? rules.towers[entry.type]?.id
     : entry.tower ? rules.towers[entry.tower.type]?.id : null
   let stats = entry.stats
@@ -2064,7 +2103,7 @@ function threeWatchesBuildChoices(g, h, policy, failed, context) {
       (1 + (policy.diversity ?? 0) * counts[type])
     if (base.aura) {
       const aura = base.aura
-      const radius = aura.radius ?? (g.threeWatches ?? g.forkedPath)?.tuning?.auraRadius ?? 3
+      const radius = aura.radius ?? (g.threeWatches ?? g.forkedPath ?? g.ironwood ?? g.gatheringStorm)?.tuning?.auraRadius ?? 3
       const attackEntries = context.entries.filter(entry =>
         (entry.stats.attack ?? 0) > 0 || (entry.stats.magic ?? 0) > 0)
       if (!attackEntries.length) continue
@@ -2132,7 +2171,7 @@ function threeWatchesUpgradeChoices(g, h, policy, failed, context) {
     if (failed?.size && failed.has('up:' + t.i)) continue
     const def = rules.towers[t.type]
     const next = def?.levels?.[t.level + 1]
-    const branchOptions = (isForkedPath(g) || isIronwood(g)) && !t.branch && !next && def?.branches?.length
+    const branchOptions = (isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) && !t.branch && !next && def?.branches?.length
       ? def.branches.map(branch => ({ branch, next: branch, cost: branch.cost }))
       : next && t.level + 1 < levelLimit(g) ? [{ branch: null, next, cost: towerTotals(g, [t]).cost }] : []
     const current = towerStats(t)
@@ -2169,12 +2208,13 @@ function threeWatchesUpgradeChoices(g, h, policy, failed, context) {
 }
 
 function tryIronwoodRecipe(g, seat, policy, bot, h) {
-  if (!isIronwood(g) || !g.ironwood || policy.ironwoodRecipes === false) return false
+  const state = recipeState(g)
+  if (!isRecipeWorld(g) || !state || policy.ironwoodRecipes === false) return false
   if ((h.orders?.length ?? 0) > 0 || h.destination) return false
-  if ((g.ironwood.recipePlans?.length ?? 0) > 0 || (g.ironwood.proposals?.length ?? 0) > 0) return false
+  if ((state.recipePlans?.length ?? 0) > 0 || (state.proposals?.length ?? 0) > 0) return false
   const activeSeats = Math.max(1, new Set((g.party ?? []).map(p => p.player)).size)
-  if ((g.ironwood.weapons?.length ?? 0) + (g.ironwood.recipePlans?.length ?? 0) >= activeSeats) return false
-  const key = builderStructureKey(g, seat) + ':' + (g.gold ?? 0) + ':' + (g.ironwood.weapons?.length ?? 0)
+  if ((state.weapons?.length ?? 0) + (state.recipePlans?.length ?? 0) >= activeSeats) return false
+  const key = builderStructureKey(g, seat) + ':' + (g.gold ?? 0) + ':' + (state.weapons?.length ?? 0)
   if (bot.ironwoodRecipeKey === key) return false
   bot.ironwoodRecipeKey = key
   const recipes = ironwoodRecipes(g)
@@ -2188,15 +2228,15 @@ function tryIronwoodRecipe(g, seat, policy, bot, h) {
     .filter(recipe => !chosen || recipe.components.some(id => rules.towers.find(t => t.id === id)?.trade === chosen))
   if (!order.length) return false
   const map = mapAt(g, 0)
-  const rotation = (g.ironwood.weapons?.length ?? 0) + seat - 1
+  const rotation = (state.weapons?.length ?? 0) + seat - 1
   const weaponCounts = new Map()
-  for (const weapon of g.ironwood.weapons ?? [])
+  for (const weapon of state.weapons ?? [])
     weaponCounts.set(weapon.recipe, (weaponCounts.get(weapon.recipe) ?? 0) + 1)
   const rotated = order.length > 1 ? order.map((_, i) => order[(i + rotation) % order.length]) : order
   const ordered = rotated.map((recipe, index) => ({ recipe, index }))
     .sort((a, b) => (weaponCounts.get(a.recipe.id) ?? 0) - (weaponCounts.get(b.recipe.id) ?? 0) ||
       a.index - b.index).map(entry => entry.recipe)
-  const existingSquares = new Set((g.ironwood.recipePlans ?? []).flatMap(plan => plan.tiles))
+  const existingSquares = new Set((state.recipePlans ?? []).flatMap(plan => plan.tiles))
   for (const recipe of ordered) {
     for (const glade of map.glades ?? []) {
       const minA = Math.max(1, Math.floor(glade.cx - glade.rx))
@@ -2448,7 +2488,7 @@ function buildChoices(g, h, policy, profile, failed, context) {
   const canBuild = usesBuildingShares(g) ? hasBuildingSlot(g, h.player)
     : isAct1(g) ? act1HasSlot(g) : builtBuilds(g, h.player) < buildingCap(g, h.player)
   const limit = towerLimit(g)
-  const watch = isThreeWatches(g) || isForkedPath(g) || isIronwood(g)
+  const watch = isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)
   const types = rules.towers
     .map((_, index) => index)
     .filter((index) => index < limit && (watch
@@ -2461,7 +2501,7 @@ function buildChoices(g, h, policy, profile, failed, context) {
   const bias = policy.companions && wallBias(g, policy.companions)
   const sector = g.mode === 'journey' ? g.frontier : 1
   let sectorFirst = 0, sectorLast = g.width - 1
-  if (g.mode === 'journey' && !isGreatwood(g) && !isThreeWatches(g) && !isForkedPath(g) && !isIronwood(g)) {
+  if (g.mode === 'journey' && !isGreatwood(g) && !isThreeWatches(g) && !isForkedPath(g) && !isIronwood(g) && !isGatheringStorm(g)) {
     sectorFirst = x(sectorStart(g, sector), g.width)
     sectorLast = sectorFirst + sectorWidth(g, sector) - 1
   }
@@ -3011,7 +3051,7 @@ function lightRangerAct(g, seat, h, bot, policy) {
 // sectors cannot fire on the current frontier, so reclaim them for the new
 // sector's defenses like a competent player would.
 function liquidateObsolete(g, seat, policy) {
-  if (policy.liquidateOld === false || g.mode !== 'journey' || g.phase !== 'plan' || g.camp || isGreatwood(g) || isThreeWatches(g) || isForkedPath(g) || isIronwood(g)) return
+  if (policy.liquidateOld === false || g.mode !== 'journey' || g.phase !== 'plan' || g.camp || isGreatwood(g) || isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) return
   if (isAct1(g)) return
   const h = g.party.find((p) => p.player === seat)
   if (!h || h.respawn) return
@@ -3042,7 +3082,7 @@ function builderStructureKey(g, seat) {
     usage ? [usage.used, usage.queued, usage.cap].join(':') : '',
     buildingShareSignature(g, seat),
     g.towers.map((t) => t.i + ':' + t.type + ':' + t.level + ':' + (t.branch ?? '') + ':' + (t.building ? 1 : 0) + ':' + (t.weapon ?? '') + ':' + (t.borrowed ? 'b' : '')).join(','),
-    isIronwood(g) ? (g.ironwood?.weapons ?? []).map(w => w.id + ':' + w.recipe).join(',') : '',
+    isRecipeWorld(g) ? (recipeState(g)?.weapons ?? []).map(w => w.id + ':' + w.recipe).join(',') : '',
     g.light ? g.light.sites.map((s) => s.name + ':' + (s.powered ? 1 : 0)).join(',') : '',
     g.worldScaling ? [g.worldScaling.kind, g.worldScaling.humans, g.worldScaling.bots].join(':') : '',
     greatwood,
@@ -3063,7 +3103,7 @@ function macroStateKey(g, seat) {
     usage ? [usage.used, usage.queued, usage.cap].join(':') : '',
     buildingShareSignature(g, seat),
     g.towers.map((t) => t.i + ':' + t.type + ':' + t.level + ':' + (t.branch ?? '') + ':' + (t.weapon ?? '')).join(','),
-    isIronwood(g) ? ((g.ironwood.recipePlans?.length ?? 0) + ':' + (g.ironwood.weapons?.length ?? 0) + ':' + (g.ironwood.proposals?.length ?? 0)) : '',
+    isRecipeWorld(g) ? ((recipeState(g)?.recipePlans?.length ?? 0) + ':' + (recipeState(g)?.weapons?.length ?? 0) + ':' + (recipeState(g)?.proposals?.length ?? 0)) : '',
     isGreatwood(g) ? '' : g.units.length, g.party.length, greatwood,
   ].join('|')
 }
@@ -3082,7 +3122,7 @@ function cheapestSpend(g, h, policy) {
   const canBuild = usesBuildingShares(g) ? hasBuildingSlot(g, h.player)
     : isAct1(g) ? act1HasSlot(g) : builtBuilds(g, h.player) < buildingCap(g, h.player)
   if (canBuild) {
-    const watch = isThreeWatches(g) || isForkedPath(g) || isIronwood(g)
+    const watch = isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)
     for (let type = 0; type < limit; type++) {
       const weight = policy.towerWeights[type] ?? (watch ? (type >= 4 ? 0.8 : 1) : 0)
       if (!(weight > 0)) continue
@@ -3093,7 +3133,7 @@ function cheapestSpend(g, h, policy) {
   }
   for (const t of g.towers) {
     if (t.fixed) continue
-    if (isIronwood(g) && (t.weapon != null || t.borrowed)) continue
+    if (isRecipeWorld(g) && (t.weapon != null || t.borrowed)) continue
     if (isAct1(g) && !act1TowerActive(g, t)) continue
     if (policy.companions && !policy.companions.has(t.owner)) continue
     if (t.level + 1 >= levelLimit(g)) continue
@@ -3248,7 +3288,7 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
     }
     if (isGreatwood(g)) {
       greatwoodBuilderAct(g, seat, policy, bot, h)
-    } else if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g)) {
+    } else if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) {
       threeWatchesBuilderAct(g, seat, policy, bot, h)
     } else {
       const stateKey = macroStateKey(g, seat)
@@ -3381,9 +3421,10 @@ function handleCamp(g, seat, policy, bot) {
 }
 
 function approveIronwoodProposals(g, seat) {
-  if (!isIronwood(g) || !g.ironwood) return false
+  const state = recipeState(g)
+  if (!isRecipeWorld(g) || !state) return false
   cleanupIronwoodProposals(g)
-  for (const proposal of g.ironwood.proposals ?? []) {
+  for (const proposal of state.proposals ?? []) {
     if (proposal.kind === 'mark') continue
     if (!proposal.owners?.includes(seat) || proposal.approved?.includes(seat) || proposal.declined?.includes(seat)) continue
     if (proposal.phase !== g.phase) continue
@@ -3392,6 +3433,48 @@ function approveIronwoodProposals(g, seat) {
     if (!act(g, { kind: 'accept', id: proposal.id }, undefined, seat)) return true
   }
   return false
+}
+
+function gatheringStormBotAct(g, seat, policy, bot) {
+  const state = g?.gatheringStorm
+  if (!state || state.secured) return
+  let h = g.party.find(p => p.player === seat)
+  if (!h && state.phase === 'plan') {
+    const choices = availableCharacters(g)
+    const type = choices.includes(-1) ? -1 : choices[0]
+    if (type !== undefined && !act(g, { kind: 'deploy', type }, undefined, seat)) {
+      h = g.party.find(p => p.player === seat)
+    }
+  }
+  if (!h || h.type !== -1 || h.respawn) return
+  if (state.phase !== 'plan') return
+  if (bot.gsRound !== state.round) {
+    bot.gsRound = state.round
+    bot.failed?.clear?.()
+    bot.macroCache = null
+    bot.macroKey = null
+  }
+  if (approveIronwoodProposals(g, seat)) return
+  const chosen = tradeFor(g, seat)
+  if (!chosen && !tradeLocked(g, seat)) {
+    const count = id => g.party.filter(p => tradeFor(g, p.player) === id).length
+    const pick = ['rigger', 'bowyer', 'bellfounder']
+      .sort((a, b) => count(a) - count(b) || ['rigger', 'bowyer', 'bellfounder'].indexOf(a) - ['rigger', 'bowyer', 'bellfounder'].indexOf(b))[0]
+    const error = act(g, { kind: 'trade', type: pick }, undefined, seat)
+    if (!error) return
+  }
+  if ((h.orders?.length ?? 0) > 0 || h.destination) return
+  const before = builderStructureKey(g, seat) + ':' + (g.gold ?? 0) + ':' + (state.recipePlans?.length ?? 0) +
+    ':' + (state.weapons?.length ?? 0) + ':' + (state.proposals?.length ?? 0)
+  threeWatchesBuilderAct(g, seat, policy, bot, h)
+  const after = builderStructureKey(g, seat) + ':' + (g.gold ?? 0) + ':' + (state.recipePlans?.length ?? 0) +
+    ':' + (state.weapons?.length ?? 0) + ':' + (state.proposals?.length ?? 0)
+  if (after !== before) return
+  if ((h.orders?.length ?? 0) > 0 || h.destination) return
+  // Everything affordable is done: signal readiness. The round commits when
+  // all active seats are ready and construction has settled.
+  if (state.phase === 'plan' && !state.ready?.[String(seat)])
+    act(g, { kind: 'ready' }, undefined, seat)
 }
 
 export function createBot(policyOverrides = {}, options = {}) {
@@ -3414,6 +3497,10 @@ export function createBot(policyOverrides = {}, options = {}) {
         bot.failedScope = scope
       }
       if (g.paused || g.phase === 'lost') return
+      if (isGatheringStorm(g)) {
+        gatheringStormBotAct(g, seat, policy, bot)
+        return
+      }
       if (approveIronwoodProposals(g, seat)) return
       if (isGreatwood(g)) {
         const down = g.party.find((p) => p.player === seat)

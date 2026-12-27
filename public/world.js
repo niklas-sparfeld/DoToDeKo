@@ -24,6 +24,12 @@ import {
   IRONWOOD_KEEP, IRONWOOD_ROADS, IRONWOOD_WIDTH, IRONWOOD_HEIGHT,
   isIronwood, cachedIronwoodMap as generateIronwoodMap,
 } from './ironwood-map.js'
+import {
+  GATHERING_STORM_ID, GATHERING_STORM_VERSION, GATHERING_STORM_ENTRIES, GATHERING_STORM_CONNECTIONS,
+  GATHERING_STORM_KEEP, GATHERING_STORM_ROADS, GATHERING_STORM_WIDTH, GATHERING_STORM_HEIGHT,
+  GATHERING_STORM_STRIP, deploymentSlot, formationPosition,
+  isGatheringStorm, cachedGatheringStormMap as generateGatheringStormMap,
+} from './gathering-storm-map.js'
 
 export const W = 31,
   H = 21,
@@ -40,20 +46,26 @@ export {
   FORKED_PATH_ROADS, FORKED_PATH_CONNECTIONS, isForkedPath, FORKED_PATH_WIDTH, FORKED_PATH_HEIGHT,
   IRONWOOD_ID, IRONWOOD_VERSION, IRONWOOD_ENTRIES, IRONWOOD_KEEP,
   IRONWOOD_ROADS, IRONWOOD_CONNECTIONS, isIronwood, IRONWOOD_WIDTH, IRONWOOD_HEIGHT,
+  GATHERING_STORM_ID, GATHERING_STORM_VERSION, GATHERING_STORM_ENTRIES, GATHERING_STORM_KEEP,
+  GATHERING_STORM_ROADS, GATHERING_STORM_CONNECTIONS, isGatheringStorm,
+  GATHERING_STORM_WIDTH, GATHERING_STORM_HEIGHT, GATHERING_STORM_STRIP,
+  deploymentSlot, formationPosition,
 }
-export const isWatchBranch = g => isThreeWatches(g) || isForkedPath(g) || isIronwood(g)
+export const isWatchBranch = g => isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)
 export const watchBranchState = g => isThreeWatches(g) ? g?.threeWatches
-  : isForkedPath(g) ? g?.forkedPath : isIronwood(g) ? g?.ironwood : null
+  : isForkedPath(g) ? g?.forkedPath : isIronwood(g) ? g?.ironwood
+    : isGatheringStorm(g) ? g?.gatheringStorm : null
 export const isForestBoard = g => isGreatwood(g) || isWatchBranch(g)
 export const isForestMap = map => map?.branch === GREATWOOD_ID ||
   map?.branch === THREE_WATCHES_ID || map?.branch === FORKED_PATH_ID ||
-  map?.branch === IRONWOOD_ID
+  map?.branch === IRONWOOD_ID || map?.branch === GATHERING_STORM_ID
 export const boardHeight = g => isForestBoard(g) ? forestHeight(g.width) : H
 export const boardTiles = g => (g?.width ?? W) * boardHeight(g)
 export const greatwoodMap = seed => generateGreatwoodMap(seed)
 export const threeWatchesMap = seed => generateThreeWatchesMap(seed)
 export const forkedPathMap = seed => generateForkedPathMap(seed)
 export const ironwoodMap = seed => generateIronwoodMap(seed)
+export const gatheringStormMap = seed => generateGatheringStormMap(seed)
 
 // Width-only movement helpers must distinguish wrapped Journey rows, legacy
 // side-by-side forests (stride remainder 1/2), and northbound boards (3/4).
@@ -155,7 +167,8 @@ function buildContinuationMap(g) {
   const active = isThreeWatches(g) ? generateThreeWatchesMap(g.seed ?? 0)
     : isForkedPath(g) ? generateForkedPathMap(g.seed ?? 0)
       : isIronwood(g) ? generateIronwoodMap(g.seed ?? 0)
-        : generateGreatwoodMap(g.seed ?? 0)
+        : isGatheringStorm(g) ? generateGatheringStormMap(g.seed ?? 0)
+          : generateGreatwoodMap(g.seed ?? 0)
   copyForest(map, active, offset)
   Object.assign(map, {
     branch: active.branch,
@@ -193,7 +206,8 @@ function buildContinuationMap(g) {
       ? generateThreeWatchesMap(forest.seed)
       : forest.branch === FORKED_PATH_ID ? generateForkedPathMap(forest.seed)
         : forest.branch === IRONWOOD_ID ? generateIronwoodMap(forest.seed)
-          : generateGreatwoodMap(forest.seed)
+          : forest.branch === GATHERING_STORM_ID ? generateGatheringStormMap(forest.seed)
+            : generateGreatwoodMap(forest.seed)
     copyForest(map, source, offset, forest.top)
     for (let b = 0; b < GREATWOOD_HEIGHT; b++)
       for (let a = 0; a < GREATWOOD_WIDTH; a++)
@@ -1083,9 +1097,11 @@ export const sectorStart = (g, depth = g.frontier) =>
       ? greatwoodEntryTile(g, FORKED_PATH_ENTRIES[1])
       : isIronwood(g)
         ? greatwoodEntryTile(g, IRONWOOD_ENTRIES[1])
-        : isGreatwood(g)
-          ? greatwoodEntryTile(g, GREATWOOD_ENTRIES[1])
-          : 10 * (g.width ?? W) + regionX(depth, Number.isInteger(g.frontier) ? g.frontier : 1, g)
+        : isGatheringStorm(g)
+          ? greatwoodEntryTile(g, GATHERING_STORM_ENTRIES[1])
+          : isGreatwood(g)
+            ? greatwoodEntryTile(g, GREATWOOD_ENTRIES[1])
+            : 10 * (g.width ?? W) + regionX(depth, Number.isInteger(g.frontier) ? g.frontier : 1, g)
 export const sectorEnd = (g, depth = g.frontier) =>
   isForestBoard(g)
     ? greatwoodKeepTile(g)
@@ -1137,6 +1153,7 @@ export function mapAt(g, i) {
     if (isThreeWatches(g)) return generateThreeWatchesMap(g.seed ?? 0)
     if (isForkedPath(g)) return generateForkedPathMap(g.seed ?? 0)
     if (isIronwood(g)) return generateIronwoodMap(g.seed ?? 0)
+    if (isGatheringStorm(g)) return generateGatheringStormMap(g.seed ?? 0)
     const map = generateGreatwoodMap(g.seed ?? 0)
     prepareGreatwoodTerrain(map)
     return map

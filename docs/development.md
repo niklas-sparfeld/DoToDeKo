@@ -25,6 +25,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Three Watches forest | three-watches-map, three-watches-lifecycle, three-watches, watch-trades | state, world, blueprint, explore | three-watches, three-watches-map, three-watches-lifecycle, three-watches-balance, game, journey-checkpoints, forest-lifecycle |
 | Forked Path forest | forked-path-map, forked-path-lifecycle, forked-path, tower-targeting | watch-trades, command-construction, combat, sim, explore, state, save-validation | forked-path, forked-path-map, forked-path-lifecycle, forked-path-balance, three-watches, construction, game, towerInfo, enemyInfo, voxel, i18n, forest-lifecycle |
 | Ironwood forest | ironwood-map, ironwood-lifecycle, ironwood, command-ironwood | forked-path, watch-trades, command-construction, combat, sim, explore, state, save-validation | ironwood, ironwood-map, ironwood-lifecycle, ironwood-balance, forked-path, construction, game, towerInfo, enemyInfo, voxel, i18n, forest-lifecycle |
+| Gathering Storm forest | gathering-storm-map, gathering-storm-lifecycle, gathering-storm, command-gathering-storm, army-ui | ironwood, forked-path, watch-trades, command-construction, command-ironwood, combat, sim, explore, state, save-validation, server | gathering-storm, gathering-storm-map, gathering-storm-lifecycle, gathering-storm-balance, ironwood, server-runs, construction, towerInfo, enemyInfo, voxel, i18n, forest-lifecycle |
 | Gameplay sound effects | sound-effects, combat-audio | [sound plan](design/sound-effects.md), [sources](audio-sources.md), net, client | sound-effects, camp-overlay, last-light, server, server-runs |
 | Saves and retries | checkpoints, save-validation, save-normalize, state, `server.mjs` | continuation, fresh, greatwood-lifecycle, three-watches-lifecycle, forked-path-lifecycle, forest-state, defeat | journey-checkpoints, journey, server-persistence, server-runs, forked-path-lifecycle |
 | Last Light | light, light-ui | light-models | last-light |
@@ -146,7 +147,10 @@ siege completion before opening the Three Watches trail. Three Watches tests
 also reuse [their fixture helpers](../tests/three-watches.mjs), and hero tests
 reuse [hero fixtures](../tests/hero.mjs). The Ironwood adds recipe previews,
   weapon formation and shared square proposals in `ironwood.js` and
-  `command-ironwood.js`.
+  `command-ironwood.js`. The Gathering Storm reuses those toolsets with a
+  server-only seeded reinforcement schedule, round readiness, a reserved
+  deployment strip and formation inspection in `gathering-storm.js`,
+  `command-gathering-storm.js` and `army-ui.js`.
 
 ## Contracts
 
@@ -164,12 +168,13 @@ reuse [hero fixtures](../tests/hero.mjs). The Ironwood adds recipe previews,
   when adding stored coordinates. Keep earlier sectors accessible.
 - **Commands** — `client.js` owns `app` and receives snapshots via `net.js`.
   Clients preview. The server validates the session token and calls
-  `act(game, command, undefined, seat)` for simulation commands. Success
+  `act(game, command, undefined, seat)` for simulation commands; world-selected
+  fields such as the unrevealed Gathering Storm schedule stay server-side. Success
   mutates state, failure returns an error string. `sim.step` advances one tick
   and processes queued orders. Preserve the public `game.js` facade.
   `actions.js` keeps the public dispatcher and re-exports; it calls
   `command-world`, `command-blueprint`, `command-construction`,
-  `command-ironwood` and `command-hero`, which read their own payload fields
+  `command-ironwood`, `command-gathering-storm` and `command-hero`, which read their own payload fields
   and return `UNHANDLED` when a kind belongs to a later family.
 - **Construction** — `construction.js` owns shared placement cell checks
   (bounds, terrain, forest visibility and land restrictions), tower availability
@@ -204,7 +209,8 @@ reuse [hero fixtures](../tests/hero.mjs). The Ironwood adds recipe previews,
   progression;
   `continuation.js` owns northward expansion and coordinate remapping.
   `greatwood-lifecycle.js`, `three-watches-lifecycle.js`,
-  `forked-path-lifecycle.js` and `ironwood-lifecycle.js` own each forest's restore, entry, departure and fresh setup, sharing only parking and parked-game
+  `forked-path-lifecycle.js`, `ironwood-lifecycle.js` and
+  `gathering-storm-lifecycle.js` own each forest's restore, entry, departure and fresh setup, sharing only parking and parked-game
   installation in `forest-state.js`; keep their encounter state shapes separate.
   `expedition.js` owns character and tower availability, `watch-trades.js` owns
   trade restrictions, `building-slots.js` owns slot scope/totals and

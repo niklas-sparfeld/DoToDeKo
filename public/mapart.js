@@ -19,6 +19,8 @@ import {
 import { THREE_WATCHES_ROADS, THREE_WATCHES_KEEP } from './three-watches-map.js'
 import { FORKED_PATH_ROADS, FORKED_PATH_KEEP } from './forked-path-map.js'
 import { isIronwood, IRONWOOD_ROADS, IRONWOOD_KEEP } from './ironwood-map.js'
+import { isGatheringStorm, GATHERING_STORM_ROADS, GATHERING_STORM_KEEP } from './gathering-storm-map.js'
+import { gatheringStormPendingUnits } from './gathering-storm.js'
 import { SANS, fade, outlineText, SELF_GREEN } from './labels.js'
 import { controllerName } from './roster.js'
 import { ink, gold, cream, mint, diamond, pingFlag } from './map-markers.js'
@@ -679,6 +681,9 @@ function buildMapScene(g, t) {
   } else if (isIronwood(g)) {
     add(forestX(g) + IRONWOOD_KEEP.col, IRONWOOD_KEEP.row, 0, 'keep', {})
     for (const road of IRONWOOD_ROADS) add(forestX(g) + road.entry.a, road.entry.b, 0, 'portal', {})
+  } else if (isGatheringStorm(g)) {
+    add(forestX(g) + GATHERING_STORM_KEEP.col, GATHERING_STORM_KEEP.row, 0, 'keep', {})
+    for (const road of GATHERING_STORM_ROADS) add(forestX(g) + road.entry.a, road.entry.b, 0, 'portal', {})
   } else if (isGreatwood(g)) {
     add(forestX(g) + GREATWOOD_KEEP.col, GREATWOOD_KEEP.row, 0, 'keep', {})
     for (const entry of GREATWOOD_ENTRIES) add(forestX(g) + entry.a, entry.b, 0, 'portal', {})
@@ -810,9 +815,12 @@ function createMapPainter(g, t, ctx, width, height, scene) {
       } else if (map.trail?.[i]) {
         color = shade('#899b5b', tone)
         style = 'road'
-      } else if ((isThreeWatches(g) || isForkedPath(g) || isIronwood(g)) && map.gladeMask?.[i]) {
+      } else if ((isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) && map.deploymentMask?.[i]) {
+        color = shade('#8b7a54', tone)
+        style = 'deployment'
+      } else if ((isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) && map.gladeMask?.[i]) {
         color = shade('#9ab85a', tone)
-      } else if ((isThreeWatches(g) || isForkedPath(g) || isIronwood(g)) && map.unbuildable?.[i]) {
+      } else if ((isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) && map.unbuildable?.[i]) {
         color = shade('#5e7c40', tone)
       } else {
         color = shade('#779e46', tone)
@@ -1335,6 +1343,18 @@ function drawDynamic(g, t) {
     if (tile != null && isHidden(g, tile) && u !== g.hero && !g.party?.includes(u)) return
     items.push({ a, b, z: tileElevation(a, b), kind, ...data, u })
   }
+  if (isGatheringStorm(g)) {
+    for (const unit of gatheringStormPendingUnits(g)) {
+      const stats = enemy({ type: unit.type })
+      items.push({
+        a: unit.a, b: unit.b, z: tileElevation(unit.a, unit.b), kind: 'unit',
+        color: stats.color ?? '#ba3941',
+        size: stats.boss ? 0.34 : stats.size > 1.5 ? 0.24 : 0.18,
+        height: stats.boss ? 0.52 : 0.28, crown: !!stats.boss,
+        newcomer: unit.newcomer, groupId: unit.groupId,
+      })
+    }
+  }
   for (const u of g.allies ?? []) {
     if (u.structure) pushPosition(u, 'structure', { structure: u.structure, color: '#3efae5' })
     else pushPosition(u, 'unit', { color: '#57ffdf', size: 0.18, height: 0.28 })
@@ -1401,7 +1421,13 @@ function drawDynamic(g, t) {
   items.sort((p, q) => t.depth(p.a, p.b) - t.depth(q.a, q.b) || (p.kind < q.kind ? -1 : p.kind > q.kind ? 1 : 0))
   for (const item of items) {
     const [cx, cy] = setBasis(t, item.a, item.b)
-    if (item.kind === 'unit') drawUnit(cx, cy, item.z, item.color, item.size, item.height, item.crown)
+    if (item.kind === 'unit') {
+      drawUnit(cx, cy, item.z, item.color, item.size, item.height, item.crown)
+      if (item.newcomer) {
+        drawShadow(cx, cy, item.size * 1.7, item.size * 1.7, item.z, 0.32, 0, 0)
+        diamond(c, cx, cy + dhY * (item.z + 0.06) - 4, '#ffd46b', 3)
+      }
+    }
     else if (item.kind === 'structure') drawStructure(cx, cy, item.z, item.structure, item.color)
     else if (item.kind === 'hero') drawHero(cx, cy, item.z, item.self, item)
     else if (item.kind === 'flag') drawFlag(cx, cy, item.z, flagOwner(item.flag))

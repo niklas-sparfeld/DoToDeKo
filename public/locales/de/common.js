@@ -401,4 +401,8 @@ export default {
   "lobby.world.three-watches": "Die Drei Wachen",
   "lobby.world.forked-path": "Der Gabelpfad",
   "lobby.world.ironwood": "Das Eisenholz",
+  "lobby.world.gathering-storm": "Der Aufziehende Sturm",
+  "deploy.toast.gatheringStormSecured": "Der Aufziehende Sturm ist gebrochen",
+  "deploy.toast.gatheringStormRound": "Neue Runde · bereite das Labyrinth vor",
+  "deploy.toast.gatheringStormReveal": "Die geheimen Zugänge sind aufgedeckt",
 }

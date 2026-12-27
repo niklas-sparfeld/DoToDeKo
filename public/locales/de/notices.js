@@ -277,4 +277,12 @@ export default {
   "error.alreadyCombined": "Bereits kombiniert",
   "error.missingComponent": "Fehlendes Teil",
   "error.wrongTowerInSquare": "Falscher Turm im Quadrat",
+  "notice.gatheringStormHeld": "Der Aufziehende Sturm ist gebrochen",
+  "notice.roundRevealed": "Runde {round} aufgedeckt · {groups} neue Gruppen",
+  "notice.roundAdvances": "Runde {round} rückt vor",
+  "notice.roundBudget": "Rundenbudget {round} · +{gold} Gold, +{slots} Teamplätze",
+  "notice.roundBegins": "Runde {round} Planung{name}",
+  "error.roundLocked": "Runde gesperrt",
+  "error.resolveProposals": "Löst zuerst offene Vorschläge",
+  "error.deployBuilder": "Setze zuerst einen Baumeister ein",
 }

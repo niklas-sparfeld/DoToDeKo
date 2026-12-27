@@ -5,6 +5,7 @@ import { isGreatwood } from './greatwood-map.js'
 import { isThreeWatches } from './three-watches-map.js'
 import { isForkedPath } from './forked-path-map.js'
 import { isIronwood } from './ironwood-map.js'
+import { isGatheringStorm } from './gathering-storm-map.js'
 import {
   ordinaryTowerCount, tradeFor, tradeLocked, tradeTowerAllowed, tradeTowerIndices, watchTrades,
 } from './watch-trades.js'
@@ -41,7 +42,7 @@ function withBlueprint(g, choices) {
   return next
 }
 export function availableCharacters(g) {
-  if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g)) return withBlueprint(g, [BUILDER])
+  if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) return withBlueprint(g, [BUILDER])
   if (g.mode === 'journey' && g.discovered == null) {
     if (g.camp) return expandCharacters(rules.progression[4]?.characters)
     return withBlueprint(g, [BUILDER, ...heroTypes()])
@@ -61,14 +62,14 @@ export const heroesAvailable = g => availableCharacters(g).some(isHeroChoice)
 const learning = g => g.discovered != null && g.discovered < 4
 export function towerLimit(g) {
   if (learning(g)) return rules.progression[g.discovered - 1]?.towers ?? 0
-  if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g)) return rules.towers.length
+  if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) return rules.towers.length
   const ordinary = ordinaryTowerCount()
   const legacyEndless = g?.mode !== 'journey' && !(g?.mode === 'endless' && g?.act1Economy === 1)
   return isForestBoard(g) || g.light || legacyEndless ? ordinary : Math.min(3, ordinary)
 }
 export function towerAllowed(g, type, player) {
   if (!Number.isInteger(type) || !rules.towers?.[type]) return false
-  if (!isThreeWatches(g) && !isForkedPath(g) && !isIronwood(g)) return type < towerLimit(g)
+  if (!isThreeWatches(g) && !isForkedPath(g) && !isIronwood(g) && !isGatheringStorm(g)) return type < towerLimit(g)
   return tradeTowerAllowed(g, player, type)
 }
 export function simpleTowerIndices() {
@@ -85,7 +86,7 @@ export function blueprintQuickbarSlots(g, player) {
     return slot < 4 && index != null && rules.towers?.[index]
       ? { kind: 'tower', index } : null
   })
-  if (!isThreeWatches(g) && !isForkedPath(g) && !isIronwood(g)) return slots
+  if (!isThreeWatches(g) && !isForkedPath(g) && !isIronwood(g) && !isGatheringStorm(g)) return slots
   if (watchTrades(g).length && !tradeFor(g, player) && !tradeLocked(g, player)) {
     slots[4] = { kind: 'chooseTrade' }
     return slots
@@ -98,7 +99,7 @@ export function blueprintQuickbarSlots(g, player) {
   return slots
 }
 export function availableTowerIndices(g, player) {
-  if (!isThreeWatches(g) && !isForkedPath(g) && !isIronwood(g)) return Array.from({ length: towerLimit(g) }, (_, i) => i)
+  if (!isThreeWatches(g) && !isForkedPath(g) && !isIronwood(g) && !isGatheringStorm(g)) return Array.from({ length: towerLimit(g) }, (_, i) => i)
   const chosen = new Set(tradeTowerIndices(g, player))
   return (rules.towers ?? []).flatMap((tower, index) =>
     !tower.trade || chosen.has(index) ? [index] : [])
@@ -111,6 +112,7 @@ export const areaName = g => {
   if (isThreeWatches(g)) return content('world', 'three-watches', 'name', 'The Three Watches')
   if (isForkedPath(g)) return content('world', 'forked-path', 'name', 'The Forked Path')
   if (isIronwood(g)) return content('world', 'ironwood', 'name', 'The Ironwood')
+  if (isGatheringStorm(g)) return content('world', 'gathering-storm', 'name', 'The Gathering Storm')
   if (isGreatwood(g)) return content('world', 'greatwood', 'name', 'The Greatwood')
   const entryAt = index => {
     const entry = rules.progression[index]

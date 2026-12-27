@@ -39,8 +39,9 @@ test('progression keeps the ordered campaign fields and world picker indexes', (
     ['three-watches', 'The Three Watches', ['builder']],
     ['forked-path', 'The Forked Path', ['builder']],
     ['ironwood', 'The Ironwood', ['builder']],
+    ['gathering-storm', 'The Gathering Storm', ['builder']],
   ]
-  assert.equal(rules.progression.length, 15)
+  assert.equal(rules.progression.length, 16)
   for (const [index, [id, title, characters, towers, levels, scale]] of expected.entries()) {
     const entry = rules.progression[index]
     assert.equal(entry.id, id)
@@ -69,17 +70,17 @@ test('progression keeps the ordered campaign fields and world picker indexes', (
       ['ravine', 0], ['mosswood-pass', 1], ['old-foundry', 2], ['sunken-road', 3],
       ['timberwatch', 4], ['rime-cut', 5], ['halyards', 6], ['ferry-bell', 7],
       ['lamp-house', 8], ['blind-end', 9], ['greatwood', 11], ['three-watches', 12],
-      ['forked-path', 13], ['ironwood', 14],
+      ['forked-path', 13], ['ironwood', 14], ['gathering-storm', 15],
     ],
   )
-  assert.equal(rules.worlds.length, 14)
+  assert.equal(rules.worlds.length, 15)
   assert.equal(rules.worlds.find(world => world.id === 'blind-end').progressionIndex, 9)
   assert.equal(rules.worlds.find(world => world.id === 'blind-end').world, 10)
   assert.equal(rules.worlds.some(world => world.id === 'timberwatch-roads'), false)
 })
 
 test('world progression lookup keeps branch worlds and legacy practice rows aligned', () => {
-  for (const id of ['greatwood', 'three-watches', 'forked-path', 'ironwood']) {
+  for (const id of ['greatwood', 'three-watches', 'forked-path', 'ironwood', 'gathering-storm']) {
     const world = rules.worlds.find(entry => entry.id === id)
     const g = fresh('endless', 1, 7, 'normal', undefined, id)
     assert.equal(worldProgressionIndex(g), world.progressionIndex)

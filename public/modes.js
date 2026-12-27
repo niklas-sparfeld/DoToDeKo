@@ -1,5 +1,5 @@
 import { rules } from './config.js'
-import { isGreatwood, isThreeWatches, isForkedPath, isIronwood, GREATWOOD_ID, THREE_WATCHES_ID, FORKED_PATH_ID, IRONWOOD_ID } from './world.js'
+import { isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, GREATWOOD_ID, THREE_WATCHES_ID, FORKED_PATH_ID, IRONWOOD_ID, GATHERING_STORM_ID } from './world.js'
 
 // Only Journey and Endless are advertised as run-creation modes. Legacy camp
 // saves and commands still resolve through resolveMode.
@@ -72,16 +72,17 @@ export function worldDefFor(g) {
   if (isThreeWatches(g)) return findWorld(THREE_WATCHES_ID)
   if (isForkedPath(g)) return findWorld(FORKED_PATH_ID)
   if (isIronwood(g)) return findWorld(IRONWOOD_ID)
+  if (isGatheringStorm(g)) return findWorld(GATHERING_STORM_ID)
   if (isGreatwood(g)) return findWorld(GREATWOOD_ID)
   if (g.mode === 'endless') {
     if (g.world) return findWorld(g.world)
     if (!g.routeVersion) return g.depth === 1 && g.area === 'ravine' ? findWorld('ravine') : null
     return worldDefs().find(def => def.depth === g.depth && def.area === g.area &&
-      def.id !== GREATWOOD_ID && def.id !== THREE_WATCHES_ID && def.id !== FORKED_PATH_ID && def.id !== IRONWOOD_ID) ?? null
+      def.id !== GREATWOOD_ID && def.id !== THREE_WATCHES_ID && def.id !== FORKED_PATH_ID && def.id !== IRONWOOD_ID && def.id !== GATHERING_STORM_ID) ?? null
   }
   if (g.mode === 'journey' && Number.isInteger(g.frontier)) {
     return worldDefs().find(def => def.depth === g.frontier &&
-      def.id !== GREATWOOD_ID && def.id !== THREE_WATCHES_ID && def.id !== FORKED_PATH_ID && def.id !== IRONWOOD_ID) ?? null
+      def.id !== GREATWOOD_ID && def.id !== THREE_WATCHES_ID && def.id !== FORKED_PATH_ID && def.id !== IRONWOOD_ID && def.id !== GATHERING_STORM_ID) ?? null
   }
   if (g.mode === 'camp') return findWorld('timberwatch')
   return null
@@ -96,7 +97,9 @@ export function worldProgressionIndex(g) {
   if (isForkedPath(g))
     return findWorld(FORKED_PATH_ID)?.progressionIndex ?? Math.max(0, rules.progression.length - 2)
   if (isIronwood(g))
-    return findWorld(IRONWOOD_ID)?.progressionIndex ?? Math.max(0, rules.progression.length - 1)
+    return findWorld(IRONWOOD_ID)?.progressionIndex ?? Math.max(0, rules.progression.length - 2)
+  if (isGatheringStorm(g))
+    return findWorld(GATHERING_STORM_ID)?.progressionIndex ?? Math.max(0, rules.progression.length - 1)
   if (isGreatwood(g))
     return findWorld(GREATWOOD_ID)?.progressionIndex ?? Math.max(0, rules.progression.length - 2)
   if (g.mode === 'journey') {

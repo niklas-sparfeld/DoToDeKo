@@ -15,6 +15,7 @@ export {
   freshThreeWatches, enterThreeWatches, leaveThreeWatches,
   freshForkedPath, enterForkedPath, leaveForkedPath,
   freshIronwood, enterIronwood, leaveIronwood,
+  freshGatheringStorm, enterGatheringStorm, leaveGatheringStorm,
 } from './state.js'
 export { preview, evaluateBlueprint, towerTotals, act, aim, relocatePreview, engineerRobotUsage } from './actions.js'
 export { step } from './sim.js'

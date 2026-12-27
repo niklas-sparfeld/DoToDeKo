@@ -32,7 +32,7 @@ function validExploredString(value, length = CHARS) {
 
 function forestMask(g, key) {
   return g?.branch === 'greatwood' ? g.greatwood?.[key]
-    : g?.branch === 'three-watches' || g?.branch === 'forked-path' || g?.branch === 'ironwood'
+    : g?.branch === 'three-watches' || g?.branch === 'forked-path' || g?.branch === 'ironwood' || g?.branch === 'gathering-storm'
       ? watchBranchState(g)?.[key] : undefined
 }
 
@@ -137,7 +137,7 @@ function revealedCount(mask) {
 }
 
 export function revealedTiles(g) {
-  if (g?.branch === 'three-watches' || g?.branch === 'forked-path' || g?.branch === 'ironwood')
+  if (g?.branch === 'three-watches' || g?.branch === 'forked-path' || g?.branch === 'ironwood' || g?.branch === 'gathering-storm')
     return revealedCount(watchBranchState(g)?.explored)
   const exp = ensureExploration(g)
   if (isGreatwood(g)) return revealedCount(g.greatwood?.explored)

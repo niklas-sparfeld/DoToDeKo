@@ -4,10 +4,11 @@ import { rules } from './config.js'
 import { isThreeWatches } from './three-watches-map.js'
 import { isForkedPath } from './forked-path-map.js'
 import { isIronwood } from './ironwood-map.js'
+import { isGatheringStorm } from './gathering-storm-map.js'
 
-export const isWatchWorld = g => isThreeWatches(g) || isForkedPath(g) || isIronwood(g)
-export const watchTradeState = g => isThreeWatches(g) ? g?.threeWatches : isForkedPath(g) ? g?.forkedPath : isIronwood(g) ? g?.ironwood : null
-export const isCombinedComponent = (g, tower) => isIronwood(g) && tower && (tower.weapon != null || tower.borrowed === true)
+export const isWatchWorld = g => isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)
+export const watchTradeState = g => isThreeWatches(g) ? g?.threeWatches : isForkedPath(g) ? g?.forkedPath : isIronwood(g) ? g?.ironwood : isGatheringStorm(g) ? g?.gatheringStorm : null
+export const isCombinedComponent = (g, tower) => (isIronwood(g) || isGatheringStorm(g)) && tower && (tower.weapon != null || tower.borrowed === true)
 export const towerAuraActive = (g, tower) => {
   if (!tower || !(tower.hp == null || tower.hp > 0)) return false
   if (tower.building > 0 || isCombinedComponent(g, tower)) return false
@@ -155,7 +156,7 @@ export function deriveWatchAuras(g, excludeTile = null) {
   if (!g || !Array.isArray(g.towers)) return bonuses
   const radius = watchTradeState(g)?.tuning?.auraRadius ??
     rules.wave.threeWatches?.auraRadius ?? rules.wave.forkedPath?.auraRadius ??
-    rules.wave.ironwood?.auraRadius ?? 3
+    rules.wave.ironwood?.auraRadius ?? rules.wave.gatheringStorm?.auraRadius ?? 3
   const width = g.width ?? 155
   const auras = []
   for (const tower of g.towers) {

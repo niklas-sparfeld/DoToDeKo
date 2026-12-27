@@ -5,9 +5,9 @@ import {
 } from './config.js'
 import {
   x, y, position, boardTiles, sectorEnd, mapAt, worldCell,
-  greatwoodKeepTile, greatwoodEntryTile, isForkedPath, isIronwood,
+  greatwoodKeepTile, greatwoodEntryTile, isForkedPath, isIronwood, isGatheringStorm,
   FORKED_PATH_ID, FORKED_PATH_VERSION, FORKED_PATH_ROADS, FORKED_PATH_ENTRIES,
-  IRONWOOD_ENTRIES, IRONWOOD_ROADS,
+  IRONWOOD_ENTRIES, IRONWOOD_ROADS, GATHERING_STORM_ENTRIES, GATHERING_STORM_ROADS,
 } from './world.js'
 import { pushNotice } from './notices.js'
 import { stepLength } from './pathing.js'
@@ -31,12 +31,13 @@ import {
 } from './greatwood-map.js'
 
 export const forkedPathTuning = () => rules.wave.forkedPath ?? {}
-export const isForkWorld = g => isForkedPath(g) || isIronwood(g)
-export const forkState = g => isIronwood(g) ? g?.ironwood : g?.forkedPath
-const forkEntries = g => isIronwood(g) ? IRONWOOD_ENTRIES : FORKED_PATH_ENTRIES
+export const isForkWorld = g => isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)
+export const forkState = g => isIronwood(g) ? g?.ironwood : isGatheringStorm(g) ? g?.gatheringStorm : g?.forkedPath
+const forkEntries = g => isIronwood(g) ? IRONWOOD_ENTRIES
+  : isGatheringStorm(g) ? GATHERING_STORM_ENTRIES : FORKED_PATH_ENTRIES
 const forkRoads = g => isIronwood(g)
   ? (rules.wave.ironwood?.roads ?? FORKED_PATH_ROADS)
-  : FORKED_PATH_ROADS
+  : isGatheringStorm(g) ? GATHERING_STORM_ROADS : FORKED_PATH_ROADS
 
 export function forkedPathDifficultyScale(g) {
   const normal = rules.wave.difficulties?.normal?.health ?? 1
@@ -411,7 +412,7 @@ const FORKED_PATH_WIDTH_FALLBACK = 63
 // ---------- timing / scripts / warnings ----------
 
 export function forkedPathArrivalTicks(g, roadOrPacket, type = null) {
-  if (!isForkedPath(g)) return Infinity
+  if (!isForkWorld(g)) return Infinity
   const roadId = typeof roadOrPacket === 'string' ? roadOrPacket : roadOrPacket?.road ?? 'middle'
   const enemyType = type ?? roadOrPacket?.type ?? 'raider'
   const stats = rules.wave.enemies[enemyType] ?? rules.wave.enemies.raider
@@ -486,7 +487,7 @@ export function forkedPathThreatened(g, leadTicks = 300) {
 export function forkedPathRoutes(g, next = g.next) {
   if (!isForkWorld(g) || !Array.isArray(next)) return []
   const goal = sectorEnd(g)
-  return (isIronwood(g) ? (g?.ironwood?.roads ?? IRONWOOD_ROADS) : FORKED_PATH_ROADS).map(road => {
+  return forkRoads(g).map(road => {
     const start = greatwoodEntryTile(g, road.entry)
     const path = []
     const seen = new Set()

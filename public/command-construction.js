@@ -4,7 +4,7 @@
 import { rules, heroStats, refund } from './config.js'
 import { levelLimit } from './expedition.js'
 import {
-  isGreatwood, isThreeWatches, isForkedPath, isIronwood, isForestBoard, boardTiles, specialAt, sectorStart, sectorEnd,
+  isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, isForestBoard, boardTiles, specialAt, sectorStart, sectorEnd,
   sectorOf, fieldCell, boardHeight, x, y,
 } from './world.js'
 import { isAct1, act1Battlefield, act1TowerActive } from './act1.js'
@@ -30,7 +30,8 @@ import { buildTime } from './state.js'
 import { replaceOrders } from './units.js'
 import { UNHANDLED, busy, enqueue } from './command-utils.js'
 import { cleanupIronwoodProposals } from './command-ironwood.js'
-const isBranchWorld = g => isForkedPath(g) || isIronwood(g)
+import { isRecipeWorld } from './ironwood.js'
+const isBranchWorld = g => isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)
 
 export function preview(g, i, type = 0, builder, ignoreOrder) {
   const prepaid = ignoreOrder?.prepaid === true
@@ -237,7 +238,7 @@ export function relocatePreview(g, h, towerId, to, { arrival = false, pending = 
   if (pending && arrival && (pending.id !== tower.id || pending.to !== to || pending.player !== h.player))
     return { ...result, error: 'Selection changed' }
   if (tower.fixed) return { ...result, error: 'Fixed device' }
-  if (isIronwood(g) && tower.weapon != null) return { ...result, error: 'Combined in a weapon' }
+  if (isRecipeWorld(g) && tower.weapon != null) return { ...result, error: 'Combined in a weapon' }
   if (isAct1(g) && !act1TowerActive(g, tower)) return { ...result, error: 'Towers in earlier lands stay on guard' }
   if (arrival && pending && tower.i !== pending.from) return { ...result, error: 'Selection changed' }
   if (g.phase === 'play' && g.combatMoveUsed)
@@ -349,8 +350,8 @@ function manage(g, kind, i, selection, details = {}, h = null) {
     if (seen.has(t)) return 'Selection changed'
     if (isAct1(g) && !act1TowerActive(g, t)) return 'Towers in earlier lands stay on guard'
     if (t.fixed) return 'Fixed device'
-    if (isIronwood(g) && t.weapon != null) return 'Combined in a weapon'
-    if (isIronwood(g) && kind === 'sell' && h && Number.isInteger(t.owner) && t.owner !== h.player)
+    if (isRecipeWorld(g) && t.weapon != null) return 'Combined in a weapon'
+    if (isRecipeWorld(g) && kind === 'sell' && h && Number.isInteger(t.owner) && t.owner !== h.player)
       return 'Not your tower'
     if (towerMoving(g, t)) return 'Tower is relocating'
     if (strict) {
@@ -403,7 +404,7 @@ function manage(g, kind, i, selection, details = {}, h = null) {
     for (const t of towers) cancelRushForTower(g, t.id)
     g.towers = g.towers.filter(t => !seen.has(t))
     refreshRaiderRoute(g)
-    if (isIronwood(g)) cleanupIronwoodProposals(g)
+    if (isRecipeWorld(g)) cleanupIronwoodProposals(g)
     return
   }
   if (kind !== 'upgrade') return 'Action unavailable'
@@ -422,7 +423,7 @@ function manage(g, kind, i, selection, details = {}, h = null) {
     t.spent += next.cost
     t.level = (t.level ?? 0) + 1
   }
-  if (isIronwood(g)) cleanupIronwoodProposals(g)
+  if (isRecipeWorld(g)) cleanupIronwoodProposals(g)
 }
 
 function rushTargetError(g, h, id) {
@@ -457,15 +458,16 @@ export function placeTower(g, h, i, type, next, {
   }
   const watchTuning = isThreeWatches(g) ? g.threeWatches?.tuning
     : isForkedPath(g) ? g.forkedPath?.tuning
-      : isIronwood(g) ? g.ironwood?.tuning : null
-  const buildTicks = (isThreeWatches(g) || isForkedPath(g) || isIronwood(g)) && towerTrade(type)
+      : isIronwood(g) ? g.ironwood?.tuning
+        : isGatheringStorm(g) ? g.gatheringStorm?.tuning : null
+  const buildTicks = (isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) && towerTrade(type)
     ? (watchTuning?.newPlanBuildTicks ?? 40)
     : buildTime(g)
   Object.assign(tower, { owner: h.player, epoch: g.epoch, building: buildTicks })
   g.towers.push(tower)
   if (!prepaid) g.gold -= spent
   g.next = next
-  if (isIronwood(g)) cleanupIronwoodProposals(g)
+  if (isRecipeWorld(g)) cleanupIronwoodProposals(g)
   return tower
 }
 

@@ -246,3 +246,10 @@
 .stat-grid.compact .stat-chip small {
   font-size: 8px;
 }
+
+.army-info .enemy-badge {
+  border-color: #8a7348;
+  background: #252118;
+  color: #ffdf9d;
+}
+.army-info .enemy-subtitle { color: #ffd88c; }

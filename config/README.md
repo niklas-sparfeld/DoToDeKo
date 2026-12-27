@@ -209,6 +209,30 @@ buildings combine.
   capped offspring at intervals while moving, and `controlResist` to shorten
   slow, root, stun and freeze effects.
 
+## World 15 · The Gathering Storm
+
+`wave.gatheringStorm` tunes the round-based outing after The Ironwood. Each
+round's packets are not waves: `initialArmy` lists the visible starting groups
+and `rounds` lists the authored additions and limits. A round packet chooses
+an enemy `type` and `count` directly or an `options` list of mixes, plus a
+fixed `road` (`left`, `center`, `right`) or a seeded `roads`/`choose` pick. An
+optional `oppositeOf` or `sameRoadAs` group index couples flank choices. The
+last round is marked `final` and announces its boss.
+
+- `gold`, `slots` and `hearts` set the opening treasury, team building slots and
+  hearts. `roundGold` and `roundSlots` are granted once when planning opens for
+  each later round; kills pay no gold. `revealTicks` times the read-only reveal
+  between commit and fight, and `releaseUnitGap`/`releaseGroupGap` space the
+  army release from each entry tile.
+- `weaponFee`, `recipes` and the ordinary trade/aura tuning match The Ironwood;
+  the same trades, branches, targeting priorities and combined weapons remain
+  available during planning only. Builders, trade locks, slots and hearts
+  persist across rounds.
+- Enemies may set `boss` so a boss leak is fatal and the final round requires
+  its defeat with the field cleared. Shield fields, broodmothers, splitters,
+  healers, plates, control resistance and colossi use the shared World 13–14
+  rules; a boss shield uses the same non-stacking field rule.
+
 ## Heroes
 
 [loadouts.json](loadouts.json) supports up to nine heroes. Builder has a basic

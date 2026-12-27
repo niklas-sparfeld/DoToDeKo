@@ -16,18 +16,25 @@ import {
 } from './three-watches.js'
 import { isForkedPath, FORKED_PATH_ROADS } from './forked-path-map.js'
 import { isIronwood, IRONWOOD_ROADS } from './ironwood-map.js'
+import { isGatheringStorm, GATHERING_STORM_ROADS, formationPosition } from './gathering-storm-map.js'
 import {
   forkedPathNextTwo, forkedPathNextGrant, forkedPathWaves,
 } from './forked-path.js'
 import {
   ironwoodNextTwo, ironwoodNextGrant, ironwoodWaves,
 } from './ironwood.js'
+import {
+  gatheringStormRounds, gatheringStormRoundInfo, gatheringStormRemaining,
+  gatheringStormNextRoundHasBoss, gatheringStormIsBossRound,
+  isGatheringStormNewcomer,
+} from './gathering-storm.js'
 import { isHidden, isVisible } from './explore.js'
 import { areaName } from './expedition.js'
 import { isRookArena, rookBriefing, ROOK_BRIEFING } from './rook.js'
 import { rookHudState, drawRookFloor } from './rook-ui.js'
 import { combatAudio } from './combat-audio.js'
 import { t as tr, content } from './i18n.js'
+import { controllerName } from './roster.js'
 import { reasonText } from './messages.js'
 
 const seconds = ticks => Math.max(0, Math.ceil(ticks / 20)) + 's'
@@ -95,6 +102,7 @@ export function lightHud(g, start, phase, count, threats) {
   if (isThreeWatches(g)) return threeWatchesHud(g, start, phase, count, threats)
   if (isForkedPath(g)) return forkedPathHud(g, start, phase, count, threats)
   if (isIronwood(g)) return ironwoodHud(g, start, phase, count, threats)
+  if (isGatheringStorm(g)) return gatheringStormHud(g, start, phase, count, threats)
   if (isGreatwood(g)) return greatwoodHud(g, start, phase, count, threats)
   const l = g.light, plan = g.phase === 'plan', elapsed = plan ? 0 : g.tick - g.waveStart, w = waveStep(g)
   const reason = lightReady(g)
@@ -279,6 +287,69 @@ function ironwoodHud(g, start, phase, count, threats) {
     })
 }
 
+function gatheringStormHud(g, start, phase, count, threats) {
+  const info = gatheringStormRoundInfo(g)
+  const state = g.gatheringStorm ?? {}
+  const secured = !!state.secured
+  const plan = state.phase === 'plan'
+  phase.textContent = areaName(g)
+  start.hidden = false
+  if (secured) {
+    start.disabled = true
+    startLabel(start, tr('light.secured'))
+    start.title = tr('light.patrolSecuredTitle')
+    count.textContent = tr('progress.patrolSecured')
+    threats.textContent = g.paused ? tr('light.paused') : tr('light.gatheringStormSecure')
+    return
+  }
+  const roundText = tr('gs.round', { round: info.round, total: info.total })
+  const roundName = info.name ? tr('content.round.' + info.id + '.name', undefined, info.name) : ''
+  const readyCount = info.readySeats.length
+  const activeCount = info.activeSeats.length
+  if (plan) {
+    const mine = g.hero?.player
+    const mineReady = mine != null && state.ready?.[String(mine)] === true
+    const bossWarn = info.final ? ' · ' + tr('gs.bossRound') : ''
+    start.hidden = false
+    start.disabled ||= g.hero?.respawn || !g.hero?.active
+    startLabel(start, tr(mineReady ? 'gs.unready' : 'gs.ready'))
+    start.title = tr(mineReady ? 'gs.unreadyTitle' : 'gs.readyTitle')
+    count.textContent = roundText + (roundName ? ' · ' + roundName : '') + ' · ' +
+      tr('gs.readyCount', { ready: readyCount, total: activeCount }) + bossWarn
+    const roads = GATHERING_STORM_ROADS.map(road =>
+      tr('light.gatheringRoad.' + road.id, undefined, road.short)).join(' · ')
+    const known = info.knownArmy.reduce((sum, group) => sum + group.count, 0)
+    const hint = bossWarn
+      ? tr('gs.finalHint')
+      : gatheringStormNextRoundHasBoss(g)
+        ? tr('gs.nextBoss')
+        : tr('gs.finalAnnounced', { round: info.total }) + ' · ' + tr('gs.planHint')
+    const seats = info.activeSeats.map(seat => tr('gs.seat', {
+      name: controllerName(g.run?.roster, seat),
+      state: info.readySeats.includes(seat) ? tr('gs.readyShort') : tr('gs.waitingShort'),
+    })).join(' · ')
+    threats.textContent = g.paused ? tr('light.paused')
+      : roads + ' · ' + tr('gs.knownCount', { count: known }) + ' · ' + seats + ' · ' + hint
+    return
+  }
+  start.hidden = true
+  if (state.phase === 'reveal') {
+    count.textContent = roundText + ' · ' + tr('gs.reveal', { seconds: Math.ceil((state.revealTicks ?? 0) / 20) })
+    threats.textContent = g.paused ? tr('light.paused')
+      : tr('gs.revealHint', { count: state.newcomerIds?.length ?? 0 }) +
+        (gatheringStormIsBossRound(g) ? ' · ' + tr('gs.bossRound') : '')
+    return
+  }
+  if (state.phase === 'fight') {
+    count.textContent = roundText + ' · ⚔ ' + gatheringStormRemaining(g)
+    threats.textContent = g.paused ? tr('light.paused')
+      : (gatheringStormIsBossRound(g) ? tr('gs.finalFight') : tr('gs.fightHint'))
+    return
+  }
+  count.textContent = roundText
+  threats.textContent = g.paused ? tr('light.paused') : tr('gs.planHint')
+}
+
 function greatwoodHud(g, start, phase, count, threats) {
   const plan = g.phase === 'plan'
   const current = currentWave(g)
@@ -447,10 +518,48 @@ function drawIronwoodRoads(c, g, view, ring, z) {
   }
 }
 
+function drawGatheringStormRoads(c, g, view, ring, z) {
+  if (!g.gatheringStorm) return
+  const map = mapAt(g, 0)
+  const gold = '#ffdb83'
+  for (const road of GATHERING_STORM_ROADS) {
+    const [u, v] = view.project(road.entry.a, road.entry.b, 0.8)
+    c.save()
+    c.translate(u, v)
+    const scale = Math.min(2, 1 / z)
+    c.scale(scale, scale)
+    chip(c, 0, -4, tr('light.gatheringRoad.' + road.id, undefined, road.name), gold)
+    c.restore()
+  }
+  for (const glade of map.glades ?? []) {
+    const color = glade.kind === 'hairpin' ? '#ffdb83' : glade.kind === 'straight' ? '#8fe6a0' : '#8fd9ff'
+    ring([glade.cx, glade.cy], Math.min(glade.rx, glade.ry), color + '14', 0)
+    c.strokeStyle = color + '55'
+    c.lineWidth = 1 / z
+    c.stroke()
+  }
+  // Permanent formation markers with count chips; newcomers pulse gold.
+  for (const group of g.gatheringStorm.army ?? []) {
+    const stats = rules.wave.enemies?.[group.type] ?? {}
+    const color = stats.color ?? '#ba3941'
+    const [a, b] = formationPosition(g, group, 0)
+    const newcomer = isGatheringStormNewcomer(g, group)
+    ring([a, b], newcomer ? 0.8 : 0.55, (newcomer ? '#ffd46b' : color) + (newcomer ? '55' : '33'), 0)
+    const [u, v] = view.project(a, b, 0.5)
+    c.save()
+    c.translate(u, v)
+    const scale = Math.min(1.5, 1 / z)
+    c.scale(scale, scale)
+    chip(c, 0, -3, String(group.count), newcomer ? '#ffd46b' : color)
+    c.restore()
+  }
+}
+
 export function drawLight(c, g, view, ring, z) {
   if (isThreeWatches(g)) return drawThreeWatchesRoads(c, g, view, ring, z)
   if (isForkedPath(g)) return drawForkedPathRoads(c, g, view, ring, z)
   if (isIronwood(g)) return drawIronwoodRoads(c, g, view, ring, z)
+  if (isGatheringStorm(g)) return drawGatheringStormRoads(c, g, view, ring, z)
   if (isGreatwood(g)) return drawGreatwoodRings(c, g, view, ring, z)
   const l = g.light
   if (!l) return

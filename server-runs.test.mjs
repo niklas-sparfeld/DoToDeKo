@@ -63,19 +63,19 @@ test('server creates Endless runs on the chosen world and keeps legacy aliases w
     assert.deepEqual(list.data.worlds.map(world => world.id), [
       'ravine', 'mosswood-pass', 'old-foundry', 'sunken-road', 'timberwatch',
       'rime-cut', 'halyards', 'ferry-bell', 'lamp-house', 'blind-end', 'greatwood', 'three-watches',
-      'forked-path', 'ironwood',
+      'forked-path', 'ironwood', 'gathering-storm',
     ])
     assert.deepEqual(
       list.data.worlds.map(world => world.name),
       [
         'ravine', 'mosswood-pass', 'old-foundry', 'sunken-road', 'timberwatch',
         'rime-cut', 'halyards', 'ferry-bell', 'lamp-house', 'blind-end', 'greatwood', 'three-watches',
-        'forked-path', 'ironwood',
+        'forked-path', 'ironwood', 'gathering-storm',
       ].map(id => content('world', id, 'name')),
     )
     assert.deepEqual(
       list.data.worlds.map(world => [world.act, world.world]),
-      [[1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 7], [1, 8], [1, 9], [1, 10], [1, 11], [1, 12], [1, 13], [1, 14]],
+      [[1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 7], [1, 8], [1, 9], [1, 10], [1, 11], [1, 12], [1, 13], [1, 14], [1, 15]],
     )
     assert.equal(list.data.worlds.find(world => world.id === 'timberwatch').blueprint, false)
     assert.equal(list.data.worlds.find(world => world.id === 'greatwood').blueprint, true)
@@ -135,8 +135,8 @@ test('server starts Journey on the chosen world and applies world-config bluepri
     const { cookie } = await login(server.port)
     const catalog = await api(server.port, cookie, '/catalog')
     assert.equal(catalog.status, 200)
-    assert.equal(catalog.data.worlds.length, 14)
-    assert.equal(catalog.data.progression.length, 15)
+    assert.equal(catalog.data.worlds.length, 15)
+    assert.equal(catalog.data.progression.length, 16)
 
     const journey = await api(server.port, cookie, '/runs', {
       method: 'POST', body: { mode: 'journey', world: 'old-foundry', name: 'Foundry start' },
@@ -912,6 +912,47 @@ test('a reconnecting tab reclaims its remembered seat from a lingering stream', 
   } finally {
     oldTab?.close()
     tab?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('server keeps the Gathering Storm schedule server-side and accepts active round readiness', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, tab, reconnect
+  try {
+    server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
+    const created = await api(server.port, cookie, '/runs', {
+      method: 'POST', body: { mode: 'endless', world: 'gathering-storm', name: 'Storm' },
+    })
+    assert.equal(created.status, 201, created.text)
+    const run = created.data
+    tab = await connect(server.port, { cookie, run: run.id })
+    assert.equal(tab.snapshot.branch, 'gathering-storm')
+    assert.equal(tab.snapshot.gatheringStorm.phase, 'plan')
+    assert.equal(tab.snapshot.gatheringStorm.army.length, 1)
+    assert.equal('secret' in tab.snapshot.gatheringStorm, false)
+    assert.equal('schedule' in tab.snapshot.gatheringStorm, false)
+    assert.equal(JSON.stringify(tab.snapshot.gatheringStorm).includes('"secret"'), false)
+    await beginRun(server.port, tab)
+    assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
+    await waitFor(() => tab.snapshot.party.some(p => p.player === tab.seat && p.type === -1))
+    const before = tab.snapshot.gatheringStorm.army.length
+    assert.equal(await action(server.port, tab, { kind: 'ready' }), 204)
+    await waitFor(() => tab.snapshot.gatheringStorm.phase === 'reveal')
+    assert.ok(tab.snapshot.gatheringStorm.army.length > before)
+    assert.equal('secret' in tab.snapshot.gatheringStorm, false)
+    assert.equal('schedule' in tab.snapshot.gatheringStorm, false)
+    reconnect = await connect(server.port, { cookie, run: run.id })
+    assert.equal('secret' in reconnect.snapshot.gatheringStorm, false)
+    assert.equal('schedule' in reconnect.snapshot.gatheringStorm, false)
+    assert.deepEqual(reconnect.snapshot.gatheringStorm.army, tab.snapshot.gatheringStorm.army)
+    assert.equal(await action(server.port, tab, { kind: 'build', i: 0, type: 0 }), 409)
+  } finally {
+    tab?.close()
+    reconnect?.close()
     if (server) await stopServer(server)
     rmSync(dir, { recursive: true, force: true })
   }

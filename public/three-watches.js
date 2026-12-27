@@ -5,7 +5,7 @@ import {
 } from './config.js'
 import {
   x, y, position, boardTiles, sectorEnd, mapAt, worldCell,
-  greatwoodKeepTile, greatwoodEntryTile, isThreeWatches, isForkedPath, isIronwood,
+  greatwoodKeepTile, greatwoodEntryTile, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm,
   THREE_WATCHES_ID, THREE_WATCHES_VERSION, THREE_WATCHES_ROADS, THREE_WATCHES_ENTRIES,
 } from './world.js'
 import { pushNotice } from './notices.js'
@@ -547,7 +547,7 @@ function normalTarget(g, tower, tx, ty, origin, reach) {
     const ray = eligibleRay(g, tower, focused, tx, ty, origin, reach)
     if (ray) return { target: focused, ray }
   }
-  if (isForkedPath(g) || isIronwood(g)) {
+  if (isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) {
     const candidates = []
     for (const u of g.units) {
       if (tower.focusId != null && u.id === tower.focusId) continue
@@ -574,7 +574,7 @@ function heaviestTarget(g, tower, tx, ty, origin, reach) {
     if ((u.hp ?? 0) > bestHp) bestHp = u.hp ?? 0
   }
   if (!candidates.length) return null
-  if (isForkedPath(g) || isIronwood(g)) return chooseTowerCandidate(g, tower, candidates, { priority: towerPriority(tower) })
+  if (isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) return chooseTowerCandidate(g, tower, candidates, { priority: towerPriority(tower) })
   const tied = candidates.filter(candidate => candidate.target.hp === bestHp)
   if (tower.focusId != null) {
     const focused = tied.find(candidate => candidate.target.id === tower.focusId)

@@ -35,7 +35,7 @@ function check(path, obj, schema) {
 export function validate(config) {
   check('config', config, {
     towers: (v) => list(v, 10),
-    progression: v => list(v, 16) && v.length === 15,
+    progression: v => list(v, 16) && v.length === 16,
     terrain: Array.isArray,
     wave: record,
     loadouts: record,
@@ -455,6 +455,66 @@ export function validate(config) {
       }
       return true
     },
+    gatheringStorm: (v) => {
+      if (!record(v)) return false
+      const allowed = [
+        'version', 'gold', 'slots', 'hearts', 'roundGold', 'roundSlots', 'revealTicks',
+        'releaseUnitGap', 'releaseGroupGap', 'newPlanCost', 'newPlanBuildTicks',
+        'auraRadius', 'rangeBonus', 'delayReduction', 'damageBonus', 'leakSmall', 'leakHeavy',
+        'weaponFee', 'initialArmy', 'rounds', 'recipes', 'trades',
+      ]
+      if (Object.keys(v).some(key => !allowed.includes(key))) return false
+      if (v.version !== 1) return false
+      if (!int(v.gold) || !positive(v.slots) || !positive(v.hearts) || !positive(v.roundGold)) return false
+      if (!int(v.roundSlots)) return false
+      for (const key of ['revealTicks', 'releaseUnitGap', 'newPlanCost', 'newPlanBuildTicks',
+        'leakSmall', 'leakHeavy', 'weaponFee'])
+        if (!positive(v[key])) return false
+      if (!int(v.releaseGroupGap)) return false
+      for (const key of ['rangeBonus', 'delayReduction', 'damageBonus'])
+        if (!number(0, 10)(v[key])) return false
+      if (!positive(v.auraRadius)) return false
+      const validRoad = r => ['left', 'center', 'right'].includes(r)
+      const validType = t => typeof t === 'string' && Object.hasOwn(config.wave.enemies, t) &&
+        !config.wave.enemies[t].heroFinish
+      const validGroup = (group) => {
+        if (!record(group)) return false
+        if (Object.keys(group).some(k => !['type', 'count', 'road', 'roads', 'choose',
+          'options', 'oppositeOf', 'sameRoadAs'].includes(k))) return false
+        if (group.options !== undefined) {
+          if (!Array.isArray(group.options) || !group.options.length || group.options.length > 4) return false
+          for (const option of group.options) {
+            if (!record(option) || Object.keys(option).some(k => !['type', 'count'].includes(k))) return false
+            if (!validType(option.type) || !number(1, 20, true)(option.count)) return false
+          }
+        } else if (!validType(group.type) || !number(1, 20, true)(group.count)) return false
+        if (group.road !== undefined && !validRoad(group.road)) return false
+        if (group.roads !== undefined && (!Array.isArray(group.roads) || !group.roads.length ||
+            new Set(group.roads).size !== group.roads.length || !group.roads.every(validRoad))) return false
+        if (group.choose !== undefined && (!number(1, 3, true)(group.choose) ||
+            (Array.isArray(group.roads) && group.choose > group.roads.length))) return false
+        for (const key of ['oppositeOf', 'sameRoadAs'])
+          if (group[key] !== undefined && !int(group[key])) return false
+        return true
+      }
+      if (!Array.isArray(v.initialArmy) || !v.initialArmy.length || v.initialArmy.length > 8 ||
+          !v.initialArmy.every(validGroup)) return false
+      if (!Array.isArray(v.rounds) || v.rounds.length !== 10) return false
+      const roundIds = new Set()
+      for (const round of v.rounds) {
+        if (!record(round) || Object.keys(round).some(k => !['id', 'name', 'final', 'groups'].includes(k))) return false
+        if (!contentId(round.id) || roundIds.has(round.id)) return false
+        roundIds.add(round.id)
+        if (typeof round.name !== 'string' || !round.name.trim() || round.name.length > 40) return false
+        if (round.final !== undefined && typeof round.final !== 'boolean') return false
+        if (!Array.isArray(round.groups) || !round.groups.length || round.groups.length > 8 ||
+            !round.groups.every(validGroup)) return false
+      }
+      if (!v.rounds.some(round => round.final === true)) return false
+      if (v.recipes !== undefined && !Array.isArray(v.recipes)) return false
+      if (v.trades !== undefined && !Array.isArray(v.trades)) return false
+      return true
+    },
   })
   for (const [id, e] of Object.entries(wave.enemies)) {
     check('enemy ' + id, e, {
@@ -470,6 +530,7 @@ export function validate(config) {
       immunities: (v) => v === undefined || (Array.isArray(v) && v.length > 0 && new Set(v).size === v.length &&
         v.every(kind => ['ice', 'plant'].includes(kind))),
       heroFinish: (v) => v === undefined || typeof v === 'boolean',
+      boss: (v) => v === undefined || typeof v === 'boolean',
       plate: (v) => v === undefined || int(v),
       split: (v) => {
         if (v === undefined) return true

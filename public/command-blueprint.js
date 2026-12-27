@@ -3,7 +3,7 @@
 // here beside the command so callers can inspect accepted cells and retries.
 import { rules, heroStats } from './config.js'
 import {
-  isGreatwood, isThreeWatches, isForkedPath, isIronwood, isForestBoard, sectorStart, sectorEnd, fieldCell, boardHeight,
+  isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, isForestBoard, sectorStart, sectorEnd, fieldCell, boardHeight,
 } from './world.js'
 import { isBlueprintType } from './builders.js'
 import { MAX_BLUEPRINT_CELLS } from './blueprint.js'
@@ -21,7 +21,7 @@ import { engineerRobotUsage } from './blueprint-jobs.js'
 import { moveDestination } from './relocate.js'
 import { halt, replaceOrders } from './units.js'
 import { UNHANDLED } from './command-utils.js'
-const isBranchWorld = g => isForkedPath(g) || isIronwood(g)
+const isBranchWorld = g => isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)
 
 function blueprintError(result, error, cell) {
   if (cell) { cell.state = 'blocked'; cell.reason = error }

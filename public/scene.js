@@ -18,7 +18,7 @@ import { clearing, yardCamp, rangerView } from './camp-scene.js'
 import { lightTrails, nightMist, terrainGround } from './land.js'
 import { coarseTerrain, terrainBytes, terrainLod, trimDetails, unpackMesh } from './terrain-lod.js'
 import {
-  isGreatwood, isThreeWatches, isForkedPath, isIronwood, isForestBoard, mapAt, elevationAt, fieldCell, cell, regionX, sectorWidth, areaAt, areaOf, sectorOf, localTile, fieldTile, forestX, isContinuation, GREATWOOD_WIDTH, GREATWOOD_HEIGHT,
+  isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, isForestBoard, mapAt, elevationAt, fieldCell, cell, regionX, sectorWidth, areaAt, areaOf, sectorOf, localTile, fieldTile, forestX, isContinuation, GREATWOOD_WIDTH, GREATWOOD_HEIGHT,
   sectorMap, modelScale, yardFires, yardBarricades, yardBarricadeHeight, yardBarricadeCrossing, yardBarricadeRaised,
   W,
   START,
@@ -375,7 +375,8 @@ export function battlefield(canvas, { detailBudget } = {}) {
     syncBuildings(g, group, 1, g.towers)
     const { explored, sight } = isThreeWatches(g) ? g.threeWatches
       : isForkedPath(g) ? g.forkedPath
-        : isIronwood(g) ? g.ironwood : g.greatwood
+        : isIronwood(g) ? g.ironwood
+          : isGatheringStorm(g) ? g.gatheringStorm : g.greatwood
     const composite = isContinuation(g), origin = forestX(g)
     if (group.explored === explored && group.sight === sight && group.grid === showGrid &&
         group.width === g.width) return
@@ -435,7 +436,8 @@ export function battlefield(canvas, { detailBudget } = {}) {
           : map.pathMask[i] ? '#98a754'
           : oldRegion ? (area === 'ruins' ? '#8f6e4a' : area === 'ravine' ? '#bb7551'
             : area === 'camp' ? '#7aa148' : '#779e46')
-          : (isThreeWatches(g) || isForkedPath(g) || isIronwood(g)) ? (map.gladeMask?.[i] ? '#9ab85a' : '#5e7c40')
+          : (isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g))
+            ? (map.deploymentMask?.[i] ? '#7d7650' : map.gladeMask?.[i] ? '#9ab85a' : '#5e7c40')
             : map.unbuildable[i] ? '#aa905d' : '#779e46'
         box(0, 0, 0, unit, 0, unit, grass, shade * (0.9 + (i * 13 % 11) / 80))
         if (map.tree[i]) treeModel(map, i, [], (u, h, v, w, height, d, color, light = 1) =>
@@ -1124,6 +1126,16 @@ export function battlefield(canvas, { detailBudget } = {}) {
         put(pixel, color, site.a + 0.36, 1.65, site.b, 0.72, 0.42, 0.06)
       }
     }
+    if (isGatheringStorm(g)) {
+      for (const unit of gatheringStormPendingUnits(g)) {
+        character(unit, false, time, g)
+        if (unit.newcomer) {
+          const i = cell(unit.a, unit.b, g.width)
+          const base = i != null ? elevationAt(g, i) : 0
+          circle(unit.a, unit.b, 0.42, paint('#ffd778'), ring, base + 0.035)
+        }
+      }
+    }
     for (const u of [...enemies, ...g.allies]) {
       const friendly = g.allies.includes(u)
       if (u.structure) {
@@ -1133,6 +1145,8 @@ export function battlefield(canvas, { detailBudget } = {}) {
       if (u.task !== 'bearer' || u.team == null) character(u, false, time, g, friendly)
       const [a,b] = position(u,g.width)
       const base = elevationAt(g,u.i)
+      const field = rules.wave.enemies?.[u.type]?.shieldField
+      if (field) circle(a, b, field.radius, paint(u.boss ? '#b28cff' : '#63c9de'), ring, base + 0.03)
       if (u.task === 'bearer') put(pingModel('#ff4343'),lit,a,base,b)
       if (u.task === 'officer' && !u.warded && g.depth === 6) {
         put(pingModel('#ff4931'),lit,a,base+0.84,b,0.72,0.72,0.72)

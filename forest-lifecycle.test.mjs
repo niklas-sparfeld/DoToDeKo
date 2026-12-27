@@ -96,7 +96,14 @@ test('both forests retry from the wave-start checkpoint with seeds, seats, route
       seed: 51, difficulty: 'brutal', seats: [[1, -1], [2, -1]],
     })
     const campBefore = campFields(g.savedCamp)
-    assert.equal(play(g, { kind: 'start' }), undefined)
+    if (spec.id === 'gathering-storm') {
+      assert.equal(play(g, { kind: 'ready' }, 1), undefined)
+      assert.equal(play(g, { kind: 'ready' }, 2), undefined)
+      for (let n = 0; n < 60 && g.gatheringStorm.phase === 'reveal'; n++) step(g)
+      assert.equal(g.gatheringStorm.phase, 'fight')
+    } else {
+      assert.equal(play(g, { kind: 'start' }), undefined)
+    }
     const start = JSON.parse(JSON.stringify(snapshotState(g).checkpoint))
     const caps = seatCaps(g)
     for (let n = 0; n < 8; n++) step(g)

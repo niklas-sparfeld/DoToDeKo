@@ -6,10 +6,12 @@ import { sectorEnd } from './world.js'
 import { routeFor, walkRoute } from './pathing.js'
 import { forkedPathPlacementError } from './forked-path.js'
 import { isIronwood } from './ironwood-map.js'
+import { isGatheringStorm } from './gathering-storm-map.js'
 import {
   ironwoodRecipe, ironwoodRecipePreview, ironwoodSquareTiles, ironwoodTowerInWeapon,
   formIronwoodWeapon, dismantleIronwoodWeapon, recipePlanBySquare, ironwoodWeaponFee,
   ironwoodProposalSignature, cleanupIronwoodProposals, cancelRecipePlan,
+  isRecipeWorld, recipeState,
 } from './ironwood.js'
 import { tradeFor, towerTrade } from './watch-trades.js'
 import { isBuilderType } from './builders.js'
@@ -56,7 +58,7 @@ function sameOwners(a, b) {
 }
 
 function startRecipeOrder(g, preview, recipe, player) {
-  const state = g.ironwood
+  const state = recipeState(g)
   const missing = preview.missing.map(entry => ({ i: entry.i, type: entry.type }))
   const target = missing.length
     ? (g.party ?? []).find(p => p.player === player && isBuilderType(p.type) && !p.respawn)
@@ -107,7 +109,7 @@ function startRecipeOrder(g, preview, recipe, player) {
 }
 
 function commitCombineNow(g, proposal, preview, recipe) {
-  if (!isIronwood(g) || !g.ironwood) return 'Action unavailable'
+  if (!isRecipeWorld(g) || !recipeState(g)) return 'Action unavailable'
   if (g.phase !== proposal.phase) return 'Proposal closed'
   if (proposal.signature !== ironwoodProposalSignature(g, proposal.tiles)) return 'Proposal closed'
   const fresh = ironwoodRecipePreview(g, recipe.id, proposal.tiles[0], proposal.player)
@@ -127,15 +129,15 @@ function commitCombineNow(g, proposal, preview, recipe) {
     g.gold += fresh.cost
     return error
   }
-  const plan = g.ironwood.recipePlans.at(-1)
+  const plan = recipeState(g).recipePlans.at(-1)
   plan.proposalId = proposal.id
-  g.ironwood.marks = (g.ironwood.marks ?? []).filter(mark =>
+  recipeState(g).marks = (recipeState(g).marks ?? []).filter(mark =>
     mark.tiles.slice().sort((a, b) => a - b).join(',') !== proposal.tiles.slice().sort((a, b) => a - b).join(','))
   return undefined
 }
 
 function proposeCombine(g, command, h, player) {
-  if (!isIronwood(g) || !g.ironwood) return 'Action unavailable'
+  if (!isRecipeWorld(g) || !recipeState(g)) return 'Action unavailable'
   if (g.phase === 'lost') return 'Round over'
   if (!isBuilderType(h.type) || !h.active) return 'Builder required'
   cleanupIronwoodProposals(g)
@@ -167,11 +169,11 @@ function proposeCombine(g, command, h, player) {
   const owners = [...preview.owners]
   if (!owners.length) owners.push(player)
   const key = tiles.slice().sort((a, b) => a - b).join(',')
-  g.ironwood.proposals = (g.ironwood.proposals ?? []).filter(proposal =>
+  recipeState(g).proposals = (recipeState(g).proposals ?? []).filter(proposal =>
     proposal.kind === 'mark' || proposal.tiles.slice().sort((a, b) => a - b).join(',') !== key)
-  g.ironwood.proposalSerial = (g.ironwood.proposalSerial ?? 0) + 1
+  recipeState(g).proposalSerial = (recipeState(g).proposalSerial ?? 0) + 1
   const proposal = {
-    id: g.ironwood.proposalSerial,
+    id: recipeState(g).proposalSerial,
     kind: 'combine', recipe: recipe.id,
     tiles: [...tiles],
     player,
@@ -188,7 +190,7 @@ function proposeCombine(g, command, h, player) {
     const error = commitCombineNow(g, proposal, preview, recipe)
     return error ?? undefined
   }
-  g.ironwood.proposals.push(proposal)
+  recipeState(g).proposals.push(proposal)
   return undefined
 }
 
@@ -196,7 +198,7 @@ function findProposal(g, command) {
   const id = Number.isInteger(command.id) ? command.id
     : Number.isInteger(command.proposalId) ? command.proposalId
       : Number.isInteger(command.proposal) ? command.proposal : null
-  const list = g.ironwood.proposals ?? []
+  const list = recipeState(g).proposals ?? []
   if (id != null) return list.find(proposal => proposal.id === id && proposal.kind !== 'mark') ?? null
   const tiles = squareFromCommand(g, command)
   if (tiles) {
@@ -208,14 +210,14 @@ function findProposal(g, command) {
 }
 
 function acceptProposal(g, command, h, player) {
-  if (!isIronwood(g) || !g.ironwood) return 'Action unavailable'
+  if (!isRecipeWorld(g) || !recipeState(g)) return 'Action unavailable'
   if (g.phase === 'lost') return 'Round over'
   if (!isBuilderType(h.type) || !h.active) return 'Builder required'
   const proposal = findProposal(g, command)
   if (!proposal) return 'No proposal'
   if (proposal.phase !== g.phase ||
       proposal.signature !== ironwoodProposalSignature(g, proposal.tiles)) {
-    g.ironwood.proposals = g.ironwood.proposals.filter(item => item.id !== proposal.id)
+    recipeState(g).proposals = recipeState(g).proposals.filter(item => item.id !== proposal.id)
     return 'Proposal closed'
   }
   if (!proposal.owners.includes(player)) return 'Not an owner'
@@ -227,34 +229,34 @@ function acceptProposal(g, command, h, player) {
   if (proposal.kind === 'dismantle') {
     const error = dismantleIronwoodWeapon(g, proposal.weaponId)
     if (error === 'Need more gold') return error
-    g.ironwood.proposals = g.ironwood.proposals.filter(item => item.id !== proposal.id)
+    recipeState(g).proposals = recipeState(g).proposals.filter(item => item.id !== proposal.id)
     return error ?? undefined
   }
   const recipe = ironwoodRecipe(proposal.recipe, g)
   if (!recipe) {
-    g.ironwood.proposals = g.ironwood.proposals.filter(item => item.id !== proposal.id)
+    recipeState(g).proposals = recipeState(g).proposals.filter(item => item.id !== proposal.id)
     return 'Unknown recipe'
   }
   const error = commitCombineNow(g, proposal, null, recipe)
   if (error === 'Need more gold') return error
-  g.ironwood.proposals = g.ironwood.proposals.filter(item => item.id !== proposal.id)
+  recipeState(g).proposals = recipeState(g).proposals.filter(item => item.id !== proposal.id)
   return error ?? undefined
 }
 
 function declineProposal(g, command, h, player) {
-  if (!isIronwood(g) || !g.ironwood) return 'Action unavailable'
+  if (!isRecipeWorld(g) || !recipeState(g)) return 'Action unavailable'
   if (g.phase === 'lost') return 'Round over'
   if (!isBuilderType(h.type) || !h.active) return 'Builder required'
   const proposal = findProposal(g, command)
   if (!proposal) return 'No proposal'
   if (player !== proposal.player && !proposal.owners.includes(player)) return 'Not an owner'
   if (!proposal.declined.includes(player)) proposal.declined.push(player)
-  g.ironwood.proposals = g.ironwood.proposals.filter(item => item.id !== proposal.id)
+  recipeState(g).proposals = recipeState(g).proposals.filter(item => item.id !== proposal.id)
   return undefined
 }
 
 function dismantleCommand(g, command, h, player) {
-  if (!isIronwood(g) || !g.ironwood) return 'Action unavailable'
+  if (!isRecipeWorld(g) || !recipeState(g)) return 'Action unavailable'
   if (g.phase === 'lost') return 'Round over'
   if (!isBuilderType(h.type) || !h.active) return 'Builder required'
   if (g.phase !== 'plan') return 'Plan only'
@@ -262,7 +264,7 @@ function dismantleCommand(g, command, h, player) {
   let weapon = null
   const weaponId = Number.isInteger(command.weaponId) ? command.weaponId
     : Number.isInteger(command.id) ? command.id : null
-  if (weaponId != null) weapon = (g.ironwood.weapons ?? []).find(item => item.id === weaponId) ?? null
+  if (weaponId != null) weapon = (recipeState(g).weapons ?? []).find(item => item.id === weaponId) ?? null
   if (!weapon && Number.isInteger(command.i)) {
     const tower = (g.towers ?? []).find(t => t.i === command.i)
     weapon = tower ? ironwoodTowerInWeapon(g, tower) : null
@@ -276,11 +278,11 @@ function dismantleCommand(g, command, h, player) {
   if (!owners.includes(player)) return 'Not your tower'
   if (owners.length <= 1) return dismantleIronwoodWeapon(g, weapon.id) ?? undefined
   const key = weapon.id
-  g.ironwood.proposals = (g.ironwood.proposals ?? []).filter(proposal =>
+  recipeState(g).proposals = (recipeState(g).proposals ?? []).filter(proposal =>
     proposal.kind !== 'dismantle' || proposal.weaponId !== key)
-  g.ironwood.proposalSerial = (g.ironwood.proposalSerial ?? 0) + 1
+  recipeState(g).proposalSerial = (recipeState(g).proposalSerial ?? 0) + 1
   const proposal = {
-    id: g.ironwood.proposalSerial,
+    id: recipeState(g).proposalSerial,
     kind: 'dismantle',
     recipe: weapon.recipe,
     weaponId: weapon.id,
@@ -296,12 +298,12 @@ function dismantleCommand(g, command, h, player) {
   }
   if (owners.every(owner => proposal.approved.includes(owner)))
     return dismantleIronwoodWeapon(g, weapon.id) ?? undefined
-  g.ironwood.proposals.push(proposal)
+  recipeState(g).proposals.push(proposal)
   return undefined
 }
 
 function markCommand(g, command, h, player) {
-  if (!isIronwood(g) || !g.ironwood) return 'Action unavailable'
+  if (!isRecipeWorld(g) || !recipeState(g)) return 'Action unavailable'
   if (g.phase === 'lost') return 'Round over'
   if (!isBuilderType(h.type) || !h.active) return 'Builder required'
   const tiles = squareFromCommand(g, command)
@@ -309,21 +311,21 @@ function markCommand(g, command, h, player) {
   const recipeId = recipeIdFrom(command)
   if (recipeId && !ironwoodRecipe(recipeId, g)) return 'Unknown recipe'
   const key = tiles.slice().sort((a, b) => a - b).join(',')
-  g.ironwood.marks = (g.ironwood.marks ?? []).filter(mark => mark.player !== player)
+  recipeState(g).marks = (recipeState(g).marks ?? []).filter(mark => mark.player !== player)
   if (command.clear === true) return undefined
-  g.ironwood.markSerial = (g.ironwood.markSerial ?? 0) + 1
-  g.ironwood.marks.push({
-    id: g.ironwood.markSerial, player, recipe: recipeId, tiles: [...tiles],
+  recipeState(g).markSerial = (recipeState(g).markSerial ?? 0) + 1
+  recipeState(g).marks.push({
+    id: recipeState(g).markSerial, player, recipe: recipeId, tiles: [...tiles],
     createdAt: g.tick,
   })
   return undefined
 }
 
 function clearMarkCommand(g, command, h, player) {
-  if (!isIronwood(g) || !g.ironwood) return 'Action unavailable'
+  if (!isRecipeWorld(g) || !recipeState(g)) return 'Action unavailable'
   if (g.phase === 'lost') return 'Round over'
   const id = Number.isInteger(command.id) ? command.id : null
-  g.ironwood.marks = (g.ironwood.marks ?? []).filter(mark => {
+  recipeState(g).marks = (recipeState(g).marks ?? []).filter(mark => {
     if (id != null) return mark.id !== id
     if (Number.isInteger(command.i)) return !mark.tiles.includes(command.i) || mark.player !== player
     return mark.player !== player
@@ -332,11 +334,11 @@ function clearMarkCommand(g, command, h, player) {
 }
 
 function cancelPlanCommand(g, command, h, player) {
-  if (!isIronwood(g) || !g.ironwood) return 'Action unavailable'
+  if (!isRecipeWorld(g) || !recipeState(g)) return 'Action unavailable'
   if (g.phase === 'lost') return 'Round over'
   if (!isBuilderType(h.type) || !h.active) return 'Builder required'
   cleanupIronwoodProposals(g)
-  const plans = g.ironwood.recipePlans ?? []
+  const plans = recipeState(g).recipePlans ?? []
   const id = Number.isInteger(command.planId) ? command.planId
     : Number.isInteger(command.id) ? command.id : null
   let plan = id != null ? plans.find(item => item.id === id) ?? null : null
@@ -361,7 +363,7 @@ export function runIronwoodRecipeCommand(g, command, h, player) {
   else if (CLEAR_MARK_KINDS.has(kind)) handled = true
   else if (CANCEL_PLAN_KINDS.has(kind)) handled = true
   if (!handled) return UNHANDLED
-  if (!isIronwood(g)) return 'Action unavailable'
+  if (!isRecipeWorld(g)) return 'Action unavailable'
   if (COMBINE_KINDS.has(kind)) return proposeCombine(g, command, h, player)
   if (ACCEPT_KINDS.has(kind)) return acceptProposal(g, command, h, player)
   if (DECLINE_KINDS.has(kind)) return declineProposal(g, command, h, player)

@@ -146,5 +146,13 @@
     "characters": [
       "builder"
     ]
+  },
+  {
+    "id": "gathering-storm",
+    "title": "The Gathering Storm",
+    "hint": "Deploy as a builder, inspect the known army and prepare the maze. Ready up: every active seat must be ready and construction settled before the round reveals its secret additions and releases the whole army. Each round grants one budget; kills pay nothing. Keep the best branches, priorities and combined weapons from The Ironwood. The final round announces a storm giant whose aura protects nearby troops and whose leak is fatal.",
+    "characters": [
+      "builder"
+    ]
   }
 ]

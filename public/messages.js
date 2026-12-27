@@ -195,6 +195,9 @@ const exact = new Map([
   ['Already combined', 'alreadyCombined'],
   ['Missing component', 'missingComponent'],
   ['Wrong tower in square', 'wrongTowerInSquare'],
+  ['Round locked', 'roundLocked'],
+  ['Resolve proposals', 'resolveProposals'],
+  ['Deploy a builder', 'deployBuilder'],
 ])
 
 const patterns = [

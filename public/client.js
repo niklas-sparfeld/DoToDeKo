@@ -3,6 +3,7 @@ import { isGreatwood } from './greatwood-map.js'
 import { isThreeWatches } from './three-watches-map.js'
 import { isForkedPath } from './forked-path-map.js'
 import { isIronwood } from './ironwood-map.js'
+import { isGatheringStorm } from './gathering-storm-map.js'
 import { bells } from './light-ui.js'
 import { planningFocus } from './camera-focus.js'
 import { createDiscovery } from './discovery.js'
@@ -69,6 +70,7 @@ const app = {
   selection: createSelection(),
   get selected() { return this.selection.towers },
   enemyId: null,
+  armyGroupId: null,
   menu: null,
   subgroupType: null,
   marquee: null,
@@ -177,6 +179,7 @@ function resetView() {
   app.keys.clear()
   app.selection = createSelection()
   app.enemyId = null
+  app.armyGroupId = null
   app.menu = null
   app.marquee = null
   app.localOrder = null
@@ -563,6 +566,12 @@ $('returnPatrol').onclick = () => {
 }
 $('startWave').onclick = () => {
   if (!app.g || !app.online) return
+  if (isGatheringStorm(app.g)) {
+    if (app.g.gatheringStorm?.phase !== 'plan') return
+    const mine = app.g.gatheringStorm?.ready?.[String(app.seat)] === true
+    net.send('ready', null, { ready: !mine })
+    return
+  }
   if (app.g.continuation?.approach || (app.g.gates && !app.g.branch)) return
   if (app.g.light && app.g.light.location !== 'rook') bells.arm()
   net.send(ended() ? 'reset' : 'start')
@@ -701,6 +710,7 @@ function render(now) {
       app.marquee,
       app.localOrder,
       app.enemyId,
+      app.armyGroupId,
       app.grid,
       blueprintPreview,
       relocatePreviewState,
@@ -737,6 +747,7 @@ function render(now) {
         app.localOrder,
         blueprintPreview ??
           (relocatePreviewState ? { kind: 'relocate', relocate: relocatePreviewState } : null),
+        app.armyGroupId,
       )
       discovery?.position()
       if (mini.width !== 480 || mini.height !== 240) {
@@ -910,7 +921,7 @@ function handleSnapshot(snapshot) {
       if (snapshot.greatwood?.phase === 'opening' && snapshot.hero?.i != null)
         focus(snapshot.hero.i, snapshot)
       else focus(sectorEnd(snapshot), snapshot)
-    } else if (isThreeWatches(snapshot) || isForkedPath(snapshot) || isIronwood(snapshot)) {
+    } else if (isThreeWatches(snapshot) || isForkedPath(snapshot) || isIronwood(snapshot) || isGatheringStorm(snapshot)) {
       focus(sectorEnd(snapshot), snapshot)
       view.zoom(Math.min(1.7, Math.max(0.75, view.w / 1250)))
     }
@@ -943,13 +954,17 @@ function handleSnapshot(snapshot) {
       ? t(snapshot.forkedPath?.secured ? 'deploy.toast.forkedPathSecured' : 'deploy.toast.greatwoodCleared')
       : isIronwood(snapshot)
       ? t(snapshot.ironwood?.secured ? 'deploy.toast.ironwoodSecured' : 'deploy.toast.greatwoodCleared')
+      : isGatheringStorm(snapshot)
+      ? t(snapshot.gatheringStorm?.secured ? 'deploy.toast.gatheringStormSecured' : 'deploy.toast.gatheringStormRound')
       : isGreatwood(snapshot)
       ? t(snapshot.greatwood?.secured ? 'deploy.toast.greatwoodSecured' : 'deploy.toast.greatwoodCleared')
       : snapshot.light
         ? t(snapshot.gates ? 'deploy.toast.roadsOpen' : 'deploy.toast.lightPlan')
         : t('deploy.toast.waveCleared'))
   } else if (previous && previous.phase === 'plan' && snapshot.phase === 'play') {
-    toast(t(snapshot.area === 'ruins' ? 'deploy.toast.siegeStarted' : 'deploy.toast.waveStarted'))
+    toast(isGatheringStorm(snapshot)
+      ? t('deploy.toast.gatheringStormReveal')
+      : t(snapshot.area === 'ruins' ? 'deploy.toast.siegeStarted' : 'deploy.toast.waveStarted'))
   }
   if (mine && previous?.hero.player === mine.player && (mine.level ?? 1) > (previous.hero.level ?? 1))
     toast(t('deploy.toast.levelUp', { level: mine.level }))

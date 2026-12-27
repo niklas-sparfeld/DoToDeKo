@@ -10,6 +10,7 @@ import { playerColor, playerName } from './roster.js'
 import { isThreeWatches } from './three-watches-map.js'
 import { isForkedPath } from './forked-path-map.js'
 import { isIronwood } from './ironwood-map.js'
+import { isGatheringStorm } from './gathering-storm-map.js'
 import { threeWatchesNextGrant } from './three-watches.js'
 import { forkedPathNextGrant } from './forked-path.js'
 import { ironwoodNextGrant } from './ironwood.js'
@@ -54,7 +55,7 @@ export function createBuildsHud(app, { syncBuildsBreakdown }) {
     const watchGrant = isThreeWatches(g) ? threeWatchesNextGrant(g)
       : isForkedPath(g) ? forkedPathNextGrant(g)
         : isIronwood(g) ? ironwoodNextGrant(g) : null
-    const watchSummary = isThreeWatches(g) || isForkedPath(g) || isIronwood(g)
+    const watchSummary = isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)
       ? [watchGrant
         ? tr('hud.nextGrant', {
           seconds: Math.ceil(watchGrant.inTicks / 20), gold: watchGrant.gold, slots: watchGrant.slots,
@@ -65,8 +66,8 @@ export function createBuildsHud(app, { syncBuildsBreakdown }) {
     // slot data, ownership or player presentation changes.
     const key = JSON.stringify([local, usage.team, usage.rows,
       g.run?.roster?.map(p => [p.seat, playerName(p), playerColor(p)]),
-      isThreeWatches(g) || isForkedPath(g) || isIronwood(g)
-        ? [g.gold, watchGrant?.inTicks, watchGrant?.at, (g.threeWatches ?? g.forkedPath ?? g.ironwood)?.tuning?.slots] : null])
+      isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)
+        ? [g.gold, watchGrant?.inTicks, watchGrant?.at, (g.threeWatches ?? g.forkedPath ?? g.ironwood ?? g.gatheringStorm)?.tuning?.slots] : null])
     if (key === slotHudKey) return
     slotHudKey = key
     const localRow = usage.bySeat.get(local) ??

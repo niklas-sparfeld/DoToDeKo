@@ -10,6 +10,7 @@ import { isAct1, act1OldTower, act1GuardingLabel } from './act1.js'
 import { controllerName, heroDisplayName, itemDisplayName, itemDisplayDescription } from './roster.js'
 import { t, content } from './i18n.js'
 import { isIronwood } from './ironwood-map.js'
+import { isGatheringStorm } from './gathering-storm-map.js'
 import { ironwoodRecipe, ironwoodTowerInWeapon } from './ironwood.js'
 
 const accessText = tower => t(tower.structure === 'rune' ? 'choices.accessCross' : 'choices.accessBlock')
@@ -198,7 +199,7 @@ export function inspectTip(g, i) {
     }
     const branch = towerHit.branch ? tower.branches?.find(item => item.id === towerHit.branch) : null
     const branchName = branch ? content('branch', branch.id, 'name', branch.name) : ''
-    const weapon = isIronwood(g) ? ironwoodTowerInWeapon(g, towerHit) : null
+    const weapon = (isIronwood(g) || isGatheringStorm(g)) ? ironwoodTowerInWeapon(g, towerHit) : null
     const recipe = weapon ? ironwoodRecipe(weapon.recipe, g) : null
     const recipeName = recipe ? content('recipe', recipe.id, 'name', recipe.name) : ''
     const level = branch ? tower.levels.length + 1 : towerHit.level + 1

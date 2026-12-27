@@ -4,6 +4,8 @@ import { globalTile, worldCell, position, x, y, boardHeight, mapAt } from './wor
 import { isThreeWatches, THREE_WATCHES_ROADS } from './three-watches-map.js'
 import { isForkedPath, FORKED_PATH_ROADS } from './forked-path-map.js'
 import { isIronwood, IRONWOOD_ROADS } from './ironwood-map.js'
+import { isGatheringStorm } from './gathering-storm-map.js'
+import { pickGatheringStormGroup } from './gathering-storm.js'
 import { pickEnemy, localMinimapTransform, minimapFocus, resetMinimapView } from './camera.js'
 import { actionKeys } from './hud.js'
 import {
@@ -210,6 +212,7 @@ export function createInput(app, api) {
   function chooseInspect(id) {
     app.selection = inspectSelection(id)
     app.enemyId = id
+    app.armyGroupId = null
     if (!app.hero) { app.tool = null; app.menu = null; app.shiftPlaced = false }
     update()
   }
@@ -829,6 +832,19 @@ export function createInput(app, api) {
     if (app.site != null) {
       const onSite = ruinFootprint(g, g.frontier).some(t => globalTile(g, t, g.frontier) === i)
       if (onSite || api.hitRuin(g.frontier, view, e.clientX, e.clientY)) return $('ruin').click()
+    }
+    if (isGatheringStorm(g)) {
+      const group = pickGatheringStormGroup(g, point)
+      if (group) {
+        app.armyGroupId = group.id
+        app.enemyId = null
+        app.selection = noneSelection()
+        app.tool = hero ? 'move' : null
+        app.menu = null
+        update()
+        return
+      }
+      if (app.armyGroupId != null) app.armyGroupId = null
     }
     const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
     if (hero) {

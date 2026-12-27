@@ -3,7 +3,7 @@
 import { rules, enemy, towerStats, range, heroStats } from './config.js'
 import {
   x, y, position, boardTiles, boardHeight, sectorEnd, mapAt, worldCell, buildableAt,
-  greatwoodKeepTile, greatwoodEntryTile, isIronwood,
+  greatwoodKeepTile, greatwoodEntryTile, isIronwood, isGatheringStorm,
   IRONWOOD_ID, IRONWOOD_VERSION, IRONWOOD_ROADS, IRONWOOD_ENTRIES,
 } from './world.js'
 import { pushNotice } from './notices.js'
@@ -30,13 +30,15 @@ import {
 } from './forked-path.js'
 import { blankGreatwoodMask, GREATWOOD_MASK_CHARS } from './greatwood-map.js'
 
+export const isRecipeWorld = g => isIronwood(g) || isGatheringStorm(g)
+export const recipeState = g => isIronwood(g) ? g?.ironwood : isGatheringStorm(g) ? g?.gatheringStorm : null
 export const ironwoodTuning = () => rules.wave.ironwood ?? {}
 export const ironwoodRecipes = (g = null) =>
-  g?.ironwood?.tuning?.recipes ?? rules.wave.ironwood?.recipes ?? []
+  recipeState(g)?.tuning?.recipes ?? rules.wave.ironwood?.recipes ?? []
 export const ironwoodRecipe = (id, g = null) =>
   ironwoodRecipes(g).find(recipe => recipe.id === id) ?? null
 export const ironwoodWeaponFee = (g = null) =>
-  g?.ironwood?.tuning?.weaponFee ?? rules.wave.ironwood?.weaponFee ?? 30
+  recipeState(g)?.tuning?.weaponFee ?? rules.wave.ironwood?.weaponFee ?? 30
 
 export function ironwoodDifficultyScale(g) {
   const normal = rules.wave.difficulties?.normal?.health ?? 1
@@ -419,8 +421,8 @@ export function ironwoodThreatened(g, leadTicks = 300) {
 // ---------- enemies: shield fields, broodmothers, pulses ----------
 
 export function applyShieldAuras(g) {
-  const state = g.ironwood
-  if (!isIronwood(g) || !state) return
+  const state = recipeState(g)
+  if (!isRecipeWorld(g) || !state) return
   for (const u of g.units ?? []) {
     delete u.shieldReduction
     delete u.shieldedBy
@@ -528,7 +530,7 @@ export function pulseIronwood(g, pulse) {
 }
 
 function tickIronwoodPulses(g) {
-  const state = g.ironwood
+  const state = recipeState(g)
   if (!state || !Array.isArray(state.pulses) || !state.pulses.length) return
   const due = []
   const later = []
@@ -542,7 +544,7 @@ function tickIronwoodPulses(g) {
 }
 
 export function tickIronwoodEffects(g) {
-  if (!isIronwood(g) || g.phase !== 'play') return
+  if (!isRecipeWorld(g) || g.phase !== 'play') return
   tickForkedPathEffects(g)
   applyShieldAuras(g)
   tickBroodmothers(g)
@@ -579,25 +581,25 @@ export function recipeForComponentSet(components, g = null) {
 
 export function recipePlanBySquare(g, tiles) {
   const key = [...tiles].sort().join(',')
-  return (g.ironwood?.recipePlans ?? []).find(plan => [...plan.tiles].sort().join(',') === key) ?? null
+  return (recipeState(g)?.recipePlans ?? []).find(plan => [...plan.tiles].sort().join(',') === key) ?? null
 }
 
 export function ironwoodWeaponAtSquare(g, tiles) {
   const components = tiles.map(tile => g.towers.find(tower => tower.i === tile))
   const weaponId = components.every(tower => tower?.weapon != null) ? components[0].weapon : null
   if (weaponId == null) return null
-  return (g.ironwood?.weapons ?? []).find(weapon => weapon.id === weaponId) ?? null
+  return (recipeState(g)?.weapons ?? []).find(weapon => weapon.id === weaponId) ?? null
 }
 
 export function ironwoodTowerInWeapon(g, tower) {
-  if (!isIronwood(g) || !tower) return null
+  if (!isRecipeWorld(g) || !tower) return null
   if (tower.weapon == null) return null
-  return (g.ironwood?.weapons ?? []).find(weapon => weapon.id === tower.weapon) ?? null
+  return (recipeState(g)?.weapons ?? []).find(weapon => weapon.id === tower.weapon) ?? null
 }
 
 function auraBonusAt(g, centerA, centerB, excludeTiles = null) {
   const excluded = excludeTiles ? new Set(excludeTiles) : null
-  const radius = g.ironwood?.tuning?.auraRadius ?? 3
+  const radius = recipeState(g)?.tuning?.auraRadius ?? 3
   let rangeBonus = 0, delayReduction = 0, damageBonus = 0
   let rangeSeen = false
   for (const tower of g.towers ?? []) {
@@ -701,7 +703,7 @@ function squareState(g, tiles, recipe, player = null) {
 }
 
 export function ironwoodRecipePreview(g, recipeId, anchor, player = null) {
-  if (!isIronwood(g)) return { error: 'Action unavailable' }
+  if (!isRecipeWorld(g)) return { error: 'Action unavailable' }
   const tiles = Array.isArray(anchor) && anchor.length === 4
     ? ironwoodSquareTiles(g, Math.min(...anchor))
     : ironwoodSquareTiles(g, anchor)
@@ -728,7 +730,7 @@ export function ironwoodRecipePreview(g, recipeId, anchor, player = null) {
     ...(player != null && missing.some(entry => !entry.tower) ? [player] : []),
   ])].sort((a, b) => a - b)
   const lostAuras = []
-  const radius = g.ironwood?.tuning?.auraRadius ?? 3
+  const radius = recipeState(g)?.tuning?.auraRadius ?? 3
   const bonuses = deriveWatchAuras(g)
   const squareAuras = [...new Set(existing.map(entry => rules.towers[entry.towerType ?? entry.type]?.id))]
     .map(id => rules.towers.find(t => t.id === id))
@@ -784,7 +786,8 @@ export function ironwoodRecipePreview(g, recipeId, anchor, player = null) {
 }
 
 export function formIronwoodWeapon(g, recipeId, tiles, { feePaid = false } = {}) {
-  if (!isIronwood(g) || !g.ironwood) return 'Action unavailable'
+  const state = recipeState(g)
+  if (!isRecipeWorld(g) || !state) return 'Action unavailable'
   const recipe = ironwoodRecipe(recipeId, g)
   if (!recipe) return 'Unknown recipe'
   if (!tileListCoverSquare(tiles)) return 'Choose a square'
@@ -810,9 +813,9 @@ export function formIronwoodWeapon(g, recipeId, tiles, { feePaid = false } = {})
     (towers.reduce((sum, tower) => sum + (tower.i % width), 0)) / 4,
     (towers.reduce((sum, tower) => sum + Math.floor(tower.i / width), 0)) / 4,
   ]
-  g.ironwood.weaponSerial = (g.ironwood.weaponSerial ?? 0) + 1
+  state.weaponSerial = (state.weaponSerial ?? 0) + 1
   const weapon = {
-    id: g.ironwood.weaponSerial,
+    id: state.weaponSerial,
     recipe: recipe.id,
     tiles: [...tiles],
     center,
@@ -820,17 +823,17 @@ export function formIronwoodWeapon(g, recipeId, tiles, { feePaid = false } = {})
     ready: g.tick,
     createdAt: g.tick,
   }
-  g.ironwood.weapons ??= []
-  g.ironwood.weapons.push(weapon)
+  state.weapons ??= []
+  state.weapons.push(weapon)
   for (const tower of towers) {
     tower.weapon = weapon.id
     tower.weaponReady = tower.ready ?? g.tick
     delete tower.focusId
   }
   const key = sorted.join(',')
-  g.ironwood.proposals = (g.ironwood.proposals ?? []).filter(proposal =>
+  state.proposals = (state.proposals ?? []).filter(proposal =>
     proposal.kind === 'mark' || (proposal.tiles ?? []).slice().sort((a, b) => a - b).join(',') !== key)
-  for (const plan of [...(g.ironwood.recipePlans ?? [])]) {
+  for (const plan of [...(state.recipePlans ?? [])]) {
     if ((plan.tiles ?? []).slice().sort((a, b) => a - b).join(',') === key) cancelRecipePlan(g, plan, false)
   }
   cleanupIronwoodProposals(g)
@@ -842,8 +845,9 @@ export function formIronwoodWeapon(g, recipeId, tiles, { feePaid = false } = {})
 }
 
 export function dismantleIronwoodWeapon(g, weaponId, { notify = true } = {}) {
-  if (!isIronwood(g) || !g.ironwood) return 'Action unavailable'
-  const weapon = (g.ironwood.weapons ?? []).find(w => w.id === weaponId)
+  const state = recipeState(g)
+  if (!isRecipeWorld(g) || !state) return 'Action unavailable'
+  const weapon = (state.weapons ?? []).find(w => w.id === weaponId)
   if (!weapon) return 'Choose a weapon'
   for (const tower of g.towers ?? []) {
     if (tower.weapon !== weapon.id) continue
@@ -851,8 +855,8 @@ export function dismantleIronwoodWeapon(g, weaponId, { notify = true } = {}) {
     if (Number.isFinite(tower.weaponReady)) tower.ready = Math.max(tower.ready ?? 0, tower.weaponReady)
     delete tower.weaponReady
   }
-  g.ironwood.weapons = g.ironwood.weapons.filter(w => w.id !== weapon.id)
-  g.ironwood.proposals = (g.ironwood.proposals ?? []).filter(proposal =>
+  state.weapons = state.weapons.filter(w => w.id !== weapon.id)
+  state.proposals = (state.proposals ?? []).filter(proposal =>
     proposal.kind === 'mark' || proposal.weaponId !== weapon.id)
   cleanupIronwoodProposals(g)
   if (notify) {
@@ -866,7 +870,7 @@ export function dismantleIronwoodWeapon(g, weaponId, { notify = true } = {}) {
 }
 
 export function cancelRecipePlan(g, plan, refund = true) {
-  const state = g?.ironwood
+  const state = recipeState(g)
   if (!state || !plan) return
   state.recipePlans = (state.recipePlans ?? []).filter(item => item.id !== plan.id)
   let unplaced = 0
@@ -884,7 +888,7 @@ export function cancelRecipePlan(g, plan, refund = true) {
       if (!builtTypes.has(missing.i)) unplaced += rules.towers[missing.type]?.levels?.[0]?.cost ?? 0
     g.gold = (g.gold ?? 0) + unplaced + (plan.fee ?? 0)
   }
-  g.ironwood.recipePlans = state.recipePlans
+  state.recipePlans = state.recipePlans
   for (const proposal of state.proposals ?? [])
     if (proposal.recipePlan === plan.id) proposal.stale = true
 }
@@ -916,7 +920,7 @@ export function ironwoodProposalSignature(g, tiles) {
 }
 
 export function cleanupIronwoodProposals(g) {
-  const state = g?.ironwood
+  const state = recipeState(g)
   if (!state || !Array.isArray(state.proposals) || !state.proposals.length) return
   state.proposals = state.proposals.filter(proposal => {
     if (proposal.kind === 'mark') return true
@@ -927,7 +931,7 @@ export function cleanupIronwoodProposals(g) {
 }
 
 export function tickIronwoodRecipes(g) {
-  const state = g.ironwood
+  const state = recipeState(g)
   if (!state || !Array.isArray(state.recipePlans) || !state.recipePlans.length) return
   for (const plan of [...state.recipePlans]) {
     const recipe = ironwoodRecipe(plan.recipe, g)
@@ -1009,9 +1013,10 @@ function damageUnit(g, target, source, killer) {
 }
 
 export function fireIronwoodWeapons(g) {
-  if (!isIronwood(g) || !g.ironwood || g.phase !== 'play') return false
+  const state = recipeState(g)
+  if (!isRecipeWorld(g) || !state || g.phase !== 'play') return false
   let fired = false
-  for (const weapon of g.ironwood.weapons ?? []) {
+  for (const weapon of state.weapons ?? []) {
     if (!weapon || weapon.ready > g.tick) continue
     const recipe = ironwoodRecipe(weapon.recipe, g)
     const stats = ironwoodWeaponStats(g, weapon)
@@ -1036,9 +1041,9 @@ export function fireIronwoodWeapons(g) {
       const pulses = Math.max(1, Math.round(stats.pulses ?? 1))
       const gap = Math.max(1, Math.round(stats.pulseGap ?? 18))
       for (let n = 1; n < pulses; n++) {
-        g.ironwood.pulseSerial = (g.ironwood.pulseSerial ?? 0) + 1
-        g.ironwood.pulses ??= []
-        g.ironwood.pulses.push({ ...pulse, at: g.tick + gap * n, id: g.ironwood.pulseSerial })
+        state.pulseSerial = (state.pulseSerial ?? 0) + 1
+        state.pulses ??= []
+        state.pulses.push({ ...pulse, at: g.tick + gap * n, id: state.pulseSerial })
       }
       weapon.ready = g.tick + (stats.delay ?? 64)
       fired = true

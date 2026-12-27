@@ -9,6 +9,8 @@ import { isGreatwood } from './greatwood-map.js'
 import { isThreeWatches } from './three-watches-map.js'
 import { isForkedPath } from './forked-path-map.js'
 import { isIronwood, IRONWOOD_ROADS } from './ironwood-map.js'
+import { isGatheringStorm, GATHERING_STORM_ROADS } from './gathering-storm-map.js'
+import { gatheringStormGroupRoute, gatheringStormGroupById } from './gathering-storm.js'
 import { forkedPathRoutes } from './forked-path.js'
 import { ironwoodRoutes, ironwoodWeaponRange } from './ironwood.js'
 import { towerAura, watchAuraCoverage, isWatchWorld } from './watch-trades.js'
@@ -47,7 +49,7 @@ function clear(canvas) {
   c.resetTransform()
   c.clearRect(0, 0, canvas.width, canvas.height)
 }
-export function draw(canvas, g, hover, tool, next, view, showGrid, type, selected, inspectedId, cursor, selection = null, marquee = null, localOrder = null, blueprint = null) {
+export function draw(canvas, g, hover, tool, next, view, showGrid, type, selected, inspectedId, cursor, selection = null, marquee = null, localOrder = null, blueprint = null, armyGroupId = null) {
   const mix = isForestBoard(g) ? 0 : view.overviewMix()
   const worldOpacity = 1 - mix
   if (worldOpacity > 0) {
@@ -74,7 +76,7 @@ export function draw(canvas, g, hover, tool, next, view, showGrid, type, selecte
   const { w, h, z } = view
   c.imageSmoothingEnabled = false
   c.setTransform(z, 0, 0, z, w / 2 - view.a * z, h / 2 - view.b * z)
-  overlay(g, view, z, g.hero, hover, tool, next, type, selected, inspectedId, cursor, view.tacticalLabelAlpha(), selection, localOrder, blueprint)
+  overlay(g, view, z, g.hero, hover, tool, next, type, selected, inspectedId, cursor, view.tacticalLabelAlpha(), selection, localOrder, blueprint, armyGroupId)
   if (marquee) {
     c.save()
     c.setTransform(1, 0, 0, 1, 0, 0)
@@ -136,7 +138,7 @@ function drawCopyBox(g, view, box, accent = mint) {
   c.restore()
 }
 
-function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId, cursor, labelAlpha = 1, selection = null, localOrder = null, blueprint = null) {
+function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId, cursor, labelAlpha = 1, selection = null, localOrder = null, blueprint = null, armyGroupId = null) {
   const { surfaceCenter, project, ground, surfacePoint } = view
   const tw = g.width
   const tx = i => x(i, tw), ty = i => y(i, tw)
@@ -180,7 +182,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     c.globalAlpha = previous
   }
   drawLight(c, g, view, ring, z)
-  const fields = isForkedPath(g) ? g.forkedPath?.burnFields : isIronwood(g) ? g.ironwood?.burnFields : null
+  const fields = isForkedPath(g) ? g.forkedPath?.burnFields : isIronwood(g) ? g.ironwood?.burnFields : isGatheringStorm(g) ? g.gatheringStorm?.burnFields : null
   if (fields?.length) {
     for (const field of fields) {
       ring([field.a, field.b], field.radius, '#ff9a3d22', elev(worldCell(g, field.a, field.b) ?? 0))
@@ -189,7 +191,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
       c.stroke()
     }
   }
-  if ((isForkedPath(g) || isIronwood(g)) && next && next !== g.next) {
+  if ((isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) && next && next !== g.next) {
     const preview = next.routePreview
     const routes = preview?.routes ?? (isIronwood(g) ? ironwoodRoutes(g, next) : forkedPathRoutes(g, next))
     const covered = new Set(preview?.covered ?? next.covered ?? [])
@@ -200,8 +202,13 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
       }
     }
   }
-  if (isIronwood(g)) {
-    for (const weapon of g.ironwood?.weapons ?? []) {
+  if (isGatheringStorm(g) && armyGroupId != null) {
+    const group = gatheringStormGroupById(g, armyGroupId)
+    if (group) for (const tile of gatheringStormGroupRoute(g, group)) highlight(tile, '#ffd46b44')
+  }
+  if (isIronwood(g) || isGatheringStorm(g)) {
+    const recipe = isIronwood(g) ? g.ironwood : g.gatheringStorm
+    for (const weapon of recipe?.weapons ?? []) {
       const [ca, cb] = weapon.center ?? [0, 0]
       const tile = worldCell(g, ca, cb)
       ring([ca, cb], ironwoodWeaponRange(g, weapon), '#ffdb8318', elev(tile ?? 0))
@@ -209,7 +216,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
       c.lineWidth = 1 / z
       c.stroke()
     }
-    for (const mark of g.ironwood?.marks ?? [])
+    for (const mark of recipe?.marks ?? [])
       for (const tile of mark.tiles ?? []) highlight(tile, '#ffdb8333')
   }
   const playingHero = Number.isInteger(tool) || tool === 'move' || tool === 'attackMove' || tool === 'attackOnly'

@@ -3,7 +3,7 @@ import {
   W, H, boardHeight, boardTiles, GREATWOOD_WIDTH, GREATWOOD_HEIGHT,
   GREATWOOD_ID, GREATWOOD_VERSION, THREE_WATCHES_ID, THREE_WATCHES_VERSION,
   FORKED_PATH_ID, FORKED_PATH_VERSION,
-  IRONWOOD_ID, IRONWOOD_VERSION, isGreatwood,
+  IRONWOOD_ID, IRONWOOD_VERSION, GATHERING_STORM_ID, GATHERING_STORM_VERSION, isGreatwood,
 } from './world.js'
 import { GREATWOOD_MASK_CHARS } from './greatwood-map.js'
 import { validGroundItems } from './inventory.js'
@@ -119,7 +119,7 @@ function validGreatwoodMask(value) {
 export function validSavedCamp(camp, allowedBranches = []) {
   if (!isRecord(camp)) return false
   if (camp.savedCamp !== undefined || camp.branch !== undefined) return false
-  for (const key of ['greatwood', 'threeWatches', 'forkedPath', 'ironwood'])
+  for (const key of ['greatwood', 'threeWatches', 'forkedPath', 'ironwood', 'gatheringStorm'])
     if (camp[key] !== undefined &&
         (!allowedBranches.includes(key) || !isRecord(camp[key]))) return false
   if (!Number.isInteger(camp.width) || camp.width < W || camp.width % W !== 0) return false
@@ -139,7 +139,7 @@ export function validGreatwoodState(state) {
       state.frontier < 1 || state.frontier > 10) return false
   if (state.routeVersion !== 1) return false
   if (state.light !== undefined || state.camp !== undefined) return false
-  if (!validSavedCamp(state.savedCamp, ['threeWatches', 'forkedPath', 'ironwood'])) return false
+  if (!validSavedCamp(state.savedCamp, ['threeWatches', 'forkedPath', 'ironwood', 'gatheringStorm'])) return false
   if (state.gates !== undefined && (!isRecord(state.gates) || !isRecord(state.gates.east) || !isRecord(state.gates.west))) return false
   const gw = state.greatwood
   if (!isRecord(gw) || gw.version !== GREATWOOD_VERSION) return false
@@ -203,7 +203,7 @@ export function validThreeWatchesState(state) {
       state.frontier < 1 || state.frontier > 10) return false
   if (state.routeVersion !== 1) return false
   if (state.light !== undefined || state.camp !== undefined) return false
-  if (!validSavedCamp(state.savedCamp, ['greatwood', 'forkedPath', 'ironwood'])) return false
+  if (!validSavedCamp(state.savedCamp, ['greatwood', 'forkedPath', 'ironwood', 'gatheringStorm'])) return false
   if (state.gates !== undefined && (!isRecord(state.gates) || !isRecord(state.gates.east) || !isRecord(state.gates.west))) return false
   const tw = state.threeWatches
   if (!isRecord(tw) || tw.version !== THREE_WATCHES_VERSION) return false
@@ -245,7 +245,7 @@ export function validForkedPathState(state) {
       state.frontier < 1 || state.frontier > 10) return false
   if (state.routeVersion !== 1) return false
   if (state.light !== undefined || state.camp !== undefined) return false
-  if (!validSavedCamp(state.savedCamp, ['greatwood', 'threeWatches', 'ironwood'])) return false
+  if (!validSavedCamp(state.savedCamp, ['greatwood', 'threeWatches', 'ironwood', 'gatheringStorm'])) return false
   if (state.gates !== undefined && (!isRecord(state.gates) || !isRecord(state.gates.east) || !isRecord(state.gates.west))) return false
   const fp = state.forkedPath
   if (!isRecord(fp) || fp.version !== FORKED_PATH_VERSION) return false
@@ -290,7 +290,7 @@ export function validIronwoodState(state) {
       state.frontier < 1 || state.frontier > 10) return false
   if (state.routeVersion !== 1) return false
   if (state.light !== undefined || state.camp !== undefined) return false
-  if (!validSavedCamp(state.savedCamp, ['greatwood', 'threeWatches', 'forkedPath'])) return false
+  if (!validSavedCamp(state.savedCamp, ['greatwood', 'threeWatches', 'forkedPath', 'gatheringStorm'])) return false
   if (state.gates !== undefined && (!isRecord(state.gates) || !isRecord(state.gates.east) || !isRecord(state.gates.west))) return false
   const iw = state.ironwood
   if (!isRecord(iw) || iw.version !== IRONWOOD_VERSION) return false
@@ -349,6 +349,100 @@ export function validIronwoodState(state) {
   return true
 }
 
+function validGatheringStormGroup(group, state) {
+  if (!isRecord(group)) return false
+  if (!Number.isInteger(group.id) || group.id <= 0) return false
+  if (typeof group.type !== 'string' || !rules.wave.enemies?.[group.type]) return false
+  if (!Number.isInteger(group.count) || group.count <= 0 || group.count > 20) return false
+  if (!['left', 'center', 'right'].includes(group.road)) return false
+  if (group.entry !== undefined && !['left', 'center', 'right'].includes(group.entry)) return false
+  if (!Number.isInteger(group.rank) || group.rank < 0 || group.rank > 3) return false
+  if (!Number.isFinite(group.offset)) return false
+  if (!Number.isInteger(group.order) || group.order < 0) return false
+  if (group.revealedRound !== undefined && !Number.isInteger(group.revealedRound)) return false
+  if (group.starting !== undefined && typeof group.starting !== 'boolean') return false
+  return true
+}
+
+export function validGatheringStormState(state) {
+  if (state.branch !== GATHERING_STORM_ID || state.branchVersion !== GATHERING_STORM_VERSION) return false
+  if ((state.mode !== 'journey' && state.mode !== 'endless') ||
+      (state.mode === 'endless' && state.world !== GATHERING_STORM_ID) ||
+      state.area !== 'forest' || (state.width !== GREATWOOD_WIDTH && !validContinuation(state))) return false
+  if (state.height !== undefined && state.height !== boardHeight(state)) return false
+  if (!Number.isInteger(state.depth) || state.depth < 1 || !Number.isInteger(state.frontier) ||
+      state.frontier < 1 || state.frontier > 10) return false
+  if (state.routeVersion !== 1) return false
+  if (state.light !== undefined || state.camp !== undefined) return false
+  if (!validSavedCamp(state.savedCamp, ['greatwood', 'threeWatches', 'forkedPath', 'ironwood'])) return false
+  if (state.gates !== undefined && (!isRecord(state.gates) || !isRecord(state.gates.east) || !isRecord(state.gates.west))) return false
+  const gs = state.gatheringStorm
+  if (!isRecord(gs) || gs.version !== GATHERING_STORM_VERSION) return false
+  if (!validGreatwoodMask(gs.explored) || !validGreatwoodMask(gs.sight)) return false
+  if (gs.completed !== undefined && typeof gs.completed !== 'boolean') return false
+  if (gs.secured !== undefined && typeof gs.secured !== 'boolean') return false
+  if (!['plan', 'reveal', 'fight', 'resolve', 'completed'].includes(gs.phase)) return false
+  if (!Number.isInteger(gs.round) || gs.round < 0) return false
+  if (!isRecord(gs.ready) || Object.entries(gs.ready).some(([key, value]) =>
+      !/^[1-9][0-9]*$/.test(key) || typeof value !== 'boolean')) return false
+  if (!Array.isArray(gs.army) || !gs.army.every(group => validGatheringStormGroup(group, state))) return false
+  if (!isRecord(gs.secret) || !Number.isInteger(gs.secret.seed) || gs.secret.seed < 0 ||
+      gs.secret.seed > 0xffffffff) return false
+  if (!Array.isArray(gs.secret.schedule) || !gs.secret.schedule.every(entry =>
+      isRecord(entry) && Number.isInteger(entry.round) && Array.isArray(entry.groups) &&
+      entry.groups.every(group => validGatheringStormGroup(group, state)))) return false
+  if (!Array.isArray(gs.release ?? []) || !(gs.release ?? []).every(item =>
+      isRecord(item) && Number.isFinite(item.at) && Number.isInteger(item.groupId) && item.groupId > 0 &&
+      typeof item.type === 'string' && !!rules.wave.enemies?.[item.type] &&
+      ['left', 'center', 'right'].includes(item.road))) return false
+  if (gs.newcomerIds !== undefined && (!Array.isArray(gs.newcomerIds) ||
+      !gs.newcomerIds.every(id => Number.isInteger(id) && id > 0))) return false
+  for (const key of ['highlightUntil', 'combatTicks', 'roundCleared'])
+    if (gs[key] !== undefined && (!Number.isFinite(gs[key]) || gs[key] < 0)) return false
+  for (const key of ['groupSerial', 'orderSerial', 'fieldSerial', 'weaponSerial', 'planSerial',
+    'proposalSerial', 'markSerial', 'pulseSerial', 'budgetRound'])
+    if (gs[key] !== undefined && (!Number.isInteger(gs[key]) || gs[key] < 0)) return false
+  if (gs.revealTicks !== undefined && (!Number.isInteger(gs.revealTicks) || gs.revealTicks < 0)) return false
+  if (gs.bossSpawned !== undefined && typeof gs.bossSpawned !== 'boolean') return false
+  if (gs.trades !== undefined && (!isRecord(gs.trades) ||
+      Object.entries(gs.trades).some(([key, value]) =>
+        !/^[1-9][0-9]*$/.test(key) || (value !== null && !WATCH_TRADE_IDS.includes(value))))) return false
+  if (gs.lockedTrades !== undefined && (!isRecord(gs.lockedTrades) ||
+      Object.entries(gs.lockedTrades).some(([key, value]) => !/^[1-9][0-9]*$/.test(key) || typeof value !== 'boolean'))) return false
+  if (gs.burnFields !== undefined && (!Array.isArray(gs.burnFields) || !gs.burnFields.every(field =>
+      isRecord(field) && Number.isFinite(field.a) && Number.isFinite(field.b) &&
+      Number.isFinite(field.radius) && Number.isFinite(field.magic) &&
+      Number.isInteger(field.ticks) && Number.isInteger(field.intervalTicks)))) return false
+  if (!Array.isArray(gs.weapons ?? []) || !(gs.weapons ?? []).every(weapon =>
+      isRecord(weapon) && Number.isInteger(weapon.id) && weapon.id > 0 &&
+      typeof weapon.recipe === 'string' && Array.isArray(weapon.tiles) && weapon.tiles.length === 4 &&
+      weapon.tiles.every(tile => isTile(tile, boardTiles(state))))) return false
+  if (!Array.isArray(gs.recipePlans ?? []) || !(gs.recipePlans ?? []).every(plan =>
+      isRecord(plan) && Number.isInteger(plan.id) && plan.id > 0 &&
+      typeof plan.recipe === 'string' && Array.isArray(plan.tiles) && plan.tiles.length === 4 &&
+      (plan.pending === undefined || (Array.isArray(plan.pending) && plan.pending.every(entry =>
+        isRecord(entry) && isTile(entry.i, boardTiles(state)) && Number.isInteger(entry.type) &&
+        !!rules.towers[entry.type]))))) return false
+  if (!Array.isArray(gs.proposals ?? []) || !(gs.proposals ?? []).every(proposal =>
+      isRecord(proposal) && Number.isInteger(proposal.id) && proposal.id > 0 &&
+      ['combine', 'dismantle', 'mark'].includes(proposal.kind) &&
+      Array.isArray(proposal.tiles) && proposal.tiles.length === 4)) return false
+  if (!Array.isArray(gs.marks ?? []) || !(gs.marks ?? []).every(mark =>
+      isRecord(mark) && Array.isArray(mark.tiles) && mark.tiles.length === 4)) return false
+  if (!Array.isArray(gs.pulses ?? []) || !(gs.pulses ?? []).every(pulse =>
+      isRecord(pulse) && Number.isFinite(pulse.at) && Number.isFinite(pulse.a) && Number.isFinite(pulse.b))) return false
+  if (!isRecord(gs.tuning)) return false
+  for (const key of ['gold', 'slots', 'hearts', 'roundGold', 'roundSlots', 'revealTicks',
+    'releaseUnitGap', 'releaseGroupGap', 'newPlanCost', 'newPlanBuildTicks', 'auraRadius',
+    'rangeBonus', 'delayReduction', 'damageBonus', 'leakSmall', 'leakHeavy', 'weaponFee'])
+    if (!Number.isFinite(gs.tuning[key]) || gs.tuning[key] < 0) return false
+  for (const key of ['recipes', 'rounds', 'initialArmy', 'trades'])
+    if (!Array.isArray(gs.tuning[key])) return false
+  if (gs.round >= Math.max(1, gs.tuning.rounds.length)) return false
+  if (gs.secret.schedule.length !== 0 && gs.secret.schedule.length !== gs.tuning.rounds.length) return false
+  return true
+}
+
 export function storedGame(state) {
   if (!isRecord(state)) return false
   const branch = state.branch !== undefined
@@ -360,6 +454,8 @@ export function storedGame(state) {
     if (!validForkedPathState(state)) return false
   } else if (branch && state.branch === IRONWOOD_ID) {
     if (!validIronwoodState(state)) return false
+  } else if (branch && state.branch === GATHERING_STORM_ID) {
+    if (!validGatheringStormState(state)) return false
   } else if (branch) return false
   const resolved = resolveMode(state.mode, state.area, state.world)
   if (!resolved) return false

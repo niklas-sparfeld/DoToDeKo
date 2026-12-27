@@ -28,6 +28,9 @@ import { deathProgressTotal } from './greatwood.js'
 import { isThreeWatches } from './three-watches-map.js'
 import { isForkedPath } from './forked-path-map.js'
 import { isIronwood } from './ironwood-map.js'
+import { isGatheringStorm } from './gathering-storm-map.js'
+import { inspectGatheringStormGroup } from './gathering-storm.js'
+import { gatheringStormGroupInfo, renderArmyInfo } from './army-ui.js'
 import { TOWER_PRIORITIES, towerAimed, towerPriority } from './tower-targeting.js'
 import { tradeFor, tradeLocked, watchTrades } from './watch-trades.js'
 import { threeWatchesNextGrant, threeWatchesRemaining } from './three-watches.js'
@@ -63,6 +66,10 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   $('enemyClose').onclick = () => {
     app.enemyId = null
     if (app.selection.kind === SELECTION.INSPECT) app.selection = noneSelection()
+    update()
+  }
+  $('armyClose').onclick = () => {
+    app.armyGroupId = null
     update()
   }
   let tip = null
@@ -355,7 +362,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   function renderBranchChoices(g, towers, online, ended) {
     const host = $('branchChoices')
     if (!host) return
-    const eligible = (isForkedPath(g) || isIronwood(g)) && towers.length
+    const eligible = (isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) && towers.length
       ? towers.filter(t => !t.fixed && !t.branch && rules.towers[t.type]?.branches?.length &&
           (t.level ?? 0) + 1 === rules.towers[t.type].levels.length)
       : []
@@ -411,7 +418,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   function renderTargetPriorities(g, towers, online, ended) {
     const host = $('towerPriorities')
     if (!host) return
-    const aimed = (isForkedPath(g) || isIronwood(g)) ? towers.filter(t => towerAimed(g, t)) : []
+    const aimed = (isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) ? towers.filter(t => towerAimed(g, t)) : []
     if (!aimed.length) {
       host.hidden = true
       priorityKey = ''
@@ -461,9 +468,19 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       app.enemyId = null
       if (app.selection.kind === SELECTION.INSPECT) app.selection = noneSelection()
     }
+    const inspectedGroup = app.armyGroupId != null && isGatheringStorm(g)
+      ? inspectGatheringStormGroup(g, app.armyGroupId) : null
+    if (app.armyGroupId != null && !inspectedGroup) app.armyGroupId = null
+    const army = inspectedGroup ? gatheringStormGroupInfo(g, inspectedGroup) : null
+    const armyPanel = $('armyInfo')
+    if (armyPanel) {
+      armyPanel.hidden = !army
+      if (army) renderArmyInfo(armyPanel, army)
+      else delete armyPanel.dataset.armyKey
+    }
     const enemyUnit = app.enemyId != null ? g.units.find((u) => u.id === app.enemyId) : null
     const enemy = enemyUnit ? enemyInfo(g, enemyUnit) : null
-    $('enemyInfo').hidden = !enemy
+    $('enemyInfo').hidden = !enemy || !!army
     if (enemy) renderEnemyInfo($('enemyInfo'), enemy)
     else delete $('enemyInfo').dataset.enemyKey
     if (ranger) hideTip()
@@ -522,7 +539,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       const { cost, sale } = locked && !mixedOld ? { cost: 0, sale: 0 } : towerTotals(g, placed)
       $('upgrade').disabled = locked || fixed || !cost || !online || g.gold < cost
       const capped = placed.every(t => !rules.towers[t.type].levels[t.level + 1])
-      const branchChoice = (isForkedPath(g) || isIronwood(g)) && placed.some(t => !t.branch &&
+      const branchChoice = (isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) && placed.some(t => !t.branch &&
         (t.level ?? 0) + 1 === rules.towers[t.type].levels.length &&
         rules.towers[t.type]?.branches?.length)
       const price = locked ? ''

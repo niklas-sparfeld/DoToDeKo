@@ -188,5 +188,21 @@
       "iron",
       "iron-wood"
     ]
+  },
+  {
+    "id": "gathering-storm",
+    "name": "The Gathering Storm",
+    "act": 1,
+    "world": 15,
+    "area": "forest",
+    "depth": 5,
+    "progressionIndex": 15,
+    "description": "Face a recurring army you can see growing on the forest edge. Ready the team to reveal each round's secret additions, weave weapons and branches across three long roads, and break the storm giant and its escort in the final round.",
+    "blueprint": true,
+    "aliases": [
+      "storm",
+      "gather",
+      "gathering"
+    ]
   }
 ]

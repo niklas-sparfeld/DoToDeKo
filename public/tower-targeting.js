@@ -2,6 +2,7 @@
 import { rules, towerStats } from './config.js'
 import { isForkedPath } from './forked-path-map.js'
 import { isIronwood } from './ironwood-map.js'
+import { isGatheringStorm } from './gathering-storm-map.js'
 import { sectorEnd, x, y } from './world.js'
 import { stepLength } from './pathing.js'
 
@@ -115,7 +116,7 @@ export function chooseTowerCandidate(g, tower, candidates, options = {}) {
 }
 
 export function towerAimed(g, tower) {
-  if (!tower || tower.fixed || tower.weapon || tower.borrowed || !(isForkedPath(g) || isIronwood(g))) return false
+  if (!tower || tower.fixed || tower.weapon || tower.borrowed || !(isForkedPath(g) || isIronwood(g) || isGatheringStorm(g))) return false
   const def = rules.towers?.[tower.type]
   if (!def) return false
   if (def.trade && def.role === 'aura') return false
