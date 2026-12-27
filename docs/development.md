@@ -3,18 +3,19 @@
 Start with the row for your change. Source names without extensions mean
 `public/<name>.js`. Test names mean `<name>.test.mjs` at the repository root.
 See [AGENTS.md](../AGENTS.md) for workflow and publishing.
-For planned work on agent token costs, see the [six-batch plan](agent-cost/README.md).
+For navigation/verification tools and the completed agent-cost evaluation, see
+[agent-cost](agent-cost/README.md).
 For adding a world or Camp road, start with [add-world.md](add-world.md).
 
 | Change | Start here | Related | Focused tests |
 |---|---|---|---|
 | Tower cost or stats | [towers.json](../config/towers.json), [towers guide](../config/README.md#towers) | config, content, `balance/` | content, game, balance |
-| World name, objective or hint | [worlds.json](../config/worlds.json), [progression.json](../config/progression.json), [progression guide](../config/README.md#progression) | German copy in [locales/de.js](../public/locales/de.js), discovery, expedition | content, discovery, i18n, journey |
+| World name, objective or hint | [worlds.json](../config/worlds.json), [progression.json](../config/progression.json), [progression guide](../config/README.md#progression) | German copy in [locales/de/content.js](../public/locales/de/content.js), discovery, expedition | content, discovery, i18n, journey |
 | Content and balance | [JSON guide](../config/README.md), `catalog.mjs` | config, [simulation](balance-simulation.md) | content, game, balance |
 | Building slots in the gold panel | [Per-world split and HUD contract](design/building-slots.md), building-slots | state, act1, actions, hud, hud-builds, roster | act1, journey-orders, blueprint, greatwood |
-| Placement rules and shared construction | construction, actions, blueprint-ui, builders, planners, building-slots | state, sim, expedition, input | construction, builder-input, blueprint, foreman, engineer, journey-orders, roster |
+| Placement rules and shared construction | construction, command-construction, command-blueprint, blueprint-ui, builders, planners, building-slots | state, sim, expedition, input-builder, input-orders | construction, builder-input, blueprint, blueprint-ui, foreman, engineer, journey-orders, roster |
 | HUD and inspection | hud, hud-builds, hud-inventory, hud-status, hud-construction, statView | [building-slots](design/building-slots.md), towerInfo, enemyInfo, draft, [German copy](../public/locales/de.js) | towerInfo, enemyInfo, roster, i18n |
-| Towers, queues, sales | actions, construction, sim | state, towerInfo | blueprint, journey-orders, traversal, construction, game |
+| Towers, queues, sales | actions, command-construction, construction, sim | state, towerInfo | blueprint, journey-orders, traversal, construction, game |
 | Movement and routes | pathing, navigation | world, voxel-world | navigation, traversal, journey |
 | Terrain and exploration | world, explore | land, terrain | worldgen, explore |
 | Endless starts, repeats and retries | state, config | expedition, act1, scene | endless, voxel, roster |

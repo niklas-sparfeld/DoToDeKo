@@ -1,5 +1,7 @@
 # 6. Measure results and decide on optional tools
 
+Implemented result: [06-evaluation-result.md](06-evaluation-result.md).
+
 Use the [original exercises and measurement rules](README.md#comparable-measurements) and Batch 1 records. A decision to keep the repository-native workflow is a valid outcome.
 
 ## Steps
