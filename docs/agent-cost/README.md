@@ -1,6 +1,6 @@
 # Reducing the cost of changing Bramblewatch
 
-Status — Batches 1–3 implemented ([tools result](01-tools-result.md), [tests result](02-tests-result.md), [lifecycle result](03-lifecycle-result.md)); Batches 4–6 are proposed. Keep every reachable feature. The goal is for an agent to find, edit and verify one feature or world without loading unrelated implementation details.
+Status — Batches 1–5 implemented ([tools result](01-tools-result.md), [tests result](02-tests-result.md), [lifecycle result](03-lifecycle-result.md), [features result](05-features-result.md)); Batch 6 is proposed. Keep every reachable feature. The goal is for an agent to find, edit and verify one feature or world without loading unrelated implementation details.
 
 ## Execution order
 
@@ -12,7 +12,7 @@ Read [workflow](../../AGENTS.md), the relevant [development index](../developmen
 | 2 | [Tests and fixtures](02-tests.md) ([result](02-tests-result.md)) | Independently runnable behavior tests, including forest lifecycle coverage |
 | 3 | [World state and persistence](03-lifecycle.md) | Explicit ownership of checkpoints, restoration and branch transitions |
 | 4 | [World integration](04-worlds.md) | One path to find world rules, tick order and presentation |
-| 5 | [Controls, commands and presentation](05-features.md) | Feature edits can stay within the relevant role or command family |
+| 5 | [Controls, commands and presentation](05-features.md) ([result](05-features-result.md)) | Feature edits can stay within the relevant role or command family |
 | 6 | [Measure again and evaluate optional tools](06-evaluation.md) | Evidence for adopting or declining additional tooling |
 
 Work in order. Within a batch, publish small verified changes separately. In particular, land the tests before moving state, and separate mechanical moves from shared logic. Coordinate edits to shared files. At each handoff record the commit, checks, before/after evidence and any remaining exceptions in the selected plan or its linked result. Update the ownership index immediately when a pointer changes. Keep historical detail out of routine instructions.
