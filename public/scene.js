@@ -508,7 +508,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
 
   function sync(g, depths, showGrid, focus, scale, pov) {
     const worldDepth = isForestBoard(g) ? g.branch + ':' + g.width
-      : isSprengplatz(g) ? 'range:' + (g.range?.version ?? 1) : sectorMapDepth(g, 1)
+      : isSprengplatz(g) ? 'range:' + (g.run?.id ?? '') + ':' + (g.range?.version ?? 1) : sectorMapDepth(g, 1)
     const reset = catalog !== rules || mode !== g.mode || seed !== g.seed ||
       mapDepthKey !== worldDepth || routeVersion !== g.routeVersion
     if (reset) {

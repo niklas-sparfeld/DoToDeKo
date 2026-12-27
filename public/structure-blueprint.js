@@ -98,14 +98,7 @@ function bakeBoxes({ id, version = 1, boxes, defaults = {}, groundY = 0, maxCell
               (info.priority === existing.priority && order <= existing.emission))) continue
           const tileDx = Math.floor(wx / 32), tileDy = Math.floor(wz / 32)
           const localI = wx - tileDx * 32, localJ = wz - tileDy * 32
-          const tileKey = tileDx + ',' + tileDy
-          let tile = tiles.get(tileKey)
-          if (!tile) tiles.set(tileKey, tile = { dx: tileDx, dy: tileDy, layers: [], cells: new Map() })
           const layerIndex = vy >> 5
-          const layer = tile.layers[layerIndex] ??= new Uint32Array(1024)
-          layer[localJ * 32 + localI] |= 1 << (vy & 31)
-          const layerKey = vy * 1024 + localJ * 32 + localI
-          tile.cells.set(layerKey, key)
           const anchor = info.anchor === true || (info.anchor === 'base' && wy === bottom) ||
             (info.role === 'structure' && groundY != null && vy === groundY)
           const cell = {
@@ -138,18 +131,16 @@ function bakeBoxes({ id, version = 1, boxes, defaults = {}, groundY = 0, maxCell
     }
   }
   if (cells.size > maxCells) throw Error('Blueprint exceeds cell bound: ' + cells.size + ' > ' + maxCells)
-  // Rebuild tiles occupancy from the winning cells so priority resolution can
-  // never leave a stale bit behind.
-  for (const tile of tiles.values()) {
-    for (let k = 0; k < tile.layers.length; k++) tile.layers[k]?.fill(0)
-    tile.cells.clear()
-  }
+  // Index only winning cells. Blast scans iterate the occupied cells
+  // directly while collision queries use the packed vertical masks.
   for (const cell of cells.values()) {
-    const tile = tiles.get(cell.tileDx + ',' + cell.tileDy)
-    const layerIndex = cell.y >> 5
-    const layer = tile.layers[layerIndex] ??= new Uint32Array(1024)
+    const { tileDx: dx, tileDy: dy } = cell
+    const key = dx + ',' + dy
+    let tile = tiles.get(key)
+    if (!tile) tiles.set(key, tile = { dx, dy, layers: [], cells: [] })
+    const layer = tile.layers[cell.y >> 5] ??= new Uint32Array(1024)
     layer[cell.localJ * 32 + cell.localI] |= 1 << (cell.y & 31)
-    tile.cells.set(cell.y * 1024 + cell.localJ * 32 + cell.localI, cell.key)
+    tile.cells.push(cell)
   }
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity
   let initialUnits = 0

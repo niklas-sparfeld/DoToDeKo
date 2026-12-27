@@ -179,13 +179,13 @@ export function createDraft(app, { send, onDeploy }) {
         actions.className = 'room-actions'
         if (member.bot) {
           actions.append(smallButton(t('room.removeAi'), () => send('removeBot', null, { target: member.seat })))
-        } else if (member.waiting) {
+        } else if (!isSprengplatz(g) && member.waiting) {
           actions.append(smallButton(t('room.aiFillsIn'), () => send('addBot', null, { target: member.seat })))
         }
         if (actions.childElementCount) rows[index].append(actions)
       }
       // Match the waiting room: keep enough visible chairs that adding AI is one click away.
-      for (let n = members.length; n < Math.max(4, members.length + 1); n++) {
+      for (let n = members.length; !isSprengplatz(g) && n < Math.max(4, members.length + 1); n++) {
         const row = document.createElement('li')
         row.className = 'party-vacancy room-vacancy'
         const label = document.createElement('span')

@@ -1,6 +1,6 @@
 # 02 · Structural voxel destruction
 
-[Destructible worlds](destruction.md) · Planned work. Paths below are relative to the repository root or public/.
+[Destructible worlds](destruction.md) · Integrated. Original scope follows. Paths below are relative to the repository root or public/.
 
 Start independently with synthetic server impacts. Own rigid model emitters,
 voxel-grid.js, voxel-world.js resolve and ray queries, a separate damage

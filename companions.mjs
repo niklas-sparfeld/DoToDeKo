@@ -1,3 +1,4 @@
+import { isSprengplatz } from './public/world-policy.js'
 import { createBot, greatwoodChooseSpawn } from './balance/bot.mjs'
 import { act } from './public/actions.js'
 import { rules } from './public/config.js'
@@ -23,6 +24,7 @@ export function initParty(run, saved) {
   run.bots = new Map()
   run.swaps = new Map()
   run.botTick = 0
+  if (isSprengplatz(run.game)) return
   if (Array.isArray(saved)) for (const seat of saved)
     if (Number.isSafeInteger(seat) && seat > 0 && seat <= run.serial) run.bots.set(seat, null)
 }
@@ -104,6 +106,7 @@ export function partyAction(run, seat, command) {
   const { kind, target } = command
   const g = run.game
   if (kind === 'addBot') {
+    if (isSprengplatz(g)) return 'No bots on the range'
     if (target === undefined) {
       run.bots.set(++run.serial, null)
       return

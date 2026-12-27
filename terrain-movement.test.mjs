@@ -232,16 +232,26 @@ test('measured crossings match planned time at different speeds within one tick'
   }
 })
 
-test('split axis probes charge a crossing once and blocked axes still slide', () => {
+test('profile movement keeps both components of a flat diagonal stride', () => {
+  const { g } = ruins()
+  const body = { a: 9, b: 12, z: 0, grounded: true }
+  moveBody(g, body, 0.09, -0.12, 0, walker.radius, walker.height, walkerProfile)
+  assert.deepEqual([body.a, body.b, body.moveDebt], [9.09, 11.88, 0])
+})
+
+test('a diagonal stride pays at the actual contact point and blocked axes still slide', () => {
   const { g, map } = ruins()
   map.elevation[12 * W + 10] = 1
   const profile = { maxUp: 8, maxDown: 8, upCost: 100, downCost: 50 }
-  const body = { a: 9, b: 12, z: 0, vz: 0, grounded: true, moveDebt: 0 }
-  // A diagonal tick crosses the raised tile on one axis and stays on it for the other.
-  moveBody(g, body, 0.15, 0.15, 0, walker.radius, walker.height, profile, { budget: 0.15 })
-  assert.ok(body.moveDebt > 0 || body.a > 9.1)
-  const events = traceMovement(g, 9, 12, 10.15, 12.15, walker.radius, walker.height, profile)
-  assert.equal(events.events.filter(e => e.delta > 0).length, 1)
+  const body = { a: 9.33, b: 12, z: 0, grounded: true }
+  const trace = traceMovement(g, body.a, body.b, 9.42, 12.12, walker.radius, walker.height, profile)
+  assert.equal(trace.events.length, 1)
+  const { distance, cost } = trace.events[0]
+  const moved = moveBody(g, body, 0.09, 0.12, 0, walker.radius, walker.height, profile)
+  assert.equal(moved.ground, 8 / 32)
+  assert.ok(Math.abs(body.a - 9.33 - distance * 0.6) < 1e-6)
+  assert.ok(Math.abs(body.b - 12 - distance * 0.8) < 1e-6)
+  assert.equal(body.moveDebt, cost + Math.round(distance * 1000) - 150)
 
   const slide = ruins()
   slide.map.elevation[12 * W + 9] = 2 // 16 voxels, too high for this profile

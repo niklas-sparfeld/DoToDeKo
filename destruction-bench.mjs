@@ -131,3 +131,43 @@ decodeTimes.sort((a, b) => a - b)
 console.log('edit codec p50/p95 encode (ms)', percentile(encodeTimes, 0.5), percentile(encodeTimes, 0.95),
   'decode', percentile(decodeTimes, 0.5), percentile(decodeTimes, 0.95),
   'chars', encodedText.length, 'hp', structureHealth(wallOwner).hp)
+
+// The small synthetic blast above misses the long shielding rays of an
+// actual grenade. Include simulation and edit encoding for a whole breach.
+const { fresh, act, step, snapshotState, restoreState } = await load('game')
+const { ensureRangeStructure } = await load('range-structure')
+const { RANGE_GRENADE_REFILL_TICKS } = await load('range-impact')
+const cold = performance.now()
+const range = fresh('endless', 1, 7, 'normal', undefined, 'sprengplatz')
+console.log('cold range creation (ms)', (performance.now() - cold).toFixed(3))
+function command(data) {
+  const error = act(range, data, undefined, 1)
+  if (error) throw Error(error)
+}
+command({ kind: 'deploy', type: 'ranger' })
+const ordinary = [], impacts = [], rebuild = []
+for (let i = 0; i < 5; i++) {
+  command({ kind: 'select', slot: 4 })
+  for (const down of [true, false])
+    command({ kind: 'rangerTrigger', down, yaw: Math.PI / 2, pitch: 0 })
+  for (let j = 0; j < RANGE_GRENADE_REFILL_TICKS + 10; j++) {
+    const start = performance.now()
+    step(range)
+    const elapsed = performance.now() - start
+    if (range.range.lastBatch?.tick !== range.tick) {
+      ordinary.push(elapsed)
+      continue
+    }
+    impacts.push(elapsed.toFixed(3))
+    const snapshot = structuredClone(range)
+    const before = performance.now()
+    ensureRangeStructure(snapshot)
+    rebuild.push((performance.now() - before).toFixed(3))
+  }
+}
+if (impacts.length !== 5 || !range.range.edits || !restoreState({}, snapshotState(range)))
+  throw Error('Expected five HE impacts and a restorable breach')
+ordinary.sort((a, b) => a - b)
+console.log('range ordinary tick p95/p99 (ms)', percentile(ordinary, 0.95), percentile(ordinary, 0.99),
+  'HE ticks (ms)', ...impacts, 'snapshot rebuild (ms)', ...rebuild,
+  'final edit bytes', Buffer.byteLength(JSON.stringify(range.range.edits)))

@@ -1,6 +1,6 @@
 // Sprengplatz lifecycle, movement, weapons and impact dispatch. The map is
 // deliberately isolated from campaign progression, waves, flags, bots and
-// supply. Structural/ground edit consumers are attached by later handoffs.
+// supply. Resolve rigid damage after all projectiles have moved.
 import { W, H, cell, worldCell } from './world.js'
 import { emptyExploration } from './explore.js'
 import { topAt, moveBody, campOpen, raycast } from './voxel-world.js'
@@ -319,6 +319,29 @@ function finiteDeep(value, depth = 0) {
   return false
 }
 
+function validOrdnance(r) {
+  const ids = new Set()
+  for (const shot of [...(r.rockets ?? []), ...(r.grenades ?? [])]) {
+    if (!Number.isSafeInteger(shot.id) || shot.id < 1 || shot.id >= r.nextRifleId || ids.has(shot.id) ||
+        shot.role !== 'ranger' || !Number.isSafeInteger(shot.player) || shot.player < 1 ||
+        shot.owner !== shot.player || ![shot.a, shot.b, shot.z].every(finite)) return false
+    ids.add(shot.id)
+  }
+  for (const rocket of r.rockets ?? []) {
+    const d = rocket.direction
+    if (rocket.weapon !== LAUNCHER_ID || rocket.shooterId !== rocket.player ||
+        rocket.generation !== r.generation || rocket.maxRange !== WEAPONS.rocket.range ||
+        !finite(rocket.traveled) || rocket.traveled < 0 || rocket.traveled >= rocket.maxRange ||
+        !d || ![d.a, d.b, d.z].every(finite) || Math.abs(Math.hypot(d.a, d.b, d.z) - 1) > 1e-6) return false
+  }
+  for (const grenade of r.grenades ?? []) {
+    if (grenade.weapon !== 'explosive' || grenade.kind !== grenade.weapon ||
+        ![grenade.va, grenade.vb, grenade.vz].every(finite) ||
+        !Number.isInteger(grenade.fuse) || grenade.fuse <= 0) return false
+  }
+  return true
+}
+
 export function validRangeState(state) {
   if (!state || typeof state !== 'object') return false
   const r = state.range
@@ -331,6 +354,7 @@ export function validRangeState(state) {
   if (r.winner !== null && r.winner !== undefined) return false
   for (const key of ['shots', 'deaths', 'intel', 'grenades', 'grenadeBursts', 'rockets', 'rocketBursts', 'fillers', 'structureEvents'])
     if (!validRangeRecordList(r[key] ?? [])) return false
+  if (!validOrdnance(r)) return false
   if ((r.structureEvents?.length ?? 0) > 64) return false
   if (r.edits !== undefined && !validateRangeStructureEdits(r.edits, { generation: r.generation })) return false
   if (r.impacts !== undefined && (!Array.isArray(r.impacts) ||
@@ -345,7 +369,10 @@ export function validRangeState(state) {
   }
   if (r.saved !== undefined && (r.saved === null || typeof r.saved !== 'object' || Array.isArray(r.saved))) return false
   if (r.buyOrders !== undefined && !Array.isArray(r.buyOrders)) return false
-  if (!finiteDeep(r)) return false
+  // The structure codec bounds edits by blueprint cells. Dense durability
+  // pairs can legitimately exceed the generic event array limit.
+  const { edits, ...records } = r
+  if (!finiteDeep(records)) return false
   return true
 }
 
@@ -468,6 +495,9 @@ function detonateRocketOnContact(g, r, rocket, from, to, fraction, query) {
     b: from.b + (to.b - from.b) * fraction,
     z: from.z + (to.z - from.z) * fraction,
   }
+  // The collision grid treats the outside as solid. Expire at that
+  // boundary, but keep real hits earlier in the same segment.
+  if (query.outOfBounds) return
   const hit = rocketHitInfo(query)
   detonateRocket(g, r, rocket, origin, hit)
 }
@@ -530,13 +560,13 @@ function advanceRocket(g, r, rocket) {
     b: from.b + dir.b * distance,
     z: from.z + dir.z * distance,
   }
-  if (worldCell(g, to.a, to.b) == null || to.z < -1 || to.z > 12) return false
   const query = {}
   const fraction = Math.min(1, raycast(g, from, to, query))
   if (fraction < 1) {
     detonateRocketOnContact(g, r, rocket, from, to, fraction, query)
     return false
   }
+  if (worldCell(g, to.a, to.b) == null || to.z < -1 || to.z > 12) return false
   rocket.a = to.a
   rocket.b = to.b
   rocket.z = to.z

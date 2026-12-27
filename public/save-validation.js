@@ -461,9 +461,10 @@ export function storedGame(state) {
   } else if (branch) return false
   const resolved = resolveMode(state.mode, state.area, state.world)
   if (!resolved) return false
+  if (resolved.world !== SPRENGLPATZ_ID && state.range !== undefined) return false
   if (resolved.world === SPRENGLPATZ_ID) {
     if (state.mode !== 'endless' || state.world !== SPRENGLPATZ_ID ||
-        state.area !== 'range' || state.depth !== 1 || state.frontier !== 1) return false
+        state.area !== 'range' || state.width !== W || state.depth !== 1 || state.frontier !== 1) return false
     if (state.routeVersion !== undefined && state.routeVersion !== 1) return false
     if (state.camp !== undefined || state.light !== undefined || state.branch !== undefined) return false
     if (!validRangeState(state)) return false

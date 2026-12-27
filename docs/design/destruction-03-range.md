@@ -1,6 +1,6 @@
 # 03 · Sprengplatz and Rifleman weapons
 
-[Destructible worlds](destruction.md) · Planned work. Paths below are relative to the repository root or public/.
+[Destructible worlds](destruction.md) · Integrated. Original scope follows. Paths below are relative to the repository root or public/.
 
 Start independently. Own the Endless entry, server policy, range lifecycle,
 weapon definitions, simulation dispatch, German UI, scene integration,
@@ -173,6 +173,6 @@ Follow [development](../development.md) for desktop and multiplayer checks.
 Keep simulation deterministic at 20 Hz and preserve existing worlds and saves.
 
 ```sh
-mise x node@24.20.0 -- node --test endless.test.mjs rifle.test.mjs rifle-skills.test.mjs camp.test.mjs server-runs.test.mjs server-persistence.test.mjs
+mise x node@24.20.0 -- node --test destruction-range.test.mjs endless.test.mjs rifle.test.mjs rifle-skills.test.mjs camp.test.mjs server-runs.test.mjs server-persistence.test.mjs
 mise x node@24.20.0 -- node tools/check.mjs
 ```

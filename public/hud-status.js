@@ -100,6 +100,8 @@ export function createStatusHud(app) {
   function updateBattle(g) {
     const playing = g.phase === 'play'
     const range = isSprengplatz(g)
+    $('resourcePanel').hidden = range
+    $('wavePanel').hidden = range
     const lane = g.area === 'ruins'
     const maxHealth = lane ? rules.wave.lane.nexusHP
       : isThreeWatches(g) ? g.threeWatches.tuning.hearts
@@ -183,7 +185,7 @@ export function createStatusHud(app) {
     } else if (g.area === 'forest' && !playing && !ended()) {
       threats.push(g.mode === 'journey' ? tr('hud.defendKeepPortal', { count: waves(g).length }) : tr('hud.endlessPath'))
     }
-    if (range) $('threats').textContent = tr('deploy.rangeHint')
+    if (range) $('threats').textContent = g.hero.active ? '' : tr('deploy.rangeHint')
     else if (g.camp) {
       if (g.camp.winner != null) $('threats').textContent = ''
       else if (g.hero.type === 'ranger') {

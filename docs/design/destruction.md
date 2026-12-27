@@ -6,11 +6,16 @@ playground. A Rifleman can blow a slit in a wall, shoot through it, widen it
 until they can walk through, then sever a tree trunk and watch the crown fall
 away. A second player sees the same holes and can follow through them.
 
+## Current handoff
+
+Phases 01–03 are integrated on fixed ground. Continue with
+[04 · Excavation and integration](destruction-04-excavation.md). Movement
+profiles and soil edits remain disabled in production. The ownership split
+below records the original integration boundaries.
+
 ## Work split
 
-Planning only. Start 01, 02 and 03 in separate worktrees against the same
-base. Each must pass alone with no imports from unmerged work. The numbers
-identify owners, not a merge order.
+The numbers identify owners. The first three parts have independent tests.
 
 | Handoff | Independent proof | Required before integration |
 | --- | --- | --- |
@@ -19,10 +24,8 @@ identify owners, not a merge order.
 | [03 · Sprengplatz and weapons](destruction-03-range.md) | Start Endless, fire both weapons at intact cover and reset | Nothing |
 | [04 · Excavation and integration](destruction-04-excavation.md) | Dig a trench with different entry and exit costs | 01 plus the joined 02 and 03 range |
 
-**First playable breach.** Once 02 and 03 land, the 03 owner connects the two
-and verifies the range on fixed ground. Do not wait for 01 or excavation.
-Keep this usable even if ground editing never ships. The 04 owner then
-enables movement on authored steps before turning on ground edits.
+**First playable breach.** Keep the fixed-ground range usable even if ground
+editing never ships. Enable movement on authored steps before ground edits.
 
 ## Scope and rollout
 

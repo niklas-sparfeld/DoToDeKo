@@ -29,7 +29,7 @@
   </div>
   <button id="ruin" hidden></button>
   <header>
-    <div class="panel resources" aria-label="Ressourcen">
+    <div class="panel resources" id="resourcePanel" aria-label="Ressourcen">
       <div class="purse">
         <span id="treasury" title="Gemeinsames Gold"><b class="coin"></b><em id="gold">80</em><small>Gold</small></span>
       </div>
@@ -48,7 +48,7 @@
         <span id="buildsA11y" class="builds-a11y"></span>
       </section>
     </div>
-    <div class="panel wave">
+    <div class="panel wave" id="wavePanel">
       <select id="forestDestination" hidden aria-label="Ziel im Tiefwald"></select>
       <div id="waveSummary"><strong id="phase">Planung</strong><small id="count">Warte auf Welle</small><progress id="nexusHealth" aria-labelledby="count" hidden></progress><div id="waveEnemies"></div></div>
       <section id="rookBar" class="rook-bar" hidden aria-label="Rooks Gesundheit">

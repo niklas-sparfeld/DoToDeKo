@@ -218,6 +218,7 @@ export default {
   "room.reconnecting": "Verbinde neu…",
   "room.reconnectingRoom": "Verbindung zur Lobby wird wiederhergestellt…",
   "room.waitingFirst": "Warte auf den ersten Spieler.",
+  "room.rangeReady": "Alle bereit für den Sprengplatz!",
   "room.allReady": "Alle bereit! Bots sind automatisch startklar.",
   "room.waitingPlayers": "Noch nicht bereit · {names}",
   "room.mustReady": "Alle Anwesenden müssen zuerst bereit sein",

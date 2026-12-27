@@ -141,6 +141,7 @@ const exact = new Map([
   ['Select a grenade', 'selectGrenade'],
   ['Rifleman controls only', 'rangerOnly'],
   ['Battle over', 'battleOver'],
+  ['No bots on the range', 'rangeNoBots'],
   ['Choose Rifleman', 'chooseRifleman'],
   ['Squad full', 'squadFull'],
   ['Invalid controls', 'invalidControls'],

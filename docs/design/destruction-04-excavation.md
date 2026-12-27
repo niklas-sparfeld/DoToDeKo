@@ -7,6 +7,37 @@ voxel-world.js ground sampling and the final range tick, save and navigation
 integration. Keep this optional and independently switchable. Existing worlds
 must retain their original surface, movement and weapons.
 
+## Starting point after review
+
+- Keep the fixed-ground baseline in `destruction-range.test.mjs`. Two desktop
+  clients saw the same HE breach and untouched control wall. The server test
+  checks both clients' edits, persisted restart, reconnect and shared reset.
+- Start at `rangeTravel` in `public/range.js`. It still uses legacy landing
+  and idle handling. Follow `travel` in `public/camp.js` for stride and debt.
+  Test actual contact on diagonals. `moveBody` sweeps the requested segment
+  before trying a slide. Give `directedEdge` the Rifleman body and check
+  the reverse direction explicitly. Use the existing profile fixtures in
+  `terrain-movement.test.mjs`.
+- `stepRange` flushes both weapons once. `applyRangeStructureBatch` mutates
+  live owners immediately. Capture any required starting cover before calling
+  it. Its returned dirty tiles currently do not need a range route cache.
+  Keep per-owner mesh revisions separate from the shared geometry revision.
+  Ground-only changes must also invalidate navigation. The current impact
+  queue checks structural permission. Revisit that guard if allowing soil
+  edits independently of rigid damage.
+- `public/range-structure.js` scopes snapshots by range or edit object identity.
+  Keep soil data outside the rigid codec. Its decoded cell limit is derived
+  from the fixed blueprints. Do not reuse the generic event array limit for
+  terrain records. Test reset with damage, movement debt and ordnance together.
+
+Run `destruction-bench.mjs` before and after the integration. It includes a
+real five-grenade breach, normal ticks, client reconstruction and edit bytes.
+The local host replay stayed below one tick per impact after the shielding
+optimization. This measures simulation only. Concurrent VM runs, simultaneous
+worst-case impacts, full SSE bandwidth, retained memory and desktop frame
+times remain unverified. Keep excavation off until the load and safety
+checks pass.
+
 ## Order of work
 
 1. Enable 01's movement profiles on authored steps in Sprengplatz with
@@ -74,6 +105,7 @@ Follow [development](../development.md) for desktop and multiplayer checks.
 Keep simulation deterministic at 20 Hz and preserve existing worlds and saves.
 
 ```sh
-mise x node@24.20.0 -- node --test navigation.test.mjs traversal.test.mjs collision.test.mjs voxel.test.mjs rifle-skills.test.mjs endless.test.mjs server-persistence.test.mjs
+mise x node@24.20.0 -- node --test terrain-movement.test.mjs destruction.test.mjs destruction-range.test.mjs navigation.test.mjs traversal.test.mjs collision.test.mjs voxel.test.mjs rifle-skills.test.mjs endless.test.mjs server-persistence.test.mjs
+mise x node@24.20.0 -- node destruction-bench.mjs
 mise x node@24.20.0 -- node tools/check.mjs
 ```

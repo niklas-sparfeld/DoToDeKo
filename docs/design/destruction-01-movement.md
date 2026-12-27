@@ -1,6 +1,6 @@
 # 01 · Terrain movement
 
-[Destructible worlds](destruction.md) · Planned work. Paths below are relative to the repository root or public/.
+[Destructible worlds](destruction.md) · Integrated. Original scope follows. Paths below are relative to the repository root or public/.
 
 Start independently. Own navigation.js, pathing.js, camp.js movement and
 voxel-world.js moveBody. Use authored height fixtures and existing topAt.
@@ -127,6 +127,6 @@ Follow [development](../development.md) for desktop and multiplayer checks.
 Keep simulation deterministic at 20 Hz and preserve existing worlds and saves.
 
 ```sh
-mise x node@24.20.0 -- node --test navigation.test.mjs traversal.test.mjs camp.test.mjs journey.test.mjs
+mise x node@24.20.0 -- node --test terrain-movement.test.mjs navigation.test.mjs traversal.test.mjs camp.test.mjs journey.test.mjs
 mise x node@24.20.0 -- node tools/check.mjs
 ```

@@ -342,6 +342,7 @@ function footprint(g, a, b, radius, head, ceiling = false, skipRelief = false, g
 const raycastOut = []
 export function raycast(g, from, to, query) {
   if (query) {
+    query.outOfBounds = false
     query.owner = null
     query.ownerId = null
     query.face = null
@@ -356,7 +357,10 @@ export function raycast(g, from, to, query) {
   while (t < 1) {
     const a = crossing(col, x, dx), b = crossing(row, z, dz), end = Math.min(a, b, 1)
     const base = resolve(g, col, row, out)
-    if (y + dy * t < base) return t
+    if (y + dy * t < base) {
+      if (query && base === Infinity) query.outOfBounds = true
+      return t
+    }
     let hit = dy < 0 ? (base - y) / dy : Infinity
     // No relief rises more than four voxels above a foundation.
     if (y + dy * (dy < 0 ? end : t) < base + 4 / 32) {
@@ -523,7 +527,7 @@ export function moveBody(g, f, da, db, z, radius, height, profileArg, options) {
   const budget = Math.max(0, Math.round((options?.budget ?? requested) * 1000))
   const paid = Math.min(debt, budget)
   debt -= paid
-  let remainingBudget = budget - paid
+  const remainingBudget = budget - paid
 
   let startFloor = surfaceFloor(g, f.a, f.b, radius, height, profile)
   if (!Number.isFinite(startFloor)) {
@@ -563,90 +567,41 @@ export function moveBody(g, f, da, db, z, radius, height, profileArg, options) {
   if (!requested || remainingBudget <= 0)
     return { z, ground: startFloor, debt }
 
-  const startA = f.a, startB = f.b
-  let currentVoxel = quantizeVoxels(startFloor)
-  let currentFloor = startFloor
-  let spentExtras = 0
-  const allow = Math.min(1, remainingBudget / (requested * 1000))
-  let reqA = da * allow, reqB = db * allow
-
-  function netUnits(pa, pb) {
-    return Math.round(Math.hypot(pa - startA, pb - startB) * 1000)
-  }
-  function partial(axis, sign) {
-    const allowed = (remainingBudget - spentExtras) / 1000
-    if (!(allowed > 0)) return 0
-    const curAxis = axis === 'a' ? f.a : f.b
-    const perp = axis === 'a' ? Math.abs(f.b - startB) : Math.abs(f.a - startA)
-    if (perp > allowed) return 0
-    const along = Math.sqrt(Math.max(0, allowed * allowed - perp * perp))
-    const fromStart = (curAxis - (axis === 'a' ? startA : startB)) * sign
-    return Math.max(0, along - fromStart)
-  }
-  function tryAxis(axis, delta) {
-    if (!delta) return { ok: true, more: true }
-    const sign = Math.sign(delta)
-    const curA = f.a, curB = f.b
-    const toA = axis === 'a' ? curA + delta : curA
-    const toB = axis === 'b' ? curB + delta : curB
-    const trace = traceMovement(g, curA, curB, toA, toB, radius, height, profile, currentFloor)
-    if (trace.blocked) return { ok: false, more: true }
-    const moveTo = (distance) => {
-      if (axis === 'a') f.a = curA + sign * distance
-      else f.b = curB + sign * distance
-    }
-    if (!trace.events.length) {
-      const needUnits = netUnits(toA, toB)
-      if (needUnits + spentExtras <= remainingBudget) {
-        f.a = toA
-        f.b = toB
-        currentVoxel = trace.floorVoxel
-        currentFloor = trace.floor
-        return { ok: true, more: netUnits + spentExtras < remainingBudget }
-      }
-      moveTo(Math.min(Math.abs(delta), partial(axis, sign)))
-      return { ok: true, more: false }
-    }
-    const segment = Math.abs(delta)
+  // Follow the same segment as directedEdge. Probe individual axes only
+  // for sliding, so a paid step never redirects a diagonal stride.
+  const scale = Math.min(1, remainingBudget / (requested * 1000))
+  function travel(dx, dy) {
+    const length = Math.hypot(dx, dy)
+    const trace = traceMovement(g, f.a, f.b, f.a + dx, f.b + dy, radius, height, profile, startFloor)
+    if (trace.blocked) return null
+    let floor = startFloor, available = remainingBudget
+    let distance = length, lastContact = 0
     for (const event of trace.events) {
-      const distance = Math.min(segment, event.distance)
-      const eventA = axis === 'a' ? curA + sign * distance : curA
-      const eventB = axis === 'b' ? curB + sign * distance : curB
-      const needUnits = netUnits(eventA, eventB)
-      if (needUnits + spentExtras > remainingBudget) {
-        moveTo(Math.min(segment, partial(axis, sign)))
-        return { ok: true, more: false }
+      const horizontal = Math.round(event.distance * 1000)
+      if (horizontal > available) break
+      lastContact = event.distance
+      floor = event.to / 32
+      available -= event.cost
+      if (available < horizontal) {
+        distance = event.distance
+        f.moveDebt = horizontal - available
+        break
       }
-      const left = remainingBudget - needUnits - spentExtras
-      f.a = eventA
-      f.b = eventB
-      currentVoxel = event.to
-      currentFloor = event.to / 32
-      if (event.cost > left) {
-        debt = event.cost - left
-        f.moveDebt = debt
-        return { ok: true, more: false }
-      }
-      spentExtras += event.cost
     }
-    const endUnits = netUnits(toA, toB)
-    if (endUnits + spentExtras <= remainingBudget) {
-      f.a = toA
-      f.b = toB
-      currentVoxel = trace.floorVoxel
-      currentFloor = trace.floor
-      return { ok: true, more: endUnits + spentExtras < remainingBudget }
-    }
-    moveTo(Math.min(segment, partial(axis, sign)))
-    return { ok: true, more: false }
+    // A contact can round down by half a distance unit. Stay on the
+    // paid side of the boundary so the next tick cannot charge it again.
+    if (!f.moveDebt) distance = Math.max(lastContact, Math.min(length, available / 1000))
+    const fraction = distance / length
+    f.a += dx * fraction
+    f.b += dy * fraction
+    return { z, ground: floor, debt: f.moveDebt }
   }
 
-  const first = tryAxis('a', reqA)
-  let more = first.more
-  if (more) {
-    const second = tryAxis('b', reqB)
-    more = second.more
+  const move = travel(da * scale, db * scale)
+  if (move) return move
+  if (da && db) {
+    const slide = travel(da * scale, 0) ?? travel(0, db * scale)
+    if (slide) return slide
   }
-  if (debt > 0) f.moveDebt = debt
-  return { z, ground: currentFloor, debt }
+  return { z, ground: startFloor, debt }
 }

@@ -1,5 +1,5 @@
-// Rifleman world-impact records. This handoff only records authoritative
-// server impacts; structural and ground consumers attach later. Permission is
+// Rifleman world-impact records. Collect one authoritative batch for
+// all world edits after stepping both weapons. Permission is
 // checked before allocating any edit state, so unknown worlds stay unchanged.
 import { GRENADE_ITEMS } from './rifle.js'
 import { worldPolicy } from './world-policy.js'

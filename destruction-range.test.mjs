@@ -11,7 +11,8 @@ import { SHOP_ITEMS, GUNS, PRIMARIES, WEAPONS } from './public/rifle.js'
 import { shopState } from './public/rifle-skills.js'
 import { raycast, topAt, moveBody } from './public/voxel-world.js'
 import { rifleRadius, rangerHeight } from './public/camp-map.js'
-import { structureHealth } from './public/structure-damage.js'
+import { ensureRangeStructure, applyRangeStructureBatch } from './public/range-structure.js'
+import { structureHealth, encodeStructureEdits, decodeStructureEdits } from './public/structure-damage.js'
 import { cell } from './public/world.js'
 import { content } from './public/i18n.js'
 import {
@@ -103,6 +104,9 @@ test('rocket and explosive impacts use the authoritative shape and edit cover', 
   assert.ok(blockedShot < 1, 'intact wall blocks the line of fire')
   const control = g.structureState.ownerAt('wall:control')
   const controlBefore = structureHealth(control)
+  const controlRay = () => raycast(g, { a: 3.5, b: 16, z: 0.53 }, { a: 18, b: 16, z: 0.53 })
+  const intact = controlRay()
+  assert.ok(intact < 1)
 
   assert.equal(aim(g, 1, { yaw: Math.PI / 2 }), undefined)
   fire(g, 1)
@@ -137,8 +141,7 @@ test('rocket and explosive impacts use the authoritative shape and edit cover', 
   assert.ok(g.range.edits && g.range.edits.revision > 0, 'the edit payload is persisted')
   assert.equal(g.range.edits.generation, g.range.generation)
   assert.deepEqual(structureHealth(control), controlBefore, 'the twin control wall is untouched')
-  assert.equal(raycast(g, { a: 3.5, b: 16, z: 0.53 }, { a: 18, b: 16, z: 0.53 }),
-    raycast(g, { a: 3.5, b: 16, z: 0.53 }, { a: 18, b: 16, z: 0.53 }))
+  assert.equal(controlRay(), intact)
 
   // The airborne HE burst has zero direction and no direct hit.
   throwGrenade(g, 1, Math.PI / 2, 1.2)
@@ -250,6 +253,18 @@ test('rocket out of bounds expires harmlessly and can still hit the control wall
   assert.ok(impact.origin.b > 13.5 && impact.origin.b < 18.5)
 })
 
+test('a rocket hits a rim post before the same swept segment leaves the board', () => {
+  const g = range()
+  const f = deploy(g)
+  Object.assign(f, { a: 2.3, b: 2, z: 0 })
+  fire(g, 1, -Math.PI / 2)
+  ticks(g, 3)
+  const impact = g.range.lastBatch?.impacts[0]
+  assert.ok(impact?.origin.a > 0.5 && impact.origin.a < 0.7)
+  assert.equal(impact.hit, undefined)
+  assert.equal(g.range.edits, undefined)
+})
+
 test('forged launcher commands and saves stay unavailable outside Sprengplatz', () => {
   assert.equal(SHOP_ITEMS.some(item => item.id === 'rocket'), false)
   assert.deepEqual(GUNS, ['ak', 'awp', 'pump', 'pistol'])
@@ -291,6 +306,63 @@ test('missing structural permission returns before allocating edit state', () =>
     origin: { a: 1, b: 2, z: 3 }, direction: { a: 0, b: 0, z: 1 },
     radiusVoxels: 32, energy: 240,
   }).weapon, 'rocket')
+})
+
+test('wire reconstruction isolates runs and rejects unversioned structural dispatch', () => {
+  const g = range()
+  const a = structuredClone(g), b = structuredClone(g)
+  const state = ensureRangeStructure(a)
+  assert.notEqual(state, ensureRangeStructure(b))
+  deploy(g)
+  fire(g, 1)
+  ticks(g, 12)
+  delete a.range.version
+  assert.equal(applyRangeStructureBatch(a, g.range.lastBatch), null)
+  assert.equal(state.revision, 0)
+})
+
+test('a heavily destroyed range round-trips with a partially damaged final wall', () => {
+  const g = range()
+  const state = g.structureState
+  state.revision = 2
+  for (const owner of state.owners.values()) {
+    owner.revision = 1
+    owner.removed = new Set(owner.blueprint.cells.keys())
+  }
+  const last = state.ownerAt('wall:front')
+  last.removed = null
+  last.revision = 2
+  last.durability = new Map([[last.blueprint.cells.keys().next().value, 1]])
+  g.range.edits = encodeStructureEdits(state)
+  const copy = {}
+  assert.equal(restoreState(copy, snapshotState(g)), true)
+  assert.equal(copy.structureState.ownerAt('building').revision, 1)
+  assert.equal(copy.structureState.ownerAt(last.id).revision, 2)
+  assert.deepEqual(ensureRangeStructure(structuredClone(g)).ownerAt(last.id).durability, last.durability)
+  assert.throws(() => decodeStructureEdits(g.range.edits, {
+    blueprints: new Map([...state.owners].map(([id, owner]) => [id, owner.blueprint])),
+    maxDecodedCells: 1,
+  }), /decoded cell limit/)
+})
+
+test('stale or misattributed ordnance cannot resume from a save', () => {
+  const g = range()
+  deploy(g)
+  fire(g, 1)
+  step(g)
+  throwGrenade(g)
+  const saved = snapshotState(g)
+  assert.equal(restoreState({}, saved), true)
+  for (const alter of [
+    r => r.rockets[0].generation++,
+    r => r.rockets[0].weapon = 'explosive',
+    r => r.grenades[0].role = 'builder',
+    r => r.grenades[0].id = r.rockets[0].id,
+  ]) {
+    const bad = structuredClone(saved)
+    alter(bad.game.range)
+    assert.equal(restoreState({}, bad), false)
+  }
 })
 
 test('shared reset increments generation, clears edits, ordnance and effects and respawns everyone', () => {
@@ -368,6 +440,7 @@ test('Sprengplatz creates, fires, saves, reconnects and resets across the server
     assert.match(run.name, /^Endlos · /)
     a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
     b = await connect(server.port, { cookie, run: run.id, name: 'Bob' })
+    assert.equal(await action(server.port, a, { kind: 'addBot' }), 409)
     await beginRun(server.port, a)
     assert.equal(await action(server.port, a, { kind: 'deploy', type: 'ranger' }), 204)
     assert.equal(await action(server.port, b, { kind: 'deploy', type: 'ranger' }), 204)
@@ -380,12 +453,15 @@ test('Sprengplatz creates, fires, saves, reconnects and resets across the server
     assert.equal(await action(server.port, a, { kind: 'rangerTrigger', down: false, yaw: Math.PI / 2, pitch: 0, press: 1 }), 204)
     await waitFor(() => savedRun(stateFile, run.id)?.game.range?.lastBatch?.impacts?.some(i => i.weapon === 'rocket'))
     const saved = savedRun(stateFile, run.id).game
-    assert.ok(saved.range.generation >= 1)
+    assert.ok(saved.range.edits.revision > 0)
+    await waitFor(() => b.snapshot.range.edits?.revision === saved.range.edits.revision)
+    assert.deepEqual(b.snapshot.range.edits, saved.range.edits)
     await stopServer(server)
     a.close(); b.close()
 
     server = await startServer(stateFile)
     a = await connect(server.port, { cookie, run: run.id, seat: 1 })
+    assert.deepEqual(a.snapshot.range.edits, saved.range.edits)
     assert.equal(a.snapshot.world, 'sprengplatz')
     assert.equal(a.snapshot.party.filter(p => p.type === 'ranger').length, 2)
     if (!a.snapshot.run.active) await beginRun(server.port, a)

@@ -78,7 +78,7 @@ export function placeStructure(state, blueprint, options = {}) {
   const id = options.ownerId ?? options.id ?? blueprint.id
   if (id == null) throw Error('Structure owner requires an id')
   if (state.owners.has(id)) throw Error('Duplicate structure owner: ' + id)
-  if (!validateBlueprint(blueprint).ok) throw Error('Invalid structure blueprint: ' + blueprint.id)
+  if (!(blueprint.validation ?? validateBlueprint(blueprint)).ok) throw Error('Invalid structure blueprint: ' + blueprint.id)
   const owner = {
     id,
     blueprint,
@@ -169,31 +169,31 @@ export function cellGlobalPosition(owner, cell) {
   }
 }
 
-function ownerLocalCoords(owner, gx, gy, gz) {
-  const x = gx - (owner.col * 32 + 16)
-  const y = gy - owner.baseY
-  const z = gz - (owner.row * 32 + 16)
-  if (x < -512 || x > 511 || z < -512 || z > 511 || y < 0 || y > 4095) return null
-  return { x, y, z }
-}
-
-function cellAtGlobal(owner, gx, gy, gz) {
-  const local = ownerLocalCoords(owner, gx, gy, gz)
-  if (!local) return null
-  const key = packStructureCell(local.x, local.y, local.z)
-  const cell = owner.blueprint.cells.get(key)
-  if (!cell || owner.removed?.has(key)) return null
-  return { owner, cell, key, remaining: owner.durability?.get(key) ?? cell.durability }
-}
-
-function forEachWorldCell(state, gx, gy, gz, fn) {
-  const col = Math.floor(gx / 32), row = Math.floor(gz / 32)
-  const owners = state.tileOwners.get(worldTileKey(col, row))
-  if (!owners?.length) return
-  for (const owner of owners) {
-    const hit = cellAtGlobal(owner, gx, gy, gz)
-    if (hit) fn(hit)
+// Build a temporary, sparse grid for one impact. A ray visits many of
+// the same voxels as adjacent rays. Look up their combined resistance
+// directly instead of resolving owners and local cell keys at each step.
+function shieldGrid(minX, minY, minZ, maxX, maxY, maxZ) {
+  const width = Math.ceil((maxX - minX + 1) / 32)
+  const plane = width * Math.ceil((maxZ - minZ + 1) / 32)
+  const chunks = new Array(plane * Math.ceil((maxY - minY + 1) / 32))
+  return {
+    minX, minY, minZ, width, plane, chunks,
+    left: Infinity, right: -Infinity, bottom: Infinity, top: -Infinity, near: Infinity, far: -Infinity,
   }
+}
+
+function addShield(grid, gx, gy, gz, resistance) {
+  grid.left = Math.min(grid.left, gx)
+  grid.right = Math.max(grid.right, gx + 1)
+  grid.bottom = Math.min(grid.bottom, gy)
+  grid.top = Math.max(grid.top, gy + 1)
+  grid.near = Math.min(grid.near, gz)
+  grid.far = Math.max(grid.far, gz + 1)
+  const x = gx - grid.minX, y = gy - grid.minY, z = gz - grid.minZ
+  const index = (x >> 5) + (z >> 5) * grid.width + (y >> 5) * grid.plane
+  const chunk = grid.chunks[index] ??= new Uint32Array(32768)
+  const i = (x & 31) + ((z & 31) << 5) + ((y & 31) << 10)
+  chunk[i] = Math.min(MAX_IMPACT_ENERGY, chunk[i] + resistance)
 }
 
 export function structureHealth(owner, maxHp = owner.maxHp ?? 100) {
@@ -309,7 +309,7 @@ function nearFaceCenter(origin, direction, cell, gx, gy, gz, face) {
   return { x, y, z }
 }
 
-function shieldCost(state, from, to, energyLimit) {
+function shieldCost(grid, from, to, energyLimit) {
   let ix = Math.floor(from.x), iy = Math.floor(from.y), iz = Math.floor(from.z)
   const ex = Math.floor(to.x), ey = Math.floor(to.y), ez = Math.floor(to.z)
   if (ix === ex && iy === ey && iz === ez) return 0
@@ -324,17 +324,27 @@ function shieldCost(state, from, to, energyLimit) {
   const tDeltaY = dy ? Math.abs(1 / dy) : Infinity
   const tDeltaZ = dz ? Math.abs(1 / dz) : Infinity
   const startX = ix, startY = iy, startZ = iz
+  // The target is inside the occupied bounds. Skip the empty approach
+  // independently per axis, keeping the same additions and corner ties
+  // as the full traversal. Leave the entry crossing to the normal loop.
+  const entry = Math.max(
+    dx ? ((sx > 0 ? grid.left : grid.right) - from.x) / dx : 0,
+    dy ? ((sy > 0 ? grid.bottom : grid.top) - from.y) / dy : 0,
+    dz ? ((sz > 0 ? grid.near : grid.far) - from.z) / dz : 0,
+  ) - 1e-9
+  while (tMaxX < entry) { ix += sx; tMaxX += tDeltaX }
+  while (tMaxY < entry) { iy += sy; tMaxY += tDeltaY }
+  while (tMaxZ < entry) { iz += sz; tMaxZ += tDeltaZ }
   let cost = 0
   for (let steps = 0; steps < 512; steps++) {
     if (ix === ex && iy === ey && iz === ez) break
     if (!(ix === startX && iy === startY && iz === startZ)) {
-      let stopped = false
-      forEachWorldCell(state, ix, iy, iz, ({ cell, remaining }) => {
-        if (stopped) return
-        cost += remaining + cell.armor
-        if (cost >= energyLimit) stopped = true
-      })
-      if (stopped) return cost
+      const x = ix - grid.minX, y = iy - grid.minY, z = iz - grid.minZ
+      const chunk = grid.chunks[(x >> 5) + (z >> 5) * grid.width + (y >> 5) * grid.plane]
+      if (chunk) {
+        cost += chunk[(x & 31) + ((z & 31) << 5) + ((y & 31) << 10)]
+        if (cost >= energyLimit) return cost
+      }
     }
     const next = Math.min(tMaxX, tMaxY, tMaxZ)
     if (!Number.isFinite(next)) break
@@ -495,6 +505,7 @@ function encodeOwnerEdits(owner) {
   const tombstone = (owner.removed?.size ?? 0) >= owner.blueprint.cells.size
   const record = {
     id: owner.id,
+    revision: owner.revision,
     blueprint: { id: owner.blueprintId, revision: owner.blueprintVersion },
   }
   if (tombstone) {
@@ -612,12 +623,16 @@ export function decodeStructureEdits(payload, options = {}) {
     if (!record.blueprint || record.blueprint.id == null || record.blueprint.revision == null)
       throw Error('Missing structure edit blueprint pin')
     const blueprint = resolveBlueprint(options.blueprints, record.blueprint.id, record.blueprint.revision)
+    const revision = record.revision ?? payload.revision
+    if (!Number.isSafeInteger(revision) || revision < 0 || revision > payload.revision)
+      throw Error('Invalid structure owner revision')
     const removed = new Set(), durability = new Map()
     if (record.tombstone) {
       if (record.tombstone !== true || record.chunks != null) throw Error('Invalid tombstone edit')
-      for (const cell of blueprint.cells.values()) removed.add(cell.key)
       decodedCells += blueprint.cells.size
-      owners.set(record.id, { id: record.id, blueprintId: blueprint.id, blueprintRevision: blueprint.version, removed, durability })
+      if (decodedCells > maxCells) throw Error('Structure edit decoded cell limit exceeded')
+      for (const cell of blueprint.cells.values()) removed.add(cell.key)
+      owners.set(record.id, { id: record.id, revision, blueprintId: blueprint.id, blueprintRevision: blueprint.version, removed, durability })
       continue
     }
     if (!Array.isArray(record.chunks)) throw Error('Invalid structure edit chunks')
@@ -692,7 +707,7 @@ export function decodeStructureEdits(payload, options = {}) {
       }
     }
     owners.set(record.id, {
-      id: record.id, blueprintId: blueprint.id, blueprintRevision: blueprint.version,
+      id: record.id, revision, blueprintId: blueprint.id, blueprintRevision: blueprint.version,
       removed, durability,
     })
   }
@@ -746,10 +761,10 @@ export function restoreStructureEdits(state, payload, options = {}) {
     }
     recomputeStructureUnits(owner)
     owner.viewCache.clear()
+    owner.revision = record.revision
     owners.set(id, owner)
   }
   state.revision = Math.max(state.revision, decoded.revision)
-  for (const owner of owners.values()) owner.revision = state.revision
   return { ...decoded, owners }
 }
 
@@ -855,54 +870,32 @@ export function applyImpactBatch(state, impacts, options = {}) {
     for (let row = minRow; row <= maxRow; row++) for (let col = minCol; col <= maxCol; col++) {
       for (const owner of state.tileOwners.get(worldTileKey(col, row)) ?? []) owners.add(owner)
     }
+    const grid = shieldGrid(minGx, minGy, minGz, maxGx, maxGy, maxGz)
+    const targets = []
     for (const owner of owners) {
       for (const tile of owner.blueprint.tiles.values()) {
         const tileCol = owner.col + tile.dx, tileRow = owner.row + tile.dy
         if (tileCol < minCol || tileCol > maxCol || tileRow < minRow || tileRow > maxRow) continue
-        const li0 = Math.max(0, minGx - tileCol * 32), li1 = Math.min(31, maxGx - tileCol * 32)
-        const lj0 = Math.max(0, minGz - tileRow * 32), lj1 = Math.min(31, maxGz - tileRow * 32)
-        const vy0 = Math.max(0, minGy - owner.baseY), vy1 = Math.min(4095, maxGy - owner.baseY)
-        if (li0 > li1 || lj0 > lj1 || vy0 > vy1) continue
-        for (let kLayer = vy0 >> 5; kLayer <= (vy1 >> 5); kLayer++) {
-          const layer = tile.layers[kLayer]
-          if (!layer) continue
-          const minBit = Math.max(0, vy0 - kLayer * 32)
-          const maxBit = Math.min(31, vy1 - kLayer * 32)
-          for (let lj = lj0; lj <= lj1; lj++) {
-            for (let li = li0; li <= li1; li++) {
-              let bits = layer[lj * 32 + li]
-              if (!bits) continue
-              bits &= (-1 << minBit) & (-1 >>> Math.max(0, 31 - maxBit))
-              while (bits) {
-                const low = bits & -bits
-                const bit = 31 - Math.clz32(low)
-                bits ^= low
-                const vy = kLayer * 32 + bit
-                const key = tile.cells.get(vy * 1024 + lj * 32 + li)
-                if (key == null || owner.removed?.has(key)) continue
-                const cell = owner.blueprint.cells.get(key)
-                if (!cell) continue
-                const gx = tileCol * 32 + li, gy = owner.baseY + vy, gz = tileRow * 32 + lj
-                const dx = gx + 0.5 - origin.x
-                const dy = gy + 0.5 - origin.y
-                const dz = gz + 0.5 - origin.z
-                const distSq = dx * dx + dy * dy + dz * dz
-                if (distSq > radiusSq) continue
-                const falloff = Math.max(0, Math.floor((impact.energy * (radiusSq - distSq)) / radiusSq))
-                if (falloff <= 0) continue
-                const shielding = shieldCost(state, origin, { x: gx + 0.5, y: gy + 0.5, z: gz + 0.5 }, falloff)
-                const net = falloff - shielding
-                if (net <= 0) continue
-                const afterArmor = net - cell.armor
-                if (afterArmor <= 0) continue
-                const amount = Math.floor((afterArmor * cell.vulnerability + 500) / 1000)
-                if (amount <= 0) continue
-                addDamage(owner, key, amount)
-              }
-            }
-          }
+        for (const cell of tile.cells) {
+          const gx = tileCol * 32 + cell.localI, gy = owner.baseY + cell.y, gz = tileRow * 32 + cell.localJ
+          if (gx < minGx || gx > maxGx || gy < minGy || gy > maxGy || gz < minGz || gz > maxGz ||
+              owner.removed?.has(cell.key)) continue
+          addShield(grid, gx, gy, gz, (owner.durability?.get(cell.key) ?? cell.durability) + cell.armor)
+          const dx = gx + 0.5 - origin.x, dy = gy + 0.5 - origin.y, dz = gz + 0.5 - origin.z
+          const distSq = dx * dx + dy * dy + dz * dz
+          if (distSq > radiusSq) continue
+          const falloff = Math.floor((impact.energy * (radiusSq - distSq)) / radiusSq)
+          if (falloff > cell.armor) targets.push({ owner, cell, falloff, x: gx + 0.5, y: gy + 0.5, z: gz + 0.5 })
         }
       }
+    }
+    for (const target of targets) {
+      const { cell, owner, falloff } = target
+      const energy = falloff - cell.armor
+      const net = energy - shieldCost(grid, origin, target, energy)
+      if (net <= 0) continue
+      const amount = Math.floor((net * cell.vulnerability + 500) / 1000)
+      if (amount > 0) addDamage(owner, cell.key, amount)
     }
   }
   if (!damage.size) {
@@ -996,6 +989,7 @@ export function applyImpactBatch(state, impacts, options = {}) {
   for (const entry of pending) entry.owner.revision = state.revision
   const events = []
   const edits = []
+  let eventCount = 0
   for (const { owner, destroyed, cracked, detached } of pending) {
     const health = structureHealth(owner)
     const summary = {
@@ -1010,26 +1004,30 @@ export function applyImpactBatch(state, impacts, options = {}) {
     }
     ownerResults.push(summary)
     edits.push(encodeOwnerEdits(owner))
-    if (detached.length) {
+    eventCount += destroyed.length + cracked.length + (detached.length ? 1 : 0)
+    if (detached.length && events.length < MAX_EVENTS) {
       events.push({
         type: 'collapse', tick: maxTick, ownerId: owner.id, count: detached.length,
         cells: detached.slice(0, 8).map(cell => ({ x: cell.x, y: cell.y, z: cell.z })),
       })
     }
-    for (const cell of destroyed.slice().sort((a, b) => a.key - b.key)) {
+    // Damage keys were sorted before application. Stop allocating
+    // cosmetic events as soon as the batch is full.
+    for (const cell of destroyed) {
+      if (events.length === MAX_EVENTS) break
       events.push({
         type: 'destroy', tick: maxTick, ownerId: owner.id, cell: { x: cell.x, y: cell.y, z: cell.z },
         material: cell.material, color: cell.color,
       })
     }
-    for (const entry of cracked.slice().sort((a, b) => a.cell.key - b.cell.key)) {
+    for (const entry of cracked) {
+      if (events.length === MAX_EVENTS) break
       events.push({
         type: 'crack', tick: maxTick, ownerId: owner.id, cell: { x: entry.cell.x, y: entry.cell.y, z: entry.cell.z },
         material: entry.cell.material, remaining: entry.remaining,
       })
     }
   }
-  const bounded = events.slice(0, MAX_EVENTS)
   return {
     permission: true,
     accepted: accepted.length,
@@ -1041,8 +1039,8 @@ export function applyImpactBatch(state, impacts, options = {}) {
     dirtyTiles: [...dirtyTiles].sort((a, b) => a - b),
     edits,
     owners: ownerResults,
-    events: bounded,
-    eventsTruncated: events.length > MAX_EVENTS,
+    events,
+    eventsTruncated: eventCount > MAX_EVENTS,
     tick: maxTick,
   }
 }

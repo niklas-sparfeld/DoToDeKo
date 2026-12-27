@@ -11,7 +11,7 @@ import {
   STRUCTURE_EDITS_VERSION,
 } from './structure-damage.js'
 import { rangeObjects } from './range-models.js'
-import { SPRENGLPATZ_ID, SPRENGLPATZ_VERSION, isSprengplatz } from './world-policy.js'
+import { SPRENGLPATZ_ID, SPRENGLPATZ_VERSION, isSprengplatz, structuralEditsAllowed } from './world-policy.js'
 
 export const STRUCTURE_EVENT_TICKS = 14
 export const MAX_STRUCTURE_EVENTS = 64
@@ -73,34 +73,17 @@ function editsFor(g) {
   return edits && typeof edits === 'object' && !Array.isArray(edits) ? edits : null
 }
 
-const pristineStates = new Map()
-const editStates = new WeakMap()
-
-function stateFor(generation, edits) {
-  if (edits) {
-    const cached = editStates.get(edits)
-    if (cached && cached.generation === generation && cached.revision === (edits.revision ?? 0)) {
-      return { state: cached.state, fresh: false }
-    }
-  } else {
-    const cached = pristineStates.get(generation)
-    if (cached) return { state: cached, fresh: false }
-  }
-  const state = createRangeStructure({ generation })
-  if (edits) {
-    restoreStructureEdits(state, edits, {
-      world: SPRENGLPATZ_ID,
-      generation,
-      blueprints: rangeBlueprints(),
-    })
-    editStates.set(edits, {
-      state, generation, revision: Number.isInteger(edits.revision) ? edits.revision : 0,
-    })
-  } else {
-    pristineStates.set(generation, state)
-  }
-  return { state, fresh: true }
+// A legal range can lose every cell, including whole owners.
+function codecOptions(generation) {
+  const blueprints = rangeBlueprints()
+  let maxDecodedCells = 0
+  for (const blueprint of blueprints.values()) maxDecodedCells += blueprint.cells.size
+  return { world: SPRENGLPATZ_ID, generation, blueprints, maxDecodedCells }
 }
+
+// Interpolated frames share their snapshot's range. SSE patches preserve
+// unchanged edit objects. Never share mutable owners by generation alone.
+const snapshotStates = new WeakMap()
 
 // Lazily ensure a current runtime structure state for a range snapshot. Server
 // game objects already carry one; client wire snapshots rebuild from edits.
@@ -115,27 +98,28 @@ export function ensureRangeStructure(g) {
       existing.revision === revision) {
     return existing
   }
-  const { state, fresh } = stateFor(generation, edits)
-  if (fresh || existing !== state) attachRangeStructure(g, state)
-  return state
+  const key = edits ?? g.range
+  const cached = snapshotStates.get(key)
+  if (cached?.layoutGeneration === generation && cached.revision === revision)
+    return attachRangeStructure(g, cached)
+  const state = createRangeStructure({ generation })
+  if (edits) restoreStructureEdits(state, edits, codecOptions(generation))
+  if (key) snapshotStates.set(key, state)
+  return attachRangeStructure(g, state)
 }
 
 export function validateRangeStructureEdits(edits, options = {}) {
   if (edits === undefined || edits === null) return true
   const generation = options.generation
   try {
-    const payload = typeof edits === 'string' ? JSON.parse(edits) : edits
+    const payload = edits
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return false
     if (payload.version !== STRUCTURE_EDITS_VERSION) return false
     if (payload.world !== SPRENGLPATZ_ID) return false
     if (payload.run !== null && payload.run !== undefined) return false
     if (generation != null && payload.generation !== generation) return false
     if (!Number.isInteger(payload.revision) || payload.revision < 0) return false
-    const decoded = decodeStructureEdits(payload, {
-      world: SPRENGLPATZ_ID,
-      generation: generation ?? payload.generation,
-      blueprints: rangeBlueprints(),
-    })
+    const decoded = decodeStructureEdits(payload, codecOptions(generation ?? payload.generation))
     const blueprints = rangeBlueprints()
     for (const [id, owner] of decoded.owners) {
       if (!blueprints.has(id)) return false
@@ -150,15 +134,8 @@ export function validateRangeStructureEdits(edits, options = {}) {
 export function normalizeRangeStructure(g) {
   const r = g.range
   const generation = r.generation
-  let state = createRangeStructure({ generation })
-  if (r.edits != null) {
-    restoreStructureEdits(state, r.edits, {
-      world: SPRENGLPATZ_ID,
-      generation,
-      blueprints: rangeBlueprints(),
-    })
-    if (!r.edits || typeof r.edits !== 'object') delete r.edits
-  }
+  const state = createRangeStructure({ generation })
+  if (r.edits != null) restoreStructureEdits(state, r.edits, codecOptions(generation))
   if (r.edits == null) delete r.edits
   attachRangeStructure(g, state)
   return state
@@ -174,7 +151,7 @@ export function resetRangeStructure(g) {
 export function applyRangeStructureBatch(g, batch) {
   const r = g?.range
   if (!r || !batch || !Array.isArray(batch.impacts)) return null
-  if (!g.structureState && !isSprengplatz(g)) return null
+  if (!structuralEditsAllowed(g)) return null
   if (batch.generation !== r.generation) return null
   const state = ensureRangeStructure(g)
   if (!state || state.layoutGeneration !== r.generation) return null
@@ -183,7 +160,12 @@ export function applyRangeStructureBatch(g, batch) {
     layoutGeneration: r.generation,
   })
   if (result.changed) {
-    r.edits = encodeStructureEdits(state)
+    // Reuse the records just encoded by the batch and retain unchanged
+    // records by identity for the wire diff.
+    const records = new Map((r.edits?.owners ?? []).map(record => [record.id, record]))
+    for (const record of result.edits) records.set(record.id, record)
+    r.edits = encodeStructureEdits(state, { owners: [] })
+    r.edits.owners = [...records.values()].sort((a, b) => String(a.id).localeCompare(String(b.id)))
     const events = Array.isArray(r.structureEvents) ? r.structureEvents : []
     for (const event of result.events) {
       events.push({ ...event, generation: r.generation })

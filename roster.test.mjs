@@ -107,8 +107,22 @@ test('team building counter stays visible in every shared building mode', t => {
     const hud = createHud(app, { send() {}, toast() {}, drafting() {} })
     hud.refreshCatalog()
     hud.update()
+    assert.equal(elements.get('resourcePanel').hidden, false)
     assert.equal(elements.get('buildsTeam').hidden, false, `${g.mode} ${g.branch ?? g.area}`)
   }
+})
+
+test('the practice range hides building resources and wave controls', t => {
+  const { elements } = fakeDom(t)
+  const g = fresh('endless', 1, 7, 'normal', undefined, 'sprengplatz')
+  assert.equal(act(g, { kind: 'deploy', type: 'ranger' }), undefined)
+  g.hero = g.party[0]
+  const app = { g, seat: 1, online: true, selection: noneSelection(), keys: new Set(), arrows: new Set() }
+  const hud = createHud(app, { send() {}, toast() {}, drafting() {} })
+  hud.refreshCatalog()
+  hud.update()
+  assert.equal(elements.get('resourcePanel').hidden, true)
+  assert.equal(elements.get('wavePanel').hidden, true)
 })
 
 test('dashboard summarizes tower slots and normalized Warden items', () => {

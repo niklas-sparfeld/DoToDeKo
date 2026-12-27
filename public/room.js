@@ -1,4 +1,5 @@
 // Pre-run waiting room: reserve or fill seats with players and AI, then start.
+import { isSprengplatz } from './world-policy.js'
 import { renderPlayerList, rosterKey, playerName, displayRole } from './roster.js'
 import { modeNames, areas } from './draft.js'
 import { t, tn, content } from './i18n.js'
@@ -31,6 +32,8 @@ export function createRoom(app, { send, onLeave, beforeStart = null }) {
 
   function render(snapshot) {
     const run = snapshot.run
+    const range = isSprengplatz(snapshot)
+    dialog.querySelector('.dialog-note').hidden = range
     const roster = run.roster ?? []
     const me = roster.find(p => p.seat === app.seat)
     const connected = roster.filter(p => p.online && !p.bot)
@@ -59,13 +62,13 @@ export function createRoom(app, { send, onLeave, beforeStart = null }) {
       actions.className = 'room-actions'
       if (member.bot) {
         button(actions, t('room.removeAi'), () => send('removeBot', null, { target: member.seat }))
-      } else if (member.waiting) {
+      } else if (!range && member.waiting) {
         button(actions, t('room.aiFillsIn'), () => send('addBot', null, { target: member.seat }))
       }
       if (actions.childElementCount) row.append(actions)
     }
     // Keep enough visible chairs that adding AI is always one obvious click away.
-    for (let n = roster.length; n < Math.max(4, roster.length + 1); n++) {
+    for (let n = roster.length; !range && n < Math.max(4, roster.length + 1); n++) {
       const row = document.createElement('li')
       row.className = 'party-vacancy room-vacancy'
       const label = document.createElement('span')
@@ -91,7 +94,7 @@ export function createRoom(app, { send, onLeave, beforeStart = null }) {
       : !connected.length
         ? t('room.waitingFirst')
         : allReady
-          ? t('room.allReady')
+          ? t(range ? 'room.rangeReady' : 'room.allReady')
           : t('room.waitingPlayers', { names: notReady.map(playerName).join(', ') })
     hint.className = 'room-hint' + (allReady && app.online ? ' ready' : '')
   }
