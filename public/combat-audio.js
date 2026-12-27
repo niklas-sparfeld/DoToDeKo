@@ -252,7 +252,31 @@ function startAmbience(kind = 'wind') {
   }
 }
 
+const rangeClips = new Map()
+
 export const combatAudio = {
+  preloadRange() {
+    for (const name of ['launch', 'detonation']) {
+      if (rangeClips.has(name)) continue
+      rangeClips.set(name, null)
+      fetch('/audio/sfx/' + name + '.mp3')
+        .then(response => response.ok ? response.arrayBuffer() : null)
+        .then(data => data && combatAudio.decode(data))
+        .then(buffer => rangeClips.set(name, buffer))
+        .catch(() => {})
+    }
+  },
+  rocketLaunch({ gain, pan }) {
+    const c = running()
+    if (!c) return
+    const out = output(c, gain, pan)
+    if (!combatAudio.playClip(rangeClips.get('launch'), { gain, pan }))
+      thump(c, out, { duration: 0.2, volume: 0.5, from: 190, to: 55 })
+    burst(c, out, { start: 0.05, duration: 0.85, volume: 0.7, from: 3400, to: 240, q: 0.45 })
+  },
+  rangeBlast(detail) {
+    if (!combatAudio.playClip(rangeClips.get('detonation'), detail)) combatAudio.grenadeBlast(detail)
+  },
   arm() {
     const c = ensure()
     if (!c) return false
@@ -539,7 +563,7 @@ export function isRoundStart(previous, snapshot) {
 }
 
 function storeOf(g) {
-  return g?.camp ?? g?.greatwood?.rifle ?? g?.light ?? null
+  return g?.range ?? g?.camp ?? g?.greatwood?.rifle ?? g?.light ?? null
 }
 
 function shotKey(shot) {
@@ -554,6 +578,7 @@ function towerShotKey(shot) {
 }
 
 function burstKey(burst) {
+  if (burst.id != null) return burst.kind + ':' + burst.id
   return [burst.a, burst.b, burst.z, burst.team ?? 0]
     .map(value => typeof value === 'number' ? value.toFixed(3) : String(value ?? '')).join('|')
 }
@@ -590,6 +615,7 @@ export function createCombatSoundTracker(audio = combatAudio, view) {
   const seenShots = new Set()
   const seenGrenades = new Set()
   const seenBursts = new Set()
+  let seenRockets = new Set()
   const seenTowerShots = new Set()
   const unitHp = new Map()
   let lastTime = null
@@ -622,7 +648,7 @@ export function createCombatSoundTracker(audio = combatAudio, view) {
   function updateRanger(g, seat, listener) {
     const store = storeOf(g)
     if (!store) return
-    const mode = g.camp ? 'camp' : g.greatwood?.rifle ? 'greatwood' : g.light ? `light:${g.area ?? ''}:${g.depth ?? ''}:${g.light.location ?? ''}` : ''
+    const mode = g.range ? 'range:' + g.range.generation : g.camp ? 'camp' : g.greatwood?.rifle ? 'greatwood' : g.light ? `light:${g.area ?? ''}:${g.depth ?? ''}:${g.light.location ?? ''}` : ''
     const time = Number.isFinite(store.time) ? store.time : 0
     if ((lastTime != null && time < lastTime) || (lastMode && mode !== lastMode)) {
       seenShots.clear()
@@ -634,12 +660,29 @@ export function createCombatSoundTracker(audio = combatAudio, view) {
     lastTime = time
     const shots = Array.isArray(store.shots) ? store.shots : []
     const grenades = Array.isArray(store.grenades) ? store.grenades : []
-    const bursts = Array.isArray(store.grenadeBursts) ? store.grenadeBursts : []
+    const bursts = store.grenadeBursts ?? []
+    // A close impact can skip the in-flight snapshot entirely. Carry the
+    // launch identity through the burst to cover that case without echoes.
+    if (g.range) {
+      if (!primed) audio.preloadRange?.()
+      const live = new Set()
+      for (const rocket of [...store.rockets, ...store.rocketBursts]) {
+        if (rocket.id == null || live.has(rocket.id)) continue
+        live.add(rocket.id)
+        if (!primed || seenRockets.has(rocket.id)) continue
+        audio.rocketLaunch?.({
+          gain: distanceGain(listener, rocket.a, rocket.b, rocket.player === seat),
+          pan: panFor(listener, rocket.a, rocket.b),
+        })
+      }
+      seenRockets = live
+    }
+    const impacts = g.range ? [...bursts, ...store.rocketBursts] : bursts
     if (!primed) {
       primed = true
       for (const s of shots) seenShots.add(shotKey(s))
       for (const gr of grenades) seenGrenades.add('g' + (gr.id ?? `${gr.a}|${gr.b}`))
-      for (const b of bursts) seenBursts.add(burstKey(b))
+      for (const b of impacts) seenBursts.add(burstKey(b))
       return
     }
     const liveShots = new Set()
@@ -673,16 +716,18 @@ export function createCombatSoundTracker(audio = combatAudio, view) {
     for (const key of seenGrenades) if (!liveGrenades.has(key)) seenGrenades.delete(key)
 
     const liveBursts = new Set()
-    for (const blast of bursts) {
+    for (const blast of impacts) {
       const key = burstKey(blast)
       liveBursts.add(key)
       if (seenBursts.has(key)) continue
       seenBursts.add(key)
       const own = seat != null && blast.player === seat
-      audio.grenadeBlast?.({
+      const detail = {
         gain: distanceGain(listener, blast.a, blast.b, own),
         pan: panFor(listener, blast.a, blast.b),
-      })
+      }
+      if (g.range) audio.rangeBlast?.(detail)
+      else audio.grenadeBlast?.(detail)
     }
     for (const key of seenBursts) if (!liveBursts.has(key)) seenBursts.delete(key)
   }

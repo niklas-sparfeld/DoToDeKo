@@ -247,6 +247,7 @@ export function terrainBase(map, id) {
 }
 
 export function terrainGrid(map, id) {
+  if (map.area === 'range') return map.rangeGrid?.(id) ?? null
   if (isForestMap(map)) return null
   if (id === START || id === END || localTree(map, id) || flatGround(map, x(id), y(id))) return null
   return landForMap(map).tileGrid(groundTheme(map.area), x(id), y(id))

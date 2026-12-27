@@ -17,7 +17,7 @@ import {
   setStructureWidth, structureEditsEnabled, cellGlobalPosition,
 } from './public/structure-damage.js'
 import {
-  buildStructureChunkMesh, structureMeshGeometry, replaceStructureMesh,
+  changedStructureChunks, buildStructureChunkMesh, structureMeshGeometry, replaceStructureMesh,
   MAX_CHUNK_FLAMES,
 } from './public/structure-mesh.js'
 import { STRUCTURE_MATERIALS, parseStructureColor } from './public/structure-material.js'
@@ -750,4 +750,15 @@ test('intact local-cell helpers map between owners and world tiles consistently'
   assert.ok(left && right)
   assert.equal(left.toLocalCell({ x: 16, y: 0, z: 16 }).x, 0)
   assert.equal(right.toLocalCell({ x: 0, y: 0, z: 16 }).x, 16)
+})
+
+test('a wire damage patch remeshes its exposed seams and skips unrelated chunks', () => {
+  const keys = ['0,0,0', '1,0,0', '0,0,1', '0,-1,0', '0,0,2', '1,1,0']
+  const blueprint = { chunks: new Map(keys.map(key => [key, {}])) }
+  const untouched = { chunk: [0, 0, 2] }
+  const before = { chunks: [untouched] }
+  const after = { chunks: [untouched, { chunk: [0, 0, 0] }] }
+  assert.deepEqual(changedStructureChunks(blueprint, before, after).sort(), keys.slice(0, 4).sort())
+  assert.deepEqual(changedStructureChunks(blueprint, after, before).sort(), keys.slice(0, 4).sort())
+  assert.deepEqual(changedStructureChunks(blueprint, after, { tombstone: true }), keys)
 })

@@ -507,22 +507,7 @@ export function rangerView(scene, lit, effects) {
         glowMat[1], 0.07,
       )
     }
-    for (const b of c.rocketBursts ?? []) {
-      const k = Math.max(0, Math.min(1, (b.life ?? 0) / 9))
-      const max = b.radius ?? 1
-      const r = max * (0.3 + (1 - k) * 0.7)
-      const z = (b.z ?? 0) + 0.06
-      put(ring, paint(0xffc15c), b.a, z, b.b, r, r, 1).rotation.x = -Math.PI / 2
-      put(ring, paint(0xfff0b0), b.a, z + 0.02, b.b, r * 0.58, r * 0.58, 1).rotation.x = -Math.PI / 2
-      for (let i = 0; i < 8; i++) {
-        const ang = i * 0.7854 + (b.a + b.b)
-        const lift = 0.1 + k * 0.45 + (i % 3) * 0.09
-        put(pixel, paint(i % 2 ? 0xffd47a : 0xff7d3c),
-          b.a + Math.cos(ang) * r * 0.5, z + lift, b.b + Math.sin(ang) * r * 0.5,
-          0.07 + k * 0.06, 0.07 + k * 0.06, 0.07 + k * 0.06)
-      }
-    }
-    for (const b of c.grenadeBursts ?? []) {
+    if (!g?.range) for (const b of c.grenadeBursts ?? []) {
       const k = Math.max(0, Math.min(1, (b.life ?? 0) / 8))
       const max = b.radius ?? 3.2
       const r = max * (0.25 + (1 - k) * 0.75)

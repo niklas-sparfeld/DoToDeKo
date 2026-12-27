@@ -1206,7 +1206,7 @@ export function mapAt(g, i) {
       }
       return 0
     }
-    cache.rangeMap = map = { ...map, rangeDepthAt }
+    cache.rangeMap = map = { ...map, rangeDepthAt, rangeGrid: id => g.rangeGroundState?.relief.get(id)?.grid ?? null }
   }
   if (i >= 0 && i < size) cache.byTile[i] = map
   return map

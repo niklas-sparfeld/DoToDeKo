@@ -35,9 +35,11 @@ import { pingColor, PING_TICKS } from './ping.js'
 import { isBuilderType } from './builders.js'
 import { skinForSeat } from './skins.js'
 import { isSprengplatz } from './world-policy.js'
+import { rangeBlasts } from './range-blast.js'
+import { rangeObjects } from './range-models.js'
 import { ensureRangeStructure } from './range-structure.js'
 import { ensureRangeGround, rangeDepthsArray, RANGE_DEPTH_BOTTOM_VOXELS } from './range-ground.js'
-import { buildStructureChunkMesh, replaceStructureMesh, disposeStructureMesh } from './structure-mesh.js'
+import { changedStructureChunks, buildStructureChunkMesh, replaceStructureMesh, disposeStructureMesh } from './structure-mesh.js'
 
 const up = new T.Vector3(0, 1, 0)
 const lit = new T.MeshLambertMaterial({ vertexColors: true })
@@ -234,6 +236,8 @@ export function battlefield(canvas, { detailBudget } = {}) {
 
   function disposeGroup(group) {
     if (group.low) disposeGroup(group.low)
+    group.meshWorker?.terminate()
+    if (group.intact) for (const mesh of group.intact.values()) disposeStructureMesh(mesh, group.structure)
     if (group.rangeChunks) {
       for (const entry of group.rangeChunks.values()) disposeStructureMesh(entry.mesh, group.structure)
       group.rangeChunks.clear()
@@ -476,56 +480,86 @@ export function battlefield(canvas, { detailBudget } = {}) {
     renderer.shadowMap.needsUpdate = true
   }
 
-  function syncRangeStructure(g, group) {
-    if (!group.structure) return
-    const state = ensureRangeStructure(g)
-    if (state && group.rangeGeneration === state.layoutGeneration &&
-        group.rigidRevision === (g.range.edits?.revision ?? 0)) return
-    group.rigidRevision = g.range.edits?.revision ?? 0
-    if (!state) {
-      if (group.rangeChunks?.size) {
-        for (const entry of group.rangeChunks.values()) disposeStructureMesh(entry.mesh, group.structure)
-        group.rangeChunks.clear()
+  // Keep the old surface until the whole replacement is ready. One job in
+  // flight bounds the queue even when remote snapshots outrun meshing.
+  function meshNext(group) {
+    if (group.meshing) return
+    const owner = [...group.owners.values()].find(o => group.installed.get(o.id)?.revision !== o.revision)
+    if (!owner) return
+    const previous = group.installed.get(owner.id)
+    const record = group.records.get(owner.id)
+    const keys = previous ? changedStructureChunks(owner.blueprint, previous.record, record)
+      : [...owner.blueprint.chunks.keys()]
+    group.meshing = true
+    const finish = chunks => {
+      group.meshing = false
+      if (group.owners.get(owner.id)?.revision === owner.revision) {
+        const intact = group.intact.get(owner.id)
+        disposeStructureMesh(intact, group.structure)
+        group.intact.delete(owner.id)
+        for (const data of chunks) {
+          const key = owner.id + '|' + data.chunk
+          const mesh = replaceStructureMesh(group.structure, group.rangeChunks.get(key)?.mesh, data, lit, {
+            position: [owner.col, owner.baseY, owner.row],
+          })
+          if (mesh) mesh.castShadow = mesh.receiveShadow = true
+          group.rangeChunks.set(key, { mesh })
+        }
+        group.installed.set(owner.id, { revision: owner.revision, record })
+        renderer.shadowMap.needsUpdate = true
       }
-      return
+      meshNext(group)
     }
-    if (!group.rangeChunks) group.rangeChunks = new Map()
-    if (group.rangeGeneration !== state.layoutGeneration) {
+    const fallback = () => {
+      group.meshWorker?.terminate()
+      group.meshWorker = null
+      group.workerFailed = true
+      finish(keys.map(key => buildStructureChunkMesh(owner, key)))
+    }
+    if (group.workerFailed) return fallback()
+    try {
+      const worker = group.meshWorker ??= new Worker(new URL('./range-mesh-worker.js', import.meta.url), { type: 'module' })
+      worker.onerror = worker.onmessageerror = fallback
+      worker.onmessage = event => finish(event.data)
+      worker.postMessage({ id: owner.id, keys, removed: owner.removed, durability: owner.durability })
+    } catch { fallback() }
+  }
+
+  function syncRangeStructure(g, group) {
+    const revision = g.range.edits?.revision ?? 0
+    if (group.rangeGeneration === g.range.generation && group.rigidRevision === revision) return
+    if (group.rangeGeneration !== g.range.generation) {
+      group.meshWorker?.terminate()
+      group.meshWorker = null
+      group.meshing = false
       for (const entry of group.rangeChunks.values()) disposeStructureMesh(entry.mesh, group.structure)
       group.rangeChunks.clear()
-      group.rangeGeneration = state.layoutGeneration
-    }
-    const seen = new Set()
-    for (const owner of state.owners.values()) {
-      for (const chunkKey of owner.blueprint.chunks.keys()) {
-        const key = owner.id + '|' + chunkKey
-        seen.add(key)
-        const previous = group.rangeChunks.get(key)
-        if (previous && previous.revision === owner.revision) continue
-        const data = buildStructureChunkMesh(owner, chunkKey)
-        const mesh = replaceStructureMesh(group.structure, previous?.mesh ?? null, data, lit, {
-          position: [owner.col, owner.baseY, owner.row],
-        })
-        if (mesh) mesh.castShadow = mesh.receiveShadow = true
-        group.rangeChunks.set(key, { mesh, revision: owner.revision })
+      group.installed = new Map()
+      // Show authored solids immediately while the worker bakes exact surfaces.
+      for (const { id, boxes } of rangeObjects()) {
+        if (group.intact.has(id)) continue
+        const batch = new Batch()
+        for (const [x, y, z, w, h, d, color, shade] of boxes)
+          batch.box(x * 32, y * 32, z * 32, w * 32, h * 32, d * 32, color, shade)
+        group.intact.set(id, fixed(group.structure, batch.geometry()))
       }
+      group.rangeGeneration = g.range.generation
+      renderer.shadowMap.needsUpdate = true
     }
-    for (const [key, entry] of group.rangeChunks) {
-      if (seen.has(key)) continue
-      disposeStructureMesh(entry.mesh, group.structure)
-      group.rangeChunks.delete(key)
-    }
-    renderer.shadowMap.needsUpdate = true
+    group.rigidRevision = revision
+    group.records = new Map((g.range.edits?.owners ?? []).map(record => [record.id, record]))
+    group.owners = ensureRangeStructure(g).owners
+    meshNext(group)
   }
 
   // Range ground is a small authoritative heightfield. Rebuild only chunks
   // whose tile depths changed, plus seam neighbours, from the same sparse
   // depths used by collision and saves.
   function syncRange(g) {
-    const state = ensureRangeGround(g)
     let group = terrainGroups.get(1)
-    if (group?.area === 'range' && group.soil === state?.depths)
+    if (group?.area === 'range' && group.soil === g.range.terrain)
       return syncRangeStructure(g, group)
+    const state = ensureRangeGround(g)
     const size = W * H
     const current = rangeDepthsArray(g)
     if (!group || group.area !== 'range') {
@@ -543,6 +577,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
       group.rangeGround = new T.Group()
       group.structure = new T.Group()
       group.rangeChunks = new Map()
+      group.intact = new Map()
       group.add(group.low, group.rangeGround, group.structure)
       fixed(group, rangeBaseCamp())
       terrainCache.set(1, group)
@@ -550,7 +585,8 @@ export function battlefield(canvas, { detailBudget } = {}) {
       scene.add(group)
       renderer.shadowMap.needsUpdate = true
     }
-    group.soil = state?.depths
+    group.soil = g.range.terrain
+    const relief = state.relief
     const previous = group.rangeDepths
     const dirtyChunks = new Set()
     const chunkSize = 6, chunksX = Math.ceil(W / chunkSize)
@@ -562,7 +598,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
       for (let i = 0; i < size; i++) mark(i)
     } else {
       for (let i = 0; i < size; i++) {
-        if (previous[i] === current[i]) continue
+        if (previous[i] === current[i] && group.relief.get(i)?.code === relief.get(i)?.code) continue
         mark(i)
         const col = i % W, row = Math.floor(i / W)
         if (col > 0) mark(i - 1)
@@ -583,12 +619,32 @@ export function battlefield(canvas, { detailBudget } = {}) {
       const batch = new Batch()
       for (let row = startRow; row < Math.min(H, startRow + chunkSize); row++) {
         for (let col = startCol; col < Math.min(W, startCol + chunkSize); col++) {
-          const depth = current[row * W + col]
-          const top = -depth
+          const id = row * W + col, depth = current[id]
           const bottom = RANGE_DEPTH_BOTTOM_VOXELS
-          const b = batch.at(col, row)
-          b(0, bottom, 0, 32, top - bottom, 32, depth ? '#996c42' : '#779e46',
-            (u, v) => 0.9 + 0.08 * Math.sin(u * 0.47 + v * 0.33))
+          const box = batch.at(col, row)
+          const grid = relief.get(id)?.grid
+          if (!grid) {
+            box(0, bottom, 0, 32, -depth - bottom, 32, depth ? '#996c42' : '#779e46',
+              (u, v) => 0.9 + 0.08 * Math.sin(u * 0.47 + v * 0.33))
+            continue
+          }
+          // Merge equal-height rectangles instead of drawing 1024 columns.
+          const cells = grid.slice()
+          for (let i = 0; i < cells.length; i++) {
+            const h = cells[i]
+            if (h === 255) continue
+            const x = i % 32, z = i >> 5
+            let w = 1, d = 1
+            while (x + w < 32 && cells[i + w] === h) w++
+            rows: while (z + d < 32) {
+              for (let j = 0; j < w; j++) if (cells[i + d * 32 + j] !== h) break rows
+              d++
+            }
+            for (let j = 0; j < d; j++) cells.fill(255, i + j * 32, i + j * 32 + w)
+            const cut = depth - h
+            box(x + w / 2 - 16, bottom, z + d / 2 - 16, w, -cut - bottom, d,
+              cut ? '#a9794b' : '#779e46', 0.92 - cut * 0.048)
+          }
         }
       }
       if (batch.vertexCount) {
@@ -601,10 +657,13 @@ export function battlefield(canvas, { detailBudget } = {}) {
       }
     }
     group.rangeDepths = current
+    group.relief = relief
     group.ground = (a, b) => {
       const col = Math.floor(a + 0.5), row = Math.floor(b + 0.5)
       if (col < 0 || col >= W || row < 0 || row >= H) return 0
-      return -(current[row * W + col] ?? 0) / 32
+      const id = row * W + col
+      const i = Math.floor((b - row + 0.5) * 32) * 32 + Math.floor((a - col + 0.5) * 32)
+      return ((relief.get(id)?.grid[i] ?? 0) - current[id]) / 32
     }
     syncRangeStructure(g, group)
     if (dirtyChunks.size) renderer.shadowMap.needsUpdate = true
@@ -1343,6 +1402,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
     }
     if (!pov) drawPings(g, time)
   }
+  const drawRangeBlasts = rangeBlasts(scene)
   const { perspective, drawCamp, drawRifles } = rangerView(scene, lit, { put, paint, overlayPaint, circle, pixel, ring })
   const barPoint = new T.Vector3()
   const barForward = new T.Vector3()
@@ -1425,6 +1485,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
       const { i, type, valid } = preview
       if (valid) put(fort(type, 0), ghost, x(i, g.width), elevationAt(g, i), y(i, g.width))
     }
+    drawRangeBlasts(g.range)
     drawWorld(g, time, view, pov)
     for (let i = count; i < pool.length; i++) pool[i].visible = false
     syncShadows(time)

@@ -15,7 +15,7 @@ must retain their original surface, movement and weapons.
   them. Trace from actual player positions beside walls.
 - The range warms directed solid crossings during setup. Cache each edge
   only for the same structure state, movement profile, local owner revisions
-  and depths. Open ground uses the uniform tile heights directly.
+  and relief. Only flat, unobstructed tiles use the direct height comparison.
 - Keep depth in voxels through `terrainBase`. Convert to world units once
   for collision. `install` must replace the non-enumerable ground lookup
   together with the rigid state, including when restoring into a live game.
@@ -44,7 +44,9 @@ must retain their original surface, movement and weapons.
 
 ## Creating the steps
 
-Start on a level range with one bounded integer depth per tile using g.width.
+Index edited tiles by g.width. Each tile stores its deepest floor and, for
+uneven ground, a run-length encoded grid of column heights above that floor.
+Old flat tiles omit the grid. Ground and rigid cells share the same voxel scale.
 A Rifleman rocket or HE burst reaching exposed ground lowers the center
 more than the rim. Repeated hits deepen it to a cap. Adjacent depressions
 form trenches. Protect spawn, the return lane and foundations. Leave authored

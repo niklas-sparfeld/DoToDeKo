@@ -89,7 +89,7 @@ const snapshotStates = new WeakMap()
 
 // Lazily ensure a current runtime structure state for a range snapshot. Server
 // game objects already carry one; client wire snapshots rebuild from edits.
-export function ensureRangeStructure(g) {
+export function ensureRangeStructure(g, wireOwners = null) {
   if (!g || !isSprengplatz(g)) return null
   const generation = Number.isInteger(g.range?.generation) && g.range.generation > 0 ? g.range.generation : 1
   const edits = editsFor(g)
@@ -110,7 +110,20 @@ export function ensureRangeStructure(g) {
       cachedKey.edits === edits && cachedKey.terrain === terrain)
     return attachRangeStructure(g, cached)
   const state = createRangeStructure({ generation, revision })
-  if (edits) restoreStructureEdits(state, edits, codecOptions(generation))
+  if (edits && wireOwners) {
+    // Browser snapshots are read-only. Reuse masks and collision views by
+    // immutable SSE record identity, never by owner ID or revision alone.
+    const changed = []
+    for (const record of edits.owners) {
+      const owner = wireOwners.get(record)
+      if (owner) Object.assign(state.ownerAt(record.id), owner)
+      else changed.push(record)
+    }
+    if (changed.length) {
+      restoreStructureEdits(state, { ...edits, owners: changed }, codecOptions(generation))
+      for (const record of changed) wireOwners.set(record, state.ownerAt(record.id))
+    }
+  } else if (edits) restoreStructureEdits(state, edits, codecOptions(generation))
   state.revision = Math.max(state.revision, revision)
   if (key) {
     // Keep snapshot identity tied to both payloads; a terrain-only edit must

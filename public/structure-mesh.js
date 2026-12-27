@@ -129,6 +129,27 @@ function mergeRects(cells) {
   return rects
 }
 
+// Wire patches retain unchanged chunk records. Removal also exposes cut
+// faces on the six adjacent chunks, including across vertical seams.
+export function changedStructureChunks(blueprint, before, after) {
+  if (before?.tombstone || after?.tombstone) return [...blueprint.chunks.keys()]
+  const dirty = new Set()
+  const previous = new Map((before?.chunks ?? []).map(c => [c.chunk.join(','), c]))
+  function mark([x, z, y]) {
+    for (const [dx, dz, dy] of [[0,0,0], [1,0,0], [-1,0,0], [0,1,0], [0,-1,0], [0,0,1], [0,0,-1]]) {
+      const key = structureChunkKey(x + dx, z + dz, y + dy)
+      if (blueprint.chunks.has(key)) dirty.add(key)
+    }
+  }
+  for (const record of after?.chunks ?? []) {
+    const key = record.chunk.join(',')
+    if (previous.get(key) !== record) mark(record.chunk)
+    previous.delete(key)
+  }
+  for (const record of previous.values()) mark(record.chunk)
+  return [...dirty]
+}
+
 export function buildStructureChunkMesh(owner, chunk, options = {}) {
   const blueprint = owner.blueprint
   const key = Array.isArray(chunk) ? structureChunkKey(...chunk) : String(chunk)

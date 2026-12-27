@@ -118,7 +118,7 @@ test('combat sound tracker plays every team shot, grenade throw and blast once',
   assert.match(audio, /audio\.shot\?\./)
   assert.match(audio, /audio\.grenadeThrow\?\./)
   assert.match(audio, /audio\.grenadeBlast\?\./)
-  assert.match(audio, /return g\?\.camp \?\? g\?\.greatwood\?\.rifle \?\? g\?\.light \?\? null/)
+  assert.match(audio, /return g\?\.range \?\? g\?\.camp \?\? g\?\.greatwood\?\.rifle \?\? g\?\.light \?\? null/)
   const client = readFileSync(root + 'public/client.js', 'utf8')
   assert.match(client, /combatSounds\.update\(g, app\.seat\)/)
   assert.match(client, /window\.addEventListener\('pointerdown', \(\) => soundEffects\.arm\(\)/)
@@ -197,4 +197,35 @@ test('round start cue triggers once only for the same run moving from plan to pl
   assert.doesNotMatch(audio, /587\.33/)
   const client = readFileSync(root + 'public/client.js', 'utf8')
   assert.match(client, /if \(isRoundStart\(previous, snapshot\)\) combatAudio\.roundStart\(\)/)
+})
+
+test('range rockets and HE sound once across flight, contact, late join and reset', () => {
+  const events = []
+  const tracker = createCombatSoundTracker({
+    rocketLaunch: () => events.push('launch'),
+    rangeBlast: () => events.push('boom'),
+    grenadeThrow: () => events.push('throw'),
+  })
+  const range = { generation: 1, rockets: [{ id: 1 }], rocketBursts: [], grenades: [], grenadeBursts: [] }
+  const update = () => tracker.update({ range }, 1)
+  update()
+  range.rockets.push({ id: 2 })
+  update()
+  range.rocketBursts = range.rockets.splice(0).map(r => ({ ...r, kind: 'rocket' }))
+  update()
+  update()
+  assert.deepEqual(events, ['launch', 'boom', 'boom'])
+  range.rocketBursts.push({ id: 3, kind: 'rocket' })
+  range.grenades.push({ id: 4 })
+  update()
+  range.grenadeBursts.push({ id: 4, kind: 'explosive' })
+  update()
+  update()
+  assert.deepEqual(events.slice(3), ['launch', 'throw', 'boom', 'boom'])
+  range.generation++
+  range.rocketBursts = []
+  update()
+  range.rockets.push({ id: 1 })
+  update()
+  assert.equal(events.at(-1), 'launch')
 })

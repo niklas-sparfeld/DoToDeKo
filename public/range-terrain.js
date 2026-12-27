@@ -12,7 +12,7 @@ import { validRangeImpact } from './range-impact.js'
 import { applyRangeStructureBatch, ensureRangeStructure } from './range-structure.js'
 import {
   MAX_RANGE_DEPTH, createRangeGroundState, attachRangeGround, ensureRangeGround,
-  encodeRangeGroundEdits, rangeDepthAt,
+  encodeRangeGroundEdits, soilRelief,
 } from './range-ground.js'
 
 // Rifleman walking limits on the range. Excavated depth stops at eight voxels,
@@ -32,11 +32,6 @@ function geometryRevisionOf(g) {
     Number.isInteger(edits) && edits >= 0 ? edits : 0,
     Number.isInteger(terrain) && terrain >= 0 ? terrain : 0,
   )
-}
-
-function groundTopAt(g, col, row, depth) {
-  if (col < 0 || col >= W || row < 0 || row >= H) return 0
-  return -Math.max(0, Math.min(MAX_RANGE_DEPTH, depth ?? rangeDepthAt(g, row * W + col))) / 32
 }
 
 // Derive sparse integer cuts for one impact batch from the tick's starting
@@ -118,41 +113,50 @@ export function proposeRangeTerrainCuts(g, impacts, options = {}) {
         const startDepth = state.depths.get(index) ?? 0
         const dx = Math.max(0, Math.abs(origin.a - col) - 0.5) * 32
         const dz = Math.max(0, Math.abs(origin.b - row) - 0.5) * 32
-        const groundY = -startDepth
-        const dy = Math.max(0, originZ - groundY)
-        const distance = Math.hypot(dx, dz, dy)
-        const falloff = (radius - distance) / radius
-        if (!(falloff > 0)) continue
-        const center = dx === 0 && dz === 0
-        const cut = center ? maxCut : Math.max(1, Math.floor(maxCut * falloff))
-        if (cut < 1) continue
-        if (sheltered && distance > 1e-6) {
-          const top = groundTopAt(g, col, row, startDepth)
-          const target = { a: col, b: row, z: top + 0.002 }
-          const fraction = raycast(g, sight, target)
-          if (fraction < 1 - 1e-5) continue
+        if (dx * dx + dz * dz >= radius * radius) continue
+        const grid = state.relief.get(index)?.grid
+        if (sheltered && (dx || dz)) {
+          const top = ((grid?.[528] ?? 0) - startDepth) / 32
+          if (raycast(g, sight, { a: col, b: row, z: top + 0.002 }) < 1 - 1e-5) continue
         }
-        cuts.set(index, (cuts.get(index) ?? 0) + cut)
+        // Sample column centres in voxel space against the pre-batch surface.
+        let added = cuts.get(index)
+        const x0 = (col - origin.a) * 32 - 15.5, z0 = (row - origin.b) * 32 - 15.5
+        for (let z = 0; z < 32; z++) for (let x = 0; x < 32; x++) {
+          const i = z * 32 + x
+          const depth = startDepth - (grid?.[i] ?? 0)
+          const dy = Math.max(0, originZ + depth)
+          const span = radius * radius - dy * dy
+          const radial = (x0 + x) ** 2 + (z0 + z) ** 2
+          if (radial >= span || depth === MAX_RANGE_DEPTH) continue
+          if (!added) cuts.set(index, added = new Uint8Array(1024))
+          const cut = Math.ceil(maxCut * (1 - Math.sqrt(radial / span)))
+          added[i] = Math.min(MAX_RANGE_DEPTH, added[i] + cut)
+        }
       }
     }
   }
   if (!cuts.size)
     return { changed: false, depths: null, dirtyTiles: [], previousRevision: state.revision }
-  let candidate = null
+  const candidate = new Map(state.depths), relief = new Map(state.relief)
   const dirty = new Set()
-  for (const [index, added] of [...cuts].sort((a, b) => a[0] - b[0])) {
+  for (const [index, added] of cuts) {
     const before = state.depths.get(index) ?? 0
-    const next = Math.min(MAX_RANGE_DEPTH, before + added)
-    if (next <= before) continue
-    if (!candidate) candidate = new Map(state.depths)
-    candidate.set(index, next)
+    const old = state.relief.get(index)?.grid
+    let deepest = 0
+    for (let i = 0; i < added.length; i++) {
+      added[i] = Math.min(MAX_RANGE_DEPTH, before - (old?.[i] ?? 0) + added[i])
+      deepest = Math.max(deepest, added[i])
+    }
+    candidate.set(index, deepest)
+    for (let i = 0; i < added.length; i++) added[i] = deepest - added[i]
+    if (added.some(Boolean)) relief.set(index, soilRelief(added))
+    else relief.delete(index)
     dirty.add(index)
   }
-  if (!candidate)
-    return { changed: false, depths: null, dirtyTiles: [], previousRevision: state.revision }
   return {
     changed: true,
-    depths: candidate,
+    depths: candidate, relief,
     dirtyTiles: [...dirty].sort((a, b) => a - b),
     previousRevision: state.revision,
   }
@@ -221,7 +225,8 @@ export function validateRangeTerrainExits(g, profile = RANGE_MOVEMENT_PROFILE) {
   const signature = new Array(tiles)
   for (let i = 0; i < tiles; i++) {
     const list = owners?.get(x(i, width) + ',' + y(i, width))
-    if (list || rigid.has(i)) signature[i] = 'r' + floorVoxel[i] + ':' + (list?.map(o => o.revision).join(',') ?? '')
+    const soil = g.rangeGroundState?.relief.get(i)
+    if (list || rigid.has(i) || soil) signature[i] = (soil?.code ?? '') + 'r' + floorVoxel[i] + ':' + (list?.map(o => o.revision).join(',') ?? '')
   }
   let cache = sweeps.get(g.structureState)
   const key = profileSignature(profile)
@@ -301,6 +306,7 @@ function commitTerrainProposal(g, proposal, beforeRevision) {
   const generation = Number.isInteger(r.generation) && r.generation > 0 ? r.generation : 1
   const candidate = createRangeGroundState({ generation, revision: oldState.revision })
   candidate.depths = proposal.depths
+  candidate.relief = proposal.relief
   attachRangeGround(g, candidate)
   const validation = validateRangeTerrainExits(g, RANGE_MOVEMENT_PROFILE)
   if (!validation.ok) {

@@ -173,10 +173,9 @@ export function resolve(g, col, row, out, overlay) {
     out.building = null
     out.sectorMap = map
     out.id = id
-    out.tile = rangeGroundTile
-    // Uniform per-tile depth lowers the authoritative floor and feeds the
-    // same base used by footprint, raycast and campOpen.
-    return -rangeDepthAt(g, row * W + col) / 32
+    const base = -rangeDepthAt(g, id) / 32
+    out.tile = g.rangeGroundState?.relief.get(id) ?? rangeGroundTile
+    return base
   }
   const tile = staticTile(map, sector(g, map), id)
   for (const part of tile.parts) out.push(part)
@@ -365,8 +364,8 @@ export function raycast(g, from, to, query) {
       return t
     }
     let hit = dy < 0 ? (base - y) / dy : Infinity
-    // No relief rises more than four voxels above a foundation.
-    if (y + dy * (dy < 0 ? end : t) < base + 4 / 32) {
+    // Excavated soil can rise to the original surface above its lowest column.
+    if (y + dy * (dy < 0 ? end : t) < (out.tile.code ? 0 : base + 4 / 32)) {
       const heights = relief(out)
       if (heights) hit = traceGround(heights,
         (x - col) * 32, (y - base) * 32, (z - row) * 32, dx * 32, dy * 32, dz * 32, t, end)

@@ -22,6 +22,7 @@ export function createRangeGroundState(options = {}) {
     width: options.width ?? W,
     height: options.height ?? H,
     depths: new Map(),
+    relief: new Map(),
   }
   return state
 }
@@ -60,7 +61,20 @@ function sharedGeometryRevision(g) {
 
 const groundSnapshots = new WeakMap()
 
-function decodeDepths(payload, generation) {
+// The tile depth is its lowest floor. Store only non-flat tiles as runs
+// of heights above that floor, leaving old [tile, depth] saves unchanged.
+export function soilRelief(grid) {
+  let code = ''
+  for (let i = 0; i < grid.length;) {
+    let end = i + 1
+    while (end < i + 35 && grid[end] === grid[i]) end++
+    code += (end - i).toString(36) + grid[i]
+    i = end
+  }
+  return { grid, code }
+}
+
+function decodeDepths(payload, generation, relief = new Map()) {
   const widths = W
   const maxTiles = widths * H
   if (!payload) return new Map()
@@ -78,7 +92,7 @@ function decodeDepths(payload, generation) {
   const depths = new Map()
   let previous = -1
   for (const entry of payload.depths) {
-    if (!Array.isArray(entry) || entry.length !== 2) throw Error('Invalid terrain depth entry')
+    if (!Array.isArray(entry) || (entry.length !== 2 && entry.length !== 3)) throw Error('Invalid terrain depth entry')
     const [index, depth] = entry
     if (!finiteInteger(index) || index < 0 || index >= maxTiles || index <= previous)
       throw Error('Unsorted or out-of-bounds terrain tile')
@@ -87,6 +101,21 @@ function decodeDepths(payload, generation) {
       throw Error('Invalid terrain depth')
     const col = index % W, row = Math.floor(index / W)
     if (rangeProtectedTile(col, row)) throw Error('Protected terrain tile')
+    if (entry.length === 3) {
+      const code = entry[2]
+      if (typeof code !== 'string' || code.length > 2048 || !/^([1-9a-z][0-8])+$/.test(code))
+        throw Error('Invalid terrain relief')
+      const grid = new Uint8Array(1024)
+      let pos = 0
+      for (let i = 0; i < code.length; i += 2) {
+        const end = pos + parseInt(code[i], 36), height = Number(code[i + 1])
+        if (height > depth || end > grid.length) throw Error('Invalid terrain run')
+        grid.fill(height, pos, end)
+        pos = end
+      }
+      if (pos !== grid.length || !grid.includes(0)) throw Error('Invalid terrain floor')
+      relief.set(index, { grid, code })
+    }
     depths.set(index, depth)
   }
   return depths
@@ -123,15 +152,16 @@ export function ensureRangeGround(g) {
       return state
     }
   }
+  const state = createRangeGroundState({ generation, revision })
   let depths = new Map()
   if (payload) {
     try {
-      depths = decodeDepths(payload, generation)
+      depths = decodeDepths(payload, generation, state.relief)
     } catch {
+      state.relief.clear()
       depths = new Map()
     }
   }
-  const state = createRangeGroundState({ generation, revision })
   state.depths = depths
   state.payload = payload
   state.depthsRef = payload?.depths
@@ -176,7 +206,10 @@ export function encodeRangeGroundEdits(state, options = {}) {
     run: null,
     generation,
     revision,
-    depths: entries.map(([index, depth]) => [index, depth]),
+    depths: entries.map(([index, depth]) => {
+      const tile = state.relief.get(index)
+      return tile ? [index, depth, tile.code] : [index, depth]
+    }),
   }
   return payload
 }
@@ -205,8 +238,9 @@ export function normalizeRangeGround(g) {
   const state = createRangeGroundState({ generation, revision: sharedGeometryRevision(g) })
   if (r.terrain) {
     try {
-      state.depths = decodeDepths(r.terrain, generation)
+      state.depths = decodeDepths(r.terrain, generation, state.relief)
     } catch {
+      state.relief.clear()
       delete r.terrain
       state.depths = new Map()
     }

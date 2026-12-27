@@ -1,6 +1,6 @@
 # Gameplay sound sources
 
-All shipped gameplay clips in `public/audio/sfx/` are original in-house
+The original eight gameplay clips in `public/audio/sfx/` are original in-house
 synthesis from `tools/generate-sfx.py` (generated 21 December 2026). The free
 CC0 candidate packs in the [sound effects plan](design/sound-effects.md) were
 reviewed as possibilities, but no third-party recordings were copied into this
@@ -33,3 +33,11 @@ If a later batch selects a third-party take, add its shipped path, pack,
 creator, original filename, URL, retrieval date, license link, archive evidence
 and edits here before committing it, and keep the raw pack out of git and the
 web root.
+
+
+## Sprengplatz
+
+OpenAI Sound generated the original one-shot effects for
+`public/audio/sfx/launch.mp3` and `public/audio/sfx/detonation.mp3`. Both
+were converted from stereo WAV to mono MP3. The combat mixer adds the jet
+tail and uses its synthesized effects while the clips load.

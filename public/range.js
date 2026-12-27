@@ -515,7 +515,7 @@ function rocketHitInfo(query) {
 function detonateRocket(g, r, rocket, origin, hit) {
   const radiusTiles = ROCKET_RADIUS_VOXELS / 32
   r.rocketBursts.push({
-    a: origin.a, b: origin.b, z: origin.z, life: 9,
+    id: rocket.id, player: rocket.player, a: origin.a, b: origin.b, z: origin.z, life: 32,
     radius: radiusTiles, team: rocket.team ?? 0, kind: 'rocket',
   })
   queueRangeImpact(g, {

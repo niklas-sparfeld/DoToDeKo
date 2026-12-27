@@ -316,6 +316,15 @@ test('wire reconstruction isolates runs and rejects unversioned structural dispa
   deploy(g)
   fire(g, 1)
   ticks(g, 12)
+  const wire = new WeakMap()
+  const old = structuredClone(g)
+  const first = ensureRangeStructure(old, wire)
+  const next = { ...old, range: { ...old.range, terrain: { revision: first.revision + 1 } } }
+  const second = ensureRangeStructure(next, wire)
+  assert.equal(second.revision, first.revision + 1)
+  assert.equal(second.ownerAt('wall:front').removed, first.ownerAt('wall:front').removed)
+  assert.notEqual(ensureRangeStructure(structuredClone(g), wire).ownerAt('wall:front').removed,
+    first.ownerAt('wall:front').removed)
   delete a.range.version
   assert.equal(applyRangeStructureBatch(a, g.range.lastBatch), null)
   assert.equal(state.revision, 0)

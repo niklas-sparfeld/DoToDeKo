@@ -469,7 +469,8 @@ function explodeGrenade(g, store, grenade) {
   const item = kind === 'flash' ? GRENADE_ITEMS.flash : GRENADE_ITEMS.explosive
   const origin = { a, b, z: z + 0.08 }
   store.grenadeBursts.push({
-    a, b, z: origin.z, life: 8, team, radius: item.radius, kind,
+    a, b, z: origin.z, team, radius: item.radius, kind,
+    ...(g.range ? { life: 32, id: grenade.id, player: grenade.player } : { life: 8 }),
   })
   if (kind === 'flash') {
     applyFlashBlast(g, store, grenade, item, origin)

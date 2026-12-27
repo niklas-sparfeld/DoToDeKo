@@ -818,6 +818,7 @@ function handleSession() {
   app.tool = null
   app.selection = noneSelection()
 }
+const rangeWireOwners = new WeakMap()
 function handleSnapshot(snapshot) {
   if (snapshot.run?.active === false) {
     motion.reset()
@@ -830,7 +831,7 @@ function handleSnapshot(snapshot) {
   room?.close()
   if (lobby?.isOpen()) lobby.close()
   if (isSprengplatz(snapshot)) {
-    ensureRangeStructure(snapshot)
+    ensureRangeStructure(snapshot, rangeWireOwners)
     ensureRangeGround(snapshot)
   }
   if (pendingCatalog) {

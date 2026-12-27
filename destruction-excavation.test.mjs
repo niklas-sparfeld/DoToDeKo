@@ -95,11 +95,11 @@ test('explosives dig a radial crater that deepens to a cap while preserving prot
   let rim = 0
   for (let row = 10; row <= 12; row++)
     for (let col = 6; col <= 8; col++) {
-      const value = rangeDepthAt(g, tile(col, row))
+      const value = -32 * topAt(g, col, row, 0, 0)
       if (col === 7 && row === 11) continue
       rim = Math.max(rim, value)
     }
-  assert.ok(first > rim, 'the center is deeper than its rim')
+  assert.ok(-32 * topAt(g, 7, 11, 0, 0) > rim, 'the center is deeper than its rim')
   assert.equal(rangeDepthAt(g, tile(11, 10)), 0, 'the protected wall-lane throat stays intact')
   assert.equal(rangeDepthAt(g, tile(22, 5)), 0, 'building foundations stay intact')
   assert.equal(rangeDepthAt(g, tile(3, 10)), 0, 'the spawn strip stays intact')
@@ -273,4 +273,25 @@ test('a Rifleman beside the wall can walk out even though the tile centre is sol
   assert.equal(check.standable[tile(12, 10)], 0)
   assert.equal(check.ok, true)
   assert.equal(apply(g, rocket(1, 8, 14)).terrain.changed, true)
+})
+
+test('subtile craters agree with rays and saved relief down to adjacent voxel columns', () => {
+  const g = range()
+  apply(g, rocket(1, 9, 14))
+  const copy = {}
+  assert.equal(restoreState(copy, structuredClone(snapshotState(g))), true)
+  const heights = new Set()
+  for (let x = 0; x < 32; x++) {
+    const a = 9 + (x + 0.5) / 32
+    const floor = topAt(g, a, 14)
+    heights.add(floor)
+    assert.equal(topAt(copy, a, 14), floor)
+    assert.equal(1 - 2 * raycast(copy, { a, b: 14, z: 1 }, { a, b: 14, z: -1 }), floor)
+  }
+  assert.equal(heights.size, 4)
+  const payload = structuredClone(g.range.terrain)
+  payload.depths[0][2] = 'z0'
+  assert.equal(validateRangeGroundEdits(payload), false)
+  payload.depths = [[tile(9, 14), 3]]
+  assert.equal(validateRangeGroundEdits(payload), true)
 })

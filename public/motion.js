@@ -92,9 +92,9 @@ export function snapshotsChanged(from, to) {
 
 function hasLiveMotion(g) {
   if (!g) return false
-  for (const store of [g, g.camp, g.light, g.greatwood?.rifle]) {
+  for (const store of [g, g.camp, g.range, g.light, g.greatwood?.rifle]) {
     if (!store) continue
-    for (const list of [store.shots, store.grenades, store.grenadeBursts, store.deaths])
+    for (const list of [store.shots, store.rockets, store.rocketBursts, store.grenades, store.grenadeBursts, store.deaths])
       if (Array.isArray(list) && list.length) return true
   }
   return Array.isArray(g.rook?.bolts) && g.rook.bolts.length > 0
@@ -184,6 +184,18 @@ export function interpolateSnapshots(from, to, alpha) {
   if (t >= 1) return to
   const width = to.width ?? from.width ?? W
   const render = { ...to }
+  if (to.range && from.range?.generation === to.range.generation) {
+    render.range = interpolateStore(from.range, to.range, t, width, ['rockets', 'grenades'])
+    const delay = to.range.time - render.range.time
+    if (delay > 0) {
+      for (const key of ['rocketBursts', 'grenadeBursts']) {
+        if (to.range[key]?.length) render.range[key] = to.range[key].map(b => ({ ...b, life: Math.min(32, b.life + delay) }))
+      }
+    }
+  }
+  if (to.range && to.structureState) {
+    Object.defineProperty(render, 'structureState', { value: to.structureState, configurable: true })
+  }
   const party = interpolateList(from.party, to.party, t, width)
   if (party !== to.party) {
     render.party = party
