@@ -1190,6 +1190,7 @@ export function mapAt(g, i) {
     lastMapGame = g
     lastMapCache = cache
   }
+  if (cache.rangeMap) return cache.rangeMap
   let map = i >= 0 && i < size ? cache.byTile[i] : undefined
   if (map !== undefined) return map
   const depth = g.mode === 'journey' ? sectorOf(g, i) : g.depth ?? 1
@@ -1205,7 +1206,7 @@ export function mapAt(g, i) {
       }
       return 0
     }
-    map = { ...map, rangeDepthAt }
+    cache.rangeMap = map = { ...map, rangeDepthAt }
   }
   if (i >= 0 && i < size) cache.byTile[i] = map
   return map

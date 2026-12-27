@@ -236,7 +236,7 @@ export function terrainBase(map, id) {
   if (isForestMap(map)) return 0
   if (map.area === 'range') {
     const depth = typeof map.rangeDepthAt === 'function' ? map.rangeDepthAt(id) : 0
-    return -Math.max(0, Number.isInteger(depth) ? depth : 0) / 32
+    return Number.isInteger(depth) && depth > 0 ? -depth : 0
   }
   const bank = (map.elevation[id] ?? 0) * 8
   if (!localTree(map, id)) return bank

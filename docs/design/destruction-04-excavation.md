@@ -7,36 +7,22 @@ voxel-world.js ground sampling and the final range tick, save and navigation
 integration. Keep this optional and independently switchable. Existing worlds
 must retain their original surface, movement and weapons.
 
-## Starting point after review
+## Review notes
 
-- Keep the fixed-ground baseline in `destruction-range.test.mjs`. Two desktop
-  clients saw the same HE breach and untouched control wall. The server test
-  checks both clients' edits, persisted restart, reconnect and shared reset.
-- Start at `rangeTravel` in `public/range.js`. It still uses legacy landing
-  and idle handling. Follow `travel` in `public/camp.js` for stride and debt.
-  Test actual contact on diagonals. `moveBody` sweeps the requested segment
-  before trying a slide. Give `directedEdge` the Rifleman body and check
-  the reverse direction explicitly. Use the existing profile fixtures in
-  `terrain-movement.test.mjs`.
-- `stepRange` flushes both weapons once. `applyRangeStructureBatch` mutates
-  live owners immediately. Capture any required starting cover before calling
-  it. Its returned dirty tiles currently do not need a range route cache.
-  Keep per-owner mesh revisions separate from the shared geometry revision.
-  Ground-only changes must also invalidate navigation. The current impact
-  queue checks structural permission. Revisit that guard if allowing soil
-  edits independently of rigid damage.
-- `public/range-structure.js` scopes snapshots by range or edit object identity.
-  Keep soil data outside the rigid codec. Its decoded cell limit is derived
-  from the fixed blueprints. Do not reuse the generic event array limit for
-  terrain records. Test reset with damage, movement debt and ordnance together.
-
-Run `destruction-bench.mjs` before and after the integration. It includes a
-real five-grenade breach, normal ticks, client reconstruction and edit bytes.
-The local host replay stayed below one tick per impact after the shielding
-optimization. This measures simulation only. Concurrent VM runs, simultaneous
-worst-case impacts, full SSE bandwidth, retained memory and desktop frame
-times remain unverified. Keep excavation off until the load and safety
-checks pass.
+- Protect the full circular footprint of each live Rifleman and static
+  supports during proposal. After rigid damage, check the remaining exits
+  with the Rifleman body. Tile centres alone miss posts and trunks between
+  them. Trace from actual player positions beside walls.
+- The range warms directed solid crossings during setup. Cache each edge
+  only for the same structure state, movement profile, local owner revisions
+  and depths. Open ground uses the uniform tile heights directly.
+- Keep depth in voxels through `terrainBase`. Convert to world units once
+  for collision. `install` must replace the non-enumerable ground lookup
+  together with the rigid state, including when restoring into a live game.
+- The benchmark includes a five-grenade breach and a dense surface with
+  every editable tile lowered. It measures simulation, reconstruction and
+  serialized records. Concurrent VM load, worst-case simultaneous impacts,
+  transport bandwidth and GPU frame times require separate measurements.
 
 ## Order of work
 

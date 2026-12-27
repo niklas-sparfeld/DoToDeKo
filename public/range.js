@@ -25,7 +25,7 @@ import {
 import {
   normalizeRangeGround, resetRangeGround, validateRangeGroundEdits,
 } from './range-ground.js'
-import { applyRangeWorldBatch, RANGE_MOVEMENT_PROFILE } from './range-terrain.js'
+import { applyRangeWorldBatch, validateRangeTerrainExits, RANGE_MOVEMENT_PROFILE } from './range-terrain.js'
 import { normalizeMovementDebt, resolveMovementProfile } from './movement.js'
 
 const finite = value => typeof value === 'number' && Number.isFinite(value)
@@ -114,6 +114,7 @@ export function freshRangeState(seed, difficulty = 'normal') {
   attachRangeStructure(g, createRangeStructure({ generation: g.range.generation }))
   normalizeRangeGround(g)
   if (worldPolicy(g).movementProfiles) g.movementProfile = RANGE_MOVEMENT_PROFILE
+  prepareRangeExits(g)
   return g
 }
 
@@ -311,6 +312,7 @@ export function resetRange(g) {
     clearPlayerRangerSkills(g, f.player)
     placeRangeActor(g, f, { preferred: index, reset: true })
   })
+  prepareRangeExits(g)
   return undefined
 }
 
@@ -450,7 +452,14 @@ export function normalizeRangeState(g) {
   }
   normalizeRangeGround(g)
   normalizeRangeStructure(g)
+  prepareRangeExits(g)
   return g
+}
+
+// Warm solid crossings during setup, outside the first live impact tick.
+function prepareRangeExits(g) {
+  if (!worldPolicy(g).excavation) return
+  validateRangeTerrainExits(g)
 }
 
 function rangeMove(g, f, r) {

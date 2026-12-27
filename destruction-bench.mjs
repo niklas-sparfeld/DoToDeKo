@@ -1,6 +1,7 @@
 // Repeatable headless structural destruction benchmark.
 // Run from the checkout being measured; the optional argument selects another
 // checkout for before/after comparison using this same workload.
+import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -136,6 +137,7 @@ console.log('edit codec p50/p95 encode (ms)', percentile(encodeTimes, 0.5), perc
 // actual grenade. Include simulation and edit encoding for a whole breach.
 const { fresh, act, step, snapshotState, restoreState } = await load('game')
 const { ensureRangeStructure } = await load('range-structure')
+const soil = existsSync(resolve(root, 'public/range-ground.js')) ? await load('range-ground') : null
 const { RANGE_GRENADE_REFILL_TICKS } = await load('range-impact')
 const cold = performance.now()
 const range = fresh('endless', 1, 7, 'normal', undefined, 'sprengplatz')
@@ -162,6 +164,7 @@ for (let i = 0; i < 5; i++) {
     const snapshot = structuredClone(range)
     const before = performance.now()
     ensureRangeStructure(snapshot)
+    soil?.ensureRangeGround(snapshot)
     rebuild.push((performance.now() - before).toFixed(3))
   }
 }
@@ -170,4 +173,40 @@ if (impacts.length !== 5 || !range.range.edits || !restoreState({}, snapshotStat
 ordinary.sort((a, b) => a - b)
 console.log('range ordinary tick p95/p99 (ms)', percentile(ordinary, 0.95), percentile(ordinary, 0.99),
   'HE ticks (ms)', ...impacts, 'snapshot rebuild (ms)', ...rebuild,
-  'final edit bytes', Buffer.byteLength(JSON.stringify(range.range.edits)))
+  'rigid bytes', Buffer.byteLength(JSON.stringify(range.range.edits)),
+  'soil bytes', range.range.terrain ? Buffer.byteLength(JSON.stringify(range.range.terrain)) : 0)
+
+// Fill every editable tile to a climbable depth. Measure the complete soil
+// record separately from the rigid payload and from transport compression.
+if (soil && range.range.terrain) {
+  const { ensureRangeGround, encodeRangeGroundEdits } = soil
+  const { validateRangeTerrainExits, RANGE_MOVEMENT_PROFILE } = await load('range-terrain')
+  const { rangeProtectedTile } = await load('range-models')
+  const { rangeStaticVolume } = await load('voxel-world')
+  const { W, H } = await load('world')
+  const dense = fresh('endless', 1, 7, 'normal', undefined, 'sprengplatz')
+  if (act(dense, { kind: 'deploy', type: 'ranger' }, undefined, 1)) throw Error('Dense range deploy failed')
+  const ground = ensureRangeGround(dense)
+  for (let i = 0; i < W * H; i++) {
+    if (!rangeProtectedTile(i % W, Math.floor(i / W)) && !rangeStaticVolume().has(i))
+      ground.depths.set(i, RANGE_MOVEMENT_PROFILE.maxUp)
+  }
+  dense.range.terrain = encodeRangeGroundEdits(ground, { revision: 1 })
+  if (!restoreState(dense, snapshotState(dense))) throw Error('Dense terrain failed restore')
+  const exits = [], decode = [], ticks = []
+  for (let i = 0; i < 50; i++) {
+    const snapshot = structuredClone(dense)
+    const start = performance.now()
+    ensureRangeGround(snapshot)
+    const decoded = performance.now()
+    if (!validateRangeTerrainExits(dense).ok) throw Error('Dense terrain blocked an exit')
+    const validated = performance.now()
+    step(dense)
+    ticks.push(performance.now() - validated)
+    exits.push(validated - decoded)
+    decode.push(decoded - start)
+  }
+  const p95 = values => percentile(values.sort((a, b) => a - b), 0.95)
+  console.log('dense terrain tiles', ground.depths.size, 'soil bytes', Buffer.byteLength(JSON.stringify(dense.range.terrain)),
+    'p95 (ms) decode', p95(decode), 'return paths', p95(exits), 'ordinary tick', p95(ticks))
+}

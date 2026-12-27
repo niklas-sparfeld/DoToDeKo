@@ -5,17 +5,18 @@ import { act } from './tests/helpers.mjs'
 import { SPRENGLPATZ_ID, worldPolicy } from './public/world-policy.js'
 import { RANGE_AUTHORED_STEPS, rangeProtectedTile } from './public/range-models.js'
 import { rangeDepthAt, attachRangeGround, createRangeGroundState, validateRangeGroundEdits, MAX_RANGE_DEPTH } from './public/range-ground.js'
-import { validateRangeTerrainExits, RANGE_MOVEMENT_PROFILE } from './public/range-terrain.js'
+import { applyRangeWorldBatch, validateRangeTerrainExits, RANGE_MOVEMENT_PROFILE } from './public/range-terrain.js'
 import { directedEdge } from './public/navigation.js'
 import { resolveMovementProfile } from './public/movement.js'
 import { topAt, raycast } from './public/voxel-world.js'
 import { rifleRadius, rangerHeight } from './public/camp-map.js'
-import { cell } from './public/world.js'
+import { terrainBase } from './public/terrain.js'
+import { mapAt, W } from './public/world.js'
 
 const input = { yaw: Math.PI / 2, pitch: 0, forward: 0, right: 0, fire: false, reload: false, jump: false, crouch: false, slow: false }
 const range = (seed = 7) => fresh('endless', 1, seed, 'normal', undefined, SPRENGLPATZ_ID)
 const ticks = (g, n) => { for (let i = 0; i < n; i++) step(g) }
-const tile = (a, b) => b * 31 + a
+const tile = (a, b) => b * W + a
 function deploy(g, player = 1) {
   assert.equal(act(g, { kind: 'deploy', type: 'ranger' }, player), undefined)
   return g.party.find(h => h.player === player)
@@ -80,7 +81,7 @@ test('explosives dig a radial crater that deepens to a cap while preserving prot
   const g = range()
   const f = deploy(g)
   Object.assign(f, { a: 8.5, b: 15.5, z: 0, vz: 0, grounded: true, cooldown: 0, reload: 0 })
-  const hill = 11 * 31 + 7
+  const hill = 11 * W + 7
   const protectedBefore = rangeProtectedTile(11, 10)
   assert.equal(protectedBefore, true)
   assert.equal(topAt(g, 7, 11, 0.16, rangerHeight), 0)
@@ -112,12 +113,15 @@ test('terrain edits round-trip through validated range saves and reject tamperin
   const f = deploy(g)
   Object.assign(f, { a: 8.5, b: 15.5, z: 0, vz: 0, grounded: true, cooldown: 0, reload: 0 })
   blast(g, f)
-  const depth = rangeDepthAt(g, 11 * 31 + 7)
+  const depth = rangeDepthAt(g, 11 * W + 7)
   assert.ok(depth > 0)
   const snapshot = JSON.parse(JSON.stringify(snapshotState(g)))
-  const copy = {}
+  const copy = range()
+  const map = mapAt(copy, tile(7, 11))
   assert.equal(restoreState(copy, snapshot), true)
-  assert.equal(rangeDepthAt(copy, 11 * 31 + 7), depth)
+  assert.equal(rangeDepthAt(copy, tile(7, 11)), depth)
+  assert.equal(terrainBase(map, tile(7, 11)), -depth)
+  assert.equal(terrainBase(map, tile(7, 11)) / 32, topAt(copy, 7, 11, 0, 0))
   assert.equal(topAt(copy, 7, 11, 0.16, rangerHeight), topAt(g, 7, 11, 0.16, rangerHeight))
   for (const alter of [
     r => { r.terrain.depths[0][1] = MAX_RANGE_DEPTH + 1 },
@@ -135,7 +139,10 @@ test('terrain edits round-trip through validated range saves and reject tamperin
   assert.equal(validateRangeGroundEdits(g.range.terrain, { generation: g.range.generation }), true)
   assert.equal(act(g, { kind: 'reset' }, 1), undefined)
   assert.equal(g.range.terrain, undefined)
-  assert.equal(rangeDepthAt(g, 11 * 31 + 7), 0)
+  assert.equal(rangeDepthAt(g, tile(7, 11)), 0)
+  assert.equal(restoreState(copy, snapshotState(g)), true)
+  assert.equal(rangeDepthAt(copy, tile(7, 11)), 0)
+  assert.equal(terrainBase(map, tile(7, 11)), 0)
 })
 
 test('unsafe staged surfaces fail directed return-exit validation', () => {
@@ -167,4 +174,84 @@ test('unsafe staged surfaces fail directed return-exit validation', () => {
   assert.equal(validateRangeTerrainExits(g, RANGE_MOVEMENT_PROFILE).ok, false)
   attachRangeGround(g, old)
   Object.assign(f, { a: 3.5, b: 10, z: 0, grounded: true })
+})
+
+function rocket(projectileId, a, b, z = 0) {
+  return {
+    tick: 0, projectileId, shooterId: 1, role: 'ranger', weapon: 'rocket',
+    origin: { a, b, z }, direction: { a: 0, b: 0, z: -1 }, radiusVoxels: 32, energy: 240,
+  }
+}
+
+function apply(g, ...impacts) {
+  return applyRangeWorldBatch(g, { generation: g.range.generation, tick: g.tick, impacts })
+}
+
+test('excavation protects the whole player footprint and spawn marker supports', () => {
+  const g = range()
+  const f = deploy(g)
+  Object.assign(f, { a: 8.45, b: 14.45 })
+  const hit = rocket(1, f.a, f.b)
+  assert.equal(apply(g, { ...hit, radiusVoxels: 10000 }).changed, false)
+  assert.equal(apply(g, hit, rocket(2, 5, 7), rocket(3, 10, 14)).terrain.changed, true)
+  for (const a of [8, 9]) for (const b of [14, 15]) assert.equal(rangeDepthAt(g, tile(a, b)), 0)
+  assert.equal(rangeDepthAt(g, tile(5, 7)), 0)
+  assert.ok(rangeDepthAt(g, tile(10, 14)) > 0)
+})
+
+test('simultaneous blasts reject a sealed pit atomically and keep wall damage under one revision', () => {
+  const g = range()
+  const wall = rocket(3, 11.95, 10, 0.53)
+  wall.direction = { a: 1, b: 0, z: 0 }
+  const first = apply(g, rocket(1, 9, 14, 0.8), rocket(2, 9, 14, 0.8), wall)
+  assert.equal(first.terrain.rejected, 'exits')
+  assert.equal(first.structure.changed, true)
+  assert.equal(first.revision, 1)
+  assert.equal(g.range.terrain, undefined)
+  assert.equal(rangeDepthAt(g, tile(9, 14)), 0)
+  const next = apply(g, rocket(4, 9, 14, 0.8), { ...wall, projectileId: 5 })
+  assert.equal(next.terrain.changed, true)
+  assert.equal(next.structure.changed, true)
+  assert.equal(next.revision, 2)
+  assert.equal(g.range.terrain.revision, g.range.edits.revision)
+  assert.equal(rangeDepthAt(g, tile(9, 14)), 4)
+})
+
+test('walk a level trench bottom, climb the ramp and descend the steep side only one way', () => {
+  const g = range()
+  const f = deploy(g)
+  const ground = createRangeGroundState({ generation: g.range.generation })
+  for (let a = 7; a <= 10; a++) ground.depths.set(tile(a, 14), MAX_RANGE_DEPTH)
+  ground.depths.set(tile(11, 14), 4)
+  attachRangeGround(g, ground)
+  const options = { body: { radius: rifleRadius, height: rangerHeight } }
+  const edge = (from, to) => directedEdge(g, from, to, g.movementProfile, options)
+  assert.equal(edge(tile(8, 14), tile(8, 13)), null)
+  assert.equal(edge(tile(8, 13), tile(8, 14)), MAX_RANGE_DEPTH * g.movementProfile.downCost)
+  assert.equal(edge(tile(8, 14), tile(9, 14)), 0)
+  assert.equal(validateRangeTerrainExits(g).ok, true)
+  Object.assign(f, { a: 8, b: 14, z: -MAX_RANGE_DEPTH / 32, grounded: true })
+  for (let i = 0; i < 10; i++) {
+    aim(g, 1, Math.PI / 2, 0, { forward: 1 })
+    step(g)
+    assert.equal(f.z, -MAX_RANGE_DEPTH / 32)
+    assert.equal(f.moveDebt, 0)
+  }
+  assert.ok(f.a > 9)
+  for (let i = 0; i < 30; i++) {
+    aim(g, 1, Math.PI / 2, 0, { forward: 1 })
+    step(g)
+  }
+  assert.equal(f.z, 0)
+  assert.ok(f.a > 11.5)
+})
+
+test('a Rifleman beside the wall can walk out even though the tile centre is solid', () => {
+  const g = range()
+  const f = deploy(g)
+  Object.assign(f, { a: 11.65, b: 10 })
+  const check = validateRangeTerrainExits(g)
+  assert.equal(check.standable[tile(12, 10)], 0)
+  assert.equal(check.ok, true)
+  assert.equal(apply(g, rocket(1, 8, 14)).terrain.changed, true)
 })

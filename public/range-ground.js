@@ -200,30 +200,8 @@ export function normalizeRangeGround(g) {
   const r = g?.range
   if (!r) return null
   const generation = generationFor(g)
-  let payload = r.terrain
-  if (payload == null) delete r.terrain
-  else if (!validateRangeGroundEdits(payload, { generation })) {
-    // Keep valid sparse entries from malformed legacy data while restoring.
-    try {
-      const state = createRangeGroundState({ generation })
-      const raw = Array.isArray(payload?.depths) ? payload.depths : []
-      for (const entry of raw) {
-        if (!Array.isArray(entry) || entry.length !== 2) continue
-        const [index, depth] = entry
-        if (!Number.isInteger(index) || index < 0 || index >= W * H ||
-            !Number.isInteger(depth) || depth <= 0 || depth > MAX_RANGE_DEPTH) continue
-        if (rangeProtectedTile(index % W, Math.floor(index / W))) continue
-        state.depths.set(index, depth)
-      }
-      r.terrain = encodeRangeGroundEdits(state, {
-        generation,
-        revision: Number.isInteger(payload?.revision) && payload.revision >= 0 ? payload.revision : 0,
-      })
-      if (!r.terrain.depths.length) delete r.terrain
-    } catch {
-      delete r.terrain
-    }
-  }
+  // Invalid records must never be reassigned to the current generation.
+  if (r.terrain == null) delete r.terrain
   const state = createRangeGroundState({ generation, revision: sharedGeometryRevision(g) })
   if (r.terrain) {
     try {

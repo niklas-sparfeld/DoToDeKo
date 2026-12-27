@@ -452,16 +452,29 @@ test('Sprengplatz creates, fires, saves, reconnects and resets across the server
     assert.equal(await action(server.port, a, { kind: 'rangerTrigger', down: true, yaw: Math.PI / 2, pitch: 0 }), 204)
     assert.equal(await action(server.port, a, { kind: 'rangerTrigger', down: false, yaw: Math.PI / 2, pitch: 0, press: 1 }), 204)
     await waitFor(() => savedRun(stateFile, run.id)?.game.range?.lastBatch?.impacts?.some(i => i.weapon === 'rocket'))
+    // A second player throws HE onto exposed soil, independent of the wall hit.
+    assert.equal(await action(server.port, b, { kind: 'select', slot: 4 }), 204)
+    for (const down of [true, false]) assert.equal(await action(server.port, b, {
+      kind: 'rangerTrigger', down, yaw: Math.PI / 2, pitch: 0, press: 1,
+    }), 204)
+    await waitFor(() => savedRun(stateFile, run.id)?.game.range?.terrain?.depths?.length)
     const saved = savedRun(stateFile, run.id).game
     assert.ok(saved.range.edits.revision > 0)
     await waitFor(() => b.snapshot.range.edits?.revision === saved.range.edits.revision)
     assert.deepEqual(b.snapshot.range.edits, saved.range.edits)
+    for (const tab of [a, b]) {
+      await waitFor(() => tab.snapshot.range.terrain?.revision === saved.range.terrain.revision)
+      assert.deepEqual(tab.snapshot.range.terrain, saved.range.terrain)
+    }
     await stopServer(server)
     a.close(); b.close()
 
     server = await startServer(stateFile)
     a = await connect(server.port, { cookie, run: run.id, seat: 1 })
     assert.deepEqual(a.snapshot.range.edits, saved.range.edits)
+    assert.deepEqual(a.snapshot.range.terrain, saved.range.terrain)
+    b = await connect(server.port, { cookie, run: run.id, seat: 2 })
+    assert.deepEqual(b.snapshot.range.terrain, saved.range.terrain)
     assert.equal(a.snapshot.world, 'sprengplatz')
     assert.equal(a.snapshot.party.filter(p => p.type === 'ranger').length, 2)
     if (!a.snapshot.run.active) await beginRun(server.port, a)
@@ -471,6 +484,8 @@ test('Sprengplatz creates, fires, saves, reconnects and resets across the server
     assert.equal(a.snapshot.party.length, 2, 'all present seats are respawned')
     assert.ok(a.snapshot.party.every(p => p.hp === 100 && p.respawn === 0))
     assert.equal(a.snapshot.range.rockets.length, 0)
+    await waitFor(() => b.snapshot.range.generation === generation + 1)
+    for (const tab of [a, b]) assert.equal(tab.snapshot.range.terrain, undefined)
     assert.ok(!JSON.stringify(savedRun(stateFile, run.id)).includes('Infinity'))
   } finally {
     a?.close()

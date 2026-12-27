@@ -3,8 +3,9 @@
 // every standable floor still has a directed walk back to the spawn.
 import { W, H, x, y, cell, worldCell } from './world.js'
 import { rifleRadius, rangerHeight } from './camp-map.js'
-import { crossing } from './movement.js'
-import { raycast, surfaceFloor, headroomClear, topAt, rangeStaticVolume } from './voxel-world.js'
+import { directedEdge } from './navigation.js'
+import { crossing, profileSignature } from './movement.js'
+import { raycast, traceMovement, surfaceFloor, headroomClear, topAt, rangeStaticVolume } from './voxel-world.js'
 import { worldPolicy, SPRENGLPATZ_ID, SPRENGLPATZ_VERSION } from './world-policy.js'
 import { rangeProtectedTile, RANGE_SPAWN_POINTS } from './range-models.js'
 import { validRangeImpact } from './range-impact.js'
@@ -52,10 +53,21 @@ export function proposeRangeTerrainCuts(g, impacts, options = {}) {
   ensureRangeStructure(g)
   const state = ensureRangeGround(g)
   if (!state) return null
+  // Reserve the entire circular footprint, including feet straddling a seam.
+  const occupied = new Set()
+  for (const f of g.party ?? []) {
+    if (f?.type !== 'ranger' || !(f.hp > 0) || f.respawn) continue
+    const col = Math.round(f.a), row = Math.round(f.b)
+    for (let b = row - 1; b <= row + 1; b++) for (let a = col - 1; a <= col + 1; a++) {
+      const dx = Math.max(0, Math.abs(f.a - a) - 0.5)
+      const dy = Math.max(0, Math.abs(f.b - b) - 0.5)
+      if (dx * dx + dy * dy <= rifleRadius ** 2) occupied.add(b * W + a)
+    }
+  }
   const cuts = new Map()
   const seen = new Set()
   for (const impact of impacts) {
-    if (!validRangeImpact(impact)) continue
+    if (!validRangeImpact(impact) || (impact.layoutGeneration != null && impact.layoutGeneration !== r.generation)) continue
     if (seen.has(impact.projectileId)) continue
     seen.add(impact.projectileId)
     const radius = impact.radiusVoxels
@@ -99,22 +111,21 @@ export function proposeRangeTerrainCuts(g, impacts, options = {}) {
         }
       }
     }
-    const effectiveRadius = radius
     for (let row = minRow; row <= maxRow; row++) {
       for (let col = minCol; col <= maxCol; col++) {
         if (rangeProtectedTile(col, row)) continue
         const index = row * W + col
+        if (occupied.has(index) || staticVolume.has(index)) continue
         const startDepth = state.depths.get(index) ?? 0
         const dx = Math.max(0, Math.abs(origin.a - col) - 0.5) * 32
         const dz = Math.max(0, Math.abs(origin.b - row) - 0.5) * 32
         const groundY = -startDepth
         const dy = Math.max(0, originZ - groundY)
         const distance = Math.hypot(dx, dz, dy)
-        if (distance > effectiveRadius) continue
-        const falloff = (effectiveRadius - distance) / effectiveRadius
+        const falloff = (radius - distance) / radius
         if (!(falloff > 0)) continue
         const center = dx === 0 && dz === 0
-        const cut = center && distance <= radius ? maxCut : Math.max(1, Math.floor(maxCut * falloff))
+        const cut = center ? maxCut : Math.max(1, Math.floor(maxCut * falloff))
         if (cut < 1) continue
         if (sheltered && distance > 1e-6) {
           const top = groundTopAt(g, col, row, startDepth)
@@ -171,6 +182,11 @@ export function rangeTerrainFloors(g, profile = RANGE_MOVEMENT_PROFILE) {
   return { standable, floorVoxel, width, height }
 }
 
+// Only tiles touching solid geometry require a full body sweep. Remember one
+// result per directed edge until its local depths or rigid owners change.
+const sweeps = new WeakMap()
+const body = { radius: rifleRadius, height: rangerHeight }
+
 // Reverse reachability from protected spawn floors using the same directed
 // crossing predicate as pathing and walking. Every legal landing floor (jump
 // destinations included) must belong to the return set, and live players must
@@ -201,33 +217,50 @@ export function validateRangeTerrainExits(g, profile = RANGE_MOVEMENT_PROFILE) {
     returnable[i] = 1
     queue[tail++] = i
   }
-  const neighbors = [
-    [-1, 0, 1], [1, 0, -1], [0, -1, 1], [0, 1, -1],
-    [-1, -1, 0], [1, -1, 0], [-1, 1, 0], [1, 1, 0],
-  ]
-  // Same directed rule as directedEdge: cardinal crossings compare the two
-  // supported floors; diagonals require both corner sides clear and evaluate
-  // the shared corner floor between the endpoints without charging both sides.
-  const canReach = (from, to, dc, dr) => {
-    if (!open(from) || !open(to)) return false
-    const fromFloor = floorVoxel[from], toFloor = floorVoxel[to]
-    if (crossing(profile, toFloor - fromFloor) === null) return false
-    if (!dc || !dr) return true
-    const sideA = from + dc, sideB = from + dr * width
-    if (!open(sideA) || !open(sideB)) return false
-    const middle = Math.max(fromFloor, toFloor, floorVoxel[sideA], floorVoxel[sideB])
-    return crossing(profile, middle - fromFloor) !== null &&
-      crossing(profile, toFloor - middle) !== null
+  const rigid = rangeStaticVolume(g.range.version)
+  const owners = g.structureState?.tileOwners
+  const signature = new Array(tiles)
+  for (let i = 0; i < tiles; i++) {
+    const list = owners?.get(x(i, width) + ',' + y(i, width))
+    if (list || rigid.has(i)) signature[i] = 'r' + floorVoxel[i] + ':' + (list?.map(o => o.revision).join(',') ?? '')
   }
-  while (head < tail) {
-    const i = queue[head++]
+  let cache = sweeps.get(g.structureState)
+  const key = profileSignature(profile)
+  if (!cache || cache.profile !== key) {
+    cache = { profile: key, edges: new Map() }
+    if (g.structureState) sweeps.set(g.structureState, cache)
+  }
+  const options = { open, body }
+  const canReach = (from, to, dc, dr) => {
+    const diagonal = dc && dr
+    const a = from + dc, b = from + dr * width
+    if (diagonal && (!open(a) || !open(b))) return false
+    if (!signature[from] && !signature[to] && !signature[a] && !signature[b]) {
+      const start = floorVoxel[from], end = floorVoxel[to]
+      const middle = Math.max(start, end, floorVoxel[a], floorVoxel[b])
+      return crossing(profile, middle - start) !== null && crossing(profile, end - middle) !== null
+    }
+    const key = from * tiles + to
+    const stamp = [from, to, a, b].map(i => signature[i] ?? floorVoxel[i]).join('|')
+    const previous = cache.edges.get(key)
+    if (previous?.stamp === stamp) return previous.pass
+    const pass = directedEdge(g, from, to, profile, options) !== null
+    cache.edges.set(key, { stamp, pass })
+    return pass
+  }
+  // Exhaust cheap cardinal exits before looking for diagonal alternatives.
+  const straight = [[-1, 0], [1, 0], [0, -1], [0, 1]]
+  const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]]
+  let corner = 0
+  while (corner < tail) {
+    const cardinal = head < tail
+    const i = queue[cardinal ? head++ : corner++]
     const col = x(i, width), row = y(i, width)
-    for (const [dc, dr] of neighbors) {
+    for (const [dc, dr] of cardinal ? straight : corners) {
       const nc = col + dc, nr = row + dr
       if (nc < 0 || nc >= width || nr < 0 || nr >= height) continue
       const n = nr * width + nc
-      if (returnable[n] || !open(n)) continue
-      if (!canReach(n, i, -dc, -dr)) continue
+      if (returnable[n] || !open(n) || !canReach(n, i, -dc, -dr)) continue
       returnable[n] = 1
       queue[tail++] = n
     }
@@ -242,13 +275,22 @@ export function validateRangeTerrainExits(g, profile = RANGE_MOVEMENT_PROFILE) {
   for (const f of g.party ?? []) {
     if (!f || f.type !== 'ranger' || !(f.hp > 0) || f.respawn) continue
     const i = worldCell(g, f.a, f.b)
-    if (i == null) continue
-    const tile = i
-    if (standable[tile] && !returnable[tile])
-      return { ok: false, reason: 'player', blocked: 0, firstBlocked: tile, returnable, standable }
-    // Do not keep a player standing on a tile the candidate removed entirely.
-    if (!standable[tile] && Number.isFinite(surfaceFloor(g, f.a, f.b, rifleRadius, rangerHeight, profile)))
-      return { ok: false, reason: 'player', blocked: 0, firstBlocked: tile, returnable, standable }
+    // A player can stand beside a wall inside a tile with a blocked centre.
+    // Trace from the actual position to a reachable centre, including on landing.
+    if (i == null) return { ok: false, reason: 'player', blocked: 0, firstBlocked: -1, returnable, standable }
+    const col = x(i, width), row = y(i, width)
+    if (returnable[i] && !traceMovement(g, f.a, f.b, col, row, rifleRadius, rangerHeight, profile).blocked) continue
+    let exit = false
+    for (let dy = -1; dy <= 1 && !exit; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue
+      const dest = cell(col + dx, row + dy, width, height)
+      if (dest == null || !returnable[dest]) continue
+      if (!traceMovement(g, f.a, f.b, col + dx, row + dy, rifleRadius, rangerHeight, profile).blocked) {
+        exit = true
+        break
+      }
+    }
+    if (!exit) return { ok: false, reason: 'player', blocked: 0, firstBlocked: i, returnable, standable }
   }
   return { ok: true, reason: null, blocked: 0, firstBlocked: -1, returnable, standable }
 }

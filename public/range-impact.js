@@ -2,6 +2,7 @@
 // all world edits after stepping both weapons. Permission is
 // checked before allocating any edit state, so unknown worlds stay unchanged.
 import { GRENADE_ITEMS } from './rifle.js'
+import { MAX_IMPACT_RADIUS, MAX_IMPACT_ENERGY } from './structure-damage.js'
 import { worldPolicy } from './world-policy.js'
 
 export const ROCKET_SPEED = 1.35
@@ -27,8 +28,8 @@ export function validRangeImpact(impact) {
     if (!point || typeof point !== 'object' || Array.isArray(point)) return false
     if (!finite(point.a) || !finite(point.b) || !finite(point.z)) return false
   }
-  if (!Number.isInteger(impact.radiusVoxels) || impact.radiusVoxels <= 0) return false
-  if (!Number.isInteger(impact.energy) || impact.energy <= 0) return false
+  if (!Number.isInteger(impact.radiusVoxels) || impact.radiusVoxels <= 0 || impact.radiusVoxels > MAX_IMPACT_RADIUS) return false
+  if (!Number.isInteger(impact.energy) || impact.energy <= 0 || impact.energy > MAX_IMPACT_ENERGY) return false
   if (impact.hit !== undefined) {
     const hit = impact.hit
     if (!hit || typeof hit !== 'object' || Array.isArray(hit)) return false

@@ -36,7 +36,7 @@ import { isBuilderType } from './builders.js'
 import { skinForSeat } from './skins.js'
 import { isSprengplatz } from './world-policy.js'
 import { ensureRangeStructure } from './range-structure.js'
-import { ensureRangeGround, MAX_RANGE_DEPTH, RANGE_DEPTH_BOTTOM_VOXELS } from './range-ground.js'
+import { ensureRangeGround, rangeDepthsArray, RANGE_DEPTH_BOTTOM_VOXELS } from './range-ground.js'
 import { buildStructureChunkMesh, replaceStructureMesh, disposeStructureMesh } from './structure-mesh.js'
 
 const up = new T.Vector3(0, 1, 0)
@@ -479,6 +479,9 @@ export function battlefield(canvas, { detailBudget } = {}) {
   function syncRangeStructure(g, group) {
     if (!group.structure) return
     const state = ensureRangeStructure(g)
+    if (state && group.rangeGeneration === state.layoutGeneration &&
+        group.rigidRevision === (g.range.edits?.revision ?? 0)) return
+    group.rigidRevision = g.range.edits?.revision ?? 0
     if (!state) {
       if (group.rangeChunks?.size) {
         for (const entry of group.rangeChunks.values()) disposeStructureMesh(entry.mesh, group.structure)
@@ -520,12 +523,11 @@ export function battlefield(canvas, { detailBudget } = {}) {
   // depths used by collision and saves.
   function syncRange(g) {
     const state = ensureRangeGround(g)
-    const size = W * H
-    const current = new Uint8Array(size)
-    if (state) for (const [index, depth] of state.depths) {
-      if (index >= 0 && index < size) current[index] = depth
-    }
     let group = terrainGroups.get(1)
+    if (group?.area === 'range' && group.soil === state?.depths)
+      return syncRangeStructure(g, group)
+    const size = W * H
+    const current = rangeDepthsArray(g)
     if (!group || group.area !== 'range') {
       if (group) {
         terrainCache.delete(1)
@@ -548,9 +550,10 @@ export function battlefield(canvas, { detailBudget } = {}) {
       scene.add(group)
       renderer.shadowMap.needsUpdate = true
     }
+    group.soil = state?.depths
     const previous = group.rangeDepths
     const dirtyChunks = new Set()
-    const chunkSize = 6, chunksX = Math.ceil(W / chunkSize), chunksY = Math.ceil(H / chunkSize)
+    const chunkSize = 6, chunksX = Math.ceil(W / chunkSize)
     const mark = index => {
       const col = index % W, row = Math.floor(index / W)
       dirtyChunks.add(Math.floor(col / chunkSize) + Math.floor(row / chunkSize) * chunksX)
@@ -584,7 +587,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
           const top = -depth
           const bottom = RANGE_DEPTH_BOTTOM_VOXELS
           const b = batch.at(col, row)
-          b(0, bottom, 0, 32, top - bottom, 32, '#779e46',
+          b(0, bottom, 0, 32, top - bottom, 32, depth ? '#996c42' : '#779e46',
             (u, v) => 0.9 + 0.08 * Math.sin(u * 0.47 + v * 0.33))
         }
       }
@@ -706,12 +709,6 @@ export function battlefield(canvas, { detailBudget } = {}) {
           placeRuin(low, ruinGeometry(mapDepth, true), footprint)
         }
         if (area === 'camp') fixed(group, clearing(width))
-        if (area === 'range') {
-          fixed(group, rangeBaseCamp())
-          group.structure = new T.Group()
-          group.rangeChunks = new Map()
-          group.add(group.structure)
-        }
         if (area === 'forest' && g.routeVersion && mapDepth === 7) fixed(group, yardCamp())
         group.bytes = terrainBytes(group) + terrainBytes(low)
       }
@@ -720,7 +717,6 @@ export function battlefield(canvas, { detailBudget } = {}) {
         terrainGroups.set(depth, group)
         renderer.shadowMap.needsUpdate = true
       }
-      if (area === 'range') syncRangeStructure(g, group)
       if (g.mode === 'journey') group.position.x = regionX(depth, g.frontier, g)
       const explored = g.exploration?.explored?.[mapDepth] ?? ''
       const towers = g.towers.filter(t => towerDepth(g, t) === depth)
