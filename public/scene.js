@@ -607,6 +607,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
         if (row < H - 1) mark(i + W)
       }
     }
+    const grassShade = (u, v) => 0.9 + 0.08 * Math.sin(u * 0.47 + v * 0.33)
     for (const key of dirtyChunks) {
       const old = group.rangeGroundChunks.get(key)
       if (old) {
@@ -624,8 +625,8 @@ export function battlefield(canvas, { detailBudget } = {}) {
           const box = batch.at(col, row)
           const grid = relief.get(id)?.grid
           if (!grid) {
-            box(0, bottom, 0, 32, -depth - bottom, 32, depth ? '#996c42' : '#779e46',
-              (u, v) => 0.9 + 0.08 * Math.sin(u * 0.47 + v * 0.33))
+            box(0, bottom, 0, 32, -depth - bottom, 32, depth ? '#a9794b' : '#779e46',
+              depth ? 0.92 - depth * 0.048 : grassShade)
             continue
           }
           // Merge equal-height rectangles instead of drawing 1024 columns.
@@ -643,7 +644,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
             for (let j = 0; j < d; j++) cells.fill(255, i + j * 32, i + j * 32 + w)
             const cut = depth - h
             box(x + w / 2 - 16, bottom, z + d / 2 - 16, w, -cut - bottom, d,
-              cut ? '#a9794b' : '#779e46', 0.92 - cut * 0.048)
+              cut ? '#a9794b' : '#779e46', cut ? 0.92 - cut * 0.048 : grassShade)
           }
         }
       }

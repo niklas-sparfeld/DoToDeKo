@@ -365,7 +365,8 @@ export function raycast(g, from, to, query) {
     }
     let hit = dy < 0 ? (base - y) / dy : Infinity
     // Excavated soil can rise to the original surface above its lowest column.
-    if (y + dy * (dy < 0 ? end : t) < (out.tile.code ? 0 : base + 4 / 32)) {
+    const upper = base < 0 && isSprengplatz(g) ? 0 : base + 4 / 32
+    if (y + dy * (dy < 0 ? end : t) < upper) {
       const heights = relief(out)
       if (heights) hit = traceGround(heights,
         (x - col) * 32, (y - base) * 32, (z - row) * 32, dx * 32, dy * 32, dz * 32, t, end)
