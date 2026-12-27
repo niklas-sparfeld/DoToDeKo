@@ -71,18 +71,20 @@ all other worlds. No campaign rollout, tunneling, bridges or undermining.
 
 ## Acceptance
 
-**Excavation.** Show an HE crater and a connected trench with a gradual
-exit and a steep side. Verify level travel along the bottom, ray contact,
-shared rendering, protected foundations, simultaneous cuts, no trapped
-players, restart and reset. Keep excavation optional if safety or performance
-checks fail.
+**Excavation.** Show an HE crater and a connected trench with a steep side.
+Verify level travel along the bottom, climbing out of the deepest side, ray
+contact, shared rendering, protected foundations, simultaneous cuts, no
+trapped players, restart and reset. Keep excavation optional if safety or
+performance checks fail.
 
 Compare both desktop clients after reconnect, server restart and reset.
-Verify flat travel at the bottom, one-way descent with a separate walkable
-exit, blocked escape after simultaneous blasts rejected atomically, no
-double revision and an unchanged fixed-ground range when excavation is off.
-Repeat the destruction benchmark with maximal legal terrain edits and record
-server tick, route recomputation, patch size and client frame costs.
+Verify flat travel at the bottom, easy ascent and descent over maximum-depth
+edges, simultaneous blast and wall edits under one revision, no trapped
+players and an unchanged fixed-ground range when excavation is off. Keep
+directed exit validation for stricter profiles, rigid obstructions and live
+player positions. Repeat the destruction benchmark with maximal legal terrain
+edits and record server tick, route recomputation, patch size and client
+frame costs.
 
 ## Implemented contracts
 
@@ -95,7 +97,8 @@ server tick, route recomputation, patch size and client frame costs.
 - `public/range-ground.js` owns the versioned sparse integer depth state
   (`g.range.terrain`, outside the rigid codec), validation, normalization,
   reset and non-enumerable runtime lookup used by collision.
-- `public/range-terrain.js` owns `RANGE_MOVEMENT_PROFILE`, deterministic
+- `public/range-terrain.js` owns `RANGE_MOVEMENT_PROFILE` (every legal soil
+  depth step is climbable with bounded directional costs), deterministic
   radial soil cuts from one impact batch, directed reverse-reachability exit
   validation (including live players and every standable/jump landing floor),
   atomic soil rejection, and shared geometry revision commits. Runtime soil is

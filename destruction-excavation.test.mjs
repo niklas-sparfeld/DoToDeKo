@@ -45,6 +45,10 @@ test('Sprengplatz enables movement profiles on authored steps and persists bound
   })
   const profile = resolveMovementProfile(g, f)
   assert.deepEqual(profile, RANGE_MOVEMENT_PROFILE)
+  assert.ok(profile.maxUp >= MAX_RANGE_DEPTH)
+  assert.ok(profile.maxDown >= MAX_RANGE_DEPTH)
+  assert.ok(MAX_RANGE_DEPTH * profile.upCost <= 500)
+  assert.ok(MAX_RANGE_DEPTH * profile.downCost <= 500)
   assert.ok(RANGE_AUTHORED_STEPS.length >= 3)
   const step0 = RANGE_AUTHORED_STEPS[0]
   const before = directedEdge(g, tile(step0.col - 1, step0.row), tile(step0.col, step0.row), profile,
@@ -145,33 +149,37 @@ test('terrain edits round-trip through validated range saves and reject tamperin
   assert.equal(terrainBase(map, tile(7, 11)), 0)
 })
 
-test('unsafe staged surfaces fail directed return-exit validation', () => {
+test('full-depth pits stay walkable while stricter profiles reject unsafe exits', () => {
   const g = range()
   deploy(g)
   const old = g.rangeGroundState
   const candidate = createRangeGroundState({ generation: g.range.generation, revision: old.revision })
-  // A deep pit with no gradual exit traps every floor inside it.
   for (let row = 13; row <= 15; row++) for (let col = 8; col <= 10; col++)
     candidate.depths.set(tile(col, row), MAX_RANGE_DEPTH)
   attachRangeGround(g, candidate)
-  const rejected = validateRangeTerrainExits(g, RANGE_MOVEMENT_PROFILE)
+  // The Rifleman profile reaches every maximum-depth floor straight out.
+  assert.equal(validateRangeTerrainExits(g, RANGE_MOVEMENT_PROFILE).ok, true)
+  // A stricter profile still cannot climb the same walls and rejects the soil.
+  const strict = { ...RANGE_MOVEMENT_PROFILE, maxUp: 4 }
+  const rejected = validateRangeTerrainExits(g, strict)
   assert.equal(rejected.ok, false)
   assert.equal(rejected.reason, 'exits')
   // A shallow ramp into the same depression keeps a directed walk back out.
   candidate.depths.set(tile(8, 12), 4)
   candidate.depths.set(tile(9, 12), 8)
-  const allowed = validateRangeTerrainExits(g, RANGE_MOVEMENT_PROFILE)
-  assert.equal(allowed.ok, true)
+  assert.equal(validateRangeTerrainExits(g, strict).ok, true)
+  assert.equal(validateRangeTerrainExits(g, RANGE_MOVEMENT_PROFILE).ok, true)
   attachRangeGround(g, old)
   assert.equal(validateRangeTerrainExits(g, RANGE_MOVEMENT_PROFILE).ok, true)
-  // A live player inside a blocked depression also rejects the candidate.
+  // A live player inside the depression is also checked under both profiles.
   const trapped = createRangeGroundState({ generation: g.range.generation, revision: old.revision })
   for (let row = 13; row <= 15; row++) for (let col = 8; col <= 10; col++)
     trapped.depths.set(tile(col, row), MAX_RANGE_DEPTH)
   const f = g.party[0]
   Object.assign(f, { a: 9, b: 14, z: -MAX_RANGE_DEPTH / 32, grounded: true })
   attachRangeGround(g, trapped)
-  assert.equal(validateRangeTerrainExits(g, RANGE_MOVEMENT_PROFILE).ok, false)
+  assert.equal(validateRangeTerrainExits(g, strict).ok, false)
+  assert.equal(validateRangeTerrainExits(g, RANGE_MOVEMENT_PROFILE).ok, true)
   attachRangeGround(g, old)
   Object.assign(f, { a: 3.5, b: 10, z: 0, grounded: true })
 })
@@ -199,25 +207,27 @@ test('excavation protects the whole player footprint and spawn marker supports',
   assert.ok(rangeDepthAt(g, tile(10, 14)) > 0)
 })
 
-test('simultaneous blasts reject a sealed pit atomically and keep wall damage under one revision', () => {
+test('simultaneous blasts keep a deep climbable crater and wall damage under one revision', () => {
   const g = range()
   const wall = rocket(3, 11.95, 10, 0.53)
   wall.direction = { a: 1, b: 0, z: 0 }
   const first = apply(g, rocket(1, 9, 14, 0.8), rocket(2, 9, 14, 0.8), wall)
-  assert.equal(first.terrain.rejected, 'exits')
+  assert.equal(first.terrain.rejected, null)
+  assert.equal(first.terrain.changed, true)
   assert.equal(first.structure.changed, true)
   assert.equal(first.revision, 1)
-  assert.equal(g.range.terrain, undefined)
-  assert.equal(rangeDepthAt(g, tile(9, 14)), 0)
+  assert.equal(g.range.terrain.revision, g.range.edits.revision)
+  assert.equal(rangeDepthAt(g, tile(9, 14)), MAX_RANGE_DEPTH)
+  assert.equal(validateRangeTerrainExits(g).ok, true)
   const next = apply(g, rocket(4, 9, 14, 0.8), { ...wall, projectileId: 5 })
   assert.equal(next.terrain.changed, true)
   assert.equal(next.structure.changed, true)
   assert.equal(next.revision, 2)
   assert.equal(g.range.terrain.revision, g.range.edits.revision)
-  assert.equal(rangeDepthAt(g, tile(9, 14)), 4)
+  assert.equal(rangeDepthAt(g, tile(9, 14)), MAX_RANGE_DEPTH)
 })
 
-test('walk a level trench bottom, climb the ramp and descend the steep side only one way', () => {
+test('walk a level trench bottom and climb the steep side with a small step cost', () => {
   const g = range()
   const f = deploy(g)
   const ground = createRangeGroundState({ generation: g.range.generation })
@@ -226,7 +236,7 @@ test('walk a level trench bottom, climb the ramp and descend the steep side only
   attachRangeGround(g, ground)
   const options = { body: { radius: rifleRadius, height: rangerHeight } }
   const edge = (from, to) => directedEdge(g, from, to, g.movementProfile, options)
-  assert.equal(edge(tile(8, 14), tile(8, 13)), null)
+  assert.equal(edge(tile(8, 14), tile(8, 13)), MAX_RANGE_DEPTH * g.movementProfile.upCost)
   assert.equal(edge(tile(8, 13), tile(8, 14)), MAX_RANGE_DEPTH * g.movementProfile.downCost)
   assert.equal(edge(tile(8, 14), tile(9, 14)), 0)
   assert.equal(validateRangeTerrainExits(g).ok, true)
@@ -244,6 +254,15 @@ test('walk a level trench bottom, climb the ramp and descend the steep side only
   }
   assert.equal(f.z, 0)
   assert.ok(f.a > 11.5)
+  // Walk straight up the deepest side without following the ramp.
+  Object.assign(f, { a: 8, b: 14, z: -MAX_RANGE_DEPTH / 32, vz: 0, grounded: true, moveDebt: 0 })
+  for (let i = 0; i < 40 && f.b > 13; i++) {
+    aim(g, 1, 0, 0, { forward: 1 })
+    step(g)
+  }
+  assert.equal(f.grounded, true)
+  assert.equal(f.z, 0)
+  assert.ok(f.b < 13)
 })
 
 test('a Rifleman beside the wall can walk out even though the tile centre is solid', () => {

@@ -15,11 +15,10 @@ import {
   encodeRangeGroundEdits, rangeDepthAt,
 } from './range-ground.js'
 
-// Rifleman walking limits on the range. A shallow rim (up to four voxels) is
-// climbable; a full eight-voxel crater wall is a one-way descent unless a
-// gradual exit exists.
+// Rifleman walking limits on the range. Excavated depth stops at eight voxels,
+// so every terrain edge is a climbable step with a small per-voxel slowdown.
 export const RANGE_MOVEMENT_PROFILE = Object.freeze({
-  maxUp: 4, maxDown: 8, upCost: 100, downCost: 50,
+  maxUp: 8, maxDown: 16, upCost: 50, downCost: 25,
 })
 
 export const RANGE_SOIL_CUT_PER_HIT = 4
