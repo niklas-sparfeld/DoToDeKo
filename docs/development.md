@@ -10,9 +10,9 @@ For planned work on agent token costs, see the [six-batch plan](agent-cost/READM
 | Tower cost or stats | [towers.json](../config/towers.json), [towers guide](../config/README.md#towers) | config, content, `balance/` | content, game, balance |
 | World name, objective or hint | [worlds.json](../config/worlds.json), [progression.json](../config/progression.json), [progression guide](../config/README.md#progression) | German copy in [locales/de.js](../public/locales/de.js), discovery, expedition | content, discovery, i18n, journey |
 | Content and balance | [JSON guide](../config/README.md), `catalog.mjs` | config, [simulation](balance-simulation.md) | content, game, balance |
-| Building slots in the gold panel | [Per-world split and HUD contract](design/building-slots.md), building-slots | state, act1, actions, hud, roster | act1, journey-orders, blueprint, greatwood |
+| Building slots in the gold panel | [Per-world split and HUD contract](design/building-slots.md), building-slots | state, act1, actions, hud, hud-builds, roster | act1, journey-orders, blueprint, greatwood |
 | Placement rules and shared construction | construction, actions, blueprint-ui, builders, planners, building-slots | state, sim, expedition, input | construction, builder-input, blueprint, foreman, engineer, journey-orders, roster |
-| HUD and inspection | hud, statView | [building-slots](design/building-slots.md), towerInfo, enemyInfo, draft, [German copy](../public/locales/de.js) | towerInfo, enemyInfo, roster, i18n |
+| HUD and inspection | hud, hud-builds, hud-inventory, hud-status, hud-construction, statView | [building-slots](design/building-slots.md), towerInfo, enemyInfo, draft, [German copy](../public/locales/de.js) | towerInfo, enemyInfo, roster, i18n |
 | Towers, queues, sales | actions, construction, sim | state, towerInfo | blueprint, journey-orders, traversal, construction, game |
 | Movement and routes | pathing, navigation | world, voxel-world | navigation, traversal, journey |
 | Terrain and exploration | world, explore | land, terrain | worldgen, explore |
@@ -27,16 +27,16 @@ For planned work on agent token costs, see the [six-batch plan](agent-cost/READM
 | Timberwatch and Rifleman | camp, rifle, rifle-skills | camp-map, camp-client, camp-ai | camp, camp-overlay, rifle, rifle-skills |
 | Shots, splash, cover, friendly fire | combat, attack-ray, voxel-world | actions, sim | attack-ray, hero, collision, rifle-skills |
 | Heroes, XP, equipment | config, units, inventory | actions, rewards, choices | hero, hero-movement, kits, inventory |
-| Hero shortcuts and casts | input, castmodes, bindings, hero-stats | actions, units, config, hud | hero, hero-movement, hero-input, castmodes, bindings, controls, lol-controls |
-| Foreman orders | actions, construction, builders, selection, groups, targeting, relocate | state, sim, input | foreman, builder-input, groups, selection, towerInfo, journey-orders, journey-checkpoints |
-| Engineer tools | blueprint, blueprint-ui, planners, builders, construction | actions, input, selection, hud, state | engineer, blueprint, blueprint-ui, builder-input, construction, selection, journey-orders, server-runs |
-| Pointer lock and cursor | cursor, input | client, camp-client, overview, draft, chat, bindings | cursor, bindings, settings, camp-overlay |
+| Hero shortcuts and casts | input, input-hero, input-orders, castmodes, bindings, hero-stats | actions, command-hero, units, config, hud | hero, hero-movement, hero-input, castmodes, bindings, controls, lol-controls |
+| Foreman orders | actions, command-construction, construction, builders, selection, groups, targeting, relocate | state, sim, input-builder, input-orders | foreman, builder-input, groups, selection, towerInfo, journey-orders, journey-checkpoints |
+| Engineer tools | blueprint, blueprint-ui, planners, builders, construction | actions, command-blueprint, input, selection, hud, state | engineer, blueprint, blueprint-ui, builder-input, construction, selection, journey-orders, server-runs |
+| Pointer lock and cursor | cursor, input, input-pointer | client, client-settings, camp-client, overview, draft, chat, bindings | cursor, bindings, settings, camp-overlay |
 | Combat feel | sim, config | actions, units, lane | combat-feel, controls, attack-ray |
 | Live companions and swaps | `companions.mjs`, `balance/bot.mjs` | room, overview, roster | companions, roster, server-runs |
-| Runs, sessions and chat | `server.mjs`, net | lobby, profile, chat | server, server-runs, server-persistence, server-streams, server-catalog |
+| Runs, sessions and chat | `server.mjs`, net | lobby, profile, chat, client-runs, client-camera | server, server-runs, server-persistence, server-streams, server-catalog |
 | HTTPS and DNS | `cert.mjs`, `internetbs.mjs` | [VM operations](../infra/README.md) | tls |
 | Notices, kills, callouts | notices, stats, ping | notice-feed, chat | notices, stats, ping |
-| German text | i18n, [locales](../public/locales/de.js) | messages, client, index | i18n, notices, server-runs, server-streams |
+| German text | i18n, [locales](../public/locales/de.js) | [German key families](../public/locales/de/common.js), messages, client, index | i18n, notices, server-runs, server-streams |
 | Input | input, input-orders, input-hero, input-builder, input-pointer, builders, blueprint, blueprint-ui, cursor, selection, bindings, targeting, castmodes, groups, camera-focus, hero-stats, keyboard | client, hud, item-drag, overview, chat, sim | builder-input, hero-input, blueprint, cursor, selection, bindings, castmodes, groups, camera-focus, controls, lol-controls, camera |
 | Local minimap | minimap, camera | map-markers, camp-minimap | camera, ping |
 | World overview | mapart, camera | art, map-markers | camera, voxel, ping |
@@ -156,6 +156,10 @@ reuse [hero fixtures](../tests/hero.mjs).
   `act(game, command, undefined, seat)` for simulation commands. Success
   mutates state, failure returns an error string. `sim.step` advances one tick
   and processes queued orders. Preserve the public `game.js` facade.
+  `actions.js` keeps the public dispatcher and re-exports; it calls
+  `command-world`, `command-blueprint`, `command-construction` and
+  `command-hero`, which read their own payload fields and return `UNHANDLED`
+  when a kind belongs to a later family.
 - **Construction** — `construction.js` owns shared placement cell checks
   (bounds, terrain, forest visibility and land restrictions), tower availability
   and slot accounting for Foreman previews, Engineer batches, relocation and
