@@ -5,6 +5,7 @@ import {
   rules, heroStats, saveHeroProgress, loadHeroProgress, meetHeroes, difficultyAvailable,
 } from './config.js'
 import { availableCharacters, isHeroChoice } from './expedition.js'
+import { nextForest } from './deep-wood.js'
 import { lightReady } from './light.js'
 import { newCamp, campAction } from './camp.js'
 import { resetRangerKit, clearPlayerRangerSkills, savePlayerInventory, restorePlayerInventory } from './rifle-skills.js'
@@ -164,13 +165,23 @@ export function runWorldCommand(g, command, player, receipt) {
     if (kind === 'deploy') return deployRange(g, player, type)
     if (kind === 'redeploy') return redeployRange(g, player)
   }
-  if (isForestBoard(g) && kind === 'returnCamp') {
+  let travelingParty
+  if (isForestBoard(g) && (kind === 'returnCamp' || kind === 'departGate')) {
     if (g.mode === 'endless') return 'No camp in Endless'
-    if ((isThreeWatches(g) ? leaveThreeWatches(g)
+    // Validate before parking. A second player's stale click cannot skip a forest.
+    if (kind === 'departGate' && nextForest(g)?.id !== type) return 'Trail locked'
+    // Fresh forests seat the live team, including players who joined after Camp.
+    travelingParty = g.party
+    const left = isThreeWatches(g) ? leaveThreeWatches(g)
       : isForkedPath(g) ? leaveForkedPath(g)
         : isIronwood(g) ? leaveIronwood(g)
-          : isGatheringStorm(g) ? leaveGatheringStorm(g) : leaveGreatwood(g))) saveCheckpoint(g)
-    return
+          : isGatheringStorm(g) ? leaveGatheringStorm(g) : leaveGreatwood(g)
+    if (!left) return 'Trail locked'
+    if (kind === 'returnCamp') {
+      saveCheckpoint(g)
+      return
+    }
+    // Complete the normal Camp departure within this same command.
   }
   if (!isForestBoard(g) && g.gates && g.depth === 5 && !g.outing && g.area === 'camp') {
     if (kind === 'scout' && type === 'greatwood') {
@@ -192,7 +203,7 @@ export function runWorldCommand(g, command, player, receipt) {
         g.threeWatches.scouted = true
         return
       }
-      enterThreeWatches(g, { parked: g.threeWatches?.parked })
+      enterThreeWatches(g, { parked: g.threeWatches?.parked, party: travelingParty })
       return
     }
     const forkNames = ['forked-path', 'fork', 'forked', 'forkedpath', 'forkedPath', 'forked_path']
@@ -204,7 +215,7 @@ export function runWorldCommand(g, command, player, receipt) {
         g.forkedPath.scouted = true
         return
       }
-      enterForkedPath(g, { parked: g.forkedPath?.parked })
+      enterForkedPath(g, { parked: g.forkedPath?.parked, party: travelingParty })
       return
     }
     const ironNames = ['ironwood', 'iron', 'iron-wood', 'ironwoodPath', 'ironwood_path']
@@ -216,7 +227,7 @@ export function runWorldCommand(g, command, player, receipt) {
         g.ironwood.scouted = true
         return
       }
-      enterIronwood(g, { parked: g.ironwood?.parked })
+      enterIronwood(g, { parked: g.ironwood?.parked, party: travelingParty })
       return
     }
     const stormNames = ['gathering-storm', 'storm', 'gather', 'gathering', 'gatheringStorm', 'gathering_storm']
@@ -228,7 +239,7 @@ export function runWorldCommand(g, command, player, receipt) {
         g.gatheringStorm.scouted = true
         return
       }
-      enterGatheringStorm(g, { parked: g.gatheringStorm?.parked })
+      enterGatheringStorm(g, { parked: g.gatheringStorm?.parked, party: travelingParty })
       return
     }
   }

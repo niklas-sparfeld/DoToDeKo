@@ -152,7 +152,7 @@ function seatPartyAtKeep(g) {
   }
 }
 
-export function enterThreeWatches(g, { seed, parked = null } = {}) {
+export function enterThreeWatches(g, { seed, parked = null, party = g.party } = {}) {
   if (isThreeWatches(g)) return g
   const expanding = isGreatwood(g) && !!g.continuation && g.greatwood.secured
   const camp = campSnapshotWithoutBranch(expanding ? g.savedCamp : g, 'threeWatches')
@@ -270,7 +270,7 @@ export function enterThreeWatches(g, { seed, parked = null } = {}) {
     }
     g.heroProgress = parent.heroProgress && typeof parent.heroProgress === 'object'
       ? structuredClone(parent.heroProgress) : {}
-    g.party = Array.isArray(parent.party) ? structuredClone(parent.party) : []
+    g.party = Array.isArray(party) ? structuredClone(party) : []
   } else {
     g.exploration = {
       explored: g.exploration?.explored && typeof g.exploration.explored === 'object'

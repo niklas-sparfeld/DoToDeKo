@@ -1,4 +1,4 @@
-import { atForestCamp, deepWood } from './deep-wood.js'
+import { nextForest, atForestCamp, deepWood } from './deep-wood.js'
 // World status panels: Rook phase bar, wave enemy composition, keep/phase
 // status, threats, wave countdown and start button labels. createHud keeps the
 // overall update order and shared panel visibility.
@@ -269,8 +269,11 @@ export function createStatusHud(app) {
       if (destination.dataset.options) delete destination.dataset.options
       if (secured && g.mode === 'journey') {
         start.disabled = !app.online
-        start.title = startLabel.textContent = tr('light.returnForest')
-        $('threats').textContent = tr('light.returnForest')
+        const next = nextForest(g)
+        const label = next ? tr('light.nextForest', { name: content('world', next.id, 'name', next.id) })
+          : tr('light.returnForest')
+        start.title = startLabel.textContent = label
+        $('threats').textContent = label
       }
     }
     start.setAttribute('aria-label', startLabel.textContent)

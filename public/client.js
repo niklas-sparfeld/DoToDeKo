@@ -1,4 +1,4 @@
-import { atForestCamp } from './deep-wood.js'
+import { nextForest, atForestCamp } from './deep-wood.js'
 import { boardHeight, fieldMargin, worldCell, x, y, sectorStart, sectorEnd, regionX, sectorWidth, W, START, isForestBoard } from './world.js'
 import { isGreatwood } from './greatwood-map.js'
 import { isThreeWatches } from './three-watches-map.js'
@@ -571,8 +571,10 @@ $('returnPatrol').onclick = () => {
 $('startWave').onclick = () => {
   if (!app.g || !app.online) return
   if (atForestCamp(app.g)) return net.send('departGate', null, { type: $('forestDestination').value })
-  if (isForestBoard(app.g) && app.g.mode === 'journey' && app.g.cleared && app.g.phase === 'plan')
-    return net.send('returnCamp')
+  if (isForestBoard(app.g) && app.g.mode === 'journey' && app.g.cleared && app.g.phase === 'plan') {
+    const next = nextForest(app.g)
+    return next ? net.send('departGate', null, { type: next.id }) : net.send('returnCamp')
+  }
   if (isGatheringStorm(app.g)) {
     if (app.g.gatheringStorm?.phase !== 'plan') return
     const mine = app.g.gatheringStorm?.ready?.[String(app.seat)] === true
@@ -840,7 +842,7 @@ function handleSnapshot(snapshot) {
     applyCatalog(data)
   }
   const journey = snapshot.mode === 'journey'
-  $('returnPatrol').hidden = !!snapshot.continuation || !isForestBoard(snapshot) || snapshot.mode !== 'journey'
+  $('returnPatrol').hidden = (!!snapshot.continuation && !nextForest(snapshot)) || !isForestBoard(snapshot) || snapshot.mode !== 'journey'
   view.setFrontier(snapshot.width / W, fieldMargin(snapshot), boardHeight(snapshot))
   const mine = snapshot.party.find(p => p.player === app.seat)
   if (mine?.skipped && mine.skipped !== app.g?.hero.skipped) {

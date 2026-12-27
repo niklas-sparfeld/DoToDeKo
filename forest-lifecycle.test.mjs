@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { step, snapshotState, restoreState } from './public/game.js'
-import { atForestCamp, deepWood } from './public/deep-wood.js'
+import { atForestCamp, deepWood, nextForest } from './public/deep-wood.js'
 import { checkpoints } from './public/state.js'
 import { availableCharacters } from './public/expedition.js'
 import { buildingSlotUsage } from './public/building-slots.js'
@@ -320,6 +320,38 @@ test('Journey reaches all five Deep Wood worlds across live Camp ticks, reloads 
   assert.equal(g.gatheringStorm, undefined)
   assert.equal(checkpoints.get(g).gatheringStorm, undefined)
   assert.equal(play(g, { kind: 'returnCamp' }), undefined)
+  assert.equal(play(g, { kind: 'departGate', type: 'gathering-storm' }), undefined)
+  assert.deepEqual(g.gatheringStorm.secret.schedule, schedule)
+})
+
+test('one play command advances a cleared Journey forest and resumes parked destinations', () => {
+  const g = legalCamp()
+  step(g)
+  delete g.continuation.approach
+  secureGreatwood(g)
+  step(g)
+  delete g.continuation.approach
+  assert.equal(play(g, { kind: 'deploy', type: -2 }, 7), undefined)
+  const team = partyShape(g)
+  for (const [index, secure] of [secureThreeWatches, secureForkedPath, secureIronwood].entries()) {
+    const current = deepWood[index + 1]
+    const next = deepWood[index + 2]
+    const depart = { kind: 'departGate', type: next.id }
+    assert.equal(play(g, depart), 'Trail locked')
+    secure(g)
+    assert.equal(restoreState(g, JSON.parse(JSON.stringify(snapshotState(g)))), true)
+    assert.equal(nextForest(g), next)
+    assert.equal(play(g, { kind: 'departGate', type: 'greatwood' }), 'Trail locked')
+    assert.equal(play(g, depart), undefined)
+    assert.equal(g.branch, next.id)
+    assert.deepEqual(partyShape(g), team)
+    assert.equal(g.savedCamp[current.key].parked.secured, true)
+    assert.equal(checkpoints.get(g).branch, next.id)
+    assert.equal(play(g, depart), 'Trail locked')
+  }
+  const schedule = structuredClone(g.gatheringStorm.secret.schedule)
+  assert.equal(play(g, { kind: 'returnCamp' }), undefined)
+  assert.equal(play(g, { kind: 'departGate', type: 'ironwood' }), undefined)
   assert.equal(play(g, { kind: 'departGate', type: 'gathering-storm' }), undefined)
   assert.deepEqual(g.gatheringStorm.secret.schedule, schedule)
 })

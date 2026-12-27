@@ -164,7 +164,7 @@ function seatPartyAtKeep(g) {
   }
 }
 
-export function enterForkedPath(g, { seed, parked = null } = {}) {
+export function enterForkedPath(g, { seed, parked = null, party = g.party } = {}) {
   if (isForkedPath(g)) return g
   const camp = campSnapshotWithoutBranch(g, 'forkedPath')
   const branchMeta = g.forkedPath && typeof g.forkedPath === 'object' ? g.forkedPath : null
@@ -258,7 +258,7 @@ export function enterForkedPath(g, { seed, parked = null } = {}) {
   }
   g.heroProgress = parent.heroProgress && typeof parent.heroProgress === 'object'
     ? structuredClone(parent.heroProgress) : {}
-  g.party = Array.isArray(parent.party) ? structuredClone(parent.party) : []
+  g.party = Array.isArray(party) ? structuredClone(party) : []
   for (const h of g.party) {
     h.active = h.active !== false
     h.respawn = 0

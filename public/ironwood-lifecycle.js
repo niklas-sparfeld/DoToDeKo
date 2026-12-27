@@ -359,7 +359,7 @@ function seatPartyAtKeep(g) {
   }
 }
 
-export function enterIronwood(g, { seed, parked = null } = {}) {
+export function enterIronwood(g, { seed, parked = null, party = g.party } = {}) {
   if (isIronwood(g)) return g
   const camp = campSnapshotWithoutBranch(g, 'ironwood')
   const branchMeta = g.ironwood && typeof g.ironwood === 'object' ? g.ironwood : null
@@ -453,7 +453,7 @@ export function enterIronwood(g, { seed, parked = null } = {}) {
   }
   g.heroProgress = parent.heroProgress && typeof parent.heroProgress === 'object'
     ? structuredClone(parent.heroProgress) : {}
-  g.party = Array.isArray(parent.party) ? structuredClone(parent.party) : []
+  g.party = Array.isArray(party) ? structuredClone(party) : []
   for (const h of g.party) {
     h.active = h.active !== false
     h.respawn = 0

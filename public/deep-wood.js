@@ -12,6 +12,13 @@ export const deepWood = [
   { id: 'gathering-storm', key: 'gatheringStorm', unlocked: gatheringStormUnlocked },
 ]
 
+// The client has no savedCamp. Derive the next stop from the live victory.
+export function nextForest(g) {
+  if (g.mode !== 'journey' || g.phase !== 'plan') return
+  const index = deepWood.findIndex(world => world.id === g.branch)
+  if (index >= 0 && g[deepWood[index].key]?.secured) return deepWood[index + 1]
+}
+
 // First arrival after Rook still follows the north road automatically.
 // Returning with a parked battlefield leaves time to choose a destination.
 export function atForestCamp(g) {

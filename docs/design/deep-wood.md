@@ -10,7 +10,9 @@ combined weapons and a growing army in turn.
 ## Journey order
 
 The first walk continues through the Greatwood into the Three Watches.
-After each subsequent victory, use the play button to return to Camp.
+After each subsequent victory, press play to enter the named next forest
+or resume its parked battle. The menu still offers a return to Camp.
+After the Gathering Storm, play returns the group to Camp.
 Choose a destination there and press play to depart. The latest unlocked
 world is selected by default. A check marks a victory and a circular arrow
 marks unfinished work. The server keeps parked battles and checkpoints

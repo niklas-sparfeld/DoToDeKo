@@ -493,7 +493,7 @@ function clearOtherBranchStates(g) {
   delete g.continuation
 }
 
-export function enterGatheringStorm(g, { seed, parked = null } = {}) {
+export function enterGatheringStorm(g, { seed, parked = null, party = g.party } = {}) {
   if (isGatheringStorm(g)) return g
   const camp = campSnapshotWithoutBranch(g, 'gatheringStorm')
   const branchMeta = g.gatheringStorm && typeof g.gatheringStorm === 'object' ? g.gatheringStorm : null
@@ -581,7 +581,7 @@ export function enterGatheringStorm(g, { seed, parked = null } = {}) {
   }
   g.heroProgress = camp.heroProgress && typeof camp.heroProgress === 'object'
     ? structuredClone(camp.heroProgress) : {}
-  g.party = Array.isArray(camp.party) ? structuredClone(camp.party) : []
+  g.party = Array.isArray(party) ? structuredClone(party) : []
   for (const h of g.party) {
     h.active = h.active !== false
     h.respawn = 0
