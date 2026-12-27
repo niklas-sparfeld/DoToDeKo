@@ -13,6 +13,7 @@ import { blueprintOrder, ghostBlocked, inBuildRange, preview, placeTower, castSk
 import { halt, clearOrders, revive, distance, clearBuffs, clearStatus } from './units.js'
 import { reap } from './rewards.js'
 import { stepCamp, stepRifles } from './camp.js'
+import { stepRange } from './range.js'
 import { stepRifleSkills } from './rifle-skills.js'
 import { winchCrew, flagBattle, captureLight, movePatrols, resolveLight, waveStep } from './light.js'
 import { isRookArena, stepRook, spawnRookStream, rookDefeated } from './rook.js'
@@ -696,6 +697,7 @@ export function step(g) {
   if (finishDefeatedRook(g, true)) return
   if (extendWest(g)) return
   tickPings(g)
+  if (g.range) return stepRange(g)
   if (g.camp) return stepCamp(g)
   const gatheringStormPlay = isGatheringStorm(g)
   if (gatheringStormPlay && g.gatheringStorm?.phase === 'reveal') {

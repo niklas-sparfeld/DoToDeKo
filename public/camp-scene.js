@@ -2,6 +2,8 @@ import * as T from './vendor/three.module.min.js'
 import { Batch } from './voxels.js'
 import { flags, fires, radius, flagOwner, rangerEye, crouchEye, surface } from './camp-map.js'
 import { campModels, yardModels } from './cover-models.js'
+import { rangeModels, rangeStaticModels } from './range-models.js'
+import { isSprengplatz } from './world-policy.js'
 import { yardFires } from './world.js'
 import { pingColor, PING_TICKS } from './ping.js'
 import { RIFLE, WEAPONS } from './rifle.js'
@@ -69,6 +71,14 @@ export function yardCamp() {
       for (const [a, b] of yardFires) drawFire(box, a, b)
     })
   })
+}
+
+export function rangeCamp() {
+  return geometry(box => rangeModels(box))
+}
+
+export function rangeBaseCamp() {
+  return geometry(box => rangeStaticModels(box))
 }
 
 // Stocky dwarf rifleman in team colours: broad hat with a team crown, long
@@ -204,6 +214,24 @@ function pumpModel(box) {
   box(0, 0.02, -0.35, 0.09, 0.09, 0.32, steel)
   box(0, 0.09, -0.88, 0.04, 0.1, 0.04, steel)
 }
+function rocketLauncherModel(box) {
+  const olive = 0x49523f, darkOlive = 0x343c2d, steel = 0x2a313b, dark = 0x1b2027,
+    wood = 0x5c3924, skin = 0xd79a6c, sleeve = 0x33404c
+  // Shoulder tube with flared muzzle, sight block and wooden grip.
+  box(0, 0.03, 0.18, 0.18, 0.18, 0.78, olive)
+  box(0, 0.01, 0.66, 0.2, 0.22, 0.16, darkOlive)
+  box(0, 0.04, -0.28, 0.16, 0.16, 0.26, dark)
+  box(0, 0.04, -0.4, 0.24, 0.24, 0.06, steel)
+  box(0, 0.15, 0.02, 0.08, 0.12, 0.3, dark)
+  box(0, 0.13, 0.05, 0.045, 0.06, 0.08, 0x76a7b8)
+  box(0, -0.18, 0.12, 0.09, 0.22, 0.12, wood)
+  box(0, -0.12, -0.08, 0.12, 0.16, 0.14, skin)
+  box(-0.06, -0.16, 0.16, 0.13, 0.16, 0.16, skin)
+  box(0.02, -0.28, 0.38, 0.16, 0.18, 0.42, sleeve)
+  // Rocket nose visible in the tube.
+  box(0, 0.04, -0.47, 0.11, 0.11, 0.1, 0xc96b42)
+}
+
 function awpModel(box) {
   const olive = 0x4c5a3f, darkOlive = 0x36422e, steel = 0x2d343f, glass = 0x76a7b8
   box(0, -0.02, 0.62, 0.16, 0.19, 0.42, olive)
@@ -233,6 +261,7 @@ export function rangerView(scene, lit, effects) {
     pump: new T.Mesh(geometry(pumpModel), lit),
     pistol: new T.Mesh(geometry(pistolModel), lit),
     knife: new T.Mesh(geometry(knifeModel), lit),
+    rocket: new T.Mesh(geometry(rocketLauncherModel), lit),
   }
   for (const mesh of Object.values(weapons)) {
     mesh.scale.setScalar(0.35)
@@ -245,6 +274,7 @@ export function rangerView(scene, lit, effects) {
     pump: { x: 0.078, y: -0.105, z: -0.37, pitch: -0.02, yaw: 0.12, roll: 0.025 },
     pistol: { x: 0.105, y: -0.12, z: -0.34, pitch: -0.02, yaw: 0.16, roll: 0.015 },
     knife: { x: 0.115, y: -0.13, z: -0.33, pitch: 0.12, yaw: 0.28, roll: -0.08 },
+    rocket: { x: 0.09, y: -0.11, z: -0.4, pitch: -0.015, yaw: 0.13, roll: 0.02 },
   }
   scene.add(camera)
   const up = new T.Vector3(0, 1, 0)
@@ -312,39 +342,42 @@ export function rangerView(scene, lit, effects) {
     return camera
   }
   function drawCamp(g, offset, width, active, pov, time) {
-    const c = active && g.camp
-    if (g.routeVersion && width === 62) for (const b of [2,18]) {
-      const a = offset + 31
-      for (const side of [-1,1]) {
-        put(pixel,paint(timber),a+side*1.6,1.55,b,0.52,3.1,0.65)
-        put(pixel,paint(brass),a+side*1.25,1.8,b,0.09,2.4,0.09)
+    const range = isSprengplatz(g)
+    const c = active && (range ? g.range : g.camp)
+    if (!range) {
+      if (g.routeVersion && width === 62) for (const b of [2,18]) {
+        const a = offset + 31
+        for (const side of [-1,1]) {
+          put(pixel,paint(timber),a+side*1.6,1.55,b,0.52,3.1,0.65)
+          put(pixel,paint(brass),a+side*1.25,1.8,b,0.09,2.4,0.09)
+        }
+        put(pixel,paint(iron),a,3,b,4,0.42,0.7)
+        put(pixel,paint(brass),a,2.55,b,0.7,0.65,0.7)
+        if (!g.gates) for (let i=-6; i<=6; i++)
+          put(pixel,paint(i%2 ? brass : iron),a+i*0.25,1+Math.abs(i)*0.12,b,0.23,0.28,0.33)
+        else put(pixel,paint(0x66ffcd),a,0.1,b,2.7,0.13,1.4)
       }
-      put(pixel,paint(iron),a,3,b,4,0.42,0.7)
-      put(pixel,paint(brass),a,2.55,b,0.7,0.65,0.7)
-      if (!g.gates) for (let i=-6; i<=6; i++)
-        put(pixel,paint(i%2 ? brass : iron),a+i*0.25,1+Math.abs(i)*0.12,b,0.23,0.28,0.33)
-      else put(pixel,paint(0x66ffcd),a,0.1,b,2.7,0.13,1.4)
-    }
-    for (const [i, flag] of flags.entries()) {
-      if (flag.a >= width - 1) continue
-      const owner = c ? flagOwner(c.flags[i]) : null
-      const color = colors[owner] ?? 0x453850
-      const a = offset + flag.a
-      const wave = 0.12 * Math.sin(time * 3)
-      put(pixel, paint(color), a, 2.63, flag.b - 0.65, 0.035, 0.88, 1.3).rotation.y = wave
-      // Legible from either approach, even when both flags share a team colour.
-      const glyph = ['010101111101101', '110101110101110', '111100100100111'][i]
-      for (let k = 0; k < glyph.length; k++) if (glyph[k] === '1') {
-        const d = (k % 3 - 1) * 0.13
-        put(pixel, paint(0xffedb5), a + d * Math.sin(wave), 2.89 - Math.floor(k / 3) * 0.13,
-          flag.b - 0.65 + d, 0.065, 0.135, 0.135).rotation.y = wave
+      for (const [i, flag] of flags.entries()) {
+        if (flag.a >= width - 1) continue
+        const owner = c ? flagOwner(c.flags[i]) : null
+        const color = colors[owner] ?? 0x453850
+        const a = offset + flag.a
+        const wave = 0.12 * Math.sin(time * 3)
+        put(pixel, paint(color), a, 2.63, flag.b - 0.65, 0.035, 0.88, 1.3).rotation.y = wave
+        // Legible from either approach, even when both flags share a team colour.
+        const glyph = ['010101111101101', '110101110101110', '111100100100111'][i]
+        for (let k = 0; k < glyph.length; k++) if (glyph[k] === '1') {
+          const d = (k % 3 - 1) * 0.13
+          put(pixel, paint(0xffedb5), a + d * Math.sin(wave), 2.89 - Math.floor(k / 3) * 0.13,
+            flag.b - 0.65 + d, 0.065, 0.135, 0.135).rotation.y = wave
+        }
+        if (c) circle(a, flag.b, radius, paint(colors[owner] ?? 0xffedb5))
       }
-      if (c) circle(a, flag.b, radius, paint(colors[owner] ?? 0xffedb5))
-    }
-    for (const [a, b] of fires) if (a < width) for (let i = 0; i < 7; i++) {
-      const h = 0.38 + 0.22 * Math.sin(time * 9 + i * 13)
-      put(pixel, paint(i % 2 ? 0xff7822 : 0xffdc51), offset + a + Math.sin(i * 2) * 0.17, 0.16 + h / 2,
-        b + Math.cos(i * 2) * 0.17, 0.14, h, 0.14)
+      for (const [a, b] of fires) if (a < width) for (let i = 0; i < 7; i++) {
+        const h = 0.38 + 0.22 * Math.sin(time * 9 + i * 13)
+        put(pixel, paint(i % 2 ? 0xff7822 : 0xffdc51), offset + a + Math.sin(i * 2) * 0.17, 0.16 + h / 2,
+          b + Math.cos(i * 2) * 0.17, 0.14, h, 0.14)
+      }
     }
     if (!c) return
     // The overhead scene draws 3D pings for every sector; only the
@@ -375,7 +408,32 @@ export function rangerView(scene, lit, effects) {
       mark(put(pixel, inkMat, p.a + 0.22 * scale, base + pole - 0.2 * scale, p.b, 0.52 * scale, 0.36 * scale, 0.16 * scale))
       mark(put(pixel, colorMat, p.a + 0.2 * scale, base + pole - 0.2 * scale, p.b - 0.02 * scale, 0.4 * scale, 0.24 * scale, 0.14 * scale))
     }
-    drawRifles([...g.party, ...c.bots], c, pov, g)
+    if (range && Array.isArray(c.structureEvents) && c.structureEvents.length) {
+      const state = g.structureState
+      const life = 14
+      for (const event of c.structureEvents) {
+        if (!state || event.generation !== c.generation) continue
+        const age = (c.time ?? 0) - event.tick
+        if (!(age >= 0) || age >= life) continue
+        const owner = state.ownerAt(event.ownerId)
+        if (!owner) continue
+        const cells = event.type === 'collapse' ? (event.cells ?? []) : (event.cell ? [event.cell] : [])
+        const fade = 1 - age / life
+        for (let i = 0; i < cells.length && i < 8; i++) {
+          const cell = cells[i]
+          if (!cell || !Number.isFinite(cell.x) || !Number.isFinite(cell.y) || !Number.isFinite(cell.z)) continue
+          const a = owner.col + cell.x / 32
+          const b = owner.row + cell.z / 32
+          if (pov && Math.hypot(a - pov.a, b - pov.b) > 30) continue
+          const y = owner.baseY + cell.y / 32 - age * age * 0.045
+          const size = 0.045 + 0.055 * fade
+          const color = event.color ?? (event.material === 'stone' ? 0x9a958c
+            : event.material === 'foliage' ? 0x4d7634 : 0xb68655)
+          put(pixel, paint(color), a, Math.max(0.02, y), b, size, size, size)
+        }
+      }
+    }
+    drawRifles([...g.party, ...(c.bots ?? [])], c, pov, g)
   }
   function drawRifles(fighters, c, pov, g = null) {
     // First-person bodies keep true scale for eye height; overhead riflemen
@@ -429,6 +487,40 @@ export function rangerView(scene, lit, effects) {
       put(pixel, paint(team), gr.a, z + 0.01, gr.b, 0.18, 0.055, 0.18)
       put(pixel, paint(0xffd47a), gr.a, z + 0.13, gr.b, 0.075, 0.055, 0.075)
       put(pixel, paint(blink), gr.a + 0.03, z + 0.17, gr.b, 0.045, 0.045, 0.045)
+    }
+    // Rocket projectiles: dark tube, hot nose and a short exhaust flare.
+    for (const rocket of c.rockets ?? []) {
+      if (!Number.isFinite(rocket.a) || !Number.isFinite(rocket.b)) continue
+      const dir = rocket.direction ?? { a: 1, b: 0, z: 0 }
+      const len = Math.hypot(dir.a, dir.b, dir.z) || 1
+      const v = new T.Vector3(dir.a / len, dir.z / len, dir.b / len)
+      const z = (Number.isFinite(rocket.z) ? rocket.z : 0)
+      const body = put(pixel, paint(0x46515d), rocket.a, z, rocket.b, 0.1, 0.36, 0.1)
+      body.quaternion.setFromUnitVectors(up, v)
+      const nose = put(pixel, paint(0xd85f3c), rocket.a + v.x * 0.2, z + v.y * 0.2, rocket.b + v.z * 0.2, 0.11, 0.12, 0.11)
+      nose.quaternion.copy(body.quaternion)
+      const flame = put(pixel, paint(0xffb347), rocket.a - v.x * 0.24, z - v.y * 0.24, rocket.b - v.z * 0.24, 0.08, 0.16, 0.08)
+      flame.quaternion.copy(body.quaternion)
+      streak(
+        new T.Vector3(rocket.a - v.x * 0.3, z - v.y * 0.3, rocket.b - v.z * 0.3),
+        new T.Vector3(rocket.a - v.x * 0.95, z - v.y * 0.95, rocket.b - v.z * 0.95),
+        glowMat[1], 0.07,
+      )
+    }
+    for (const b of c.rocketBursts ?? []) {
+      const k = Math.max(0, Math.min(1, (b.life ?? 0) / 9))
+      const max = b.radius ?? 1
+      const r = max * (0.3 + (1 - k) * 0.7)
+      const z = (b.z ?? 0) + 0.06
+      put(ring, paint(0xffc15c), b.a, z, b.b, r, r, 1).rotation.x = -Math.PI / 2
+      put(ring, paint(0xfff0b0), b.a, z + 0.02, b.b, r * 0.58, r * 0.58, 1).rotation.x = -Math.PI / 2
+      for (let i = 0; i < 8; i++) {
+        const ang = i * 0.7854 + (b.a + b.b)
+        const lift = 0.1 + k * 0.45 + (i % 3) * 0.09
+        put(pixel, paint(i % 2 ? 0xffd47a : 0xff7d3c),
+          b.a + Math.cos(ang) * r * 0.5, z + lift, b.b + Math.sin(ang) * r * 0.5,
+          0.07 + k * 0.06, 0.07 + k * 0.06, 0.07 + k * 0.06)
+      }
     }
     for (const b of c.grenadeBursts ?? []) {
       const k = Math.max(0, Math.min(1, (b.life ?? 0) / 8))

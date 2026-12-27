@@ -54,8 +54,9 @@ test('Endless offers every campaign world with its map, roster and rules', () =>
     rules.progression[13].title,
     rules.progression[14].title,
     rules.progression[15].title,
+    'Sprengplatz',
   ])
-  assert.equal(worlds.at(-1).id, 'gathering-storm')
+  assert.equal(worlds.at(-1).id, 'sprengplatz')
   for (const world of worlds) {
     const g = fresh('endless', 1, 7, 'normal', undefined, world.id)
     assert.equal(g.mode, 'endless', world.id)
@@ -64,6 +65,16 @@ test('Endless offers every campaign world with its map, roster and rules', () =>
     assert.equal(g.depth, world.depth)
     assert.equal(g.routeVersion, 1)
     assert.equal(areaName(g), content('world', world.id, 'name', world.name))
+    if (world.id === 'sprengplatz') {
+      assert.equal(world.world, null)
+      assert.deepEqual(availableCharacters(g), ['ranger'])
+      assert.equal(g.phase, 'play')
+      const restoredRange = {}
+      assert.equal(restoreState(restoredRange, JSON.parse(JSON.stringify(snapshotState(g)))), true, 'sprengplatz')
+      assert.equal(restoredRange.world, 'sprengplatz')
+      assert.equal(restoredRange.area, 'range')
+      continue
+    }
     if (world.id === 'greatwood') {
       assert.equal(g.branch, 'greatwood')
       assert.deepEqual(availableCharacters(g), [-1, -2, 0, 1, 2, 'ranger'])

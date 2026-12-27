@@ -31,6 +31,8 @@ import { createSettingsUi, settingsTabs } from './client-settings.js'
 import { createRestartController } from './client-runs.js'
 import { createInput } from './input.js'
 import { createCamp } from './camp-client.js'
+import { isSprengplatz } from './world-policy.js'
+import { ensureRangeStructure } from './range-structure.js'
 import { createNet } from './net.js'
 import { createMotion } from './motion.js'
 import { createProfile, renderSkinOptions, normalizeProfile } from './profile.js'
@@ -826,6 +828,7 @@ function handleSnapshot(snapshot) {
   cancelRestartIfChanged(snapshot)
   room?.close()
   if (lobby?.isOpen()) lobby.close()
+  if (isSprengplatz(snapshot)) ensureRangeStructure(snapshot)
   if (pendingCatalog) {
     const data = pendingCatalog
     pendingCatalog = null
@@ -851,7 +854,7 @@ function handleSnapshot(snapshot) {
     soundEffects.loadForArea(snapshot.area)
   }
   const ambience = snapshot.phase === 'play' ? null
-    : (snapshot.area === 'camp' || snapshot.camp || snapshot.mode === 'camp') ? 'camp' : 'wind'
+    : (snapshot.area === 'camp' || snapshot.camp || snapshot.mode === 'camp' || isSprengplatz(snapshot)) ? 'camp' : 'wind'
   soundEffects.setAmbience(ambience)
   if (snapshot.camp || previous?.camp || mine?.type === 'ranger' || previous?.hero.type === 'ranger') {
     if (!!previous?.camp !== !!snapshot.camp) resetView()

@@ -1,20 +1,25 @@
 import { x, y, fieldCell, localTile, mapAt, sectorWidth } from './world.js'
 import { maskAt } from './voxel-grid.js'
-import { resolve, coverVolume, towerVolume, roadsideAt } from './voxel-world.js'
+import { resolve, coverVolume, towerVolume, roadsideAt, traceMovement } from './voxel-world.js'
+import { profileSignature } from './movement.js'
 import { fixtureAt } from './light-models.js'
 
 // Ground-snapped walkers share a narrow torso. Eight voxel steps clear the
 // bank, low planks and sills. The surface grid itself is always walkable.
 export const walker = { radius: 4/32, height: 20/32, step: 8/32 }
 const projections = new WeakMap()
+export const geometryRevision = g =>
+  g?.geometryRevision ?? g?.structureState?.revision ?? g?.edits?.revision ?? 0
 
 // Merge identical horizontal runs on successive rows. This preserves holes
 // between rune posts and makes an exact swept square test cheap.
-function obstacles(tile, base) {
+function obstacles(tile, base, profile = null, revision = 0) {
   let levels = projections.get(tile)
   if (!levels) projections.set(tile, levels = new Map())
-  if (levels.has(base)) return levels.get(base)
-  const bottom = (base + walker.step)*32, top = (base + walker.height)*32
+  const step = profile ? profile.maxUp : walker.step * 32
+  const key = base + '|' + step + '|' + revision
+  if (levels.has(key)) return levels.get(key)
+  const bottom = base * 32 + step, top = (base + walker.height)*32
   const low = (-1 << bottom) & (-1 >>> Math.max(0, 32-top))
   const high = top > 32 ? -1 >>> (64-top) : 0
   const solid = (i,j) => (maskAt(tile.layers[0], i, j) & low) ||
@@ -36,14 +41,14 @@ function obstacles(tile, base) {
     }
     previous = row
   }
-  levels.set(base, boxes)
+  levels.set(key, boxes)
   return boxes
 }
 
-function centerFree(part, edges, i, base = 0) {
+function centerFree(part, edges, i, base = 0, profile = null, revision = 0) {
   if (!part) return true
   const r = walker.radius * 32
-  const boxes = obstacles(part, base)
+  const boxes = obstacles(part, base, profile, revision)
   if (boxes.some(o => o.left < 16+r && o.right > 16-r && o.near < 16+r && o.far > 16-r)) return false
   if (boxes.length) {
     if (!edges.has(i)) edges.set(i, [])
@@ -52,18 +57,19 @@ function centerFree(part, edges, i, base = 0) {
   return true
 }
 
-export function towerFree(tower, edges, i) {
-  return !tower || centerFree(towerVolume(tower), edges, i)
+export function towerFree(tower, edges, i, profile = null, revision = 0) {
+  return !tower || centerFree(towerVolume(tower), edges, i, 0, profile, revision)
 }
 
 // Static clearance used by the pathing cache. Returns null when the tile centre
 // is blocked, otherwise the edge obstacles that affect swept movement.
-export function staticTileObstacles(g, i, area, sector, localA, row, map, local) {
+export function staticTileObstacles(g, i, area, sector, localA, row, map, local, profile = null) {
   const boxes = []
+  const revision = geometryRevision(g)
   const add = (part, base = 0) => {
     if (!part) return true
     const r = walker.radius * 32
-    const list = obstacles(part, base)
+    const list = obstacles(part, base, profile, revision)
     if (list.some(o => o.left < 16+r && o.right > 16-r && o.near < 16+r && o.far > 16-r)) return false
     for (const box of list) boxes.push(box)
     return true
@@ -84,39 +90,42 @@ export function staticTileObstacles(g, i, area, sector, localA, row, map, local)
 // The broad phase excludes trees, reservations and solid tower types in
 // pathing. Ordinary crowns, lanterns and ruin lips do not reach the centre
 // of the next tile. Verge trees leave the same clearance by construction.
-export function tileOpen(g, i, area, sector, localA, row, tower, edges, map, local) {
-  if (tower && !centerFree(towerVolume(tower), edges, i)) return false
+export function tileOpen(g, i, area, sector, localA, row, tower, edges, map, local, profile = null) {
+  const revision = geometryRevision(g)
+  if (tower && !centerFree(towerVolume(tower), edges, i, 0, profile, revision)) return false
   const depth = g.mode === 'journey' ? sector : g.depth ?? sector
   const yard = g.routeVersion && depth === 7 && area === 'forest'
-  if ((area === 'camp' || yard) && !centerFree(coverVolume(sectorWidth(g, sector), yard, localA, row), edges, i))
+  if ((area === 'camp' || yard) && !centerFree(coverVolume(sectorWidth(g, sector), yard, localA, row), edges, i, 0, profile, revision))
     return false
   if (area === 'ruins' || g.light && depth >= 6) {
     const id = local ?? localTile(g, i)
     map ??= mapAt(g, i)
-    if (!centerFree(fixtureAt(g, depth, id, map), edges, i, (map.elevation[id] ?? 0)/4)) return false
+    if (!centerFree(fixtureAt(g, depth, id, map), edges, i, (map.elevation[id] ?? 0)/4, profile, revision)) return false
     const props = roadsideAt(map, id)
-    if (props?.some(p => !centerFree(p, edges, i))) return false
+    if (props?.some(p => !centerFree(p, edges, i, 0, profile, revision))) return false
   }
   return true
 }
 
 const layouts = new WeakMap()
-export function registerLayout(paths, towers) {
-  layouts.set(paths, { towers, tiles: new Map() })
+export function registerLayout(paths, towers, profile = null) {
+  layouts.set(paths, { towers, profile, tiles: new Map() })
 }
 
 // Coordinates are local to the source tile. A path owns the overlay that
 // was used to compute it, including proposed towers absent from live state.
-function volumes(g, paths, col, row, i) {
+function volumes(g, paths, col, row, i, profile = null) {
   const view = layouts.get(paths)
   if (!view) return []
-  if (view.tiles.has(i)) return view.tiles.get(i)
+  const revision = geometryRevision(g)
+  const key = i + '|' + profileSignature(profile) + '|' + revision
+  if (view.tiles.has(key)) return view.tiles.get(key)
   const parts = []
   const base = resolve(g, col, row, parts, view.towers)
   const boxes = []
-  for (const part of parts) boxes.push(...obstacles(part, base))
-  if (parts.tower) boxes.push(...obstacles(parts.tower, 0))
-  view.tiles.set(i, boxes)
+  for (const part of parts) boxes.push(...obstacles(part, base, profile, revision))
+  if (parts.tower) boxes.push(...obstacles(parts.tower, 0, profile, revision))
+  view.tiles.set(key, boxes)
   return boxes
 }
 
@@ -148,8 +157,10 @@ export function edgeOpen(edges, i, n, width) {
   return true
 }
 
-export function sweep(g, paths, a, b, u, v) {
-  if (!layouts.has(paths)) return 1
+export function sweep(g, paths, a, b, u, v, profileArg) {
+  const view = layouts.get(paths)
+  if (!view) return 1
+  const profile = profileArg === undefined ? view.profile : profileArg
   const r = walker.radius, dx = u-a, dz = v-b
   let hit = 1
   for (let row = Math.floor(Math.min(b,v)+0.5-r); row <= Math.floor(Math.max(b,v)+0.5+r); row++) {
@@ -159,7 +170,7 @@ export function sweep(g, paths, a, b, u, v) {
       if (t >= hit) continue
       const i = fieldCell(col,row,g.width)
       if (i == null || !(paths[i] >= 0)) hit = t
-      else for (const o of volumes(g, paths, col, row, i)) {
+      else for (const o of volumes(g, paths, col, row, i, profile)) {
         hit = Math.min(hit, contact(px,pz,dx,dz,o.left/32-r,o.right/32+r,o.near/32-r,o.far/32+r))
       }
       if (!hit) return 0
@@ -168,21 +179,48 @@ export function sweep(g, paths, a, b, u, v) {
   return hit
 }
 
-export const pointOpen = (g, paths, a, b) => sweep(g, paths, a,b,a,b) === 1
+export const pointOpen = (g, paths, a, b, profile) => sweep(g, paths, a,b,a,b, profile) === 1
 
 // A clear endpoint can still sit behind a post within its own tile.
-export const reachablePoint = (g, paths, a, b) =>
-  pointOpen(g, paths, a, b) && sweep(g, paths, Math.round(a), Math.round(b), a, b) === 1
+export const reachablePoint = (g, paths, a, b, profile) =>
+  pointOpen(g, paths, a, b, profile) && sweep(g, paths, Math.round(a), Math.round(b), a, b, profile) === 1
 
 export const overlapsSite = (u, i, width) =>
   Math.abs(u.a - x(i, width)) < 0.5 + walker.radius && Math.abs(u.b - y(i, width)) < 0.5 + walker.radius
 
-export function slide(g, paths, u, a, b) {
-  const t = sweep(g, paths, u.a,u.b,a,b)
+export function slide(g, paths, u, a, b, profile) {
+  const t = sweep(g, paths, u.a,u.b,a,b, profile)
   if (t === 1) { u.a = a; u.b = b; return }
   const f = Math.max(0, t-1e-7)
   u.a += (a-u.a)*f
   u.b += (b-u.b)*f
-  if (sweep(g,paths,u.a,u.b,a,u.b) === 1) u.a = a
-  if (sweep(g,paths,u.a,u.b,u.a,b) === 1) u.b = b
+  if (sweep(g,paths,u.a,u.b,a,u.b, profile) === 1) u.a = a
+  if (sweep(g,paths,u.a,u.b,u.a,b, profile) === 1) u.b = b
+}
+
+// Directed terrain crossing from one tile to an adjacent one. Returns null
+// when the body cannot cross or cannot fit at the far support, otherwise the
+// nonnegative extra distance in thousandths of a tile. Optional open/edges
+// checks add the caller's live clearance and diagonal corner rules without
+// charging either alternative side route.
+export function directedEdge(g, from, to, profile, options = {}) {
+  if (!profile || !Number.isInteger(from) || !Number.isInteger(to) || from === to) return null
+  const width = g.width ?? 31
+  const fromA = x(from, width), fromB = y(from, width)
+  const toA = x(to, width), toB = y(to, width)
+  const dx = toA - fromA, dy = toB - fromB
+  if (Math.abs(dx) > 1 || Math.abs(dy) > 1 || !dx && !dy) return null
+  if (dx && dy) {
+    const sideA = from + dx, sideB = from + dy * width
+    if (options.open && (!options.open(sideA) || !options.open(sideB))) return null
+    if (options.edges) {
+      if (!edgeOpen(options.edges, from, sideA, width) || !edgeOpen(options.edges, from, sideB, width))
+        return null
+    }
+  }
+  if (options.edges && !edgeOpen(options.edges, from, to, width)) return null
+  if (options.open && !options.open(to)) return null
+  const body = options.body ?? walker
+  const trace = traceMovement(g, fromA, fromB, toA, toB, body.radius, body.height, profile)
+  return trace.blocked ? null : trace.cost
 }

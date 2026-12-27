@@ -1,5 +1,6 @@
 import { W, yardBarricades } from './world.js'
 import { drawCover, random, yardProps } from './cover-shapes.js'
+import { STRUCTURE_META } from './structure-material.js'
 export { roof } from './cover-shapes.js'
 
 export const flags = [
@@ -23,15 +24,18 @@ pair('wall', 26, 13, 3, 0.46, 0.88)
 for (const [a, b] of [[9, 8], [14, 11], [18, 7], [21, 14], [25, 7], [28, 11], [30, 7]])
   pair('crate', a, b, 1, 1, 0.68)
 
-// Road dressing consumes the same seeded stream as palisade heights.
-// Keep the sequence identical even when compiling only the solid boxes.
-export function campModels(width, solid, detail = () => {}, gateSide = false) {
+// One collectable clearing solid. `boxes` holds the same emitter argument
+// tuples as `campModels`, split by addressable cover object.
+function emitCamp(width, solid, detail, gateSide, begin) {
   if (gateSide) {
     // Turn the arch and its collision boxes together around the new gate.
     const orient = draw => gateSide === 'north'
-      ? (x, y, z, w, h, d, color) => draw(5 + z - 10, y, x, d, h, w, color)
-      : draw
-    const post = orient(solid), trim = orient(detail)
+      ? (x, y, z, w, h, d, color, shade, meta) => draw(5 + z - 10, y, x, d, h, w, color, shade, meta)
+      : (x, y, z, w, h, d, color, shade, meta) => draw(x, y, z, w, h, d, color, shade, meta)
+    begin?.('gate', 'gate')
+    const post = orient((x, y, z, w, h, d, color, shade, meta) =>
+      solid(x, y, z, w, h, d, color, shade, meta ?? STRUCTURE_META.timber))
+    const trim = orient(detail)
     for (const side of [-1, 1]) {
       const z = 10 + 1.8 * side
       post(0, 0, z, .62, 3.2, .62, 0x825032)
@@ -53,23 +57,58 @@ export function campModels(width, solid, detail = () => {}, gateSide = false) {
     for (let i = 0; i < 7; i++) detail(a + rand(90) / 100 - 0.45, 0.009, b + rand(90) / 100 - 0.45,
       0.04 + rand(10) / 100, 0.004, 0.07, 0x966d49)
   }
-  for (const o of cover) {
+  for (let i = 0; i < cover.length; i++) {
+    const o = cover[i]
     if (o.a >= width - 1) continue
+    begin?.('cover:' + i, o.kind)
     drawCover(solid, o, rand)
   }
 }
 
-export function yardModels(solid, fires = () => {}) {
-  yardProps(solid)
+// Road dressing consumes the same seeded stream as palisade heights.
+// Keep the sequence identical even when compiling only the solid boxes.
+export function campModels(width, solid, detail = () => {}, gateSide = false) {
+  emitCamp(width, solid, detail, gateSide, null)
+}
+
+export function campObjects(width, gateSide = false) {
+  const objects = []
+  let current = null
+  emitCamp(width, (...args) => current.boxes.push(args), () => {}, gateSide, (id, kind) => {
+    current = { id, kind, boxes: [] }
+    objects.push(current)
+  })
+  return objects
+}
+
+export function yardModels(solid, fires = () => {}, begin = null) {
+  const emit = (x, y, z, w, h, d, color, shade, meta) =>
+    solid(x, y, z, w, h, d, color, shade, meta ?? STRUCTURE_META.timber)
+  yardProps((x, y, z, w, h, d, color, shade, meta) =>
+    emit(x, y, z, w, h, d, color, shade, meta), (i, kind) => begin?.('prop:' + i, kind))
   fires()
   // Reserved barricade strips: low wooden sills and sockets stay in place
   // while the timber fence rises with the flag's signal.
-  for (const bar of yardBarricades) for (const [a, b] of bar.tiles) {
-    solid(a, 0, b, 0.78, 0.07, 0.16, 0x5b3827)
-    solid(a, 0, b, 0.16, 0.07, 0.78, 0x5b3827)
-    for (const side of [-1, 1])
-      solid(a, 0.05, b + side * 0.33, 0.14, 0.12, 0.14, 0x76452c)
+  for (let i = 0; i < yardBarricades.length; i++) {
+    const bar = yardBarricades[i]
+    begin?.('barricade:' + i, 'barricade')
+    for (const [a, b] of bar.tiles) {
+      emit(a, 0, b, 0.78, 0.07, 0.16, 0x5b3827)
+      emit(a, 0, b, 0.16, 0.07, 0.78, 0x5b3827)
+      for (const side of [-1, 1])
+        emit(a, 0.05, b + side * 0.33, 0.14, 0.12, 0.14, 0x76452c)
+    }
   }
+}
+
+export function yardObjects() {
+  const objects = []
+  let current = null
+  yardModels((...args) => { current.boxes.push(args) }, () => {}, (id, kind) => {
+    current = { id, kind, boxes: [] }
+    objects.push(current)
+  })
+  return objects
 }
 
 // Tiles levelled by the camp road, flag rings, fires and cover. The camp

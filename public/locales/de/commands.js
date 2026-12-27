@@ -155,6 +155,8 @@ export default {
   "deploy.area.forest": "Mosswood-Pass",
   "deploy.area.ruins": "Die Versunkene Straße",
   "deploy.area.ravine": "Die Schlucht",
+  "deploy.area.range": "Sprengplatz",
+  "deploy.rangeHint": "Direkt als Schütze spawnen · Freie Übung ohne Rundenlimit",
   "deploy.toast.skipped": "Befehl übersprungen · {reason}",
   "deploy.toast.newLand": "Neues Gebiet entdeckt",
   "deploy.toast.returned": "Zurück in {area} · Grenzland {frontier}",

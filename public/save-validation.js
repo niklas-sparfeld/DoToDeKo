@@ -14,6 +14,8 @@ import { characterAvailable } from './expedition.js'
 import { resolveMode, findWorld } from './modes.js'
 import { validContinuation } from './continuation.js'
 import { WATCH_TRADE_IDS } from './watch-trades.js'
+import { SPRENGLPATZ_ID, isSprengplatz } from './world-policy.js'
+import { validRangeState } from './range.js'
 
 export const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 export const isTile = (value, max) => Number.isInteger(value) && value >= 0 && value < max
@@ -46,7 +48,7 @@ function validTower(t, tiles) {
 
 export function validParty(h, game) {
   if (!isRecord(h) || !Number.isInteger(h.player) || h.player <= 0) return false
-  if (h.type === 'ranger') return isGreatwood(game) || game.mode === 'camp' || game.camp != null || !!game.light && characterAvailable(game, h.type)
+  if (h.type === 'ranger') return isGreatwood(game) || game.mode === 'camp' || game.camp != null || isSprengplatz(game) || !!game.light && characterAvailable(game, h.type)
   if (isBuilderType(h.type)) return true
   return Number.isInteger(h.type) && h.type >= 0 && !!rules.loadouts.heroes[h.type]
 }
@@ -459,9 +461,15 @@ export function storedGame(state) {
   } else if (branch) return false
   const resolved = resolveMode(state.mode, state.area, state.world)
   if (!resolved) return false
-  if (!branch && (resolved.world || state.world !== undefined)) {
+  if (resolved.world === SPRENGLPATZ_ID) {
+    if (state.mode !== 'endless' || state.world !== SPRENGLPATZ_ID ||
+        state.area !== 'range' || state.depth !== 1 || state.frontier !== 1) return false
+    if (state.routeVersion !== undefined && state.routeVersion !== 1) return false
+    if (state.camp !== undefined || state.light !== undefined || state.branch !== undefined) return false
+    if (!validRangeState(state)) return false
+  } else if (!branch && (resolved.world || state.world !== undefined)) {
     const def = findWorld(resolved.world ?? state.world)
-    if (!def || state.mode !== 'endless' || state.world !== def.id ||
+    if (!def || def.id === SPRENGLPATZ_ID || state.mode !== 'endless' || state.world !== def.id ||
         state.area !== def.area || state.depth !== def.depth) return false
   }
   if (!Number.isInteger(state.seed) || state.seed < 0 || state.seed > 0xffffffff) return false

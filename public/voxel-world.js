@@ -8,9 +8,34 @@ import { ruinFootprint } from './expedition.js'
 import { rules } from './config.js'
 import { tower, towerScale, landmarkModel, barricadeModel } from './voxel-models.js'
 import { campModels, yardModels } from './cover-models.js'
+import { rangeModels, rangeStaticModels } from './range-models.js'
+import { SPRENGLPATZ_VERSION, isSprengplatz } from './world-policy.js'
 import { compile, columnTop, columnCeiling, tiltedBox, traceGround, grid, enter, crossing, traceTile } from './voxel-grid.js'
+import { crossing as stepCrossing, resolveMovementProfile, validMovementDebt } from './movement.js'
 
 const towers = new WeakMap(), clearings = new Map()
+const rangeVolumes = new Map()
+const rangeStaticVolumes = new Map()
+const rangeGroundGrid = new Uint8Array(1024)
+const rangeGroundTile = Object.freeze({ parts: [], base: 0, grid: rangeGroundGrid })
+export function rangeVolume(version = SPRENGLPATZ_VERSION) {
+  if (!rangeVolumes.has(version)) {
+    rangeVolumes.set(version, compile(box => {
+      const add = (x, y, z, w, h, d, color) => box(x * 32, y * 32, z * 32, w * 32, h * 32, d * 32, color)
+      rangeModels(add)
+    }, W))
+  }
+  return rangeVolumes.get(version)
+}
+export function rangeStaticVolume(version = SPRENGLPATZ_VERSION) {
+  if (!rangeStaticVolumes.has(version)) {
+    rangeStaticVolumes.set(version, compile(box => {
+      const add = (x, y, z, w, h, d, color) => box(x * 32, y * 32, z * 32, w * 32, h * 32, d * 32, color)
+      rangeStaticModels(add)
+    }, W))
+  }
+  return rangeStaticVolumes.get(version)
+}
 export function towerVolume(t) {
   const model = rules.towers[t.type]
   if (!towers.has(model)) towers.set(model, new Map())
@@ -136,6 +161,20 @@ export function resolve(g, col, row, out, overlay) {
   if (i == null) return Infinity
   const map = mapAt(g, i), id = localTile(g, i), depth = map.depth
   const mapDepth = depth
+  if (isSprengplatz(g)) {
+    const col = x(id, W), row = Math.floor(id / W)
+    const part = rangeStaticVolume(g.range?.version ?? SPRENGLPATZ_VERSION).get(row * W + col)
+    if (part) out.push(part)
+    const structure = g.structureState ?? null
+    if (structure?.partsAt) for (const live of structure.partsAt(col, row)) out.push(live)
+    out.tower = null
+    out.landmarks = null
+    out.building = null
+    out.sectorMap = map
+    out.id = id
+    out.tile = rangeGroundTile
+    return 0
+  }
   const tile = staticTile(map, sector(g, map), id)
   for (const part of tile.parts) out.push(part)
   const width = g.width ?? W
@@ -189,6 +228,7 @@ export function resolve(g, col, row, out, overlay) {
       }
     }
   }
+  if (g.structureState?.partsAt) for (const part of g.structureState.partsAt(col, row)) out.push(part)
   let t
   if (overlay) t = overlay.get(i)
   else if (g.towers.length) {
@@ -243,7 +283,7 @@ function uniformGrid(grid) {
   return result
 }
 
-function footprint(g, a, b, radius, head, ceiling = false, skipRelief = false) {
+function footprint(g, a, b, radius, head, ceiling = false, skipRelief = false, groundOnly = false) {
   const left = Math.floor(grid(a - radius)), right = Math.floor(grid(a + radius))
   const near = Math.floor(grid(b - radius)), far = Math.floor(grid(b + radius))
   const out = footprintOut
@@ -260,6 +300,20 @@ function footprint(g, a, b, radius, head, ceiling = false, skipRelief = false) {
       const uniform = heights && uniformGrid(heights)
       if (uniform) top = Math.max(top, base + uniform.value / 32)
       if (!out.length && !out.tower && (!heights || uniform)) continue
+      if (groundOnly) {
+        if (heights && !uniform) {
+          const x = grid(a) - col * 32, z = grid(b) - row * 32
+          for (let j = Math.max(0, near - row * 32); j <= Math.min(31, far - row * 32); j++) {
+            const dz = Math.max(0, j - z, z - j - 1)
+            for (let i = Math.max(0, left - col * 32); i <= Math.min(31, right - col * 32); i++) {
+              const dx = Math.max(0, i - x, x - i - 1)
+              if (dx * dx + dz * dz > (radius * 32) ** 2) continue
+              top = Math.max(top, base + heights[j * 32 + i] / 32)
+            }
+          }
+        }
+        continue
+      }
       const x = grid(a) - col * 32, z = grid(b) - row * 32
       for (let j = Math.max(0, near - row * 32); j <= Math.min(31, far - row * 32); j++) {
         const dz = Math.max(0, j - z, z - j - 1)
@@ -287,7 +341,14 @@ function footprint(g, a, b, radius, head, ceiling = false, skipRelief = false) {
 // Terrain and unowned scenery win ties with an owned volume.
 const raycastOut = []
 export function raycast(g, from, to, query) {
-  if (query) query.owner = null
+  if (query) {
+    query.owner = null
+    query.ownerId = null
+    query.face = null
+    query.localCell = null
+    query.cell = null
+    query.revision = undefined
+  }
   const x = from.a + 0.5, z = from.b + 0.5, y = from.z
   const dx = to.a - from.a, dz = to.b - from.b, dy = to.z - y
   let col = enter(x, dx), row = enter(z, dz), t = 0
@@ -304,19 +365,34 @@ export function raycast(g, from, to, query) {
         (x - col) * 32, (y - base) * 32, (z - row) * 32, dx * 32, dy * 32, dz * 32, t, end)
     }
     for (let i = 0; i < out.length; i++) {
+      const part = out[i]
       const owner = out.landmarks?.[i]
       if (owner && owner === query?.ignore) continue
-      const tPart = traceTile(out[i], (x-col)*32, y*32, (z-row)*32, dx*32, dy*32, dz*32, t, end)
+      const partQuery = query ? {} : null
+      const tPart = traceTile(part, (x-col)*32, y*32, (z-row)*32, dx*32, dy*32, dz*32, t, end, partQuery)
       if (tPart < hit) {
         hit = tPart
-        if (query) query.owner = owner ?? null
+        if (query) {
+          query.owner = owner ?? part.ownerId ?? null
+          query.ownerId = part.ownerId ?? (owner && typeof owner === 'object' ? owner.id ?? null : null)
+          query.face = partQuery.face
+          query.cell = partQuery.localCell
+          query.localCell = part.toLocalCell ? part.toLocalCell(partQuery.localCell) : partQuery.localCell
+          query.revision = part.revision
+        }
       }
     }
     if (out.tower && out.building !== query?.ignore) {
-      const tTower = traceTile(out.tower, (x-col)*32, (y-base)*32, (z-row)*32, dx*32, dy*32, dz*32, t, end)
+      const partQuery = query ? {} : null
+      const tTower = traceTile(out.tower, (x-col)*32, (y-base)*32, (z-row)*32, dx*32, dy*32, dz*32, t, end, partQuery)
       if (tTower < hit) {
         hit = tTower
-        if (query) query.owner = out.building
+        if (query) {
+          query.owner = out.building
+          query.face = partQuery.face
+          query.cell = partQuery.localCell
+          query.localCell = partQuery.localCell
+        }
       }
     }
     if (hit < end) return hit
@@ -327,9 +403,89 @@ export function raycast(g, from, to, query) {
   return Infinity
 }
 
+// Terrain height only (no rigid geometry), in tile units.
+export function groundFloor(g, a, b, radius = 0) {
+  return footprint(g, a, b, radius, 0, false, false, true)
+}
+
+export const quantizeVoxels = height => Math.round(height * 32)
+
+// Supported floor for a body footprint including low rigid surfaces up to a
+// walkable rise above the terrain. Large heights remain rigid obstructions.
+export function surfaceFloor(g, a, b, radius, height, profile) {
+  const ground = groundFloor(g, a, b, radius)
+  if (!Number.isFinite(ground)) return ground
+  const head = ground + height + (profile ? profile.maxUp / 32 : 0)
+  return topAt(g, a, b, radius, head)
+}
+
+export function headroomClear(g, a, b, radius, floor, height) {
+  if (!Number.isFinite(floor)) return false
+  const ceiling = footprint(g, a, b, radius, floor + height, true)
+  return !Number.isFinite(ceiling) || ceiling + 1e-9 >= floor + height
+}
+
+// Trace supported-floor transitions along one horizontal segment in order.
+// Returns ordered transitions with their extra step distance in thousandths.
+export function traceMovement(g, fromA, fromB, toA, toB, radius, height, profile, startFloor = null) {
+  const events = []
+  const dx = toA - fromA, dy = toB - fromB
+  const dist = Math.hypot(dx, dy)
+  let startHeight = startFloor
+  if (startHeight == null) startHeight = surfaceFloor(g, fromA, fromB, radius, height, profile)
+  if (!Number.isFinite(startHeight)) return { blocked: true, cost: 0, events, floor: startHeight, floorVoxel: null }
+  const startVoxel = quantizeVoxels(startHeight)
+  if (dist <= 1e-12)
+    return { blocked: false, cost: 0, events, floor: startHeight, floorVoxel: startVoxel }
+  const floorAt = t => {
+    const a = fromA + dx * t, b = fromB + dy * t
+    const z = surfaceFloor(g, a, b, radius, height, profile)
+    if (!Number.isFinite(z)) return null
+    return { voxel: quantizeVoxels(z), height: z, a, b }
+  }
+  const samples = Math.max(1, Math.ceil(dist * 64))
+  let prevVoxel = startVoxel, prevFloor = startHeight, cursor = 0, cost = 0
+  for (let s = 1; s <= samples; s++) {
+    const t = s / samples
+    let sample = floorAt(t)
+    if (!sample) return { blocked: true, cost, events, floor: prevFloor, floorVoxel: prevVoxel }
+    let attempts = 0
+    while (sample.voxel !== prevVoxel && attempts++ < 8) {
+      let lo = cursor, hi = t
+      for (let k = 0; k < 14; k++) {
+        const mid = (lo + hi) / 2
+        const hit = floorAt(mid)
+        if (!hit) return { blocked: true, cost, events, floor: prevFloor, floorVoxel: prevVoxel }
+        if (hit.voxel === prevVoxel) lo = mid
+        else hi = mid
+      }
+      const hit = floorAt(hi)
+      if (!hit) return { blocked: true, cost, events, floor: prevFloor, floorVoxel: prevVoxel }
+      const delta = hit.voxel - prevVoxel
+      const extra = stepCrossing(profile, delta)
+      const clear = extra !== null && headroomClear(g, hit.a, hit.b, radius, hit.voxel / 32, height)
+      const event = {
+        t: hi, distance: hi * dist, from: prevVoxel, to: hit.voxel,
+        delta, cost: extra ?? 0, blocked: !clear,
+      }
+      events.push(event)
+      if (!clear) return { blocked: true, cost, events, floor: prevFloor, floorVoxel: prevVoxel }
+      cost += extra
+      prevVoxel = hit.voxel
+      prevFloor = hit.voxel / 32
+      cursor = hi
+      sample = floorAt(t)
+      if (!sample) return { blocked: true, cost, events, floor: prevFloor, floorVoxel: prevVoxel }
+    }
+    cursor = t
+  }
+  return { blocked: false, cost, events, floor: prevFloor, floorVoxel: prevVoxel }
+}
+
 // Resolve one Rifleman tick. The maximum stride (0.15) is less than the
 // radius, so successive footprints overlap even across a one-voxel post.
-export function moveBody(g, f, da, db, z, radius, height) {
+export function moveBody(g, f, da, db, z, radius, height, profileArg, options) {
+  const profile = profileArg === undefined ? resolveMovementProfile(g, f) : profileArg
   if (z > f.z) {
     const ceiling = footprint(g, f.a, f.b, radius, f.z + height, true)
     if (z + height > ceiling) {
@@ -337,26 +493,160 @@ export function moveBody(g, f, da, db, z, radius, height) {
       f.vz = 0
     }
   }
-  const high = Math.max(z, f.z), reach = high + (f.grounded ? 0.16 : 0)
-  let lastA = NaN, lastB = NaN, lastGround = 0
-  function floor(a, b) {
-    if (a === lastA && b === lastB) return lastGround
-    let ground = topAt(g, a, b, radius, high + height)
-    // Stepping up must leave room for the head at the new height.
-    if (ground > high && ground <= reach)
-      ground = topAt(g, a, b, radius, ground + height)
-    lastA = a
-    lastB = b
-    lastGround = ground
-    return ground
+  if (!profile) {
+    const high = Math.max(z, f.z), reach = high + (f.grounded ? 0.16 : 0)
+    let lastA = NaN, lastB = NaN, lastGround = 0
+    function floor(a, b) {
+      if (a === lastA && b === lastB) return lastGround
+      let ground = topAt(g, a, b, radius, high + height)
+      // Stepping up must leave room for the head at the new height.
+      if (ground > high && ground <= reach)
+        ground = topAt(g, a, b, radius, ground + height)
+      lastA = a
+      lastB = b
+      lastGround = ground
+      return ground
+    }
+    if (!Number.isFinite(floor(f.a, f.b))) {
+      f.a = Math.round(f.a)
+      f.b = Math.round(f.b)
+    }
+    if (da && floor(f.a + da, f.b) <= reach) f.a += da
+    if (db && floor(f.a, f.b + db) <= reach) f.b += db
+    const ground = floor(f.a, f.b)
+    // Live construction or a legacy save may already overlap the body.
+    return { z, ground: ground > reach ? topAt(g, f.a, f.b, radius) : ground }
   }
-  if (!Number.isFinite(floor(f.a, f.b))) {
+
+  let debt = validMovementDebt(f.moveDebt, profile) ? f.moveDebt : 0
+  const requested = Math.hypot(da, db)
+  const budget = Math.max(0, Math.round((options?.budget ?? requested) * 1000))
+  const paid = Math.min(debt, budget)
+  debt -= paid
+  let remainingBudget = budget - paid
+
+  let startFloor = surfaceFloor(g, f.a, f.b, radius, height, profile)
+  if (!Number.isFinite(startFloor)) {
     f.a = Math.round(f.a)
     f.b = Math.round(f.b)
+    startFloor = surfaceFloor(g, f.a, f.b, radius, height, profile)
   }
-  if (da && floor(f.a + da, f.b) <= reach) f.a += da
-  if (db && floor(f.a, f.b + db) <= reach) f.b += db
-  const ground = floor(f.a, f.b)
-  // Live construction or a legacy save may already overlap the body.
-  return { z, ground: ground > reach ? topAt(g, f.a, f.b, radius) : ground }
+  if (!f.grounded || z > f.z) {
+    const factor = requested > 0 ? Math.min(1, remainingBudget / (requested * 1000)) : 0
+    const ma = da * factor, mb = db * factor
+    const high = Math.max(z, f.z), reach = high
+    let lastA = NaN, lastB = NaN, lastGround = 0
+    const floor = (a, b) => {
+      if (a === lastA && b === lastB) return lastGround
+      let ground = topAt(g, a, b, radius, high + height)
+      if (ground > high && ground <= reach)
+        ground = topAt(g, a, b, radius, ground + height)
+      lastA = a
+      lastB = b
+      lastGround = ground
+      return ground
+    }
+    if (!Number.isFinite(floor(f.a, f.b))) {
+      f.a = Math.round(f.a)
+      f.b = Math.round(f.b)
+    }
+    if (ma && floor(f.a + ma, f.b) <= reach) f.a += ma
+    if (mb && floor(f.a, f.b + mb) <= reach) f.b += mb
+    const ground = floor(f.a, f.b)
+    f.moveDebt = debt
+    return { z, ground: ground > reach ? topAt(g, f.a, f.b, radius) : ground, debt }
+  }
+
+  f.moveDebt = debt
+  if (!Number.isFinite(startFloor))
+    return { z, ground: startFloor, debt }
+  if (!requested || remainingBudget <= 0)
+    return { z, ground: startFloor, debt }
+
+  const startA = f.a, startB = f.b
+  let currentVoxel = quantizeVoxels(startFloor)
+  let currentFloor = startFloor
+  let spentExtras = 0
+  const allow = Math.min(1, remainingBudget / (requested * 1000))
+  let reqA = da * allow, reqB = db * allow
+
+  function netUnits(pa, pb) {
+    return Math.round(Math.hypot(pa - startA, pb - startB) * 1000)
+  }
+  function partial(axis, sign) {
+    const allowed = (remainingBudget - spentExtras) / 1000
+    if (!(allowed > 0)) return 0
+    const curAxis = axis === 'a' ? f.a : f.b
+    const perp = axis === 'a' ? Math.abs(f.b - startB) : Math.abs(f.a - startA)
+    if (perp > allowed) return 0
+    const along = Math.sqrt(Math.max(0, allowed * allowed - perp * perp))
+    const fromStart = (curAxis - (axis === 'a' ? startA : startB)) * sign
+    return Math.max(0, along - fromStart)
+  }
+  function tryAxis(axis, delta) {
+    if (!delta) return { ok: true, more: true }
+    const sign = Math.sign(delta)
+    const curA = f.a, curB = f.b
+    const toA = axis === 'a' ? curA + delta : curA
+    const toB = axis === 'b' ? curB + delta : curB
+    const trace = traceMovement(g, curA, curB, toA, toB, radius, height, profile, currentFloor)
+    if (trace.blocked) return { ok: false, more: true }
+    const moveTo = (distance) => {
+      if (axis === 'a') f.a = curA + sign * distance
+      else f.b = curB + sign * distance
+    }
+    if (!trace.events.length) {
+      const needUnits = netUnits(toA, toB)
+      if (needUnits + spentExtras <= remainingBudget) {
+        f.a = toA
+        f.b = toB
+        currentVoxel = trace.floorVoxel
+        currentFloor = trace.floor
+        return { ok: true, more: netUnits + spentExtras < remainingBudget }
+      }
+      moveTo(Math.min(Math.abs(delta), partial(axis, sign)))
+      return { ok: true, more: false }
+    }
+    const segment = Math.abs(delta)
+    for (const event of trace.events) {
+      const distance = Math.min(segment, event.distance)
+      const eventA = axis === 'a' ? curA + sign * distance : curA
+      const eventB = axis === 'b' ? curB + sign * distance : curB
+      const needUnits = netUnits(eventA, eventB)
+      if (needUnits + spentExtras > remainingBudget) {
+        moveTo(Math.min(segment, partial(axis, sign)))
+        return { ok: true, more: false }
+      }
+      const left = remainingBudget - needUnits - spentExtras
+      f.a = eventA
+      f.b = eventB
+      currentVoxel = event.to
+      currentFloor = event.to / 32
+      if (event.cost > left) {
+        debt = event.cost - left
+        f.moveDebt = debt
+        return { ok: true, more: false }
+      }
+      spentExtras += event.cost
+    }
+    const endUnits = netUnits(toA, toB)
+    if (endUnits + spentExtras <= remainingBudget) {
+      f.a = toA
+      f.b = toB
+      currentVoxel = trace.floorVoxel
+      currentFloor = trace.floor
+      return { ok: true, more: endUnits + spentExtras < remainingBudget }
+    }
+    moveTo(Math.min(segment, partial(axis, sign)))
+    return { ok: true, more: false }
+  }
+
+  const first = tryAxis('a', reqA)
+  let more = first.more
+  if (more) {
+    const second = tryAxis('b', reqB)
+    more = second.more
+  }
+  if (debt > 0) f.moveDebt = debt
+  return { z, ground: currentFloor, debt }
 }

@@ -9,11 +9,12 @@ import { isGreatwood } from './greatwood-map.js'
 import { watchTrades, tradeFor, tradeLocked, isWatchWorld, watchTradeState } from './watch-trades.js'
 import { deathProgressTotal, greatwoodSpawnOptions } from './greatwood.js'
 import { t, content, tn } from './i18n.js'
+import { isSprengplatz } from './world-policy.js'
 
 const $ = (id) => document.getElementById(id)
 
 const modeFallback = { journey: 'Journey', endless: 'Endless', camp: 'Flag practice' }
-const areaFallback = { camp: 'Timberwatch', forest: 'Mosswood Pass', ruins: 'The Sunken Road', ravine: 'The Ravine' }
+const areaFallback = { camp: 'Timberwatch', forest: 'Mosswood Pass', ruins: 'The Sunken Road', ravine: 'The Ravine', range: 'Sprengplatz' }
 function localizedMap(keys, prefix) {
   const map = {}
   for (const key of keys) {
@@ -82,7 +83,7 @@ export function createDraft(app, { send, onDeploy }) {
     const stats = heroStats(h)
     const statsName = heroDisplayName(h.type, stats.name)
     const choices = availableCharacters(g)
-    const rangerRoom = !g.camp || g.camp.bots.some(f => g.mode !== 'journey' || !f.team)
+    const rangerRoom = isSprengplatz(g) || !g.camp || g.camp.bots.some(f => g.mode !== 'journey' || !f.team)
     $('deploy').classList.toggle('single-role', choices.length === 1)
     const status = down ? 'chooseCharacter' : wait ? 'respawning' : 'deployment'
     $('chapter').textContent = t(g.mode === 'journey' ? 'deploy.chapter' : 'deploy.chapterNoFrontier', {
@@ -111,7 +112,9 @@ export function createDraft(app, { send, onDeploy }) {
     $('zone').textContent = areaName(g) ?? areas[g.area]
     $('deployPoolCount').textContent = tn('deploy.characters', choices.length)
     $('deployPoolHint').textContent = t(g.camp ? 'deploy.emptySpotsBots' : 'deploy.oneWardenEach')
-    $('deployHint').textContent = g.camp
+    $('deployHint').textContent = isSprengplatz(g)
+      ? t('deploy.rangeHint')
+      : g.camp
       ? t(g.phase === 'plan' ? 'deploy.campPlanHint' : 'deploy.campPlayHint')
       : down
       ? t('deploy.downHint')
@@ -411,7 +414,7 @@ export function createDraft(app, { send, onDeploy }) {
           hint = t('draft.roleFull', { name })
         }
         const detail = isRanger
-          ? t('draft.rangerControls')
+          ? t(isSprengplatz(g) ? 'draft.rangeControls' : 'draft.rangerControls')
           : bothBuilders
             ? crewStats.description
             : isBlueprint
@@ -479,7 +482,7 @@ export function createDraft(app, { send, onDeploy }) {
         }
       }
     }
-    if (g.camp) return
+    if (g.camp || isSprengplatz(g)) return
     const heroChoices = rules.loadouts.heroes.map((stats, index) => [index, stats]).filter(([type]) => choices.includes(type))
     if (!heroChoices.length) return
     const heroCards = section('warden', t('draft.sharedWardens'), null,

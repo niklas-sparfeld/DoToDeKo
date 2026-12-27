@@ -10,6 +10,7 @@ import { pointOpen } from './navigation.js'
 import { WORKER, BLUEPRINT } from './builders.js'
 import { characterAvailable } from './expedition.js'
 import { isRecord, isTile } from './save-validation.js'
+import { isSprengplatz } from './world-policy.js'
 
 export function sanitizeCatalogState(g) {
   if (Array.isArray(g.towers)) {
@@ -71,7 +72,7 @@ export function sanitizeCatalogState(g) {
     g.party = g.party.filter(p => {
       if (!isRecord(p)) return false
       delete p.blueprintMove
-      if (p.type === 'ranger') return isGreatwood(g) || !!g.camp || !!g.light && characterAvailable(g, p.type)
+      if (p.type === 'ranger') return isGreatwood(g) || !!g.camp || isSprengplatz(g) || !!g.light && characterAvailable(g, p.type)
       if (p.type === WORKER) return characterAvailable(g, WORKER)
       if (p.type === BLUEPRINT) return g.blueprint === true && characterAvailable(g, BLUEPRINT)
       return Number.isInteger(p.type) && p.type >= 0 && !!rules.loadouts.heroes[p.type] &&

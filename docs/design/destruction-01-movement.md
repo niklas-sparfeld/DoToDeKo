@@ -97,6 +97,29 @@ Repeat crossings at different speeds and confirm costs do not depend on
 frame rate or split axis probes. Reload mid-crossing and compare the next
 ticks with uninterrupted play. Include a world with no profile selected.
 
+## Implemented contracts
+
+- `public/movement.js`: pure `crossing(profile, deltaVoxels)` returns `null`
+  when blocked or the extra distance in thousandths of a tile;
+  `validMovementProfile`, `resolveMovementProfile`, `validMovementDebt`,
+  `normalizeMovementDebt` and `movementDebtLimit` cover resolution and bounded
+  persisted remainders.
+- `public/navigation.js`: `directedEdge(g, from, to, profile, options)` returns
+  `null` or the extra cost for one adjacent crossing. `options.body` selects
+  the footprint; `options.open`/`options.edges` add live clearance and corner
+  checks without charging side alternatives.
+- `public/voxel-world.js`: `moveBody` accepts an optional profile and `{ budget }`
+  and persists `body.moveDebt`; `surfaceFloor`, `headroomClear` and
+  `traceMovement` expose the shared floor sampling and ordered transitions.
+  Pass the actor's standing stride as `budget` when continuous input is idle so
+  saved debt still settles without accumulating idle credit.
+- `public/pathing.js`: `routeFor` accepts `{ profile }`; `walkRoute` and
+  `playerRoute` accept `{ profile }` or a profile as their final argument.
+- A profile can come from `g.movementProfile`, from
+  `g.movementProfiles[id]` via `g.movementProfileId`, or per actor via
+  `movementProfile`/`movementProfileId`. No production world selects one yet.
+- Focused coverage lives in `terrain-movement.test.mjs`.
+
 ## Verification
 
 Run the focused checks from the repository root, then the full suite.

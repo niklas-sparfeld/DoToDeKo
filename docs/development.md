@@ -17,9 +17,11 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Placement rules and shared construction | construction, command-construction, command-blueprint, blueprint-ui, builders, planners, building-slots | state, sim, expedition, input-builder, input-orders | construction, builder-input, blueprint, blueprint-ui, foreman, engineer, journey-orders, roster |
 | HUD and inspection | hud, hud-builds, hud-inventory, hud-status, hud-construction, statView | [building-slots](design/building-slots.md), towerInfo, enemyInfo, draft, [German copy](../public/locales/de.js) | towerInfo, enemyInfo, roster, i18n |
 | Towers, queues, sales | actions, command-construction, construction, sim | state, towerInfo | blueprint, journey-orders, traversal, construction, game |
-| Movement and routes | pathing, navigation | world, voxel-world | navigation, traversal, journey |
+| Movement and routes | pathing, navigation | world, voxel-world, movement | navigation, traversal, terrain-movement, journey |
+| Structural destruction | structure-material, structure-blueprint, structure-damage, structure-mesh | voxel-grid, voxel-world, voxel-models, cover-models, land-models | destruction |
 | Terrain and exploration | world, explore, [terrain.json](../config/terrain.json), [exploration.json](../config/exploration.json) | land, terrain | content, worldgen, explore |
 | Endless starts, repeats and retries | state, config | expedition, act1, scene | endless, voxel, roster |
+| Sprengplatz range and weapons | state, modes, range, range-impact, world-policy, range-models | rifle, rifle-skills, camp, voxel-world, camp-scene, scene | destruction-range, endless, rifle, rifle-skills, camp, server-runs, server-persistence |
 | Journey and discoveries | state, expedition | discovery, [progression](../config/README.md#progression) | journey, expedition |
 | [Deep Wood route](design/deep-wood.md) and Camp selection | deep-wood, forest-state, state, command-world | hud-status, client, server | forest-lifecycle, mapart, server-runs, server-persistence |
 | Greatwood forest | greatwood-map, greatwood-lifecycle, greatwood, greatwood-vision | state, world, explore, sim | greatwood, greatwood-map, greatwood-lifecycle, greatwood-balance, game, journey-checkpoints, forest-lifecycle |

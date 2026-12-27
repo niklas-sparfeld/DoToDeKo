@@ -56,6 +56,17 @@ export const WEAPONS = Object.freeze({
     kick: 0.03, crouchKick: 0.72, maxRecoil: 0.1, recover: 0.84,
     drift: 0.004, maxDrift: 0.03,
   }),
+  // World-gated primary launcher. It is never added to the ordinary weapon
+  // lists or inventories; only an eligible world's policy allows it.
+  rocket: Object.freeze({
+    id: 'rocket', name: 'Rocket Launcher', slot: 1, price: 0, auto: false,
+    launcher: true, magazine: 4, cycle: 20, reload: 55, range: 48,
+    body: 0, botBody: 0, headMult: 1, legMult: 1,
+    headFrom: RIFLE.headFrom, legsBelow: RIFLE.legsBelow,
+    runSpread: 0, slowSpread: 0, crouchSpread: 0, airSpread: 0,
+    bloom: 0, crouchSteady: 1, kick: 0, crouchKick: 1, maxRecoil: 0, recover: 1,
+    drift: 0, maxDrift: 0,
+  }),
   pistol: Object.freeze({
     id: 'pistol', name: 'Pistol', slot: 2, price: 0, auto: false,
     magazine: 12, cycle: 7, reload: 28, range: 18,
@@ -77,7 +88,10 @@ export const WEAPONS = Object.freeze({
   }),
 })
 
+export const LAUNCHER_ID = 'rocket'
+export const LAUNCHER = WEAPONS.rocket
 export const GUNS = Object.freeze(['ak', 'awp', 'pump', 'pistol'])
+export const AMMO_GUNS = Object.freeze([...GUNS, LAUNCHER_ID])
 export const PRIMARIES = Object.freeze(['ak', 'awp', 'pump'])
 export const GRENADE_ITEMS = Object.freeze({
   flash: Object.freeze({
@@ -110,6 +124,7 @@ const ALIASES = Object.freeze({
   knife: 'knife', melee: 'knife',
   flash: 'flash', flashbang: 'flash',
   explosive: 'explosive', grenade: 'explosive', he: 'explosive',
+  rocket: 'rocket', launcher: 'rocket', 'rocket-launcher': 'rocket', raketenwerfer: 'rocket',
 })
 
 export function itemId(name) {
@@ -125,6 +140,16 @@ export function isPrimary(id) {
   return id === 'ak' || id === 'awp' || id === 'pump'
 }
 
+const weaponOptions = (options) => {
+  if (typeof options === 'boolean') return { launcher: options }
+  return options && typeof options === 'object' ? options : {}
+}
+const allowsLauncher = options => weaponOptions(options).launcher === true
+const validItem = (id, launcher = false) =>
+  !!id && (Object.hasOwn(ITEMS, id) || (launcher && id === LAUNCHER_ID))
+const validPrimary = (id, launcher = false) =>
+  isPrimary(id) || (launcher && id === LAUNCHER_ID)
+
 export const HIT_ZONES = Object.freeze([
   Object.freeze({ id: 'head', label: 'headshot' }),
   Object.freeze({ id: 'body', label: 'body' }),
@@ -138,7 +163,7 @@ function weaponOf(h) {
 export function syncAmmo(h) {
   if (!h) return
   const id = h.weapon
-  h.ammo = GUNS.includes(id) ? (h.ammoByGun?.[id] ?? 0) : 0
+  h.ammo = AMMO_GUNS.includes(id) ? (h.ammoByGun?.[id] ?? 0) : 0
 }
 
 function clampAmmo(value, max) {
@@ -146,9 +171,9 @@ function clampAmmo(value, max) {
   return Math.max(0, Math.min(max, value))
 }
 
-export function ensureRangerWeapon(h) {
+export function ensureRangerWeapon(h, options = undefined) {
   if (!h) return
-  const validItem = id => !!id && Object.hasOwn(ITEMS, id)
+  const launcher = allowsLauncher(options)
   const legacy = !h.ammoByGun
   if (legacy) {
     // Old in-progress saves used one implicit AK. Preserve its magazine
@@ -169,8 +194,8 @@ export function ensureRangerWeapon(h) {
         ak: RIFLE.magazine, awp: WEAPONS.awp.magazine,
         pump: WEAPONS.pump.magazine, pistol: WEAPONS.pistol.magazine,
       }
-      if (!validItem(h.primary) || !isPrimary(h.primary)) h.primary = null
-      if (!validItem(h.weapon) || isGrenade(h.weapon)) h.weapon = h.primary ?? 'pistol'
+      if (!validPrimary(h.primary, launcher)) h.primary = null
+      if (!validItem(h.weapon, launcher) || isGrenade(h.weapon)) h.weapon = h.primary ?? 'pistol'
     }
   }
   if (!h.ammoByGun || typeof h.ammoByGun !== 'object') h.ammoByGun = {}
@@ -179,18 +204,25 @@ export function ensureRangerWeapon(h) {
     if (!Number.isInteger(h.ammoByGun[gun]) || h.ammoByGun[gun] < 0 || h.ammoByGun[gun] > max)
       h.ammoByGun[gun] = max
   }
-  if (!validItem(h.primary) || !isPrimary(h.primary)) h.primary = null
+  if (launcher) {
+    const max = WEAPONS[LAUNCHER_ID].magazine
+    if (!Number.isInteger(h.ammoByGun[LAUNCHER_ID]) || h.ammoByGun[LAUNCHER_ID] < 0 || h.ammoByGun[LAUNCHER_ID] > max)
+      h.ammoByGun[LAUNCHER_ID] = max
+  } else if (Object.hasOwn(h.ammoByGun, LAUNCHER_ID)) {
+    delete h.ammoByGun[LAUNCHER_ID]
+  }
+  if (!validPrimary(h.primary, launcher)) h.primary = null
   if (!h.grenades || typeof h.grenades !== 'object') h.grenades = {}
   for (const g of GRENADES) {
     if (!Number.isInteger(h.grenades[g]) || h.grenades[g] < 0) h.grenades[g] = 0
     if (h.grenades[g] > 1) h.grenades[g] = 1
   }
-  if (!validItem(h.weapon) ||
+  if (!validItem(h.weapon, launcher) ||
       (isGrenade(h.weapon)
         ? !(h.grenades[h.weapon] > 0)
         : h.weapon !== 'pistol' && h.weapon !== 'knife' && h.weapon !== h.primary))
     h.weapon = h.primary ?? 'pistol'
-  if (!validItem(h.lastWeapon) || isGrenade(h.lastWeapon) ||
+  if (!validItem(h.lastWeapon, launcher) || isGrenade(h.lastWeapon) ||
       (h.lastWeapon !== 'pistol' && h.lastWeapon !== 'knife' && h.lastWeapon !== h.primary))
     h.lastWeapon = h.primary ?? 'pistol'
   if (!isGrenade(h.weapon)) h.lastWeapon = h.weapon
@@ -243,10 +275,13 @@ export function starterRangerWeapon(h) {
 }
 
 // Refill owned guns on respawn, keep the primary and only unspent grenades.
-export function refillRangerWeapons(h, { select = true } = {}) {
+export function refillRangerWeapons(h, { select = true, launcher = false } = {}) {
   if (!h) return
-  ensureRangerWeapon(h)
-  for (const gun of GUNS) h.ammoByGun[gun] = WEAPONS[gun].magazine
+  ensureRangerWeapon(h, { launcher })
+  for (const gun of AMMO_GUNS) {
+    if (gun === LAUNCHER_ID && !launcher) continue
+    h.ammoByGun[gun] = WEAPONS[gun].magazine
+  }
   const wanted = h.primary ?? 'pistol'
   if (select) h.weapon = wanted
   else if (isGrenade(h.weapon) || h.weapon !== 'knife' && h.weapon !== 'pistol' && h.weapon !== h.primary)
@@ -269,11 +304,12 @@ export function refillRangerWeapons(h, { select = true } = {}) {
   syncAmmo(h)
 }
 
-export function resetRangerWeapon(h) {
+export function resetRangerWeapon(h, options = undefined) {
   if (!h) return
-  ensureRangerWeapon(h)
+  ensureRangerWeapon(h, options)
   const id = h.weapon
-  if (GUNS.includes(id)) h.ammoByGun[id] = WEAPONS[id].magazine
+  if (AMMO_GUNS.includes(id) && (id !== LAUNCHER_ID || allowsLauncher(options)))
+    h.ammoByGun[id] = WEAPONS[id].magazine
   h.reload = 0
   h.cooldown = 0
   h.recoil = 0
@@ -287,28 +323,31 @@ export function resetRangerWeapon(h) {
   syncAmmo(h)
 }
 
-export function ownedItems(h) {
-  ensureRangerWeapon(h)
+export function ownedItems(h, options = undefined) {
+  const launcher = allowsLauncher(options)
+  ensureRangerWeapon(h, options)
   const list = []
-  if (h.primary) list.push(h.primary)
+  if (h.primary && (h.primary !== LAUNCHER_ID || launcher)) list.push(h.primary)
   list.push('pistol', 'knife')
   for (const id of GRENADES) if ((h.grenades[id] ?? 0) > 0) list.push(id)
   return list
 }
 
-export function ownsItem(h, id) {
-  ensureRangerWeapon(h)
+export function ownsItem(h, id, options = undefined) {
+  const launcher = allowsLauncher(options)
+  ensureRangerWeapon(h, options)
   if (id === 'pistol' || id === 'knife') return true
+  if (id === LAUNCHER_ID) return launcher && h.primary === LAUNCHER_ID
   if (isPrimary(id)) return h.primary === id
   if (isGrenade(id)) return (h.grenades[id] ?? 0) > 0
   return false
 }
 
-function applySwitch(h, id) {
+function applySwitch(h, id, options = undefined) {
   const target = itemId(id)
   if (!target) return false
-  ensureRangerWeapon(h)
-  if (!ownsItem(h, target)) return false
+  ensureRangerWeapon(h, options)
+  if (!ownsItem(h, target, options)) return false
   const before = h.weapon
   if (isGrenade(before) && before !== target) {
     // Leaving a held grenade returns it to the last usable weapon first.
@@ -327,39 +366,39 @@ function applySwitch(h, id) {
   return true
 }
 
-export function selectWeapon(h, id) {
-  return applySwitch(h, id)
+export function selectWeapon(h, id, options = undefined) {
+  return applySwitch(h, id, options)
 }
 
-export function selectWeaponSlot(h, slot) {
-  ensureRangerWeapon(h)
+export function selectWeaponSlot(h, slot, options = undefined) {
+  ensureRangerWeapon(h, options)
   const key = Number(slot)
   if (!Number.isInteger(key) || key < 1 || key > 4) return false
-  if (key === 1) return h.primary ? applySwitch(h, h.primary) : false
-  if (key === 2) return applySwitch(h, 'pistol')
-  if (key === 3) return applySwitch(h, 'knife')
+  if (key === 1) return h.primary ? applySwitch(h, h.primary, options) : false
+  if (key === 2) return applySwitch(h, 'pistol', options)
+  if (key === 3) return applySwitch(h, 'knife', options)
   const owned = GRENADES.filter(id => (h.grenades[id] ?? 0) > 0)
   if (!owned.length) return false
   if (isGrenade(h.weapon)) {
     const index = owned.indexOf(h.weapon)
     if (owned.length === 1) return false
-    return applySwitch(h, owned[(Math.max(0, index) + 1) % owned.length])
+    return applySwitch(h, owned[(Math.max(0, index) + 1) % owned.length], options)
   }
-  return applySwitch(h, owned[0])
+  return applySwitch(h, owned[0], options)
 }
 
-export function cycleWeapon(h, direction = 1) {
-  ensureRangerWeapon(h)
-  const list = ownedItems(h)
+export function cycleWeapon(h, direction = 1, options = undefined) {
+  ensureRangerWeapon(h, options)
+  const list = ownedItems(h, options)
   if (list.length <= 1) return null
   let index = list.indexOf(h.weapon)
   if (index < 0) index = 0
   const step = direction < 0 ? -1 : 1
-  return applySwitch(h, list[(index + step + list.length) % list.length]) ? h.weapon : null
+  return applySwitch(h, list[(index + step + list.length) % list.length], options) ? h.weapon : null
 }
 
-export function toggleScope(h) {
-  ensureRangerWeapon(h)
+export function toggleScope(h, options = undefined) {
+  ensureRangerWeapon(h, options)
   if (h.weapon !== 'awp') return false
   h.scope = !h.scope
   h.trigger = false
@@ -370,8 +409,8 @@ export function toggleScope(h) {
   return true
 }
 
-export function startReload(h) {
-  ensureRangerWeapon(h)
+export function startReload(h, options = undefined) {
+  ensureRangerWeapon(h, options)
   const def = weaponOf(h)
   if (!def || def.melee || !def.magazine) return false
   if (isGrenade(h.weapon)) return false
@@ -383,14 +422,14 @@ export function startReload(h) {
 }
 
 // Advance reload, cadence and recoil recovery once per simulation tick.
-export function advanceRifle(h) {
+export function advanceRifle(h, options = undefined) {
   if (!h) return
-  ensureRangerWeapon(h)
+  ensureRangerWeapon(h, options)
   const def = weaponOf(h)
   if (h.reload > 0) {
     h.reload--
     if (h.reload === 0) {
-      if (GUNS.includes(h.weapon)) {
+      if (AMMO_GUNS.includes(h.weapon) && (h.weapon !== LAUNCHER_ID || allowsLauncher(options))) {
         const max = def.magazine
         if (def.shellReload) {
           h.ammoByGun[h.weapon] = Math.min(max, (h.ammoByGun[h.weapon] ?? 0) + 1)
@@ -456,10 +495,11 @@ export function zoneDamageFor(weapon, zone, base) {
 
 // Fire one shot (or one shotgun volley) if the weapon is ready. Returns the
 // perturbed aim(s) used for this shot, or null while reloading/cooling/empty.
-export function takeWeaponShot(h, time, { bot = false } = {}) {
-  ensureRangerWeapon(h)
+export function takeWeaponShot(h, time, { bot = false, launcher = false } = {}) {
+  ensureRangerWeapon(h, { launcher })
   if (isGrenade(h.weapon)) return null
   const def = weaponOf(h)
+  if (def.id === LAUNCHER_ID && !launcher) return null
   if (def.melee) {
     if (h.cooldown > 0) return null
     if (!bot && !(h.fireQueued || h.trigger)) return null
@@ -479,15 +519,15 @@ export function takeWeaponShot(h, time, { bot = false } = {}) {
     h.reload = 0
   }
   if ((h.ammoByGun[h.weapon] ?? 0) <= 0) {
-    startReload(h)
+    startReload(h, { launcher })
     return null
   }
   if (h.cooldown > 0) return null
   if (!bot) {
     if (!h.fireQueued && !h.trigger) return null
-    // The pistol is strictly one shot per press; the other guns repeat on
-    // their own pump/bolt cadence while the trigger stays held.
-    if (def.id === 'pistol' && !h.fireQueued && h.semiHeld) return null
+    // The pistol and launcher are strictly one shot per press; the other
+    // guns repeat on their own pump/bolt cadence while the trigger stays held.
+    if ((def.id === 'pistol' || def.id === LAUNCHER_ID) && !h.fireQueued && h.semiHeld) return null
   }
   const spread = rifleSpread(h)
   const seed = (h.slot ?? 0) * 83 + (h.team ?? 0) * 9
@@ -511,7 +551,7 @@ export function takeWeaponShot(h, time, { bot = false } = {}) {
   h.ammoByGun[h.weapon] = Math.max(0, (h.ammoByGun[h.weapon] ?? 0) - 1)
   syncAmmo(h)
   h.fireQueued = false
-  if (def.id === 'pistol') h.semiHeld = true
+  if (def.id === 'pistol' || def.id === LAUNCHER_ID) h.semiHeld = true
   const n = h.spray ?? 0
   h.spray = n + 1
   h.cooldown = def.cycle
@@ -525,7 +565,7 @@ export function takeWeaponShot(h, time, { bot = false } = {}) {
     const jitter = Math.floor((Math.abs(Math.sin(time * 0.91 + seed)) * 9))
     h.cooldown = def.botPause + jitter
   }
-  if ((h.ammoByGun[h.weapon] ?? 0) <= 0) startReload(h)
+  if ((h.ammoByGun[h.weapon] ?? 0) <= 0) startReload(h, { launcher })
   return {
     weapon: def.id, yaw: baseYaw, pitch: basePitch, spread,
     shots, pellets, range: def.range, body: bot ? def.botBody : def.body, melee: false,

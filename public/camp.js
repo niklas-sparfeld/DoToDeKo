@@ -1,4 +1,6 @@
 import { moveBody, topAt, campOpen } from './voxel-world.js'
+import { worldPolicy } from './world-policy.js'
+import { resolveMovementProfile } from './movement.js'
 import { botMove } from './camp-ai.js'
 import { cell, worldCell, isGreatwood, boardHeight, fieldCell, x, y } from './world.js'
 import { greatwoodDeath } from './greatwood.js'
@@ -101,6 +103,7 @@ function spawn(g, f, { respawn = false } = {}) {
     crouch: false, slow: false, moving: false, markTicks: 0, markTeam: null,
     blindTicks: 0, blind: 0,
   })
+  delete f.moveDebt
   f.trigger = false
   f.triggerSource = null
   f.fireQueued = false
@@ -300,7 +303,8 @@ export function rifleInput(f, input, time, g = null) {
       Math.abs(yaw) > 2 * Math.PI || Math.abs(forward) > 1 || Math.abs(right) > 1 ||
       typeof fire !== 'boolean' || typeof reload !== 'boolean' || typeof jump !== 'boolean' ||
       typeof crouch !== 'boolean' || typeof slow !== 'boolean') return 'Invalid controls'
-  ensureRangerWeapon(f)
+  const options = { launcher: worldPolicy(g).launcher }
+  ensureRangerWeapon(f, options)
   // Optional control fields carried on continuous input make short taps and
   // weapon selection deterministic even between two 20 Hz simulation ticks.
   const extra = input ?? {}
@@ -310,13 +314,13 @@ export function rifleInput(f, input, time, g = null) {
     const way = typeof selectRaw === 'string' && !Number.isFinite(Number(selectRaw)) ? selectRaw : Number(selectRaw)
     if (typeof way === 'string') {
       const id = way.toLowerCase().startsWith('slot') ? Number(way.slice(4)) : null
-      if (id != null) selectWeaponSlot(f, id)
-      else selectWeaponSlotByName(f, way)
-    } else selectWeaponSlot(f, way)
+      if (id != null) selectWeaponSlot(f, id, options)
+      else selectWeaponSlotByName(f, way, options)
+    } else selectWeaponSlot(f, way, options)
   }
   const cycleRaw = extra.cycle ?? extra.wheel ?? extra.cycleWeapon ?? extra.dir
-  if (cycleRaw != null) cycleWeapon(f, Number(cycleRaw) < 0 ? -1 : 1)
-  if (extra.scope === true || extra.toggleScope === true) toggleScope(f)
+  if (cycleRaw != null) cycleWeapon(f, Number(cycleRaw) < 0 ? -1 : 1, options)
+  if (extra.scope === true || extra.toggleScope === true) toggleScope(f, options)
   if (selectRaw != null || cycleRaw != null || extra.scope === true || extra.toggleScope === true) {
     // Switching cancels a held trigger; explicit release events still apply below.
     f.trigger = false
@@ -380,12 +384,12 @@ export function rifleInput(f, input, time, g = null) {
   f.pitch = pitch
 }
 
-function selectWeaponSlotByName(f, name) {
+function selectWeaponSlotByName(f, name, options = undefined) {
   const lower = String(name).toLowerCase()
-  if (['primary', '1'].includes(lower)) return selectWeaponSlot(f, 1)
-  if (['pistol', 'sidearm', '2'].includes(lower)) return selectWeaponSlot(f, 2)
-  if (['knife', 'melee', '3'].includes(lower)) return selectWeaponSlot(f, 3)
-  if (['grenade', 'flash', 'explosive', '4'].includes(lower)) return selectWeaponSlot(f, 4)
+  if (['primary', '1'].includes(lower)) return selectWeaponSlot(f, 1, options)
+  if (['pistol', 'sidearm', '2'].includes(lower)) return selectWeaponSlot(f, 2, options)
+  if (['knife', 'melee', '3'].includes(lower)) return selectWeaponSlot(f, 3, options)
+  if (['grenade', 'flash', 'explosive', '4'].includes(lower)) return selectWeaponSlot(f, 4, options)
   return false
 }
 
@@ -415,9 +419,15 @@ function travel(g, f, { da, db, jump, crouch: orderCrouch }) {
   if (f.crouch && !orderCrouch && topAt(g, f.a, f.b, rifleRadius, f.z + rangerHeight) <= f.z)
     f.crouch = false
   if (orderCrouch) f.crouch = true
-  const { ground, z } = moveBody(g, f, da, db, f.z + f.vz, rifleRadius, heightOf(f))
+  const profile = resolveMovementProfile(g, f)
+  const requested = Math.hypot(da, db)
+  const stride = 0.15 * (f.crouch ? 0.58 : 1) * (f.slow ? 0.52 : 1)
+  const budget = requested > 0 ? requested : stride
+  const { ground, z } = moveBody(g, f, da, db, f.z + f.vz, rifleRadius, heightOf(f), profile,
+    profile ? { budget } : undefined)
   // Follow terrain steps down without an airborne tick on the lip.
-  f.grounded = z <= ground || (f.grounded && f.vz <= 0 && f.z - ground <= 0.16)
+  const drop = profile ? profile.maxDown / 32 : 0.16
+  f.grounded = z <= ground || (f.grounded && f.vz <= 0 && f.z - ground <= drop)
   f.z = f.grounded ? ground : z
   if (f.grounded) f.vz = 0
   f.i = f.to = worldCell(g, f.a, f.b)

@@ -15,7 +15,7 @@ import { hearths, flagBattle, shutterGoal, waveStep, lampShutter } from './light
 import { isRookArena } from './rook.js'
 import { ruinGeometry, ruinMaterial } from './ruins.js'
 import { ruinFootprint } from './expedition.js'
-import { clearing, yardCamp, rangerView } from './camp-scene.js'
+import { clearing, rangeBaseCamp, yardCamp, rangerView } from './camp-scene.js'
 import { lightTrails, nightMist, terrainGround } from './land.js'
 import { coarseTerrain, terrainBytes, terrainLod, trimDetails, unpackMesh } from './terrain-lod.js'
 import {
@@ -34,6 +34,9 @@ import { plannedBuilds, ghostBlocked } from './actions.js'
 import { pingColor, PING_TICKS } from './ping.js'
 import { isBuilderType } from './builders.js'
 import { skinForSeat } from './skins.js'
+import { isSprengplatz } from './world-policy.js'
+import { ensureRangeStructure } from './range-structure.js'
+import { buildStructureChunkMesh, replaceStructureMesh, disposeStructureMesh } from './structure-mesh.js'
 
 const up = new T.Vector3(0, 1, 0)
 const lit = new T.MeshLambertMaterial({ vertexColors: true })
@@ -230,6 +233,11 @@ export function battlefield(canvas, { detailBudget } = {}) {
 
   function disposeGroup(group) {
     if (group.low) disposeGroup(group.low)
+    if (group.rangeChunks) {
+      for (const entry of group.rangeChunks.values()) disposeStructureMesh(entry.mesh, group.structure)
+      group.rangeChunks.clear()
+    }
+    group.structure?.removeFromParent()
     group.forts?.removeFromParent()
     group.ghosts?.removeFromParent()
     // Wide sectors reuse geometry across both blocks, so dispose each once.
@@ -459,8 +467,48 @@ export function battlefield(canvas, { detailBudget } = {}) {
     renderer.shadowMap.needsUpdate = true
   }
 
+  function syncRangeStructure(g, group) {
+    if (!group.structure) return
+    const state = ensureRangeStructure(g)
+    if (!state) {
+      if (group.rangeChunks?.size) {
+        for (const entry of group.rangeChunks.values()) disposeStructureMesh(entry.mesh, group.structure)
+        group.rangeChunks.clear()
+      }
+      return
+    }
+    if (!group.rangeChunks) group.rangeChunks = new Map()
+    if (group.rangeGeneration !== state.layoutGeneration) {
+      for (const entry of group.rangeChunks.values()) disposeStructureMesh(entry.mesh, group.structure)
+      group.rangeChunks.clear()
+      group.rangeGeneration = state.layoutGeneration
+    }
+    const seen = new Set()
+    for (const owner of state.owners.values()) {
+      for (const chunkKey of owner.blueprint.chunks.keys()) {
+        const key = owner.id + '|' + chunkKey
+        seen.add(key)
+        const previous = group.rangeChunks.get(key)
+        if (previous && previous.revision === owner.revision) continue
+        const data = buildStructureChunkMesh(owner, chunkKey)
+        const mesh = replaceStructureMesh(group.structure, previous?.mesh ?? null, data, lit, {
+          position: [owner.col, owner.baseY, owner.row],
+        })
+        if (mesh) mesh.castShadow = mesh.receiveShadow = true
+        group.rangeChunks.set(key, { mesh, revision: owner.revision })
+      }
+    }
+    for (const [key, entry] of group.rangeChunks) {
+      if (seen.has(key)) continue
+      disposeStructureMesh(entry.mesh, group.structure)
+      group.rangeChunks.delete(key)
+    }
+    renderer.shadowMap.needsUpdate = true
+  }
+
   function sync(g, depths, showGrid, focus, scale, pov) {
-    const worldDepth = isForestBoard(g) ? g.branch + ':' + g.width : sectorMapDepth(g, 1)
+    const worldDepth = isForestBoard(g) ? g.branch + ':' + g.width
+      : isSprengplatz(g) ? 'range:' + (g.range?.version ?? 1) : sectorMapDepth(g, 1)
     const reset = catalog !== rules || mode !== g.mode || seed !== g.seed ||
       mapDepthKey !== worldDepth || routeVersion !== g.routeVersion
     if (reset) {
@@ -556,6 +604,12 @@ export function battlefield(canvas, { detailBudget } = {}) {
           placeRuin(low, ruinGeometry(mapDepth, true), footprint)
         }
         if (area === 'camp') fixed(group, clearing(width))
+        if (area === 'range') {
+          fixed(group, rangeBaseCamp())
+          group.structure = new T.Group()
+          group.rangeChunks = new Map()
+          group.add(group.structure)
+        }
         if (area === 'forest' && g.routeVersion && mapDepth === 7) fixed(group, yardCamp())
         group.bytes = terrainBytes(group) + terrainBytes(low)
       }
@@ -564,6 +618,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
         terrainGroups.set(depth, group)
         renderer.shadowMap.needsUpdate = true
       }
+      if (area === 'range') syncRangeStructure(g, group)
       if (g.mode === 'journey') group.position.x = regionX(depth, g.frontier, g)
       const explored = g.exploration?.explored?.[mapDepth] ?? ''
       const towers = g.towers.filter(t => towerDepth(g, t) === depth)
@@ -1197,6 +1252,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
   function projectPlayerBars(g, view, camera, pov) {
     if (!pov?.actor) return []
     const fighters = g.camp ? [...g.party, ...(g.camp.bots ?? [])]
+      : isSprengplatz(g) ? [...g.party]
       : flagBattle(g) ? [...g.party, ...g.units]
         : isForestBoard(g) ? [...g.party, ...g.units.filter(u => isVisible(g, u.i))]
           : []
@@ -1265,7 +1321,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
     scene.background = paint(pov && !isForestBoard(g) ? '#ffdfae' : nightMist).color
     const camera = perspective(pov, view, time) ?? top
     if (!pov) overhead(top, view)
-    for (const depth of depths) if (sectorArea(g, depth) === 'camp')
+    for (const depth of depths) if (sectorArea(g, depth) === 'camp' || sectorArea(g, depth) === 'range')
       drawCamp(g, regionX(depth, g.frontier, g), sectorWidth(g, depth), depth === g.frontier, pov, time)
     if (preview) {
       const { i, type, valid } = preview

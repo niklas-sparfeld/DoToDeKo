@@ -7,8 +7,13 @@ import { isForestBoard } from './world.js'
 export const checkpoints = new WeakMap()
 
 export function install(g, state) {
+  const structureState = state.structureState
   for (const key of Object.keys(g)) delete g[key]
+  if (Object.hasOwn(g, 'structureState')) delete g.structureState
   Object.assign(g, state)
+  if (structureState) Object.defineProperty(g, 'structureState', {
+    value: structureState, writable: true, configurable: true, enumerable: false,
+  })
 }
 
 export function saveCheckpoint(g) {

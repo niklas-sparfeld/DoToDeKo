@@ -132,7 +132,15 @@ function tileBounds(tile) {
   return bounds
 }
 
-export function traceTile(tile, x, y, z, dx, dy, dz, start, end) {
+function faceVector(axis, sign) {
+  return {
+    a: axis === 'x' ? sign : 0,
+    b: axis === 'z' ? sign : 0,
+    z: axis === 'y' ? sign : 0,
+  }
+}
+
+export function traceTile(tile, x, y, z, dx, dy, dz, start, end, query) {
   const bounds = tileBounds(tile)
   if (bounds.empty) return Infinity
   let t0 = start, t1 = end
@@ -165,6 +173,7 @@ export function traceTile(tile, x, y, z, dx, dy, dz, start, end) {
   }
   let i = enter(x + start * dx, dx), j = enter(y + start * dy, dy), k = enter(z + start * dz, dz)
   let t = start
+  let face = null
   const layers = tile.layers
   const sx = dx < 0 ? -1 : dx > 0 ? 1 : 0
   const sy = dy < 0 ? -1 : dy > 0 ? 1 : 0
@@ -179,16 +188,23 @@ export function traceTile(tile, x, y, z, dx, dy, dz, start, end) {
             ? layer.data[(k - layer.near) * layer.stride + i - layer.left] ?? 0
             : 0
         } else bits = layer[k * 32 + i]
-        if (bits & (1 << (j & 31))) return t
+        if (bits & (1 << (j & 31))) {
+          if (query) {
+            query.localCell = { x: i, y: j, z: k }
+            query.face = face ?? (dx ? faceVector('x', -sx) : dy ? faceVector('y', -sy) : dz ? faceVector('z', -sz) : null)
+          }
+          return t
+        }
       }
     }
     const a = dx ? (i + (dx > 0 ? 1 : 0) - x) / dx : Infinity
     const b = dy ? (j + (dy > 0 ? 1 : 0) - y) / dy : Infinity
     const c = dz ? (k + (dz > 0 ? 1 : 0) - z) / dz : Infinity
     t = Math.min(a, b, c)
-    if (a === t) i += sx
-    if (b === t) j += sy
-    if (c === t) k += sz
+    // Entering along a positive axis hits the cell's negative face.
+    if (a === t) { i += sx; if (dx) face = faceVector('x', -sx) }
+    if (b === t) { j += sy; if (dy) face = faceVector('y', -sy) }
+    if (c === t) { k += sz; if (dz) face = faceVector('z', -sz) }
   }
   return Infinity
 }

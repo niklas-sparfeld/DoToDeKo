@@ -189,11 +189,11 @@ export function landscape(area, depth = 1, seed = 0, savedLane, footprint = [], 
               const light = land.tint(theme, i + a / unit, j + d / unit)
               b(a, bank + 0.055 + k * 0.001, d, 1 + r(3), 0, 1 + r(2), soil, light * (r(2) ? 1.35 : 0.72))
             }
-          if (id === END && area !== 'camp') gate(chunk.at(i + 0.54, j), true)
+          if (id === END && area !== 'camp' && area !== 'range') gate(chunk.at(i + 0.54, j), true)
         }
       batches.push(chunk)
     }
-  const portal = area === 'ruins' || area === 'camp' ? null : new Batch()
+  const portal = area === 'ruins' || area === 'camp' || area === 'range' ? null : new Batch()
   if (portal) gate(portal.at(-0.23, y(START)), false)
   // Only the two exposed ends need corners. Journey hides these caps as
   // neighbours appear, while the long banks continue across every block.
@@ -267,11 +267,11 @@ export function mediumLandscape(area, depth = 1, seed = 0, savedLane, footprint 
             }
             continue
           }
-          if (id === END && area !== 'camp') gate(chunk.at(i + 0.54, j), true)
+          if (id === END && area !== 'camp' && area !== 'range') gate(chunk.at(i + 0.54, j), true)
         }
       batches.push(chunk)
     }
-  const portal = area === 'ruins' || area === 'camp' ? null : new Batch()
+  const portal = area === 'ruins' || area === 'camp' || area === 'range' ? null : new Batch()
   if (portal) gate(portal.at(-0.23, y(START)), false)
   if (map.explore) {
     const markers = new Batch()
@@ -758,7 +758,7 @@ function grassland(batch, towers, map, land, routeVersion, medium = false) {
       }
     }
     if (map.terrain[id] || towerSet.has(id)) continue
-    if (area === 'camp') continue
+    if (area === 'camp' || area === 'range') continue
     const flower = map.flora[id]
     if (!flower) continue
     const { a, d, bloom, petal, heights: stems } = flower
@@ -842,6 +842,6 @@ export function turf(towers, area, seed = 0, depth = 1, savedLane, routeVersion,
   const { map, land } = getLand(seed, area, depth, savedLane, routeVersion)
   const mesh = new Batch()
   const { ground, heights } = grassland(mesh, towers, map, land, routeVersion, medium)
-  const lines = area === 'ruins' || area === 'camp' ? [] : gridLines(ground, map.lane)
+  const lines = area === 'ruins' || area === 'camp' || area === 'range' ? [] : gridLines(ground, map.lane)
   return { mesh, ground, heights, lines }
 }

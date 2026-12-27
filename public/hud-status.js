@@ -21,6 +21,7 @@ import { ironwoodNextGrant, ironwoodRemaining } from './ironwood.js'
 import { gatheringStormRoundInfo, gatheringStormIsBossRound } from './gathering-storm.js'
 import { rookHudState } from './rook-ui.js'
 import { t as tr, content } from './i18n.js'
+import { isSprengplatz } from './world-policy.js'
 
 const $ = (id) => document.getElementById(id)
 
@@ -98,6 +99,7 @@ export function createStatusHud(app) {
 
   function updateBattle(g) {
     const playing = g.phase === 'play'
+    const range = isSprengplatz(g)
     const lane = g.area === 'ruins'
     const maxHealth = lane ? rules.wave.lane.nexusHP
       : isThreeWatches(g) ? g.threeWatches.tuning.hearts
@@ -117,6 +119,7 @@ export function createStatusHud(app) {
     $('hp').textContent = lane ? nexus?.hp ?? 0 : g.hp
     const wave = currentWave(g)
     $('phase').textContent = ended() ? tr('defeat.title')
+      : range ? areaName(g)
       : isForestBoard(g) ? areaName(g)
       : lane ? (g.light ? areaName(g) ?? tr('hud.sunkenRoad') : tr('hud.sunkenRoad'))
         : g.area === 'ravine' && g.wave === 0 ? areaName(g) ?? tr('hud.theRavine')
@@ -180,7 +183,8 @@ export function createStatusHud(app) {
     } else if (g.area === 'forest' && !playing && !ended()) {
       threats.push(g.mode === 'journey' ? tr('hud.defendKeepPortal', { count: waves(g).length }) : tr('hud.endlessPath'))
     }
-    if (g.camp) {
+    if (range) $('threats').textContent = tr('deploy.rangeHint')
+    else if (g.camp) {
       if (g.camp.winner != null) $('threats').textContent = ''
       else if (g.hero.type === 'ranger') {
         $('threats').textContent = g.hero.respawn
@@ -198,6 +202,8 @@ export function createStatusHud(app) {
       const structures = towersLeft ? tr('progress.towersLeft', { count: towersLeft }) : tr('progress.nexusExposed')
       const cue = pending(g) ? tr(g.hero.active ? (g.frontier <= 3 ? 'hud.openDiscovery' : 'discovery.unlockHeroes') : 'hud.openDeployment') : ''
       count.textContent = (planning ? tr('hud.siegeStartsIn', { seconds: timer, cue: cue ? ' · ' + cue : '' }) + ' · ' : '') + structures
+    } else if (range) {
+      count.textContent = ''
     } else if (!g.light && !g.camp && !isForestBoard(g)) {
       const left = waveSize(g) - g.spawned + g.units.length
       count.textContent = '⚑ ' + (g.wave + 1) + (endlessWaves ? '' : '/' + waves(g).length) +
@@ -205,7 +211,7 @@ export function createStatusHud(app) {
       count.title = tr('progress.wave') + ' ' + (g.wave + 1) + ' · ' +
         (planning ? tr('common.seconds', { count: timer }) : tr('progress.leftCount', { count: left }))
     } else count.textContent = ''
-    const showComposition = !g.camp && !g.gates && g.light?.location !== 'rook' &&
+    const showComposition = !range && !g.camp && !g.gates && g.light?.location !== 'rook' &&
       (!lane || g.depth === 8) && !g.greatwood?.secured && !g.threeWatches?.secured && !g.forkedPath?.secured && !g.ironwood?.secured && !g.gatheringStorm?.secured
     showWaveEnemies(showComposition ? wave : null)
     const start = $('startWave')
@@ -214,7 +220,7 @@ export function createStatusHud(app) {
     const forkedPath = isForkedPath(g)
     const ironwood = isIronwood(g)
     const gatheringStorm = isGatheringStorm(g)
-    start.hidden = lane || !!g.camp
+    start.hidden = lane || !!g.camp || range
     const canStart = app.online && g.phase === 'plan' &&
       !((greatwood && g.greatwood?.secured) || (threeWatches && g.threeWatches?.secured) ||
         (forkedPath && g.forkedPath?.secured) || (ironwood && g.ironwood?.secured) ||
@@ -241,7 +247,7 @@ export function createStatusHud(app) {
     const destination = $('forestDestination')
     const camp = atForestCamp(g)
     destination.hidden = !camp
-    $('waveSummary').hidden = !!camp
+    $('waveSummary').hidden = !!camp || range
     if (camp) {
       const options = deepWood.filter(world => world.unlocked(g))
       const labels = options.map(({ id, key }) =>

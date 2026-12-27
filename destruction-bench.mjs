@@ -1,0 +1,133 @@
+// Repeatable headless structural destruction benchmark.
+// Run from the checkout being measured; the optional argument selects another
+// checkout for before/after comparison using this same workload.
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+const root = resolve(process.argv[2] ?? '.')
+const load = name => import(pathToFileURL(resolve(root, 'public/' + name + '.js')))
+const { bakeBlueprint } = await load('structure-blueprint')
+const {
+  createStructureState, placeStructure, applyImpactBatch,
+  encodeStructureEdits, decodeStructureEdits, structureHealth,
+} = await load('structure-damage')
+const { buildStructureChunkMesh } = await load('structure-mesh')
+
+const timber = { material: 'timber', role: 'structure' }
+const cellBox = (x, y, z, meta = timber, color = '#825032', anchor) =>
+  [x + 0.5, y, z + 0.5, 1, 1, 1, color, 1, anchor ? { ...meta, anchor } : meta]
+
+function percentile(sorted, p) {
+  return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))].toFixed(3)
+}
+
+function resetOwner(owner) {
+  owner.removed = null
+  owner.durability = null
+  owner.removedByTile = null
+  owner.viewCache.clear()
+  owner.remainingUnits = owner.initialUnits
+  owner.revision = 0
+}
+
+function impactFor(id, owner, cell, radius, energy, face = '-x') {
+  return {
+    tick: 1, projectileId: id, shooterId: 'bench', role: 'ranger', weapon: 'explosive',
+    origin: {
+      a: owner.col + (cell.x + 0.5) / 32,
+      b: owner.row + (cell.z + 0.5) / 32,
+      z: (owner.baseY + cell.y + 0.5) / 32,
+    },
+    direction: face === '-x' ? { a: 1, b: 0, z: 0 } : { a: 0, b: 0, z: 0 },
+    radiusVoxels: radius, energy,
+    hit: { ownerId: owner.id, localCell: { x: cell.x, y: cell.y, z: cell.z }, face },
+  }
+}
+
+// Carve a thick timber wall with bounded blasts and rebuild support every time.
+const wall = bakeBlueprint({
+  id: 'bench-wall', version: 1,
+  build: emit => emit(0, 0, 0, 48, 32, 16, '#825032', 1, { ...timber, anchor: 'base' }),
+  groundY: 0,
+})
+const wallState = createStructureState({ width: 31, permission: true, maxHp: 100 })
+const wallOwner = placeStructure(wallState, wall, { ownerId: 'wall', col: 15, row: 10 })
+const wallTarget = [...wall.cells.values()].find(c => c.x === -24 && c.y === 16 && c.z === 0)
+const carve = impactFor('carve', wallOwner, wallTarget, 4, 500)
+const carveTimes = [], carveDirty = []
+for (let i = 0; i < 320; i++) {
+  if (i >= 20) resetOwner(wallOwner)
+  // Keep projectile ids unique across warmup ticks while measuring one batch.
+  const start = performance.now()
+  const result = applyImpactBatch(wallState, [carve])
+  const elapsed = performance.now() - start
+  if (i >= 100) {
+    carveTimes.push(elapsed)
+    carveDirty.push(result.dirtyTiles.length)
+  }
+}
+carveTimes.sort((a, b) => a - b)
+console.log(wall.cells.size, 'wall cells; blast batch p50/p95/p99/max (ms)',
+  ...[0.5, 0.95, 0.99, 1].map(p => percentile(carveTimes, p)),
+  'dirty tiles', Math.max(...carveDirty))
+
+// Sever a thin post under a wide platform to time whole-owner collapse.
+const platformCells = []
+for (let y = 0; y < 12; y++) platformCells.push(cellBox(0, y, 0, timber, '#825032', y === 0 ? 'base' : false))
+for (let y = 12; y < 20; y++) for (let z = -16; z < 16; z++) for (let x = -16; x < 16; x++)
+  platformCells.push(cellBox(x, y, z, timber, '#825032'))
+const platform = bakeBlueprint({
+  id: 'bench-platform', version: 1,
+  build: emit => { for (const cell of platformCells) emit(...cell) },
+})
+const collapseState = createStructureState({ width: 31, permission: true })
+const collapseOwner = placeStructure(collapseState, platform, { ownerId: 'platform', col: 15, row: 10 })
+const post = [...platform.cells.values()].find(c => c.x === 0 && c.y === 4 && c.z === 0)
+const cut = impactFor('cut', collapseOwner, post, 1, 200, '+y')
+const collapseTimes = []
+let detached = 0
+for (let i = 0; i < 180; i++) {
+  if (i >= 10) resetOwner(collapseOwner)
+  const start = performance.now()
+  const result = applyImpactBatch(collapseState, [cut])
+  const elapsed = performance.now() - start
+  if (i >= 40) {
+    collapseTimes.push(elapsed)
+    detached = result.owners[0]?.detached ?? detached
+  }
+}
+collapseTimes.sort((a, b) => a - b)
+console.log(platform.cells.size, 'platform cells;', detached, 'detached; collapse batch p50/p95/p99 (ms)',
+  ...[0.5, 0.95, 0.99].map(p => percentile(collapseTimes, p)))
+
+// Mesh build, edit codec, and decoded payload size on a damaged chunk.
+resetOwner(wallOwner)
+applyImpactBatch(wallState, [carve])
+const damagedChunk = wallTarget.chunk
+const meshTimes = []
+for (let i = 0; i < 160; i++) {
+  const start = performance.now()
+  buildStructureChunkMesh(wallOwner, damagedChunk)
+  if (i >= 20) meshTimes.push(performance.now() - start)
+}
+meshTimes.sort((a, b) => a - b)
+const mesh = buildStructureChunkMesh(wallOwner, damagedChunk)
+console.log('damaged chunk mesh p50/p95 (ms)', percentile(meshTimes, 0.5), percentile(meshTimes, 0.95),
+  'quads', mesh.quads, 'cut faces', mesh.cutFaces, 'flames', mesh.flames.length)
+
+const encodeTimes = [], decodeTimes = []
+let encodedText = ''
+for (let i = 0; i < 160; i++) {
+  let start = performance.now()
+  const payload = encodeStructureEdits(wallState)
+  if (i >= 20) encodeTimes.push(performance.now() - start)
+  encodedText = JSON.stringify(payload)
+  start = performance.now()
+  decodeStructureEdits(payload, { blueprints: { 'bench-wall': wall } })
+  if (i >= 20) decodeTimes.push(performance.now() - start)
+}
+encodeTimes.sort((a, b) => a - b)
+decodeTimes.sort((a, b) => a - b)
+console.log('edit codec p50/p95 encode (ms)', percentile(encodeTimes, 0.5), percentile(encodeTimes, 0.95),
+  'decode', percentile(decodeTimes, 0.5), percentile(decodeTimes, 0.95),
+  'chars', encodedText.length, 'hp', structureHealth(wallOwner).hp)

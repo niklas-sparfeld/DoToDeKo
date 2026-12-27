@@ -24,6 +24,7 @@ import { usesBuildingShares, buildingSlotUsage } from './public/building-slots.j
 import { builderColor, builderName, isBuilderType } from './public/builders.js'
 import { DEFAULT_SKIN, normalizeSkin } from './public/skins.js'
 import { content, t } from './public/i18n.js'
+import { isSprengplatz } from './public/world-policy.js'
 const envDelay = (name, fallback) => {
   const value = Number(process.env[name])
   return Number.isFinite(value) && value >= 0 ? value : fallback
@@ -301,6 +302,7 @@ function seatInfo(h) {
 function rosterFor(run) {
   const game = run.game
   const world = worldNumber(game)
+  const range = isSprengplatz(game)
   const act1 = isAct1(game)
   const usage = act1 && act1Battlefield(game) ? act1TeamUsage(game) : null
   const teamSlots = usage ? { used: usage.used, cap: usage.cap, queued: usage.queued } : null
@@ -345,9 +347,11 @@ function rosterFor(run) {
         ? (h && shares.bySeat.has(seat) ? {
             ...shares.bySeat.get(seat), queued: shares.bySeat.get(seat).reserved, team: shareTeam,
           } : null)
-        : act1
-          ? teamSlots
-          : (h && !game.camp ? { used: builtBuilds(game, seat), cap: buildingCap(game, seat) } : null),
+        : range
+          ? null
+          : act1
+            ? teamSlots
+            : (h && !game.camp ? { used: builtBuilds(game, seat), cap: buildingCap(game, seat) } : null),
       inventory: warden && Array.isArray(h.inventory)
         ? h.inventory.map(id => Number.isInteger(id) && id > 0 ? id : null)
         : null,

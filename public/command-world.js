@@ -32,6 +32,8 @@ import { chooseWatchTrade, isWatchWorld } from './watch-trades.js'
 import { addPing } from './ping.js'
 import { clearBlueprintJobs } from './blueprint-jobs.js'
 import { UNHANDLED, commandDetails } from './command-utils.js'
+import { SPRENGLPATZ_ID, isSprengplatz } from './world-policy.js'
+import { resetRange, deployRange, redeployRange } from './range.js'
 
 function deploy(g, player, type) {
   if (!Number.isInteger(player)) return 'Missing player'
@@ -157,6 +159,11 @@ export function runWorldCommand(g, command, player, receipt) {
     if (g.paused) for (const p of g.party) delete p.blueprintMove
     return
   }
+  if (isSprengplatz(g)) {
+    if (kind === 'reset') return resetRange(g)
+    if (kind === 'deploy') return deployRange(g, player, type)
+    if (kind === 'redeploy') return redeployRange(g, player)
+  }
   if (isForestBoard(g) && kind === 'returnCamp') {
     if (g.mode === 'endless') return 'No camp in Endless'
     if ((isThreeWatches(g) ? leaveThreeWatches(g)
@@ -265,6 +272,7 @@ export function runWorldCommand(g, command, player, receipt) {
     const resolved = resolveMode(mode, area, world ?? map)
     if (!resolved) return mode === 'endless' || ['ravine', 'forest', 'ruins'].includes(mode)
       ? 'Unknown world' : 'Unknown mode'
+    if (isSprengplatz(g) && resolved.world === SPRENGLPATZ_ID) return resetRange(g)
     install(g, fresh(resolved.mode, 1, undefined, g.difficulty, resolved.area, resolved.world,
       { blueprint: g.blueprint === true }))
     checkpoints.delete(g)

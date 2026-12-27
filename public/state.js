@@ -25,6 +25,8 @@ import { THREE_WATCHES_ID, THREE_WATCHES_VERSION, isThreeWatches } from './three
 import { FORKED_PATH_ID, FORKED_PATH_VERSION, isForkedPath } from './forked-path-map.js'
 import { IRONWOOD_ID, IRONWOOD_VERSION, isIronwood } from './ironwood-map.js'
 import { GATHERING_STORM_ID, GATHERING_STORM_VERSION, isGatheringStorm } from './gathering-storm-map.js'
+import { SPRENGLPATZ_ID, isSprengplatz } from './world-policy.js'
+import { freshRangeState, normalizeRangeState, resetRange, retreatRange } from './range.js'
 import { newGreatwoodState, updateGreatwoodVision, prepareGreatwoodWave } from './greatwood.js'
 import { newThreeWatchesState } from './three-watches.js'
 import { newForkedPathState } from './forked-path.js'
@@ -176,24 +178,38 @@ function restoreWorld(saved) {
     world.routeVersion = 1
     world.world = resolved.world
   }
+  const rangeWorld = isSprengplatz(world)
+  if (rangeWorld) {
+    world.mode = 'endless'
+    world.area = 'range'
+    world.depth = 1
+    world.frontier = 1
+    world.world = SPRENGLPATZ_ID
+    world.routeVersion = 1
+    world.phase = 'play'
+    world.countdown = 0
+    world.wave = 0
+  }
   const legacyLoot = world.groundItems === undefined
-  if (world.mode === 'journey' && !world.firstCamp) {
+  if (!rangeWorld && world.mode === 'journey' && !world.firstCamp) {
     world.firstCamp = world.frontier + ['camp', 'ruins', 'forest', 'ravine'].indexOf(world.area)
     delete world.forestStart
   }
   // Only legacy saves encode the shape of the cut in their routing table.
   if (!world.diagonalRoutes) {
-    restoreRavines(world)
-    if (world.mode !== 'camp') refreshRaiderRoute(world)
+    if (!rangeWorld) {
+      restoreRavines(world)
+      if (world.mode !== 'camp') refreshRaiderRoute(world)
+    }
     world.diagonalRoutes = true
   }
   // Old detached battles had no position on the map. Resume at the camp reveal.
-  if (world.camp?.fighters) {
+  if (!rangeWorld && world.camp?.fighters) {
     delete world.camp
     if (world.mode === 'journey') onward(world)
     else return fresh('camp', 1, world.seed)
   }
-  if (world.camp && !world.camp.flags) {
+  if (!rangeWorld && world.camp && !world.camp.flags) {
     // Pre-expansion battles restart at the new spawn points. Keep the treasury and previous lands.
     world.blocks = [world.frontier, ...Array.from({ length: world.frontier }, (_, i) => world.frontier - i)]
     world.party = []
@@ -203,7 +219,7 @@ function restoreWorld(saved) {
     world.camp = newCamp(world)
     refreshRaiderRoute(world)
   }
-  if (world.camp) {
+  if (!rangeWorld && world.camp) {
     const c = world.camp
     if (!Array.isArray(c.tickets)) {
       const legacy = Array.isArray(c.score) ? c.score : [0, 0]
@@ -242,12 +258,15 @@ function restoreWorld(saved) {
   if (world.light) world.light.deaths ??= []
   if (isLegacyWorld10(world)) resetWorld10(world)
   else if (isRookArena(world)) normalizeRookState(world)
-  if (world.light?.location === 'yard') syncYardRoute(world, true)
+  if (rangeWorld) {
+    normalizeRangeState(world)
+    world.pings = world.pings.filter(p => validPing(p, world))
+  } else if (world.light?.location === 'yard') syncYardRoute(world, true)
   else if (!world.camp) refreshRaiderRoute(world)
-  if (!world.camp) restoreWalkers(world)
+  if (!rangeWorld && !world.camp) restoreWalkers(world)
   normalizeRangerSkills(world)
   if (world.camp) reconcileCampRoster(world)
-  else reconcileMixedFillers(world)
+  else if (!rangeWorld) reconcileMixedFillers(world)
   return world
 }
 
@@ -371,6 +390,7 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
   if (!Number.isInteger(seed)) throw new Error('Invalid seed')
   if (!rules.wave.difficulties?.[difficulty]) throw new Error('Unknown difficulty')
   mode = resolved.mode
+  if (resolved.world === SPRENGLPATZ_ID) return freshRangeState(seed, difficulty)
   if (resolved.world === GREATWOOD_ID) {
     if (mode === 'journey')
       return enterGreatwood(journeyCampBefore(GREATWOOD_ID, seed, difficulty), { seed: seed >>> 0 })
@@ -559,6 +579,10 @@ function respawnLostParty(restored, lostParty) {
 }
 
 export function restoreCheckpoint(g) {
+  if (isSprengplatz(g)) {
+    resetRange(g)
+    return
+  }
   const saved = checkpoints.get(g)
   if (!saved) {
     if (isForestBoard(g)) {
@@ -672,6 +696,7 @@ export function restoreCheckpoint(g) {
 // the old per-area queries.
 export const location = g => g
 export function retreat(g, player) {
+  if (isSprengplatz(g)) return retreatRange(g, player)
   if (g.camp) return retreatRanger(g, player)
   const h = g.party.find(p => p.player === player)
   if (!h || (isForestBoard(g) && h.respawn > 0)) return false
@@ -682,7 +707,11 @@ export function retreat(g, player) {
 }
 export function depart(g, player) {
   cancelTowerMove(g, player)
-  if (g.camp) releaseRanger(g, player)
+  if (isSprengplatz(g)) {
+    const held = g.party.find(p => p.player === player)
+    if (held?.type === 'ranger') cancelRangerHold(held)
+    if (held?.type === 'ranger') clearPlayerRangerSkills(g, player)
+  } else if (g.camp) releaseRanger(g, player)
   else {
     const held = g.party.find(p => p.player === player)
     if (held?.type === 'ranger') cancelRangerHold(held)
@@ -693,9 +722,10 @@ export function depart(g, player) {
       clearPlayerRangerSkills(g, player)
     }
   }
-  for (const h of g.party) if (h.player === player) saveHeroProgress(g, h)
+  if (!isSprengplatz(g))
+    for (const h of g.party) if (h.player === player) saveHeroProgress(g, h)
   g.party = g.party.filter(p => p.player !== player)
-  if (!g.camp) reconcileMixedFillers(g)
+  if (!g.camp && !isSprengplatz(g)) reconcileMixedFillers(g)
   if (isGatheringStorm(g)) clearGatheringStormReady(g)
 }
 

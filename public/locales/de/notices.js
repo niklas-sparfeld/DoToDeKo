@@ -139,6 +139,8 @@ export default {
   "error.waitForBattle": "Warte auf den Kampf",
   "error.noGrenade": "Keine {item}",
   "error.unknownItem": "Unbekanntes Item",
+  "error.noSupplyEconomy": "Kein Versorgungsbudget in dieser Welt",
+  "error.launcherUnavailable": "Raketenwerfer nicht verfügbar",
   "error.badHost": "Ungültiger Host",
   "error.forbidden": "Verboten",
   "error.loginRequired": "Anmeldung erforderlich",

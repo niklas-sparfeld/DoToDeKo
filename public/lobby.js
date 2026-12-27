@@ -25,10 +25,12 @@ function worldName(id, fallback = '', list = []) {
 }
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']
 const actLabel = act => t('lobby.act', { act: ROMAN[act] ?? act })
-const worldLocation = world => t('lobby.location', {
-  act: ROMAN[world.act ?? 1] ?? world.act ?? 1,
-  world: world.world ?? world.depth ?? '?',
-})
+const worldLocation = world => world.id === 'sprengplatz'
+  ? t('lobby.testRange')
+  : t('lobby.location', {
+    act: ROMAN[world.act ?? 1] ?? world.act ?? 1,
+    world: world.world ?? world.depth ?? '?',
+  })
 const characterOrder = ['builder', 'ranger', 'heroes']
 const characterLabels = { builder: 'Builder', ranger: 'Rifleman', heroes: 'Heroes' }
 function characterLabel(token) {

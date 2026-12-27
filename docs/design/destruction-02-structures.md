@@ -150,7 +150,48 @@ neighbors with a reused integer queue took respectively 0.16 / 0.06 / 0.30 /
 connectivity per touched object. It excludes edits, detached pieces, navigation,
 networking and graphics. Do not extrapolate to a whole forest or the VM.
 
-Add a repeatable headless destruction benchmark alongside collision-bench.mjs.
+Run the repeatable headless benchmark with `node destruction-bench.mjs` (or pass another checkout for before/after comparison).
+
+## Implemented contracts
+
+- `public/structure-material.js`: integer material table (`timber`, `stone`,
+  `foliage`, `iron`), armor/durability/vulnerability metadata and color parsing.
+  Color is normalized shading and never selects material or armor.
+- `public/structure-blueprint.js`: `bakeBlueprint` and model bakers
+  (`bakeTowerBlueprint`, `bakeLandmarkBlueprint`, `bakeGateBlueprint`,
+  `bakeBarricadeBlueprint`, `bakeCoverBlueprints`, `bakeTreeBlueprint`) resolve
+  overlapping boxes by priority then emission order and validate anchors,
+  unsupported islands, colors and component size. `campObjects`/`yardObjects`
+  split combined clearing batches into addressable solids. One owner spans all
+  touched tiles, including tree crowns across seams. `structuralSupport` /
+  `structuralSupportFlags` flood face neighbors with a shared per-blueprint
+  typed graph and reuse scratch arrays.
+- `public/structure-damage.js`: `createStructureState`, `placeStructure`,
+  `applyImpactBatch`, `structureHealth`, `encodeStructureEdits`,
+  `serializeStructureEdits`, `decodeStructureEdits`, `restoreStructureEdits`
+  and `setStructureWidth`. Permission is checked before allocating edit maps;
+  missing permission ignores the batch. Impact records use the handoff shape
+  (`origin`/`direction` on world axes `a,b,z`, integer radius/energy, optional
+  `hit` with owner, local cell and face normal `{a,b,z}`). Batches collect
+  damage against starting solids, shield through intervening cells, apply
+  armor per hit and vulnerability with integer rounding, sum by owner/cell,
+  then drop disconnected matter and commit one revision with dirty tiles and
+  bounded events. Edit codecs are versioned, pin blueprint revisions, use
+  sparse runs or packed masks plus sparse durability, and validate decoded
+  bounds and sizes. Tombstones cover fully removed owners.
+- `public/structure-mesh.js`: `buildStructureChunkMesh` emits merged coplanar
+  faces from authoritative occupancy, cut faces with fresh inner material,
+  damage tint/cracks and bounded cosmetic flames. `structureMeshGeometry`,
+  `replaceStructureMesh` and `disposeStructureMesh` dispose replaced buffers
+  and suppress stale meshes.
+- `public/voxel-grid.js` and `public/voxel-world.js`: `traceTile` accepts an
+  optional query that returns tile-local cell and face normal; `raycast` reports
+  owner, ownerId, face, owner-local cell and revision. `resolve` appends
+  `g.structureState.partsAt(col, row)` composed from immutable blueprint layers
+  with fresh per-revision tile identities; existing worlds with no structure
+  state keep their old path and geometry.
+- Focused coverage lives in `destruction.test.mjs`; the headless benchmark is
+  `destruction-bench.mjs`.
 
 ## Verification
 
@@ -159,6 +200,7 @@ Follow [development](../development.md) for desktop and multiplayer checks.
 Keep simulation deterministic at 20 Hz and preserve existing worlds and saves.
 
 ```sh
-mise x node@24.20.0 -- node --test collision.test.mjs attack-ray.test.mjs traversal.test.mjs voxel.test.mjs
+mise x node@24.20.0 -- node --test destruction.test.mjs collision.test.mjs attack-ray.test.mjs traversal.test.mjs voxel.test.mjs
+mise x node@24.20.0 -- node destruction-bench.mjs
 mise x node@24.20.0 -- node tools/check.mjs
 ```

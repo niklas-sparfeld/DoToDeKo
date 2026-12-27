@@ -312,7 +312,7 @@ const sectorMaps = new Map()
 const gameMaps = new WeakMap()
 let worldGeneration = 0
 const MAX_CACHED_SECTORS = 512
-const areaCodes = { forest: 1, ruins: 2, ravine: 3, camp: 4 }
+const areaCodes = { forest: 1, ruins: 2, ravine: 3, camp: 4, range: 5 }
 
 export function configureWorld(defs = []) {
   terrainDefs = Array.isArray(defs) ? defs : []
@@ -881,6 +881,13 @@ export function sectorMap(seed, area, depth = 1, savedLane, routeVersion) {
     routeVersion: routeVersion ?? 0,
     arena: !!(routeVersion && cleanDepth === 10 && isRookRoad(savedLane, W)),
   }
+  if (map.area === 'range') {
+    map.tree.fill(0)
+    map.terrain.fill(null)
+    map.flora = null
+    sectorMaps.set(key, map)
+    return map
+  }
   generateTrees(map, seededRandom(hashSeed(mapSeed, 0x74726565)), routeVersion)
   if (savedLane) {
     map.lanePath = savedLane.slice()
@@ -1312,7 +1319,7 @@ export function buildableAt(g, i) {
   }
   if (local === START || local === END) return false
   const area = areaOf(g, i)
-  if (area === 'camp') return false
+  if (area === 'camp' || area === 'range') return false
   if (area === 'ruins') return pads.includes(local)
   if (area === 'ravine') return !laneAt(g, i)
   return true

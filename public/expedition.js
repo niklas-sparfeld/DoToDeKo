@@ -11,6 +11,7 @@ import {
 } from './watch-trades.js'
 import { worldDefFor, worldProgressionIndex } from './modes.js'
 import { content } from './i18n.js'
+import { SPRENGLPATZ_ID, isSprengplatz } from './world-policy.js'
 
 export const RANGER = 'ranger'
 export const BUILDER = WORKER
@@ -42,6 +43,7 @@ function withBlueprint(g, choices) {
   return next
 }
 export function availableCharacters(g) {
+  if (isSprengplatz(g)) return [RANGER]
   if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) return withBlueprint(g, [BUILDER])
   if (g.mode === 'journey' && g.discovered == null) {
     if (g.camp) return expandCharacters(rules.progression[4]?.characters)
@@ -61,6 +63,7 @@ export const heroesAvailable = g => availableCharacters(g).some(isHeroChoice)
 
 const learning = g => g.discovered != null && g.discovered < 4
 export function towerLimit(g) {
+  if (isSprengplatz(g)) return 0
   if (learning(g)) return rules.progression[g.discovered - 1]?.towers ?? 0
   if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) return rules.towers.length
   const ordinary = ordinaryTowerCount()
@@ -68,6 +71,7 @@ export function towerLimit(g) {
   return isForestBoard(g) || g.light || legacyEndless ? ordinary : Math.min(3, ordinary)
 }
 export function towerAllowed(g, type, player) {
+  if (isSprengplatz(g)) return false
   if (!Number.isInteger(type) || !rules.towers?.[type]) return false
   if (!isThreeWatches(g) && !isForkedPath(g) && !isIronwood(g) && !isGatheringStorm(g)) return type < towerLimit(g)
   return tradeTowerAllowed(g, player, type)
@@ -104,9 +108,10 @@ export function availableTowerIndices(g, player) {
   return (rules.towers ?? []).flatMap((tower, index) =>
     !tower.trade || chosen.has(index) ? [index] : [])
 }
-export const levelLimit = g => learning(g) ? rules.progression[g.discovered - 1]?.levels ?? 0 : Infinity
+export const levelLimit = g => isSprengplatz(g) ? 0 : learning(g) ? rules.progression[g.discovered - 1]?.levels ?? 0 : Infinity
 export const areaName = g => {
   if (!g) return null
+  if (isSprengplatz(g)) return content('world', SPRENGLPATZ_ID, 'name', 'Sprengplatz')
   const forestDef = isForestBoard(g) ? worldDefFor(g) : null
   if (forestDef) return content('world', forestDef.id, 'name', forestDef.name)
   if (isThreeWatches(g)) return content('world', 'three-watches', 'name', 'The Three Watches')

@@ -149,6 +149,8 @@ const exact = new Map([
   ['No battle', 'noBattle'],
   ['Wait for the battle', 'waitForBattle'],
   ['Unknown item', 'unknownItem'],
+  ['No supply economy', 'noSupplyEconomy'],
+  ['Launcher unavailable', 'launcherUnavailable'],
   ['Bad host', 'badHost'],
   ['Forbidden', 'forbidden'],
   ['Login required', 'loginRequired'],

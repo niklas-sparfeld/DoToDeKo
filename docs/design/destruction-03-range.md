@@ -131,6 +131,41 @@ Check a late join and coalesced SSE patch after multiple impacts. Verify
 the shared generation advances on reset and stale effects cannot damage
 the pristine map. Rerun 02's checks and benchmark before handing off to 04.
 
+## Implemented contracts
+
+- `public/world-policy.js` owns the versioned Sprengplatz definition and
+  independent `launcher`, `structural`, `movementProfiles` and `excavation`
+  permissions. Unknown or unversioned definitions resolve all permissions off.
+- `public/range-models.js` emits the fixed intact geometry (spawn strip, two
+  identical timber walls, target, supported stone building, boundary-crossing
+  tree crown, open blast ground and immutable rim markers) shared by collision
+  and scene rendering. `RANGE_PROTECTED_TILES` marks spawn and rim ground.
+  `rangeStaticModels` keeps immutable markers and rim furniture separate while
+  `rangeObjects` supplies addressable material-tagged rigid objects.
+- `public/range-impact.js` builds, validates, queues and flushes one ordered
+  impact batch per tick. `queueRangeImpact` returns before allocating state
+  when structural permission is absent; only the latest batch is retained.
+- `public/range-structure.js` bakes and caches the immutable range blueprints,
+  attaches non-enumerable runtime structure state, rebuilds it from validated
+  edits after restore/client snapshots, applies one tick's batch with the
+  layout generation, writes bounded `g.range.edits` and `structureEvents`, and
+  expires cosmetic collapse/damage events. Tampered edit payloads fail range
+  validation. The static base and live structure parts resolve together in
+  `voxel-world.js`; scene rendering rebuilds only owners whose structure
+  revision changed and static chunks are discarded with their terrain group.
+- `public/range.js` owns `freshRangeState`, `deployRange`, `redeployRange`,
+  `resetRange`, `retreatRange`, `normalizeRangeState`, `validRangeState` and
+  `stepRange`. Grenades and rockets persist in `g.range`; reset advances
+  `g.range.generation`, clears edits, in-flight ordnance/effects and respawns
+  seated players without touching campaign checkpoints or treasuries.
+- `public/rifle.js` contains the world-gated `rocket` primary launcher; it is
+  absent from ordinary weapon, shop, bot and inventory lists. Launcher
+  selection, restore, shop purchase and firing require the explicit launcher
+  permission. Rifleman views render the launcher model, rocket, impact burst,
+  slot icon and German name.
+- Focused coverage lives in `destruction-range.test.mjs`; the full check covers
+  collision, traversal, voxel and save regressions.
+
 ## Verification
 
 Run the focused checks from the repository root, then the full suite.

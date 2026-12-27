@@ -1,5 +1,11 @@
 import { deckHeight } from './config.js'
 import { random } from './cover-shapes.js'
+import { STRUCTURE_META } from './structure-material.js'
+
+export function taggedEmitter(emit, defaults) {
+  return (x, y, z, w, h, d, color, shade, meta) =>
+    emit(x, y, z, w, h, d, color, shade, meta ? { ...defaults, ...meta } : defaults)
+}
 
 export const unit = 32
 export const towerScale = t => t.building ? 0.4 : 1
@@ -254,12 +260,14 @@ function branchTrim(b, structure, color, branch, level) {
   }
 }
 export function tower(b, { structure, color, levels }, level, branch = null) {
-  if (structure === 'deck') deck(b, color, level)
-  else if (structure === 'rune') hearth(b, color, Math.min(level, 2), levels?.[level]?.slow > 0 || branch === 'deep-freeze' || branch === 'winterstorm')
-  else spire(b, color, Math.min(level, 2))
-  branchTrim(b, structure, color, branch, level)
+  const emit = taggedEmitter(b, structure === 'deck' ? STRUCTURE_META.timber : STRUCTURE_META.stone)
+  if (structure === 'deck') deck(emit, color, level)
+  else if (structure === 'rune') hearth(emit, color, Math.min(level, 2), levels?.[level]?.slow > 0 || branch === 'deep-freeze' || branch === 'winterstorm')
+  else spire(emit, color, Math.min(level, 2))
+  branchTrim(emit, structure, color, branch, level)
 }
 export function gate(b, keep) {
+  b = taggedEmitter(b, STRUCTURE_META.stone)
   if (keep) {
     b(10, 0, 0, 18, 38, 32, '#e1cda8')
     roof(b, 12, 38, 0, 32, tileRed)
@@ -316,6 +324,7 @@ export function gate(b, keep) {
 }
 
 export function landmarkModel(b, nexus, color) {
+  b = taggedEmitter(b, STRUCTURE_META.stone)
   b(0, 0, 0, 36, 5, 36, '#45475a')
   b(0, 5, 0, 32, 5, 32, '#b7b49c')
   if (!nexus) {
@@ -341,10 +350,12 @@ export function landmarkModel(b, nexus, color) {
 
 // Centred boxes in tiles, with optional rotation around the x axis.
 export function barricadeModel(block, height, lift = 1) {
+  const emit = (color, y, z, w, h, d, angle = 0) =>
+    block(color, y, z, w, h, d, angle, STRUCTURE_META.timber)
   const h = (height - 0.06) * lift
   for (const side of [-1, 1])
-    block(side < 0 ? '#6b3f28' : '#7d4b2d', 0.06 + h * 0.5, side * 0.33, 0.16, h, 0.16)
-  block('#9a5c35', 0.06 + h * 0.34, 0, 0.12, 0.105, 0.94)
-  block('#8a4f2f', 0.06 + h * 0.78, 0, 0.12, 0.105, 0.94)
-  block('#6b3f28', 0.06 + h * 0.55, 0, 0.1, 0.1, h * 0.95, 0.62)
+    emit(side < 0 ? '#6b3f28' : '#7d4b2d', 0.06 + h * 0.5, side * 0.33, 0.16, h, 0.16)
+  emit('#9a5c35', 0.06 + h * 0.34, 0, 0.12, 0.105, 0.94)
+  emit('#8a4f2f', 0.06 + h * 0.78, 0, 0.12, 0.105, 0.94)
+  emit('#6b3f28', 0.06 + h * 0.55, 0, 0.1, 0.1, h * 0.95, 0.62)
 }

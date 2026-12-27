@@ -7,12 +7,15 @@ import { RIFLE, WEAPONS, ITEMS, SHOP_ITEMS, rifleSpread, isGrenade, ownedItems }
 import { shopState } from './rifle-skills.js'
 import { t as tr, content } from './i18n.js'
 import { reasonText } from './messages.js'
+import { worldPolicy } from './world-policy.js'
 
 const $ = id => document.getElementById(id)
 const names = ['Teal', 'Red']
 const teamName = team => team === 0 ? tr('common.teal') : team === 1 ? tr('common.red') : String(team)
-const itemName = id => id ? content('rifleItem', id, 'name', ITEMS[id]?.name ?? id) : ''
+const itemName = id => id ? content('rifleItem', id, 'name', ITEMS[id]?.name ?? WEAPONS[id]?.name ?? id) : ''
 const weaponName = id => id ? itemName(id) : tr('character.ranger')
+const RIFLE_ICON = '<path fill="currentColor" fill-rule="evenodd" d="M1 11h7l4-3h16v2h10v2H26l-2 3h-5l2 5-4 1-2-6h-2l-2 6H8l1-7-8 3z"/>'
+const ROCKET_ICON = '<path fill="currentColor" fill-rule="evenodd" d="M4 8h21l6 4v3H4zm2 4h11v2H6zM3 12h4v7H3zm17 1h7v5h-7zM18 8l4-4h5l-2 4z"/>'
 const clamp = n => Math.max(-1, Math.min(1, n))
 
 // Game keys captured by the Keyboard Lock API while in optional fullscreen (Chromium).
@@ -136,6 +139,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
   }
   function toggleBuy() {
     if (!me || !playing()) return
+    if (app.g?.range) { toast(tr('camp.noSupply')); return }
     if (buyOpen) { closeBuy(); return }
     cancelHold()
     buyOpen = true
@@ -463,7 +467,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
 
   function updateSlots() {
     if (!weaponSlots) return
-    const items = me ? ownedItems(me) : []
+    const items = me ? ownedItems(me, { launcher: worldPolicy(app.g).launcher }) : []
     for (const button of weaponSlots.children) {
       const slot = Number(button.dataset.slot)
       const name = button.querySelector('.slot-name')
@@ -474,6 +478,8 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
           selected = !!me.primary && me.weapon === me.primary
           label = me.primary ? itemName(me.primary) : tr('common.empty')
           detail = me.primary ? (me.ammoByGun?.[me.primary] ?? 0) + '/' + WEAPONS[me.primary].magazine : ''
+          const icon = button.querySelector('svg')
+          if (icon) icon.innerHTML = me.primary === 'rocket' ? ROCKET_ICON : RIFLE_ICON
         } else if (slot === 2) {
           selected = me.weapon === 'pistol'
           label = itemName('pistol')
@@ -508,8 +514,8 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     }
   }
   function update() {
-    const { camp, paused, mode, phase } = app.g
-    const c = camp ?? app.g.light ?? app.g.greatwood?.rifle ?? { time: 0, shots: [] }
+    const { camp, range, paused, mode, phase } = app.g
+    const c = camp ?? range ?? app.g.light ?? app.g.greatwood?.rifle ?? { time: 0, shots: [] }
     const actor = app.g.hero.type === 'ranger' ? app.g.hero : null
     panel.hidden = !actor && camp?.winner == null
     if (panel.hidden) {

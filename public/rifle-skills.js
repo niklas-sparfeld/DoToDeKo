@@ -8,15 +8,19 @@ import { slide, pointOpen } from './navigation.js'
 import { moveBody, topAt, raycast } from './voxel-world.js'
 import { rifleRadius, heightOf, eyeOf, respawnTicks, recordDeath } from './camp-map.js'
 import {
-  RIFLE, WEAPONS, GRENADE_ITEMS, GRENADES, SHOP_ITEMS, ITEMS,
+  RIFLE, WEAPONS, GRENADE_ITEMS, GRENADES, SHOP_ITEMS, ITEMS, LAUNCHER_ID,
   ensureRangerWeapon, starterRangerWeapon, refillRangerWeapons, resetRangerWeapon,
   selectWeapon, selectWeaponSlot, cycleWeapon, toggleScope, isGrenade, isPrimary,
   ownedItems, syncAmmo, rifleSpread, itemId,
 } from './rifle.js'
+import { worldPolicy, isSprengplatz } from './world-policy.js'
+import { queueRangeImpact, HE_RADIUS_VOXELS, HE_ENERGY, RANGE_GRENADE_REFILL_TICKS } from './range-impact.js'
 import {
   reconcileMixedFillers, isNearFriendlySpawn, hurtMixedRifleTarget,
   mixedSideFighters, mixedFightersForCapture,
 } from './rifle-fillers.js'
+
+const launcherOptions = g => ({ launcher: worldPolicy(g).launcher })
 
 // The Rifleman's throwable kit. A duelist in Timberwatch and a raider column
 // on the road below obey the same fuse, bounce and blast rules.
@@ -41,9 +45,9 @@ export function rangerKey(h) {
   return h.player ? 'p' + h.player : 't' + (h.team ?? 0) + 's' + (h.slot ?? 0)
 }
 
-export function ensureRangerKit(h) {
+export function ensureRangerKit(h, options = undefined) {
   if (!h) return
-  ensureRangerWeapon(h)
+  ensureRangerWeapon(h, options)
   if (Object.hasOwn(h, 'flareCool')) delete h.flareCool
   if (Object.hasOwn(h, 'grenadeCool')) delete h.grenadeCool
   // Retired Trip Mine state never survives a restore.
@@ -51,21 +55,21 @@ export function ensureRangerKit(h) {
   if (Object.hasOwn(h, 'mineCool')) delete h.mineCool
 }
 
-export function resetRangerKit(h) {
+export function resetRangerKit(h, options = undefined) {
   if (!h) return
   starterRangerWeapon(h)
-  ensureRangerWeapon(h)
+  ensureRangerWeapon(h, options)
   if (Object.hasOwn(h, 'flareCool')) delete h.flareCool
   if (Object.hasOwn(h, 'grenadeCool')) delete h.grenadeCool
   if (Object.hasOwn(h, 'mineCharges')) delete h.mineCharges
   if (Object.hasOwn(h, 'mineCool')) delete h.mineCool
 }
 
-export function refillRangerKit(h) {
+export function refillRangerKit(h, options = undefined) {
   if (!h) return
-  ensureRangerWeapon(h)
-  refillRangerWeapons(h)
-  ensureRangerKit(h)
+  ensureRangerWeapon(h, options)
+  refillRangerWeapons(h, { launcher: options?.launcher === true })
+  ensureRangerKit(h, options)
 }
 
 function defaultPurses() {
@@ -86,7 +90,7 @@ function syncPurses(c) {
 }
 
 export function rifleBattle(g) {
-  const store = g.camp ?? g.light ?? g.greatwood?.rifle
+  const store = g.camp ?? g.range ?? g.light ?? g.greatwood?.rifle
   if (!store || typeof store !== 'object') return null
   if (!Array.isArray(store.grenades)) store.grenades = []
   if (!Array.isArray(store.grenadeBursts)) store.grenadeBursts = []
@@ -106,12 +110,13 @@ export function rifleBattle(g) {
 export function normalizeRangerSkills(g) {
   const store = rifleBattle(g)
   if (!store) return
+  const options = launcherOptions(g)
   const actors = []
   if (g.camp) actors.push(...(g.party ?? []), ...(g.camp.bots ?? []))
   else actors.push(...(g.party ?? []))
   for (const h of actors) {
     if (h?.type !== 'ranger') continue
-    ensureRangerKit(h)
+    ensureRangerKit(h, options)
     // Saves / checkpoints restore inventory and timers but never a stale hold.
     h.trigger = false
     h.triggerSource = null
@@ -195,16 +200,20 @@ export function throwGrenade(g, h, kind, yaw, pitch) {
   const item = ITEMS[id]
   const store = rifleBattle(g)
   if (!store) return 'No battle'
-  ensureRangerKit(h)
+  const options = launcherOptions(g)
+  ensureRangerKit(h, options)
   if (!((h.grenades?.[id] ?? 0) > 0)) return 'No ' + item.name
   if (!Number.isFinite(yaw) || !Number.isFinite(pitch) || Math.abs(yaw) > 2 * Math.PI || Math.abs(pitch) > 1.4)
     return 'Invalid aim'
   const da = Math.sin(yaw), db = -Math.cos(yaw), level = Math.cos(pitch)
   const fromZ = (Number.isFinite(h.z) ? h.z : 0) + eyeOf(h)
   h.grenades[id]--
+  if (g.range && id === 'explosive' && Number.isFinite(h.grenadeRefillAt) === false)
+    h.grenadeRefillAt = (g.range.time ?? 0) + RANGE_GRENADE_REFILL_TICKS
   store.grenades.push({
     id: store.nextRifleId++, key: rangerKey(h), player: h.player ?? 0, team: h.team ?? 0,
     slot: h.slot ?? 0, kind: id,
+    role: h.type, weapon: id, owner: h.player ?? 0,
     a: h.a, b: h.b, z: fromZ,
     va: da * level * GRENADE.speed, vb: db * level * GRENADE.speed, vz: Math.sin(pitch) * GRENADE.speed,
     fuse: item.fuse,
@@ -212,7 +221,7 @@ export function throwGrenade(g, h, kind, yaw, pitch) {
   // Return to the last usable weapon after an accepted throw.
   const last = h.lastWeapon && !isGrenade(h.lastWeapon) && (h.lastWeapon === 'pistol' ||
     h.lastWeapon === 'knife' || h.lastWeapon === h.primary) ? h.lastWeapon : h.primary ?? 'pistol'
-  selectWeapon(h, last)
+  selectWeapon(h, last, options)
   return undefined
 }
 
@@ -466,6 +475,19 @@ function explodeGrenade(g, store, grenade) {
     applyFlashBlast(g, store, grenade, item, origin)
     return
   }
+  if (g.range) {
+    queueRangeImpact(g, {
+      tick: g.tick,
+      projectileId: grenade.id,
+      shooterId: grenade.owner ?? grenade.player ?? 0,
+      role: grenade.role ?? 'ranger',
+      weapon: 'explosive',
+      origin: { a: origin.a, b: origin.b, z: origin.z },
+      direction: { a: 0, b: 0, z: 0 },
+      radiusVoxels: HE_RADIUS_VOXELS,
+      energy: HE_ENERGY,
+    })
+  }
   if (g.camp) {
     for (const f of campFighters(g)) {
       if (!(f.hp > 0) || f.respawn || f.team === team) continue
@@ -521,8 +543,9 @@ export function stepRifleSkills(g) {
   if (!g || g.phase !== 'play' || g.paused) return
   const store = rifleBattle(g)
   if (!store) return
+  const options = launcherOptions(g)
   const actors = actorActors(g)
-  for (const h of actors) ensureRangerKit(h)
+  for (const h of actors) ensureRangerKit(h, options)
   for (const burst of store.grenadeBursts) burst.life--
   store.grenadeBursts = store.grenadeBursts.filter(b => b.life > 0)
   if (g.camp) {
@@ -550,7 +573,7 @@ export function stepRifleSkills(g) {
 // see; the caller passes a visible target's ground point (no hidden information).
 export function botThrowGrenade(g, h, target) {
   if (g.phase !== 'play' || g.camp?.winner != null || !h || h.type !== 'ranger' || !target) return
-  ensureRangerKit(h)
+  ensureRangerKit(h, launcherOptions(g))
   const store = rifleBattle(g)
   if (!store) return
   const kind = (h.grenades?.explosive ?? 0) > 0 ? 'explosive'
@@ -606,16 +629,19 @@ function rangerContext(g, h) {
   if (g.camp?.winner != null || g.greatwood?.secured) return 'Battle over'
   if (g.phase !== 'play') return g.phase === 'lost' ? 'Round over' : 'Wait for the battle'
   if (!(h.hp > 0) || h.respawn) return 'Deploy first'
+  ensureRangerWeapon(h, launcherOptions(g))
   return null
 }
 
 export function shopState(g, h) {
+  if (isSprengplatz(g))
+    return { open: false, reason: 'No supply economy', balance: 0, team: h?.team ?? 0, items: [] }
   const context = rangerContext(g, h)
   const team = h?.team ?? 0
   const balance = teamPurse(g, team)
   const atSpawn = !context && isNearFriendlySpawn(g, h)
   const baseReason = context ?? (!atSpawn ? 'Return to spawn to buy' : null)
-  ensureRangerWeapon(h)
+  ensureRangerWeapon(h, launcherOptions(g))
   const items = SHOP_ITEMS.map(item => {
     let owned = false, disabled = baseReason, swapFrom = null
     if (item.id === 'pistol' || item.id === 'knife') {
@@ -642,8 +668,8 @@ export function shopState(g, h) {
   return { open: !context, reason: baseReason, balance, team, items }
 }
 
-function savedInventory(h) {
-  ensureRangerWeapon(h)
+function savedInventory(h, options = undefined) {
+  ensureRangerWeapon(h, options)
   return {
     primary: h.primary,
     ammoByGun: { ...h.ammoByGun },
@@ -657,7 +683,7 @@ export function savePlayerInventory(g, player, h) {
   if (!g || !Number.isInteger(player) || player <= 0 || !h) return
   const store = rifleBattle(g)
   if (!store || g.camp?.winner != null) return
-  store.saved[String(player)] = savedInventory(h)
+  store.saved[String(player)] = savedInventory(h, launcherOptions(g))
 }
 
 export function restorePlayerInventory(g, player, h) {
@@ -666,11 +692,16 @@ export function restorePlayerInventory(g, player, h) {
   if (!store) return false
   const snap = store.saved?.[String(player)]
   if (!snap || typeof snap !== 'object') return false
-  h.primary = snap.primary && WEAPONS[snap.primary] ? snap.primary : null
+  const options = launcherOptions(g)
+  const launcher = worldPolicy(g).launcher
+  h.primary = snap.primary && WEAPONS[snap.primary] &&
+    (snap.primary !== LAUNCHER_ID || launcher) ? snap.primary : null
   h.ammoByGun = { ...(snap.ammoByGun ?? {}) }
   h.grenades = { ...(snap.grenades ?? { flash: 0, explosive: 0 }) }
-  h.weapon = snap.weapon && ITEMS[snap.weapon] ? snap.weapon : h.primary ?? 'pistol'
-  h.lastWeapon = snap.lastWeapon && ITEMS[snap.lastWeapon] ? snap.lastWeapon : h.primary ?? 'pistol'
+  h.weapon = snap.weapon && (ITEMS[snap.weapon] || (launcher && snap.weapon === LAUNCHER_ID))
+    ? snap.weapon : h.primary ?? 'pistol'
+  h.lastWeapon = snap.lastWeapon && (ITEMS[snap.lastWeapon] || (launcher && snap.lastWeapon === LAUNCHER_ID))
+    ? snap.lastWeapon : h.primary ?? 'pistol'
   // A returning Rifleman keeps only paid guns and unspent grenades.
   h.reload = 0
   h.cooldown = 0
@@ -681,7 +712,7 @@ export function restorePlayerInventory(g, player, h) {
   h.trigger = false
   h.fireQueued = false
   h.semiHeld = false
-  ensureRangerWeapon(h)
+  ensureRangerWeapon(h, options)
   delete store.saved[String(player)]
   return true
 }
@@ -694,7 +725,7 @@ export function clearSavedInventory(g) {
 export function clearRangerPurchases(g) {
   if (!g) return
   for (const h of g.party ?? []) {
-    if (h?.type === 'ranger') resetRangerKit(h)
+    if (h?.type === 'ranger') resetRangerKit(h, launcherOptions(g))
   }
   for (const b of g.camp?.bots ?? []) {
     if (b?.type === 'ranger') {
@@ -702,7 +733,7 @@ export function clearRangerPurchases(g) {
       b.grenades = { flash: 0, explosive: 0 }
       b.weapon = 'pistol'
       b.lastWeapon = 'pistol'
-      ensureRangerWeapon(b)
+      ensureRangerWeapon(b, launcherOptions(g))
     }
   }
   const store = rifleBattle(g)
@@ -732,7 +763,9 @@ function rememberBuyOrder(store, key, player, team, result) {
 export function buyItem(g, h, rawId, { swap = false, from = null, orderId = null, price = null } = {}) {
   const context = rangerContext(g, h)
   if (context) return context
+  if (isSprengplatz(g)) return 'No supply economy'
   const id = itemId(rawId ?? '')
+  if (id === LAUNCHER_ID && !worldPolicy(g).launcher) return 'Launcher unavailable'
   if (!id || !Object.hasOwn(ITEMS, id)) return 'Unknown item'
   if (!isNearFriendlySpawn(g, h)) return 'Return to spawn to buy'
   const store = rifleBattle(g)
@@ -879,11 +912,12 @@ export function rangerControl(g, h, cmd = {}) {
   if (selectKinds.includes(kind) || cycleKinds.includes(kind) || action === 'select' || action === 'cycle') {
     const context = rangerContext(g, h)
     if (context) return context
+    const options = launcherOptions(g)
     if (cmd.cycle != null || cycleKinds.includes(kind) || action === 'cycle' ||
         cmd.delta != null || cmd.dir != null || cmd.direction != null || cmd.wheel != null) {
       const raw = cmd.delta ?? cmd.dir ?? cmd.direction ?? cmd.wheel ?? (cmd.cycle === true ? 1 : cmd.cycle)
       const direction = Number(raw) < 0 ? -1 : 1
-      cycleWeapon(h, direction)
+      cycleWeapon(h, direction, options)
       h.trigger = false
       h.fireQueued = false
       h.semiHeld = false
@@ -892,7 +926,7 @@ export function rangerControl(g, h, cmd = {}) {
     const nameId = itemId(cmd.target ?? cmd.item ?? cmd.weapon ?? cmd.name ??
       (typeof cmd.type === 'string' ? cmd.type : null) ?? (typeof cmd.id === 'string' ? cmd.id : null))
     if (nameId) {
-      if (!selectWeapon(h, nameId)) return kind === 'slot' ? undefined : 'Not owned'
+      if (!selectWeapon(h, nameId, options)) return kind === 'slot' ? undefined : 'Not owned'
       return undefined
     }
     let slot = commandSlot(cmd)
@@ -900,7 +934,7 @@ export function rangerControl(g, h, cmd = {}) {
     if (slot == null) return 'Choose a slot'
     if (slot < 1 || slot > 4) return 'Invalid slot'
     // The client ends its hold on every slot key, including empty slots.
-    if (!selectWeaponSlot(h, slot)) {
+    if (!selectWeaponSlot(h, slot, options)) {
       h.trigger = h.fireQueued = h.semiHeld = false
       h.triggerSource = null
     }
@@ -909,7 +943,7 @@ export function rangerControl(g, h, cmd = {}) {
   if (['scope', 'togglescope', 'aim', 'zoom'].includes(kind) || action === 'scope') {
     const context = rangerContext(g, h)
     if (context) return context
-    return toggleScope(h) ? undefined : 'Scope unavailable'
+    return toggleScope(h, launcherOptions(g)) ? undefined : 'Scope unavailable'
   }
   if (['trigger', 'rangertrigger', 'hold', 'fire', 'press', 'release', 'cancelhold', 'throw',
     'throwgrenade', 'rangerthrow', 'rangerinput', 'campfire', 'shot'].includes(kind) ||

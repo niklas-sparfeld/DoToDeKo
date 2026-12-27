@@ -1,5 +1,10 @@
 import { isHidden } from './explore.js'
-import { registerLayout, edgeOpen, sweep, reachablePoint, walker, towerFree, staticTileObstacles } from './navigation.js'
+import {
+  registerLayout, edgeOpen, sweep, reachablePoint, walker, towerFree, staticTileObstacles,
+  directedEdge, geometryRevision,
+} from './navigation.js'
+import { resolveMovementProfile, profileSignature } from './movement.js'
+import { traceMovement } from './voxel-world.js'
 import { rules, structure } from './config.js'
 import {
   position, sectorStart, sectorOf, W, H, WOODS, END, x, y, fieldCell, fieldMargin, fieldTile, areaAt,
@@ -11,8 +16,10 @@ let routeCost = new Float64Array(0)
 let routeAccessible = new Int8Array(0)
 const staticRouteCache = new WeakMap()
 
-function routeGeometry(g) {
+function routeGeometry(g, profile = null) {
   let cache = staticRouteCache.get(g)
+  const sig = profileSignature(profile)
+  const geometryRev = geometryRevision(g)
   if (!cache || cache.revision !== worldRevision() || cache.seed !== g.seed ||
       cache.mode !== g.mode || cache.area !== g.area || cache.depth !== g.depth ||
       cache.discovered !== g.discovered || cache.firstCamp !== g.firstCamp ||
@@ -20,7 +27,8 @@ function routeGeometry(g) {
       cache.width !== g.width || cache.blocks !== g.blocks ||
       cache.blocksLength !== g.blocks?.length || cache.savedLanes !== g.savedLanes ||
       cache.branch !== g.branch || cache.branchVersion !== g.branchVersion ||
-      cache.light !== g.light) {
+      cache.light !== g.light || cache.profileSig !== sig ||
+      cache.geometryRevision !== geometryRev) {
     const width = g.width ?? W
     const size = isForestBoard(g) ? boardTiles(g) : width * (H + 2 * WOODS)
     cache = {
@@ -28,11 +36,12 @@ function routeGeometry(g) {
       discovered: g.discovered, firstCamp: g.firstCamp, routeVersion: g.routeVersion,
       frontier: g.frontier, width, blocks: g.blocks, blocksLength: g.blocks?.length,
       savedLanes: g.savedLanes, branch: g.branch, branchVersion: g.branchVersion,
-      light: g.light,
+      light: g.light, profile, profileSig: sig, geometryRevision: geometryRev,
       playerOpen: new Uint8Array(size),
       raiderOpen: new Uint8Array(size),
       boxes: new Array(size),
       barricades: null,
+      moveCosts: new Map(),
     }
     staticRouteCache.set(g, cache)
   }
@@ -48,7 +57,7 @@ function buildTileGeometry(g, cache, i) {
     const camp = map.camp
     const a = i % width - camp?.a, b = Math.floor(i / width) - camp?.b
     const boxes = tree ? null : camp && a >= 0 && a < camp.width && b >= 0 && b < H
-      ? staticTileObstacles(g, i, 'camp', 5, a, b, map, local) : []
+      ? staticTileObstacles(g, i, 'camp', 5, a, b, map, local, cache.profile) : []
     const blocked = boxes === null
     cache.boxes[i] = boxes
     cache.playerOpen[i] = blocked ? 2 : 1
@@ -61,7 +70,7 @@ function buildTileGeometry(g, cache, i) {
   const localA = x(i, width) - x(sectorStart(g, sector), width)
   const row = y(i, width)
   const tree = localTree(map, local)
-  const obstacles = tree ? null : staticTileObstacles(g, i, area, sector, localA, row, map, local)
+  const obstacles = tree ? null : staticTileObstacles(g, i, area, sector, localA, row, map, local, cache.profile)
   const blocked = obstacles === null
   cache.boxes[i] = blocked ? null : obstacles
   cache.playerOpen[i] = blocked ? 2 : 1
@@ -80,11 +89,13 @@ function buildTileGeometry(g, cache, i) {
 
 // Every tower blocks raiders. Players can cross runes. A raised Halyards
 // barricade blocks lane raiders only, never the defenders' walk route.
-export function routeFor(g, towers, goal, player = false, { ignoreFog = false } = {}) {
-  return buildRoute(g, towers, goal, player, !player, false, ignoreFog)
+export function routeFor(g, towers, goal, player = false, options = {}) {
+  const { ignoreFog = false } = options ?? {}
+  const profile = resolveMovementProfile(g, null, options?.profile)
+  return buildRoute(g, towers, goal, player, !player, false, ignoreFog, profile)
 }
 
-function buildRoute(g, towers, goal, player, barricades, ignoreTowers = false, ignoreFog = false) {
+function buildRoute(g, towers, goal, player, barricades, ignoreTowers = false, ignoreFog = false, profile = null) {
   const width = g.width
   const height = boardHeight(g)
   const margin = player ? fieldMargin(g) : 0
@@ -95,7 +106,7 @@ function buildRoute(g, towers, goal, player, barricades, ignoreTowers = false, i
   // Reserve finished posts during construction so a walker cannot be trapped
   // when the model grows to full height. Snapshot ranks for cached previews.
   const overlay = new Map(towers.map(({ i, type, level }) => [i, { i, type, level }]))
-  registerLayout(next, overlay)
+  registerLayout(next, overlay, profile)
   const blocked = new Set(ignoreTowers ? [] : towers.filter(t => !player || structure(t) !== 'rune').map(t => t.i))
   const edges = new Map()
   for (const u of [...(g.units ?? []), ...(g.allies ?? [])])
@@ -115,7 +126,7 @@ function buildRoute(g, towers, goal, player, barricades, ignoreTowers = false, i
   cost.fill(Infinity, 0, len)
   accessible.fill(0, 0, len)
   cost[goal] = 0
-  const geometry = routeGeometry(g)
+  const geometry = routeGeometry(g, profile)
   const openStatus = player ? geometry.playerOpen : geometry.raiderOpen
   const outerStart = width * (isForestBoard(g) ? height : H)
   function open(i) {
@@ -134,7 +145,7 @@ function buildRoute(g, towers, goal, player, barricades, ignoreTowers = false, i
       }
       if (clear && !ignoreTowers) {
         const tower = overlay.get(i)
-        if (tower && !towerFree(tower, edges, i)) clear = false
+        if (tower && !towerFree(tower, edges, i, profile, geometryRevision(g))) clear = false
       }
       if (clear) {
         const boxes = geometry.boxes[i]
@@ -149,7 +160,19 @@ function buildRoute(g, towers, goal, player, barricades, ignoreTowers = false, i
     return accessible[i] > 0
   }
   function visit(i, n, length) {
-    const d = cost[i] + length
+    let extra = 0
+    if (profile) {
+      const key = n + '>' + i
+      let cached = geometry.moveCosts.get(key)
+      if (cached === undefined) {
+        const value = directedEdge(g, n, i, profile, { body: walker })
+        cached = value === null ? -1 : value
+        geometry.moveCosts.set(key, cached)
+      }
+      if (cached < 0) return
+      extra = cached
+    }
+    const d = cost[i] + length + extra
     if (d >= cost[n] || edges.size && !edgeOpen(edges, i, n, width)) return
     cost[n] = d
     next[n] = i
@@ -186,12 +209,13 @@ export const towerAt = (g, i) => Number.isInteger(i) ? g?.towers?.find(t => t.i 
 // Halyards normally keeps a barricade-aware road open. If raised barricades
 // and new towers do close every road, keep the real route empty for placement
 // checks and give raiders a breach route through the blocking towers instead.
-export function raiderRouteFor(g, towers = g.towers, goal = sectorEnd(g)) {
-  const next = routeFor(g, towers, goal, false)
+export function raiderRouteFor(g, towers = g.towers, goal = sectorEnd(g), profileMode) {
+  const profile = resolveMovementProfile(g, null, profileMode)
+  const next = routeFor(g, towers, goal, false, { profile })
   const depth = g.mode === 'journey' ? g.frontier : g.depth ?? 1
   const yard = g.routeVersion && depth === 7 && goal === sectorEnd(g)
   if (!yard || next[sectorStart(g)] >= 0) return { next, breach: false }
-  const breach = buildRoute(g, towers, goal, false, true, true)
+  const breach = buildRoute(g, towers, goal, false, true, true, false, profile)
   return breach[sectorStart(g)] >= 0 ? { next: breach, breach: true } : { next, breach: false }
 }
 
@@ -236,7 +260,7 @@ export function route(towers, goal = END, area, player = false) {
 }
 
 const routeCache = new WeakMap()
-function routeSignature(g, goal, towers, ignoreFog = false) {
+function routeSignature(g, goal, towers, ignoreFog = false, profile = null) {
   const blocked = []
   for (const t of towers) blocked.push(t.i + '/' + t.type + '/' + (t.level ?? 0))
   const units = g.units ?? []
@@ -256,29 +280,33 @@ function routeSignature(g, goal, towers, ignoreFog = false) {
     goal, g.width ?? W, g.mode ?? '', g.seed ?? 0, g.frontier ?? 1, g.depth ?? 1,
     g.area ?? '', g.discovered ?? '', g.firstCamp ?? '', g.routeVersion, g.light?.location,
     g.branch ?? '', g.branchVersion ?? '', ignoreFog ? 1 : 0,
+    geometryRevision(g), profileSignature(profile),
     g.blocks ? g.blocks.join(',') : '',
     g.savedLanes ? JSON.stringify(g.savedLanes) : '',
     JSON.stringify(g.exploration?.explored), blocked.join(','),
   ].join('|')
 }
 
-export function walkRoute(g, goal = sectorEnd(g), towers = g.towers, ignoreFog = isForestBoard(g)) {
+export function walkRoute(g, goal = sectorEnd(g), towers = g.towers, ignoreFog = isForestBoard(g), options) {
+  const requested = options && typeof options === 'object' && !Array.isArray(options) &&
+    Object.hasOwn(options, 'profile') ? options.profile : options
+  const profile = resolveMovementProfile(g, null, requested)
   let cache = routeCache.get(g)
   if (!cache || cache.rules !== rules) {
     routeCache.set(g, cache = new Map())
     cache.rules = rules
   }
-  const key = routeSignature(g, goal, towers, ignoreFog)
+  const key = routeSignature(g, goal, towers, ignoreFog, profile)
   const hit = cache.get(key)
   if (hit !== undefined) return hit
-  const next = routeFor(g, towers, goal, true, { ignoreFog })
+  const next = routeFor(g, towers, goal, true, { ignoreFog, profile })
   if (cache.size >= 64) cache.delete(cache.keys().next().value)
   cache.set(key, next)
   return next
 }
 
-export function playerRoute(g, towers = g.towers, goal = sectorEnd(g)) {
-  return walkRoute(g, goal, towers)
+export function playerRoute(g, towers = g.towers, goal = sectorEnd(g), options) {
+  return walkRoute(g, goal, towers, undefined, options)
 }
 
 // Project onto reachable tile interiors. Leave a small margin so rounding
@@ -322,8 +350,9 @@ export function closestGround(paths, h, a, b, g) {
 }
 
 // Test every grid boundary crossed by a straight segment, including both sides of corners.
-export function clearPath(u, [a, b], paths, g) {
+export function clearPath(u, [a, b], paths, g, profileMode) {
   const width = g.width
+  const profile = resolveMovementProfile(g, null, profileMode)
   const dx = a - u.a,
     dy = b - u.b
   const sx = Math.sign(dx),
@@ -340,7 +369,11 @@ export function clearPath(u, [a, b], paths, g) {
     i = fieldCell(cx + (tx <= ty ? sx : 0), cy + (ty <= tx ? sy : 0), width)
     if (!(paths[i] >= 0)) return false
   }
-  return sweep(g, paths, u.a, u.b, a, b) === 1
+  if (profile) {
+    const trace = traceMovement(g, u.a, u.b, a, b, walker.radius, walker.height, profile)
+    if (trace.blocked) return false
+  }
+  return sweep(g, paths, u.a, u.b, a, b, profileMode) === 1
 }
 
 export function roadRoute(g) {
