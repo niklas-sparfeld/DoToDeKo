@@ -51,7 +51,7 @@ const DEFAULTS = {
   slamRadius: 5,
   walkSpeed: 0.08,
   walkRadius: 2.2,
-  slamDamage: 32,
+  slamDamage: 8,
   chargeSpeed: 0.48,
   chargeWidth: 0.85,
   chargeDamage: 24,
