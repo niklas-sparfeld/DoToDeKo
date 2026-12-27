@@ -89,6 +89,34 @@ const app = {
 }
 const cameraPersistence = createCameraPersistence({ view, app, storage: cameraStorage })
 const { persistCamera, restoreCamera } = cameraPersistence
+function focusableElement(id) {
+  if (typeof id !== 'string' && !(id instanceof HTMLElement)) return null
+  const element = typeof id === 'string' ? $(id) : id
+  if (!(element instanceof HTMLElement)) return null
+  if (element.hidden || element.disabled || element.closest('[hidden]')) return null
+  if (!element.getClientRects?.().length) return null
+  return element
+}
+function firstFocusable(...ids) {
+  for (const id of ids) {
+    const element = focusableElement(id)
+    if (element) return element
+  }
+  return null
+}
+function focusSoon(element) {
+  if (!element || typeof element.focus !== 'function') return
+  try { element.focus({ preventScroll: true }) } catch { try { element.focus() } catch {} }
+}
+function releaseGameplayInput() {
+  app.keys.clear()
+  app.arrows.clear()
+  app.pointer = null
+  try {
+    if (document.pointerLockElement) document.exitPointerLock()
+  } catch {}
+}
+
 const settingsUi = createSettingsUi(app, {
   getCursor: () => cursor,
   getProfile: () => profile,
@@ -517,7 +545,6 @@ $('restart').onclick = () => {
   showRestartConfirm()
 }
 $('restartCancel').onclick = () => resetRestartConfirm()
-$('restartConfirmButton').onclick = confirmRestart
 $('newRun').onclick = () => {
   closeMenuStack({ focusReturn: false, reopenDefeat: false })
   openRuns()
@@ -994,6 +1021,7 @@ const net = createNet(app, {
 }, assets, () => profile.nickname(), () => profile.skin())
 const restartController = createRestartController({ app, net, ended, closeMenuStack, focusSoon })
 const { resetRestartConfirm, showRestartConfirm, cancelRestartIfChanged, confirmRestart } = restartController
+$('restartConfirmButton').onclick = confirmRestart
 overview = createOverview(app, toast)
 notices = createNoticeFeed(app)
 room = createRoom(app, { send: net.send, onLeave: openRuns })

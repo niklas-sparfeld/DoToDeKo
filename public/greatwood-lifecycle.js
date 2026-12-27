@@ -1,5 +1,5 @@
 import { rules, heroStats, saveHeroProgress, normalizeHeroProgress, meetHeroes } from './config.js'
-import { W, x, y, WOODS, northWidth, hashSeed, boardHeight, boardTiles, greatwoodKeepTile, isGreatwood } from './world.js'
+import { W, x, y, WOODS, northWidth, roadRise, hashSeed, randomSeed, boardHeight, boardTiles, greatwoodKeepTile, isGreatwood } from './world.js'
 import {
   isBuilderType,
 } from './builders.js'

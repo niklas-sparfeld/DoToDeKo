@@ -13,6 +13,12 @@ import { legalCamp, secureGreatwood } from './tests/forest.mjs'
 
 const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
 
+test('standalone Greatwood can generate its own seed', () => {
+  const g = freshGreatwood()
+  assert.ok(Number.isInteger(g.seed))
+  assert.ok(isGreatwood(g))
+})
+
 test('Greatwood Camp gate action preserves West/East flags, saves the outing, parks/resumes and secures the field', () => {
   const camp = legalCamp({
     seed: 7,
@@ -314,7 +320,8 @@ test('a folded post-Rook approach reloads at the north gate with its original fo
     world.width = GREATWOOD_WIDTH + 6 * W
     world.height = GREATWOOD_HEIGHT
     world.next = Array(world.width * world.height).fill(-1)
-    const a = GREATWOOD_WIDTH + 5, b = 77, i = b * world.width + a
+    // A party still on the folded road needs the vertical offset before mustering.
+    const a = GREATWOOD_WIDTH + 5, b = c.yOffset - WOODS - 1, i = b * world.width + a
     Object.assign(world.party[0], { a, b, i, to: i })
   }
   const restored = {}

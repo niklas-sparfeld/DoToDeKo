@@ -35,6 +35,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Pointer lock and cursor | cursor, input, input-pointer | client, client-settings, camp-client, overview, draft, chat, bindings | cursor, bindings, settings, camp-overlay |
 | Combat feel | sim, config | actions, units, lane | combat-feel, controls, attack-ray |
 | Live companions and swaps | `companions.mjs`, `balance/bot.mjs` | room, overview, roster | companions, roster, server-runs |
+| Client startup, settings and restart | client, client-settings, client-runs, client-camera | profile, lobby, net, input | client-startup, settings, bindings, camera |
 | Runs, sessions and chat | `server.mjs`, net | lobby, profile, chat, client-runs, client-camera | server, server-runs, server-persistence, server-streams, server-catalog |
 | HTTPS and DNS | `cert.mjs`, `internetbs.mjs` | [VM operations](../infra/README.md) | tls |
 | Notices, kills, callouts | notices, stats, ping | notice-feed, chat | notices, stats, ping |
@@ -102,8 +103,8 @@ context. Truncation is always explicit and gives a way to narrow or expand.
 ```sh
 node tools/context.mjs outline public/state.js
 node tools/context.mjs symbol enterGreatwood
-node tools/context.mjs symbol beginHeroCast
-node tools/context.mjs refs beginHeroCast --file public/input.js
+node tools/context.mjs symbol beginCast
+node tools/context.mjs refs beginCast --file public/input.js
 node tools/context.mjs world greatwood
 node tools/context.mjs feature "hero cast"
 node tools/context.mjs tests public/greatwood.js
