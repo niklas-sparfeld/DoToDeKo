@@ -133,12 +133,34 @@ function output(c, gain = 1, pan = 0, bus = 'effects') {
   const out = c.createGain()
   out.gain.value = Math.max(0, Math.min(1.5, gain)) * 0.8
   const dest = busFor(bus) ?? master
+  let tail = out
   if (typeof c.createStereoPanner === 'function') {
     const panner = c.createStereoPanner()
     panner.pan.value = Math.max(-1, Math.min(1, pan || 0))
-    out.connect(panner)
-    panner.connect(dest)
-  } else out.connect(dest)
+    tail.connect(panner)
+    tail = panner
+  }
+  // Give every effect a fuller low end and soften brittle highs.
+  if (typeof c.createBiquadFilter === 'function') {
+    const bass = c.createBiquadFilter()
+    bass.type = 'lowshelf'
+    bass.frequency.value = 155
+    bass.gain.value = 7
+    tail.connect(bass)
+    const warmth = c.createBiquadFilter()
+    warmth.type = 'peaking'
+    warmth.frequency.value = 280
+    warmth.Q.value = 0.7
+    warmth.gain.value = 2.5
+    bass.connect(warmth)
+    const air = c.createBiquadFilter()
+    air.type = 'highshelf'
+    air.frequency.value = 4200
+    air.gain.value = -2
+    warmth.connect(air)
+    tail = air
+  }
+  tail.connect(dest)
   return out
 }
 
@@ -271,11 +293,22 @@ export const combatAudio = {
     if (!c) return
     const out = output(c, gain, pan)
     if (!combatAudio.playClip(rangeClips.get('launch'), { gain, pan }))
-      thump(c, out, { duration: 0.2, volume: 0.5, from: 190, to: 55 })
-    burst(c, out, { start: 0.05, duration: 0.85, volume: 0.7, from: 3400, to: 240, q: 0.45 })
+      thump(c, out, { duration: 0.22, volume: 0.54, from: 175, to: 48 })
+    thump(c, out, { duration: 0.38, volume: 0.34, from: 82, to: 28, wave: 'sine' })
+    burst(c, out, { start: 0.05, duration: 0.85, volume: 0.68, from: 3100, to: 180, q: 0.45 })
   },
   rangeBlast(detail) {
-    if (!combatAudio.playClip(rangeClips.get('detonation'), detail)) combatAudio.grenadeBlast(detail)
+    const options = detail ?? {}
+    if (combatAudio.playClip(rangeClips.get('detonation'), options)) {
+      const c = running()
+      if (c) {
+        const out = output(c, options.gain ?? 1, options.pan ?? 0)
+        thump(c, out, { duration: 0.62, volume: 0.44, from: 72, to: 22, wave: 'sine' })
+        burst(c, out, { duration: 0.56, volume: 0.26, type: 'lowpass', from: 280, to: 38, q: 0.8 })
+      }
+      return
+    }
+    combatAudio.grenadeBlast(options)
   },
   arm() {
     const c = ensure()
@@ -388,10 +421,11 @@ export const combatAudio = {
       burst(c, out, { start: at, duration: 0.052, volume: 0.4, type: 'bandpass', from: 1320, to: 640, q: 1.15, offset: 0.12 })
       thump(c, out, { start: at, duration: 0.046, volume: 0.25, from: 245, to: 124, wave: 'triangle' })
     } else if (name === 'scrape') {
-      burst(c, out, { start: at, duration: 0.18, volume: 0.32, type: 'bandpass', from: 540, to: 175, q: 0.9, offset: 0.08 })
-      thump(c, out, { start: at, duration: 0.085, volume: 0.12, from: 120, to: 70, wave: 'triangle' })
+      burst(c, out, { start: at, duration: 0.18, volume: 0.34, type: 'lowpass', from: 520, to: 140, q: 0.9, offset: 0.08 })
+      thump(c, out, { start: at, duration: 0.1, volume: 0.17, from: 116, to: 58, wave: 'triangle' })
     } else if (name === 'timber') {
-      thump(c, out, { start: at, duration: 0.15, volume: 0.56, from: 158, to: 66, wave: 'triangle' })
+      thump(c, out, { start: at, duration: 0.16, volume: 0.58, from: 150, to: 58, wave: 'triangle' })
+      thump(c, out, { start: at + 0.008, duration: 0.19, volume: 0.34, from: 82, to: 36, wave: 'sine' })
       burst(c, out, { start: at, duration: 0.11, volume: 0.3, type: 'lowpass', from: 430, to: 160, q: 0.7, offset: 0.31 })
     } else if (name === 'catch') {
       burst(c, out, { start: at, duration: 0.042, volume: 0.28, type: 'highpass', from: 3200, to: 1900, q: 0.6, offset: 0.21 })
@@ -399,12 +433,14 @@ export const combatAudio = {
       note(c, out, { start: at + 0.008, duration: 0.095, frequency: 2780, volume: 0.07, type: 'triangle' })
     } else if (name === 'impact') {
       const heavy = loss ? 1.15 : 1
-      thump(c, out, { start: at, duration: loss ? 0.82 : 0.62, volume: 0.78 * heavy, from: 104, to: 30, wave: 'sine' })
-      burst(c, out, { start: at, duration: 0.44, volume: 0.58 * heavy, type: 'lowpass', from: 720, to: 68, q: 0.75, offset: 0.19 })
-      thump(c, out, { start: at + 0.075, duration: loss ? 0.68 : 0.55, volume: 0.34 * heavy, from: 168, to: 37, wave: 'triangle' })
+      thump(c, out, { start: at, duration: loss ? 0.86 : 0.66, volume: 0.78 * heavy, from: 100, to: 27, wave: 'sine' })
+      thump(c, out, { start: at + 0.01, duration: loss ? 1.0 : 0.78, volume: 0.46 * heavy, from: 58, to: 21, wave: 'sine' })
+      burst(c, out, { start: at, duration: 0.48, volume: 0.58 * heavy, type: 'lowpass', from: 700, to: 58, q: 0.75, offset: 0.19 })
+      thump(c, out, { start: at + 0.075, duration: loss ? 0.68 : 0.55, volume: 0.34 * heavy, from: 160, to: 34, wave: 'triangle' })
     } else if (name === 'groan') {
-      thump(c, out, { start: at, duration: 0.48, volume: 0.24, from: 108, to: 57, wave: 'sawtooth' })
-      burst(c, out, { start: at, duration: 0.36, volume: 0.2, type: 'lowpass', from: 520, to: 170, q: 0.85, offset: 0.27 })
+      thump(c, out, { start: at, duration: 0.52, volume: 0.27, from: 102, to: 50, wave: 'sawtooth' })
+      thump(c, out, { start: at + 0.015, duration: 0.46, volume: 0.22, from: 62, to: 32, wave: 'sine' })
+      burst(c, out, { start: at, duration: 0.36, volume: 0.2, type: 'lowpass', from: 480, to: 130, q: 0.85, offset: 0.27 })
     } else if (name === 'scuff') {
       burst(c, out, { start: at, duration: 0.105, volume: 0.25, type: 'lowpass', from: 290, to: 115, q: 0.7, offset: 0.33 })
       thump(c, out, { start: at, duration: 0.06, volume: 0.13, from: 110, to: 72, wave: 'triangle' })
@@ -418,8 +454,9 @@ export const combatAudio = {
       burst(c, out, { start: at, duration: 0.045, volume: 0.24, type: 'bandpass', from: 1120, to: 710, q: 1.1, offset: 0.29 })
       thump(c, out, { start: at, duration: 0.042, volume: 0.1, from: 285, to: 195, wave: 'triangle' })
     } else if (name === 'stamp') {
-      burst(c, out, { start: at, duration: 0.07, volume: 0.38, type: 'bandpass', from: 1050, to: 500, q: 1.05, offset: 0.14 })
-      thump(c, out, { start: at, duration: 0.075, volume: 0.3, from: 138, to: 68, wave: 'triangle' })
+      burst(c, out, { start: at, duration: 0.07, volume: 0.36, type: 'bandpass', from: 980, to: 440, q: 1.05, offset: 0.14 })
+      thump(c, out, { start: at, duration: 0.09, volume: 0.34, from: 132, to: 58, wave: 'triangle' })
+      thump(c, out, { start: at + 0.006, duration: 0.12, volume: 0.24, from: 74, to: 36, wave: 'sine' })
     } else if (name === 'reloadStart') {
       burst(c, out, { start: at, duration: 0.075, volume: 0.22, type: 'highpass', from: 1900, to: 760, q: 0.8, offset: 0.23 })
       thump(c, out, { start: at, duration: 0.05, volume: 0.12, from: 210, to: 130, wave: 'triangle' })
@@ -459,25 +496,33 @@ export const combatAudio = {
     if (!c) return false
     const out = output(c, gain, pan)
     const jitter = (Math.random() - 0.5) * 0.12
-    burst(c, out, { duration: 0.105, volume: 0.82, from: 1650 + jitter * 1400, to: 430, q: 0.75, offset: Math.random() * 0.3 })
-    thump(c, out, { duration: 0.085, volume: 0.26, from: 165 + jitter * 80, to: 52 })
+    const offset = Math.random() * 0.3
+    burst(c, out, { duration: 0.04, volume: 0.5, type: 'highpass', from: 2900 + jitter * 1800, to: 900, q: 0.7, offset })
+    burst(c, out, { duration: 0.16, volume: 0.78, type: 'lowpass', from: 1250 + jitter * 700, to: 180, q: 0.65, offset: offset + 0.05 })
+    burst(c, out, { start: 0.015, duration: 0.32, volume: 0.24, type: 'lowpass', from: 360, to: 55, q: 0.8, offset: offset + 0.1 })
+    thump(c, out, { duration: 0.16, volume: 0.58, from: 132 + jitter * 55, to: 32, wave: 'sine' })
+    thump(c, out, { start: 0.012, duration: 0.24, volume: 0.34, from: 68, to: 26, wave: 'triangle' })
     return true
   },
   grenadeThrow({ gain = 1, pan = 0 } = {}) {
     const c = running()
     if (!c) return false
     const out = output(c, gain, pan)
-    burst(c, out, { duration: 0.24, volume: 0.3, type: 'bandpass', from: 1100, to: 360, q: 1.1, offset: Math.random() * 0.2 })
-    thump(c, out, { duration: 0.09, volume: 0.12, from: 260, to: 150, wave: 'sine' })
+    burst(c, out, { duration: 0.28, volume: 0.34, type: 'lowpass', from: 920, to: 230, q: 0.9, offset: Math.random() * 0.2 })
+    thump(c, out, { duration: 0.14, volume: 0.22, from: 180, to: 70, wave: 'sine' })
     return true
   },
   grenadeBlast({ gain = 1, pan = 0 } = {}) {
     const c = running()
     if (!c) return false
     const out = output(c, gain, pan)
-    burst(c, out, { duration: 0.58, volume: 0.95, type: 'lowpass', from: 1400, to: 90, q: 0.8, offset: Math.random() * 0.15 })
-    burst(c, out, { start: 0.01, duration: 0.14, volume: 0.45, type: 'highpass', from: 1800, to: 520, q: 0.6, offset: Math.random() * 0.3 })
-    thump(c, out, { duration: 0.46, volume: 0.66, from: 92, to: 28, wave: 'sine' })
+    const offset = Math.random() * 0.15
+    burst(c, out, { duration: 0.82, volume: 0.92, type: 'lowpass', from: 1150, to: 55, q: 0.8, offset })
+    burst(c, out, { start: 0.01, duration: 0.11, volume: 0.34, type: 'highpass', from: 1900, to: 520, q: 0.6, offset: Math.random() * 0.3 })
+    burst(c, out, { start: 0.05, duration: 0.7, volume: 0.28, type: 'lowpass', from: 300, to: 40, q: 0.7, offset: offset + 0.2 })
+    thump(c, out, { duration: 0.52, volume: 0.72, from: 88, to: 25, wave: 'sine' })
+    thump(c, out, { start: 0.015, duration: 0.78, volume: 0.52, from: 58, to: 21, wave: 'sine' })
+    thump(c, out, { start: 0.035, duration: 0.5, volume: 0.3, from: 155, to: 38, wave: 'triangle' })
     return true
   },
   towerShot({ kind = 'bolt', gain = 1, pan = 0, bounce = 0 } = {}) {
@@ -492,28 +537,34 @@ export const combatAudio = {
     const jitter = 1 + (Math.random() - 0.5) * 0.12
     if (kind === 'bounce') {
       const pitch = (520 + 120 * bounce) * jitter
-      burst(c, out, { duration: 0.055, volume: 0.32, type: 'highpass', from: pitch * 1.8, to: pitch, q: 0.7, offset: Math.random() * 0.2 })
+      burst(c, out, { duration: 0.06, volume: 0.3, type: 'highpass', from: pitch * 1.8, to: pitch, q: 0.7, offset: Math.random() * 0.2 })
       thump(c, out, { duration: 0.07, volume: 0.2, from: pitch, to: pitch * 0.72, wave: 'triangle' })
+      thump(c, out, { duration: 0.09, volume: 0.14, from: 170, to: 82, wave: 'sine' })
     } else if (kind === 'thunder') {
-      thump(c, out, { duration: 0.42, volume: 0.5, from: 164 * jitter, to: 92, wave: 'sine' })
-      thump(c, out, { duration: 0.19, volume: 0.24, from: 328 * jitter, to: 210, wave: 'triangle' })
-      burst(c, out, { start: 0.01, duration: 0.09, volume: 0.38, type: 'highpass', from: 3600 * jitter, to: 900, q: 0.8, offset: Math.random() * 0.2 })
+      thump(c, out, { duration: 0.56, volume: 0.64, from: 132 * jitter, to: 44, wave: 'sine' })
+      thump(c, out, { start: 0.015, duration: 0.72, volume: 0.52, from: 66 * jitter, to: 24, wave: 'sine' })
+      thump(c, out, { duration: 0.22, volume: 0.26, from: 272 * jitter, to: 156, wave: 'triangle' })
+      burst(c, out, { start: 0.01, duration: 0.085, volume: 0.28, type: 'highpass', from: 3000 * jitter, to: 800, q: 0.8, offset: Math.random() * 0.2 })
     } else if (kind === 'roots') {
-      burst(c, out, { duration: 0.15, volume: 0.42, type: 'lowpass', from: 420 * jitter, to: 130, q: 0.9, offset: Math.random() * 0.2 })
-      thump(c, out, { duration: 0.12, volume: 0.3, from: 120 * jitter, to: 58, wave: 'triangle' })
+      burst(c, out, { duration: 0.17, volume: 0.42, type: 'lowpass', from: 420 * jitter, to: 105, q: 0.9, offset: Math.random() * 0.2 })
+      thump(c, out, { duration: 0.17, volume: 0.34, from: 112 * jitter, to: 46, wave: 'triangle' })
+      thump(c, out, { start: 0.01, duration: 0.21, volume: 0.24, from: 68 * jitter, to: 28, wave: 'sine' })
     } else if (kind === 'spire') {
-      burst(c, out, { duration: 0.22, volume: 0.9, type: 'lowpass', from: 1100 * jitter, to: 170, q: 0.8, offset: Math.random() * 0.2 })
-      thump(c, out, { duration: 0.25, volume: 0.62, from: 120 * jitter, to: 38, wave: 'triangle' })
+      burst(c, out, { duration: 0.28, volume: 0.88, type: 'lowpass', from: 960 * jitter, to: 120, q: 0.8, offset: Math.random() * 0.2 })
+      thump(c, out, { duration: 0.34, volume: 0.64, from: 112 * jitter, to: 30, wave: 'sine' })
+      thump(c, out, { start: 0.012, duration: 0.42, volume: 0.42, from: 62 * jitter, to: 24, wave: 'triangle' })
     } else if (kind === 'ember') {
-      burst(c, out, { duration: 0.19, volume: 0.68, type: 'bandpass', from: 900 * jitter, to: 230, q: 0.9, offset: Math.random() * 0.25 })
-      thump(c, out, { duration: 0.13, volume: 0.32, from: 185 * jitter, to: 68, wave: 'triangle' })
+      burst(c, out, { duration: 0.22, volume: 0.66, type: 'lowpass', from: 900 * jitter, to: 170, q: 0.85, offset: Math.random() * 0.25 })
+      thump(c, out, { duration: 0.2, volume: 0.36, from: 172 * jitter, to: 54, wave: 'triangle' })
+      thump(c, out, { start: 0.01, duration: 0.24, volume: 0.28, from: 78 * jitter, to: 32, wave: 'sine' })
     } else if (kind === 'frost') {
       burst(c, out, { duration: 0.11, volume: 0.3, type: 'highpass', from: 2600 * jitter, to: 1450, q: 0.6, offset: Math.random() * 0.3 })
       thump(c, out, { duration: 0.18, volume: 0.16, from: 1280 * jitter, to: 940, wave: 'sine' })
       thump(c, out, { start: 0.02, duration: 0.15, volume: 0.1, from: 1860 * jitter, to: 1320, wave: 'sine' })
     } else {
-      burst(c, out, { duration: 0.085, volume: 0.58, type: 'bandpass', from: 1550 * jitter, to: 620, q: 0.85, offset: Math.random() * 0.3 })
-      thump(c, out, { duration: 0.075, volume: 0.2, from: 215 * jitter, to: 92, wave: 'triangle' })
+      burst(c, out, { duration: 0.13, volume: 0.58, type: 'lowpass', from: 1180 * jitter, to: 320, q: 0.8, offset: Math.random() * 0.3 })
+      thump(c, out, { duration: 0.14, volume: 0.42, from: 142 * jitter, to: 46, wave: 'sine' })
+      thump(c, out, { start: 0.008, duration: 0.17, volume: 0.28, from: 76 * jitter, to: 32, wave: 'triangle' })
     }
     return true
   },
@@ -525,8 +576,9 @@ export const combatAudio = {
     lastHitAt = now
     const out = output(c, gain, pan)
     const pitch = 0.9 + Math.random() * 0.24
-    burst(c, out, { duration: 0.085, volume: 0.42, type: 'lowpass', from: 680 * pitch, to: 180, q: 0.8, offset: Math.random() * 0.3 })
-    thump(c, out, { duration: 0.08, volume: 0.26, from: 96 * pitch, to: 46, wave: 'triangle' })
+    burst(c, out, { duration: 0.11, volume: 0.46, type: 'lowpass', from: 540 * pitch, to: 130, q: 0.8, offset: Math.random() * 0.3 })
+    thump(c, out, { duration: 0.12, volume: 0.38, from: 84 * pitch, to: 32, wave: 'sine' })
+    thump(c, out, { start: 0.006, duration: 0.1, volume: 0.2, from: 128 * pitch, to: 48, wave: 'triangle' })
     return true
   },
   roundStart({ gain = 1 } = {}) {
@@ -542,6 +594,7 @@ export const combatAudio = {
     ]
     for (const [start, duration, volume, from, to] of hits) {
       thump(c, out, { start, duration, volume, from, to, wave: 'sine' })
+      thump(c, out, { start: start + 0.006, duration: duration * 1.9, volume: volume * 0.48, from: from * 0.55, to: Math.max(24, to * 0.62), wave: 'sine' })
       thump(c, out, { start, duration: duration * 0.55, volume: volume * 0.45, from: from * 1.55, to: to * 1.35, wave: 'triangle' })
       burst(c, out, {
         start, duration: Math.min(0.1, duration), volume: volume * 0.28,

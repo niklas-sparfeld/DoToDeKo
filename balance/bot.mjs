@@ -1489,7 +1489,7 @@ function gwHeroPlayAct(g, seat, h, bot, policy) {
     }
     return true
   }
-  if (bot.gwTargetId !== choice.id) {
+  if (bot.gwTargetId !== choice.id || h.target !== choice.id) {
     if (act(g, { kind: 'attack', id: choice.id }, undefined, seat) !== undefined) {
       bot.gwTargetId = null
       return true

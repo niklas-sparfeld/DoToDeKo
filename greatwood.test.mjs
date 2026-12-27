@@ -500,10 +500,14 @@ test('Greatwood maps the inner glades, resumes the muster and keeps columns movi
   for (const glade of map.glades.filter(site => site.kind === 'inner')) {
     const tile = glade.cy * g.width + glade.cx
     assert.ok(isExplored(g, 1, tile))
-    assert.ok(!isVisible(g, tile))
+    assert.ok(isVisible(g, tile), 'revealed glades stay visible')
   }
-  for (const site of map.supplies) assert.ok(!isExplored(g, 1, site.b * g.width + site.a))
-  assert.ok(!isVisible(g, 31 * g.width + 2))
+  for (const site of map.supplies) {
+    const tile = site.b * g.width + site.a
+    assert.ok(!isExplored(g, 1, tile))
+    assert.ok(!isVisible(g, tile), 'deeper supply sites stay under fog')
+  }
+  assert.ok(isVisible(g, 31 * g.width + 2), 'the muster yard stays revealed after the preview')
   step(g)
   const creep = g.units[0]
   assert.ok(creep)
