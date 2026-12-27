@@ -607,6 +607,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
         if (row < H - 1) mark(i + W)
       }
     }
+    const soilSide = new T.Color('#99643d')
     const grassShade = (u, v) => 0.9 + 0.08 * Math.sin(u * 0.47 + v * 0.33)
     for (const key of dirtyChunks) {
       const old = group.rangeGroundChunks.get(key)
@@ -649,6 +650,16 @@ export function battlefield(canvas, { detailBudget } = {}) {
         }
       }
       if (batch.vertexCount) {
+        // Grass only covers the top. A cut exposes soil even on the side
+        // of a column that still supports the wall at its original height.
+        const { vertices, normals, colors } = batch
+        for (let i = 0; i < normals.length; i += 3) {
+          if (normals[i + 1] !== 0) continue
+          const shade = 0.9 + vertices[i + 1] * 1.4
+          colors[i] = soilSide.r * shade
+          colors[i + 1] = soilSide.g * shade
+          colors[i + 2] = soilSide.b * shade
+        }
         const geometry = batch.geometry()
         geometry.computeBoundingSphere()
         const mesh = fixed(group.rangeGround, geometry)
