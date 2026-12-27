@@ -51,7 +51,10 @@ Old flat tiles omit the grid. Ground and rigid cells share the same voxel scale.
 A Rifleman rocket or HE burst reaching exposed ground lowers the center
 more than the rim. Repeated hits deepen it to a cap. Adjacent depressions
 form trenches. Protect spawn, the return lane and foundations. Leave authored
-rigid anchors fixed. No soil overhangs or undermining.
+rigid anchors fixed. Both timber wall lanes allow excavation up to the
+standing wall feet. Within a wall tile, test cover and support per voxel
+column against the pre-impact wall. A later blast can dig through a breach.
+No soil overhangs or undermining.
 
 Compose the depth with the ground sampled by terrainBase and terrainGrid.
 Use the same edited surface for rendered tops and sides, topAt, traceGround,

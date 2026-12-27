@@ -9,7 +9,7 @@ import { worldPolicy, resolveWorldPolicy, SPRENGLPATZ_ID } from './public/world-
 import { queueRangeImpact, createRangeImpact, RANGE_GRENADE_REFILL_TICKS } from './public/range-impact.js'
 import { SHOP_ITEMS, GUNS, PRIMARIES, WEAPONS } from './public/rifle.js'
 import { shopState } from './public/rifle-skills.js'
-import { raycast, topAt, moveBody } from './public/voxel-world.js'
+import { raycast, topAt, moveBody, groundFloor } from './public/voxel-world.js'
 import { rifleRadius, rangerHeight } from './public/camp-map.js'
 import { ensureRangeStructure, applyRangeStructureBatch } from './public/range-structure.js'
 import { structureHealth, encodeStructureEdits, decodeStructureEdits } from './public/structure-damage.js'
@@ -165,6 +165,30 @@ test('rocket and explosive impacts use the authoritative shape and edit cover', 
   assert.equal(JSON.stringify(g.range.lastBatch), impactsBefore, 'flash never queued an impact')
   assert.equal(JSON.stringify(g.range.edits), editsBefore, 'flash never edited the world')
   assert.equal(g.range.grenadeBursts.some(b => b.kind === 'flash'), false)
+})
+
+test('rockets excavate the exposed lane and wall tile without digging through intact cover', () => {
+  for (const [row, pitch] of [[10, 0], [16, -0.065]]) {
+    const g = range()
+    const f = deploy(g)
+    Object.assign(f, { a: 3.5, b: row, z: 0, grounded: true })
+    fire(g, 1, Math.PI / 2, pitch)
+    ticks(g, 12)
+    const impact = g.range.lastBatch.impacts[0]
+    if (pitch === 0) assert.equal(impact.hit.ownerId, 'wall:front')
+    else assert.equal(impact.origin.z, 0)
+    for (const a of [11.4, 11.6, 11.8])
+      assert.ok(groundFloor(g, a, row) < 0, 'exposed soil at ' + [a, row])
+    assert.equal(groundFloor(g, 12, row), 0)
+    assert.equal(groundFloor(g, 12.2, row), 0)
+    const saved = structuredClone(snapshotState(g))
+    const copy = {}
+    assert.equal(restoreState(copy, saved), true)
+    assert.equal(groundFloor(copy, 11.8, row), groundFloor(g, 11.8, row))
+    const wall = saved.game.range.terrain.depths.find(([id]) => id === row * g.width + 12)
+    wall.pop() // Flattening the entire tile would undercut the remaining posts.
+    assert.equal(restoreState({}, saved), false)
+  }
 })
 
 test('HE cracks the wall, opens a sight line before a body fits, then widens a walkable breach', () => {
@@ -461,12 +485,13 @@ test('Sprengplatz creates, fires, saves, reconnects and resets across the server
     assert.equal(await action(server.port, a, { kind: 'rangerTrigger', down: true, yaw: Math.PI / 2, pitch: 0 }), 204)
     assert.equal(await action(server.port, a, { kind: 'rangerTrigger', down: false, yaw: Math.PI / 2, pitch: 0, press: 1 }), 204)
     await waitFor(() => savedRun(stateFile, run.id)?.game.range?.lastBatch?.impacts?.some(i => i.weapon === 'rocket'))
+    const wallRevision = savedRun(stateFile, run.id).game.range.terrain.revision
     // A second player throws HE onto exposed soil, independent of the wall hit.
     assert.equal(await action(server.port, b, { kind: 'select', slot: 4 }), 204)
     for (const down of [true, false]) assert.equal(await action(server.port, b, {
       kind: 'rangerTrigger', down, yaw: Math.PI / 2, pitch: 0, press: 1,
     }), 204)
-    await waitFor(() => savedRun(stateFile, run.id)?.game.range?.terrain?.depths?.length)
+    await waitFor(() => savedRun(stateFile, run.id)?.game.range?.terrain?.revision > wallRevision)
     const saved = savedRun(stateFile, run.id).game
     assert.ok(saved.range.edits.revision > 0)
     await waitFor(() => b.snapshot.range.edits?.revision === saved.range.edits.revision)

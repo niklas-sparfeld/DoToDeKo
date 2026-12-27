@@ -36,9 +36,6 @@ function tileSet(predicate) {
 }
 export const RANGE_PROTECTED_TILES = tileSet((col, row) =>
   (col >= 2 && col <= 5 && row >= 8 && row <= 12) ||
-  // Protected throat of the front and control wall lanes keeps breaches
-  // walkable while leaving the open ground around them excavatable.
-  (col >= 11 && col <= 14 && (row === 10 || row === 16)) ||
   col <= 1 || col >= W - 2 || row <= 1 || row >= H - 2)
 
 // Authored one-tile staircase on the protected northern rim. Each 4-voxel
@@ -54,8 +51,9 @@ export function rangeFoundationTiles() {
   if (foundationTiles) return foundationTiles
   foundationTiles = new Set()
   for (const object of rangeObjects()) {
-    // Keep the whole footprint of every authored solid intact so excavation
-    // can never undermine a wall, support, target or trunk/crown anchor.
+    // Thin range walls share a tile with exposed soil. Their live base
+    // columns are protected at voxel resolution by the excavation pass.
+    if (object.kind === 'wall') continue
     for (const box of object.boxes) {
       const [x, , z, w, , d] = box
       const left = Math.floor(x - w / 2 + 0.5)

@@ -176,7 +176,7 @@ console.log('range ordinary tick p95/p99 (ms)', percentile(ordinary, 0.95), perc
   'rigid bytes', Buffer.byteLength(JSON.stringify(range.range.edits)),
   'soil bytes', range.range.terrain ? Buffer.byteLength(JSON.stringify(range.range.terrain)) : 0)
 
-// Fill every editable tile to a climbable depth. Measure the complete soil
+// Fill every wholly editable tile to a climbable depth. Measure the complete soil
 // record separately from the rigid payload and from transport compression.
 if (soil && range.range.terrain) {
   const { ensureRangeGround, encodeRangeGroundEdits } = soil
@@ -188,7 +188,8 @@ if (soil && range.range.terrain) {
   if (act(dense, { kind: 'deploy', type: 'ranger' }, undefined, 1)) throw Error('Dense range deploy failed')
   const ground = ensureRangeGround(dense)
   for (let i = 0; i < W * H; i++) {
-    if (!rangeProtectedTile(i % W, Math.floor(i / W)) && !rangeStaticVolume().has(i))
+    const col = i % W, row = Math.floor(i / W)
+    if (!rangeProtectedTile(col, row) && !rangeStaticVolume().has(i) && !dense.structureState.partsAt(col, row).length)
       ground.depths.set(i, RANGE_MOVEMENT_PROFILE.maxUp)
   }
   dense.range.terrain = encodeRangeGroundEdits(ground, { revision: 1 })

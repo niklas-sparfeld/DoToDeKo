@@ -450,8 +450,18 @@ export function normalizeRangeState(g) {
     if (f?.moveDebt !== undefined)
       f.moveDebt = normalizeMovementDebt(f.moveDebt, profile ?? RANGE_MOVEMENT_PROFILE)
   }
-  normalizeRangeGround(g)
-  normalizeRangeStructure(g)
+  const soil = normalizeRangeGround(g)
+  const structures = normalizeRangeStructure(g)
+  // Mixed wall tiles may contain cuts, but never below a standing foot.
+  for (const [id, depth] of soil.depths) {
+    const grid = soil.relief.get(id)?.grid
+    for (const part of structures.partsAt(id % W, Math.floor(id / W))) {
+      const base = part.layers[0]
+      if (!base) continue
+      for (let i = 0; i < base.length; i++)
+        if ((base[i] & 1) && grid?.[i] !== depth) throw Error('Unsupported range foundation')
+    }
+  }
   prepareRangeExits(g)
   return g
 }

@@ -115,7 +115,10 @@ export function proposeRangeTerrainCuts(g, impacts, options = {}) {
         const dz = Math.max(0, Math.abs(origin.b - row) - 0.5) * 32
         if (dx * dx + dz * dz >= radius * radius) continue
         const grid = state.relief.get(index)?.grid
-        if (sheltered && (dx || dz)) {
+        // A ray to the centre of a wall tile hits the wall even when the
+        // near half is bare soil. Resolve cover per column on these tiles.
+        const parts = tileOwners?.has(col + ',' + row) ? g.structureState.partsAt(col, row) : null
+        if (!parts && sheltered && (dx || dz)) {
           const top = ((grid?.[528] ?? 0) - startDepth) / 32
           if (raycast(g, sight, { a: col, b: row, z: top + 0.002 }) < 1 - 1e-5) continue
         }
@@ -129,6 +132,11 @@ export function proposeRangeTerrainCuts(g, impacts, options = {}) {
           const span = radius * radius - dy * dy
           const radial = (x0 + x) ** 2 + (z0 + z) ** 2
           if (radial >= span || depth === MAX_RANGE_DEPTH) continue
+          if (parts) {
+            if (parts.some(part => part.layers[0]?.[i] & 1)) continue
+            const target = { a: col + (x - 15.5) / 32, b: row + (z - 15.5) / 32, z: -depth / 32 + 0.002 }
+            if (raycast(g, sight, target) < 1 - 1e-5) continue
+          }
           if (!added) cuts.set(index, added = new Uint8Array(1024))
           const cut = Math.ceil(maxCut * (1 - Math.sqrt(radial / span)))
           added[i] = Math.min(MAX_RANGE_DEPTH, added[i] + cut)

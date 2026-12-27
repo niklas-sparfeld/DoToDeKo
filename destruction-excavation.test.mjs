@@ -86,8 +86,7 @@ test('explosives dig a radial crater that deepens to a cap while preserving prot
   const f = deploy(g)
   Object.assign(f, { a: 8.5, b: 15.5, z: 0, vz: 0, grounded: true, cooldown: 0, reload: 0 })
   const hill = 11 * W + 7
-  const protectedBefore = rangeProtectedTile(11, 10)
-  assert.equal(protectedBefore, true)
+  assert.equal(rangeProtectedTile(3, 10), true)
   assert.equal(topAt(g, 7, 11, 0.16, rangerHeight), 0)
   blast(g, f)
   const first = rangeDepthAt(g, hill)
@@ -100,7 +99,6 @@ test('explosives dig a radial crater that deepens to a cap while preserving prot
       rim = Math.max(rim, value)
     }
   assert.ok(-32 * topAt(g, 7, 11, 0, 0) > rim, 'the center is deeper than its rim')
-  assert.equal(rangeDepthAt(g, tile(11, 10)), 0, 'the protected wall-lane throat stays intact')
   assert.equal(rangeDepthAt(g, tile(22, 5)), 0, 'building foundations stay intact')
   assert.equal(rangeDepthAt(g, tile(3, 10)), 0, 'the spawn strip stays intact')
   assert.ok(topAt(g, 7, 11, 0.16, rangerHeight) < 0)
