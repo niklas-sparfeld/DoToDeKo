@@ -1,4 +1,8 @@
 import { ironwoodRecipes, ironwoodRecipePreview, recipeState } from './ironwood.js'
+import { controllerName } from './roster.js'
+import { rules } from './config.js'
+import { tradeFor, towerTrade } from './watch-trades.js'
+import { constructionSlotError } from './construction.js'
 import { t, content } from './i18n.js'
 import { reasonText } from './messages.js'
 
@@ -41,8 +45,9 @@ export function createRecipeHud(app, send, update) {
     const anchor = ownMark?.tiles[0]
     const plans = state.recipePlans.filter(p => p.player === mine)
     const weapons = state.weapons.filter(w => w.owners.includes(mine))
-    const key = JSON.stringify([g.branch, mine, recipe, anchor, app.online, app.tool, requests, plans,
-      weapons.map(w => w.id), ownMark && [g.gold, g.towers.map(t => [t.i, t.type, t.weapon]),
+    const trade = tradeFor(g, mine)
+    const key = JSON.stringify([g.branch, g.phase, mine, trade, recipe, anchor, app.online, app.tool, requests, plans,
+      weapons.map(w => w.id), ownMark && [g.gold, g.seats, state.tuning.slots, g.towers.map(t => [t.i, t.type, t.weapon, t.owner]),
         g.party.map(h => h.orders?.map(o => o.i)), g.blueprintJobs?.map(j => j.i)]])
     if (key === signature) return
     signature = key
@@ -75,15 +80,25 @@ export function createRecipeHud(app, send, update) {
       const error = preview.error ?? preview.invalid?.[0]?.error
       if (error) label(reasonText(error))
       else if (!preview.usingRecipePlan) {
+        const missing = preview.missing.map(({ type }) => {
+          const def = rules.towers[type]
+          return content('tower', def.id, 'name', def.name)
+        })
+        if (missing.length) label(t('recipe.missing', { pieces: missing.join(', ') }))
+        if (preview.missing.some(({ type }) => towerTrade(type) !== trade)) label(t('recipe.borrowed'))
+        if (preview.owners.some(owner => owner !== mine))
+          label(t('recipe.owners', { names: preview.owners.map(owner => controllerName(g.run?.roster, owner)).join(', ') }))
+        const slotError = constructionSlotError(g, mine, preview.slots)
+        if (slotError) label(reasonText(slotError))
         label(t('recipe.quote', { slots: preview.slots, range: preview.reach, lost: preview.lostAuras.length }))
         action(t('recipe.combine') + ' · ' + t('common.goldShort', { amount: preview.cost }),
-          'combine', { recipe }, !preview.affordable)
+          'combine', { recipe }, !preview.affordable || !!slotError)
       }
       action(t('recipe.clear'), 'clearMark', { id: ownMark.id })
     }
     for (const plan of plans)
       action(name(plan.recipe) + ' · ' + t('recipe.cancel'), 'cancelRecipePlan', { id: plan.id })
     for (const weapon of weapons)
-      action(name(weapon.recipe) + ' (' + square(weapon) + ') · ' + t('recipe.split'), 'dismantle', { weaponId: weapon.id })
+      action(name(weapon.recipe) + ' (' + square(weapon) + ') · ' + t('recipe.split'), 'dismantle', { weaponId: weapon.id }, g.phase !== 'plan')
   }
 }
