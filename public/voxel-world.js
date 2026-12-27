@@ -9,6 +9,7 @@ import { rules } from './config.js'
 import { tower, towerScale, landmarkModel, barricadeModel } from './voxel-models.js'
 import { campModels, yardModels } from './cover-models.js'
 import { rangeModels, rangeStaticModels } from './range-models.js'
+import { rangeDepthAt } from './range-ground.js'
 import { SPRENGLPATZ_VERSION, isSprengplatz } from './world-policy.js'
 import { compile, columnTop, columnCeiling, tiltedBox, traceGround, grid, enter, crossing, traceTile } from './voxel-grid.js'
 import { crossing as stepCrossing, resolveMovementProfile, validMovementDebt } from './movement.js'
@@ -173,7 +174,9 @@ export function resolve(g, col, row, out, overlay) {
     out.sectorMap = map
     out.id = id
     out.tile = rangeGroundTile
-    return 0
+    // Uniform per-tile depth lowers the authoritative floor and feeds the
+    // same base used by footprint, raycast and campOpen.
+    return -rangeDepthAt(g, row * W + col) / 32
   }
   const tile = staticTile(map, sector(g, map), id)
   for (const part of tile.parts) out.push(part)

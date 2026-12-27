@@ -1195,6 +1195,18 @@ export function mapAt(g, i) {
   const depth = g.mode === 'journey' ? sectorOf(g, i) : g.depth ?? 1
   const area = g.mode === 'journey' ? areaAt(depth, g) : g.area
   map = sectorMap(g.seed ?? 0, area, depth, g.savedLanes?.[depth], g.routeVersion)
+  if (map.area === 'range') {
+    // Per-run editable soil view; the immutable sector map stays seed-shared.
+    const rangeDepthAt = id => {
+      if (typeof g.rangeDepthAt === 'function') return g.rangeDepthAt(id)
+      const rows = g.range?.terrain?.depths
+      if (Array.isArray(rows)) for (const pair of rows) {
+        if (Array.isArray(pair) && pair[0] === id) return pair[1]
+      }
+      return 0
+    }
+    map = { ...map, rangeDepthAt }
+  }
   if (i >= 0 && i < size) cache.byTile[i] = map
   return map
 }

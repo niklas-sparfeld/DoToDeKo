@@ -9,7 +9,11 @@ import { fixtureAt } from './light-models.js'
 export const walker = { radius: 4/32, height: 20/32, step: 8/32 }
 const projections = new WeakMap()
 export const geometryRevision = g =>
-  g?.geometryRevision ?? g?.structureState?.revision ?? g?.edits?.revision ?? 0
+  g?.geometryRevision ?? Math.max(
+    g?.structureState?.revision ?? 0,
+    g?.edits?.revision ?? 0,
+    g?.range?.terrain?.revision ?? 0,
+  )
 
 // Merge identical horizontal runs on successive rows. This preserves holes
 // between rune posts and makes an exact swept square test cheap.

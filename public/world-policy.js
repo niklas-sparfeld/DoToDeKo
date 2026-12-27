@@ -22,8 +22,8 @@ export const SPRENGLPATZ_DEF = Object.freeze({
   permissions: Object.freeze({
     launcher: true,
     structural: true,
-    movementProfiles: false,
-    excavation: false,
+    movementProfiles: true,
+    excavation: true,
   }),
 })
 
@@ -65,3 +65,5 @@ export function worldPolicy(g) {
 
 export const launcherAllowed = g => worldPolicy(g).launcher
 export const structuralEditsAllowed = g => worldPolicy(g).structural
+export const movementProfilesAllowed = g => worldPolicy(g).movementProfiles
+export const excavationEditsAllowed = g => worldPolicy(g).excavation

@@ -21,7 +21,7 @@ import { coarseTerrain, terrainBytes, terrainLod, trimDetails, unpackMesh } from
 import {
   isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, isForestBoard, mapAt, elevationAt, fieldCell, cell, regionX, sectorWidth, areaAt, areaOf, sectorOf, localTile, fieldTile, forestX, isContinuation, GREATWOOD_WIDTH, GREATWOOD_HEIGHT,
   sectorMap, modelScale, yardFires, yardBarricades, yardBarricadeHeight, yardBarricadeCrossing, yardBarricadeRaised,
-  W,
+  W, H,
   START,
   x,
   y,
@@ -36,6 +36,7 @@ import { isBuilderType } from './builders.js'
 import { skinForSeat } from './skins.js'
 import { isSprengplatz } from './world-policy.js'
 import { ensureRangeStructure } from './range-structure.js'
+import { ensureRangeGround, MAX_RANGE_DEPTH, RANGE_DEPTH_BOTTOM_VOXELS } from './range-ground.js'
 import { buildStructureChunkMesh, replaceStructureMesh, disposeStructureMesh } from './structure-mesh.js'
 
 const up = new T.Vector3(0, 1, 0)
@@ -237,6 +238,14 @@ export function battlefield(canvas, { detailBudget } = {}) {
       for (const entry of group.rangeChunks.values()) disposeStructureMesh(entry.mesh, group.structure)
       group.rangeChunks.clear()
     }
+    if (group.rangeGroundChunks) {
+      for (const entry of group.rangeGroundChunks.values()) {
+        entry.mesh?.geometry?.dispose()
+        entry.mesh?.removeFromParent()
+      }
+      group.rangeGroundChunks.clear()
+    }
+    group.rangeGround?.removeFromParent()
     group.structure?.removeFromParent()
     group.forts?.removeFromParent()
     group.ghosts?.removeFromParent()
@@ -506,6 +515,98 @@ export function battlefield(canvas, { detailBudget } = {}) {
     renderer.shadowMap.needsUpdate = true
   }
 
+  // Range ground is a small authoritative heightfield. Rebuild only chunks
+  // whose tile depths changed, plus seam neighbours, from the same sparse
+  // depths used by collision and saves.
+  function syncRange(g) {
+    const state = ensureRangeGround(g)
+    const size = W * H
+    const current = new Uint8Array(size)
+    if (state) for (const [index, depth] of state.depths) {
+      if (index >= 0 && index < size) current[index] = depth
+    }
+    let group = terrainGroups.get(1)
+    if (!group || group.area !== 'range') {
+      if (group) {
+        terrainCache.delete(1)
+        terrainGroups.delete(1)
+        disposeGroup(group)
+      }
+      group = new T.Group()
+      Object.assign(group, {
+        area: 'range', mapDepth: 1, seed: g.seed, routeVersion: g.routeVersion,
+        width: g.width, rangeDepths: null, rangeGroundChunks: new Map(),
+      })
+      group.low = new T.Group()
+      group.rangeGround = new T.Group()
+      group.structure = new T.Group()
+      group.rangeChunks = new Map()
+      group.add(group.low, group.rangeGround, group.structure)
+      fixed(group, rangeBaseCamp())
+      terrainCache.set(1, group)
+      terrainGroups.set(1, group)
+      scene.add(group)
+      renderer.shadowMap.needsUpdate = true
+    }
+    const previous = group.rangeDepths
+    const dirtyChunks = new Set()
+    const chunkSize = 6, chunksX = Math.ceil(W / chunkSize), chunksY = Math.ceil(H / chunkSize)
+    const mark = index => {
+      const col = index % W, row = Math.floor(index / W)
+      dirtyChunks.add(Math.floor(col / chunkSize) + Math.floor(row / chunkSize) * chunksX)
+    }
+    if (!previous) {
+      for (let i = 0; i < size; i++) mark(i)
+    } else {
+      for (let i = 0; i < size; i++) {
+        if (previous[i] === current[i]) continue
+        mark(i)
+        const col = i % W, row = Math.floor(i / W)
+        if (col > 0) mark(i - 1)
+        if (col < W - 1) mark(i + 1)
+        if (row > 0) mark(i - W)
+        if (row < H - 1) mark(i + W)
+      }
+    }
+    for (const key of dirtyChunks) {
+      const old = group.rangeGroundChunks.get(key)
+      if (old) {
+        old.mesh?.geometry?.dispose()
+        old.mesh?.removeFromParent()
+        group.rangeGroundChunks.delete(key)
+      }
+      const cx = key % chunksX, cy = Math.floor(key / chunksX)
+      const startCol = cx * chunkSize, startRow = cy * chunkSize
+      const batch = new Batch()
+      for (let row = startRow; row < Math.min(H, startRow + chunkSize); row++) {
+        for (let col = startCol; col < Math.min(W, startCol + chunkSize); col++) {
+          const depth = current[row * W + col]
+          const top = -depth
+          const bottom = RANGE_DEPTH_BOTTOM_VOXELS
+          const b = batch.at(col, row)
+          b(0, bottom, 0, 32, top - bottom, 32, '#779e46',
+            (u, v) => 0.9 + 0.08 * Math.sin(u * 0.47 + v * 0.33))
+        }
+      }
+      if (batch.vertexCount) {
+        const geometry = batch.geometry()
+        geometry.computeBoundingSphere()
+        const mesh = fixed(group.rangeGround, geometry)
+        mesh.castShadow = false
+        mesh.receiveShadow = true
+        group.rangeGroundChunks.set(key, { mesh })
+      }
+    }
+    group.rangeDepths = current
+    group.ground = (a, b) => {
+      const col = Math.floor(a + 0.5), row = Math.floor(b + 0.5)
+      if (col < 0 || col >= W || row < 0 || row >= H) return 0
+      return -(current[row * W + col] ?? 0) / 32
+    }
+    syncRangeStructure(g, group)
+    if (dirtyChunks.size) renderer.shadowMap.needsUpdate = true
+  }
+
   function sync(g, depths, showGrid, focus, scale, pov) {
     const worldDepth = isForestBoard(g) ? g.branch + ':' + g.width
       : isSprengplatz(g) ? 'range:' + (g.run?.id ?? '') + ':' + (g.range?.version ?? 1) : sectorMapDepth(g, 1)
@@ -535,6 +636,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
       catalog = rules
     }
     if (isForestBoard(g)) return syncPatrol(g, showGrid)
+    if (isSprengplatz(g)) return syncRange(g)
     const visible = new Set(depths)
     for (const [depth, group] of terrainGroups) {
       if (visible.has(depth)) continue

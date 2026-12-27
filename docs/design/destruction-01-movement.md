@@ -117,7 +117,9 @@ ticks with uninterrupted play. Include a world with no profile selected.
   `playerRoute` accept `{ profile }` or a profile as their final argument.
 - A profile can come from `g.movementProfile`, from
   `g.movementProfiles[id]` via `g.movementProfileId`, or per actor via
-  `movementProfile`/`movementProfileId`. No production world selects one yet.
+  `movementProfile`/`movementProfileId`. The Sprengplatz range selects its
+  Rifleman profile through its versioned movement permission; other worlds
+  remain unselected unless they opt in.
 - Focused coverage lives in `terrain-movement.test.mjs`.
 
 ## Verification

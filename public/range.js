@@ -20,8 +20,13 @@ import {
 } from './range-impact.js'
 import {
   createRangeStructure, attachRangeStructure, normalizeRangeStructure, resetRangeStructure,
-  applyRangeStructureBatch, expireRangeStructureEvents, validateRangeStructureEdits,
+  expireRangeStructureEvents, validateRangeStructureEdits,
 } from './range-structure.js'
+import {
+  normalizeRangeGround, resetRangeGround, validateRangeGroundEdits,
+} from './range-ground.js'
+import { applyRangeWorldBatch, RANGE_MOVEMENT_PROFILE } from './range-terrain.js'
+import { normalizeMovementDebt, resolveMovementProfile } from './movement.js'
 
 const finite = value => typeof value === 'number' && Number.isFinite(value)
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value))
@@ -107,6 +112,8 @@ export function freshRangeState(seed, difficulty = 'normal') {
     range: newRangeStore(),
   }
   attachRangeStructure(g, createRangeStructure({ generation: g.range.generation }))
+  normalizeRangeGround(g)
+  if (worldPolicy(g).movementProfiles) g.movementProfile = RANGE_MOVEMENT_PROFILE
   return g
 }
 
@@ -210,6 +217,7 @@ const IntegerSlot = value => Number.isInteger(value) && value >= 0
 function placeRangeActor(g, f, { preferred = null, reset = false } = {}) {
   const [a, b] = rangeSpawnSpot(g, f, preferred)
   const i = cell(a, b, g.width)
+  delete f.moveDebt
   Object.assign(f, {
     type: 'ranger', team: 0, active: true, a, b, i, to: i,
     z: topAt(g, a, b, rifleRadius), vz: 0, grounded: true,
@@ -280,7 +288,11 @@ export function resetRange(g) {
   r.nextFillerId = 1
   r.structureEvents = []
   delete r.edits
+  delete r.terrain
   resetRangeStructure(g)
+  resetRangeGround(g)
+  if (worldPolicy(g).movementProfiles) g.movementProfile = RANGE_MOVEMENT_PROFILE
+  else delete g.movementProfile
   g.paused = false
   g.phase = 'play'
   g.countdown = 0
@@ -357,6 +369,14 @@ export function validRangeState(state) {
   if (!validOrdnance(r)) return false
   if ((r.structureEvents?.length ?? 0) > 64) return false
   if (r.edits !== undefined && !validateRangeStructureEdits(r.edits, { generation: r.generation })) return false
+  if (r.terrain !== undefined &&
+      !validateRangeGroundEdits(r.terrain, { generation: r.generation })) return false
+  for (const f of state.party ?? []) {
+    if (f && f.moveDebt !== undefined &&
+        !Number.isInteger(f.moveDebt)) return false
+    if (f && f.moveDebt !== undefined &&
+        normalizeMovementDebt(f.moveDebt, RANGE_MOVEMENT_PROFILE) !== f.moveDebt) return false
+  }
   if (r.impacts !== undefined && (!Array.isArray(r.impacts) ||
       r.impacts.length > 64 || !r.impacts.every(validRangeImpact))) return false
   if (r.lastBatch !== undefined && r.lastBatch !== null) {
@@ -369,9 +389,9 @@ export function validRangeState(state) {
   }
   if (r.saved !== undefined && (r.saved === null || typeof r.saved !== 'object' || Array.isArray(r.saved))) return false
   if (r.buyOrders !== undefined && !Array.isArray(r.buyOrders)) return false
-  // The structure codec bounds edits by blueprint cells. Dense durability
-  // pairs can legitimately exceed the generic event array limit.
-  const { edits, ...records } = r
+  // The rigid and soil codecs bound their own records. Dense durability or
+  // sparse depth pairs can legitimately exceed the generic event array limit.
+  const { edits, terrain, ...records } = r
   if (!finiteDeep(records)) return false
   return true
 }
@@ -421,6 +441,14 @@ export function normalizeRangeState(g) {
     if (!(f.grenades.explosive > 0) && !finite(f.grenadeRefillAt))
       f.grenadeRefillAt = (g.range.time ?? 0) + RANGE_GRENADE_REFILL_TICKS
   }
+  const profile = worldPolicy(g).movementProfiles ? RANGE_MOVEMENT_PROFILE : null
+  if (profile) g.movementProfile = profile
+  else delete g.movementProfile
+  for (const f of g.party) {
+    if (f?.moveDebt !== undefined)
+      f.moveDebt = normalizeMovementDebt(f.moveDebt, profile ?? RANGE_MOVEMENT_PROFILE)
+  }
+  normalizeRangeGround(g)
   normalizeRangeStructure(g)
   return g
 }
@@ -454,8 +482,14 @@ function rangeTravel(g, f, { da, db, jump, crouch: orderCrouch }) {
   if (f.crouch && !orderCrouch && topAt(g, f.a, f.b, rifleRadius, f.z + rangerHeight) <= f.z)
     f.crouch = false
   if (orderCrouch) f.crouch = true
-  const { ground, z } = moveBody(g, f, da, db, f.z + f.vz, rifleRadius, heightOf(f))
-  f.grounded = z <= ground || (f.grounded && f.vz <= 0 && f.z - ground <= 0.16)
+  const profile = resolveMovementProfile(g, f)
+  const requested = Math.hypot(da, db)
+  const stride = 0.15 * (f.crouch ? 0.58 : 1) * (f.slow ? 0.52 : 1)
+  const budget = requested > 0 ? requested : stride
+  const { ground, z } = moveBody(g, f, da, db, f.z + f.vz, rifleRadius, heightOf(f), profile,
+    profile ? { budget } : undefined)
+  const drop = profile ? profile.maxDown / 32 : 0.16
+  f.grounded = z <= ground || (f.grounded && f.vz <= 0 && f.z - ground <= drop)
   f.z = f.grounded ? ground : z
   if (f.grounded) f.vz = 0
   f.i = f.to = worldCell(g, f.a, f.b) ?? f.i
@@ -636,7 +670,7 @@ export function stepRange(g) {
   }
   stepRifleSkills(g)
   const batch = flushRangeImpacts(g)
-  if (batch) applyRangeStructureBatch(g, batch)
+  if (batch) applyRangeWorldBatch(g, batch)
 }
 
-export { SPRENGLPATZ_ID, SPRENGLPATZ_VERSION }
+export { SPRENGLPATZ_ID, SPRENGLPATZ_VERSION, RANGE_MOVEMENT_PROFILE }

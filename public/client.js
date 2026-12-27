@@ -33,6 +33,7 @@ import { createInput } from './input.js'
 import { createCamp } from './camp-client.js'
 import { isSprengplatz } from './world-policy.js'
 import { ensureRangeStructure } from './range-structure.js'
+import { ensureRangeGround } from './range-ground.js'
 import { createNet } from './net.js'
 import { createMotion } from './motion.js'
 import { createProfile, renderSkinOptions, normalizeProfile } from './profile.js'
@@ -828,7 +829,10 @@ function handleSnapshot(snapshot) {
   cancelRestartIfChanged(snapshot)
   room?.close()
   if (lobby?.isOpen()) lobby.close()
-  if (isSprengplatz(snapshot)) ensureRangeStructure(snapshot)
+  if (isSprengplatz(snapshot)) {
+    ensureRangeStructure(snapshot)
+    ensureRangeGround(snapshot)
+  }
   if (pendingCatalog) {
     const data = pendingCatalog
     pendingCatalog = null

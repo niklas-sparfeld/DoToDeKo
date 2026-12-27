@@ -1,0 +1,170 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { fresh, step, snapshotState, restoreState } from './public/game.js'
+import { act } from './tests/helpers.mjs'
+import { SPRENGLPATZ_ID, worldPolicy } from './public/world-policy.js'
+import { RANGE_AUTHORED_STEPS, rangeProtectedTile } from './public/range-models.js'
+import { rangeDepthAt, attachRangeGround, createRangeGroundState, validateRangeGroundEdits, MAX_RANGE_DEPTH } from './public/range-ground.js'
+import { validateRangeTerrainExits, RANGE_MOVEMENT_PROFILE } from './public/range-terrain.js'
+import { directedEdge } from './public/navigation.js'
+import { resolveMovementProfile } from './public/movement.js'
+import { topAt, raycast } from './public/voxel-world.js'
+import { rifleRadius, rangerHeight } from './public/camp-map.js'
+import { cell } from './public/world.js'
+
+const input = { yaw: Math.PI / 2, pitch: 0, forward: 0, right: 0, fire: false, reload: false, jump: false, crouch: false, slow: false }
+const range = (seed = 7) => fresh('endless', 1, seed, 'normal', undefined, SPRENGLPATZ_ID)
+const ticks = (g, n) => { for (let i = 0; i < n; i++) step(g) }
+const tile = (a, b) => b * 31 + a
+function deploy(g, player = 1) {
+  assert.equal(act(g, { kind: 'deploy', type: 'ranger' }, player), undefined)
+  return g.party.find(h => h.player === player)
+}
+function aim(g, player, yaw, pitch = 0, extra = {}) {
+  return act(g, { kind: 'campInput', input: { ...input, yaw, pitch, ...extra } }, player)
+}
+function blast(g, f) {
+  f.grenades.explosive = 1
+  assert.equal(act(g, { kind: 'select', slot: 4 }, 1), undefined)
+  const yaw = Math.atan2(-0.5, 1.5)
+  assert.equal(act(g, { kind: 'rangerTrigger', down: true, yaw, pitch: -0.35 }, 1), undefined)
+  assert.equal(act(g, { kind: 'rangerTrigger', down: false, yaw, pitch: -0.35, press: f.pressId }, 1), undefined)
+  for (let i = 0; i < 80; i++) {
+    step(g)
+    if (g.range.lastBatch?.tick === g.tick) return g.range.lastBatch
+  }
+  throw Error('grenade did not detonate')
+}
+
+test('Sprengplatz enables movement profiles on authored steps and persists bounded debt', () => {
+  const g = range()
+  const f = deploy(g)
+  assert.deepEqual(worldPolicy(g), {
+    launcher: true, structural: true, movementProfiles: true, excavation: true,
+  })
+  const profile = resolveMovementProfile(g, f)
+  assert.deepEqual(profile, RANGE_MOVEMENT_PROFILE)
+  assert.ok(RANGE_AUTHORED_STEPS.length >= 3)
+  const step0 = RANGE_AUTHORED_STEPS[0]
+  const before = directedEdge(g, tile(step0.col - 1, step0.row), tile(step0.col, step0.row), profile,
+    { body: { radius: rifleRadius, height: rangerHeight } })
+  assert.equal(before, step0.heightVoxels * profile.upCost)
+  // Walking the authored staircase pays the same directional step cost.
+  const back = directedEdge(g, tile(step0.col, step0.row), tile(step0.col - 1, step0.row), profile,
+    { body: { radius: rifleRadius, height: rangerHeight } })
+  assert.equal(back, step0.heightVoxels * profile.downCost)
+  Object.assign(f, { a: step0.col - 1.5, b: step0.row, z: 0, vz: 0, grounded: true, moveDebt: 0 })
+  let entered = false
+  for (let n = 0; n < 80 && !entered; n++) {
+    aim(g, 1, Math.PI / 2, 0, { forward: 1 })
+    step(g)
+    if (f.moveDebt > 0) entered = true
+  }
+  assert.equal(entered, true)
+  assert.ok(f.z > 0)
+  const saved = snapshotState(g)
+  const copy = range()
+  assert.equal(restoreState(copy, saved), true)
+  assert.equal(copy.party[0].moveDebt, f.moveDebt)
+  assert.deepEqual(copy.movementProfile, profile)
+  // Unbounded forged debt is rejected and reset clears it with the generation.
+  const bad = structuredClone(saved)
+  bad.game.party[0].moveDebt = 1_000_001
+  assert.equal(restoreState({}, bad), false)
+  assert.equal(act(g, { kind: 'reset' }, 1), undefined)
+  assert.equal(g.party[0].moveDebt, undefined)
+  assert.equal(g.range.terrain, undefined)
+})
+
+test('explosives dig a radial crater that deepens to a cap while preserving protected ground', () => {
+  const g = range()
+  const f = deploy(g)
+  Object.assign(f, { a: 8.5, b: 15.5, z: 0, vz: 0, grounded: true, cooldown: 0, reload: 0 })
+  const hill = 11 * 31 + 7
+  const protectedBefore = rangeProtectedTile(11, 10)
+  assert.equal(protectedBefore, true)
+  assert.equal(topAt(g, 7, 11, 0.16, rangerHeight), 0)
+  blast(g, f)
+  const first = rangeDepthAt(g, hill)
+  assert.ok(first > 0 && first <= MAX_RANGE_DEPTH)
+  let rim = 0
+  for (let row = 10; row <= 12; row++)
+    for (let col = 6; col <= 8; col++) {
+      const value = rangeDepthAt(g, tile(col, row))
+      if (col === 7 && row === 11) continue
+      rim = Math.max(rim, value)
+    }
+  assert.ok(first > rim, 'the center is deeper than its rim')
+  assert.equal(rangeDepthAt(g, tile(11, 10)), 0, 'the protected wall-lane throat stays intact')
+  assert.equal(rangeDepthAt(g, tile(22, 5)), 0, 'building foundations stay intact')
+  assert.equal(rangeDepthAt(g, tile(3, 10)), 0, 'the spawn strip stays intact')
+  assert.ok(topAt(g, 7, 11, 0.16, rangerHeight) < 0)
+  const hit = raycast(g, { a: 7, b: 11, z: 1 }, { a: 7, b: 11, z: -1 })
+  assert.ok(Math.abs((1 - 2 * hit) - topAt(g, 7, 11, 0, 0)) < 0.02)
+  for (let n = 0; n < 3; n++) blast(g, f)
+  assert.equal(rangeDepthAt(g, hill), MAX_RANGE_DEPTH)
+  assert.equal(g.range.terrain.revision, g.structureState.revision)
+  assert.equal(g.range.terrain.generation, g.range.generation)
+})
+
+test('terrain edits round-trip through validated range saves and reject tampering', () => {
+  const g = range()
+  const f = deploy(g)
+  Object.assign(f, { a: 8.5, b: 15.5, z: 0, vz: 0, grounded: true, cooldown: 0, reload: 0 })
+  blast(g, f)
+  const depth = rangeDepthAt(g, 11 * 31 + 7)
+  assert.ok(depth > 0)
+  const snapshot = JSON.parse(JSON.stringify(snapshotState(g)))
+  const copy = {}
+  assert.equal(restoreState(copy, snapshot), true)
+  assert.equal(rangeDepthAt(copy, 11 * 31 + 7), depth)
+  assert.equal(topAt(copy, 7, 11, 0.16, rangerHeight), topAt(g, 7, 11, 0.16, rangerHeight))
+  for (const alter of [
+    r => { r.terrain.depths[0][1] = MAX_RANGE_DEPTH + 1 },
+    r => { r.terrain.depths[0][1] = 0 },
+    r => { r.terrain.depths[0][0] = tile(3, 10) },
+    r => { r.terrain.generation += 1 },
+    r => { r.terrain.version += 1 },
+    r => { r.terrain.depths.reverse() },
+    r => { r.terrain.depths.push(r.terrain.depths[0].slice()) },
+  ]) {
+    const bad = structuredClone(snapshot)
+    alter(bad.game.range)
+    assert.equal(restoreState({}, bad), false)
+  }
+  assert.equal(validateRangeGroundEdits(g.range.terrain, { generation: g.range.generation }), true)
+  assert.equal(act(g, { kind: 'reset' }, 1), undefined)
+  assert.equal(g.range.terrain, undefined)
+  assert.equal(rangeDepthAt(g, 11 * 31 + 7), 0)
+})
+
+test('unsafe staged surfaces fail directed return-exit validation', () => {
+  const g = range()
+  deploy(g)
+  const old = g.rangeGroundState
+  const candidate = createRangeGroundState({ generation: g.range.generation, revision: old.revision })
+  // A deep pit with no gradual exit traps every floor inside it.
+  for (let row = 13; row <= 15; row++) for (let col = 8; col <= 10; col++)
+    candidate.depths.set(tile(col, row), MAX_RANGE_DEPTH)
+  attachRangeGround(g, candidate)
+  const rejected = validateRangeTerrainExits(g, RANGE_MOVEMENT_PROFILE)
+  assert.equal(rejected.ok, false)
+  assert.equal(rejected.reason, 'exits')
+  // A shallow ramp into the same depression keeps a directed walk back out.
+  candidate.depths.set(tile(8, 12), 4)
+  candidate.depths.set(tile(9, 12), 8)
+  const allowed = validateRangeTerrainExits(g, RANGE_MOVEMENT_PROFILE)
+  assert.equal(allowed.ok, true)
+  attachRangeGround(g, old)
+  assert.equal(validateRangeTerrainExits(g, RANGE_MOVEMENT_PROFILE).ok, true)
+  // A live player inside a blocked depression also rejects the candidate.
+  const trapped = createRangeGroundState({ generation: g.range.generation, revision: old.revision })
+  for (let row = 13; row <= 15; row++) for (let col = 8; col <= 10; col++)
+    trapped.depths.set(tile(col, row), MAX_RANGE_DEPTH)
+  const f = g.party[0]
+  Object.assign(f, { a: 9, b: 14, z: -MAX_RANGE_DEPTH / 32, grounded: true })
+  attachRangeGround(g, trapped)
+  assert.equal(validateRangeTerrainExits(g, RANGE_MOVEMENT_PROFILE).ok, false)
+  attachRangeGround(g, old)
+  Object.assign(f, { a: 3.5, b: 10, z: 0, grounded: true })
+})

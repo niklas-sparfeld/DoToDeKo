@@ -36,9 +36,45 @@ function tileSet(predicate) {
 }
 export const RANGE_PROTECTED_TILES = tileSet((col, row) =>
   (col >= 2 && col <= 5 && row >= 8 && row <= 12) ||
+  // Protected throat of the front and control wall lanes keeps breaches
+  // walkable while leaving the open ground around them excavatable.
+  (col >= 11 && col <= 14 && (row === 10 || row === 16)) ||
   col <= 1 || col >= W - 2 || row <= 1 || row >= H - 2)
-export const rangeProtectedTile = (col, row) =>
-  RANGE_PROTECTED_TILES.has(row * W + col)
+
+// Authored one-tile staircase on the protected northern rim. Each 4-voxel
+// rise is within the Rifleman profile, so movement profiles can be exercised
+// without turning on ground excavation.
+export const RANGE_AUTHORED_STEPS = Object.freeze(
+  [4, 8, 12, 16, 12, 8, 4].map((height, index) =>
+    Object.freeze({ col: 9 + index, row: 1, heightVoxels: height })),
+)
+
+let foundationTiles = null
+export function rangeFoundationTiles() {
+  if (foundationTiles) return foundationTiles
+  foundationTiles = new Set()
+  for (const object of rangeObjects()) {
+    // Keep the whole footprint of every authored solid intact so excavation
+    // can never undermine a wall, support, target or trunk/crown anchor.
+    for (const box of object.boxes) {
+      const [x, , z, w, , d] = box
+      const left = Math.floor(x - w / 2 + 0.5)
+      const right = Math.floor(x + w / 2 + 0.5 - 1e-6)
+      const near = Math.floor(z - d / 2 + 0.5)
+      const far = Math.floor(z + d / 2 + 0.5 - 1e-6)
+      for (let row = near; row <= far; row++)
+        for (let col = left; col <= right; col++)
+          if (col >= 0 && col < W && row >= 0 && row < H) foundationTiles.add(row * W + col)
+    }
+  }
+  return foundationTiles
+}
+
+export function rangeProtectedTile(col, row) {
+  if (col < 0 || col >= W || row < 0 || row >= H) return true
+  if (RANGE_PROTECTED_TILES.has(row * W + col)) return true
+  return rangeFoundationTiles().has(row * W + col)
+}
 
 const timber = 0x825032, timberLight = 0x995f39, timberDark = 0x593528, timberCap = 0xd59f63
 const stone = 0x89857e, stoneDark = 0x6d6862, stoneLight = 0xaaa59d, slate = 0x5f5a56
@@ -130,6 +166,14 @@ export function rangeStaticModels(box) {
   for (let b = 2; b < H - 1; b += 3) {
     for (const a of [0.4, W - 1.4]) box(a, 0, b, 0.38, 0.62, 0.38, stoneDark)
   }
+
+  // Authored steps for movement-profile checks. These are fixed scenery, not
+  // structural edits, and stand on protected rim ground.
+  for (const step of RANGE_AUTHORED_STEPS) {
+    box(step.col, 0, step.row, 0.94, step.heightVoxels / 32, 0.94,
+      step.heightVoxels === 16 ? stoneLight : step.heightVoxels === 4 ? timberCap : stone,
+      undefined, stoneTrimMeta)
+  }
 }
 
 // Addressable rigid objects. Each entry carries its own anchor tile and
@@ -184,3 +228,6 @@ export function rangeModels(box) {
   rangeStaticModels(box)
   for (const object of rangeObjects()) for (const args of object.boxes) box(...args)
 }
+
+// Keep the exported protected set aligned with the foundation tiles too.
+for (const id of rangeFoundationTiles()) RANGE_PROTECTED_TILES.add(id)

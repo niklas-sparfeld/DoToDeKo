@@ -1,6 +1,6 @@
 # 04 · Excavation and integration
 
-[Destructible worlds](destruction.md) · Planned work. Paths below are relative to the repository root or public/.
+[Destructible worlds](destruction.md) · Integrated. Original scope follows. Paths below are relative to the repository root or public/.
 
 Start after 01 and the playable 02 + 03 breach. Own terrain.js, land.js,
 voxel-world.js ground sampling and the final range tick, save and navigation
@@ -98,6 +98,34 @@ double revision and an unchanged fixed-ground range when excavation is off.
 Repeat the destruction benchmark with maximal legal terrain edits and record
 server tick, route recomputation, patch size and client frame costs.
 
+## Implemented contracts
+
+- `public/world-policy.js` enables the independent `movementProfiles` and
+  `excavation` permissions for the versioned Sprengplatz definition; unknown,
+  unversioned or other worlds keep them off. `range-impact.js` queues a
+  Rifleman impact when either structural or excavation edits are permitted.
+- `public/range-models.js` owns `RANGE_AUTHORED_STEPS` on the protected rim,
+  the protected spawn/return lane and rigid foundation footprints.
+- `public/range-ground.js` owns the versioned sparse integer depth state
+  (`g.range.terrain`, outside the rigid codec), validation, normalization,
+  reset and non-enumerable runtime lookup used by collision.
+- `public/range-terrain.js` owns `RANGE_MOVEMENT_PROFILE`, deterministic
+  radial soil cuts from one impact batch, directed reverse-reachability exit
+  validation (including live players and every standable/jump landing floor),
+  atomic soil rejection, and shared geometry revision commits. Runtime soil is
+  staged against surviving rigid solids; rejected soil keeps rigid results.
+- `public/range.js` uses the profile and debt in `rangeTravel`, validates
+  bounded saved debt and normalizes forged values, and dispatches one combined
+  rigid/soil batch per tick. Reset clears depths, debt, edits and ordnance with
+  the generation.
+- `public/voxel-world.js`, `public/terrain.js`, `public/world.js` and
+  `public/scene.js` share the edited surface for collision, raycasts, aiming,
+  grenades, feet, rendered tops/sides and dirty-chunk meshes. Two-tab updates,
+  restart, reconnect and reset all rebuild from the same validated payload.
+- Focused coverage lives in `destruction-excavation.test.mjs` and
+  `destruction-range.test.mjs`; `destruction-bench.mjs` reports the
+  excavation workload alongside structural costs.
+
 ## Verification
 
 Run the focused checks from the repository root, then the full suite.
@@ -105,7 +133,7 @@ Follow [development](../development.md) for desktop and multiplayer checks.
 Keep simulation deterministic at 20 Hz and preserve existing worlds and saves.
 
 ```sh
-mise x node@24.20.0 -- node --test terrain-movement.test.mjs destruction.test.mjs destruction-range.test.mjs navigation.test.mjs traversal.test.mjs collision.test.mjs voxel.test.mjs rifle-skills.test.mjs endless.test.mjs server-persistence.test.mjs
+mise x node@24.20.0 -- node --test terrain-movement.test.mjs destruction.test.mjs destruction-range.test.mjs destruction-excavation.test.mjs navigation.test.mjs traversal.test.mjs collision.test.mjs voxel.test.mjs rifle-skills.test.mjs endless.test.mjs server-persistence.test.mjs
 mise x node@24.20.0 -- node destruction-bench.mjs
 mise x node@24.20.0 -- node tools/check.mjs
 ```

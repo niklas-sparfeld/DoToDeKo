@@ -58,6 +58,8 @@ export function createRangeStructure(options = {}) {
   for (const entry of rangeStructureEntries()) {
     placeStructure(state, entry.blueprint, { ownerId: entry.id, col: entry.col, row: entry.row })
   }
+  if (Number.isInteger(options.revision) && options.revision >= 0)
+    state.revision = options.revision
   return state
 }
 
@@ -91,20 +93,31 @@ export function ensureRangeStructure(g) {
   if (!g || !isSprengplatz(g)) return null
   const generation = Number.isInteger(g.range?.generation) && g.range.generation > 0 ? g.range.generation : 1
   const edits = editsFor(g)
-  const revision = edits && Number.isInteger(edits.revision) ? edits.revision : 0
+  const terrain = g.range?.terrain && typeof g.range.terrain === 'object' ? g.range.terrain : null
+  const editRevision = edits && Number.isInteger(edits.revision) ? edits.revision : 0
+  const terrainRevision = terrain && Number.isInteger(terrain.revision) ? terrain.revision : 0
+  const revision = Math.max(editRevision, terrainRevision)
   const existing = g.structureState
   if (existing && typeof existing.partsAt === 'function' &&
       existing.world === SPRENGLPATZ_ID && existing.layoutGeneration === generation &&
       existing.revision === revision) {
     return existing
   }
-  const key = edits ?? g.range
+  const key = edits ?? terrain ?? g.range
   const cached = snapshotStates.get(key)
-  if (cached?.layoutGeneration === generation && cached.revision === revision)
+  const cachedKey = cached?._snapshotKey
+  if (cachedKey?.generation === generation && cachedKey.revision === revision &&
+      cachedKey.edits === edits && cachedKey.terrain === terrain)
     return attachRangeStructure(g, cached)
-  const state = createRangeStructure({ generation })
+  const state = createRangeStructure({ generation, revision })
   if (edits) restoreStructureEdits(state, edits, codecOptions(generation))
-  if (key) snapshotStates.set(key, state)
+  state.revision = Math.max(state.revision, revision)
+  if (key) {
+    // Keep snapshot identity tied to both payloads; a terrain-only edit must
+    // not return a stale structure revision from the shared cache.
+    state._snapshotKey = { generation, revision, edits, terrain }
+    snapshotStates.set(key, state)
+  }
   return attachRangeStructure(g, state)
 }
 
@@ -134,9 +147,13 @@ export function validateRangeStructureEdits(edits, options = {}) {
 export function normalizeRangeStructure(g) {
   const r = g.range
   const generation = r.generation
-  const state = createRangeStructure({ generation })
+  const editsRevision = Number.isInteger(r.edits?.revision) ? r.edits.revision : 0
+  const terrainRevision = Number.isInteger(r.terrain?.revision) ? r.terrain.revision : 0
+  const revision = Math.max(editsRevision, terrainRevision)
+  const state = createRangeStructure({ generation, revision })
   if (r.edits != null) restoreStructureEdits(state, r.edits, codecOptions(generation))
   if (r.edits == null) delete r.edits
+  state.revision = Math.max(state.revision, revision)
   attachRangeStructure(g, state)
   return state
 }

@@ -81,7 +81,9 @@ export function beginRangeImpactTick(g) {
 
 export function queueRangeImpact(g, fields) {
   // Early return before allocating edit state for worlds without permission.
-  if (!g || !g.range || !worldPolicy(g).structural) return false
+  if (!g || !g.range) return false
+  const policy = worldPolicy(g)
+  if (!policy.structural && !policy.excavation) return false
   const impact = createRangeImpact(fields)
   if (!impact) return false
   const pending = Array.isArray(g.range.pendingImpacts)

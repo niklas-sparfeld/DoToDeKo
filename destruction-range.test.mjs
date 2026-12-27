@@ -57,7 +57,7 @@ test('Sprengplatz is an Endless-only, non-numbered entry with explicit policy', 
   assert.equal(g.act1Economy, undefined)
   assert.equal(content('world', 'sprengplatz', 'name'), 'Sprengplatz')
   assert.deepEqual(worldPolicy(g), {
-    launcher: true, structural: true, movementProfiles: false, excavation: false,
+    launcher: true, structural: true, movementProfiles: true, excavation: true,
   })
   assert.deepEqual(worldPolicy(fresh('journey', 1, 7)), {
     launcher: false, structural: false, movementProfiles: false, excavation: false,

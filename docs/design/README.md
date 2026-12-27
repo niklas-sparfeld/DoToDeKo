@@ -8,7 +8,7 @@
 
 ## Pending plans and sign-off
 
-- [Destructible worlds](destruction.md) links four implementation handoffs for terrain movement, rigid destruction, the Endless Sprengplatz and excavation.
+- [Destructible worlds](destruction.md) links the four integrated handoffs for terrain movement, rigid destruction, the Endless Sprengplatz and excavation.
 
 - [Deep Wood quintology](deep-wood.md) covers Worlds 11–15, from the Greatwood and the Three Watches through tower specializations and combined weapons to the Gathering Storm.
 

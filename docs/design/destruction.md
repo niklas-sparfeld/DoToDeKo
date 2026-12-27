@@ -8,9 +8,10 @@ away. A second player sees the same holes and can follow through them.
 
 ## Current handoff
 
-Phases 01–03 are integrated on fixed ground. Continue with
-[04 · Excavation and integration](destruction-04-excavation.md). Movement
-profiles and soil edits remain disabled in production. The ownership split
+Phases 01–04 are integrated. [04 · Excavation and integration](destruction-04-excavation.md)
+enables the movement profile on the authored Sprengplatz steps and sparse
+editable soil on the Sprengplatz range; the permission can be disabled in the
+versioned world definition to keep the fixed-ground range. The ownership split
 below records the original integration boundaries.
 
 ## Work split
@@ -32,7 +33,7 @@ editing never ships. Enable movement on authored steps before ground edits.
 | World | Rifleman equipment | Environment |
 | --- | --- | --- |
 | All existing Journey and Endless worlds, legacy runs and saves | Unchanged, no launcher | No new voxel or ground damage. Preserve existing actor, objective and structure damage |
-| Sprengplatz | Launcher, pistol and replenishing explosive grenade | Destructible rigid scenery. Test elevation changes separately |
+| Sprengplatz | Launcher, pistol and replenishing explosive grenade | Destructible rigid scenery, authored steps and opt-in sparse soil depth |
 | Future worlds explicitly opting in | Enable the launcher and destructive HE grenades only where authored | Reuse the proven rules. Ground damage requires its own opt-in |
 
 Only Rifleman-fired rockets and Rifleman explosive grenades may edit the world.
