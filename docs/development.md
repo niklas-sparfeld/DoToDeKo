@@ -11,13 +11,14 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 |---|---|---|---|
 | Tower cost or stats | [towers.json](../config/towers.json), [towers guide](../config/README.md#towers) | config, content, `balance/` | content, game, balance |
 | World name, objective or hint | [worlds.json](../config/worlds.json), [progression.json](../config/progression.json), [progression guide](../config/README.md#progression) | German copy in [locales/de/content.js](../public/locales/de/content.js), discovery, expedition | content, discovery, i18n, journey |
+| Forest waves and timing | [wave.json](../config/wave.json), [waves guide](../config/README.md#waves), greatwood, three-watches | config, sim, `catalog.mjs` | content, game, balance, greatwood, greatwood-balance, three-watches, three-watches-balance |
 | Content and balance | [JSON guide](../config/README.md), `catalog.mjs` | config, [simulation](balance-simulation.md) | content, game, balance |
 | Building slots in the gold panel | [Per-world split and HUD contract](design/building-slots.md), building-slots | state, act1, actions, hud, hud-builds, roster | act1, journey-orders, blueprint, greatwood |
 | Placement rules and shared construction | construction, command-construction, command-blueprint, blueprint-ui, builders, planners, building-slots | state, sim, expedition, input-builder, input-orders | construction, builder-input, blueprint, blueprint-ui, foreman, engineer, journey-orders, roster |
 | HUD and inspection | hud, hud-builds, hud-inventory, hud-status, hud-construction, statView | [building-slots](design/building-slots.md), towerInfo, enemyInfo, draft, [German copy](../public/locales/de.js) | towerInfo, enemyInfo, roster, i18n |
 | Towers, queues, sales | actions, command-construction, construction, sim | state, towerInfo | blueprint, journey-orders, traversal, construction, game |
 | Movement and routes | pathing, navigation | world, voxel-world | navigation, traversal, journey |
-| Terrain and exploration | world, explore | land, terrain | worldgen, explore |
+| Terrain and exploration | world, explore, [terrain.json](../config/terrain.json), [exploration.json](../config/exploration.json) | land, terrain | content, worldgen, explore |
 | Endless starts, repeats and retries | state, config | expedition, act1, scene | endless, voxel, roster |
 | Journey and discoveries | state, expedition | discovery, [progression](../config/README.md#progression) | journey, expedition |
 | Greatwood forest | greatwood-map, greatwood-lifecycle, greatwood, greatwood-vision | state, world, explore, sim | greatwood, greatwood-map, greatwood-lifecycle, greatwood-balance, game, journey-checkpoints, forest-lifecycle |
@@ -28,7 +29,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Sunken Road, Rook arena | lane, ai, rook, rook-map, rook-ui | config, pathing | lane, ai, rook, journey |
 | Timberwatch and Rifleman | camp, rifle, rifle-skills | camp-map, camp-client, camp-ai | camp, camp-overlay, rifle, rifle-skills |
 | Shots, splash, cover, friendly fire | combat, attack-ray, voxel-world | actions, sim | attack-ray, hero, collision, rifle-skills |
-| Heroes, XP, equipment | config, units, inventory | actions, rewards, choices | hero, hero-movement, kits, inventory |
+| Heroes, XP, equipment | [loadouts.json](../config/loadouts.json), config, units, inventory | actions, rewards, choices | content, hero, hero-movement, kits, inventory |
 | Hero shortcuts and casts | input, input-hero, input-orders, castmodes, bindings, hero-stats | actions, command-hero, units, config, hud | hero, hero-movement, hero-input, castmodes, bindings, controls, lol-controls |
 | Foreman orders | actions, command-construction, construction, builders, selection, groups, targeting, relocate | state, sim, input-builder, input-orders | foreman, builder-input, groups, selection, towerInfo, journey-orders, journey-checkpoints |
 | Engineer tools | blueprint, blueprint-ui, planners, builders, construction | actions, command-blueprint, input, selection, hud, state | engineer, blueprint, blueprint-ui, builder-input, construction, selection, journey-orders, server-runs |
@@ -37,9 +38,10 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Live companions and swaps | `companions.mjs`, `balance/bot.mjs` | room, overview, roster | companions, roster, server-runs |
 | Client startup, settings and restart | client, client-settings, client-runs, client-camera | profile, lobby, net, input | client-startup, settings, bindings, camera |
 | Runs, sessions and chat | `server.mjs`, net | lobby, profile, chat, client-runs, client-camera | server, server-runs, server-persistence, server-streams, server-catalog |
+| Navigation and focused checks | `tools/context.mjs`, `tools/check.mjs`, `tools/lib.mjs` | `docs/development.md` | agent-tools |
 | HTTPS and DNS | `cert.mjs`, `internetbs.mjs` | [VM operations](../infra/README.md) | tls |
 | Notices, kills, callouts | notices, stats, ping | notice-feed, chat | notices, stats, ping |
-| German text | i18n, [locales](../public/locales/de.js) | [German key families](../public/locales/de/common.js), messages, client, index | i18n, notices, server-runs, server-streams |
+| German text | i18n, [locales](../public/locales/de.js) | [common](../public/locales/de/common.js), [commands](../public/locales/de/commands.js), [notices](../public/locales/de/notices.js), messages, client, index | i18n, notices, server-runs, server-streams |
 | Input | input, input-orders, input-hero, input-builder, input-pointer, builders, blueprint, blueprint-ui, cursor, selection, bindings, targeting, castmodes, groups, camera-focus, hero-stats, keyboard | client, hud, item-drag, overview, chat, sim | builder-input, hero-input, blueprint, cursor, selection, bindings, castmodes, groups, camera-focus, controls, lol-controls, camera |
 | Local minimap | minimap, camera | map-markers, camp-minimap | camera, ping |
 | World overview | mapart, camera | art, map-markers | camera, voxel, ping |
@@ -105,6 +107,7 @@ node tools/context.mjs outline public/state.js
 node tools/context.mjs symbol enterGreatwood
 node tools/context.mjs symbol beginCast
 node tools/context.mjs refs beginCast --file public/input.js
+node tools/context.mjs refs first-banner --file config/wave.json
 node tools/context.mjs world greatwood
 node tools/context.mjs feature "hero cast"
 node tools/context.mjs tests public/greatwood.js

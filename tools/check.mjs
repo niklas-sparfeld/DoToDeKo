@@ -2,7 +2,7 @@
 // Quiet verification wrapper. Runs the raw Node tools, preserves their status
 // and stderr, and prints bounded failure details with a full local log path.
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -100,7 +100,16 @@ function runChild(args, { log, label }) {
     stdout,
     ...(stderr ? ['--- stderr ---', stderr] : []),
   ].join('\n')
-  try { writeFileSync(log.file, logText) } catch {}
+  try {
+    writeFileSync(log.file, logText)
+  } catch (error) {
+    // Preserve failure evidence even if the requested destination is unwritable.
+    const fallback = makeLogPath()
+    writeFileSync(fallback.file, logText)
+    fail(`cannot write ${log.file}: ${error.message}\nfull log: ${fallback.file}`, result.status || 1)
+    if (stderr) process.stderr.write(stderr)
+    return { ...result, error }
+  }
   if (result.error) {
     fail(`failed to start ${label}: ${result.error.message}`, 1)
     process.stderr.write(`full log: ${log.file}\n`)
@@ -118,7 +127,9 @@ function finishSignal(result) {
 }
 
 function parseTestTotals(stdout) {
-  const clean = stripAnsi(stdout)
+  // A test can itself print reporter output. Only trust the final summary.
+  const output = stripAnsi(stdout)
+  const clean = output.slice(output.lastIndexOf('ℹ tests '))
   const totals = {}
   for (const name of ['tests', 'suites', 'pass', 'fail', 'cancelled', 'skipped', 'todo']) {
     const match = clean.match(new RegExp(`^ℹ ${name} (\\d+)$`, 'm'))
@@ -132,7 +143,7 @@ function parseTestTotals(stdout) {
 
 function testFailureDetails(stdout, stderr) {
   const clean = stripAnsi(stdout)
-  const summaryAt = clean.search(/^ℹ tests /m)
+  const summaryAt = clean.lastIndexOf('ℹ tests ')
   const prefix = summaryAt >= 0 ? clean.slice(0, summaryAt) : ''
   const prefixDiagnostics = prefix.split(/\r?\n/).filter((line) =>
     line.trim() && !/^\s*[✔✖]/.test(line)).join('\n')
@@ -140,7 +151,7 @@ function testFailureDetails(stdout, stderr) {
   let details = marker >= 0
     ? clean.slice(marker)
     : clean.split(/\r?\n/).filter((line) => /✖|AssertionError|Error:|failing tests/.test(line)).join('\n')
-  details = [prefixDiagnostics, details].filter((part) => part.trim()).join('\n')
+  details = [details, prefixDiagnostics].filter((part) => part.trim()).join('\n')
   if (!details.trim() && stderr.trim()) details = stderr
   return bounded(details)
 }
@@ -196,7 +207,7 @@ function summarizeBalance(stdout) {
         /^No metric changes against the baseline\.?$/.test(line) ||
         /^Regressions:/.test(line) ||
         /^Improvements:/.test(line) ||
-        /^Could not read baseline/.test(line) ||
+        /^(Could not read baseline|Skipping baseline comparison|No baseline file at|Updated baseline:)/.test(line) ||
         /^No history file/.test(line) ||
         /^History is empty/.test(line) ||
         /\bREGRESSION\b/.test(line)) {
@@ -251,8 +262,7 @@ function runBalance(balanceArgs, { full, explicitLog }) {
     process.stdout.write(`balance ok in ${formatSeconds(result.elapsedMs)}\n`)
     for (const line of lines) if (line) process.stdout.write(`  ${line.trim()}\n`)
     if (full) process.stdout.write(stripAnsi(result.stdout))
-    if (full || explicitLog) process.stdout.write(`full log: ${log.file}\n`)
-    else process.stdout.write(`full log: ${log.file}\n`)
+    process.stdout.write(`full log: ${log.file}\n`)
     process.exitCode = 0
     return
   }
@@ -265,26 +275,19 @@ function runBalance(balanceArgs, { full, explicitLog }) {
 
 function changedFiles(base) {
   const changed = new Set()
-  if (base) {
-    const diff = spawnSync('git', ['diff', '--name-only', '-z', base], { cwd: ROOT, encoding: 'utf8' })
-    if (diff.error || diff.status !== 0) {
-      throw new Error(`git diff against ${base} failed: ` + (diff.stderr || diff.error?.message || 'unknown error').trim())
-    }
-    for (const item of diff.stdout.split('\0')) if (item) changed.add(item)
-  } else {
-    const diff = spawnSync('git', ['diff', '--name-only', '-z', 'HEAD'], { cwd: ROOT, encoding: 'utf8' })
-    if (diff.error || diff.status !== 0) {
-      throw new Error('git diff failed: ' + (diff.stderr || diff.error?.message || 'unknown error').trim())
-    }
-    for (const item of diff.stdout.split('\0')) if (item) changed.add(item)
-  }
+  const diff = spawnSync('git', ['diff', '--name-only', '-z', base || 'HEAD', '--'], {
+    cwd: ROOT, encoding: 'utf8',
+  })
+  if (diff.error || diff.status !== 0)
+    throw new Error('git diff failed: ' + (diff.stderr || diff.error?.message || 'unknown error').trim())
+  for (const item of diff.stdout.split('\0')) if (item) changed.add(item)
   const untracked = spawnSync('git', ['ls-files', '--others', '--exclude-standard', '-z'], {
     cwd: ROOT, encoding: 'utf8',
   })
-  if (!untracked.error && untracked.status === 0) {
-    for (const item of untracked.stdout.split('\0')) if (item) changed.add(item)
-  }
-  return [...changed].filter((rel) => existsSync(join(ROOT, rel))).sort()
+  if (untracked.error || untracked.status !== 0)
+    throw new Error('git ls-files failed: ' + (untracked.stderr || untracked.error?.message || 'unknown error').trim())
+  for (const item of untracked.stdout.split('\0')) if (item) changed.add(item)
+  return [...changed].sort()
 }
 
 function parseArgs(argv) {
@@ -409,6 +412,11 @@ function selectTests(options) {
     if (!paths.length) throw new Error('no changed files to map')
     let mapped = 0
     for (const rel of paths) {
+      // Deleted paths must not resolve to a similarly named module or test.
+      if (!existsSync(join(ROOT, rel))) {
+        warnings.push(`deleted changed path: ${rel}`)
+        continue
+      }
       const result = lookupTestsForPath(rel)
       const target = result.target || rel
       if (!result.exists) {

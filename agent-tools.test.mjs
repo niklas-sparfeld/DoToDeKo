@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import {
-  analyzeJavaScript, lookupTestsForPath, outlineDeclarations, symbolInFile, worldDetails,
+  analyzeJavaScript, loadDevelopmentIndex, lookupTestsForPath, outlineDeclarations, symbolInFile, worldDetails,
 } from './tools/lib.mjs'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
@@ -107,19 +107,54 @@ test('context CLI reports symbols, forest test families, limits and unknown name
   assert.match(missingTests.stderr, /Unknown path/)
 })
 
+test('compact references show the matching wave and focused checks cover split owners', () => {
+  const excluded = run(contextCli, ['outline', process.execPath])
+  assert.notEqual(excluded.status, 0)
+  assert.match(excluded.stderr, /Not a searchable project file/)
+
+  for (const row of loadDevelopmentIndex()) {
+    for (const token of row.testTokens) {
+      if (!/[*?]/.test(token))
+        assert.ok(row.tests.includes(token.replace(/(\.test\.mjs)?$/, '.test.mjs')), row.heading + ' → ' + token)
+    }
+  }
+  const refs = run(contextCli, ['refs', 'first-banner', '--file', 'config/wave.json'])
+  assert.equal(refs.status, 0, refs.stderr)
+  assert.match(refs.stdout, /wave.json:1: .*first-banner.*interval.*line truncated/)
+  for (const [file, tests] of [
+    ['config/wave.json', ['greatwood-balance', 'three-watches-balance']],
+    ['config/loadouts.json', ['hero', 'inventory']],
+    ['config/exploration.json', ['explore']],
+    ['config/terrain.json', ['worldgen']],
+    ['public/locales/de/commands.js', ['i18n']],
+    ['public/locales/de/notices.js', ['notices']],
+    ['public/client-runs.js', ['client-startup']],
+  ]) {
+    const mapped = lookupTestsForPath(file).tests
+    for (const name of tests) assert.ok(mapped.includes(name + '.test.mjs'), file + ' → ' + name)
+  }
+})
+
 test('check wrapper preserves success, failure, invalid and empty outcomes', () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramble-tools-test-'))
   try {
     const pass = join(dir, 'pass.test.mjs')
-    writeFileSync(pass, "import test from 'node:test'\ntest('passes', () => {})\n")
+    writeFileSync(pass, "import test from 'node:test'\ntest('passes', () => console.log('ℹ tests 0'))\n")
     const ok = run(checkCli, [pass])
     assert.equal(ok.status, 0, ok.stderr)
     assert.match(ok.stdout, /tests ok: 1 total, 1 passed, 0 failed/)
+
+    const badLog = run(checkCli, [pass, '--log', dir])
+    assert.notEqual(badLog.status, 0)
+    assert.match(badLog.stderr, /cannot write/)
+    const fallback = badLog.stderr.match(/full log: (.+)/)[1]
+    assert.match(readFileSync(fallback, 'utf8'), /ℹ pass 1/)
 
     const fail = join(dir, 'fail.test.mjs')
     writeFileSync(fail, [
       "import test from 'node:test'",
       "import assert from 'node:assert/strict'",
+      "console.log('noise\\n'.repeat(100))",
       "test('deliberate failure', () => assert.equal(1, 2))",
       '',
     ].join('\n'))

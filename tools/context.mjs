@@ -57,7 +57,9 @@ function readSourceFile(input) {
   const abs = direct && existsSync(direct) ? direct : null
   if (!abs) return null
   if (statSync(abs).isDirectory()) return { error: `${input} is a directory` }
-  return { abs, rel: repoPath(abs), text: readFileSync(abs, 'utf8') }
+  const rel = repoPath(abs)
+  if (!listProjectFiles().includes(rel)) return { error: 'Not a searchable project file: ' + input }
+  return { rel, text: readFileSync(abs, 'utf8') }
 }
 
 function parseOptions(args, allowed) {
@@ -136,7 +138,7 @@ function commandSymbol(args) {
     if (!file) { fail(`Unknown file: ${fileArg}`, 1); return }
     if (file.error) { fail(file.error, 2); return }
     if (!/\.(?:js|mjs|cjs)$/i.test(file.rel)) throw new Error('symbol supports .js, .mjs and .cjs files')
-    const analysisText = readFileSync(file.abs, 'utf8')
+    const analysisText = file.text
     const analysis = analyzeJavaScript(analysisText, file.rel)
     matches = analysis.declarations.filter((item) => item.name === name)
       .map((item) => ({ ...item, text: analysisText, analysis }))
@@ -213,8 +215,18 @@ function commandRefs(args) {
     const lines = text.split(/\r?\n/)
     for (let i = 0; i < lines.length; i++) {
       pattern.lastIndex = 0
-      if (!pattern.test(lines[i])) continue
-      matches.push({ file: rel, line: i + 1, text: lines[i].trim() })
+      const line = lines[i].trim()
+      const match = pattern.exec(line)
+      if (!match) continue
+      let snippet = line
+      if (!options.full && line.length > 240) {
+        // Minified configuration often has the entire catalog on one line.
+        const start = Math.max(0, Math.min(match.index - 80, line.length - 240))
+        const end = Math.max(start + 240, match.index + match[0].length)
+        snippet = (start ? '… ' : '') + line.slice(start, end) +
+          (end < line.length ? ' …' : '') + ' [line truncated; use --full]'
+      }
+      matches.push({ file: rel, line: i + 1, text: snippet })
       matchingFiles.add(rel)
     }
   }
@@ -226,10 +238,7 @@ function commandRefs(args) {
   const shown = matches.slice(0, limit)
   process.stdout.write(`refs "${name}": ${matches.length} matching lines in ${matchingFiles.size} files\n`)
   for (const item of shown) {
-    const text = item.text.length > 240 && !options.full
-      ? item.text.slice(0, 240) + ' … [line truncated; use --full]'
-      : item.text
-    process.stdout.write(`${item.file}:${item.line}: ${text}\n`)
+    process.stdout.write(`${item.file}:${item.line}: ${item.text}\n`)
   }
   if (shown.length < matches.length) {
     process.stdout.write(`... truncated: showing ${shown.length} of ${matches.length} matching lines; ` +
