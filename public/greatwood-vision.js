@@ -1,15 +1,16 @@
 import { rules, buffTotal } from './config.js'
 import { x, worldCell, mapAt, greatwoodKeepTile, greatwoodLocal, greatwoodGlobal, activeForestTile, GREATWOOD_WIDTH, GREATWOOD_HEIGHT } from './world.js'
-import { isGreatwood, greatwoodMaskBit, setGreatwoodMaskBits, greatwoodMaskFromBytes, GREATWOOD_TILES, GREATWOOD_CLEARING } from './greatwood-map.js'
+import { isGreatwood, greatwoodMaskBit, setGreatwoodMaskBits, GREATWOOD_TILES, GREATWOOD_CLEARING } from './greatwood-map.js'
 
 
 export function greatwoodExplored(g, i) {
   const local = greatwoodLocal(g, i)
   return local >= 0 && greatwoodMaskBit(g?.greatwood?.explored, local)
 }
+// Explored ground stays revealed permanently, including live targets. The
+// sight mask mirrors discovery for save and renderer compatibility.
 export function greatwoodVisible(g, i) {
-  const local = greatwoodLocal(g, i)
-  return local >= 0 && greatwoodMaskBit(g?.greatwood?.sight, local)
+  return greatwoodExplored(g, i)
 }
 
 function traceVisible(cx, cy, a, b, blocked) {
@@ -48,17 +49,18 @@ function structureBlocks(g, map, towers) {
   }
 }
 
-// Derived sight cache lives outside saved state; restore creates a fresh
+// Derived discovery cache lives outside saved state; restore creates a fresh
 // greatwood object, and source/explored signatures invalidate it immediately.
 const visionCache = new WeakMap()
 
-// Recompute current sight from living friendly bodies, the keep and completed
-// towers. Discovery is the persistent union; sight is derived every tick.
+// Discover ground from living friendly bodies, the keep, completed towers and
+// the opening/reveal previews. Discovery persists and stays revealed; sight
+// mirrors it every tick.
 export function updateGreatwoodVision(g) {
   if (!isGreatwood(g) || !g.greatwood) return
   const map = mapAt(g, 0)
   const towers = towerTileSet(g)
-  const sight = new Uint8Array(GREATWOOD_TILES)
+  const seen = new Uint8Array(GREATWOOD_TILES)
   const base = rules.exploration?.sight ?? 3.2
   const bodySight = base + buffTotal(g, 'vision')
   const views = []
@@ -98,52 +100,51 @@ export function updateGreatwoodVision(g) {
       for (let a = Math.max(0, cx - r); a <= Math.min(GREATWOOD_WIDTH - 1, cx + r); a++) {
         if ((a - cx) ** 2 + (b - cy) ** 2 > view.radius ** 2) continue
         const i = b * GREATWOOD_WIDTH + a
-        if (sight[i]) continue
-        if (traceVisible(cx, cy, a, b, key)) sight[i] = 1
+        if (seen[i]) continue
+        if (traceVisible(cx, cy, a, b, key)) seen[i] = 1
       }
     }
-    sight[view.tile] = 1
+    seen[view.tile] = 1
   }
-  // The opening shares live sight of the whole central clearing, including
-  // the midpoint spawn and the first creeps leaving it.
+  // The opening reveals the whole central clearing, including the midpoint
+  // spawn and the first creeps leaving it.
   if (phase === 'opening') {
     if (g.continuation?.version === 2) {
       // Reveal the winding middle road all the way from Camp to the rings.
       for (let b = 77; b < GREATWOOD_HEIGHT; b++)
         for (let a = 24; a <= 38; a++)
-          sight[b * GREATWOOD_WIDTH + a] = 1
+          seen[b * GREATWOOD_WIDTH + a] = 1
     } else if (g.continuation) {
       for (let b = 75; b <= 79; b++)
-        for (let a = 38; a < GREATWOOD_WIDTH; a++) sight[b * GREATWOOD_WIDTH + a] = 1
+        for (let a = 38; a < GREATWOOD_WIDTH; a++) seen[b * GREATWOOD_WIDTH + a] = 1
     }
     const rx = GREATWOOD_CLEARING.rx + 0.8, ry = GREATWOOD_CLEARING.ry + 0.8
     for (let b = Math.max(0, Math.floor(GREATWOOD_CLEARING.b - ry)); b <= Math.min(GREATWOOD_HEIGHT - 1, Math.ceil(GREATWOOD_CLEARING.b + ry)); b++) {
       for (let a = Math.max(0, Math.floor(GREATWOOD_CLEARING.a - rx)); a <= Math.min(GREATWOOD_WIDTH - 1, Math.ceil(GREATWOOD_CLEARING.a + rx)); a++) {
         const u = (a - GREATWOOD_CLEARING.a) / rx
         const v = (b - GREATWOOD_CLEARING.b) / ry
-        if (u * u + v * v <= 1) sight[b * GREATWOOD_WIDTH + a] = 1
+        if (u * u + v * v <= 1) seen[b * GREATWOOD_WIDTH + a] = 1
       }
     }
-    // Follow the road around the clearing so the first creeps stay in shared sight.
+    // Follow the road around the clearing so the first creeps are revealed.
     for (const tile of map.pathTiles?.centre ?? []) {
       const local = greatwoodLocal(g, tile)
       if (local < 0) continue
       const row = Math.floor(local / GREATWOOD_WIDTH)
-      if (row >= 64 && row <= 94) sight[local] = 1
+      if (row >= 64 && row <= 94) seen[local] = 1
     }
   }
-  // The one-time reveal sweeps shared sight across the northern muster yard,
-  // columns and foundation sites. Discovery persists after the preview fades.
+  // The one-time reveal adds the northern muster yard, columns and foundation
+  // sites to persistent discovery.
   if (phase === 'reveal' && (gw.revealTicks ?? 0) > 0) {
     for (let b = 1; b <= 40; b++)
-      for (let a = 1; a < GREATWOOD_WIDTH - 1; a++) sight[b * GREATWOOD_WIDTH + a] = 1
+      for (let a = 1; a < GREATWOOD_WIDTH - 1; a++) seen[b * GREATWOOD_WIDTH + a] = 1
   }
-  const sightMask = greatwoodMaskFromBytes(sight)
-  g.greatwood.sight = sightMask
   const fresh = []
   for (let i = 0; i < GREATWOOD_TILES; i++)
-    if (sight[i] && !greatwoodMaskBit(g.greatwood.explored, i)) fresh.push(i)
+    if (seen[i] && !greatwoodMaskBit(g.greatwood.explored, i)) fresh.push(i)
   if (fresh.length) g.greatwood.explored = setGreatwoodMaskBits(g.greatwood.explored, fresh)
+  g.greatwood.sight = g.greatwood.explored
   visionCache.set(g, {
     gw: g.greatwood,
     signature: (g.greatwood.explored ?? '') + '|' + (g.greatwood.sight ?? '') + '|' + viewKey,

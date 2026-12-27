@@ -17,6 +17,23 @@ test('hero shortcuts ignore builder rebinds and Ctrl+C cycles both basic stat pa
   assert.equal(app.basicStatsPage, 0)
 })
 
+test('Space toggles persistent camera follow on the player character', t => {
+  const { app, input, press, view } = controls(t, { hero: true })
+  assert.equal(input.followLocked(), false)
+  assert.equal(input.focusTarget(1), null)
+  assert.equal(press(' '), true)
+  assert.equal(input.followLocked(), true)
+  assert.deepEqual(view.focused, [app.g.hero.a, app.g.hero.b])
+  assert.equal(input.focusTarget(1).kind, 'follow')
+  app.g.hero.a += 2.5
+  assert.equal(input.focusTarget(1).a, app.g.hero.a, 'follow tracks movement')
+  press(' ')
+  assert.equal(input.followLocked(), false)
+  assert.equal(input.focusTarget(1), null)
+  app.g.hero.a += 1
+  assert.equal(input.focusTarget(1), null)
+})
+
 test('Ctrl+skill learns or upgrades without entering cast targeting', t => {
   const { app, calls, press } = controls(t, { hero: true })
   for (const key of 'qwer') {

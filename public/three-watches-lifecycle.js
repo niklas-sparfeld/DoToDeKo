@@ -88,7 +88,7 @@ export function restoreThreeWatchesWorld(world) {
     schedule: Array.isArray(saved.schedule) ? saved.schedule : [],
     tuning,
     explored: saved.explored ?? base.explored,
-    sight: saved.sight ?? base.sight,
+    sight: saved.explored ?? base.explored,
   }
   world.party = Array.isArray(world.party) ? world.party : []
   world.pings = Array.isArray(world.pings) ? world.pings.filter(p => validPing(p, world)) : []

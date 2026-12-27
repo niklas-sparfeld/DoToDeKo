@@ -15,7 +15,7 @@ import { clearRangerPurchases } from './rifle-skills.js'
 import { isBuilderType } from './builders.js'
 import { clearBuilderCombat } from './builder-health.js'
 import {
-  blankGreatwoodMask, greatwoodOpeningMask, setGreatwoodMaskBits, greatwoodSlotTotal,
+  greatwoodOpeningMask, setGreatwoodMaskBits, greatwoodSlotTotal,
   GREATWOOD_MIDPOINT, GREATWOOD_SUPPLIES, GREATWOOD_SIEGE, GREATWOOD_VERSION,
 } from './greatwood-map.js'
 
@@ -34,7 +34,7 @@ export function newGreatwoodState(g, { completed = false } = {}) {
     completed: !!completed,
     secured: false,
     explored,
-    sight: blankGreatwoodMask(),
+    sight: explored,
     rings: GREATWOOD_RINGS.map(ring => ({
       id: ring.id, band: ring.band, name: ring.name, a: ring.a + forestX(g), b: ring.b,
       entry: ring.entry, progress: 0, powered: false, inside: [0, 0],
@@ -569,8 +569,8 @@ export function greatwoodBearerDefeated(g, u) {
 export function beginGreatwoodReveal(g) {
   const gw = g?.greatwood
   if (!gw) return
-  // Map the roads and inner construction sites without granting live sight
-  // of enemies on those roads or exposing the cross-trail supply sites.
+  // Reveal the roads and inner construction sites permanently without
+  // exposing the deeper cross-trail supply sites.
   const map = mapAt(g, 0)
   const tiles = Object.values(map.pathTiles).flat()
   for (const { kind, cx, cy, rx, ry } of map.glades) {

@@ -30,8 +30,9 @@ flanking trails and rings in time is the reason to scout.
 1. **Planning.** Start together at the keep with the existing Camp roster, kits
    and plans. Allow movement, scouting and construction during untimed
    planning. Show only home ground, friendly positions, three neutral flag slots
-   and the upcoming attack directions by band. No hidden location pins. Use the
-   usual start action. Planning never changes capture progress.
+   and the upcoming attack directions by band. Explored ground stays revealed
+   permanently; only unexplored tiles stay under fog. No hidden location pins.
+   Use the usual start action. Planning never changes capture progress.
 2. **Pressure.** Split the defense waves among active entries and use ordinary
    raiders, runners and durable enemies from the existing catalog. Send existing
    bearers down the corresponding approach toward its ring while the column

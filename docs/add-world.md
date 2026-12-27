@@ -60,10 +60,11 @@ in [docs/design](design/README.md) before making a branch playable. Start from
 - Put northward expansion and coordinate remapping in `continuation.js` plus
   `world.js`'s continuation map; preserve earlier sectors and stored positions.
 - Terrain permissions belong to `world.js`/`buildableAt` and exploration to
-  `explore.js` (`isExplored`, `isHidden`, `isVisible`). Keep live sight masks
-  separate from persistent discovery; derive them outside saved state. Pathing,
-  scene, minimap and world overview consume these shared queries instead of
-  duplicating terrain or fog rules.
+  `explore.js` (`isExplored`, `isHidden`, `isVisible`). Explored forest ground
+  stays revealed permanently; derive discovery masks outside saved state and
+  keep any sight mask mirrored to discovery. Pathing, scene, minimap and world
+  overview consume these shared queries instead of duplicating terrain or fog
+  rules.
 
 ## Checkpoints, saves and rules
 

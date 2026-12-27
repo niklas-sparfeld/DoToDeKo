@@ -85,6 +85,18 @@ test('marquee edge scrolling reprojects the start and selects across frames with
   assert.equal(app.selection.towers[0]?.id, 1)
 })
 
+test('Space toggles persistent camera follow for the builder too', t => {
+  const { app, input, press } = controls(t)
+  press(' ')
+  assert.equal(input.followLocked(), true)
+  assert.equal(input.focusTarget(1).kind, 'follow')
+  app.g.hero.a += 2
+  assert.equal(input.focusTarget(1).a, app.g.hero.a)
+  press(' ')
+  assert.equal(input.followLocked(), false)
+  assert.equal(input.focusTarget(1), null)
+})
+
 test('builder tower shortcuts still fire programmatic button clicks while the cursor is confined', t => {
   const { map, window, press } = controls(t)
   const doc = globalThis.document

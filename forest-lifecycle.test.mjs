@@ -5,6 +5,8 @@ import { atForestCamp, deepWood } from './public/deep-wood.js'
 import { checkpoints } from './public/state.js'
 import { availableCharacters } from './public/expedition.js'
 import { buildingSlotUsage } from './public/building-slots.js'
+import { boardTiles } from './public/world.js'
+import { isExplored, isHidden, isVisible } from './public/explore.js'
 import {
   FORESTS, freshEncounter, legalCamp, campDeparture, secureGreatwood, secureThreeWatches, secureForkedPath, secureIronwood,
   branchEntriesConnected, assertCoordinatesContinuous, assertSharedSlots, play,
@@ -41,6 +43,29 @@ test('both forests create deterministic seeded encounters with explicit roles, s
     assertSharedSlots(a, [1, 2, 3])
     branchEntriesConnected(a)
     assertCoordinatesContinuous(a)
+  }
+})
+
+test('forest quintology keeps explored ground revealed regardless of the sight mask', () => {
+  for (const spec of FORESTS) {
+    const g = freshEncounter(spec.id, { seed: 7, difficulty: 'normal', seats: [[1, -1]] })
+    const state = g[spec.stateKey]
+    const exploredTiles = []
+    for (let i = 0; i < boardTiles(g); i++) if (isExplored(g, 1, i)) exploredTiles.push(i)
+    assert.ok(exploredTiles.length > 0, spec.id + ' has explored ground')
+    state.sight = '0'.repeat(state.sight.length)
+    for (const i of exploredTiles) {
+      assert.equal(isHidden(g, i), false, spec.id + ' explored tile is revealed')
+      assert.equal(isVisible(g, i), true, spec.id + ' explored tile shows live targets')
+    }
+    if (spec.id === 'greatwood') {
+      const hidden = [...Array(boardTiles(g)).keys()].find(i => !isExplored(g, 1, i))
+      assert.ok(hidden != null, 'Greatwood still starts with unexplored fog')
+      assert.equal(isHidden(g, hidden), true)
+      assert.equal(isVisible(g, hidden), false)
+    } else {
+      assert.equal(exploredTiles.length, boardTiles(g), spec.id + ' has no exploration fog')
+    }
   }
 })
 

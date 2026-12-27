@@ -342,10 +342,7 @@ export function minimap(canvas, g, focus = null, view = null) {
     c.lineTo(a + hux + hvx, b + huy + hvy)
     c.lineTo(a - hux + hvx, b - huy + hvy)
     c.closePath()
-    const dim = forest && !isVisible(g, i)
-    c.fillStyle = hidden ? '#203e35' : dim
-      ? (boardMap.tree[i] ? '#223328' : '#4b5938')
-      : terrainColor(g, i, boardMap)
+    c.fillStyle = hidden ? '#203e35' : terrainColor(g, i, boardMap)
     c.fill()
   }
   if (extra) {

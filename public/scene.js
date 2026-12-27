@@ -447,7 +447,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
           }
           continue
         }
-        const shade = isVisible(g, i) ? 1 : 0.32
+        const shade = 1
         const box = batch.at(x, z)
         const oldRegion = composite && map.oldMask[i]
         const area = oldRegion ? areaOf(g, i) : null

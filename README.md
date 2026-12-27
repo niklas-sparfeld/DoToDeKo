@@ -111,9 +111,11 @@ panel and shared-limit rules.
 Bramblewatch uses a desktop mouse and keyboard; every role's bindings can be
 rebound in the Menu. Right-click issues movement or attacks, the visible role
 button or deployment shortcut changes character, and the Menu pauses for
-everyone, changes settings or opens How to play. **Ctrl+C** cycles the hero HUD
-between Combat and Vitals; hold **Tab** for a quick stats glance and press **O**
-to pin it. Builders have a free camera with cursor confinement and edge
+everyone, changes settings or opens How to play. **Space** centers the camera
+on your character and keeps following its movement; press **Space** again to
+release it. **Ctrl+C** cycles the hero HUD between Combat and Vitals; hold **Tab**
+for a quick stats glance and press **O** to pin it. Builders have a free camera
+with cursor confinement and edge
 scrolling; Riflemen enter first person, capture the mouse on deployment and can
 use optional fullscreen Keyboard Lock. Both builders walk to nearby sites, while
 Engineer robots can start several nearby plans in parallel. Friendly fire,

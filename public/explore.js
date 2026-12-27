@@ -121,12 +121,9 @@ export function isHidden(g, i) {
   if (isForestBoard(g)) return !isExplored(g, 1, i)
   return i >= g.width * H && fieldTile(g, i) && !isExplored(g, depthAt(g, i), localTile(g, i))
 }
-// Current sight is separate from persistent discovery. Forest branches hide
-// live targets beyond their derived sight mask; older boards retain their
-// discovery-based behavior.
+// Discovery is permanent: explored ground stays revealed, including live
+// targets. Only unexplored tiles remain hidden.
 export function isVisible(g, i) {
-  if (isContinuation(g) && isForestBoard(g) && !activeForestTile(g, i)) return true
-  if (isForestBoard(g)) return forestBit(g, i, 'sight')
   return !isHidden(g, i)
 }
 

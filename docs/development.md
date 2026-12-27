@@ -217,7 +217,8 @@ reuse [hero fixtures](../tests/hero.mjs). The Ironwood adds recipe previews,
   installation in `forest-state.js`; keep their encounter state shapes separate.
   `expedition.js` owns character and tower availability, `watch-trades.js` owns
   trade restrictions, `building-slots.js` owns slot scope/totals and
-  `explore.js` owns shared forest visibility masks. New worlds follow
+  `explore.js` owns shared forest visibility: explored ground stays revealed
+  permanently. New worlds follow
   [add-world.md](add-world.md).
   `server.mjs` persists multiple runs with `saveSoon` and `saveNow`. Format 4
   loads directly; only predecessor format 3 converts on load, after validating

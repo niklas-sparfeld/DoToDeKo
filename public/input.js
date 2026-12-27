@@ -569,12 +569,6 @@ export function createInput(app, api) {
         if (!e.repeat) heroControls.startSuspend()
         return
       }
-      if (e.key === ' ') {
-        e.preventDefault()
-        app.keys.add(' ')
-        if (!e.repeat) focusOwnHero()
-        return
-      }
       if (e.key.startsWith('Arrow')) {
         app.arrows.add(e.key)
         e.preventDefault()
@@ -1399,7 +1393,7 @@ export function createInput(app, api) {
       if (!g || !overheadActive()) return null
       return resolveFocusTarget(g, seat ?? app.seat, {
         peeks: heroControls.peeks(),
-        center: app.keys.has(' ') || app.keys.has('center'),
+        center: app.keys.has('center'),
         follow: blueprintActive() || followLocked,
       })
     },

@@ -140,21 +140,25 @@ test('Greatwood shares its 100-slot world limit evenly across deployed seats', (
   assert.equal(blocked, true)
 })
 
-test('Greatwood discovery persists while current sight is derived from living bodies, keep and completed towers', () => {
+test('Greatwood exploration persists and explored ground stays revealed', () => {
   const g = freshGreatwood(17)
   assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
   assert.equal(act(g, { kind: 'deploy', type: 0 }, 2), undefined)
   const keep = greatwoodKeepTile(g)
   assert.equal(isExplored(g, 1, keep), true)
+  assert.equal(isVisible(g, keep), true)
   const ring = g.greatwood.rings[0]
   const ringTile = ring.b * g.width + ring.a
   assert.equal(isHidden(g, ringTile), false, 'central clearing rings start explored')
+  assert.equal(isVisible(g, ringTile), true)
   const far = GREATWOOD_ENTRIES[0].b * g.width + GREATWOOD_ENTRIES[0].a
   assert.equal(isHidden(g, far), true, 'west outer lane starts under fog')
+  assert.equal(isVisible(g, far), false, 'unexplored ground hides live targets')
   const mask = g.greatwood.explored
   assert.equal(mask.length, GREATWOOD_MASK_CHARS)
   assert.equal(mask.length, 2442)
   assert.equal(g.greatwood.sight.length, 2442)
+  assert.equal(g.greatwood.sight, g.greatwood.explored, 'sight mirrors persistent discovery')
   // Move one hero near the north entry to reveal the outer lane; the other can stay home.
   const hero = g.party[1]
   const near = far + 2 * g.width
@@ -163,36 +167,51 @@ test('Greatwood discovery persists while current sight is derived from living bo
   assert.equal(isExplored(g, 1, near), true)
   assert.equal(isVisible(g, near), true)
   assert.equal(isHidden(g, far), false, 'walking close reveals terrain')
-  // Leaving sight keeps discovery but hides live targets.
+  // Leaving sight keeps explored ground revealed, including live targets.
   Object.assign(hero, { a: x(keep, g.width), b: y(keep, g.width), i: keep, to: keep })
   updateGreatwoodVision(g)
   assert.equal(isExplored(g, 1, near), true)
-  assert.equal(isVisible(g, near), false)
-  // Inactive seats and free camera grant no sight.
+  assert.equal(isVisible(g, near), true, 'explored ground stays revealed')
+  assert.equal(isVisible(g, far), true)
+  // Inactive seats discover nothing and keep explored ground revealed.
+  const unexplored = [...Array(boardTiles(g)).keys()].find(i => !isExplored(g, 1, i))
+  assert.ok(unexplored != null)
+  const exploredBefore = g.greatwood.explored
   g.party[0].active = false
-  const sightBefore = g.greatwood.sight
   updateGreatwoodVision(g)
-  assert.notEqual(g.greatwood.sight, sightBefore)
-  assert.equal(isVisible(g, near), false)
+  assert.equal(g.greatwood.explored, exploredBefore)
+  assert.equal(g.greatwood.sight, g.greatwood.explored)
+  assert.equal(isVisible(g, near), true)
+  assert.equal(isHidden(g, unexplored), true)
+  assert.equal(isVisible(g, unexplored), false)
   g.party[0].active = true
-  // Completed tower grants base sight; unfinished tower does not.
-  const towerTile = keep - 3
+  // Completed tower discovers new ground; unfinished tower does not.
+  const map = mapAt(g, 0)
+  let towerTile = null
+  for (let i = 0; i < boardTiles(g) && towerTile == null; i++)
+    if (!map.tree[i] && !isExplored(g, 1, i)) towerTile = i
+  assert.ok(towerTile != null)
   g.towers.push({ id: 1, i: towerTile, type: 0, level: 0, hp: 100, max: 100, building: 1 })
   updateGreatwoodVision(g)
-  g.towers[0].building = 0
+  assert.equal(isExplored(g, 1, towerTile), false, 'unfinished tower discovers nothing')
+  g.towers.at(-1).building = 0
   updateGreatwoodVision(g)
+  assert.equal(isExplored(g, 1, towerTile), true, 'completed tower reveals its ground')
+  assert.equal(isVisible(g, towerTile), true)
   assert.equal(g.greatwood.sight.length, 2442)
+  assert.equal(g.greatwood.sight, g.greatwood.explored)
+  g.towers = []
   // Save/restore keeps discovery and regenerates sight before drawing.
   const saved = JSON.parse(JSON.stringify(snapshotState(g)))
   saved.game.greatwood.sight = blankGreatwoodMask()
   const restored = {}
   assert.equal(restoreState(restored, saved), true)
   assert.equal(restored.greatwood.explored, g.greatwood.explored)
+  assert.equal(restored.greatwood.sight, restored.greatwood.explored)
   assert.equal(greatwoodMaskBit(restored.greatwood.sight, keep), true)
-  // Tree occlusion: a trunk is visible but the tile directly behind it stays hidden.
-  const map = mapAt(g, 0)
+  // Tree occlusion: a trunk is revealed but the tile directly behind it stays hidden.
   let sample = null
-  for (let row = 2; row < 61 && !sample; row++) for (let col = 2; col < 150; col++) {
+  for (let row = 2; row < 61 && !sample; row++) for (let col = 2; col < g.width - 2; col++) {
     const i = row * g.width + col
     if (!map.tree[i] && map.tree[i + 1] && !map.tree[i + 2] && !map.pathMask[i] && !map.trail[i]) { sample = i; break }
   }
@@ -204,22 +223,22 @@ test('Greatwood discovery persists while current sight is derived from living bo
   g.greatwood.explored = blankGreatwoodMask()
   updateGreatwoodVision(g)
   assert.equal(greatwoodMaskBit(g.greatwood.sight, sample), true)
-  assert.equal(greatwoodMaskBit(g.greatwood.sight, sample + 1), true, 'blocking trunk is seen')
+  assert.equal(greatwoodMaskBit(g.greatwood.sight, sample + 1), true, 'blocking trunk is revealed')
   assert.equal(greatwoodMaskBit(g.greatwood.sight, sample + 2), false, 'ground behind trunk stays hidden')
-  // Construction can occur on explored ground even outside current sight.
+  // Explored ground stays revealed after the scout leaves and hides only unexplored targets.
   scout.active = false
   updateGreatwoodVision(g)
   const exploredTile = sample
-  assert.equal(isVisible(g, exploredTile), false)
+  assert.equal(isVisible(g, exploredTile), true)
   assert.equal(isExplored(g, 1, exploredTile), true)
   const builder = g.party[0]
   builder.active = true
   Object.assign(builder, { a: x(exploredTile, g.width), b: y(exploredTile, g.width), i: exploredTile, to: exploredTile })
   // hidden tile targeting is rejected in simulation rules
-  const enemy = { id: 777, type: 'raider', i: ringTile, to: ringTile, p: 0, hp: 50, max: 50, a: ring.a, b: ring.b, attack: 5 }
+  const hiddenTile = sample + 2
+  const enemy = { id: 777, type: 'raider', i: hiddenTile, to: hiddenTile, p: 0, hp: 50, max: 50, a: x(hiddenTile, g.width), b: y(hiddenTile, g.width), attack: 5 }
   g.units.push(enemy)
   g.greatwood.phase = 'field'
-  g.greatwood.explored = setGreatwoodMaskBits(g.greatwood.explored, [ringTile])
   updateGreatwoodVision(g)
   g.phase = 'play'
   g.units = [{ ...enemy }]

@@ -275,7 +275,7 @@ export function restoreIronwoodWorld(world) {
     pulseSerial: Number.isInteger(saved.pulseSerial) ? Math.max(saved.pulseSerial, pulses.serial) : pulses.serial,
     tuning,
     explored: saved.explored ?? base.explored,
-    sight: saved.sight ?? base.sight,
+    sight: saved.explored ?? base.explored,
   }
   world.party = Array.isArray(world.party) ? world.party : []
   world.pings = Array.isArray(world.pings) ? world.pings.filter(p => validPing(p, world)) : []

@@ -354,6 +354,8 @@ export function restoreGatheringStormWorld(world) {
   const phase = ['plan', 'reveal', 'fight', 'resolve', 'completed'].includes(saved.phase)
     ? saved.phase : (saved.secured ? 'completed' : 'plan')
   const round = Math.max(0, Math.min(Math.max(0, rounds - 1), Number.isInteger(saved.round) ? saved.round : 0))
+  const explored = saved.explored && typeof saved.explored === 'string' && saved.explored.length === GREATWOOD_MASK_CHARS
+    ? saved.explored : base.explored
   world.gatheringStorm = {
     ...base,
     ...saved,
@@ -391,10 +393,8 @@ export function restoreGatheringStormWorld(world) {
     pulses: pulses.pulses,
     pulseSerial: Number.isInteger(saved.pulseSerial) ? Math.max(saved.pulseSerial, pulses.serial) : pulses.serial,
     tuning,
-    explored: saved.explored && typeof saved.explored === 'string' && saved.explored.length === GREATWOOD_MASK_CHARS
-      ? saved.explored : base.explored,
-    sight: saved.sight && typeof saved.sight === 'string' && saved.sight.length === GREATWOOD_MASK_CHARS
-      ? saved.sight : base.sight,
+    explored,
+    sight: explored,
   }
   world.party = Array.isArray(world.party) ? world.party : []
   world.pings = Array.isArray(world.pings) ? world.pings.filter(p => validPing(p, world)) : []

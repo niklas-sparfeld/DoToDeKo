@@ -18,7 +18,7 @@ export const BINDING_GROUPS = [
       { id: 'rush', label: 'Rush construction', key: 'KeyE' },
       { id: 'relocate', label: 'Relocate tower', key: 'KeyX' },
       { id: 'centerSelection', label: 'Center selection (Ctrl/Alt)', key: 'KeyC' },
-      { id: 'alerts', label: 'Cycle recent alerts', key: 'Space' },
+      { id: 'alerts', label: 'Cycle recent alerts', key: 'KeyB' },
       { id: 'bases', label: 'Cycle keeps / bases', key: 'Backspace' },
     ],
   },
@@ -73,7 +73,7 @@ export const BINDING_GROUPS = [
     title: 'Camera, ping and visible buttons',
     items: [
       { id: 'ping', label: 'Ping location', key: 'KeyG' },
-      { id: 'follow', label: 'Toggle camera follow', key: 'KeyY' },
+      { id: 'follow', label: 'Toggle camera follow', key: 'Space' },
       { id: 'pause', label: 'Pause / resume for everyone', key: 'KeyP' },
       { id: 'zoomIn', label: 'Zoom in', key: 'PageUp' },
       { id: 'zoomOut', label: 'Zoom out', key: 'PageDown' },
@@ -135,7 +135,9 @@ export function normalizeBindings(data) {
       if (typeof value !== 'string') continue
       const normalized = normalizeBindingCode(value)
       const migrated = legacyBuilder ? LEGACY_BUILDER_KEYS[item.id]?.[normalized] : null
-      base[group.role][item.id] = migrated ?? normalized
+      const oldFollow = group.role === 'common' && item.id === 'follow' && normalized === 'KeyY'
+      const oldAlerts = group.role === 'builder' && item.id === 'alerts' && normalized === 'Space'
+      base[group.role][item.id] = migrated ?? (oldFollow ? 'Space' : oldAlerts ? 'KeyB' : normalized)
     }
   }
   return base
