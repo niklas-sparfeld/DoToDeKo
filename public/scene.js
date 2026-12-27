@@ -18,7 +18,7 @@ import { clearing, yardCamp, rangerView } from './camp-scene.js'
 import { lightTrails, nightMist, terrainGround } from './land.js'
 import { coarseTerrain, terrainBytes, terrainLod, trimDetails, unpackMesh } from './terrain-lod.js'
 import {
-  isGreatwood, isThreeWatches, isForkedPath, isForestBoard, mapAt, elevationAt, fieldCell, cell, regionX, sectorWidth, areaAt, areaOf, sectorOf, localTile, fieldTile, forestX, isContinuation, GREATWOOD_WIDTH, GREATWOOD_HEIGHT,
+  isGreatwood, isThreeWatches, isForkedPath, isIronwood, isForestBoard, mapAt, elevationAt, fieldCell, cell, regionX, sectorWidth, areaAt, areaOf, sectorOf, localTile, fieldTile, forestX, isContinuation, GREATWOOD_WIDTH, GREATWOOD_HEIGHT,
   sectorMap, modelScale, yardFires, yardBarricades, yardBarricadeHeight, yardBarricadeCrossing, yardBarricadeRaised,
   W,
   START,
@@ -374,7 +374,8 @@ export function battlefield(canvas, { detailBudget } = {}) {
     }
     syncBuildings(g, group, 1, g.towers)
     const { explored, sight } = isThreeWatches(g) ? g.threeWatches
-      : isForkedPath(g) ? g.forkedPath : g.greatwood
+      : isForkedPath(g) ? g.forkedPath
+        : isIronwood(g) ? g.ironwood : g.greatwood
     const composite = isContinuation(g), origin = forestX(g)
     if (group.explored === explored && group.sight === sight && group.grid === showGrid &&
         group.width === g.width) return
@@ -434,7 +435,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
           : map.pathMask[i] ? '#98a754'
           : oldRegion ? (area === 'ruins' ? '#8f6e4a' : area === 'ravine' ? '#bb7551'
             : area === 'camp' ? '#7aa148' : '#779e46')
-          : (isThreeWatches(g) || isForkedPath(g)) ? (map.gladeMask?.[i] ? '#9ab85a' : '#5e7c40')
+          : (isThreeWatches(g) || isForkedPath(g) || isIronwood(g)) ? (map.gladeMask?.[i] ? '#9ab85a' : '#5e7c40')
             : map.unbuildable[i] ? '#aa905d' : '#779e46'
         box(0, 0, 0, unit, 0, unit, grass, shade * (0.9 + (i * 13 % 11) / 80))
         if (map.tree[i]) treeModel(map, i, [], (u, h, v, w, height, d, color, light = 1) =>

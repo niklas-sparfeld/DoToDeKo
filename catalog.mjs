@@ -35,7 +35,7 @@ function check(path, obj, schema) {
 export function validate(config) {
   check('config', config, {
     towers: (v) => list(v, 10),
-    progression: v => list(v, 16) && v.length === 14,
+    progression: v => list(v, 16) && v.length === 15,
     terrain: Array.isArray,
     wave: record,
     loadouts: record,
@@ -385,6 +385,76 @@ export function validate(config) {
       }
       return true
     },
+    ironwood: (v) => {
+      if (!record(v)) return false
+      const allowed = [
+        'version', 'gold', 'slots', 'hearts', 'planTicks', 'waveIntervalTicks',
+        'grantFirstTick', 'grantEveryTicks', 'grantLastTick', 'grantGold', 'grantSlots',
+        'newPlanCost', 'newPlanBuildTicks', 'auraRadius', 'rangeBonus', 'delayReduction',
+        'damageBonus', 'leakSmall', 'leakHeavy', 'weaponFee', 'recipes', 'waves',
+      ]
+      if (Object.keys(v).some(key => !allowed.includes(key))) return false
+      if (v.version !== 1) return false
+      if (!int(v.gold) || !positive(v.weaponFee)) return false
+      for (const key of ['slots', 'hearts', 'planTicks', 'waveIntervalTicks',
+        'grantFirstTick', 'grantEveryTicks', 'grantLastTick', 'grantGold', 'grantSlots',
+        'newPlanCost', 'newPlanBuildTicks', 'auraRadius', 'leakSmall', 'leakHeavy'])
+        if (!positive(v[key])) return false
+      for (const key of ['rangeBonus', 'delayReduction', 'damageBonus'])
+        if (!number(0, 10)(v[key])) return false
+      if (!v.grantEveryTicks > 0 || !v.grantFirstTick > 0 || v.grantLastTick < v.grantFirstTick) return false
+      if (!Array.isArray(v.recipes) || v.recipes.length !== 3) return false
+      const recipeIds = new Set()
+      for (const recipe of v.recipes) {
+        if (!record(recipe) || Object.keys(recipe).some(k => !['id', 'name', 'components', 'stats'].includes(k))) return false
+        if (typeof recipe.id !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(recipe.id) || recipeIds.has(recipe.id)) return false
+        recipeIds.add(recipe.id)
+        if (typeof recipe.name !== 'string' || !recipe.name.trim() || recipe.name.length > 24) return false
+        if (!Array.isArray(recipe.components) || recipe.components.length !== 4 ||
+            new Set(recipe.components).size !== 4) return false
+        let specialists = 0, auras = 0
+        const tradePairs = new Set()
+        for (const id of recipe.components) {
+          if (typeof id !== 'string') return false
+          if (config.towers.length < 10) continue
+          const tower = config.towers.find(t => t.id === id)
+          if (!tower || !tower.trade) return false
+          if (tower.role === 'specialist') specialists++
+          else if (tower.role === 'aura') auras++
+          else return false
+          tradePairs.add(tower.trade)
+        }
+        if (config.towers.length >= 10 && (specialists !== 2 || auras !== 2 || tradePairs.size !== 2)) return false
+        const s = recipe.stats
+        if (!record(s)) return false
+        const statKeys = ['attack', 'magic', 'delay', 'range', 'radius', 'rootTicks', 'shots',
+          'bounces', 'bounceRange', 'pulses', 'pulseGap', 'stun']
+        if (Object.keys(s).some(k => !statKeys.includes(k))) return false
+        if (!number(0, 10000)(s.attack) || !number(0, 10000)(s.magic) || !positive(s.delay) ||
+            !number(0.1, 100)(s.range)) return false
+        for (const key of ['radius', 'bounceRange']) if (s[key] !== undefined && !number(0.1, 100)(s[key])) return false
+        for (const key of ['rootTicks', 'shots', 'bounces', 'pulses', 'pulseGap', 'stun'])
+          if (s[key] !== undefined && !positive(s[key])) return false
+        if (!(s.attack + s.magic > 0)) return false
+      }
+      if (!Array.isArray(v.waves) || v.waves.length !== 8) return false
+      for (const wave of v.waves) {
+        if (!record(wave) || Object.keys(wave).some(k => !['id', 'name', 'packets'].includes(k))) return false
+        if (typeof wave.id !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(wave.id)) return false
+        if (typeof wave.name !== 'string' || !wave.name.trim() || wave.name.length > 24) return false
+        if (!Array.isArray(wave.packets) || !wave.packets.length || wave.packets.length > 24) return false
+        for (const packet of wave.packets) {
+          if (!record(packet) || Object.keys(packet).some(k =>
+            !['road', 'at', 'type', 'count', 'intervalTicks', 'leak'].includes(k))) return false
+          if (!['north', 'middle', 'south'].includes(packet.road)) return false
+          if (!int(packet.at) || !positive(packet.count) || !positive(packet.intervalTicks)) return false
+          if (packet.leak !== undefined && !positive(packet.leak)) return false
+          if (typeof packet.type !== 'string' || !Object.hasOwn(config.wave.enemies, packet.type) ||
+              config.wave.enemies[packet.type].heroFinish) return false
+        }
+      }
+      return true
+    },
   })
   for (const [id, e] of Object.entries(wave.enemies)) {
     check('enemy ' + id, e, {
@@ -412,6 +482,18 @@ export function validate(config) {
         if (!record(v) || Object.keys(v).some(k => !['amount', 'radius', 'intervalTicks'].includes(k))) return false
         return positive(v.amount) && number(0.1, 20)(v.radius) && positive(v.intervalTicks)
       },
+      shieldField: (v) => {
+        if (v === undefined) return true
+        if (!record(v) || Object.keys(v).some(k => !['reduction', 'radius'].includes(k))) return false
+        return number(0.05, 0.9)(v.reduction) && number(0.1, 20)(v.radius)
+      },
+      brood: (v) => {
+        if (v === undefined) return true
+        if (!record(v) || Object.keys(v).some(k => !['type', 'count', 'intervalTicks'].includes(k))) return false
+        return typeof v.type === 'string' && Object.hasOwn(config.wave.enemies, v.type) &&
+          v.type !== id && number(1, 12, true)(v.count) && positive(v.intervalTicks)
+      },
+      controlResist: (v) => v === undefined || percent(v),
     })
   }
   check('lane', wave.lane, {

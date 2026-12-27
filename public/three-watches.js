@@ -5,13 +5,13 @@ import {
 } from './config.js'
 import {
   x, y, position, boardTiles, sectorEnd, mapAt, worldCell,
-  greatwoodKeepTile, greatwoodEntryTile, isThreeWatches, isForkedPath,
+  greatwoodKeepTile, greatwoodEntryTile, isThreeWatches, isForkedPath, isIronwood,
   THREE_WATCHES_ID, THREE_WATCHES_VERSION, THREE_WATCHES_ROADS, THREE_WATCHES_ENTRIES,
 } from './world.js'
 import { pushNotice } from './notices.js'
 import { stepLength } from './pathing.js'
 import { attackRay, endpoints, muzzle, aimPoint } from './attack-ray.js'
-import { damage } from './combat.js'
+import { damage, controlScale } from './combat.js'
 import { chooseTowerCandidate, towerPriority } from './tower-targeting.js'
 import { isVisible } from './explore.js'
 import { clearBuilderCombat } from './builder-health.js'
@@ -510,7 +510,8 @@ export function rooted(u) {
 
 export function applyRoot(g, u, ticks) {
   if (!u || !(u.hp > 0) || u.structure || enemyImmune(u, 'plant')) return false
-  u.rootTicks = Math.max(u.rootTicks ?? 0, ticks)
+  const scaled = Math.max(1, Math.round(ticks * controlScale(u)))
+  u.rootTicks = Math.max(u.rootTicks ?? 0, scaled)
   u.rootSetTick = Number.isInteger(g?.tick) ? g.tick : 0
   return true
 }
@@ -546,7 +547,7 @@ function normalTarget(g, tower, tx, ty, origin, reach) {
     const ray = eligibleRay(g, tower, focused, tx, ty, origin, reach)
     if (ray) return { target: focused, ray }
   }
-  if (isForkedPath(g)) {
+  if (isForkedPath(g) || isIronwood(g)) {
     const candidates = []
     for (const u of g.units) {
       if (tower.focusId != null && u.id === tower.focusId) continue
@@ -573,7 +574,7 @@ function heaviestTarget(g, tower, tx, ty, origin, reach) {
     if ((u.hp ?? 0) > bestHp) bestHp = u.hp ?? 0
   }
   if (!candidates.length) return null
-  if (isForkedPath(g)) return chooseTowerCandidate(g, tower, candidates, { priority: towerPriority(tower) })
+  if (isForkedPath(g) || isIronwood(g)) return chooseTowerCandidate(g, tower, candidates, { priority: towerPriority(tower) })
   const tied = candidates.filter(candidate => candidate.target.hp === bestHp)
   if (tower.focusId != null) {
     const focused = tied.find(candidate => candidate.target.id === tower.focusId)
@@ -589,6 +590,7 @@ function damageUnit(g, target, source, killer) {
 
 // Resolve one custom attack tower shot and record its visible effect.
 export function fireWatchTower(g, tower, bonus = towerAuraBonus(g, tower)) {
+  if (!tower || tower.weapon || tower.borrowed) return false
   const stats = towerStats(tower)
   const tx = x(tower.i, g.width), ty = y(tower.i, g.width)
   const origin = muzzle(g, tower)

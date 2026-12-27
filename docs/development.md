@@ -24,6 +24,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Greatwood forest | greatwood-map, greatwood-lifecycle, greatwood, greatwood-vision | state, world, explore, sim | greatwood, greatwood-map, greatwood-lifecycle, greatwood-balance, game, journey-checkpoints, forest-lifecycle |
 | Three Watches forest | three-watches-map, three-watches-lifecycle, three-watches, watch-trades | state, world, blueprint, explore | three-watches, three-watches-map, three-watches-lifecycle, three-watches-balance, game, journey-checkpoints, forest-lifecycle |
 | Forked Path forest | forked-path-map, forked-path-lifecycle, forked-path, tower-targeting | watch-trades, command-construction, combat, sim, explore, state, save-validation | forked-path, forked-path-map, forked-path-lifecycle, forked-path-balance, three-watches, construction, game, towerInfo, enemyInfo, voxel, i18n, forest-lifecycle |
+| Ironwood forest | ironwood-map, ironwood-lifecycle, ironwood, command-ironwood | forked-path, watch-trades, command-construction, combat, sim, explore, state, save-validation | ironwood, ironwood-map, ironwood-lifecycle, ironwood-balance, forked-path, construction, game, towerInfo, enemyInfo, voxel, i18n, forest-lifecycle |
 | Gameplay sound effects | sound-effects, combat-audio | [sound plan](design/sound-effects.md), [sources](audio-sources.md), net, client | sound-effects, camp-overlay, last-light, server, server-runs |
 | Saves and retries | checkpoints, save-validation, save-normalize, state, `server.mjs` | continuation, fresh, greatwood-lifecycle, three-watches-lifecycle, forked-path-lifecycle, forest-state, defeat | journey-checkpoints, journey, server-persistence, server-runs, forked-path-lifecycle |
 | Last Light | light, light-ui | light-models | last-light |
@@ -143,7 +144,9 @@ gates. The forest module separates direct `freshEncounter` setups from
 `legalCamp` / `campDeparture` and records Greatwood victories through the real
 siege completion before opening the Three Watches trail. Three Watches tests
 also reuse [their fixture helpers](../tests/three-watches.mjs), and hero tests
-reuse [hero fixtures](../tests/hero.mjs).
+reuse [hero fixtures](../tests/hero.mjs). The Ironwood adds recipe previews,
+  weapon formation and shared square proposals in `ironwood.js` and
+  `command-ironwood.js`.
 
 ## Contracts
 
@@ -165,9 +168,9 @@ reuse [hero fixtures](../tests/hero.mjs).
   mutates state, failure returns an error string. `sim.step` advances one tick
   and processes queued orders. Preserve the public `game.js` facade.
   `actions.js` keeps the public dispatcher and re-exports; it calls
-  `command-world`, `command-blueprint`, `command-construction` and
-  `command-hero`, which read their own payload fields and return `UNHANDLED`
-  when a kind belongs to a later family.
+  `command-world`, `command-blueprint`, `command-construction`,
+  `command-ironwood` and `command-hero`, which read their own payload fields
+  and return `UNHANDLED` when a kind belongs to a later family.
 - **Construction** — `construction.js` owns shared placement cell checks
   (bounds, terrain, forest visibility and land restrictions), tower availability
   and slot accounting for Foreman previews, Engineer batches, relocation and
@@ -200,8 +203,8 @@ reuse [hero fixtures](../tests/hero.mjs).
   progression-row lookup; `fresh.js` owns base run construction and onward
   progression;
   `continuation.js` owns northward expansion and coordinate remapping.
-  `greatwood-lifecycle.js`, `three-watches-lifecycle.js` and
-  `forked-path-lifecycle.js` own each forest's restore, entry, departure and fresh setup, sharing only parking and parked-game
+  `greatwood-lifecycle.js`, `three-watches-lifecycle.js`,
+  `forked-path-lifecycle.js` and `ironwood-lifecycle.js` own each forest's restore, entry, departure and fresh setup, sharing only parking and parked-game
   installation in `forest-state.js`; keep their encounter state shapes separate.
   `expedition.js` owns character and tower availability, `watch-trades.js` owns
   trade restrictions, `building-slots.js` owns slot scope/totals and

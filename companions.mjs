@@ -7,6 +7,7 @@ import { WORKER, isBuilderType } from './public/builders.js'
 import { isGreatwood } from './public/greatwood-map.js'
 import { isThreeWatches } from './public/three-watches-map.js'
 import { isForkedPath } from './public/forked-path-map.js'
+import { isIronwood } from './public/ironwood-map.js'
 import { tradeFor, tradeLocked, WATCH_TRADE_IDS } from './public/watch-trades.js'
 import { buildingSlotUsage } from './public/building-slots.js'
 import { isRookArena } from './public/rook.js'
@@ -71,10 +72,25 @@ function exchange(run, from, to) {
   }
   if (run.game.towerMove?.player === from) run.game.towerMove.player = to
   else if (run.game.towerMove?.player === to) run.game.towerMove.player = from
+  if (isIronwood(run.game) && run.game.ironwood) {
+    const swapSeat = seat => seat === from ? to : seat === to ? from : seat
+    for (const weapon of run.game.ironwood.weapons ?? [])
+      weapon.owners = [...new Set((weapon.owners ?? []).map(swapSeat))].sort((a, b) => a - b)
+    for (const plan of run.game.ironwood.recipePlans ?? [])
+      if (plan.player === from || plan.player === to) plan.player = swapSeat(plan.player)
+    for (const mark of run.game.ironwood.marks ?? [])
+      if (mark.player === from || mark.player === to) mark.player = swapSeat(mark.player)
+    for (const proposal of run.game.ironwood.proposals ?? []) {
+      if (proposal.player === from || proposal.player === to) proposal.player = swapSeat(proposal.player)
+      proposal.owners = [...new Set((proposal.owners ?? []).map(swapSeat))].sort((a, b) => a - b)
+      proposal.approved = [...new Set((proposal.approved ?? []).map(swapSeat))].sort((a, b) => a - b)
+      proposal.declined = [...new Set((proposal.declined ?? []).map(swapSeat))].sort((a, b) => a - b)
+    }
+  }
   cancelSwaps(run, from)
   cancelSwaps(run, to)
   if (run.bots.has(to)) run.bots.set(to, null)
-  if (isGreatwood(run.game) || isThreeWatches(run.game) || isForkedPath(run.game)) assignRoles(run)
+  if (isGreatwood(run.game) || isThreeWatches(run.game) || isForkedPath(run.game) || isIronwood(run.game)) assignRoles(run)
 }
 
 export function partyAction(run, seat, command) {
@@ -97,7 +113,7 @@ export function partyAction(run, seat, command) {
     if (!run.bots.delete(target)) return 'Choose an AI companion'
     run.names?.delete(target)
     depart(g, target)
-    if (isGreatwood(g) || isThreeWatches(g) || isForkedPath(g)) assignRoles(run)
+    if (isGreatwood(g) || isThreeWatches(g) || isForkedPath(g) || isIronwood(g)) assignRoles(run)
     return
   }
   if (g.camp || g.phase === 'lost') return 'Cannot swap right now'
@@ -393,10 +409,10 @@ export function assignRoles(run) {
   const g = run.game
   if (!run.bots.size || g.camp || g.phase === 'lost') return
   const humans = g.party.filter(h => !run.bots.has(h.player))
-  if (!humans.length && !isGreatwood(g) && !isThreeWatches(g) && !isForkedPath(g)) return
+  if (!humans.length && !isGreatwood(g) && !isThreeWatches(g) && !isForkedPath(g) && !isIronwood(g)) return
   const choices = availableCharacters(g)
-  if (isRookArena(g) && !isGreatwood(g) && !isThreeWatches(g) && !isForkedPath(g)) return assignRookRoles(run, choices)
-  if (isThreeWatches(g) || isForkedPath(g)) return assignThreeWatchesRoles(run, choices)
+  if (isRookArena(g) && !isGreatwood(g) && !isThreeWatches(g) && !isForkedPath(g) && !isIronwood(g)) return assignRookRoles(run, choices)
+  if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g)) return assignThreeWatchesRoles(run, choices)
   if (isGreatwood(g)) return assignGreatwoodRoles(run, choices)
   const builderAllowed = choices.includes(WORKER)
   const free = new Set(choices.filter(type => isHeroChoice(type) && rules.loadouts.heroes[type]))

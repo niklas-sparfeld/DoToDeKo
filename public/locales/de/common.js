@@ -399,5 +399,6 @@ export default {
   "draft.tradePick": "{name} wählen",
   "draft.pick": "Wählen",
   "lobby.world.three-watches": "Die Drei Wachen",
-  "lobby.world.forked-path": "Der Gabelpfad"
+  "lobby.world.forked-path": "Der Gabelpfad",
+  "lobby.world.ironwood": "Das Eisenholz",
 }

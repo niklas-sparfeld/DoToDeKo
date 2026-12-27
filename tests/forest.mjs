@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { fresh, step, act as rawAct } from '../public/game.js'
-import { freshGreatwood, freshThreeWatches, freshForkedPath } from '../public/state.js'
+import { freshGreatwood, freshThreeWatches, freshForkedPath, freshIronwood } from '../public/state.js'
 import { routeFor } from '../public/pathing.js'
 import {
-  GREATWOOD_ENTRIES, THREE_WATCHES_ENTRIES, FORKED_PATH_ENTRIES,
+  GREATWOOD_ENTRIES, THREE_WATCHES_ENTRIES, FORKED_PATH_ENTRIES, IRONWOOD_ENTRIES,
   greatwoodEntryTile, sectorEnd, worldCell,
 } from '../public/world.js'
 import { buildingSlotUsage } from '../public/building-slots.js'
@@ -32,6 +32,14 @@ export const FORESTS = Object.freeze([
     depart: 'departForkedPath',
     fresh: freshForkedPath,
     entries: g => FORKED_PATH_ENTRIES.map(entry => greatwoodEntryTile(g, entry)),
+  },
+  {
+    id: 'ironwood',
+    label: 'Ironwood',
+    stateKey: 'ironwood',
+    depart: 'departIronwood',
+    fresh: freshIronwood,
+    entries: g => IRONWOOD_ENTRIES.map(entry => greatwoodEntryTile(g, entry)),
   },
 ])
 
@@ -135,14 +143,39 @@ export function winThreeWatches(camp) {
   return camp
 }
 
+export function secureForkedPath(g) {
+  assert.equal(g.branch, 'forked-path')
+  g.forkedPath.waveStarted = true
+  g.forkedPath.schedule = []
+  g.units = []
+  g.phase = 'play'
+  g.countdown = 0
+  step(g)
+  assert.equal(g.forkedPath.secured, true)
+  assert.equal(g.forkedPath.completed, true)
+  return g
+}
+
+export function winForkedPath(camp) {
+  assert.equal(camp.area, 'camp')
+  assert.equal(play(camp, { kind: 'departForkedPath' }), undefined)
+  secureForkedPath(camp)
+  assert.equal(play(camp, { kind: 'returnCamp' }), undefined)
+  assert.equal(camp.area, 'camp')
+  assert.equal(camp.forkedPath?.completed, true)
+  return camp
+}
+
 // Legal Camp departure into a forest branch. Three Watches first earns its
 // unlock through the real Greatwood victory and Camp return actions; The
-// Forked Path also earns the recorded Three Watches victory.
+// Forked Path also earns the recorded Three Watches victory, and The Ironwood
+// also earns the recorded Forked Path victory.
 export function campDeparture(branch, options = {}) {
   const spec = forestSpec(branch)
   const g = legalCamp(options)
-  if (branch === 'three-watches' || branch === 'forked-path') winGreatwood(g)
-  if (branch === 'forked-path') winThreeWatches(g)
+  if (branch === 'three-watches' || branch === 'forked-path' || branch === 'ironwood') winGreatwood(g)
+  if (branch === 'forked-path' || branch === 'ironwood') winThreeWatches(g)
+  if (branch === 'ironwood') winForkedPath(g)
   assert.equal(play(g, { kind: spec.depart }), undefined)
   assert.equal(g.branch, spec.id)
   return g

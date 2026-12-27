@@ -173,5 +173,20 @@
       "fork",
       "forked"
     ]
+  },
+  {
+    "id": "ironwood",
+    "name": "The Ironwood",
+    "act": 1,
+    "world": 14,
+    "area": "forest",
+    "depth": 5,
+    "progressionIndex": 14,
+    "description": "Combine four completed trade buildings into a two-trade weapon. Build a Thorn Battery, Storm Battery or Earthshaker in a 2x2 square, reserve the ground with teammates and hold wide roads against shield bearers, broodmothers and colossi.",
+    "blueprint": true,
+    "aliases": [
+      "iron",
+      "iron-wood"
+    ]
   }
 ]

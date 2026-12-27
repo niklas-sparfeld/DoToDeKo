@@ -42,6 +42,12 @@ export function sanitizeCatalogState(g) {
       }
       if (t.priority !== undefined && !['first', 'strongest', 'weakest', 'support'].includes(t.priority))
         delete t.priority
+      if (t.borrowed !== undefined && typeof t.borrowed !== 'boolean') delete t.borrowed
+      if (t.weapon !== undefined && (!Number.isInteger(t.weapon) || t.weapon <= 0)) {
+        delete t.weapon
+        delete t.weaponReady
+      }
+      if (t.weaponReady !== undefined && !Number.isFinite(t.weaponReady)) delete t.weaponReady
       if (previous !== t.level || branchDropped || !Number.isFinite(t.spent)) {
         const branch = t.branch && branches?.find(entry => entry.id === t.branch)
         t.spent = levels.slice(0, t.level + 1).reduce((sum, level) => sum + level.cost, 0) +

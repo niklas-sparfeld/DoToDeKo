@@ -15,9 +15,13 @@ import {
   threeWatchesNextTwo, threeWatchesNextGrant, threeWatchesWaves,
 } from './three-watches.js'
 import { isForkedPath, FORKED_PATH_ROADS } from './forked-path-map.js'
+import { isIronwood, IRONWOOD_ROADS } from './ironwood-map.js'
 import {
   forkedPathNextTwo, forkedPathNextGrant, forkedPathWaves,
 } from './forked-path.js'
+import {
+  ironwoodNextTwo, ironwoodNextGrant, ironwoodWaves,
+} from './ironwood.js'
 import { isHidden, isVisible } from './explore.js'
 import { areaName } from './expedition.js'
 import { isRookArena, rookBriefing, ROOK_BRIEFING } from './rook.js'
@@ -90,6 +94,7 @@ export function lightHud(g, start, phase, count, threats) {
   }
   if (isThreeWatches(g)) return threeWatchesHud(g, start, phase, count, threats)
   if (isForkedPath(g)) return forkedPathHud(g, start, phase, count, threats)
+  if (isIronwood(g)) return ironwoodHud(g, start, phase, count, threats)
   if (isGreatwood(g)) return greatwoodHud(g, start, phase, count, threats)
   const l = g.light, plan = g.phase === 'plan', elapsed = plan ? 0 : g.tick - g.waveStart, w = waveStep(g)
   const reason = lightReady(g)
@@ -235,6 +240,45 @@ function forkedPathHud(g, start, phase, count, threats) {
     })
 }
 
+function ironwoodHud(g, start, phase, count, threats) {
+  const state = g.ironwood ?? {}
+  const plan = g.phase === 'plan'
+  const total = Math.max(1, ironwoodWaves(g).length)
+  const secured = !!state.secured
+  phase.textContent = areaName(g)
+  start.hidden = false
+  start.disabled ||= secured || g.phase !== 'plan'
+  startLabel(start, tr(secured ? 'light.secured' : 'light.startWave'))
+  start.title = secured ? tr('light.patrolSecuredTitle') : tr('light.readyTitle')
+  if (secured) {
+    count.textContent = tr('progress.patrolSecured')
+    threats.textContent = g.paused ? tr('light.paused') : tr('light.ironwoodSecure')
+    return
+  }
+  const grant = ironwoodNextGrant(g)
+  const grantText = grant ? tr('hud.nextGrant', {
+    seconds: Math.ceil(grant.inTicks / 20), gold: grant.gold, slots: grant.slots,
+  }) : ''
+  const roads = IRONWOOD_ROADS.map(road => tr('light.ironwoodRoad.' + road.id, undefined, road.short)).join(' · ')
+  const describe = list => (list ?? []).map(packet =>
+    tr('light.ironwoodRoad.' + packet.road, undefined, packet.road) + ' ' + packet.count + ' ' +
+    content('enemy', packet.type, 'name', rules.wave.enemies?.[packet.type]?.name ?? packet.type)).join(', ') || '—'
+  if (plan) {
+    const upcoming = ironwoodNextTwo(g)
+    count.textContent = tr('hud.waveHold', { wave: g.wave + 1, total }) +
+      ' · ' + tr('light.ironwoodPlan', { seconds: Math.ceil((g.countdown ?? 0) / 20) })
+    threats.textContent = g.paused ? tr('light.paused')
+      : roads + ' · ' + describe(upcoming.current?.packets) + ' · ' + grantText
+    return
+  }
+  const upcoming = ironwoodNextTwo(g)
+  count.textContent = tr('hud.waveHold', { wave: g.wave + 1, total }) + ' · ' + grantText
+  threats.textContent = g.paused ? tr('light.paused')
+    : tr('light.ironwoodScripts', {
+      current: describe(upcoming.current?.packets), next: describe(upcoming.next?.packets),
+    })
+}
+
 function greatwoodHud(g, start, phase, count, threats) {
   const plan = g.phase === 'plan'
   const current = currentWave(g)
@@ -374,9 +418,39 @@ function drawForkedPathRoads(c, g, view, ring, z) {
   }
 }
 
+function drawIronwoodRoads(c, g, view, ring, z) {
+  if (!g.ironwood) return
+  const map = mapAt(g, 0)
+  const gold = '#ffdb83'
+  for (const road of IRONWOOD_ROADS) {
+    const [u, v] = view.project(map.entries.find(e => e.id === road.id).a, road.entry.b, 0.8)
+    c.save()
+    c.translate(u, v)
+    const scale = Math.min(2, 1 / z)
+    c.scale(scale, scale)
+    chip(c, 0, -4, tr('light.ironwoodRoad.' + road.id, undefined, road.name), gold)
+    c.restore()
+  }
+  for (const glade of map.glades ?? []) {
+    const color = glade.kind === 'hairpin' ? '#ffdb83' : glade.kind === 'straight' ? '#8fe6a0' : '#8fd9ff'
+    ring([glade.cx, glade.cy], Math.min(glade.rx, glade.ry), color + '14', 0)
+    c.strokeStyle = color + '55'
+    c.lineWidth = 1 / z
+    c.stroke()
+    const [u, v] = view.project(glade.cx, glade.cy - glade.ry + 0.4, 0.7)
+    c.save()
+    c.translate(u, v)
+    const scale = Math.min(1.7, 1 / z)
+    c.scale(scale, scale)
+    chip(c, 0, -4, tr('light.forkedGlade.' + glade.kind, undefined, glade.kind), color)
+    c.restore()
+  }
+}
+
 export function drawLight(c, g, view, ring, z) {
   if (isThreeWatches(g)) return drawThreeWatchesRoads(c, g, view, ring, z)
   if (isForkedPath(g)) return drawForkedPathRoads(c, g, view, ring, z)
+  if (isIronwood(g)) return drawIronwoodRoads(c, g, view, ring, z)
   if (isGreatwood(g)) return drawGreatwoodRings(c, g, view, ring, z)
   const l = g.light
   if (!l) return

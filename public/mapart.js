@@ -18,6 +18,7 @@ import {
 } from './greatwood-map.js'
 import { THREE_WATCHES_ROADS, THREE_WATCHES_KEEP } from './three-watches-map.js'
 import { FORKED_PATH_ROADS, FORKED_PATH_KEEP } from './forked-path-map.js'
+import { isIronwood, IRONWOOD_ROADS, IRONWOOD_KEEP } from './ironwood-map.js'
 import { SANS, fade, outlineText, SELF_GREEN } from './labels.js'
 import { controllerName } from './roster.js'
 import { ink, gold, cream, mint, diamond, pingFlag } from './map-markers.js'
@@ -675,6 +676,9 @@ function buildMapScene(g, t) {
   } else if (isForkedPath(g)) {
     add(forestX(g) + FORKED_PATH_KEEP.col, FORKED_PATH_KEEP.row, 0, 'keep', {})
     for (const road of FORKED_PATH_ROADS) add(forestX(g) + road.entry.a, road.entry.b, 0, 'portal', {})
+  } else if (isIronwood(g)) {
+    add(forestX(g) + IRONWOOD_KEEP.col, IRONWOOD_KEEP.row, 0, 'keep', {})
+    for (const road of IRONWOOD_ROADS) add(forestX(g) + road.entry.a, road.entry.b, 0, 'portal', {})
   } else if (isGreatwood(g)) {
     add(forestX(g) + GREATWOOD_KEEP.col, GREATWOOD_KEEP.row, 0, 'keep', {})
     for (const entry of GREATWOOD_ENTRIES) add(forestX(g) + entry.a, entry.b, 0, 'portal', {})
@@ -806,9 +810,9 @@ function createMapPainter(g, t, ctx, width, height, scene) {
       } else if (map.trail?.[i]) {
         color = shade('#899b5b', tone)
         style = 'road'
-      } else if ((isThreeWatches(g) || isForkedPath(g)) && map.gladeMask?.[i]) {
+      } else if ((isThreeWatches(g) || isForkedPath(g) || isIronwood(g)) && map.gladeMask?.[i]) {
         color = shade('#9ab85a', tone)
-      } else if ((isThreeWatches(g) || isForkedPath(g)) && map.unbuildable?.[i]) {
+      } else if ((isThreeWatches(g) || isForkedPath(g) || isIronwood(g)) && map.unbuildable?.[i]) {
         color = shade('#5e7c40', tone)
       } else {
         color = shade('#779e46', tone)

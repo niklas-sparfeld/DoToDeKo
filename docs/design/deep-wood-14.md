@@ -1,6 +1,6 @@
 # World 14 · The Ironwood
 
-[Trilogy and release checks](deep-wood.md) · Requires [World 13](deep-wood-13.md) ·
+Implemented playable outing after The Forked Path · [Trilogy and release checks](deep-wood.md) · Requires [World 13](deep-wood-13.md) ·
 [Next world](deep-wood-15.md)
 
 **Decision:** Is one powerful weapon at this bend worth giving up two

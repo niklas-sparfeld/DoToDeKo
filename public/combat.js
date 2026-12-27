@@ -5,6 +5,15 @@ import { markBuilderCombat } from './builder-health.js'
 import { x, y, W } from './world.js'
 export const vulnFactor = (u) => (u.vulnTicks > 0 ? 1 + (u.vuln ?? 0) / 100 : 1)
 export const slowFactor = (u) => (u.slowTicks > 0 ? 1 - Math.min(95, u.slow ?? 0) / 100 : 1)
+// A colossus or another heavy enemy resists slow, root, stun and freeze.
+export const controlScale = (u) => {
+  const resist = Math.max(0, Math.min(95, Number(enemy(u)?.controlResist) || 0))
+  return 1 - resist / 100
+}
+export function controlTicks(u, ticks) {
+  const raw = Math.max(1, Number(ticks) || 1)
+  return Math.max(1, Math.round(raw * controlScale(u)))
+}
 export function absorb(target, amount) {
   const shield = target.shield ?? 0
   if (!(shield > 0) || !(amount > 0)) return amount
@@ -33,7 +42,11 @@ export function damage(u, source, bonus, role, killer, scale = 1) {
     blocked = physical - after
     physical = after
   }
-  const raw = (physical + magic * (100 - resist) / 100) * vulnFactor(u)
+  const bearer = u.shieldBearerRef
+  const shieldActive = !bearer || (bearer.hp > 0 && !bearer.reachedKeep)
+  const shieldField = shieldActive
+    ? Math.max(0, Math.min(0.9, Number(u.shieldReduction) || 0)) : 0
+  const raw = (physical + magic * (100 - resist) / 100) * vulnFactor(u) * (1 - shieldField)
   const floor = heroFinish && role !== 'hero' ? 1 : 0
   const before = u.hp
   if (u.hp > floor) u.hp = Math.max(floor, u.hp - Math.max(1, Math.round(raw * scale)))
@@ -57,8 +70,11 @@ function applyHeroDamage(target, raw) {
 }
 export function applySlow(target, source) {
   if (!(source.slow > 0 && source.slowTicks > 0)) return
-  target.slow = Math.max((target.slowTicks ?? 0) > 0 ? target.slow ?? 0 : 0, source.slow)
-  target.slowTicks = Math.max(target.slowTicks ?? 0, Math.round(source.slowTicks))
+  const scale = controlScale(target)
+  const slow = source.slow * scale
+  const ticks = controlTicks(target, source.slowTicks)
+  target.slow = Math.max((target.slowTicks ?? 0) > 0 ? target.slow ?? 0 : 0, slow)
+  target.slowTicks = Math.max(target.slowTicks ?? 0, ticks)
 }
 export function applyVulnerability(target, source) {
   if (!(source.vuln > 0 && source.vulnTicks > 0)) return
@@ -98,8 +114,9 @@ export function impact(g, target, source, width = g.width, killer) {
       if (source.slow && source.slowTicks) {
         const slowKind = source.slowType ?? 'ice'
         if (!immuneTo(u, slowKind)) {
-          u.slow = Math.max(u.slow ?? 0, source.slow)
-          u.slowTicks = Math.max(u.slowTicks ?? 0, source.slowTicks)
+          const scale = controlScale(u)
+          u.slow = Math.max((u.slowTicks ?? 0) > 0 ? u.slow ?? 0 : 0, source.slow * scale)
+          u.slowTicks = Math.max(u.slowTicks ?? 0, controlTicks(u, source.slowTicks))
         }
       }
     }

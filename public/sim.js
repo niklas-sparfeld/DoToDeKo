@@ -5,7 +5,7 @@ import {
   towerStats, structure, range, buffTotal, attackTiming,
 } from './config.js'
 import { characterDamage, impact, near, absorb, slowFactor, hurtHeroWithTower, applySlow, friendlyHeroes } from './combat.js'
-import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt, boardTiles, boardHeight, activeForestTile, isForestBoard, isGreatwood, isThreeWatches, isForkedPath, greatwoodEntryTile } from './world.js'
+import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt, boardTiles, boardHeight, activeForestTile, isForestBoard, isGreatwood, isThreeWatches, isForkedPath, isIronwood, greatwoodEntryTile } from './world.js'
 import { GREATWOOD_MIDPOINT } from './greatwood-map.js'
 import { fightLane } from './lane.js'
 import { walkRoute, closestGround, clearPath, stepLength, refreshRaiderRoute, towerAt } from './pathing.js'
@@ -32,6 +32,10 @@ import {
   tickForkedPathClock, finishForkedPathCombatTick, forkedPathVictoryReady,
   completeForkedPath, fireForkedTower, tickForkedPathEffects,
 } from './forked-path.js'
+import {
+  tickIronwoodClock, finishIronwoodCombatTick, ironwoodVictoryReady,
+  completeIronwood, tickIronwoodEffects, fireIronwoodWeapons, tickIronwoodRecipes, cleanupIronwoodProposals,
+} from './ironwood.js'
 import { deriveWatchAuras, isAuraTower } from './watch-trades.js'
 import { updateGroundItems, tickItemCooldowns, DROP_RANGE } from './inventory.js'
 import { beginWave, onward, saveCheckpoint, buildTime, completeRookArena, extendWest } from './state.js'
@@ -140,7 +144,11 @@ function runOrder(g, h) {
       if (order.planned && waitingError(next)) return
       error = next
     } else {
-      const tower = placeTower(g, h, i, type, next)
+      const tower = placeTower(g, h, i, type, next, {
+        prepaid: order.prepaid === true,
+        borrowed: order.borrowed === true,
+        spent: order.spent,
+      })
       if (order.rush && tower) {
         h.orders.shift()
         h.orders.unshift({ kind: 'rush', id: tower.id })
@@ -688,8 +696,9 @@ export function step(g) {
   tickBuilderHealth(g)
   const threeWatchesPlay = isThreeWatches(g)
   const forkedPathPlay = isForkedPath(g)
-  const watchPlay = threeWatchesPlay || forkedPathPlay
-  tickThreeWatchesOpenClock(g, threeWatchesPlay, forkedPathPlay)
+  const ironwoodPlay = isIronwood(g)
+  const watchPlay = threeWatchesPlay || forkedPathPlay || ironwoodPlay
+  tickThreeWatchesOpenClock(g, threeWatchesPlay, forkedPathPlay, ironwoodPlay)
   for (const t of g.towers) if (t.building) t.building--
   walk(g)
   dispatchBlueprintJobs(g)
@@ -707,6 +716,7 @@ export function step(g) {
   const start = sectorStart(g), end = sectorEnd(g)
   spawnWave(g, wave, start, watchPlay)
   if (forkedPathPlay) tickForkedPathEffects(g)
+  if (ironwoodPlay) tickIronwoodEffects(g)
   moveRaiders(g, end, watchPlay)
   resolveBreaches(g)
   if (flagBattle(g) || isGreatwood(g)) stepRifleSkills(g)
@@ -725,17 +735,20 @@ export function step(g) {
   if (isGreatwood(g) && stepGreatwoodEnd(g, greatwoodPlay, broken)) return
   g.tick++
   if (finishDefeatedRook(g, true)) return
-  stepThreeWatchesCombatEnd(g, watchPlay, forkedPathPlay)
-  concludeTick(g, watchPlay, greatwoodPlay, forkedPathPlay)
+  stepThreeWatchesCombatEnd(g, watchPlay, forkedPathPlay, ironwoodPlay)
+  concludeTick(g, watchPlay, greatwoodPlay, forkedPathPlay, ironwoodPlay)
 }
 
-function tickThreeWatchesOpenClock(g, threeWatchesPlay, forkedPathPlay = false) {
+function tickThreeWatchesOpenClock(g, threeWatchesPlay, forkedPathPlay = false, ironwoodPlay = false) {
   if (g.phase !== 'play') return
   if (threeWatchesPlay) {
     const advanced = tickThreeWatchesClock(g)
     if (advanced) saveCheckpoint(g)
   } else if (forkedPathPlay) {
     const advanced = tickForkedPathClock(g)
+    if (advanced) saveCheckpoint(g)
+  } else if (ironwoodPlay) {
+    const advanced = tickIronwoodClock(g)
     if (advanced) saveCheckpoint(g)
   }
 }
@@ -756,6 +769,7 @@ function tickPlanPhase(g) {
   if (isGreatwood(g)) return tickGreatwoodPlan(g)
   if (isThreeWatches(g)) return tickThreeWatchesPlan(g)
   if (isForkedPath(g)) return tickForkedPathPlan(g)
+  if (isIronwood(g)) return tickIronwoodPlan(g)
   for (const h of g.party) if (h.respawn > 0 && !--h.respawn) revive(g, h)
   if (g.light) return captureLight(g)
   if (g.countdown > 0) g.countdown--
@@ -791,6 +805,14 @@ function tickForkedPathPlan(g) {
   if (!g.countdown) beginWave(g)
 }
 
+function tickIronwoodPlan(g) {
+  if (g.ironwood?.secured) return
+  cleanupIronwoodProposals(g)
+  tickIronwoodRecipes(g)
+  if (g.countdown > 0) g.countdown--
+  if (!g.countdown) beginWave(g)
+}
+
 function stepRuins(g) {
   if (!g.cleared) {
     fireTowers(g)
@@ -812,7 +834,7 @@ function spawnWave(g, wave, start, threeWatchesPlay) {
     spawnScheduledGreatwood(g)
   } else if (isRookArena(g)) {
     spawnRookStream(g)
-  } else if (!threeWatchesPlay && !isForkedPath(g)) {
+  } else if (!threeWatchesPlay && !isForkedPath(g) && !isIronwood(g)) {
     const gap = g.light && g.depth === 7 && waveStep(g) === 3 && g.spawned >= 9 ? 80 : 0
     const elapsed = g.tick - g.waveStart - gap
     if (g.spawned < waveSize(g) && (!gap || elapsed >= 9 * wave.interval) && elapsed % wave.interval === 0) {
@@ -888,7 +910,7 @@ function resolveBreaches(g) {
     if (!u.reachedKeep) return true
     if (!(u.hp > 0)) return true
     // A breach costs a heart on arrival, independent of sight or cover.
-    const loss = isThreeWatches(g) || isForkedPath(g)
+    const loss = isThreeWatches(g) || isForkedPath(g) || isIronwood(g)
       ? Math.max(1, u.leak ?? enemy(u)?.leak ?? (u.type === 'ox' ? 4 : 1))
       : 1
     g.hp = Math.max(0, g.hp - loss)
@@ -1021,12 +1043,19 @@ function stepGreatwoodEnd(g, greatwoodPlay, broken) {
   return false
 }
 
-function stepThreeWatchesCombatEnd(g, watchPlay, forkedPathPlay = false) {
+function stepThreeWatchesCombatEnd(g, watchPlay, forkedPathPlay = false, ironwoodPlay = false) {
   if (!watchPlay || !(g.hp > 0)) return
   if (forkedPathPlay) {
     finishForkedPathCombatTick(g)
     if (g.phase !== 'play') return
     const advanced = tickForkedPathClock(g)
+    if (advanced) saveCheckpoint(g)
+    return
+  }
+  if (ironwoodPlay) {
+    finishIronwoodCombatTick(g)
+    if (g.phase !== 'play') return
+    const advanced = tickIronwoodClock(g)
     if (advanced) saveCheckpoint(g)
     return
   }
@@ -1036,7 +1065,7 @@ function stepThreeWatchesCombatEnd(g, watchPlay, forkedPathPlay = false) {
   if (advanced) saveCheckpoint(g)
 }
 
-function concludeTick(g, threeWatchesPlay, greatwoodPlay, forkedPathPlay = false) {
+function concludeTick(g, threeWatchesPlay, greatwoodPlay, forkedPathPlay = false, ironwoodPlay = false) {
   if (g.hp <= 0) g.phase = 'lost'
   else if (threeWatchesPlay && threeWatchesVictoryReady(g)) {
     completeThreeWatches(g)
@@ -1044,6 +1073,10 @@ function concludeTick(g, threeWatchesPlay, greatwoodPlay, forkedPathPlay = false
     return
   } else if (forkedPathPlay && forkedPathVictoryReady(g)) {
     completeForkedPath(g)
+    saveCheckpoint(g)
+    return
+  } else if (ironwoodPlay && ironwoodVictoryReady(g)) {
+    completeIronwood(g)
     saveCheckpoint(g)
     return
   } else if (!isForestBoard(g) && !isRookArena(g) &&
@@ -1193,9 +1226,13 @@ function towerFriendlyFire(g, target, stats, ray) {
 function fireTowers(g) {
   // Tower positions and construction stay fixed throughout this firing pass.
   const fork = isForkedPath(g)
-  const bonuses = isThreeWatches(g) || fork ? deriveWatchAuras(g) : null
+  const ironwood = isIronwood(g)
+  const watch = isThreeWatches(g) || fork || ironwood
+  if (ironwood) fireIronwoodWeapons(g)
+  const bonuses = watch ? deriveWatchAuras(g) : null
   for (const t of g.towers) {
     if (isAct1(g) && !act1TowerActive(g, t)) continue
+    if (ironwood && (t.weapon != null || t.borrowed)) continue
     // Expire stale marks even while a tower is building or cooling down.
     if (t.focusId != null) {
       const marked = g.units.find(u => u.id === t.focusId && u.hp > 0 && !u.reachedKeep && !u.structure)
@@ -1205,7 +1242,7 @@ function fireTowers(g) {
     if (bonuses) {
       if (isAuraTower(t.type)) continue
       const bonus = bonuses.get(t.id ?? t.i) ?? null
-      if (fork) {
+      if (fork || ironwood) {
         fireForkedTower(g, t, impact, bonus)
         continue
       }

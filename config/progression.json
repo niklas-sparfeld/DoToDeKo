@@ -138,5 +138,13 @@
     "characters": [
       "builder"
     ]
+  },
+  {
+    "id": "ironwood",
+    "title": "The Ironwood",
+    "hint": "Deploy as a builder and choose a Watch trade. Combine four completed trade buildings in a 2x2 square into Thorn Battery, Storm Battery or Earthshaker; each trade supplies its specialist and aura. Alone you can order all missing pieces for a chosen recipe. With partners, mark the square and agree on the combination or dismantling. Shield bearers protect nearby allies, broodmothers release runners, and colossi resist control. Hold all three roads.",
+    "characters": [
+      "builder"
+    ]
   }
 ]

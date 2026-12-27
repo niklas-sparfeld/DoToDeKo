@@ -10,7 +10,7 @@ import { MAX_BLUEPRINT_CELLS } from './blueprint.js'
 export const MAX_GHOST_CANCEL = MAX_BLUEPRINT_CELLS * 2
 
 function activeTower(g, t) {
-  if (!t || !rules.towers[t.type] || t.fixed) return false
+  if (!t || !rules.towers[t.type] || t.fixed || t.weapon != null) return false
   if (towerMoving(g, t)) return false
   if (isAct1(g) && !act1TowerActive(g, t)) return false
   return true

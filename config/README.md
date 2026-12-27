@@ -188,6 +188,27 @@ arrival second directly.
   per hit with a positive damage floor) and `heal` (`amount`, `radius`,
   `intervalTicks`).
 
+## World 14 · The Ironwood
+
+`wave.ironwood` tunes the wider clearings after The Forked Path with the same
+timed gold and slot grants, plan delay, hearts and wave interval fields. Its
+packets name their enemy `type`, `count`, `intervalTicks`, `leak`, road and
+arrival second directly. `weaponFee` is charged once when four completed trade
+buildings combine.
+
+- `recipes` lists the three two-trade weapons. Each entry has `id`, `name`,
+  four trade `components` (two specialists and their two matching auras) and
+  `stats` for `delay`, `range`, `attack` or `magic`, plus effect keys such as
+  `radius`, `shots`, `rootTicks`, `bounces`/`bounceRange`, `pulses`/`pulseGap`
+  or `stun`. Any arrangement of the four components in a 2x2 square works.
+- Combined components keep their original tiles, owners and building slots,
+  but their attacks and auras stop. Borrowed missing pieces ordered by a lone
+  builder stay inactive outside a weapon after dismantling.
+- Enemies may set `shieldField` (`reduction`, `radius`) to reduce damage to
+  nearby allies once, `brood` (`type`, `count`, `intervalTicks`) to release
+  capped offspring at intervals while moving, and `controlResist` to shorten
+  slow, root, stun and freeze effects.
+
 ## Heroes
 
 [loadouts.json](loadouts.json) supports up to nine heroes. Builder has a basic

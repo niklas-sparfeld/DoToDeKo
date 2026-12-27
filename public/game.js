@@ -14,6 +14,7 @@ export {
   builtBuilds, usedBuilds, modes, endlessAreas, endlessWorlds, endlessWorldName, resolveMode, worldDefFor,
   freshThreeWatches, enterThreeWatches, leaveThreeWatches,
   freshForkedPath, enterForkedPath, leaveForkedPath,
+  freshIronwood, enterIronwood, leaveIronwood,
 } from './state.js'
 export { preview, evaluateBlueprint, towerTotals, act, aim, relocatePreview, engineerRobotUsage } from './actions.js'
 export { step } from './sim.js'

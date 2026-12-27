@@ -181,6 +181,20 @@ const exact = new Map([
   ['Swap already pending', 'swapPending'],
   ['Reconnect to start', 'reconnectStart'],
   ['Everyone must be ready first', 'everyoneReady'],
+  ['Combined in a weapon', 'combinedWeapon'],
+  ['Not your tower', 'notYourTower'],
+  ['Plan only', 'planOnly'],
+  ['Choose a square', 'chooseSquare'],
+  ['Choose a recipe', 'chooseRecipe'],
+  ['Unknown recipe', 'unknownRecipe'],
+  ['Recipe already ordered', 'recipeAlreadyOrdered'],
+  ['Proposal closed', 'proposalClosed'],
+  ['No proposal', 'noProposal'],
+  ['Not an owner', 'notAnOwner'],
+  ['Choose a weapon', 'chooseWeapon'],
+  ['Already combined', 'alreadyCombined'],
+  ['Missing component', 'missingComponent'],
+  ['Wrong tower in square', 'wrongTowerInSquare'],
 ])
 
 const patterns = [
@@ -227,6 +241,9 @@ function localizeParam(key, value) {
   }
   for (const [index, tower] of (rules?.towers ?? []).entries()) {
     if (tower.name === value) return content('tower', tower.id ?? index, 'name', value)
+  }
+  for (const recipe of rules?.wave?.ironwood?.recipes ?? []) {
+    if (recipe.name === value) return content('recipe', recipe.id, 'name', value)
   }
   for (const hero of rules?.loadouts?.heroes ?? []) {
     if (hero.name === value) return content('hero', hero.id, 'name', value)

@@ -23,6 +23,8 @@ export function magicResistanceLabel(resist = 0) {
   if (resist >= 15) return t('enemy.resist.normal')
   return t('enemy.resist.minor')
 }
+const secondsText = ticks => +(Math.round((ticks ?? 0) / 2) / 10).toFixed(1)
+const secondsLabel = ticks => secondsText(ticks) + 's'
 function taskBadge(task) {
   if (task === 'escort' || task === 'officer' || task === 'bearer') return t('enemy.task.' + task)
   return ''
@@ -45,6 +47,10 @@ function statusTags(unit) {
   if (unit.plateBlocked > 0) tags.push({ icon: 'armor', text: t('enemy.tag.plated', { amount: unit.plateBlocked }) })
   if (unit.healedTick != null && unit.healedTick > 0)
     tags.push({ icon: 'heal', text: t('enemy.tag.healed') })
+  if (unit.shieldedBy != null && unit.shieldReduction > 0)
+    tags.push({ icon: 'shield', text: t('enemy.tag.shielded', { percent: Math.round(unit.shieldReduction * 100) }) })
+  if (unit.broodBorn > 0 && (unit.broodBorn ?? 0) >= 0 && unit.type === 'broodmother')
+    tags.push({ icon: 'hp', text: t('stats.brood') + ' ' + unit.broodBorn })
   if (unit.state === 'recall') tags.push({ icon: 'delay', text: t('enemy.tag.recalling') })
   else if (unit.state === 'retreat') tags.push({ text: t('enemy.tag.retreating') })
   return tags
@@ -108,6 +114,26 @@ export function enemyInfo(g, unit) {
     key: 'heal', icon: 'heal', label: t('enemy.stat.heal'), value: stats.heal.amount,
     note: t('stats.healRange', { radius: stats.heal.radius }),
     title: t('enemy.stat.healTitle', { value: stats.heal.amount }),
+  })
+  if (!structure && stats.shieldField?.reduction > 0) chips.push({
+    key: 'shieldField', icon: 'shield', label: t('enemy.stat.shieldField'),
+    value: Math.round(stats.shieldField.reduction * 100), unit: '%',
+    note: t('stats.healRange', { radius: stats.shieldField.radius }),
+    title: t('enemy.stat.shieldFieldTitle', {
+      percent: Math.round(stats.shieldField.reduction * 100), radius: stats.shieldField.radius,
+    }),
+  })
+  if (!structure && stats.brood?.count > 0) chips.push({
+    key: 'brood', icon: 'hp', label: t('enemy.stat.brood'), value: stats.brood.count,
+    note: secondsLabel(stats.brood.intervalTicks),
+    title: t('enemy.stat.broodTitle', {
+      seconds: secondsText(stats.brood.intervalTicks), count: stats.brood.count,
+    }),
+  })
+  if (!structure && stats.controlResist > 0) chips.push({
+    key: 'controlResist', icon: 'stun', label: t('enemy.stat.controlResist'),
+    value: stats.controlResist, unit: '%',
+    title: t('enemy.stat.controlResistTitle', { value: stats.controlResist }),
   })
   if (!structure && !laneCreep && stats.speed > 0) {
     const speed = +(stats.speed * 20).toFixed(1)

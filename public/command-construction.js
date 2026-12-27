@@ -4,7 +4,7 @@
 import { rules, heroStats, refund } from './config.js'
 import { levelLimit } from './expedition.js'
 import {
-  isGreatwood, isThreeWatches, isForkedPath, isForestBoard, boardTiles, specialAt, sectorStart, sectorEnd,
+  isGreatwood, isThreeWatches, isForkedPath, isIronwood, isForestBoard, boardTiles, specialAt, sectorStart, sectorEnd,
   sectorOf, fieldCell, boardHeight, x, y,
 } from './world.js'
 import { isAct1, act1Battlefield, act1TowerActive } from './act1.js'
@@ -29,19 +29,24 @@ import { reserveWatchTrade, towerTrade, watchAuraCoverage } from './watch-trades
 import { buildTime } from './state.js'
 import { replaceOrders } from './units.js'
 import { UNHANDLED, busy, enqueue } from './command-utils.js'
+import { cleanupIronwoodProposals } from './command-ironwood.js'
+const isBranchWorld = g => isForkedPath(g) || isIronwood(g)
 
 export function preview(g, i, type = 0, builder, ignoreOrder) {
+  const prepaid = ignoreOrder?.prepaid === true
   const cellError = constructionCellError(g, i)
   if (cellError) return cellError
   if (!isBuilderType(builder?.type) || builder.respawn) return 'Builder required'
   const slotError = constructionSlotError(g, builder.player, 1, { ignore: ignoreOrder, countPlans: false })
   if (slotError) return slotError
-  const towerError = constructionTowerError(g, type, builder.player)
-  if (towerError) return towerError
+  if (!prepaid) {
+    const towerError = constructionTowerError(g, type, builder.player)
+    if (towerError) return towerError
+  } else if (!Number.isInteger(type) || !rules.towers?.[type]) return 'Unknown tower'
   const plans = plannedBuilds(g, ignoreOrder)
   if (g.towers.some((t) => t.i === i) || plans.some((o) => o.i === i) || moveDestination(g) === i)
     return 'Occupied tile'
-  if (g.gold < rules.towers[type].levels[0].cost) return 'Need more gold'
+  if (!prepaid && g.gold < rules.towers[type].levels[0].cost) return 'Need more gold'
   const crossing = crossingError(g, i)
   if (crossing) return crossing
   const towers = [...g.towers, { i, type }]
@@ -50,7 +55,7 @@ export function preview(g, i, type = 0, builder, ignoreOrder) {
     const paths = walkRoute(g, sectorEnd(g), towers, true)
     const blocked = isThreeWatches(g)
       ? threeWatchesPlacementError(g, towers, paths, next)
-      : isForkedPath(g)
+      : isBranchWorld(g)
         ? forkedPathPlacementError(g, towers, paths, next)
         : greatwoodPlacementError(g, towers, paths, next)
     if (blocked) return blocked
@@ -60,14 +65,14 @@ export function preview(g, i, type = 0, builder, ignoreOrder) {
       if (paths[h.i] < 0 || paths[h.to] < 0 || (h.destination && !pointOpen(g, paths, ...h.destination)))
         return 'Keep ' + heroStats(h).name + ' connected'
     }
-    if (isThreeWatches(g) || isForkedPath(g)) {
-      const warning = isForkedPath(g)
+    if (isThreeWatches(g) || isBranchWorld(g)) {
+      const warning = isBranchWorld(g)
         ? forkedPathPlacementWarning(g, i, type)
         : threeWatchesPlacementWarning(g, i, type)
       if (warning) Object.defineProperty(next, 'warning', { value: warning, enumerable: false, configurable: true })
       const coverage = watchAuraCoverage(g, i, type)
       if (coverage) Object.defineProperty(next, 'coverage', { value: coverage, enumerable: false, configurable: true })
-      if (isForkedPath(g)) {
+      if (isBranchWorld(g)) {
         const routePreview = forkedPathRoutePreview(g, next, i, type)
         if (routePreview) {
           Object.defineProperty(next, 'routePreview', { value: routePreview, enumerable: false, configurable: true })
@@ -111,7 +116,7 @@ export function planPreview(g, i, type = 0, builder) {
     const paths = walkRoute(g, sectorEnd(g), towers, true)
     const blocked = isThreeWatches(g)
       ? threeWatchesPlacementError(g, towers, paths, next)
-      : isForkedPath(g)
+      : isBranchWorld(g)
         ? forkedPathPlacementError(g, towers, paths, next)
         : greatwoodPlacementError(g, towers, paths, next)
     if (blocked) return blocked
@@ -121,14 +126,14 @@ export function planPreview(g, i, type = 0, builder) {
       if (paths[h.i] < 0 || paths[h.to] < 0 || (h.destination && !reserved.has(goal) && !pointOpen(g, paths, ...h.destination)))
         return 'Keep ' + heroStats(h).name + ' connected'
     }
-    if (isThreeWatches(g) || isForkedPath(g)) {
-      const warning = isForkedPath(g)
+    if (isThreeWatches(g) || isBranchWorld(g)) {
+      const warning = isBranchWorld(g)
         ? forkedPathPlacementWarning(g, i, type)
         : threeWatchesPlacementWarning(g, i, type)
       if (warning) Object.defineProperty(next, 'warning', { value: warning, enumerable: false, configurable: true })
       const coverage = watchAuraCoverage(g, i, type)
       if (coverage) Object.defineProperty(next, 'coverage', { value: coverage, enumerable: false, configurable: true })
-      if (isForkedPath(g)) {
+      if (isBranchWorld(g)) {
         const routePreview = forkedPathRoutePreview(g, next, i, type)
         if (routePreview) {
           Object.defineProperty(next, 'routePreview', { value: routePreview, enumerable: false, configurable: true })
@@ -159,7 +164,7 @@ export function towerTotals(g, towers) {
     if (t.level + 1 < levelLimit(g)) {
       const next = rules.towers[t.type].levels[t.level + 1]
       if (next) cost += next.cost ?? 0
-    } else if (isForkedPath(g) && !t.branch && rules.towers[t.type]?.branches?.length &&
+    } else if (isBranchWorld(g) && !t.branch && rules.towers[t.type]?.branches?.length &&
         t.level + 1 === rules.towers[t.type].levels.length) {
       // A specialization requires an explicit branch choice.
     }
@@ -232,6 +237,7 @@ export function relocatePreview(g, h, towerId, to, { arrival = false, pending = 
   if (pending && arrival && (pending.id !== tower.id || pending.to !== to || pending.player !== h.player))
     return { ...result, error: 'Selection changed' }
   if (tower.fixed) return { ...result, error: 'Fixed device' }
+  if (isIronwood(g) && tower.weapon != null) return { ...result, error: 'Combined in a weapon' }
   if (isAct1(g) && !act1TowerActive(g, tower)) return { ...result, error: 'Towers in earlier lands stay on guard' }
   if (arrival && pending && tower.i !== pending.from) return { ...result, error: 'Selection changed' }
   if (g.phase === 'play' && g.combatMoveUsed)
@@ -263,7 +269,7 @@ export function relocatePreview(g, h, towerId, to, { arrival = false, pending = 
     const paths = walkRoute(g, end, towersForRoute, true)
     const blocked = isThreeWatches(g)
       ? threeWatchesPlacementError(g, towersForRoute, paths, afterNext)
-      : isForkedPath(g)
+      : isBranchWorld(g)
         ? forkedPathPlacementError(g, towersForRoute, paths, afterNext)
         : greatwoodPlacementError(g, towersForRoute, paths, afterNext)
     if (blocked) return { ...result, error: blocked }
@@ -291,7 +297,7 @@ export function relocatePreview(g, h, towerId, to, { arrival = false, pending = 
     if (!reachableBuildSite(g, h, to))
       return { ...result, error: 'No route to destination' }
   }
-  if (isForkedPath(g)) {
+  if (isBranchWorld(g)) {
     const preview = forkedPathRoutePreview(g, afterNext, to, tower.type, { ...tower, i: to })
     if (preview) {
       Object.defineProperty(result, 'routesAfter', { value: preview.routes, enumerable: false, configurable: true })
@@ -302,7 +308,7 @@ export function relocatePreview(g, h, towerId, to, { arrival = false, pending = 
   return result
 }
 
-function manage(g, kind, i, selection, details = {}) {
+function manage(g, kind, i, selection, details = {}, h = null) {
   const requestedBranch = details.branch ?? null
   const strict = details.planner === true || details.towers !== undefined ||
     details.amount !== undefined || details.loss !== undefined ||
@@ -343,16 +349,19 @@ function manage(g, kind, i, selection, details = {}) {
     if (seen.has(t)) return 'Selection changed'
     if (isAct1(g) && !act1TowerActive(g, t)) return 'Towers in earlier lands stay on guard'
     if (t.fixed) return 'Fixed device'
+    if (isIronwood(g) && t.weapon != null) return 'Combined in a weapon'
+    if (isIronwood(g) && kind === 'sell' && h && Number.isInteger(t.owner) && t.owner !== h.player)
+      return 'Not your tower'
     if (towerMoving(g, t)) return 'Tower is relocating'
     if (strict) {
       if (kind === 'upgrade' && !eligibleUpgradeTower(g, t)) {
         const def = rules.towers[t.type]
         const next = def.levels[(t.level ?? 0) + 1]
         if (!next) {
-          if (isForkedPath(g) && !t.branch && def.branches?.length) {
+          if (isBranchWorld(g) && !t.branch && def.branches?.length) {
             if (!requestedBranch) return 'Choose specialization'
           } else return 'Maximum level'
-        } else if (!(isForkedPath(g) && requestedBranch) || (t.level ?? 0) + 1 < def.levels.length) {
+        } else if (!(isBranchWorld(g) && requestedBranch) || (t.level ?? 0) + 1 < def.levels.length) {
           return 'Next level locked'
         }
       }
@@ -364,7 +373,7 @@ function manage(g, kind, i, selection, details = {}) {
   }
   const branchUpgrade = requestedBranch != null
   if (kind === 'upgrade' && branchUpgrade) {
-    if (!isForkedPath(g)) return 'Unknown specialization'
+    if (!isBranchWorld(g)) return 'Unknown specialization'
     let cost = 0
     for (const t of towers) {
       const def = rules.towers[t.type]
@@ -394,11 +403,12 @@ function manage(g, kind, i, selection, details = {}) {
     for (const t of towers) cancelRushForTower(g, t.id)
     g.towers = g.towers.filter(t => !seen.has(t))
     refreshRaiderRoute(g)
+    if (isIronwood(g)) cleanupIronwoodProposals(g)
     return
   }
   if (kind !== 'upgrade') return 'Action unavailable'
   if (!cost) {
-    if (isForkedPath(g) && towers.some(t => !t.branch &&
+    if (isBranchWorld(g) && towers.some(t => !t.branch &&
         rules.towers[t.type]?.branches?.length &&
         (t.level ?? 0) + 1 === rules.towers[t.type].levels.length)) return 'Choose specialization'
     return 'Maximum level'
@@ -412,6 +422,7 @@ function manage(g, kind, i, selection, details = {}) {
     t.spent += next.cost
     t.level = (t.level ?? 0) + 1
   }
+  if (isIronwood(g)) cleanupIronwoodProposals(g)
 }
 
 function rushTargetError(g, h, id) {
@@ -430,9 +441,11 @@ function rushTargetError(g, h, id) {
   return null
 }
 
-export function placeTower(g, h, i, type, next, { robot = false } = {}) {
+export function placeTower(g, h, i, type, next, {
+  robot = false, prepaid = false, borrowed = false, spent: paidCost = null,
+} = {}) {
   if (constructionLandError(g, i)) return
-  const spent = rules.towers[type].levels[0].cost
+  const spent = Number.isFinite(paidCost) ? paidCost : rules.towers[type].levels[0].cost
   const special = specialAt(g, i)
   const health = rules.wave.towerHealth
   const tower = {
@@ -440,16 +453,19 @@ export function placeTower(g, h, i, type, next, { robot = false } = {}) {
     i, type, hp: health, max: health, level: 0, spent, ready: g.tick,
     rangeBonus: special?.range ?? 0,
     ...(robot ? { robot: true } : {}),
+    ...(borrowed ? { borrowed: true } : {}),
   }
   const watchTuning = isThreeWatches(g) ? g.threeWatches?.tuning
-    : isForkedPath(g) ? g.forkedPath?.tuning : null
-  const buildTicks = (isThreeWatches(g) || isForkedPath(g)) && towerTrade(type)
+    : isForkedPath(g) ? g.forkedPath?.tuning
+      : isIronwood(g) ? g.ironwood?.tuning : null
+  const buildTicks = (isThreeWatches(g) || isForkedPath(g) || isIronwood(g)) && towerTrade(type)
     ? (watchTuning?.newPlanBuildTicks ?? 40)
     : buildTime(g)
   Object.assign(tower, { owner: h.player, epoch: g.epoch, building: buildTicks })
   g.towers.push(tower)
-  g.gold -= spent
+  if (!prepaid) g.gold -= spent
   g.next = next
+  if (isIronwood(g)) cleanupIronwoodProposals(g)
   return tower
 }
 
@@ -495,7 +511,7 @@ export function runWorkerCommand(g, command, h) {
     return
   }
   if (['priority', 'targetPriority', 'targeting', 'setPriority', 'choosePriority', 'towerPriority', 'setTargetPriority', 'aimPriority'].includes(kind)) {
-    if (!isForkedPath(g)) return 'Action unavailable'
+    if (!isBranchWorld(g)) return 'Action unavailable'
     if (!isBuilderType(h.type)) return 'Builder required'
     const priority = command.priority ?? command.targetPriority ?? command.targeting ??
       command.value ?? (typeof command.type === 'string' ? command.type : undefined)
@@ -627,7 +643,7 @@ export function runTowerUpgradeCommand(g, command, h) {
       towers.some(t => !Number.isInteger(t?.id)) || phase == null ||
       !Number.isFinite(amount) || (kind === 'sell' && !Number.isFinite(loss))))
     return 'Use the tower planner'
-  return manage(g, kind, i, selection, { towers, amount, loss, phase, planner, branch })
+  return manage(g, kind, i, selection, { towers, amount, loss, phase, planner, branch }, h)
 }
 
 // Build command runs after hero movement/casting handling.

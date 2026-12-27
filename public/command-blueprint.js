@@ -3,7 +3,7 @@
 // here beside the command so callers can inspect accepted cells and retries.
 import { rules, heroStats } from './config.js'
 import {
-  isGreatwood, isThreeWatches, isForkedPath, isForestBoard, sectorStart, sectorEnd, fieldCell, boardHeight,
+  isGreatwood, isThreeWatches, isForkedPath, isIronwood, isForestBoard, sectorStart, sectorEnd, fieldCell, boardHeight,
 } from './world.js'
 import { isBlueprintType } from './builders.js'
 import { MAX_BLUEPRINT_CELLS } from './blueprint.js'
@@ -21,6 +21,7 @@ import { engineerRobotUsage } from './blueprint-jobs.js'
 import { moveDestination } from './relocate.js'
 import { halt, replaceOrders } from './units.js'
 import { UNHANDLED } from './command-utils.js'
+const isBranchWorld = g => isForkedPath(g) || isIronwood(g)
 
 function blueprintError(result, error, cell) {
   if (cell) { cell.state = 'blocked'; cell.reason = error }
@@ -99,7 +100,7 @@ export function evaluateBlueprint(g, h, rawCells) {
     reserved.delete(undefined)
     const blocked = isThreeWatches(g)
       ? threeWatchesPlacementError(g, towers, paths, next)
-      : isForkedPath(g)
+      : isBranchWorld(g)
         ? forkedPathPlacementError(g, towers, paths, next)
         : greatwoodPlacementError(g, towers, paths, next)
     if (blocked) {
@@ -156,9 +157,9 @@ export function evaluateBlueprint(g, h, rawCells) {
   result.robotWaiting = result.newCells.filter(cell => cell.state === 'robot').length
   result.goldWaiting = result.newCells.filter(cell => cell.state === 'waiting').length
   result.waiting = result.newCells.some(cell => cell.state === 'waiting' || cell.state === 'robot')
-  if (isThreeWatches(g) || isForkedPath(g)) {
+  if (isThreeWatches(g) || isBranchWorld(g)) {
     const warning = result.newCells
-      .map(cell => isForkedPath(g)
+      .map(cell => isBranchWorld(g)
         ? forkedPathPlacementWarning(g, cell.i, cell.type)
         : threeWatchesPlacementWarning(g, cell.i, cell.type))
       .find(Boolean)
@@ -170,7 +171,7 @@ export function evaluateBlueprint(g, h, rawCells) {
       })
       .filter(Boolean)
     if (coverage.length) result.coverage = coverage
-    if (isForkedPath(g) && result.newCells.length) {
+    if (isBranchWorld(g) && result.newCells.length) {
       const first = result.newCells[0]
       const preview = forkedPathRoutePreview(g, next, first.i, first.type)
       if (preview) {

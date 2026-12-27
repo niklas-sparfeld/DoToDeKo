@@ -5,13 +5,14 @@ import {
 } from './config.js'
 import {
   x, y, position, boardTiles, sectorEnd, mapAt, worldCell,
-  greatwoodKeepTile, greatwoodEntryTile, isForkedPath,
+  greatwoodKeepTile, greatwoodEntryTile, isForkedPath, isIronwood,
   FORKED_PATH_ID, FORKED_PATH_VERSION, FORKED_PATH_ROADS, FORKED_PATH_ENTRIES,
+  IRONWOOD_ENTRIES, IRONWOOD_ROADS,
 } from './world.js'
 import { pushNotice } from './notices.js'
 import { stepLength } from './pathing.js'
 import { attackRay, endpoints, muzzle, aimPoint, traceShot } from './attack-ray.js'
-import { damage, impact, applySlow } from './combat.js'
+import { damage, impact, applySlow, controlScale, controlTicks } from './combat.js'
 import { isVisible } from './explore.js'
 import { clearBuilderCombat } from './builder-health.js'
 import { forkedPathSlotTotal } from './building-slots.js'
@@ -30,6 +31,12 @@ import {
 } from './greatwood-map.js'
 
 export const forkedPathTuning = () => rules.wave.forkedPath ?? {}
+export const isForkWorld = g => isForkedPath(g) || isIronwood(g)
+export const forkState = g => isIronwood(g) ? g?.ironwood : g?.forkedPath
+const forkEntries = g => isIronwood(g) ? IRONWOOD_ENTRIES : FORKED_PATH_ENTRIES
+const forkRoads = g => isIronwood(g)
+  ? (rules.wave.ironwood?.roads ?? FORKED_PATH_ROADS)
+  : FORKED_PATH_ROADS
 
 export function forkedPathDifficultyScale(g) {
   const normal = rules.wave.difficulties?.normal?.health ?? 1
@@ -316,10 +323,10 @@ export function completeForkedPath(g) {
 // ---------- placement validation ----------
 
 export function forkedPathPlacementError(g, towers, paths, next) {
-  if (!isForkedPath(g)) return null
+  if (!isForkWorld(g)) return null
   const route = next ?? null
   if (route) {
-    for (const entry of FORKED_PATH_ENTRIES) {
+    for (const entry of forkEntries(g)) {
       const tile = greatwoodEntryTile(g, entry)
       if (!(route[tile] >= 0)) return 'Keep a path open'
     }
@@ -330,7 +337,7 @@ export function forkedPathPlacementError(g, towers, paths, next) {
     }
   }
   if (paths) {
-    for (const entry of FORKED_PATH_ENTRIES) {
+    for (const entry of forkEntries(g)) {
       const tile = greatwoodEntryTile(g, entry)
       if (!(paths[tile] >= 0)) return 'Keep a path open'
     }
@@ -347,7 +354,7 @@ export function forkedPathPlacementError(g, towers, paths, next) {
 }
 
 export function forkedPathPlacementWarning(g, tile, type) {
-  if (!isForkedPath(g) || !Number.isInteger(tile)) return null
+  if (!isForkWorld(g) || !Number.isInteger(tile)) return null
   const def = rules.towers[type]
   if (!def) return null
   const width = g.width ?? FORKED_PATH_WIDTH_FALLBACK
@@ -355,7 +362,7 @@ export function forkedPathPlacementWarning(g, tile, type) {
   if (isAuraTower(type)) {
     const aura = def.levels[0]?.aura
     if (!aura) return null
-    const radius = aura.radius ?? g.forkedPath?.tuning?.auraRadius ?? 3
+    const radius = aura.radius ?? forkState(g)?.tuning?.auraRadius ?? 3
     const allies = []
     for (const tower of g.towers ?? []) {
       if (!tower || tower.i === tile || tower.fixed || isAuraTower(tower.type)) continue
@@ -380,7 +387,7 @@ export function forkedPathPlacementWarning(g, tile, type) {
       !def.branches?.some(branch => (branch.attack ?? 0) > 0 || (branch.magic ?? 0) > 0))
     return null
   let radius = def.levels[0].range ?? 4
-  const auraRadius = g.forkedPath?.tuning?.auraRadius ?? 3
+  const auraRadius = forkState(g)?.tuning?.auraRadius ?? 3
   for (const tower of g.towers ?? []) {
     if (!tower || tower.i === tile || tower.building > 0) continue
     const aura = rules.towers[tower.type]?.levels?.[0]?.aura
@@ -477,9 +484,9 @@ export function forkedPathThreatened(g, leadTicks = 300) {
 // ---------- routes / previews ----------
 
 export function forkedPathRoutes(g, next = g.next) {
-  if (!isForkedPath(g) || !Array.isArray(next)) return []
+  if (!isForkWorld(g) || !Array.isArray(next)) return []
   const goal = sectorEnd(g)
-  return FORKED_PATH_ROADS.map(road => {
+  return (isIronwood(g) ? (g?.ironwood?.roads ?? IRONWOOD_ROADS) : FORKED_PATH_ROADS).map(road => {
     const start = greatwoodEntryTile(g, road.entry)
     const path = []
     const seen = new Set()
@@ -498,7 +505,7 @@ export function forkedPathRoutes(g, next = g.next) {
 }
 
 export function forkedPathRoutePreview(g, next, tile, type, tower = null) {
-  if (!isForkedPath(g) || !Array.isArray(next)) return null
+  if (!isForkWorld(g) || !Array.isArray(next)) return null
   const def = rules.towers?.[type] ?? null
   const stats = tower ? towerStats(tower) : (def?.branches?.find(b => b.id === null) ?? def?.levels?.[0])
   const reach = tower ? range(tower, g) : (def?.levels?.[0]?.range ?? 0)
@@ -523,7 +530,7 @@ export function forkedPathRoutePreview(g, next, tile, type, tower = null) {
 // ---------- enemies: splits, healing, ground fire and towers ----------
 
 export function spawnSplitOnDeath(g, u) {
-  if (!isForkedPath(g) || !u || u.hp > 0 || u.splitDone) return []
+  if (!isForkWorld(g) || !u || u.hp > 0 || u.splitDone) return []
   const stats = rules.wave.enemies?.[u.type]
   const split = stats?.split
   if (!split) return []
@@ -596,11 +603,11 @@ function tickHealers(g) {
 }
 
 function tickContinuousSlow(g) {
-  const state = g.forkedPath
+  const state = forkState(g)
   if (!state) return
   const bonuses = deriveWatchAuras(g)
   for (const tower of g.towers ?? []) {
-    if (!tower || tower.fixed || tower.building > 0 || (tower.hp != null && !(tower.hp > 0))) continue
+    if (!tower || tower.fixed || tower.weapon || tower.borrowed || tower.building > 0 || (tower.hp != null && !(tower.hp > 0))) continue
     const stats = towerStats(tower)
     if (!(stats.continuousSlow > 0)) continue
     const bonus = bonuses.get(tower.id ?? tower.i) ?? null
@@ -612,8 +619,9 @@ function tickContinuousSlow(g) {
       const [ua, ub] = position(u, g.width)
       if (Math.hypot(ua - tx, ub - ty) > reach) continue
       const current = (u.slowTicks ?? 0) > 0 ? (u.slow ?? 0) : 0
-      if (stats.continuousSlow >= current) {
-        u.slow = Math.max(current, stats.continuousSlow)
+      const scaled = stats.continuousSlow * controlScale(u)
+      if (scaled >= current) {
+        u.slow = Math.max(current, scaled)
         u.slowTicks = 1
         u.slowedBy = tower.id ?? tower.i
       }
@@ -622,7 +630,7 @@ function tickContinuousSlow(g) {
 }
 
 function tickBurnFields(g) {
-  const state = g.forkedPath
+  const state = forkState(g)
   if (!state) return
   const fields = Array.isArray(state.burnFields) ? state.burnFields : (state.burnFields = [])
   for (const field of fields) {
@@ -646,7 +654,7 @@ function tickBurnFields(g) {
 }
 
 export function tickForkedPathEffects(g) {
-  if (!isForkedPath(g) || g.phase !== 'play') return
+  if (!isForkWorld(g) || g.phase !== 'play') return
   tickHealers(g)
   tickContinuousSlow(g)
   tickBurnFields(g)
@@ -679,7 +687,7 @@ function damageUnit(g, target, source, killer) {
 }
 
 function pushField(g, tower, stats, a, b) {
-  const state = g.forkedPath
+  const state = forkState(g)
   if (!state || !stats.ground) return
   state.fieldSerial = (state.fieldSerial ?? 0) + 1
   state.burnFields ??= []
@@ -786,7 +794,7 @@ function fireForkedBranch(g, tower, stats, bonus) {
       hits.push(u)
       damageUnit(g, u, source, killer)
       if (u.hp > 0 && !enemyImmune(u, 'ice') && !((u.freezeLockTick ?? -Infinity) > g.tick)) {
-        u.stun = Math.max(u.stun ?? 0, Math.round(stats.freezeTicks))
+        u.stun = Math.max(u.stun ?? 0, controlTicks(u, stats.freezeTicks))
         u.freezeLockTick = g.tick + Math.round(stats.freezeLockTicks ?? 180)
         u.frozenTick = g.tick
       }
@@ -804,7 +812,7 @@ function fireForkedBranch(g, tower, stats, bonus) {
 // Resolve one Forked Path tower shot, including trade towers, branches and
 // targeted or untargeted behavior.
 export function fireForkedTower(g, tower, impactFn = impact, bonus = towerAuraBonus(g, tower)) {
-  if (!isForkedPath(g) || !tower || isAuraTower(tower.type)) return false
+  if (!isForkWorld(g) || !tower || tower.weapon || tower.borrowed || isAuraTower(tower.type)) return false
   const stats = towerStats(tower)
   if (stats?.continuousSlow > 0) return false
   const typeId = rules.towers[tower.type]?.id
@@ -816,7 +824,7 @@ export function fireForkedTower(g, tower, impactFn = impact, bonus = towerAuraBo
 
 // Branch upgrade and targeting helpers shared with commands and UI.
 export function forkBranchUpgrade(g, tower, branchId) {
-  if (!isForkedPath(g) || !tower) return { error: 'Choose a tower' }
+  if (!isForkWorld(g) || !tower) return { error: 'Choose a tower' }
   const def = rules.towers?.[tower.type]
   if (!def?.branches?.length) return { error: 'Maximum level' }
   if (tower.branch) return { error: 'Maximum level' }
@@ -832,7 +840,7 @@ export function towerBranchLevel(tower) {
 }
 
 export function towerBranchChoices(g, tower) {
-  if (!isForkedPath(g) || !tower || tower.branch) return []
+  if (!isForkWorld(g) || !tower || tower.branch) return []
   const def = rules.towers?.[tower.type]
   if (!def?.branches?.length) return []
   if ((tower.level ?? 0) < def.levels.length - 1) return []

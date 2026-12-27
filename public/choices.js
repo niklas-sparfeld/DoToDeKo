@@ -9,6 +9,8 @@ import { statText, withUpgrade } from './statView.js'
 import { isAct1, act1OldTower, act1GuardingLabel } from './act1.js'
 import { controllerName, heroDisplayName, itemDisplayName, itemDisplayDescription } from './roster.js'
 import { t, content } from './i18n.js'
+import { isIronwood } from './ironwood-map.js'
+import { ironwoodRecipe, ironwoodTowerInWeapon } from './ironwood.js'
 
 const accessText = tower => t(tower.structure === 'rune' ? 'choices.accessCross' : 'choices.accessBlock')
 const accessTag = tower => ({ icon: tower.structure === 'rune' ? 'walk' : 'block', text: accessText(tower) })
@@ -196,17 +198,22 @@ export function inspectTip(g, i) {
     }
     const branch = towerHit.branch ? tower.branches?.find(item => item.id === towerHit.branch) : null
     const branchName = branch ? content('branch', branch.id, 'name', branch.name) : ''
+    const weapon = isIronwood(g) ? ironwoodTowerInWeapon(g, towerHit) : null
+    const recipe = weapon ? ironwoodRecipe(weapon.recipe, g) : null
+    const recipeName = recipe ? content('recipe', recipe.id, 'name', recipe.name) : ''
     const level = branch ? tower.levels.length + 1 : towerHit.level + 1
     return {
-      title: towerTitle(tower) + (branchName ? ' · ' + branchName : '') + ' ' + t('common.lvCompact', { level }),
+      title: towerTitle(tower) + (branchName ? ' · ' + branchName : recipeName ? ' · ' + recipeName : '') + ' ' + t('common.lvCompact', { level }),
       color: tower.color,
       iconArt: towerIcons[base.slow ? 'frost' : tower.structure],
       stats: towerStatChips(towerStats(towerHit), +range(towerHit, g).toFixed(2)),
-      tags: [accessTag(tower)],
-      foot: towerHit.fixed ? [{ text: t('choices.fixedDevice') }] : [
-        { icon: 'gold', text: upgradeLabel(g, towerHit) },
-        { icon: 'gold', text: t('choices.sellGold', { amount: refund(g, towerHit) }) },
-      ],
+      tags: [accessTag(tower), ...(weapon ? [{ icon: 'shield', text: t('tower.weaponComponent') }] : [])],
+      foot: towerHit.fixed ? [{ text: t('choices.fixedDevice') }] : weapon
+        ? [{ text: t('tower.weaponComponent') }]
+        : [
+          { icon: 'gold', text: upgradeLabel(g, towerHit) },
+          { icon: 'gold', text: t('choices.sellGold', { amount: refund(g, towerHit) }) },
+        ],
     }
   }
   const tile = specialAt(g, i)

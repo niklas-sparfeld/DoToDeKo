@@ -6,11 +6,13 @@ import { UNHANDLED, commandDetails } from './command-utils.js'
 import { runWorldCommand } from './command-world.js'
 import { runBlueprintCommand } from './command-blueprint.js'
 import { runWorkerCommand } from './command-construction.js'
+import { runIronwoodRecipeCommand } from './command-ironwood.js'
 import { runHeroSetupCommand, runHeroControlCommand, runHeroActionCommand } from './command-hero.js'
 
 export { plannedBuilds, ravineHint, crossingError, ghostBlocked, waitingError, inBuildRange } from './construction.js'
 export { busyEngineerRobots, engineerRobotUsage, clearBlueprintJobs } from './blueprint-jobs.js'
 export { preview, planPreview, towerTotals, relocatePreview, placeTower } from './command-construction.js'
+export { ironwoodRecipePreview } from './command-ironwood.js'
 export { blueprintOrder, evaluateBlueprint } from './command-blueprint.js'
 export { attackError, dropItemAt, heroDown, castOutOfRange, castSkill, aim } from './command-hero.js'
 
@@ -39,6 +41,8 @@ export function act(g, command, _role, player, receipt) {
   let result = runBlueprintCommand(g, command, h, receipt)
   if (result !== UNHANDLED) return result
   result = runHeroControlCommand(g, command, h)
+  if (result !== UNHANDLED) return result
+  result = runIronwoodRecipeCommand(g, command, h, player)
   if (result !== UNHANDLED) return result
   result = runWorkerCommand(g, command, h)
   if (result !== UNHANDLED) return result

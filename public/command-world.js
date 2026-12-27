@@ -11,7 +11,7 @@ import { resetRangerKit, clearPlayerRangerSkills, savePlayerInventory, restorePl
 import { adoptMixedFiller, reconcileMixedFillers } from './rifle-fillers.js'
 import { clearBuilderCombat } from './builder-health.js'
 import {
-  W, isForestBoard, isGreatwood, isThreeWatches, isForkedPath, x, y, worldCell, sectorStart, sectorEnd, mapAt,
+  W, isForestBoard, isGreatwood, isThreeWatches, isForkedPath, isIronwood, x, y, worldCell, sectorStart, sectorEnd, mapAt,
 } from './world.js'
 import { WORKER, isBlueprintType, isBuilderType } from './builders.js'
 import { clearOrders, halt, station, revive } from './units.js'
@@ -19,11 +19,13 @@ import { cancelTowerMove } from './relocate.js'
 import {
   onward, resolveMode, checkpoints, install, saveCheckpoint, restoreCheckpoint, fresh,
   beginWave, enterGreatwood, leaveGreatwood, enterThreeWatches, leaveThreeWatches,
-  enterForkedPath, leaveForkedPath,
+  enterForkedPath, leaveForkedPath, enterIronwood, leaveIronwood,
 } from './state.js'
 import { greatwoodDeath, updateGreatwoodVision, greatwoodPhase, greatwoodOpeningStartTiles } from './greatwood.js'
 import { threeWatchesUnlocked } from './three-watches-map.js'
 import { forkedPathUnlocked } from './forked-path-map.js'
+import { ironwoodUnlocked, IRONWOOD_VERSION } from './ironwood-map.js'
+import { cleanupIronwoodProposals } from './ironwood.js'
 import { chooseWatchTrade, isWatchWorld } from './watch-trades.js'
 import { addPing } from './ping.js'
 import { clearBlueprintJobs } from './blueprint-jobs.js'
@@ -156,7 +158,8 @@ export function runWorldCommand(g, command, player, receipt) {
   if (isForestBoard(g) && kind === 'returnCamp') {
     if (g.mode === 'endless') return 'No camp in Endless'
     if ((isThreeWatches(g) ? leaveThreeWatches(g)
-      : isForkedPath(g) ? leaveForkedPath(g) : leaveGreatwood(g))) saveCheckpoint(g)
+      : isForkedPath(g) ? leaveForkedPath(g)
+        : isIronwood(g) ? leaveIronwood(g) : leaveGreatwood(g))) saveCheckpoint(g)
     return
   }
   if (!isForestBoard(g) && g.gates && g.depth === 5 && !g.outing && g.area === 'camp') {
@@ -194,6 +197,18 @@ export function runWorldCommand(g, command, player, receipt) {
       enterForkedPath(g, { parked: g.forkedPath?.parked })
       return
     }
+    const ironNames = ['ironwood', 'iron', 'iron-wood', 'ironwoodPath', 'ironwood_path']
+    if (['departIronwood', 'scoutIronwood', 'startIronwood', ...ironNames].includes(kind) ||
+        ((kind === 'scout' || kind === 'departGate' || kind === 'departTrail') && ironNames.includes(type))) {
+      if (!ironwoodUnlocked(g)) return 'Trail locked'
+      if (kind === 'scout' || kind === 'scoutIronwood') {
+        g.ironwood ??= { version: IRONWOOD_VERSION, completed: false }
+        g.ironwood.scouted = true
+        return
+      }
+      enterIronwood(g, { parked: g.ironwood?.parked })
+      return
+    }
   }
   if (g.gates && kind === 'returnCamp' && (g.depth !== 5 || g.outing)) {
     g.area = 'camp'
@@ -220,7 +235,7 @@ export function runWorldCommand(g, command, player, receipt) {
   if (kind === 'start') {
     if (g.continuation?.approach) return g.continuation.version === 2 ? 'Follow the north road' : 'Follow the west road'
     if (g.phase === 'lost') return 'Round over'
-    if (isForestBoard(g) && (g.greatwood?.secured || g.threeWatches?.secured || g.forkedPath?.secured)) return 'Patrol secured'
+    if (isForestBoard(g) && (g.greatwood?.secured || g.threeWatches?.secured || g.forkedPath?.secured || g.ironwood?.secured)) return 'Patrol secured'
     if (g.camp) return 'No wave to start'
     if (g.phase !== 'plan') return 'Wave already started'
     if (isGreatwood(g) && greatwoodPhase(g) === 'reveal' && (g.greatwood?.revealTicks ?? 0) > 0)
@@ -273,7 +288,11 @@ export function runWorldCommand(g, command, player, receipt) {
       { blueprint: g.blueprint === true }))
     return
   }
-  if (kind === 'deploy') return deploy(g, player, type)
+  if (kind === 'deploy') {
+    const result = deploy(g, player, type)
+    if (!result && isIronwood(g)) cleanupIronwoodProposals(g)
+    return result
+  }
   if (kind === 'trade' || kind === 'chooseTrade' || kind === 'pickTrade') {
     if (!isWatchWorld(g)) return 'Action unavailable'
     if (!Number.isInteger(player) || player <= 0) return 'Missing player'

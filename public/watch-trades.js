@@ -3,9 +3,18 @@
 import { rules } from './config.js'
 import { isThreeWatches } from './three-watches-map.js'
 import { isForkedPath } from './forked-path-map.js'
+import { isIronwood } from './ironwood-map.js'
 
-export const isWatchWorld = g => isThreeWatches(g) || isForkedPath(g)
-export const watchTradeState = g => isThreeWatches(g) ? g?.threeWatches : isForkedPath(g) ? g?.forkedPath : null
+export const isWatchWorld = g => isThreeWatches(g) || isForkedPath(g) || isIronwood(g)
+export const watchTradeState = g => isThreeWatches(g) ? g?.threeWatches : isForkedPath(g) ? g?.forkedPath : isIronwood(g) ? g?.ironwood : null
+export const isCombinedComponent = (g, tower) => isIronwood(g) && tower && (tower.weapon != null || tower.borrowed === true)
+export const towerAuraActive = (g, tower) => {
+  if (!tower || !(tower.hp == null || tower.hp > 0)) return false
+  if (tower.building > 0 || isCombinedComponent(g, tower)) return false
+  const move = g.towerMove
+  if (move && move.id === tower.id && move.stage === 'carry') return false
+  return true
+}
 
 export const WATCH_TRADE_IDS = Object.freeze(['rigger', 'bowyer', 'bellfounder'])
 
@@ -135,11 +144,7 @@ export function lockWatchTrades(g) {
 }
 
 function auraActive(g, tower) {
-  if (!tower || !(tower.hp == null || tower.hp > 0)) return false
-  if (tower.building > 0) return false
-  const move = g.towerMove
-  if (move && move.id === tower.id && move.stage === 'carry') return false
-  return true
+  return towerAuraActive(g, tower)
 }
 
 // Derive every active aura's effect on allied attack towers of every owner.
@@ -149,7 +154,8 @@ export function deriveWatchAuras(g, excludeTile = null) {
   const bonuses = new Map()
   if (!g || !Array.isArray(g.towers)) return bonuses
   const radius = watchTradeState(g)?.tuning?.auraRadius ??
-    rules.wave.threeWatches?.auraRadius ?? rules.wave.forkedPath?.auraRadius ?? 3
+    rules.wave.threeWatches?.auraRadius ?? rules.wave.forkedPath?.auraRadius ??
+    rules.wave.ironwood?.auraRadius ?? 3
   const width = g.width ?? 155
   const auras = []
   for (const tower of g.towers) {
@@ -160,7 +166,8 @@ export function deriveWatchAuras(g, excludeTile = null) {
     auras.push({ tower, aura, col, row })
   }
   const attackTowers = g.towers.filter(t => t && isAttackTower(t.type) &&
-    (t.hp == null || t.hp > 0) && !t.fixed && !(t.building > 0))
+    (t.hp == null || t.hp > 0) && !t.fixed && !(t.building > 0) &&
+    !isCombinedComponent(g, t))
   for (const tower of attackTowers) {
     const col = tower.i % width, row = Math.floor(tower.i / width)
     let range = 0, delayReduction = 0, damage = 0
@@ -209,7 +216,7 @@ export function watchAuraCoverage(g, tile, type) {
   const radius = aura.radius ?? watchTradeState(g)?.tuning?.auraRadius ?? 3
   const active = [], planned = []
   for (const tower of g.towers ?? []) {
-    if (!tower || !isAttackTower(tower.type) || tower.fixed) continue
+    if (!tower || !isAttackTower(tower.type) || tower.fixed || isCombinedComponent(g, tower)) continue
     const tc = tower.i % width, tr = Math.floor(tower.i / width)
     if (Math.hypot(tc - col, tr - row) > radius) continue
     const activeTower = auraActive(g, tower)

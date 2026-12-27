@@ -8,7 +8,9 @@ import { isHidden, isVisible } from './explore.js'
 import { isGreatwood } from './greatwood-map.js'
 import { isThreeWatches } from './three-watches-map.js'
 import { isForkedPath } from './forked-path-map.js'
+import { isIronwood, IRONWOOD_ROADS } from './ironwood-map.js'
 import { forkedPathRoutes } from './forked-path.js'
+import { ironwoodRoutes, ironwoodWeaponRange } from './ironwood.js'
 import { towerAura, watchAuraCoverage, isWatchWorld } from './watch-trades.js'
 import { playerRoute } from './pathing.js'
 import { pointOpen } from './navigation.js'
@@ -178,17 +180,18 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     c.globalAlpha = previous
   }
   drawLight(c, g, view, ring, z)
-  if (isForkedPath(g) && (g.forkedPath?.burnFields ?? []).length) {
-    for (const field of g.forkedPath.burnFields) {
+  const fields = isForkedPath(g) ? g.forkedPath?.burnFields : isIronwood(g) ? g.ironwood?.burnFields : null
+  if (fields?.length) {
+    for (const field of fields) {
       ring([field.a, field.b], field.radius, '#ff9a3d22', elev(worldCell(g, field.a, field.b) ?? 0))
       c.strokeStyle = '#ffb36b88'
       c.lineWidth = 1 / z
       c.stroke()
     }
   }
-  if (isForkedPath(g) && next && next !== g.next) {
+  if ((isForkedPath(g) || isIronwood(g)) && next && next !== g.next) {
     const preview = next.routePreview
-    const routes = preview?.routes ?? forkedPathRoutes(g, next)
+    const routes = preview?.routes ?? (isIronwood(g) ? ironwoodRoutes(g, next) : forkedPathRoutes(g, next))
     const covered = new Set(preview?.covered ?? next.covered ?? [])
     for (const route of routes) {
       for (const i of route.path) {
@@ -196,6 +199,18 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
         else highlight(i, '#7fe9ff1c')
       }
     }
+  }
+  if (isIronwood(g)) {
+    for (const weapon of g.ironwood?.weapons ?? []) {
+      const [ca, cb] = weapon.center ?? [0, 0]
+      const tile = worldCell(g, ca, cb)
+      ring([ca, cb], ironwoodWeaponRange(g, weapon), '#ffdb8318', elev(tile ?? 0))
+      c.strokeStyle = '#ffdb8377'
+      c.lineWidth = 1 / z
+      c.stroke()
+    }
+    for (const mark of g.ironwood?.marks ?? [])
+      for (const tile of mark.tiles ?? []) highlight(tile, '#ffdb8333')
   }
   const playingHero = Number.isInteger(tool) || tool === 'move' || tool === 'attackMove' || tool === 'attackOnly'
   if (hro.active && !hro.respawn && (isBuilderType(hro.type) || (playingHero && hro.orders.length))) {
@@ -569,7 +584,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
         highlight(tower.i, !active ? '#ffda8344' : duplicate ? '#bcbcc644' : '#69ffe044')
       }
     }
-    if (isForkedPath(g) && towerHere?.branch === 'ballista') {
+    if ((isForkedPath(g) || isIronwood(g)) && towerHere?.branch === 'ballista') {
       const reach = range(towerHere, g)
       const marked = towerHere.focusId != null
         ? g.units.find(u => u.id === towerHere.focusId && u.hp > 0) : null

@@ -4,6 +4,7 @@ import { isBuilderType } from './builders.js'
 import { isGreatwood } from './greatwood-map.js'
 import { isThreeWatches } from './three-watches-map.js'
 import { isForkedPath } from './forked-path-map.js'
+import { isIronwood } from './ironwood-map.js'
 export let rules, terrain
 let waveDecks = new Map()
 export function configure(config) {
@@ -134,12 +135,14 @@ export const waves = g => isThreeWatches(g)
   ? (g.threeWatches?.waves ?? rules.wave.threeWatches?.waves ?? [])
   : isForkedPath(g)
     ? (g.forkedPath?.waves ?? rules.wave.forkedPath?.waves ?? [])
-    : isGreatwood(g)
-      ? (g.greatwood?.waves ?? rules.wave.greatwood?.waves ?? [])
-      : (g?.light && columns[g.depth]) || (g ? generatedWaves(g) : rules.wave.forest)
+    : isIronwood(g)
+      ? (g.ironwood?.waves ?? rules.wave.ironwood?.waves ?? [])
+      : isGreatwood(g)
+        ? (g.greatwood?.waves ?? rules.wave.greatwood?.waves ?? [])
+        : (g?.light && columns[g.depth]) || (g ? generatedWaves(g) : rules.wave.forest)
 export const currentWave = (g) => {
   const list = waves(g)
-  if (isThreeWatches(g) || isForkedPath(g)) return list[Math.min(list.length - 1, Math.max(0, Number(g.wave) || 0))]
+  if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g)) return list[Math.min(list.length - 1, Math.max(0, Number(g.wave) || 0))]
   if (isGreatwood(g) && list.length >= 3 && g.wave >= list.length) {
     const over = g.wave - list.length
     return list[list.length - 3 + (over % 3)]
@@ -148,7 +151,7 @@ export const currentWave = (g) => {
 }
 export function waveSize(g) {
   const wave = currentWave(g)
-  if (isForkedPath(g)) {
+  if (isForkedPath(g) || isIronwood(g)) {
     let total = 0
     for (const packet of wave?.packets ?? []) total += packet.count ?? 0
     return total
@@ -244,7 +247,7 @@ export function worldNumber(g) {
     const base = g.act1Economy === 1 ? Math.max(1, g.frontier ?? 1) : 1
     return base + Math.floor((g.wave ?? 0) / Math.max(1, waves(g).length || 1))
   }
-  if (isThreeWatches(g) || isForkedPath(g)) return g.act1Economy === 1 ? Math.max(1, g.frontier ?? 1) : 1
+  if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g)) return g.act1Economy === 1 ? Math.max(1, g.frontier ?? 1) : 1
   const area = areaOf(g)
   const total = g?.light
     ? (columns[g.depth]?.length ?? rules.wave.forest.length)
@@ -343,7 +346,7 @@ export function waveScale(g, wave = currentWave(g)) {
   const chapter = staged && (legacy || stage <= 3)
     ? rules.progression[chapterIndex - 1]
     : null
-  if (isThreeWatches(g) || isForkedPath(g)) return { areaScale: 1, cycle: 0, healthScale: 1 }
+  if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g)) return { areaScale: 1, cycle: 0, healthScale: 1 }
   const area = areaOf(g)
   const greatwoodCycle = isGreatwood(g) &&
     waves(g).length > 0 && g.wave >= waves(g).length
@@ -665,14 +668,15 @@ export const towerStats = (t) => {
   return def.levels[t.level]
 }
 function watchAuraRange(t, g) {
-  if (!(g?.threeWatches || g?.forkedPath) || !t || !Array.isArray(g.towers)) return 0
+  if (!(g?.threeWatches || g?.forkedPath || g?.ironwood) || !t || !Array.isArray(g.towers)) return 0
   const radius = g.threeWatches?.tuning?.auraRadius ?? g.forkedPath?.tuning?.auraRadius ??
-    rules.wave.threeWatches?.auraRadius ?? rules.wave.forkedPath?.auraRadius ?? 3
+    g.ironwood?.tuning?.auraRadius ??
+    rules.wave.threeWatches?.auraRadius ?? rules.wave.forkedPath?.auraRadius ?? rules.wave.ironwood?.auraRadius ?? 3
   const width = g.width ?? 155
   const col = t.i % width, row = Math.floor(t.i / width)
   let bonus = 0
   for (const aura of g.towers ?? []) {
-    if (!aura || aura.building > 0 || (aura.hp != null && !(aura.hp > 0))) continue
+    if (!aura || aura.building > 0 || aura.weapon != null || aura.borrowed || (aura.hp != null && !(aura.hp > 0))) continue
     if (g.towerMove?.id === aura.id && g.towerMove?.stage === 'carry') continue
     const def = rules.towers[aura.type]?.levels?.[0]?.aura
     if (!def || def.kind !== 'range') continue

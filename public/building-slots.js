@@ -5,6 +5,7 @@ import { sectorOf, isForestBoard } from './world.js'
 import { isGreatwood, greatwoodSlotTotal } from './greatwood-map.js'
 import { isThreeWatches } from './three-watches-map.js'
 import { isForkedPath } from './forked-path-map.js'
+import { isIronwood } from './ironwood-map.js'
 
 // Versioned rule flag on runs created after the split was introduced. Legacy
 // fields keep their original unrestricted or cumulative behavior.
@@ -37,6 +38,11 @@ export const forkedPathSlotTotal = g =>
     ? g.forkedPath.tuning.slots
     : rules.wave.forkedPath?.slots ?? 36)
 
+export const ironwoodSlotTotal = g =>
+  Math.max(0, Number.isFinite(g?.ironwood?.tuning?.slots)
+    ? g.ironwood.tuning.slots
+    : rules.wave.ironwood?.slots ?? 40)
+
 export function buildingSlotScope(g) {
   if (!usesBuildingShares(g)) return null
   if (isThreeWatches(g)) {
@@ -52,6 +58,15 @@ export function buildingSlotScope(g) {
     return {
       kind: 'forked-path',
       total: forkedPathSlotTotal(g),
+      active: true,
+      towers: (g.towers ?? []).filter(t => t && !t.fixed),
+      local: () => true,
+    }
+  }
+  if (isIronwood(g)) {
+    return {
+      kind: 'ironwood',
+      total: ironwoodSlotTotal(g),
       active: true,
       towers: (g.towers ?? []).filter(t => t && !t.fixed),
       local: () => true,

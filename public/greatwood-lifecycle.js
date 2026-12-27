@@ -109,7 +109,7 @@ export function replaceLegacyGreatwoodWorld(saved) {
   const difficulty = rules.wave.difficulties?.[saved.difficulty] ? saved.difficulty : 'normal'
   const seed = Number.isInteger(saved.seed) ? saved.seed >>> 0 : 0
   const world = freshGreatwood(seed, difficulty, mode)
-  if (isRecord(saved.savedCamp) && validSavedCamp(saved.savedCamp, ['threeWatches', 'forkedPath']))
+  if (isRecord(saved.savedCamp) && validSavedCamp(saved.savedCamp, ['threeWatches', 'forkedPath', 'ironwood']))
     world.savedCamp = structuredClone(saved.savedCamp)
   world.branch = GREATWOOD_ID
   world.branchVersion = GREATWOOD_VERSION

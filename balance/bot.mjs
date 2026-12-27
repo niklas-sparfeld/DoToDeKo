@@ -16,8 +16,11 @@ import { walkRoute, routeFor, closestGround } from '../public/pathing.js'
 import { isGreatwood, GREATWOOD_MIDPOINT, GREATWOOD_WIDTH } from '../public/greatwood-map.js'
 import { isThreeWatches, THREE_WATCHES_ENTRIES, THREE_WATCHES_ROADS } from '../public/three-watches-map.js'
 import { isForkedPath, FORKED_PATH_ENTRIES, FORKED_PATH_ROADS } from '../public/forked-path-map.js'
+import { isIronwood, IRONWOOD_ENTRIES, IRONWOOD_ROADS } from '../public/ironwood-map.js'
 import { threeWatchesWavePackets } from '../public/three-watches.js'
 import { forkedPathWavePackets } from '../public/forked-path.js'
+import { ironwoodWavePackets, ironwoodRecipe, ironwoodRecipes, ironwoodRecipePreview, ironwoodSquareTiles, cleanupIronwoodProposals } from '../public/ironwood.js'
+import { tradeFor } from '../public/watch-trades.js'
 import { isVisible, isExplored } from '../public/explore.js'
 import { campOpen, topAt } from '../public/voxel-world.js'
 import { attackRay } from '../public/attack-ray.js'
@@ -110,10 +113,10 @@ function pathTiles(g, next = g.next) {
     return path
   }
   const start = sectorStart(g), end = sectorEnd(g)
-  if (isThreeWatches(g) || isForkedPath(g)) {
+  if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g)) {
     const path = []
     const seen = new Set()
-    for (const entry of (isForkedPath(g) ? FORKED_PATH_ENTRIES : THREE_WATCHES_ENTRIES)) {
+    for (const entry of (isIronwood(g) ? IRONWOOD_ENTRIES : isForkedPath(g) ? FORKED_PATH_ENTRIES : THREE_WATCHES_ENTRIES)) {
       let at = greatwoodEntryTile(g, entry)
       for (let n = 0; n < 2000 && at >= 0 && at < next.length && !seen.has(at); n++) {
         seen.add(at)
@@ -178,9 +181,11 @@ function threeWatchesPacketProfile(g, packets, interval = 4, waveInterval = null
     const entry = types.get(packet.type) ?? { id: packet.type, ...stats, count: 0, hpTotal: 0 }
     const hp = Math.max(1, source.hp ?? 1)
     const count = Math.max(1, packet.count ?? 1)
-    const waveTicks = waveInterval ?? (isForkedPath(g)
-      ? (rules.wave.forkedPath?.waveIntervalTicks ?? 900)
-      : (rules.wave.threeWatches?.waveIntervalTicks ?? 900))
+    const waveTicks = waveInterval ?? (isIronwood(g)
+      ? (rules.wave.ironwood?.waveIntervalTicks ?? 900)
+      : isForkedPath(g)
+        ? (rules.wave.forkedPath?.waveIntervalTicks ?? 900)
+        : (rules.wave.threeWatches?.waveIntervalTicks ?? 900))
     const start = packet.startTick != null
       ? packet.startTick - Math.max(0, Number(g.wave) || 0) * waveTicks
       : Math.round((packet.at ?? 0) * 20)
@@ -233,8 +238,10 @@ function makeWaveProfile(sequence, types, extras, interval) {
 }
 
 function threeWatchesRoadProfile(g, roadId, waveIndex = Math.max(0, Number(g.wave) || 0)) {
-  const fork = isForkedPath(g)
-  const packets = (fork ? forkedPathWavePackets(g, waveIndex) : threeWatchesWavePackets(g, waveIndex))
+  const fork = isForkedPath(g) || isIronwood(g)
+  const packets = (isIronwood(g) ? ironwoodWavePackets(g, waveIndex)
+    : isForkedPath(g) ? forkedPathWavePackets(g, waveIndex)
+      : threeWatchesWavePackets(g, waveIndex))
     .filter(packet => packet.road === roadId)
   return threeWatchesPacketProfile(g, packets,
     fork ? 24 : (rules.wave.threeWatches?.pack?.intervalTicks ?? 4))
@@ -243,7 +250,7 @@ function threeWatchesRoadProfile(g, roadId, waveIndex = Math.max(0, Number(g.wav
 function threeWatchesRoutePaths(g, next = g.next) {
   const end = sectorEnd(g)
   const routes = []
-  const roads = isForkedPath(g) ? FORKED_PATH_ROADS : THREE_WATCHES_ROADS
+  const roads = isIronwood(g) ? IRONWOOD_ROADS : isForkedPath(g) ? FORKED_PATH_ROADS : THREE_WATCHES_ROADS
   for (const road of roads) {
     const entry = road.entry
     let at = greatwoodEntryTile(g, entry)
@@ -325,6 +332,10 @@ function waveProfile(g) {
     }
     return finish(sequence, types, [], tuning.streamInterval)
   }
+  if (isIronwood(g)) {
+    const packets = ironwoodWavePackets(g, Math.max(0, Number(g.wave) || 0))
+    return threeWatchesPacketProfile(g, packets, 24) ?? finish([], new Map(), [], 4)
+  }
   if (isForkedPath(g)) {
     const packets = forkedPathWavePackets(g, Math.max(0, Number(g.wave) || 0))
     return threeWatchesPacketProfile(g, packets, 24) ?? finish([], new Map(), [], 4)
@@ -379,7 +390,7 @@ function waveProfile(g) {
 // formula as the simulation so economy decisions track catalog changes.
 function waveThreat(g) {
   if (g.area === 'ruins') return 0
-  if (isThreeWatches(g) || isForkedPath(g)) {
+  if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g)) {
     const profile = waveProfile(g)
     let total = 0
     for (const type of profile.types) total += type.hpTotal
@@ -408,11 +419,12 @@ function waveThreat(g) {
 }
 
 function watchAuraSources(g) {
-  const radius = (g.threeWatches ?? g.forkedPath)?.tuning?.auraRadius ??
-    rules.wave.threeWatches?.auraRadius ?? rules.wave.forkedPath?.auraRadius ?? 3
+  const radius = (g.threeWatches ?? g.forkedPath ?? g.ironwood)?.tuning?.auraRadius ??
+    rules.wave.threeWatches?.auraRadius ?? rules.wave.forkedPath?.auraRadius ?? rules.wave.ironwood?.auraRadius ?? 3
   const sources = []
   for (const t of g.towers ?? []) {
     if (!t || t.fixed) continue
+    if (isIronwood(g) && (t.weapon != null || t.borrowed)) continue
     if (t.building > 0 || (t.hp != null && !(t.hp > 0))) continue
     if (g.towerMove?.id === t.id && g.towerMove?.stage === 'carry') continue
     const aura = rules.towers[t.type]?.levels?.[0]?.aura
@@ -465,10 +477,15 @@ function watchStatsWithAura(stats, bonus) {
 
 function activeTowerEntries(g) {
   const entries = []
-  const watch = isThreeWatches(g) || isForkedPath(g)
+  const watch = isThreeWatches(g) || isForkedPath(g) || isIronwood(g)
   const sources = watch ? watchAuraSources(g) : null
   for (const t of g.towers) {
     if (isAct1(g) && !act1TowerActive(g, t)) continue
+    if (isIronwood(g) && (t.weapon != null || t.borrowed)) continue
+    if (isIronwood(g) && !(t.weapon != null) && rules.towers[t.type]?.role === 'aura') {
+      // Aura towers do not deal damage; keep them out of attack entries.
+      if (!(towerStats(t).aura)) {} else continue
+    }
     entries.push({
       tile: t.i, stats: towerStats(t), tower: t, type: t.type,
       ...(watch ? { auraBonus: watchAuraBonusFrom(sources, t.i, g.width) } : {}),
@@ -562,7 +579,7 @@ const breakdownScratch = { runs: [], intervals: [], pool: [] }
 
 function towerBreakdown(g, entry, model, profile) {
   const result = new Map()
-  const watch = isThreeWatches(g) || isForkedPath(g)
+  const watch = isThreeWatches(g) || isForkedPath(g) || isIronwood(g)
   const defId = entry.type != null ? rules.towers[entry.type]?.id
     : entry.tower ? rules.towers[entry.tower.type]?.id : null
   let stats = entry.stats
@@ -2115,7 +2132,7 @@ function threeWatchesUpgradeChoices(g, h, policy, failed, context) {
     if (failed?.size && failed.has('up:' + t.i)) continue
     const def = rules.towers[t.type]
     const next = def?.levels?.[t.level + 1]
-    const branchOptions = isForkedPath(g) && !t.branch && !next && def?.branches?.length
+    const branchOptions = (isForkedPath(g) || isIronwood(g)) && !t.branch && !next && def?.branches?.length
       ? def.branches.map(branch => ({ branch, next: branch, cost: branch.cost }))
       : next && t.level + 1 < levelLimit(g) ? [{ branch: null, next, cost: towerTotals(g, [t]).cost }] : []
     const current = towerStats(t)
@@ -2151,6 +2168,61 @@ function threeWatchesUpgradeChoices(g, h, policy, failed, context) {
   return choices
 }
 
+function tryIronwoodRecipe(g, seat, policy, bot, h) {
+  if (!isIronwood(g) || !g.ironwood || policy.ironwoodRecipes === false) return false
+  if ((h.orders?.length ?? 0) > 0 || h.destination) return false
+  if ((g.ironwood.recipePlans?.length ?? 0) > 0 || (g.ironwood.proposals?.length ?? 0) > 0) return false
+  const activeSeats = Math.max(1, new Set((g.party ?? []).map(p => p.player)).size)
+  if ((g.ironwood.weapons?.length ?? 0) + (g.ironwood.recipePlans?.length ?? 0) >= activeSeats) return false
+  const key = builderStructureKey(g, seat) + ':' + (g.gold ?? 0) + ':' + (g.ironwood.weapons?.length ?? 0)
+  if (bot.ironwoodRecipeKey === key) return false
+  bot.ironwoodRecipeKey = key
+  const recipes = ironwoodRecipes(g)
+  if (!recipes.length) return false
+  const chosen = tradeFor(g, seat)
+  const preferred = Array.isArray(policy.ironwoodRecipes) && policy.ironwoodRecipes.length
+    ? policy.ironwoodRecipes : null
+  const order = (preferred ?? recipes)
+    .map(id => typeof id === 'string' ? recipes.find(r => r.id === id) : id)
+    .filter(Boolean)
+    .filter(recipe => !chosen || recipe.components.some(id => rules.towers.find(t => t.id === id)?.trade === chosen))
+  if (!order.length) return false
+  const map = mapAt(g, 0)
+  const rotation = (g.ironwood.weapons?.length ?? 0) + seat - 1
+  const weaponCounts = new Map()
+  for (const weapon of g.ironwood.weapons ?? [])
+    weaponCounts.set(weapon.recipe, (weaponCounts.get(weapon.recipe) ?? 0) + 1)
+  const rotated = order.length > 1 ? order.map((_, i) => order[(i + rotation) % order.length]) : order
+  const ordered = rotated.map((recipe, index) => ({ recipe, index }))
+    .sort((a, b) => (weaponCounts.get(a.recipe.id) ?? 0) - (weaponCounts.get(b.recipe.id) ?? 0) ||
+      a.index - b.index).map(entry => entry.recipe)
+  const existingSquares = new Set((g.ironwood.recipePlans ?? []).flatMap(plan => plan.tiles))
+  for (const recipe of ordered) {
+    for (const glade of map.glades ?? []) {
+      const minA = Math.max(1, Math.floor(glade.cx - glade.rx))
+      const maxA = Math.min(g.width - 3, Math.ceil(glade.cx + glade.rx))
+      const minB = Math.max(1, Math.floor(glade.cy - glade.ry))
+      const maxB = Math.min(boardHeight(g) - 3, Math.ceil(glade.cy + glade.ry))
+      for (let b = minB; b <= maxB; b++) for (let a = minA; a <= maxA; a++) {
+        const anchor = b * g.width + a
+        const tiles = ironwoodSquareTiles(g, anchor)
+        if (!tiles || tiles.some(tile => existingSquares.has(tile))) continue
+        if (tiles.some(tile => g.towers.some(t => t.i === tile))) continue
+        if (bot.failed?.has('recipe:' + recipe.id + ':' + anchor)) continue
+        const preview = ironwoodRecipePreview(g, recipe.id, anchor, seat)
+        if (!preview || preview.error || preview.invalid?.length || !preview.missing.length) continue
+        if (preview.usingRecipePlan || g.gold < preview.cost) continue
+        if (!hasBuildingSlot(g, seat, preview.missing.length)) continue
+        const error = act(g, { kind: 'buildRecipe', recipe: recipe.id, i: anchor }, undefined, seat)
+        if (!error) return true
+        bot.failed ??= new Set()
+        bot.failed.add('recipe:' + recipe.id + ':' + anchor)
+      }
+    }
+  }
+  return false
+}
+
 function threeWatchesBuilderAct(g, seat, policy, bot, h) {
   const stateKey = macroStateKey(g, seat)
   if (bot.macroKey === stateKey) return
@@ -2160,6 +2232,11 @@ function threeWatchesBuilderAct(g, seat, policy, bot, h) {
     reserve = rules.towers[0].levels[0].cost
   }
   bot.failed ??= new Set()
+  if (tryIronwoodRecipe(g, seat, policy, bot, h)) {
+    bot.macroKey = null
+    bot.macroCache = null
+    return
+  }
   const structureKey = builderStructureKey(g, seat)
   if (!bot.macroCache || bot.macroCache.key !== structureKey ||
       bot.macroCache.failedSize !== bot.failed.size) {
@@ -2371,7 +2448,7 @@ function buildChoices(g, h, policy, profile, failed, context) {
   const canBuild = usesBuildingShares(g) ? hasBuildingSlot(g, h.player)
     : isAct1(g) ? act1HasSlot(g) : builtBuilds(g, h.player) < buildingCap(g, h.player)
   const limit = towerLimit(g)
-  const watch = isThreeWatches(g) || isForkedPath(g)
+  const watch = isThreeWatches(g) || isForkedPath(g) || isIronwood(g)
   const types = rules.towers
     .map((_, index) => index)
     .filter((index) => index < limit && (watch
@@ -2384,7 +2461,7 @@ function buildChoices(g, h, policy, profile, failed, context) {
   const bias = policy.companions && wallBias(g, policy.companions)
   const sector = g.mode === 'journey' ? g.frontier : 1
   let sectorFirst = 0, sectorLast = g.width - 1
-  if (g.mode === 'journey' && !isGreatwood(g) && !isThreeWatches(g) && !isForkedPath(g)) {
+  if (g.mode === 'journey' && !isGreatwood(g) && !isThreeWatches(g) && !isForkedPath(g) && !isIronwood(g)) {
     sectorFirst = x(sectorStart(g, sector), g.width)
     sectorLast = sectorFirst + sectorWidth(g, sector) - 1
   }
@@ -2934,7 +3011,7 @@ function lightRangerAct(g, seat, h, bot, policy) {
 // sectors cannot fire on the current frontier, so reclaim them for the new
 // sector's defenses like a competent player would.
 function liquidateObsolete(g, seat, policy) {
-  if (policy.liquidateOld === false || g.mode !== 'journey' || g.phase !== 'plan' || g.camp || isGreatwood(g) || isThreeWatches(g) || isForkedPath(g)) return
+  if (policy.liquidateOld === false || g.mode !== 'journey' || g.phase !== 'plan' || g.camp || isGreatwood(g) || isThreeWatches(g) || isForkedPath(g) || isIronwood(g)) return
   if (isAct1(g)) return
   const h = g.party.find((p) => p.player === seat)
   if (!h || h.respawn) return
@@ -2964,7 +3041,8 @@ function builderStructureKey(g, seat) {
     seat, builtBuilds(g, seat), buildingCap(g, seat), sectorEnd(g),
     usage ? [usage.used, usage.queued, usage.cap].join(':') : '',
     buildingShareSignature(g, seat),
-    g.towers.map((t) => t.i + ':' + t.type + ':' + t.level + ':' + (t.branch ?? '') + ':' + (t.building ? 1 : 0)).join(','),
+    g.towers.map((t) => t.i + ':' + t.type + ':' + t.level + ':' + (t.branch ?? '') + ':' + (t.building ? 1 : 0) + ':' + (t.weapon ?? '') + ':' + (t.borrowed ? 'b' : '')).join(','),
+    isIronwood(g) ? (g.ironwood?.weapons ?? []).map(w => w.id + ':' + w.recipe).join(',') : '',
     g.light ? g.light.sites.map((s) => s.name + ':' + (s.powered ? 1 : 0)).join(',') : '',
     g.worldScaling ? [g.worldScaling.kind, g.worldScaling.humans, g.worldScaling.bots].join(':') : '',
     greatwood,
@@ -2984,7 +3062,8 @@ function macroStateKey(g, seat) {
     seat, builtBuilds(g, seat), buildingCap(g, seat), sectorEnd(g),
     usage ? [usage.used, usage.queued, usage.cap].join(':') : '',
     buildingShareSignature(g, seat),
-    g.towers.map((t) => t.i + ':' + t.type + ':' + t.level + ':' + (t.branch ?? '')).join(','),
+    g.towers.map((t) => t.i + ':' + t.type + ':' + t.level + ':' + (t.branch ?? '') + ':' + (t.weapon ?? '')).join(','),
+    isIronwood(g) ? ((g.ironwood.recipePlans?.length ?? 0) + ':' + (g.ironwood.weapons?.length ?? 0) + ':' + (g.ironwood.proposals?.length ?? 0)) : '',
     isGreatwood(g) ? '' : g.units.length, g.party.length, greatwood,
   ].join('|')
 }
@@ -3003,7 +3082,7 @@ function cheapestSpend(g, h, policy) {
   const canBuild = usesBuildingShares(g) ? hasBuildingSlot(g, h.player)
     : isAct1(g) ? act1HasSlot(g) : builtBuilds(g, h.player) < buildingCap(g, h.player)
   if (canBuild) {
-    const watch = isThreeWatches(g) || isForkedPath(g)
+    const watch = isThreeWatches(g) || isForkedPath(g) || isIronwood(g)
     for (let type = 0; type < limit; type++) {
       const weight = policy.towerWeights[type] ?? (watch ? (type >= 4 ? 0.8 : 1) : 0)
       if (!(weight > 0)) continue
@@ -3014,6 +3093,7 @@ function cheapestSpend(g, h, policy) {
   }
   for (const t of g.towers) {
     if (t.fixed) continue
+    if (isIronwood(g) && (t.weapon != null || t.borrowed)) continue
     if (isAct1(g) && !act1TowerActive(g, t)) continue
     if (policy.companions && !policy.companions.has(t.owner)) continue
     if (t.level + 1 >= levelLimit(g)) continue
@@ -3168,7 +3248,7 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
     }
     if (isGreatwood(g)) {
       greatwoodBuilderAct(g, seat, policy, bot, h)
-    } else if (isThreeWatches(g) || isForkedPath(g)) {
+    } else if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g)) {
       threeWatchesBuilderAct(g, seat, policy, bot, h)
     } else {
       const stateKey = macroStateKey(g, seat)
@@ -3300,6 +3380,20 @@ function handleCamp(g, seat, policy, bot) {
   }, undefined, seat)
 }
 
+function approveIronwoodProposals(g, seat) {
+  if (!isIronwood(g) || !g.ironwood) return false
+  cleanupIronwoodProposals(g)
+  for (const proposal of g.ironwood.proposals ?? []) {
+    if (proposal.kind === 'mark') continue
+    if (!proposal.owners?.includes(seat) || proposal.approved?.includes(seat) || proposal.declined?.includes(seat)) continue
+    if (proposal.phase !== g.phase) continue
+    if (proposal.kind === 'dismantle' && g.phase !== 'plan') continue
+    if (proposal.kind === 'combine' && !((g.gold ?? 0) >= (proposal.cost ?? 0))) continue
+    if (!act(g, { kind: 'accept', id: proposal.id }, undefined, seat)) return true
+  }
+  return false
+}
+
 export function createBot(policyOverrides = {}, options = {}) {
   const policy = defaultPolicy(policyOverrides)
   const seat = options.seat ?? 1
@@ -3320,6 +3414,7 @@ export function createBot(policyOverrides = {}, options = {}) {
         bot.failedScope = scope
       }
       if (g.paused || g.phase === 'lost') return
+      if (approveIronwoodProposals(g, seat)) return
       if (isGreatwood(g)) {
         const down = g.party.find((p) => p.player === seat)
         if (down && down.respawn > 0) {

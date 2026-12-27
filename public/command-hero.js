@@ -20,7 +20,7 @@ import { cancelTowerMove } from './relocate.js'
 import { walkRoute, closestGround, displaceMarcher } from './pathing.js'
 import { reachablePoint, pointOpen, sweep } from './navigation.js'
 import { clearOrders, halt, replaceOrders } from './units.js'
-import { characterDamage, hurtHero, applySlow, applyVulnerability, friendlyHeroes } from './combat.js'
+import { characterDamage, hurtHero, applySlow, applyVulnerability, friendlyHeroes, controlTicks, controlScale } from './combat.js'
 import { recordDeath } from './camp-map.js'
 import { greatwoodDeath } from './greatwood.js'
 import { clearBlueprintJobs } from './blueprint-jobs.js'
@@ -333,13 +333,16 @@ function applyHits(g, h, spell, hits, center) {
     if (spell.attack || spell.magic) characterDamage(g, h, u, spell, bonus)
     if (!(u.hp > 0)) continue
     if (!u.structure && !u.arenaBoss) {
-      if (spell.stun > 0) u.stun = Math.max(u.stun ?? 0, Math.round(spell.stun))
+      if (spell.stun > 0) u.stun = Math.max(u.stun ?? 0, controlTicks(u, spell.stun))
       applySlow(u, spell)
     }
     applyVulnerability(u, spell)
   }
   if (spell.pull > 0)
-    for (const u of hits) if (!u.task && !u.structure && !u.locked && u.hp > 0) pullTarget(g, u, center, spell.pull)
+    for (const u of hits) if (!u.task && !u.structure && !u.locked && u.hp > 0) {
+      const pull = Math.max(0.25, spell.pull * controlScale(u))
+      pullTarget(g, u, center, pull)
+    }
 }
 
 function applySelf(g, h, spell, center) {

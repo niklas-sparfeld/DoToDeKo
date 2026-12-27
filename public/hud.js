@@ -27,6 +27,7 @@ import { isGreatwood } from './greatwood-map.js'
 import { deathProgressTotal } from './greatwood.js'
 import { isThreeWatches } from './three-watches-map.js'
 import { isForkedPath } from './forked-path-map.js'
+import { isIronwood } from './ironwood-map.js'
 import { TOWER_PRIORITIES, towerAimed, towerPriority } from './tower-targeting.js'
 import { tradeFor, tradeLocked, watchTrades } from './watch-trades.js'
 import { threeWatchesNextGrant, threeWatchesRemaining } from './three-watches.js'
@@ -354,7 +355,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   function renderBranchChoices(g, towers, online, ended) {
     const host = $('branchChoices')
     if (!host) return
-    const eligible = isForkedPath(g) && towers.length
+    const eligible = (isForkedPath(g) || isIronwood(g)) && towers.length
       ? towers.filter(t => !t.fixed && !t.branch && rules.towers[t.type]?.branches?.length &&
           (t.level ?? 0) + 1 === rules.towers[t.type].levels.length)
       : []
@@ -410,7 +411,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   function renderTargetPriorities(g, towers, online, ended) {
     const host = $('towerPriorities')
     if (!host) return
-    const aimed = isForkedPath(g) ? towers.filter(t => towerAimed(g, t)) : []
+    const aimed = (isForkedPath(g) || isIronwood(g)) ? towers.filter(t => towerAimed(g, t)) : []
     if (!aimed.length) {
       host.hidden = true
       priorityKey = ''
@@ -521,7 +522,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       const { cost, sale } = locked && !mixedOld ? { cost: 0, sale: 0 } : towerTotals(g, placed)
       $('upgrade').disabled = locked || fixed || !cost || !online || g.gold < cost
       const capped = placed.every(t => !rules.towers[t.type].levels[t.level + 1])
-      const branchChoice = isForkedPath(g) && placed.some(t => !t.branch &&
+      const branchChoice = (isForkedPath(g) || isIronwood(g)) && placed.some(t => !t.branch &&
         (t.level ?? 0) + 1 === rules.towers[t.type].levels.length &&
         rules.towers[t.type]?.branches?.length)
       const price = locked ? ''

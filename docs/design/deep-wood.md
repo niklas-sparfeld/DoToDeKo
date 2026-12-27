@@ -1,6 +1,6 @@
 # Deep Wood trilogy
 
-Agreed design scope · Planning only · [Design index](README.md)
+Agreed design scope · Worlds 13–14 implemented · [Design index](README.md)
 
 After [The Three Watches](three-watches.md), give builders three increasingly
 open forests. First choose how a tower fights, then decide when four sites
