@@ -28,6 +28,7 @@ import { controllerName } from './roster.js'
 import { pingColor } from './ping.js'
 import { isAct1, act1OldTower } from './act1.js'
 import { isBuilderType } from './builders.js'
+import { targetableUnit } from './invisible.js'
 const worldCanvas = document.querySelector('#world')
 export const render = battlefield(worldCanvas)
 const overviewCanvas = document.querySelector('#overview')
@@ -515,10 +516,13 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
   }
   const inspected = inspectedId != null ? g.units.find((u) => u.id === inspectedId && u.hp > 0) : null
   if (playingHero || inspected) {
+    // Hidden targets stay unselectable until an Eye Tower reveals them.
+    const visibleUnits = g.units.filter(u => targetableUnit(g, u))
     const hovered = playingHero && tool === 'move' && cursor &&
-      pickEnemy(g.units, cursor, z, g.party, g, view)
+      pickEnemy(visibleUnits, cursor, z, g.party, g, view)
     for (const u of g.units) {
       if (isForestBoard(g) && !isVisible(g, u.i)) continue
+      if (!targetableUnit(g, u)) continue
       const selected = inspected && u.id === inspected.id
       if (u !== hovered && !selected && u.id !== hro.target) continue
       ring(pointOf(u), 13 * modelScale(enemy(u)) / pixels, '#ff493b88', elev(u.i))
@@ -547,7 +551,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     c.font = 'bold 11px system-ui'
     for (const [id, count] of focusCounts) {
       const u = g.units.find(unit => unit.id === id && unit.hp > 0)
-      if (!u || (isForestBoard(g) && !isVisible(g, u.i))) continue
+      if (!u || !targetableUnit(g, u) || (isForestBoard(g) && !isVisible(g, u.i))) continue
       const point = pointOf(u)
       ring(point, 9 * modelScale(enemy(u)) / pixels + 0.15, '#ffda8333', elev(u.i))
       c.strokeStyle = '#ffe6a3'
@@ -679,13 +683,14 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     for (const u of g.units) {
       const stats = enemy(u)
       if (isForestBoard(g) && !isVisible(g, u.i)) continue
+      if (!targetableUnit(g, u)) continue
       if (!stats.heroFinish && !u.structure)
         bar(pointOf(u), u.z ?? elev(u.i), 1.16 * modelScale(stats), u.hp / u.max, stats.color)
     }
     for (const u of g.allies)
       bar(pointOf(u), u.z ?? elev(u.i), u.structure ? 1.9 : 0.68, u.hp / u.max, '#57ffdf')
     const roster = g.run?.roster
-    for (const plate of heroPlates(g.units, g.party, z, g, view)) {
+    for (const plate of heroPlates(g.units.filter(u => targetableUnit(g, u)), g.party, z, g, view)) {
       const { a, b, u, stats, max, color } = plate
       const self = u === hro
       const controlled = Number.isInteger(u.player)

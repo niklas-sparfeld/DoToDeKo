@@ -377,5 +377,39 @@
         }
       }
     ]
+  },
+  {
+    "id": "eye",
+    "name": "Eye Tower",
+    "description": "Reveals invisible enemies in its radius so every tower can hit them.",
+    "structure": "solid",
+    "color": "#8fe3ff",
+    "detect": true,
+    "levels": [
+      {
+        "cost": 16,
+        "attack": 0,
+        "magic": 0,
+        "range": 4.2,
+        "delay": 20,
+        "radius": 0
+      },
+      {
+        "cost": 12,
+        "attack": 0,
+        "magic": 0,
+        "range": 5,
+        "delay": 20,
+        "radius": 0
+      },
+      {
+        "cost": 14,
+        "attack": 0,
+        "magic": 0,
+        "range": 5.8,
+        "delay": 20,
+        "radius": 0
+      }
+    ]
   }
 ]

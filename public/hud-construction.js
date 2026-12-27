@@ -4,7 +4,7 @@
 import { rules } from './config.js'
 import { simpleTowerIndices, tradeTowerIndices } from './expedition.js'
 import { towerDescription, itemStats } from './choices.js'
-import { towerIcons } from './icons.js'
+import { towerIcons, towerIconKey } from './icons.js'
 import { statGrid } from './statView.js'
 import { isForkedPath } from './forked-path-map.js'
 import { isThreeWatches } from './three-watches-map.js'
@@ -52,7 +52,7 @@ export function createConstructionHud(app, {
     button.setAttribute('data-tower-index', String(index))
     button.innerHTML =
       '<svg viewBox="0 0 24 24" aria-hidden="true">' +
-      (towerIcons[tower.levels[0].slow ? 'frost' : tower.structure] ?? '') +
+      (towerIcons[towerIconKey(tower)] ?? '') +
       '</svg><kbd>' +
       key +
       '</kbd><small>' +
@@ -74,8 +74,8 @@ export function createConstructionHud(app, {
     if (simpleHost) {
       simpleHost.replaceChildren()
       const simple = simpleTowerIndices()
-      for (let slot = 0; slot < 4; slot++) {
-        const key = app.bindingLabel?.('builder', 'tower' + slot) ?? 'yxcv'[slot].toUpperCase()
+      for (let slot = 0; slot < 5; slot++) {
+        const key = app.bindingLabel?.('builder', 'tower' + slot) ?? (slot === 4 ? 'T' : 'yxcv'[slot].toUpperCase())
         const index = simple[slot]
         if (index == null || !rules.towers[index]) simpleHost.append(emptyCommandButton(key))
         else appendTowerButton(simpleHost, index, key, 'simple', slot)

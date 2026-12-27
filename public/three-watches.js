@@ -14,6 +14,7 @@ import { attackRay, endpoints, muzzle, aimPoint } from './attack-ray.js'
 import { damage, controlScale } from './combat.js'
 import { chooseTowerCandidate, towerPriority } from './tower-targeting.js'
 import { isVisible } from './explore.js'
+import { targetableUnit } from './invisible.js'
 import { clearBuilderCombat } from './builder-health.js'
 import { threeWatchesSlotTotal } from './building-slots.js'
 import {
@@ -533,7 +534,7 @@ function eligibleRay(g, tower, u, tx, ty, origin, reach) {
   if (u.task === 'officer' || u.warded || u.locked || u.structure || u.arenaBoss) return null
   const finish = enemy(u).heroFinish ? 1 : 0
   if (!(u.hp > finish)) return null
-  if (!isVisible(g, u.i)) return null
+  if (!targetableUnit(g, u) || !isVisible(g, u.i)) return null
   const [ua, ub] = position(u, g.width)
   if (Math.hypot(ua - tx, ub - ty) > reach) return null
   const ray = attackRay(g, tower, u, origin)
@@ -592,6 +593,7 @@ function damageUnit(g, target, source, killer) {
 export function fireWatchTower(g, tower, bonus = towerAuraBonus(g, tower)) {
   if (!tower || tower.weapon || tower.borrowed) return false
   const stats = towerStats(tower)
+  if (!((stats.attack ?? 0) > 0 || (stats.magic ?? 0) > 0)) return false
   const tx = x(tower.i, g.width), ty = y(tower.i, g.width)
   const origin = muzzle(g, tower)
   const reach = range(tower, g, bonus?.range ?? 0)
@@ -693,6 +695,7 @@ export function fireOrdinaryWatchTower(g, tower, impact, bonus = towerAuraBonus(
   const picked = normalTarget(g, tower, tx, ty, origin, reach)
   if (!picked) return false
   const raw = towerStats(tower)
+  if (!((raw.attack ?? 0) > 0 || (raw.magic ?? 0) > 0)) return false
   const stats = towerDamageWithAura(g, tower, raw, bonus)
   const target = picked.target
   impact(g, target, stats, g.width, { player: tower.owner, source: 'tower' })

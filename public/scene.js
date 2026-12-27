@@ -33,6 +33,7 @@ import { pixels } from './camera.js'
 import { plannedBuilds, ghostBlocked } from './actions.js'
 import { pingColor, PING_TICKS } from './ping.js'
 import { isBuilderType } from './builders.js'
+import { targetableUnit } from './invisible.js'
 import { skinForSeat } from './skins.js'
 import { isSprengplatz } from './world-policy.js'
 import { rangeBlasts } from './range-blast.js'
@@ -1326,7 +1327,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
     rookArena(g, time)
     drawGroundItems(g, time)
     if (flagBattle(g)) drawRifles([...g.party, ...g.units, ...(g.light?.fillers ?? [])], g.light, pov, g)
-    const enemies = isForestBoard(g) ? g.units.filter(u => isVisible(g, u.i)) : g.units
+    const enemies = g.units.filter(u => targetableUnit(g, u) && (!isForestBoard(g) || isVisible(g, u.i)))
     if (isGreatwood(g)) {
       drawRifles([...g.party, ...enemies, ...(g.greatwood.rifle?.fillers ?? [])], g.greatwood.rifle, pov, g)
       {
@@ -1424,7 +1425,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
     const fighters = g.camp ? [...g.party, ...(g.camp.bots ?? [])]
       : isSprengplatz(g) ? [...g.party]
       : flagBattle(g) ? [...g.party, ...g.units]
-        : isForestBoard(g) ? [...g.party, ...g.units.filter(u => isVisible(g, u.i))]
+        : isForestBoard(g) ? [...g.party, ...g.units.filter(u => targetableUnit(g, u) && isVisible(g, u.i))]
           : []
     camera.updateMatrixWorld()
     camera.getWorldDirection(barForward)

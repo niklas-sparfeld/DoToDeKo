@@ -13,7 +13,7 @@ import { ghostRemovalSelection, plannerTowersInBox, quoteUpgrade, quoteSale, MAX
 import { blueprintQuickbarSlots, towerAllowed } from './expedition.js'
 import { rules } from './config.js'
 import { towerDescription } from './choices.js'
-import { towerIcons } from './icons.js'
+import { towerIcons, towerIconKey } from './icons.js'
 import { t } from './i18n.js'
 
 // Only the two corner hits depend on the camera. Include both boundary tiles.
@@ -786,7 +786,7 @@ export function createBlueprintHud(app, { emptyButton, showTip = () => {}, hideT
       button.style.color = tower.color
       button.innerHTML =
         '<svg viewBox="0 0 24 24" aria-hidden="true">' +
-        (towerIcons[tower.levels[0].slow ? 'frost' : tower.structure] ?? '') +
+        (towerIcons[towerIconKey(tower)] ?? '') +
         '</svg><kbd>' + keyLabel + '</kbd><small>' + tower.levels[0].cost + 'g</small>'
       button.onclick = () => {
         hideTip()

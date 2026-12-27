@@ -547,7 +547,7 @@ test('the horn fills missing trades without changing explicit picks or leaving l
   assert.equal(new Set([1, 2, 3].map(seat => tradeFor(g, seat))).size, 3)
   for (const seat of [1, 2, 3, 4]) {
     assert.ok(tradeLocked(g, seat))
-    assert.equal(availableTowerIndices(g, seat).length, 6)
+    assert.equal(availableTowerIndices(g, seat).length, 7)
   }
 })
 

@@ -34,7 +34,7 @@ function check(path, obj, schema) {
 }
 export function validate(config) {
   check('config', config, {
-    towers: (v) => list(v, 10),
+    towers: (v) => list(v, 12),
     progression: v => list(v, 16) && v.length === 16,
     terrain: Array.isArray,
     wave: record,
@@ -108,6 +108,7 @@ export function validate(config) {
       levels: (v) => list(v, 9),
       trade: v => v === undefined || ['rigger', 'bowyer', 'bellfounder'].includes(v),
       role: v => v === undefined || ['specialist', 'aura'].includes(v),
+      detect: v => v === undefined || typeof v === 'boolean',
       branches: v => {
         if (v === undefined) return true
         if (t.trade !== undefined || !Array.isArray(v) || v.length !== 2) return false
@@ -250,12 +251,13 @@ export function validate(config) {
         'version', 'gold', 'slots', 'respawn', 'deathDelay', 'deathTimeDivisor', 'waves',
         'supplyBonus', 'supplyTicks', 'openingHoldTicks', 'revealTicks', 'reinforcementInterval',
         'siegeWave', 'tailTicks', 'windowTicks', 'windows', 'siegeTowerHp', 'siegeTowerAttack',
-        'siegeTowerRange', 'siegeTowerDelay', 'siegeNexusHp', 'cycleRewardCap',
+        'siegeTowerRange', 'siegeTowerDelay', 'siegeNexusHp', 'cycleRewardCap', 'heroDamageScale',
       ]
       if (Object.keys(v).some(key => !allowed.includes(key))) return false
       if (v.version !== 2) return false
       if (!int(v.gold) || !positive(v.slots) || !positive(v.respawn)) return false
       if (!positive(v.deathDelay) || !positive(v.deathTimeDivisor)) return false
+      if (v.heroDamageScale !== undefined && !number(0.05, 1)(v.heroDamageScale)) return false
       for (const key of ['supplyBonus', 'supplyTicks', 'openingHoldTicks', 'revealTicks',
         'reinforcementInterval', 'siegeWave', 'tailTicks', 'windowTicks'])
         if (v[key] !== undefined && !int(v[key])) return false
@@ -531,6 +533,7 @@ export function validate(config) {
         v.every(kind => ['ice', 'plant'].includes(kind))),
       heroFinish: (v) => v === undefined || typeof v === 'boolean',
       boss: (v) => v === undefined || typeof v === 'boolean',
+      invisible: (v) => v === undefined || typeof v === 'boolean',
       plate: (v) => v === undefined || int(v),
       split: (v) => {
         if (v === undefined) return true

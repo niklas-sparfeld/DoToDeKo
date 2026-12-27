@@ -66,6 +66,8 @@ Copy a tower and its `levels` (up to nine). Optional `description` is hover text
 
 - `structure` selects model and traversal. Use `rune` for walkable ground,
   `deck` for a raised tower or `solid` for full cover. All block raiders.
+- Optional `detect: true` marks a support tower that reveals invisible enemies
+  within its `range`, letting every other tower target them there.
 - Each level's `cost` is incremental. Zero `radius` hits one enemy, positive values add splash.
 - Frost sets `slow` in percent and `slowTicks` per level.
 - Optional trade fields `trade` and `role` define Watch trade plans; `bounces`,
@@ -83,6 +85,9 @@ and [the lane](#sunken-road). Set initial `gold`, keep `hearts`, `turnPause` and
 - Add a named entry to `enemies` and put its key in a wave pattern.
   `reward` grants shared gold and `xp` grants hero experience.
   Defense patterns reject `heroFinish`. Keep it on the siege champion.
+- Optional `invisible: true` hides a defense enemy from ordinary targeting until
+  an Eye Tower detects it. Standard TD maps send one on every 8th round; chat
+  command `-invis` lists those rounds.
 - `forest` runs in order after each planning `countdown`. Forest and ravine
   share the list. Its length determines portal timing. Endless repeats with rising HP.
   Last Light uses encounter columns in [config.js](../public/config.js) and lane rules for the Ferry Bell.
@@ -108,6 +113,8 @@ units including Rook, and Last Light patrols. Gold rewards stay fixed.
 - `partyWeights` weights human and AI seats. Optional `partyAreaHealth` adjusts
   a shape by area. Scaling locks to the deployed roster at the first wave and
   is recomputed next world.
+- In `wave.greatwood`, `heroDamageScale` (0.05–1) scales bite damage from
+  Greatwood creeps to player characters. Other worlds keep full bite damage.
 
 ## Construction
 

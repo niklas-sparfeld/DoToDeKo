@@ -3,6 +3,9 @@
   grid-template-columns: repeat(4, var(--slot));
   gap: 0;
 }
+#towers {
+  grid-template-columns: repeat(5, var(--slot));
+}
 :is(#tools, #towers, #actions, #blueprintQuickbar, #workerCommands, #tradeTowers) button:not(.learn) {
   position: relative;
   height: var(--slot);

@@ -3,6 +3,7 @@ import {
   regionX, sectorOf, sectorWidth, W, H, x, y, isGreatwood, isThreeWatches, isForestBoard, boardHeight,
 } from './world.js'
 import { enemy, heroStats } from './config.js'
+import { targetableUnit } from './invisible.js'
 
 // World pixels, independent of screen zoom. Both views use this projection.
 export const half = 24,
@@ -161,11 +162,12 @@ export function heroPlates(units, hero, zoom, area, view = initial) {
 // Pick against projected bodies, including airborne enemies and their health bars.
 export function pickEnemy(units, [a, b], zoom, hero, area, view = initial) {
   const width = strideOf(area, W)
-  for (const plate of heroPlates(units, hero, zoom, area, view))
+  const visible = units.filter(u => targetableUnit(area, u))
+  for (const plate of heroPlates(visible, hero, zoom, area, view))
     if (units.includes(plate.u) && Math.abs(a - plate.a) * zoom <= 45 && b <= plate.b && (plate.b - b) * zoom <= 27)
       return plate.u
   let best = Infinity, hit
-  for (const u of units) {
+  for (const u of visible) {
     const scale = modelScale(enemy(u))
     const h = elevationOf(area, u, width)
     const [x0, y0] = view.project(...position(u, width), h)

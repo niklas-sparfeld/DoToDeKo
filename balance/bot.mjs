@@ -1864,7 +1864,7 @@ function greatwoodBuildChoices(g, h, policy, failed, context, state) {
   const limit = towerLimit(g)
   const types = rules.towers
     .map((_, index) => index)
-    .filter(index => index < limit && (policy.towerWeights[index] ?? 0) > 0)
+    .filter(index => index < limit && !rules.towers[index]?.detect && (policy.towerWeights[index] ?? 0) > 0)
   if (!types.length) return []
   const blocked = gwExcludedTiles(g, h)
   const wall = gwWallWeights(g, policy, h.player)
@@ -2059,7 +2059,7 @@ function threeWatchesBuildChoices(g, h, policy, failed, context) {
   const limit = towerLimit(g)
   const types = rules.towers
     .map((_, index) => index)
-    .filter(index => index < limit && towerAllowed(g, index, h.player) &&
+    .filter(index => index < limit && !rules.towers[index]?.detect && towerAllowed(g, index, h.player) &&
       (policy.towerWeights[index] ?? (index >= 4 ? 0.8 : 1)) > 0)
   if (!types.length || !context.items.length) return []
   const blocked = excludedTiles(g, h)
@@ -2491,7 +2491,7 @@ function buildChoices(g, h, policy, profile, failed, context) {
   const watch = isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)
   const types = rules.towers
     .map((_, index) => index)
-    .filter((index) => index < limit && (watch
+    .filter((index) => index < limit && !rules.towers[index]?.detect && (watch
       ? towerAllowed(g, index, h.player) && (policy.towerWeights[index] ?? (index >= 4 ? 0.8 : 1)) > 0
       : (policy.towerWeights[index] ?? 0) > 0))
   const choices = []
@@ -3124,6 +3124,7 @@ function cheapestSpend(g, h, policy) {
   if (canBuild) {
     const watch = isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)
     for (let type = 0; type < limit; type++) {
+      if (rules.towers[type]?.detect) continue
       const weight = policy.towerWeights[type] ?? (watch ? (type >= 4 ? 0.8 : 1) : 0)
       if (!(weight > 0)) continue
       if (watch && !towerAllowed(g, type, h.player)) continue

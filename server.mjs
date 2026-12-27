@@ -25,6 +25,7 @@ import { builderColor, builderName, isBuilderType } from './public/builders.js'
 import { DEFAULT_SKIN, normalizeSkin } from './public/skins.js'
 import { content, t } from './public/i18n.js'
 import { isSprengplatz } from './public/world-policy.js'
+import { invisibleRoundNumbers } from './public/invisible.js'
 const envDelay = (name, fallback) => {
   const value = Number(process.env[name])
   return Number.isFinite(value) && value >= 0 ? value : fallback
@@ -1258,6 +1259,13 @@ const route = async (req, res) => {
       const player = cleanNickname(body.player)
       const text = cleanText(body.text, 281)
       if (!player || !text || text.length > 280) return reply(400, 'Invalid chat message')
+      if (text.toLowerCase() === '-invis') {
+        const run = typeof body.run === 'string' ? runs.get(body.run) : null
+        const rounds = invisibleRoundNumbers(run?.game).join(', ')
+        publish('info', 'Invisible creeps come in rounds: ' + rounds + '.', player,
+          { code: 'invisibleRounds', params: { rounds } })
+        return reply(204, '')
+      }
       publish('chat', text, player)
       return reply(204, '')
     } catch {

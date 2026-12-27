@@ -141,11 +141,11 @@ test('blueprint quickbar always has six slots and reacts to the Watch trade choi
   blueprintHud(g)
   let buttons = elements.get('blueprintQuickbar').children
   assert.equal(buttons.length, 6)
-  assert.deepEqual(buttons.slice(0, 4).map(button => button.dataset.index), ['0', '1', '2', '3'])
-  assert.deepEqual(buttons.slice(0, 4).map(button => /<kbd>(\d+)<\/kbd>/.exec(button.innerHTML)?.[1]),
-    ['1', '2', '3', '4'])
-  assert.ok(buttons.slice(4).every(button => button.disabled && button.className === 'empty'))
-  assert.deepEqual(buttons.slice(4).map(button => button.children[0]?.textContent), ['5', '6'])
+  assert.deepEqual(buttons.slice(0, 5).map(button => button.dataset.index), ['0', '1', '2', '3', '10'])
+  assert.deepEqual(buttons.slice(0, 5).map(button => /<kbd>(\d+)<\/kbd>/.exec(button.innerHTML)?.[1]),
+    ['1', '2', '3', '4', '5'])
+  assert.ok(buttons[5].disabled && buttons[5].className === 'empty')
+  assert.equal(buttons[5].children[0]?.textContent, '6')
 
   const tw = freshThreeWatches(11)
   assert.equal(act(tw, { kind: 'deploy', type: -2 }), undefined)
@@ -250,7 +250,7 @@ test('blueprint pointer controls stamp, paint, copy, paste, transform, undo and 
   assert.deepEqual(app.blueprint.hand, { kind: 'type', type: 1 })
   press('2')
   assert.deepEqual(app.blueprint.hand, { kind: 'type', type: 1 })
-  press('5')
+  press('6')
   assert.deepEqual(app.blueprint.hand, { kind: 'type', type: 1 }, 'empty trade slots do nothing')
 
   // Copy box captures standing towers and ghost plans, dedupes and holds the layout.

@@ -63,7 +63,7 @@ function hudFor(t, g, onOpen) {
   return { app, hud, elements }
 }
 
-test('the worker card has the QWER action row, an empty ASDF trade row and a YXCV simple row', t => {
+test('the worker card has the QWER action row, an empty ASDF trade row and a YXCVT simple row', t => {
   const html = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8')
   const order = ['id="workerCommands"', 'id="tradeTowers"', 'id="towers"']
     .map(token => html.indexOf(token))
@@ -78,9 +78,9 @@ test('the worker card has the QWER action row, an empty ASDF trade row and a YXC
   const { hud, elements } = hudFor(t, g)
   hud.refreshCatalog()
   const simple = elements.get('towers').children
-  assert.deepEqual(simple.map(button => button.dataset.index), ['0', '1', '2', '3'])
-  assert.deepEqual(simple.map(button => button.dataset.simpleSlot), ['0', '1', '2', '3'])
-  for (const [slot, key] of [...'YXCV'].entries()) {
+  assert.deepEqual(simple.map(button => button.dataset.index), ['0', '1', '2', '3', '10'])
+  assert.deepEqual(simple.map(button => button.dataset.simpleSlot), ['0', '1', '2', '3', '4'])
+  for (const [slot, key] of [...'YXCVT'].entries()) {
     assert.match(simple[slot].dataset.description, new RegExp('\\((' + key + ')\\)'))
   }
   const trade = elements.get('tradeTowers').children
@@ -129,5 +129,5 @@ test('The Three Watches trade row blinks Choose trade until a trade is picked, t
   assert.deepEqual(trade.slice(2).map(button => button.children[0]?.textContent), ['D', 'F'])
   assert.ok(trade.slice(2).every(button => button.disabled && button.className === 'empty'))
   const simple = elements.get('towers').children
-  assert.deepEqual(simple.map(button => button.dataset.index), ['0', '1', '2', '3'])
+  assert.deepEqual(simple.map(button => button.dataset.index), ['0', '1', '2', '3', '10'])
 })

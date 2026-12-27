@@ -259,9 +259,26 @@ function branchTrim(b, structure, color, branch, level) {
     }
   }
 }
-export function tower(b, { structure, color, levels }, level, branch = null) {
+function eyeTower(b, color, rank) {
+  b(0, 0, 0, 32, 2, 32, '#3d4752')
+  b(0, 2, 0, 23, 4, 23, '#7b8792')
+  b(0, 6, 0, 11, 9, 11, color)
+  b(0, 13, 0, 17, 2, 17, gold)
+  const bars = [[14, 5], [16, 11], [18, 17], [20, 21], [22, 17], [24, 11], [26, 5]]
+  facades(b, f => {
+    for (const [y, w] of bars) f(0, y, 11.4, w + 3, 2.2, 2.4, '#26313a')
+    for (const [y, w] of bars) f(0, y + 0.5, 12.4, Math.max(2, w - 3), 1.7, 1.8, '#e9f5f7')
+    f(0, 17.5, 13.2, 8 + rank, 5 + rank, 1.4, color)
+    f(0, 19.2, 14, 3.2, 2.8, 1.2, '#10202a')
+    f(1.5 + rank * 0.4, 20.2, 14.7, 1.2, 1.2, 0.8, '#fff6d5')
+  })
+  b(0, 30, 0, 8 + rank * 2, 2, 8 + rank * 2, color)
+  b(0, 32 + rank * 2, 0, 3, 2, 3, '#e9f5f7')
+}
+export function tower(b, { id, structure, color, levels, detect }, level, branch = null) {
   const emit = taggedEmitter(b, structure === 'deck' ? STRUCTURE_META.timber : STRUCTURE_META.stone)
-  if (structure === 'deck') deck(emit, color, level)
+  if (detect || id === 'eye') eyeTower(emit, color, Math.min(level, 2))
+  else if (structure === 'deck') deck(emit, color, level)
   else if (structure === 'rune') hearth(emit, color, Math.min(level, 2), levels?.[level]?.slow > 0 || branch === 'deep-freeze' || branch === 'winterstorm')
   else spire(emit, color, Math.min(level, 2))
   branchTrim(emit, structure, color, branch, level)

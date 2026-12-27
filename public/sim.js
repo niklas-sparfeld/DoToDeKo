@@ -18,6 +18,7 @@ import { stepRifleSkills } from './rifle-skills.js'
 import { winchCrew, flagBattle, captureLight, movePatrols, resolveLight, waveStep } from './light.js'
 import { isRookArena, stepRook, spawnRookStream, rookDefeated } from './rook.js'
 import { updateExploration, isVisible } from './explore.js'
+import { invisibleRoundFor, targetableUnit, waveSpawnType } from './invisible.js'
 import {
   updateGreatwoodVision, captureGreatwood, spawnScheduledGreatwood, moveGreatwoodPatrols,
   tickGreatwoodRespawns, greatwoodWaveReady, withdrawGreatwoodPatrols,
@@ -234,6 +235,7 @@ function acquireInReach(g, h) {
   const candidates = []
   for (const u of g.units) {
     if (!(u.hp > 0) || u.reachedKeep) continue
+    if (!targetableUnit(g, u)) continue
     if (attackError(g, u.id)) continue
     const [a, b] = position(u, g.width)
     if (Math.hypot(a - h.a, b - h.b) > reach) continue
@@ -512,7 +514,10 @@ function walk(g) {
 
 function hitHero(g, h, u) {
   if (!h.active || h.respawn || !(h.hp > 0)) return
-  const amount = bite(u, h, heroStats(h))
+  const scale = isGreatwood(g)
+    ? Math.max(0.05, Math.min(1, g.greatwood?.tuning?.heroDamageScale ?? rules.wave.greatwood?.heroDamageScale ?? 0.25))
+    : 1
+  const amount = bite(u, h, heroStats(h), scale)
   const dealt = absorb(h, amount)
   h.hp = Math.max(0, h.hp - dealt)
   if (amount > 0) markBuilderCombat(h)
@@ -538,8 +543,8 @@ function hitTower(g, u, tower) {
   return !tower.hp
 }
 
-function bite(u, actor, base) {
-  return Math.max(1, Math.round(((u.attack ?? enemy(u).attack) * (100 - base.armor - item(actor).armor)) / 100))
+function bite(u, actor, base, scale = 1) {
+  return Math.max(1, Math.round(((u.attack ?? enemy(u).attack) * (100 - base.armor - item(actor).armor) * scale) / 100))
 }
 
 // Find the nearest living character in reach. Marchers keep walking past
@@ -585,6 +590,7 @@ function fight(g, h, down = h.respawn > 0) {
       const [px, py] = position(u, g.width)
       const d = Math.hypot(px - a, py - b)
       if (isForestBoard(g) && !isVisible(g, u.i)) continue
+      if (!targetableUnit(g, u)) continue
       if (h.target != null && u.id === h.target && d <= heroStats(h).range) target = u
     }
   }
@@ -856,7 +862,11 @@ function spawnWave(g, wave, start, threeWatchesPlay) {
     const gap = g.light && g.depth === 7 && waveStep(g) === 3 && g.spawned >= 9 ? 80 : 0
     const elapsed = g.tick - g.waveStart - gap
     if (g.spawned < waveSize(g) && (!gap || elapsed >= 9 * wave.interval) && elapsed % wave.interval === 0) {
-      const type = wave.pattern[g.spawned % wave.pattern.length]
+      const baseType = wave.pattern[g.spawned % wave.pattern.length]
+      const standardDefense = !g.light && g.area !== 'ruins' && !g.camp && !g.branch
+      const type = standardDefense
+        ? waveSpawnType(invisibleRoundFor(g), g.spawned, baseType)
+        : baseType
       const stats = rules.wave.enemies[type]
       const scaling = waveScale(g, wave)
       const hp = stats.hp + Math.floor(g.spawned / wave.pattern.length) * wave.growth
@@ -1267,6 +1277,7 @@ function fireTowers(g) {
       if (!marked) delete t.focusId
     }
     if (t.building || t.ready > g.tick || towerSilenced(g, t)) continue
+    if (rules.towers[t.type]?.detect) continue
     if (bonuses) {
       if (isAuraTower(t.type)) continue
       const bonus = bonuses.get(t.id ?? t.i) ?? null
@@ -1285,7 +1296,7 @@ function fireTowers(g) {
     let ray
     const eligible = u => u.task !== 'officer' && !u.warded && !u.locked &&
       !u.structure && !u.arenaBoss && !(isRookArena(g) && u.task === 'bearer') &&
-      u.hp > (enemy(u).heroFinish ? 1 : 0) &&
+      u.hp > (enemy(u).heroFinish ? 1 : 0) && targetableUnit(g, u) &&
       (!isForestBoard(g) || isVisible(g, u.i)) &&
       near(u, tx, ty, range(t, g), g.width) &&
       (ray = attackRay(g, t, u, origin)).clear

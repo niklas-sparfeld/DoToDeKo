@@ -815,6 +815,7 @@ function fireForkedBranch(g, tower, stats, bonus) {
 export function fireForkedTower(g, tower, impactFn = impact, bonus = towerAuraBonus(g, tower)) {
   if (!isForkWorld(g) || !tower || tower.weapon || tower.borrowed || isAuraTower(tower.type)) return false
   const stats = towerStats(tower)
+  if (!((stats?.attack ?? 0) > 0 || (stats?.magic ?? 0) > 0)) return false
   if (stats?.continuousSlow > 0) return false
   const typeId = rules.towers[tower.type]?.id
   if (typeId === 'briar-patch' || typeId === 'skipping-bow' || typeId === 'thunder-bell')

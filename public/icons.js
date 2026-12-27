@@ -48,6 +48,11 @@ export const towerIcons = {
   solid:
     '<path fill="currentColor" d="M12 0l8 9-8 12L4 9z"/><path fill="#dcffff" d="M12 0v9H4z"/><path fill="#32516b" d="M20 9h-8v12z"/><path fill="#d2a266" d="M4 20h16v3H4z"/>',
   frost: '<path stroke="currentColor" stroke-width="2" fill="none" d="M12 1V23M2 6L22 18M2 18L22 6M8 3L12 7L16 3M8 21L12 17L16 21"/>',
+  eye: '<path fill="currentColor" d="M2 12c3-5.2 6.2-7.5 10-7.5S19 6.8 22 12c-3 5.2-6.2 7.5-10 7.5S5 17.2 2 12z"/><circle cx="12" cy="12" r="4.6" fill="#10212e"/><circle cx="12" cy="12" r="3.1" fill="#8fe3ff"/><circle cx="12" cy="12" r="1.5" fill="#071016"/><circle cx="13.3" cy="10.6" r=".7" fill="#fff"/>',
+}
+export function towerIconKey(tower) {
+  if (tower?.detect || tower?.id === 'eye') return 'eye'
+  return tower?.levels?.[0]?.slow ? 'frost' : tower?.structure
 }
 export const statIcons = {
   attack: '<path fill="#ffb584" d="M22 2l-2 7-10 9-4-4L15 4z"/><path stroke="#ffe0a2" stroke-width="2.5" d="M4 12l8 8m-4-4-6 6"/>',

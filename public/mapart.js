@@ -243,6 +243,17 @@ function drawTower(cx, cy, z, type, level, building) {
     drawBox(cx, cy, hu * k, hv * k, z + (z0 - z) * k, z + (z1 - z) * k, color, ou * k, ov * k, topFactor)
   const s = (hu, hv, a, ou, ov) => drawShadow(cx, cy, hu * k, hv * k, z, a, ou * k, ov * k)
   s(0.36, 0.36, building ? 0.14 : 0.22, 0.08, 0.08)
+  if (stats.detect || stats.id === 'eye') {
+    b(0.36, 0.36, z, z + 0.10 * scale, '#3d4752')
+    b(0.30, 0.30, zAt(0.10), zAt(0.18), '#7b8792')
+    b(0.12, 0.08, zAt(0.18), zAt(0.40), color)
+    b(0.26, 0.14, zAt(0.40), zAt(0.62), '#26313a')
+    b(0.21, 0.10, zAt(0.42), zAt(0.60), '#e9f5f7')
+    b(0.10, 0.10, zAt(0.46), zAt(0.66), color, 0, 0, 1.1)
+    b(0.045, 0.045, zAt(0.52), zAt(0.70), '#10202a', 0, 0, 1.15)
+    if (level > 0) b(0.03, 0.03, zAt(0.66), zAt(0.82), '#e9f5f7', 0, 0, 1.2)
+    return
+  }
   if (stats.structure === 'rune') {
     b(0.40, 0.40, z, z + 0.11 * scale, '#b69778')
     b(0.31, 0.31, zAt(0.11), zAt(0.16), '#66616a')

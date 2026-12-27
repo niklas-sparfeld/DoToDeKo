@@ -341,7 +341,7 @@ export function createBuilderControls(app, {
   function workerCommandKey(e, bcode) {
     const keys = bindings()
     if (!workerFocus() || e.altKey || e.ctrlKey || e.metaKey) return false
-    for (let slot = 0; slot < 4; slot++) {
+    for (let slot = 0; slot < 5; slot++) {
       if (matchesCommandEvent(e, bcode, keys.builder['tower' + slot])) return true
     }
     for (let slot = 0; slot < 2; slot++) {
@@ -352,7 +352,7 @@ export function createBuilderControls(app, {
   }
   function handleWorkerKey(e, bcode, g) {
     const keys = bindings()
-    const tower = Array.from({ length: 4 }, (_, index) => index).find(index =>
+    const tower = Array.from({ length: 5 }, (_, index) => index).find(index =>
       matchesCommandEvent(e, bcode, keys.builder['tower' + index]))
     if (tower >= 0) {
       e.preventDefault()

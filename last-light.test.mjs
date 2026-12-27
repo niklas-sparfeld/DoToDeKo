@@ -47,7 +47,7 @@ test('the route is versioned, preserves old cycles and keeps every site connecte
     delete g.camp
     for (let d = 6; d <= 10; d++) {
       onward(g)
-      assert.equal(towerLimit(g), 4)
+      assert.equal(towerLimit(g), rules.towers.filter(tower => !tower.trade).length)
       let at = sectorStart(g)
       for (let n = 0; n < 651 && at !== sectorEnd(g); n++) at = g.next[at]
       assert.equal(at, sectorEnd(g))

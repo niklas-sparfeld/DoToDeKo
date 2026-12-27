@@ -4,7 +4,7 @@ import { step, snapshotState, restoreState, act as rawAct } from './public/game.
 import { camera } from './public/camera.js'
 import { freshGreatwood, buildingCap } from './public/state.js'
 import { buildingSlotUsage } from './public/building-slots.js'
-import { rules, waves, waveSize } from './public/config.js'
+import { rules, waves, waveSize, heroArmor } from './public/config.js'
 import { x, y, fieldCell, mapAt, buildableAt, sectorEnd, boardTiles, greatwoodKeepTile, greatwoodEntryTile, GREATWOOD_ENTRIES } from './public/world.js'
 import { greatwoodMaskBit, greatwoodMaskFromBytes, GREATWOOD_TILES, GREATWOOD_MASK_CHARS, setGreatwoodMaskBits, blankGreatwoodMask, GREATWOOD_MIDPOINT } from './public/greatwood-map.js'
 import { updateGreatwoodVision, greatwoodDeath, greatwoodSeat, greatwoodDelay, greatwoodSpawnOptions } from './public/greatwood.js'
@@ -566,6 +566,26 @@ test('Greatwood rifle shots cannot bypass the two-tower shield and can finish a 
   saved.party[0].cooldown = 0
   shoot(saved)
   assert.equal(saved.greatwood.secured, true)
+})
+
+test('Greatwood creeps deal reduced damage to player characters', () => {
+  const g = freshGreatwood(7)
+  assert.equal(act(g, { kind: 'deploy', type: 0 }), undefined)
+  assert.equal(act(g, { kind: 'start' }), undefined)
+  g.greatwood.schedule = []
+  g.spawned = waveSize(g)
+  const h = g.party[0]
+  g.units = [{
+    id: 900, type: 'guard', i: h.i, to: h.i, p: 0, a: h.a, b: h.b,
+    hp: 200, max: 200, attack: 28, pause: 1e9, bite: 0,
+  }]
+  const before = h.hp
+  step(g)
+  const scale = rules.wave.greatwood.heroDamageScale
+  const expected = Math.max(1, Math.round(28 * (100 - heroArmor(h)) * scale / 100))
+  assert.ok(scale > 0 && scale < 1)
+  assert.equal(before - h.hp, expected, 'Greatwood uses its configured hero damage scale')
+  assert.ok(before - h.hp < Math.round(28 * (100 - heroArmor(h)) / 100))
 })
 
 test('Greatwood intercept requires kills and offers a replacement after a missed banner', () => {

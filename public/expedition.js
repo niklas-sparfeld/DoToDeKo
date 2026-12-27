@@ -73,7 +73,10 @@ export function towerLimit(g) {
 export function towerAllowed(g, type, player) {
   if (isSprengplatz(g)) return false
   if (!Number.isInteger(type) || !rules.towers?.[type]) return false
-  if (!isThreeWatches(g) && !isForkedPath(g) && !isIronwood(g) && !isGatheringStorm(g)) return type < towerLimit(g)
+  if (!isThreeWatches(g) && !isForkedPath(g) && !isIronwood(g) && !isGatheringStorm(g)) {
+    if (rules.towers[type]?.detect) return towerLimit(g) > 0
+    return simpleTowerIndices().slice(0, towerLimit(g)).includes(type)
+  }
   return tradeTowerAllowed(g, player, type)
 }
 export function simpleTowerIndices() {
@@ -90,7 +93,10 @@ export function blueprintQuickbarSlots(g, player) {
     return slot < 4 && index != null && rules.towers?.[index]
       ? { kind: 'tower', index } : null
   })
-  if (!isThreeWatches(g) && !isForkedPath(g) && !isIronwood(g) && !isGatheringStorm(g)) return slots
+  if (!isThreeWatches(g) && !isForkedPath(g) && !isIronwood(g) && !isGatheringStorm(g)) {
+    if (simple[4] != null && rules.towers?.[simple[4]]) slots[4] = { kind: 'tower', index: simple[4] }
+    return slots
+  }
   if (watchTrades(g).length && !tradeFor(g, player) && !tradeLocked(g, player)) {
     slots[4] = { kind: 'chooseTrade' }
     return slots
@@ -103,7 +109,12 @@ export function blueprintQuickbarSlots(g, player) {
   return slots
 }
 export function availableTowerIndices(g, player) {
-  if (!isThreeWatches(g) && !isForkedPath(g) && !isIronwood(g) && !isGatheringStorm(g)) return Array.from({ length: towerLimit(g) }, (_, i) => i)
+  if (!isThreeWatches(g) && !isForkedPath(g) && !isIronwood(g) && !isGatheringStorm(g)) {
+    const list = simpleTowerIndices().slice(0, towerLimit(g))
+    const eye = rules.towers.findIndex(tower => tower.detect)
+    if (eye >= 0 && towerLimit(g) > 0 && !list.includes(eye)) list.push(eye)
+    return list
+  }
   const chosen = new Set(tradeTowerIndices(g, player))
   return (rules.towers ?? []).flatMap((tower, index) =>
     !tower.trade || chosen.has(index) ? [index] : [])

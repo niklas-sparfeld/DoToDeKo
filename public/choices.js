@@ -4,7 +4,7 @@ import {
 import { ravineHint } from './actions.js'
 import { specialAt, laneAt } from './world.js'
 import { towerStatChips, upgradeLabel } from './towerInfo.js'
-import { skillIcons, towerIcons, itemIcons, skillIconKey, itemIconKey } from './icons.js'
+import { skillIcons, towerIcons, towerIconKey, itemIcons, skillIconKey, itemIconKey } from './icons.js'
 import { statText, withUpgrade } from './statView.js'
 import { isAct1, act1OldTower, act1GuardingLabel } from './act1.js'
 import { controllerName, heroDisplayName, itemDisplayName, itemDisplayDescription } from './roster.js'
@@ -32,7 +32,7 @@ export function towerCard(type) {
     kind: 'tower',
     title: towerTitle(tower),
     color: tower.color,
-    iconArt: towerIcons[base.slow ? 'frost' : tower.structure],
+    iconArt: towerIcons[towerIconKey(tower)],
     badge: { icon: 'gold', label: t('choices.cost'), value: base.cost },
     description: towerDescriptionText(tower),
     stats: towerStatChips(base),
@@ -191,7 +191,7 @@ export function inspectTip(g, i) {
       return {
         title: towerTitle(tower) + ' ' + t('common.lvCompact', { level: towerHit.level + 1 }),
         color: tower.color,
-        iconArt: towerIcons[base.slow ? 'frost' : tower.structure],
+        iconArt: towerIcons[towerIconKey(tower)],
         description: t('choices.guardingBuilder', { guarding, builder }),
         tags: [accessTag(tower)],
         foot: [{ text: guarding }, { text: t('choices.builderRole', { builder }) }],
@@ -206,7 +206,7 @@ export function inspectTip(g, i) {
     return {
       title: towerTitle(tower) + (branchName ? ' · ' + branchName : recipeName ? ' · ' + recipeName : '') + ' ' + t('common.lvCompact', { level }),
       color: tower.color,
-      iconArt: towerIcons[base.slow ? 'frost' : tower.structure],
+      iconArt: towerIcons[towerIconKey(tower)],
       stats: towerStatChips(towerStats(towerHit), +range(towerHit, g).toFixed(2)),
       tags: [accessTag(tower), ...(weapon ? [{ icon: 'shield', text: t('tower.weaponComponent') }] : [])],
       foot: towerHit.fixed ? [{ text: t('choices.fixedDevice') }] : weapon

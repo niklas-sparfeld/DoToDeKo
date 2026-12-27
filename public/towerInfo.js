@@ -1,6 +1,6 @@
 import { rules, range, towerStats } from './config.js'
 import { levelLimit } from './expedition.js'
-import { towerIcons as defaultTowerIcons } from './icons.js'
+import { towerIcons as defaultTowerIcons, towerIconKey } from './icons.js'
 import { statGrid } from './statView.js'
 import { isAct1, act1OldTower, act1GuardingLabel } from './act1.js'
 import { isForkedPath } from './forked-path-map.js'
@@ -88,7 +88,7 @@ export function towerInfo(g, selected) {
     groups.set(key, {
       name: branchName ? baseName + ' · ' + branchName
         : weaponName ? baseName + ' · ' + weaponName : baseName,
-      structure: tower.structure, icon: tower.levels[0].slow ? 'frost' : tower.structure,
+      structure: tower.structure, icon: towerIconKey(tower),
       color: tower.color, count: 1,
       level: branch ? tower.levels.length + 1 : t.level + 1,
       cost: branchChoice || weapon ? undefined : next?.cost,

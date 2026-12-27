@@ -133,7 +133,7 @@ export function createChat(app, profile) {
       const result = await fetch('/messages', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ player: profile.nickname(), text }),
+        body: JSON.stringify({ player: profile.nickname(), text, run: app.g?.run?.id ?? null }),
       })
       if (!result.ok) throw new Error()
       status.textContent = ''

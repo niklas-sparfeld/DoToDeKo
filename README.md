@@ -120,7 +120,9 @@ scrolling; Riflemen enter first person, capture the mouse on deployment and can
 use optional fullscreen Keyboard Lock. Both builders walk to nearby sites, while
 Engineer robots can start several nearby plans in parallel. Friendly fire,
 exploration trails, items and multiplayer roles follow the rules described in
-the in-game guide and their design notes.
+the in-game guide and their design notes. Standard TD maps send invisible
+Shades every 8th round; the Eye Tower reveals them for nearby towers, and
+`-invis` in chat lists their rounds.
 
 ## Development
 

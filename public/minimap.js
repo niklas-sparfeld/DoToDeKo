@@ -10,6 +10,7 @@ import { localMinimapTransform, worldRegion } from './camera.js'
 import { flagOwner } from './camp-map.js'
 import { pingColor } from './ping.js'
 import { isHidden, isVisible } from './explore.js'
+import { targetableUnit } from './invisible.js'
 import {
   isGreatwood, GREATWOOD_ENTRIES, GREATWOOD_MIDPOINT,
   GREATWOOD_SUPPLIES, GREATWOOD_SIEGE,
@@ -162,7 +163,7 @@ function drawMinimapMarkers(c, g, t) {
       const siege = gw.siege
       if (siege?.started || siege?.active) {
         for (const u of g.units ?? []) {
-          if (!u.siege || !u.structure || !(u.hp > 0)) continue
+          if (!u.siege || !u.structure || !(u.hp > 0) || !targetableUnit(g, u)) continue
           const tile = u.i
           if (!tileIn(tile) || (!isVisible(g, tile) && !(phase === 'reveal'))) continue
           const [a, b] = tileCenter(tile)
@@ -236,7 +237,7 @@ function drawMinimapMarkers(c, g, t) {
   for (const u of g.units) {
     if (u.structure || !posIn(u)) continue
     const i = cell(...position(u, g.width), g.width)
-    if (!isVisible(g, i)) continue
+    if (!targetableUnit(g, u) || !isVisible(g, i)) continue
     const [a, b] = pointOf(u)
     markerBox(c, a, b, unit * 1.5, enemy(u).color)
   }
@@ -276,7 +277,7 @@ function drawMinimapMarkers(c, g, t) {
   }
   for (const u of g.units) if (enemy(u).heroFinish && posIn(u)) {
     const i = cell(...position(u, g.width), g.width)
-    if (!isVisible(g, i)) continue
+    if (!targetableUnit(g, u) || !isVisible(g, i)) continue
     const [a, b] = pointOf(u)
     diamond(c, a, b, ink, Math.max(4, unit * 1.9))
     diamond(c, a, b, enemy(u).color, Math.max(3, unit * 1.45))
