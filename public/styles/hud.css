@@ -669,6 +669,15 @@ header .wave { gap: 12px; padding: 8px 13px; max-width: min(590px, 42vw); }
 .wave:has(:is(#ticketBoard, #rookBar):not([hidden])) :is(#waveSummary, #startWave) { display: none; }
 .wave #rookBar { width: min(540px, 41vw); }
 #waveSummary { min-width: 0; }
+#forestDestination {
+  min-width: 0;
+  background: #192923;
+  color: #ffe4a3;
+  font: 600 15px system-ui;
+  border: 1px solid #b58d5066;
+  border-radius: 5px;
+  padding: 6px;
+}
 #count { display: inline; margin-left: 12px; white-space: pre-wrap; font-variant-numeric: tabular-nums; }
 #waveEnemies:not([hidden]):not(:empty) {
   display: flex;

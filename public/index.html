@@ -49,6 +49,7 @@
       </section>
     </div>
     <div class="panel wave">
+      <select id="forestDestination" hidden aria-label="Ziel im Tiefwald"></select>
       <div id="waveSummary"><strong id="phase">Planung</strong><small id="count">Warte auf Welle</small><progress id="nexusHealth" aria-labelledby="count" hidden></progress><div id="waveEnemies"></div></div>
       <section id="rookBar" class="rook-bar" hidden aria-label="Rooks Gesundheit">
         <div class="rook-head">
@@ -104,6 +105,12 @@
     <nav id="choices" aria-label="Ausrüstung"></nav>
     <div id="threats"></div>
   </div>
+  <details id="recipePanel" class="panel" hidden>
+    <summary>Kombiwaffen</summary>
+    <select id="recipeChoice" aria-label="Kombiwaffe"></select>
+    <button id="recipeMark" type="button">2×2 markieren</button>
+    <div id="recipeActions"></div>
+  </details>
   <aside id="rosterPanel" class="panel" aria-label="Spielerstatistiken" hidden>
     <div class="players-head"><strong>Spielerstatistiken</strong><span id="rosterCount"></span><button id="closeParty" aria-label="Spielerstatistiken schließen">×</button></div>
     <ul id="rosterList" class="player-list"></ul>

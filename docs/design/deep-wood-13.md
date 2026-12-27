@@ -1,6 +1,6 @@
 # World 13 · The Forked Path
 
-Implemented playable outing after The Three Watches · [Trilogy and release checks](deep-wood.md) · Requires a Three Watches win ·
+Implemented playable outing after The Three Watches · [Quintology and release checks](deep-wood.md) · Requires a Three Watches win ·
 [Next world](deep-wood-14.md)
 
 **Decision:** Which attack belongs on this stretch of road? Let players
@@ -73,5 +73,5 @@ fields. Validate changes on the server and persist them per tower.
   should be able to predict which branch gains useful hits and see why.
   Check that ordinary towers remain worth building.
 - Use the [development index](../development.md) for construction, game,
-  towerInfo, enemyInfo, voxel and i18n checks. Complete the linked trilogy
+  towerInfo, enemyInfo, voxel and i18n checks. Complete the linked quintology
   release checklist, including solo and two-player clears.

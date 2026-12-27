@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { readCatalog } from './catalog.mjs'
 import { configure } from './public/config.js'
 import { fresh, freshThreeWatches, act as rawAct, step } from './public/game.js'
+import { towerSelection } from './public/selection.js'
 import { createHud } from './public/hud.js'
 import { createBlueprintLocalState, patternFromCells } from './public/blueprint.js'
 import { START, x, y } from './public/world.js'
@@ -65,7 +66,7 @@ function fakeHudDom(t) {
   return { elements }
 }
 
-function blueprintHud(g, openDraft) {
+function blueprintHud(g, openDraft, send = () => {}) {
   const app = {
     g, seat: 1, online: true, selection: { kind: 'none', towers: [], worker: null, inspectId: null },
     keys: new Set(), arrows: new Set(),
@@ -74,7 +75,7 @@ function blueprintHud(g, openDraft) {
       pick: 'Q', up: 'W', left: 'A', down: 'S', right: 'D',
     })[id] ?? '?',
   }
-  const hud = createHud(app, { send() {}, toast() {}, drafting() {}, openDraft })
+  const hud = createHud(app, { send, toast() {}, drafting() {}, openDraft })
   hud.refreshCatalog()
   return { app, hud }
 }
@@ -479,4 +480,26 @@ test('Blueprint command panel contains no explanatory status labels', () => {
   assert.doesNotMatch(html, /id="(?:blueprintStatus|workerStatus|plannerConfirm)"/)
   assert.doesNotMatch(html, /data-i18n="hud\.(?:blueprintLayoutHint|blueprintPaintHint|cell|sell|upgrade|removeGhost|goldNow|costNow|walkTo)/)
   assert.doesNotMatch(css, /#(?:blueprintStatus|workerStatus)|\.planner-confirm/)
+})
+
+test('Deep Wood specialization and priority buttons issue working tower commands', t => {
+  const { elements } = fakeHudDom(t)
+  const g = fresh('journey', 1, 7, 'normal', undefined, 'forked-path')
+  assert.equal(act(g, { kind: 'deploy', type: -2 }), undefined)
+  g.hero = g.party[0]
+  g.gold = 1000
+  const tower = { i: 600, id: 1, type: 0, level: 2, owner: 1, spent: 100, ready: 0 }
+  g.towers.push(tower)
+  const { app, hud } = blueprintHud(g, undefined, (kind, i, data) =>
+    assert.equal(act(g, { kind, i, ...data }), undefined))
+  app.blueprint = createBlueprintLocalState()
+  app.selection = towerSelection([tower])
+  hud.update()
+  const branch = elements.get('branchChoices').children[0]
+  branch.onclick()
+  assert.equal(tower.branch, branch.dataset.branch)
+  hud.update()
+  const priority = elements.get('towerPriorities').children[1]
+  priority.onclick()
+  assert.equal(tower.priority, priority.dataset.priority)
 })

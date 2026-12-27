@@ -1,3 +1,4 @@
+import { deepWood } from './deep-wood.js'
 import { checkpoints, install } from './checkpoints.js'
 
 export function campSnapshotWithoutBranch(g, branch = 'greatwood') {
@@ -9,6 +10,13 @@ export function campSnapshotWithoutBranch(g, branch = 'greatwood') {
   return snap
 }
 
+// Keep sibling games in the parent only. Otherwise revisiting an earlier
+// outing copies every later battlefield into its live state and checkpoints.
+export function suspendCamp(g, camp) {
+  g.savedCamp = camp
+  for (const { key } of deepWood) delete g[key]
+}
+
 // Normalize the parked battlefield in place, then refresh the live checkpoint
 // map because the restored world is a fresh deep clone.
 export function installParkedForest(g, parked, { branch, branchVersion, savedCamp, restoreWorld }) {
@@ -17,6 +25,7 @@ export function installParkedForest(g, parked, { branch, branchVersion, savedCam
   g.branch = branch
   g.branchVersion = branchVersion
   g.savedCamp = savedCamp
+  for (const { id, key } of deepWood) if (id !== branch) delete g[key]
   if (parked.checkpoint) checkpoints.set(g, structuredClone(parked.checkpoint))
   else checkpoints.delete(g)
   const world = restoreWorld(structuredClone(g))

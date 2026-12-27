@@ -1,3 +1,4 @@
+import { deepWood } from './public/deep-wood.js'
 import { initParty, cancelSwaps, requestFor, partyAction, assignRoles, playCompanions, syncSeats } from './companions.mjs'
 import { configure, rules, ranger, skillRank, skillDef, skillId } from './public/config.js'
 import { readCatalog } from './catalog.mjs'
@@ -459,19 +460,19 @@ const isPlainRecord = value => value !== null && typeof value === 'object' && !A
 
 function validateParkedBranches(state, label, depth = 0) {
   if (depth > 16) throw new Error(label + ' exceeds parked branch nesting limit')
-  const branch = state.branch === 'greatwood' || state.branch === 'three-watches' || state.branch === 'forked-path' || state.branch === 'ironwood' || state.branch === 'gathering-storm'
+  const branch = deepWood.some(({ id }) => state.branch === id)
   const containers = branch
     ? (isPlainRecord(state.savedCamp) ? [state.savedCamp] : [])
     : [state, ...(isPlainRecord(state.camp) ? [state.camp] : [])]
   for (const container of containers) {
-    for (const key of ['greatwood', 'threeWatches', 'forkedPath', 'ironwood', 'gatheringStorm']) {
+    for (const { id, key } of deepWood) {
       const meta = container[key]
       if (!isPlainRecord(meta) || meta.parked === undefined) continue
       const parked = meta.parked
       const parkedLabel = label + ' ' + key + '.parked'
       if (!isPlainRecord(parked) || !isPlainRecord(parked.game))
         throw new Error(parkedLabel + ' has no saved game')
-      if (parked.game.branch !== (key === 'greatwood' ? 'greatwood' : key === 'threeWatches' ? 'three-watches' : key === 'forkedPath' ? 'forked-path' : key === 'ironwood' ? 'ironwood' : 'gathering-storm'))
+      if (parked.game.branch !== id)
         throw new Error(parkedLabel + ' has the wrong branch')
       if (parked.checkpoint != null && !isPlainRecord(parked.checkpoint))
         throw new Error(parkedLabel + ' has an invalid checkpoint')
@@ -493,7 +494,9 @@ function validateParkedBranches(state, label, depth = 0) {
         throw new Error(parkedLabel + ' could not be restored: ' + error.message)
       }
       if (!restored) throw new Error(parkedLabel + ' is invalid or has an invalid checkpoint')
-      validateParkedBranches(candidate, parkedLabel, depth + 1)
+      // Only descend into actual saved data. The temporary Camp above
+      // includes every sibling, already checked by this loop.
+      validateParkedBranches(parked.game, parkedLabel, depth + 1)
       if (parked.checkpoint) validateParkedBranches(parked.checkpoint, parkedLabel + ' checkpoint', depth + 1)
     }
   }
@@ -731,6 +734,12 @@ function snapshotForWire(run) {
   if (snapshot.camp) snapshot.camp = { ...snapshot.camp, bots: (snapshot.camp.bots ?? []).map(wireBot) }
   // The suspended camp is only needed by the server to return to it later.
   delete snapshot.savedCamp
+  // Camp needs completion and resume markers only. Parked games include
+  // checkpoints and the unrevealed Storm schedule.
+  for (const { key } of deepWood) {
+    const meta = snapshot[key]
+    if (meta?.parked) snapshot[key] = { ...meta, parked: { secured: !!meta.parked.secured } }
+  }
   if (snapshot.gatheringStorm) {
     const state = snapshot.gatheringStorm
     const wire = { ...state }
@@ -1511,7 +1520,7 @@ const route = async (req, res) => {
         return replyActionError(409, error)
       }
       if (['deploy', 'redeploy', 'reset', 'mode'].includes(kind)) cancelSwaps(run, session.seat)
-      if (management || ['deploy', 'discover', 'reset', 'departGreatwood', 'departThreeWatches', 'departForkedPath', 'scoutForkedPath', 'startForkedPath', 'forked-path', 'fork', 'departIronwood', 'scoutIronwood', 'startIronwood', 'ironwood', 'iron', 'departGatheringStorm', 'scoutGatheringStorm', 'startGatheringStorm', 'gathering-storm', 'storm', 'gather', 'trade', 'chooseTrade', 'pickTrade', 'combine', 'combineRecipe', 'combineTowers', 'buildRecipe', 'recipe', 'placeRecipe', 'proposeRecipe', 'accept', 'acceptProposal', 'decline', 'declineProposal', 'dismantle', 'mark', 'markSquare', 'cancelRecipePlan', 'cancelRecipeOrder', 'cancelRecipe'].includes(kind)) assignRoles(run)
+      if (management || ['returnCamp', 'departGate', 'deploy', 'discover', 'reset', 'departGreatwood', 'departThreeWatches', 'departForkedPath', 'scoutForkedPath', 'startForkedPath', 'forked-path', 'fork', 'departIronwood', 'scoutIronwood', 'startIronwood', 'ironwood', 'iron', 'departGatheringStorm', 'scoutGatheringStorm', 'startGatheringStorm', 'gathering-storm', 'storm', 'gather', 'trade', 'chooseTrade', 'pickTrade', 'combine', 'combineRecipe', 'combineTowers', 'buildRecipe', 'recipe', 'placeRecipe', 'proposeRecipe', 'accept', 'acceptProposal', 'decline', 'declineProposal', 'dismantle', 'mark', 'markSquare', 'cancelRecipePlan', 'cancelRecipeOrder', 'cancelRecipe'].includes(kind)) assignRoles(run)
       invalidateRun(run)
       if (reloading) for (const client of run.sessions) sendCatalog(client.res)
       // Continuous controls and active-run move steering are reflected by the

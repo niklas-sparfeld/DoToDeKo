@@ -1,3 +1,4 @@
+import { atForestCamp } from './deep-wood.js'
 import { rules, heroStats, saveHeroProgress, loadHeroProgress, normalizeHeroProgress, meetHeroes, lockWorldScaling, buffTotal } from './config.js'
 import { normalizeGroundItems } from './inventory.js'
 import { normalizeExploration } from './explore.js'
@@ -407,7 +408,7 @@ export function extendWest(g) {
     if (!g.continuation || !g.greatwood.secured || !g.savedCamp) return false
     enterThreeWatches(g, { parked: g.savedCamp.threeWatches?.parked })
   } else {
-    if (!g.light || g.width <= W) return false
+    if (!g.light || g.width <= W || atForestCamp(g)) return false
     g.area = 'camp'
     g.depth = 5
     g.light.location = 'timberwatch'

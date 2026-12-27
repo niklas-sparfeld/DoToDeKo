@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { camera, overviewTransform } from './public/camera.js'
 import { overviewBaseLayout, overviewBaseMatrix, renderWorldPreview, worldMap, worldMapDetails, worldOverlay } from './public/mapart.js'
+import { drawLight } from './public/light-ui.js'
+import { mapAt } from './public/world.js'
 import { sectorTerrainMatches } from './public/scene.js'
 import { ruinFootprint } from './public/expedition.js'
 import { fresh } from './public/game.js'
@@ -19,7 +21,7 @@ function makeCanvas() {
   const methods = new Set([
     'beginPath', 'moveTo', 'lineTo', 'closePath', 'fill', 'fillRect', 'clearRect',
     'save', 'restore', 'drawImage', 'resetTransform', 'setTransform', 'translate',
-    'scale', 'arc', 'stroke', 'strokeText', 'fillText', 'clip', 'rect',
+    'scale', 'arcTo', 'arc', 'stroke', 'strokeText', 'fillText', 'clip', 'rect',
   ])
   const ctx = new Proxy(target, {
     get(t, key) {
@@ -291,4 +293,14 @@ test('voxel batch geometry is deterministic and uses compact typed attributes', 
   assert.deepEqual(a.index.array, b.index.array)
   a.dispose()
   b.dispose()
+})
+
+test('Deep Wood road overlays project every entry, including the middle road on the centre tile', () => {
+  for (const id of ['three-watches', 'forked-path', 'ironwood', 'gathering-storm']) {
+    const g = fresh('journey', 1, 7, 'normal', undefined, id)
+    const points = []
+    const view = { project(a, b) { points.push([a, b]); return [a, b] } }
+    drawLight(makeCanvas().getContext(), g, view, () => {}, 1)
+    assert.deepEqual(points.slice(0, 3), mapAt(g, 0).entries.map(({ a, b }) => [a, b]), id)
+  }
 })

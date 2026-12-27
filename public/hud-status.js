@@ -1,3 +1,4 @@
+import { atForestCamp, deepWood } from './deep-wood.js'
 // World status panels: Rook phase bar, wave enemy composition, keep/phase
 // status, threats, wave countdown and start button labels. createHud keeps the
 // overall update order and shared panel visibility.
@@ -17,7 +18,7 @@ import { isGatheringStorm } from './gathering-storm-map.js'
 import { threeWatchesNextGrant, threeWatchesRemaining } from './three-watches.js'
 import { forkedPathNextGrant, forkedPathRemaining } from './forked-path.js'
 import { ironwoodNextGrant, ironwoodRemaining } from './ironwood.js'
-import { gatheringStormRoundInfo, gatheringStormRemaining, gatheringStormIsBossRound } from './gathering-storm.js'
+import { gatheringStormRoundInfo, gatheringStormIsBossRound } from './gathering-storm.js'
 import { rookHudState } from './rook-ui.js'
 import { t as tr, content } from './i18n.js'
 
@@ -237,11 +238,36 @@ export function createStatusHud(app) {
       : greatwood || threeWatches || forkedPath || ironwood ? tr(secured ? 'light.secured' : 'light.startWave') : tr('hud.startNextWave')
     startLabel.textContent = startText
     if ((g.light || greatwood || threeWatches || forkedPath || ironwood || gatheringStorm) && !ended()) lightHud(g, start, $('phase'), count, $('threats'))
+    const destination = $('forestDestination')
+    const camp = atForestCamp(g)
+    destination.hidden = !camp
+    $('waveSummary').hidden = !!camp
+    if (camp) {
+      const options = deepWood.filter(world => world.unlocked(g))
+      const labels = options.map(({ id, key }) =>
+        (g[key]?.completed ? '✓ ' : g[key]?.parked ? '↻ ' : '') + content('world', id, 'name', id))
+      const signature = JSON.stringify(labels)
+      if (destination.dataset.options !== signature) {
+        destination.dataset.options = signature
+        destination.replaceChildren(...options.map(({ id }, index) => new Option(labels[index], id)))
+        destination.selectedIndex = options.length - 1
+      }
+      $('threats').textContent = tr('light.chooseForest')
+      start.hidden = false
+      start.disabled = !app.online
+      start.title = startLabel.textContent = tr('light.departForest')
+    } else {
+      if (destination.dataset.options) delete destination.dataset.options
+      if (secured && g.mode === 'journey') {
+        start.disabled = !app.online
+        start.title = startLabel.textContent = tr('light.returnForest')
+        $('threats').textContent = tr('light.returnForest')
+      }
+    }
     start.setAttribute('aria-label', startLabel.textContent)
     if (threeWatches && playing) count.append(' · ⚔ ' + threeWatchesRemaining(g))
     if (forkedPath && playing) count.append(' · ⚔ ' + forkedPathRemaining(g))
     if (ironwood && playing) count.append(' · ⚔ ' + ironwoodRemaining(g))
-    if (gatheringStorm && playing) count.append(' · ⚔ ' + gatheringStormRemaining(g))
     if (playing) start.hidden = true
     const target = playing && (lane || g.greatwood?.siege?.active)
       ? g.units.find(u => u.structure === 'Nexus' && !u.locked && !u.warded && u.hp > 0)

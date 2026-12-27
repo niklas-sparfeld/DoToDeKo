@@ -1,31 +1,36 @@
-# Deep Wood trilogy
+# Deep Wood quintology
 
-Agreed design scope · Worlds 13–15 implemented · [Design index](README.md)
+Worlds 11–15 · [Design index](README.md)
 
-After [The Three Watches](three-watches.md), give builders three increasingly
-open forests. First choose how a tower fights, then decide when four sites
-are worth concentrating into one weapon, then shape a maze against an army
-you can see growing across the field. The finale should make a player point
-to a specific group and explain why they want a bend **there**.
+The north road from Timberwatch opens after Rook. The Greatwood teaches
+the team to defend three approaches. The Three Watches turns those roads
+into a shared building challenge. The last three worlds add specializations,
+combined weapons and a growing army in turn.
 
-## Delivery order
+## Journey order
 
-Each linked plan is a separate implementation handoff. Names are provisional.
-Finish and verify each outing before opening the next one.
+The first walk continues through the Greatwood into the Three Watches.
+After each subsequent victory, use the play button to return to Camp.
+Choose a destination there and press play to depart. The latest unlocked
+world is selected by default. A check marks a victory and a circular arrow
+marks unfinished work. The server keeps parked battles and checkpoints
+with Camp, including unrevealed reinforcements.
 
-| World | Plan and dependency | What players carry forward |
+| World | Encounter | What players learn |
 | --- | --- | --- |
+| 11 | [The Greatwood](greatwood.md) follows Rook | Scout under shared fog, secure forward rings and break the siege |
+| 12 | [The Three Watches](three-watches.md) follows Greatwood | Choose a trade and coordinate local auras across six clearings |
 | 13 | [The Forked Path](deep-wood-13.md) follows Three Watches | Eight level IV choices, four targeting priorities and three tactical enemies |
 | 14 | [The Ironwood](deep-wood-14.md) uses 13's tower and enemy rules | Three two-trade weapons, three more enemy types and coordinated groups |
 | 15 | [The Gathering Storm](deep-wood-15.md) uses both prior toolsets | A recurring army, secret additions and one decisive boss wave |
 
 Use the [competitor research](tower-defense-research.md) for the reasoning
 behind specializations, legible enemies, targeting and route previews. The
-three linked plans settle scope for this sequence. Recipe access for solo
+last three plans cover the builder challenges. Recipe access for solo
 players, consent rules, tie breaks and the sample round schedule are proposed
 first trials. Test them before treating them as permanent rules.
 
-## Shared contract
+## Builder defense contract for Worlds 13–15
 
 - Continue the forest sequence from Camp. Winning opens the next outing
   through Camp. Keep each independently replayable with its own stable ID,
@@ -49,7 +54,7 @@ first trials. Test them before treating them as permanent rules.
   icons and visible effects. Use soft counters throughout. Keep new mechanics
   local to these outings. Preserve all earlier worlds, Endless and saves.
 
-## Implementation and release checklist for each plan
+## Release checks for Worlds 13–15
 
 1. Follow [Adding a world](../add-world.md) for catalog rows, mechanical gates,
    German strings, map and lifecycle ownership, Camp actions, checkpoints

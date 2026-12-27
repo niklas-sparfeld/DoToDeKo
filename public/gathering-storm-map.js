@@ -21,15 +21,15 @@ export const GATHERING_STORM_CONNECTIONS = Object.freeze({
 })
 export const GATHERING_STORM_ROADS = Object.freeze([
   Object.freeze({
-    id: 'left', name: 'Left road', short: 'Left', shortcut: 'G6', length: 'long',
+    id: 'left', name: 'Left road', short: 'Left', shortcut: 'F6', length: 'long',
     entry: Object.freeze({ id: 'left', band: 'left', name: 'Left', a: 10, b: 5 }),
   }),
   Object.freeze({
-    id: 'center', name: 'Center road', short: 'Center', shortcut: 'G7', length: 'short',
+    id: 'center', name: 'Center road', short: 'Center', shortcut: 'F7', length: 'short',
     entry: Object.freeze({ id: 'center', band: 'center', name: 'Center', a: 31, b: 5 }),
   }),
   Object.freeze({
-    id: 'right', name: 'Right road', short: 'Right', shortcut: 'G9', length: 'long',
+    id: 'right', name: 'Right road', short: 'Right', shortcut: 'F9', length: 'long',
     entry: Object.freeze({ id: 'right', band: 'right', name: 'Right', a: 52, b: 5 }),
   }),
 ])

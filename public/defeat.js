@@ -1,6 +1,7 @@
 import { areaName } from './expedition.js'
 import { modeNames, areas } from './draft.js'
 import { waves } from './config.js'
+import { isForestBoard } from './world.js'
 import { isGreatwood } from './greatwood-map.js'
 import { t } from './i18n.js'
 
@@ -20,7 +21,7 @@ export function createDefeat(app, { send, openMenu }) {
     const lane = g.area === 'ruins'
     const greatwood = isGreatwood(g)
     const place = areaName(g) ?? areas[g.area] ?? areas.forest
-    $('defeatWhere').textContent = greatwood
+    $('defeatWhere').textContent = isForestBoard(g)
       ? t('defeat.where.place', { mode: modeNames[g.mode], place })
       : journey
         ? t('defeat.where.frontier', { mode: modeNames[g.mode], frontier: g.frontier })
@@ -40,7 +41,7 @@ export function createDefeat(app, { send, openMenu }) {
         : journey
           ? t('defeat.reached.waveOf', { wave: g.wave + 1, total: waves(g).length })
           : t('defeat.reached.wave', { wave: g.wave + 1 })
-    hint = greatwood
+    hint = isForestBoard(g)
       ? t('defeat.retryHint')
       : journey
       ? t('defeat.retryHintJourney', { place })

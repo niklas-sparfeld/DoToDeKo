@@ -1,6 +1,6 @@
 # World 15 · The Gathering Storm
 
-Implemented playable outing after The Ironwood · [Trilogy and release checks](deep-wood.md) · Requires [World 14](deep-wood-14.md)
+Implemented playable outing after The Ironwood · [Quintology and release checks](deep-wood.md) · Requires [World 14](deep-wood-14.md)
 
 **Decision:** Where should we spend the next grant, knowing exactly what
 will return but only guessing what will join it? Keep the Mechabellum-style
@@ -98,4 +98,4 @@ No invulnerability phases or side objectives.
   immediately, reduce its first appearance before weakening the returning army.
 - Use the [development index](../development.md) for navigation, construction,
   server-runs, persistence, roster and voxel checks. Complete the linked
-  trilogy release checklist with two clients observing the same reveal.
+  quintology release checklist with two clients observing the same reveal.

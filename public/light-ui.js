@@ -4,7 +4,7 @@ import {
   lampShutter, rimeBank,
 } from './light.js'
 import { roadRoute } from './pathing.js'
-import { regionX, x, y, position, elevationAt, cell, yardBarricades, mapAt } from './world.js'
+import { regionX, x, y, position, elevationAt, cell, yardBarricades, mapAt, forestX } from './world.js'
 import { radius, capture } from './camp-map.js'
 import { chip } from './labels.js'
 import {
@@ -186,7 +186,7 @@ function threeWatchesHud(g, start, phase, count, threats) {
   const grantText = grant ? tr('hud.nextGrant', {
     seconds: Math.ceil(grant.inTicks / 20), gold: grant.gold, slots: grant.slots,
   }) : ''
-  const roads = THREE_WATCHES_ROADS.map(road => road.short).join(' · ')
+  const roads = THREE_WATCHES_ROADS.map(road => tr('light.forkedRoad.' + road.id)).join(' · ')
   if (plan) {
     count.textContent = tr('hud.waveHold', { wave: g.wave + 1, total }) +
       ' · ' + tr('light.threeWatchesPlan', { seconds: Math.ceil((g.countdown ?? 0) / 20) })
@@ -195,9 +195,9 @@ function threeWatchesHud(g, start, phase, count, threats) {
   }
   const upcoming = threeWatchesNextTwo(g)
   const current = (upcoming.current?.packets ?? []).map(packet =>
-    (THREE_WATCHES_ROADS.find(road => road.id === packet.road)?.short ?? packet.road) + ' ' + packet.count)
+    tr('light.forkedRoad.' + packet.road) + ' ' + packet.count)
   const next = (upcoming.next?.packets ?? []).map(packet =>
-    (THREE_WATCHES_ROADS.find(road => road.id === packet.road)?.short ?? packet.road) + ' ' + packet.count)
+    tr('light.forkedRoad.' + packet.road) + ' ' + packet.count)
   count.textContent = tr('hud.waveHold', { wave: g.wave + 1, total }) + ' · ' + grantText
   threats.textContent = g.paused ? tr('light.paused')
     : tr('light.threeWatchesScripts', {
@@ -435,12 +435,12 @@ function drawThreeWatchesRoads(c, g, view, ring, z) {
   const map = mapAt(g, 0)
   const gold = '#ffdb83'
   for (const road of THREE_WATCHES_ROADS) {
-    const [u, v] = view.project(map.entries.find(e => e.id === road.id).a, road.entry.b, 0.8)
+    const [u, v] = view.project(forestX(g) + road.entry.a, road.entry.b, 0.8)
     c.save()
     c.translate(u, v)
     const scale = Math.min(2, 1 / z)
     c.scale(scale, scale)
-    chip(c, 0, -4, road.name, gold)
+    chip(c, 0, -4, tr('light.forkedRoad.' + road.id), gold)
     c.restore()
   }
   for (const glade of map.glades ?? []) {
@@ -454,23 +454,22 @@ function drawThreeWatchesRoads(c, g, view, ring, z) {
     c.translate(u, v)
     const scale = Math.min(1.7, 1 / z)
     c.scale(scale, scale)
-    chip(c, 0, -4, glade.name, color)
+    chip(c, 0, -4, tr('light.watchGlade.' + glade.kind), color)
     c.restore()
   }
 }
 
 
-function drawForkedPathRoads(c, g, view, ring, z) {
-  if (!g.forkedPath) return
+function drawTradeRoads(c, g, view, ring, z, roads, prefix) {
   const map = mapAt(g, 0)
   const gold = '#ffdb83'
-  for (const road of FORKED_PATH_ROADS) {
-    const [u, v] = view.project(map.entries.find(e => e.id === road.id).a, road.entry.b, 0.8)
+  for (const road of roads) {
+    const [u, v] = view.project(forestX(g) + road.entry.a, road.entry.b, 0.8)
     c.save()
     c.translate(u, v)
     const scale = Math.min(2, 1 / z)
     c.scale(scale, scale)
-    chip(c, 0, -4, tr('light.forkedRoad.' + road.id, undefined, road.name), gold)
+    chip(c, 0, -4, tr('light.' + prefix + 'Road.' + road.id, undefined, road.name), gold)
     c.restore()
   }
   for (const glade of map.glades ?? []) {
@@ -484,36 +483,7 @@ function drawForkedPathRoads(c, g, view, ring, z) {
     c.translate(u, v)
     const scale = Math.min(1.7, 1 / z)
     c.scale(scale, scale)
-    chip(c, 0, -4, tr('light.forkedGlade.' + glade.kind, undefined, glade.kind), color)
-    c.restore()
-  }
-}
-
-function drawIronwoodRoads(c, g, view, ring, z) {
-  if (!g.ironwood) return
-  const map = mapAt(g, 0)
-  const gold = '#ffdb83'
-  for (const road of IRONWOOD_ROADS) {
-    const [u, v] = view.project(map.entries.find(e => e.id === road.id).a, road.entry.b, 0.8)
-    c.save()
-    c.translate(u, v)
-    const scale = Math.min(2, 1 / z)
-    c.scale(scale, scale)
-    chip(c, 0, -4, tr('light.ironwoodRoad.' + road.id, undefined, road.name), gold)
-    c.restore()
-  }
-  for (const glade of map.glades ?? []) {
-    const color = glade.kind === 'hairpin' ? '#ffdb83' : glade.kind === 'straight' ? '#8fe6a0' : '#8fd9ff'
-    ring([glade.cx, glade.cy], Math.min(glade.rx, glade.ry), color + '14', 0)
-    c.strokeStyle = color + '55'
-    c.lineWidth = 1 / z
-    c.stroke()
-    const [u, v] = view.project(glade.cx, glade.cy - glade.ry + 0.4, 0.7)
-    c.save()
-    c.translate(u, v)
-    const scale = Math.min(1.7, 1 / z)
-    c.scale(scale, scale)
-    chip(c, 0, -4, tr('light.forkedGlade.' + glade.kind, undefined, glade.kind), color)
+    chip(c, 0, -4, tr('light.' + prefix + 'Glade.' + glade.kind, undefined, glade.kind), color)
     c.restore()
   }
 }
@@ -557,8 +527,8 @@ function drawGatheringStormRoads(c, g, view, ring, z) {
 
 export function drawLight(c, g, view, ring, z) {
   if (isThreeWatches(g)) return drawThreeWatchesRoads(c, g, view, ring, z)
-  if (isForkedPath(g)) return drawForkedPathRoads(c, g, view, ring, z)
-  if (isIronwood(g)) return drawIronwoodRoads(c, g, view, ring, z)
+  if (isForkedPath(g)) return drawTradeRoads(c, g, view, ring, z, FORKED_PATH_ROADS, 'forked')
+  if (isIronwood(g)) return drawTradeRoads(c, g, view, ring, z, IRONWOOD_ROADS, 'ironwood')
   if (isGatheringStorm(g)) return drawGatheringStormRoads(c, g, view, ring, z)
   if (isGreatwood(g)) return drawGreatwoodRings(c, g, view, ring, z)
   const l = g.light

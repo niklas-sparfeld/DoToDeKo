@@ -1,11 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { step, snapshotState, restoreState } from './public/game.js'
+import { atForestCamp, deepWood } from './public/deep-wood.js'
 import { checkpoints } from './public/state.js'
 import { availableCharacters } from './public/expedition.js'
 import { buildingSlotUsage } from './public/building-slots.js'
 import {
-  FORESTS, freshEncounter, legalCamp, campDeparture, secureGreatwood,
+  FORESTS, freshEncounter, legalCamp, campDeparture, secureGreatwood, secureThreeWatches, secureForkedPath, secureIronwood,
   branchEntriesConnected, assertCoordinatesContinuous, assertSharedSlots, play,
 } from './tests/forest.mjs'
 
@@ -265,4 +266,35 @@ test('both forests keep supported Endless worlds deterministic, shared and resto
     branchEntriesConnected(restored)
     assertCoordinatesContinuous(restored)
   }
+})
+
+test('Journey reaches all five Deep Wood worlds across live Camp ticks, reloads and revisits', () => {
+  const g = legalCamp()
+  step(g)
+  assert.equal(g.branch, 'greatwood')
+  delete g.continuation.approach
+  secureGreatwood(g)
+  step(g)
+  assert.equal(g.branch, 'three-watches')
+  delete g.continuation.approach
+  for (const [index, secure] of [secureThreeWatches, secureForkedPath, secureIronwood].entries()) {
+    secure(g)
+    assert.equal(play(g, { kind: 'returnCamp' }), undefined)
+    step(g)
+    assert.equal(restoreState(g, JSON.parse(JSON.stringify(snapshotState(g)))), true)
+    step(g)
+    assert.ok(atForestCamp(g))
+    const unlocked = deepWood.filter(world => world.unlocked(g)).map(world => world.id)
+    assert.deepEqual(unlocked, FORESTS.slice(0, index + 3).map(world => world.id))
+    assert.equal(play(g, { kind: 'departGate', type: unlocked.at(-1) }), undefined)
+    assert.equal(g.branch, unlocked.at(-1))
+  }
+  const schedule = structuredClone(g.gatheringStorm.secret.schedule)
+  assert.equal(play(g, { kind: 'returnCamp' }), undefined)
+  assert.equal(play(g, { kind: 'departGate', type: 'greatwood' }), undefined)
+  assert.equal(g.gatheringStorm, undefined)
+  assert.equal(checkpoints.get(g).gatheringStorm, undefined)
+  assert.equal(play(g, { kind: 'returnCamp' }), undefined)
+  assert.equal(play(g, { kind: 'departGate', type: 'gathering-storm' }), undefined)
+  assert.deepEqual(g.gatheringStorm.secret.schedule, schedule)
 })

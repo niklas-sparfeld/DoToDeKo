@@ -1,6 +1,6 @@
 # World 14 · The Ironwood
 
-Implemented playable outing after The Forked Path · [Trilogy and release checks](deep-wood.md) · Requires [World 13](deep-wood-13.md) ·
+Implemented playable outing after The Forked Path · [Quintology and release checks](deep-wood.md) · Requires [World 13](deep-wood-13.md) ·
 [Next world](deep-wood-15.md)
 
 **Decision:** Is one powerful weapon at this bend worth giving up two
@@ -85,4 +85,4 @@ and by splitters. Change the escort while holding the road constant.
   and final cleanup in deterministic combat tests.
 - Use the [development index](../development.md) for construction, blueprint,
   journey-orders, roster, towerInfo and voxel checks. Complete the linked
-  trilogy release checklist.
+  quintology release checklist.

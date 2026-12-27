@@ -1,4 +1,5 @@
 // Run lobby: list running and saved runs, create, rename, delete and join them.
+import { deepWood } from './deep-wood.js'
 import { renderPlayerList } from './roster.js'
 import { configure } from './config.js'
 import { svgWrap, modeIcons } from './icons.js'
@@ -397,8 +398,10 @@ export function createLobby({ profile, onJoin }) {
       : run.worldName ? content('world', run.worldId ?? run.area, 'name', run.worldName)
         : run.area ? areas[run.area] ?? worldName(run.area, '', worlds) : ''
     const world = run.mode !== 'camp' && worldLabel ? ' · ' + worldLabel : ''
+    const forest = deepWood.some(({ id }) => id === run.worldId)
+    const number = forest ? worlds.find(w => w.id === run.worldId)?.world : run.frontier
     mode.textContent = modeLabel(run.mode) + world + difficulty +
-      (run.mode === 'journey' && run.frontier ? t('lobby.frontier', { frontier: run.frontier }) : '')
+      (run.mode === 'journey' && number ? t('lobby.frontier', { frontier: number }) : '')
 
     const meta = document.createElement('div')
     meta.className = 'run-meta'

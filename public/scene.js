@@ -1,3 +1,4 @@
+import { gatheringStormPendingUnits } from './gathering-storm.js'
 import * as T from './vendor/three.module.min.js'
 import { t } from './i18n.js'
 import { treeModel } from './land-models.js'

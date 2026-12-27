@@ -31,7 +31,7 @@ import {
 } from './save-normalize.js'
 import { saveCheckpoint } from './checkpoints.js'
 import { freshBase } from './fresh.js'
-import { campSnapshotWithoutBranch, installParkedForest, parkForestBranch } from './forest-state.js'
+import { suspendCamp, campSnapshotWithoutBranch, installParkedForest, parkForestBranch } from './forest-state.js'
 
 function normalizeTrades(raw) {
   const out = {}
@@ -390,16 +390,13 @@ export function enterIronwood(g, { seed, parked = null } = {}) {
   g.height = GREATWOOD_HEIGHT
   delete g.continuation
   g.seed = chosenSeed
-  g.savedCamp = camp
+  suspendCamp(g, camp)
   delete g.light
   delete g.camp
   delete g.blocks
   delete g.savedLanes
   delete g.laneStart
   delete g.outing
-  delete g.greatwood
-  delete g.threeWatches
-  delete g.forkedPath
   g.depth = parent.depth
   g.frontier = parent.frontier
   g.routeVersion = 1

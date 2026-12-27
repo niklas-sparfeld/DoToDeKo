@@ -5,8 +5,7 @@ import { pushNotice } from './notices.js'
 import { sectorEnd } from './world.js'
 import { routeFor, walkRoute } from './pathing.js'
 import { forkedPathPlacementError } from './forked-path.js'
-import { isIronwood } from './ironwood-map.js'
-import { isGatheringStorm } from './gathering-storm-map.js'
+import { constructionSlotError } from './construction.js'
 import {
   ironwoodRecipe, ironwoodRecipePreview, ironwoodSquareTiles, ironwoodTowerInWeapon,
   formIronwoodWeapon, dismantleIronwoodWeapon, recipePlanBySquare, ironwoodWeaponFee,
@@ -116,6 +115,8 @@ function commitCombineNow(g, proposal, preview, recipe) {
   if (fresh.error) return fresh.error
   if (fresh.invalid?.length) return fresh.invalid[0].error
   if (!sameOwners(fresh.owners, proposal.owners)) return 'Selection changed'
+  const slotError = constructionSlotError(g, proposal.player, fresh.missing.length)
+  if (slotError) return slotError
   if (g.gold < fresh.cost) return 'Need more gold'
   const waiting = fresh.existing.some(entry =>
     (entry.tower && entry.building > 0) || entry.planned)
@@ -155,6 +156,8 @@ function proposeCombine(g, command, h, player) {
   if (preview.error) return preview.error
   if (preview.invalid?.length) return preview.invalid[0].error
   if (preview.usingRecipePlan) return 'Recipe already ordered'
+  const slotError = constructionSlotError(g, player, preview.missing.length)
+  if (slotError) return slotError
   if (g.gold < preview.cost) return 'Need more gold'
   const previewTowers = [
     ...g.towers,
@@ -326,7 +329,7 @@ function clearMarkCommand(g, command, h, player) {
   if (g.phase === 'lost') return 'Round over'
   const id = Number.isInteger(command.id) ? command.id : null
   recipeState(g).marks = (recipeState(g).marks ?? []).filter(mark => {
-    if (id != null) return mark.id !== id
+    if (id != null) return mark.id !== id || mark.player !== player
     if (Number.isInteger(command.i)) return !mark.tiles.includes(command.i) || mark.player !== player
     return mark.player !== player
   })

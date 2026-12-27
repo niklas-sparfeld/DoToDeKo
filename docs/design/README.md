@@ -8,7 +8,7 @@
 
 ## Pending plans and sign-off
 
-- [Deep Wood trilogy](deep-wood.md) links the plans for Worlds 13–15, from tower specializations through cooperative combinations to a growing enemy army. Implemented.
+- [Deep Wood quintology](deep-wood.md) covers Worlds 11–15, from the Greatwood and the Three Watches through tower specializations and combined weapons to the Gathering Storm.
 
 - [In-game menu restructuring](in-game-menu.md) proposes the two-destination menu, How to play routing and tabbed Settings dialog.
 - [Rifleman buy menu and team sizes](rifleman-buy.md) plans shared-gold purchases, four weapon slots and AI support for larger flag fights.

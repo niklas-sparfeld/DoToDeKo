@@ -16,15 +16,15 @@ export const IRONWOOD_CONNECTIONS = Object.freeze({
 })
 export const IRONWOOD_ROADS = Object.freeze([
   Object.freeze({
-    id: 'north', name: 'North road', short: 'North', shortcut: 'I6', length: 'long',
+    id: 'north', name: 'North road', short: 'North', shortcut: 'F6', length: 'long',
     entry: Object.freeze({ ...GREATWOOD_ENTRIES[0] }),
   }),
   Object.freeze({
-    id: 'middle', name: 'Middle road', short: 'Middle', shortcut: 'I7', length: 'short',
+    id: 'middle', name: 'Middle road', short: 'Middle', shortcut: 'F7', length: 'short',
     entry: Object.freeze({ ...GREATWOOD_ENTRIES[1] }),
   }),
   Object.freeze({
-    id: 'south', name: 'South road', short: 'South', shortcut: 'I9', length: 'long',
+    id: 'south', name: 'South road', short: 'South', shortcut: 'F9', length: 'long',
     entry: Object.freeze({ ...GREATWOOD_ENTRIES[2] }),
   }),
 ])

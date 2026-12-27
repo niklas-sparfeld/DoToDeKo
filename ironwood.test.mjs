@@ -424,3 +424,19 @@ test('World 13 branches, priorities, splitters and healers remain active in The 
   assert.ok(ironwoodNextTwo(g).current)
   assert.equal(ironwoodNextTwo(g).current.packets[0].arrivalTicks > 0, true)
 })
+
+test('weapon orders respect the personal share before spending or reserving any pieces', () => {
+  const g = freshIronwood(31)
+  deploy(g, -1)
+  deploy(g, -2, 2)
+  g.ironwood.tuning.slots = 6
+  g.gold = 500
+  const i = safeSquare(g)
+  assert.equal(act(g, { kind: 'markSquare', i }), undefined)
+  assert.equal(act(g, { kind: 'clearMark', id: g.ironwood.marks[0].id }, 2), undefined)
+  assert.equal(g.ironwood.marks.length, 1)
+  assert.equal(act(g, { kind: 'combine', recipe: 'earthshaker', i }), 'Building limit reached')
+  assert.equal(g.gold, 500)
+  assert.equal(g.ironwood.recipePlans.length, 0)
+  assert.equal(buildingSlotUsage(g).team.reserved, 0)
+})

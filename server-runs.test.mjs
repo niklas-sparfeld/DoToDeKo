@@ -957,3 +957,36 @@ test('server keeps the Gathering Storm schedule server-side and accepts active r
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('Camp publishes resume markers without exposing parked armies or losing their saves', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  let server, tab
+  try {
+    server = await startServer(join(dir, 'world.json'))
+    const { port } = server
+    const { cookie } = await login(port)
+    const created = await api(port, cookie, '/runs', {
+      method: 'POST', body: { mode: 'journey', world: 'gathering-storm' },
+    })
+    assert.equal(created.status, 201)
+    tab = await connect(port, { cookie, run: created.data.id })
+    await beginRun(port, tab)
+    const army = structuredClone(tab.snapshot.gatheringStorm.army)
+    assert.equal(await action(port, tab, { kind: 'returnCamp' }), 204)
+    await waitFor(() => tab.snapshot.area === 'camp')
+    assert.deepEqual(tab.snapshot.gatheringStorm.parked, { secured: false })
+    assert.equal(await action(port, tab, { kind: 'departGate', type: 'ironwood' }), 204)
+    await waitFor(() => tab.snapshot.branch === 'ironwood')
+    assert.equal(tab.snapshot.gatheringStorm, undefined)
+    assert.equal(await action(port, tab, { kind: 'returnCamp' }), 204)
+    await waitFor(() => tab.snapshot.area === 'camp')
+    assert.equal(await action(port, tab, { kind: 'departGate', type: 'gathering-storm' }), 204)
+    await waitFor(() => tab.snapshot.branch === 'gathering-storm')
+    assert.deepEqual(tab.snapshot.gatheringStorm.army, army)
+    assert.equal(tab.snapshot.gatheringStorm.secret, undefined)
+  } finally {
+    tab?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

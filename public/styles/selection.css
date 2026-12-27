@@ -65,3 +65,15 @@
 .branch-choice:hover:not(:disabled), .priority-choice:hover:not(:disabled) { border-color: var(--gold); color: var(--gold); }
 .priority-choice.active { border-color: #a8ff9d; color: #c9ffc1; background: #173326; }
 .branch-choice:disabled, .priority-choice:disabled { opacity: .45; cursor: default; }
+
+#recipePanel {
+  position: fixed; top: 96px; right: 16px; z-index: 6;
+  padding: 8px 12px; max-width: 290px; max-height: 48vh; overflow-y: auto;
+  font: 600 13px system-ui; color: #ffe4a3; pointer-events: auto;
+}
+#recipePanel summary { cursor: pointer; }
+#recipePanel select, #recipePanel button {
+  margin: 6px 4px 0 0; padding: 6px; border-radius: 4px;
+  background: #192923; color: #ffe4a3; font: inherit;
+}
+#recipeActions div { margin-top: 8px; color: #dae9e1; }

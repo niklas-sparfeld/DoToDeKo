@@ -43,6 +43,7 @@ import { t as tr, content } from './i18n.js'
 import { heroDisplayName, itemDisplayName, itemDisplayDescription, displayRole } from './roster.js'
 import { createBuildsHud, resourceSlots } from './hud-builds.js'
 import { createInventoryHud } from './hud-inventory.js'
+import { createRecipeHud } from './recipe-ui.js'
 import { createStatusHud } from './hud-status.js'
 import { createConstructionHud } from './hud-construction.js'
 
@@ -357,9 +358,10 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     blueprintHud.refreshShortcutLabels(label)
   }
 
+  const renderRecipes = createRecipeHud(app, send, update)
   let branchKey = ''
   let priorityKey = ''
-  function renderBranchChoices(g, towers, online, ended) {
+  function renderBranchChoices(g, towers, online, locked) {
     const host = $('branchChoices')
     if (!host) return
     const eligible = (isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) && towers.length
@@ -375,7 +377,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const same = eligible.every(t => t.type === type)
     const def = rules.towers[type]
     const key = JSON.stringify([eligible.length, same ? type : 'mixed',
-      eligible.map(t => [t.id ?? t.i, t.level]), online, ended])
+      eligible.map(t => [t.id ?? t.i, t.level]), online, locked])
     host.hidden = false
     if (key === branchKey) return
     branchKey = key
@@ -386,7 +388,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       button.type = 'button'
       button.className = 'branch-choice'
       button.dataset.branch = branch.id
-      button.disabled = !online || ended
+      button.disabled = !online || locked
       const name = content('branch', branch.id, 'name', branch.name)
       const desc = content('branch', branch.id, 'description', branch.description ?? '')
       const cost = branch.cost * eligible.length
@@ -415,7 +417,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     }
   }
 
-  function renderTargetPriorities(g, towers, online, ended) {
+  function renderTargetPriorities(g, towers, online, locked) {
     const host = $('towerPriorities')
     if (!host) return
     const aimed = (isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) ? towers.filter(t => towerAimed(g, t)) : []
@@ -426,7 +428,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     }
     const current = aimed.every(t => towerPriority(t) === towerPriority(aimed[0]))
       ? towerPriority(aimed[0]) : null
-    const key = JSON.stringify([current, aimed.length, online, ended,
+    const key = JSON.stringify([current, aimed.length, online, locked,
       aimed.map(t => [t.id ?? t.i, t.i, t.branch ?? ''])])
     host.hidden = false
     if (key === priorityKey) return
@@ -437,7 +439,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       button.type = 'button'
       button.className = 'priority-choice' + (current === priority ? ' active' : '')
       button.dataset.priority = priority
-      button.disabled = !online || ended
+      button.disabled = !online || locked
       button.setAttribute('aria-pressed', String(current === priority))
       const label = tr('tower.priority.' + priority)
       const title = tr('tower.priorityTitle.' + priority)
@@ -574,8 +576,10 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         ? tr('hud.readonlyFixed')
         : tr('hud.readonlyManage')
     }
-    renderBranchChoices(g, placed, online, ended())
-    renderTargetPriorities(g, placed, online, ended())
+    const lockedOrders = ended() || (isGatheringStorm(g) && g.gatheringStorm.phase !== 'plan')
+    renderBranchChoices(g, placed, online, lockedOrders)
+    renderTargetPriorities(g, placed, online, lockedOrders)
+    renderRecipes(g, builder)
     const relocateButton = $('relocateTower')
     if (relocateButton) {
       const single = worker && placed.length === 1 ? placed[0] : null

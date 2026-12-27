@@ -1,7 +1,7 @@
 import { drawLanterns } from './fog.js'
 import { t, content } from './i18n.js'
 import {
-  boardTiles, fieldCell, modelScale, elevationAt, sectorEnd, x, y, position, isForestBoard,
+  boardTiles, fieldCell, worldCell, modelScale, elevationAt, sectorEnd, x, y, position, isForestBoard,
 } from './world.js'
 import { rules, enemy, skill, range, itemTint, heroStats } from './config.js'
 import { isHidden, isVisible } from './explore.js'
@@ -12,7 +12,7 @@ import { isIronwood, IRONWOOD_ROADS } from './ironwood-map.js'
 import { isGatheringStorm, GATHERING_STORM_ROADS } from './gathering-storm-map.js'
 import { gatheringStormGroupRoute, gatheringStormGroupById } from './gathering-storm.js'
 import { forkedPathRoutes } from './forked-path.js'
-import { ironwoodRoutes, ironwoodWeaponRange } from './ironwood.js'
+import { ironwoodRoutes, ironwoodWeaponRange, ironwoodSquareTiles } from './ironwood.js'
 import { towerAura, watchAuraCoverage, isWatchWorld } from './watch-trades.js'
 import { playerRoute } from './pathing.js'
 import { pointOpen } from './navigation.js'
@@ -216,6 +216,8 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
       c.lineWidth = 1 / z
       c.stroke()
     }
+    if (tool === 'recipe' && hover != null)
+      for (const tile of ironwoodSquareTiles(g, hover) ?? []) highlight(tile, '#ffdb8388')
     for (const mark of recipe?.marks ?? [])
       for (const tile of mark.tiles ?? []) highlight(tile, '#ffdb8333')
   }

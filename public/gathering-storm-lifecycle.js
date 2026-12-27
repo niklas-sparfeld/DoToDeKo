@@ -34,7 +34,7 @@ import {
 } from './save-normalize.js'
 import { saveCheckpoint } from './checkpoints.js'
 import { freshBase } from './fresh.js'
-import { campSnapshotWithoutBranch, installParkedForest, parkForestBranch } from './forest-state.js'
+import { suspendCamp, campSnapshotWithoutBranch, installParkedForest, parkForestBranch } from './forest-state.js'
 
 const ROAD_IDS = GATHERING_STORM_ROADS.map(road => road.id)
 
@@ -484,10 +484,6 @@ function seatPartyAtKeep(g) {
 }
 
 function clearOtherBranchStates(g) {
-  delete g.greatwood
-  delete g.threeWatches
-  delete g.forkedPath
-  delete g.ironwood
   delete g.light
   delete g.camp
   delete g.blocks
@@ -526,7 +522,7 @@ export function enterGatheringStorm(g, { seed, parked = null } = {}) {
   g.width = GREATWOOD_WIDTH
   g.height = GREATWOOD_HEIGHT
   g.seed = chosenSeed
-  g.savedCamp = camp
+  suspendCamp(g, camp)
   delete g.continuation
   clearOtherBranchStates(g)
   g.depth = camp.depth ?? g.depth ?? 5

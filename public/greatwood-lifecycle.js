@@ -25,7 +25,7 @@ import {
 } from './save-normalize.js'
 import { saveCheckpoint } from './checkpoints.js'
 import { freshBase } from './fresh.js'
-import { campSnapshotWithoutBranch, installParkedForest, parkForestBranch } from './forest-state.js'
+import { suspendCamp, campSnapshotWithoutBranch, installParkedForest, parkForestBranch } from './forest-state.js'
 
 export function restoreGreatwoodWorld(world) {
   const saved = world.greatwood ?? {}
@@ -256,7 +256,7 @@ export function enterGreatwood(g, { seed, parked = null } = {}) {
     g.continuation = { version: 2, left, yOffset, old: oldMeta, forests: [] }
   } else delete g.continuation
   g.seed = chosenSeed
-  g.savedCamp = camp
+  suspendCamp(g, camp)
   delete g.light
   delete g.camp
   delete g.blocks
@@ -266,7 +266,6 @@ export function enterGreatwood(g, { seed, parked = null } = {}) {
   g.greatwood = newGreatwoodState(g, { completed })
   g.greatwood.secured = false
   g.greatwood.completed = completed
-  g.savedCamp = camp
   g.depth = parent.depth
   g.frontier = parent.frontier
   g.routeVersion = 1
