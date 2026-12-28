@@ -44,7 +44,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Combat feel | sim, config | actions, units, lane | combat-feel, controls, attack-ray |
 | Live companions and swaps | `companions.mjs`, `balance/bot.mjs` | room, overview, roster | companions, roster, server-runs |
 | Client startup, settings and restart | client, client-settings, client-runs, client-camera | profile, lobby, net, input | client-startup, settings, bindings, camera |
-| [Remote play performance](#remote-play-performance) | `tools/remote.mjs`, `tools/remote/` | `server.mjs`, net, motion | remote, server-streams |
+| [Remote play performance](#remote-play-performance) | `tools/remote.mjs`, `tools/remote/` | `server.mjs`, net, motion, `tests/playthrough.mjs` | remote, journey-playthrough, server-streams |
 | Runs, sessions and chat | `server.mjs`, net | lobby, profile, chat, client-runs, client-camera | server, server-runs, server-persistence, server-streams, server-catalog |
 | Navigation and focused checks | `tools/context.mjs`, `tools/check.mjs`, `tools/lib.mjs` | `docs/development.md` | agent-tools |
 | HTTPS and DNS | `cert.mjs`, `internetbs.mjs` | [VM operations](../infra/README.md) | tls |
@@ -112,13 +112,23 @@ Intentional balance changes refresh affected baselines as described in
 ### Remote play performance
 
 Run on a quiet machine. The default compares two players on clean and impaired
-links in both worlds. Scale seats to stress fan-out or rooms to increase simulation
+links in Forest and Camp. Scale seats to stress fan-out or rooms to increase simulation
 and save load. Use the same seed and machine for comparisons.
 
 ```sh
+node tools/remote.mjs --world world12
 node tools/remote.mjs
 node tools/remote.mjs --world camp --profile remote --rooms 2 --players 4 --seconds 8 --seed 42 --json
 ```
+
+For late Journey stalls use `--world world12` with at least two players. The
+runner replays the Easy campaign through Greatwood once using the playthrough
+test's fixed seed. This setup can take about a minute and is excluded from
+timings. The requested seed controls The Three Watches and network conditions.
+Compare `journey12` (revealed road, Greatwood and existing defenses) against
+`standalone12` (only the active forest). Both skip the economy ramp, prebuild
+the same defenses across six glades and advance to the final three-road wave.
+The cases reuse each starting save across rooms and network profiles.
 
 Each case starts a loopback server with a temporary save. Forest starts mid-wave
 with scattered towers and player pings. Camp runs bots alongside moving, firing
@@ -136,7 +146,9 @@ loopback HTTP probe. Spikes across seats in raw SSE gaps alongside server delay
 suggest a server stall. Compare raw gaps with delivered tick gaps (ignoring
 same-tick actions), motion gaps between changes in sampled tick, snapshot
 processing time and action round trips. A long motion gap means the simulated
-view stopped advancing. KiB/s counts snapshot events before impairment.
+view stopped advancing. Join size covers the first full snapshot. KiB/s counts
+snapshot events before impairment. The isolated server times JSON encoding
+of tick-bearing updates and saved runs separately, excluding diff and disk IO.
 
 The runner exits nonzero on errors, slow tick progress or excessive tick, motion
 or action delays. Treat the budgets in `tools/remote.mjs` as initial smoke checks.

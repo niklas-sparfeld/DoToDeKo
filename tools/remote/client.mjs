@@ -19,7 +19,7 @@ const headers = { Cookie: cookie, Origin: base }
 const app = {}, motion = createMotion()
 const raw = [], gaps = [], processing = [], rtt = [], frames = []
 let measuring = false, previousRaw, previousUpdate, bytes = 0, lastTick, firstTick
-let peakUnits = 0, ready = false
+let joinKiB, peakUnits = 0, ready = false
 
 // Each worker has its own browser globals and seat. Restrict the adapter
 // to the single-line SSE events emitted by server.mjs.
@@ -51,6 +51,7 @@ globalThis.EventSource = class extends EventTarget {
         if (!data) continue
         const type = block.match(/^event: (.*)$/m)?.[1] ?? 'message'
         const now = clock()
+        if (type === 'message') joinKiB ??= Math.round(Buffer.byteLength(block) / 1024)
         if (measuring && type === 'message') {
           raw.push(now - previousRaw)
           previousRaw = now
@@ -104,7 +105,7 @@ async function control(seq) {
   const options = { continuous: true, result: true }
   const result = world === 'camp'
     ? await net.send('campInput', null, { seq, input }, options)
-    : await net.send('ping', null, { a: 10 + seq % 10, b: 8 + seat }, options)
+    : await net.send('ping', null, { a: (app.g.continuation?.left ?? 0) + 10 + seq % 10, b: 8 + seat }, options)
   assert.ok(result.ok, JSON.stringify(result))
   rtt.push(clock() - start)
 }
@@ -142,7 +143,7 @@ parentPort.once('message', async () => {
   const streamRetries = stream.retries - retries
   await Promise.all(pending)
   parentPort.postMessage({
-    run, seat, ticks: lastTick - firstTick, peakUnits, towers: app.g.towers.length,
+    run, seat, joinKiB, ticks: lastTick - firstTick, peakUnits, towers: app.g.towers.length,
     KiBps: Math.round(bytes / 1024 / seconds), retries: streamRetries + upload.retries + reply.retries,
     stalls, rawGap: stats(raw), tickGap: stats(gaps), motionGap: stats(frames),
     processMs: stats(processing), actionMs: stats(rtt),

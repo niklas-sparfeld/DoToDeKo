@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, restoreState, step } from './public/game.js'
+import { watches } from './tools/remote/watches.mjs'
+import { freshThreeWatches } from './public/state.js'
+import { THREE_WATCHES_ENTRIES, greatwoodEntryTile } from './public/world.js'
 import { fixture, link, profiles, stats } from './tools/remote/scenario.mjs'
 
 test('benchmark fixtures restore into repeatable, live multiplayer combat', () => {
@@ -30,4 +33,21 @@ test('seeded retransmissions block later SSE patches and release the backlog in 
   assert.notDeepEqual(trace(42), trace(43))
   assert.equal(link(profiles.clean, 42, true).arrival(123), 123)
   assert.deepEqual(stats([500, 20, 40]), { n: 3, p50: 40, p95: 500, max: 500 })
+})
+
+test('World 12 stress save restores with open roads and sustained tower combat', () => {
+  const g = freshThreeWatches(42, 'easy')
+  assert.ok(restoreState(g, JSON.parse(JSON.stringify(watches(42, 2)))))
+  assert.equal(g.towers.length, 99)
+  assert.equal(g.party.length, 2)
+  assert.ok(g.units.length >= 60)
+  assert.deepEqual(new Set(g.units.map(u => u.road)), new Set(['north', 'middle', 'south']))
+  for (const entry of THREE_WATCHES_ENTRIES) assert.ok(g.next[greatwoodEntryTile(g, entry)] >= 0)
+  const before = g.units.length
+  let fired = false
+  for (let i = 0; i < 120; i++) {
+    step(g)
+    if (g.shots.length) fired = true
+  }
+  assert.ok(fired && g.units.length > 0 && g.units.length < before)
 })
