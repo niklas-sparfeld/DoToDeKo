@@ -23,8 +23,8 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Terrain and exploration | world, explore, [terrain.json](../config/terrain.json), [exploration.json](../config/exploration.json) | land, terrain | content, worldgen, explore |
 | Endless starts, repeats and retries | state, config | expedition, act1, scene | endless, voxel, roster |
 | Sprengplatz range and weapons | state, modes, range, range-impact, range-ground, range-terrain, range-structure, world-policy, range-models, range-mesh-worker, range-blast | rifle, rifle-skills, camp, voxel-world, camp-scene, scene, terrain | destruction-range, destruction-excavation, endless, rifle, rifle-skills, camp, server-runs, server-persistence |
-| Journey and discoveries | state, expedition | discovery, [progression](../config/README.md#progression) | journey, expedition |
-| [Deep Wood route](design/deep-wood.md) and Camp selection | deep-wood, forest-state, state, command-world | hud-status, client, server | forest-lifecycle, mapart, server-runs, server-persistence |
+| Journey and discoveries | state, expedition | discovery, [progression](../config/README.md#progression) | journey, journey-playthrough, expedition |
+| [Deep Wood route](design/deep-wood.md) and Camp selection | deep-wood, forest-state, state, command-world | hud-status, client, server | journey-playthrough, forest-lifecycle, mapart, server-runs, server-persistence |
 | Greatwood forest | greatwood-map, greatwood-lifecycle, greatwood, greatwood-vision | state, world, explore, sim | greatwood, greatwood-map, greatwood-lifecycle, greatwood-balance, game, journey-checkpoints, forest-lifecycle |
 | Three Watches forest | three-watches-map, three-watches-lifecycle, three-watches, watch-trades | state, world, blueprint, explore | three-watches, three-watches-map, three-watches-lifecycle, three-watches-balance, game, journey-checkpoints, forest-lifecycle |
 | Forked Path forest | forked-path-map, forked-path-lifecycle, forked-path, tower-targeting | watch-trades, command-construction, combat, sim, explore, state, save-validation | forked-path, forked-path-map, forked-path-lifecycle, forked-path-balance, three-watches, construction, game, towerInfo, enemyInfo, voxel, i18n, forest-lifecycle |
@@ -88,6 +88,14 @@ node --test journey*.test.mjs expedition.test.mjs last-light.test.mjs lane.test.
 node --test companions.test.mjs roster.test.mjs server*.test.mjs
 node --test --test-name-pattern='edited catalog' server-catalog.test.mjs
 ```
+
+For changes to Journey progression, run `node --test journey-playthrough.test.mjs`.
+It plays all 15 worlds in one headless run on Easy with seed 1. It checks westward
+reveals, the north road from Timberwatch, both walking triggers and the later
+gate departures. The player uses normal commands and simulation ticks. Keep
+the expected route independent of the live unlock list when adding a world.
+If a balance change breaks the winning strategy, check the failing objective
+before adjusting the player commands.
 
 Run the full suite before publishing with `node tools/check.mjs`. It prints
 totals and elapsed time for success; a failure keeps bounded details and writes
