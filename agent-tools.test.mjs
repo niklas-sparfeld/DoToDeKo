@@ -189,3 +189,11 @@ test('check wrapper preserves success, failure, invalid and empty outcomes', () 
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('routine and inferred checks omit the campaign unless named directly', async () => {
+  const { regularTests } = await import('./tools/check.mjs')
+  const tests = ['journey.test.mjs', 'journey-playthrough.test.mjs']
+  assert.deepEqual(regularTests(tests), [tests[0]])
+  assert.deepEqual(regularTests(tests, ['public/state.js']), [tests[0]])
+  assert.deepEqual(regularTests(tests, [tests[1]]), tests)
+})

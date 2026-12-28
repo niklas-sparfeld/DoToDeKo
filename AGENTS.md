@@ -39,6 +39,20 @@ data. Never commit `.env`, `.certs/` or state. Use loopback `node server.mjs`
 only for isolated debugging. See [operations](infra/README.md#operations)
 and [deployment](infra/README.md#deploying-changes) for VM access.
 
+## Choosing checks
+
+- While iterating, use the smallest relevant test files or focused
+  `node tools/check.mjs --changed`. Run the regular publication check above
+  once on the final revision. Avoid repeating it for intermediate edits.
+- Run `node tools/check.mjs journey-playthrough.test.mjs` only for changes to
+  the campaign route, progression, winning strategy or the playthrough itself.
+  Raw `node --test` and broad Journey globs include this expensive run.
+- Performance runs are opt-in. Use one matching `tools/client.mjs` scenario for
+  browser rendering or one `tools/remote.mjs` world/profile for network work.
+  Reserve full matrices for cross-cutting regressions, suite validation or
+  explicit requests. Skip timing runs for unrelated edits. See the development
+  index for prerequisites and commands.
+
 ## Changes
 
 - Content and balance — Start with [content edits](config/README.md), edit

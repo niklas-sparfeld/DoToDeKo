@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
-  ROOT, lookupTestsForFeature, lookupTestsForPath, resolveProjectPath, worldDetails,
+  ROOT, rootTestFiles, lookupTestsForFeature, lookupTestsForPath, resolveProjectPath, worldDetails,
 } from './lib.mjs'
 
 const HELP = `Usage: node tools/check.mjs [options]
@@ -17,7 +17,8 @@ const HELP = `Usage: node tools/check.mjs [options]
        node tools/check.mjs catalog
        node tools/check.mjs balance [balance/cli.mjs options]
 
-Default: run the full Node test suite with compact totals and bounded failure details.
+Default: run regular Node tests. Name journey-playthrough.test.mjs explicitly
+for the full campaign. Performance runs are separate commands.
 Focused runs select test files through docs/development.md and live test imports.
 An empty or unknown selection fails instead of reporting success.
 
@@ -164,7 +165,7 @@ function runTests(tests, { full, explicitLog, focused }) {
   if (focused) {
     process.stdout.write(`selected ${tests.length} test${tests.length === 1 ? '' : 's'}: ${tests.join(', ')}\n`)
   }
-  const args = ['--test', '--test-reporter=spec', ...tests]
+  const args = ['--test', '--test-reporter=spec', ...(focused ? tests : regularTests(rootTestFiles()))]
   const log = makeLogPath(explicitLog)
   const result = runChild(args, { log, label: 'node --test' })
   if (result.error) return
@@ -377,6 +378,13 @@ function parseArgsInto(options, argv) {
   return options
 }
 
+export function regularTests(tests, files = []) {
+  const campaign = 'journey-playthrough.test.mjs'
+  if (files.some(file => resolveProjectPath(file)?.rel === campaign))
+    return tests
+  return tests.filter(test => test !== campaign)
+}
+
 function selectTests(options) {
   const tests = new Set()
   const warnings = []
@@ -439,7 +447,7 @@ function selectTests(options) {
   if (options.files.length || options.features.length || options.worlds.length || options.changed) {
     if (notes.length) process.stderr.write('check: selection: ' + notes.join('; ') + '\n')
   }
-  return [...tests].sort()
+  return regularTests([...tests].sort(), options.files)
 }
 
 function main() {
@@ -468,7 +476,7 @@ function main() {
     return
   }
   if (!options.files.length && !options.features.length && !options.worlds.length && !options.changed) {
-    // An explicit empty-focused flag pair still rejects; bare call runs all tests.
+    // An explicit empty-focused flag pair still rejects; bare call runs regular tests.
     runTests([], { full: options.full, explicitLog: options.log, focused: false })
     return
   }

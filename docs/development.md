@@ -44,6 +44,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Combat feel | sim, config | actions, units, lane | combat-feel, controls, attack-ray |
 | Live companions and swaps | `companions.mjs`, `balance/bot.mjs` | room, overview, roster | companions, roster, server-runs |
 | Client startup, settings and restart | client, client-settings, client-runs, client-camera | profile, lobby, net, input | client-startup, settings, bindings, camera |
+| [Client rendering performance](#client-rendering-performance) | `tools/client.mjs`, `tools/client/` | client, scene, motion, range-blast, `tools/remote/` | client-perf, remote |
 | [Remote play performance](#remote-play-performance) | `tools/remote.mjs`, `tools/remote/` | `server.mjs`, net, motion, `tests/playthrough.mjs` | remote, journey-playthrough, server-streams |
 | Runs, sessions and chat | `server.mjs`, net | lobby, profile, chat, client-runs, client-camera | server, server-runs, server-persistence, server-streams, server-catalog |
 | Navigation and focused checks | `tools/context.mjs`, `tools/check.mjs`, `tools/lib.mjs` | `docs/development.md` | agent-tools |
@@ -85,7 +86,7 @@ From the root, run relevant files while editing. On the host prefix each
 
 ```sh
 node --test attack-ray.test.mjs collision.test.mjs rifle-skills.test.mjs
-node --test journey*.test.mjs expedition.test.mjs last-light.test.mjs lane.test.mjs
+node --test journey.test.mjs journey-orders.test.mjs journey-checkpoints.test.mjs expedition.test.mjs last-light.test.mjs lane.test.mjs
 node --test companions.test.mjs roster.test.mjs server*.test.mjs
 node --test --test-name-pattern='edited catalog' server-catalog.test.mjs
 ```
@@ -98,7 +99,12 @@ the expected route independent of the live unlock list when adding a world.
 If a balance change breaks the winning strategy, check the failing objective
 before adjusting the player commands.
 
-Run the full suite before publishing with `node tools/check.mjs`. It prints
+Use focused tests while editing and `node tools/check.mjs` before publishing.
+The regular and inferred selections exclude the campaign playthrough. Name
+its test file explicitly for progression work. Raw `node --test` includes it.
+Browser and network timing runs are separate opt-in commands. Choose a single
+affected scenario first. Use a full matrix for broad performance changes or
+to validate the runner itself. The check wrapper prints
 totals and elapsed time for success; a failure keeps bounded details and writes
 the full log locally with a path to rerun or inspect. It preserves Node's exit
 status, signals and stderr, and refuses an empty focused selection. Raw
@@ -108,6 +114,43 @@ direct successful run. For content, validate with `node catalog.mjs` first;
 long catalog and balance output while keeping regression status and diagnostics.
 Intentional balance changes refresh affected baselines as described in
 [balance simulation](balance-simulation.md#regular-balancing-workflow).
+
+### Client rendering performance
+
+Run on a quiet desktop host with Chrome. The optional runner uses external
+Playwright via `NODE_PATH` and creates a temporary loopback save per scenario.
+No browser dependency is needed for regular checks. For example, with
+Playwright already installed outside the checkout, set
+`NODE_PATH` to its parent `node_modules` directory. Alternatively use
+`mise x node@24.20.0 -- npm exec --package=playwright -- sh -c 'NODE_PATH="$(dirname "$(dirname "$(command -v playwright)")")" node tools/client.mjs'`
+to run the default from the npm cache.
+
+```sh
+node tools/client.mjs --scenario rockets --seconds 60 --headed --trace /tmp/range --json
+node tools/client.mjs --scenario camera --limit 150
+node tools/client.mjs --scenario all
+```
+
+The default rockets case alternates wall and downward shots on Sprengplatz.
+Grenades use the same arena. Pick `camp` for first-person bot combat, `forest`
+for builder waves, `hero` for a Journey hero, `watches` for dense three-road
+combat or `camera` for repeated zooms there. Use `--browser firefox` or
+`--browser chromium` with the corresponding Playwright browser installed.
+Keep headed windows visible and compare on the same machine and browser.
+
+The runner instruments the served client in the test browser only. It warms
+up before firing and measures wall time between render callbacks, synchronous
+render and snapshot work, and observed impacts. Even one frame gap at or
+above `--limit` (default 250 ms) fails, as does a 95th percentile above
+`--p95` (default 50 ms). Missing workloads and page errors also
+fail. JSON includes the worst gaps, nearby impacts, long tasks and heap samples
+where available. Callback gaps include scheduling delays and cannot measure
+GPU presentation directly. Heap drops alone do not establish a GC pause.
+
+For Chromium browsers `--trace /tmp/range` writes `/tmp/range-<scenario>.json`
+for the DevTools Performance panel. Compare the measurement and impact marks
+with main-thread GC, snapshot work and GPU activity. Tracing adds overhead
+and can produce large files. Repeat without tracing to confirm timings.
 
 ### Remote play performance
 
@@ -153,7 +196,7 @@ of tick-bearing updates and saved runs separately, excluding diff and disk IO.
 The runner exits nonzero on errors, slow tick progress or excessive tick, motion
 or action delays. Treat the budgets in `tools/remote.mjs` as initial smoke checks.
 Repeat outliers before comparing revisions. Regular tests check fixtures and
-network scheduling without gating the full suite on machine speed.
+network scheduling without gating regular checks on machine speed.
 
 ### Finding code and focused checks
 
