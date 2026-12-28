@@ -1,3 +1,4 @@
+import { STRUCTURE_META } from './structure-material.js'
 import { trailLight, woodlandLight } from './fog.js'
 import { Batch, gate, unit, paint } from './voxels.js'
 import { W, H, WOODS, x, y, pads, START, END, sectorMap, seededRandom, hashSeed, areaAt, fieldCell } from './world.js'
@@ -122,6 +123,17 @@ export function mediumTrailTerrain(g, depth) {
   return batch
 }
 
+// Bit order matches the x and z corner signs in the packed clay mesh.
+function bankSides(map, id) {
+  const h = map.elevation[id]
+  if (!h) return
+  const col = id % W
+  const bank = (col && map.elevation[id - 1] < h ? 1 : 0) |
+    (col < W - 1 && map.elevation[id + 1] < h ? 2 : 0) |
+    (map.elevation[id - W] < h ? 4 : 0) | (map.elevation[id + W] < h ? 8 : 0)
+  return bank ? { bank } : undefined
+}
+
 export function landscape(area, depth = 1, seed = 0, savedLane, footprint = [], routeVersion) {
   const { map, land } = getLand(seed, area, depth, savedLane, routeVersion)
   const theme = groundTheme(area)
@@ -147,7 +159,7 @@ export function landscape(area, depth = 1, seed = 0, savedLane, footprint = [], 
           const buried = !base && i && j && i < W - 1 && j < H - 1
           const bottom = buried ? base : bank ? bank - 2 : -5
           b(0, bottom, 0, 32, base - bottom, 32, soil,
-            tile && !map.lane?.[id] ? 1 : (u, v) => land.tint(theme, u, v))
+            tile && !map.lane?.[id] ? 1 : (u, v) => land.tint(theme, u, v), bankSides(map, id))
           if (wooded) {
             if (footprint.includes(id)) {
               foundation = Math.max(foundation, base / unit)
@@ -235,7 +247,7 @@ export function mediumLandscape(area, depth = 1, seed = 0, savedLane, footprint 
           const buried = !base && i && j && i < W - 1 && j < H - 1
           const bottom = buried ? base : bank ? bank - 2 : -5
           b(0, bottom, 0, 32, base - bottom, 32, soil,
-            tile && !map.lane?.[id] ? 1 : (u, v) => land.tint(theme, u, v))
+            tile && !map.lane?.[id] ? 1 : (u, v) => land.tint(theme, u, v), bankSides(map, id))
           if (wooded) {
             if (footprint.includes(id)) {
               foundation = Math.max(foundation, base / unit)
@@ -384,13 +396,15 @@ function woodland(map, sign) {
     const h = 8 + r(13) + Math.min(3, distance) * r(9)
     const span = 28 + r(19)
     const conifer = !r(3)
+    // Retain the cheap silhouette deep in the mist.
+    const foliage = distance <= 3 ? STRUCTURE_META.foliage : undefined
     const leaf = conifer ? '#35634c' : ['#526f42', '#617b40', '#406641'][r(3)]
     b(a, 0, d, 6, h, 6, '#51402d')
     for (let k = 0; k < 4; k++) {
       const w = span * (1 - k * (conifer ? 0.23 : 0.16))
       const step = conifer ? 8 : 5
-      b(a + r(5) - 2, h + k * step, d + r(5) - 2, w, step + 1, w * 0.78, leaf, 0.5 + k * 0.22)
-      b(a, h + k * step + 2, d, w * 0.7, step, w, leaf, 0.55 + k * 0.24)
+      b(a + r(5) - 2, h + k * step, d + r(5) - 2, w, step + 1, w * 0.78, leaf, 0.5 + k * 0.22, foliage)
+      b(a, h + k * step + 2, d, w * 0.7, step, w, leaf, 0.55 + k * 0.24, foliage)
     }
   }
   for (let i = 0; i < depth; i++) {

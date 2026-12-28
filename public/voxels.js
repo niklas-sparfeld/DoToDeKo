@@ -5,6 +5,85 @@ import * as T from './vendor/three.module.min.js'
 
 // Model coordinates are in voxels. Boxes are centered horizontally and start at their base.
 const cube = new T.BoxGeometry()
+// Each box already has three copies of each corner, one per face. In clay
+// mode inset the faces and bridge the gaps. The original face coordinates
+// remain in the normal axis, so restoring voxels needs no position backup.
+const cornerFaces = Array.from({ length: 8 }, () => [])
+const cornerCodes = Array.from({ length: 24 }, (_, i) => {
+  const p = cube.attributes.position
+  const corner = Number(p.getX(i) > 0) + 2 * Number(p.getY(i) > 0) + 4 * Number(p.getZ(i) > 0)
+  cornerFaces[corner][Math.floor(i / 8)] = i
+  return corner + 1
+})
+const bridges = []
+for (const [corner, faces] of cornerFaces.entries()) {
+  const positive = axis => (corner >> axis) & 1
+  const [x, y, z] = faces
+  if (positive(0) ^ positive(1) ^ positive(2)) bridges.push(x, y, z)
+  else bridges.push(x, z, y)
+  for (let a = 0; a < 3; a++) {
+    const b = (a + 1) % 3, c = (a + 2) % 3
+    if (positive(c)) continue
+    const end = cornerFaces[corner + (1 << c)]
+    const [u, v] = positive(a) === positive(b) ? [a, b] : [b, a]
+    bridges.push(faces[u], faces[v], end[v], faces[u], end[v], end[u])
+  }
+}
+
+export function setClayEdges(geo, clay) {
+  const codes = geo.attributes.clayCorner?.array
+  if (!codes || !!geo.userData.rounded === clay) return
+  const position = geo.attributes.position
+  const p = position.array
+  const limits = new Float32Array(6)
+  const { starts, count } = geo.userData.clayEdges
+  for (const start of starts) {
+    for (let axis = 0; axis < 3; axis++) {
+      limits[axis] = p[(start + cornerFaces[0][axis]) * 3 + axis]
+      limits[axis + 3] = p[(start + cornerFaces[7][axis]) * 3 + axis]
+    }
+    const bank = (codes[start] - 1) >> 3
+    const lip = Math.min(1.5 / unit, (limits[4] - limits[1]) * 0.6)
+    for (let i = 0; i < 24; i++) {
+      const corner = (codes[start + i] - 1) & 7
+      const face = Math.floor(i / 8)
+      for (let axis = 0; axis < 3; axis++) {
+        if (axis === face) continue
+        const high = (corner >> axis) & 1
+        let inset = 0
+        if (clay && bank) {
+          // Only the upper rim facing a drop. Leave tile joins flush.
+          const side = axis === 1 ? face : axis
+          if ((corner & 2) && (axis === 1 || face === 1) &&
+              (bank & (1 << (side + ((corner >> side) & 1))))) inset = lip
+        } else if (clay) inset = (limits[axis + 3] - limits[axis]) * 0.235
+        p[3 * (start + i) + axis] = limits[axis + high * 3] + (high ? -inset : inset)
+      }
+    }
+  }
+  position.needsUpdate = true
+  geo.setDrawRange(0, clay ? geo.index.count : count)
+  geo.userData.rounded = clay
+}
+
+export function prepareClayEdges(geo) {
+  const codes = geo.attributes.clayCorner?.array
+  if (!codes) return
+  const starts = []
+  for (let i = 0; i < codes.length; i++) if (codes[i]) {
+    starts.push(i)
+    i += 23
+  }
+  const old = geo.index.array
+  const indices = new old.constructor(old.length + starts.length * bridges.length)
+  indices.set(old)
+  let cursor = old.length
+  for (const start of starts) for (const offset of bridges) indices[cursor++] = start + offset
+  geo.setIndex(new T.BufferAttribute(indices, 1))
+  geo.setDrawRange(0, old.length)
+  geo.userData.clayEdges = { starts: new Uint32Array(starts), count: old.length }
+}
+
 const colors = new Map()
 export function paint(hex) {
   if (!colors.has(hex)) colors.set(hex, new T.Color(hex))
@@ -88,7 +167,9 @@ export class Batch {
       end = h ? 24 : 12
     const count = end - start
     const offset = this.vCount / 3
-    if (this.canopies && meta?.role === 'foliage' && Math.min(w, h, d) >= 4) this.canopies.push(offset)
+    if (this.canopies && ((meta?.role === 'foliage' && Math.min(w, h, d) >= 2) ||
+        (meta?.material === 'stone' && Math.max(w, h, d) <= 8 && h >= 2))) this.canopies.push([offset, 0])
+    if (this.canopies && meta?.bank && h > 0) this.canopies.push([offset, meta.bank])
     this.reserve(count * 3, count * 1.5)
     const v = this.v, normals = this.n, colors = this.c, indices = this.i
     const fn = typeof shade === 'function' ? shade : null
@@ -118,7 +199,7 @@ export class Batch {
   }
   // Terrain is immutable after upload except for the trail colour buffer.
   packed() {
-    const geo = this.geometry()
+    const geo = this.geometry(false)
     geo.computeBoundingSphere()
     const { center, radius } = geo.boundingSphere
     const normal = new Int8Array(this.vCount), color = new Uint8Array(this.vCount)
@@ -130,22 +211,21 @@ export class Batch {
     const canopy = geo.getAttribute('clayCorner')?.array
     return { position: this.vertices.slice(), normal, color, index, canopy, sphere: { center: center.toArray(), radius } }
   }
-  geometry() {
+  geometry(prepare = true) {
     const geo = new T.BufferGeometry()
     geo.setAttribute('position', new T.BufferAttribute(this.v.subarray(0, this.vCount), 3))
     geo.setAttribute('normal', new T.BufferAttribute(this.n.subarray(0, this.vCount), 3))
     geo.setAttribute('color', new T.BufferAttribute(this.c.subarray(0, this.vCount), 3))
     geo.setIndex(new T.BufferAttribute(this.i.subarray(0, this.iCount), 1))
     if (this.canopies?.length) {
-      // One byte per vertex. Zero means the regular normal, 1–8 encode the
-      // corner of an authored foliage box without changing its surface.
+      // Low three bits after subtracting one identify the box corner.
+      // Upper bits mark exposed bank sides. Zero leaves a vertex alone.
       const corners = new Uint8Array(this.vertexCount)
-      const position = cube.attributes.position
-      for (const offset of this.canopies) for (let i = 0; i < position.count; i++) {
-        corners[offset + i] = 1 + Number(position.getX(i) > 0) +
-          2 * Number(position.getY(i) > 0) + 4 * Number(position.getZ(i) > 0)
+      for (const [offset, mask] of this.canopies) {
+        for (let i = 0; i < 24; i++) corners[offset + i] = cornerCodes[i] + mask * 8
       }
       geo.setAttribute('clayCorner', new T.BufferAttribute(corners, 1))
+      if (prepare) prepareClayEdges(geo)
     }
     return geo
   }

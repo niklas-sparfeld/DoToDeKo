@@ -4,7 +4,7 @@ import { t } from './i18n.js'
 import { treeModel } from './land-models.js'
 import { radius, capture, heightOf } from './camp-map.js'
 import { hasLineOfSight } from './attack-ray.js'
-import { Batch, gate, unit, body, itemModel, limb } from './voxels.js'
+import { setClayEdges, Batch, gate, unit, body, itemModel, limb } from './voxels.js'
 import { clayModel } from './clay-geometry.js'
 import { clayMaterial } from './clay-material.js'
 import { tower, towerScale, landmarkModel, barricadeModel } from './voxel-models.js'
@@ -46,6 +46,7 @@ import { changedStructureChunks, buildStructureChunkMesh, replaceStructureMesh, 
 
 const up = new T.Vector3(0, 1, 0)
 const lit = new T.MeshLambertMaterial({ vertexColors: true })
+const turfLit = lit.clone()
 const woodland = new T.MeshBasicMaterial({ vertexColors: true })
 const ghost = new T.MeshBasicMaterial({
   vertexColors: true,
@@ -176,7 +177,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     if (!clay) return base
     const cache = canopy ? clayCanopyMaterials : world ? clayMapMaterials : clayMaterials
     if (!cache.has(base)) cache.set(base, clayMaterial(base, { world, canopy,
-      simple: software, origin: mapOrigin, mistColor }))
+      turf: base === turfLit, simple: software, origin: mapOrigin, mistColor }))
     return cache.get(base)
   }
 
@@ -213,6 +214,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
   }
   function styleSurface(mesh, base, world) {
     const canopy = mesh.geometry.hasAttribute('clayCorner')
+    if (canopy) setClayEdges(mesh.geometry, clay)
     mesh.userData.surface = { base, world, canopy }
     mesh.material = surfaceMaterial(base, world, canopy)
   }
@@ -221,7 +223,8 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     const mesh = new T.Mesh(geometry, material)
     styleSurface(mesh, material, world)
     mesh.position.set(a, 0, b)
-    mesh.castShadow = mesh.receiveShadow = material === lit
+    mesh.castShadow = material === lit
+    mesh.receiveShadow = material === lit || material === turfLit
     parent.add(mesh)
     return mesh
   }
@@ -339,11 +342,9 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     group.add(group.grid)
     if (data.turf) {
       const geometry = unpackMesh(data.turf)
-      group.turf = fixed(group, geometry)
-      group.turf.castShadow = false
+      group.turf = fixed(group, geometry, 0, 0, turfLit)
       if (width > W) {
-        group.wide = fixed(group, geometry, W)
-        group.wide.castShadow = false
+        group.wide = fixed(group, geometry, W, 0, turfLit)
       }
     }
     renderer.shadowMap.needsUpdate = true
@@ -1542,6 +1543,8 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     clay = want
     const visit = mesh => {
       const surface = mesh.userData.surface
+      if (mesh.trails) mesh.explored = null
+      if (surface?.canopy) setClayEdges(mesh.geometry, clay)
       if (surface) mesh.material = surfaceMaterial(surface.base, surface.world, surface.canopy)
       if (mesh.userData.keep) mesh.geometry = keepGeometry(mesh.userData.keep)
     }
@@ -1558,8 +1561,8 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     }
     shadowSlots.length = 0
     setClay(clay)
-    sun.intensity = clay ? 1.64 : 2.03
-    ambient.intensity = clay ? 1.9 : 1.68
+    sun.intensity = clay ? 2.45 : 2.03
+    ambient.intensity = clay ? 1.45 : 1.68
     renderer.shadowMap.needsUpdate = true
     if (!clay) {
       for (const geo of clayModels.values()) geo.dispose()

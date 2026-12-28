@@ -23,7 +23,18 @@ Switching during the shot and after the worker replaced the surface retained
 the same damage. A downward rocket also excavated soil and the terrain
 revision and payload survived a switch.
 
-## Client timing
+## Rounded surfaces follow-up
+
+The clay captures above show the revised edge profiles, lighting and
+fingerprint shader. The two-profile checks above passed again. In headed
+Chrome, ten seconds per scenario with clay on gave p95 callback gaps of
+9–10 ms across all eight client workloads. The largest gap was 54 ms in
+Camp. After extending the treatment to nearby border trees, the forest
+repeat with style switches measured 9 ms p95 during play. Switching itself
+is measured separately. These local runs do not establish GPU presentation
+time or performance on other machines.
+
+## Original implementation timing
 
 Headed Chrome 159 on a MacBook Pro with an Apple M2 Pro, using the same
 seeded loopback scenarios sequentially for 10 seconds per scenario. The
@@ -55,7 +66,6 @@ geometries through eight switches. The forest alternated between 48 and 60
 uploaded geometries, with JS heap readings between 58 and 64 MiB in the
 matrix. Shader-program sharing was retested in the two slowest cold cases.
 
-The canvas and camera stay shared. Canopies soften through shading and retain
-their silhouettes. A cut Sprengplatz surface uses the occupied faces so voids
+The canvas and camera stay shared. This baseline used shading alone for canopies. A cut Sprengplatz surface uses the occupied faces so voids
 and exposed voxels remain visible. Timing and visual sign-off used Chrome on
 this desktop.

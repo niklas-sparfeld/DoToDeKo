@@ -56,12 +56,17 @@ The viewer's voxel screenshot shares experimental lighting.
 - `clay-material.js` overlays muted pigments, presses and close-up ridges on
   the existing materials. Static packed terrain samples a continuous map field.
   Moving parts sample their local coordinates. Prelit woods keep their baked
-  colours and fade into the original mist. Canopy corner data rounds their
-  shading without disrupting LOD, trail relighting or cover.
+  colours and fade into the original mist. Both shader paths retain fingerprint ridges and fade them
+  by projected spacing. The software path uses a single press field.
+- `voxels.js` reuses the three face vertices at each box corner to bevel
+  foliage, stones and exposed bank rims. `land.js` marks the drop sides.
+  `terrain-lod.js` prepares the connecting triangles on unpack and counts
+  them in the cache. Switching restores exact coordinates from the untouched
+  face axes and changes the draw range without reallocating the mesh.
 - `clay-geometry.js` builds model bevels and the continuous hipped roofs used
   by the keep and spire. The shared voxel emitter retains its original boxes
   and metadata for gameplay and for build ghosts. Arrangements of steps and
-  trim stay authored. Bevels stop at contact strips and narrow details.
+  trim stay authored. Curved bevels shrink near trim and stop at contact strips.
 - Terrain and destruction workers serialize style-neutral data. Terrain LODs
   identify the keep for the shared model cache. Range replies retain their
   occupied-face geometry and are bound to the current style at installation.

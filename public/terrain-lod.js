@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js'
 import { ruinGeometry } from './ruins.js'
-import { Batch, gate, unit } from './voxels.js'
+import { Batch, gate, unit, prepareClayEdges } from './voxels.js'
 import { W, H, WOODS, START, x, y, sectorMap } from './world.js'
 import {
   landscape, mediumLandscape, turf, trailTerrain, mediumTrailTerrain,
@@ -45,6 +45,7 @@ export function terrainBytes(group) {
   for (const geo of new Set(group.children.filter(m => !m.userData?.keep).map(m => m.geometry).filter(Boolean))) {
     for (const attr of [...Object.values(geo.attributes), geo.index])
       if (attr) bytes += attr.array.buffer.byteLength + attr.array.byteLength
+    bytes += geo.userData.clayEdges?.starts.byteLength ?? 0
     bytes += geo.userData.daylight?.byteLength ?? 0
   }
   return bytes
@@ -92,6 +93,7 @@ export function unpackMesh({ position, normal, color, index, daylight, sphere, u
   if (canopy) geo.setAttribute('clayCorner', new T.BufferAttribute(canopy, 1))
   if (uv) geo.setAttribute('uv', new T.BufferAttribute(uv, 2))
   geo.setIndex(new T.BufferAttribute(index, 1))
+  prepareClayEdges(geo)
   geo.boundingSphere = new T.Sphere(new T.Vector3(...sphere.center), sphere.radius)
   if (daylight) geo.userData.daylight = daylight
   return geo

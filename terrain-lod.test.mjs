@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildDetail, buildMedium, coarseTerrain, nearTerrain, terrainBytes, terrainLod, trimDetails, unpackMesh } from './public/terrain-lod.js'
+import { Vector3 } from './public/vendor/three.module.min.js'
+import { Batch, setClayEdges } from './public/voxels.js'
 import { lightTrails, terrainGround } from './public/land.js'
 import { sectorMap, areaAt, W } from './public/world.js'
 import { ruinGeometry } from './public/ruins.js'
@@ -120,4 +122,56 @@ test('mid LOD cuts rendered geometry while keeping smooth ground, trails and tur
   assert.equal(edit.data.batches, undefined)
   const ground = terrainGround(sectorMap(42, 'forest', 2, undefined, 1), edit.data.heights)
   assert.equal(ground(5, 10), 0)
+})
+
+test('clay rounds packed foliage and exposed bank lips and restores voxels without drift', () => {
+  const batch = new Batch({ foliage: true })
+  batch.box(0, 0, 0, 12, 8, 10, '#759641', 1, { role: 'foliage' })
+  batch.box(32, 6, 0, 32, 2, 32, '#759641', 1, { bank: 2 })
+  batch.box(64, 0, 0, 4, 4, 4, '#885633')
+  for (const geo of [batch.geometry(), unpackMesh(batch.packed())]) {
+    const { position } = geo.attributes
+    const original = position.array.slice()
+    const indices = geo.index
+    for (let pass = 0; pass < 3; pass++) {
+      setClayEdges(geo, true)
+      assert.equal(geo.drawRange.count, indices.count)
+      assert.notDeepEqual(position.array.slice(0, 72), original.slice(0, 72))
+      assert.deepEqual(position.array.slice(144), original.slice(144))
+      // Only the east edge of the upper face may move.
+      let moved = 0
+      for (let i = 24; i < 48; i++) {
+        const [x, y, z] = original.subarray(3 * i, 3 * i + 3)
+        assert.equal(position.getZ(i), z)
+        if (x === position.getX(i) && y === position.getY(i)) continue
+        assert.equal(x, 1.5)
+        assert.equal(y, 0.25)
+        moved++
+      }
+      assert.equal(moved, 4)
+      setClayEdges(geo, false)
+      assert.equal(geo.index, indices)
+      assert.equal(geo.drawRange.count, batch.iCount)
+      assert.deepEqual(position.array, original)
+    }
+  }
+})
+
+test('rounded foliage forms a closed shell with outward-facing joins', () => {
+  const batch = new Batch({ foliage: true })
+  batch.box(0, -5, 0, 7, 10, 15, '#779955', 1, { role: 'foliage' })
+  const geo = unpackMesh(batch.packed())
+  setClayEdges(geo, true)
+  const edges = new Map()
+  const point = i => new Vector3().fromBufferAttribute(geo.attributes.position, i)
+  for (let i = 0; i < geo.index.count; i += 3) {
+    const [a, b, c] = geo.index.array.subarray(i, i + 3)
+    const p = point(a)
+    assert.ok(point(b).sub(p).cross(point(c).sub(p)).dot(p) > 0)
+    for (const [u, v] of [[a, b], [b, c], [c, a]]) {
+      const key = Math.min(u, v) + '/' + Math.max(u, v)
+      edges.set(key, (edges.get(key) ?? 0) + 1)
+    }
+  }
+  for (const n of edges.values()) assert.equal(n, 2)
 })

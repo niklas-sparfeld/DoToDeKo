@@ -616,10 +616,14 @@ test('edge rounding leaves partial joints, trim and separated steps exact', () =
   })
   const points = Array.from({ length: batch.vertexCount }, (_, i) =>
     Array.from(batch.vertices.subarray(i * 3, i * 3 + 3), v => v * unit))
-  assert.ok(points.some(([x, y, z]) => x === 4 && y < 1.3 && z === 4),
-    'partial contact protects the edge')
-  assert.ok(points.slice(0, 24).some(([x, , z]) => x === -4 && z > -4 && z < -2.5),
-    'an exposed edge is rounded')
+  const contact = points.slice(0, 24).filter(([x, , z]) => x === 4 && z === 4).map(p => p[1])
+  assert.ok(Math.min(...contact) <= 2 && Math.max(...contact) >= 5,
+    'the entire contact interval on the larger box stays square')
+  assert.ok(points.some(([x, , z]) => x === -4 && z > -2 && z < 0),
+    'the broad exposed edge curves inward')
+  assert.ok(points.some(([x, , z], i) => x < -3 && z < -3 &&
+    batch.normals[i * 3] < -0.7 && batch.normals[i * 3 + 2] < -0.7),
+    'the arc has an intermediate diagonal normal, beyond the flat chamfer')
   assert.ok(points.filter(([x]) => x >= 10).every(([, y]) => y <= 0.5 || y >= 0.75),
     'no geometry fills the gap between isolated steps')
 })

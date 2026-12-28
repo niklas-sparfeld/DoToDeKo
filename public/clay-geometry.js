@@ -16,15 +16,18 @@ function buckets([lo, hi], padding, visit) {
       visit(x + ':' + z)
 }
 
-function exposed(bounds, neighbors, a, b, sa, sb, radius) {
-  const [lo, hi] = bounds
-  return !neighbors.some(([min, max]) => axes.every(axis => {
-    const sign = axis === a ? sa : axis === b ? sb : 0
-    const edge = sign < 0 ? lo[axis] : hi[axis]
-    const start = sign ? edge - radius : lo[axis]
-    const end = sign ? edge + radius : hi[axis]
-    return min[axis] <= end && max[axis] >= start
-  }))
+// Shrink the bevel near trim instead of discarding it altogether. Only
+// a neighbor touching the edge along its length can pin it to zero.
+function clearance([lo, hi], neighbors, a, b, sa, sb, radius) {
+  const x = sa < 0 ? lo[a] : hi[a], y = sb < 0 ? lo[b] : hi[b]
+  const along = 3 - a - b
+  for (const [min, max] of neighbors) {
+    if (min[along] >= hi[along] || max[along] <= lo[along]) continue
+    const gap = Math.max(min[a] - x, x - max[a], min[b] - y, y - max[b])
+    if (gap <= 0) return 0
+    radius = Math.min(radius, gap)
+  }
+  return radius
 }
 
 const corners = Array.from({ length: 8 }, (_, i) => axes.map(axis => i & (1 << axis) ? 1 : -1))
@@ -37,7 +40,7 @@ const faceCorners = axes.map(axis => signs.map(side => {
 
 function roundedBox(batch, box, extent, neighbors, radius) {
   const edge = pairs.map(([a, b]) => signs.map(sa => signs.map(sb =>
-    exposed(extent, neighbors, a, b, sa, sb, radius))))
+    clearance(extent, neighbors, a, b, sa, sb, radius))))
   if (edge.every(pair => pair.every(side => side.every(clear => !clear)))) return false
   const [lo, hi] = extent
   const [, , , , , , color, shade = 1] = box
@@ -48,7 +51,7 @@ function roundedBox(batch, box, extent, neighbors, radius) {
     for (const [k, [a, b]] of pairs.entries()) {
       if (face !== a && face !== b) continue
       const other = face === a ? b : a
-      if (edge[k][(corner[a] + 1) / 2][(corner[b] + 1) / 2]) p[other] -= corner[other] * radius
+      p[other] -= corner[other] * edge[k][(corner[a] + 1) / 2][(corner[b] + 1) / 2]
     }
     const n = [0, 0, 0]
     n[face] = corner[face]
@@ -74,7 +77,10 @@ function roundedBox(batch, box, extent, neighbors, radius) {
     triangle(a, b, c, normal)
     triangle(a, c, d, normal)
   }
-  for (const [a, b] of pairs) {
+  // Split each exposed quarter-circle at 45 degrees. Share the new
+  // vertices with the three-way corner patches so the seams stay closed.
+  const arcs = corners.map(() => [])
+  for (const [k, [a, b]] of pairs.entries()) {
     const other = 3 - a - b
     for (const sa of signs) for (const sb of signs) {
       const first = (sa > 0 ? 1 << a : 0) + (sb > 0 ? 1 << b : 0)
@@ -82,11 +88,31 @@ function roundedBox(batch, box, extent, neighbors, radius) {
       const normal = [0, 0, 0]
       normal[a] = sa
       normal[b] = sb
-      triangle(first * 3 + a, first * 3 + b, second * 3 + b, normal)
-      triangle(first * 3 + a, second * 3 + b, second * 3 + a, normal)
+      const width = edge[k][(sa + 1) / 2][(sb + 1) / 2]
+      for (const i of [first, second]) {
+        const u = (base + i * 3 + a) * 3, v = (base + i * 3 + b) * 3
+        const mid = axis => (batch.v[u + axis] + batch.v[v + axis]) / 2
+        const tint = axis => (batch.c[u + axis] + batch.c[v + axis]) / 2
+        const lift = (Math.SQRT1_2 - 0.5) * width / unit
+        arcs[i][k] = batch.vertexCount - base
+        batch.addVertex(mid(0) + normal[0] * lift, mid(1) + normal[1] * lift,
+          mid(2) + normal[2] * lift, ...normal.map(x => x * Math.SQRT1_2),
+          tint(0), tint(1), tint(2))
+      }
+      const m = arcs[first][k], n = arcs[second][k]
+      triangle(first * 3 + a, m, n, normal)
+      triangle(first * 3 + a, n, second * 3 + a, normal)
+      triangle(m, first * 3 + b, second * 3 + b, normal)
+      triangle(m, second * 3 + b, n, normal)
     }
   }
-  for (const [i, normal] of corners.entries()) triangle(i * 3, i * 3 + 1, i * 3 + 2, normal)
+  for (const [i, normal] of corners.entries()) {
+    const [xy, yz, zx] = arcs[i]
+    triangle(i * 3, xy, zx, normal)
+    triangle(i * 3 + 1, yz, xy, normal)
+    triangle(i * 3 + 2, zx, yz, normal)
+    triangle(xy, yz, zx, normal)
+  }
   return true
 }
 
@@ -147,8 +173,8 @@ function pitchedRoof(batch, x, y, z, size, color) {
   }
 }
 
-// Used on cached models and individual close foliage pieces. Terrain and
-// destructible occupied faces keep their existing packed, watertight meshes.
+// Cached models only. Packed terrain uses setClayEdges, and destruction
+// keeps the exact occupied faces so openings remain visible.
 export function clayModel(build, batch = new Batch(), x = 0, z = 0) {
   const boxes = [], roofs = [], nearby = new Map()
   const emit = (a, y, b, ...args) => boxes.push([a + x * unit, y, b + z * unit, ...args])
@@ -163,8 +189,8 @@ export function clayModel(build, batch = new Batch(), x = 0, z = 0) {
     })
   }
   for (const [i, box] of boxes.entries()) {
-    const radius = Math.min(1.25, Math.min(box[3], box[4], box[5]) * 0.23)
-    if (radius >= 0.35 && typeof box[7] !== 'function') {
+    const radius = Math.min(3.2, Math.min(box[3], box[4], box[5]) * 0.41)
+    if (radius >= 0.32 && typeof box[7] !== 'function') {
       const indices = new Set()
       buckets(extents[i], radius, key => {
         for (const id of nearby.get(key) ?? []) if (id !== i) indices.add(id)
