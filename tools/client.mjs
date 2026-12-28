@@ -6,13 +6,13 @@ import { parseArgs } from 'node:util'
 import assert from 'node:assert/strict'
 import { startServer, stopServer } from '../tests/server.mjs'
 import { stats } from './remote/scenario.mjs'
-import { scenarios, save, report } from './client/scenarios.mjs'
+import { scenarios, save, report, treeReport } from './client/scenarios.mjs'
 
 const { values: opts } = parseArgs({ options: {
   scenario: { type: 'string', default: 'rockets' }, browser: { type: 'string', default: 'chrome' },
   seconds: { type: 'string', default: '10' }, limit: { type: 'string', default: '250' },
   p95: { type: 'string', default: '50' },
-  trace: { type: 'string' }, headed: { type: 'boolean' }, json: { type: 'boolean' },
+  'no-cloud': { type: 'boolean' }, trace: { type: 'string' }, headed: { type: 'boolean' }, json: { type: 'boolean' },
 } })
 const seconds = Number(opts.seconds), limit = Number(opts.limit), p95 = Number(opts.p95)
 assert.ok(Number.isInteger(seconds) && seconds >= 5 && seconds <= 120)
@@ -21,6 +21,7 @@ assert.ok(Number.isFinite(limit) && limit > 0)
 assert.ok(opts.scenario === 'all' || scenarios.includes(opts.scenario), scenarios.join(', '))
 assert.ok(['chrome', 'chromium', 'firefox'].includes(opts.browser))
 assert.ok(!opts.trace || opts.browser !== 'firefox', 'Chrome tracing requires Chromium')
+assert.ok(!opts['no-cloud'] || opts.scenario === 'trees', '--no-cloud requires --scenario trees')
 const require = createRequire(import.meta.url)
 let playwright
 try {
@@ -33,7 +34,10 @@ const probe = readFileSync(new URL('./client/probe.js', import.meta.url), 'utf8'
 async function measure({ name, seconds }) {
   const p = window.probe
   const { app, net } = p
-  const tick = app.g.tick
+  p.tick = app.g.tick
+  p.ticks = 0
+  p.trees = name === 'trees'
+  const crown = { yaw: app.g.hero.yaw, pitch: app.g.hero.pitch }
   if (name === 'hero' && app.g.hero.type !== 0) throw Error('missing hero')
   const gl = document.querySelector('#world').getContext('webgl2')
   if (!gl || gl.isContextLost()) throw Error('WebGL2 unavailable')
@@ -45,7 +49,7 @@ async function measure({ name, seconds }) {
     const reply = await net.send(kind, null, data, { result: true })
     if (!reply.ok) throw Error(kind + ': ' + reply.error)
   }
-  p.key = name === 'rockets' ? 'rocketBursts' : 'grenadeBursts'
+  p.key = name === 'grenades' ? 'grenadeBursts' : 'rocketBursts'
   p.start = performance.now()
   await new Promise(resolve => requestAnimationFrame(resolve))
   performance.mark('measurement')
@@ -58,13 +62,22 @@ async function measure({ name, seconds }) {
         bubbles: true, clientX: 640, clientY: 400, deltaY: Math.floor(elapsed / 1500) % 2 ? -100 : 100,
       }))
     }
-    if (app.g.range && elapsed >= next) {
+    // Leave time for the last projectile, delayed snapshots and worker reply.
+    const firing = !p.trees || elapsed < seconds * 1000 - 1200
+    if (app.g.range && firing && elapsed >= next) {
+      if (p.trees && press === 3) {
+        await action('reset')
+        press = 0
+        next = elapsed + 900
+        continue
+      }
       if (name === 'grenades') await action('select', { slot: 4 })
       const aim = { yaw: Math.PI / 2 + [0, .15, -.15, .3][press % 4],
         pitch: press % 2 ? -.32 : 0, press: ++press }
+      if (p.trees) Object.assign(aim, crown)
       await action('rangerTrigger', { ...aim, down: true })
       await action('rangerTrigger', { ...aim, down: false })
-      next = performance.now() - p.start + (name === 'rockets' ? 1150 : 4500)
+      next = performance.now() - p.start + (name === 'grenades' ? 4500 : 1150)
     }
     await new Promise(resolve => setTimeout(resolve, 100))
   }
@@ -74,7 +87,7 @@ async function measure({ name, seconds }) {
   if (name === 'camera' && zoom.size < 2) throw Error('camera did not zoom')
   if (gl.isContextLost()) throw Error('WebGL2 context lost')
   p.start = null
-  return { frames, snapshots, impacts, tasks, heap, ticks: app.g.tick - tick }
+  return { frames, snapshots, impacts, tasks, heap, ticks: p.ticks, hits: p.hits }
 }
 
 async function run(browser, name) {
@@ -101,6 +114,16 @@ async function run(browser, name) {
         .replace('onSnapshot: handleSnapshot', 'onSnapshot: measuredSnapshot')
       await route.fulfill({ response, body: body + '\n' + probe })
     })
+    if (name === 'trees') await page.route(/\/scene\.js(\?|$)/, async route => {
+      const response = await route.fetch()
+      let body = (await response.text()).replace('group.installed.set(owner.id,',
+        'window.probe.mesh(group.rangeGeneration, owner); group.installed.set(owner.id,')
+      if (opts['no-cloud']) {
+        assert.ok(body.includes('drawRangeBlasts(g.range)'))
+        body = body.replace('drawRangeBlasts(g.range)', 'drawRangeBlasts(null)')
+      }
+      await route.fulfill({ response, body })
+    })
     await page.goto('http://127.0.0.1:' + server.port)
     await page.waitForFunction(() => window.probe?.app.g?.hero?.type != null, null, { timeout: 10000 })
     await page.waitForTimeout(1500)
@@ -119,9 +142,15 @@ async function run(browser, name) {
       await done
       writeFileSync(opts.trace + '-' + name + '.json', JSON.stringify({ traceEvents: events }))
     }
-    const minimum = name === 'rockets' ? Math.max(3, Math.floor(seconds / 3))
+    const minimum = name === 'trees' ? Math.floor(seconds / 2)
+      : name === 'rockets' ? Math.max(3, Math.floor(seconds / 3))
       : name === 'grenades' ? Math.floor(seconds / 5) : 0
     const result = report(data, limit, minimum, p95)
+    if (name === 'trees') {
+      const { failures, ...tree } = treeReport(data, minimum)
+      result.failures.push(...failures)
+      result.tree = { ...tree, cloud: !opts['no-cloud'] }
+    }
     if (session) {
       const mark = events.find(e => e.name === 'measurement')
       result.gc = stats(events.filter(e => (e.name === 'MinorGC' || e.name === 'MajorGC') &&
@@ -145,6 +174,8 @@ try {
     const r = await run(browser, name)
     results.push(r)
     if (r.failures.length) process.exitCode = 1
+    if (!opts.json && r.tree) console.log('cloud', r.tree.cloud, 'removed', r.tree.removed,
+      'mesh ms', r.tree.meshMs, 'impact frame ms', r.tree.impactGap)
     if (!opts.json) console.log(name, r.failures.length ? r.failures : 'PASS',
       'frame ms', r.gaps, 'render ms', r.render, 'snapshot ms', r.snapshot, 'impacts', r.impacts.length, ...(r.gc ? ['GC ms', r.gc] : []))
   }

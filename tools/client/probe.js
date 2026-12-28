@@ -2,6 +2,12 @@
 // wall time, including the wait for the next frame and the last measured gap.
 const probe = window.probe = { app, net, view, frames: [], snapshots: [], impacts: [], tasks: [], heap: [] }
 const seen = new Set()
+probe.hits = []
+probe.mesh = (generation, owner) => {
+  if (!probe.start || owner.id !== 'tree:0') return
+  const hit = probe.hits.find(h => h.generation === generation && h.revision === owner.revision)
+  if (hit) hit.meshMs = Math.round(performance.now() - probe.start - hit.at)
+}
 function measuredRender(now) {
   const start = performance.now()
   render(now)
@@ -17,12 +23,26 @@ function measuredSnapshot(g) {
   const start = performance.now()
   handleSnapshot(g)
   if (!probe.start) return
-  probe.snapshots.push(performance.now() - start)
+  const snapshotMs = performance.now() - start
+  probe.snapshots.push(snapshotMs)
+  probe.ticks += g.tick >= probe.tick ? g.tick - probe.tick : g.tick
+  probe.tick = g.tick
   for (const burst of g.range?.[probe.key] ?? []) {
-    if (seen.has(burst.id)) continue
-    seen.add(burst.id)
-    probe.impacts.push(Math.round(start - probe.start))
-    performance.mark('impact-' + burst.id)
+    const generation = g.range.generation
+    const key = generation + '-' + burst.id
+    if (seen.has(key)) continue
+    seen.add(key)
+    const at = Math.round(start - probe.start)
+    probe.impacts.push(at)
+    performance.mark('impact-' + key)
+    if (probe.trees) {
+      const owner = g.structureState.ownerAt('tree:0')
+      const total = owner.removed?.size ?? 0
+      const previous = probe.hits.at(-1)
+      const removed = total - (previous?.generation === generation ? previous.total : 0)
+      probe.hits.push({ at, generation, revision: owner.revision, removed, total,
+        remaining: owner.blueprint.cells.size - total, snapshotMs: +snapshotMs.toFixed(2) })
+    }
   }
 }
 if (PerformanceObserver.supportedEntryTypes.includes('longtask'))

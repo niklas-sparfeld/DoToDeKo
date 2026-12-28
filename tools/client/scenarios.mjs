@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { act, fresh, snapshotState } from '../../public/game.js'
+import { rangerEye } from '../../public/camp-map.js'
 import { heroWorld } from '../../tests/helpers.mjs'
 import { fixture, stats } from '../remote/scenario.mjs'
 import { watches } from '../remote/watches.mjs'
 
-export const scenarios = ['rockets', 'grenades', 'camp', 'forest', 'hero', 'watches', 'camera']
+export const scenarios = ['rockets', 'trees', 'grenades', 'camp', 'forest', 'hero', 'watches', 'camera']
 
 export function save(name) {
   if (name === 'hero') {
@@ -15,9 +16,15 @@ export function save(name) {
   }
   if (name === 'watches' || name === 'camera') return watches(42, 2)
   if (name === 'camp' || name === 'forest') return fixture(name, 42, 2)
-  assert.ok(['rockets', 'grenades'].includes(name))
+  assert.ok(['rockets', 'trees', 'grenades'].includes(name))
   const g = fresh('endless', 1, 42, 'normal', undefined, 'sprengplatz')
   assert.equal(act(g, { kind: 'deploy', type: 'ranger' }, undefined, 1), undefined)
+  if (name === 'trees') {
+    // Keep the first-person camera on the crown throughout each volley.
+    const actor = g.party[0], dx = 7.5 - actor.a, dy = 3.5 - actor.b
+    actor.yaw = Math.atan2(dx, -dy)
+    actor.pitch = Math.atan2(1.9 - actor.z - rangerEye, Math.hypot(dx, dy))
+  }
   return snapshotState(g)
 }
 
@@ -36,4 +43,17 @@ export function report({ frames, impacts, snapshots, tasks, heap, ticks }, limit
   }))
   return { ticks, gaps, render: stats(frames.map(f => f.render)),
     snapshot: stats(snapshots), longTasks: stats(tasks.map(t => t.ms)), heap, impacts, worst, failures }
+}
+
+export function treeReport({ hits, frames }, minimum) {
+  const failures = []
+  const partial = hits.filter(h => h.removed > 0 && h.remaining > 0)
+  if (partial.length < minimum) failures.push('insufficient partial tree hits')
+  if (partial.some(h => h.meshMs == null)) failures.push('missing tree mesh update')
+  for (const hit of hits) {
+    const nearby = frames.filter(f => f.at + f.gap >= hit.at && f.at <= hit.at + 750)
+    hit.maxGap = stats(nearby.map(f => f.gap)).max
+  }
+  return { hits, failures, removed: stats(hits.map(h => h.removed)),
+    meshMs: stats(partial.flatMap(h => h.meshMs ?? [])), impactGap: stats(hits.map(h => h.maxGap)) }
 }

@@ -44,7 +44,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Combat feel | sim, config | actions, units, lane | combat-feel, controls, attack-ray |
 | Live companions and swaps | `companions.mjs`, `balance/bot.mjs` | room, overview, roster | companions, roster, server-runs |
 | Client startup, settings and restart | client, client-settings, client-runs, client-camera | profile, lobby, net, input | client-startup, settings, bindings, camera |
-| [Client rendering performance](#client-rendering-performance) | `tools/client.mjs`, `tools/client/` | client, scene, motion, range-blast, `tools/remote/` | client-perf, remote |
+| [Client rendering performance](#client-rendering-performance) | `tools/client.mjs`, `tools/client/` | client, scene, motion, range-blast, range-structure, range-models, `tools/remote/` | client-perf, remote |
 | [Remote play performance](#remote-play-performance) | `tools/remote.mjs`, `tools/remote/` | `server.mjs`, net, motion, `tests/playthrough.mjs` | remote, journey-playthrough, server-streams |
 | Runs, sessions and chat | `server.mjs`, net | lobby, profile, chat, client-runs, client-camera | server, server-runs, server-persistence, server-streams, server-catalog |
 | Navigation and focused checks | `tools/context.mjs`, `tools/check.mjs`, `tools/lib.mjs` | `docs/development.md` | agent-tools |
@@ -137,6 +137,23 @@ for builder waves, `hero` for a Journey hero, `watches` for dense three-road
 combat or `camera` for repeated zooms there. Use `--browser firefox` or
 `--browser chromium` with the corresponding Playwright browser installed.
 Keep headed windows visible and compare on the same machine and browser.
+
+For intermittent destruction stalls, run this pair sequentially on the same host.
+
+```sh
+node tools/client.mjs --scenario trees --seconds 60 --headed --json
+node tools/client.mjs --scenario trees --seconds 60 --headed --json --no-cloud
+```
+
+Each volley hits the same tree crown three times, then resets the local range
+to replenish foliage. The control skips the blast cloud draw only. Rockets,
+debris, structural damage and mesh work remain active. The run requires partial
+tree damage and replacement meshes. Compare `tree.hits` across matching shots.
+`removed` includes detached voxels. `meshMs` runs from the incoming snapshot
+through mesh installation, including asynchronous work. `maxGap` measures
+the longest frame interval overlapping the first 750 ms after that snapshot.
+A slow mesh update can leave the old surface visible while frames continue.
+Full-run gaps also include range resets.
 
 The runner instruments the served client in the test browser only. It warms
 up before firing and measures wall time between render callbacks, synchronous
