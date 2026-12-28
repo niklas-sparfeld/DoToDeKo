@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { clayMaterial } from './public/clay-material.js'
 import { clayModel } from './public/clay-geometry.js'
 import { gate } from './public/voxel-models.js'
 import { traceShot } from './public/attack-ray.js'
@@ -626,4 +627,39 @@ test('edge rounding leaves partial joints, trim and separated steps exact', () =
     'the arc has an intermediate diagonal normal, beyond the flat chamfer')
   assert.ok(points.filter(([x]) => x >= 10).every(([, y]) => y <= 0.5 || y >= 0.75),
     'no geometry fills the gap between isolated steps')
+})
+
+test('clay shades a raised join without staining a flush seam', () => {
+  function surface(height) {
+    const batch = clayModel(emit => {
+      emit(0, 0, 0, 8, 8, 8, '#ffffff')
+      emit(8, 0, 0, 8, height, 8, '#ffffff')
+    })
+    const brightness = []
+    for (let i = 0; i < batch.vCount; i += 3) {
+      if (batch.vertices[i] <= 4 / unit && batch.vertices[i + 1] === 8 / unit &&
+          batch.normals[i + 1] === 1) brightness.push(batch.colors[i])
+    }
+    assert.ok(brightness.length)
+    return brightness
+  }
+  assert.ok(surface(8).every(value => value === 1))
+  const raised = surface(12)
+  assert.ok(Math.min(...raised) < 1)
+  assert.equal(Math.max(...raised), 1)
+})
+
+test('clay programs share one filtered grain volume and leave the voxel material alone', () => {
+  const base = new MeshLambertMaterial()
+  function compile(simple) {
+    const material = clayMaterial(base, { simple, world: !simple })
+    const shader = { uniforms: {}, vertexShader: '', fragmentShader: '' }
+    material.onBeforeCompile(shader)
+    return shader.uniforms.clayGrain.value
+  }
+  const grain = compile(false)
+  assert.ok(grain.isData3DTexture && grain.generateMipmaps)
+  assert.equal(compile(true), grain)
+  assert.equal(compile(false), grain)
+  assert.equal(base.onBeforeCompile, MeshLambertMaterial.prototype.onBeforeCompile)
 })

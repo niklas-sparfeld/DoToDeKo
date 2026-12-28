@@ -23,6 +23,16 @@ Switching during the shot and after the worker replaced the surface retained
 the same damage. A downward rocket also excavated soil and the terrain
 revision and payload survived a switch.
 
+## Material follow-up
+
+The screenshots above include the new grain, pigment variation and contact
+shading. Repeating the two-profile checks and all eight headed Chrome workloads
+with clay on for ten seconds each gave 9–10 ms p95 callback gaps, with a
+53 ms maximum in Camp. Eight style switches after each workload kept the
+uploaded texture count stable at two per scenario. The procedural volume adds
+one shared texture. The longest switch took 59 ms in the camera scenario.
+These measurements describe this desktop only.
+
 ## Rounded surfaces follow-up
 
 The clay captures above show the revised edge profiles, lighting and

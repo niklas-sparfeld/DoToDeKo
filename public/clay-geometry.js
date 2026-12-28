@@ -38,6 +38,20 @@ const faceCorners = axes.map(axis => signs.map(side => {
   return [center, center + a, center + a + b, center + b]
 }))
 
+// Bake a small crevice shadow into the vertex pigment once per cached model.
+// Coplanar neighbors cast no shadow, keeping adjacent flat faces continuous.
+function contactLight(p, face, sign, neighbors) {
+  let gap = 1.5
+  for (const [lo, hi] of neighbors) {
+    if (sign > 0 ? hi[face] <= p[face] : lo[face] >= p[face]) continue
+    const distance = Math.max(lo[0] - p[0], p[0] - hi[0], lo[1] - p[1],
+      p[1] - hi[1], lo[2] - p[2], p[2] - hi[2])
+    if (distance <= 0) return 0.8
+    gap = Math.min(gap, distance)
+  }
+  return 0.8 + 0.2 * gap / 1.5
+}
+
 function roundedBox(batch, box, extent, neighbors, radius) {
   const edge = pairs.map(([a, b]) => signs.map(sa => signs.map(sb =>
     clearance(extent, neighbors, a, b, sa, sb, radius))))
@@ -55,7 +69,7 @@ function roundedBox(batch, box, extent, neighbors, radius) {
     }
     const n = [0, 0, 0]
     n[face] = corner[face]
-    const light = shade * (0.82 + 0.18 * (p[1] - lo[1]) / (hi[1] - lo[1]))
+    const light = shade * contactLight(p, face, corner[face], neighbors) * (0.82 + 0.18 * (p[1] - lo[1]) / (hi[1] - lo[1]))
     batch.addVertex(p[0] / unit, p[1] / unit, p[2] / unit, ...n,
       pigment.r * light, pigment.g * light, pigment.b * light)
   }

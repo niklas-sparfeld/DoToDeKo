@@ -1,7 +1,31 @@
+import { Data3DTexture, LinearFilter, LinearMipmapLinearFilter, RedFormat, RepeatWrapping } from './vendor/three.module.min.js'
 import { unit } from './voxels.js'
+
+// A single seamless volume for all clay programs. Mipmaps filter the fine
+// pores when a surface recedes or turns edge-on. Never use the game's RNG.
+let grain
+function clayGrain() {
+  if (grain) return grain
+  const side = 32
+  const bytes = new Uint8Array(side ** 3)
+  let seed = 173
+  for (let i = 0; i < bytes.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    bytes[i] = seed >>> 24
+  }
+  grain = new Data3DTexture(bytes, side, side, side)
+  grain.format = RedFormat
+  grain.wrapS = grain.wrapT = grain.wrapR = RepeatWrapping
+  grain.magFilter = LinearFilter
+  grain.minFilter = LinearMipmapLinearFilter
+  grain.generateMipmaps = true
+  grain.needsUpdate = true
+  return grain
+}
 
 const surface = /* glsl */ `
 varying vec3 vClaySurface;
+uniform highp sampler3D clayGrain;
 
 vec3 clayHash(vec3 cell) {
   vec3 p = fract(cell * vec3(0.1031, 0.1030, 0.0973));
@@ -25,13 +49,27 @@ vec2 clayPress(vec3 point, float frequency, vec3 shift) {
   return vec2(press * (0.52 + 0.48 * seed.x), ridge * smoothstep(0.18, 0.68, seed.z));
 }
 
-vec2 clayFinish() {
+// Pigment and height share the same folds. Bend fine striations with the
+// broader patches so the marks follow each other around corners.
+vec2 clayFinish(out float tint, out float relief) {
   vec3 p = vClaySurface;
   p.xz = mat2(0.8, 0.6, -0.6, 0.8) * p.xz;
   float width = length(fwidth(p));
   float visible = 1.0 - smoothstep(0.18, 0.73, width);
+  float fold = texture(clayGrain, p * 0.036).r - 0.5;
+  float grit = texture(clayGrain, p.zxy * 0.47).r - 0.5;
+  float flecks = texture(clayGrain, p.yzx * 0.15).r - 0.5;
+  tint = 0.245 * fold + 0.14 * flecks + 0.245 * grit;
+  relief = 0.014 * fold + 0.003 * flecks + 0.0013 * grit;
+  p += vec3(0.085, -0.05, 0.09) * fold + 0.018 * flecks;
   vec2 stamped = clayPress(p, 0.32, vec3(0.17, 0.43, 0.19));
 #ifndef CLAY_SIMPLE
+  vec3 pulled = p * vec3(0.028, 0.12, 0.19) + fold * vec3(0.0, 0.045, 0.082);
+  float streak = texture(clayGrain, pulled).r - 0.5;
+  float scratch = smoothstep(0.24, 0.46, -streak);
+  float pit = smoothstep(0.26, 0.46, -grit);
+  tint += 0.135 * streak - 0.060 * scratch - 0.09 * pit;
+  relief += 0.003 * streak - 0.002 * scratch - 0.0016 * pit;
   float near = 1.0 - smoothstep(0.11, 0.25, width);
   stamped += near * 0.72 * clayPress(p, 0.49, vec3(1.7, 0.2, 0.43));
   stamped += near * 1.12 * clayPress(p, 0.26, vec3(0.15, 3.1, 0.73));
@@ -50,6 +88,7 @@ export function clayMaterial(base, { world, canopy, turf, simple, origin, mistCo
   if (canopy) material.defines.CLAY_CANOPY = 1
   material.customProgramCacheKey = () => 'clay'
   material.onBeforeCompile = shader => {
+    shader.uniforms.clayGrain = { value: clayGrain() }
     shader.uniforms.clayOrigin = origin
     shader.uniforms.clayTurf = { value: turf }
     shader.uniforms.clayWorld = { value: world }
@@ -95,14 +134,16 @@ export function clayMaterial(base, { world, canopy, turf, simple, origin, mistCo
     `
       .replace('#include <color_fragment>', `
         #include <color_fragment>
-        vec2 clayMark = clayFinish();
+        float clayTint, clayRelief;
+        vec2 clayMark = clayFinish(clayTint, clayRelief);
         float clayLuma = dot(diffuseColor.rgb, vec3(0.28, 0.59, 0.13));
         float clayChroma = max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b) -
           min(min(diffuseColor.r, diffuseColor.g), diffuseColor.b);
-        float clayMix = mix(0.20, 0.095, smoothstep(0.1, 0.55, clayChroma));
+        float clayMix = mix(0.24, 0.12, smoothstep(0.1, 0.55, clayChroma));
         vec3 clayPigment = mix(diffuseColor.rgb, vec3(clayLuma), clayMix);
         clayPigment = mix(clayPigment, vec3(0.98, 0.79, 0.59), 0.035);
-        clayPigment *= 1.0 - 0.17 * clayMark.x + 0.048 * clayMark.y;
+        clayPigment *= max(vec3(0.35), 1.0 + clayTint * vec3(1.05, 0.94, 0.80)
+          - 0.16 * clayMark.x + 0.052 * clayMark.y);
         ${lit ? 'diffuseColor.rgb = clayPigment;' : `
           #ifdef CLAY_CANOPY
             clayPigment *= 1.0 + dot(vClayBend, vec3(-0.035, 0.07, 0.047));
@@ -114,7 +155,7 @@ export function clayMaterial(base, { world, canopy, turf, simple, origin, mistCo
     if (lit) shader.fragmentShader = shader.fragmentShader
       .replace('#include <normal_fragment_maps>', `
         #include <normal_fragment_maps>
-        float clayDepth = -0.068 * clayMark.x + 0.0016 * clayMark.y;
+        float clayDepth = clayRelief - 0.068 * clayMark.x + 0.0016 * clayMark.y;
         vec3 clayDx = dFdx(-vViewPosition);
         vec3 clayDy = dFdy(-vViewPosition);
         vec3 clayRx = cross(clayDy, normal);
