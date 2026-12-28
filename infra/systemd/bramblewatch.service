@@ -4,6 +4,10 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
+# Disjoint from OpenCode on the 11-vCPU Lima guest.
+AllowedCPUs=0-1 6-10
+CPUWeight=500
+IOWeight=500
 User=bramble
 Group=bramble
 WorkingDirectory=/srv/bramblewatch/app

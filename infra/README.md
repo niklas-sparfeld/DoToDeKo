@@ -113,6 +113,49 @@ The server loads current state directly and migrates only the immediately preced
 
 To rebuild, remove the instance (`limactl delete --force bramblewatch`), recreate it, and rerun `infra/setup-vm.sh`.
 
+### Game and OpenCode resources
+
+The [game](systemd/bramblewatch.service) and [OpenCode](systemd/opencode.service)
+use disjoint guest CPU sets. Check both against [lima.yaml](lima.yaml) before
+resizing. Node uses the effective CPU count to size its default test pool.
+OpenCode shells and their CI workers share one memory budget. Above
+`MemoryHigh` the kernel applies reclaim pressure. At `MemoryMax` it may kill
+a process in that service, including OpenCode itself. CPU and IO weights
+favor the game where the guest scheduler supports them. Host load, disk and
+network are still shared. A deployment can still restart the game.
+
+Direct Lima shells run outside OpenCode's limits. To run a manual check with
+the same CPU placement, use the following inside the guest. This creates a
+**separate** memory budget, so avoid overlapping it with another full suite.
+
+```bash
+sudo systemd-run --wait --pipe --collect --uid=bramble --working-directory=/srv/bramblewatch/app \
+  -p AllowedCPUs="$(systemctl show opencode -p EffectiveCPUs --value)" \
+  -p MemoryHigh="$(systemctl show opencode -p MemoryHigh --value)" \
+  -p MemoryMax="$(systemctl show opencode -p MemoryMax --value)" node tools/check.mjs
+```
+
+Provisioning installs the units. Git sync alone does not update installed
+service files. For resource-only changes, review installed differences first
+and check current usage before lowering limits. From a clean, reviewed VM
+checkout, install and verify without restarting the running processes.
+
+```bash
+cd /srv/bramblewatch/app
+sudo systemd-analyze verify infra/systemd/{bramblewatch,opencode}.service
+sudo install -m 644 infra/systemd/{bramblewatch,opencode}.service /etc/systemd/system/
+sudo systemctl daemon-reload
+systemctl show bramblewatch opencode -p MainPID -p EffectiveCPUs -p MemoryCurrent -p MemoryPeak -p MemoryHigh -p MemoryMax
+sudo journalctl -k -b -g 'oom-kill:'
+```
+
+For lag reports, record the time and compare kernel events with the game
+service's restart log. Compare changes in `cpu.pressure`, `memory.events` and
+`io.pressure` under `/sys/fs/cgroup/system.slice/<unit>.service/` over the
+play window. Lifetime counters alone cannot identify the cause of one stall.
+Use the [World 12 benchmark](../docs/development.md#remote-play-performance)
+in an isolated checkout to compare the same battle with idle and busy CPUs.
+
 ## Isolation notes
 
 - `infra/lima.yaml` sets `mounts: []`; keep it that way. Never mount the host checkout, home directory, SSH agent or Docker socket into this VM.

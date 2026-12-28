@@ -4,6 +4,13 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
+# Keep agent shells and their test workers off the game's vCPUs.
+# Node sizes its default test pool from the effective CPU set.
+AllowedCPUs=2-5
+CPUWeight=20
+IOWeight=20
+MemoryHigh=3G
+MemoryMax=4G
 User=bramble
 Group=bramble
 WorkingDirectory=/srv/bramblewatch/app
