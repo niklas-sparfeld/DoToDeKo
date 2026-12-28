@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js'
-import { Batch } from './voxels.js'
+import { Batch, unit } from './voxels.js'
+import { clayModel } from './clay-geometry.js'
 import { flags, fires, radius, flagOwner, rangerEye, crouchEye, surface } from './camp-map.js'
 import { campModels, yardModels } from './cover-models.js'
 import { rangeModels, rangeStaticModels } from './range-models.js'
@@ -35,9 +36,12 @@ export function deathPose(age, side = 1) {
     alpha,
   }
 }
-function geometry(build) {
+function geometry(build, clay = false) {
+  const emit = box => build((x, y, z, w, h, d, color) => box(x * unit, y * unit, z * unit,
+    w * unit, h * unit, d * unit, color))
+  if (clay) return clayModel(emit).geometry()
   const batch = new Batch()
-  build((x, y, z, w, h, d, color) => batch.box(x * 32, y * 32, z * 32, w * 32, h * 32, d * 32, color))
+  emit(batch.at(0, 0))
   return batch.geometry()
 }
 
@@ -246,27 +250,35 @@ function awpModel(box) {
 }
 
 export function rangerView(scene, lit, effects) {
-  const { put, paint, overlayPaint, circle, pixel, ring } = effects
+  const { put, paint, overlayPaint, circle, pixel, ring, surfaceMaterial } = effects
   const camera = new T.PerspectiveCamera(73, 1, 0.012, 65)
   const fog = new T.FogExp2(0xe4cdab, 0.041)
-  const men = new Map()
+  const men = new Map(), clayMen = new Map()
+  let clay = false
   function manGeometry(team, skinId) {
+    const cache = clay ? clayMen : men
     const key = (skinId ?? 'classic') + ':' + (team ? 1 : 0)
-    if (!men.has(key)) men.set(key, geometry(box => rifleman(box, colors[team ? 1 : 0], skinId)))
-    return men.get(key)
+    if (!cache.has(key)) cache.set(key, geometry(box => rifleman(box, colors[team ? 1 : 0], skinId), clay))
+    return cache.get(key)
   }
-  const weapons = {
-    ak: new T.Mesh(geometry(rifle), lit),
-    awp: new T.Mesh(geometry(awpModel), lit),
-    pump: new T.Mesh(geometry(pumpModel), lit),
-    pistol: new T.Mesh(geometry(pistolModel), lit),
-    knife: new T.Mesh(geometry(knifeModel), lit),
-    rocket: new T.Mesh(geometry(rocketLauncherModel), lit),
-  }
-  for (const mesh of Object.values(weapons)) {
+  const builds = { ak: rifle, awp: awpModel, pump: pumpModel, pistol: pistolModel,
+    knife: knifeModel, rocket: rocketLauncherModel }
+  const weaponGeometries = new Map()
+  const weapons = Object.fromEntries(Object.entries(builds).map(([name, build]) => {
+    const base = geometry(build)
+    weaponGeometries.set(name, { base })
+    const mesh = new T.Mesh(base, lit)
     mesh.scale.setScalar(0.35)
     mesh.visible = false
     camera.add(mesh)
+    return [name, mesh]
+  }))
+  function setClay(enabled) {
+    clay = enabled
+    for (const [name, mesh] of Object.entries(weapons)) {
+      if (!enabled) mesh.geometry = weaponGeometries.get(name).base
+      mesh.material = surfaceMaterial(lit)
+    }
   }
   const poses = {
     ak: { x: 0.078, y: -0.105, z: -0.37, pitch: -0.02, yaw: 0.12, roll: 0.025 },
@@ -309,7 +321,15 @@ export function rangerView(scene, lit, effects) {
     scene.fog = pov ? fog : null
     const chosen = pov ? weapons[pov.actor.weapon] ?? null : null
     for (const mesh of Object.values(weapons)) mesh.visible = false
-    if (chosen) chosen.visible = !!pov.actor.hp && !(pov.actor.weapon === 'awp' && pov.actor.scope)
+    if (chosen) {
+      chosen.visible = !!pov.actor.hp && !(pov.actor.weapon === 'awp' && pov.actor.scope)
+      if (clay && chosen.visible) {
+        const name = pov.actor.weapon
+        const entry = weaponGeometries.get(name)
+        entry.clay ??= geometry(builds[name], true)
+        chosen.geometry = entry.clay
+      }
+    }
     const weapon = chosen ?? weapons.ak
     if (!pov) return
     const { actor, yaw, pitch, crouch, slow } = pov
@@ -463,7 +483,7 @@ export function rangerView(scene, lit, effects) {
       const floor = Number.isFinite(d.z) ? d.z : 0
       const mesh = manGeometry(d.team === 1 ? 1 : 0, skinForSeat(g, d.player))
       const body = put(mesh, deathMat(pose.alpha), d.a,
-        floor + pose.lift * scale, d.b, scale, scale * (d.crouch ? 0.8 : 1), scale)
+        floor + pose.lift * scale, d.b, scale, scale * (d.crouch ? 0.8 : 1), scale, true)
       body.rotation.set(pose.recoil, -(d.yaw ?? 0), pose.angle, 'YXZ')
       if (age >= 10 && age <= 20) {
         const k = (age - 10) / 10
@@ -572,5 +592,5 @@ export function rangerView(scene, lit, effects) {
       }
     }
   }
-  return { perspective, drawCamp, drawRifles }
+  return { perspective, drawCamp, drawRifles, setClay }
 }

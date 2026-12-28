@@ -1,3 +1,4 @@
+import { graphicsSettings } from './graphics-settings.js'
 import { nextForest, atForestCamp } from './deep-wood.js'
 import { boardHeight, fieldMargin, worldCell, x, y, sectorStart, sectorEnd, regionX, sectorWidth, W, START, isForestBoard } from './world.js'
 import { isGreatwood } from './greatwood-map.js'
@@ -527,6 +528,7 @@ bindSettingSlider('effectsVolume', 'effectsVolumeValue',
 bindSettingSlider('ambienceVolume', 'ambienceVolumeValue',
   value => soundEffects.setAmbienceLevel(Number(value)),
   () => t('settings.percent', { value: Math.round(soundEffects.settings().ambience * 100) }))
+$('clayEnabled').onchange = event => graphicsSettings.setClay(event.target.checked)
 $('soundMuted').onchange = (event) => {
   soundEffects.setMuted(event.target.checked)
 }
@@ -721,6 +723,7 @@ function render(now) {
       app.enemyId,
       app.armyGroupId,
       app.grid,
+      graphicsSettings.clay(),
       blueprintPreview,
       relocatePreviewState,
       view.a,

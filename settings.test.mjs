@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { normalizeProfile } from './public/profile.js'
+import { CLAY_PREFERENCE, createGraphicsSettings } from './public/graphics-settings.js'
 import de from './public/locales/de.js'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
@@ -118,6 +119,9 @@ test('settings dialog has persistent tabs, visible mouse controls and distinct p
   assert.match(dialog, /id="cursorSensitivityValue"/)
   assert.match(dialog, /id="edgeSensitivityValue"/)
   assert.match(dialog, /id="releaseKeyButton"/)
+  assert.match(dialog, /<section id="settingsPanelGeneral"[\s\S]*?id="graphicsSettings"[\s\S]*?>Grafik</)
+  assert.match(dialog, /<label[^>]*for="clayEnabled">[\s\S]*?Knetoptik[\s\S]*?id="clayEnabled" type="checkbox" checked/)
+  assert.match(dialog, /id="clayHelp">Weiche Kanten und matte Oberflächen wie aus Knete\./)
   assert.match(dialog, /id="soundSettings"/)
   assert.match(dialog, /id="soundMuted" type="checkbox"/)
   assert.doesNotMatch(dialog, /id="languageSettings"|id="settingsLanguage"|data-i18n/)
@@ -221,4 +225,30 @@ test('profile validation trims nicknames and normalizes skins', () => {
   assert.equal(normalizeProfile({ nickname: '   ', skin: 'santa' }), null)
   assert.equal(normalizeProfile({ nickname: 'x'.repeat(40), skin: 'unknown' }).nickname.length, 24)
   assert.equal(normalizeProfile({ nickname: 'x'.repeat(40), skin: 'unknown' }).skin, 'classic')
+})
+
+test('clay preference is browser-local, defaults on, and keeps changes when storage is denied', t => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  t.after(() => descriptor ? Object.defineProperty(globalThis, 'localStorage', descriptor) : delete globalThis.localStorage)
+  const storage = new Map()
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => storage.get(key) ?? null,
+    setItem: (key, value) => storage.set(key, value),
+  } })
+  assert.equal(createGraphicsSettings().clay(), true)
+  for (const invalid of ['off', 'null', '[]', '{}', '0', '"false"']) {
+    storage.set(CLAY_PREFERENCE, invalid)
+    assert.equal(createGraphicsSettings().clay(), true, invalid)
+  }
+  const settings = createGraphicsSettings()
+  settings.setClay(false)
+  assert.equal(storage.get(CLAY_PREFERENCE), 'false')
+  assert.equal(createGraphicsSettings().clay(), false)
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('denied') } })
+  const blocked = createGraphicsSettings()
+  assert.equal(blocked.clay(), true)
+  blocked.setClay(false)
+  assert.equal(blocked.clay(), false)
+  blocked.setClay(true)
+  assert.equal(blocked.clay(), true)
 })

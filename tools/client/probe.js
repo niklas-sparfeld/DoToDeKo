@@ -1,6 +1,7 @@
 // Appended only to the loopback browser response. Time real callbacks using
 // wall time, including the wait for the next frame and the last measured gap.
 const probe = window.probe = { app, net, view, frames: [], snapshots: [], impacts: [], tasks: [], heap: [] }
+probe.graphics = () => ({ ...renderWorld.info(), heap: performance.memory?.usedJSHeapSize })
 const seen = new Set()
 probe.hits = []
 probe.mesh = (generation, owner) => {

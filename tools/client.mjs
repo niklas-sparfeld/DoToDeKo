@@ -7,11 +7,13 @@ import assert from 'node:assert/strict'
 import { startServer, stopServer } from '../tests/server.mjs'
 import { stats } from './remote/scenario.mjs'
 import { scenarios, save, report, treeReport } from './client/scenarios.mjs'
+import { CLAY_PREFERENCE } from '../public/graphics-settings.js'
 
 const { values: opts } = parseArgs({ options: {
   scenario: { type: 'string', default: 'rockets' }, browser: { type: 'string', default: 'chrome' },
   seconds: { type: 'string', default: '10' }, limit: { type: 'string', default: '250' },
   p95: { type: 'string', default: '50' },
+  clay: { type: 'string', default: 'default' }, switches: { type: 'boolean' },
   'no-cloud': { type: 'boolean' }, trace: { type: 'string' }, headed: { type: 'boolean' }, json: { type: 'boolean' },
 } })
 const seconds = Number(opts.seconds), limit = Number(opts.limit), p95 = Number(opts.p95)
@@ -20,6 +22,7 @@ assert.ok(Number.isFinite(p95) && p95 > 0)
 assert.ok(Number.isFinite(limit) && limit > 0)
 assert.ok(opts.scenario === 'all' || scenarios.includes(opts.scenario), scenarios.join(', '))
 assert.ok(['chrome', 'chromium', 'firefox'].includes(opts.browser))
+assert.ok(['default', 'on', 'off'].includes(opts.clay), '--clay expects default, on or off')
 assert.ok(!opts.trace || opts.browser !== 'firefox', 'Chrome tracing requires Chromium')
 assert.ok(!opts['no-cloud'] || opts.scenario === 'trees', '--no-cloud requires --scenario trees')
 const require = createRequire(import.meta.url)
@@ -102,11 +105,15 @@ async function run(browser, name) {
     page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
     const errors = []
     page.on('pageerror', e => { errors.push(e.message); console.error(e.message) })
-    await page.addInitScript(() => {
+    page.on('console', message => {
+      if (/WebGL shader failed|clay shader failed/.test(message.text())) errors.push(message.text())
+    })
+    await page.addInitScript(({ key, style }) => {
+      if (style !== 'default') localStorage.setItem(key, JSON.stringify(style === 'on'))
       localStorage.setItem('bramblewatch.profile', JSON.stringify({ nickname: 'Perf' }))
       sessionStorage.setItem('bramblewatch.run', 'perf')
       sessionStorage.setItem('bramblewatch.seat.perf', '1')
-    })
+    }, { key: CLAY_PREFERENCE, style: opts.clay })
     await page.route(/\/client\.js(\?|$)/, async route => {
       const response = await route.fetch()
       const body = (await response.text())
@@ -136,6 +143,8 @@ async function run(browser, name) {
     }
     const watchdog = setTimeout(() => page.close().catch(() => {}), (seconds + 15) * 1000)
     const data = await page.evaluate(measure, { name, seconds }).finally(() => clearTimeout(watchdog))
+    const graphics = await page.evaluate(() => window.probe.graphics())
+    assert.equal(graphics.clay, opts.clay !== 'off', 'requested style must render')
     if (session) {
       const done = new Promise(resolve => session.once('Tracing.tracingComplete', resolve))
       await session.send('Tracing.end')
@@ -156,8 +165,23 @@ async function run(browser, name) {
       result.gc = stats(events.filter(e => (e.name === 'MinorGC' || e.name === 'MajorGC') &&
         e.pid === mark?.pid && e.tid === mark.tid && e.dur).map(e => e.dur / 1000))
     }
+    const switches = opts.switches ? await page.evaluate(async () => {
+      const field = document.getElementById('clayEnabled')
+      const reports = []
+      for (let i = 0; i < 8; i++) {
+        const enabled = !window.probe.graphics().clay
+        const start = performance.now()
+        field.checked = enabled
+        field.dispatchEvent(new Event('change'))
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        const graphics = window.probe.graphics()
+        if (graphics.clay !== enabled) throw Error('graphics toggle missed next frame')
+        reports.push({ ms: Math.round(performance.now() - start), ...graphics })
+      }
+      return reports
+    }) : undefined
     result.failures.push(...errors)
-    return { name, ...result }
+    return { name, ...result, graphics, switches }
   } finally {
     await page?.close()
     if (server) await stopServer(server)

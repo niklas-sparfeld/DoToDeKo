@@ -27,10 +27,14 @@ test('the client wires the menu and reaches profile selection on first visit', a
     getElementById: id => elements.get(id), createElement: () => new Element(),
     body: new Element(), documentElement: new Element(),
   })
+  const storage = new Map([['bramblewatch.clay', 'false']])
   const globals = {
     document, EventSource: EventTarget, window: new EventTarget(), Element, HTMLElement: Element,
     MutationObserver: class { observe() {} }, innerWidth: 1440, innerHeight: 900, matchMedia: () => new EventTarget(),
-    requestAnimationFrame() {}, localStorage: { getItem: () => null },
+    requestAnimationFrame() {}, localStorage: {
+      getItem: key => storage.get(key) ?? null,
+      setItem: (key, value) => storage.set(key, value),
+    },
   }
   for (const [key, value] of Object.entries(globals)) {
     const old = Object.getOwnPropertyDescriptor(globalThis, key)
@@ -41,7 +45,11 @@ test('the client wires the menu and reaches profile selection on first visit', a
   const hooks = registerHooks({
     load(url, context, next) {
       if (url === scene)
-        return { shortCircuit: true, format: 'module', source: 'export const battlefield = () => ({})' }
+        return { shortCircuit: true, format: 'module', source: `export const battlefield = (_canvas, { clayEnabled }) => {
+          window.clayAtStartup = clayEnabled()
+          window.currentClay = clayEnabled
+          return {}
+        }` }
       return next(url, context)
     },
   })
@@ -50,4 +58,8 @@ test('the client wires the menu and reaches profile selection on first visit', a
   assert.equal(elements.get('profile').open, true)
   assert.equal(document.activeElement, elements.get('nickname'))
   assert.equal(typeof elements.get('restartConfirmButton').onclick, 'function')
+  assert.equal(window.clayAtStartup, false)
+  elements.get('clayEnabled').onchange({ target: { checked: true } })
+  assert.equal(window.currentClay(), true)
+  assert.equal(storage.get('bramblewatch.clay'), 'true')
 })

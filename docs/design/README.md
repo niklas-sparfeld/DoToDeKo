@@ -8,8 +8,6 @@
 
 ## Pending plans and sign-off
 
-- [Optional clay rendering](clay/README.md) hands off the default-on graphics setting, visual references, smooth roofs and renderer verification.
-
 - [Destructible worlds](destruction.md) links the four integrated handoffs for terrain movement, rigid destruction, the Endless Sprengplatz and excavation.
 
 - [Deep Wood quintology](deep-wood.md) covers Worlds 11–15, from the Greatwood and the Three Watches through tower specializations and combined weapons to the Gathering Storm.
@@ -36,6 +34,8 @@
 - [The Greatwood verification and balance evidence](greatwood-verification.md) preserves the historical Greatwood checks, rebalancing pass and comparison setup.
 
 ## Playable designs and their history
+
+- [Optional clay rendering](clay/README.md) records the browser-local setting, surface and roof rules, and desktop verification.
 
 - [Voxel-authoritative collision and projectiles](voxel-collision.md) covers playable Rifleman collision and sight against terrain, trees, towers, cover and lane landmarks, overhead navigation and placement, and cover checks for attacks and skills.
 - [Rifleman weapon](rifleman-weapon.md) covers the playable AK-47 pass: automatic fire, magazine reload, recoil and movement/stance accuracy, dynamic crosshair and head/body/leg hit zones.

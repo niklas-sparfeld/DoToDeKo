@@ -27,7 +27,7 @@ export function trailTerrain(g, depth) {
   const d = g.mode === 'journey' ? depth : (g.depth ?? depth)
   const area = g.mode === 'journey' ? areaAt(d, g) : g.area
   const map = sectorMap(g.seed, area, d, g.savedLanes?.[d], g.routeVersion)
-  const batch = new Batch()
+  const batch = new Batch({ foliage: true })
   if (!map.explore) return batch
   const land = landForMap(map)
   const theme = groundTheme(area)
@@ -97,7 +97,7 @@ export function mediumTrailTerrain(g, depth) {
   const d = g.mode === 'journey' ? depth : (g.depth ?? depth)
   const area = g.mode === 'journey' ? areaAt(d, g) : g.area
   const map = sectorMap(g.seed, area, d, g.savedLanes?.[d], g.routeVersion)
-  const batch = new Batch()
+  const batch = new Batch({ foliage: true })
   if (!map.explore) return batch
   const land = landForMap(map)
   const theme = groundTheme(area)
@@ -127,11 +127,11 @@ export function landscape(area, depth = 1, seed = 0, savedLane, footprint = [], 
   const theme = groundTheme(area)
   const batches = []
   const groveTiles = map.tree
-  let foundation = 0
+  let foundation = 0, keep = false
   // Cull ground in small groups when looking down the lane.
   for (let a = 0; a < W; a += 6)
     for (let z = 0; z < H; z += 6) {
-      const chunk = new Batch()
+      const chunk = new Batch({ foliage: true })
       for (let i = a; i < Math.min(W, a + 6); i++)
         for (let j = z; j < Math.min(H, z + 6); j++) {
           const id = j * W + i,
@@ -179,7 +179,7 @@ export function landscape(area, depth = 1, seed = 0, savedLane, footprint = [], 
             } else {
               roadside(map, id, b, r)
             }
-            if (id === END) gate(chunk.at(i + 0.54, j), true)
+            if (id === END) keep = true
             continue
           }
           if (!tile || map.lane?.[id])
@@ -189,7 +189,7 @@ export function landscape(area, depth = 1, seed = 0, savedLane, footprint = [], 
               const light = land.tint(theme, i + a / unit, j + d / unit)
               b(a, bank + 0.055 + k * 0.001, d, 1 + r(3), 0, 1 + r(2), soil, light * (r(2) ? 1.35 : 0.72))
             }
-          if (id === END && area !== 'camp' && area !== 'range') gate(chunk.at(i + 0.54, j), true)
+          if (id === END && area !== 'camp' && area !== 'range') keep = true
         }
       batches.push(chunk)
     }
@@ -208,7 +208,7 @@ export function landscape(area, depth = 1, seed = 0, savedLane, footprint = [], 
   }
   const sides = map.explore ? null : woodland(map, 0)
   const ends = [-1, 1].map(sign => woodland(map, sign))
-  return { batches, portal, sides, ends, foundation }
+  return { batches, portal, sides, ends, foundation, keep }
 }
 
 // Mid-distance land: keep the tile foundations, terrain colours and ruined
@@ -218,10 +218,10 @@ export function mediumLandscape(area, depth = 1, seed = 0, savedLane, footprint 
   const theme = groundTheme(area)
   const batches = []
   const ruins = area === 'ruins'
-  let foundation = 0
+  let foundation = 0, keep = false
   for (let a = 0; a < W; a += 6)
     for (let z = 0; z < H; z += 6) {
-      const chunk = new Batch()
+      const chunk = new Batch({ foliage: true })
       for (let i = a; i < Math.min(W, a + 6); i++)
         for (let j = z; j < Math.min(H, z + 6); j++) {
           const id = j * W + i
@@ -263,11 +263,11 @@ export function mediumLandscape(area, depth = 1, seed = 0, savedLane, footprint 
               if (j === 8) sunkenVerge(b, r, 1, -14, start - 2, () => 0)
               else if (j === 12) sunkenVerge(b, r, 1, 18 - edge, 14, () => 0)
               if (pads.includes(id)) sunkenPad(b)
-              if (id === END) gate(chunk.at(i + 0.54, j), true)
+              if (id === END) keep = true
             }
             continue
           }
-          if (id === END && area !== 'camp' && area !== 'range') gate(chunk.at(i + 0.54, j), true)
+          if (id === END && area !== 'camp' && area !== 'range') keep = true
         }
       batches.push(chunk)
     }
@@ -283,13 +283,13 @@ export function mediumLandscape(area, depth = 1, seed = 0, savedLane, footprint 
   }
   const sides = map.explore ? null : mediumWoodland(map, 0)
   const ends = [-1, 1].map(sign => mediumWoodland(map, sign))
-  return { batches, portal, sides, ends, foundation }
+  return { batches, portal, sides, ends, foundation, keep }
 }
 
 export const nightMist = '#0b151d'
 
 function mediumWoodland(map, sign) {
-  const woods = new Batch()
+  const woods = new Batch({ foliage: true })
   const r = seededRandom(hashSeed(map.seed, 341, sign))
   const depth = 8
   function plant(col, row, distance) {
@@ -346,7 +346,7 @@ function mediumWoodland(map, sign) {
 }
 
 function woodland(map, sign) {
-  const woods = new Batch()
+  const woods = new Batch({ foliage: true })
   const r = seededRandom(hashSeed(map.seed, 341, sign))
   const depth = 8
   function plant(col, row, distance) {

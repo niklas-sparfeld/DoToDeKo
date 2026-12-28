@@ -1,3 +1,4 @@
+import { graphicsSettings } from './graphics-settings.js'
 import { drawLanterns } from './fog.js'
 import { t, content } from './i18n.js'
 import {
@@ -30,7 +31,7 @@ import { isAct1, act1OldTower } from './act1.js'
 import { isBuilderType } from './builders.js'
 import { targetableUnit } from './invisible.js'
 const worldCanvas = document.querySelector('#world')
-export const render = battlefield(worldCanvas)
+export const render = battlefield(worldCanvas, { clayEnabled: graphicsSettings.clay })
 const overviewCanvas = document.querySelector('#overview')
 let c
 const ink = '#1c2934',

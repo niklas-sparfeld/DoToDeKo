@@ -3,8 +3,10 @@ import { random } from './cover-shapes.js'
 import { STRUCTURE_META } from './structure-material.js'
 
 export function taggedEmitter(emit, defaults) {
-  return (x, y, z, w, h, d, color, shade, meta) =>
+  const tagged = (x, y, z, w, h, d, color, shade, meta) =>
     emit(x, y, z, w, h, d, color, shade, meta ? { ...defaults, ...meta } : defaults)
+  if (emit.clayRoof) tagged.clayRoof = emit.clayRoof
+  return tagged
 }
 
 export const unit = 32
@@ -23,6 +25,12 @@ export const signs = [-1, 1]
 // A hipped roof with staggered clay tiles, dark eaves and a ridge cap.
 function roof(b, x, y, z, size, color) {
   b(x, y, z, size + 1, 2, size + 1, beam)
+  if (b.clayRoof) b.clayRoof(x, y + 2, z, size, color)
+  else steppedRoof(b, x, y, z, size, color)
+  b(x, y + 2 + size / 2, z, 4, 2, 4, gold)
+}
+
+function steppedRoof(b, x, y, z, size, color) {
   const r = random(size + 7)
   for (let n = size; n > 0; n -= 4) {
     const base = y + 2 + (size - n) / 2
@@ -34,7 +42,6 @@ function roof(b, x, y, z, size, color) {
       b(x + n / 2, base, z + offset, 0.6, 2.2, 2, color, light + 0.1 * r(5))
     }
   }
-  b(x, y + 2 + size / 2, z, 4, 2, 4, gold)
 }
 
 function facades(b, draw) {

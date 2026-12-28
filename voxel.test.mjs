@@ -1,5 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { clayModel } from './public/clay-geometry.js'
+import { gate } from './public/voxel-models.js'
+import { traceShot } from './public/attack-ray.js'
 import { PerspectiveCamera, Vector3, Scene, MeshLambertMaterial, BoxGeometry, RingGeometry } from './public/vendor/three.module.min.js'
 import { camera } from './public/camera.js'
 import { overhead, renderSector, sectorMapDepth } from './public/scene.js'
@@ -542,4 +546,80 @@ test('World 2 fades the real forest into the background and relights it in place
   g.exploration.explored = {}
   lightTrails(geometry, g, 2)
   assert.deepEqual(color.array, before)
+})
+
+test('the keep and spire substitute only their authored hipped roof courses', () => {
+  const buildKeep = emit => gate(emit, true)
+  const buildSpire = emit => tower(emit, rules.towers[2], 2)
+  const figures = [
+    [buildKeep, [32, 18, 18], 'd62b06a3a27a509fcbcee0c35d7169f265de7ad821c1aa1661b183e00c7c0f06'],
+    [buildSpire, [26], 'd4032559695d0603cb4738fca6bf2008f6fea167f320ad27b18caae85adbae50'],
+  ]
+  const g = fresh('journey', 1, 42)
+  g.towers.push({ i: W * 12 + 26, type: 2, level: 2 })
+  const hit = () => traceShot(g, { a: 24, b: 12, z: 0.6 }, { a: 29, b: 12, z: 0.6 })
+  const originalHit = hit()
+  assert.equal(originalHit.owner, g.towers[0])
+  for (const [build, sizes, original] of figures) {
+    const boxes = [], trim = [], roofs = []
+    build((...args) => boxes.push(args))
+    const emit = (...args) => trim.push(args)
+    emit.clayRoof = (...args) => roofs.push(args)
+    build(emit)
+    assert.deepEqual(roofs.map(roof => roof[3]), sizes)
+    assert.deepEqual(trim.filter(box => box[6] === '#55362a' || box[6] === '#e3b45e'),
+      boxes.filter(box => box[6] === '#55362a' || box[6] === '#e3b45e'))
+    assert.ok(trim.length < boxes.length)
+    assert.equal(createHash('sha256').update(JSON.stringify(boxes)).digest('hex'), original)
+    const clay = clayModel(build)
+    assert.deepEqual(clay.vertices, clayModel(build).vertices)
+    assert.deepEqual(clay.indices, clayModel(build).indices)
+  }
+  assert.deepEqual(hit(), originalHit)
+})
+
+test('clay roof remains closed with a continuous pitch and finite smooth normals', () => {
+  for (const size of [18, 26, 32]) {
+    const batch = clayModel(emit => emit.clayRoof(0, 0, 0, size, '#a44b32'))
+    const geo = batch.geometry()
+    geo.computeBoundingBox()
+    const { min, max } = geo.boundingBox
+    assert.deepEqual(min.toArray(), [-size / 64, 0, -size / 64])
+    assert.deepEqual(max.toArray(), [size / 64, 2 * Math.ceil(size / 4) / 32, size / 64])
+    const edges = new Map()
+    for (let i = 0; i < batch.indices.length; i += 3) {
+      const corners = batch.indices.subarray(i, i + 3)
+      for (let j = 0; j < 3; j++) {
+        const a = corners[j], b = corners[(j + 1) % 3]
+        const key = Math.min(a, b) + ':' + Math.max(a, b)
+        edges.set(key, (edges.get(key) ?? 0) + (a < b ? 1 : -1))
+      }
+    }
+    assert.ok([...edges.values()].every(count => count === 0))
+    let slopeNormals = 0
+    for (let i = 0; i < batch.normals.length; i += 3) {
+      const [x, y, z] = batch.normals.subarray(i, i + 3)
+      assert.ok(Math.abs(Math.hypot(x, y, z) - 1) < 1e-6)
+      if (y > 0.15 && y < 0.95) slopeNormals++
+    }
+    assert.ok(slopeNormals > 20)
+  }
+})
+
+test('edge rounding leaves partial joints, trim and separated steps exact', () => {
+  const batch = clayModel(emit => {
+    emit(0, 0, 0, 8, 8, 8, '#aa5533')
+    // Touch part of the +x/+z edge without obscuring the rest of the box.
+    emit(5, 2, 4, 2, 3, 2, '#0055aa')
+    emit(12, 0, 0, 4, 0.5, 4, '#aabbcc')
+    emit(12, 0.75, 0, 4, 0.5, 4, '#aabbcc')
+  })
+  const points = Array.from({ length: batch.vertexCount }, (_, i) =>
+    Array.from(batch.vertices.subarray(i * 3, i * 3 + 3), v => v * unit))
+  assert.ok(points.some(([x, y, z]) => x === 4 && y < 1.3 && z === 4),
+    'partial contact protects the edge')
+  assert.ok(points.slice(0, 24).some(([x, , z]) => x === -4 && z > -4 && z < -2.5),
+    'an exposed edge is rounded')
+  assert.ok(points.filter(([x]) => x >= 10).every(([, y]) => y <= 0.5 || y >= 0.75),
+    'no geometry fills the gap between isolated steps')
 })

@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js'
 import { ruinGeometry } from './ruins.js'
 import { Batch, gate, unit } from './voxels.js'
-import { W, H, WOODS, START, END, x, y, sectorMap } from './world.js'
+import { W, H, WOODS, START, x, y, sectorMap } from './world.js'
 import {
   landscape, mediumLandscape, turf, trailTerrain, mediumTrailTerrain,
   lightTrails, gridLines, ravineClay, sunkenEarth,
@@ -41,7 +41,8 @@ export function trimDetails(cache, active, budget, dispose) {
 // Count each shared geometry once, including a GPU copy of its attributes.
 export function terrainBytes(group) {
   let bytes = group.heights?.byteLength ?? 0
-  for (const geo of new Set(group.children.map(m => m.geometry).filter(Boolean))) {
+  // Keeps use the separate, shared model cache.
+  for (const geo of new Set(group.children.filter(m => !m.userData?.keep).map(m => m.geometry).filter(Boolean))) {
     for (const attr of [...Object.values(geo.attributes), geo.index])
       if (attr) bytes += attr.array.buffer.byteLength + attr.array.byteLength
     bytes += geo.userData.daylight?.byteLength ?? 0
@@ -71,7 +72,6 @@ export function coarseTerrain({ area, depth, seed, lane, version, footprint }) {
     board.box(x(i) * unit, bottom, y(i) * unit, unit, base - bottom, unit, color, 0.9 + (i * 13 % 11) / 80)
     if (map.tree[i] && !footprint.includes(i)) crown(board, i, base)
   }
-  if (!ruins && area !== 'camp') gate(board.at(x(END) + 0.54, y(END)), true)
   for (let k = 0; k < W * WOODS * 2; k++) {
     const i = W * H + k
     const tree = map.explore ? map.explore.tree[k] : true
@@ -81,14 +81,15 @@ export function coarseTerrain({ area, depth, seed, lane, version, footprint }) {
   const portal = new Batch()
   if (!ruins && area !== 'camp') gate(portal.at(-0.23, y(START)), false)
   const lines = ruins || area === 'camp' ? [] : gridLines(ground, map.lane, 1)
-  return { board, trails, portal, ground, lines }
+  return { board, trails, portal, ground, lines, keep: !ruins && area !== 'camp' }
 }
 
-export function unpackMesh({ position, normal, color, index, daylight, sphere, uv }) {
+export function unpackMesh({ position, normal, color, index, daylight, sphere, uv, canopy }) {
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.BufferAttribute(position, 3))
   geo.setAttribute('normal', new T.BufferAttribute(normal, 3, true))
   geo.setAttribute('color', new T.BufferAttribute(color, 3, true))
+  if (canopy) geo.setAttribute('clayCorner', new T.BufferAttribute(canopy, 1))
   if (uv) geo.setAttribute('uv', new T.BufferAttribute(uv, 2))
   geo.setIndex(new T.BufferAttribute(index, 1))
   geo.boundingSphere = new T.Sphere(new T.Vector3(...sphere.center), sphere.radius)
@@ -102,6 +103,7 @@ export function buildDetail({ area, depth, seed, lane, version, footprint, tower
     if (!batch?.vertexCount) return null
     const mesh = batch.packed()
     transfer.push(mesh.position.buffer, mesh.normal.buffer, mesh.color.buffer, mesh.index.buffer)
+    if (mesh.canopy) transfer.push(mesh.canopy.buffer)
     return mesh
   }
   const { mesh, heights, lines } = turf(towers, area, seed, depth, lane, version)
@@ -131,7 +133,7 @@ export function buildDetail({ area, depth, seed, lane, version, footprint, tower
     transfer.push(position.array.buffer, normal.array.buffer, color.array.buffer, uv.array.buffer, geo.index.array.buffer)
   }
   const data = { ruin, batches, portal: pack(land.portal), sides: pack(land.sides), ends: land.ends.map(pack),
-    foundation: land.foundation, ...surface, trails, explored }
+    foundation: land.foundation, keep: land.keep, ...surface, trails, explored }
   return { data, transfer }
 }
 
@@ -142,6 +144,7 @@ export function buildMedium({ area, depth, seed, lane, version, footprint, tower
     if (!batch?.vertexCount) return null
     const mesh = batch.packed()
     transfer.push(mesh.position.buffer, mesh.normal.buffer, mesh.color.buffer, mesh.index.buffer)
+    if (mesh.canopy) transfer.push(mesh.canopy.buffer)
     return mesh
   }
   const { mesh, heights, lines } = turf(towers, area, seed, depth, lane, version, true)
@@ -171,6 +174,6 @@ export function buildMedium({ area, depth, seed, lane, version, footprint, tower
     transfer.push(position.array.buffer, normal.array.buffer, color.array.buffer, uv.array.buffer, geo.index.array.buffer)
   }
   const data = { ruin, batches, portal: pack(land.portal), sides: pack(land.sides), ends: land.ends.map(pack),
-    foundation: land.foundation, ...surface, trails, explored }
+    foundation: land.foundation, keep: land.keep, ...surface, trails, explored }
   return { data, transfer }
 }

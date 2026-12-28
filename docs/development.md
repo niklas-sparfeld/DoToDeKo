@@ -55,6 +55,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Local minimap | minimap, camera | map-markers, camp-minimap | camera, ping |
 | World overview | mapart, camera | art, map-markers | camera, voxel, ping |
 | Scene and models | scene, voxels, voxel-models | land, camp-scene, light-models | voxel, collision, rook |
+| [Clay rendering](design/clay/README.md) | graphics-settings, clay-material, clay-geometry, scene | client-settings, voxels, voxel-models, land, terrain-lod, camp-scene, structure-mesh | settings, client-startup, i18n, voxel, terrain-lod, destruction-range, destruction-excavation, client-perf |
 
 ## Styles
 
@@ -130,6 +131,12 @@ node tools/client.mjs --scenario rockets --seconds 60 --headed --trace /tmp/rang
 node tools/client.mjs --scenario camera --limit 150
 node tools/client.mjs --scenario all
 ```
+
+Use `--clay off` and `--clay on` for sequential style comparisons. The runner
+seeds the browser preference before navigation and checks the rendered style.
+Add `--switches` to report frame latency and cache size across eight live
+switches after each timed scenario. JSON includes draw calls, triangles,
+uploaded geometry and texture counts, retained detail bytes and JS heap.
 
 The default rockets case alternates wall and downward shots on Sprengplatz.
 Grenades use the same arena. Pick `camp` for first-person bot combat, `forest`

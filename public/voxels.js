@@ -11,7 +11,8 @@ export function paint(hex) {
   return colors.get(hex)
 }
 export class Batch {
-  constructor() {
+  constructor({ foliage = false } = {}) {
+    this.canopies = foliage ? [] : null
     this.v = new Float32Array(0)
     this.n = new Float32Array(0)
     this.c = new Float32Array(0)
@@ -75,10 +76,10 @@ export class Batch {
     this.iCount = i + 3
   }
   at(x, z) {
-    return (a, y, b, w, h, d, color, shade = 1) =>
-      this.box(x * unit + a, y, z * unit + b, w, h, d, color, shade)
+    return (a, y, b, w, h, d, color, shade = 1, meta) =>
+      this.box(x * unit + a, y, z * unit + b, w, h, d, color, shade, meta)
   }
-  box(x, y, z, w, h, d, color, shade = 1) {
+  box(x, y, z, w, h, d, color, shade = 1, meta) {
     const c = paint(color)
     const { position: p, normal: n } = cube.attributes
     const pa = p.array, na = n.array, ia = cube.index.array
@@ -87,6 +88,7 @@ export class Batch {
       end = h ? 24 : 12
     const count = end - start
     const offset = this.vCount / 3
+    if (this.canopies && meta?.role === 'foliage' && Math.min(w, h, d) >= 4) this.canopies.push(offset)
     this.reserve(count * 3, count * 1.5)
     const v = this.v, normals = this.n, colors = this.c, indices = this.i
     const fn = typeof shade === 'function' ? shade : null
@@ -125,7 +127,8 @@ export class Batch {
       color[i] = Math.round(Math.max(0, Math.min(1, this.c[i])) * 255)
     }
     const index = this.vertexCount < 65536 ? new Uint16Array(this.indices) : this.indices.slice()
-    return { position: this.vertices.slice(), normal, color, index, sphere: { center: center.toArray(), radius } }
+    const canopy = geo.getAttribute('clayCorner')?.array
+    return { position: this.vertices.slice(), normal, color, index, canopy, sphere: { center: center.toArray(), radius } }
   }
   geometry() {
     const geo = new T.BufferGeometry()
@@ -133,6 +136,17 @@ export class Batch {
     geo.setAttribute('normal', new T.BufferAttribute(this.n.subarray(0, this.vCount), 3))
     geo.setAttribute('color', new T.BufferAttribute(this.c.subarray(0, this.vCount), 3))
     geo.setIndex(new T.BufferAttribute(this.i.subarray(0, this.iCount), 1))
+    if (this.canopies?.length) {
+      // One byte per vertex. Zero means the regular normal, 1–8 encode the
+      // corner of an authored foliage box without changing its surface.
+      const corners = new Uint8Array(this.vertexCount)
+      const position = cube.attributes.position
+      for (const offset of this.canopies) for (let i = 0; i < position.count; i++) {
+        corners[offset + i] = 1 + Number(position.getX(i) > 0) +
+          2 * Number(position.getY(i) > 0) + 4 * Number(position.getZ(i) > 0)
+      }
+      geo.setAttribute('clayCorner', new T.BufferAttribute(corners, 1))
+    }
     return geo
   }
 }

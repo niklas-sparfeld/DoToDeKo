@@ -1,8 +1,9 @@
 # Optional clay rendering
 
-Implementation handoff for DeepSeek. Status: planned. Work from current main
-under [AGENTS.md](../../../AGENTS.md). Deliver one browser-local switch and
-the complete in-game treatment below. This is a client graphics change.
+**Knetoptik** is available under **Einstellungen → Allgemein → Grafik** and
+defaults on. The browser applies the choice on the next battlefield frame.
+
+[Verification](verification.md) records the live captures and timing runs.
 
 ## Visual target
 
@@ -46,7 +47,28 @@ The viewer's voxel screenshot shares experimental lighting.
   Keep grids, build ghosts, targeting rings, outlines, effects, labels and
   HUD in their existing visual language. Retain both building counters.
 
-## Implementation order
+## Renderer ownership
+
+- `graphics-settings.js` owns the browser-local boolean. `art.js` provides it
+  to the existing battlefield. `scene.js` applies switches at a frame boundary,
+  rebinds cached surfaces, and refreshes the shadow map. Shader failure returns
+  the renderer to voxels for the life of the page and retains the preference.
+- `clay-material.js` overlays muted pigments, presses and close-up ridges on
+  the existing materials. Static packed terrain samples a continuous map field.
+  Moving parts sample their local coordinates. Prelit woods keep their baked
+  colours and fade into the original mist. Canopy corner data rounds their
+  shading without disrupting LOD, trail relighting or cover.
+- `clay-geometry.js` builds model bevels and the continuous hipped roofs used
+  by the keep and spire. The shared voxel emitter retains its original boxes
+  and metadata for gameplay and for build ghosts. Arrangements of steps and
+  trim stay authored. Bevels stop at contact strips and narrow details.
+- Terrain and destruction workers serialize style-neutral data. Terrain LODs
+  identify the keep for the shared model cache. Range replies retain their
+  occupied-face geometry and are bound to the current style at installation.
+  Existing owner revisions and the active job guard keep superseded replies
+  from replacing current surfaces. Geometry never crosses a cut to smooth it.
+
+## Original implementation plan
 
 ### 1. Establish a baseline and the switch
 

@@ -5,6 +5,8 @@ import { treeModel } from './land-models.js'
 import { radius, capture, heightOf } from './camp-map.js'
 import { hasLineOfSight } from './attack-ray.js'
 import { Batch, gate, unit, body, itemModel, limb } from './voxels.js'
+import { clayModel } from './clay-geometry.js'
+import { clayMaterial } from './clay-material.js'
 import { tower, towerScale, landmarkModel, barricadeModel } from './voxel-models.js'
 import { topAt } from './voxel-world.js'
 import { walker } from './navigation.js'
@@ -22,7 +24,7 @@ import {
   isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, isForestBoard, mapAt, elevationAt, fieldCell, cell, regionX, sectorWidth, areaAt, areaOf, sectorOf, localTile, fieldTile, forestX, isContinuation, GREATWOOD_WIDTH, GREATWOOD_HEIGHT,
   sectorMap, modelScale, yardFires, yardBarricades, yardBarricadeHeight, yardBarricadeCrossing, yardBarricadeRaised,
   W, H,
-  START,
+  START, END,
   x,
   y,
   position,
@@ -111,7 +113,7 @@ export function overhead(top, view) {
   top.lookAt(a, 0, b)
   top.updateProjectionMatrix()
 }
-export function battlefield(canvas, { detailBudget } = {}) {
+export function battlefield(canvas, { detailBudget, clayEnabled = () => true } = {}) {
   const context = canvas.getContext('webgl2', { antialias: true })
   if (!context) {
     document.body.textContent =
@@ -157,7 +159,28 @@ export function battlefield(canvas, { detailBudget } = {}) {
   }
   const ambient = new T.HemisphereLight('#fffaff', '#c7b8ac', 1.68)
   scene.add(sun, sun.target, ambient)
-  const models = new Map(),
+  const mapOrigin = { value: 0 }
+  const clayMaterials = new Map(), clayMapMaterials = new Map(), clayCanopyMaterials = new Map()
+  const mistColor = new T.Color(nightMist)
+  let clay = false, clayFailed = false
+  renderer.debug.onShaderError = (gl, program, vertex, fragment) => {
+    const message = gl.getProgramInfoLog(program)
+    const details = [gl.getShaderInfoLog(vertex), gl.getShaderInfoLog(fragment)]
+    if (gl.getShaderSource(fragment)?.includes('vClaySurface')) {
+      clayFailed = true
+      console.warn('Using voxel rendering after the clay shader failed', message, ...details)
+    } else console.error('WebGL shader failed', message, ...details)
+  }
+
+  function surfaceMaterial(base, world = false, canopy = false) {
+    if (!clay) return base
+    const cache = canopy ? clayCanopyMaterials : world ? clayMapMaterials : clayMaterials
+    if (!cache.has(base)) cache.set(base, clayMaterial(base, { world, canopy,
+      simple: software, origin: mapOrigin, mistColor }))
+    return cache.get(base)
+  }
+
+  const models = new Map(), clayModels = new Map(),
     paints = new Map(),
     overlayPaints = new Map(),
     rookMarks = new Map()
@@ -168,13 +191,15 @@ export function battlefield(canvas, { detailBudget } = {}) {
     }))
     return rookMarks.get(key)
   }
-  function model(key, build) {
-    if (!models.has(key)) {
-      const batch = new Batch()
-      build(batch.at(0, 0))
-      models.set(key, batch.geometry())
+  function model(key, build, soft = clay) {
+    const cache = soft ? clayModels : models
+    if (!cache.has(key)) {
+      const batch = soft ? clayModel(build) : new Batch()
+      if (!soft) build(batch.at(0, 0))
+      const geo = key === 'packed-keep' ? unpackMesh(batch.packed()) : batch.geometry()
+      cache.set(key, geo)
     }
-    return models.get(key)
+    return cache.get(key)
   }
   function paint(color) {
     if (!paints.has(color)) paints.set(color, new T.MeshBasicMaterial({ color }))
@@ -186,15 +211,29 @@ export function battlefield(canvas, { detailBudget } = {}) {
     }))
     return overlayPaints.get(color)
   }
-  function fixed(parent, geometry, a = 0, b = 0, material = lit) {
+  function styleSurface(mesh, base, world) {
+    const canopy = mesh.geometry.hasAttribute('clayCorner')
+    mesh.userData.surface = { base, world, canopy }
+    mesh.material = surfaceMaterial(base, world, canopy)
+  }
+
+  function fixed(parent, geometry, a = 0, b = 0, material = lit, world = true) {
     const mesh = new T.Mesh(geometry, material)
+    styleSurface(mesh, material, world)
     mesh.position.set(a, 0, b)
     mesh.castShadow = mesh.receiveShadow = material === lit
     parent.add(mesh)
     return mesh
   }
-  const fort = (type, level, branch = null) =>
-    model('tower' + type + '/' + level + '/' + (branch ?? ''), (b) => tower(b, rules.towers[type], level, branch))
+
+  const keepGeometry = key => model(key, emit => gate(emit, true))
+  function fixedKeep(parent, a, b, key = 'packed-keep') {
+    const mesh = fixed(parent, keepGeometry(key), a, b, lit, false)
+    mesh.userData.keep = key
+    return mesh
+  }
+  const fort = (type, level, branch = null, soft = clay) =>
+    model('tower' + type + '/' + level + '/' + (branch ?? ''), (b) => tower(b, rules.towers[type], level, branch), soft)
   const gridMaterial = new T.LineBasicMaterial({ color: 0x154426, transparent: true, opacity: 0.25 })
   const terrainGroups = new Map()
   const terrainCache = new Map()
@@ -237,6 +276,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
 
   function disposeGroup(group) {
     if (group.low) disposeGroup(group.low)
+    group.meshJob = null
     group.meshWorker?.terminate()
     if (group.intact) for (const mesh of group.intact.values()) disposeStructureMesh(mesh, group.structure)
     if (group.rangeChunks) {
@@ -255,14 +295,14 @@ export function battlefield(canvas, { detailBudget } = {}) {
     group.forts?.removeFromParent()
     group.ghosts?.removeFromParent()
     // Wide sectors reuse geometry across both blocks, so dispose each once.
-    for (const geometry of new Set(group.children.map(mesh => mesh.geometry).filter(Boolean)))
+    for (const geometry of new Set(group.children.filter(mesh => !mesh.userData.keep).map(mesh => mesh.geometry).filter(Boolean)))
       geometry.dispose()
     group.removeFromParent()
     renderer.shadowMap.needsUpdate = true
   }
   function placeRuin(parent, geometry, footprint) {
     const offset = footprint.length === 4 ? 0.5 : 0
-    const mesh = fixed(parent, geometry, x(footprint[0]) - offset, y(footprint[0]) - offset, ruinMaterial)
+    const mesh = fixed(parent, geometry, x(footprint[0]) - offset, y(footprint[0]) - offset, ruinMaterial, false)
     mesh.position.y = parent.foundation
     if (!offset) mesh.scale.setScalar(0.5)
     mesh.castShadow = mesh.receiveShadow = true
@@ -318,6 +358,10 @@ export function battlefield(canvas, { detailBudget } = {}) {
     }
     for (const batch of data.batches) across(batch)
     if (data.sides) across(data.sides, woodland, false)
+    if (data.keep) {
+      fixedKeep(group, x(END) + 0.54, y(END))
+      if (width > W) fixedKeep(group, W + x(END) + 0.54, y(END))
+    }
     if (data.portal) group.portal = fixed(group, unpackMesh(data.portal))
     group.entrance = fixed(group, unpackMesh(data.ends[0]), 0, 0, woodland)
     group.exit = fixed(group, unpackMesh(data.ends[1]), width - W, 0, woodland)
@@ -351,14 +395,15 @@ export function battlefield(canvas, { detailBudget } = {}) {
 
   function syncBuildings(g, group, depth, towers) {
     const layout = towers.map(t => `${t.i}/${t.level}/${t.type}/${t.branch ?? ''}/${!!t.building}`).join('/')
-    if (layout !== group.layout) {
+    if (layout !== group.layout || group.fortStyle !== clay) {
       group.forts.clear()
       for (const t of towers) {
-        const mesh = fixed(group.forts, fort(t.type, t.level, t.branch), x(t.i, g.width) - regionX(depth, g.frontier, g), y(t.i, g.width))
+        const mesh = fixed(group.forts, fort(t.type, t.level, t.branch), x(t.i, g.width) - regionX(depth, g.frontier, g), y(t.i, g.width), lit, false)
         mesh.position.y = elevationAt(g, t.i)
         mesh.scale.y = towerScale(t)
       }
       group.layout = layout
+      group.fortStyle = clay
       renderer.shadowMap.needsUpdate = true
     }
     const ghosts = plannedBuilds(g).filter(o => towerDepth(g, o) === depth)
@@ -366,7 +411,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
     if (ghostLayout !== group.ghostLayout) {
       group.ghosts.clear()
       for (const o of ghosts) {
-        const mesh = new T.Mesh(fort(o.type, 0), ghostBlocked(g, o.order) ? ghostRed : ghost)
+        const mesh = new T.Mesh(fort(o.type, 0, null, false), ghostBlocked(g, o.order) ? ghostRed : ghost)
         mesh.position.set(
           x(o.i, g.width) - regionX(depth, g.frontier, g),
           elevationAt(g, o.i),
@@ -427,14 +472,14 @@ export function battlefield(canvas, { detailBudget } = {}) {
         if (previous.grid) previous.grid.visible = showGrid
         continue
       }
-      for (const mesh of [previous?.mesh, previous?.grid]) if (mesh) {
+      for (const mesh of [previous?.mesh, previous?.grid, previous?.keep]) if (mesh) {
         mesh.removeFromParent()
-        mesh.geometry.dispose()
+        if (!mesh.userData.keep) mesh.geometry.dispose()
       }
       const chunk = { key }
       group.chunks.set(start, chunk)
       if (!composite && !/[^0]/.test(key)) continue
-      const batch = new Batch(), lines = []
+      const batch = new Batch({ foliage: true }), lines = []
       for (let z = b; z < endY; z++) for (let x = a; x < endX; x++) {
         const i = z * g.width + x
         if (!fieldTile(g, i)) continue
@@ -463,9 +508,8 @@ export function battlefield(canvas, { detailBudget } = {}) {
             ? (map.deploymentMask?.[i] ? '#7d7650' : map.gladeMask?.[i] ? '#9ab85a' : '#5e7c40')
             : map.unbuildable[i] ? '#aa905d' : '#779e46'
         box(0, 0, 0, unit, 0, unit, grass, shade * (0.9 + (i * 13 % 11) / 80))
-        if (map.tree[i]) treeModel(map, i, [], (u, h, v, w, height, d, color, light = 1) =>
-          box(u, h, v, w, height, d, color, shade * light))
-        else if (x === map.keep.col && z === map.keep.row) gate(box, true)
+        if (map.tree[i]) treeModel(map, i, [], box)
+        else if (x === map.keep.col && z === map.keep.row) chunk.keep = fixedKeep(group, x, z, 'patrol-keep')
         else if (!map.unbuildable[i])
           lines.push(x - .5, .01, z - .5, x + .5, .01, z - .5, x - .5, .01, z - .5, x - .5, .01, z + .5)
       }
@@ -484,16 +528,17 @@ export function battlefield(canvas, { detailBudget } = {}) {
   // Keep the old surface until the whole replacement is ready. One job in
   // flight bounds the queue even when remote snapshots outrun meshing.
   function meshNext(group) {
-    if (group.meshing) return
+    if (group.meshJob) return
     const owner = [...group.owners.values()].find(o => group.installed.get(o.id)?.revision !== o.revision)
     if (!owner) return
     const previous = group.installed.get(owner.id)
     const record = group.records.get(owner.id)
     const keys = previous ? changedStructureChunks(owner.blueprint, previous.record, record)
       : [...owner.blueprint.chunks.keys()]
-    group.meshing = true
+    const job = group.meshJob = {}
     const finish = chunks => {
-      group.meshing = false
+      if (group.meshJob !== job) return
+      group.meshJob = null
       if (group.owners.get(owner.id)?.revision === owner.revision) {
         const intact = group.intact.get(owner.id)
         disposeStructureMesh(intact, group.structure)
@@ -503,7 +548,10 @@ export function battlefield(canvas, { detailBudget } = {}) {
           const mesh = replaceStructureMesh(group.structure, group.rangeChunks.get(key)?.mesh, data, lit, {
             position: [owner.col, owner.baseY, owner.row],
           })
-          if (mesh) mesh.castShadow = mesh.receiveShadow = true
+          if (mesh) {
+            styleSurface(mesh, lit, true)
+            mesh.castShadow = mesh.receiveShadow = true
+          }
           group.rangeChunks.set(key, { mesh })
         }
         group.installed.set(owner.id, { revision: owner.revision, record })
@@ -512,6 +560,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
       meshNext(group)
     }
     const fallback = () => {
+      if (group.meshJob !== job) return
       group.meshWorker?.terminate()
       group.meshWorker = null
       group.workerFailed = true
@@ -532,7 +581,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
     if (group.rangeGeneration !== g.range.generation) {
       group.meshWorker?.terminate()
       group.meshWorker = null
-      group.meshing = false
+      group.meshJob = null
       for (const entry of group.rangeChunks.values()) disposeStructureMesh(entry.mesh, group.structure)
       group.rangeChunks.clear()
       group.installed = new Map()
@@ -688,10 +737,12 @@ export function battlefield(canvas, { detailBudget } = {}) {
     const reset = catalog !== rules || mode !== g.mode || seed !== g.seed ||
       mapDepthKey !== worldDepth || routeVersion !== g.routeVersion
     if (reset) {
-      for (const geo of models.values()) geo.dispose()
+      for (const cache of [models, clayModels]) {
+        for (const geo of cache.values()) geo.dispose()
+        cache.clear()
+      }
       for (const mat of paints.values()) mat.dispose()
       for (const mat of overlayPaints.values()) mat.dispose()
-      models.clear()
       paints.clear()
       overlayPaints.clear()
       rookMarks.clear()
@@ -764,7 +815,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
         group.ghosts = new T.Group()
         const low = group.low = new T.Group()
         group.add(group.forts, group.ghosts, low)
-        const { board, trails, portal, ground, lines } = coarseTerrain(group.request)
+        const { board, trails, portal, ground, lines, keep } = coarseTerrain(group.request)
         low.ground = ground
         low.grid = new T.LineSegments(new T.BufferGeometry().setAttribute('position',
           new T.Float32BufferAttribute(lines, 3)), gridMaterial)
@@ -772,6 +823,10 @@ export function battlefield(canvas, { detailBudget } = {}) {
         const base = unpackMesh(board.packed())
         fixed(low, base)
         if (width > W) fixed(low, base, W)
+        if (keep) {
+          fixedKeep(low, x(END) + 0.54, y(END))
+          if (width > W) fixedKeep(low, W + x(END) + 0.54, y(END))
+        }
         const banks = unpackMesh(trails.packed())
         low.trails = fixed(low, banks, 0, 0, woodland)
         if (width > W) fixed(low, banks, W, 0, woodland)
@@ -876,7 +931,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
   let count = 0
   let shadowPending = true
   let shadowDrawn = -1
-  function put(geo, mat, a, h, b, w = 1, height = 1, d = 1) {
+  function put(geo, mat, a, h, b, w = 1, height = 1, d = 1, physical = mat === lit) {
     if (!pool[count]) {
       const m = new T.Mesh(geo, mat)
       scene.add(m)
@@ -885,7 +940,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
     const mesh = pool[count++]
     mesh.visible = true
     mesh.geometry = geo
-    mesh.material = mat
+    mesh.material = physical ? surfaceMaterial(mat) : mat
     mesh.castShadow = mesh.receiveShadow = mat === lit
     mesh.position.set(a, h, b)
     mesh.scale.set(w, height, d)
@@ -1055,7 +1110,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
       // Banner extending from the pole, framed in ink so it reads at any zoom.
       b(10.5, 25, 0, 19, 11, 2, '#0d1820')
       b(10.5, 26.8, 0, 15.4, 7.6, 2.5, color)
-    })
+    }, false)
   }
   function itemLight(color, part) {
     const key = 'itemLight/' + part + '/' + color
@@ -1133,7 +1188,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
       }
       circle(p.a, p.b, 0.11 * scale, paint('#0d1820'), disc, base + 0.012)
       circle(p.a, p.b, 0.055 * scale, paint(color), disc, base + 0.016)
-      const flag = put(pingModel(color), lit, p.a, base, p.b, scale, scale, scale)
+      const flag = put(pingModel(color), lit, p.a, base, p.b, scale, scale, scale, false)
       flag.rotation.y = 0.16 * Math.sin(time * 3.2 + p.player * 0.9)
     }
   }
@@ -1416,7 +1471,9 @@ export function battlefield(canvas, { detailBudget } = {}) {
     if (!pov) drawPings(g, time)
   }
   const drawRangeBlasts = rangeBlasts(scene)
-  const { perspective, drawCamp, drawRifles } = rangerView(scene, lit, { put, paint, overlayPaint, circle, pixel, ring })
+  const { perspective, drawCamp, drawRifles, setClay } = rangerView(scene, lit, {
+    put, paint, overlayPaint, circle, pixel, ring, surfaceMaterial,
+  })
   const barPoint = new T.Vector3()
   const barForward = new T.Vector3()
   const barOffset = new T.Vector3()
@@ -1472,9 +1529,47 @@ export function battlefield(canvas, { detailBudget } = {}) {
     ray.setFromCamera({ x: 2 * px / view.w - 1, y: 1 - 2 * py / view.h }, top)
     return ray.intersectObject(mesh, false).length > 0
   }
+  render.info = () => ({
+    clay, ...renderer.info.render, ...renderer.info.memory,
+    terrainBytes: [...details.values()].reduce((total, group) => total + group.bytes, 0),
+    models: models.size + clayModels.size,
+  })
   return render
 
+  function syncStyle(g) {
+    const want = !clayFailed && clayEnabled()
+    if (want === clay) return
+    clay = want
+    const visit = mesh => {
+      const surface = mesh.userData.surface
+      if (surface) mesh.material = surfaceMaterial(surface.base, surface.world, surface.canopy)
+      if (mesh.userData.keep) mesh.geometry = keepGeometry(mesh.userData.keep)
+    }
+    for (const group of terrainCache.values()) {
+      group.forts?.clear()
+      group.fortStyle = null
+      group.traverse(visit)
+    }
+    for (const detail of details.values()) if (!detail.parent) detail.traverse(visit)
+    for (const mesh of pool) {
+      mesh.visible = false
+      mesh.geometry = pixel
+      mesh.material = lit
+    }
+    shadowSlots.length = 0
+    setClay(clay)
+    sun.intensity = clay ? 1.64 : 2.03
+    ambient.intensity = clay ? 1.9 : 1.68
+    renderer.shadowMap.needsUpdate = true
+    if (!clay) {
+      for (const geo of clayModels.values()) geo.dispose()
+      clayModels.clear()
+    }
+  }
+
   function render(g, view, time, preview, showGrid, pov) {
+    syncStyle(g)
+    if (clay) mapOrigin.value = isForestBoard(g) ? forestX(g) : g.mode === 'journey' ? regionX(1, g.frontier, g) : 0
     const center = pov ? depthAtX(g, pov.a) : 0
     const depths = isForestBoard(g) ? [] : pov && g.mode === 'journey'
       ? [center - 1, center, center + 1].filter(d => d > 0 && d <= g.frontier)
@@ -1496,7 +1591,7 @@ export function battlefield(canvas, { detailBudget } = {}) {
       drawCamp(g, regionX(depth, g.frontier, g), sectorWidth(g, depth), depth === g.frontier, pov, time)
     if (preview) {
       const { i, type, valid } = preview
-      if (valid) put(fort(type, 0), ghost, x(i, g.width), elevationAt(g, i), y(i, g.width))
+      if (valid) put(fort(type, 0, null, false), ghost, x(i, g.width), elevationAt(g, i), y(i, g.width))
     }
     drawRangeBlasts(g.range)
     drawWorld(g, time, view, pov)

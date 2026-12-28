@@ -1,6 +1,7 @@
 // Settings dialog panels: keyboard binding rows, cast mode rows, pointer/audio
 // values, tab visibility and profile form persistence. Client keeps menu
 // orchestration, dialog opening and networking wiring.
+import { graphicsSettings } from './graphics-settings.js'
 import { renderSkinOptions, normalizeProfile } from './profile.js'
 import { skinName } from './skins.js'
 import { soundEffects } from './sound-effects.js'
@@ -113,6 +114,7 @@ export function createSettingsUi(app, {
   }
 
   function refreshSettings() {
+    $('clayEnabled').checked = graphicsSettings.clay()
     const cursor = getCursor()
     if (!cursor) return
     $('settingsTitle').textContent = t('settings.title')
