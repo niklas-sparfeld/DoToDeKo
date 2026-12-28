@@ -8,6 +8,8 @@
 
 ## Pending plans and sign-off
 
+- [Optional clay rendering](clay/README.md) hands off the default-on graphics setting, visual references, smooth roofs and renderer verification.
+
 - [Destructible worlds](destruction.md) links the four integrated handoffs for terrain movement, rigid destruction, the Endless Sprengplatz and excavation.
 
 - [Deep Wood quintology](deep-wood.md) covers Worlds 11–15, from the Greatwood and the Three Watches through tower specializations and combined weapons to the Gathering Storm.
