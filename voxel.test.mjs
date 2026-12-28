@@ -463,6 +463,39 @@ test('dead Riflemen draw a falling body, dust and then vanish from the scene', (
   assert.equal(meshes.length, 0)
 })
 
+test('Riflemen keep their team-relative clay or voxel style as corpses', () => {
+  const meshes = []
+  const lit = new MeshLambertMaterial({ vertexColors: true })
+  const view = rangerView(new Scene(), lit, {
+    surfaceMaterial: material => material,
+    put(geometry, material, a, h, b, w, height, d, soft) {
+      meshes.push({ geometry, material, soft })
+      return { rotation: { set() {} } }
+    },
+  })
+  const fighters = [0, 1].map(team => ({ type: 'ranger', team, a: team, b: 0, z: 0, hp: 100, yaw: 0 }))
+  const deaths = fighters.map(f => ({ ...f, time: 0 }))
+  const camp = { time: DEATH_TICKS - 4, deaths }
+  view.drawRifles(fighters, camp, null)
+  const voxels = meshes.slice()
+  assert.ok(voxels.every(mesh => !mesh.soft))
+  assert.ok(voxels.slice(2).every(mesh => mesh.material.transparent))
+
+  view.setClay(true)
+  for (const team of [0, 1]) {
+    meshes.length = 0
+    view.drawRifles(fighters, camp, { actor: { team } })
+    assert.deepEqual(meshes.map(mesh => mesh.soft), [team === 0, team === 1, team === 0, team === 1])
+    assert.equal(meshes[team].geometry, meshes[team + 2].geometry)
+    assert.notEqual(meshes[team].geometry, voxels[team].geometry)
+    assert.equal(meshes[1 - team].geometry, voxels[1 - team].geometry)
+    assert.equal(meshes[3 - team].geometry, voxels[3 - team].geometry)
+  }
+  meshes.length = 0
+  view.drawRifles(fighters, camp, null, { hero: { team: 1 } })
+  assert.deepEqual(meshes.map(mesh => mesh.soft), [false, true, false, true])
+})
+
 test('fractional snapshot times keep tracer particles using valid materials', () => {
   const mats = []
   const effects = {

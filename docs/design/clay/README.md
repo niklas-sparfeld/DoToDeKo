@@ -42,8 +42,10 @@ The viewer's voxel screenshot shares experimental lighting.
   server or shared RNG changes. Never raycast against the decorative slope
   for gameplay. Keep doors, gaps, weapon openings and build limits legible.
 - Cover Journey, Camp, Endless, Sprengplatz and first-person views. Include
-  terrain, foliage, intact and damaged buildings, ruins, units, equipment and
-  items. Preserve team colors, skin distinctions, damage states and fog.
+  terrain, foliage, friendly buildings and units, ruins, equipment and items.
+  Hostile units and siege structures use voxel geometry and their base
+  materials. Riflemen keep their team-relative style during death animations.
+  Preserve team colors, skin distinctions, damage states and fog.
   Keep grids, build ghosts, targeting rings, outlines, effects, labels and
   HUD in their existing visual language. Retain both building counters.
 

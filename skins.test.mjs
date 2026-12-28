@@ -53,5 +53,5 @@ test('player skins include Santa and build distinct overhead models', () => {
   assert.match(scene, /limb\(p, color, style, side, arm, skinId\)/)
   const camp = readFileSync(root + 'public/camp-scene.js', 'utf8')
   assert.match(camp, /function rifleman\(box, color, skinId = 'classic'\)/)
-  assert.match(camp, /manGeometry\(f\.team, skinForSeat\(g, f\.player\)\)/)
+  assert.match(camp, /manGeometry\(f\.team, skinForSeat\(g, f\.player\),/)
 })

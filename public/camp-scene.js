@@ -255,10 +255,10 @@ export function rangerView(scene, lit, effects) {
   const fog = new T.FogExp2(0xe4cdab, 0.041)
   const men = new Map(), clayMen = new Map()
   let clay = false
-  function manGeometry(team, skinId) {
-    const cache = clay ? clayMen : men
+  function manGeometry(team, skinId, soft) {
+    const cache = soft ? clayMen : men
     const key = (skinId ?? 'classic') + ':' + (team ? 1 : 0)
-    if (!cache.has(key)) cache.set(key, geometry(box => rifleman(box, colors[team ? 1 : 0], skinId), clay))
+    if (!cache.has(key)) cache.set(key, geometry(box => rifleman(box, colors[team ? 1 : 0], skinId), soft))
     return cache.get(key)
   }
   const builds = { ak: rifle, awp: awpModel, pump: pumpModel, pistol: pistolModel,
@@ -459,12 +459,14 @@ export function rangerView(scene, lit, effects) {
     // First-person bodies keep true scale for eye height; overhead riflemen
     // are enlarged so the stocky figures read clearly beside heroes and towers.
     const scale = pov ? 0.35 : 0.55
+    const viewerTeam = pov?.actor.team ?? g?.hero?.team ?? 0
     for (const f of fighters) {
       if (!f.hp || f === pov?.actor ||
           (Number.isInteger(f.player) && f.player === pov?.actor?.player && f.type === 'ranger') ||
           (f.type !== 'ranger' && f.task !== 'bearer') || f.team == null) continue
-      const mesh = manGeometry(f.team, skinForSeat(g, f.player))
-      put(mesh, lit, f.a, f.z, f.b, scale, scale * (f.crouch ? 0.8 : 1), scale).rotation.y = -f.yaw
+      const soft = clay && f.team === viewerTeam
+      const mesh = manGeometry(f.team, skinForSeat(g, f.player), soft)
+      put(mesh, lit, f.a, f.z, f.b, scale, scale * (f.crouch ? 0.8 : 1), scale, soft).rotation.y = -f.yaw
       if ((f.markTicks ?? 0) > 0 || (f.vulnTicks ?? 0) > 0) {
         const head = f.z + (pov ? 0.78 : 1.06) * (f.crouch ? 0.86 : 1)
         put(pixel, paint(0xffd166), f.a, head + 0.06, f.b, 0.085, 0.085, 0.085)
@@ -481,9 +483,11 @@ export function rangerView(scene, lit, effects) {
       const pose = deathPose(age, side)
       if (!pose) continue
       const floor = Number.isFinite(d.z) ? d.z : 0
-      const mesh = manGeometry(d.team === 1 ? 1 : 0, skinForSeat(g, d.player))
+      const team = d.team === 1 ? 1 : 0
+      const soft = clay && team === viewerTeam
+      const mesh = manGeometry(team, skinForSeat(g, d.player), soft)
       const body = put(mesh, deathMat(pose.alpha), d.a,
-        floor + pose.lift * scale, d.b, scale, scale * (d.crouch ? 0.8 : 1), scale, true)
+        floor + pose.lift * scale, d.b, scale, scale * (d.crouch ? 0.8 : 1), scale, soft)
       body.rotation.set(pose.recoil, -(d.yaw ?? 0), pose.angle, 'YXZ')
       if (age >= 10 && age <= 20) {
         const k = (age - 10) / 10

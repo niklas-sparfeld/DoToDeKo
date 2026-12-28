@@ -932,7 +932,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
   let count = 0
   let shadowPending = true
   let shadowDrawn = -1
-  function put(geo, mat, a, h, b, w = 1, height = 1, d = 1, physical = mat === lit) {
+  function put(geo, mat, a, h, b, w = 1, height = 1, d = 1, claySurface = mat === lit) {
     if (!pool[count]) {
       const m = new T.Mesh(geo, mat)
       scene.add(m)
@@ -941,7 +941,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     const mesh = pool[count++]
     mesh.visible = true
     mesh.geometry = geo
-    mesh.material = physical ? surfaceMaterial(mat) : mat
+    mesh.material = claySurface ? surfaceMaterial(mat) : mat
     mesh.castShadow = mesh.receiveShadow = mat === lit
     mesh.position.set(a, h, b)
     mesh.scale.set(w, height, d)
@@ -1029,6 +1029,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
   function character(u, ally, time, g, escort = false) {
     const stats = ally ? heroStats(u) : enemy(u)
     const color = escort ? '#37dcca' : u.task === 'escort' ? '#923747' : stats.color
+    const soft = clay && (ally || escort)
     const scale = modelScale(stats)
     const style = ally
       ? isBuilderType(u.type) ? 'plain' : ['swift', 'mage', 'guard'][u.type % 3]
@@ -1066,7 +1067,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     const h = Math.max(u.z ?? floor, floor, Number.isFinite(support) ? support : floor)
     const base = h + step + Math.abs(swing) * 0.035 * scale
     put(
-      model(id, (p) => body(p, color, style, ally, skinId)),
+      model(id, (p) => body(p, color, style, ally, skinId), soft),
       lit,
       a,
       base,
@@ -1074,12 +1075,13 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       scale,
       scale,
       scale,
+      soft,
     ).rotation.y = angle
     for (const side of [-1, 1])
       for (const arm of [true, false]) {
         const offset = side * scale * (arm ? 7 / 32 : 0.09)
         const part = put(
-          model(id + side + arm, (p) => limb(p, color, style, side, arm, skinId)),
+          model(id + side + arm, (p) => limb(p, color, style, side, arm, skinId), soft),
           lit,
           a + Math.cos(angle) * offset,
           base + scale * (arm ? 0.52 : 0.28),
@@ -1087,6 +1089,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
           scale,
           scale,
           scale,
+          soft,
         )
         const strike = arm && (shot || u.bite > g.tick + 15)
         part.rotation.set(strike ? -1.35 : side * swing * (arm ? 0.48 : -0.54), angle, 0, 'YXZ')
@@ -1095,8 +1098,9 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
   function landmark(u, friendly, time) {
     const color = friendly ? '#3efae5' : '#ff485f'
     const nexus = u.structure === 'Nexus'
-    const base = model(u.structure + color, b => landmarkModel(b, nexus, color))
-    put(base, lit, u.a, 0, u.b)
+    const soft = clay && friendly
+    const base = model(u.structure + color, b => landmarkModel(b, nexus, color), soft)
+    put(base, lit, u.a, 0, u.b, 1, 1, 1, soft)
     const size = nexus ? 0.59 : 0.24
     const gem = put(pixel, paint(color), u.a, (nexus ? 1 : 1.65) + Math.sin(time * 3) * 0.05, u.b, size, size, size)
     gem.rotation.set(0.7, time, 0.7)
