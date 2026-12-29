@@ -55,13 +55,17 @@ The viewer's voxel screenshot shares experimental lighting.
   to the existing battlefield. `scene.js` applies switches at a frame boundary,
   rebinds cached surfaces, and refreshes the shadow map. Shader failure returns
   the renderer to voxels for the life of the page and retains the preference.
-- `clay-material.js` overlays muted pigments, presses and close-up ridges on
-  the existing materials. Static packed terrain samples a continuous map field.
-  Moving parts sample their local coordinates. Prelit woods keep their baked
-  colours and fade into the original mist. Both shader paths filter fingerprint
-  ridges by projected spacing and share a deterministic mipmapped 3D texture
-  for pigment and fine relief. The software path uses a single press field
-  and skips the fine streaks and pits.
+- `clay-material.js` stores pigment and its periodic gradients together in
+  a mipmapped volume. Static terrain samples map coordinates and moving
+  parts sample local coordinates. Interpolating slopes keeps the finish
+  stable under subpixel motion. Fingerprints affect only pigment and
+  fade with distance. Software rendering skips the prints and streaks.
+- `land.js` separates height-field vertices from decorations. The terrain
+  worker supplies shared slopes for shallow turf steps in both detail levels.
+  Merged quads keep their original silhouettes. `clay-soil.js` instead meshes
+  excavated range soil as a continuous surface, sampling across tile and
+  chunk corners. Keep rigid cuts on their own occupied-face path, even
+  where they meet the soil. All gameplay heights stay voxel-exact.
 - `voxels.js` reuses the three face vertices at each box corner to bevel
   foliage, stones and exposed bank rims. `land.js` marks the drop sides.
   `terrain-lod.js` prepares the connecting triangles on unpack and counts

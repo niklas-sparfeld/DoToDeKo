@@ -1,10 +1,11 @@
+import { claySoil } from './public/clay-soil.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildDetail, buildMedium, coarseTerrain, nearTerrain, terrainBytes, terrainLod, trimDetails, unpackMesh } from './public/terrain-lod.js'
 import { Vector3 } from './public/vendor/three.module.min.js'
 import { Batch, setClayEdges } from './public/voxels.js'
 import { lightTrails, terrainGround } from './public/land.js'
-import { sectorMap, areaAt, W } from './public/world.js'
+import { sectorMap, areaAt, W, H } from './public/world.js'
 import { ruinGeometry } from './public/ruins.js'
 import { fresh } from './public/game.js'
 import { ruinFootprint } from './public/expedition.js'
@@ -86,7 +87,10 @@ test('worker payload transfers packed, relightable trails and supports turf-only
   assert.equal(canopy.count, geo.attributes.position.count)
   assert.ok(canopy.array.some(value => value > 0) && canopy.array.some(value => value === 0))
   assert.ok(canopy.array.every(value => value <= 8))
-  assert.equal(unpackMesh(result.turf).hasAttribute('clayCorner'), false)
+  const turf = unpackMesh(result.turf)
+  assert.equal(turf.hasAttribute('clayCorner'), false)
+  assert.equal(turf.attributes.claySlope.count, turf.attributes.position.count)
+  assert.ok(turf.attributes.claySlope.array.some(n => n !== 0 && n !== 127))
   const before = geo.attributes.color.array.slice()
   lightTrails(geo, { exploration: { explored: { 2: 'f'.repeat(318) } } }, 2)
   assert.notDeepEqual(geo.attributes.color.array, before)
@@ -174,4 +178,34 @@ test('rounded foliage forms a closed shell with outward-facing joins', () => {
     }
   }
   for (const n of edges.values()) assert.equal(n, 2)
+})
+
+test('clay soil joins across chunk corners without changing the excavated cells', () => {
+  const depths = new Uint8Array(W * H)
+  const id = 6 * W + 6
+  depths[id] = 2
+  const grid = new Uint8Array(32 * 32).fill(2)
+  grid[0] = 0
+  grid[1] = 1
+  const original = grid.slice()
+  const relief = new Map([[id, { grid }]])
+  const tile = (col, row) => {
+    const mesh = new Batch()
+    assert.ok(claySoil(mesh, col, row, depths, relief, () => 1))
+    return mesh
+  }
+  const nw = tile(5, 5), ne = tile(6, 5), sw = tile(5, 6), se = tile(6, 6)
+  for (const key of ['vertices', 'normals', 'colors']) {
+    const point = (mesh, i) => mesh[key].slice(i * 3, i * 3 + 3)
+    assert.deepEqual(point(nw, 33 * 33 - 1), point(se, 0))
+    for (let i = 0; i < 33; i++) {
+      assert.deepEqual(point(ne, 32 * 33 + i), point(se, i))
+      assert.deepEqual(point(sw, 33 * i + 32), point(se, 33 * i))
+    }
+  }
+  assert.ok(se.vertices[1] < 0 && se.vertices[1] > -2 / 32)
+  assert.ok(se.normals[1] > 0 && se.normals[1] < 1)
+  assert.ok(se.vertices.at(-2) === 0)
+  assert.deepEqual(original, grid)
+  assert.equal(claySoil(new Batch(), 4, 4, depths, relief, () => 1), false)
 })

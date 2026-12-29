@@ -85,18 +85,41 @@ export function coarseTerrain({ area, depth, seed, lane, version, footprint }) {
   return { board, trails, portal, ground, lines, keep: !ruins && area !== 'camp' }
 }
 
-export function unpackMesh({ position, normal, color, index, daylight, sphere, uv, canopy }) {
+export function unpackMesh({ position, normal, color, index, daylight, sphere, uv, canopy, slope }) {
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.BufferAttribute(position, 3))
   geo.setAttribute('normal', new T.BufferAttribute(normal, 3, true))
   geo.setAttribute('color', new T.BufferAttribute(color, 3, true))
   if (canopy) geo.setAttribute('clayCorner', new T.BufferAttribute(canopy, 1))
+  if (slope) geo.setAttribute('claySlope', new T.BufferAttribute(slope, 3, true))
   if (uv) geo.setAttribute('uv', new T.BufferAttribute(uv, 2))
   geo.setIndex(new T.BufferAttribute(index, 1))
   prepareClayEdges(geo)
   geo.boundingSphere = new T.Sphere(new T.Vector3(...sphere.center), sphere.radius)
   if (daylight) geo.userData.daylight = daylight
   return geo
+}
+
+// Keep the merged turf quads watertight. Give both sides of shallow
+// steps the same slope from the underlying height field. Zero marks trim
+// and tall banks, which retain their authored normals.
+function turfSlopes(mesh, heights, count, transfer) {
+  if (!mesh || !count) return
+  const p = mesh.position, slope = new Int8Array(p.length)
+  const columns = W * unit
+  for (let i = 0; i < count * 3; i += 3) {
+    const x = Math.round((p[i] + 0.5) * unit), z = Math.round((p[i + 2] + 0.5) * unit)
+    if (x < 2 || z < 2 || x > columns - 2 || z > H * unit - 2) continue
+    const k = x + z * columns
+    const a = heights[k - 2 * columns - 2], b = heights[k - 2 * columns + 1]
+    const c = heights[k + columns - 2], d = heights[k + columns + 1]
+    if (Math.max(a, b, c, d) - Math.min(a, b, c, d) > 3) continue
+    slope[i] = (a + c - b - d) * 16
+    slope[i + 1] = 127
+    slope[i + 2] = (a + b - c - d) * 16
+  }
+  mesh.slope = slope
+  transfer.push(slope.buffer)
 }
 
 export function buildDetail({ area, depth, seed, lane, version, footprint, towers, explored, turfOnly }) {
@@ -108,10 +131,11 @@ export function buildDetail({ area, depth, seed, lane, version, footprint, tower
     if (mesh.canopy) transfer.push(mesh.canopy.buffer)
     return mesh
   }
-  const { mesh, heights, lines } = turf(towers, area, seed, depth, lane, version)
+  const { mesh, heights, lines, surfaceVertices } = turf(towers, area, seed, depth, lane, version)
   const grid = new Float32Array(lines)
   transfer.push(grid.buffer, heights.buffer)
   const surface = { turf: pack(mesh), heights, grid }
+  turfSlopes(surface.turf, heights, surfaceVertices, transfer)
   if (turfOnly) return { data: surface, transfer }
   const land = landscape(area, depth, seed, lane, footprint, version)
   const batches = land.batches.map(pack).filter(Boolean)
@@ -149,10 +173,11 @@ export function buildMedium({ area, depth, seed, lane, version, footprint, tower
     if (mesh.canopy) transfer.push(mesh.canopy.buffer)
     return mesh
   }
-  const { mesh, heights, lines } = turf(towers, area, seed, depth, lane, version, true)
+  const { mesh, heights, lines, surfaceVertices } = turf(towers, area, seed, depth, lane, version, true)
   const grid = new Float32Array(lines)
   transfer.push(grid.buffer, heights.buffer)
   const surface = { turf: pack(mesh), heights, grid }
+  turfSlopes(surface.turf, heights, surfaceVertices, transfer)
   if (turfOnly) return { data: surface, transfer }
   const land = mediumLandscape(area, depth, seed, lane, footprint, version)
   const batches = land.batches.map(pack).filter(Boolean)

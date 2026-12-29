@@ -5,6 +5,7 @@ import { treeModel } from './land-models.js'
 import { radius, capture, heightOf } from './camp-map.js'
 import { hasLineOfSight } from './attack-ray.js'
 import { setClayEdges, Batch, gate, unit, body, itemModel, limb } from './voxels.js'
+import { claySoil } from './clay-soil.js'
 import { clayModel } from './clay-geometry.js'
 import { clayMaterial } from './clay-material.js'
 import { tower, towerScale, landmarkModel, barricadeModel } from './voxel-models.js'
@@ -608,7 +609,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
   // depths used by collision and saves.
   function syncRange(g) {
     let group = terrainGroups.get(1)
-    if (group?.area === 'range' && group.soil === g.range.terrain)
+    if (group?.area === 'range' && group.soil === g.range.terrain && group.soilClay === clay)
       return syncRangeStructure(g, group)
     const state = ensureRangeGround(g)
     const size = W * H
@@ -638,7 +639,8 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     }
     group.soil = g.range.terrain
     const relief = state.relief
-    const previous = group.rangeDepths
+    const previous = group.soilClay === clay ? group.rangeDepths : null
+    group.soilClay = clay
     const dirtyChunks = new Set()
     const chunkSize = 6, chunksX = Math.ceil(W / chunkSize)
     const mark = index => {
@@ -650,12 +652,11 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     } else {
       for (let i = 0; i < size; i++) {
         if (previous[i] === current[i] && group.relief.get(i)?.code === relief.get(i)?.code) continue
-        mark(i)
         const col = i % W, row = Math.floor(i / W)
-        if (col > 0) mark(i - 1)
-        if (col < W - 1) mark(i + 1)
-        if (row > 0) mark(i - W)
-        if (row < H - 1) mark(i + W)
+        // The clay filter reads across corners as well as shared sides.
+        for (let z = Math.max(0, row - 1); z <= Math.min(H - 1, row + 1); z++)
+          for (let x = Math.max(0, col - 1); x <= Math.min(W - 1, col + 1); x++)
+            if (clay || x === col || z === row) mark(z * W + x)
       }
     }
     const soilSide = new T.Color('#99643d')
@@ -673,6 +674,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       for (let row = startRow; row < Math.min(H, startRow + chunkSize); row++) {
         for (let col = startCol; col < Math.min(W, startCol + chunkSize); col++) {
           const id = row * W + col, depth = current[id]
+          if (clay && claySoil(batch, col, row, current, relief, grassShade)) continue
           const bottom = RANGE_DEPTH_BOTTOM_VOXELS
           const box = batch.at(col, row)
           const grid = relief.get(id)?.grid

@@ -697,7 +697,9 @@ function grassland(batch, towers, map, land, routeVersion, medium = false) {
     drawWalls: (sid, h) => h > 0 && !(map.lane && !relief(h)),
     wallClamp: map.lane ? (low, high) => Math.max(low, high - relief(high)) : null,
   })
-  if (medium) return { ground: terrainGround(map, heights), heights }
+  // Decorations appended below have their own shapes and normals.
+  const surfaceVertices = batch.vertexCount
+  if (medium) return { ground: terrainGround(map, heights), heights, surfaceVertices }
   // Highest surface under a small flat decoration, clamped to its own tile.
   function place(tx, ty, u, v, w, d) {
     let h = 0
@@ -791,7 +793,7 @@ function grassland(batch, towers, map, land, routeVersion, medium = false) {
       }
     }
   }
-  return { ground: terrainGround(map, heights), heights }
+  return { ground: terrainGround(map, heights), heights, surfaceVertices }
 }
 
 // The worker transfers the grid, leaving the renderer the same floor sampler.
@@ -855,7 +857,7 @@ export function gridLines(ground, lane, resolution = unit) {
 export function turf(towers, area, seed = 0, depth = 1, savedLane, routeVersion, medium = false) {
   const { map, land } = getLand(seed, area, depth, savedLane, routeVersion)
   const mesh = new Batch()
-  const { ground, heights } = grassland(mesh, towers, map, land, routeVersion, medium)
+  const { ground, heights, surfaceVertices } = grassland(mesh, towers, map, land, routeVersion, medium)
   const lines = area === 'ruins' || area === 'camp' || area === 'range' ? [] : gridLines(ground, map.lane)
-  return { mesh, ground, heights, lines }
+  return { mesh, ground, heights, lines, surfaceVertices }
 }
