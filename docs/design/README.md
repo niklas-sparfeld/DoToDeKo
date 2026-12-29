@@ -11,6 +11,7 @@
 - [Destructible worlds](destruction.md) links the four integrated handoffs for terrain movement, rigid destruction, the Endless Sprengplatz and excavation.
 
 - [Deep Wood quintology](deep-wood.md) covers Worlds 11–15, from the Greatwood and the Three Watches through tower specializations and combined weapons to the Gathering Storm.
+- [Forest rebalance plan](forest-rebalance.md) proposes shorter Worlds 11–15, forward mazes in Greatwood and mixed-trade defenses in Three Watches.
 
 - [In-game menu restructuring](in-game-menu.md) proposes the two-destination menu, How to play routing and tabbed Settings dialog.
 - [Rifleman buy menu and team sizes](rifleman-buy.md) plans shared-gold purchases, four weapon slots and AI support for larger flag fights.
