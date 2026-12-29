@@ -4,14 +4,13 @@
 import { W, H, mapAt, localTile, position } from './world.js'
 import { eyeOf, rifleRadius } from './camp-map.js'
 import { raycast } from './voxel-world.js'
-import { worldPolicy, shovelAllowed, isSprengplatz } from './world-policy.js'
+import { shovelAllowed, isSprengplatz } from './world-policy.js'
 import { applySoilColumnTarget } from './soil-ground.js'
 import {
   soilStoreOf, soilGroundOf, soilProtected, soilFoundationsOf, soilStaticVolumeOf,
   soilMaxDepthOf, commitSoilProposal, isSoilWorld, applyRangeWorldBatch,
 } from './range-terrain.js'
 import { flushRangeImpacts } from './range-impact.js'
-import { rangeStaticVolume } from './voxel-world.js'
 import { pushNotice } from './notices.js'
 
 export const SHOVEL_REACH = 2.2
@@ -149,11 +148,11 @@ function recordSoilEvent(g, event) {
   const store = soilStoreOf(g)
   if (!store) return
   const list = Array.isArray(store.soilEvents) ? store.soilEvents : (store.soilEvents = [])
-  list.push(event)
+  list.push({ ...event, tick: store.time })
   if (list.length > 32) list.splice(0, list.length - 32)
 }
 
-function studioNotice(g, player, reason) {
+function blockedNotice(g, player, reason) {
   pushNotice(g, {
     kind: 'shovel', player, text: reason, code: 'shovelBlocked',
   })
@@ -193,7 +192,7 @@ export function applySoilSwings(g, tick = g.tick ?? 0) {
       const reason = SHOVEL_HINTS.blocked
       results.push({ key: entry.key, mode, blocked: true, reason })
       recordSoilEvent(g, { tick, player: entry.player ?? 0, mode, blocked: true, reason })
-      studioNotice(g, entry.player ?? 0, reason)
+      blockedNotice(g, entry.player ?? 0, reason)
       continue
     }
     const { index, col, row } = target
@@ -201,7 +200,7 @@ export function applySoilSwings(g, tick = g.tick ?? 0) {
     if (blocked) {
       results.push({ key: entry.key, mode, index, col, row, blocked: true, reason: blocked })
       recordSoilEvent(g, { tick, player: entry.player ?? 0, mode, index, col, row, blocked: true, reason: blocked })
-      studioNotice(g, entry.player ?? 0, blocked)
+      blockedNotice(g, entry.player ?? 0, blocked)
       continue
     }
     if (edited.has(index)) {
@@ -218,7 +217,7 @@ export function applySoilSwings(g, tick = g.tick ?? 0) {
       if (targetDepth <= current || targetDepth > maxDepth) {
         const reason = SHOVEL_HINTS.blocked
         results.push({ key: entry.key, mode, index, col, row, blocked: true, reason })
-        studioNotice(g, entry.player ?? 0, reason)
+        blockedNotice(g, entry.player ?? 0, reason)
         continue
       }
       depth = applySoilColumnTarget(candidate, index, targetDepth, { fill: false })
@@ -241,6 +240,9 @@ export function applySoilSwings(g, tick = g.tick ?? 0) {
       if (!result.blocked && result.depth !== undefined) {
         result.blocked = true
         result.reason = SHOVEL_HINTS.blocked
+        const player = ordered.find(e => e.key === result.key).player
+        recordSoilEvent(g, { player, mode: result.mode, index: result.index, blocked: true, reason: result.reason })
+        blockedNotice(g, player, result.reason)
       }
     }
     return { changed: false, rejected: commit.rejected, results, terrain: commit }

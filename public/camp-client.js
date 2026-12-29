@@ -3,7 +3,7 @@ import { drawCampMinimap } from './camp-minimap.js'
 import { pingColor } from './ping.js'
 import { boardHeight, fieldMargin, worldCell } from './world.js'
 import { raycast } from './voxel-world.js'
-import { RIFLE, WEAPONS, ITEMS, SHOP_ITEMS, rifleSpread, isGrenade, ownedItems, meleeItem } from './rifle.js'
+import { RIFLE, WEAPONS, ITEMS, rifleSpread, isGrenade, ownedItems, meleeItem } from './rifle.js'
 import { shopState } from './rifle-skills.js'
 import { t as tr, content } from './i18n.js'
 import { reasonText } from './messages.js'
@@ -150,16 +150,17 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     if (app.g?.range) { toast(tr('camp.noSupply')); return }
     if (buyOpen) { closeBuy(); return }
     cancelHold()
+    buildBuyRows(shopState(app.g, me).items)
     buyOpen = true
     swapConfirm = null
     if (buyMenu) buyMenu.hidden = false
     if (document.pointerLockElement === canvas) document.exitPointerLock?.()
     renderBuy()
   }
-  function buildBuyRows() {
+  function buildBuyRows(items) {
     if (!buyList) return
     buyList.replaceChildren()
-    for (const item of SHOP_ITEMS) {
+    for (const item of items) {
       if (!item.price) continue // Pistol and knife are always carried.
       const button = document.createElement('button')
       button.type = 'button'
@@ -167,6 +168,10 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
       button.dataset.item = item.id
       const icon = document.createElement('span')
       icon.className = 'buy-icon'
+      if (item.id === 'shovel') {
+        icon.style.background = 'none'
+        icon.innerHTML = '<svg height="40" viewBox="0 0 24 24">' + SHOVEL_ICON + '</svg>'
+      }
       icon.setAttribute('aria-hidden', 'true')
       const key = document.createElement('kbd')
       key.textContent = String(buyList.children.length + 1)
@@ -203,7 +208,6 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
       buyList.append(button)
     }
   }
-  buildBuyRows()
   function renderBuy() {
     if (!buyMenu) return
     if (!buyOpen) { buyMenu.hidden = true; return }
@@ -217,7 +221,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     if (buyGold) buyGold.textContent = tr('common.goldShort', { amount: state.balance })
     if (buyHint) buyHint.textContent = swapConfirm
       ? tr('camp.buySwapHint')
-      : tr('camp.buyHint')
+      : tr('camp.buyHint', { count: buyList?.children.length })
     for (const button of buyList?.children ?? []) {
       const row = state.items.find(entry => entry.id === button.dataset.item)
       if (!row) continue
@@ -355,7 +359,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     if (e.code === 'KeyH') return
     if (!playing()) return
     if (buyOpen) {
-      if (!e.altKey && !e.shiftKey && /^(Digit|Numpad)[1-5]$/.test(e.code)) {
+      if (!e.altKey && !e.shiftKey && /^(Digit|Numpad)[1-6]$/.test(e.code)) {
         e.preventDefault()
         if (!e.repeat) buyList?.children[Number(e.code.slice(-1)) - 1]?.click()
         return
@@ -425,7 +429,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     // Ctrl+click must stay an ordinary fire input, even where the OS reports it
     // as a secondary-button click (macOS).
     const ctrlClick = e.ctrlKey && e.button === 2
-    if (!playing()) return
+    if (!playing() || buyOpen) return
     if (e.button === 2 && !ctrlClick) {
       if (me?.weapon === 'awp') {
         e.preventDefault()
@@ -437,7 +441,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
       }
       return
     }
-    if (buyOpen || (e.button !== 0 && !ctrlClick)) return
+    if (e.button !== 0 && !ctrlClick) return
     if (ctrlClick) e.preventDefault()
     if (pingArmed) {
       e.preventDefault()
@@ -518,15 +522,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
       if (ammo) ammo.textContent = detail
       button.title = (slot === 4 ? '4 / E' : String(slot)) + ' · ' + label + (detail ? ' · ' + detail : '')
     }
-    if (weaponHud && me) {
-      const def = WEAPONS[me.weapon] ?? null
-      const nameEl = $('weaponName'), maxEl = $('ammoMax'), countEl = $('ammoCount'), stateEl = $('weaponState')
-      if (nameEl) nameEl.textContent = weaponName(me.weapon)
-      if (countEl) countEl.textContent = isGrenade(me.weapon)
-        ? (me.grenades?.[me.weapon] ?? 0)
-        : def ? (me.ammoByGun?.[me.weapon] ?? 0) : 0
-      if (maxEl) maxEl.textContent = def ? '/' + def.magazine : ''
-    }
+
   }
   function update() {
     const { camp, range, paused, mode, phase } = app.g
@@ -614,19 +610,23 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
       : def ? (me.ammoByGun?.[me.weapon] ?? 0) : 0) : RIFLE.magazine
     if (weaponHud) {
       const count = $('ammoCount'), state = $('weaponState')
-      if (count) count.textContent = ammo
-      const melee = me ? meleeItem(me) : 'knife'
+      const name = $('weaponName'), max = $('ammoMax')
+      if (name && me) name.textContent = weaponName(me.weapon)
+      if (max) max.textContent = def && !def.melee ? '/' + def.magazine : ''
+      const shovel = me?.weapon === 'shovel'
+      const event = shovel && c.soilEvents?.findLast(e => e.player === me.player && c.time - e.tick < 15)
+      if (count) count.textContent = def?.melee ? '' : ammo
       if (state) state.textContent = isGrenade(me?.weapon)
         ? tr(me?.weapon === 'flash' ? 'camp.blindingHoldFire' : 'camp.explosiveHoldFire')
         : reloading ? tr('camp.weaponState.reloading', { seconds: (me.reload / 20).toFixed(1) })
-          : me?.weapon === 'shovel' ? tr('camp.shovelHint', {
-            action: me?.shovelMode === 'fill' ? tr('camp.fill') : tr('camp.dig'),
-          })
-          : me?.weapon === melee ? tr('camp.melee')
+          : shovel ? event?.blocked ? tr('notice.shovelBlocked')
+            : triggerHeld || event ? tr((triggerHeld ? triggerFill : event.mode === 'fill') ? 'camp.fill' : 'camp.dig')
+              : tr('camp.shovelHint')
+          : def?.melee ? tr('camp.melee')
             : ammo === 0 ? tr('camp.weaponState.empty')
             : def && ammo <= Math.max(2, Math.ceil(def.magazine * 0.2)) ? tr('camp.weaponState.low') : ''
       weaponHud.classList.toggle('reloading', reloading)
-      weaponHud.classList.toggle('low', !reloading && !!def && ammo <= Math.max(2, Math.ceil(def.magazine * 0.2)))
+      weaponHud.classList.toggle('low', !reloading && !!def && !def.melee && ammo <= Math.max(2, Math.ceil(def.magazine * 0.2)))
       const label = me ? (itemName(me.weapon) || tr('camp.weaponFallback')) : tr('camp.weaponFallback')
       weaponHud.title = reloading ? tr('camp.weaponState.reloadingTitle', { weapon: label })
         : isGrenade(me?.weapon) ? tr('camp.grenadeThrowTitle', { weapon: label })

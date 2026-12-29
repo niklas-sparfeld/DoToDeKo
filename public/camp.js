@@ -490,6 +490,10 @@ export function stepRifles(g) {
   const structures = (g.units ?? []).filter(u => u.structure && u.siege && u.hp > 0)
   for (const u of structures) { u.team = 1; u.z = 0 }
   if (trench) for (const u of red) {
+    // Discard stale absolute coordinates from earlier Feldstellung saves.
+    // Raiders move by route progress. Only rifle tracing needs a fixed pose.
+    delete u.a
+    delete u.b
     const [a, b] = position(u, g.width)
     u.a = a; u.b = b
     const floor = topAt(g, a, b, rifleRadius)
@@ -598,6 +602,11 @@ export function stepRifles(g) {
     }
   }
   stepMixedFillers(g, store, tealTargets, redTargets, structures)
+  if (trench) for (const u of red) {
+    delete u.a
+    delete u.b
+    delete u.z
+  }
   // Reconcile again so departures and scheduled bearer arrivals take effect
   // on the same tick without creating duplicate actors.
   reconcileMixedFillers(g)

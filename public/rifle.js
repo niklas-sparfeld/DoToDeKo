@@ -114,8 +114,8 @@ export const GRENADE_ITEMS = Object.freeze({
 })
 export const GRENADES = Object.freeze(['flash', 'explosive'])
 export const SHOP_ITEMS = Object.freeze([
-  WEAPONS.ak, WEAPONS.awp, WEAPONS.pump, WEAPONS.pistol, WEAPONS.knife, WEAPONS.shovel,
-  GRENADE_ITEMS.flash, GRENADE_ITEMS.explosive,
+  WEAPONS.ak, WEAPONS.awp, WEAPONS.pump, WEAPONS.pistol, WEAPONS.knife,
+  GRENADE_ITEMS.flash, GRENADE_ITEMS.explosive, WEAPONS.shovel,
 ])
 export const ITEMS = Object.freeze(Object.fromEntries(SHOP_ITEMS.map(item => [item.id, item])))
 export const SLOT_ITEMS = Object.freeze({

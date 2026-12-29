@@ -59,7 +59,7 @@ function dispatchAct(g, command, _role, player, receipt) {
       return rangerControl(g, h, { ...commandDetails(command), kind, type, slot, yaw, pitch })
     if (kind !== 'campInput') return 'Rifleman controls only'
     if (h.respawn) return 'Deploy first'
-    return rifleInput(h, input, g.range?.time ?? g.light?.time ?? g.greatwood?.rifle?.time ?? 0, g)
+    return rifleInput(h, input, g.range?.time ?? g.trench?.time ?? g.light?.time ?? g.greatwood?.rifle?.time ?? 0, g)
   }
   const setupResult = runHeroSetupCommand(g, command, h)
   if (setupResult !== UNHANDLED) return setupResult

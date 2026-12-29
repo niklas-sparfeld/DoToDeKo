@@ -14,7 +14,7 @@ import {
   selectWeapon, selectWeaponSlot, cycleWeapon, toggleScope, isGrenade, isPrimary,
   ownedItems, syncAmmo, rifleSpread, itemId, meleeItem,
 } from './rifle.js'
-import { worldPolicy, isSprengplatz, isTrenchworks } from './world-policy.js'
+import { worldPolicy, isSprengplatz, isTrenchworks, shovelAllowed } from './world-policy.js'
 import { queueRangeImpact, HE_RADIUS_VOXELS, HE_ENERGY, RANGE_GRENADE_REFILL_TICKS } from './range-impact.js'
 import {
   reconcileMixedFillers, isNearFriendlySpawn, hurtMixedRifleTarget,
@@ -666,7 +666,7 @@ export function shopState(g, h) {
   const atSpawn = !context && isNearFriendlySpawn(g, h)
   const baseReason = context ?? (!atSpawn ? 'Return to spawn to buy' : null)
   ensureRangerWeapon(h, launcherOptions(g))
-  const items = SHOP_ITEMS.map(item => {
+  const items = SHOP_ITEMS.filter(item => item.id !== 'shovel' || shovelAllowed(g)).map(item => {
     let owned = false, disabled = baseReason, swapFrom = null
     if (item.id === 'pistol' || item.id === 'knife') {
       owned = true
@@ -797,6 +797,7 @@ export function buyItem(g, h, rawId, { swap = false, from = null, orderId = null
   if (isSprengplatz(g)) return 'No supply economy'
   const id = itemId(rawId ?? '')
   if (id === LAUNCHER_ID && !worldPolicy(g).launcher) return 'Launcher unavailable'
+  if (id === 'shovel' && !shovelAllowed(g)) return 'Unknown item'
   if (!id || !Object.hasOwn(ITEMS, id)) return 'Unknown item'
   if (!isNearFriendlySpawn(g, h)) return 'Return to spawn to buy'
   const store = rifleBattle(g)

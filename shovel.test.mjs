@@ -13,7 +13,8 @@ import { eyeOf, rifleRadius } from './public/camp-map.js'
 import { soilLeveling, SOIL_LEVEL_DEEP_EXTRA_TICKS } from './public/construction.js'
 import { placeTower as placeTowerDirect } from './public/command-construction.js'
 import { buildTime } from './public/state.js'
-import { cell, sectorStart, sectorEnd, W, H } from './public/world.js'
+import { shopState } from './public/rifle-skills.js'
+import { position, cell, sectorStart, sectorEnd, W, H } from './public/world.js'
 import { rules } from './public/config.js'
 
 const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
@@ -94,6 +95,40 @@ test('Feldstellung is an opt-in versioned Endless TD world with soil policy and 
   const camp = fresh('camp', 1, 7)
   assert.equal(act(camp, { kind: 'deploy', type: 'ranger' }, 1), undefined)
   assert.equal(camp.party[0].meleeItem, 'knife')
+  assert.ok(!shopState(camp, camp.party[0]).items.some(item => item.id === 'shovel'))
+  assert.equal(act(camp, { kind: 'buy', item: 'shovel' }), 'Unknown item')
+  assert.equal(camp.party[0].meleeItem, 'knife')
+})
+
+test('Feldstellung movement and shovel feedback follow the running planning clock', () => {
+  const g = readyTrench()
+  const f = g.party[0]
+  ticks(g, 25)
+  place(g, f, 9, 10)
+  assert.equal(act(g, { kind: 'campInput', input: {
+    forward: 1, right: 0, yaw: Math.PI / 2, pitch: 0, fire: false,
+  } }), undefined)
+  step(g)
+  assert.ok(f.a > 9)
+  ticks(g, 6)
+  place(g, f, 9, 10)
+  swing(g, f, 10, 10)
+  assert.equal(g.trench.soilEvents.at(-1).tick, g.trench.time)
+  assert.equal(trenchDepthAt(g, tile(10, 10)), 2)
+})
+
+test('rifle tracing keeps moving raiders on their route coordinates', () => {
+  const g = readyTrench()
+  g.countdown = 1
+  for (let n = 0; n < 200 && !g.units.length; n++) step(g)
+  const u = g.units[0]
+  assert.ok(u)
+  step(g)
+  const before = position(u, g.width)
+  ticks(g, 5)
+  assert.notDeepEqual(position(u, g.width), before)
+  assert.equal(u.a, undefined)
+  assert.equal(u.b, undefined)
 })
 
 test('digging lowers in stages with the last swing closing raider footing; filling restores it', () => {
@@ -231,6 +266,7 @@ test('simultaneous last-gap closures reject atomically while parallel tiles both
   step(g)
   assert.equal(trenchDepthAt(g, tile(15, 9)), 7)
   assert.equal(trenchDepthAt(g, tile(15, 11)), 7)
+  assert.deepEqual(g.trench.soilEvents.map(e => [e.player, e.blocked]), [[1, true], [2, true]])
   // One closing swing is valid because the other gap remains open.
   for (let n = 0; n < 10; n++) step(g)
   swing(g, a, 15, 9, { player: 1 })
