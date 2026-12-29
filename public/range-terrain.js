@@ -9,7 +9,7 @@ import { raycast, traceMovement, surfaceFloor, headroomClear, topAt, rangeStatic
 import { worldPolicy, SPRENGLPATZ_ID, SPRENGLPATZ_VERSION } from './world-policy.js'
 import { rangeProtectedTile, RANGE_SPAWN_POINTS } from './range-models.js'
 import { validRangeImpact } from './range-impact.js'
-import { applyRangeStructureBatch, ensureRangeStructure } from './range-structure.js'
+import { applyRangeStructureBatch, ensureRangeStructure, rangeBuildingFoundations } from './range-structure.js'
 import {
   MAX_RANGE_DEPTH, createRangeGroundState, attachRangeGround, ensureRangeGround,
   encodeRangeGroundEdits, soilRelief,
@@ -58,6 +58,7 @@ export function proposeRangeTerrainCuts(g, impacts, options = {}) {
       if (dx * dx + dy * dy <= rifleRadius ** 2) occupied.add(b * W + a)
     }
   }
+  const foundations = rangeBuildingFoundations()
   const cuts = new Map()
   const seen = new Set()
   for (const impact of impacts) {
@@ -118,7 +119,8 @@ export function proposeRangeTerrainCuts(g, impacts, options = {}) {
         // A ray to the centre of a wall tile hits the wall even when the
         // near half is bare soil. Resolve cover per column on these tiles.
         const parts = tileOwners?.has(col + ',' + row) ? g.structureState.partsAt(col, row) : null
-        if (!parts && sheltered && (dx || dz)) {
+        const foundation = foundations.get(index)
+        if (!parts && !foundation && sheltered && (dx || dz)) {
           const top = ((grid?.[528] ?? 0) - startDepth) / 32
           if (raycast(g, sight, { a: col, b: row, z: top + 0.002 }) < 1 - 1e-5) continue
         }
@@ -127,13 +129,14 @@ export function proposeRangeTerrainCuts(g, impacts, options = {}) {
         const x0 = (col - origin.a) * 32 - 15.5, z0 = (row - origin.b) * 32 - 15.5
         for (let z = 0; z < 32; z++) for (let x = 0; x < 32; x++) {
           const i = z * 32 + x
+          if (foundation?.[i]) continue
           const depth = startDepth - (grid?.[i] ?? 0)
           const dy = Math.max(0, originZ + depth)
           const span = radius * radius - dy * dy
           const radial = (x0 + x) ** 2 + (z0 + z) ** 2
           if (radial >= span || depth === MAX_RANGE_DEPTH) continue
-          if (parts) {
-            if (parts.some(part => part.layers[0]?.[i] & 1)) continue
+          if (parts || foundation) {
+            if (parts?.some(part => part.layers[0]?.[i] & 1)) continue
             const target = { a: col + (x - 15.5) / 32, b: row + (z - 15.5) / 32, z: -depth / 32 + 0.002 }
             if (raycast(g, sight, target) < 1 - 1e-5) continue
           }

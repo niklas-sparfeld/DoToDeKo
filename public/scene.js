@@ -41,7 +41,7 @@ import { skinForSeat } from './skins.js'
 import { isSprengplatz } from './world-policy.js'
 import { rangeBlasts } from './range-blast.js'
 import { rangeObjects } from './range-models.js'
-import { ensureRangeStructure } from './range-structure.js'
+import { ensureRangeStructure, rangeBuildingFoundations } from './range-structure.js'
 import { ensureRangeGround, rangeDepthsArray, RANGE_DEPTH_BOTTOM_VOXELS } from './range-ground.js'
 import { changedStructureChunks, buildStructureChunkMesh, replaceStructureMesh, disposeStructureMesh } from './structure-mesh.js'
 
@@ -659,6 +659,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
             if (clay || x === col || z === row) mark(z * W + x)
       }
     }
+    const foundations = rangeBuildingFoundations()
     const soilSide = new T.Color('#99643d')
     const grassShade = (u, v) => 0.9 + 0.08 * Math.sin(u * 0.47 + v * 0.33)
     for (const key of dirtyChunks) {
@@ -674,17 +675,21 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       for (let row = startRow; row < Math.min(H, startRow + chunkSize); row++) {
         for (let col = startCol; col < Math.min(W, startCol + chunkSize); col++) {
           const id = row * W + col, depth = current[id]
-          if (clay && claySoil(batch, col, row, current, relief, grassShade)) continue
+          const foundation = foundations.get(id)
+          if (clay && claySoil(batch, col, row, current, relief, grassShade, foundation)) continue
           const bottom = RANGE_DEPTH_BOTTOM_VOXELS
           const box = batch.at(col, row)
           const grid = relief.get(id)?.grid
-          if (!grid) {
+          if (!grid && !foundation) {
             box(0, bottom, 0, 32, -depth - bottom, 32, depth ? '#a9794b' : '#779e46',
               depth ? 0.92 - depth * 0.048 : grassShade)
             continue
           }
           // Merge equal-height rectangles instead of drawing 1024 columns.
-          const cells = grid.slice()
+          const cells = grid?.slice() ?? new Uint8Array(1024)
+          if (foundation) for (let i = 0; i < cells.length; i++) {
+            if (foundation[i]) cells[i] = 255
+          }
           for (let i = 0; i < cells.length; i++) {
             const h = cells[i]
             if (h === 255) continue

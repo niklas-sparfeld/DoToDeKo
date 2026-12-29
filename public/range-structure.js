@@ -35,6 +35,23 @@ export function rangeStructureEntries() {
   return blueprintCache
 }
 
+let buildingFoundations = null
+export function rangeBuildingFoundations() {
+  if (buildingFoundations) return buildingFoundations
+  buildingFoundations = new Map()
+  // Keep the original ground contacts even after the masonry above breaks.
+  for (const entry of rangeStructureEntries()) {
+    if (entry.kind !== 'building') continue
+    for (const tile of entry.blueprint.tiles.values()) {
+      const base = tile.layers[0]
+      if (!base?.some(bits => bits & 1)) continue
+      const id = (entry.row + tile.dy) * W + entry.col + tile.dx
+      buildingFoundations.set(id, Uint8Array.from(base, bits => bits & 1))
+    }
+  }
+  return buildingFoundations
+}
+
 let blueprintMapCache = null
 export function rangeBlueprints() {
   if (!blueprintMapCache) {

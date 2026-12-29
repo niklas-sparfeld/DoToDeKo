@@ -99,7 +99,12 @@ frame costs.
   unversioned or other worlds keep them off. `range-impact.js` queues a
   Rifleman impact when either structural or excavation edits are permitted.
 - `public/range-models.js` owns `RANGE_AUTHORED_STEPS` on the protected rim,
-  the protected spawn/return lane and rigid foundation footprints.
+  the protected spawn/return lane and fixed scenery.
+- `public/range-structure.js` derives the permanent stone foundation columns
+  from the original building blueprint’s ground contacts. Soil cuts and saved
+  relief preserve those columns even after the building collapses.
+  `public/range-foundation-mesh.js` renders the same columns, leaving clay and
+  voxel terrain meshes to draw the excavatable soil around them.
 - `public/range-ground.js` owns the versioned sparse integer depth state
   (`g.range.terrain`, outside the rigid codec), validation, normalization,
   reset and non-enumerable runtime lookup used by collision.

@@ -46,32 +46,9 @@ export const RANGE_AUTHORED_STEPS = Object.freeze(
     Object.freeze({ col: 9 + index, row: 1, heightVoxels: height })),
 )
 
-let foundationTiles = null
-export function rangeFoundationTiles() {
-  if (foundationTiles) return foundationTiles
-  foundationTiles = new Set()
-  for (const object of rangeObjects()) {
-    // Thin range walls share a tile with exposed soil. Their live base
-    // columns are protected at voxel resolution by the excavation pass.
-    if (object.kind === 'wall') continue
-    for (const box of object.boxes) {
-      const [x, , z, w, , d] = box
-      const left = Math.floor(x - w / 2 + 0.5)
-      const right = Math.floor(x + w / 2 + 0.5 - 1e-6)
-      const near = Math.floor(z - d / 2 + 0.5)
-      const far = Math.floor(z + d / 2 + 0.5 - 1e-6)
-      for (let row = near; row <= far; row++)
-        for (let col = left; col <= right; col++)
-          if (col >= 0 && col < W && row >= 0 && row < H) foundationTiles.add(row * W + col)
-    }
-  }
-  return foundationTiles
-}
-
 export function rangeProtectedTile(col, row) {
-  if (col < 0 || col >= W || row < 0 || row >= H) return true
-  if (RANGE_PROTECTED_TILES.has(row * W + col)) return true
-  return rangeFoundationTiles().has(row * W + col)
+  return col < 0 || col >= W || row < 0 || row >= H ||
+    RANGE_PROTECTED_TILES.has(row * W + col)
 }
 
 const timber = 0x825032, timberLight = 0x995f39, timberDark = 0x593528, timberCap = 0xd59f63
@@ -153,10 +130,6 @@ export function rangeStaticModels(box) {
   for (const [a, b] of [[2, 7.6], [5, 7.6], [2, 12.4], [5, 12.4]])
     box(a, 0, b, 0.42, 0.7, 0.42, 0x805a38)
 
-  // Building floor tiles (zero-height details).
-  for (let a = 21; a <= 24; a++) for (let b = 4; b <= 7; b++)
-    box(a, 0.011, b, 0.94, 0, 0.94, (a + b) % 2 ? 0x6b655c : 0x625c54)
-
   // Immutable boundary posts around the range rim.
   for (let a = 1; a < W - 1; a += 3) {
     for (const b of [0.4, H - 1.4]) box(a, 0, b, 0.38, 0.62, 0.38, stoneDark)
@@ -227,5 +200,17 @@ export function rangeModels(box) {
   for (const object of rangeObjects()) for (const args of object.boxes) box(...args)
 }
 
-// Keep the exported protected set aligned with the foundation tiles too.
-for (const id of rangeFoundationTiles()) RANGE_PROTECTED_TILES.add(id)
+// Keep the target and trees on whole protected tiles. Building footings and
+// the thin timber walls share editable tiles and are handled per voxel.
+for (const object of rangeObjects()) {
+  if (object.kind !== 'target' && object.kind !== 'tree') continue
+  for (const [x, , z, w, , d] of object.boxes) {
+    const left = Math.floor(x - w / 2 + 0.5)
+    const right = Math.ceil(x + w / 2 + 0.5)
+    const near = Math.floor(z - d / 2 + 0.5)
+    const far = Math.ceil(z + d / 2 + 0.5)
+    for (let row = near; row < far; row++)
+      for (let col = left; col < right; col++)
+        if (col >= 0 && col < W && row >= 0 && row < H) RANGE_PROTECTED_TILES.add(row * W + col)
+  }
+}

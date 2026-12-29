@@ -3,7 +3,7 @@ import { paint, unit } from './voxels.js'
 
 // Only the excavatable height field goes through this filter. A structural
 // cut can have overhangs and openings, so it must keep its occupied faces.
-export function claySoil(batch, col, row, depths, relief, grassShade) {
+export function claySoil(batch, col, row, depths, relief, grassShade, foundation) {
   const tile = row * W + col
   const depth = depths[tile]
   let flat = true
@@ -60,7 +60,7 @@ export function claySoil(batch, col, row, depths, relief, grassShade) {
     const soil = mix * (0.92 - cut * 0.048) * (1 - 0.36 * bank)
     batch.addVertex(u, -cut / unit, v, dx * inv, inv, dz * inv,
       grass.r * turf + earth.r * soil, grass.g * turf + earth.g * soil, grass.b * turf + earth.b * soil)
-    if (x && z) {
+    if (x && z && !foundation?.[(z - 1) * unit + x - 1]) {
       const i = base + z * (unit + 1) + x
       batch.addTriangle(i - unit - 2, i - 1, i)
       batch.addTriangle(i - unit - 2, i, i - unit - 1)

@@ -4,6 +4,7 @@ import { clayModel } from './clay-geometry.js'
 import { flags, fires, radius, flagOwner, rangerEye, crouchEye, surface } from './camp-map.js'
 import { campModels, yardModels } from './cover-models.js'
 import { rangeModels, rangeStaticModels } from './range-models.js'
+import { appendRangeFoundations } from './range-foundation-mesh.js'
 import { isSprengplatz } from './world-policy.js'
 import { yardFires } from './world.js'
 import { pingColor, PING_TICKS } from './ping.js'
@@ -36,9 +37,11 @@ export function deathPose(age, side = 1) {
     alpha,
   }
 }
+const tileBoxes = box => (x, y, z, w, h, d, color) =>
+  box(x * unit, y * unit, z * unit, w * unit, h * unit, d * unit, color)
+
 function geometry(build, clay = false) {
-  const emit = box => build((x, y, z, w, h, d, color) => box(x * unit, y * unit, z * unit,
-    w * unit, h * unit, d * unit, color))
+  const emit = box => build(tileBoxes(box))
   if (clay) return clayModel(emit).geometry()
   const batch = new Batch()
   emit(batch.at(0, 0))
@@ -82,7 +85,10 @@ export function rangeCamp() {
 }
 
 export function rangeBaseCamp() {
-  return geometry(box => rangeStaticModels(box))
+  const batch = new Batch()
+  rangeStaticModels(tileBoxes(batch.at(0, 0)))
+  appendRangeFoundations(batch)
+  return batch.geometry()
 }
 
 // Stocky dwarf rifleman in team colours: broad hat with a team crown, long

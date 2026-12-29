@@ -4,6 +4,7 @@
 import { W, H } from './world.js'
 import { SPRENGLPATZ_ID, isSprengplatz } from './world-policy.js'
 import { rangeProtectedTile } from './range-models.js'
+import { rangeBuildingFoundations } from './range-structure.js'
 
 export const RANGE_TERRAIN_VERSION = 1
 export const MAX_RANGE_DEPTH = 8
@@ -90,6 +91,7 @@ function decodeDepths(payload, generation, relief = new Map()) {
   if (!Array.isArray(payload.depths) || payload.depths.length > maxTiles)
     throw Error('Invalid terrain depths')
   const depths = new Map()
+  const foundations = rangeBuildingFoundations()
   let previous = -1
   for (const entry of payload.depths) {
     if (!Array.isArray(entry) || (entry.length !== 2 && entry.length !== 3)) throw Error('Invalid terrain depth entry')
@@ -116,6 +118,10 @@ function decodeDepths(payload, generation, relief = new Map()) {
       if (pos !== grid.length || !grid.includes(0)) throw Error('Invalid terrain floor')
       relief.set(index, { grid, code })
     }
+    const foundation = foundations.get(index)
+    const grid = relief.get(index)?.grid
+    if (foundation?.some((stone, i) => stone && grid?.[i] !== depth))
+      throw Error('Excavated building foundation')
     depths.set(index, depth)
   }
   return depths

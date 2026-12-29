@@ -4,11 +4,12 @@ import { fresh, step, snapshotState, restoreState } from './public/game.js'
 import { act } from './tests/helpers.mjs'
 import { SPRENGLPATZ_ID, worldPolicy } from './public/world-policy.js'
 import { RANGE_AUTHORED_STEPS, rangeProtectedTile } from './public/range-models.js'
-import { rangeDepthAt, attachRangeGround, createRangeGroundState, validateRangeGroundEdits, MAX_RANGE_DEPTH } from './public/range-ground.js'
+import { rangeDepthAt, attachRangeGround, createRangeGroundState, validateRangeGroundEdits, soilRelief, MAX_RANGE_DEPTH } from './public/range-ground.js'
 import { applyRangeWorldBatch, validateRangeTerrainExits, RANGE_MOVEMENT_PROFILE } from './public/range-terrain.js'
 import { directedEdge } from './public/navigation.js'
 import { resolveMovementProfile } from './public/movement.js'
-import { topAt, raycast } from './public/voxel-world.js'
+import { encodeStructureEdits } from './public/structure-damage.js'
+import { topAt, groundFloor, raycast } from './public/voxel-world.js'
 import { rifleRadius, rangerHeight } from './public/camp-map.js'
 import { terrainBase } from './public/terrain.js'
 import { mapAt, W } from './public/world.js'
@@ -99,7 +100,6 @@ test('explosives dig a radial crater that deepens to a cap while preserving prot
       rim = Math.max(rim, value)
     }
   assert.ok(-32 * topAt(g, 7, 11, 0, 0) > rim, 'the center is deeper than its rim')
-  assert.equal(rangeDepthAt(g, tile(22, 5)), 0, 'building foundations stay intact')
   assert.equal(rangeDepthAt(g, tile(3, 10)), 0, 'the spawn strip stays intact')
   assert.ok(topAt(g, 7, 11, 0.16, rangerHeight) < 0)
   const hit = raycast(g, { a: 7, b: 11, z: 1 }, { a: 7, b: 11, z: -1 })
@@ -203,6 +203,39 @@ test('excavation protects the whole player footprint and spawn marker supports',
   for (const a of [8, 9]) for (const b of [14, 15]) assert.equal(rangeDepthAt(g, tile(a, b)), 0)
   assert.equal(rangeDepthAt(g, tile(5, 7)), 0)
   assert.ok(rangeDepthAt(g, tile(10, 14)) > 0)
+})
+
+test('building footings preserve only ground contacts, including after collapse and restore', () => {
+  const g = range()
+  const footing = [21.75, 4.25], soil = [22.08, 4.22]
+  const mixedTile = tile(22, 4), interior = tile(22, 5)
+  assert.equal(apply(g, rocket(1, ...soil), rocket(2, 22, 5)).terrain.changed, true)
+  assert.equal(groundFloor(g, ...footing), 0)
+  assert.ok(groundFloor(g, ...soil) < 0, 'soil on the pillar tile is excavatable')
+  assert.ok(rangeDepthAt(g, interior) > 0, 'the roof leaves open ground underneath')
+
+  // Serialize a collapsed building using the regular rigid edit codec.
+  const owner = g.structureState.ownerAt('building')
+  owner.removed = new Set(owner.blueprint.cells.keys())
+  owner.revision = ++g.structureState.revision
+  g.range.edits = encodeStructureEdits(g.structureState)
+  const copy = {}
+  assert.equal(restoreState(copy, structuredClone(snapshotState(g))), true)
+  assert.equal(topAt(copy, ...footing), 0, 'the pillar itself is gone')
+  for (let i = 3; i <= 5; i++) apply(copy, rocket(i, ...soil, groundFloor(copy, ...soil)))
+  assert.equal(groundFloor(copy, ...soil), -MAX_RANGE_DEPTH / 32)
+  assert.equal(groundFloor(copy, ...footing), 0)
+  const a = footing[0], b = footing[1]
+  assert.equal(raycast(copy, { a, b, z: 1 }, { a, b, z: -1 }), 0.5)
+
+  const current = structuredClone(snapshotState(copy))
+  assert.equal(restoreState({}, current), true)
+  const grid = copy.rangeGroundState.relief.get(mixedTile).grid.slice()
+  grid[24 * 32 + 8] -= 1
+  const entry = current.game.range.terrain.depths.find(([id]) => id === mixedTile)
+  entry[2] = soilRelief(grid).code
+  assert.equal(validateRangeGroundEdits(current.game.range.terrain), false)
+  assert.equal(restoreState({}, current), false)
 })
 
 test('simultaneous blasts keep a deep climbable crater and wall damage under one revision', () => {
