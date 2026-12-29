@@ -340,9 +340,11 @@ function footprint(g, a, b, radius, head, ceiling = false, skipRelief = false, g
 // Traverse whole tiles first. Only attached geometry needs voxel traversal.
 // Return the first fraction along [from,to), or Infinity for clear sight.
 // Optional query carries live object identities only during this trace.
-// Terrain and unowned scenery win ties with an owned volume.
+// Terrain and unowned scenery win ties with an owned volume. Passing
+// { ignoreTerrain: true } tests only rigid geometry, leaving terrain relief
+// out of cover queries such as later blasts over excavated ground.
 const raycastOut = []
-export function raycast(g, from, to, query) {
+export function raycast(g, from, to, query, options) {
   if (query) {
     query.outOfBounds = false
     query.owner = null
@@ -354,22 +356,26 @@ export function raycast(g, from, to, query) {
   }
   const x = from.a + 0.5, z = from.b + 0.5, y = from.z
   const dx = to.a - from.a, dz = to.b - from.b, dy = to.z - y
+  const terrain = options?.ignoreTerrain !== true
   let col = enter(x, dx), row = enter(z, dz), t = 0
   const out = raycastOut
   while (t < 1) {
     const a = crossing(col, x, dx), b = crossing(row, z, dz), end = Math.min(a, b, 1)
     const base = resolve(g, col, row, out)
-    if (y + dy * t < base) {
-      if (query && base === Infinity) query.outOfBounds = true
-      return t
-    }
-    let hit = dy < 0 ? (base - y) / dy : Infinity
-    // Excavated soil can rise to the original surface above its lowest column.
-    const upper = base < 0 && isSprengplatz(g) ? 0 : base + 4 / 32
-    if (y + dy * (dy < 0 ? end : t) < upper) {
-      const heights = relief(out)
-      if (heights) hit = traceGround(heights,
-        (x - col) * 32, (y - base) * 32, (z - row) * 32, dx * 32, dy * 32, dz * 32, t, end)
+    let hit = Infinity
+    if (terrain) {
+      if (y + dy * t < base) {
+        if (query && base === Infinity) query.outOfBounds = true
+        return t
+      }
+      hit = dy < 0 ? (base - y) / dy : Infinity
+      // Excavated soil can rise to the original surface above its lowest column.
+      const upper = base < 0 && isSprengplatz(g) ? 0 : base + 4 / 32
+      if (y + dy * (dy < 0 ? end : t) < upper) {
+        const heights = relief(out)
+        if (heights) hit = traceGround(heights,
+          (x - col) * 32, (y - base) * 32, (z - row) * 32, dx * 32, dy * 32, dz * 32, t, end)
+      }
     }
     for (let i = 0; i < out.length; i++) {
       const part = out[i]

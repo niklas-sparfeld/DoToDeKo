@@ -106,7 +106,7 @@ export function proposeRangeTerrainCuts(g, impacts, options = {}) {
     for (let row = minRow; row <= maxRow && !sheltered; row++) {
       for (let col = minCol; col <= maxCol; col++) {
         const index = row * W + col
-        if (staticVolume.get(index) || tileOwners?.has(col + ',' + row) || state.depths.has(index)) {
+        if (staticVolume.get(index) || tileOwners?.has(col + ',' + row)) {
           sheltered = true
           break
         }
@@ -128,7 +128,7 @@ export function proposeRangeTerrainCuts(g, impacts, options = {}) {
         const foundation = foundations.get(index)
         if (!parts && !foundation && sheltered && (dx || dz)) {
           const top = ((grid?.[528] ?? 0) - startDepth) / 32
-          if (raycast(g, sight, { a: col, b: row, z: top + 0.002 }) < 1 - 1e-5) continue
+          if (raycast(g, sight, { a: col, b: row, z: top + 0.002 }, null, { ignoreTerrain: true }) < 1 - 1e-5) continue
         }
         // Sample column centres in voxel space against the pre-batch surface.
         let added = cuts.get(index)
@@ -155,7 +155,7 @@ export function proposeRangeTerrainCuts(g, impacts, options = {}) {
           if (parts || foundation) {
             if (parts?.some(part => part.layers[0]?.[i] & 1)) continue
             const target = { a: col + (x - 15.5) / 32, b: row + (z - 15.5) / 32, z: -depth / 32 + 0.002 }
-            if (raycast(g, sight, target) < 1 - 1e-5) continue
+            if (raycast(g, sight, target, null, { ignoreTerrain: true }) < 1 - 1e-5) continue
           }
           if (!added) cuts.set(index, added = new Uint8Array(1024))
           const depthNoise = valueNoise2(seed ^ 0x2545f491, vx / 6.5 - 2.3, vz / 6.5 + 4.9) * 2 - 1

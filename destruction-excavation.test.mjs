@@ -205,6 +205,28 @@ test('excavation protects the whole player footprint and spawn marker supports',
   assert.ok(rangeDepthAt(g, tile(10, 14)) > 0)
 })
 
+test('later explosions deepen damaged neighbours instead of stopping at tile edges', () => {
+  const g = range()
+  const old = g.rangeGroundState
+  const centre = tile(23, 15), neighbour = tile(24, 15)
+  const ground = createRangeGroundState({ generation: g.range.generation, revision: old.revision })
+  ground.depths.set(centre, 4)
+  ground.depths.set(neighbour, 1)
+  ground.payload = null
+  ground.depthsRef = undefined
+  attachRangeGround(g, ground)
+  const he = {
+    tick: 0, projectileId: 2, shooterId: 1, role: 'ranger', weapon: 'explosive',
+    origin: { a: 23, b: 15, z: -4 / 32 + 0.08 }, direction: { a: 0, b: 0, z: 0 },
+    radiusVoxels: 102, energy: 120,
+  }
+  const result = apply(g, he)
+  assert.equal(result.terrain.rejected, null)
+  assert.equal(result.terrain.changed, true)
+  assert.ok(rangeDepthAt(g, centre) > 4)
+  assert.ok(rangeDepthAt(g, neighbour) > 1, 'existing crater wall must not shield the neighbour')
+})
+
 test('building footings preserve only ground contacts, including after collapse and restore', () => {
   const g = range()
   const footing = [21.75, 4.25], soil = [22.08, 4.22]

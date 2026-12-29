@@ -114,6 +114,8 @@ frame costs.
   validation (including live players and every standable/jump landing floor),
   atomic soil rejection, and shared geometry revision commits. Runtime soil is
   staged against surviving rigid solids; rejected soil keeps rigid results.
+  Later explosions test rigid cover only, so earlier craters do not shield
+  neighboring ground or clip craters at tile edges.
 - `public/range.js` uses the profile and debt in `rangeTravel`, validates
   bounded saved debt and normalizes forged values, and dispatches one combined
   rigid/soil batch per tick. Reset clears depths, debt, edits and ordnance with
