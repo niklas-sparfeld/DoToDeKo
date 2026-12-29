@@ -23,6 +23,8 @@
 
 ## Research and proposals
 
+- [Maul War](maul-war.md) proposes a competitive maze defense against an AI captain, with income from sending creeps and a later siege experiment.
+
 - [The Greatwood siege proposal](greatwood-siege.md) targets a long final battle with a central flag fight, long mazes and a Nexus assault.
 - [Tower defense competitor research](tower-defense-research.md) compares 27 games and collects ideas from whole campaigns to individual UI details. Start with the [playtest priorities](tower-defense-research.md#playtest-priorities) for a shortlist.
 - [Economies for future Acts](finished-worlds.md) compares four later expeditions and preserves the opening budget experiment.
