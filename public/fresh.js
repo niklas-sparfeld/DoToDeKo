@@ -13,6 +13,9 @@ import { cancelTowerMove } from './relocate.js'
 import { saveCheckpoint } from './checkpoints.js'
 import { resolveMode, endlessAreas, worldDefFor, findWorld, legacyWorldForArea } from './modes.js'
 import { remapTiles } from './continuation.js'
+import { isTrenchworks } from './world-policy.js'
+import { normalizeTrenchState } from './trench-ground.js'
+import { DEEP_MOVEMENT_PROFILE, RAIDER_MOVEMENT_PROFILE } from './movement.js'
 
 export function freshBase(mode = 'journey', depth = 1, seed = randomSeed(), difficulty = 'normal', area, world, extra = {}) {
   const resolved = resolveMode(mode, area, world)
@@ -82,6 +85,11 @@ export function freshBase(mode = 'journey', depth = 1, seed = randomSeed(), diff
   if (area === 'ruins') setupLane(g)
   if (routeVersion && depth >= 6 && !g.camp) setupLight(g, { preserveGold: isAct1(g) })
   if (isAct1(g)) initializeAct1(g)
+  if (isTrenchworks(g)) {
+    normalizeTrenchState(g)
+    g.movementProfile = DEEP_MOVEMENT_PROFILE
+    g.raiderMovementProfile = RAIDER_MOVEMENT_PROFILE
+  }
   if (selectedEndless) {
     g.epoch = depth - 1
     if (depth >= 4 && area !== 'ruins') {

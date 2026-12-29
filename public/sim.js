@@ -1,7 +1,8 @@
 import { grantGreatwoodGold } from './greatwood.js'
 import { forestRow } from './forest-layout.js'
 import { attackRay, aimPoint, endpoints, exposed, muzzle } from './attack-ray.js'
-import { pointOpen, slide, overlapsSite, reachablePoint } from './navigation.js'
+import { pointOpen, slide, overlapsSite, reachablePoint, directedEdge, walker } from './navigation.js'
+import { resolveRaiderProfile } from './movement.js'
 import {
   rules, currentWave, waves, waveSize, waveScale, difficultyAttack, heroStats, heroSpeed, heroDamageScale,
   skill, enemy, item, towerStats, structure, range, buffTotal, attackTiming,
@@ -16,6 +17,9 @@ import { halt, clearOrders, revive, distance, clearBuffs, clearStatus } from './
 import { reap } from './rewards.js'
 import { stepCamp, stepRifles } from './camp.js'
 import { stepRange } from './range.js'
+import { stepSoilWorld } from './shovel.js'
+import { isTrenchworks } from './world-policy.js'
+import { tickTowerSoilLeveling, soilLeveling, commitLevelSite, snapshotGround, restoreGroundSnapshot } from './construction.js'
 import { stepRifleSkills } from './rifle-skills.js'
 import { winchCrew, flagBattle, captureLight, movePatrols, resolveLight, waveStep } from './light.js'
 import { isRookArena, stepRook, spawnRookStream, rookDefeated } from './rook.js'
@@ -375,10 +379,27 @@ function tickRelocate(g, h, order) {
       h.skipped = (h.skipped ?? 0) + 1
       return false
     }
-    if (g.phase === 'play') g.combatMoveUsed = true
+    const leveling = soilLeveling(g, dest)
+    const oldI = tower.i
     tower.i = dest
+    let shallowSnap = null
+    if (leveling.mode === 'shallow') {
+      shallowSnap = snapshotGround(g)
+      const leveled = commitLevelSite(g, dest)
+      if (!leveled.changed && !leveled.already) {
+        tower.i = oldI
+        restoreGroundSnapshot(g, shallowSnap)
+        cancelTowerMove(g)
+        h.reason = 'No route to build site'
+        h.skipped = (h.skipped ?? 0) + 1
+        return false
+      }
+    }
+    if (g.phase === 'play') g.combatMoveUsed = true
     tower.rangeBonus = specialAt(g, dest)?.range ?? 0
-    tower.building = buildTime(g)
+    tower.building = buildTime(g) + (leveling.mode === 'deep' ? leveling.extraTicks : 0)
+    if (leveling.mode === 'deep') tower.levelExtra = leveling.extraTicks
+    else delete tower.levelExtra
     tower.epoch = g.epoch
     delete tower.robot
     g.towerMove = null
@@ -716,15 +737,22 @@ export function step(g) {
   const watchPlay = threeWatchesPlay || forkedPathPlay || ironwoodPlay || gatheringStormPlay
   tickThreeWatchesOpenClock(g, threeWatchesPlay, forkedPathPlay, ironwoodPlay)
   for (const t of g.towers) if (t.building) t.building--
+  tickTowerSoilLeveling(g)
   walk(g)
   dispatchBlueprintJobs(g)
   if (g.light && g.phase === 'play') movePatrols(g, travel)
   if (isGreatwood(g) && g.phase === 'play') moveGreatwoodPatrols(g)
-  if (flagBattle(g) || isGreatwood(g)) stepRifles(g)
+  if (flagBattle(g) || isGreatwood(g) || isTrenchworks(g)) stepRifles(g)
   updateExploration(g)
   updateGroundItems(g)
   if (stepApproach(g, threeWatchesPlay)) return
-  if (g.phase === 'plan') return tickPlanPhase(g)
+  if (g.phase === 'plan') {
+    if (isTrenchworks(g)) {
+      stepRifleSkills(g)
+      stepSoilWorld(g)
+    }
+    return tickPlanPhase(g)
+  }
   const greatwoodPlay = isGreatwood(g)
   g.shots = g.shots.filter((s) => --s.life > 0)
   if (g.area === 'ruins') return stepRuins(g)
@@ -736,7 +764,8 @@ export function step(g) {
   if (ironwoodPlay || gatheringStormPlay) tickIronwoodEffects(g)
   moveRaiders(g, end, watchPlay)
   resolveBreaches(g)
-  if (flagBattle(g) || isGreatwood(g)) stepRifleSkills(g)
+  if (flagBattle(g) || isGreatwood(g) || isTrenchworks(g)) stepRifleSkills(g)
+  if (isTrenchworks(g)) stepSoilWorld(g)
   fireTowers(g)
   if (isGreatwood(g)) fireGreatwoodSiege(g)
   const down = new Set(g.party.filter((h) => h.respawn))
@@ -880,6 +909,17 @@ function spawnWave(g, wave, start, threeWatchesPlay) {
 }
 
 function moveRaiders(g, end, threeWatchesPlay) {
+  const profile = resolveRaiderProfile(g)
+  const edgeCache = new Map()
+  const edgeCost = (from, to) => {
+    if (!profile || from === to) return 0
+    const key = from + '>' + to
+    if (edgeCache.has(key)) return edgeCache.get(key)
+    const value = directedEdge(g, from, to, profile, { body: walker })
+    const result = value === null ? null : value / 1000
+    edgeCache.set(key, result)
+    return result
+  }
   for (const u of g.units) {
     if (u.task || u.structure || !(u.hp > 0)) continue
     if (u.stun > 0) {
@@ -903,10 +943,17 @@ function moveRaiders(g, end, threeWatchesPlay) {
       continue
     }
     const length = stepLength(u.i, u.to, g.width)
+    const extra = edgeCost(u.i, u.to)
+    if (extra === null) {
+      u.to = u.i
+      u.p = 0
+      continue
+    }
+    const span = length + extra
     const travel = enemy(u).speed * (specialAt(g, u.i)?.speed ?? 1) * slowFactor(u)
-    u.p += travel / length
+    u.p += travel / Math.max(1e-6, span)
     if (u.p >= 1) {
-      const remaining = (u.p - 1) * length
+      const remaining = (u.p - 1) * span
       // Glide through shallow bends. Keep the maze delay for sharp turns.
       const next = g.next[u.to]
       const dx = x(u.to, g.width) - x(u.i, g.width)
@@ -920,7 +967,8 @@ function moveRaiders(g, end, threeWatchesPlay) {
         u.p = 0
       } else {
         u.to = next
-        u.p = remaining / stepLength(u.i, u.to, g.width)
+        const nextExtra = edgeCost(u.i, u.to)
+        u.p = nextExtra === null ? 0 : remaining / Math.max(1e-6, stepLength(u.i, u.to, g.width) + nextExtra)
       }
     }
     if (u.i === end) u.reachedKeep = true

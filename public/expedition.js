@@ -11,7 +11,7 @@ import {
 } from './watch-trades.js'
 import { worldDefFor, worldProgressionIndex } from './modes.js'
 import { content } from './i18n.js'
-import { SPRENGLPATZ_ID, isSprengplatz } from './world-policy.js'
+import { SPRENGLPATZ_ID, TRENCHWORKS_ID, isSprengplatz, isTrenchworks } from './world-policy.js'
 
 export const RANGER = 'ranger'
 export const BUILDER = WORKER
@@ -44,6 +44,7 @@ function withBlueprint(g, choices) {
 }
 export function availableCharacters(g) {
   if (isSprengplatz(g)) return [RANGER]
+  if (isTrenchworks(g)) return [BUILDER, RANGER]
   if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) return withBlueprint(g, [BUILDER])
   if (g.mode === 'journey' && g.discovered == null) {
     if (g.camp) return expandCharacters(rules.progression[4]?.characters)
@@ -123,6 +124,7 @@ export const levelLimit = g => isSprengplatz(g) ? 0 : learning(g) ? rules.progre
 export const areaName = g => {
   if (!g) return null
   if (isSprengplatz(g)) return content('world', SPRENGLPATZ_ID, 'name', 'Sprengplatz')
+  if (isTrenchworks(g)) return content('world', TRENCHWORKS_ID, 'name', 'Feldstellung')
   const forestDef = isForestBoard(g) ? worldDefFor(g) : null
   if (forestDef) return content('world', forestDef.id, 'name', forestDef.name)
   if (isThreeWatches(g)) return content('world', 'three-watches', 'name', 'The Three Watches')

@@ -5,9 +5,25 @@ export const MAX_MOVEMENT_DEBT = 1_000_000
 
 const FIELDS = ['maxUp', 'maxDown', 'upCost', 'downCost']
 
+// Optional maxTrench rejects footing on deep excavated ground as a shared
+// planning and walking predicate, even when noisy relief would allow a
+// gradual sequence of smaller voxel steps.
+export const SOIL_MOVEMENT_PROFILE = Object.freeze({
+  maxUp: 8, maxDown: 16, upCost: 50, downCost: 25, maxTrench: 8,
+})
+export const DEEP_MOVEMENT_PROFILE = Object.freeze({
+  maxUp: 16, maxDown: 20, upCost: 25, downCost: 15, maxTrench: 16,
+})
+export const RAIDER_MOVEMENT_PROFILE = Object.freeze({
+  maxUp: 7, maxDown: 8, upCost: 120, downCost: 60, maxTrench: 7,
+})
+
 export function validMovementProfile(profile) {
-  return !!profile && typeof profile === 'object' &&
-    FIELDS.every(key => Number.isInteger(profile[key]) && profile[key] >= 0)
+  if (!profile || typeof profile !== 'object') return false
+  if (!FIELDS.every(key => Number.isInteger(profile[key]) && profile[key] >= 0)) return false
+  if (profile.maxTrench !== undefined &&
+      !(Number.isInteger(profile.maxTrench) && profile.maxTrench >= 0)) return false
+  return true
 }
 
 export function movementProfile(profile) {
@@ -42,7 +58,16 @@ export function resolveMovementProfile(g, actor, explicit) {
 }
 
 export function profileSignature(profile) {
-  return profile ? FIELDS.map(key => profile[key]).join('/') : ''
+  return profile ? FIELDS.map(key => profile[key]).join('/') + '/' + (profile.maxTrench ?? '') : ''
+}
+
+export function resolveRaiderProfile(g) {
+  const own = g?.raiderMovementProfile
+  if (own && typeof own === 'object') {
+    const profile = movementProfile(own)
+    if (profile) return profile
+  }
+  return null
 }
 
 // Positive voxel differences are rises, negative differences are drops.

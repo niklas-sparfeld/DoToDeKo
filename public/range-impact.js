@@ -3,7 +3,7 @@
 // checked before allocating any edit state, so unknown worlds stay unchanged.
 import { GRENADE_ITEMS } from './rifle.js'
 import { MAX_IMPACT_RADIUS, MAX_IMPACT_ENERGY } from './structure-damage.js'
-import { worldPolicy } from './world-policy.js'
+import { worldPolicy, isSprengplatz, isTrenchworks } from './world-policy.js'
 
 export const ROCKET_SPEED = 1.35
 export const ROCKET_RADIUS_VOXELS = 32
@@ -69,12 +69,19 @@ export function createRangeImpact(fields) {
   return validRangeImpact(impact) ? impact : null
 }
 
+export function soilEditStore(g) {
+  if (isSprengplatz(g)) return g.range ?? null
+  if (isTrenchworks(g)) return g.trench ?? null
+  return null
+}
+
 export function beginRangeImpactTick(g) {
-  if (!g?.range) return []
-  const pending = g.range.pendingImpacts ?? []
+  const store = soilEditStore(g)
+  if (!store) return []
+  const pending = store.pendingImpacts ?? []
   if (!Array.isArray(pending)) {
-    g.range.pendingImpacts = []
-    return g.range.pendingImpacts
+    store.pendingImpacts = []
+    return store.pendingImpacts
   }
   pending.length = 0
   return pending
@@ -82,13 +89,14 @@ export function beginRangeImpactTick(g) {
 
 export function queueRangeImpact(g, fields) {
   // Early return before allocating edit state for worlds without permission.
-  if (!g || !g.range) return false
+  const store = soilEditStore(g)
+  if (!store) return false
   const policy = worldPolicy(g)
   if (!policy.structural && !policy.excavation) return false
   const impact = createRangeImpact(fields)
   if (!impact) return false
-  const pending = Array.isArray(g.range.pendingImpacts)
-    ? g.range.pendingImpacts : (g.range.pendingImpacts = [])
+  const pending = Array.isArray(store.pendingImpacts)
+    ? store.pendingImpacts : (store.pendingImpacts = [])
   pending.push(impact)
   return true
 }
@@ -96,7 +104,7 @@ export function queueRangeImpact(g, fields) {
 // Flush one ordered batch per tick. Keep only the latest batch so the
 // simulation never retains an unbounded event log.
 export function flushRangeImpacts(g) {
-  const r = g?.range
+  const r = soilEditStore(g)
   if (!r) return null
   const pending = Array.isArray(r.pendingImpacts) ? r.pendingImpacts : []
   const impacts = pending.slice()
@@ -104,7 +112,7 @@ export function flushRangeImpacts(g) {
   else r.pendingImpacts = []
   if (!impacts.length) return null
   const batch = {
-    tick: g.tick,
+    tick: isSprengplatz(g) ? g.tick : (g.tick ?? r.time ?? 0),
     generation: Number.isInteger(r.generation) ? r.generation : 1,
     impacts,
   }

@@ -54,6 +54,7 @@ test('Endless offers every campaign world with its map, roster and rules', () =>
     rules.progression[13].title,
     rules.progression[14].title,
     rules.progression[15].title,
+    'Feldstellung',
     'Sprengplatz',
   ])
   assert.equal(worlds.at(-1).id, 'sprengplatz')
@@ -73,6 +74,16 @@ test('Endless offers every campaign world with its map, roster and rules', () =>
       assert.equal(restoreState(restoredRange, JSON.parse(JSON.stringify(snapshotState(g)))), true, 'sprengplatz')
       assert.equal(restoredRange.world, 'sprengplatz')
       assert.equal(restoredRange.area, 'range')
+      continue
+    }
+    if (world.id === 'trenchworks') {
+      assert.equal(world.world, null)
+      assert.deepEqual(availableCharacters(g), [-1, 'ranger'])
+      assert.equal(g.phase, 'plan')
+      const restoredTrench = {}
+      assert.equal(restoreState(restoredTrench, JSON.parse(JSON.stringify(snapshotState(g)))), true, 'trenchworks')
+      assert.equal(restoredTrench.world, 'trenchworks')
+      assert.equal(restoredTrench.area, 'trenchworks')
       continue
     }
     if (world.id === 'greatwood') {

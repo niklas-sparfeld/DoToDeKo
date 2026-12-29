@@ -7,7 +7,7 @@ import { isForestBoard } from './world.js'
 export const checkpoints = new WeakMap()
 
 export function install(g, state) {
-  const runtime = ['structureState', 'rangeGroundState', 'rangeDepthAt']
+  const runtime = ['structureState', 'rangeGroundState', 'rangeDepthAt', 'trenchGroundState', 'trenchDepthAt']
   for (const key of Object.keys(g)) delete g[key]
   for (const key of runtime) delete g[key]
   Object.assign(g, state)

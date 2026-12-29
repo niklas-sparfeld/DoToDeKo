@@ -86,6 +86,15 @@ export const WEAPONS = Object.freeze({
     bloom: 0, crouchSteady: 1, kick: 0, crouchKick: 1, maxRecoil: 0, recover: 1,
     drift: 0, maxDrift: 0,
   }),
+  shovel: Object.freeze({
+    id: 'shovel', name: 'Feldspaten', slot: 3, price: 10, auto: false, melee: true,
+    magazine: 0, cycle: 10, reload: 0, range: 1.35,
+    body: 45, botBody: 24, headMult: 1.5, legMult: 0.7,
+    headFrom: RIFLE.headFrom, legsBelow: RIFLE.legsBelow,
+    runSpread: 0, slowSpread: 0, crouchSpread: 0, airSpread: 0,
+    bloom: 0, crouchSteady: 1, kick: 0, crouchKick: 1, maxRecoil: 0, recover: 1,
+    drift: 0, maxDrift: 0,
+  }),
 })
 
 export const LAUNCHER_ID = 'rocket'
@@ -105,14 +114,14 @@ export const GRENADE_ITEMS = Object.freeze({
 })
 export const GRENADES = Object.freeze(['flash', 'explosive'])
 export const SHOP_ITEMS = Object.freeze([
-  WEAPONS.ak, WEAPONS.awp, WEAPONS.pump, WEAPONS.pistol, WEAPONS.knife,
+  WEAPONS.ak, WEAPONS.awp, WEAPONS.pump, WEAPONS.pistol, WEAPONS.knife, WEAPONS.shovel,
   GRENADE_ITEMS.flash, GRENADE_ITEMS.explosive,
 ])
 export const ITEMS = Object.freeze(Object.fromEntries(SHOP_ITEMS.map(item => [item.id, item])))
 export const SLOT_ITEMS = Object.freeze({
   1: Object.freeze(['ak', 'awp', 'pump']),
   2: Object.freeze(['pistol']),
-  3: Object.freeze(['knife']),
+  3: Object.freeze(['knife', 'shovel']),
   4: Object.freeze(['flash', 'explosive']),
 })
 
@@ -121,7 +130,7 @@ const ALIASES = Object.freeze({
   awp: 'awp', sniper: 'awp',
   pump: 'pump', pumpgun: 'pump', shotgun: 'pump',
   pistol: 'pistol', sidearm: 'pistol',
-  knife: 'knife', melee: 'knife',
+  knife: 'knife', melee: 'knife', shovel: 'shovel', spade: 'shovel', spaten: 'shovel', feldspaten: 'shovel',
   flash: 'flash', flashbang: 'flash',
   explosive: 'explosive', grenade: 'explosive', he: 'explosive',
   rocket: 'rocket', launcher: 'rocket', 'rocket-launcher': 'rocket', raketenwerfer: 'rocket',
@@ -138,6 +147,14 @@ export function isGrenade(id) {
 
 export function isPrimary(id) {
   return id === 'ak' || id === 'awp' || id === 'pump'
+}
+
+export function meleeItem(h) {
+  return h?.meleeItem === 'shovel' ? 'shovel' : 'knife'
+}
+
+export function ownsShovel(h) {
+  return meleeItem(h) === 'shovel'
 }
 
 const weaponOptions = (options) => {
@@ -199,6 +216,7 @@ export function ensureRangerWeapon(h, options = undefined) {
     }
   }
   if (!h.ammoByGun || typeof h.ammoByGun !== 'object') h.ammoByGun = {}
+  if (h.meleeItem !== 'shovel' && h.meleeItem !== 'knife') h.meleeItem = 'knife'
   for (const gun of GUNS) {
     const max = WEAPONS[gun].magazine
     if (!Number.isInteger(h.ammoByGun[gun]) || h.ammoByGun[gun] < 0 || h.ammoByGun[gun] > max)
@@ -217,13 +235,14 @@ export function ensureRangerWeapon(h, options = undefined) {
     if (!Number.isInteger(h.grenades[g]) || h.grenades[g] < 0) h.grenades[g] = 0
     if (h.grenades[g] > 1) h.grenades[g] = 1
   }
+  const melee = meleeItem(h)
   if (!validItem(h.weapon, launcher) ||
       (isGrenade(h.weapon)
         ? !(h.grenades[h.weapon] > 0)
-        : h.weapon !== 'pistol' && h.weapon !== 'knife' && h.weapon !== h.primary))
+        : h.weapon !== 'pistol' && h.weapon !== melee && h.weapon !== h.primary))
     h.weapon = h.primary ?? 'pistol'
   if (!validItem(h.lastWeapon, launcher) || isGrenade(h.lastWeapon) ||
-      (h.lastWeapon !== 'pistol' && h.lastWeapon !== 'knife' && h.lastWeapon !== h.primary))
+      (h.lastWeapon !== 'pistol' && h.lastWeapon !== melee && h.lastWeapon !== h.primary))
     h.lastWeapon = h.primary ?? 'pistol'
   if (!isGrenade(h.weapon)) h.lastWeapon = h.weapon
   if (!Number.isInteger(h.reload) || h.reload < 0) h.reload = 0
@@ -255,6 +274,7 @@ export function starterRangerWeapon(h) {
     pump: WEAPONS.pump.magazine, pistol: WEAPONS.pistol.magazine,
   }
   h.primary = null
+  h.meleeItem = 'knife'
   h.grenades = { flash: 0, explosive: 0 }
   h.weapon = 'pistol'
   h.lastWeapon = 'pistol'
@@ -284,7 +304,7 @@ export function refillRangerWeapons(h, { select = true, launcher = false } = {})
   }
   const wanted = h.primary ?? 'pistol'
   if (select) h.weapon = wanted
-  else if (isGrenade(h.weapon) || h.weapon !== 'knife' && h.weapon !== 'pistol' && h.weapon !== h.primary)
+  else if (isGrenade(h.weapon) || h.weapon !== meleeItem(h) && h.weapon !== 'pistol' && h.weapon !== h.primary)
     h.weapon = wanted
   if (!isGrenade(h.weapon)) h.lastWeapon = h.weapon
   h.triggerSource = null
@@ -328,7 +348,7 @@ export function ownedItems(h, options = undefined) {
   ensureRangerWeapon(h, options)
   const list = []
   if (h.primary && (h.primary !== LAUNCHER_ID || launcher)) list.push(h.primary)
-  list.push('pistol', 'knife')
+  list.push('pistol', meleeItem(h))
   for (const id of GRENADES) if ((h.grenades[id] ?? 0) > 0) list.push(id)
   return list
 }
@@ -336,7 +356,9 @@ export function ownedItems(h, options = undefined) {
 export function ownsItem(h, id, options = undefined) {
   const launcher = allowsLauncher(options)
   ensureRangerWeapon(h, options)
-  if (id === 'pistol' || id === 'knife') return true
+  if (id === 'pistol') return true
+  if (id === 'knife') return meleeItem(h) === 'knife'
+  if (id === 'shovel') return meleeItem(h) === 'shovel'
   if (id === LAUNCHER_ID) return launcher && h.primary === LAUNCHER_ID
   if (isPrimary(id)) return h.primary === id
   if (isGrenade(id)) return (h.grenades[id] ?? 0) > 0
@@ -344,9 +366,10 @@ export function ownsItem(h, id, options = undefined) {
 }
 
 function applySwitch(h, id, options = undefined) {
-  const target = itemId(id)
+  let target = itemId(id)
   if (!target) return false
   ensureRangerWeapon(h, options)
+  if (target === 'knife' && meleeItem(h) === 'shovel') target = 'shovel'
   if (!ownsItem(h, target, options)) return false
   const before = h.weapon
   if (isGrenade(before) && before !== target) {
@@ -376,7 +399,7 @@ export function selectWeaponSlot(h, slot, options = undefined) {
   if (!Number.isInteger(key) || key < 1 || key > 4) return false
   if (key === 1) return h.primary ? applySwitch(h, h.primary, options) : false
   if (key === 2) return applySwitch(h, 'pistol', options)
-  if (key === 3) return applySwitch(h, 'knife', options)
+  if (key === 3) return applySwitch(h, meleeItem(h), options)
   const owned = GRENADES.filter(id => (h.grenades[id] ?? 0) > 0)
   if (!owned.length) return false
   if (isGrenade(h.weapon)) {

@@ -238,6 +238,10 @@ export function terrainBase(map, id) {
     const depth = typeof map.rangeDepthAt === 'function' ? map.rangeDepthAt(id) : 0
     return Number.isInteger(depth) && depth > 0 ? -depth : 0
   }
+  if (typeof map.soilDepthAt === 'function') {
+    const depth = map.soilDepthAt(id)
+    return Number.isInteger(depth) && depth > 0 ? -depth : 0
+  }
   const bank = (map.elevation[id] ?? 0) * 8
   if (!localTree(map, id)) return bank
   const col = x(id), row = y(id)
@@ -248,6 +252,7 @@ export function terrainBase(map, id) {
 
 export function terrainGrid(map, id) {
   if (map.area === 'range') return map.rangeGrid?.(id) ?? null
+  if (typeof map.soilGrid === 'function') return map.soilGrid(id)
   if (isForestMap(map)) return null
   if (id === START || id === END || localTree(map, id) || flatGround(map, x(id), y(id))) return null
   return landForMap(map).tileGrid(groundTheme(map.area), x(id), y(id))

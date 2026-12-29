@@ -26,6 +26,7 @@ import {
   normalizeRangeGround, resetRangeGround, validateRangeGroundEdits,
 } from './range-ground.js'
 import { applyRangeWorldBatch, validateRangeTerrainExits, RANGE_MOVEMENT_PROFILE } from './range-terrain.js'
+import { queueShovelSwing, applySoilSwings } from './shovel.js'
 import { normalizeMovementDebt, resolveMovementProfile } from './movement.js'
 
 const finite = value => typeof value === 'number' && Number.isFinite(value)
@@ -55,6 +56,8 @@ function newRangeStore() {
     saved: {},
     buyOrders: [],
     pendingImpacts: [],
+    pendingSwings: [],
+    soilEvents: [],
     impacts: [],
     lastBatch: null,
     impactTick: 0,
@@ -153,6 +156,7 @@ function rangeSpawnSpot(g, actor, preferred = null) {
 export function resetRangeKit(h) {
   if (!h) return
   resetRangerKit(h, { launcher: true })
+  h.meleeItem = 'shovel'
   ensureRangerWeapon(h, { launcher: true })
   h.ammoByGun[LAUNCHER_ID] = WEAPONS[LAUNCHER_ID].magazine
   h.primary = LAUNCHER_ID
@@ -208,6 +212,12 @@ function ensureRangeActorFields(g, f, { kit = false } = {}) {
   if (!Number.isInteger(f.ammoByGun[LAUNCHER_ID])) f.ammoByGun[LAUNCHER_ID] = WEAPONS[LAUNCHER_ID].magazine
   if (!f.grenades || typeof f.grenades !== 'object') f.grenades = { flash: 0, explosive: 1 }
   if (kit) resetRangeKit(f)
+  if (f.meleeItem !== 'shovel') {
+    f.meleeItem = 'shovel'
+    if (f.weapon === 'knife') f.weapon = 'shovel'
+    if (f.lastWeapon === 'knife') f.lastWeapon = 'shovel'
+    ensureRangerWeapon(f, { launcher: true })
+  }
   if (f.weapon === LAUNCHER_ID && f.primary !== LAUNCHER_ID) f.primary = LAUNCHER_ID
   syncAmmo(f)
   return f
@@ -283,6 +293,8 @@ export function resetRange(g) {
   r.saved = {}
   r.buyOrders = []
   r.pendingImpacts = []
+  r.pendingSwings = []
+  r.soilEvents = []
   r.impacts = []
   r.lastBatch = null
   r.nextRifleId = 1
@@ -410,6 +422,8 @@ export function normalizeRangeState(g) {
   r.bots = []
   r.intel = []
   r.pendingImpacts = []
+  r.pendingSwings = []
+  if (!Array.isArray(r.soilEvents)) r.soilEvents = []
   if (!Array.isArray(r.impacts)) r.impacts = []
   if (r.lastBatch != null && (!r.lastBatch || !Array.isArray(r.lastBatch.impacts))) r.lastBatch = null
   if (!r.saved || typeof r.saved !== 'object' || Array.isArray(r.saved)) r.saved = {}
@@ -676,6 +690,10 @@ export function stepRange(g) {
       launchRocket(g, f, aim)
       continue
     }
+    if (aim.weapon === 'shovel') {
+      queueShovelSwing(g, f, f.shovelMode === 'fill' ? 'fill' : 'dig', g.tick)
+      continue
+    }
     for (const pellet of aim.shots) {
       traceRifle(g, [], f, pellet.yaw, pellet.pitch, r.shots, r.time, f.player, {
         range: aim.range, weapon: aim.weapon, melee: aim.melee,
@@ -690,6 +708,7 @@ export function stepRange(g) {
   stepRifleSkills(g)
   const batch = flushRangeImpacts(g)
   if (batch) applyRangeWorldBatch(g, batch)
+  applySoilSwings(g, g.tick)
 }
 
 export { SPRENGLPATZ_ID, SPRENGLPATZ_VERSION, RANGE_MOVEMENT_PROFILE }

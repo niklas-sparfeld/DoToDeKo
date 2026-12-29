@@ -10,7 +10,7 @@ import { tower, towerScale, landmarkModel, barricadeModel } from './voxel-models
 import { campModels, yardModels } from './cover-models.js'
 import { rangeModels, rangeStaticModels } from './range-models.js'
 import { rangeDepthAt } from './range-ground.js'
-import { SPRENGLPATZ_VERSION, isSprengplatz } from './world-policy.js'
+import { SPRENGLPATZ_VERSION, isSprengplatz, isTrenchworks } from './world-policy.js'
 import { compile, columnTop, columnCeiling, tiltedBox, traceGround, grid, enter, crossing, traceTile } from './voxel-grid.js'
 import { crossing as stepCrossing, resolveMovementProfile, validMovementDebt } from './movement.js'
 
@@ -177,7 +177,9 @@ export function resolve(g, col, row, out, overlay) {
     out.tile = g.rangeGroundState?.relief.get(id) ?? rangeGroundTile
     return base
   }
-  const tile = staticTile(map, sector(g, map), id)
+  const tile = typeof map.soilDepthAt === 'function'
+    ? { parts: [], base: terrainBase(map, id) / 32 }
+    : staticTile(map, sector(g, map), id)
   for (const part of tile.parts) out.push(part)
   const width = g.width ?? W
   const local = isForestBoard(g) ? col : col % W
@@ -370,7 +372,7 @@ export function raycast(g, from, to, query, options) {
       }
       hit = dy < 0 ? (base - y) / dy : Infinity
       // Excavated soil can rise to the original surface above its lowest column.
-      const upper = base < 0 && isSprengplatz(g) ? 0 : base + 4 / 32
+      const upper = base < 0 && (isSprengplatz(g) || isTrenchworks(g)) ? 0 : base + 4 / 32
       if (y + dy * (dy < 0 ? end : t) < upper) {
         const heights = relief(out)
         if (heights) hit = traceGround(heights,
@@ -428,6 +430,11 @@ export const quantizeVoxels = height => Math.round(height * 32)
 export function surfaceFloor(g, a, b, radius, height, profile) {
   const ground = groundFloor(g, a, b, radius)
   if (!Number.isFinite(ground)) return ground
+  // Deep excavated ground is not safe footing for a profile that declares a
+  // trench limit. Sample the usable surface under the body, so a single deep
+  // column in noisy relief does not reject an otherwise walkable tile.
+  if (profile && Number.isInteger(profile.maxTrench) &&
+      ground * 32 < -profile.maxTrench - 1e-6) return -Infinity
   const head = ground + height + (profile ? profile.maxUp / 32 : 0)
   return topAt(g, a, b, radius, head)
 }

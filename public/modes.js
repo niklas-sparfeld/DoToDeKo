@@ -1,6 +1,6 @@
 import { rules } from './config.js'
 import { isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, GREATWOOD_ID, THREE_WATCHES_ID, FORKED_PATH_ID, IRONWOOD_ID, GATHERING_STORM_ID } from './world.js'
-import { SPRENGLPATZ_ID, SPRENGLPATZ_DEF } from './world-policy.js'
+import { SPRENGLPATZ_ID, SPRENGLPATZ_DEF, TRENCHWORKS_ID, TRENCHWORKS_DEF, isTrenchworks } from './world-policy.js'
 
 // Only Journey and Endless are advertised as run-creation modes. Legacy camp
 // saves and commands still resolve through resolveMode.
@@ -10,7 +10,7 @@ const legacyEndless = new Set(endlessAreas)
 const practiceEntry = { ravine: 0, forest: 1, ruins: 3, camp: 4 }
 const worldDefs = () => Array.isArray(rules.worlds) ? rules.worlds : []
 function worldTitle(def) {
-  if (def.id === SPRENGLPATZ_ID) return def.name
+  if (def.id === SPRENGLPATZ_ID || def.id === TRENCHWORKS_ID) return def.name
   return rules.progression?.[def.progressionIndex ?? def.depth - 1]?.title ?? def.name
 }
 function slug(value) {
@@ -38,6 +38,7 @@ export function findWorld(value) {
   })
   if (catalog) return catalog
   if (key === SPRENGLPATZ_ID || slug(SPRENGLPATZ_DEF.name) === key) return SPRENGLPATZ_DEF
+  if (key === TRENCHWORKS_ID || slug(TRENCHWORKS_DEF.name) === key) return TRENCHWORKS_DEF
   return null
 }
 export function legacyWorldForArea(area) {
@@ -69,6 +70,18 @@ export function endlessWorlds() {
   })
   // Dedicated technical playground: deliberately not a numbered campaign entry.
   worlds.push({
+    id: TRENCHWORKS_DEF.id,
+    name: TRENCHWORKS_DEF.name,
+    area: TRENCHWORKS_DEF.area,
+    depth: TRENCHWORKS_DEF.depth,
+    act: TRENCHWORKS_DEF.act,
+    world: null,
+    description: TRENCHWORKS_DEF.description,
+    blueprint: false,
+    characters: TRENCHWORKS_DEF.characters.slice(),
+    version: TRENCHWORKS_DEF.version,
+  })
+  worlds.push({
     id: SPRENGLPATZ_DEF.id,
     name: SPRENGLPATZ_DEF.name,
     area: SPRENGLPATZ_DEF.area,
@@ -89,6 +102,7 @@ export function endlessWorldName(value) {
 export function worldDefFor(g) {
   if (!g) return null
   if (g.mode === 'endless' && g.world === SPRENGLPATZ_ID) return SPRENGLPATZ_DEF
+  if (isTrenchworks(g)) return TRENCHWORKS_DEF
   if (isThreeWatches(g)) return findWorld(THREE_WATCHES_ID)
   if (isForkedPath(g)) return findWorld(FORKED_PATH_ID)
   if (isIronwood(g)) return findWorld(IRONWOOD_ID)
@@ -112,7 +126,7 @@ export function worldDefFor(g) {
 // catalog progressionIndex; legacy and practice modes keep their own rows.
 export function worldProgressionIndex(g) {
   if (!g) return null
-  if (g.mode === 'endless' && g.world === SPRENGLPATZ_ID) return null
+  if (g.mode === 'endless' && (g.world === SPRENGLPATZ_ID || g.world === TRENCHWORKS_ID)) return null
   if (isThreeWatches(g))
     return findWorld(THREE_WATCHES_ID)?.progressionIndex ?? rules.progression.length - 2
   if (isForkedPath(g))
@@ -142,35 +156,40 @@ export function resolveMode(mode, area, world) {
         mode: 'endless', area: SPRENGLPATZ_DEF.area, depth: SPRENGLPATZ_DEF.depth,
         routeVersion: 1, world: SPRENGLPATZ_ID,
       }
+    if (world === TRENCHWORKS_ID || (world == null && area === TRENCHWORKS_ID))
+      return {
+        mode: 'endless', area: TRENCHWORKS_DEF.area, depth: TRENCHWORKS_DEF.depth,
+        routeVersion: 1, world: TRENCHWORKS_ID,
+      }
     if (world != null) {
-      if (world === SPRENGLPATZ_ID) return null
+      if (world === SPRENGLPATZ_ID || world === TRENCHWORKS_ID) return null
       const def = findWorld(world)
-      if (def && def.id !== SPRENGLPATZ_ID)
+      if (def && def.id !== SPRENGLPATZ_ID && def.id !== TRENCHWORKS_ID)
         return { mode, area: def.area, depth: def.depth, routeVersion: 1, world: def.id }
       if (endlessAreas.includes(world)) return { mode, area: world, world: null }
       return null
     }
     if (area != null) {
-      if (area === SPRENGLPATZ_ID) return null
+      if (area === SPRENGLPATZ_ID || area === TRENCHWORKS_ID) return null
       if (endlessAreas.includes(area)) return { mode, area, world: null }
       const def = findWorld(area)
-      if (def && def.id !== SPRENGLPATZ_ID)
+      if (def && def.id !== SPRENGLPATZ_ID && def.id !== TRENCHWORKS_ID)
         return { mode, area: def.area, depth: def.depth, routeVersion: 1, world: def.id }
     }
     return null
   }
   if (mode === 'journey') {
-    if (world === SPRENGLPATZ_ID || area === SPRENGLPATZ_ID) return null
+    if (world === SPRENGLPATZ_ID || area === SPRENGLPATZ_ID || world === TRENCHWORKS_ID || area === TRENCHWORKS_ID) return null
     if (world != null) {
       const def = findWorld(world)
-      if (!def || def.id === SPRENGLPATZ_ID) return null
+      if (!def || def.id === SPRENGLPATZ_ID || def.id === TRENCHWORKS_ID) return null
       return { mode, area: def.area, depth: def.depth, routeVersion: 1, world: def.id, startWorld: def.id }
     }
     if (area === 'range') return null
     return { mode, area, world: null }
   }
   if (mode === 'camp') {
-    if (world === SPRENGLPATZ_ID || area === SPRENGLPATZ_ID) return null
+    if (world === SPRENGLPATZ_ID || area === SPRENGLPATZ_ID || world === TRENCHWORKS_ID || area === TRENCHWORKS_ID) return null
     return { mode, area: 'camp', world: null }
   }
   return null

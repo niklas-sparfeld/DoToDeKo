@@ -294,6 +294,15 @@ function pullTarget(g, u, point, tiles) {
 
 export function heroDown(g, h) {
   clearOrders(h)
+  if (h.type === 'ranger') {
+    h.trigger = false
+    h.triggerSource = null
+    h.fireQueued = false
+    h.semiHeld = false
+    h.pressId = (h.pressId ?? 0) + 1
+    delete h.triggerUntil
+    h.input = null
+  }
   cancelTowerMove(g, h.player)
   if (isBlueprintType(h.type)) clearBlueprintJobs(g, h.player)
   if (isGreatwood(g)) {

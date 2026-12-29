@@ -1,38 +1,86 @@
 // Sprengplatz excavation: derive deterministic soil cuts from the authoritative
 // impact batch, stage them against surviving geometry and commit only when
 // every standable floor still has a directed walk back to the spawn.
-import { W, H, x, y, cell, worldCell } from './world.js'
+import { W, H, x, y, cell, worldCell, sectorStart, sectorEnd, fieldCell } from './world.js'
 import { rifleRadius, rangerHeight } from './camp-map.js'
 import { directedEdge } from './navigation.js'
-import { crossing, profileSignature } from './movement.js'
+import { crossing, profileSignature, SOIL_MOVEMENT_PROFILE, RAIDER_MOVEMENT_PROFILE } from './movement.js'
 import { raycast, traceMovement, surfaceFloor, headroomClear, topAt, rangeStaticVolume } from './voxel-world.js'
-import { worldPolicy, SPRENGLPATZ_ID, SPRENGLPATZ_VERSION } from './world-policy.js'
+import { worldPolicy, SPRENGLPATZ_ID, SPRENGLPATZ_VERSION, isSprengplatz, isTrenchworks } from './world-policy.js'
 import { rangeProtectedTile, RANGE_SPAWN_POINTS } from './range-models.js'
 import { validRangeImpact } from './range-impact.js'
+import { routeFor, walkRoute, refreshRaiderRoute } from './pathing.js'
+import { pointOpen } from './navigation.js'
 import { applyRangeStructureBatch, ensureRangeStructure, rangeBuildingFoundations } from './range-structure.js'
 import { mixSeed, valueNoise2 } from './noise.js'
 import {
   MAX_RANGE_DEPTH, createRangeGroundState, attachRangeGround, ensureRangeGround,
-  encodeRangeGroundEdits, soilRelief,
+  encodeRangeGroundEdits, soilRelief, RANGE_SOIL_SPEC,
 } from './range-ground.js'
+import {
+  MAX_TRENCH_DEPTH, createTrenchGroundState, attachTrenchGround, ensureTrenchGround,
+  encodeTrenchGroundEdits, trenchProtectedTile,
+} from './trench-ground.js'
+import { sharedGeometryRevision } from './soil-ground.js'
 
 // Rifleman walking limits on the range. Excavated depth stops at eight voxels,
 // so every terrain edge is a climbable step with a small per-voxel slowdown.
-export const RANGE_MOVEMENT_PROFILE = Object.freeze({
-  maxUp: 8, maxDown: 16, upCost: 50, downCost: 25,
-})
+export const RANGE_MOVEMENT_PROFILE = SOIL_MOVEMENT_PROFILE
 
 export const RANGE_SOIL_CUT_PER_HIT = 4
 
 function geometryRevisionOf(g) {
-  const r = g?.range
-  const edits = r?.edits?.revision
-  const terrain = r?.terrain?.revision
-  return Math.max(
-    Number.isInteger(g?.structureState?.revision) ? g.structureState.revision : 0,
-    Number.isInteger(edits) && edits >= 0 ? edits : 0,
-    Number.isInteger(terrain) && terrain >= 0 ? terrain : 0,
-  )
+  return sharedGeometryRevision(g)
+}
+
+export function isSoilWorld(g) {
+  return isSprengplatz(g) || isTrenchworks(g)
+}
+
+export function soilStoreOf(g) {
+  if (isSprengplatz(g)) return g?.range ?? null
+  if (isTrenchworks(g)) return g?.trench ?? null
+  return null
+}
+
+export function soilGroundOf(g) {
+  if (isSprengplatz(g)) return ensureRangeGround(g)
+  if (isTrenchworks(g)) return ensureTrenchGround(g)
+  return null
+}
+
+export function soilGenerationOf(g) {
+  const store = soilStoreOf(g)
+  const generation = store?.generation
+  return Number.isInteger(generation) && generation > 0 ? generation : 1
+}
+
+export function soilProtected(g, col, row) {
+  return isSprengplatz(g) ? rangeProtectedTile(col, row) : trenchProtectedTile(g, col, row)
+}
+
+export function soilFoundationsOf(g) {
+  return isSprengplatz(g) ? rangeBuildingFoundations() : new Map()
+}
+
+export const EMPTY_VOLUME = Object.freeze({ has: () => false, get: () => null })
+
+export function soilStaticVolumeOf(g) {
+  return isSprengplatz(g) ? rangeStaticVolume(g.range?.version ?? SPRENGLPATZ_VERSION) : EMPTY_VOLUME
+}
+
+export function soilMaxDepthOf(g) {
+  return isSprengplatz(g) ? MAX_RANGE_DEPTH : MAX_TRENCH_DEPTH
+}
+
+function impactConstructionBlocked(g, col, row, index) {
+  if ((g.towers ?? []).some(t => t.i === index)) return true
+  if (g.towerMove && (g.towerMove.from === index || g.towerMove.to === index)) return true
+  for (const job of g.blueprintJobs ?? []) if (job?.i === index) return true
+  for (const h of g.party ?? [])
+    for (const order of h.orders ?? [])
+      if (order?.kind === 'build' && order.i === index) return true
+  return false
 }
 
 // Derive sparse integer cuts for one impact batch from the tick's starting
@@ -40,30 +88,37 @@ function geometryRevisionOf(g) {
 // when excavation is not permitted.
 export function proposeRangeTerrainCuts(g, impacts, options = {}) {
   if (!worldPolicy(g).excavation) return null
-  const r = g?.range
+  const r = soilStoreOf(g)
   if (!r) return null
-  if (options.generation != null && options.generation !== r.generation) return null
+  const generation = soilGenerationOf(g)
+  if (options.generation != null && options.generation !== generation) return null
   if (!Array.isArray(impacts) || !impacts.length)
     return { changed: false, depths: null, dirtyTiles: [], previousRevision: 0 }
-  ensureRangeStructure(g)
-  const state = ensureRangeGround(g)
+  if (isSprengplatz(g)) ensureRangeStructure(g)
+  const state = soilGroundOf(g)
   if (!state) return null
+  const width = g.width ?? W
+  const maxDepth = soilMaxDepthOf(g)
   // Reserve the entire circular footprint, including feet straddling a seam.
   const occupied = new Set()
-  for (const f of g.party ?? []) {
-    if (f?.type !== 'ranger' || !(f.hp > 0) || f.respawn) continue
+  const reserveBodies = isTrenchworks(g)
+    ? [...(g.party ?? []), ...(g.units ?? []), ...(g.allies ?? []), ...(g.trench?.fillers ?? [])]
+    : (g.party ?? []).filter(f => f?.type === 'ranger')
+  for (const f of reserveBodies) {
+    if (!f || f.structure || !(f.hp > 0) || f.respawn) continue
+    if (!Number.isFinite(f.a) || !Number.isFinite(f.b)) continue
     const col = Math.round(f.a), row = Math.round(f.b)
     for (let b = row - 1; b <= row + 1; b++) for (let a = col - 1; a <= col + 1; a++) {
       const dx = Math.max(0, Math.abs(f.a - a) - 0.5)
       const dy = Math.max(0, Math.abs(f.b - b) - 0.5)
-      if (dx * dx + dy * dy <= rifleRadius ** 2) occupied.add(b * W + a)
+      if (dx * dx + dy * dy <= rifleRadius ** 2) occupied.add(b * width + a)
     }
   }
   const foundations = rangeBuildingFoundations()
   const cuts = new Map()
   const seen = new Set()
   for (const impact of impacts) {
-    if (!validRangeImpact(impact) || (impact.layoutGeneration != null && impact.layoutGeneration !== r.generation)) continue
+    if (!validRangeImpact(impact) || (impact.layoutGeneration != null && impact.layoutGeneration !== generation)) continue
     if (seen.has(impact.projectileId)) continue
     seen.add(impact.projectileId)
     const radius = impact.radiusVoxels
@@ -97,15 +152,15 @@ export function proposeRangeTerrainCuts(g, impacts, options = {}) {
     const soilGrowth = 1.05
     const maxRadiusSq = (radius * soilGrowth) ** 2
     const reach = Math.ceil(radius * soilGrowth / 32 + 0.5) + 1
-    const minCol = Math.max(0, anchorCol - reach), maxCol = Math.min(W - 1, anchorCol + reach)
+    const minCol = Math.max(0, anchorCol - reach), maxCol = Math.min(width - 1, anchorCol + reach)
     const minRow = Math.max(0, anchorRow - reach), maxRow = Math.min(H - 1, anchorRow + reach)
     const seed = mixSeed(impact.projectileId, impact.tick, impact.shooterId, 0x63726174)
-    const staticVolume = rangeStaticVolume(g.range?.version ?? SPRENGLPATZ_VERSION)
-    const tileOwners = g.structureState?.tileOwners
+    const staticVolume = soilStaticVolumeOf(g)
+    const tileOwners = isSprengplatz(g) ? g.structureState?.tileOwners : null
     let sheltered = false
     for (let row = minRow; row <= maxRow && !sheltered; row++) {
       for (let col = minCol; col <= maxCol; col++) {
-        const index = row * W + col
+        const index = row * width + col
         if (staticVolume.get(index) || tileOwners?.has(col + ',' + row)) {
           sheltered = true
           break
@@ -114,8 +169,9 @@ export function proposeRangeTerrainCuts(g, impacts, options = {}) {
     }
     for (let row = minRow; row <= maxRow; row++) {
       for (let col = minCol; col <= maxCol; col++) {
-        if (rangeProtectedTile(col, row)) continue
-        const index = row * W + col
+        if (soilProtected(g, col, row)) continue
+        const index = row * width + col
+        if (impactConstructionBlocked(g, col, row, index)) continue
         if (occupied.has(index) || staticVolume.has(index)) continue
         const startDepth = state.depths.get(index) ?? 0
         const dx = Math.max(0, Math.abs(origin.a - col) - 0.5) * 32
@@ -137,7 +193,7 @@ export function proposeRangeTerrainCuts(g, impacts, options = {}) {
           const i = z * 32 + x
           if (foundation?.[i]) continue
           const depth = startDepth - (grid?.[i] ?? 0)
-          if (depth === MAX_RANGE_DEPTH) continue
+          if (depth === maxDepth) continue
           const dy = Math.max(0, originZ + depth)
           if (dy >= radius) continue
           const vx = x0 + x, vz = z0 + z
@@ -161,7 +217,7 @@ export function proposeRangeTerrainCuts(g, impacts, options = {}) {
           const depthNoise = valueNoise2(seed ^ 0x2545f491, vx / 6.5 - 2.3, vz / 6.5 + 4.9) * 2 - 1
           const bump = 1 + Math.min(1, r * 1.45) * (0.15 * depthNoise + 0.05 * grit)
           const cut = Math.ceil(maxCut * Math.min(1, (1 - r / rim) * bump))
-          if (cut > 0) added[i] = Math.min(MAX_RANGE_DEPTH, added[i] + cut)
+          if (cut > 0) added[i] = Math.min(maxDepth, added[i] + cut)
         }
       }
     }
@@ -175,7 +231,7 @@ export function proposeRangeTerrainCuts(g, impacts, options = {}) {
     const old = state.relief.get(index)?.grid
     let deepest = 0
     for (let i = 0; i < added.length; i++) {
-      added[i] = Math.min(MAX_RANGE_DEPTH, before - (old?.[i] ?? 0) + added[i])
+      added[i] = Math.min(maxDepth, before - (old?.[i] ?? 0) + added[i])
       deepest = Math.max(deepest, added[i])
     }
     candidate.set(index, deepest)
@@ -336,18 +392,57 @@ export function validateRangeTerrainExits(g, profile = RANGE_MOVEMENT_PROFILE) {
   return { ok: true, reason: null, blocked: 0, firstBlocked: -1, returnable, standable }
 }
 
+export function validateTrenchTerrainExits(g) {
+  const store = g?.trench
+  if (!store) return { ok: false, reason: 'state' }
+  const start = sectorStart(g), end = sectorEnd(g)
+  const profile = g.raiderMovementProfile ?? RAIDER_MOVEMENT_PROFILE
+  const raider = routeFor(g, g.towers ?? [], end, false, { profile })
+  if (!(raider[start] >= 0)) return { ok: false, reason: 'raiders', blocked: 1, firstBlocked: start }
+  for (const u of g.units ?? []) {
+    if (!u || u.structure || u.task || !(u.hp > 0) || u.reachedKeep) continue
+    if (Number.isInteger(u.i) && !(raider[u.i] >= 0))
+      return { ok: false, reason: 'raiders', blocked: 1, firstBlocked: u.i }
+    if (Number.isInteger(u.to) && u.to !== u.i && !(raider[u.to] >= 0))
+      return { ok: false, reason: 'raiders', blocked: 1, firstBlocked: u.to }
+  }
+  const paths = walkRoute(g, end, g.towers ?? [], true)
+  for (const h of g.party ?? []) {
+    if (!h || !h.active || h.respawn) continue
+    if (Number.isInteger(h.i) && !(paths[h.i] >= 0))
+      return { ok: false, reason: 'player', blocked: 0, firstBlocked: h.i }
+    if (Number.isInteger(h.to) && !(paths[h.to] >= 0))
+      return { ok: false, reason: 'player', blocked: 0, firstBlocked: h.to }
+    if (h.type !== 'ranger' && Number.isFinite(h.a) && !pointOpen(g, paths, h.a, h.b))
+      return { ok: false, reason: 'player', blocked: 0, firstBlocked: h.i }
+    const goal = h.destination && fieldCell(h.destination[0], h.destination[1], g.width, H)
+    if (h.destination && (goal == null || !(paths[goal] >= 0)))
+      return { ok: false, reason: 'player', blocked: 0, firstBlocked: goal ?? h.i }
+  }
+  return { ok: true, reason: null, blocked: 0, firstBlocked: -1, raider, paths }
+}
+
+export function validateSoilTerrainExits(g, profile = RANGE_MOVEMENT_PROFILE) {
+  return isTrenchworks(g) ? validateTrenchTerrainExits(g) : validateRangeTerrainExits(g, profile)
+}
+
 function commitTerrainProposal(g, proposal, beforeRevision) {
-  const r = g.range
-  const oldState = ensureRangeGround(g)
+  const r = soilStoreOf(g)
+  const oldState = soilGroundOf(g)
   if (!oldState) return { changed: false, rejected: 'state', dirtyTiles: [], revision: geometryRevisionOf(g) }
-  const generation = Number.isInteger(r.generation) && r.generation > 0 ? r.generation : 1
-  const candidate = createRangeGroundState({ generation, revision: oldState.revision })
+  const generation = soilGenerationOf(g)
+  const candidate = isSprengplatz(g)
+    ? createRangeGroundState({ generation, revision: oldState.revision })
+    : createTrenchGroundState(g, { generation, revision: oldState.revision })
   candidate.depths = proposal.depths
   candidate.relief = proposal.relief
-  attachRangeGround(g, candidate)
-  const validation = validateRangeTerrainExits(g, RANGE_MOVEMENT_PROFILE)
+  candidate.revision = Math.max(geometryRevisionOf(g), beforeRevision, oldState.revision) + 1
+  if (isSprengplatz(g)) attachRangeGround(g, candidate)
+  else attachTrenchGround(g, candidate)
+  const validation = validateSoilTerrainExits(g, isSprengplatz(g) ? RANGE_MOVEMENT_PROFILE : RAIDER_MOVEMENT_PROFILE)
   if (!validation.ok) {
-    attachRangeGround(g, oldState)
+    if (isSprengplatz(g)) attachRangeGround(g, oldState)
+    else attachTrenchGround(g, oldState)
     return {
       changed: false,
       rejected: validation.reason ?? 'exits',
@@ -356,22 +451,33 @@ function commitTerrainProposal(g, proposal, beforeRevision) {
       validation,
     }
   }
-  const state = ensureRangeStructure(g)
-  let revision = state?.revision ?? 0
-  if (revision <= beforeRevision) {
-    revision = Math.max(revision, beforeRevision, oldState.revision, geometryRevisionOf(g)) + 1
-    if (state) state.revision = revision
-  }
+  let revision = geometryRevisionOf(g)
+  const state = isSprengplatz(g) ? ensureRangeStructure(g) : null
+  if (state && state.revision > revision) revision = state.revision
+  if (revision <= beforeRevision) revision = Math.max(revision, beforeRevision, oldState.revision) + 1
+  if (state) state.revision = revision
   candidate.revision = revision
   candidate.layoutGeneration = generation
-  r.terrain = encodeRangeGroundEdits(candidate, { generation, revision })
+  if (isSprengplatz(g)) r.terrain = encodeRangeGroundEdits(candidate, { generation, revision })
+  else r.terrain = encodeTrenchGroundEdits(g, candidate, { generation, revision })
   candidate.payload = r.terrain
   candidate.depthsRef = r.terrain.depths
-  attachRangeGround(g, candidate)
+  if (isSprengplatz(g)) attachRangeGround(g, candidate)
+  else attachTrenchGround(g, candidate)
+  if (isTrenchworks(g)) refreshRaiderRoute(g)
+  const dirty = new Set(proposal.dirtyTiles)
+  const width = g.width ?? W
+  for (const i of proposal.dirtyTiles) {
+    const col = i % width, row = Math.floor(i / width)
+    for (const [dc, dr] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+      const nc = col + dc, nr = row + dr
+      if (nc >= 0 && nc < width && nr >= 0 && nr < H) dirty.add(nr * width + nc)
+    }
+  }
   return {
     changed: true,
     rejected: null,
-    dirtyTiles: proposal.dirtyTiles.slice(),
+    dirtyTiles: [...dirty].sort((a, b) => a - b),
     previousRevision: beforeRevision,
     revision,
     validation,
@@ -382,17 +488,18 @@ function commitTerrainProposal(g, proposal, beforeRevision) {
 // starting cover before rigid damage mutates it; if the staged surface cannot
 // keep walkable exits the soil batch is discarded while rigid edits survive.
 export function applyRangeWorldBatch(g, batch) {
-  const r = g?.range
+  const r = soilStoreOf(g)
   if (!r || !batch || !Array.isArray(batch.impacts)) return null
-  if (batch.generation !== r.generation) return null
+  const generation = soilGenerationOf(g)
+  if (batch.generation !== generation) return null
   const policy = worldPolicy(g)
   if (!policy.structural && !policy.excavation) return null
-  ensureRangeStructure(g)
+  if (isSprengplatz(g)) ensureRangeStructure(g)
   const beforeRevision = geometryRevisionOf(g)
   const proposal = policy.excavation
-    ? proposeRangeTerrainCuts(g, batch.impacts, { generation: r.generation })
+    ? proposeRangeTerrainCuts(g, batch.impacts, { generation })
     : null
-  const structureResult = policy.structural ? applyRangeStructureBatch(g, batch) : null
+  const structureResult = policy.structural && isSprengplatz(g) ? applyRangeStructureBatch(g, batch) : null
   const terrainResult = proposal?.changed
     ? commitTerrainProposal(g, proposal, beforeRevision)
     : null
@@ -401,11 +508,11 @@ export function applyRangeWorldBatch(g, batch) {
     ? (ensureRangeStructure(g)?.revision ?? structureResult.revision ?? beforeRevision)
     : geometryRevisionOf(g)
   if (changed) {
-    const state = ensureRangeStructure(g)
+    const state = isSprengplatz(g) ? ensureRangeStructure(g) : null
     if (state && revision > state.revision) state.revision = revision
     // Refresh the runtime ground revision even when soil was rejected; the
     // persisted soil payload stays byte-for-byte unchanged.
-    ensureRangeGround(g)
+    soilGroundOf(g)
   }
   const dirty = new Set()
   for (const i of structureResult?.dirtyTiles ?? []) dirty.add(i)
@@ -413,10 +520,11 @@ export function applyRangeWorldBatch(g, batch) {
   // Ground changes invalidate neighboring seams, floor and route caches too.
   if (terrainResult?.changed) {
     for (const i of terrainResult.dirtyTiles) {
-      const col = i % W, row = Math.floor(i / W)
+      const width = g.width ?? W
+      const col = i % width, row = Math.floor(i / width)
       for (const [dc, dr] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
         const nc = col + dc, nr = row + dr
-        if (nc >= 0 && nc < W && nr >= 0 && nr < H) dirty.add(nr * W + nc)
+        if (nc >= 0 && nc < width && nr >= 0 && nr < H) dirty.add(nr * width + nc)
       }
     }
   }
@@ -440,3 +548,9 @@ export function applyRangeWorldBatch(g, batch) {
 }
 
 export { SPRENGLPATZ_ID }
+
+export const applySoilWorldBatch = applyRangeWorldBatch
+
+export function commitSoilProposal(g, proposal) {
+  return commitTerrainProposal(g, proposal, geometryRevisionOf(g))
+}

@@ -17,7 +17,8 @@ import { characterAvailable } from './expedition.js'
 import { resolveMode, findWorld } from './modes.js'
 import { validContinuation } from './continuation.js'
 import { WATCH_TRADE_IDS } from './watch-trades.js'
-import { SPRENGLPATZ_ID, isSprengplatz } from './world-policy.js'
+import { SPRENGLPATZ_ID, TRENCHWORKS_ID, isSprengplatz, isTrenchworks } from './world-policy.js'
+import { validateTrenchState } from './trench-ground.js'
 import { validRangeState } from './range.js'
 
 export const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -51,7 +52,7 @@ function validTower(t, tiles) {
 
 export function validParty(h, game) {
   if (!isRecord(h) || !Number.isInteger(h.player) || h.player <= 0) return false
-  if (h.type === 'ranger') return isGreatwood(game) || game.mode === 'camp' || game.camp != null || isSprengplatz(game) || !!game.light && characterAvailable(game, h.type)
+  if (h.type === 'ranger') return isGreatwood(game) || game.mode === 'camp' || game.camp != null || isSprengplatz(game) || isTrenchworks(game) || !!game.light && characterAvailable(game, h.type)
   if (isBuilderType(h.type)) return true
   return Number.isInteger(h.type) && h.type >= 0 && !!rules.loadouts.heroes[h.type]
 }
@@ -468,6 +469,8 @@ export function storedGame(state) {
   const resolved = resolveMode(state.mode, state.area, state.world)
   if (!resolved) return false
   if (resolved.world !== SPRENGLPATZ_ID && state.range !== undefined) return false
+  if (resolved.world !== TRENCHWORKS_ID && state.trench !== undefined) return false
+  if (resolved.world === TRENCHWORKS_ID && !validateTrenchState(state)) return false
   if (resolved.world === SPRENGLPATZ_ID) {
     if (state.mode !== 'endless' || state.world !== SPRENGLPATZ_ID ||
         state.area !== 'range' || state.width !== W || state.depth !== 1 || state.frontier !== 1) return false

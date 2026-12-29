@@ -1,42 +1,49 @@
-// Sparse editable soil depth for the fixed Sprengplatz layout. Ground data is
-// kept outside the rigid structure codec and is keyed by row * g.width + column.
-// Runtime state is non-enumerable and is rebuilt from validated range saves.
+// Sparse editable soil depth for the fixed Sprengplatz layout. Shared codec
+// operations live in soil-ground.js; runtime state is non-enumerable and is
+// rebuilt from validated range saves.
 import { W, H } from './world.js'
 import { SPRENGLPATZ_ID, isSprengplatz } from './world-policy.js'
 import { rangeProtectedTile } from './range-models.js'
 import { rangeBuildingFoundations } from './range-structure.js'
+import {
+  SOIL_TERRAIN_VERSION, MAX_SOIL_DEPTH, SOIL_DEPTH_BOTTOM_VOXELS,
+  createSoilState, soilRelief, decodeSoilDepths, encodeSoilEdits, validateSoilEdits,
+  soilDepthsArray, attachSoilState, sharedGeometryRevision,
+} from './soil-ground.js'
 
-export const RANGE_TERRAIN_VERSION = 1
-export const MAX_RANGE_DEPTH = 8
-export const RANGE_DEPTH_BOTTOM_VOXELS = -MAX_RANGE_DEPTH - 5
+export const RANGE_TERRAIN_VERSION = SOIL_TERRAIN_VERSION
+export const MAX_RANGE_DEPTH = MAX_SOIL_DEPTH
+export const RANGE_DEPTH_BOTTOM_VOXELS = SOIL_DEPTH_BOTTOM_VOXELS
 
-const finiteInteger = value => Number.isInteger(value) && Number.isSafeInteger(value)
+export const RANGE_SOIL_SPEC = Object.freeze({
+  id: SPRENGLPATZ_ID,
+  version: RANGE_TERRAIN_VERSION,
+  width: W,
+  height: H,
+  maxDepth: MAX_RANGE_DEPTH,
+  protectedTile: (col, row) => rangeProtectedTile(col, row),
+  foundations: () => rangeBuildingFoundations(),
+})
 
 export function createRangeGroundState(options = {}) {
-  const generation = Number.isInteger(options.generation) && options.generation > 0 ? options.generation : 1
-  const revision = Number.isInteger(options.revision) && options.revision >= 0 ? options.revision : 0
-  const state = {
-    version: RANGE_TERRAIN_VERSION,
+  const state = createSoilState({
     world: SPRENGLPATZ_ID,
-    layoutGeneration: generation,
-    revision,
+    generation: options.generation,
+    revision: options.revision,
     width: options.width ?? W,
     height: options.height ?? H,
-    depths: new Map(),
-    relief: new Map(),
-  }
+    spec: RANGE_SOIL_SPEC,
+  })
   return state
 }
 
 export function attachRangeGround(g, state) {
-  Object.defineProperty(g, 'rangeGroundState', {
-    value: state, writable: true, configurable: true, enumerable: false,
-  })
-  Object.defineProperty(g, 'rangeDepthAt', {
-    value: i => (state?.depths?.get(i) ?? 0),
-    writable: true, configurable: true, enumerable: false,
-  })
-  return state
+  if (state && isSprengplatz(g)) {
+    const payload = g.range?.terrain && typeof g.range.terrain === 'object' ? g.range.terrain : null
+    state.payload = payload
+    state.depthsRef = payload?.depths
+  }
+  return attachSoilState(g, state, { stateKey: 'rangeGroundState', depthKey: 'rangeDepthAt' })
 }
 
 function payloadFor(g) {
@@ -49,82 +56,10 @@ function generationFor(g) {
   return Number.isInteger(generation) && generation > 0 ? generation : 1
 }
 
-function sharedGeometryRevision(g) {
-  const r = g?.range
-  const edits = r?.edits?.revision
-  const terrain = r?.terrain?.revision
-  return Math.max(
-    Number.isInteger(edits) && edits >= 0 ? edits : 0,
-    Number.isInteger(terrain) && terrain >= 0 ? terrain : 0,
-    g?.structureState?.revision ?? 0,
-  )
-}
-
 const groundSnapshots = new WeakMap()
 
-// The tile depth is its lowest floor. Store only non-flat tiles as runs
-// of heights above that floor, leaving old [tile, depth] saves unchanged.
-export function soilRelief(grid) {
-  let code = ''
-  for (let i = 0; i < grid.length;) {
-    let end = i + 1
-    while (end < i + 35 && grid[end] === grid[i]) end++
-    code += (end - i).toString(36) + grid[i]
-    i = end
-  }
-  return { grid, code }
-}
-
 function decodeDepths(payload, generation, relief = new Map()) {
-  const widths = W
-  const maxTiles = widths * H
-  if (!payload) return new Map()
-  if (payload.version !== RANGE_TERRAIN_VERSION) throw Error('Unsupported terrain edit version')
-  if (payload.world !== SPRENGLPATZ_ID) throw Error('Terrain edit world mismatch')
-  if (payload.run != null) throw Error('Terrain edit run mismatch')
-  if (!finiteInteger(payload.generation) || payload.generation < 1)
-    throw Error('Invalid terrain edit generation')
-  if (generation != null && payload.generation !== generation)
-    throw Error('Terrain edit generation mismatch')
-  if (!finiteInteger(payload.revision) || payload.revision < 0)
-    throw Error('Invalid terrain edit revision')
-  if (!Array.isArray(payload.depths) || payload.depths.length > maxTiles)
-    throw Error('Invalid terrain depths')
-  const depths = new Map()
-  const foundations = rangeBuildingFoundations()
-  let previous = -1
-  for (const entry of payload.depths) {
-    if (!Array.isArray(entry) || (entry.length !== 2 && entry.length !== 3)) throw Error('Invalid terrain depth entry')
-    const [index, depth] = entry
-    if (!finiteInteger(index) || index < 0 || index >= maxTiles || index <= previous)
-      throw Error('Unsorted or out-of-bounds terrain tile')
-    previous = index
-    if (!finiteInteger(depth) || depth <= 0 || depth > MAX_RANGE_DEPTH)
-      throw Error('Invalid terrain depth')
-    const col = index % W, row = Math.floor(index / W)
-    if (rangeProtectedTile(col, row)) throw Error('Protected terrain tile')
-    if (entry.length === 3) {
-      const code = entry[2]
-      if (typeof code !== 'string' || code.length > 2048 || !/^([1-9a-z][0-8])+$/.test(code))
-        throw Error('Invalid terrain relief')
-      const grid = new Uint8Array(1024)
-      let pos = 0
-      for (let i = 0; i < code.length; i += 2) {
-        const end = pos + parseInt(code[i], 36), height = Number(code[i + 1])
-        if (height > depth || end > grid.length) throw Error('Invalid terrain run')
-        grid.fill(height, pos, end)
-        pos = end
-      }
-      if (pos !== grid.length || !grid.includes(0)) throw Error('Invalid terrain floor')
-      relief.set(index, { grid, code })
-    }
-    const foundation = foundations.get(index)
-    const grid = relief.get(index)?.grid
-    if (foundation?.some((stone, i) => stone && grid?.[i] !== depth))
-      throw Error('Excavated building foundation')
-    depths.set(index, depth)
-  }
-  return depths
+  return decodeSoilDepths(payload, { spec: RANGE_SOIL_SPEC, generation }, relief)
 }
 
 // Lazily ensure a runtime ground state for a range game or wire snapshot.
@@ -137,8 +72,8 @@ export function ensureRangeGround(g) {
   if (existing && existing.world === SPRENGLPATZ_ID &&
       existing.layoutGeneration === generation &&
       existing.revision === revision &&
-      existing.payload === payload &&
-      existing.depthsRef === payload?.depths) {
+      (existing.payload ?? null) === payload &&
+      (existing.depthsRef ?? null) === (payload?.depths ?? null)) {
     return existing
   }
   const key = payload ?? g.range
@@ -151,7 +86,6 @@ export function ensureRangeGround(g) {
         return cached.state
       }
       // A rigid-only edit shares the geometry revision without changing soil.
-      // Reuse the immutable decoded map and only refresh the revision.
       const state = { ...cached.state, revision, payload, depthsRef: payload?.depths }
       groundSnapshots.set(key, { generation, revision, payload, depthsRef: payload?.depths, state })
       attachRangeGround(g, state)
@@ -190,49 +124,19 @@ export function rangeDepthForTile(g, col, row) {
 
 export function rangeDepthsArray(g) {
   const state = ensureRangeGround(g)
-  const out = new Uint8Array(W * H)
-  if (!state) return out
-  for (const [index, depth] of state.depths) {
-    if (index >= 0 && index < out.length) out[index] = depth
-  }
-  return out
+  return soilDepthsArray(state, W * H)
 }
 
 export function encodeRangeGroundEdits(state, options = {}) {
-  const revision = Number.isInteger(options.revision) ? options.revision : state.revision
-  const generation = Number.isInteger(options.generation) ? options.generation : state.layoutGeneration
-  const entries = [...state.depths.entries()]
-    .filter(([index, depth]) => Number.isInteger(index) && index >= 0 && index < W * H &&
-      Number.isInteger(depth) && depth > 0 && depth <= MAX_RANGE_DEPTH &&
-      !rangeProtectedTile(index % W, Math.floor(index / W)))
-    .sort((a, b) => a[0] - b[0])
-  const payload = {
-    version: RANGE_TERRAIN_VERSION,
-    world: SPRENGLPATZ_ID,
-    run: null,
-    generation,
-    revision,
-    depths: entries.map(([index, depth]) => {
-      const tile = state.relief.get(index)
-      return tile ? [index, depth, tile.code] : [index, depth]
-    }),
-  }
-  return payload
+  return encodeSoilEdits(state, {
+    spec: RANGE_SOIL_SPEC,
+    revision: options.revision,
+    generation: options.generation,
+  })
 }
 
 export function validateRangeGroundEdits(payload, options = {}) {
-  if (payload === undefined || payload === null) return true
-  try {
-    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return false
-    if (payload.version !== RANGE_TERRAIN_VERSION || payload.world !== SPRENGLPATZ_ID) return false
-    if (payload.run !== null && payload.run !== undefined) return false
-    if (options.generation != null && payload.generation !== options.generation) return false
-    if (!finiteInteger(payload.revision) || payload.revision < 0) return false
-    decodeDepths(payload, options.generation)
-    return true
-  } catch {
-    return false
-  }
+  return validateSoilEdits(payload, { spec: RANGE_SOIL_SPEC, generation: options.generation })
 }
 
 export function normalizeRangeGround(g) {
@@ -263,3 +167,5 @@ export function resetRangeGround(g) {
   attachRangeGround(g, state)
   return state
 }
+
+export { soilRelief }

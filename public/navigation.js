@@ -13,6 +13,9 @@ export const geometryRevision = g =>
     g?.structureState?.revision ?? 0,
     g?.edits?.revision ?? 0,
     g?.range?.terrain?.revision ?? 0,
+    g?.trench?.terrain?.revision ?? 0,
+    g?.rangeGroundState?.revision ?? 0,
+    g?.trenchGroundState?.revision ?? 0,
   )
 
 // Merge identical horizontal runs on successive rows. This preserves holes

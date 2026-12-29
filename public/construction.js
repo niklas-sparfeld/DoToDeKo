@@ -14,6 +14,10 @@ import { stepLength, routeFor, walkRoute } from './pathing.js'
 import { GREATWOOD_MIDPOINT } from './greatwood-map.js'
 import { greatwoodExplored } from './greatwood-vision.js'
 import { near } from './combat.js'
+import { isSprengplatz } from './world-policy.js'
+import { isSoilWorld, soilGroundOf, soilStoreOf, soilGenerationOf, commitSoilProposal } from './range-terrain.js'
+import { createRangeGroundState, attachRangeGround } from './range-ground.js'
+import { createTrenchGroundState, attachTrenchGround } from './trench-ground.js'
 
 export const ravineHint = 'Ravine floor · Build on the raised banks or grassy approaches'
 
@@ -137,4 +141,101 @@ export function greatwoodPlacementError(g, towers, paths, next) {
     }
   }
   return null
+}
+
+
+export const SOIL_LEVEL_DEEP_EXTRA_TICKS = 100
+export const SOIL_LEVEL_SHALLOW_MAX = 4
+
+// Shared building-site soil probe for ghosts, queued orders and placement.
+export function soilLeveling(g, i) {
+  if (!isSoilWorld(g) || !Number.isInteger(i)) return { mode: 'none', depth: 0, extraTicks: 0 }
+  const state = soilGroundOf(g)
+  const depth = state?.depths?.get(i) ?? 0
+  if (!(depth > 0)) return { mode: 'none', depth: 0, extraTicks: 0 }
+  const mode = depth <= SOIL_LEVEL_SHALLOW_MAX ? 'shallow' : 'deep'
+  return { mode, depth, extraTicks: mode === 'deep' ? SOIL_LEVEL_DEEP_EXTRA_TICKS : 0 }
+}
+
+function attachWorldGround(g, state) {
+  if (isSprengplatz(g)) attachRangeGround(g, state)
+  else attachTrenchGround(g, state)
+}
+
+// Attach a temporary leveled site for preview/preview-route checks, then
+// restore the live ground without publishing any change.
+export function withLeveledSite(g, i, fn) {
+  const plan = soilLeveling(g, i)
+  if (plan.mode === 'none') return fn(plan)
+  const old = soilGroundOf(g)
+  if (!old) return fn(plan)
+  const generation = soilGenerationOf(g)
+  const state = isSprengplatz(g)
+    ? createRangeGroundState({ generation, revision: old.revision })
+    : createTrenchGroundState(g, { generation, revision: old.revision })
+  state.depths = new Map(old.depths)
+  state.relief = new Map(old.relief)
+  state.depths.delete(i)
+  state.relief.delete(i)
+  state.revision = (old.revision ?? 0) + 1
+  state.payload = old.payload
+  state.depthsRef = old.depthsRef
+  attachWorldGround(g, state)
+  try {
+    return fn(plan)
+  } finally {
+    attachWorldGround(g, old)
+  }
+}
+
+export function commitLevelSite(g, i) {
+  const state = soilGroundOf(g)
+  if (!state) return { changed: false, already: true }
+  if (!(state.depths.get(i) > 0)) return { changed: false, already: true }
+  const depths = new Map(state.depths)
+  const relief = new Map(state.relief)
+  depths.delete(i)
+  relief.delete(i)
+  return commitSoilProposal(g, { changed: true, depths, relief, dirtyTiles: [i] })
+}
+
+// After the extra deep-site delay, revalidate and level under the reserved
+// tower. Selling or destroying it before this leaves the cut untouched.
+export function tickTowerSoilLeveling(g) {
+  if (!isSoilWorld(g)) return
+  for (const tower of g.towers ?? []) {
+    if (!Number.isInteger(tower.levelExtra) || tower.levelExtra <= 0) continue
+    tower.levelExtra--
+    if (tower.levelExtra > 0) continue
+    const result = commitLevelSite(g, tower.i)
+    if (result.changed || result.already) delete tower.levelExtra
+    else tower.levelExtra = 1
+  }
+}
+
+export function attachSoilLeveling(next, leveling) {
+  if (!Array.isArray(next) && (!next || typeof next !== 'object')) return next
+  for (const key of ['leveling', 'soilLeveling', 'extraTicks', 'levelExtraTicks']) {
+    const value = key === 'extraTicks' || key === 'levelExtraTicks'
+      ? (leveling?.extraTicks ?? 0) : leveling
+    Object.defineProperty(next, key, {
+      value, enumerable: false, configurable: true, writable: true,
+    })
+  }
+  return next
+}
+
+export function snapshotGround(g) {
+  if (!isSoilWorld(g)) return null
+  const store = soilStoreOf(g)
+  if (!store) return null
+  const state = soilGroundOf(g)
+  return { store, terrain: store.terrain, hasTerrain: Object.hasOwn(store, 'terrain'), state }
+}
+
+export function restoreGroundSnapshot(g, snap) {
+  if (!snap) return
+  if (snap.hasTerrain) snap.store.terrain = snap.terrain
+  else delete snap.store.terrain
+  attachWorldGround(g, snap.state)
 }

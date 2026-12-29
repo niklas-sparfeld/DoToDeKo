@@ -1,6 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, step, snapshotState, restoreState } from './public/game.js'
+import { TRENCHWORKS_ID } from './public/world-policy.js'
+import { createTrenchGroundState, attachTrenchGround, trenchDepthAt, MAX_TRENCH_DEPTH } from './public/trench-ground.js'
+import { RAIDER_MOVEMENT_PROFILE, DEEP_MOVEMENT_PROFILE } from './public/movement.js'
+import { raycast, groundFloor } from './public/voxel-world.js'
+import { sectorEnd } from './public/world.js'
+import { waveSize } from './public/config.js'
 import { act } from './tests/helpers.mjs'
 import { mapAt, W } from './public/world.js'
 import {
@@ -443,4 +449,78 @@ test('existing worlds without a selected profile keep legacy movement and routes
   }
   assert.equal(f.moveDebt, undefined)
   assert.equal(f.z, 0)
+})
+
+
+function trenchGame(seedValue = ++seed) {
+  return fresh('endless', 1, seedValue, 'normal', undefined, TRENCHWORKS_ID)
+}
+function setTrenchDepth(g, entries) {
+  const old = g.trenchGroundState
+  const state = createTrenchGroundState(g, { generation: g.trench.generation, revision: old.revision })
+  for (const [col, row, depth] of entries) state.depths.set(tile(col, row), depth)
+  attachTrenchGround(g, state)
+  return old
+}
+
+test('edited trench floors: shallow costs extra, full cuts divert, flat bottoms stay free', () => {
+  const g = trenchGame()
+  const flat = directedEdge(g, tile(10, 10), tile(11, 10), RAIDER_MOVEMENT_PROFILE, { body: walker })
+  assert.equal(flat, 0)
+  setTrenchDepth(g, [[11, 10, 4]])
+  const down = directedEdge(g, tile(10, 10), tile(11, 10), RAIDER_MOVEMENT_PROFILE, { body: walker })
+  const up = directedEdge(g, tile(11, 10), tile(12, 10), RAIDER_MOVEMENT_PROFILE, { body: walker })
+  assert.equal(down, 4 * RAIDER_MOVEMENT_PROFILE.downCost)
+  assert.equal(up, 4 * RAIDER_MOVEMENT_PROFILE.upCost)
+  // A connected trench bottom is flat and incurs no repeated slow.
+  setTrenchDepth(g, [[11, 10, 7], [12, 10, 7]])
+  assert.equal(directedEdge(g, tile(11, 10), tile(12, 10), RAIDER_MOVEMENT_PROFILE, { body: walker }), 0)
+  // A full cut is rejected for raider footing in both directions.
+  setTrenchDepth(g, [[11, 10, 16], [12, 10, 16]])
+  assert.equal(directedEdge(g, tile(10, 10), tile(11, 10), RAIDER_MOVEMENT_PROFILE, { body: walker }), null)
+  assert.equal(directedEdge(g, tile(11, 10), tile(10, 10), RAIDER_MOVEMENT_PROFILE, { body: walker }), null)
+  // The Rifleman profile enters, walks along and leaves the deeper floor.
+  assert.ok(directedEdge(g, tile(10, 10), tile(11, 10), DEEP_MOVEMENT_PROFILE, { body: { radius: rifleRadius, height: rangerHeight } }) > 0)
+  assert.ok(directedEdge(g, tile(11, 10), tile(10, 10), DEEP_MOVEMENT_PROFILE, { body: { radius: rifleRadius, height: rangerHeight } }) > 0)
+  // A full cut diverts both raider directions; filling restores the flat crossing.
+  const route = routeFor(g, [], sectorEnd(g), false, { profile: RAIDER_MOVEMENT_PROFILE })
+  let at = tile(0, 10), used = false
+  for (let n = 0; at >= 0 && at !== sectorEnd(g) && n < 80; n++) {
+    if (at === tile(11, 10)) used = true
+    at = route[at]
+  }
+  assert.equal(used, false, 'the raider route avoids full-depth ground')
+  setTrenchDepth(g, [])
+  assert.equal(directedEdge(g, tile(10, 10), tile(11, 10), RAIDER_MOVEMENT_PROFILE, { body: walker }), 0)
+  assert.equal(directedEdge(g, tile(10, 10), tile(11, 10), DEEP_MOVEMENT_PROFILE, { body: { radius: rifleRadius, height: rangerHeight } }), 0)
+})
+
+test('real raider movement pays the shallow trench crossing and a full cut hides crouched bodies', () => {
+  const crossing = depth => {
+    const g = trenchGame()
+    g.phase = 'play'
+    g.spawned = waveSize(g)
+    g.waveStart = 0
+    if (depth) setTrenchDepth(g, [[11, 10, depth]])
+    g.next = routeFor(g, [], sectorEnd(g), false)
+    const start = tile(10, 10)
+    g.units = [{ id: 1, type: 'raider', i: start, to: g.next[start], p: 0, hp: 1000, max: 1000, attack: 1 }]
+    const u = g.units[0]
+    let ticks = 0
+    while (u.i === start && ticks < 120) { step(g); ticks++ }
+    return ticks
+  }
+  const flat = crossing(0)
+  const shallow = crossing(4)
+  assert.ok(shallow > flat, `shallow crossing ${shallow} should outlast flat ${flat}`)
+  const g = trenchGame()
+  setTrenchDepth(g, [[15, 10, MAX_TRENCH_DEPTH]])
+  const floor = groundFloor(g, 15, 10)
+  const eye = { a: 13, b: 10, z: 0.53 }
+  const cast = z => raycast(g, eye, { a: 15, b: 10, z })
+  // Standing remains exposed; the crouched body core is shielded by the rim.
+  assert.equal(cast(floor + rangerHeight * 0.9), Infinity)
+  assert.ok(cast(floor + 0.5 * 0.5) < 1)
+  // Fire across the top of the trench stays clear.
+  assert.equal(raycast(g, { a: 13, b: 10, z: 0.53 }, { a: 17, b: 10, z: 0.53 }), Infinity)
 })

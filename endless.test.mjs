@@ -14,7 +14,7 @@ const deploy = (g, type = -1, player = 1) => assert.equal(play(g, { kind: 'deplo
 
 test('world-selected Endless shares the Journey world setup for every picker world', () => {
   for (const world of endlessWorlds()) {
-    if (world.id === 'sprengplatz') {
+    if (world.id === 'sprengplatz' || world.id === 'trenchworks') {
       assert.throws(() => fresh('journey', 1, 7, 'normal', undefined, world.id), /Unknown/)
       continue
     }

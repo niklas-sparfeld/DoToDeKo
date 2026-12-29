@@ -2,6 +2,8 @@ import { compactForest, rebalancedForest, FOREST_WIDTH, FOREST_HEIGHT, forestCol
 import { yardHeight } from './cover-shapes.js'
 export { yardCover, yardHeight } from './cover-shapes.js'
 import { fixtureAt } from './light-models.js'
+import { isTrenchworks } from './world-policy.js'
+import { createTrenchworksMap } from './trenchworks-map.js'
 import {
   ROOK_CENTER, ROOK_FLAGS, ROOK_TREES, ROOK_CENTER_RESERVE, ROOK_FLAG_RESERVE, isRookRoad,
 } from './rook-map.js'
@@ -1180,7 +1182,25 @@ function forestMapFor(g) {
   return compactLayout(source, g)
 }
 
+const trenchMaps = new WeakMap()
 export function mapAt(g, i) {
+  if (isTrenchworks(g)) {
+    let map = trenchMaps.get(g)
+    if (!map) {
+      map = createTrenchworksMap(g.seed)
+      map.soilDepthAt = id => {
+        if (typeof g.trenchDepthAt === 'function') return g.trenchDepthAt(id)
+        const rows = g.trench?.terrain?.depths
+        if (Array.isArray(rows)) for (const pair of rows) {
+          if (Array.isArray(pair) && pair[0] === id) return pair[1]
+        }
+        return 0
+      }
+      map.soilGrid = id => g.trenchGroundState?.relief.get(id)?.grid ?? null
+      trenchMaps.set(g, map)
+    }
+    return map
+  }
   if (isForestBoard(g)) {
     if (g.continuation) return continuationLayout(g).map
     const map = forestMapFor(g)

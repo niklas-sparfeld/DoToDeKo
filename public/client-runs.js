@@ -15,7 +15,8 @@ export function createRestartController({ app, net, ended, closeMenuStack, focus
       g.run?.id ?? '', g.seed ?? '', g.mode ?? '', g.area ?? '', g.world ?? '',
       g.frontier ?? '', g.depth ?? '', g.branch ?? '',
       g.phase ?? '', g.wave ?? '', g.discovered ?? '', g.cleared ? 1 : 0,
-      g.range?.generation ?? '',
+      g.range?.generation ?? '', g.trench?.generation ?? '',
+      g.trench?.terrain?.revision ?? '',
     ].join('|')
   }
   function restartPayload(g) {

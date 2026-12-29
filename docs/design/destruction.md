@@ -33,10 +33,11 @@ editing never ships. Enable movement on authored steps before ground edits.
 | World | Rifleman equipment | Environment |
 | --- | --- | --- |
 | All existing Journey and Endless worlds, legacy runs and saves | Unchanged, no launcher | No new voxel or ground damage. Preserve existing actor, objective and structure damage |
-| Sprengplatz | Launcher, pistol and replenishing explosive grenade | Destructible rigid scenery, authored steps and opt-in sparse soil depth |
+| Sprengplatz | Launcher, pistol, free Feldspaten and replenishing explosive grenade | Destructible rigid scenery, authored steps and opt-in sparse soil depth |
+| Feldstellung (`trenchworks`) | Builder and Rifleman (shovel purchase), timed Endless TD waves | Opt-in sparse soil depth and movement profiles; no rigid structural edits |
 | Future worlds explicitly opting in | Enable the launcher and destructive HE grenades only where authored | Reuse the proven rules. Ground damage requires its own opt-in |
 
-Only Rifleman-fired rockets and Rifleman explosive grenades may edit the world.
+Only Rifleman-fired rockets and Rifleman explosive grenades may edit the world; in opted-in shovel worlds a Rifleman may also dig and fill natural soil with the Feldspaten.
 No vehicle work, including damage models. Exclude mortars, other classes,
 bridges, undermining, spreading fire, tunneling, physical collapse, persistent
 rubble and repairs. No campaign content, progression or balance work here.

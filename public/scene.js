@@ -1627,7 +1627,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     scene.background = paint(pov && !isForestBoard(g) ? '#ffdfae' : nightMist).color
     const camera = perspective(pov, view, time) ?? top
     if (!pov) overhead(top, view)
-    for (const depth of depths) if (sectorArea(g, depth) === 'camp' || sectorArea(g, depth) === 'range')
+    for (const depth of depths) if (sectorArea(g, depth) === 'camp' || sectorArea(g, depth) === 'range' || sectorArea(g, depth) === 'trenchworks')
       drawCamp(g, regionX(depth, g.frontier, g), sectorWidth(g, depth), depth === g.frontier, pov, time)
     if (preview) {
       const { i, type, valid } = preview

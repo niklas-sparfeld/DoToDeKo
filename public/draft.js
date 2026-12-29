@@ -9,7 +9,7 @@ import { isGreatwood } from './greatwood-map.js'
 import { watchTrades, tradeFor, tradeLocked, isWatchWorld, watchTradeState } from './watch-trades.js'
 import { deathProgressTotal, greatwoodSpawnOptions } from './greatwood.js'
 import { t, content, tn } from './i18n.js'
-import { isSprengplatz } from './world-policy.js'
+import { isSprengplatz, isTrenchworks } from './world-policy.js'
 
 const $ = (id) => document.getElementById(id)
 
@@ -414,7 +414,7 @@ export function createDraft(app, { send, onDeploy }) {
           hint = t('draft.roleFull', { name })
         }
         const detail = isRanger
-          ? t(isSprengplatz(g) ? 'draft.rangeControls' : 'draft.rangerControls')
+          ? t(isSprengplatz(g) ? 'draft.rangeControls' : isTrenchworks(g) ? 'draft.trenchControls' : 'draft.rangerControls')
           : bothBuilders
             ? crewStats.description
             : isBlueprint

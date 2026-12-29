@@ -56,6 +56,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Local minimap | minimap, camera | map-markers, camp-minimap | camera, ping |
 | World overview | mapart, camera | art, map-markers | camera, voxel, ping |
 | Scene and models | scene, voxels, voxel-models | land, camp-scene, light-models | voxel, collision, rook |
+| Feldstellung trench TD and shovel | [shovel design](design/rifleman-shovel.md), world-policy, soil-ground, range-ground, range-terrain, trench-ground, trenchworks-map, shovel, range-impact | range, rifle, rifle-skills, construction, command-construction, movement, pathing, voxel-world | shovel, destruction-excavation, destruction-range, terrain-movement, rifle, rifle-buy, rifle-skills, construction, roster, server-persistence |
 | [Clay rendering](design/clay/README.md) | graphics-settings, clay-material, clay-geometry, clay-soil, range-tone, scene | client-settings, voxels, voxel-models, land, terrain-lod, camp-scene, structure-mesh | settings, client-startup, i18n, voxel, terrain-lod, destruction-range, destruction-excavation, client-perf |
 
 ## Styles

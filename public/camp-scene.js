@@ -5,7 +5,7 @@ import { flags, fires, radius, flagOwner, rangerEye, crouchEye, surface } from '
 import { campModels, yardModels } from './cover-models.js'
 import { rangeModels, rangeStaticModels } from './range-models.js'
 import { appendRangeFoundations } from './range-foundation-mesh.js'
-import { isSprengplatz } from './world-policy.js'
+import { isSprengplatz, isTrenchworks } from './world-policy.js'
 import { yardFires } from './world.js'
 import { pingColor, PING_TICKS } from './ping.js'
 import { RIFLE, WEAPONS } from './rifle.js'
@@ -215,6 +215,20 @@ function knifeModel(box) {
   box(0.02, -0.13, 0.36, 0.14, 0.16, 0.15, cuff)
   box(0.075, -0.24, 0.6, 0.16, 0.18, 0.44, sleeve)
 }
+function shovelModel(box) {
+  const steel = 0x8c99a5, edge = 0xc5d1db, wood = 0x7a4a2b, skin = 0xd79a6c,
+    sleeve = 0x33404c, cuff = 0x452b20
+  // Long wooden handle, T-grip and a broad steel spade.
+  box(0, 0.02, 0.12, 0.055, 0.055, 0.7, wood)
+  box(0, 0.02, 0.5, 0.13, 0.06, 0.055, wood)
+  box(0, 0.02, -0.34, 0.24, 0.035, 0.24, steel)
+  box(0, 0.02, -0.5, 0.18, 0.025, 0.16, edge)
+  // Hand gripping the shaft, cuff and sleeve trailing to bottom-right.
+  box(0, 0.02, 0.12, 0.13, 0.14, 0.17, skin)
+  box(-0.07, 0.04, 0.1, 0.05, 0.07, 0.12, skin)
+  box(0.02, -0.12, 0.3, 0.14, 0.16, 0.15, cuff)
+  box(0.075, -0.23, 0.54, 0.16, 0.18, 0.44, sleeve)
+}
 function pumpModel(box) {
   const wood = 0x6f4326, darkWood = 0x4f2e1c, steel = 0x333c49, dark = 0x1d232b
   box(0, -0.02, 0.58, 0.15, 0.19, 0.38, wood)
@@ -268,7 +282,7 @@ export function rangerView(scene, lit, effects) {
     return cache.get(key)
   }
   const builds = { ak: rifle, awp: awpModel, pump: pumpModel, pistol: pistolModel,
-    knife: knifeModel, rocket: rocketLauncherModel }
+    knife: knifeModel, shovel: shovelModel, rocket: rocketLauncherModel }
   const weaponGeometries = new Map()
   const weapons = Object.fromEntries(Object.entries(builds).map(([name, build]) => {
     const base = geometry(build)
@@ -292,6 +306,7 @@ export function rangerView(scene, lit, effects) {
     pump: { x: 0.078, y: -0.105, z: -0.37, pitch: -0.02, yaw: 0.12, roll: 0.025 },
     pistol: { x: 0.105, y: -0.12, z: -0.34, pitch: -0.02, yaw: 0.16, roll: 0.015 },
     knife: { x: 0.115, y: -0.13, z: -0.33, pitch: 0.12, yaw: 0.28, roll: -0.08 },
+    shovel: { x: 0.11, y: -0.14, z: -0.35, pitch: 0.15, yaw: 0.22, roll: -0.1 },
     rocket: { x: 0.09, y: -0.11, z: -0.4, pitch: -0.015, yaw: 0.13, roll: 0.02 },
   }
   scene.add(camera)
@@ -369,8 +384,9 @@ export function rangerView(scene, lit, effects) {
   }
   function drawCamp(g, offset, width, active, pov, time) {
     const range = isSprengplatz(g)
-    const c = active && (range ? g.range : g.camp)
-    if (!range) {
+    const soilWorld = isTrenchworks(g)
+    const c = active && (range ? g.range : soilWorld ? g.trench : g.camp)
+    if (!range && !soilWorld) {
       if (g.routeVersion && width === 62) for (const b of [2,18]) {
         const a = offset + 31
         for (const side of [-1,1]) {
@@ -599,6 +615,23 @@ export function rangerView(scene, lit, effects) {
           cube(mats[stage], rawTo.x + Math.cos(ang) * r, rawTo.y + lift * r + (s.hit ? 0.02 : 0.05) + age * 0.025,
             rawTo.z + Math.sin(ang) * r, (s.hit ? 0.065 : 0.055) * (1 - age * 0.22))
         }
+      }
+    }
+    // Loose shovel dirt is cosmetic and never authoritative terrain.
+    for (const event of c.soilEvents ?? []) {
+      if (event.blocked || !Number.isFinite(event.col) || !Number.isFinite(event.row)) continue
+      const age = (c.time ?? 0) - (event.tick ?? 0)
+      if (!(age >= 0) || age > 10) continue
+      const fade = 1 - age / 10
+      for (let k = 0; k < 5; k++) {
+        const ang = k * 1.256 + event.col * 0.7 + event.row * 0.3
+        const r = (0.08 + (event.mode === 'fill' ? 0.12 : 0.3) * age / 10) * (0.6 + (k % 2) * 0.4)
+        const lift = age * 0.025 + (k % 3) * 0.02
+        put(pixel, paint(k % 2 ? 0x9b7250 : 0x7d5a3c),
+          event.col + Math.cos(ang) * r,
+          -((event.previous ?? 0) / 32) + lift,
+          event.row + Math.sin(ang) * r,
+          0.055 * fade + 0.01, 0.055 * fade + 0.01, 0.055 * fade + 0.01)
       }
     }
   }

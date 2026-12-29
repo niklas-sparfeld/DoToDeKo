@@ -35,6 +35,9 @@ import { clearBlueprintJobs } from './blueprint-jobs.js'
 import { UNHANDLED, commandDetails } from './command-utils.js'
 import { SPRENGLPATZ_ID, isSprengplatz } from './world-policy.js'
 import { resetRange, deployRange, redeployRange } from './range.js'
+import { isTrenchworks } from './world-policy.js'
+import { resetTrenchStore } from './trench-ground.js'
+import { refreshRaiderRoute } from './pathing.js'
 
 function deploy(g, player, type) {
   if (!Number.isInteger(player)) return 'Missing player'
@@ -156,6 +159,40 @@ export function runWorldCommand(g, command, player, receipt) {
     if (kind === 'reset') return resetRange(g)
     if (kind === 'deploy') return deployRange(g, player, type)
     if (kind === 'redeploy') return redeployRange(g, player)
+  }
+  if (isTrenchworks(g) && kind === 'reset') {
+    resetTrenchStore(g)
+    g.tick = 0
+    g.epoch = (Number.isInteger(g.epoch) ? g.epoch : 0) + 1
+    g.phase = 'plan'
+    g.countdown = rules.wave.countdown
+    g.wave = 0
+    g.waveStart = 0
+    g.spawned = 0
+    g.units = []
+    g.shots = []
+    g.pings = []
+    g.notices = []
+    g.towers = []
+    g.blueprintJobs = []
+    g.towerMove = null
+    g.combatMoveUsed = false
+    for (const h of g.party ?? []) {
+      clearOrders(h)
+      if (h.type === 'ranger') {
+        h.trigger = false
+        h.triggerSource = null
+        h.fireQueued = false
+        h.semiHeld = false
+        h.input = null
+        delete h.triggerUntil
+      }
+      h.respawn = 0
+      h.hp = 'max' in h && h.max ? h.max : 100
+      revive(g, h)
+    }
+    refreshRaiderRoute(g)
+    return
   }
   if (isForestBoard(g) && kind === 'departGate') {
     // Validate before advancing. A second player's stale click cannot skip a forest.

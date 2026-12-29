@@ -10,7 +10,7 @@ import { directedEdge } from './public/navigation.js'
 import { resolveMovementProfile } from './public/movement.js'
 import { encodeStructureEdits } from './public/structure-damage.js'
 import { topAt, groundFloor, raycast } from './public/voxel-world.js'
-import { rifleRadius, rangerHeight } from './public/camp-map.js'
+import { rifleRadius, rangerHeight, rangerEye } from './public/camp-map.js'
 import { terrainBase } from './public/terrain.js'
 import { mapAt, W } from './public/world.js'
 
@@ -375,4 +375,31 @@ test('subtile craters agree with rays and saved relief down to adjacent voxel co
   assert.equal(validateRangeGroundEdits(payload), false)
   payload.depths = [[tile(9, 14), 3]]
   assert.equal(validateRangeGroundEdits(payload), true)
+})
+
+
+test('shovel fills blast craters back to the original surface in range and refuses occupied soil', () => {
+  const g = range()
+  const f = deploy(g)
+  Object.assign(f, { a: 8.5, b: 15.5, z: 0, vz: 0, grounded: true, cooldown: 0, reload: 0 })
+  blast(g, f)
+  const target = tile(9, 14)
+  assert.ok(rangeDepthAt(g, target) > 0)
+  assert.equal(act(g, { kind: 'select', slot: 3 }, 1), undefined)
+  assert.equal(f.weapon, 'shovel')
+  const fillAt = () => {
+    const floor = groundFloor(g, 9, 14)
+    const pitch = Math.atan2(floor + 0.02 - (f.z + rangerEye), 1)
+    assert.equal(act(g, { kind: 'rangerTrigger', down: true, fill: true, yaw: Math.PI / 2, pitch }, 1), undefined)
+    assert.equal(act(g, { kind: 'rangerTrigger', down: false, yaw: Math.PI / 2, pitch, press: f.pressId }, 1), undefined)
+    step(g)
+  }
+  Object.assign(f, { a: 8, b: 14, i: tile(8, 14), to: tile(8, 14), z: 0 })
+  for (let n = 0; n < 6; n++) {
+    fillAt()
+    for (let i = 0; i < 10; i++) step(g)
+  }
+  assert.equal(rangeDepthAt(g, target), 0)
+  assert.equal(groundFloor(g, 9, 14), 0)
+  assert.equal(g.range.terrain.depths.some(([id]) => id === target), false)
 })

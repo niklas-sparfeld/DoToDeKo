@@ -24,7 +24,8 @@ import { THREE_WATCHES_ID, THREE_WATCHES_VERSION, isThreeWatches } from './three
 import { FORKED_PATH_ID, FORKED_PATH_VERSION, isForkedPath } from './forked-path-map.js'
 import { IRONWOOD_ID, IRONWOOD_VERSION, isIronwood } from './ironwood-map.js'
 import { GATHERING_STORM_ID, GATHERING_STORM_VERSION, isGatheringStorm } from './gathering-storm-map.js'
-import { SPRENGLPATZ_ID, isSprengplatz } from './world-policy.js'
+import { SPRENGLPATZ_ID, TRENCHWORKS_ID, isSprengplatz, isTrenchworks } from './world-policy.js'
+import { normalizeTrenchState, validateTrenchState } from './trench-ground.js'
 import { freshRangeState, normalizeRangeState, resetRange, retreatRange } from './range.js'
 import { newGreatwoodState, updateGreatwoodVision, prepareGreatwoodWave } from './greatwood.js'
 import { newThreeWatchesState } from './three-watches.js'
@@ -259,12 +260,16 @@ function restoreWorld(saved) {
   if (rangeWorld) {
     normalizeRangeState(world)
     world.pings = world.pings.filter(p => validPing(p, world))
+  } else if (isTrenchworks(world)) {
+    if (!validateTrenchState(world)) throw new Error('Unknown mode')
+    normalizeTrenchState(world)
+    refreshRaiderRoute(world)
   } else if (world.light?.location === 'yard') syncYardRoute(world, true)
   else if (!world.camp) refreshRaiderRoute(world)
-  if (!rangeWorld && !world.camp) restoreWalkers(world)
+  if (!rangeWorld && !isTrenchworks(world) && !world.camp) restoreWalkers(world)
   normalizeRangerSkills(world)
   if (world.camp) reconcileCampRoster(world)
-  else if (!rangeWorld) reconcileMixedFillers(world)
+  else if (!rangeWorld && !isTrenchworks(world)) reconcileMixedFillers(world)
   return world
 }
 

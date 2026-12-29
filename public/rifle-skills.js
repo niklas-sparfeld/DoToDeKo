@@ -12,9 +12,9 @@ import {
   RIFLE, WEAPONS, GRENADE_ITEMS, GRENADES, SHOP_ITEMS, ITEMS, LAUNCHER_ID,
   ensureRangerWeapon, starterRangerWeapon, refillRangerWeapons, resetRangerWeapon,
   selectWeapon, selectWeaponSlot, cycleWeapon, toggleScope, isGrenade, isPrimary,
-  ownedItems, syncAmmo, rifleSpread, itemId,
+  ownedItems, syncAmmo, rifleSpread, itemId, meleeItem,
 } from './rifle.js'
-import { worldPolicy, isSprengplatz } from './world-policy.js'
+import { worldPolicy, isSprengplatz, isTrenchworks } from './world-policy.js'
 import { queueRangeImpact, HE_RADIUS_VOXELS, HE_ENERGY, RANGE_GRENADE_REFILL_TICKS } from './range-impact.js'
 import {
   reconcileMixedFillers, isNearFriendlySpawn, hurtMixedRifleTarget,
@@ -44,6 +44,22 @@ export const TEAM_SLOTS = 5
 
 export function rangerKey(h) {
   return h.player ? 'p' + h.player : 't' + (h.team ?? 0) + 's' + (h.slot ?? 0)
+}
+
+function holdTime(g) {
+  return g?.range?.time ?? g?.trench?.time ?? g?.camp?.time ?? g?.light?.time ??
+    g?.greatwood?.rifle?.time ?? g?.tick ?? 0
+}
+
+function expireHold(f, time) {
+  if (!f || !f.trigger || f.triggerSource !== 'action') return
+  if (Number.isFinite(f.triggerUntil) && time > f.triggerUntil) {
+    f.trigger = false
+    f.triggerSource = null
+    f.fireQueued = false
+    f.semiHeld = false
+    f.pressId = (f.pressId ?? 0) + 1
+  }
 }
 
 export function ensureRangerKit(h, options = undefined) {
@@ -91,7 +107,7 @@ function syncPurses(c) {
 }
 
 export function rifleBattle(g) {
-  const store = g.camp ?? g.range ?? g.light ?? g.greatwood?.rifle
+  const store = g.camp ?? g.range ?? g.trench ?? g.light ?? g.greatwood?.rifle
   if (!store || typeof store !== 'object') return null
   if (!Array.isArray(store.grenades)) store.grenades = []
   if (!Array.isArray(store.grenadeBursts)) store.grenadeBursts = []
@@ -121,6 +137,7 @@ export function normalizeRangerSkills(g) {
     // Saves / checkpoints restore inventory and timers but never a stale hold.
     h.trigger = false
     h.triggerSource = null
+    delete h.triggerUntil
     h.fireQueued = false
     h.semiHeld = false
   }
@@ -194,7 +211,8 @@ export function rangerShotDamage(g, target, base) {
 export function throwGrenade(g, h, kind, yaw, pitch) {
   if (!h || h.type !== 'ranger') return 'Rifleman controls only'
   if (g.camp?.winner != null || g.greatwood?.secured) return 'Battle over'
-  if (g.phase !== 'play') return g.phase === 'lost' ? 'Round over' : 'Wait for the battle'
+  if (g.phase !== 'play' && !(isTrenchworks(g) && g.phase === 'plan'))
+    return g.phase === 'lost' ? 'Round over' : 'Wait for the battle'
   if (!(h.hp > 0) || h.respawn) return 'Deploy first'
   const id = itemId(kind)
   if (!isGrenade(id)) return 'Invalid grenade'
@@ -221,7 +239,7 @@ export function throwGrenade(g, h, kind, yaw, pitch) {
   })
   // Return to the last usable weapon after an accepted throw.
   const last = h.lastWeapon && !isGrenade(h.lastWeapon) && (h.lastWeapon === 'pistol' ||
-    h.lastWeapon === 'knife' || h.lastWeapon === h.primary) ? h.lastWeapon : h.primary ?? 'pistol'
+    h.lastWeapon === meleeItem(h) || h.lastWeapon === h.primary) ? h.lastWeapon : h.primary ?? 'pistol'
   selectWeapon(h, last, options)
   return undefined
 }
@@ -471,13 +489,13 @@ function explodeGrenade(g, store, grenade) {
   const origin = { a, b, z: z + 0.08 }
   store.grenadeBursts.push({
     a, b, z: origin.z, team, radius: item.radius, kind,
-    ...(g.range ? { life: 32, id: grenade.id, player: grenade.player } : { life: 8 }),
+    ...(g.range || g.trench ? { life: 32, id: grenade.id, player: grenade.player } : { life: 8 }),
   })
   if (kind === 'flash') {
     applyFlashBlast(g, store, grenade, item, origin)
     return
   }
-  if (g.range) {
+  if (g.range || g.trench) {
     queueRangeImpact(g, {
       tick: g.tick,
       projectileId: grenade.id,
@@ -542,12 +560,17 @@ function decayBlind(g, store) {
 }
 
 export function stepRifleSkills(g) {
-  if (!g || g.phase !== 'play' || g.paused) return
+  if (!g || g.paused || (g.phase !== 'play' && !isTrenchworks(g))) return
   const store = rifleBattle(g)
   if (!store) return
   const options = launcherOptions(g)
   const actors = actorActors(g)
-  for (const h of actors) ensureRangerKit(h, options)
+  const time = holdTime(g)
+  for (const h of actors) {
+    ensureRangerKit(h, options)
+    expireHold(h, time)
+  }
+  if (g.phase !== 'play') return
   for (const burst of store.grenadeBursts) burst.life--
   store.grenadeBursts = store.grenadeBursts.filter(b => b.life > 0)
   if (g.camp) {
@@ -627,7 +650,8 @@ function debitTeam(g, team, cost, player) {
 function rangerContext(g, h) {
   if (!h || h.type !== 'ranger') return 'Rifleman controls only'
   if (g.camp?.winner != null || g.greatwood?.secured) return 'Battle over'
-  if (g.phase !== 'play') return g.phase === 'lost' ? 'Round over' : 'Wait for the battle'
+  if (g.phase !== 'play' && !(isTrenchworks(g) && g.phase === 'plan'))
+    return g.phase === 'lost' ? 'Round over' : 'Wait for the battle'
   if (!(h.hp > 0) || h.respawn) return 'Deploy first'
   ensureRangerWeapon(h, launcherOptions(g))
   return null
@@ -647,6 +671,10 @@ export function shopState(g, h) {
     if (item.id === 'pistol' || item.id === 'knife') {
       owned = true
       if (!disabled) disabled = 'Always carried'
+    } else if (item.id === 'shovel') {
+      owned = meleeItem(h) === 'shovel'
+      if (!disabled && owned) disabled = 'Already owned'
+      else if (!disabled && balance < item.price) disabled = 'Need ' + (item.price - balance) + ' more gold'
     } else if (item.id === 'ak' || item.id === 'awp' || item.id === 'pump') {
       owned = h.primary === item.id
       if (!disabled && owned) disabled = 'Already owned'
@@ -672,6 +700,7 @@ function savedInventory(h, options = undefined) {
   ensureRangerWeapon(h, options)
   return {
     primary: h.primary,
+    meleeItem: meleeItem(h),
     ammoByGun: { ...h.ammoByGun },
     grenades: { ...h.grenades },
     weapon: isGrenade(h.weapon) ? h.lastWeapon : h.weapon,
@@ -696,6 +725,7 @@ export function restorePlayerInventory(g, player, h) {
   const launcher = worldPolicy(g).launcher
   h.primary = snap.primary && WEAPONS[snap.primary] &&
     (snap.primary !== LAUNCHER_ID || launcher) ? snap.primary : null
+  h.meleeItem = snap.meleeItem === 'shovel' ? 'shovel' : 'knife'
   h.ammoByGun = { ...(snap.ammoByGun ?? {}) }
   h.grenades = { ...(snap.grenades ?? { flash: 0, explosive: 0 }) }
   h.weapon = snap.weapon && (ITEMS[snap.weapon] || (launcher && snap.weapon === LAUNCHER_ID))
@@ -730,6 +760,7 @@ export function clearRangerPurchases(g) {
   for (const b of g.camp?.bots ?? []) {
     if (b?.type === 'ranger') {
       b.primary = null
+      b.meleeItem = 'knife'
       b.grenades = { flash: 0, explosive: 0 }
       b.weapon = 'pistol'
       b.lastWeapon = 'pistol'
@@ -784,7 +815,9 @@ export function buyItem(g, h, rawId, { swap = false, from = null, orderId = null
   if (price != null && Number.isFinite(Number(price)) && Number(price) !== item.price)
     error = 'Price changed'
   else if (id === 'pistol' || id === 'knife') error = 'Already owned'
-  else if (isPrimary(id)) {
+  else if (id === 'shovel') {
+    if (meleeItem(h) === 'shovel') error = 'Already owned'
+  } else if (isPrimary(id)) {
     if (h.primary === id) error = 'Already owned'
     else if (h.primary && h.primary !== id) {
       if (!swap || from !== h.primary) error = 'Confirm swap'
@@ -808,7 +841,12 @@ export function buyItem(g, h, rawId, { swap = false, from = null, orderId = null
     if (key) rememberBuyOrder(store, key, h.player ?? 0, team, error)
     return error
   }
-  if (isPrimary(id)) {
+  if (id === 'shovel') {
+    h.meleeItem = 'shovel'
+    if (h.weapon === 'knife') h.weapon = 'shovel'
+    if (h.lastWeapon === 'knife') h.lastWeapon = 'shovel'
+    syncAmmo(h)
+  } else if (isPrimary(id)) {
     h.primary = id
     h.ammoByGun[id] = WEAPONS[id].magazine
     h.reload = 0
@@ -842,6 +880,10 @@ function commandSlot(cmd) {
 }
 
 function triggerRanger(g, h, cmd, kind) {
+  if (cmd.keepalive === true || cmd.heartbeat === true) {
+    if (h.trigger && h.triggerSource === 'action') h.triggerUntil = holdTime(g) + 20
+    return undefined
+  }
   const cancel = cmd.cancel === true || kind === 'cancelHold' || cmd.action === 'cancel'
   const explicitDown = cmd.down ?? cmd.pressed ?? cmd.hold
   const explicitUp = cmd.up ?? cmd.released ?? cmd.release
@@ -868,8 +910,12 @@ function triggerRanger(g, h, cmd, kind) {
     h.pressId = Number.isFinite(token) ? Math.max(1, Math.floor(token)) : next
     h.trigger = true
     h.triggerSource = 'action'
+    h.triggerUntil = holdTime(g) + 20
     h.fireQueued = true
     h.semiHeld = false
+    const fill = cmd.fill === true || cmd.button === 'right' || cmd.button === 2 ||
+      cmd.mode === 'fill' || cmd.action === 'fill'
+    if (h.weapon === 'shovel' || fill) h.shovelMode = fill ? 'fill' : 'dig'
     return undefined
   }
   // Release: ignore stale or duplicate releases.
@@ -880,6 +926,7 @@ function triggerRanger(g, h, cmd, kind) {
   if (!h.trigger) return undefined
   h.trigger = false
   h.triggerSource = null
+  delete h.triggerUntil
   h.semiHeld = false
   if (h.cooldown > 0 || h.reload > 0) h.fireQueued = false
   if (isGrenade(h.weapon)) {
@@ -965,6 +1012,7 @@ export function cancelRangerHold(h) {
   if (!h || h.type !== 'ranger') return
   h.trigger = false
   h.triggerSource = null
+  delete h.triggerUntil
   h.fireQueued = false
   h.semiHeld = false
   h.pressId = (h.pressId ?? 0) + 1

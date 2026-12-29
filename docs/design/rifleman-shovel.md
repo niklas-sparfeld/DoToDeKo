@@ -161,3 +161,40 @@ Preserve personal and team slot counts.
 - **Publication.** Follow [AGENTS.md](../../AGENTS.md) for focused checks,
   balance runs and the final publication check. Update the destruction scope
   and development index when the new world and owners are established.
+
+
+## Implemented contracts
+
+- `public/world-policy.js` keeps the four independent permission keys and adds
+  the versioned Endless TD world `trenchworks` (Feldstellung). The shovel is
+  authorized only when both `excavation` and `movementProfiles` are true for a
+  named versioned definition; unknown versions and old worlds keep knife
+  behavior. `shovelAllowed` is the shared gate.
+- `public/soil-ground.js` owns the shared sparse depth/relief codec and runtime
+  lookup helpers keyed by row × width + column. `range-ground.js` preserves the
+  Sprengplatz payload shape, dimensions, protections and reset behavior;
+  `trench-ground.js` supplies the Feldstellung bounds, protections and
+  generation state. `trenchworks-map.js` holds the deterministic flat TD layout.
+- `public/movement.js` adds the stricter raider profile and a shared `maxTrench`
+  footing predicate sampled from the usable floor under the body, used by both
+  `directedEdge` planning and sim raider movement. The TD lifecycle lives in
+  `fresh.js`, `state.js`, `sim.js` and the shared impact/route modules.
+- `public/range-terrain.js` shares impact cuts and shovel proposals for both
+  worlds, validates tentative ground atomically (range exit graph or TD
+  real raider/walker routes with in-flight crossings), commits under one
+  geometry revision and refreshes `g.next`. `public/shovel.js` resolves swings
+  server-side from the actor's current aim, reach and occlusion, deduplicates
+  per tile/tick and resolves player order after impacts.
+- `public/rifle.js` and `public/rifle-skills.js` treat slot 3 as the equipped
+  melee item. Feldspaten costs 10 gold, is free on Sprengplatz, persists across
+  respawns/inventory saves and resets with fresh kits. `camp-client.js` and
+  `camp-scene.js` handle left dig/melee, right fill, hold keepalive/expiry,
+  slot 3 icons, first-person spade and cosmetic dirt.
+- `public/construction.js` and `public/command-construction.js` share soil
+  leveling probes for ghosts, queued orders and placement. Shallow damage levels
+  at reservation; deep cuts reserve the site with five extra seconds, level
+  under the reserved tower after revalidation, and remain cut if canceled,
+  sold or destroyed early.
+- Focused coverage lives in `shovel.test.mjs`, `destruction-excavation.test.mjs`,
+  `destruction-range.test.mjs`, `terrain-movement.test.mjs`, `rifle*.test.mjs`,
+  `construction.test.mjs`, `roster.test.mjs` and `server-persistence.test.mjs`.

@@ -32,9 +32,10 @@ import { createSettingsUi, settingsTabs } from './client-settings.js'
 import { createRestartController } from './client-runs.js'
 import { createInput } from './input.js'
 import { createCamp } from './camp-client.js'
-import { isSprengplatz } from './world-policy.js'
+import { isSprengplatz, isTrenchworks } from './world-policy.js'
 import { ensureRangeStructure } from './range-structure.js'
 import { ensureRangeGround } from './range-ground.js'
+import { ensureTrenchGround } from './trench-ground.js'
 import { createNet } from './net.js'
 import { createMotion } from './motion.js'
 import { createProfile, renderSkinOptions, normalizeProfile } from './profile.js'
@@ -834,6 +835,7 @@ function handleSnapshot(snapshot) {
     ensureRangeStructure(snapshot, rangeWireOwners)
     ensureRangeGround(snapshot)
   }
+  if (isTrenchworks(snapshot)) ensureTrenchGround(snapshot)
   if (pendingCatalog) {
     const data = pendingCatalog
     pendingCatalog = null

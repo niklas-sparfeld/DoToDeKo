@@ -1,5 +1,6 @@
 // German error, notice, event-feed and progress copy.
 export default {
+  "notice.shovelBlocked": "Weg versperrt",
   "error.missingPlayer": "Spieler fehlt",
   "error.unknownCharacter": "Unbekannter Charakter",
   "error.unknownLand": "Unbekanntes Land",

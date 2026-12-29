@@ -3,7 +3,7 @@ import { drawCampMinimap } from './camp-minimap.js'
 import { pingColor } from './ping.js'
 import { boardHeight, fieldMargin, worldCell } from './world.js'
 import { raycast } from './voxel-world.js'
-import { RIFLE, WEAPONS, ITEMS, SHOP_ITEMS, rifleSpread, isGrenade, ownedItems } from './rifle.js'
+import { RIFLE, WEAPONS, ITEMS, SHOP_ITEMS, rifleSpread, isGrenade, ownedItems, meleeItem } from './rifle.js'
 import { shopState } from './rifle-skills.js'
 import { t as tr, content } from './i18n.js'
 import { reasonText } from './messages.js'
@@ -16,6 +16,8 @@ const itemName = id => id ? content('rifleItem', id, 'name', ITEMS[id]?.name ?? 
 const weaponName = id => id ? itemName(id) : tr('character.ranger')
 const RIFLE_ICON = '<path fill="currentColor" fill-rule="evenodd" d="M1 11h7l4-3h16v2h10v2H26l-2 3h-5l2 5-4 1-2-6h-2l-2 6H8l1-7-8 3z"/>'
 const ROCKET_ICON = '<path fill="currentColor" fill-rule="evenodd" d="M4 8h21l6 4v3H4zm2 4h11v2H6zM3 12h4v7H3zm17 1h7v5h-7zM18 8l4-4h5l-2 4z"/>'
+const KNIFE_ICON = '<path fill="currentColor" d="M3 17l11-11 3 3-9 9-5 2z"/>'
+const SHOVEL_ICON = '<path fill="currentColor" d="M13 3l4 4-8 8-4-4zm1 10l3-3 4 4c1 1 1 3 0 4l-2 2c-1 1-3 1-4 0l-4-4 3-3z"/>'
 const clamp = n => Math.max(-1, Math.min(1, n))
 
 // Game keys captured by the Keyboard Lock API while in optional fullscreen (Chromium).
@@ -43,7 +45,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
   let jump = false, me, yaw = 0, pitch = 0, last = 0, sent = 0, fire = false, tap = false, reload = false
   let hurtUntil = 0, pingArmed = false
   let lastHit = null, lastClock = 0, pendingCapture = 0
-  let triggerHeld = false, pressToken = 0, buyOpen = false, swapConfirm = null
+  let triggerHeld = false, triggerFill = false, triggerKeep = 0, pressToken = 0, buyOpen = false, swapConfirm = null
   let viewPos = null
   const modalOpen = () => !!document.querySelector('dialog[open]')
   const playing = () => !!(me?.hp && app.g && app.online && !app.g.paused &&
@@ -76,6 +78,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
   function cancelHold() {
     if (!triggerHeld) return
     triggerHeld = false
+    triggerFill = false
     fire = tap = false
     if (app.online && me) send('rangerTrigger', null, { down: false, cancel: true, press: pressToken })
   }
@@ -97,16 +100,19 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     if (!me || !app.online) return
     send(kind, null, { ...data, yaw, pitch })
   }
-  function pressTrigger() {
+  function pressTrigger(fill = false) {
     if (!me || triggerHeld) return
     triggerHeld = true
+    triggerFill = !!fill
     fire = tap = true
     pressToken++
-    sendControl('rangerTrigger', { down: true, press: pressToken })
+    triggerKeep = performance.now()
+    sendControl('rangerTrigger', { down: true, press: pressToken, ...(fill ? { fill: true } : {}) })
   }
   function releaseTrigger() {
     if (!triggerHeld) return
     triggerHeld = false
+    triggerFill = false
     if (!me) { fire = tap = false; return }
     sendControl('rangerTrigger', { down: false, press: pressToken })
     fire = tap = false
@@ -114,6 +120,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
   function switchSlot(slot) {
     if (!me || !playing()) return
     triggerHeld = false
+    triggerFill = false
     fire = tap = false
     pressToken++
     sendControl('select', { slot })
@@ -121,6 +128,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
   function cycleSlot(direction) {
     if (!me || !playing()) return
     triggerHeld = false
+    triggerFill = false
     fire = tap = false
     pressToken++
     sendControl('cycle', { delta: direction < 0 ? -1 : 1 })
@@ -422,6 +430,10 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
       if (me?.weapon === 'awp') {
         e.preventDefault()
         toggleScopeAction()
+      } else if (me?.weapon === 'shovel') {
+        e.preventDefault()
+        if (document.pointerLockElement !== canvas && lock()) return
+        pressTrigger(true)
       }
       return
     }
@@ -485,9 +497,12 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
           label = itemName('pistol')
           detail = (me.ammoByGun?.pistol ?? 0) + '/' + WEAPONS.pistol.magazine
         } else if (slot === 3) {
-          selected = me.weapon === 'knife'
-          label = itemName('knife')
-          detail = tr('camp.melee')
+          const melee = meleeItem(me)
+          selected = me.weapon === melee
+          label = itemName(melee)
+          detail = tr(melee === 'shovel' ? 'camp.shovel' : 'camp.melee')
+          const icon = button.querySelector('svg')
+          if (icon) icon.innerHTML = melee === 'shovel' ? SHOVEL_ICON : KNIFE_ICON
         } else {
           selected = isGrenade(me.weapon)
           const flash = me.grenades?.flash ?? 0, explosive = me.grenades?.explosive ?? 0
@@ -515,7 +530,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
   }
   function update() {
     const { camp, range, paused, mode, phase } = app.g
-    const c = camp ?? range ?? app.g.light ?? app.g.greatwood?.rifle ?? { time: 0, shots: [] }
+    const c = camp ?? range ?? app.g.trench ?? app.g.light ?? app.g.greatwood?.rifle ?? { time: 0, shots: [] }
     const actor = app.g.hero.type === 'ranger' ? app.g.hero : null
     panel.hidden = !actor && camp?.winner == null
     if (panel.hidden) {
@@ -600,10 +615,14 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     if (weaponHud) {
       const count = $('ammoCount'), state = $('weaponState')
       if (count) count.textContent = ammo
+      const melee = me ? meleeItem(me) : 'knife'
       if (state) state.textContent = isGrenade(me?.weapon)
         ? tr(me?.weapon === 'flash' ? 'camp.blindingHoldFire' : 'camp.explosiveHoldFire')
         : reloading ? tr('camp.weaponState.reloading', { seconds: (me.reload / 20).toFixed(1) })
-          : me?.weapon === 'knife' ? tr('camp.melee')
+          : me?.weapon === 'shovel' ? tr('camp.shovelHint', {
+            action: me?.shovelMode === 'fill' ? tr('camp.fill') : tr('camp.dig'),
+          })
+          : me?.weapon === melee ? tr('camp.melee')
             : ammo === 0 ? tr('camp.weaponState.empty')
             : def && ammo <= Math.max(2, Math.ceil(def.magazine * 0.2)) ? tr('camp.weaponState.low') : ''
       weaponHud.classList.toggle('reloading', reloading)
@@ -611,9 +630,10 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
       const label = me ? (itemName(me.weapon) || tr('camp.weaponFallback')) : tr('camp.weaponFallback')
       weaponHud.title = reloading ? tr('camp.weaponState.reloadingTitle', { weapon: label })
         : isGrenade(me?.weapon) ? tr('camp.grenadeThrowTitle', { weapon: label })
-          : me?.weapon === 'knife' ? tr('camp.knifeTitle')
-            : ammo === 0 ? tr('camp.weaponState.emptyTitle', { key: 'R' })
-            : tr('camp.weaponTitle', { key: 'R', weapon: label, ammo, max: def?.magazine ?? '' })
+          : me?.weapon === 'shovel' ? tr('camp.shovelTitle')
+            : me?.weapon === 'knife' ? tr('camp.knifeTitle')
+              : ammo === 0 ? tr('camp.weaponState.emptyTitle', { key: 'R' })
+              : tr('camp.weaponTitle', { key: 'R', weapon: label, ammo, max: def?.magazine ?? '' })
     }
     updateSlots()
     if (buyOpen) renderBuy()
@@ -677,6 +697,10 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
       $('reticle').style.setProperty('--gap', gap.toFixed(1) + 'px')
     }
     if (active) {
+      if (triggerHeld && now - triggerKeep >= 250 && me) {
+        triggerKeep = now
+        sendControl('rangerTrigger', { keepalive: true, press: pressToken, ...(triggerFill ? { fill: true } : {}) })
+      }
       const axis = (a, b) => Number(keys.has(a)) - Number(keys.has(b))
       look(axis('ArrowRight', 'ArrowLeft') * dt * 0.75, axis('ArrowDown', 'ArrowUp') * dt * 0.5)
       if (now - sent >= 47) {

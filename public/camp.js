@@ -1,8 +1,8 @@
 import { moveBody, topAt, campOpen } from './voxel-world.js'
-import { worldPolicy } from './world-policy.js'
+import { worldPolicy, isTrenchworks, shovelAllowed } from './world-policy.js'
 import { resolveMovementProfile } from './movement.js'
 import { botMove } from './camp-ai.js'
-import { cell, worldCell, isGreatwood, boardHeight, fieldCell, x, y } from './world.js'
+import { cell, worldCell, isGreatwood, boardHeight, fieldCell, x, y, position } from './world.js'
 import { greatwoodDeath } from './greatwood.js'
 import { creditKill } from './stats.js'
 import { pushNotice } from './notices.js'
@@ -18,8 +18,9 @@ import {
   ensureRangerKit, resetRangerKit, refillRangerKit, clearPlayerRangerSkills,
   clearActorRangerSkills, rangerKey, rangerShotDamage,
   normalizeRangerSkills, stepRifleSkills, rangerControl, savePlayerInventory,
-  restorePlayerInventory, throwGrenade, teamPurse, PURSE_PER_SLOT, TEAM_SLOTS,
+  restorePlayerInventory, throwGrenade, teamPurse, PURSE_PER_SLOT, TEAM_SLOTS, rifleBattle,
 } from './rifle-skills.js'
+import { queueShovelSwing } from './shovel.js'
 import {
   RIFLE, WEAPONS, ensureRangerWeapon, starterRangerWeapon, refillRangerWeapons,
   resetRangerWeapon, startReload, advanceRifle, takeWeaponShot, takeRifleShot,
@@ -332,12 +333,15 @@ export function rifleInput(f, input, time, g = null) {
     extra.triggerDown === true || extra.triggerPressed === true || extra.down === true
   const released = extra.fireReleased === true || extra.fireUp === true || extra.released === true ||
     extra.triggerUp === true || extra.triggerReleased === true || extra.up === true
+  const fill = extra.fill === true || extra.button === 'right' || extra.button === 2 || extra.mode === 'fill'
   if (pressed && !f.trigger) {
     f.trigger = true
     f.triggerSource = g ? 'input' : null
+    f.triggerUntil = time + 5
     f.fireQueued = true
     f.semiHeld = false
     f.pressId = (f.pressId ?? 0) + 1
+    if (f.weapon === 'shovel') f.shovelMode = fill ? 'fill' : 'dig'
   }
   if (released) {
     f.trigger = false
@@ -352,10 +356,12 @@ export function rifleInput(f, input, time, g = null) {
     if (!f.trigger) {
       f.trigger = true
       f.triggerSource = g ? 'input' : null
+      f.triggerUntil = time + 5
       f.fireQueued = true
       f.semiHeld = false
       f.pressId = (f.pressId ?? 0) + 1
     }
+    if (f.weapon === 'shovel') f.shovelMode = fill ? 'fill' : 'dig'
   } else if (f.trigger && f.triggerSource !== 'action') {
     const wasSelected = f.weapon
     f.trigger = false
@@ -379,6 +385,7 @@ export function rifleInput(f, input, time, g = null) {
     f.semiHeld = false
     f.pressId = (f.pressId ?? 0) + 1
   }
+  if (fire) f.triggerUntil = time + 5
   f.input = { forward, right, fire, reload, jump: jump || !!f.input?.jump, crouch, slow, until: time + 5 }
   f.yaw = yaw
   f.pitch = pitch
@@ -388,7 +395,7 @@ function selectWeaponSlotByName(f, name, options = undefined) {
   const lower = String(name).toLowerCase()
   if (['primary', '1'].includes(lower)) return selectWeaponSlot(f, 1, options)
   if (['pistol', 'sidearm', '2'].includes(lower)) return selectWeaponSlot(f, 2, options)
-  if (['knife', 'melee', '3'].includes(lower)) return selectWeaponSlot(f, 3, options)
+  if (['knife', 'melee', 'shovel', 'spade', 'spaten', '3'].includes(lower)) return selectWeaponSlot(f, 3, options)
   if (['grenade', 'flash', 'explosive', '4'].includes(lower)) return selectWeaponSlot(f, 4, options)
   return false
 }
@@ -467,7 +474,7 @@ function shoot(g, fighters, f) {
 // Rifle fire is for duels over flags, leaving the column to towers.
 export function stepRifles(g) {
   reconcileMixedFillers(g)
-  const l = g.light ?? (g.greatwood.rifle ??= {
+  const l = rifleBattle(g) ?? (g.greatwood.rifle ??= {
     time: 0, shots: [], deaths: [], nextRifleId: 1, grenades: [],
     grenadeBursts: [], fillers: [], nextFillerId: 1, saved: {}, buyOrders: [],
   })
@@ -475,11 +482,20 @@ export function stepRifles(g) {
   l.shots = (l.shots ?? []).filter(s => l.time - s.time < 3)
   l.deaths = (l.deaths ?? []).filter(d => l.time - d.time < deathMemory)
   const store = l
+  const trench = isTrenchworks(g)
   const teal = (g.party ?? []).filter(h => h.type === 'ranger' && !h.respawn && h.hp > 0)
-  const red = (g.units ?? []).filter(u => u.task === 'bearer' && u.hp > 0)
+  const red = trench
+    ? (g.units ?? []).filter(u => u.hp > 0 && !u.structure && !u.task)
+    : (g.units ?? []).filter(u => u.task === 'bearer' && u.hp > 0)
   const structures = (g.units ?? []).filter(u => u.structure && u.siege && u.hp > 0)
   for (const u of structures) { u.team = 1; u.z = 0 }
-  for (const u of red) {
+  if (trench) for (const u of red) {
+    const [a, b] = position(u, g.width)
+    u.a = a; u.b = b
+    const floor = topAt(g, a, b, rifleRadius)
+    u.z = Number.isFinite(floor) ? floor : 0
+  }
+  if (!trench) for (const u of red) {
     u.team = 1
     const floor = topAt(g, u.a, u.b, rifleRadius)
     u.z = Number.isFinite(floor) ? floor : 0
@@ -500,13 +516,20 @@ export function stepRifles(g) {
     if (order.reload) startReload(f)
     const wants = !!(f.trigger || f.fireQueued)
     if (!wants) f.spray = 0
-    if (!wants || f.cooldown || g.phase !== 'play' || g.camp?.winner != null) continue
+    const planning = trench && g.phase === 'plan'
+    if (!wants || f.cooldown || (g.phase !== 'play' && !planning) || g.camp?.winner != null) continue
     const aim = takeWeaponShot(f, l.time)
     if (!aim) continue
+    if (aim.weapon === 'shovel' && f.shovelMode === 'fill' && shovelAllowed(g)) {
+      queueShovelSwing(g, f, 'fill', g.tick ?? l.time)
+      continue
+    }
+    let shovelHit = false
     for (const pellet of aim.shots) {
       const hit = traceRifle(g, [...redTargets, ...structures], f, pellet.yaw, pellet.pitch,
         l.shots, l.time, f.player, { range: aim.range, weapon: aim.weapon, melee: aim.melee })
       if (!hit || hit.target.warded) continue
+      if (aim.weapon === 'shovel') shovelHit = true
       if (hit.target.filler) {
         hurtMixedRifleTarget(g, store, hit.target,
           zoneDamageFor(aim.weapon, hit.zone, aim.body), {
@@ -524,8 +547,10 @@ export function stepRifles(g) {
         // Red bearers are removed by reap/cleanLane, which records their death.
       }
     }
+    if (aim.weapon === 'shovel' && !shovelHit && shovelAllowed(g))
+      queueShovelSwing(g, f, 'dig', g.tick ?? l.time)
   }
-  for (const u of red) {
+  if (!trench) for (const u of red) {
     if (!u.hp || u.stun > 0 || g.phase !== 'play') continue
     advanceRifle(u)
     if ((u.blindTicks ?? 0) > 0) {

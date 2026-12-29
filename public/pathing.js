@@ -3,8 +3,9 @@ import {
   registerLayout, edgeOpen, sweep, reachablePoint, walker, towerFree, staticTileObstacles,
   directedEdge, geometryRevision,
 } from './navigation.js'
-import { resolveMovementProfile, profileSignature } from './movement.js'
+import { resolveMovementProfile, resolveRaiderProfile, profileSignature } from './movement.js'
 import { traceMovement } from './voxel-world.js'
+import { soilStateSignature } from './soil-ground.js'
 import { rules, structure } from './config.js'
 import {
   position, sectorStart, sectorOf, W, H, WOODS, END, x, y, fieldCell, fieldMargin, fieldTile, areaAt,
@@ -20,6 +21,7 @@ function routeGeometry(g, profile = null) {
   let cache = staticRouteCache.get(g)
   const sig = profileSignature(profile)
   const geometryRev = geometryRevision(g)
+  const soilSig = soilStateSignature(g)
   if (!cache || cache.revision !== worldRevision() || cache.seed !== g.seed ||
       cache.mode !== g.mode || cache.area !== g.area || cache.depth !== g.depth ||
       cache.discovered !== g.discovered || cache.firstCamp !== g.firstCamp ||
@@ -28,6 +30,7 @@ function routeGeometry(g, profile = null) {
       cache.blocksLength !== g.blocks?.length || cache.savedLanes !== g.savedLanes ||
       cache.branch !== g.branch || cache.branchVersion !== g.branchVersion ||
       cache.light !== g.light || cache.profileSig !== sig ||
+      cache.soilSig !== soilSig ||
       cache.geometryRevision !== geometryRev) {
     const width = g.width ?? W
     const size = isForestBoard(g) ? boardTiles(g) : width * (H + 2 * WOODS)
@@ -36,7 +39,7 @@ function routeGeometry(g, profile = null) {
       discovered: g.discovered, firstCamp: g.firstCamp, routeVersion: g.routeVersion,
       frontier: g.frontier, width, blocks: g.blocks, blocksLength: g.blocks?.length,
       savedLanes: g.savedLanes, branch: g.branch, branchVersion: g.branchVersion,
-      light: g.light, profile, profileSig: sig, geometryRevision: geometryRev,
+      light: g.light, profile, profileSig: sig, geometryRevision: geometryRev, soilSig,
       playerOpen: new Uint8Array(size),
       raiderOpen: new Uint8Array(size),
       boxes: new Array(size),
@@ -91,7 +94,10 @@ function buildTileGeometry(g, cache, i) {
 // barricade blocks lane raiders only, never the defenders' walk route.
 export function routeFor(g, towers, goal, player = false, options = {}) {
   const { ignoreFog = false } = options ?? {}
-  const profile = resolveMovementProfile(g, null, options?.profile)
+  const explicit = options?.profile !== undefined
+  const profile = explicit
+    ? resolveMovementProfile(g, null, options.profile)
+    : player ? resolveMovementProfile(g, null, undefined) : resolveRaiderProfile(g)
   return buildRoute(g, towers, goal, player, !player, false, ignoreFog, profile)
 }
 
@@ -280,7 +286,7 @@ function routeSignature(g, goal, towers, ignoreFog = false, profile = null) {
     goal, g.width ?? W, g.mode ?? '', g.seed ?? 0, g.frontier ?? 1, g.depth ?? 1,
     g.area ?? '', g.discovered ?? '', g.firstCamp ?? '', g.routeVersion, g.light?.location,
     g.branch ?? '', g.branchVersion ?? '', ignoreFog ? 1 : 0,
-    geometryRevision(g), profileSignature(profile),
+    geometryRevision(g), soilStateSignature(g), profileSignature(profile),
     g.blocks ? g.blocks.join(',') : '',
     g.savedLanes ? JSON.stringify(g.savedLanes) : '',
     JSON.stringify(g.exploration?.explored), blocked.join(','),
